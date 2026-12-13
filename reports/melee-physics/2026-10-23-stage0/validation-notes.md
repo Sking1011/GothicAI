@@ -1,51 +1,51 @@
-# Физическая боёвка: этап 0 — цена моторов и клинка
+# Physical combat: 0 stage - the price of engines and blade
 
-Дата: 23 октября 2026. Все основные таблицы и рекомендации ниже рассчитаны по повторным замерам v2 на актуальной постановке суставов после слияния main: исходники `ff76c823a1932f17e7dd025f5fa67b68183eefb8`. Выбор гибрида и игровых лимитов остаётся за пользователем.
+Date: 23 October 2026. All the main tables and recommendations below are calculated by repeat measurements of v2 on the current joint setting after the main merger `ff76c823a1932f17e7dd025f5fa67b68183eefb8`. The choice of hybrid and game limits is left to the user.
 
-**До слияния main:** 10 цепочек / 60 Гц — p95 0,560 мс, FPS −1,90%; 2 полных тела / 2×120 — p95 0,712 мс, FPS −1,82% к более быстрой базе; 10 полных тел / 60 Гц — FPS −5,58%, / 2×120 — p95 2,112/2,673 мс (кин./дин. таз); Ryzen клинок / клинок + моторы — 1,759/2,554 мс на тик и 32,744/22,544 решения/с; максимум ошибки позы 171,19 см, RMS 60,87 см.
+**Before the merger main:** 10 chains / 60 Hz - p95 0,560 ms, FPS −1,90%; 2  2×120 — p95 0,712 ms, FPS −1,82% to a faster base; 10  60 Hz – FPS −5,58%, / 2×120 — p95 2,112/2,673 ms (kin/din pelvis); Ryzen blade/blade + motors - 1,759/2,554 ms per tick and 32,744/22,544 solutions/s; maximum error of the 171,19 posture cm RMS 60,87 cm.
 
-## Рекомендация по измеренным бюджетам
+## Recommendation on measured budgets
 
-- **10 одновременных цепочек руки и корпуса с кинематическим тазом на 60 Гц помещаются в бюджет.** Это максимальная проверенная группа, больше 10 не измерялось. В парном контроле p95 шага **0.706 мс**, p95 полного вызова **0.765 мс**, **55.74 FPS**. Потеря FPS **0.63%** к средней базе и **1.08%** к более быстрой; оба порога (p95 ≤2 мс и потеря FPS ≤5%) соблюдены. Для динамического таза полная матрица есть, отдельного парного подтверждения FPS нет.
-- **Два полных human-рига с кинематическим тазом проходят оба порога при двух подшагах.** Контроль: p95 шага **0.722 мс**, вызова **0.736 мс**, **54.89 FPS**, потеря **2.60%** к средней базе / **3.51%** к более быстрой. Это оценка бюджета героя и одного противника по двум одинаковым NPC-ригам; герой сохраняет `CharacterVirtual`. Изменение баз до/после — -1.87%.
-- **Десять полных тел не проходят оба бюджета одновременно.** На 60 Гц с кинематическим тазом p95 шага **1.313 мс**, вызова **1.363 мс**, но потеря FPS **5.84%** к средней базе / **6.26%** к более быстрой. При двух подшагах p95 шага превышает 2 мс: **2.104 мс** с кинематическим тазом и **2.378 мс** с динамическим; у последнего p95 полного вызова **2.424 мс**.
-- **Обязательность двух подшагов не подтверждена.** На 60 Гц все измеренные моторные режимы сохраняют численную устойчивость и опору. Для групповой реакции рекомендована отправная точка 60 Гц; два подшага допустимы для двух полных тел по измеренной цене. В основной матрице два полных тела с кинематическим тазом дают 0.437 → 0.911 мс p95, а средняя цена кастов десяти клинков — 0.037 → 0.056 мс на квант. Необходимость 120 Гц для точности настоящих ударов требует отдельной проверки попаданий.
-- **Для точного следования полным телом авторской позе нужны дальнейшие настройки моторов.** На текущих суставах при штатных настройках реакции на стрелу максимум ошибки части — **169.38 см**, максимум агрегированного RMS — **59.38 см**. Цена двух ригов укладывается в бюджет, качество удержания позы этим не подтверждается.
+- **10 simultaneous chains of the arm and body with kinematic pelvis on 60 Hz are placed in the budget.** This is the maximum group tested, no more 10 was measured. In the p95 pair control step **0.706 ms**, p95 full call **0.765 ms**, **55.74 FPS**. Loss of FPS **0.63%** to mid-base and **1.08%** to faster; both thresholds (p95 ≤2 ms and loss of FPS ≤5%) met. For dynamic pelvis, there is a full matrix, there is no separate FPS pair confirmation.
+- **Two full human rigs with kinematic pelvis pass both thresholds with two steps.** Control: p95 step **0.722 ms**, call **0.736 ms**, **54.89 FPS**, loss of **2.60%** to mid-base/ **3.51%** to faster. This is a budget estimate of the hero and one opponent on two identical NPC-rigs; hero `CharacterVirtual`. Change of before/after bases — -1.87%.
+- **Ten full bodies don't go through both budgets at the same time.** On 60 Hz with kinematic pelvis p95 step **1.313 ms**, call **1.363 ms**,  FPS **5.84%** loss to mid-base/ **6.26%** loss to faster. With two steps, the p95 step exceeds 2 ms: **2.104 ms** with kinematic pelvis and **2.378 ms** with dynamic pelvis; the last p95 full call **2.424 ms**.
+- **The mandatory two steps are not confirmed.** At 60 Hz, all measured motor modes retain numerical stability and support. For group reaction, the starting point 60 Hz; two steps are permissible for two full bodies at a measured price. In the main matrix, two complete bodies with a kinematic pelvis give 0.437 → 0.911 ms p95, and the average price of ten blade castes is 0.037 → 0.056 ms per quantum. The need for 120 Hz for the accuracy of real impacts requires separate hit checks.
+- **For accurate follow-up of the full body of the author's pose, further engine settings are needed.** On the current joints with the normal settings of the reaction to the arrow, the maximum of part error is **169.38 cm**, the maximum of aggregated RMS — **59.38 cm**. The price of two rigs fits into the budget, the quality of holding the pose is not confirmed by this.
 
-## Что именно включено за флагом
+## What exactly is included behind the flag
 
-Без `OPENGOTHIC_MELEE_BENCH` сохраняются прежние пути физики и поведения игры. Флаг не сохраняется в игровых настройках. `fixture` включает только команды бенча; `blade` и `blade-motors` подключают пробу к двум watched-участникам существующей арены runner. Никаких вызовов урона, блока или комбо из пробы нет.
+Without `OPENGOTHIC_MELEE_BENCH`, the old ways of physics and game behavior are preserved. Flag is not saved in game settings. `fixture` includes only bench commands; `blade`  `blade-motors` connects the sample to two watched participants in the existing arena runner. No damage, block or combo calls from the sample.
 
-Использованы актуальные анатомические ограничения, трение суставов и привязка ключиц к груди из main; затухание мышц трупа сохранено отдельно от постоянных моторов живого бенча. Human HitZones: 24 части на NPC, native ragdoll joints и SwingTwist position motors. В `full` динамические 23 части при кинематическом тазе либо все 24 при динамическом. В `chain` активны все сегменты позвоночника и правая ключица/плечо/предплечье/кисть/пальцы: 8 частей, с динамическим тазом — 9. Остальные части цепочного режима кинематические. Моторы работают постоянно, без затухания реакции, не засыпают и тянутся к текущей авторской позе; физическая поза не подмешивается в изображение. Ударный импульс специально не прикладывается: измеряется постоянно активный каркас, а не форма реакции на конкретный удар.
+Used actual anatomical restrictions, joint friction and binding of the collarbone to the chest from the chest main; cadaver muscle attenuation is kept separate from the permanent motors of the live bench. Human HitZones: 24  NPC, native ragdoll joints and SwingTwist position motors. In `full`, dynamic 23 parts at the kinematic pelvis or all 24 at dynamic. In `chain`, all spinal segments and right collarbone/shoulder/forearm/hand/fingers are active: 8 parts, with dynamic pelvis — 9. The rest of the chain regime kinematic. Motors work constantly, without attenuation of the reaction, do not fall asleep and are drawn to the current author's pose; physical posture is not mixed into the image. The shock pulse is not specifically applied: the constantly active frame is measured, not the form of reaction to a particular impact.
 
-SwingTwist: штатные для реакции на стрелу 6 Гц, damping 1, torque limit `partMass * 8` Н·м. Динамический таз удерживает SixDOF position motor к авторской мировой позе: 6 Гц, damping 1, предел силы `totalMass * 50` Н по каждой оси и момента `totalMass * 10` Н·м; 12 velocity / 10 position iterations override. Это ограниченная сила, не телепорт. Корни NPC остаются за `CharacterVirtual`.
+SwingTwist: staffed for reaction to the arrow 6 Hz damping 1, torque limit `partMass * 8` Nm. The dynamic pelvis holds SixDOF position motor to the author's world position 6 Hz, damping 1, force limit `totalMass * 50` H for each axis and moment `totalMass * 10` N·mm; 12 velocity / 10 position iterations override. It's a limited force, not a teleport. The roots of NPC remain in the `CharacterVirtual`.
 
-Сохранены штатные маски `C_ActiveBody`: активные части не создают физических контактов с другими активными или живыми телами. Контакты с миром/предметами остаются. Поэтому результат не оценивает взаимные столкновения десяти физических марионеток в куче.
+ `C_ActiveBody` masks: Active parts do not make physical contact with other active or living bodies. Contact with the world/objects remains. So the result doesn't measure the mutual collisions of ten physical puppets in a pile.
 
-Клинок — отдельное кинематическое sensor-тело, капсула радиусом 2 см, от `ZS_RIGHTHAND` вдоль локальной −X оружия. Длина из отрицательной границы X настоящего weapon mesh: 52,5 см у NPC Mac и 90,2 см у мечей runner. На каждом подшаге выполняется cast по HitZones-капсулам всех чужих тел и миру, своё тело исключено. Для поворота cast разбит на интервалы ≤5° с консервативным увеличением радиуса, покрывающим дугу; это шире точного вращательного sweep и может давать лишние контакты. Счётчики — сырые контакты кастов, включая повторы, не уникальные игровые попадания. Они только накапливаются и записываются после окна.
+Blade - a separate kinematic sensor-body, capsule radius 2 cm, from `ZS_RIGHTHAND` along the local −X weapon. The length of the negative X limit of weapon mesh: 52,5 cm in NPC Mac and 90,2 cm in swords runner. At each step, cast is performed on the HitZones capsules of all foreign bodies and the world, your body is excluded. For rotation, cast is divided into intervals ≤5° with a conservative radius increase covering the arc; this is wider than precise rotational sweep and can give unnecessary contacts. Counters – raw caste contacts, including replays, not unique game hits. They are only stored and recorded after the window.
 
-## Условия и определение чисел
+## Conditions and definition of numbers
 
-MacBook M1 Pro: 10 CPU-ядер (8 performance), 32 ГиБ, macOS 27.0.1; штатные 6 Jolt workers. `RelWithDebInfo`, AppCadence включён. Окно клиента запрошено 800×600, `clock=normal`, по 30 секунд стены, без видео/скриншотов. Термальных и power warnings `pmset` не сообщил. Локальные модели не запускались.
+MacBook M1 Pro: 10 CPU-cores (8 performance), 32 GiB, macOS 27.0.1; staffed 6 Jolt workers. `RelWithDebInfo`, AppCadence enabled. Customer window requested 800×600, `clock=normal`, 30 wall seconds, no video/screenshots. Thermal and power warnings `pmset` I didn't say. Local models were not launched.
 
-Обычный `NEWWORLD.ZEN`, герой рядом с NPC; одна и та же поддержанная штатная площадка `NW_PATH_TO_MONASTERY_08`, центр `[39174.5156, 4381.84033, 12351.749]` см, нормаль опоры ≥0,98. Фиксированная камера одинакова для всех размеров группы. Существующие локальные подмены ресурсов не менялись: журнал загрузки содержит 394 текстуры, 14 материалов и 1 mesh; ray query=1, GI=0, AA=0. Это обычный игровой мир с текущими ресурсами, не синтетическая плоскость и не замер рендера.
+The usual `NEWWORLD.ZEN`, the hero next to the NPC; the same supported `NW_PATH_TO_MONASTERY_08` staff area, `[39174.5156, 4381.84033, 12351.749]` centre cm, normal support ≥0,98. The fixed camera is the same for all group sizes. Existing local resource swaps have not changed: the download log contains 394 textures, 14 materials and the content 1 mesh; ray query=1, GI=0, AA=0. It is a normal game world with current resources, not a synthetic plane and not a render measurement.
 
-Каждый NPC циклически идёт, стоит и исполняет родной Attack (по 4 с, цикл 12 с, фазы сдвинуты между NPC). Изменений авторских клипов или рендера нет. Пустая физическая база содержит 0/1/2/4/10 таких же анимированных NPC без living-ригов, при сохранённом `CharacterVirtual`; это не база из кинематических тел. В строках `blade` у десяти NPC уже есть все 240 кинематических частей и десять клинков.
+Each NPC cycles, stands and executes native Attack (4 s, 12 s cycle, phases shifted between the two NPC). No changes to the author's clips or render. The empty physical base contains 0/1/2/4/10 of the same animated NPC without living-rigs, while stored `CharacterVirtual`; it's not a kinematic body base. In the lines `blade` ten NPC already 240 kinematic parts and ten blades.
 
-`1×60` — один Jolt Update по 1/60 с; `2×120` — два явных Update по 1/120 с на один квант 1/60 с. Кинематические цели интерполируются между подшагами. Для частот сравнивается **полный квант 1/60 с**, а не половина его стоимости:
+`1×60` — one Jolt Update with 1/60; `2×120` — two-way Update by 1/120 one-quantum 1/60 s. Kinematic goals interpolated between the steps.  **full-quantum 1/60 with** is compared to frequencies, not half of its cost:
 
-- **Шаг mean / p95**: время prepare (включая кинематику и касты), Jolt, finish за один квант 1/60 с; из `.steps.csv`. Цену кастов не нужно прибавлять повторно.
-- **Вызов p95**: весь существующий вызов физики мира с `CharacterVirtual`, может содержать 0/1/2 фиксированных кванта; численная диагностика исключена. Это другая выборка, её p95 не обязан быть выше p95 шага. Для рекомендации проверены оба числа.
-- **FPS**: все кадры / сумма `interval_ns` AppCadence. Включает обновление целей моторов, остальную игру и численную диагностику. Диагностика скоростей/позы/лучей стоп снимается после каждого подшага, исключена из физического таймера, но не вычитается из FPS. Телеметрия бенча буферизуется; её файловой записи внутри измеряемого окна нет.
-- p95 — nearest rank `ceil(0.95*N)-1`, mean — арифметическое среднее; нулевые физические вызовы входят в статистику вызова, но не подменяют фиксированные шаги.
+- **Step mean / p95**:  prepare (including kinematics and castes), Jolt, finish per quanta 1/60 s; from `.steps.csv`. The price of castes does not need to be added again.
+- **A challenge p95**: all existing physics challenge of the world with `CharacterVirtual`, can contain 0/1/2 fixed quantum; numerical diagnosis excluded. This is another sample, its p95 does not have to be higher than the p95 step. Both numbers are checked for recommendation.
+- **FPS**: all staff/amount `interval_ns` AppCadence. Includes updates to motor targets, rest of the game and numerical diagnostics. The diagnosis of speeds/postures/stop rays is removed after each step, excluded from the physical timer, but not subtracted from the physical timer FPS. Bench telemetry buffered; there is no file record inside the measured window.
+- p95 — nearest rank `ceil(0.95*N)-1`, mean — numerical; zero physical calls are included in the call statistics, but do not replace fixed steps.
 
-Основная матрица v2: **44 × 30 с**, 78 059 фиксированных квантов и 147 568 строк телеметрии. Окна 30.0002–30.0628 с; 1716–1793 квантов на окно. Штатный catch-up ограничен двумя квантами за вызов и отбрасывает лишнее при задержках; его алгоритм не менялся.
+The main matrix of v2: **44 × 30 with**, 78 059 fixed quanta and 147 568 lines of telemetry. Windows 30.0002–30.0628 s; 1716–1793 window-quanta.  catch-up is limited to two quanta per call and discards excess when delayed; his algorithm hasn't changed.
 
-FPS баз основной матрицы — 53.39–55.44; фоновая CPU-нагрузка менялась. Для бюджетных выводов использованы 7 парных контролей с базами до и после, без подгонки линейной цены тела. Драйвер проверяет executable `Gothic2Notr` и ждёт чужую игру; одновременно запускается одна игра. Вся матрица v2 и все контроли завершились успешно на одном бинарнике.
+FPS base-matrix — 53.39–55.44;  CPU background load has changed. For budget conclusions, 7 paired controls with pre- and post-bases were used, without adjusting the linear body price. Driver checks executable `Gothic2Notr` and waits for someone else's game; one game is launched simultaneously. The entire v2 matrix and all controls were successfully completed on a single binary.
 
-## Mac: пустая физическая база
+## Mac: corporeal
 
-| NPC | Частота | Шаг mean, мс | Шаг p95, мс | Вызов p95, мс | FPS |
+| NPC | Frequency | Step mean, ms | Step p95, ms |  p95 challenge, MS | FPS |
 |---:|---|---:|---:|---:|---:|
 | 0 | 1×60 | 0.193 | 0.265 | 0.287 | 54.37 |
 | 0 | 2×120 | 0.222 | 0.306 | 0.313 | 55.44 |
@@ -58,61 +58,61 @@ FPS баз основной матрицы — 53.39–55.44; фоновая CPU
 | 10 | 1×60 | 0.188 | 0.254 | 0.322 | 54.55 |
 | 10 | 2×120 | 0.213 | 0.291 | 0.345 | 54.12 |
 
-## Mac: моторы
+## Mac: motors
 
-Кин. / дин. — кинематический / динамический таз. Число NPC не равно числу частей.
+Kin. / Din. – Kinematic / Dynamic Pash. The number of NPC is not equal to the number of parts.
 
-| NPC | Режим | Таз | Частота | Шаг mean, мс | Шаг p95, мс | Вызов p95, мс | FPS |
+| NPC | Mode | taze | Frequency | Step mean, ms | Step p95, ms |  p95 challenge, MS | FPS |
 |---:|---|---|---|---:|---:|---:|---:|
-| 1 | Все части | Кин. | 1×60 | 0.279 | 0.392 | 0.414 | 53.81 |
-| 1 | Все части | Кин. | 2×120 | 0.452 | 0.600 | 0.597 | 54.46 |
-| 1 | Все части | Дин. | 1×60 | 0.285 | 0.391 | 0.418 | 54.57 |
-| 1 | Все части | Дин. | 2×120 | 0.527 | 0.746 | 0.741 | 53.48 |
-| 1 | Рука + корпус | Кин. | 1×60 | 0.260 | 0.382 | 0.410 | 52.59 |
-| 1 | Рука + корпус | Кин. | 2×120 | 0.417 | 0.548 | 0.564 | 54.05 |
-| 1 | Рука + корпус | Дин. | 1×60 | 0.249 | 0.340 | 0.366 | 55.89 |
-| 1 | Рука + корпус | Дин. | 2×120 | 0.419 | 0.533 | 0.539 | 56.40 |
-| 2 | Все части | Кин. | 1×60 | 0.326 | 0.437 | 0.458 | 56.13 |
-| 2 | Все части | Кин. | 2×120 | 0.631 | 0.911 | 0.939 | 50.74 |
-| 2 | Все части | Дин. | 1×60 | 0.348 | 0.490 | 0.517 | 53.89 |
-| 2 | Все части | Дин. | 2×120 | 0.674 | 1.021 | 1.031 | 50.23 |
-| 2 | Рука + корпус | Кин. | 1×60 | 0.288 | 0.418 | 0.473 | 51.67 |
-| 2 | Рука + корпус | Кин. | 2×120 | 0.544 | 0.827 | 0.855 | 47.52 |
-| 2 | Рука + корпус | Дин. | 1×60 | 0.294 | 0.430 | 0.467 | 52.98 |
-| 2 | Рука + корпус | Дин. | 2×120 | 0.475 | 0.643 | 0.653 | 54.30 |
-| 4 | Все части | Кин. | 1×60 | 0.375 | 0.605 | 0.605 | 54.95 |
-| 4 | Все части | Кин. | 2×120 | 0.648 | 0.914 | 0.877 | 55.17 |
-| 4 | Все части | Дин. | 1×60 | 0.415 | 0.591 | 0.589 | 54.97 |
-| 4 | Все части | Дин. | 2×120 | 0.662 | 0.987 | 0.911 | 57.42 |
-| 4 | Рука + корпус | Кин. | 1×60 | 0.311 | 0.434 | 0.476 | 57.11 |
-| 4 | Рука + корпус | Кин. | 2×120 | 0.543 | 0.749 | 0.775 | 54.56 |
-| 4 | Рука + корпус | Дин. | 1×60 | 0.303 | 0.418 | 0.456 | 56.64 |
-| 4 | Рука + корпус | Дин. | 2×120 | 0.571 | 0.768 | 0.789 | 55.29 |
-| 10 | Все части | Кин. | 1×60 | 0.586 | 1.150 | 1.055 | 55.24 |
-| 10 | Все части | Кин. | 2×120 | 1.133 | 2.104 | 1.850 | 53.71 |
-| 10 | Все части | Дин. | 1×60 | 0.627 | 1.195 | 1.057 | 54.32 |
-| 10 | Все части | Дин. | 2×120 | 1.432 | 2.378 | 2.424 | 52.16 |
-| 10 | Рука + корпус | Кин. | 1×60 | 0.502 | 0.751 | 0.839 | 53.01 |
-| 10 | Рука + корпус | Кин. | 2×120 | 0.846 | 1.278 | 1.314 | 52.34 |
-| 10 | Рука + корпус | Дин. | 1×60 | 0.423 | 0.629 | 0.655 | 55.69 |
-| 10 | Рука + корпус | Дин. | 2×120 | 1.024 | 1.667 | 1.670 | 51.95 |
+| 1 | All parts | kin. | 1×60 | 0.279 | 0.392 | 0.414 | 53.81 |
+| 1 | All parts | kin. | 2×120 | 0.452 | 0.600 | 0.597 | 54.46 |
+| 1 | All parts | Din. | 1×60 | 0.285 | 0.391 | 0.418 | 54.57 |
+| 1 | All parts | Din. | 2×120 | 0.527 | 0.746 | 0.741 | 53.48 |
+| 1 | Hand + body | kin. | 1×60 | 0.260 | 0.382 | 0.410 | 52.59 |
+| 1 | Hand + body | kin. | 2×120 | 0.417 | 0.548 | 0.564 | 54.05 |
+| 1 | Hand + body | Din. | 1×60 | 0.249 | 0.340 | 0.366 | 55.89 |
+| 1 | Hand + body | Din. | 2×120 | 0.419 | 0.533 | 0.539 | 56.40 |
+| 2 | All parts | kin. | 1×60 | 0.326 | 0.437 | 0.458 | 56.13 |
+| 2 | All parts | kin. | 2×120 | 0.631 | 0.911 | 0.939 | 50.74 |
+| 2 | All parts | Din. | 1×60 | 0.348 | 0.490 | 0.517 | 53.89 |
+| 2 | All parts | Din. | 2×120 | 0.674 | 1.021 | 1.031 | 50.23 |
+| 2 | Hand + body | kin. | 1×60 | 0.288 | 0.418 | 0.473 | 51.67 |
+| 2 | Hand + body | kin. | 2×120 | 0.544 | 0.827 | 0.855 | 47.52 |
+| 2 | Hand + body | Din. | 1×60 | 0.294 | 0.430 | 0.467 | 52.98 |
+| 2 | Hand + body | Din. | 2×120 | 0.475 | 0.643 | 0.653 | 54.30 |
+| 4 | All parts | kin. | 1×60 | 0.375 | 0.605 | 0.605 | 54.95 |
+| 4 | All parts | kin. | 2×120 | 0.648 | 0.914 | 0.877 | 55.17 |
+| 4 | All parts | Din. | 1×60 | 0.415 | 0.591 | 0.589 | 54.97 |
+| 4 | All parts | Din. | 2×120 | 0.662 | 0.987 | 0.911 | 57.42 |
+| 4 | Hand + body | kin. | 1×60 | 0.311 | 0.434 | 0.476 | 57.11 |
+| 4 | Hand + body | kin. | 2×120 | 0.543 | 0.749 | 0.775 | 54.56 |
+| 4 | Hand + body | Din. | 1×60 | 0.303 | 0.418 | 0.456 | 56.64 |
+| 4 | Hand + body | Din. | 2×120 | 0.571 | 0.768 | 0.789 | 55.29 |
+| 10 | All parts | kin. | 1×60 | 0.586 | 1.150 | 1.055 | 55.24 |
+| 10 | All parts | kin. | 2×120 | 1.133 | 2.104 | 1.850 | 53.71 |
+| 10 | All parts | Din. | 1×60 | 0.627 | 1.195 | 1.057 | 54.32 |
+| 10 | All parts | Din. | 2×120 | 1.432 | 2.378 | 2.424 | 52.16 |
+| 10 | Hand + body | kin. | 1×60 | 0.502 | 0.751 | 0.839 | 53.01 |
+| 10 | Hand + body | kin. | 2×120 | 0.846 | 1.278 | 1.314 | 52.34 |
+| 10 | Hand + body | Din. | 1×60 | 0.423 | 0.629 | 0.655 | 55.69 |
+| 10 | Hand + body | Din. | 2×120 | 1.024 | 1.667 | 1.670 | 51.95 |
 
-## Mac: клинок десяти бойцов
+## Mac: sword-lade
 
-Все десять ригов кинематические; шаг уже включает касты. Цена кастов включает построение запросов, owner filter, Jolt query, подсчёт результатов и MoveKinematic sensor-тела.
+All ten rigs are kinematic; the move already includes caste. The caste price includes owner filter, Jolt query, counting results and MoveKinematic sensor body.
 
-| Частота | Шаг mean, мс | Шаг p95, мс | Вызов p95, мс | Касты mean/квант, мс | Касты p95/квант, мс | FPS | Кастов | Контактов тел | Контактов мира |
+| Frequency | Step mean, ms | Step p95, ms |  p95 challenge, MS | Caste mean/quantum, ms | Caste p95/quantum, ms | FPS | caste | Contact bodies | Contact the world |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1×60 | 0.367 | 0.478 | 0.564 | 0.037 | 0.059 | 55.09 | 24285 | 2696 | 0 |
 | 2×120 | 0.658 | 0.823 | 0.886 | 0.056 | 0.080 | 56.29 | 40022 | 3801 | 0 |
 
-Это отдельные окна клинков. Совместный режим клинка и моторов проверен в дуэли Ryzen; совместный FPS десяти моторных ригов с десятью клинками на Mac не измерялся. Квантили разных окон не складываются; рекомендации относятся к измеренным режимам.
+These are separate blade windows. Joint mode of blade and motors tested in duel Ryzen; the joint FPS of ten ten-blade motor rigs on the Mac was not measured. Quantiles of different windows do not add up; recommendations refer to measured regimes.
 
-## Парные контроли FPS на итоговой сборке
+##  FPS paired controls on final assembly
 
-A: десять NPC / 60 Гц. B: два NPC / два подшага. Базы сравниваются внутри своей группы. Для порога 5% проверено и более строгое сравнение с более быстрой базой.
+A: Ten NPC / 60 Hz. B: two NPC /two steps. The databases are compared within their group. For 5% threshold, a stricter comparison with a faster base is tested.
 
-| Окно | Шаг mean, мс | Шаг p95, мс | Вызов p95, мс | FPS |
+| Window | Step mean, ms | Step p95, ms |  p95 challenge, MS | FPS |
 |---|---:|---:|---:|---:|
 | a-base-before | 0.190 | 0.253 | 0.325 | 56.34 |
 | a-chain10 | 0.450 | 0.706 | 0.765 | 55.74 |
@@ -122,85 +122,85 @@ A: десять NPC / 60 Гц. B: два NPC / два подшага. Базы �
 | b-full2 | 0.522 | 0.722 | 0.736 | 54.89 |
 | b-base-after | 0.206 | 0.289 | 0.314 | 55.82 |
 
-A: средняя база 56.09 FPS, изменение после относительно до -0.90%; потери chain10 0.63% / full10 5.84%. B: средняя база 56.35 FPS, изменение -1.87%, потеря full2 2.60%. К более быстрой базе потери соответственно 1.08%, 6.26% и 3.51%. Все 7 окон полные, 30.0066–30.0150 с, на той же площадке.
+A: Average base 56.09 FPS, change after relative to -0.90%; loss chain10 0.63% / full10 5.84%. B:  56.35 FPS average base, change in -1.87%, loss full2 2.60%. To a faster loss base, respectively, 1.08%, 6.26% and 3.51%. All 7 windows are full, 30.0066–30.0150 s, on the same site.
 
-## Численная стабильность
+## Numerical stability
 
-Во всех **51 окне** (44 матрицы + 7 контролей): finite failures **0**, пропуски опорных лучей **0**, overflow **0**, incomplete **0**. Числа частей и подшагов совпадают с заданием; error events бенча **0**, площадка одинакова. Всего 90 533 фиксированных квантов и 171 251 строк телеметрии. Сравнение четвертей окон не показало неограниченного роста скоростей или ошибки позы; визуальная оценка не выполнялась.
+In all **51 window** (44 matrix + 7 controls) finite failures **0**, reference rays skips **0**, overflow **0**, incomplete **0**. Numbers of parts and steps coincide with the task; error events  **0** bench, court is the same. Total 90 533 fixed quanta and 171 251 lines telemetry. Comparison of quarters of windows showed no unlimited speed growth or posture error; visual evaluation was not performed.
 
-Скорости — максимум по частям/подшагам/окну, см/с и рад/с. RMS — максимум во времени взвешенной средней квадратичной ошибки мировых origins всех активных частей всех NPC. Max pose — максимум ошибки отдельной активной части, см. Foot drop — отклонение нижней границы AABB FOOT/TOE вниз от анимационной цели; penetration — насколько она ниже найденной поверхности, см. Последние три строки — парные контроли.
+Speeds - maximum in parts / steps / window, cm / s and rad / s. RMS — maximum in time of weighted average quadratic error of the world origins of all active parts of all NPC. Max pose — maximum error of the active part, see. Foot drop — deviation of the lower bound of AABB FOOT/TOE downward from the animation target; penetration — how far below the surface is found, cm. The last three lines are paired controls.
 
-| NPC | Режим | Таз | Частота | v max, см/с | ω max, рад/с | RMS max, см | Pose max, см | Foot drop max, см | Foot penetration max, см |
+| NPC | Mode | taze | Frequency | v max, sm | ω max, rad/s | RMS max, cm | Pose max, cm | Foot drop max, cm | Foot penetration max, cm |
 |---:|---|---|---|---:|---:|---:|---:|---:|---:|
-| 1 | Все части | Кин. | 1×60 | 778.53 | 17.50 | 49.04 | 115.75 | 6.73 | 2.04 |
-| 1 | Все части | Кин. | 2×120 | 792.58 | 17.93 | 50.06 | 116.74 | 6.64 | 1.62 |
-| 1 | Все части | Дин. | 1×60 | 604.56 | 14.59 | 53.65 | 124.93 | 5.67 | 2.15 |
-| 1 | Все части | Дин. | 2×120 | 601.01 | 13.96 | 53.17 | 126.13 | 5.29 | 2.03 |
-| 1 | Рука + корпус | Кин. | 1×60 | 652.95 | 12.79 | 51.58 | 103.04 | 0.00 | 8.30 |
-| 1 | Рука + корпус | Кин. | 2×120 | 668.19 | 14.25 | 52.18 | 104.95 | 1.96 | 8.44 |
-| 1 | Рука + корпус | Дин. | 1×60 | 619.82 | 10.01 | 51.62 | 99.08 | 0.00 | 8.43 |
-| 1 | Рука + корпус | Дин. | 2×120 | 656.04 | 11.48 | 54.84 | 107.20 | 1.98 | 8.32 |
-| 2 | Все части | Кин. | 1×60 | 960.23 | 18.95 | 46.25 | 139.22 | 14.12 | 2.38 |
-| 2 | Все части | Кин. | 2×120 | 1088.52 | 31.89 | 46.50 | 141.43 | 14.98 | 2.36 |
-| 2 | Все части | Дин. | 1×60 | 786.09 | 16.75 | 58.16 | 166.40 | 16.40 | 2.83 |
-| 2 | Все части | Дин. | 2×120 | 866.28 | 26.20 | 58.24 | 168.93 | 17.27 | 2.50 |
-| 2 | Рука + корпус | Кин. | 1×60 | 734.00 | 27.98 | 54.18 | 141.82 | 0.00 | 14.12 |
-| 2 | Рука + корпус | Кин. | 2×120 | 814.83 | 37.45 | 54.60 | 144.25 | 3.55 | 11.14 |
-| 2 | Рука + корпус | Дин. | 1×60 | 657.01 | 17.30 | 57.88 | 154.68 | 0.00 | 14.03 |
-| 2 | Рука + корпус | Дин. | 2×120 | 680.68 | 18.43 | 59.38 | 155.60 | 2.33 | 14.11 |
-| 4 | Все части | Кин. | 1×60 | 958.71 | 21.71 | 43.35 | 138.48 | 15.28 | 2.40 |
-| 4 | Все части | Кин. | 2×120 | 1014.25 | 23.04 | 42.73 | 140.85 | 13.72 | 2.35 |
-| 4 | Все части | Дин. | 1×60 | 795.55 | 20.01 | 50.90 | 168.28 | 19.21 | 2.79 |
-| 4 | Все части | Дин. | 2×120 | 859.74 | 22.32 | 50.34 | 167.39 | 20.16 | 2.50 |
-| 4 | Рука + корпус | Кин. | 1×60 | 707.26 | 29.65 | 47.10 | 141.10 | 0.00 | 15.48 |
-| 4 | Рука + корпус | Кин. | 2×120 | 801.07 | 34.09 | 47.10 | 143.22 | 4.49 | 15.15 |
-| 4 | Рука + корпус | Дин. | 1×60 | 661.51 | 17.43 | 51.02 | 154.05 | 0.00 | 15.44 |
-| 4 | Рука + корпус | Дин. | 2×120 | 722.08 | 18.58 | 52.83 | 154.60 | 3.47 | 15.44 |
-| 10 | Все части | Кин. | 1×60 | 960.97 | 22.30 | 41.99 | 138.66 | 33.49 | 2.94 |
-| 10 | Все части | Кин. | 2×120 | 1010.27 | 25.96 | 42.09 | 144.85 | 26.58 | 2.63 |
-| 10 | Все части | Дин. | 1×60 | 797.20 | 27.93 | 52.57 | 169.38 | 23.49 | 2.78 |
-| 10 | Все части | Дин. | 2×120 | 863.94 | 23.11 | 52.66 | 168.75 | 18.10 | 2.52 |
-| 10 | Рука + корпус | Кин. | 1×60 | 794.61 | 37.18 | 48.83 | 141.60 | 0.00 | 16.30 |
-| 10 | Рука + корпус | Кин. | 2×120 | 824.96 | 32.31 | 49.19 | 143.68 | 5.31 | 15.26 |
-| 10 | Рука + корпус | Дин. | 1×60 | 690.51 | 17.64 | 51.24 | 155.02 | 0.00 | 15.10 |
-| 10 | Рука + корпус | Дин. | 2×120 | 775.34 | 19.68 | 53.21 | 155.52 | 4.52 | 15.18 |
-| 10 | Рука + корпус (a-chain10) | Кин. | 1×60 | 702.16 | 26.47 | 48.48 | 140.49 | 0.00 | 16.48 |
-| 10 | Все части (a-full10) | Кин. | 1×60 | 957.38 | 21.48 | 42.78 | 139.50 | 27.88 | 2.54 |
-| 2 | Все части (b-full2) | Кин. | 2×120 | 1008.45 | 22.36 | 45.70 | 142.71 | 14.62 | 2.35 |
+| 1 | All parts | kin. | 1×60 | 778.53 | 17.50 | 49.04 | 115.75 | 6.73 | 2.04 |
+| 1 | All parts | kin. | 2×120 | 792.58 | 17.93 | 50.06 | 116.74 | 6.64 | 1.62 |
+| 1 | All parts | Din. | 1×60 | 604.56 | 14.59 | 53.65 | 124.93 | 5.67 | 2.15 |
+| 1 | All parts | Din. | 2×120 | 601.01 | 13.96 | 53.17 | 126.13 | 5.29 | 2.03 |
+| 1 | Hand + body | kin. | 1×60 | 652.95 | 12.79 | 51.58 | 103.04 | 0.00 | 8.30 |
+| 1 | Hand + body | kin. | 2×120 | 668.19 | 14.25 | 52.18 | 104.95 | 1.96 | 8.44 |
+| 1 | Hand + body | Din. | 1×60 | 619.82 | 10.01 | 51.62 | 99.08 | 0.00 | 8.43 |
+| 1 | Hand + body | Din. | 2×120 | 656.04 | 11.48 | 54.84 | 107.20 | 1.98 | 8.32 |
+| 2 | All parts | kin. | 1×60 | 960.23 | 18.95 | 46.25 | 139.22 | 14.12 | 2.38 |
+| 2 | All parts | kin. | 2×120 | 1088.52 | 31.89 | 46.50 | 141.43 | 14.98 | 2.36 |
+| 2 | All parts | Din. | 1×60 | 786.09 | 16.75 | 58.16 | 166.40 | 16.40 | 2.83 |
+| 2 | All parts | Din. | 2×120 | 866.28 | 26.20 | 58.24 | 168.93 | 17.27 | 2.50 |
+| 2 | Hand + body | kin. | 1×60 | 734.00 | 27.98 | 54.18 | 141.82 | 0.00 | 14.12 |
+| 2 | Hand + body | kin. | 2×120 | 814.83 | 37.45 | 54.60 | 144.25 | 3.55 | 11.14 |
+| 2 | Hand + body | Din. | 1×60 | 657.01 | 17.30 | 57.88 | 154.68 | 0.00 | 14.03 |
+| 2 | Hand + body | Din. | 2×120 | 680.68 | 18.43 | 59.38 | 155.60 | 2.33 | 14.11 |
+| 4 | All parts | kin. | 1×60 | 958.71 | 21.71 | 43.35 | 138.48 | 15.28 | 2.40 |
+| 4 | All parts | kin. | 2×120 | 1014.25 | 23.04 | 42.73 | 140.85 | 13.72 | 2.35 |
+| 4 | All parts | Din. | 1×60 | 795.55 | 20.01 | 50.90 | 168.28 | 19.21 | 2.79 |
+| 4 | All parts | Din. | 2×120 | 859.74 | 22.32 | 50.34 | 167.39 | 20.16 | 2.50 |
+| 4 | Hand + body | kin. | 1×60 | 707.26 | 29.65 | 47.10 | 141.10 | 0.00 | 15.48 |
+| 4 | Hand + body | kin. | 2×120 | 801.07 | 34.09 | 47.10 | 143.22 | 4.49 | 15.15 |
+| 4 | Hand + body | Din. | 1×60 | 661.51 | 17.43 | 51.02 | 154.05 | 0.00 | 15.44 |
+| 4 | Hand + body | Din. | 2×120 | 722.08 | 18.58 | 52.83 | 154.60 | 3.47 | 15.44 |
+| 10 | All parts | kin. | 1×60 | 960.97 | 22.30 | 41.99 | 138.66 | 33.49 | 2.94 |
+| 10 | All parts | kin. | 2×120 | 1010.27 | 25.96 | 42.09 | 144.85 | 26.58 | 2.63 |
+| 10 | All parts | Din. | 1×60 | 797.20 | 27.93 | 52.57 | 169.38 | 23.49 | 2.78 |
+| 10 | All parts | Din. | 2×120 | 863.94 | 23.11 | 52.66 | 168.75 | 18.10 | 2.52 |
+| 10 | Hand + body | kin. | 1×60 | 794.61 | 37.18 | 48.83 | 141.60 | 0.00 | 16.30 |
+| 10 | Hand + body | kin. | 2×120 | 824.96 | 32.31 | 49.19 | 143.68 | 5.31 | 15.26 |
+| 10 | Hand + body | Din. | 1×60 | 690.51 | 17.64 | 51.24 | 155.02 | 0.00 | 15.10 |
+| 10 | Hand + body | Din. | 2×120 | 775.34 | 19.68 | 53.21 | 155.52 | 4.52 | 15.18 |
+| 10 | Hand + body (a-chain10) | kin. | 1×60 | 702.16 | 26.47 | 48.48 | 140.49 | 0.00 | 16.48 |
+| 10 | All parts (a-full10) | kin. | 1×60 | 957.38 | 21.48 | 42.78 | 139.50 | 27.88 | 2.54 |
+| 2 | All parts (b-full2) | kin. | 2×120 | 1008.45 | 22.36 | 45.70 | 142.71 | 14.62 | 2.35 |
 
-Максимумы всех окон: скорость 1088.52 см/с, угловая скорость 37.45 рад/с, ошибка части 169.38 см, агрегированный RMS 59.38 см. Полные динамические ноги сохраняли опору: максимум AABB penetration 2.94 см; отставание от поднятой анимационной цели — 33.49 см. В цепочках ноги кинематические: penetration до 16.48 см сопоставим с чисто кинематическим blade-режимом (16.62 см), поэтому этот показатель не означает динамическое проваливание ног.
+Maximums of all windows: speed 1088.52 cm / s, angular speed 37.45 rad / s, error of part 169.38 cm, aggregated RMS 59.38 cm. Full dynamic legs maintained support: maximum AABB penetration 2.94 cm; lag behind the raised animation target - 33.49 cm. In the chains of the legs kinematic: penetration to 16.48 cm is comparable to purely kinematic blade mode (16.62 cm), so this indicator does not mean dynamic foot failure.
 
-Проверка ограничена окнами 30 с без специально приложенного ударного импульса, наклонной опоры и физических контактов живых ригов друг с другом. Точность авторской позы и реальных попаданий требует отдельного этапа. Headless-замер Ryzen не сохраняет эти численные метрики устойчивости; для них использована матрица Mac той же постановки.
+The check is limited to 30 windows with no specially applied shock pulse, inclined support and physical contact of live rigs with each other. The accuracy of the author’s pose and real hits requires a separate stage. Headless- Ryzen does not retain these numerical stability metrics; they use the Mac matrix of the same setting.
 
-## Ryzen: детерминированная дуэль с неизменённым P30
+## Ryzen: deterministic duel with unchanged P30
 
-Ryzen 3950X, 30 ГиБ, Linux; рендер и GPU выключены. Собственная копия исходников `~/gothic-ai/melee-0/source`, сборка `~/gothic-ai/melee-0/build`. Jolt на вызывающем потоке (`OPENGOTHIC_PHYSICS_THREADS=0`), native workers serial; collector `workers=1`, `envs_per_worker=1`, Torch intra-op 1. Affinity очереди `2-15,18-31`, резерв тел `0,1,16,17` исключён. Запрос 2 threads означает резерв очереди, CPU quota не задавалась.
+Ryzen 3950X, 30 GiB, Linux; render and GPU turned off. Own copy of `~/gothic-ai/melee-0/source` source, assembly `~/gothic-ai/melee-0/build`. Jolt flow-driven (`OPENGOTHIC_PHYSICS_THREADS=0`), native workers serial; collector `workers=1`, `envs_per_worker=1`, Torch intra-op 1. Affinity  `2-15,18-31` queues, `0,1,16,17` body reserve excluded.  2 threads means queue reserve, CPU quota not asked.
 
-Существующие LeanRunner/LeanEnv и `body_rl_collect.py`, frozen checkpoint, greedy `temperature=0`, sampling seed 1, четыре дуэли seed 100000–100003 на вариант, timeout 30000 мс. Никаких изменений P30, модели или сервиса. Tick игры 30 Гц (33/33/34 мс); fixed physics 60 Гц, оба варианта клинка делают два подшага 1/120 с на квант. `blade-motors`: два рига по 24 части, по 23 динамических, таз кинематический, два sensor-клинка. В `blade` части кинематические.
+Existing LeanRunner/LeanEnv and `body_rl_collect.py`, frozen checkpoint, greedy `temperature=0`, sampling seed 1, four seed 100000–100003 duels per variant, timeout 30000 ms. No changes to P30, model or service. Tick  30 Hz games (33/33/34 ms); fixed physics 60 Hz, both blade variants make two 1/120 steps with per quantum. `blade-motors`: two rigs on 24 part, on 23 dynamic, pelvis kinematic, two sensor blades. In `blade` parts kinematic.
 
-Скорость решений — количество решений политики / wall time rollout; время тика — rollout wall / число native ticks. Запуск, fork/reset и прогрев исключены из этих двух чисел. Во всех трёх вариантах: **4 дуэли, 74 решения, 1285 тиков, 0 fallback**.
+Speed of decisions – the number of policy decisions / wall time rollout; tick time - rollout wall /number native ticks. Start, fork/reset and warm-up are excluded from these two numbers. In all three variants: **4 duels, 74 solutions, 1285 tics, 0 fallback**.
 
-| Вариант | Решений/с rollout | Mean тика с P30, мс | Wall rollout, с | Mean native тика без вызова P30, мс |
+| Variant | Decisions/c rollout | Mean tick with P30, ms | Wall rollout, with | Mean native tic without P30 call, ms |
 |---|---:|---:|---:|---:|
-| База frozen-prefix | 34.782 | 1.656 | 2.127540 | 1.180 |
-| Клинок | 33.073 | 1.741 | 2.237497 | 1.304 |
-| Клинок + моторы обоих тел | 21.384 | 2.693 | 3.460527 | 2.130 |
+| Base frozen-prefix | 34.782 | 1.656 | 2.127540 | 1.180 |
+| Blade | 33.073 | 1.741 | 2.237497 | 1.304 |
+| Blade + motors of both bodies | 21.384 | 2.693 | 3.460527 | 2.130 |
 
-Моторы сверх клинка добавили **0.952 мс/тик (+54.66%)**; throughput решений снизился на **35.34%**. Для последнего столбца выполнены отдельные четыре native-дуэли на вариант (1817 тиков каждый); они не смешиваются с P30-rollout. Всего завершены 24 дуэли, exit 0. Состояние arena/watch одинаково между вариантами; собственная подписка наблюдений арены может сохраняться.
+Motors over the blade added **0.952 ms/tick (+54.66%)**; throughput decisions have declined **35.34%**. For the last column, separate four native duels per variant are performed (1817 ticks each); they don't mix with P30-rollout. Total 24 duels completed, exit 0.  arena/watch state is the same between variants; the arena's own observation subscription may be retained.
 
-Все четыре P30-дуэли попарно сохранили действия, masks, игровые времена решений, HP обеих сторон, исходы, числа решений и тиков. Нормализованные observations отличаются в колонках 49/51/93/95/97/99/101/103 (yaw/distance/относительное положение/скорость), максимум на 0,20354 для клинка и 0,20186 для моторов. Полная побитовая идентичность физических состояний не заявляется. Клинок не наносит урон, счётчики не используются политикой.
+All four P30 duels paired up with action, masks, game decision times, HP of both sides, outcomes, decision numbers and tics. Normalized observations differ in columns 49/51/93/95/97/99/101/103 (yaw/distance/relative position/speed), maximum on 0,20354 for the blade and 0,20186 motor-driven. Complete beat identity of physical states is not claimed. The blade does not damage, the counters are not used by politics.
 
-## Воспроизведение и сохранённые данные
+## Reproduction and stored data
 
-Исходники всех повторных замеров: commit `ff76c823a1932f17e7dd025f5fa67b68183eefb8`, включающий main `0688bbe125e44a894d95f6b47dd6df7956eb7cb5`. Использованы актуальные анатомические ограничения, трение и привязка ключиц. Все 44 строки Mac и 7 контролей сняты на одном бинарнике; изменения после замеров затрагивают только отчёт.
+Sources of all repeated measurements: commit `ff76c823a1932f17e7dd025f5fa67b68183eefb8`, including main `0688bbe125e44a894d95f6b47dd6df7956eb7cb5`. Current anatomical limitations, friction and binding of the collarbone are used. All 44 strings of Mac and 7 controls are shot on a single binary; changes after measurements affect only the report.
 
 SHA-256:
 
-- Mac, матрица и контроли: `7a515eded345fb585da23c3a0709cd09f88fc51c9a31bea52312d3b56b2326f8`.
+- Mac, matrix: `7a515eded345fb585da23c3a0709cd09f88fc51c9a31bea52312d3b56b2326f8`.
 - Linux runner v2: `e40fc6c5b101b8bd3c08554237be6cdcce110a59e1de27e3a7fbddb5c1ce94d2`.
-- Неизменённый P30 checkpoint: `edcb77c36358a2d2646e78621c529d5efb818537c9f6bcbede476d9a4d67b97a`.
+- Unchanged P30 checkpoint: `edcb77c36358a2d2646e78621c529d5efb818537c9f6bcbede476d9a4d67b97a`.
 
-Mac из корня worktree:
+Mac root worktree:
 
 ```sh
 cmake -S OpenGothic -B OpenGothic/build -G Ninja \
@@ -212,11 +212,11 @@ BENCH_HOST=local python3 scripts/melee_physics_bench.py .bench/melee-stage0-sing
   --case 2:full:kinematic:2
 ```
 
-Драйвер сам передаёт `NO_BUILD=1`, `GOTHIC_AI=0`, `WORLD=NEWWORLD.ZEN`, `OPENGOTHIC_MELEE_BENCH=fixture`; сценарий — [`melee-physics.bench`](../../../scripts/bench/melee-physics.bench). Для парных окон нужны отдельные новые каталоги для повторяющихся баз. Драйвер ждёт свободную Mac-игру, не завершает чужие процессы.
+Driver's transmitting `NO_BUILD=1`, `GOTHIC_AI=0`, `WORLD=NEWWORLD.ZEN`, `OPENGOTHIC_MELEE_BENCH=fixture`; scripture — [`melee-physics.bench`](../../../scripts/bench/melee-physics.bench). For paired windows, separate new directories for repeating databases are needed. Driver waiting for free Mac-game, does not complete other people's processes.
 
-Ryzen был допущен через `scripts/gq`: build **b617098715a7**, `quick --threads 8 --mem 8G --max 40m`; замер **f8b89d19e055**, `quiet --threads 2 --mem 4G --display-exclusive --max 20m`. Оба exit 0. На машине была одна дуэль за раз, эксклюзивно заняты все три оконных слота. Сборка GNU C++ 15.2.0, Ninja, C++20, RelWithDebInfo `-O2 -g -DNDEBUG`, target `gothic-body-runner`, `OPENGOTHIC_JOLT_X86=x86-64-v3`, single precision, deterministic ON, FMADD/IPO OFF, Vulkan SDK 1.4.341.0 из общей read-only toolchain.
+Ryzen was allowed through `scripts/gq`: build **b617098715a7**, `quick --threads 8 --mem 8G --max 40m`; measurement **f8b89d19e055**, `quiet --threads 2 --mem 4G --display-exclusive --max 20m`. Both exit 0. The machine had one duel at a time, all three window slots were exclusively occupied. Assembling GNU C++ 15.2.0, Ninja, C++20, RelWithDebInfo `-O2 -g -DNDEBUG`, target `gothic-body-runner`, `OPENGOTHIC_JOLT_X86=x86-64-v3`, single precision, deterministic ON, FMADD/IPO OFF, Vulkan SDK 1.4.341.0 of total read-only toolchain.
 
-Команда внутри допущенного quiet-job (пути — существующий учебный fixture):
+The command inside the allowed quiet-job (paths - existing training fixture):
 
 ```sh
 task_root="$HOME/gothic-ai/melee-0"
@@ -235,15 +235,15 @@ VK_DRIVER_FILES=/nonexistent/no-vulkan.json VK_ICD_FILENAMES=/nonexistent/no-vul
   --variants frozen-prefix,melee-blade,melee-blade-motors
 ```
 
-Сырые данные Mac: `.bench/melee-stage0-current-matrix`, `.bench/melee-stage0-current-controls`; checksum-проверенная копия 420 файлов / 20 796 363 байта — `/mnt/shared/gothic-ai/melee-0-stage0/mac-2026-10-23-v2`, расхождений 0. Данные runner v2 — `/mnt/shared/gothic-ai/melee-0-stage0/2026-10-23-v2` (`bench.json`, policy-эпизоды и логи); локальная сводка — `.bench/melee-stage0-ryzen-bench-v2.json`. Артефакты сборки, веса и видео в git не добавляются.
+Raw data Mac: `.bench/melee-stage0-current-matrix`, `.bench/melee-stage0-current-controls`; checksum-verified copy of 420 files / 20 796 363 byte – `/mnt/shared/gothic-ai/melee-0-stage0/mac-2026-10-23-v2`, discrepancies 0.  runner v2 — `/mnt/shared/gothic-ai/melee-0-stage0/2026-10-23-v2` (`bench.json`, policy episodes and logs); localization — `.bench/melee-stage0-ryzen-bench-v2.json`. Artifacts of build, weight and video are not added to git.
 
-## Проверки и границы PR
+## Checks and boundaries PR
 
-- На этой версии движка ранее успешно выполнены сборка `Gothic2Notr`, `check-physics`, `check-ragdoll` и ragdoll-save contracts; exit 0, журнал `.bench/melee-stage0-merge-build.log`. После этого код движка и бенча не менялся.
-- Повторная матрица v2: 44 строки и 7 контролей, все окна ≥30 с; проверки finite/floor/overflow/complete, числа частей и подшагов прошли. Старые smoke-окна в таблицы не подмешаны.
-- Ryzen v2: build `b617098715a7` и quiet bench `f8b89d19e055`, exit 0; 24 дуэли, fallback 0.
-- При обновлении документа использованы только сохранённые CSV/JSON; новые сборки, тесты и прогоны не запускались. Полный pytest, UI/e2e-регрессия и живые LLM-прогоны не требовались.
+- On this version of the engine previously successfully assembled `Gothic2Notr`, `check-physics`, `check-ragdoll` and ragdoll-save contracts; exit 0, journal `.bench/melee-stage0-merge-build.log`. After that, the engine and bench code did not change.
+- Repeated matrix v2: 44 string and 7 controls, all windows ≥30 s;  finite/floor/overflow/complete checks, number of parts and substeps passed. Old smoke windows in tables are not mixed.
+- Ryzen v2: build `b617098715a7` and quiet bench `f8b89d19e055`, exit 0; 24 duel, fallback 0.
+- When updating the document, only saved ones are used CSV/JSON; new assemblies, tests and runs were not started. Full pytest, UI/e2e regression and live LLM runs were not required.
 
-После изменения суставов в main пересняты все основные таблицы и заново рассчитаны бюджетные выводы. Изменения PR относительно main — benchmark hooks/таймеры физики и NPC, сценарий/драйвер бенча, варианты существующего `body_sim_bench.py` и документация. Урон, игровые попадания, комбо, блок, `commitDamage`/`takeDamage`, модели P30, `CharacterVirtual`, протокол, сервер, рендер и авторские анимации не менялись. При слиянии сохранены настройки суставов и затухание мышц трупа из main. Рекомендации остаются решением пользователя.
+After the change in the joints in main reshooted all the main tables and recalculated budget conclusions.  PR changes relative to main — benchmark hooks/timers of physics and NPC, bench script/driver, variants of existing `body_sim_bench.py` and documentation. Damage, game hits, combos, block, `commitDamage`/`takeDamage`, P30, `CharacterVirtual`, protocol, server, render and author animations did not change. When merging, the joint settings and the muscles of the corpse are preserved from the main. Recommendations remain the user’s decision.
 
-После слияния PR нужно выполнить `scripts/ryzen.sh clean` из этого worktree и удалить только собственную временную папку `~/gothic-ai/melee-0`; сырые данные NAS сохраняются.
+After the PR merger, you need to run `scripts/ryzen.sh clean` from that worktree and only delete your own temporary folder `~/gothic-ai/melee-0`;  NAS raw data is retained.

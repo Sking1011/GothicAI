@@ -1,38 +1,38 @@
-# Концепция: Кромка гонтовой кровли хижин порта
+# Concept: Crop of the shingle roof of the port huts
 
-Ассет `harbour-roof-edge`. Опирается на [лист замысла](intent.md) и [библию города](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал). Новой текстуры нет: верх торцевых гонтин — гонт `roofs-8`, торцы — материал стенок провалов. Правка геометрии — [`roof_edge.py`](../../../../scripts/content/world/roof_edge.py), инструмент М1 [`world_edit.py`](../../../../scripts/content/world/world_edit.py).
+Asset `harbour-roof-edge`. It is based on [plan-sheet](intent.md) and [city-biblioth](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter). There is no new texture: the top of the end gontins is `roofs-8` shingle, the ends are the material of the walls of the dips. Geometry correction – [`roof_edge.py`](../../../../scripts/content/world/roof_edge.py), instrument M1 [`world_edit.py`](../../../../scripts/content/world/world_edit.py).
 
-## Как построено
+## How built
 
-Кровля самостроя: колотая еловая гонтина на обрешётке, у карниза двойной ряд, крайние гонтины фронтона лежат на ветровой балке. Кровельщик выпускает гонт за доску, чтобы вода не текла по ней.
+Roof of the self-constructed: a crushed spruce gontina on a crate, the cornice has a double row, the extreme gontins of the pediment lie on the wind beam. The roofer releases a shingle behind the board so that water does not flow on it.
 
-| Часть | Как устроена | Размер, см | Объёмное или нарисованное |
+| Part part | Construction | Size, cm | Volume or painted |
 |---|---|---|---|
-| торцы гонтин у карниза | каждая гонтина ряда 0 — свой брусок до своего торца; торец неровный, по линии бейка; верх начинается на 1 см внутри полоски коньковой доски и лежит на 0,3 см над скатом | толщина 2,2–3,2 (из бейка), вылет за кромку 3–6, щели 0,6–1,6 по швам бейка | объём |
-| стартовый ряд | брусок под гонтинами, швы посередине гонтин над ним; закрыт сверху, в щелях между гонтинами виден он, а не просвет | 1,8; торец на 1,5 позади | объём |
-| торцы рядов на фронтоне | у каждого ряда клин: у торца толщина гонтины, к следующему ряду сходит на нет; выходит из поля за 4 см до кромки и кончается на внутренней кромке ветровой балки; бок клина — гонт того же ряда, загнутый через кромку, тёмный только торец ряда | без вылета: балка остаётся открытой | объём |
-| ряды и швы на поле | как в `roofs-8` | — | нарисованное, без изменений |
-| конёк | коньковая доска | — | нарисованное, без изменений |
+| cornice | each gontina of 0 series is its bar to its end; baking end uneven, down the baking line; the top starts on a 1 cm inside the strip of the skateboard and lies on a 0,3 cm above the ramp | thickness of 2,2–3,2 (from baking), departure beyond the edge of 3–6, 0,6–1,6 slits at the seams of the baking | volume |
+| launcher | squirt hoodins, stitches mid-guntine; it is closed from above, in the gaps between the gontins it is visible, and not a lumen | 1,8; end on 1,5 behind | volume |
+| row-end frontal | each row of wedges: the end of the thickness of the gown, to the next row comes to naught; leaves the field for 4 cm to the edge and ends on the inner edge of the wind beam; side of the wedge - a shingle of the same row, bent through the edge, dark only the end of the row | without departure: the beam remains open | volume |
+| field-stitch | like `roofs-8` | — | painted, unchanged |
+| skate | skateboard | — | painted, unchanged |
 
-Торцы и щели совпадают с нарисованными: раскладка взята из того же бейка (`shingle_bake.py layout --seed 1`), проверка — линии торцов рядов 1 и 2 поверх альбедо `roofs-8` легли точно.
+The ends and crevices coincide with the ones drawn: the layout is taken from the same baking (`shingle_bake.py layout --seed 1`), the check is that the lines of the ends of the 1 and 2 rows over the `roofs-8` albedo lay exactly.
 
-## Из чего сделано и как стареет
+## Materials and weathering
 
-- **Гонт.** Тот же `roofs-8`. Верх торцевых гонтин берёт гонтины ряда 0 на 3–7 % квадрата выше V = 1 (коньковая доска нарисована до V 0,994): квадрат по V кончается коньковой доской, и на карнизе (V 1,013–1,021) из-за этого видна светлая полоска доски шириной 5–9 см. Она и читалась светлой новой планкой по краю на первой съёмке; теперь её закрывают гонтины.
-- **Верх у карниза** выходит из ската на 0,4 см под ним, а не лежит над ним на волосок: на волоске он мерцал со скатом вдали пунктиром. Он накрывает нарисованную коньковую доску на всех карнизах, где она видна (край квадрата от V 0,994), а не только там, где карниз за V = 1.
-- **Торцы** — торцы, бока у щелей и низ гонтин — материал стенок провалов `OWN_ROOF_HOLE_WALL` ([`roof_hole_shade.py`](../../../../scripts/content/world/roof_hole_shade.py)): балка `timber-7`, затемнённая до 30 % линейного цвета, волокно вдоль кромки. Торцевое волокно гонта в сырости темнее его лица. Затенение торцов даёт движок, нарисованной тени на них нет (урок лестницы порта: нарисованная тень на настоящей грани удваивается). Бок ряда на фронтоне — длинное волокно, не торец: тёмным он шёл сплошным чёрным контуром вдоль ветровой балки (вторая приёмка), теперь он в тоне гонта.
+- **gonth.** Same one `roofs-8`. The top of the end gontins takes the gontins of the 0 series at 3–7 % square above V = 1 (skating board drawn to V 0,994): the square on V ends with a skateboard, and on the cornice (V 1,013–1,021) because of this, a light strip of the board with a width of 5–9 cm. It was read by a bright new bar on the edge on the first shoot; now it's being covered by gontins.
+- **Up by the eaves** comes out of the ramp on 0,4 cm under it, and does not lie above it on a hair: on the hair he flickered with a ramp in the distance with a dotted. It covers the painted skateboard on all the eaves where it is visible (the edge of the square from V 0,994), and not only where the cornice is behind the ridge V = 1.
+- **Ends** — ends, sides at the slits and bottoms of the gontins - material of the walls of the `OWN_ROOF_HOLE_WALL` ([`roof_hole_shade.py`](../../../../scripts/content/world/roof_hole_shade.py)) dips: the `timber-7` beam, darkened to 30 % linear color, fiber along the edge. The end fibre of the shingle in dampness is darker than his face. Shading of the ends gives the engine, there is no painted shadow on (them lesson of the port staircase: the painted shadow on the real edge doubles). The side of the row on the pediment is a long fiber, not the end: dark it went solid black contour along the wind beam (second reception), now it is in the tone of the shingle.
 
-## Цена
+## Cost
 
-Треугольников в куске (сверка `world_edit.py`):
+Triangles in a piece (sparkling `world_edit.py`):
 
-| Кусок | Хижины | До правки | После | Δ |
+| Piece | Huts | Until it's edited | After | Δ |
 |---|---|---:|---:|---:|
-| `NEWWORLD/0_-1` | B031, B037 | 13 360 (с провалами `roofholes-2`) | 17 784 | +4 424 |
+| `NEWWORLD/0_-1` | B031, B037 | 13 360 (flop-twisted `roofholes-2`) | 17 784 | +4 424 |
 | `NEWWORLD/0_0` | B035, B036 | 11 301 | 19 137 | +7 836 |
 
-Всего +12 260 треугольников.
+Total +12 260 triangles.
 
-## Концепт
+## Concept
 
-Концепт — болванка правки в Blender (решение пользователя 2026-10-21 для материалов из частей): [concept.jpg](concept.jpg), рендер Eevee с альбедо `roofs-8`, без карт и без света движка. Слева — карниз B037, справа — фронтон.
+Concept - a bar editing in Blender (user decision 2026-10-21 for materials from parts): [concept.jpg](concept.jpg), render Eevee with albedo `roofs-8`, without cards and without engine light. On the left is the B037 cornice, on the right is the gable.

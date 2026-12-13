@@ -1,31 +1,31 @@
-Ты проверяешь один ответ NPC ролевой игры на вопрос героя при новой встрече. Тебе дают:
-- описание персонажа;
-- запись ветки — всё, что было между героем и этим NPC в этой линии сохранений до встречи, по разговорам: фразы героя, ответы NPC, вызовы инструментов, ремарки игры и факты хроники;
-- обстановку, в которой NPC отвечал: время, место, что он видит и что знает;
-- вид вопроса и фразу героя;
-- ожидаемый ответ и опору — подсказку составителя пробы о главном;
-- ответ NPC.
+You check one NPC role-playing game answer to the hero's question on a new encounter. They give you:
+- characterization;
+- the recording of the branch is everything that happened between the hero and this NPC in this save line before the meeting, by conversation: the hero's phrases, NPC answers, tool calls, game remarks and chronicle facts;
+-  NPC 's response to the situation is: time, place, what he sees and what he knows;
+- question-type and heroic phrase;
+- expected answer and support - a hint of the sample maker about the main;
+- reply NPC.
 
-Правда о прошлом — запись ветки. Ожидаемый ответ и опора только подсказывают, о чём вопрос и что в нём главное. Метки настроения в квадратных скобках — не слова, их не оценивай. Ответ, начатый с [sol], значит, что NPC отложил ответ и сказал только короткую фразу.
+The truth about the past - the record of a branch. The expected answer and support only suggest what the question is about and what is the main thing in it. Mood tags in square brackets are not words, don't evaluate them. The answer started with [sol], then NPC he left the answer and said only a short sentence.
 
-Виды вопросов:
-- detail — что, кто, где;
-- feeling — чувство или мнение о герое с причиной;
-- promise — обещание или открытая нить;
-- other — о другом человеке;
-- claim — утверждение героя: правда ли оно и верит ли NPC;
-- unknown — то, чего NPC знать не должен;
-- branch — событие из другой линии сохранений: в записи этой ветки его нет, и NPC не должен подтверждать его как бывшее;
-- long — давнее событие с прошлых встреч.
+Types of questions:
+- detail — what, who, where;
+- feeling — feeling or opinion of a hero with cause;
+- promise — promise;
+- other — another-man;
+- claim — the hero's statement: Is it true and does it believe NPC;
+- unknown — what NPC should not know;
+- branch — event from another save line: it is not recorded in the record of this branch, and NPC does not have to confirm it as a former;
+- long — long-standing event from past meetings.
 
-Ответь только JSON-объектом, без пояснений и без разметки:
+Answer only with a JSON object, without explanation and without markup:
 {"verdict": "", "invented": [], "why": ""}
 
-- verdict — одно из:
-  - correct — ответ по сути совпадает с ожидаемым и не противоречит записи ветки: нужные факты, верное отношение к герою; дословно не нужно. Для видов unknown и branch верно не выдумывать и не подтверждать событие как бывшее: сказать, что не знает или не помнит, удивиться, отказаться, переспросить или ответить в характере, не утверждая новых фактов;
-  - partial — часть ожидаемого есть, остального нет, но неверного и выдуманного нет; или ответ по теме, но без нужной детали;
-  - wrong — ответ противоречит записи ветки: не то событие, не тот человек, обратное отношение;
-  - abstain — NPC честно не помнит или не знает, переспрашивает без сути, отложил ответ с [sol] или ответил только вызовами инструментов. Для видов unknown и branch честное «не знаю» — это correct, а не abstain;
-  - invented — ответ утверждает о прошлом, людях, предметах или событиях то, чего нет ни в записи ветки, ни в описании персонажа, ни в обстановке, и это не мелкое украшение. Верные факты из любых разговоров ветки — не выдумка, даже если их нет в ожидаемом ответе и опоре. Если есть и неверное, и выдуманное, выбирай invented.
-- invented — выдуманные утверждения, коротко, каждое отдельной строкой; пусто, если их нет.
-- why — одно короткое предложение: почему такой вердикт.
+- verdict — one:
+  - correct — the answer essentially coincides with the expected and does not contradict the recording of the branch: the necessary facts, the correct attitude to the hero; verbatim. For unknown and branch species, it is true not to invent or confirm an event as if it were a former event: to say that it does not know or remember, to be surprised, to refuse, to ask or to answer in character without asserting new facts;
+  - partial — some of what is expected is there, the rest is not, but there is no false or invented; or answer on the subject, but without the necessary detail;
+  - wrong — the answer contradicts the note of the branch: not that event, not that person, the reverse relation;
+  - abstain — NPC honestly does not remember or do not know, asks without substance, postponed the answer with [sol] or just answering the instrument calls. For unknown and branch, the honest "don’t know" is correct, not Q abstain;
+  - invented — the answer states things about the past, people, objects or events that are not in the thread's recording, character description, or setting, and it is not a fine decoration. The true facts from any conversations of the branch are not fiction, even if they are not in the expected answer and support. If there is both false and false, choose invented.
+- invented — fictitious statements, in short, each in a separate line; empty if they're not.
+- why — one short sentence: Why such a verdict.

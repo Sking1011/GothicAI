@@ -1,84 +1,84 @@
-# Этап 9: лёгкий Python в сборе
+#  9 Stage: Lightweight Python complete
 
-15 октября 2026 года, Ryzen 9 3950X. После заморозки мира больше половины CPU сбора тратил Python.
-Теперь строка упаковывается один раз, быстрым упаковщиком с побитово теми же признаками, а runtime
-не считает хэши провенанса. **Эпизоды и обучающие данные не изменились. Сбор быстрее на 27–40%:**
-420 решений/с на 16 воркерах (было 309), 431 на 24.
+15 october 2026, Ryzen 9 3950X. After the world freeze, more than half of CPU ’s collection was spent on the Internet Python.
+Now the line is packed once, by a fast packer with the same features broken, and runtime
+I don't count the hashes of provenance. **Episodes and training data have not changed. Faster pick on 27–40%:**
+420  16 workspaces (was 309), 431 on 24.
 
-## Что было
+## Previous state
 
-cProfile одного воркера, 16 дуэлей: 24,1 с.
+cProfile one workman, 16 duels: 24,1 s
 
-- Упаковка признаков — 9,8 с. Каждая периодическая строка упаковывалась дважды: внутри runtime и
-  ещё раз коллектором для обучающих данных. Одна упаковка стоила 0,94 мс. Эталонный упаковщик
-  строит набор признаков трижды за вызов (в проверке строки, при пересчёте имён и для самих
-  признаков) и заново проверяет каждое значение нормализатора: 6,6 млн проверок конечности чисел.
-- Хэши провенанса в runtime — около 1 с. Четыре `json.dumps` на строку и ещё два при арбитраже.
-- Сама GRU — 0,23 мс на шаг.
+- Packaging features - 9,8 s Each periodic row was packed twice: inside runtime and
+  again a collector for training data. One pack cost 0,94 ms. Reference packer
+  builds a set of features three times per call (in checking the line, when counting names and for themselves
+  features) and rechecks each value of the normalizer: 6,6 million checks of finite numbers.
+- Hashes of provenance in runtime - about 1 s Four `json.dumps` on the line and two more in arbitration.
+-  GRU — 0,23 ms a step further.
 
-## Как устроено
+## Design
 
-- **Один раз.** Runtime сохраняет признаки последней обработанной строки (`last_features`), и
-  коллектор берёт их, а не упаковывает строку заново.
-- **Быстрый упаковщик** [`scripts/body_fast_features.py`](../../../scripts/body_fast_features.py).
-  Те же правила проверки и тот же порядок признаков, но набор строится один раз, а векторы
-  нормализатора проверяются один раз на объект нормализатора. Каждое значение проходит те же
-  операции с плавающей точкой, поэтому результат совпадает побитово. Эталонный упаковщик
-  `body_trajectory_dataset.pack_features`, привязанный к gate, не менялся.
-- **Лёгкий runtime** (`PolicyRuntime(lean=True)`). Отпечатки строк — кортежи (номер, источник,
-  флаг памяти). При арбитраже строка сравнивается с обработанной напрямую. Хэши и проверка размера
-  запроса не считаются. Решения, память и отказы те же. По умолчанию `lean=False` — прежнее
-  поведение.
-- **Коллектор** включает оба по умолчанию. `--reference-runtime` возвращает эталонный упаковщик
-  и полный runtime.
+- **Once.** Runtime retains the features of the last processed string (`last_features`), and
+  the collector takes them, not repacks the string.
+- **Fast packer** [`scripts/body_fast_features.py`](../../../scripts/body_fast_features.py).
+  Same rules of verification and same order of features, but the set is built once, and vectors
+  the normalizer is checked once on the object of the normalizer. Each value passes the same way
+  floating point operations, so the result coincides with the bitwise. Reference packer
+  `body_trajectory_dataset.pack_features`,  gate-bound, unchanged.
+- **Light runtime** (`PolicyRuntime(lean=True)`). Line prints - tuples (number, source,
+  flag). In arbitration, a line is compared to a directly processed line. Hashey and size check
+  request is not considered. Decisions, memory and rejections are the same. By default, `lean=False` is the former
+  behavior.
+- **The collector** includes both. `--reference-runtime` returns the reference packer
+  full runtime.
 
-## Проверка
+## Verification
 
-| Что | Результат |
+| What | Result |
 |---|---:|
-| Побитовое совпадение на записанных строках (обе стороны дуэлей, realtime и lockstep, короткие задачи) | **168 706 строк, 0 расхождений** |
-| Юнит-тесты: 10 вариантов строк × 3 значения dt, 9 типов невалидных строк, проверки нормализатора | совпадают и отказывают одинаково |
-| Лёгкий и полный runtime на одной последовательности (решения, арбитраж, скрытое состояние) | одинаковые |
-| Дуэли T=0 против realtime-эталона с изолированным генератором | **64/64** тик в тик |
-| Обучающие данные T=1 против `--reference-runtime`: все массивы npz | **64/64 идентичны** |
+| Bitmatch on recorded lines (both sides of duels, realtime and lockstep, short tasks) | **168 706  0 of the discrepancies** |
+| Unit tests: 10 variants of strings × 3 values of dt, 9 types of invalid strings, normalizer checks | they match and reject the same |
+| Easy and complete runtime on one sequence decisions, (arbitration, latent state) | identical |
+| duell T=0 against realtime-standard with insulated generator | **64/64** tick |
+| Training data T=1 against `--reference-runtime`:all arrays npz | **64/64 identically** |
 
-## Скорость
+## Speed
 
-[`body_collect_scale_probe.py`](../../../scripts/body_collect_scale_probe.py), замороженный мир,
-дуэли с сэмплированием (T=1, BC), 16 эпизодов на воркер.
+[`body_collect_scale_probe.py`](../../../scripts/body_collect_scale_probe.py), frozen-world,
+sampling duels (T=1, BC), 16 work-hop.
 
-| Воркеры | Решений/с (было) | Эпизодов/мин | CPU Python / runner, с |
+| Workshops | Decisions/s (was) | Episodes/min | CPU Python / runner, with |
 |---:|---:|---:|---:|
 | 1 | **47** (33) | 93 | 4,8 / 4,3 |
 | 8 | **274** (200) | 521 | 34 / 43 |
-| 16 | **420** (309) | 865 | 86 / 107 (было 168 / 130) |
+| 16 | **420** (309) | 865 | 86 / 107 (was 168 / 130) |
 | 24 | **431** (339) | 868 | 158 / 300 |
 | 32 | 358 (303) | 705 | 265 / 717 |
 
-С моделью миллион решений — около 40 минут. Профиль воркера: 14,0 с вместо 24,1. Упаковка
-теперь 1,35 с (0,26 мс на строку), ожидание runner — 7,9 с. Память не изменилась: около 0,3 ГБ
-на Python-процесс (копия torch) и 0,26 ГБ на runner.
+With a million solutions, about 40 minutes. Profile of the Worker: 14,0 with instead 24,1. Packaging
+ 1,35 s (0,26 ms per line), expectation runner — 7,9 s My memory has not changed: around 0,3 GB
+ Python process (copy of torch) and 0,26 GB runner.
 
-## Что ограничивает теперь — сброс
+## What is limiting now is the reset
 
-Сброс стал больше самого боя. Бой в замороженном мире длится 0,3–0,5 с, а сброс занимает 47%
-времени эпизода на одном воркере, 53% на 16 и 61% на 24. Временные замеры внутри runner
-показали: из ~135 мс сброса 132 мс — первый тик сценария стенда. В нём `set time 12 0`, `goto` и
-`turn`, и установка времени суток пересчитывает распорядок всех NPC Хориниса. Это повторяется в
-каждом fork, хотя от конфигурации эпизода не зависит.
+The reset has become more than the fight itself. Fight in a frozen world lasts 0,3–0,5 s, and reset takes 47%
+episode time on one worker, 53% on 16 and 61% on 24. Temporary measurements inside runner
+showed: from ~135 ms reset 132 ms - the first tick of the test bench scenario. It's `set time 12 0`, `goto`, and
+`turn`, and setting the time of day to recalculate the schedule of all NPC Khorinis. It's repeated in
+each fork, although the configuration of the episode does not depend on the.
 
-Следующие шаги:
+Next steps:
 
-1. Выполнять начало сценария (время, перемещение героя, ожидание, очистку площадки) один раз в
-   шаблоне и делать fork прямо перед `bodyarena`. Ожидается сброс runner в единицы миллисекунд.
-   Эквивалентность проверить тем же инструментом.
-2. Один процесс-драйвер на несколько runner с пакетным инференсом — меньше копий torch.
+1. Perform the beginning of the script (time, hero movement, waiting, clearing the site) once in a while
+   do the fork right before the `bodyarena`.  runner is expected to be reset in millisecond units.
+   Equivalence to check with the same instrument.
+2. One process-driver for several runner with packet inferencing – fewer copies torch.
 
-## Ограничения
+## Limitations
 
-- Изменения `gothic_body/runtime.py` и новый упаковщик меняют хэши модулей. Следующему gate
-  нужны новые привязки. Замороженные прогоны хранят свои копии.
-- Быстрый упаковщик проверен на дуэлях и коротких задачах с родным противником.
-  Строки `near_wall` и подготовленной реакции в выборку не входили.
+-  `gothic_body/runtime.py` changes and new packer change hashes of modules. Next gate
+  we need new anchorages. Frozen runs keep their copies.
+- Quick packer tested on duels and short tasks with native opponent.
+   `near_wall` strings and prepared reaction were not included in the sample.
 
-Данные на Ryzen: `~/gothic-ai/body/rl/{lean-t0,lean-t1,ref-t1}`, `scale/p*`, `profile/pyprof2`.
+Data on Ryzen: `~/gothic-ai/body/rl/{lean-t0,lean-t1,ref-t1}`, `scale/p*`, `profile/pyprof2`.

@@ -1,132 +1,132 @@
-# Временной апскейл на Mac (подшаг 1г): исследование (5.11.2026)
+# Temporary apscale on Mac (stepping 1d): study (5.11.2026)
 
-Этап 1 [плана графики](../../../docs/graphics-plan.md), подшаг 1г. Продолжает [исследование TAA](../2026-11-03-taa/README.md) и [подшаг 1а](../2026-11-03-taa/step-1a.md).
+Stage 1 [schedule](../../../docs/graphics-plan.md), step 1s. Continues [research TAA](../2026-11-03-taa/README.md) and [step 1](../2026-11-03-taa/step-1a.md).
 
-Решение пользователя 2026-11-05: тени ламп на Mac удешевляем через апскейл, а не дальше через фильтр. [Шаг 2в](../2026-11-04-lamp-pcss/step-2c.md) закрыт рычагом 1 (−16 %). Узор по кадрам [не прошёл приёмку вида](../2026-11-04-lamp-pcss/step-2d-why.md). VSM на Mac включаем после 1г.
+ 2026-11-05 user decision: lights on Mac are cheaper through the upscale, not further through the filter. [Step 2in](../2026-11-04-lamp-pcss/step-2c.md) lever-locked 1 (−16 %). Pattern by personnel [I didn't pass the view](../2026-11-04-lamp-pcss/step-2d-why.md). VSM on Mac turn on 1s.
 
-## Цель
+## Goal
 
-Mac рисует сцену в 50–67 % разрешения, а полный кадр собирает временной апскейл. С включённым VSM кадр стоит не дороже, чем сейчас без него, а выглядит не хуже — по глазу пользователя.
+Mac the scene is drawn in 50–67 % resolution, and the full frame collects a temporary upscale. With VSM enabled, the frame is no more expensive than it is now without it, and looks no worse - in the eye of the user.
 
-«Сейчас» — то, что получает игрок на Mac:
-- внутреннее разрешение 75 % (`vidResIndex=1`, умолчание на Metal);
-- TAA 1а во внутреннем разрешении;
-- тонмаппинг, затем растяжение MetalFX Spatial до экрана;
-- VSM выключен.
+"Now," what the player gets for the game Mac:
+- internal resolution of 75 % (`vidResIndex=1`, silence on the Metal);
+- TAA 1a In the internal authorization;
+- tonmapping, then stretching MetalFX Spatial to the screen;
+- VSM switched off.
 
-Цена сейчас — Mac M1 Pro, кадр 3456×1918, `GPU mean` в мс ([performance.md](../../../docs/performance.md), 2026-10-29, до TAA и VSM):
+Price now - Mac M1 Pro, frame 3456×1918, `GPU mean` in ms ([performance.md](../../../docs/performance.md), 2026-10-29before TAA and VSM):
 
-| Место | 100 % | 75 % | 50 % |
+| Place | 100 % | 75 % | 50 % |
 |---|---:|---:|---:|
-| рынок | 25,7 | 20,8 | 19,5 |
-| лес | 37,9 | 27,1 | 18,9 |
-| интерьер | 39,1 | 25,9 | 15,3 |
+| market | 25,7 | 20,8 | 19,5 |
+| forest | 37,9 | 27,1 | 18,9 |
+| interior | 39,1 | 25,9 | 15,3 |
 
-Фильтр теней ламп считается на каждый пиксель. В интерьере он стоит ≈11,4 мс на 9,8 млн пикселей ([шаг 2в](../2026-11-04-lamp-pcss/step-2c.md)), то есть ≈1,2 мс на миллион. Оценка по числу пикселей для кадра 3456×1918 (6,6 млн) — её надо мерить:
+The lamp shadow filter is counted for every pixel. In the interior, it costs ≈11,4 ms per 9,8 million pixels ([step 2](../2026-11-04-lamp-pcss/step-2c.md)), that is, ≈1,2 ms per million. Estimate by the number of pixels for a frame 3456×1918 (6,6 million) - it must be measured:
 
-| Разрешение | Пикселей, млн | Фильтр ламп, мс |
+| Permission | Pixels, million | Lamp filter, ms |
 |---|---:|---:|
 | 100 % | 6,6 | ≈7,7 |
 | 75 % | 3,7 | ≈4,4 |
 | 67 % | 2,9 | ≈3,5 |
 | 50 % | 1,7 | ≈1,9 |
 
-Страницы VSM и «жёсткая» выборка тоже дешевеют с числом пикселей.
+ VSM "pages and hard" sample also get cheaper with the number of pixels.
 
-## Эталон: как это выглядит
+## Standard: What it looks like
 
-- **На неподвижной камере.** Сошедшийся временной апскейл с 50 % почти не отличим от полного разрешения: каждый выходной пиксель собирает ≈8 смещённых выборок за 32 кадра. Это режимы «качество» (67 %) и «производительность» (50 %) у DLSS и FSR.
-- **В движении** у апскейла три слабых места:
-  - открывшийся фон первые кадры мягче;
-  - тонкая геометрия (верёвки, трава, ограды) может мерцать;
-  - всё, у чего нет вектора движения или что полупрозрачно, оставляет шлейф.
-- **Признак правильных смещений** (Apple): неподвижная сцена не сдвигается, тонкие линии с каждым кадром становятся чётче.
+- **On a still cell.** The converged time scale with 50 % is almost indistinguishable from the full resolution: each output pixel collects ≈8 of offset samples per 32 frame. These are "quality regimes" (67 %) and "productivity" (50 per) cent DLSS and FSR.
+- **In motion** upscale has three weaknesses:
+  - the open background of the first frames is softer;
+  - fine geometry (ropes, grass, fences) can shimmer;
+  - anything that has no vector of motion or that is semi-transparent leaves a plume.
+- **Sign of correct displacements** (Apple): the still scene does not move, the fine lines with each frame become clearer.
 
-## Как делают другие
+## How other projects handle this
 
-**MetalFX Temporal** ([WWDC22, сессия 10103](https://developer.apple.com/videos/play/wwdc2022/10103/), [`MTLFXTemporalScaler`](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscaler)):
-- **Вход:**
-  - цвет со смещением камеры;
-  - глубина;
-  - векторы движения в пикселях внутреннего разрешения, от текущего положения к прошлому;
-  - масштаб векторов (`motionVectorScale`);
-  - смещение камеры в пикселях — центр пикселя минус точка выборки, от −0,5 до 0,5.
+**MetalFX Temporal** ([WWDC22, session 10103](https://developer.apple.com/videos/play/wwdc2022/10103/), [`MTLFXTemporalScaler`](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscaler)):
+- **Input:**
+  - camera-shift;
+  - depth;
+  - vectors of motion in pixels of internal resolution, from current position to past;
+  - vector-scale (`motionVectorScale`);
+  - camera displacement in pixels – pixel center minus sampling point, from −0,5 to 0,5.
 
-  Историю апскейлер держит сам.
-- **Смещения.** Халтон (2, 3), фаз 8 × (выход / вход)²: для 2× это 32 фазы.
-- **Смещение мипов** — log2(вход / выход) − 1: при 2× это −2. Предупреждение Apple: на частой текстуре −2 дало муар и мерцание, −1 его почти убрало.
-- **Место в кадре** — до постобработки (блум, тонмаппинг, UI).
-- **Сброс истории** (`reset`) — на первом кадре и при смене сцены.
-- **Объект апскейлера** создаётся только при старте и смене разрешения: это дорого.
-- **Маска реактивности** — для полупрозрачного, с macOS 15. Экспозиция задаётся текстурой или автоматически, для HDR-входа.
-- **Цена официально не опубликована.** Это главный риск:
-  - на M1 Pro разработчик намерил ≈10 мс на сцене с 1904×1370 до 2856×2055 при лёгкой нагрузке;
-  - на M1 Max — ≈4 мс с 768² до 1536²;
-  - там же замечено, что время почти не зависит от разрешения, а при лёгкой нагрузке GPU держит низкую частоту ([форум Apple](https://developer.apple.com/forums/thread/728545)).
+  The story is being held by the Apskeiler himself.
+- **Displacement.** Halton (2, 3), phase 8 × (exit / input)²: for 2× this 32 phase.
+- **Shifting the mips** — log2(entrance/exit) - 1: with 2× this −2.  Apple Warning: On frequent texture, −2 gave moire and flicker, −1 nearly removed it.
+- **Scene in the shot** — before post-processing (bloom, tonmapping, UI).
+- **Resetting history** (`reset`) — on the first frame and when changing the scene.
+- **Upscaler object** it is created only at the start and change of permission: it is expensive.
+- **Reactivity mask** — for translucent, with macOS 15. Exposure is given texture or automatically, for HDR input.
+- **Price not officially published.** That's the biggest risk:
+  - on M1 Pro, the developer measured ≈10 ms on stage from 1904×1370 to 2856×2055 under light load;
+  - on M1 Max — ≈4 ms with 768² up to 1536²;
+  - it is also noted that the time is almost independent of resolution, and with light load GPU keeps a low frequency ([forum Apple](https://developer.apple.com/forums/thread/728545)).
 
-  Наш кадр тяжёлый, частота будет высокой, но число надо получить на своём кадре прежде всего остального.
+  Our frame is heavy, the frequency will be high, but the number must be obtained on your frame first of all the rest of the image.
 
-**FSR 2** ([руководство AMD](https://github.com/GPUOpen-Effects/FidelityFX-FSR2)) — тот же вход и те же ловушки:
-- векторы движения без смещения камеры;
-- маски реактивности и прозрачности для полупрозрачного;
-- экспозиция — текстурой 1×1;
-- смещение мипов только у текстур сцены, не у UI;
-- каждый движущийся объект пишет свой вектор, иначе за ним шлейф.
+**FSR 2** ([leadership AMD](https://github.com/GPUOpen-Effects/FidelityFX-FSR2)) — same entrance and same traps:
+- motion vectors without displacement of the chamber;
+- reactivity and transparency masks for translucent;
+- exposure 1×1;
+- shifting of the mips only in the textures of the scene, not in the UI;
+- every moving object writes its own vector, otherwise it is followed by a plume.
 
-**Свой TAAU** (как TAAU в Unreal Engine 4): наш резолв 1а держит историю в выходном разрешении и читает вход со смещением.
-- Работает и на Vulkan, где он нужен по плану.
-- Вероятно, дешевле MetalFX (резолв 1а стоит порядка миллисекунды), но проще по качеству.
+**Yours TAAU** (as TAAU in Unreal Engine 4): our resolution 1a keeps the story in output resolution and reads the input with offset.
+- It also works on Vulkan, where it is needed according to plan.
+- Probably cheaper than MetalFX (1 resolution costs about a millisecond), but easier in quality.
 
-Ловушки, которые из этого следуют:
-- **Нет векторов объектов** (подшаг 1б не сделан). За идущим NPC останется шлейф, а при апскейле он заметнее. Приёмку в движении без 1б не проводим.
-- **Полупрозрачное** — огонь, дым, частицы, вода — без маски (подшаг 1в).
-- **8 фаз смещения мало.** Сейчас `Taa::Phases = 8`; при 2× нужно 32, при 1,5× — 18.
-- **Смещение мипов.** Сейчас −0,5. При апскейле по формуле нужно −1,6…−2, но частые оригинальные текстуры могут дать муар — подбираем по клипам.
-- **Что остаётся во внутреннем разрешении.** SSAO и туман уже идут в половинном: при 50 % это четверть выходного по каждой оси. Проверить, не грубеет ли SSAO.
-- **Постобработка в выходном разрешении.** Блум, тонмаппинг и UI станут дороже, чем сейчас во внутреннем. Тонмаппинг сейчас вместе с CMAA2 — ≈1,4 мс при 100 %.
-- **Цвет на входе.** `sceneLinear` у нас R11G11B10: проверить, примет ли его MetalFX, или нужна копия в RGBA16F. Экспозиция есть в `scene.exposure` (`sky_exposure.comp`).
+The traps that follow from this:
+- **No object vectors** (step 1b. not done). Behind the NPC will remain a plume, and with the apscale it is more noticeable. Acceptance on the move without 1b. do not conduct.
+- **Semi-transparent** — fire, smoke, particles, water - without a mask (stepping 1in).
+- **8 phase displacement.** Current `Taa::Phases = 8`;  2 x requires 32, and 1,5× — 18.
+- **Shifting the mips.** Current −0,5. When using the formula, you need −1,6…−2, but frequent original textures can give moire – we select from the clips.
+- **What remains in the internal resolution.** SSAO and the fog is already halfway: at 50 %, it is a quarter of the output on each axis. Check if it's rude SSAO.
+- **Post-processing in output resolution.** Bloom, tonmapping and UI will be more expensive than now in the domestic market. Tonmapping now with CMAA2 — ≈1,4 ms at 100 %.
+- **Color at the entrance.** `sceneLinear`  R11G11B10: Check if it will be accepted by MetalFX, or if you need a copy of it RGBA16F. The exhibition is in `scene.exposure` (`sky_exposure.comp`).
 
-## Что у нас: по коду
+## Current implementation in code
 
-| Нужно | Есть | Где |
+| Need to | There is | Location |
 |---|---|---|
-| Пониженное разрешение | `vidResIndex` 0 / 1 / 2 — 100 / 75 / 50 %; на Metal по умолчанию 75 %; 67 % нет | `Renderer::internalResolution`, `renderer.cpp` |
-| Апскейл | MetalFX Spatial после тонмаппинга (`cmd.upscale`, `MtDevice::spatialScaler`), иначе Lanczos в тонмаппинге | `renderer.cpp` `drawUpscale`; `lib/Tempest/Engine/gapi/metal/mtdevice.mm`, `mtcommandbuffer.cpp` |
-| MetalFX Temporal | заголовки metal-cpp есть: сброс, смещение, масштаб векторов, `depthReversed`, маска реактивности, пределы масштаба `supportedInputContentMin/MaxScale`; фреймворк уже подключён. В Tempest нет ни вызова, ни свойства устройства `temporalUpscale` | `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/MTLFXTemporalScaler.hpp`, `encoder.h` |
-| TAA | 1а во внутреннем разрешении: Халтон 8 фаз, история RGBA16F, резолв до блума, RCAS, сброс на срезах | `common/graphics/taa.*`, `shader/antialiasing/taa_resolve.frag`, `Renderer::drawTaa` |
-| Векторы движения | текстуры нет. Вектор камеры резолв считает по глубине (`Taa::reprojection`) у себя внутри | `taa_resolve.frag` |
-| Глубина | `Depth32F`, прямая (небо = 1,0) → `depthReversed = false` | `renderer.cpp`, `direct_light.frag` |
-| Замер | интервалы энкодеров (`OPENGOTHIC_GPU_PASSES=1`), `perf.sh` с `PERF_VID_RES`, кадры и клипы стенда | `scripts/perf.sh`, `scripts/bench.sh` |
+| Reduced permission | `vidResIndex` 0 / 1 / 2 — 100 / 75 / 50 %; on Metal by default 75 %; 67 % no | `Renderer::internalResolution`, `renderer.cpp` |
+| Apscale | MetalFX Spatial after tonmapping (`cmd.upscale`, `MtDevice::spatialScaler`), otherwise Lanczos in tonmapping | `renderer.cpp` `drawUpscale`; `lib/Tempest/Engine/gapi/metal/mtdevice.mm`, `mtcommandbuffer.cpp` |
+| MetalFX Temporal |  metal-cpp headers are: reset, offset, vector scale, `depthReversed`, reactivity mask, scale limits `supportedInputContentMin/MaxScale`; the framework is already connected.  Tempest has no call or device property `temporalUpscale` | `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/MTLFXTemporalScaler.hpp`, `encoder.h` |
+| TAA | 1a in internal resolution: Halton 8 phase, history RGBA16F, resolution to the bloom, RCAS, reset on slices | `common/graphics/taa.*`, `shader/antialiasing/taa_resolve.frag`, `Renderer::drawTaa` |
+| Motion vectors | no texture. The camera vector is considered by depth (`Taa::reprojection`) inside itself | `taa_resolve.frag` |
+| Depth | `Depth32F`, (straight = 1,0) → `depthReversed = false` | `renderer.cpp`, `direct_light.frag` |
+| Measurement | encoder intervals (`OPENGOTHIC_GPU_PASSES=1`), `perf.sh` with `PERF_VID_RES`, frames and clips of the test bench | `scripts/perf.sh`, `scripts/bench.sh` |
 
-## Способ: шаги
+## Way: Steps
 
-1. **Цена MetalFX Temporal на нашем кадре — первым.** Сделано: [≈5–6 мс при 50 %, кадр не дешевле, мягче](step-1g-0.md) — дальше свой TAAU.
-   - **Свой TAAU** (14.11.2026): [встроен за переключателем, неподвижный кадр ближе к 100 %, чем «сейчас»; резолв пока дорог](step-1g-1-taau.md).
-   - Минимальная врезка за переключателем: MetalFX стоит на месте резолва TAA, постобработка идёт в выходном разрешении.
-   - Векторы — только камеры: проход по глубине пишет RG16F.
-   - Смещения — 8 × (выход / вход)² фаз; смещение мипов по формуле.
-   - Замер на Mac при кадре игрока 3456×1918, 50 / 67 / 75 %:
-     - интервал энкодера MetalFX и `GPU mean` против «сейчас»;
-     - рынок, лес и интерьер;
-     - VSM выключен и включён.
-   - Неподвижные кадры: чёткость против 100 % и против «сейчас».
-   - Правило выбора: если MetalFX при 50 % стоит не больше ≈2 мс и даёт выигрыш кадра, идём им. Иначе — свой TAAU (общий с Vulkan) со своим замером.
-2. **1б — векторы движения объектов.** Общий шаг с TAA на ПК. Без него приёмки в движении нет.
-3. **1в — маска полупрозрачного.** Маска реактивности MetalFX (или вход своего TAAU).
-4. **Пресет Mac.**
-   - 50 или 67 % — по замеру и клипам; клипы пользователю.
-   - Затем VSM на Mac по умолчанию, если кадр с ним не дороже «сейчас».
+1. **The price of MetalFX Temporal on our frame is the first.** Done: [≈5–6 ms at 50 %, the frame is not cheaper, softer](step-1g-0.md) - further yours TAAU.
+   - **Yours TAAU** (14.11.2026): [built-in behind the switch, the still frame is closer to 100 % than "the now"; squirrel](step-1g-1-taau.md).
+   - Minimum insert behind the switch: MetalFX stands in place of the TAA resolution, post-processing is in the output resolution.
+   - Vectors are only cameras: the passage through the depth writes RG16F.
+   - Displacement 8 × (exit / entrance) phase; formula-shifting.
+   - Measurement on Mac in player frame 3456×1918, 50 / 67 / 75 %:
+     -  MetalFX and `GPU mean` encoder interval "vs. now";
+     - market, forest and interior;
+     - VSM off and on.
+   - Fixed frames: clarity vs. 100 % and vs. "now".
+   - Rule of choice: if MetalFX at 50 % is not more than ≈2 ms and gives a win frame, go to them. Or, your TAAU (common with Vulkan) with your measurement.
+2. **1b - vectors of movement of objects.** Common step with TAA on PC. Without him, there's no acceptance in motion.
+3. **1c - mask of semi-transparent.**  MetalFX (reactivity mask or its input TAAU).
+4. **preset Mac.**
+   - 50  67 % - by measurement and clips; clips.
+   -  VSM then defaults to Mac if the frame is no more expensive "now".
 
-Не в этом подшаге: свой TAAU на Vulkan (на 3080 запас есть), генерация кадров MetalFX, тонмаппер (1д).
+Not in this step: yours TAAU on Vulkan (on 3080 stock available), generation of personnel MetalFX- Tonmapper (1ed).
 
-## Приёмка
+## Acceptance
 
-- **Вид решает пользователь** по клипам «сейчас (75 %, TAA + Spatial) | апскейл».
-  - Клипы снимаются в разрешении игрока. Показываются вырезками 1:1, а не уменьшенным кадром: уменьшение прячет разницу.
-  - Места: рынок (герой идёт за камерой, прохожие), лесная дорога (листва), поворот камеры в доме со свечой при включённом VSM, жаровня в ночной гавани.
-  - Смотрим: края и текстуры не мягче, листва и тонкие линии не мерцают, за NPC и в огне нет шлейфа.
-- **Числа — ограждения, не цель:**
-  - `GPU mean` пресета с VSM — не больше «сейчас» без VSM: рынок, лес, интерьер;
-  - чёткость сошедшегося кадра — не ниже «сейчас» и не ниже 0,9 от 100 %;
-  - за идущим NPC шлейф не дольше 2–3 кадров (после 1б);
-  - мерцание неподвижной сцены — не выше «сейчас».
+- **View is decided by the user** now "(75 %, TAA + Spatial) | Upscale".
+  - Clips are filmed in player's permission. Shown by 1:1 clippings, not a reduced frame: the decrease hides the difference.
+  - Places: market (hero goes behind the camera, passers-by), forest road (folios), turn the camera in the house with a candle when VSM is turned on, brazier in the night harbor.
+  - See: edges and textures are not softer, foliage and thin lines do not flicker, behind NPC and in the fire there is no plume.
+- **Numbers are fences, not the goal:**
+  - `GPU mean` preset with VSM – no more than "now" without VSM: market, forest, interior;
+  - the clarity of the converged frame is not lower than "now" and not lower than 0,9 from the 100 %;
+  - behind NPC plume no longer 2–3 personnel (after 1b);
+  - the glimmering of a still scene is no higher "than now".

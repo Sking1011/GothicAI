@@ -1,18 +1,18 @@
-# Концепция: Хижина бедного квартала порта
+# Concept: The Hut of the Poor Port Quarter
 
-Концепция здания, обе попытки концепта и решения пользователя по ним — в [отчёте концепции хижины](../../2026-10-harbour-hut-concept/README.md) (PR #367). Замысел оригинала, по которому идёт проверка, — в [листе замысла](intent.md).
+The concept of the building, both attempts of the concept and the user’s decision on them [hut concept report](../../2026-10-harbour-hut-concept/README.md) (PR #367). The original design, which is being tested, is [plan-sheet](intent.md).
 
-Что изменилось после принятия концепта (решения в [журнале](decisions.md)):
-- окно в текстуре — не маленький проём со ставнями, как на концепте, а большое окно оригинала: две створки с ромбическим свинцовым переплётом в широкой дощатой обкладке (`HOLZWAND_02`, попытка 4);
-- мха и зелёного налёта больше, чем на концепте: правило портового квартала о постоянной сырости.
+What has changed since the adoption of the concept (the decision in the [journal](decisions.md)):
+- A window in texture is not a small opening with shutters, as on the concept, but a large window of the original: two flaps with a rhombic lead binding in a wide boardboard (`HOLZWAND_02`, attempt to 4);
+- moss and green plaque more than on the concept: the rule of the port quarter about constant dampness.
 
-## Текстуры
+## Textures
 
-С набора `hut-4` (2026-10-22) все четыре текстуры строятся моделью в Blender ([материал из модели](../../../../docs/remaster-pipeline.md#материал-из-модели)), а не правками концепта `image_gen`. От `image_gen` остаётся только поверхность дерева. Раскладка — по оригиналу в родном размере и на виде ×4 (`original_view.py`).
+With the `hut-4` (2026-10-22) set, all four textures are built by the model in Blender ([model](../../../../docs/remaster-pipeline.md#material-from-the-model)), not by editing the concept `image_gen`.  `image_gen` leaves only the surface of the tree. The layout - in original size and on the form ×4 (`original_view.py`).
 
-| Текстура | Что изображает | Раскладка | Позиционные черты |
+| Texture | What it's portraying | Layout | Positional features |
 |---|---|---|---|
-| `HAFEN_HOLZWAND_01` | десять стоячих колотых досок 25–42 см с волнистыми кромками и щелями 0,8–2,4 см; короткая доска сверху на пятой; гвозди на двух скрытых ригелях, по одному-два на доску | квадрат 3 × 3 м, повтор по U и V | щели у оригинала на u 0,068 … 0,996; земля на ногах досок от v 0,84; верх темнее под свесом |
-| `HAFEN_HOLZWAND_02` | те же доски и маленькое тёмное окно оригинала: верхняя доска, подоконник, два косяка, внутренняя ставня из шести досок | как у `HOLZWAND_01`, видно поле 2,34–2,49 × 2,72 м | окно u 0,345–0,627, v 0,283–0,56; большое свинцовое окно — модель `NW_CITY_WINDOW_WOOD_OUT_01`, этап 2 |
-| `HAFEN_GIEBEL_01` | восемь рядов широких досок внахлёст, у каждой нижняя кромка с обзолом идёт длинной неровной дугой и стоит над нижней доской на 2,3–6 см; под кромкой тень | квадрат 3 × 3 м, повтор по U и V | кромки на v 0,156 … 0,955, стыки на u 0,59, 0,435, 0,545 — как у оригинала |
-| `WOODBEAM_01` | грубо тёсаная тёмная серо-бурая балка ферм, короткие трещины вдоль волокна, кованая полоса на двух гвоздях | грань 0,5 × 1 м, растянутая вдоль бруса | полоса v 0,219–0,266, гвозди u 0,16 и 0,81 |
+| `HAFEN_HOLZWAND_01` | ten standing stone boards 25–42 cm with wavy edges and slits 0,8–2,4 cm; slackboard; nails on two hidden rigs, one or two per board | square 3 × 3 m, repeat by U and V | gap original u 0,068 … 0,996; foot-land v 0,84; overhang |
+| `HAFEN_HOLZWAND_02` | the same boards and a small dark window of the original: the upper board, the window sill, two joints, the inner shutter of six boards | as in `HOLZWAND_01`, the field 2,34–2,49 × 2,72 m is visible | window u 0,345–0,627, v 0,283–0,56; large lead window - `NW_CITY_WINDOW_WOOD_OUT_01` model, stage 2 |
+| `HAFEN_GIEBEL_01` | eight rows of wide boards overlapping, each lower edge with obosh goes a long uneven arc and stands above the bottom board on 2,3–6 cm; shadow-edge | square 3 × 3 m, repeat by U and V | edges on v 0,156 … 0,955, joints on u 0,59, 0,435, 0,545 – like the original |
+| `WOODBEAM_01` | rough-hewn dark gray-brown beam of farms, short cracks along the fiber, forged strip on two nails | face 0,5 × 1 m, stretched along the bar |  v 0,219–0,266 strip, u 0,16 nails and 0,81 |

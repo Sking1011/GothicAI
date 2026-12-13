@@ -1,102 +1,102 @@
-# Навигационный глаз NPC: калибровка и цена
+# Navigation Eye NPC: Calibration and price
 
-2026-10-16, [слой 3 навигации](../../../docs/navigation.md#слой-3-что-npc-видит-и-помнит).
+2026-10-16, [layer 3 navigation](../../../docs/navigation.md#layer-3-what-npc-sees-and-remembers).
 
-**Для первого обучения брать 238 лучей и центр 100 м:** на Ryzen 20 NPC требуют 14,1–15,5% одного ядра, 50 NPC — 37,7–39,4%. Раскладки 500 и 1036 примерно в 2,1 и 4,2 раза дороже; с 1036 лучами 50 NPC уже не поддерживают реальное время на Ryzen. Предел для игры на Mac остаётся открытым: короткий замер пропущен из-за запущенной игры.
+**For the first training take 238 rays and center 100 m:**  Ryzen 20 NPC requires a 14,1–15,5% core, 50 NPC — 37,7–39,4%.  500 and 1036 layouts are approximately 2,1 and 4,2 times more expensive;  1036 50 NPC rays no longer support real time Ryzen. The limit for playing Mac remains open: a short meter is missed due to running the game.
 
-## Что считает глаз
+## What does the eye count
 
-Отдельный [NavigationEye](../../../OpenGothic/common/game/navigationeye.cpp), без изменений 16 лучей тела боя, ходьбы и протокола моста. Лучи начинаются в применённой кости головы после анимации, gaze и поправок позы; направление берётся из этой же кости. Глаз не обращается к сети путей или карте: точки мира использует только стенд для размещения участников.
+Separate [NavigationEye](../../../OpenGothic/common/game/navigationeye.cpp), without changes to 16 rays of the body of combat, walking and bridge protocol. The rays begin in the applied scalp bone after animation, gaze and posture corrections; direction is taken from the same bone. The eye does not address the network of paths or the map: the points of the world use only the test bench to accommodate participants.
 
-Jolt проверяет физические формы мира, статических и подвижных вобов, предметов, тел NPC и поверхность воды. Визуальные дубликаты коллизий исключены; собственное тело NPC исключено фильтром. Дверь или подъёмник определяется как подвижный воб по фактическому типу физического тела.
+Jolt checks physical forms of the world, static and mobile wobs, objects, bodies NPC and the surface of water. Visual duplicates of collisions are excluded;  NPC body is excluded by filter. A door or lift is defined as a movable wob by the actual type of physical body.
 
-| Выбор в команде | Лучей | Азимуты: центр + края | Вертикальных рядов | Шаг центра / края | Шаг по вертикали |
+| Choices in the team | Rays | Azimuths: centre + edges | Vertical rows | Centre/Edge Step | Vertical step |
 |---|---:|---:|---:|---:|---:|
 | 250 | **238** = 182 + 56 | 13 + 4 | 14 | 10° / 20° | 10° |
 | 500 | **500** = 420 + 80 | 21 + 4 | 20 | 6° / 20° | 6,842° |
 | 1000 | **1036** = 812 + 224 | 29 + 8 | 28 | 4,286° / 10° | 4,815° |
 
-Центр — от −60° до +60° включительно, края — до ±100°. Задний сектор 160° пуст. Все ряды покрывают от −70° до +60° относительно головы. Внутри каждого участка шаг угла постоянен на любой дистанции: точек на далёком объекте получается меньше.
+Center – from −60° to +60° inclusive, edges – to ±100°. The 160° back sector is empty. All rows cover from −70° to +60° relative to the head. Inside each section, the angle step is constant at any distance: the points on a distant object are less.
 
-Центр достигает 100 м, края — 30 м. В варианте центра 20 м края также ограничены 20 м; при центре 50 и 100 м края остаются 30 м. **Граница частот — 10 м:** этот отрезок каждого луча обновляется на каждом решении, 10 Гц; свободное продолжение обновляется 2 Гц. Если близкое препятствие перекрыло луч, дальний запрос не нужен. Первое обновление полное, после него сохранённая даль хранит исходную позицию головы и время своего измерения. Это старое наблюдение, которое можно перенести в будущую карту памяти.
+Center reaches 100 m, edge - 30 m. In the center variant, 20 m edges are also limited to 20 m;  50 and 100 m remain at the centre of the edges 30 m. **Frequency boundary - 10 m:** this segment of each beam is updated on each solution, 10 Hz; free continuation updated by 2 Hz. If a nearby obstacle blocked the beam, a long-distance request is not required. The first update is complete, after it the stored distance stores the initial position of the head and the time of its measurement. This is an old observation that can be transferred to a future memory card.
 
-Для луча сохраняются расстояние, `world / static_vob / movable_vob / npc / water / none`, нормализованная знаковая вертикальная компонента нормали, начало, направление, точка попадания и времена ближнего и дальнего замеров. `none` означает свободный луч до его предела. **Множитель максимальной дальности один, `rangeMultiplier=1`; ночь и туман не моделируются.** Граница частот 10 м от него не зависит.
+For the beam, the distance, `world / static_vob / movable_vob / npc / water / none`, the normalized sign vertical component of the normal, the beginning, direction, point of hit and the times of near and far measurements are stored. `none` means free ray to its limit. **Maximum range multiplier one, `rangeMultiplier=1`; night and fog are not modelled.** The frequency boundary of 10 m does not depend on it.
 
-## Калибровка
+## Sizing
 
-Оба PNG — свежий полный глаз из **500 лучей**, с видом сверху, сбоку и увеличением ближней области. Точки — настоящие попадания; бледные линии без точек — свободные лучи. Углы и расстояния не получены из картинки игры.
+Both PNG - fresh, full eye from **500 rays**, with a view from above, side and enlargement of the near area. Points are real hits; pale lines without dots - free rays. Angles and distances not derived from the game's picture.
 
-**Рынок Хориниса**, `NW_CITY_MERCHANT_PATH_01`: 357 попаданий, в том числе 2 в NPC, 17 в статические и 6 в подвижные вобы. Шесть попаданий в вертикальные поверхности дальше 30 м; самое дальнее — **54,4 м**.
+**Khorinis Market**, `NW_CITY_MERCHANT_PATH_01`: 357 infections, including 2 in NPC, 17 in static and 6 in mobile. Six hits to vertical surfaces further than 30 m; furthest — **54,4 m**.
 
-![Рынок: конус и точки попаданий сверху и сбоку](market.png)
+![Market: cone and points of hits from above and side](market.png)
 
-**Ферма Лобарта, снаружи забора пастбища:** опорная точка около `(14385, 1730, −15968)` см, взгляд к `FP_ROAM_FARM1_SHEEP_09`. Она находится со стороны амбара, примерно в 2,5 м перед местом подтверждённого застревания Малета; точка `NW_FARM1_PATH_01` уже внутри пастбища и применяется только для замера поля. Глаз даёт **13 ближних попаданий в почти вертикальную поверхность статического воба** в центральных 120°; ближайшее — **2,39 м**, забор отмечен на увеличении. Девять вертикальных попаданий дальше 30 м, геометрия мира видна до **95,8 м**.
+**Lobart Farm, outside the pasture fence:** reference point about `(14385, 1730, −15968)` cm, a look at `FP_ROAM_FARM1_SHEEP_09`. It is located on the side of the barn, about 2,5 m in front of the confirmed Malet stuck place;  `NW_FARM1_PATH_01` is already inside the pasture and is only used for field measurement. The eye gives **13 near hits to the almost vertical surface of a static poop** in the central 120°; nearest - **2,39 m**, the fence marked on the increase. Nine vertical hits further than 30 m, the geometry of the world visible up to **95,8 m**.
 
-![Ферма Лобарта: забор вблизи и дальняя геометрия](lobart.png)
+![Lobart Farm: Close Fence and Long-Range Geometry](lobart.png)
 
-[Полные лучи обеих калибровок и проверки стены](raw/snapshots.jsonl) содержат также нормали, позу головы и время. Это контроль геометрии датчика; качество обученной ходьбы с 238 лучами этим не проверялось.
+[Full beams of both calibrations and wall checks](raw/snapshots.jsonl) they also contain normal, head posture and time. This is the geometry control of the sensor; the quality of trained walking with 238 rays was not checked by this.
 
-## Стена сзади
+## The wall at the back
 
-В настоящем мире, около `DOWNTOWN`, один NPC остаётся на одной опорной точке и разворачивается перед одной стеной. Расстояние от головы до плоскости: **98,83 см спиной**, **101,17 см лицом**. При 1036 лучах **сзади 0 попаданий, спереди 652**. Попадания считаются по фактической плоскости стены с допуском 8 см, а не по условному маленькому прямоугольнику. Сохранены снимки `wall-back` и `wall-front`, [результат и координаты](raw/events.jsonl).
+In the real world, around `DOWNTOWN`, one NPC stays on one reference point and unfolds in front of one wall. Distance from head to plane: **98,83 back-to-back**, **101,17 face-on**. At 1036 rays **behind 0 hits, front 652**. The hits are considered on the actual plane of the wall with a tolerance of 8 cm, and not on the conditional small rectangle. The `wall-back` images are saved and `wall-front`, [result and coordinates](raw/events.jsonl).
 
-Проверена конечная стена. При поле 200° крайние 10° с каждой стороны заходят за боковую плоскость головы: достаточно широкая стена способна достичь периферии. Центральные задние 160° лучей не содержат.
+End wall tested. In the field 200° extreme 10° on each side go behind the side plane of the head: a sufficiently wide wall is able to reach the periphery. The central rear 160° rays do not contain.
 
-## Цена
+## Cost
 
-Ryzen 9 3950X, RelWithDebInfo, один `gothic-body-runner`, `--mode lockstep`, без окна, графического и аудиоустройства. Для каждого места и числа NPC одна база без глаза и девять окон с глазом: 3 раскладки × 3 дальности. Всего **54 конфигурации, 144 000 обновлений**. Везде фактически **10 Гц игрового времени**, полные обновления составили **20%**. Все 10/20/50 наблюдателей имели существующие Jolt-формы.
+Ryzen 9 3950X, RelWithDebInfo,  `gothic-body-runner`, `--mode lockstep`, without window, graphics and audio. For each NPC location and number, one base without an eye and nine windows with an eye: 3 layout × 3 range. Totally **54 configuration, 144 000 Updates**. In fact, everywhere **10 Hz game time**, the full updates were made **20%**. All 10/20/50 observers had existing Jolt forms.
 
-Ниже центр 100 м. Цена одного NPC объединена по участникам и обновлениям окна; медиана и p95 включают ближние и полные обновления. Процент ядра рассчитан по **средней** цене, включая даль: `сумма eye_us / игровые секунды / 10000`. 100% означает секунду работы одного ядра на секунду игры. `Runner ×` — отношение времени окна ко времени базы с теми же NPC; больше единицы означает замедление.
+Downtown 100 m. Price of one NPC combined by participants and window updates; median and p95 include near- and full updates. The percentage of the core is calculated at **middle-class** price, including dal: `сумма eye_us / игровые секунды / 10000`. 100% it means a second of operation of one core per second of play. `Runner ×` — the ratio of window time to base time NPC; more than one means slowing down.
 
-| Место | NPC | Лучей | Медиана, мкс | p95, мкс | % ядра на всех | Runner × |
+| Place | NPC | Rays | Median, Mx | p95, µs | % kernel-on-all | Runner × |
 |---|---:|---:|---:|---:|---:|---:|
-| Рынок | 20 | 238 | 749,3 | 911,4 | 15,47 | 1,77 |
-| Рынок | 20 | 500 | 1556,4 | 1894,6 | 31,99 | 2,60 |
-| Рынок | 20 | 1036 | 3185,7 | 3838,4 | 65,42 | 4,26 |
-| Рынок | 50 | 238 | 772,3 | 957,7 | 39,44 | 2,80 |
-| Рынок | 50 | 500 | 1591,1 | 2003,9 | 81,56 | 4,73 |
-| Рынок | 50 | 1036 | 3268,3 | 4086,2 | 167,12 | 8,66 |
-| Поле Лобарта | 20 | 238 | 673,0 | 920,3 | 14,12 | 1,71 |
-| Поле Лобарта | 20 | 500 | 1396,1 | 1912,6 | 29,17 | 2,48 |
-| Поле Лобарта | 20 | 1036 | 2845,0 | 3930,2 | 59,65 | 4,01 |
-| Поле Лобарта | 50 | 238 | 743,0 | 939,0 | 37,70 | 2,75 |
-| Поле Лобарта | 50 | 500 | 1533,3 | 1955,4 | 77,93 | 4,61 |
-| Поле Лобарта | 50 | 1036 | 3128,1 | 3981,3 | 159,55 | 8,37 |
+| Market | 20 | 238 | 749,3 | 911,4 | 15,47 | 1,77 |
+| Market | 20 | 500 | 1556,4 | 1894,6 | 31,99 | 2,60 |
+| Market | 20 | 1036 | 3185,7 | 3838,4 | 65,42 | 4,26 |
+| Market | 50 | 238 | 772,3 | 957,7 | 39,44 | 2,80 |
+| Market | 50 | 500 | 1591,1 | 2003,9 | 81,56 | 4,73 |
+| Market | 50 | 1036 | 3268,3 | 4086,2 | 167,12 | 8,66 |
+| Lobart's field | 20 | 238 | 673,0 | 920,3 | 14,12 | 1,71 |
+| Lobart's field | 20 | 500 | 1396,1 | 1912,6 | 29,17 | 2,48 |
+| Lobart's field | 20 | 1036 | 2845,0 | 3930,2 | 59,65 | 4,01 |
+| Lobart's field | 50 | 238 | 743,0 | 939,0 | 37,70 | 2,75 |
+| Lobart's field | 50 | 500 | 1533,3 | 1955,4 | 77,93 | 4,61 |
+| Lobart's field | 50 | 1036 | 3128,1 | 3981,3 | 159,55 | 8,37 |
 
-**Полная матрица, включая 10 NPC и дальности 20/50/100 м:** [таблица всех 54 окон](raw/cost-table.md), [CSV](raw/cost.csv), [JSONL с агрегатами и базами](raw/spans.jsonl). В JSONL отдельно есть статистики ближних и полных обновлений, число реальных запросов, время процесса и частота.
+**Full matrix including 10 NPC and ranges 20/50/100 m:** [table of all 54 windows](raw/cost-table.md), [CSV](raw/cost.csv), [JSONL base-wise](raw/spans.jsonl).  JSONL has separate statistics for near and full updates, the number of real requests, process time and frequency.
 
-Увеличение центра с 20 до 100 м изменило среднюю цену всего на **+0,35…1,34%** по 18 сопоставимым парам; медиана изменения +0,61%. В этих сценах основную цену определяет число ближних запросов, а сокращение дальности почти не экономит. Это один прогон с 10-секундными окнами, поэтому небольшие различия не следует считать точной оценкой причинного эффекта длины луча.
+The increase in the center from 20 to 100 m changed the average price of just **+0,35…1,34%** over 18 comparable pairs; median +0,61%. In these scenes, the main price is determined by the number of short-term requests, and the reduction of range almost does not save. This is one run with 10-second windows, so small differences should not be considered an accurate estimate of the causal effect of beam length.
 
-С 238 лучами 50 NPC дают **1,64–1,68 игрового времени в секунду** на Ryzen; с 500 — 0,97–1,00, с 1036 — 0,53–0,55. Это runner с полным миром и глазами, без графики и политики. Синхронный пакет из 50 глаз по 238 лучей занимает в среднем около 38–39 мс: при включении в живую игру обновления NPC следует распределить по кадрам.
+With 238 rays, 50 NPC gives **1,64–1,68 playtime** a Ryzen; with 500 — 0,97–1,00, with 1036 — 0,53–0,55. It’s runner with full world and eyes, no graphics and no politics. Synchronous package of 50 eyes on 238 rays takes on average about 38–39 ms: when included in the live game updates NPC should be distributed by frames.
 
-## Условия и проверки
+## Conditions and inspections
 
-- Все тяжёлые действия на Ryzen шли под `~/gothic-ai/body-simulation.lock`, в собственной папке `~/gothic-ai/nav-eye/`; пути вывода абсолютные. Ожидание замка исключено из цифр. Исходники измеренного глаза — `6f43c618`; последующее уточнение позиции калибровки не меняло вычисления глаза или измеренные сцены.
-- Полдень, рынок `NW_CITY_MERCHANT_PATH_01` и поле `NW_FARM1_PATH_01`. Разные реальные NPC стоят на настоящей опоре, в пределах 18,5 м от героя, с разными направлениями тела. Ближние жители заморожены одинаково для базы и глаза, дальняя часть мира работает обычно.
-- Каждое окно: 2 с прогрева и 10 с измерения. Измеряется само обновление глаза, включая получение позы головы и работу кэша. Тайминги накапливаются в памяти, JSONL записывается после остановки таймера; снимки вызываются отдельно. Лишний журнал боя отключён `OPENGOTHIC_BODY_TRACE=0`; наблюдения тела выключены.
-- **Сборка движка и runner прошла на Ryzen и Mac.** `check-navigation-eye` прошёл на обеих машинах: 238/500/1036 лучей, геометрия углов и дальностей, множитель, вода, статический/подвижный воб, стена спереди 105/256/508 попаданий и сзади 0 во всех раскладках. Реальная стена дополнительно проверена выше. Полный pytest и e2e не запускались; `server/` не менялся.
-- После совмещения с `main` (`b9d7da98`, nav-mesh и NPC CharacterVirtual) сборка обоих исполняемых файлов и контракт повторно прошли на Mac. Дополнительный повтор на Ryzen отменён после более 9 минут ожидания занятого замка; сборка Ryzen и матрица относятся к указанным выше исходникам измерения. Вычисление глаза при совмещении не менялось, конфликтующие команды и сбросы стендов сохранены вместе.
-- **Mac M1 Pro, 32 ГБ:** в этой задаче замер пропущен: на Mac работала игра другой задачи. Снят отдельно в тот же день, ниже.
+- All the heavy Ryzen action was under `~/gothic-ai/body-simulation.lock`, in its own folder `~/gothic-ai/nav-eye/`; paths of withdrawal. Waiting for the castle is excluded from the figures. Sources of the measured eye — `6f43c618`; subsequent refinement of the calibration position did not change the eye calculation or measured scenes.
+- Noon, `NW_CITY_MERCHANT_PATH_01` Market and Field `NW_FARM1_PATH_01`. Different real ones NPC they are on the right foot, within 18,5 from the hero, with different directions of the body. Nearby residents are frozen equally for base and eye, far-flung parts of the world work normally.
+- Each window: 2 with warming and 10 with measuring. The renewal of the eye itself is measured, including obtaining a head posture and cache work. Timers accumulate in memory, JSONL is recorded after the timer stops; photos are called separately. Extra battle logs off `OPENGOTHIC_BODY_TRACE=0`; body-observations off.
+- **The engine and runner were built on Ryzen and Mac.** `check-navigation-eye` passed on both machines: 238/500/1036 rays, geometry of angles and distances, multiplier, water, static / mobile wob, wall in front of 105/256/508 hits and behind 0 in all layouts. The real wall is further inspected above.  pytest and e2e are not fully operational; `server/` unchanged.
+- After combining with `main` (`b9d7da98`, nav-mesh and NPC CharacterVirtual), the assembly of both executable files and the contract were re-passed on the project Mac.  Ryzen replay cancelled after more than 9 minutes of waiting for a busy lock;  Ryzen assembly and matrix are among the above measurement source. The calculation of the eye during the combination did not change, the conflicting commands and the reset of the test benchs were saved together.
+- **Mac M1 Pro, 32 GB:** this problem is missed: Mac was a game of another task. Separately filmed on the same day, below.
 
 ## Mac M1 Pro
 
-Снят после слияния, 2026-10-16. `gothic-body-runner` из `main` (`8db330df`) на Mac, `--mode lockstep`, без окна. Сохранение то же, что на Ryzen (SHA-256 `c2852f…3372f`). Рынок, центр 100 м, ближние 10 Гц, дальние 2 Гц. Перед запуском на Mac не было ни игры, ни pytest. [Сценарии](raw/mac-market-20.bench) и [агрегаты окон](raw/mac-spans.jsonl).
+Post-merger, 2026-10-16. `gothic-body-runner` from `main` (`8db330df`) to Mac, `--mode lockstep`, without window. Conservation is the same as on Ryzen (SHA-256 `c2852f…3372f`). Market, center 100 m, near 10 Hz, far 2 Hz. There was no game on Mac before it was launched pytest. [Scripts](raw/mac-market-20.bench) and [window-pieces](raw/mac-spans.jsonl).
 
-| NPC | Лучей | Медиана, мкс | p95, мкс | % ядра на всех | Runner × |
+| NPC | Rays | Median, Mx | p95, µs | % kernel-on-all | Runner × |
 |---:|---:|---:|---:|---:|---:|
 | 20 | 238 | 599,0 | 755,5 | 12,5 | 1,32 |
 | 20 | 500 | 1254,1 | 1684,0 | 26,2 | 1,72 |
 | 50 | 238 | 609,9 | 793,0 | 31,9 | 1,51 |
 | 50 | 500 | 1282,5 | 1953,7 | 71,8 | 2,47 |
 
-Одно обновление глаза на M1 Pro примерно на 20% дешевле, чем на Ryzen (рынок, 238 лучей: 599 против 749 мкс). В игре при 60 кадрах в секунду и обновлениях, разнесённых по кадрам, 20 NPC с глазом стоят около 2 мс кадра, 50 — около 5 мс. Это на одном потоке; лучи Jolt только читают мир, поэтому глаз можно вынести с главного потока.
-- Обычный NPC вне области существующих живых Jolt-форм (примерно 20 м от героя) не попадёт в такой луч как NPC. Геометрия мира и вобов проверяется на полную дальность. Новые физические прокси и управление ходьбой в этой задаче не добавлялись.
+One eye upgrade to M1 Pro is about 20% cheaper  Ryzen (market, 238 rays: 599 vs. 749 µs). In the game with 60 frames per second and updates dispersed by frame 20 NPC with an eye are about 2 ms frame, 50 - about 5 ms. It's on the same stream;  Jolt rays only read the world, so the eye can be taken out of the main stream.
+- Ordinary NPC outside the realm of existing living Jolt forms (approximately 20 m from the hero) will not be hit by a beam like this NPC. The geometry of the world and wobs is checked at full range. No new physical proxies and walking controls were added to this task.
 
-## Повторить
+## Repeat
 
-[`run.sh`](run.sh) держит общий замок на протяжении сборки, короткой проверки подготовки, матрицы и отдельной калибровки забора. Нужны исходники этой ветки в `~/gothic-ai/nav-eye/source/`, общие данные игры и копия исходного `save_slot_1.sav` в папке задачи. Существующие каталоги результатов не перезаписываются.
+[`run.sh`](run.sh) holds a common lock throughout assembly, short preparation check, matrix and separate fence calibration. You need the source of this branch in `~/gothic-ai/nav-eye/source/`, the general game data and a copy of the original `save_slot_1.sav` in the task folder. Existing results directories are not overwritten.
 
-На Ryzen:
+On Ryzen:
 
 ```sh
 TASK="$HOME/gothic-ai/nav-eye"
@@ -105,13 +105,13 @@ OUT="$TASK/runs/eye-$(date +%Y%m%d-%H%M%S)" \
   bash "$TASK/source/reports/navigation/2026-10-16-eye/run.sh" all
 ```
 
-`build`, `matrix`, `calibrate` выполняют этапы отдельно. Полная матрица запрещена скриптом на Mac. Для короткого Mac-замера из корня worktree задаются абсолютные `BUILD`, `SAVE`, `GOTHIC_DIR` и `OUT`, затем вызывается `run.sh mac`: он сам проверяет `pgrep` и пропускает запуск при непустом результате.
+`build`, `matrix`, `calibrate` perform the stages separately. The full matrix is forbidden by the script on Mac. For a short Mac measurement from the root worktree, absolute `BUILD`, `SAVE`, `GOTHIC_DIR` and `OUT`,  `run.sh mac` is then called: it checks `pgrep` itself and skips the launch with a blank result.
 
-После копирования каталога результатов в `RESULTS`:
+After copying the results catalogue in `RESULTS`:
 
 ```sh
 uv run --with matplotlib python reports/navigation/2026-10-16-eye/render.py \
   "$RESULTS" reports/navigation/2026-10-16-eye/raw
 ```
 
-[`render.py`](render.py) проверяет полноту матрицы, частоты, формы NPC, отсутствие устройств и результат стены, затем собирает таблицы, JSONL и PNG. Индивидуальные строки всех обновлений остаются в `eye-timing.jsonl` каждого запуска; в репозиторий включены агрегаты каждого окна и полные лучи калибровки.
+[`render.py`](render.py) checks the completeness of the matrix, frequency, NPC shape, the absence of devices and the result of the wall, then collects tables, JSONL and PNG. Individual strings of all updates remain in the `eye-timing.jsonl` of each launch; the repository includes the aggregates of each window and the full calibration beams.

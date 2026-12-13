@@ -1,30 +1,30 @@
-# Сундук MOB: GLB и оригинал — 2026-10-20
+#  MOB: GLB chest and original — 2026-10-20
 
-Оба прогона [`own-mesh-chest.bench`](../../../scripts/bench/own-mesh-chest.bench) на Ryzen через `bench.sh` / `gq quick` — **exit 0**. Герой штатно открыл сундук и забрал 32 золотых. Крышка GLB движется вместе со своим узлом; мировые матрицы GLB и оригинала совпали точно. Перекрёстная загрузка сохранений прошла в обе стороны.
+Both run [`own-mesh-chest.bench`](../../../scripts/bench/own-mesh-chest.bench) on Ryzen through `bench.sh` / `gq quick` — **exit 0**. The hero opened the chest and took 32 gold.  GLB lid moves with its node; the world's GLB and original matrices matched exactly. Cross-loading of saves went both ways.
 
-## Место и путь игрока
+## Player's place and path
 
-`NEWWORLD.ZEN`, `CHESTBIG_NW_NORMAL_OPEN.MDS`, ZEN id **23109** (prop-survey №20369), позиция `(7654.307129, 126.205124, 1238.297241)` см, yaw `65.997707°`. В стенде runtime mob id — 714. Сундук не заперт; исходное содержимое `ItMi_Gold:32`, предметы не добавлялись (`seeded_gold=false`).
+`NEWWORLD.ZEN`, `CHESTBIG_NW_NORMAL_OPEN.MDS`, ZEN id **23109** (prop-survey №20369), position `(7654.307129, 126.205124, 1238.297241)` cm, yaw `65.997707°`. In the test bench runtime mob id — 714. The chest is unlocked;  `ItMi_Gold:32` source content, no items added (`seeded_gold=false`).
 
-Герой поставлен на свободный пол перед оригинальным `ZS_POS0`: `(7785.75049,128.07651,1295.33582)` см; сокет `(7726.12256,223.83511,1269.46094)` см. Обычный focus выбрал этот сундук. Команда `own-mesh-chest open` вызывает `PlayerControl::interact → InventoryMenu::open → Npc::setInteraction`; штатный MOB сам подводит героя к сокету и проигрывает `T_S0_2_S1 → S_S1`. `take` вызывает тот же `Npc::addItem(id,chest,count)`, что `InventoryMenu::onTakeStuff`, с реальным удалением из контейнера и проверкой прироста инвентаря.
+Hero put on free floor in front of original `ZS_POS0`: `(7785.75049,128.07651,1295.33582)` cm; socket `(7726.12256,223.83511,1269.46094)` cm. The usual focus chose this chest.  `own-mesh-chest open` command calls in `PlayerControl::interact → InventoryMenu::open → Npc::setInteraction`; the MOB staff itself brings the hero to the socket and loses `T_S0_2_S1 → S_S1`. `take` causes the same `Npc::addItem(id,chest,count)` as `InventoryMenu::onTakeStuff`, with actual removal from the container and inventory growth check.
 
-| Проверка | GLB | Оригинал |
+| Verification | GLB | Original |
 |---|---:|---:|
-| Закрыт / открыт | `S_S0` / `S_S1` | `S_S0` / `S_S1` |
-| Переход `T_S0_2_S1` наблюдался | да | да |
-| Поворот крышки | 35.207400° | 35.207400° |
-| Подъём контрольной кромки | 28.674637 см | 28.674637 см |
-| Золото героя | 0 → 32 | 0 → 32 |
-| Золото в сундуке | 32 → 0 | 32 → 0 |
-| Строк подмены меша / ошибок сундука | 1 / 0 | 0 / 0 |
+| Closed/open | `S_S0` / `S_S1` | `S_S0` / `S_S1` |
+|  `T_S0_2_S1` transition observed | yes | yes |
+| Turning the lid | 35.207400° | 35.207400° |
+| Lifting the control edge | 28.674637 cm | 28.674637 cm |
+| Hero's gold | 0 → 32 | 0 → 32 |
+| Gold in the chest | 32 → 0 | 32 → 0 |
+| The string of substitution of the chest mix/errors | 1 / 0 | 0 / 0 |
 
-В исходном закрытом MOB внутренний `state=-1`, при использовании — `0`, после открытия — `1`. Кадр открыт через 6000 мс после взаимодействия. Камера в обоих прогонах `(7752.10254,291.20514,1389.74402)` см, цель `(7654.30713,191.20512,1238.29724)` см; seed 73013, полдень, 800×600, без UI. JPG ниже — 640×480, только уменьшение и JPEG-конверсия.
+In the original closed MOB, the internal `state=-1`, when used - `0`, after opening — `1`. The frame is opened via 6000 ms after interaction. Camera in both runs `(7752.10254,291.20514,1389.74402)` cm, target `(7654.30713,191.20512,1238.29724)` cm; seed 73013, noon, 800×600, no UI. JPG  640×480, downsizing only and JPEG conversion.
 
-## Матрицы и кромка
+## Matrix and edge
 
-Мировая матрица узла `BIP01 CHEST_BIG_1` одинакова у GLB и оригинала в обоих состояниях: максимальная разница всех 16 чисел **0**, перенос **0 см**, поворот **0°** (допуск 0,1 см / 0,1°). Ниже матрицы строками, координаты в сантиметрах.
+The world matrix of the `BIP01 CHEST_BIG_1` node is the same for GLB and the original in both states maximum difference of all 16 numbers **0**, transfer of **0 cm**, rotation of **0°** (tolerance of 0,1 cm / 0,1°). Below the matrix in rows, coordinates in centimeters.
 
-Закрытый `S_S0`:
+Closed `S_S0`:
 
 ```text
   -0.401194185    0.000000000   -0.915992498 7627.214360000
@@ -33,7 +33,7 @@
    0.000000000    0.000000000    0.000000000    1.000000000
 ```
 
-Открытый `S_S1`:
+Open-ended `S_S1`:
 
 ```text
   -0.401194185   -0.528103232   -0.748431206 7627.214360000
@@ -42,29 +42,29 @@
    0.000000000    0.000000000    0.000000000    1.000000000
 ```
 
-Контрольная точка `(0,27.36672,−58.41916)` см — середина верхнего переднего ребра bbox оригинальной крышки в локальном пространстве её узла, не утверждение о вершине GLB. Её мировые координаты: `(7680.72607,203.673706,1249.86768)` → `(7656.48486,232.348343,1239.25037)` см. Получены ожидаемые ≈30 см / ≈35°.
+ `(0,27.36672,−58.41916)` checkpoint cm - the middle of the upper front edge of the bbox original cover in the local space of its node, not a statement about the top GLB. Its world coordinates: `(7680.72607,203.673706,1249.86768)` → `(7656.48486,232.348343,1239.25037)` cm. Expected ≈30 cm / ≈35°.
 
-## Перепись и сохранения
+## Census and save
 
-GLB: одна строка `mesh`, `CHESTBIG_NW_NORMAL_OPEN.MDM → meshes/mesh3d-chest-atlas/model.glb`, `opens=1`; ещё две строки текстур `OWN_CHEST_NORMAL_WOOD.TGA` и `OWN_CHEST_NORMAL_IRON.TGA`. Без индекса `replacements=[]`. В обоих логах нет `meshes: unable to replace` для этого сундука. Контент не менялся; GLB содержит корпус 442 и крышку 767 треугольников.
+GLB: line `mesh`, `CHESTBIG_NW_NORMAL_OPEN.MDM → meshes/mesh3d-chest-atlas/model.glb`, `opens=1`; two more lines of `OWN_CHEST_NORMAL_WOOD.TGA` textures and `OWN_CHEST_NORMAL_IRON.TGA`. No index `replacements=[]`. There is no `meshes: unable to replace` in both logs for this chest. The content hasn't changed; GLB contains a 442 body and a 767 triangle cover.
 
-| Сохранение → загрузка | Exit | Состояние / анимация | Золото героя | Сундук |
+| Save → download | Exit | Status/animation | Hero's gold | Chest |
 |---|---:|---|---:|---|
-| GLB → без индекса | 0 | 1 / `S_S1` | 32 | пуст |
-| Оригинал → GLB | 0 | 1 / `S_S1` | 32 | пуст |
+| GLB → indexless | 0 | 1 / `S_S1` | 32 | flat |
+| Original → GLB | 0 | 1 / `S_S1` | 32 | flat |
 
-Полные архивы `GameSession::save` — 9835218 / 9835218 байт. До и после загрузки совпали весь инвентарь героя и все 16 чисел матрицы крышки. `reload` только находит исходный ZEN id и читает состояние, без подготовки, перемещения или добавления предметов. Код и формат сохранений не менялись.
+Complete `GameSession::save` — 9835218 / 9835218 bytes. Before and after the download matched the entire inventory of the hero and all 16 numbers matrix cover. `reload` only finds the original ZEN id and reads the state, without preparing, moving or adding items. The code and format of the saves have not changed.
 
-## Снимки
+## Pictures
 
-| Состояние | GLB | Оригинал |
+| State | GLB | Original |
 |---|---|---|
-| Закрыт | ![GLB: закрыт](glb-closed.jpg) | ![Оригинал: закрыт](original-closed.jpg) |
-| Открыт | ![GLB: открыт](glb-opened.jpg) | ![Оригинал: открыт](original-opened.jpg) |
+| Closed | ![GLB: closed](glb-closed.jpg) | ![Original: Closed](original-closed.jpg) |
+| Open | ![GLB: open-minded](glb-opened.jpg) | ![Original: open](original-opened.jpg) |
 
-## Повторение и проверки
+## Repeat and check
 
-Основной прогон (повторить с `OPENGOTHIC_CONTENT=` и другим `out` для оригинала):
+Main run (repeat with `OPENGOTHIC_CONTENT=` and other `out` for original):
 
 ```bash
 out="$PWD/.bench/own-mesh-chest-glb"
@@ -75,6 +75,6 @@ OPENGOTHIC_CENSUS="$out/census.json" MOVABLE_VOBS=0 \
 TEMPEST_WINDOW_SIZE=800x600 TIMEOUT=180 scripts/bench.sh own-mesh-chest "$out"
 ```
 
-Для cross-load — новый процесс `bench.sh`, `SAVE=<другой прогон>/session-opened.sav` вместо `WORLD`, противоположный `OPENGOTHIC_CONTENT`. Временный сценарий: `own-mesh-chest reload 7654 126 1238 23109`, затем `rec own-mesh-chest-loaded novideo`, `wait 100`, `own-mesh-chest snapshot reloaded`, `stop`, `census`.
+For cross-load - A new process `bench.sh`, `SAVE=<другой прогон>/session-opened.sav` instead `WORLD`opposite `OPENGOTHIC_CONTENT`. Time scenario: `own-mesh-chest reload 7654 126 1238 23109`, then `rec own-mesh-chest-loaded novideo`, `wait 100`, `own-mesh-chest snapshot reloaded`, `stop`, `census`.
 
-Заданный `mob-chest/check.sh` — exit 0: **7990** проверок мешей, **133** проверки материалов и **14** Python-тестов. Оба основных и оба cross-load прогона — exit 0. Ещё один успешный подготовительный GLB-прогон потребовался до приближения камеры; механических отказов открытия/крышки — **0**. Сборки и игры шли через `gq`, файлы сборки — в `~/gothic-ai/mob-chest/`. На Mac игра не запускалась. Ничего не включено по умолчанию.
+ `mob-chest/check.sh` — exit 0: **7990** checks for mesh **133** Materials Testing and **14** Python Tests. Both main and both cross-load runs — exit 0. Another successful GLB run was required before the camera approached; mechanical failures of opening/cover — **0**. Builds and games went through `gq`, build files — in `~/gothic-ai/mob-chest/`. The game was not launched on Mac. Nothing is on by default.

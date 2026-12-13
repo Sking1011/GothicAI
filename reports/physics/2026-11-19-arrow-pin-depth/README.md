@@ -1,54 +1,54 @@
-# Глубина посадки стрелы
+# Depth of landing of arrow
 
-2026-11-19. Заметка к правке посадки торчащих стрел ([огненные стрелы](../../content/remaster/magic-fire/weapon.md#огненные-стрелы-круг-1-2026-11-19)).
+2026-11-19. Note to the correction of landing protruding arrows ([fire-arrow](../../content/remaster/magic-fire/weapon.md#fire-arrows-circle-1-2026-11-19)).
 
-## Что было
+## Previous state
 
-Торчащая стрела ставилась так, что точка попадания совпадала с началом сетки стрелы. Сетка `ITRW_ARROW.MRM`
-лежит вдоль X: остриё на −71 см, оперение на +23 см, всего 94 см. Матрица снаряда разворачивает −X по ходу полёта.
-Поэтому 71 см стрелы уходили в землю или в тело вместе с наконечником. В туловище NPC толщиной около 30 см
-остриё выходило со спины. Снаружи оставалось только оперение, и огонь пакли огненной стрелы горел под землёй.
+The arrow was placed so that the point of hit coincided with the beginning of the arrow grid. Grid `ITRW_ARROW.MRM`
+lies along X: the edge on −71 cm, the tail on +23 cm, the total 94 cm. The projectile matrix deploys −X during the flight.
+Therefore, 71 cm arrows went into the ground or into the body along with the tip. In the torso of NPC with a thickness of about 30 cm
+point came out of the back. Outside, there was only plumage, and the fire of the fire arrow burned under the ground.
 
-## Как в оригинале
+## Like the original
 
 `oCAIArrowBase::ReportCollisionToAI` ([g2-rmk](https://github.com/Hedede/g2-rmk)):
-- стрела сталкивается своей рамкой, то есть остриём, а не серединой;
-- вязнет только в дереве: физика выключается, стрела сдвигается на 15 см вглубь по своей оси;
-- от земли и камня отскакивает и ложится, через 20 с исчезает;
-- в теле не остаётся: исчезает почти сразу.
+- the arrow collides with its frame, that is, the point, not the middle;
+- it only gets stuck in a tree: the physics turns off, the arrow moves to 15 cm deep along its axis;
+- from the ground and stone bounces and lies down, through 20 with disappears;
+- it does not remain in the body: it disappears almost immediately.
 
-## Решение
+## Solution
 
-Наши стрелы, как и раньше, торчат везде, где снаряд остановился. Меняется только глубина: остриё входит за точку
-входа на глубину по материалу. Длина от начала сетки до острия берётся из рамки сетки, поэтому у болта своя.
+Our arrows, as before, stick out wherever the projectile has stopped. Only the depth changes: the point goes beyond the point
+depth-entry. The length from the beginning of the net to the tip is taken from the frame of the grid, so the bolt has its own.
 
-| Поверхность | Глубина острия, см | Почему |
+| Surface | Depth of the point, see | Why |
 |---|---|---|
-| Дерево (`WOOD`) | 8 | мельче, чем 15 см оригинала: настоящая стрела входит в доску на несколько сантиметров, пакля огненной стрелы остаётся снаружи |
-| Земля, трава, снег, без группы (`EARTH`, `SNOW`, `UNDEF`) | 15 | мягкий грунт держит стрелу глубже дерева; пакля у самой земли |
-| Камень, металл (`STONE`, `METAL`) | 2 | стрела, остановленная камнем после отскоков, опирается на остриё |
-| Тело NPC, живое или лежащее | 12 от точки входа в зону попадания | наконечник и часть древка внутри, остриё не выходит со спины |
+| Tree (`WOOD`) | 8 | smaller than the 15 cm of the original: the real arrow enters the board for several centimeters, the fire arrow’s pack remains outside |
+| Land, grass, snow, no group (`EARTH`, `SNOW`, `UNDEF`) | 15 | soft ground holds the arrow deeper than the tree; corn-bag |
+| Stone, metal (`STONE`, `METAL`) | 2 | the arrow stopped by the stone after the rebounds rests on the point |
+|  NPC body, living or lying | 12 from the point of entry | the tip and part of the pole inside, the point does not come out from the back |
 
-Числа выбраны по виду, а не измерены: снаружи должна читаться передняя часть стрелы. Пакля огненной стрелы — 19 см за
-остриём, поэтому она снаружи везде, кроме земли, где горит у самой поверхности.
+Numbers are selected by appearance, not measured: the front of the arrow should be read from the outside. Fire boom pack - 19 cm per
+it is everywhere outside except the ground where it burns at the surface.
 
-Длина от начала сетки до острия — по рамке сетки предмета вдоль −X (`ArrowDepth::tipLength`): у `ITRW_ARROW` 71,0 см,
-у `ITRW_BOLT` 17,9 см. Предмет без сетки или рамки ставится по-старому, началом сетки в точку попадания.
+Length from the beginning of the grid to the tip - along the frame of the grid of the object along −X (`ArrowDepth::tipLength`): in `ITRW_ARROW` 71,0 cm,
+ `ITRW_BOLT` 17,9 cm. The object without a grid or frame is put in the old way, the beginning of the grid at the point of hitting.
 
-**Разворот на камне.** Стрела, остановленная камнем после отскоков, несёт в матрице направление после последнего
-отражения: остриё смотрит от камня. Сдвиг по этой оси утопил бы в камне почти всю стрелу. Поэтому, если остриё не
-смотрит в поверхность, стрела разворачивается по входящему полёту (`hit.incoming`, `ArrowDepth::faceSurface`) и
-входит остриём на 2 см. Отвесный выстрел в ровный камень после четырёх отскоков стоит на острие (решение ведущего
+**A turn on the stone.** The arrow stopped by the stone after the rebounds carries in the matrix the direction after the last rebound
+reflections: the point looks from the stone. A shift on this axis would have drowned almost the entire arrow in stone. So if the point is not
+the arrow is turned on the incoming flight (`hit.incoming`, `ArrowDepth::faceSurface`) and
+enters the point on 2 cm. A sheer shot at a flat stone after four rebounds stands on the edge the decision (of the leading one
 2026-11-20).
 
-## Как проверено
+## How tested
 
-`gothic-placed-items-contract` (`arrowEffects`), настоящие выстрелы у Харада: земля — остриё 15,00 см за точкой
-попадания, начало сетки 55,96 см перед ней; болт — 15,00 см по своей длине; пакля огненной стрелы в земле 3,96 см над
-поверхностью; дерево — 8,00 см; камень после остановки — 2,00 см, стрела смотрит в камень; тело — 12 ± 1 см за точкой
-входа, пакля снаружи, стрела идёт за костью; сохранение возвращает стрелы на прежних матрицах. Стенд
-`arrow-sticking.bench` сверяет остриё стрелы в мире с глубиной по материалу (`scripts/arrow_sticking_compare.py`).
+`gothic-placed-items-contract` (`arrowEffects`), real shots at Harad: the ground is the edge of 15,00 cm behind the point
+the beginning of the 55,96 grid cm in front of it; bolt - 15,00 cm in length; fire-arrow in the ground 3,96 cm above
+surface; tree - 8,00 cm; stone after stopping - 2,00 cm, the arrow looks at the stone; body - 12 ± 1 cm behind the point
+the entrance, the sack outside, the arrow follows the bone; the preservation returns arrows on the previous matrices. Test setup
+`arrow-sticking.bench` the point of the arrow in the world is compared to the depth of the material (`scripts/arrow_sticking_compare.py`).
 
-Исправлено: стрела, задевшая камень в самом начале шага, теперь отскакивает ([журнал физики, 2026-11-20](../../../docs/physics.md#план-и-журнал)).
+Corrected: The arrow that hit the stone at the beginning of the step now bounces off ([physics, 2026-11-20](../../../docs/physics.md#plan-and-log)).
 
-Ограничение: когда точка входа в тело неизвестна и попадание взято в центре тела, остриё ставится в центр.
+Limitation: When the point of entry into the body is unknown and the hit is taken in the center of the body, the point is placed in the center.

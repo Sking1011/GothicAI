@@ -1,249 +1,249 @@
-# Ночь и интерьеры: исследование перед первым шагом
+# Night and interiors: research before the first step
 
-Статус: исследование, 2026-11-15; [шаг 0](#шаг-0-сделано-2026-11-15) сделан в тот же день, [пилот шага 1](#шаг-1-окна-пилот-на-доме-у-рынка) и [шаг 2](#шаг-2-одно-состояние-дома) сделаны тогда же; вид шага 2 пользователь принял по листам кадров; [замер контактных теней](#шаг-3-замер-контактных-теней) сделан тогда же; [экранный луч ламп](#шаг-4-экранный-луч-ламп) построен, вид пользователь принял по клипам. Пункт 1 [порядка по отдаче](../../../docs/graphics-plan.md#порядок-по-отдаче): окна светятся по времени суток, лампы светят в воздухе, контактные тени. Пользователь сказал начинать («Да, начинай»). В самом исследовании кода нет; правка шага 0 описана в конце.
+Status: research, 2026-11-15; [step 0](#step-0-done-2026-11-15) the same day, [step-pilot 1](#step-1-windows-pilot-on-the-house-near-the-market) and [step 2](#step-2-one-state-of-the-house) were made at the same time; the type of step 2 the user received on the frame sheets; [contact shadow measurement](#3-step-measurement-of-contact-shadows) done at the same time; [lamp-light](#step-4-screen-beam-of-lamps) built, the view of the user took the clips.  1 [kickback](../../../docs/graphics-plan.md#procedure-for-impact): windows glow by the time of day, lamps shine in the air, contact shadows. The user said to start ("Yes, start"). There's no code in the study itself;  0 step is described at the end of the.
 
-Источники: аудит кода движка (ссылки на файлы ниже), два обзора открытых источников (ссылки в тексте). Где число — оценка, а не измерение, это сказано.
+Sources: Engine code audit (links to files)below, two open source reviews (links in text). Where number is an estimate, not a measurement, it is said.
 
-## Коротко
+## Summary
 
-- **Сначала чинить.** Свечение своих материалов на ПК по умолчанию не рисовалось: его добавлял только `ambient_light.frag`, а с GI-пробами работает `probe_ambient.frag`, где этой добавки не было. Подтверждено в кадре и исправлено — [шаг 0](#шаг-0-сделано-2026-11-15).
-- **Окна — первый и самый заметный шаг.** Настоящее окно ночью тусклое: на 3–7 ступеней ярче стены под луной. Механизм свечения у нас есть, но сделан под угли; ему нужен режим окна, кривая по времени суток и маски в текстурах окон.
-- **Контактные тени — второй шаг, начать с замера.** Тени солнца у нас уже с текселем 0,5 см вблизи. Разрыв ожидался у ламп и у травы. [Замер](#шаг-3-замер-контактных-теней) показал другое: у опоры тень держится и у солнца, и у ламп; не хватает мелких теней на лице под лампой, теней травинок и затенения у опоры там, куда прямой свет не доходит.
-- **Лампы в воздухе — не сейчас.** В ясном воздухе ореол лампы — это блик глаза и объектива, его уже делает блум. Объёмный свет виден только в дымке и тумане, а погоды с дымкой у нас нет. Шаг имеет смысл вместе с решением о погоде или дыме в помещениях.
+- **fix first.** The glow of their materials on the PC by default was not drawn: it was added only by `ambient_light.frag`, and with GI samples works `probe_ambient.frag`, where this additive was not. Confirmed in frame and corrected — [step 0](#step-0-done-2026-11-15).
+- **Windows is the first and most noticeable step.** The real window is dull at night: on 3–7 steps brighter than the walls under the moon. We have a lighting mechanism, but it's made under the charcoal; it needs window mode, curved by time of day and masks in the textures of windows.
+- **Contact shadows – the second step, to start with measurement.** The shadows of the sun we have already with the texel 0,5 cm close. The gap was expected at the lamps and grass. [Measurement](#3-step-measurement-of-contact-shadows) he said, The sun is the light of the light, and the light of the light.; lacks small shadows on the face under the lamp, shadows of grasses and shading at the support where direct light does not reach.
+- **Lamps in the air - not now.** In clear air, the halo of the lamp is the glare of the eye and lens, it is already made by the bloom. Volume light is only visible in the haze and fog, and we do not have weather with haze. The step makes sense along with the decision about weather or smoke in the premises.
 
-## Цель и рамки
+## Purpose and framework
 
-Цель — ночной город и помещения, в которых свет рассказывает о жизни: где не спят, там светится окно; предмет у свечи стоит на столе, а не висит над ним.
+The goal is a night city and rooms in which the light tells about life: where they do not sleep, there is a window that shines; the candlestick is on the table, not hanging above it.
 
-Рамки из [арт-библии](../../../docs/khorinis-art-bible.md):
+Frames of [art-bible](../../../docs/khorinis-art-bible.md):
 
-- «Город тёмный в тени днём и ночью. Не осветлять и не добавлять света, которого не было».
-- Ночью светятся: окна таверны и гостиницы, свинцовые окна верхнего квартала («сильнее, чем в нижнем городе», [план мира](../../../docs/world-detail-plan.md)), фонари набережной.
-- В нижнем городе окна — маленькие закрытые ставни. Там уместен только свет в щелях.
-- У хижин порта главная деталь — большое свинцовое окно (модель `NW_CITY_WINDOW_WOOD_OUT_01`, 43 в городе).
+- "The city is dark in the shade day and night. Do not lighten or add light that was not".
+- At night, glow: windows of taverns and hotels, lead windows of the upper quarter ("stronger than in the lower city", [plan](../../../docs/world-detail-plan.md)), waterfront lanterns.
+- In the lower city, windows are small closed shutters. There is only light in the cracks.
+- The main detail of the port huts is a large lead window (model `NW_CITY_WINDOW_WOOD_OUT_01`, 43 in the city).
 
-## 1. Окна
+## 1. Windows
 
-### Эталон
+### Reference
 
-Измеренное и цитируемое:
+Measured and cited:
 
-- Свеча — около 1 кд, 1850 K; самое яркое место пламени — около 16 000 кд/м² ([сила света](https://compuphase.com/electronics/candela_lumen.htm), [цветовая температура](https://en.wikipedia.org/wiki/Color_temperature), [яркость пламени](https://amper.ped.muni.cz/light/luminance/candle/)).
-- Полная луна даёт 0,05–0,3 лк, безлунное ясное небо — около 0,002 лк ([лунный свет](https://en.wikipedia.org/wiki/Moonlight)).
-- Стекло было дорогим. Окна затягивали промасленной тканью или пергаментом, вставляли пластины рога, мелкие стёкла в свинце ([обзор](https://buildingconservation.com/articles/histwindowglass/histwindowglass.html)). На ночь ставни запирали; к 21–22 часам ложились, огонь в очаге прикрывали, а не гасили ([Экирх в пересказе](https://humanprogress.org/grim-old-days-roger-ekirchs-at-days-close-part-2/)).
+- Candle - about 1 cd, 1850 K; the brightest spot of the flame is about 16 000 cd/m² ([light-light](https://compuphase.com/electronics/candela_lumen.htm), [color-temperature](https://en.wikipedia.org/wiki/Color_temperature), [flame-brightness](https://amper.ped.muni.cz/light/luminance/candle/)).
+- The full moon gives 0,05–0,3 lux, the moonless clear sky - about 0,002 lux ([moonlight](https://en.wikipedia.org/wiki/Moonlight)).
+- Glass was expensive. Windows were tightened with oily cloth or parchment, horn plates were inserted, small glasses in lead ([survey](https://buildingconservation.com/articles/histwindowglass/histwindowglass.html)). The shutters were locked at night; by 21–22 hours lay down, the fire was covered, not extinguished ([Ekirch in retelling](https://humanprogress.org/grim-old-days-roger-ekirchs-at-days-close-part-2/)).
 
-Оценка разведки (яркость окна L = E·τ/π при пропускании 0,3; надёжных чисел пропускания рога и ткани не нашлось):
+Reconnaissance assessment (brightness of L = E·τ/π window when passed 0,3; there were no reliable numbers of horn and fabric transmission):
 
-| Случай | Яркость, кд/м² |
+| Chance | Brightness, cd/m² |
 |---|---:|
-| Свеча в метре за окном | ≈ 0,1 |
-| Свеча в 2–3 м | 0,01–0,03 |
-| Очаг и несколько огней, таверна | 0,5–2 |
-| Оштукатуренная стена под полной луной | ≈ 0,01 |
-| Стена под звёздами | ≈ 0,0003 |
+| Candle in the meter outside the window | ≈ 0,1 |
+| Candle in 2–3 m | 0,01–0,03 |
+| A hearth and a few lights, a tavern | 0,5–2 |
+| Plastered wall under the full moon | ≈ 0,01 |
+| The wall under the stars | ≈ 0,0003 |
 
-Вывод для нас: окно ярче лунной стены в 10–100 раз, то есть на 3–7 ступеней экспозиции. Свет из окна на земле в двух метрах — около 0,07 лк, уровень полной луны: слабое пятно в безлунную ночь, под луной почти ничего.
+The conclusion for us: the window is brighter than the lunar wall by 10–100 times, that is, on the 3–7 exposure stages. Light from a window on the ground two meters away – about 0,07 lc, full moon level: faint spot on a moonless night, under the moon almost nothing.
 
-### Как делают другие
+### How other projects handle this
 
-- **Маска свечения и случайность на окно.** У City Sample от Epic — доля выключенных окон, разброс яркости и цвета, случайное число на экземпляр ([разбор](https://www.versluis.com/2025/10/how-to-change-the-distribution-of-lit-windows-in-epics-city-sample-project/)). Обычный рецепт — номер или хеш окна против порога по времени.
-- **Ложные интерьеры** (interior mapping) — для больших прозрачных окон ([автор приёма](https://joostdevblog.blogspot.com/2018/09/interior-mapping-real-rooms-without.html)). Маленькому окну с рогом или ставнями не нужны: параллакса за ним не видно.
-- **Свет от окна.** Lumen берёт свечение поверхностей в GI, но мелкие яркие источники шумят ([документация](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine)). Мод ELFX для Skyrim пришёл к правилу «свет только там, где есть источник» и убрал ложные огни за окнами.
-- **Вдали.** GTA V рисует далёкие огни тысячами маленьких карточек ([разбор кадра](https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study-part-2/)).
-- Первичных источников о том, как окна сделаны в «Ведьмаке 3», Kingdom Come и RDR2, не нашлось.
+- **Mask of glow and chance at the window.**  City Sample from Epic has the proportion of windows turned off, the range of brightness and color, a random number per instance ([analysis](https://www.versluis.com/2025/10/how-to-change-the-distribution-of-lit-windows-in-epics-city-sample-project/)). A common recipe is a window number or hash against a time threshold.
+- **False interiors** (interior mapping) — large-sized ([receptionist](https://joostdevblog.blogspot.com/2018/09/interior-mapping-real-rooms-without.html)). A small window with a horn or shutters is not needed: parallax behind it is not visible.
+- **Light from the window.** Lumen it takes the glow of surfaces in GI, but small bright sources make noise ([documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine)).  ELFX mod for Skyrim came up with the rule of "light only where there is a source" and removed false lights outside the windows.
+- **Away.** GTA V draws distant lights with thousands of small cards ([frame-review](https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study-part-2/)).
+- No primary sources on how the windows are made in "the Witcher 3", Kingdom Come, and RDR2 are available.
 
-Ловушки:
+Pitfalls:
 
-- все окна загораются разом и одинаково;
-- окно светится, а внутри дома темно;
-- свечение, настроенное для дня, ночью выгорает (так у City Sample);
-- экспозиция качается, когда окно входит в кадр;
-- мелкие яркие стёкла мерцают под TAA;
-- свечение пропадает на дальних уровнях, и город теряет ночной силуэт.
+- all the windows light up at once and the same;
+- the window is shining and the inside of the house is dark;
+- the light is set for the day, burns out at (night City Sample);
+- the exposure swings when the window enters the frame;
+- squirrels of light flicker under TAA;
+- the light disappears on far-flung levels, and the city loses its night silhouette.
 
-### Что умеет наш движок
+### Our engine's capabilities
 
-Есть (пути от `OpenGothic/`):
+Aye (ways from `OpenGothic/`):
 
-- Поле `"emissive"` 0–1 в `materials.json` (`common/resources_textures.cpp:220`), только у материалов с картой ORM (`common/graphics/material.cpp:93`). Маска — альфа ORM.
-- Запись в G-буфер: `shader/materials/main.frag:615` — доля свечения уходит в альфу ORM, альбедо темнеет на эту долю, доля «дышит» пятнами (`emberBreath`).
-- Добавка света: `shader/lighting/ambient_light.frag:166` — цвет по шкале жара (`emberColour`), усиление под экспозицию до ×6.
-- Признак ночи `isNight` и направление солнца есть в общем блоке сцены (`shader/scene.glsl`), но материалы их не читают. Игрового часа в блоке нет.
-- Включение по времени суток есть только у очагов и фонарей оригинала (`Wld_SetMobRoutine`, `common/world/objects/fireplace.cpp:23`). Лампы своего слоя горят круглые сутки (`common/world/voblayer.cpp:459`).
+-  `"emissive"` 0–1 in `materials.json` (`common/resources_textures.cpp:220`), only in materials with a map ORM (`common/graphics/material.cpp:93`). Mask alpha ORM.
+-  G buffer: `shader/materials/main.frag:615` - the proportion of the glow goes to alpha ORM, the albedo darkens on this share, the share "breathes" spots (`emberBreath`).
+- Addition of light: `shader/lighting/ambient_light.frag:166` - color on the heat scale (`emberColour`), gain under exposure to ×6.
+- The sign of night `isNight` and the direction of the sun are in the common block of the scene (`shader/scene.glsl`), but the materials do not read them. There's no game hour in the block.
+- Including the time of day is only the hearths and lanterns of the original (`Wld_SetMobRoutine`, `common/world/objects/fireplace.cpp:23`). The lamps of their layer burn around the clock (`common/world/voblayer.cpp:459`).
 
-Пробелы:
+Gaps:
 
-1. **Свечение под GI-пробами.** `probe_ambient.frag` его не добавлял. С 2026-11-15 пробы — умолчание на RTX, и жар на ПК не светился, оставаясь затемнённым альбедо. Исправлено шагом 0.
-2. **Режим под угли.** Цвет — шкала жара, а не цвет стекла; затемнение альбедо и «дыхание» окну не нужны.
-3. **Нет случайной фазы на окно.** Во фрагментный шейдер приходит номер корзины материала и место в мире. Фазу можно взять хешем от места, как у `emberBreath`.
-4. **Светящееся ничего не освещает.** Пробы освещают попадания солнцем, лампами и небом (`shader/lighting/rt/probe_lighting.comp`). В сцене лучей у геометрии только диффузная текстура (`common/graphics/rtscene.h:47`).
-5. **Маски нет в текстурах.** Окна оригинала нарисованы в полях стен (`NW_CITY_WINDOW_03`, `NW_CITY_RICH_WINDOW_01`, `NW_CITY_FACHWERKBASEMENT_WINDOW_01`). Свечение работает только у своих материалов с ORM, поэтому каждое окно ждёт своей текстуры с маской.
-6. **Эталона нет.** Трассировщик путей не знает светящихся поверхностей (`shader/lighting/pt/pathtrace.frag`).
+1. **Glow under GI samples.** `probe_ambient.frag` he didn't add it. With 2026-11-15, the sample is silent on RTX, and the PC heat didn't glow, remaining darkened by the albedo. Corrected in step 0.
+2. **Coal mode.** Color is a heat scale, not a glass color; albedo dimming and "breathing" windows are not needed.
+3. **No random phase on the window.** In the fragmentary shader comes the number of the basket of material and the place in the world. The phase can be taken hashem from the place, as if `emberBreath`.
+4. **The glowing lights nothing.** Samples illuminate hits with the sun, lamps and sky (`shader/lighting/rt/probe_lighting.comp`). In the scene of rays in geometry only diffuse texture (`common/graphics/rtscene.h:47`).
+5. **The mask is not in textures.** The original windows are painted in the walls (`NW_CITY_WINDOW_03`, `NW_CITY_RICH_WINDOW_01`, `NW_CITY_FACHWERKBASEMENT_WINDOW_01`). Glow only works on its ORM materials, so each window waits for its texture with a mask.
+6. **No benchmark.** The track track tracker does not know the glowing surfaces (`shader/lighting/pt/pathtrace.frag`).
 
-### Способ
+### Approach
 
-- **Шаг 0, сделан.** Кадр с пробами и без них на Ryzen; добавка свечения перенесена в общее место обоих путей окружающего света.
-- **Шаг 1, пилот на одном доме с настоящим окном** (свинцовое окно хижины порта или таверна):
-  - режим окна у материала: цвет — альбедо стекла с тёплым оттенком 1700–2000 K, без затемнения и «дыхания», медленное мерцание 5–15 %;
-  - кривая по высоте солнца и хеш от места окна: окна загораются в сумерках вразнобой, гаснут по классу — дом, таверна, пост стражи, пустой дом;
-  - яркость задаётся относительно ночной стены: 3–7 ступеней, окно дома ниже порога свечения блума (2–6 белых кадра), таверна может его касаться;
-  - днём свечения нет.
-- **Шаг 2, одно состояние дома.** Окно и огни внутри ведёт один источник. Для этого лампам слоя нужно расписание, а часу игры — место в блоке сцены, чтобы шейдер и процессор считали один и тот же хеш. Кто задаёт час отбоя — дело игры, не этого плана.
-- **Шаг 3, свет от окна.** Одна дешёвая лампа без тени у ближних окон первого этажа, слабая (уровень луны). Свечение в попаданиях проб потребует ORM в сцене лучей — отложено.
-- **Позже:** свечение на дальних уровнях (шаг Д6 [плана ландшафта](../../../docs/landscape-plan.md)), свет в щелях ставен нижнего города.
+- **Step 0, done.** A frame with and without samples on Ryzen; glow additive transferred to the common place of both paths of ambient light.
+- **Step 1, pilot in one house with a real window** (lead-window):
+  - window mode of the material: color - albedo of glass with a warm shade 1700–2000 K, without dimming and "breathing", slow flickering 5–15 %;
+  - curved in height of the sun and hash from the window: windows light up at dusk at random, go out in the class - house, tavern, guard post, empty house;
+  - brightness is given relative to the night wall: 3–7 steps, the window of the house below the threshold of the luminosity of the bloom (2–6 white frame), the tavern can touch it;
+  - no glowing.
+- **Step 2, One State of the House.** The window and lights inside lead to one source. To do this, the layer lamps need a schedule, and the hour of the game - a place in the block of the stage so that the shader and the processor read the same hash. Who sets the time off is a game, not a plan.
+- **Step 3, light from the window.** One cheap lamp with no shadow at the nearby windows of the first floor, (weak moon level). Glow in sample hits will require ORM in the ray scene - delayed.
+- **Later:** glow at far-flung levels (step D6 [landscape-plan](../../../docs/landscape-plan.md)), light in the crevices of the shutters of the lower city.
 
-### Приёмка
+### Acceptance
 
-Вид принимает пользователь по клипам:
+View is taken by the user on clips:
 
-- сумерки с неподвижной камеры, 17:00–23:00 ускоренно: окна загораются и гаснут вразнобой;
-- проход по улице в лунную и в безлунную ночь;
-- вход в дом со светом и в тёмный дом: снаружи и внутри сходится;
-- полдень: свечения нет.
+- twilight from a still camera, 17:00–23:00 accelerated: windows light up and go out at random;
+- walkway on the moon and moonless night;
+- entrance to a house with light and to a dark house: outside and inside converge;
+- noon: no glow.
 
-Ограничители: яркость окна к стене в ступенях по HDR-кадру; след экспозиции при повороте камеры через окно; цена не больше 0,3 мс видеокарты в 1440p на RTX 3080.
+Limiters: brightness of the window to the wall in the steps on the HDR frame; exposure trail when turning the camera through the window; price 0,3 sms-card 1440p on RTX 3080.
 
-## 2. Контактные тени
+## 2. Contact shadows
 
-### Эталон и чужой опыт
+### Standard and experience
 
-- Разрыв тени у опоры даёт смещение, которое растёт с размером текселя карты ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/dxtecharts/common-techniques-to-improve-shadow-depth-maps)).
-- Epic пишет, что с виртуальными картами контактные тени для резкого контакта «больше не нужны»; они остаются для того, что в карты не рисуется, и для травы ([документация VSM](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine)).
-- Экранный луч по буферу глубины: у Unity HDRP 0,5–1,3 мс на PS4 в 1080p ([документация](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@14.0/manual/Override-Contact-Shadows.html)). Проход Bend Studio (Days Gone) — 60 выборок без шума, открытый код под Apache 2.0 ([описание](https://bendstudio.com/blog/inside-bend-screen-space-shadows)).
-- Простой луч с шумом на RTX 3080 в 4K: 8 выборок — около 0,23 мс, 32 — 0,95 мс ([замер моддера](https://frostbone25.github.io/p/ff7-rebirth-contact-shadows/)).
+- The gap of the shadow at the support gives a shift that grows with the size of the map's texel ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/dxtecharts/common-techniques-to-improve-shadow-depth-maps)).
+- Epic with virtual maps, contact shadows for sharp contact are no "longer needed"; they are left for what is not drawn in cards, and for grass ([documentation VSM](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine)).
+- Screen beam on the depth buffer: Unity HDRP 0,5–1,3 ms at PS4 in 1080p ([documentation](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@14.0/manual/Override-Contact-Shadows.html)).  Bend Studio (Days Gone) — 60 samples without noise, open source code under the Apache 2.0 ([description](https://bendstudio.com/blog/inside-bend-screen-space-shadows)).
+- Simple beam with noise on RTX 3080 in 4K: 8 samples - about 0,23 ms, 32 — 0,95 ms ([modder measurement](https://frostbone25.github.io/p/ff7-rebirth-contact-shadows/)).
 
-Ловушки: толщина поверхности в буфере глубины (мало — свет протекает, много — ложная тень); заслон за краем экрана не даёт тени; двойное затемнение вместе с SSAO; предмет в руке перед камерой бросает ложную тень на мир.
+Traps: the thickness of the surface in the depth (buffer little - light leaks, much - false shadow); the screen behind the screen does not give a shadow; double-dimming SSAO; the object in the hand in front of the camera casts a false shadow on the world.
 
-### Что умеет наш движок
+### Our engine's capabilities
 
-- Солнце: тексель VSM вблизи 0,5 см, фильтр 4×4 с плоскостью приёмника (`shader/virtual_shadow/vsm_sun_shadow.glsl:58`). Здесь разрыв должен быть мал.
-- Лампы: плоскость приёмника сдвинута к лампе на 0,5 см и тексель, и отчёты прямо называют это ослаблением контактной тени ([односторонние поверхности](../2026-11-10-lamp-one-sided/README.md), [осколки тени](../2026-11-11-facet-shards/README.md)). На Mac тень лампы жёсткая, в одну выборку.
-- Место для экранного луча есть: `direct_light.frag` уже читает глубину и восстанавливает точку мира (`shadowFactor`, `:216`). Буферы глубины, нормалей и движения на этом проходе доступны.
-- SSAO затеняет только окружающий свет и под пробами выключен (`common/graphics/renderer.cpp:1268`), так что двойного затемнения на ПК не будет.
-- Лучи: героя, NPC и травы в сцене лучей нет. Короткий луч по ней не даст тени от ног и лица, и трассировщик путей для персонажей не эталон.
+- Sun: Texel VSM near 0,5 cm, filter 4×4 with receiver plane (`shader/virtual_shadow/vsm_sun_shadow.glsl:58`). Here the gap should be small.
+- Lamps: The receiver plane is shifted to the bulb at 0,5 cm and Texel, and reports directly call this a weakening of the contact shadow ([one-sided](../2026-11-10-lamp-one-sided/README.md), [shadow-shatter](../2026-11-11-facet-shards/README.md)). On Mac, the lamp shadow is rigid, in one sample.
+- There is room for the screen beam: `direct_light.frag` already reads depth and restores the point of the world (`shadowFactor`, `:216`). Buffers of depth, normals and movement on this passageway are available.
+- SSAO only obscures ambient light and is off under samples (`common/graphics/renderer.cpp:1268`), so there will be no double dimming on the PC.
+- Rays: hero, NPC and grass in the scene no rays. A short beam on it will not give shadows from the legs and face, and the path tracer for characters is not a benchmark.
 
-### Способ
+### Approach
 
-- **Шаг 0, замер.** Пары крупных планов «как сейчас | эталон»: кружка на столе у свечи, ноги на брусчатке в полдень и при низком солнце, лицо под факелом, трава у стены. Для неподвижных предметов эталон — трассировщик путей с одним прямым светом; для персонажей — тень с большим числом выборок. Итог — где разрыв виден глазом.
-- **Шаг 1.** Экранный луч там, где замер показал разрыв. Ожидание: сначала лампы (ближние к пикселю, 12–16 выборок с шумом под TAA), солнце — для травы. Результат умножает прямой свет только своей лампы.
-- Короткие лучи по сцене лучей — после того как в неё попадут персонажи; сейчас не берём.
+- **Step 0, freeze.** Couples of close-ups "as now | standard": a mug on the table by the candle, feet on the pavement at noon and in low sun, face under the torch, grass against the wall. For fixed objects, the standard is a track tracer with one direct light; for characters, a shadow with a large number of samples. The bottom line is where the gap is visible to the eye.
+- **Step 1.** The screen beam where the measurement showed the gap. Waiting: first lamps (close to pixel, 12–16 samples with noise under TAA), sun for grass. The result multiplies the direct light of its lamp only.
+- Short rays on the scene of rays - after it hits the characters; we're not taking it now.
 
-### Приёмка
+### Acceptance
 
-Клипы «выключено | включено» с облётом: кружки и тарелки у свечи, ноги на брусчатке, лицо крупно, трава у стены, оружие в руке перед камерой (ложной тени нет), персонаж на краю экрана (тень не выскакивает). Ограничитель — цена на RTX 3080 и на Mac.
+Clips "off | on with a" flyby: mugs and plates at the candle, feet on the pavement, face large, grass against the wall, weapons in hand in front of the camera no (false shadow, the)character on the edge of the screen (shadow does not pop out). The limiter is the price RTX 3080 on Mac.
 
-## 3. Лампы в воздухе
+## 3. Lamps in the air
 
-### Эталон
+### Reference
 
-- Дальность видимости и ослабление связаны формулой Кошмидера: V = 3,912/σ ([видимость](https://en.wikipedia.com/wiki/Visibility)). Оценка: ясная ночь — σ около 0,0001–0,0002 1/м, дымка — 0,002–0,004, туман — 0,02–0,08.
-- Видимый ореол вокруг источника — многократное рассеяние; при оптической толщине до 1 «ореол не виден» ([Narasimhan и Nayar, 2003](https://cave.cs.columbia.edu/old/publications/pdfs/Narasimhan_CVPR03.pdf)).
-- Оценка разведки: яркость воздуха на луче в метре от лампы относительно белой стены на том же расстоянии — около σ·π·d/4. Это 3 % в густом тумане, 0,3 % в дымке и 0,02 % в ясном воздухе.
+- The range of visibility and attenuation are related to the Koschmider formula: V = 3,912/σ ([appearance](https://en.wikipedia.com/wiki/Visibility)). Score: clear night - σ about 0,0001–0,0002 1/m, haze - 0,002–0,004, fog — 0,02–0,08.
+- Visible halo around the source - multiple scattering; at optical thickness to 1 ", halo is not visible" ([Narasimhan and Nayar, 2003](https://cave.cs.columbia.edu/old/publications/pdfs/Narasimhan_CVPR03.pdf)).
+- Intelligence assessment: the brightness of the air on the beam in a meter from the lamp relative to the white wall at the same distance - about σ·π·d/4. This is 3 % in thick fog, 0,3 % in haze and 0,02 % in clear air.
 
-Вывод: в ясную ночь ореол вокруг факела — блик глаза и объектива. Его даёт блум, и он у нас есть (свечение от мест ярче 2–6 белых).
+Conclusion: on a clear night, the halo around the torch is the glare of the eye and lens. It is given by the bloom, and we have it (glow from places brighter than 2–6 whites).
 
-### Что умеет наш движок
+### Our engine's capabilities
 
-- Туман считает только солнце и небо (`shader/sky/fog_view_lut.comp`). Его объём — 128×64×32 на всю дальность вида, слои линейны по дальности: на метры у лампы слоёв почти нет.
-- Плотность воздуха — атмосферные константы (`shader/sky/sky_common.glsl:9`), путь луча растянут в 50 раз. По моей оценке это 0,0002–0,002 1/м у земли: ясный воздух и лёгкая дымка. Единицы в кадре не проверял.
-- Лампы рисуются объёмами по одной, списка ламп по плиткам нет; ночью в гавани их видно до 1 591 ([замер](../2026-11-03-lamp-shadows/step-2a.md)).
-- Погоды с дымкой или туманом нет; дождь движок не рисует.
+- The fog counts only the sun and the sky (`shader/sky/fog_view_lut.comp`). Its volume is 128×64×32 for the entire range of the view, the layers are linear in range: there are almost no layers per meters of the lamp.
+- Air density – atmospheric constants (`shader/sky/sky_common.glsl:9`), the path of the beam is stretched by 50 times. In my estimation, this is 0,0002–0,002 1/m near the ground: clear air and a light haze. I didn't check the units in the frame.
+- Lamps are drawn in volumes of one, there is no list of lamps on tiles; at night, you can see them in the harbor 1 591 ([measurement](../2026-11-03-lamp-shadows/step-2a.md)).
+- Weather with haze or fog is not; rain-drawing engine.
 
-### Как делают другие
+### How other projects handle this
 
-- Объём из ячеек с лампами: AC4 — около 1,1 мс на Xbox One, лампы без теней ([Wronski, 2014](https://www.advances.realtimerendering.com/s2014/wronski/bwronski_volumetric_fog_siggraph2014.pdf)); Frostbite — 2,95 мс на PS4 с 14 лампами ([Hillaire, 2015](https://www.slideshare.net/DICEStudio/physically-based-and-unified-volumetric-rendering-in-frostbite)). Нужен список ламп по ячейкам; движущиеся и мерцающие лампы оставляют шлейф.
-- Формула на лампу без объёма: рассеяние точечного источника в однородной среде считается в замкнутом виде ([Sun и др., 2005](https://cave.cs.columbia.edu/old/publications/pdfs/Sun_TOG05.pdf)). Теней нет, цена — несколько операций на пиксель лампы.
-- Ловушки: свет лампы в воздухе за стеной, «молочный» кадр, разное мерцание воздуха и стен.
+- Volume of cells with lamps: AC4 - about 1,1 ms on Xbox One, lamps without shadows ([Wronski, 2014](https://www.advances.realtimerendering.com/s2014/wronski/bwronski_volumetric_fog_siggraph2014.pdf)); Frostbite — 2,95 ms on PS4 s 14 lamps ([Hillaire, 2015](https://www.slideshare.net/DICEStudio/physically-based-and-unified-volumetric-rendering-in-frostbite)). I need a list of cell lamps; moving and flickering lamps leave a plume.
+- Formula for a lamp without volume: scattering of a point source in a homogeneous medium is considered in a closed form ([Sun etc., 2005](https://cave.cs.columbia.edu/old/publications/pdfs/Sun_TOG05.pdf)). No shadows, price - a few operations per lamp pixel.
+- Traps: light of the lamp in the air behind the wall, "milk" frame, different flickering of air and walls.
 
-### Вывод
+### Conclusion
 
-С нынешним воздухом честный вклад ламп в туман глазом не виден. Строить объём с лампами сейчас — работа без результата на экране. Шаг возвращается вместе с одним из решений:
+With the present air, the honest contribution of lamps to the fog is not visible to the eye. Building a volume with lamps now - work without results on the screen. The step comes back with one of the solutions:
 
-- погода с дымкой или туманом (ночная дымка порта);
-- дым в помещениях (таверна, кузница).
+- weather with haze or fog night (haze of the port);
+- smoke in the premises (tavern, forge).
 
-Тогда первым идёт формула на лампу в её проходе света: она ложится на нашу отрисовку ламп объёмами и ничего не стоит в ясном воздухе. Объём из ячеек — только если формулы не хватит.
+Then the formula goes first to the lamp in its passage of light: it falls on our drawing of lamps in volumes and costs nothing in clear air. The volume of cells - only if the formula is not enough.
 
-## Порядок шагов
+## Order of steps
 
-| № | Шаг | Готово, когда |
+| № | Step | Ready when |
 |---|---|---|
-| 0 | Свечение своих материалов под GI-пробами — сделан | жар факела на ПК по умолчанию светится так же, как без проб |
-| 1 | Окна: режим, расписание по часу суток, пилот на доме у рынка — код и кадры есть | клипы сумерек и ночной улицы приняты пользователем |
-| 2 | Окна: одно состояние дома — сделан, вид принят по листам кадров | вход в дом со светом и в тёмный дом сходится с видом снаружи |
-| 3 | Контактные тени: замер разрыва — сделан, листы есть | листы пар показаны пользователю, выбрано, где делать |
-| 4 | Контактные тени: экранный луч ламп — сделан, вид принят 2026-11-15 | клипы «выключено \| включено» приняты |
-| — | Лампы в воздухе | после решения о погоде или дыме в помещениях |
+| 0 | Glowing of their materials under GI-samples - made | the heat of the torch on the PC by default glows the same as without samples |
+| 1 | Windows: mode, schedule for the hour of the day, the pilot at the house at the market - the code and the frames are available | twilight and Night Street clips accepted by the user |
+| 2 | Windows: one state of the house - made, the view is taken on frame sheets | entrance to the house with light and to the dark house converges with the view from the outside |
+| 3 | Contact shadows: measurement of the gap - made, sheets are | the pairs are shown to the user, where to do |
+| 4 | Contact shadows: on-screen beam of lamps - made, view accepted 2026-11-15 | videos " \| off" accepted |
+| — | Lamps in the air | after the decision on the weather or smoke in the premises |
 
-Код шейдеров и текстуры окон — работа Claude ([правила](../../../AGENTS.md)).
+Shader code and window textures - work Claude ([rules](../../../AGENTS.md)).
 
-## Чего не знаем
+## What we don't know
 
-- Какие текстуры окон уже заменены своими и у скольких есть ORM.
-- Пропускание рога, ткани и старого стекла: числа — оценка.
-- Как привыкание глаза поведёт себя с яркими окнами в кадре: замер идёт по окну гистограммы 50–95 %, окна должны оставаться выше него.
-- Плотность нашего воздуха в единицах 1/м — оценка по константам шейдера.
-- Цена короткого луча по сцене лучей на RTX 3080: опубликованных чисел не нашлось.
+- What windows have been replaced by their own and how many have ORM.
+- Passing horn, cloth and old glass: numbers - estimate.
+- How the eye will behave with bright windows in the frame: the measurement goes through the window of the histogram 50–95 %, the windows should remain above it.
+- The density of our air in units 1 / m - estimate by shader constants.
+- Price of short beam on RTX 3080: published numbers not found.
 
-## Шаг 0, сделано 2026-11-15
+## Step 0, done 2026-11-15
 
-**Что было.** С GI-пробами жар своих мешей не светился. В рабочем контенте (`working-18`) свечение задано у одного материала — головки настенного факела `OWN_WALL_TORCH_FIRE` (жар в складках обмотки); у очагов в рабочем наборе его нет. Поэтому проверка шла на факеле у «Красного фонаря».
+**Previous state.** With GI tests, the heat of its meddlings did not glow. In the working content (`working-18`), the glow is given to one material - the head of the wall torch `OWN_WALL_TORCH_FIRE` (heat in the folds of the winding); the stains in the work set do not have it. Therefore, the check was on the torch "at the Red Lantern".
 
-**Правка.** Свечение считает одна функция `emissiveMeshGlow` в `OpenGothic/shader/common.glsl`. Её вызывают оба шейдера окружающего света: `lighting/ambient_light.frag` (формула прежняя) и `lighting/rt/probe_ambient.frag` (добавки раньше не было).
+**Change.** The glow counts one function of `emissiveMeshGlow` in `OpenGothic/shader/common.glsl`. It is caused by both shaders of ambient light: `lighting/ambient_light.frag` (formula former) and `lighting/rt/probe_ambient.frag` (additives have not been previously available).
 
-**Проверка.** Ryzen, RTX 3080, Vulkan, окно 1280×720, полночь, четыре вида головки факела, частицы скрыты, мерцание лампы заморожено (`OPENGOTHIC_LIGHT_FREEZE=1`). Стенд — [`emissive-probes.bench`](emissive-probes.bench), сравнение — [`emissive_probes_compare.py`](emissive_probes_compare.py). По одному прогону на вариант.
+**Verification.** Ryzen, RTX 3080, Vulkan,  1280×720 window, midnight, four types of torch head, particles hidden, lamp flicker frozen (`OPENGOTHIC_LIGHT_FREEZE=1`). Stand - [`emissive-probes.bench`](emissive-probes.bench), comparison — [`emissive_probes_compare.py`](emissive_probes_compare.py). One run per variant.
 
-| Вид | С пробами: пикселей жара | Прибавка красного, уровней из 255 | Изменилось пикселей кадра | Без лучей: изменилось пикселей |
+| Type | With the sample: pixels of heat | Adding red, levels from 255 | The pixels of the frame have changed | No rays: the pixels have changed |
 |---|---:|---:|---:|---:|
 | `side-close` | 4 624 | +61,5 | 0,84 % | 0 |
 | `front-close` | 4 251 | +60,4 | 0,63 % | 0 |
 | `side-1m` | 1 452 | +48,7 | 0,23 % | 0 |
 | `front-1m` | 1 872 | +46,4 | 0,28 % | 0 |
 
-- **С пробами жар появился**, и только на обмотке: разница «до | после» лежит в рамке головки факела.
-- **Без лучей кадр не изменился** ни в одном пикселе: перенос формулы точный.
-- **Яркость жара сошлась с путём без лучей.** В тех же пикселях средний красный канал с пробами после правки — 86–111, без лучей — 78–94 (до правки с пробами было 36–51). С пробами чуть ярче: к жару добавляется отражённый свет.
+- **The test heats up**, and only on the winding: the difference "to | after" lies in the frame of the torch head.
+- **Without the rays, the frame hasn't changed** no pixels: the exact transfer of the formula.
+- **The brightness of the heat converged with the path without rays.** In the same pixels, the average red channel with samples after editing is 86–111, without rays - 78–94 (before editing with samples was 36–51). The light is a little more intense, and the heat is a little more intense.
 
-![До правки, после правки и разница ×8: четыре вида головки факела с пробами](emissive-probes-sheet.jpg)
+![Before editing, after editing and the difference ×8: four types of torch head with samples](emissive-probes-sheet.jpg)
 
-Слева направо: до правки, после правки, разница ×8; сверху вниз — `side-close`, `front-close`, `side-1m`, `front-1m`.
+From left to right: before editing, after editing, the difference ×8; top-down — `side-close`, `front-close`, `side-1m`, `front-1m`.
 
-**Что заметил попутно.** С пробами обмотка факела сбоку залита золотым отражённым светом стены, и жар на ней читается слабее, чем на тёмной обмотке без лучей. Это вид факела под GI, а не ошибка свечения; в этом шаге не менялось.
+**What I noticed along the way.** With the samples, the torch winding on the side is flooded with gold reflected light of the wall, and the heat on it is read weaker than on a dark winding without rays. This is the type of torch under GI, not the glow error; that's not changed.
 
-**Не проверено:** Mac (пробы там выключены, а `ambient_light.frag` считает ту же формулу через общую функцию — кадр на Metal не снимал); очаги со свечением вне рабочего набора.
+**Not checked:** Mac (the samples are turned off, and `ambient_light.frag` considers the same formula through a common function - the frame on Metal did not shoot); phosphorus.
 
-## Шаг 1: окна, пилот на доме у рынка
+## Step 1: windows, pilot on the house near the market
 
-Статус: код и кадры — 2026-11-15. Пользователь оставил свечение базовым слоем (выбор «Свечение + шаг 2»); отдельного вердикта по клипу сумерек не было. В рабочем контенте с набора `working-20` ([включение](#включение-в-рабочий-контент)).
+Status: code and staff — 2026-11-15. The user left the glow with a base layer (choice "Glow + step 2"); there was no separate verdict on the Twilight clip. In working content from the set `working-20` ([switching](#incorporation-into-working-content)).
 
-**Почему дом у рынка, а не «настоящее» окно.** Своих текстур окон с ORM в рабочем наборе две, обе на этом доме: закрытые ставни в поле фахверка (`NW_CITY_WINDOW_03`) и проём в каменном цоколе (`NW_CITY_FACHWERKBASEMENT_WINDOW_01`). Свинцовое окно хижины порта и окна верхнего квартала — оригинал; им нужен круг ремастера с концептом. У ставен уместен только свет в щелях — так и требует арт-библия для нижнего города.
+**Why is the house at the market, "not the real" window.** There are two of their ORM windows in the working set, both on this house: closed shutters in the half-timbered field (`NW_CITY_WINDOW_03`) and an opening in the stone base (`NW_CITY_FACHWERKBASEMENT_WINDOW_01`). Lead window of the port hut and windows of the upper quarter - original; they need a remaster circle with a concept. The shutters are appropriate only light in the cracks - and requires an art Bible for the lower city.
 
-**Что сделано.**
+**Work completed.**
 
-- **Поле `window`** записи `materials.json` рядом с `emissive`: `{"lit": 0.6, "until": 23.5}` — доля окон, которые вообще зажигают, и час, к которому половина гаснет. Числа записи и вечер одного окна — `OpenGothic/common/graphics/windowglow.h`.
-- **Одно окно — один повтор текстуры.** Три его числа (зажигают ли, когда, когда гасят) берутся из номера повтора и плавного шума от места стены, чтобы две стены с одинаковыми повторами не горели одинаково. Середина повтора в мире считается по производным; её ошибка вблизи (по оценке, до ~10 см в метре от стены; не измерена) сдвигает числа на сотые и окно не делит.
-- **Расписание.** Первые свечи — в 21:15 (солнце в игре садится в 21:33), последние — на час позже; гаснут в пределах часа вокруг `until`; подъём и угасание — 12 игровых минут; до рассвета (04:45) не доживает ни одно, кроме записей с `until` от 28,75. Свеча чуть качается: до 18 % яркости, у каждого окна в своё время.
-- **Свет окна.** Тёплый свет свечи (1,0; 0,45; 0,10) вместо шкалы жара, альбедо не темнеет. В G-буфере — бит 7 подсказок рядом с долей свечения в альфе ORM; добавляют его оба шейдера окружающего света (`emissiveMeshGlow`).
-- **Час суток** в блоке сцены (`dayHour`): занял одно из двух свободных полей выравнивания, размер блока прежний. Числа окна лежат в поле корзины `foliage` под флагом `BK_WINDOW` — шаг массива корзин прежний.
-- **Маски.** `scripts/content/window_glow.py pilot` клонирует папку контента, пишет маску в альфу ORM двух текстур и добавляет поля в записи; исходную папку не трогает. Маска берётся из альбедо: свет выходит там, где на картинке щель. У ставен — щель между створками (сплошная), зазор по периметру отрезками, раскрывшиеся стыки досок, сучок. У цоколя — тёмная глубина проёма с рисунком камней дальней стены.
+- **Field `window`**  `materials.json` records next to `emissive`: `{"lit": 0.6, "until": 23.5}` is the fraction of windows that light up at all and the hour by which half goes out. Record numbers and one-window evening — `OpenGothic/common/graphics/windowglow.h`.
+- **One window, one repetition of texture.** Three of its numbers (whether lit, when, when extinguished) are taken from the repeat number and smooth noise from the wall site, so that two walls with the same repeats do not burn the same way. The middle of the repetition in the world is considered derivative; its error is near (estimated to ~10 cm in a meter from the wall; unmeasured) shifts numbers by hundredths and does not divide the window.
+- **Schedule.** The first candles are in 21:15 (the sun sets in 21:33), the last one is an hour later; go out within an hour of `until`; rise and Extinction – 12 minutes; no one survives until dawn (04:45) except for `until` records 28,75. Candle sways slightly: up to 18 % brightness, each window at its own time.
+- **The window light.** Warm candlelight (1,0; 0,45; 0,10) instead of a heat scale, the albedo doesn't darken. In G buffer, a 7 bit of clues next to the fraction of glow in alpha ORM; add both shaders of ambient light (`emissiveMeshGlow`).
+- **Hour of the day** in the scene block (`dayHour`): occupied one of two free alignment fields, the block size is the same. The window numbers lie in the field of the `foliage` basket under the flag `BK_WINDOW` - the step of the basket array is the former.
+- **Masks.** `scripts/content/window_glow.py pilot` clones a content folder, writes a mask into the alpha ORM of two textures, and adds fields to the recording; file doesn't touch. Mask is taken from the albedo: the light comes out where the picture gap. The sleeves are the slits between the sleeves (solid), the gap along the perimeter of the segments, the open joints of the boards, the knot. The base has a dark depth of the opening with a drawing of stones of the far wall.
 
-![Маски: альбедо, маска, альбедо со светом](window-glow-masks.jpg)
+![Masks: albedo, mask, albedo with light](window-glow-masks.jpg)
 
-**Круги.** Первый круг — щели читались неоновой решёткой: слишком ярко, почти бело, каждый стык светил на всю высоту, а свечи загорались при дневном небе (начало стояло на 20:15). Второй — вечер сдвинут к закату, яркость ниже на треть, цвет теплее, стыки досок светят только там, где щель на текстуре раскрыта. Третий — зазор по периметру отрезками, проём цоколя тусклее.
+**Circles.** The first circle - the cracks were read by a neon grid: too bright, almost white, each joint shone to the full height, and candles lit up in the day sky the beginning (stood on the sky 20:15). Second – the evening is shifted to sunset, the brightness is lower by a third, the color is warmer, the joints of the boards shine only where the gap in the texture is opened. Third, the gap along the perimeter in segments, the opening of the cap is duller.
 
-**Кадры.** Ryzen, RTX 3080, Vulkan, 1280×720, лучи и пробы по умолчанию, NPC скрыты. Стенд `scripts/content/window-glow.bench`: четыре вида дома в семь моментов.
+**Footage.** Ryzen, RTX 3080, Vulkan, 1280×720, default rays and tests, NPC hidden.  `scripts/content/window-glow.bench` test bench: four views of the house in seven moments.
 
-![Вид сбоку: 12:00, 21:00, 21:45, 22:30, 23:30, 00:30, 02:00](window-glow-evening.jpg)
+![Side view: 12:00, 21:00, 21:45, 22:30, 23:30, 00:30, 02:00](window-glow-evening.jpg)
 
-Слева направо, сверху вниз: 12:00, 21:00, 21:45, 22:30, 23:30, 00:30, 02:00.
+Left to right, top to bottom: 12:00, 21:00, 21:45, 22:30, 23:30, 00:30, 02:00.
 
-![Без свечения и со свечением в 22:30: вид сбоку и фасад](window-glow-pairs.jpg)
+![Without glow and glow in 22:30: side view and facade](window-glow-pairs.jpg)
 
-Слева — рабочий контент, справа — пилот; сверху вид сбоку, снизу фасад, 22:30.
+On the left is the work content, on the right is the pilot; side view, bottom facade, 22:30.
 
-Доля пикселей кадра, которые стали теплее и ярче, чем с рабочим контентом (красный +10 уровней и больше синего), по одному прогону:
+The proportion of pixels in a frame that are warmer and brighter than with working content (red +10 levels and more blue) is one run:
 
-| Час | Сбоку | Фасад | Спереди | У цоколя |
+| Hour | Sideways | facade | Front | At the base |
 |---|---:|---:|---:|---:|
 | 12:00 | 0 | 0 | 0 | 0 |
 | 21:00 | 0 | 0 | 0 | 0 |
@@ -253,254 +253,253 @@
 | 00:30 | 0 | 0 | 0 | 0 |
 | 02:00 | 0 | 0 | 0 | 0 |
 
-- **Днём и после полуночи кадр тот же, что без свечения:** отличий больше 8 уровней — не более 0,0008 % пикселей, это шум стенда.
-- **Яркость щели к стене** (фасад, 22:30, по яркости на экране): в среднем в 6 раз ярче поля штукатурки (2,6 ступени), самые яркие 5 % — в 31 раз (4,9 ступени). Ограждение исследования — 3–7 ступеней.
-- **Клип сумерек** — вид сбоку с 21:00 до 00:30, кадр каждые три игровые минуты (`window-glow-dusk.bench`, сборка `window_glow.py clip`). В git не лежит.
+- **After midnight and day, the same shot as without light:** differences greater than 8 levels – no more than 0,0008 % pixels, this is the noise of the test bench.
+- **Brightness of the slit to the wall** (facade, 22:30, brightness on the)screen: on average, 6 times brighter than the plaster field (2,6 step) the brightest 5 % - 31 times (4,9 step). Fence of study - 3–7 steps.
+- **Twilight clip** — side view from 21:00 to 00:30, frame every three game minutes (`window-glow-dusk.bench`, build `window_glow.py clip`).  git is not lying.
 
-**Проверки.** `gothic-window-glow-test` (разбор и упаковка записи, вечер окна) — локально на Mac, 19 339 утверждений; на Ryzen цель не собиралась. Сборка движка с шейдерами прошла на Ryzen. После ранних выходов в шейдере (числа окна считаются только на текселях маски и только с 21:15 до рассвета) те же 28 кадров сняты заново и совпали с третьим кругом: отличий больше 8 уровней — не более 0,0005 % пикселей.
+**Checks.** `gothic-window-glow-test` (parsing and packaging of recordings, evening windows) – locally on Mac, 19 339 statements;  Ryzen was not intended for the target. The engine with shaders was assembled on Ryzen. After the early outputs in the shader (the window numbers are counted only on the mask texels and only from 21:15 before dawn), the same 28 frames were shot again and coincided with the third circle: differences greater than 8 levels - no more than 0,0005 % pixels.
 
-**Что заметил попутно.**
+**What I noticed along the way.**
 
-- В цоколе этого дома стоит свинцовое окно — модель оригинала с тёмным стеклом, а внутри горит лампа, и это видно через дверь. Это расхождение «внутри светло, окно тёмное» лечится своим материалом для модели окна — шаг 2 и круг ремастера.
-- Свет скромный намеренно: с площади дом ночью — тёмный силуэт с тёплыми контурами ставен. Заметными будут стеклянные окна таверны и верхнего квартала.
+- In the basement of this house is a lead window, a model of the original with dark glass, and inside is a lamp, and you can see it through the door. This discrepancy of "inside light, window dark" is treated with its material for the window model – step 2 and circle remaster.
+- Light modest intentionally: from the square house at night - a dark silhouette with warm contours shutters. The glass windows of the tavern and the upper quarter will be noticeable.
 
-**Не сделано и не проверено.**
+**Not done or tested.**
 
-- Отдельной приёмки вида по клипу сумерек не было: пользователь оставил свечение базовым слоем и принял шаг 2, в кадрах которого эти окна есть.
-- Цена в кадре не измерена. Числа окна считаются только на текселях маски и только с 21:15 до рассвета.
-- Mac не снимался.
-- Окна-предметы с развёрткой в один повтор получат одинаковые числа с соседями: им нужен номер объекта во фрагментном шейдере.
-- Свет от окна на улицу и одно состояние дома с огнями внутри — шаги 2 и 3.
-- Маска пишется поверх ORM, который раскодирован и сжат заново; набор из исходных карт должен писать её из них.
+- There was no separate acceptance of the view on the twilight clip: the user left the glow with a base layer and took the 2 step, in the frames of which these windows are.
+- Price in frame not measured. Windows numbers are only counted on mask texels and only with 21:15 before dawn.
+- Mac never filmed.
+- Windows-objects with a single replay will receive the same numbers with neighbors: they need the object number in the fragmented shader.
+- Light from window to street and one state of the house with lights inside – steps 2 and 3.
+- The mask is written on top of ORM, which is decoded and compressed again; A set of source maps should write it from them.
 
-## Шаг 2: одно состояние дома
+## Step 2: One state of the house
 
-Статус: код и кадры — 2026-11-15; вид принят пользователем в тот же день по листам кадров («Принимаю, вливай»). В рабочем контенте с набора `working-20` ([включение](#включение-в-рабочий-контент)).
+Status: code and staff — 2026-11-15; view received by the user on the same day on the frame sheets ("I accept, pour in"). In working content from the set `working-20` ([switching](#incorporation-into-working-content)).
 
-**Решение пользователя 2026-11-15.** На вопрос, что свечение окна — подмена (светятся сами ставни, свет из комнаты через стену не проходит), ответ был да, и пользователь выбрал: свечение остаётся базовым слоем, а окно связывается с огнями дома. Настоящие проёмы со светом изнутри — только у домов, которые перестраивает ремастер.
+**User decision 2026-11-15.** When asked that the glow of the window is a substitution (the shutters themselves glow, the light from the room does not pass through the wall), the answer was yes, and the user chose: the glow remains the base layer, and the window communicates with the lights of the house. Real openings with light from the inside - only at houses that are rebuilt by the remaster.
 
-### Что нашлось в данных
+### What's in the data
 
-- **Огни внутри домов — лампы оригинала**, своих ламп слоя там почти нет. Свеча — модель `NW_CITY_CANDLE_01` с тремя детьми: картинка пламени (декаль `FIRE_COMPLETE_A0`) и две лампы, ровная и мерцающая. Масляная лампа — модель и две лампы. Очаг — лампа с частицами `FIRE.pfx`, дымом и звуком и вторая лампа рядом. Заливки `AMBIENCE_*` и `*_DARKBLUE` движок гасит при загрузке (`common/world/voblight.cpp`).
-- **Комнаты оригинала дом не выделяют.** Объёмов комнат в мире 154, но их коробки перекрываются, а у соседних домов совпадают (`BOGNER` и `GRITTA` — одна коробка); внутренние стены лавки и гостиницы у рынка помечены секторами `ZURIS` и `HOTEL`, которые делят один дом по этажам. Поэтому дом описывает запись в нашем контенте.
-- **Дом у рынка — два хозяйства.** Первый этаж под передней половиной — лавка Зуриса; этаж над ней и задняя половина — гостиница.
+- **Lights inside houses - the lamps of the original**, there's almost no layer of lamps. Candle - model `NW_CITY_CANDLE_01` with three children: a picture of flame (decal `FIRE_COMPLETE_A0`) and two lamps, smooth and flickering. Oil lamp - model and two lamps. The focus is a lamp with `FIRE.pfx` particles, smoke and sound and a second lamp next to it.  `AMBIENCE_*` and `*_DARKBLUE` fills engine extinguishes when booting (`common/world/voblight.cpp`).
+- **The original room does not feature the house.** The volume of rooms in the world 154, but their boxes overlap, and the neighboring houses are the same (`BOGNER` and `GRITTA` - one box); the interior walls of the shop and the hotel near the market are marked with sectors `ZURIS` and `HOTEL`, which divide one house on floors. The house describes a record in our content.
+- **House by the market - two farms.** The first floor under the front half - Zuris's shop; the floor above it and the back half is a hotel.
 
-### Что сделано
+### Work completed
 
-- **Запись дома** — файлы `worlds/<МИР>/houses.d/*.json` контента (сначала это был один `houses.json`; папка появилась при включении в рабочий контент, чтобы каждая часть набора приносила свои дома): ключ, коробка (центр, размер, поворот вокруг вертикали) и час отбоя `until`. Без `until` дом ложится между 23:00 и 00:30 по своему ключу. Числа и правила — `OpenGothic/common/graphics/houselights.h`.
-- **Лампы.** Лампа мира, которая стоит глубже 20 см внутри коробки, принадлежит дому (`common/graphics/houselamps.*`). Лампы ближе 80 см друг к другу — один светильник. Светильники дома гаснут один за другим за девять игровых минут до отбоя, последний — ровно в отбой; утром возвращаются между 05:30 и 06:30. Днём и вечером лампы горят, как раньше.
-- **Пламя.** Картинка пламени рядом с лампой пропадает вместе с ней и возвращается утром.
-- **Очаг** с частицами огня и лампы у него горят всю ночь: очаг на ночь прикрывали, а не гасили.
-- **Окна.** Окно с полем `window`, чья середина лежит в коробке дома (с полем 50 см наружу под вынос этажа), гаснет за те же девять минут и к отбою тёмное. Шейдер читает дома из блока сцены (до 32 домов, по три вектора) и тот же час суток, что и лампы. Окно вне всех домов живёт по своему расписанию, как в шаге 1.
-- **Включение лампы.** `LightGroup::Light::setEnabled(true)` раньше оставлял дальность нулевой; теперь лампа возвращает свою дальность.
+- **Recording at home** —  `worlds/<МИР>/houses.d/*.json` content files (at first it was one of the files `houses.json`; folder appeared when included in the working content, so that each part of the set brings its own houses:)key, box center, (size, turn around the vertical and the) hour of quitting `until`. Without `until`, the house lies between 23:00 and 00:30 on its own key. Numbers and rules — `OpenGothic/common/graphics/houselights.h`.
+- **Lamps.** The lamp of the world, which stands deeper than 20 cm inside the box, belongs to the house (`common/graphics/houselamps.*`). Lamps closer 80 cm to each other - one lamp. The lamps of the house go out one after another for nine game minutes before the break, the last one is exactly in the distance; in the morning, they return 05:30 and 06:30. Day and night the lamps burn as before.
+- **Flames.** A picture of a flame next to a lamp disappears with it and returns in the morning.
+- **Fireplace** he had fire and lamps burning all night long, and he had a fire, but not a fire.
+- **Windows.** The window with the `window` field, whose middle lies in the box of the house (with the 50 field outside under the takeaway floor), goes out in the same nine minutes and to the end of the dark. Shader reads from the house block of the stage (up to 32 houses, three vectors) and the same hour of day as the lamps. The window outside all houses lives on its schedule, as if in step 1.
+- **Lighting up the lamp.** `LightGroup::Light::setEnabled(true)` I've been out of range for years; now the lamp is returning its range.
 
-### Пилот
+### Pilot
 
-`scripts/content/window_glow.py pilot` пишет два дома: `market-zuris-shop` (отбой 23:00) и `market-inn` (отбой 00:30). Лавка стоит в файле первой: точку берёт первый дом по порядку. `window_glow.py lamps --base <база>` печатает лампы базы в каждом доме: в лавке их 6 (свеча, масляная лампа и очаг — по две), в гостинице 20.
+`scripts/content/window_glow.py pilot` writes two houses: `market-zuris-shop` (23:00 retraction) and `market-inn` (retraction 00:30). The shop is in the file first: the dot takes the first house in order. `window_glow.py lamps --base <база>` prints lamps of the base in each house: in the shop of their 6 (candle, oil lamp and hearth - two), in the hotel 20.
 
-Кадры: Ryzen, RTX 3080, Vulkan, 1280×720, лучи и пробы по умолчанию, NPC скрыты. Стенд `scripts/content/house-lights.bench`: лавка с двух сторон, комната гостиницы, фасад и цоколь в семь моментов суток. По одному прогону.
+Footage: Ryzen, RTX 3080, Vulkan, 1280×720, default rays and tests, NPC hidden.  `scripts/content/house-lights.bench` test bench: shop on both sides, hotel room, facade and basement at seven moments of the day. One run at a time.
 
-![Изнутри: лавка с двух сторон и комната гостиницы в 22:30, 23:20, 00:50 и 06:40](house-state-inside.jpg)
+![Inside: a shop on both sides and a hotel room in 22:30, 23:20, 00:50 and 06:40](house-state-inside.jpg)
 
-Сверху вниз: лавка от фасада, лавка от задней стены, комната гостиницы; слева направо 22:30, 23:20, 00:50, 06:40.
+From top to bottom: shop from the facade, shop from the back wall, hotel room; left-hand 22:30, 23:20, 00:50, 06:40.
 
-![Снаружи: фасад и цоколь в 22:30, 23:20 и 00:50](house-state-outside.jpg)
+![Outside: facade and basement in 22:30, 23:20 and 00:50](house-state-outside.jpg)
 
-Средняя яркость кадра, уровни из 255:
+Average brightness of the frame, levels from 255:
 
-| Вид | 12:00 | 22:30 | 23:20 | 00:20 | 00:50 | 03:00 | 06:40 |
+| Type | 12:00 | 22:30 | 23:20 | 00:20 | 00:50 | 03:00 | 06:40 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Лавка от фасада | 51,8 | 37,8 | 14,9 | 14,9 | 14,8 | 14,9 | 50,9 |
-| Лавка от задней стены | 45,1 | 36,2 | 25,3 | 25,2 | 25,3 | 25,3 | 45,4 |
-| Комната гостиницы | 49,8 | 34,0 | 35,4 | 34,1 | 21,8 | 21,7 | 50,0 |
+| The facade shop | 51,8 | 37,8 | 14,9 | 14,9 | 14,8 | 14,9 | 50,9 |
+| Backside shop | 45,1 | 36,2 | 25,3 | 25,2 | 25,3 | 25,3 | 45,4 |
+| Hotel room | 49,8 | 34,0 | 35,4 | 34,1 | 21,8 | 21,7 | 50,0 |
 
-- **Лавка** после 23:00 темнеет и остаётся при свете очага; свеча на столе без пламени. **Гостиница** светла до 00:30, потом тоже остаётся при очаге. К 06:40 свет вернулся в оба хозяйства.
-- **Снаружи** в 22:30 светятся щели ставен и дверной проём лавки. В 23:20 в проёме виден только отсвет очага, ставни гостиницы над лавкой ещё светятся. В 00:50 все ставни тёмные.
-- **Прежние виды окон** (`window-glow.bench`) до 22:30 совпали с кадрами шага 1: отличий больше 8 уровней — не более 0,0005 % пикселей. Позже отличается только то, что погасло. Этот прогон снят до правок пламени и очага.
-- **Уличные огни** у дома в кадрах те же: фонари площади и свет на мостовой не изменились.
+- **Shop** after 23:00 darkens and remains in the light of the hearth; candle-light. **Hotel** light to 00:30, then also remains at the focus. K 06:40 the lights are back on both farms.
+- **Outside**  22:30 glows the shutters and the doorway of the bench. In 23:20, only the light of the hearth is visible in the opening, the shutters of the hotel above the bench still glow.  00:50 all shutters are dark.
+- **Previous windows** (`window-glow.bench`) before 22:30 matched the 1 step frames: differences greater than 8 levels – no more than 0,0005 % pixels. Then only what is different is what is gone. This run is taken to the edges of the flame and hearth.
+- **Street lights** the frames of the house are the same: the lights of the square and the light on the pavement have not changed.
 
-### Проверки
+### Checks
 
-`gothic-window-glow-test` дополнен домом: разбор записей домов, повёрнутая коробка с полями для окон и ламп, лампы гаснут по очереди и возвращаются утром, окно дома не светится без лампы внутри, дом без отбоя. Локально на Mac — 26 385 утверждений.
+`gothic-window-glow-test` complete with the house: the analysis of records of houses, a turned box with fields for windows and lamps, the lamps go out in turn and come back in the morning, the window of the house does not glow without a lamp inside, the house without a break. Locally on Mac — 26 385 statements.
 
-### Не сделано и не проверено
+### Not done or tested
 
-- Клипа прохода в дом со светом и в тёмный дом нет: вид принят по листам кадров.
-- Отбой задаёт запись, а не жильцы: Зурис и постояльцы о нём не знают. Вести отбой от распорядка NPC — игровая логика, в план графики она не входит (решение пользователя 2026-11-15); движку для неё хватает часа `until` в записи дома.
-- Лампа гаснет разом, без угасания; свет в GI-пробах уходит за их обычное время.
-- Светильник определяется расстоянием 80 см, пламя — именем декали `FIRE*`. Собственное свечение модели лампы, если оно появится у своих моделей, с домом не связано.
-- Очаг горит в полную силу всю ночь, прикрытым он не выглядит.
-- Дома задаются вручную, по одному на круг ремастера; больше 32 домов блок сцены не несёт.
-- Цена в кадре измерена позже, она в пределах шума — [замер](#цена-окон-и-домов-в-кадре).
-- Mac не снимался. Сохранения не проверялись: состояние ламп считается от часа суток и в сохранение не пишется.
+- Clip of the passage to the house with light and to the dark house there: the view is taken on the sheets of frames.
+- The record sets the retreat, not the tenants: Zuris and the guests do not know about it. To break away from the NPC routine is game logic, it is not included in the (graphics plan user decision 2026-11-15); the engine takes an hour to record `until` at home.
+- The lamp goes out at once, without fading; the light in GI samples goes away in their normal time.
+- The lamp is defined by the distance 80 cm, the flame is the name of the decal `FIRE*`. The lamp model's own glow, if it appears in its models, is not associated with the house.
+- The fire is burning at full strength all night, it does not look covered.
+- Houses are set by hand, one per remaster lap; more 32 houses block scene does not carry.
+- Price in the frame measured later, it is within the noise — [measurement](#the-price-of-windows-and-houses-in-the-frame).
+- Mac never filmed. Preservations were not checked: the state of the lamps is considered from one hour of the day and is not written in preservation.
 
-## Включение в рабочий контент
+## Incorporation into working content
 
-2026-11-15, пользователь: «Да, включи».
+2026-11-15, user: "Yes, turn it on".
 
-- **Дома по частям.** Движок читает все файлы `worlds/<МИР>/houses.d/*.json` по порядку имён: каждая часть набора приносит свои дома. Ключи между файлами не повторяются, всего домов не больше 32; файл, который это нарушает, отклоняется целиком.
-- **Часть дома у рынка** — `market-16`: копия `market-15` с масками в альфе ORM двух текстур окон, полями `emissive` и `window` и файлом `houses.d/market-house.json` (`scripts/content/window_glow.py part --from market-15 --set market-16`).
-- **Набор** — `building_set.py compose working-20 working-19 market-16 --without market-15`. Ключ `--without` новый: часть рабочего набора остаётся позади, её место занимает новая. Сборщик переносит файлы `houses.d` вместе с частью.
-- **Сверка.** `working-20` отличается от `working-19` четырьмя файлами (два ORM окон, `materials.json`, `composition.json`) и добавленным файлом домов. Съёмка `house-lights.bench` с этим набором на Ryzen совпала с пилотной: средняя яркость видов изнутри та же до десятой доли уровня.
+- **Houses in parts.** The engine reads all `worlds/<МИР>/houses.d/*.json` files in order of names: each part of the set brings its own homes. Keys between files do not repeat, there are no more houses 32; the file that violates this is rejected entirely.
+- **Part of the house is in the market** — `market-16`: copy of `market-15` with masks in alpha ORM of two window textures, `emissive` and `window` fields and file `houses.d/market-house.json` (`scripts/content/window_glow.py part --from market-15 --set market-16`).
+- **Set** — `building_set.py compose working-20 working-19 market-16 --without market-15`. The `--without` key is new: part of the workset is left behind, and a new one takes its place. The collector transfers `houses.d` files along with a portion of the.
+- **Bridging.** `working-20` different `working-19` four files (two ORM window `materials.json`, `composition.json`) and the added house file. The `house-lights.bench` shot with this set on Ryzen coincided with the pilot: the average brightness of the views from the inside is the same up to a tenth of the level.
 
-Чего нет:
+What's not:
 
-- Слои луговой земли (`ground.sward`, `ground.earth`) сборщик из `main` не переносит: это добавляет открытый PR [#1426](https://github.com/kaifaty/GothicAI/pull/1426). Набор собран с его правкой, применённой на время сборки; после слияния #1426 сборка повторяется одной командой.
-- Маска по-прежнему пишется поверх раскодированного ORM, а не из исходных карт ассета.
-- На Mac с рабочим контентом игра не запускалась и не снималась.
+- Layers of meadow earth (`ground.sward`, `ground.earth`) collector from `main` does not tolerate: it adds an open source PR [#1426](https://github.com/kaifaty/GothicAI/pull/1426). The set is assembled with its edit applied at the time of assembly; merger #1426 assembly repeated by one team.
+- The mask is still written over decoded ORM, not from the source cards of the asset.
+- On Mac with working content, the game was not launched or filmed.
 
-### Цена окон и домов в кадре
+### The price of windows and houses in the frame
 
-RTX 3080, 2560×1440, место `house-night` стенда кадра (`scripts/bench/perf-house-night.bench`): дом у рынка в 22:05, окна светятся, лампы лавки и гостиницы горят. Четыре прогона вперемежку — `working-20` и `working-19` (тот же набор без масок окон и без записей домов), по два на набор:
+RTX 3080, 2560×1440,  `house-night` seat frame test bench (`scripts/bench/perf-house-night.bench`): house by the market in 22:05, windows glow, bench lamps and hotels are lit. Four runs interspersed - `working-20` and `working-19` (the same set without window masks and without house records), two each set:
 
-| Вид | G-буфер с окнами, мс | G-буфер без окон, мс |
+| Type | G-window buffer, Ms | G-windowless buffer, Ms |
 |---|---|---|
-| фасад с площади | 0,567 / 0,600 | 0,734 / 0,657 |
-| проёмы цоколя крупно | 0,435 / 0,436 | 0,428 / 0,433 |
-| лавка изнутри | 0,276 / 0,271 | 0,290 / 0,278 |
-| этаж гостиницы над лавкой | 0,632 / 0,633 | 0,661 / 0,645 |
+| square | 0,567 / 0,600 | 0,734 / 0,657 |
+| cap-hole | 0,435 / 0,436 | 0,428 / 0,433 |
+| shop-house | 0,276 / 0,271 | 0,290 / 0,278 |
+| hotel-floor | 0,632 / 0,633 | 0,661 / 0,645 |
 
-Свечение считается в проходе G-буфера. На виде, где окна занимают больше всего кадра, он дороже на 0,005–0,01 мс; на остальных разница между наборами меньше разброса между прогонами одного набора. Время видеокарты целиком с окнами не выше (7,9–8,1 против 8,5–8,7 мс на фасаде), кадр упирается в процессор — 8,6–9,4 мс в обоих наборах. Ограничитель в 0,3 мс выдержан.
+The glow is considered in the passage of the G buffer. On the view where windows occupy the most frame, it is more expensive on 0,005–0,01 ms; the difference between the sets is less than the spread between runs of one set. The time of the entire graphics card with windows is not higher (7,9–8,1 vs. 8,5–8,7 ms on the facade), the frame rests on the processor - 8,6–9,4 ms in both sets. The limiter in 0,3 ms is sustained.
 
 ```bash
 BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_ENV='OPENGOTHIC_CONTENT=<набор на Ryzen> OPENGOTHIC_GPU_PASSES=1' scripts/perf.sh house-night
 ```
 
-## Шаг 3: замер контактных теней
+##  3 step: Measurement of contact shadows
 
-2026-11-15, пользователь: «Да, контактные тени». Шаг 0 [способа](#способ-1): где тени не хватает у опоры на глаз. Кода в игре этот шаг не менял.
+2026-11-15, user: "Yes, contact shadows".  0 [method](#approach-1): Where shadow is missing from eye support. The code in the game didn't change that move.
 
-### Как снято
+### How it's taken
 
-RTX 3080, 2560×1440, рабочий контент `working-20`, свет ламп заморожен (`OPENGOTHIC_LIGHT_FREEZE=1`). Сценарий — [`tools/contact-shadow.bench`](tools/contact-shadow.bench), 26 кадров, три прогона одних и тех же видов:
+RTX 3080, 2560×1440,  `working-20` working content, lights frozen (`OPENGOTHIC_LIGHT_FREEZE=1`). Scenario: [`tools/contact-shadow.bench`](tools/contact-shadow.bench), 26 frames, three runs of the same types:
 
-- **игра** — как рисует по умолчанию: карты теней, лучи, GI-пробы;
-- **эталон** — `OPENGOTHIC_VSM=0`: лампы и солнце берут тень точным лучом по сцене лучей;
-- **без GI** — `OPENGOTHIC_GI=0`: окружающий свет получает SSAO вместо проб.
+- **play** — how to draw by default: maps of shadows, rays, GI samples;
+- **standard** — `OPENGOTHIC_VSM=0`: the lamps and the sun take a shadow with a precise ray on the scene of the rays;
+- **without GI** — `OPENGOTHIC_GI=0`: ambient light gets SSAO instead of samples.
 
-Листы собирает [`tools/contact_sheets.py`](tools/contact_sheets.py). Перед этим был разведочный проход на 38 кадров; по нему убраны лишние виды и добавлены ноги у фонаря, ноги у факела и герой в траве.
+Sheets up [`tools/contact_sheets.py`](tools/contact_sheets.py). Before that, there was an exploration passage on 38 frames; it removed the extra views and added legs at the lantern, feet at the torch and the hero in the grass.
 
-**Эталон годится не для всего.** В сцене лучей есть сетка мира и статичные предметы. Подбираемых предметов (кружка, кубок, еда), героя и травы в ней нет: в эталоне они тени не бросают. По ним вывод сделан на глаз по кадру игры.
+**The standard is not for everything.** In the ray scene there is a grid of the world and static objects. Picked objects (a circle, a cup, food), a hero and grass in it is not: in the standard they do not cast shadows. They are concluded by eye on the frame of the game.
 
-### Что видно
+### What do you see
 
-| Случай | Что в кадре | Лист |
+| Chance | What's in the shot | List |
 |---|---|---|
-| Ноги на брусчатке, солнце в полдень | тень начинается от подошвы, разрыва нет | [держится](contact-holds.jpg) |
-| Ноги у фонаря ночью, ноги у факела в башне | то же | [держится](contact-holds.jpg) |
-| Кружка и кубок у свечи | тень начинается от основания; ядро тени кружки неровное, пятнами в 1–2 см | [свеча](contact-candle.jpg), [кубок](contact-cup.jpg) |
-| Подставка свечи | тень под краем есть, но рваная: у эталона под подставкой ровная тёмная полоса, в игре от неё остались осколки | [свеча](contact-candle.jpg) |
-| Лицо у факела | мелких теней нет: от носа на щеке, от подбородка на шее, от ворота на груди; шея под подбородком освещена так же, как лицо | [лицо](contact-face.jpg) |
-| Ноги в тени домов (рынок в 20:30, прямого света нет) | под подошвой нет затемнения, стопа не привязана к земле | [тень](contact-shade.jpg) |
-| Герой в траве | травинки не затеняют ни землю у корня, ни друг друга; тень героя на траву ложится | [трава](contact-grass.jpg) |
+| Legs on paving stones, sunshine at noon | the shadow begins from the sole, there is no tear | [hold on](contact-holds.jpg) |
+| Legs at the lamp at night, feet at the torch in the tower | same | [hold on](contact-holds.jpg) |
+| A cup and a cup by the candle | shadow begins from the base; the core of the shadow of the circle is uneven, spots in 1–2 cm | [candle](contact-candle.jpg), [cup](contact-cup.jpg) |
+| Candle stand | there is a shadow under the edge, but it is torn: the standard under the stand has a smooth dark stripe, in the game from it there are fragments | [candle](contact-candle.jpg) |
+| Face at torch | there are no small shadows: from the nose on the cheek, from the chin on the neck, from the gate on the chest; the neck under the chin is lit in the same way as the face | [person](contact-face.jpg) |
+| Feet in the shadow of houses (market in 20:30, no direct light) | there is no blackout under the sole, the foot is not tied to the ground | [shadow](contact-shade.jpg) |
+| Hero in the grass | the grasses do not shade the ground at the root or each other; hero's shadow falls on the grass | [grass](contact-grass.jpg) |
 
-![Контакт держится: солнце, фонарь, факел](contact-holds.jpg)
+![Contact held: sun, lantern, torch](contact-holds.jpg)
 
-![Лицо у факела: мелких теней нет](contact-face.jpg)
+![Face of the torch: no small shadows](contact-face.jpg)
 
-![В тени стопа не привязана к земле: игра и прогон без GI](contact-shade.jpg)
+![In the shadow of the foot is not tied to the ground: play and run without GI](contact-shade.jpg)
 
-![Трава: травинки тени не дают](contact-grass.jpg)
+![Grass: Grass grasses do not give shade](contact-grass.jpg)
 
-### Почему так
+### Why is that
 
-- **Разрыва у опоры нет.** У солнца сдвига по нормали нет, тексель вблизи 0,5 см. У ламп плоскость приёмника сдвинута на 0,5 см и тексель, но грань куба лампы вблизи камеры получает до 512 текселей (`vsm_mark_omni_pages.comp`: четыре страницы по 128, один тексель на четыре пикселя экрана): в метре от лампы тексель около 0,4 см. Сдвиг меньше сантиметра съедает тень только от самого низа предмета, и на глаз это не читается.
-- **Мелкие тени у ламп теряются в фильтре.** Того же текселя и мягкой полутени PCSS не хватает на детали в 1–3 см: нос, подбородок, край подставки. Отсюда осколки вместо ровной тени под подставкой и гладкое лицо.
-- **Трава в карты теней не рисуется.** Землю под ней темнит множитель материала (0,65 под стоячей травой), формы у этого затемнения нет.
-- **В окружающем свете у опоры темнить нечему.** С GI-пробами SSAO выключен: пробы считают заслон сами (`renderer.cpp`, `prepareSSAO`). Но считают они его по сцене лучей, где нет героя, NPC и предметов. Поэтому в тени и в помещении без прямого света персонаж стоит на полу без пятна под ногами.
-- **Вернуть SSAO как есть мало.** В прогоне без GI земля у стопы темнее дальней на 5–17 % (отношение яркостей кадров «без GI / игра» в полосах у подошвы, нормированное на дальнюю землю); под самой подошвой затемнения нет. На листе разница едва видна.
+- **There's no gap at the foothold.** The sun has no shift in normal, texel near 0,5 cm. The lamps plane receiver shifted to 0,5 cm and texel, but the face of the cube of the lamp near the camera gets to 512 texels (`vsm_mark_omni_pages.comp`: four pages on 128, one texel per four pixels of the screen): a meter from the lamp Texel about 0,4 cm. A shift of less than a centimeter eats the shadow only from the bottom of the object, and it is not read by eye.
+- **Small shadows of lamps are lost in the filter.** The same texel and soft penumbra PCSS is not enough for details in 1–3 see: nose, chin, edge of the stand. From here, the fragments instead of a flat shadow under the stand and a smooth face.
+- **Grass in shadow maps is not drawn.** The earth beneath it is darkened by a material multiplier (0,65 under standing grass), this dimming has no shape.
+- **There's nothing to darken in the light of the support.** S GI-probation SSAO turned off: the samples consider the barrier themselves (`renderer.cpp`, `prepareSSAO`). But they consider him on the scene of rays, where there is no hero, NPC and objects. Therefore, in the shadows and in a room without direct light, the character stands on the floor without a spot under his feet.
+- **Return SSAO as is little.** In a run without GI, the ground at the foot is darker than the far one at 5–17 % (the ratio of frame brightnesses "without GI / game" in the strips at the sole, normalized to the far ground); there is no blackout under the sole. The difference is barely visible on the sheet.
 
-### Вывод
+### Conclusion
 
-Экранный луч к источнику света нужен не там, где его ждало исследование:
+Screen beam to the light source is not needed where the study was waiting for it:
 
-1. **Лампы на персонажах.** Нос, подбородок, ворот, пальцы, складки одежды. Короткий луч (10–20 см) к лампе по буферу глубины, результат умножает свет только этой лампы. Заодно он выровняет тень под мелкими предметами у свечи.
-2. **Солнце на траве.** Луч в 10–15 см к солнцу для пикселей травы и земли под ней: тень травинок на земле и друг на друге.
-3. **Солнце и лампы у ног и у предметов на камне** — не нужен: тень уже прилегает.
+1. **Character lamps.** Nose, chin, gate, fingers, folds of clothes. A short beam (10–20 cm) to the lamp over the depth buffer, the result multiplies the light of only this lamp. At the same time, he aligns the shadow under small objects at the candle.
+2. **Sun on the grass.** A ray in 10–15 cm to the sun for pixels of grass and the earth below: the shadow of grass on the ground and on each other.
+3. **Sun and lamps at the feet and at objects on stone** — no need: the shadow is already adjoining.
 
-Затемнение у опоры в окружающем свете — отдельная задача, луч к источнику её не решает. Ей нужно своё короткое исследование: затенение малого радиуса поверх проб или тени-капсулы персонажей; готовый SSAO даёт слишком мало.
+Dimming at the support in the ambient light is a separate task, the beam to the source does not solve it. She needs her own short research: shading a small radius over samples or shadow capsules of characters; ready-made SSAO gives too little.
 
-### Не сделано и не проверено
+### Not done or tested
 
-- Вид оценён по неподвижным кадрам; клипов нет.
-- Эталона для предметов, героя и травы нет: в сцене лучей их нет.
-- Лицо снято на голове оригинала в одной сцене (башня Ксардаса, факел в 2–3 м). На своей голове героя и под свечой вблизи не проверено.
-- Mac не снимался: там тень лампы жёсткая, в одну выборку, и картина может отличаться.
-- Цена экранного луча у нас не измерена: шаг 4 начинается с неё.
+- View assessed by still footage; no clips.
+- There is no standard for objects, hero and grass: there are no rays in the scene.
+- Face shot on the head of the original in one scene (Xardas Tower, torch in 2–3 m). On his hero's head and under a candle near unchecked.
+- Mac not removed: there the shadow of the lamp is hard, in one sample, and the picture may differ.
+- The price of the screen beam is not measured: the 4 step begins with it.
 
-## Шаг 4: экранный луч ламп
+## Step 4: Screen beam of lamps
 
-2026-11-15, пользователь выбрал из [вывода замера](#вывод): «Лампы на персонажах». Вид он принял в тот же день по клипам «без луча | с лучом» («Принимаю»).
+2026-11-15, users have selected from [measurement](#conclusion): "Character lamps". He took the view on the same day on the clips "without a | beam" I ("accept").
 
-### Что сделано
+### Work completed
 
-Короткий луч от освещённой точки к лампе по буферу глубины — `shader/lighting/lamp_contact.glsl`, вызов в проходе света ламп (`light.frag`) сразу после тени из карты.
+Short beam from illuminated point to lamp on depth buffer – `shader/lighting/lamp_contact.glsl`, call in light passage (`light.frag`) immediately after shadow from the map.
 
-- **Длина 20 см, до 12 шагов.** Шаги чаще у самой точки. Начало шага сдвигается шумом по пикселю и кадру, TAA сглаживает край.
-- **Темнит только свою лампу.** Луч считается там, где карта теней сказала «освещено», и умножает свет одной этой лампы.
-- **Чего не видит — то освещено.** За краем экрана луч обрывается. Поверхность ближе к глазу, чем луч, больше чем на 10 см считается чужим предметом перед обоими: меч перед камерой, рука на фоне дальней стены тени не дают.
-- **Грань не затеняет сама себя.** У низкой сетки грань бывает ребром или спиной к лампе, пока сглаженная нормаль ещё берёт свет. Луч уходит под плоскость такой грани; поверхность на глубине этой плоскости — сама грань, а не преграда. Без этой поправки край тени шёл ступеньками по граням.
-- **Слабый свет без луча.** Свет лампы слабее 3 % белого до тонмаппера мелкой тени не покажет; таких пикселей у лампы большинство. Луч короче 12 пикселей на экране тоже не считается.
-- **Волосы без луча:** карточки волос берут свет оболочкой, не поверхностью.
-- **У арматуры лампы луч останавливается** за 30 см до лампы, как и карта теней.
+- **length of 20 cm, up to 12 steps.** Steps more often at the very point. The beginning of the step is shifted by noise on the pixel and frame, TAA smooths the edge.
+- **Only his lamp darkens.** The beam counts where the shadow map said "lit," and multiplies the light of one of that lamp.
+- **What you can't see is illuminated.** Beyond the edge of the screen, the beam breaks off. The surface closer to the eye than the beam, more than on the 10 cm is considered a foreign object in front of both: the sword in front of the camera, the hand against the background of the far wall do not give shadows.
+- **The edge doesn't shadow itself.** In a low grid, the face is rib or back to the lamp, while the smoothed normal still takes light. The beam goes under the plane of such a boundary; the surface at the depth of this plane is the edge itself, not the barrier. Without this amendment, the edge of the shadow went steps along the edges.
+- **Weak light without beam.** The light of the lamp is weaker than 3 % white to the tonmapper shallow shadow will not show; these pixels are most of the lamps. The beam is shorter than the 12 pixels on the screen is also not considered.
+- **Hair without a beam:** hair cards take light by the shell, not the surface.
+- **The lamp valves are stopping the beam**  30 cm to the lamp, as well as the shadow map.
 
-Выключатель — `[INTERNAL] lampContact=0`, `OPENGOTHIC_LAMP_CONTACT=0|1` сильнее. На Metal по умолчанию выключен: цена на Mac не измерена. Команда стенда `vsm study 32` показывает кадр без луча.
+Switch: `[INTERNAL] lampContact=0`, `OPENGOTHIC_LAMP_CONTACT=0|1` stronger.  Metal is off by default: the price of Mac is not measured.  `vsm study 32` test bench team shows frame without beam.
 
-### Что видно
+### What do you see
 
-RTX 3080, 2560×1440, [`tools/lamp-contact.bench`](tools/lamp-contact.bench) двумя прогонами — без луча (`OPENGOTHIC_VSM_STUDY=32`) и с ним. Прогоны повторяются момент в момент: ярче с лучом не становится ни один вид (до 0,02 % пикселей вырезки), темнее — 0,1–2,7 %.
+RTX 3080, 2560×1440, [`tools/lamp-contact.bench`](tools/lamp-contact.bench) two rounds, without a beam (`OPENGOTHIC_VSM_STUDY=32`) and with it. Runs are repeated moment by moment: no kind becomes brighter with the beam (up to 0,02 % of the pixels of the cutout), darker — 0,1–2,7 %.
 
-| Вид | Что добавил луч |
+| Type | What's the beam |
 |---|---|
-| Герой в шаге от фонаря, спереди | тень руки на бедре и торсе |
-| Грудь крупно, факел | тени шнуровки на коже, полоса под подбородком |
-| Голова в профиль у фонаря | тень уха и хвоста волос на шее, край ворота |
-| Подставка свечи | ровная тёмная линия под краем на месте осколков |
-| Кубок, кружка, тарелка у свечи | резкая тень вплотную к основанию |
-| Само лицо оригинальной головы | почти ничего: рельефа у неё мало, нос тени на щеку не даёт |
-| Общий план с 3 м | различия едва заметны |
+| Hero one step from the lantern, front | lip-shade |
+| Chest big, torch | shadow of lace on the skin, strip under the chin |
+| Head in profile at the lighthouse | shadow of the ear and tail of hair on the neck, edge gate |
+| Candle stand | flat-line edge-on |
+| Cup, mug, plate by candle | shadow base-on |
+| The very face of the original head | almost nothing: the relief is small, the nose does not give shadow on the cheek |
+| General plan with 3 m | the differences are barely noticeable |
 
-![Рука у фонаря](lamp-contact-lantern-front.jpg)
+![Hand by the lamp](lamp-contact-lantern-front.jpg)
 
-![Шнуровка и шея у факела](lamp-contact-face-near.jpg)
+![Lace and neck at the torch](lamp-contact-face-near.jpg)
 
-![Профиль у фонаря](lamp-contact-lantern-face-side.jpg)
+![Profile by the lamp](lamp-contact-lantern-face-side.jpg)
 
-![Подставка свечи](lamp-contact-table-candle.jpg)
+![Candle stand](lamp-contact-table-candle.jpg)
 
-![Кубок](lamp-contact-cup-a.jpg)
+![Cup](lamp-contact-cup-a.jpg)
 
-Ловушки сняты в том же сценарии: обнажённый меч перед игровой камерой и герой у края кадра ложных теней на мостовой не дают; луч добавляет только мелкие тени на самом герое, на стражнике и в листве куста.
+Traps are filmed in the same scenario: a naked sword in front of the game camera and a hero at the edge of the frame of false shadows on the pavement do not give; the beam adds only small shadows on the hero himself, on the guard and in the bush foliage.
 
-### Цена
+### Cost
 
-RTX 3080, 2560×1440, проход `Point lights`, четыре прогона вперемежку (с лучом, без, без, с лучом), среднее двух:
+RTX 3080, 2560×1440,  `Point lights` pass, four interspersed runs (with, without, without, with a beam), the average of two:
 
-| Место, вид | Без луча, мс | С лучом, мс | Разница, мс |
+| Place, view | No beam, Ms | With the beam, Ms | Difference, Ms |
 |---|---|---|---|
-| интерьер, вид 1 | 0,36 | 0,36 | 0,00 |
-| интерьер, вид 2 | 0,91 | 1,02 | +0,11 |
-| интерьер, вид 3 | 2,39 | 2,75 | +0,35 |
-| интерьер, вид 4 | 2,07 | 2,37 | +0,30 |
-| башня Ксардаса, вид 1 | 2,86 | 3,30 | +0,44 |
-| башня Ксардаса, вид 2 | 1,05 | 1,23 | +0,18 |
-| башня Ксардаса, вид 3 | 1,73 | 2,07 | +0,34 |
-| башня Ксардаса, вид 4 | 1,77 | 2,34 | +0,57 |
-| ночная гавань, четыре вида | 0,02–0,07 | 0,02–0,07 | 0,00 |
+| interior 1 | 0,36 | 0,36 | 0,00 |
+| interior 2 | 0,91 | 1,02 | +0,11 |
+| interior 3 | 2,39 | 2,75 | +0,35 |
+| interior 4 | 2,07 | 2,37 | +0,30 |
+| xardas Tower, view 1 | 2,86 | 3,30 | +0,44 |
+| xardas Tower, view 2 | 1,05 | 1,23 | +0,18 |
+| xardas Tower, view 3 | 1,73 | 2,07 | +0,34 |
+| xardas Tower, view 4 | 1,77 | 2,34 | +0,57 |
+| night-harbour, four species | 0,02–0,07 | 0,02–0,07 | 0,00 |
 
-Кадр упирается в процессор, и его время с лучом и без совпадает в пределах шума. Исключение — самый тяжёлый вид башни (23 факела), где видеокарта занята столько же, сколько кадр: там он длиннее на 0,3–0,5 мс.
+The frame rests on the processor, and its time with and without the beam coincides within the noise. The exception is the heaviest type of tower (23 torch), where the video card is occupied as much as the frame: there it is longer at 0,3–0,5 ms.
 
-Первый вариант стоил 0,7–1,3 мс: луч считался для каждой пары «пиксель — лампа», и почти вся цена уходила на слабый свет дальних ламп. Порог слабого света снял две трети цены, вид не изменился. Шаг реже (8 пикселей вместо 4) цену не снизил: в помещении почти все лучи длинные на экране и берут все 12 шагов.
+The first option cost 0,7–1,3 ms: the beam was considered for each pair of "pixel-lamp", and almost all the price went to the weak light of far lamps. The weak light threshold has taken two-thirds of the price, the view unchanged. A step less often (8 pixels instead of 4) the price did not decrease: indoors almost all the rays are long on the screen and take all the 12 steps.
 
-### Приёмка
+### Acceptance
 
-Пользователь принял вид 2026-11-15 по четырём клипам «без луча | с лучом»: поворот у фонаря, поворот в башне у факелов, проезд вдоль стола со свечой, игровая камера с обнажённым мечом ([`tools/lamp-contact-clips.bench`](tools/lamp-contact-clips.bench), склейка — `tools/lamp_contact_clips.py`). Обе стороны сняты на одной сборке.
+The user took the form of 2026-11-15 on four clips "without a | beam with a beam": a turn at the lantern, a turn in the tower at the torches, a drive along the table with a candle, a game camera with a naked sword ([`tools/lamp-contact-clips.bench`](tools/lamp-contact-clips.bench), gluing — `tools/lamp_contact_clips.py`). Both sides are filmed on the same assembly.
 
-### Не сделано и не проверено
+### Not done or tested
 
-- **Эффект тонкий.** С игрового расстояния его видно на руках и одежде у близкой лампы; на оригинальной голове почти ничего не добавляется.
-- **Своя голова героя и NPC не сняты:** в сценарии герой с головой оригинала.
-- **Mac не измерен и не снят,** луч там выключен.
-- **Листва:** в кусте у фонаря луч даёт мелкие точки тени между листьями; в движении на ветру не проверено.
-- **Солнце и трава** — следующий шаг замера, сюда не входят.
-
+- **The effect is subtle.** From a playing distance, he can be seen on his hands and clothes at a close lamp; there is almost nothing added to the original head.
+- **Hero's head and NPC not removed:** in the script, the hero with the head of the original.
+- **Mac unmeasured,** ray off.
+- **Leaves:** in the bush at the lantern, the beam gives small points of shadow between the leaves; in wind traffic not checked.
+- **Sun and grass** — next step of measurement, not included here.

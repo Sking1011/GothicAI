@@ -1,9 +1,10 @@
 #include <unordered_set>
+#include "utils/ascii.h"
 #include "animation.h"
+#include "xsoma_sidecar.h"
 #include "bowdraw.h"
 
 #include <Tempest/Log>
-#include <cctype>
 #include <cmath>
 
 #include "utils/string_frm.h"
@@ -35,11 +36,26 @@ static uint64_t frameClamp(int32_t frame,uint32_t first,uint32_t numFrames,uint3
   return uint64_t(frame)-first;
   }
 
-Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ignoreErrChunks) {
+Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ignoreErrChunks)
+  :Animation(p,name,ignoreErrChunks,std::vector<asset::ModelAnimation>{}) {
+  }
+
+Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ignoreErrChunks,
+                     const std::vector<asset::ModelAnimation>& preloadedOverrides) {
+  (void)ignoreErrChunks;
   ref = std::move(p.aliases);
 
   for(auto& ani : p.animations) {
-    auto& data = loadMAN(ani, std::string(name) + '-' + ani.name + ".MAN");
+    auto preIt = std::find_if(preloadedOverrides.begin(), preloadedOverrides.end(),
+                              [&](const asset::ModelAnimation& m) { return m.name == ani.name; });
+    Sequence* seqPtr = nullptr;
+    if(preIt != preloadedOverrides.end()) {
+      sequences.emplace_back(ani, *preIt);
+      seqPtr = &sequences.back();
+      } else {
+      seqPtr = &loadMAN(ani, std::string(name) + '-' + ani.name + ".MAN");
+      }
+    auto& data = *seqPtr;
     data.data->sfx = std::move(ani.sfx);
     data.data->gfx = std::move(ani.sfx_ground);
     data.data->events = std::move(ani.events);
@@ -50,10 +66,10 @@ Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ig
       static_cast<asset::MdsParticleEffect&>(data.data->pfx[i]) = std::move(ani.pfx[i]);
       }
     for(size_t i=0; i<ani.pfx_stop.size(); ++i) {
-      auto& p = data.data->pfx[i + ani.pfx.size()];
-      p.index = ani.pfx_stop[i].index;
-      p.frame = ani.pfx_stop[i].frame;
-      p.pfxStop = true;
+      auto& pf = data.data->pfx[i + ani.pfx.size()];
+      pf.index = ani.pfx_stop[i].index;
+      pf.frame = ani.pfx_stop[i].frame;
+      pf.pfxStop = true;
       }
 
     std::stable_sort(data.data->pfx.begin(), data.data->pfx.end(), [](const MdsParticleEffect& l, const MdsParticleEffect& r) {
@@ -62,12 +78,12 @@ Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ig
     }
 
   for(auto& co : p.combinations) {
-    string_frm name(co.model, 1+(co.last_frame-1)/2);
+    string_frm cname(co.model, 1+(co.last_frame-1)/2);
 
     bool found=false;
     for(size_t r=0;r<sequences.size();++r) { // reverse search: expect to find animations right before aniComb
       auto& i = sequences[sequences.size()-r-1];
-      if(i.askName==name) {
+      if(i.askName==cname) {
         auto d = i.data;
         sequences.emplace_back();
         Animation::Sequence& ani = sequences.back();
@@ -86,13 +102,46 @@ Animation::Animation(asset::ModelScript& p, std::string_view name, const bool ig
       }
 
     if(!found) {
-      Log::d("comb not found: ", co.name," -> ", co.model, "(", name, ")"); // error
+      Log::d("comb not found: ", co.name," -> ", co.model, "(", cname, ")"); // error
       }
     }
 
   mesh = std::move(p.meshes);
   meshDef = std::move(p.skeleton);
 
+  setupIndex();
+  }
+
+Animation::Animation(asset::ModelScript& p, std::string_view, const std::vector<asset::ModelAnimation>& preloaded) {
+  ref = std::move(p.aliases);
+  for(auto& ani : p.animations) {
+    auto found = std::find_if(preloaded.begin(), preloaded.end(), [&](const asset::ModelAnimation& m) {
+      return m.name == ani.name;
+      });
+    if(found == preloaded.end())
+      continue;
+    sequences.emplace_back(ani, *found);
+    auto& seq = sequences.back();
+    seq.data->sfx = std::move(ani.sfx);
+    seq.data->gfx = std::move(ani.sfx_ground);
+    seq.data->events = std::move(ani.events);
+    seq.data->mmStartAni = std::move(ani.morph);
+
+    seq.data->pfx.resize(ani.pfx.size() + ani.pfx_stop.size());
+    for(size_t i=0; i<ani.pfx.size(); ++i)
+      static_cast<asset::MdsParticleEffect&>(seq.data->pfx[i]) = std::move(ani.pfx[i]);
+    for(size_t i=0; i<ani.pfx_stop.size(); ++i) {
+      auto& pf = seq.data->pfx[i + ani.pfx.size()];
+      pf.index = ani.pfx_stop[i].index;
+      pf.frame = ani.pfx_stop[i].frame;
+      pf.pfxStop = true;
+      }
+    std::stable_sort(seq.data->pfx.begin(), seq.data->pfx.end(), [](const MdsParticleEffect& l, const MdsParticleEffect& r) {
+      return l.frame < r.frame;
+      });
+    }
+  mesh = std::move(p.meshes);
+  meshDef = std::move(p.skeleton);
   setupIndex();
   }
 
@@ -119,6 +168,18 @@ const Animation::Sequence *Animation::sequenceAsc(std::string_view name) const {
   return nullptr;
   }
 
+std::string_view Animation::aliasTarget(std::string_view aliasName) const {
+  if(aliasName.empty())
+    return {};
+  std::string upper(aliasName);
+  for(auto& c:upper)
+    c = GothicText::asciiUpper(c);
+  auto it = aliasTargets.find(upper);
+  if(it!=aliasTargets.end())
+    return it->second;
+  return {};
+  }
+
 void Animation::debug() const {
   for(auto& i:sequences)
     Log::d(i.name);
@@ -141,14 +202,18 @@ Animation::Sequence& Animation::loadMAN(const asset::MdsAnimation& hdr, std::str
   }
 
 void Animation::setupIndex() {
+  aliasTargets.clear();
   for(auto& sq:sequences)
     sq.data->setupEvents(sq.data->fpsRate);
 
   for(auto& r:ref) {
     Sequence ani;
+    std::string targetName;
     for(auto& s:sequences)
-      if(s.askName==r.alias)
+      if(s.askName==r.alias) {
         ani.data = s.data;
+        targetName = !s.name.empty() ? s.name : s.askName;
+        }
 
     if(ani.data==nullptr) {
       Log::d("alias not found: ",r.name," -> ",r.alias);
@@ -162,15 +227,24 @@ void Animation::setupIndex() {
     ani.blendOut = uint64_t(1000 * r.blend_out);
     ani.reverse  = r.direction != asset::AnimationDirection::FORWARD;
     ani.next     = r.next;
+    if(!targetName.empty()) {
+      std::string upperAlias = r.name;
+      for(auto& c:upperAlias)
+        c = GothicText::asciiUpper(c);
+      std::string upperTarget = targetName;
+      for(auto& c:upperTarget)
+        c = GothicText::asciiUpper(c);
+      aliasTargets[std::move(upperAlias)] = std::move(upperTarget);
+      }
     sequences.emplace_back(std::move(ani));
     }
   ref.clear();
 
   for(auto& sq:sequences) {
     for(auto& i:sq.name)
-      i = char(std::toupper(i));
+      i = GothicText::asciiUpper(i);
     for(auto& i:sq.next)
-      i = char(std::toupper(i));
+      i = GothicText::asciiUpper(i);
     }
 
   // the reload from the quiver (own content, OPENGOTHIC_QUIVERRELOAD): its clip plays as T_BOWRELOAD, so the tempo,
@@ -214,6 +288,16 @@ void Animation::setupIndex() {
        i.name=="T_2HRUN_2_2H"   || i.name=="T_CBOWRUN_2_CBOW" ||
        i.name=="T_MAGRUN_2_MAG" || i.name=="T_FISTRUN_2_FIST")
       i.next = "";
+    i.reloadAnim   = BowDraw::isReloadAnim(i.name);
+    i.standingAnim = i.isIdle() ||
+                     i.name=="S_FISTRUN"  || i.name=="S_MAGRUN"  ||
+                     i.name=="S_1HRUN"    || i.name=="S_BOWRUN"  ||
+                     i.name=="S_2HRUN"    || i.name=="S_CBOWRUN" ||
+                     i.name=="S_RUN"      || i.name=="S_WALK"    ||
+                     i.name=="S_FISTWALK" || i.name=="S_MAGWALK" ||
+                     i.name=="S_1HWALK"   || i.name=="S_BOWWALK" ||
+                     i.name=="S_2HWALK"   || i.name=="S_CBOWWALK";
+    i.attackAnim = i.isAttackAnim() ? 1 : 0;
     }
 
   for(auto& i:sequences) {
@@ -255,82 +339,125 @@ Animation::Sequence::Sequence(const asset::MdsAnimation& hdr, std::string_view f
   data->sparse = AnimSample::sparse(data->fpsRate,data->numFrames);
   }
 
-bool Animation::Sequence::isFinished(uint64_t now, uint64_t sTime, uint16_t comboLen) const {
+Animation::Sequence::Sequence(const asset::MdsAnimation& hdr, const asset::ModelAnimation& p) {
+  data = std::make_shared<AnimData>();
+  askName    = hdr.name;
+  layer      = hdr.layer;
+  flags      = hdr.flags;
+  blendIn    = uint64_t(1000*hdr.blend_in);
+  blendOut   = uint64_t(1000*hdr.blend_out);
+  next       = hdr.next;
+  reverse    = hdr.direction != asset::AnimationDirection::FORWARD;
+
+  data->firstFrame = uint32_t(hdr.first_frame);
+  data->lastFrame  = uint32_t(hdr.last_frame);
+
+  name  = p.name;
+  layer = p.layer;
+
+  data->fpsRate   = p.fps;
+  data->numFrames = p.frame_count;
+  data->nodeIndex = p.node_indices;
+  data->samples   = p.samples;
+
+  data->setupMoveTr();
+  data->sparse = AnimSample::sparse(data->fpsRate,data->numFrames);
+  }
+
+const Animation::AnimData& Animation::Sequence::timingData(bool preferXsoma) const {
+  return (preferXsoma && xsoma != nullptr) ? xsoma->timing : *data;
+  }
+
+bool Animation::Sequence::isFinished(uint64_t now, uint64_t sTime, uint16_t comboLen, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
   const uint64_t t = now-sTime;
-  if(comboLen<data->defHitEnd.size()) {
-    if(t>data->defHitEnd[comboLen])
+  if(comboLen<d.defHitEnd.size()) {
+    if(t>d.defHitEnd[comboLen])
       return true;
     }
-  return float(t)>totalTime();
+  return float(t)>totalTime(preferXsoma);
   }
 
-float Animation::Sequence::totalTime() const {
-  return float(data->numFrames)*1000.f/data->fpsRate;
+float Animation::Sequence::totalTime(bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  if(d.fpsRate<=0.f)
+    return 0.f;
+  return float(d.numFrames)*1000.f/d.fpsRate;
   }
 
-float Animation::Sequence::atkTotalTime(uint16_t comboLen) const {
-  if(comboLen<data->defHitEnd.size()) {
-    uint64_t time = data->defHitEnd[comboLen];
+float Animation::Sequence::atkTotalTime(uint16_t comboLen, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  if(comboLen<d.defHitEnd.size()) {
+    uint64_t time = d.defHitEnd[comboLen];
     return float(time);
     }
-  return totalTime();
+  return totalTime(preferXsoma);
   }
 
-bool Animation::Sequence::canInterrupt(uint64_t now, uint64_t sTime, uint16_t comboLen) const {
+bool Animation::Sequence::canInterrupt(uint64_t now, uint64_t sTime, uint16_t comboLen, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  const bool isLoop = (preferXsoma && xsoma != nullptr) ? xsoma->loop : (animCls == Animation::Loop);
   const uint16_t cId = uint16_t(comboLen*2u);
-  if(animCls==Animation::Transition) {
-    if(size_t(cId+1)<data->defWindow.size() && data->defWindow.size()>0 && !data->defHitEnd.empty()) {
-      return !((now-sTime)<=data->defWindow[cId+0]);
+  if(!isLoop && (animCls==Animation::Transition || (preferXsoma && xsoma != nullptr))) {
+    if(size_t(cId+1)<d.defWindow.size() && d.defWindow.size()>0 && !d.defHitEnd.empty()) {
+      return !((now-sTime)<=d.defWindow[cId+0]);
       }
     if(isSettle() && StopFoot::enabled()) {
       // a stop of our own: the body has come to rest, the rest of the clip only straightens it up
-      const uint64_t frame = uint64_t(float(now-sTime)*data->fpsRate/1000.f);
-      return frame>=data->restFrame;
+      const uint64_t frame = uint64_t(float(now-sTime)*d.fpsRate/1000.f);
+      return frame>=d.restFrame;
       }
     return false;
     }
 
-  if(size_t(cId+1)<data->defWindow.size() && isInComboWindow(now-sTime,comboLen)) {
+  if(size_t(cId+1)<d.defWindow.size() && isInComboWindow(now-sTime,comboLen,preferXsoma)) {
     return false;
     }
   return true;
   }
 
-bool Animation::Sequence::isInComboWindow(uint64_t t, uint16_t comboLen) const {
+bool Animation::Sequence::isInComboWindow(uint64_t t, uint16_t comboLen, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
   uint16_t id = uint16_t(comboLen*2u);
-  return (data->defWindow[id+0]<t && t<=data->defWindow[id+1]);
-  }
-
-bool Animation::Sequence::isDefParWindow(uint64_t t) const {
-  if(data->defParFrame.size()!=2)
+  if(size_t(id+1)>=d.defWindow.size())
     return false;
-  return data->defParFrame[0]<=t && t<data->defParFrame[1];
+  return (d.defWindow[id+0]<t && t<=d.defWindow[id+1]);
   }
 
-bool Animation::Sequence::isDefWindow(uint64_t t) const {
-  for(size_t i=0;i+1<data->defWindow.size();i+=2) {
-    if(data->defWindow[i+0]<=t && t<data->defWindow[i+1])
+bool Animation::Sequence::isDefParWindow(uint64_t t, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  if(d.defParFrame.size()!=2)
+    return false;
+  return d.defParFrame[0]<=t && t<d.defParFrame[1];
+  }
+
+bool Animation::Sequence::isDefWindow(uint64_t t, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  for(size_t i=0;i+1<d.defWindow.size();i+=2) {
+    if(d.defWindow[i+0]<=t && t<d.defWindow[i+1])
       return true;
     }
   return false;
   }
 
-bool Animation::Sequence::isAttackAnim() const {
-  for(auto& e:data->events)
-    if(e.type == asset::MdsEventType::OPTIMAL_FRAME)
+bool Animation::Sequence::computeAttackAnim() const {
+  if(data==nullptr)
+    return false;
+  for(const auto& e:data->events)
+    if(e.type==asset::MdsEventType::OPTIMAL_FRAME)
       return true;
   return false;
   }
 
-bool Animation::Sequence::isPrehit(uint64_t sTime, uint64_t now) const {
-  auto& d         = *data;
+bool Animation::Sequence::isPrehit(uint64_t sTime, uint64_t now, bool preferXsoma) const {
+  auto& d         = timingData(preferXsoma);
   auto  numFrames = d.numFrames;
   if(numFrames==0)
     return false;
 
   int64_t frame = int64_t(float(now-sTime)*d.fpsRate/1000.f);
 
-  for(auto& e:data->events)
+  for(auto& e:d.events)
     if(e.type == asset::MdsEventType::OPTIMAL_FRAME)
       for(auto i : e.frames)
         if(int64_t(i) > frame)
@@ -338,10 +465,10 @@ bool Animation::Sequence::isPrehit(uint64_t sTime, uint64_t now) const {
   return false;
   }
 
-bool Animation::Sequence::extractFrames(uint64_t& frameA,uint64_t& frameB,bool& invert,uint64_t barrier, uint64_t sTime, uint64_t now) const {
-  auto& d         = *data;
+bool Animation::Sequence::extractFrames(uint64_t& frameA,uint64_t& frameB,bool& invert,uint64_t barrier, uint64_t sTime, uint64_t now, bool preferXsoma) const {
+  auto& d         = timingData(preferXsoma);
   auto  numFrames = d.numFrames;
-  if(numFrames==0)
+  if(numFrames==0 || d.fpsRate<=0.f)
     return false;
 
   float fpsRate = d.fpsRate;
@@ -351,8 +478,11 @@ bool Animation::Sequence::extractFrames(uint64_t& frameA,uint64_t& frameB,bool& 
   if(frameA==frameB)
     return false;
 
-  const uint64_t count = animCls==Animation::Loop ? d.loopFrames() : numFrames;
-  if(animCls==Animation::Loop){
+  const bool isLoop = (preferXsoma && xsoma != nullptr) ? xsoma->loop : (animCls == Animation::Loop);
+  const uint64_t count = isLoop ? d.loopFrames() : numFrames;
+  if(count==0)
+    return false;
+  if(isLoop){
     frameA%=count;
     frameB%=count;
     } else {
@@ -372,13 +502,13 @@ bool Animation::Sequence::extractFrames(uint64_t& frameA,uint64_t& frameB,bool& 
   return true;
   }
 
-void Animation::Sequence::processSfx(uint64_t barrier, uint64_t sTime, uint64_t now, AnimationGroundSound* npc, AnimationSound* mob) const {
+void Animation::Sequence::processSfx(uint64_t barrier, uint64_t sTime, uint64_t now, AnimationGroundSound* npc, AnimationSound* mob, bool preferXsoma) const {
   uint64_t frameA=0,frameB=0;
   bool     invert=false;
-  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now))
+  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now,preferXsoma))
     return;
 
-  auto& d = *data;
+  auto& d = timingData(preferXsoma);
   for(auto& i:d.sfx) {
     uint64_t fr = frameClamp(i.frame,d.firstFrame,d.numFrames,d.lastFrame);
     if(((frameA<=fr && fr<frameB) ^ invert) || i.frame==int32_t(d.lastFrame)) {
@@ -397,16 +527,16 @@ void Animation::Sequence::processSfx(uint64_t barrier, uint64_t sTime, uint64_t 
     }
   }
 
-void Animation::Sequence::processPfx(uint64_t barrier, uint64_t sTime, uint64_t now, AnimationPfx& world) const {
-  if(data->pfx.empty())
+void Animation::Sequence::processPfx(uint64_t barrier, uint64_t sTime, uint64_t now, AnimationPfx& world, bool preferXsoma) const {
+  auto& d = timingData(preferXsoma);
+  if(d.pfx.empty())
     return;
 
   uint64_t frameA=0,frameB=0;
   bool     invert=false;
-  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now))
+  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now,preferXsoma))
     return;
 
-  auto& d = *data;
   if(invert) {
     //NOTE: carefull with ordering, in new loop:
     //  first finish event of current frame, then start events of the next one
@@ -433,58 +563,61 @@ void Animation::Sequence::processPfx(const MdsParticleEffect& p, AnimationPfx& w
   world.animationPfx(p);
   }
 
-Animation::LogicEvent Animation::Sequence::logicEvent(LogicEvent::Kind kind, size_t index, uint64_t frame) const {
+Animation::LogicEvent Animation::Sequence::logicEvent(LogicEvent::Kind kind, size_t index, uint64_t frame, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
   LogicEvent event;
   event.kind = kind;
   event.frame = frame;
   event.index = index;
   // extractFrames delivers forward events after their frame enters the
   // half-open interval; reverse playback reaches that boundary from above.
-  const auto playedFrame = reverse ? uint64_t(data->numFrames)-frame : frame+1;
-  event.time = uint64_t(std::ceil(double(playedFrame)*1000.0/double(data->fpsRate)));
+  const auto playedFrame = reverse ? uint64_t(d.numFrames)-frame : frame+1;
+  event.time = uint64_t(std::ceil(double(playedFrame)*1000.0/double(d.fpsRate)));
   event.delivered = kind==LogicEvent::Tag || kind==LogicEvent::Ground || kind==LogicEvent::Morph;
   if(kind==LogicEvent::Tag) {
-    const auto& tag = data->events[index];
+    const auto& tag = d.events[index];
     event.def = tag.type;
     event.item = tag.item;
     event.slot[0] = tag.slot;
     event.slot[1] = tag.slot2;
     }
   else if(kind==LogicEvent::Morph) {
-    event.item = data->mmStartAni[index].animation;
-    event.slot[0] = data->mmStartAni[index].node;
+    event.item = d.mmStartAni[index].animation;
+    event.slot[0] = d.mmStartAni[index].node;
     }
   else if(kind==LogicEvent::Ground) {
-    event.item = data->gfx[index].name;
+    event.item = d.gfx[index].name;
     }
   else if(kind==LogicEvent::Sound) {
-    event.item = data->sfx[index].name;
+    event.item = d.sfx[index].name;
     }
   else if(kind==LogicEvent::Particle) {
-    event.item = data->pfx[index].name;
-    event.slot[0] = data->pfx[index].position;
+    event.item = d.pfx[index].name;
+    event.slot[0] = d.pfx[index].position;
     }
   return event;
   }
 
-Animation::LogicEvent Animation::Sequence::logicTag(size_t index) const {
-  const auto& d=*data;
-  return logicEvent(LogicEvent::Tag,index,frameClamp(d.events[index].frame,d.firstFrame,d.numFrames,d.lastFrame));
+Animation::LogicEvent Animation::Sequence::logicTag(size_t index, bool preferXsoma) const {
+  const auto& d = timingData(preferXsoma);
+  return logicEvent(LogicEvent::Tag,index,frameClamp(d.events[index].frame,d.firstFrame,d.numFrames,d.lastFrame),preferXsoma);
   }
 
-void Animation::Sequence::logicEvents(std::vector<LogicEvent>& out) const {
+void Animation::Sequence::logicEvents(std::vector<LogicEvent>& out, bool preferXsoma) const {
   out.clear();
-  if(data==nullptr || data->numFrames==0 || data->fpsRate<=0.f)
+  if(data==nullptr && !(preferXsoma && xsoma!=nullptr))
     return;
-  const auto& d = *data;
+  const auto& d = timingData(preferXsoma);
+  if(d.numFrames==0 || d.fpsRate<=0.f)
+    return;
   auto append = [&](LogicEvent::Kind kind, size_t index, int32_t frame) {
-    out.push_back(logicEvent(kind,index,frameClamp(frame,d.firstFrame,d.numFrames,d.lastFrame)));
+    out.push_back(logicEvent(kind,index,frameClamp(frame,d.firstFrame,d.numFrames,d.lastFrame),preferXsoma));
     };
   for(size_t i=0; i<d.events.size(); ++i) {
     const auto& tag = d.events[i];
     if(tag.type==asset::MdsEventType::OPTIMAL_FRAME) {
       for(auto frame:tag.frames)
-        out.push_back(logicEvent(LogicEvent::Tag,i,d.optimalFrame(frame)));
+        out.push_back(logicEvent(LogicEvent::Tag,i,d.optimalFrame(frame),preferXsoma));
       } else {
       append(LogicEvent::Tag,i,tag.frame);
       }
@@ -518,13 +651,13 @@ void Animation::Sequence::logicEvents(std::vector<LogicEvent>& out) const {
   }
 
 void Animation::Sequence::processEvents(uint64_t barrier, uint64_t sTime, uint64_t now, EvCount& ev,
-                                        const LogicEventObserver* observer) const {
+                                        const LogicEventObserver* observer, bool preferXsoma) const {
   uint64_t frameA=0,frameB=0;
   bool     invert=false;
-  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now))
+  if(!extractFrames(frameA,frameB,invert,barrier,sTime,now,preferXsoma))
     return;
 
-  auto& d       = *data;
+  auto& d       = timingData(preferXsoma);
   float fpsRate = d.fpsRate;
 
   for(size_t index=0; index<d.events.size(); ++index) {
@@ -535,7 +668,7 @@ void Animation::Sequence::processEvents(uint64_t barrier, uint64_t sTime, uint64
         if((frameA<=fr && fr<frameB) ^ invert) {
           processEvent(e,ev,uint64_t(float(fr)*1000.f/fpsRate)+sTime);
           if(observer!=nullptr && observer->fired!=nullptr)
-            observer->fired(observer->context,logicEvent(LogicEvent::Tag,index,fr));
+            observer->fired(observer->context,logicEvent(LogicEvent::Tag,index,fr,preferXsoma));
           }
         }
       } else {
@@ -543,7 +676,7 @@ void Animation::Sequence::processEvents(uint64_t barrier, uint64_t sTime, uint64
       if((frameA<=fr && fr<frameB) ^ invert) {
         processEvent(e,ev,uint64_t(float(fr)*1000.f/fpsRate)+sTime);
         if(observer!=nullptr && observer->fired!=nullptr)
-          observer->fired(observer->context,logicEvent(LogicEvent::Tag,index,fr));
+          observer->fired(observer->context,logicEvent(LogicEvent::Tag,index,fr,preferXsoma));
         }
       }
     }
@@ -554,7 +687,7 @@ void Animation::Sequence::processEvents(uint64_t barrier, uint64_t sTime, uint64
     if((frameA<=fr && fr<frameB) ^ invert) {
       ev.groundSounds++;
       if(observer!=nullptr && observer->fired!=nullptr)
-        observer->fired(observer->context,logicEvent(LogicEvent::Ground,index,fr));
+        observer->fired(observer->context,logicEvent(LogicEvent::Ground,index,fr,preferXsoma));
       }
     }
 
@@ -567,7 +700,7 @@ void Animation::Sequence::processEvents(uint64_t barrier, uint64_t sTime, uint64
       e.node = i.node;
       ev.morph.push_back(e);
       if(observer!=nullptr && observer->fired!=nullptr)
-        observer->fired(observer->context,logicEvent(LogicEvent::Morph,index,fr));
+        observer->fired(observer->context,logicEvent(LogicEvent::Morph,index,fr,preferXsoma));
       }
     }
   }
@@ -634,8 +767,8 @@ void Animation::Sequence::processEvent(const asset::MdsEventTag& e, Animation::E
     }
   }
 
-Tempest::Vec3 Animation::Sequence::speed(uint64_t at, uint64_t dt) const {
-  auto a = translateXZ(at), b=translateXZ(at+dt); // note: at-dt vs at is more correct probably
+Tempest::Vec3 Animation::Sequence::speed(uint64_t at, uint64_t dt, bool preferXsoma) const {
+  auto a = translateXZ(at, preferXsoma), b=translateXZ(at+dt, preferXsoma); // note: at-dt vs at is more correct probably
   Tempest::Vec3 f = b-a;
 
   if(reverse)
@@ -643,23 +776,24 @@ Tempest::Vec3 Animation::Sequence::speed(uint64_t at, uint64_t dt) const {
   return f;
   }
 
-Tempest::Vec3 Animation::Sequence::translateXZ(uint64_t at) const {
-  auto&    d         = *data;
+Tempest::Vec3 Animation::Sequence::translateXZ(uint64_t at, bool preferXsoma) const {
+  auto&    d         = timingData(preferXsoma);
   uint32_t numFrames = d.numFrames;
   if(numFrames==0 || d.tr.size()==0)
     return Tempest::Vec3();
 
-  if(animCls==Transition && !isFly()){
-    uint64_t all=uint64_t(totalTime());
+  const bool isLoop = (preferXsoma && xsoma != nullptr) ? xsoma->loop : (animCls == Animation::Loop);
+  if(!isLoop && (animCls==Transition || (preferXsoma && xsoma != nullptr)) && !isFly()){
+    uint64_t all=uint64_t(totalTime(preferXsoma));
     if(TransEnd::enabled())
       all += uint64_t(1000.f/d.fpsRate); // the game frame that crosses the clip's end goes on at the end's speed
     if(at>all)
       at = all;
     }
 
-  float    fr     = float(data->fpsRate*float(at))/1000.f;
+  float    fr     = float(d.fpsRate*float(at))/1000.f;
   float    over   = 0;
-  if(animCls==Transition && !isFly() && TransEnd::enabled() && TransEnd::past(fr,d.tr.size(),over)) {
+  if(!isLoop && (animCls==Transition || (preferXsoma && xsoma != nullptr)) && !isFly() && TransEnd::enabled() && TransEnd::past(fr,d.tr.size(),over)) {
     // past the last sample the root has no step of its own: the body keeps the speed it ended with
     const Tempest::Vec3 prev = d.tr.size()>1 ? d.tr.back() : Tempest::Vec3();
     return Tempest::Vec3(TransEnd::extend(d.moveTr.x,prev.x,over),
@@ -767,15 +901,19 @@ void Animation::AnimData::setupEvents(float fpsRate) {
 
   int hasOptFrame = std::numeric_limits<int>::max();
   for(size_t i=0; i<events.size(); ++i)
-    if(events[i].type==asset::MdsEventType::OPTIMAL_FRAME) {
+    if(events[i].type==asset::MdsEventType::OPTIMAL_FRAME && !events[i].frames.empty()) {
       hasOptFrame = std::min(hasOptFrame, events[i].frames[0]);
       }
 
-  for(size_t i=0; i<events.size(); ++i)
-    if(events[i].type==asset::MdsEventType::OPTIMAL_FRAME && events[i].frames[0]!=hasOptFrame) {
+  for(size_t i=0; i<events.size(); ) {
+    if(events[i].type==asset::MdsEventType::OPTIMAL_FRAME &&
+       (events[i].frames.empty() || events[i].frames[0]!=hasOptFrame)) {
       events[i] = std::move(events.back());
       events.pop_back();
+      } else {
+      ++i;
       }
+    }
 
   for(auto& r:events) {
     if(r.type==asset::MdsEventType::HIT_END)
@@ -791,8 +929,15 @@ void Animation::AnimData::setupEvents(float fpsRate) {
 size_t Animation::probeCpuBytes() const {
   size_t bytes=sizeof(*this)+sequences.capacity()*sizeof(Sequence)+ref.capacity()*sizeof(ref[0])+mesh.capacity()*sizeof(mesh[0]);
   std::unordered_set<const AnimData*> seen;
+  std::unordered_set<const XsomaClipData*> seenXsoma;
   for(const auto& sq:sequences) {
-    bytes+=sq.comb.capacity()*sizeof(sq.comb[0]);
+    bytes+=sq.comb.capacity()*sizeof(sq.comb[0])+sq.stemKey.capacity();
+    if(sq.xsoma && seenXsoma.insert(sq.xsoma.get()).second) {
+      const auto& x = *sq.xsoma;
+      bytes += sizeof(x) + x.xsomaNodeIndex.capacity()*sizeof(x.xsomaNodeIndex[0]) +
+               x.xsomaSamples.capacity()*sizeof(x.xsomaSamples[0]) +
+               x.timing.tr.capacity()*sizeof(x.timing.tr[0]);
+      }
     if(!sq.data || !seen.insert(sq.data.get()).second) continue;
     const auto& d=*sq.data;
     bytes+=sizeof(d)+d.samples.capacity()*sizeof(d.samples[0])+d.nodeIndex.capacity()*sizeof(d.nodeIndex[0])+

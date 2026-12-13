@@ -1,129 +1,129 @@
-# Одежда отдельно от тела: исследование
+# Clothing separate from the body: a study
 
-2026-11-08. Исследование по правилу проекта «новое — сначала исследование»: такого в проекте ещё не делали.
+2026-11-08. Research on the new-first-research "rule: this has"never been done in the project.
 
-## Цель
+## Goal
 
-Пользователь хочет, чтобы у героя было голое тело, а одежда и броня надевались на него отдельными моделями: сидели правильно в любой анимации, а свободные части двигались по физике. Броня в игре будет разная, и каждая должна менять вид героя.
+The user wants the hero to have a naked body, and clothes and armor were put on him by separate models: they sat correctly in any animation, and the free parts moved through physics. The armor in the game will be different and each must change the appearance of the hero.
 
-Сейчас так не получится:
-- **Tripo** выдаёт одну замкнутую оболочку: тело и одежда в ней слиты, тела под одеждой нет ([проба в игре](../2026-11-hero-body/ingame.md));
-- **Gothic** устроена так же: каждая броня — целое тело с вшитыми голыми руками. Надетая броня заменяет голое тело целиком, слот брони один.
+It's not gonna work out like this:
+- **Tripo** it gives out one closed shell: the body and clothes are merged in it, there is no body under the clothes ([play-test](../2026-11-hero-body/ingame.md));
+- **Gothic** it is arranged the same way: each armor is a whole body with sewn bare hands. Wearing armor replaces the naked body whole, armor slot one.
 
-Ниже три части: как ведёт себя настоящая одежда, как это делают другие игры и что умеют наш движок и инструменты. В конце — способ, приёмка и план.
+Here are three parts: how real clothes behave, how other games do it, and what our engine and tools can do. In the end, method, acceptance, and plan.
 
-Источники собраны двумя разведками (Codex: код движка и интернет) и проверены мной выборочно. Код шейдеров и MPFB я читал сам.
+Sources collected by two intelligence agencies (Codex: engine code and Internet) and checked by me selectively. I read the shader code and MPFB myself.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-Числа — ограничители для настройки, а не цель. Источники — карточки современных тканей и изделий, не средневековые выборки.
+Numbers are limiters to set up, not the goal. Sources - cards of modern fabrics and products, not medieval samples.
 
-| Что | Число |
+| What | Number |
 |---|---|
-| сукно, шерсть 100 % ([Hainsworth Melton](https://www.hainsworth.co.uk/wp-content/uploads/2018/03/Hainsworth-Vivid-Hues-Shade-Card.pdf)) | 340 г/м² |
-| тяжёлое сукно ([Hainsworth Duffle](https://www.hainsworth.co.uk/wp-content/uploads/2018/03/Hainsworth-Duffle-Shade-Card.pdf)) | 590 г/м² |
-| лён лёгкий и плотный ([Whaleys](https://www.whaleys-bradford.ltd.uk/price-list/)) | 130–150 и 270–290 г/м² |
-| льняной холст (там же) | 495–515 г/м² |
-| кожа ремня ([Dromex](https://www.dromex.co.za/wp-content/uploads/2024/05/technical-datasheet-leather-belt.pdf)) | 3,5–4 мм |
-| кожаный рабочий фартук ([DE BRUIR](https://debruir.com/products/apron)) | 1,2 мм |
-| основа кожаного наруча ([ArmStreet](https://armstreet.com/store/armoury/archer-bracer-etched-armor-lightweight)) | 3–4 мм |
-| частота шагов при обычной ходьбе ([MacDougall, Moore](https://journals.physiology.org/doi/full/10.1152/japplphysiol.00138.2005)) | около 2 Гц |
-| размах центра масс тела по вертикали за шаг ([замер](https://www.sciencedirect.com/science/article/pii/S016794570300085X)) | 4–5 см |
+| cloth, wool 100 % ([Hainsworth Melton](https://www.hainsworth.co.uk/wp-content/uploads/2018/03/Hainsworth-Vivid-Hues-Shade-Card.pdf)) | 340 g² |
+| clunky ([Hainsworth Duffle](https://www.hainsworth.co.uk/wp-content/uploads/2018/03/Hainsworth-Duffle-Shade-Card.pdf)) | 590 g² |
+| flat-line ([Whaleys](https://www.whaleys-bradford.ltd.uk/price-list/)) | 130–150  270–290 g/m² |
+| linen canvas (ibid.) | 495–515 g² |
+| strap-cut ([Dromex](https://www.dromex.co.za/wp-content/uploads/2024/05/technical-datasheet-leather-belt.pdf)) | 3,5–4 mm |
+| leather-proof ([DE BRUIR](https://debruir.com/products/apron)) | 1,2 mm |
+| leather-block ([ArmStreet](https://armstreet.com/store/armoury/archer-bracer-etched-armor-lightweight)) | 3–4 mm |
+| step-frequency ([MacDougall, Moore](https://journals.physiology.org/doi/full/10.1152/japplphysiol.00138.2005)) | about 2 Hz |
+| center-of-mass vertically ([measurement](https://www.sciencedirect.com/science/article/pii/S016794570300085X)) | 4–5 cm |
 
-Как ведёт себя одежда героя, по смыслу и по опыту студий (Crytek, Ubisoft — ниже):
-- **Почти не движется** то, что облегает или держится на теле: плечи и грудь безрукавки, штаны выше колена, наручи, щитки, сапоги, ремень. Это чистый скин по костям.
-- **Движется** то, что висит свободно: низ рубахи, кожаный клапан до середины бедра, хвост волос, позже плащи. Свободный конец запаздывает за телом и раскачивается в такт шагу. Клапан при этом не гнётся как ткань: кожа толщиной 1–4 мм качается почти пластиной и бьётся о бёдра.
-- Насколько сильно качается подол, определяют жёсткость ткани на изгиб и драпируемость, а не одна плотность ([опыт с 12 юбками](https://www.jstage.jst.go.jp/article/clothingresearch/34/1/34_24/_article/-char/en)). Поэтому амплитуду подбираем по видео настоящей вещи, а не выводим из граммов.
+How the clothes of the hero behave, in terms of meaning and experience of the studios (Crytek, Ubisoft - below):
+- **Almost doesn't move** what fits or is held on the body: shoulders and chest sleeveless, pants above the knee, wrists, shields, boots, belt. It's a clean skin on the bones.
+- **Moves** what hangs loose: bottom of shirt, leather valve to the middle of thigh, tail of hair, later cloaks. The free end is delayed behind the body and swings to the stroke of step. The valve does not bend like a fabric: the skin thickness of 1–4 mm swings almost with a plate and beats against the hips.
+- How much the hem swings, determine the hardness of the fabric to bend and drapeability, not one density ([experience 12 skirt](https://www.jstage.jst.go.jp/article/clothingresearch/34/1/34_24/_article/-char/en)). Therefore, we select the amplitude from the video of the real thing, and not infer from grams.
 
-## Как делают другие
+## How other projects handle this
 
-**Общий скелет, одежда отдельными мешами.** Это стандарт: у тела и каждой части одежды одни и те же кости, поза считается один раз ([Unreal: модульные персонажи](https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-modular-characters-in-unreal-engine)). Веса одежда обычно получает переносом с тела.
+**Common skeleton, clothing with separate pouches.** This is standard: the body and every part of clothing have the same bones, the posture is counted once ([Unreal: modular](https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-modular-characters-in-unreal-engine)). Weight clothing usually receives a transfer from the body.
 
-Ловушка переноса весов: рукав получает веса торса, левая штанина — правой ноги, воротник — челюсти. Даже улучшенный перенос не спасает от пересечений в крайних позах ([Epic, 2023](https://www.dgp.toronto.edu/~rinat/projects/RobustSkinWeightsTransfer/preprint.pdf)). Значит, веса после переноса правят руками у суставов.
+The trap of carrying scales: the sleeve receives the weight of the torso, the left leg - the right leg, the collar - the jaw. Even improved transfer does not save from crossing in extreme poses ([Epic, 2023](https://www.dgp.toronto.edu/~rinat/projects/RobustSkinWeightsTransfer/preprint.pdf)). So, weights after transfer rule the hands at the joints.
 
-**Как прячут тело под одеждой.** Автоматически этого не делает никто, правила готовят заранее:
+**How to hide a body under clothes.** No one does this automatically, rules are prepared in advance:
 
-| Игра или движок | Способ |
+| game or engine | Approach |
 |---|---|
-| Skyrim | тело разбито на зоны (тело, кисти, предплечья, ступни, икры); броня объявляет, какие зоны закрывает ([NIF](https://baddogskyrim.github.io/BethesdaLibrary/file-formats/nif-files/#niskinpartition), [BodySlide](https://github.com/ousnius/BodySlide-and-Outfit-Studio/wiki/Adding-zaps-to-projects)) |
-| Baldur's Gate 3 | маска в цвете вершин и шейдер срезают рукава под перчатками и штанины под сапогами; эталонные оболочки: рукав и штаны — внутри, перчатки и сапоги — снаружи ([BG3](https://docs.baldursgate3.game/index.php?title=Adding_Armour)) |
-| Kingdom Come 2 | 16 слотов плюс тело, голова, волосы и борода — 20 вызовов отрисовки. От подгонки на лету отказались: тело разбито по частям, швы стандартизованы, верхний слой сам несёт видимые куски нижнего ([GDC 2025](https://media.gdcvault.com/gdc2025/Slides/Molnar_Gabor_Dressed_to_Quest.pdf)) |
-| Cyberpunk 2077 | нижняя одежда вжимается под верхнюю, штаны заправляются в сапоги по порядку слоёв ([разбор моддеров](https://wiki.redmodding.org/cyberpunk-2077-modding/for-mod-creators-theory/3d-modelling/garment-support-how-does-it-work)) |
-| MetaHuman, Mutable | маска по UV удаляет закрытые грани тела при сборке наряда, а не каждый кадр ([MetaHuman](https://dev.epicgames.com/documentation/metahuman/testing-and-configuring-your-parametric-outfit-asset), [Mutable](https://dev.epicgames.com/community/learning/tutorials/DPO8/unreal-engine-mutable-remove-unseen-mesh-parts)) |
+| Skyrim | body is broken into zones (body, hands, forearms, feet, calves); the armor declares which areas are closed ([NIF](https://baddogskyrim.github.io/BethesdaLibrary/file-formats/nif-files/#niskinpartition), [BodySlide](https://github.com/ousnius/BodySlide-and-Outfit-Studio/wiki/Adding-zaps-to-projects)) |
+| Baldur's Gate 3 | mask in the color of the tops and shader cut off the sleeves under the gloves and pants under the boots; reference shells: sleeve and pants - inside, gloves and boots - outside ([BG3](https://docs.baldursgate3.game/index.php?title=Adding_Armour)) |
+| Kingdom Come 2 | 16 slots plus body, head, hair and beard - 20 drawing calls. From fit on the fly refused: the body is broken in parts, seams are standardized, the upper layer itself carries visible pieces of the lower ([GDC 2025](https://media.gdcvault.com/gdc2025/Slides/Molnar_Gabor_Dressed_to_Quest.pdf)) |
+| Cyberpunk 2077 | the bottom of the clothes is pressed under the top, the pants are tucked into the boots in order of layers ([moddering](https://wiki.redmodding.org/cyberpunk-2077-modding/for-mod-creators-theory/3d-modelling/garment-support-how-does-it-work)) |
+| MetaHuman, Mutable |  UV mask removes closed body faces when assembling outfits, not every frame ([MetaHuman](https://dev.epicgames.com/documentation/metahuman/testing-and-configuring-your-parametric-outfit-asset), [Mutable](https://dev.epicgames.com/community/learning/tutorials/DPO8/unreal-engine-mutable-remove-unseen-mesh-parts)) |
 
-**Цена.** Считают вызовы отрисовки: каждая часть с материалом — отдельный вызов. У Epic 3 части на 50 персонажей дают 150 вызовов, после слияния мешей при загрузке — 50 ([там же](https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-modular-characters-in-unreal-engine)). Значит, наряд стоит собирать в один меш с общим атласом.
+**Cost.** Consider drawing calls: each part with the material is a separate challenge.  Epic 3 parts on 50 characters give 150 calls, after merging the bugs when downloading — 50 ([there](https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-modular-characters-in-unreal-engine)). So, the outfit should be put together in one place with the general satin.
 
-**Физика ткани: два способа.**
-- **Пружинные кости** — для того, что качается как целое: хвост, клапан, ремешок. Это дёшево, есть открытый образец VRM SpringBone: Verlet на сегмент, восстановление длины, возврат к исходной ориентации, капсулы столкновений ([VRM](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_springBone-1.0/README.md)). Ловушка — юбки из отдельных цепочек: ноги проходят между ними, соседние цепочки расходятся ([KawaiiPhysics](https://pafuhana1213.github.io/KawaiiPhysics-Portal/en/docs/faq)).
-- **Ткань по вершинам** — для того, что меняет форму: подол, плащ. Её считает отдельная редкая физическая сетка, а видимая следует за ней. Каждую вершину держат на расстоянии от анимированной позиции («max distance»), а сфера за кожей («backstop») не пускает ткань внутрь тела ([PhysX](https://nvidiagameworks.github.io/PhysX/3.4/PhysXGuide/Manual/Cloth.html)). Плотную одежду Crytek советует оставлять на скине и симулировать только свободные куски ([CryEngine](https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/29799532)).
+**Tissue physics: two ways.**
+- **Spring bones** — for that which swings as a whole: tail, valve, strap. It's cheap, there's an open sample of VRM SpringBone: Verlet per segment, length restoration, return to original orientation, collision capsules ([VRM](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_springBone-1.0/README.md)). Trap - skirts from separate chains: legs pass between them, neighboring chains diverge ([KawaiiPhysics](https://pafuhana1213.github.io/KawaiiPhysics-Portal/en/docs/faq)).
+- **Fabric on tops** — for something that changes shape: hem, cloak. It is considered a separate rare physical grid, and the visible one follows it. Each vertex is kept at a distance from the animated position ("max distance",)and the sphere behind the skin ("backstop") does not allow tissue to enter the body ([PhysX](https://nvidiagameworks.github.io/PhysX/3.4/PhysXGuide/Manual/Cloth.html)). Tight clothing Crytek advises to leave on the skin and simulate only loose pieces ([CryEngine](https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/29799532)).
 
-Числа и ловушки ткани:
-- Частота решателя — 120–300 Гц (PhysX), 90 Гц (Magica). Ubisoft считала 30 Гц при медленном движении и 60 Гц при беге ([GDC 2015](https://media.gdcvault.com/gdc2015/presentations/Vaisse_Alexis_Ubisoft%20Cloth%20Simulation.pdf)).
-- У Ubisoft 60 % цены ткани — не сама симуляция, а подготовка и перенос результата на видимый меш. Перенос на видеокарту «в лоб» вышел в 20 раз медленнее процессора.
-- После телепорта и резкой смены анимации ткань надо сбрасывать явно, иначе её разорвёт.
-- Замеров «миллисекунд на персонажа» для наших машин не нашлось: мерить придётся самим.
+Numbers and traps of fabric:
+- Frequency of the solver – 120–300 Hz (PhysX), 90 Hz (Magica). Ubisoft  30 Hz was considered for slow movement and 60 Hz for running ([GDC 2015](https://media.gdcvault.com/gdc2015/presentations/Vaisse_Alexis_Ubisoft%20Cloth%20Simulation.pdf)).
+-  Ubisoft 60 % of the price of the fabric is not the simulation itself, but the preparation and transfer of the result to the visible mesh. Transfer to the video card "in the forehead" came out in 20 times slower than the processor.
+- After the teleport and abrupt change of animation, the fabric must be dropped explicitly, otherwise it will tear.
+- Measurements of "milliseconds per character" for our machines were not found: you will have to measure yourself.
 
-## Что умеем мы
+## What we do
 
-### Движок
+### Engine
 
-Проверено по коду; ссылки — в отчёте разведки, выборочно сверены мной.
-- **Броня заменяет тело целиком.** `Npc::setVisualBody` хранит голое тело, а `MdlVisual::setArmor` подменяет его моделью брони и возвращает тело при снятии. Голова висит отдельно на `BIP01 HEAD`. Нескольких независимых скинированных слоёв у NPC нет.
-- **Одна запись модели может хранить несколько мешей** на общей палитре костей. `ARMOR_PRISONER` уже состоит из двух мешей с двумя материалами, голое тело `HUM_BODY_NAKED0` — из одного. Индексы 16-битные, до 65 535 вершин на меш. Подмена через `models/models.json` заменяет запись целиком. Значит, тело и одежду можно собрать в одну запись заранее, без правки движка.
-- **Скинированный GLB движок не грузит:** загрузчик отклоняет skin. Поэтому скинированное идёт в нашем формате записи модели, как в пробе Tripo.
-- **Скелет:** у `HUMANS.MDH` 34 узла, предел движка — 96. До 4 костей на вершину, скин на видеокарте. Кости, добавленные в конец скелета, анимации не тронут (вывод разведки по коду, в игре не проверен). Пружинного прохода по костям нет.
-- **Нормали кости не поворачивают** (`shader/materials/vertex_process.glsl`). Для тела это мелочь, а для одежды заметно: поднятый клапан или задравшийся подол освещались бы как висящие. Это пробел рендера.
-- **Ткань мира** уже работает на Jolt SoftBody: флаги, знамёна и паруса в 40 м от героя ([physics.md](../../../docs/physics.md)). Шаг 30 Гц, по 8 или 16 подшагов, вершины закреплены неподвижно. Цена в гавани, где ткани больше всего: на Mac −8,5 % FPS, на Ryzen 161 → 143 FPS. Шаг «мантии и плащи персонажей: закрепление по весам кожи, капсулы `HitZones`» в плане физики уже стоит открытым.
-- **Jolt 5.6 умеет ткань на персонаже:** ограничение `Skinned` с max distance и backstop и покадровый `SkinVertices`, включая жёсткий сброс после телепорта. В нашей обёртке это не подключено. Ограничение Jolt: ткань сталкивается с твёрдыми телами, но не с другой тканью и не сама с собой ([Architecture.md](https://github.com/jrouwe/JoltPhysics/blob/v5.6.0/Docs/Architecture.md#L367-L373)). Поэтому на одном участке тела может симулироваться только один слой.
-- **Капсулы зон попадания** уже подогнаны под надетую броню и считаются по текущим костям. Это запросы, а не тела Jolt, но как коллайдеры ткани они подходят. Рэгдолл — отдельные тела, под броню не подогнаны.
-- **Колчан** уже уступает «клапанам брони»: это CPU-точки брони, а не физика.
+Code-checked; links in the intelligence report, selectively verified by me.
+- **Armor replaces the whole body.** `Npc::setVisualBody` the body is kept naked, and `MdlVisual::setArmor` replaces it with a model of armor and returns the body when removed. Head hangs separately on `BIP01 HEAD`. There are no independent skinned layers in NPC.
+- **One model record can store multiple interferences** palette. `ARMOR_PRISONER` it consists of two mixtures with two materials, the naked body `HUM_BODY_NAKED0` - one of the two materials.  16-bit indices, up to 65 535 tops on the meddling.  `models/models.json` Substitute Replaces the Entire Record. So, body and clothes can be collected in one record in advance, without editing the engine.
+- **Skinned GLB engine does not load:** loader rejects skin. So the skinned one goes in our model recording format, like in a sample Tripo.
+- **Skeleton:**  `HUMANS.MDH` 34 node, engine limit — 96. Up to 4 bones on top, skin on video card. Bones added to the end of the skeleton, animations are not touched (inferior intelligence code, in the game is not verified). There's no spring passage through the bones.
+- **Normal bones don't turn** (`shader/materials/vertex_process.glsl`). For the body it is a trifle, and for clothes it is noticeable: a raised valve or a dented hem would be illuminated as hanging. It's a render gap.
+- **The fabric of world** already running on Jolt SoftBody: flags, banners and sails in 40 m from the hero ([physics.md](../../../docs/physics.md)).  30 Hz step, by 8 or 16 step, tops fixed fixed. The price in the harbor, where the fabrics are the most: on Mac −8,5 % FPS, on the Ryzen 161 → 143 FPS. The step of "mantle and cloak characters: fixing the weights of the skin, capsules `HitZones`" in terms of physics is already open.
+- **Jolt 5.6 character-wise:**  `Skinned` restriction with max distance and backstop and frame-by-frame `SkinVertices`, including hard reset after teleport. It's not connected in our wrapper.  Jolt Limitation: Tissue collides with solids, but not with other tissue and not with itself ([Architecture.md](https://github.com/jrouwe/JoltPhysics/blob/v5.6.0/Docs/Architecture.md#L367-L373)). Therefore, only one layer can be simulated on one part of the body.
+- **Capsules of impact zones** are already fitted under the armor and are considered according to the current bones. It's requests, not bodies JoltBut as tissue colliders, they fit. Ragdoll - individual bodies, under armor not fitted.
+- **quiver** it is already inferior to the "armor valves": these are CPU-points of armor, not physics.
 
-### MPFB 2 и Blender
+### MPFB 2 and Blender
 
-MPFB 2.0.18 уже стоит на Mac для головы героя (`~/.local/share/gothic-ai/mpfb/`).
-- **Тело и голова — одна сетка.** Голова героя и так строится на голове MPFB, значит тело приходит к ней без шва.
-- **Одежда MPFB** (формат MHCLO) привязывает каждую вершину одежды к трём вершинам тела с весами и сдвигом. Поэтому одежда идёт за формой тела, а веса костей переходит с тела. Список `delete_verts` прячет тело под одеждой. В поставке 20 комплектов одежды, обуви и шляп и 10 причёсок, все под CC0. Наш наряд будет своим, но формат и инструмент те же.
-- **MakeClothes встроен в MPFB 2:** моделируешь вещь поверх тела, размечаешь группы совпадения, проверяешь и сохраняешь в библиотеку ([MPFB](https://static.makehumancommunity.org/mpfb/docs/assets/creating_clothes.html)). Ловушки из документации: слишком широкая группа удаления даёт видимые дыры в теле, а посадка в позе покоя не гарантирует посадку на сгибе.
-- **Под-риги для хвоста и ремешков:** дополнительные кости со своими весами, пример — `ponytail01` ([MPFB](https://static.makehumancommunity.org/mpfb/docs/rigging_mesh_assets.html)). Они сходятся с пружинными костями в движке.
-- **Лицензии:** код MPFB — GPLv3, тело, цели, одежда и риги из поставки — CC0. Использовать результат в игре можно.
-- Скелет MPFB не наш. Тело надо перепривязать к `HUMANS.MDH`, как в пробе Tripo: поставить скелет Gothic в позу тела и перенести веса.
+MPFB 2.0.18 it is already Mac for the head of the hero (`~/.local/share/gothic-ai/mpfb/`).
+- **Body and head are one grid.** The head of the hero is built on the head of MPFB, so the body comes to it without a seam.
+- **Clothes MPFB** (MHCLO format) ties each top of clothing to the three tops of the body with weights and shifts. Therefore, clothing follows the shape of the body, and the weight of the bones passes from the body.  `delete_verts` list hides body under clothes.  20 Supplies Clothing, Shoes and Hats and 10 Hairstyles, All Under CC0. Our outfit will be our own, but the format and instrument are the same.
+- **MakeClothes built-in MPFB 2:** you model it on top of your body, you tag it with match groups, you check it and you save it to the library ([MPFB](https://static.makehumancommunity.org/mpfb/docs/assets/creating_clothes.html)). Documentation traps: Too wide a removal group gives visible holes in the body, and landing in a resting position does not guarantee landing on a bend.
+- **Tail and strap sub-rigs:** extra bones with their own weights, an example — `ponytail01` ([MPFB](https://static.makehumancommunity.org/mpfb/docs/rigging_mesh_assets.html)). They're converging with the spring bones in the engine.
+- **Licenses:**  MPFB — GPLv3, body, targets, clothing and rigs from the supply — CC0. You can use the result in the game.
+- The MPFB skeleton is not ours. The body should be re-tethered to `HUMANS.MDH`, as in the Tripo sample: put the Gothic skeleton in the body posture and transfer weights.
 
-## Способ
+## Approach
 
-Предлагаю так. Части 1–3 — моя работа по виду, 4–5 — движок.
+I suggest so.  1–3 is my work in appearance, 4–5 is the engine.
 
-1. **Тело.** Мужчина MPFB, доведённый до пропорций героя по концепту 3. Голова — та же голова MPFB, что идёт по работе над головой. Тело перепривязано к `HUMANS.MDH`. В игре оно становится голым телом героя (`HUM_BODY_NAKED0` через подмену контента).
-2. **Одежда.** Каждая вещь моделируется поверх тела в Blender и сохраняется через MakeClothes, образец — концепт 3. Каторжная одежда — 6 частей: безрукавка, штаны, ремень с клапаном, наручи, наколенники со щитками, сапоги. Правила слоёв — как у BG3: рукав и штаны внутри эталонной оболочки, наручи, сапоги и щитки снаружи. Тело под одеждой удаляется списком `delete_verts`, у нижних слоёв закрытое удаляется так же. Веса после переноса правлю руками на локтях, коленях и в паху.
-3. **Сборка наряда.** Скрипт собирает тело без закрытых частей и все вещи наряда в одну запись модели с общим атласом, по меш на материал. Запись подменяет броню (`ARMOR_PRISONER.MDM`). Слот брони остаётся один, как в Gothic, и движок не меняется. Каждый наряд — свой набор вещей на одном и том же теле.
-4. **Пружинные кости** для хвоста и клапана. Кости добавляются в конец скелета, после 34 узлов Gothic. Отдельный проход после позы считает их по образцу VRM SpringBone и отталкивает от капсул бёдер из `HitZones`. Это работа в движке среднего объёма.
-5. **Ткань на персонаже** для подола и будущих плащей: Jolt `Skinned` с max distance и backstop, редкая физическая сетка, капсулы `HitZones`, сброс после телепорта. Объём большой, и это уже открытый шаг плана физики. Начинать его стоит, когда появится первый плащ, а не ради подола безрукавки: подол в Gothic короткий.
+1. **Body.**  MPFB man brought to the proportions of the hero by concept 3. The head is the same head as the MPFB that goes over the head. Body tied to `HUMANS.MDH`. In the game, it becomes the hero's naked body (`HUM_BODY_NAKED0` by changing content).
+2. **Clothes.** Each thing is modeled on top of the body in Blender and stored via MakeClothes, the pattern is a concept 3. Convicted clothing - 6 parts: sleeveless, pants, valve belt, wrists, knee pads with shields, boots. Rules of layers - like BG3: sleeve and pants inside the reference shell, wrists, boots and shields outside. The body under the clothes is removed by the `delete_verts` list, the closed layers are removed as well. After the transfer, I rule the weight with my hands on the elbows, knees and in the groin.
+3. **Assembling the outfit.** The script collects the body without closed parts and all the clothes in one record model with a common atlas, in the way of the material. Recording replaces armor (`ARMOR_PRISONER.MDM`). The armor slot remains the same as in Gothic, and the engine does not change. Each dress has its own set of things on the same body.
+4. **Spring bones** tail-valve. Bones are added to the end of the skeleton, after 34 nodes Gothic. A separate passage after the pose considers them on the model of VRM SpringBone and repels the hips from the capsules from the hips `HitZones`. This is a mid-size engine job.
+5. **Fabric on the character** for hem and future cloaks: Jolt `Skinned` with max distance and backstop, rare physical mesh, `HitZones` capsules, reset after teleport. The volume is large, and this is an open step in the physics plan. It is worth starting when the first cloak appears, and not for the hem of the sleeveless: the hem in Gothic is short.
 
-Рядом идут две вещи:
-- **Нормали скина** надо поворачивать по костям — правка шейдера, моя;
-- **Отдельные слоты** для шлема, перчаток и сапог — это изменение игры, а не одежды. Его решает пользователь, и с ним нужна сборка нарядов прямо в движке. Пока его не просят, хватает одного слота.
+There are two things going on:
+- **Normal skin** I have to turn the bones, the shader, my;
+- **Individual slots** for helmets, gloves and boots, it's a game changer, not a dress. It is decided by the user, and with it you need to assemble outfits directly in the engine. Until you ask for it, you only need one slot.
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь по клипам «оригинал | наше» со стенда [`hero-body.bench`](../../../scripts/bench/hero-body.bench), дополненного позами. По стоп-кадру движение не принимают. Нужны клипы:
-- ходьба, бег, разворот, остановка;
-- прыжок;
-- удар одноручным оружием, перекат;
-- лук: натяжение, руки подняты;
-- посадка на лавку.
+The user receives the clips "original | our" from the test bench [`hero-body.bench`](../../../scripts/bench/hero-body.bench), supplemented by poses. Stop frame movement is not accepted. I need clips:
+- walking, running, turning, stopping;
+- jump;
+- single-handed strike, rollover;
+- bow: tension, hands up;
+- stalling.
 
-Ограничители:
-- тело нигде не проступает сквозь одежду. Это проверяется и автоматически: точки тела не должны выходить за оболочку одежды ни в одном кадре этих клипов;
-- в теле нет дыр на границах удалённых участков;
-- клапан и хвост запаздывают и успокаиваются за 1–2 шага после остановки, не дрожат и не улетают после телепорта;
-- цена кадра с одетым героем на Mac и Ryzen по `perf.sh` — не хуже голого героя больше чем на 0,5 мс. Это моя оценка, её уточнит первый замер.
+Restrictions:
+- the body does not penetrate through clothing anywhere. This is checked and automatically: the body points should not go beyond the shell of clothing in any frame of these clips;
+- there are no holes in the body at the boundaries of distant areas;
+- the valve and tail are delayed and calmed by the 1–2 step after stopping, do not shake or fly away after teleporting;
+- the price of a frame with a dressed hero on Mac and Ryzen on `perf.sh` is no worse than a naked hero more than on 0,5 ms. This is my estimate, it will be clarified by the first measurement.
 
-## План
+## Plan
 
-1. **Решение пользователя:** одежда отдельно от тела, Blender с MPFB, один слот брони со сборкой при подготовке контента.
-2. **Пилот тела:** голое тело героя в игре, клипы со стенда. Сделан 2026-11-08 — [отчёт](../2026-11-hero-body/naked-body.md).
-3. **Пилот наряда:** каторжная одежда из 6 частей, собранная в `ARMOR_PRISONER`, клипы рядом с оригиналом.
-4. **Пружинные кости** для хвоста и клапана — задача в движке по моему описанию. По правилам маршрута это `logic` для исполнителя из пула Claude.
-5. **Нормали скина** — моя правка шейдера.
-6. **Ткань на персонаже** через Jolt — когда дойдёт до плащей.
+1. **User decision:** clothing separate from the body, Blender with MPFB, one armor slot with assembly in the preparation of content.
+2. **Body pilot:** the hero's naked body in the game, clips from the test bench. Done 2026-11-08 — [report](../2026-11-hero-body/naked-body.md).
+3. **Pilot outfit:** hard-core clothing from 6 parts, assembled in `ARMOR_PRISONER`, clips next to the original.
+4. **Spring bones** for the tail and valve - the problem in the engine according to my description. According to the rules of the route, this is `logic` for the performer from the pool Claude.
+5. **Normal skin** — my shader edit.
+6. **Fabric on the character**  Jolt - when it comes to the cloaks.
 
-Tripo остаётся тем, чем его разрешает правило проекта: эталоном формы головы. Тело из Tripo было пробой вида и в этот путь не идёт.
+Tripo it remains what the project rule allows: the standard of head shape. The body from Tripo was a breakdown of the species and it doesn't go that way.

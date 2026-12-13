@@ -1,238 +1,238 @@
-# Пламя на освещённой стене (пункт 3 «Способа»)
+# Flame on a illuminated wall (point 3 ")
 
-Пользователь, 2026-11-13: после пробы своего огня (пункт 8) — делать доработку движка под огонь. Это пункт 3 [заметки о факеле](README.md#способ). Здесь разбор причины, способ и приёмка.
+User, 2026-11-13: After testing your fire (8) – make the engine under fire. That's the point 3 [torch-mark](README.md#approach). Here is a breakdown of the cause, method and acceptance.
 
-## Что не так
+## What's wrong
 
-Проба своего огня у «Красного фонаря» ([«Сделано»](README.md#сделано)): вдоль стены пламя читается, а спереди и с 3 м пропадает. Штукатурка за факелом выбита в белое, и аддитивное пламя поверх неё ничего не меняет. Оригинал прячет это ореолом `ZFLARE6`.
+Sample of its fire at the "Red Lantern" (["Done"](README.md#done)): along the wall the flame is read, and in front and with 3 m disappears. Plaster after torch is engraved in white, and the additive flame on top of it does not change anything. The original hides it with a halo `ZFLARE6`.
 
-## Причина: по коду
+## Reason: by code
 
-**Свет лампы на поверхности** (`shader/lighting/light.frag`):
+**The light of the lamp on the surface** (`shader/lighting/light.frag`):
 
 `свет = альбедо × цвет лампы × lambert × (дальность² / расстояние²) × окно × 0,25/π`
 
-- Яркость задана в единицах экрана и от времени суток не зависит. Множитель `max(1, exposure)` всегда равен 1: экспозиция мира не превышает 1/1,5 (`renderer_sky.cpp`, `baseL` = 1,5).
-- Обратный квадрат нормирован на 1 у края дальности. У факела дальность 400 см, стена в 40 см от лампы: множитель 100.
-- До тонмаппера это около 8 × альбедо × цвет. У светлой штукатурки выходит примерно (4,6; 3,1; 2,7). Кривая ACES (Narkowicz) уже при 4–5 даёт 0,96: белое, без фактуры. Так и днём, и ночью.
+- Brightness is set in units of the screen and does not depend on the time of day.  `max(1, exposure)` multiplier is always equal to 1: the world’s exposure does not exceed the 1/1,5 (`renderer_sky.cpp`, `baseL` = 1,5).
+- The inverse square is normalized to 1 at the edge of the range. The torch has a range of 400 cm, the wall in 40 cm from the lamp: multiplier 100.
+- Before the tonmapper, it is about 8 × albedo × color. The light plaster comes out about (4,6; 3,1; 2,7).  ACES (Narkowicz) curve already at 4–5 gives 0,96: white, without texture. So day and night.
 
-**Пламя** (`shader/materials/main.frag`, `lighting/tonemapping.glsl`):
+**Flames** (`shader/materials/main.frag`, `lighting/tonemapping.glsl`):
 
 `пламя = обратный ACES(текстура) × 3 × цвет частицы × min(1,7 × солнце × экспозиция, 6)`
 
-- Ночью множитель всегда упирается в потолок 6 (`EmissiveMaxGain`).
-- Ядро атласа с цветом частицы 210 даёт до тонмаппера около (9,7; 6,2; 1,7), середина пламени — (3,0; 1,0; 0). ACES по каналам превращает это в бледно-жёлтое и жёлтое: (255, 254, 242) и (249, 230, 12) на экране. Числа уточнены расчётом по атласу в 3б: раньше здесь стояло (24; 11; 0,7), цвет частицы был учтён неверно.
-- На стене: (4,6; 3,1; 2,7) плюс пламя после кривой — то же белое, что и стена без пламени.
+- At night, the multiplier always hits the ceiling 6 (`EmissiveMaxGain`).
+- The core of the atlas with the color of the particle 210 gives up to the tonmapper about (9,7; 6,2; 1,7), mid-fire — (3,0; 1,0; 0). ACES and it turns it into a pale yellow and a yellow channel (255, 254, 242) and (249, 230, 12) on screen. The numbers are specified by the atlas calculation in 3B: used to be here (24; 11; 0,7), the color of the particle was miscalculated.
+- On the wall: (4,6; 3,1; 2,7) plus the flame after the curve is the same white as a wall without a flame.
 
-**В жизни** стена в 40 см от факела в 3,5 кд — около 20 кд/м², пламя — сотни и тысячи кд/м²: в 50–100 раз ярче [числа — [эталон](README.md#эталон-как-это-выглядит-в-жизни)]. Глаз не выбивает стену в белое: он подстраивается к яркому месту. У нас отношение пламени к стене около 5, и оба значения лежат за белой точкой кривой.
+**In life** wall-in 40 torch-in 3,5 cd - about 20 cd/m², flame - Hundreds thousand cd/m²: in 50–100 brighter [number — [standard](README.md#the-standard-what-it-looks-like-in-life)]. The eye does not knock the wall white: it adjusts to a bright place. We have a flame-to-wall ratio around 5, and both values lie behind the white point of the curve.
 
-## Как делают другие
+## How other projects handle this
 
-- **Ограничение у источника.** Запекатель Beast у точечных ламп имеет флажок Clamp: спад не выше 1 возле лампы, «для ламп у стен», чтобы не выгорала текстура ([Autodesk](https://help.autodesk.com/cloudhelp/2015/ENU/Beast-SDK-Help/files/GUID-BFB96F25-E6D3-4D62-9018-F8CB557FEBEB.htm)).
-- **Местная экспозиция.** UE5 делит яркость кадра на крупный слой и детали и сжимает контраст крупного слоя в светах: пересвет у ламп уходит, фактура остаётся ([UEFN, Local Exposure](https://dev.epicgames.com/documentation/fortnite/using-the-lumen-exposure-manager-in-unreal-editor-for-fortnite)). Это проход постобработки на весь кадр.
-- **Обратный квадрат с радиусом.** В UE радиус затухания только обрезает вклад, сам спад физический ([UE, Point Lights](https://docs.unrealengine.com/4.27/BuildingWorlds/LightingAndShadows/LightTypes/Point)); яркие места укрощает экспозиция, а не лампа.
+- **Restriction at source.** The Beast watcher at point lamps has a Clamp checkbox: the decline is not higher than 1 near the lamp, "for lamps near the walls" so that the texture does not burn out ([Autodesk](https://help.autodesk.com/cloudhelp/2015/ENU/Beast-SDK-Help/files/GUID-BFB96F25-E6D3-4D62-9018-F8CB557FEBEB.htm)).
+- **Local exposition.** UE5 divides the brightness of the frame into a large layer and details and compresses the contrast of a large layer in the lights: the overlight of the lamps goes away, the texture remains ([UEFN, Local Exposure](https://dev.epicgames.com/documentation/fortnite/using-the-lumen-exposure-manager-in-unreal-editor-for-fortnite)). This is a post-processing pass for the whole frame.
+- **Reverse square with radius.** In UE, the radius of attenuation only cuts off the contribution, the decline itself is physical ([UE, Point Lights](https://docs.unrealengine.com/4.27/BuildingWorlds/LightingAndShadows/LightTypes/Point)); the bright places are tamed by the exhibition, not the lamp.
 
-## Способ
+## Approach
 
-Три подшага сделаны. Вид 3а и вид 3в приняты пользователем 13.11.2026. Вид 3б отдельно не принимался: он входит в принятый 3в, который стоит поверх него.
+Three steps done.  3 and 3 are accepted by the user 13.11.2026. Type 3b not separately accepted; it is included in the 3c, which stands above it.
 
-**3а. Предел света лампы вблизи** (сделано, принято пользователем 13.11.2026). Свет лампы на поверхности до 0,4 предела остаётся как был, выше плавно загибается и предел не превышает:
+**3?. Limit of light of the lamp near** (done, accepted by the user 13.11.2026). The light of the lamp on the surface to the 0,4 limit remains as it was, above it smoothly bends and the limit does not exceed:
 
-`свет = колено + (предел − колено) × (1 − exp(−(свет − колено) / (предел − колено)))`, колено = 0,4 × предел.
+`свет = колено + (предел − колено) × (1 − exp(−(свет − колено) / (предел − колено)))`, knee = 0,4 × limit.
 
-- Единица — свет лампы на краю её дальности. Предел по умолчанию 30: у факела с дальностью 4 м он начинает действовать ближе 1,15 м от лампы, на 1 м свет меняется на 2,5 %, в 40 см — 30 вместо 100.
-- Это сжатие яркого места для глаза, как местная экспозиция, но у источника: без прохода на весь кадр.
-- Только прямой свет ламп в основном кадре (`light.frag`). Пробы GI, сурфели и трассировщик путей считают физический спад: энергия отскока не меняется. Сравнение с эталоном трассировщика у ламп — с `OPENGOTHIC_LAMP_KNEE=0`.
-- Дым и пар у огня уже держат свой потолок 1/0,02 (`pfxbucket.cpp`), их правка не трогает.
-- Выключатель — `OPENGOTHIC_LAMP_KNEE=0`, другое число задаёт предел.
+- The unit is the light of a lamp at the edge of its range. The default limit of 30: a torch with a range of 4 m begins to act closer to 1,15 m from the lamp  1 m light changes to 2,5 %, 40 cm instead of 30  100.
+- It's a compression of a bright spot for the eye, like a local exposure, but at the source: no pass through the whole frame.
+- Only direct light of lamps in the main frame (`light.frag`).  GI samples, surfs and track tracer count physical decline: bounce energy does not change. Comparison with the standard tracer lamps - with `OPENGOTHIC_LAMP_KNEE=0`.
+- Smoke and steam by the fire already hold their ceiling 1/0,02 (`pfxbucket.cpp`), their editing does not touch.
+- The switch is `OPENGOTHIC_LAMP_KNEE=0`, the other number sets the limit.
 
-**3б. Пламя: яркость, тон, свечение.** Разбор по атласу и коду — [ниже](#3б-разбор-и-способ). Две правки движка и одна контента:
-- **форма ночного усиления** — поле `hdr` своего эффекта: края пламени берут малую долю усиления и остаются оранжевыми, ядро берёт всё и уходит в белое;
-- **свечение от ярких мест** — блум даёт пикселям ярче белого больше их доли: вокруг пламени появляется ореол вместо убранного `ZFLARE6`;
-- **цвет частицы пламени 255** вместо 210: цвет множится до раскодирования текселя и сжимал яркость ядра в 13 раз.
+**3b. Flame: brightness, tone, glow.** Atlas and code analysis — [below](#3b-analysis-and-method). Two engine edits and one content:
+- **night-strengthening** —  `hdr` field of its effect: the edges of the flame take a small fraction of the gain and remain orange, the core takes everything and goes into white;
+- **flashlight** — bloom gives pixels brighter than white than their fraction: around the flame appears a halo instead of removed `ZFLARE6`;
+- **flame-color 255** instead of 210: the color multiplied to decoding the Texel and compressed the brightness of the core in 13 times.
 
-**3в. Лампа базы из слоя** (сделано, принято пользователем 13.11.2026). Разбор — [ниже](#3в-разбор-и-способ). Слой правит лампу базы на месте, операция `light` по id лампы: цвет, свой предел света вблизи, мерцание в такт пламени. У факела «Красного фонаря» свет стал оранжевым, стена у факела — темнее, чем у остальных ламп, и свет идёт за сигналом пламени.
+**3in. Layer base lamp** (done, accepted by the user 13.11.2026). Discussion — [below](#3c-analysis-and-method). Layer rules the base lamp in place, operation `light` on the id lamp: color, its limit of light near, flickering in the stroke of flame. The red "light torch has" turned orange, the wall of the torch is darker than the other lamps, and the light follows the flame signal.
 
-## 3б: разбор и способ
+## 3b: analysis and method
 
-Расчёт — `scripts/content/fire/flame_tone.py`: атлас пламени проходит формулы `mainEmissive` и кривую тона, на выходе цвет на экране по зонам яркости атласа. Числа ниже — из него.
+Calculation - `scripts/content/fire/flame_tone.py`: flame atlas passes the formula `mainEmissive` and the tone curve, the output color on the screen in the brightness zones of the atlas. The numbers below are from it.
 
-**Что нашлось.**
+**Findings.**
 
-- **Цвет частицы множится до раскодирования.** `main.frag` умножает тексель на цвет частицы в sRGB, а потом переводит в свет (`обратный ACES × 3`). Обратная кривая у единицы очень крутая, поэтому цвет 210 вместо 255 режет ядро не на 18 %, а в 13 раз: 9,7 вместо 128 белых ночью. Перепад «ядро / середина» падает с 26 до 3,3: пламя выходит ровным.
-- **Ночное усиление ×6 одно на весь спрайт.** Кривая тона работает по каналам, поэтому ×6 превращает оранжевое в жёлтое. Середина пламени ночью — (249, 230, 12), днём при усилении 1 — (204, 131, 5).
-- **На светлой штукатурке аддитивное пламя не видно при любой яркости.** Штукатурка у факела после 3а — (239, 229, 224) на экране, у всех каналов до белого осталось 16–31 единица. Пламя может только добавить свет: выходит (255, 250–255, 226–250), бледно-жёлтое на кремовом. Дело не в пламени, а в стене: ей нужно быть темнее и оранжевее. Если лампа светит оранжевым, та же стена — (239, 199, 99), пламя на ней — от (252, 237, 105) до белого: отличается зелёным и синим каналами. Это подшаг 3в.
+- **The color of the particle multiplies before decoding.** `main.frag` multiply the texel by the color of the particle in sRGB, and then translate into light (`обратный ACES × 3`). The inverse curve of one is very steep so 210 instead of 255 cuts the core by 18 %,  13 times 9,7 instead of 128 whites at night. "Core/Middle drops" from 26 to 3,3: flames come out flat.
+- **Night gain ×6 one for the whole sprit.** The tone curve works through channels, so ×6 turns orange to yellow. Mid-fire at night (249, 230, 12), during the day when the fire is amplified 1 — (204, 131, 5).
+- **On light plaster additive flame is not visible at any brightness.** Plaster at the torch after 3a- (239, 229, 224) on the screen, all channels are left white 16–31 unit. The flame can only add light: it comes out (255, 250–255, 226–250), pale yellow on cream. It's not about the flames, it's about the wall: it needs to be darker and oranger. If the lamp is orange, the same wall is (239, 199, 99), the flame on it - from (252, 237, 105) to white: different green and blue channels. It's a step 3in.
 
-**Форма ночного усиления** (`particles.d`, поле `hdr` у своего эффекта с `visAlphaFunc_S` ADD):
+**Form of night amplification** (`particles.d`,  `hdr` field with its effect `visAlphaFunc_S` ADD):
 
 `усиление = 1 + (ночное − 1) × (edge + (1 − edge) × ступень(from, to, яркость текселя))`
 
-- Яркость текселя — его самый яркий канал в белых сцены при дневном виде (до усиления).
-- До `from` тексель берёт долю `edge` ночной прибавки, от `to` — всю. Днём усиление равно 1, и поле ничего не меняет.
-- У пламени факела: `from` 1, `to` 10, `edge` 0,06. Края и середина получают ×1,3–1,5 и остаются оранжевыми, ядро — ×6 и доходит до 128 белых.
-- Без поля эффект ведёт себя как раньше: остальные огни игры не меняются.
+- Texel brightness is its brightest channel in white scenes in daytime before (amplification).
+- To `from`, Texel takes the share of `edge` night gain, from `to` - all. During the day, the gain is 1, and the field changes nothing.
+- At the flame of the torch: `from` 1, `to` 10, `edge` 0,06. The edge and middle are given ×1,3–1,5 and remain orange, the core is ×6 and reaches 128 white.
+- Without the field, the effect behaves as before: the rest of the lights of the game do not change.
 
-**Свечение** (`shader/bloom/bloom_down.frag`, первый шаг цепочки блума):
+**Glow** (`shader/bloom/bloom_down.frag`, first step of the Bloom chain):
 
 `вес пикселя = 1 + boost × ступень(from, to, самый яркий канал)`
 
-- Пороги — в белых кадра, как его покажет тонмаппер (с учётом привыкания глаза под GI). По умолчанию `from` 2, `to` 6, `boost` 10.
-- Порог по самому яркому каналу, а не по яркости: пламя красное, его яркость по формуле мала.
-- Вес ставится после усреднения Кариса: одиночный горячий пиксель по-прежнему не мигает пятном.
-- Это общая правка: свечение получат все яркие места кадра — огни фонарей, ядра заклинаний, блики. Выключатель — `OPENGOTHIC_BLOOM_GLARE=0`, другие числа — `OPENGOTHIC_BLOOM_GLARE=<boost>[,<from>,<to>]`.
+- Thresholds - in white frame, as the tonmapper will show it taking into account (the habituation of the eye under the skin GI). Default `from` 2, `to` 6, `boost` 10.
+- Threshold on the brightest channel, not brightness: the flame is red, its brightness is low by the formula.
+- Weight is put after the average of Caris: a single hot pixel still does not flash a spot.
+- This is a general edit: all bright spots of the frame will receive glow - lights of lanterns, kernels of spells, glare. The switch is `OPENGOTHIC_BLOOM_GLARE=0`, other numbers — `OPENGOTHIC_BLOOM_GLARE=<boost>[,<from>,<to>]`.
 
-## 3в: разбор и способ
+## 3c: analysis and method
 
-**Что нашлось.**
+**Findings.**
 
-- **Лампа факела в базе не белая, а мигает между двумя цветами.** Лампа 20160, пресет `FIRESMALL`, дальность 4 м: цвет (184, 122, 107) и ключи цвета «(184, 122, 107) → (152, 54, 54) → обратно», 2 ключа в секунду, плавно. Движок берёт цвет как свет без раскодирования: (0,72; 0,48; 0,42) и (0,60; 0,21; 0,21). Первый — бледно-розовый, почти белый; второй — тёмно-красный. Оранжевого огня среди них нет, и такт у лампы свой, не пламени.
-- **Сохранение держит у лампы только место.** `Vob::save` пишет класс, позу и местную матрицу под id базы; цвет, дальность и мерцание берутся из мира при каждой загрузке. Поэтому слой отказывает лампе в `remove` и `move`, но править её свойства на месте можно: сохранение до правки и после неё открывается одинаково.
-- **Предел 3а общий на все лампы.** Факел висит в 40 см от светлой штукатурки, фонари на столбах — в метрах от земли. Предел, при котором пламя читается на стене, фонарям не нужен.
+- **The torch lamp in the base is not white, but flashes between two colors.** Lamp 20160, preset `FIRESMALL`, range 4 m color (184, 122, 107) and color keys "(184, 122, 107) → (152, 54, 54) → → back" 2 keys per second, smoothly. The engine takes color as light without decoding: (0,72; 0,48; 0,42) and (0,60; 0,21; 0,21). The first is pale pink, almost white; second is dark red. There is no orange fire among them, and the bar of the lamp is its own, not the flame.
+- **The preservation keeps only space at the lamp.** `Vob::save` writes a class, pose and local matrix under the id base; color, range and flicker are taken from the world at every boot. Therefore, the layer refuses the lamp in `remove` and `move`, but you can change its properties in place: save before editing and after it opens the same way.
+- ** 3 limit for all lamps.** The torch hangs in 40 cm from light plaster, the lamps on the poles - meters from the ground. The limit at which the flame is read on the wall, the lanterns do not need.
 
-**Правка лампы базы** (`vobs.d`, операция `light`; формат — [описание мира](../../../../docs/asset-migration.md#данные-мира)):
+**Editing the base lamp** (`vobs.d`, operation `light`; format — [world-view](../../../../docs/asset-migration.md#world-data)):
 
 `{"id": 20160, "color": [r, g, b], "near": N, "flicker_from": "<ключ эмиттера>", "jitter_cm": J}`
 
-- `color` — цвет лампы; ключи цвета базы снимаются.
-- `near` — свой предел света вблизи вместо общего 30. Вдали свет лампы не меняется: предел действует только там, где свет выше 0,4 предела.
-- `flicker_from`, `jitter_cm` — яркость идёт за сигналом пламени эмиттера, положение света дрожит; ключи цвета и дальности базы снимаются.
-- `range`, `source_cm` — дальность и размер пламени (мягкость тени).
-- Места, поворота и класса запись не меняет. Узел дерева заменяется копией лампы с тем же id и теми же детьми.
-- `near` есть и у ламп, которые слой добавляет сам (`add`, `kind: light`).
-- `OPENGOTHIC_LAMP_KNEE=0` снимает и общий предел, и свои: сравнение с эталоном трассировщика остаётся прежним. `OPENGOTHIC_VOB_LAYERS=0` возвращает лампу базы.
+- `color` — lamp-colour; base color keys are removed.
+- `near` — the limit of light is near instead of near 30. The light of the lamp does not change in the distance: the limit is valid only where the light is above the 0,4 limit.
+- `flicker_from`, `jitter_cm` — the brightness follows the signal of the emitter flame, the position of the light trembles; color and range keys of the base are removed.
+- `range`, `source_cm` — range and size of the flame (softness of shadow).
+- Places, turns and class records do not change. The tree node is replaced by a copy of the lamp with the same id and the same children.
+- `near` there are also lamps that add the layer itself (`add`, `kind: light`).
+- `OPENGOTHIC_LAMP_KNEE=0` and the scoring is the same as the scoring, and the scoring is the same. `OPENGOTHIC_VOB_LAYERS=0` returns the base lamp.
 
-## Приёмка
+## Acceptance
 
-Вид принимает пользователь по парам и клипам, числа — ограждения.
+View takes the user in pairs and clips, numbers - fences.
 
-- **3а:** пары «без предела | предел 30» ночью — факел спереди с 1 м и с 3 м, улица с фонарём и стеной факела. Штукатурка у факела держит фактуру, пламя на ней видно, свет фонарей на земле не меняется. С `OPENGOTHIC_LAMP_KNEE=0` кадр совпадает с прежним.
-- **3б:** пары «до | после» на тех же трёх видах ночью, клипы; улица с фонарями; день без изменений. С `OPENGOTHIC_BLOOM_GLARE=0` и эффектом без `hdr` кадр совпадает с прежним.
-- **3в:** пары «3б | 3в» на тех же трёх видах ночью, клипы; лист «оригинал | 3б | 3в» с улицей; день. Фонари на столбах не меняются. Без записи `light` кадр совпадает с 3б. Сравнение с картинкой эталона пользователя — при общей приёмке факела ([README](README.md#приёмка)).
-- Перед вливанием — те же виды на Mac в разрешении игрока. Снято 13.11.2026, числа совпали с Ryzen — [журнал](#3в-съёмка-на-mac-2026-11-13).
+- **3?:** pairs "without limit | limit 30" at night - torch front with 1 m and with 3 m, street with lamp and torch wall. Plaster at the torch holds texture, the flame on it is visible, the light of the lanterns on the ground does not change. With `OPENGOTHIC_LAMP_KNEE=0`, the frame coincides with the previous one.
+- **3b:** pairs "up to | after" on the same three types at night, clips; street-street; day-to-day. With `OPENGOTHIC_BLOOM_GLARE=0` and effect without `hdr`, the frame is the same as the previous one.
+- **3in:** pairs "3b | 3" c on the same three nights, clips; "leaf | 3b | 3" street-in; day-day. The lamps on the poles don't change. No record `light` frame coincides 3b. Comparison with the image of the user's reference - with the general reception of the torch ([README](README.md#acceptance)).
+- Before the infusion - the same views on Mac in player resolution.  13.11.2026 shot, numbers matched with Ryzen — [journal](#3c-shooting-mac-2026-11-13).
 
-## Журнал
+## Log
 
-### 3а, пробы (2026-11-13)
+### 3a, sample (2026-11-13)
 
-Съёмка на Ryzen, 1920 × 1080, ночь, сценарий `scripts/content/wall-torch-fire.bench` и виды улицы. Один бинарник, меняется только `OPENGOTHIC_LAMP_KNEE`.
+Filming in Ryzen, 1920 × 1080, night, `scripts/content/wall-torch-fire.bench` script and street views. One binary, only changes `OPENGOTHIC_LAMP_KNEE`.
 
-| Что | Без предела | Предел 30 | Предел 16 |
+| What | No limit | Limit 30 | Limit 16 |
 |---|---|---|---|
-| Штукатурка рядом с факелом, средний цвет участка | 216 201 182 | 211 195 175 | 198 179 158 |
-| Пиксели левой трети кадра, изменившиеся больше чем на 2 | — | 1,5 % | 10,7 % |
-| Улица с фонарём: средняя разница кадра | — | 0,17 из 255 | не меряли |
+| Plaster next to the torch, the middle color of the site | 216 201 182 | 211 195 175 | 198 179 158 |
+| The left-third pixels of the frame changed more than by 2 | — | 1,5 % | 10,7 % |
+| Street with a lamp: average frame difference | — | 0,17 from 255 | nonmeasured |
 
-- **Выключатель возвращает прежний кадр.** Новый бинарник с `OPENGOTHIC_LAMP_KNEE=0` против прежнего: средняя разница 0,000, наибольшая 3 из 255.
-- **Без предела** штукатурка за факелом белая, пламя видно только на тёмной балке над ней.
-- **С пределом 30** пятно у факела кремовое, фактура видна, пламя на нём различимо, но бледное. Свет фонаря на земле и общий вид улицы не меняются.
-- **С пределом 16** стена ещё темнее, пламя чуть заметнее, но факел как источник света на общем виде улицы слабеет. По умолчанию взят 30.
-- **Первая форма** — `свет / (1 + свет / порог)` — ослабляла свет и на 1–2 м от лампы (порог 40: −29 % на 1 м). Заменена формой с коленом.
-- **Виды `harbour-night`** без установленного контента ламп не показывают, для этой проверки не годятся.
+- **The switch returns the previous frame.** New `OPENGOTHIC_LAMP_KNEE=0` vs. old binary: average 0,000 difference, largest 3 of the world 255.
+- **No limit** the plaster behind the torch is white, the flame is visible only on the dark beam above it.
+- **With limits 30** the spot of the torch is cream, the texture is visible, the flame on it is distinguishable, but pale. The light of the lantern on the ground and the general view of the street do not change.
+- **With limits 16** the wall is even darker, the flame is a little more noticeable, but the torch as a source of light on the general view of the street weakens. Default is taken 30.
+- **First form** — `свет / (1 + свет / порог)` — attenuated light and at 1–2 m from the lamp (threshold 40: −29 % per 1 m). Replaced with a knee shape.
+- **Species `harbour-night`** without installed content lamps are not shown, for this inspection is not suitable.
 
-Файлы — `wall-torch/fire-on-wall/` на хранилище: `pairs-limit.png`, клип `pair-front-limit.mp4` («без предела | предел 30»), прогоны в `runs/`.
+Files – `wall-torch/fire-on-wall/` on storage: `pairs-limit.png`, `pair-front-limit.mp4` clip ("without | limit limit 30 limit"), runs to `runs/`.
 
-### 3б, пробы (2026-11-13)
+### 3b, sample (2026-11-13)
 
-Съёмка на Ryzen, 1920 × 1080, ночь, тот же сценарий `wall-torch-fire.bench`, виды улицы и фонаря, день в гавани. «До» — прежний контент (цвет 210, без `hdr`) и `OPENGOTHIC_BLOOM_GLARE=0`; «после» — цвет 255, `hdr` 1 / 10 / 0,06, свечение по умолчанию (10).
+Filming on Ryzen, 1920 × 1080, night, same `wall-torch-fire.bench` script, street and light view "Do" - the former content (color 210, without `hdr`) and `OPENGOTHIC_BLOOM_GLARE=0`; "after" - color 255, `hdr` 1 / 10 / 0,06, glow by default (10).
 
-**Цвет пламени на экране по зонам яркости атласа, ночь, чёрный фон** (расчёт `flame_tone.py`):
+**Color of flame on the screen in the brightness zones of the satin, night, black background** (calculation `flame_tone.py`):
 
-| Зона атласа | До | После | Усиление после |
+| Atlas zone | Do | After | Post-increase |
 |---|---|---|---|
-| Края (30 %) | 242 191 5 | 208 103 2 | ×1,3 |
-| Середина (50 %) | 249 230 12 | 233 169 6 | ×1,3 |
-| Тело (75 %) | 253 246 42 | 249 225 18 | ×1,5 |
-| Внутри (90 %) | 255 251 133 | 255 247 87 | ×2,5 |
-| У ядра (97 %) | 255 253 226 | 255 255 227 | ×4,7 |
-| Ядро (99,5 %) | 255 254 242 | 255 255 246 | ×6 |
+| The edge (30 %) | 242 191 5 | 208 103 2 | ×1,3 |
+| Mid-point (50 %) | 249 230 12 | 233 169 6 | ×1,3 |
+| Body (75 %) | 253 246 42 | 249 225 18 | ×1,5 |
+| Inside (90 %) | 255 251 133 | 255 247 87 | ×2,5 |
+| At the core (97 %) | 255 253 226 | 255 255 227 | ×4,7 |
+| The core (99,5 %) | 255 254 242 | 255 255 246 | ×6 |
 
-Ядро до тонмаппера: 9,7 белых до, 128 после.
+Core to the tonmapper: 9,7 white before, 128 after.
 
-**Замеры по кадрам.**
+**Staff measurements.**
 
-| Что | Итог |
+| What | Outcome |
 |---|---|
-| Новый бинарник, прежний контент, свечение 0 — против прежнего бинарника, три вида | разница 0 во всех пикселях |
-| Улица ночью, «после» против «до» | средняя разница 0,02 из 255; пикселей с разницей больше 4 — 0,07 % |
-| Фонарь на столбе ночью | 0,09 из 255; 0,59 % |
-| Гавань днём и утром, шесть видов, свечение 0 против 10 | средняя 0,000; наибольшая 3–11 в единичных пикселях |
-| Факел в полдень и в 19:30, «до» против «после» | меняется 0,2–1,4 % пикселей, у пламени |
-| Размах яркости в зоне пламени за 3 с клипа, вид вдоль стены | 214 → 199 |
-| То же, вид спереди | 124 → 94 |
+| New binary, old content, glow 0 – vs. the previous binary, three types |  0 difference in all pixels |
+| Street at night, "after" vs. "before" | average difference of 0,02  255; pixels larger 4 — 0,07 % |
+| Lantern on a pole at night | 0,09 from 255; 0,59 % |
+| Harbour day and morning, six views, glow 0 vs 10 | middle-class 0,000; highest 3–11 in single pixels |
+| Torch at noon and in 19:30, " before vs. "after" |  0,2–1,4 % of pixels changes in the flame |
+| Brightness swing in the flame zone for 3 from the clip, view along the wall | 214 → 199 |
+| Same front view | 124 → 94 |
 
-**Что видно.**
+**What do you see.**
 
-- **На тёмном фоне пламя стало огнём, а не жёлтым пятном.** Вид вдоль стены: края тёмно-оранжевые, тело жёлто-оранжевое, внизу горячее светлое ядро. Вокруг — тёплое свечение, верх головки факела подсвечен.
-- **На светлой штукатурке лучше не стало, по размаху стало слабее на четверть.** Вид спереди и с 3 м: до правки пламя было бледно-жёлтой дымкой, теперь края не видны совсем, остаётся ядро. Причина прежняя: стена почти белая, добавлять свет некуда.
-- **Свечение 7, 10 и 14.** При 7 ореол едва заметен, при 14 жёлтое ядро расплывается и съедает оранжевое тело. Взято 10.
-- **Днём и в сумерках** пламя почти то же: усиление там близко к 1.
-- **Остальные огни** получают только свечение: у фонарей на столбах — слабый ореол у пламени.
+- **In the dark, the flames became fire, not a yellow spot.** View along the wall: edges dark orange, body yellow orange, below hot light core. Around - a warm glow, the top of the torch head is illuminated.
+- **On light plaster it did not get better, on a scale it became weaker by a quarter.** Front view and 3 m: before editing, the flame was a pale yellow haze, now the edges are not visible at all, the core remains. The reason is the same: the wall is almost white, there is nowhere to add light.
+- **Glow 7, 10 and 14.** With 7, the halo is barely noticeable, with 14, the yellow core melts apart and eats the orange body. Taken 10.
+- **Day and night** the flame is almost the same: the intensification there is close to 1.
+- **The rest of the lights** they only get glow: the lamps on the pillars have a weak halo in the flames.
 
-**Проба 3в** (временный отладочный оттенок ламп с пресетом `FIRE*`, в коммит не вошёл). Свет лампы вместо (0,72; 0,48; 0,42) — оранжевый (0,9; 0,33; 0,06), предел 16 и 8:
+**Testing 3in** (temporary debugging shade of lamps with preset `FIRE*`, not included in the committ). Lamp light instead (0,72; 0,48; 0,42) — orange (0,9; 0,33; 0,06), limit 16 and 8:
 
-| Лампа | Штукатурка у факела, средний цвет участка |
+| lamp | Plaster at the torch, the middle color of the site |
 |---|---|
-| Как в оригинале, предел 30 | 210 194 174 |
-| Оранжевая, предел 16 | 206 158 76 |
-| Оранжевая, предел 8 | 182 125 65 |
+| Like the original, the limit 30 | 210 194 174 |
+| Orange, limit 16 | 206 158 76 |
+| Orange, limit 8 | 182 125 65 |
 
-С оранжевой лампой и пределом 8 пламя на штукатурке читается и спереди, и с 3 м; улица становится тёплой на холодном ночном фоне. Оттенок в пробе получили все лампы с огнём, предел — все лампы игры; в 3в это должно быть правкой одной лампы из слоя.
+With an orange lamp and a 8 limit, the flame on the plaster is read from both the front and the 3 m; the street is warm on a cold night background. All lamps with fire got a shade in the sample, the limit is all lamps of the game; in 3 this should be the correction of one lamp from the layer.
 
-Файлы — `wall-torch/fire-on-wall/3b/` на хранилище: `pairs.png` и клипы `pair-*.mp4` («до | после»), `preview-3v.png` («до | 3б | проба 3в»: вдоль стены, спереди, с 3 м, улица), листы проб, прогоны в `runs/`.
+Files – `wall-torch/fire-on-wall/3b/` on storage: `pairs.png` and `pair-*.mp4` clips ("up to | after") `preview-3v.png` ("do | 3b | sample 3"c along the wall, front, with 3 m, street), sheets of samples, runs in `runs/`.
 
-### 3в, пробы (2026-11-13)
+### 3c, sample (2026-11-13)
 
-Съёмка на Ryzen, 1920 × 1080, ночь, те же виды и сценарий. Один бинарник, меняется только запись `light` лампы 20160 в слое факела.
+Filming in Ryzen, 1920 × 1080, night, same views and scenario. One binary, only changes the `light` recording of the 20160 lamp in the torch layer.
 
-| Лампа факела | Штукатурка у факела, средний цвет участка |
+| Torch lamp | Plaster at the torch, the middle color of the site |
 |---|---|
-| Как в базе, общий предел 30 (это 3б) | 210 194 174 |
+| Like in the database, the total limit 30 (this 3b) | 210 194 174 |
 | (230, 84, 15), `near` 16 | 205 159 76 |
 | (230, 84, 15), `near` 8 | 181 126 65 |
 | (230, 107, 36), `near` 8 | 181 139 84 |
 | (230, 84, 15), `near` 5 | 158 101 59 |
 
-Взято (230, 84, 15) и `near` 8, с `flicker_from` пламени и `jitter_cm` 1,5. Замеры по клипам:
+Taken (230, 84, 15) and `near` 8, with `flicker_from` flame and `jitter_cm` 1,5. Video measurements:
 
-| Что | Оригинал | 3б | 3в |
+| What | Original | 3b | 3in |
 |---|---|---|---|
-| Размах яркости в рамке пламени за 3 с, вид спереди | 8 | 39 | 74 |
-| То же, с 3 м | 8 | 47 | 78 |
-| То же в зоне, где пламя проходит, вид спереди | 19 | 77 | 123 |
-| Стена в этой зоне → пламя в пике, вид спереди | 254 248 219 → 255 253 239 | 207 170 133 → 239 216 162 | 197 141 56 → 249 229 142 |
-| Свет на стене рядом с факелом за 6 с | ±3,8 %, 0,7 Гц | ±5,4 %, 0,7 Гц, от розового к красному | ±3,6 %, цвет один |
+| Brightness span in the flame frame beyond 3 s, front view | 8 | 39 | 74 |
+| Same with 3 m | 8 | 47 | 78 |
+| Same in the area where the flame passes, the front view | 19 | 77 | 123 |
+| Wall in this zone → flames in peak, front view | 254 248 219 → 255 253 239 | 207 170 133 → 239 216 162 | 197 141 56 → 249 229 142 |
+| Light on the wall next to the torch behind 6  | ±3,8 %, 0,7 Hz | ±5,4 %, 0,7 Hz, from pink to red | ±3,6 %, colour |
 
-Размах — разница между самым ярким и самым тёмным значением пикселя за клип, в единицах 0–255; рамка пламени спереди — 130 × 150 пикселей над головкой. У 3б пламя видно только там, где оно выходит на тёмную балку; у 3в — по всей высоте.
+Size is the difference between the brightest and darkest pixel value per clip, in units 0–255; flame frame at the front – 130 × 150 pixels above the head. U 3b the flame is visible only where it comes out on a dark beam; at 3c-all-height.
 
-**Что видно.**
+**What do you see.**
 
-- **Пламя читается на штукатурке** спереди и с 3 м: жёлтое с белым ядром на оранжево-кремовой стене. У 3б на этих видах была видна только макушка пламени на балке, у оригинала — радужное кольцо ореола на выбитой в белое стене.
-- **Предел 16 мало.** Стена остаётся светлой, пламя спереди едва видно. **Предел 5 много:** штукатурка у факела становится ровной и тусклой, пятна света от огня на ней нет. При 8 стена ещё светится вокруг факела.
-- **Цвет (230, 107, 36)** бледнее: стена ближе к цвету пламени, и оно отличается от неё меньше. Взят (230, 84, 15) — тот же, что в пробе.
-- **Мерцание.** Сигнал пламени ±20 % даёт на стене ±3,6 % яркости на экране: живо, но без стробоскопа. В базе лампа медленно ходила между двумя цветами, теперь цвет один, а яркость идёт за пламенем.
-- **Остальные лампы не изменились.** Вид с фонарём на столбе: правая часть кадра, где фонарь и дальние огни, совпадает с 3б (разница 0,000 в среднем, не больше 3 из 255). Отличается только стена «Красного фонаря» слева.
-- **Без записи `light`** новый бинарник даёт кадр 3б: на пяти видах разница 0,000 в среднем, не больше 2.
-- **Днём стена у факела стала желтее.** Штукатурка под навесом у факела освещена лампой и днём: участок (214, 201, 181) → (195, 161, 106) в полдень, (206, 167, 146) → (186, 136, 60) в сумерки. В сумерки это выглядит верно. В полдень настоящий факел стену не подкрасил бы: свет ламп днём движок не гасит, просто у базы он был почти белым и на штукатурке не бросался в глаза. Пламя днём видно лучше. Баланс ламп и дневного света — общий вопрос, в 3в он не решался.
+- **The flame reads on plaster** front and 3 m: yellow with white core on orange-cream wall. U 3b on these views was visible only the top of the flame on the beam, the original - a rainbow ring of halo on a white wall.
+- **The 16 limit is little.** The wall remains light, the flames are barely visible in front. **The 5 limit is a lot:** the plaster at the torch becomes flat and dull, there are no spots of light from the fire on it. At 8, the wall still glows around the torch.
+- **Colour (230, 107, 36)** paler: the wall is closer to the color of the flame, and it differs from it less. Taken (230, 84, 15) - the same as in the sample.
+- **Twinkle.** Flame signal ±20 % gives on the wall ±3,6 % brightness on the screen: live, but without a strobe. In the base, the lamp walked slowly between the two colors, now the color is one, and the brightness follows the flame.
+- **The rest of the lamps haven't changed.** View with a lamp on the pole: the right side of the frame, where the lantern and distant lights, coincide with the 3b (difference 0,000 on average, no more 3 from 255). The only difference is the "red light wall on" the left.
+- **No record `light`** new binary gives a frame 3b: five kinds of difference 0,000 on average, no more 2.
+- **In the afternoon, the wall of the torch became yellower.** Plaster under the canopy by the torch is illuminated by a lamp and day: section (214, 201, 181) → (195, 161, 106) at noon, (206, 167, 146) → (186, 136, 60) at dusk. It looks right at dusk. At noon, a real torch wall would not be painted: the light of the lamps during the day the engine does not extinguish, just at the base it was almost white and on plaster did not catch the eye. You can see the flames better during the day. Balance of lamps and daylight is a common issue, in 3 it was not solved.
 
-Файлы — `wall-torch/fire-on-wall/3v/` на хранилище: `pairs.png` и клипы `pair-*.mp4` («3б | 3в»), `triple.png` («оригинал | 3б | 3в»: вдоль стены, спереди, с 3 м, улица), `sheets/` (варианты цвета и предела, день), `tools/` (сценарии и замеры), прогоны в `runs/`.
+Files - `wall-torch/fire-on-wall/3v/` on the storage `pairs.png` clips `pair-*.mp4` ("3b | 3")c `triple.png` ("original | 3b | 3c": along the wall front, with 3 m, street,) `sheets/` (color and limit options, day), `tools/` (scripts and measurements), runs in the `runs/`.
 
-### 3в, съёмка на Mac (2026-11-13)
+### 3c, shooting Mac (2026-11-13)
 
-Перед вливанием, после слияния ветки с `main`. Mac M1 Pro, Metal, окно 1728 × 1117, рендер 75 % — как у игрока по умолчанию; кадры 2592 × 1438. Те же сценарии и те же папки контента, что на Ryzen: оригинал, 3б, 3в. Рамки замеров перенесены с кадра 1920 × 1080 по высоте кадра.
+before the infusion, after the fusion of the branch with `main`. Mac M1 Pro, Metal,  1728 × 1117 window, render 75 % - as the default player; staff 2592 × 1438. The same scripts and content folders as on Ryzen: original 3b 3in. Measurement frames moved from the frame 1920 × 1080 by frame height.
 
-| Что | Оригинал | 3б | 3в | 3в на Ryzen |
+| What | Original | 3b | 3in | 3on Ryzen |
 |---|---|---|---|---|
-| Размах яркости в рамке пламени за 3 с, вид спереди | 8,6 | 40,1 | 74,5 | 74,4 |
-| То же, с 3 м | 7,7 | 48,3 | 80,5 | 78 |
-| То же в зоне, где пламя проходит, вид спереди | 20,4 | 77,8 | 123,7 | 122,7 |
-| Стена в этой зоне → пламя в пике, вид спереди | 252 248 217 → 254 252 238 | 204 168 130 → 238 215 159 | 195 139 54 → 248 229 141 | 196 141 54 → 248 228 141 |
-| Свет на стене рядом с факелом за 6 с | ±4,1 % | ±5,6 % | ±3,7 % | ±3,7 % |
-| Штукатурка у факела ночью, средний цвет участка | 218 200 181 | 211 195 175 | 181 126 65 | 181 126 65 |
-| То же в полдень | — | 215 202 182 | 195 162 107 | 196 163 107 |
-| То же в сумерки | — | 207 167 147 | 187 137 62 | 187 137 60 |
+| Brightness span in the flame frame beyond 3 s, front view | 8,6 | 40,1 | 74,5 | 74,4 |
+| Same with 3 m | 7,7 | 48,3 | 80,5 | 78 |
+| Same in the area where the flame passes, the front view | 20,4 | 77,8 | 123,7 | 122,7 |
+| Wall in this zone → flames in peak, front view | 252 248 217 → 254 252 238 | 204 168 130 → 238 215 159 | 195 139 54 → 248 229 141 | 196 141 54 → 248 228 141 |
+| Light on the wall next to the torch behind 6  | ±4,1 % | ±5,6 % | ±3,7 % | ±3,7 % |
+| Plaster at the torch at night, the middle color of the site | 218 200 181 | 211 195 175 | 181 126 65 | 181 126 65 |
+| Same at noon | — | 215 202 182 | 195 162 107 | 196 163 107 |
+| Same thing at dusk | — | 207 167 147 | 187 137 62 | 187 137 60 |
 
-- **Вид тот же, что на Ryzen.** Пламя читается на штукатурке спереди и с 3 м, стена у факела оранжевая, свет идёт за пламенем. Слой применился: в журнале игры `lit=1` у 3в и `lit=0` у 3б.
-- **Фонари на столбах не изменились.** Вид с фонарём на столбе: правые две трети кадра совпадают с 3б (разница 0,002 в среднем, не больше 4 из 255). Отличается только стена «Красного фонаря».
-- **Днём** стена у факела желтее, как и на Ryzen.
+- **Same view as the Ryzen.** The flame is read on the plaster in front and with 3 m, the wall at the torch is orange, the light goes behind the flame. The layer applied: in the game log `lit=1` at 3oc `lit=0` at 3b.
+- **The lamps on the poles have not changed.** View with a lamp on the pole: the right two-thirds of the frame coincide with the 3b (difference 0,002 on average, no more 4 from 255). The only difference is "the red light wall".
+- **Daytime** the torch wall is yellower, as is the case with Ryzen.
 
-Файлы — `wall-torch/fire-on-wall/3v/mac/` на хранилище: `pairs.png` и клипы `pair-*.mp4` («3б | 3в»), `triple.png` («оригинал | 3б | 3в»), `street.png`, `day.png`, `tools/`, прогоны в `runs/`.
+Files - `wall-torch/fire-on-wall/3v/mac/` on the storage `pairs.png` clips `pair-*.mp4` ("3b | 3")c `triple.png` ("original | 3b | 3")c `street.png`, `day.png`, `tools/`, and run in `runs/`.

@@ -1,46 +1,46 @@
-# Этап 1: native melee reference на dev-ubuntu
+#  1: native melee reference on dev-ubuntu
 
-13 октября 2026 года. **Проверка завершена: `body baseline complete`.** Это reference настоящего оконного OpenGothic до выделения headless runner. Нейросеть, LLM и внешний body API в боях не участвовали.
+13 october 2026. **Verification completed: `body baseline complete`.** This is reference of the present window OpenGothic before the selection headless runner. Neural network, LLM and external body API did not participate in the battles.
 
-Численные данные: [отчёт](body-baseline.md) и [JSON с manifest](body-baseline.json). Настройка: [melee-v1](../../../evals/npc-body/melee-v1.json); механика и бюджеты: [боевой контракт](../../../docs/npc-body-combat-contract.md).
+Numerical data: [report](body-baseline.md) and [JSON with manifest](body-baseline.json). Setting up: [melee-v1](../../../evals/npc-body/melee-v1.json); mechanics and budgets: [battle-contract](../../../docs/npc-body-combat-contract.md).
 
-| Seed | Время боя в игре | Bandit / Paladin: terminal HP | Исход |
+| Seed | Fight time is in play | Bandit / Paladin: terminal HP | Outcome |
 |---|---:|---:|---|
-| 17 | 14 133 мс | 0 / 300 | Bandit погиб |
-| 29 | 17 234 мс | 300 / 0 | Paladin погиб |
-| 43 | 9 800 мс | 300 / 0 | Paladin погиб |
+| 17 | 14 133 ms | 0 / 300 | Bandit died |
+| 29 | 17 234 ms | 300 / 0 | Paladin died |
+| 43 | 9 800 ms | 300 / 0 | Paladin died |
 
-Все шесть участников имеют разные lifetime IDs, проверенные исходные характеристики, native instruction queues и consume, animation hooks и полные снимки шести guard полей. Все terminal события присутствуют; timeout, посторонних участников и non-melee damage нет. Получено 24 измеренных damage события: net damage суммарно 1040, фактическая потеря HP — 900; разница включает overkill. Два incoming удара отражены защитой.
+All six participants have different lifetime IDs, tested baseline characteristics, and native instruction queues and consume, animation hooks and full images of six guard fields. All terminal events are present; timeout, no third parties and non-melee damage.  24 measured damage events: net damage total 1040, actual loss HP — 900; difference overkill. Two incoming strikes reflected by defense.
 
-Снимки записаны в `npc_pre_tick_animation_tags` при фиксированных substeps 30 Гц. p95 и максимум интервала снимков для каждого участника — 66 мс, в дополнение записаны переходы состояния. Полные observed интервалы `prehit` — 66–1134 мс, `defence` — 466–467 мс, `def_window` — 33–767 мс. Censored интервалы исключены из quantiles и видны в JSON. `def_par_window` не активировался. Metadata `T_1HPARADE_0*` даёт 25 fps, 600 мс total и `[0,480]` защитное окно; `S_1HATTACK` содержит несколько hit/combo windows внутри 4560 мс sequence.
+Pictures recorded in `npc_pre_tick_animation_tags` at fixed substeps 30 Hz. p95 maximum interval of images for each participant - 66 ms, in addition recorded state transitions. Total observed intervals `prehit` — 66–1134 ms `defence` — 466–467 ms, `def_window` — 33–767 ms. Censored intervals are excluded from quantiles and are visible in JSON. `def_par_window` non-activated. Metadata `T_1HPARADE_0*`  25 fps, 600 ms total and `[0,480]` security windows; `S_1HATTACK` containing hit/combo windows inside 4560 ms sequence.
 
-Это engine predicates, а не универсальные windup/hit/recovery labels. В частности `isJumpBack` также true при блоке; отдельного consume `MV_JUMPBACK` в серии нет. `native_attempt` считает все `set_anim`/`do_attack` hooks, включая draw/idle/hit reaction, и может нести последний choice ID или primitive 0. Такие интервалы не являются задержкой policy. Нужные для BC observation/action boundaries появятся после общего resolver и API.
+This is engine predicates, not universal windup/hit/recovery labels.  `isJumpBack` is also true in the block; there is no consume `MV_JUMPBACK` in the series. `native_attempt` counts all `set_anim`/`do_attack` hooks, including draw/idle/hit reaction, and may carry the latest choice ID, or primitive 0. Such intervals are not a delay policy. The right ones for BC observation/action boundaries it will appear after the general resolver and API.
 
-## Сборка и нагрузка
+## Assembly and loading
 
-- Хост: `dev-ubuntu`, пользовательский каталог `~/gothic-ai/body-baseline/`; GCC/G++ 15.2, CMake 4.2.3, Ninja 1.13.2, `RelWithDebInfo` (`-O2 -g -DNDEBUG`). Toolchain Vulkan Headers/glslang закреплён на `vulkan-sdk-1.4.341.0`; commits и хеши приведены в manifest.
-- Renderer: lavapipe / llvmpipe LLVM 21.1.8 через Xvfb 640×480. Выбран только CPU Vulkan ICD; renderer не использует RTX 3090. Оконный renderer всё ещё присутствует, поэтому stage 2 этим запуском не закрыт.
-- Собственный transient user unit: CPUQuota 200%, Nice 10, MemoryMax 12 GiB, TasksMax 128, RuntimeMax 900 секунд, два lavapipe worker threads. Сборка также использовала два jobs с Nice 10.
-- Измерение `/usr/bin/time -v`: wall **508,12 с**; user CPU 677,83 с + system CPU 163,10 с; CPU 165%; maximum RSS **2 106 764 KiB**; swaps 0; exit 0. Systemd отдельно показал peak cgroup memory 1,6 GiB. Это разные измерители памяти, их значения не объединяются.
-- В каждом record bench сообщил **8% simulated / wall speed**; суммарное время трёх боёв — 41,167 игровых секунд. Пacing realtime был включён, но renderer отстал на 451 381 мс. Это не real-time latency test, не accelerated throughput и не замер GRU.
-- На старте shared GPU имел 23 608 MiB used / 516 MiB free, в конце 22 159 / 1966 MiB. Это общая нагрузка чужих/текущих сервисов, не расход renderer. `gothic-voxtral` и `gothic-voxcpm` были `active/running` до и после. Latency ASR/TTS/Strands под совместной нагрузкой не измеряли; production containers, Docker и системные пакеты не изменяли.
+- Host: `dev-ubuntu`, User Catalog `~/gothic-ai/body-baseline/`; GCC/G++ 15.2, CMake 4.2.3, Ninja 1.13.2, `RelWithDebInfo` (`-O2 -g -DNDEBUG`). Toolchain Vulkan Headers/glslang fixed `vulkan-sdk-1.4.341.0`; commits and hashes are given in manifest.
+- Renderer: lavapipe / llvmpipe LLVM 21.1.8 via Xvfb 640×480. Only chosen CPU Vulkan ICD; renderer don't RTX 3090.  renderer window is still present, so stage 2 is not closed with this launch.
+- Own transient user unit: CPUQuota 200%, Nice 10, MemoryMax 12 GiB, TasksMax 128, RuntimeMax 900 seconds, two lavapipe worker threads. The assembly also used two jobs with Nice 10.
+- Measurement `/usr/bin/time -v`: wall **508,12 with**; user CPU 677,83 s + system CPU 163,10 s; CPU 165%; maximum RSS **2 106 764 KiB**; swaps 0; exit 0. Systemd separately peak cgroup memory 1,6 GiB. These are different memory meters, their values are not combined.
+- Each record bench reported **8% simulated / wall speed**; total time of three fights – 41,167 game seconds. Pacing realtime was on, but renderer fall behind 451 381 ms. This is not real-time latency test, accelerated throughput and does not freeze GRU.
+-  shared GPU had a 23 608 MiB used / 516 MiB free, end-of-life 22 159 / 1966 MiB. This is the total load of other people’s / current services, not an expense renderer. `gothic-voxtral`  `gothic-voxcpm` was `active/running` before and after. Latency ASR/TTS/Strands under joint load was not measured; production containers, Docker the system packages were not changed.
 
-Для Linux понадобились три небольшие compatibility правки: прямой include `<algorithm>`, удаление недопустимого assignment у immutable RapidJSON `GenericStringRef` для GCC 15 и корректный Vulkan sampled-image usage у attachments/storage images. Последняя отделяет фактическую поддержку sampling от требования blit для автоматических mipmaps: R11G11B10UF на lavapipe поддерживает sampling, но не BLIT_DST. Pixmap/mipmap path не изменён. Поддержка разных image usages задаётся [format feature flags Vulkan](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormatFeatureFlagBits.html).
+For Linux, three small compatibility edits were needed: direct include `<algorithm>`, removal of assignment in immutable RapidJSON `GenericStringRef`  GCC 15 and Vulkan sampled-image usage Q attachments/storage images. The latter separates the actual sampling support from the blit automatic mipmaps: R11G11B10UF on lavapipe supportive samplingbut not BLIT_DST. Pixmap/mipmap path unchanged. Support for image usages is provided [format feature flags Vulkan](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormatFeatureFlagBits.html).
 
-Неудачные startup/diagnostic запуски сохранены отдельно и в baseline не включены. Финальный reference снят обычной сборкой после исправления загрузки версии (`-g2`, NotR) и Vulkan usage; ASAN был отдельной диагностикой. Перед headless refactor сохранены именно этот instrumented source и бинарник, без изменения native queue/RNG/боевого исполнителя.
+Failed startup/diagnostic launches are saved separately and not included in baseline. The final reference is removed by the normal build after the download fix (`-g2`, NotR) and Vulkan usage; ASAN was a separate diagnosis. Before headless refactor, this instrumented source and binary are stored without changing native queue/RNG/combatant.
 
-## Где сохранён reference
+## Where it's saved reference
 
-На сервере: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4/` — `events.jsonl`, `manifest.json`, `bench.log`, `game.log`, `launcher.log`, `resources.txt`, исходный `source.patch`, архив `source.tar.gz` и `reference/Gothic2Notr`. Хеши бинарника и всех исходников сверены перед архивированием; manifest содержит также хеши всех 308 asset files, scenario/config, save и settings. Private game assets/save и бинарники не входят в Git.
+On the server: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4/` — `events.jsonl`, `manifest.json`, `bench.log`, `game.log`, `launcher.log`, `resources.txt`, original `source.patch`, `source.tar.gz` archive, and `reference/Gothic2Notr`. Binary hashes and all source codes checked before archiving; manifest it also contains all hashes 308 asset files, scenario/config, save and settings. Private game assets/save and binary is not included in Git.
 
-Локальная ignored копия данных: `data/npc-body/reference/melee-reference-stage1-v4/`; компактный отчёт сохранён в этом каталоге `reports/`. Бинарник остаётся на сервере. Повторный запуск:
+Local ignored copy of data: `data/npc-body/reference/melee-reference-stage1-v4/`; compact report is stored in this catalog `reports/`. The Binary remains on the server. Re-launch:
 
 ```sh
 scripts/body-baseline-remote.sh all melee-reference-new
 ```
 
-Верификация: Linux engine build успешен; targeted reporter suite — **15 passed**; реальная трёхseed серия завершилась и reporter принял её с exit 0. Запуск игры/моделей на Mac не выполнялся. Три seeds дают instrumented reference, не статистическую оценку качества контроллера или доказательство bitwise determinism.
+Verification: Linux engine build successful; targeted reporter suite — **15 passed**; three-wayseed the series ended and reporter took her with her exit 0. The game/models on Mac were not launched. Three seeds give instrumented referencenot statistical assessment of the quality of the controller or evidence bitwise determinism.
 
-## Следующий gate
+## Next Next post gate
 
-Этап 2 должен убрать graphics device/render/audio playback и сохранить CPU анимации, animation tags, root motion, урон, perceptions и native queue semantics относительно этого reference. Короткий `def_window` 33 мс требует сохранять transitions/events: периодические 20 Гц сами по себе не дают покрытия всех окон. Recovery/interruptibility остаются описанными по коду и metadata; отдельный scripted прогон всех примитивов, mask parity, realtime command latency, четыре NPC и обучение выполняются на следующих этапах.
+The 2 step should remove graphics device/render/audio playback and save CPU animations animation tags, root motion, damage perceptions and native queue semantics  reference. Short `def_window` 33 ms requires preservation transitions/events: periodic 20 Hz alone does not cover all windows. Recovery/interruptibility are described by code and metadata; a separate scripted run of all primitives mask parity, realtime command latency, four-four NPC and training is carried out in the following stages.

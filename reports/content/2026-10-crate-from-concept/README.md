@@ -1,63 +1,63 @@
-# Ящик по концепту в Blender
+# The concept box in Blender
 
-Второй предмет нового пути этапа 2, 20 октября 2026 года, после [бочки](../2026-10-barrel-from-concept/README.md). Путь тот же: оригинал → задумка словами и числами → концепт `image_gen` → модель по частям в Blender → свой атлас → стенд в игре. Нейросети-генераторы 3D не использовались.
+The second subject of the new 2, 20 October 2026, after the [barrels](../2026-10-barrel-from-concept/README.md). The way is the same: original → idea in words and numbers → concept `image_gen` → model in parts in Blender → your atlas → test bench in the game.  3D neural networks were not used.
 
-![Концепт, Blender и игра](crate.jpg)
+![Concept, Blender and Game](crate.jpg)
 
-Сверху — концепт и модель со своим атласом: вид 3/4 и длинная грань. Снизу — один кадр стенда `own-mesh-crate` на Ryzen: оригинал и наш ящик. Бочки в правом кадре тоже наши, оба предмета в одном индексе.
+On top is a concept and model with its own atlas: the 3/4 view and the long facet. Below is one frame of `own-mesh-crate` booth on Ryzen: the original and our box. The barrels in the right frame are also ours, both items in the same index.
 
-## Оригинал и задумка
+## Original and conceived
 
-[`prop-survey.cpp`](../../../scripts/content/mesh3d/prop-survey.cpp) — небольшой декодер против ZenKit, как `target-measures.cpp`. Он выводит только числа: где стоят 105 копий `NW_HARBOUR_CRATE_01` в NewWorld и средний цвет текселей, которые использует меш. Что показал оригинал:
-- **Геометрия:** коробка из 12 треугольников, 1,2 × 1,0 × 1,0 м.
-- **Текстуры:** бока — `NW_HARBOUR_WOODCRATE_01`, верх и низ — `_02`, обе 512². Деталь только нарисована.
-- **Цвет:** по площади видимых граней средний линейный RGB 0,0588 / 0,0482 / 0,0244. 22% текселей сероватые (R ≈ G). На кадре это выветренное дерево верха, не железо.
-- **В игре** (стенд `own-mesh-crate`, ряд ящиков в двух метрах от бочки): глухая тёмная коробка, на каждой грани рамка из брусков, внутри доски. Верх серее.
+[`prop-survey.cpp`](../../../scripts/content/mesh3d/prop-survey.cpp) — a small decoder against ZenKit, as `target-measures.cpp`. It only displays the numbers: where are the 105 copies of `NW_HARBOUR_CRATE_01` in NewWorld and the average color of the Texels used by the mix. What the original showed:
+- **Geometry:**  12 triangle box, 1,2 × 1,0 × 1,0 m.
+- **Textures:** side - `NW_HARBOUR_WOODCRATE_01`, top and bottom - `_02`, both 512². The detail is just drawn.
+- **Colour:** on the area of visible faces the average linear RGB 0,0588 / 0,0482 / 0,0244. 22% lantern (R ≈ G). In the frame, it's a weathered tree on the top, not iron.
+- **In game** ( `own-mesh-crate` test bench, row of boxes two meters from)the barrel: a deaf dark box, on each face of a frame of bars, inside the board. Top grey.
 
-Задумку оригинала оставил: рамка и доски. Улучшения:
-- настоящие доски со щелями вместо нарисованных;
-- кованые Г-образные уголки на всех восьми углах, по два гвоздя на уголок;
-- гвоздь на каждом конце доски;
-- одна светлая заменённая доска;
-- мокрый низ.
+The idea of the original left: frame and boards. Improvements:
+- real boards with slits instead of painted;
+- forged G-shaped corners on all eight corners, two nails per corner;
+- nail board-end;
+- one-light-replaced board;
+- wet-down.
 
-## Концепт
+## Concept
 
-Свежий тред Codex с `image_gen`, только текст. Четыре вида: 3/4, длинная грань, короткая грань и верх; виды граней — правкой первого изображения. В реестре они записаны как `mesh3d-pilot-crate-v3-{34,front,side,top}`. Проверка прозрачности для плоских видов снижена до 10% прозрачных пикселей: грань заполняет холст, нужен только свободный край. Для вида 3/4 порог прежний, 30%.
+Fresh Codex thread with `image_gen`, text only. Four types: 3/4, long face, short face and top; types of faces - editing the first image. They're on the register as `mesh3d-pilot-crate-v3-{34,front,side,top}`. Transparency check for flat views reduced to 10% transparent pixels: the face fills the canvas, only a free edge is needed. For the 3/4 species, the threshold is the same, 30%.
 
-Концепт длиннее цели, примерно 1,5:1. Ящик собран по цели, 1,2:1. Числа деталей сняты с концепта: 6 досок на боковых гранях, 7 на крышке, рамка из 4 брусков, светлая третья доска снизу на длинной грани.
+The concept is longer than the goal, roughly 1,5:1. Box assembled to target, 1,2:1. Numbers of details removed from the concept: 6 boards on the side faces, 7 on the lid, a frame of 4 bars, a light third board at the bottom on a long edge.
 
-## Модель
+## Model
 
-[`crate.py`](../../../scripts/content/mesh3d/blender/crate.py) с настройками [`crate.json`](../../../scripts/content/mesh3d/blender/crate.json):
-- **Бруски рамки:** 9 × 2,5 см.
-- **Доски:** 2 см, ширина с разбросом ±12%, щели 6 мм. Каждая доска чуть выступает или утоплена, до 2 мм.
-- **Тёмный короб за щелями.**
-- **Уголки:** Г-образные пластины 12 × 6 см, толщина 4 мм. Каждая пластина разбита на две выпуклые грани, иначе триангуляция заливает внутренний угол.
-- **Гвозди:** трёхгранные шляпки, утоплены в дерево на 1 мм, без основания.
-- **Края и пол:** на общем ребре грани не перекрываются — ребро забирает грань с высшим приоритетом: верх, затем торцы, затем длинные. Низ не строится; бока доходят до пола, ящик стоит на земле.
+[`crate.py`](../../../scripts/content/mesh3d/blender/crate.py) customized [`crate.json`](../../../scripts/content/mesh3d/blender/crate.json):
+- **Bows of frames:** 9 × 2,5 cm.
+- **Boards:** 2 cm, width ±12%, slits 6 mm. Each board is slightly protruding or recessed, up to 2 mm.
+- **Dark box behind the cracks.**
+- **Corners:** G-shaped plates 12 × 6 cm, thickness 4 mm. Each plate is divided into two convex faces, otherwise triangulation fills the inner corner.
+- **Nails:** trihedral hats, sunk into a tree at 1 mm, without a base.
+- **Edge and floor:** on the common edge, the edges do not overlap - the edge takes the edge with the highest priority: the top, then the ends, then the long ones. Down is not under construction; the sides reach the floor, the box stands on the ground.
 
-Итог: **1410 треугольников** из 1500, 174 детали, bbox совпадает с целью. Открытых рёбер 306 — ровно основания 102 шляпок, спрятанные в дереве; больше открытых рёбер нет. Сборка детерминирована, GLB `4ee56b61…7cdb63c`.
+Bottom line: **1410 triangle** from 1500, 174 parts, bbox matches target. The open edges of the 306 are exactly the base of the 102 hats hidden in a tree; no more open ribs. Assembly is deterministic, GLB `4ee56b61…7cdb63c`.
 
-## Атлас
+## atlas
 
-[`bake_atlas.py`](../../../scripts/content/mesh3d/blender/bake_atlas.py) с [`crate-atlas.json`](../../../scripts/content/mesh3d/blender/crate-atlas.json):
-- Тон теперь берётся по номеру детали из атрибута `_part`, который пишет `crate.py`. У бочки остались угловые секторы.
-- Атлас 2048², потому что площадь ящика в несколько раз больше бочки. При 1024 и 4 сэмплах дерево было шумным и пиксельным: на атлас приходилось около 2 пикселей на сантиметр, а у тайла их 27.
-- Цвет, грубость и нормали запекаются с 16 сэмплами на пиксель, это сглаживает мелкое волокно тайла. Запекание на Mac — 92 с.
-- Дерево — плитка клёпок бочки, поднятая к замеру ящика: усиление около 4–5 по каналам. Контраст γ 1,3.
-- У оригинала нет железа, поэтому уголки и гвозди взяли замеренное железо обручей бочки из того же портового набора.
-- `pack_prop.py` даёт два ключа, `OWN_CRATE_HARBOUR_WOOD` (`WOOD`) и `OWN_CRATE_HARBOUR_IRON` (`METAL`), на одни DDS. До исправления 2026-10-20 все грани GLB попадали в материал дерева; теперь 624 грани дерева и 786 железа.
+[`bake_atlas.py`](../../../scripts/content/mesh3d/blender/bake_atlas.py) with [`crate-atlas.json`](../../../scripts/content/mesh3d/blender/crate-atlas.json):
+- The tone is now taken from the part number of the `_part` attribute that writes `crate.py`. The barrel has corner sectors left.
+- atlas 2048², because square several times the barrel. With 1024 and 4 samples, the tree was noisy and pixelated: the atlas accounted for about 2 pixels per centimeter, and the tiles had them 27.
+- Color, coarseness and normals baked with 16 samples per pixel, this smooths out the fine fiber of the tiles. Baking on Mac — 92 s
+- Wood - tile of barrel rivets raised to the box measurement: gain around 4–5 through channels. Contrast γ 1,3.
+- The original has no iron, so the corners and nails took measured barrel hoop iron from the same port set.
+- `pack_prop.py` it gives two keys, `OWN_CRATE_HARBOUR_WOOD` (`WOOD`) and `OWN_CRATE_HARBOUR_IRON` (`METAL`), to one key DDS. Before 2026-10-20 correction, all facets of GLB were in the wood material;  624 is now a wood face and 786 iron.
 
-Бочка перезапечена тем же кодом (16 сэмплов) и лежит с ящиком в общем индексе `content-staging/mesh3d-props-atlas/`. Перепись обоих кадров: подменены оба меша и оба атласа.
+The barrel is overbaked with the same code (16 samples) and lies with the box in the general index `content-staging/mesh3d-props-atlas/`. Census of both frames: both meds and both atlases replaced.
 
-## Что видно в игре
+## What you see in the game
 
-- Доски, щели, рамка, уголки и доски крышки читаются. Оригинал на том же месте — тёмная коробка с нарисованными линиями.
-- Наш ящик чуть светлее оригинала. Передние грани в кадре — 0,0121 и 0,0050 против 0,0107 и 0,0039, на 13–28% светлее. Верх — 0,0080 против 0,0047: он смотрит в небо и выбелен при запекании.
-- Гвозди на концах досок с этого расстояния почти не видны.
+- Boards, slits, frames, corners and boards cover read. Original in the same place - a dark box with lines drawn.
+- Our box is a little lighter than the original. Front edges in the frame - 0,0121 and 0,0050 vs. 0,0107 and 0,0039, on 13–28% lighter. Top - 0,0080 vs 0,0047: it looks up to the sky and is bleached out when baked.
+- The nails at the ends of the boards from this distance are almost invisible.
 
-## Дальше
+## Next steps
 
-- Пользователю — оценить ящик и бочку в игре; подключать ли их в общий контент, решает он.
-- Остальные предметы пилота: стол, сундук и лавка. Сундук — MOB с крышкой и анимацией, ему нужен отдельный разговор о загрузке.
+- User - evaluate the box and barrel in the game; whether they are connected to the shared content, he decides.
+- Other Pilot Items: Table, Chest and Shop. The chest is MOB with a lid and animation, it needs a separate conversation about downloading.

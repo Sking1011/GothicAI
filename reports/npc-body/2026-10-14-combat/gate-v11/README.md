@@ -1,72 +1,72 @@
 # Gate11: known PASS, load FAIL
 
-Независимый known audit — **PASS**, issues пусты: закрыты3 shadow,
-24 ordinary realtime и6 prepared reaction cases. Audit process wall —39,393 с;
-внутренний reader wall —39,314284 с. Общего боевого gate PASS нет,
-этап8 остаётся **IN_PROGRESS**, fresh screening не запускался.
+ known audit — **PASS**, issues are empty: closed3 shadow,
+24 ordinary realtime and6 prepared reaction cases. Audit process wall —39,393 s;
+ reader wall —39,314284 s There is no overall gate PASS combat,
+8 remains **IN_PROGRESS**, fresh screening does not start.
 
-В момент извлечения known отчёта load ещё не стартовал: прежний запуск получил
-только точный отказ общего simulation lock, без launcher-load/service-before/
-workload output или запросов. После завершения чужой physics-disabled regression
-linux-v8 root подтвердил настоящий старт load в **17:47 UTC**: baseline защищённых
-сервисов до engine lease/tick, затем12 cohorts native4/GRU4/MLP4 с прежними
-fair20 before/during и бюджетом10%. Load теперь закрыт с **FAIL**, exit2:
-native0–3 завершились по time_limit; GRU0/2/3 — control_lost, GRU1 — time_limit.
-Следующий MLP0 остался partial: explicit release привёл к
-`unexpected_control_loss:released`/infrastructure. Fresh не запускался;
-partial не получает gate credit. Root unit wall —3:52,841, CPU —1:38,928,
-memory peak —5,6G. [Закрытый causal/service отчёт](load-failure.md) сохранил
-реальные handoff после completed RightStrafe и partial MLP target_invalid/
-release. Native Decider/Gemma превысили10%; все GRU service windows invalid,
-неполный прогон не получает gate credit.
-Прежнее ожидание не является load-результатом или модельным отказом;
-known JSON сохраняет статус именно на момент извлечения.
+At the time of extraction known report load has not yet started: the previous launch received a new
+the simulation lock is a complete failure, without launcher-load/service-before/
+workload output request. After the completion of the stranger physics-disabled regression
+linux-v8 root confirmed the real start of load in **17:47 UTC**: baseline protected
+ engine lease/tick, then 12 cohorts native4/GRU4/MLP4 with the previous
+fair20 before/during budgetary10%. Load now closed off **FAIL**, exit2:
+native0–3 finished time_limit; GRU0/2/3 — control_lost, GRU1 — time_limit.
+ MLP0 remained partial: explicit release led to the
+`unexpected_control_loss:released`/infrastructure. Fresh never-start;
+partial receiver gate credit. Root unit wall —3:52,841, CPU —1:38,928,
+memory peak —5,6G. [Closed causal/service report](load-failure.md) preserved
+real-life handoff after completed RightStrafe and partial MLP target_invalid/
+release. Native Decider/Gemma exceeded10%; everything GRU service windows invalid,
+half-run gate credit.
+Previous waiting is not a load result or a model failure;
+known JSON it retains its status at the time of extraction.
 
-[Компактный JSON](known-summary.json) извлечён только из закрытого independent
-report, без source/raw/weight/proof scans. Original report —1 368 003 байта,
+[Compact JSON](known-summary.json) only extracted from the closed independent
+report, without source/raw/weight/proof scans. Original report —1 368 003 byte,
 SHA `8db1117197e669210090cb6f150182990b4a64474d7d78113fd2d45c4c9f1a6f`.
-Сохранены33 episode summaries и94 исходные raw SHA bindings; все295 находятся
-в связанном оригинале. Источник:
-`stage8-final-gate-v11/validation/known-audit-v1/report.json` на dev-ubuntu.
+33 episode summaries and 94 source raw SHA bindings; everything295 are
+in bound. Source:
+`stage8-final-gate-v11/validation/known-audit-v1/report.json` on dev-ubuntu.
 
-Оба GRU reaction случая — настоящий task_success: по1 linked blocked hit,
-received damage0, hp_preserved=true в подготовленной HP300 сцене,
-neural control1 и runtime fallback0. Нет возврата к native в final.
-Action9 начал исполнение через66 игровых мс после наблюдаемого windup
-при настоящем incoming-hit window166 мс.
+Both GRU reaction cases are true task_success1 linked blocked hit,
+received damage0, hp_preserved=true in a pre-prepared HP300 scene,
+neural control1 and runtime fallback0. No return to native in final.
+Action9 started playing via 66 game MS after the observed windup
+at present incoming-hit window166 ms.
 
-| Reaction side | Model process p95, мс (4 шага) | Collector → send, мс | Observation → arbitration, мс |
+| Reaction side | Model process p95, ms (4 step) | Collector → send, ms | Observation → arbitration, ms |
 | --- | ---: | ---: | ---: |
 | 0 | 1,168049 | 5,434115 | 6,862872 |
 | 1 | 1,115430 | 5,925685 | 7,266407 |
 
-| Максимальный case p95 | GRU, мс | MLP, мс |
+| Maximum case p95 | GRU, ms | MLP, ms |
 | --- | ---: | ---: |
 | Model process | 1,435901 | 1,408570 |
 | Observation → arbitration | 7,266407 | 7,498032 |
 | Collector → send | 5,925685 | 5,713087 |
 
-Это максимумы отдельных case p95, а не pooled percentiles; case names и counts
-сохранены. В зарегистрированном repaired наборе8 cases/model control minimum
-—1,0 у GRU и MLP. GRU known distance/attack/prepared-block/duel — по2/2;
-Native comparator duel1/2 и prepared block0/2. Эти закрытые известные seeds
-не дают fresh/generalization credit. Старые neutral block diagnostics
-сохранены отдельными cases и не переписаны в prepared block успех.
+These are individual maxima case p95not pooled percentiles; case names and counts
+preserved. In a registered repaired set8 cases/model control minimum
+—1,0  GRU and MLP. GRU known distance/attack/prepared-block/duel — by2/2;
+Native comparator duel1/2 and prepared block0/2. These closed known seeds
+let out fresh/generalization credit. Old ones neutral block diagnostics
+preserved cases and not rewritten in prepared block succession.
 
 **1992 actual observation forwards**: shadow802, ordinary1174, reaction16.
-Все CPU intra-op1. Known collector подтвердил native serial profile по
-11484 response attestations (3625/7020/839); whole-process thread1 не заявлен.
-Отдельные606 attestations прежнего CPUv2 diagnostic в эти counts не подмешаны.
-Opt-in native deadline polling сохранил все periodic inputs и latency samples;
-actual overshoot сохранён, просыпание за≤5 мс не обещается.
+All right CPU intra-op1. Known collector  native serial profile confirmed
+11484 response attestations (3625/7020/839); whole-process thread1 not stated.
+Individual606 attestations former CPUv2 diagnostic these counts unmixed.
+Opt-in native deadline polling kept periodic inputs and latency samples;
+actual overshoot save, wake up after ≤5 ms is not promised.
 
-Source checkpoint GRU `e9a605…93b3eb`, MLP `d17752…073c9` и normalizer
-`c6ee3a…438fe` неизменны. Четыре сервиса active/running/PID совпали внутри
-before/after каждой закрытой known фазы; protected latency пока не измерялся.
+Source checkpoint GRU `e9a605…93b3eb`, MLP `d17752…073c9` and normalizer
+`c6ee3a…438fe` unchanged. Four active/running/PID services matched inside
+before/after each closed known phase; protected latency until measured.
 [Motor20](../motor-v20/README.md)/[Queue21](../motor-v21-queue/README.md) —
-native/transport PASS, все предыдущие Queue17/Gate10/load failures сохраняются.
+native/transport PASS, preceding Queue17/Gate10/load failures persist.
 
-При извлечении читался и хэшировался только закрытый report. Source, weights,
-бинарники и raw-протокол не читались; модели, тесты, engine и сервисы не запускались.
-Known PASS и native proofs сохранены; load FAIL не меняет веса и пороги p95,
-control, age или visibility. Все следующие действия принадлежат root orchestration.
+Only the closed one was read and hashed report. Source, weights,
+binary and raw protocols were not readable; models, tests, engine and services were not launched.
+Known PASS  native proofs is retained; load FAIL it doesn't change weights and thresholds p95,
+control, age or visibility. The following actions belong to root orchestration.

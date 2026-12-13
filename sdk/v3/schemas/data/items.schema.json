@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/items.schema.json",
+  "title": "GothicAI Data Domain: items",
+  "type": "object",
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "visual": {
+            "type": "string"
+          },
+          "visual_change": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "weapon",
+              "weapon_1h",
+              "weapon_2h",
+              "melee",
+              "ranged",
+              "bow",
+              "crossbow",
+              "armor",
+              "potion",
+              "food",
+              "scroll",
+              "rune",
+              "magic",
+              "misc",
+              "ring",
+              "amulet",
+              "belt",
+              "doc",
+              "document",
+              "munition",
+              "torch"
+            ]
+          },
+          "base_value": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          },
+          "stackable": {
+            "type": "boolean"
+          },
+          "runtime_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "damage_total": {
+            "type": "integer"
+          },
+          "damage_type": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "damage": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            ]
+          },
+          "protection": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "range": {
+            "type": "integer"
+          },
+          "flags": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "main_flag": {
+            "type": "integer"
+          },
+          "wear": {
+            "type": "integer"
+          },
+          "material": {
+            "type": "integer"
+          },
+          "munition": {
+            "type": "integer"
+          },
+          "spell": {
+            "type": "integer"
+          },
+          "mag_circle": {
+            "type": "integer"
+          },
+          "scheme_name": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          },
+          "on_equip": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "on_unequip": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "on_state": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "cond_atr": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "cond_value": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "count": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "text": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inv_rot_x": {
+            "type": "integer"
+          },
+          "inv_rot_y": {
+            "type": "integer"
+          },
+          "inv_rot_z": {
+            "type": "integer"
+          },
+          "inv_zbias": {
+            "type": "integer"
+          },
+          "default_props": {
+            "type": "object",
+            "properties": {
+              "quality": {
+                "type": "number"
+              },
+              "durability": {
+                "type": "number"
+              },
+              "max_durability": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "unique": {
+                "type": "boolean"
+              },
+              "custom": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "boolean",
+                    "string"
+                  ]
+                }
+              }
+            }
+          },
+          "ai_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effects": {
+            "type": "object"
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

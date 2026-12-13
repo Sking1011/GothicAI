@@ -1,47 +1,47 @@
-# База стриминга после 6в — 2026-11-03
+# Streaming base after 6in — 2026-11-03
 
-Измерения Ryzen завершены, включая новую подразбивку placed items (5 повторов). По решению пользователя 2026-11-03 допуск Mac поднят до LA1 ≤8, но за 3616 с общего ожидания подходящих окон было 0: игровые замеры Metal, памяти и анимации пропущены (n=0). Цели Mac ≤4 с и footprint ниже ~950 МиБ этой работой не подтверждены.
+ Ryzen measurements completed, including a new subdivision of placed items (5 repeats). By the decision of the user 2026-11-03, the tolerance of Mac is raised to LA1 ≤8, but for 3616, the overall expectation of suitable windows was 0: Metal game measurements, memory and animations were missed (n=0).  Mac ≤4 s and footprint below ~950 MIB are not confirmed by this work.
 
-## Условия и определения
+## Conditions and definitions
 
-Ryzen 3950X / RTX 3080 10 ГБ, Vulkan; `BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet`, оконные заявки `gq` по 4 потока, окно 800×600. `RelWithDebInfo`, Horinis / NEWWORLD, оригинал: `OPENGOTHIC_CONTENT=` и `OPENGOTHIC_TEXTURES=`. `working-8` взят из существующего staging-набора: журнал подтверждает 30 материалов и 394 HD-текстуры. Сборки Mac — Apple M1 Pro / Metal, по 2 задания компилятора. Игровая логика, порядок загрузки и форматы кэшей не менялись.
+Ryzen 3950X / RTX 3080 10 GB, Vulkan; `BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet`,  `gq` window applications for 4 stream, window 800×600. `RelWithDebInfo`, Khorinis / NEWWORLD, original: `OPENGOTHIC_CONTENT=` and `OPENGOTHIC_TEXTURES=`. `working-8` taken from existing staging set: journal confirms 30 materials and 394 HD texture.  Mac — Apple M1 Pro / Metal,  2 compiler tasks. Game logic, download order and caches formats have not changed.
 
-База во всех зачётных точках: `032e902aee6fef6ccc54fd01fdc4f018e0a2cb80ed470cdae2e79d5ee150b14b`. На Ryzen читается локальная готовая база, производные кэши изолированы в `/home/kaifaty/gothic-ai/stream-baseline/cache-final-1` … `cache-final-5`. Cold — пустой `derived/`; warm — следующий запуск с файлами предыдущего. После каждой пары — serial с теми же тёплыми кэшами. Кэш файлов ОС и кэши драйвера не очищались: cold здесь означает холодные **производные** кэши.
+Base at all points of reference: `032e902aee6fef6ccc54fd01fdc4f018e0a2cb80ed470cdae2e79d5ee150b14b`. On Ryzen read local ready base, derivative caches isolated in `/home/kaifaty/gothic-ai/stream-baseline/cache-final-1` … `cache-final-5`. Cold — hollow `derived/`; warm — next run with previous files. After each pair, serial with the same warm cache. OS file cache and driver caches were not cleared: cold here means cold **derivative** caches.
 
-Во всех таблицах — медиана [минимум–максимум] между запусками. LA1 — 1-минутный load average в начале сессии. Значения на Linux, названные зондом footprint, равны RSS и не являются `phys_footprint` macOS. Время load — `session_begin` → `session_end`; время первого кадра считается отдельно. Суммировать параллельные стадии нельзя. Столбец `total_s` CSV округлён до 0,01 с, старые столбцы стадий — до 1 мс.
+In all tables, the median [ is the minimum-maximum ] between launches. LA1 — 1- load average at the beginning of the session. The Linux values, called the footprint probe, are equal to RSS and are not `phys_footprint` macOS. Time load — `session_begin` → `session_end`; the time of the first frame is considered separately. Parallel stages cannot be summed up.  `total_s` CSV column rounded to 0,01 s, old stage columns to 1 ms.
 
-Начальные диагностические серии `rep1-*`, `final-rep*`, `baseline-*`, `serial-*` не входят в таблицы загрузки: в первой база читалась с NAS, затем выявлена стоимость снимков malloc внутри STARTUP. Теперь эти снимки есть только в serial; их стоимость измеряется отдельно. В окончательной разбивке также выделен `resetPositionToTA`, чтобы его не приписывать VM. `engine_cache_prefix` в CSV сохраняет фактическую сборку; после первого cold удалены только неиспользуемые объявления методов диагностического Scope, без изменения его полей или исполняемой логики. Кадровый профиль собирается отдельной сборкой с `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`.
+Initial diagnostic series `rep1-*`, `final-rep*`, `baseline-*`, `serial-*` are not included in the download tables the first database read with NAS, then revealed the cost of malloc images inside STARTUP. Now, these pictures are only in serial; their value is measured separately. The final breakdown also highlights `resetPositionToTA` so as not to be attributed to it VM. `engine_cache_prefix`  CSV maintains the actual assembly; after the first cold, only unused Scope diagnostic method announcements are deleted, without changing its fields or executable logic. The profile is assembled separately with `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`.
 
-## Загрузка Ryzen
+## Downloading Ryzen
 
-Cold: n=5; LA1 2.85 [1.57–3.64]. Warm: n=5; LA1 2.05 [1.48–7.24]. Все 10 зачётных запусков — exit 0.
+Cold: n=5; LA1 2.85 [1.57–3.64]. Warm: n=5; LA1 2.05 [1.48–7.24]. All 10 test launches — exit 0.
 
-| Стадия (мс, кроме итого) | Cold | Warm |
+| Stage (MS, except total) | Cold | Warm |
 |---|---|---|
-| Итого, с | 6.46 [6.43–6.98] | 5.01 [4.99–5.27] |
+| So, with | 6.46 [6.43–6.98] | 5.01 [4.99–5.27] |
 | VM / GOTHIC.DAT | 106 [102–108] | 105 [104–108] |
-| Данные мира | 306 [301–308] | 311 [302–313] |
-| Чтение кусков | 554 [546–565] | 564 [549–568] |
-| Упаковка Near | 94 [92–97] | 93 [91–101] |
+| World data | 306 [301–308] | 311 [302–313] |
+| Reading the pieces | 554 [546–565] | 564 [549–568] |
+| Packaging Near | 94 [92–97] | 93 [91–101] |
 | Landscape view | 320 [292–365] | 335 [300–379] |
-| Статическая физика | 795 [782–804] | 214 [211–229] |
-| Ткань | 26 [25–28] | 26 [25–26] |
+| Static physics | 795 [782–804] | 214 [211–229] |
+| Fabric | 26 [25–28] | 26 [25–26] |
 | Vob | 426 [374–474] | 367 [358–441] |
 | Movable vob | 141 [139–142] | 144 [140–146] |
 | Placed items | 848.6 [842.3–863.9] | 846.0 [841.0–859.5] |
-| Waynet (создание) | 5.3 [5.2–5.5] | 5.3 [5.2–5.7] |
+| Waynet (creation) | 5.3 [5.2–5.5] | 5.3 [5.2–5.7] |
 | Waynet index | 796 [794–799] | 4 [4–4] |
-| Диалоги + игрок | 206 [204–266] | 206 [201–209] |
+| Dialogues + player | 206 [204–266] | 206 [201–209] |
 | STARTUP + INIT | 2084 [2022–2362] | 2008 [1962–2151] |
 | Trigger start | 0.1 [0.1–0.1] | 0.1 [0.1–0.1] |
 
-### STARTUP по частям
+### STARTUP piecewise
 
-Подробный [профиль скриптов и расстановки NPC](startup-profile.md) от 2026-11-05: sampling Ryzen, распределения по NPC, повторные ключи и оценки возможных исправлений без оптимизаций.
+Detailed [scripting and layout NPC](startup-profile.md) from 2026-11-05: sampling Ryzendistributions NPCRepeated keys and evaluations of possible fixes without optimizations.
 
-Та же параллельная серия, по 5 запусков на столбец; LA1 указан выше. Время — собственное, вложенные операции вычтены. `script` — STARTUP/INIT и VM инициализации NPC; `npc` — создание/вставка без выделенных дочерних операций; `npc_placement` — `resetPositionToTA` после скриптов. Count — число диагностических scope, а не число уникальных ресурсов. Для skeleton учитываются и чтение hierarchy, и конструирование; script включает корневой scope и инициализации инстансов. Итоговый мир содержит 1053 NPC; счётчик создания также видит NPC, которые не остаются в активном массиве.
+Same parallel series, 5 launches per column; LA1 above. Time - own, the invested transactions are deducted. `script` — STARTUP/INIT and VM initialization NPC; `npc` — create/insert without dedicated subsidiaries; `npc_placement` — `resetPositionToTA` scripted. Count — number of diagnostic scopeNot the number of unique resources.  skeleton also includes reading hierarchy and construction; script includes root scope and instantization. The final world contains 1053 NPC; the counter also sees the NPCwhich do not remain in the active array.
 
-| Группа | Cold, мс | Warm, мс | Count warm | Bytes warm |
+| Group | Cold, ms | Warm, ms | Count warm | Bytes warm |
 |---|---|---|---|---|
 | script | 937.62 [927.10–940.20] | 931.79 [921.67–939.90] | 1055 [1055–1055] | 0 [0–0] |
 | npc | 84.83 [84.07–85.59] | 84.58 [81.79–86.28] | 1054 [1054–1054] | 7824896 [7824896–7824896] |
@@ -52,75 +52,75 @@ Cold: n=5; LA1 2.85 [1.57–3.64]. Warm: n=5; LA1 2.05 [1.48–7.24]. Все 10 
 | item | 8.74 [8.42–8.77] | 8.65 [8.28–8.85] | 2620 [2620–2620] | 8887040 [8887040–8887040] |
 | npc_placement | 627.51 [625.27–638.55] | 628.97 [622.97–635.42] | 1 [1–1] | 0 [0–0] |
 
-Bytes в STARTUP — счётчик создаваемых payload: sizeof NPC/Item, CPU payload нового proto/скелета/анимации, GPU payload загруженных текстур. Для script и npc_placement ноль означает, что отдельный payload-счётчик не ведётся; это не нулевая аллокация VM. Это не единая метрика удерживаемого malloc. Удерживаемые владельцы приведены отдельно.
+Bytes  STARTUP is the counter of payload: sizeof NPC/Item, CPU payload new proto/skeleton/animation, GPU payload loaded textures. For script and npc_placement, zero means that a separate payload meter is not maintained; it's not zero allocation VM. It's not a single metric of retention malloc. The retained owners are listed separately.
 
-Запросы за всю начальную загрузку, warm, n=5; LA1 2.05 [1.48–7.24]:
+Requests for the entire initial load, warm, n=5; LA1 2.05 [1.48–7.24]:
 
-| Ключи API | Всего | Уникальные | Повторные |
+| Keys API | Totally | Unique | Repeated |
 |---|---|---|---|
 | model | 27488 [27488–27488] | 701 [701–701] | 26787 [26787–26787] |
 | animation | 3488 [3488–3488] | 3488 [3488–3488] | 0 [0–0] |
 | texture | 10169 [10169–10169] | 903 [903–903] | 9266 [9266–9266] |
 
-Считаются точные имена запросов, не содержимое файлов и не cache hit/miss. Animation объединяет запросы script/MAN: повторов этих вызовов может не быть, поскольку общая анимация уже принадлежит закэшированному mesh/skeleton и повторный запрос модели не вызывает её загрузчик. Нулевые повторы animation не означают отсутствия совместного владения NPC. Для текстур учитываются именованные запросы и пути material maps, без генерируемых цветовых pixmap.
+The exact names of the requests are considered, not the contents of the files and not cache hit/miss. Animation  script/MAN requests are combined: there may be no repetition of these calls, since the general animation already belongs to the cached mesh/skeleton and the model’s requery is not caused by its loader. Zero animation repeats do not mean no shared ownership NPC. For textures, named material maps queries and paths are taken into account, without generated color pixmap.
 
-## Placed items по частям (дополнительная серия Ryzen)
+## Placed items by chunk (additional Ryzen runs)
 
-Warm derived, оригинал, та же локальная база, `gq quiet`: **n=5**, LA1 **2.79 [2.05–3.99]**. Все 5 завершились exit 0; collision=cache и 5249 waypoint hits / 0 rays — 5/5. Стадия **848.6 [844.7–871.8] мс**; общий load этой дополнительной серии 5.21 [5.07–5.43] с. Она не подменяет первоначальные cold/warm ряды. Собственное время вычитает вложенные scope; данные — `placed-items.csv` и новые строки `placed-split-*` в `baseline.csv`.
+Warm derived, original, same local base, `gq quiet`: **n=5**, LA1 **2.79 [2.05–3.99]**. All right 5 finished exit 0; collision=cache and 5249 waypoint hits / 0 rays — 5/5. Stage **848.6 [844.7–871.8] ms**; general load extra-series 5.21 [5.07–5.43] with. It does not replace the original cold/warm series. Your own time subtracts the invested scope;  `placed-items.csv` and new `placed-split-*` strings in `baseline.csv`.
 
-| Операция | Собственное время, мс | Count |
+| Operation | Own time, ms | Count |
 |---|---|---|
-| Подготовка физики (без native body) | 253.400 [250.357–267.484] | 2331 [2331–2331] |
-| Создание native body с обвязкой | 3.107 [2.915–3.259] | 2331 [2331–2331] |
+| Physics preparation (without native body) | 253.400 [250.357–267.484] | 2331 [2331–2331] |
+| Creating a native body with a binding | 3.107 [2.915–3.259] | 2331 [2331–2331] |
 | Placement census | 586.009 [580.271–593.244] | 1 [1–1] |
-| Удаление временных тел | 7.577 [7.543–8.134] | 2331 [2331–2331] |
-| Остаток finalizePlacedItems | 0.269 [0.253–0.276] | 1 [1–1] |
-| Создание Item / скриптовые вызовы | 0 [0–0] / 0 [0–0] | 0 [0–0] / 0 [0–0] |
+| Removal of temporary bodies | 7.577 [7.543–8.134] | 2331 [2331–2331] |
+| Remainder finalizePlacedItems | 0.269 [0.253–0.276] | 1 [1–1] |
+| Creating Item /scripting calls | 0 [0–0] / 0 [0–0] | 0 [0–0] / 0 [0–0] |
 | Model / skeleton / animation / texture loads | 0 [0–0] | 0 [0–0] |
 
-Item и его VM-инстанс созданы раньше, во время чтения vob; finalizePlacedItems их не создаёт повторно. Подготовка физики включает получение/построение item hull, форму/массу/трансформ, прочую обвязку `setPhysicsEnable` и заполнение candidates. Native body — вложенный scope всей оболочки `CollisionWorld::addDynamicBody`/`addCollisionBody`, включая CreateBody/AddBody, C++-объект и регистрацию тела. Placement census охватывает весь `placedItemCensus`: overlap/support, lowest point, лучи, массивы/индекс и классификацию, а не только чистое время raycast. Счётчики payload bytes здесь 0: отдельная ёмкость этих временных/Jolt-объектов не вычисляется. В par allocator sampling отсутствует; новые memory-delta колонки пусты. Serial использует тот же механизм снимков, что STARTUP, и отдельно пишет `placed_items_memory_ns` / `placed_items_memory_samples`.
+Item and his VM instance created earlier, while reading vob; finalizePlacedItems they don't recreate. Physics training includes obtaining/constructing item hull, form/mass/transform, other `setPhysicsEnable` binding and filling candidates. Native body — nested scope of the entire `CollisionWorld::addDynamicBody`/`addCollisionBody` shell, including CreateBody/AddBody, C++ object and body registration. Placement census it covers all `placedItemCensus`: overlap/support, lowest point, rays, arrays/index and classification, not just pure time raycast.  payload bytes counters here are 0: the separate capacity of these temporary /Jolt objects is not computed.  par allocator sampling is not available; new memory-delta columns are empty. Serial it uses the same image mechanism as STARTUP and writes separately `placed_items_memory_ns` / `placed_items_memory_samples`.
 
-## Производные кэши
+## Derivative caches
 
-До каждого из 5 cold — 0 файлов в изолированном derived; перед каждым warm — collision, wayheights и profiles. В 5/5 warm журнал сообщает `collision=cache`, а waypoints — 5249 hits и 0 rays; cold строит коллизию и делает лучевые запросы. Отдельного дискового файла waynet index нет: индекс строится в RAM, сохранены высоты точек. Height profiles — отдельный `.wayheights.profiles`, читаемый лениво.
+Up to each of 5 cold — 0 files in an isolated derived; before warm — collision, wayheights and profiles. In 5/5 warm, the journal reports `collision=cache`, a waypoints — 5249 hits and 0 rays; cold builds collision and makes beam requests. There is no waynet index disc file: the index is built in RAM, the heights of the points are saved. Height profiles — a separate `.wayheights.profiles` read lazily.
 
-| Файл перед warm | Байты | Повторы и нагрузка |
+| File before warm | Bytes | Repeats and loads |
 |---|---|---|
 | NEWWORLD.collision | 31433480 [31433480–31433480] | 5; LA1 2.05 [1.48–7.24] |
 | NEWWORLD.wayheights | 277615 [277615–277615] | 5; LA1 2.05 [1.48–7.24] |
 | NEWWORLD.wayheights.profiles | 46116 [46116–46116] | 5; LA1 2.05 [1.48–7.24] |
 
-Разность cold − warm для пар: **1.44 [1.28–1.97] с**, n=5; LA1 cold/warm — как в таблице загрузки. Разности physics и waynet нельзя просто сложить в выигрыш load: физика перекрывается с другой работой.
+Difference cold − warm for pairs: **1.44 [1.28–1.97] with**, n=5; LA1 cold/warm — load-table.  physics and waynet differences cannot be easily put to gain by load: physics overlaps with other work.
 
-Состояние кэшей пробы 2026-11-01 по сохранившимся данным подтвердить нельзя; новые контролируемые пары cold/warm отвечают на вопрос о цене кэшей.
+The state of 2026-11-01 sample caches cannot be confirmed according to the preserved data; new controlled cold/warm pairs answer the question about the price of caches.
 
-Mac: в стандартном derived выбранного fingerprint есть collision **31516389** байт, wayheights **277615** байт и profiles **57172** байт. Это stat-only inventory, n=1, spread не оценивается, LA1=186.60; не игровой запуск и не измерение warm. Изолированные cold/warm точки требуют отдельных игровых запусков. Пути и время снимка — `mac-cache-inventory.csv`; существующие файлы не изменялись.
+Mac: in the standard derived of the selected fingerprint is a collision **31516389** byte wayheights **277615** byte and profiles **57172** byte. It's stat-only inventory, n=1, spread not assessed, LA1=186.60; not a game launch or measurement warm. Isolated cold/warm points require separate game launches. Paths and time of the picture — `mac-cache-inventory.csv`; existing files have not been changed.
 
-## Первый кадр и пайплайны
+## First frame and pipleines
 
-`first_frame` — возврат первого игрового `device.present` после session_end; физическое сканирование экраном не измерялось. Post-load счётчики включают вызовы, начатые в первые 10 с после load; лог — при первом present за этой границей. Count/ms без post_load — с начала процесса, включая подготовку до session_begin, поэтому это время нельзя целиком приписать load.
+`first_frame` — return of the first `device.present` game after session_end; physical screen scanning was not measured. Post-load the counters include calls started in the first 10 with load; log: The first present outside this boundary. Count/ms without post_load, from the beginning of the process, including preparation to session_begin, so this time cannot be attributed to the entire process load.
 
-Первая пара после сборки зонда и второй старт на том же бинарнике `b02646c9d318` (это ключ кэша исходников, не SHA бинарника). Пара снята до выделения npc_placement; графические таймеры не менялись. n=1 на строку, spread не оценивается; кэши драйвера сохранены. Данные — `pipeline-fresh-pair.csv`.
+The first pair after the probe assembly and the second start on the same `b02646c9d318` binary (this is the source cache key, not the SHA binary). Couple taken off before allocation npc_placement; the graphic timers have not changed. n=1 on the line, spread is not evaluated; driver caches saved. Data — `pipeline-fresh-pair.csv`.
 
-| Старт | LA1 | До конца load: graphics / compute (count; ms) | Первый present, мс | Graphics за первые 10 с (count; ms) | Compute за первые 10 с (count; ms) |
+| Start | LA1 | Until the end load: graphics / compute (count; ms) | First present, ms | Graphics first 10 s (count; ms) | Compute first 10 s (count; ms) |
 |---|---|---|---|---|---|
 | first_after_build | 3.89 | 2; 0.37 / 97; 2679.89 | 1208.4 | 50; 1224.87 | 0; 0.00 |
 | second_start | 2.24 | 2; 0.14 / 97; 2648.13 | 1185.6 | 50; 1208.02 | 0; 0.00 |
 
-Окончательная серия, n=5 на условие; LA1 — как в таблице загрузки:
+The final series n=5 conditionally; LA1 — load-table:
 
-| Условие | Первый present, мс | Graphics post-load count | Graphics post-load ms | Compute post-load count |
+| Conditions | First present, ms | Graphics post-load count | Graphics post-load ms | Compute post-load count |
 |---|---|---|---|---|
 | cold | 1186.9 [1132.7–1202.3] | 50 [50–50] | 1210.1 [1206.2–1223.1] | 0 [0–0] |
 | warm | 1182.2 [1178.6–1194.1] | 50 [50–50] | 1207.1 [1202.3–1215.6] | 0 [0–0] |
 
-Metal newLibrary / render и compute PSO инструментированы, но запусков на Mac 0; их стоимость и отличие первого/второго старта остаются неизвестны. Vulkan не вызывает newLibrary.
+Metal newLibrary / render  compute PSO is instrumented, but launches are Mac 0; the cost and difference between the first and second start are unknown. Vulkan cause newLibrary.
 
-## Память Ryzen по стадиям
+## Memory of Ryzen by stages
 
-Serial: n=5; LA1 2.60 [1.57–4.93]. Снимки в фактическом порядке меток первого запуска; landscape pack/view публикуются поздно, после скриптов. Время serial не служит скоростной базой: вложенные снимки памяти стоят 4.694 [4.373–4.788] с на 10548 [10548–10548] снимков в STARTUP (n=5). В par их число и время равны 0.
+Serial: n=5; LA1 2.60 [1.57–4.93]. Images in the actual order of the first launch marks; landscape pack/view posted late, after the scripts.  serial is not a speed reference the attached memory pictures are 4.694 [4.373–4.788] with on 10548 [10548–10548] snapshot STARTUP (n=5). In par, their number and time are equal 0.
 
-| Метка | n | malloc in use, МиБ | RSS (поле footprint), МиБ | GPU pages, МиБ |
+| Mark | n | malloc in use, MiB | RSS (footprint)field, MiB | GPU pages, MiB |
 |---|---|---|---|---|
 | session_begin | 5 | 108.52 [101.57–108.59] | 542.40 [542.00–547.20] | 532.00 [532.00–532.00] |
 | scripts_vm | 5 | 144.49 [143.49–144.58] | 595.20 [594.10–597.40] | 532.00 [532.00–532.00] |
@@ -149,9 +149,9 @@ Serial: n=5; LA1 2.60 [1.57–4.93]. Снимки в фактическом по
 | stream_warm | 5 | 595.26 [595.23–595.36] | 1187.70 [1176.10–1195.30] | 788.00 [787.90–915.90] |
 | stream_warm_5s | 5 | 587.25 [587.23–587.35] | 1180.90 [1176.10–1191.20] | 788.00 [787.90–915.90] |
 
-Serial, знаковые собственные дельты STARTUP; те же n=5 и LA1. Отрицательное значение — net освобождение, а не отрицательный размер владельца. Снимки процесса и фоновые освобождения не дают точной атрибуции каждой операции.
+Serial, sculptural STARTUP; same n=5 and LA1. Negative value – net release, not negative owner size. Process shots and background releases do not give an accurate attribution of each operation.
 
-| Группа | Δ malloc, МиБ | Δ RSS, МиБ |
+| Group | Δ malloc, MiB | Δ RSS, MiB |
 |---|---|---|
 | script | 67.70 [67.64–67.74] | 60.32 [59.64–60.37] |
 | npc | 27.14 [27.11–27.16] | 9.04 [8.89–9.25] |
@@ -162,38 +162,38 @@ Serial, знаковые собственные дельты STARTUP; те же 
 | item | 2.02 [1.99–2.03] | 0.20 [-1.20–0.25] |
 | npc_placement | 0.12 [0.11–0.12] | 0.23 [0.22–0.29] |
 
-## Удерживаемые CPU-владельцы
+## Holding CPU Owners
 
-Точка stream_warm_5s, serial, n=5; LA1 2.60 [1.57–4.93]. Ёмкости CPU payload; для runtime Vob — usable size выделенного блока самого объекта (включает inline-данные производного класса) плюс child-pointer arrays. GPU-буферы/текстуры сюда не входят. Alias AnimData считается один раз. NPC-model — неаддитивное подмножество всех моделей, запрошенных в STARTUP: proxy NPC вместе с экипировкой и скриптовыми предметами; это не точный census только тел.
+Point stream_warm_5s, serial, n=5; LA1 2.60 [1.57–4.93]. Capacity CPU payload; for runtime Vob — usable size of the dedicated unit of the object itself (includes inline data of the derivative class) plus child-pointer arrays. GPU-buffers/textures are not included here. Alias AnimData count. NPC-model — non-additive subset of all models requested in STARTUP: proxy NPC along with gear and scripting items; it is not an accurate census of only bodies.
 
-| Владелец | МиБ |
+| Owner | MiB |
 |---|---|
-| Все proto/model CPU | 11.774 [11.774–11.774] |
-| Из них запрошенные в STARTUP | 6.890 [6.890–6.890] |
-| Скелеты | 0.338 [0.338–0.338] |
-| Animation cache (NPC и другие модели) | 55.160 [55.160–55.160] |
+| All right proto/model CPU | 11.774 [11.774–11.774] |
+| Among them, those requested in STARTUP | 6.890 [6.890–6.890] |
+| Skeletons | 0.338 [0.338–0.338] |
+| Animation cache (NPC other models) | 55.160 [55.160–55.160] |
 | Runtime Vob object blocks + child arrays | 49.854 [49.854–49.854] |
-| PhysicMesh sub Item arrays зарегистрированных visual | 0.093 [0.093–0.093] |
+| PhysicMesh sub Item arrays registered visual | 0.093 [0.093–0.093] |
 | Waynet + height/profile payload | 1.513 [1.513–1.513] |
-| Visual world source после packing | 2.281 [2.281–2.281] |
-| VM: объект, capacity symbols, bytecode | 11.492 [11.492–11.492] |
+| Visual world source after packing | 2.281 [2.281–2.281] |
+| VM: facility, capacity symbols, bytecode | 11.492 [11.492–11.492] |
 
-Сумма неперекрывающихся счётчиков: **132.50 [132.50–132.51] МиБ**, malloc in use: **587.25 [587.23–587.35] МиБ**, разность: **454.75 [454.72–454.85] МиБ** (n=5, LA1 serial выше). Разность не является точным размером неизвестных владельцев: payload и allocator statistics имеют разные границы, glibc uordblks не включает mmap-блоки.
+The sum of non-overlapping meters: **132.50 [132.50–132.51] MiB**, malloc in use: **587.25 [587.23–587.35] MiB**, difference **454.75 [454.72–454.85] MiB** (n=5, LA1 serial higher). The difference is not the exact size of the unknown owners payload and allocator statistics have different boundaries glibc uordblks does not include mmap blocks.
 
-Не посчитаны полностью: динамические pose/solver и NPC/INpc/inventory allocations, вложенные строки и maps, значения/индексы/обвязка VM, внутренние массивы физики и Jolt BVH/bodies, CPU-память драйвера и временные/фоновые буферы. PhysicMesh-строка считает только sub arrays зарегистрированных visual, без movers и Jolt shapes. Векторные payload не включают allocator/container overhead. На Mac нет ни этих снимков, ни footprint/vmmap categories: принадлежность исходных ~575 МиБ malloc и путь к цели footprint пока не закрыты.
+Not fully calculated: dynamic pose/solver and NPC/INpc/inventory allocations, nested strings and maps, values/indices/bounds of VM, internal physics arrays and Jolt BVH/bodies, CPU driver memory and time/background buffers. PhysicMesh-the string counts only sub arrays registered by visual, without movers and Jolt shapes. Vector payload does not include allocator/container overhead. There are no Mac images or footprint/vmmap categories:  ~575 MiB malloc and the path to the footprint goal are not yet closed.
 
-## Анимация NPC: run / fly
+## Animation NPC: run / fly
 
-`streaming-flythrough`: n=5 для каждого сегмента, LA1 2.63 [1.71–5.27]. Переполнение профиля — 0 во всех 5. Стоимость NPC — сумма elapsed ns работников / число вызовов updateAnimation; frustum — консервативная сфера модели в текущей камере, без occlusion. Время проверки frustum и записи счётчиков исключено из интервала NPC, но входит в enclosing parallel_animation. Эта зона также включает melee contacts, interactive animations и logical-body sync, поэтому worker sum и wall не равны.
+`streaming-flythrough`: n=5 for each segment, LA1 2.63 [1.71–5.27]. Profile overflow – 0 in all 5.  NPC Cost – elapsed ns employee sum/number of calls updateAnimation; frustum — conservative model sphere in the current camera, without occlusion. Time of verification frustum and the recording of the counters is excluded from the interval NPCbut enters enclosing parallel_animation. This zone also includes melee contacts, interactive animations and logical-body sync,  worker sum and wall are not equal to.
 
-| Сегмент | Кадров с анимацией на запуск | parallel_animation p50, мс | p99, мс |
+| Segment | Launch animation footage | parallel_animation p50, ms | p99, ms |
 |---|---|---|---|
 | run | 10125 [10065–10181] | 5.065 [5.030–5.078] | 5.831 [5.668–5.890] |
 | fly | 2483 [2459–2495] | 5.062 [5.028–5.092] | 5.697 [5.675–5.891] |
 
-n=5 на каждую строку; та же LA1, разброс между средними отдельных запусков. in/out означает только frustum.
+n=5 line-by-line;  LA1, the difference between the averages of individual launches. in/out signifies frustum.
 
-| Сегмент | Tier | Frustum | NPC на анимируемый кадр | мкс / вызов NPC |
+| Segment | Tier | Frustum | NPC cartoon | μm/call NPC |
 |---|---|---|---|---|
 | run | full | in | 76.72 [76.55–76.82] | 13.786 [13.565–13.919] |
 | run | full | out | 260.44 [260.34–260.73] | 13.284 [13.100–13.319] |
@@ -204,9 +204,9 @@ n=5 на каждую строку; та же LA1, разброс между с�
 | fly | simplified | in | 469.90 [468.93–470.23] | 11.880 [11.658–12.073] |
 | fly | simplified | out | 233.93 [233.16–234.99] | 11.289 [11.042–11.478] |
 
-ProcessPolicy (n=5 и та же LA1); полный совместный разрез tier × policy × frustum сохранён в `animation.csv`.
+ProcessPolicy (n=5 same LA1); complete joint section tier × policy × frustum is stored in `animation.csv`.
 
-| Сегмент | Policy | NPC на кадр | мкс / вызов |
+| Segment | Policy | NPC framed | μm/call |
 |---|---|---|---|
 | run | player | 1.00 [1.00–1.00] | 26.773 [26.152–27.382] |
 | run | normal | 11.78 [11.39–11.89] | 34.390 [34.009–35.648] |
@@ -217,88 +217,88 @@ ProcessPolicy (n=5 и та же LA1); полный совместный разр
 | fly | far | 33.50 [33.27–33.82] | 17.189 [17.118–17.559] |
 | fly | far2 | 1007.92 [1007.61–1008.31] | 11.796 [11.573–11.983] |
 
-## Working-8 на Ryzen
+## Working-8 on Ryzen
 
-Working-8 на Ryzen: n=1; LA1 4.30 [4.30–4.30], один запуск, spread не оценивается; cold derived. Геометрия/материалы отличаются от orig, поэтому разность одного working-8 и медианы orig не объявляется эффектом набора.
+Working-8 on Ryzen: n=1; LA1 4.30 [4.30–4.30], one launch, spread not evaluated; cold derived. Geometry/materials are different from orig, so the difference between one working-8 and the median orig is not declared a set effect.
 
-| Load, с | STARTUP, мс | View, мс | Physics, мс | Waynet index, мс | Первый present, мс |
+| Load, with | STARTUP, ms | View, ms | Physics, ms | Waynet index, ms | First present, ms |
 |---|---|---|---|---|---|
 | 7.26 | 1974 | 1671 | 818 | 806 | 1673.1 |
 
 ## Mac / Metal
 
-Допуск пользователя от 2026-11-03 — LA1 ≤8; до каждой игры требуется пустой `pgrep -fl Gothic2Notr`. Контрольных снимков 121, длительность 3616 с; LA1 99.83 [22.34–390.76]. Единая для всех точек проверка допуска выполнялась каждые 30 с. Процессы не останавливались. Данные: `mac-windows-la8.csv`.
+User's admission from 2026-11-03 — LA1 ≤8; before each game, an empty one is required `pgrep -fl Gothic2Notr`.  121 control images, duration of 3616 s; LA1 99.83 [22.34–390.76]. A single tolerance check was performed every 30 s each point. The processes didn't stop. Data: `mac-windows-la8.csv`.
 
-| Точка | n | Значение / spread |
+| Point | n | Value / spread |
 |---|---|---|
-| Cold / warm load и STARTUP | 0 | — |
-| Первый / второй Metal старт: present, newLibrary, PSO | 0 | — |
-| Serial malloc / footprint / владельцы | 0 | — |
+| Cold / warm load and STARTUP | 0 | — |
+| First/second Metal start: present, newLibrary, PSO | 0 | — |
+| Serial malloc / footprint / proprietorship | 0 | — |
 | Warm footprint / vmmap categories | 0 | — |
 | Run / fly: tier × policy × frustum | 0 | — |
-| Working-8 (есть на диске) | 0 | — |
+| Working-8 (disk) | 0 | — |
 
-За час не было допуска LA1 ≤8 с пустым pgrep. Игры этой серии не запускались; n=0 означает отсутствие измерения, медиан и spread, а не нулевую стоимость.
+There was no LA1 ≤8 with an empty one hour pgrep. The games in this series were not launched; n=0 means no measurement, median and spread, not zero cost.
 
-## Проверки и нестабильный запуск
+## Tests and unstable launch
 
-- Mac `Gothic2Notr`: обычная сборка и отдельный бинарник FRAME_PROFILE + APP_CADENCE — exit 0; обычный бинарник восстановлен для load, профильный оставлен для run/fly.
-- `python3 scripts/check.py run`: 104 server + 6 scripts = 110 passed, exit 0. Проверены новые поля, старые журналы, отсутствие memory deltas в par и сохранение post-load меток в сегменте.
-- Ryzen `REMOTE_ENV=GOTHIC_DIR=/home/kaifaty/gothic-ai/game ~/.codex/checks/gothic/engine-targets.sh . gothic-worldbase-contract` (отдельный Mac build, `MAC_BUILD=0`): target passed, exit 0.
-- `SCENARIO=load_rewind scripts/ryzen.sh e2e`: повтор после нового разбиения — 4 checks, 0 failed, exit 0, 46 с стенда; строк loadprobe в game.log — 0. Первый запуск этой проверки дал timeout (107 с, ~0.98 FPS при ожидании 30 игровых секунд); один повтор без изменения кода прошёл. Он исключён из провалов задачи по правилу о временном сбое. Сохранённые логи — `checks/followup-e2e-{failed,passed}/` под общим NAS-корнем.
-- Mac preflight: 121 контрольный снимок за 3616 с, exit 75 (разрешённый пропуск без игры); LA1 во всех снимках выше 8. `footprint` и `vmmap --summary` доступны: команды прошли на собственном вспомогательном процессе, но это не игровая точка.
-- Окончательная Ryzen серия: 15/15 load probes, 5/5 run/fly, 1/1 working-8 и дополнительные 5/5 placed-items warm завершились exit 0. Полной e2e-регрессии не было.
+- Mac `Gothic2Notr`: conventional assembly and separate binary FRAME_PROFILE + APP_CADENCE — exit 0; conventional binary is restored for load, profile is left for run/fly.
+- `python3 scripts/check.py run`: 104 server + 6 scripts = 110 passed, exit 0. New fields, old logs, lack of memory deltas in par and post-load tags in the segment.
+- Ryzen `REMOTE_ENV=GOTHIC_DIR=/home/kaifaty/gothic-ai/game ~/.codex/checks/gothic/engine-targets.sh . gothic-worldbase-contract` (separate Mac build, `MAC_BUILD=0`): target passed, exit 0.
+- `SCENARIO=load_rewind scripts/ryzen.sh e2e`: repeat after a new partition - 4 checks, 0 failed, exit 0, 46 from the test environment; line loadprobe in game.log — 0. The first run of this test gave timeout (107 c, ~0.98 FPS while waiting for 30 game seconds); one repeat without changing the code. It's excluded from the failures of the temporary failure rule problem. Save Logs – `checks/followup-e2e-{failed,passed}/` under the common NAS root.
+- Mac preflight: 121 control shot for 3616 s, exit 75 (allowed pass without playing); LA1 in all the shots above 8. `footprint`  `vmmap --summary` is available: teams have passed on their own support process, but this is not a play point.
+- Final Ryzen series 15/15 load probes, 5/5 run/fly, 1/1 working-8 and additional 5/5 placed-items warm completed exit 0. There was no complete e2e regression.
 
-Один предшествующий cold (`raw/release-1-cold`) завершился streaming wait timeout: 271 кадр за 74 с, exit 1, LA1=3,23 (n=1, spread нет). Один повтор без изменения кода на столь же пустом derived (`raw/final-1-cold`) прошёл за 26 с, exit 0, LA1=2,85 (n=1); он входит в зачётные 5 cold. Первый отказ исключён как нестабильный по правилу задачи. Причина низкой кадровой частоты не установлена и здесь не исправлялась.
+One previous cold (`raw/release-1-cold`) completed the streaming wait timeout: 271 frame per 74 s, exit 1, LA1=3,23 (n=1, spread no). One repeat without changing the code on the same empty derived (`raw/final-1-cold`) passed after 26 s a single replay, exit 0, LA1=2,85 (n=1); he's in the graduation 5 cold. First refusal ruled out as unstable by the rule of the task. The reason for the low staff frequency has not been established and has not been corrected here.
 
-## Данные
+## Data
 
-Рядом: [baseline.csv](baseline.csv) (15 исходных orig + 5 placed-items warm + 1 working-8), [placed-items.csv](placed-items.csv) (65 строк подразбивки), [animation.csv](animation.csv) (160 совместных групп), [pipeline-fresh-pair.csv](pipeline-fresh-pair.csv), [cache-files.csv](cache-files.csv), [mac-cache-inventory.csv](mac-cache-inventory.csv), [mac-quiet-windows.csv](mac-quiet-windows.csv) (ранний порог 4), [mac-windows-la8.csv](mac-windows-la8.csv) (новый час наблюдения с порогом 8). Нулевые counts означают отсутствие вызовов, пустая стоимость группы — отсутствие NPC samples, пустое поле старого журнала — отсутствие измерения.
+Nearby [baseline.csv](baseline.csv) (15 of the original orig + 5 placed-items warm + 1 working-8), [placed-items.csv](placed-items.csv) (65 of the subdivision strings) [animation.csv](animation.csv) (160 joint groups), [pipeline-fresh-pair.csv](pipeline-fresh-pair.csv), [cache-files.csv](cache-files.csv), [mac-cache-inventory.csv](mac-cache-inventory.csv), [mac-quiet-windows.csv](mac-quiet-windows.csv) (Early 4), [mac-windows-la8.csv](mac-windows-la8.csv) (New Threshold Watch Hour 8). Zero counts means no calls, empty group cost - no NPC samples, empty field of old magazine - no measurement.
 
-Сырые пути (текст):
+Raw tracks (text):
 
-- `/mnt/shared/gothic-ai/stream-baseline/raw/final-{1..5}-{cold,warm,serial}/game.log` — все строки зонда, рядом events/metrics и параметры стенда;
-- `/mnt/shared/gothic-ai/stream-baseline/raw/animation-{1..5}/frameprofile.csv` — каждое кадровое измерение, включая joint n/ns;
-- `/mnt/shared/gothic-ai/stream-baseline/animation-frame-means.csv` — производные mean costs каждого кадра;
+- `/mnt/shared/gothic-ai/stream-baseline/raw/final-{1..5}-{cold,warm,serial}/game.log` — all lines of the probe, next to events/metrics and test bench parameters;
+- `/mnt/shared/gothic-ai/stream-baseline/raw/animation-{1..5}/frameprofile.csv` — each personnel measurement, including joint n/ns;
+- `/mnt/shared/gothic-ai/stream-baseline/animation-frame-means.csv` —  mean costs derivatives of each frame;
 - `/mnt/shared/gothic-ai/stream-baseline/raw/working-8/game.log`;
-- `/mnt/shared/gothic-ai/stream-baseline/raw/placed-split-{1..5}/game.log` — дополнительная warm-серия с подразбивкой placed items;
-- `/mnt/shared/gothic-ai/stream-baseline/raw/baseline-1-{cold,warm}/game.log` — первая пара после сборки графического зонда;
-- `/mnt/shared/gothic-ai/stream-baseline/tables/mac-windows-la8.csv` — журнал допуска Mac;
-- `/mnt/shared/gothic-ai/stream-baseline/tables/` — копия небольших CSV и этого отчёта. Диагностические незачётные серии остаются в raw с другими именами.
+- `/mnt/shared/gothic-ai/stream-baseline/raw/placed-split-{1..5}/game.log` — additional warm series with subdivision placed items;
+- `/mnt/shared/gothic-ai/stream-baseline/raw/baseline-1-{cold,warm}/game.log` — first pair after assembling a graphic probe;
+- `/mnt/shared/gothic-ai/stream-baseline/tables/mac-windows-la8.csv` — logbook Mac;
+- `/mnt/shared/gothic-ai/stream-baseline/tables/` — A copy of the small CSV and this report. Diagnostic non-credit series remain in raw with other names.
 
-## Где искать выигрыш
+## Where to find a win
 
-Каждая перспектива ниже — **предположение по измерениям**, не проверенный выигрыш. Ryzen n=5 и LA1 — в соответствующих таблицах. Mac использует только новые запуски с LA1 ≤8; отсутствие допуска не заменяется старыми шумными числами.
+Each prospect is below – **measurement-assessment**, untested win. Ryzen n=5 and LA1 in the respective tables. Mac it only uses new launches with LA1 ≤8; the absence of tolerance is not replaced by old noisy numbers.
 
-| Приоритет / бюджет | Ryzen | Mac / Metal | Предположение |
+| Priority/budget | Ryzen | Mac / Metal | Assumption |
 |---|---|---|---|
-| 1. Старт NPC | VM 931.8 [921.7–939.9] + расстановка 629.0 [623.0–635.4] мс | VM — (n=0); placement — (n=0) | Сначала исследовать VM и расстановку: ленивая загрузка ресурсов не снимает весь STARTUP. |
-| 2. Placed items | 848.6 [844.7–871.8] мс: census 586.0 [580.3–593.2], подготовка 253.4 [250.4–267.5] | Стадия — (n=0) мс; внутреннее разбиение — только Ryzen | Основной бюджет — census/подготовка, а не добавление native body с обвязкой (3.1 [2.9–3.3] мс). |
-| 3. Кэши / пайплайны | Cold−warm load 1.44 [1.28–1.97] с; graphics post-load 1207.1 [1202.3–1215.6] мс | Cold−warm — (n=0); present — (n=0) мс; render PSO post-load — (n=0) мс | Сохранение производных кэшей важно для сравнения; pipeline cache может ускорить первый кадр. Post-load время не входит в цель load ≤4 с. |
-| 4. Ландшафт / память | View 335 [300–379] мс; animation 55.16 и Vob blocks 49.85 МиБ | View — (n=0) мс; владельцы и footprint — в Mac-таблице | Отложенные материалы — кандидат по времени; footprint нужно ранжировать по allocator/VM categories, не по GPU и malloc в отдельности. |
-| 5. Анимация кадра | Run parallel p50 5.065 [5.030–5.078] мс; Full in 13.786 [13.565–13.919], Simplified in 11.918 [11.680–11.967] мкс/NPC | Run/fly — в Mac-таблице; при n=0 стоимость неизвестна | LOD может сократить работу вне frustum, но worker sum и wall parallel_animation не равны; это бюджет кадра, не load/footprint. |
+| 1. Start NPC | VM 931.8 [921.7–939.9] + placement 629.0 [623.0–635.4] ms | VM — (n=0); placement — (n=0) | First, explore VM and placement: lazy resource loading doesn’t take all of it away STARTUP. |
+| 2. Placed items | 848.6 [844.7–871.8] MS census 586.0 [580.3–593.2]preparation 253.4 [250.4–267.5] | Stage-- (n=0) ms; squabbling within Ryzen | The basic budget is census/training not adding native body with bandage (3.1 [2.9–3.3] ms). |
+| 3. Cache/pipeline | Cold−warm load 1.44 [1.28–1.97] with; graphics post-load 1207.1 [1202.3–1215.6] ms | Cold−warm — (n=0); present — (n=0) ms; render PSO post-load — (n=0) ms | Preserving derivative caches is important for comparison; pipeline cache can speed up the first frame. Post-load time is not included in the objective load ≤4 s |
+| 4. Landscape/memory | View 335 [300–379] ms; animation 55.16 and Vob blocks 49.85 MiB | View — (n=0) ms; owners and footprint in the Mac Table | Postponed materials - candidate for time; footprint you should rank for allocator/VM categories, not GPU and malloc separately. |
+| 5. Animation of the frame | Run parallel p50 5.065 [5.030–5.078] ms; Full in 13.786 [13.565–13.919], Simplified in 11.918 [11.680–11.967] µs/NPC | Run/fly —  Mac table; with n=0 cost unknown | LOD may reduce the work outside frustumbut worker sum and wall parallel_animation equal; it's a frame budget, not load/footprint. |
 
-CPU payload startup-моделей 6.89 [6.89–6.89] МиБ и всего animation cache 55.16 [55.16–55.16] МиБ не являются обещанной экономией Mac footprint. На Ryzen разность malloc/payload 454.75 [454.72–454.85] МиБ остаётся неразобранной и не равна точной сумме неизвестных владельцев. Ограничения логического тела 6д остаются в силе. Никаких оптимизаций из исследования этот PR не включает.
+CPU payload startup-model 6.89 [6.89–6.89] MiB and all animation cache 55.16 [55.16–55.16] MBS are not promised savings Mac footprint. On Ryzen difference malloc/payload 454.75 [454.72–454.85] MIB stays undisassembled and not equal to the exact amount of unknown owners. Limitations of the logical body 6e remain in force. No optimizations from the study are included in this PR.
 
-Открыто: игровые числа Mac и его allocator categories после появления допуска LA1 ≤8; дальнейшая атрибуция CPU/driver/Jolt allocations.
+Open: Mac and its allocator categories play numbers after admission LA1 ≤8; further attribution CPU/driver/Jolt allocations.
 
-## Кэш переписи (строка 2)
+## Census cache (line 2)
 
-Итог переписи расставленных предметов вынесен в производный кэш: на Ryzen стадия placed items **847,9 [843,4–862,3] → 273,3 [270,5–277,2] мс**, load **6,38 → 5,78 с** (n=5, off → warm). Ключ, сверка, сейв и Mac — в [census-cache.md](census-cache.md).
+The result of the census of placed items is made in a derivative cache at Ryzen stage placed items **847,9 [843,4–862,3] → 273,3 [270,5–277,2] ms**, load **6,38 → 5,78 with** (n=5, off → warm). Key, reconciliation, save and Mac - in [census-cache.md](census-cache.md).
 
-## Кэш пайплайнов
+## Cash piplins
 
-Пункт 2 таблицы исследования сделан, подробности и все запуски — в [pipeline-cache.md](pipeline-cache.md). Ryzen, `orig:NEWWORLD:par`, тёплые производные кэши мира, n=5 на условие, медиана [мин–макс]:
+Item 2 of the study table is done, details and all launches are in [pipeline-cache.md](pipeline-cache.md). Ryzen, `orig:NEWWORLD:par`, the warm derivatives of the world's caches n=5 on condition, median [min-max]:
 
 | | Off | Cold | Warm |
 |---|---|---|---|
-| Первый present после load, мс | 1193.6 [1135.1–1213.6] | 1211.7 [1202.6–1226.6] | 149.3 [148.1–153.0] |
-| Load, с | 6.45 [6.38–6.85] | 6.45 [6.35–6.87] | 5.23 [5.05–5.53] |
-| Graphics за 10 с после load, мс (50 шт.) | 1218.6 [1205.0–1236.5] | 1234.7 [1226.1–1249.5] | 62.5 [60.8–63.0] |
-| Compute до конца load, мс (97 шт.) | 2703.5 [2681.2–2734.4] | 2700.5 [2693.7–2783.7] | 175.2 [170.5–179.2] |
+| First present after load, MS | 1193.6 [1135.1–1213.6] | 1211.7 [1202.6–1226.6] | 149.3 [148.1–153.0] |
+| Load, with | 6.45 [6.38–6.85] | 6.45 [6.35–6.87] | 5.23 [5.05–5.53] |
+| Graphics  10 after load, ms (50 pc.) | 1218.6 [1205.0–1236.5] | 1234.7 [1226.1–1249.5] | 62.5 [60.8–63.0] |
+| Compute end of load, ms (97 pc.) | 2703.5 [2681.2–2734.4] | 2700.5 [2693.7–2783.7] | 175.2 [170.5–179.2] |
 
-Load сокращается потому, что загрузка мира ждёт фоновую компиляцию compute-шейдеров. На Mac при тёплом системном кэше Metal пайплайны и так стоят десятки миллисекунд; главная статья там — перевод SPIR-V → MSL, ~0,3 с на старт. Архив его не снимает.
+Load the world loading is reduced because the background compilation of compute shaders is waiting for the world to load. On Mac with a warm Metal system cache, piplins and so are tens of milliseconds; main article there translation SPIR-V → MSL, ~0,3 from start to start. The archive doesn't take it down.
 
-## LOD анимации вне кадра (строка 1, часть 1)
+## LOD animations outside the frame (line 1, part 1)
 
-NPC вне frustum и тени решают позу раз в 4 кадра; отложено ~344 NPC на кадр. Ryzen 5+5: `parallel_animation` mean run 5,14 → 4,63 мс, p99 кадра run 15,49 → 14,37 мс, fly 16,12 → 15,49 мс. Сутки без окна совпали с off полностью. Замеры, читатели позы и вид — в [anim-lod.md](anim-lod.md).
+NPC outside frustum and shadow solve pose once in 4 frame; delayed ~344 NPC per frame. Ryzen 5+5: `parallel_animation` mean run 5,14 → 4,63 ms, p99 frame run 15,49 → 14,37 ms fly 16,12 → 15,49 ms. The day without a window coincided with the whole off. Measurements, readers of postures and view - in [anim-lod.md](anim-lod.md).

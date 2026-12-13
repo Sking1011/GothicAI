@@ -1,163 +1,163 @@
-# Равновесие зверей по размеру — 2026-11-01
+# Balance of animals in size — 2026-11-01
 
-Вторая половина шага 4 [переноса боёвки NRFTW](../../Боёвка%20No%20Rest%20for%20the%20Wicked%20на%20рельсах%20Готики.md). Первая часть: `bd78d042c`, затем подготовка снеппера `8b9cfbfc9`; продолжение с ударами зверей по человеку: `ced707111`. Цель — проверить механику, без матрицы дуэлей и настройки баланса.
+Second half of the step 4 [carry-over NRFTW](../../Боёвка%20No%20Rest%20for%20the%20Wicked%20на%20рельсах%20Готики.md). First part: `bd78d042c`, then preparation of the snapper `8b9cfbfc9`; continuation punched man-made: `ced707111`. The goal is to test the mechanics, without the duel matrix and balance settings.
 
-`[GAME] melee_beast_poise=1` действует при `melee_posture=1` и `melee_stagger=1`. Зверь — `isMonster()` без активного оружия. Итоговая `physicsMass()` определяет класс: <55 кг мелкий, [55, 300) средний, ≥300 огромный. Мелкий сохраняет прежнее вздрагивание. Средний и огромный сохраняют начатую атаку целиком. Полная шкала мелкого и среднего обнуляется и оглушает стоя на 1500 мс; удар человека по оглушённому получает ×1,5. Огромный шкалу не копит. Нокдауна зверей нет. Удары зверей также копят шкалу человеку и герою по массе атакующего: подробности и проверка продолжения ниже. Выносливость не менялась. Вид оглушения остаётся Claude; в `meleeStunLook` добавлен только ранний выход для не-людей.
+`[GAME] melee_beast_poise=1` it is effective at `melee_posture=1` and `melee_stagger=1`. The Beast is `isMonster()` without active weapons. Final `physicsMass()` defines the class <55 small [55, 300) medium, ≥300 huge. The small one retains the former flinch. The medium and the huge keep the attack started completely. The full scale of small and medium is zeroed and stunned standing at 1500 ms; the man's blow on the stunned gets ×1,5. A huge scale doesn't hoard. No animals knockdown. Beast strikes also accumulate a scale for the person and hero by the mass of the attacker: details and verification of the continuation below. Endurance hasn't changed. The kind of stunning remains Claude;  `meleeStunLook` adds only early output for non-humans.
 
-## Массы
+## Masses
 
-Список получен из установленного G2NR DAT (74 648 символов, 216 инстансов с предками `MST_DEFAULT`, дополнительно StoneGuardian) и ссылок на MDS в `_work/Data/Anims`: 39 базовых MDS. `Skeleton::name()` сохраняет имя загруженного MDS; наложения используют базовую модель. В каталоге также есть семейный вариант `Dragon_Rock` без прямой ссылки инстанса. Имена сравниваются без учёта регистра.
+The list is derived from the G2NR DAT (74 648 characters installed 216 instances with `MST_DEFAULT`, additionally StoneGuardian) and references to MDS in `_work/Data/Anims`: 39 basic MDS. `Skeleton::name()` retains the name of the downloaded MDS; the base model is used by the base model. The catalog also has a family version of `Dragon_Rock` without a direct link to the instance. Names are compared without registering.
 
-Таблица действует без флага и меняет также массу трупов. Это базовые кг и классы при единичном масштабе: существующий множитель объёма `absdet(scale)` применяется после таблицы и может изменить класс.
+The table operates without a flag and also changes the mass of corpses. These are base kgs and classes at unit scale: the existing `absdet(scale)` volume multiplier is applied after the table and can change the class.
 
-| Модель | Кг | Класс | Было, кг |
+| Model | Kg | Class class | It was, kg |
 |---|---:|---|---:|
-| Alligator | 250 | средний | 75 |
-| Blattcrawler | 80 | средний | 75 |
-| Bloodfly | 5 | мелкий | 75 |
-| Crawler | 120 | средний | 75 |
-| Demon | 200 | средний | 75 |
-| Draconian | 100 | средний | 75 |
-| Dragon | 2000 | огромный | 75 |
-| DragonSnapper | 120 | средний | 90 |
-| FireShadow | 250 | средний | 75 |
-| Giant_Bug | 5 | мелкий | 75 |
-| Giant_Rat | 10 | мелкий | 75 |
-| Gobbo | 18 | мелкий | 18 |
-| Golem | 500 | огромный | 75 |
-| Harpie | 40 | мелкий | 75 |
-| HumanS (скелеты с наложениями) | 75 | средний | 75 |
-| Irrlicht | 1 | мелкий | 75 |
-| Keiler | 100 | средний | 75 |
-| Lurker | 80 | средний | 80 |
-| Meatbug | 0,5 | мелкий | 75 |
-| Molerat | 30 | мелкий | 30 |
-| Orc | 150 | средний | 150 |
-| Razor | 75 | средний | 75 |
-| Scavenger | 45 | мелкий | 45 |
-| ScavengerGL | 45 | мелкий | 45 |
-| Shadow | 250 | средний | 75 |
-| Sheep | 50 | мелкий | 75 |
-| Snapper | 90 | средний | 90 |
-| StoneGuardian | 500 | огромный | 75 |
-| StonePuma | 80 | средний | 75 |
-| SwampDrone | 10 | мелкий | 75 |
-| SwampGolem | 500 | огромный | 75 |
-| SwampRat | 15 | мелкий | 75 |
-| SwampZombie | 75 | средний | 75 |
-| Swampshark | 300 | огромный | 75 |
-| Swarm | 1 | мелкий | 75 |
-| Troll | 600 | огромный | 600 |
-| Waran | 80 | средний | 75 |
-| Wolf | 40 | мелкий | 40 |
-| Zombie | 75 | средний | 75 |
-| Dragon_Rock (семейный вариант) | 2000 | огромный | 75 |
+| Alligator | 250 | middle-class | 75 |
+| Blattcrawler | 80 | middle-class | 75 |
+| Bloodfly | 5 | petty | 75 |
+| Crawler | 120 | middle-class | 75 |
+| Demon | 200 | middle-class | 75 |
+| Draconian | 100 | middle-class | 75 |
+| Dragon | 2000 | huge | 75 |
+| DragonSnapper | 120 | middle-class | 90 |
+| FireShadow | 250 | middle-class | 75 |
+| Giant_Bug | 5 | petty | 75 |
+| Giant_Rat | 10 | petty | 75 |
+| Gobbo | 18 | petty | 18 |
+| Golem | 500 | huge | 75 |
+| Harpie | 40 | petty | 75 |
+| HumanS (superimposed) | 75 | middle-class | 75 |
+| Irrlicht | 1 | petty | 75 |
+| Keiler | 100 | middle-class | 75 |
+| Lurker | 80 | middle-class | 80 |
+| Meatbug | 0,5 | petty | 75 |
+| Molerat | 30 | petty | 30 |
+| Orc | 150 | middle-class | 150 |
+| Razor | 75 | middle-class | 75 |
+| Scavenger | 45 | petty | 45 |
+| ScavengerGL | 45 | petty | 45 |
+| Shadow | 250 | middle-class | 75 |
+| Sheep | 50 | petty | 75 |
+| Snapper | 90 | middle-class | 90 |
+| StoneGuardian | 500 | huge | 75 |
+| StonePuma | 80 | middle-class | 75 |
+| SwampDrone | 10 | petty | 75 |
+| SwampGolem | 500 | huge | 75 |
+| SwampRat | 15 | petty | 75 |
+| SwampZombie | 75 | middle-class | 75 |
+| Swampshark | 300 | huge | 75 |
+| Swarm | 1 | petty | 75 |
+| Troll | 600 | huge | 600 |
+| Waran | 80 | middle-class | 75 |
+| Wolf | 40 | petty | 40 |
+| Zombie | 75 | middle-class | 75 |
+| Dragon_Rock (family-style) | 2000 | huge | 75 |
 
-Наложения `Firewaran`, `Orcbiter`, `Golem_Firegolem` и `Golem_Icegolem` используют соответственно Waran (80), Scavenger (45) и Golem (500). Для прямого имени Orcbiter также исправлено прежнее совпадение с Orc (150 → 45); масса реального Scavenger-скелета Orcbiter остаётся 45. Сохранены прежние алиасы Warg (60), Skeleton (45) и ShadowBeast (250), которые не являются отдельными базовыми MDS этого списка.
+Overlays `Firewaran`, `Orcbiter`, `Golem_Firegolem` and `Golem_Icegolem` use Waran (80), Scavenger (45) and Golem (500). For the direct name Orcbiter also corrected the previous match with the Orc (150 → 45); mass Scavenger-skeleton Orcbiter remains 45. Previous Warg (60), Skeleton (45) and ShadowBeast (250), which are not separate basic MDS list.
 
-Изменились 26 базовых моделей: Alligator, Blattcrawler, Bloodfly, Crawler, Demon, Draconian, Dragon, DragonSnapper, FireShadow, Giant_Bug, Giant_Rat, Golem, Harpie, Irrlicht, Keiler, Meatbug, Shadow, Sheep, StoneGuardian, StonePuma, SwampDrone, SwampGolem, SwampRat, Swampshark, Swarm, Waran; также Dragon_Rock и наложения изменённых семейств. Вооружённым оркам и скелетам новые правила равновесия не применяются.
+ 26 basic models have changed: Alligator, Blattcrawler, Bloodfly, Crawler, Demon, Draconian, Dragon, DragonSnapper, FireShadow, Giant_Bug, Giant_Rat, Golem, Harpie, Irrlicht, Keiler, Meatbug, Shadow, Sheep, StoneGuardian, StonePuma, SwampDrone, SwampGolem, SwampRat, Swampshark, Swarm, Waran;  Dragon_Rock and Altered Families. Armed Orcs and Skeletons No New Rules of Balance.
 
-Значения из брифа сохранены точно. Остальные — игровые оценки по животному сопоставимого корпуса, без подбора по исходам боя: аллигатор 250; варан 80; кабан/свинья 80–120 для Keiler/Crawler/Blattcrawler; горилла 200 для Demon; человек 75–100 для Zombie/Draconian; носорог 2000 для Dragon; страус 120 для DragonSnapper; кассуар 40 для Harpie; гусь/лебедь 5–10 для Bloodfly/SwampDrone; небольшая черепаха 5 для Giant_Bug; крупный грызун 10–15 для Giant_Rat/SwampRat; рак 0,5 для Meatbug; овца 50; пума 80; тюлень 300 для Swampshark. Лёгкие Irrlicht/Swarm получили 1 кг по небольшой птице; каменные и огненные семейные варианты наследуют массу базового зверя/голема. Ориентиры: Smithsonian — [комодский варан](https://www.nationalzoo.si.edu/animals/komodo-dragon), [горилла](https://www.nationalzoo.si.edu/animals/western-lowland-gorilla), [аллигатор](https://nationalzoo.si.edu/animals/american-alligator), [дикобраз](https://www.nationalzoo.si.edu/animals/north-american-porcupine).
+The values from the brief are kept exactly. The rest - game scores on the animal of a comparable body, without selection according to the results of the battle: alligator 250; dragon 80;  80–120 pig/boar for the Keiler/Crawler/Blattcrawler; gorilla 200 for Demon;  75–100 man for Zombie/Draconian; rhino 2000 for Dragon; ostrich 120 for DragonSnapper; cashier 40 for Harpie; goose/swan 5–10 for Bloodfly/SwampDrone; turtle 5 for Giant_Bug; rodent 10–15 for Giant_Rat/SwampRat; cancer 0,5 for Meatbug; sheep 50; kou 80; seal 300 for Swampshark.  Irrlicht/Swarm lungs received 1 kg over small bird; stone and fire family variants inherit the mass of the base beast/golem. Guidelines: Smithsonian — [komodo dragon](https://www.nationalzoo.si.edu/animals/komodo-dragon), [gorilla](https://www.nationalzoo.si.edu/animals/western-lowland-gorilla), [alligator](https://nationalzoo.si.edu/animals/american-alligator), [porcupine](https://www.nationalzoo.si.edu/animals/north-american-porcupine).
 
-## Проверки первой части
+## Checks of the first part
 
-- `cmake --build OpenGothic/build --target gothic-physics-contract` — exit 0; `OpenGothic/build/opengothic/gothic-physics-contract` — exit 0, `Physics contracts passed`, первая попытка. В существующий контракт добавлены границы 54,9 / 55 / 299,9 / 300, запрет накопления огромным, Shadow 250 и Golem 500 без учёта регистра.
-- `CMAKE_BUILD_PARALLEL_LEVEL=6 scripts/build-engine.sh` — exit 0, первая сборка.
+- `cmake --build OpenGothic/build --target gothic-physics-contract` — exit 0; `OpenGothic/build/opengothic/gothic-physics-contract` — exit 0, `Physics contracts passed`, first attempt. The existing contract has been added to the 54,9 / 55 / 299,9 / 300, prohibition of accumulation of huge, Shadow 250 and Golem 500 without register.
+- `CMAKE_BUILD_PARALLEL_LEVEL=6 scripts/build-engine.sh` — exit 0, first-assembly.
 - `bash -n scripts/bench.sh scripts/ryzen.sh`, `git diff --check` — exit 0.
-- Один и тот же `scripts/bench/melee-beast-poise.bench`, Mac, ON/OFF — оба exit 0, ошибок команд 0. По 3 сегмента, 481 записанный кадр (101 + 249 + 131), 40 попаданий человека по зверям. Журналы локальные, не включены в git: [ON](../../../.bench/beast-poise-on-ready/) и [OFF](../../../.bench/beast-poise-off-ready/).
+-  `scripts/bench/melee-beast-poise.bench`, Mac, ON/OFF – both exit 0, team errors 0. By 3 segment, 481 recorded frame (101 + 249 + 131), 40 human hits on animals. Local Journals, not included in git: [ON](../../../.bench/beast-poise-on-ready/) and [OFF](../../../.bench/beast-poise-off-ready/).
 
 ```sh
 BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 MELEE_POSTURE=1 MELEE_STAGGER=1 \
   MELEE_BEAST_POISE=1 OPENGOTHIC_BODY_TRACE=1 \
   scripts/bench.sh melee-beast-poise "$PWD/.bench/beast-poise-on-ready"
-# Повтор той же команды с MELEE_BEAST_POISE=0 и каталогом beast-poise-off-ready.
+# Repeat the same command with MELEE_BEAST_POISE=0 catalogue beast-poise-off-ready.
 ```
 
-| Измерение | ON | OFF |
+| Measurement | ON | OFF |
 |---|---:|---:|
-| Время процесса игры | 20 с | 19 с |
-| События / `body_combat` | 2871 / 2723 | 2924 / 2769 |
-| Волк: попадания (16 `strike` + 1 настоящий 1H) | 17 | 17 |
-| Волк: `T_STUMBLEB` после `strike` | 16/16 | 16/16 |
-| Волк: `stun_start posture` от шкалы | 1 | 0 |
-| Волк: попадания с `stun_bonus=1.5` | 13 | 0 |
-| Волк: настоящий контакт клинка, урон / `stun_bonus` | 8 / 1,5 | 5 / 1 |
-| Снеппер: попадания человека | 7 | 7 |
-| Снеппер: `super_armor`, `size_class=medium` | 6 | 0 |
-| Снеппер: прямой `stun ... posture` | 1 × 1500 мс | отказ |
-| Снеппер: решения native FAI | 10 | 15 |
-| Укусы снеппера, суммарный урон герою | 3 / 180 HP | 5 / 300 HP |
-| Тролль: попадания / максимальная шкала | 16 / 0 | 16 / не ведётся |
-| Тролль: `stun_start`, прямой `stun ... posture` | 0 / отказ | 0 / отказ |
-| Нокдауны зверей | 0 | 0 |
+| Time of the game | 20 s | 19 s |
+| Events / `body_combat` | 2871 / 2723 | 2924 / 2769 |
+| Wolf: hits (16 `strike` + 1 real 1H) | 17 | 17 |
+| Wolf: `T_STUMBLEB` after `strike` | 16/16 | 16/16 |
+| Wolf: `stun_start posture` from scale | 1 | 0 |
+| Wolf: hits from `stun_bonus=1.5` | 13 | 0 |
+| Wolf: Real contact blade, damage / `stun_bonus` | 8 / 1,5 | 5 / 1 |
+| Snapper: human hits | 7 | 7 |
+| Snapper: `super_armor`, `size_class=medium` | 6 | 0 |
+| Snapper: straight `stun ... posture` | 1 × 1500 ms | refusal |
+| Snapper: Solutions native FAI | 10 | 15 |
+| Snapper bites, total damage to the hero | 3 / 180 HP | 5 / 300 HP |
+| Troll: hits / maximum scale | 16 / 0 | 16 / no-fly |
+| Troll: `stun_start`, straight `stun ... posture` | 0 / refusal | 0 / refusal |
+| Knockdowns of animals | 0 | 0 |
 
-Все времена далее — `t_game` в мс. Волк: шкала 0 → 27,832 → 55,664 → 83,496 → 0, оглушение 1901–3401 (ровно 1500), последующие попадания внутри окна сохраняют шкалу 0. `melee-posture.jsonl`: 40 `hit` и 1 `stagger`, у каждого события зверя есть `target_kind="beast"` и `size_class`; флагов нокдауна 0. При OFF событий шкалы зверей нет.
+All times further - `t_game` in MS. Wolf: 0 → 27,832 → 55,664 → 83,496 → 0,  1901–3401 stunning (exactly 1500), the subsequent hits inside the window keep the scale 0. `melee-posture.jsonl`: 40 `hit`  1 `stagger`, each event of the beast has a `target_kind="beast"` and `size_class`; knockdown 0. There is no scale of animals in OFF events.
 
-Снеппер начал родной `S_FISTATTACK` через `do_attack` в 6267 в обоих режимах. При ON шесть попаданий в 6401–6901 сохранили эту анимацию и очередь; первый укус в 6601 снял 60 HP. Шкала выросла до 74,219. При OFF первое попадание в 6401 заменило ту же атаку на `T_STUMBLEB`; укус этой атаки не дошёл до героя, следующая атака началась в 7067 и попала в 7401.
+Snapper started native `S_FISTATTACK` via `do_attack` in 6267 in both modes. At ON, six hits in 6401–6901 saved that animation and queue; first bite in 6601 removed 60 HP. The scale has grown to 74,219. In OFF, the first hit on 6401 replaced the same attack with a new one `T_STUMBLEB`; the bite of this attack did not reach the hero, the next attack began in 7067 and hit the hero 7401.
 
-Прямое оглушение снеппера ON: 8401–9901 (1500 мс), дополнительный удар в 8501 имеет бонус 1,5 и шкалу 0. Внутри окна начатых атак и попаданий снеппера 0; 44 последующих шага движения до конца оглушения используют `WaitMove`. После конца native бой продолжился: укусы в 10267 и 12834, первый через 366 мс. В OFF прямое оглушение отказано, укусы в 7401, 8401, 9501, 10501 и 13067. Это смоук механики, не оценка баланса.
+Direct stun ON: 8401–9901 (1500 ms), extra kick in 8501 has a 1,5 bonus and scale 0. Inside the window of launched attacks and hits of a snapper 0; 44 the next step of the movement until the end of the stunning is used `WaitMove`. After the end of native, the fight continued: bites in 10267 and 12834, first via 366 ms. OFF direct stunning is denied, bites in 7401, 8401, 9501, 10501 and 13067. It's a mechanical smock, not a balance score.
 
-## Подготовка стенда
+## Preparation of the test bench
 
-Два предварительных ON-прогона (`.bench/beast-poise-on`, `.bench/beast-poise-on-native`) завершились exit 0, но не проверяли укус: в каждом 0 решений FAI и 0 укусов. В первом принудительный `ani` запускался с `BS_STAND`; во втором смене состояния мешал `AI_REMOVEWEAPON`, оставленный `ZS_ATTACK_END` человеческой команды `fight`. Снеппер с Fist не может завершить эту команду, и `ZS_MM_ATTACK` оставался `waiting_for_state`. Причина разобрана по DAT и очереди, код игры не менялся. Итоговый стенд после задания цели дважды очищает остаток через `freeze`, запускает `ZS_MM_ATTACK` и снимает внешний контроль. Валидная подготовка подтверждена `native_choice`, `do_attack`, `S_FISTATTACK` и реальным уроном в обоих итоговых прогонах. Эти два прогона относятся к отладке подготовки, не к попыткам механики при верной подготовке.
+Two preliminary ON runs (`.bench/beast-poise-on`, `.bench/beast-poise-on-native`) were completed by exit 0, but not checked for bite: in each 0 solution, FAI and 0 bites. In the first forced `ani` was launched with `BS_STAND`; in the second state change interfered with `AI_REMOVEWEAPON` left by the human team's `ZS_ATTACK_END`  `fight`. Snapper with Fist can't complete this command and `ZS_MM_ATTACK` stayed `waiting_for_state`. The reason is disassembled by DAT and queue, the game code has not changed. The final test bench after the goal setting clears the remainder twice through `freeze`, starts `ZS_MM_ATTACK` and removes external control. Valid preparation confirmed by `native_choice`, `do_attack`, `S_FISTATTACK` and real damage in both final runs. These two runs are about debugging preparation, not about trying to make mechanics with proper preparation.
 
-## Удары зверей по человеку — продолжение
+## The impact of animals on man - continuation
 
-За тем же флагом `melee_beast_poise` попавший удар безоружного зверя по человеку получает импульс `min(60, 0,1 × physicsMass() × 5)` Н·с по горизонтали от зверя к цели. `MeleeImpact::beastImpulse` даёт волку 40 кг 20 Н·с, снепперу 90 кг 45 Н·с, мракорису 250 кг 60 Н·с. В `beastSkillThresholdScale` сторона атакующего равна 1; остаются прежние талант цели, доспех и масса человека. При таланте цели 0 множитель 0,96, поэтому для цели 75 кг 60 Н·с дают 52,0833 шкалы (≥40), а 45 Н·с — 39,0625 (<40).
+Behind the same flag `melee_beast_poise`, an unarmed beast hitting a person receives an impulse `min(60, 0,1 × physicsMass() × 5)` N·s horizontally from the beast to the target. `MeleeImpact::beastImpulse` gives the wolf 40 kg 20 N·s snapper 90 kg 45 N·s, darkoris 250 kg 60 N·s. In `beastSkillThresholdScale`, the attacker's side is equal to the 1; the former talent of the purpose, armor and mass of man remain. With the talent of the goal 0 multiplier 0,96, therefore, for the purpose 75 kg 60 N·s give the 52,0833 scale (≥40), and 45 N·s — 39,0625 (<40).
 
-Полная шкала оглушает человека на 1500 мс. Укусы по оглушённому получают ×1,5; только прибавка ≥40 делает укус тяжёлым и роняет цель с причиной `heavy_on_staggered`, `heavy=posture`. Двуручное оружие и вертикальная скорость к укусу не применяются. Удары с типом `FLY` проходят прежний бросок, не накапливая шкалу; безоружного зверя по-прежнему нельзя блокировать. Старый `Npc::meleeImpulse` оставлен для прежней реакции тела; новый вектор используется внутри `applyMeleePosture`. Бой людей между собой, парирование, выносливость, вооружённые орки/скелеты и P30 не менялись.
+Full scale stuns man on 1500 ms. Bite on the stunned get ×1,5; only an increase of ≥40 makes the bite heavy and drops the target with the cause `heavy_on_staggered`, `heavy=posture`. Two-handed weapons and vertical speed are not applied to the bite.  `FLY` strikes pass the previous throw without accumulating the scale; unarmed animals cannot be blocked. Old `Npc::meleeImpulse` left for previous body reaction; the new vector is used internally `applyMeleePosture`. Fighting people among themselves, parrying, endurance, armed orcs / skeletons and P30 unchanged.
 
-Повторные проверки текущей реализации:
+Re-checking of current implementation:
 
-- `CMAKE_BUILD_PARALLEL_LEVEL=6 cmake --build OpenGothic/build --target gothic-physics-contract` и `OpenGothic/build/opengothic/gothic-physics-contract` — exit 0 с первой попытки. Добавлены три значения импульса, нейтральный множитель для таланта цели 0/100 и граница тяжёлого укуса 60/45 Н·с.
-- `CMAKE_BUILD_PARALLEL_LEVEL=6 scripts/build-engine.sh` — exit 0 с первой попытки.
-- Тот же локальный стенд дополнен сегментом `beast-hits-human` (г). ON и OFF — exit 0 с первой попытки, ошибок команд 0. По 4 сегмента и 791 записанному кадру: прежние 481 + новый сегмент 310. Журналы локальные: [ON](../../../.bench/beast-bite-on/) и [OFF](../../../.bench/beast-bite-off/).
+- `CMAKE_BUILD_PARALLEL_LEVEL=6 cmake --build OpenGothic/build --target gothic-physics-contract`  `OpenGothic/build/opengothic/gothic-physics-contract` — exit 0 on first attempt. Added three pulse values, neutral multiplier for the talent of the target 0/100 and the boundary of the severe bite 60/45 N·s.
+- `CMAKE_BUILD_PARALLEL_LEVEL=6 scripts/build-engine.sh` — exit 0 first-time.
+- The same local test bench is supplemented by the `beast-hits-human` (segment g). ON and OFF – exit 0 on first try, team errors 0.  4 segment and 791 recorded frame: the former 481 + new segment 310. Local Journals: [ON](../../../.bench/beast-bite-on/) and [OFF](../../../.bench/beast-bite-off/).
 
 ```sh
 BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 MELEE_POSTURE=1 MELEE_STAGGER=1 \
   MELEE_BEAST_POISE=1 OPENGOTHIC_BODY_TRACE=1 \
   scripts/bench.sh melee-beast-poise "$PWD/.bench/beast-bite-on"
-# Повтор с MELEE_BEAST_POISE=0 и каталогом beast-bite-off.
+# Repeat MELEE_BEAST_POISE=0 catalogue beast-bite-off.
 ```
 
-Перед новым сегментом окружение очищено, прежнее оглушение и четырёхсекундное ограничение шкалы пережданы (8 с), герой разоружён и получает 100000 HP. Волк играет родной `ZS_MM_ATTACK`/`fight_tactic`: два настоящих укуса, затем десять `strike player WOLF` для заполнения шкалы через тот же путь урона. Следом `strike player SHADOWBEAST` проверяет тяжёлый укус внутри оглушения. Сила и талант атакующего не подбирались; герой сохраняет свои параметры. Фактические множители цели из журнала: талант 1,032, доспех 1,0.
+Before the new segment, the environment is cleared, the previous stunning and four-second limit of the scale are waited out (8 s), the hero is disarmed and receives the 100000 HP. The wolf plays his native `ZS_MM_ATTACK`/`fight_tactic`Two real bites, then ten `strike player WOLF` filling the scale through the same damage path.  `strike player SHADOWBEAST` checks for a heavy bite inside the stunner. The strength and talent of the attacker were not selected; the hero keeps his parameters. Actual target multipliers from the magazine: 1,032 talent, armor 1,0.
 
-| Измерение | ON | OFF |
+| Measurement | ON | OFF |
 |---|---:|---:|
-| Время процесса игры целиком | 45 с | 42 с |
-| События / `body_combat` целиком | 4548 / 4264 | 4923 / 4632 |
-| Новый сегмент: события / `body_combat` | 1557 / 1474 | 1879 / 1796 |
-| Волк: настоящие укусы + `strike` | 2 + 10 | 2 + 10 |
-| Волк: импульс | 20 Н·с | шкала не ведётся |
-| Волк: `stun_start posture` у героя | 1, на 7-м попадании | 0 |
-| Волк: попадания с `stun_bonus=1.5` | 5 | 0 |
-| Волк: суммарный урон в сегменте | 435 HP | 360 HP |
-| Мракорис: попадания / импульс | 1 / 60 Н·с | 1 / шкала не ведётся |
-| Мракорис: урон / `stun_bonus` | 225 HP / 1,5 | 150 HP / 1 |
-| Нокдаун героя `heavy_on_staggered`, `heavy=posture` | 1 | 0 |
-| HP героя после укусов | 99340 | 99490 |
-| Герой: смерть / бессознательное состояние | 0 / 0 | 0 / 0 |
+| Time of the whole game | 45 s | 42 s |
+| Events / `body_combat` in its entirety | 4548 / 4264 | 4923 / 4632 |
+| New segment: developments / `body_combat` | 1557 / 1474 | 1879 / 1796 |
+| Wolf: real bites + `strike` | 2 + 10 | 2 + 10 |
+| Wolf: momentum | 20 Nh | scale not maintained |
+| Wolf: `stun_start posture` in the hero | 1,  7 hit | 0 |
+| Wolf: hits from `stun_bonus=1.5` | 5 | 0 |
+| Wolf: Total damage in the segment | 435 HP | 360 HP |
+| Mrakoris: hits/impulse | 1 / 60 Nh | 1 / scale not maintained |
+| Mrakoris: Damage / `stun_bonus` | 225 HP / 1,5 | 150 HP / 1 |
+| Knockdown hero `heavy_on_staggered`, `heavy=posture` | 1 | 0 |
+| HP post-bite | 99340 | 99490 |
+| Hero: Death/Unconsciousness | 0 / 0 | 0 / 0 |
 
-Два настоящих укуса волка в обоих режимах пришлись на `t_game=28267` и `29134`, анимация `S_FISTATTACK`, по 30 HP. При ON семь попаданий дали шкалу 0 → 16,14987 → 32,29974 → 48,44962 → 64,59949 → 80,74936 → 96,89923 → 0. Оглушение началось в 29667 с `reason=posture`, атакующий WOLF, длительность 1500 мс. Пять последующих укусов волка внутри оглушения имеют бонус 1,5 и оставляют шкалу 0.
+Two real wolf bites in both modes occurred on `t_game=28267` and `29134`, animation `S_FISTATTACK`, and the following are the two 30 HP. At ON, seven hits gave the scale 0 → 16,14987 → 32,29974 → 48,44962 → 64,59949 → 80,74936 → 96,89923 → 0. Stunning started in 29667 s `reason=posture` attacking WOLF, duration 1500 ms. Five subsequent wolf bites inside the stunner have a 1,5 bonus and leave the scale 0.
 
-Мракорис попал в 29901, через 234 мс после начала оглушения. Журнал: `attacker_kind=beast`, `beast_mass=250`, `size_class=medium`, импульс 59,999996 Н·с, `knockdown=true`; отдельное событие нокдауна имеет `cause=heavy_on_staggered`, `heavy=posture`. `stun_end` получил `reason=knockdown`. `knockdown_health` сохраняет 99340 → 99340 HP, `unconscious=false`: сам нокдаун здоровья не снимает. Подъём начался в 31734 через 1833 мс (`forced=false`), завершился в 35167; длительность подъёма 3433 мс, возврата NPC к якорю нет.
+Mrakoris hit 29901, via 234 ms after start of stunning. Journal: `attacker_kind=beast`, `beast_mass=250`, `size_class=medium`, 59,999996 pulse N·s, `knockdown=true`; A separate knockdown event has `cause=heavy_on_staggered`, `heavy=posture`. `stun_end` got `reason=knockdown`. `knockdown_health` retain 99340 → 99340 HP, `unconscious=false`: knockdown of health does not remove. The climb started in 31734 via 1833 ms (`forced=false`), concluded in 35167; duration of 3433 ms rise, no NPC return to anchor.
 
-В ON весь прогон содержит 56 `hit` шкалы: 40 ударов человека по зверям и 16 звериных по герою (3 снеппера в прежнем сегменте и 13 в новом). Все 16 звериных попаданий имеют `attacker_kind=beast`, `beast_mass` и класс атакующего; 40/90/250 кг дают 20/45/60 Н·с. В OFF `melee-posture.jsonl` не создаётся: при том же составе попаданий шкала от зверей не растёт, оглушений и нокдаунов нет. В прежних сегментах ON сохранены оглушение волка, шесть `super_armor` снеппера и нулевая шкала тролля.
+The entire run contains 56 `hit` scale: 40 human strikes on animals  16 of the animal by hero (3 of the snapper in the former segment and 13 in the new one). All right 16 brute-force `attacker_kind=beast`, `beast_mass` and attacking class; 40/90/250 kg give 20/45/60 N·s. In OFF `melee-posture.jsonl` is not created: with the same composition of hits scale from animals does not grow, stuns and knockdowns are not. In the previous segments of ON retained stun wolf, six `super_armor` snapper and zero scale troll.
 
-Дополнительных подготовительных прогонов в продолжении не потребовалось. Матрица дуэлей не запускалась; числа баланса не подбирались.
+Additional preparatory runs were not required in the continuation. The duel matrix didn't start; balance sheet numbers are not selected.
 
-## Вид оглушения зверя
+## The sight of stunning
 
-Сделан на собственных анимациях зверя, в два такта, как у людей (`Npc::meleeStunLook`, `tickMeleeStunLook`). Первый такт — `T_STUMBLEB`, растянутый примерно до 700 мс (скорость = длина / 700, не ниже 0,5); голова и корпус уступают от удара через `Flinch`. Второй — `T_STUMBLE` до конца оглушения со скоростью по остатку времени.
+Made on the beast's own animations, in two strokes, like humans (`Npc::meleeStunLook`, `tickMeleeStunLook`). First bar `T_STUMBLEB`, stretched to about 700 ms (speed = length/ 700no lower 0,5); head and body give way from impact through `Flinch`. The second is `T_STUMBLE` to the end of the stunning at the rate of the rest of time.
 
-Своё отшатывание назад зверь не прерывает (`canInterrupt` ложно, а `interrupt()` слой `BS_STUMBLE` не снимает). Первая версия ставила второй такт ровно на 700 мс: запуск отказывал, и зверь стоял в боевой стойке. Теперь второй такт пробует стартовать каждый тик и начинается, как только первый доиграл.
+The beast does not interrupt its recoiling (`canInterrupt` is false, and `interrupt()` does not remove the `BS_STUMBLE` layer). The first version put the second bar exactly on 700 ms: the launch refused, and the beast stood in a battle stand. Now the second bar tries to start each tick and begins as soon as the first has finished playing.
 
-Стенд [`melee-beast-stun-look`](../../../scripts/bench/melee-beast-stun-look.bench), Mac:
+Test setup [`melee-beast-stun-look`](../../../scripts/bench/melee-beast-stun-look.bench), Mac:
 
-| Зверь | Первый такт | Второй такт | Сдвиг от героя, см (макс. назад → конец) |
+| Beast | First bar | Second bar | The shift from hero, (see max. back → end) |
 |---|---|---|---|
-| Волк | `T_STUMBLEB` 600 мс × 0,86 = 700 | `T_STUMBLE` 840 мс × 1,0 | +134 → −81 |
-| Снеппер | `T_STUMBLEB` 640 мс × 0,91 = 700 | `T_STUMBLE` 640 мс × 0,84 | +110 → −87 |
-| Мракорис | `T_STUMBLEB` 640 мс × 0,91 = 700 | `T_STUMBLE` 640 мс × 0,83 | +70 → −8 |
+| Wolf | `T_STUMBLEB` 600 ms × 0,86 = 700 | `T_STUMBLE` 840 ms × 1,0 | +134 → −81 |
+| Snapper | `T_STUMBLEB` 640 ms × 0,91 = 700 | `T_STUMBLE` 640 ms × 0,84 | +110 → −87 |
+| Mrakoris | `T_STUMBLEB` 640 ms × 0,91 = 700 | `T_STUMBLE` 640 ms × 0,83 | +70 → −8 |
 
-На кадрах зверь дёргается назад, голова и корпус от удара. Со второго такта он клюёт вперёд головой к земле, к 900 мс снеппер почти падает мордой вниз. Оглушение кончается примерно в метре от атакующего, открытым под удар. Сцена стоит в тени дерева, кадры тёмные; камера `cam two` у мракориса на первом и последнем кадре заходит за зверя.
+In the footage, the beast twitches back, head and body from impact. From the second bar, he pecks his head first to the ground, to 900 ms, the snapper almost falls down his face. Stunning ends about a meter from the attacker, exposed to attack. The scene stands in the shade of a tree, the footage is dark;  `cam two` camera at the dark color on the first and last frame comes for the beast.

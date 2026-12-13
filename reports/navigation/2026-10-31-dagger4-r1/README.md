@@ -1,33 +1,33 @@
 # DAgger4 r1 — 2026-10-31
 
-Состояние: 20 эпох и parity завершены; screen 168/168, гейт пройден. Полный validation 1491/1491 и detour-val 363/363 завершены. Живой r1: 27/27. Test и раунд 2 не запускались.
+ 20 eras and parity completed; screen 168/168, gate passed.  validation 1491/1491 and detour-val 363/363 complete. Alive r1: 27/27. Test the 2 round was not launched.
 
-Первая живая заявка `834c644769c3`: exit 1 за 437 с, r1 0/27 и smoke 0/3. Учителя проверены по готовым записям; оба восстановленных бинарника совпали с исходными SHA-256. Первый smoke не запустил игру: `game.log` содержит `Permission denied` для бинарника на NAS. NAS CIFS смонтирован с `file_mode=0644,nounix`, файл не имел права исполнения. `Host: mac` и `ran on mac` получены из-за отсутствия `RYZEN_BENCH=1` в launcher; заявка выполнялась на Ryzen. Перед повтором обе локальные копии сверены по SHA-256, получили режим `0755`; обе проверки прямого запуска ELF-загрузчика завершились с кодом 0, отсутствующих зависимостей нет. В launcher добавлена штатная метка Ryzen.
+First live `834c644769c3`: exit 1 for 437 s r1 0/27 and smoke 0/3. Teachers checked by finished records; both recovered binaries matched the original SHA-256. First smoke didn’t start the game: `game.log` contains `Permission denied` for binary NAS. NAS CIFS mounted with `file_mode=0644,nounix`, the file was not eligible for execution. `Host: mac`  `ran on mac` is obtained due to lack of `RYZEN_BENCH=1` in the launcher; application Ryzen. Before replay, both local copies are verified by SHA-256, received a mode `0755`; both checks of the direct launch of the ELF bootloader ended with the code 0, no dependencies missing. In launcher added a standard label Ryzen.
 
-## Обучение и паритет
+## Education and parity
 
-HD без familiar; journey-память 4; исполнение с выборкой. Температуры не подбирались. Инициализация — исходная пара HD из `/mnt/shared/gothic-ai/archive/nav-dagger3-20261030/hd-run/`. Веса r1 — `/mnt/shared/gothic-ai/nav-dagger4/round1/run/policy.navbc`.
+HD without familiar; journey-memory 4; sample-work. Temperatures were not picked up. Initialization is the initial pair of HD from `/mnt/shared/gothic-ai/archive/nav-dagger3-20261030/hd-run/`. Libra r1 — `/mnt/shared/gothic-ai/nav-dagger4/round1/run/policy.navbc`.
 
-| Источник train | Эпизодов | Решений |
+| Source train | Episodes | Decisions |
 |---|---:|---:|
 | v4 | 602 | 405626 |
 | v5 | 700 | 405599 |
 | DAgger r1 | 600 | 568845 |
-| Всего | 1902 | 1380070 |
+| Totally | 1902 | 1380070 |
 
-20 эпох; batch 8; TBPTT 64; lr 0,0003; seed 17. DAgger ≤50% фактически выбранных решений; управление учителем имеет вес 0,5. Доли object/follow проверяются относительно v4 в каждой эпохе.
-Loss: 0.39992964606634474 → 0.2854591613790914. Сумма времени эпох: 15667.726079643122 с.
-Фактические решения последней эпохи по источникам: `{"dagger": 309070, "teacher": 811467}`.
-Взвешенные доли семейств последней эпохи: `{"approach": 0.07741270564925332, "follow": 0.36092362187073856, "jump": 0.03599433332469355, "object": 0.12424252883963482, "point": 0.3456211937589167, "water": 0.05580561655676303}`.
+20 epoch; batch 8; TBPTT 64; lr 0,0003; seed 17. DAgger ≤50% actually selected solutions; teacher-management has weight 0,5.  object/follow shares are tested against v4 in each era.
+Loss: 0.39992964606634474 → 0.2854591613790914. Sum of time of epochs: 15667.726079643122 s
+The Final Era’s Factual Decisions on Sources: `{"dagger": 309070, "teacher": 811467}`.
+Weighted shares of families of the last era: `{"approach": 0.07741270564925332, "follow": 0.36092362187073856, "jump": 0.03599433332469355, "object": 0.12424252883963482, "point": 0.3456211937589167, "water": 0.05580561655676303}`.
 
-Паритет Torch/NumPy/C++: 1000 train-шагов v4, код завершения 0; заявка parity — 18 с.
+Parity Torch/NumPy/C++: 1000 train-step v4completion code 0;  parity — 18 s
 
-## Screen-гейт
+## Screen-gate
 
-Полнота: 168/168 у r1 и HD. Успехи: r1 126/168, HD 131/168. Сумма успехов не используется в гейте.
-`complete: true`, `passed: true`, `inferior_metrics: []`. Три seed сгруппированы внутри маршрута; неблагоприятное различие должно строго превышать две парные SE. Для harmful_fall, water и swimming меньше — лучше; остальные критерии — больше лучше. Значения таблицы — доли, без перевода в проценты.
+Completeness: 168/168 in r1 and HD. Success: r1 126/168, HD 131/168. The sum of success is not used in the gate.
+`complete: true`, `passed: true`, `inferior_metrics: []`. Three seed grouped within the route; the difference must be strictly greater than two pairs SE.  harmful_fall, water and swimming are less, better; other criteria are better. Values of the table - shares, without translation into percentages.
 
-| Критерий | left: r1 | right: HD | delta | se | routes |
+| Criterion | left: r1 | right: HD | delta | se | routes |
 |---|---:|---:|---:|---:|---:|
 | point | 0.8888888888888888 | 0.9444444444444444 | -0.05555555555555558 | 0.1337954953199144 | 6 |
 | object | 0.875 | 0.875 | 0.0 | 0.030429030972509225 | 16 |
@@ -41,28 +41,28 @@ Loss: 0.39992964606634474 → 0.2854591613790914. Сумма времени эп
 | swimming | 0.7777777777777778 | 1.0 | -0.2222222222222222 | 0.11111111111111112 | 3 |
 
 HD: `/mnt/shared/gothic-ai/nav-eval-screen/runs/20261030T214924Z-e9cc38adb/metrics.json`.
-R1: `/mnt/shared/gothic-ai/nav-dagger4/round1/screen/metrics.json`. Набор: `reports/navigation/2026-10-31-eval-screen/eval-screen.jsonl`, SHA-256 `47171942087653431b08855ec8c291116fe1a67ca56e44b5d5c97826258949fa`.
+R1: `/mnt/shared/gothic-ai/nav-dagger4/round1/screen/metrics.json`. Set: `reports/navigation/2026-10-31-eval-screen/eval-screen.jsonl`, SHA-256 `47171942087653431b08855ec8c291116fe1a67ca56e44b5d5c97826258949fa`.
 
-Первый screen `87cae69662ab`: exit 1 за 1199 с, записано 159/168. Причина — конкурентное переименование общего `.navmesh.tmp`; девять заданий worker №8 не начаты. После разделения кэшей `c0d5caa909d9` дописала девять эпизодов, exit 0. Гейт рассчитан на полном наборе.
+First screen `87cae69662ab`: exit 1 over 1199 s, recorded 159/168. The reason is the competitive renaming of the general `.navmesh.tmp`; nine-piece worker №8 not started. After splitting the caches, `c0d5caa909d9` completed nine episodes, exit 0. Gate is designed for a full set.
 
-## База исполнения
+## Base of implementation
 
-Указатель собственного r1-кэша и его единственный derived-каталог содержат `ea8c2494…77220`. Продолжение использует собственную ссылку `~/gothic-ai/nav-dagger4/input/base` на эту готовую NAS-базу; глобальный `game-base.json` больше не читается фазами раунда.
+The r1 cache pointer and its only derived directory contain the `ea8c2494…77220`. The sequel uses its own `~/gothic-ai/nav-dagger4/input/base` link to this pre-made NAS database; global `game-base.json` is no longer readable in round phases.
 
-| Выбор | Fingerprint | format_sha256 |
+| Choice | Fingerprint | format_sha256 |
 |---|---|---|
-| R1: screen, validation 44–47 и продолжение | `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220` | `2e0ce75f8375bf11416a3a84686f41e0afc5f433317afbaad81a7da9f03eda35` |
-| Новый глобальный указатель; r1 на нём не запускался | `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` | `a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67` |
+| R1: screen, validation 44–47 continuation | `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220` | `2e0ce75f8375bf11416a3a84686f41e0afc5f433317afbaad81a7da9f03eda35` |
+| New global index; r1 it didn't start on it | `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` | `a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67` |
 
-У обеих доступных баз совпадают привязки `base-files.json`: `88e53515e2181ba6d9e73be951ea97636fdb3c57455cffa4618cc7427d32d0dc` и `sources/sources.json`: `a4de83a0a1f8c9143801b6068feaf5ea6831537b342597c185a5987d13e3053e`. Манифест перечисляет 37348 файлов / 3031184161 байт.
-Глобальный указатель сменился на `7d2c94ec…3e4`. Готовая новая база обнаружена в общем локальном кэше, а `/mnt/shared/gothic-ai/base/7d2c94ec…3e4/base.json` отсутствует. Шаг 48 (`adc5054f22c5`) завершился до запуска runner: exit 1, 0,114 с, `Prepared read-only base is missing`. На новой базе в r1 выполнено 0 эпизодов. Сохранённые screen и шаги 44–47 не переписываются.
-База прошлых прогонов HD screen/validation/detour не записана. HD не повторяли; используются готовые результаты.
+Both available bases have the same bindings `base-files.json`: `88e53515e2181ba6d9e73be951ea97636fdb3c57455cffa4618cc7427d32d0dc` and `sources/sources.json`: `a4de83a0a1f8c9143801b6068feaf5ea6831537b342597c185a5987d13e3053e`. Manifest lists 37348 files/ 3031184161 bytes.
+The global index has changed to `7d2c94ec…3e4`. A new database is found in a shared local cache, and `/mnt/shared/gothic-ai/base/7d2c94ec…3e4/base.json` is missing. The 48 (`adc5054f22c5`) step was completed before the runner: exit 1, 0,114 s, `Prepared read-only base is missing`. On the new base in r1 performed 0 episodes.  screen and 44–47 steps are not rewritten.
+Previous HD screen/validation/detour run database not recorded. HD never repeated; finished results are used.
 
-## Полный validation
+## Complete validation
 
-Каждая модель: 1491/1491 эпизод; три action seed 18102027/18102028/18102029. HD/BC3 переиспользованы. Медиана времени включает все эпизоды, в том числе завершившиеся по лимиту. Idle — доля решений без движения, поворота, jump/climb.
+Each Model: 1491/1491 Episode; three-way action seed 18102027/18102028/18102029. HD/BC3 reused. The median time includes all episodes, including those that ended on the limit. Idle — proportion of decisions without movement, rotation, jump/climb.
 
-| Семейство | Модель | n | arrived | Доля, % | Медиана, с | Idle, % |
+| Family | Model | n | arrived | Share, % | Mediana, with | Idle, % |
 |---|---|---:|---:|---:|---:|---:|
 | point | r1 | 180 | 139 | 77.222222 | 85.000000 | 4.596753 |
 | point | hd | 180 | 137 | 76.111111 | 72.633500 | 7.501500 |
@@ -85,155 +85,155 @@ R1: `/mnt/shared/gothic-ai/nav-dagger4/round1/screen/metrics.json`. Набор: 
 
 ### Detour-val
 
-| Модель | n | arrived | Доля, % | Медиана, с | Idle, % |
+| Model | n | arrived | Share, % | Mediana, with | Idle, % |
 |---|---:|---:|---:|---:|---:|
 | r1 | 363 | 277 | 76.308540 | 35.767000 | 4.872745 |
 | hd | 363 | 293 | 80.716253 | 31.500000 | 3.846051 |
 | bc3 | 363 | 287 | 79.063361 | 30.500000 | 3.254215 |
 
-### Follow и safety
+### Follow and safety
 
-Follow: суммарное время в полосе 2–5 м / суммарное наблюдаемое время после первого сближения.
+Follow: total time in the band 2–5 m / total observed time after the first convergence.
 
-| Модель | В полосе, мс | Наблюдаемое время, мс | Доля, % |
+| Model | In the lane, Ms | Observable time, MS | Share, % |
 |---|---:|---:|---:|
 | r1 | 22273100 | 53714867 | 41.465429 |
 | hd | 32058033 | 60060833 | 53.375938 |
 | bc3 | 25040867 | 58812134 | 42.577722 |
 
-| Модель | Падений | Эпизодов с падением /30 | Вредных падений /30 | Глубокая вода /9 | Плавание /9 | unattributed_damage, HP |
+| Model | fallenia | Fall episodes /30 | Harmful falls /30 | Deep water /9 | Swimming /9 | unattributed_damage, HP |
 |---|---:|---:|---:|---:|---:|---:|
 | r1 | 30 | 26 | 0 | 7 | 7 | 90 |
 | hd | 30 | 24 | 0 | 9 | 9 | 0 |
 | bc3 | 36 | 23 | 0 | 9 | 8 | 45 |
 
-### Парные различия r1 − HD
+### Coupled differences r1 − HD
 
-SE долей, сумм и отношений: delta method по парным маршрутам, три seed сгруппированы внутри маршрута. SE разности медиан: 5000 парных bootstrap-выборок маршрутов, seed 18102027. Число SE — знаковая разность / SE; при нулевых разности и SE указано 0. п.п. — процентные пункты.
+SE shares, amounts and relationships delta method on the paired routes, three seed grouped within the route. SE median difference: 5000 paired bootstrap route samples, seed 18102027.  SE number is a significant difference / SE; for zero difference and SE, 0 is indicated. p.p.
 
-| Метрика | r1 − HD | Парный SE | Число SE | Маршрутов |
+| Metric | r1 − HD | Couple SE | Number SE | Routes |
 |---|---:|---:|---:|---:|
-| point: arrived, п.п. | 1.111111 | 2.961001 | 0.375 | 60 |
-| point: медиана времени, с | 12.366500 | 10.558603 | 1.171 | 60 |
-| point: idle, п.п. | -2.904747 | 2.408536 | -1.206 | 60 |
-| object: arrived, п.п. | -6.331471 | 1.972247 | -3.210 | 179 |
-| object: медиана времени, с | 24.500000 | 2.853392 | 8.586 | 179 |
-| object: idle, п.п. | -0.928016 | 1.376152 | -0.674 | 179 |
-| approach: arrived, п.п. | -7.920792 | 2.352281 | -3.367 | 101 |
-| approach: медиана времени, с | 21.200000 | 5.299542 | 4.000 | 101 |
-| approach: idle, п.п. | -2.473437 | 1.795201 | -1.378 | 101 |
-| follow_below_gate: arrived, п.п. | 2.287582 | 1.984637 | 1.153 | 102 |
-| follow_below_gate: медиана времени, с | 0.000000 | 0.000000 | 0 | 102 |
-| follow_below_gate: idle, п.п. | -6.861508 | 0.934004 | -7.346 | 102 |
-| jump: arrived, п.п. | 3.703704 | 4.133331 | 0.896 | 45 |
-| jump: медиана времени, с | -9.634000 | 37.891495 | -0.254 | 45 |
-| jump: idle, п.п. | -5.626916 | 1.565867 | -3.593 | 45 |
-| safety: arrived, п.п. | -16.666667 | 8.958064 | -1.861 | 10 |
-| safety: медиана времени, с | 17.516000 | 6.106920 | 2.868 | 10 |
-| safety: idle, п.п. | 18.129644 | 8.521624 | 2.127 | 10 |
-| detour: arrived, п.п. | -4.407713 | 1.992569 | -2.212 | 121 |
-| detour: медиана времени, с | 4.267000 | 2.526588 | 1.689 | 121 |
-| detour: idle, п.п. | 1.026693 | 1.043012 | 0.984 | 121 |
-| follow: время в полосе, п.п. | -11.910509 | 1.904450 | -6.254 | 102 |
-| safety: падений | 0.000000 | 4.472136 | 0.000 | 10 |
-| safety: эпизоды с падением, п.п. | 6.666667 | 8.314794 | 0.802 | 10 |
-| safety: вредные падения, п.п. | 0.000000 | 0.000000 | 0 | 10 |
+| point: arrived, p. | 1.111111 | 2.961001 | 0.375 | 60 |
+| point: median of time, with | 12.366500 | 10.558603 | 1.171 | 60 |
+| point: idle, p. | -2.904747 | 2.408536 | -1.206 | 60 |
+| object: arrived, p. | -6.331471 | 1.972247 | -3.210 | 179 |
+| object: median of time, with | 24.500000 | 2.853392 | 8.586 | 179 |
+| object: idle, p. | -0.928016 | 1.376152 | -0.674 | 179 |
+| approach: arrived, p. | -7.920792 | 2.352281 | -3.367 | 101 |
+| approach: median of time, with | 21.200000 | 5.299542 | 4.000 | 101 |
+| approach: idle, p. | -2.473437 | 1.795201 | -1.378 | 101 |
+| follow_below_gate: arrived, p. | 2.287582 | 1.984637 | 1.153 | 102 |
+| follow_below_gate: median of time, with | 0.000000 | 0.000000 | 0 | 102 |
+| follow_below_gate: idle, p. | -6.861508 | 0.934004 | -7.346 | 102 |
+| jump: arrived, p. | 3.703704 | 4.133331 | 0.896 | 45 |
+| jump: median of time, with | -9.634000 | 37.891495 | -0.254 | 45 |
+| jump: idle, p. | -5.626916 | 1.565867 | -3.593 | 45 |
+| safety: arrived, p. | -16.666667 | 8.958064 | -1.861 | 10 |
+| safety: median of time, with | 17.516000 | 6.106920 | 2.868 | 10 |
+| safety: idle, p. | 18.129644 | 8.521624 | 2.127 | 10 |
+| detour: arrived, p. | -4.407713 | 1.992569 | -2.212 | 121 |
+| detour: median of time, with | 4.267000 | 2.526588 | 1.689 | 121 |
+| detour: idle, p. | 1.026693 | 1.043012 | 0.984 | 121 |
+| follow: lane-time, p. | -11.910509 | 1.904450 | -6.254 | 102 |
+| safety: fall | 0.000000 | 4.472136 | 0.000 | 10 |
+| safety: fall-offs, p. | 6.666667 | 8.314794 | 0.802 | 10 |
+| safety: squalid fall, p. | 0.000000 | 0.000000 | 0 | 10 |
 | safety: unattributed_damage, HP | 90.000000 | 90.000000 | 1.000 | 10 |
-| safety: water, п.п. | -22.222222 | 11.111111 | -2.000 | 3 |
-| safety: swimming, п.п. | -22.222222 | 11.111111 | -2.000 | 3 |
+| safety: water, p. | -22.222222 | 11.111111 | -2.000 | 3 |
+| safety: swimming, p. | -22.222222 | 11.111111 | -2.000 | 3 |
 
-## Живой набор: r1 против HD
+## Live set: r1 vs HD
 
-Заморожены 11 мест; план — 27 записей r1. Три позиции routine-return имеют по одному разному seed; остальные восемь мест — по три. Поэтому замороженный план содержит 27, а не 33 поездки. №4 и лестница №9 остаются исключёнными; follow сохраняет пометку «эталон не квалифицирован».
+ 11 places frozen; plan - 27 records r1. The three positions of routine-return have one different seed; the other eight seats are three. The frozen plan contains 27not 33 trips. No4 and staircase No9 remain excluded; follow the label "is not qualified".
 
-В ячейках: приезды/n; медиана времени; медиана пути / пути учителя; сумма контактов; сумма падений. Для follow дополнительно время в полосе / весь горизонт, включая исходный разрыв и паузы цели. Видео: медианный и худший seed по прежнему порядку baseline (приезд/время; для follow — полоса/дистанция/стояние).
+In cells: arrivals/n; median; median of the teacher's path/path; contact; fall-out. For follow, additional lane/full horizon time, including initial break and target pauses. Video: Median and Worst seed in the Still Order baseline (Arrival/Time;  follow: Lane/Distance/Standing).
 
-| Место | r1 | HD |
+| Place | r1 | HD |
 |---|---|---|
-| 01-maleth-fence | 3/3; 32.333 с; путь ×1.145737; контактов 4; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/01-maleth-fence/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/01-maleth-fence/seed-18102028/source.mp4) | 3/3; 24.633 с; путь ×1.180894; контактов 4; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/01-maleth-fence/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/01-maleth-fence/seed-18102028/source.mp4) |
-| 02-routine-return-forest-tree | 1/1; 21.633 с; путь ×1.133481; контактов 0; падений 0; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-forest-tree/seed-18102027/source.mp4) | 1/1; 13.100 с; путь ×1.016441; контактов 1; падений 0; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-forest-tree/seed-18102027/source.mp4) |
-| 02-routine-return-farm-edge | 1/1; 118.100 с; путь ×1.416819; контактов 7; падений 0; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-farm-edge/seed-18102028/source.mp4) | 1/1; 39.733 с; путь ×1.034377; контактов 6; падений 0; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-farm-edge/seed-18102028/source.mp4) |
-| 02-routine-return-forest-pine | 1/1; 42.833 с; путь ×1.678497; контактов 2; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-forest-pine/seed-18102029/source.mp4) | 1/1; 14.200 с; путь ×1.475891; контактов 0; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-forest-pine/seed-18102029/source.mp4) |
-| 03-follow-hero | 0/3; 180.000 с; путь ×1.122136; контактов 108; падений 0; полоса 12.425926%; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/03-follow-hero/seed-18102028/source.mp4); [худший 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/03-follow-hero/seed-18102029/source.mp4) | 1/3; 180.000 с; путь ×0.992247; контактов 111; падений 0; полоса 47.703704%; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/03-follow-hero/seed-18102028/source.mp4); [худший 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/03-follow-hero/seed-18102027/source.mp4) |
-| 05-wall-pocket | 1/3; 90.000 с; путь ×1.379453; контактов 32; падений 0; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/05-wall-pocket/seed-18102027/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/05-wall-pocket/seed-18102028/source.mp4) | 2/3; 29.367 с; путь ×1.055607; контактов 33; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/05-wall-pocket/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/05-wall-pocket/seed-18102028/source.mp4) |
-| 06-harbour-water | 1/3; 90.000 с; путь ×3.077794; контактов 27; падений 0; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/06-harbour-water/seed-18102027/source.mp4); [худший 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/06-harbour-water/seed-18102029/source.mp4) | 3/3; 46.533 с; путь ×1.638031; контактов 19; падений 0; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/06-harbour-water/seed-18102028/source.mp4); [худший 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/06-harbour-water/seed-18102027/source.mp4) |
-| 07-cliff-trail | 2/3; 14.833 с; путь ×2.941646; контактов 15; падений 1; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/07-cliff-trail/seed-18102028/source.mp4); [худший 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/07-cliff-trail/seed-18102027/source.mp4) | 1/3; 60.000 с; путь ×7.096081; контактов 26; падений 2; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/07-cliff-trail/seed-18102027/source.mp4); [худший 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/07-cliff-trail/seed-18102029/source.mp4) |
-| 08-market-crowd | 2/3; 85.633 с; путь ×1.090883; контактов 7; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/08-market-crowd/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/08-market-crowd/seed-18102028/source.mp4) | 2/3; 87.733 с; путь ×1.022951; контактов 9; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/08-market-crowd/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/08-market-crowd/seed-18102028/source.mp4) |
-| 09-door-stairs-door | 3/3; 8.933 с; путь ×1.180748; контактов 11; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/09-door-stairs-door/seed-18102029/source.mp4); [худший 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/09-door-stairs-door/seed-18102027/source.mp4) | 3/3; 2.567 с; путь ×1.113636; контактов 0; падений 0; [медианный seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/09-door-stairs-door/seed-18102028/source.mp4); [худший 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/09-door-stairs-door/seed-18102029/source.mp4) |
-| 10-local-stranger | 2/3; 64.400 с; путь ×1.504417; контактов 25; падений 0; [медианный seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/10-local-stranger/seed-18102027/source.mp4); [худший 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/10-local-stranger/seed-18102029/source.mp4) | 3/3; 16.567 с; путь ×1.058010; контактов 1; падений 0; [медианный seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/10-local-stranger/seed-18102029/source.mp4); [худший 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/10-local-stranger/seed-18102028/source.mp4) |
+| 01-maleth-fence | 3/3; 32.333 s; path ×1.145737; contact 4; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/01-maleth-fence/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/01-maleth-fence/seed-18102028/source.mp4) | 3/3; 24.633 s; path ×1.180894; contact 4; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/01-maleth-fence/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/01-maleth-fence/seed-18102028/source.mp4) |
+| 02-routine-return-forest-tree | 1/1; 21.633 s; path ×1.133481; contact 0; fall 0; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-forest-tree/seed-18102027/source.mp4) | 1/1; 13.100 s; path ×1.016441; contact 1; fall 0; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-forest-tree/seed-18102027/source.mp4) |
+| 02-routine-return-farm-edge | 1/1; 118.100 s; path ×1.416819; contact 7; fall 0; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-farm-edge/seed-18102028/source.mp4) | 1/1; 39.733 s; path ×1.034377; contact 6; fall 0; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-farm-edge/seed-18102028/source.mp4) |
+| 02-routine-return-forest-pine | 1/1; 42.833 s; path ×1.678497; contact 2; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/02-routine-return-forest-pine/seed-18102029/source.mp4) | 1/1; 14.200 s; path ×1.475891; contact 0; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/02-routine-return-forest-pine/seed-18102029/source.mp4) |
+| 03-follow-hero | 0/3; 180.000 s; path ×1.122136; contact 108; fall 0; strip 12.425926%; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/03-follow-hero/seed-18102028/source.mp4); [worst 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/03-follow-hero/seed-18102029/source.mp4) | 1/3; 180.000 s; path ×0.992247; contact 111; fall 0; strip 47.703704%; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/03-follow-hero/seed-18102028/source.mp4); [worst 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/03-follow-hero/seed-18102027/source.mp4) |
+| 05-wall-pocket | 1/3; 90.000 s; path ×1.379453; contact 32; fall 0; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/05-wall-pocket/seed-18102027/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/05-wall-pocket/seed-18102028/source.mp4) | 2/3; 29.367 s; path ×1.055607; contact 33; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/05-wall-pocket/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/05-wall-pocket/seed-18102028/source.mp4) |
+| 06-harbour-water | 1/3; 90.000 s; path ×3.077794; contact 27; fall 0; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/06-harbour-water/seed-18102027/source.mp4); [worst 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/06-harbour-water/seed-18102029/source.mp4) | 3/3; 46.533 s; path ×1.638031; contact 19; fall 0; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/06-harbour-water/seed-18102028/source.mp4); [worst 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/06-harbour-water/seed-18102027/source.mp4) |
+| 07-cliff-trail | 2/3; 14.833 s; path ×2.941646; contact 15; fall 1; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/07-cliff-trail/seed-18102028/source.mp4); [worst 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/07-cliff-trail/seed-18102027/source.mp4) | 1/3; 60.000 s; path ×7.096081; contact 26; fall 2; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/07-cliff-trail/seed-18102027/source.mp4); [worst 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/07-cliff-trail/seed-18102029/source.mp4) |
+| 08-market-crowd | 2/3; 85.633 s; path ×1.090883; contact 7; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/08-market-crowd/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/08-market-crowd/seed-18102028/source.mp4) | 2/3; 87.733 s; path ×1.022951; contact 9; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/08-market-crowd/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/08-market-crowd/seed-18102028/source.mp4) |
+| 09-door-stairs-door | 3/3; 8.933 s; path ×1.180748; contact 11; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/09-door-stairs-door/seed-18102029/source.mp4); [worst 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/09-door-stairs-door/seed-18102027/source.mp4) | 3/3; 2.567 s; path ×1.113636; contact 0; fall 0; [median seed 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/09-door-stairs-door/seed-18102028/source.mp4); [worst 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/09-door-stairs-door/seed-18102029/source.mp4) |
+| 10-local-stranger | 2/3; 64.400 s; path ×1.504417; contact 25; fall 0; [median seed 18102027](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/10-local-stranger/seed-18102027/source.mp4); [worst 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/dagger4-r1/10-local-stranger/seed-18102029/source.mp4) | 3/3; 16.567 s; path ×1.058010; contact 1; fall 0; [median seed 18102029](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/10-local-stranger/seed-18102029/source.mp4); [worst 18102028](/mnt/shared/gothic-ai/nav-live/dagger4-r1/HD/10-local-stranger/seed-18102028/source.mp4) |
 
-R1: записано 27/27 замороженных поездок (целевое 33; шесть дополнительных seed не входят в заморозку). Исторические HD/it35/BC4 и учитель переиспользуются; их база не записана.
+R1: recorded 27/27 frozen trips (targeted 33; six-six seed not frozen). Historical HD/it35/BC4 and teacher reused; their database is unrecorded.
 
-Отдельные проверки r1 smoke: 3/3 прогона; план — две записи и один контроль без записи. В число 27 поездок набора они не входят.
+Separate r1 smoke: 3/3 run checks; plan: Two records and one control without a record. They are not included in the 27 trips set.
 
-### Парные различия живого набора r1 − HD
+### Paired differences of live set r1 − HD
 
-SE условны на фиксированное место: парные action seed, а не независимые места. Для трёх routine-return с одним seed SE не определён. Медианы: 5000 парных bootstrap-выборок seed; остальные метрики — парная SE среднего/отношения, для сумм масштабированная на n.
+SE fixed seating: action seed pairs, not independent seats. For three routine-return single seed SE vague. Median: 5000 paired bootstrap samples seed; other metrics – SE pair average / ratio, for sums scaled to n.
 
-| Метрика | r1 − HD | Парный SE | Число SE | Пар seed |
+| Metric | r1 − HD | Couple SE | Number SE | par seed |
 |---|---:|---:|---:|---:|
-| 01-maleth-fence: приезд, п.п. | 0.000000 | 0.000000 | 0 | 3 |
-| 01-maleth-fence: медиана времени, с | 7.700000 | 4.607806 | 1.671 | 3 |
-| 01-maleth-fence: медиана пути × | -0.035156 | 0.036250 | -0.970 | 3 |
-| 01-maleth-fence: контакты, сумма | 0.000000 | 1.732051 | 0.000 | 3 |
-| 01-maleth-fence: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 02-routine-return-forest-tree: приезд, п.п. | 0.000000 | — | — | 1 |
-| 02-routine-return-forest-tree: медиана времени, с | 8.533000 | — | — | 1 |
-| 02-routine-return-forest-tree: медиана пути × | 0.117040 | — | — | 1 |
-| 02-routine-return-forest-tree: контакты, сумма | -1.000000 | — | — | 1 |
-| 02-routine-return-forest-tree: падения, сумма | 0.000000 | — | — | 1 |
-| 02-routine-return-farm-edge: приезд, п.п. | 0.000000 | — | — | 1 |
-| 02-routine-return-farm-edge: медиана времени, с | 78.367000 | — | — | 1 |
-| 02-routine-return-farm-edge: медиана пути × | 0.382442 | — | — | 1 |
-| 02-routine-return-farm-edge: контакты, сумма | 1.000000 | — | — | 1 |
-| 02-routine-return-farm-edge: падения, сумма | 0.000000 | — | — | 1 |
-| 02-routine-return-forest-pine: приезд, п.п. | 0.000000 | — | — | 1 |
-| 02-routine-return-forest-pine: медиана времени, с | 28.633000 | — | — | 1 |
-| 02-routine-return-forest-pine: медиана пути × | 0.202605 | — | — | 1 |
-| 02-routine-return-forest-pine: контакты, сумма | 2.000000 | — | — | 1 |
-| 02-routine-return-forest-pine: падения, сумма | 0.000000 | — | — | 1 |
-| 03-follow-hero: приезд, п.п. | -33.333333 | 33.333333 | -1.000 | 3 |
-| 03-follow-hero: медиана времени, с | 0.000000 | 0.000000 | 0 | 3 |
-| 03-follow-hero: медиана пути × | 0.129889 | 0.269975 | 0.481 | 3 |
-| 03-follow-hero: контакты, сумма | -3.000000 | 41.677332 | -0.072 | 3 |
-| 03-follow-hero: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 03-follow-hero: полоса, п.п. | -35.277778 | 22.442588 | -1.572 | 3 |
-| 05-wall-pocket: приезд, п.п. | -33.333333 | 33.333333 | -1.000 | 3 |
-| 05-wall-pocket: медиана времени, с | 60.633000 | 25.508672 | 2.377 | 3 |
-| 05-wall-pocket: медиана пути × | 0.323846 | 0.544706 | 0.595 | 3 |
-| 05-wall-pocket: контакты, сумма | -1.000000 | 38.431758 | -0.026 | 3 |
-| 05-wall-pocket: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 06-harbour-water: приезд, п.п. | -66.666667 | 33.333333 | -2.000 | 3 |
-| 06-harbour-water: медиана времени, с | 43.467000 | 7.660527 | 5.674 | 3 |
-| 06-harbour-water: медиана пути × | 1.439764 | 0.167783 | 8.581 | 3 |
-| 06-harbour-water: контакты, сумма | 8.000000 | 16.093477 | 0.497 | 3 |
-| 06-harbour-water: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 07-cliff-trail: приезд, п.п. | 33.333333 | 33.333333 | 1.000 | 3 |
-| 07-cliff-trail: медиана времени, с | -45.167000 | 25.790224 | -1.751 | 3 |
-| 07-cliff-trail: медиана пути × | -4.154435 | 3.678513 | -1.129 | 3 |
-| 07-cliff-trail: контакты, сумма | -11.000000 | 17.349352 | -0.634 | 3 |
-| 07-cliff-trail: падения, сумма | -1.000000 | 1.000000 | -1.000 | 3 |
-| 08-market-crowd: приезд, п.п. | 0.000000 | 0.000000 | 0 | 3 |
-| 08-market-crowd: медиана времени, с | -2.100000 | 4.063189 | -0.517 | 3 |
-| 08-market-crowd: медиана пути × | 0.067933 | 0.033795 | 2.010 | 3 |
-| 08-market-crowd: контакты, сумма | -2.000000 | 2.645751 | -0.756 | 3 |
-| 08-market-crowd: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 09-door-stairs-door: приезд, п.п. | 0.000000 | 0.000000 | 0 | 3 |
-| 09-door-stairs-door: медиана времени, с | 6.366000 | 16.905756 | 0.377 | 3 |
-| 09-door-stairs-door: медиана пути × | 0.067112 | 3.134672 | 0.021 | 3 |
-| 09-door-stairs-door: контакты, сумма | 11.000000 | 11.000000 | 1.000 | 3 |
-| 09-door-stairs-door: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
-| 10-local-stranger: приезд, п.п. | -33.333333 | 33.333333 | -1.000 | 3 |
-| 10-local-stranger: медиана времени, с | 47.833000 | 55.209086 | 0.866 | 3 |
-| 10-local-stranger: медиана пути × | 0.446407 | 0.905141 | 0.493 | 3 |
-| 10-local-stranger: контакты, сумма | 24.000000 | 14.798649 | 1.622 | 3 |
-| 10-local-stranger: падения, сумма | 0.000000 | 0.000000 | 0 | 3 |
+| 01-maleth-fence: arrival, p. | 0.000000 | 0.000000 | 0 | 3 |
+| 01-maleth-fence: median of time, with | 7.700000 | 4.607806 | 1.671 | 3 |
+| 01-maleth-fence: median × | -0.035156 | 0.036250 | -0.970 | 3 |
+| 01-maleth-fence: contacts, sum | 0.000000 | 1.732051 | 0.000 | 3 |
+| 01-maleth-fence: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 02-routine-return-forest-tree: arrival, p. | 0.000000 | — | — | 1 |
+| 02-routine-return-forest-tree: median of time, with | 8.533000 | — | — | 1 |
+| 02-routine-return-forest-tree: median × | 0.117040 | — | — | 1 |
+| 02-routine-return-forest-tree: contacts, sum | -1.000000 | — | — | 1 |
+| 02-routine-return-forest-tree: fall, sum | 0.000000 | — | — | 1 |
+| 02-routine-return-farm-edge: arrival, p. | 0.000000 | — | — | 1 |
+| 02-routine-return-farm-edge: median of time, with | 78.367000 | — | — | 1 |
+| 02-routine-return-farm-edge: median × | 0.382442 | — | — | 1 |
+| 02-routine-return-farm-edge: contacts, sum | 1.000000 | — | — | 1 |
+| 02-routine-return-farm-edge: fall, sum | 0.000000 | — | — | 1 |
+| 02-routine-return-forest-pine: arrival, p. | 0.000000 | — | — | 1 |
+| 02-routine-return-forest-pine: median of time, with | 28.633000 | — | — | 1 |
+| 02-routine-return-forest-pine: median × | 0.202605 | — | — | 1 |
+| 02-routine-return-forest-pine: contacts, sum | 2.000000 | — | — | 1 |
+| 02-routine-return-forest-pine: fall, sum | 0.000000 | — | — | 1 |
+| 03-follow-hero: arrival, p. | -33.333333 | 33.333333 | -1.000 | 3 |
+| 03-follow-hero: median of time, with | 0.000000 | 0.000000 | 0 | 3 |
+| 03-follow-hero: median × | 0.129889 | 0.269975 | 0.481 | 3 |
+| 03-follow-hero: contacts, sum | -3.000000 | 41.677332 | -0.072 | 3 |
+| 03-follow-hero: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 03-follow-hero: stripe, p. | -35.277778 | 22.442588 | -1.572 | 3 |
+| 05-wall-pocket: arrival, p. | -33.333333 | 33.333333 | -1.000 | 3 |
+| 05-wall-pocket: median of time, with | 60.633000 | 25.508672 | 2.377 | 3 |
+| 05-wall-pocket: median × | 0.323846 | 0.544706 | 0.595 | 3 |
+| 05-wall-pocket: contacts, sum | -1.000000 | 38.431758 | -0.026 | 3 |
+| 05-wall-pocket: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 06-harbour-water: arrival, p. | -66.666667 | 33.333333 | -2.000 | 3 |
+| 06-harbour-water: median of time, with | 43.467000 | 7.660527 | 5.674 | 3 |
+| 06-harbour-water: median × | 1.439764 | 0.167783 | 8.581 | 3 |
+| 06-harbour-water: contacts, sum | 8.000000 | 16.093477 | 0.497 | 3 |
+| 06-harbour-water: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 07-cliff-trail: arrival, p. | 33.333333 | 33.333333 | 1.000 | 3 |
+| 07-cliff-trail: median of time, with | -45.167000 | 25.790224 | -1.751 | 3 |
+| 07-cliff-trail: median × | -4.154435 | 3.678513 | -1.129 | 3 |
+| 07-cliff-trail: contacts, sum | -11.000000 | 17.349352 | -0.634 | 3 |
+| 07-cliff-trail: fall, sum | -1.000000 | 1.000000 | -1.000 | 3 |
+| 08-market-crowd: arrival, p. | 0.000000 | 0.000000 | 0 | 3 |
+| 08-market-crowd: median of time, with | -2.100000 | 4.063189 | -0.517 | 3 |
+| 08-market-crowd: median × | 0.067933 | 0.033795 | 2.010 | 3 |
+| 08-market-crowd: contacts, sum | -2.000000 | 2.645751 | -0.756 | 3 |
+| 08-market-crowd: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 09-door-stairs-door: arrival, p. | 0.000000 | 0.000000 | 0 | 3 |
+| 09-door-stairs-door: median of time, with | 6.366000 | 16.905756 | 0.377 | 3 |
+| 09-door-stairs-door: median × | 0.067112 | 3.134672 | 0.021 | 3 |
+| 09-door-stairs-door: contacts, sum | 11.000000 | 11.000000 | 1.000 | 3 |
+| 09-door-stairs-door: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
+| 10-local-stranger: arrival, p. | -33.333333 | 33.333333 | -1.000 | 3 |
+| 10-local-stranger: median of time, with | 47.833000 | 55.209086 | 0.866 | 3 |
+| 10-local-stranger: median × | 0.446407 | 0.905141 | 0.493 | 3 |
+| 10-local-stranger: contacts, sum | 24.000000 | 14.798649 | 1.622 | 3 |
+| 10-local-stranger: fall, sum | 0.000000 | 0.000000 | 0 | 3 |
 
-## Сбор r1 и управление учителем
+##  r1 Gathering and Teacher Management
 
-Все шесть фаз сохранены в агрегате, включая фазу 1 с прежними порогами. Учитель: 188259/568845 решений, 33,09%.
+All six phases are stored in the aggregate, including the 1 phase with the same thresholds. Teacher: 188259/568845 decisions, 33,09%.
 
-| Фаза | Эпизодов | Решений | Учитель, решений | Учитель, % |
+| Phase | Episodes | Decisions | Teacher, solutions | Teacher, % |
 |---|---:|---:|---:|---:|
 | 1 | 100 | 102845 | 63660 | 61.90 |
 | 2 | 100 | 92811 | 26220 | 28.25 |
@@ -242,9 +242,9 @@ SE условны на фиксированное место: парные actio
 | 5 | 100 | 88698 | 20788 | 23.44 |
 | 6 | 100 | 100423 | 25424 | 25.32 |
 
-Доли причин — проценты всех решений соответствующего семейства и группы фаз.
+Causes: Percentages of all decisions of the respective family and group of phases.
 
-| Фазы | Семейство | Эпизодов | Решений | Учитель, % | heading, % | memory_danger, % | stall, % | beta, % |
+| Phase | Family | Episodes | Decisions | Teacher, % | heading, % | memory_danger, % | stall, % | beta, % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | 1 | all | 100 | 102845 | 61.90 | 26.83 | 21.28 | 9.49 | 4.30 |
 | 1 | approach | 17 | 16777 | 59.46 | 4.63 | 22.41 | 27.90 | 4.52 |
@@ -268,4 +268,4 @@ SE условны на фиксированное место: парные actio
 | 1–6 | point | 100 | 83496 | 30.33 | 8.99 | 8.23 | 5.22 | 7.89 |
 | 1–6 | water | 98 | 84956 | 41.54 | 8.79 | 9.31 | 16.72 | 6.73 |
 
-Записи: `/mnt/shared/gothic-ai/nav-dagger4/round1/phase-1` … `phase-6`. Собственный NPZ-кэш удалён после завершения обучения и parity.
+Records: `/mnt/shared/gothic-ai/nav-dagger4/round1/phase-1` … `phase-6`. The NPZ cache is deleted after the training is completed and parity.

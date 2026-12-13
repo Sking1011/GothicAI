@@ -1,64 +1,64 @@
-# Этап 9: начало сценария один раз в шаблоне
+#  9 Stage: Starting the script once in a template
 
-15 октября 2026 года, Ryzen 9 3950X. Сброс эпизода занимал половину времени сбора, и 132 мс из ~135
-уходили на начало сценария стенда. Теперь шаблон проигрывает его один раз, а каждый эпизод
-начинается в fork прямо перед `bodyarena`. **Эпизоды тик в тик те же. Сброс в runner — 2–3 мс
-вместо 136.** Сбор в установившемся режиме — 688 решений/с на 16 воркерах (577 без этого
-изменения) и 786 на 24.
+15 october 2026, Ryzen 9 3950X. The episode reset took half the collection time, and 132 ms from ~135
+they went to the beginning of the script test bench. Now the pattern plays it once and every episode
+it starts with fork right before `bodyarena`. **Tick-to-tick episodes are the same. Reset to runner — 2–3 ms
+instead of 136.** Installation – 688 solutions/s on 16 workers (577 without it
+changes) and 786 on 24.
 
-## Что было
+## Previous state
 
-Временные замеры по этапам сброса (в репозиторий не вошли) дали 132 мс на первый тик подготовки
-из ~135 мс сброса внутри runner. Это первые строки
-[`body-arena.bench`](../../../scripts/bench/body-arena.bench): `set time 12 0`, `goto` и `turn`.
-Установка времени суток пересчитывает распорядок всех NPC Хориниса. Остальные 15 тиков прогрева
-стоили по 0,07 мс, журналы и включение наблюдения — около нуля. Всё начало сценария не зависит
-от настроек эпизода, но повторялось в каждом fork.
+Temporary measurements of the reset stages (not included in the repository) gave 132 ms on the first tick of preparation
+from ~135 ms reset inside runner. These are the first lines
+[`body-arena.bench`](../../../scripts/bench/body-arena.bench): `set time 12 0`, `goto` and `turn`.
+Time of day recalculates the schedule of all NPC Khorinis. The rest of the 15 warm-up ticks
+ 0,07 ms, journals and observation turned on - about zero. The beginning of the script doesn't depend
+from the episode settings, but repeated in each fork.
 
-## Как устроено
+## Design
 
-- **Шаблон** (`gothic-body-runner --fork-reset --fork-prefix`). После загрузки мира он один раз
-  настраивает стенд по сценарию первого сброса и делает нулевой шаг. Затем идёт шагами, пока
-  сценарий не остановится перед строкой `bodyarena` (`TestBench::holdBefore`). Остановка
-  приходится на тот же проход стенда в конце тика, где выполнилась бы эта строка. Буферы вывода
-  стенда сбрасываются, и дальше шаблон делает fork для каждого эпизода.
-- **Эпизод в fork.** Счётчики шагов остаются от шаблона, как если бы начало сценария шло в этом
-  процессе. Поколение наблюдений новое, номер шага тот же. Эпизод настраивает арену и направляет
-  вывод стенда в свой каталог (`TestBench::retarget`). Удержанная строка выполняется сразу, без
-  нового тика (`TestBench::resumeHeld`). Сбросы с другим сценарием отклоняются.
-- **Коллектор** включает `--fork-prefix` по умолчанию; `--no-fork-prefix` возвращает прежний
-  путь. Каталог вывода он теперь приводит к абсолютному пути (см. ниже).
-- [`body_sim_bench.py`](../../../scripts/body_sim_bench.py) получил варианты `frozen-fork` и
+- **Template** (`gothic-body-runner --fork-reset --fork-prefix`). After downloading the world, he once
+  adjusts the test bench according to the first reset scenario and makes a zero step. Then he walks, until
+  the script will not stop at the line `bodyarena` (`TestBench::holdBefore`). Stopping
+  it is on the same passage of the test bench at the end of the tick where this line would have been executed. Output buffers
+  the test bench is reset and the pattern then makes fork for each episode.
+- **Episode one fork.** The step counters remain from the pattern as if the script had started in this way
+  process. The new generation of observations, the step number is the same. The episode sets up the arena and directs
+  catalogue (`TestBench::retarget`). The retained string is executed immediately, without
+  new-tick (`TestBench::resumeHeld`). Resets with another scenario rejected.
+- **The collector** includes `--fork-prefix` by default; `--no-fork-prefix` returns
+  path. The inference catalogue now leads to the absolute path (see below).
+- [`body_sim_bench.py`](../../../scripts/body_sim_bench.py) received `frozen-fork` variants and
   `frozen-prefix`.
 
-Начало сценария в шаблоне идёт в живом мире: заморозка включается вместе с ареной. Так же было в
-realtime-эталоне. На совпадение это не влияет: участники арены тянут случайность из своих потоков.
+The script begins in the template in the living world: the freeze is turned on with the arena. So did I
+realtime-standard. This does not affect the coincidence: the participants of the arena pull randomness from their flows.
 
-## Эквивалентность
+## Equivalence
 
-| Прогон | Против чего | Совпали |
+| Run | Against what | Coincided |
 |---|---|---:|
-| Дуэли T=0, `--fork-prefix` | realtime-эталон в живом мире, изолированный генератор | **64/64** |
-| Дистанция, атака, блок (T=1), `--fork-prefix` | тот же прогон без него | **96/96** |
+| duell T=0, `--fork-prefix` | realtime-standard in the living world, an isolated generator | **64/64** |
+| Distance, attack, block (T=1), `--fork-prefix` | same run without him | **96/96** |
 
-Сравниваются команды, все строки наблюдений с номерами шагов и финальный снимок арены.
+Comparison of commands, all observation lines with step numbers and the final shot of the arena.
 
-## Скорость
+## Speed
 
-Стенд без модели, один runner, замороженный мир:
+Stand without model, one runner, frozen world:
 
-| | Сброс (Python) | Сброс в runner | Тик |
+| | Reset (Python) | Reset in runner | Tick |
 |---|---:|---:|---:|
-| Fork без начала в шаблоне | 0,17 с | 136 мс | 0,26 мс |
-| `--fork-prefix` | **0,03 с** | **2–3 мс** | 0,33 мс |
+| Fork patternless | 0,17 s | 136 ms | 0,26 ms |
+| `--fork-prefix` | **0,03 with** | **2–3 ms** | 0,33 ms |
 
-Тик немного подорожал. Вероятно, копирование страниц после fork теперь приходится на шаги
-эпизода, а не на подготовку; это не проверялось. Итог всё равно в плюс.
+Tick's a little expensive. It is likely that copying pages after fork now takes steps
+episodes, not preparations; it's not tested. The result is still plus.
 
-Коллектор с моделью (BC, T=1, дуэли). Короткие прогоны по 16 эпизодов на воркер, как в
-предыдущих отчётах, включают разовую загрузку мира в шаблоне (около 4 с на воркер):
+Manifestation with model (BC, T=1duels). Short runs on 16 episodes on the workman, as in
+previous reports include a one-time download of the world in a template (about 4 with a workman):
 
-| Воркеры | Решений/с (было) |
+| Workshops | Decisions/s (was) |
 |---:|---:|
 | 1 | 55 (47) |
 | 8 | 298 (274) |
@@ -66,32 +66,32 @@ realtime-эталоне. На совпадение это не влияет: у�
 | 24 | 476 (431) |
 | 32 | 416 (358) |
 
-Установившийся режим, 64 эпизода на воркер:
+Set mode, 64 episodes on the workman:
 
-| Воркеры | Решений/с | Эпизодов/мин | Повторный сброс | Бой | CPU Python / runner, с |
+| Workshops | Decisions/c | Episodes/min | Re-dumping | Fight | CPU Python / runner, with |
 |---:|---:|---:|---:|---:|---:|
-| 16, без `--fork-prefix` | 577 | 1174 | 0,225 с | 0,44 с | 259 / 233 |
-| 16 | **688** | **1401** | **0,048 с** | 0,49 с | 262 / 159 |
-| 24 | **786** | **1588** | 0,053 с | 0,59 с | 492 / 417 |
+| 16, without `--fork-prefix` | 577 | 1174 | 0,225 s | 0,44 s | 259 / 233 |
+| 16 | **688** | **1401** | **0,048 with** | 0,49 s | 262 / 159 |
+| 24 | **786** | **1588** | 0,053 s | 0,59 s | 492 / 417 |
 
-Миллион решений — около 21 минуты на 24 воркерах. Сброс теперь меньше 10% эпизода. Python
-снова больше половины CPU: 62% на 16 воркерах.
+Million solutions – about 21 minutes on 24 workers. Reset is now less than a 10% episode. Python
+more than half of CPU: 62% on 16 Worker.
 
-## Заполненный диск Ryzen
+## A filled disk Ryzen
 
-Во время замеров диск Ryzen заполнился на 100% (444 из 468 ГБ), и прогон на 24 воркерах упал.
-Проба передавала коллектору относительный каталог вывода. У runner свой рабочий каталог, поэтому
-журналы эпизодов уходили во вложенные `worker-NN/run/scale/...`, которые коллектор не удалял.
-С начала дня так накопилось 36 ГБ. Они удалены, диск занят на 92% (свободно 36 ГБ). Коллектор и
-проба теперь приводят каталог вывода к абсолютному пути. Крупнейшие оставшиеся мои данные — это
-журналы для отчётов, прежде всего `~/gothic-ai/body/rl/rt-duels-v1` (11 ГБ).
+During the measurements, the Ryzen disk filled with 100% (444 from 468 GB), and the run on 24 workers fell.
+The sample passed the collector relative output catalog.  runner has its own working directory, so it is a good idea
+episode logs went into the nested `worker-NN/run/scale/...` that the collector did not delete.
+Since the beginning of the day, 36 GB. They are deleted, the disk is occupied on 92% (free 36 GB). The collector and
+the sample now leads the output catalog to the absolute path. The biggest data I have left is
+reporting journals, primarily `~/gothic-ai/body/rl/rt-duels-v1` (11 GB).
 
-## Что дальше
+## Next steps
 
-- Python теперь около половины CPU и больше половины памяти: копия torch в каждом воркере.
-  Следующий шаг — один процесс-драйвер на несколько runner с пакетным инференсом.
-- Начало сценария в шаблоне проверено на сценарии арены. Шаблон отклоняет сбросы с другим
-  сценарием.
+- Python now about half CPU and more than half of memory: copy of torch in every workman.
+  The next step is one process-driver for several runner with packet inferencing.
+- The beginning of the script in the template is checked on the arena script. Template rejects resets with another
+  script.
 
-Данные на Ryzen: `~/gothic-ai/body/rl/{px-duel,px-tasks}`, `scale/{x*,y16,y24,n16}`,
-`profile/bench6` (стенд).
+Data on Ryzen: `~/gothic-ai/body/rl/{px-duel,px-tasks}`, `scale/{x*,y16,y24,n16}`,
+`profile/bench6` (test bench).

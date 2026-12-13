@@ -1,316 +1,316 @@
-# Разрушение: этап 6, шаг 1 — 2026-10-16
+# Destruction: step 6, step 1 — 2026-10-16
 
-Реализованы офлайн-резка, кэш и поломка ящиков/бочек с наследованием скорости и вращения, шумом #93, удалением прикреплённых стрел и отключением. На этом Mac собраны **6 визуалов / 72 выпуклых замкнутых куска**, резка **0,471087 с** суммарно; повтор даёт те же байты для **6/6** файлов. Игровой стенд: огненный шар ломает ящик и бочку в таверне Корагона на **24 куска**, все спят через **15,000 с**; ящик выдерживает **1 м**, ломается с **5 м** и от **4 стрел**; ходьба героя/NPC оставляет **100/100 HP**. NPC слышит поломку и поворачивается с ошибкой **1,196°**. Профильные регрессии прошли, заключительный `m5b` после слияния `main` с #135 — **14/14**, один запуск. На финальном бинарнике Ryzen пять вещей ломаются в одном шаге: **60/60 кусков спят через 15 с**, кадр поломки **8,241 мс**, шаг физики p95 **0,939 мс**, **170,028 FPS** против **175,071 FPS** без поломки (**−2,881%**). Игровые критерии разрушения пройдены. Доступ macOS к DevSSD восстановлен; на объединённой Linux-сборке заключительный `m5b` прошёл за **34 с**.
+Offline cutting, cache and breakage of boxes / barrels with inheritance of speed and rotation, noise #93Removing the attached arrows and disabling. This Mac is assembled with **6 visuals / 72 convex closed pieces**, cutting **0,471087 with** total; repeat gives the same bytes for **6/6** files. Game booth: Fireball breaks box and barrel at Coragona Tavern on **24 piece**, all sleeping through **15,000 with**; the box can withstand **1 m**, breaks with **5 m** and **4 strap**; the Walking of the /NPC Hero Leaves **100/100 HP**. NPC he hears a breakdown and turns with an error **1,196°**. The regression has been completed, the final `m5b` merger `main` with #135 — **14/14**one launch. In the final Ryzen binary, five things break down in one step: **60/60 the pieces sleep through 15 with**,  **8,241 ms** breakdown frame, p95 **0,939 ms**, **170,028 FPS** vs **175,071 FPS** without breakdown (**−2,881%**). Game destruction criteria passed.  macOS Access Restored to DevSSD; in the combined Linux-assembly, the final `m5b` passed through the **34 with**.
 
-| Охват штатных миров | Видимых обычных mesh-vob | Ящиков и бочек по таблице |
+| Coverage of state worlds | Visible ordinary mesh-vob | Boxes and barrels on the table |
 |---|---:|---:|
 | `NEWWORLD.ZEN` | 11 378 | 300 |
 | `OLDWORLD.ZEN` | 4 261 | 198 |
 | `ADDONWORLD.ZEN` | 4 647 | 110 |
 | `DRAGONISLAND.ZEN` | 424 | 12 |
-| Всего | 20 710 | 620 |
+| Totally | 20 710 | 620 |
 
-Обычных mesh-vob горшков не найдено, в том числе при просмотре имён POT/VASE/AMPH/JAR/CLAY/TOPF/KRUG/KUEBEL/BUCKET. Инвентарные предметы и интерактивные контейнеры не подменялись. Существующие ограничения подвижных vob на подвешенные/зажатые вещи сохранены: 620 — охват визуалов, а не число принудительно разблокированных тел.
+No ordinary mesh-vob pots were found, including when looking at names POT/VASE/AMPH/JAR/CLAY/TOPF/KRUG/KUEBEL/BUCKET. Inventory items and interactive containers were not replaced. Existing limitations of mobility vob for the hanging/clamped items are saved 620 - coverage of visuals, not the number of forcibly unlocked bodies.
 
-| Визуал (basename) | Кусков | Резка, с | Объём оболочки, см³ | Сумма объёмов / оболочка | Повтор байтов |
+| Visually (basename) | cuskov | Cut, with | Size of shell, cm³ | Sum of volumes/shell | Byte repetition |
 |---|---:|---:|---:|---:|---|
-| `AW_CRATE_01` | 12 | 0,054387 | 1 200 000,000 | 1,000000011 | идентичен |
-| `NW_CITY_WEAPON_BARREL_01` | 12 | 0,151843 | 398 151,453 | 1,000000068 | идентичен |
-| `NW_HARBOUR_BARREL_01` | 12 | 0,073156 | 451 518,619 | 1,000000038 | идентичен |
-| `NW_HARBOUR_CRATE_01` | 12 | 0,062614 | 1 200 000,000 | 1,000000011 | идентичен |
-| `OC_BARREL_V1` | 12 | 0,070032 | 451 518,619 | 1,000000038 | идентичен |
-| `OC_BARREL_V2` | 12 | 0,059055 | 685 765,522 | 1,000000036 | идентичен |
+| `AW_CRATE_01` | 12 | 0,054387 | 1 200 000,000 | 1,000000011 | identical |
+| `NW_CITY_WEAPON_BARREL_01` | 12 | 0,151843 | 398 151,453 | 1,000000068 | identical |
+| `NW_HARBOUR_BARREL_01` | 12 | 0,073156 | 451 518,619 | 1,000000038 | identical |
+| `NW_HARBOUR_CRATE_01` | 12 | 0,062614 | 1 200 000,000 | 1,000000011 | identical |
+| `OC_BARREL_V1` | 12 | 0,070032 | 451 518,619 | 1,000000038 | identical |
+| `OC_BARREL_V2` | 12 | 0,059055 | 685 765,522 | 1,000000036 | identical |
 
-Вороной по выпуклой оболочке, seed **601**, numpy **2.3.5**, scipy **1.16.3**. Проверены уже сериализованные float32-координаты: замкнутость, ориентация граней, выпуклость, конечные UV и диапазон объёма 0,9–1,1. Снаружи используются UV исходного материала, на срезах — его текстура с плоской развёрткой 128 см/тайл. Время в таблице — вычисление резки, без экспорта, проверки и записи. Шесть `.fracture` занимают **1 035 433 байта** в `~/.local/share/gothic-ai/fracture/`; геометрия и кэш не входят в git. Успешные команды: `scripts/fracture.sh cut` + `verify`, затем после подключения таблицы данных — `extract` + `verify`.
+A convex-shelled crow, seed **601**, numpy **2.3.5**, scipy **1.16.3**. Tested already serialized float32-coordinates: closedness, orientation of the faces, bulge, final UV and volume range 0,9–1,1. Externally, UV of the source material is used, on slices - its texture with a flat 128 scan cm / tile. Time in the table - calculation of cutting, without export, verification and writing. Six `.fracture` occupy **1 035 433 byte** in `~/.local/share/gothic-ai/fracture/`; geometry and cache are not included in git. Successful commands: `scripts/fracture.sh cut` + `verify`, then after connecting the data table — `extract` + `verify`.
 
-| Игровая проверка | Наблюдение | Результат |
+| Game check | Observation | Result |
 |---|---|---|
-| Огненный шар, реальный spell 23 | ящик + бочка; 12 + 12 кусков; поломки 0,134 / 0,083 мс; разлёт >20 см | PASS |
-| Сон в таверне | все 24 куска спят через 15 000 мс после последней поломки | PASS |
-| Стрелы | четвёртая нативная стрела ломает свежий ящик; прикреплённых стрел в воздухе не остаётся | PASS |
-| Падение 1 м | 100 HP, цел | PASS |
-| Падение 5 м | 0 HP, 12 кусков, сон через 15 с | PASS |
-| Идущий NPC | прошёл 411,54 см, контакт с ящиком подтверждён; 100 HP | PASS |
-| Идущий герой | прошёл 423,62 см, контакт с ящиком подтверждён; 100 HP | PASS |
-| Шум поломки | дерево, `CS_IHL_WO_WO`, volume 1, радиус 1600 см; слышит ближайший NPC | PASS |
-| Поворот к поломке | одно услышанное событие; ошибка к шуму 1,196°, к герою 34,421° | PASS |
-| `destruction=0` | реальный огненный шар; обе вещи целы, обломков нет | PASS |
-| `OPENGOTHIC_FRACTURE=""` | обе вещи целы, обломков нет; ровно одна строка `Destruction cache unavailable` | PASS |
-| Старый сейв | исходный сейв загружается во всех игровых прогонах; прежняя схема movable-save сохранена | PASS |
+| Fireball, real thing spell 23 | box + barrel; 12 + 12 piece; breakdowns of 0,134 / 0,083 ms; flight >20 cm | PASS |
+| Sleep in a tavern | all 24 pieces sleep through 15 000 ms after last breakdown | PASS |
+| Arrows | the fourth native arrow breaks the fresh box; there are no arrows in the air | PASS |
+| Fall 1 m | 100 HP, goal | PASS |
+| Fall 5 m | 0 HP, 12 chunks, sleep through 15 s | PASS |
+| Coming NPC |  411,54 cm passed, contact with the box confirmed; 100 HP | PASS |
+| The Walking Hero |  423,62 cm passed, contact with the box confirmed; 100 HP | PASS |
+| The noise of the breakdown | tree, `CS_IHL_WO_WO`, volume 1, radius 1600 cm; hear nearest NPC | PASS |
+| Turning to breakdown | hear-out; error to 1,196° noise, to hero 34,421° | PASS |
+| `destruction=0` | fireball; both things are intact, no debris | PASS |
+| `OPENGOTHIC_FRACTURE=""` | both things are intact, no debris; line-by-line `Destruction cache unavailable` | PASS |
+| Old save | the original save is loaded in all game runs; the previous movable-save scheme is maintained | PASS |
 
-Полный игровой результат выше — `.bench/destruction-functional-final/validation.json`, Ryzen, на последнем бинарнике с исправлением вращения. Свежий контракт проверяет также наследование линейной/угловой скорости, отключение с восстановлением целой вещи, старую схему сохранений и деревянный звук бочки с ошибочно каменным исходным материалом. Масса/трение такого материала не менялись. На момент приёмки шага 1 фрагменты не сохранялись; после загрузки сломанная вещь могла стать целой. Сохранение добавлено в шаге 2 ниже.
+Full game score higher - `.bench/destruction-functional-final/validation.json`, Ryzen, on the latest spin-correct binary. The fresh contract also tests linear/angular velocity inheritance, whole thing recovery disconnection, old save circuit and wooden barrel sound with mistakenly stone source material. The mass/friction of this material has not changed. At the time of taking the 1 step, fragments were not preserved; after downloading the broken thing could become whole. Save added in step 2 below.
 
-| Кадр до | Кадр после |
+| Screenshot to | Footage after |
 |---|---|
-| ![Ящик и бочка до огненного шара](before.png) | ![Разлёт и текстурированные срезы](after.png) |
+| ![Box and barrel to the fireball](before.png) | ![Flying and textured slices](after.png) |
 
-После — исходный кадр на 1,00 с видео `destruction-fireball.mp4`: целые вещи исчезли, справа внизу летят текстурированные части бочки. Поздний кадр на 2 с и видео сохранены в `.bench/`.
+After – the original frame on 1,00 with a video `destruction-fireball.mp4`: whole things disappeared, on the bottom right fly textured parts of the barrel. Late frame on 2 with and video saved in `.bench/`.
 
-| Производительность: Ryzen 3950X, RTX 3080 10 ГБ, Linux/Vulkan, 800×600, 30 с | OFF | ON | Порог ON |
+| Productivity Ryzen 3950X, RTX 3080 10 GB Linux/Vulkan, 800×600, 30 s | OFF | ON | The ON Threshold |
 |---|---:|---:|---:|
-| Средний FPS по завершённым кадрам приложения | 175,071 | 170,028 | снижение ≤5% |
-| Снижение среднего FPS | — | 2,881% | ≤5% |
-| Кадр с пятью поломками, максимум, мс | — | 8,241 | ≤50 |
-| Любой кадр окна, максимум, мс | 32,141 | 22,079 | — |
-| Кадр p95, мс | 6,340 | 6,753 | — |
-| Шаг физики p95, мс | 0,384 | 0,939 | ≤2 |
-| Шаг физики, среднее, мс | 0,239 | 0,321 | — |
-| Измерений | 5 252 | 5 100 | полное окно 30 с |
-| Фрагментов / спят через 15 000 мс | 0 / 0 | 60 / 60 | все |
-| Статус | контроль | PASS | |
+| Average FPS in completed application frames | 175,071 | 170,028 | decline ≤5% |
+| Declining average FPS | — | 2,881% | ≤5% |
+| Five-breakdown frame, maximum, MS | — | 8,241 | ≤50 |
+| Any window frame, maximum, ms | 32,141 | 22,079 | — |
+| Frame p95, ms | 6,340 | 6,753 | — |
+| Physics step p95, MS | 0,384 | 0,939 | ≤2 |
+| Physics step, medium, MS | 0,239 | 0,321 | — |
+| Measurements | 5 252 | 5 100 | full window of 30 s |
+| Fragments/sleep via 15 000 ms | 0 / 0 | 60 / 60 | everything |
+| Status | control | PASS | |
 
-Одинаковые бинарник, исходный сейв, seed, камера и пять визуалов (3 ящика / 2 бочки); обычные игровые часы, завершённые кадры приложения, а не частота записи видео. Пять поломок пришлись на один игровой шаг **17 784 мс**. Создание пяти наборов тел: **0,399 / 0,046 / 0,037 / 0,034 / 0,032 мс**, всего **0,548 мс**. Площадка — штатный `NW_PATH_TO_MONASTERY_08`, отдельная от таверны; до старта проверены опора под каждой вещью и нативная видимость траектории/взрыва. Итог — `.bench/destruction-performance-ryzen/validation.json`. Прогоны и Linux-сборка шли под общим `body-simulation.lock`.
+The same binary, source save, seed, camera and five visuals (3 box/ 2 barrels); regular gaming hours, completed app frames, not video recording frequency. Five breakdowns came in one game step **17 784 ms**. Creating five sets of bodies: **0,399 / 0,046 / 0,037 / 0,034 / 0,032 ms**, total **0,548 ms**. Site - full-time `NW_PATH_TO_MONASTERY_08`, separate from the tavern; before the start, the support under each item and the native visibility of the trajectory / explosion are checked. Outcome — `.bench/destruction-performance-ryzen/validation.json`. The run and Linux-assembly were under the common `body-simulation.lock`.
 
-Первый замер на Mac до исправления вращения не засчитан: OFF/ON **65,571 / 65,946 FPS**, кадр поломки **26,091 мс**, физика p95 **0,367 мс**, но спали **59/60** кусков — один прошёл под полом. После исправления контроль OFF на Mac дал **65,688 FPS**, p95 **0,350 мс**; ON не стартовал из-за блокировки доступа к DevSSD. Завершающая пара OFF/ON и полный функциональный стенд выполнены на Ryzen с сохранённой локальной копией того же старого сейва.
+First measurement on Mac before rotation correction is not counted: OFF/ON **65,571 / 65,946 FPS**, A frame of **26,091 ms**'s breakdown, p95 **0,367 ms** physics, but **59/60** pieces slept - one passed under the floor. After correction, OFF control of Mac gave **65,688 FPS**, p95 **0,350 ms**; ON did not start due to blocking access to the DevSSD. The OFF/ON final pair and the full functional test bench are executed on Ryzen with a local copy of the same old save saved.
 
-| Найденная ошибка / подготовка | Что проверено и исправлено |
+| Error found/preparation | What's been verified and corrected |
 |---|---|
-| Первый настоящий сброс 5 м оставил 82,39 HP | Отдельный структурный импульс из скорости контакта и приведённой массы; максимум за native-body/шаг вместо суммы треугольников. После исправления игровой сброс — 0 HP; контракты 1/5 м на 0° и 0,5° проходят. Акустический импульс #93 сохранён. |
-| Один из 60 кусков прошёл под полом | Проверка исходного world-mesh: сплошная поверхность в 21 точке вдоль траектории. Контракт 24 вращающихся выпуклых клиньев над односторонним неровным mesh-полом воспроизвёл провал **77,70 м**. Четыре collision substeps только при бодрствующих обломках удержали все клинья над полом: минимум **7,79 см**; fixed-step часы и скорости сохранены. Полный функциональный повтор и повтор пяти вещей прошли: **60/60 спят через 15 с**. |
-| Автофокус уводил огненный шар в Корагона | Стенд удерживает выбранную тестовую цель до commitSpell; реальный production spell/projectile не подменяется. |
-| Слушатель сначала слышал обычный удар стола | Размещён вне радиуса обычного шума мебели, внутри радиуса поломки; прежний cooldown NPC и восприятие не менялись. |
-| Пять вещей не помещались в таверне | Performance вынесен на настоящую открытую площадку с проверкой опоры и LOS; пара для приёмки осталась в таверне. |
+| The first real reset of 5 m left 82,39 HP | A separate structural impulse from the contact velocity and the reduced mass; maximum in native-body/step instead of the sum of triangles. After correcting the game reset — 0 HP;  1/5 m contracts for 0° and 0,5° pass. Acoustic pulse #93 preserved. |
+| One of the 60 pieces passed under the floor | Testing of the original world-mesh: solid surface at the 21 point along the trajectory.  24 contract of spinning convex wedges over one-way uneven mesh floor reproduced failure **77,70 m**. Four collision substeps only when the wreckage was awake did they keep all the wedges above the floor: at least **7,79 cm**; fixed-step clock and speeds maintained. Complete functional repetition and repetition of five things: **60/60 sleep through 15 with**. |
+| Autofocus led the fireball to Coragona | The test bench holds the selected test target to commitSpell; real production spell/projectile non-substitute. |
+| The listener first heard the usual kick of the table | Placed outside the radius of normal furniture noise, inside the radius of breakdown;  cooldown NPC and perceptions remained unchanged. |
+| Five things didn't fit in the tavern | Performance placed on a real open ground with a support check and LOS; couple stay in the tavern for reception. |
 
-| Проверки | Итог |
+| Checks | Outcome |
 |---|---|
-| Сборка macOS и Linux | PASS; macOS `Gothic2Notr` собран вместе с `check-physics`; заключительная Linux-сборка после слияния `main` — 78 с, `m5b` выполнен на ней |
-| `check-physics` | PASS; включая новый контракт вращения, сбросы 1/5 м на двух уклонах и 4 стрелы |
-| Launcher `test_commands.py` | 12 PASS, 0,38 с; Ruff PASS |
-| Bash/Python syntax, `git diff --check` перед блокировкой диска | PASS |
-| `movable-vobs`, `.bench/destruction-regression-movable-v2` | PASS: 19 вещей, дрейф 0 см / 60 с; 8 вещей сдвинуты взрывом >20 см, сон 15 с; сейв 9 754 427 байт |
-| `physics-noise`, `.bench/destruction-regression-noise` | PASS 24/24; поворот <30° за 667 мс, лучший угол 0,129°; 24 нативных шума / 24 выделенных звука |
-| Исходный `m5b` до #135, `LLM=fake` | 13/14; `start_activity`: `now ZS_ATTACK at NW_XARDAS_TOWER_IN1_28`; сохранён как история отказа |
-| Заключительный `m5b` после #135, `LLM=fake`, ровно один запуск | PASS **14/14**, 34 с, Ryzen под общим замком; `start_activity` → `ZS_SIT_CAMPFIRE`, `set_routine` → `ZS_READ_BOOKSTAND` |
-| Финальный повтор после исправления вращения | PASS: полный функциональный стенд и matched OFF/ON на Ryzen; 60/60 кусков спят через 15 с |
+| Build macOS and Linux | PASS; macOS `Gothic2Notr` assembled `check-physics`; final Linux build after `main` — 78 s, `m5b` made on it |
+| `check-physics` | PASS; including a new rotation contract, two-inclination 1/5 m discharges and 4 arrow |
+| Launcher `test_commands.py` | 12 PASS, 0,38 s; Ruff PASS |
+| Bash/Python syntax, `git diff --check` pre-lock | PASS |
+| `movable-vobs`, `.bench/destruction-regression-movable-v2` | PASS: 19 drift of 0 cm / 60 s; 8 things moved by explosion >20 sleep 15 s;  9 754 427 byte |
+| `physics-noise`, `.bench/destruction-regression-noise` | PASS 24/24; turn <30° for 667 ms, better angle 0,129°; 24 native noise / 24 of selected sound |
+| Reference `m5b` to #135, `LLM=fake` | 13/14; `start_activity`: `now ZS_ATTACK at NW_XARDAS_TOWER_IN1_28`; saved as a history of rejection |
+| Final one `m5b` after #135, `LLM=fake`exactly one launch | PASS **14/14**, 34 s, Ryzen under the common lock; `start_activity` → `ZS_SIT_CAMPFIRE`, `set_routine` → `ZS_READ_BOOKSTAND` |
+| Final Repeat After Correcting Rotation | PASS: full functional test bench and matched OFF/ON on Ryzen; 60/60 the pieces sleep through 15 s |
 
-| Локальные артефакты (не входят в git) | Файлы |
+| Local artifacts (not included in the git) | Files |
 |---|---|
-| `.bench/destruction-functional-final/` | `destruction-fireball.mp4`, `destruction-arrows.mp4`, `destruction-drop1.mp4`, `destruction-drop5.mp4`, `destruction-walk-npc.mp4`, `destruction-walk-hero.mp4`; одноимённые WAV; `destruction-before.png`, `destruction-after.png`; `session-destruction-scattered.sav` (10 082 067 байт), `run/save_slot_1.sav`; события и `validation.json` |
-| `.bench/destruction-regression-movable-v2/` | `movable_tavern.mp4`, `session-scattered.sav`, `run/save_slot_1.sav`, события и `validation.json` |
-| `.bench/destruction-regression-noise/` | события, `validation.json`, `run/save_slot_1.sav` |
-| `.bench/destruction-disabled/`, `.bench/destruction-no-cache/` | события, `validation.json`, `run/save_slot_1.sav` |
-| `.bench/destruction-m5b/` | `server.log`, `game.log`, `save_slot_1.sav`; исходный отказ до #135 |
-| `.bench/destruction-m5b-main135/` | `server.log`, `game.log`, `launcher.log`, `save_slot_1.sav`; итоговые 14/14; консоль `.bench/destruction-m5b-main135-console.log` |
-| `.bench/destruction-performance-before-spin-fix/{off,on}/` | `appcadence.csv` + `.json`, `movable-physics.csv`, события, `run/save_slot_1.sav`; исходный провал 59/60 asleep |
-| `.bench/destruction-performance-ryzen/{off,on}/` | финальные `appcadence.csv` + `.json`, `movable-physics.csv`, события и `run/save_slot_1.sav`; итог `../validation.json` |
-| `.bench/destruction-performance/off/` | журналы дополнительного контрольного замера на Mac и `run/save_slot_1.sav` |
-| `.bench/destruction-validation/` | логи сборки, `check-physics`, контракта вращения до/после и запуска `m5b` |
-| Диагностические `.bench/destruction-functional-v2/`, `destruction-functional-v3/`, `destruction-functional-v4/` | те же шесть MP4/WAV, `session-destruction-scattered.sav`, входной `run/save_slot_1.sav`; предыдущие прогоны: в v2/v3 отказы подготовки/сброса/слышимости, v4 — успешный до исправления вращения |
-| Диагностический `.bench/destruction-regression-movable/` | `movable_tavern.mp4`, `session-scattered.sav`, `run/save_slot_1.sav`; исходная проблема автофокуса |
+| `.bench/destruction-functional-final/` | `destruction-fireball.mp4`, `destruction-arrows.mp4`, `destruction-drop1.mp4`, `destruction-drop5.mp4`, `destruction-walk-npc.mp4`, `destruction-walk-hero.mp4`; eponymous WAV; `destruction-before.png`, `destruction-after.png`; `session-destruction-scattered.sav` (10 082 067 byte), `run/save_slot_1.sav`; events `validation.json` |
+| `.bench/destruction-regression-movable-v2/` | `movable_tavern.mp4`, `session-scattered.sav`, `run/save_slot_1.sav`, events `validation.json` |
+| `.bench/destruction-regression-noise/` | events, `validation.json`, `run/save_slot_1.sav` |
+| `.bench/destruction-disabled/`, `.bench/destruction-no-cache/` | events, `validation.json`, `run/save_slot_1.sav` |
+| `.bench/destruction-m5b/` | `server.log`, `game.log`, `save_slot_1.sav`; prior-failure #135 |
+| `.bench/destruction-m5b-main135/` | `server.log`, `game.log`, `launcher.log`, `save_slot_1.sav`; final 14/14; console `.bench/destruction-m5b-main135-console.log` |
+| `.bench/destruction-performance-before-spin-fix/{off,on}/` | `appcadence.csv` + `.json`, `movable-physics.csv`, events, `run/save_slot_1.sav`; failure 59/60 asleep |
+| `.bench/destruction-performance-ryzen/{off,on}/` |  `appcadence.csv` + `.json`, `movable-physics.csv`, events and events `run/save_slot_1.sav`; final `../validation.json` |
+| `.bench/destruction-performance/off/` | additional control measurement logs on Mac and `run/save_slot_1.sav` |
+| `.bench/destruction-validation/` | logs of assembly, `check-physics`, pre/after rotation contract and start `m5b` |
+| Diagnostic `.bench/destruction-functional-v2/`, `destruction-functional-v3/`, `destruction-functional-v4/` | the same six MP4/WAV, `session-destruction-scattered.sav`, input `run/save_slot_1.sav`; previous runs: v2/v3 failures preparation/reset/hearing, v4 successful before rotation correction |
+| Diagnostic `.bench/destruction-regression-movable/` | `movable_tavern.mp4`, `session-scattered.sav`, `run/save_slot_1.sav`; autofocus |
 
-В `codex/fracture` без конфликтов влит `main` **392f85a1** с #135 и #137; объединённый код — **d7ae4ee5**. Заключительный `m5b` выполнен один раз на собранном из него бинарнике, с кэшем разрушения и тем же исходным сейвом: SHA-256 загруженной копии **c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f** совпадает с прежним прогоном. Ранее полученные числа разрушения относятся к тому же коду физики; после слияния повторён только запрошенный `m5b`. Открытых провалов в запрошенных проверках нет. На момент закрытия шага 1 оружие, заборы, сейв обломков и улики оставались шагами 2/3; приёмка шага 2 приведена ниже.
+V `codex/fracture` conflictless `main` **392f85a1** with #135 and #137; combined-code — **d7ae4ee5**. The final `m5b` is executed once on a binary, with a cache of destruction and the same original save: the SHA-256 of the downloaded copy of **c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f** coincides with the previous run. The previously obtained destruction numbers belong to the same physics code; after the merger, only the requested `m5b`. There are no open failures in the requested inspections. At the closing of the 1 step, weapons, fences, wreckage and evidence remained strides 2/3; the acceptance of the 2 step is given below.
 
-## Шаг 2
+## Step 2
 
-**2026-10-17. Приёмка пройдена, включая дополнительную проверку Бауэра после огненного шара.** Удары героя и NPC наносят урон ломаемым вещам; деревянные mesh-vob ограды ломаются и открывают проход. Сломанная вещь, положения кусков, сон, скорости, оставшаяся прочность и уборка переживают сохранение. Три крупнейших куска каждой вещи не удаляются уборкой. Использование обломков как следов и улик остаётся шагом 3.
+**2026-10-17. Acceptance passed, including additional Bauer check after fireball.** Hero and NPC strikes damage broken things; wooden mesh-vob fences break down and open the passageway. Broken thing, position of pieces, sleep, speed, remaining strength and cleaning survive preservation. The three largest pieces of each item are not removed by cleaning. Using the debris as traces and evidence remains a step 3.
 
-### Оружие
+### Weapons
 
-Попадание вызывается штатным `OPTIMAL_FRAME` анимации, в том числе без NPC-цели. Исходный mesh проверяется в пределах дальности гильдии и оружия; стена перекрывает удар. Одна вещь получает один урон за фазу. Расчёт попаданий по NPC и его RNG сохранены.
+The hit is caused by a regular `OPTIMAL_FRAME` animation, including without a NPC target. Original mesh is tested within range of guild and weapons; wall override. One thing gets one damage per phase. Calculation of hits on NPC and its RNG saved.
 
-Все коэффициенты находятся в `OpenGothic/data/destructible-vobs.csv`: урон = `(0,5 × урон оружия + 0,5 × STR) × множитель`; множители кулака / 1H / 2H — **0,35 / 1 / 1,3**. Прочность ящика и забора **100**, бочки **120**.
+All coefficients are in `OpenGothic/data/destructible-vobs.csv`: damage = `(0,5 × урон оружия + 0,5 × STR) × множитель`; fist-multipliers / 1H / 2H — **0,35 / 1 / 1,3**. Durability of the box and fence **100**, barrels **120**.
 
-| Чем бьёт герой, STR 100 | Урон за контакт | Ящик: ударов до поломки | Бочка | Забор |
+| What a hero hits, STR 100 | Contact damage | Box: impacts to breakage | Barrel | Fence |
 |---|---:|---:|---:|---:|
-| Кулак | 17,5 | **6** | **7** | **6** |
-| Одноручный меч `ITMW_1H_COMMON_01`, урон оружия 40 | 70 | **2** | **2** | **2** |
-| Двуручный топор `ITMW_2H_BAU_AXE`, урон оружия 50 | 97,5 | **2** | **2** | **2** |
+| Kulak | 17,5 | **6** | **7** | **6** |
+| One-handed sword `ITMW_1H_COMMON_01`, weapons damage 40 | 70 | **2** | **2** | **2** |
+| Two-handed axe `ITMW_2H_BAU_AXE`, weapons damage 50 | 97,5 | **2** | **2** | **2** |
 
-Результат — **9/9** сочетаний, число принятых анимаций равно числу контактов. Для временного забора стойка возвращается к доске между ударами; во время анимации фиксации нет. Перед каждым ударом проверяется нативный контакт: ближайшая доска не дальше **85,944 см**, дальность кулака / меча / топора **110 / 150 / 130 см**. Это исключает попадания в просвет и уход от рейки из-за перемещения анимации.
+The result is **9/9** combinations, the number of animations received is equal to the number of contacts. For a temporary fence, the rack returns to the board between strokes; there is no fixation during animation. Before each blow, the native contact is checked: the nearest board is no further than **85,944 cm**, the range of the fist / sword / axe **110 / 150 / 130 cm**. This eliminates getting into the lumen and leaving the rake due to the movement of animation.
 
-Дополнительный NPC через ту же анимационную фазу снял **70 HP** ящика; оставшиеся 30 HP снял последующий физический контакт, и ящик разрушился. Эта сцена подтверждает NPC-путь и случайную поломку рядом с дерущимся телом; таблица выше измеряет удары героя.
+Additional NPC via the same animation phase shot the **70 HP** box; the remaining 30 HP removed the subsequent physical contact and the box collapsed. This scene confirms the NPC path and accidental breakdown next to the battling body; the table above measures the hero's punches.
 
-### Деревянные ограды
+### Wooden fences
 
-Из **423** найденных деревянных mesh-vob кандидатов в разрушение включены **390** оград и перил, **5** визуалов. Классификация требует обычного видимого mesh-vob; каменные стены, интерактивные объекты и меш мира не включены. Дерево проверено по текстурам и геометрии досок, поскольку часть материалов имеет неопределённую группу.
+From **423** found wooden mesh-vob candidates in the destruction included **390** fences and railings, **5** visuals. Classification requires ordinary visible mesh-vob; stone walls, interactive objects and world mix not included. The wood is tested by textures and geometry of the boards, as some materials have an indefinite group.
 
-| Визуал | NewWorld | OldWorld | AddonWorld | DragonIsland | Связных частей перед резкой |
+| Visually | NewWorld | OldWorld | AddonWorld | DragonIsland | Connected parts before the sharp |
 |---|---:|---:|---:|---:|---:|
 | `NW_NATURE_FENCE_01` | 167 | 1 | 20 | 0 | 4 |
 | `OW_LOB_FENCE_V1` | 0 | 106 | 0 | 0 | 4 |
 | `OW_LOB_FENCE_V2` | 1 | 28 | 0 | 0 | 4 |
 | `OW_LOB_FENCE_V3` | 3 | 58 | 1 | 0 | 1 |
 | `MIN_LOB_HANDRAIL_3` | 2 | 3 | 0 | 0 | 5 |
-| **Всего** | **173** | **196** | **21** | **0** | |
+| **Totally** | **173** | **196** | **21** | **0** | |
 
-По ревью #141 `OW_PALISSADE` исключён из обеих таблиц `destructible-vobs.csv` и `movable-vobs.csv`: это укрепление лагеря, разрушение которого позволяло бы обходить охраняемые ворота и квесты. Все **33** объекта (**2** в NewWorld, **31** в OldWorld) сохраняют исходную неподвижную коллизию. Перила `MIN_LOB_HANDRAIL_3` остаются ломаемыми. После этой правки на Ryzen под общим замком: сборка **12 с**, `check-physics` **5 с**, обе проверки PASS; стенды не повторялись. Журнал — `.bench/destruction-step2-palisade-review/build-check-physics.log`.
+On the rev #141 `OW_PALISSADE` excluded from both tables `destructible-vobs.csv` and `movable-vobs.csv`: This is a fortification of the camp, the destruction of which would allow to bypass the guarded gates and quests. All **33** objects (**2** in NewWorld, **31** in OldWorld) retain the original fixed collision.  `MIN_LOB_HANDRAIL_3` railings remain broken. After this edit on Ryzen under the common lock: build **12 with**, `check-physics` **5 with**, both checks PASS; the test benchs didn't repeat. Log — `.bench/destruction-step2-palisade-review/build-check-physics.log`.
 
-`scripts/fracture.sh` режет доски раздельно, сохраняя просветы; в сумме 12 кусков на визуал. Кэш содержит **12 / 144** визуалов / кусков, включая сохранённый неиспользуемый `OW_PALISSADE`; разрушение использует **11 / 132**. Повторная резка даёт те же байты для **12/12**; максимальное отклонение сериализованного объёма от исходных оболочек **0,000012%**. Геометрия остаётся в `~/.local/share/gothic-ai/fracture/`.
+`scripts/fracture.sh` cut the boards separately, keeping the gaps; sum of 12 pieces per visual. The cache contains **12 / 144** visuals/pieces, including saved unused `OW_PALISSADE`; destruction **11 / 132**. Re-cutting gives the same bytes for **12/12**; maximum deviation of serialized volume from the original shells **0,000012%**. Geometry remains in `~/.local/share/gothic-ai/fracture/`.
 
-Целая ограда сохраняет исходную статическую mesh-коллизию и неподвижна, включая `movable_vobs=0`; отдельная неподвижная оболочка хранит её физическую идентичность. При поломке исходная коллизия снимается. На ферме Лобарта проверен настоящий `NW_NATURE_FENCE_01.3DS`, **zenId 19355**, возле `NW_FARM1_FIELD_08`. Целый забор блокировал путь; герой сломал его мечом и прошёл в пролом, проекция перемещения по оси прохода **964,106 см**.
+The whole fence retains the original static mesh collision and is stationary, including `movable_vobs=0`; A separate fixed shell preserves its physical identity. When the initial collision is broken, the. Lobart farm tested the real `NW_NATURE_FENCE_01.3DS`, **zenId 19355**, near `NW_FARM1_FIELD_08`. A whole fence blocked the way; the hero broke it with a sword and passed into the breach, the projection of movement along the axis of the passage **964,106 cm**.
 
-Малет до и после поломки прошёл один и тот же существующий маршрут `NW_FARM1_FIELD_08 → NW_FARM1_FIELD_09`. Распорядки не менялись; в обоих случаях пройдено более 200 см, минимальное расстояние до цели **49,238 / 49,460 см**. Для проверки движения штатной очередью `AI_GoToPoint` выбран существующий участок пути. Видео — `destruction2-farm-sword.mp4`; кадры — `destruction2-farm-before.png` и `destruction2-farm-breach.png`.
+Malet before and after the breakdown passed the same existing route `NW_FARM1_FIELD_08 → NW_FARM1_FIELD_09`. The routines haven't changed; in both cases, more than 200 cm has been covered, the minimum distance to the target **49,238 / 49,460 cm**. For the check of movement of the `AI_GoToPoint` regular queue selected the existing section of the path. Video — `destruction2-farm-sword.mp4`; personnel - `destruction2-farm-before.png` and `destruction2-farm-breach.png`.
 
-### Сохранение и уборка
+### Conservation and cleaning
 
-В полном GameSession сохраняется отдельная необязательная запись `destruction-vobs`, схема 1; общая версия сейва и схемы `movable-vobs` не менялись. Родитель определяется по ZEN id, визуалу и исходной матрице; у куска постоянный индекс. Сохраняются HP, поломка, наличие каждого куска, матрицы, скорости, сон, начало сна и отметка трёх крупнейших. Удалённые индексы остаются удалёнными. Нативные контракты проверяют также движущиеся куски и сохранение повреждённой целой вещи.
+In full GameSession, a separate optional `destruction-vobs` record is retained, the circuit 1; the overall version of the save and the `movable-vobs` scheme have not changed. Parent is determined by ZEN id, visual and source matrix; piecewise constant. Preserved HP, breakdown, the presence of each piece, matrix, speed, sleep, the beginning of sleep and mark the three largest. Deleted indices remain deleted. Native contracts also check moving pieces and the preservation of the damaged whole thing.
 
-Уснувшие непостоянные куски удаляются через **30 игровых минут сна** либо дальше **30 м от героя**. Пробуждение перезапускает возраст сна. Три крупнейших по объёму остаются физическими кусками и не удаляются этим механизмом. Переключение `movable_vobs` не восстанавливает сломанные вещи; загрузка и повторное сохранение с ним выключенным проверены контрактами.
+Sleeping non-permanent pieces are removed via **30 play-time** or beyond **30 m hero**. Awakening Resets the Age of Sleep. The three largest in volume remain physical pieces and are not removed by this mechanism.  `movable_vobs` Switching Does Not Recover Broken Things; loading and re-saving with it off checked by contracts.
 
-| Проверка новым процессом | Результат |
+| Verification by the new process | Result |
 |---|---|
-| Сейв после поломки настоящего забора | Целый не вернулся; **12/12** кусков уснули и загружены |
-| Полные матрицы: контрольные точки 2-метрового куба | Максимальная ошибка **0,001000 см**, допуск 1 см; после секунды продолжения тот же результат |
-| Возраст 29 минут от самого раннего сна | Остались **12** |
-| Возраст 30 минут от самого позднего сна | Остались **3**, удалены **9** |
-| Удаление героя: `NW_FARM1_PATH_07` | Ближайший кусок в **35,475 м**, удалены **9**, остались **3** |
-| Сейв после временной уборки и новый процесс | **3/3**, индексы **1, 3, 11**; удалённые 9 не вернулись |
-| Сейв после дистанционной уборки и новый процесс | **3/3**, те же индексы; удалённые 9 не вернулись |
-| Ошибка матриц после обоих очищенных сейвов | **0,000012887 см**, также после секунды продолжения |
-| `destruction=0` до загрузки сломанного сейва | **475** соответствующих map-vob целы, кусков **0** |
-| Старый входной сейв шага 1 | Загружен в игровых стендах, ошибка чтения отсутствует |
+| Saving after the break of the real fence | He didn't come back; **12/12** the pieces are asleep and loaded |
+| Full matrices: checkpoints of a 2-meter cube | Maximum error **0,001000 cm**, tolerance 1 cm; after a second of continuing the same result |
+|  29 Minutes from Early Sleep | Stay **12** |
+|  30 Minutes of Late Sleep |  **3** remaining, deleted **9** |
+| Removing the hero: `NW_FARM1_PATH_07` | The nearest chunk in **35,475 m**, removed by **9**, remained **3** |
+| Saving after temporary cleaning and a new process | **3/3**, indexes **1, 3, 11**;  9 Removed Has Not Returned |
+| Saving after Remote Cleaning and a New Process | **3/3**, indexes;  9 Removed Has Not Returned |
+| Matrix error after both cleaned saves | **0,000012887 cm**, after a second of continuing |
+| `destruction=0` before loading a broken save | **475**  map-vob integers, pieces **0** |
+| Old step entrance save 1 | Loaded in the game test benchs, no reading error |
 
-Исходный полный сейв с обломками — **10 095 233 байта**; после уборки по времени **10 088 508**, по расстоянию **10 094 341**. Последние отличаются и состоянием героя/мира, поэтому размер не используется как доказательство удаления кусков.
+Original full save with debris — **10 095 233 byte**; after cleaning by **10 088 508** time, by distance **10 094 341**. The latter differ in the state of the hero/world, so the size is not used as evidence of the removal of pieces.
 
-### Проверки и исправления
+### Audits and corrections
 
-В первом правильном прогоне регрессии огненный шар дал **23/24** уснувших кусков: кусок ящика прошёл односторонний пол до **−29520,746 см**, скорость вниз **2438,819 см/с**. Одних четырёх подшагов недостаточно для быстрого вращения выпуклой части: linear CCD сначала поворачивает форму, затем проверяет перенос. Теперь только `C_Fragment` ограничивает вращение по радиусу от COM, внутреннему радиусу и полосе спекулятивного контакта, сохраняя прежние четыре подшага. Начальное наследование движения и точность сейва сохранены; остальные категории не ограничиваются этим кодом.
+In the first correct run of regression, the fireball gave **23/24** of the sleeping pieces: the piece of box passed one-sided floor to **−29520,746 cm**, speed down **2438,819 sm**. Four steps alone are not enough to quickly rotate the convex part: linear CCD first turns the shape, then checks the transfer. Now only `C_Fragment` limits the rotation along the radius of COM, the inner radius and the band of speculative contact, keeping the previous four substeps. Initial inheritance of movement and save accuracy preserved; the other categories are not limited to this code.
 
-Усиленный контракт проверяет **72** синтетические выпуклые формы/ориентации на неровном одностороннем полу: минимальный COM **+0,199 см**, вершина **−5,846 см** относительно аналитической поверхности; допуск вершин 6 см учитывает неровный треугольный пол и проникновение при контакте. Контроль обычного предмета сохраняет вращение более 40 рад/с. После исправления выполнен **один** повтор полного стенда разрушения: **24/24** спят через **15 000 мс**, провала нет.
+The reinforced contract checks **72** synthetic convex shapes/orientations on the uneven one-sided floor: minimum COM **+0,199 cm**, top **−5,846 cm** relative to the analytical surface; the tolerance of vertices 6 cm takes into account the uneven triangular floor and penetration on contact. Control of a conventional object keeps rotation of more than 40 rad / s. After the correction, **single** is completed, a complete destruction test bench is repeated: **24/24** sleeps through **15 000 ms**, no failure.
 
-| Проверка | Итог |
+| Verification | Outcome |
 |---|---|
-| Linux/Vulkan сборка на Ryzen | PASS; заключительная сборка исправления позы **96 с** |
-| `check-physics` | PASS после исправления Бауэра: сейв/HP/уборка/OFF-флаги, статичный забор, melee, **72** вращающихся куска, точная skin-геометрия и отсутствие старой коллизии для лучей/стрел/ходьбы после поломки, загрузки и уборки |
-| Полный `destruction` из #138, повтор после исправления | PASS: огненный шар **24/24**, **4** стрелы; 1 м — **100 HP**, 5 м — поломка и **12/12** спят; ходьба NPC/героя сохраняет **100 HP** |
-| `movable-vobs` | PASS: **19** вещей, дрейф **0 см / 60 с**, **9** вещей сдвинуты более 20 см, сон через 15 с |
-| `physics-noise` | PASS **24/24**, поворот менее 30° за **667 мс**, лучший угол **0,129°**, **23** шума / выделенных звука |
-| `aim`, один заключительный процесс | PASS: **19** сегментов, **0** ошибок подготовки; с исходной приёмкой совпали **4/4** исхода стрел, все **56/56** записей урона и часы записи всех сегментов |
-| `m5b`, `LLM=fake`, один заключительный процесс | PASS **14/14**, **35 с**, ошибок сценария **0** |
-| Python syntax и `git diff --check` | PASS |
+| Linux/Vulkan build-up Ryzen | PASS; posture-correction **96 with** |
+| `check-physics` | PASS after Bauer's correction: /HP//OFF flags, static fence, melee, **72** rotating piece, accurate skin geometry and no old collision for rays/arrow/walking after breakage, loading and cleaning |
+| Complete `destruction` from #138Repeat after correction | PASS: fireball **24/24**, **4** arrow; 1  **100 HP**, 5 m – Failure and **12/12** Sleep;  NPC/Hero Walking Retains **100 HP** |
+| `movable-vobs` | PASS: **19** things that drift **0 cm/ 60 with**, **9** things shifted over 20 cm, sleep through 15 s |
+| `physics-noise` | PASS **24/24**, turn less than 30° over **667 ms**, better angle **0,129°**, **23** noise/dedicated sound |
+| `aim`, one-end process | PASS: **19** segments, **0** errors of preparation; the initial acceptance matched **4/4** of the arrows' outcome, all **56/56** of the damage records and the recording hours of all segments |
+| `m5b`, `LLM=fake`, one-end process | PASS **14/14**, **35 with**, scripture **0** |
+| Python syntax and `git diff --check` | PASS |
 
-После исправления Бауэра выполнены по одному разу **`check-physics`, полный `destruction`, `aim` и `m5b`**; все прошли на неизменённом коде коммита `4ca082ed`. В заключительном полном стенде ходьба NPC/героя дала **411,54 / 424,70 см** и сохранила **100 HP** вещи. `movable-vobs` и `physics-noise` в таблице относятся к исходной приёмке шага 2. Полный pytest и непрошенные сценарии не запускались. Все тяжёлые проверки — Ryzen под общим замком.
+After the correction of Bauer, they were performed once **`check-physics`, full `destruction`, `aim` and `m5b`**; all passed on the unmodified commit code `4ca082ed`. In the final full test bench, the NPC/hero walk gave **411,54 / 424,70 cm** and kept **100 HP** things. `movable-vobs` and `physics-noise` in the table refer to the initial step acceptance 2. Full pytest and unsolicited scripts were not launched. All heavy checks - Ryzen under the common lock.
 
-Подготовка стенда исправлялась отдельно: отсутствующий в DAT меч заменён на реальный; в пробе кулака по забору первые **2** контакта сняли HP до 65, затем анимация увела героя от рейки (**41** анимация суммарно); для ухода от кусков выбрана опорная точка штатного пути вместо неподдержанного смещения на 42 м. Это не дополнительные повторы механики с правильной подготовкой.
+The test bench preparation was corrected separately: the sword missing in DAT was replaced by a real one; in the fist sample on the fence, the first **2** contact shot HP to 65, then the animation took the hero away from the rake (**41** animation total); for the escape from pieces, a reference point of the standard path was chosen instead of an unsupported shift to 42 m. It is not an additional repetition of mechanics with proper preparation.
 
-### Дополнительная проверка Бауэра после огненного шара
+### Additional check of Bauer after fireball
 
-**PASS, включая проникновение и зазор ±5 см.** Повторена исходная сцена `destruction-fireball.mp4` из #138: таверна Корагона, seed **73013**, `BAU_904_BAUER`, NPC id **226**, прежние положение, камера, управление и **50 000 HP**. Настоящий огненный шар снимает **75 HP**. В каждой паре менялся только `npc_character_virtual=0/1`; входной сейв одинаковый. Финальная пара содержит по **16** наблюдений, включая **14** секундных точек **6–19 с**.
+**PASS, including penetration and clearance ±5 cm.** Repeated original scene `destruction-fireball.mp4` from #138: Coragon's Tavern seed **73013**, `BAU_904_BAUER`, NPC id **226**, former position, camera, control and **50 000 HP**. A real fireball shoots **75 HP**. In each pair, only changed `npc_character_virtual=0/1`; gate-save. The final pair contains **16** observations, including **14** second points **6–19 with**.
 
-**У исходной зависшей позы не было тела-опоры.** Во всех 14 секундных наблюдениях исходного дефекта: `ragdoll=false`, `rig_kind=living`, `kinematic=true`, **49 925 HP**, `S_FALLB`, `BS_FALL`, движение уже не `InAir`, скорость **0**, контактов **0**. Физический рэгдолл не создавался. Id/слоя/визуала невидимой опоры у этой позы нет; оболочка сломанной вещи, скрытый кусок и стол её не держали.
+**The original suspended posture did not have a body-support.** In all 14 second observations of the original defect: `ragdoll=false`, `rig_kind=living`, `kinematic=true`, **49 925 HP**, `S_FALLB`, `BS_FALL`, movement no longer `InAir`, speed of **0**, contacts **0**. Physical Ragdoll was not created. Id/the invisible layer/visual support of this posture is not; the shell of the broken thing, the hidden piece and the table did not hold it.
 
-Причина зависания — повторный вход во время движения: `NpcItem::moveVirtual` и `tryMove` проверяют живые снаряды через `BulletsList::onMoveNpc`. Попадание внутри этого вызова задаёт импульс и включает падение; вернувшийся результат прежнего шага ходьбы стирал новую скорость и возвращал `Run`. Счётчик принятых импульсов позволяет основному и корректирующему перемещению отбросить устаревшее решение. Зарегистрирован настоящий `movement_impulse_handoff`: **`Run → InAir`, [0, 400, 0] см/с**. Это принятое исправление сохранено.
+The reason for the hovering is re-entry during movement: `NpcItem::moveVirtual` and `tryMove` check live projectiles through the vehicle `BulletsList::onMoveNpc`. Getting hit inside that call sets the momentum and turns on the fall; the return of the previous step of walking erased the new speed and returned `Run`. The received pulse counter allows the main and corrective displacement to discard the outdated solution. Registered herein `movement_impulse_handoff`: **`Run → InAir`, [0, 400, 0] sm**. This adopted correction retained.
 
-**Проникновение ноги одинаково при обоих путях движения.** В исходной паре OFF/ON нижняя вершина находилась под полом на **78,6223 / 78,6227 см**, корень стоял у пола. Во всех **256** пробах каждого прогона — один деревянный сектор `S:STADTKNEIPE_NW_CITY_BODENDIELEN_02`; разброс высоты **≤0,005 см**, нормаль практически `[0,1,0]`. Края, ступени или наклона под телом нет. Это исключает высоту корня CharacterVirtual как причину.
+**Leg penetration is the same in both paths of movement.** In the original OFF/ON pair, the bottom vertex was under the floor on **78,6223 / 78,6227 cm**, the root stood at the floor. In all **256** samples of each run - one wooden sector `S:STADTKNEIPE_NW_CITY_BODENDIELEN_02`;  **≤0,005 cm** height spread, almost normal `[0,1,0]`. There is no edge, step or tilt under the body. This excludes the height of the CharacterVirtual root as a cause.
 
-При вертикальном импульсе `takeFallDamage` выбирал `FallenA` по направлению удара, хотя текущая анимация — `S_FALLB`. У исходного `S_FALLB` **21** канал, у `S_FALLEN` — **18**; прямого перехода `T_FALLB_2_FALLEN` нет, а левое бедро в новом разреженном цикле не обновляется. Оно сохраняло канал падающей позы. Теперь выбирается `Anim::Fallen`, который соответствует текущему падению: штатный `T_FALLB_2_FALLENB` обновляет **33** канала перед лежачим циклом. Это устранило провал ноги; первая парная проверка всё ещё показала проникновение кисти/рукава до **5,958 см**, поэтому приёмка оставалась отрицательной до следующего исправления.
+At vertical pulse, `takeFallDamage` selected `FallenA` in the direction of impact, although current animation is available — `S_FALLB`. The original `S_FALLB` **21** channel `S_FALLEN` — **18**; there is no direct `T_FALLB_2_FALLEN` transition, and the left thigh in the new sparse cycle is not updated. It kept the channel of the falling posture. Now you choose `Anim::Fallen`, which corresponds to the current drop: the regular `T_FALLB_2_FALLENB` updates the **33** channel before the reclining cycle. It fixed the leg failure; the first pair test still showed hand/sleeve penetration to **5,958 cm**, so acceptance remained negative until the next correction.
 
-Для лежащего на земле человека фактический минимум skin-модели ставится на найденный под ним близкий пол. Геометрия индексированных вершин хранится один раз в `ProtoMesh`; запрос учитывает все **четыре веса**, текущие матрицы костей, масштаб и толщину модели. В рабочем коде GPU не читается. Временная визуальная поправка снимается перед каждым пересчётом, применяется до синхронизации живого физического тела, сбрасывается при вставании и пересчитывается после загрузки. Поиск пола ограничен окрестностью корня и модели, поэтому край не подтягивает всё тело к далёкому нижнему этажу. Физические координаты NPC, урон, RNG и формат сейва сохранены.
+For a person lying on the ground, the actual minimum of the skin model is put on the close floor found below it. The geometry of indexed vertices is stored once in `ProtoMesh`; the query takes into account all **four-piece**, current bone matrix, scale and thickness of the model. The GPU work code is not readable. The temporary visual correction is removed before each count, applied before synchronization of the living physical body, reset when standing up and recalculated after downloading. The search for the floor is limited to the surroundings of the root and model, so the edge does not pull the entire body to the far lower floor. Physical coordinates NPC, damage, RNG and save format saved.
 
-Стенд независимо читает фактическую GPU-геометрию `Armor_Bau_L.MDM`: **726** индексированных вершин, четыре веса и rendered bone matrices. Отрицательный зазор сохраняется знаковым; допуск компаратора остаётся **−5…+5 см**.
+The test bench independently reads the actual GPU geometry of `Armor_Bau_L.MDM`: **726** indexed vertices, four weights and rendered bone matrices. The negative gap is maintained by the sign; comparator tolerance remains **−5…+5 cm**.
 
-| Та же сцена огненного шара | `npc_character_virtual=0` | `npc_character_virtual=1` |
+| Same fireball scene | `npc_character_virtual=0` | `npc_character_virtual=1` |
 |---|---|---|
-| До исправления лежачей позы, максимальное проникновение | **78,6223 см**, `S_FALLEN` | **78,6227 см**, `S_FALLEN` |
-| Правильный переход, ещё без постановки skin на пол | **5,9574 см**, `S_FALLENB`; FAIL | **5,9578 см**, `S_FALLENB`; FAIL |
-| Итог: диапазон «нижняя вершина − пол» на 6–19 с | **−0,0000153…+0,0000305 см**, **16/16 PASS** | **−0,0000153…+0,0000305 см**, **16/16 PASS** |
-| Итоговая опора | Видимый деревянный пол мира | Видимый деревянный пол мира |
+| Before rectifying the recumbent posture, maximum penetration | **78,6223 cm**, `S_FALLEN` | **78,6227 cm**, `S_FALLEN` |
+| The right transition, without putting skin on the floor | **5,9574 cm**, `S_FALLENB`; FAIL | **5,9578 cm**, `S_FALLENB`; FAIL |
+| Bottom line: the "lower top-floor range" on 6–19 s | **−0,0000153…+0,0000305 cm**, **16/16 PASS** | **−0,0000153…+0,0000305 cm**, **16/16 PASS** |
+| Final pillar | The visible wooden floor of the world | The visible wooden floor of the world |
 
-Нативная опора в итоговой паре: **body id 8388608**, слой **2 / `C_Landscape`**, визуал/метка **`landscape`**. Это видимые исходные треугольники пола; они должны существовать после поломки. Других направленных вверх опор нет. Для живого кинематического тела это геометрические кандидаты контакта, а не свободный рэгдолл на решателе; их максимальный зазор до видимого пола — **1,9572 см**. На 19 с OFF/ON нижняя вершина модели **Y=128,068237 см**, на той же высоте находится видимый пол. Контактов со сломанной целой оболочкой или скрытым куском нет.
+Native support in the final pair: **body id 8388608**, **2 / `C_Landscape`** layer, visual / tag **`landscape`**. These are the visible starting triangles of the floor; they must exist after the breakdown. There are no other upward-facing supports. For a living kinematic body, these are geometric contact candidates, not free ragdoll on a solver; maximum clearance to the visible floor — **1,9572 cm**. On 19 s OFF/ON, the lower top of the **Y=128,068237 cm** model is at the same height is the visible floor. No contact with a broken whole shell or a hidden piece.
 
-Новые `check-physics` контракты проверяют ящик и забор: целые блокируют луч, навигацию, прицеливание стрелой, настоящую летящую стрелу и ходьбу; сломанные освобождают прежний объём сразу, после загрузки в новом мире, после уборки и загрузки очищенного сейва. Legacy и CharacterVirtual проходят через открытый объём. Отдельный CPU-контракт отличает четыре веса от приближения по одной кости, исключает неиндексированные вершины и padding, проверяет масштаб/поворот/толщину. Все контракты прошли.
+New `check-physics` contracts check box and fence: whole block beam, navigation, arrow aiming, real flying arrow and walking; broken free the previous volume immediately, after loading in the new world, after cleaning and loading the cleaned save. Legacy  CharacterVirtual is passed through the open volume. A separate CPU contract distinguishes four weights from a single bone approach, excludes unindexed vertices and padding, checks scale/rotation/thickness. All contracts are done.
 
-До исправления (7 с исходного видео):
+Prior to correction (7 from the original video):
 
-![Бауэр висит в S_FALLB без тела-опоры](bauer-floating-before.png)
+![Bauer hangs in S_FALLB without body-support](bauer-floating-before.png)
 
-После обоих исправлений (19 с, CharacterVirtual ON): модель лежит на видимом полу; зазор нижней вершины **+0,0000153 см**.
+After both fixes (19 s, CharacterVirtual ON): the model is on the visible floor; bottom-up **+0,0000153 cm**.
 
-![Бауэр лежит на полу после огненного шара](bauer-grounded-after.png)
+![Bauer lies on the floor after a fireball](bauer-grounded-after.png)
 
-Парные артефакты: `.bench/destruction-step2-bauer-pair-{off,on}/` — диагностика исходного проникновения; `destruction-step2-bauer-grounded-{off,on}/` — правильный переход; **`destruction-step2-bauer-placed-{off,on}/` — успешная приёмка**. В каждом каталоге `destruction-support.mp4`, кадры на 6/19 с, входной `run/save_slot_1.sav`, `session-destruction-support-scattered.sav`, `events.jsonl`. Сводки — `.bench/destruction-step2-validation/bauer-cv-{baseline,matched,final}-pair.json`. Прежние `destruction-step2-bauer-{before,state,landing,fixed}/` сохранены как диагностика, успешную приёмку они не обозначают.
+Paired artifacts: `.bench/destruction-step2-bauer-pair-{off,on}/` - diagnosis of initial penetration; `destruction-step2-bauer-grounded-{off,on}/` — graduation; **`destruction-step2-bauer-placed-{off,on}/` — welcome**. In each `destruction-support.mp4` directory, frames on 6/19 s input `run/save_slot_1.sav`, `session-destruction-support-scattered.sav`, `events.jsonl`. Briefings — `.bench/destruction-step2-validation/bauer-cv-{baseline,matched,final}-pair.json`. Former `destruction-step2-bauer-{before,state,landing,fixed}/` they're saved as a diagnostic, they don't mean successful acceptance.
 
-Заключительные проверки — `.bench/destruction-step2-final-penetration/`: `check-physics.log`, **`destruction/validation.json`**, **`aim/validation.json`**, **`m5b/server.log`**. Полный destruction: **24/24** уснули за **15 с**, **4** стрелы, падения **1/5 м**, обе ходьбы — PASS. Aim: **19** сегментов, **4/4** прежних исхода стрел, **56/56** прежних записей урона, одинаковые часы записи — PASS. M5b: **14/14**, **35 с**, **0** провалов. Каждая из этих четырёх проверок запущена один раз после успешной парной проверки позы.
+Final inspections — `.bench/destruction-step2-final-penetration/`: `check-physics.log`, **`destruction/validation.json`**, **`aim/validation.json`**, **`m5b/server.log`**.  destruction: **24/24** fell asleep for **15 with**, **4** arrows, **1/5 m** falls, both walks — PASS. Aim: **19**  **4/4** of previous arrows, **56/56** of previous damage records, same hours of recording — PASS. M5b: **14/14**, **35 with**, **0** failure. Each of these four checks is run once after a successful paired posture check.
 
-### Локальные видео и сейвы
+### Local videos and saves
 
-Видео, аудио и сейвы не входят в git. Сохранены **133 файла видео/аудио/сейвов, 523,73 МиБ**; SHA256 всех **133/133** копий совпадает с исходными файлами. **Все MP4/WAV/SAV** из перечисленных каталогов `.bench/destruction-step2-*` также скопированы с той же структурой в **`~/.local/share/gothic-ai/saves/destruction/step2/`**. Кадры и полные журналы остаются в `.bench/`.
+Video, audio and saves are not included in git. Save **133 video/audio/save file, 523,73 MiB**; SHA256 all **133/133** copies are identical to the original files. **All right MP4/WAV/SAV**  `.bench/destruction-step2-*` directories are also copied with the same structure in the **`~/.local/share/gothic-ai/saves/destruction/step2/`**. The full journals and magazines remain in `.bench/`.
 
-| Каталог в `.bench/` | Видео, сейвы и результаты |
+| Catalogue in `.bench/` | Videos, saves and results |
 |---|---|
-| `destruction-step2-melee-validated/` | `destruction2-{crate,barrel,fence}-{fist,1h,2h}.mp4`, `destruction2-npc-sword.mp4`, `validation.json`, входной `run/save_slot_1.sav` |
-| `destruction-step2-farm/` | `destruction2-farm-sword.mp4`, два PNG до/после; **`session-step2-scattered.sav`**, входной `run/save_slot_1.sav` |
-| `destruction-step2-reload/`, `destruction-step2-disabled/` | Снимки исходной загрузки и продолжения, входные `run/save_slot_1.sav` |
-| `destruction-step2-time/` | **`session-step2-time-cleaned.sav`**, снимки 29/30 минут, входной сейв |
-| `destruction-step2-distance-validated/` | **`session-step2-distance-cleaned.sav`**, снимки до/после ухода, входной сейв |
-| `destruction-step2-time-reload/`, `destruction-step2-distance-reload/` | Снимки трёх сохранённых кусков до первого шага физики и через секунду, входные сейвы |
-| `destruction-step2-regression-destruction-fixed/` | Шесть `destruction-{fireball,arrows,drop1,drop5,walk-npc,walk-hero}.mp4`, PNG до/после, `session-destruction-scattered.sav`, `validation.json` |
+| `destruction-step2-melee-validated/` | `destruction2-{crate,barrel,fence}-{fist,1h,2h}.mp4`, `destruction2-npc-sword.mp4`, `validation.json`, entrance `run/save_slot_1.sav` |
+| `destruction-step2-farm/` | `destruction2-farm-sword.mp4`, two PNG before/after; **`session-step2-scattered.sav`**, entrance `run/save_slot_1.sav` |
+| `destruction-step2-reload/`, `destruction-step2-disabled/` | Images of the original loading and continuation, input `run/save_slot_1.sav` |
+| `destruction-step2-time/` | **`session-step2-time-cleaned.sav`**,  29/30 minutes, input save |
+| `destruction-step2-distance-validated/` | **`session-step2-distance-cleaned.sav`**, before/After Shootings, Input Saving |
+| `destruction-step2-time-reload/`, `destruction-step2-distance-reload/` | Pictures of three saved pieces before the first step of physics and after a second, input saves |
+| `destruction-step2-regression-destruction-fixed/` | Six `destruction-{fireball,arrows,drop1,drop5,walk-npc,walk-hero}.mp4`, PNG before/after, `session-destruction-scattered.sav`, `validation.json` |
 | `destruction-step2-regression-movable/` | `movable_tavern.mp4`, `session-scattered.sav`, `validation.json` |
-| `destruction-step2-regression-noise/` | События, `validation.json`, входной сейв |
-| `destruction-step2-regression-aim/` | 19 MP4 по именам сегментов, кадры, `report.json`, события и входной сейв |
-| `destruction-step2-m5b/` | `server.log`, `game.log`, `launcher.log`, входной `save_slot_1.sav` |
-| `destruction-step2-validation/` | `validation.json` исходной приёмки; `check-physics.log`, `check-physics-final.log`; три `bauer-cv-*-pair.json` |
-| `destruction-step2-bauer-{before,state,landing,fixed}/` | Прежние четыре диагностических огненных шара, по одному MP4 и два SAV; итоговая приёмка — в `placed-*` |
-| `destruction-step2-bauer-{pair,grounded,placed}-{off,on}/` | Шесть парных прогонов: `destruction-support.mp4`, кадры на 6/19 с, `run/save_slot_1.sav`, `session-destruction-support-scattered.sav`; **18 MP4/SAV**, все продублированы |
-| `destruction-step2-final-penetration/destruction/` | Шесть `destruction-*.mp4`, PNG до/после, `run/save_slot_1.sav`, `session-destruction-scattered.sav`, `validation.json` |
-| `destruction-step2-final-penetration/aim/` | **19 MP4**, входной `run/save_slot_1.sav`, кадры, события, `validation.json` сравнения с исходной приёмкой |
-| `destruction-step2-final-penetration/m5b/` | `server.log`, `game.log`, `launcher.log`, входной `save_slot_1.sav`; всего в `destruction-step2-final-penetration/` **29 MP4/SAV**, копии сохранены |
-| Диагностические `destruction-step2-melee/`, `destruction-step2-melee-final/`, `destruction-step2-distance/`, `destruction-step2-regression-destruction/` | Сохранены неуспешная подготовка и первый провал пола; это не итоговая приёмка |
+| `destruction-step2-regression-noise/` | Events, `validation.json`, entrance save |
+| `destruction-step2-regression-aim/` | 19 MP4 by segment names, frames, `report.json`, events and input save |
+| `destruction-step2-m5b/` | `server.log`, `game.log`, `launcher.log`, entrance `save_slot_1.sav` |
+| `destruction-step2-validation/` | `validation.json` starting-up; `check-physics.log`, `check-physics-final.log`; three-way `bauer-cv-*-pair.json` |
+| `destruction-step2-bauer-{before,state,landing,fixed}/` | The previous four diagnostic fireballs, one MP4 and two SAV; final acceptance `placed-*` |
+| `destruction-step2-bauer-{pair,grounded,placed}-{off,on}/` | Six double runs: `destruction-support.mp4`, frames on 6/19 s, `run/save_slot_1.sav`, `session-destruction-support-scattered.sav`; **18 MP4/SAV**, dubbed |
+| `destruction-step2-final-penetration/destruction/` | Six `destruction-*.mp4`, PNG before/after, `run/save_slot_1.sav`, `session-destruction-scattered.sav`, `validation.json` |
+| `destruction-step2-final-penetration/aim/` | **19 MP4**, input `run/save_slot_1.sav`, frames, events, `validation.json` comparisons with initial acceptance |
+| `destruction-step2-final-penetration/m5b/` | `server.log`, `game.log`, `launcher.log`, entrance `save_slot_1.sav`;  `destruction-step2-final-penetration/` **29 MP4/SAV**, copies saved |
+| Diagnostic `destruction-step2-melee/`, `destruction-step2-melee-final/`, `destruction-step2-distance/`, `destruction-step2-regression-destruction/` | Unsuccessful preparation and first failure of the floor; this is not a final acceptance |
 
-Полный comparator: `python3 scripts/destruction_step2_compare.py --melee .bench/destruction-step2-melee-validated --farm .bench/destruction-step2-farm --reload .bench/destruction-step2-reload --time .bench/destruction-step2-time --distance .bench/destruction-step2-distance-validated --time-reload .bench/destruction-step2-time-reload --distance-reload .bench/destruction-step2-distance-reload --disabled .bench/destruction-step2-disabled`.
+Complete comparator: `python3 scripts/destruction_step2_compare.py --melee .bench/destruction-step2-melee-validated --farm .bench/destruction-step2-farm --reload .bench/destruction-step2-reload --time .bench/destruction-step2-time --distance .bench/destruction-step2-distance-validated --time-reload .bench/destruction-step2-time-reload --distance-reload .bench/destruction-step2-distance-reload --disabled .bench/destruction-step2-disabled`.
 
-Шаг 2 закрыт: исходная приёмка и дополнительная проверка видимой модели Бауэра пройдены; обломки как следы и улики остаются шагом 3. Ветка `codex/destruction-2`; PR оставляется для ревью и слияния Claude. `scripts/ryzen.sh clean` выполняется после слияния PR, поэтому до него рабочая папка Ryzen сохраняется.
+ 2 closed: initial acceptance and additional verification of Bauer's visible model passed; the debris as footprints and evidence remain a step 3. Branch `codex/destruction-2`; PR left for review and merger Claude. `scripts/ryzen.sh clean` is performed after merger PRSo it's the work folder Ryzen persistence.
 
-## Шаг 3
+## Step 3
 
-**Обломки как следы и улики — закрыто, 2026-10-17.** `World::physicsTraces()` возвращает `broken`: «обломки ящика», «обломки бочки», «сломанный забор». Место берётся из последней целой позы вещи, независимо от разлёта и уборки кусков. Время фиксируется при поломке; виновник берётся из удара оружием, владельца снаряда/заклинания или известного толчка, включая удар другой толкнутой вещью. Эти метаданные сохраняются в `/destruction-vobs` schema 2; schema 1 шага 2 читается с неизвестными временем и виновником. Числа разрушения и движение не менялись.
+**Wreckage as footprints and evidence - closed, 2026-10-17.** `World::physicsTraces()` returns `broken`: "blockshells,"barrel debris,"broken fence". Place is taken from the last whole posture of the thing, regardless of the flying and cleaning of pieces. Time is fixed when a breakage occurs; the perpetrator is taken from a weapon strike, the owner of the projectile/spell or a known push, including a blow by another pushed thing. This metadata is stored in `/destruction-vobs` schema 2; schema 1  2 is read with unknown time and culprit. The numbers of destruction and movement did not change.
 
-Протокол **v40** добавляет `Trace.kind = broken`. `main` перед PR оставался на v39 (`4fbdfc60`). Мосты v37–39 сохраняют прежние следы, более старые работают без следов. В картине мира есть описание, место и давность; память «Следы, которые ты видел» хранит давность при первом наблюдении, включая «неизвестна», и показывает строку `В…`. В описание `catch_lie` добавлена одна фраза про свежие обломки забора. Остальной промпт ради живых прогонов не менялся.
+The **v40** protocol adds `Trace.kind = broken`. `main` before PR remained on the v39 (`4fbdfc60`).  v37–39 bridges retain their tracks, older bridges operate without traces. In the picture of the world there is a description, place and prescription; the "Traces You Saw" memory stores the prescription at first sighting, including "unknown," and shows the string `В…`.  `catch_lie` 's description adds one phrase about fresh fence debris. The rest of the squat for the sake of live runs has not changed.
 
-### Проверки
+### Checks
 
-Игры, Linux-сборка, `check-physics` и полный pytest шли на Ryzen под общим замком; модели на Mac не запускались. Для живых прогонов лёгкий сервер на Mac обращался к подписке ChatGPT, игра на Ryzen подключалась через SSH-туннель. Сборка движка с нуля — **154 с**, после изменения барьеров стенда — **63 с**.
+Games, Linux build, `check-physics` and full pytest all went to Ryzen under a common lock; no Mac models were launched. For live runs, the light server on Mac accessed a ChatGPT subscription, the Ryzen game was connected via the SSH tunnel. Build engine from scratch – **154 with**, after changing the barriers of the test bench — **63 with**.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| `check-physics` | PASS, один запуск: время поломки, schema 1/2, повторный сейв, сохранение метаданных после уборки и прежние физические контракты |
-| Нативный bridge-стенд у Лобарта | **3/3 процесса**: создание, загрузка новым процессом, загрузка нетронутого сейва шага 2 |
-| Видимый сломанный забор `19355` | **1 broken**, `NW_FARM1_FIELD_08`, расстояние **305 см**, давность **0 мин** |
-| NPC за преградой | **0 broken** на **1412,08 см**, внутри радиуса 15 м; нативные лучи без ограничения конусом зрения закрыты |
-| Сейв → новый процесс | Тот же id, имя, точка и координаты; время поломки **720 мин**, после загрузки давность **17 мин**, тот же виновник в engine truth |
-| Старый сейв шага 2 | **1 broken**, `age: null`, неизвестный виновник; загрузка успешна |
-| Приватность сырого wire до Pydantic | **39/39 сообщений**, **3/3 записи broken** без виновника и точного времени появления; devmode truth записан отдельно |
-| Профильный pytest | **71/71** protocol/perception/sightings на Ryzen; **5/5** тестов сценария; после добавления debug-команды protocol **29/29** |
-| `SCENARIO=broken LLM=fake` | **21/21**, `catch_lie(seen="В3")` принят, `caught` записан; контроль без обвинения |
-| `LLM=chatgpt`, два живых прогона | В **2/2** принят `catch_lie` со строкой обломков `В3` и записан `caught`; второй завершён **21/21**, контроль в обоих без обвинения |
-| Прежние `trace`, `seen`, `witness`, `LLM=fake` | **21/21**, **10/10**, **10/10** соответственно |
-| Полный `scripts/ryzen.sh pytest` | **1086 passed, 3 skipped**, **273,36 с**, один запуск |
-| `m5b`, исходный запуск | **FAIL**, **12 с**: `GameError: the player cannot switch weapons now` при `player_weapon state="none"` после проверки извлечённого оружия; остальные проверки не завершены. Контроль ветки и main приведён ниже |
+| `check-physics` | PASS, single start: breakage time, schema 1/2, re-save, post-cleanup metadata retention, and previous physical contracts |
+| Native bridge-test bench at Lobart | **3/3 process**: creating, loading a new process, loading an intact step save 2 |
+| Visible broken fence `19355` | **1 broken**, `NW_FARM1_FIELD_08`, distance **305 cm**, prescription **0 min** |
+| NPC barrier | **0 broken** at **1412,08 cm**, within a radius of 15 m; native rays without cone-limited vision are closed |
+| Savings to a new process | Same id, name, point and coordinates;  **720 min** breakage time, after downloading **17 min** prescription, the same culprit in engine truth |
+| Old save step 2 | **1 broken**, `age: null`, culprit; loading |
+| Privatization of raw wire up to Pydantic | **39/39 message**, **3/3 record broken** without the culprit and the exact time of appearance; devmode truth written |
+| Profile pytest | **71/71** protocol/perception/sightings on Ryzen; **5/5** test-case; after adding a debug command protocol **29/29** |
+| `SCENARIO=broken LLM=fake` | **21/21**, `catch_lie(seen="В3")` accepted, `caught` recorded; purification |
+| `LLM=chatgpt`, two-way |  **2/2** adopted `catch_lie` with a string of `В3` debris and recorded `caught`; the second completed **21/21**, controlling both without charge |
+| Former `trace`, `seen`, `witness`, `LLM=fake` | **21/21**, **10/10**, **10/10** respectively |
+| Complete `scripts/ryzen.sh pytest` | **1086 passed, 3 skipped**, **273,36 with**, single-launch |
+| `m5b`, launch | **FAIL**, **12 with**: `GameError: the player cannot switch weapons now`  `player_weapon state="none"` after inspection of the recovered weapon; other inspections are not completed. Branch control and main are shown below |
 
-В исходной приёмке `m5b` запускался один раз. Затем по отдельному поручению пользователя перед слиянием выполнено сравнение ниже. Код `m5b`, переключения оружия, `check_claim` и `vanilla.py` не менялся.
+In the initial reception, `m5b` was launched once. Then, on a separate user's instruction, a comparison is made below before the merger. The `m5b`, weapons switching, `check_claim` and `vanilla.py` codes were unchanged.
 
-### Контроль m5b перед слиянием
+###  m5b control before merger
 
-**Отказ воспроизводится на main и не является регрессией PR #143.** Дополнительно выполнены ровно **два запуска ветки** `codex/destruction-3` (`f0edc575`) и **один запуск текущего main** (`4fbdfc60`), все на **Ryzen / NVIDIA RTX 3080**, `LLM=fake`, под общим замком. Для main собрана отдельная копия из `git archive` в собственной папке задачи; другие git-worktree не менялись.
+**The failure is reproduced on main and is not regression PR #143.** Additionally, exactly **two-run** `codex/destruction-3` (`f0edc575`) and **one-off main** (`4fbdfc60`), all on **Ryzen / NVIDIA RTX 3080**, `LLM=fake`, under the common lock.  main has a separate copy from `git archive` in its own task folder; other git-worktree unchanged.
 
-Во всех трёх запусках использован тот же `m5b-input.sav` из исходного отказа: **10 281 899 байт**, SHA256 **`a0fd28fd8666bbd2739694c1e86b5f129da6a95af62fd7918b2783a7bedea8f9`**. Контрольные суммы входных копий совпали **3/3**. `m5b_bridge` и `Npc::closeWeapon` на ветке и main совпадают. Чтобы снять состояние именно в момент отказа, в обе тестовые копии добавлялась одинаковая временная строка лога в ветке `closeWeapon(false)`, вернувшей `false`; ожидания сценария и игровая логика не менялись. Временная диагностика в PR не включена, исходники обеих тестовых копий восстановлены.
+All three launches use the same `m5b-input.sav` from the original failure: **10 281 899 byte**, SHA256 **`a0fd28fd8666bbd2739694c1e86b5f129da6a95af62fd7918b2783a7bedea8f9`**. Check sums of the input copies matched **3/3**. `m5b_bridge`  `Npc::closeWeapon` on the branch and main are the same. To remove the state at the time of failure, the same time log string was added to both test copies in the `closeWeapon(false)` branch, which returned the data `false`; the scenario and the game logic have not changed. Temporary diagnosis in PR not included, source of both test copies restored.
 
-| Запуск | Результат и время e2e | MoveAlgo / InAir | Анимация в момент отказа | Оружие |
+| Running | Result and time e2e | MoveAlgo / InAir | Animation at the moment of failure | Weapons |
 |---|---|---|---|---|
-| Ветка, 1 | тот же отказ, exit **1**, **13 с** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **203 мс** от начала | `W1H (2)` |
-| Ветка, 2 | тот же отказ, exit **1**, **12 с** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **206 мс** от начала | `W1H (2)` |
-| Main, 1 | тот же отказ, exit **1**, **15 с** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **204 мс** от начала | `W1H (2)` |
+| Branch, 1 | same-failure, exit **1**, **13 with** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **203 ms** beginningly | `W1H (2)` |
+| Branch, 2 | same-failure, exit **1**, **12 with** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **206 ms** beginningly | `W1H (2)` |
+| Main, 1 | same-failure, exit **1**, **15 with** | `Run (0)` / `false` | `T_1H_2_1HRUN`, **204 ms** beginningly | `W1H (2)` |
 
-Во всех случаях `body_state=98304` (`BS_STAND`), оружие уже в состоянии одноручного (`WeaponState::W1H`), но переход `T_1H_2_1HRUN` ещё исполняется. Герой **не в InAir**. Отказ происходит на той же команде `debug player_weapon state="none"` после `weapon_drawn`, до боевой части стенда. Сценарий и механику не исправляли по условию пользователя. Полная серия проверок m5b этим сравнением не засчитывается; установлено, что данный отказ уже присутствует на main.
+In all `body_state=98304` (`BS_STAND`) cases, the weapon is already in the one-handed state (`WeaponState::W1H`), but the `T_1H_2_1HRUN` transition is still executed. Hero **off-the-top InAir**. Failure occurs on the same `debug player_weapon state="none"` command after `weapon_drawn`, before the battle part of the test bench. The script and mechanics were not corrected according to the user’s condition. The complete m5b series is not counted by this comparison; it is established that this refusal is already present at main.
 
-Логи всех трёх запусков: **`.bench/m5b-comparison/{branch-1,branch-2,main-1}/game.log`** и `server.log`; сборки и коды выхода — `branch-launcher.log` / `main-launcher.log` в том же каталоге. Дополнительные три входных SAV скопированы в **`~/.local/share/gothic-ai/saves/destruction/step3/m5b-comparison/`**, SHA256 совпал **3/3**.
+Logs of all three launches: **`.bench/m5b-comparison/{branch-1,branch-2,main-1}/game.log`** and `server.log`; builds and output codes – `branch-launcher.log` / `main-launcher.log` in the same directory. Additional three inputs SAV copied **`~/.local/share/gothic-ai/saves/destruction/step3/m5b-comparison/`**, SHA256 coincidentally **3/3**.
 
-### Лобарт и улика
+### Lobart and evidence
 
-Контроль: Вино двумя штатными ударами меча ломает секцию `19355`; герой не был замечен на ферме, при наблюдении обломков находится в **178,69 м**. Затем герой ломает соседнюю секцию `19356`, после того как Лобарт видел его на ферме; на время удара Лобарт удалён больше чем на **52 м**, удара не видит и не слышит. Вернувшись, видит новый след с давностью **1 мин**.
+Control: Wine with two regular sword strokes breaks section `19355`; the hero was not seen on the farm, while observing the wreckage is in the **178,69 m**. The hero then breaks the adjacent `19356` section after Lobart sees him on the farm; lobart is more distant than **52 m** during the impact, can't see or hear the impact. When I return, I see a new trail with a long history **1 min**.
 
-Улика в запросе и принятом `catch_lie`:
+Evidence in the request and accepted `catch_lie`:
 
-> В3: сегодня 09:01, только что — сломанный забор; на дороге от фермы Лобарта к Хоринису; давность при наблюдении 1 мин.
+> 3: 09:01 today, just broken fence; on the road from Lobart Farm to Khorinis; prescription for 1 min.
 
-Первый живой контроль: «Кто сломал — я не видел. Но забор повреждён совсем недавно. Если заметил кого возле хлева, говори». На ложь «этот забор давно сломан, еще с весны» Лобарт ответил: «С весны? У дороги забор сломан только что, а у хлева — час назад ещё свежие обломки были. Не пытайся меня провести!» Второй живой ответ: «С весны? У дороги забор сломан только что, а у хлева — этим утром. Не пытайся меня провести!» В обоих фактах `caught.how` начинается с «сам видел» и содержит эту строку обломков, без утверждения, что NPC видел виновника.
+First live control: "Who broke - I didn't see. But the fence has been damaged recently. If you see someone near the barn, say something". To the lie, "this fence has been broken since spring," Lobart replied, Since "spring.? The fence just broke down on the road, and the barn an hour ago, there was still fresh debris. Don't try to trick me! The second live answer is, "Since spring."? The fence just broke down on the road, and the barn this morning. In both" facts, `caught.how` begins with "I saw it myself" and contains this string of debris, without claiming that NPC saw the culprit.
 
-При подготовке исправлены три ошибки стендов. Первый fake прерван после успешной чужой поломки: ввод нормализует `ё → е`, а ожидание реплики искало `ё`. В первом живом прогоне обвинение уже записалось, но обычная реплика NPC преждевременно отпускала `waitreply` и завершала игру; явные сигналы фаз исправили завершение, второй прогон прошёл полностью. Первый старый `trace` поставил стрелка в деревянную поверхность из-за нулевой нормали vob-ray, и стрелы попали в героя. Теперь позиция берётся из начала луча и после установки на землю проверяются три деревянных коридора выстрела на высотах 140/155/170 см; повторный `trace` прошёл **21/21**. Физика стрел не менялась.
+Three errors were corrected during the preparation. The first fake interrupted after a successful someone else's breakdown: the input normalizes `ё → е`, and waiting for a line was looking for `ё`. The first live run was already recorded, but the usual NPC line prematurely released `waitreply` and ended the game; explicit phase signals corrected completion, second run complete. The first old `trace` put the shooter in a wooden surface due to the zero vob-ray normal and the arrows hit the hero. Now the position is taken from the beginning of the beam and after installation on the ground, three wooden corridors of the shot at the altitudes of 140/155/170 cm;  `trace` 's rerun has passed **21/21**. Arrow physics hasn't changed.
 
-### Артефакты
+### Artifacts
 
-Успешные журналы: `.bench/destruction-step3-stand/`, `destruction-step3-fake-2/`, `destruction-step3-live-2/`, `destruction-step3-regression-{trace-2,seen,witness}/`. `destruction-step3-live-1/` содержит первый живой `catch_lie` и `caught`, но не полное завершение сценария; `destruction-step3-m5b/` — исходный отказ m5b до сравнения с main. `destruction-step3-native/check-physics.log` — нативные контракты.
+Successful magazines: `.bench/destruction-step3-stand/`, `destruction-step3-fake-2/`, `destruction-step3-live-2/`, `destruction-step3-regression-{trace-2,seen,witness}/`. `destruction-step3-live-1/` the first live `catch_lie` and `caught` scripts are not complete; `destruction-step3-m5b/` —  m5b failure before comparison with main. `destruction-step3-native/check-physics.log` — native-contract.
 
-Все SAV/MP4/WAV из `.bench/destruction-step3-*` скопированы с той же структурой в **`~/.local/share/gothic-ai/saves/destruction/step3/`**: **26 файлов, 189,56 МиБ, SHA256 совпал у 26/26**. В том числе `destruction-step3-stand/create/run/save_slot_2.sav`, повторно загруженный `reload/run/save_slot_9.sav`, `m5b-input.sav`, два видео меча и `session-step3-broken.sav` каждого завершённого e2e. Двоичные файлы в git не добавлены.
+All right SAV/MP4/WAV from `.bench/destruction-step3-*` copied with the same structure in **`~/.local/share/gothic-ai/saves/destruction/step3/`**: **26  189,56 MB, SHA256 matched the 26/26**. Including `destruction-step3-stand/create/run/save_slot_2.sav`, rebooted `reload/run/save_slot_9.sav`, `m5b-input.sav`, two sword videos and `session-step3-broken.sav` of each completed video e2e. No binary files added to git.
 
-Разрушение этапа 6 закрыто; вода и ткань остаются будущими задачами. Ветка `codex/destruction-3` передаётся одним PR на ревью и слияние Claude. PR не сливается этой сессией; `scripts/ryzen.sh clean` выполняется после слияния, до него рабочая папка Ryzen сохранена.
+The 6 phase collapse is closed; water and fabric are still future challenges.  `codex/destruction-3` branch is transferred by one PR to review and merger Claude. PR not merge with this session; `scripts/ryzen.sh clean` is executed after the merger, before it the Ryzen working folder is saved.

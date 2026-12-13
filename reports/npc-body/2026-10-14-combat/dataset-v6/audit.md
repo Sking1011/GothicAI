@@ -1,13 +1,13 @@
-# Аудит датасета и selection view — stage8-combat-v6
+# Dataset audit and selection view — stage8-combat-v6
 
-Дата: 2026-10-14T08:45:05.920067+00:00. Источник: `/home/kaifat/gothic-ai/body/data/stage8-combat-v6`.
-Это диагностический аудит данных до завершения обучения; он не меняет preregistered gates. Полные SHA, исходные episode IDs, веса классов и контексты находятся в [audit.json](audit.json).
+Date: 2026-10-14T08:45:05.920067+00:00. Source: `/home/kaifat/gothic-ai/body/data/stage8-combat-v6`.
+This is a diagnostic data audit before completing the training; he doesn't change preregistered gates. Full SHA, episode IDs source, class weights, and contexts are in the [audit.json](audit.json).
 
-Parent содержит 144 эпизода. Selection view содержит 135: 112 train, 8 fresh eval, 7 сохранённых test и 8 OOD. Из eval удалены все 9 ранее открытых legacy-эпизодов. Выбор весов использует только seed 223/227, оба физических side и open/near_wall, с непрерывным состоянием на реальных границах actor/epoch/generation. Test/OOD не участвуют в выборе.
+Parent contains a 144 episode. Selection view contains 135: 112 train, 8 fresh eval, 7 stored by test and 8 OOD. Isa eval removed 9 previously legacy-episodes. The range selection uses only seed 223/227, both physical side and open/near_wall, with a continuous state at real boundaries actor/epoch/generation. Test/OOD not participate in the selection.
 
-Все проверки привязок прошли. Нормализация рассчитана только по train, содержит ровно 184 признака и 52 892 train-наблюдения. Список её train episode IDs совпадает с датасетом; parent и child используют побайтно одинаковую нормализацию. Новые genuine teacher labels после причинного выравнивания: approach 183, turn 67, front attack 158 и по 24 для strafe left/right и wait 200/300.
+All the binding checks have passed. Normalization is calculated only by train, contains exactly 184 feature and 52 892 train surveillance. The list of train episode IDs matches the dateset; parent  child uses the same normalization by byte. New genuine teacher labels after causal alignment: approach 183, turn 67, front attack 158 and by 24 for strafe left/right and wait 200/300.
 
-| Действие | Train labels | Fresh eval labels |
+| Action | Train labels | Fresh eval labels |
 | --- | ---: | ---: |
 | approach | 374 | 67 |
 | turn_to_target | 93 | 23 |
@@ -21,15 +21,15 @@ Parent содержит 144 эпизода. Selection view содержит 135:
 | wait_200 | 75 | 8 |
 | wait_300 | 49 | 0 |
 
-Всего train — 1 068 меток, fresh eval — 157. Семь классов отсутствуют в fresh eval; fixed macro F1 по всем 11 имеет верхнюю границу 4/11 ≈ 0,363636 даже при идеальной классификации представленных классов. Fresh eval не измеряет блок, отскок, боковые атаки или манёвры. Train block=37 и jump_back=25 не выросли относительно v9: новые полноформатные бои не дали ни одной подтверждённой primary defense label. Балансировка оставляет jump_back вес 3,884, block 2,624, front attack 0,474; наличие больших весов не заменяет новые защитные примеры.
+Total train — 1 068 tags, fresh eval — 157. Seven classes are absent fresh eval; fixed macro F1  11 has an upper limit of 4/11 ≈ 0,363636, even if the classes are classified perfectly. Fresh eval does not measure block, bounce, side attacks or maneuvers. Train block=37 and jump_back=25 not grown up v9: New full-length battles have not produced any confirmed primary defense label. Balancing leaves jump_back weight 3,884, block 2,624, front attack 0,474; the presence of large weights does not replace new protective examples.
 
-В 24 новых primary train-боях есть 806 физически допустимых periodic ticks: 408 размеченных и 398 без loss-label. Из последних 260 не имеют команды, 138 имеют команду без подтверждённой метки. Среди непромеченных состояний 236 — incoming attack вне w-range, 46 — incoming attack внутри w-range. В 8 primary eval-боях соответственно 180/142/38; все 3 состояния incoming attack внутри w-range не размечены. Ещё 15 eval-меток принадлежат native opponent.
+ 24 has new primary train combats 806 of the physically permissible periodic ticks: 408 tagged and 398 without loss-label. The last 260 they don't have a team 138 have a command without a confirmed label. Among the unlabeled states of 236 — incoming attack outside of w-range, 46 — incoming attack inside w-range.  8 primary eval combats, respectively 180/142/38;  3 incoming attack states within w-range are not marked.  15 eval tags are also used native opponent.
 
-Подсчёт использует только immutable approved records, exact observation_seq для scripted primary и usable_for_bc transition; SHA manifest/records сверены с индексом. Физическая eligibility не означает, что каждый tick был последним доступным кадром при команде: initial/cadence rows тоже могут остаться без команды. Однако правило teacher намеренно не выбирает действие при incoming attack вне w-range с focus5; эти пропуски нельзя превращать в wait labels. Runtime выбирает разрешённый primitive в своих eligible command boundaries, поэтому поведение на таких состояниях требует отдельной проверки после фиксации весов.
+The calculation is based on immutable approved records, exact observation_seq for scripted primary and usable_for_bc transition; SHA manifest/records indexed. Physical eligibility doesn’t mean every tick was the last available shot on the team: initial/cadence rows could also be left without a command. But the rule teacher does not intentionally choose to act upon incoming attack outside w-range with focus5; these passes cannot be converted into wait labels. Runtime chooses the permitted primitive in its eligible command boundaries, so behavior in such states requires separate verification after fixing the weights.
 
-Forward verification обоих моделей прошла на dev-ubuntu: GRU p95 0.140443 мс, MLP p95 0.119564 мс. Обучение и боевое качество этим аудитом не подтверждаются. Модели, игры и тесты агент аудита не запускал; test/OOD predictions и fresh-screen gameplay не открывал.
+Forward verification both models were tested on dev-ubuntu: GRU p95 0.140443 ms MLP p95 0.119564 ms. Training and combat quality are not confirmed by this audit. Models, games and tests the audit agent did not run; test/OOD predictions  fresh-screen gameplay did not open.
 
-| Привязка | SHA-256 |
+| Tethering | SHA-256 |
 | --- | --- |
 | Parent dataset | `e0dcadc86555f3f110504ee84d0e2ef0e9ddc48d89308063f02e86bef0ab0313` |
 | Selection dataset | `f75fdcb02ec9389bab77fac1ef2da661d5f48f61add36727a1a57c6ed3fbcfe6` |

@@ -1,153 +1,153 @@
-# Шаг 2а: VSM — путь теней по умолчанию для солнца и ламп (4.11.2026)
+# Step 2a VSM The default shadow path for the sun and lamps (4.11.2026)
 
-Этап 2 [плана графики](../../../docs/graphics-plan.md), пункт «тени всех ламп». Исследование и выбор VSM — [README](README.md) этой папки. Здесь — что сделано, числа лимитов, памяти и цены, пути клипов, ограничения. Оценки виду нет: вид принимает ведущий по клипам.
+ 2 [schedule](../../../docs/graphics-plan.md), point "Shadows of all lamps". Select and Select VSM — [README](README.md) of this folder. Here - what is done, the number of limits, memory and prices, the path of clips, restrictions. No assessment of the view: the view takes the presenter on the clips.
 
-## Что сделано
+## Work completed
 
-- **Солнце со своими материалами.** Под VSM солнце считает `direct_light.frag` с `-DVIRTUAL_SHADOW` (`direct_light_vsm.frag`, `direct_light_vsm_orm.frag`). GGX, ORM и AO своих материалов те же, что с каскадами. `vsm_direct_light.frag` остался только отладочным видом `vsm_dbg`; счётчики `drawInt` из него убраны.
-- **Прямой проход — тоже из VSM.** Вода, полупрозрачные меши и частицы освещаются в прямом проходе. Раньше они читали только каскады, а под VSM каскадов нет, и тень солнца на воде пропадала. Теперь их фрагментный шейдер (`materials/main.frag`, `sunShadow`) получает таблицу страниц и атлас (привязки 19 и 20, `DrawCommands::bindSunVsm`, и для частиц в `pfxbucket.cpp`) и вызывает ту же функцию, что солнце в `direct_light.frag` (`virtual_shadow/vsm_sun_shadow.glsl`). С `-vsm 0` привязана таблица 1×1×1, и шейдер берёт каскады, как раньше. Прямой проход страниц не размечает. Поэтому точка без своей страницы берёт следующий, более грубый мип, где страница есть (до четырёх шагов); это же спасает и отложенное солнце при переполнении пула.
-- **Мягкая тень солнца.** Страница и мип выбираются так же, как их размечает `vsm_mark_pages.comp`. Фильтр — 4×4 текселя виртуальной карты: прямоугольник 3 текселя поверх билинейных весов, как четыре `textureGather` каскадов. Каждый тексель читается через таблицу страниц, поэтому фильтр переходит через край страницы. Тексель без страницы берёт ответ центрального.
-- **Мягкие тени ламп (PCSS).** 8 выборок поиска заслонок и 12 выборок фильтра, каждая — `textureGather` 2×2 с билинейными весами. Узор — диск Фогеля, повёрнутый по пикселю (interleaved gradient noise); от кадра к кадру он неподвижен.
-  - Выборки — это направления вокруг лампы. Выборка за краем грани читает соседнюю грань, поэтому швы куба не видны. Если у соседней грани нет страниц, выборка остаётся на своей грани, прижатая внутрь её блока.
-  - Полутень: половина угла `S/2·(d₂/d₁ − 1)/d₂`, где S — размер пламени, d₁ — заслонка, d₂ — приёмник. Для факела (S = 6 см), человека в 1 м и стены в 3 м — полутень 12 см на стене. Радиус — от 1 до 24 текселей грани; поиск — в конусе, где тень могла бы дать заслонка на 1/5 расстояния.
-  - Размер пламени — `LightSource.sourceSize`. В слое `vobs.d` его задаёт поле `source_cm` рядом с `cookie` (больше 0, до 500, по умолчанию 6); описание поля — в [asset-migration.md](../../../docs/asset-migration.md).
-- **Цена фильтра ламп.** Поиск заслонок начинается с 4 разнесённых выборок (16 текселей). Если все они освещены или все в тени, ответ ясен, и остальные 4 выборки поиска и 12 выборок фильтра не нужны — это бóльшая часть пикселей. Если все выборки ложатся на свою грань, соседние грани не проверяются. Там, где лампа светит слабее ~1/500 белого, решает одна выборка. В интерьере на M1 Pro проход ламп подешевел с ~19 до ~10 мс (2560×1440, вычитание `OPENGOTHIC_GPU_SKIP`).
-- **Ближняя граница тени лампы.** Заслонки ближе `[INTERNAL] vsmLampNearCm` к источнику (по оси грани, по умолчанию 30 см) тень не дают: в сравнении глубины они не считаются заслонкой. Так своя арматура лампы — корзина жаровни, рамка фонаря, подсвечник — не затеняет её свет.
-  - Без границы корзина жаровни закрывала свет снизу: стена под корзиной и камни у столба были тёмными, вниз уходил тёмный клин (`walk-brazier-end`).
-  - Причина была и в контенте: свет жаровен гавани в слое `harbour-motion.json` висел на 59 см выше огня, над корзиной, а не в пламени. Такую корзину отсекала только граница 80 см, но при 80 см человек у факела и свеча на столе теряли свои тени.
-  - Решение ведущего 4.11: свет жаровен — в пламя, граница — 30 см.
-- **Свет жаровен гавани — в пламени.** В генераторе слоя (`scripts/content/harbour_motion.py`, его вход — `data/content/world/harbour-motion-placements.json`) свет `brazier-1-light` и `brazier-2-light` стоит точно над эмиттером огня, на 25 см выше: в середине пламени (y = 103,8 и 127,0, было 137,8 и 161,0). Его `source_cm: 50` — пламя жаровни около полуметра, тень от корзины и людей мягкая (заметка исследования: жаровня или костёр, S ≈ 0,5 м). Слой перегенерирован командой `layer --set vsm2a-braziers --ground-set harbour-motion-5`: меши и эмиттеры не сдвинулись, изменились только два света. Генератор теперь передаёт `source_cm` света в слой.
-- Проверка по кадрам Mac 1920×1080 с `-vsm 1` и 30 см:
-  - `walk-brazier-end` — стена под жаровней освещена до пола, у основания столба осталась мягкая небольшая тень;
-  - `interior-3` — тени героя и чучела от свечи на стене и потолке на месте и стали отчётливее, чем при 80 см;
-  - `harbour-brazier` — огонь, дым и свет на одной высоте.
-- **Сдвиг против «прыщей».** И у солнца, и у ламп каждый тексель сравнивается с плоскостью приёмника вдоль своего луча. Нормаль плоскости у солнца — по соседним текселям глубины: на каждой оси берётся сосед, ближайший по глубине, так что складка стены и пола не наклоняет плоскость. У ламп — по производным позиции (дешевле: проход идёт на каждую лампу), в прямом проходе тоже. Если эта нормаль расходится с нормалью шейдинга больше чем на ~72° (тонкая кромка, глубокая карта нормалей), берётся нормаль шейдинга. Запас: у ламп треть текселя, 3 мм и два шага 16-битной глубины на этом расстоянии; у солнца — два шага глубины (≈1,6 см).
-- **Далёкие грани ламп.** Разметка пропускала грань, если на пиксель приходилось меньше 1/32 её текселя, и свет далёкой лампы снова проходил сквозь стены. Теперь такая грань получает самую грубую страницу (1×1). Раскладчик (`vsm_alloc_pages.comp`) раньше брал только первые 1024 записи. Теперь он идёт по всем записям порциями по 1024, пока в пуле есть место. Свет без тени остаётся только при переполнении пула (4096 страниц).
-- **Лимиты.** Плитка 16×16 держит до 42 ламп с тенью. Если ламп больше, плитка берёт 42 самых важных по яркости и дальности, делённым на расстояние до камеры. Раньше такая плитка теряла тени всех ламп. Грань, которую раскладчик не поместил в пул, читается как грань без тени, а не как страница 0.
-- **Гонка в раскладке страниц (апстрим).** `vsm_alloc_pages.comp` писал страницу грани лампы из каждой её плитки, но размер был только у первой. Какая запись побеждала, не определено: грани в 2×2 и 4×4 страницы могли читаться как грани без тени. Теперь пишет только первая плитка.
-- **Счётчики** — в журнал раз в 5 с при `OPENGOTHIC_VSM_STATS=1` (`Renderer::logVsmStats`): строка `vsm stats: pageCount = …/4096, entries = … (sun …, pageOmniCount …), placed = …, dropped = …, meshletCount = …/524288, lights = видимые/все, tile lights max = …, tiles over limit = …`. Без переменной с GPU ничего не читается. На экране счётчиков нет.
-- **Память.** Буферы кластеров VSM урезаны с 2 × 256 МиБ до 2 × 8 МиБ: потолок 512K пар «мешлет — страница» (`VSM_MAX_MESHLETS`, `DrawCommands::VsmMaxMeshlets`) при замеренном пике 18,6 тыс. Отладочный образ разметки ламп (`R32U` во весь экран) стал 1×1: его запись в шейдере выключена.
-- **Флаг.** `-vsm` включён по умолчанию там, где `Shaders::isVsmSupported()`, кроме macOS и iOS (Metal). На Mac VSM по умолчанию выключен (решение ведущего 4.11): на M1 Pro он стоит +6,5…21 мс GPU в 2560×1440 (интерьер 28,5 → 49,7 мс), цель движка — RTX 3080, у Mac пресет ниже, кэша статики ещё нет. `-vsm 1` или `OPENGOTHIC_VSM=1` включает VSM на Mac, `-vsm 0` возвращает каскады везде. Пометка «debug only» снята. Для стендов, которые не передают флаги, `OPENGOTHIC_VSM=0|1` задаёт значение по умолчанию; флаг главнее. В журнале — строка `render: vsm = 0|1, rtsm = 0|1`. `-rtsm` и его приоритет у солнца не менялись.
+- **The Sun with its Materials.** Under VSM, the sun counts `direct_light.frag` with `-DVIRTUAL_SHADOW` (`direct_light_vsm.frag`, `direct_light_vsm_orm.frag`). GGX, ORM  AO of their materials are the same as with the cascades. `vsm_direct_light.frag` it was just a debugging look `vsm_dbg`;  `drawInt` counters are removed from it.
+- **A straight passageway is also from VSM.** Water, translucent mixes and particles are illuminated in the straight passageway. Previously, they only read the cascades, and under VSM there are no cascades, and the shadow of the sun on the water disappeared. Now their fragmentary shader (`materials/main.frag`, `sunShadow`) receives a page table and an atlas (binding 19 and 20, `DrawCommands::bindSunVsm`, and for particles in `pfxbucket.cpp`) and causes the same function as the sun in the `direct_light.frag` (`virtual_shadow/vsm_sun_shadow.glsl`). With `-vsm 0`, the 1×1×1 table is tied, and the shader takes the cascades as before. Direct passage of pages does not mark. So the point without its page takes the next, rougher meep where the page is (up to four steps); the sun is also a great light to the sun when it is in the sun.
+- **Soft shadow of the sun.** Page and MIP are selected as marked `vsm_mark_pages.comp`. Filter – 4×4 of virtual card texel: 3 of texel rectangle over bilinear scales as four `textureGather` cascades. Each Texel is read through a page table, so the filter crosses over the edge of the page. Texel without a page takes the answer of the central.
+- **Soft lamp shadows (PCSS).** 8 scatter-sampling 12 filter sample, each of them -- `textureGather` 2×2 bilinear. Pattern - Vogel's disk, rotated by pixel (interleaved gradient noise); frame-to-frame, he's motionless.
+  - Samples are directions around the lamp. The sample behind the edge of the edge reads the adjacent edge, so the cube seams are not visible. If the neighboring face has no pages, the sample remains on its edge, pressed inside its block.
+  - Half-dawn: half-corner `S/2·(d₂/d₁ − 1)/d₂`where S - the size of the flame d₁ - a flap d₂ - receiver. For torch (S = 6 cm)  1 m and walls in 3 m – penumbra 12 cm on the wall. Radius: from 1 to 24 texel edge; search – in a cone where the shadow could give a damper at 1/5 distance.
+  - Size of flame — `LightSource.sourceSize`. In the `vobs.d` layer, it is set by the `source_cm` field next to `cookie` (greater than 0, up to 500, by default 6); field description [asset-migration.md](../../../docs/asset-migration.md).
+- **The price of a lamp filter.** Search for the valves begins with 4 of the spaced samples (16 texels). If all of them are illuminated or all in the shade, the answer is clear, and the rest of the 4 search sample and 12 filter sample are not needed – this is most of the pixels. If all samples fall on their edge, the neighboring faces are not checked. Where the lamp is lighting weaker than the ~1/500 of white, one sample decides. In the interior on M1 Pro lamp pass fell from ~19 to ~10 ms (2560×1440, subtraction `OPENGOTHIC_GPU_SKIP`).
+- **Near boundary of lamp shadow.** The flaps closer to `[INTERNAL] vsmLampNearCm` to the source (on the axis of the verge, by default 30 cm) do not give a shadow: in comparison of depth, they are not considered a flap. So your lamp valve - a basket of braziers, a lamp frame, a candlestick - does not obscure its light.
+  - Without a border, the basket of braziers covered the light from below: the wall under the basket and the stones near the pole were dark, a dark wedge went down (`walk-brazier-end`).
+  - The reason was in the content: the light of the fried harbor in the `harbour-motion.json` layer hung 59 cm above the fire, above the basket, not in the flames. Such a basket was cut off only by the 80 cm border, but at 80 cm, the person at the torch and the candle on the table lost their shadows.
+  - The solution of the leading 4.11: light is fried - into flames, the border - 30 cm.
+- **The light of the harbour's roast - in flames.** In the layer generator (`scripts/content/harbour_motion.py`, its input is `data/content/world/harbour-motion-placements.json`), the light `brazier-1-light` and `brazier-2-light` is exactly above the fire emitter on 25 cm above in the middle of the flame (y = 103,8 and 127,0was 137,8 and 161,0). Its `source_cm: 50` is a brazier flame of about half a meter, the shadow from the basket and people is soft (research note: brazier or fire, S ≈ 0,5 m). The layer is regenerated by the `layer --set vsm2a-braziers --ground-set harbour-motion-5` team: the impurities and emitters have not moved, only two lights have changed. The generator now transmits `source_cm` light to the layer.
+-  Mac 1920×1080 s `-vsm 1` and 30 cm:
+  - `walk-brazier-end` — the wall under the brazier is lit to the floor, at the base of the pole there was a soft small shadow;
+  - `interior-3` — shadows of the hero and stuffed candle on the wall and ceiling in place and became clearer than with 80 cm;
+  - `harbour-brazier` — fire, smoke and light at the same height.
+- **Shift against "acne".** In both the sun and the lamps, each texel is compared to the plane of the receiver along its beam. Normal plane near the sun - on the neighboring texels of depth: on each axis is taken the neighbor closest in depth, so that the fold of the wall and floor does not tilt the plane. In lamps - on the derivative positions (cheaper: the passage goes to each lamp), in the straight passage, too. If this normal diverges from the normal of shading more than ~72° (thin edge, deep map of normals), the normal shading is taken. Lamps have a third of the Texel, 3 mm and two steps of 16-bit depth at this distance; the sun has two steps of depth (≈1,6 cm).
+- **The far edges of the lamps.** The markings would pass the line if the pixel had less than the 1/32 of its texel, and the light of the distant lamp would pass through the walls again. Now this line gets the roughest page (1×1). The (`vsm_alloc_pages.comp`) Desktop used to take only the first 1024 recordings. Now it goes through all the records in 1024 portions, as long as there is room in the pool. Light without shadow is left only when the pool is overflowing (4096 pages).
+- **Limits.**  16×16 tile holds up to 42 shadow lamps. If there are more lamps, the tile takes 42 of the most important in brightness and range, divided by the distance to the camera. This type of tiles lost the shadows of all lamps. A facet that the folder didn't put in the pool reads like a facet without shadow, not like a page 0.
+- **Race in page layout (upstream).** `vsm_alloc_pages.comp` he wrote a page of the lamp face from each of its tiles, but the size was only the first one. Which entry won is not defined: the faces in 2×2 and 4×4 pages could be read as edges without shadows. Now only the first tile is written.
+- **Counters** — in the journal once in 5 with `OPENGOTHIC_VSM_STATS=1` (`Renderer::logVsmStats`): line `vsm stats: pageCount = …/4096, entries = … (sun …, pageOmniCount …), placed = …, dropped = …, meshletCount = …/524288, lights = видимые/все, tile lights max = …, tiles over limit = …`. Without a variable with GPU, nothing is readable. There's no counters on the screen.
+- **Memory.** The buffers of VSM clusters are trimmed from 2 × 256 MMB to 2 × 8 MMB ceiling 512K "Meshlet-page" par (`VSM_MAX_MESHLETS`, `DrawCommands::VsmMaxMeshlets`) at measured peak 18,6 thousand. The debugging image of the lamp markup (`R32U` in the full screen) became 1×1: its recording in the shader is turned off.
+- **Flag.** `-vsm` is enabled by default where `Shaders::isVsmSupported()` is enabled, except macOS and iOS (Metal). On Mac VSM, the default is turned off (the 4.11): on M1 Pro, it costs +6,5…21 ms GPU in 2560×1440 (interior 28,5 → 49,7 ms), the target of the engine is RTX 3080,  Mac presets below, cache statics not yet. `-vsm 1`  `OPENGOTHIC_VSM=1` turns VSM on Mac, `-vsm 0` returns cascades everywhere. Mark "debug only" removed. For test benchs that do not transmit flags, `OPENGOTHIC_VSM=0|1` sets the default value; flag-head. In the magazine, a line `render: vsm = 0|1, rtsm = 0|1`. `-rtsm` and his priority in the sun has not changed.
 
-С `-vsm 0` шейдеры каскадов и ламп без теней те же, что были; изменился только шаг массива `LightSource` (48 байт вместо 32: поле размера пламени), данные в нём прежние.
+With `-vsm 0`, the shaders of the cascades and the lamps without shadows are the same as those that were; the only change was the step of the `LightSource` (48 bytes instead of 32: flame size field), given in it the previous steps.
 
-## Лимиты
+## Limits
 
-Журнал `OPENGOTHIC_VSM_STATS=1`, стенд `vsm-clips` на Mac, 1920×1080, последний код (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-on/game.log`). Строка пишется раз в 5 с, подпись — ближайший кадр стенда перед ней.
+ `OPENGOTHIC_VSM_STATS=1` Magazine, `vsm-clips` booth on Mac, 1920×1080, latest code (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-on/game.log`). The line is written once in 5 s, the signature is the nearest frame of the test bench in front of it.
 
-| Место | Пул, страниц из 4096 | Записей (из них граней ламп) | Без страницы | Мешлетов | Видимых ламп | Ламп в плитке, max | Плиток сверх 42 |
+| Place | Pool, pages from 4096 | The records (of which the faces of the lamps) | No page | Meshletov | Visible lamps | Lamp in tile, max | tiles over 42 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `perf-harbour-night`, 4 вида | 200–310 | 17–112 (4–95) | 0 | 6 280–28 012 | 91–1 591 | 19 | 0 |
-| `perf-interior`, 4 вида и поворот | 232–592 | 21–70 (7–31) | 0 | 6 514–15 487 | 4–71 | 12 | 0 |
-| жаровня, проход героя | 216–1 010 | 46–86 (4–69) | 0 | 6 630–13 211 | 8–46 | 18 | 0 |
-| рынок днём | 336–660 | 51–147 (9–71) | 0 | 9 475–23 655 | 6–629 | 8 | 0 |
-| гавань над водой днём | 649–674 | 158–193 (57–146) | 0 | 23 996–48 613 | 203–3 036 | 44 | 1 |
+| `perf-harbour-night`, 4 species | 200–310 | 17–112 (4–95) | 0 | 6 280–28 012 | 91–1 591 | 19 | 0 |
+| `perf-interior`, 4 shape | 232–592 | 21–70 (7–31) | 0 | 6 514–15 487 | 4–71 | 12 | 0 |
+| brazier | 216–1 010 | 46–86 (4–69) | 0 | 6 630–13 211 | 8–46 | 18 | 0 |
+| day-time | 336–660 | 51–147 (9–71) | 0 | 9 475–23 655 | 6–629 | 8 | 0 |
+| harbour | 649–674 | 158–193 (57–146) | 0 | 23 996–48 613 | 203–3 036 | 44 | 1 |
 
-- Грани без страницы при свободном пуле: **0** во всех 21 строках. Пул занят не больше чем на четверть (1 010 из 4 096), записей не больше 193.
-- Переполнение плитки одно: вид гавани над заливом днём, видно 3 036 ламп из 3 446, в одной плитке 44 лампы. Эта плитка оставила 42 самых важных, а не потеряла все тени.
-- На Ryzen (1280×720, код до ускорения фильтра, `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-on/game.log`): без страницы 0 в 28 строках.
-- На Ryzen в 2560×1440 (`perf.sh -vsm 1` с `OPENGOTHIC_VSM_STATS=1`, `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614/*/repeat-1/game.log`): `perf-harbour-night` — пул 208–1 248 из 4 096, записей 25–95, без страницы 0, ламп в плитке до 16; `perf-interior` — пул 220–488, записей 17–39, без страницы 0, ламп в плитке до 6.
-- Пик мешлетов — 48,6 тыс. при потолке 512 тыс.: запас ×10.
+- Pageless edges with free pool: **0** in all 21 rows. Pool occupied by no more than a quarter (1 010 of 4 096), records no more 193.
+- Tile overflow one: view of the harbour over the bay by day, visible 3 036 lamps from 3 446, in one 44 lamp tile. This Tiles Left 42 Most Important, Not Losing All Shadows.
+-  Ryzen (1280×720, code before filter acceleration, `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-on/game.log`): no 0 page in 28 rows.
+-  Ryzen in 2560×1440 (`perf.sh -vsm 1` with `OPENGOTHIC_VSM_STATS=1`, `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614/*/repeat-1/game.log`): `perf-harbour-night` is a 208–1 248 pool from 4 096,  25–95 records, no 0 page, lamps in tiles 16; `perf-interior` — pool 220–488, 17–39 records, no 0 page, lamps in tile up 6.
+- Peak of meslets - 48,6 thousand at the ceiling 512 thousand: reserve ×10.
 
-## Память
+## Memory
 
-Ресурсы VSM по размерам из кода. Для сравнения — `-vsm 0`: две каскадные карты 2048² D16.
+ VSM resources by size from code. For comparison, `-vsm 0`: two cascading maps 2048² D16.
 
-| Ресурс | Было в `main` (`-vsm 1`) | Сейчас |
+| Resource | Was in `main` (`-vsm 1`) | Current |
 |---|---:|---:|
-| атлас глубины 8192² D16 | 128 МиБ | 128 МиБ |
-| буферы кластеров `vsmClusters` + `visClusters` | 2 × 256 МиБ | 2 × 8 МиБ (потолок 512 тыс. пар) |
-| отладочный образ разметки ламп `R32U` | во весь экран (14 МиБ при 2560×1440) | 1×1 |
-| таблицы страниц, списки, таблица граней ламп | ≈0,3 МиБ | ≈0,3 МиБ |
-| каскады солнца (не создаются под VSM) | −16 МиБ | −16 МиБ |
-| **итого против `-vsm 0`** | **≈ +540 МиБ** | **≈ +128 МиБ** |
+| depth-atlas 8192² D16 | 128 MiB | 128 MiB |
+| cluster-buffer `vsmClusters` + `visClusters` | 2 × 256 MiB | 2 × 8 MIB (ceiling 512 thousand pairs) |
+| lamp-marking `R32U` | full screen (14 MB at 2560×1440) | 1×1 |
+| page tables, lists, table of faces of lamps | ≈0,3 MiB | ≈0,3 MiB |
+| cascades of the sun (not created under the VSM) | −16 MiB | −16 MiB |
+| **net-against `-vsm 0`** | **≈ +540 MiB** | **≈ +128 MiB** |
 
-Замер 18.10 на Ryzen дал +532 МБ для `-vsm 1` в `main` — сходится с первой колонкой.
+Measurement 18.10 on Ryzen gave +532 MB for `-vsm 1` in `main` - converges with the first column.
 
-Замер памяти игры на Ryzen по `nvidia-smi` (память процесса) в 2560×1440, прогоны `perf.sh`:
-- `-vsm 0` — 636 МиБ (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T010307Z-86862`);
-- `-vsm 1` — 760 МиБ (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614`, код до ближней границы ламп: на память она не влияет).
+Measurement of game memory on Ryzen by `nvidia-smi` (process memory) in 2560×1440, runs `perf.sh`:
+- `-vsm 0` — 636 MiB (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T010307Z-86862`);
+- `-vsm 1` — 760 MB (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614`, code to near-border lamps: memory is not affected by it).
 
-Прирост **+124 МиБ** сходится с расчётом +128 МиБ.
+ **+124 MiB** gain converges with the calculation of +128 MiB.
 
-## Цена
+## Cost
 
-**Ryzen (RTX 3080), 2560×1440.** У `perf.sh` на Vulkan нет GPU-таймстемпов (`GPU mean n/a`, 0 кадров с замером), поэтому на Ryzen видно только время кадра. С `-vsm 0` (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261103T230542Z-75188`), среднее / p95 кадра:
-- harbour-night — 12,17 / 13,26 мс;
-- interior — 12,16 / 12,99 мс;
-- market — 12,68 / 13,60 мс.
+**Ryzen (RTX 3080), 2560×1440.**  `perf.sh` on Vulkan does not have GPU-timestamps (`GPU mean n/a`, 0 frames with measurement) so on Ryzen, you can only see the frame time. With `-vsm 0` (`/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261103T230542Z-75188`), average/ p95 frame:
+- harbour-night — 12,17 / 13,26 ms;
+- interior — 12,16 / 12,99 ms;
+- market — 12,68 / 13,60 ms.
 
-Повтор 4.11, затем `-vsm 1` (среднее / p95 кадра, мс):
+Repeat 4.11, then `-vsm 1` (medium/ p95 frame, MS):
 
-| Место | `-vsm 0` | `-vsm 1` | разница среднего |
+| Place | `-vsm 0` | `-vsm 1` | meanness |
 |---|---:|---:|---:|
 | harbour-night | 12,37 / 13,41 | 12,41 / 13,52 | +0,04 |
 | interior | 12,34 / 13,21 | 12,38 / 13,41 | +0,04 |
 | market | 12,69 / 13,71 | 12,89 / 13,98 | +0,20 |
 
-Папки: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T010307Z-86862` (`-vsm 0`) и `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614` (`-vsm 1`, код с ускорением фильтра, до ближней границы ламп). Стенд упирается в процессор (≈81 FPS), поэтому эти числа — верхняя граница видимой цены, а не цена на GPU.
+Folders: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T010307Z-86862` (`-vsm 0`) and `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T013325Z-9614` (`-vsm 1`, filter acceleration code, to the near edge of the lamps). The test bench rests on the processor (≈81 FPS), so these numbers are the upper limit of the apparent price, not the price of the price GPU.
 
-Прирост мощности и занятости GPU по `nvidia-smi` за окно замера (косвенная цена, как в [замере 18.10](../2026-10-18/README.md#как-мерили)) **не снят**. Очередь Ryzen занята обучением навигации: впереди семь заявок по 2 ч, старт ≤ 15,5 ч. Пара `perf.sh -vsm 0|1` с сэмплером мощности стоит в очереди: сборка — заявка `gq f08c492ce1a1`, затем `quiet`-заявка замера. Цепочка `/tmp/s4-chain.sh`; результаты лягут в `/tmp/s4-perf-0.log`, `/tmp/s4-perf-1.log` и `/tmp/s4-power.log` (время, `-vsm`, мощность, занятость, частота, память).
+Increased capacity and employment GPU by `nvidia-smi` the window is (the price as in the price [measurement 18.10](../2026-10-18/README.md#measurement-method)) **not removed**.  Ryzen queue is busy with navigation training: ahead of seven 2 requests, start ≤ 15,5 h. A pair of `perf.sh -vsm 0|1` with a power sampler is in line: assembly - `gq f08c492ce1a1` application, then `quiet` measurement application. Chain `/tmp/s4-chain.sh`; results will be in `/tmp/s4-perf-0.log`, `/tmp/s4-perf-1.log` and `/tmp/s4-power.log` (time, `-vsm`, power, occupancy, frequency, memory).
 
-**Mac M1 Pro (Metal), 2560×1440, GPU mean / p95 по таймстемпам.** Отдельные прогоны `perf.sh`:
+**Mac M1 Pro (Metal), 2560×1440, GPU mean / p95 time-stamped.** Separate runs `perf.sh`:
 
-| Место | `-vsm 0` | `-vsm 1` до ускорения фильтра | `-vsm 1` сейчас |
+| Place | `-vsm 0` | `-vsm 1` before filter acceleration | `-vsm 1` Current |
 |---|---:|---:|---:|
 | harbour-night | 20,98 / 22,39 | 28,04 / 31,58 | 27,53 / 31,17 |
 | interior | 28,49 / 29,56 | 72,11 / 94,16 | 49,73 / 61,38 |
 | market | 24,03 / 26,44 | 49,39 / 108,37 | 35,39 / 51,32 |
 
-Папки: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T002616Z-47639` (`-vsm 0`), `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T003504Z-61282` (до), `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T005306Z-77442` (сейчас).
+Folders: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T002616Z-47639` (`-vsm 0`), `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T003504Z-61282` (up to), `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/perf-20261104T005306Z-77442` (now).
 
-**Куда уходит время** — интерьер, M1, вычитанием прохода (`OPENGOTHIC_GPU_SKIP`, по одному прогону, шум около ±4 мс):
-- лампы (PCSS) — ≈10 мс; до ускорения ≈19 мс;
-- `VSM-rendering` — ≈5 мс: геометрия перерисовывается во все грани и страницы каждый кадр, кэша статики нет;
-- `VSM-visibility` — ≈5 мс: отбор кластеров по страницам и граням;
-- солнце VSM — ≈2 мс;
-- полупрозрачное и вода с тенью из VSM — в пределах шума.
+**Where does time go** — interior, M1, subtracting passageway (`OPENGOTHIC_GPU_SKIP`, one run, noise about ±4 ms):
+- lamps (PCSS) — ≈10 ms; before acceleration ≈19 ms;
+- `VSM-rendering` — ≈5 ms: geometry redraws into all facets and pages every frame, no cache statics;
+- `VSM-visibility` — ≈5 ms: selection of clusters by pages and faces;
+- sun VSM — ≈2 ms;
+- translucent and shadow water from VSM – within noise.
 
-Бюджет ~1 мс на 3080 **не выдержан** даже с поправкой на разницу M1 Pro и 3080 (примерно втрое): по Mac оценка для интерьера — около 3 мс на лампы и 3–4 мс на страницы VSM. Следующие рычаги:
-- кэш статики (пункт 5 исследования): снимает большую часть `VSM-rendering` и `VSM-visibility`;
-- выборки ламп после TAA: меньше выборок с поворотом по кадрам;
-- тень ламп в половинном разрешении.
+ ~1 ms budget on 3080 **sluggish** even adjusted  M1 Pro and 3080 (about three times)  Mac score for interior – about 3 ms per lamp and 3–4 ms per page VSM. The next levers:
+- cache statics (5 study): removes most of the `VSM-rendering` and `VSM-visibility`;
+- lamp samples after TAA: fewer samples with rotation by frame;
+- half-definition.
 
-## Клипы и кадры
+## Clips and footage
 
-Стенд `scripts/bench/vsm-clips.bench`: ночная гавань у жаровни (клип с медленным поворотом камеры), герой проходит мимо жаровни, свечной дом `perf-interior` (четыре вида и поворот), четыре вида `perf-harbour-night`, дневные пары рынка и порта.
+ `scripts/bench/vsm-clips.bench` test bench: Night harbor by the brazier (clip with slow camera turn), the hero passes the brazier, candle house `perf-interior` (four views and turn), four types of `perf-harbour-night`, daytime pairs of market and port.
 
-Mac, 1920×1080, последний код: ближняя граница ламп 30 см, свет жаровен в пламени (слой взят из git через `OPENGOTHIC_CONTENT` — копия установленного контента с новым `harbour-motion.json`):
+Mac, 1920×1080, last code: near boundary of 30 lamps cm, light is roasted in flames (layer taken from git via `OPENGOTHIC_CONTENT` - copy of installed content with new `harbour-motion.json`):
 - `-vsm 1` (`OPENGOTHIC_VSM=1`) — `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-braziers-on/`;
 - `-vsm 0` (`OPENGOTHIC_VSM=0`) — `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-braziers-off/`.
 
-В каждой папке:
-- клипы `harbour-brazier.mp4` (ночная гавань у жаровни, поворот камеры), `walk-brazier.mp4` (герой проходит мимо жаровни), `interior-pan.mp4` (поворот в доме со свечой);
-- кадры `harbour-brazier.png`, `walk-brazier-start.png`, `walk-brazier-end.png` (стена под корзиной жаровни), `interior-1..4.png` (точка `perf-interior`), `harbour-night-1..4.png` (точка `perf-harbour-night`);
-- дневные пары со своими материалами: `market-day-a.png`, `market-day-b.png` (рынок), `harbour-day-a..c.png` (вода гавани: лодка у берега, залив с кораблём, причал и кран; тень солнца на воде);
-- `game.log` со счётчиками (у `-vsm 1`).
+In every folder:
+- videos `harbour-brazier.mp4` (night harbor at the brazier, camera turn), `walk-brazier.mp4` (hero passes the brazier), `interior-pan.mp4` (turn in the house with a candle);
+-  `harbour-brazier.png`, `walk-brazier-start.png`, `walk-brazier-end.png` (wall under the brazier basket) `interior-1..4.png` (point `perf-interior`), `harbour-night-1..4.png` (point `perf-harbour-night`);
+- day pairs with their materials: `market-day-a.png`, `market-day-b.png` (market), `harbour-day-a..c.png` (harbour water: boat by the shore, bay with ship, pier and crane; sunshine);
+- `game.log` countered ( `-vsm 1`).
 
-Прежние пары Mac 1920×1080: граница 80 см и свет жаровен над корзиной — `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-final-on/` и `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-final-off/`; без границы — `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-on/` и `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-off/`. Ryzen, 1280×720, свой контент из `OPENGOTHIC_CONTENT`, код до ускорения фильтра и до кадров воды: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-off/` (`-vsm 0`) и `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-on/` (`-vsm 1`).
+Previous pairs Mac 1920×1080: the 80 boundary cm and the light is fried above the basket - `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-final-on/` and `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/clips-final-off/`; without border, `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-on/` and `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/macfinal-off/`. Ryzen, 1280×720, your content from `OPENGOTHIC_CONTENT`, the code before filter acceleration and before water frames: `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-off/` (`-vsm 0`) and `/Users/kaifat/.codex/worktrees/claude-vsm-2a/gothic/.bench/ryzen-clips-on/` (`-vsm 1`).
 
-Оценки виду здесь нет. Отличия, которые видны при сравнении и которые стоит посмотреть:
-- у стены дома на рынке каскады дают полосу солнца вдоль стены, а VSM — тень дома;
-- в доме со свечой стены и потолок получают тени героя и вещей.
+No view rating here. Differences that are visible in comparison and worth seeing:
+- cascades give a strip of sun along the wall and VSM the shadow of the house;
+- in a candle house, walls and ceilings receive shadows of the hero and things.
 
-## Тест `vob_layer_test.cpp`
+## Test `vob_layer_test.cpp`
 
-Тест слоя меняется на три строки и одну заменяет, ничего не ослабляя:
-- в запись света из правильного слоя добавлено `"source_cm":1.5`, остальные поля и проверки прежние;
-- добавлена проверка `VobLayer::lightSourceCm(*light)==1.5f` — поле прочитано;
-- добавлен случай отказа `light-source` с `"source_cm":0` — слой с размером не больше 0 отклоняется, как и прежние неверные поля.
+The layer test changes into three lines and replaces one without weakening anything:
+-  `"source_cm":1.5` added to the recording of light from the correct layer, the remaining fields and checks are the same;
+-  `VobLayer::lightSourceCm(*light)==1.5f` check added - field read;
+-  `light-source` failure case with `"source_cm":0` added – a layer no larger than 0 is deflected, as are previous incorrect fields.
 
-Прогон на Mac: `{"test":"vob_layer","passed":true,"assertions":1609}`.
+Run on Mac: `{"test":"vob_layer","passed":true,"assertions":1609}`.
 
-## Ограничения
+## Limitations
 
-- **Кэша статики нет.** Таблицы и атлас чистятся каждый кадр, всё рисуется заново. Кэш граней ламп сделан в [шаге 2б](../2026-11-04-vsm-cache/step-2b.md) и не вмёржен: выигрыша в кадре он не дал. Оценка «≈5 мс `VSM-rendering` и ≈5 мс `VSM-visibility`» из раздела «Цена» завышена: по интервалам энкодеров оба прохода в интерьере стоят ≈1,7 мс, а вычитание приписывало им удешевление PCSS ламп без теней.
-- Полутень не дрожит вместе с пламенем; узор выборок не вращается по кадрам — это после TAA.
-- Прямой проход не размечает своих страниц: вода вдали от непрозрачной геометрии берёт тень с более грубого мипа, она мягче и грубее, чем у суши рядом.
-- Прямой проход не сглаживает тень плоскостью из буфера глубины (своей глубины у воды там нет): плоскость берётся по производным позиции.
-- Сосед по выборке без страниц: выборка остаётся на своей грани, поэтому на шве у края экрана полутень может быть уже.
-- Готовые лампы оригинала не несут размера пламени: у всех 6 см. В своём контенте этого шага `source_cm: 50` получили только две жаровни гавани; свечам за стеклом подойдёт около 1,5.
-- Заслонка ближе 30 см к лампе тени не даёт: рука у самого факела или предмет вплотную к свече тени от неё не бросят. Лампа, свет которой стоит дальше 30 см от своей арматуры, затенит свой свет — свет нужно ставить в пламя, как у жаровен гавани.
-- Установленный контент (`~/.local/share/gothic-ai/content`, набор `working-10`) этим шагом не менялся. Новый слой жаровен лежит в git и в наборе `content-staging/vsm2a-braziers`; в игру он попадёт со следующей сборкой рабочего набора.
-- На Ryzen нет установленного своего контента (`~/.local/share/gothic-ai/content`): клипы там сняты с `OPENGOTHIC_CONTENT` из Mac, а `perf.sh` меряет без него, как и прежние замеры.
+- **Cash's not static.** Tables and atlas are cleaned every frame, everything is drawn anew. Cache faces of lamps made in [step 2b](../2026-11-04-vsm-cache/step-2b.md) and not frozen: win in the frame he did not give. The estimate "of ≈5 ms `VSM-rendering` and ≈5 ms `VSM-visibility`"from the Price " section is overstated: both encoder intervals the entrances in the interior are ≈1,7 ms, and the subtraction attributed to them the cheaper PCSS lamps without shadows.
+- The penumbra does not tremble with the flame; the pattern of samples does not rotate by frames - this is after TAA.
+- The straight passage does not mark its pages: the water away from the opaque geometry takes a shadow from the rougher mip, it is softer and coarser than the land near it.
+- The straight passage does not smooth the shadow with a plane from the depth buffer (there is no depth of the water there): the plane is taken on the derivative positions.
+- Neighbor without pages: the sample remains on its edge, so at the seam at the edge of the screen penumbra may already be.
+- The finished lamps of the original do not carry the size of the flame: all 6 cm. In its content of this step, `source_cm: 50` received only two harbour braziers; candles behind the glass will fit around 1,5.
+- The valve closer to 30 cm to the lamp does not give a shadow: the hand at the torch itself or an object close to the candle will not cast shadows from it. The lamp, whose light is further than 30 cm from its valve, will shade its light - the light should be put into flames, like in a roast harbor.
+- Installed content (`~/.local/share/gothic-ai/content`, `working-10` set) has not changed this step. The new layer of roasting lies in git and in the set `content-staging/vsm2a-braziers`; he will come into the game with the next set of work.
+-  Ryzen does not have its own content installed (`~/.local/share/gothic-ai/content`): clips there are shot from `OPENGOTHIC_CONTENT` from Mac, and `perf.sh` measures without it, like previous measurements.

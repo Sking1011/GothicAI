@@ -1,91 +1,91 @@
-# Этап 9.1: скорость симуляции на Ryzen
+#  9.1: The speed of the simulation Ryzen
 
-15 октября 2026 года, Ryzen 9 3950X (16 ядер / 32 потока, Ubuntu 26.04). Замеры —
-стендом [`scripts/body_sim_bench.py`](../../../scripts/body_sim_bench.py): родные дуэли
-арены в lockstep, без модели. Цель 9.1 — не меньше 50 решений/с суммарно — **достигнута**:
-около 90 решений/с при 16 параллельных runner.
+15 october 2026 of the year Ryzen 9 3950X (16 cores/ 32 flow, Ubuntu 26.04). Measurements —
+ [`scripts/body_sim_bench.py`](../../../scripts/body_sim_bench.py) test bench: native duels
+arena in lockstep, no model. The goal of 9.1 is not less than 50 solutions / with the total value of the — **achieved**:
+ 90 solutions/s with 16 parallel runner.
 
-## Отправная точка
+## Starting point
 
-Lockstep-screening gate v16 (240 эпизодов): игровое время шло всего в 1,4× быстрее
-реального, сеть решала около 2,5 раза в секунду в дуэли (≈1,8 решения на игровую
-секунду), reset — 1,6 с. С учётом сбросов — около 1 решения/с на runner.
+Lockstep-screening gate v16 (240 playing)time was only faster in 1,4×
+real, the network solved about 2,5 once per second in a duel (≈1,8 decision per game
+second,) reset — 1,6 s Taking into account the discharges - about 1 decision / s on runner.
 
-## Куда уходит тик (один runner, serial)
+## Where the tick goes (one runner, serial)
 
-| Вариант | мс/тик | Скорость игры | CPU, мс/тик* |
+| Variant | ms/tick | Speed of play | CPU, ms/tick* |
 |---|---:|---:|---:|
-| Как в gate (диагностика включена) | 21,1 | 1,6× | 26 |
-| Без диагностики | 21,0 | 1,6× | 26 |
-| Без foot IK у всех | 15,0 | 2,2× | 20 |
-| Без всех визуальных надстроек | 14,8 | 2,3× | 20 |
-| Пул потоков (32), без диагностики | 6,1 | 5,4× | 42 |
-| **Foot IK только у участников арены** | 7,7 | 4,3× | 12 |
-| **+ без анимации NPC дальше 60 м** | **2,0** | **16,7×** | 6,4 |
+| As in gate (diagnosis included) | 21,1 | 1,6× | 26 |
+| No diagnosis | 21,0 | 1,6× | 26 |
+| Without foot IK, everyone | 15,0 | 2,2× | 20 |
+| No visual add-ons | 14,8 | 2,3× | 20 |
+| Pool of flows (32), without diagnosis | 6,1 | 5,4× | 42 |
+| **Foot IK only for the participants in the arena** | 7,7 | 4,3× | 12 |
+| **+ without animation NPC further than 60 m** | **2,0** | **16,7×** | 6,4 |
 
-\* процессорное время runner вместе со сбросами.
+\*  runner processor time with resets.
 
-Диагностика (visibility trace, body trace) почти бесплатна. Тик съедали foot IK и
-анимация сотен NPC всего Хориниса, которых в арене никто не видит. Пул потоков
-быстрее по времени, но тратит вдвое больше CPU, поэтому для многих runner выгоднее
+Diagnosis (visibility trace, body trace) is almost free. Tick was eaten by foot IK and
+animation NPC the whole of Khorinis, which no one sees in the arena. Pool of flows
+faster in time, but spends twice as much CPUSo for many runner more advantageously
 serial.
 
-## Два флага режима обучения
+## Two flags of the training regime
 
-По умолчанию выключены; обычная игра и gate не меняются.
+By default, off; the game and gate are not changing.
 
-- `OPENGOTHIC_FOOTIK_WATCHED_ONLY=1` — foot IK только у наблюдаемых участников арены.
-- `OPENGOTHIC_ANIM_SKIP_FAR=1` — не анимировать NPC дальше 60 м от героя (`AiFar2`),
-  кроме участников арены.
+- `OPENGOTHIC_FOOTIK_WATCHED_ONLY=1` — foot IK only the observed participants of the arena.
+- `OPENGOTHIC_ANIM_SKIP_FAR=1` — do not animate NPC further than 60 m from the hero (`AiFar2`),
+  except for the arena.
 
-**Родная механика арены не изменилась:** headless parity с эталоном
-`melee-reference-stage1-v4` — `matched (full)` и с первым флагом, и с обоими
-(`body/bench/parity-footik-watched-v1`, `body/bench/parity-cull-v1` на Ryzen).
+**The mechanics of the arena have not changed:** headless parity standard
+`melee-reference-stage1-v4` — `matched (full)` and with the first flag, and with both
+(`body/bench/parity-footik-watched-v1`, `body/bench/parity-cull-v1` on Ryzen).
 
-## Параллельные runner
+## Parallel runner
 
-Один runner занимает около 580 МБ памяти. Прогоны по 3 эпизода на runner,
-включая запуск процессов и сбросы:
+One runner is about 580 MB of memory. Runs on 3 episodes on runner,
+including process start-ups and discharges:
 
-| Runner | Флаги | Тиков/с суммарно | Игровых секунд в секунду | мс/тик одного |
+| Runner | Flags | Ticks/s total | Playing seconds per second | sm/tick |
 |---:|---|---:|---:|---:|
-| 1 | только foot IK | 85 | 2,8 | 7,8 |
-| 8 | только foot IK | 422 | 14,1 | 12,1 |
-| 16 | только foot IK | 580 | 19,3 | 18,9 |
-| 8 | оба | 958 | 31,9 | 3,2 |
-| 16 | оба | **1547** | **51,6** | 4,2 |
+| 1 | only foot IK | 85 | 2,8 | 7,8 |
+| 8 | only foot IK | 422 | 14,1 | 12,1 |
+| 16 | only foot IK | 580 | 19,3 | 18,9 |
+| 8 | both | 958 | 31,9 | 3,2 |
+| 16 | both | **1547** | **51,6** | 4,2 |
 
-При ≈1,8 решения на игровую секунду 16 runner дают около 90 решений/с: **1 млн
-решений — около 3 ч, 10 млн — около 30 ч**.
+At ≈1,8, decisions per game second 16 runner near 90 decisions/c **1 million
+ 3 hours, 10 million – 30 hours**.
 
-## Быстрый reset: fork от загруженного мира
+## Fast reset: fork from a loaded world
 
-Флаг runner `--fork-reset` (только вместе с `--serial-workers`). Save загружается один раз в
-процесс-шаблон, который сам не симулирует. Каждый эпизод идёт в его fork: копия памяти
-создаётся при записи, поэтому начальное состояние мира побайтно то же. Следующий
-`reset` или `close` fork передаёт шаблону через pipe и завершается. Шаблон перед каждым
-fork проверяет, что в процессе ровно один поток. Без флага runner работает как раньше.
-Настройка сценария и арены в этом режиме идёт после загрузки, а не до неё: загрузка мира
-от них не зависит.
+ runner `--fork-reset` (flag only with the flag `--serial-workers`). Save loaded once
+A process that does not simulate itself. Each episode goes into its fork: a copy of the memory
+it's created when you write it down, so the initial state of the world is basically the same. Next Next post
+`reset`  `close` fork transmits the template via pipe and ends. A pattern before each
+fork check that there is exactly one flow in the process. Without a flag, runner works as before.
+Scenario and arena settings in this mode are after the boot, not before it: loading the world
+it doesn't depend on them.
 
-**Проверка эквивалентности** ([`scripts/body_fork_reset_check.py`](../../../scripts/body_fork_reset_check.py)).
-Два runner играют одинаковую серию из 6 эпизодов подряд: дуэли, дистанция, атака, блок,
-разные seed и стороны. В одном save перезагружается на каждом reset, в другом идёт fork.
-Без идентификаторов и настенного времени совпали снимок арены после reset, финальный снимок
-и **все** строки наблюдений тик в тик (от 34 до 895 на эпизод) — и без флагов обучения, и с ними.
+**Equivalence test** ([`scripts/body_fork_reset_check.py`](../../../scripts/body_fork_reset_check.py)).
+Two runner play the same series of 6 episodes in a row: duels, distance, attack, block,
+different seed and sides. In one save reboots on each reset, in the other goes fork.
+Without IDs and wall time matched the arena shot after reset, final shot
+ **everything** lines of tick-to-tic observations (34 to 895 per episode) – both without and with learning flags.
 
-| | Reset | Тиков/с, 16 runner × 10 эпизодов | Игровых секунд в секунду |
+| | Reset | Ticks/s, 16 runner × 10 episodes | Playing seconds per second |
 |---|---:|---:|---:|
-| Полная перезагрузка | 1,23 с | 1874 | 62,5 |
-| fork-reset | **0,27 с** | **2527** | **84,2** |
+| Full reboot | 1,23 s | 1874 | 62,5 |
+| fork-reset | **0,27 with** | **2527** | **84,2** |
 
-Первый reset fork-режима — 2,7 с: шаблон загружает мир. С флагами обучения и fork-reset
-16 runner дают около **150 решений/с**: 1 млн решений — около 2 ч.
+First reset fork mode – 2,7 s: template loads the world. With flags of instruction and fork-reset
+16 runner  **150 decisions**: 1 million solutions – about 2 h.
 
-## Что дальше ограничивает
+## What further limits
 
-- **Коллектор.** Стенд работает без модели. Коллектор gate тяжёлый: журналы каждого
-  IPC и JSON-снимков. Для RL нужен лёгкий коллектор с пакетным инференсом на все
-  runner (часть 9.3). Лёгкий коллектор с шагом до решения — [отдельный отчёт](../2026-10-15-advance-to-decision/README.md).
-- Runner на Ryzen собран с флагами (`7c2457d1…`). Замороженные прогоны gate хранят
-  свои копии бинарника.
+- **The collector.** The test bench works without a model.  gate collector heavy: journals of each
+  IPC and JSON images.  RL needs a lightweight collector with packet inferencing for everything
+  runner (part 9.3). Lightweight collector with step to solution — [separate-report](../2026-10-15-advance-to-decision/README.md).
+- Runner  Ryzen assembled with flags (`7c2457d1…`). Frozen gate runs are stored
+  binary-like.

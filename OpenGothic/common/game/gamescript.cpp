@@ -1,4 +1,5 @@
 #include "gamescript.h"
+
 #include "gamescript_programs.h"
 #include "world/npcactivityprobe.h"
 
@@ -16,10 +17,15 @@
 #include "game/definitions/gameplaydefinitions.h"
 #include "game/definitions/nativebasecatalog.h"
 #include "game/definitions/spelldefinitions.h"
+#include "game/gamesession.h"
 #include "game/serialize.h"
 #include "game/definitions/scriptvars.h"
 #include "game/herodeed.h"
+#include "modkit/modhost.h"
+#include "modkit/rpg_story.h"
+#include "modkit/worldadapter.h"
 #include "utils/string_frm.h"
+#include "utils/utf8.h"
 #include "world/objects/npc.h"
 #include "world/objects/item.h"
 #include "world/objects/interactive.h"
@@ -32,7 +38,7 @@
 #include "settings.h"
 #include "loadprobe.h"
 #include "outputunits.h"
-#include "navdemos.h"
+#include "world/simhooks.h"
 
 using namespace Tempest;
 
@@ -139,6 +145,10 @@ GameScript::GameScript(GameSession& owner) : owner(owner) {
   loadNativeTalkReaction();
   loadNativeAmbientInfos();
   initBennetOre();
+  mobSitSchemes              = std::string(stringSymbol("MOB_SIT"));
+  mobLieSchemes              = std::string(stringSymbol("MOB_LIE"));
+  mobClimbSchemes            = std::string(stringSymbol("MOB_CLIMB"));
+  mobNotInterruptableSchemes = std::string(stringSymbol("MOB_NOTINTERRUPTABLE"));
   initSettings();
   Settings::inst().onSettingsChanged.bind(this,&GameScript::initSettings);
   }
@@ -396,7 +406,10 @@ void GameScript::initCommon() {
 
   bindExternal("exitsession",                    &GameScript::exitsession);
 
-  const auto gameplay = GameplayDefinitions::load(Resources::baseDir());
+  const auto* catalog = baseNativeCatalog();
+  const auto gameplay = GameplayDefinitions::load(Resources::baseDir(),catalog->profile->gameSha256);
+  if(!gameplay)
+    throw BaseStore::Error("native base is missing gameplay definitions");
   spells = std::make_unique<SpellDefinitions>(*gameplay);
   svm    = std::make_unique<SvmDefinitions>(gameplay);
   cFocusNorm  = gameplay->focus("FOCUS_NORMAL");
@@ -410,7 +423,6 @@ void GameScript::initCommon() {
   ZS_Attack            = aiState(findSymbolIndex("ZS_Attack")).funcIni;
   ZS_MM_Attack         = aiState(findSymbolIndex("ZS_MM_Attack")).funcIni;
 
-  const auto* catalog = baseNativeCatalog();
   const auto constant = [&]<class T>(std::string_view name) -> const std::vector<T>& {
     const auto* entry = NativeBaseCatalog::findConstant(*catalog,name);
     const auto* values = entry==nullptr ? nullptr : std::get_if<std::vector<T>>(&entry->values);
@@ -473,12 +485,16 @@ void GameScript::initCommon() {
       }
     }
 
+  baselineGuildVal = *cGuildVal;
+  initG2DefaultRules();
   }
 
 void GameScript::initSettings() {
   auto lang = Settings::getI("GAME", "language");
   if(vmLang!=lang) {
     vmLang = lang;
+    if(svm)
+      svm->setContentRegistry(owner.contentRegistry().isFrozen() ? &owner.contentRegistry() : nullptr, activeLocaleCode());
     initDialogs();
     }
   }
@@ -487,6 +503,8 @@ void GameScript::initDialogs() {
   loadDialogOU();
   dialogsInfo.clear();
   readDialogInfos();
+  if(owner.contentRegistry().isFrozen())
+    refreshPatchedDialogs(owner.contentRegistry());
   }
 
 void GameScript::loadDialogOU() {
@@ -496,8 +514,10 @@ void GameScript::loadDialogOU() {
   const std::array<std::string,2> names = {prefix + ".BIN", prefix + ".DAT"};
 
   for(auto& OU:names) {
-    if(loadBaseOutputUnits(OU,vmLang,dialogs))
+    if(loadBaseOutputUnits(OU,vmLang,dialogs)) {
+      dialogNames = OutputUnits::indexNames(dialogs);
       return;
+      }
     }
   Log::e("none of Zen-files for OU could be loaded");
   }
@@ -516,31 +536,6 @@ std::optional<uint32_t> GameScript::npcTemplateId(uint32_t instance) const {
   return std::nullopt;
   }
 
-void GameScript::initializeInstanceNpc(const std::shared_ptr<NpcInstance>& npc, size_t instance) {
-  LoadProbe::Startup::Detail::Scope detail("npc_init",[&] { return std::string(storyNpcName(uint32_t(instance))); });
-  LoadProbe::Startup::Scope startupProbe(LoadProbe::Startup::Script);
-  if(instance>UINT32_MAX)
-    throw BaseStore::Error("Invalid NPC identity");
-  const auto id = uint32_t(instance);
-  const auto model = npcTemplateId(id);
-  auto* alias = ownedInstance(id);
-  if(!model || alias==nullptr)
-    throw BaseStore::Error("Unknown NPC identity "+std::to_string(id));
-
-  npc->setRecordIdentity(id);
-  *alias = npc;
-  ScopeVar context(storyActorSlot("SELF"),npc);
-  // The authored constructor can name its own template when instantiating a director NPC.
-  ScopeVar constructor(*ownedInstance(*model),npc);
-  initializeNpcDefinition(npc,*model);
-  if(npc->daily_routine!=0) {
-    const auto routine = routineDefinitions.routines.find(uint32_t(npc->daily_routine));
-    if(routine==routineDefinitions.routines.end())
-      throw BaseStore::Error("Missing prepared daily routine ID "+std::to_string(npc->daily_routine));
-    addPreparedRoutine(findNpc(npc),routine->second);
-    }
-  }
-
 void GameScript::saveQuests(Serialize &fout) {
   quests.save(fout);
   fout.write(uint32_t(dlgKnownInfos.size()));
@@ -551,7 +546,7 @@ void GameScript::saveQuests(Serialize &fout) {
   }
 
 void GameScript::loadQuests(Serialize& fin) {
-  quests.load(fin);
+  quests.load(fin,owner.modHost().stateStore());
   uint32_t sz=0;
   fin.read(sz);
   for(size_t i=0;i<sz;++i){
@@ -560,7 +555,21 @@ void GameScript::loadQuests(Serialize& fin) {
     dlgKnownInfos.insert(std::make_pair(f,s));
     }
 
-  fin.read(gilAttitudes);
+  std::vector<int32_t> savedAtts;
+  fin.read(savedAtts);
+  if(!rpgGuildTable.isStandaloneDefaults()) {
+    rpgGuildTable.reconcileLoadedAttitudes(savedAtts);
+    gilAttitudes = rpgGuildTable.attitudes();
+    } else if(savedAtts.size()==gilCount*gilCount) {
+    gilAttitudes = std::move(savedAtts);
+    } else if(!savedAtts.empty()) {
+    const size_t savedSide = size_t(std::lround(std::sqrt(double(savedAtts.size()))));
+    if(savedSide>0 && savedSide*savedSide==savedAtts.size()) {
+      const size_t rows = std::min(savedSide, gilCount);
+      for(size_t r=0; r<rows; ++r)
+        std::copy_n(savedAtts.data()+r*savedSide, rows, gilAttitudes.data()+r*gilCount);
+      }
+    }
   }
 
 void GameScript::saveVar(Serialize &fout) {
@@ -650,6 +659,22 @@ void GameScript::resetVarPointers() {
 
 const QuestLog& GameScript::questLog() const {
   return quests;
+  }
+
+void GameScript::syncModQuest(const modkit::QuestRuntimeState& quest, std::string_view newEntry) {
+  const auto sec = (quest.section == modkit::QuestSection::Note) ? QuestLog::Note : QuestLog::Mission;
+  quests.add(quest.title, sec);
+  QuestLog::Status st = QuestLog::Status::Running;
+  switch(quest.status) {
+    case modkit::QuestStatus::None:
+    case modkit::QuestStatus::Running:  st = QuestLog::Status::Running;  break;
+    case modkit::QuestStatus::Success:  st = QuestLog::Status::Success;  break;
+    case modkit::QuestStatus::Failed:   st = QuestLog::Status::Failed;   break;
+    case modkit::QuestStatus::Obsolete: st = QuestLog::Status::Obsolete; break;
+    }
+  quests.setStatus(quest.title, st);
+  if(!newEntry.empty())
+    quests.addEntry(quest.title, newEntry);
   }
 
 ScriptVars::Value GameScript::stateValue(const ScriptVars::Slot& slot) {
@@ -755,23 +780,41 @@ void GameScript::storeItem(Item* item) {
   }
 
 size_t GameScript::findSymbolIndex(std::string_view name) {
+  if(name.find(':')!=std::string_view::npos) {
+    if(const auto modId = owner.contentRegistry().runtimeIdOfItem(name))
+      return size_t(*modId);
+    if(const auto npcId = owner.contentRegistry().runtimeIdOfNpc(name))
+      return size_t(*npcId);
+    }
   if(const auto id = storySymbolIndex(name))
     return uint32_t(*id);
   return size_t(-1);
   }
 
 const SpellRecord& GameScript::spellDesc(int32_t splId) {
+  if(owner.contentRegistry().findSpellByRuntimeId(splId) != nullptr)
+    return spellRuntime.spellDesc(splId, activeSpellRegistry());
   auto& tag = spellFxInstanceNames.at(uint16_t(splId));
   return spells->find(tag);
   }
 
 const VisualFx* GameScript::spellVfx(int32_t splId) {
+  if(const auto* def = owner.contentRegistry().findSpellByRuntimeId(splId)) {
+    if(const auto* vfx = modkit::SpellRuntime::spellVfx(splId, activeSpellRegistry()))
+      return vfx;
+    if(def->runtimeId >= modkit::ContentRegistry::ModSpellIdBase || def->ownerMod != "base_gothic")
+      return nullptr;
+    }
+  if(splId < 0 || size_t(splId) >= spellFxInstanceNames.size())
+    return nullptr;
   auto& tag = spellFxInstanceNames.at(uint16_t(splId));
   string_frm name("spellFX_",tag);
   return Gothic::inst().loadVisualFx(name);
   }
 
 GameScript::PhysicalSpell GameScript::physicalSpell(int32_t splId) const {
+  if(owner.contentRegistry().findSpellByRuntimeId(splId) != nullptr)
+    return modkit::SpellRuntime::physicalSpell(splId, activeSpellRegistry());
   if(splId<0 || size_t(splId)>=spellFxInstanceNames.size())
     return PhysicalSpell::None;
   auto tag = spellFxInstanceNames.at(uint16_t(splId));
@@ -786,6 +829,12 @@ GameScript::PhysicalSpell GameScript::physicalSpell(int32_t splId) const {
   if(tag=="ICECUBE" || tag=="ICEBLOCK")
     return PhysicalSpell::IceCube;
   return PhysicalSpell::None;
+  }
+
+std::string_view GameScript::spellTag(int32_t splId) const {
+  if(splId<0 || size_t(splId)>=spellFxInstanceNames.size())
+    return {};
+  return spellFxInstanceNames.at(uint16_t(splId));
   }
 
 std::vector<GameScript::DlgChoice> GameScript::dialogChoices(std::shared_ptr<NpcRecord> player,
@@ -805,6 +854,8 @@ std::vector<GameScript::DlgChoice> GameScript::dialogChoices(std::shared_ptr<Npc
   for(int important=includeImp ? 1 : 0;important>=0;--important){
     for(auto& i:hDialog) {
       const daedalus::IInfo& info = *i;
+      if(disabledDialogInfoIds.contains(info.symbol_index()))
+        continue;
       if(info.important!=important)
         continue;
       const auto* bennet = bennetOreDialog(info);
@@ -844,21 +895,82 @@ std::vector<GameScript::DlgChoice> GameScript::dialogChoices(std::shared_ptr<Npc
         } else if(info.condition) {
         valid = dialogFunction(uint32_t(info.condition))!=0;
         }
-      if(Gothic::inst().dialogFilterFn)
-        Gothic::inst().dialogFilterFn(info,valid);
+      if(GameHost::inst().dialogFilterFn) {
+        const DialogNodeRef ref{
+          info.symbol_index(),
+          info.condition > 0 ? uint32_t(info.condition) : 0u,
+          info.information > 0 ? uint32_t(info.information) : 0u,
+          info.npc > 0 ? uint32_t(info.npc) : 0u,
+          };
+        GameHost::inst().dialogFilterFn(ref, valid);
+        }
+      if(valid) {
+        if(auto* mh = world().modHost(); mh != nullptr && mh->hasMods()) {
+          if(Npc* npcObj = findNpc(hnpc.get())) {
+            const auto symName = storyDialogName(info.symbol_index());
+            std::string canonicalId = "base_gothic:";
+            canonicalId.reserve(canonicalId.size() + symName.size());
+            for(char c : symName)
+              canonicalId.push_back(GothicText::asciiLower(c));
+            const std::string_view npcSym = world().npcSymbolName(npcObj);
+            if(const auto* dlg = owner.contentRegistry().findDialog(canonicalId)) {
+              if(dlg->disabled) {
+                valid = false;
+                } else {
+                const auto stockKnown = [this](std::string_view reqDlg) { return hasKnownDialog(reqDlg); };
+                if(!modkit::RpgStoryRuntime::checkDeclarativePrerequisites(
+                      *dlg, mh->stateStore(), npcSym, storyChapterValue(), stockKnown))
+                  valid = false;
+                }
+              }
+            if(valid && mh->hasDialogCanShowHook()) {
+              modkit::RealWorldAdapter adapter(world());
+              adapter.setSymbolBridge(&symbolBridge);
+              modkit::DialogCanShowHookInput in;
+              in.player    = adapter.heroId();
+              in.npc       = npcObj->entityId();
+              in.npcSymbol = std::string(npcSym);
+              in.important = (important != 0);
+              in.dialogId  = std::move(canonicalId);
+              const auto hr = mh->evaluateDialogCanShow(adapter, in);
+              if(hr.decided && !hr.visible)
+                valid = false;
+              }
+            }
+          }
+        }
       if(!valid)
         continue;
 
       DlgChoice ch;
-      ch.title    = info.description;
-      ch.scriptFn = uint32_t(info.information);
-      ch.handle   = i;
-      ch.isTrade  = info.trade!=0;
-      ch.sort     = info.nr;
+      ch.title      = info.description;
+      ch.scriptFn   = uint32_t(info.information);
+      ch.infoSymbol = info.symbol_index();
+      ch.infoFn     = uint32_t(info.information);
+      ch.handle     = i;
+      ch.isTrade    = info.trade!=0;
+      ch.sort       = info.nr;
       choice.emplace_back(std::move(ch));
       }
-    if(Gothic::inst().dialogExtraFn)
-      Gothic::inst().dialogExtraFn(static_cast<const daedalus::INpc&>(*hnpc),important!=0,choice);
+    if(GameHost::inst().dialogExtraFn)
+      GameHost::inst().dialogExtraFn(static_cast<const daedalus::INpc&>(*hnpc).symbol_index(),important!=0,choice);
+    if(auto* mh = world().modHost(); mh != nullptr && mh->hasMods()) {
+      if(Npc* npcObj = findNpc(hnpc.get())) {
+        modkit::RealWorldAdapter adapter(world());
+        adapter.setSymbolBridge(&symbolBridge);
+        adapter.setDocumentHandler([this](const modkit::DocumentOpenSpec& spec) { return openModDocument(spec); });
+        std::vector<modkit::ModDialogChoice> modChoices;
+        mh->collectDialogChoices(adapter, npcObj->entityId(), world().npcSymbolName(npcObj), important!=0, modChoices);
+        for(auto& mc : modChoices) {
+          DlgChoice ch;
+          ch.title    = std::move(mc.title);
+          ch.sort     = mc.nr;
+          ch.isTrade  = mc.isTrade;
+          ch.external = "modkit:" + mc.dialogId;
+          choice.emplace_back(std::move(ch));
+          }
+        }
+      }
     if(!choice.empty()){
       sort(choice);
       return choice;
@@ -871,6 +983,23 @@ std::vector<GameScript::DlgChoice> GameScript::dialogChoices(std::shared_ptr<Npc
 std::vector<GameScript::DlgChoice> GameScript::updateDialog(const GameScript::DlgChoice &dlg, Npc& player,Npc& npc) {
   std::vector<GameScript::DlgChoice> ret;
   if(dlg.handle==nullptr) {
+    if(dlg.external.rfind("modkit:", 0) == 0) {
+      if(auto* mh = world().modHost(); mh != nullptr && mh->hasMods()) {
+        modkit::RealWorldAdapter adapter(world());
+        adapter.setSymbolBridge(&symbolBridge);
+        std::vector<modkit::ModDialogChoice> sub;
+        mh->collectDialogSubChoices(adapter, std::string_view(dlg.external).substr(7),
+                                    player.entityId(), npc.entityId(), world().npcSymbolName(&npc), sub);
+        for(auto& mc : sub) {
+          GameScript::DlgChoice ch;
+          ch.title    = std::move(mc.title);
+          ch.sort     = mc.nr;
+          ch.isTrade  = mc.isTrade;
+          ch.external = "modkit:" + mc.dialogId + "#" + mc.choiceId;
+          ret.emplace_back(std::move(ch));
+          }
+        }
+      }
     // made at runtime (ai_bridge): its choices, if it has any
     if(!dlg.external.empty() && Gothic::inst().dialogExtraChoicesFn)
       Gothic::inst().dialogExtraChoicesFn(dlg,ret);
@@ -884,42 +1013,143 @@ std::vector<GameScript::DlgChoice> GameScript::updateDialog(const GameScript::Dl
 
   for(size_t i=0;i<info.choices.size();++i){
     auto& sub = info.choices[i];
-    if(Gothic::inst().dialogChoiceFilterFn && !Gothic::inst().dialogChoiceFilterFn(info,sub.function))
-      continue;
+    if(GameHost::inst().dialogChoiceFilterFn) {
+      const DialogNodeRef ref{
+        info.symbol_index(),
+        info.condition > 0 ? uint32_t(info.condition) : 0u,
+        info.information > 0 ? uint32_t(info.information) : 0u,
+        info.npc > 0 ? uint32_t(info.npc) : 0u,
+        };
+      if(!GameHost::inst().dialogChoiceFilterFn(ref, sub.function))
+        continue;
+      }
     GameScript::DlgChoice ch;
-    ch.title    = sub.text;
-    ch.scriptFn = uint32_t(sub.function);
-    ch.handle   = dlg.handle;
-    ch.isTrade  = false;
-    ch.sort     = int(i);
+    ch.title      = sub.text;
+    ch.scriptFn   = uint32_t(sub.function);
+    ch.infoSymbol = info.symbol_index();
+    ch.infoFn     = uint32_t(info.information);
+    ch.handle     = dlg.handle;
+    ch.isTrade    = false;
+    ch.sort       = int(i);
     ret.push_back(ch);
+    }
+
+  if(auto* mh = world().modHost(); mh != nullptr && mh->hasMods()) {
+    modkit::RealWorldAdapter adapter(world());
+    adapter.setSymbolBridge(&symbolBridge);
+    const auto symName = storyDialogName(info.symbol_index());
+    std::string canonicalId = "base_gothic:";
+    canonicalId.reserve(canonicalId.size() + symName.size());
+    for(char c : symName)
+      canonicalId.push_back(GothicText::asciiLower(c));
+    std::vector<modkit::ModDialogChoice> sub;
+    mh->collectDialogSubChoices(adapter, canonicalId, player.entityId(), npc.entityId(),
+                                world().npcSymbolName(&npc), sub);
+    for(auto& mc : sub) {
+      GameScript::DlgChoice ch;
+      ch.title    = std::move(mc.title);
+      ch.sort     = mc.nr;
+      ch.isTrade  = mc.isTrade;
+      ch.external = "modkit:" + mc.dialogId + "#" + mc.choiceId;
+      ret.emplace_back(std::move(ch));
+      }
     }
 
   sort(ret);
   return ret;
   }
 
-void GameScript::exec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
+DlgExecResult GameScript::exec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
   ScopeVar self (storyActorSlot("SELF"),npc.handlePtr());
   ScopeVar other(storyActorSlot("OTHER"),player.handlePtr());
+  DlgExecResult execOut;
+
+  auto configureAdapter = [&](modkit::RealWorldAdapter& adapter) {
+    adapter.setSymbolBridge(&symbolBridge);
+    adapter.setDocumentHandler([this](const modkit::DocumentOpenSpec& spec) { return openModDocument(spec); });
+    adapter.setChapterHandler([this](int32_t ch, const modkit::ChapterDef* def) {
+      setGlobalIntSymbol("KAPITEL", ch);
+      if(def != nullptr)
+        Gothic::inst().showChapterBanner(def->title, def->subtitle, def->image, def->sound, def->durationMs);
+      else
+        Gothic::inst().showChapterBanner("Chapter " + std::to_string(ch), "", "", "", 6000);
+      });
+    };
 
   if(dlg.handle==nullptr) {
     if(&player!=&npc)
       player.stopAnim("");
-    if(Gothic::inst().dialogExtraExecFn)
+    if(dlg.external.rfind("modkit:", 0) == 0) {
+      if(auto* mh = world().modHost()) {
+        modkit::RealWorldAdapter adapter(world());
+        configureAdapter(adapter);
+        const auto hr = mh->execDialogResult(adapter, std::string_view(dlg.external).substr(7),
+                                             player.entityId(), npc.entityId(), world().npcSymbolName(&npc));
+        execOut.openTrade = hr.openTrade;
+        execOut.endDialog = hr.endDialog;
+        }
+      }
+    else if(Gothic::inst().dialogExtraExecFn) {
       Gothic::inst().dialogExtraExecFn(dlg,player,npc);
+      }
     Gothic::inst().onDialogChosen(dlg,player,npc);
-    return;
+    return execOut;
     }
   daedalus::IInfo& info = *dlg.handle;
 
   if(&player!=&npc)
     player.stopAnim("");
+  if(auto* mh = world().modHost(); mh != nullptr && mh->hasDialogExecHook()) {
+    modkit::RealWorldAdapter adapter(world());
+    configureAdapter(adapter);
+    modkit::DialogExecHookInput in;
+    in.player    = player.entityId();
+    in.npc       = npc.entityId();
+    in.npcSymbol = std::string(world().npcSymbolName(&npc));
+    const auto symName = storyDialogName(info.symbol_index());
+    in.dialogId  = "base_gothic:";
+    for(char c : symName)
+      in.dialogId.push_back(GothicText::asciiLower(c));
+    const auto hr = mh->evaluateDialogExec(adapter, in);
+    execOut.openTrade |= hr.openTrade;
+    execOut.endDialog |= hr.endDialog;
+    if(hr.handled) {
+      Gothic::inst().onDialogChosen(dlg, player, npc);
+      return execOut;
+      }
+    }
   auto& pl = player.handle();
+
+  auto runPatchedStockActions = [&]() {
+    if(info.information != int(dlg.scriptFn))
+      return;
+    if(auto* mh = world().modHost(); mh != nullptr && mh->hasMods()) {
+      const auto symName = storyDialogName(info.symbol_index());
+      std::string canonId = "base_gothic:";
+      canonId.reserve(canonId.size() + symName.size());
+      for(char c : symName)
+        canonId.push_back(GothicText::asciiLower(c));
+      const auto& reg = owner.contentRegistry();
+      if(const auto* dlgDef = reg.findDialog(canonId); dlgDef != nullptr && !dlgDef->actions.empty()) {
+        modkit::RealWorldAdapter adapter(world());
+        configureAdapter(adapter);
+        const auto ar = modkit::RpgStoryRuntime::executeActions(
+          dlgDef->actions, &reg, mh->stateStore(), adapter, player.entityId(), npc.entityId(), dlgDef->ownerMod,
+          [mh, &adapter](int32_t nextCh) { mh->advanceStoryChapter(adapter, nextCh); },
+          [&adapter](std::string_view trigFn) { adapter.fireTrigger(trigFn); },
+          [mh, &adapter](const modkit::QuestRuntimeState& q, std::string_view entry) {
+            mh->dispatchQuestChanged(adapter, q, entry);
+            },
+          [mh, &adapter](modkit::EntityId ent, int32_t) { mh->checkLevelUp(adapter, ent); });
+        execOut.openTrade |= ar.openTrade;
+        execOut.endDialog |= ar.endDialog;
+        }
+      }
+    };
 
   if(const auto* bennet = bennetOreDialog(info); bennet!=nullptr && dlg.scriptFn==uint32_t(info.information)) {
     if(npc.instanceSymbol()!=size_t(info.npc) || &player==&npc)
-      return;
+      return execOut;
     const std::pair<size_t,size_t> known = {static_cast<const daedalus::INpc&>(pl).symbol_index(),bennet->infoId};
     bool newlyKnown = false;
     {
@@ -933,11 +1163,12 @@ void GameScript::exec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
       if(!bennetExecute(*bennet,player,npc)) {
         if(newlyKnown)
           dlgKnownInfos.erase(known);
-        return;
+        return execOut;
         }
       }
+    runPatchedStockActions();
     Gothic::inst().onDialogChosen(dlg,player,npc);
-    return;
+    return execOut;
     }
 
   if(info.information==int(dlg.scriptFn)) {
@@ -960,6 +1191,7 @@ void GameScript::exec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
       }
     }
   dialogFunction(dlg.scriptFn);
+  runPatchedStockActions();
   Gothic::inst().onDialogChosen(dlg,player,npc);
   if(pickpocket!=nullptr) {
     pickpocket->inventoryAfter = HeroDeed::inventory(player);
@@ -969,6 +1201,31 @@ void GameScript::exec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
       pickpocket->witnessed(npc);
     Gothic::inst().onHeroDeed(*pickpocket);
     }
+  return execOut;
+  }
+
+bool GameScript::hasKnownDialog(std::string_view dialogId) const {
+  if(dialogId.empty())
+    return false;
+  std::string_view sym = dialogId;
+  if(const size_t colon = sym.find(':'); colon != std::string_view::npos) {
+    const std::string_view ns = sym.substr(0, colon);
+    if(ns != "base_gothic" && ns != "gothic")
+      return false;
+    sym = sym.substr(colon + 1);
+    }
+  if(sym.empty())
+    return false;
+  std::string upper(sym);
+  for(char& c : upper)
+    c = GothicText::asciiUpper(c);
+  const auto* info = storyDialog(upper);
+  if(info == nullptr)
+    return false;
+  const Npc* hero = world().player();
+  if(hero == nullptr || hero->handlePtr() == nullptr)
+    return false;
+  return doesNpcKnowInfo(*hero->handlePtr(), info->symbol_index());
   }
 
 void GameScript::printCannotUseError(Npc& npc, int32_t atr, int32_t nValue) {
@@ -1031,6 +1288,34 @@ int GameScript::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
     }
 
   const auto id = uint32_t(fn.ptr);
+  if(npc!=nullptr && modRoutineRuntime.hasRoutine(fn)) {
+    modRoutineRuntime.applyRoutineToNpc(world(),*npc,fn);
+    return 0;
+    }
+  if(npc!=nullptr && modRoutineRuntime.hasPhase(fn)) {
+    modkit::RpgRoutineRuntime::RunCallbacks cb;
+    cb.perceptionHelper = [this,npc](std::string_view preset) {
+      std::string upper;
+      upper.reserve(preset.size());
+      for(char ch : preset)
+        upper.push_back(GothicText::asciiUpper(ch));
+      const auto self = std::static_pointer_cast<daedalus::INpc>(npc->handlePtr());
+      clearPerceptions(self);
+      if(upper == "PERCEPTION_SET_MONSTER_RTN")
+        enableMonsterRoutinePerceptions(*npc);
+      else if(upper == "PERCEPTION_SET_MINIMAL")
+        setPerceptionPreset(false,self);
+      else
+        setPerceptionPreset(true,self);
+      };
+    cb.createItem = [this,npc](int32_t item) {
+      if(item>0)
+        storeItem(npc->addItem(uint32_t(item),1));
+      };
+    cb.onEnter = routineEnterFn;
+    cb.onExit  = routineExitFn;
+    return modRoutineRuntime.runPhase(world(),*npc,fn,cb);
+    }
   if(const auto prepared = routineDefinitions.routines.find(id); prepared!=routineDefinitions.routines.end()) {
     NpcActivityProbe::Phase phase(npc,prepared->second.name);
     phase.fromRecord();
@@ -1042,6 +1327,61 @@ int GameScript::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
   ScopeVar target(storyActorSlot("OTHER"),other!=nullptr ? other->handlePtr() : nullptr);
   ScopeVar witness(storyActorSlot("VICTIM"),victim!=nullptr ? victim->handlePtr() : nullptr);
   const auto name = storyProgramName(id);
+  ScriptFn exitNextFn;
+  if(npc!=nullptr && (bool(routineEnterFn) || bool(routineExitFn))) {
+    auto lowerCanonical = [](std::string_view upper) {
+      std::string s("base_gothic:");
+      s.reserve(s.size() + upper.size());
+      for(char c : upper)
+        s.push_back(char(std::tolower(static_cast<unsigned char>(c))));
+      return s;
+      };
+    const bool isEndName  = name.starts_with("ZS_") && name.ends_with("_END") && name.size() > 4;
+    const bool isLoopName = name.starts_with("ZS_") && name.ends_with("_LOOP") && name.size() > 5;
+    std::string_view exitStateUpper;
+    if(const auto curIni = npc->currentState(); curIni.isValid()) {
+      if(const auto stIt = aiStates.find(uint32_t(curIni.ptr));
+         stIt != aiStates.end() && stIt->second.funcEnd == id && !stIt->second.mname.empty())
+        exitStateUpper = stIt->second.mname;
+      }
+    if(exitStateUpper.empty() && isEndName)
+      exitStateUpper = name.substr(0, name.size() - 4);
+
+    if(!exitStateUpper.empty()) {
+      if(bool(routineExitFn)) {
+        modkit::RoutineLifecycleHookInput in;
+        in.entity    = npc->entityId();
+        in.npcSymbol = std::string(world().npcSymbolName(npc));
+        in.stateId   = lowerCanonical(exitStateUpper);
+        in.waypoint  = npc->handle().wp;
+        const auto t = world().time();
+        in.hour      = int32_t(t.hour());
+        in.minute    = int32_t(t.minute());
+        const auto res = routineExitFn(in);
+        if(!res.nextState.empty())
+          exitNextFn = findFunction(res.nextState);
+        }
+      } else if(!isLoopName && bool(routineEnterFn) && name.starts_with("ZS_") && aiStates.contains(id)) {
+      modkit::RoutineLifecycleHookInput in;
+      in.entity    = npc->entityId();
+      in.npcSymbol = std::string(world().npcSymbolName(npc));
+      in.stateId   = lowerCanonical(name);
+      in.waypoint  = npc->handle().wp;
+      const auto t = world().time();
+      in.hour      = int32_t(t.hour());
+      in.minute    = int32_t(t.minute());
+      const auto res = routineEnterFn(in);
+      if(!res.nextState.empty()) {
+        const ScriptFn nextFn = findFunction(res.nextState);
+        if(nextFn.isValid() && nextFn != fn) {
+          npc->startState(nextFn, npc->handle().wp, npc->aiState.eTime, false);
+          return 0;
+          }
+        }
+      if(res.cancel)
+        return -1;
+      }
+    }
   NpcActivityProbe::Phase phase(npc,name);
   if(npc!=nullptr &&
      (invokeActivity(*npc,id,phase) || invokeNativeRoutine(*npc,id,name,phase))) {
@@ -1063,6 +1403,8 @@ int GameScript::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
   if(npc!=nullptr && other!=nullptr)
     if(auto* updated = dynamic_cast<NpcInstance*>(storyActorSlot("OTHER").get()); updated!=nullptr && updated!=&other->handle())
       npc->setOther(findNpc(updated));
+  if(npc != nullptr && exitNextFn.isValid())
+    npc->aiPush(AiQueue::aiStartState(exitNextFn, 0, nullptr, nullptr, npc->handle().wp));
   return phase.result;
   }
 
@@ -1074,85 +1416,57 @@ void GameScript::invokeItem(Npc *npc, ScriptFn fn) {
   const auto* effect=NativeBaseCatalog::findIdentity(catalog->itemCallbacks,id);
   if(effect==nullptr)
     throw std::runtime_error("unknown item callback "+std::to_string(id));
+  if(effect->name.starts_with("EQUIP_") || effect->name.starts_with("UNEQUIP_"))
+    return;
+  if(itemDefinitions.restoreEffects.contains(id) ||
+     itemDefinitions.fullRestoreEffects.contains(id) ||
+     itemDefinitions.permanentAttributeEffects.contains(id))
+    return;
+  if(const auto slotItem = std::dynamic_pointer_cast<daedalus::IItem>(storyActorSlot("ITEM"));
+     slotItem != nullptr && uint32_t(slotItem->on_state[0]) == id) {
+    const uint32_t itemId = uint32_t(slotItem->symbol_index());
+    if(patchedItemRuntimeIds.contains(itemId))
+      return;
+    if(const auto* arch = owner.contentRegistry().findItemByRuntimeId(itemId);
+       arch != nullptr && owner.modHost().hasExternalItemUseEffectHook(arch->id))
+      return;
+    } else {
+    for(const auto& [itemId, rec] : itemDefinitions.items) {
+      if(uint32_t(rec.on_state[0]) != id)
+        continue;
+      if(patchedItemRuntimeIds.contains(itemId))
+        return;
+      if(const auto* arch = owner.contentRegistry().findItemByRuntimeId(itemId);
+         arch != nullptr && owner.modHost().hasExternalItemUseEffectHook(arch->id))
+        return;
+      }
+    }
   ItemActorScope self(storyActorSlot("SELF"),npc);
-  const auto actor=std::static_pointer_cast<daedalus::INpc>(npc->handlePtr());
-  const auto restore=[&](const ItemDefinitionRuntime::RestoreChange& change) {
-    npc_changeattribute(actor,change.attribute,change.amount);
-    };
-  if(const auto it=itemDefinitions.restoreEffects.find(id); it!=itemDefinitions.restoreEffects.end()) {
-    restore(it->second.first);
-    if(it->second.second)
-      restore(*it->second.second);
+  if(invokeStockItemProgram(id)) {
+    handledUseInvoke = {npc, id};
     return;
     }
-  if(const auto it=itemDefinitions.fullRestoreEffects.find(id); it!=itemDefinitions.fullRestoreEffects.end()) {
-    actor->attribute[it->second.attribute]=actor->attribute[it->second.maximum];
-    return;
-    }
-  if(const auto it=itemDefinitions.permanentAttributeEffects.find(id); it!=itemDefinitions.permanentAttributeEffects.end()) {
-    const auto& permanent=it->second;
-    const auto amount=permanent.increase.amount;
-    const auto [_,other]=storyActors();
-    const auto raise=callStoryFunction("B_RAISEATTRIBUTE",npc,other,{npc,int32_t(permanent.increase.attribute),amount});
-    if(!raise.ok)
-      throw std::runtime_error("cannot raise item attribute: "+raise.error);
-    if(permanent.refill)
-      npc_changeattribute(actor,*permanent.refill,amount);
-    return;
-    }
-  if(applyArmorSetEffect(*npc,id) || applyFightSkillItemEffect(*npc,id) ||
-     applyEquipmentStatEffect(*npc,id) || applyStatefulEquipmentEffect(*npc,effect->name) ||
-     invokeStockItemProgram(id) || effect->name=="USE_RAKE")
+  if(effect->name=="USE_RAKE")
     return;
   int32_t result=0;
   bool failed=false;
-  if(invokeStockProgram(id,result,&failed) && !failed)
+  if(invokeStockProgram(id,result,&failed) && !failed) {
+    handledUseInvoke = {npc, id};
     return;
+    }
   throw std::runtime_error("missing or failed item effect "+effect->name);
   }
 
 int GameScript::invokeMana(Npc &npc, Npc* target, int mana) {
-  ItemActorScope self(storyActorSlot("SELF"),&npc);
-  ItemActorScope other(storyActorSlot("OTHER"),target);
-  if(usesNativeShrinkSpell(npc.activeWeapon()))
-    return runShrinkMana(npc,mana,false);
-  if(const auto result=runStockSpellMana(npc,mana))
-    return *result;
-  const auto actor=std::static_pointer_cast<daedalus::INpc>(npc.handlePtr());
-  setItemRuntimeInt("SPELL_PROCESSMANA.MANAINVESTED",mana);
-  setItemRuntimeInt("SPELL_PROCESSMANA.ACTIVESPELL",npc_getactivespell(actor));
-  return SPL_DONTINVEST;
+  return evaluateG2SpellMana(npc, target, mana, false);
   }
 
 int GameScript::invokeManaRelease(Npc &npc, Npc* target, int mana) {
-  ItemActorScope self(storyActorSlot("SELF"),&npc);
-  ItemActorScope other(storyActorSlot("OTHER"),target);
-  if(usesNativeShrinkSpell(npc.activeWeapon()))
-    return runShrinkMana(npc,mana,true);
-  const auto actor=std::static_pointer_cast<daedalus::INpc>(npc.handlePtr());
-  setItemRuntimeInt("SPELL_PROCESSMANA_RELEASE.MANAINVESTED",mana);
-  const auto spell=npc_getactivespell(actor);
-  setItemRuntimeInt("SPELL_PROCESSMANA_RELEASE.ACTIVESPELL",spell);
-  for(const auto name : {"SPL_PYROKINESIS", "SPL_CHARGEFIREBALL", "SPL_CHARGEZAP", "SPL_WINDFIST"})
-    if(spell==itemRuntimeInt(name))
-      return SPL_SENDCAST;
-  return SPL_SENDSTOP;
+  return evaluateG2SpellMana(npc, target, mana, true);
   }
 
 void GameScript::invokeSpell(Npc &npc, Npc* target, Item &it) {
-  const auto& tag=spellFxInstanceNames.at(uint16_t(it.spellId()));
-  string_frm name("Spell_Cast_",tag);
-  ItemActorScope self(storyActorSlot("SELF"),&npc);
-  ItemActorScope other(storyActorSlot("OTHER"),target);
-  const auto function=storygraph::nativeOperationName(name);
-  if(function=="SPELL_CAST_SHRINK" && usesNativeShrinkSpell(&it)) {
-    castShrink(npc,target);
-    return;
-    }
-  // The original transform spells apply their form through active spell info.
-  if(function=="SPELL_CAST_TRANSFORM" || runStockSpellCast(npc,function,0))
-    return;
-  throw std::runtime_error("unknown spell effect "+function);
+  executeG2SpellCast(npc, target, it);
   }
 
 int GameScript::invokeCond(Npc& npc, std::string_view name) {
@@ -1181,55 +1495,23 @@ void GameScript::invokeRefreshAtInsert(Npc& npc) {
   }
 
 CollideMask GameScript::canNpcCollideWithSpell(Npc& npc, Npc* shooter, int32_t spellId) {
-  if(shooter==nullptr)
-    return COLL_DOEVERYTHING;
-  ItemActorScope self(storyActorSlot("SELF"),&npc);
-  ItemActorScope other(storyActorSlot("OTHER"),shooter);
-  return runStockSpellCollision(npc,*shooter,spellId);
+  return checkG2SpellCollide(npc, shooter, spellId);
   }
 
-int GameScript::playerHotKeyScreenMap(Npc& pl) {
-  ItemActorScope self(storyActorSlot("SELF"),&pl);
-  const auto map=stockHeroMap();
-  if(map>=0)
-    pl.useItem(size_t(map));
-  return map;
-  }
-
-void GameScript::playerHotLamePotion(Npc& pl) {
-  auto opt = Settings::getI("GAME", "usePotionKeys");
-  if(opt==0)
-    return;
-
-  if(Settings::physicsFlags().meleeHealInterrupt && startHotkeyPotion(pl,true))
-    return;
-  ItemActorScope self(storyActorSlot("SELF"),&pl);
-  runStockPotionHotkey(true);
-  }
-
-void GameScript::playerHotLameHeal(Npc& pl) {
-  auto opt = Settings::getI("GAME", "usePotionKeys");
-  if(opt==0)
-    return;
-
-  if(Settings::physicsFlags().meleeHealInterrupt && startHotkeyPotion(pl,false))
-    return;
-  ItemActorScope self(storyActorSlot("SELF"),&pl);
-  runStockPotionHotkey(false);
-  }
-
-std::string_view GameScript::spellCastAnim(Npc&, Item &it) {
+std::string_view GameScript::spellCastAnim(Npc& npc, Item &it) {
+  if(owner.contentRegistry().findSpellByRuntimeId(it.spellId()) != nullptr)
+    return modkit::SpellRuntime::spellCastAnim(npc, it, activeSpellRegistry());
   if(spellFxAniLetters.empty())
     return "FIB";
   return spellFxAniLetters.at(uint16_t(it.spellId()));
   }
 
 bool GameScript::aiOutput(Npc &npc, std::string_view outputname, bool overlay) {
-  string_frm name(outputname,".WAV");
+  const std::string audioCue = resolveOutputAudioCue(outputname);
   uint64_t   dt = 0;
 
   std::shared_ptr<LipSync::Track> voice;
-  world().addDlgSound(name, npc.mapHeadBone(), WorldSound::talkRange, dt, &voice);
+  world().addDlgSound(audioCue, npc.mapHeadBone(), WorldSound::talkRange, dt, &voice);
   npc.startSpeech(std::move(voice));
   npc.setAiOutputBarrier(messageTime(outputname),overlay);
 
@@ -1279,13 +1561,31 @@ std::string_view GameScript::messageFromSvm(std::string_view id, int voice) cons
   return svm->find(id,voice);
   }
 
+std::string_view GameScript::originalMessageName(std::string_view id) const {
+  const auto* block = OutputUnits::originalBlock(dialogs,dialogNames,id);
+  return block ? std::string_view(block->name) : std::string_view{};
+  }
+
 std::string_view GameScript::messageByName(std::string_view id) const {
   std::string_view ext;
   uint32_t         extTime = 0;
   if(auto& fn = Gothic::inst().externalMessageFn; fn && fn(id,ext,extTime))
     return ext;
 
-  auto blk = OutputUnits::blockByName(dialogs,id);
+  if(!patchedOuKeys.empty() || !removedOuKeys.empty()) {
+    std::string upper;
+    upper.reserve(id.size());
+    for(char c : id)
+      upper.push_back(char(std::toupper(static_cast<unsigned char>(c))));
+    if(removedOuKeys.contains(upper))
+      return "";
+    if(const auto it = patchedOuKeys.find(upper); it != patchedOuKeys.end()) {
+      if(const auto* entry = owner.contentRegistry().findString(it->second))
+        return entry->disabled ? "" : resolvePatchedStringText(*entry);
+      }
+    }
+
+  const auto* blk = OutputUnits::originalBlock(dialogs,dialogNames,id);
   if(blk == nullptr)
     return "";
   auto msg = OutputUnits::message(*blk);
@@ -1300,6 +1600,12 @@ uint32_t GameScript::messageTime(std::string_view id) const {
   if(auto& fn = Gothic::inst().externalMessageFn; fn && fn(id,ext,extTime))
     return extTime;
 
+  if(hasPatchedOutputUnit(id)) {
+    const std::string patchedCue = resolveOutputAudioCue(id);
+    if(patchedCue.empty())
+      return 0;
+    }
+
   static std::string tmp;
   tmp.assign(id);
 
@@ -1307,13 +1613,17 @@ uint32_t GameScript::messageTime(std::string_view id) const {
   if(time>0)
     return time;
 
-  string_frm name(id,".WAV");
-  auto s = Resources::loadSoundBuffer(name);
+  const std::string audioCue = resolveOutputAudioCue(id);
+  if(audioCue.empty()) {
+    time = 0;
+    return 0;
+    }
+  auto s = Resources::loadSoundBuffer(audioCue);
   if(s.timeLength()>0) {
     time = uint32_t(s.timeLength());
     } else {
     auto txt = messageByName(id);
-    time = uint32_t(float(txt.length())*viewTimePerChar);
+    time = uint32_t(float(GothicText::count(txt))*viewTimePerChar);
     time = std::min(time, 16000u);
     }
   return time;
@@ -1336,8 +1646,10 @@ void GameScript::useInteractive(const std::shared_ptr<NpcRecord>& actor, std::st
 Attitude GameScript::guildAttitude(const Npc &p0, const Npc &p1) const {
   // The approach stand's single target must wander without becoming a combat
   // encounter. Preserve its real guild, including all locomotion parameters.
-  if(NavDemos::nonhostileTarget(p0) || NavDemos::nonhostileTarget(p1))
+  if(SimHooks::navDemosNonhostileTarget(p0) || SimHooks::navDemosNonhostileTarget(p1))
     return ATT_NEUTRAL;
+  if(!rpgGuildTable.isStandaloneDefaults())
+    return rpgGuildTable.guildAttitude(p0, p1);
   auto selfG = std::min<size_t>(gilCount-1,p0.guild());
   auto npcG  = std::min<size_t>(gilCount-1,p1.guild());
   auto ret   = gilAttitudes[selfG*gilCount+npcG];
@@ -1345,8 +1657,10 @@ Attitude GameScript::guildAttitude(const Npc &p0, const Npc &p1) const {
   }
 
 Attitude GameScript::personAttitude(const Npc &p0, const Npc &p1) const {
-  if(NavDemos::nonhostileTarget(p0) || NavDemos::nonhostileTarget(p1))
+  if(SimHooks::navDemosNonhostileTarget(p0) || SimHooks::navDemosNonhostileTarget(p1))
     return ATT_NEUTRAL;
+  if(!rpgGuildTable.isStandaloneDefaults())
+    return rpgGuildTable.personAttitude(p0, p1);
   if(!p0.isPlayer() && !p1.isPlayer())
     return guildAttitude(p0,p1);
 
@@ -1360,6 +1674,8 @@ Attitude GameScript::personAttitude(const Npc &p0, const Npc &p1) const {
   }
 
 bool GameScript::isFriendlyFire(const Npc& src, const Npc& dst) const {
+  if(!rpgGuildTable.isStandaloneDefaults())
+    return rpgGuildTable.isFriendlyFire(src, dst, 15);
   const int AIV_PARTYMEMBER = 15;
   if(src.isPlayer())
     return false;
@@ -1370,15 +1686,34 @@ bool GameScript::isFriendlyFire(const Npc& src, const Npc& dst) const {
   return false;
   }
 
+static bool searchSchemeInList(std::string_view sc, std::string_view list) {
+  for(size_t i=0; i<=list.size(); ++i) {
+    if(i==list.size() || list[i]==',') {
+      if(sc==list.substr(0,i))
+        return true;
+      if(i==list.size())
+        break;
+      list = list.substr(i+1);
+      i    = 0;
+      }
+    }
+  return false;
+  }
+
 BodyState GameScript::schemeToBodystate(std::string_view sc) {
-  if(searchScheme(sc,"MOB_SIT"))
+  if(searchSchemeInList(sc,mobSitSchemes))
     return BS_SIT;
-  if(searchScheme(sc,"MOB_LIE"))
+  if(searchSchemeInList(sc,mobLieSchemes))
     return BS_LIE;
-  if(searchScheme(sc,"MOB_CLIMB"))
+  if(searchSchemeInList(sc,mobClimbSchemes))
     return BS_CLIMB;
-  if(searchScheme(sc,"MOB_NOTINTERRUPTABLE"))
+  if(searchSchemeInList(sc,mobNotInterruptableSchemes))
     return BS_MOBINTERACT;
+  if(!owner.contentRegistry().schemeBodystates().empty()) {
+    const auto bs = modRoutineRuntime.schemeToBodystate(sc);
+    if(bs != BS_MOBINTERACT_INTERRUPT)
+      return bs;
+    }
   return BS_MOBINTERACT_INTERRUPT;
   }
 
@@ -1490,6 +1825,10 @@ Item* GameScript::findItemById(const std::shared_ptr<daedalus::DaedalusInstance>
 Npc* GameScript::findNpcById(size_t id) {
   if(id>UINT32_MAX)
     return nullptr;
+  if(id>=modkit::ContentRegistry::ModNpcIdBase) {
+    const auto* arch = owner.contentRegistry().findNpcByRuntimeId(uint32_t(id));
+    return (arch != nullptr && !arch->disabled) ? world().findNpcByInstance(id) : nullptr;
+    }
   auto* alias = ownedInstance(uint32_t(id));
   if(alias==nullptr)
     return nullptr;

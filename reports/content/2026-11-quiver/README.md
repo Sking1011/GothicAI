@@ -1,172 +1,172 @@
-# Колчан лучника: замысел
+# Archer's quiver: design
 
-4 ноября 2026 года. Своя перезарядка лука берёт стрелу из колчана ([заметка](../../archery/2026-11-04-reload-from-quiver/README.md)). На моделях G2 колчана нет, это новый вид предмета. Пользователь выбрал место: на поясе, на правом бедре (вариант А заметки, решение 2026-11-04). Пользователь выбрал вариант 1, трубку охотника без меховой оторочки (2026-11-04); модель — в разделе [«Модель»](#модель). Работа по скиллам [`object-design`](../../../.claude/skills/object-design/SKILL.md) и [`blender-3d`](../../../.claude/skills/blender-3d/SKILL.md); три варианта концепта и оценка — в [`concepts.md`](concepts.md).
+4 november 2026. His bow reload takes an arrow from a quiver ([note](../../archery/2026-11-04-reload-from-quiver/README.md)). There is no quiver on G2 models, this is a new kind of object. The user chose the place: on the belt, on the right (thigh option A notes, decision 2026-11-04). The user chose the 1 variant, a hunter's tube without a fur rim (2026-11-04); model - in section ["Model"](#model). Work on [`object-design`](../../../.agents/skills/object-design/SKILL.md) skills and [`blender-3d`](../../../.agents/skills/blender-3d/SKILL.md); three options for the concept and evaluation of the [`concepts.md`](concepts.md).
 
-Оригинала нет, поэтому листа замысла оригинала и пар «оригинал | наше» не будет. Предмет свой целиком: в генератор не шло ничего из Gothic, только текст и средние цвета кожи броней числами.
+There is no original, so the original design sheet and the pairs "original | ours" will not be. The object is his whole: the generator went nothing from Gothic, only text and middle skin colors armored numbers.
 
-## Карточка замысла
+## Design card
 
-**Роль в игре.** Носимое снаряжение, не MOB и не предмет инвентаря. Колчан видно на правом бедре, когда у персонажа есть лук и стрелы. Он показывает:
-- кто перед игроком стрелок — издалека, ещё до того, как лук снят со спины;
-- сколько у него стрел: 4–5 ступеней наполнения, на нуле колчан пуст;
-- откуда рука берёт стрелу в перезарядке.
+**Role in play.** Wearable equipment, not MOB or inventory item. The quiver is seen on the right thigh when the character has a bow and arrows. He shows:
+- who in front of the player shoots - from afar, even before the bow is removed from the back;
+- how many arrows does he have: 4–5 of filling steps, at zero the quivers are empty;
+- where does the hand take the arrow in reloading.
 
-Колчан — рабочая вещь, а не знак звания. Он говорит о бедности и ремесле: сделан руками самим охотником или шорником Хориниса, носится годами, чинится.
+A quiver is a work thing, not a title sign. He speaks of poverty and craft: made by the hands of the hunter himself or Khorinis's horner, worn for years, repaired.
 
-**Носители.** Охотники, бандиты и наёмники Хориниса. Герой — поверх любой брони, от лохмотьев до доспеха паладина. Поэтому колчан один на всех и в цвете брони не участвует: тёмная кожа, которая не спорит ни с тряпьём, ни с железом.
+**Carriers.** Hunters, bandits and mercenaries of Khorinis. The hero is on top of any armor, from rags to paladin armor. Therefore, the quiver is alone and does not participate in the color of the armor: dark skin, which does not argue with either rags or iron.
 
-**Место и вид.**
-- Устье на высоте ремня, около 105 см, сбоку-сзади правого бедра.
-- Ось отклонена назад на 20–25° и наружу на 5–10°; дно на высоте 39–46 см, позади бедра.
-- Над устьем видно 25–30 см стрелы: оперение и хвостовик, вверх и чуть вперёд.
-- Колчан жёстко на `BIP01 PELVIS`: он не качается и не бьёт по ноге в беге. Конструкция должна это объяснять: подвес короткий и тугой.
-- Игрок видит колчан в 2–6 м, чаще со спины и сбоку в позе прицела, в лесу и в городе, днём и у костра.
+**Place and view.**
+- The mouth at the height of the belt, about 105 cm, side-back of the right thigh.
+- The axis is deflected back to 20–25° and outward to 5–10°; bottom at height 39–46 cm, behind the thigh.
+- Above the mouth you can see 25–30 cm arrows: plumage and tail, up and slightly forward.
+- The quiver is hard on `BIP01 PELVIS`: it does not swing or hit the leg in the run. The design should explain this: the suspension is short and tight.
+- The player sees the quiver in 2–6 m, often from the back and side in the sight position, in the forest and in the city, in the daytime and at the campfire.
 
-**Сохранить** — от мира Готики, оригинала у предмета нет:
-- силуэт охотника: лук на спине, колчан на правом бедре, меч на левом;
-- грубая, тёмная, практичная кожа, как у броней охотников и наёмников;
-- мера детали брони G2: крупные формы, шов и ремень читаются, мелкий узор нет.
+**Save** — from the world of Gothic, the original subject has no:
+- hunter's silhouette: bow on back, quiver on right thigh, sword on left;
+- coarse, dark, practical skin, like the armor of hunters and mercenaries;
+- measure of G2 armor detail: large shapes, seam and belt read, fine pattern no.
 
-**Улучшить** — что даёт свой предмет:
-- колчан вообще есть, перезарядка правдива;
-- объём: толщина кожи у устья, ремни и пряжки объёмом, а не нарисованы;
-- видно, сколько стрел.
+**Improve** — giver subject:
+- there is a quiver, reloading is true;
+- volume: thickness of skin at the mouth, belts and buckles in volume, not drawn;
+- you can see how many arrows.
 
-**Происхождение.** Местное ремесло позднего средневековья. Кожу дубит и шьёт сам охотник или городской шорник; дерево — орешник, ива, береста из леса у города; железо — одно кольцо или пряжка от кузнеца. Колчану годы: его носят в лесу и в стычках, кладут на землю у костра, мочат под дождём.
+**Origins.** Local craft of the late Middle Ages. The skin is tanned and sewn by the hunter himself or the city's horner; tree - hazel, willow, birch bark from the forest near the city; iron – one ring or buckle from a blacksmith. The quiver is years old: it is worn in the forest and in skirmishes, put on the ground by the fire, wet in the rain.
 
-**Конструкция по частям** — общая для вариантов, детали у каждого свои ([`concepts.md`](concepts.md)).
+**Partial construction** — common to the options, each has its own details ([`concepts.md`](concepts.md)).
 
-| Часть | Размер, см | Что делает |
+| Part part | Size, cm | What it does |
 |---|---|---|
-| тело | длина 67; устье 11,5, у дна 9,5 (было 9–10 и 7–8 — нижняя оценка заметки; пользователь 2026-11-04: толщина как у концепта, доля 0,17) | держит стрелы; стрела 94 см, наконечник у дна, над устьем 25–30 |
-| устье | обод 1–2 толщиной | держит форму, по нему скользит стрела; самое стёртое место |
-| дно | диск или стакан 7–8, высота 3–5 | держит наконечники, принимает удар о землю; самое грязное |
-| подвес | 8–15 от устья до ремня | связывает колчан с поясом жёстко, без качания |
-| второй крепёж | на 1/3–1/2 длины | держит наклон дна назад; к ремню сзади или ко второй точке пояса, не к ноге |
-| пояс | ширина 4–5, участок 30–40 | ремень персонажа; в модели — только накладка подвеса, сам ремень даёт броня |
+| body | length 67;  11,5 mouth, at the bottom of 9,5 (was 9–10 and 7–8 - lower note score; user 2026-11-04: thickness as the concept, fraction 0,17) | clench; arrow 94 cm, tip at the bottom, above the mouth 25–30 |
+| mouth | rim 1–2 thickness | he holds his shape, an arrow slides on him; estranged |
+| bottom | disc or glass 7–8, height 3–5 | he holds the tips, takes a hit on the ground; dirtiest |
+| suspension | 8–15 mouth-to-belt | connects the quiver with the belt rigidly, without swinging |
+| second-strip |  1/3–1/2 length | lean back; to the rear belt or to the second point of the belt, not to the leg |
+| belt | width 4–5, section 30–40 | character-belt; in the model - only the suspension lining, the belt itself gives armor |
 
-Ступени наполнения рисует движок мешем стрелы `ITRW_ARROW`, поэтому модель — только тело, ремни и крепление, без стрел. Внутри устья видна тёмная пустота: при нуле стрел колчан пуст.
+The filling steps draw the engine interfering with the `ITRW_ARROW` arrow, so the model is only a body, belts and mount, without arrows. Inside the mouth is visible dark void: at zero arrows quiver empty.
 
-Броня: колчан раздвигают под броню по замеру меша (`BDT_H/M` до 13 см, `RAVEN`, `MIL_M`, `PIR_H` 7–9 см; полы мантий `KDF`, `NOV_L`, `SLD_L` сзади). Движок отодвигает его наружу, пока до ближайшей точки брони не останется 2 см (`Quiver::fit`, ветка `claude/quiver-mount`). Одной длины ремня на все брони нет, поэтому **оба ремня идут к телу с запасом: верх уходит под пояс и в броню**. Ремень от кольца и ремень наклона тянутся на 13 см к телу, ровно по горизонтали мира. Близкая броня прячет их концы, а колчан, отодвинутый до 11–13 см, по-прежнему висит на ремнях, а не в воздухе ([раздел «Модель»](#модель)).
+Armor: the quiver is pushed under the armor by measuring the mesh (`BDT_H/M` to 13 cm `RAVEN`, `MIL_M`, `PIR_H` 7–9 cm;  `KDF`, `NOV_L`, `SLD_L` mantle floors at the back). The engine pushes it outward until the nearest point of the armor is 2 cm (`Quiver::fit`, branch `claude/quiver-mount`). There is no one length of belt for all armor, so **both belts go to the body with a margin: the top goes under the belt and into the armor**. The belt from the ring and the belt of inclination stretch on 13 cm to the body, exactly along the horizontal of the world. Close armor hides their ends, and the quiver, pushed back to 11–13 cm, still hangs on the belts, not in the air (["section"](#model)).
 
-**Материал и старение.** Толстая растительного дубления кожа; дерево — орешник или ива; железо — одно кольцо, пряжка или крюк. Кожа темнеет от рук и жира у устья, светлеет и трескается на сгибах ремней, у дна вытерта о землю и в засохшей грязи. Нитка шва потемнела почти до цвета кожи. Железо тёмное, в окалине, без блеска.
+**Material and ageing.** Thick vegetable tanning skin; willowwood; iron – one ring, buckle or hook. The skin darkens from the hands and fat at the mouth, lightens and cracks on the folds of the belts, at the bottom is wiped on the ground and in dried mud. The thread of the seam has darkened almost to skin color. Iron is dark, in the scale, without shine.
 
-**Цвет** — относительно брони, а не ярче её. Средние цвета кожи броней G2 по текстурам (средний sRGB; тёмная пятая часть, середина, светлая пятая часть):
+**Colour** — about armor, not brighter than it. Average skin colors of G2 armor by texture (average sRGB; dark fifth, middle, light fifth part):
 
-| Текстура | Среднее | Тёмное | Середина | Светлое |
+| Texture | Average | Dark | Mid-point | Light |
 |---|---|---|---|---|
 | `HUM_ORGS_ARMOR_V0` | `#4A3D2D` | `#080504` | `#433524` | `#A48E70` |
 | `HUM_ORGM_ARMOR_V0` | `#302619` | `#070402` | `#2D2215` | `#62523D` |
 | `ARMOR_RANGER` | `#2E1D16` | `#020100` | `#2B1B14` | `#624131` |
 | `ARMOR_SLD_M` | `#3A352C` | `#040302` | `#312B20` | `#8C867B` |
 
-Отсюда цель колчана: кожа `#3A2C1E` в середине, вытертые кромки `#6A5640`, шов и щели `#120C08`, ремни на тон светлее тела `#4A3A28`, железо `#2A2826`. Тело не светлее брони охотника, иначе колчан станет пятном на бедре.
+Hence the purpose of the quiver: skin `#3A2C1E` in the middle, wiped edges `#6A5640`, suture and slits `#120C08`, belts lighter body `#4A3A28`, iron `#2A2826`. The body is no lighter than the armor of the hunter, otherwise the quiver will become a spot on the thigh.
 
-**Чего избегать** — штампы, к которым тянут генератор и привычка:
-- колчан Робин Гуда и эльфа: тиснёный узор, бахрома, перья-подвески, медные заклёпки рядами, блестящая рыжая кожа;
-- спортивный или современный колчан: ровная цилиндрическая труба, пластик, нейлон, карабины, липучки, клеймо мастера;
-- колчан за спиной через плечо — у нас другое место;
-- чистая новая кожа одного тона, ровные машинные строчки, светлая обводка кромок;
-- металл на каждом шве: окованное дно, уголки, кольца по всей длине;
-- открытый «ящик» с десятками стрел — у нас 4–5 ступеней, стрел немного;
-- крышка или клапан на устье: рука берёт стрелу без помех;
-- колчан, привязанный к ноге ниже колена: он у нас жёстко на тазу.
+**What to avoid** — the Stamps To Which the Generator and Habit Pull:
+- robin Hood and the elf's quiver: embossed pattern, fringe, pendant feathers, copper rivets in rows, shiny red skin;
+- sport or modern quiver: flat cylindrical pipe, plastic, nylon, carbines, Velcro, brand of the master;
+- the quiver over our backs over our shoulders, we have another place;
+- clean new skin of one tone, smooth machine lines, light trim of the edges;
+- metal at each seam: fettered bottom, corners, rings along the entire length;
+- open "box" with dozens of arrows - we have 4–5 steps, arrows a little bit;
+- lid or valve on the mouth: the hand takes the arrow without interference;
+- quiver tied to the leg below the knee: it is hard on our pelvis.
 
-## Как принимаем
+## How do we accept
 
-- **Концепт** (этот ход): пользователь выбирает вариант по виду 3/4, листу видов и кадру «на месте» — [`concepts.md`](concepts.md).
-- **Модель** (следующий ход): рендер с ракурса концепта рядом с ним; проверка логики вещи из `blender-3d` — из чего собран, на чём висит, как держит наклон, где вынимается стрела.
-- **В игре**: клип перезарядки по [приёмке заметки](../../archery/2026-11-04-reload-from-quiver/README.md#приёмка) — колчан на бедре в позе прицела, беге и приседе, не проходит сквозь броню и ногу, ступени наполнения читаются с 3–5 м.
+- **Concept** (this move:)the user selects the option by the view of 3/4, the view sheet and the frame "on the spot" — [`concepts.md`](concepts.md).
+- **Model** (next move: Render)from the perspective of the concept next to it; checking the logic of the thing from `blender-3d` - what is assembled from, what hangs on, how it holds the slope, where the arrow is removed.
+- **In game**: clip reloading on [note-taking](../../archery/2026-11-04-reload-from-quiver/README.md#acceptance) - quiver on the hip in the position of sight, running and squat, does not pass through the armor and leg, the filling steps are read with 3–5 m.
 
-## Модель
+## Model
 
-Вариант 1, трубка охотника, без меховой оторочки (выбор пользователя 2026-11-04). Собрана в Blender 5.2 по скиллу [`blender-3d`](../../../.claude/skills/blender-3d/SKILL.md), скрипт — [`quiver.py`](../../../scripts/content/mesh3d/blender/quiver.py) с настройкой [`quiver.json`](../../../scripts/content/mesh3d/blender/quiver.json).
+ 1 variant, hunter's tube, without fur (rim user choice 2026-11-04). Collected in Blender 5.2 on the [`blender-3d`](../../../.agents/skills/blender-3d/SKILL.md) skill, script - [`quiver.py`](../../../scripts/content/mesh3d/blender/quiver.py) with setting [`quiver.json`](../../../scripts/content/mesh3d/blender/quiver.json).
 
-**Состав.** Стрел в модели нет: их рисует движок мешем стрелы по ступеням.
+**Composition.** Arrows in the model is not: they draw the engine disturbing the arrow on the steps.
 
-Первая сборка (68 × 9,5 см, тонкие ремни) на листе рядом с концептом читалась ровной тонкой палкой. Пользователь (2026-11-04): «на 3–6 м прочитается как шест, а не как колчан». Вторая сборка — по толщине концепта, крепление объёмом и видно силуэтом.
+The first assembly (68 × 9,5 cm, thin straps) on the sheet next to the concept was read with a smooth thin stick. User (2026-11-04): "On 3–6 m reads like a pole, not like a quiver". The second assembly - by the thickness of the concept, the mounting volume and visible silhouette.
 
-| Часть | Как сделана | Зона |
+| Part part | How done | Zone |
 |---|---|---|
-| тело | вращение профиля, 24 стороны, на несколько миллиметров не круглое; сужение 11,5 → 9,5 см; обруч под кожей на 34 см — валик 2 мм; обод — валик +9 мм; шов со стороны тела — полоса 9 мм, 4 мм над кожей | кожа |
-| полость | внутренняя стенка от устья вниз на 30 см, там глухое тёмное дно; ниже — сплошное тело | полость, почти чёрная |
-| дно | стакан из кожи высотой 5 см поверх конца трубы, верхний край отвёрнут валиком +4 мм, как прошитый | кожа |
-| заплата | нашитая накладка 6 × 10 см, 3 мм над кожей, снаружи-сзади, на 30–40 см от устья | кожа |
-| обвязка | манжета 5 см под устьем, 6 мм над кожей | ремни |
-| кольцо | железное, 4,2 см снаружи, прут 8 мм, на язычке 1,2 см от манжеты, спереди-сбоку | железо |
-| подвес | от кольца вверх до высоты пояса, оттуда 13 см к телу под пояс; ремень 3 см × 5 мм | ремни |
-| ремень наклона | прошитая накладка 9 × 5 см на 23 см от устья, сзади; на ней кожаная петля; от петли ремень 3 см × 5 мм к поясу за бедром: 13 см к телу и 11 см назад | ремни |
+| body | rotation of the profile, 24 side, a few millimeters not round; narrowing of 11,5 → 9,5 cm; hoop under the skin on 34 cm - roller 2 mm; rim - roller +9 mm; suture from the body - band 9 mm, 4 mm above the skin | skin |
+| hollow | inner wall from the mouth down to 30 cm, there is a deaf dark bottom; below is a solid body | cavity, almost black |
+| bottom | glass of leather with a height of 5 cm on top of the end of the pipe, the upper edge is turned with a roller +4 mm, as stitched | skin |
+| pay-off | strained overlay 6 × 10 cm, 3 mm above the skin, outside and behind, on 30–40 cm from the mouth | skin |
+| bandage |  5 cuff cuff cm under the mouth, 6 mm above the skin | strap |
+| ring | iron, 4,2 cm outside, 8 mm bar, 1,2 cm tongue from cuff, front-side | iron |
+| suspension | from the ring up to the height of the belt, from there 13 cm to the body under the belt; belt 3 cm x 5 mm | strap |
+| tilt-belt | stitched overlay 9 × 5 cm on 23 cm from the mouth, behind; leather-loop; from the loop belt 3 cm x 5 mm to the belt behind the hip: 13 cm to the body and 11 cm back | strap |
 
-**Числа.**
+**Figures.**
 
 | | |
 |---|---|
-| треугольники | 2104 (бюджет 3000): кожа и ремни 1936, железо 168 |
-| длина | 67 см от обода до дна стакана |
-| устье | 11,5 см снаружи, обод до 13,3 см; внутри 10,7 см |
-| дно | 9,5 см, стакан 10,3 см, его валик 11,1 см |
-| bbox glTF, м | x −0,067…0,190, y −0,670…0,045, z −0,122…0,105 (ремни к телу — до x 0,190) |
-| открытые рёбра, вывернутые части | 0 и 0 (`metrics.json`: все 13 частей проверены по отдельности; `volume_check.py` сваривает две полосы шва, которые сходятся торцами на 33 см, в одну и насчитывает 12 частей, 0 вывернуто) |
-| glTF Validator 2.0.0-dev.3.10 | 0 ошибок, 0 предупреждений, 2 сообщения `UNUSED_OBJECT` |
-| атлас | 1024², покрытие 54 %; полость ужата в развёртке до 0,3 масштаба |
+| triangle | 2104 (3000)budget: leather and belts 1936, iron 168 |
+| length | 67 rim-to-bottom |
+| mouth | 11,5 cm outside, rim to 13,3 cm; inside 10,7 cm |
+| bottom | 9,5 cm glass 10,3 cm, its roller 11,1 cm |
+| bbox glTF, m | x −0,067…0,190, y −0,670…0,045, z −0,122…0,105 (body belts -- before x 0,190) |
+| open ribs, twisted parts | 0  0 (`metrics.json`: all 13 parts are individually verified; `volume_check.py` welds two welding strips that converge on the ends of 33 cm, into one and has 12 parts, 0 is inverted) |
+| glTF Validator 2.0.0-dev.3.10 | 0 errors, 0 alerts, 2 messages `UNUSED_OBJECT` |
+| satin | 1024², covering 54 %; corn-cloth 0,3 scale |
 
-**Устье в осях модели** (glTF, метры): центр устья — начало координат `(0, 0, 0)`. Ось колчана — `−Y`, дно на `y = −0,67`. `+Z` — вперёд по ходу носителя, `+X` — к телу носителя: glTF правый, а загрузчик отражает X, поэтому наружу от правого бедра — `−X`. Это рамка `Quiver` из `quiver.h` ветки `claude/quiver-mount`: наклон назад 22,5° и наружу 7,5° и место на `BIP01 PELVIS` задаёт движок, в модель они не запечены. От наклона в модели зависят только ремни: они идут к поясу по горизонтали мира. Вектор вверх мира в осях Blender модели — `(−0,13; 0,38; 0,92)`, к телу — `(0,99; 0,05; 0,12)`. Скрипт считает их по той же формуле, что `Quiver::fit`.
+**Mouth in the model axes** (glTF, meter:)center of mouth - the beginning of coordinates `(0, 0, 0)`. Pin axis - `−Y`, bottom to bottom `y = −0,67`. `+Z` — forward along the carrier, `+X` - to the body of the carrier: glTF is on the right, and the loader reflects X, so outward from the right thigh — `−X`. This is the `Quiver` frame from the `quiver.h` branch of the `claude/quiver-mount`: tilt back 22,5° and outward 7,5° and the place on `BIP01 PELVIS` is set by the engine, they are not baked into the model. Only the belts depend on the inclination in the model: they go to the belt along the horizontal of the world. The vector upwards of the world in the axes of the Blender model - `(−0,13; 0,38; 0,92)`, to the body — `(0,99; 0,05; 0,12)`. The scroll considers them to be in the same formula as `Quiver::fit`.
 
-**Для `quiver-mount`** — новые числа тела вместо прежних 68 / 4,75 / 4,0 в `quiver.h`:
+**For `quiver-mount`** — new body numbers instead of the previous 68 / 4,75 / 4,0  `quiver.h`:
 - `Length = 67`;
-- `MouthRadius = 5.75`: устье 11,5 см снаружи. Внутренний радиус стенки 5,35 см, поэтому круг раскладки стрел `MouthRadius − Wall − Shaft` при `Wall = 0,4`, `Shaft = 1` — 4,35 см;
+- `MouthRadius = 5.75`: mouth 11,5 cm outside. The inner radius of the wall 5,35 cm, so the circle of the layout of the arrows `MouthRadius − Wall − Shaft` at `Wall = 0,4`, `Shaft = 1` — 4,35 cm;
 - `BottomRadius = 4.75`.
 
-Обод выступает ещё на 0,9 см, стакан дна — на 0,8 см сверх этих радиусов. С зазором 2 см до брони у обода остаётся 1,1 см.
+The rim protrudes another 0,9 cm, the glass bottom - 0,8 cm above these radii. With a gap of 2 cm to armor, the rim remains 1,1 cm.
 
-«+X к телу» верно для скелета, у которого правая сторона +X, а лицо +Z. Так у людей G2 (`HUMANS.MDH`): `ZS_SWORD` на левом бедре на x −17,5 ([слоты скелета](../../archery/2026-11-04-reload-from-quiver/README.md#слоты-скелета-g2)). `Quiver::fit` строит базис `x = y × z` и для зеркального скелета (`R THIGH` левее `L THIGH`) перевернёт `right`. Тогда +X glTF уйдёт наружу, и ремни будут торчать от бедра. `quiver.py` считает только скелет людей. Колчан носят лучники-люди, поэтому другой случай не поддержан.
+"+X Body" is true for a skeleton with a right side +X and a face +Z. So in people G2 (`HUMANS.MDH`): `ZS_SWORD` on the left hip on the left x −17,5 ([skeleton-slots](../../archery/2026-11-04-reload-from-quiver/README.md#skeletal-slots-g2)). `Quiver::fit` builds the basis of `x = y × z` and for the mirror skeleton (`R THIGH` to the left of `L THIGH`) will flip `right`. Then +X glTF it will go out and the belts will stick out from the thigh. `quiver.py` it only counts the skeleton of people. The quiver is worn by human archers, so another case is not supported.
 
-**Броня.** Движок ставит колчан в 2 см от ближайшей точки брони. Пояс у бёдер не всегда ближе всего: у `BDT_H` колчан уходит наружу до 13 см. Поэтому подвес и ремень наклона идут к телу на 13 см (`reach`), по горизонтали мира, и кончаются в броне под поясом. `reach` отсчитан от поверхности трубы, поэтому новая толщина его не съедает. Ось колчана с новой толщиной уходит наружу на 1 см больше, у обода на 1,9 см. Это сдвиг от брони, а не зазор: зазор до брони остаётся 2 см. При близкой броне концы ремней скрыты, при отодвинутом колчане видны ремни до пояса. Проверено на макете бедра и пояса при сдвиге 0 и 11 см ([`quiver_place.py`](../../../scripts/content/mesh3d/blender/quiver_place.py)):
+**Armour.** The engine puts the quiver in 2 cm from the nearest point of armor. Belt at the hips is not always closest: in `BDT_H` the quiver goes out to 13 cm. Therefore, the suspension and the tilt belt go to the body at 13 cm (`reach`), along the horizontal of the world, and end in armor under the belt. `reach` counting off the surface of the pipe, so the new thickness does not eat it. The quiver axis with a new thickness goes outwards on 1 cm more, at the rim on 1,9 cm. This is a shift from the armor, not a gap: the gap to the armor remains 2 cm. When the armour is close, the ends of the belts are hidden, with the quiver removed, the belts are visible to the belt. Checked on the thigh and belt layout at 0 and 11 cm ([`quiver_place.py`](../../../scripts/content/mesh3d/blender/quiver_place.py)):
 
-![Колчан на макете бедра: сдвиг 0 см (верх) и 11 см (низ); сзади-справа, справа, сзади, крупно](model-place.jpg)
+![The quiver on the thigh layout: shift 0 cm (top) and 11 cm (bottom); back-right, right-back, big](model-place.jpg)
 
-Ограничение. Ремни прямые и жёсткие: при сдвиге больше 13 см ремень не дотянется, а у брони с выступом у пояса конец ремня может выйти из брони с другой стороны. Это проверят кадры в игре, когда сольются обе ветки.
+Limitation. Straight and rigid belts: when shifting more 13 cm, the belt will not reach, and in armor with a ledge at the belt, the end of the belt can come out of the armor on the other side. This will check the frames in the game when both branches merge.
 
-**Виды.** Сверху вниз и слева направо: 3/4; снаружи, со стороны −X; спереди; со стороны тела, +X; сверху, тёмная полость; каркас. Изнанку, видимую камере, `compare.py` залил бы пурпуром (`backfaces`); её нет.
+**Species.** Top down and left to right: 3/4; outside −X; front; body-side, +X; top, dark cavity; frame. Inside, visible to the camera, `compare.py` would flood with purple (`backfaces`); she's gone.
 
-![Виды модели](model-views.jpg)
+![Model types](model-views.jpg)
 
-**Рядом с концептом.** Модель висит в наклоне движка без макета. Камера снаружи бедра, чуть сверху, с ракурса вида 3/4 концепта (`quiver_place.py`, `"stand_in": false`). Слева направо: концепт, модель, их силуэты.
+**Next to the concept.** Model hangs in the tilt of the engine without layout. Camera outside the hip, slightly above, from the angle of the 3/4 concept (`quiver_place.py`, `"stand_in": false`). From left to right: concept, model, their silhouettes.
 
-![Концепт, модель и силуэты](model-vs-concept.jpg)
+![Concept, model and silhouette](model-vs-concept.jpg)
 
-Силуэт той же толщины: диаметр около 0,17 длины, как у концепта. Видны те же детали крепления: валик устья, обвязка под устьем с железным кольцом сбоку, подвес от кольца к поясу, ремень наклона от петли к поясу, стакан дна с валиком.
+Silhouette of the same thickness: diameter about 0,17 length, as the concept. The same details of the attachment are visible: the estuary roller, the bandage under the mouth with an iron ring on the side, the suspension from the ring to the belt, the belt of the inclination from the loop to the belt, a glass of the bottom with a roller.
 
-Отличия, которые остались:
-- Пояса нет: его даёт броня носителя. На концепте лежит отрезок пояса, на модели от подвеса видна только вертикальная часть, дальше ремень уходит к телу.
-- Ремень наклона на концепте отходит от трубы буквой V, у модели идёт почти вдоль трубы. Он тянется к поясу за бедром, по наклону движка, а не по ракурсу картинки.
-- Стежки — на концепте отдельные крестики и строчки. У модели это валики и накладки, нитки мельче того, что видно на 3–6 м ([`blender-3d`, «Что видно в игре»](../../../.claude/skills/blender-3d/SKILL.md)).
-- Кожа модели темнее и ровнее по цели цвета карточки; светлые потёртости только на кромках.
+The differences that remain:
+- No belt: it gives the armor of the carrier. On the concept is a segment of the belt, on the model from the suspension is visible only the vertical part, then the belt goes to the body.
+- The tilt belt on the concept departs from the pipe with the letter V, the model goes almost along the pipe. He reaches for the belt behind the hip, the tilt of the engine, not the angle of the picture.
+- Stitches - on the concept of individual crosses and lines. The model has rollers and linings, threads smaller than what is visible on 3–6 m ([`blender-3d`, "What you see in the game"](../../../.agents/skills/blender-3d/SKILL.md)).
+- The skin of the model is darker and smoother in the purpose of the color of the card; light-washed only on the edges.
 
-**Цвет.** Плитки — своя кожа и своё железо набора рынка (`market-set/tiles`). Атлас запечён [`bake_atlas.py`](../../../scripts/content/mesh3d/blender/bake_atlas.py) по [`quiver-atlas.json`](../../../scripts/content/mesh3d/blender/quiver-atlas.json). Цели — числа карточки, не концепт: тело `#3A2C1E`, ремни `#4A3A28`, железо `#2A2826`, полость `#120C08`. Цель держат открытые тексели с AO ≥ 0,5. Заплата, шов, валики и ремни — отдельные детали: у каждой свой тон, тёмный стык по AO и светлая стёртая кромка (`edge_wear`). Перекрёстная проверка по альбедо атласа:
-- тело `#372A1D`;
-- светлый процент текселей (кромки валиков, дна и ремней) `#755D41` при стёртой кромке `#6A5640` в карточке;
-- тёмная десятая часть `#291F14` при шве `#120C08`: швы мягче карточки.
+**Colour.** Tiles - their own skin and their own iron set market (`market-set/tiles`). Atlas baked by [`bake_atlas.py`](../../../scripts/content/mesh3d/blender/bake_atlas.py)  [`quiver-atlas.json`](../../../scripts/content/mesh3d/blender/quiver-atlas.json). Goals - card numbers, not concept: body `#3A2C1E`, belts `#4A3A28`, iron `#2A2826`, cavity `#120C08`. Target keeps open Texels with AO ≥ 0,5. The patch, seam, rollers and belts are separate details: each has its own tone, dark joint on AO and a light erased edge (`edge_wear`). Cross-check on albedo atlas:
+- body `#372A1D`;
+- light percent of texels (cutting rollers, bottom and belts) `#755D41` with the erased edge of `#6A5640` in the card;
+- dark tenth of `#291F14` with `#120C08` seam: seams softer than cards.
 
-Среднее — в цели. Металличность железа ×0,3: ржавое и грязное.
+Average to goal. Metallicity of Iron ×0,3: Rusty and Dirty.
 
-![Атлас и цвет против цели](model-colour.jpg)
+![Atlas and color versus purpose](model-colour.jpg)
 
-**Логика вещи.** Вещь собрана так:
-- Труба из толстой вареной кожи, форму держат обруч под кожей и обод. Шов на стороне тела. Дно — кожаный стакан на конце: о землю бьётся он и в грязи он.
-- Колчан висит на манжете под устьем. Кольцо на её язычке держит подвес, а подвес обёрнут вокруг пояса.
-- Наклон дном назад держит второй ремень: от петли на трети длины к поясу за бедром.
-- Стрела выходит из открытого устья без клапана. Кольцо ниже обода, на манжете, мимо руки.
-- Колчан носят под дождём: низ темнее и грязнее.
+**Logic of the thing.** It's put together like this:
+- Pipe made of thick boiled leather, shaped by holding a hoop under the skin and rim. Seam on the side of the body. The bottom is a leather glass at the end: it beats against the ground and in the mud it.
+- The quiver hangs on the cuff under the mouth. The ring on her tongue holds a suspension, and the suspension is wrapped around the belt.
+- The bottom-back tilt holds the second belt: from a loop a third of the length to the belt behind the hip.
+- The arrow comes out of the open mouth without the valve. Ring below the rim, on the cuff, past the hand.
+- Wear a quiver in the rain: the bottom is darker and dirtier.
 
-**Файлы.**
-- Тело `ITRW_QUIVER`: `~/.local/share/gothic-ai/content-staging/quiver/content/`, корень контента для `OPENGOTHIC_CONTENT`. В нём:
+**Files.**
+-  `ITRW_QUIVER`: `~/.local/share/gothic-ai/content-staging/quiver/content/`, the root of content for the body `OPENGOTHIC_CONTENT`. In it:
   - `meshes/meshes.json`: `ITRW_QUIVER → quiver/model.glb`;
   - `meshes/quiver/model.glb`, SHA-256 `bf863b0824997b29…`;
   - `materials/materials.json`: `OWN_QUIVER_LEATHER.TGA`, `OWN_QUIVER_IRON.TGA` → `materials/quiver/{albedo,normal,orm}.dds`.
-- Заглушка ветки `quiver-mount` (`quiver_stub.py`) пишет ту же запись `ITRW_QUIVER` в `meshes.json` со своим `quiver-stub/model.glb`. Замена — смена файла: запись `ITRW_QUIVER` указывает на `quiver/model.glb`, к ключам `materials.json` добавляются два ключа колчана. Движок не меняется.
-- Рабочие файлы: `content-staging/quiver/build/` — `model.glb` с UV плиток, `metrics.json`, `quiver.blend`; `atlas/` — атлас и его карты; `renders/`.
-- Пересборка с корня репозитория:
+- Branch plug `quiver-mount` (`quiver_stub.py`) writes the same record `ITRW_QUIVER` in `meshes.json` with `quiver-stub/model.glb`. Replacement – file change: `ITRW_QUIVER` entry indicates `quiver/model.glb`, two quiver keys are added to `materials.json` keys. The engine doesn't change.
+- Working files: `content-staging/quiver/build/` — `model.glb` with UV tiles, `metrics.json`, `quiver.blend`; `atlas/` — atlas and maps; `renders/`.
+- Reassembly from the root of the repository:
 
 ```sh
 B=/Applications/Blender.app/Contents/MacOS/Blender; ST=~/.local/share/gothic-ai/content-staging/quiver
@@ -178,4 +178,4 @@ uv run --no-project --with numpy --with pillow python scripts/content/mesh3d/pac
   --bake $ST/atlas --visual ITRW_QUIVER --name quiver --output $ST/content
 ```
 
-Кадры в игре — после слияния этой ветки и `claude/quiver-mount`.
+The game is played after the merger of this line and `claude/quiver-mount`.

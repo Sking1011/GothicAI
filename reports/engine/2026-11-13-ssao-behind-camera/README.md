@@ -1,132 +1,132 @@
-# Пробы SSAO за камерой (13.11.2026)
+#  SSAO samples behind the camera (13.11.2026)
 
-Пользователь спросил про кадр [проверки второго лица](../../content/2026-11-npc-hair/skin-sun.md): «а вот это что за странное отображение лица?» — лицо в собственной тени шло тёмными пятнами и «трещинами». Пятна оказались не кожей и не её картами: их рисовало затенение по экрану (SSAO). Пользователь: «Да, чинить».
+The user asked about the frame [second-person](../../content/2026-11-npc-hair/skin-sun.md): "What is this strange face? – the" face in its own shadow went dark spots and "cracks". The spots were not skin and not its maps: they were painted by shading on the screen (SSAO). User: "Yes, repair it".
 
-![Лицо в тени крупно: наша голова и исходная голова игры](1-face.jpg)
+![The face in the shadow is big: our head and the original head of the game](1-face.jpg)
 
-## Коротко
+## Summary
 
-- **Причина.** SSAO берёт вокруг точки пробы на расстоянии 50–150 см. Когда камера ближе к поверхности, часть проб уходит за камеру. Шейдер всё равно проецировал их на экран: такая проба попадает в точку, зеркальную через центр кадра, с глубиной дальше дальней плоскости, и всё, что там нарисовано, считалось её заслонкой.
-- **Где видно.** Лицо в 38 см от камеры брало так заметную часть проб — со своих же зеркальных пикселей. Какие пробы куда попадут, зависит от наклона грани сетки, поэтому пятна повторяли грани. На исходной голове игры это крупные треугольники, на нашей плотной сетке — мелкая рябь и «трещины».
-- **Видно только в тени:** SSAO затемняет свет неба, а не солнце и лампы. На солнце и у факела пятна тонут.
-- **Та же ошибка на стенах.** Плоская стена дома вплотную к камере получала затенение в среднем 0,36 вместо 0,91 — ровным серым с зерном.
-- **Правка** — в [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp): проба за камерой с экрана не читается и считается открытой.
-- **Что не меняется:** обычная камера игры, рынок издали и у земли, расстояние разговора — среднее затенение то же до 0,3 из 255.
-- **Цена:** на рынке в пределах шума, в интерьере +0,06 мс видеокарты из 2,5 ([замер](#цена-в-кадре)).
+- **Reason.** SSAO takes around the sample point at a distance of 50–150 cm. When the camera is closer to the surface, some of the samples go beyond the camera. Shader still projected them on the screen: such a sample falls into a point mirrored through the center of the frame, with a depth beyond the far plane, and everything that was drawn there was considered its flap.
+- **Where do you see.** Face in 38 cm from the camera took so noticeable part of the samples - from its own mirror pixels. Which samples will fall where depends on the slope of the mesh verge, so the spots repeated the edges. On the original head of the game, these are large triangles, on our dense grid - small ripples "and cracks".
+- **You can only see in the shadows:** SSAO it darkens the sky, not the sun and the lamps. The sun and the torch are drowning.
+- **Same mistake on the walls.** The flat wall of the house close to the camera received shading on average 0,36 instead of 0,91 - flat gray with grain.
+- **Change** — in [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp): Sample behind the camera from the screen is not readable and is considered open.
+- **What's not changing:** the usual camera of the game, the market is published and near the ground, the distance of conversation is the average shading of the same to 0,3 from the 255.
+- **Cost:** on the market within noise, in the interior of +0,06 ms video card from 2,5 ([measurement](#price-in-the-frame)).
 
-## Цель и приёмка
+## Goal and acceptance
 
-- **Цель:** на лице и на стене вблизи камеры нет затенения, которого нет в сцене; виды с обычной камерой остаются прежними.
-- **Приёмка:**
-  - причина подтверждена опытом на кадрах, а не чтением кода;
-  - пары «было | стало» в одном кадре переключателем стенда: лицо крупно, в три четверти, на расстоянии разговора;
-  - то же на исходной голове игры — ошибка не должна зависеть от нашего контента;
-  - виды, которые меняться не должны: камера игры, рынок издали, земля рядом;
-  - вид принимает пользователь по листам.
+- **Goal:** there is no shading on the face and wall near the camera that is not present in the scene; the normal camera remains the same.
+- **Acceptance:**
+  - the reason is confirmed by experience on the frames, not by reading the code;
+  - pairs "was | became" in one frame by a test bench switch: the face is large, three-quarters, at a conversation distance;
+  - the same is true on the original head of the game – the error should not depend on our content;
+  - species that should not change: the game camera, the market is far away, the land is nearby;
+  - view taken by the user on sheets.
 
-## Что было видно
+## What you saw
 
-Сцена — [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench), рынок Хориниса в полдень, солнце сверху-сзади героя, камера в 38 см от лица. Лицо в собственной тени, освещено только небом.
+Scene - [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench), Khorinis Market at Noon, Sun from Above and Behind the Hero, Camera in 38 cm from the Face. Face in its own shadow, illuminated only by the sky.
 
-На листе выше слева кадр игры, справа одно затенение (`ssao study 2`): белое — открыто. До правки по лицу идут тёмные участки с прямыми краями: «звезда» на подбородке, щёки, глазницы. У шеи тела оригинала — клин.
+On the sheet above left frame of the game, on the right one shading (`ssao study 2`): white - open. Before editing, dark areas with straight edges go on the face: a "star" on the chin, cheeks, eye sockets. The neck of the original body has a wedge.
 
-## Причина
+## Reason
 
-Проход — [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp), по одному вызову на тексель половинного буфера.
+Passage - [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp), one call per texel of half buffer.
 
-| величина | значение |
+| magnitude | significance |
 |---|---|
-| проб на точку | 32, за кадр 8, цикл 4 кадра |
-| расстояние пробы от точки | 50–150 см (`sphereLen` 100 см, радиус 0,5–1,5) |
-| полусфера | вокруг нормали грани, восстановленной по глубине, с весом по косинусу: больше проб у нормали |
-| вес попадания | `2 / (1 + d²/100²)`, где `d` — от точки до найденной заслонки, см |
-| камера до лица на кадре | 38 см |
+| point-test | 32,  8, the 4 cycle of the frame |
+| sample-point | 50–150 cm (`sphereLen` 100 cm, radius 0,5–1,5) |
+| hemisphere | around the normal face, restored in depth, with a weight on the cosine: more samples at the normal |
+| hitting | `2 / (1 + d²/100²)`, where `d` is from the point to the found flap, cm |
+| face-to-face | 38 cm |
 
-У грани, повёрнутой к камере, нормаль смотрит в камеру, и пробы у нормали идут к ней. При 38 см до лица всё, что дальше 38 см вдоль взгляда, оказывается за камерой.
+At the edge, turned to the camera, the normal looks at the camera, and the samples at the normal go to her. At 38 cm to the face, everything further than 38 cm along the look is behind the camera.
 
-Проекция такой точки не имеет смысла, но считается. У точки за камерой `w` отрицательно:
+The projection of such a point does not make sense, but it is considered. The point behind the camera `w` negatively:
 
-- `x/w` и `y/w` меняют знак — проба попадает в точку кадра, зеркальную через его центр;
-- `z/w` выходит больше единицы — дальше дальней плоскости.
+- `x/w` and `y/w` change the sign - the sample enters the point of the frame, mirrored through its center;
+- `z/w` more than one is out, further away from the far plane.
 
-Проверка «глубина в кадре меньше глубины пробы» тогда верна для любого нарисованного пикселя. Лицо занимает середину кадра, зеркальная точка — снова лицо, оно в нескольких сантиметрах от исходной точки, и попадание получает почти полный вес 2. Если зеркальная точка попала на фон, заслонка далеко и веса нет. Наклон грани решает, сколько проб куда попадёт, — отсюда участки по граням.
+The test of "depth in the frame is less than the depth of the sample" is then true for any drawn pixel. The face occupies the middle of the frame, the mirror point is the face again, it is a few centimeters from the starting point, and the hit gets almost full weight 2. If the mirror dot hit the background, the flap is far away and there is no weight. The slope of the boundary decides how many samples will fall where - from here the sections on the edges.
 
-## Опыты
+## Experiences
 
-Временная проба в шейдерах (в git не вошла), один кадр, переключатель стенда. Контент — [второе лицо](../../content/2026-11-npc-pipeline/build.md).
+Temporary sample in shaders (in git not included), one frame, test bench switch. Content — [second-person](../../content/2026-11-npc-pipeline/build.md).
 
-| вариант | итог |
+| variant | final |
 |---|---|
-| без SSAO | лицо в тени ровное |
-| одно SSAO | ровно те же пятна |
-| плоская карта нормалей | пятна те же; уходит только светлая полоска рельефа на щеке |
-| обычная карта теней вместо виртуальной (`OPENGOTHIC_VSM=0`) | пятна те же |
-| тень солнца как до 11.11 (`vsm study 1`) | пятна те же |
-| без отражения неба | пятна те же |
-| пробы за камерой выброшены | пятен нет; у глаз, бороды и шеи зерно темнее |
-| **пробы за камерой считаются открытыми** | пятен нет; выбран |
+| without SSAO | face-shade |
+| one-off SSAO | flat-spot |
+| normal-card | same spot; only a light strip of relief on the cheek goes away |
+| A common shadow map instead of a virtual one (`OPENGOTHIC_VSM=0`) | same spot |
+| sunshine 11.11 (`vsm study 1`) | same spot |
+| skyless | same spot |
+| sample behind camera thrown away | no spots; the eyes, beards and neck have darker grains |
+| **the camera-by-camera test is considered open** | no spots; chosen |
 
-Первая догадка — рельеф карты нормалей под скользящим солнцем — не подтвердилась: классы граней (`vsm study 4`) показали, что солнце до щёк не доходит вовсе.
+The first hypothesis – the relief of the map of normals under the sliding sun – was not confirmed: the classes of faces (`vsm study 4`) showed that the sun does not reach the cheeks at all.
 
-Почему «открыты», а не «выброшены». У грани лицом к камере за камеру уходят как раз пробы у нормали, самые весомые. Если их выбросить, оценку дают одни скользящие пробы, а они чаще упираются в соседний рельеф — затенение выходит темнее настоящего. Поверхность видна из камеры, значит, путь от неё к камере свободен.
+Why are "they open"rather than "thrown away". At the edge of the camera facing the camera go just samples from the normal, the most weighty. If they are thrown out, the assessment is given by one sliding samples, and they often rest on the neighboring relief - shading goes darker than the present. The surface is visible from the camera, so the path from it to the camera is free.
 
-## Правка
+## Change
 
-- [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp): у пробы считается `w` той же матрицей проекции. Если `w ≤ 0`, проба — промах, экран для неё не читается.
-- **Переключатель стенда** — команда `ssao study <биты>`, в игре всегда 0:
-  - `1` — пробы за камерой читаются с экрана, как до правки;
-  - `2` — кадр показывает одно размытое затенение, в красном канале.
+- [`ssao.comp`](../../../OpenGothic/shader/ssao/ssao.comp):  `w` is considered to be the same projection matrix. If `w ≤ 0`, the test is a miss, the screen is not readable.
+- **Stand switcher** —  `ssao study <биты>` team is always in the game 0:
+  - `1` — samples behind the camera are read from the screen, as before editing;
+  - `2` — the frame shows one blurred shading, in a red channel.
 
-  То же из окружения на весь прогон: `OPENGOTHIC_SSAO_STUDY=<биты>`.
-- **Сценарий** — [`ssao-behind-camera.bench`](../../../scripts/bench/ssao-behind-camera.bench), счёт — [`tools/pairs.py`](tools/pairs.py), листы — [`tools/sheet.py`](tools/sheet.py).
+  Same from the entourage for the whole run: `OPENGOTHIC_SSAO_STUDY=<биты>`.
+- **Scenario** — [`ssao-behind-camera.bench`](../../../scripts/bench/ssao-behind-camera.bench), counting - [`tools/pairs.py`](tools/pairs.py), sheets — [`tools/sheet.py`](tools/sheet.py).
 
-История SSAO по кадрам правкой не тронута: суммы попаданий и промахов копятся как раньше.
+The history of SSAO on personnel edited is not affected: the amount of hits and misses accumulate as before.
 
-## Пары и числа
+## Pairs and numbers
 
-Ryzen, RTX 3080, 1920×1080, полдень, оверлей стенда выключен — это кадр игры без растяжки яркости. Каждый вид снят одной камерой: старое чтение, новое, снова старое. Затенение — среднее по поверхностям кадра, 0–255, 255 — открыто. «Светлее» и «темнее» — доля пикселей кадра, где новое затенение отличается от обоих старых больше чем на 8.
+Ryzen, RTX 3080, 1920×1080, noon, overlay test bench off - this is a frame of the game without stretching brightness. Each view is captured by one camera: old reading, new, old again. Shading is the average of the frame surfaces, 0–255, 255 is open. "Lighter" and "darker" are the fraction of the pixels of the frame, where the new shading differs from both the old ones by more than a fraction of the pixels of the frame 8.
 
-| вид | затенение, было → стало | светлее | темнее | яркость кадра, было → стало (снова было) |
+| look | shading, it was a | lighter | darkened | the brightness of the frame was turned (again it was) |
 |---|---|---|---|---|
-| лицо крупно, 38 см | 200,2 → 225,5 | 27,8 % | 0,8 % | 24,8 → 26,3 (24,9) |
-| лицо в три четверти | 200,9 → 229,4 | 27,6 % | 0,3 % | 30,3 → 31,8 (30,2) |
-| расстояние разговора, 140 см | 221,8 → 222,1 | 1,7 % | 1,2 % | 31,6 → 31,7 (31,6) |
-| камера игры | 238,9 → 238,9 | 1,0 % | 1,0 % | 50,0 → 50,0 (50,0) |
-| рынок издали | 239,4 → 239,4 | 1,2 % | 1,1 % | 60,7 → 60,7 (60,7) |
-| земля рядом | 238,2 → 238,1 | 0,9 % | 1,0 % | 63,4 → 63,4 (63,4) |
-| стена дома вплотную | 92,8 → 232,7 | 86,6 % | 0,0 % | 7,1 → 10,0 (7,1) |
-| в комнате дома | 158,6 → 208,0 | 46,0 % | 0,4 % | 24,5 → 26,0 (24,5) |
-| лицо в доме, 40 см | 188,2 → 213,0 | 28,9 % | 1,5 % | 23,8 → 24,9 (23,7) |
-| стена у рынка, лампа | 215,7 → 217,0 | 2,4 % | 0,0 % | 108,9 → 104,4 (108,4) |
+| face large, 38 cm | 200,2 → 225,5 | 27,8 % | 0,8 % | 24,8 → 26,3 (24,9) |
+| three-quarterer | 200,9 → 229,4 | 27,6 % | 0,3 % | 30,3 → 31,8 (30,2) |
+| distance of conversation, 140 cm | 221,8 → 222,1 | 1,7 % | 1,2 % | 31,6 → 31,7 (31,6) |
+| play-camera | 238,9 → 238,9 | 1,0 % | 1,0 % | 50,0 → 50,0 (50,0) |
+| market-place | 239,4 → 239,4 | 1,2 % | 1,1 % | 60,7 → 60,7 (60,7) |
+| land | 238,2 → 238,1 | 0,9 % | 1,0 % | 63,4 → 63,4 (63,4) |
+| house-wall | 92,8 → 232,7 | 86,6 % | 0,0 % | 7,1 → 10,0 (7,1) |
+| room | 158,6 → 208,0 | 46,0 % | 0,4 % | 24,5 → 26,0 (24,5) |
+| face in the house, 40 cm | 188,2 → 213,0 | 28,9 % | 1,5 % | 23,8 → 24,9 (23,7) |
+| market wall, lamp | 215,7 → 217,0 | 2,4 % | 0,0 % | 108,9 → 104,4 (108,4) |
 
-Правка только открывает пробы, поэтому «темнее» — шум самого прохода: около 1 %. Там, где «светлее» на том же уровне, правка ничего не изменила.
+The edit only opens the samples, so "darker" - the noise of the passage itself: about 1 %. Where it is "lighter" at the same level, the editing has not changed anything.
 
-С исходной головой игры (без своего контента) числа близкие: лицо крупно 202,3 → 227,1, в три четверти 202,1 → 231,1; остальные виды совпадают до 0,3.
+With the original head of the game (without its content) the numbers are close: face large 202,3 → 227,1, three-quarters 202,1 → 231,1; the other species are the same 0,3.
 
-![Что не меняется: разговор, камера игры, рынок издали, земля рядом](2-unchanged.jpg)
+![What doesn’t change: conversation, game camera, market from afar, land near](2-unchanged.jpg)
 
-![Стены и лицо вплотную к камере](3-walls.jpg)
+![Walls and face close to the camera](3-walls.jpg)
 
-Кадры по пикселям не сравниваются. Под TAA соседние кадры расходятся фазой смещения на каждой резкой текстуре, а лампы мерцают: у стены с лампой кадр потемнел на 4 % между снимками, хотя затенение только открылось. У затенения ни того, ни другого нет.
+Pictures by pixels are not compared. Under TAA, neighboring frames diverge in a displacement phase on each sharp texture, and the lamps flicker: the wall with the lamp frame darkened by 4 % between the pictures, although the shading only opened. The shading has neither.
 
-## Что изменится в игре
+## What's going to change in the game
 
-- **Крупные планы лица в тени** — ровная кожа вместо пятен. На солнце и у факела разницы почти нет.
-- **Интерьеры.** Стены, балки и столы в шаге от камеры в рассеянном свете станут светлее: раньше они были затемнены этой ошибкой. В комнате дома гавани кадр светлее на 6 %, у самой стены — в 1,4 раза. Настоящее затенение в углах и под предметами остаётся.
-- **Обычная камера за спиной героя на улице** — без изменений.
+- **Close-up plans of the face in the shadows** — flat-skin. The sun and the torch are almost no different.
+- **Interiors.** Walls, beams and tables a step away from the camera in diffuse light will become lighter: they were previously darkened by this error. In the room of the harbor house, the frame is lighter by 6 %, at the wall itself - by 1,4 times. The real shading in corners and under objects remains.
+- **A normal camera behind the hero on the street** — changeless.
 
-## Цена в кадре
+## Price in the frame
 
-Одна сборка, две стороны: `OPENGOTHIC_SSAO_STUDY=1` — пробы за камерой читаются как раньше, `0` — нынешнее. Стенд `scripts/perf.sh`, Ryzen с RTX 3080, окно 1920×1080, свет заморожен, по два повтора на сторону, места `market` и `interior`.
+One build, two sides: `OPENGOTHIC_SSAO_STUDY=1` – the samples behind the camera read as before, `0` – the current. Test setup `scripts/perf.sh`, Ryzen with RTX 3080window 1920×1080The lights are frozen two repetitions on the side, places `market` and `interior`.
 
-| место | p50 видеокарты, было → стало | Δ мс | Δ % | разброс повторов | среднее видеокарты |
+| place | p50 the video card, it was a | Δ ms | Δ % | repetition-spread | mid-card |
 |---|---|---|---|---|---|
-| market | 2,547 → 2,560 мс | +0,013 | +0,5 % | 0,080 мс | — |
-| interior | 2,497 → 2,555 мс | +0,058 | +2,3 % | 0,005 мс | 2,507 → 2,538 мс |
+| market | 2,547 → 2,560 ms | +0,013 | +0,5 % | 0,080 ms | — |
+| interior | 2,497 → 2,555 ms | +0,058 | +2,3 % | 0,005 ms | 2,507 → 2,538 ms |
 
-На рынке разница внутри разброса повторов. В интерьере она больше разброса: +0,06 мс по медиане, +0,03 мс по среднему. По проходам она не разложена, так что отнести её к самой правке или к разнице между запусками нельзя. Кадр на обоих местах ждёт процессора (8,3–8,7 мс кадр против 2,5 мс видеокарты), FPS 121,0 → 118,7 в интерьере и 115,8 → 115,3 на рынке — процессорная часть кадра во втором запуске тоже была длиннее (8,26 → 8,41 мс), а шейдер на неё не влияет.
+In the market, the difference within the repeat spread. In the interior it is more scatter: +0,06 ms on the median, +0,03 ms on the average. Along the aisles, it is not decomposed, so it is impossible to attribute it to the edit itself or to the difference between launches. The frame in both places is waiting for the processor (8,3–8,7 ms frame vs 2,5 ms graphics card) FPS 121,0 → 118,7 in the interior and 115,8 → 115,3 in the market, the processor part of the frame in the second run was also longer (8,26 → 8,41 ms), and the shader does not affect it.
 
-Воспроизвести:
+Reproduce:
 
 ```
 BENCH_HOST=ryzen PERF_WINDOW=1920x1080 PERF_REPEAT=2 \
@@ -136,17 +136,17 @@ NO_BUILD=1 BENCH_HOST=ryzen PERF_WINDOW=1920x1080 PERF_REPEAT=2 \
 python3 scripts/perf_report.py compare <папка STUDY=1> <папка STUDY=0>
 ```
 
-## Ограничения и что не сделано
+## Limitations and what is not done
 
-- **Цена по проходам не разложена:** пара прогонов с `OPENGOTHIC_GPU_PASSES=1` не снята.
-- **Mac не проверялся.** SSAO на Mac по умолчанию выключен (`zCloudShadowScale` включается только на дискретной видеокарте); шейдер проверен сборкой для Vulkan.
-- **Камера спиной к стене.** Проба за камерой теперь всегда открыта. Если за камерой в шаге стоит стена, настоящее затенение от неё теряется. Экран о ней ничего не знает и раньше: прежний ответ был случайным.
-- **Пробы за краем кадра** по-прежнему не считаются ничем — это прежнее правило, оно не менялось.
-- **Нормаль по глубине.** Полусфера проб стоит на нормали грани, а не на сглаженной: слабая огранка затенения у низкополигональных моделей остаётся и после правки (клин на шее тела оригинала).
-- **Интерьеры при лампах ночью не снимались:** ночью рассеянного света мало, вклад SSAO в кадр меньше.
-- **Радиус 50–150 см** рассчитан на дома и не различает складки лица; мелкое затенение у век и ноздрей — задача [шейдера кожи](../../content/2026-11-hero-head/engine-plan.md#7-шейдеры-кожи-глаз-и-волос).
+- **The price on the aisles is not spread out:** couple of `OPENGOTHIC_GPU_PASSES=1` runs not removed.
+- **Mac untested.** SSAO  Mac is turned off by default (`zCloudShadowScale` is only enabled on a discrete graphics card); the shader is checked by the assembly for Vulkan.
+- **Camera back to wall.** The camera behind the camera is always open. If there is a wall behind the camera in step, the real shading from it is lost. The screen doesn’t know anything about her before: the previous answer was random.
+- **Over-the-frame sample** it is not considered anything, it is the old rule, it has not changed.
+- **Normal in depth.** The hemisphere of samples is on the normal edge, not on the smoothed: a weak shading cut in low-poly models remains after editing wedge on (the neck of the original body).
+- **The interiors were not removed at night:** at night, scattered light is small, the contribution of SSAO to the frame is less.
+- **Radio 50–150 cm** it is designed for homes and does not distinguish the folds of the face; small shading in the eyelids and nostrils - a task [skin shader](../../content/2026-11-hero-head/engine-plan.md#7-shaders-of-skin-eyes-and-hair).
 
-## Как повторить
+## How to reproduce
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work/build/face2
@@ -155,4 +155,4 @@ TEMPEST_WINDOW_SIZE=1920x1080 BENCH_HOST=ryzen OPENGOTHIC_CONTENT=$W/content \
 python reports/engine/2026-11-13-ssao-behind-camera/tools/pairs.py <папка> [<папка листов>]
 ```
 
-Без `OPENGOTHIC_CONTENT` — исходная голова игры. Кадры двух прогонов лежат вне git на Mac, в `.bench/ssao-behind-own` и `.bench/ssao-behind-orig` рабочей копии.
+Without `OPENGOTHIC_CONTENT` - the original head of the game. The two runs are outside git on Mac, in `.bench/ssao-behind-own` and `.bench/ssao-behind-orig` working copy.

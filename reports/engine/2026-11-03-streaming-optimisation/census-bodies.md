@@ -1,96 +1,96 @@
-# Попадание в кэш переписи без временных тел — 2026-11-05
+# Getting into the census cache without temporary bodies — 2026-11-05
 
-Следующий шаг после [кэша переписи](census-cache.md#что-дальше). Там при попадании стадия placed items NEWWORLD на Ryzen стоила 273,3 мс. Из них 252,8 мс уходили на подготовку временных тел, которые нужны только запросам переписи, а при попадании запросов нет.
+Next step after [census-caches](census-cache.md#next-steps). There, when hit, the placed items NEWWORLD stage on Ryzen cost 273,3 ms. Of these, 252,8 ms went to the preparation of temporary bodies, which are needed only for census requests, and when requests are received, there are no requests.
 
-## Что сделано
+## Work completed
 
-- **Тела создаются только для живой переписи.** Это промах, выключенный кэш (`OPENGOTHIC_PLACED_CENSUS_CACHE=0`) и сверка (`OPENGOTHIC_PLACED_CENSUS_CHECK=1`). Тогда путь прежний: тело на каждого кандидата, перепись, удаление тел в порядке кандидатов.
-- **Ключ без тел.** `placedItemCensusInputs` больше не читает тела кандидатов. Для каждого кандидата хэшируется то, из чего строится его тело (`addDynamicObj`): матрица Item, его материал (`ItemMaterial`) и `bboxMesh` меша. Исходные вершины оболочки (`ProtoMesh::appendItemVertices`) хэшируются по разу на visual в верхнем регистре, как ключ кэша оболочек. Подвижные vob хэшируются как раньше. Теперь сам код построения тела (`itemHullShape`, `addDynamicObj`, `CollisionWorld::addBody`) в ключ не попадает. Поэтому его правка, меняющая тело при тех же входах, поднимает `PlacedCensusCache::RulesVersion` — сейчас он 2. Это записанный долг [#904](https://github.com/kaifaty/GothicAI/issues/904): устаревший кэш после такой правки ловит только `OPENGOTHIC_PLACED_CENSUS_CHECK`. Файлы версии 1 дают промах `version` и пересчитываются один раз. Ключ считается быстрее: 4,8 мс против прежних 6,7, потому что формы Jolt больше не сериализуются.
-- **Побочные эффекты временных тел** и как каждый сохранён при попадании:
+- **Bodies are created only for live census.** This is a miss, off cache (`OPENGOTHIC_PLACED_CENSUS_CACHE=0`) and reconciliation (`OPENGOTHIC_PLACED_CENSUS_CHECK=1`). Then the way is the same: body for each candidate, census, removal of bodies in order of candidates.
+- **The key without bodies.** `placedItemCensusInputs` he no longer reads the body of the candidates. For each candidate, what his body is built of (`addDynamicObj`) is hashed: the Item matrix, his material (`ItemMaterial`) and the `bboxMesh` mesh. The initial shell vertices (`ProtoMesh::appendItemVertices`) are hashed once on visual in the upper case as a shell cache key. Moving vob hashing as before. Now the body building code itself (`itemHullShape`, `addDynamicObj`, `CollisionWorld::addBody`) does not fall into the key. So his editing, changing the body at the same inputs, raises `PlacedCensusCache::RulesVersion` -- now he's doing it 2. This is a recorded debt [#904](https://github.com/kaifaty/GothicAI/issues/904): outdated cache after such editing catches only `OPENGOTHIC_PLACED_CENSUS_CHECK`.  1 files miss `version` and are counted once. The key is considered faster 4,8 ps vs. former 6,7because the shapes Jolt no longer serialized.
+- **Side effects of temporary bodies** and how each one is saved when hit:
 
-| Эффект временных тел | Кто от него зависит | При попадании |
+| Temporary body effects | Who depends on him | When hit |
 |---|---|---|
-| Загрузка меша (`proto`), если его ещё нет | тело Item позже, ключ | Сохранён: `Item::physicsProto()` грузит меш так же, для всех кандидатов |
-| Оболочки `itemHullShape` в кэше `DynamicWorld` (153 visual) | тела допущенных Item рядом с героем, брошенные Item | Строятся только для 77 visual из 227 допущенных: их тела `tickPlacedItems` создаёт рядом с героем, до 4 за кадр, и оболочка не должна строиться в кадре. Оболочки исключённых предметов при попадании не строятся; Item с таким visual, выброшенный позже, построит оболочку при создании тела (~1,5 мс один раз на visual) |
-| ID тел Jolt: 2331 раз выдать и вернуть в список свободных (LIFO, номер последовательности +1) | все тела, созданные позже: Jolt сортирует по `BodyID` контакты (`SortContacts`) и активные тела | Сохранён: `CollisionWorld::cycleBodyIds(n)` создаёт и удаляет n пустых статичных тел-заглушек (сфера 1 см) в том же порядке. В broadphase они не попадают, `n` — число кандидатов с мешем. 0,34 мс |
-| Узлы broadphase от добавления и удаления тел | порядок пар столкновений | Не сохраняется и не нужен: при `CROSS_PLATFORM_DETERMINISTIC` Jolt упорядочивает контакты сам (по ключу и `BodyID`), порядок пар broadphase на итог не влияет. Это подтверждают стенды ниже |
-| `invalidateVobIndex` | поиск vob по индексу | Сохранён: один вызов в конце |
-| `CollisionWorld::bodies`/`rigid`, активные тела, масса, `setItem`, сон | — | Временные тела к концу шага удалены в обоих путях: после шага у расставленных Item тел нет, их создаёт `tickPlacedItems` |
-| `placedAllowed`, `validation`, связь Item с ZEN-ID | `tickPlacedItems`, сейв | Без изменений: берутся из итога переписи |
+| Download the mix (`proto`) if it is not already available | body Item later, key | Save: `Item::physicsProto()` loads the messes the same way, for all candidates |
+|  `itemHullShape` shells in cache `DynamicWorld` (153 visual) | the bodies of Item allowed near the hero, abandoned Item | They are built only for 77 visual from 227 admitted: their bodies `tickPlacedItems` creates next to the hero, up to 4 per frame, and the shell should not be built in the frame. Shells of excluded items when hit are not built; Item with this visual, discarded later, will build a shell when creating a body (~1,5 ms once per body visual) |
+| ID  Jolt: 2331 is issued and returned to the list of free (LIFO, sequence number +1) | all bodies created later: Jolt sorts `BodyID` contacts (`SortContacts`) and active bodies |  `CollisionWorld::cycleBodyIds(n)` creates and removes n empty static stub bodies (1 sphere cm) in the same order.  broadphase is not included, `n` is the number of candidates with a mesh. 0,34 ms |
+|  broadphase nodes from adding and removing bodies | collision-pair | Not saved and not needed: `CROSS_PLATFORM_DETERMINISTIC` Jolt arranges contacts itself (key and `BodyID`), the order of broadphase pairs does not affect the result. This is confirmed by the test benchs below |
+| `invalidateVobIndex` |  vob search by index | Save: One call at the end |
+| `CollisionWorld::bodies`/`rigid`, active bodies, mass, `setItem`, sleep | — | Temporary bodies are removed at the end of the step in both ways: after the step, the bodies placed in Item do not have, they create `tickPlacedItems` |
+| `placedAllowed`, `validation`, linkage Item with ZEN-ID | `tickPlacedItems`, save | No changes: taken from the census |
 
-- **Сравнение на уровне тел** (`WorldObjects::physicsDigest`). Три SHA-256:
-  - по всем телам Jolt: ID с номером последовательности, тип движения, слой, сенсор, активность, полная геометрия формы через `SaveWithChildren` (общие формы — один раз, как в `placedItemCensusInputs`), поза, AABB и скорости (у кинематических — без позы и скоростей);
-  - по владельцам тел подвижных vob: ZEN-ID, visual, `broken`, ID тела и query-тел;
-  - по каждому Item мира с телом: индекс, instance, ZEN-ID, ID тела, сон, матрица.
+- **Body-level comparison** (`WorldObjects::physicsDigest`). Three SHA-256:
+  -  Jolt: ID with sequence number, type of motion, layer, sensor, activity, complete shape geometry via `SaveWithChildren` (common shapes once as in `placedItemCensusInputs`), posture, AABB and speed in (kinematic shapes without posture and speeds);
+  - according to the owners of mobile vob: ZEN-ID, visual, `broken`, ID body and query-body;
+  - for each Item of the world with the body: index, instance, ZEN-ID, ID of the body, sleep, matrix.
 
-  Команда стенда `placed-items census` и конец `placed-items probe` дописывают строку в `placed-items-digest.jsonl`. `OPENGOTHIC_PLACED_CENSUS_DIGEST=1` пишет те же отпечатки в журнал сразу после восстановления сейва, в конце `World::load` до первого тика.
-- **Имя мира в файле — в верхнем регистре.** Сейв называет мир `newworld.zen`, новый старт — `NEWWORLD.ZEN`. На Linux это давало два файла (`newworld.placed-census` и `NEWWORLD.placed-census`) и лишний промах. Теперь `PlacedCensusCache` приводит имя к верхнему регистру и в пути, и в identity. Файлы новых стартов (`NEWWORLD`) остаются годными. Контракт `censusCache` проверяет, что ключ `contract` читает файл ключа `CONTRACT`.
-- Счётчик `physics_prepare` зонда теперь считает кандидатов и тела отдельно: на живом пути `count=4662` (2331 + 2331), при попадании — `2558` (2331 + 227 оболочек). Время в нём то же по смыслу: подготовка без native body.
+  The `placed-items census` booth command and the end of `placed-items probe` add a line to the `placed-items-digest.jsonl`. `OPENGOTHIC_PLACED_CENSUS_DIGEST=1` writes the same prints to the journal immediately after the save is restored, at the end of `World::load` before the first tick.
+- **The name of the world in the file - in the upper case.** Save calls the world `newworld.zen`, a new start — `NEWWORLD.ZEN`. On Linux, this gave two files (`newworld.placed-census` and `NEWWORLD.placed-census`) and an unnecessary miss. Now `PlacedCensusCache` brings the name to the upper case both on the way and in the identity. New Start Files (`NEWWORLD`) are still valid.  `censusCache` Contract Verifies that the `contract` Key Reads the Key File `CONTRACT`.
+- The `physics_prepare` counter now counts candidates and bodies separately on the live track `count=4662` (2331 + 2331), when hit – `2558` (2331 + 227 shells). Time is the same in meaning: preparation without native body.
 
-## Условия
+## Conditions
 
-Ryzen 3950X / RTX 3080, `scripts/loadprobe.sh ryzen orig:NEWWORLD:par` → `gq quiet`, оригинал (`OPENGOTHIC_CONTENT=`, `OPENGOTHIC_TEXTURES=`). База — `032e902a…b14b` из локального кэша (`OPENGOTHIC_BASE`). Производные кэши изолированы в `/home/kaifaty/gothic-ai/census-bodies/cache`: прогон `prep` построил `.collision` и `.wayheights`, дальше они тёплые везде. Порядок — пять кругов off, cold, warm; перед каждым cold файл `.placed-census` удаляется. Медиана [минимум–максимум], n=5 в каждой группе. LA1 — `[loadprobe-host] load_1` в начале сессии, load — `session_begin` → `session_end`.
+Ryzen 3950X / RTX 3080, `scripts/loadprobe.sh ryzen orig:NEWWORLD:par` → `gq quiet`, original (`OPENGOTHIC_CONTENT=`, `OPENGOTHIC_TEXTURES=`). Base – `032e902a…b14b` from local cache (`OPENGOTHIC_BASE`). Derivative caches isolated in `/home/kaifaty/gothic-ai/census-bodies/cache`: run `prep` built `.collision` and `.wayheights`, then they are warm everywhere. Order - five laps off, cold, warm; before cold file `.placed-census` remove. median [minimum], n=5 in each group. LA1 — `[loadprobe-host] load_1` early, load — `session_begin` → `session_end`.
 
-## Ryzen, новый старт NEWWORLD
+## Ryzen, fresh-start NEWWORLD
 
-| | off (кэш выключен) | cold (файла нет) | warm (файл есть) |
+| | off (cache off) | cold (no file) | warm (file is) |
 |---|---|---|---|
 | LA1 | 3,48 [3,10–6,89] | 3,55 [2,93–4,12] | 3,32 [1,97–4,02] |
-| Стадия placed items, мс | 861,1 [857,5–878,5] | 865,4 [860,1–880,2] | **124,0 [120,9–131,7]** |
-| Перепись (`placement_queries`), мс | 602,3 [595,8–606,0] | 593,8 [589,0–601,3] | 0 |
-| Подготовка физики (`physics_prepare`), мс | 251,2 [246,9–263,6] | 251,6 [249,6–260,6] | **117,3 [114,5–119,5]** |
-| Создание native body, мс | 2,89 [2,79–3,18] | 3,00 [2,86–3,15] | 0 |
-| Удаление тел / цикл ID при попадании, мс | 8,42 [7,51–8,90] | 8,66 [7,53–9,56] | **0,34 [0,32–0,38]** |
-| Остаток (`other`: ключ, чтение, запись), мс | 0,34 [0,32–0,36] | 6,43 [6,32–6,56] | 6,08 [5,97–14,04] |
-| — отпечаток входов и ключ, мс | — | 4,88 [4,75–5,04] | 4,84 [4,74–4,88] |
-| — чтение файла, мс | — | 0,01 (нет файла) | 0,89 [0,86–8,93] |
-| — запись файла, мс | — | 1,17 [1,16–1,20] | — |
-| Load, с | 5,25 [5,00–5,73] | 5,08 [5,04–5,73] | **4,68 [4,28–4,99]** |
-| Допущено предметов | 227 из 2331 | 227 | 227 |
+| Stage placed items, ms | 861,1 [857,5–878,5] | 865,4 [860,1–880,2] | **124,0 [120,9–131,7]** |
+| Census (`placement_queries`), ms | 602,3 [595,8–606,0] | 593,8 [589,0–601,3] | 0 |
+| Physics preparation (`physics_prepare`), MS | 251,2 [246,9–263,6] | 251,6 [249,6–260,6] | **117,3 [114,5–119,5]** |
+| Creation of native body, ms | 2,89 [2,79–3,18] | 3,00 [2,86–3,15] | 0 |
+| Removal of bodies/ ID cycle upon hit, MS | 8,42 [7,51–8,90] | 8,66 [7,53–9,56] | **0,34 [0,32–0,38]** |
+| Residue (`other`: key, reading, writing), MS | 0,34 [0,32–0,36] | 6,43 [6,32–6,56] | 6,08 [5,97–14,04] |
+| — print of entrances and key, MS | — | 4,88 [4,75–5,04] | 4,84 [4,74–4,88] |
+| — file reading, MS | — | 0,01 (no file) | 0,89 [0,86–8,93] |
+| — file recording, MS | — | 1,17 [1,16–1,20] | — |
+| Load, with | 5,25 [5,00–5,73] | 5,08 [5,04–5,73] | **4,68 [4,28–4,99]** |
+| Allowed items | 227 from 2331 | 227 | 227 |
 
-Warm экономит **737 мс** стадии против off (медианы) и **149 мс** против прежнего warm 273,3 мс из [census-cache.md](census-cache.md). Load за это время стал короче и у off (6,38 → 5,25 с) из-за других правок `main`, поэтому его сравниваем только внутри серии: off − warm = 0,57 с. Остаток стадии при попадании — это 77 оболочек допущенных visual (~1,5 мс каждая; на живом пути 153 visual дают ~251 мс), ключ 4,8 мс и чтение 0,9 мс. Выброс чтения 8,9 мс — один запуск (warm-2), остальные 0,86–1,04 мс; такой же одиночный выброс был и в прошлой серии. Строки — [census-bodies.csv](census-bodies.csv).
+Warm saves **737 ms** stages against off (median) and **149 ms** against the previous warm 273,3 ms from [census-cache.md](census-cache.md). Load during this time, it became shorter and off (6,38 → 5,25 s) due to other edits `main`, this is why it is only compared in the series: off − warm = 0,57 s The residue of the stage upon hitting is the 77 shells of the visual (~1,5 ms each; on the live track 153 visual give ~251)ms, key 4,8 ms and reading 0,9 ms.  8,9 ms Reading Ejection – One Start (warm-2), the remaining 0,86–1,04 ms; the same single release was in the last series. Lines — [census-bodies.csv](census-bodies.csv).
 
-## Ryzen, из сейва
+## Ryzen, save
 
-Сейв — тот же `session-placed-items.sav` стенда `placed-items` (NEWWORLD, 10 071 510 байт), `scripts/bench.sh loadprobe-idle` с `SAVE=…`, `gq quiet`, тот же изолированный кэш. По одному запуску, n=1, разброс не оценивается. Время — до `world_end` от первой метки зонда.
+Save is the same `session-placed-items.sav` test bench `placed-items` (NEWWORLD, 10 071 510 bytes) `scripts/bench.sh loadprobe-idle` with `SAVE=…`, `gq quiet`, same isolated cache. One launch n=1, the spread is not estimated. Time - up to `world_end` from the first tag of the probe.
 
-| | cold (файла нет) | warm | warm + сверка |
+| | cold (no file) | warm | warm + reconciliation |
 |---|---|---|---|
-| Статус кэша | `absent`, записано 2331 | `cache` | `cache`, сверка passed |
-| Стадия placed items, мс | 861,5 | **121,7** | 884,1 (живая перепись ради сверки) |
-| Перепись (`placement_queries`), мс | 593,7 | **0** | 587,3 |
-| Подготовка физики, мс | 250,5 | 115,4 | 262,8 |
-| Удаление тел / цикл ID, мс | 8,02 | 0,30 | 7,44 |
-| Ключ / чтение / запись, мс | 4,69 / 0,01 / 1,18 | 4,84 / 0,89 / — | 4,67 / 0,86 / — |
-| До `world_end`, мс | 2537,0 | **1766,4** | 2514,0 |
+| Cache status | `absent`, recorded 2331 | `cache` | `cache`, reconciliation passed |
+| Stage placed items, ms | 861,5 | **121,7** | 884,1 (cross-reference) |
+| Census (`placement_queries`), ms | 593,7 | **0** | 587,3 |
+| Physics preparation, MS | 250,5 | 115,4 | 262,8 |
+| Removal of bodies/cycle ID, ms | 8,02 | 0,30 | 7,44 |
+| Key/read/write, ms | 4,69 / 0,01 / 1,18 | 4,84 / 0,89 / — | 4,67 / 0,86 / — |
+| To `world_end`, ms | 2537,0 | **1766,4** | 2514,0 |
 
-## Эквивалентность
+## Equivalence
 
-- **Стенд `placed-items-census`** (NEWWORLD, 126 участков по 12 м, ≥300 нативных шагов на каждый) при `OPENGOTHIC_PLACED_CENSUS_CACHE=0` и при тёплом кэше. Побайтно совпали `placed-items-census.jsonl` (2331 строка, `sha256 bbc63a23…`), `placed-items-probe.jsonl` (227 строк, `3da79ec6…`) и `placed-items-digest.jsonl` (`37456d55…`, первая версия отпечатка — без геометрии форм и владельцев). В digest после переписи 7730 тел Jolt, 4 расставленных Item с телом; после пробы 7824 тела. ID, позы, сон и скорости всех тел совпали, в том числе у тел, созданных после шага. Из 141 события различаются только `classification_ms` и `world_load_ms` (848,0 → 129,5 мс и 2450,7 → 1733,8 мс).
-- **Цикл ID нужен.** Контрольный прогон: тот же стенд на попадании, но в сборке без вызова `cycleBodyIds` (временный worktree, удалён). `placed-items-census.jsonl` совпал, но `bodies_sha256` отличается уже сразу после переписи (`84f485c0…` против `8874c494…`), при том же числе тел 7730. В `placed-items-probe.jsonl` 29 из 227 предметов осели иначе, отличаются 57 полей: ZEN 25565 сдвинулся на 0,644 → 0,673 см, ZEN 25345 — на 1,434 → 1,433 см. Значит, другие `BodyID` меняют порядок решателя Jolt, а с циклом ID всё совпадает.
-- **Отпечаток с геометрией форм** (повтор после ревью; тела те же, серия времени не переснималась). Стенд `placed-items-census` off/warm: `placed-items-census.jsonl` (`bbc63a23…`), `placed-items-probe.jsonl` (`3da79ec6…`) и `placed-items-digest.jsonl` (`0e5ffa5e…`) совпали побайтно. После переписи: 7730 тел (`758c3066…`), 917 подвижных vob (`1b153e76…`), 4 Item с телом (`88b212cb…`). После пробы — 7824 тела (`fda87ce5…`).
-- **Восстановление сейва без сверки, off против warm.** Использован сохранённый слот 7 `load_rewind` (10 125 338 байт, записан сценарием на этой ветке) и для контроля `session-placed-items.sav`. Каждый загружен через `loadprobe-idle` с `OPENGOTHIC_PLACED_CENSUS_DIGEST=1`: один раз с `OPENGOTHIC_PLACED_CENSUS_CACHE=0`, один раз на тёплом кэше (`hit, 2331 items`, без `CHECK`). Отпечаток в конце `World::load` совпал полностью:
+- **Test setup `placed-items-census`** (NEWWORLD, 126 areas of 12 m, ≥300 native steps for each) with `OPENGOTHIC_PLACED_CENSUS_CACHE=0` and with warm cache.  `placed-items-census.jsonl` (2331 string, `sha256 bbc63a23…`), `placed-items-probe.jsonl` (227 lines `3da79ec6…`) and `placed-items-digest.jsonl` (`37456d55…`, first version of the print - without the geometry of shapes and owners). In digest after the 7730 census, Jolt, 4 spaced Item with the body; after a 7824 sample of the body. ID, the postures, sleep and speed of all bodies coincided, including those created after the step.  141 events differ only from `classification_ms` and `world_load_ms` (848,0 → 129,5 ms and 2450,7 → 1733,8 ms).
+- ** ID cycle is needed.** Control run: same test bench on hits, but in assembly without `cycleBodyIds` call (temporary worktree, removed). `placed-items-census.jsonl`  `bodies_sha256` is different immediately after the census (`84f485c0…` vs. `8874c494…`), with the same number of bodies 7730.  `placed-items-probe.jsonl` 29 from 227 subjects settled differently, differing 57 fields ZEN 25565 moved to 0,644 → 0,673 cm ZEN 25345 – on 1,434 → 1,433 cm. So others `BodyID` change the order of the solver Joltand with a cycle ID it's the same.
+- **Geometry of shapes** (replay; the same body, a series of time was not reshooted). Stand `placed-items-census` off/warm: `placed-items-census.jsonl` (`bbc63a23…`), `placed-items-probe.jsonl` (`3da79ec6…`) and `placed-items-digest.jsonl` (`0e5ffa5e…`) coincided. After the census: 7730 bodies (`758c3066…`), 917 Motile vob (`1b153e76…`), 4 Item with body (`88b212cb…`). After the test, the body's 7824  (`fda87ce5…`).
+- **Recovery of the save without reconciliation, off against warm.** Used saved 7 `load_rewind` (10 125 338 byte, written in the script on this branch) and for control `session-placed-items.sav`. Each one is loaded through `loadprobe-idle` with `OPENGOTHIC_PLACED_CENSUS_DIGEST=1`once with `OPENGOTHIC_PLACED_CENSUS_CACHE=0`, once on a warm cache (`hit, 2331 items`without `CHECK`). The fingerprint at the end of `World::load` matched completely:
 
-| Сейв | Тела Jolt | Подвижные vob (владельцы) | Item с телом |
+| Save | Bodies Jolt | Mobility vob (owners) | Item body-bound |
 |---|---|---|---|
-| слот 7 `load_rewind` | 7702, `ec04fb8b…` | 917, `1b153e76…` | 0 |
+| slot 7 `load_rewind` | 7702, `ec04fb8b…` | 917, `1b153e76…` | 0 |
 | `session-placed-items.sav` | 7702, `a2735acd…` | 917, `1b153e76…` | 0 |
 
-  Отпечатки тел у двух сейвов разные: стол стенда сдвинут. Значит, отпечаток видит восстановленное состояние. В момент восстановления ни один Item не владеет телом в обоих путях: связанные расставленные предметы входят в мир спящими без тела, тело им создаёт `tickPlacedItems` рядом с героем. Владение телами Item сравнивает стенд выше (4 тела после переписи, 227 за пробу). Тёплое попадание сейва с миром `newworld` читает файл `NEWWORLD`: это проверяет исправление регистра.
-- **Сверка на новом старте:** `OPENGOTHIC_PLACED_CENSUS_CHECK=1`, зонд NEWWORLD на тёплом кэше — `hit, 2331 items`, `check: passed, 2331 items identical`, exit 0.
-- **Сверка из сейва** (`session-placed-items.sav`): `hit`, `check: passed, 2331 items identical`, exit 0.
-- **`load_rewind` в режиме сверки** (изолированный кэш, файл удалён перед запуском). Новый старт — `miss (absent), recomputed 2331 items`. Загрузка слота 7 — `hit` и `check: passed, 2331 items identical`. Сценарий — 4 проверки, 0 провалов, exit 0.
-- **`load_rewind` как есть** (`SCENARIO=load_rewind scripts/ryzen.sh e2e`, общий кэш e2e-папки): на новом старте был файл версии 1, поэтому `miss (version), recomputed 2331 items`. Загрузка слота — настоящее попадание без сверки, `hit, 2331 items`, стадия 192,3 мс. 4 проверки, 0 провалов, exit 0. После правок ревью (отпечаток, регистр имени) e2e не повторялся: повтор простоял в очереди Ryzen за batch-заявками дольше 10 минут и был снят. Путь попадания из сейва с миром `newworld` на новом коде проверен прогонами восстановления выше.
-- **Стенд `placed-items`** (численный стенд шага 5 этапа 8) красный на `main` по [#851](https://github.com/kaifaty/GothicAI/issues/851). Off и warm ветки оба падают на том же шаге: `ragdoll arena failed: placed Item owned table preparation requires admitted owned and excluded authored Items on one native table`, exit 1. До провала все 14 событий `placed_items_*` совпали между off и warm; различаются только `classification_ms`, `world_load_ms` и размер архива сейва (`bytes` 10 071 943 / 10 072 700, как и в #850). Off ветки сравнён и с прогоном `main` из #850 (`9a72c18c3`): `placed-items-census.jsonl` совпал побайтно, 13 общих событий — с теми же тремя исключениями. Новое событие `placed_items_digest` в обоих прогонах ветки одинаково. Значит, правка не меняет вывод стенда до провала.
+  Body prints from two saves are different: the table test bench is shifted. So the print sees the restored state. At the time of recovery, no Item owns the body in either way: the related spaced objects enter the world as dormant objects without a body, the body creates a `tickPlacedItems` next to the hero. Body ownership Item compares the test bench above (4 body after census, 227 per sample). Warm hit save with `newworld` world reads `NEWWORLD` file: this checks register fix.
+- **Reconciliation at a new start:** `OPENGOTHIC_PLACED_CENSUS_CHECK=1`, probe NEWWORLD warm-cache — `hit, 2331 items`, `check: passed, 2331 items identical`, exit 0.
+- **Saving reconciliation** (`session-placed-items.sav`): `hit`, `check: passed, 2331 items identical`, exit 0.
+- **`load_rewind` check-in** (isolated cache, file deleted before launch). New start — `miss (absent), recomputed 2331 items`. Download the 7 — `hit` and `check: passed, 2331 items identical`. Scenario – 4 checks, 0 failures, exit 0.
+- **`load_rewind` how** (`SCENARIO=load_rewind scripts/ryzen.sh e2e`,  e2e folder)cache: The new start was a 1 version file, so `miss (version), recomputed 2331 items`. Loading slot - real hit without reconciliation, `hit, 2331 items`, stage 192,3 ms. 4 check, 0 failures, exit 0. After editing the review (print, name register) e2e did not repeat: repeated standing in the Ryzen queue for batch applications longer than 10 minutes and was removed. The path of getting out of the save with the world `newworld` on the new code is checked by the recovery runs above.
+- **Test setup `placed-items`** (numerical test bench of step 5 of step 8) red on `main`  [#851](https://github.com/kaifaty/GothicAI/issues/851). Off and warm branches both fall at the same pitch: `ragdoll arena failed: placed Item owned table preparation requires admitted owned and excluded authored Items on one native table`, exit 1. Before the failure, all 14 events of `placed_items_*` coincided between off and off warm; it's only `classification_ms`, `world_load_ms` and save archive size (`bytes` 10 071 943 / 10 072 700as in #850). The sleeves are compared to the sleeves `main` from #850 (`9a72c18c3`): `placed-items-census.jsonl` coincided by byte, 13 shared events - with the same three exceptions. New `placed_items_digest` event in both runs of the branch is the same. So the edit doesn't change the output of the test bench before the failure.
 
 ## Mac
 
-Допуск — `pgrep -fl Gothic2Notr` пуст и LA1 ≤8. Во время работы LA1 на Mac был 230–695, поэтому игровые замеры Mac не запускались (n=0). Mac только собрал игру (`engine-targets.sh`, Apple clang, без ошибок).
+Admission - `pgrep -fl Gothic2Notr` is empty and LA1 ≤8. During work LA1 on Mac was 230–695So the game measurements Mac never-started (n=0). Mac I just built the game (`engine-targets.sh`, Apple clang, no errors).
 
-## Что дальше
+## Next steps
 
-Следующий шаг, не в этом PR: хранить оболочки в производном кэше. Из 124 мс стадии при попадании ~110 мс — построение 77 оболочек допущенных visual. Их можно хранить в производном кэше рядом с итогом переписи: Jolt умеет `SaveBinaryState`/`sRestoreFromBinaryState` для `ConvexHullShape`. Тогда попадание будет стоить около 10 мс, а хэш выхода построителя закроет и долг [#904](https://github.com/kaifaty/GothicAI/issues/904). Другой путь — строить оболочки лениво при первом пробуждении. Но тогда при подходе героя в кадр попадёт до 4 × 1,5 мс, поэтому здесь он не выбран.
+The next step, not this PR: store the shells in a derivative cache. From 124 ms stage when hit by ~110 ms - construction of 77 shells of approved visual. They can be stored in a derivative cache next to the census result: Jolt can `SaveBinaryState`/`sRestoreFromBinaryState` for the data `ConvexHullShape`. Then the hit will cost about 10 ms, and the hash of the builder’s output will close the debt [#904](https://github.com/kaifaty/GothicAI/issues/904). Another way is to build shells lazily at the first awakening. But then, when the hero approaches, the frame will get to 4 × 1,5 ms, so here he is not selected.
 
-## Данные
+## Data
 
-[census-bodies.csv](census-bodies.csv) — 17 строк серии (prep, off/cold/warm ×5, check-1). Сырые журналы — `/mnt/shared/gothic-ai/census-bodies/raw/`: `series/` (зонд), `bench/` (`census-{off,warm}`, `census-warm-noid2` — без цикла ID, `census-warm-noid` — его неудачная попытка на промахе, `save-{cold,warm,check}`, `items-{off,warm}`, после ревью — `census-{off2,warm2}`, `restore-{off,warm}` (слот 7 `load_rewind`, он же `load_rewind_slot7.sav`), `restore2-{off,warm}`), `e2e-check/`, `e2e-plain/`.
+[census-bodies.csv](census-bodies.csv) — 17 line (prep, off/cold/warm ×5, check-1). Raw Journals - `/mnt/shared/gothic-ai/census-bodies/raw/`: `series/` (probe) `bench/` (`census-{off,warm}`, `census-warm-noid2` without ID, `census-warm-noid` - his failed attempt at miss, `save-{cold,warm,check}`, `items-{off,warm}`, after the revue `census-{off2,warm2}`, `restore-{off,warm}` (slot 7 `load_rewind`He's a `load_rewind_slot7.sav`), `restore2-{off,warm}`), `e2e-check/`, `e2e-plain/`.

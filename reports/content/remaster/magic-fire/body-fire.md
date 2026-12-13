@@ -1,171 +1,171 @@
-# Огонь на теле: исследование и замысел
+# Fire on the Body: Research and Design
 
-Исследование 2026-11-18, концепты и круг 1. В игру не включено; круг 1 ждёт взгляда пользователя.
+ 2026-11-18 Study, Concepts and Circle 1. Not included in the game;  1 circle awaits the user's eye.
 
-Пользователь по клипу попадания стрелы в человека: «Можем сделать ресерч, как сейчас в играх делают возгорание
-человека. В целом выглядит вроде и нормально, но как будто бы довольно устаревше.»
+User on the video of an arrow hitting a "person: We can make a recerch, as now in games do fire
+human. It looks normal, but it seems to be pretty old.»
 
-## Что сейчас
+## What now
 
-Огонь на теле — эффект оригинала `VOB_MAGICBURN`, общий для стрелы, шаров, бури, пирокинеза и огненного дождя
-([перепись](census.md)). Это цепочка из семи одинаковых излучателей `MFX_MAGICFIRE_HUMANBURN` на костях: корень,
-плечи, кисти, стопы, плюс дым `MFX_MAGICFIRE_HUMANSMOKE`. Каждый даёт 10 частиц в секунду картинки `HUMANBURN.TGA`
-10 см, которые растут впятеро за полсекунды. Свет — пресет `FIRESMALL` на корне.
+Body fire – the effect of the original `VOB_MAGICBURN`, common to arrows, balls, storms, pyrokinesis and fire rain
+([census](census.md)). This is a chain of seven identical `MFX_MAGICFIRE_HUMANBURN` emitters on bones: the root,
+shoulders, hands, feet, plus smoke `MFX_MAGICFIRE_HUMANSMOKE`. Each one gives a 10 of particles per second of the picture `HUMANBURN.TGA`
+10 they grow five times in half a second. Light: Stops `FIRESMALL` at the Root.
 
-Почему выглядит устаревшим:
+Why it looks outdated:
 
-- семь отдельных факелов на суставах, между ними тело не горит;
-- у пламени нет связи с поверхностью: оно висит в точке кости, а не поднимается по одежде;
-- нет стадий: огонь включается сразу весь и так же выключается;
-- тело под огнём не меняется: не темнеет, не тлеет;
-- дыма почти нет, жара и углей нет.
+- seven separate torches on the joints, between them the body does not burn;
+- the flame has no connection to the surface: it hangs at the bone point, rather than rising through clothing;
+- no stages: the fire is turned on all at once and also switched off;
+- the body does not change under fire: it does not darken, does not smolder;
+- there is almost no smoke, no heat and no coals.
 
-## Как это делают в играх
+## Like they do in games
 
-Первичных разборов Red Dead Redemption 2, Baldur's Gate 3, Elden Ring и God of War поиск не дал. Ниже — приёмы
-из разборов и инструментов, по семействам.
+Primary analysis of Red Dead Redemption 2, Baldur's Gate 3, Elden Ring and God of War searched for. Below are the receptions
+from parsing and tools, by family.
 
-| Приём | Как устроен | Сильные и слабые стороны |
+| Reception | How it works | Strengths and weaknesses |
 |---|---|---|
-| Частицы на костях | излучатели в суставах (Gothic, 2002) | дёшево; читается факелами на суставах, в движении рвётся на клубки ([пример жалобы](https://devforum.roblox.com/t/help-with-fire-effects-and-movement/380607)) |
-| Частицы с поверхности тела | языки рождаются в случайных точках анимированной сетки персонажа | пламя повторяет силуэт и позу; нужна плотность и маска зон, иначе ровная «шуба» |
-| Оболочка | копия сетки тела, раздутая по нормалям, с шейдером огня (Divinity: Original Sin 2, [разбор](https://engineered.at/articles/the-divine-fire)); вариант — готовые сетки пламени с запечённой анимацией поверх тела ([инструмент для UE](https://forums.unrealengine.com/t/yung-jie-huang-character-fire-vfx-tool/2693106)) | огонь не скользит и не даёт перерисовки; вблизи и под острым углом видны полигоны, годится для камеры сверху |
-| Симуляция газа | поле огня считается в кадре ([Ignitement](https://unity.com/blog/real-time-fluid-simulation-fire-vfx-ignitement-breakdown)) | живее всего; дорого, для нас лишнее |
+| Particles on bones | joint-radiator (Gothic, 2002) | cheaply; it is read with torches on the joints, in motion it breaks into tangles ([complaint](https://devforum.roblox.com/t/help-with-fire-effects-and-movement/380607)) |
+| Particles from the surface of the body | languages are born at random points in an animated character grid | the flame repeats the silhouette and posture; you need a density and mask of zones, otherwise a flat "coat" |
+| Shell | replica of a body grid, bloated to normal, with a shader of fire (Divinity: Original Sin 2, [analysis](https://engineered.at/articles/the-divine-fire)); option - ready-made grids of flame with baked animation on top of the body ([tool UE](https://forums.unrealengine.com/t/yung-jie-huang-character-fire-vfx-tool/2693106)) | the fire does not slide or redraw; near and at an acute angle, polygons are visible, suitable for a camera from above |
+| Simulation of gas | the field of fire is considered in the frame ([Ignitement](https://unity.com/blog/real-time-fluid-simulation-fire-vfx-ignitement-breakdown)) | lively; dear, we're too busy |
 
-Что ставят поверх любого приёма:
+What's on top of any reception:
 
-- **стадии**: вход, петля, выход (у Divinity это три фазы эффекта);
-- **обугливание**: маска на материале тела темнеет от места удара, край маски тлеет
-  ([разбор шейдера](https://deepspacebanana.github.io/blog/shader/art/unreal%20engine/Flowmapped-Burn-Shader));
-- **дым, угли, марево** отдельными слоями, огонь в дым и пепел в конце;
-- **свет**: пламя освещает самого персонажа и землю и мерцает — без этого огонь выглядит наклейкой.
+- **stage**: input, loop, output (Divinity has three phases of effect);
+- **charring**: mask on body material darkens from the impact site, the edge of the mask smolder
+  ([shader-scanning](https://deepspacebanana.github.io/blog/shader/art/unreal%20engine/Flowmapped-Burn-Shader));
+- **smoke, coals, marsh** separate layers, fire into smoke and ash at the end;
+- **light**: the flame illuminates the character and the ground and flickers - without it, the fire looks like a sticker.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-Оценки по порядку величины, не замеры; источника с числами о горящей одежде в движении поиск не дал.
+Estimates in order of magnitude, not measurements; the source with numbers about burning clothes in motion search did not give.
 
-- Пламя поднимается по одежде снизу вверх и сливается над плечами и головой в один факел: тело работает как
-  фитиль. Отдельных огней на кистях и стопах не бывает.
-- Высота пламени над горящим местом 20–60 см, над плечами — до метра.
-- На бегу пламя сносит назад, огня становится больше: бегущий раздувает его.
-- Дым тёмный, копотный, уходит столбом вверх.
-- Ткань темнеет и тлеет по краям после того, как пламя ушло.
+- The flame rises upwards over the clothes and merges over the shoulders and head into one torch: the body works like a fire
+  wick. There are no separate lights on the hands and feet.
+- The height of the flame above the burning place 20–60 cm, above the shoulders - up to a meter.
+- The fire is thundering back, the fire is growing; the running man inflates it.
+- The smoke is dark, soot, goes up the pole.
+- Fabric darkens and smolders at edges after flames have gone.
 
-## Что умеет движок
+## Engine capabilities
 
-- Излучатели на костях — как сейчас.
-- Рождение частиц на анимированной сетке существа (`Effect::bindAttaches` → `pfx.setMesh(meshEmitter, pose,
-  skin)`, `shpType MESH`). Для наших эффектов не проверено.
-- Наш огонь: атлас языков, яркость, наклон и снос пламени движением (`lean`, `inherit`), угли, марево, дым,
-  мерцающий свет.
-- Нет: маски горения на материале тела существ, распространения от точки удара, стадий эффекта.
+- Bone emitters - as they are now.
+- The birth of particles on an animated creature grid (`Effect::bindAttaches` → `pfx.setMesh(meshEmitter, pose,
+  skin)`, `shpType MESH`). For our effects, untested.
+- Our Fire: Atlas of Languages, Brightness, Inclination and Demolition of Flame by Motion (`lean`, `inherit`), Coal, Haze, Smoke,
+  flashing.
+- No: masks of burning on the material of the body of creatures, propagation from the point of impact, stages of effect.
 
-## Замысел
+## Design intent
 
-Тело горит как фитиль: огонь идёт по поверхности, а не висит на суставах.
+The body burns like a wick: fire goes on the surface, not hanging on the joints.
 
-1. **Пламя с поверхности.** Языки рождаются на сетке тела: мало на ногах, больше на торсе и руках, сливаются над
-   плечами в один факел высотой 60–90 см. Наш атлас и яркость. На бегу пламя сносит назад.
-2. **Дым, угли, жар.** Тёмный столб дыма над головой, редкие угли, марево над факелом.
-3. **Свет.** Мерцающий огонь освещает самого горящего и землю вокруг.
-4. **Стадии.** Вспышка в месте удара, за полсекунды огонь расходится по телу, держится, в конце спадает до
-   тления.
-5. **Обугливание.** Одежда и кожа темнеют от места удара, край тлеет. Самая большая работа в движке: материал
-   существ.
+1. **Flames from the surface.** Languages are born on the grid of the body: little on the legs, more on the torso and hands, merge over the
+   shoulders in one torch height 60–90 cm. Our atlas and brightness. On the run, the flames blow back.
+2. **Smoke, coals, heat.** Dark column of smoke overhead, rare coals, haze over the torch.
+3. **Light.** The fire is burning and the earth is burning.
+4. **Stages.** Flash at the site of impact, for half a second, the fire disperses throughout the body, holds, at the end falls to
+   smoldering.
+5. **Coaling.** Clothing and skin darken from the site of impact, the edge smoldering. The Biggest Work in the Engine: Material
+   creature.
 
-Порядок: шаги 1–3 (контент и малые правки движка), затем 4, шаг 5 — отдельным решением вместе с шарами.
+Order: 1–3 steps (content and small engine edits), then 4, 5 step - a separate solution together with the balls.
 
-## Концепты
+## Concepts
 
-Пользователь, 2026-11-18: «Давай сначала сгенерируем картинки, концепты, к которым будем стремиться. Выберем из
-них наиболее подходящую и потом попробуем реализовать.» Три концепта `image_gen` через Codex, сцена стрелы (ночь,
-рынок), человек в полный рост без ран:
+User, 2026-11-18: "Let's first generate the images, the concepts we're going to aim for. Choose from
+three" `image_gen` concepts via Codex, Arrow Scene (Night,
+market,)full-length man without wounds:
 
-| Вариант | Замысел |
+| Variant | Design intent |
 |---|---|
-| A | фитиль: пламя ползёт по одежде и сходится в рваный факел над плечами, тёмный дым, угли |
-| B | тление: одежда чернеет от груди, низкие язычки по тлеющему краю, искры и густой дым |
-| C | магическая спираль: ленты огня обвивают тело и сходятся в столб над головой |
+| A | wick: flames crawl on clothes and converge into a torch over the shoulders, dark smoke, coals |
+| B | smoldering: clothes blacken from the chest, low tongues on the smoldering edge, sparks and thick smoke |
+| C | magic spiral: ribbons of fire wrap around the body and converge in a pole above the head |
 
-Выбор пользователя: «A, фитиль». Файлы — `.bench/magic-fire/concepts/body-*.png` (вне git, в реестр не занесены).
+User selection: "A, wick".  `.bench/magic-fire/concepts/body-*.png` files (outside git, not registered in the registry).
 
-## Сделано: круг 1
+## Done: circle 1
 
-`body_fire()` в `scripts/content/fire/magic_fire_set.py`. Эффект оригинала `MFX_MAGICFIRE_HUMANBURN` (семь
-излучателей на костях) заменён по имени:
+`body_fire()` in `scripts/content/fire/magic_fire_set.py`. The effect of the original `MFX_MAGICFIRE_HUMANBURN` (seven
+^ Bone Radiators) replaced by name:
 
-| Слой | Эффект | Что это |
+| Layer | The effect | Purpose |
 |---|---|---|
-| Короткие языки | `MFX_MAGICFIRE_HUMANBURN` | рождаются на сетке тела, 24 × 40 см, 30 в секунду на излучатель |
-| Высокие языки | `OWN_BODY_TALL` | тоже на сетке, 34 × 60 см, поднимаются выше и сходятся над плечами |
-| Дым, угли, жар | `OWN_BODY_SMOKE`, `OWN_BODY_EMBERS`, `OWN_BODY_HEAT` | по седьмой доле на каждую из семи костей |
+| Short languages | `MFX_MAGICFIRE_HUMANBURN` | born on the grid of the body, 24 × 40 cm, 30 per second per emitter |
+| High languages | `OWN_BODY_TALL` | also on the grid, 34 × 60 cm, rise higher and converge over the shoulders |
+| Smoke, coals, heat | `OWN_BODY_SMOKE`, `OWN_BODY_EMBERS`, `OWN_BODY_HEAT` | a seventh portion for each of the seven bones |
 
-Стадии заданы ключами выброса: огонь расходится за полсекунды, держится и спадает за последние 0,7 с; всего
-4,3 с, как у оригинала. Игра запускает эффект один раз, не в цикле: без ключей он давал один всплеск.
+Stages are given by the ejection keys: the fire disperses in half a second, holds and falls for the last 0,7 s; everything
+4,3 s, as in the original. The game triggers the effect once, not in a cycle: without the keys, it gave one burst.
 
-Движок:
+Engine:
 
-- свой эффект с формой `MESH` получает сетку и скин тела, как эффекты игры с узлом `=`;
-- точка сетки у своего эффекта берётся мировой: излучатель сидит на кости, и поворот кости разбрасывал языки
-  по комнате;
-- постоянное пламя излучателя, вышедшего из цикла, живёт столько, сколько длятся его ключи выброса (у стрелы
-  ключей нет, она гаснет при ударе, как раньше).
+- its effect with the shape of `MESH` gets a net and skin of the body, as the effects of playing with a node `=`;
+- the grid point at its effect is taken by the world: the emitter sits on the bones, and the turn of the bone scattered tongues
+  room;
+- the constant flame of the emitter, which has left the cycle, lives as long as its ejection keys last the arrow (has an arrow
+  no keys, it goes out on impact, as before).
 
-Клип — `.bench/magic-fire/body-fire.mp4`: оригинал и наше, затем наше в три раза медленнее; таверна, человек
-стоит, вид со спины-сбоку.
+ `.bench/magic-fire/body-fire.mp4`: The original and ours, then ours three times slower; tavern
+standing, back-to-side view.
 
-### Бегущий человек (2026-11-18)
+### The man running (2026-11-18)
 
-Сценарий `scripts/bench/magic-firebolt-run.bench`: крестьянин стоит в 2,5 м перед героем на поле большой фермы, после
-попадания убегает, камера идёт за ним до конца горения.
+ `scripts/bench/magic-firebolt-run.bench` scenario: A peasant stands in 2,5 m in front of a hero on a large farm field, after which he is a farmer
+the camera runs away, the camera follows him until the end of the fire.
 
-На первом дубле пламя отставало от тела: язычки переносились за костью на 0,5–0,6 её пути (`inherit`), и при беге
-5 м/с за спиной висела цепочка отдельных огней, а грудь оставалась голой. Теперь короткие язычки берут 0,92 пути,
-высокие 0,85: огонь держится на теле, старые (верхние) частицы отстают сильнее и пламя слегка сносит назад.
-Спрайты по-прежнему стоят вертикально, наклона самой картинки против движения нет. Пользователь правку ещё не смотрел.
+On the first take, the flame lagged behind the body: the tongues were carried behind the bone on the 0,5–0,6 of its path (`inherit`), and when running
+5 A chain of individual lights hung behind his back, and his chest remained bare. Now short tongues take 0,92 pathway,
+high 0,85: Fire is held on the body, old (upper) particles lag behind more and the flame slightly blows back.
+The sprites are still vertical, there is no tilt of the picture against the movement. The user has not yet seen the edit.
 
-### Не сделано и не решено в круге 1
+### Not done or decided in the circle 1
 
-- Факел одной карточкой над плечами не получился: эффект, поставленный на место дыма оригинала
-  (`MFX_MAGICFIRE_HUMANSMOKE`, один излучатель на корне), гас в дублях меньше чем за секунду, причина не найдена.
-  Дым оригинала оставлен как есть, факел собран из высоких языков.
-- Языки собираются у кистей, стоп, плеч и головы, на спине их мало (причина найдена в круге 2: глубина, см. ниже).
-- Свет — пресет оригинала на корне; обугливания нет.
-- Человек бежит, зверь, ночь, цена при нескольких горящих — не сняты.
+- Torch one card over the shoulders did not work: the effect put in place of the smoke of the original
+  (`MFX_MAGICFIRE_HUMANSMOKE`, one emitter on the root), quenched in doubles in less than a second, the cause is not found.
+  The smoke of the original is left as is, the torch is assembled from high tongues.
+- Tongues are collected at the hands, feet, shoulders and head, on the back of them are few (the reason is found in the circle 2: depth, see below).
+- Light – stops the original at the root; no charring.
+- Man runs, beast, night, price with a few burning - not removed.
 
-## Круг 2 (2026-11-18)
+## Circle 2 (2026-11-18)
 
-Пользователь после клипа с бегущим: «давай доделаем». Что нашлось и что сделано:
+User after clip with running: "Let's finish it". What was found and what was done:
 
-- **Огонь был только ободком по контуру.** В круге 1 казалось, что на спине мало языков. По замеру точки рождаются
-  вокруг тела симметрично; спрайт, рождённый на поверхности, наполовину стоит внутри тела и не проходил проверку
-  глубины, так что видны были только языки за силуэтом. Теперь спрайт своего эффекта, рождённого на сетке, рисуется
-  на 10 см ближе к камере: огонь покрывает грудь и спину с любой стороны.
-- **Ветер сдувал все языки на одну сторону.** Доля ветра у языков была как у факела (0,5); теперь 0,1 у коротких
-  и 0,2 у высоких.
-- **Разброс у рук и ног.** Языки переносятся за телом (корневой костью скина, когда он есть), а не за костью
-  своего излучателя.
-- **Площади треугольников тела** считались в координатах костей, огонь стягивался к суставам; теперь они меряются
-  один раз в первой позе. Заодно исправлены индексы вершин второй и следующих частей сетки.
-- **Свет.** У игры свет горящего — точка радиусом 1 м на поясе, земли почти не достаёт. Своему эффекту на корне
-  (`MFX_MAGICFIRE_HUMANSMOKE`, дым оригинала сохранён) дан свой свет: 4,5 м, тёплый, ключи дальности по стадиям
-  огня с мерцанием, проигрываются один раз и кончаются нулём — свет гаснет вместе с пламенем.
+- **The fire was just a rim along the contour.** In the 1 circle, it seemed there were few languages on the back. By measuring points are born
+  symmetrically; A sprit born on the surface is half-stuck inside the body and has not been tested
+  the depths, so that only the languages behind the silhouette were visible. Now the sprit of its effect, born on the grid, is drawn
+   10 cm closer to the camera: fire covers the chest and back on either side.
+- **The wind blew all the tongues to one side.** The winds of the tongues were like a torch (0,5); now 0,1 is short
+  and 0,2 high.
+- **Hand and foot scatter.** Tongues are carried behind the body (the skin root bone when it is) rather than behind the bone
+  radiator.
+- **Areas of the triangles of the body** they were in the coordinates of the bones, the fire was drawn to the joints; now they're measuring
+  once-in-a-time. At the same time, the indexes of the vertices of the second and next parts of the grid were corrected.
+- **Light.** The game light burning — a point radius 1 m on the belt, the ground almost does not reach. To its effect at the root
+  (`MFX_MAGICFIRE_HUMANSMOKE`, original smoke saved) given its light: 4,5 m, warm, range keys by stages
+  the fire is flashing, played once and ends with zero - the light goes out with the flame.
 
-Сценарии: `scripts/bench/magic-firebolt-run.bench` (бег), `magic-firebolt-stand.bench` (стоит, вид со спины и сбоку).
-Сняты день и ночь на поле большой фермы. Пользователь посмотрел три клипа (бег ночью, бег днём, стоящий) и принял: «Принимаю, дальше» (2026-11-18).
+Scenarios: `scripts/bench/magic-firebolt-run.bench` (run), `magic-firebolt-stand.bench` (stand, back and side view).
+Filmed day and night on a large farm. The user watched three clips running at (night, running during the day, standing) and accepted: I "accept, then continue." (2026-11-18).
 
-Не сделано: наклон самой картинки языка против движения; обугливание; зверь; цена при нескольких горящих;
-герой на рендер-скелете не снят (у него скин свой, путь тот же по коду, глазом не проверен).
+Not done: the tilt of the language itself against the movement; charring; beast; price-per-flight;
+the hero on the render skeleton is not removed (he has his own skin, the same path according to the code, the eye is not checked).
 
-## Приёмка
+## Acceptance
 
-- Клип рядом с оригиналом: человек стоит, человек бежит, зверь; ночь и день; глазом пользователя.
-- На стоп-кадре сбоку пламя закрывает торс и сходится над плечами, отдельных огней на кистях и стопах нет.
-- Цена на Ryzen при пяти горящих в кадре.
+- Clip next to the original: man standing, man running, beast; night; user-eye.
+- On the stop frame on the side, the flame closes the torso and converges over the shoulders, there are no individual lights on the hands and feet.
+- Price for Ryzen with five burning in the frame.
 
-## Не проверено
+## Not checked
 
-- Рождение частиц на сетке тела для своих эффектов и его цена.
-- Сколько секунд игра держит горение и что его снимает.
-- Как эффект ложится на зверей и на скелетов.
-- Приёмы названных игр: первичных источников нет.
+- The birth of particles on the grid of the body for its effects and its price.
+- How many seconds does the game keep burning and what does it take off.
+- How the effect falls on animals and skeletons.
+- The games are not primary sources.

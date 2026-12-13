@@ -1,372 +1,372 @@
-# Журнал решений: Мебель дома: стулья, кровати, шкафы, троны, столы
+# Solutions Journal: Furniture at home: chairs, beds, cabinets, thrones, tables
 
-Ассет `city-furniture`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `city-furniture`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).
 
-**2026-11-02 — preserve: approved** (user). «Принято»
+**2026-11-02 — preserve: approved** (user). "Copy that"
 
-## 2026-11-02, Р1 круг 1 (`r1-set`): REJECT
+## 2026-11-02, RR1 circle 1 (`r1-set`): REJECT
 
-Разбор вердикта по мешам оригинала:
-- **Принято.** Кресло стало викторианским честерфилдом: простёжка и ряды гвоздиков. Пюпитр сузился, хотя у оригинала он шире своей глубины (1,25 × 0,81 м). Ярусы простого буфета вышли одной глубины. Стрельчатая готическая резьба на гребне богатого буфета — лишняя.
-- **Отклонено.** «На цоколе, не на шарах»: на рендерах мешей у комода (`RICH_02`) и богатого буфета (`RICH_01`) видны шары, кадр игры для этого слишком мелкий. «Добавлено железо»: полосы на столах и петли на шкафах нарисованы в текстурах оригинала.
+Discussion of the verdict by the hindrances of the original:
+- **Copy that.** The chair became Victorian Chesterfield: a stitch and rows of carnations. The Pupiter has narrowed, although the original has a wider depth (1,25 × 0,81 m). The buffet lines came out of one depth. Arrowed Gothic carving on the crest of a rich buffet - extra.
+- **Overruled.** "On the plinth, not on the balls": renders of the commode (`RICH_02`) and rich buffet (`RICH_01`) mixes show balls, the frame of the game is too small for this. "Added iron": stripes on tables and loops on cabinets are drawn in the textures of the original.
 
-Кровати и столы в круг 2 не идут. Сиденья и шкафы — заново с правками брифа.
+Beds and tables in the 2 circle do not go. Seats and cabinets - again with the edits of the brief.
 
-## 2026-11-02, Р1 круг 2 (`r1b-set`): REJECT — разбор причины
+## 2026-11-02, RR1 circle 2 (`r1b-set`): REJECT - analysis of the cause
 
-Второй отказ, третий круг подбором не начинается (AGENTS.md). По кропам оригинала (`reviews/r1b-set/order-1/work/`) рецензент прав по главному. Причина — в листе замысла и брифе, не в генераторе:
+Second refusal, third round pickup doesn't start (AGENTS.md). By the crops of the original (`reviews/r1b-set/order-1/work/`) reviewer of rights on the main. The reason is in the plan sheet and the brief, not in the generator:
 
-- **Предметы описаны по кадрам общего плана и по именам, без чтения каждого оригинала вблизи.**
-  - Кресло обито красной кожей целиком, с бляхами на торцах валиков. Круг 2 по моему брифу сделал открытую деревянную раму.
-  - Богатый буфет — дощатые дверцы с длинными железными полосами-петлями, арочные филёнки внизу, скошенные передние углы. Я описал его филёнчатым.
-  - У комода арочная филёнка и ступенчатый цоколь над шарами.
-  - Стойки кровати знати короткие.
-  - Богатый стол на прямых ногах; точёные ноги — моя добавка.
-- **Концепты по семьям смешивают черты:** генератор перенёс полосы-петли с богатого буфета на простой и выровнял пропорции между предметами одного кадра.
-- **Добавки без замысла:** подушки и покрывала на кроватях, полоса на изножье простой кровати, красная подушка табурета знати.
+- **Subjects are described by general plan frames and by names, without reading each original close to the.**
+  - The chair is covered with red skin entirely, with plaques on the ends of the rollers.  2 circle on my brief made an open wooden frame.
+  - Rich buffet - boardwalk doors with long iron strips-hinges, arched fillets at the bottom, beveled front corners. I described it as a phyllus.
+  - The dresser has an arched fillet and a stepped base above the balls.
+  - Bed posts of the nobility are short.
+  - Rich table on straight legs; sorted legs are my supplement.
+- **Concepts on families mix traits:** the generator moved the loop strips from a rich buffet to a simple one and leveled the proportions between the subjects of one frame.
+- **No design additions:** pillows and covers on beds, a strip at the foot of a simple bed, a red pillow of a nobility stool.
 
-План круга 3:
-1. Прочитать каждый оригинал вблизи: рендер меша с его текстурой спереди, сбоку и сверху. Только для себя.
-2. Переписать в листе замысла форму каждого предмета по этому чтению: главная деталь, пропорции числами, где железо, где резьба.
-3. Концепт на один предмет в кадре: вид 3/4 и спереди. Без добавок сверх списка «улучшить».
+Plan of the circle 3:
+1. Read each original up close: rendering a mesh with its texture front, side and top. Just for myself.
+2. Rewrite in the plan sheet the shape of each object according to this reading: the main detail, the proportions by numbers, where the iron, where the carvings are.
+3. Concept for one subject in the frame: the view of 3/4 and front. No additions beyond the list "of improved".
 
-## 2026-11-02, Р1 круг 3 (`r1c-set`): REJECT — признаки сошлись, пропорции нет
+## 2026-11-02, RR1 circle 3 (`r1c-set`): REJECT The signs are converging, there is no proportion
 
-Концепт на предмет по прочитанным формам. Пункты сохранения 2–9 — «да», тон дерева совпал (медиана около 50 на обоих), свойства P1–P5 — «да».
+Concept on the subject according to the read forms.  2–9 save "points are yes, the tree tone is (the same median around 50 on both), the P1–P5 properties "are yes".
 
-Отказ дали:
-- **пропорции генератора** — щиты простой кровати выше оригинала вдвое, верхний ярус богатого буфета низкий, лавка толще;
-- **светлота** — богатое не светлее бедного;
-- **мелкие добавки** — пирамидальное сиденье табурета знати, крупные маски львов на кресле, резьба на боках буфета, фигурный фартук пюпитра.
+Denial was given:
+- **generator-proportion** — shields of a simple bed twice the original, the upper tier of a rich buffet is low, the bench is thicker;
+- **lightness** — rich lighter;
+- **minor** — pyramidal seat of the nobility stool, large masks of lions on the chair, carving on the sides of the buffet, figure apron of the pititer.
 
-Это тот же случай, что у очага 2026-10-31 («Строить по мешу»): размеры и профили генератор не держит. Решение предлагается пользователю: концепты — образец материала и характера, размеры и профили берутся из меша оригинала, тон — из атласа по замерам; приёмка — Р3 в игре.
+This is the same case as the 2026-10-31 ("Build in the Mistch:"the)size and profiles of the generator does not hold the. The solution is offered to the user: concepts are a sample of material and character, sizes and profiles are taken from the original mix, tone from the measurement atlas; reception3 play.
 
-**2026-11-02 — concept: approved** (user). «Да, по мешу»
+**2026-11-02 — concept: approved** (user). "Yeah, in the back"
 
-## 2026-11-02, модели: детализация поднята
+## 2026-11-02, models: detail raised
 
-Первая сборка по мешу вышла почти такой же грубой, как оригинал: табурет 152 треугольника против 65, лавка 68 против 64. Пользователь: «мы сильно уменьшили их полигональность… нужно их сделать более современными. То есть улучшить в качестве».
+The first smack assembly came out almost as rough as the original: the 152 triangle stool vs. 65, the 68 bench vs. the original 64. User: We have "greatly reduced their polygonality ... we need to make them more modern. That is, to improve the quality of".
 
-Что сделано без смены форм и размеров:
-- все жёсткие кромки дерева (5 мм), железа (1,5 мм) и камня (12 мм) скруглены, нормали взвешены по площади граней: большие плоскости ровные, кромки ловят свет;
-- сиденье табурета, щиты кроватей, филёнки и бока шкафов собраны из отдельных досок с зазором;
-- столешницы, карнизы и цоколи — протянутые профили (скругление, выкружка, полочка);
-- заклёпки и гвозди — купола;
-- петли — кованая лента от шарнира к двум завиткам;
-- ручки-кольца на розетках;
-- кожа и ткань вдвое плотнее, на шве тюфяка кант, у полога складки;
-- у кресла завитки ушей — согнутая доска по спирали, верх спинки проседает между ними.
+What is done without changing shapes and sizes:
+- all rigid edges of wood (5 mm), iron (1,5 mm) and stone (12 mm) are rounded, the normals are weighed by the area of the faces: large planes are flat, the edges catch light;
+- stool seat, bed shields, fillet and sides of cabinets are assembled from separate boards with a gap;
+- countertops, cornices and caps - extended profiles (rounding, zippering, shelf);
+- rivets and nails -- domes;
+- the sleeve is a forged ribbon from the hinge to the two curls;
+- rose-ring;
+- skin and fabric twice as dense, on the seam of a balcony kant, at the canopy of the fold;
+- the chair has a curl of ears - a bent board in a spiral, the top of the back sags between them.
 
-Бюджеты подняты в 3–5 раз: табурет 4 тыс., кровать мастера 20 тыс., богатый буфет 22 тыс.
+Budgets raised in 3–5 times: stool 4 thousand, the bed of the master 20 thousand, a rich buffet 22 thousand.
 
-## 2026-11-02, игра, съёмка 1 (`furniture-r1`): три поломки сборки
+## 2026-11-02, game, shooting 1 (`furniture-r1`): three build breakdowns
 
-- **Ткань и кожа не загрузились.** Движок принимает группы `UNDEF METAL STONE WOOD EARTH WATER SNOW`, а у ткани и кожи стояло `CLOTH`. Три кровати, кресло и пюпитр остались оригинальными. Ткань теперь `UNDEF`, как у Gothic.
-- **Нижний ярус богатого буфета сквозной.** Корпус и половина арочных досок были вывернуты. Повторный пересчёт нормалей при экспорте ориентирует деталь по её крайней грани, а после скругления это бывает щепка фаски. Теперь `round_edges` ориентирует каждую деталь по знаку объёма и закрепляет обход.
-- **Дерево серое.** Одна цель цвета на зону дала простому и богатому столу один холодный тусклый тон: тёплость 0,46 против 0,99 у стола оригинала, богатый стол вдвое темнее своего `#684631`. Теперь цель — средний цвет заменяемой текстуры каждого предмета.
+- **The tissue and skin didn't load.** The engine takes `UNDEF METAL STONE WOOD EARTH WATER SNOW` groups, and the tissue and skin stood `CLOTH`. Three beds, a chair and a music room remain original. The fabric is now `UNDEF` like that Gothic.
+- **The bottom tier of a rich buffet through.** The body and half of the arched boards were turned. Recalculation of norms during export orients the detail along its extreme edge, and after rounding it is a chip of chamfer. Now `round_edges` orients each detail by the volume sign and fixes the bypass.
+- **The tree is gray.** One color target per zone gave the simple and rich table one cold dull tone: the warmth of 0,46 vs. 0,99 at the original table, the rich table twice as dark as its own `#684631`. The goal is to create the average color of the texture of each object.
 
-## 2026-11-02, игра, съёмка 2 (`furniture-r2`): все модели в игре, ещё три поломки
+## 2026-11-02,  2 (`furniture-r2`): All models in the game, three more breakdowns
 
-- **Пюпитра нет на месте.** У `BOOK_NW_CITY_CUPBOARD_01` корневой узел повёрнут на 180°. Движок поворачивает смещение корня вместе с узлом (`Skeleton`: `tr.translate(root)`), а замер `hearth_targets.model_parts` прибавлял его как есть. Модель уходила на 1,10 м назад, в стену. Замер исправлен, цели пересчитаны; у сковороды очага поправка всего 7 мм, её принятая цель не тронута.
-- **Сетка тёмных штрихов на столешнице и сиденьях.** Плитка досок рынка — четыре доски с тёмными швами через 10 см, а развёртка наших досок в метрах кладёт эти швы поперёк каждой доски. Для мебели плитки дерева теперь — сплошное волокно (`solid_grain`): внутренности досок без швов, сшитые плавно.
-- **Полог мастера тёмно-серый в полоску** вместо кремового. У ткани теперь свои цели: полог — по полотну паруса оригинала, постель знати — по `OBJ_CITY_BEDEDEL_01`.
+- **Pupitre is not in place.**  `BOOK_NW_CITY_CUPBOARD_01` has a root node turned on 180°. The engine rotates the root displacement along with the node (`Skeleton`: `tr.translate(root)`), and the `hearth_targets.model_parts` measurement added it as is. The model went to 1,10 m back, into the wall. Measurement corrected, targets recalculated; the pan of the focus correction of all 7 mm, its adopted goal is untouched.
+- **Grid of dark strokes on the countertop and seats.** The tiles of the market boards are four boards with dark seams through 10 cm, and the sweep of our boards in meters puts these seams across each board. For furniture, wood tiles are now solid fiber (`solid_grain`): the interiors of the boards without seams, sewn smoothly.
+- **The master's canopy is dark gray in stripes** cream-free. The fabric now has its own goals: canopy - on the canvas of the sail of the original, the bed of the nobility - on the canopy `OBJ_CITY_BEDEDEL_01`.
 
-## 2026-11-02, игра, съёмка 3 (`furniture-r3`): пюпитр на месте, полог светлый
+## 2026-11-02, game, shooting 3 (`furniture-r3`): the music player in place, canopy light
 
-- **Пунктир на столешнице остался**, хотя швов плитки больше нет и в Blender верх чистый. Это ступенчатость: сквозная щель 6 мм между досками при 1280×720 без сглаживания рвётся в точки. Доски теперь стоят встык (зазор 1 мм), их разделяет скруглённая кромка — V-образный шов без сквозной темноты.
-- **Полог в синих полосах.** Холодный свет комнаты ложится на глубокие складки, и в них запеклось затенение. Складки занавесей мельче: 18 мм вместо 35, у подзора 4 мм вместо 7.
+- **The dot on the tabletop remained**, although the tile seams are no longer seamless, Blender top is clean. This is stepwise: the through gap 6 mm between the boards at 1280×720 without smoothing breaks into points. The boards are now stand together (gap 1 mm), they are separated by a rounded edge - a V-shaped seam without through darkness.
+- **Canopy in blue stripes.** The cold light of the room falls on deep folds, and they baked shading. The curtain folds are smaller 18 mm instead 35, under the radar 4 mm instead 7.
 
-## 2026-11-02, игра, съёмка 4 (`furniture-r4`): показ пользователю, два пункта остановлены
+## 2026-11-02, game, shooting 4 (`furniture-r4`): display to the user, two points stopped
 
-Все 13 моделей в игре на своих местах. Два пункта не ушли после двух кругов правок; по правилу третьего круга подбором нет, сначала разбор причины:
-- **пунктир на столешнице и сиденье табурета** — круг 1 (швы плитки) и круг 2 (щели встык) не помогли. В Blender с теми же картами верх чистый. Пунктир идёт в обе стороны и есть только у плоских крупных граней простого дерева. Версии: тень от точечного света с малым разрешением (акне) или касательные карты нормалей на длинных треугольниках после скругления. Проверка — съёмка без карты нормалей и с другим смещением тени.
-- **синие полосы на пологе мастера** — круг 1 (цвет ткани) и круг 2 (мельче складки) оставили синеву в складках. Оригинал белый на свету, наш берёт холодный рассеянный свет комнаты.
+All 13 models in the game in their places. Two points didn't go away after two rounds of editing; no third round selection, first analysis of the cause:
+- **dotted stool-seat** —  1 (tile seams) and 2 (slits together) circle did not help.  Blender with the same cards top clean. The dotted line goes in both directions and is only at flat large faces of a simple tree. Versions: shadow of point light with low resolution (acne) or touch maps of normals on long triangles after rounding. Check - shooting without a map of normals and with another shadow shift.
+- **blue-barrow** —  1 (tissue color) and 2 (smaller than folds) left blue in the folds. Original white in the light, our takes the cold diffused light of the room.
 
-Ещё заметно: раскрытая книга на пюпитре — ровные серые листы без текста; богатые буфеты под свечой светлее и площе оригинала, у которого тёмные пазы нарисованы.
+It is also noticeable: the open book on the music panel is flat gray sheets without text; rich buffets under the candle are lighter and square than the original, whose dark grooves are painted.
 
-## 2026-11-02, пилот генератора 3D
+## 2026-11-02, generator-pilot 3D
 
-Пользователь после съёмки 4: «Почти все, что мы сделали, оказалось хуже, чем оригинал… Нам нужно как-то сменить подход». Кресло — «квадратное», подлокотники «неадекватные». Он предложил локальную модель для генерации; на предложение пилота — «Да, пилот».
+ 4: "Almost everything we did was worse than the original... We need to change the way we did it". The chair "is square,"the armrests "are inadequate". He proposed a local model for generation; to the pilot's suggestion: "Yes, pilot".
 
-Почему код проиграл: мебель собиралась из примитивов, поэтому не было цельных обитых и резных форм. Текстура из плитки с автоматическим запеканием дала ровный шум там, где Gothic рисует свет и износ по форме.
+Why the code lost: furniture was assembled from primitives, so there were no solid upholstered and carved shapes. Texture of tiles with automatic baking gave even noise where Gothic draws light and wear in shape.
 
-Путь пилота: табурет, кресло и богатый буфет.
-1. Болванка нашей модели (габарит по мешу оригинала).
-2. `image_gen` превращает её в фото готовой вещи на белом фоне (`pilot-pics`); пиксели оригинала не подаются.
-3. TRELLIS.2 512 на dev-ubuntu: три окна по 2 минуты, останавливалась только Gemma. Порог памяти 24 ГиБ теперь проверяется после остановки сервисов (выбор пользователя).
-4. `cumesh_clean.py` (CuMesh, MIT) на GPU: сырой меш генератора — рваная двойная оболочка, у кресла 104 тыс. рёбер больше чем двух граней. Дуальный контуринг даёт чистую оболочку, затем прореживание под бюджет.
-5. `gen_prop.py` в Blender: поворот лицом к NPC, габарит оригинала, цвет и рельеф запекаются с плотной оболочки на лёгкую. Запекание `to_glb` не используем: ему нужен `nvdiffrast` с некоммерческой лицензией.
+Pilot's path: stool, chair and rich buffet.
+1. The bar of our model the (size in the way of the original).
+2. `image_gen` turns it into a picture of a finished thing on a white background (`pilot-pics`); original pixels are not available.
+3. TRELLIS.2 512  dev-ubuntu: three windows on 2 minutes, only stopped Gemma.  24 GB memory threshold is now checked after services (stop user selection).
+4. `cumesh_clean.py` (CuMesh, MIT)  GPU: raw mix generator - a torn double shell, the chair 104 thousand ribs more than two faces. Dual contouring gives a clean shell, then thinning under budget.
+5. `gen_prop.py`  Blender: face-to-face with NPC, original size, color and relief baked from a dense shell to a lightweight.  `to_glb` is not used: it needs a `nvdiffrast` with a non-commercial license.
 
-Итог в игре (`gen-r1`): форма у генератора лучше нашей. У кресла цельный бок от завитка через крыло к подлокотнику с бляхой, как у оригинала; у буфета вся конструкция и резьба. Но цвет светлее и оранжевее оригинала, а железо буфета вышло бледным, почти белым: цвет масштабирован к среднему оригинала целиком, без зон.
+The result in the game (`gen-r1`): the shape of the generator is better than ours. The chair has a solid side from the curl through the wing to the armrest with a plaque, like the original; buffet has all the design and carving. But the color is lighter and oranger than the original, and the iron of the buffet came out pale, almost white: the color is scaled to the average of the original entirely, without zones.
 
-## 2026-11-02, кресло от оригинала: варианты A и B
+## 2026-11-02, the original chair: variants A and B
 
-Пользователь спросил, нельзя ли отдать генератору сам оригинальный стул после апскейла; на опыт с двумя вариантами — «Да, оба варианта». Это разовое разрешение на опыт. До него меши и кадры оригинала в генератор не шли (решение 2026-10-23). Результат — производная: только локально, в основной пакет не идёт, а поставка возможна лишь отдельным пакетом мода (GothicMOD).
+The user asked if it is possible to give the generator the original chair after the apscale; experience with two options – "Yes, both options". It's a one-time experience permit. Before him, the interferences and frames of the original did not go to the generator the decision (was not made 2026-10-23). The result is a derivative: only locally, the main package does not go, and delivery is possible only in a separate package of mode (GothicMOD).
 
-- **A.** Рендер оригинального меша в Blender с текстурой, увеличенной ×4 (Real-ESRGAN, `original_view.py --upscale`), сразу в TRELLIS.2.
-- **B.** Тот же рендер в `image_gen` правкой («настоящая фотография именно этого кресла»: те же уши, валики с львиными бляхами, юбки, кожа `#61321F`), затем TRELLIS.2.
+- **A.** Render of the original mix in Blender with texture increased ×4 (Real-ESRGAN, `original_view.py --upscale`) immediately in TRELLIS.2.
+- **B.** Same render in `image_gen` editing ("real photo of this particular chair": same ears, rollers with lion plaques, skirts, `#61321F` skin), then TRELLIS.2.
 
-Итог в игре (`orig-a`, `orig-b`, кадр `throne-1`):
-- **A** повторяет оригинал вместе с его гранями: та же угловатая форма, только сетка плотнее. Направленный свет рендера запёкся в цвет — светлое пятно на ушах.
-- **B** ближе всех к оригиналу по силуэту и цвету и при этом мягкий: уши-валики, подлокотники, обивка. Мелочь (кант, складки) с игровой дистанции не читается.
-- Пилот с нашей болванкой проигрывает обоим: у него другой замысел (завиток вместо ушей), цвет рыжее.
+The result of the game (`orig-a`, `orig-b`, frame `throne-1`):
+- **A** repeats the original along with its faces: the same angular shape, only the grid is denser. The directional light of the render was baked in color - a light spot on the ears.
+- **B** closest to the original in silhouette and color and at the same time soft: ears-turners, armrests, upholstery. Little things (kant, folds) from the game distance are not readable.
+- The pilot with our dummy loses to both: he has a different idea (curl instead of ears), the color is redder.
 
-## 2026-11-02, исследование: Pixal3D
+## 2026-11-02, research: Pixal3D
 
-Пользователь: «Давай еще попробуем вот этот вот Pixie 3D» — `TencentARC/Pixal3D`, SIGGRAPH 2026.
+User: "Let's try this one again Pixie 3D" — `TencentARC/Pixal3D`, SIGGRAPH 2026.
 
-- **Что это.** TRELLIS.2, у которого признаки картинки проецируются в воксели, из которых они видны (pixel-aligned), а не подмешиваются вниманием. Есть режим нескольких видов с известными камерами (`inference_mv.py`, с сентября 2026): кадр 0 — вид спереди с камеры (0, −d, 0), формат `transforms.json` как у Blender/NeRF. Для нас это главное: оригинал можно снять с четырёх сторон точными камерами, и заднюю сторону генератор не выдумывает.
-- **Лицензии.** Код и веса MIT (`NOTICE`), DINOv3 — уже принятая DINOv3 License. Апсемплер признаков NAF (valeoai) — Apache-2.0, NATTEN — MIT. Апстрим тянет RMBG-2.0 (CC BY-NC) и `nvdiffrast` (некоммерческая NVIDIA), а для оценки камеры MoGe-2. Ничего из этого не ставим и не грузим: входы и так RGBA, камера известна, цвет запекает `gen_prop.py`.
-- **Ресурсы.** Веса 46 ГБ на диске (оба режима, fp32), в памяти bf16. Четыре потоковые модели по 1,3 млрд параметров. Апстрим даёт 10–12 ГБ VRAM в режиме low-VRAM. RAM держим под лимитом окна 20 ГиБ: один DINOv3 и один NAF на все четыре стадии вместо четырёх копий.
-- **Как у нас.** Отдельное окружение `.venv-pixal3d` на torch 2.7 / CUDA 12.6 — под него есть готовые колёса NATTEN. Окружение TRELLIS.2 не тронуто. Сборка — `setup-pixal3d.sh`, генерация — `generate_pixal3d.py`; запускает `run-mesh3d.sh --model pixal3d` (`--image` или `--views`) в том же окне с остановкой Gemma.
-- **Ловушки, найденные по коду.** Пакет `pixal3d/__init__` тянет рендереры, `o_voxel/__init__` — `nvdiffrast`: их грузим без `__init__`, как TRELLIS.2 в `adapter.py`. NAF апстрим качает с GitHub при каждом запуске — у нас он из закреплённого коммита с проверкой SHA-256. Рендер для многовидового режима — предмет в кубе 0,85, а не 1: перспектива увеличивает ближнюю сторону, и в полный куб ножки выходят за кадр. Свет — ровный белый, без бликов, иначе свет запекается в цвет (как в варианте A).
-- **Приёмка.** Та же, что у пилота: кресло в игре рядом с оригиналом и вариантами A/B, кадр `throne-1`. Решает глаз пользователя.
+- **Purpose.** TRELLIS.2, in which the signs of the picture are projected into voxels from which they are visible (pixel-aligned), rather than mixed with attention. There are several modes with known cameras (`inference_mv.py`, since September 2026):  0 frame – front view from the camera (0, −d, 0), `transforms.json` format as in the case of the camera Blender/NeRF. For us, this is the main thing: the original can be shot from four sides with accurate cameras, and the generator does not invent the back side.
+- **Licenses.**  MIT (`NOTICE`), DINOv3 already accepted DINOv3 License. Signature-up NAF (valeoai) — Apache-2.0, NATTEN — MIT. Upstream pulls RMBG-2.0 (CC BY-NC) and `nvdiffrast` (non-commercial NVIDIA) and for camera evaluation MoGe-2. None of this is put and not load: the entrances and so RGBA, the camera is known, the color baked `gen_prop.py`.
+- **Resources.** Weights of 46 GB on disk (both modes, fp32), in memory bf16. Four streaming models on 1,3 billion parameters. Upstream gives 10–12 GB VRAM in mode low-VRAM. RAM keep the 20 GiB window limit: one DINOv3 and one NAF for all four stages instead of four copies.
+- **Like us.** Separate `.venv-pixal3d` environment on torch 2.7 / CUDA 12.6 - there are ready-made wheels for it NATTEN.  TRELLIS.2 's surroundings untouched. Assembly - `setup-pixal3d.sh`, generation — `generate_pixal3d.py`; launches `run-mesh3d.sh --model pixal3d` (`--image` or `--views`) in the same stop window Gemma.
+- **Traps found by code.** Package `pixal3d/__init__` pulls renderers `o_voxel/__init__` — `nvdiffrast`: ship them without `__init__`how TRELLIS.2 in `adapter.py`. NAF upstream pumps with GitHub every time it runs — we have it from a fixed commit with verification SHA-256. Render for multi-species mode is an item in the 0,85 cube, not 1: perspective increases the near side, and in the full cube the legs go out of frame. Light is white, without glare, otherwise the light is baked into (color as in variant A).
+- **Acceptance.** Same as the pilot: seat in the game next to the original and A/B variants, frame `throne-1`. Decides the user's eye.
 
-## 2026-11-02, Pixal3D на кресле: итог
+## 2026-11-02, Pixal3D on the chair: the result
 
-Два прогона, кадр `throne-1` рядом с оригиналом, пилотом и вариантами A/B (лист `pixal3d-pairs.jpg` вне git):
+Two runs, a `throne-1` frame next to the original, pilot and A/B variants ( `pixal3d-pairs.jpg` list out git):
 
-- **4 вида оригинала (multi-view).** Повторил оригинал почти дословно: те же грани, плюс щербины на верху спинки и светлое пятно. Точные виды с четырёх сторон дают копию низкополигональной формы, а не мягкое кресло. Хуже оригинала.
-- **Картинка B (один вид).** Мягкое кресло с ушами и валиками, силуэт оригинала. По виду вровень с TRELLIS.2 по той же картинке, края чуть чище. 169 с на 3090, пик VRAM 16,4 ГБ.
-- **Вывод.** Генератору нужна картинка готовой вещи, а не точная геометрия оригинала: форму даёт `image_gen`, генератор её поднимает. Pixal3D годится как замена TRELLIS.2 в том же месте конвейера, но не лучше заметно.
+- **4 original (multi-view).** Repeated the original almost verbatim: the same facets, plus the sherbines on the top of the back and a bright spot. Precise views on four sides give a copy of a low-poly shape, not a soft chair. Worse than the original.
+- **Image B (one kind).** Soft chair with ears and rollers, silhouette of the original. Looking like level-s TRELLIS.2 in the same picture, the edges are a little cleaner. 169 c on 3090, peak VRAM 16,4 GB.
+- **Conclusion.** The generator needs a picture of the finished thing, not the exact geometry of the original: the shape gives `image_gen`, the generator raises it. Pixal3D it is suitable as a replacement for TRELLIS.2 in the same place of the pipeline, but not better markedly.
 
-Что поправлено по дороге:
-- `safetensors` 0.7.0: многовидовые чекпойнты хранят комплексные частоты RoPE (`C64`), 0.6.2 их не читает.
-- Каждая потоковая модель освобождается после своей стадии: режим low-VRAM возвращал все четыре в RAM, и прогон упирался в 20 ГиБ окна (OOM при декодере). После правки 12,9 → 5,6 ГиБ.
-- `run-mesh3d.sh`: пустой аргумент пропадал при передаче через ssh, и режим одной картинки читался как многовидовой. Теперь передаётся слово `image` или `views`.
-- `cumesh_clean.py`: перед ориентацией граней чинит non-manifold рёбра (CUDA error 700 на многовидовом кресле).
-- Выход Pixal3D — +Y вверх, а не +Z, как у TRELLIS.2: `gen_prop.py` получил `"up": "y"`. Один вид строится в кадре камеры картинки: кадр сверху наклонил кресло на −18° и повернул на −30°. Угол нашли как самый тесный bbox, `gen_prop.py` получил `tilt_deg`. Симметрия по X=0 у повёрнутой модели давала промахи запекания (чёрные пятна): у вариантов Pixal3D она выключена.
+What's been fixed on the road:
+- `safetensors` 0.7.0: multi-species checkpoints store complex RoPE (`C64`), 0.6.2 does not read them.
+- Each streaming model is released after its stage: the low-VRAM mode returned all four to RAM, and the run rested on the 20 GB window (OOM at the decoder). After editing 12,9 → 5,6 GiB.
+- `run-mesh3d.sh`: the empty argument disappeared when transmitted via ssh, and the single image mode reads as multi-species. Now the word `image` is passed on or `views`.
+- `cumesh_clean.py`: before the orientation of the faces, fixes the non-manifold ribs (CUDA error 700 on a multi-species chair).
+-  Pixal3D — +Y up, not +Z, as in TRELLIS.2: `gen_prop.py` received a higher output `"up": "y"`. One view is built in the frame of the camera picture: the frame from above tilted the chair on −18° and turned on the camera −30°. Angle found as tightest bbox, `gen_prop.py` received `tilt_deg`. Symmetry X=0 the rotated model gave baking misses (black spots): the options Pixal3D it's off.
 
-## 2026-11-03, весь набор по пути B
+## 2026-11-03, whole-pack B
 
-Пользователь на вопрос, переводить ли весь набор на путь «оригинал → `image_gen` → генератор»: «Да, весь набор». Разрешение то же, что у опыта с креслом: производная, только локально, поставка — лишь пакетом мода.
+Users asked whether to transfer the entire set to the path "original → `image_gen` → generator:"Yes, "the whole set". The resolution is the same as the experience with the chair: derivative, only locally, delivery - only a package of fashion.
 
-1. **Рендер оригиналов.** Все 12 предметов (кресло — готовое `throne-b`) сняты в Cycles с текстурами ×4 (`original_view.py --upscale`), вид 3/4 спереди чуть сверху. Буфеты, пюпитр и кресло смотрят на +Y Blender, их снимали с той стороны.
-2. **`image_gen`.** Три треда Codex, по два варианта на предмет, правкой рендера. Промпт — шаблон кресла B: «настоящая фотография именно этого предмета», части и их число по рендеру, цвет — медиана родной текстуры hex, запреты по антиархетипам (подушки, покрывала, точёные ножки, лишняя резьба). Все 24 картинки держат форму оригинала. Выбрано по одной.
-3. **TRELLIS.2 512**, два зерна на картинку, одним окном. Первое окно упало на 9-й генерации из 24: процесс держал 20,4 ГиБ с первого предмета и дошёл до лимита 20 ГиБ (exit 137). В пакетный режим `generate_trellis.py` добавлен `malloc_trim` после загрузки и после каждого предмета; второе окно — 16 из 16, пик 19,1 ГиБ. `run-mesh3d.sh --batch` теперь принимает `--model trellis2 --images-dir`.
-4. **Зерно и поворот — на глаз** по четырём видам сырого меша. Тройная крестовина табурета знати и три ноги простого табурета — как у оригинала. Полог кровати мастера стоит у того же конца, что в оригинале (+X glTF).
-5. **Цвет.** Альбедо масштабируется к среднему оригинала по площади всех его текстур (по OBJ), а не к одной текстуре: у кровати мастера туда входит светлый полог.
-6. **Игра, съёмка `orig-set` → `orig-set-2`**, тот же сценарий `city-furniture.bench` рядом с `working-8` без мебели (оригинал). Первая съёмка показала три поломки:
-   - **табуреты рассыпались на осколки.** Сырой меш простого табурета — с глубокими трещинами из картинки, его чистая оболочка CuMesh открыта (7,5 тыс. открытых рёбер, 323 куска), и прореживание до 2 тыс. вершин её порвало. Простой табурет взят со второго зерна (1 тыс. открытых рёбер), оба табурета — сетка 256 вместо 512 и прореживание в Blender (Decimate) вместо CuMesh;
-   - **полог кровати мастера у изножья.** Поворот −90° ставил полог к +X glTF, а нужно к −X: загрузчик отражает X не так, как я считал. Поворот +90°;
-   - **железо буфетов бледно-голубое.** Генератор рисует железо светло-серым (на богатом буфете 2,3 яркости дерева), а один масштаб к среднему оригинала это сохраняет. `furniture_gen.py models` теперь затемняет ненасыщенную часть альбедо до доли яркости дерева из `gen.json` (`"iron": 0.6`, на глаз по оригиналу: его железо темнее дерева и почти не видно); картинка генератора остаётся в `albedo-generator.png`.
-   - Повторная сборка не попала во вторую съёмку: `building_set.py compose` отказывается перезаписывать набор, а цепочка шла дальше. Набор для съёмки — `furniture-orig-set-city-2`.
+1. **Rendering the originals.** All 12 items (seat – finished `throne-b`) shot in Cycles with textures ×4 (`original_view.py --upscale`), the view of 3/4 at the front just above. Buffets, a music chair and a chair look at +Y Blender, they were shot from the other side.
+2. **`image_gen`.** Three threads Codex, two options per subject, editing the render. Prompt – B chair template: "real photo of this particular object", parts and their number on the render, color – median of the native texture of hex, prohibitions on antiarchetypes (pillows, covers, sharpened legs, excess carvings). All 24 images are shaped like the original. Selected one by one.
+3. **TRELLIS.2 512**, two grains per picture, one window. The first window fell on 9 generation from 24: the process held 20,4 GB from the first object and reached the 20 GiB (exit 137).  `generate_trellis.py` packet mode added `malloc_trim` after download and after each item; second window: 16 from 16, peak 19,1 GiB. `run-mesh3d.sh --batch` now accepts `--model trellis2 --images-dir`.
+4. **Grain and turn - in the eye** four-squash. Triple cross stool of the nobility and three legs of a simple stool - like the original. The canopy of the master’s bed is at the same end as in the original (+X glTF).
+5. **Colour.** Albedo scales to the average of the original in the area of all its textures (OBJ), and not to one texture: the master’s bed there is a light canopy.
+6. **Play, shoot `orig-set` → `orig-set-2`**, same `city-furniture.bench` scenario next to `working-8` without furniture (original). The first shot showed three breakdowns:
+   - **stools crumbled into pieces.** A raw bag of a simple stool - with deep cracks from the picture, its clean shell CuMesh is open (7,5 thousand open ribs, 323 piece), and thinning to 2 thousand peaks it tore. A simple stool is taken from the second grain (1 thousands of open)ribs, both stools - a net 256 instead 512 and thinning in Blender (Decimate) instead CuMesh;
+   - **bed-canopy foot-master.** The −90° turn put the canopy to +X glTF, and you need to −X: the bootloader reflects X not as I thought. Turn +90°;
+   - **ferro-iron.** The generator draws the iron in light gray (on a rich 2,3 buffet of wood brightness), and one scale to the middle of the original it retains. `furniture_gen.py models` now darkens the unsaturated part of the albedo to a fraction of the brightness of the tree from `gen.json` (`"iron": 0.6`, on the eye from the original: its iron is darker than wood and almost invisible); the generator picture remains in `albedo-generator.png`.
+   - Re-assembly didn’t make it to the second shoot: `building_set.py compose` refuses to overwrite the set, and the chain went on. Set for shooting — `furniture-orig-set-city-2`.
 
-Итог второй съёмки: все 13 предметов на местах и того же замысла, что оригинал; формы цельные и объёмные, без граней. Что заметно:
-- полог кровати мастера в холодном свете комнаты — серо-голубые полосы, у оригинала белое полотно (та же беда, что у пилота из кода);
-- железо богатых буфетов темнее, но в свете свечи ещё отдаёт голубым;
-- страницы книги на пюпитре рыжее оригинала.
+The result of the second shot: all 13 subjects in the field and the same design as the original; shapes whole and voluminous, without facets. What's noticeable:
+- canopy of the master's bed in the cold light of the room - gray-blue stripes, the original has a white canvas the (same trouble as the pilot from the code);
+- the iron of rich buffets is darker, but in the light of the candle it still gives off blue;
+- book pages on the Peupitre of the Original.
 
-## 2026-11-03, три недочёта: цвет по зонам (`orig-set-3`)
+## 2026-11-03, three flaws: color by zone (`orig-set-3`)
 
-Пользователь: «Исправь три недочёта». `furniture_gen.py pack` теперь красит зоны после общего масштаба (`grade`, карты в `build/game`): зона из `gen.json` получает свой цвет оригинала, контраст, долю рельефа и заливку промахов запекания. Затемнение железа долей дерева убрано.
-- **Железо** (`iron`: ненасыщенная часть альбедо) — тёмно-серое `[0.02, 0.019, 0.018]` линейно. Петли буфетов в игре тёмные, как у оригинала. Принято мной по кадру.
-- **Страницы книги** (`light`: яркая часть) — средний цвет `MODIBOOKLET01`, холодный светло-серый. Как у оригинала.
-- **Полог** — средний цвет паруса `NW_SHIP_SAIL_02`, контраст 0,5, рельеф 0,4, чёрные промахи внутри островов залиты соседями. Альбедо стало кремовым, но в игре голубые пятна остались. Причина не цвет, а геометрия: тонкая ткань генератора после чистки и прореживания — рваные острые грани, и грани, отвёрнутые от тёплой лампы, получают только холодный рассеянный свет комнаты. У оригинала полог — ровные плоскости. Это второй круг по пологу в этом наборе (и та же беда у пилота из кода), поэтому третий круг подбором не начат.
+User: "Fix three shortcomings". `furniture_gen.py pack` now paints zones after the general scale (`grade`, maps in `build/game`): the zone from `gen.json` gets its original color, contrast, relief fraction and baking misses pouring. Iron dimming of the tree's lobes removed.
+- **Iron** (`iron`: unsaturated portion of albedo) - dark gray `[0.02, 0.019, 0.018]` linear. The buffet loops in the game are dark like the original. I'm taking a shot.
+- **Pages of the book** (`light`: bright part) – medium color `MODIBOOKLET01`, cold light gray. Like the original.
+- **Canopy** —  `NW_SHIP_SAIL_02` average sail color, 0,5 contrast, 0,4 relief, black misses inside islands flooded by neighbors. Albedo became cream, but in the game the blue spots remained. The reason is not color, but geometry: the thin fabric of the generator after cleaning and thinning - ragged sharp edges, and the faces turned away from the warm lamp, receive only cold diffuse light of the room. The original canopy has flat planes. This is the second round in this set (and the same trouble for the pilot from the code), so the third round of the rebound is not started.
 
-Варианты для полога (решает пользователь):
-1. Гибрид: рама кровати от генератора, полог — своя ткань в Blender по картинке `image_gen`: тонкие полотна с плавными складками, как у оригинала, но объёмнее.
-2. Сгладить нормали ткани по крупной форме: дёшево, голубизна уйдёт частично, рваный край останется.
+Canopy options (decided by the user):
+1. Hybrid: bed frame from the generator, canopy - its own fabric in Blender according to the `image_gen` picture: thin canvases with smooth folds, like the original, but larger.
+2. To smooth out the normal tissue in a large form: cheap, blue will go away partially, the torn edge will remain.
 
-## 2026-11-03, полог мастера — своя ткань (`orig-set-4`)
+## 2026-11-03, canopy master - his own fabric (`orig-set-4`)
 
-Пользователь выбрал «Своя ткань в Blender». Почему синело, по коду движка: в доме ambient — это `scene.ambient` плюс небо по нормали (`shader/lighting/ambient_light.frag`, `skyIrradiance`), а тёплая лампа светит только на обращённые к ней грани. Рваные грани ткани генератора смотрят во все стороны, и отвёрнутые от лампы получали один холодный свет неба. Блик неба здесь ни при чём: при шероховатости 0,85 его вес 0 (`materialSpecularWeight`).
+The user chose "His fabric in the Blender". Why is blue, according to the engine code: in the house ambient is `scene.ambient` plus the sky according to normal (`shader/lighting/ambient_light.frag`, `skyIrradiance`), and a warm lamp shines only on the faces facing it. The torn facets of the generator's fabric look in all directions, and those turned away from the lamp received one cold light of the sky. The glare of the sky has nothing to do with it: with the roughness of 0,85, its weight 0 (`materialSpecularWeight`).
 
-Что сделано — гибрид:
-- **От генератора** остались кровать, изножье и изголовье. Его ткань, верх стоек и обрывки у изголовья вырезаны коробками (`gen_prop.py`, `"own".cut`, в метрах glTF; одна коробка берёт треугольник и по любой вершине — длинные осколки).
-- **Своё** (`blender/canopy.py`) — по мешу оригинала, числами:
-  - стойки у изголовья 16 × 15 см до 2,11 м и обвязка поверх;
-  - крыша с провисом 1 см и скруглённым краем;
-  - подзор спереди, провис к середине (у оригинала 1,95 → 1,89 м);
-  - задник до 0,30 м — у оригинала 0,63, ниже он прячет рваную спину изголовья генератора;
-  - боковые занавеси от передних углов к подхвату на стойке на 0,76 м — край проходит точки оригинала (-0,40; 1,62) и (-0,70; 1,20);
-  - хвосты до пола и тканые подхваты.
+What's done is a hybrid:
+- **From the generator** left the bed, foot and headboard. Its fabric, top of the pillars and scraps at the headboard are carved with boxes (`gen_prop.py`, `"own".cut`, in metres glTF; one box takes a triangle and on any top long fragments).
+- **My own** (`blender/canopy.py`) — by the original, by numbers:
+  - struts at the headboard 16 × 15 cm to 2,11 m and strapping over;
+  - roof with sagging 1 cm and rounded edge;
+  - front-facing, sagging to the middle (in the original 1,95 → 1,89 m);
+  - the back up to 0,30 m - the original 0,63, below it hides the torn back of the headboard of the generator;
+  - side curtains from the front corners to the pickup on the rack at 0,76 m - the edge passes the points of the original (-0,40; 1,62) and (-0,70; 1,20);
+  - floor-tails and woven pickups.
 
-  Складки мелкие: наклон вне сборок до ~17°, поэтому занавесь стоит к лампе одним полотном, как плоскости оригинала. Ткань двухслойная, по 3 мм.
-- **Запекание в один атлас.** Свои части — из своих копий с шейдерами:
-  - цвет льна — `NW_SHIP_SAIL_02`, у пола темнее, со своим AO складок;
-  - рельеф — нити и мягкая мятость;
-  - маски `cloth` и `band`, по ним `pack` задаёт цвет зон.
+  Foldings are small: tilt outside the assemblies to ~17°, so the curtain stands to the lamp with one canvas, like the plane of the original. Twin-layer fabric, 3 mm.
+- **Baking in one atlas.** Their parts are from their copies with shaders:
+  - flax color - `NW_SHIP_SAIL_02`, the floor is darker, with its AO folds;
+  - relief - threads and soft pulp;
+  -  `cloth` and `band` masks, which give `pack` the color of the zones.
 
-  Остальное масштабируется тем же множителем, с которым кровать принята (`"scale"`), иначе другая доля ткани в атласе сдвинула бы цвет дерева.
-- **Итог:** 16,2 тыс. треугольников при бюджете 20 тыс.
+  The rest is scaled by the same multiplier with which the bed is accepted (`"scale"`), otherwise another fraction of the fabric in the satin would shift the color of the tree.
+- **Outcome:** 16,2 thousands of triangles with a budget of 20 thousand.
 
-Игра, съёмка `orig-set-4` рядом с оригиналом и `orig-set-3`: синих пятен нет ни под лампой, ни на холодной стороне. Сторона, отвёрнутая от лампы, ровно-серая, как правая занавесь оригинала.
+Game, `orig-set-4` next to original and `orig-set-3`: no blue spots under lamp or on cold side. The side facing the lamp is flat gray like the right curtain of the original.
 
-Осталось, не тронуто:
-- на тюфяке на холодной стороне светлые голубоватые пятна. Они от генератора и были и в `orig-set-3`;
-- ромб на тюфяке у изножья — сквозная дыра в тонкой двухслойной оболочке генератора. Её края не открыты, поэтому заливка дыр её не берёт. В Blender она чёрная, потому что там видны изнанки. В игре изнанки отсекаются, и в съёмке ромба не видно.
+It's left, not touched:
+- on the cold side of the mattress, bright bluish spots. They're from the generator and they were in `orig-set-3`;
+- rhombus on a mattress at the foot - a through hole in a thin two-layer shell of the generator. Its edges are not open, so filling holes does not take it. In Blender, it's black because you can see the insides. In the game, the insides are cut off, and in the shooting of the diamond is not visible.
 
-Попутно `furniture_gen.py models` запускает Blender с `--python-exit-code 1`: ошибка скрипта раньше молча оставляла старую сборку.
+ `furniture_gen.py models` launches Blender with `--python-exit-code 1`: Script error used to silently leave old build.
 
-Пользователь по кадрам `orig-set-4` (оригинал | ткань генератора | своя ткань): «Accepted». Полог мастера принят.
+User by HR `orig-set-4` (original | fabric generator | own fabric): "Accepted". Master's canopy accepted.
 
-## 2026-11-03, тюфяк мастера — своя ткань (`orig-set-6`), пилот
+## 2026-11-03, master's mattress - his own fabric (`orig-set-6`), pilot
 
-Пользователь: ткань тюфяка «выглядит как недоработанная модель», оригинал выигрышнее. Исследование и способ — `mattress-fabric.md`. Пилот на кровати мастера («Yes, pilot on the master's bed»).
+User: fabric mattress "looks like an unfinished model", the original is more profitable. Research and method — `mattress-fabric.md`. Pilot on the Master's Bed ("Yes, pilot on the Master's Bed master's bed").
 
-**Модель.** `canopy.py` `mattress()`: мягкий тюфяк между изголовьем и изножьем, x −1,135…0,995, ±0,49 м, от 0,28 до 0,53 м.
-- Верх выпуклый, края скруглены, 10 неглубоких вмятин простёжки, неровная набивка.
-- Развёртка простынёй, как у оригинала: поперёк бок — верх — бок, вдоль — длина.
-- Тюфяк генератора вырезан. Вырез начинается от x −1,10: изголовье генератора толще, чем я мерил (до −1,125), и первая съёмка `orig-set-5` срезала его переднюю половину.
+**Model.** `canopy.py` `mattress()`: a soft mattress between the head and the foot x −1,135…0,995, ±0,49 m  0,28 to 0,53 m.
+- Top convex, edges rounded, 10 shallow dents of sniffle, uneven padding.
+- The sweep with a sheet, like the original: sideways - top - side, along - length.
+- Generator's tuffel cut out. The cut-off starts from x −1,10: the generator headboard is thicker than I measured (up to −1,125), and the first `orig-set-5` shot cut off its front half.
 
-**Текстура.** Правка `image_gen` по виду ×4 `OBJ_CITY_BEDEDEL_01`; из двух вариантов взят первый — его кайма ближе к узору оригинала.
-- Раскладка та же: каймы у концов на тех же местах. Плетение толстой нити настоящее, нарисованного света нет.
-- Цвет — средний оригинала. Множитель вышел около 1: правка и так держала цвет оригинала.
-- Рельеф и шероховатость — `edit_texture.py` (наклон 6°, рельеф мельче 6 мм).
-- Перенос крупных пятен цвета от оригинала здесь не взят: он вернул бы нарисованные складки и пятнистый узор оригинала.
-- Квадрат 2048: писатель DDS ломал цепочку мипов на 1024 × 2048.
+**Texture.** Editing `image_gen` in appearance ×4 `OBJ_CITY_BEDEDEL_01`; of the two variants taken the first - its edge closer to the pattern of the original.
+- The same layout: the edges at the ends in the same places. Weaving a thick thread is real, there is no painted light.
+- Color is the middle of the original. The multiplier came out around 1: the edit and so kept the color of the original.
+- Relief and roughness - `edit_texture.py` (tilt 6°, relief smaller than 6 mm).
+- The transfer of large spots of color from the original is not taken here: it would return the painted folds and spotted pattern of the original.
+-  2048: DDS writer breaks chain of mips 1024 × 2048.
 
-**Сборка.** У тюфяка свой материал в glb `OWN_FURN_BED_MASTER_TICK` — в общий атлас (2,6 мм на пиксель) плетение не влезло бы.
-- `gen_prop.py`: `own.materials` откладывает такие части до запекания и печёт им только AO на их развёртку.
-- `furniture_gen.py pack`: `own_maps()` собирает карты из `<item>/tick/`.
-- Итог — 19,8 тыс. треугольников при бюджете 20 тыс.
+**Build.** The mattress has its material in glb `OWN_FURN_BED_MASTER_TICK` - in the general atlas (2,6 mm per pixel), the weaving would not fit into the general atlas.
+- `gen_prop.py`: `own.materials` lays such parts before baking and bakes them only AO for their deployment.
+- `furniture_gen.py pack`: `own_maps()` collects cards `<item>/tick/`.
+- The result is 19,8 thousand triangles with a budget of 20 thousand.
 
-**Игра**, рядом с оригиналом и `orig-set-4`:
-- тюфяк читается тканью с плетением, без пятен «камуфляжа» и рыжины;
-- кайма видна у изножья;
-- средний цвет под лампой близок к оригиналу (линейно R 0,077 против 0,087), на холодной стороне чуть темнее.
+**Game**, near the original and `orig-set-4`:
+- the mattress is read with fabric with weaving, without spots of "camouflage" and redheads;
+- border visible at the foot;
+- the middle color under the lamp is close to the original (linear R 0,077 vs. 0,087), slightly darker on the cold side.
 
-## 2026-11-03, тюфяк мастера — покрывало симуляцией ткани (`orig-set-7`), второй круг
+## 2026-11-03, mattress - a cloth simulation covering (`orig-set-7`), second circle
 
-Пользователь про пилот `orig-set-6`: оригинал выглядел лучше, потому что видны складки. Причина и способ —
-`mattress-fabric.md`, «Покрывало».
+ `orig-set-6` pilot: Original looks better because folds are visible. Cause and method —
+`mattress-fabric.md`, "Covering".
 
-**Сделано.**
-- `blender/coverlet_sim.py` — первая симуляция ткани в проекте. Шерстяное покрывало (клетка 1,5 см, 13 тыс. вершин)
-  падает на тюфяк: опоры — тюфяк, царги и спинки; самостолкновения включены; 90 кадров, 13 минут на Mac.
-- Лёгкая сетка — то же покрывало, сокращённое до 4 200 треугольников с развёрткой простынёй. Складки полной симуляции
-  запечены на неё в нормали и AO.
-- `furniture_gen.py` `own_maps()`: AO складок темнит цвет в ложбинах (0,6), неровность тона ±6 %, плетение ложится
-  поверх нормалей складок.
-- В Blender покрывало лежит как настоящее: свисает с боков складками, сверху смято.
+**Done.**
+- `blender/coverlet_sim.py` — first tissue simulation in the project. Wool cover (1,5 cm, 13 thousand vertices)
+  falls on the mattress: supports - mattress, tsargas and backs; self-collision included; 90 staff, 13 minutes per Mac.
+- Light grid is the same blanket shortened to 4 200 triangles with a sweep sheet. Full simulation folds
+  baked on it in normal and AO.
+- `furniture_gen.py` `own_maps()`: AO folds darken the color in the hollows (0,6), irregularity of tone ±6 %, weaving falls
+  flat-flagging.
+- In Blender, the blanket lies like a real one: hangs from the sides with folds, crumpled from above.
 
-**Игра.** С обычных ракурсов покрывало почти не отличается от тугого тюфяка. Складки едва читаются.
+**Game.** From the usual angles, the veil is almost no different from a tight mattress. The folds barely read.
 
-**Почему** — замер крупной неровности тона на верхе тюфяка: логарифм яркости, пятна от 3 см, без кайм.
+**Why** — measurement of large irregularity of tone on the top of the mattress: logarithm of brightness, spots from 3 cm, without border.
 
-| | ст. откл. | p95−p5 |
+| | post-office. | p95−p5 |
 |---|---|---|
-| оригинал `OBJ_CITY_BEDEDEL_01` | 0,39 | 1,30 (перепад яркости ×3,7) |
-| наша ткань до складок | 0,12 | 0,35 |
-| покрывало со складками | 0,12 | 0,40 (×1,5) |
+| original `OBJ_CITY_BEDEDEL_01` | 0,39 | 1,30 (brightness ×3,7) |
+| our fabric to the folds | 0,12 | 0,35 |
+| fold-cover | 0,12 | 0,40 (×1,5) |
 
-- AO складок слабый: среднее 0,94, 5-й процентиль 0,75. Толстая шерсть легла пологими складками.
-- В доме свет почти весь рассеянный, поэтому пологие складки геометрии дают малый перепад.
-- Оригинал рисует тень складок с перепадом ×3,7 независимо от света.
+- AO weak fold: average 0,94, 5 percentile 0,75. The thick coat fell into gentle folds.
+- In the house, the light is almost all scattered, so the gentle folds of geometry give a small difference.
+- The original draws the shadow of folds with a difference of ×3,7 regardless of light.
 
-Это второй круг по тюфяку. Третий подбором не начат; варианты вынесены пользователю.
+This is the second round of the mattress. Third rebound not started; variants given to the user.
 
-## 2026-11-03, кровать мастера — шерсть покрывала и лён полога (`orig-set-8`)
+## 2026-11-03, master's bed - wool cover and canopy linen (`orig-set-8`)
 
-Пользователь про `orig-set-7`: «складки получились хорошими». Но ткань покрывала «как будто мешок холщовый», а шторы
-«слишком идеальные, однотонные, не выглядят как ткань». Исследование — `mattress-fabric.md`, «Шерсть покрывала и лён
-полога».
+User on `orig-set-7`: "The folds turned out good". But the fabric covered "as if a canvas bag", and the curtains
+"too perfect, monotonous, do not look like fabric". Study - `mattress-fabric.md`, "Wool of the veil and linen
+canopy».
 
-**Сделано.**
-- `scripts/content/mesh3d/wool_cloth.py`: покрывало — валяная шерсть. Корзинное плетение снято размытием 4,5 мм.
-  Сверху — ворс в четыре стороны, меланж, пятна плотности, катышки, слабая саржа. Каймы с меандром сохранены.
-  Прежняя текстура лежит в `tick/canvas/`.
+**Done.**
+- `scripts/content/mesh3d/wool_cloth.py`: blanket wool. Basket weaving removed with 4,5 mm.
+  On top - a pile in four directions, melange, spots of density, reels, weak sarge. Meandered borderlines retained.
+  The old texture lies in `tick/canvas/`.
 - `canopy.py`:
-  - `ruffle()` — складки разной ширины и глубины вместо ровной синусоиды; наклон не круче прежнего;
-  - лён в атласе: нить основы и утка, слабы, полосы отбелки, заломы хранения через 31 и 37 см, подрубка 2,2 см со
-    строчкой, следы рук у подхвата, пыль сверху, два оттенка льна. Атлас кровати 4096.
-- `furniture_gen.py` `grade()`: ключ зоны `hue` сохраняет оттенки зоны и сводит к цели только среднее.
+  - `ruffle()` — folds of different widths and depths instead of flat sinusoids; leaning;
+  - flax in the atlas: thread base and duck, weak, bleach strips, storage halls through 31 and 37 cm, cutting 2,2 cm with
+    with a line, hand marks at the pickup, dust on top, two shades of linen. Atlas of the bed 4096.
+- `furniture_gen.py` `grade()`: the `hue` zone key retains the shades of the zone and reduces only the average to the goal.
 
-**Игра.** Задняя панель читается льном: видна нить, заломы, неровный тон. Покрывало мягче, сетки мешковины нет.
-Передняя штора с обычного ракурса почти та же: нить мельче пикселя экрана, а ровный тёплый тон даёт свет лампы. У
-оригинала штора читается нарисованными бликами косых складок.
+**Game.** The back panel is read in linen: you can see the thread, cracks, uneven tone. The cover is softer, there is no bag netting.
+The front curtain from the usual angle is almost the same: the thread is smaller than the pixel of the screen, and a smooth warm tone gives the lamp light. U
+the original curtain is read by the painted glare of oblique folds.
 
-## 2026-11-03, кровать мастера — шторы симуляцией ткани (`orig-set-9`)
+## 2026-11-03, master's bed - curtains by a simulation of fabric (`orig-set-9`)
 
-Пользователь выбрал «Simulate the curtains» после `orig-set-8`: там передняя штора с обычного ракурса оставалась ровной.
+The user chose "Simulate the curtains"after `orig-set-8`: there the front curtain remained flat from the usual angle.
 
-**Сделано.**
-- `blender/curtain_sim.py`: льняное полотно 1,25 × 2,10 м висит у кровати. За первые 45 кадров его верх
-  закрепляется 10 складками на перекладине (1,01 м). Косая линия полотна (1,36 м от перекладины у стойки, 1,65 м у
-  переднего края) стягивается в подхват. Дальше ткань ложится сама: 120 кадров, около 20 минут на сторону на Mac.
-  Закрепы ведёт shape key. Препятствия — стойка, перекладина, царга, изголовье, пол.
-- `canopy.py` `hung()`: в игру идёт каждый 4-й ряд и 3-й столбец сетки симуляции. Запекание берёт полную сетку
-  (`build(own, source=True)`), её мелкие складки уходят в нормали и AO. Развёртка и подрубка — по плоскому полотну,
-  поэтому лён у подхвата не растягивается. Кодовые `curtain()` и `tail()` остаются для конфигов без `"curtains"`.
-- Кровать — 18 361 треугольник из 20 000.
+**Done.**
+- `blender/curtain_sim.py`: linen cloth 1,25 × 2,10 m hangs by the bed. For the first 45 frames, the top
+  is fixed by 10 folds on the crossbar (1,01 m). Oblique line of the canvas (1,36 m from the crossbar at the rack, 1,65 m y
+  front edge) is pulled into the pickup. Next, the fabric lies on its own: 120 frames, about 20 minutes on the side on the side Mac.
+  The locks lead shape key. Obstacles - stand, crossbar, tsarga, headboard, floor.
+- `canopy.py` `hung()`: each 4 row and 3 grid column of the simulation are in play. Baking takes a full net
+  (`build(own, source=True)`), the small creases are normal and AO. The slew and the sleeve are on a flat sheet,
+  so the flax in the pickup doesn't stretch.  `curtain()` and `tail()` codes remain for configs without any `"curtains"`.
+- Bed - 18 361 triangle from the 20 000.
 
-**Игра.** Шторы читаются тканью: складки на перекладине, светлые и тёмные косые складки к подхвату, каскад под ним.
-Синих пятен нет. Ждёт глаза пользователя.
+**Game.** Curtains are read by fabric: folds on the crossbar, light and dark oblique folds to the pickup, a cascade under it.
+No blue spots. Waiting for the user's eyes.
 
-Пользователь, 2026-11-03: «Accept» — кровать мастера в `orig-set-9` принята: полог с шторами симуляцией, лён,
-покрывало из шерсти симуляцией. Следующие по тому же рецепту — простая кровать и кровать знати.
+User, 2026-11-03: "Accept" - Master's bed in `orig-set-9` accepted: canopy with curtains simulation, linen,
+wool-cover. Next on the same recipe – a simple bed and a bed of nobles.
 
-## 2026-11-03, простая кровать и кровать знати — постель по рецепту мастера (`orig-set-10`)
+## 2026-11-03, simple bed and bed of the nobility - a bed according to the master's recipe (`orig-set-10`)
 
-Пользователь: «Beds next». Способ — `mattress-fabric.md`, «Простая кровать и кровать знати».
+User: "Beds next".  `mattress-fabric.md`, "A Simple Bed and Bed of Nobility".
 
-**Сделано.**
-- *Знать.* Тюфяк генератора вырезан. Шерстяное покрывало мастера симуляцией легло на стёганый тюфяк и свешивается
-  через борта. 4 000 треугольников, кровать 7 999 из 10 000.
-- *Простая.* Соломенный мешок из мешковины `hessian_cloth.py`: шаг нити 3,6 мм, три заплаты на местах оригинала.
-  Лёг симуляцией на комковатое ядро, 3 000 треугольников.
-- У обеих цвет дерева держит прежний множитель (`scale`).
+**Done.**
+- *Know.* Generator's tuffel cut out. The woolen cover of the master by simulation lay on the quilted mattress and hangs
+  sideways. 4 000 triangles, a 7 999 bed from 10 000.
+- *Simple.* Straw bag of `hessian_cloth.py` bag: stride step 3,6 mm, three patches in the original seats.
+  Laying simulation on a clumpy core, 3 000 triangles.
+- Both have the same color of the tree as the previous multiplier (`scale`).
 
-**Игра.** «Камуфляж» генератора ушёл с обеих кроватей.
-- Покрывало знати читается как у мастера: шерсть, зелёные каймы у концов, свес через борт.
-- Мешок простой кровати — смятая оливково-бурая ткань. Плетение и заплаты с обычного ракурса не видны: нить мельче
-  пикселя. У оригинала рубчик нарисован втрое крупнее, около 1 см, и заплата видна.
+**Game.** "The" generator's camouflage left both beds.
+- The cover of the nobility reads like a master: wool, green border at the ends, overhang overboard.
+- Simple bed bag - crumpled olive-brown fabric. Weave and patches from the usual angle are not visible: the thread is smaller
+  pixel. The original scar is drawn three times larger, about 1 cm, and the patch is visible.
 
-## 2026-11-03, простая кровать — мешок «крупнее, как у оригинала» (`orig-set-11`…`13`)
+## 2026-11-03, A simple bed is a bag "larger than the original" (`orig-set-11`…`13`)
 
-Пользователь выбрал «Coarser, like original» после `orig-set-10`.
+The user selected "Coarser, like original"after the `orig-set-10`.
 
-- **`orig-set-11`.** Рубчик 9 мм поверх основы 4,5 мм, контрастные заплаты. В игре кадр не изменился.
-- **Разбор.** Текстура дошла до игры: DDS и мипы целы, UV целы, материал свой. В Blender рубчик и заплаты видны.
-  Причин две.
-  - *Мип.* Пиксель экрана на стенде — около 5,7 мм кровати. Текстура 1,1 мм на тексель берётся с мипа 2, и рубчик
-    9 мм занимает 1,6 пикселя. У оригинала рубчик около 13 мм на текстуре 4,5 мм на тексель, мип 0 — около
-    3 пикселей.
-  - *Контраст* (логарифм яркости). У оригинала: мелкое, до 3 см, — ст. откл. 0,58; крупное — 0,40. У нас — 0,22 и
-    0,15, в 2,6 раза меньше. В тусклой комнате читается только такой перепад. Тот же урок, что с покрывалом мастера
+- **`orig-set-11`.** Cube 9 mm over the base 4,5 mm, contrast patches. The game's frame hasn't changed.
+- **Discussion.** Texture reached the game: DDS and mips intact, UV intact, material. In Blender, the scar and patches are visible.
+  There are two reasons.
+  - *Mik.* The screen pixel in the test environment - about 5,7 mm bed. Texture 1,1 mm per texel is taken from the mipa 2, and the scar
+    9 mm takes up the 1,6 pixel. The original scar is about 13 mm on the texture of 4,5 mm per Texel, the mip 0 is about
+    3 pixel.
+  - *Contrast* (logarithm). The original: small, to 3 cm, - art. 0,58; major — 0,40. We have 0,22 and
+    0,15,  2,6 times less. In a dull room, only such a change is read. Same lesson as the master's cover
     (×3,7).
-- **`orig-set-12`.** Рубчик 15 мм; заплаты перенесены на верх и бок к комнате. В игре почти без изменений: контраст
-  прежний.
-- **`orig-set-13`.** `hessian_cloth.py` `match_contrast()` сводит мелкий и крупный контраст к замеру оригинала: ×2,48
-  крупное, ×2,64 мелкое; оттенок и среднее прежние. В игре мешок наконец с фактурой: неровный тон, тёмные пятна,
-  рубчик. Заплаты едва видны.
+- **`orig-set-12`.** Cutting-off 15 mm; the patches are moved up and down to the room. The game is almost unchanged: contrast
+  former.
+- **`orig-set-13`.** `hessian_cloth.py` `match_contrast()` reduces small and large contrast to the measurement of the original: ×2,48
+  large, ×2,64 shallow; shade and meanness of the former. In the game, the bag finally with texture: uneven tone, dark spots,
+  slack. The patches are barely visible.
 
-Это третий круг по мешку. Дальше подбором не иду; итог показан пользователю.
+It's the third lap in the bag. I'm not going any further; the result is shown to the user.
 
-## 2026-11-03, простая кровать — набитый мешок вместо свободного полотна (`orig-set-14`)
+## 2026-11-03, A simple bed is a stuffed bag instead of a free cloth (`orig-set-14`)
 
-Пользователь про `orig-set-13`: «слишком большие, не очень правдоподобные мятины на одеяле». Причина — способ: на
-соломенное ядро падало свободное полотно с запасом ширины (`coverlet_sim.py`), и лишняя ткань собиралась в острые
-заломы. Соломенный мешок туго набит: ткань натянута на солому, есть бугры и продавленная ямка, крупных складок нет.
+ `orig-set-13`"user: too big, not very believable mints on the blanket". Reason is way
+the straw core fell a loose cloth with a margin of width (`coverlet_sim.py`), and the excess tissue gathered into sharp
+clutter. Straw bag tightly stuffed: fabric stretched on straw, there are bumps and a crushed hole, no large folds.
 
-Мешок теперь — сама набитая форма `canopy.mattress(lumps=0.018, crown=0.025, r=0.08)`, без симуляции. Свободное
-полотно лежит в `sack/sim-loose`. Фактура та же, что в `orig-set-13`. В игре мятин нет: мешок мягкий, комковатый,
-близок к оригиналу.
+The bag is now the stuffed form of `canopy.mattress(lumps=0.018, crown=0.025, r=0.08)` itself, without simulation. Free
+squirt `sack/sim-loose`. Same texture as in `orig-set-13`. No mints in the game: the bag is soft, clumpy,
+near-original.
 
-Пользователь, 2026-11-03: «Accept» — простая кровать и кровать знати в `orig-set-14` приняты. Все три кровати набора
-сделаны по одному рецепту: своя ткань в отдельном материале, контраст по замеру оригинала.
+User, 2026-11-03: "Accept" - simple bed and bed of nobility in `orig-set-14` adopted. All three beds set
+made according to one recipe: its own fabric in a separate material, contrast in the measurement of the original.
 
-## 2026-11-04, форма от Hunyuan3D-Omni
+## 2026-11-04, form Hunyuan3D-Omni
 
-Пилот [Hunyuan3D против TRELLIS.2](../../2026-11-ai-3d-pipeline/hunyuan-pilot.md) на тех же 12 картинках маршрута B. Omni получал картинку и облако точек меша оригинала (подложка, решение 2026-10-22). По листу форм пользователь: «Omni is better».
+The pilot of [Hunyuan3D against TRELLIS.2](../../2026-11-ai-3d-pipeline/hunyuan-pilot.md) on the same 12 images of the route B. Omni received a picture and a cloud of points of the original (mesh substrate, solution 2026-10-22). The user form: "Omni is better".
 
-Лицензия Tencent Hunyuan 3D Omni Community: права не действуют в ЕС, Великобритании и Южной Корее (5c), выход нельзя брать для обучения других моделей (5b), на выход Tencent прав не заявляет (6d). На вопрос, что делать с лицензией, пользователь: «Accept, put it in».
+ Tencent Hunyuan 3D Omni Community license: rights do not apply in the EU United Kingdom and South Korea (5c), exit cannot be taken to train other models (5b), Tencent does not claim the right to exit (6d). When asked what to do with the license, the user says: "Accept, put it in".
 
-Что из этого следует:
-- форма предмета — Omni по точкам оригинала, цвет — принятый цвет TRELLIS.2 этого предмета, перенесённый на новую форму ([заметка](../../2026-11-ai-3d-pipeline/omni-colour.md)). Свои части (полог, постель, шторы), зоны и поворот из `gen.json` остаются;
-- набор и так поставляется только пакетом мода (производная оригинала). В пакет с формами Omni кладутся `License.txt` и `Notice.txt` Omni и строка о территории;
-- меши Omni в git не идут, как и весь выход генераторов; формы Omni не идут в обучение наших сетей.
+What does this mean:
+- the form of the object is Omni according to the points of the original, the color is the adopted color TRELLIS.2 of this object, transferred to the new form ([note](../../2026-11-ai-3d-pipeline/omni-colour.md)). Their parts (canopy, bed, curtains), zones and turn from `gen.json` remain;
+- the set and so supplied only by the mod package (derivative of the original).  Omni forms packed with `License.txt` and `Notice.txt` Omni and a line about the territory;
+-  Omni interferences in git do not go, as does the entire output of generators;  Omni forms are not being trained on our networks.
 
-## 2026-11-04, набор с формами Omni в игре (`omni-set-2`)
+## 2026-11-04,  Omni form kit in the game (`omni-set-2`)
 
-`omni-set-1` (цвет с ближайшей вершины TRELLIS) потерял оковку богатого буфета и стола: TRELLIS строит полосы объёмом над
-дверцей, Omni — дверцу ровной, и ближайшие вершины полосу не находили. В `omni-set-2` цвет берётся лучом вдоль нормали
-Omni ([заметка](../../2026-11-ai-3d-pipeline/omni-colour.md)), оковка вернулась. По парам с `orig-set-14` с тех же камер:
-столешница простого стола у Omni ровная, без тёмных рваных пятен TRELLIS; кровать, полка, конторка и богатый стол —
-наравне; заклёпок на сиденье богатого табурета нет, у формы Omni нет их объёма.
+`omni-set-1` (the color from the nearest top of TRELLIS) has lost the shading of a rich buffet and table: TRELLIS builds stripes of volume above the top of the table
+ Omni is a straight door, and the nearest vertices of the strip were not found. In `omni-set-2`, color is taken along the normal line
+Omni ([note](../../2026-11-ai-3d-pipeline/omni-colour.md)), crooked. Couples with `orig-set-14` from the same cameras:
+the tabletop of a simple table at Omni is flat, without dark torn spots TRELLIS; bed, shelf, office and rich table —
+flatly; there are no rivets on the seat of a rich stool, the Omni form does not have their volume.
 
-Пользователь, 2026-11-04: «Да, Omni» — набор с формами Omni принят вместо `orig-set-14`. Наборы
-`furniture-omni-set-2` и `furniture-omni-set-2-city` лежат в `content-staging`, в рабочий контент пока не включены.
+User, 2026-11-04: "Yes, Omni" - the Omni form set is accepted instead `orig-set-14`. Sets
+`furniture-omni-set-2`  `furniture-omni-set-2-city` is in `content-staging` and not yet included in the working content.
 
-Пользователь, 2026-11-04: «Да, включай». На Mac включён `working-11` — состав `working-10` и `furniture-omni-set-2`.
+User, 2026-11-04: "Yes, turn on".  Mac includes `working-11`, the composition of `working-10` and `furniture-omni-set-2`.

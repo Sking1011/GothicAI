@@ -1,74 +1,74 @@
-# Стебель и колос вблизи
+# Stem and spike near
 
-Продолжение [ржи стеблями](stalk.md). Замечания пользователя 2026-11-20, после включения полей в рабочий контент:
+Continuation [stem](stalk.md).  2026-11-20 user comments after including fields in work content:
 
-- стебли «все изгибаются пополам, как будто бы они все поломанные», идёт ломаная линия;
-- колос «вдали выглядит неплохо, а вблизи не похоже»; нужны «прогрессивное улучшение и деградация» по дальности.
+- the stems "all bend in half as if they were all broken," there is a broken line;
+- the "squirrel looks good in the distance, but not close"; we need "progressive improvement and degradation" in range.
 
-## Как на деле
+## How is it
 
-Рожь к жатве:
-- соломина 1,2–1,5 м, жёсткая и почти прямая. Под ветром и при полегании она наклоняется целиком от корня, а не гнётся посередине;
-- изгиб — у шейки под колосом: зрелый колос никнет дугой на последних 20–30 см;
-- колос 8–15 см, веретено из двух рядов колосков «ёлочкой», шириной около сантиметра; от каждого колоска вверх и в стороны идёт ость 2–5 см, вместе они дают метёлку шире самого колоса.
+Rye to harvest:
+- straw 1,2–1,5 m, hard and almost straight. Under the wind and when lying down, it leans entirely from the root, and does not bend in the middle;
+- bending - at the neck under the spike: the mature spike will slit an arc on the last 20–30 cm;
+- kolos 8–15 cm, spindle of two rows of spikelets "herringbone", about a centimeter wide; from each spikele up and side goes the value of 2–5 cm, together they give a broom wider than the spikele itself.
 
-Источников с числами не искал: это общие сведения о растении, принимается вид на глаз.
+Sources with numbers not looking for: this is general information about the plant, taken by the eye.
 
-## Что было в движке
+## What was in the engine
 
-- Стебель — полоса до четырёх прямых звеньев с узлами на 0; 0,45; 0,86; 0,90; 1 высоты. Наклон звена растёт вдоль стебля (`a + b·t`), поэтому в узле 0,45 стебель ломался тем сильнее, чем сильнее ветер или полегание (в полёглом пятне, по моему расчёту, около 20°).
-- Провисание колоса набиралось от 0,78 высоты и почти всё приходилось на узел 0,86.
-- Колос — гладкая полоска 1,5 см, сходящаяся в остриё, одного тона, на любой дальности.
-- Число звеньев задаёт дальность ячейки: 4 до 8 м, 3 до 12 м, 2 до 24 м, дальше одно. Больше четырёх система не держит (индексы, упаковка, тест границ).
+- The stem is a strip of up to four straight links with nodes on 0; 0,45; 0,86; 0,90; 1 height. The slope of the link grows along the stem (`a + b·t`), so in the 0,45 node the stem broke more strongly the stronger the wind or receding (in a sloping spot, according to my calculations, about 20°).
+- The sagging spike was dialed from 0,78 height and almost everything was on the node 0,86.
+- Coloss - smooth strip 1,5 cm, converging in a point, one tone, at any distance.
+- The number of links defines the range of the cell: 4 to 8 m 3 to 12 m, 2 to 24 m, one more. The system does not hold more than (four indices, packaging, border test).
 
-## Способ
+## Approach
 
-В пределах тех же четырёх звеньев и 16 байт травинки, только шейдерами.
+Within the same four links and 16 bytes of grass, only shaders.
 
-1. **Соломина — жёсткий стержень.** У стебля вида «колос» наклон один по всей длине — тот, что у травинки в середине; ветер и полегание наклоняют его целиком. Узел середины стебля больше не нужен.
-2. **Шейка.** Освободившийся узел ушёл наверх: узлы на 0; 0,78; 0,86; верх колоса; 1. Провисание набирается от 0,70 высоты до вершины и делится на три звена — дуга вместо одного излома. На трёх звеньях узлы 0,84 и 0,92.
-3. **Колос карточкой вблизи.** Ближе 3 м колос — карточка шириной до 3,6 см, в пикселе которой нарисованы зёрна ёлочкой и ости (`grassEarCard` в `grass_ear.glsl`); пустое место карточки отбрасывается. Ости идут от каждого второго колоска под 12°, верхние — почти вдоль колоса и дают метёлку. Толщина ости не меньше 0,4 пикселя, чтобы на 2–3 м они не слипались и не мерцали.
-4. **Переход.** От 3 до 6 м карточка плавно сужается до прежней полоски 1,5 см, узел верха колоса съезжает с 0,985 к 0,93, а отбрасывание сходит на нет: силуэт перетекает, а не переключается. Дальше 6 м колос тот же, что был.
+1. **Straw is a hard rod.** The stalk of the species "colos" slope is one along the entire length - the one that the blade of grass in the middle; the wind and the padding tilt it all over. The middle of the stem no longer needed.
+2. **Shea.** The freed knot went up: the knots on 0; 0,78; 0,86; pole-top; 1. The sagging is dialed from 0,70 height to the top and divided into three links - an arc instead of one fracture. On three links of the nodes 0,84 and 0,92.
+3. **A kool with a card near.** Closer to 3 m spike - card width up to 3,6 cm, in the pixel of which the grains are drawn with a Christmas tree and sleeves (`grassEarCard` in the pixel `grass_ear.glsl`); card-empty. The ossies go from every second spikele under 12°, the upper ones - almost along the spike and give a broomstick. The thickness of the beam is not less than 0,4 pixel, so that at 2–3 m they do not stick together and do not flicker.
+4. **Transition.** From 3 to 6 m, the card smoothly narrows to the previous 1,5 cm strip, the node of the top of the spike moves from 0,985 to 0,93, and the discard comes to naught: the silhouette flows over, not switches. Next steps 6 I'm the same as the one I was.
 
-Чего способ не делает: листьев на стебле, объёма колоса (он плоская карточка поперёк взгляда), теней от стеблей.
+What the method does not: leaves on the stem, the volume of the spike (it is a flat card across the look), shadows from the stems.
 
-## Приёмка
+## Acceptance
 
-- Пара «было | стало» с одной машины с камер [`crop-onar-ear.bench`](../../../scripts/bench/crop-onar-ear.bench): стена ржи с 1,3 м (и вырез в полный размер), с 3 м, сверху с 2 м; кадр с 6 м — за пределом карточки; клип порыва с 3 м: движение принимается по клипу, а не по кадру.
-- На кадрах нет излома посередине стебля; вблизи колос читается колосом; на 6 м вид не хуже прежнего.
-- `gothic-grass-test` проходит: тест границ отсечения повторяет новые узлы и ширины.
-- Цена: проход `Grass` на лугу и на поле Онара одним общим замером после слияния. В шейдере пикселя травы появился `discard`, он действует и на луг.
+- The pair "was | became" with one machine with [`crop-onar-ear.bench`](../../../scripts/bench/crop-onar-ear.bench) cameras: a wall of rye with 1,3 m (and a cutout in full size), with 3 m, top with 2 m;  6 m - outside the card; clip of a gust with 3 m: the movement is taken by the clip, not by the frame.
+- There's no fracture in the middle of the stem on the footage; near-collar horn-readable;  6 m is no worse than the previous.
+- `gothic-grass-test` passes: the cut-off boundary test repeats new nodes and widths.
+- Price: `Grass` pass into the meadow and on the Onar field by one common measurement after the merger. In the shader of the pixel of the grass appeared `discard`, it acts on the meadow.
 
-## Что вышло (2026-11-20)
+## Outcome (2026-11-20)
 
-Съёмка на Mac (Metal), три прогона по минуте: «было» игрой из `main`, два «стало». После первого под каждым колосом был виден лишний клин — карточка расширялась уже на шейке; шейка оставлена шириной соломины, рисунок зёрен смягчён. Кадры вне git: `.bench-out/ear-before/`, `.bench-out/ear-after-2/` (`pair-native.jpg`, `pair-close-1|close-3|over-2.jpg`, `gust-close.mp4`).
+Shooting on Mac (Metal), three runs per minute: "was" a game from `main`, two "became". After the first one, an extra wedge was visible under each spike - the card expanded already on the neck; neck left with straw width, pattern of grains softened. Footage off git: `.bench-out/ear-before/`, `.bench-out/ear-after-2/` (`pair-native.jpg`, `pair-close-1|close-3|over-2.jpg`, `gust-close.mp4`).
 
-На кадрах второго прогона: стебли прямые, излома нет; вблизи у колоса видны зёрна и ости; сверху с 2 м поле читается колосьями, а не осколками; с 6 м вид прежний.
+On the frames of the second run: stems straight, no fracture; near the spike, see the grain and the spines; from above with 2 m the field is read by ears, not by splinters;  6 m view.
 
-Не сделано: кадры на Ryzen с трассировкой; цена; переход 3–6 м в движении камеры не снят (клип стоит на месте). Вид пользователь ещё не принимал.
+Not done: footage on Ryzen with trace; price;  3–6 m transition in camera motion not (removed clip standing still). The user has not yet received the.
 
-## Цена (2026-11-20)
+## Cost (2026-11-20)
 
-Один общий замер после слияния #1691 на Ryzen (сборка `main` `834a93356`, `OPENGOTHIC_GPU_PASSES=1`): поле Онара и луг. По одному прогону на строку, шум не снят.
+One total measurement after merger #1691 on Ryzen (assembly `main` `834a93356`, `OPENGOTHIC_GPU_PASSES=1`): Onar field and grassland. One run per line, no noise is removed.
 
-**Поле Онара**, `perf-content.sh crop-field-11 crop-field-15 crops-onar`. Прошёл только первый прогон A (`crop-field-11`, стебли шага С1); на первом прогоне B стенд остановил игру («≤2 FPS два интервала»), пара не снята.
+**Field Onara**, `perf-content.sh crop-field-11 crop-field-15 crops-onar`. Only the first run A (`crop-field-11`, stems of step C has passed1); on the first run of B, the test bench stopped the game ("≤2 FPS two intervals"), the pair is not removed.
 
-| Проход `Grass`, мс | среднее | вид 1 | вид 2 | вид 3 | вид 4 |
+|  `Grass` passage, ms | mean | look 1 | look 2 | look 3 | look 4 |
 |---|---:|---:|---:|---:|---:|
-| `crop-field-11`, до правки колоса (замер С3) | 0,218 | 0,073 | 0,096 | 0,194 | 0,548 |
-| `crop-field-11`, после | 0,261 | 0,088 | 0,124 | 0,240 | 0,623 |
+| `crop-field-11`, before the spike (measuring C3) | 0,218 | 0,073 | 0,096 | 0,194 | 0,548 |
+| `crop-field-11`, after | 0,261 | 0,088 | 0,124 | 0,240 | 0,623 |
 
-Все проходы GPU: 4,34 → 4,38 мс. Колос с карточкой и отбрасыванием пикселей стоит около +0,04 мс на этом поле (+20 % прохода травы).
+All passes GPU: 4,34 → 4,38 ms. A kernel with a card and pixel drop is about +0,04 ms on this field (+20 % of grass pass).
 
-**Луг**, `perf.sh meadow`, 2560 × 1440, контент `crop-field-15`: отбрасывание пикселей в `grass.frag` касается и травы луга.
+**Lug**, `perf.sh meadow`, 2560 × 1440,  `crop-field-15` content: `grass.frag` pixel discarding also affects grassland.
 
-| Проход `Grass`, мс | вид 1 | вид 2 | вид 3 | вид 4 | вид 5 |
+|  `Grass` passage, ms | look 1 | look 2 | look 3 | look 4 | look 5 |
 |---|---:|---:|---:|---:|---:|
-| опорный замер плана травы | 0,557 | 0,556 | 0,491 | 0,419 | 0,384 |
-| после правки колоса | 0,668 | 0,605 | 0,383 | 0,421 | 0,365 |
+| grass-plane | 0,557 | 0,556 | 0,491 | 0,419 | 0,384 |
+| post-shoulder | 0,668 | 0,605 | 0,383 | 0,421 | 0,365 |
 
-Предел луга 1,38 мс выдержан с запасом вдвое. Виды 1 и 2 выросли на 0,05–0,11 мс, виды 3 и 5 упали: по одному прогону это не отличить от шума стенда.
+The limit of the meadow 1,38 ms is aged with a reserve of twice.  1 and 2 grew by 0,05–0,11 ms, 3 and 5 species fell: one run is not different from the noise of the test bench.
 
-**Сбой стенда.** Тот же сбой был на первом замере С3. Разбор в отдельной сессии (PR #1697): по её выводу причина — свёрнутое окно стенда под Xwayland (долг #1686), а не слой посевов; я этот вывод не перепроверял. Пара A/B для `crop-field-15` под новым кодом не снята.
+**Failure of the test bench.** The same failure occurred on the first measurement of C3. Analysis in a separate session (PR #1697): the reason for this is the folded window of the test bench under Xwayland (debt #1686) not the crop layer; I didn't check that conclusion.  A/B pair for `crop-field-15` under the new code is not removed.
 
-Отчёты: `.bench/perf-content-20261120T201028Z-10970/` и `.bench/perf-20261120T204023Z-40793/`, на хранилище — `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261120T201028Z-10970/`.
+Reports: `.bench/perf-content-20261120T201028Z-10970/` and `.bench/perf-20261120T204023Z-40793/`, in storage — `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261120T201028Z-10970/`.

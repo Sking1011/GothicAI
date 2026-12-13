@@ -1,314 +1,313 @@
-# «Пустой остров»: план шага 8
+# "Empty Island: a"plan of action 8
 
-План шага 8. Пользователь 2026-11-13 сказал начинать с 8.1; 8.1–8.7 сделаны 2026-11-14 (кадры 8.5 пользователь принял), все четыре решения приняты; итог приёмки шага 8 — ниже, в разделе «Приёмка шага 8». Шаг 8 [разделения движка на слои](../2026-11-10-engine-layers/README.md#порядок-работы): собрать и запустить программу на одной платформе, без слоя Готики. Исследование — 2026-11-13, `main` `b89d19b2e`.
+Plan of step 8. User 2026-11-13 said to start with 8.1; 8.1–8.7  2026-11-14 (8.5 frames taken), all four decisions taken; the result of taking the step 8 - below, in the section "Acceptance of the step 8".  8 [layering](../2026-11-10-engine-layers/README.md#workflow) step: assemble and run the program on one platform, without the Gothic layer. Study — 2026-11-13, `main` `b89d19b2e`.
 
-## Коротко
+## Summary
 
-- **Цель.** Программа `engine-island` собирается из платформы и своего маленького кода. Она открывает окно и рисует остров в наших форматах. По острову ходит и прыгает капсула героя на Jolt, камера идёт за ней. Работают солнце, точечные огни и подгрузка кусков земли. Программа запускается на машине, где нет ни установки Готики, ни её базы.
-- **Готовность по коду высокая.** Капсула с шагами по ступеням и пределом уклона уже есть в платформе (`CollisionWorld::VirtualCharacter`). `WorldView` строится по одним границам, без `World`. `Resources` не требует базы, `DynamicWorld` работает без хозяина. Недостаёт окна с циклом кадра, заглушек служб и источника контента без базы.
-- **Главный пробел — сборка.** Все слои собираются в одну статическую библиотеку `OpenGothic` по общему шаблону файлов. Поэтому включения считает перепись, а ссылки на символы при компоновке не проверяет никто. Остров должен компоноваться с библиотекой, в которой есть только платформа: тогда линкер сам показывает, чего ей не хватает.
-- **Работы — 7 задач**, примерно 2–4 дня работы исполнителей, если очередь Ryzen свободна.
+- **Goal.**  `engine-island` is built from a platform and its own small code. She opens the window and paints the island in our formats. The hero's capsule on Jolt walks and jumps around the island, the camera follows it. The sun, spot lights and loading pieces of earth work. The program runs on a machine where there is no Gothic installation or its base.
+- **Code readiness high.** Capsule with steps and slope limit is already in the platform (`CollisionWorld::VirtualCharacter`). `WorldView` it is built on one border, without `World`. `Resources` no base, `DynamicWorld` works without a host. Lacking frame loop windows, service plugs, and content source without a database.
+- **The main gap is the assembly.** All layers are assembled into a single `OpenGothic` static library using a common file template. Therefore, inclusions are considered by the census, and references to symbols during the layout are not checked by anyone. The island must be connected to a library that has only a platform, and the linker shows what it lacks.
+- **Jobs - 7 tasks**, approximately 2–4 of the day of work of the performers if the Ryzen queue is free.
 
-## Как это решают другие
+## How other projects solve this
 
-- **OpenMW** доказывает независимость от Morrowind [шаблоном игры](https://openmw.readthedocs.io/en/stable/reference/modding/openmw-game-template.html) — пустым островом без её ассетов. Ловушка описана в [заметке шага 0](../2026-11-10-engine-layers/README.md#как-это-решают-другие): демо падало, когда файлы Morrowind убирали с машины. Поэтому приёмка — запуск без оригинала, а не чтение кода.
-- **Unreal** делит движок на модули, у каждого — объявленный список зависимостей. Инструмент сборки даёт модулю пути включения только объявленных зависимостей, поэтому лишнее включение просто не компилируется. Ловушка — запасные лазейки вроде разрешённых круговых зависимостей: они копятся, и граница размывается.
-- **Godot** отделяет серверы (рендер, физика) от дерева сцены. Сервер принимает простые дескрипторы и данные, а об узлах сцены не знает. Наш аналог — `WorldView` и `DynamicWorld`, которые получают меши, огни и тела, а не `World` и `Npc`.
-- **Лакос**, «Large-Scale C++ Software Design» (1996), предлагает «выравнивание по уровням». Физические зависимости проверяются при компоновке, и каждый уровень собирают и тестируют только с уровнями ниже. Перепись включений — приближение; доказательство — компоновка.
+- **OpenMW**  Morrowind [play-pattern](https://openmw.readthedocs.io/en/stable/reference/modding/openmw-game-template.html) is an empty island without its assets. The trap described in [step-note 0](../2026-11-10-engine-layers/README.md#how-other-projects-solve-this): demos dropped when Morrowind files were removed from the machine. So accepting is starting without the original, not reading the code.
+- **Unreal** divides the engine into modules, each has an announced list of dependencies. The build tool gives the module a path to include only the declared dependencies, so the excess inclusion is simply not compiled. The trap is a backup loophole, like allowed circular dependencies: they accumulate, and the boundary blurs.
+- **Godot** separating servers (render, physics) from the scene tree. The server receives simple descriptors and data, and does not know about the nodes of the scene. Our analogue is `WorldView` and `DynamicWorld`, which receive mixes, lights and bodies, not `World` and the like `Npc`.
+- **lacos**, "Large-Scale C++ Software Design" (1996), it "offers leveling". Physical dependencies are checked in the layout, and each level is collected and tested only with levels below. Census of inclusions - approximation; proof-composition.
 
-## Что умеет движок сейчас
+## What the engine can do now
 
-Разбор кода — 2026-11-13. Главные утверждения сверены по строкам.
+Code parsing — 2026-11-13. Main statements are checked by line.
 
-| Часть | Без слоя Готики сейчас | Чего не хватает |
+| Part part | Without a layer of Gothic now | What's missing |
 |---|---|---|
-| Окно, устройство, цикл кадра | с заглушками | `MainWindow` относится к Готике. Нужен свой цикл кадра: цепочка кадров, барьеры, `Resources::resetRecycled`, `Renderer::draw` (около 60 строк). |
-| `Renderer`, отрисовка сцены | с заглушками | Нужны объекты `GameServices`, `Settings` и `Shaders`. Связь `renderer.cpp` с `InventoryMenu` и `VideoWidget` Готики снята в 8.3: интерфейс рисует `ui/gameframe.*`. |
-| `WorldView(границы, небо)`, статичные меши, огни | с заглушками | Меш без текстуры молча не рисуется. Функции огней `lightSourceCm` и `flicker` с 8.3 — в платформе (`graphics/voblight.*`). |
-| Меш glTF | да | `loadGltfMesh` или `meshes.json` в `OPENGOTHIC_CONTENT`. Поддерживаются только GLB без скинов. |
-| Текстуры | с заглушками | Встроенные в glTF картинки не читаются: текстура ищется по имени материала (`OPENGOTHIC_TEXTURES`, `materials.json`). Запасная `DEFAULT.TGA` лежит в базе, без базы её нет. |
-| Подгрузка земли кусками | с заглушками | Формат `world.json` + `chunks/*.glb` с материалами `extras.gothic` пишет только конвертер. Писатель `writeWorldChunks` уже есть, в `mesh_gltf_test` есть пример. |
-| `DynamicWorld` | да, без хозяина | Коллизия не подгружается кусками: весь меш сразу (для острова хватит). |
-| Капсула героя | да | `createVirtualCharacter` и `VirtualCharacter::move`. Вертикальную скорость (прыжок, падение) сейчас считает `MoveAlgo` из RPG, острову нужна своя. |
-| Камера | с заглушками | Капсула реализует `CameraTarget` (10 методов), режимы — постоянная таблица `CameraPresets` (13 методов). |
-| Небо, солнце, время суток | с заглушками | Время берётся из `GameServices::worldTime`. Без своих текстур неба оно чёрное. Путь солнца зашит в `sky.cpp`. |
-| Шейдеры | да | Собираются при сборке и вшиты в библиотеку. |
-| Звук | да | С 8.4 `Resources(Device&, Audio::Off)` не открывает `SoundDevice`; DirectMusic создаёт Готика при первом запросе музыки. |
-| Скелеты, анимации | нет | Индекс своих моделей строится только внутри `loadBase()`. Острову не нужны: герой — капсула. |
-| Библиотека только из платформы | да | С #1327 файлы платформы собираются в `engine-platform` по `LAYER_RULES`; `engine-platform-link` компонует её целиком с пустым `main`, от неё зависят `Gothic2Notr` и `gothic-body-runner`. |
+| Window, device, frame cycle | plugged | `MainWindow` gothic. You need your own frame cycle: frame chain, barriers, `Resources::resetRecycled`, `Renderer::draw` (about 60 lines). |
+| `Renderer`, stage-drawing | plugged | We need facilities `GameServices`, `Settings` and `Shaders`.  `renderer.cpp` 's connection to `InventoryMenu` and `VideoWidget` Gothic shot in 8.3: interface draws `ui/gameframe.*`. |
+| `WorldView(границы, небо)`, static smudges, lights | plugged | A mess without texture is not silently drawn.  `lightSourceCm` and `flicker` lights with 8.3 function in the platform (`graphics/voblight.*`). |
+| Mesh glTF | yes | `loadGltfMesh` or `meshes.json` in `OPENGOTHIC_CONTENT`. Only GLB without skins is supported. |
+| Textures | plugged | Images built into glTF are not readable: texture is searched for by the name of the material (`OPENGOTHIC_TEXTURES`, `materials.json`).  `DEFAULT.TGA` is in the base, without a base it is not. |
+| Loading the earth in pieces | plugged |  `world.json` + `chunks/*.glb` format with `extras.gothic` materials is written only by the converter.  `writeWorldChunks` is already a writer, `mesh_gltf_test` has an example. |
+| `DynamicWorld` | yes, without a master | Collision is not loaded with pieces: all the mesh at once (for the island enough). |
+| Hero capsule | yes | `createVirtualCharacter` and `VirtualCharacter::move`. Vertical speed (jump, fall) is now considered `MoveAlgo` from RPG, the island needs its own. |
+| Camera | plugged | Capsule implements `CameraTarget` (10 methods), modes - constant table `CameraPresets` (13 methods). |
+| Sky, sun, time of day | plugged | Time comes from `GameServices::worldTime`. Without its textures, the sky is black. The way of the sun is sewn in `sky.cpp`. |
+| Shaders | yes | They are assembled and sewn into the library. |
+| Sound | yes |  8.4 `Resources(Device&, Audio::Off)` does not open `SoundDevice`; DirectMusic creates Gothic at the first request for music. |
+| Skeletons, animations | no | The index of models is built only inside `loadBase()`. The island is not needed: the hero is a capsule. |
+| Library from platform only | yes | S #1327 platform files are collected in `engine-platform` by `LAYER_RULES`; `engine-platform-link` it is completely integrated with empty `main`, and `Gothic2Notr` depends on it `gothic-body-runner`. |
 
-**Дыры компоновки платформы** — символы верхних слоёв, без которых платформа не скомпонуется. Перепись 8.2 от 2026-11-13, `origin/main` `491f45236`: `scripts/engine_link_census.py` по объектным файлам собранной `Gothic2Notr`. Mac и Linux дали одни и те же 35 ссылок на 32 символа в 8 файлах. Пути — от `OpenGothic/common/`.
+**Platform layout holes** — symbols of the upper layers, without which the platform will not be assembled.  8.2 Census from 2026-11-13, `origin/main` `491f45236`: `scripts/engine_link_census.py` by object files collected `Gothic2Notr`. Mac  Linux gave the same 35 references to the 32 character in 8 files. Ways from `OpenGothic/common/`.
 
-| Файл платформы | Что нужно сверху | Где определено | Слой |
+| Platform file | What's on top | Where determined | Layer |
 |---|---|---|---|
-| `graphics/renderer.cpp` | `InventoryMenu::isOpen`, `InventoryMenu::draw`, `VideoWidget::isActive` — только перегрузка `draw` с интерфейсом | `ui/inventorymenu.cpp`, `ui/videowidget.cpp` | Готика |
+| `graphics/renderer.cpp` | `InventoryMenu::isOpen`, `InventoryMenu::draw`, `VideoWidget::isActive` — only overloading `draw` with interface | `ui/inventorymenu.cpp`, `ui/videowidget.cpp` | Gothic |
 | `graphics/mesh/animationsolver.cpp` | `Interactive::animNpc` | `world/objects/interactive.cpp` | RPG |
-| `graphics/mesh/pose.cpp` | событие анимации для логики NPC: `NpcLogicalState::eventFired` и проверка журнала `NpcLogicAudit::enabled` | `world/npclogicalstate.cpp` | RPG |
-| `graphics/lightgroup.cpp` | свет предмета мира: `VobLayer::lightSourceCm`, `VobLayer::flicker` | `world/voblayer.cpp` | RPG |
-| `graphics/pfx/pfxbucket.cpp` | вложенный эмиттер (`ppsCreateEm`): конструктор и деструктор `PfxEmitter`, `setActive`, `setLooped`, `setPosition` | `world/objects/pfxemitter.cpp` | RPG |
-| `resources.cpp` | загрузка предметов мира: `VobLayer::readTree` | `world/voblayer.cpp` | RPG |
-| `resources.cpp` | DirectMusic: конструктор и `load` | `dmusic/directmusic.cpp` | Готика |
-| `resources.cpp` | библиотека реплик (OU): `OutputUnits::readLibrary`, `sortedBlocks`, поиск в индексе `Index::findHost`, `findVfs`, `path` | `outputunits.cpp` | Готика |
-| `resources_base.cpp` | загрузка мира `tryWorldData`; индексы базы `OutputUnits::readIndex`, `ProgramData::readIndex` | `worldbase.cpp`, `outputunits.cpp`, `programdata.cpp` | Готика |
-| `resources_base.cpp` | паспорт базы: `BaseImport::readIdentity`, `runtimeArchives`, `sha256` | `baseidentity.cpp` | импорт |
-| `basestore.cpp` | паспорт и сверка базы: `BaseImport::identify` и `snapshot` (по две перегрузки), `matches`, `readIdentity`, `runtimeArchives`, `sha256` | `baseidentity.cpp` | импорт |
+| `graphics/mesh/pose.cpp` | animation event for NPC: `NpcLogicalState::eventFired` and log check `NpcLogicAudit::enabled` | `world/npclogicalstate.cpp` | RPG |
+| `graphics/lightgroup.cpp` | world-light: `VobLayer::lightSourceCm`, `VobLayer::flicker` | `world/voblayer.cpp` | RPG |
+| `graphics/pfx/pfxbucket.cpp` | nested emitter (`ppsCreateEm`): constructor and destructor `PfxEmitter`, `setActive`, `setLooped`, `setPosition` | `world/objects/pfxemitter.cpp` | RPG |
+| `resources.cpp` | world-loading: `VobLayer::readTree` | `world/voblayer.cpp` | RPG |
+| `resources.cpp` | DirectMusic: constructor `load` | `dmusic/directmusic.cpp` | Gothic |
+| `resources.cpp` | line library (OU): `OutputUnits::readLibrary`, `sortedBlocks`, index search `Index::findHost`, `findVfs`, `path` | `outputunits.cpp` | Gothic |
+| `resources_base.cpp` | loading `tryWorldData`; base-indices `OutputUnits::readIndex`, `ProgramData::readIndex` | `worldbase.cpp`, `outputunits.cpp`, `programdata.cpp` | Gothic |
+| `resources_base.cpp` | passport: `BaseImport::readIdentity`, `runtimeArchives`, `sha256` | `baseidentity.cpp` | import |
+| `basestore.cpp` | passport and base reconciliation: `BaseImport::identify` and `snapshot` (two overloads each), `matches`, `readIdentity`, `runtimeArchives`, `sha256` | `baseidentity.cpp` | import |
 
-Итог по слоям: RPG — 11 символов, Готика — 13, импорт — 8 (11 ссылок: `readIdentity`, `runtimeArchives` и `sha256` нужны двум файлам). По файлам: `basestore.cpp` и `resources.cpp` — по 8, `resources_base.cpp` — 6, `pfxbucket.cpp` — 5, `renderer.cpp` — 3, `lightgroup.cpp` и `pose.cpp` — по 2, `animationsolver.cpp` — 1. Остальные 145 файлов платформы на Mac (144 на Linux) сверху ничего не берут.
+The result by layers: RPG — 11 characters, Gothic - 13,  8 (11 links: `readIdentity`, `runtimeArchives` and `sha256` need two files). By files: `basestore.cpp` and `resources.cpp` - by 8, `resources_base.cpp` — 6, `pfxbucket.cpp` — 5, `renderer.cpp` — 3, `lightgroup.cpp` and `pose.cpp`, by 2, `animationsolver.cpp` — 1. The rest of the 145 platform files on Mac (144 on Linux) do not take anything from the top.
 
-Слабые копии не мешают: если символ определён и в платформе, и выше (встроенная функция, экземпляр шаблона), это не дыра. Счёт сверен с компоновщиком: объекты платформы, сторонние библиотеки с той же строки сборки и пустой `main` дают у ld64 на Mac и GNU ld на Linux ровно эти 32 неопределённых символа.
+Weak copies do not interfere: if the symbol is defined in the platform and above (built-in function, template instance), it is not a hole. Account verified with the linker: platform objects, third-party libraries from the same assembly line  `main` is given in ld64 on Mac and GNU ld on Linux is exactly these 32 undefined characters.
 
-**Сторонние библиотеки платформы** (Mac / Linux, символов; в скобках — файлы платформы):
-- Tempest — 190 / 192, почти все файлы графики, звука и ресурсов (102 / 97 файлов);
-- Jolt — 130 / 132, 15 файлов `physics/`;
-- шейдеры `GothicShaders` — 398, только `graphics/shaders.cpp`;
-- Recast 26 и Detour 29 — только `physics/navmesh.cpp`;
-- dmusic — 15: `musicnative.c` (11) и `resources.cpp` (4);
-- miniz — 14: `savearchive.cpp` (12), `resources.cpp` и `videodata.cpp` (по 1).
+**Third-party platform libraries** (Mac / Linux, symbolism; in brackets - platform files):
+- Tempest — 190 / 192, almost all graphics, sound and resources files (102 / 97 files);
+- Jolt — 130 / 132, 15 file `physics/`;
+-  `GothicShaders` — 398, only `graphics/shaders.cpp`;
+- Recast 26 and Detour 29 - only `physics/navmesh.cpp`;
+- dmusic — 15: `musicnative.c` (11) and `resources.cpp` (4);
+- miniz — 14: `savearchive.cpp` (12), `resources.cpp` and `videodata.cpp` (by 1).
 
-Прямо платформе не нужны ixwebsocket (мост ИИ), а также png, zlib, openal, minivorbis, squish, шрифты и spirv-cross (их тянет сам Tempest), а также dmusic-tsf (её тянет dmusic). Системными (libc++/libstdc++, libc, фреймворки) остались 367 символов на Mac и 359 на Linux.
+The platform does not need ixwebsocket (AI bridge), as well as png, zlib, openal, minivorbis, squish, typefaces and spirv-cross (They pull themselves Tempest) and dmusic-tsf (sucks dmusic). System (libc++/libstdc++, libc, frameworks) remained 367 characters on Mac and 359 on Linux.
 
-**Mac и Linux.** Дыры совпали по файлам и символам. Остальные отличия — в разделе сторонних библиотек и счёте файлов:
-- на Mac на один файл платформы больше (153 против 152) — `utils/installdetect.mm`, он собирается только на Apple. Сверху ему ничего не нужно, из Tempest — `TextCodec::toUtf16`;
-- `uint64_t` на Mac — `unsigned long long`, на Linux — `unsigned long`. Поэтому `Log::write`, `BodyManager::LockRead` и подобные — одни и те же символы под разными именами;
-- Clang и GCC по-разному выносят встроенные функции и таблицы виртуальных функций. Поэтому Linux берёт из Tempest и Jolt на 1–2 символа больше в нескольких файлах (`vtable for Tempest::MemReader`, `Pixmap(Pixmap&&)`, `SphereShape::GetWorldSpaceBounds`), а Mac — `vtable for JPH::ConstraintSettings`;
-- на Mac слабые копии `std::bad_function_call` из libc++ лежат в объектах Tempest и spirv-cross-glsl, и 14 файлов платформы находят их там. На Linux этот символ определён в libstdc++ и считается системным. Скрипт помечает такие символы как «только слабые копии» (2 на Mac), поэтому spirv-cross-glsl на Mac числится библиотекой со слабыми копиями, а не настоящей зависимостью.
+**Mac and Linux.** The holes matched files and symbols. Other differences in the section of third-party libraries and file account:
+-  Mac on one file platform larger (153 vs. 152) — `utils/installdetect.mm`, it is collected only on the Internet Apple. He doesn't need anything from above Tempest — `TextCodec::toUtf16`;
+- `uint64_t` on Mac — `unsigned long long`, on Linux — `unsigned long`.  `Log::write`, `BodyManager::LockRead` and the like are the same characters under different names;
+- Clang  GCC and embedded functions and virtual function tables are different. Therefore, Linux takes from Tempest and Jolt to 1–2 characters more in multiple files (`vtable for Tempest::MemReader`, `Pixmap(Pixmap&&)`, `SphereShape::GetWorldSpaceBounds`) and Mac — `vtable for JPH::ConstraintSettings`;
+- in Mac, weak copies of `std::bad_function_call` from libc++ lie in Tempest and spirv-cross-glsl, and the 14 files of the platform find there. In Linux, this symbol is defined in libstdc++ and is considered a system character. The script labels characters like "weak copies only" (2 on Mac), so spirv-cross-glsl on Mac is listed as a library with weak copies, not a true dependency.
 
-**Сравнение с прежней прикидкой** (по включениям и чтению кода, `main` `b89d19b2e`):
-- *Подтвердились* `renderer.cpp` (те же три метода), `animationsolver.cpp`, `pose.cpp`, `lightgroup.cpp`, а в `resources.cpp` — `VobLayer::readTree` и DirectMusic. `tryWorldData` тоже нужен, но вызывает его `resources_base.cpp` — часть `Resources`, вынесенная в отдельный файл. Прикидка записала его на `resources.cpp`.
-- *Лишней* оказалась строка `phoenix_compat`. В 8.1 правило отнесло `game/compatibility/phoenix` к платформе, поэтому `get_total_aabb` и `pack_softskin_mesh` теперь определены в ней самой.
-- *Не было в прикидке:*
-  - `NpcLogicAudit::enabled` в `pose.cpp` — проверка журнала в двух строках от `eventFired`, тот же заголовок `world/npclogicalstate.h`. Закрывается вместе с `eventFired`.
-  - `PfxEmitter` в `pfxbucket.cpp`. Прикидка сочла включение `pfxemitter.h` лишним (только `friend`), но корзина частиц сама создаёт вложенные эмиттеры (`new PfxEmitter(parent, decl.ppsCreateEm)`). 8.1 уже заметила это и перенесла включение в `pfxbucket.h`.
-  - `OutputUnits` и `ProgramData` в `resources.cpp` и `resources_base.cpp`. Эти файлы лежат в `gothic-base-runtime` рядом с файлами платформы, и прикидка считала эту библиотеку частью платформы. По правилам же `outputunits` и `programdata` относятся к Готике. Нарушение было видно и во включениях (`resources.h` и `contentcensus.cpp` включают `outputunits.h` и `programdata.h`). Но `contentcensus.cpp` берёт из них только типы, поэтому дыр у него нет.
-  - `BaseImport::*` из `baseidentity.cpp` (слой импорта) в `basestore.cpp` и `resources_base.cpp`. Прикидка отметила `baseimport.h` как нарушение включений: «данным нужны только типы». Перепись показывает, что выбор и проверка базы зовут и функции паспорта базы. `baseidentity.cpp` — вход отпечатка базы, как и `baseimport.h`, поэтому его перенос ждёт того же окна правки формата.
-- Нарушения включений без дыр компоновки: `musicdata.h`, `audiodata.h`, `videodata.h`, `basestore.h` (типы `baseimport.h` и `dmusic/`), `contentcensus.cpp`, `graphics/mesh/animation.cpp` (`interactive.h`). Им в 8.3 хватит правки включений или переноса типов.
-- В `gothic-base-runtime` сейчас 20 файлов платформы, а не 12. После прикидки туда добавились `worldchunk*` и `physics/worldcloth*`. Кроме них там один файл импорта (`baseidentity`) и семь файлов Готики (`programdata`, `outputunits`, три `dmusic/*runtime`, `dmusic/hydra`, `dmusic/soundfont`).
+**Comparison with the previous estimate** (code-reading, `main` `b89d19b2e`):
+- *Confirmed* `renderer.cpp` (the same three methods) `animationsolver.cpp`, `pose.cpp`, `lightgroup.cpp`eh `resources.cpp` — `VobLayer::readTree` and DirectMusic. `tryWorldData`  `resources_base.cpp` is the part of `Resources` that is put into a separate file. The estimation put it on `resources.cpp`.
+- *No more* was a line `phoenix_compat`.  8.1 has a rule that classifies `game/compatibility/phoenix` as a platform, so `get_total_aabb` and `pack_softskin_mesh` are now defined in the platform itself.
+- *Wasn't in the guise:*
+  - `NpcLogicAudit::enabled`  `pose.cpp` – Check the log in two lines from `eventFired`, same header `world/npclogicalstate.h`. Closes with you `eventFired`.
+  - `PfxEmitter` in `pfxbucket.cpp`. The estimate found the inclusion of `pfxemitter.h` superfluous (only `friend`), but the basket of particles itself creates nested emitters (`new PfxEmitter(parent, decl.ppsCreateEm)`). 8.1 I have already noticed this and moved the inclusion in `pfxbucket.h`.
+  - `OutputUnits` and `ProgramData` in `resources.cpp` and `resources_base.cpp`. These files are in `gothic-base-runtime` next to the platform files, and the estimate considered this library to be part of the platform.  `outputunits` and `programdata` are related to Gothic. The violation was also visible in the inclusions (`resources.h` and `contentcensus.cpp` include `outputunits.h` and `programdata.h`). But `contentcensus.cpp` only takes types from them, so it doesn't have holes.
+  - `BaseImport::*` from `baseidentity.cpp` (the import layer) to `basestore.cpp` and `resources_base.cpp`. The estimate noted `baseimport.h` as a violation of inclusions: "data only needs types.". Census shows that base selection and verification are also called base passport functions. `baseidentity.cpp` — baseprint input, like `baseimport.h`, so its transfer is waiting for the same editing window.
+- Incorporation violations without holes of layout: `musicdata.h`, `audiodata.h`, `videodata.h`, `basestore.h` ( `baseimport.h` types and other types `dmusic/`), `contentcensus.cpp`, `graphics/mesh/animation.cpp` (`interactive.h`). They in 8.3 will be enough to edit the inclusions or transfer types.
+- V `gothic-base-runtime` Current 20 platform files, not 12. After the scoring, `worldchunk*` was added and `physics/worldcloth*`. In addition to these, there is one import file (`baseidentity`) and seven Gothic files (`programdata`, `outputunits`, three `dmusic/*runtime`, `dmusic/hydra`, `dmusic/soundfont`).
 
-**Нарушения включений платформы — 43 в 20 узлах.** Половину из них снимают дешёвые правки:
-- `common/gothicglb` (9 включений) — это наш собственный формат GLB, правило зря относит его к Готике;
-- `constants.h` (5) смешивает константы Готики (гильдии, таланты) с перечислениями движка `BodyState`, `WeaponState`, `WalkBit`, `AaPreset`, `GiMethod`;
-- `world/chunkresidency` (4) — чистая логика без зависимостей, в RPG она попала только по пути;
-- `game/compatibility/phoenix` (2) — две чистые функции над типами `asset::`, в Готику он попал только по пути;
-- `game/gametime.h` в `worldview.cpp` не используется;
-- `world/objects/pfxemitter.h` в `pfxobjects.h` нужен только для `friend class PfxEmitter;`, включение лишнее.
+**Platform inclusion violations – 43 in 20 nodes.** Half of them are getting cheap edits:
+- `common/gothicglb` (9) included in the GLB format is our own, the rule is vainly attributed to Gothic;
+- `constants.h` (5) mixes Gothic constants (guilds, talents) with engine enumerations `BodyState`, `WeaponState`, `WalkBit`, `AaPreset`, `GiMethod`;
+- `world/chunkresidency` (4) — pure logic without dependencies, it only got into RPG along the way;
+- `game/compatibility/phoenix` (2) — two pure functions over `asset::` types, it only got to Gothic on the way;
+- `game/gametime.h`  `worldview.cpp` is not used in the;
+- `world/objects/pfxemitter.h`  `pfxobjects.h` is only required for `friend class PfxEmitter;`, inclusion is unnecessary.
 
-`baseimport.h` (4 включения) в 8.1 не входит. Данным нужны от него только типы `Identity`, `RuntimeArchive` и `Files`. Но `baseimport.h`, `musicdata.h` и `gothicglb.h` — входы отпечатка базы (`cmake/BaseFormat.cmake`). Любая правка в них пересобирает все базы. Поэтому вынос типов ждёт ближайшей правки формата, которая и так меняет отпечаток.
+`baseimport.h` (4 inclusion) is not included in 8.1. Data is only required from it types `Identity`, `RuntimeArchive` and `Files`.  `baseimport.h`, `musicdata.h` and `gothicglb.h` are the inputs of the base print (`cmake/BaseFormat.cmake`). Any edits in them reassemble all the bases. Therefore, the removal of types is waiting for the nearest edit of the format, which already changes the imprint.
 
-## Порядок работы
+## Workflow
 
-Каждая задача — отдельный PR с переписью до и после. Исполнители — по правилам маршрутизации. Код окна, сцены, света и неба — работа над видом, его делает Opus, ревью — Claude.
+Each task is a separate PR with a pre- and post-census census. Performers - according to the rules of routing. The window, scene, light and sky code – working on the view, it does Opus, review — Claude.
 
-1. **8.1. Дешёвые разрезы включений — сделано.** Исполнитель — Codex, рефакторинг.
-   - Правила: `common/gothicglb`, `common/world/chunkresidency` и `common/game/compatibility/phoenix` относятся к платформе. Файлы не переносятся и не меняются, поэтому отпечаток базы прежний.
-   - Перечисления движка из `constants.h` переходят в заголовок платформы, а `constants.h` включает его. Так верхние слои не меняются.
-   - Лишние включения `gametime.h` в `worldview.cpp` и `pfxemitter.h` в `pfxobjects.h` уходят.
+1. **8.1. Cheap inclusion cuts - done.** Performer - Codex, refactoring.
+   - Rules: `common/gothicglb`, `common/world/chunkresidency` and `common/game/compatibility/phoenix` are all platform. Files are not transferred or changed, so the base print is the same.
+   - Engine listings from `constants.h` go to the platform header, and `constants.h` includes it. So the top layers don't change.
+   - Excessive inclusions of `gametime.h` in `worldview.cpp` and `pfxemitter.h` in `pfxobjects.h` are gone.
 
-   Готово, когда нарушений платформы 43 → около 21 и все цели, которые включают изменённые заголовки, собираются. Поведение не меняется (перенос без правки кода, значения перечислений прежние), поэтому паритет бенчей не нужен — по правилу `AGENTS.md` о переносе кода.
+   Ready when the violations of the 43 → platform around 21 and all targets that include the modified headers are collected. Behavior does not change (transfer without editing the code, the values of the transfers are the same), so the parity of benches is not needed - according to the `AGENTS.md` rule on code transfer.
 
-   Итог 2026-11-13 относительно `origin/main` `fb9e88a25`: платформа 43 → 22, всего 174 → 152, `vm_transitive` платформы и `foreign_definitions` — 0. Вместо 21 осталось 22: `pfxbucket.h` действительно использует `PfxEmitter`, поэтому нужное включение переехало туда из `pfxobjects.h`; правило `gothicglb` дополнительно сняло одно нарушение RPG (128 → 127). Шесть перечислений и четыре оператора перенесены в `engineconstants.h` дословно, входы отпечатка базы не менялись. `Gothic2Notr`, `gothic-body-runner`, `content-convert` собраны на Ryzen через `gq quick` (4 потока, 4 ГиБ) и на Mac, оба стража зелёные; `check.py run` — 12 тестов пройдено. На Mac собраны 16 из 19 тестовых целей с прямыми или транзитивными включениями этих заголовков: `gothic-base-store-contract` после добавления прямого включения `daedalus/script.h` собирается, запуск не требовался. Оставшиеся три Vulkan-цели не линкуются в штатной Metal-конфигурации Mac; эти сбои воспроизведены на чистой `origin/main` и существовали до 8.1. `engine_layers.py check` даёт одно новое предупреждение о перенесённом включении `pfxbucket.h → pfxemitter.h`: 158 → 152 текущим скриптом, 174 → 168 копией скрипта с базы, которая не видит новые правила. Новое предупреждение `pfxbucket.h → pfxemitter.h` — та же зависимость, перенесённая туда, где она нужна; принято при ревью, снимается в 8.3. Паритет бенчей не запускался.
-2. **8.2. Перепись компоновки — сделано 2026-11-13.** Исполнитель — Claude (пул), ревью — Codex.
-   - **Способ.** `scripts/engine_link_census.py <папка сборки>` берёт у Ninja ровно те объекты, что компонуются в `Gothic2Notr` (`ninja -t query` по цели и её архивам, без порядковых зависимостей), и сопоставляет их с исходниками по `ninja -t compdb`. Исходник в `OpenGothic/` вне `lib/` и папки сборки — наш код, слой по `layer_of`; остальное — сторонние библиотеки. Символы читает `nm` (на Mac `nm -m`, на Linux — ELF), слабые определения считаются определениями. Дыра — неопределённый символ объекта платформы, который определён только нашим кодом другого слоя. Вывод — таблица, итоги по файлам и слоям и сторонние библиотеки; `--json` даёт то же. Тесты — `scripts/tests/test_engine_link_census.py`.
-   - **Почему способ изменился.** План предлагал собрать библиотеку `engine-platform` по `LAYER_RULES` и перенести в неё 12 файлов платформы из `gothic-base-runtime`. Но `gothic-base-runtime` задан в `cmake/BaseImport.cmake`, а это вход отпечатка базы (`cmake/BaseFormat.cmake`): любая правка в нём пересобирает все базы. Кроме того, пока дыры не закрыты, отдельная статическая библиотека платформы и `OpenGothic` ссылаются друг на друга. GNU ld зависит от порядка библиотек, и такая сборка хрупкая. Поэтому перепись идёт по объектным файлам уже собранной игры, без правки сборки, а библиотека платформы и обязательная проверка компоновки переезжают в конец 8.3.
-   - **Итог** (`origin/main` `491f45236`): 35 ссылок на 32 символа в 8 файлах из 153 на Mac и 152 на Linux. Из них RPG — 11 символов, Готика — 13, импорт — 8. Mac и Linux совпали; ld64 и GNU ld на объектах платформы со сторонними библиотеками называют те же 32 символа. Из таблицы прикидки подтвердились 5 строк, одна (`phoenix_compat`) снята в 8.1. Новых строк четыре: `NpcLogicAudit`, `PfxEmitter`, `OutputUnits`/`ProgramData`, `BaseImport` (разбор — под таблицей дыр). Скрипт работает 7–12 с на Mac (903 объекта) и около 1,3 с на Ryzen с 8 потоками (904 объекта).
-3. **8.3. Закрыть дыры компоновки и оставшиеся включения — сделано 2026-11-13, кроме входов отпечатка базы.** Исполнители — Codex и Claude (пул), рефакторинг.
-   - Перегрузку `draw` с интерфейсом переносим из `Renderer` в Готику: окно Готики рисует сцену, потом свой интерфейс.
-   - `animNpc` и `eventFired` уходят за интерфейсы платформы, как в шагах 4 и 6.
-   - Чистые функции света `VobLayer` переходят в платформу.
-   - Загрузка мира (`readTree`, `tryWorldData`) выходит из `Resources` в свободные функции RPG и Готики, как `loadBaseProgram` в шаге 3.
+    2026-11-13 score against `origin/main` `fb9e88a25`: 43 → 22,  174 → 152, `vm_transitive` platform and `foreign_definitions` — 0. Instead 21 left 22: `pfxbucket.h` really use `PfxEmitter`So the right switch moved there from `pfxobjects.h`;  `gothicglb` rule removes one violation RPG (128 → 127). Six listings and four operators were transferred to `engineconstants.h` verbatim, the base fingerprint inputs did not change. `Gothic2Notr`, `gothic-body-runner`, `content-convert` collected on Ryzen via `gq quick` (4 stream, 4 GiB) and on Mac, both guards are green; `check.py run` — 12 passed the test.  Mac assembled 16 from 19 test targets with direct or transitive inclusions of these headers: `gothic-base-store-contract` after adding direct inclusion `daedalus/script.h` is going, no launch required. The remaining three Vulkan targets are not linked in the standard Metal configuration Mac; these failures are reproduced on pure `origin/main` and existed before 8.1. `engine_layers.py check` gives one new warning about the postponed inclusion of `pfxbucket.h → pfxemitter.h`: 158 → 152 by the current script, 174 → 168 by a copy of the script from the database that does not see the new rules. New `pfxbucket.h → pfxemitter.h` Warning: The Same Addiction Moved Where It Is Needed; received in the review, removed in 8.3. Parity benches didn't start.
+2. **8.2. Census layout - done 2026-11-13.** Performer: Claude (pool), review — Codex.
+   - **Approach.** `scripts/engine_link_census.py <папка сборки>` take away Ninja the same objects that are assembled in `Gothic2Notr` (`ninja -t query` by the target and its archives, without ordinal dependencies,)and compares them with the source codes on the `ninja -t compdb`. Source in `OpenGothic/` outside of `lib/` and build folder – our code, layer on `layer_of`; the rest are third-party libraries. Symbols read `nm` (Mac `nm -m`, Linux — ELF), weak definitions are considered definitions. A hole is an indefinite symbol of a platform object that is defined only by our code of another layer. Conclusion – table, results on files and layers and third-party libraries; `--json` gives. Tests — `scripts/tests/test_engine_link_census.py`.
+   - **Why the way has changed.** The plan proposed to build a `engine-platform` library over `LAYER_RULES` and transfer 12 files from the platform to it `gothic-base-runtime`. But `gothic-base-runtime` is set in `cmake/BaseImport.cmake`, and this is the baseprint input (`cmake/BaseFormat.cmake`): any edit in it reassembles all the databases. Also, until the holes are closed, the separate static platform library and `OpenGothic` link to each other. GNU ld it depends on the order of the libraries, and such a collection is fragile. Therefore, the census goes on the object files of the already collected game, without editing the build, and the platform library and the mandatory layout check move to the end of the game 8.3.
+   - **Outcome** (`origin/main` `491f45236`): 35 links to the 32 character in 8 files from 153 to Mac and 152 to Linux. Of these, RPG — 11 characters, Gothic - 13, import — 8. Mac and Linux matched; ld64  GNU ld on platforms with third-party libraries is called the same 32 characters. The table of estimates confirmed 5 lines, one (`phoenix_compat`) removed in 8.1. New lines four: `NpcLogicAudit`, `PfxEmitter`, `OutputUnits`/`ProgramData`, `BaseImport` (examination - under the table of holes). The script works with 7–12 on Mac (903 object) and about 1,3 s to Ryzen with 8 streams (904 object).
+3. **8.3. Close the layout holes and remaining inclusions – made by 2026-11-13, except for the base print inputs.** Performers – Codex and Claude (pool), refactoring.
+   - Overload `draw` with the interface transfer from `Renderer` to Gothic: the Gothic window draws a scene, then its interface.
+   - `animNpc`  `eventFired` goes beyond the platform interfaces, as in the 4 steps and 6.
+   - Clean `VobLayer` light features move to platform.
+   - World Download (`readTree`, `tryWorldData`) comes out of `Resources` to free RPG and Gothic features as `loadBaseProgram` in step 3.
 
-   - Новые дыры из переписи 8.2 тоже закрываются здесь: `NpcLogicAudit::enabled` — вместе с `eventFired`, `PfxEmitter` во вложенных эмиттерах частиц, библиотека реплик и индексы базы (`OutputUnits`, `ProgramData`) в `Resources`, паспорт базы (`BaseImport` из `baseidentity.cpp`) в `basestore.cpp` и `resources_base.cpp`. `baseidentity.cpp` — вход отпечатка базы, поэтому его перенос ждёт правки формата.
+   - New holes in the 8.2 census are also closing here: `NpcLogicAudit::enabled`, along with `eventFired`, `PfxEmitter`, in nested particle emitters line library and database indexes (`OutputUnits`, `ProgramData`) in `Resources`, passport base (`BaseImport` from `baseidentity.cpp`) in `basestore.cpp` and `resources_base.cpp`. `baseidentity.cpp` — the input of the base print, so its transfer is waiting for editing the format.
 
-   Готово, когда у платформы 0 нарушений и `scripts/engine_link_census.py` не находит дыр.
+   Ready when the 0 platform has no breaches and `scripts/engine_link_census.py` finds no holes.
 
-   Только после этого собирается библиотека `engine-platform` из одних файлов платформы, и её компоновка становится обязательной проверкой: цель `engine-platform-link` подключает библиотеку целиком (`-force_load`, `--whole-archive`, `/WHOLEARCHIVE`), от неё зависят `Gothic2Notr` и `gothic-body-runner`, как от стража. `gothic-base-runtime` при этом не меняется: из статического архива подтягиваются только нужные объекты. Перепись должна показать, что ни один из них не из верхних слоёв. До 8.3 нужны были три таких объекта: `baseidentity`, `programdata` и `outputunits`; после 8.3 — только `baseidentity`.
+   Only then is the `engine-platform` library collected from the platform files, and its layout becomes a mandatory check  `engine-platform-link` connects the entire library (`-force_load`, `--whole-archive`, `/WHOLEARCHIVE`), `Gothic2Notr` and `gothic-body-runner` depend on it as a guardian. `gothic-base-runtime` this does not change: from the static archive, only the necessary objects are pulled up. The census should show that none of them are from the top layers. Do 8.3 three such facilities were needed `baseidentity`, `programdata` and `outputunits`; after 8.3, only `baseidentity`.
 
-   **Итог 2026-11-13** (`origin/main` `35de807b7`). Четыре PR переноса без изменения поведения и одна попутная починка:
-   - #1300 — кадр с интерфейсом рисует Готика (`ui/gameframe.*`, `Renderer::drawScene`). События анимации для логики NPC идут через `Pose::LogicEventObserver`, интерактив для `AnimationSolver` — через `AnimationInteractive`. Записи света слоя, `lightSourceCm` и `flicker` перешли в `graphics/voblight.*`. Минус 6 включений и 8 символов.
-   - #1297 — `PfxSlot` (`graphics/pfx/pfxslot.*`): корзина частиц держит вложенные эмиттеры без `PfxEmitter`. Минус 1 включение и 5 символов.
-   - #1298 — крючок `GameBaseContent` на шаге выбора базы. Индексы программ и реплик держит `BaseScripts` в Готике, перепись получает нейтральный `ImportedSource`. Минус 4 включения и 7 символов.
-   - #1305 — правило `common/worldbase` → RPG: Готики в нём нет. `loadWorld` и наложение `vobtrees.d` стали свободными функциями RPG. Минус 3 включения и 2 символа.
-   - #1301 — отдельная сборка `storygraph` не компоновалась после #1288, из-за этого e2e на Ryzen падал у всех веток. Теперь общий список исходников лежит в `cmake/BaseRuntime.cmake`.
+   **Outcome 2026-11-13** (`origin/main` `35de807b7`). Four PR transfers without behavior change and one associated repair:
+   - #1300 — interface shot drawn by Gothic (`ui/gameframe.*`, `Renderer::drawScene`). Animation Events for Logic NPC pass through `Pose::LogicEventObserver`interactive `AnimationSolver` through `AnimationInteractive`. Layer light recordings, `lightSourceCm` and `flicker` moved into `graphics/voblight.*`. Minus 6 inclusions and 8 characters.
+   - #1297 — `PfxSlot` (`graphics/pfx/pfxslot.*`): the particle basket holds the nested emitters without `PfxEmitter`. Minus 1 inclusion and 5 characters.
+   - #1298 — hook `GameBaseContent` base-step. Program indices and line keeps `BaseScripts` in Gothic, census gets neutral `ImportedSource`. Consumption of 4 inclusion and 7 characters.
+   - #1305 —  `common/worldbase` → RPG: There is no Gothic rule. `loadWorld`  `vobtrees.d` overlays become free functions RPG. Minus 3 inclusion and 2 symbol.
+   - #1301 — single-assembly `storygraph` not assembled after #1288Because of this e2e on Ryzen fell branch-wise. The list of sources is now in the `cmake/BaseRuntime.cmake`.
 
-   Проверки: паритет дня NPC с журналом логики совпал побайтно (#1300). Стенды `smoke` с переписью (#1298, #1305) и `destruction-fireball` со счётчиком мест корзины (#1297) совпали с `main`. e2e `m0` прошёл на Ryzen, `svm_lines` — на Mac. В `gothic-vob-layer-test` добавлены проверки света по умолчанию и веток `flicker`: без них тест не ловил поломку перенесённых функций.
+   Checks: parity of the day NPC with the log of logic coincided byte (#1300). Test environments `smoke` with the census (#1298, #1305) and `destruction-fireball` basket-counter (#1297) coincided with `main`. e2e `m0` passed Ryzen, `svm_lines` - on Mac.  `gothic-vob-layer-test` added default light checks and `flicker` branches: without them, the test did not catch the breakdown of transferred functions.
 
-   Перепись включений: у платформы 22 → 8, всего 152 → 138; `vm_transitive` и `foreign_definitions` — 0. Перепись компоновки на Linux: 32 → 10 символов (35 → 13 ссылок), 8 → 3 файла. Дыр в RPG больше нет, в Готике осталась только DirectMusic.
+   Census of inclusions: the platform 22 → 8, total 152 → 138; `vm_transitive` and `foreign_definitions` — 0. Census of the layout on Linux: 32 → 10 characters (35 → 13 links) 8 → 3 file. The hole in RPG is no more, in Gothic there is only one hole left DirectMusic.
 
-   Осталось только то, что требует правки входов отпечатка базы, и музыка:
-   - включения: `musicdata.h` → `baseimport.h` и три заголовка `dmusic/`; `audiodata.h`, `basestore.h`, `videodata.h` → `baseimport.h`;
-   - дыры: 8 символов паспорта базы (`BaseImport::*` из `baseidentity.cpp`) в `basestore.cpp` и `resources_base.cpp`;
-   - DirectMusic в `resources.cpp`: одно включение и 2 символа — задача 8.4.
+   All that remains is that it requires editing the base print inputs, and the music:
+   -  `musicdata.h` → `baseimport.h` and three headers `dmusic/`; `audiodata.h`, `basestore.h`, `videodata.h` → `baseimport.h`;
+   -  8 passport symbols (`BaseImport::*` from `baseidentity.cpp`) in `basestore.cpp` and `resources_base.cpp`;
+   - DirectMusic  `resources.cpp`: one inclusion and 2 character is a task 8.4.
 
-   Поэтому библиотека `engine-platform` и обязательная проверка `engine-platform-link` ещё не собраны. Сначала паспорт базы и типы `baseimport.h` должны переехать в заголовок платформы, а это новый импорт базы на каждой машине — решение пользователя 4.
+    `engine-platform` library and `engine-platform-link` mandatory verification are not yet available. First, the database passport and `baseimport.h` types must move to the platform’s title, and this is a new base import on each machine – the user’s decision 4.
 
-   **Правка отпечатка базы — #1312, 2026-11-13** (решение пользователя 4: «Да, сейчас»). Типы `BaseImport` и функции паспорта объявлены в новом заголовке платформы `common/baseidentity.h`, правило `common/baseidentity` → платформа: файл читает только папку установки и `base.json`, ZenKit и Готику не знает. В `baseimport.h` остались функции импорта. Кодек Dx8-записей музыки (`encodeDx8`, `decodeDx8*`) переехал из `musicdata.*` в Готику, в `common/dmusic/musicrecord.*`, с прежними именами. Теперь `musicdata.h` не включает `dmusic/`, и задаче 8.4 входы отпечатка трогать не придётся.
-   - Отпечаток основной базы сменился (`cd97d8ff…` → `5d3d86f2…`), видеочасти — тоже: `videodata.h` включает новый заголовок.
-   - Содержимое базы не изменилось. Две базы из одной установки, собранные `main` и веткой на Ryzen, совпали во всех 37 349 файлах содержимого по SHA-256 (3,04 ГБ). Разница — только поля `fingerprint` и `format_sha256` в `base.json`.
-   - Перепись включений: платформа 8 → 2, Готика 3 → 1. Перепись компоновки: 10 → 5 символов, 3 → 1 файл.
-   - Проверки: сборки игры, конвертера и `storygraph` на Ryzen и Mac, четыре контракта базы на новой базе (музыка: 107 источников, 605 волн и все сэмплы совпали), стенд `smoke` с переписью, e2e `m0` на Ryzen.
+   **Editing the base print — #1312, 2026-11-13** (4 user "solution: Yes, now").  `BaseImport` types and passport functions announced in the new header of the `common/baseidentity.h` platform, the `common/baseidentity` rule → platform: the file reads only the installation folder and `base.json`, ZenKit and Gothic do not know.  `baseimport.h` Remains Import Functions. The Dx8 music codec (`encodeDx8`, `decodeDx8*`) moved from `musicdata.*` to Gothic, to `common/dmusic/musicrecord.*`, with the same names.  `musicdata.h` no longer includes `dmusic/`, and the 8.4 task will not have to touch the fingerprint inputs.
+   - The main base print has changed (`cd97d8ff…` → `5d3d86f2…`), the video parts – too: `videodata.h` includes a new header.
+   - The contents of the base have not changed. Two databases from the same installation, collected by `main` and a branch on Ryzen, matched all 37 349 content files over SHA-256 (3,04 GB). The difference is only `fingerprint` and `format_sha256` fields in `base.json`.
+   - Census of inclusions: 8 → 2, Gothic 3 → 1. Census: 10 → 5 characters, 3 → 1 file.
+   - Checks: builds of the game, converter and `storygraph` on Ryzen and Mac, four base contracts on the new base (music 107 sources, 605 waves and all samples)matched, `smoke` booth with census, e2e `m0` on Ryzen.
 
-   Всё, что осталось у платформы, — DirectMusic в `resources.cpp`: включения `dmusic/directmusic.h` и `dmusic/musicrecord.h`, 5 символов (конструктор и `load` у `Dx8::DirectMusic`, три `decodeDx8*`). Это задача 8.4. После неё дыр нет, и тогда собирается библиотека `engine-platform`.
+   All that is left is DirectMusic in `resources.cpp`: inclusion of `dmusic/directmusic.h` and `dmusic/musicrecord.h`, 5 characters (designer and `load` in `Dx8::DirectMusic`, three characters `decodeDx8*`). That's the task 8.4. There are no holes after that, and then the library is assembled `engine-platform`.
 
-   **Библиотека платформы — #1327, 2026-11-13, после 8.4.** `cmake/EnginePlatform.cmake` делит прежний список исходников `OpenGothic` по `LAYER_RULES` тем же разбором, что у стража. Файлы платформы уходят в статическую `engine-platform`, `OpenGothic` подключает её. Каждый файл компилируется один раз: объектов столько же, сколько на `main` (914 на Mac, 916 на Ryzen).
-   - Зависимости `engine-platform` — явный список: сторонние библиотеки и две смешанные библиотеки базы. Библиотека верхнего слоя роняет настройку.
-   - `engine-platform-link` — пустой `main`, вся `engine-platform` (`-force_load`, `--whole-archive`, `/WHOLEARCHIVE`). Неопределённый символ — ошибка компоновки. Карта компоновки (`cmake/EnginePlatformMap.cmake`) проверяет, что из `gothic-base-runtime` и `gothic-video-runtime` вошли только объекты платформы. В первом замере шага их было 23. На MSVC вместо публичных символов `/MAP` проверяются строки загрузки объектов `/VERBOSE` (см. журнал #1324 ниже).
-   - Подмены — ссылка платформы на функцию RPG и на `ProgramData::readIndex` — роняют сборку `Gothic2Notr` на Mac и Ryzen. Стенд `smoke` с переписью и e2e `m0` совпали с `main`.
-   - Без `scripts/` рядом с `OpenGothic/` сборка идёт одной библиотекой, как раньше, с предупреждением. По пути починено: на `main` такая сборка не настраивалась, потому что две тестовые цели требовали `content-convert`.
-   - Долг [#1331](https://github.com/kaifaty/GothicAI/issues/1331): пробы тел сверяют хеш одной `libOpenGothic.a` и не видят правок платформы.
-4. **8.4. Ресурсы без базы и без звука — сделано 2026-11-13.** Исполнители — Codex (музыка) и Claude на Opus (звук, текстура, тест).
-   - `Resources(Device&)` открывает звук по флагу. Игра звук включает, остров — нет.
-   - DirectMusic создаётся при первом запросе музыки или переходит в Готику вместе с заголовками музыки.
-   - Запасная текстура строится в коде, если `DEFAULT.TGA` не нашлась. С базой Готика берёт прежнюю.
+   **The platform library #1327, 2026-11-13after 8.4.** `cmake/EnginePlatform.cmake` divides the previous `OpenGothic` source list by `LAYER_RULES` in the same parsing as the guard. Platform files go to static `engine-platform`, `OpenGothic` connects it. Each file is compiled once: there are as many objects as there are on the `main` (914 on Mac, 916 on Ryzen).
+   -  `engine-platform` Dependencies – Explicit List: Third-Party Libraries and Two Mixed Base Libraries. The top layer library drops the setting.
+   - `engine-platform-link` — empty `main`, all `engine-platform` (`-force_load`, `--whole-archive`, `/WHOLEARCHIVE`). Undefined symbol – a layout error. The layout map (`cmake/EnginePlatformMap.cmake`) checks that only platform objects are included from `gothic-base-runtime` and `gothic-video-runtime`. In the first step measurement, they were 23. On MSVC public-speaker `/MAP` loading lines of objects are checked `/VERBOSE` (see journal #1324 below).
+   - Substitution – the platform’s reference to RPG and `ProgramData::readIndex` – drops the `Gothic2Notr` build on Mac and Ryzen.  `smoke` test bench with census and e2e `m0` matched with `main`.
+   - Without `scripts/`, the `OpenGothic/` build is in the same library as before, with a warning. On the way, it was fixed: on `main`, such a build was not configured, because two test targets required a new model `content-convert`.
+   -  [#1331](https://github.com/kaifaty/GothicAI/issues/1331) debt: Body samples match the hash of one `libOpenGothic.a` and do not see platform edits.
+4. **8.4. Resources without base and without sound - done 2026-11-13.** Performers- Codex (music) and Claude on Opus (sound, texture, test).
+   - `Resources(Device&)` flag-shoot. The game's sound includes the island - no.
+   - DirectMusic it is created at the first request of music or moves to Gothic along with the music titles.
+   - The texture is built in code if `DEFAULT.TGA` is not found. With the base, Gothic takes the old.
 
-   Готово, когда тест без базы и без объекта `Gothic` рисует меш glTF с текстурой PNG. Сейчас пример в `mesh_gltf_test` всё ещё создаёт `Gothic` ради одиночек.
+   Ready when a test without a base and without a `Gothic` object draws a glTF mesh with texture PNG. Now, the example in `mesh_gltf_test` is still creating `Gothic` for singles.
 
-   **Итог.**
-   - #1320 — провайдер Dx8 перешёл в Готику (`common/dmusic/dxmusicsource.*`). `Resources::readDxMusic` отдаёт байты записей по каталогам, которые передаёт Готика. `DirectMusic` создаётся при первом запросе и пересоздаётся с новым поколением `Resources` (`Resources::generation()`), как раньше умирал вместе с ним. Музыка Dx8 в игре совпала с `main`. У платформы 0 нарушений включений и 0 дыр компоновки на Linux и Mac.
-   - #1322 — `Resources(Device&, Audio)`: звук по умолчанию открыт, `Audio::Off` его не открывает. `Resources::loadDefaultTexture()` берёт `DEFAULT.TGA` из базы, а без базы — серую шахматку 64×64 в коде. Тест `gothic-platform-draw-test` без базы, звука и `Gothic` рисует меш glTF: зелёный PNG и шахматку на месте материала без текстуры. Проходит на Ryzen (Vulkan) и Mac (Metal). Заглушки служб — `tests/platform_services.h`, их возьмёт 8.6. Снимок — [platform-draw-frame.png](platform-draw-frame.png).
-   - Тест нашёл падение: `WorldView` без единого огня разыменовывал пустой указатель на буфер огней в проходе VSM. Починено в конструкторе `WorldView`; в игре огни есть всегда, поэтому там это не проявлялось.
-5. **8.5. Контент острова.** Исполнитель — Claude сам, это работа над видом. Генератор в коде, без двоичных файлов в git:
-   - земля острова 6×6 кусков по 64 м — пляж, холм, ручей;
-   - несколько статичных предметов glTF — камни, навес;
-   - процедурные текстуры песка, травы и камня;
-   - текстуры неба под ожидаемыми именами.
+   **Outcome.**
+   - #1320 —  Dx8 provider moved to Gothic (`common/dmusic/dxmusicsource.*`). `Resources::readDxMusic` gives bytes of records on catalogs that Gothic transmits. `DirectMusic` the first query is created and recreated with the new generation `Resources` (`Resources::generation()`), as it was previously dying with it. The Dx8 music in the game coincided with the `main`. The 0 platform has inclusion violations and 0 layout holes on Linux and Mac.
+   - #1322 — `Resources(Device&, Audio)`: the default sound is open, `Audio::Off` does not open it. `Resources::loadDefaultTexture()` takes `DEFAULT.TGA` from the base, and without the base – a gray 64×64 chessboard in the code.  `gothic-platform-draw-test` test without base, sound and `Gothic` draws a glTF mesh: green PNG and chess in place of material without texture. Passes on Ryzen (Vulkan) and Mac (Metal). The service plugs are `tests/platform_services.h`, they will take 8.6. Photo — [platform-draw-frame.png](platform-draw-frame.png).
+   - Test found fall: `WorldView` without a single fire denoted an empty pointer on the buffer of lights in the aisle VSM. Fixed in the constructor `WorldView`; there are always lights in the game, so it didn’t show up there.
+5. **8.5. Content of the island.** The artist is Claude himself, this is a work of the species. Generator in code, without binary files in git:
+   - land of the island 6×6 pieces on 64 m - beach, hill, stream;
+   - several static glTF objects – stones, canopy;
+   - procedural textures of sand, grass and stone;
+   - the textures of the sky under the expected names.
 
-   Земля записывается через `writeWorldChunks` в наш формат кусков. Генератор запускается при сборке и пишет в папку сборки. Готово, когда `readWorldChunks` читает результат и пара снимков сверху принята на глаз.
+   Earth is written via `writeWorldChunks` into our chunk format. The generator starts at assembly and writes to the folder of the assembly. Ready when `readWorldChunks` reads the result and a couple of shots from above are taken by eye.
 
-   Заметка перед работой — эталон с числами, ловушки, что умеет движок и приёмка: [island-content.md](island-content.md).
+   Note before work - a standard with numbers, traps that the engine and acceptance know how: [island-content.md](island-content.md).
 
-   **Итог.**
-   - #1341. Генератор `island-content` (`island/content/`, слой `island`, разрешена только платформа) пишет остров в `<сборка>/island/`. Его запускает цель `island-data`, которая не входит в `ALL`. Генератор работает 1,7 с на Ryzen, два прогона дают одинаковые байты, двоичных файлов в git нет.
-   - **Остров:** 36 кусков, 309 тыс. треугольников, шаг сетки 1 м.
-     - Суша 288 м поперёк.
-     - Пляж у воды 2,1–2,4°, вершина 30,3 м.
-     - Ручей 147 м с самым крутым участком 7,1 %; русло нигде не поднимается.
-     - С вершины до всего сухого пляжа можно дойти по склону до 35°.
-   - **Материалы:** шесть материалов земли и воды с картами DXT и `antitile`. Ещё четыре валуна и навес в GLB, небо, солнце и луна.
-   - **Тест `gothic-island-content-test`:** без базы и `Gothic` проверяет приёмку заметки и снимает три кадра — [сверху](island-shots/island-top.png), [стык кусков](island-shots/island-junction.png), [с пляжа](island-shots/island-beach.png). Проходит на Ryzen (Vulkan) и Mac (Metal).
-   - **Ответы на пробелы заметки:**
-     - небо и вода рисуются без `Gothic`;
-     - цвет вершин на землю не влияет;
-     - своего предела уклона у капсулы в платформе нет: угол приходит из `MoveAlgo`, острову (8.6) нужен свой.
-   - **Находка:** высокая камера, которая смотрит вниз, тонет в тумане. Луч в `fog_view_lut.comp` уходит под землю. Тест обходит это ближней плоскостью, долг — #1342.
-   - **Слабые места вида** (на мой глаз):
-     - скальный пояс на холме — ровный серп;
-     - воды в ручье почти не видно, русло читается как мощёная дорожка;
-     - холм — гладкий конус.
-   - **Приёмка:** пользователь принял остров по трём кадрам 2026-11-14 («Принимаю»). Слабые места вида остаются как есть: для испытательного острова они не мешают.
-6. **8.6. Программа острова.** Исполнитель — Claude на Opus, ревью Claude. Папка `OpenGothic/island/`, слой `island`, ему разрешена только платформа. В программе:
-   - `main`, окно с циклом кадра;
-   - `IslandServices : GameServices` с часами;
-   - капсула `CameraTarget` на `VirtualCharacter` со своей вертикальной скоростью и прыжком;
-   - постоянная таблица `CameraPresets`, ввод WASD, мышь и пробел;
-   - цикл подгрузки земли и текстур (7 вызовов, как в `World::updateLandscape`);
-   - солнце, 2 точечных огня, предметы через `addStaticView`.
+   **Outcome.**
+   - #1341.  `island-content` (`island/content/`, `island` layer, platform only allowed) writes an island in the `<сборка>/island/`. It is launched by the `island-data` target, which is not included in the `ALL`. The generator runs 1,7 with Ryzen, two runs give the same bytes, binary files in git no.
+   - **island:** 36 chunks, 309 thousand triangles, grid pitch 1 m.
+     - Land 288 m across.
+     - Beach by water 2,1–2,4°, top 30,3 m.
+     -  147 m stream with steepest section 7,1 %; the bed doesn't go up anywhere.
+     - From the top to the entire dry beach you can walk down the slope to 35°.
+   - **Materials:** six materials of land and water with DXT maps and `antitile`. Four more boulders and awning in GLB, sky, sun and moon.
+   - **Test `gothic-island-content-test`:** without a base and `Gothic` checks the note and takes three frames — [top-up](island-shots/island-top.png), [joint](island-shots/island-junction.png), [beachside](island-shots/island-beach.png). Passes on Ryzen (Vulkan) and Mac (Metal).
+   - **Answers to note gaps:**
+     - sky and water are painted without `Gothic`;
+     - the color of the tops does not affect the ground;
+     - the capsule has no slope limit: the angle comes from `MoveAlgo`, the island (8.6) needs its own.
+   - In the initial test, the fog ray went underground, so on the view with 290 m had to shift the near plane. After [#1342](https://github.com/kaifaty/GothicAI/issues/1342), the test uses a full-time camera for all three frames.
+   - **Weaknesses of the species** (my eye):
+     - rock belt on the hill - flat sickle;
+     - water in the stream is almost not visible, the bed reads like a paved path;
+     - hill flat-cone.
+   - **Acceptance:** user received the island on three frames 2026-11-14 ("Accept"). Weaknesses of the species remain as they are: for the test island, they do not interfere with the.
+6. **8.6. Programme programme.** Artist: Claude on Opus, Review Claude.  `OpenGothic/island/` folder, `island` layer, it is only allowed platform. In the program:
+   - `main`, frame-cycle;
+   - `IslandServices : GameServices` clockwise;
+   -  `CameraTarget` capsule on `VirtualCharacter` with its vertical speed and jump;
+   -  `CameraPresets` constant table, WASD input, mouse and space;
+   - earth and Texture Loading Cycle (7 calls as in the `World::updateLandscape`);
+   - sun, 2 point lights, objects through `addStaticView`.
 
-   Цель `engine-island` компонуется только с `engine-platform`, Tempest, Jolt и шейдерами. Готово, когда на Mac окно открывается и капсула ходит и прыгает.
+    `engine-island` target is only matched with `engine-platform`, Tempest, Jolt and shaders. Ready when the Mac window opens and the capsule walks and jumps.
 
-   **Итог.**
-   - #1350, `main` `f078b99bf`. Программа лежит в `island/program/`, слой `island`. Цель `engine-island` входит в `ALL` на Linux и Mac и зависит от `island-data`. На MSVC она вне `ALL`, пока её не соберёт сборка выпуска (долг #1349).
-   - 2026-11-15, #1349: `engine-island` включён в `ALL` и на MSVC; `scripts/build-engine.ps1` явно собирает его и `engine-platform-link` вместе с игрой. Генератор схемы NPC/предметов больше не ссылается на отсутствующую необязательную группу регулярного выражения: массивы и скаляры обрабатываются отдельно с прежним результатом. Проверка карты MSVC остаётся выключенной до #1324; запуск острова на Windows не требуется.
-   - 2026-11-15, #1349, компиляция MSVC: скалярная перегрузка `copyField` исключает массивы, чтобы не спорить с перегрузкой массива; индекс Jolt использует `JPH::uint`, а `savearchive.cpp` явно включает `<stdexcept>`. Порядок копирования, физика и формат сохранений не меняются.
-   - 2026-11-15, #1324: проверка MSVC включена для обеих целей. Обёртка CMake 3.20 захватывает `/VERBOSE` в `<target>-<config>.map.link.log`; захват ставится непосредственно на `link.exe` до фильтрации его успешного вывода в `cmake -E vs_link_exe`, сохраняя команду манифеста CMake. Проверяются только строки `Loaded`, включая объекты без уцелевших публичных символов при `/OPT:REF` и `/OPT:ICF`. Источник, ограничения `/MAP` и общий классификатор описаны в [документе слоёв](../2026-11-10-engine-layers/README.md#как-работает-сейчас). Синтетические проверки обеих целей и захвата stdout/stderr — в существующем `test_engine_layer_guard.py`; native Windows-приёмка выполняется отдельным прогоном выпуска.
-   - 2026-11-15, #1324, native MSVC 14.44: [прогон 43744732687](https://github.com/kaifaty/GothicAI/actions/runs/43744732687) выявил неверный флаг `/VERBOSE:LIB`: обе цели скомпоновались, но журнал содержал только `Searching`, без `Found` и `Loaded`, поэтому проверка отклонила его. Включён полный `/VERBOSE`; существующий тест захвата теперь запускает настоящую функцию `engine_link_map_check` через Ninja с имитацией линкера, которая выдаёт загрузки только при полном флаге.
-   - 2026-11-15, #1324, ревью F2/F3: путь журнала одно-конфигурационных Ninja/Makefiles задаётся через `CMAKE_BUILD_TYPE`, без генераторного выражения в `RULE_LAUNCH_LINK`; обёртка и `POST_BUILD` читают один путь. Visual Studio и другие неподдерживаемые генераторы сохраняют конфигурацию и компоновку, а только проверка карты отключается с предупреждением configure.
-   - 2026-11-15, #1324, захват вывода: [прогон 43748543869](https://github.com/kaifaty/GothicAI/actions/runs/43748543869) с полным `/VERBOSE` снова завершил линковку, но после команды `link.exe` журнал не содержал его вывода. В [CMake `RunCommand`](https://github.com/Kitware/CMake/blob/v4.2.0/Source/cmcmd.cxx) успешный вывод целиком скрывается при наличии `Resource Compiler Version`, даже с `VERBOSE=1`; локальная имитация этого фильтра воспроизвела потерю `Loaded`. Наличие баннера в исходном выводе данного Windows-прогона не подтверждено: артефактов журнала нет. Поэтому захват переносится непосредственно на `link.exe`, до фильтрации `vs_link_exe`, без изменения его аргументов и встраивания манифеста. Приёмка — существующий Ninja-тест с этим фильтром и баннером, затем родной Windows-прогон с числами объектов обеих целей.
-   - **Обратная проверка #1324 на Windows, отдельная ветка.** В `common/sha256.cpp` добавить `#include "programdata.h"`, в начало `Sha256::update` — `(void)ProgramData::readIndex(std::filesystem::path("debt-1324"));`. Выполнить `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-engine.ps1 -BuildType Release`. Обе цели должны провалить проверку с `gothic-base-runtime(programdata.cpp.obj) from common/programdata.cpp belongs to gothic`. Если Ninja остановился на первой цели, отдельно вызвать `cmake --build OpenGothic/build --target engine-island`. В `OpenGothic/build/engine-*-Release.map.link.log` должна быть строка `Loaded ...gothic-base-runtime.lib(...programdata.cpp.obj)`; запускать изменённые программы не нужно. После проверки удалить инъекцию.
-   - 2026-11-18, #1324, нативная проверка MSVC 14.44 и Ninja. Чистая сборка Windows и упаковка прошли. Множества объектов в журналах MSVC и картах GNU ld совпали полностью: 24 для `engine-platform-link` и 23 для `engine-island`. После подмены обе цели явно отклонили `programdata.cpp.obj`, указав слой `gothic`. Обе проверки подмены выдали метку успеха, а временный шаг унаследовал ожидаемый ненулевой код последнего вызова CMake. [Журнал Windows](https://github.com/kaifaty/GothicAI/actions/runs/44272447131/job/134692170982).
-   - **Компоновка.** Программа компонуется с `engine-platform` и кодом острова, без библиотеки `OpenGothic`. Проверка карты компоновки вынесена в общую функцию `engine_link_map_check` (`cmake/EnginePlatform.cmake`): из смешанных библиотек в программу попадают 22 объекта, все из платформы или острова. Вызов `Gothic::inst()` роняет компоновку, вызов `ProgramData::readIndex` роняет проверку карты.
-   - **Что внутри.**
-     - Свой цикл кадра: два кадра в полёте, шаг времени ровно 1/60 с, поэтому дорожка `--demo` даёт один и тот же путь на любой машине.
-     - `island::Services : GameServices`: полдень, время стоит.
-     - Камера от третьего лица на постоянной таблице `CameraPresets`.
-     - Капсула `island::Hero` на `VirtualCharacter` со своим тяготением 9,81 м/с²: прыжок 0,5 м, шаг 1,37 м/с, бег 3,45 м/с, брод до 0,8 м.
-     - Подгрузка земли — те же 7 вызовов, что в `World::updateLandscape`.
-     - Навес и 8 валунов со статичной коллизией, 2 огня у навеса.
-     - Флаги `--data`, `--frames`, `--capture`, `--demo`, `--time`, `--size`.
-     - Переменные `OPENGOTHIC_*` для запуска не нужны.
-   - **Числа тела и предел уклона 35°** — в `island/content/islandbody.h`, общем для программы и теста контента.
-   - **Тест `gothic-island-program-test`** без окна, `Gothic` и базы проверяет: стойку на земле, скорости шага и бега, прыжок, предел уклона (пандусы 32° и 38°), брод, валун. Числа мира записаны в самом тесте. Проходит на Ryzen (Vulkan) и Mac (Metal).
-   - **Окно на Mac (M1 Pro):** медиана кадра 8 мс, p95 9 мс, упор в 120 Гц экрана. Первый запуск компилирует шейдеры около 45 с, кэш лежит в папке острова.
-   - **В платформу добавлено одно:** `DynamicWorld::collision()` — доступ к `CollisionWorld` для своей капсулы. Игра его не вызывает.
-   - **Находки.**
-     - Море острова не видно `DynamicWorld::waterRay`: треугольники воды из генератора смотрят только вверх, а `waterRay` ищет поверхность снизу. Капсула находит воду лучом сверху. Для плавания воду придётся сделать двусторонней.
-     - Камера острова в туман #1342 не попадает.
-     - `Widget::resize` у Tempest не меняет системное окно, размер кадра съёмки задаёт `--size`.
-   - **Клип `--demo`** (13,5 с): капсула бежит с пляжа к холму, пересекает границу кусков, поворачивает и дважды прыгает на бегу. На мой глаз движение верное. Клип отправлен пользователю, в git его нет.
-7. **8.7. Сценарий и приёмка на Ryzen.** Исполнитель — Codex, стенд.
-   - Режим `--script`: маршрут через 3 границы кусков, прыжок, снимки в трёх точках.
-   - `events.jsonl`: положение, касание земли, смена кусков, загрузка текстур, все открытые файлы (из `contentcensus`).
-   - `scripts/island.sh` запускает его на Ryzen через `gq` в чистом окружении: пустой `HOME`, без `OPENGOTHIC_BASE*`, без пути к установке.
+   **Outcome.**
+   - #1350, `main` `f078b99bf`. The program lies in the `island/program/` layer `island`. Goal `engine-island` enter `ALL` on Linux and Mac depending `island-data`. On MSVC, it is outside `ALL` until it is collected by the issue assembly (debt #1349).
+   - 2026-11-15, #1349: `engine-island` included in `ALL` and on MSVC; `scripts/build-engine.ps1` it is clearly putting it and `engine-platform-link` together with the game. The NPC/object generator no longer refers to the missing optional regular expression group: arrays and scalars are treated separately with the previous result.  MSVC card checker remains off until #1324; no Windows island launch required.
+   - 2026-11-15, #1349,  MSVC compilation: `copyField` scalar overload excludes arrays so as not to argue with array overload; index Jolt use `JPH::uint`eh `savearchive.cpp` clearly `<stdexcept>`. Copying order, physics and format of saves do not change.
+   - 2026-11-15, #1324:  MSVC check is enabled for both purposes.  CMake 3.20 wrapper captures `/VERBOSE` in `<target>-<config>.map.link.log`; the capture is placed directly on `link.exe` until it is filtered to its successful output in `cmake -E vs_link_exe`, keeping the manifest command CMake. Only lines are checked `Loaded`including objects without surviving public symbols `/OPT:REF` and `/OPT:ICF`. Source, `/MAP` limitations and general classifier are described in [layer-document](../2026-11-10-engine-layers/README.md#how-it-works-now). Synthetic checks on both targets and stdout/stderr capture in the existing `test_engine_layer_guard.py`; native Windows-acceptance is performed by a separate release run.
+   - 2026-11-15, #1324, native MSVC 14.44: [run-through 43744732687](https://github.com/kaifaty/GothicAI/actions/runs/43744732687) the `/VERBOSE:LIB` flag was found to be incorrect: both targets were aligned, but the magazine contained only `Searching`, without `Found` and `Loaded`, so the check rejected it. Full on `/VERBOSE`; the existing capture test now runs the real `engine_link_map_check` function via Ninja with a simulated linker that only gives downloads when the full flag is in place.
+   - 2026-11-15, #1324, revue F2/F3: the path of a single-configuration journal Ninja/Makefiles cross-step `CMAKE_BUILD_TYPE`without the expression of the generator in `RULE_LAUNCH_LINK`; wrapper and `POST_BUILD` read the same way. Visual Studio other unsupported generators retain configuration and layout, and only card check is disabled with warning configure.
+   - 2026-11-15, #1324, output capture: [run-through 43748543869](https://github.com/kaifaty/GothicAI/actions/runs/43748543869) with full `/VERBOSE` completed linking again, but after `link.exe` command, the journal did not contain its output. In [CMake `RunCommand`](https://github.com/Kitware/CMake/blob/v4.2.0/Source/cmcmd.cxx), a successful output is completely hidden in the presence of `Resource Compiler Version`, even with a high-quality output `VERBOSE=1`; local imitation of this filter reproduced the loss `Loaded`. The presence of the banner in the initial output of this Windows run is not confirmed: there are no artifacts of the journal. Therefore, the capture is transferred directly to `link.exe`, before filtering `vs_link_exe`, without changing its arguments and embedding the manifest. Acceptance – an existing Ninja test with this filter and banner, then a native Windows run with the number of objects of both targets.
+   - **Back-checking #1324 on Windows, separate branch.** In `common/sha256.cpp` add `#include "programdata.h"`, at the beginning of the `Sha256::update` — `(void)ProgramData::readIndex(std::filesystem::path("debt-1324"));`. Perform `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-engine.ps1 -BuildType Release`. Both goals must fail to verify the `gothic-base-runtime(programdata.cpp.obj) from common/programdata.cpp belongs to gothic`. If Ninja is stopped at the first target, call separately `cmake --build OpenGothic/build --target engine-island`.  `OpenGothic/build/engine-*-Release.map.link.log` should have a line `Loaded ...gothic-base-runtime.lib(...programdata.cpp.obj)`; no need to run modified programs. After inspection, remove the injection.
+   - 2026-11-18, #1324,  MSVC 14.44 test and Ninja. Clean Windows assembly and packaging passed. The many objects in MSVC magazines and GNU ld maps matched completely 24 for `engine-platform-link` and 23 for `engine-island`. After the substitution, both targets explicitly rejected `programdata.cpp.obj`, specifying a layer `gothic`. Both swapping checks gave away a success mark, and the temporary step inherited the expected non-zero code of the last call CMake. [Log Windows](https://github.com/kaifaty/GothicAI/actions/runs/44272447131/job/134692170982).
+   - **Component.** The program is combined with `engine-platform` and island code, without a library `OpenGothic`. The layout map check is made into the general `engine_link_map_check` (`cmake/EnginePlatform.cmake`): from mixed libraries, the 22 of the object enters the program, all from the platform or island.  `Gothic::inst()` call drops layout, `ProgramData::readIndex` call drops card check.
+   - **What's inside.**
+     - The frame cycle: two frames in flight, the time step is exactly 1/60 s, so the `--demo` track gives the same path on any machine.
+     - `island::Services : GameServices`: noon, time is up.
+     - Third-person camera on a permanent table `CameraPresets`.
+     - capsule `island::Hero` on `VirtualCharacter` graciously 9,81 m/s² jump 0,5 m, step 1,37 m / s, run 3,45 m / s, ford to 0,8 m.
+     - Land loading – the same 7 calls as in `World::updateLandscape`.
+     - Canopy and 8 of boulders with static collision, 2 of fire at the canopy.
+     - Flags `--data`, `--frames`, `--capture`, `--demo`, `--time`, `--size`.
+     -  `OPENGOTHIC_*` variables are not required to run.
+   - **Body numbers and slope limit 35°** —  `island/content/islandbody.h`, common to the program and content test.
+   - **Test `gothic-island-program-test`** without a window, `Gothic` and base checks: stand on the ground, pace and running, jump, slope limit (32° and 38° ramps), ford, boulder. The world numbers are written in the test itself. Passes on Ryzen (Vulkan) and Mac (Metal).
+   - **Window on Mac (M1 Pro):** median frame 8 ms, p95 9 ms, focus in 120 Hz screen. The first run compiles shaders near 45 s, the cache lies in the folder of the island.
+   - **One added to the platform:** `DynamicWorld::collision()` — access to `CollisionWorld` for your capsule. Playing doesn't call him.
+   - **Findings.**
+     - The island's sea is not visible to `DynamicWorld::waterRay`: the water triangles from the generator look only upwards, while `waterRay` looks for the surface from below. Capsule finds water beamed from above. To swim, the water will have to be bilateral.
+     - Camera of the island in fog #1342 doesn't get.
+     - `Widget::resize`  Tempest does not change the system window, the frame size specifies the shooting `--size`.
+   - **clip `--demo`** (13,5 s): the capsule runs from beach to hill, crosses the boundary of the pieces, turns and jumps twice on the run. My eye is moving right. The clip was sent to the user, it is not in git.
+7. **8.7. Script and acceptance for Ryzen.** Performer - Codex, test bench.
+   -  `--script` mode: route through 3 boundary pieces, jump, shots at three points.
+   - `events.jsonl`: position, touching the ground, changing pieces, loading textures, all open files (from `contentcensus`).
+   - `scripts/island.sh` runs it on Ryzen via `gq` in a clean environment: empty `HOME`, no `OPENGOTHIC_BASE*`, no path to installation.
 
-   Готово, когда прогон проходит, ни один файл не открыт вне папки острова и системных путей, а клип показан пользователю.
+   Ready when the run is over, no file is open outside the island folder and system paths, and the clip is shown to the user.
 
-   **Итог.**
+   **Outcome.**
    - #1353, `main` `bd9b6584c`.
-     - Программа получила режим `--script` (дорожка `island/scripts/route.txt`, 60 с) и журнал `--events`.
-     - `scripts/island.sh` собирает остров на Ryzen и проходит маршрут через `gq` с окном, в `env -i` с пустым `HOME`, без `OPENGOTHIC_BASE*`, `GOTHIC_DIR` и пути к установке. Запуск идёт под `strace -f`.
-     - Вердикт выносит `scripts/island_check.py`. Разрешённые места — явный список в коде. Неудачная попытка открыть файл тоже считается.
-   - **Прогон:**
-     - 4 границы кусков: одна по z, три по x;
-     - ближний пояс подгрузки — 14 входов `Far→Near` и 5 выходов `Near→Far`;
-     - прыжок и приземление, три снимка, 9 загрузок текстур после старта;
-     - 1479 путей в `strace`, **0 вне папки прогона, папки сборки и системных путей**. Ни одного обращения к установке Готики, базе или хранилищу.
-   - **Время:** запуск целиком 442 с. Кадр под `strace` со съёмкой PNG — медиана 452 мс, но время острова идёт ровными шагами, и маршрут от этого не зависит.
-   - **Подмены роняют проверку** с кодом 1:
-     - чтение `Gothic.ini` установки;
-     - обрезанная дорожка, одна граница кусков;
-     - дорожка без прыжка;
-     - падение программы до первого кадра;
-     - синтаксическая ошибка в коде острова.
-   - **Коды выхода — как у `ryzen.sh e2e`:** 0, 1, 75 (Ryzen занят), 76 (сбой стенда). Папка на Ryzen и замок — `~/gothic-ai/e2e/<worktree>/island/`, поэтому `ryzen.sh clean` и уборщик убирают и остров.
-   - **Ограничения:**
-     - Состояние `Outside` (полная выгрузка куска) на острове недостижимо: остров 384 м целиком помещается в `zFar` 1000 м. Ходьба проверяет ближний пояс, а за ним меняются точные меши и мипы текстур.
-     - Перепись `ContentCensus` видит замены материалов и мешей острова, но не куски земли. Полный список файлов даёт `strace`.
-   - **Правило из решения 2** записано в `AGENTS.md`: PR, который меняет файлы платформы, прогоняет `scripts/island.sh`.
-   - **Клип маршрута** (60 с) отправлен пользователю. На мой глаз движение верное: пляж, луг, обход холма, прыжок с приземлением.
+     - The program received `--script` mode ( `island/scripts/route.txt`, 60 s) and a journal `--events`.
+     - `scripts/island.sh` assembles the island on Ryzen and passes the route through `gq` with a window  `env -i` with empty `HOME`, no `OPENGOTHIC_BASE*`, `GOTHIC_DIR` and path to installation. Launching under way `strace -f`.
+     - The verdict passes `scripts/island_check.py`. Allowed places – clear list in the code. Failure to open a file is also considered.
+   - **Run:**
+     - 4 boundary of pieces: one on z, three on each x;
+     - near loading belt – 14 of `Far→Near` and 5 outputs `Near→Far`;
+     - jump and landing, three snapshots, 9 texture downloads after start;
+     - 1479 paths `strace`, **0 outside run folder, build folder and system paths**. No appeal to the installation of Gothic, base or storage.
+   - **Time:** run entirely 442 s The frame under `strace` with the shooting of PNG is the median of 452 ms, but the time of the island is smooth steps, and the route does not depend on this.
+   - **Substitution drops check** coded 1:
+     - reading `Gothic.ini` installation;
+     - cut-off track, one boundary of pieces;
+     - jump-track;
+     - fall-out before the first frame;
+     - syntax error in the island code.
+   - **Exit codes are like `ryzen.sh e2e`:** 0, 1, 75 (Ryzen busy), 76 (booth failure).  Ryzen folder and `~/gothic-ai/e2e/<worktree>/island/` lock, so `ryzen.sh clean` and cleaner clean up the island.
+   - **Limitations:**
+     - The state of `Outside` (full unloading of a piece) on the island is unattainable: the island of 384 m is entirely placed in `zFar` 1000 m. Walking checks the near belt, and behind it, the exact meds and mips of textures change.
+     -  `ContentCensus` Census Sees Replacement of Island Materials and Mixtures, but Not Pieces of Land. The complete list of files gives `strace`.
+   - **Rule of decision 2** written in `AGENTS.md`: PR, which changes platform files, runs `scripts/island.sh`.
+   - **Clip of the route** (60) c sent to the user. In my eye the movement is right: the beach, the meadow, the hillside, the jump with the landing.
 
-После 8.1 задачи 8.4 и 8.5 не зависят от 8.2 и 8.3 и могут идти параллельно. 8.6 ждёт 8.3–8.5, 8.7 ждёт 8.6.
+After 8.1, 8.4 and 8.5 are independent of 8.2 and 8.3 and can run in parallel. 8.6  8.3–8.5, 8.7 awaits 8.6.
 
-## Приёмка шага 8
+## Step-taking 8
 
-- **Компоновка.** `engine-platform-link` и `engine-island` собираются только из платформы, у платформы 0 нарушений по переписи. Это доказывает линкер.
-- **Запуск без оригинала.** Сценарий на Ryzen в чистом окружении: ни одного файла Готики не открыто. Движение принимается по клипу, а не по стоп-кадру.
-- **Без регрессии.** `body-watch`, `npc-day-parity`, один e2e-сценарий группы `OFF` и пары кадров там, где правки задели рендер.
+- **Component.** `engine-platform-link`  `engine-island` is collected only from the platform, the 0 platform has census violations. That proves the linker.
+- **Launch without the original.**  Ryzen script in clean environment: no Gothic files open. Movement is taken by clip, not by stop frame.
+- **No regression.** `body-watch`, `npc-day-parity`, one e2e script of `OFF` group and a pair of frames where edits touched the render.
 
-**Итог приёмки шага 8** (2026-11-14, `main` `bd9b6584c`):
-- **Компоновка — да.**
-  - `engine-platform-link` компонует платформу целиком с пустым `main`.
-  - `engine-island` и `gothic-island-program-test` компонуются только с платформой и кодом острова, без библиотеки `OpenGothic`. Карта компоновки проверяется при каждой сборке: из смешанных библиотек только платформа (23 объекта) и остров (22).
-  - Включений платформы против слоёв — 0, доступов к VM — 0, чужих определений — 0.
-- **Запуск без оригинала — да.** `scripts/island.sh` на Ryzen в чистом окружении: 1479 путей в `strace`, ни одного вне острова и системных путей. Движение — по клипам 8.6 и 8.7, клипы показаны пользователю.
-- **Без регрессии — частично.**
-  - На `main` после шага 8 зелёные `gothic-body-watch-test` (47 случаев, 5360 проверок, как после шага 6) и e2e `m5b` группы `OFF` на Ryzen.
-  - Кадры рендера сняли сами задачи, которые его задели: тест `gothic-platform-draw-test` (8.4) и кадры острова (8.5).
-  - **`npc-day-parity` «до и после шага 8» не запускался.** Логику NPC шаг 8 не трогал, а переносы без изменения поведения по `AGENTS.md` принимаются без паритета бенчей. К тому же отпечаток базы сменился в 8.3 (#1312), поэтому прогону «до» нужна старая база.
-- **Долг шага 8:**
-  - #1260 — помощники журнала идут через указатель стенда;
-  - #1331 — пробы тела хешируют только `libOpenGothic.a`;
-  - #1342 — туман под высокой камерой.
+**Step acceptance result 8** (2026-11-14, `main` `bd9b6584c`):
+- **The layout, yes.**
+  - `engine-platform-link` it is a complete platform with empty `main`.
+  - `engine-island`  `gothic-island-program-test` is only compiled with the island’s platform and code, without a library `OpenGothic`. The layout map is checked at each assembly: of the mixed libraries only the platform (23 object) and the island are checked (22).
+  - Includings of platform versus layers - 0, access to VM — 0, other people's definitions — 0.
+- **Launching without the original - yes.** `scripts/island.sh`  Ryzen in clean environment: 1479 tracks in `strace`, none off-island and system tracks. Motion - on clips 8.6 and 8.7, clips shown to the user.
+- **No regression - partially.**
+  - On `main` after step 8 green `gothic-body-watch-test` (47 cases 5360 checks as after 6) step and e2e `m5b` `OFF` group on Ryzen.
+  - Render footage captured the tasks that affected it: the `gothic-platform-draw-test` (8.4) and the frames of the island (8.5).
+  - **`npc-day-parity` "before and after the 8"step, it was not launched.**  NPC logic is not touched by the 8 step, and transfers without changing behavior on `AGENTS.md` are accepted without bench parity. The base's footprint has also changed in 8.3 (#1312), so the "to" run needs an old base.
+- **Duty of step 8:**
+  - #1260 — journal assistants go through the test bench index;
+  - #1331 — body samples only hash `libOpenGothic.a`.
 
-## Вне рамок
+## Outside the box
 
-- Свои записи NPC и предметов, каркас RPG без Готики — это шаг 7.
-- Скелеты, анимации, звук, интерфейс, меню и сохранения на острове.
-- Подгрузка коллизии кусками: остров отдаёт `DynamicWorld` весь меш.
-- Имена формата остаются прежними: `gothic-world`, `extras.gothic`, сантиметры с отражённой X. Свою версию формата заводим в шаге 9, вместе с отдельной библиотекой.
+- Its NPC and Item Records, the RPG Frame Without Gothic Is a Step 7.
+- Skeletons, animations, sound, interface, menus and saves on the island.
+- Loading collision pieces: the island gives `DynamicWorld` all the mesh.
+- The format names remain the same: `gothic-world`, `extras.gothic`, centimeters with reflected X. Insert your version of the format in the 9 step, together with a separate library.
 
-## Решения пользователя
+## User decisions
 
-1. **План в целом** — начинать ли с 8.1.
-2. **Чтобы остров не сгнил**, как шаблон OpenMW. Предлагаю:
-   - `engine-island` собирается при каждой обычной сборке движка;
-   - `engine-platform-link` обязателен для `Gothic2Notr`;
-   - сценарий на Ryzen — после PR, которые меняют файлы платформы.
+1. **The plan as a whole** — start off 8.1.
+2. **So the island doesn't rot**, pattern OpenMW. I suggest:
+   - `engine-island` assembled at every ordinary assembly of the engine;
+   - `engine-platform-link` mandatory `Gothic2Notr`;
+   -  Ryzen script – after PR, which changes platform files.
 
-   Другой вариант — только сборка, без запуска. — принято 2026-11-14 как предложено: «Да, начинай 8.6».
-3. **Контент.** Предлагаю генератор в коде: без двоичных файлов в git, вид не главное. Другой вариант — остров из Blender: красивее, но это двоичные файлы и больше работы над видом. — принято 2026-11-13: «Да, давай, генератор».
-4. **Правка отпечатка базы** (после 8.3) — принято 2026-11-13: «Да, сейчас», сделано в #1312. Типы `baseimport.h` (`Identity`, `RuntimeArchive`, `Files`) и функции паспорта из `baseidentity.cpp` переходят в платформу, `musicdata.h` перестаёт включать `dmusic/`. Все эти файлы — входы отпечатка (`cmake/BaseFormat.cmake`). Цена — новый импорт базы (около 3 ГБ) на Mac, на Ryzen и в хранилище. Старая база остаётся в кэше под своим отпечатком, пока её не уберёт уборщик. Варианты: сделать сейчас одной задачей или дождаться ближайшей правки формата, которая и так сменит отпечаток. Без этой правки библиотека `engine-platform` не соберётся без верхних слоёв.
+   The other option is build only, no start. - accepted by 2026-11-14 as suggested: "Yes, start. 8.6".
+3. **Content.** Offering a generator in code: without binary files in git, the view is not the main thing. Another option is the island from Blender: more beautiful, but it's binary files and more work on the view. - adopted 2026-11-13: "Yes, come on, generator".
+4. **Editing the base print** (after 8.3) - adopted 2026-11-13: "Yes, now", made in #1312.  `baseimport.h` (`Identity`, `RuntimeArchive`, `Files`) and passport functions from `baseidentity.cpp` are moving to the platform `musicdata.h` is no longer included `dmusic/`. All these files are fingerprint inputs (`cmake/BaseFormat.cmake`). Price – new base imports (about 3 GB) on Mac, Ryzen and in storage. The old base stays in cache under its fingerprint until it's cleaned up by a janitor. Options: do now one task or wait for the next edit of the format, which will change the imprint. Without this edit, the `engine-platform` library won’t be able to assemble without the top layers.
 
-## Пробелы
+## Gaps
 
-- Перепись компоновки (8.2) идёт по сборкам Mac и Linux. Windows не проверялась: там свои `#ifdef` и MSVC, а PR его не собирают.
-- `CommandLine` при создании ищет установку (`InstallDetect`). Падения без установки при чтении кода не нашлось, но проверить надо запуском.
-- Флаги для Windows (`/WHOLEARCHIVE`) проверятся только сборкой выпуска: PR его не собирают.
-- Сторонние ссылки — по памяти, без новой проверки источников, кроме OpenMW из заметки шага 0.
+- The layout census (8.2) is based on Mac assemblies and Linux. Windows it has its own `#ifdef` and MSVC, and PR does not collect it.
+- `CommandLine` when creating a system (`InstallDetect`). Falls without installation when reading the code was not found, but you need to check the launch.
+-  Windows (`/WHOLEARCHIVE`) flags will only be checked by the release assembly: PR is not collected.
+- Third-party links – by memory, with no new source verification other than OpenMW from the step note 0.

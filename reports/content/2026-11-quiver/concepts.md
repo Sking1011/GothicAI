@@ -1,41 +1,41 @@
-# Колчан: три концепта на выбор
+# Kolchan: three concepts to choose from
 
-Замысел и карточка — [README.md](README.md). Все картинки — `image_gen` в свежем треде Codex (scout `codex-worker` в пустом каталоге), по одному треду на вариант. В генератор шёл только текст. Оценка моя.
+Design and card — [README.md](README.md). All images - `image_gen` in fresh thread Codex (scout `codex-worker` in empty directory), one thread per variant. The generator only had text. My grade.
 
-На каждом листе слева направо: вид 3/4 со стрелами, лист видов спереди, сбоку и сверху без стрел (правка вида 3/4), кадр «на месте» — лучник со спины-справа в позе прицела.
+On each sheet from left to right: 3/4 view with arrows, a sheet of views from the front, side and top without arrows (editing the form 3/4), the frame "in place" - the archer from the back-right in the sight position.
 
-**Как шло.** Один бриф на вариант: общая часть, блок варианта и порядок трёх картинок (ниже). Первые кадры «на месте» у всех трёх вариантов вышли с дном колчана вперёд, по ходу выстрела, а у первого ещё и длиной до икры ([первая попытка](inplace-attempt-1.jpg)). Правка одной фразой в тех же тредах дала верный наклон: дно назад за бедро. Лист видов варианта 1 генератор отклонил по фильтру насилия, пока в промпте были колчан и стрелы; переписанный как «кожаный футляр-труба» прошёл.
+**How it went.** One brief per option: general part, block of variant and order of three pictures (below). The first shots "on the spot" in all three options came out with the bottom of the quiver forward, in the course of the shot, and the first one also has a length to the calf ([first attempt](inplace-attempt-1.jpg)). Editing one phrase in the same threads gave a correct slope: the bottom is back behind the thigh. The 1 variant type sheet was rejected by the violence filter while the quiver and arrows were in the prompt; rewritten as "leather pipe case" passed.
 
-Цвет тела снят средним по участку вида 3/4. Все три светлее цели `#3A2C1E` на 15–20 единиц и чуть серее, но не рыжие; в модели цель — числа карточки.
+Body color is taken in the middle of the site of the species 3/4. All three lighter `#3A2C1E` targets on 15–20 units and slightly grayer, but not red; in the model target - card numbers.
 
-## Рекомендация
+## Recommendation
 
-**Вариант 1, трубка охотника.** Читается за секунду как колчан Хориниса, подходит всем носителям от бандита до паладина, легче всех раздвигается под броню удлинением подвеса и строится проще всех. Мех варианта 2 хорош по духу, но дорог и в игре на 3–6 м почти не виден. Открытая колодка варианта 3 лучше показывает число стрел, но открывает все огрехи стрел движка, а пустая читается хуже.
+**Option 1, Hunter's Pipe.** Reads in a second as a quiver of Khorinis, suits all carriers from bandit to paladin, easily spreads under armor by extending the suspension and is built easier than all others. The fur of the 2 variant is good in spirit, but expensive and in the game on 3–6 m is almost invisible. Open pad version 3 better shows the number of arrows, but opens all the flaws of the engine, and empty read worse.
 
-Если хочется больше характера, можно взять трубку варианта 1 с меховой оторочкой устья из варианта 2: узкая полоса меха у обода видна, а дорогой материал занимает 10 см вместо 68.
+If you want more character, you can pick up the phone version 1 with fur estuary from the 2 variant: a narrow band of fur at the rim is visible, and expensive material takes 10 cm instead of 68.
 
-## Вариант 1. Трубка охотника
+## Variant 1. Hunter's tube
 
-![Вариант 1](concept-1-tube.jpg)
+![Variant 1](concept-1-tube.jpg)
 
-**Замысел.** Жёсткая закрытая труба из толстой вареной кожи на деревянном дне и двух ивовых обручах внутри; свой короткий подвес — ремешок под устьем с железным кольцом и второй ремешок на трети длины к поясу.
-Вещь, которую охотник шьёт себе раз на годы: держит форму, не мнётся под стрелами, просто чинится заплатой.
+**Design intent.** A hard closed pipe of thick boiled leather on a wooden bottom and two willow hoops inside; your short suspension - a strap under the mouth with an iron ring and a second strap a third of the length to the belt.
+The thing that the hunter sews himself once in a year: keeps the shape, does not wriggle under the arrows, just repaired patch.
 
-**Картинки** (исходники вне git, только чтение, рядом JSON с промптом и SHA-256):
-- вид 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-threequarter-attempt-1.png`;
-- лист видов — `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-views-attempt-1.png`;
-- на месте — `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-inplace-attempt-2.png` (первая попытка `…-inplace-attempt-1.png` отклонена: дно вперёд).
+**Images** (source outside git, read only, next to JSON with a prompt and SHA-256):
+- look 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-threequarter-attempt-1.png`;
+- leaflet — `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-views-attempt-1.png`;
+-  `~/.local/share/gothic-ai/content-sources/quiver/concept-tube-inplace-attempt-2.png` (first attempt of `…-inplace-attempt-1.png` rejected: bottom forward).
 
-**Оценка.**
-- Сразу читается как колчан и как вещь Готики: грубая тёмная кожа, заплаты, ручной шов, без украшений. Ни одного штампа из списка.
-- Силуэт простой и узкий: тело 68 см, устье чуть шире дна. На бедре он почти не выступает и легко раздвигается под броню: подвес — короткий ремень с кольцом, его можно удлинить на 13 см без новой детали.
-- Лист видов чистый и согласован с видом 3/4: два ремешка, кольцо, шов сзади, сшитое дно. Модель снимается с него прямо.
-- Кадр на месте после правки верен: дно назад за бедро, устье у ремня, длина до подколенной впадины.
-- Цвет тела в концепте `#4E4038` против цели `#3A2C1E`: светлее на 20 единиц и чуть серее, но не рыжий. В модели цель — числа карточки.
-- Слабое место: гладкая труба на дальней дистанции — одно тёмное пятно; читаемость дают устье и стрелы над ним.
-- Строится проще всех: цилиндр с конусом, обод, дно, два ремня, кольцо; 400–700 треугольников.
+**Evaluation.**
+- Immediately read as a quiver and as a Gothic thing: rough dark skin, patches, hand seam, without jewelry. Not a single stamp on the list.
+- Silhouette simple and narrow: body 68 cm, mouth slightly wider than the bottom. On the hip, he almost does not protrude and easily spreads under the armor: the suspension is a short belt with a ring, it can be extended by 13 cm without a new detail.
+- The leaf of species is clean and consistent with the 3/4 view: two straps, a ring, a seam at the back, a cross-linked bottom. The model is taking it off straight.
+- The frame on the spot after editing is correct: the bottom behind the thigh, the mouth at the belt, the length to the hamstring.
+- Body color in `#4E4038` concept vs `#3A2C1E` target: lighter on 20 units and slightly grayer, but not red. In the model, the target is card numbers.
+- Weakness: a smooth pipe at a long distance - one dark spot; the sleeves and arrows above it.
+- It is built the easiest of all: a cylinder with a cone, rim, bottom, two belts, a ring; 400–700 triangle.
 
-<details><summary>Блок варианта в брифе</summary>
+<details><summary>Block of option in brief</summary>
 
 ```text
 VARIANT — "HUNTER'S TUBE": a rigid, closed tube of thick vegetable-tanned leather, moulded hard (boiled leather) over a round wooden bottom disc and two thin hazel withy hoops sewn inside (one under the mouth, one at mid-length; they show only as gentle rings under the leather). One vertical saddle-stitched seam runs down the back side, against the body. The mouth has a thick rolled leather rim, darkest and most rubbed. The bottom is a short stitched leather cap over the wooden disc. Attachment: its own short hanger — a 4 cm wide leather strap loops around the tube just below the mouth and ends in a small dark iron ring; a second, shorter strap from the tube at one third of its length goes up to the same belt behind the hip, holding the tilt. The archer's belt runs through both. Simple, sturdy, slightly lopsided, handmade.
@@ -43,7 +43,7 @@ VARIANT — "HUNTER'S TUBE": a rigid, closed tube of thick vegetable-tanned leat
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: вид 3/4</summary>
+<details><summary>Prompt image_gen as sent: view 3/4</summary>
 
 ```text
 Use case: stylized-concept
@@ -65,7 +65,7 @@ AVOID: Robin Hood or elf styling; tooling, embossing, decoration, fringe, hangin
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: лист видов</summary>
+<details><summary>Prompt image_gen as sent: List of species</summary>
 
 ```text
 Orthographic product view sheet of the same old handmade hard leather tube case from the reference, empty, with its own two short leather straps and small dark iron ring, but without the belt and without anything inside. Three views side by side on a plain white background: front view, side view, and top view looking into the dark empty opening. Tube upright, axis vertical, same scale in front and side views, same proportions (68 cm long, 10 cm opening, 7.5 cm bottom), same rolled rim, stitched back seam, stitched bottom cap, wear and dark colours (#3A2C1E body, #6A5640 rubbed edges, #4A3A28 straps). No labels, no text, no shadows.
@@ -73,7 +73,7 @@ Orthographic product view sheet of the same old handmade hard leather tube case 
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте</summary>
+<details><summary> image_gen Prompt as sent: on site</summary>
 
 ```text
 Use the first reference as the leather tube case object reference and the second reference as the scene to edit. Keep the second reference's person, pose, clothing, surroundings, lighting, camera and framing unchanged.
@@ -85,7 +85,7 @@ Adjust the case's displayed length so its bottom ends just above the back of the
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте, попытка 1</summary>
+<details><summary> image_gen Prompt as sent: on site, attempt 1</summary>
 
 ```text
 Use case: compositing
@@ -105,30 +105,30 @@ AVOID: mirrored bow grip or draw; quiver at the left hip, chest or back; shoulde
 
 </details>
 
-## Вариант 2. Меховой мешок
+## Variant 2. Fur bag
 
-![Вариант 2](concept-2-fursack.jpg)
+![Variant 2](concept-2-fursack.jpg)
 
-**Замысел.** Мягкий мешок из шкуры мехом наружу, устье держит ивовое кольцо в кожаной манжете, дно — жёсткий кожаный стакан; ремень пояса продет прямо в петлю на манжете, второй шнурок от середины идёт назад к поясу.
-Колчан траппера: сделан из того, что сам добыл. Самый «лесной» и бедный.
+**Design intent.** Soft bag of skin fur out, mouth holds a willow ring in a leather cuff, bottom - a hard leather glass; belt will run directly into the loop on the cuff, the second lace from the middle goes back to the belt.
+The quiver of the trapper: made from what he himself mined. The most "forested" and poor.
 
-**Картинки** (исходники вне git, только чтение, рядом JSON с промптом и SHA-256):
-- вид 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-threequarter-attempt-1.png`;
-- лист видов — `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-views-attempt-1.png`;
-- на месте — `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-inplace-attempt-2.png` (первая попытка `…-inplace-attempt-1.png` отклонена: дно вперёд).
+**Images** (source outside git, read only, next to JSON with a prompt and SHA-256):
+- look 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-threequarter-attempt-1.png`;
+- leaflet — `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-views-attempt-1.png`;
+-  `~/.local/share/gothic-ai/content-sources/quiver/concept-fursack-inplace-attempt-2.png` (first attempt of `…-inplace-attempt-1.png` rejected: bottom forward).
 
-**Оценка.**
-- Самый «готический» по духу: мех, сыромятная шнуровка, заплата, как шкуры на охотниках Хориниса. Колчан охотника, а не воина.
-- Петля на пояс — самое честное крепление для «жёстко на тазу»: мешок прижат к ремню, качаться нечему.
-- Минусы для игры:
-  - мех — дорогой материал: нужна оболочка с альфой или запечённые в нормали пряди, иначе это гладкая бурая труба; на 3–6 м мех читается в основном силуэтом и цветом;
-  - в кадре на месте после правки мех почти пропал и мешок читается как кожа со шнуровкой — генератор сам не держит мех на малой дистанции, это же будет в игре;
-  - мягкий мешок должен мяться, а у нас он жёсткий на тазу и не деформируется — мягкость будет только в форме;
-  - на паладине в доспехе меховой мешок спорит с бронёй сильнее, чем кожаная труба.
-- Лист видов хороший: манжета, петля, шнуровка сбоку, стакан дна.
-- Цвет `#4E443E` — светлее цели и серее; мех в модели темнее.
+**Evaluation.**
+- The most "Gothic" in spirit: fur, raw lace, patch, like skins on the hunters of Khorinis. The quiver of a hunter, not a warrior.
+- The loop on the belt is the most honest fastening for "hard on the pelvis": the bag is pressed against the belt, there is nothing to swing.
+- Cons to play:
+  - fur is an expensive material: you need a shell with alpha or strands baked in normal, otherwise it is a smooth brown pipe; on 3–6 m fur is read mainly in silhouette and color;
+  - in the frame on the spot after editing the fur is almost gone and the bag reads like leather with lace - the generator does not keep fur at a short distance, it will be in the game;
+  - soft sac should be wrinkled, and we have it hard on the pelvis and does not deform - softness will be only in shape;
+  - on a paladin in armor, a fur bag argues with armor more strongly than a leather pipe.
+- List of species good: cuff, loop, lace on the side, glass bottom.
+-  `#4E443E` color is lighter and grayer; fur in the model is darker.
 
-<details><summary>Блок варианта в брифе</summary>
+<details><summary>Block of option in brief</summary>
 
 ```text
 VARIANT — "FUR SACK": a soft, closed sack of rough hide worn hair-side out (short dark brown-grey wolf or deer fur, patchy and matted, worn bald at the mouth and along the back where it rubs the hip). It sags a little between its stiff parts: the mouth is held open by a bent willow ring sewn inside a folded leather band, and the bottom is a stitched hard leather cup 4 cm high, scuffed and muddy. No separate hanger: a wide leather belt loop is sewn to the back of the mouth band, and the archer's waist belt passes straight through it; a short leather thong from the middle of the sack is tied back to the belt behind the hip to hold the tilt. Crude rawhide lacing up one side. Looks like a trapper made it himself from what he hunted.
@@ -136,7 +136,7 @@ VARIANT — "FUR SACK": a soft, closed sack of rough hide worn hair-side out (sh
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: вид 3/4</summary>
+<details><summary>Prompt image_gen as sent: view 3/4</summary>
 
 ```text
 Create IMAGE 1 of a three-image concept series: one specific handmade "FUR SACK" belt quiver for an archer in a realistic late-medieval game set around a poor colonial island port town and its forests. Generate a square image.
@@ -154,7 +154,7 @@ Avoid: Robin Hood or elf styling; glossy fantasy or a movie prop look; tooled or
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: лист видов</summary>
+<details><summary>Prompt image_gen as sent: List of species</summary>
 
 ```text
 Edit the reference image, IMAGE 1, into IMAGE 2: a clean orthographic game-asset view sheet of exactly the SAME "FUR SACK" quiver. This is a view conversion of the reference object, not a redesign. Use the supplied reference image to lock its identity, outline, materials, colour, wear, crude rawhide side lacing, folded mouth band, direct sewn rear belt loop, short middle stabilizing thong, and stitched bottom cup.
@@ -174,7 +174,7 @@ Do not introduce decoration, tooling, embossing, fringe, hanging feathers, brass
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте</summary>
+<details><summary> image_gen Prompt as sent: on site</summary>
 
 ```text
 Make a localized equipment-placement correction to the second reference image. The first reference is the original quiver and supplies its exact object identity: the same dark, worn fur sack, leather mouth band, rawhide side lacing, small stitched leather bottom cup, direct sewn belt loop and short stabilizing thong. The second reference supplies the complete scene. Preserve its person, pose, equipment, clothing, forest, lighting, camera and framing. Do not mirror the image.
@@ -186,7 +186,7 @@ Keep the mouth at belt height, about 105 cm above ground, with the short, tight 
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте, попытка 1</summary>
+<details><summary> image_gen Prompt as sent: on site, attempt 1</summary>
 
 ```text
 Create IMAGE 3, using the supplied IMAGE 1 as the exact reference for the quiver: place that SAME handmade "FUR SACK" quiver on a rugged late-medieval hunter in a forest clearing on an overcast day. Preserve the quiver's identity, construction, dark materials, patchy fur, wear, crude side lacing, folded mouth band, direct sewn belt loop, short middle stabilizing thong, and small leather bottom cup. This is the same object in use, not another quiver design.
@@ -208,30 +208,30 @@ Avoid: Robin Hood or elf styling; glossy fantasy; a movie prop look; tooled or e
 
 </details>
 
-## Вариант 3. Открытая колодка
+## Variant 3. Open pad
 
-![Вариант 3](concept-3-frame.jpg)
+![Variant 3](concept-3-frame.jpg)
 
-**Замысел.** Полуоткрытый колчан: деревянная планка-хребет вдоль тела, кожаный стакан для наконечников внизу и два кожаных пояса; спереди открыт, древки стрел видны по всей длине. Висит на кованом крюке, второй ремень с пряжкой держит наклон.
-Снаряжение наёмника или ополченца: функционально, ремонтопригодно, без лишней кожи.
+**Design intent.** Semi-open quiver: wooden slat-ridge along the body, leather glass for tips at the bottom and two leather belts; open, the arrow poles are visible throughout the length. Hangs on a forged hook, second buckle strap holds tilt.
+Equipment of a mercenary or militiaman: functional, repairable, without excess skin.
 
-**Картинки** (исходники вне git, только чтение, рядом JSON с промптом и SHA-256):
-- вид 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-threequarter-attempt-1.png`;
-- лист видов — `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-views-attempt-1.png`;
-- на месте — `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-inplace-attempt-2.png` (первая попытка `…-inplace-attempt-1.png` отклонена: дно вперёд).
+**Images** (source outside git, read only, next to JSON with a prompt and SHA-256):
+- look 3/4 — `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-threequarter-attempt-1.png`;
+- leaflet — `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-views-attempt-1.png`;
+-  `~/.local/share/gothic-ai/content-sources/quiver/concept-frame-inplace-attempt-2.png` (first attempt of `…-inplace-attempt-1.png` rejected: bottom forward).
 
-**Оценка.**
-- Самый необычный силуэт и лучше всех показывает число стрел: древки видны целиком, ступени наполнения читаются с любой стороны.
-- Минусы:
-  - стрелы в колчане движок рисует мешем `ITRW_ARROW`; у закрытых вариантов видно только оперение, а здесь — древки по всей длине. Любой огрех их раскладки (проход сквозь пояс, стрелы в одной точке) виден сразу;
-  - пустой колчан — «лестница» из планки и поясов, читается хуже пустой трубы;
-  - в листе видов подвес то кольцо, то крюк — генератор не согласовал; в модели — крюк;
-  - в листе видов появился тонкий пруток по переднему краю, которого нет в виде 3/4 и в брифе: в модели его нет.
-- В кадре на месте после правки наклон верный; колчан отходит от бедра дальше других — запас под броню есть сразу.
-- Цвет `#483A32` — ближе всех к цели.
-- Дух: строже и «военнее»; для бандитов и наёмников уместно, для охотника меньше.
+**Evaluation.**
+- The most unusual silhouette and best shows the number of arrows: the poles are visible in whole, the filling steps are read from either side.
+- Cons:
+  - quiver arrows engine draws with a mix `ITRW_ARROW`; in closed versions, you can only see plumage, and here are the poles along the entire length. Any sins of their layout (passing through the belt, arrows at one point) are visible immediately;
+  - empty quiver - "staircase" of strips and belts, reads worse than an empty pipe;
+  - in the list of types, the suspension of the ring, the hook - the generator did not agree; crooked;
+  - in the list of species appeared a thin rod on the front edge, which is not in the form of 3/4 and in the brief: in the model it is not.
+- In the frame on the spot after editing the tilt is correct; the quiver moves away from the thigh further than the others - the reserve for armor is immediately.
+-  `#483A32` color is the closest to the target.
+- Spirit: Stricter and "more military"; for bandits and mercenaries, it is appropriate, for hunters less.
 
-<details><summary>Блок варианта в брифе</summary>
+<details><summary>Block of option in brief</summary>
 
 ```text
 VARIANT — "OPEN FRAME": a half-open quiver. A narrow split-wood spine board (6 cm wide, ash or hazel, worn smooth and dark) runs the full length on the side against the body. Fixed to it: a deep stitched leather cup at the bottom (12 cm high) that holds the arrow points, and two leather bands round the arrows — one forming the mouth ring, one at mid-length. The front and outer side are open between the bands, so the plain wooden arrow shafts are visible along their whole length inside the frame. Attachment: a short, stiff leather tab with a forged dark iron belt hook at the top of the spine board, hooked over the belt; a second leather strap with a small iron buckle at the mid band goes back to the belt behind the hip to hold the tilt. Practical mercenary or militia kit: plain, functional, a little battered.
@@ -239,7 +239,7 @@ VARIANT — "OPEN FRAME": a half-open quiver. A narrow split-wood spine board (6
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: вид 3/4</summary>
+<details><summary>Prompt image_gen as sent: view 3/4</summary>
 
 ```text
 Use case: stylized-concept.
@@ -258,7 +258,7 @@ Avoid: Robin Hood or elf styling, tooling, embossing, fringe, decorative hanging
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: лист видов</summary>
+<details><summary>Prompt image_gen as sent: List of species</summary>
 
 ```text
 Make a transparent-background orthographic model sheet of the exact handmade leather-and-wood quiver in the reference image. Remove all five arrows and remove the waist belt. Keep the empty object, its iron hook, leather tab, stabilizing strap and small buckle. Show FRONT, SIDE and TOP projections side by side, without writing those names or any other text. Front and side stand upright, long axis vertical, matching scale, mouth and bottom aligned. Top looks straight down through the empty mouth into the dark cup. Use parallel projection, not perspective. Transparent alpha must also show through the large open spaces.
@@ -268,7 +268,7 @@ Preserve this exact construction and appearance: 68 cm full-length dark wooden s
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте</summary>
+<details><summary> image_gen Prompt as sent: on site</summary>
 
 ```text
 Edit IMAGE 3 using both supplied references. Reference image 1 is the isolated quiver: use it ONLY to preserve the exact object's open-frame construction, materials, wear and fittings, not its orientation. Reference image 2 is the previous hunter scene: use it as the edit target and preserve the same hunter, exact archery pose, clothing, forest clearing, overcast light, framing, camera position and viewpoint.
@@ -284,7 +284,7 @@ Everything else stays as in the scene reference, including the hunter's left arm
 
 </details>
 
-<details><summary>Промпт image_gen как отправлен: на месте, попытка 1</summary>
+<details><summary> image_gen Prompt as sent: on site, attempt 1</summary>
 
 ```text
 Use case: compositing.
@@ -305,11 +305,11 @@ Avoid elf or Robin Hood styling, decorative tooling, embossing, fringe, hanging 
 
 </details>
 
-## Бриф
+## Brief
 
-Первое сообщение каждого треда: строка «Use the image_gen tool to make concept images of one object, a leather quiver for an archer in a game. The brief:», общая часть, блок варианта (выше) и порядок картинок.
+The first message of each thread "Use the image_gen tool to make concept images of one object, a leather quiver for an archer in a game. The brief:", general part, option block (above) and picture order.
 
-<details><summary>Общая часть</summary>
+<details><summary>General part</summary>
 
 ```text
 STYLE AND WORLD: late-medieval, poor colonial island port town and its forests. Everything is handmade, old, used for years and repaired. Dark, warm, low-saturation palette. Realistic game-asset concept, painterly-realistic rendering, soft overcast daylight. Not glossy fantasy, not a movie prop.
@@ -327,7 +327,7 @@ AVOID: Robin Hood or elf quiver; tooled or embossed patterns, fringe, hanging fe
 
 </details>
 
-<details><summary>Порядок картинок</summary>
+<details><summary>Picture order</summary>
 
 ```text
 MAKE THREE IMAGES WITH image_gen, in this order, in this thread:
@@ -345,7 +345,7 @@ REPLY ONLY WITH: the absolute path of each saved file, and for each image the ex
 
 </details>
 
-<details><summary>Правка кадра «на месте» (все три треда)</summary>
+<details><summary>Editing the frame "in place" (all three threads)</summary>
 
 ```text
 One correction, then reply exactly as before (absolute path of the saved file and the exact prompt you sent; no assessment).
@@ -359,7 +359,7 @@ Make IMAGE 3 again with image_gen, using your IMAGE 1 as the object reference an
 
 </details>
 
-<details><summary>Новый лист видов варианта 1</summary>
+<details><summary>New list of options 1</summary>
 
 ```text
 Make IMAGE 2 again with image_gen, as an edit of your IMAGE 1 (the reference). Plain product description, nothing else:
@@ -370,4 +370,3 @@ Reply only with the absolute path of the saved file and the exact prompt you sen
 ```
 
 </details>
-

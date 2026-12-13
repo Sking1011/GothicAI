@@ -1,433 +1,433 @@
-# Ель: замысел и модель
+# Spruce: design and model
 
-Дата: 2026-11-16, модель — 2026-11-17. Статус: пользователь 2026-11-16 выбрал варианты А и В; ближний уровень ели А построен и снят в игре на пробе ([«Модель»](#модель)), приёмка вида — за ведущим и пользователем. Первая порода [современных деревьев](../../../engine/2026-11-16-modern-trees/README.md) (решение пользователя 2026-11-16).
+Date: 2026-11-16, model — 2026-11-17.  2026-11-16 user chooses options A and B; near level spruce A is built and filmed in the game on the sample (["Model"](#model)), the acceptance of the view - behind the host and the user. The first breed of [modern](../../../engine/2026-11-16-modern-trees/README.md) (user decision 2026-11-16).
 
-## Замысел
+## Design intent
 
-### Роль в игре
+### Role in play
 
-- **Ель — главное дерево острова:** 1 144 из 2 344 деревьев и ещё 215 высоких елей. Где стоят ели, там лес.
-- **Что она говорит игроку:** здесь дикая, сырая и тёмная земля вне города. Еловый лес — место, где не видно далеко и где ждёшь волка.
-- **Игровые ограничения:** ствол — коллизия, хвоя — нет. Нижние ветви закрывают обзор на уровне глаз: за елью прячется враг и прячется игрок. 37 точек путей проходят ближе 2 м к стволу, поэтому ветви у земли не должны читаться стеной.
+- **Spruce is the main tree of the island:** 1 144  2 344 trees and 215 tall fir trees. Where there are trees, there is wood.
+- **What she's telling the player:** here is a wild, damp and dark land outside the city. A tree is a place where you can’t see far and where you can wait for a wolf.
+- **Gambling restrictions:** shaft, collision, needle, no. The lower branches close the view at eye level: the enemy hides behind the spruce and the player hides. 37 the points of the paths pass closer to 2 m to the trunk, so the branches near the ground should not be read by a wall.
 
-### Место
+### Place
 
-- **Соседи:** лесная подстилка из бурой хвои и листьев, папоротник, серо-бурая скала, трава луга у дороги.
-- **Свет:** на опушке — солнце сверху и сбоку; в лесу — глубокая тень с редкими пятнами света.
-- **Дистанция:** от 2 м (игрок идёт сквозь ветви) до сотен метров (стена леса на склоне).
+- **Neighbors:** wood-bedding of brown needles and leaves, fern, gray-brown rock, grass meadow by the road.
+- **Light:** on the edge - the sun on top and side; in the forest - a deep shadow with rare spots of light.
+- **Distance:** from 2 m (player walking through branches) to hundreds of meters (wall of forest on slope).
 
-Цвета, снятые с кадров оригинала ([`onar-road.jpg`](../../2026-11-landscape-pilot/shots/onar-road.jpg), [`forest.jpg`](../../2026-11-landscape-pilot/shots/forest.jpg)); области взяты грубо, это ограничители:
+Colors taken from the original frames ([`onar-road.jpg`](../../2026-11-landscape-pilot/shots/onar-road.jpg), [`forest.jpg`](../../2026-11-landscape-pilot/shots/forest.jpg)); the areas are taken rough, these are limiters:
 
-| Что | Среднее | Светлое | Тёмное |
+| What | Average | Light | Dark |
 |---|---|---|---|
-| Ель на опушке днём | `#161d22` | `#3a474e` | `#0c1115` |
-| Ель в лесу в тени | `#0a0e0d` | `#0e1310` | `#070b0a` |
-| Трава на солнце | `#4f472e` | `#675c45` | `#26251a` |
-| Скала на солнце | `#5a4c3b` | `#8e7e68` | `#211a14` |
-| Подстилка в лесу | `#13130f` | `#1b1b17` | `#0b0b08` |
+| Spruce on the edge of the day | `#161d22` | `#3a474e` | `#0c1115` |
+| Spruce in the woods in the shade | `#0a0e0d` | `#0e1310` | `#070b0a` |
+| Grass in the sun | `#4f472e` | `#675c45` | `#26251a` |
+| Rock in the sun | `#5a4c3b` | `#8e7e68` | `#211a14` |
+| The bedding in the woods | `#13130f` | `#1b1b17` | `#0b0b08` |
 
-Текстура хвои оригинала в среднем `(33, 40, 8)`: жёлто-оливковая, синего нет. В кадре ель холоднее и темнее текстуры: её красит небо.
+The texture of the original needles averages `(33, 40, 8)`: yellow-olive, no blue. In the frame, spruce is colder and darker than textures: it is painted by the sky.
 
-### Чем оригинал читается
+### What the original reads
 
-Сохранить:
+Save:
 
-- **Силуэт:** широкий конус с юбкой до самой земли, ярусы ветвей свисают лапами.
-- **Тёмное пятно:** ель темнее травы, скалы и неба — самое тёмное в пейзаже после тени.
-- **Гамма:** тёмная оливково-зелёная хвоя, на солнце жёлто-оливковые края; кора холодная серо-бурая.
-- **Плотность:** сквозь крону почти не видно неба.
+- **silhouette:** wide cone with skirt to the ground, tiers of branches hanging with their paws.
+- **Dark spot:** spruce is darker than grass, rocks and sky – the darkest in the landscape after the shadow.
+- **gamma:** dark olive-green needles, yellow-olive edges in the sun; cliff-grey.
+- **Density:** through the crown, you can hardly see the sky.
 
-Улучшить:
+Improve:
 
-- **Крона из 75 треугольников:** ярусы — плоские диски, лапы нарисованы на них. Нужны настоящие ветви и объём.
-- **Ствол** — трёхгранная призма без корней: нужен круглый ствол с корневыми лапами и сухими сучьями внизу.
-- **Пропорция:** 12 м в высоту при 11 м в ширину. У настоящей ели такой ширины высота 18–25 м.
-- **Одинаковость:** одна модель на 1 144 дерева.
+- **Crohn from 75 triangles:** the legs are flat discs, the legs are drawn on them. We need real branches and volume.
+- **Gun** — trihedral prism without roots: you need a round trunk with root paws and dry bundles at the bottom.
+- **Proportion:** 12 m in height at 11 m wide. This spruce has such a width height 18–25 m.
+- **Same thing:** one model of the 1 144 tree.
 
-### Происхождение
+### Origins
 
-Ель обыкновенная, выросшая сама: никто её не сажал и не ухаживал. Возраст 40–80 лет. На опушке и у дороги ветви живые до земли; в лесу нижние ветви отмерли от тени и торчат сухими сучьями в лишайнике. Кора чешуйчатая, серо-бурая, с потёками смолы; у корня мох. Хвоя 1–2,5 см, тёмная сверху; молодые концы лап светлее.
+Ordinary spruce, grown by itself: no one planted it or cared for it. Age 40–80 years. On the edge and by the road branches live to the ground; in the forest, the lower branches died from the shadow and stick out dry branches in the lichen. The bark is scaly, gray-brown, with tar streams; moss-root. Needles 1–2,5 cm, dark on top; lighter-tip.
 
-### Конструкция
+### Construction
 
-| Часть | Размер |
+| Part part | Size |
 |---|---|
-| Высота | 18 м (вариант А), 12 м (вариант Б), 22 м (вариант В) |
-| Ширина кроны у земли | 9–10 м (А, Б), 7 м (В) |
-| Ствол у земли | 0,5–0,7 м, корневые лапы до 1,2 м |
-| Ярусы ветвей | мутовки через 0,5–0,8 м; ветви первого порядка от 4,5 м внизу до 0,5 м у вершины |
-| Лапы | ветви второго порядка свисают с первых на 0,5–1,5 м |
-| Вершина | один прямой побег 0,6–1 м |
+| Height | 18 m (Variant A), 12 m (Variant B), 22 m (Variant B) |
+| The width of the crown by the ground | 9–10 m (A, B), 7 m (B) |
+| The gun by the ground | 0,5–0,7 m, root legs up to 1,2 m |
+| Branch tiers | squirt 0,5–0,8 m; first-order branch from 4,5 m below to 0,5 m at the top |
+| Paws | second-order branches hang from the first to 0,5–1,5 m |
+| Top of the mountain | one straight 0,6–1 m escape |
 
-Экземпляры ставятся с масштабом так, чтобы ширина кроны совпала с шириной ели оригинала на этом месте: площадь под кронами и темнота леса сохраняются.
+The specimens are placed with a scale so that the width of the crown coincides with the width of the original spruce at this place: the area under the crowns and the darkness of the forest are preserved.
 
-### Материал и цвет
+### Material and colour
 
-- **Хвоя:** темнее травы луга и холоднее её; на солнце — оливковая, без изумрудного и без синего елового «серебра».
-- **Кора:** холодная серо-бурая, темнее скалы; мох у корня того же тона, что мох на камнях пилота.
-- **Сухие сучья:** серые, светлее коры.
+- **needles:** darker than grass and colder than grass; in the sun - olive, without emerald and without blue fir "silver".
+- **Cora:** cold gray-brown, darker rocks; moss at the root of the same tone as moss on the pilot's stones.
+- **Dry bitches:** gray-colored.
 
-### Чего избегать
+### What to avoid
 
-- рождественская ёлка: ровный конус, одинаковые ярусы, пушистая и симметричная;
-- яркая, изумрудная или голубая хвоя;
-- «фэнтези-дерево»: витой ствол, светящийся мох, гигантские корни;
-- стриженая плотная поверхность кроны без просветов между ярусами;
-- сосна или кедр вместо ели: зонтик наверху и голый ствол (это высокая ель оригинала, отдельный вид);
-- снег, шишки гирляндами, солнечные лучи сквозь туман как на открытке.
+- christmas tree: flat cone, identical tiers, fluffy and symmetrical;
+- bright, emerald or blue needles;
+- "fantasy tree": twisted trunk, glowing moss, giant roots;
+- a dense, clipped canopy with no gaps between layers;
+- pine or cedar instead of spruce: an umbrella at the top and a bare trunk this (is a tall spruce of the original, a separate species);
+- snow, cones with garlands, sunlight through the fog as on a postcard.
 
-## Варианты концепта
+## Concept options
 
-| Вариант | Что это | Зачем |
+| Variant | Purpose | Rationale |
 |---|---|---|
-| А | ель в природной пропорции: 18 × 10 м, юбка до земли | как в жизни; ширина оригинала сохранена, высота больше |
-| Б | приземистая широкая ель 12 × 10 м, тяжёлые нижние ветви лежат на земле | пропорция оригинала буквально |
-| В | лесная ель 22 × 7 м: сухие сучья внизу, живая крона с 6 м | для глубины леса; открывает обзор у земли |
+| And | spruce in natural proportion: 18 × 10 m, skirt to the ground | life-like; the width of the original is preserved, the height is greater |
+| B | squat wide spruce 12 × 10 m, heavy lower branches lie on the ground | literality |
+| V | forest spruce 22 × 7 m: dry bundles below, live crown with 6 m | deepwood; glimpse |
 
-## Концепты
+## Concepts
 
-Сняты 2026-11-16 через `image_gen`, по одному кадру «дерево на своём месте» на вариант. Полные PNG — вне git, в `~/.local/share/gothic-ai/content-sources/trees-fir/fir-concept-{a,b,c}-scene.png`. Записи всех пяти концептов (три сцены, лапа, комель) — в реестре [`data/content/registry.jsonl`](../../../../data/content/registry.jsonl), `trees-fir-concept-*`.
+Filmed by 2026-11-16 via `image_gen`, one "tree in its place" shot per variant. Total PNG - outside git, in `~/.local/share/gothic-ai/content-sources/trees-fir/fir-concept-{a,b,c}-scene.png`. Records of all five concepts (three scenes, paw, comel) - in the register [`data/content/registry.jsonl`](../../../../data/content/registry.jsonl), `trees-fir-concept-*`.
 
-| А: природная пропорция | Б: пропорция оригинала | В: лесная |
+| A: natural proportion | B: Proportion of the original | B: Forest |
 |---|---|---|
-| ![А](shots/concept-a.jpg) | ![Б](shots/concept-b.jpg) | ![В](shots/concept-c.jpg) |
+| ![And](shots/concept-a.jpg) | ![B](shots/concept-b.jpg) | ![V](shots/concept-c.jpg) |
 
-**Выбор пользователя, 2026-11-16: «А и В».** А — ель опушек и дорог, В — ель глубины леса. Вариант Б не делаем.
+**User Selection, 2026-11-16: "A and B".** A - spruce edges and roads, B - spruce of the depth of the forest. Option B is not doing.
 
-Суждение:
+Judgment:
 
-- **Форма** во всех трёх — ель, а не ёлка с открытки: ярусы неровные, лапы свисают, между ярусами тень.
-- **А** читается самой «настоящей»; юбка до земли и ширина оригинала сохранены.
-- **Б** ближе всех к силуэту оригинала, но такая ель в жизни — редкое старое одиночное дерево; тысяча таких подряд будет выглядеть странно.
-- **В** открывает обзор у земли и даёт вертикали стволов; на опушке одна она смотрится голой.
-- **Цвет** у генератора зеленее и светлее замера сцены (`#161d22`): палитру модели берём из замера, а не с концепта.
+- **Form** in all three - spruce, not a Christmas tree from a postcard: tiers are uneven, paws hang, between tiers a shadow.
+- **And** it is read by the "most real"; skirt to the ground and the width of the original preserved.
+- **B** the closest to the original silhouette, but such a spruce in life is a rare old single tree; A thousand of them will look strange.
+- **V** opens the view near the ground and gives the vertical of the trunks; she looks naked on the edge alone.
+- **Colour** the generator has a greener and lighter scene measurement (`#161d22`): we take the model palette from the measurement, not from the concept.
 
-Общая часть промпта (у вариантов отличается первое предложение — порода, высота, ширина, нижние ветви):
+The total part of the (prompt the options differ the first sentence - breed, height, width, lower branches):
 
 > Wild self-seeded tree, 40 to 80 years old, never tended. Whorls of branches every 0.5 to 0.8 m, each bough carrying hanging secondary sprays of short dark needles, visible gaps of shadow between the tiers, irregular: a few boughs longer, one side slightly thinner, a single straight leader shoot at the top. Trunk 0.6 m thick at the ground with low root flares, scaly cold grey-brown bark with resin streaks and a little moss at the foot. Needle colour is dark, cold and muted: the tree is the darkest thing in the landscape, average #161d22, sunlit edges of the sprays olive #3a472e, deep shadow inside the crown #0c1115; no emerald, no blue-silver, no bright green. Setting: edge of a wild forest on a temperate island, late medieval, a rutted dirt road and a meadow of dry yellow-green grass #4f472e, weathered grey-brown rock outcrops #5a4c3b, dark forest behind, clear midday sun from the upper left, deep blue sky #2a4469. A man 1.8 m tall in dark clothes stands at the foot of the tree for scale. Realistic, like a photograph of a real place, slightly grim and plain, muted low saturation, natural contrast. The whole tree is in frame from the ground to the tip, seen from 30 m away at eye height. Not a Christmas tree: no perfect cone, no symmetric even tiers, no fluffy trimmed surface. No fantasy shapes, no twisted trunk, no glowing moss, no giant roots, no snow, no cones in garlands, no god rays, no fog, no text, no logos.
 
-- А: «One Norway spruce in its natural proportion, 18 m tall and 10 m wide at the base, a broad cone with a living skirt of branches reaching down to the ground; the lowest boughs are 4.5 m long and droop until their tips touch the grass.»
-- Б: «One old squat Norway spruce, only 12 m tall but 10 m wide at the base, almost as wide as it is tall, very heavy long lower boughs resting on the ground and sweeping outward, a blunt broad pyramid.»
-- В: «One forest-grown Norway spruce, 22 m tall and 7 m wide, a narrow tall crown; the lowest 6 m of the trunk carry only dead bare grey snags and stubs with pale lichen, the living dark crown starts 6 m above the ground, so one can see under it. It stands just inside the forest edge among other dark spruces.»
+- A "One Norway spruce in its natural proportion, 18 m tall and 10 m wide at the base, a broad cone with a living skirt of branches reaching down to the ground; the lowest boughs are 4.5 m long and droop until their tips touch the grass."
+- B: "One old squat Norway spruce, only 12 m tall but 10 m wide at the base, almost as wide as it is tall, very heavy long lower boughs resting on the ground and sweeping outward, a blunt broad pyramid."
+- B: "One forest-grown Norway spruce, 22 m tall and 7 m wide, a narrow tall crown; the lowest 6 m of the trunk carry only dead bare grey snags and stubs with pale lichen, the living dark crown starts 6 m above the ground, so one can see under it. It stands just inside the forest edge among other dark spruces."
 
-### Лапа и комель
+### Paw and knob
 
-Рабочие концепты для модели, 2026-11-16: лапа сверху — для атласа веток, комель — для коры, корневых лап и сухих сучьев. Листа видов спереди, сбоку и сверху у дерева нет: его форму задают числа конструкции, а не контур. Полные PNG — `fir-concept-bough.png` и `fir-concept-foot.png` там же.
+Working concepts for the model, 2026-11-16: paw on top - for an atlas of branches, comels - for bark, root paws and dry buds. The leaf of views in front, side and top of the tree is not: its shape is set by the number of the structure, not the contour. Full PNG — `fir-concept-bough.png` and `fir-concept-foot.png`.
 
-| Лапа | Комель |
+| Paw | komel |
 |---|---|
-| ![Лапа](shots/concept-bough.jpg) | ![Комель](shots/concept-foot.jpg) |
+| ![Paw](shots/concept-bough.jpg) | ![komel](shots/concept-foot.jpg) |
 
-- Лапа: «One single bough of a wild Norway spruce cut from the tree and laid flat, photographed straight from above, orthographic top-down view, on a plain uniform mid-grey background. The bough is 2.5 m long, the main woody branch runs horizontally from the cut end at the left edge to the tip at the right; from it grow side branches left and right in a flat herringbone fan, each with smaller twigs densely covered in short dark needles 1.5 to 2 cm long; the fan is 1.2 m wide at its widest and narrows to the tip; the outer shoots are slightly lighter. Irregular and natural: uneven side branches, a few gaps, one broken dry twig. Needles dark cold muted green, average #1c2620, lighter shoot tips olive #3a472e; bark of the branch grey-brown #4a4038. Even soft overcast light, no cast shadow on the background, no highlights, sharp focus over the whole bough, the whole bough inside the frame with a margin. Realistic photograph for a botanical reference. No cones, no snow, no text, no logos, no hands, no tools.»
-- Комель: «The foot of an old wild Norway spruce trunk seen from 3 m away at eye height, the lowest 2.5 m of the trunk in frame. Trunk 0.6 m thick, slightly tapering, low root flares spreading 1.2 m into a floor of brown fallen needles and a little moss; bark of thin round scales, cold grey-brown #4a4038 with darker cracks #1f1a16, a few pale resin streaks and patches of grey-green lichen, moss on the root flares on one side. Four dead bare branch stubs and thin dry grey twigs stick out of the trunk at 1.5 to 2.5 m. Dim even forest shade, no direct sun, dark blurred spruce forest behind. Realistic photograph, plain and slightly grim, muted low saturation. No fantasy shapes, no twisted trunk, no glowing moss, no mushrooms, no people, no text, no logos.»
+- Paw: "One single bough of a wild Norway spruce cut from the tree and laid flat, photographed straight from above, orthographic top-down view, on a plain uniform mid-grey background. The bough is 2.5 m long, the main woody branch runs horizontally from the cut end at the left edge to the tip at the right; from it grow side branches left and right in a flat herringbone fan, each with smaller twigs densely covered in short dark needles 1.5 to 2 cm long; the fan is 1.2 m wide at its widest and narrows to the tip; the outer shoots are slightly lighter. Irregular and natural: uneven side branches, a few gaps, one broken dry twig. Needles dark cold muted green, average #1c2620, lighter shoot tips olive #3a472e; bark of the branch grey-brown #4a4038. Even soft overcast light, no cast shadow on the background, no highlights, sharp focus over the whole bough, the whole bough inside the frame with a margin. Realistic photograph for a botanical reference. No cones, no snow, no text, no logos, no hands, no tools."
+- Com: "The foot of an old wild Norway spruce trunk seen from 3 m away at eye height, the lowest 2.5 m of the trunk in frame. Trunk 0.6 m thick, slightly tapering, low root flares spreading 1.2 m into a floor of brown fallen needles and a little moss; bark of thin round scales, cold grey-brown #4a4038 with darker cracks #1f1a16, a few pale resin streaks and patches of grey-green lichen, moss on the root flares on one side. Four dead bare branch stubs and thin dry grey twigs stick out of the trunk at 1.5 to 2.5 m. Dim even forest shade, no direct sun, dark blurred spruce forest behind. Realistic photograph, plain and slightly grim, muted low saturation. No fantasy shapes, no twisted trunk, no glowing moss, no mushrooms, no people, no text, no logos."
 
-## Модель
+## Model
 
-Ель А, ближний уровень, 2026-11-17. Строится скриптом без ручных шагов; случайное зерно даёт другое дерево той же породы. В тот же день лапы переделаны двумя кругами правки: первый — рисунок и форма карточки ([«Круг правки лап»](#круг-правки-лап)), второй и последний — висящая лапа и конец ветви собраны гроздьями мелких побегов ([«Гроздья лап»](#гроздья-лап)). Что осталось плохо, записано в обоих разделах.
+Spruce A, near level, 2026-11-17. It is built with a script without manual steps; A random grain gives another tree of the same breed. On the same day, the paws are remade in two circles of editing: the first is the drawing and shape of the card (["Paw-editing circle"](#paw-editing-circle)), the second and last - the hanging paw and the end of the branch are collected by clusters of small shoots (["Grapes of paws"](#grapes-of-paws)). What is wrong is written in both sections.
 
-![Лист модели](shots/model-a-sheet.jpg)
+![Model sheet](shots/model-a-sheet.jpg)
 
-Лист снят до гроздей (модель после первого круга правки лап), с гроздьями не пересобирался; как гроздья выглядят в игре — в [парах кадров](#гроздья-лап). На листе: концепт А; рендер Blender с точки концепта (30 м, глаз на высоте роста, фигура 1,8 м у ствола) и тот же вид через четверть оборота; нижние лапы с 3 м; два вида сбоку без земли, по которым считается плотность.
+The sheet was removed to bunches (model after the first round of paw editing), with bunches not reassembled; what do the squirrels look like in the game [pairing](#grapes-of-paws). On the page: Concept A; render Blender from the point of concept (30 m, eye at height, figure 1,8 m at the trunk) and the same view after a quarter of a turn; lower legs with 3 m; two types of side without land, which is considered density.
 
-### Что построено
+### What was built
 
-- **Форма** — [`fir_tree.py`](../../../../scripts/content/mesh3d/blender/fir_tree.py) по числам таблицы «Конструкция», числа варианта — в [`fir.json`](../../../../scripts/content/mesh3d/blender/fir.json). Ствол и ветви первого порядка — геометрия: прямой ствол с пятью корневыми лапами, 235 ветвей мутовками и между ними, 4 сухих сучка под кроной. Ветвь провисает, конец приподнят; её нормали смотрят вниз, поэтому солнце её не высвечивает — это кора в тени кроны, текстура коры та же.
-- **Лапы** — 7 175 карточек атласа. Карточка не лежит в одной плоскости: два крыла опущены от хребта сводом, хребет провисает с поднятым концом, длинная карточка согнута ещё раз посередине.
-- **Гроздь.** Висящая лапа — не одна картинка, а 3–5 побегов, каждый — своя карточка со своим черенком на оси ветви. Главный побег висит вдоль оси лапы, остальные стоят вокруг него: отклонены от оси на 14–34° каждый в свою сторону, развёрнуты лицом от неё, согнуты, концы свисают. В глубине кроны (первые 30 % длины ветви) побегов три, и они не согнуты. Конец ветви — «кисть»: узкий ведущий побег с третьим крылом поперёк двух первых и 2–3 побега рядом — по одному в стороны и третий под ним. Гроздей 1 300: 1 065 висящих и 235 кистей. В вершине кроны, где лапы стоят на ветви, они остались одиночными.
-- **Ветвь под лапами.** Над осью каждой ветви от конца до первых 30 % длины лежит «крыша» из вееров внахлёст, как черепица: сверху ось закрыта побегами, голая она только в глубине кроны у ствола. Вокруг оси по очереди идут наклонные лапы и висящие гроздья — вдоль ветви и поперёк неё; в вершине кроны вместо гроздей на ветви стоят одиночные лапы. На самом стволе — короткие лапы («рукав»).
-- **Сторонний генератор деревьев (Sapling, MTree) не используется.** Форму задают числа таблицы, а разметку ветра в вершине, карточки и юбку на земле всё равно пишет свой код. Генератор на NumPy работает и без Blender, поэтому ель собирается и проверяется тестом в CI.
-- **Атлас лап** — [`fir_boughs.py`](../../../../scripts/content/mesh3d/blender/fir_boughs.py): пятнадцать картинок девяти видов собраны геометрией и сняты сверху: веер, две висящие лапы, две боковые, редкая из глубины кроны, два концевых побега, короткие побеги для верха оси и шесть побегов гроздей — два длинных (0,70 × 0,30 м), два средних (0,50 × 0,25 м) и два коротких (0,42 × 0,18 м). Побег — ёршик: хвоинки 13–19 мм стоят вокруг него, кроме нижней четверти. Боковые побеги уходят от оси вниз и свисают, концы приподняты. Кроме цвета запекаются доля неба над точкой (тень между побегами и под ними) и высота; нормаль считается из высоты. Лист 2048 px, 1000 px на метр, каждая лапа — в размере своей карточки. Концепт лапы — эталон повадки, картинка не используется.
-- **Кора** — [`fir_bark.py`](../../../../scripts/content/mesh3d/blender/fir_bark.py): чешуи, лишайник, потёки смолы, мох у комля, тоже геометрией. Лист 2 × 4 м: нижние 40 % — комель, один раз; верх повторяется по стволу и ветвям.
-- **Текстуры** — [`fir_set.py textures`](../../../../scripts/content/fir_set.py): по три DDS на материал (цвет, нормаль, ORM), 2048 px. Покрытие атласа 23,1 % на всех 12 уровнях (до побегов гроздей — 18,2 %); средний цвет хвои и светлая десятая часть от новых картинок не изменились: `(31, 38, 24)` и `(36, 44, 28)`. Запечённая тень между побегами и в трещинах коры внесена в цвет: карта AO в движке гасит только свет неба. Света хвои прижаты: светлая десятая часть листа — 1,3 от среднего.
-- **Файл** — [`fir.py`](../../../../scripts/content/mesh3d/blender/fir.py) пишет GLB (2,18 МБ), `metrics.json`, картинку плотности и `.blend`. Два материала: `OWN_TREE_FIR_BARK` и `OWN_TREE_FIR_BOUGHS`. Начало координат — центр ствола на земле.
-- **Стороны карточки.** Треугольник карточки записан один раз, а запись материала лап несёт `"two_sided": "same"`: движок рисует обе стороны, даёт от них тень и освещает их одной нормалью ([двусторонние материалы](../../../engine/2026-11-16-modern-trees/two-sided.md), 2026-11-17). До этого каждый треугольник писался дважды с обратным обходом по тем же вершинам; этот режим остался под флагом `--pairs` у `fir.py` и `fir_set.py probe`. Вид ели от замены не изменился. Нормали карточек — от оболочки кроны с долей собственной (35 %), чтобы крылья одной лапы освещались по-разному; у побегов гроздей собственная доля — 60 % (`cards.cluster.hull_share: 0.4`), [почему](#гроздья-лап).
-- **Ветер** — `COLOR_0`, четыре нормированных байта, раскладка [ветра дерева](../../../engine/2026-11-16-modern-trees/tree-wind.md): R — вес ветви, G — фаза ветви, B — дрожь листа, A — открытость кроны. Обе записи материалов несут `"foliage": {"anchor": "tree", "wind": 1}`; у лап ещё `flutter: 1` и `translucency: 0.35`. Эти значения круги правки лап не меняли.
+- **Form** — [`fir_tree.py`](../../../../scripts/content/mesh3d/blender/fir_tree.py) by the number of the table "Construction", the number of variants - in [`fir.json`](../../../../scripts/content/mesh3d/blender/fir.json). The trunk and branches of the first order - geometry: a straight trunk with five root legs, 235 branches with wools and between them, 4 dry knot under the crown. Branch sags, end lifts; and the normals look down, so the sun doesn't shine out -- it's the bark in the shadow of the crown, the texture of the cortex is the same.
+- **Paws** — 7 175 satin. The card does not lie in the same plane: two wings are lowered from the ridge by a vault, the ridge sags with the end raised, the long card is bent again in the middle.
+- **The cluster.** Hanging paw is not one picture, but 3–5 shoots, each - its own card with its cutting on the axis of the branch. The main shoot hangs along the axis of the paw, the rest are standing around it: deflected from the axis on 14–34° each in their direction, turned face to face from it, bent, the ends hang down. In the depth of the crown (the first 30 % of the length of the branch) shoots three, and they are not bent. The end of the branch is the "hand": a narrow leading escape with a third wing across the first two and a 2–3 escape next to it – one to the side and the third under it.  1 300: 1 065 Hanging and 235 Hands. At the top of the crown, where the legs are on the branches, they were left alone.
+- **Branch under paws.** Above the axis of each branch from the end to the first 30 % of length lies a "roof" of fans overhead, like shingles: on top of the axis is closed with shoots, naked it is only in the depth of the crown at the trunk. Around the axis in turn are inclined paws and hanging clusters - along the branch and across it; in the top of the crown instead of clusters on the branches stand single paws. On the trunk itself are short legs ("sleeves").
+- **Third-party tree generator (Sapling, MTree) is not used.** The shape is set by the numbers of the table, and the wind marking at the top, the cards and the skirt on the ground still writes its code. Generator on NumPy works without BlenderSo the spruce is collected and tested by a test in CI.
+- **Atlas paws** — [`fir_boughs.py`](../../../../scripts/content/mesh3d/blender/fir_boughs.py): fifteen pictures of nine species are collected by geometry and taken from above: a fan, two hanging paws, two lateral, a rare crown from the depths, two end shoots short shoots for the top of the axis and six shoots of clusters - two long (0,70 × 0,30 m) two medium (0,50 × 0,25 m) and two short (0,42 × 0,18 m). Escape - brush: the needles 13–19 mm stand around it, except for the lower quarter. The lateral shoots go from the axis down and hang, the ends are raised. The sky is also a shade of (light, and the sky is a) shadow; normal is considered from height.  2048 px, 1000 px per meter, each paw is in the size of its card. The concept of the paw is a standard of habit, the picture is not used.
+- **Cora** — [`fir_bark.py`](../../../../scripts/content/mesh3d/blender/fir_bark.py): scales, lichen, tar flows, moss at the komb, also geometry.  2 × 4 m: lower 40 % - comel, once; repeat stem.
+- **Textures** — [`fir_set.py textures`](../../../../scripts/content/fir_set.py): three DDS per material (color, normal, ORM), 2048 px.  23,1 % atlas coverage at all 12 levels before (the shoots of clusters — 18,2 %); the average color of needles and the light tenth of the new pictures have not changed: `(31, 38, 24)` and `(36, 44, 28)`. The baked shadow between the shoots and in the cracks of the bark is made in color: the AO card in the engine extinguishes only the light of the sky. Light needles pressed: light tenth of the leaf - 1,3 from the average.
+- **File** — [`fir.py`](../../../../scripts/content/mesh3d/blender/fir.py)  GLB (2,18 MB), `metrics.json`, density picture and `.blend`. Two materials: `OWN_TREE_FIR_BARK` and `OWN_TREE_FIR_BOUGHS`. The beginning of coordinates - the center of the trunk on the ground.
+- **Parties to the card.** The card triangle is written once, and the recording of paw material carries `"two_sided": "same"`: the engine draws both sides, gives them a shadow and illuminates them with one normal ([double-edge](../../../engine/2026-11-16-modern-trees/two-sided.md), 2026-11-17). Before that, each triangle was written twice with a reverse round on the same vertices; this mode remained under the `--pairs` flag of `fir.py` and `fir_set.py probe`. The type of spruce from the replacement has not changed. Normal cards - from the shell of the crown with a share of its own (35 %), so that the wings of one leg are illuminated differently; the squirrels have their own share — 60 % (`cards.cluster.hull_share: 0.4`), [why](#grapes-of-paws).
+- **Wind** — `COLOR_0`, four normalized bytes, layout [wind-water](../../../engine/2026-11-16-modern-trees/tree-wind.md): R - branch weight, G - branch phase, B - leaf tremor, A - crown openness. Both records of material carry `"foliage": {"anchor": "tree", "wind": 1}`; I've got `flutter: 1` on my feet `translucency: 0.35`. These values of the paw circles did not change.
 
-### Числа
+### Figures
 
-Ель А, зерно 7; всё прочитано обратно из записанного файла ([`tree_check.py`](../../../../scripts/content/mesh3d/blender/tree_check.py), [`tree_density.py`](../../../../scripts/content/mesh3d/blender/tree_density.py)).
+Spruce A, grain 7; everything read back from the recorded file ([`tree_check.py`](../../../../scripts/content/mesh3d/blender/tree_check.py), [`tree_density.py`](../../../../scripts/content/mesh3d/blender/tree_density.py)).
 
-| Что | Число | Цель |
+| What | Number | Goal |
 |---|---|---|
-| Рисуемые треугольники | 45 167: кора 6 422, лапы 38 745 под двусторонним материалом (с двойниками, `--pairs`, — 83 912) | до 48 000 |
-| Вершины | 53 061: кора 4 871, лапы 48 190 | — |
-| Высота | 18,07 м | 18 ± 0,5 м |
-| Ширина кроны у земли | 9,54 и 9,31 м | 9–10 м по обеим осям |
-| Ствол | 0,59 м над корневыми лапами, 0,97 м с лапами у земли; корни расходятся на 1,19 м | 0,5–0,7 м, лапы до 1,2 м |
-| Вывернутые части | 0 из 240 замкнутых | 0 |
-| glTF Validator | 0 ошибок, 0 предупреждений | без ошибок |
+| Drawing triangles | 45 167:  6 422 bark, 38 745 paws under double-sided material (with doubles, `--pairs`, — 83 912) | up to 48 000 |
+| Tops | 53 061:  4 871 bark, paws 48 190 | — |
+| Height | 18,07 m | 18 ± 0,5 m |
+| The width of the crown by the ground | 9,54  9,31 m | 9–10 m on both axes |
+| Gun | 0,59 m above the root legs, 0,97 m with paws near the ground; roots diverge by 1,19 m | 0,5–0,7 m, paws up to 1,2 m |
+| Folded parts | 0  240 closed | 0 |
+| glTF Validator | 0 errors, 0 warnings | faultless |
 
-Бюджет — 48 000 рисуемых треугольников без двойников (задание гроздей; до него — 50 000 с двойниками). В режиме `--pairs` бюджет считает треугольник лапы один раз. До гроздей ель весила 26 759 треугольников и 3 612 карточек; гроздья добавили 18 408 треугольников и 3 563 карточки.
+Budget - 48 000 drawing triangles without twins (setting clusters; before it - 50 000 with twins). In `--pairs` mode, the budget counts the paw triangle once. Before the spruces, the spruce weighed 26 759 triangles and 3 612 cards; clusters added 18 408 triangles and 3 563 cards.
 
-Плотность кроны — по двум видам сбоку через 90°, без земли, выше 3 м:
+Crown density - two types sideways via 90°, without land, above 3 m:
 
-| Что | Вдоль Y | Вдоль X | Предел |
+| What | Along the way Y | Along the way X | Limit |
 |---|---|---|---|
-| Фон внутри контура кроны | 10,6 % | 9,7 % | 15 % |
-| Ствол открыт, доля длины | 5,4 % | 4,4 % | 10 % |
+| The background inside the contour of the crown | 10,6 % | 9,7 % | 15 % |
+| The barrel is open, fraction of the length | 5,4 % | 4,4 % | 10 % |
 
-Как считается: вид рисуется из файла, 48 пикселей на метр, 3 × 3 луча на пиксель; карточка есть там, где есть покрытие атласа. Контур кроны — картинка дерева, замкнутая диском 0,1 м, с залитыми дырами: он повторяет выемки между ярусами и берёт все просветы внутри. Строка ствола открыта, если больше половины его ширины ничем не закрыто. Мера откалибрована по концепту А: его картинка — 47 пикселей на метр, верхняя треть на фоне неба даёт 5,3–5,9 %. С диском 0,4 м, который перекрывает выемки между ярусами, у концепта выходит 17–20 %. У первой модели та же мера по рендерам Blender без земли давала 10,5 и 11,4 % — счёт по файлу и по картинке сходился; у следующих моделей по рендерам она не пересчитывалась.
+As it is believed: the view is drawn from the file, 48 pixels per meter, 3 × 3 rays per pixel; the card is where there is a cover of the atlas. The contour of the crown is a picture of a tree closed by a disk 0,1 m, with holes flooded: it repeats the notches between the tiers and takes all the gaps inside. The barrel line is open if more than half of its width is not closed by anything. The measure is calibrated according to the concept A: its picture is 47 pixels per meter, the upper third against the sky gives 5,3–5,9 %. With a 0,4 m disc that covers the notches between tiers, the concept comes out 17–20 %. The first model the same measure on renders Blender without land gave 10,5 and 11,4 % – the account on the file and the picture converged; the following models did not count on renders.
 
-Плоскости лап, гроздья и укрытие осей считает [`fir_tree.py`](../../../../scripts/content/mesh3d/blender/fir_tree.py) (`card_planes`, `clusters`, `axis_cover`), пределы — в `cards.rules` конфига; при нарушении `fir.py` выходит с кодом 1.
+The plane of the paws, clusters and shelter of the axes is considered [`fir_tree.py`](../../../../scripts/content/mesh3d/blender/fir_tree.py) (`card_planes`, `clusters`, `axis_cover`), the limits are in `cards.rules` config; in case of violation, `fir.py` comes with a code 1.
 
-| Роль карточки | Сколько | Наименьший разворот плоскостей | Предел |
+| Role of the card | How many | The smallest reversal of planes | Limit |
 |---|---|---|---|
-| Ведущий побег на конце ветви (`end`) | 235 | 63,2°, три крыла | не меньше 45° и три крыла |
-| Побег кисти рядом с ведущим (`tip`) | 589 | 35,5° | не меньше 25° |
-| Побег висящей грозди (`hang`) | 4 039 | 33,5° | не меньше 30° |
-| Крыша над осью | 649 | 33,1° | не меньше 20° |
-| Боковая лапа | 1 266 | 39,8° | не меньше 20° |
-| Рукав на стволе | 389 | 33,7° | не меньше 20° |
-| Лапы вершины | 8 | 43,6° | не меньше 20° |
+| Leading escape at the end of the branch (`end`) | 235 | 63,2°, wing | at least 45° and three wings |
+| Escape brush next to presenter (`tip`) | 589 | 35,5° | less 25° |
+| Escape of the hanging cluster (`hang`) | 4 039 | 33,5° | less 30° |
+| Roof over the axle | 649 | 33,1° | less 20° |
+| Side paw | 1 266 | 39,8° | less 20° |
+| Sleeve on the barrel | 389 | 33,7° | less 20° |
+| Paws of the top | 8 | 43,6° | less 20° |
 
-- **Разворот плоскостей** лапы — наибольший угол между плоскостями двух её треугольников, от 0 до 90°. У плоского листа он 0°. В таблице — худшая карточка каждой роли.
-- **Крылья** карточки — группы её треугольников: треугольник открывает новую группу, если его плоскость отстоит на 30° и больше от первой плоскости каждой прежней группы. У ведущего побега на конце ветви их три: два крыла свода и крыло поперёк. Без третьего крыла мера даёт два — одного разворота для этого мало, свод сам даёт 56–80°.
-- **Правило гроздей.** Гроздь — карточки с общим номером грозди; у побега своя плоскость (ближайшая к его вершинам) и свой хребет (от черенка к концу). У грозди меряются число побегов, наибольший угол между плоскостями двух её побегов и наибольший угол между двумя её хребтами. Раз в каждой грозди есть два побега в разных плоскостях и два хребта в разные стороны, ни с какой стороны она не ложится в один лист. В таблице ниже — худшая гроздь каждого вида.
-- **Укрытие оси.** Ось каждой живой ветви берётся точками через 0,1 м от 30 % её длины до конца; ближе к стволу — глубина кроны, там ось может быть голой. Точка укрыта, если при взгляде строго сверху карточка той же ветви лежит не ниже чем в 1 см над верхом коры в этом месте и покрытие атласа там сплошное. Карточка, которая проходит сквозь ветвь — над центром оси, но не над корой, — ось не укрывает. Укрыто 93,8 % из 3 568 точек при пределе 90 %; у худшей ветви — 60 %. Крыша, утопленная в ветвь, даёт 82–84 %.
+- **Flip-up** the legs are the largest angle between the planes of its two triangles, from 0 to 90°. It's flat on a leaf 0°. The worst card of each role.
+- **Wings** triangles: A triangle opens a new group if its plane is 30° or more from the first plane of each previous group. The leading escape at the end of the branch has three of them: two wings of the vault and a wing across. Without the third wing, the measure gives two - one turn for this is not enough, the vault itself gives two 56–80°.
+- **The bunch rule.** The cluster - cards with the total number of the cluster; the scent of the earth (is nearer to its and) its sleeves, (and its sleeves). The cluster measures the number of shoots, the greatest angle between the planes of its two shoots and the greatest angle between its two ridges. Once in each cluster there are two shoots in different planes and two ridges in different directions, on neither side it does not lie in one leaf. The table below is the worst cluster of each species.
+- **Axis shelter.** The axis of each living branch is taken by points through 0,1 m from 30 % of its length to the end; the sleeve is nearer to the sleeve, and the sleeve is nearer to the sleeve. The point is covered if, when viewed strictly from above, the card of the same branch lies not lower than in 1 cm above the top of the cortex in this place and the coverage of the atlas there is continuous. A card that passes through a branch—above the center of the axis, but not above the crust—the axis does not cover the axis. Hidden 93,8 % of 3 568 points at limit 90 %; worst-branched — 60 %. The roof, sunk into the branch, gives 82–84 %.
 
-| Гроздь | Сколько | Побегов | Плоскости побегов, худшая | Хребты побегов, худшая | Предел |
+| The cluster | How many | Shootings | The planes of shoots, the worst | The ridges of the shoots, the worst | Limit |
 |---|---|---|---|---|---|
-| Висящая лапа | 1 065 | 3–5, в среднем 3,79; всего 4 039 | 35,1° | 27,2° | 3–5 побегов, плоскости не меньше 25°, хребты не меньше 20° |
-| Кисть на конце ветви | 235 | 3–4, в среднем 3,51; всего 824 | 23,0° | 57,7° | 3–4 побега, плоскости не меньше 10°, хребты не меньше 45° |
+| Hanging paw | 1 065 | 3–5, average 3,79; everything 4 039 | 35,1° | 27,2° | 3–5 ridges, the plane is not less than 25°, the ridges are not less 20° |
+| Brush at the end of the branch | 235 | 3–4, average 3,51; everything 824 | 23,0° | 57,7° | 3–4 ridges, plane not less than 10°, ridges not less 45° |
 
-У кисти предел по плоскостям ниже: её ведущий побег сам несёт три крыла, а соседние побеги расходятся в стороны — у неё строже предел по хребтам. Правила проверены на девяти зёрнах (пять елей пробы и зёрна 1–4): нарушений нет, худшие плоскости висящих гроздей — 29,8–35,1°, хребты — 26,5–28,4°; у кистей — 17,9–31,6° и 54,4–58,5°.
+The brush has a limit on the planes below: its leading escape itself carries three wings, and neighboring shoots diverge to the sides - it has a stricter limit on the ridges. The rules are tested on nine grains (five firs of sample and grain 1–4): no violations, the worst planes of hanging clusters are 29,8–35,1°, ridges — 26,5–28,4°; the hand has 17,9–31,6° and 54,4–58,5°.
 
-Раскладка `COLOR_0`: у ствола R = G = B = 0 и A = 255 во всех 435 вершинах; у 239 ветвей и сучков 239 своих фаз, R растёт вдоль ветви от нуля у ствола (корреляция с длиной не ниже 0,999); у всех 7 175 карточек фаза своей ветви, одна вершина-черенок с B = 0 на оси ветви (не дальше 2,9 см от неё), B = 255 на свободном крае и вершины с B между ними — дрожь нарастает, а не включается ступенькой; каждый из 38 745 треугольников карточек записан один раз (в режиме пар все 38 745 пар целы); открытость A растёт от ствола к контуру кроны (корреляция 0,95).
+ `COLOR_0`: the R = G = B = 0 and A = 255 at all 435 tops;  239 branches and knots 239 of their phases, R grows along the branch from zero at the trunk correlation (with a length not lower than the previous one 0,999); all 7 175 cards have a phase of their branch one vertex-cut with B = 0 on the branch axis (not further than 2,9 cm from it) B = 255 on the free edge and top with B in between - the jitter builds up rather than being turned on by a step; each 38 745 card triangle is recorded once (in pair mode all 38 745 pairs are in whole); openness A increases from trunk to crown contour (correlation 0,95).
 
-Тест [`test_fir_tree.py`](../../../../scripts/content/mesh3d/blender/test_fir_tree.py) собирает ель без Blender и держит размер, бюджет, плотность, раскладку, разворот плоскостей по ролям, три крыла ведущего побега, правило гроздей и укрытие осей. Отдельно проверяет, что плоская карточка меряется как 0° и одно крыло, ветвь в стороне от своей карточки — как голая, а карточка внутри ветви или на коре без зазора ось не укрывает. Две порчи генератора роняют правила (долг #1489): крыша, утопленная в ветвь (`rise = 0`, черенок на оси), даёт укрытие ниже 86 % при пределе 90 %; ведущий побег без третьего крыла даёт два крыла при пределе три.
+The [`test_fir_tree.py`](../../../../scripts/content/mesh3d/blender/test_fir_tree.py) test collects spruce without Blender and holds size, budget, density, layout, plane reversal by roles, three wings of lead shoot, cluster rule and axle shelter. Separately checks that the flat card measures as 0° and one wing, the branch away from its card - as naked, and the card inside the branch or on the bark without a gap axis does not cover. Two generator damages drop the rules (debt #1489): roof recessed into a branch (`rise = 0`, cutting on the)axis, gives cover below 86 per cent at the limit 90 %; the third-winged escape gives two wings at the limit of three.
 
-### Круг правки лап
+### Paw-editing circle
 
-Первый вид ведущий не принял: рисунок лапы плоский, как папоротник; карточка — плоский лист; оси ветвей светлые и прямые; хвоя вблизи на солнце светлее и зеленее замера.
+The first type of the leading did not take: the drawing of the paw is flat, like a fern; card-- flat-leaf; the axes of the branches are light and straight; the sun is brighter and greener than the sun.
 
-![Было и стало](shots/boughs-before-after.jpg)
+![It was](shots/boughs-before-after.jpg)
 
-Слева — набор `fir-probe-1`, справа — `fir-probe-2`: те же места, зёрна и камеры, полдень, по одному прогону [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) на Ryzen, 2560 × 1440.
+On the left is the `fir-probe-1` set, on the right is `fir-probe-2`: same seats, grains and cameras, noon, one run of [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) per day Ryzen, 2560 × 1440.
 
-**Что сделано и почему**
+**What's done and why**
 
-- **Рисунок лапы.** Побеги с хвоей вокруг, свисающие боковые веточки, тень между побегами и нормаль из настоящей высоты — в атласе, как описано выше.
-- **Размер листа не менялся, раскладка другая.** 2048 px оставлен, плотность поднята с 700 до 1000 px на метр, лап девять вместо семи, каждая мельче и в размере своей карточки. Причина: с 5 м экран 1440p даёт 215 px на метр. Хвоинка на нём меньше пикселя при любом листе, а побег толщиной 3 см — 6 пикселей. Лист 4096 px добавил бы вчетверо памяти и деталь, которую с 5 м не видно.
-- **Рисунок сделан ажурным.** Первая попытка — плотная лапа со сплошным покрытием внутри контура — дала на рендере «зелёную бумагу»: карточка читалась сплошной пластиной, что бы на ней ни было нарисовано. Лапа собрана заново по годовым узлам: толстые побеги ёлочкой и просветы между ними. Покрытие листа упало с 25,3 до 18,2 %.
-- **Запекание — на Mac.** Атлас считается около 25 секунд (Cycles, 48 проходов), поэтому очередь Ryzen не занималась.
-- **Карточки и ветви** — свод, сгиб, третье крыло, крыша над осью и нормали ветвей, как в «Что построено».
-- **Цвет: сначала причина.** Кадр с `translucency: 0` против `0.35` на том же наборе: медиана и светлые 10 % ели с 5 м — `(26, 34, 37)` и `(94, 108, 86)` против `(26, 34, 38)` и `(93, 108, 86)`. Просвет ни при чём. В старом атласе светлая десятая часть была в 1,8–2,1 раза светлее среднего: молодой прирост вдвое светлее хвои и светлые веточки. Теперь прирост светлее в 1,3 раза, веточки темнее хвои, света прижаты при упаковке; средний цвет хвои `(31, 38, 24)` вместо `(33, 40, 23)`.
+- **Paw drawing.** Shoots with needles around, hanging lateral branches, shadow between shoots and normal from the present height - in the satin, as described above.
+- **The size of the sheet has not changed, the layout is different.** 2048 px left, density raised from 700 to 1000 px per meter, paw nine instead of seven, each smaller and in size of its card. Reason: c 5 screen 1440p grant 215 px metre. The pickle on it is less than a pixel for any sheet, and the escape thickness of 3 cm is 6 pixels.  4096 px sheet would add four times memory and a detail that is not visible with 5 m.
+- **The drawing is made of openwork.** The first attempt – a dense paw with a solid coating inside the circuit – gave the render "green paper": the card was read with a solid plate, whatever was drawn on it. The paw is reassembled by annual nodes: thick shoots with a Christmas tree and the gaps between them. Sheet coverage fell from 25,3 to 18,2 %.
+- **Burn-- on Mac.** Atlas is considered to be about 25 seconds (Cycles, 48 passages), therefore the queue Ryzen no-do.
+- **Cards and branches** — vault, fold, third wing, roof over axis and normal branches, as in "What is built".
+- **Color: First reason.**  `translucency: 0` vs. `0.35` on the same set median and light 10 % ate with 5 m – `(26, 34, 37)` and `(94, 108, 86)` vs. `(26, 34, 38)` and `(93, 108, 86)`. It's not about light. In the old atlas, the light tenth part was 1,8–2,1 times lighter than the average: the young growth is twice lighter than needles and light twigs. Now the increase is lighter in 1,3 times, the twigs are darker than the needles, the lights are pressed when packing; the average color of the needles is `(31, 38, 24)` instead of `(33, 40, 23)`.
 
-**Что видно в парах** — смотрел сам. Кадры этого круга остались на листе выше; файлы `game-*.jpg` теперь несут кадры [гроздей](#гроздья-лап).
+**What you see in pairs** — I saw it. Footage of this circle remained on the sheet above;  `game-*.jpg` files now carry frames [bunches](#grapes-of-paws).
 
-- **5 м.** Папоротника нет: ярусы читаются еловыми, с ветвей свисает бахрома веточек, между ярусами тень. Светлых палок над лапами нет. Хвоя темнее и серее. Но одиночные крупные висящие лапы, повёрнутые лицом к камере (верх середины кадра), читаются плоским остроконечным пером. Освещённая карточка — ровное светлое пятно с зубчатым краем: объёма хвои вокруг побега с 5 м не видно, видна только ажурность.
-- **2 м, вверх.** Ребром к камере листов нет. Крупные висящие лапы на солнце — бледные плоские перья: плоскость лица карточки читается.
-- **3 м, лапа сбоку.** Ось тёмная и лежит под крышей побегов, с неё свисают веточки, свод даёт ветви толщину. Сами карточки — вырезки с размытой хвоей; на крыльях под скользящим углом рисунок тянется полосами.
-- **30 м.** Ель читается елью, как и раньше; контур чуть более рваный, вершина реже. Тон тот же.
+- **5 m.** There is no fern: the tiers are read spruce, with branches hanging fringe twigs, between tiers of shadow. There are no light sticks over your paws. The needles are darker and greyer. But single large hanging paws, facing the camera (top of the middle of the frame), are read with a flat pointed pen. The illuminated card is a flat bright spot with a jagged edge: the volume of needles around the shoot with 5 m is not visible, only the openwork is visible.
+- **2 uh, up.** No sheets to the camera. Large hanging paws in the sun - pale flat feathers: the face plane of the card is read.
+- **3 uh, side paw.** The axis is dark and lies under the roof of the shoots, branches hang from it, the vault gives branches thickness. The cards themselves are cutouts with blurred needles; on the wings at a sliding angle, the drawing stretches in stripes.
+- **30 m.** The fir is read with fir, as before; the contour is slightly more ragged, the top is less frequent. Same tone.
 
-**Итог: частично.** Папоротник, листы ребром и светлые оси ушли. Объём хвои с 5 м лапы не получили: крупная висящая лапа всё ещё читается плоской. Круг один, дальше подбором не шёл. Во что упирается:
+**Bottom line: part.** Fern, rib-leaf and light axles gone. The volume of needles with 5 m paws did not get: a large hanging paw is still read flat. One round, no further selection. What's the point:
 
-- **Свет движка.** Карточка освещается одной нормалью на обе стороны и целиком: побег не бросает тень на соседний. Запечённая тень даёт внутри рисунка перепад около 1,3 раза, а солнце против тени в кадре — около 3,4 раза (светлые 10 % `(89, 105, 86)` при медиане `(24, 31, 36)`). Поэтому на солнце карточка — ровное светлое пятно, в тени — ровное тёмное, и объём, который в жизни рисует свет, не читается. Нормаль из высоты с 5 м усредняется уровнями текстуры.
-- **Число карточек.** Висящая лапа 0,9 × 0,44 м — одна картинка на трёх крыльях. Чтобы она стала гроздью, её надо набирать из трёх-четырёх мелких побегов под разными углами: по грубому счёту это около 13 000 рисуемых треугольников сверх бюджета 50 000. Двусторонние материалы освободили бы 20 337. Сделано вторым кругом — [«Гроздья лап»](#гроздья-лап).
-- **Атлас не упирается:** хвоинку с 5 м экран не показывает ни при 2048, ни при 4096 px.
+- **Light engine.** The card is illuminated by one normal on both sides and in its entirety: the escape does not cast a shadow on the neighboring one. The baked shadow gives a difference in the picture about 1,3 times, and the sun versus the shadow in the frame - about 3,4 times (light 10 % `(89, 105, 86)` at median `(24, 31, 36)`). Therefore, in the sun, the card is a flat bright spot, in the shade - a flat dark one, and the volume that light draws in life is not readable. Normal from height with 5 m is averaged by texture levels.
+- **Number of cards.** Hanging paw 0,9 × 0,44 m - one picture on three wings. To become a cluster, it must be typed from three or four small shoots at different angles: in rough account it is about 13 000 drawn triangles over budget 50 000. Bilateral materials would be released 20 337. Made by the second round — ["Grapes of paws"](#grapes-of-paws).
+- **Atlas doesn't stop:** squirrel 5 m the screen does not show any 2048nor 4096 px.
 
-**Цвет в кадрах** (sRGB; области грубые, небо вычтено; «было» и «стало» — в одних и тех же областях, поэтому числа «было» немного отличаются от первой таблицы ниже):
+**Color in the footage** (sRGB; areas rough, sky subtracted; "was" and "became" in the same areas, so the numbers was "slightly" different from the first table below):
 
-| Что | Медиана, было | Светлые 10 %, было | Медиана, стало | Светлые 10 %, стало |
+| What | Median, it was | Light 10 %, was | Median, it's become | Light 10 %, became |
 |---|---|---|---|---|
-| Ель А с 30 м | `(21, 28, 39)` | `(74, 89, 85)` | `(22, 30, 39)` | `(70, 86, 86)` |
-| Ели оригинала в том же кадре | `(21, 33, 48)` | `(61, 77, 61)` | `(21, 33, 48)` | `(61, 77, 61)` |
-| Ель А с 5 м, вся крона с краем | `(26, 34, 38)` | `(93, 108, 86)` | `(24, 31, 36)` | `(89, 105, 86)` |
-| Ель А с 5 м, середина кроны | `(21, 28, 34)` | `(85, 97, 70)` | `(19, 26, 33)` | `(77, 91, 68)` |
-| Лапа на солнце с 3 м | `(46, 54, 42)` | `(138, 149, 101)` | `(21, 27, 32)` | `(115, 131, 87)` |
-| Цель с 5 м | `(22–27, 30–35, 34–40)` | не светлее `(80, 92, 80)` | | |
-| Замер сцены оригинала | `(22, 29, 34)` | `(58, 71, 78)` | | |
+| Spruce A with 30 m | `(21, 28, 39)` | `(74, 89, 85)` | `(22, 30, 39)` | `(70, 86, 86)` |
+| Eat the original in the same frame | `(21, 33, 48)` | `(61, 77, 61)` | `(21, 33, 48)` | `(61, 77, 61)` |
+| Spruce A with 5 m, all crown with edge | `(26, 34, 38)` | `(93, 108, 86)` | `(24, 31, 36)` | `(89, 105, 86)` |
+| Spruce A with 5 m, mid-crown | `(21, 28, 34)` | `(85, 97, 70)` | `(19, 26, 33)` | `(77, 91, 68)` |
+| Paw in the sun with 3 m | `(46, 54, 42)` | `(138, 149, 101)` | `(21, 27, 32)` | `(115, 131, 87)` |
+| Target with 5 m | `(22–27, 30–35, 34–40)` | lighter `(80, 92, 80)` | | |
+| Measurement of the original scene | `(22, 29, 34)` | `(58, 71, 78)` | | |
 
-- **Цель по светам не достигнута.** По всей кроне светлые 10 % стали темнее на 3–4 единицы и остались выше цели на 9–13. В середине кроны, без края на фоне неба и соседних деревьев, красный и зелёный легли на цель, но синего мало: хвоя на солнце по-прежнему оливковая и зеленее замера. Медиана по всей кроне в цели.
-- **Кадр с 3 м** сравнивает разные лапы: геометрия другая, и в кадр «стало» попало больше тени, отсюда тёмная медиана. Света там упали на 14–23 единицы — вблизи светлые кончики побегов были видны по отдельности.
-- **С 30 м** ель не потемнела: медиана на 1–2 единицы светлее прежней. Она в пределах елей оригинала из первой таблицы (от `(17, 25, 37)` до `(23, 33, 48)`); ели на скале в этой области синее и немного светлее по медиане — они дальше и в дымке.
-- **Почему света остались.** Атлас давал малую часть: с 5 м текстура усреднена, и светлые 10 % кадра — это средний цвет хвои под прямым солнцем на карточках, чьи нормали смотрят вверх. Оценка, не замер: чтобы уложить всю крону в цель, средний цвет надо затемнить примерно на четверть, и медиана уйдёт к `(21, 27, 32)`, ниже своей цели. Обе цели вместе при нынешнем свете не сходятся. Оттенок дают оливковый средний цвет и тёплое солнце; замер сцены снят с дальней ели, которую красит небо.
+- **Lights target not reached.** Across the crown, the light 10 % became darker at the 3–4 unit and remained above the target at the end of the year 9–13. In the middle of the crown, without an edge against the background of the sky and neighboring trees, red and green lay on the target, but there is not much blue: the needles in the sun are still olive and greener than the measurement. Median all over crown in target.
+- **A frame with 3 m** compares different legs: the geometry is different, and more shadows got into the frame "became"; hence the dark median. The lights there fell on the 14–23 units - near the light tips of the shoots were visible separately.
+- ** 30 m** spruce has not darkened: the median on 1–2 units is lighter than the previous one. It is within the original firs from the first table (from `(17, 25, 37)` to `(23, 33, 48)`); they ate on the rock in this area blue and slightly lighter on the median - they are further and in the haze.
+- **Why the lights are still there.** The atlas gave a small part: with 5 m the texture is averaged, and the light 10 % of the frame is the average color of needles under direct sun on cards whose normals look upwards. Estimate, not measured: to put the entire crown in the target, the middle color must be darkened by about a quarter, and the median will go to `(21, 27, 32)`, below its goal. Both goals do not meet in the present light. The shade gives an olive medium color and warm sun; measurement of the scene is taken from a distant spruce, which paints the sky.
 
-### Гроздья лап
+### Grapes of paws
 
-Второй и последний круг правки лап, 2026-11-17. После первого круга крупная висящая лапа читалась плоским остроконечным пером: одна картинка 0,9 × 0,44 м на трёх крыльях. Двусторонние материалы освободили треугольники двойников, и лапа собрана гроздью мелких побегов.
+The second and last round of paw editing, 2026-11-17. After the first round, the large hanging paw was read with a flat pointed pen: one picture of 0,9 × 0,44 m on three wings. Bilateral materials have freed the triangles of the doubles, and the paw is assembled by a bunch of small shoots.
 
-![Было и стало: гроздья](shots/clusters-before-after.jpg)
+![It was and is: grapes](shots/clusters-before-after.jpg)
 
-Слева — набор `fir-probe-3`, справа — `fir-probe-4`: те же места, зёрна, масштабы и камеры, полдень, лучи как по умолчанию, по одному прогону [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) на Ryzen, 2560 × 1440. Пары сверху вниз: 5 м, 2 м вверх, лапа сбоку с 3 м, 30 м, ряд елей.
+On the left is the `fir-probe-3` set, on the right is `fir-probe-4`: same seats, grains, scales and cameras, noon, rays as default, one run of [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) on the right Ryzen, 2560 × 1440. Pairs from top to bottom: 5 m, 2 m up, paw side to side with 3 m, 30 m, row of firs.
 
-**Что сделано и почему**
+**What's done and why**
 
-- **Висящая лапа — гроздь** из 3–5 побегов, конец ветви — кисть из ведущего побега и 2–3 побегов рядом; как они стоят — в [«Что построено»](#что-построено). Скелет ели и всё, что было до гроздей, от зерна прежние: случай побегов грозди идёт своим потоком.
-- **Атлас** дополнен шестью узкими побегами трёх размеров. Лист 2048 px и 1000 px на метр прежние, старые картинки не тронуты; средний цвет и светлая десятая часть листа не изменились.
-- **Концевой веер тоже перестроен.** В первых кадрах гроздей он остался единственным крупным листом рядом с ними (картинка до 1,0 × 0,7 м) и с 2 м читался пером. Теперь это кисть. Крыша над осью оставлена как была: сбоку она читается рядом коротких побегов и с гроздьями не спорит.
-- **Сколько побегов.** 3–5, в среднем 3,79: это потолок бюджета. Ель А — 45 167 треугольников из 48 000, самая большая ель пробы — 46 318.
-- **Доля своей нормали.** У побегов грозди нормаль — 40 % от оболочки кроны и 60 % своя; у остальных карточек — 65 % и 35 %, как было. Снято три прогона: доля оболочки 0,65 (гроздья ещё без кистей), 0,4 и 0,15 (одна геометрия, с кистями). Кадры почти одинаковые: средняя разница пикселя между 0,4 и 0,15 — 0,5 уровня из 255 с 5 м, 1,2 с 2 м, 0,8 сбоку с 3 м и 0,1 с 30 м; средняя яркость и её размах по областям совпадают до 0,5. Выбрано 0,4: с 2 м в грозди видны освещённые и полутёмные побеги, с 30 м крона — та же одна масса. Меньшая доля оболочки видимого выигрыша не дала.
-- **`same` или `flip`.** Тот же набор снят с `"two_sided": "flip"`. Ель стала темнее и площе: средняя яркость кроны с 5 м 40,6 → 37,1, размах между светлыми и тёмными 10 % 58,6 → 49,8; с 30 м 36,4 → 34,4 и 36,1 → 31,6; лапа сбоку 45,9 → 41,8; с 2 м 53,4 → 49,5. Причина: нормаль карточки смешана с оболочкой кроны и смотрит наружу и вверх. `flip` у каждой карточки, видимой с изнанки или снизу, разворачивает её внутрь и вниз, от солнца и неба. Оставлено `same`.
+- **Hanging paw is a bunch** from 3–5 shoots, end branch - brush from lead escape and 2–3 shoots near; as they stand - in ["What was built"](#what-was-built). The skeleton ate and everything that was before the clusters, from the grain of the former: the case of shoots of clusters goes its own stream.
+- **atlas** complemented by six narrow shoots of three sizes.  2048 px and 1000 px per metre old images untouched; the average color and light tenth of the leaf have not changed.
+- **The end fan is also rebuilt.** In the first frames of the bunches, it remained the only large sheet next to them (picture up to 1,0 × 0,7 m) and with 2 m was read by pen. Now it's a brush. The roof above the axis is left as it was: from the side it is read by a number of short shoots and does not argue with clusters.
+- **How many shoots.** 3–5,  3,79: This is the budget ceiling. Spruce A - 45 167 triangles from 48 000, the largest spruce sample — 46 318.
+- **Share of normal.** The shoots have normal clusters - 40 % of the crown shell and 60 % of its own; the other cards are 65 % and 35 %. Three runs were shot: the proportion of the shell 0,65 (clusters without brushes), 0,4 and 0,15 (one geometry, with brushes). The frames are almost the same: the average pixel difference between 0,4 and 0,15 — 0,5 level from 255 s 5 m 1,2 s 2 m 0,8 side with 3 m and 0,1 s 30 m; the average brightness and its scope in the areas coincide with 0,5. Selected 0,4: with 2 m in clusters visible illuminated and semi-dark shoots, with 30 m crown - the same mass. A smaller share of the shell of visible gain did not give.
+- **`same` or `flip`.** Same set removed from `"two_sided": "flip"`. Spruce became darker and squarer: the average brightness of the crown with 5 m 40,6 → 37,1, the swing between light and dark 10 % 58,6 → 49,8; with 30 m 36,4 → 34,4 and 36,1 → 31,6; side-foot 45,9 → 41,8; with 2 m 53,4 → 49,5. Reason: The normal card is mixed with the crown shell and looks outward and upwards. `flip` each card, seen from the inside out or below, turns it inward and downward, from the sun and sky. Left behind `same`.
 
-**Что видно в парах** — смотрел сам, полные кадры «стало»: [5 м](shots/game-near.jpg), [2 м](shots/game-close.jpg), [лапа сбоку](shots/game-bough.jpg), [30 м](shots/game-far.jpg).
+**What you see in pairs** — I watched the full picture "myself": [5 m](shots/game-near.jpg), [2 m](shots/game-close.jpg), [side-foot](shots/game-bough.jpg), [30 m](shots/game-far.jpg).
 
-- **5 м.** Было: с ветвей лицом к камере висят крупные остроконечные перья. Стало: лапа — пучок узких побегов под разными углами, крона мельче и кустистее, контур более колючий, середина чуть темнее. Одной плоскостью с остроконечным контуром висящая лапа не читается. Но конец ветви, направленный на камеру, всё ещё показывает ведущий побег пером шириной около 0,4 м.
-- **2 м, вверх.** Большое плоское перо в центре кадра (концевой веер) стало кистью из нескольких побегов: часть на солнце, часть в полутени. Каждый побег сам остаётся плоской картинкой, и его вырезанный контур вблизи читается.
-- **3 м, сбоку.** Висящие перья стали узкими побегами под разными углами; часть стоит ребром и видна тонкой линией. Крыша над осью читается как раньше.
-- **30 м и ряд.** Крона — одна масса, рыхлой и пёстрой не стала; контур чуть более колючий, тон тот же.
+- **5 m.** It was: with branches facing the camera hang large pointed feathers. Steel: paw - a bunch of narrow shoots at different angles, crown is smaller and bushyer, contour is more prickly, the middle is slightly darker. One plane with a pointed contour, the hanging paw is not readable. But the end of the branch pointed at the camera still shows the leading escape feather about 0,4 m wide.
+- **2 uh, up.** The large flat feather in the center of the frame (the end fan) became a brush of several shoots: part in the sun, part in the penumbra. Each shoot itself remains a flat picture, and its cut outline is read close to the edge.
+- **3 um, sideways.** Hanging feathers became narrow shoots at different angles; part stands ribbed and is visible by a thin line. The roof over the axle reads as before.
+- **30 row.** The crown is one mass, loose and colorful did not become; the contour is slightly more prickly, the tone is the same.
 
-**Итог: частично.** Плоское остроконечное перо у висящих лап ушло, лапа читается пучком. Но объём — это пучок плоских побегов, а не хвоя вокруг побега. Круг последний, дальше подбором не шёл. Во что упирается:
+**Bottom line: part.** The flat pointed feather of the hanging paws is gone, the paw is read bundle. But the volume is a bundle of flat shoots, not the needles around the escape. The last round, no further selection. What's the point:
 
-- **Свет движка.** Доля своей нормали кадр почти не меняет (числа выше); почему свет так слабо различает побеги по нормалям, не разбирал — шейдеры в этой задаче не трогались. Контраст внутри лапы дают геометрия и тени: какой побег повёрнут к солнцу, какой закрыт соседним. Сам побег освещён ровно — одно светлое или одно тёмное пятно.
-- **Атлас.** Каждый побег — плоская картинка с вырезанным контуром. С 2 м контур читается: хвои вокруг побега в ней нет и при 2048 px быть не может.
-- **Число побегов.** 3–5 на лапу — потолок бюджета 48 000; гуще гроздь без уровней детализации не сделать.
-- **Ведущий побег кисти** лицом к камере остаётся пером: он шире побегов грозди и лежит над осью крышей.
+- **Light engine.** The proportion of its normal frame almost does not change (numbers above); why light so weakly distinguishes shoots by normal, did not understand - shaders in this task did not touch. The contrast inside the paw gives geometry and shadows: what escape is turned to the sun, which is closed to the neighboring ones. The escape itself is illuminated exactly - one bright or one dark spot.
+- **atlas.** Each shoot is a flat picture with a cut outline. With 2 m, the contour is read: there are no needles around the shoot in it and with 2048 px it can not be.
+- **Number of escapes.** 3–5 on the paw - budget ceiling 48 000; A bunch of people without levels of detail can not be made.
+- **Leading brush escape** facing the camera remains a feather: it is wider than the shoots of the cluster and lies above the axis of the roof.
 
-**Числа пяти елей**, `fir-probe-3` → `fir-probe-4`:
+**Numbers of five oils**, `fir-probe-3` → `fir-probe-4`:
 
-| Ель | Зерно, масштаб | Треугольники | Фон в кроне | Ствол открыт |
+| el | Grain, scale | Triangles | The background in the crown | The gun is open |
 |---|---|---|---|---|
 | 1 | 33, ×1,2 | 27 334 → 46 318 | 10,8 → 11,2 % | 7,5 → 7,6 % |
 | 2 | 21, ×1,1 | 26 626 → 45 192 | 11,6 → 12,2 % | 5,1 → 5,8 % |
 | 3 | 48, ×0,8 | 25 916 → 43 740 | 10,9 → 11,3 % | 5,3 → 5,1 % |
-| 4 — ель А | 7, ×1,0 | 26 759 → 45 167 | 10,0 → 10,6 % | 4,6 → 5,4 % |
+| 4 — spruce | 7, ×1,0 | 26 759 → 45 167 | 10,0 → 10,6 % | 4,6 → 5,4 % |
 | 5 | 59, ×0,9 | 25 471 → 42 869 | 11,0 → 11,3 % | 8,3 → 7,6 % |
 
-Всего 132 106 → 223 286 треугольников. Фон в кроне вырос на 0,3–0,6 пункта — вероятно, широкая лапа закрывала контур плотнее, чем пучок узких побегов; предел 15 % держится у всех пяти. Высота и ствол не менялись; ширина ели А — 9,54 и 9,31 м против 9,48 и 9,44 м. GLB ели А — 2,18 МБ против 1,27 МБ.
+ 132 106 → 223 286 triangles. The background in the crown grew at the 0,3–0,6 point - probably the wide paw closed the contour tighter than a bundle of narrow shoots; the 15 % limit is held by all five. The height and the barrel didn't change; spruce width A - 9,54 and 9,31 m vs. 9,48 and 9,44 m. GLB ere A - 2,18 MB vs 1,27 MB.
 
-**Время кадра, грубо** (по одному прогону, без повтора): шаг между метками журнала 10,4–14,2 мс у `fir-probe-3` и 12,0–17,6 мс у `fir-probe-4`; весь прогон из 3 453 шагов — 41,6 и 46,2 с. Это оценка, не замер цены.
+**Frame time, rough** (one run, without repeating:)step between the 10,4–14,2 ms journal labels in `fir-probe-3` and 12,0–17,6 ms y `fir-probe-4`; all run from 3 453 steps - 41,6 and 46,2 s It's a valuation, not a price tag.
 
-**Цвет в кадрах** (sRGB; те же области, что в первом круге, небо вычтено):
+**Color in the footage** (sRGB; the same areas as the first circle, the sky subtracted):
 
-| Что | Медиана, было | Светлые 10 %, было | Медиана, стало | Светлые 10 %, стало |
+| What | Median, it was | Light 10 %, was | Median, it's become | Light 10 %, became |
 |---|---|---|---|---|
-| Ель А с 30 м | `(22, 30, 39)` | `(70, 86, 86)` | `(22, 29, 39)` | `(70, 86, 86)` |
-| Ели оригинала в том же кадре | `(21, 33, 48)` | `(61, 77, 61)` | `(21, 33, 48)` | `(61, 77, 61)` |
-| Ель А с 5 м, вся крона с краем | `(24, 31, 36)` | `(89, 105, 86)` | `(22, 29, 36)` | `(90, 105, 86)` |
-| Лапа на солнце с 3 м | `(21, 27, 32)` | `(115, 131, 87)` | `(20, 27, 33)` | `(115, 132, 87)` |
-| Нижние ярусы с 2 м | `(35, 45, 54)` | `(116, 131, 85)` | `(34, 45, 54)` | `(116, 132, 86)` |
+| Spruce A with 30 m | `(22, 30, 39)` | `(70, 86, 86)` | `(22, 29, 39)` | `(70, 86, 86)` |
+| Eat the original in the same frame | `(21, 33, 48)` | `(61, 77, 61)` | `(21, 33, 48)` | `(61, 77, 61)` |
+| Spruce A with 5 m, all crown with edge | `(24, 31, 36)` | `(89, 105, 86)` | `(22, 29, 36)` | `(90, 105, 86)` |
+| Paw in the sun with 3 m | `(21, 27, 32)` | `(115, 131, 87)` | `(20, 27, 33)` | `(115, 132, 87)` |
+| Lower tiers with 2 m | `(35, 45, 54)` | `(116, 131, 85)` | `(34, 45, 54)` | `(116, 132, 86)` |
 
-Гроздья света не понизили: светлые 10 % сошлись с прежними до единицы, с 5 м они по-прежнему выше цели `(80, 92, 80)`. Изменилась только медиана с 5 м: на две единицы темнее в красном и зелёном. Оттенок и средний цвет атласа не трогались, как и задано: цель по светам с целью по медиане не сходится ([почему](#круг-правки-лап)).
+The clusters of light did not decrease: the bright 10 % converged with the former to one, with 5 m they are still above the target `(80, 92, 80)`. Only the median with 5 m changed: two units darker in red and green. The shade and the middle color of the atlas did not touch, as it was set: the target on lights with a target on the median does not converge ([why](#paw-editing-circle)).
 
-### В игре
+### In game
 
-Набор-проба `fir-probe-4` (`fir_set.py probe`, вне git): пять елей слоем предметов без коллизии на северной кромке луга к востоку от таверны, в 5–8 м южнее елей оригинала. У слоя предметов нет масштаба, поэтому каждый размер — свой GLB. Места, зёрна и масштабы те же, что у `fir-probe-1`, `fir-probe-2` и `fir-probe-3`. Прежние наборы: `fir-probe-2` — лапы первого круга правки, карточки парами, 232 532 треугольника на пять елей; `fir-probe-3` — те же ели под двусторонним материалом, 132 106; `fir-probe-4` — гроздья, 223 286.
+ `fir-probe-4` (`fir_set.py probe`, outside git): five spruces with a layer of objects without collision on the northern edge of the meadow east of the tavern, 5–8 m south of the original fir. The layer of objects has no scale, so each size is different GLB. The places, grains and scales are the same as the `fir-probe-1`, `fir-probe-2` and `fir-probe-3`. Previous sets: `fir-probe-2` – paws of the first round of editing, cards in pairs, 232 532 triangle for five oils; `fir-probe-3` — the same food under bilateral material, 132 106; `fir-probe-4` — bunches, 223 286.
 
-| Ель | Зерно | Масштаб | Высота | Треугольники | Фон в кроне | Ствол открыт | Оси укрыты |
+| el | Grain | Scope | Height | Triangles | The background in the crown | The gun is open | Axes sheltered |
 |---|---|---|---|---|---|---|---|
-| 1 | 33 | 1,2 | 21,7 м | 46 318 | 11,2 % | 7,6 % | 93,8 % |
-| 2 | 21 | 1,1 | 19,8 м | 45 192 | 12,2 % | 5,8 % | 94,0 % |
-| 3 | 48 | 0,8 | 14,4 м | 43 740 | 11,3 % | 5,1 % | 92,9 % |
-| 4 — ель А | 7 | 1,0 | 18,1 м | 45 167 | 10,6 % | 5,4 % | 93,8 % |
-| 5 | 59 | 0,9 | 16,2 м | 42 869 | 11,3 % | 7,6 % | 93,8 % |
+| 1 | 33 | 1,2 | 21,7 m | 46 318 | 11,2 % | 7,6 % | 93,8 % |
+| 2 | 21 | 1,1 | 19,8 m | 45 192 | 12,2 % | 5,8 % | 94,0 % |
+| 3 | 48 | 0,8 | 14,4 m | 43 740 | 11,3 % | 5,1 % | 92,9 % |
+| 4 — spruce | 7 | 1,0 | 18,1 m | 45 167 | 10,6 % | 5,4 % | 93,8 % |
+| 5 | 59 | 0,9 | 16,2 m | 42 869 | 11,3 % | 7,6 % | 93,8 % |
 
-Оси считаются укрытыми с зазором 1 см над корой. У всех пяти правила гроздей и плоскостей держатся; худшие числа по зёрнам — в [«Числах»](#числа).
+The axes are considered sheltered with a gap of 1 cm above the bark. All five rules of clusters and planes are held; the worst numbers in grains are in ["Numbers"](#figures).
 
-Съёмка — [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) на Ryzen, полдень, 2560 × 1440, в затишье после порыва. Полуденное солнце движка стоит на западе (−x) на высоте 57°, поэтому камеры смотрят на северо-восток. Кадры ниже — `fir-probe-4`; кадры до гроздей — в листах [«было | стало»](#гроздья-лап).
+Shooting – [`fir-probe.bench`](../../../../scripts/bench/fir-probe.bench) on Ryzen, noon, 2560 × 1440, in the lull after the gust. The midday sun is in the west (−x) at 57°, so the cameras are looking northeast. Footage below — `fir-probe-4`; silk-foil ["it was | "](#grapes-of-paws).
 
-| 30 м | 5 м от нижних лап |
+| 30 m | 5 - from the lower legs |
 |---|---|
-| ![30 м](shots/game-far.jpg) | ![5 м](shots/game-near.jpg) |
+| ![30 m](shots/game-far.jpg) | ![5 m](shots/game-near.jpg) |
 
-| 2 м от юбки, вверх в нижние ярусы | Лапа на солнце сбоку, 3 м |
+| 2 I'm from the skirt, up into the lower tiers | Paw in the sun side, 3 m |
 |---|---|
-| ![2 м](shots/game-close.jpg) | ![Лапа](shots/game-bough.jpg) |
+| ![2 m](shots/game-close.jpg) | ![Paw](shots/game-bough.jpg) |
 
-- **30 м:** ель А — в центре кадра между елями оригинала на скале и большим деревом справа; слева от неё ель 3. Читается елью: ярусы свисают, вершина — один побег, ствол виден только у земли. Низ закрыт стеблями травы у камеры.
-- **5 м и ближе** — в разделе [«Гроздья лап»](#гроздья-лап).
-- **Прогоны первой модели.** Первый (2026-11-17, 01:43–01:48) снял кадры из-под крон больших деревьев оригинала и против солнца: ели были не видны или в контровом свете. Ели и камеры переставлены под полуденное солнце, второй прогон (01:55–01:56) дал кадры первой модели.
-- **Прогоны круга правки лап:** `fir-probe-1` с четвёртой камерой (07:26 UTC), он же с `translucency: 0` для поиска причины цвета, `fir-probe-2` (08:09 UTC).
-- **Прогоны гроздей:** `fir-probe-3` («было») и `fir-probe-4` («стало») — по одному; до них четыре прогона выбора на черновых наборах: доля оболочки 0,65, 0,4 и 0,15 и `flip`. Черновые наборы удалены.
+- **30 m:** spruce A - in the center of the frame between the fir trees of the original on the rock and a large tree on the right; left herr 3. The tree is read by the spruce: tiers hang, the top is one shoot, the trunk is visible only near the ground. The bottom is closed by the stems of grass at the camera.
+- **5 nearer** — section ["Grapes of paws"](#grapes-of-paws).
+- **First model runs.** The first (2026-11-17, 01:43–01:48) shot shot shots from under the canopy of the large trees of the original and against the sun: spruces were not visible or in the counterlight. Spruces and cameras rearranged under the midday sun, second run (01:55–01:56) gave footage of the first model.
+- **Runs of paw-editing circle:** `fir-probe-1` with a fourth camera (07:26 UTC), the same with `translucency: 0` to find the cause of color, `fir-probe-2` (08:09 UTC).
+- **Grass-runs:** `fir-probe-3` ("and) `fir-probe-4` ("became"), one at a time; before them, four selection runs on draft sets: the proportion of the shell 0,65, 0,4 and 0,15 and `flip`. Black sets removed.
 
-Цвет первой модели в кадрах игры (sRGB; области взяты грубо, небо вычтено):
+Color of the first model in the frames of the game (sRGB; the areas are taken rough, the sky is subtracted):
 
-| Что | Медиана | Светлые 10 % |
+| What | median | Light 10 % |
 |---|---|---|
-| Ель А с 30 м | `(22, 30, 40)` | `(78, 92, 86)` |
-| Ели оригинала в том же кадре | от `(17, 25, 37)` до `(23, 33, 48)` | от `(46, 56, 54)` до `(93, 96, 83)` |
-| Ель А с 5 м | `(27, 35, 38)` | `(101, 114, 85)` |
-| Трава луга на солнце, среднее | `(143, 139, 57)` | — |
-| Замер сцены оригинала (выше) | `(22, 29, 34)` | `(58, 71, 78)` |
+| Spruce A with 30 m | `(22, 30, 40)` | `(78, 92, 86)` |
+| Eat the original in the same frame | from `(17, 25, 37)` to `(23, 33, 48)` | from `(46, 56, 54)` to `(93, 96, 83)` |
+| Spruce A with 5 m | `(27, 35, 38)` | `(101, 114, 85)` |
+| Grass meadows in the sun, medium | `(143, 139, 57)` | — |
+| Measurement of the original scene (above) | `(22, 29, 34)` | `(58, 71, 78)` |
 
-### Отличия от замысла
+### Differences from design
 
-- **Цвет.** Палитра взята из замера сцены, не с концепта: средний цвет хвои в текстуре `(31, 38, 24)`, коры выше комля — `(74, 64, 56)`. С 30 м ель стоит в тоне елей оригинала и замера. Вблизи на солнце лапы светлее «светлого» замера и зеленее его — числа в кругах правки лап. Ель темнее травы, изумрудного и синего нет.
-- **Плотность кроны.** Фон виден на 10–11 % контура против 5 % у концепта. Тёмную массу дают лапы второго порядка и рукав на стволе; выемки между ярусами оставлены намеренно — это антиархетип «стриженая поверхность».
-- **Ширина.** На картинке концепта ель при высоте 18 м была бы шириной около 14,6 м. Модель держит таблицу конструкции: 9–10 м.
-- **Лапы вблизи.** Лапа с 5 м — пучок узких побегов, а не одно перо, но хвои вокруг побега нет: каждый побег — плоская картинка, с 2 м её контур читается; ведущий побег на конце ветви лицом к камере остаётся пером. Причины — в [«Гроздьях лап»](#гроздья-лап).
-- **Ствол у земли** с корневыми лапами шире 0,7 м; сам ствол над ними — 0,59 м.
+- **Colour.** Palette taken from the measurement of the scene, not from the concept: the average color of needles in the texture of `(31, 38, 24)`, bark above the com — `(74, 64, 56)`. With 30 m spruce stands in the tone of the original fir and measurement. Near the sun, the paws are lighter than the "light" measurement and greener than it – the numbers in the circles of paw editing. Spruce is darker than grass, there is no emerald and blue.
+- **Crown density.** The background is visible at 10–11 % contour versus 5 % in the concept. Dark mass is given by the legs of the second order and the sleeve on the trunk; notches between tiers left intentionally - this is an "antiarchetype of cut surface".
+- **Width.** In the concept picture, spruce at a height of 18 m would be about 14,6 m wide. The model holds the design table: 9–10 m.
+- **paws near.** A paw with a 5 m is a bundle of narrow shoots, not a single feather, but there are no needles around the escape: each shoot is a flat picture, with a 2 m its contour is readable; shooter at the end of the branch facing the camera remains a feather. Reasons are in ["Clusters of paws"](#grapes-of-paws).
+- **The gun by the ground** root-legged 0,7 m; the trunk above them - 0,59 m.
 
-### Уровни детализации
+### Levels of detail
 
-`fir_set.py probe|forest … --levels` строит четыре GLB из полной ели по параметрам `fir.json`.
-`--random-levels` воспроизводит прореживание пробы цены. Оба режима вступают ниже 400, 200, 100 и
-50 пикселей. Без флага сборщик пишет только полную ель.
+`fir_set.py probe|forest … --levels` four-strong GLB full-smelling `fir.json`.
+`--random-levels` price-sampling. Both regimes are coming down below 400, 200, 100 and
+50 pixel. Without a flag, the collector writes only a full spruce.
 
-Уровень исключает карточки с максимальным A ниже порога и карточки без видимых отсчётов в
-четырёх горизонтальных проекциях и одной наклонной. На ближних порогах объединяются мелкие
-побеги грозди, затем соседние группы одной лапы и, на 50 пикселях, радиальные группы в секторах
-яруса. Самая крупная карточка группы передаёт все четыре байта `COLOR_0`, UV и нормали. Из коры
-остаётся ствол, его сечение упрощается с расстоянием. Подбор размера использует покрытие полной
-ели, штрафует вынос за её силуэт и учитывает цвет атласа. Когда радиус замыкания меньше пикселя
-после округления, отбор ориентируется на итоговое пиксельное покрытие, а укрупнённая карточка
-сдвигается к центру объединённых побегов. Сначала проверяется облегчённый бюджет, затем верхний
-предел, заданный по случайному уровню. Если точный просвет выходит за допуск, сборщик пробует
-немного изменить размер уже отобранных карточек и измеряет их заново.
+Level excludes cards with maximum A below the threshold and cards with no visible countdowns in
+four horizontal projections and one inclined. Small ones are gathered at the near thresholds
+clusters, then adjacent groups of one paw and, at 50 pixels, radial groups in sectors
+tiers. The largest card in the group transmits all four bytes of `COLOR_0`, UV and normal. From the bark
+the rod is still there, and its section is simplified with distance. Size selection uses full coverage
+ate, fines the takeaway for its silhouette and takes into account the color of the atlas. When the radius of the circuit is less than a pixel
+after rounding, the selection is guided by the final pixel coating, and the enlarged card
+it moves to the center of the joint shoots. First, the budget is checked, then the upper budget is checked
+limit given by random level. If the exact clearance goes beyond the tolerance, the collector tries
+change the size of the cards already selected and measure them again.
 
-Сравнение без игры использует ортографическую проекцию на высоте порога, маску альфа-покрытия,
-3×3 луча на пиксель и замыкание контура радиусом 0,1 м. Тон — разница яркости Rec. 709 среднего
-sRGB по видимым отсчётам DDS хвои. Это измерение атласа. Яркость игрового кадра из
-[предыдущей пробы](../../../engine/2026-11-16-modern-trees/tree-lod.md#3-клип-пролёт-через-три-порога)
-учитывает освещение и прочие пиксели в рамке ели.
+The non-game comparison uses an orthographic projection at the height of the threshold, an alpha-covering mask,
+3×3 pixel-per-pixel beam and circuit closure with radius 0,1 m. Tone is the difference in brightness Rec. 709 middle-class
+sRGB by visible DDS counting of needles. It's a measurement of the atlas. The brightness of the game frame from
+[previous sample](../../../engine/2026-11-16-modern-trees/tree-lod.md#3-video-fly-through-three-rapids)
+takes into account lighting and other pixels in the frame of the spruce.
 
-В столбцах просвета ракурсы идут в порядке `+Y`, `−Y`, `+X`, `−X`, `+Y` сверху под 30°.
-Отклонения посчитаны по GLB от полной ели А (45 167 треугольников). Случайные уровни
-собраны с зерном 4. Четыре текущих уровня ели А пересобраны на Ryzen на коммите `027fdc000`.
-Полная ель А побайтно совпала с принятым GLB.
+In the lumen columns, the angles are in the order of `+Y`, `−Y`, `+X`, `−X`, `+Y` from above under 30°.
+Deviations are calculated from GLB from total spruce A (45 167 triangles). Random levels
+grained 4. Four current levels of spruce A reassembled to Ryzen on the commite `027fdc000`.
+The full spruce A coincided with the accepted GLB.
 
-| Порог, пикс. | Просвет полной, % | Просвет случайной, % | Просвет новой, % | Макс. отклонение просвета, п. п., случайная → новая | Тон, %, случайная → новая | Треугольники, случайная → новая |
+| Threshold, pix. | The light is full, % | A light of chance, % | The light of the new, % | Max. deviation of the lumen, p. p., random → new | Tone, %, random → new | Triangles, random new |
 |---:|---|---|---|---:|---:|---:|
 | 400 | 7,34 / 7,49 / 6,77 / 7,01 / 7,18 | 8,44 / 8,21 / 8,18 / 8,29 / 8,03 | 7,06 / 7,09 / 6,24 / 6,09 / 7,66 | 1,41 → 0,92 | +0,03 → −0,12 | 22 570 → 15 052 |
 | 200 | 5,39 / 4,92 / 5,03 / 4,95 / 5,11 | 6,23 / 6,00 / 6,29 / 6,36 / 5,58 | 5,15 / 5,20 / 5,28 / 4,96 / 6,16 | 1,41 → **1,05** | +0,01 → **−0,65** | 11 262 → 5 645 |
 | 100 | 4,61 / 4,77 / 4,57 / 4,48 / 5,01 | 5,38 / 4,92 / 5,51 / 5,59 / 5,76 | 4,76 / 5,30 / 3,99 / 3,84 / 4,72 | 1,11 → 0,64 | +0,17 → +0,36 | 5 639 → 2 257 |
 | 50 | 0,85 / 0,51 / 0,70 / 0,52 / 0,50 | 0,90 / 0,91 / 0,20 / 0,40 / 0,37 | 1,78 / 1,26 / 0,72 / 1,42 / 0,50 | 0,50 → 0,93 | +0,48 → +0,47 | 1 408 → 1 406 |
 
-| Порог, пикс. | Средний RGB полной, из 255 | Случайная | Новая |
+| Threshold, pix. | Average RGB is complete, from 255 | Accidental | New |
 |---:|---|---|---|
 | 400 | 30,43 / 37,79 / 22,71 | 30,44 / 37,80 / 22,72 | 30,41 / 37,74 / 22,68 |
 | 200 | 30,43 / 37,79 / 22,71 | 30,45 / 37,78 / 22,72 | 30,30 / 37,52 / 22,53 |
 | 100 | 30,41 / 37,77 / 22,69 | 30,48 / 37,83 / 22,75 | 30,48 / 37,92 / 22,78 |
 | 50 | 30,40 / 37,75 / 22,70 | 30,55 / 37,93 / 22,82 | 30,45 / 37,96 / 22,78 |
 
-Жирным выделены превышения допусков 1 п. п. и 0,5 %. Ведущий 2026-11-18 принял
-уровень на 200 пикселях как приближение с отклонением просвета 1,05 п. п. и тоном −0,65 %.
-Максимальное отклонение просвета у случайного уровня — 1,41 п. п. Число треугольников
-снизилось с 11 262 до 5 645. Подбор завершён. На 400 пикселях подстройка размера
-вернула мелкие просветы при прежних 15 052 треугольниках. На 50 пикселях ствол и 199
-карточек занимают 1 406 треугольников, площадь контура в самом отличающемся ракурсе
-меньше полной на 5,27 %. На 100 пикселях площадь контура в наклонном ракурсе больше
-полной на 10,34 %.
+Excessiveness of 1 tolerances is distinguished by p 0,5 %. The 2026-11-18 host accepted
+level on 200 pixels as an approximation with deviation of the lumen 1,05 pp and tone −0,65 %.
+Maximum deviation of the lumen at a random level - 1,41 p. Number of triangles
+decreased from 11 262 to 5 645. Selection complete. On 400 pixels, size adjustment
+the lights returned to the previous 15 052 triangles. On 50 pixels, the trunk and 199
+ 1 406 triangles, the area of the contour in the most different angle
+less full-on 5,27 %. On 100 pixels, the area of the contour in the inclined angle is larger
+full-on 10,34 %.
 
-Для повтора чисел:
+For repeating numbers:
 
 ```sh
 python scripts/content/mesh3d/blender/tree_density.py "$full" --mask scripts/content/mesh3d/blender/fir-boughs-mask.npz \
   --level "$level" --atlas "$atlas" --px 400
 ```
 
-Готовый набор находится в `~/.local/share/gothic-ai/remaster/trees-fir/lod-designed/fir-probe-4/`.
-На Ryzen дособраны четыре уровня пятой ели. SHA-256 остальных 16 уровней совпали до
-и после сборки. Все пять полных GLB и шесть DDS побайтно совпали с принятыми файлами.
-glTF Validator принял 20 уровней без ошибок и предупреждений. `tree_check.py` проверил
-пять полных елей и все 20 уровней по их исходным GLB.
+The finished set is in `~/.local/share/gothic-ai/remaster/trees-fir/lod-designed/fir-probe-4/`.
+On Ryzen, four levels of the fifth spruce are collected. SHA-256 the other 16 levels are equal to
+and after assembly. All five are complete GLB six DDS matched with the received files.
+glTF Validator takes 20 levels without error or warning. `tree_check.py` check out
+five full firs and all 20 levels according to their initial GLB.
 
-Для сравнения используется исходный клип со случайными уровнями
-`~/.local/share/gothic-ai/remaster/trees-fir/lod4/lod-fly.mp4` (1440 кадров, 30 кадров/с).
-По траектории `fir-lod.bench` и коробке полной ели расчётные кадры смен на порогах
-400, 200, 100 и 50 пикселей — 160, 387, 750 и 1182 соответственно, с нумерацией от нуля.
-Съёмка нового пролёта, склейка и лист пар отложены по лимиту задачи.
+For comparison, the original clip with random levels is used
+`~/.local/share/gothic-ai/remaster/trees-fir/lod4/lod-fly.mp4` (1440 staff, 30 personnel/s).
+On the trajectory of `fir-lod.bench` and the box full ate the estimated frames of shifts on the thresholds
+400, 200, 100 and 50 pixels – 160, 387, 750 and 1182 respectively, numbered from zero.
+Shooting a new span, gluing and a sheet of pairs are postponed by the task limit.
 
-### Ограничения
+### Limitations
 
-- Полная ель весит 43–46 тыс. треугольников. Для дальних видов сборщик может добавить четыре уровня. Импостер и общий замер цены остаются в [плане деревьев](../../../../docs/trees-plan.md).
-- Подбор лап закончен вторым кругом. Что не сошлось (плоский побег вблизи, перо ведущего побега, света с 5 м), упирается в свет движка, атлас и бюджет, а не в числа генератора: следующий шаг здесь — решение пользователя, а не третий круг.
-- Открытость кроны (A) движок читает с 2026-11-17: глубина кроны темнее, до четверти света ([свет кроны](../../../engine/2026-11-16-modern-trees/crown-light.md)). Числа и кадры этой заметки сняты до того. С 30 м середина силуэта темнеет сильнее краёв: A считается по расстоянию от оси, а не по тому, сколько хвои закрывает точку.
-- Значения `wind`, `flutter` и `translucency` — первые и не менялись. Движение на ветру снято клипами 2026-11-18 ([круг правки движения](../../../engine/2026-11-16-modern-trees/tree-wind.md#3-круг-правки-движения)): пользователь прежнее движение не принял, правило веток и хвои в движке переделано — порыв идёт по кроне с наветренной стороны, лапу отжимает по ветру на ход по её длине (нижнюю 4,6 м — на 22–55 см, верхнюю 1 м — на 2–5 см), хвоя дрожит пятнами за фронтом, в затишье крона почти стоит. Новое движение пользователь принял по клипам 2026-11-18; вид ели со светом кроны он принял 2026-11-17. Что осталось плохо: с 30 м ход лап почти не виден, после порыва лапа возвращается без качаний; как побеги одной грозди ходят друг относительно друга, отдельно не замерялось.
-- Проба стоит без коллизии и рядом с елями оригинала; замена деревьев мира — отдельная задача.
-- Ель В и вариации по возрасту не построены.
+- A full spruce weighs 43–46 thousand triangles. For far-flung views, the assembler can add four levels. The Imposter and the General Measurement of Prices remain in [tree-plane](../../../../docs/trees-plan.md).
+- Selection of paws completed with the second round. What didn’t fit (flat escape close, lead pen escape, light with 5 m), rests on the engine light, atlas and budget, not the number of the generator: the next step here is the user’s decision, not the third circle.
+- Openness of the crown (A) engine reads with 2026-11-17: crown depth is darker, up to a quarter of light ([crownlight](../../../engine/2026-11-16-modern-trees/crown-light.md)). The numbers and frames of this note have been taken before. With 30 m, the middle of the silhouette darkens stronger than the edges: A is considered by the distance from the axis, not by how much needles close the point.
+-  `wind`, `flutter` and `translucency` are the first and have not changed. Wind motion is filmed by clips 2026-11-18 ([lap-up](../../../engine/2026-11-16-modern-trees/tree-wind.md#3-circle-of-movement)): the user did not take the previous movement, the rule of branches and needles in the engine is reworked - the gust goes along the crown from the windward side the paw is pressed in the wind on the course along its length (lower 4,6 m - on 22–55 cm, upper 1 m - on 2–5 cm), the needles tremble spots behind the front, in the lull the crown almost stands. The new movement the user took on the clips 2026-11-18; the look of eating with the crown light he took 2026-11-17. What was bad: with 30 m, the paws are almost invisible, after a gust of the paw returns without swinging; as the scattering of one cluster walks relative to each other, not separately measured.
+- The sample is without collision and next to the firs of the original; replacing the Trees of the World is a Separate Task.
+- Spruce B and age variations not built.
 
-### Как повторить
+### How to reproduce
 
 ```sh
 B=/Applications/Blender.app/Contents/MacOS/Blender
@@ -445,4 +445,4 @@ OPENGOTHIC_CONTENT=$HOME/.local/share/gothic-ai/remaster/trees-fir/fir-probe-4 T
   BENCH_HOST=ryzen scripts/bench.sh fir-probe /absolute/out
 ```
 
-`$WORK` — абсолютный путь вне git. `fir.py` без Blender (`python fir.py --out …`) пишет то же, кроме `.blend`. Маска покрытия атласа для счёта плотности и укрытия осей лежит в git: [`fir-boughs-mask.npz`](../../../../scripts/content/mesh3d/blender/fir-boughs-mask.npz); после пересборки атласа её копируют из `$WORK/tex/boughs-mask.npz`. `probe` не пишет поверх готового набора: новому набору нужно новое имя.
+`$WORK` — escapism git. `fir.py` without Blender (`python fir.py --out …`) it is written the same way `.blend`. The mask of the atlas covering for the density and shelter of the axes lies in git: [`fir-boughs-mask.npz`](../../../../scripts/content/mesh3d/blender/fir-boughs-mask.npz); after the atlas is reassembled, it is copied from `$WORK/tex/boughs-mask.npz`. `probe` does not write over the finished set: a new set needs a new name.

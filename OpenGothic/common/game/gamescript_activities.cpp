@@ -113,12 +113,19 @@ void GameScript::loadNativeRoutines() {
     {"ZS_ZAPPED",             &GameScript::runMagicHurtState},
     };
   for(const auto& routine : routines) {
+    const MonsterRoutineWindow* window = nullptr;
+    for(const auto& candidate : monsterRoutineWindows)
+      if(routine.state==candidate.state) {
+        window = &candidate;
+        break;
+        }
     for(const std::string_view suffix : {"", "_LOOP", "_END"}) {
       const auto function = findFunction(std::string(routine.state).append(suffix));
       if(!function.isValid())
         continue; // Some stock states have only Init or Init and Loop.
       auto phase = routine;
       phase.enters = suffix.empty();
+      phase.monsterWindow = window;
       nativeRoutinePhases.emplace(uint32_t(function.ptr),phase);
       }
     }
@@ -170,9 +177,22 @@ bool GameScript::runMonsterScheduler(Npc& npc, std::string_view, int& result) {
   }
 
 bool GameScript::monsterRoutineWindowActive(const Npc& npc, const MonsterRoutineWindow& window) {
+  size_t startIdx = window.stockStart;
+  size_t endIdx   = window.stockEnd;
+  if(!patchedMonsterWindowLoopIds.empty()) {
+    std::string loopName(window.state);
+    loopName += "_LOOP";
+    if(const ScriptFn lp = modRoutineRuntime.findPhaseFunction(loopName);
+       lp.isValid() && patchedMonsterWindowLoopIds.contains(uint32_t(lp.ptr))) {
+      if(const auto ov = modRoutineRuntime.monsterWindowAivars(lp)) {
+        startIdx = size_t(ov->first);
+        endIdx   = size_t(ov->second);
+        }
+      }
+    }
   const auto& aivar = npc.handlePtr()->aivar;
-  const auto start = aivar[window.stockStart];
-  const auto end = aivar[window.stockEnd];
+  const auto start = aivar[startIdx];
+  const auto end = aivar[endIdx];
   return start==-1 || wld_istime(start,0,end,0); // ONLYROUTINE
   }
 
@@ -291,7 +311,13 @@ bool GameScript::invokeNativeStatusPerception(Npc& npc, std::string_view name,
   }
 
 bool GameScript::routineTimerDue(const Npc& npc, ScriptFn loop) const {
-  if(!activityEvents || nativeRoutinePhases.empty() || floorDefer.active())
+  if(!activityEvents || floorDefer.active() || !loop.isValid())
+    return true;
+  if(loop.ptr >= modkit::RpgRoutineRuntime::ModStateIdBase || patchedActivityLoopIds.contains(uint32_t(loop.ptr))) {
+    if(modRoutineRuntime.hasWakeOverride(loop))
+      return modRoutineRuntime.routineTimerDue(npc, loop);
+    }
+  if(nativeRoutinePhases.empty())
     return true;
   const auto it = nativeRoutinePhases.find(uint32_t(loop.ptr));
   if(it==nativeRoutinePhases.end())
@@ -312,7 +338,58 @@ bool GameScript::routineTimerDue(const Npc& npc, ScriptFn loop) const {
   return true;
   }
 
+std::optional<gtime> GameScript::monsterRoutineWindowEnd(const Npc& npc, ScriptFn loop, gtime now) const {
+  if(!activityEvents || floorDefer.active() || !loop.isValid())
+    return {};
+  const auto guild = npc.handlePtr()->guild;
+  if(guild==GIL_Stoneguardian || guild==GIL_DRAGON)
+    return {};
+  if(loop.ptr >= modkit::RpgRoutineRuntime::ModStateIdBase || patchedMonsterWindowLoopIds.contains(uint32_t(loop.ptr))) {
+    if(modRoutineRuntime.hasMonsterWindowOverride(loop))
+      return modRoutineRuntime.monsterRoutineWindowEnd(npc, loop, now);
+    }
+  if(nativeRoutinePhases.empty())
+    return {};
+  const auto it = nativeRoutinePhases.find(uint32_t(loop.ptr));
+  if(it==nativeRoutinePhases.end())
+    return {};
+  const MonsterRoutineWindow* found = it->second.monsterWindow;
+  if(found==nullptr)
+    return {};
+  const auto& aivar = npc.handlePtr()->aivar;
+  const int32_t start = aivar[found->stockStart];
+  const int32_t end   = aivar[found->stockEnd];
+  if(start==-1)
+    return gtime::endOfTime();
+  if(start<0 || start>24 || end<0 || end>24)
+    return {};
+  const gtime cur   = gtime(0,now.hour(),now.minute());
+  const gtime begin = gtime(start,0);
+  const gtime stop  = gtime(end,0);
+  const bool active = begin<=stop ? (begin<=cur && cur<stop) : (cur<stop || begin<=cur);
+  if(!active)
+    return {};
+  if(cur<stop)
+    return gtime(now.day(),end,0);
+  return gtime(now.day()+1,end,0);
+  }
+
 void GameScript::runActivityGesture(Npc& npc, const ActivityEvents::Record& activity) {
+  if(npc.aiState.funcIni.ptr >= modkit::RpgRoutineRuntime::ModStateIdBase) {
+    auto randFn = [this](uint32_t max, const Npc* actor) {
+      return rollRandom(max, actor, true);
+      };
+    modkit::RpgRoutineRuntime::GestureCallbacks cb;
+    cb.onPortal = [this](Npc& actor, const ActivityDefinitions::PointActivity::PortalEvent& portal, int32_t roll) {
+      pointGestureRolls.portal = roll;
+      const auto guild = actor.handle().guild;
+      if(roll == portal.triggerRoll && guild != portal.excludedGuild &&
+         deathProgress.ravenDead == portal.ravenDead && currentStoryWorld == portal.world)
+        actor.invokeRoutine(findFunction(portal.function));
+      };
+    modRoutineRuntime.runActivityGesture(npc, activity, randFn, cb);
+    return;
+    }
   const auto storeLoopRoll = [&](std::string_view variable, int32_t roll) {
     const auto loop = storyProgramName(uint32_t(npc.aiState.funcLoop.ptr));
     setNpcRuleInt(std::string(loop).append(variable),roll);
@@ -330,7 +407,9 @@ void GameScript::runActivityGesture(Npc& npc, const ActivityEvents::Record& acti
     return;
     }
   const auto& point = *activity.point;
-  const auto gestureRoll = int32_t(rollRandom(uint32_t(point.rollRange),&npc,true));
+  const int32_t gestureRoll = (point.rollRange > 0)
+                                ? int32_t(rollRandom(uint32_t(point.rollRange),&npc,true))
+                                : 0;
   using Form = ActivityDefinitions::PointActivity::Form;
   switch(point.form) {
     case Form::Guard:       pointGestureRolls.guard = gestureRoll; break;
@@ -338,10 +417,14 @@ void GameScript::runActivityGesture(Npc& npc, const ActivityEvents::Record& acti
     case Form::Waypoint:    pointGestureRolls.waypoint = gestureRoll; break;
     default: break;
     }
-  const auto& gesture = point.gestures[size_t(gestureRoll)];
-  if(!gesture.animation.empty())
-    npc.pushActivityCommand(AiQueue::aiPlayAnim(gesture.animation));
-  if(point.portal) {
+  bool resetTimer = point.timed();
+  if(gestureRoll >= 0 && size_t(gestureRoll) < point.gestures.size()) {
+    const auto& gesture = point.gestures[size_t(gestureRoll)];
+    if(!gesture.animation.empty())
+      npc.pushActivityCommand(AiQueue::aiPlayAnim(gesture.animation));
+    resetTimer = gesture.resetTimer;
+    }
+  if(point.portal && point.portal->rollRange > 0) {
     const auto& portal = *point.portal;
     const auto roll = int32_t(rollRandom(uint32_t(portal.rollRange),&npc,true));
     pointGestureRolls.portal = roll;
@@ -350,7 +433,7 @@ void GameScript::runActivityGesture(Npc& npc, const ActivityEvents::Record& acti
        currentStoryWorld==portal.world)
       npc.invokeRoutine(findFunction(portal.function));
     }
-  if(gesture.resetTimer)
+  if(resetTimer)
     npc.setStateTime(0);
   }
 
@@ -371,6 +454,8 @@ const ActivityEvents::Record* GameScript::eventActivity(ScriptFn init) {
   // the state is not an activity to hold: such a record keeps the polled Loop.
   if(!activityEvents || !init.isValid() || floorDefer.active())
     return nullptr;
+  if(init.ptr >= modkit::RpgRoutineRuntime::ModStateIdBase)
+    return modRoutineRuntime.eventActivity(init);
   const auto* phase = ActivityDefinitionRuntime::find(activityDefinitions,uint32_t(init.ptr));
   if(phase==nullptr || phase->phase!=ActivityDefinitions::Phase::Init)
     return nullptr;

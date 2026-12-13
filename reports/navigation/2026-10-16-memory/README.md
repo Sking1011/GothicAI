@@ -1,65 +1,65 @@
-# Короткая зрительная память NPC
+# Short visual memory NPC
 
-2026-10-16. Только стенд `gothic-body-runner`, [этап 4 навигации](../../../docs/navigation.md). Исходники движка: `94c2e5a4`.
+2026-10-16. Just the test bench `gothic-body-runner`, [phase 4 navigation](../../../docs/navigation.md). Engine source: `94c2e5a4`.
 
-**Память сохраняет увиденный забор за спиной:** после поворота на 180° — в 1,666 м, при пячении — в 0,745 м; все шесть опорных попаданий найдены с ошибкой не больше 24,1 см по координате. Текущий глаз в них не попадает. Два дальних попадания на 55,9 и 96,4 м тоже остаются. Ryzen: обновление памяти и выдача двух карт стоят **313/482 мкс** на NPC, медиана/p95 для 20 участников; **306/458 мкс** для 50. Цена глаза исключена.
+**The memory keeps the fence seen behind your back:** after turning on 180° - in 1,666 m, when wetting - in 0,745 m; all six reference hits found with an error no greater than 24,1 cm in coordinate. The current eye doesn't get in. Two long-range hits on 55,9 and 96,4 m remain, too. Ryzen: memory update and two card issuance costs **313/482 µs** on NPC, median /p95 for 20 participants; **306/458 µs** for 50. Eye price excluded.
 
-Минутное забывание проверено с нейтральными клавишами: **0,772924 → 0,096816**. Полностью неподвижное стояние на этом склоне не получилось: штатное движение сдвинуло NPC на **2,282 м**, путь составил **2,339 м**. Память учитывает этот путь; чистое затухание только по времени отдельно проверено синтетическим контрактом. Ходьба и физика не менялись.
+Minute Forgetting checked with neutral keys: **0,772924 → 0,096816**. Completely stationary standing on this slope did not work: the regular movement shifted NPC to **2,282 m**, the path was **2,339 m**. Memory takes that path into account; clean attenuation only in time separately verified by synthetic contract. Walking and physics haven't changed.
 
-## Устройство и каналы
+## Device and channels
 
-[NavigationMemory](../../../OpenGothic/common/game/navigationmemory.h) принимает только `NavigationEye::samples()` и собственную позу тела: ноги, направление, игровое время. В модуле нет доступа к миру, физике, навигационной сетке или сети путей. [Реализация](../../../OpenGothic/common/game/navigationmemory.cpp) хранит мировые координаты в двух кольцевых окнах:
+[NavigationMemory](../../../OpenGothic/common/game/navigationmemory.h) he only takes `NavigationEye::samples()` and his own body posture: legs, direction, playing time. The module does not have access to the world, physics, navigation grid or path network. [Implementation](../../../OpenGothic/common/game/navigationmemory.cpp) stores world coordinates in two ring windows:
 
-| Масштаб | Размер | Клетка | Растр |
+| Scope | Size | cell | Rastrest |
 |---|---:|---:|---:|
-| Ближний | 16×16 м | 25 см | 64×64 |
-| Дальний | 200×200 м | 2 м | 100×100 |
+| Nearby | 16×16 m | 25 cm | 64×64 |
+| far | 200×200 m | 2 m | 100×100 |
 
-Окна сдвигаются при ходьбе; покинувшие окно клетки удаляются. Поворот не вращает сохранённый растр. `view()` переносит центры мировых клеток в вид текущего тела: вперёд — направление тела, вправо — его правая сторона. При совмещении сохраняется максимум свидетельств, без размытия. Результат переиспользует выделенные массивы.
+The windows move when walking; left-window cells are removed. The turn does not rotate the saved raster. `view()` transfers the centers of the world cells in the form of the current body: forward - the direction of the body, to the right - its right side. When combined, the maximum of evidence is retained, without blurring. The result reuses the allocated arrays.
 
-До попадания луч отмечает только пересечённые клетки как свободное пространство; свободный луч — до своего фактически наблюдённого конца. Между лучами ничего не достраивается. Неполный ближний луч не заполняет неувиденную даль. Кэшированный дальний луч использует собственные мировую позу и `sampledAtMs`; повторное получение и свежий `nearSampledAtMs` не освежают его. Путь учитывается на каждом тике тела, включая промежутки между решениями.
+Before hitting, the beam marks only the crossed cells as free space; free beam - to its actually observed end. Nothing is built between the rays. An incomplete near ray does not fill the unseen distance. The cached far beam uses its own world posture and `sampledAtMs`; re-receiving and fresh `nearSampledAtMs` doesn't refresh it. The path is considered at every tic of the body, including the intervals between decisions.
 
-Выдаваемые каналы лежат в 0–1:
+The channels are provided in 0–1:
 
-- `confidence`: максимум уверенности имеющихся свидетельств; 0 означает неизвестное.
-- `free`: увиденный свободный отрезок либо земля в пределах шага от текущих ног.
-- `wall`: попадание в почти вертикальную поверхность.
-- `ledge`: сохранённая земля выше текущих ног на высоту шага и больше.
-- `drop`: земля ниже ног больше чем на шаг, либо увиденный воздух ниже ожидаемого уровня земли без подтверждения опоры.
-- `water`: вода; `movable`: подвижный воб или NPC.
+- `confidence`: maximum certainty of available evidence; 0 signifies.
+- `free`: visible free segment or ground within a step of the current legs.
+- `wall`: hit near-vertical.
+- `ledge`: the ground is above the current legs and above the current height of the step.
+- `drop`: the ground below the legs by more than a step, or the air seen below the expected ground level without proof of support.
+- `water`: water; `movable`: movable NPC.
 
-Высота земли хранится абсолютной и пересчитывается относительно текущих ног при выдаче. Наклонная поверхность вне порогов земли/стены сохраняет уверенность без выдуманной категории. Разные высоты могут давать `free` и `wall` в одной проекции: свободный воздух над забором не разрешает пройти сквозь него. Новое свободное наблюдение стирает старое попадание только при прохождении в пределах **25 см от его реальной 3D-точки**. Одного совпадения двухметровой клетки и высоты недостаточно — это отдельно проверено контрактом.
+The height of the ground is kept absolute and is recalculated relative to the current legs when issuing. The sloped surface outside the ground/wall thresholds retains confidence without a fictional category. Different heights can give `free` and `wall` in the same projection: free air above the fence does not allow you to pass through it. New free observation erases old hit only when passing within **25 cm from its real 3D point**. The coincidence of a two-meter cage and height is not enough – it is separately verified by the contract.
 
-Для каждого свидетельства:
+For each testimony:
 
 `confidence = exp(-age_seconds / tau) × exp(-traveled_cm_after_observation / lambda_cm)`.
 
-Все настройки собраны в `NavigationMemory::Constants`: **τ неподвижного = 30 с**, **τ подвижного = 5 с**, **λ = 30 м**, **шаг = 50 см**, земля при `normalY ≥ 0,7`, стена при `|normalY| ≤ 0,3`, допуск опровержения попадания **25 см**. Это стартовые числа для последующей настройки. Сетки занимают около **2,37 МиБ/NPC**, два выдаваемых массива — ещё **0,43 МиБ/NPC**, без небольших буферов времён и лучей.
+All settings are collected in `NavigationMemory::Constants`: **τ fixed = 30 with**, **τ mobile = 5 with**, **λ = 30 m**, **step = 50 cm**, earth at `normalY ≥ 0,7`, wall at `|normalY| ≤ 0,3`, admission of denial of hit **25 cm**. These are the starting numbers for subsequent adjustment. The grids occupy about **2,37 MiB/NPC**, two arrays are issued - another **0,43 MiB/NPC**, without small time buffers and rays.
 
-[Команды стенда](../../../OpenGothic/common/game/navigationmemorybench.cpp): `memory on|off <actor>`, `memory snapshot <tag> <actor>`, `memory measure begin <tag>` / `memory measure end`. Число обозначает участника `eye setup`; также доступны `id:<текущий world ID>` и имя экземпляра. `all` включает весь подготовленный пул. После `off → on` память начинается заново. `memory keys` лишь передаёт команду существующему `keys` по актуальному ID; сам исполнитель клавиш не менялся. Снимки — `memory-snapshots.jsonl`, измерения — `memory-spans.jsonl` и `memory-timing.jsonl`. Мост не менялся.
+[Stand teams](../../../OpenGothic/common/game/navigationmemorybench.cpp): `memory on|off <actor>`, `memory snapshot <tag> <actor>`, `memory measure begin <tag>` / `memory measure end`. Number indicates participant `eye setup`;  `id:<текущий world ID>` and instance name are also available. `all` includes the entire pool prepared. After `off → on`, memory begins again. `memory keys` it only transmits the command to the existing `keys` on the current one ID; the keyboardist himself hasn't changed. Images - `memory-snapshots.jsonl`, measurements - `memory-spans.jsonl` and `memory-timing.jsonl`. The bridge hasn't changed.
 
-## Таблица 1. Контракт без ассетов
+## Table 1. Contract without Assets
 
-Цель **`check-navigation-memory`**, [синтетические лучи](../../../OpenGothic/tests/navigation_memory_contract.cpp), [вывод проверки](raw/contract.txt). На Ryzen прошла целиком.
+Goal **`check-navigation-memory`**, [synthetic](../../../OpenGothic/tests/navigation_memory_contract.cpp), [check-out](raw/contract.txt).  Ryzen went all-in on.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Камень в 5 м, поворот 180° | В виде сзади **5,125 м**, ошибка **12,5 см** при клетке 25 см |
-| Помеха вне лучей | Уверенность **0**, промежутки между лучами неизвестны |
-| До попадания | Пересечённые клетки свободны |
-| Забывание по времени | За 5 с неподвижное **1 → 0,846482**, подвижное **1 → 0,367879** |
-| Забывание по пути | На 10/20/30 м убывает строго монотонно; после 5 с и 30 м **0,311403** |
-| Объект в 50 м и сдвиг окна на 30 м | Дальний масштаб сохраняет его впереди в **21 м**, ожидается 20 м, допуск 2 м |
+| Stone in 5 m, turn 180° | In the form of **5,125 m**, **12,5 cm** error in the 25 cm |
+| Non-ray interference |  **0** confidence, the gaps between the beams unknown |
+| Before hitting | Crossed cells are free |
+| Forgetting by time |  5 with fixed **1 → 0,846482**, mobile **1 → 0,367879** |
+| Forgetting along the way | At 10/20/30 m, it decreases strictly monotonously; after 5 with and 30 m **0,311403** |
+| Object in 50 m and window shift to 30 m | Long-range scale keeps it ahead in **21 m**, expected 20 m, tolerance 2 m |
 
-Дополнительно прошли: старый дальний кэш после нового ближнего попадания, собственные времена/позы кэша, неполный луч, относительные высоты уступа/провала, отсутствие опоры по низкому лучу, сохранение низкой поверхности под высоким лучом, опровержение попадания проходящим через него лучом, две параллельные линии в одной дальней клетке с разносом 150 см, полный путь туда-обратно между решениями, позднее получение наблюдения и невосстановимость вытесненных клеток.
+Additionally passed: old long-range cache after a new near hit, own times / cache postures, incomplete beam relative heights of the ledge / failure, lack of support on a low beam, preservation of a low surface under a high beam denial of hit by a passing beam, two parallel lines in one distant cell with a difference of 150 cm, a full round-trip path between solutions, late observation and non-recoverability of displaced cells.
 
-## Таблица 2. Забор Лобарта на runner
+## Table 2. Lobart's fence on runner
 
-[Сценарий](fence.bench), реальная точка `lobart-fence`. После подготовки NPC одну секунду смотрит на забор, существующими клавишами за 2 с поворачивается ровно на 180°, затем пятится двумя отрезками по 250 мс. TTL поворота 2100 мс, явный отпуск через 2000 мс: последняя клавиша не истекает до последнего шага поворота. Снимок `turned` — после 300 мс завершения анимации.
+[Scenario](fence.bench), spot `lobart-fence`. After preparing NPC, one second looks at the fence, the existing keys behind 2 with the rotated exactly on 180°, then five times on 250 ms. TTL  2100 ms rotation, explicit release through 2000 ms: the last key does not expire until the last turn step.  `turned` shot – after 300 ms animation completion.
 
-Опора сравнения — шесть близких почти вертикальных попаданий в статический воб перед поворотом. Расстояние — медианная продольная координата этих точек относительно текущего тела; знак минус означает «сзади». Ошибка — максимальная разница координаты центра клетки и исходного попадания по X/Z, а не оценка по PNG. **На каждом снимке найдены все 6/6 точек в пределах одной клетки.**
+Comparison support – six close almost vertical hits to a static wob before turning. Distance: The median longitudinal coordinate of these points relative to the current body; minus sign means "back". Error: The maximum difference between the coordinates of the cell center and the initial hit by X/Z, not the estimate by the PNG. **Each image shows all 6/6 points within a single cell.**
 
-| Снимок | Время от `front`, с | Забор относительно тела, м | Уверенность стены, средняя | Макс. ошибка X/Z, см | Текущих попаданий в опорные точки |
+| Photo | Time from `front`, with | Fence relative to the body, m | Wall confidence, average | Max. error X/Z, see | Current hits at strongholds |
 |---|---:|---:|---:|---:|---:|
 | `front` | 0 | +1,785 | 0,997632 | 16,2 | 6 |
 | `turned` | 2,300 | −1,666 | 0,962994 | 22,5 | **0** |
@@ -70,52 +70,52 @@
 | `stand-start` | 6,133 | −2,457 | 0,772924 | 18,4 | **0** |
 | `aged` | 66,133 | −0,522 | **0,096816** | 23,5 | **0** |
 
-Таким образом, при пячении NPC ещё «знает» о заборе в **74,5 см позади**, с уверенностью 0,908. Память пассивна: решение остановиться она не принимает.
+So, when weeping, NPC still "knows" about the fence in **74,5 behind**, with confidence 0,908. Memory is passive: it does not make the decision to stop.
 
-**Честность:** после поворота стенд добавляет нового NPC сзади, на 150 см назад и 175 см в сторону, вне пути пячения. В снимке `unseen` текущих попаданий в него **0**, максимум `movable` в радиусе 60 см от нового тела **0**. Его координаты доступны только подготовке стенда и проверке, в `NavigationMemory` они не передаются.
+**Honesty:** after turning the test bench adds a new NPC at the rear, at 150 cm back and 175 cm sideways, out of the path of whipping. In the `unseen` image of current **0** hits, the maximum `movable` within a radius of 60 cm from the new body **0**. Its coordinates are available only for test bench preparation and verification, they are not transmitted to `NavigationMemory`.
 
-**60 секунд:** после пячения NPC клавишами отходит вперёд от забора и отпускает их. Это оставляет запас для нативного дрейфа на склоне: около забора через минуту столб начинал попадать в периферические лучи, что освежало память. Между `stand-start` и `aged` ровно **60 000 игровых мс**, новые опорные попадания отсутствуют. Пройдено 233,902 см: формула предсказывает множитель **0,125184**, измерено по среднему шести клеток **0,125259** (небольшая разница от выбора клеток при выдаче). Уверенность через минуту также ниже, чем сразу после поворота: **0,962994 → 0,096816**. Строго неподвижного натурного замера здесь нет; ошибка ходьбы не исправлялась.
+**60 seconds:** after waving NPC keys moves forward from the fence and releases them. This leaves a margin for native drift on the slope: near the fence in a minute, the pillar began to fall into peripheral rays, which refreshed the memory.  `stand-start` and `aged` are exactly **60 000 playfulms**, no new reference hits are available. Passed 233,902 cm: formula predicts **0,125184** multiplier, measured from an average of six **0,125259** (cells small difference from cell selection when issuing). Confidence is also lower in a minute than immediately after the turn: **0,962994 → 0,096816**. There is no strictly fixed natural measurement here; walking error was not corrected.
 
-**Даль:** два настоящих вертикальных попадания на **55,902 и 96,400 м** до поворота остаются в дальней карте после него. Максимальные ошибки X/Z **119,0 и 106,9 см**, обе меньше клетки 2 м; уверенность стены **0,906686**. Форма и название объекта по лучам не угадываются.
+**Dahl:** two true vertical hits on **55,902  96,400 m** before the turn remain in the far map after it. Maximum X/Z **119,0  106,9 cm** errors, both smaller than 2 m; wall-surveillance **0,906686**. The shape and name of the object are not guessed by the rays.
 
-## Карты PNG
+## Maps PNG
 
-Вперёд по телу — вверх, вправо — вправо; NPC — белый треугольник. Голубой пунктир показывает **текущий глаз головы**, включая центральные 120° до 100 м и периферию до 30 м. Яркость — уверенность показанного канала; незнакомое тёмное. Контуры белых клеток отмечают сохранённые попадания забора. При совпадении свободного воздуха и препятствия рисунок показывает препятствие; все числовые каналы сохраняются отдельно.
+Up the body, right, right; NPC — triangle. Blue dotted shows **scalp-eye**, including central 120° to 100 m and periphery to 30 m. Brightness – confidence of the channel shown; dark-skinned. White cell contours mark preserved fence hits. When free air and obstacles coincide, the drawing shows an obstacle; all numerical channels are stored separately.
 
-Сразу после поворота:
+Right after the turn:
 
-![Ближняя память сразу после поворота](turned-near.png)
+![Close memory immediately after the turn](turned-near.png)
 
-![Дальняя память сразу после поворота](turned-far.png)
+![Distant memory immediately after the turn](turned-far.png)
 
-После минуты нейтральных клавиш (`aged`; перемещение тела на склоне учтено):
+After a minute of neutral keys (`aged`; body movement on the slope is accounted for):
 
-![Ближняя память через 60 секунд](aged-near.png)
+![Near Memory in 60 Seconds](aged-near.png)
 
-![Дальняя память через 60 секунд](aged-far.png)
+![Long-distance memory in 60 seconds](aged-far.png)
 
-## Таблица 3. Цена памяти отдельно от глаза
+## Table 3. The price of memory apart from the eye
 
-RelWithDebInfo, `gothic-body-runner --mode lockstep`, реальные наблюдения **238 лучей**, решения 10 Гц, глаз: ближние 10 Гц / дальние 2 Гц. Пул — поле Лобарта. На каждую конфигурацию один прогон: 2 с после включения памяти, ещё 2 с прогрева измерителя и **8 с измерения**. Таймер обновления включает все обновления собственной позы между решениями; цена выдачи — обе карты. Получение лучей, поиск fixture-участника и запись JSONL в таймер не входят. Буферы прогреты, снимки вне измеряемого окна.
+RelWithDebInfo, `gothic-body-runner --mode lockstep`, real **238 rays** observations, 10 Hz solutions, eyes: near 10 Hz / far 2 Hz. Pool - Lobart field. For each configuration, one run: 2 with after memory is turned on, another 2 with the meter warm-up and **8 measured**. Update timer includes all updates of your own posture between solutions; issue price - both cards. Receiving rays, searching for a fixture participant and writing JSONL in a timer are not included. Buffers warmed up, pictures outside the measured window.
 
-| Машина | NPC | Решений | Обновление, медиана/p95, мкс | Вид, медиана/p95, мкс | Вместе, медиана/p95, мкс | Доля одного ядра на всех, 10 Гц |
+| The machine | NPC | Decisions | Update, median /p95, μx | View, median /p95, μx | Together, median /p95, μx | One core per all, 10 Hz |
 |---|---:|---:|---:|---:|---:|---:|
 | Ryzen 3950X | 20 | 1600 | 64,6 / 238,3 | 242,3 / 368,9 | **313,4 / 481,9** | **7,15%** |
 | Ryzen 3950X | 50 | 4000 | 64,5 / 228,1 | 232,9 / 354,6 | **306,4 / 458,2** | **16,46%** |
 | Mac M1 Pro | 20 | 1600 | 46,3 / 162,3 | 96,4 / 142,6 | **148,4 / 282,2** | **3,51%** |
 
-Медиана/p95 суммы вычислена по суммам каждого решения, не сложением квантилей. Доля ядра — по средней цене суммы: 357,466 / 329,293 / 175,557 мкс соответственно. Небольшую разницу между пулами 20 и 50 не следует считать ускорением от числа NPC: это короткие отдельные окна.
+Median /p95 sum is calculated by sums of each solution, not by adding quantiles. Core Share – at the average price of the sum: 357,466 / 329,293 / 175,557 μs, respectively. The small difference between 20 and 50 pools should not be considered an acceleration from NPC numbers: these are short, individual windows.
 
-Mac: один короткий прогон для 20 NPC, непосредственно перед ним `pgrep -f '^[^ ]*Gothic2Notr -g'` пуст. В каждом runner `graphics_device_created`, `window_created`, `audio_device_created` — `false`. Все тяжёлые действия Ryzen шли под общим `~/gothic-ai/body-simulation.lock`; сборка делилась на пачки до 90 с, стенд и каждый размер пула брали замок отдельно.
+Mac: one short run for 20 NPC, immediately in front of it `pgrep -f '^[^ ]*Gothic2Notr -g'` is empty. Every one runner `graphics_device_created`, `window_created`, `audio_device_created` — `false`. All the hard work of Ryzen was under the common `~/gothic-ai/body-simulation.lock`; assembly was divided into packs up to 90 s, the test bench and each pool size took the lock separately.
 
-## Проверки, данные и повторение
+## Verifications, data and repetition
 
-- На Ryzen собраны **Gothic2Notr и gothic-body-runner**, прошёл **check-navigation-memory**, натурный сценарий и оба пула цены.
-- Финальная компиляция **Gothic2Notr и gothic-body-runner на Mac** прошла. Полный pytest, e2e, LLM и модели не запускались.
-- [Компактные измерения](raw/measurements.json) содержат опорные точки, сопоставленные клетки, уверенности и агрегаты всех трёх окон. [Лог контракта](raw/contract.txt) — исходный вывод проверки. Совокупно меньше 50 КБ.
-- Полные снимки (4 058 631 байт), все индивидуальные тайминги и журналы оставлены на Ryzen: **`~/gothic-ai/nav-memory/runs/fence-v5/`**, **`~/gothic-ai/nav-memory/runs/perf20-v2/`**, **`~/gothic-ai/nav-memory/runs/perf50-v2/`**. Короткий Mac-прогон также скопирован в **`~/gothic-ai/nav-memory/runs/mac/`**. В Git полные снимки не включены.
+-  Ryzen collected **Gothic2Notr and gothic-body-runner**, passed **check-navigation-memory**, a full-scale script and both pools of price.
+- The final compilation of **Gothic2Notr and gothic-body-runner on Mac** was completed. Full pytest, e2e, LLM and models not launched.
+- [Compact measurements](raw/measurements.json) they contain reference points, matched cells, confidences, and aggregates of all three windows. [Log of the contract](raw/contract.txt) — check-out. Collectively less than 50 KB.
+- Full images (4 058 631 bytes), all individual timers and logs are left on Ryzen: **`~/gothic-ai/nav-memory/runs/fence-v5/`**, **`~/gothic-ai/nav-memory/runs/perf20-v2/`**, **`~/gothic-ai/nav-memory/runs/perf50-v2/`**. The short Mac run is also copied to **`~/gothic-ai/nav-memory/runs/mac/`**.  Git does not include full images.
 
-[run.sh](run.sh) выполняет одну пачку: `build`, `fence`, `perf20`, `perf50` или `mac`. На Ryzen исходники располагаются в `~/gothic-ai/nav-memory/source/`, сборка — `build/`, save — `save_slot_1.sav`, игровые данные — общие `~/gothic-ai/game`. Каждый `OUT` должен быть новым абсолютным путём. При коде 124 сборку запускают следующей пачкой после освобождения замка; код 75 означает, что замок не получен.
+[run.sh](run.sh) performs one pack: `build`, `fence`, `perf20`, `perf50` or `mac`. On Ryzen, the source codes are located in `~/gothic-ai/nav-memory/source/`, the build is `build/`, save — `save_slot_1.sav`, game data is common `~/gothic-ai/game`. Every `OUT` must be a new absolute path. With the code 124, the assembly is started with the next pack after the lock is released;  75 code means that the lock is not received.
 
 ```sh
 TASK="$HOME/gothic-ai/nav-memory"
@@ -125,13 +125,13 @@ OUT="$TASK/runs/perf20-repeat" bash "$TASK/source/reports/navigation/2026-10-16-
 OUT="$TASK/runs/perf50-repeat" bash "$TASK/source/reports/navigation/2026-10-16-memory/run.sh" perf50
 ```
 
-Для PNG и компактного итога соберите локальные подкаталоги `fence/`, `perf20/`, `perf50/`, при наличии `mac/`, затем:
+For PNG and compact sum, collect local subdirectories `fence/`, `perf20/`, `perf50/`, if you have `mac/`, then:
 
 ```sh
 uv run --with matplotlib python reports/navigation/2026-10-16-memory/render.py \
   /absolute/path/to/results reports/navigation/2026-10-16-memory/raw
 ```
 
-[render.py](render.py) проверяет поворот, шесть опорных клеток, отсутствие текущих попаданий, невидимого NPC, минутный интервал и сохранение дальней отметки; строит четыре PNG из чисел. Для короткого Mac-прогона `run.sh mac` нужны абсолютные `BUILD`, `SAVE`, `GOTHIC_DIR`, `OUT`; перед запуском он сам проверяет `pgrep`.
+[render.py](render.py) checks rotation, six support cells, no current hits, invisible NPC, minute interval and retention of the far mark; four-strong PNG numbered. For a short Mac run, `run.sh mac` requires absolute `BUILD`, `SAVE`, `GOTHIC_DIR`, `OUT`; before launch, he checks himself `pgrep`.
 
-Открыто: строго неподвижное стояние на склоне при нейтральных клавишах; подбор констант и качество будущей политики ходьбы. Двухмерная проекция совмещает высоты, а вращаемый вид ограничен сохранённым мировым окном; это не полная геометрия прохода. **Знакомые дороги и подключение памяти к обученной политике остаются следующими шагами.**
+Open: Strictly stationary standing on a slope with neutral keys; selection of constants and the quality of future walking policy. The two-dimensional projection combines heights, and the rotating view is limited by a preserved world window; it's not the complete geometry of the passageway. **Familiar roads and connecting memory to learned politics remain next steps.**

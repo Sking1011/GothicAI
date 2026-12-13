@@ -1,88 +1,88 @@
-# Объём гонтовых кровель Хориниса
+# Volume of Khorinis's shingle roofs
 
-Провалы и кромка гонта `NW_CITY_ROOF_01` на всех кровлях города. Пилоты: провалы на хижине B037 ([`harbour-roof-holes`](../harbour-roof-holes/intent.md), включены в `working-8`) и кромка на хижинах B031, B035–B037 ([`harbour-roof-edge`](../harbour-roof-edge/README.md), М2, не включена). Лист замысла — [intent.md](intent.md), исполнение — [concept.md](concept.md). Принято пользователем в игре 2026-11-02 («Принимаю»), включено в рабочий контент `working-10` («Включай»).
+Failures and edge of the `NW_CITY_ROOF_01` shingle on all roofs of the city. Pilots: Cabin failures B037 ([`harbour-roof-holes`](../harbour-roof-holes/intent.md), included in `working-8`) and the edge on the huts B031, B035–B037 ([`harbour-roof-edge`](../harbour-roof-edge/README.md)M2, not included). Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Accepted by the user in the game 2026-11-02 ("Accept"), included in the working content `working-10` ("Enable").
 
-## Почему
+## Why
 
-Пользователь, 2026-11-01: в прогонах тестов крыши остаются плоскими. Причин две:
-- e2e на Ryzen идут без нашего контента (каталог по умолчанию там пуст, и так задумано);
-- настоящая геометрия была только на хижинах пилота, а на остальных кровлях гонта пять провалов на квадрат нарисованы.
+User, 2026-11-01: In test runs, roofs remain flat. There are two reasons:
+- e2e  Ryzen is not available without our (content the default directory is empty and so intended);
+- the real geometry was only on the pilot's huts, and on the rest of the shingle roofs five dips per square were drawn.
 
-Карты высот в движке нет, параллакс — отложенный шаг Д4. Карта нормалей `roofs-8` даёт рельеф только светом. На вопрос, переносить ли провалы и кромку на все кровли гонта, пользователь ответил: «Да, переносим».
+No elevation map in the engine, parallax - delayed step D4.  `roofs-8` normal map gives relief only with light. When asked whether to transfer the dips and edge to all the roofs of the gunn, the user replied: "Yes, we transfer.".
 
-## Что сделано
+## Work completed
 
-Правки мира [`city_roof_holes.py`](../../../../scripts/content/world/city_roof_holes.py) и [`city_roof_edge.py`](../../../../scripts/content/world/city_roof_edge.py), набор `cityroofs-1`. Они вызывают пилотные скрипты с рамкой города. Новое против пилота:
-- провалы режутся на каждом квадрате текстуры, который лежит на скате: большие кровли несут несколько квадратов;
-- провал без внутренней обшивки под ним (дом, куда не входят) получает закрытое дно `OWN_ROOF_HOLE_DARK` на 30 см. Его цвет — чернота нарисованных провалов `roofs-8`;
-- провал, от которого после обрезки краем панели остаётся меньше 60 %, или который выходит за свои треугольники у границы куска, остаётся нарисованным;
-- рейка и стропило лежат только под вырезанной частью провала и не выходят за свою панель. Первый рендер показал брус поверх соседнего ската борделя;
-- граница куска — не кромка: кровля идёт дальше в соседнем куске.
+World edits [`city_roof_holes.py`](../../../../scripts/content/world/city_roof_holes.py) and [`city_roof_edge.py`](../../../../scripts/content/world/city_roof_edge.py), set `cityroofs-1`. They call pilot scripts with the city frame. New vs. pilot:
+- dips are cut on each square of texture that lies on the ramp: large roofs carry several squares;
+- failure without internal skin underneath (a house not included) gets a closed bottom of `OWN_ROOF_HOLE_DARK` at 30 cm. His color is the blackness of painted dips `roofs-8`;
+- the gap from which after trimming the edge of the panel remains less than 60 %, or which extends beyond its triangles at the edge of the piece, remains drawn;
+- rack and rafters lie only under the cut out part of the failure and do not go beyond their panel. First render showed bar over adjacent brothel stingray;
+- the boundary of the piece is not the edge: the roof goes further in the next piece.
 
-Пилот B037 и куски М2 с теми же скриптами пересобираются в те же треугольники, UV и материалы (`world_edit.py compare`).
+Pilot B037 and pieces of M2 the same scripts are reassembled into the same triangles UV materials (`world_edit.py compare`).
 
-## Куски
+## Pieces
 
-| Кусок | Постройки | Треугольников до | после | Провалов | из них с закрытым дном |
+| Piece | Constructions | Triangles up to | after | Failures | closed-bottomed |
 |---|---|---:|---:|---:|---:|
-| `0_-2` | хижина `HAFEN09` (южная половина) | 2 106 | 4 905 | 10 | 2 |
-| `0_-1` | хижины порта, бордель, портовая таверна, лавка Маттео | 17 784 | 37 673 | 105 | 5 |
-| `0_0` | хижины `HAFEN01`, `HAFEN02`, `FELLAN`, склад, `KARTEN` | 19 229 | 29 468 | 63 | 11 |
-| `1_-1` | дом Боспера и Гритты, лавка Маттео | 8 656 | 13 313 | 20 | 15 |
-| `1_0` | дом у рынка B052, городская таверна | 9 702 | 16 320 | 28 | 25 |
-| всего | | 57 477 | 101 679 | 226 | 58 |
+| `0_-2` | hut `HAFEN09` (south half) | 2 106 | 4 905 | 10 | 2 |
+| `0_-1` | port huts, brothel, port tavern, Matteo shop | 17 784 | 37 673 | 105 | 5 |
+| `0_0` | huts `HAFEN01`, `HAFEN02`, `FELLAN`, warehouse, `KARTEN` | 19 229 | 29 468 | 63 | 11 |
+| `1_-1` | bosper and Gritta's house, Matteo's shop | 8 656 | 13 313 | 20 | 15 |
+| `1_0` | house at B052 Market, City Tavern | 9 702 | 16 320 | 28 | 25 |
+| everything | | 57 477 | 101 679 | 226 | 58 |
 
-«До» — кусок `harbour-volume-4`: М2 в `0_-1` и `0_0`, лестница `stairs-3` в `1_-1`, остальные — база. Кусок `0_0` несёт и лестницу к казармам, `1_-1` — лестницу порта: в наборе их правки идут в том же списке, что и кровли.
+" Do - piece `harbour-volume-4`M2 in `0_-1` and `0_0`,  `stairs-3` ladder in `1_-1`, the rest are the base. A piece of `0_0` carries a ladder to the barracks, `1_-1` - the port ladder: in the set of their edits are in the same list as the roofs.
 
-Что осталось как было:
-- 34 провала нарисованы: обрезаны краем панели больше чем на 40 %, выходят за свои треугольники у границы куска или лежат на коньке и изломе ската;
-- 18 граней `ROOF_01` обращены вниз — нижняя сторона свесов у склада (16) и в `0_-1` (2). На них нет ни провалов, ни кромки;
-- у маяка (`-1_2`) гонт лежит только на нижней стороне свеса, кровля сверху из другого материала: кусок не тронут;
-- 5 реек и стропил пропущены: на гнутом скате они вышли бы над гонтом или сквозь дно. Провалы при этом остаются.
+What's left is what it was:
+- 34 the flops are drawn: cut by the edge of the panel more than 40 %, go beyond their triangles at the boundary of the piece or lie on the skate and fracture of the skate;
+- 18 facets of `ROOF_01` face downwards - the lower side of overhangs at the warehouse (16) and in `0_-1` (2). They have no flops or edges;
+- at the lighthouse (`-1_2`) the shingle lies only on the underside of the overhang, the roof on top of another material: the piece is not touched;
+- 5 the slats and rafters are missed: on a bent ramp they would go over the shingle or through the bottom. The failures remain, however.
 
-Кромка: 107 карнизов, 75 фронтонов, 668 торцевых гонтин. В куске `0_0` принятая кромка М2 ставила торцы и на нижнюю сторону свесов склада: 10 карнизов и 8 фронтонов наизнанку. В городском наборе их нет.
+Crom: 107 cornices, 75 pediments, 668 end gontins. In a piece `0_0` margin2 and then the bottom of the sleeves was the following 10 cornice 8 inside-out. There's no one in the city set.
 
-## Первый круг приёмки и исправления
+## First round of acceptance and correction
 
-Слепые пары `harbour-volume-4 | cityroofs-test-3`, сняты на Mac одним бинарником (Ryzen был занят): хижины — PASS в обоих порядках, бордель, склад и портовая таверна — REJECT. Причины и что исправлено (`cityroofs-test-4`):
-- **Гонт темнее на 7–42 %.** Свет вершин (`COLOR_0`) новой вершине давал `world_bpy.bake_light`: среднее четырёх ближайших вершин базы. На длинных треугольниках больших кровель это вершины стен и внутренней обшивки, и свет гонта выходил в 3,7 раза темнее базы в той же точке. Теперь правки города сами светят свои вершины светом исходной поверхности в этой точке (`world_bpy.SurfaceLight`, `keep_own_light`): обшивка — своей обшивки, стенки, брус и кромка — гонта. Сверка по 250–265 углам кровли на кусок: наш свет к свету базы в той же точке — медиана 1,000, p5–p95 0,99–1,01.
-- **Небо сквозь провал, стропило осколками.** Провал у конька и на изломе ската резался через оба треугольника, хотя они лежат под углом. Теперь соседом панели считается только треугольник почти в той же плоскости (до 4°). Брус ставится, только если его верх под гонтом, а низ выше дна провала.
-- **Пункты 1 и 6 спорили с задуманной кромкой.** Светлая полоса по краю ската у оригинала — нарисованная коньковая доска. Кромка закрывает её нарочно: та читалась новой планкой (М2, дефолт 9a). Формулировки уточнены в [листе замысла](intent.md#список-сохранения).
+Blind pairs of `harbour-volume-4 | cityroofs-test-3`, filmed on Mac with one binary (Ryzen was occupied): huts - PASS in both orders, brothel, warehouse and port tavern — REJECT. Causes and what has been corrected (`cityroofs-test-4`):
+- **Gonth is darker on 7–42 %.** The light of the vertices (`COLOR_0`) gave the new vertices `world_bpy.bake_light`: the average of the four nearest vertices of the base. On long triangles of large roofs, these are the tops of the walls and inner lining, and the shingle light came out 3,7 times darker than the base at the same point. Now the city’s edits themselves shine their peaks with the light of the original surface at this point (`world_bpy.SurfaceLight`, `keep_own_light`): the sheathing – its sheathing, walls, timber and edge – the shingle.  250–265 Roofing Corners by Piece: Our Light to Base Light at Same Point – Median 1,000, p5–p95 0,99–1,01.
+- **The sky through the failure, rafted with fragments.** The failure at the skate and on the ray fracture cut through both triangles, although they lie at an angle. Now the neighbor of the panel is considered only a triangle in almost the same plane up to the same (level 4°). The bar is placed only if its top is under the shingle and the bottom is above the bottom of the failure.
+- ** 1 and 6 were arguing with the conceived edge.** The bright stripe along the edge of the ramp at the original - a painted skateboard. The croc closes it deliberately: it was read with a new bar (M2default 9a). The wording is specified in [plan-sheet](intent.md#preservation-checklist).
 
-Пилот B037, куски М2 и лестница порта с новыми скриптами пересобираются в те же куски, вплоть до цветов и нормалей (`world_edit.py compare --full`).
+Pilot B037chunks of M2 and the port staircase with the new scripts are reassembled into the same pieces, down to the colors and normals (`world_edit.py compare --full`).
 
-## Второй круг (2026-11-02)
+## Second round (2026-11-02)
 
-Пары `harbour-volume-4 | cityroofs-test-4`. После раскрытия: хижины — PASS (главная деталь и материал лучше); склад — оба рецензента вслепую PASS, после раскрытия REJECT по P3 (конёк без торцов: его мы не трогаем по замыслу) и по ровным краям большого провала; бордель — REJECT; портовая таверна — REJECT.
-- **Тон гонта (бордель, пункт 5).** Причина — нормали: у исходных треугольников они сглажены (от нормали грани в среднем на 7°, у 10 % углов больше чем на 33°), а новые треугольники после выреза несли нормаль грани. К коньку разница росла до 20–27 %. Теперь разрезанная обшивка и верх гонтин берут сглаженную нормаль исходной поверхности в своей точке (`SurfaceLight.normal_at`): медиана расхождения с базой 0°, у 90 % углов меньше 0,01°. На кадрах `cityroofs-test-6` отношение яркости гонта «наше / как сейчас» — медиана 1,000 на всех ракурсах (было 0,93–1,03).
-- **Ветровая балка (портовая таверна, пункт 6, один порядок из двух).** У фронтона лежит объёмная ветровая балка, как у хижин. Ступени рядов поднимаются над скатом на 2–3 см и кончаются на её внутренней кромке, как принято в М2. Камера стоит у самого фронтона и смотрит почти вдоль ската: под таким углом торцы закрывают верх балки. Второй порядок увидел балку на месте.
-- **Рыжая древесина в провалах (дефолт 9, бордель и хижины).** Рейка и стропило — из балки города `WOODBEAM_02`, стенки — та же балка, затемнённая до 30 %. Над жилым домом нутро светится сквозь вуаль 18 % тёплым светом очага. У оригинала рейка в провале нарисована серым старым деревом, а провал чёрный. Так же выглядит принятый пилот B037.
+Couples `harbour-volume-4 | cityroofs-test-4`. After disclosure: huts - PASS (main detail and material better); warehouse - both reviewers blindly PASS, after revealing REJECT on P3 (a skate without ends: we do not touch it according to plan) and on the flat edges of a big failure; brothel — REJECT; port-tavour — REJECT.
+- **Tone of gont (brothel, item 5).** The reason is normal: the original triangles they are smoothed (from the normal edge on average to 7°, 10 % of angles more than 33°), and the new triangles after the cut carried the normal edge. By the skate, the difference grew to 20–27 %. Now the cut skin and the top of the gontine take the smoothed normal of the original surface at their point (`SurfaceLight.normal_at`): the median divergence from the base of 0°, 90 % of angles are smaller 0,01°. On the `cityroofs-test-6` frames, the ratio of the shingle brightness "our / as now" - the median 1,000 at all angles (was 0,93–1,03).
+- **Wind beam (port tavern, 6, one order of two).** The pediment has a voluminous wind beam, like a hut. The steps of the rows rise above the ramp at 2–3 cm and end at its inner edge, as is customary in M2. The camera stands at the pediment itself and looks almost along the slope: at this angle, the ends close the top of the beams. Second order saw the beam in place.
+- **Redwood in dips (9 default, brothel and huts).** Reika and rafters - from the beam of the city `WOODBEAM_02`, the walls - the same beam, darkened to 30 %. Above the residential house, the gut glows through the veil 18 % warm light of the hearth. The original rake in the sink is painted with a gray old tree, and the failure is black. So does the accepted pilot B037.
 
-![Как сейчас | наше](vs-before.jpg)
+![How is | ours now](vs-before.jpg)
 
-![Вблизи: как сейчас | наше](holes-close.jpg)
+![Next: How is | ours now](holes-close.jpg)
 
-## Решение о нутре провала
+## Decision on the gut of failure
 
-Пользователь, 2026-11-02: «оно не может быть темным, как в оригинале, потому что в оригинале оно темное в текстуре. А если внутри есть свет, и мы смотрим из снаружи внутрь, то оно никак не будет темное. Поэтому мы делаем так, как логически правильно». Нутро остаётся как у принятого пилота: над жилым домом видно освещённое нутро, рейка и стропило — дерево балки. Чернота оригинала — свет, нарисованный в текстуре ([конвейер](../../../../docs/remaster-pipeline.md), «дух оригинала, современное исполнение»). Замечание рецензентов по дефолту 9 к нутру провала не относится: [дефолт 9](../../../../docs/remaster-defaults.md) уточнён.
+User, 2026-11-02: "It can't be dark like the original, because it's dark in texture. If there is light inside and we look from the outside inward, it will not be dark. We do it in a way that is logically correct". The gut remains as the accepted pilot: above the residential house you can see the illuminated gut, reika and rafters - the tree of the beams. Original blackness – light drawn in texture ([pipeline](../../../../docs/remaster-pipeline.md), "spirit of the original, contemporary performance"). Reviewers’ comment on 9 default does not apply to the gut of failure: [default 9](../../../../docs/remaster-defaults.md) is clarified.
 
-## Приёмка
+## Acceptance
 
-Пользователь посмотрел пары «как сейчас | наше» и вблизи ([выше](#второй-круг-2026-11-02)) и ответил: «Принимаю» (ворота `ingame`, 2026-11-02). Кромка на хижинах B031, B035–B037 в кусках `0_-1` и `0_0` городского набора — та же, что у [`harbour-roof-edge`](../harbour-roof-edge/README.md) (М2): городская правка строит её тем же скриптом вместо записей М2.
+The user looked at the pairs "as | is now ours" and close to ([higher](#second-round-2026-11-02)) and replied: "I accept" (gate `ingame`, 2026-11-02). The cut on the huts B031, B035–B037 in pieces of `0_-1` and `0_0` urban set - the same what [`harbour-roof-edge`](../harbour-roof-edge/README.md) (M2): the city edits it with the same script instead of M records2.
 
-Как у прежних правок мира (`harbour-roof-holes`, `harbour-stairs-kasern`), резервной копии исходников нет: источник — скрипты и реестр `world-edits.jsonl` в git, куски пересобираются из базы.
+As in the previous edits of the world (`harbour-roof-holes`, `harbour-stairs-kasern`), backup of the source is not: the source is scripts and the `world-edits.jsonl` registry in git, the pieces are reassembled from the database.
 
-## Включение
+## Enabling
 
-Пользователь, 2026-11-02: «Включай». `working-10` = `working-9` без `stairs-3` и `roofholes-2` (их куски `1_-1` и `0_-1` городской набор строит заново вместе с кровлями) плюс `roofhole-materials-2` и `cityroofs-1`; заодно включена лестница к казармам из куска `0_0` ([`docs/remaster-pipeline.md`](../../../../docs/remaster-pipeline.md), журнал).
+User, 2026-11-02: "Include". `working-10` = `working-9` without `stairs-3` and `roofholes-2` (their pieces `1_-1` and `0_-1` city set builds anew with roofs) plus `roofhole-materials-2` and `cityroofs-1`; staircase to the barracks from a piece of `0_0` ([`docs/remaster-pipeline.md`](../../../../docs/remaster-pipeline.md), magazine).
 
-## Цена
+## Cost
 
-Ц1 на Ryzen, `harbour-volume-4 → cityroofs-test-3`, порт и рынок, A B B A ([отчёт](../../../performance/2026-11-02-content-cost/harbour-volume-4-vs-cityroofs-test-3/report.md)):
+C.C1 on Ryzen, `harbour-volume-4 → cityroofs-test-3`Port and market, A B B A ([report](../../../performance/2026-11-02-content-cost/harbour-volume-4-vs-cityroofs-test-3/report.md)):
 
-| Место | Δ p50 | Δ p95 | Треугольники/кадр | Вызовы отрисовки |
+| Place | Δ p50 | Δ p95 | Triangles/frames | The challenges of drawing |
 |---|---:|---:|---:|---:|
-| порт | −0,19 % | −1,99 % | 1 021 тыс. → 1 082 тыс. (+6,0 %) | 73,1 → 73,1 |
-| рынок | −0,20 % | −0,22 % | 957 тыс. → 1 002 тыс. (+4,7 %) | 71,3 → 71,3 |
+| port | −0,19 % | −1,99 % | 1 021  1 082 thousand. (+6,0 %) | 73,1 → 73,1 |
+| market | −0,20 % | −0,22 % | 957  1 002 thousand. (+4,7 %) | 71,3 → 71,3 |
 
-Вердикт — «в шуме» на обоих местах. В `cityroofs-test-3` на 8 тыс. треугольников больше, чем в окончательном наборе, при тех же материалах, поэтому окончательный набор не дороже. Замер шёл после исправления [kaifaty/GothicAI#752](https://github.com/kaifaty/GothicAI/pull/752): до него Ц1 не собирался ни у кого, `perf_content.py` не переносил `ryzen-build.sh`.
+The verdict is "in the noise" in both places.  `cityroofs-test-3` has more triangles on 8 than the final set, with the same materials, so the final set is no more expensive. It was frozen after the correction [kaifaty/GothicAI#752](https://github.com/kaifaty/GothicAI/pull/752): before him C1 I wasn't going to anyone's `perf_content.py` squandered `ryzen-build.sh`.

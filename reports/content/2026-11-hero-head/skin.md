@@ -1,38 +1,38 @@
-# Кожа головы по концепту 3a
+# Skin of the head according to the concept 3a
 
-2026-11-10. После [перетяжки под 3a](README.md#перетяжка-под-концепт-3a-2026-11-10) голова в игре была лысой, с розовой кожей MPFB. Задача пользователя — «текстуры и борода». Карт лица в проекте ещё не делали, поэтому сначала короткое исследование.
+2026-11-10. After [under-drawn 3a](README.md#a-concept-driven-draught-3a-2026-11-10), the head in the game was bald, with pink skin MPFB. The user's task is "texture and beard". The face map has not been done yet, so first a short study.
 
-## Цель
+## Goal
 
-Герой в игре узнаётся как концепт 3a в анфас, в три четверти и в профиль: тон и рисунок кожи, бородка с усами, щетина на челюсти, брови, линия зачёсанных волос. Мимика и моргание не тянут за собой чужие пиксели: на веках нет белка и радужки, на губах нет зубов.
+The hero in the game is recognized as a concept 3a in full face, in three quarters and in profile: tone and pattern of skin, a beard with a mustache, bristles on the jaw, eyebrows, a line of combed hair. Facial expressions and blinking do not pull other people's pixels: there is no protein and iris on the eyelids, there are no teeth on the lips.
 
-## Как бывает и как делают другие
+## How it happens and how others do it
 
-- **Проекция фотографий на сетку** — обычный путь от снимков или концепта к карте цвета: вид спереди и виды сбоку проецируются на развёртку, смешиваются по тому, как поверхность повёрнута к камере, а невидимое дорисовывается. Так работают Mari, Substance Painter и проекционная кисть Blender.
-- **Ловушки:**
-  - в снимке запечён свет: тени под бровями, носом и челюстью лягут в цвет, и свет игры сложится с ними;
-  - открытый глаз снимка попадает на веко, которое потом закроется;
-  - там, где поверхность почти вдоль луча (макушка, затылок, под подбородком), картинка растягивается полосами;
-  - борода и волосы на снимке объёмные, а на коже станут плоской краской.
-- **Борода в играх** — три слоя: щетина краской в карте цвета, короткий волос оболочками поверх кожи (несколько копий кожи со сдвигом по нормали и картой прозрачности), длинный волос карточками прядей.
+- **Projection of photos on a grid** — the usual path from images or concept to a color map: the front view and the side views are projected onto the sweep, mixed as the surface is turned to the camera, and the invisible is drawn. This is how Mari, Substance Painter and projection brush work Blender.
+- **Pitfalls:**
+  - in the picture baked light: shadows under the eyebrows, nose and jaw will fall in color, and the light of the game will fold with them;
+  - the open eye of the picture falls on the eyelid, which then closes;
+  - where the surface is almost along the beam (top, back of the head, under the chin), the picture is stretched in stripes;
+  - the beard and hair in the picture are voluminous, and on the skin will become flat paint.
+- **Beard in games** — three layers: bristles with paint in the color map, short hair with shells on top of the skin (several copies of skin with a normal shift and a transparency map), long hair with strand cards.
 
-## Что есть у нас
+## Current implementation
 
-- **Развёртка MPFB**: одна карта на всё тело, голова — отдельный остров справа; рот, глазницы и уши внутри него. При 4096 px на лицо приходится около 0,14 мм на тексель.
-- **Движок**: у головы в `materials.json` сейчас задан только `albedo`; прозрачность по порогу (`alphaMode: MASK`) работает у бровей и ресниц. Карты нормалей и ORM у своих материалов есть ([своя игра](../../../docs/own-content.md)), на голове не проверялись. Шейдера кожи, глаз и волос нет — это [шаг 7 плана](engine-plan.md#7-шейдеры-кожи-глаз-и-волос).
-- **Соответствие сетки и концепта**: после натяжки эталон лежит на концепте в пределах пары пикселей, опорные точки — в 0,6 мм. Значит, пиксель концепта можно брать прямо по координатам точки головы, без ручной подгонки.
+- **Deployment MPFB**: one map for the whole body, the head is a separate island on the right; mouth, eyes and ears inside it.  4096 px has a face of about 0,14 mm per tex.
+- **Engine**: the head in `materials.json` is now only set `albedo`; threshold transparency (`alphaMode: MASK`) works in eyebrows and eyelashes. Normal and ORM maps have their materials ([play](../../../docs/own-content.md)), not checked on the head. Shader skin, eyes and hair is not - it is [step 7 plan](engine-plan.md#7-shaders-of-skin-eyes-and-hair).
+- **Matching grid and concept**: after stretching, the standard lies on the concept within a pair of pixels, the reference points - in 0,6 mm. So, the concept pixel can be taken directly from the coordinates of the head point, without manual fitting.
 
-## Способ
+## Approach
 
-[`skin/project.py`](skin/project.py), вход — [`skin/dump_uv.py`](skin/dump_uv.py) (развёртка, точки и нормали натянутой головы):
+[`skin/project.py`](skin/project.py), input - [`skin/dump_uv.py`](skin/dump_uv.py) (span, points and normals of the stretched head):
 
-1. Каждый тексель острова головы получает точку и нормаль на голове.
-2. Точка ищется на анфасе и на профиле концепта теми же формулами, что ставили эталон. Правая сторона берёт профиль зеркально.
-3. Два вида смешиваются по нормали: вес анфаса — квадрат поворота к камере спереди, вес профиля — к камере сбоку.
-4. Без веса остаются фон концепта, рубаха (ниже 13 см под глазами спереди и 16 см сзади) и раскрытый глаз: белок и радужка между веками. Эти тексели заполняются от ближайших известных и сглаживаются.
-5. Остальная карта — кожа MPFB, приведённая к цвету лба героя. На линии рубахи голова плавно переходит в неё.
+1. Every texel of the island of the head gets a point and a normal on the head.
+2. The point is searched on the face and on the profile of the concept by the same formulas that set the standard. The right side takes the profile mirrored.
+3. Two types mix in normal: the weight of the face - the square of the turn to the camera in front, the weight of the profile - to the camera on the side.
+4. Weightless are the background of the concept, the shirt (below 13 cm under the eyes at the front and 16 cm behind) and the open eye: protein and iris between the centuries. These texels are filled from the nearest known and smoothed out.
+5. The rest of the card is MPFB skin, reduced to the color of the hero's forehead. On the shirt line, the head smoothly passes into it.
 
-Брови нарисованы в карте кожи, поэтому карточки бровей MPFB скрыты прозрачной картой. Радужка затемнена: яркость 0,6 вместо 0,85 ([`fit/reg/eye_tex.py`](fit/reg/eye_tex.py)).
+Eyebrows are drawn in a skin map, so MPFB eyebrow cards are hidden with a transparent map. Iris darkened: brightness of 0,6 instead 0,85 ([`fit/reg/eye_tex.py`](fit/reg/eye_tex.py)).
 
 ```sh
 W=~/.local/share/gothic-ai/mpfb/work
@@ -43,55 +43,55 @@ blender -b $W/probe.blend -P mpfb/export_test_head.py -- <каталог кон�
   $W/skin3a/eye_dark.png --skin $W/skin3a/skin.png --brows $W/skin3a/brows_none.png
 ```
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь на глаз: кадры и клип из игры рядом с концептом 3a и с оригиналом, покой, настроения и реплика. Ограничители:
-- на закрытых веках и на губах нет белого и голубого;
-- шов между головой и телом не читается с камеры диалога;
-- борода и волосы не светлее и не рыжее концепта.
+Takes the user by eye: footage and video from the game next to the concept 3a and the original, peace, mood and line. Restrictions:
+- on closed eyelids and on the lips there is no white and blue;
+- the seam between the head and body cannot be read from the dialogue camera;
+- beard and hair are not lighter or redr than the concept.
 
-## Круг 1
+## Circle 1
 
-![Карта головы: остров развёртки после проекции](skin-3a-map.jpg)
+![Head map: Scroll Island after projection](skin-3a-map.jpg)
 
-![В Blender под мягким светом: анфас, три четверти, профиль](skin-3a-blender.jpg)
+![ Blender under soft light: full face, three-quarters, profile](skin-3a-blender.jpg)
 
-Известно 90 % текселей острова, остальное заполнено. Что видно в Blender:
-- лицо узнаётся: бородка с усами, щетина, брови, линия волос и уши на месте;
-- на макушке и затылке волосы растянуты полосами, хвоста нет: это краска на лысом черепе, а не причёска;
-- борода плоская; под челюстью тёмное пятно — борода и тень концепта вместе;
-- запечённый свет концепта остался: тени у глаз, под носом и под нижней губой;
-- кожа шеи MPFB розовее и чище лица.
+ 90 % of the island's texels are known, the rest is filled. What do you see in Blender:
+- face recognized: beard with mustache, bristles, eyebrows, hairline and ears in place;
+- on the crown and back of the head hair stretched in stripes, there is no tail: it is paint on the bald skull, not hairstyle;
+- flatbeard; under the jaw a dark spot - beard and shadow of the concept together;
+- the baked light of the concept remained: shadows at the eyes, under the nose and under the lower lip;
+-  MPFB neck skin is pinker and cleaner than face.
 
-В игре круг 1 вышел темнее и краснее оригинала (лоб 119/82/75 против 158/120/104). Общее осветление цвета 1.16/1.36/1.35 сделало кожу серо-зелёной: это был не тот рычаг, круг отброшен.
+In the game, the 1 circle came out darker and redder than the original (forehead 119/82/75 vs 158/120/104). The general lightening of 1.16/1.36/1.35 color made the skin gray-green: it was the wrong lever, the circle was thrown away.
 
-**Вердикт пользователя (2026-11-10): не принято.** «Совсем не похоже на 3a». [Сверка на одной камере](likeness-3a-1.jpg) показала причины: нет объёма волос и бороды, глаза узкие, цвет с двух рисунков несёт их свет и пятна. Приёмка лысой головы по глине была ошибкой способа: с этого круга каждая сверка — концепт, модель генератора и наша голова на одной камере (`skin/likeness.py`).
+**User Verdict (2026-11-10): Not accepted.** "Not at all like it 3a". [One-camera reconciliation](likeness-3a-1.jpg) showed the reasons: there is no volume of hair and beard, eyes are narrow, the color from two drawings carries their light and spots. Receiving a bald head on clay was a mistake of the way: from this circle, each reconciliation is a concept, a model of the generator and our head on the same camera (`skin/likeness.py`).
 
-## Круг 2: цвет и волосы с модели генератора
+##  2: color and hair from the generator model
 
-Пользователь спросил про более автоматический путь; платные сервисы он отклонил ([обзор](auto-tools.md)). Бесплатный локальный путь уже лежал у нас: модель Pixal3D по 3a несёт цвет в вершинах (`color`, линейный), а мы брали с неё только форму.
+The user asked about a more automatic path; paid services he rejected ([survey](auto-tools.md)). The free local path was already in our hands: the Pixal3D model on 3a carries color in the tops (`color`, linear), and we took only the form from it.
 
-![Модель генератора в своём цвете](generated-3a-colour.jpg)
+![Model generator in its own color](generated-3a-colour.jpg)
 
-Что сделано:
-- **Цвет кожи** — `skin/bake_ref.py`: тексель головы берёт цвет ближайших точек модели. Зона глаз читается по виду спереди: веки у нас глубже вылепленных глаз модели, и ближайшая точка в пространстве там — бровь или щека. Глазные яблоки и рубашка модели не берутся.
-- **Волосы** — `skin/hair_cut.py`: отдельная часть головы, 17 900 треугольников. Шапка — сетка направлений вокруг центра черепа с внешним радиусом точек волос, хвост — трубка вокруг своей оси, цвет запечён с модели.
+Work completed:
+- **Skin color** — `skin/bake_ref.py`: head texel takes the color of the nearest points of the model. The eye area is read from the front: the eyelids are deeper than the model's sculpted eyes, and the nearest point in space is the eyebrow or cheek. Eyeballs and shirt models are not taken.
+- **Hair** — `skin/hair_cut.py`: the head, 17 900 triangles. The cap is a grid of directions around the center of the skull with the outer radius of the hair points, the tail is a tube around its axis, the color is baked from the model.
 
-Три вещи про модель, найденные по дороге:
-- грани намотаны в обе стороны, знак нормали ничего не значит;
-- волосы — рваная слоёная оболочка: вырезанные как есть, они не упрощаются ниже 775 000 треугольников;
-- модель не замкнута: воксельный ремеш теряет 40 % поверхности.
+Three things about the model found on the road:
+- the edges are wound in both directions, the sign of normal means nothing;
+- hair is a torn layer: cut as is, it does not simplify below the 775 000 triangles;
+- model is not closed: voxel strap loses 40 % of the surface.
 
-![Концепт, модель генератора, наша голова: анфас и профиль](likeness-3a-2.jpg)
+![Concept, model generator, our head: face and profile](likeness-3a-2.jpg)
 
-Что видно на сверке:
-- причёска, хвост и линия волос совпали с моделью; цвет кожи и волос — её же;
-- борода — только краска, без объёма, на подбородке серое пятно: бородка модели дальше 7 мм от нашей кожи, и цвет там не находится;
-- хвост ниже шнурка рваный, у ушей шапка идёт уступами (там полюс сетки);
-- над левой бровью наша поверхность в 7–10 мм от модели (над правой — 4 мм): надбровье зарегистрировано плохо;
-- челюсть шире, чем у модели; глаза в рендере без своей текстуры.
+What you see on the correlation:
+- hairstyle, tail and hairline matched the model; skin and hair color;
+- the beard is only paint, without volume, there is a gray spot on the chin: the model beard is further than 7 mm from our skin, and the color there is not located;
+- tail below the lace is torn, the ears of the hat is ledges the pole (of the grid is there);
+- above the left eyebrow our surface in 7–10 mm from the model (on the right - 4 mm): the eyebrow is poorly registered;
+- jaw wider than the model; eyes in render without texture.
 
-В игру этот круг не выгружался. Команды:
+This lap didn't land in the game. Commands:
 
 ```
 python skin/bake_ref.py $W/skin3a/uv.npz $W/reg3a/groups.npz $W/reg3a/views.json fit/params-3a.json \
@@ -103,10 +103,10 @@ python skin/likeness.py $W/reg3a/views.json fit/params-3a.json <raw.npz моде
   $W/fit3a/profile_ref.png <круг> <круг>/likeness.jpg
 ```
 
-## Круг 3: новая голова, борода оболочкой
+## Circle 3: New head, beard shell
 
-Сделан на голове с опущенным черепом, уже в рамках конвейера NPC: [отчёт](../2026-11-npc-pipeline/README.md#цвет-волосы-и-борода-голова-в-игре-2026-11-10). Что изменилось в инструментах этой папки:
-- полная модель ставится на концепт и приводится к его тону (`--place`, `--tone`, [`skin/ref_model.py`](skin/ref_model.py), [`skin/tone_ref.py`](skin/tone_ref.py));
-- полоса глаз и бровей берётся с концепта (`bake_ref.py --front`), а не с вида модели спереди;
-- борода — отдельная часть, [`skin/beard_shell.py`](skin/beard_shell.py); кожа под ней красится цветом бороды (`bake_ref.py --offsets`);
-- `render_skin.py` ставит камеры на точку глаз шаблона (`views.json`), берёт любое число частей и карту глаз.
+Made on the head with a lowered skull, already within the pipeline NPC: [report](../2026-11-npc-pipeline/README.md#color-hair-and-beard-head-in-play-2026-11-10). What has changed in the tools of this folder:
+- the full model is put on the concept and is reduced to its tone (`--place`, `--tone`, [`skin/ref_model.py`](skin/ref_model.py), [`skin/tone_ref.py`](skin/tone_ref.py));
+- the eyeband and eyebrow strip is taken from the concept (`bake_ref.py --front`), not from the front-facing model;
+- beard piece, [`skin/beard_shell.py`](skin/beard_shell.py); the skin underneath is painted with the color of a beard (`bake_ref.py --offsets`);
+- `render_skin.py` puts the camera on the pattern’s eye point (`views.json`), takes any number of parts and an eye map.

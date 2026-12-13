@@ -1,8 +1,8 @@
-# Журнал решений: Лестница от порта к казармам
+# Decision Journal: Stairway from port to barracks
 
-Ассет `harbour-stairs-kasern`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `harbour-stairs-kasern`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).
 
 
-**2026-10-30 — ingame: approved** (user). «Принять как есть (рекомендую)» Со двора лестница темнее на 13–16 % (рецензенты по r4-stairs-yard): тень на подступенках — честное следствие объёма, порог ±10 % по тону для настоящих ступеней на месте нарисованных не применяется.
+**2026-10-30 — ingame: approved** (user). "From the yard (the)" stairs are darker at 13–16 % (r4-stairs-yard reviewers): shadow on the steps is an honest consequence of the volume, the threshold ±10 % in tone for real steps in place of the drawn is not applied.
 
-**2026-11-02 — enable: approved** (user). «Включай» Вместе с кровлями города: кусок NEWWORLD/0_0 набора cityroofs-1 несёт и лестницу к казармам, пользователь знал об этом из вопроса о включении.
+**2026-11-02 — enable: approved** (user). "Along" with the roofs of the city: a piece of NEWWORLD/0_0 set cityroofs-1 carries a ladder to the barracks, the user knew about it from the question of inclusion.

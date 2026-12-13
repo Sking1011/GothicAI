@@ -35,9 +35,9 @@ def run(*argv):
 def fill_intent(asset):
     path = remaster.asset_dir(asset) / 'intent.md'
     text = path.read_text()
-    start = text.index('## Список сохранения')
-    end = text.index('## Свойства нашего кадра')
-    preserve = ('## Список сохранения\n\n1. Главная деталь одного типа на 1 и 2?\n'
+    start = text.index('## Preservation checklist')
+    end = text.index('## Properties of our frame')
+    preserve = ('## Preservation checklist\n\n1. Главная деталь одного типа на 1 и 2?\n'
                 '   1a. Доля ширины совпадает ±10%?\n2. Кривизна не меньше?\n3. Мох на тех же местах?\n\n')
     path.write_text(text[:start] + preserve + text[end:])
 
@@ -47,7 +47,7 @@ def test_new_creates_asset_from_templates(env):
     folder = env / 'assets/harbour-hut'
     manifest = json.loads((folder / 'asset.json').read_text())
     assert manifest['goal'] == 'the same Gothic, better made'
-    assert (folder / 'intent.md').read_text().startswith('# Замысел оригинала: Хижина порта')
+    assert (folder / 'intent.md').read_text().startswith('# Original design intent: Хижина порта')
     assert (folder / 'reviews').is_dir()
     assert run('new', 'harbour-hut', '--title', 'again') == 1
 
@@ -133,9 +133,9 @@ def test_register_existing_namespace(env):
 def test_pair_blind_swaps_orders_and_keeps_key_outside(env, tmp_path):
     run('new', 'hut', '--title', 'Hut')
     fill_intent('hut')
-    original = tmp_path / 'orig.png'
+    original = tmp_path / 'reference-identity.png'
     Image.new('RGB', (4000, 2250), (10, 10, 10)).save(original)
-    ours = tmp_path / 'ours.png'
+    ours = tmp_path / 'candidate-identity.png'
     Image.new('RGB', (1280, 720), (200, 200, 200)).save(ours)
     assert run('pair', 'hut', '--id', 'r3-front', '--stage', 'ingame', '--mode', 'blind', '--a', original,
                '--b', ours, '--subject', 'Длинная сторона хижины') == 0
@@ -146,8 +146,8 @@ def test_pair_blind_swaps_orders_and_keeps_key_outside(env, tmp_path):
     assert tokens <= remaster.MAX_TOKENS
     assert Image.open(review / 'order-2/image-1.png').getpixel((0, 0)) == (200, 200, 200)
     packet = (review / 'order-1/packet.md').read_text()
-    assert 'слепая пара' in packet and '1a. Доля ширины' in packet and 'Отклонённые дефолты' in packet
-    assert 'ours' not in packet and 'orig' not in packet
+    assert 'blind pair' in packet and '1a. Доля ширины' in packet and 'Rejected defaults' in packet
+    assert ours.stem not in packet and original.stem not in packet
     key = json.loads((review.parent / 'r3-front.key.json').read_text())
     assert key['orders']['order-1']['ours'] == 2 and key['orders']['order-2']['ours'] == 1
     assert not list(review.rglob('*.key.json'))
@@ -335,7 +335,7 @@ def test_private_reference_stays_out_of_pair_preview(env, tmp_path):
     run('pair', 'hut', '--id', 'r1', '--stage', 'concept', '--mode', 'reference', '--a', reference, '--b', concept,
         '--subject', 's', '--a-label', 'превью оригинальных текстур', '--private-a')
     review = env / 'data/remaster/hut/reviews/r1'
-    assert 'эталон, превью оригинальных текстур' in (review / 'order-1/packet.md').read_text()
+    assert 'reference, превью оригинальных текстур' in (review / 'order-1/packet.md').read_text()
     remaster._pair_preview(json.loads((review.parent / 'r1.key.json').read_text()), tmp_path / 'pair.jpg')
     preview = Image.open(tmp_path / 'pair.jpg').convert('RGB')
     assert preview.size[0] < 2 * preview.size[1]
@@ -362,15 +362,15 @@ def test_material_concepts_are_named_per_texture(env, tmp_path):
 
 def test_queue_status_follows_the_users_gates():
     gates = lambda *pairs: {'gates': [dict(gate=g, verdict=v) for g, v in pairs], 'build': {'set': 'roofs-8'}}
-    assert remaster.queue_status(gates()) == 'начат'
+    assert remaster.queue_status(gates()) == 'started'
     assert remaster.queue_status(gates(('concept', 'changes'), ('concept', 'approved'), ('textures', 'changes'))) \
-        == 'концепт принят; текстуры — правки'
+        == 'concept approved; textures — changes requested'
     assert remaster.queue_status(gates(('concept', 'approved'), ('ingame', 'approved'), ('ingame', 'changes'))) \
-        == 'концепт принят; игра — правки'
-    assert remaster.queue_status(gates(('concept', 'approved'), ('enable', 'approved'))) == 'включён, набор roofs-8'
+        == 'concept approved; in-game review — changes requested'
+    assert remaster.queue_status(gates(('concept', 'approved'), ('enable', 'approved'))) == 'enabled, set roofs-8'
     enabled = gates(('concept', 'approved'), ('enable', 'approved'))
     enabled['gates'][-1]['set'] = 'roofs-7'                # a later build does not move what is enabled
-    assert remaster.queue_status(enabled) == 'включён, набор roofs-7'
+    assert remaster.queue_status(enabled) == 'enabled, set roofs-7'
 
 
 def test_queue_table_matches_the_gates(capsys):

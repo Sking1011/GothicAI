@@ -1,62 +1,62 @@
-# Этап 9.2 заново: self-imitation на исправленном стенде
+#  9.2 Stage Again: self-imitation on the corrected test bench
 
-15 октября 2026 года, Ryzen 9 3950X. Self-imitation повторён на стенде, где lockstep совпадает с
-realtime тик в тик: замороженный мир, свой генератор у арены, лёгкий Python, начало сценария в
-шаблоне. **Протокол 9.2 как есть хуже BC.** Причина найдена: веса классов BC применялись к
-собственным сэмплам политики. **Без них два раунда сильнее BC**: HP +40 ± 8 и счёт +0,105 ± 0,039
-на 448 отложенных дуэлях. В realtime то же самое: 64 дуэли из 64, тик в тик с lockstep.
+15 october 2026, Ryzen 9 3950X. Self-imitation repeated at the test bench where lockstep coincides with
+realtime tick to tick: frozen world, your generator at the arena, light Python, the beginning of the script in the
+pattern. ** 9.2 protocol is worse than that BC.** The reason is that the weights of BC classes were applied to
+own sample of politics. **Without them, two rounds are stronger BC**: HP +40 ± 8 score +0,105 ± 0,039
+on 448 postponed duels. In realtime, the same is true: 64 duels from 64, tick to tick with lockstep.
 
-## Протокол
+## Protocol
 
-Всё как в [первом 9.2](../2026-10-15-self-imitation/README.md), изменён только стенд:
+It's like [first-hand 9.2](../2026-10-15-self-imitation/README.md), only the test bench has been changed:
 
-- раунд 1: 2016 дуэлей политикой BC при T=1 на тренировочных seed 30000+; раунд 2 — новой
-  политикой на 40000+;
-- отбор: лучшие 25% побед без fallback по счёту (победа ±1, 0,5 × разница HP, −0,2 × длительность);
-- дообучение: пополам с BC-чанками, 4 эпохи, AdamW 1e-4;
-- оценка: жадно (T=0) на тех же отложенных 448 дуэлях (seed 90000+) и 336 коротких задачах
+- round 1: 2016 dueling BC with T=1 training-place seed 30000+;  2 round - new
+  policy 40000+;
+- selection: Best 25% wins without fallback score (Winning ±1, 0,5 × difference HP, −0,2 × duration);
+- supplement: in half with BC-Change 4 epoch, AdamW 1e-4;
+- evaluation: greedy (T=0) on the same deferred 448 duels (seed 90000+) and 336 short-term tasks
   (95000+).
 
-Оценочный коллектор совпадает с realtime-драйвером gate тик в тик
-([эквивалентность](../2026-10-15-schedule-equivalence/README.md),
-[замороженный мир](../2026-10-15-frozen-world/README.md)). BC пересчитан на этом стенде: с
-изолированным генератором у него 439 побед, а не 444, как с общим.
+The assessment collector matches the realtime driver gate tick in tick
+([equivalence](../2026-10-15-schedule-equivalence/README.md),
+[frozen-world](../2026-10-15-frozen-world/README.md)). BC recalculated at this test bench
+it has 439 wins, not 444, as with the general.
 
-Раунд целиком занимает около 11 минут: сбор 2016 дуэлей — 65–72 с (830–880 решений/с), обучение
-на CPU в 16 потоков — около 9 минут.
+The round takes about 11 minutes: collecting 2016 duels – 65–72 s (830–880 solutions / s), training
+ CPU in 16 streams – about 9 minutes.
 
-## Результаты на 448 отложенных дуэлях
+## Results on 448 Deferred Duels
 
-| Модель | Победы | Поражения | HP из 300 | Длительность побед | Решений на дуэль | Счёт |
+| Model | Victories | Defeat | HP from 300 | Duration of victories | Dueling decisions | Account |
 |---|---:|---:|---:|---:|---:|---:|
-| BC | 439 | 9 | 217,5 | 14,8 с | 27,0 | 1,268 |
-| Раунд 1, веса классов (как в 9.2) | 424 | 24 | 192,0 | 17,0 с | 31,0 | 1,146 |
-| Раунд 2, веса классов | 435 | 13 | 197,1 | 16,6 с | 29,7 | 1,209 |
-| Раунд 1, без весов | 441 | 7 | 239,5 | 13,2 с | 24,4 | 1,322 |
-| **Раунд 2, без весов** (`5b3e8c37…`) | **445** | **3** | **257,6** | **12,0 с** | 22,0 | **1,373** |
+| BC | 439 | 9 | 217,5 | 14,8 s | 27,0 | 1,268 |
+| Round 1, class weights (as in the 9.2) | 424 | 24 | 192,0 | 17,0 s | 31,0 | 1,146 |
+| Round 2, class weights | 435 | 13 | 197,1 | 16,6 s | 29,7 | 1,209 |
+| Round 1, no weights | 441 | 7 | 239,5 | 13,2 s | 24,4 | 1,322 |
+| **Round 2, no weights** (`5b3e8c37…`) | **445** | **3** | **257,6** | **12,0 with** | 22,0 | **1,373** |
 
-Парно, на одних и тех же сценариях (95% интервалы):
+Paired, on the same scenarios (95% intervals):
 
-| A → B | Только A / только B | McNemar p | ΔHP | Δсчёта |
+| A → B | Only A/only B | McNemar p | ΔHP | Δ accounts |
 |---|---:|---:|---:|---:|
-| BC → раунд 1, веса классов | 22 / 7 | 0,008 | −25,5 ± 8,7 | −0,122 ± 0,059 |
-| BC → раунд 2, веса классов | 12 / 8 | 0,50 | −20,4 ± 8,4 | −0,060 ± 0,051 |
-| BC → раунд 1 без весов | 5 / 7 | 0,77 | +22,0 ± 7,2 | +0,053 ± 0,039 |
-| **BC → раунд 2 без весов** | **2 / 8** | 0,11 | **+40,1 ± 7,8** | **+0,105 ± 0,039** |
-| Раунд 1 → раунд 2 без весов | 2 / 6 | 0,29 | +18,0 ± 6,6 | +0,051 ± 0,034 |
+| BC →  1 round, class weights | 22 / 7 | 0,008 | −25,5 ± 8,7 | −0,122 ± 0,059 |
+| BC →  2 round, class weights | 12 / 8 | 0,50 | −20,4 ± 8,4 | −0,060 ± 0,051 |
+| BC →  1 round without weights | 5 / 7 | 0,77 | +22,0 ± 7,2 | +0,053 ± 0,039 |
+| **BC →  2 round without weights** | **2 / 8** | 0,11 | **+40,1 ± 7,8** | **+0,105 ± 0,039** |
+| Round 1 round 2 weightless | 2 / 6 | 0,29 | +18,0 ± 6,6 | +0,051 ± 0,034 |
 
-Дистанция и атака — 112 из 112 у всех моделей, нейтральный блок — 0 из 112, как у BC.
+Distance and attack – 112 from 112 on all models, neutral block – 0 from 112, like on the other models BC.
 
-## Почему протокол 9.2 ухудшал политику
+## Why the 9.2 protocol has made policy worse
 
-Функция потерь брала веса классов из нормализатора BC. Для меток учителя это правильно: редкие
-действия иначе тонут. Но в self-imitation метки — собственные сэмплы политики при T=1, и веса
-систематически тянут её к редким действиям. Раунд 1 стал пассивнее: сближений 24,6% против 30,2%
-у BC, фронтальных ударов 24,9% против 29,1%, стрейфов вправо 13,5% против 9,8%, ожиданий 14,8%
-против 11,2%. Опция `--self-weighting none` считает каждую собственную строку один раз, а строки
-BC сохраняют веса. Политика пошла в обратную сторону — к быстрой агрессивной победе:
+The loss function took the class weights from the normalizer BC. For teachers, this is correct: rare
+errant. But self-imitation tags - own sample policies in the T=1and weight
+they systematically pull her into rare activities.  1 round became more passive: 24,6% convergences vs 30,2%
+ BC, 24,9% frontal strikes against 29,1%, 13,5% right streaks against 9,8%, expectations 14,8%
+against 11,2%.  `--self-weighting none` counts each row once and the strings
+BC weight-bearing. Politics went in the opposite direction – to a quick aggressive victory:
 
-| Доля решений | BC | Раунд 1, веса | Раунд 1 без весов | Раунд 2 без весов |
+| Proportion of decisions | BC | Round 1, weights |  1 round without weights |  2 round without weights |
 |---|---:|---:|---:|---:|
 | `approach` | 30,2% | 24,6% | 33,8% | 38,2% |
 | `attack_front` | 29,1% | 24,9% | 31,8% | 35,5% |
@@ -64,48 +64,48 @@ BC сохраняют веса. Политика пошла в обратную 
 | `wait_200` | 11,2% | 14,8% | 11,1% | 8,5% |
 | `block` | 6,1% | 6,3% | 4,9% | 4,2% |
 
-В первом 9.2 тот же протокол на несовпадающем расписании давал плюс в lockstep, а в realtime
-оказался хуже. Выводы того отчёта сняты обоими исправлениями: стенда и функции потерь.
+First 9.2 the same protocol on a different schedule gave a plus in lockstepeh realtime
+worse. The conclusions of that report are removed by both corrections: test bench and loss functions.
 
-## Эксплойты
+## Exploitation
 
-У раунда 2 без весов нет таймаутов и fallback. Самая долгая дуэль — 36,2 с (у BC 34,8), 95-й
-перцентиль — 18,6 с (у BC 24,5). Блоков (4,2%) и отскоков (1,3%) меньше, чем у BC, никакого
-зацикливания на одном безопасном действии.
+The 2 round without weights has no timeouts and fallback. The longest duel is 36,2 s (BC 34,8), 95
+percentyl - 18,6 s (y BC 24,5). Blocks (4,2%) and rebounds (1,3%) are smaller than BC, no
+fixing up on one safe action.
 
 ## Realtime
 
-64 отложенные дуэли (seed 90000–90063) драйвером gate в живом мире с изолированным генератором,
-как эталон BC.
+64 delayed duels (seed 90000–90063) by a gate driver in the living world with an isolated generator,
+standard BC.
 
-| | BC | Раунд 2 без весов |
+| | BC |  2 round without weights |
 |---|---:|---:|
-| Победы | 63/64 | **64/64** |
-| HP из 300 | 226,6 | **266,4** |
-| Длительность побед | 14,6 с | **12,1 с** |
+| Victories | 63/64 | **64/64** |
+| HP from 300 | 226,6 | **266,4** |
+| Duration of victories | 14,6 s | **12,1 with** |
 | Fallback / neural control | 0 / 1,0 | 0 / 1,0 |
 
-Те же 64 дуэли коллектором в lockstep совпали с realtime тик в тик в 64 из 64, без опозданий и
-пропусков тиков в realtime.
+The same 64 collector duels in lockstep coincided with realtime tick in 64 from 64, without delay and with a slug
+tick-pass realtime.
 
-## Ограничения
+## Limitations
 
-- По победам разница с BC пока незначима (8 против 2, p = 0,11). Значимы HP и счёт. Для побед
-  нужна выборка в тысячи дуэлей.
-- Противник один: родной ИИ один на один, открытая арена. Дуэли у стены (`near_wall`) в оценку
-  не входили.
-- Разнообразие действий сужается: `strafe_left` 0,6%, `wait_300` 0%. Политика стала прямолинейнее,
-  стиль «готического» боя надо смотреть на видео.
-- Порогов gate (задержки, нагрузка 4 NPC) для новых весов не мерили. Архитектура та же, а в
-  realtime-серии neural control 1,0 и fallback 0.
+- The difference in victory BC - while insignificant (8 against 2, p = 0,11).  HP and score are important. For victory
+  you need a sample of thousands of duels.
+- Opponent One: Native AI one-on-one, open arena. Duels against the Wall (`near_wall`) in the evaluation
+  never entered.
+- Diversity of action narrows: `strafe_left` 0,6%, `wait_300` 0%. Politics has become more direct,
+  the style of "Gothic" combat should be watched on the video.
+-  gate (delays, 4 NPC load) thresholds for new weights were not measured. The architecture is the same
+  realtime- neural control 1,0 series and fallback 0.
 
-## Что дальше
+## Next steps
 
-- Третий раунд без весов и большая оценка (2000+ дуэлей) для значимости по победам.
-- Видео боёв на стенде: оценить стиль.
-- Для продвижения весов — полная процедура gate в realtime, включая `near_wall` и нагрузку.
+- Third round without weights and a big score (2000+ duels) for significance in victories.
+- Video fights in the test environment: evaluate the style.
+- To advance the weights, complete gate procedure in realtime, including `near_wall` and load.
 
-Веса на Ryzen: `~/gothic-ai/body/rl/v2-r2u-train/best.pt` (`5b3e8c37…`), раунды —
-`v2-{r1,r2,r1u,r2u}-train`. Оценки — `v2-eval-*`, `v2-tasks-*`. Realtime —
-`rt-duels-v2/r2u` и `compare-bc-r2u.json`. Сравнение —
+Weights on Ryzen: `~/gothic-ai/body/rl/v2-r2u-train/best.pt` (`5b3e8c37…`), rounds —
+`v2-{r1,r2,r1u,r2u}-train`. Evaluations — `v2-eval-*`, `v2-tasks-*`. Realtime —
+`rt-duels-v2/r2u` and `compare-bc-r2u.json`. Comparison —
 [`scripts/body_rl_compare.py`](../../../scripts/body_rl_compare.py).

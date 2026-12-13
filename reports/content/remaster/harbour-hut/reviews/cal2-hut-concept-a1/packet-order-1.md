@@ -1,118 +1,118 @@
-# Пакет рецензента harbour-hut/cal2-hut-concept-a1/order-1
+# Review packet harbour-hut/cal2-hut-concept-a1/order-1
 
-Этап: calibration. Режим: с эталоном: изображение 1 — оригинал (эталон), изображение 2 — кандидат.
+Stage: calibration. Mode: with a reference: image 1 - original (standard), image 2 - candidate.
 
-## Картинки
+## Images
 
-- `image-1.png`: эталон, оригинал в игре, 2048×1152
-- `image-2.png`: кандидат, 1983×793
+- `image-1.png`: standard, original in play, 2048×1152
+- `image-2.png`: candidate, 1983×793
 
-Координаты областей давай в пикселях этих размеров.
+Coordinates of areas in pixels of these sizes.
 
-## Что проверяем
+## What to check
 
-Концепт хижины (живопись, два ортогональных вида) против кадров оригинала в игре: длинная сторона, торец, окно, угол
+Hut concept (painting, two orthogonal views) vs. frames of the original in the game: long side, end, window, angle
 
-## Список сохранения
+## Preservation checklist
 
-Сравнение изображений 1 и 2 между собой.
+Comparison of 1 and 2 images.
 
-1. На длинной стороне на 1 и 2 одинаково: два окна в своих полях и глухая дощатая стена между ними?
-2. Каждое окно на 1 и 2 — две створки с мелкими ромбическими стёклами в переплёте и средник, в широкой дощатой обкладке, без ставен?
-   2a. Обкладка окна занимает одинаковую долю ширины своего поля на 1 и 2, в пределах ±25%? Назови оба значения.
-   2b. Окно на 1 и 2 занимает по высоте одно и то же: от уровня колена почти до верхней обвязки?
-3. Стены на 1 и 2 — из вертикальных грубых досок одной ширины, около 10 досок на 3 м, с тёмными щелями?
-4. Хижина на 1 и 2 одинаково кривая и самодельная: просевший конёк, неровный карниз, неровные доски и рамы? Если нет — какая ровнее.
-5. Мха и зелёного налёта на досках, в щелях и нахлёстах на 1 и 2 примерно поровну, и общий оттенок одинаково зеленоватый? Если нет — где меньше.
-6. Фронтон на 1 и 2 — из горизонтальных досок внахлёст с неровной кромкой?
-7. Угловые стойки и обвязка на 1 и 2 — тяжёлый тёмный дуб, темнее досок?
+1. On the long side on 1 and 2 are the same: two windows in their fields and a blank boardwalk wall between them?
+2. Each window on 1 and 2 - two doors with small rhombic glass in binding and a median, in a wide boardboard, without shutters?
+   2a. The window cover is the same proportion of the width of its field on 1 and 2, within the range of the ±25%? Name both meanings.
+   2b. The window on 1 and 2 is the same height, from knee level to the upper bandage?
+3. Walls on 1 and 2 - of vertical coarse boards of the same width, about 10 boards on 3 m, with dark slits?
+4. The cabin on 1 and 2 is equally curved and homemade: a sown skate, uneven cornice, uneven boards and frames? If not, which is more smooth.
+5. Moss and green plaque on boards, in crevices and overheads on 1 and 2 are approximately equal, and the overall hue is equally greenish? If not, where less.
+6. Fronton on 1 and 2 - from horizontal boards overlaid with an uneven edge?
+7. Corner racks and strapping on 1 and 2 - heavy dark oak, darker board?
 
-## Свойства каждого изображения
+## Properties of each image
 
-Проверь каждое свойство на каждом изображении отдельно, это не сравнение.
+Check each property in each image separately, it is not a comparison.
 
-P1. Доски читаются как дерево — волокно, щели, гвозди, мох по кромкам, — а не как шум или повторяющийся узор?
-P2. Стёкла окна читаются как старое стекло в свинцовом переплёте, а не как сетка или решётка?
+P1. Boards read like wood—fibre, crevices, nails, moss at the edges—not as noise or repetitive pattern?
+P2. The window windows read like old glass in lead binding, not like a grid or a grid?
 
-## Разрешённые отступления
+## Allowed deviations
 
-Нет.
+None.
 
-## Отклонённые дефолты
+## Rejected defaults
 
-Любой из них на изображении — находка вида `default`; укажи, на каком изображении.
+Any of them in the image is a find of a species `default`; please indicate which image.
 
-### Форма и главная деталь
+### Shape and main feature
 
-1. **Уменьшаю и упрощаю главную деталь.**
-   - Что сделали: у хижины порта в первом концепте окно было небольшим проёмом 65 × 70 см со ставнями. В текстуре потом тоже маленький проём, крест и две ставни.
-   - Как в оригинале: большое окно — две створки с ромбической свинцовой расстекловкой в широкой дощатой обкладке почти во всё поле.
-   - Слова пользователя: «В концепте окна меньше, чем в оригинальном дизайне»; «окно оригинала… больше, оно занимает большую часть стены и выглядит интереснее, красивее».
-   - Ассет и дата: хижина порта, 2026-10-21.
-2. **Выпрямляю и прибираю бедное.**
-   - Что сделали: хижина в первом концепте вышла ровной и аккуратной.
-   - Как в оригинале: крыша покосилась, есть лёгкая асимметрия.
-   - Слова пользователя: «самостроение немножечко более ровное… если мы много таких домов ровненьких поставим, то пропадёт ощущение бедного квартала».
-   - Ассет и дата: хижина порта, 2026-10-21.
-3. **Окно во всю ширину поля между балками, нарисованные балки толще объёмных.**
-   - Что сделали: итерация 3 пилота качества.
-   - Слова пользователя: «окна, не как окна, а во всю ширину между… балками. Балки слишком толстые».
-   - Ассет и дата: дом у рынка, 2026-10-21.
-4. **Повторяю нарисованную рамку чистой ровной геометрией и добавляю железо от себя.**
-   - Что сделали: железные уголки на всех восьми углах ящика.
-   - Как в оригинале: уголков нет, на весь порт одна-две кованые полосы.
-   - Слова пользователя: «коробки из Counter-Strike».
-   - Ассет и дата: ящики рынка, 2026-10-21.
+1. **Reduce and simplify the main detail.**
+   - What did we do: the port hut in the first concept window was a small opening 65 × 70 cm with shutters. In the texture, then there is also a small opening, a cross and two shutters.
+   - As in the original: a large window - two flaps with rhombic lead glazing in a wide boardboard almost in the whole field.
+   - User's words: The "concept has fewer windows than the original design"; "the original window... more, it occupies most of the wall and looks more interesting, more beautiful".
+   - Asset and date: port hut, 2026-10-21.
+2. **I straighten and clean up the poor.**
+   - What did you do: the cabin in the first concept came out smooth and neat.
+   - As in the original: the roof slanted, there is a slight asymmetry.
+   - Users say: Self-building "is a little more smooth... if we put a lot of these houses flat, then the feeling of a poor neighborhood will disappear.".
+   - Asset and date: port hut, 2026-10-21.
+3. **The window in the entire width of the field between the beams, the painted beams are thicker than the volumetric ones.**
+   - What we did: iteration of the 3 quality pilot.
+   - User's words: Windows, "not like windows, but the width between ... beams. The beams are too thick".
+   - Asset and date: House by market, 2026-10-21.
+4. **I repeat the drawn frame with pure, even geometry and add iron from myself.**
+   - What did you do: iron corners on all eight corners of the box.
+   - As in the original: no corners, for the entire port one or two forged stripes.
+   - User words: "boxes of Counter-Strike".
+   - Asset and date: market boxes, 2026-10-21.
 
-### Материал и поверхность
+### Material and surface
 
-5. **Меньше мха и сырости, чем в оригинале.**
-   - Как в оригинале: в порту дом сильнее порос мхом и от этого зеленоватый.
-   - Слова пользователя: «в оригинале там ещё больше мха было… зеленоватый немножко оттенок»; «концепция портового квартала в том, что там постоянная сырость, влага, и это должно сказываться на всех строениях».
-   - Ассет и дата: хижина порта, 2026-10-21.
-6. **Штукатурка с узором кракелюра или лишайника.**
-   - Что сделали: подгонка детали усилила шум генератора в узор, которого у штукатурки не бывает.
-   - Слова пользователя: «штукатурка такой текстуры не имеет».
-   - Ассет и дата: дом у рынка, 2026-10-21.
-7. **Дерево как имитация.**
-   - Что сделали: нормали плиток были в 4 раза сильнее, чем нужно; навес выглядел плитой, а не провисшей тканью.
-   - Слова пользователя: дерево «совсем не дерево».
-   - Ассет и дата: предметы рынка, 2026-10-20.
-8. **Серое чистое дерево в тёплом дворе.**
-   - Что сделали: подгоняли средний цвет растяжением серой плитки вместо цвета досок оригинала.
-   - Ассет и дата: ящики рынка, 2026-10-21.
-9. **Яркие цветные пятна на крупных деталях.**
-   - Что сделали: рыжие или медовые доски, которые при повторе текстуры встают полосами.
-   - Как отвечать: тон досок держим в пределах оттенков оригинала. Заменённые доски только чуть коричневее соседних.
-   - Источник: ящики рынка и доски хижины порта, 2026-10-21. Замечание пользователя о ящиках; на досках хижины поймал Claude при отборе.
+5. **Less moss and dampness than in the original.**
+   - As in the original: in the port the house is more overgrown with moss and from this greenish.
+   - User's words: "In the original, there was even more moss... a little greenish hue"; "the concept of the port quarter is that there is constant dampness, moisture, and this should affect all buildings".
+   - Asset and date: port hut, 2026-10-21.
+6. **Plaster with a pattern of craquelure or lichen.**
+   - What did: fitting the part increased the noise of the generator in a pattern that plaster does not happen.
+   - Users: The "plaster has no such texture".
+   - Asset and date: House by market, 2026-10-21.
+7. **The tree is an imitation.**
+   - What did you do: the normal tiles were 4 times stronger than needed; the canopy looked like a slab, not sagging fabric.
+   - User’s words: Tree is "not a tree at all".
+   - Asset and date: market items, 2026-10-20.
+8. **A clean grey tree in a warm yard.**
+   - What did: adjusted the middle color stretching gray tiles instead of the color of the original boards.
+   - Asset and date: market boxes, 2026-10-21.
+9. **Bright colored spots on large details.**
+   - What did: red or honey boards, which when repeating the texture stand in stripes.
+   - How to answer: keep the tone of the boards within the shades of the original. Replaced boards are only slightly browner than neighbouring ones.
+   - Source: Market boxes and port hut boards, 2026-10-21. User's comment on boxes; on the hut boards caught Claude in the selection.
 
-### Метод
+### Method
 
-10. **Гоняю числа вместо цельного замысла.**
-    - Что сделали: итерация 3 попала в целевые контраст и детальность, но текстуры «налепленные на стену».
-    - Слова пользователя: «нет единой концепции, единого замысла… просто текстуры, налепленные на стену».
-    - Ассет и дата: дом у рынка, 2026-10-21.
-11. **Делаю текстуры по одной, без общего здания.**
-    - Как отвечать: текстуры здания — правки одного принятого концепта.
-    - Ассет и дата: дом у рынка, 2026-10-21.
-12. **Замощаемая общая штукатурка вместо модуля для места.**
-    - Что сделали: первый набор взял стену дома как обычную «штукатурку».
-    - Слова пользователя: «мусор».
-    - Ассет и дата: city-1, 2026-10-19.
-13. **Масштаб и направление рисунка не как у оригинала.**
-    - Что сделали: рисунок в 3–4 раза мельче, доски повёрнуты на 90°, панель 2,3:1 нарисована квадратной.
-    - Ассет и дата: city-3, 2026-10-20.
+10. **I'm driving numbers instead of a whole plan.**
+    - What did it do: the iteration of 3 hit the target contrast and detail, but the textures "are painted on the wall".
+    - Users say, There is "no single concept, no single design... just textures slapped on the wall.".
+    - Asset and date: House by market, 2026-10-21.
+11. **I make textures one by one, without a common building.**
+    - How to answer: textures of the building - edits of one accepted concept.
+    - Asset and date: House by market, 2026-10-21.
+12. **Plastered common plaster instead of a module for the seat.**
+    - What did you do: the first set took the wall of the house as a "regular plaster".
+    - User's words: "garbage".
+    - Asset and date: city-1, 2026-10-19.
+13. **The scale and direction of the drawing is not like the original.**
+    - What did: the picture in 3–4 times smaller, the boards are turned on 90°, the 2,3:1 panel is drawn squarely.
+    - Asset and date: city-3, 2026-10-20.
 
-### Ожидаемые по опыту ремейков, пока не встречались
+### Expected from other remakes but not yet observed
 
-- Светлее и насыщеннее оригинала, «чисто и ярко». Тизер Gothic Remake 2019 года ругали за то, что он «не ощущается тюрьмой».
-- Свет показывает больше, чем показывал оригинал. Темнота — часть замысла.
-- «Типичное фэнтези» вместо местной формы, как у существ Gothic Remake.
+- Lighter and more saturated than the original, "pure and bright".  Gothic Remake 2019 teaser of the year scolded for "'not feeling like a prison'".
+- The light shows more than the original showed. Darkness is part of the plan.
+- "Typical fantasy" instead of the local form, like the creatures Gothic Remake.
 
-## Замеры кода
+## Measurements from code
 
-Нет.
+None.
 
-## Критерии
+## Criteria
 
-силуэт и пропорции (`silhouette`), главная деталь (`main_feature`), кривизна и износ (`crookedness_wear`), тон и свет (`tone_light`), читаемость материала (`material`), цельность здания (`coherence`).
+silhouette and proportions (`silhouette`), main detail (`main_feature`), curvature and wear (`crookedness_wear`), tone and light (`tone_light`), readability of material (`material`), integrity of the building (`coherence`).

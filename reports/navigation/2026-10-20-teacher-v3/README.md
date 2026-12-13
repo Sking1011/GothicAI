@@ -1,209 +1,209 @@
-# Учитель навигации v3 — 20 октября 2026
+#  v3 — 20 October 2026
 
-**Основное узкое место — представление глаза и памяти.** При замене только карт памяти истинным растром тот же планировщик и исполнитель улучшают результат на неподвижных целях с 20/60 до 48/60. Сам честный v3 критерии не прошёл: точки остановлены после второй попытки, обучение ученика не запускалось. Оракул используется только для сравнения карт.
+**The main bottleneck is the representation of the eye and memory.** When replacing only memory cards with a true raster, the same planner and performer improve the result on fixed purposes with a real raster 20/60 up to 48/60. The honest v3 criteria itself did not pass: the points stopped after the second attempt, the student’s training did not start. The oracle is used only for map comparison.
 
-Итоги перепроверены по сохранённым `oracle-experiment/metrics.json` и `oracle-experiment/coverage/metrics.json`. Краткая числовая выгрузка — [results.json](results.json). В финальном ходе новые игровые прогоны не выполнялись.
+The results are rechecked for the stored `oracle-experiment/metrics.json` and `oracle-experiment/coverage/metrics.json`. Brief numerical unloading — [results.json](results.json). In the final course, new game runs were not performed.
 
-| Цель и метрика | v2, сетка Detour | v3, истинный растр | v3, память ученика | Критерий честного v3 |
+| Purpose and metric | v2, net Detour | v3, raster-fly | v3, pupil | The criterion of honesty v3 |
 |---|---:|---:|---:|---|
-| Точки за знакомыми дорогами, успехи | 30/30 | 22/30 (73,3%) | 10/30 (33,3%) | ≥80% успехов v2; не пройден |
-| Видимые объекты, успехи | 30/30 | 26/30 (86,7%) | 10/30 (33,3%) | ≥80% успехов v2; не пройден |
-| «Следовать», время в 2–5 м после сближения | 14,82% | 64,60% | 28,04% | ≥80%; не пройден |
-| «Подойти», сближение до 2 м | 9/18 | 7/18 | 6/18 | ≥80%; не пройден |
+| Points beyond familiar roads, successes | 30/30 | 22/30 (73,3%) | 10/30 (33,3%) | ≥80% succession v2; passed |
+| Visible objects, successes | 30/30 | 26/30 (86,7%) | 10/30 (33,3%) | ≥80% succession v2; passed |
+| "Follow", time in 2–5 m after approach | 14,82% | 64,60% | 28,04% | ≥80%; passed |
+| "Approach", approach to 2 m | 9/18 | 7/18 | 6/18 | ≥80%; passed |
 
-На статических целях оракул существенно приближается к v2; оставшиеся 12/60 неудач сохраняют работу для плана, исполнения и дискретизации карты. Геометрическая планка v2 не переносится на следование: его преследователь всё время идёт шагом.
+For static purposes, the oracle is approaching substantially v2; the remaining 12/60 failures keep the work for map plan, execution, and sampling. The geometric bar of v2 is not carried over to the following: its pursuer is always walking in step.
 
-## Устройство и контракт честности
+## The Integrity Device and Contract
 
-[`NavMemoryTeacher`](../../../OpenGothic/common/navmemoryteacher.cpp) принимает только `learner_input()` и своё состояние: глаз, тело, предыдущие клавиши, дороги, цель и полные near/far из NAVDEMO v2. Near — 64×64 по 25 см, far — 100×100 по 2 м. Мировая поза, Detour и идентификаторы объектов в этот интерфейс не входят.
+[`NavMemoryTeacher`](../../../OpenGothic/common/navmemoryteacher.cpp) accepts only `learner_input()` and its state: eye, body, previous keys, roads, goal and full near/far from the NAVDEMO v2. Near — 64×64  25 cm, far — 100×100 by 2 m. World Position, Detour and Object IDs are not included in this interface.
 
-- A* перепланируется на каждом решении, 10 Гц. Любое ненулевое значение wall/ledge/drop/water/movable закрывает клетку; препятствия расширяются на радиус тела с запасом 15 см. Неизвестное проходимо с ценой ×4 относительно свободного.
-- На знакомой части маршрут ведёт к морковке. За знакомым — к текущей цели. Для объектов и движения `beyond_known=1`, морковка совпадает с целью; знакомые дороги не используются.
-- Под телом снимается дополнительное раздувание, исходная опасность сохраняется. При опасном старте ищется свободная клетка до 1 м и проверяется выход назад или вбок. При упоре и плане за спиной показаны реальные `forward=-1` и `strafe=±1`; jump/climb всегда выключены. Гистерезис плана не добавлялся: без изменения эгоцентрической рамки между решениями его нельзя было корректно перенести.
-- Цель движущегося сценария обновляется на каждом решении. Сценарий задают неизменные seed, старт, маршрут и шаблон цели. Текущая поза и разрешённое движком имя узла цели не определяют его идентичность.
+- A* re-planned on each decision 10 Hz. Any non-zero value of wall/ledge/drop/water/movable closes the cell; obstacles extend over body radius with 15 cm. The unknown is passable with a price × 4 relatively free.
+- On the familiar part, the route leads to the carrot. For the familiar, for the current goal. For `beyond_known=1` objects and motion, the carrot matches the target; familiar roads not used.
+- Under the body removed additional inflating, the initial danger remains. At a dangerous start, a free cell up to 1 m is searched and the exit back or sideways is checked. With emphasis and plan behind the back, real `forward=-1` and `strafe=±1`; jump/climb always off. The hysteresis of the plan was not added: without changing the egocentric framework between decisions, it could not be correctly transferred.
+- The goal of the moving scenario is updated on each decision. The script is set by the unchanged seed, start, route and target template. The current pose and the name of the target node allowed by the engine do not determine its identity.
 
-Сохранённый replay [`gothic-navmemoryteacher-contract`](../../../OpenGothic/tests/navmemoryteacher_contract.cpp) сравнивает все восемь полей клавиш и цепочку предыдущих действий после сброса на каждый эпизод:
+The replay [`gothic-navmemoryteacher-contract`](../../../OpenGothic/tests/navmemoryteacher_contract.cpp) saved compares all eight key fields and the chain of previous actions after resetting for each episode:
 
-| Вид цели | Эпизоды v3 | Повторённых решений | Расхождения клавиш / предыдущих действий |
+| View of the objective | Episodes v3 | Repeated decisions | Keyboard discrepancies / previous actions |
 |---|---:|---:|---:|
-| Точки, вторая попытка | 30 | 50 184 | 0 / 0 |
-| Объекты | 30 | 49 961 | 0 / 0 |
-| Следование | 18 | 41 540 | 0 / 0 |
-| Подход | 18 | 11 502 | 0 / 0 |
-| **Итого** | **96** | **153 187** | **0 / 0** |
+| Points, second attempt | 30 | 50 184 | 0 / 0 |
+| Facilities | 30 | 49 961 | 0 / 0 |
+| Follow-up | 18 | 41 540 | 0 / 0 |
+| Approach | 18 | 11 502 | 0 / 0 |
+| **Totally** | **96** | **153 187** | **0 / 0** |
 
-Требование 1000 решений каждого вида выполнено с запасом. Числа взяты из сохранённых `contract.json`, проверены их совпадения с `episode.json`. Контрфактический пересчёт старых входов исправленным планировщиком ниже отдельно от этого контракта.
+ 1000 requirements for each type of solution are met with reserve. Numbers are taken from `contract.json` stored, their matches with the `episode.json`. Counterfactual recount of old inputs by the corrected scheduler below separately from this contract.
 
-## Отбор сценариев
+## Selection of scenarios
 
-Зафиксированы одни и те же 96 сценариев: 30 точек, 30 объектов, 18 следований, 18 подходов; лимит эпизода 240 с. Точки взяты из обучающих пар PPO, где v2 прошёл более 30% физического пути с `beyond_known`; по пять на каждый из шести районов. У всех выбранных статических сценариев успешный v2. Источники исключений — `holdout-cv.jsonl` и валидация `nav-ppo`.
+The same 96 scenarios are recorded: 30 points, 30 objects, 18 sequences, 18 approaches; episode limit 240 s The points are taken from PPO training pairs, where v2 has passed more than 30% physical path `beyond_known`; five for each of the six districts. All the static scenarios selected have been successful v2. Sources of exceptions – `holdout-cv.jsonl` and validation `nav-ppo`.
 
-Объекты отобраны из 18 371 кандидата по 30 разным местам: входы, мельница, проходы. Нужны наземный путь и необходимость обхода: Detour/прямая ≥1,5 **или** прямая непроходима. При расширении отбора разрешён луч к краю входа, до 65 см от центра: среди выбранных **19 видны по центру, 11 — только по краю**. Причины отсева по порядку фильтров: 14 835 не видны, 1430 без необходимого обхода, 855 с неподдержанным стартом, 7 без полного пути, 18 с неуспехом v2; ещё 1196 геометрических кандидатов не потребовали запуска v2. Эти счётчики не равны независимым частотам каждого дефекта.
+Objects selected from 18 371 candidate by 30 different places: entrances, mill, passages. Ground path and circumvention required: Detour/direct ≥1,5 **or** straight impassable. When expanding the selection, the beam to the edge of the entrance is allowed, up to 65 cm from the center: among the selected **19 visible in the center, 11 - only on the edge**. Reasons for filter drop-out: 14 835 not visible, 1430 without necessary bypassing 855 with unsupported start, 7 without full path, 18 with failure v2;  1196 geometric candidates not required to run v2. These counters are not equal to the independent frequencies of each defect.
 
-Разбиение объектов — по месту, движения — по району, с фиксированными seed (базовый seed сценариев 19102026). Фактический состав:
+Partition of objects by place, movement by area, with fixed seed (base seed scenarios 19102026). Actual composition:
 
-| Вид | Train | Валидация | Test |
+| Type | Train | Validation | Test |
 |---|---:|---:|---:|
-| Точки из обучающих пар | 30 | 0 | 0 |
-| Объекты, разные места | 17 | 0 | 13 |
-| Следование, разные районы | 12 | 3 | 3 |
-| Подход, разные районы | 12 | 3 | 3 |
+| Points from training pairs | 30 | 0 | 0 |
+| Objects, different places | 17 | 0 | 13 |
+| Follow-up, different areas | 12 | 3 | 3 |
+| Approach, different neighborhoods | 12 | 3 | 3 |
 
-Ограничение корпуса: квалифицированных объектов в валидации нет; следующему сбору потребуется её добор. Тридцать точек — диагностическая обучающая выборка, не независимый тест обобщения. В этом исследовании результаты трёх учителей сопоставляются на полном зафиксированном наборе; выбор по test не использовался для настройки ученика.
+Limitation of the case: there are no qualified objects in validation; the next collection will need to be re-sold. Thirty points – Diagnostic training sample, not independent generalization test. In this study, the results of three teachers are compared on a complete set of recorded data;  test selection was not used to customize the student.
 
-## Точки: две попытки и остановка
+## Points: two attempts and a stop
 
-| Попытка v3 | Успехи против 30/30 v2 | Среднее время, с | Путь / Detour | Упоры | Назад | Вбок |
+| Attempt v3 | Success against 30/30 v2 | Average time, with | Path / Detour | Perseverance | Back up | sideways |
 |---|---:|---:|---:|---:|---:|---:|
-| Первая, запас 30 см | 8/30 (26,7%) | 170,7 | 2,08× | 216 | 646 (1,26%) | 4142 (8,09%) |
-| Последняя, исправленный старт и запас 15 см | 10/30 (33,3%) | 167,3 | 3,99× | 409 | 4869 (9,70%) | 12 673 (25,25%) |
+| First, stock 30 cm | 8/30 (26,7%) | 170,7 | 2,08× | 216 | 646 (1,26%) | 4142 (8,09%) |
+| Last, corrected start and 15 cm | 10/30 (33,3%) | 167,3 | 3,99× | 409 | 4869 (9,70%) | 12 673 (25,25%) |
 
-Средние включают неудачи и таймауты. Упоры — сохранённые `blocked_spans`; путь / Detour — среднее индивидуальных отношений. Уменьшение запаса и выход из старта позволили больше двигаться, но часто добавили петли вместо достижения цели.
+Averages include failures and timeouts. Stresses - preserved `blocked_spans`;  Detour – the average of individual relationships. Reduction of stock and exit from the start allowed more movement, but often added loops instead of achieving the goal.
 
-Разбор всех 22 первоначальных неудач показал `start_not_found` в **215/350** выбранных кадров: расширенные препятствия закрывали собственную клетку тела. Дополнительно: граница near/far — 135 кадров; запас 30 см закрывал цель при открытом варианте 0 см в 41 кадре, запас 15 см открывал 26 из них; переключение плана отмечено в трёх эпизодах. Исправление старта было единственной разрешённой второй попыткой.
+A review of all 22 initial failures revealed `start_not_found` in the **215/350** of the selected frames: extended obstacles closed the body's own cell. Additional: near/far — 135 personnel;  30 cm closed the target with the open version of 0 cm in the 41 frame, the 15 cm reserve opened 26 of them; plan switching noted in three episodes. The start fix was the only second attempt allowed.
 
-После неё:
+After her:
 
-- На тех же **старых 350 входах**, контрфактически: **215 → 11** `start_not_found`. Это не сравнение старых клавиш с новыми.
-- В **новых 50 184 решениях**: **5366 (10,69%)**; в новой диагностической выборке хвостов — **55/330**. Разные знаменатели не объединяются.
-- Из 20 неудач девять вообще не достигли `beyond_known`. При начале самого длинного упора десять ещё были на знакомой части, медиана остатка дороги 37,3 м. У десяти упор начался при `beyond_known=1`: в шести подтверждён последний знакомый узел, медиана расстояния до него по XZ 15,6 м; у четырёх предшествующий узел не подтверждён, поскольку этот режим был уже на старте.
-- Длина участка `beyond_known` по успешному v2: медиана **8,2 м у успехов v3 / 24,6 м у неудач**. Сам v3 прошёл на таких участках 10,4 / 56,9 м, включая петли. Передача начинается до 6 м **перед** последним знакомым узлом; это не расстояние после его прохождения.
-- В точном кадре начала упора 18/20 неудач имеют запомненное близкое препятствие, 10/20 — неизвестную текущей памяти цель; восемь пересекаются. Контекст начала: 19 рядом с запомненным препятствием, один не определён. Чистый фронтир не доказан; позднее забывание не объясняет начало упора.
+- On the same **old 350 inputs**, counterfactually: **215 → 11** `start_not_found`. It's not comparing old keys to new ones.
+- V **new 50 184 solutions**: **5366 (10,69%)**; in a new diagnostic sample of tails — **55/330**. Different denominators don't come together.
+- Of the 20 failures, nine failed `beyond_known`. At the beginning of the longest stop, ten were still on the familiar part, the median of the road remainder 37,3 m. Ten began the emphasis at `beyond_known=1`: six confirmed the last familiar node, the median distance to it on XZ 15,6 m; four previous nodes have not been confirmed because this mode was already at the start.
+-  `beyond_known` section length by successful v2: median **8,2  v3 / 24,6 successes are failures**.  v3 itself passed on such 10,4 / 56,9 m sections, including loops. Transmission begins to 6 m **beforehand** by the last known node; it is not the distance after it has passed.
+- In the exact frame of the beginning of the 18/20 focus, failures have a memory-memorized near obstacle, 10/20 is an unknown current memory target; eight intersect. Context of the beginning: 19 next to the remembered obstacle, one undefined. Clean frontier not proven; later forgetting does not explain the beginning of the emphasis.
 
-Повтор остался ниже стоп-порога 50% от v2. Учитель для точек больше не менялся. Объекты и движение затем проверены отдельно по указанию пользователя.
+Repeat remained below the stop threshold 50% from v2. The dot teacher didn't change anymore. Objects and motion are then checked separately at the user's direction.
 
-## Сравнение карты и покрытие памяти
+## Map comparison and memory coverage
 
-Оракул подставляет растр наземных полигонов Detour в **те же** near/far. Нет неизвестного; вне полигонов — опасно. Учитываются высота, связность этажа и разрывы поверхности; переходы jump/climb не открывают землю. Сохраняются эрозия Detour радиусом 20 см и запас v3 15 см. План и клавиши v3 заморожены. Сохранены 96 честных v3, выполнены 96 v2 и 96 оракулов; готовые эпизоды при продолжении не повторялись. У оракула NAVDEMO не создаётся.
+The oracle substitutes the raster of Detour ground polygons in **same** near/far. No unknown; outside the polygons - dangerous. The height, connectivity of the floor and surface breaks are taken into account;  jump/climb transitions do not reveal land. Erosion of Detour radius 20 cm and v3 15 cm.  v3 plan and keys frozen. Save 96 honest v3completed 96 v2 and 96 oracles; the finished episodes were not repeated during the continuation. The oracle does not produce NAVDEMO.
 
-Для статических целей:
+For static purposes:
 
-| Набор | Учитель | Среднее время, с | Средний путь, м | Путь / Detour | Упоры | Назад / вбок, решений |
+| Set | Teacher | Average time, with | Middle way, m | Path / Detour | Perseverance | Back/side, solutions |
 |---|---|---:|---:|---:|---:|---:|
-| Точки | v2 | 56,2 | 46,3 | 1,43× | 31 | 0 / 0 |
-| Точки | v3-оракул | 91,3 | 40,4 | 1,38× | 24 | 1389 / 4118 |
-| Точки | v3-память | 167,3 | 114,5 | 3,99× | 409 | 4869 / 12 673 |
-| Объекты | v2 | 45,6 | 36,8 | 0,99× | 2 | 0 / 0 |
-| Объекты | v3-оракул | 69,2 | 39,7 | 1,02× | 26 | 97 / 199 |
-| Объекты | v3-память | 166,5 | 107,7 | 3,74× | 363 | 1050 / 10 211 |
+| Points | v2 | 56,2 | 46,3 | 1,43× | 31 | 0 / 0 |
+| Points | v3-oracle | 91,3 | 40,4 | 1,38× | 24 | 1389 / 4118 |
+| Points | v3-memory | 167,3 | 114,5 | 3,99× | 409 | 4869 / 12 673 |
+| Facilities | v2 | 45,6 | 36,8 | 0,99× | 2 | 0 / 0 |
+| Facilities | v3-oracle | 69,2 | 39,7 | 1,02× | 26 | 97 / 199 |
+| Facilities | v3-memory | 166,5 | 107,7 | 3,74× | 363 | 1050 / 10 211 |
 
-Средние включают все эпизоды; окончание рядом с целью позволяет отношению пути быть немного меньше единицы. У v2 на объектах есть одно решение climb в одном эпизоде; у обоих v3 jump/climb отсутствуют.
+Averages include all episodes; ending next to the goal allows the path ratio to be slightly less than one.  v2 on objects has one climb solution in one episode; both v3 jump/climb absent.
 
-Покрытие считается **по траекториям честного v3**, а не по оракулу. Фиксированная выборка 1 Гц с seed 20102026 плюс последнее решение: 15 413 кадров, 13 662 пригодных коридора. Из остальных: 1200 путей короче 5 м, 182 неполных, 241 с переходом, 128 без подходящей опоры. Коридор — 5–15 м вдоль текущего истинного пути, радиус 15 см. Near и far не дублируются. Повторные наблюдения одной клетки в разные моменты считаются отдельно.
+The coating is considered **on the paths of honesty v3**, not by oracle. Fixed sample of 1 Hz with seed 20102026 plus the latest solution 15 413 frames, 13 662 suitable corridor. Others include 1200 shorter than 5 m, 182 incomplete, 241 with transition, 128 without suitable support. Corridor - 5–15 m along the current true path, radius 15 cm. Near and far is not duplicated. Repeated observations of one cell at different times are considered separately.
 
-Из **627 800 истинно проходимых клеток-наблюдений**:
+Isa **627 800 true-passable observation cells**:
 
-| Память | Число | Доля |
+| Memory | Number | Share |
 |---|---:|---:|
-| Свободно | 325 533 | **51,85%** |
-| Неизвестно | 243 491 | **38,78%** |
-| Опасно, хотя проходимо | 58 776 | **9,36%** |
+| Freely | 325 533 | **51,85%** |
+| Unknown | 243 491 | **38,78%** |
+| Dangerous, though passable | 58 776 | **9,36%** |
 
-Всего в коридорах память отмечает опасными 79 886 из 710 330 клеток-наблюдений; **58 776 / 79 886 = 73,57% её опасностей ложные** относительно растра. Это другой знаменатель, чем 9,36%. Ячейка считается опасной при любом ненулевом опасном канале, неизвестной — при нулевой confidence или free, свободной — при положительных обоих и отсутствии опасности.
+In the corridors, memory marks dangerous 79 886 from 710 330 observation cells; **58 776 / 79 886 = 73,57% its dangers are false** rustic. It's a different denominator than 9,36%. A cell is considered dangerous in any non-zero dangerous channel, unknown in zero confidence or free, free in both positive and no danger.
 
-Эталон здесь — статическая наземная сетка: она не учитывает живых NPC. Поэтому совпадение movable с проходимым растром само по себе не доказывает ошибку глаза. В трёх основных примерах ниже рассматриваются drop, ledge и wall; на иллюстрации следования встречается движущееся препятствие.
+The standard here is a static ground grid: it doesn't count the living NPC. Therefore, the coincidence of movable with the passable raster does not in itself prove an eye error. The three main examples below are discussed drop, ledge and wall; in the illustration, there is a moving obstacle.
 
-| Слой / исход честного v3 | Свободно среди проходимых | Неизвестно | Ложно опасно | Ложные среди всех опасностей памяти |
+| Layer/exodus of honesty v3 | Free amongst the passables | Unknown | Falsely dangerous | False among all the dangers of memory |
 |---|---:|---:|---:|---:|
 | Near | 52,42% | 39,80% | 7,78% | 76,86% |
 | Far | 42,28% | 21,58% | 36,14% | 63,66% |
-| Успех, 26 эпизодов | 55,97% | 34,92% | 9,11% | 77,76% |
-| Неудача, 70 эпизодов | 51,56% | 39,06% | 9,38% | 73,30% |
+| Success, 26 episodes | 55,97% | 34,92% | 9,11% | 77,76% |
+| Failure, 70 episodes | 51,56% | 39,06% | 9,38% | 73,30% |
 
-Для следования исход определяется порогом 80% после первого сближения: все 18 честных v3 его не прошли. В строках успеха поэтому 10 точек + 10 объектов + 6 подходов. Полные разбивки по виду и исходу — в `results.json`. На far истинно проходимых клеток меньше, а доля ложно закрытых существенно выше. Общие доли взвешены количеством клеток, поэтому near с его мелкими клетками доминирует; это не оценка площади мира и не независимые статистические испытания.
+For the following outcome is determined by the threshold 80% after the first encounter: everything 18 honest v3 he didn't pass. In the success lines, therefore, 10 points + 10 objects + 6 approaches. Complete breakdowns by type and outcome - in `results.json`. On far, there are fewer truly passable cells, and the proportion of falsely closed cells is significantly higher. The total fractions are weighted by the number of cells, so near, with its small cells, dominates; it is not an estimate of the area of the world, nor is it an independent statistical test.
 
-### Откуда ложные опасности
+### Where are the false dangers
 
-В существующих счётчиках опасных каналов: drop **33 971**, ledge **16 698**, wall **30 653**, movable 2492, water 899. Каналы пересекаются; эти числа включают как истинные, так и ложные опасности. Отдельный глобальный счётчик ложных по каждому каналу не сохранялся. Ниже показаны конкретные ложные срабатывания drop, ledge и wall на сохранённых проходимых клетках.
+In existing dangerous channel counters: drop **33 971**, ledge **16 698**, wall **30 653**, movable 2492, water 899. Channels cross; these numbers include both true and false dangers. A separate global false counter for each channel was not maintained. The following are specific false positives of drop, ledge, and wall on stored traversable cells.
 
-Код памяти сравнивает высоту запомненной земли **с текущей высотой ног**, а не с соседней клеткой: перепад вверх от 50 см даёт ledge, вниз от 50 см — drop ([код](../../../OpenGothic/common/game/navigationmemory.cpp#L268)). Так плавный проходимый склон с общим перепадом 0,5 м на 10 м может стать опасным, хотя локальной ступени там нет. Дополнительный drop возникает из Clearance более чем на 50 см ниже ног при отсутствии более свежего нормального Ground ([код](../../../OpenGothic/common/game/navigationmemory.cpp#L279)). При переносе карты на новую сетку опасные каналы объединяются максимумом; остаточный ненулевой сигнал также закрывает клетку. Это объяснимые механизмы, а их вклад в общие 73,57% отдельно не измерен.
+The memory code compares the height of the memorized earth to **leg-height**, not to the neighboring cell: the drop up from 50 cm gives ledge, down from 50 cm — drop ([code](../../../OpenGothic/common/game/navigationmemory.cpp#L268)). So a smooth traversable slope with a total difference of 0,5 m to 10 m can become dangerous, although there is no local step there. Additional drop arises from Clearance more than 50 cm below the legs in the absence of a fresher normal Ground ([code](../../../OpenGothic/common/game/navigationmemory.cpp#L279)). When transferring the map to a new grid, the dangerous channels are combined as a maximum; A non-zero signal also closes the cell. These are explainable mechanisms and their contribution to total 73,57% is not separately measured.
 
-По одному растру нельзя достоверно назвать поверхность лестницей или скалой. Подписи примеров различают измеренный перепад высот, проходимость Detour и гипотезу о семантике опасности; изображения не подменяют геометрию сцены.
+One raster can not reliably call the surface a staircase or a rock. Example signatures distinguish between measured elevation difference, Detour permeability and hazard semantics hypothesis; images do not replace the geometry of the scene.
 
-### Почему впереди остаётся неизвестное
+### Why the unknown is still ahead
 
-**Свободное по пути луча размечается.** DDA заполняет Free и Clearance в пересечённых XZ-клетках до попадания, но не заполняет промежутки между лучами ([код](../../../OpenGothic/common/game/navigationmemory.cpp#L154), [запись](../../../OpenGothic/common/game/navigationmemory.cpp#L186)). Ground появляется только в конечной точке попадания с normalY ≥0,7 ([код](../../../OpenGothic/common/game/navigationmemory.cpp#L217)). Видимость воздуха не подтверждает поверхность пола.
+**The free beam is marked along the way.** DDA fills Free and Clearance in intersected XZ cells before hitting, but does not fill the gaps between the rays ([code](../../../OpenGothic/common/game/navigationmemory.cpp#L154), [record](../../../OpenGothic/common/game/navigationmemory.cpp#L186)). Ground it only appears at the end point of contact with normalY ≥0,7 ([code](../../../OpenGothic/common/game/navigationmemory.cpp#L217)). Air visibility does not confirm the surface of the floor.
 
-Глаз имеет 238 направлений: 17 yaw × 14 pitch с шагом pitch 10°. Для горизонтально направленной головы высотой 1,8 м над ровным полом только ряд −10° попадает в пол в диапазоне 5–15 м, примерно на 10,2 м. Это геометрическая иллюстрация разреженности, а не измеренная частота всех записанных лучей: реальная поза головы меняется. Промежутки, окклюзия и перенос карты оставляют дырки.
+The eye has 238 directions: 17 yaw × 14 pitch in step pitch 10°. For a horizontally directed head with a height of 1,8 m above a flat floor, only the −10° row falls into the floor in the 5–15 m range, approximately at 10,2 m. This is a geometric illustration of sparseness, not a measured frequency of all recorded rays: the real posture of the head changes. The gaps, occlusion and map transfer leave holes.
 
-Среди **всех** неизвестных клеток-наблюдений коридора 279 887 из 279 937 (99,982%) имеют confidence=0, и только 50 — положительную confidence при free=0. Это указывает прежде всего на отсутствие текущего свидетельства, а не на массовый запрет писать Free. Отдельно глаз при пустом свежем near может вернуть старый far-луч: память проверяет `sampledAtMs` и пропускает его, поэтому такой near не обновляет её каждые 100 мс, а ждёт far-обновления 500 мс ([глаз](../../../OpenGothic/common/game/navigationeye.cpp#L151), [память](../../../OpenGothic/common/game/navigationmemory.cpp#L114)). Забывание и квантование также учитываются; доли каждого источника дырок не установлены.
+ **everyone**: Unknown 279 887 corridor observation cells from 279 937 (99,982%) have confidence=0,  50 is a positive confidence for the free=0. This indicates the absence of current evidence, not a mass ban on writing Free. Separately, the eye with empty fresh near can return the old far ray: the memory checks `sampledAtMs` and passes it therefore such near it doesn't update it every time 100 ms. waiting far- Updates 500 ms ([eye-opener](../../../OpenGothic/common/game/navigationeye.cpp#L151), [memory](../../../OpenGothic/common/game/navigationmemory.cpp#L114)). Forgetting and quantization are also taken into account; the share of each source of holes is not established.
 
-NAVDEMO хранит расстояние, тип, normalY и возраст луча, но не его мировой origin/direction. Поэтому точные мировые конечные точки старых far-лучей из этих записей не восстанавливаются. Следующий шаг — менять представление наблюдения и памяти: локальный уклон/связность соседних поверхностей вместо абсолютного перепада от ног, согласованная обработка свежего near и оценка покрытия поверхности. В этом PR глаз и память только читаются.
+NAVDEMO it stores the distance, type, normalY and age of the beam, but not its world-wide origin/direction. Therefore, the exact world endpoints of the old far rays from these records are not restored. The next step is to change the view of observation and memory: local bias/connectivity of adjacent surfaces instead of absolute drop from the legs, coordinated processing of fresh near and assessment of surface coverage. In this PR, the eye and memory are only readable.
 
-На трёх выбранных кадрах drop / wall / ledge есть 75 / 79 / 120 попаданий в землю из 238 направлений. Из них с записанной **трёхмерной** дальностью 5–15 м — лишь 0 / 5 / 10, медиана дальности — 1,28 / 2,47 / 2,24 м. На этих кадрах измерения пола сконцентрированы рядом с NPC. Это наблюдение по трём кадрам, без переноса его частот на весь набор и без подмены горизонтального расстояния длиной луча.
+The three selected drop / wall / ledge frames have a 75 / 79 / 120 hits the ground from 238 directions. Of them, with a record **three-dimensional** range 5–15 m-simple 0 / 5 / 10, median range - 1,28 / 2,47 / 2,24 m. In these frames, the gender measurements are concentrated near NPC. This is an observation of three frames, without transferring its frequencies to the entire set and without substituting the horizontal distance with the beam length.
 
-## Примеры сверху
+## Examples from above
 
-На картах истина показана только там, где уже сохранены пробы коридора. Остальной фон не означает непроходимость. Путь учителя, текущий план по памяти и сохранённый истинный путь различаются легендой; дополнительные игровые запросы не делались.
+The maps show the truth only where the corridor samples have already been preserved. The rest of the background does not mean obstruction. The Master’s Path, the current plan from memory, and the true path preserved are all different in legend; no additional gaming requests were made.
 
-### Ложный drop
+### False drop
 
-![Память и сохранённая истина: drop](figures/false-drop.svg)
+![Memory and the Preserved Truth: drop](figures/false-drop.svg)
 
-`object-15cce3111679129f`, решение 133, 13,3 с: 51 из 66 клеток коридора ложно опасны; drop срабатывает в 52 клетках. Истинный путь проходит через отмеченную опасность.
+`object-15cce3111679129f`,  133, 13,3 s: 51 from 66 corridor cells falsely dangerous; drop it is activated in 52 cells. The true path passes through the dangers noted.
 
-Конкретно near `[34,54]` на расстоянии 5,66 м: истинный пол на **214,79 см ниже ног**, память — на 224,68 см ниже. Соседняя проходимая клетка через 25 см выше лишь на **0,315 см**. Источник drop — большой абсолютный перепад от NPC при почти ровном локальном участке. Форма всего спуска к нему не установлена. Среди истинно проходимых клеток этого кадра ложно закрыта 51 из 65.
+Specifically near `[34,54]` at a distance of 5,66 m: true gender on **214,79 below-foot**, memory on 224,68 cm below. The neighboring passing cell through 25 cm above only **0,315 cm**.  drop source – large absolute difference from NPC at almost flat local area. The shape of the entire descent to it is not established. Among the truly passable cells in this frame, 51 is falsely closed from 65.
 
-### Ложный ledge
+### False ledge
 
-![Память и сохранённая истина: ledge](figures/false-ledge.svg)
+![Memory and the Preserved Truth: ledge](figures/false-ledge.svg)
 
-`object-39a83107a39adc9e`, решение 877, 87,7 с: 17 из 47 клеток ложно опасны; ledge срабатывает в 17. Высотный перепад нужно отличать от локальной непроходимой ступени.
+`object-39a83107a39adc9e`,  877, 87,7 s: 17 from 47 cells falsely dangerous; ledge trigger 17. High altitude must be distinguished from the local impassable step.
 
-Near `[40,12]` на 5,32 м: истинный пол **+59,92 см** к ногам, запомненный **+51,74 см**; сосед через 25 см ниже всего на **0,354 см**. Это прямой пример закрытия локально почти ровного проходимого пола из-за общего подъёма. Одна ложная клетка также имеет wall: каналы пересекаются.
+Near `[40,12]`  5,32 m: True **+59,92 cm** floor to the feet, remembered **+51,74 cm**; neighbor 25 cm lower than the **0,354 cm**. This is a direct example of closing a locally almost flat floor due to a general rise. One false cell also has wall: the channels intersect.
 
-### Ложный wall
+### False wall
 
-![Память и сохранённая истина: wall](figures/false-wall.svg)
+![Memory and the Preserved Truth: wall](figures/false-wall.svg)
 
-`point-0156131ae7538da6`, решение 52, 5,2 с: девять из 72 клеток ложно опасны; wall срабатывает в десяти. Видна разница дискретного препятствия в памяти и проходимого коридора.
+`point-0156131ae7538da6`,  52, 5,2 s: Nine of 72 cells are falsely dangerous; wall kicks in at ten. The difference between discrete memory obstacle and passable corridor is visible.
 
-Все девять ложных wall находятся в near на 6,39–8,50 м; истинный пол **+9,82 см** к ногам, запомненная высота у них отсутствует. Этот случай нельзя приписать абсолютному высотному порогу. По сохранённым данным источник wall — стена, навес, перенос клетки или коллизия — не установлен; среди проходимых клеток ложно закрыты 9 из 66.
+All nine are false wall are near on 6,39–8,50 m; true **+9,82 cm** floor to the feet, no remembered height. This case cannot be attributed to the absolute altitude threshold. The source of wall — wall, canopy, cell transfer or collision — is not identified; among the passable cells falsely closed 9 from 66.
 
-### Следование
+### Follow-up
 
-![Следование и дистанция до цели](figures/follow.svg)
+![Follow and distance to target](figures/follow.svg)
 
-`follow-e6ef2cb27a9149ba`, решение 490, 49 с. График дистанции дополняет вид сверху: в данном эпизоде честный v3 провёл в требуемом диапазоне 71,36% времени после сближения, ниже 80%.
+`follow-e6ef2cb27a9149ba`, solution 490, 49 s The distance graph complements the top view: in this episode, an honest v3 spent the required 71,36% time range after the close encounter, below the distance 80%.
 
-### Успешный непрямой маршрут
+### Successful indirect route
 
-![Успешный обход: план, путь учителя и Detour](figures/successful-detour.svg)
+![Successful bypass: plan, teacher's path and Detour](figures/successful-detour.svg)
 
-`point-534e7c999f7ea3c6`, решение 112, 11,2 с. Сохранённый истинный путь — 28,17 м против 16,12 м напрямую (1,75×, шесть углов); эпизод завершён за 157,5 с. Показаны и петли v3. Вид препятствия по этим данным не установлен. Среди десяти успешных объектов отношение Detour/прямая лишь 1,00–1,04; они не доказывают большой обход скалы, поэтому такой подписи у них нет.
+`point-534e7c999f7ea3c6`, solution 112, 11,2 s Save true path - 28,17 m vs 16,12 m directly (1,75 x, six angles); the episode is completed with 157,5. Shown and hinges v3. The type of obstacle is not established. Among the ten successful objects, the Detour/direct ratio is only 1,00–1,04; they don't prove a big rock bypass, so they don't have that signature.
 
-## Движущиеся цели: сначала исправить постановку
+## Moving goals: first correct the setting
 
-У v2-follow **42 103 из 42 103 решений — шаг, бега нет**. Цель чередует бег и шаг по участкам маршрута. У оракула бег включён в 13 045/42 103 решений, у памяти — в 20 301/41 540; в текущем v3 он зависит от защёлки движения цели и дистанции более 4 м. Разрыв 15% →65% поэтому нельзя целиком приписывать карте: v2 и v3 имеют разные правила темпа. Сравнение оракул ↔ память сохраняет одинаковый контроллер v3.
+U v2-follow **42 103  42 103 solutions – step, no running**. Goal alternates running and step along the route sections. The oracle's running is on 13 045/42 103 decisions, in memory, in 20 301/41 540; in current v3 it depends on the target motion latch and distance greater than 4 m.  15% →65% gap is not entirely attributed to the map: v2 and v3 have different tempo rules. Oracle comparison: Memory retains the same controller v3.
 
-В подходе цель всегда идёт шагом с паузами 2–4 с. У **тех же девяти seed во всех трёх режимах** возникает `target_down`: цель мертва или без сознания, а не просто остановилась. Поэтому «цель бежит быстрее» не объясняет 9/18 в подходе. Созданная цель остаётся уязвимой, `cheat god` защищает только героя; сохранённые метрики не позволяют разделить причину на исходное состояние, чужой урон, падение и воду. Эти девять случаев сохранены в общем знаменателе. Среди оставшихся девяти v2 дошёл в 9/9, оракул — в 7/9, память — в 6/9; это дополнительный разрез, основной результат остаётся 9/18, 7/18 и 6/18.
+In approach, the goal always goes a step with pauses 2–4 s  **same-nine seed in all three modes** has `target_down`: the target is dead or unconscious, not just stopped. Therefore, "target runs faster" does not explain 9/18 in the approach. The created target remains vulnerable, `cheat god` protects only the hero; the stored metrics do not allow to divide the cause into the original state, alien damage, fall and water. These nine cases are retained in common denominator. Among the remaining nine v2 came in 9/9oracle, in 7/9memory, in 6/9; this is an additional incision, the main result remains 9/18, 7/18 and 6/18.
 
-Для следующей задачи предлагается:
+Proposed for the next task:
 
-1. Бег преследователя при отставании более 5 м, возврат к шагу в диапазоне с гистерезисом; сохранение дистанции 2–5 м и возможность догонять бегущую цель. Скорость должна зависеть от устойчивого отставания, а не только от краткой защёлки движения.
-2. Если цель почти не сместилась 2–3 с, но её активный участок ещё дальше 2 м, повторить проекцию и планирование **её собственного** пути либо выбрать доступный следующий узел. Сейчас команда следующего участка выдаётся только после освобождения очереди и сближения до 1,2 м; у застрявшей цели такого события может не быть. Позиция цели для преследователя уже пересчитывается 10 Гц.
-3. Проверять жизнеспособность и наземный старт цели до замера, отдельно отмечать потерю цели и причины остановки. После исправления постановки сравнивать все три режима на одинаковом темпе и заново применять пороги. Здесь постановка и контроллеры не менялись.
+1. Run stalker when lagging more than 5 m, return to step in the range with hysteresis; maintaining the distance of 2–5 m and the ability to catch up with the running target. Speed should depend on a steady lag, not just a short latch of movement.
+2. If the target has barely shifted 2–3 s, but its active portion is further than 2 m, repeat the projection and planning of the **her own** path or select the next available node. Now the next section command is issued only after the release of the queue and the approach to 1,2 m; the stuck purpose of such an event may not be. Target position for stalker is already recalculated 10 Hz.
+3. Check the viability and ground start of the target before measurement, separately note the loss of the target and the reasons for stopping. After correcting the setting, compare all three modes at the same pace and re-apply the thresholds. The setting and controllers have not changed.
 
-## Записи и выполненные проверки
+## Records and checks performed
 
-На Ryzen в `~/gothic-ai/nav-demos-v3/`:
+On Ryzen in `~/gothic-ai/nav-demos-v3/`:
 
-| Группа доступных примеров | Эпизоды | Решения | Назад | Вбок |
+| Group of available examples | Episodes | Decisions | Back up | sideways |
 |---|---:|---:|---:|---:|
-| `examples/point/`, только успешные точки | 10 | 4217 | 153 (3,63%) | 785 (18,62%) |
+| `examples/point/`, only successful points | 10 | 4217 | 153 (3,63%) | 785 (18,62%) |
 | `v3-visible/object/` | 30 | 49 961 | 1050 (2,10%) | 10 211 (20,44%) |
 | `v3-visible/follow/` | 18 | 41 540 | 3914 (9,42%) | 8822 (21,24%) |
 | `v3-visible/approach/` | 18 | 11 502 | 621 (5,40%) | 2410 (20,95%) |
-| **Итого примеров** | **76** | **107 220** | **5738 (5,35%)** | **22 228 (20,73%)** |
+| **Summary of examples** | **76** | **107 220** | **5738 (5,35%)** | **22 228 (20,73%)** |
 
-Исходные 30 точек второй попытки (50 184 решения) сохранены отдельно в `v3-retry/` для диагностики, первая попытка — в `v3/`; в `examples/point/` только ссылки на десять успешных записей. На объектах и движении сохранены также неудачные эпизоды. Доли назад/вбок пересекаются и не складываются в долю уникальных решений. Корпус демонстрирует выходы из упора, но целевые задачи в целом не приняты для обучения.
+Source 30 points of second attempt (50 184 decisions) are kept separately in `v3-retry/` for diagnosis, the first attempt is in `v3/`;  `examples/point/` only links to ten successful records. On objects and movement also saved unsuccessful episodes. The shares back/sideways overlap and do not add up to the share of unique solutions. The body demonstrates exits from the focus, but the target tasks in general are not accepted for training.
 
-Формат — NAVDEMO v2, 173 838 байт на несжатое решение с полными near/far. Сохранённый `nav_demos.py check` прошёл: `v3-visible` — **66 эпизодов / 103 003 решения**, `examples` — **10 / 4217**, `validated=true` в обоих JSON. Каталог visible с метаданными занимает 1,69 ГБ, файлы успешных точек — 58 МБ; каталог примеров ссылается на исходники без дублирования. Суммарный учтённый объём эксперимента и записей после расчёта покрытия — 4,59 ГБ, ниже бюджета 15 ГиБ. В оракульном каталоге только действия, траектории и метрики, NAVDEMO нет.
+ NAVDEMO v2, 173 838 bytes for uncompressed solution with full near/far. The saved `nav_demos.py check` passed: `v3-visible` — **66 episodes / 103 003 decision**, `examples` — **10 / 4217**, `validated=true`, and both JSON.  visible metadata catalog takes up 1,69 GB, successful point files – 58 MB; example catalogue refers to source codes without duplication. Total recorded volume of experiment and records after calculation of coverage - 4,59 GB, below the budget of 15 GiB. In the oracle catalog of only actions, trajectory and metrics, NAVDEMO is not.
 
-Проверки на Ryzen выполнены ранее заявками этой задачи: сборка движка и runner **RelWithDebInfo**; 22 self-test контракта v3, контракт v2, NavMesh и 12 проверок растра. В `6f69e0eb720f` прошли 80 целевых Python-тестов; после исправления движущейся идентичности `444db95c75a9` — 70 целевых тестов. Финальный replay сохранённых честных решений — ноль расхождений, как в таблице выше. Полный pytest и общая регрессия e2e не запускались.
+ Ryzen tests were performed earlier by applications of this task: the engine assembly and runner **RelWithDebInfo**; 22 self-test  v3 contract, v2, NavMesh and 12 raster checks.  `6f69e0eb720f` has passed 80 targeted Python tests; after correcting the moving identity of `444db95c75a9` — 70 target tests. Final replay of saved honest decisions – zero discrepancies, as in the table above. Total pytest and General e2e Regression Not Started.
 
-Финальная **компиляция на Mac** также прошла: `RelWithDebInfo`, AppleClang 21, Darwin arm64, `Gothic2Notr` и `gothic-body-runner`, два потока, код выхода 0. Собранные программы не запускались. Исходники движка после неё не менялись. Свои `build/` на Ryzen и `OpenGothic/build/` в этом worktree удалены после завершения работы; записи и метрики сохранены.
+Finals **compilation Mac** it also went through `RelWithDebInfo`, AppleClang 21, Darwin arm64, `Gothic2Notr` and `gothic-body-runner`, two streams, output code 0. Collected programs were not launched. The engine's source code hasn't changed since. Theirs `build/` on Ryzen and `OpenGothic/build/` here worktree removed after completion of work; records and metrics retained.
 
-Пять иллюстраций сделаны из сохранённых входов и коридоров; [скрипт](../../../scripts/nav_teacher_v3_report_figures.py) умеет извлечь ровно эти пять кадров и повторить рисунки без игры. Выборка иллюстрирует механизмы, а не оценивает их распространённость. Полный отчёт с SVG и JSON занимает менее 1,5 МБ в git.
+Five illustrations are made from preserved entrances and corridors; [script](../../../scripts/nav_teacher_v3_report_figures.py) can extract exactly these five frames and repeat the drawings without playing. The sample illustrates the mechanisms rather than estimating their prevalence. A full report with SVG and JSON is less than 1,5 MB in the git.
 
-Полные первичные результаты остаются на Ryzen в `~/gothic-ai/nav-teacher-v3/`: `campaign-metrics.json`, `retry-metrics.json`, `point-retry-analysis/summary.json`, `qualification-expanded.json`, `visible-navdemo-check.json`, `examples-navdemo-check.json`, `oracle-experiment/metrics.json`, `oracle-experiment/coverage/metrics.json`; выбранные сценарии — `expanded-scenarios.jsonl`. Последние экспериментальные результаты получены заявкой **444db95c75a9** с продолжением готовых эпизодов. SHA256 зафиксированного набора и runner приведены в [results.json](results.json).
+The full primary results remain at Ryzen in the `~/gothic-ai/nav-teacher-v3/`: `campaign-metrics.json`, `retry-metrics.json`, `point-retry-analysis/summary.json`, `qualification-expanded.json`, `visible-navdemo-check.json`, `examples-navdemo-check.json`, `oracle-experiment/metrics.json`, `oracle-experiment/coverage/metrics.json`; scenarios — `expanded-scenarios.jsonl`. The latest experimental results obtained by **444db95c75a9** application with continuation of finished episodes. SHA256 the data set and runner are shown in [results.json](results.json).

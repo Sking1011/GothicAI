@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/materials.schema.json",
+  "title": "GothicAI Media: Material overrides (content/materials.json)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "version": {
+      "type": "integer"
+    },
+    "materials": {
+      "type": [
+        "object",
+        "array"
+      ]
+    }
+  },
+  "additionalProperties": {
+    "type": [
+      "object",
+      "string",
+      "number",
+      "boolean",
+      "array"
+    ]
+  }
+}

@@ -1,205 +1,205 @@
-# От скелета Gothic к современному скелету: исследование и план
+# From the Gothic skeleton to the modern skeleton: research and plan
 
-2026-11-08. Повод — [исследование фигуры героя](../../content/2026-11-hero-body/anatomy.md). Колено скелета `HUMANS.MDH` стоит на 5–8 см выше человеческого, поэтому тело на нём не выходит гармоничным. Пользователь предложил уходить от скелетов Gothic к принятым в индустрии. Это план «Этап 3. Люди» из [своей игры](../../../docs/own-content.md) («новый скелет… слой соответствия костей»), только раньше и с конкретным способом.
+2026-11-08. The reason — [heroism](../../content/2026-11-hero-body/anatomy.md). The knee of the skeleton `HUMANS.MDH` is 5–8 cm higher than the human, so the body on it does not come out harmoniously. User suggested to move from skeletons Gothic to accepted in the industry. This is the "Stage Plan 3. People" from [play](../../../docs/own-content.md) ("new skeleton...bones matching layer"), only earlier and in a specific way.
 
-## Коротко
+## Summary
 
-- **Стандарт — гуманоид в именах Unreal.** Готовый вариант — риг `game_engine` из MPFB 2: 53 кости, CC0, на нём уже стоит наше тело. Позже к нему добавятся скрученные кости и гнёзда под оружие.
-- **Сравнение с другими скелетами и телами** (SOMA из Kimodo, SOMA-X, Anny, манекен UE5, MetaHuman, платные генераторы) — в [разделе ниже](#сравнение-кандидатов-2026-11-09). Вывод: MPFB и имена Unreal остаются; выгоднее выбора скелета слой ролей, поправки формы по позе и motion matching.
-- **Переход — в два шага, без «большого взрыва».**
-  1. **Рендер-скелет.** Игровая логика остаётся на скелете Gothic, а наши меши (тело, одежда) сидят на новом скелете. Его поза каждый кадр вычисляется из позы Gothic. Получаем человеческие пропорции и современный риг сразу, ни одна игровая система не трогается.
-  2. **Логический скелет.** Системы движка постепенно переходят на запросы кости по роли. Когда своих анимаций хватит, новый скелет становится основным.
+- **Standard - Humanoid in Names Unreal.** Ready version - Rig `game_engine` from MPFB 2: 53 bone, CC0, it is already our body. Later, he will be added to twisted bones and nests under the gun.
+- **Comparison with other skeletons and bodies** (SOMA from Kimodo, SOMA-X, Anny, UE5, MetaHuman, paid generators)  [section](#comparison-of-candidates-2026-11-09).  MPFB and Unreal names remain; more advantageous than choosing a skeleton layer of roles, correction of the shape by posture and motion matching.
+- **Transition in two steps, "without a big bang".**
+  1. **Render-skeleton.** The game logic remains on the Gothic skeleton, and our meds (body, clothing) sit on the new skeleton. His posture is calculated from each frame Gothic. Get human proportions and modern rig at once, no game system touches.
+  2. **Logical skeleton.** Engine systems gradually move to bone requests for roles. When the animations are enough, the new skeleton becomes the main one.
 
-## Как устроено на деле
+## How it works
 
-- **Стандарт де-факто — гуманоид Epic.**
-  - Имена: `root`, `pelvis`, `spine_01…`, `neck_01`, `head`, `clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l`, по три фаланги пальцев, `thigh_l`, `calf_l`, `foot_l`, `ball_l`.
-  - У UE5 позвонков 5, шейных костей 2, есть скрученные кости и кости IK ([разбор иерархии](https://forums.unrealengine.com/t/unreal-engine-rigging-bone-hierarchy-and-naming-for-animation-compatibility/2719914)).
-  - На эти имена рассчитаны Quaternius UAL, MPFB `game_engine` и, через таблицу имён, Mixamo.
-- **Единый слой соответствия есть у Unity и VRM.**
-  - Unity Humanoid — обязательные и необязательные кости и «мышечное пространство», в котором анимация переносится между любыми гуманоидами одной структуры ([Unity](https://docs.unity3d.com/Manual/AvatarCreationandSetup.html)).
-  - VRM — открытый стандарт гуманоида на glTF: обязательны таз, позвоночник, голова, руки и ноги; грудь, шея, пальцы, глаза и челюсть — по желанию ([VRM 1.0, humanoid](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)).
-- **Перенос анимации на другие пропорции.**
-  - Из анимации берутся повороты, длины костей — из целевого скелета. Таз — из анимации с масштабом высоты, корень и кости оружия — как есть ([Epic, ретаргетинг](https://www.unrealengine.com/blog/intro-to-animation-retargeting-in-ue4)).
-  - Повороты переносятся через разницу поз привязки: смещение кости считается один раз из мировых поворотов обеих поз привязки. Простое копирование локальных поворотов выкручивает конечности ([Orillusion Retargeter](https://www.orillusion.com/api/classes/Retargeter.html)).
-- **Лицо в индустрии — формы, а не кости** (52 формы ARKit). У нас так уже и есть: `FaceRig` и Audio2Face.
-- **Лицензии.**
-  - Имена и иерархия костей — соглашение, их можно брать.
-  - Ассеты манекена UE (меш, анимации) — только внутри Unreal.
-  - Mixamo разрешает анимации в играх, но не исходные файлы в открытом виде. В публичный репозиторий их не кладём ([FAQ Mixamo](https://community.adobe.com/t5/mixamo-discussions/mixamo-faq-licensing-royalties-ownership-eula-and-tos/td-p/13234775)).
-  - Quaternius Universal Animation Library — CC0, 120+ анимаций на гуманоиде в стиле UE5 ([Quaternius](https://quaternius.com/packs/universalanimationlibrary.html)).
+- **The de facto standard is a humanoid Epic.**
+  - Names: `root`, `pelvis`, `spine_01…`, `neck_01`, `head`, `clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l`, three fingers each, `thigh_l`, `calf_l`, `foot_l`, `ball_l`.
+  -  UE5 vertebrae 5, cervical bones 2, have twisted bones and bones IK ([hierarchy](https://forums.unrealengine.com/t/unreal-engine-rigging-bone-hierarchy-and-naming-for-animation-compatibility/2719914)).
+  - These names are calculated Quaternius UAL, MPFB `game_engine` and, through the name table, Mixamo.
+- **The same level of compliance is found in Unity and VRM.**
+  - Unity Humanoid — obligatory and optional bones and a "muscle space" in which animation is transferred between any humanoids of the same structure ([Unity](https://docs.unity3d.com/Manual/AvatarCreationandSetup.html)).
+  - VRM — open standard humanoid on glTF: required pelvis, spine, head, arms and legs; chest, neck, fingers, eyes and jaw - if desired ([VRM 1.0, humanoid](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)).
+- **Transferring animation to other proportions.**
+  - From animation take turns, bone lengths - from the target skeleton. Taz - from animation with scale of height, root and bone weapons - as is ([Epic, retargeting](https://www.unrealengine.com/blog/intro-to-animation-retargeting-in-ue4)).
+  - Turns are carried through the difference of the binding postures: the displacement of the bone is considered once out of the world turns of both binding postures. Simple copying of local turns twists limbs ([Orillusion Retargeter](https://www.orillusion.com/api/classes/Retargeter.html)).
+- **The face in industry is shapes, not bones** (52 form ARKit). We already have `FaceRig` and Audio2Face.
+- **Licenses.**
+  - Names and hierarchy of bones - agreement, they can be taken.
+  - Assets of the UE mannequin (mock, animation) - only inside Unreal.
+  - Mixamo allows animations in games, but not source files in plain form. We don't put them in a public repository ([FAQ Mixamo](https://community.adobe.com/t5/mixamo-discussions/mixamo-faq-licensing-royalties-ownership-eula-and-tos/td-p/13234775)).
+  - Quaternius Universal Animation Library — CC0, 120+ humanoid animation UE5 ([Quaternius](https://quaternius.com/packs/universalanimationlibrary.html)).
 
-## Что умеют наш движок и инструменты
+## What our engine and tools can do
 
-Обзор кода — по ссылкам ниже, выдержка.
+Review of the code - at the links below, excerpt.
 
-- **Поиск кости по имени** почти везде идёт через `Skeleton::findNode` (`skeleton.cpp:58`), `Pose::findNode` и `ProtoMesh::findNode`. Голова кешируется в `Skeleton::BIP01_HEAD`.
-  - Свои поиски по точному имени есть в `footik.cpp`, `gaze.cpp`, `aim.cpp`, `aimwalk.cpp`, `bowdraw.cpp`, `lean.cpp`, `flinch.cpp`.
-  - Зоны попадания (`hitzones.cpp`) и регдолл (`ragdoll.cpp`) ищут кости по подстроке: `THIGH`, `FOREARM`, `" R "`. Под имена Unreal (`lowerarm`, `ball`) их правила придётся переписать.
-- **Анимации привязаны к скелету по индексам узлов.**
-  - MAN хранит список узлов и пары (сдвиг, поворот) на кадр (`animation.h`, `pose.cpp:541`).
-  - Корень — узел 0 (`animation.cpp:681`).
-  - Оверлей обязан иметь то же число узлов (`animationsolver.cpp:62`).
-  - Длины костей зашиты в каждый кадр (`pose.cpp`, `implMkSkeleton`).
-- **Скин привязан к узлам MDH по индексу** (`SkinWeight`, `uint8 node_index`). У `MdlVisual` один скелет; GLB пока не может заменить скин-модель.
-- **Гнёзда `ZS_*`** — узлы скелета.
-  - Их используют оружие, щит, факел, лук, предметы событий MDS (`npc.cpp:6786-6850`).
-  - Эффекты ссылаются на них из скриптов FX (`effect.cpp:24`).
-  - Ориентация гнезда важна: клинок идёт вдоль −X `ZS_RIGHTHAND`.
-- **Предел — 96 костей на скелет** (`resources.h:74` и `materials_common.glsl:28`, менять вместе).
-- **P30 и навигация костей по имени не читают.**
-  - Их наблюдения зависят от высоты корня, от кости головы (глаз навигации: голова плюс бёдра для оси лица), от имён и таймингов анимаций.
-  - Логический скелет Gothic их не сдвигает; переход на новый — сдвинет, проверка обязательна.
-- **Свои анимации** рождаются в Kimodo на скелете SOMA (30/77 суставов). Затем `scripts/content/anim/retarget_soma.py` переносит их на `BIP01`, а `content_pack.py` записывает MAN под 34 узла. На современном скелете этот перенос станет проще: SOMA ближе к гуманоиду Unreal, чем к Biped Gothic.
-- **Наше тело уже на нужном риге.** Его риг — MPFB `game_engine`; веса потом сводятся к 24 узлам Gothic, а пальцы — в один `FINGER0`. На новом скелете эта потеря исчезает.
+- **Search for a bone by name** it's almost everywhere `Skeleton::findNode` (`skeleton.cpp:58`), `Pose::findNode` and `ProtoMesh::findNode`. Head caches in `Skeleton::BIP01_HEAD`.
+  - The search for the exact name is in `footik.cpp`, `gaze.cpp`, `aim.cpp`, `aimwalk.cpp`, `bowdraw.cpp`, `lean.cpp`, `flinch.cpp`.
+  - The hit zones (`hitzones.cpp`) and regdoll (`ragdoll.cpp`) look for bones by substring: `THIGH`, `FOREARM`, `" R "`. Under the names Unreal (`lowerarm`, `ball`) their rules will have to be rewritten.
+- **Animations tied to skeleton by node indexes.**
+  - MAN stores a list of nodes and pairs (shift, turn) per frame (`animation.h`, `pose.cpp:541`).
+  - Root is knot 0 (`animation.cpp:681`).
+  - Overlay must have the same number of nodes (`animationsolver.cpp:62`).
+  - Bone lengths sewn into each frame (`pose.cpp`, `implMkSkeleton`).
+- **Skeen tied to MDH nodes by index** (`SkinWeight`, `uint8 node_index`).  `MdlVisual` has one skeleton; GLB it can't replace the skin model.
+- **Nests `ZS_*`** — skeletal.
+  - They are used by weapons, shield, torch, bow, objects of events MDS (`npc.cpp:6786-6850`).
+  - Effects refer to them from scripts FX (`effect.cpp:24`).
+  - The orientation of the nest is important: the blade goes along −X `ZS_RIGHTHAND`.
+- **Limit of bones of the skeleton — `255`** (`resources.h:76`, `materials_common.glsl:28`;  2026-12-01 raised from historic `96` to natural ceiling `uint8_t boneId[4]` — GPU long ago stores matrices in dynamic SSBO `instanceMem` by the actual number of bones of the mesh). This removes the restriction for UE5 Manny (~89 bones + nests/cloaks) and complex creatures; the final three-layer architecture (`BoneRole` + `glTF 2.0 skins` + UE/MPFB 65 as the QQ default humanoid) and face 2 approach (`ARKit 52 + correctives + wrinkle maps`) are recorded in [ standalone engine report](../2026-11-30-standalone-rpg-engine/README.md#7-decisions-taken-2026-11-30-updated-2026-12-01).
+- **P30 and navigating bones by name doesn't read.**
+  - Their observations depend on the height of the root, on the scalp bone (eye of navigation: head plus hips for the axis of the face), on names and timings of animations.
+  -  Gothic 's logical skeleton doesn't move them; transition to a new one will move, check is mandatory.
+- **Your animations**  Kimodo is born on the skeleton of SOMA (30/77 joints).  `scripts/content/anim/retarget_soma.py` then transfers them to `BIP01`, and `content_pack.py` records MAN under the 34 of the node. On the modern skeleton, this transfer will be easier SOMA nearer-humanoid Unrealthan Biped Gothic.
+- **Our body is already on the right rig.** His rig — MPFB `game_engine`; the weights are then reduced to 24 nodes Gothic, and the fingers are in one `FINGER0`. On the new skeleton, this loss disappears.
 
-## Сравнение кандидатов (2026-11-09)
+## Comparison of candidates (2026-11-09)
 
-Повод — вопрос пользователя: какие ещё есть варианты и что выгоднее нашему движку. До этого MPFB выбрали без таблицы. В [исследовании фигуры](../../content/2026-11-hero-body/anatomy.md) платные генераторы и MetaHuman отброшены одной строкой, выше сравнены только стандарты имён. Выбор состоит из трёх решений: скелет, источник тела, способ анимации.
+The reason is the user’s question: what other options are there and what is more profitable for our engine.  MPFB was previously selected without a table. In [figure-study](../../content/2026-11-hero-body/anatomy.md), paid generators and MetaHuman are dropped in one line, above only the name standards are compared. The choice consists of three solutions: skeleton, body source, animation method.
 
-### Скелет
+### Skeleton
 
-| Вариант | Костей | Что даёт | Что мешает |
+| Variant | Bones | What gives | What's in the way |
 |---|---|---|---|
-| **MPFB `game_engine` + скручивание (наш)** | 65 | имена Unreal, CC0, на нём тело, одежда MakeClothes и голова | 3 позвонка и 1 шейная (у UE5 — 5 и 2) |
-| Манекен UE5 | ~90 | эталон: по 2 кости скручивания на сегмент, пястные кости | впритык к пределу 96 костей; меш и анимации манекена — только в Unreal; топологию брать можно, но перенос по цепочкам и так переводит между позвоночниками разной длины |
-| SOMA (NVIDIA, скелет Kimodo и MotionBricks) | 77 (30 в генерации) | родной скелет наших генераторов: повороты без переноса | Kimodo обучен на одной пропорции тела, длины переносить всё равно; под него нет одежды и мимики для игры |
-| Mixamo | 64 (`mixamo_unity` в MPFB) | большая библиотека | исходники нельзя в открытый репозиторий |
-| SMPL-X | 55 | на нём почти все наборы и модели движений из науки | только некоммерческие исследования |
-| Unity Humanoid, VRM | — | не скелет, а таблица «роль → кость» | — |
+| **MPFB `game_engine` + twisting ()** | 65 |  Unreal, CC0, and the body, MakeClothes clothing and head | 3 vertebrae 1 neck (UE5 — 5 and 2) |
+| Mannequin UE5 | ~90 | standard: 2 twist bones per segment, metacarpal bones | down-to-the-line 96 bone; the Manikin and the Manikin's Interface - Only in Unreal; topology can be taken, but the transfer of chains and so transfers between the spines of different lengths |
+| SOMA (NVIDIA,  Kimodo skeleton and MotionBricks) | 77 (30 generationally) | the skeleton of our generators: turns without transfer | Kimodo trained on one proportion of the body, the length to carry anyway; there are no clothes or facial expressions for playing |
+| Mixamo | 64 (`mixamo_unity` in MPFB) | library | sources cannot be accessed in an open repository |
+| SMPL-X | 55 | it's got almost all the sets and motion models from science | non-commercial research only |
+| Unity Humanoid, VRM | — | not a skeleton, but a "table role to bone" | — |
 
-Последняя строка — главный ответ индустрии: движок спрашивает «кисть», «бедро», «голова», а не имя кости. У нас это шаг 4 плана, и он делает выбор скелета обратимым.
+The last line is the industry’s main answer: the engine asks for "hand," "hip," "head," not the name of the bone. We have a 4 plan step, and it makes the skeleton selection reversible.
 
-### Тело
+### Body
 
-| Вариант | Лицензия | Что даёт | Что мешает |
+| Variant | License | What gives | What's in the way |
 |---|---|---|---|
-| **MPFB 2 (наш)** | ассеты CC0, код GPLv3 | 1258 форм, MakeClothes, 15 форм рта Meta, 22 Microsoft и 54 формы мимики ARKit, глаза и ресницы, пять готовых скелетов | форма тела — статистика MakeHuman, не сканы |
-| SOMA-X (NVIDIA) | Apache 2.0, «готова для коммерческого использования» | формы из сканов (128 компонент), сетка 18 056 / 4 505 / 612 вершин, 77 суставов — скелет Kimodo, принимает формы SMPL-X и Anny | модель для машинного обучения: одежды и мимики в описании нет; сетка, развёртка и лицо не проверены |
-| Anny (NAVER, 2025) | код Apache 2.0, ассеты CC0 из MPFB 2 | те же тела MPFB, но дифференцируемые: подгонка формы под эталон | не замена MPFB, а инструмент рядом |
-| MetaHuman | с 2025 года и вне Unreal, по лицензии Epic | эталон качества | в лице 713 костей при нашем пределе 96, нужен RigLogic; исходники не в открытый репозиторий |
-| Character Creator, Daz, Human Generator | платные, для игр — лицензия на ассет | готовые реалистичные люди | не для публичного репозитория |
-| Quaternius Universal Base Characters | CC0 | 6 тел по ~13 тыс. треугольников, модульная одежда на одном скелете | мультяшный стиль; образец устройства нарядов, а не база |
-| Human Base Meshes (Blender Studio) | CC0 | анатомичный эталон | нет форм и скелета |
+| **MPFB 2 (ours)** | assets CC0, code GPLv3 | 1258  MakeClothes, 15 forms of mouth Meta, 22 Microsoft and 54 form of facial expressions ARKit, eyes and eyelashes, five ready skeletons | body shape - MakeHuman statistics, not scans |
+| SOMA-X (NVIDIA) | Apache 2.0, "ready for commercial use" | shapes from scans (128 component)  18 056 / 4 505 / 612 vertices 77 joints – the skeleton of Kimodo, takes the form of SMPL-X and Anny | model for machine learning: clothes and facial expressions in the description; grid, sweep and face unchecked |
+| Anny (NAVER, 2025) |  Apache 2.0, CC0 Assets from MPFB 2 | the same MPFB bodies, but differentiable: fitting the shape to the standard | not a replacement for MPFB, but a tool next to it |
+| MetaHuman |  2025 years and beyond Unreal under license Epic | standard |  713 bones at our 96 limit are required RigLogic; source not in an open repository |
+| Character Creator, Daz, Human Generator | paid, for games - license for Asset | realistic-minded | not for public repository |
+| Quaternius Universal Base Characters | CC0 | 6  ~13 thousand triangles, modular clothing on one skeleton | cartoonish; pattern of outfit design, not base |
+| Human Base Meshes (Blender Studio) | CC0 | numerical | shapeless and skeletonless |
 
-### Способы анимации
+### Animation techniques
 
-- **Клипы, слои, смешивание, сетки поз** — есть у Gothic и у нас.
-- **Подгонка шага под скорость и направление** (warping в UE5): меньше скольжения стоп при меньшем числе клипов.
-- **Motion matching:** каждый кадр движок ищет в большой базе захвата кусок, лучше всего продолжающий позу; заменяет машины состояний и пространства смешивания ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-matching-in-unreal-engine)). Нужны сотни клипов — их может дать Kimodo.
-- **Learned motion matching:** та же база, сжатая в маленькие сети ([Holden и др., 2020](https://www.theorangeduck.com/media/uploads/other_stuff/Learned_Motion_Matching.pdf)). Ложится на правило «маленькие сети внутри движка», как P30.
-- **Поправки формы по позе:** формы или кости-помощники, которые включаются от угла сустава. Так чинят плечи и локти при линейном скиннинге — нашу складку от подмышки (раздел «Верх тела» ниже).
-- **Физика тела:** регдолл и активный регдолл. Регдолл на Jolt у нас есть.
+- **Clips, layers, mixing, grid poses** — we have Gothic and we have it.
+- **Making the step fit for speed and direction** (warping  UE5): less foot slides with fewer clips.
+- **Motion matching:** each frame engine looks for a large capture base piece, best continuing the pose; replaces state machines and mixing spaces ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-matching-in-unreal-engine)). You need hundreds of clips - they can give Kimodo.
+- **Learned motion matching:** same database compressed into small networks ([Holden etc., 2020](https://www.theorangeduck.com/media/uploads/other_stuff/Learned_Motion_Matching.pdf)). The rule is "small networks within the engine" P30.
+- **Amendments to pose forms:** shapes or bone assistants that are switched on from the angle of the joint. So repair shoulders and elbows in linear skinning - our armpit fold section (Upside "the body" below).
+- **Body physics:** rugdoll and active rugdoll. Rugdoll on Jolt we have.
 
-### Вывод
+### Conclusion
 
-1. **Тело и одежда — MPFB.** SOMA-X, возможно, точнее по форме тела, но переход стоил бы головы, одежды и всей работы в Blender, а игрового обвеса у неё нет.
-2. **Скелет — гуманоид в именах Unreal на `game_engine`.** SOMA сэкономила бы перенос поворотов для клипов Kimodo, но не перенос длин: все данные Kimodo — на одной пропорции тела ([скелеты Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/skeleton.html)), а у героя своя. Скольжение стоп в пробах боя дал перенос на Biped без IK стоп, где бедро и голень стоят в другом отношении ([разбор](../../Kimodo%20связки%20моделей%20и%20приёмы.md#скольжение-стоп-вероятнее-всего-добавляет-наш-ретаргет)). kimodo-practical переносит Kimodo на свой игровой риг с IK стоп и получает 0,003–0,03 м/с. Перенос делается один раз при сборке, а между двумя человеческими скелетами он проще нынешнего переноса в Biped (`retarget_soma.py`).
-3. **Выгоднее любого выбора скелета:**
-   - слой ролей (шаг 4);
-   - поправки формы по позе для плеча;
-   - motion matching на базе из Kimodo.
+1. **Body and clothing — MPFB.** SOMA-X, maybe more specifically in body shape, but the transition would cost her head, clothes and all the work in Blender, and she doesn't have a game kit.
+2. **Skeleton is a humanoid in the names Unreal on `game_engine`.** SOMA it would save you the shifting of turns for Kimodo clips, but not the length transfer: all Kimodo data is on one body proportion ([skeletons Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/skeleton.html)), and the hero has his own personal character. Sliding feet in battle samples gave a transfer to Biped without IK feet, where the hip and shin stand in a different relationship ([analysis](../../Kimodo%20связки%20моделей%20и%20приёмы.md#sliding-feet-most-likely-adds-our-retarget)). kimodo-practical transfers Kimodo to its game rig with IK stop and gets 0,003–0,03 m/s. The transfer is done once during assembly, and between two human skeletons it is easier than the current transfer in the body Biped (`retarget_soma.py`).
+3. **More profitable than any choice of skeleton:**
+   - role layer (step 4);
+   - shape corrections for shoulder position;
+   - motion matching base Kimodo.
 
-   Для двух последних — отдельные исследования по правилу «сначала исследование».
+   For the last two, separate studies under the "rule first study".
 
-Не проверено: сетка, развёртка и лицо SOMA-X; совпадает ли скелет Quaternius UBC со скелетом UAL; полный список костей UE5 (~90 — по руководству Reallusion).
+Unchecked: grid, sweep and face SOMA-X; does the Quaternius UBC skeleton match the skeleton UAL; complete list of UE5 (~90  Reallusion).
 
-Источники: [Kimodo-SOMA](https://huggingface.co/nvidia/Kimodo-SOMA-SEED-v1.1), [скелеты Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/skeleton.html), [Kimodo-SMPLX — лицензия R&D](https://huggingface.co/nvidia/Kimodo-SMPLX-RP-v1), [SOMA-X](https://nvlabs.github.io/SOMA-X/stable/model_card.html), [Anny](https://pypi.org/project/anny/) и [статья](https://arxiv.org/abs/2511.03589), [скелет UE5 у Reallusion](https://manual.reallusion.com/Metahuman-Interoperability/Content/MetaHuman-Interoperability/17-Metahuman-Interoperability/Skeleton-between-CC-and-UE-Characters.htm), [скручивание UE5](https://www.reallusion.com/FeedBackTracker/Issue/Inconsistent-twist-bone-hierarchy-in-Unreal-Engine-skeletons), [Quaternius UBC](https://quaternius.itch.io/universal-base-characters), [Quaternius UAL 2](https://quaternius.com/packs/universalanimationlibrary2.html), [MetaHuman вне Unreal](https://www.cgchannel.com/2025/06/you-can-now-sell-metahumans-or-use-them-in-unity-or-godot/), [формы MPFB](https://static.makehumancommunity.org/mpfb/releases/release_2015.html), [лицо MetaHuman](https://dev.epicgames.com/documentation/en-us/metahuman/platform-support-and-lod-specifications-for-metahumans). Скелеты и число форм MPFB — по поставке (`data/rigs/standard/rig.*.json`, `data/targets`).
+Sources: [Kimodo-SOMA](https://huggingface.co/nvidia/Kimodo-SOMA-SEED-v1.1), [skeletons Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/skeleton.html), [Kimodo-SMPLX — license R&D](https://huggingface.co/nvidia/Kimodo-SMPLX-RP-v1), [SOMA-X](https://nvlabs.github.io/SOMA-X/stable/model_card.html), [Anny](https://pypi.org/project/anny/) and [article](https://arxiv.org/abs/2511.03589), [skeletal UE5  Reallusion](https://manual.reallusion.com/Metahuman-Interoperability/Content/MetaHuman-Interoperability/17-Metahuman-Interoperability/Skeleton-between-CC-and-UE-Characters.htm), [twisting UE5](https://www.reallusion.com/FeedBackTracker/Issue/Inconsistent-twist-bone-hierarchy-in-Unreal-Engine-skeletons), [Quaternius UBC](https://quaternius.itch.io/universal-base-characters), [Quaternius UAL 2](https://quaternius.com/packs/universalanimationlibrary2.html), [MetaHuman outside Unreal](https://www.cgchannel.com/2025/06/you-can-now-sell-metahumans-or-use-them-in-unity-or-godot/), [form MPFB](https://static.makehumancommunity.org/mpfb/releases/release_2015.html), [person MetaHuman](https://dev.epicgames.com/documentation/en-us/metahuman/platform-support-and-lod-specifications-for-metahumans). Skeletons and number of MPFB forms - by delivery (`data/rigs/standard/rig.*.json`, `data/targets`).
 
-## Варианты перехода
+## Transition options
 
-**1. Рендер-скелет. Рекомендую первым шагом.**
+**1. Render-skeleton. I recommend the first step.**
 
-Логика целиком остаётся на `HUMANS.MDH`: MAN, MDS-события, гнёзда, IK, зоны попадания, регдолл, P30 и навигация. Наши меши сидят на новом скелете. Каждый кадр движок вычисляет его позу из позы Gothic:
-- повороты переносятся через разницу поз привязки;
-- длины костей — свои, человеческие;
-- высота таза масштабируется;
-- стопы ставит IK на новом скелете;
-- кисть Gothic с одним `FINGER0` раскладывается сгибом на три фаланги каждого пальца;
-- скрученные кости — долей поворота предплечья и плеча;
-- оружие крепится к гнезду на кисти нового скелета, чтобы меч был в видимой руке.
+The logic remains entirely on `HUMANS.MDH`: MAN, MDS events, nests, IK, hit zones, regdoll, P30 and navigation. Our meds are sitting on a new skeleton. Each frame of the engine calculates his pose from the pose Gothic:
+- turns are carried over the difference of the binding postures;
+- the length of the bones - their own, human;
+- pelvic height scales;
+- the foot puts IK on a new skeleton;
+-  Gothic hand with one `FINGER0` folds into three phalanxes of each finger;
+- the swelling of the shoulder and forearm;
+- the weapon is attached to the nest on the brush of the new skeleton so that the sword is in the visible hand.
 
-Цена:
-- Перенос — около 53 поворотов на видимого NPC в кадр.
-- Видимая рука и логическая расходятся на сантиметры. Для попаданий это незаметно, для двуручного хвата и лестниц позже понадобится IK кисти.
+Cost:
+- Transfer - about 53 turns per visible NPC to frame.
+- The visible hand and the logical are separated by centimeters. For hits it is imperceptible, for two-handed grip and stairs later you will need a IK brush.
 
-**2. Полный переход сразу.** Все MAN переносятся на новый скелет при импорте базы, на машине игрока: это производные оригинала, в сборку они не идут. Все системы переводятся с имён Gothic одновременно. Это большая работа:
-- регдолл и зоны попадания по подстрокам;
-- проверка оверлеев;
-- события и FX;
-- тесты;
-- повторная проверка P30 и навигации.
+**2. Complete transition at once.** All right MAN transferred to a new skeleton when importing the base, on the player's machine: these are derivatives of the original, they do not go into the assembly. All systems are translated from Gothic names at the same time. It's a big job:
+- rugdoll and substrate hit zones;
+- overlay;
+- events FX;
+- test;
+- retest P30 and navigation.
 
-Риск — всё ломается разом.
+Risk, everything breaks down at once.
 
-**3. Остаться на Gothic.** Тело — на человеческом колене через подмену длин костей ([вариант А в исследовании фигуры](../../content/2026-11-hero-body/anatomy.md#способ)). Дешевле, но риг остаётся бедным: один палец, нет скрученных костей. Одежда и анимации продолжают переводиться на Biped.
+**3. Stay on Gothic.** Body on the human knee through bone length swapping ([variant A in figure study](../../content/2026-11-hero-body/anatomy.md#approach)). Cheaper, but the rig remains poor: one finger, no twisted bones. Clothing and animations continue to be translated into Biped.
 
-## План (для варианта 1 → 2)
+## Plan (for optional 1 → 2)
 
-| шаг | что | готово, когда |
+| step | what | ready when |
 |---|---|---|
-| 0 | Решение пользователя: путь и стандарт скелета | выбран вариант и риг |
-| 1 | Рендер-скелет в движке для одного визуала (герой): своя запись скелета и скина в контенте, таблица соответствия Gothic → новый скелет с выравниванием поз привязки, перенос поворотов, IK стоп, пальцы, гнёзда | герой ходит, бегает, бьёт, садится, лезет по лестнице; проскальзывание стопы на стенде не хуже нынешнего; клип принят пользователем |
-| 2 | Тело заново: только макросы MPFB, человеческие пропорции, без подгонки к Gothic; веса рига MPFB как есть | виды в Blender и клип приняты |
-| 3 | Одежда — на новом скелете (план одежды, слоты) | первая одежда на теле в движении |
-| 4 | Запрос кости по роли (слой соответствия на каждый скелет: роль → кость) в системах движка: IK, взгляд, прицел, лук, колчан, наклон, вздрагивание, зоны попадания, регдолл, гнёзда | системы работают на обоих скелетах, тесты зелёные |
-| 5 | Свои анимации прямо на новом скелете: Kimodo SOMA → гуманоид, CC0 Quaternius как пробный набор; анимации Gothic переносятся при импорте базы | набор движений героя без MAN Gothic |
-| 6 | Новый скелет становится логическим для людей; повторная проверка P30 и навигации | людей без `HUMANS.MDH` (этап 3 своей игры) |
+| 0 | User Decision: The Path and Standard of the Skeletal | pick-up |
+| 1 | Render skeleton in the engine for one visual (hero): its own record of the skeleton and skin in the content, the Gothic match table → a new skeleton with alignment of the binding postures, corner transfer, IK stops, fingers, nests | hero walks, runs, beats, sits down, climbs stairs; the foot slip in the test environment is not worse than the current; clipboard |
+| 2 | Body anew: only macros MPFB, human proportions, no fit to fit Gothic; weight of the MPFB Riga as is |  Blender views and clip accepted |
+| 3 | Clothing - on a new skeleton (clothing plan, slots) | first-piece |
+| 4 | Bone request by role (match layer for each skeleton: role → bone) in engine systems: IK, look, sight, bow, quiver, tilt, flinch, hit zones, regdoll, nest | the systems work on both skeletons, the tests are green |
+| 5 | The animations are right on the new skeleton: Kimodo SOMA → humanoid, CC0 Quaternius as a trial set;  Gothic animations are transferred when importing the base | motion hero MAN Gothic |
+| 6 | New skeleton becomes logical for humans; retest P30 and navigation | people without `HUMANS.MDH` (3 stage of their game) |
 
-Проба шага 5 вне игры (2026-11-11, бег Kimodo на новом теле через скелет Gothic и напрямую, числа и ролик) — в [заметке о ходьбе и беге](../../content/2026-11-hero-locomotion/README.md#проба-kimodo-сразу-на-новый-скелет).
+ 5 step sample outside the game (2026-11-11, Kimodo run on a new body through the Gothic skeleton and directly, numbers and roller) [walk-note](../../content/2026-11-hero-locomotion/README.md#kimodo-test-to-get-new-skeleton).
 
-Шаги 1–2 дают пользователю то, что он просил: гармоничное тело с человеческим коленом. Работа — модуль анимации и рендер, мои. Шаги 4–6 — долгий хвост, по системам.
+ 1–2 steps give the user what they asked for: a harmonious body with a human knee. The work is an animation module and render, my.  4–6 steps – long tail, according to systems.
 
-## Шаг 1: пилот в Blender и спецификация движка
+##  1 step: pilot in Blender and engine specification
 
-Решение пользователя (2026-11-08): **сначала рендер-скелет**.
+User decision (2026-11-08): **first render-skeleton**.
 
-### Пилот
+### Pilot
 
-Скрипт [`retarget_pilot.py`](../../../scripts/content/hero_body/retarget_pilot.py): человек MPFB (только макросы, сложение «Б») на своём риге `game_engine` проигрывает клипы Gothic — шаг, бег, удар одноручным, радость. Алгоритм:
+ [`retarget_pilot.py`](../../../scripts/content/hero_body/retarget_pilot.py) script: MPFB person (only macros, addition "B") on his `game_engine` rig plays Gothic clips - step, run, hit one-handed, joy. Algorithm:
 
-1. **Поза выравнивания.**
-   - MPFB стоит в A-позе, у Gothic руки опущены.
-   - Каждая кость руки и ноги один раз поворачивается на направление своей кости Gothic в позе привязки.
-   - Позвоночник, шея и голова не выравниваются: обе позы привязки прямые, а узлы Gothic идут по спине с изгибом. Выравнивание по ним опускало голову (пилот 3).
-2. **Поворот.** Каждая кость берёт мировой поворот своего узла Gothic относительно позы привязки: `R = dR · A · R_rest`.
-3. **Длины и таз.** Длины костей свои. Таз движется с тазом Gothic, сдвиг масштабирован по высоте таза.
-4. **Ноги — IK по двум костям на лодыжку Gothic.** Лодыжка лежит на 5 см ниже и на 9 см впереди узла стопы. Колено сгибается к колену Gothic. Стопы держат контакты клипа, а колено стоит по-человечески.
-5. **Пальцы.** Сгиб `FINGER0` раскладывается по трём фалангам (1,0 / 0,9 / 0,7), большой палец идёт с кистью.
+1. **Leveling posture.**
+   - MPFB stands in A-position, Gothic hands down.
+   - Each arm and leg bone is once rotated in the direction of its Gothic bone in the binding position.
+   - The spine, neck and head do not align: both binding postures are straight, and the Gothic nodes go down the back with a bend. They were sliding their heads down (pilot 3).
+2. **Turn.** Each bone takes the world rotation of its Gothic node relative to the binding posture: `R = dR · A · R_rest`.
+3. **Lengths and pelvis.** The length of their bones. Pelvis moves with Gothic pelvis, shift scaled by pelvic height.
+4. **Feet - IK on two bones per ankle Gothic.** The ankle lies on the 5 cm below and on the 9 cm ahead of the foot knot. Knee bends to knee Gothic. The feet hold the contacts of the clip, and the knee stands humanly.
+5. **Fingers.** The `FINGER0` fold is spread out over three phalanxes (1,0 / 0,9 / 0,7), the thumb goes with the brush.
 
-Проверка — скелет Gothic красными линиями сквозь полупрозрачное тело. Руки, ноги и стопы идут по нему, колено ниже, наклон в «радости» есть в самом клипе. Кисти без IK: рука MPFB на несколько сантиметров короче, это видно на вытянутом ударе.
+Testing – the skeleton of Gothic red lines through the translucent body. Hands, legs and feet go on it, the knee is lower, the slope in the "joy" is in the clip itself.  IK-free brushes: MPFB hand is a few centimeters shorter, as seen on the extended impact.
 
-### Движок, шаг 1
+### Engine, step 1
 
-Где встраивать (обзор кода):
+Where to embed (code review):
 
-- **Палитры.** У каждого `MeshObjects::Mesh` уже своя палитра матриц (`meshobjects.cpp:257-262`, по наибольшему `boneId`). Шейдер берёт её через `animPtr`, правка GPU не нужна.
-- **Прецедент.** Уже есть поза только для рендера — `MdlVisual::renderedPose` (`setPhysicalPose`, `mdlvisual.cpp:182-227`).
-- **Шаг переноса.** Новый `MdlVisual::retargetBodyPalette()` читает итоговые матрицы Gothic: `renderedPose`, а без неё `skInst->transform()`. Это после IK, наклона, прицела, взгляда, вздрагивания и регдолла. Пишет палитру тела.
-  - Один `pushBodyPose()` заменяет вызовы `view.setPose(...)` в `mdlvisual.cpp` (строки 224, 233, 382, 489, 1133, 1274, 1324, 1355, 1546, 1571, 1607).
-- **Привязка меша к своему скелету.** Своя запись скелета в контенте (MDH на 53 кости плюс гнёзда) и MDM, привязанный к нему по индексам. Связь «этот меш на этом скелете» нужна новая: таблица в контенте и `Mesh::setSkeleton(&свой)` в `implSetBody`.
-- **Голова и предметы.** Голова Gothic, предметы и гнёзда остаются на узлах Gothic через `renderedBone()`. Чтобы меч был в видимой руке, гнёзда руки пересчитываются от кисти рендер-скелета.
-- **Только Gothic.** Зоны попадания, `shapeOfSkin` и `minSkinnedVertex` остаются на скелете Gothic, свой меш в них не идёт. Для лежащего тела высоту можно брать по скелету Gothic.
-- **Данные переноса** — JSON рядом с записью:
-  - соответствие кость → узел Gothic;
-  - повороты выравнивания `A`;
-  - точки лодыжек;
-  - доли пальцев;
-  - гнёзда.
+- **Palettes.** Each `MeshObjects::Mesh` has its own matrix palette (`meshobjects.cpp:257-262`, by the largest size `boneId`). Shader takes it via `animPtr`, no GPU editing needed.
+- **Precedent.** There's already a render-only pose — `MdlVisual::renderedPose` (`setPhysicalPose`, `mdlvisual.cpp:182-227`).
+- **Transfer step.** New `MdlVisual::retargetBodyPalette()` reads the final matrices of Gothic: `renderedPose`, and without it `skInst->transform()`. It's after IK, tilt, sight, look, flinch and rugdoll. Writes the body palette.
+  - One `pushBodyPose()` replaces `view.setPose(...)` calls in `mdlvisual.cpp` (line 224, 233, 382, 489, 1133, 1274, 1324, 1355, 1546, 1571, 1607).
+- **Tieting a mesh to your skeleton.** His own skeletal record in content (MDH on 53 bones plus nests) and MDM tied to him by indexes. The link "this mess on this skeleton" is needed new: table in content and `Mesh::setSkeleton(&свой)` in `implSetBody`.
+- **Head and objects.** Head GothicObjects and nests remain on the nodes Gothic via `renderedBone()`. To have the sword in the visible hand, the nests of the hands are counted from the hand of the render skeleton.
+- **Only Gothic.** The hit zones, `shapeOfSkin` and `minSkinnedVertex` remain on the skeleton of Gothic, their interference in them does not go. For a lying body, height can be taken on the skeleton Gothic.
+- **Transfer data** — JSON near-record:
+  - bone-matching Gothic;
+  - alignment `A`;
+  - ankle-point;
+  - finger-point;
+  - nest.
 
-  Их считает скрипт по позам привязки, как в пилоте, чтобы в движке не было магических чисел.
+  They are considered by the script in the binding poses, as in the pilot, so that the engine did not have magic numbers.
 
-Готово, когда:
-- герой в игре с телом на своём скелете ходит, бегает, бьёт, садится и лезет по лестнице;
-- проскальзывание стопы на стенде не хуже нынешнего;
-- клип «оригинал | наше» принят пользователем.
+Ready when:
+- hero in a game with a body on his skeleton walks, runs, beats, sits down and climbs the stairs;
+- the foot slip in the test environment is not worse than the current;
+- video "Original | Ours" accepted by the user.
 
-### Формат и поведение (шаг 1)
+### Format and behaviour (step 1)
 
-**Данные в своём контенте.**
-- `models/HUM_RIG_MPFB.MDH` — запись иерархии в формате базы (`kind: hierarchy`): 53 кости рига MPFB `game_engine` в позе привязки, в том же пространстве модели, что `HUMANS.MDH`.
-- `models/HUM_BODY_NAKED0.MDM` — тело, привязанное к этому скелету по индексам.
-- `models/render-rigs.json` — таблица переноса:
+**Data in its content.**
+- `models/HUM_RIG_MPFB.MDH` — recording of hierarchy in base format (`kind: hierarchy`): 53 of the MPFB `game_engine` Riga bone in the anchor position, in the same model space as `HUMANS.MDH`.
+- `models/HUM_BODY_NAKED0.MDM` — body tied to this skeleton by indexes.
+- `models/render-rigs.json` — transfer-table:
 
 ```json
 {
@@ -231,227 +231,227 @@
 }
 ```
 
-Пояснения к полям:
-- **`bones`** — все кости скелета в его порядке.
-  - Кость с `source` берёт мировой поворот `R = dR(source) · align · R_bind`, где `dR = R_source(t) · R_source_bind^T`.
-  - Кость без `source` идёт за родителем, как в позе привязки.
-  - `align` — кватернион (w, x, y, z), обычная column-vector конвенция, в пространстве модели источника.
-  - `mpfb_write.py` ставит `align` так, чтобы кость в позе привязки Gothic лежала вдоль кости Gothic: позвоночник, руки, ноги. Ключицы — исключение с 2026-11-12: у них `align` единичный, и в позе привязки Gothic ключица MPFB лежит, как смоделирована. Плечевой сустав Gothic в покое стоит на 10° впереди корня ключицы, а у MPFB — на 2° позади. Копия направления сводила наши плечи в грудь в каждой позе ([«Плечи из покоя в покой»](../../content/2026-11-hero-locomotion/README.md#плечи-из-покоя-в-покой)). Старое правило возвращает `CLAVICLES=gothic`.
-- **`root`** — позиция корневой кости: матрица таза источника × точка нашего таза в кадре таза источника при привязке.
-  - `lift` (0…0,5) поднимает таз на эту долю его высоты над нижней из целей IK ног, вверх по миру (раздел «Ноги»).
-  - `knees` (вместо `lift`) — колени сгибаются как у Gothic при любых длинах ног клипа (раздел «Аудит»). Таз встаёт на высоту, при которой ноги, что держат тело, достают до стоп с нашими длинами и углом колена Gothic. Стопа на земле держит мяч на мяче Gothic и для остального поворачивается вокруг него: пятка вверх или обратно до плоской стопы Gothic. Стопа в воздухе берёт повороты Gothic как есть.
-- **`legs`** — IK по двум костям на точку `ankle` в кадре узла стопы источника (см). Колено сгибается к «переду» бедра: перед модели (+z) позы привязки, повёрнутый вместе с бедром. К узлу колена источника — только если этот перед лежит вдоль ноги. `soft` (см) — мягкий IK: последние `soft` см досягаемости даются по 1 − e^−x, нога не распрямляется рывком. Ось кости — направление к дочерней кости в позе привязки, движок считает её сам.
-- **`fingers`** — сгиб пальца источника относительно кисти раскладывается долями `shares` по фалангам, поворот вокруг одной мировой оси.
-- **`twists`** — кости скручивания: лист без `source` под родителем B. Кость идёт за B и поворачивается вокруг оси B (направление B → `axis` в позе привязки) на `share` × скручивание кости `of` относительно `against` от позы привязки (swing-twist вокруг этой оси). `share` от −2 до 2. Считаются последними, после всей позы.
-- **`shoulders`** — подъём ключицы с рукой (лопаточно-плечевой ритм): когда рука поднимается от «низа» груди выше `from` градусов, ключица доворачивается к руке на `share` × превышение, не больше `max` и не дальше самой руки. У `arm` должен быть `source`, `chest` — предок ключицы.
-- **`arms`** — IK рук по двум костям: локоть в ту сторону, куда его сгибает Gothic. Куда идёт запястье, решает игра (`RenderRig::Hands`, состояние NPC, сглажено за 0,15 с):
-  - `hold` — в руках двуручное оружие, лук, арбалет или магия: рука с `holds` держится за ту кисть так, как у Gothic;
-  - `world` — NPC у моба (скамья, наковальня, котёл, лестница): запястья на запястьях Gothic, руки у нас другой длины;
-  - оба 0 — рука берёт повороты Gothic, как остальные кости.
-- **`sockets`** — вложения на этих узлах источника (голова, гнёзда рук) берут `M_bone(t) · offset`, а не матрицу узла.
-  - Голова Gothic садится на нашу шею, меч — в видимую руку.
-  - `offset` считает скрипт выгрузки, для головы — по кольцу шеи.
-- **`meshes`** — какие тела привязаны к ригу.
+Explanations to the fields:
+- **`bones`** — all the bones of the skeleton in his order.
+  - The bone with `source` takes the world turn of `R = dR(source) · align · R_bind`, where `dR = R_source(t) · R_source_bind^T`.
+  - Bone without `source` follows parent as in a binding posture.
+  - `align` — quaternion (w, x, y, z), a conventional column-vector convention in the source model space.
+  - `mpfb_write.py` puts `align` so that the bone in the Gothic binding position lies along the Gothic bone: spine, arms, legs. The clavicles are an exception to 2026-11-12: they have a `align` unit, and in the Gothic binding position, the MPFB collarbone lies as modeled.  Gothic ’s shoulder joint rests on 10° ahead of the collarbone root, and MPFB ’s on 2° behind. A copy of the direction brought our shoulders to the chest in each pose (["Shoulders from rest to rest"](../../content/2026-11-hero-locomotion/README.md#shoulders-from-rest-to-rest)). The old rule brings back `CLAVICLES=gothic`.
+- **`root`** — root bone position: source pelvic matrix × point of our pelvis in source pelvic frame when binding.
+  - `lift` (0…0,5) lifts the pelvis to this fraction of its height above the lower of the IK foot targets, up the (world Section "Legs").
+  - `knees` (instead of `lift`) – knees bend like Gothic at any length of the clip’s legs (Audit "section"). The pelvis rises to a height where the legs that hold the body reach the feet with our lengths and the angle of the knee Gothic. The foot on the ground holds the ball on the Gothic ball and for the rest turns around it: the heel up or back to the flat foot Gothic. The foot in the air takes turns Gothic as is.
+- **`legs`** — IK two bones per `ankle` point in the frame of the source foot node (see para). The knee bends to the "front" of the thigh: in front of the model (+z) the binding posture, rotated with the hip. To the knee knot of the source - only if this one lies along the leg in front. `soft` (cm) is a soft IK: last `soft` cm reach given by 1 − e^−x, leg doesn't straighten. The bone axis is the direction to the daughter bone in the binding position, the engine considers it itself.
+- **`fingers`** — the bend of the source finger relative to the hand is decomposed by the `shares` lobes along the phalanges, a turn around one world axis.
+- **`twists`** — twisting bones: sheet without `source` under the parent B. The bone follows B and rotates around the B axis (direction B → `axis` in the binding position) at `share` × twisting of the bone `of` relative to `against` from the binding posture (swing-twist around this axis). `share` from −2 to 2. They are considered the last after the whole posture.
+- **`shoulders`** — clavicle lift with hand (scapula-shoulder rhythm): when the arm rises from the "bottom" of the chest above `from` degrees, the collarbone is turned to the hand at `share` × excess, no more than `max` and no further than the arm itself.  `arm` must have `source`, `chest` must be the ancestor of the collarbone.
+- **`arms`** — IK the two hands are on the side of the hand, and the elbow is on the side where it is bent Gothic. Where the wrist goes, the game decides (`RenderRig::Hands`, state NPC, smoothed over 0,15 s a scalp):
+  - `hold` — two-handed weapons, bows, crossbows or magic: a hand with a `holds` holds onto that hand as if it were a hand Gothic;
+  - `world` — NPC mob (bench, anvil, cauldron, staircase): wrists on Gothic wrists, arms of different length;
+  - both 0 - The hand takes turns Gothiclike the rest of the bones.
+- **`sockets`** — attachments to these source nodes (head, arm nest) take `M_bone(t) · offset`, not the node matrix.
+  - The head of Gothic sits on our neck, the sword in the visible hand.
+  - `offset` counts the script of unloading, for the head - on the ring of the neck.
+- **`meshes`** — what bodies are tied to the rig.
 
-**Поведение.**
-- Когда тело визуала из `meshes` ставится на скелет `source`, меш получает скелет рига (`Mesh::setSkeleton`) и свою палитру.
-- Каждый раз, когда поза уходит в меш, считается перенос: из `renderedPose`, а если её нет — из `Pose::transform()`.
-- Зоны попадания, IK, физика, ИИ, P30 и навигация остаются на скелете источника.
-- Выключатель — флаг `--no-render-rig`: тело тогда не показывается на риге. По умолчанию включено.
-- Проверка:
-  - CPU-тест на синтетических скелетах: тождественный риг повторяет источник, IK достаёт цель с полюсом, доли пальцев, гнездо;
-  - стенд `hero-body-naked.bench` с контентом рига.
+**Behavior.**
+- When the body of the `meshes` visual is placed on the `source` skeleton, the mesh receives the Riga skeleton (`Mesh::setSkeleton`) and its palette.
+- Whenever the posture goes into the meddling, it is considered a transfer `renderedPose`If it's not, it's from `Pose::transform()`.
+- Impact zones, IK, physics, AI, P30 and navigation remain on the source skeleton.
+- The switch is the `--no-render-rig` flag: the body is not shown in the riga. By default, enabled.
+- Verification:
+  - CPU-synthetic skeleton test: identical rig repeats source, IK pulls target with pole, finger lobes, nest;
+  -  `hero-body-naked.bench` booth with riga content.
 
-### Встраивание в `MdlVisual` (шаг 1, сделано 2026-11-08)
+### Insert into `MdlVisual` (1 step, done 2026-11-08)
 
-- **Привязка.** `MdlVisual::bindBodyRig` при смене тела, брони или скелета визуала ищет риг тела по имени меша (`Resources::renderRigOfMesh`). Риг берётся, если визуал стоит на его `source` (`RenderRig::fits`), а палитры рига хватает мешу. Тогда меш получает скелет рига (`Mesh::setSkeleton`). Иначе тело остаётся на скелете визуала, в журнале одна строка `render rig <имя>: body ...` на пару «тело, скелет».
-- **Поза.** `MdlVisual::pushBodyPose` — единственный путь позы в меш тела. Его вызывают смена тела (`implSetBody`, тело мобси), `setObjMatrix`, физический слой (`setPhysicalPose`, `clearPhysicalPose`), анимация, наклон, IK стоп, прицел, взгляд и вздрагивание. Палитру считает `RenderRig::solve` из `renderedPose`, а без неё — из `Pose::transform()`. Если матриц Gothic не хватает, рисуется поза привязки рига.
-- **Гнёзда.** `MdlVisual::attachMatrix` даёт вложению на узле Gothic гнездо рига `M_bone(t)·offset`, если узел есть в `sockets`, иначе матрицу узла. Через него идут голова, меч, лук, щит, боеприпас, предмет состояния, предметы в слотах, части брони и факел. Стрелы в теле, колчан и эффекты остаются на узлах Gothic.
-- **Кожа.** `minSkinnedVertex` и выборка кожи стенда (`destructionSkinSample`) берут палитру рига (`MdlVisual::skinPalette`, `skinSkeleton`). Точки колчана считаются по ригу, решённому из матриц Gothic, и относятся к узлу Gothic своей кости. Подгонка зон попадания ставит риг в позу привязки Gothic (`solve` от `Skeleton::tr`) и переносит точки кости рига в кадр её узла Gothic (`RenderRig::sourceOf`: `source` кости, иначе ближайшего предка, иначе корень).
-- **Загрузка.** `Resources::indexRenderRigs` читает таблицу после `models.json` своего контента (скелет рига — его запись) и сразу строит риги: `render rig <имя>: <N> bones, <M> meshes`. С `--no-render-rig` риги не строятся, из таблицы берутся только имена тел `meshes`, их записи контента снимаются, и тела грузятся из базы (`render rig: off`). Так же снимаются тела битого рига.
-- **Частицы с кожи.** Эффекты, которые рождают частицы на коже тела (горение, заклинания: эмиттер по мешу), получают вместе с мешем палитру рига (`Effect::setMesh(mesh, skin)` → `PfxEmitter` → `PfxEmitterMesh::randCoord`). Индекс кости проверяется по размеру палитры. При смене рига эффекты получают новый меш и палитру. Без рига частицы берут кости из `Pose`, как раньше.
-- **Проверка.** `gothic-render-rig-test` (в том числе `sourceOf`), стенд `hero-body-naked.bench` с контентом `hero-body-rig-1` и без контента.
+- **Tethering.** `MdlVisual::bindBodyRig` when changing body, armor or skeleton, the visual looks for body rig named mesh (`Resources::renderRigOfMesh`). Rig is taken if the visual is on its `source` (`RenderRig::fits`), and the palette of riga is enough to mix. Then the mesh gets the skeleton of the riga (`Mesh::setSkeleton`). Otherwise, the body remains on the skeleton of the visual, in the magazine one line `render rig <имя>: body ...` per pair "body, skeleton".
+- **Position.** `MdlVisual::pushBodyPose` — the only way to posture. It is caused by body change (`implSetBody`, mobsy body), `setObjMatrix`, physical layer (`setPhysicalPose`, `clearPhysicalPose`), animation, tilt, IK stop, sight, look and flinch. Palitru thinks `RenderRig::solve` from `renderedPose`And without her, from `Pose::transform()`. If the Gothic matrices are not enough, the ribga binding posture is drawn.
+- **Nests.** `MdlVisual::attachMatrix` gives an attachment on the node Gothic a nest of the `M_bone(t)·offset` rig if the node is in `sockets`, otherwise the node matrix. Through it go the head, sword, bow, shield, ammunition, subject of state, objects in slots, parts of armor and torch. Arrows in the body, quivers and effects remain on the nodes Gothic.
+- **Skin.** `minSkinnedVertex` and skin sampling test bench (`destructionSkinSample`) take the palette of riga (`MdlVisual::skinPalette`, `skinSkeleton`). The quiver points are considered according to the rigu, solved from the Gothic matrices, and belong to the Gothic node of its bone. Fitting the hit zones puts the rig in the binding position of Gothic (`solve` from `Skeleton::tr`) and transfers points riga bones in a frame of her Gothic (`RenderRig::sourceOf`: `source` bone, otherwise the nearest ancestor, otherwise the root).
+- **Downloading.** `Resources::indexRenderRigs` reads a table after `models.json` of your content (the skeleton of the riga is its record) and immediately builds the riga: `render rig <имя>: <N> bones, <M> meshes`. With `--no-render-rig`, no rigs are built, only the names of `meshes` bodies are taken from the table, their content records are removed, and the bodies are loaded from the database (`render rig: off`). The bodies of the broken rig are also filmed.
+- **Particles from the skin.** Effects that give rise to particles on the skin of the body (burning, spells: emitter by the mesh), get together with the meddling palette of the riga (`Effect::setMesh(mesh, skin)` → `PfxEmitter` → `PfxEmitterMesh::randCoord`). Bone index checked by palette size. When changing the rig, the effects get a new mesh and palette. Without a rig, particles take bones from `Pose` as before.
+- **Verification.** `gothic-render-rig-test` ( `sourceOf`), `hero-body-naked.bench` booth with and without `hero-body-rig-1` content.
 
-### Кулак (контент, 2026-11-09)
+### Fist (content, 2026-11-09)
 
-Первый стенд встройки показал раскрытые ладони, и меч висел в открытой руке. Причина в разных позах привязки: кисть Gothic смоделирована сжатой в кулак, а `FINGER0` в обычных анимациях почти не поворачивается относительно кисти. Поэтому доли `fingers` от сгиба `FINGER0` оставляют пальцы рига такими, какими они были в привязке MPFB, то есть раскрытыми.
+The first inline test bench showed the palms open and the sword hung in the open hand. The reason is different binding positions: the Gothic brush is modeled clenched into a fist, and `FINGER0` in conventional animations almost does not rotate relative to the brush. Therefore, the proportions of `fingers` from the `FINGER0` fold leave the fingers of the rig as they were in the MPFB binding, that is, disclosed.
 
-Кулак задаётся выравниванием, движок не меняется:
-- `mpfb_export.py` ставит пальцы рига в силовой хват с местом под рукоять. Углы указателя, среднего, безымянного и мизинца: 55/75/40, 62/80/45, 68/82/45 и 72/85/45° по оси X кости. Большой палец лежит поверх пальцев: 25° по X и 30° по Z у первой фаланги, 30° и 40° у остальных. Мировые повороты фаланг пишутся в `rig.json` (поле `fist`).
-- `mpfb_write.py` даёт каждой фаланге `source` = `FINGER0` своей руки (большому пальцу — кисть) и `align = A_hand · R_fist · R_bind^T`. Блок `fingers` из таблицы убран: при открытой ладони Gothic поворачивает весь блок пальцев от `FINGER0`, и наши сжатые пальцы поворачиваются так же.
+Fist is set by alignment, the engine does not change:
+- `mpfb_export.py` puts the fingers of the rig in a power grip with a place under the handle. The angles of the pointer, middle, nameless and little finger are: 55/75/40, 62/80/45, 68/82/45 and 72/85/45° on the X axis of the bone. The thumb is on top of the fingers 25° by X and 30° by Z by the first phalanx 30° and 40° are the rest of the. World phalanx turns are written in `rig.json` (field `fist`).
+- `mpfb_write.py` gives each `source` = `FINGER0` phalanx its hand (the thumb is the hand) and `align = A_hand · R_fist · R_bind^T`. The `fingers` block is removed from the table: with the palm open, Gothic rotates the entire block of fingers from `FINGER0`, and our compressed fingers rotate the same way.
 
-### Ноги (2026-11-09)
+### Feet (2026-11-09)
 
-Пользователь увидел в клипах подкашивающиеся колени на беге, а движения в целом назвал «кринжовыми». Разбор шёл на офлайн-стенде: `scripts/content/hero_body/rig_solve.py` повторяет `RenderRig::solve` на numpy и печатает таблицу по клипам. `rig_preview.py` в Blender ставит рядом голое тело Gothic (`HUM_BODY_NAKED0`, линейный скин) и наше тело на риге на любом клипе Gothic. Клип стоит на месте, вид сбоку, спереди или со спины.
+The user saw in the clips of knees coughing on the run, and the movement in general called "blanket". The analysis was on the offline test bench: `scripts/content/hero_body/rig_solve.py` repeats `RenderRig::solve` on numpy and prints a table on clips. `rig_preview.py`  Blender puts a naked body Gothic (`HUM_BODY_NAKED0`, linear skin) and our body in the rig in any clip Gothic. The clip test benchs still, side view, front or back view.
 
-**Две ошибки в ногах.**
-1. **Колени внутрь.** Полюс IK брался из точки колена Gothic. Когда нога Gothic прямая, эта точка лежит на линии бедро–лодыжка, и сторона сгиба становится случайной. Наша нога при этом всё равно согнута, см. ошибку 2, и сгибалась вбок, обычно внутрь: на беге со спины до 14 см, ноги буквой X.
-2. **Вечно согнутые колени.** Анимации Gothic сделаны под ноги другой длины, чем у скелета `HUMANS.MDH` в позе привязки: бедро 40,9 и голень до узла стопы 44,9 см против 39,3 и 49,1. Ноги в анимациях на 2,6 см короче, остальные кости совпадают. Наш риг подогнан под позу привязки. Таз стоит на высоте таза Gothic, поэтому нашим ногам лишняя длина, и IK гасит её сгибом колена:
+**Two mistakes in the legs.**
+1. **Knees inside.** The IK pole was taken from the knee point Gothic. When the Gothic leg is straight, this point lies on the hip-ankle line, and the side of the fold becomes random. Our leg is still bent, see error 2, and bent sideways, usually inward: on the run from the back to 14 cm, legs letter X.
+2. **Forever bent knees.**  Gothic animations are made under the legs of a different length than that of the `HUMANS.MDH` skeleton in the binding posture: the 40,9 thigh and shin to the node of the foot 44,9 cm vs. 39,3 and 49,1. Feet in animations on 2,6 cm shorter, the rest of the bones match. Our rig is fitted to the tying posture. The pelvis is at the height of the pelvis Gothic, so our legs are too long, and IK extinguishes it with a knee bend:
 
-| клип | колено сильнее, чем у Gothic: среднее / максимум |
+| clip | knee stronger than Gothic: average/max |
 |---|---|
-| стойка | +27° / 27° |
-| ходьба | +15° / 30° |
-| бег | +10° / 37° |
-| удар | +17° / 39° |
+| pillar | +27° / 27° |
+| walk | +15° / 30° |
+| run | +10° / 37° |
+| blow-up | +17° / 39° |
 
-Здесь «сильнее» — против собственных поворотов суставов Gothic на наших костях, то есть против FK.
+Here "it is" stronger against the own rotations of the Gothic joints on our bones, that is, against the FK.
 
-**Исправление (движок и таблица).**
-- **Колено — к переду бедра.** Перед модели позы привязки поворачивается вместе с бедром, поэтому направление определено и на прямой ноге. Не годится свой отступ колена MPFB в привязке: ноги MPFB стоят врозь, и колено отклонено на 11° внутрь от их линии, так колени снова сводит.
-- **`lift` 0,038.** Таз поднимается на 3,8% своей высоты над нижней целью ног: в стойке на 3,4 см. Сидя на земле, лёжа и в воде подъёма почти нет: таз не выше лодыжек. На лестнице подъём не больше длины ноги × 0,038. Высоту земли движок для этого не знает: позы приходят в мировых координатах.
-- **`soft` 0,5 см** — мягкий IK у полной длины ноги.
+**Correction (engine and table).**
+- **Knee to the front of the thigh.** Before the model, the binding posture is rotated along with the hip, so the direction is determined on the straight leg. The indentation of the MPFB knee in the tether is not good: the legs of the MPFB stand apart, and the knee is deflected by 11° inward from their line, so the knees again reduce the knees.
+- **`lift` 0,038.** The pelvis rises at 3,8% of its height above the lower leg target: in the stand on 3,4 cm. Sitting on the ground, lying down and in the water there is almost no rise: the pelvis is not higher than the ankles. The stairs are no longer than the length of the leg × 0,038. The height of the earth engine for this does not know: the poses come in world coordinates.
+- **`soft` 0,5 cm** — soft IK at full leg length.
 
-Итог по таблице `rig_solve.py` (вариант `v2` против варианта `engine`):
+The result on the table `rig_solve.py` (option `v2` vs. variant `engine`):
 
-| клип | колено против FK, было | колено против FK, стало | колени внутрь, макс., см | мяч стопы на земле, см |
+| clip | knee against FK, was | knee against FK, became | knees in, Max., cm | football on the ground, cm |
 |---|---|---|---|---|
-| стойка | +27,1° | +2,5° | 8,5 → 0 | −0,2…−0,1 |
-| бег | +10,0° | 0,0° | 14,3 → 1,0 | −0,5…+1,8 |
-| ходьба | +14,7° | +0,2° | 9,3 → 0 | −0,6…+2,2 |
-| крадучись | +5,4° | 0,0° | 1,4 → 0 | −2,6…+2,0 |
-| «радость» | +16,8° | +0,7° | 7,6 → 0,3 | −0,5…+1,5 |
-| удар | +16,6° | +6,1° | 9,3 → 6,1 | −1,4…+0,3 |
+| pillar | +27,1° | +2,5° | 8,5 → 0 | −0,2…−0,1 |
+| run | +10,0° | 0,0° | 14,3 → 1,0 | −0,5…+1,8 |
+| walk | +14,7° | +0,2° | 9,3 → 0 | −0,6…+2,2 |
+| sneak | +5,4° | 0,0° | 1,4 → 0 | −2,6…+2,0 |
+| "joy" | +16,8° | +0,7° | 7,6 → 0,3 | −0,5…+1,5 |
+| blow-up | +16,6° | +6,1° | 9,3 → 6,1 | −1,4…+0,3 |
 
-Стопы на земле не хуже прежнего: проскальзывание до 0,6 см за кадр на беге.
+The feet on the ground are no worse than before: slipping to 0,6 cm per frame on the run.
 
-**Что осталось в ногах.** В отдельных кадрах колено расходится с Gothic до 20–27°: на отрыве носка и в выпаде. Причина — узел стопы Gothic. Он стоит на 5 см выше и 9 см позади настоящей лодыжки, и стопа Gothic поворачивается вокруг него. Поэтому при повороте стопы наша лодыжка, которая едет вместе со стопой Gothic, то приближается к колену, то удаляется от него, на 44,6…52,1 см. Варианты — цель на голени Gothic с доворотом стопы к мячу (`shin` в `rig_solve.py`: колено ровнее, но стопа скользит до 2–3 см за кадр) или их смесь. Отложено до клипа из игры.
+**What's left in my legs.** In some shots, the knee diverges from Gothic to 20–27°: on the sock break and in the drop. The reason is the foot knot Gothic. He stands at 5 cm above and 9 cm behind his real ankle, and the Gothic foot turns around him. Therefore, when turning the foot, our ankle, which travels with the foot Gothic, then approaches the knee, then moves away from it, on 44,6…52,1 cm. Options – target on the tibia Gothic with the turn of the foot to the ball (`shin` in `rig_solve.py`: the knee is smoother, but the foot slides to 2–3 cm per frame) or their mixture. Deferred to video from the game.
 
-### Верх тела (2026-11-09)
+### Upper body (2026-11-09)
 
-Пользователь выбрал довести верх тела до наряда.
+The user chose to bring the top of the body to the outfit.
 
-**Замеры на клипах Gothic** (`rig_solve.twist_of` на наших костях):
+**Measurements on clips Gothic** (`rig_solve.twist_of` on our bones):
 
-| что скручивается | максимум | где |
+| twist | maximum | where |
 |---|---|---|
-| кисть против предплечья | до 120° | удары, стирка |
-| — в стойке с луком | 117° | всё время |
-| плечо против ключицы | до 134° | удары, «радость», плавание |
-| бедро против таза | до 61° | выпад двуручным |
+| forearm | up to 120° | punches, laundry |
+| — bow-stall | 117° | all the time |
+| shoulder | up to 134° | slamming, "joy," swimming |
+| hip-to-pelvis | up to 61° | double-handed |
 
-У рига `game_engine` нет костей скручивания. При линейном скиннинге такой поворот пережимает кожу между двумя костями, запястье становится тонкой шейкой. Подъём руки выше 90° Gothic почти не делит с ключицей: плечо проваливается, под мышкой ямка.
+ `game_engine` Riga has no twisting bones. With linear skinning, this turn squeezes the skin between the two bones, the wrist becomes a thin neck. Lifting the arm above 90° Gothic almost does not divide with the collarbone: the shoulder falls, under the armpit of the hole.
 
-**Как это делают другие.**
-- Unity Humanoid по умолчанию делит скручивание плеча и предплечья пополам между суставами (`upperArmTwist`, `lowerArmTwist`, 0,5).
-- У манекена UE5 по две кости скручивания на сегмент. Вес кожи раскладывается по длине кости: у запястья — кость скручивания, у локтя — само предплечье.
-- Корректирующие формы и двойные кватернионы скручивание не лечат.
-- Ключица у человека поднимается вместе с рукой: после первых 30° в среднем 2:1 (Inman 1944, Braman 2009: 2,3:1 при подъёме).
+**How other projects do it.**
+- Unity Humanoid by default, divides the twisting of the shoulder and forearm in half between the joints (`upperArmTwist`, `lowerArmTwist`, 0,5).
+- The UE5 dummy has two twist bones per segment. The weight of the skin is laid down along the length of the bone: the wrist has a twisting bone, the elbow has the forearm itself.
+- Corrective shapes and double-quternion twisting do not cure.
+- The clavicle of a person rises with his hand after the first 30°, the average 2:1 (Inman 1944, Braman 2009: 2,3:1 when lifted).
 
-**Сделано.**
-- Двенадцать костей скручивания (`rig_parts.py`):
-  - плечо: у плеча скручивание плеча снято целиком (`share` −1), на середине — наполовину;
-  - предплечье: на середине половина скручивания кисти, у запястья — всё;
-  - бедро: как плечо.
-- Вес кожи родителя делится линейно по длине кости между ним и его костями скручивания (`twist_bones.py`, в `mpfb_export.py` до чтения весов). Риг стал 65 костей.
-- Ритм плеча: `share` 0,33 от 45°, не больше 30°.
-- На офлайн-стенде запястье в ударах больше не пережимается, плечо поднятой руки круглее, ключица поднимается с рукой. В игре (стенд на Mac, `hero-body-rig-2`) риг грузится с 65 костями, артефактов кожи нет.
+**Done.**
+- Twelve twist bones (`rig_parts.py`):
+  - shoulder: shoulder twisting removed entirely (`share` −1), half in the middle;
+  - forearm: in the middle half of the twisting of the hand, at the wrist - all;
+  - hip: like a shoulder.
+- A parent's skin weight is divided linearly along the length of the bone between him and his torsional bones (`twist_bones.py`, in `mpfb_export.py` before reading the scales). Rig became 65 bones.
+- Rhythm of the shoulder: `share` 0,33 from 45°, no more 30°.
+- On the offline test bench, the wrist in the blows is no longer clamped, the shoulder of the raised hand is rounder, the collarbone rises with the hand. In the game (test bench on Mac, `hero-body-rig-2`) rig loaded with 65 bones, no artifacts of skin.
 
-**Что осталось.**
-- **Складка от подмышки через грудь** при руке, поднятой вперёд. Это предел линейного скиннинга с весами MPFB. Лечится корректирующими формами или костями-помощниками (дельта, грудь), это отдельная работа.
-- **Сутулость** в «радости» и в стойке к бою есть и у Gothic: таз и грудь клонятся так же.
-- **Голова.** Её ориентация в игре совпадает с узлом головы Gothic: гнездо головы повторяет поворот узла. Наклон шеи вперёд на 8–9° — геометрия шеи MPFB, а не ошибка рига.
+**Remaining work.**
+- **Armpillar fold through the chest** with the hand raised forward. This is the limit of linear skinning with weights MPFB. Treated with corrective forms or bone assistants (delta, breast), this is a separate job.
+- **Slouching** " Gothic has a joy and a stand for battle: the pelvis and chest are inclined in the same way.
+- **Head.** Its orientation in the game coincides with the head knot Gothic: the head nest repeats the turn of the knot. Neck tilt forward on 8–9° - MPFB neck geometry, not rig error.
 
-### Аудит (2026-11-09)
+### Audit (2026-11-09)
 
-Пользователь решил довести скелет и анимации до современного уровня раньше текстур и одежды. Аудит прошёл 59 клипов Gothic на новом риге: сидеть, лечь, лестница, прыжки, плавание, лук, двуручник, магия, работа у мобов, падения, жесты. Инструменты: `rig_audit.py` (замеры по клипам), `rig_preview.py` с `FRAMES` (листы кадров), стенд в игре `hero-rig-audit.bench` (команда стенда `hero-mob <схема>` сажает героя за ближайший моб).
+The user decided to bring the skeleton and animations to the modern level before textures and clothing. Audit passed 59 clips Gothic on the new Riga: sit, lie down, stairs, jumping, swimming, bow, two-handed, magic, work at mobs, falls, gestures. Tools: `rig_audit.py` (measurements from clips), `rig_preview.py` with `FRAMES` (framework sheets), test bench in the game `hero-rig-audit.bench` (the team of the `hero-mob <схема>` test bench puts the hero behind the nearest mob).
 
-**Что нашли.**
-- **Сутулость — от рига.** Позвоночник и шея MPFB по своей естественной кривой: верх спины на 17° и шея на 8,5° вперёд сильнее, чем у Gothic. Всякий наклон Gothic ложится сверху, поэтому сидя, в «радости» и в стойке к бою герой горбится сильнее тела Gothic.
-- **Колени прямеют в наклонах.** У котла, при подборе с земли, при умывании колено было на 18–27° прямее Gothic. Длины ног в клипах Gothic разные: голень 44,9 или 49,1 см. Подъём таза из «Ног» подобран под одну длину.
-- **Кисти мимо предметов.** Корпус у нас на 7 см длиннее, плечи шире на 4 см, руки на 2 см короче. Кисть уходила от кисти Gothic на 15–17 см на лестнице, 19 у наковальни, 18 у стола алхимика. Левая рука сползала с рукояти двуручника на 11–12 см.
+**What did they find.**
+- **Slouching from the rig.** Spine and neck MPFB on its natural curve: the top of the back on 17° neck-to-neck 8,5° forwards stronger than Gothic. Every slope of Gothic lies on top, so sitting, in "joy" and in the stand to battle, the hero is hunched stronger than the body Gothic.
+- **Knees straighten in tilts.** The boiler, when retrieved from the ground, when washing the knee was on 18–27° straighter Gothic. Lengths of legs in Gothic clips are different: 44,9 or 49,1 cm. The pelvis lift from the "legs" is selected for one length.
+- **Brush past objects.** The body is 7 cm longer, the shoulders are wider at 4 cm, the arms on 2 cm shorter. The brush left Gothic on 15–17 cm on the stairs, 19 on the anvil, 18 at the alchemist's table. Left hand slipped from the handle of the two-hander on 11–12 cm.
 
-**Сделано.**
-- **Осанка:** `mpfb_write.py` выравнивает `spine_01…03` и `neck_01` по направлениям Gothic «сустав → сустав» в позе привязки: 7,7°, 10,8°, 17,2° и 8,5°. Голова не меняется: куда смотрит лицо, решает Gothic. Пользователь принял осанку по листу «Gothic | сейчас | предлагаю».
-- **Колени (`root.knees`):**
-  - высота таза подбирается так, чтобы опорная нога достала до стопы с углом колена Gothic;
-  - стопа на земле держит мяч на мяче Gothic и поворачивается вокруг него: пятка вверх до 50° сверх подъёма Gothic или вниз до плоской стопы;
-  - каждая нога на земле даёт полосу допустимых высот таза, таз берёт предпочтительную высоту внутри их пересечения;
-  - нога, что не держит тело (лёжа, сидя на земле), высоту таза не меняет, стопа её стоит на месте стопы Gothic;
-  - нога в воздухе берёт повороты Gothic как есть.
-- **Руки (`arms`):** по состоянию игры. С оружием для двух рук левая рука держится за правую как у Gothic, у моба обе руки на руках Gothic, в остальное время повороты Gothic.
+**Done.**
+- **posture:** `mpfb_write.py` aligns `spine_01…03` and `neck_01` in the Gothic "direction • Joint in" the binding position: 7,7°, 10,8°, 17,2° and 8,5°. The head does not change: where the face looks, decides Gothic. User took the posture on the sheet "Gothic | now | offer".
+- **Knees (`root.knees`):**
+  - pelvic height is selected so that the support leg reaches the foot with the angle of the knee Gothic;
+  - the foot on the ground holds the ball on the Gothic ball and turns around it: the heel up to 50° over the rise of Gothic or down to the flat foot;
+  - each foot on the ground gives a band of permissible heights of the pelvis, the pelvis takes the preferred height inside their intersection;
+  - the foot that does not hold the body (lying, sitting on the ground), the height of the pelvis does not change, its foot stands in the place of the foot Gothic;
+  - the foot in the air takes turns Gothic as is.
+- **Hands (`arms`):** play-state. With a two-hand gun, the left hand holds the right hand as Gothic, the mob has both hands on the Gothic hands, the rest of the time turns Gothic.
 
-**Замеры** (`rig_audit.py`, 59 клипов, было v2 «Ног» → стало):
+**Measurements** (`rig_audit.py`, 59 the video was v2 "Nog" and it became):
 
-| что | было | стало |
+| what | was | became |
 |---|---|---|
-| колено против поворотов Gothic, медиана худшего кадра клипа | 8,9° | 2,9° |
-| клипов, где колено расходится больше чем на 15° | 21 | 5 |
-| котёл / подбор с земли / умывание, колено, худший кадр | 25° / 27° / 18° | 0,3° / 0° / 0° |
-| кисть от кисти Gothic, медиана клипов | 12,8 см | 9,4 см без IK рук; у моба 0, если рука достаёт |
-| левая кисть у правой против Gothic, двуручник | 12,2 см | 0 при `hold` |
+| knee vs. Gothic twists, median on the worst frame of the clip | 8,9° | 2,9° |
+| the scene where the knee is more than 15° | 21 | 5 |
+| boiler / picking from the ground / washing, knee, worst frame | 25° / 27° / 18° | 0,3° / 0° / 0° |
+| brush from Gothic, median of clips | 12,8 cm | 9,4 cm without IK hands; mob has 0 if the arm reaches out |
+| left hand on right vs. Gothic, two-handed | 12,2 cm | 0 with `hold` |
 
-**Что осталось.**
-- Колено расходится с Gothic больше 15° в пяти клипах:
-  - поклон `T_GREETNOV`, 25°;
-  - смерть `T_DEAD`, 22°;
-  - «мёртв на спине» `S_DEADB`, 17°;
-  - танец, 22°;
-  - крадучись, 19°: задняя нога в выпаде, носок пятится.
-- Стопа скользит больше 1 см за кадр в четырёх клипах:
-  - плавание (стопа в воде);
-  - крадучись, 2,1 см;
-  - подъём с земли, 1,9 см;
-  - танец.
-- Лестниц-мобов в городе нет: лестница проверена только офлайн. Там кисти стоят на кистях Gothic, то есть на перекладинах.
-- Складка от подмышки через грудь на новой осанке стала заметно слабее: грудь больше не складывается вперёд, поперечная линия в ударе 1H ушла. Слабая линия у подмышки при руке вперёд осталась. Кости-помощники — если её будет видно в одежде.
+**Remaining work.**
+- Knee diverges from Gothic more than 15° in five clips:
+  - bow `T_GREETNOV`, 25°;
+  - death `T_DEAD`, 22°;
+  - "dead on his back" `S_DEADB`, 17°;
+  - dance, 22°;
+  - sneaking, 19°: hind leg in drop, sock in five.
+- The foot slides more 1 cm per frame in four clips:
+  - (swimming);
+  - sneak, 2,1 cm;
+  - lift off the ground, 1,9 cm;
+  - dance.
+- There are no mob staircases in the city: the stairs are checked only offline. There, the brushes are on Gothic brushes, that is, on the crossbars.
+- The fold from the armpit through the chest on the new posture became noticeably weaker: the chest no longer folds forward, the transverse line in the 1H stroke has gone. The weak line at the armpit at the front hand remained. Helper bones – if you can see her in clothes.
 
-**Проверка в игре** (стенд `hero-rig-audit.bench` на Mac, одна сборка, контент `hero-body-rig-2` против `hero-body-rig-3`):
-- сняты ходьба, крадучись, «радость», подбор с земли, удары 1H и 2H, наковальня;
-- риг грузится с 65 костями, ошибок рига в журнале нет;
-- стул, котёл у гавани и стол алхимика в бедном квартале герой берёт, но в тесноте камера стенда упирается в стены;
-- все скамьи `BENCH` в полдень заняты горожанами, `clear` их не освобождает.
+**In-game verification** ( `hero-rig-audit.bench` booth on Mac, one build, `hero-body-rig-2` content vs `hero-body-rig-3`):
+- removed walking, sneaking, "joy", rebound from the ground, 1H and 2H strikes, anvil;
+- rig loads with 65 bones, no errors in the journal;
+- A chair, a cauldron by the harbor and an alchemist's table in a poor quarter, the hero takes, but in crampedness the camera test benchs against the walls;
+-  `BENCH` benches are occupied by citizens at noon, `clear` does not release them.
 
-### Пятка (2026-11-10)
+### Heel (2026-11-10)
 
-Пользователь по ролику ходьбы из игры: колени дёргаются. Разбор — на офлайн-копии решателя по кадрам (`rig_solve.py`), итог — вариант `v5`, в движке — `root.heel`.
+User on the video of walking from the game: knees twitch. Analysis - on offline copies of the solver by HR (`rig_solve.py`), the result is a variant of `v5`, in the engine — `root.heel`.
 
-**Что нашли в решателе.**
-- **Стопа другой длины.** От лодыжки до мяча стопы у нас 14 см по земле, у Gothic от узла стопы до носка 22. Мяч стоял на мяче Gothic, поэтому наша лодыжка была на 9 см впереди узла стопы Gothic.
-- **Нога опрокидывается через другую точку.** Опорная нога — перевёрнутый маятник над лодыжкой. Наш маятник стоял на 9 см впереди, и высота таза, при которой колено остаётся как у Gothic, росла весь опорный период: +1,5 см у постановки ноги, +8 см перед отрывом. Потом вес переходил на переднюю ногу, и таз падал: 5,8 см за три кадра (0,1 с), в одном кадре — 3,6 см. У клипа таз в это время опускается плавно, не быстрее 1,2 см за кадр. Всё тело висит на тазе, поэтому вздрагивало целиком.
-- **Колено у прямой ноги.** 1 см высоты таза — это 17° сгиба колена, когда нога почти прямая. Каждое расхождение ног о высоте таза решатель гасил коленом.
-- **В полёте подъём сбрасывался.** Нет ноги на земле — подъём таза шёл к нулю, на приземлении возвращался одним кадром (бег: 0,7 → 4,7 см).
-- **Колено назад.** Нога в воздухе берёт повороты Gothic как есть. Если цепочка `BIP01` прямее позы привязки — а у клипов Kimodo она доходила до прямой линии ([колено назад](../../content/2026-11-hero-locomotion/README.md#колено-назад-и-опора-на-пятку)), — наше колено выгибалось назад на 10°, а на земле решатель сгибал его вперёд: щелчок на каждой постановке.
+**What we found in the solver.**
+- **Another foot length.** From ankle to ball foot we have 14 cm on the ground, Gothic from knot of foot to toe 22. The ball was on the ball GothicSo our ankle was on 9 front-knot Gothic.
+- **The foot is tipped over through another point.** The back leg is an inverted pendulum over the ankle. Our pendulum stood at 9 cm in front, and the height of the pelvis, at which the knee remains like that of Gothic, grew throughout the reference period: +1,5 cm at the leg setting, +8 cm before the breakaway. Then the weight passed to the front leg, and the pelvis fell: 5,8 cm in three frames (0,1 s), in one frame - 3,6 cm. The clip pelvis at this time falls smoothly, no faster than 1,2 cm per frame. The whole body is hanging on the pelvis, so it shuddered whole.
+- **Knee at a straight leg.** 1 pelvic height is the 17° of the knee fold when the leg is almost straight. Every discrepancy of the legs about the height of the pelvis, the solver extinguished the knee.
+- **In flight, the climb was dropped.** No foot on the ground - the pelvic lift went to zero, on landing returned in one frame (run: 0,7 → 4,7 cm).
+- **Knee back.** Foot in the air takes turns Gothic as is. If the `BIP01` chain is straighter than the binding posture – and in Kimodo clips it reached a straight line ([knee-back](../../content/2026-11-hero-locomotion/README.md#knee-back-and-heel-support)), our knee would bend backwards on 10°, and on the ground the solver would bend it forward: a click on each production.
 
-**Что сделано (`root.heel`, включено вместе с `knees`).**
-- **Пятка на пятке.** Нога, которая стоит на стопе, ставит лодыжку над лодыжкой Gothic: точка опоры — мяч Gothic, сдвинутый назад на разницу стоп. Пока пятка поднята, сдвиг идёт вдоль земли: стопа катится через свой мяч, а мяч стоит на месте. Пока носок поднят, сдвиг идёт вдоль стопы: стопа поворачивается вокруг лодыжки Gothic.
-- **Стопа доворачивается.** Лодыжку Gothic поднимает длинная стопа; наша короче и для того же подъёма поворачивается сильнее. При пятке выше 25–45° стопа отрывается от земли раньше, чем у Gothic.
-- **На земле — по нижнему концу стопы.** Раньше смотрели только на мяч, и нога на пятке с поднятым носком считалась в воздухе.
-- **Колено не прямее, чем у Gothic.** Если таз выше, чем ноге нужно, стопа не дотягивается до земли, а колено остаётся. Выгнутое назад колено Gothic наше повторяет вперёд.
-- **Память между кадрами (`RenderRig::Gait`).** Подъём таза идёт к цели за 0,08 с, держится в полёте, пока нога смотрит вниз, и уходит в ноль лёжа. Он не бывает ниже, чем нужно опорной ноге с плоской стопой. `MdlVisual` хранит память на тело; несколько расчётов позы в одном кадре делают один шаг.
-- **Кто стоит на стопе.** Нога смотрит вниз, бедро и голень — тоже. У сидящего на скамье бёдра лежат, таз держит скамья: такая нога остаётся мячом на мяче, как было. Доля меняется за 0,3 с и только пока стопа у земли: выпад не тащит стопу, нога после маха приземляется той же.
-- Прежний режим — `"heel": false` в `root` таблицы ригов.
+**What is done (`root.heel`, included with the `knees`).**
+- **Heel on the heel.** The foot, which stands on the foot, puts the ankle above the ankle Gothic: the point of support is a Gothic ball, shifted back by a stop difference. While the heel is raised, the shift goes along the ground: the foot rolls through its ball and the ball stands still. While the toe is raised, the shift goes along the foot: the foot turns around the ankle Gothic.
+- **The foot is turning.**  Gothic ankle lifts long foot; ours is shorter and for the same lift turns stronger. At heel above 25–45°, the foot is torn off the ground earlier than the foot Gothic.
+- **On the ground, at the bottom of the foot.** Previously, only the ball was looked at, and the foot on the heel with the toe raised was considered in the air.
+- **The knee is not straighter than that Gothic.** If the pelvis is higher than the leg needs, the foot does not reach the ground, and the knee remains. The arched knee Gothic our repeats forward.
+- **Memory between frames (`RenderRig::Gait`).** The pelvis rises to the target beyond 0,08 s, stays in flight while the leg looks down, and goes to zero lying down. It is not lower than a support leg with a flat foot is needed. `MdlVisual` memory-keeping; several calculations of the pose in one frame take one step.
+- **Who's on the back.** The foot looks down, the thigh and the lower leg - too. The hips are lying on the bench, the pelvis holds the bench: such a leg remains the ball on the ball, as it was. The share changes for 0,3 with and only until the foot is near the ground: the lunge does not drag the foot, the leg after the mach lands the same.
+- Previous mode – `"heel": false` in `root` of the rig table.
 
-**Замеры** (`rig_solve.py`, было `v4` → стало `v5`; рывок — вторая разность высоты таза между кадрами):
+**Measurements** (`rig_solve.py`, it was `v4`  `v5`; snatch - the second difference in pelvic height between frames):
 
-| клип | подъём таза за цикл, см | рывок таза, см (у клипа) | колено против поворотов Gothic |
+| clip | pelvic lift per cycle, cm | pelvic jerk, see at (the clip) | knee-back Gothic |
 |---|---|---|---|
-| ходьба Gothic | 1,1…5,8 → 3,7…4,4 | 1,9 → 1,2 (1,1) | −4…+10° → 0…+11° |
-| ходьба Kimodo, колено исправлено | 1,5…8,1 → 3,5…5,0 | 3,2 → 0,6 (0,6) | −5…+18° → 0…+4° |
-| бег Gothic | 1,4…7,3 → 4,1…5,6 | 3,4 → 2,9 (4,1) | −2…+8° → 0…+8° |
-| бег V2 | 0,8…9,2 → 4,7…7,4 | 3,0 → 2,0 (1,6) | −7…+10° → 0° |
+| walk Gothic | 1,1…5,8 → 3,7…4,4 | 1,9 → 1,2 (1,1) | −4…+10° → 0…+11° |
+|  Kimodo walking, knee corrected | 1,5…8,1 → 3,5…5,0 | 3,2 → 0,6 (0,6) | −5…+18° → 0…+4° |
+| run Gothic | 1,4…7,3 → 4,1…5,6 | 3,4 → 2,9 (4,1) | −2…+8° → 0…+8° |
+| run V2 | 0,8…9,2 → 4,7…7,4 | 3,0 → 2,0 (1,6) | −7…+10° → 0° |
 
-Аудит на 81 клипе Gothic (`rig_audit.py`, `LEGS=v4` против `v5`; добавлены замеры `skid` и `bob`):
+Audit on 81 clip Gothic (`rig_audit.py`, `LEGS=v4` against `v5`;  `skid` measurements have been added and `bob`):
 
-| что | было | стало |
+| what | was | became |
 |---|---|---|
-| колено против поворотов Gothic, худший кадр: медиана / среднее по клипам | 4,6° / 6,1° | 4,1° / 4,7° |
-| клипов, где колено расходится больше чем на 15° | 10 | 6 |
-| скачок подъёма таза за кадр: клипов лучше / хуже | — | 20 / 0 |
-| таз над тазом Gothic на скамье, стуле, троне | +1,9 см | +1,9 см |
-| стопа едет по земле, пока стопа Gothic стоит: клипов хуже | — | 9 |
+| knee vs. Gothic corners, worst frame: median/clip average | 4,6° / 6,1° | 4,1° / 4,7° |
+| the scene where the knee is more than 15° | 10 | 6 |
+| jump in the pelvic lift per frame: clips better / worse | — | 20 / 0 |
+| pelvis over the pelvis Gothic on a bench, chair, throne | +1,9 cm | +1,9 cm |
+| foot rides on the ground while foot Gothic stands: clips worse | — | 9 |
 
-**Что осталось.**
-- Стопа едет в девяти клипах, в худшем кадре: шаг вбок на бегу 4,3 см (Gothic крутит стопу на носке, наша опора в 9 см позади), смерть 3,4, танцы 2–3,6, посадка на землю 2,4.
-- Пробовали и отвергли: пятка на пятке у всех ног (таз над скамьёй +9 см) и пятка только по позе без памяти (стопа едет в выпадах до 5,8 см за кадр).
-- Земли решатель по-прежнему не знает: «на земле» — это рядом с нижней стопой.
-- Память подъёма у точек, где кожа считается отдельно от кадра (колчан, зоны попадания), не используется: там расчёт без памяти.
+**Remaining work.**
+- Foot rides in nine clips, in worst shot: sideways step on 4,3 cm run (Gothic spins foot on toe, our support in 9 cm behind), death 3,4, 2–3,6 dancing, landing on the ground 2,4.
+- Tried and rejected: heel on the heel at all feet (pelvis above the bench +9 cm) and heel only in the posture without memory (stop goes in drops to 5,8 cm per frame).
+- The solver still does not know the Earth: "on the ground" is next to the lower foot.
+- The memory of the ascent at the points where the skin is considered separate from the frame (quivers, hitting zones) is not used: there is a calculation without memory.
 
-### Тело по номеру текстуры (2026-11-11)
+### Body by texture number (2026-11-11)
 
-Таблица ригов получила раздел `bodies`: `{"HUM_BODY_NAKED0": {"9": "HUM_BODY_HERO.MDM"}}`. `Npc::bodyVisual` спрашивает `Resources::bodyOfVariant(тело, номер текстуры)` и рисует названную модель вместо общего тела; модель должна стоять в `meshes`, и её риг должен собраться, иначе тело остаётся общим. Так новое тело с нарядом получает только герой: его одежда в Gothic 2 — вариант 9 текстуры голого тела. Тест — `gothic-render-rig-test`, в игре — [наряд героя](../../content/2026-11-clothing/outfit-pilot.md#в-игре).
+The table of rigs received a section `bodies`: `{"HUM_BODY_NAKED0": {"9": "HUM_BODY_HERO.MDM"}}`. `Npc::bodyVisual` asks `Resources::bodyOfVariant(тело, номер текстуры)` and draws the named model instead of the general body; the model must be in `meshes` and its rig must be collected, otherwise the body remains in common. So the new body with the outfit gets only the hero: his clothes in Gothic 2 - a version of 9 texture of the naked body. Test - `gothic-render-rig-test`, in play — [heroism](../../content/2026-11-clothing/outfit-pilot.md#in-game).
 
-## Приёмка
+## Acceptance
 
-- **Шаг 1:** клипы оригинал | наше в шаге, беге, ударе, с поднятой рукой, сидя и на лестнице — на глаз пользователя; замер проскальзывания стопы и контакта на стенде (`hero-body-naked.bench`, отчёт стенда).
-- **Шаги 4 и 6:** контракты систем (`*_contract.cpp`) на обоих скелетах; проверка наблюдений P30 и глаза навигации.
+- **Step 1:** clips original | our step, run, hit, with raised hand, sitting and on the stairs – in the eye of the user; measurement of foot slip and contact in the test environment (`hero-body-naked.bench`, test bench report).
+- **Steps 4 and 6:** (`*_contract.cpp`) systems on both skeletons; checking P30 observations and eye navigation.

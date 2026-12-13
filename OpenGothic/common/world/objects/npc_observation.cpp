@@ -37,9 +37,11 @@ std::string Npc::combatPoseLayers() const {
       }
     return json + "]";
     };
-  for(const auto& layer:visual.pose().combatLayers(owner.tickCount())) {
+  const auto& pose = visual.pose();
+  const bool preferXsoma = pose.usesXsomaSidecars();
+  for(const auto& layer:pose.combatLayers(owner.tickCount())) {
     const auto& seq = *layer.sequence;
-    const auto& data = *seq.data;
+    const auto& data = pose.seqData(layer.sequence);
     std::vector<int32_t> optimal;
     for(const auto& ev:data.events)
       if(ev.type==asset::MdsEventType::OPTIMAL_FRAME)
@@ -52,8 +54,8 @@ std::string Npc::combatPoseLayers() const {
               ",\"start\":" + std::to_string(layer.start) + ",\"clock\":" + std::to_string(layer.time) +
               ",\"speed\":" + std::to_string(layer.speed) + ",\"combination\":" + std::to_string(layer.combination) +
               ",\"body_state\":" + std::to_string(unsigned(layer.state)) +
-              ",\"combo_length\":" + std::to_string(visual.pose().comboLength()) +
-              ",\"fps\":" + std::to_string(data.fpsRate) + ",\"duration_ms\":" + std::to_string(seq.totalTime()) +
+              ",\"combo_length\":" + std::to_string(pose.comboLength()) +
+              ",\"fps\":" + std::to_string(data.fpsRate) + ",\"duration_ms\":" + std::to_string(seq.totalTime(preferXsoma)) +
               ",\"def_window_ms\":" + times(data.defWindow) + ",\"def_par_ms\":" + times(data.defParFrame) +
               ",\"hit_end_ms\":" + times(data.defHitEnd) + ",\"optimal_frames\":" + times(optimal) + "}";
     }
@@ -61,7 +63,7 @@ std::string Npc::combatPoseLayers() const {
   }
 
 void Npc::traceCombatSnapshot() {
-  if(!Bench::bodyTracing() || currentTarget==nullptr)
+  if(currentTarget==nullptr || !Bench::bodyTracing())
     return;
   const auto now = owner.tickCount();
   const auto& pose = visual.pose();
@@ -78,12 +80,13 @@ void Npc::traceCombatSnapshot() {
                            std::to_string(int(processPolicy())) + ":" +
                            std::to_string(faiWaitTime>=now) + ":" + std::to_string(aniWaitTime>=now) + ":" +
                            std::to_string(waitTime>=now) + ":" + std::to_string(outWaitTime>now);
-  const bool changed = state!=bodyTraceState;
+  auto& diag = ensureBodyTraceDiag();
+  const bool changed = state!=diag.bodyTraceState;
   // At 30 Hz this samples adjacent 50 ms buckets (33/67 ms spacing); window/layer edges are always logged.
-  if(!changed && now/50==bodyTraceSampleTime/50)
+  if(!changed && now/50==diag.bodyTraceSampleTime/50)
     return;
-  bodyTraceState = state;
-  bodyTraceSampleTime = now;
+  diag.bodyTraceState = state;
+  diag.bodyTraceSampleTime = now;
   char values[1400];
   std::snprintf(values,sizeof(values),
                 "\"sample_phase\":\"npc_pre_tick_animation_tags\",\"edge\":%s,\"hp\":%d,\"body_state\":%u,"
@@ -106,22 +109,29 @@ void Npc::traceCombatSnapshot() {
                        ",\"layers\":" + combatPoseLayers(),pose.animNames());
   }
 
+Npc::BodyTraceDiagState& Npc::ensureBodyTraceDiag() {
+  if(!bodyTraceDiag)
+    bodyTraceDiag = std::make_unique<BodyTraceDiagState>();
+  return *bodyTraceDiag;
+  }
+
 void Npc::traceVisibilityDiagnostic(std::string_view sourcePhase, bool force) noexcept {
-  if(!BodyController::visibilityDiagnosticsEnabled() || !Bench::bodyTracing() ||
-     !BodyObservations::watched(*this) || currentTarget==nullptr)
+  if(currentTarget==nullptr || !BodyController::visibilityDiagnosticsEnabled() || !Bench::bodyTracing() ||
+     !BodyObservations::watched(*this))
     return;
   try {
     constexpr uint64_t PeriodMs=50, MaxRecords=8192;
+    auto& diag = ensureBodyTraceDiag();
     const auto generation=BodyController::visibilityDiagnosticsGeneration();
-    if(visibilityDiagnosticGeneration!=generation) {
-      visibilityDiagnosticGeneration=generation; visibilityDiagnosticCount=0;
-      visibilityDiagnosticTime={}; visibilityDiagnosticKey={};
+    if(diag.visibilityDiagnosticGeneration!=generation) {
+      diag.visibilityDiagnosticGeneration=generation; diag.visibilityDiagnosticCount=0;
+      diag.visibilityDiagnosticTime={}; diag.visibilityDiagnosticKey={};
       }
     const auto now=owner.tickCount();
     const size_t slot=sourcePhase=="post_observation" ? 1 : 0;
-    if(visibilityDiagnosticCount>=MaxRecords) {
-      if(force || visibilityDiagnosticKey[slot].empty() || now/PeriodMs!=visibilityDiagnosticTime[slot]/PeriodMs) {
-        BodyController::visibilityDiagnosticRecorded(true); visibilityDiagnosticTime[slot]=now;
+    if(diag.visibilityDiagnosticCount>=MaxRecords) {
+      if(force || diag.visibilityDiagnosticKey[slot].empty() || now/PeriodMs!=diag.visibilityDiagnosticTime[slot]/PeriodMs) {
+        BodyController::visibilityDiagnosticRecorded(true); diag.visibilityDiagnosticTime[slot]=now;
         }
       return;
       }
@@ -165,7 +175,7 @@ void Npc::traceVisibilityDiagnostic(std::string_view sourcePhase, bool force) no
     const auto animation=animNames();
     const auto key=animation+":"+std::to_string(actual)+":"+std::to_string(center.fovPass)+":"+
                    std::to_string(head.fovPass)+":"+std::to_string(center.hit)+":"+std::to_string(head.hit);
-    if(!force && visibilityDiagnosticKey[slot]==key && now/PeriodMs==visibilityDiagnosticTime[slot]/PeriodMs)
+    if(!force && diag.visibilityDiagnosticKey[slot]==key && now/PeriodMs==diag.visibilityDiagnosticTime[slot]/PeriodMs)
       return;
     const char* reason="mixed_ray_rejection";
     if(actual) reason="visible";
@@ -197,7 +207,7 @@ void Npc::traceVisibilityDiagnostic(std::string_view sourcePhase, bool force) no
     if(!std::isfinite(view) || !std::isfinite(rotation())) throw std::runtime_error("nonfinite visibility diagnostic yaw");
     const auto ns=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(snapshotTime.time_since_epoch()).count());
     out << "\"diagnostic_schema_version\":1,\"source_phase\":" << Bench::bodyJson(sourcePhase)
-        << ",\"diagnostic_generation\":" << generation << ",\"diagnostic_seq\":" << visibilityDiagnosticCount+1
+        << ",\"diagnostic_generation\":" << generation << ",\"diagnostic_seq\":" << diag.visibilityDiagnosticCount+1
         << ",\"oracle_debug_only\":true,\"sample_period_ms\":" << PeriodMs << ",\"forced_edge\":" << force
         << ",\"snapshot_wall_monotonic_ns\":" << ns << ",\"wall_monotonic_ns\":" << ns
 #ifdef __linux__
@@ -226,7 +236,7 @@ void Npc::traceVisibilityDiagnostic(std::string_view sourcePhase, bool force) no
     out << ",\"target_has_head\":" << hasHead << ",\"center_ray\":"; ray(center);
     out << ",\"head_ray\":"; if(hasHead) ray(head); else out << "null";
     Bench::bodyEvent(*this,&other,"visibility_diagnostic",now,out.str(),animation);
-    ++visibilityDiagnosticCount; visibilityDiagnosticTime[slot]=now; visibilityDiagnosticKey[slot]=key;
+    ++diag.visibilityDiagnosticCount; diag.visibilityDiagnosticTime[slot]=now; diag.visibilityDiagnosticKey[slot]=key;
     BodyController::visibilityDiagnosticRecorded();
     }
   catch(...) { BodyController::visibilityDiagnosticFailed(); }
@@ -237,9 +247,10 @@ void Npc::traceCombatGate(std::string_view reason) {
     return;
   const auto key = std::string(reason) + ":" + std::to_string(fghAlgo.traceChoiceId()) + ":" +
                    std::to_string(int(fghAlgo.queuedAction()));
-  if(key==bodyTraceGate)
+  auto& diag = ensureBodyTraceDiag();
+  if(key==diag.bodyTraceGate)
     return;
-  bodyTraceGate = key;
+  diag.bodyTraceGate = key;
   Bench::bodyEvent(*this,currentTarget,"native_gate",owner.tickCount(),
                       "\"reason\":" + Bench::bodyJson(reason) + ",\"choice_id\":" + std::to_string(fghAlgo.traceChoiceId()) +
                       ",\"primitive\":" + std::to_string(int(fghAlgo.queuedAction())));
@@ -283,19 +294,20 @@ Npc::BodyObservationState Npc::bodyObservationState() const {
   s.defWindow = pose.isDefWindow(now);
   s.parWindow = pose.isDefParWindow(now);
   s.interruptible = true;
+  const bool preferXsoma = pose.usesXsomaSidecars();
   for(const auto& layer:pose.combatLayers(now)) {
     if(layer.sequence==nullptr)
       continue;
     const auto& seq = *layer.sequence;
     if(seq.isAttackAnim() || layer.state==BS_PARADE) {
-      const auto duration=seq.isAttackAnim() ? seq.atkTotalTime(pose.comboLength()) : seq.totalTime();
+      const auto duration=seq.isAttackAnim() ? seq.atkTotalTime(pose.comboLength(),preferXsoma) : seq.totalTime(preferXsoma);
       const auto elapsed=layer.time>=layer.start ? double(layer.time-layer.start) : 0.0;
       if(double(duration)>=elapsed && layer.speed>0)
         s.segmentRemainingMs=std::max(s.segmentRemainingMs,uint64_t(std::ceil((double(duration)-elapsed)/double(layer.speed)))+1);
       }
-    const bool finished = seq.isFinished(layer.time,layer.start,pose.comboLength()) &&
+    const bool finished = seq.isFinished(layer.time,layer.start,pose.comboLength(),preferXsoma) &&
                           seq.next.empty() && seq.animCls!=Animation::Loop;
-    if(layer.state==BS_ITEMINTERACT || (!finished && !seq.canInterrupt(layer.time,layer.start,pose.comboLength())))
+    if(layer.state==BS_ITEMINTERACT || (!finished && !seq.canInterrupt(layer.time,layer.start,pose.comboLength(),preferXsoma)))
       s.interruptible = false;
     }
   // AttackBlock's generic solver draws std::rand() for G2 sword variants. Only inspect the

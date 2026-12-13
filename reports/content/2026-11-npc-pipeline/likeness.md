@@ -1,255 +1,255 @@
-# Похожесть после переноса в 3D: складки и глаза
+# Similarity after transfer to 3D: folds and eyes
 
-Заметка к [конвейеру NPC](../../../docs/npc-pipeline.md), продолжение [переноса формы](shape.md). Проверено на втором лице (`face2`).
+Note to [pipeline NPC](../../../docs/npc-pipeline.md), Continuation [transference](shape.md). Checked on the second person (`face2`).
 
-## Что увидел пользователь
+## What the user saw
 
-2026-11-13, по листу сверки «концепт | наша голова»: после переноса в 3D похожесть заметно теряется. Пропадают черты лица и мимики: носогубные складки, размер зрачков, форма глаз, прищур.
+2026-11-13, the " | concept is our"head: after transferring to 3D, the similarity is noticeably lost. Facial features and facial expressions disappear: nasolabial folds, pupil size, eye shape, squint.
 
-Замеры контура это не ловили: контур лысой головы лежит на концепте в пределах 0,6 мм, а лицо внутри контура — другое.
+Measurements of the contour did not catch this: the outline of the bald head lies on the concept within 0,6 mm, and the face inside the contour is another.
 
-## Что измерено
+## What's measured
 
-| Черта | Концепт | Плотная модель | Наша голова до правки |
+| Damn it | Concept | Dense model | Our head to the end |
 |---|---|---|---|
-| Раскрытие век у радужки | 6,6 и 6,9 мм | глаза полузакрыты, не источник | 5,3 мм по сетке, щель с острыми углами |
-| Диаметр радужки | 10,4 мм | — | 12,4 мм |
-| Носогубная складка | видна | глубже поверхности головы на 2–3 мм | сглажена |
-| Плотная модель над поверхностью головы, среднее по модулю | — | — | 0,50 мм; 95 % точек — до 1,5 мм |
-| То же у носогубной складки | — | — | 0,59 мм; 95 % — до 2,1 мм |
-| Надбровье, межбровные складки, складки у углов рта | видны | есть в геометрии | сглажены |
+| Opening the iris eyelids | 6,6  6,9 mm | eyes are half-closed, not the source | 5,3 mm on the grid, sharp-angled slot |
+| Iris diameter | 10,4 mm | — | 12,4 mm |
+| Nasolabial fold | visible | deeper than the head surface, 2–3 mm | smoothed |
+| Dense model above the surface of the head, module average | — | — | 0,50 mm; 95 % points to 1,5 mm |
+| Same thing with the nasolabial fold | — | — | 0,59 mm; 95 % —  2,1 mm |
+| Eyebrows, eyebrow folds, folds at corners of the mouth | visible | geometry | smoothed |
 
-Размеры — в масштабе кадра концепта (61,5 мм между зрачками). Раскрытие и радужку концепта читает [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py), рельеф — [`head_relief.py`](../../../scripts/content/npc/head_relief.py).
+Dimensions - in the scale of the frame of the concept (61,5 mm between the pupils). The opening and iris of the concept reads [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py), relief — [`head_relief.py`](../../../scripts/content/npc/head_relief.py).
 
-![Плотная модель, голова до правки, голова после переноса рельефа](likeness-face2-clay.jpg)
+![Tight model, head to edit, head after relief transfer](likeness-face2-clay.jpg)
 
-*Слева плотная лысая модель генератора, в середине голова после натяжки, справа она же после переноса рельефа в вершины. Один свет, без цвета.*
+*On the left is a dense bald model of the generator, in the middle of the head after a stretch, on the right it is after transferring the relief to the tops. One light, no color.*
 
-## Причины
+## Causes
 
-**1. Натяжка смотрит только от головы к модели.** `reg_solve.py` просит каждую вершину головы лечь на ближайшую точку модели. Над складкой у́же грани ближайшая точка модели — её берег, поэтому голова перекрывает складку мостом. Замер «вершины на модели, медиана 0,16 мм» при этом честный: вершины действительно лежат на модели. Обратный замер, от точек модели к граням головы, показывает потерю: 0,50 мм в среднем, складки — 2–3 мм.
+**1. The stretch looks only from head to model.** `reg_solve.py` asks each top of the head to lie down at the nearest point of the model. Above the fold is already the edge of the model's nearest point - its shore, so the head covers the fold with a bridge. Measurement of "tops on the model, median 0,16 mm" is honest: the tops really lie on the model. The reverse measurement, from the model points to the faces of the head, shows a loss: 0,50 mm on average, folds - 2–3 mm.
 
-**2. Карта нормалей не знала о модели.** `skin_material.py` делал складки из тёмных линий цвета кожи, до 0,15 мм глубиной. Под бородой цвет кожи закрашен ровным тоном (`beard.py`), поэтому носогубных складок там не было ни в цвете, ни в нормалях. Лист сверки рисовался вообще без рельефа кожи.
+**2. The Normal Map didn't know about the model.** `skin_material.py` made folds of dark skin lines, up to 0,15 mm deep. Under the beard, the skin color is painted with an even tone (`beard.py`), so there were no nasolabial folds there in either color or normal. The sheet of reconciliation was drawn without skin relief at all.
 
-**3. Детектор лица читает почти один и тот же глаз, что бы ни было нарисовано.**
+**3. The face detector reads almost the same eye, no matter what is drawn.**
 
-| Картинка | Раскрытие на самом деле | Читает детектор |
+| Picture | Disclosure is actually | Reading the detector |
 |---|---|---|
-| Концепт | 7,0 мм по картинке | 6,7 и 6,0 мм |
-| Глиняный рендер шаблона | 7,6 мм по сетке | 9,0 мм |
-| Рендер нашей головы | 5,3 мм по сетке | 6,2 мм |
+| Concept | 7,0 mm in picture | 6,7  6,0 mm |
+| A clay rendering of the template | 7,6 mm net | 9,0 mm |
+| Rendering our head | 5,3 mm net | 6,2 mm |
 
-`auto_targets.py` двигал веки на разницу двух чтений, концепта и шаблона: 7,6 − (9,0 − 6,7) = 5,3 мм. Прищур концепта превратился в узкую щель. Замер `face_mm` в `measures.json` той же ошибки не видел: он сравнивал два чтения того же детектора.
+`auto_targets.py` the eyelids moved by the difference of two readings, a concept and a pattern: 7,6 − (9,0 − 6,7) = 5,3 mm. The concept squint turned into a narrow gap.  `face_mm` measurement in `measures.json` didn't see the same error: it compared two readings of the same detector.
 
-**4. Радужка шаблона одного размера для всех.** Карта глаза MPFB перекрашивалась в цвет концепта, а размер не трогался: 12,4 мм против 10,4 мм на концепте. Из-за узкой щели и крупной радужки белок оставался двумя яркими треугольниками по бокам.
+**4. The iris of the same size pattern for everyone.** The MPFB eye map was repainted in the concept color, and the size did not change: 12,4 mm vs. 10,4 mm on the concept. Due to the narrow slit and large iris, the squirrel remained two bright triangles on the sides.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Перенос деталей после натяжки** — обычный шаг в R3DS Wrap и ZWrap: сетку подразделяют, проецируют на скан, а разницу запекают в карту смещения или нормалей. Ловушка та же, что у нас: проекция по ближайшей точке сглаживает узкие складки, поэтому проецируют со стороны скана или по нормали.
-- **Глаза** в таких конвейерах ставят руками или по разметке, а не по детектору лица: его контур века — оценка по модели лица. Размер радужки берут с фотографии.
+- **Transfer of parts after stretching** — A common step in R3DS Wrap and ZWrap: the grid is subdivided, projected onto a scan, and the difference is baked into a offset or normal map. The trap is the same as ours: the projection at the nearest point smooths out narrow folds, so projected from the scan or normal.
+- **Eyes** in such pipelines put hands or on markings, and not on the face detector: its contour of the century - assessment by face model. The size of the iris is taken from the photo.
 
-## Способ
+## Approach
 
-1. **Рельеф модели в вершины** — шаг `relief` сборщика после `solve`, [`head_relief.py`](../../../scripts/content/npc/head_relief.py). Каждая точка лысой модели находит своё место на гранях головы и высоту над ним по нормали грани. Вершины сдвигаются по нормалям так, чтобы грани в среднем приняли эти высоты. Складка между двумя рядами вершин становится настоящей складкой. Проход заменил первую половину `head_outline.py` (грани на модель): тот смотрел от головы к модели.
-2. **Контур концепта после рельефа.** `head_outline.py` получает голову шага `relief` (`--reg`) и двигает её плавно, вместе со складками.
-3. **Остаток рельефа в карту нормалей.** То, что мельче граней, `head_relief.py` пишет в `samples.npz`: места на гранях и высота модели над ними. `skin_material.py --relief` кладёт эти высоты в развёртку и добавляет к высоте карты нормалей. Берётся рельеф шире полумиллиметра (мельче — зерно генератора) и без того, что меняется на сантиметрах. Та же высота идёт бугром в рендер листа сверки (`groom_render.py --height`).
-4. **Веки по самой картинке** — [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py). Верхнее веко читается над белком по обе стороны радужки: верх того, что бледнее и холоднее кожи вокруг глаза. Над радужкой его не прочитать (тёмная радужка сливается с ресницами), там линия — кривая через обе стороны. Нижнее веко — контур детектора, сдвинутый туда, где под радужкой картинка светлеет. `auto_targets.py` берёт высоту середины века с этих линий, а не из разницы двух чтений детектора; у концов цепочки вершин остаётся прежнее правило.
-5. **Радужка по размеру концепта.** `concept_colours.py` стягивает карту глаза к зрачку: диаметр радужки на концепте делится на 12,45 мм — диаметр, который тот же замер даёт на рендере шаблона. Зрачок сохраняет свою долю радужки.
+1. **Relief of the model to the tops** — step `relief` of the assembler after `solve`, [`head_relief.py`](../../../scripts/content/npc/head_relief.py). Each point of the bald model finds its place on the edges of the head and the height above it according to the normal boundary. The peaks move in normal order so that the edges on average take these heights. The fold between the two rows of tops becomes a real fold. The pass replaced the first half of `head_outline.py` (faces on the model): he looked from head to model.
+2. **Contour of the concept after the relief.** `head_outline.py` gets the head of the `relief` (`--reg`) and moves it smoothly, along with the folds.
+3. **Remain of relief in the map of normal.** What is smaller than the edges, `head_relief.py` writes in `samples.npz`: places on the edges and the height of the model above them. `skin_material.py --relief` puts these heights in the sweep and adds to the height of the map normals. Takes relief wider than half a millimeter (smaller - the grain of the generator) and without what changes in centimeters. Same height goes bump in render of reconciliation sheet (`groom_render.py --height`).
+4. **Centuries in the picture** — [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py). The upper eyelid reads above the protein on either side of the iris: the top of what is paler and colder than the skin around the eye. You can’t read it over the iris (dark iris merges with the eyelashes), there is a line – a curve over both sides. The lower eyelid is the detector circuit, shifted to where the picture lights up under the iris. `auto_targets.py` it takes the height of the midcentury from these lines, not the difference between the two readings of the detector; at the end of the chain of tops remains the same rule.
+5. **Iris by concept size.** `concept_colours.py` pulls the eye card to the pupil: the diameter of the iris on the concept is divided by 12,45 mm - the diameter that the same measurement gives on the rendering of the template. The pupil retains its share of the iris.
 
-Не двигаются рельефом: веки и кожа у глаз (у модели глаза полузакрыты), брови слабее остального (на модели это волосы), уши и кожа в 12 мм от них, точки рта, кожа у ворота.
+Do not move the relief: eyelids and skin at the eyes (the model eyes are half-closed), eyebrows are weaker than the rest (on the model it is hair), ears and skin in 12 mm from them, mouth points, skin at the gate.
 
-## Приёмка
+## Acceptance
 
-Глазом пользователя по листу сверки «концепт | модель | наша голова» и по крупным планам глаз и середины лица. Числа — ограждения, не приёмка:
+The user's eye on the reconciliation sheet "concept | model | our head" and close-ups of the eyes and middle of the face. Numbers are fences, not acceptance:
 
-- раскрытие век по сетке против концепта — в пределах 0,5 мм;
-- диаметр радужки на рендере против концепта — в пределах 0,5 мм;
-- плотная модель над гранями головы у носогубной складки — 95 % точек в пределах 1 мм;
-- контур лысой головы против концепта не хуже прежнего (0,62 мм в фасе, 0,47 мм в профиле).
+- opening of the eyelids on the grid against the concept - within 0,5 mm;
+- iris diameter on the render against the concept - within 0,5 mm;
+- dense model above the faces of the head at the nasolabial fold - 95 % of points within 1 mm;
+- the contour of the bald head against the concept is no worse than the previous one (0,62 mm in face, 0,47 mm in profile).
 
-Числа пишет шаг `measures` в `measures.json`: разделы `relief` и `eyes`.
+Numbers write the `measures` step in `measures.json`: `relief` partitions and `eyes`.
 
-## Что сделано (2026-11-13)
+## Work completed (2026-11-13)
 
-- [`head_relief.py`](../../../scripts/content/npc/head_relief.py) — шаг `relief` сборщика между `solve` и `outline`. Три прохода по 1,85 млн точек модели, 7 секунд.
-- [`head_outline.py`](../../../scripts/content/npc/head_outline.py) берёт голову шага `relief` (`--reg`). Его проход «грани на модель» теперь почти ничего не двигает (медиана 0,01 мм): эту работу сделал рельеф.
-- [`skin_material.py`](../../../scripts/content/npc/skin_material.py) `--relief` — рельеф модели в карте нормалей и `skin_height.png` для листа сверки.
-- [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py) — линии век, круг и цвет радужки с картинки; лист проверки `reg/eyes.jpg`.
-- [`auto_targets.py`](../../../scripts/content/npc/auto_targets.py) — высота середины века по линиям концепта.
-- [`concept_colours.py`](../../../scripts/content/npc/concept_colours.py) — радужка в карте глаза по размеру концепта.
-- [`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py) `--height`, `--light portrait` — рельеф кожи бугром и свет концепта в листе сверки.
-- [`head_measures.py`](../../../scripts/content/npc/head_measures.py) — разделы `relief` и `eyes` в `measures.json`. Раскрытие нашей головы берётся с сетки, а не с рендера.
-- Сборщик: 21 шаг.
+- [`head_relief.py`](../../../scripts/content/npc/head_relief.py) — the `relief` step of the assembler between `solve` and `outline`. Three passes over 1,85 million points model, 7 seconds.
+- [`head_outline.py`](../../../scripts/content/npc/head_outline.py) head-step `relief` (`--reg`). His passage of the "face to the model" now moves almost nothing (median 0,01 mm): this work was made by the relief.
+- [`skin_material.py`](../../../scripts/content/npc/skin_material.py) `--relief` — relief of the model in the map of normals and `skin_height.png` for the reconciliation sheet.
+- [`eye_lines.py`](../../../scripts/content/npc/eye_lines.py) — line of eyelids, circle and color of the iris from the picture; checklist `reg/eyes.jpg`.
+- [`auto_targets.py`](../../../scripts/content/npc/auto_targets.py) — mid-century height along the lines of the concept.
+- [`concept_colours.py`](../../../scripts/content/npc/concept_colours.py) — iris in the eye map by the size of the concept.
+- [`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py) `--height`, `--light portrait` — skin relief of a bump and light of a concept in a reconciliation sheet.
+- [`head_measures.py`](../../../scripts/content/npc/head_measures.py) —  `relief` and `eyes` sections in `measures.json`. The opening of our head is taken from the grid, not from the render.
+- Gatherer: 21 step.
 
-![Линии век, прочитанные с лысого концепта](likeness-face2-lids.jpg)
+![The lines of the century, read from the bald concept](likeness-face2-lids.jpg)
 
-*Зелёным — линии век по картинке, красным — контур детектора, синим — круг радужки. По зелёным линиям ставятся веки головы.*
+*Green: eyelid lines in the picture, red: detector circuit, blue: iris circle. The eyelids of the head are placed on the green lines.*
 
-### Два решения по виду
+### Two solutions in appearance
 
-- **Рельеф в карте нормалей — вполовину высоты модели.** Те же морщины уже есть в цвете кожи тёмными линиями: это свет концепта, запечённый в цвет модели. В полную высоту обе записи вместе читались как трещины.
-- **Лист сверки снимается при свете концепта** (`--light portrait`). Ключевой свет поднят с 30° до 45° над горизонтом и стал шире, небо слабее, блик глаза — как в игре (F0 0,02). При прежнем свете брови не затеняли глаза, белки светились, а на тёмной радужке лежала серая пелена неба: карие глаза выходили серыми. Рендеры волос вне сборщика идут с прежним светом.
+- **Relief in the map of normals - half the height of the model.** The same wrinkles are already in the skin color with dark lines: this is the light of the concept, baked in the color of the model. At full height, both records read together like cracks.
+- **The reference sheet is removed in the light of the concept** (`--light portrait`). Keylight lifted from 30° to 45° above the horizon and became wider, the sky fainter, glare of the eye - as in the game (F0 0,02). In the former light, the eyebrows did not obscure the eyes, the squirrels glowed, and on the dark iris lay a gray veil of the sky: brown eyes came out gray. Hair renders outside the collector come with the same light.
 
-## Что получилось
+## What happened
 
-![Концепт, голова до правки, голова после: фас, глаза, середина лица](likeness-face2.jpg)
+![Concept, head to edit, head after: fac, eyes, middle of face](likeness-face2.jpg)
 
-*Слева концепт, в середине голова до правки, справа после. Средняя снята при прежнем свете листа, правая — при свете концепта.*
+*On the left, the concept, in the middle head to edit, on the right after. The middle is removed in the former light of the sheet, the right - in the light of the concept.*
 
-| Мерка | Было | Стало | Концепт |
+| Merca | It was | Stallo | Concept |
 |---|---|---|---|
-| Раскрытие век по сетке, правый и левый глаз | 5,3 и 5,1 мм | 6,5 и 6,5 мм | 7,1 и 6,4 мм по полному виду; 6,6 и 6,9 по лысому |
-| Диаметр радужки на рендере | 12,4 мм | 10,4 и 10,2 мм | 10,5 и 10,3 мм |
-| Цвет радужки на рендере, sRGB | (98, 74, 65) | (55, 41, 31) | (55, 39, 27) |
-| Модель над гранями головы, всё лицо: среднее по модулю / 95 % точек | 0,50 / 1,51 мм | 0,28 / 0,83 мм | — |
-| То же у носогубной складки | 0,59 / 2,09 мм | 0,33 / 0,97 мм | — |
-| То же на надбровье | 0,59 / 1,99 мм | 0,43 / 1,37 мм | — |
-| Контур лысой головы против концепта, фас / профиль | 0,62 / 0,47 мм | 0,63 / 0,46 мм | — |
-| Наклон нормалей кожи в карте игры: 95 % / 99 % текселей головы | 3,1° / 5,6° | 6,1° / 14,1° | — |
-| Шероховатость открытой кожи в карте игры, медиана | 0,52 | 0,57 | — |
-| Точки детектора лица, медиана | 1,6 мм | 1,6 мм | — |
-| Вывернутые треугольники кожи / согнутые больше 60° | 50 / 144 | 62 / 184 | — |
+| Opening the eyelids on the grid, right and left eye | 5,3  5,1 mm | 6,5  6,5 mm | 7,1 and 6,4 mm in full view; 6,6 and 6,9 on bald |
+| Iris diameter on render | 12,4 mm | 10,4  10,2 mm | 10,5  10,3 mm |
+| Iris color on render, sRGB | (98, 74, 65) | (55, 41, 31) | (55, 39, 27) |
+| Model above the faces of the head, all face: Module average / 95 % points | 0,50 / 1,51 mm | 0,28 / 0,83 mm | — |
+| Same thing with the nasolabial fold | 0,59 / 2,09 mm | 0,33 / 0,97 mm | — |
+| Same thing on the eyebrow | 0,59 / 1,99 mm | 0,43 / 1,37 mm | — |
+| Bald head contour vs concept, fac/profile | 0,62 / 0,47 mm | 0,63 / 0,46 mm | — |
+| Skin tilt in the game map: 95 % / 99 % head texels | 3,1° / 5,6° | 6,1° / 14,1° | — |
+| Roughness of open skin in the game map, median | 0,52 | 0,57 | — |
+| Face detector points, median | 1,6 mm | 1,6 mm | — |
+| Skin triangles twisted / bent more 60° | 50 / 144 | 62 / 184 | — |
 
-Цвет радужки сошёлся из-за света листа, а не из-за карты: цвет в карте глаза прежний.
+The color of the iris converged because of the light of the leaf, not because of the map: the color in the eye map is the same.
 
-Вершины сдвинулись на 0,19 мм по медиане, 95 % — до 1,2 мм, самая дальняя — на 3,1 мм у крыла носа. Вывернутых треугольников стало больше на 12, три из них — у угла рта, где модель даёт глубокую ямку.
+The tops moved by 0,19 mm on the median, 95 % - to 1,2 mm, the furthest - to 3,1 mm at the wing of the nose. The twisted triangles became more on 12, three of them at the corner of the mouth, where the model gives a deep hole.
 
-![Лист сверки: концепт, плотная модель, наша голова](likeness-face2-sheet.jpg)
+![The Reconciliation Leaf: Concept, Dense Model, Our Head](likeness-face2-sheet.jpg)
 
-## В игре (2026-11-13)
+## In game (2026-11-13)
 
-Сценарий стенда [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench): лицо героя в фас, три четверти и профиль и крупно глаза, при факеле в башне Ксардаса и на полуденном солнце у рынка, 1920×1080 на Ryzen. Голова стоит на теле оригинала. Чтобы отделить новое от прежнего, тот же сценарий снят с копией контента, где карта нормалей кожи собрана без рельефа модели.
+Scenario test bench [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench): face of the hero in face, three-quarters and profile and large eyes, with a torch in the tower of Xardas and in the midday sun at the market, 1920×1080 on the Ryzen. The head is on the body of the original. To separate the new from the old, the same script is shot with a copy of the content, where the map of normal skin is collected without the relief of the model.
 
-![В игре: без рельефа в карте нормалей, с рельефом, с рельефом и шероховатостью по нему](likeness-face2-ingame.jpg)
+![In the game: without relief in the map of normals, with relief, with relief and roughness on it](likeness-face2-ingame.jpg)
 
-*Сверху при факеле, снизу на солнце. Слева карта нормалей без рельефа модели, в середине с рельефом, справа с рельефом и шероховатостью по нему — так собирает сборщик. Геометрия во всех трёх одна, новая.*
+*Up in the torch, down in the sun. On the left, the map of normals without the relief of the model, in the middle with the relief, on the right with the relief and roughness on it - so the collector collects. The geometry in all three is one, new.*
 
-![Собранная голова в игре: три четверти, профиль и глаза при факеле и на солнце](likeness-face2-ingame-views.jpg)
+![Head collected in the game: three quarters, profile and eyes in the torch and in the sun](likeness-face2-ingame-views.jpg)
 
-*Собранная голова: три четверти, профиль, глаза. В профиль виден срез головы поверх шеи тела; на солнце кожа головы розово-фиолетовая, шея оранжевая. Жёлтая линия в профиле — отладочный луч взгляда стенда.*
+*Head collected: three-quarters, profile, eyes. In profile, a section of the head over the neck of the body is visible; in the sun, the scalp is pink and purple, the neck is orange. Yellow line in profile - debugging beam of the test bench's gaze.*
 
-Оба листа сняты с растяжкой яркости стенда: сценарий до 2026-11-13 не выключал оверлей, и кадры светлее кадра игры. Различия между столбцами и то, что видно на лице, от этого не зависят; яркость и выбитые места — зависят. Кадры игры как есть — в [пересчёте заметки о коже](../2026-11-npc-hair/skin-sun.md#пересчёт-при-настоящей-экспозиции).
+Both sheets are shot with a stretch of the brightness of the test bench: the script before 2026-11-13 did not turn off overlays, and frames are lighter than the game frame. The differences between the columns and what is seen on the face do not depend on it; the brightness and the places cut out depend on. The game's frames as is - in [recounting skin notes](../2026-11-npc-hair/skin-sun.md#recalculation-at-this-exhibition).
 
-| Что видно | Откуда | Что сделано |
+| What do you see | Wherefore | Work completed |
 |---|---|---|
-| Хмурые брови, носогубные складки, надбровье, карие глаза нужного размера: при факеле лицо читается как человек с концепта | рельеф в вершинах, веки и радужка по концепту | — |
-| Резкие белые блики на гребнях морщин лба и щеки | рельеф в карте нормалей: гребень морщины при гладкой коже блестит полосой | Исправлено: морщинистая кожа шероховатее. В шероховатость идёт разброс нормалей полного рельефа модели в пределах 2 мм; медиана по открытой коже 0,52 → 0,57, на складках до +0,22 |
-| На солнце кожа головы розово-фиолетовая и блестит, шея тела оранжевая и матовая | было и без рельефа: оттенок карты не сведён с телом, в карте запечён свет концепта, блик идёт в полную силу | Исправлено следующим шагом: [кожа на солнце](../2026-11-npc-hair/skin-sun.md) |
-| Белое пятно блика на щеке у уха | было и без рельефа: блик в полную силу при скользящем свете | Исправлено там же |
-| Низ головы виден плоскими гранями поверх шеи тела | шея второго лица толще шеи тела; [шаг 6 переноса формы](shape.md#способ) не сделан | не трогалось |
-| Борода редкая, как на листе сверки | правило «борода или щетина» | не трогалось |
+| Burd eyebrows, nasolabial folds, eyebrows, brown eyes of the right size: with a torch, the face is read like a person from the concept | relief in the tops, eyelids and iris on the concept | — |
+| Sharp white glare on the crests of the forehead and cheeks | relief in the map of normals: the crest of wrinkles with smooth skin shines with a strip | Corrected: Wrinkled skin rougher. In roughness is the spread of normals of the full relief of the model within 2 mm; median on open skin 0,52 → 0,57, in folds up to +0,22 |
+| In the sun, the scalp is pink-purple and shiny, the neck of the body is orange and matte | it was without relief: the shade of the map is not reduced to the body, the light of the concept is baked in the map, the glare is in full force | Corrected by the following step: [sun-skin](../2026-11-npc-hair/skin-sun.md) |
+| White spot of glare on the cheek of the ear | and there was no light, and there was no light, and there was no light | Corrected there |
+| The lower head is visible with flat faces on top of the neck of the body | second-person neck thicker than body neck; [step 6 of form transfer](shape.md#approach) done | no touch |
+| Beard is rare, like on a checklist | "beard-rule" | no touch |
 
-## Blender и игра: почему голова выглядит по-разному (2026-11-14)
+## Blender the game: Why the head looks different (2026-11-14)
 
-Пользователь по листу похожести и кадрам игры головы 3a: «достаточно большая разница… Это у нас что-то с движком не то, что он воспроизводит модель не так, как она есть у нас смоделированная?»
+User on the similarity sheet and head shots 3a: "It's a big difference... It's something with the engine that it doesn't reproduce the model the way it is modeled.?"
 
-Движок рисует ту же голову. Лист и кадры игры отличались пятью вещами разом: объективом, светом, картой кожи, масштабом и телом. Чтобы их разделить, голова 3a снята в игре так, как её ставит лист — анфас и в профиль со 120 см, сценарий [`npc-head-sheet.bench`](../../../scripts/bench/npc-head-sheet.bench), окно 3840×2160, — а плитка листа отрисована в Cycles ещё раз, с игровой картой кожи.
+The engine draws the same head. The sheet and frames of the game differed in five things at once: lens, light, skin map, scale and body. To separate them, the head of 3a is filmed in the game as it puts the sheet - face and profile with 120 cm, [`npc-head-sheet.bench`](../../../scripts/bench/npc-head-sheet.bench) script, 3840×2160 window - and the sheet tile is drawn in Cycles once again, with the game map of the skin.
 
-![Голова 3a: плитка листа похожести, та же плитка с картой кожи игры, игра со 120 см при солнце и факеле, игра с 38 и 70 см](likeness-3a-blender-vs-game.jpg)
+![Head 3a: tiles of the similarity sheet, the same tiles with the game's skin map, playing with 120 cm in the sun and torch, playing with 38 and 70 cm](likeness-3a-blender-vs-game.jpg)
 
-*Один масштаб: между зрачками 110 пикселей. Кадры игры как есть.*
+*One scale: between the pupils of 110 pixels. Game footage as is.*
 
-Точки лица детектора на каждой картинке наложены на точки плитки листа сдвигом, поворотом и масштабом; яркости — к яркости щёк, в линейном свете ([`blender_vs_game.py`](tools/blender_vs_game.py)).
+The detector’s face points on each image are superimposed on the sheet tiles points by shift, rotation and scale; brightness - to brightness of cheeks, in linear light ([`blender_vs_game.py`](tools/blender_vs_game.py)).
 
-| Картинка | Точки лица, медиана | Челюсть | Ширина лица к высоте | Глазница к щекам | Борода на подбородке к щекам |
+| Picture | Face points, median | Jaw | Face width to height | Eye socket to cheeks | Beard on the chin to the cheeks |
 |---|---|---|---|---|---|
-| Blender, плитка листа | — | — | 0,94 | 0,31 | 0,30 |
-| Blender, карта кожи игры | 0,3 мм | 0,5 мм | 0,94 | 0,29 | 0,22 |
-| Игра, 120 см, солнце в лицо | 0,8 мм | 2,4 мм | 0,91 | 0,08 | 0,22 |
-| Игра, 120 см, факел | 1,4 мм | 2,8 мм | 0,90 | 0,26 | 0,31 |
-| Игра, 70 см, солнце в лицо | 1,3 мм | 3,7 мм | 0,88 | 0,06 | 0,32 |
-| Игра, 38 см, солнце в лицо | 2,6 мм | 8,3 мм | 0,80 | 0,04 | 0,69 |
+| Blender, sheet-tile | — | — | 0,94 | 0,31 | 0,30 |
+| Blender, play-card | 0,3 mm | 0,5 mm | 0,94 | 0,29 | 0,22 |
+| Game, 120 cm, sun in the face | 0,8 mm | 2,4 mm | 0,91 | 0,08 | 0,22 |
+| Game, 120 cm, torch | 1,4 mm | 2,8 mm | 0,90 | 0,26 | 0,31 |
+| Game, 70 cm, sun in the face | 1,3 mm | 3,7 mm | 0,88 | 0,06 | 0,32 |
+| Game, 38 cm, sun in the face | 2,6 mm | 8,3 mm | 0,80 | 0,04 | 0,69 |
 
-Причины по убыванию:
+Causes of decline:
 
-1. **Объектив.** Камера листа ортографическая, как у концепта. Кадры проверки снимались с 38 см широким объективом игры (по умолчанию 67,5° по вертикали): с такого расстояния челюсть и уши уходят назад, лоб и нос выпирают. Лицо на кадре на 15 % у́же, брови сдвигаются на 6 мм, челюсть на 8 мм. Со 120 см точки лица ложатся на плитку листа с медианой 0,8 мм.
-2. **Свет.** На листе три мягких источника и серое небо: тени заполнены. В игре — одно жёсткое солнце сверху и синее небо, отражённого от земли света нет. Бровь бросает тень на глазницу, и под полуденным солнцем глазница в 4–7 раз темнее, чем на листе; у факела — почти как на листе.
-3. **Карта кожи.** Лист рисует исходную карту — розовее, со светом концепта. Игра получает карту после [шага кожи](../2026-11-npc-hair/skin-sun.md): свет снят, тон подогнан к телу Готики. С игровой картой плитка листа светлее и желтее, на глаз ближе к кадру игры; по оттенку щёк числа этого не показывают — свет игры красит кожу сильнее, чем различались карты ([таблица ниже](#лист-рисует-карту-кожи-игры)). Это изъян листа, а не движка.
-4. **Масштаб для бороды.** Пряди одни и те же. В масштабе листа борода в игре читается так же плотно, как в Cycles: подбородок темнее щёк в те же 3–4,5 раза. На крупном плане с 38 см между прядями видна кожа: подбородок вдвое-втрое светлее. Прядей мало для крупного плана.
-5. **Тело.** На листе шея шаблона MPFB, в игре — тело Готики: другой цвет и грань среза под ухом.
+1. **Objective.** The camera sheet is orthographic, like the concept. The screening footage was shot with a 38 cm wide lens of the game (by default 67,5° vertically): from this distance, the jaw and ears go back, the forehead and nose bulge out. Face on the frame at 15 % already, eyebrows shift to 6 mm, jaw to 8 mm. With 120 cm, the face points lie on the tiles of a sheet with a median 0,8 mm.
+2. **Light.** On the leaf are three soft springs and a gray sky: shadows filled. In the game, there is one hard sun on top and a blue sky, reflected from the earth, there is no light. The eyebrow casts a shadow on the eye socket, and under the midday sun the socket is 4–7 times darker than on the leaf; the torch is almost like a leaf.
+3. **Skin map.** The sheet draws the original map - pinker, with the light of the concept. Game gets card after [step](../2026-11-npc-hair/skin-sun.md): lights removed, tone tuned to Gothic body. With a game card, the sheet tiles are lighter and yellower, an eye closer to the game frame; the number of this does not show by the shade of cheeks - the light of the game colores the skin more than the cards differed ([table](#leaf-draws-games-skin-map)). It's a flaw in the sheet, not the engine.
+4. **Scale for a beard.** The same ones. On the scale of the sheet, the beard in the game reads as tightly as in Cycles: the chin is darker than the cheek in the same 3–4,5 times. On a close-up with 38 cm between strands, skin is visible: the chin is twice or three times lighter. There's not much to close up.
+5. **Body.** On the neck of the MPFB pattern, in the game - Gothic body: a different color and cut face under the ear.
 
-Ещё видно на затылке под хвостом, это две разные вещи:
+You can see it in the back of your head, and it's two different things:
 
-- **Мелкая частая сетка точек при факеле в профиль.** В карте кожи её нет, Cycles с той же картой её не рисует, при солнце на том же месте её нет. Это рисует фильтр мягкой тени лампы: тень на затылке бросают пряди, а поиск заслона читает четыре выборки в 5–12 см от точки и, не найдя их там, считает её освещённой; выборки повёрнуты по шуму пикселя, поэтому «освещено» и «в тени» чередуются сеткой ([разбор](../../render-features/2026-11-14-lamp-stipple/README.md)). Исправлено тем же днём: первый шаг поиска читает и тексели самой точки ([правка](../../render-features/2026-11-14-lamp-stipple/README.md#правка-в-игре)).
-- **Несколько отдельных тёмных точек у линии волос.** Они стоят в игровой карте кожи, в исходной их нет: шаг кожи затемняет кожу под волосами вокруг корней прядей, а у края причёски корни стоят поодиночке — выходит точка тени на каждый корень. Видны в игре при солнце и на листе с игровой картой. Не исправлено.
+- **Small frequent grid of points at torch in profile.** There is no skin in the map, Cycles does not draw it with the same map, and it is not in the same place in the sun. This draws a filter of the soft shadow of the lamp: the shadow on the back of the head is cast by strands, and the search for the screen reads four samples in 5–12 cm from the point and, without finding them there, considers it illuminated; samples are rotated by the noise of the pixel, so "lit" and "in the shadow" alternate with a grid ([analysis](../../render-features/2026-11-14-lamp-stipple/README.md)). Corrected the same day: the first search step reads and texels the point itself ([editing](../../render-features/2026-11-14-lamp-stipple/README.md#editing-in-game)).
+- **Several separate dark dots near the hairline.** They stand in the game map of the skin, in the original they are not: the step of the skin darkens the skin under the hair around the roots of the strands, and at the edge of the hairstyle, the roots stand alone - a point of shadow on each root comes out. Seen in the game in the sun and on the sheet with the game card. Not corrected.
 
-Что из этого изъян и чей:
+What's wrong with that and whose:
 
-- **Съёмка.** Кадры с 38 см годятся судить о коже, но не о похожести: сравнивать с концептом надо кадры со 120 см.
-- **Лист похожести** должен рисовать карту кожи, которую получает игра. Исправлено тем же днём, [ниже](#лист-рисует-карту-кожи-игры).
-- **Свет движка** без заполнения теней — [план графики](../../../docs/graphics-plan.md).
-- **Плотность бороды** для крупного плана и **срез у шеи** уже записаны ниже.
+- **Shooting.** Footage with 38 cm is suitable to judge the skin, but not the similarity: to compare with the concept should be frames with 120 cm.
+- **A similarity sheet** you must draw a map of the skin that the game gets. Corrected the same day, [below](#leaf-draws-games-skin-map).
+- **Light engine** shadowless — [schedule](../../../docs/graphics-plan.md).
+- **Density of beard** for close-up and **neckline**, we have already written below.
 
-Кроме листа, ничего из этого здесь не исправлялось.
+Except for the sheet, none of this has been fixed here.
 
-### Лист рисует карту кожи игры
+### Leaf draws game's skin map
 
-Решение пользователя 2026-11-14: «Да, исправить».
+ 2026-11-14 user "solution: Yes, correct".
 
-Шаг `sheet` рисовал нашу голову с картой до шага кожи. Причина была в шее: у игровой карты край головы уходит в цвет тела Готики, а тело Blender под срезом оставалось в исходном цвете, и на шее выходила ступенька. Теперь шаг кожи пишет ещё одну карту, `skin_sheet.png`, и лист рисует её:
+Step `sheet` drew our head with a map to the pitch of skin. The reason was in the neck: the game card edge of the head goes to the color of the body of Gothic, and the body Blender under the cut remained in the original color, and on the neck came a step. Now the skin step writes another map, `skin_sheet.png`, and the sheet draws it:
 
-- **Голова** — те же тексели, что в `skin_game.png`.
-- **Шея и плечи тела Blender**, которых в игре нет, приведены к цвету тела игры: один множитель по каналам, снятый с кожи шеи и плеч в 12 см под срезом.
-- **В 4 см под срезом** цвет сходится с цветом тела так же, как над срезом: срез не виден ступенькой.
+- **Head** — same texels as in `skin_game.png`.
+- **Neck and shoulders of the body Blender**, which are not in the game, are reduced to the color of the game: one multiplier through the channels, taken from the skin of the neck and shoulders in 12 cm under the cut.
+- **In 4 cm under the cut** color converges with the color of the body as above the cut: the cut is not visible with a step.
 
-Игровые файлы от правки не меняются: после пересборки контент обеих голов совпал с прежним побайтно.
+Game files from editing do not change: after reassembly, the content of both goals coincided with the previous byte.
 
-![Плитки листа до и после правки: голова 3a рядом с кадрами игры со 120 см, второе лицо](likeness-sheet-game-skin.jpg)
+![Tiles of the sheet before and after editing: head 3a next to the footage of the game with 120 cm, second person](likeness-sheet-game-skin.jpg)
 
-*Голова 3a: плитка листа до правки, после правки, игра со 120 см при солнце и при факеле; один масштаб. Нижний ряд — второе лицо до и после.*
+*Head 3a: sheet tile before editing, after editing, playing with 120 cm in the sun and at the torch; scale. The bottom row is the second person before and after.*
 
-![Лист похожести головы 3a с картой кожи игры](likeness-3a-sheet-game-skin.jpg)
+![ 3a head-like sheet with game skin map](likeness-3a-sheet-game-skin.jpg)
 
-*Лист головы 3a после правки. Столбцы: концепт, модель генератора, наша голова в Cycles.*
+* 3a head leaf after editing. Columns: concept, model generator, our head in the Cycles.*
 
-Что лист теперь показывает до игры:
+What the sheet now shows before the game:
 
-- свет концепта снят с карты: в карте 3a лоб светлее щёк в 1,14 раза, а не в 1,5;
-- голова светлее и желтее, шея того же тона;
-- тень под волосами у линии волос, на висках и затылке;
-- отдельные точки тени на затылке, см. выше.
+- light of the concept removed from the map: in the map 3a pellet 1,14 time-and-time 1,5;
+- head is lighter and yellower, neck of the same tone;
+- shadow under the hair at the hairline, on the temples and back of the head;
+- individual points of shadow on the back of the head, see above.
 
-Числа на голове 3a, анфас ([`blender_vs_game.py`](tools/blender_vs_game.py)):
+Numbers on head 3a, full face ([`blender_vs_game.py`](tools/blender_vs_game.py)):
 
-| Картинка | Щёки: зелёный к красному | Щёки: синий к красному | Борода на подбородке к щекам |
+| Picture | Cheeks: green to red | Cheeks: blue to red | Beard on the chin to the cheeks |
 |---|---|---|---|
-| Лист до правки | 0,43 | 0,26 | 0,30 |
-| Лист после правки | 0,47 | 0,23 | 0,24 |
-| Игра, 120 см, солнце в лицо | 0,40 | 0,20 | 0,22 |
-| Игра, 120 см, факел | 0,46 | 0,26 | 0,31 |
+| Leaf to edit | 0,43 | 0,26 | 0,30 |
+| Post-edited sheet | 0,47 | 0,23 | 0,24 |
+| Game, 120 cm, sun in the face | 0,40 | 0,20 | 0,22 |
+| Game, 120 cm, torch | 0,46 | 0,26 | 0,31 |
 
-По оттенку щёк лист не стал ближе к кадрам игры: солнце и факел красят кожу сильнее, чем различались карты. Правка даёт другое: лист и игра рисуют одни тексели, и разницу между ними теперь дают только свет, объектив, блик и тело.
+The shade of the cheeks of the sheet did not become closer to the frames of the game: the sun and the torch color the skin more than the cards differed. The edit gives another: the sheet and the game draw the same texels, and the difference between them now give only light, lens, glare and body.
 
-Точки лица на плитке от правки не сдвинулись: 0,3 мм по медиане против прежней плитки — шум детектора. Мерка «точки лица от концепта»: у 3a 2,3 → 2,2 мм, у второго лица 1,6 → 1,6 мм; у второго лица группа челюсти 3,3 → 4,4 мм — детектор иначе ставит контур челюсти на посветлевшей шее.
+Facial points on the tile from the editing did not move: 0,3 mm on the median against the former tile - detector noise. Measurement of "facial point from the concept": 3a 2,3 → 2,2 mm, the second person 1,6 → 1,6 mm; in the second person, the group of the jaw 3,3 → 4,4 mm – the detector otherwise puts the contour of the jaw on the brightened neck.
 
-Чего лист по-прежнему не берёт из игры:
+What the list still does not take from the game:
 
-- **блик** — в Blender шероховатость кожи одна, 0,6, а не карта шероховатости игры;
-- **свет и объектив** — три мягких источника и камера без перспективы;
-- **тело** — шаблон MPFB вместо тела Готики, без среза.
+- **glare** —  Blender Skin roughness is one, 0,6, not a roughness map of the game;
+- **light** — three soft springs and a camera with no perspective;
+- **body** —  MPFB template instead of Gothic body, without cut.
 
-Первый замер множителя для тела брал кожу в 3 см под срезом. На втором лице там оказалось несколько тёмных текселей тени модели, и тело вышло пересвеченным вчетверо; на 3a это было незаметно. Замер переведён на всю шею и плечи.
+The first measurement of the multiplier for the body took the skin in 3 cm under the cut. On the second face, there were some dark shades of the model, and the body came out overlit four times; it was unnoticed on 3a. Measurement is transferred to the entire neck and shoulders.
 
-## Что осталось
+## Remaining work
 
-- **Кожа головы на солнце** исправлена отдельным шагом — [разбор и кадры](../2026-11-npc-hair/skin-sun.md). Осталось от света движка: под солнцем сверху-сзади лицо в синей тени. Тёмные пятна на лице в тени рисовала [ошибка SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), исправлена 2026-11-13.
-- **Срез головы у шеи** виден гранями: шея — шаг 6 [переноса формы](shape.md#способ).
-- **Борода и усы реже концепта, губы видны.** Это правило «борода или щетина» и плотность прядей, см. [шаги 4 и 5](shape.md#шаги-4-и-5-волосы-и-борода-слоем-между-головой-и-полной-моделью-2026-11-13). Для похожести это теперь самое заметное отличие.
-- **Голова героя 3a пересобрана** с этими шагами 2026-11-14: [кадры и мерки](../2026-11-npc-hair/skin-sun.md#голова-героя-3a-с-принятой-кожей).
-- **Белые точки в щели губ** на листе сверки — зубы видны между губами. Было и до правки.
-- **Белок в игре.** Тень век на глазном яблоке — задача [шейдера глаза](../2026-11-hero-head/eye-shader.md); лист сверки получил её светом.
-- **Верхнее веко над радужкой — оценка.** Край века там не виден, линия идёт по кривой через белок по бокам; точность около полумиллиметра. Проверено на одном лице: карие глаза, светлая кожа. Когда радужка не темнее века или белок не отличить от кожи, остаётся контур детектора.
-- **Углы глаз.** У концепта наружный угол прикрыт складкой века, у нас виден белок до самого угла. Концы цепочек век ставятся по прежнему правилу.
-- **Цвет кожи размыт против концепта**, шрам на щеке пришёл только рельефом. Цвет берётся с вершин полной модели, под бородой закрашен.
-- **Рельеф под волосами и на бровях** в карту не идёт: на модели там волосы.
+- **Skin of the head in the sun** rectified in a single step — [analysis and staffing](../2026-11-npc-hair/skin-sun.md). Remained from the light of the engine: under the sun from above and behind the face in blue shadow. Dark spots on face in shadows painted by [mistake SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), corrected 2026-11-13.
+- **Head slice at the neck** the neck is the step 6 [transference](shape.md#approach).
+- **Beard and mustache less than the concept, lips visible.** This rule is "beard or bristles" and the density of strands, see. [steps 4 and 5](shape.md#4-and-5-steps-hair-and-beard-layer-between-head-and-full-model-2026-11-13). For similarities, this is now the most noticeable difference.
+- ** 3a hero's head reassembled** step-by-step 2026-11-14: [frames and measures](../2026-11-npc-hair/skin-sun.md#head-of-3a-hero-with-accepted-skin).
+- **White dots in the lip slit** on the checklist - teeth are visible between the lips. It was before the edit.
+- **Squirrel in play.** Shadow of the eyelids on the eyeball - a task [eyeshader](../2026-11-hero-head/eye-shader.md); the checklist got it light.
+- **Upper eyelid over iris - assessment.** The edge of the century is not visible there, the line goes along a curve through the squirrel on the sides; half-millimeter. Checked on one face: brown eyes, light skin. When the iris is not darker than the eyelid or the protein cannot be distinguished from the skin, the detector circuit remains.
+- **Eye angles.** The concept has the outer corner covered by the fold of the century, we see the squirrel to the very corner. The ends of the chains of the eyelids are put according to the previous rule.
+- **Skin color blurred against concept**, the scar on the cheek came only in relief. Color is taken from the tops of the full model, under the beard painted.
+- **Relief under the hair and on the eyebrows** it doesn't go to the map: there's hair on the model.
 
-## Журнал
+## Log
 
-- 2026-11-13 — сценарий `npc-head-look` выключает оверлей стенда: до этого кадры проверки были растянуты по яркости. Лицо переснято кадром игры, числа — в [заметке о коже](../2026-11-npc-hair/skin-sun.md#пересчёт-при-настоящей-экспозиции).
-- 2026-11-13 — пользователь заметил потерю похожести: складки, глаза. Разбор причин, шаг `relief`, веки и радужка по концепту, рельеф в карте нормалей, свет концепта в листе сверки. Второе лицо пересобрано; в игре не проверено.
-- 2026-11-13 — [кожа на солнце](../2026-11-npc-hair/skin-sun.md) по решению пользователя: оттенок головы сведён с телом, свет концепта снят с карты цвета, блик слабее; сценарий снимает и солнце в лицо.
-- 2026-11-13 — проверка в игре по решению пользователя: сценарий `npc-head-look`, кадры при факеле и на солнце, контроль без рельефа в карте нормалей. Рельеф давал резкие блики на морщинах — шероховатость теперь растёт с рельефом. Тон кожи на солнце, блик щеки и срез у шеи были и без рельефа.
-- 2026-11-14 — вопрос пользователя, почему голова в игре не похожа на лист: движок рисует ту же голову (со 120 см точки лица в 0,8 мм от плитки листа); разницу дают объектив крупного плана, жёсткий свет без заполнения, исходная карта кожи на листе, масштаб для бороды и тело. Сценарий `npc-head-sheet.bench`.
-- 2026-11-14 — лист похожести рисует карту кожи игры (решение пользователя): `skin_sheet.png` шага кожи, шея и плечи Blender в цвете тела игры. Обе головы пересобраны, игровые файлы совпали побайтно. Сетка точек при факеле — от движка, в карте только отдельные точки у линии волос.
-- 2026-11-14 — сетка точек при факеле разобрана (пользователь: «да, давай разберем»): её рисует поиск заслона в мягкой тени лампы, [разбор](../../render-features/2026-11-14-lamp-stipple/README.md). Правка в игре не сделана.
-- 2026-11-14 — сетка точек при факеле исправлена (пользователь: «мы можем исправить?»): поиск заслона в тени лампы читает и саму точку, [правка](../../render-features/2026-11-14-lamp-stipple/README.md#правка-в-игре). Затылок в башне совпадает с эталоном.
+- 2026-11-13 —  `npc-head-look` script turns off the overlay of the test bench: before that, the frames of the check were stretched in brightness. Face reshot by frame of the game, numbers - in [skin-note](../2026-11-npc-hair/skin-sun.md#recalculation-at-this-exhibition).
+- 2026-11-13 — user notices loss of similarity: folds, eyes. Analysis of the reasons, step `relief`, eyelids and iris on the concept, relief in the map of normals, light of the concept in the reconciliation sheet. The second person reassembled; play-out.
+- 2026-11-13 — [sun-skin](../2026-11-npc-hair/skin-sun.md) by the user's decision: the shade of the head is reduced to the body, the light of the concept is removed from the color map, the glare is weaker; the script also takes the sun to the face.
+- 2026-11-13 — check in the game by the user's decision: `npc-head-look` script, shots at the torch and in the sun, control without relief in the map of normals. The relief gave sharp glare on the wrinkles - roughness now grows with the relief. Skin tone in the sun, glare of the cheeks and a cut at the neck were without relief.
+- 2026-11-14 — user question why the head in the game does not look like a sheet: the engine draws the same head (with 120 cm face points in 0,8 mm from the sheet tile); the difference is given by a close-up lens, hard light without filling, the original map of the skin on the sheet, the scale for the beard and the body. Scenario `npc-head-sheet.bench`.
+- 2026-11-14 — the similarity sheet draws a game skin map (user decision): `skin_sheet.png` step skin, neck and shoulders Blender in the game's body color. Both heads reassembled, game files matched bytely. Grid of points at torch - from the engine, in the map only individual points at the hairline.
+- 2026-11-14 — grid of points at the torch is disassembled (user: "Yes, let's take it apart"): it draws the search for a barrier in the soft shadow of the lamp, [analysis](../../render-features/2026-11-14-lamp-stipple/README.md). No edits to the game made.
+- 2026-11-14 — grid of points at torch corrected (user: "Can we fix?"): search for a shield in the lamp shadow reads the point itself, [editing](../../render-features/2026-11-14-lamp-stipple/README.md#editing-in-game). The back of the head in the tower matches the standard.

@@ -1,96 +1,96 @@
-# Концепция: мебель дома
+# Concept: Furniture at home
 
-Ассет `city-furniture`, [лист замысла](intent.md), список сохранения принят пользователем 2026-11-02 («Принято»). Свои модели в Blender по концептам `image_gen` и по обмеру оригинала. Меш оригинала — подложка для габарита, узлов `ZS_POS*` и посадки.
+ `city-furniture`, [plan-sheet](intent.md), save list accepted by 2026-11-02 ("user Accepted"). Models in Blender according to `image_gen` concepts and the original measurement. Original Mesh – substrate for size, `ZS_POS*` nodes and landing.
 
-## Общее для набора
+## Common to recruitment
 
-Одно дерево в двух отделках, одно железо, одна ткань, одна кожа на все 13 предметов. Это тот же быт, что у уже сделанных лавки, крестьянского стола, сундука и буфета рынка: дерево и железо выводятся из них, а не берутся заново.
+One tree in two finishes, one iron, one fabric, one leather on all 13 items. It is the same as the existing shops, the peasant table, the chest and the buffet of the market: wood and iron are removed from them, and not taken anew.
 
-- **Дерево, простая отделка** — табурет, простая кровать, простой буфет, стол, лавка, пюпитр.
-  - Сосна и ель, пиленые и тёсаные доски, грубо строганые, без лака.
-  - Тёмно-бурое: темнее пола, теплее бута.
-  - Кромки скруглены руками, на сиденьях и столешницах стёрто до светлого.
-  - Средние оригинала: `OBJ_CITY_TABLEPEASANT_01` `#39312A`, `OBJ_CITY_TABLENORMAL_01` `#382615`.
-- **Дерево, богатая отделка** — табурет знати, кровати знати и мастера, богатый буфет, комод, богатый стол, кресло.
-  - Дуб, тёсаный и резной, промасленный: тёплый ровный тон без глянца.
-  - Резьба неглубокая, «верёвка», жгуты, розетки.
-  - Средние оригинала: `OBJ_CITY_TABLERICH_01` `#54392A`, шкафы `OBJ_CITY_CUPBOARDPOORICH_01` `#3C3128`.
-- **Железо** — кованые полосы на гвоздях, петли с завитком, ручки-скобы, накладки замков. Почти чёрное, матовое, ржавчина только у гвоздей.
-- **Ткань.**
-  - Бедная — грубое оливково-бурое полотно с заплатами, `#544529`; тюфяк набит соломой и лежит неровно.
-  - Богатая — светлое льняное полотно `#6A5A47` с тканой зелёной каймой.
-  - Полог балдахина — светлое полотно с провисом.
-- **Кожа кресла** — красно-бурая `#592D1B`, натянута без простёжки, стёрта на подлокотниках. Латунные бляхи со львом потемнели и блестят только на выступах.
+- **Wood, simple finish** — stool, simple bed, simple buffet, table, shop, music store.
+  - Pine and spruce, sawn and hewn boards, roughly cut, without lacquer.
+  - Dark brown: darker floor, warmer butt.
+  - The edges are rounded with hands, on the seats and countertops erased to light.
+  - Medium originals: `OBJ_CITY_TABLEPEASANT_01` `#39312A`, `OBJ_CITY_TABLENORMAL_01` `#382615`.
+- **Wood, rich finishes** — stool of the nobility, beds of the nobility and master, a rich buffet, a dresser, a rich table, a chair.
+  - Oak, hewn and carved, oiled: a warm, even tone without gloss.
+  - Carving shallow, "rope", harnesses, sockets.
+  - Medium originals: `OBJ_CITY_TABLERICH_01` `#54392A`, cabinets `OBJ_CITY_CUPBOARDPOORICH_01` `#3C3128`.
+- **Iron** — forged stripes on nails, loops with a curl, brace handles, lock linings. Almost black, matte, rust only on nails.
+- **Fabric.**
+  - Poor - a rough olive-brown canvas with patches, `#544529`; sack-straw.
+  - Rich - light linen canvas `#6A5A47` with a woven green border.
+  - Canopy of the canopy - a light canvas with sagging.
+- **Skin of chair** — red-brown `#592D1B`, stretched without a sniff, erased on the armrests. Brass plaques with a lion have darkened and shine only on the ledges.
 
-## Карточки предметов
+## Item cards
 
-Формы — по чтению каждого оригинала вблизи ([лист замысла](intent.md), «Главная деталь»). «Улучшить» не добавляет частей, которых нет у оригинала.
+Forms: Read each original up close ([plan-sheet](intent.md), "Major Detail"). "Improving" does not add parts that the original does not have.
 
-**Табурет (`CHAIR_NW_NORMAL_01`).** Сиденье в любой комнате, 104 копии.
-- Сохранить: восьмигранное сиденье ⌀ 0,62 м из досок, окованное по кромке железной полосой на заклёпках; три квадратные ноги враспор; высота 0,5 м.
-- Улучшить: ноги вставлены в сиденье на клиньях; доски сиденья с щелью; полоса и заклёпки объёмом; сиденье стёрто к середине.
+**stool (`CHAIR_NW_NORMAL_01`).** Seat in any room, 104 copies.
+- Save: octagonal seat 0,62 m from the boards, bound on the edge by an iron strip on rivets; three-square legs; height 0,5 m.
+- Improve: feet inserted into the seat on wedges; slot-board; stripe and rivet; seat worn down to the middle.
 
-**Табурет знати (`CHAIR_NW_EDEL_01`).**
-- Сохранить: то же окованное сиденье с гранёным верхом; квадратная стойка; крестовина из четырёх плоских лап; стыки в железных скобах; высота 0,57 м.
-- Улучшить: фаски на стойке и лапах, скобы объёмом. Без подушки и без точёных частей.
+**The nobility's stool (`CHAIR_NW_EDEL_01`).**
+- Save: same fettered seat with faceted top; square-stack; cross-leg; joint iron-staple; height 0,57 m.
+- Improve: chamfers on the rack and paws, braces in volume. No pillows and no sharpened parts.
 
-**Кресло (`THRONE_NW_CITY_01`).** У камина в домах верхнего квартала и в таверне.
-- Сохранить:
-  - блочное «ушастое» кресло, целиком в красно-бурой коже, без видимого дерева;
-  - два валика-завитка наверху спинки, загнутые назад;
-  - подлокотники-валики, юбка до пола;
-  - латунные бляхи с головой льва на торцах подлокотников.
-- Улучшить: мягкая форма вместо граней; кожа натянута, складки у швов, стёрта на подлокотниках; шов-кант по рёбрам. Без простёжки и рядов гвоздей.
+**Chair (`THRONE_NW_CITY_01`).** Fireplace in the houses of the upper quarter and in the tavern.
+- Save:
+  - blocky "eared" chair, entirely in red-brown skin, without visible wood;
+  - two curls on top of the back, bent backwards;
+  - roller-arms, skirt to the floor;
+  - brass plaques with a lion's head on the ends of the armrests.
+- Improve: soft shape instead of facets; skin stretched, folds at the seams, erased on the armrests; rib-shoe. No stubble or rows of nails.
 
-**Простая кровать (`BEDHIGH_NW_NORMAL_01`).**
-- Сохранить: короб 2,7 × 1,2 м, толстые полукруглые щиты одной высоты 0,98 м в голове и ногах, оливковый тюфяк с заплатами.
-- Улучшить: щиты из досок, сбитых планкой; тюфяк мягкий, неровный, из шва торчит солома. Без железа и без одеяла.
+**Simple bed (`BEDHIGH_NW_NORMAL_01`).**
+- Save: box 2,7 × 1,2 m, thick semicircular shields of the same height 0,98 m in the head and legs, olive mattress with patches.
+- Improve: boards made of boards shot down by a bar; the slack is soft, uneven, straw sticks out of the seam. No iron and no blankets.
 
-**Кровать знати (`BEDHIGH_NW_EDEL_01`).**
-- Сохранить: четыре квадратные стойки с пирамидальными навершиями чуть выше сплошных дощатых щитов, царги, светлое полотно с зелёной каймой у концов.
-- Улучшить: фаски на стойках, щиты из досок в рамке, полотно мягкое, кайма тканая.
+**Bed of the nobility (`BEDHIGH_NW_EDEL_01`).**
+- Save: four square racks with pyramidal tops just above solid boardboards, tsargas, a light canvas with a green border at the ends.
+- Improve: chamfers on the racks, boards in the frame, soft canvas, woven border.
 
-**Кровать мастера (`BEDHIGH_NW_MASTER_01`).**
-- Сохранить: стойки с навершиями в ногах, арочное изголовье, над ним короб полога до 2,15 м в светлой ткани, занавеси подвязаны у передних углов короба.
-- Улучшить: ткань провисает на коробе, занавеси в складках, подвязки шнуром.
+**Master's bed (`BEDHIGH_NW_MASTER_01`).**
+- Save: struts with tops in the legs, arched headboard, above it canopy box up to 2,15 m in light fabric, curtains are tied at the front corners of the box.
+- Improve: fabric sags on the box, curtains in folds, garters with a cord.
 
-**Простой буфет (`NW_CITY_CUPBOARD_POOR_01`).**
-- Сохранить: 1,80 × 2,47 × 0,85 м, прямоугольный; нижний ярус глубже верхнего, уступ, плоский верх с карнизом; по две дощатые дверцы в ярусе с маленькими ручками; ножки-бруски.
-- Улучшить: доски дверец на шпонках, петли маленькие кованые.
+**Simple buffet (`NW_CITY_CUPBOARD_POOR_01`).**
+- Save: 1,80 × 2,47 × 0,85 m, rectangular; lower tier deeper than the upper, ledge, flat top with cornice; two board doors in a tier with small handles; leg-legs.
+- Improve: boards doors on veneers, loops small wrought.
 
-**Богатый буфет (`NW_CITY_CUPBOARD_RICH_01`).**
-- Сохранить:
-  - двухъярусный, многогранный в плане: передние углы скошены у обоих ярусов, нижний глубже;
-  - дощатые дверцы с длинными железными полосами-петлями, у нижних арочный верх;
-  - резные боковины, низкий резной полукруглый гребень;
-  - цоколь на шарах.
-- Улучшить: резьба объёмом, неглубокая; полосы-петли с завитком на конце.
+**Rich buffet (`NW_CITY_CUPBOARD_RICH_01`).**
+- Save:
+  - two-tiered, multifaceted in plan: the front corners are beveled at both tiers, the lower one is deeper;
+  - boardwalk doors with long iron stripes-hinges, the lower arched top;
+  - carved sidewalls, low carved semicircular comb;
+  - ball-base.
+- Improve: Volume thread, shallow; squirt-loop.
 
-**Комод (`NW_CITY_CUPBOARD_RICH_02`).**
-- Сохранить: 1,80 × 1,25 × 0,90 м, многогранный, две арочные дощатые дверцы с полосами-петлями, резные скосы, выступающая столешница, цоколь на шарах.
-- Улучшить: как у богатого буфета.
+**Komodo (`NW_CITY_CUPBOARD_RICH_02`).**
+- Save: 1,80 × 1,25 × 0,90 m, multifaceted, two arched board doors with stripes-hinges, carved bevels, protruding countertop, cap on balls.
+- Improve: Like a rich buffet.
 
-**Пюпитр (`BOOK_NW_CITY_CUPBOARD_01`).**
-- Сохранить: широкий шкафчик 1,25 × 0,81 × 1,57 м на резном цоколе, две дощатые дверцы с полосами-петлями и ручками-кольцами, верх скошен во всю ширину, раскрытая книга.
-- Улучшить: бортик внизу скоса, книга с толщиной и переплётом.
+**PEPEPERT (`BOOK_NW_CITY_CUPBOARD_01`).**
+- Save: wide locker 1,25 × 0,81 × 1,57 m on a carved cap, two boardwalk doors with stripes-hinges and handles-rings, top beveled in full width, book open.
+- Improve: the side at the bottom of the bevel, a book with thickness and binding.
 
-**Стол (`NW_CITY_TABLE_NORMAL_01`).**
-- Сохранить: столешница 2,0 × 1,2 м на высоте 0,9 м, квадратные ноги, царга, кромка окована железной полосой на заклёпках, угольники на верху ног.
-- Улучшить: доски столешницы разной ширины с щелями; пятна, царапины, ожог от свечи.
+**Tablet (`NW_CITY_TABLE_NORMAL_01`).**
+- Save: countertop 2,0 × 1,2 m at a height of 0,9 m, square legs, tsarga, edge is shackled with an iron strip on rivets, coals on top of legs.
+- Improve: table tops of different widths with slits; stains, scratches, candle burn.
 
-**Богатый стол (`NW_CITY_TABLE_RICH_02`).**
-- Сохранить: та же форма на прямых квадратных ногах, светлее, резная кромка, тёмная рамка по краю верха.
-- Улучшить: резьба кромки объёмом.
+**Rich table (`NW_CITY_TABLE_RICH_02`).**
+- Save: same shape on straight square legs, lighter, carved edge, dark frame at the edge of the top.
+- Improve: edge carving by volume.
 
-**Лавка (`BENCH_NW_CITY_02`).** Во дворах и на улицах, моб на четверых.
-- Сохранить: толстая тёмная доска 2,0 м со скошенными кромками на двух трапециевидных тумбах из тёсаного камня, высота 0,5 м.
-- Улучшить: доска с трещинами по торцам, тумбы из блоков с швами, мох у земли.
+**Shop (`BENCH_NW_CITY_02`).** In the yards and on the streets, mob for four.
+- Save: thick dark board 2,0 m with bevelled edges on two trapezoidal hewn stone tubes, height 0,5 m.
+- Improve: board with cracks on the ends, studs of blocks with seams, moss near the ground.
 
-## Чего избегать
+## What to avoid
 
-- Позолота, лак, глянец, мебель «из музея».
-- Новенькая чистота, одинаковые ровные доски.
-- Резьба крупнее и богаче оригинала, особенно на бедной мебели.
-- Светлая обводка кромок.
-- Мебель IKEA или кукольная: тонкие ножки, ровный цвет.
-- Фэнтези: черепа, руны, шипы.
+- Gold, lacquer, gloss, furniture from "the museum".
+- New cleanliness, the same level boards.
+- Carvings are larger and richer than the original, especially on poor furniture.
+- Light edges.
+- Furniture IKEA or doll: thin legs, even color.
+- Fantasy: skulls, runes, thorns.

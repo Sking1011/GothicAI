@@ -1,40 +1,40 @@
-# Почему второй запуск в заявке медленнее: нагрев видеокарты Ryzen
+# Why the second run in the application is slower: heating the video card Ryzen
 
-Дата: 20 ноября 2026. Ryzen 3950X + RTX 3080 10 ГБ, драйвер 615.71, Vulkan, 2560×1440, `scripts/perf.sh` в оконных заявках `gq quiet`.
+Date: 20 November 2026. Ryzen 3950X + RTX 3080 10 GB, driver 615.71, Vulkan, 2560×1440, `scripts/perf.sh` in window applications `gq quiet`.
 
-## Вопрос
+## Question
 
-В [#1652](https://github.com/kaifaty/GothicAI/pull/1652) одни и те же два бинарника сняли в двух заявках, в прямом и обратном порядке. У обоих второй запуск в заявке медленнее первого на всех пяти видах `perf-trees.bench`: по кадру GPU +0,26…+0,83 мс ([разбор](../../engine/2026-11-16-modern-trees/tree-optimization.md#порядок-запусков-в-заявке)). Это больше ориентира по шуму 0,1–0,2 мс. Нужно было найти причину и сделать сравнение вариантов на стенде устойчивым к порядку.
+ [#1652](https://github.com/kaifaty/GothicAI/pull/1652) has the same two binary options in two applications, in direct and reverse order. Both have a second launch slower than the first on all five `perf-trees.bench` types: on the frame GPU +0,26…+0,83 ms ([analysis](../../engine/2026-11-16-modern-trees/tree-optimization.md#launch-order-in-the-application)). This is more of a 0,1–0,2 ms. It was necessary to find the reason and make the comparison of options in the test environment resistant to order.
 
-## Итог
+## Outcome
 
-- **Причина — нагрев видеокарты, а не место в заявке.** Время GPU растёт с тем, сколько минут карта уже под нагрузкой: за 3–5 мин игры выходит на плато, а за 16–30 мин простоя возвращается к холодному уровню. Почти все проходы дорожают на одну и ту же долю. Это признак сниженной частоты всей карты (GPU Boost снижает её с ростом температуры), а не изменения в каком-то проходе.
-- **Решающий случай** — две заявки 20 ноября, 01:25 и 01:30, с разрывом 2 с. Первый запуск второй заявки уже «медленный», а её последний запуск на 8 % медленнее холодного по проходу TAA. Если бы дело было в заявке, первый запуск второй заявки был бы быстрым.
-- **Журнал частот подтвердил это прямо** ([раздел 4](#4-проверка-журналом-частот)). В тяжёлой сцене карта за 80 с доходит до 82 °C. Дальше драйвер держит около 87 °C и снижает частоту SM с 1832 до 1600–1700 МГц, причина `0x20` — SW Thermal Slowdown.
-- **Способ выбрал пользователь:** стенд пишет журнал `nvidia-smi` в каждый запуск и перед первым замером прогревает карту игрой, пока температура не встанет, но не дольше 5 мин. Прогрев убирает главный скачок, около −6 % частоты. Остаётся сползание около 1,4 % частоты за запуск. Описание — [`docs/performance.md`](../../../docs/performance.md#нагрев-видеокарты-и-прогрев).
+- **The reason is the heating of the video card, not the place in the application.**  GPU time increases with how many minutes the card is already under load: for 3–5 minutes the game goes to the plateau, and for 16–30 min downtime returns to the cold level. Almost all the passages go up by the same share. This is a sign of a reduced frequency of the entire map (GPU Boost reduces it with increasing temperature), not a change in some pass.
+- **The decisive case** — two 20 November applications, 01:25 and 01:30, with a gap in 2 s The first launch of the second application is already "slow", and its last launch is 8 % slower than the cold one along the aisle TAA. If it were a question of the application, the first launch of the second application would be fast.
+- **The frequency log confirmed it directly** ([section 4](#4-frequency-log-check)). In a heavy scene, the card for 80 C comes to 82 °C. Further, the driver holds about 87 °C and reduces the frequency of SM from 1832 to 1600–1700 MHz, the reason for the change is the following `0x20` — SW Thermal Slowdown.
+- **The method chosen by the user:** the test bench writes `nvidia-smi` magazine at each run and before the first measurement warms up the map with a game until the temperature rises, but not longer than 5 min. Warming removes the main jump, about −6 % frequency. Sliding is about 1,4 % frequency per launch. Description — [`docs/performance.md`](../../../docs/performance.md#video-card-heating-and-warming).
 
-## 1. Термометр: проходы, цена которых зависит только от разрешения
+## 1. Thermometer: Passes whose price depends only on the permission
 
-Внутри одного 8-секундного вида время GPU не растёт: половины вида расходятся меньше чем на 0,1 мс, кроме прохода героя, где камера движется. Сравнивать разные виды одного запуска нельзя: у них разная нагрузка. Поэтому термометром служат проходы с почти постоянной ценой на всех видах: `TAA` (0,152–0,178 мс) и `SSAO-blur`. Ниже — среднее `TAA` по видам 1, 2 и 4 каждого запуска (вид 3 в двух запусках даёт выбросы). Сырые CSV: `/mnt/shared/gothic-ai/{tree-cost,tree-cost-batch3,tree-cost-step3,tree-cost-drift,tree-bough-off-cost,tree-bough-forest-cost}/runs/` на Ryzen.
+Within a single 8-second view, the GPU time does not grow: half of the species diverge by less than 0,1 ms, except for the hero's passage where the camera moves. You can’t compare different types of one launch: they have different loads. Therefore, the thermometer is a passage with almost constant price on all types: `TAA` (0,152–0,178 ms) and `SSAO-blur`. Below is the `TAA` average for 1, 2 and 4 types of each launch (the 3 type in two launches gives emissions). Raw CSV: `/mnt/shared/gothic-ai/{tree-cost,tree-cost-batch3,tree-cost-step3,tree-cost-drift,tree-bough-off-cost,tree-bough-forest-cost}/runs/` on Ryzen.
 
-| Заявка | Перед ней без оконных замеров | `TAA` по местам в заявке, мс (к первому) |
+| Application | In front of her, no window measurements | `TAA` in the application, MS to the (first place) |
 |---|---|---|
-| 19.11 10:24, пять вариантов | 86 мин | 0,1587 → 0,1676 (+5,6 %) → рынок → 0,1719 (+8,3 %) → 0,1718 (+8,3 %) |
-| 19.11 22:24, шаг 3 (виды 2 и 4) | 44 мин | 0,1599 → 0,1665 (+4,1 %) → 0,1701 (+6,4 %) |
-| 19.11 23:02, P1 → P2 → P3 | 30 мин | 0,1596 → 0,1676 (+5,0 %) → 0,1702 (+6,7 %) |
-| 20.11 00:04, `main` → ветка | 16 мин | 0,1598 → 0,1686 (+5,5 %) |
-| 20.11 00:33, ветка → `main` | 23 мин | 0,1601 → 0,1698 (+6,1 %) |
-| 20.11 01:25 и 01:30, вплотную | 16 мин ‖ 2 с | 0,1596 → 0,1669 (+4,5 %) ‖ 0,1703 (+6,7 %) → 0,1724 (+8,0 %) |
+| 19.11 10:24, five-way | 86 min | 0,1587 → 0,1676 (+5,6 %) → market → 0,1719 (+8,3 %) → 0,1718 (+8,3 %) |
+| 19.11 22:24, step 3 (types 2 and 4) | 44 min | 0,1599 → 0,1665 (+4,1 %) → 0,1701 (+6,4 %) |
+| 19.11 23:02, P1 → P2 → P3 | 30 min | 0,1596 → 0,1676 (+5,0 %) → 0,1702 (+6,7 %) |
+| 20.11 00:04, `main` → branch | 16 min | 0,1598 → 0,1686 (+5,5 %) |
+| 20.11 00:33, branch → `main` | 23 min | 0,1601 → 0,1698 (+6,1 %) |
+| 20.11 01:25 and 01:30, close to | 16 min   2 s | 0,1596 → 0,1669 (+4,5 %) ‖ 0,1703 (+6,7 %) → 0,1724 (+8,0 %) |
 
-«Без оконных замеров» — с конца прошлой оконной заявки `quiet` по журналу `gq`. Лёгкие заявки (сборки, остров, бенчи 800×600 и e2e 640×360) в это время шли и кончались за 0–24 мин до замера. Первые запуски после 16 и более минут без оконных замеров дают 0,1587–0,1601 мс, то есть 0,159 ± 0,001 мс у шести заявок подряд. Вторые — 0,167–0,170 мс. Третьи и дальше прибавляют ещё 1–2 %. В партии из 22 запусков 18 ноября (`tree-cost`, после 9-го запуска — 15 мин простоя) вариант `C` дал 0,1542 мс первым и 0,1630 мс на 24-й минуте второй части. `F1024` дал 0,1677 мс на 9-й минуте первой части и 0,1713 мс на 17-й минуте второй. То есть с 5-й минуты рост почти кончается.
+"No window measurements" - from the end of the last `quiet` window application for the magazine `gq`. Easy applications (assemblies, island, 800×600 and e2e 640×360 benches) were running and running at 0–24 min before measurement. First launches after 16 and more minutes without window measurements yield 0,1587–0,1601 ms, i.e. 0,159 ± 0,001 ms for six applications in a row. Second - 0,167–0,170 ms. Thirds and more add more 1–2 %. In the party 22 launches 18 november (`tree-cost`after 9- the launch 15 min) `C` variant gave 0,1542 ms first and 0,1630 ms 24 minute second part. `F1024` gave 0,1677 ms in the 9 minute of the first part and 0,1713 ms in the 17 minute of the second part. That is, with the 5-th minute, the growth almost ends.
 
-Внутри первого запуска рост тоже есть, но меньше. В среднем по шести заявкам `TAA` на проходе героя в конце первого запуска дороже, чем на виде с 30 м, на 7,5 %, а во втором запуске — на 4,1 %. Карта греется уже за время первого запуска.
+Inside the first launch, there is growth too, but less. On average, six `TAA` applications on the hero pass at the end of the first launch are more expensive than on the view with 30 m, by 7,5 %, and in the second run - on the first run 4,1 %. The map is warming during the first launch.
 
-## 2. Доля по проходам
+## 2. Share by aisle
 
-Пара #1652, оба бинарника вместе, второй запуск к первому:
+Pair #1652, both binary together, second run to first:
 
-| Проход | Изнутри | 30 м | 100 м | 300 м | Проход героя |
+| Passage | Inside | 30 m | 100 m | 300 m | The hero's passage |
 |---|---:|---:|---:|---:|---:|
 | `VSM-rendering` | +8,1 % | +8,4 % | +5,5 % | +3,1 % | +4,7 % |
 | `AmbientLight` | +7,4 % | +8,6 % | +5,9 % | +3,3 % | +4,5 % |
@@ -44,51 +44,51 @@
 | `GI-Lighting` | +6,7 % | +9,1 % | +9,0 % | −3,7 % | +5,3 % |
 | `DirectSunLight-VSM` | +5,7 % | +8,3 % | +4,8 % | +3,3 % | +2,1 % |
 | `GBuffer` | −2,7 % | +7,3 % | +3,8 % | +1,1 % | 0,0 % |
-| Кадр GPU | +2,8 % | +7,8 % | +4,4 % | +3,5 % | +2,1 % |
+| Frame GPU | +2,8 % | +7,8 % | +4,4 % | +3,5 % | +2,1 % |
 
-Растрирование теней, вычисления GI, полноэкранные проходы — все прибавляют 5–9 % на первых трёх видах и около 3 % на последних двух. Последние виды первого запуска сняты на уже нагретой карте. Сумма вкладов проходов совпадает с ростом кадра до 0,002 мс. Исключение — `GBuffer`: изнутри леса он во втором запуске даже дешевле. Его вклад в «вклад места» разный по видам: −0,23…+0,34 мс. Почему `GBuffer` не идёт за частотой, по этим данным не определить.
+Shadow rastering, GI computation, full-screen aisles – all add 5–9 % on the first three and about 3 % on the last two. The last types of the first launch are filmed on an already heated map. The sum of the contributions of the passes coincides with the growth of the frame to 0,002 ms. The exception is `GBuffer`: from the inside of the forest it is even cheaper in the second run. His contribution to the "contribution of space" is different in types: −0,23…+0,34 ms. Why `GBuffer` does not follow the frequency, according to this data, it is not possible to determine.
 
-## 3. Что отпало
+## 3. What's gone
 
-- **Состояние после первой игры в заявке** (кэш шейдеров драйвера, память, окно композитора). Первый запуск заявки, поставленной через 2 с после другой, «медленный», а в заявке 00:33 ветка шла первой с уже прогретым кэшем шейдеров от заявки 00:04 и всё равно была быстрой.
-- **Фоновые задачи.** `quiet` ждёт пустой машины, а рост повторяется в каждой заявке на одном и том же месте — между первым и вторым запуском — и продолжается в третьем.
-- **Загрузка базы и кэш страниц.** Второй запуск грузится быстрее (первый вид на 2–14 с раньше), но время GPU это не меняет.
+- **Condition after the first game in the application** (driver shader cache, memory, composer window). The first run of the application delivered via 2 after the other was "slow", and in the 00:33 application the branch was the first with the already heated shader cache from the 00:04 application and was still fast.
+- **Background tasks.** `quiet` it waits for an empty machine, and the growth repeats in each application in the same place — between the first and second run — and continues in the third run.
+- **Downloading the database and cache pages.** The second launch loads faster (the first view of 2–14 from earlier), but GPU time doesn't change that.
 
-## 4. Проверка журналом частот
+## 4. Frequency log check
 
-Одна заявка `gq quiet` на 10,4 мин окна, согласованная с пользователем. Код [#1670](https://github.com/kaifaty/GothicAI/pull/1670) на коммите `16340ba48`, `BENCH_HOST=ryzen PERF_REPEAT=2 scripts/perf.sh trees`, тот же лес и окружение, что в паре #1652: `OPENGOTHIC_HIZ_PRECISE=0 OPENGOTHIC_HIZ_HISTORY=0 OPENGOTHIC_GPU_PASSES=1 OPENGOTHIC_VSM_STATS=frames`, 2560×1440. Перед заявкой карта простаивала в P8 при 40 °C. Сырые данные — `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261120T132526Z-25053/` на Ryzen.
+One `gq quiet` application for 10,4 min window agreed with the user.  [#1670](https://github.com/kaifaty/GothicAI/pull/1670) code on the `16340ba48`, `BENCH_HOST=ryzen PERF_REPEAT=2 scripts/perf.sh trees` commite, same forest and environment as the pair #1652: `OPENGOTHIC_HIZ_PRECISE=0 OPENGOTHIC_HIZ_HISTORY=0 OPENGOTHIC_GPU_PASSES=1 OPENGOTHIC_VSM_STATS=frames`, 2560×1440. Before the application, the card was idle in P8 when 40 °C. Raw data - `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261120T132526Z-25053/` on Ryzen.
 
-**Журнал**, средние по 20 с (`gpu.csv`, отсчёт раз в секунду):
+**Log**,  20 averages s (`gpu.csv`, counting once per second):
 
-| Время | °C | SM, МГц | Вт | Вентилятор | Причина снижения частоты |
+| Time | °C | SM, MHz | Watt | Fan | Reason for the frequency decrease |
 |---:|---:|---:|---:|---:|---|
-| 20 с | 62,9 | 1832 | 296 | 32 % | `0x004` — предел мощности |
-| 60 с | 77,2 | 1828 | 309 | 49 % | `0x004` |
-| 80 с | 81,6 | 1814 | 306 | 55 % | `0x004`, `0x020` — температура |
-| 140 с | 86,1 | 1693 | 290 | 63 % | `0x020` |
-| 240 с | 87,0 | 1657 | 266 | 69 % | `0x020` |
-| 340 с | 87,0 | 1634 | 263 | 72 % | `0x020` |
-| 500 с | 87,5 | 1606 | 259 | 72 % | `0x020` |
+| 20 s | 62,9 | 1832 | 296 | 32 % | `0x004` — limit |
+| 60 s | 77,2 | 1828 | 309 | 49 % | `0x004` |
+| 80 s | 81,6 | 1814 | 306 | 55 % | `0x004`, `0x020` — temperature |
+| 140 s | 86,1 | 1693 | 290 | 63 % | `0x020` |
+| 240 s | 87,0 | 1657 | 266 | 69 % | `0x020` |
+| 340 s | 87,0 | 1634 | 263 | 72 % | `0x020` |
+| 500 s | 87,5 | 1606 | 259 | 72 % | `0x020` |
 
-Первую минуту карта упирается в предел мощности 300 Вт. С 80-й секунды держит температуру у 87 °C, снижая частоту. Частота SM при этом зависит от сцены: 1600–1700 МГц. На одинаковых отрезках сценария она снижалась от прогона к прогону: 1685 МГц во втором прогоне прогрева, 1662 и 1638 МГц в двух замерах, около −1,4 % за 2,5-минутный запуск. Вентилятор за это время разгонялся с 63 до 83 %. Температура у предела колеблется на 1–2 °C, поэтому условие «разброс за минуту не больше 1 °C» не выполнилось, и прогрев шёл до потолка 300 с.
+The first minute the map rests on the power limit of 300 W. With a 80 second, it keeps the temperature at 87 °C, reducing the frequency.  SM frequency depends on the scene: 1600–1700 MHz. At the same time, it decreased from run to run: 1685 MHz in the second run of warming up, 1662 and 1638 MHz in two measurements, about −1,4 % per 2,5-minute run. The fan accelerated from 63 to the 83 %. The temperature at the limit fluctuates at 1–2 °C, so the condition "scattering per minute is not more than 1 °C" was not met, and warming was going to the ceiling of 300 s a high temperature.
 
-**Два прогретых запуска одного бинарника**, второй минус первый:
+**Two hot launches of one binary**, second minus first:
 
-| Вид | Кадр GPU, мс | Частота SM | `TAA` | `SSAO-blur` | Без прогрева, #1652, мс |
+| Type | Frame GPU, ms | Frequency SM | `TAA` | `SSAO-blur` | Without warming up #1652Ms |
 |---|---:|---:|---:|---:|---:|
-| Изнутри леса | −0,512 | 0,0 % | +0,8 % | −0,1 % | +0,57 |
-| С 30 м | +0,144 | −1,4 % | +0,6 % | 0,0 % | +0,83 |
-| Со 100 м | +0,152 | −1,3 % | +2,1 % | +1,7 % | +0,43 |
-| С 300 м | +0,203 | −1,1 % | +1,7 % | +1,5 % | +0,26 |
-| Проход героя | +0,253 | −1,0 % | 0,0 % | −0,2 % | +0,43 |
+| Inside the forest | −0,512 | 0,0 % | +0,8 % | −0,1 % | +0,57 |
+|  30 m | +0,144 | −1,4 % | +0,6 % | 0,0 % | +0,83 |
+| With 100 m | +0,152 | −1,3 % | +2,1 % | +1,7 % | +0,43 |
+|  300 m | +0,203 | −1,1 % | +1,7 % | +1,5 % | +0,26 |
+| The hero's passage | +0,253 | −1,0 % | 0,0 % | −0,2 % | +0,43 |
 
-Проходы, цена которых зависит только от разрешения, разошлись на −0,2…+2,1 %, без прогрева — на 5–9 %. Изнутри леса −0,53 мс дал один `GBuffer` (−5,7 %) при той же частоте. Этот проход там гуляет сам по себе, как и в паре #1652 (−0,23 мс).
+Passes, the price of which depends only on the permit, were separated into −0,2…+2,1 %, without warming up, by 5–9 %. From inside the forest, −0,53 ms gave one `GBuffer` (−5,7 %) at the same frequency. This passage walks by itself, as well as in a couple #1652 (−0,23 ms).
 
-**Что осталось.** Сползание около 1,4 % частоты за запуск даёт 0,1–0,25 мс на видах 7–20 мс. Это на краю ориентира шума 0,1–0,2 мс. `compare` предупреждает, когда частоты сторон расходятся больше чем на 1 %. Тогда второй круг в обратном порядке гасит линейное сползание. Совсем убрать его может фиксация частоты SM ниже теплового предела (`nvidia-smi -lgc`, нужен `sudo`). Это системная настройка и решение пользователя. Ещё один путь — лучший обдув корпуса Ryzen: под этой нагрузкой карта работает на своём тепловом пределе.
+**Remaining work.** Sliding around 1,4 % of the launch frequency gives 0,1–0,25 ms on 7–20 ms. This is at the edge of the 0,1–0,2 ms. `compare` warning when the frequency of the parties diverges more than 1 %. Then the second circle in reverse order extinguishes the linear slide. It can be completely removed by fixing the SM frequency below the thermal limit (`nvidia-smi -lgc`, you need to `sudo`). This is a system setting and user decision. Another way is the best blowing of the Ryzen case: under this load, the map works at its thermal limit.
 
-## Как повторить
+## How to reproduce
 
-[`clock.py`](clock.py) читает `frameprofile.csv` и `.gpu.csv` запусков (нужен `OPENGOTHIC_GPU_PASSES=1`) и печатает 4-секундные корзины: время, вид, число кадров, кадр GPU и проходы `TAA`, `SSAO-blur`, `Tonemapping`, `VSM-visibility`, `AmbientLight`, `GI-Alloc`, `Fog`. На Ryzen, по папкам с `frameprofile.csv`, в порядке заявки:
+[`clock.py`](clock.py) reads `frameprofile.csv` and `.gpu.csv` launches ( `OPENGOTHIC_GPU_PASSES=1` needed) and prints 4 second baskets: time, view, frame count, GPU frame and passes `TAA`, `SSAO-blur`, `Tonemapping`, `VSM-visibility`, `AmbientLight`, `GI-Alloc`, `Fog`. On Ryzen, on folders with `frameprofile.csv`, in order of application:
 
 ```bash
 python3 clock.py /mnt/shared/gothic-ai/tree-cost-drift/runs/drift-20261119T230155Z/P{1,2,3}/trees/repeat-1 > clock.jsonl

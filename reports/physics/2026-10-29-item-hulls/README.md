@@ -1,40 +1,40 @@
-# Item: выпуклые оболочки, 29–30 октября 2026
+# Item: convex shells, 29–30 October 2026
 
-Статус: **done по уточнённым пользователем критериям**. Два последовательных заключительных ON (ON3/ON4) завершились exit 0: проходов во всех пяти основных фазах 0, зазоры, оси и сон проходят. Все три контракта и сборка Mac — exit 0; сейв main→ветка проходит. Первая пара измерений превысила среднюю разницу p95; один повтор без изменений кода прошёл. Обе пары сохранены ниже. Без съёмки и оценки вида.
+Status: **done by the specified user criteria**. Two consecutive final ONs (ON3/ON4) completed exit 0: passes in all five major phases of 0, gaps, axes and sleep pass through. All three contracts and assembly Mac — exit 0;  main saves → branch passes. The first pair of measurements exceeded the average difference p95; one repeat without code changes. Both pairs are saved below. No shooting or evaluating the view.
 
-## Что реализовано
+## Implemented features
 
-`Item` получает `ConvexHullShape` по индексированным вершинам отрисованного `ProtoMesh`, включая GLB, материалы `disable_collision`, узлы и скелет; дополнение meshlet исключено. Кэш — по visual в верхнем регистре. Меньше четырёх уникальных вершин, коллинеарность, нечисловые координаты, ошибка Jolt или неверный объём возвращают прежнюю коробку.
+`Item` obtains `ConvexHullShape` from indexed vertices of the drawn `ProtoMesh`, including GLB, `disable_collision` materials, nodes and skeleton;  meshlet supplement is excluded. Cash - by visual in the upper register. Fewer than four unique vertices, collinearity, nonnumerical coordinates, Jolt error or incorrect volume return the previous box.
 
-Исходная оболочка сохраняет минимальную толщину плоского меша 4 мм, максимальный радиус Jolt 0,25 мм и допуск построения 0,1 мм. Форма столкновений строится повторно по её вершинам плюс смещения **1 см по 14 направлениям: 6 осей + 8 нормализованных диагоналей**. Если кратчайшее расстояние COM→опорная плоскость (`GetInnerRadius`) после этого меньше 3 см, величина смещения увеличивается ровно до радиуса 3 см с точностью построения. Ограниченный численный поиск учитывает сдвиг центроида и выполняется только при создании кэша. Здесь «короткая ось» — нормаль к ближайшей от COM грани, включая наклонённые тонкие меши.
+The reference shell retains the minimum thickness of the flat mesh 4 mm, the maximum radius Jolt 0,25 mm and the tolerance of building 0,1 mm. The shape of the collisions is rebuilt along its vertices plus displacements **1 see 14 directions: 6 axes + 8 normalized diagonals**. If the shortest distance COM→reference plane (`GetInnerRadius`) is then less than 3 cm, the displacement value increases exactly to the radius 3 cm with precision of construction. Limited numerical search takes into account the centroid shift and is only performed when creating a cache. Here, the "short axis" is normal to the edge closest to COM, including tilted fine meshing.
 
-Масса `max(0.05 kg, density × original hull volume × abs(det(object scale)))`. Вода использует исходную нераздутую оболочку; штатный `OffsetCenterOfMassShape` компенсирует разность COM, сохраняя её геометрию на прежнем месте. Инерция тела соответствует форме столкновений. `[GAME] item_hulls=1`, Marvin `toggle item_hulls`, `ITEM_HULLS` действуют на новые тела. OFF вызывает прежний путь коробки, массы и водной рамки; формат физики Item в сейве не менялся.
+Massa `max(0.05 kg, density × original hull volume × abs(det(object scale)))`. Water uses the original unblown shell;  `OffsetCenterOfMassShape` compensates for the difference in COM, keeping its geometry in place. The inertia of the body corresponds to the shape of the collisions. `[GAME] item_hulls=1`, Marvin `toggle item_hulls`, `ITEM_HULLS` actuate. OFF causes the previous box path, mass and water frame;  Item physics format in the save has not changed.
 
-Jolt, глобальный допуск 2 см, LinearCast и угловой предел остаются штатными, как в `eccdefccd`. Патч отдельного допуска и его запись в `VENDORED.md` удалены в предыдущем раунде. ContactListener-обработки manifold нет. Сон/пробуждение и удаление тел, мебель, разрушение, ткань, бой, `docs/physics.md` не менялись.
+Jolt, global tolerance of 2 cm, LinearCast and angular limit remain standard, as in the `eccdefccd`. The separate security patch and its entry in `VENDORED.md` removed in the previous round. ContactListener- manifold processing is not. Sleep/awakening and removal of bodies, furniture, destruction, fabric, combat, `docs/physics.md` did not change.
 
-## Критерии и условия
+## Criteria and modalities
 
-- Новые допуски выбраны пользователем: видимый зазор спящего предмета **−1,05…+1,05 см**, верхняя граница увеличивается на фактическую добавку visual сверх базового 1 см. Маленький предмет в контракте использует то же правило; остальные численные допуски не расширены.
-- Сон ON≤OFF сравнивается только на flat/table. На slope/stairs отдельный предмет должен уснуть либо уйти за край. Длинная ось меча/топора/лука ≤15°, движение после сна 0.
-- Итоговый pivot вне проекции опоры — `escaped_edge`; внутри проекции и весь видимый меш ниже опоры более чем на 1 см — `passed_through`. В пяти основных фазах нужно 0 проходов. `giant_quad` только для отчёта, `report_only=true`, не влияет на exit code.
-- 50 предметов нагрузки могут лежать друг на друге: зазор до общей плоскости и ось не служат критерием нагрузки. p95 ON≤2 мс; среднее двух парных разниц ON−OFF≤0,2 мс.
-- Ryzen через `scripts/bench.sh` и `gq quiet`, `RYZEN_CLEAN_IDLE_HOURS=0` (журналы подтверждают `disabled`). Свежий G2 NEWWORLD, seed 73013, время 12:00; подмены контента, HD-текстуры и кэш разрушений отключены. База `3436f2bee419cf7655388e6e24cd82878747ca749abb01f6dcb27ede9ac99264`.
-- Численные опоры на 100 м выше исходной позиции героя. Flat/slope/table/load — сетка 1×1 м, X±1200/Z±900 см; склон 10°, столешница 80 см. Лестница: проступь 35×16 см, X−600…625/Z±900 см. Старые два треугольника 24×18 м остаются в giant_quad. Опоры проверяются нативным landRay.
-- По 10 предметов, падение видимого низа с 1 м с наклоном 20°; flat/stairs/table наблюдаются 7 с, slope 20 с. Нагрузка и giant_quad: по 50, 8 с. p95 — стоимость игрового physics tick, иногда двух нативных шагов; отчётные запросы не входят в замер.
+- New tolerances selected by the user: visible gap of the sleeping object **−1,05…+1,05 cm**, upper limit increases by the actual addition visual over the base 1 cm. The small item in the contract uses the same rule; other numerical tolerances not extended.
+- Sleep ON≤OFF is only compared to sleep flat/table. On slope/stairs, an individual object must fall asleep or go over the edge. Long sword/axe/bow axis ≤15°, movement after sleep 0.
+- The final pivot outside the projection of the support — `escaped_edge`; inside the projection and all visible mesh below the support of more than 1 cm — `passed_through`. Five main phases require 0 passes. `giant_quad`  `report_only=true` does not affect the report only exit code.
+- 50 loading items may lie on top of each other: the gap to the general plane and the axis do not serve as a criterion of loading. p95 ON≤2 ms; average of two pairs of differences ON−OFF≤0,2 ms.
+- Ryzen via `scripts/bench.sh` and `gq quiet`, `RYZEN_CLEAN_IDLE_HOURS=0` (journals confirm `disabled`). Fresh G2 NEWWORLD, seed 73013, time 12:00; content swaps, HD textures and destruction cache disabled. Base `3436f2bee419cf7655388e6e24cd82878747ca749abb01f6dcb27ede9ac99264`.
+- Numerical supports on 100 m above the original position of the hero. Flat/slope/table/load — net 1×1 m X±1200/Z±900 cm; slope 10°, countertop 80 cm. Staircase: step 35×16 cm X−600…625/Z±900 cm. The old two triangles of 24×18 m remain in the giant_quad. Supports are tested natively landRay.
+- By 10 items, drop visible bottom with 1 m tilt 20°; flat/stairs/table  7 s, slope 20 s Load and giant_quad: by 50, 8 s p95 — the cost of physics tick, sometimes two native steps; reporting requests are not included in the measurement.
 
-Первый подготовительный ON с прежним окном slope 7 с дал exit 1 только из-за ещё катящегося яблока: оно прошло около 7,8 м, зазор 0,984047 см, проходов 0. Окно slope увеличено до 20 с для разрешённого ухода за край; физика и остальные фазы не менялись. В заключительных ON яблоко ушло за край, а не прошло сквозь опору.
+The first pre-production ON with the previous slope 7 window gave the exit 1 only because of the rolling apple: it passed about 7,8 m, the gap 0,984047 cm, the passages 0. Window slope scaled up 20 c for permitted over-the-edge care; physics and other phases have not changed. In the final ON, the apple went over the edge, rather than passing through the support.
 
-## Перепись
+## Inventory
 
-Повторная перепись после раздувания подтвердила прежние числа и исходные объёмы. 897 экземпляров C_ITEM; 505 уникальных непустых visual. Построено **504/505 (99.802%)**, fallback **1**. Порог 99% пройден. Единственный fallback: `ITLSTORCHBURNING.ZEN`, `missing mesh`.
+Re-census after inflating confirmed the previous numbers and initial volumes. 897 copy C_ITEM; 505 unique visual. Built **504/505 (99.802%)**, fallback **1**.  99% threshold passed. The only one fallback: `ITLSTORCHBURNING.ZEN`, `missing mesh`.
 
-| Объём оболочки / рамки | p10 | Медиана | p90 |
+| Shell volume/frame | p10 | median | p90 |
 |---|---:|---:|---:|
-| 504 оболочки | 0.257544 | 0.460928 | 0.772542 |
+| 504 shell | 0.257544 | 0.460928 | 0.772542 |
 
-Масса изменилась больше чем в 10 раз у 14 экземпляров, двух visual (масштаб 1). Карты почти плоские: у старой рамки почти нулевой объём, у оболочки есть минимальная толщина.
+The mass changed more than 10 times in 14 instances, two visual (scale 1). The maps are almost flat: the old frame has almost zero volume, the shell has a minimum thickness.
 
-| Экземпляр | Visual | OFF, кг | ON, кг | ON/OFF |
+| Copyright | Visual | OFF, KG | ON, KG | ON/OFF |
 |---|---|---:|---:|---:|
 | `ITWR_MAP_ADDONWORLD` | `ITWR_MAP_01.3DS` | 1.45090576e-06 | 0.405702591 | 279620 |
 | `ITAT_WING` | `ITAT_WING.3DS` | 29.8502769 | 1.61856735 | 0.0542229 |
@@ -51,21 +51,21 @@ Jolt, глобальный допуск 2 см, LinearCast и угловой п�
 | `ITWR_MAP_NEWWORLD_DEXTER` | `ITWR_MAP_01.3DS` | 1.45090576e-06 | 0.405702591 | 279620 |
 | `ITWR_ADDON_TREASUREMAP` | `ITWR_MAP_01.3DS` | 1.45090576e-06 | 0.405702591 | 279620 |
 
-### Точки и добавки тонким оболочкам
+### Points and additives to thin shells
 
-Количество точек считается по готовым Jolt ConvexHullShape, не по входному облаку. Объёмы выше — исходные нераздутые оболочки для массы и воды.
+The number of points is calculated from the finished Jolt ConvexHullShape, not from the input cloud. Volumes above - initial unbloated shells for mass and water.
 
-| Форма | Медиана точек | p90 | Максимум |
+| Form | Median points | p90 | Maximum |
 |---|---:|---:|---:|
-| До раздувания | 20 | 43 | 113 |
-| После раздувания | 64 | 113 | 206 |
+| Before you blow | 20 | 43 | 113 |
+| After the swelling | 64 | 113 | 206 |
 
-Добавку получили **144/504 visual**: 0.022797…1.870056 см, медиана 0.969635 см сверх базового 1 см. Масса и водный объём от добавки не меняются. Полный список:
+Additive received **144/504 visual**: 0.022797…1.870056 cm, median 0.969635 cm in excess of the base 1 cm. The weight and water volume of the supplement does not change. Complete list:
 
 <details>
-<summary>144 visual и величина добавки</summary>
+<summary>144 visual and the value of the additive</summary>
 
-| Visual | Добавка, см | Точки до → после |
+| Visual | Addition, cm | Points to |
 |---|---:|---:|
 | `ITAM_DEX_01.3DS` | 1.523529 | 15 → 56 |
 | `ITAM_DEX_STRG_01.3DS` | 1.523529 | 15 → 56 |
@@ -214,11 +214,11 @@ Jolt, глобальный допуск 2 см, LinearCast и угловой п�
 
 </details>
 
-## ON/OFF заключительного стенда
+## ON/OFF final-test bench
 
-Порядок значений в строках: **ON1 / ON2 / ON3 / ON4 / OFF1 / OFF2**. OFF-контроли взяты до и после первой пары ON; повторная пара использует те же два контроля. Исходники, флаги, seed и сценарий всех шести прогонов одинаковые. Все шесть команд завершились exit 0.
+Order of values in rows: **ON1 / ON2 / ON3 / ON4 / OFF1 / OFF2**. OFF controls taken before and after the first pair of ON; the second pair uses the same two controls. Sources, flags, seed and script of all six runs are the same. All six teams have finished exit 0.
 
-| Опора | Проходы | За край | Не спят над опорой | p95, мс |
+| support | Passages | Over the edge | Don't sleep over the support | p95, ms |
 |---|---:|---:|---:|---:|
 | flat | 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 | 1.574735 / 1.616884 / 1.694822 / 1.596537 / 1.557534 / 1.508210 |
 | slope | 0 / 0 / 0 / 0 / 0 / 0 | 1 / 1 / 1 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 | 0.867734 / 0.877053 / 0.913472 / 0.853116 / 0.769319 / 0.762916 |
@@ -227,15 +227,15 @@ Jolt, глобальный допуск 2 см, LinearCast и угловой п�
 | load | 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 1 / 1 | 0 / 0 / 0 / 0 / 0 / 0 | 1.320908 / 1.182518 / 1.196674 / 1.157800 / 1.030851 / 1.038697 |
 | giant_quad | 1 / 1 / 1 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 1 / 1 | 1 / 1 / 1 / 1 / 0 / 0 | 1.130689 / 1.113779 / 1.095833 / 1.108599 / 1.022236 / 1.118426 |
 
-Первая пара: дельты **0.290057060/0.143821010 мс**, среднее **0.216939035 мс >0,2**. Выполнен ровно один повтор проверки без изменений кода: дельты **0.165822980/0.119102960 мс**, среднее **0.142462970 мс ≤0,2**. Это разрешённый пользователем повтор нестабильной проверки; первый результат не скрыт и не считается неудачной попыткой исправления. Абсолютный p95 ON3/ON4 — **1.196673990/1.157799960 мс**, оба ≤2. Формула: `((ON3−OFF1)+(ON4−OFF2))/2`.
+First pair: deltas **0.290057060/0.143821010 ms**, mean **0.216939035 ms >0,2**. Executed exactly one recheck without code changes: deltas **0.165822980/0.119102960 ms**, average **0.142462970 ms ≤0,2**. This is a user-authorized repeat of an unstable check; the first result is not hidden and is not considered an unsuccessful attempt to correct. Absolute p95 ON3/ON4 — **1.196673990/1.157799960 ms**both ≤2. Formula: `((ON3−OFF1)+(ON4−OFF2))/2`.
 
-Во всех ON основных фаз: ниже мира 0, дрожание после сна 0, проходы 0. giant_quad даёт по 1 проходу в каждом ON и остаётся отчётной фазой.
+In all major phases: below the world 0, jitter after sleep 0, passes 0. giant_quad gives a 1 pass in each ON and remains the reporting phase.
 
-### Отдельные предметы
+### Individual subjects
 
-Зазор считается по исходным вершинам видимого меша. На краях ступеней дополнительно применяется clipping исходной нераздутой формы; её прежняя минимальная толщина плоского меша может добавить до 2 мм. Порядок в таблице **ON3 / ON4 / OFF1 / OFF2**. «—» — не уснул за окно наблюдения; ушедшие за край исключены из требований зазора и сна на опоре. Добавка дана для ON.
+The gap is considered by the initial vertices of the visible mesh. At the edges of the steps, clipping of the original unbloated shape is additionally applied; its previous minimum thickness of the flat mesh can add up to 2 mm. Order in the **ON3 / ON4 / OFF1 / OFF2** table. "-" - did not fall asleep outside the observation window; those who have gone over the edge are excluded from the requirements of gap and sleep on the support. Addition given for ON.
 
-| Опора | Предмет | Добавка, см | Сон, с | Видимый зазор, см | Длинная ось, ° |
+| support | Subject matter | Addition, cm | Sleep, S | Visible gap, see | Long axis, ° |
 |---|---|---:|---:|---:|---:|
 | flat | `ITMI_GOLD` | 1.251801 | 4.033 / 4.033 / 4.033 / 4.033 | 2.248 / 2.248 / 13.811 / 13.811 | — / — / — / — |
 | flat | `ITPO_HEALTH_01` | 0.000000 | 4.033 / 4.033 / 4.033 / 4.033 | 0.913 / 0.913 / 9.918 / 9.918 | — / — / — / — |
@@ -278,98 +278,98 @@ Jolt, глобальный допуск 2 см, LinearCast и угловой п�
 | table | `ITLSTORCH` | 0.000000 | 4.033 / 4.033 / 4.033 / 4.033 | 0.165 / 0.165 / 9.804 / 9.804 | — / — / — / — |
 | table | `ITMI_SILVERCUP` | 0.000000 | 4.033 / 4.033 / 4.033 / 4.033 | 0.994 / 0.994 / 5.676 / 5.676 | — / — / — / — |
 
-Все 38 спящих над опорой проходят собственный допуск. Диапазон видимого зазора **-0.160665…2.282494 см**; максимум длинной оси **8.260792°**. Все 20 случаев flat/table спят ON и OFF за 4,033 с; ON не позже OFF. Яблоко на склоне и свиток на лестнице уходят за край, проходов нет.
+All 38 sleepers over the support pass their own tolerance. Range of visible gap **-0.160665…2.282494 cm**; long-axis **8.260792°**.  20 cases of flat/table sleep ON and OFF for 4,033 s; Not later than OFF. Apple on the slope and scrolls on the stairs go over the edge, there are no passages.
 
-## Контракты и сейв
+## Contracts and saves
 
-`engine-targets.sh . gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract` завершился **exit 0**: 3/3 на Ryzen, затем сборка Mac exit 0. Linux-игра также собрана. `testWaterBuoyancy` проходит с исходной водной формой и прежними допусками.
+`engine-targets.sh . gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract` completed **exit 0**: 3/3 on Ryzen, then assembled Mac exit 0. Linux-play-in. `testWaterBuoyancy` passes with the original water form and previous tolerances.
 
-- Small item hull: масса 0,0500000007 кг, сон ON/OFF 2,017/2,017 с; COM→ближайшая грань **3,0000124 см**, добавка **1,99328601 см**, видимый зазор **2,98931646 см** при верхнем пределе **3,04328601 см**. Поза сохраняется точно ещё 1 с.
-- Глубоко проникший куб Item: видимый зазор **−1,00001144 см**; обычное тело **−2,00001335 см**, прежний oracle main −2±0,05 см сохранён. Допуск проверки Item следует новому решению пользователя; точность построения 0,1 мм, прочие численные допуски не расширены.
-- Масса тетраэдра остаётся плотность × 1/6 рамки × определитель масштаба; OFF сохраняет прежнюю массу по рамке. Кэш нечувствителен к регистру, fallback и минимальная масса сохраняются.
+- Small item hull:  0,0500000007 kg, sleep ON/OFF 2,017/2,017 s; COM→nearest facet of **3,0000124 cm**, **1,99328601 cm** additive, visible gap of **2,98931646 cm** at upper limit **3,04328601 cm**. The position is maintained exactly as 1 s
+- Deeply penetrating cube Item: visible gap **−1,00001144 cm**; normal **−2,00001335 cm** body, former oracle main −2±0,05 cm saved.  Item validation is a new user decision; accuracy of construction of 0,1 mm, other numerical tolerances are not extended.
+- The mass of the tetrahedron remains the density × 1/6 frame × the scale determinant; OFF retains the same mass on the frame. Cache is insensitive to the register, fallback and minimum mass is retained.
 
-Сейв чистой main **a60adef788b9488becbdd89bdbb3ffa4d6842e8b** → текущая ветка: **exit 0**, 10/10 спящих, `initial_dt=0`, начальные матрицы совпали точно. За 3033 мс все 10 спят; максимум позиции **0.000984162325 см**, поворота **6.83018925e-06°**, внутри 0,1 см/0,1°. Проверка main использует тот же полный архив с десятью брошенными ITFO_BEER, созданный ранее; его исходный сценарий приведён ниже. Прежний branch→branch также проходил: 10/10 спящих, 3033 мс, максимум 0,000122070312 см/0°.
+ main **a60adef788b9488becbdd89bdbb3ffa4d6842e8b** → Current Branch: **exit 0**, 10/10 Sleepers, `initial_dt=0`, Initial Matrixes Coincided Exactly. Za 3033 all 10 sleep; maximum position **0.000984162325 cm**, rotation **6.83018925e-06°**, inside 0,1 cm/0,1°. Verification main uses the same complete archive with ten abandoned ITFO_BEERpreviously created; his original script is given below. Previous branch→branch also took place: 10/10 sleepers, 3033 ms, maximum 0,000122070312 cm/0°.
 
-## Крупные треугольники NEWWORLD
+## Large triangles NEWWORLD
 
-NEWWORLD: из **353632** исходных треугольников ненулевой площади с включённой коллизией, без WATER, длинная сторона >5/>10/>20 м у **84051/26697/6205**; крупные грани есть в terrain (`NW_NATURE_STEIN_07`, №380652, 197,865 м, центр `[12387,391; −2163,998; −62501,286]` см) и постройках (пол `S:BARRACKE_NW_CITY_BODENDIELEN_02`, №219080, 22,607 м, центр `[3375,450; 750,003; 8063,413]` см; крыша №271364, 25,667 м). Это исходные треугольники импортированной базы до дополнительной очистки Jolt; 289 вырожденных нулевой площади исключены. Проверка читала GLB чанков, применяла `disable_collision`/WATER и масштаб 0,01; два read-only запуска через gq — exit 0, временный скрипт удалён.
+NEWWORLD: from **353632** of the original non-zero area triangles with the collision included without WATER, long-sided >5/>10/>20 m **84051/26697/6205**; large-scale terrain (`NW_NATURE_STEIN_07`, №380652, 197,865 m centre `[12387,391; −2163,998; −62501,286]` cm) and buildings (half `S:BARRACKE_NW_CITY_BODENDIELEN_02`, №219080, 22,607 centre `[3375,450; 750,003; 8063,413]` cm; roof271364, 25,667 m). These are the original triangles of the imported base prior to further purification Jolt; 289 degenerate zero area excluded. I read the check GLB chanks, used `disable_collision`/WATER scale 0,01; two read-only run via gq — exit 0, temporary script removed.
 
-## Предыдущие варианты и причина изменения опоры
+## Previous Options and Reason for Changing the Support
 
-Вариант 2 см / 26 направлений давал 0 проходов на сетке, но видимый зазор +0,525507…+2,027741 см у 37/37 спящих. Пользователь изменил запас и критерии: глобальные 2 см Jolt — предел проникновения, а не заданная глубина покоя. Текущие допуски и средняя нагрузка заданы пользователем; старые пределы не выданы за прошедшие проверки. До этих изменений один внешний wrapper дал exit 2 после трёх успешных контрактов; один повтор без изменений кода дал exit 0.
+The 2 cm/ 26 direction variant gave 0 passes on the grid but visible gap +0,525507…+2,027741 cm in 37/37 sleepers. The user has changed the stock and criteria: global 2 cm Jolt - the penetration limit, not the specified depth of rest. Current tolerances and average load are set by the user; old limits are not issued for past inspections. Prior to these changes, one external wrapper gave exit 2 after three successful contracts; one repetition without changing the code exit 0.
 
 <details>
-<summary>30-шаговая трасса прежних трёх проходов и проверка настоящей земли</summary>
+<summary>30-stepway of the previous three passes and check the present land</summary>
 
-## Диагностика до раздувания: причина трёх нагрузочных провалов
+## Diagnosis before bloating: the cause of three loading failures
 
-Проверена неизменённая механика `eccdefccd`, seed 73013 и та же раскладка предметов. `RYZEN_CLEAN_IDLE_HOURS=0`: автоочистка отключена. Объединённый сценарий выполнил пять исходных фаз, затем 50 предметов на настоящей земле. Отдельный повтор уточнил обе точки manifold и выражение позиционного решателя. В обоих исходных нагрузочных случаях получено **0/0/0/0/3** провала по фазам. Диагностические p95 включают подробный синхронный вывод и проверку геометрии; они **не являются замерами нагрузки**.
+Unchanged mechanics `eccdefccd`, seed 73013 and the same layout of objects. `RYZEN_CLEAN_IDLE_HOURS=0`: autocleaning off. The combined scenario completed five initial phases, followed by 50 subjects on the real earth. A separate repeat specified both manifold points and the expression of the position solver. In both initial loading cases, **0/0/0/0/3** of the phase failure was obtained. Diagnostic p95 include detailed synchronous output and geometry verification; they **are not load measurements**.
 
-Полные 30 подшагов перед потерей опоры для каждого из трёх предметов сохранены в [`load-trace.jsonl`](load-trace.jsonl): 93 снимка состояния (по 30 до прохода и первый после), все 51 контактных manifold этих окон, геометрия опоры и 48 контактных треугольников terrain. Поля `point`/`point2` — первая пара точек manifold, `points` — число его точек. Координаты `com`, `bottom`, `point`, `point2`, `inner`, `depth`, `position_separation` — метры; скорости — м/с, угловые — рад/с, массы — кг. `com_signed_cm` и `bottom_signed_cm` уже пересчитаны относительно плоскости. `step` — нативный collision step 1/120 с: два штатных шага активных рэгдоллов внутри прежнего 1/60 с. Подшаги не менялись.
+The full 30 steps before losing support for each of the three items are stored in [`load-trace.jsonl`](load-trace.jsonl): 93 state shot (by 30 before the pass and first after), all 51 contact manifold of these windows, support geometry and 48 contact triangles terrain.  `point`/`point2` is the first pair of manifold, `points` is the number of points. Coordinates `com`, `bottom`, `point`, `point2`, `inner`, `depth`, `position_separation` - meters; speeds - m / s, angular - rad / s, masses - kg. `com_signed_cm`  `bottom_signed_cm` has already been recalculated relative to the plane. `step` — native collision step 1/120 s: two regular steps of active ragdolls inside the former 1/60 s The steps didn't change.
 
-### Контакты за 30 шагов до прохода
+### Contacts for 30 steps before passage
 
-| Index / предмет | Native ID | Масса, кг | innerRadius, см | Окно шагов | Всего контактов | С другими Item | Массы других Item, кг |
+| Index / subject | Native ID | Mass, kg | innerRadius, cm | Step window | All contacts | With others Item | Masses of other Item, kg |
 |---|---:|---:|---:|---|---:|---:|---|
-| 24, меч | 25173522 | 13,3925333 | 1,11542614 | 3394–3423 | 36 | 24 | только мечи 13,3925333 |
-| 33, яблоко | 25173581 | 0,838959455 | 5,69081493 | 3398–3427 | 13 | **0** | — |
-| 43, яблоко | 33560856 | 0,838959455 | 5,69081493 | 3387–3416 | 2 | **0** | — |
+| 24, sword | 25173522 | 13,3925333 | 1,11542614 | 3394–3423 | 36 | 24 | swords only 13,3925333 |
+| 33, apple | 25173581 | 0,838959455 | 5,69081493 | 3398–3427 | 13 | **0** | — |
+| 43, apple | 33560856 | 0,838959455 | 5,69081493 | 3387–3416 | 2 | **0** | — |
 
-Все остальные контакты этих окон — с неподвижной численной опорой, native ID `1132468626`, исходный треугольник `0`, нормаль **(0,1,0)**, Y=151,481903 м. Это лицевая часть одного из двух треугольников квадрата 24×18 м; одинаковых и обратных троек вершин — 0. Ошибка треугольников мира не объясняет эти провалы.
+All other contacts of these windows are fixed numerical support native ID `1132468626`, the original triangle `0`, normal **(0,1,0)**, Y=151,481903 m. This is the front of one of the two triangles of the square 24×18 m; identical back-tree — 0. The Triangle Error of the World Does Not Explain These Failures.
 
-### Непосредственно до и после неверного контакта
+### Before and after incorrect contact
 
-Положительный зазор COM означает, что COM ещё перед лицевой стороной опоры. `C` — выражение решателя `dot(point2−point1, normal)+0.02`, то есть уже с глобальным допуском 2 см.
+A positive COM gap means that COM is still in front of the support. `C` — expression of the `dot(point2−point1, normal)+0.02` solver, i.e. already with the global tolerance of 2 cm.
 
-| Предмет / шаг неверной нормали | COM до/после, см | Низ оболочки до/после, см | COM→низ до, см | Vy до/после, м/с | Ny | Глубина narrowphase, см | C, см |
+| The subject/step of the wrong normal | COM before/after, cm | Below the before/after shell, see | COM→bottom to, cm | Vy before/after, m/s | Ny | Depth narrowphase, cm | C, cm |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Меч, 3423 | +0,0443 / −0,5783 | −1,7609 / −2,7252 | 1,8052 | −0,5510 / −0,7478 | +1 | +1,30485 | +0,87967 |
-| Яблоко 33, 3427 | +6,0989 / −1,1856 | −0,4669 / −7,7347 | 6,5658 | +0,02475 / −0,05853 | +0,999996 | −0,37595 | **−10,57885** |
-| Яблоко 43, 3416 | +5,5893 / −1,3641 | −1,0361 / −7,8155 | 6,6254 | −0,04427 / −0,14171 | +0,999988 | +0,62798 | **−10,05485** |
+| Sword, 3423 | +0,0443 / −0,5783 | −1,7609 / −2,7252 | 1,8052 | −0,5510 / −0,7478 | +1 | +1,30485 | +0,87967 |
+| Apple 33, 3427 | +6,0989 / −1,1856 | −0,4669 / −7,7347 | 6,5658 | +0,02475 / −0,05853 | +0,999996 | −0,37595 | **−10,57885** |
+| Apple 43, 3416 | +5,5893 / −1,3641 | −1,0361 / −7,8155 | 6,6254 | −0,04427 / −0,14171 | +0,999988 | +0,62798 | **−10,05485** |
 
-У яблока 43 первая точка manifold находится наверху оболочки: Y=151,602448 м; вторая — на плоскости Y=151,481903 м. Между ними 12,0545 см, хотя реальный нижний экстремум погружён лишь на 1,0361 см, а narrowphase сообщает 0,62798 см. У яблока 33 точки разделены на 12,5794 см. Нормаль пары яблоко→опора направлена вверх, то есть возможная коррекция тела 1 идёт вниз.
+The apple 43 first-point manifold it's at the top of the shell Y=151,602448 m; second-plane Y=151,481903 m. Between them, 12,0545 cm, although the real lower extreme is submerged only on 1,0361 cm, and narrowphase reports 0,62798 cm. The 33 apple has points divided into 12,5794 cm. Normal pair apple → support is directed upwards, that is, a possible correction of the body 1 goes down.
 
-`ContactConstraintManager::sSolvePositionConstraint` использует именно `C` из пары точек, а `AxisConstraintPart::SolvePositionConstraint` сдвигает тело 1 против нормали **без изменения скорости**. Поэтому переход COM яблок на −7,2845 и −6,9534 см за подшаг при малой скорости — результат позиционной коррекции неверного manifold. Позиционное решение идёт после CCD, поэтому этот сдвиг не проходит повторный sweep. Уже после него COM оказывается за плоскостью и `IgnoreBackFaces` удаляет опору. **Уход COM под плоскость здесь следствие, а не исходная причина**.
+`ContactConstraintManager::sSolvePositionConstraint`  `C` uses a pair of dots, and `AxisConstraintPart::SolvePositionConstraint` shifts the 1 body against normal **speedlessly**. Therefore, the transition of COM apples to −7,2845 and −6,9534 cm for stepping at low speed is the result of positional correction of the incorrect manifold. The positional solution comes after CCD, so this shift does not go through a repeat sweep. After that, COM is behind the plane and `IgnoreBackFaces` removes the support. **The COM departure under the plane is a consequence, not the original cause**.
 
-Обратная ось возникает при COM на 5,59–6,10 см выше корректной исходной грани. В этой позе она не является кратчайшим выходом: истинное переднее погружение лишь 0,47–1,04 см. `ActiveEdges::FixNormal` может сохранить неверную входную ось narrowphase, после чего выбор грани и clipping создают неверную пару точек. Точное внутреннее условие GJK/EPA, породившее обратную ось на этой большой грани, не установлено: исходники Jolt и его глобальные настройки не менялись и не инструментировались.
+The reverse axis occurs at COM on 5,59–6,10 cm above the correct initial facet. In this position, it is not the shortest way out: the true front immersion is only 0,47–1,04 cm. `ActiveEdges::FixNormal` can keep the input axis narrowphase wrong, then the choice of edge and clipping create the wrong pair of points. The exact internal GJK/EPA condition that gave rise to the reverse axis on this large edge is not established: the Jolt source code and its global settings were not changed or instrumented.
 
-### Почему два разрешённых исправления не применены
+### Why two permitted corrections are not applied
 
-- Давление тяжёлого Item на лёгкий исключено для обоих яблок: контактов с Item — 0 во всём окне 30 шагов. Изменение `mInvMassScale1/2` пары Item↔Item здесь вообще не выполнится. У меча все контактирующие Item той же массы, то есть выравнивание дало бы множители 1/1.
-- Малая глубина COM есть у меча: до прохода COM→низ 1,8052 см при глобальном допуске 2 см. Но у яблок COM→низ 6,5658–6,6254 см, innerRadius 5,6908 см. Их оболочка уже содержит сферу диаметром 11,3816 см; минимальная толщина 4 см её не изменит и неверный manifold не устранит.
-- Поэтому две заведомо неприменимые попытки для яблок не запускались. После этого разбора пользователь выбрал раздувание на 2 см и сетку опор 1 м. ContactListener-обработка manifold не выполнялась; результаты нового варианта приведены выше.
+- Heavy Item pressure on the lung is excluded for both apples: contacts with Item — 0 throughout the 30 step window. Change of change `mInvMassScale1/2` pair Item↔Item it's not gonna work out here. The sword has all Item contacting the same mass, that is, the alignment would give multipliers 1/1.
+- The sword has a shallow depth of COM: to the passage of COM→below 1,8052 cm with a global tolerance of 2 cm. But apples COM→low 6,5658–6,6254 cm, innerRadius 5,6908 cm. Their shell already contains a sphere with a diameter of 11,3816 cm; the minimum thickness of 4 cm will not change it and an incorrect manifold will not eliminate it.
+- So two obviously inapplicable attempts for apples were not launched. After this analysis, the user chose the inflating to 2 cm and the grid of supports 1 m. ContactListener- manifold processing is not performed; the results of the new version are given above.
 
-### Настоящая земля мира
+### The real land of the world
 
-Площадка найдена **в 150 см от исходной позиции героя**: `(29912,9336; 5148,18945; −15860,0264)` см, нормаль `(0,1,0)`. 25 нативных лучей по квадрату 6×6 м дали максимальную ошибку плоскости **0,0639648 см**, разброс нормалей **0,086229°**. Численная опора не создавалась. Те же 50 Item падали с 1 м вокруг героя и наблюдались 8 с: **провалы 0, ниже мира 0, дрожание 0, неуснувшие 0**. Зазор проверялся по настоящему terrain под вершинами, а не по продолжению идеальной плоскости.
+Site found ** 150 cm from the original position of the hero**: `(29912,9336; 5148,18945; −15860,0264)` cm, normal `(0,1,0)`. 25 native rays on the square 6×6 m gave the maximum error of the plane **0,0639648 cm**, the spread of normals **0,086229°**. No numerical support was created. Same ones 50 Item fall off 1 I was around the hero and watched 8 s: ** 0 failures, below the 0 world, 0 tremors, unresponsive 0**. The gap was checked by real terrain under the tops, not by continuing the ideal plane.
 
-Контактный body мира `8388608`. Проверены все **48 исходных контактных треугольников** этой нагрузки: Ny от **0,999998927 до 1**, совпадающих троек вершин в прямом и обратном порядке — **0/0**. Их ID, нормали и исходные вершины включены в `load-trace.jsonl` (`scope=world_terrain`). Точки провала на земле отсутствуют; ниже приведены контактные треугольники соответствующих экземпляров, которые провалились на численной опоре:
+Contact body of the world `8388608`. Checked all **48 reference triangles** of this load: Ny from **0,999998927 up to 1**, matching three vertices in direct and reverse order — **0/0**. Their ID, normals and initial vertices are included in the `load-trace.jsonl` (`scope=world_terrain`). There are no points of failure on earth; below are the contact triangles of the corresponding instances that failed on the numerical support:
 
-| Экземпляр | ID исходных треугольников мира | Провалы |
+| Copyright | ID primordial triangles | Failures |
 |---|---|---:|
-| Меч 24 | 345494, 345517, 346190, 346218 | 0 |
-| Яблоко 33 | 346191, 346192 | 0 |
-| Яблоко 43 | 345495 | 0 |
+| Sword 24 | 345494, 345517, 346190, 346218 | 0 |
+| Apple 33 | 346191, 346192 | 0 |
+| Apple 43 | 345495 | 0 |
 
-Вывод ограничен измеренной площадкой: нагрузочный провал на ней не воспроизвёлся. Вывод не распространяется на остальные площадки мира. В последнем раунде большая численная грань сохранена как giant_quad, поэтому её ошибки по-прежнему видны в отчёте.
+The output is limited to the measured site: the loading failure on it was not reproduced. The withdrawal does not apply to the rest of the world. In the last round, the large numerical edge is saved as giant_quad, so its errors are still visible in the report.
 
 
 </details>
 
-## Прежняя ошибка water.bench
+## A previous mistake water.bench
 
-Та же копия `water.bench` без видео и `shot` запущена на чистом `origin/main` **a60adef788b9488becbdd89bdbb3ffa4d6842e8b**. Чистота worktree проверена; исходный код не менялся. Получен тот же `exit 1` перед плаванием героя: `water swim barrel has not reached deep enough real water`.
+Same copy of `water.bench` without video and `shot` running on clean `origin/main` **a60adef788b9488becbdd89bdbb3ffa4d6842e8b**.  worktree purity checked; source code hasn't changed. Received the same `exit 1` before the hero's swim: `water swim barrel has not reached deep enough real water`.
 
-| Сборка | Глубина у бочки на 45 с, см | Погружение | Положение бочки, см |
+| Build | The depth of the barrel on 45 s, cm | Immersion | Position of the barrel, see |
 |---|---:|---:|---|
 | main a60adef78 | 4,26879883 | 0,33333391 | −1825,16016; −693,956665; −873,620483 |
-| Ветка, предыдущий прогон | 4,26879883 | 0,33333391 | −1825,16016; −693,956665; −873,620483 |
+| Branch, previous run | 4,26879883 | 0,33333391 | −1825,16016; −693,956665; −873,620483 |
 
-Это подтверждённая прежняя ошибка подготовки, не исправлялась и не считается попыткой механики задачи. Причина найдена и исправлена 2026-11-08: подготовка выбирала бочку с собственной исходной сеткой — [журнал физики](../../../docs/physics.md#план-и-журнал). `water-reload` от этого сценария не запускался: он не создаёт сейв. Вместо него выполнены отдельные проверки сейвов выше по решению пользователя. Временный локальный worktree main и его отдельная папка запуска на Ryzen удалены после сбора результатов; исходные архивы/события сохранены в `.bench` задачи.
+This confirmed earlier error of preparation has not been corrected and is not considered an attempt at the mechanics of the problem. Reason found and corrected by 2026-11-08: Preparation chose a barrel with its own original grid — [physics](../../../docs/physics.md#plan-and-log). `water-reload` this script didn't start: it doesn't create a save. Instead, separate save checks were performed above according to the user’s decision. Temporary local worktree main and its separate launch folder on Ryzen deleted after collecting results; original archives/events are saved in `.bench` tasks.
 
-В текущем раунде игровые water/water-reload повторно не запускались; известную ошибку подготовки main не исправляли. Нативный testWaterBuoyancy прошёл. Временная трассировка в итоговом движке отсутствует; временный скрипт переписи мира удалён.
+In the current round, water/water-reload games have not been re-launched; famous main preparation error was not corrected. Native testWaterBuoyancy has passed. There is no time tracing in the final engine; world census template removed.
 
-## Команды
+## Commands
 
 ```bash
 export BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet RYZEN_CLEAN_IDLE_HOURS=0
@@ -401,6 +401,6 @@ ITEM_HULLS=1 SAVE="$PWD/.bench/item-save-main-source/session-item-sleepers.sav" 
   scripts/bench.sh "$PWD/.bench/scenarios/item-save-reload.bench" "$PWD/.bench/item-save-main-to-14"
 ```
 
-Исходный main-сейв создан существующими в main командами `noise setup`, `noise burst`, ожиданием 10 с и `movable save item-sleepers` на свежем NEWWORLD, seed 73013, 12:00, `movable on` и `cheat god`. Это полный GameSession-архив, не подмена файла item-physics. Временная чистая копия main a60adef78 и её папка запуска удалены в предыдущем раунде.
+The original main save was created by existing main commands `noise setup`, `noise burst`, waiting for 10 c and `movable save item-sleepers` on fresh NEWWORLD, seed 73013, 12:00, `movable on` and `cheat god`. This is a complete GameSession archive, not a file swap item-physics.  main a60adef78 ’s temporary clean copy and its launch folder deleted in previous round.
 
-Сырые события текущего раунда: `.bench/item-hulls-14-final-{off,off-2,on-1,on-2,on-3,on-4}`, `.bench/item-save-main-to-14`. Подготовка с 7 с на склоне — `.bench/item-hulls-14-{off,on-1}`. Прежние полные трассы — `.bench/item-hulls-pressure-and-terrain`, `.bench/item-hulls-manifold-trace`; их p95 содержит синхронный вывод и не используется как нагрузочный замер. Выбранные 30-шаговые окна сохранены в `load-trace.jsonl`. Сырые игровые артефакты в git не включены.
+Raw developments of the current round: `.bench/item-hulls-14-final-{off,off-2,on-1,on-2,on-3,on-4}`, `.bench/item-save-main-to-14`. Preparation with 7 with on the slope — `.bench/item-hulls-14-{off,on-1}`. Previous full tracks — `.bench/item-hulls-pressure-and-terrain`, `.bench/item-hulls-manifold-trace`;  p95 contains synchronous output and is not used as a load measurement. Selected 30 step windows are saved in `load-trace.jsonl`. Raw game artifacts not included in git.

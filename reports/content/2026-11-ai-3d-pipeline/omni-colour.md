@@ -1,39 +1,39 @@
-# Цвет TRELLIS.2 на форму Hunyuan3D-Omni
+# Color TRELLIS.2 in shape Hunyuan3D-Omni
 
-Пользователь 2026-11-04: форма Omni по облаку точек оригинала лучше TRELLIS.2 («Omni is better»), лицензию принял («Accept, put it in»). Omni даёт только форму. Цвет предметов набора уже принят пользователем по кругам `orig-set-3`…`14`: зоны, тёмное железо, свои ткани ([decisions.md](../remaster/city-furniture/decisions.md)). Поэтому цель — перенести на форму Omni цвет TRELLIS.2 того же предмета и не начинать цвет заново.
+ 2026-11-04 user: Omni form over the original point cloud is better than TRELLIS.2 ("Omni is better"), license accepted ("Accept, put it in"). Omni grant form. The color of the items has already been accepted by the user in the circles `orig-set-3`…`14`: zones, dark iron, their fabrics ([decisions.md](../remaster/city-furniture/decisions.md)). The goal is to move the form Omni colour TRELLIS.2 the same thing and not start the color again.
 
-## Как это делают
+## How they do it
 
-- **Перенос атрибута по ближайшей точке** — Data Transfer в Blender, `attribtransfer` в Houdini, запекание с высокого меша на низкий при ретопологии. Наш конвейер уже так делает дважды:
-  - `colour_clean` переносит цвет сырого меша TRELLIS на его чистую оболочку;
-  - `gen_prop.py` запекает его с плотного меша на игровой.
-- **Ловушки:**
-  - тонкая деталь: у доски в 2 см ближайшая точка может лечь на другую сторону — проверка нормали;
-  - сдвиг двух форм уводит цвет со шва на соседнюю деталь — нужна подгонка, а не только bbox;
-  - то, чего у второй формы нет, например лишняя ножка, получит цвет ближайшего соседа — такие места надо мерить и смотреть.
+- **Transfer of the attribute to the nearest point** — Data Transfer  Blender, `attribtransfer` in Houdini, baking from high to low in retopology. Our assembly line already does this twice:
+  - `colour_clean` transfers the color of the raw TRELLIS bag to its pure shell;
+  - `gen_prop.py` baking it from a tight sack to a game.
+- **Pitfalls:**
+  - fine detail: the board in 2 cm the nearest point can lie on the other side - check normal;
+  - shifting the two shapes leads the color from the seam to the next detail - you need fitting, not just bbox;
+  - what the second form does not have, for example, an extra leg, will receive the color of the nearest neighbor - such places should be measured and looked at.
 
-## Что есть у нас
+## Current implementation
 
-- **Поворот.** `hunyuan_pilot.best_turn` находит четверть оборота между формами по расстоянию Шамфера. Omni и TRELLIS строились по одной картинке, поэтому зеркала быть не должно; если оно нашлось, это ошибка.
-- **Чистая оболочка TRELLIS** (`clean.npz` с цветом `high.npz`) замкнута, её нормали годятся для проверки стороны.
-- **Всё остальное** — поворот предмета, вписывание в bbox оригинала, вырезы под свои части, зоны — живёт в `gen.json` в системе координат сырого меша TRELLIS. Поэтому форму Omni кладём ровно туда, где лежал сырой меш, и `gen.json` берём без правок.
+- **Turn.** `hunyuan_pilot.best_turn` finds a quarter of a turn between forms by the distance of Schampher. Omni  TRELLIS is built on one image, so there should be no mirrors; if it's found, it's a mistake.
+- **Clean shell TRELLIS** (`clean.npz` with the color `high.npz`) closed, its normals are suitable for checking the side.
+- **Everything else** — turning the object, inscribing the original to bbox, cutouts for its parts, zones - lives in `gen.json` in the coordinate system of the raw bag TRELLIS. So we put the Omni form exactly where the raw bag lay, and we take the `gen.json` without edits.
 
-## Способ
+## Approach
 
-1. Форму Omni повернуть на найденную четверть и вписать по каждой оси в bbox чистой оболочки TRELLIS. Затем 10 шагов ICP по 20 тыс. точек: сдвиг и масштаб по осям.
-2. Цвет каждой вершины Omni — с поверхности TRELLIS по лучу вдоль нормали Omni, в обе стороны: берётся ближнее попадание в грань, повёрнутую туда же (скалярное произведение > 0,3), не дальше 3 % размера. Цвет интерполируется по треугольнику. Без попадания берётся цвет ближайшей вершины. Лучи считает Embree из open3d (`RaycastingScene`).
-3. Игровой меш — прореживание формы Omni до числа вершин `low.npz` TRELLIS. Форма Omni цельная, так что прореживание её не рвёт.
-4. Ограничитель: доля вершин Omni, чей луч попал в TRELLIS. Остальные взяли цвет ближайшей вершины — эти места смотрю глазом.
+1. Form Omni rotate on the found quarter and write on each axis in bbox pure shell TRELLIS.  10 steps ICP over 20 thousand points: shift and scale on axes.
+2. The color of each vertex of Omni is from the surface of TRELLIS along the Omni normal beam, in both directions the near hit to the edge turned there (scalar product > 0,3), not further than 3 % of the size. Color interpolated by triangle. Without hitting, the color of the nearest peak is taken. Ray counts Embree from out open3d (`RaycastingScene`).
+3. Gambling mesh – thinning the form of Omni to the number of tops `low.npz` TRELLIS. The Omni shape is solid, so thinning it does not tear.
+4. Limiter: the proportion of Omni vertices whose beam hits TRELLIS. The rest took the color of the nearest peak - these places I look with my eye.
 
-## Приёмка
+## Acceptance
 
-- **Мой взгляд:** рендер с цветом вершин «TRELLIS | Omni» на каждый предмет.
-- **Игра:** съёмка `city-furniture.bench`, пара `orig-set-14` (принятый набор) | набор с формами Omni.
-- **Решает пользователь** по паре в игре.
+- **My look:** render with the color of the tops "TRELLIS | Omni" for each item.
+- **Game:**  `city-furniture.bench`, `orig-set-14` pair (received set) | form set Omni.
+- **The user decides** pair-to-play.
 
-Если перенос не держит цвет, запасной путь — свой цвет для формы Omni: Hunyuan3D-2.1 Paint (21 ГБ видеопамяти — окно с остановкой сервисов `dev-ubuntu`) или текстурирование заданной формы в TRELLIS.2.
+If the transference does not hold color, the spare path is its color for the shape Omni: Hunyuan3D-2.1 Paint (21 GB video memory – a window with the services stop `dev-ubuntu`) or texturing a given form in TRELLIS.2.
 
-## Журнал
+## Log
 
-- **2026-11-04, `omni-set-1`.** Первый способ — ближайшая вершина TRELLIS с той же нормалью. В игре он потерял оковку богатого буфета и стола: доля железа в атласе упала вдвое (буфет 1,35 % → 0,61 %, стол 1,16 % → 0,51 %). Причина: TRELLIS строит полосы объёмом на сантиметр над дверцей, а Omni — дверцу ровной. В коже TRELLIS 2 млн вершин, и даже 32 ближайшие покрывают всего ~6 мм вокруг точки, так что вершина полосы в выборку не попадает. Штраф за смещение вдоль нормали не помог: полоса не попадала в выборку. Луч вдоль нормали вернул полосы на листе цвета вершин.
-- Заклёпки богатого табурета и после этого не видны: у формы Omni нет их объёма, а цвет без объёма на тёмном дереве почти не читается.
+- **2026-11-04, `omni-set-1`.** The first way is the nearest top of TRELLIS with the same normal. In the game, he lost the shading of a rich buffet and table: the proportion of iron in the satin fell by half (buffet 1,35 % → 0,61 %, table 1,16 % → 0,51 %). The reason: TRELLIS builds strips per centimeter above the door, and Omni builds a flat door.  TRELLIS 2 has millions of vertices in its skin, and even the nearest 32 vertices cover only ~6 mm around the point, so that the top of the stripe does not fall into the sample. The penalty for displacement along the normal did not help: the strip did not fall into the sample. A beam along the normal returned stripes on a sheet of top color.
+- The rivets of a rich stool are not visible after that: the Omni form does not have their volume, and the color without the volume on a dark tree is almost impossible to read.

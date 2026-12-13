@@ -1,240 +1,240 @@
-# Перезарядка из колчана — пилот
+# Recharging from the quiver - pilot
 
-2026-11-05. Ветка `claude/quiver-reload`. Замысел, ключевые позы К0–К7 и приёмка — [исследование перезарядки](../2026-11-04-reload-from-quiver/README.md). Место колчана — [подвес](../2026-11-04-quiver-mount/README.md) и [уклонения](../2026-11-05-quiver-rolls/README.md).
+2026-11-05. Branch `claude/quiver-reload`. Design, key K poses0-K7 and acceptance — [recharging](../2026-11-04-reload-from-quiver/README.md). Place of quiver - [suspension](../2026-11-04-quiver-mount/README.md) and [evasion](../2026-11-05-quiver-rolls/README.md).
 
-**Статус (2026-11-12): принято.** Круг 3 — колчан сбоку, пока лук в руках, его сдвигает правая рука; клипы под него (раздел «Круг 3» ниже). Пользователь по ролику `quiver-side-r3.mp4`, 2026-11-12: «отлично, давай вольем». Клипы `T_BOWRELOADQ` трёх ступеней стоят в рабочем контенте Mac (`content/models`), колчан — в наборе `working-15` (`working-14` и часть `quiver`); сверено `cmp` с записями, снятыми в ролике. Шаг 0 был остановлен: в позе прицела ось колчана, продолженная вверх, проходит сквозь правую половину корпуса; пользователь выбрал отклонение колчана в прицеле (шаг 1б).
+**Status (2026-11-12): accepted.**  3 Circle – quiver on the side, while the bow is in the hands, it is moved by the right hand; the video below (section " 3"Circle below). Video user `quiver-side-r3.mp4`, 2026-11-12: "Great, let's go free". Clips `T_BOWRELOADQ` three stages are in the working content Mac (`content/models`), quiver — in the set `working-15` (`working-14` and part of the work `quiver`);  `cmp` checked with the recordings shot in the video. Step 0 was stopped: in the sight position, the axis of the quiver, extended upwards, passes through the right half of the body; user has selected the deviation of the quiver in the sight (step 1b).
 
-## Круг 3 — излом руки (2026-11-12, не закончен)
+##  3 – fracture of the arm (2026-11-12, not finished)
 
-**Замечание пользователя к кругу 2:** «рука изгибается не в плече и локте, как было бы естественно, а в предплечье, по ощущениям ломая все кости».
+**User's note to the circle 2:** "the hand bends not in the shoulder and elbow, as it would be natural, but in the forearm, as it feels, breaking all the bones".
 
-**Причина в клипе.** Сгиб запястья — угол между предплечьем (локоть → запястье) и кистью (запястье → пальцы): у клипов круга 2 до 161–162° на всех ступенях. Для сравнения: перезарядка G2 — до 72°, прицел — 64°, у человека запястье сгибается примерно до 80°. Изломы были в двух местах: на подходе к колчану (17–22 % перезарядки, около 100°) и на развороте вынутой стрелы к луку (47–62 %, до 160°). Генератор ставил кисть только по стреле, хватом тетивы — стрела вдоль пальцев. Локоть он ставил по направлению из ключа. Всё рассогласование ложилось на запястье, и ни подбор, ни перила его не мерили.
+**The reason is the clip.** Wrist fold – angle between forearm (elbow → wrist) and hand (wrist → fingers): in clips of the 2 circle to 161–162° on all steps. For comparison: recharging G2 - to 72°, sight - 64°, in humans the wrist bends to about 80°. The fractures were in two places: on the approach to the quiver (17–22 % recharge, about 100°) and on the reversal of the arrow drawn to the bow (47–62 %, to the upper bow 160°). The generator put the brush only on the arrow, the grip of the bowstring - the arrow along the fingers. He put his elbow in the direction of the key. All the discord was on the wrist, and neither the selection nor the railing measured it.
 
-**Что поправлено в генераторе** (`reload_quiver.py`):
-- В каждом кадре выбираются поворот кисти вокруг стрелы и, между ключами прицела, поворот стрелы в кисти. Ось — нормаль ладони (по сетке кисть тоньше всего вдоль Z), до ±135°: на колчане стрела лежит поперёк кулака, у тетивы — вдоль пальцев. Выбор идёт по всем кадрам сразу. Цена — сгиб запястья больше 45° (у прицела — больше его собственного сгиба), выворот больше 45°, локоть сложен больше 135°, кисть или локоть в голове или корпусе, поворот кисти от кадра к кадру. Затем по тем же ценам выбирается поворот локтя вокруг линии «плечо — запястье».
-- В проверках генератора появились `wrist`, `wrist_step` и `elbow`.
+**What's fixed in the generator** (`reload_quiver.py`):
+- In each frame, the rotation of the hand around the arrow is selected and, between the keys of the sight, the rotation of the arrow in the brush. The axis is the normal palm (on the grid the hand is thinnest along Z), up to ±135°: on the quiver of the arrow lies across the fist, at the bowstring - along the fingers. The choice is for all the personnel at once. Price - folding of the wrist more 45° (at the sight - more than its own fold), twisting more 45°, elbow folded more 135°, hand or elbow in the head or body, turning the hand from frame to frame. Then, at the same prices, the elbow is turned around the "shoulder-wrist line".
+- In the tests of the generator appeared `wrist`, `wrist_step` and `elbow`.
 
-Итог клипов: запястье — до 67–75° (в последнем кадре это поза прицела), выворот — в пределах G2 (±40° против ±43°), локоть сложен до 145–150° (у G2 — 138°).
+The result of the clips: wrist - up to 67–75° (in the last frame this is the position of the sight), the turn - within G2 (±40° vs ±43°), the elbow is folded to 145–150° (y G2 — 138°).
 
-**Остаток геометрии.** Ось колчана в прицеле, продолженная вверх, проходит в 13 см от плечевого сустава: устье стоит прямо под плечом (то же, что нашёл шаг 0). Поэтому на вынимании рука складывается в локте, как при подъёме на бицепс. Развести линию с плечом на 25+ см можно только поворотом колчана на 50° и больше.
+**remnant of geometry.** The axis of the quiver in the sight, extended upwards, passes in 13 cm from the shoulder joint: the mouth stands directly under the shoulder the (same thing that found the step 0). So when you take out, the hand folds in the elbow, like when you climb a bicep. Draw the line with the shoulder on 25+ cm can only be turned by turning the quiver on 50° and more.
 
-**В игре** (стенд `rq_wrist`, `rq_elbow`, новые колонки): запястье — до 153° на ступени 0 и до 164° на ступени 2, в середине вынимания (0,41–0,48). Живой колчан в прицеле смотрит вперёд, а клип рассчитан на ось вдоль позвоночника. Движок ведёт кисть за живым колчаном, и вынимание уходит на 40–47 см вперёд от пути клипа. В этот момент `twoBone` перекидывает локоть внутрь, к груди (`rq_f` с (33; −45; −10) на (16; −12; 27) за один кадр).
+**In game** ( `rq_wrist`, `rq_elbow`, new speakers) wrist – up to 153° at 0 and up to 164° at 2, in the middle of removal (0,41–0,48). A live quiver in sight looks forward, and the clip is designed for an axis along the spine. The engine leads the brush behind the live quiver, and the take-out goes on 40–47 cm forward from the path of the clip. At this point, `twoBone` transfers the elbow inside, to the chest (`rq_f` with a scalp (33; −45; −10) on (16; −12; 27) single-frame).
 
-**Предложение пользователя (2026-11-12):** в стрельбе колчан сдвигается ближе, под правую руку. Пока левая рука достаёт лук, правая пододвигает колчан, чтобы не тянуться за спину. При ходьбе колчан сзади. Это убирает обе причины: ось вынимания уходит от плеча, и клип строится под колчан в том положении, в каком он реально висит в прицеле. Исследование места и жеста — [колчан под руку в стрельбе](../2026-11-12-quiver-to-hand/README.md).
+**User proposal (2026-11-12):** the fire is moving closer to the right hand. While the left hand reaches the bow, the right moves the quiver so as not to reach for the back. When walking from behind. This removes both reasons: the axis of withdrawal goes away from the shoulder, and the clip is built under the quiver in the position in which it really hangs in the sight. Exploring Place and Gesture — [quiver shooter](../2026-11-12-quiver-to-hand/README.md).
 
-**Решение пользователя (2026-11-12):** место колчана с луком в руках — 0°, прямо сбоку.
+**User decision (2026-11-12):** place of quiver with bow in hands - 0°, right on the side.
 
-**Что сделано:**
-- **Колчан.** Второе место (`Quiver::BowAround`) и переезд по поясу.
-- **Жест.** Правая рука сдвигает колчан при выхвате и убирании лука (`QuiverHand`).
-- **Клипы под колчан сбоку.** Поворот на линию вынимания — 0. Новые ключи К2 (над устьем), К4b (разворот стрелы перед лицом), К4c (к полке). Направление стрелы между ключами идёт по кратчайшей дуге: прежняя интерполяция систем координат разворачивала стрелу остриём назад сквозь корпус.
+**Work completed:**
+- **quiver.** Second place (`Quiver::BowAround`) and moving up the belt.
+- **Gesture.** The right hand moves the quiver when snatching and removing the bow (`QuiverHand`).
+- **Side-side quiver clips.** Turning to the draw line — 0. New keys to K2 (above mouth), K4b (arrow reversal in front of face), K4c (to the shelf). The direction of the arrow between the keys is along the shortest arc: the previous interpolation of coordinate systems turned the arrow pointing backward through the body.
 
-**Жест на стенде** (`slide.bench`): кисть у хвата с промахом 0–0,05 см, пока вес жеста 1. Рука заходит в трубу на 3,5–5 см — это сам хват. На бегу с выхватом то же.
+**Gesture in the test environment** (`slide.bench`): hand at the grip with a miss 0–0,05 cm, while the weight of the gesture 1. The hand goes into the tube at 3,5–5 cm - this is the grip itself. Same thing on the snatch run.
 
-**Перезарядка в игре** (тот же стенд, что в круге 2; ступени 0 / 1 / 2):
+**Recharging in play** (same-bedroom 2; stage 0 / 1 / 2):
 
-| | круг 2 (за спиной) | круг 3 (сбоку) |
+| |  2 (circle behind the back) | circle 3 (side) |
 |---|---|---|
-| запястье, наибольшее | 153 / 148 / 164° | 60 / 61 / 68° |
-| локоть, наибольший | 155 / 147 / 146° | 141 / 140 / 145° |
-| рывок кисти, наибольший | 6–18 см | 7–10 см |
-| рывок на хвате (К2–К3) | 3–15 см | 2–8 см |
-| предплечье до корпуса | −5 см | −3 / 7 / 5 см |
-| стрела до головы | — | 11–13 см |
+| wrist, the largest | 153 / 148 / 164° | 60 / 61 / 68° |
+| elbow, largest | 155 / 147 / 146° | 141 / 140 / 145° |
+| brush jerk, greatest | 6–18 cm | 7–10 cm |
+| grip-truck (K2-K3) | 3–15 cm | 2–8 cm |
+| forearm | −5 cm | −3 / 7 / 5 cm |
+| head-to-head | — | 11–13 cm |
 
-Не выполнено:
-- **Рывок на К0** у быстрого лучника — 9 см при пороге 5 (путь 575 мс тот же).
-- **`bd_nockgap`** прежний: это конец перезарядки в прицеле.
-- **Локоть** до 145° на середине вынимания — на 7° больше, чем у G2.
-- **Подсказка локтя в перезарядке** (`BowDraw::ownReload`) по-прежнему берётся по плечевой кости, а не от середины руки, как в жесте (`QuiverHand`). С колчаном сбоку ведение мало, и переброса локтя стенд не показал (запястье до 68°).
+Not implemented:
+- **Draw to K0** the fast archer - 9 cm at the threshold of 5 (the path of 575 ms is the same).
+- **`bd_nockgap`** former: This is the end of the reload in sight.
+- **Elbow**  145° in the middle of the extraction – 7° is higher than the G2.
+- **Elbow hint in recharging** (`BowDraw::ownReload`) it's still on the humerus, not the middle of the arm, like in a gesture (`QuiverHand`). The quiver on the side is not very much maintained, and the elbow transfer test bench did not show (wrist to the side 68°).
 
-## Круг 2 — клипы ступеней (2026-11-11)
+## Circle 2 - Step clips (2026-11-11)
 
-Ветка влита с `main` (разнесённые `mdlvisual_*`, `testbench_*`, `npc_*`), черновик ключей от вечера 2026-11-05 вошёл в неё. Стенд — `lift.bench` и его укороченная копия (ступени 0–2 по две перезарядки, slowmo 4), Mac, лёгкая кожа, корень контента — рабочий контент игры плюс модель колчана и клипы. Перила — `rails.py` по 60 к/с игрового времени. Записи, ролик и таблицы — на хранилище `anim/2026-11-11-quiver-reload-r2/`.
+Branch merged with `main` (spaced `mdlvisual_*`, `testbench_*`, `npc_*`), the draft of the keys from the evening 2026-11-05 entered it. Stand - `lift.bench` and its shortened copy (0–2 steps two recharges, slowmo 4), Mac, light skin, content root - the working content of the game plus a quiver model and clips. Railbars - `rails.py` on 60 k / s game time. Records, video and tables - in storage `anim/2026-11-11-quiver-reload-r2/`.
 
-**Что нашлось и что поправлено:**
-- **Клипы были 25 к/с.** У быстрого лучника (ступень 2, ловкость 150, 575 мс) это 23 кадра; движок интерполирует между ними ломаной, и на остановках кисти скорость скачет на 30–50 см за кадр. Клипы теперь 50 к/с, длительности G2 те же (58 / 54 / 46 кадров).
-- **Фазы.** Ступень 2 тратила на путь от колчана к луку 0,13 с (кисть до 12,8 м/с), а потом треть перезарядки стояла у тетивы. Полка (К5) у всех ступеней теперь на `p = 0,76`, тетива с 0,84 (`BowDraw::OwnShelf`, `StringFrom`). На наложение у самого быстрого лучника остаётся 104 мс, как требует замысел (не меньше 100). Ранние ключи ступеней 1–2 взяты со ступени 0: от уха перед подбородком, к правому боку, к колчану.
-- **Старт клипа запоминался один раз за игру** (`ownStarted` не сбрасывался между перезарядками). Быстрый лучник начинал из точки первой перезарядки ступени 0: скачок 17 см в первом кадре. Теперь старт берётся заново в каждой перезарядке.
-- **Колчан на линию вынимания поворачивался рывком.** При хвате он шёл из угла прицела (до 35°) на линию стрелы (20°) за первые 9 см хода, и кисть на поводке прыгала вместе с ним. Теперь поворот растянут на 40 см хода (`Quiver::LiftRamp`).
-- **Поводок отпускался дважды.** Стрела, развёрнутая к луку, снова опускала остриё ниже плоскости устья (рядом с трубой), движок принимал это за «стрела в колчане» и снова вёл кисть за колчаном: 19–30 см за кадр. Теперь поводок, замороженный на выходе острия, держится до конца перезарядки. Перила `off_axis` считаются до первого выхода острия.
-- **Подход к колчану** (К2) замедлен (`tension 0,35`), локоть на хвате и вынимании выше и наружу: предплечье вышло из бока.
-- **Поворот кисти вокруг стрелы** выбирается по всей цепочке ключей (выворот запястья плюс поворот между соседями), а не жадно ключ за ключом: наибольший выворот 87° → 54°, скачков 90–180° между ключами нет.
+**What was found and what was corrected:**
+- **The clips were 25 k/s.** In a fast archer (2 step, agility 150, 575 ms) is a 23 frame; the engine interpolates between them broken, and at the brush stops the speed jumps to 30–50 cm per frame. Clips now 50 f/s, durations G2 are the same (58 / 54 / 46 frames).
+- **Phase.** The 2 step was spent on the path from quiver to the 0,13 bow with (brush to 12,8 m / s), and then a third of the recharge was at the bowstring. Regiment (K5) all steps are now on `p = 0,76`, string with 0,84 (`BowDraw::OwnShelf`, `StringFrom`). On the superimposition of the fastest archer remains 104 ms, as required by the design (not less than the 100). The early keys of the 1–2 steps are taken from the 0 step: from the ear in front of the chin, to the right side, to the quiver.
+- **The start of the video was remembered once per game** (`ownStarted` never reset between reloads). The fast archer started from the first recharge point of the 0 stage: the jump of 17 cm in the first frame. Now the start is taken again in each recharge.
+- **The quiver on the line of removal turned jerky.** When he was grasping, he went from the angle of sight (up to 35°) to the arrow line (20°) for the first 9 cm of movement, and the brush on a leash jumped along with him. Now the turn is stretched on 40 cm of move (`Quiver::LiftRamp`).
+- **The lead was released twice.** The arrow, turned to the bow, again lowered the point below the plane of the mouth (near the pipe), the engine took this for an "arrow in the quiver" and again led the brush behind the quiver: 19–30 cm per frame. Now the leash, frozen at the exit of the tip, is held until the end of recharging.  `off_axis` railings are considered before the first exit of the tip.
+- **Approach to the quiver** (K2) a slowed down (`tension 0,35`), elbow on grip and pull above and outward: forearm out of side.
+- **Turning the hand around the arrow** it is selected throughout the key chain (wrist twist plus turn between neighbors), rather than greedily key after key: the largest turn 87° → 54°, no jumps 90–180° between keys.
 
-**Перила, полный стенд** (худшее по дублю, см; `head_*`, `trunk_*` < 0 — внутри; прыжки — `|Δx(i) − Δx(i−1)|` кисти за 1/60 с):
+**A railing, full test bench** (worst in double, see; `head_*`, `trunk_*` < 0 — inside; jumping - `|Δx(i) − Δx(i−1)|` brushes for 1/60 s):
 
-| дубль | head_hand | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_aim | bd_nockgap |
+| double | head_hand | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_aim | bd_nockgap |
 |---|---|---|---|---|---|---|---|---|---|
-| slow_A / slow_B (ступень 0) | 2,2 / 2,2 | 6,5 / 6,3 | −5,4 / −3,6 | 0,9 / −3,1 | 2,6 | 6,0 / 5,6 | 3,4 / 3,3 | 1,5 | 1,9 |
-| fast_A / fast_B (ступень 2) | 7,4 / 7,4 | 4,4 / 5,5 | −5,5 / −5,8 | −1,6 / −3,0 | 2,7 | 10,3 / 10,2 | 15,3 / 15,1 | 7,3 | 6,7 |
+| slow_A / slow_B (step 0) | 2,2 / 2,2 | 6,5 / 6,3 | −5,4 / −3,6 | 0,9 / −3,1 | 2,6 | 6,0 / 5,6 | 3,4 / 3,3 | 1,5 | 1,9 |
+| fast_A / fast_B (step 2) | 7,4 / 7,4 | 4,4 / 5,5 | −5,5 / −5,8 | −1,6 / −3,0 | 2,7 | 10,3 / 10,2 | 15,3 / 15,1 | 7,3 | 6,7 |
 | user_t0_game / side | 2,5 / 2,2 | −0,1 | −5,0 / −5,9 | −2,6 / −3,7 | 2,6 | 2,0 / 1,9 | 2,9 / 2,5 | 0,5 | 1,9 |
-| до круга, первый прогон: slow_A / fast_A | −0,9 / −8,4 | −1,6 / −3,8 | −5,7 / −4,8 | −3,1 / −1,9 | 9,3 / 5,9 | 6,5 / 18,1 | 4,8 / 11,2 | 1,2 / 7,3 | 1,8 / 6,7 |
-| перезарядка G2 на том же стенде: slow_A / fast_A | 0,7 / 5,0 | 6,0 / 9,1 | 4,7 / 7,1 | — | — | 1,3 / 0,6 | 0,3 / 1,4 | 15,2 / 8,5 | 1,8 / 6,7 |
+| to the lap, first run: slow_A / fast_A | −0,9 / −8,4 | −1,6 / −3,8 | −5,7 / −4,8 | −3,1 / −1,9 | 9,3 / 5,9 | 6,5 / 18,1 | 4,8 / 11,2 | 1,2 / 7,3 | 1,8 / 6,7 |
+|  G2 recharge on the same test bench: slow_A / fast_A | 0,7 / 5,0 | 6,0 / 9,1 | 4,7 / 7,1 | — | — | 1,3 / 0,6 | 0,3 / 1,4 | 15,2 / 8,5 | 1,8 / 6,7 |
 
-Хват, стрела в руке и колчан на стрелу меньше — в один кадр. Колчан на вынимании: нога 0, полы до 0,95 см, линия стрелы в корпусе 0,5–3,5 см. Цена колчана в прицеле и перезарядке — как до круга: p95 44–60 мкс, наибольшая 111–118 мкс, один кадр 332 мкс в `up_t0`.
+Grab, arrow in hand and quiver on the arrow less - in one frame. Kick in removal: foot 0, floors up to 0,95 cm, arrow line in the 0,5–3,5 cm. Price of quiver in sight and reload - as before the circle: p95 44–60 μs, highest 111–118 μs, one frame 332 μs in `up_t0`.
 
-**Не выполнено (перила):**
-- **Прыжки у быстрого лучника.** На К0 10 см, на хвате 15 см при пороге 5. Это ускорения пути в 575 мс: кисть проходит около 2,8 м. У ступени 0 — 3–6 см.
-- **Предплечье у бедра на хвате** — до 5,9 см в мерке по точкам брони; глазом на кадрах не видно.
-- **`bd_nockgap` 1,9 / 6,7 см** при пороге 1. С перезарядкой G2 на том же стенде то же самое: это конец перезарядки в прицеле, а не клип.
-- **`manual-aim` до и после** не сверялся: клип не трогает линию выстрела, `BowDraw` ведёт кисть к тетиве по тем же правилам.
+**Not implemented (railing):**
+- **Jumping at a fast archer.** Na Na Na K0 10 see, in grip 15 threshold 5. This is the acceleration path in 575 ms: the brush passes around 2,8 m. At the stage 0 — 3–6 cm.
+- **Forearm at the hip in a grip** — up to 5,9 cm in measurement by armor points; I can't see it in the eye.
+- **`bd_nockgap` 1,9 / 6,7 cm** threshold 1. With G2 recharging on the same test bench, it's the end of the reload in the sight, not the clip.
+- **`manual-aim` before and after** the video does not touch the line of shot, `BowDraw` leads the brush to the bowstring according to the same rules.
 
-## Шаг 0 — замер до клипа
+## Step 0 - freeze before the clip
 
-Стенд на Mac ([`bow-reload.bench`](../../../scripts/bench/bow-reload.bench), сейчас — только замер), герой в `ITAR_Leather_L`, лук `ItRw_Bow_L_01`, цель — NPC в 12 м, взгляд по горизонтали. Всё в осях груди `BIP01 SPINE2`: x — вверх по позвоночнику, y — влево, z — вперёд, см. Новые колонки `rq_*` пишет `BowDraw` (ниже, «Что уже сделано»).
+Stand on Mac ([`bow-reload.bench`](../../../scripts/bench/bow-reload.bench), now just frozen), hero in `ITAR_Leather_L`,  `ItRw_Bow_L_01` bow, target - NPC in 12 m, horizontal view. All in the chest axes `BIP01 SPINE2`: x up the spine, y to the left, z to the front, see.  `rq_*` 's new columns write `BowDraw` (below, "What's already done").
 
-| | ступень 0 | ступень 1 | ступень 2 |
+| | step 0 | step 1 | step 2 |
 |---|---|---|---|
-| устье колчана `rq_m` | −15,7…−17,5; −21,4…−23,2; −9,7…−10,8 | −19,0…−19,7; −19,9…−20,8; −10,5…−11,1 | −18,9…−19,5; −20,1…−20,5; −10,5…−11,7 |
-| ось ко дну `rq_a` | −0,83…−0,86; −0,38…−0,46; −0,33…−0,34 | −0,89…−0,90; −0,28…−0,32; −0,32…−0,33 | −0,89…−0,90; −0,30…−0,31; −0,32…−0,34 |
-| голова `BIP01 HEAD` → `ZS_HELMET` | 36,1; 0,5; 2,9 → 48,9; −0,3; 5,7 | так же | так же |
-| правое плечо `BIP01 R UPPERARM` | 24,5; −20,7; 2,1 | так же | так же |
-| хват лука (середина кулака) | 20,7; 81,7; 20,7 | 18,1; 78,0; 30,8 | 17,8; 77,8; 31,1 |
-| середина тетивы в покое | 34,3; 58,6; 17,5 | 29,0; 53,7; 26,6 | 28,7; 53,5; 26,8 |
-| слот стрелы при натяжении | 35,0; 47,5; 11,5 | 28,4; 42,8; 20,4 | 28,0; 42,7; 20,5 |
+| quiver `rq_m` | −15,7…−17,5; −21,4…−23,2; −9,7…−10,8 | −19,0…−19,7; −19,9…−20,8; −10,5…−11,1 | −18,9…−19,5; −20,1…−20,5; −10,5…−11,7 |
+| bottom-axis `rq_a` | −0,83…−0,86; −0,38…−0,46; −0,33…−0,34 | −0,89…−0,90; −0,28…−0,32; −0,32…−0,33 | −0,89…−0,90; −0,30…−0,31; −0,32…−0,34 |
+| head `BIP01 HEAD` → `ZS_HELMET` | 36,1; 0,5; 2,9 → 48,9; −0,3; 5,7 | equally | equally |
+| right-hander `BIP01 R UPPERARM` | 24,5; −20,7; 2,1 | equally | equally |
+| grip of the (bow middle fist) | 20,7; 81,7; 20,7 | 18,1; 78,0; 30,8 | 17,8; 77,8; 31,1 |
+| middle-string | 34,3; 58,6; 17,5 | 29,0; 53,7; 26,6 | 28,7; 53,5; 26,8 |
+| tension-arrow | 35,0; 47,5; 11,5 | 28,4; 42,8; 20,4 | 28,0; 42,7; 20,5 |
 
-Колчан по замеру стоит там же, где по коду `Quiver::fit`: офлайн-расчёт по скелету и `ARMOR_LEATHER_L.MDM` даёт устье −19,7; −20,2; −10,5 и ось −0,90; −0,29; −0,33. У ступени 0 устье по кадрам гуляет на 2 см, ось — на 3,5°.
+The quiver is measured in the same place as the code `Quiver::fit`: offline calculation on the skeleton and `ARMOR_LEATHER_L.MDM` gives the mouth −19,7; −20,2; −10,5 andaxis −0,90; −0,29; −0,33. At the 0 stage, the mouth walks on 2 cm, the axis walks on the frames 3,5°.
 
-**Стрела.** Меш `ITRW_ARROW` — 94 см: хвостовик в 23 см за слотом `ZS_RIGHTHAND`, остриё в 71 см перед ним. В колчане над устьем 28 см (оперение 3,5–23 см от хвостовика), остриё на 66 см ниже устья. Значит, ход до выхода острия — **66 см**, как и прикидывал бриф.
+**Arrow.** Mesh `ITRW_ARROW` — 94 cm: tail in 23 cm behind the `ZS_RIGHTHAND` slot, the point in 71 cm in front of it. In the quiver above the mouth of 28 cm (finning 3,5–23 cm from the tail), the point on 66 cm below the mouth. So the move to the exit point is **66 cm**, as the brief estimated.
 
-### Линия вынимания
+### The pull line
 
-Стрела идёт по оси колчана, пока остриё внутри: ход 66 см. Ось, продолженная вверх, наклонена к телу: дно колчана отведено на 20° назад и на 8° наружу, значит, верх смотрит вперёд и внутрь. Грудь в прицеле развёрнута боком к цели, и правый бок оказывается прямо над устьем.
+The arrow goes along the axis of the quiver while the point inside: the course 66 cm. The axis extended upwards is tilted towards the body: the bottom of the quiver is set back to 20° and outward to 8°, which means the top looks forward and inward. The chest in the sight is turned sideways to the target, and the right side is directly above the mouth.
 
-- **Корпус.** Меш `ARMOR_LEATHER_L` поставлен в позу `S_BOWSHOOT` ступени 0. Точки оси проверены лучами по шести направлениям: внутри брони по всем шести — от **u = 16 до u = 50 см** над устьем. Это правый бок над тазом, подмышка, плечо у шеи. Глубина — до **9,7 см** до ближайшей вершины. Ступень 2 — то же.
-- **Голова** (капсула `hd_*`: от `BIP01 HEAD` до `ZS_HELMET`, r 10 см): ось входит в неё на **3,3–3,8 см** у челюсти, около u = 60 см. Это 6–7 см перед суставом головы. Так у всех ступеней, в прицеле и в перезарядке G2 (по 23–90 кадров на сцену).
-- **Когда.** Оперение покоящихся стрел торчит над устьем на 28 см, то есть верхние 12 см уже в зоне u > 16. При вынимании древко весь ход занимает отрезок от u = хват − 66 до u = хват + 23. Значит, от начала и до выхода острия часть стрелы внутри корпуса.
-- **Лук** далеко: 47–54 см от линии.
-- **Кисть и предплечье.** Вывод по слоту G2: стрела в руке лежит вдоль пальцев остриём от запястья. При острие вниз запястье выше хвата, поэтому кисть идёт по той же линии — через плечо.
+- **Corps.** Mesh `ARMOR_LEATHER_L` put in the position of `S_BOWSHOOT` step 0. The axis points are checked by beams in six directions: inside the armor in all six - from **u = 16 to u = 50 cm** above the mouth. It's the right side above the pelvis, the armpit, the shoulder at the neck. Depth – up to **9,7 cm** to the nearest peak. The 2 step is the same.
+- **Head** ( `hd_*` capsule: from `BIP01 HEAD` to `ZS_HELMET`, r 10)cm the axis enters it on **3,3–3,8 cm** at the jaw, about u = 60 cm. This is a 6–7 cm in front of the head joint. So in all stages, in sight and in recharging G2 (23–90 frames on stage).
+- **When.** The plumage of the resting arrows sticks out over the mouth at 28 cm, that is, the upper 12 cm is already in the zone u > 16. When removing the pole, the entire stroke takes up the segment from u = grip - 66 to u = grip + 23. So from the beginning to the exit of the tip, part of the arrow inside the body.
+- **Onions** far away: 47–54 cm from line.
+- **Brush and forearm.**  G2 slot: the arrow in the hand lies along the fingers with the point from the wrist. With the point down, the wrist is above the grip, so the hand goes in the same line - over the shoulder.
 
-Рисунки:
-- схема без тела (в git): ![линия вынимания](step0-line.png);
-- ось на силуэте брони, сбоку и спереди (меш Готики, вне git): `~/.codex/worktrees/claude-quiver-reload/clips/step0/axis-through-body.png`;
-- кадры позы прицела из игры, спереди-справа и сзади, ступени 0–2: там же, `t*_hold_*.png`.
+Drawings:
+- bodyless scheme (git): ![draw-line](step0-line.png);
+- axis on the silhouette of armor, side and front (Gothic mesh, outside git): `~/.codex/worktrees/claude-quiver-reload/clips/step0/axis-through-body.png`;
+- shots of the sight pose from the game, front-right and rear, steps 0–2: there, `t*_hold_*.png`.
 
-**Побочное наблюдение, требует проверки.** Раз ось входит в бок с u = 16, оперение стрел в колчане (до u = 28) в позе прицела, по расчёту, уходит в правый бок на 10–12 см. На кадрах сзади это не видно: бок в тени. В приёмке подвеса этот случай не мерили: `qv_armor` считает только трубу.
+**Side surveillance, requires verification.** Once the axis comes sideways with u = 16, plumage of arrows in the quiver (up to u = 28) in sight position, according to the calculation, goes to the right side on the 10–12 cm. In the frames behind it is not visible: side in the shadow. In the reception of the suspension, this case was not measured: `qv_armor` counts only the pipe.
 
-### Варианты
+### Options
 
-Без смены места и уступки колчана линию из тела не вывести.
-- Стрела в трубе может отклониться от оси не больше чем на 3° (устье 11,5 см на 66 см хода).
-- Наклон 1–3° по линии своей стрелы в веере снимает только челюсть: −1,0 см при 1,2°. Бок остаётся: там нужно 8–10 см.
-- Перебор поворотов линии вокруг кольца: тело и голова чисты (тело ≥ 1 см, голова ≥ −1,5 см) только при повороте **от 20°**. Верх уходит назад и вправо: в осях груди 0,26; −0,43; −0,86.
-- Поворот груди вокруг позвоночника не помогает: линия идёт через бок над тазом, а таз держит колчан.
+Without a change of place and concession of the quiver line from the body can not be removed.
+- The arrow in the tube can deviate from the axis no more than at 3° (the mouth of 11,5 cm on 66 cm of movement).
+- The slope of 1–3° along the line of its arrow in the fan removes only the jaw: −1,0 cm at 1,2°. Side remains: there you need 8–10 cm.
+- Turning the line around the ring: body and head are clean (body ≥ 1 cm, head ≥ −1,5 cm) only when rotating **from 20°**. The top goes back and to the right: in the axes of the chest 0,26; −0,43; −0,86.
+- Turning the chest around the spine does not help: the line goes through the side above the pelvis, and the pelvis holds the quiver.
 
-Что можно выбрать — всё это решения пользователя:
+What you can choose is all user decisions:
 
-| Вариант | Что меняет | Цена |
+| Variant | What changes | Cost |
 |---|---|---|
-| **1. Колчан отклоняется, пока из него тянут.** На К2–К4 колчан поворачивается вокруг кольца верхом назад-наружу на ~20–22°, потом возвращается, как уступка. Так на деле качается колчан на поясе, когда из него рывком тянут стрелу | уступку колчана: сейчас до 12°, только на касания | дно колчана уходит вперёд-внутрь к ноге. Это проверяется теми же касаниями ноги, что в `quiver-mount` |
-| **2. Другое место или наклон колчана навсегда.** Например, дно без наклона назад или наружу | место колчана, принятое 2026-11-04 | наклоны стояли ради ноги в беге и ходьбе: вернутся касания бедра |
-| **3. Не «строго по оси».** Стрела выходит, как у G2, без хода 66 см: кисть берёт её у устья и сразу уводит в сторону | замысел пилота | стрела проходит сквозь стенку колчана и бок, пока остриё внутри |
-| **4. Корпус на время хода отпускает прицел.** Наклон и поворот груди к колчану | «верх тела держит позу прицела», лук уходит с линии на 0,3–0,5 с | расчёт поворотом груди не нашёл угла до 40°, при котором бок свободен; нужен наклон в сторону, его не считал |
+| **1. The quiver is deflected while it is pulled out of it.** Na Na Na K2-K4 the quiver turns around the ring astride back and forth on ~20–22°Then he comes back as a concession. So in fact, the quiver swings on the belt when an arrow is pulled from it | quiver concession: now to 12°, only on touch | quiver bottom goes forward and inward to the leg. This is checked by the same foot touches as in `quiver-mount` |
+| **2. Another place or tilt of the quiver forever.** For example, the bottom without tilting back or out | quiver-place 2026-11-04 | the bends stood for the leg in running and walking: touching the thigh will return |
+| **3. Not "strictly axis-wise.".** The arrow comes out like G2, without the 66 stroke see: the hand takes it at the mouth and immediately takes it aside | pilot-plan | the arrow passes through the quiver wall and side while the point is inside |
+| **4. The body releases its sight during the course.** Bending and turning the chest to the quiver | "the top of the body holds the sight"position, the bow leaves the line to 0,3–0,5 s | the calculation of the chest rotation did not find the angle to 40°, at which the side is free; I need to bend to the side, I didn't count it |
 
-Рекомендую **1**: она ближе всех к жизни и не трогает принятое место. Числа для неё — после согласия: угол, время, касания ноги и полы.
+I recommend **1**: it is the closest to life and does not touch the accepted place. Numbers for her - after consent: angle, time, touching the foot and floor.
 
-## Шаг 1 — отклонение колчана: остановлен (2026-11-05)
+## Step 1 - deviation of the quiver: stopped (2026-11-05)
 
-Выбран вариант 1: колчан поворачивается за вынимаемой стрелой. Сборка `57a55c5e` (корпус считается по точкам брони с нормалями) прогнана стендом [`lift.bench`](lift.bench): оперение в прицеле на ступенях 0–2 с выключенным и включённым отклонением (`quiver lift off|on`) и по три перезарядки на ступенях 0 и 2. Корень контента — с моделью колчана. Кадры «было | стало» лежат вне git: `~/.codex/worktrees/claude-quiver-reload/clips/lift/`.
+Selected option 1: the quiver turns behind the arrow removed. The `57a55c5e` assembly (the body is considered to be at the points of armor with normal values) is driven by the [`lift.bench`](lift.bench) test bench: the tail in the sight on the 0–2 steps with the deviation turned off and on (`quiver lift off|on`) and three recharges on the 0 steps and 2. The root of content – with a quiver model. Footage of "was | became" lies outside git: `~/.codex/worktrees/claude-quiver-reload/clips/lift/`.
 
-**Итог: условие остановки из брифа.** Угол упирается в предел 35°, и колчан не возвращается. Дело не в линии вынимания, а в **оперении покоящихся стрел**.
+**Bottom line: Brief stop condition.** The angle rests on the 35° limit, and the quiver does not return. It's not about the line of withdrawal, it's about **penetration**.
 
-| | ступень 0 | ступень 1 | ступень 2 |
+| | step 0 | step 1 | step 2 |
 |---|---|---|---|
-| оперение в корпусе по броне, `lift off` (было), см | 11,9 (до 12,1) | 11,6 (до 11,7) | 11,6 (до 11,7) |
-| угол колчана в прицеле, `lift on`, ° | 35,0 (предел) | 35,0 | 35,0 |
-| оперение в корпусе на 35°, см | 0,9 (до 1,0) | 0,6 (до 0,7) | 0,7 |
+| feathering in the body on armor, `lift off` (was), cm | 11,9 (up to 12,1) | 11,6 (up to 11,7) | 11,6 (up to 11,7) |
+| quiver, `lift on`, ° | 35,0 (limit) | 35,0 | 35,0 |
+| tailing in the body on 35°, cm | 0,9 (up to 1,0) | 0,6 (up to 0,7) | 0,7 |
 
-- **Какие точки держат.** Правый бок брони над тазом, от 16 до 28 см над устьем: в этой зоне стоит оперение (28 см над устьем, разброс хвостовиков — радиус 5 см). Это те же точки, что и в шаге 0. Чтобы вывести оперение, нужен поворот больше 35°: на пределе оно ещё в корпусе на 0,6–1,0 см. Удержание отпускает ниже 0,5 см, поэтому в прицеле колчан стоит **постоянно повёрнутым на 35°**, а это меняет принятый вид колчана.
-- **Сама линия вынимания** чище: пока остриё внутри, угол 26–35°. Линия стрелы в корпусе — 0–5,6 см: подвод с 35° к цели вынимания идёт по ходу, а цель держится не на чистой линии. Наибольшее изменение за 1/60 с — 6,6°. Нога и полы во время поворота: бедро 0 см, полы до 0,9 см.
-- **Возврата нет.** Остриё вышло, и колчан снова уходит на 35°, к оперению. Через 0,25 с там же — 35°.
-- **`quiver-quick` против `origin/main`** (`5a7df9ba`, тот же Mac, тот же корень контента):
-  - прицел (`*_aim`) во всех пяти бронях: 35°, было 0°;
-  - **бег с луком** (`*_bowrun`): 29–35°, было 0°. Отклонение включается не только в прицеле, а пока лук в руках;
-  - цена `qv_cpu` p95 в прицеле **272–591 мкс против 16–21** (бюджет — база плюс 2 мкс), в беге с луком 165–253 мкс;
-  - в ходьбе, походках и беге без лука расходятся отдельные сцены (`q_bdt_relaxed`, `q_mil_relaxed`, `q_pal_walk` и другие: медиана угла +1…+5°, дно до 14–20 см). По-видимому, это перенос состояния после сцены с луком: возврат идёт как от земли. Подкрадывание и до правки менялось от прогона к прогону;
-  - лучей по миру вне подкрадывания нет (было 24 кадра в `q_mil_run` на `main`).
+- **What dots hold.** Right side of the armor above the pelvis, from 16 to 28 cm above the mouth: in this area there is plumage (28 cm above the mouth, the spread of tails - the radius of 5 cm). These are the same points as the step 0. To bring out the plumage, you need a turn more 35°: at the limit it is still in the case on 0,6–1,0 cm. Retention releases below 0,5 cm, so **peripheral 35°** is in the sight of the quiver, and this changes the accepted appearance of the quiver.
+- **The exact line of the takeout** cleaner: while the point inside, the angle 26–35°. Arrow line in the body - 0–5,6 cm: the supply from 35° to the target of the removal goes in progress, and the target is not kept on a clean line. The largest change per 1/60 s — 6,6°. Leg and floors during turn: thigh 0 cm, floors up to 0,9 cm.
+- **No return.** The pinpoint is out, and the quiver again goes to 35°, to the plumage. Through 0,25 with the same — 35°.
+- **`quiver-quick` against `origin/main`** (`5a7df9ba`, the same Mac, the same content root):
+  - (`*_aim`) in all five armors: 35°, was 0°;
+  - **bow-running** (`*_bowrun`): 29–35°, was 0°. Deviation is included not only in the sight, but while the bow in the hands;
+  - price `qv_cpu` p95 in sight **272–591 ppm 16–21** (budget - base plus 2 μs), in the run with a bow 165–253 µs;
+  - in walking, walking and running without a bow separate scenes (`q_bdt_relaxed`, `q_mil_relaxed`, `q_pal_walk` and others: median angle +1…+5°, bottom to 14–20 cm). Apparently, it is a transfer of state after the scene with the bow: the return comes as if from the ground. The sniffle and the sniffle changed from run to run;
+  - there are no rays around the world outside the sneaking (there was a 24 frame in `q_mil_run` on the `main`).
 
-Чего не делал: ключи, клипы, документы. Перила — ниже.
+What I didn’t do: keys, clips, documents. The railings are below.
 
-Перила `rails.py` по этому прогону, как есть (клипы — черновик шага 0, ничего не чинил). Худшее по дублю, см; «хват / стрела / колчан −1» — номера кадров 60 к/с от начала перезарядки. Конец натяжения (`bd_*`) скрипт в этом прогоне не нашёл.
+ `rails.py` railing on this run as it is (clips - draft of 0 pitch, didn't fix anything). Worst take, see; "grip/arrow/quiver −1" - frame numbers 60 k/s from the start of recharging. The end of tension (`bd_*`) script in this run was not found.
 
-| дубль (перезарядки) | head_hand | head_fore | head_arrow | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_K7 | jump_aim | quiver_step_max | quiver_flaps_max | quiver_leg_max | хват / стрела / колчан −1, кадр |
+| double (recharge) | head_hand | head_fore | head_arrow | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_K7 | jump_aim | quiver_step_max | quiver_flaps_max | quiver_leg_max | grip/arrow/quiver −1, frame |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | slow_A (3) | -6,6 | -6,6 | 9,1 | -3,1 | -6,8 | -8,9 | 5,6 | 6,6 | 5,8 | 0,2 | 1,4 | 5,2 | 0,9 | 0,0 | 27/30/30 |
 | slow_B (3) | -6,6 | -6,6 | 9,2 | -3,1 | -7,7 | -8,7 | 3,6 | 6,5 | 6,5 | 0,1 | 1,3 | 6,6 | 0,9 | 0,0 | 27/30/30 |
 | fast_A (3) | 5,4 | 5,4 | 23,8 | 0,8 | -3,5 | -8,2 | 3,3 | 21,4 | 10,1 | 0,4 | 7,4 | 3,1 | 0,9 | 0,0 | 12/14/14; 13/14/14 |
 | fast_B (3) | 5,3 | 5,3 | 23,4 | 0,9 | -4,1 | -7,6 | 3,3 | 21,5 | 10,1 | 0,3 | 7,3 | 4,9 | 0,9 | 0,0 | 12/14/14; 13/14/14 |
 
-Варианты (решает пользователь):
-1. **Отклонять только на время вынимания, оперение в прицеле оставить в боку.** Колчан в покое, как принят, а 12 см оперения скрыты в боку, в тени. Отклонение 26–31° только на ходе стрелы, потом возврат. Нужно убрать запуск по оперению и ограничить отклонение перезарядкой.
-2. **Принять постоянный поворот в прицеле и поднять предел** выше 35°, чтобы оперение вышло целиком. Вид колчана в прицеле меняется: дно уходит вперёд и внутрь, на кадрах сзади это видно сразу.
-3. **Стрелы ниже в колчане** (меньше 28 см над устьем) — это раскладка стрел, то есть модель колчана. По брифу её не трогаю.
+Options (user decides):
+1. **Reject only for the time of removal, leave the plumage in the sight in the side.** The quiver is at rest as accepted, and the 12 cm plumage is hidden in the side, in the shadow.  26–31° deviation only during the arrow, then return. You need to remove the start on the plumage and limit the deviation by recharging.
+2. **Take a constant turn in the sight and raise the limit** above 35° to make the plumage complete. The view of the quiver in the sight changes: the bottom goes forward and inward, on the frames behind it is visible immediately.
+3. **Arrows lower in quiver** (less than 28 cm above the mouth) is arrow layout, that is, a quiver model. I don't touch her in brief.
 
-В любом варианте: подсчёт отклонения в прицеле (перебор угла с полным счётом по ~360 точкам брони каждый кадр) надо сделать дешёвым, а в беге с луком — выключить.
+In any case: counting deviation in sight (combating the angle with a full score on ~360 points of armor each frame) should be made cheap, and in running with a bow - turn off.
 
-### Шаг 1б — отклонение, пока лук в прицеле (решение пользователя 2026-11-05)
+### Step 1b - deviation while the bow is in (sight user decision 2026-11-05)
 
-Замысел: лучник поднимает лук и разворачивает грудь, правый бок уходит назад и отжимает оперение, колчан откидывается на кольце. Лук опущен — колчан возвращается. Вынимание начинается уже с откинутого колчана.
+The plan: the archer raises the bow and unfolds the chest, the right side goes back and squeezes out the plumage, the quiver reclines on the ring. Onion down - quiver returns. The removal begins with a cast-off quiver.
 
-**Как работает** (`Quiver::step`, `MdlVisual::updateQuiver`):
-- **Когда.** Только в стойке прицела: лук поднят (`S_BOWAIM`, `S_BOWSHOOT`, `T_BOWRELOAD`, переходы `T_BOWWALK_2_BOWAIM`, `T_BOWRUN_2_BOWAIM`, `T_BOWAIM_2_BOWSHOOT`) и герой не шагает с луком (`Npc::aimWalk`). Разрывы между анимациями до 0,15 с держат прошлую цель. Выключатель стенда — `quiver lift off`.
-- **Сколько.** Наименьший поворот, при котором оперение (27 см над устьем, разброс хвостовиков — радиус 5 см) не глубже 0,75 см в корпусе по точкам брони. Ищется делением пополам в пределах 45° по направлению:
-  - при входе в прицел — кольцо из восьми направлений;
-  - дальше — прошлое направление и по очереди один сосед ±11°; сосед берётся, только если ниже на 2°.
-- **Когда пересчёт.** Не каждый кадр. Каждый кадр — одна оценка на текущей цели и одна на 3° ниже:
-  - цель глубже 1,25 см — пересчёт в окне ±4° от прошлой;
-  - на 3° ниже чисто 0,4 с подряд — пересчёт вниз.
+**How it works** (`Quiver::step`, `MdlVisual::updateQuiver`):
+- **When.** In sight only: bow raised (`S_BOWAIM`, `S_BOWSHOOT`, `T_BOWRELOAD`,  `T_BOWWALK_2_BOWAIM`, `T_BOWRUN_2_BOWAIM`, `T_BOWAIM_2_BOWSHOOT`) transitions and the hero does not walk with a bow (`Npc::aimWalk`). The gaps between animations up to 0,15 with hold the past goal. Stand switch — `quiver lift off`.
+- **How many.** The smallest turn, in which the plumage (27 cm above the mouth, the spread of tails - the radius of 5 cm) is not deeper than 0,75 cm in the body at the points of armor. Seek to divide in half within 45° in the direction:
+  - at the entrance to the sight - a ring of eight directions;
+  - next – the past direction and one neighbor in turn ±11°; the neighbor is only taken if the lower 2°.
+- **When the count is.** Not every frame. Each frame is one score on the current target and one on 3° below:
+  - target deeper than 1,25 cm - count in the window ± 4° from the previous;
+  -  3° below pure 0,4 in a row - count down.
 
-  Расчёт берёт только точки брони у плоскости, в которой лежат все оси этого направления.
-- **Как идёт.** За целью — критически затухающий фильтр, 90 % за 0,1 с, не быстрее 6° за 1/60 с. Лук опущен — тот же фильтр, что от земли: 90 % за 0,25 с, без перелёта. Через 0,5 с или ближе 1° к цели уступки колчан снова в обычной уступке, без скорости и остатка.
-- **Вынимание.** На старте вынимания ищется линия стрелы: 95 см, чиста от корпуса и головы на 1 см. Поиск идёт от направления прицела и двух соседей. Если клип уводит голову или плечо и линия становится глубже, она ищется снова. Колчан выходит на линию за первые 9 см хода, держит её, пока остриё внутри, потом фильтром 0,1 с возвращается к углу прицела.
-- **Мерка корпуса.** `trunkGap` берёт три ближайшие точки брони и считает самую внешнюю из их глубин. Снаружи плоскости точки зазор не меньше расстояния до неё минус 2,5 см. Прежняя мерка по одной точке давала ложные скачки 0 → 7 см при сдвиге оси на 0,2°: плоскость дальней точки под скользящим углом.
+  The calculation takes only the points of armor at the plane in which all the axes of this direction lie.
+- **It's going.** The target is a critically attenuated filter, 90 % per 0,1 c, no faster than 6° per 1/60 c. Onions lowered - same filter as from the ground: 90 % per 0,25 c, no flight. Through 0,5 with or closer to 1° to the goal of ceding quivers again in the usual concession, with no speed or residue.
+- **Extraction.** At the start of the removal, the arrow line is searched: 95 cm, clean of the body and head on 1 cm. Search comes from the sight and two neighbors. If the clip takes your head or shoulder away and the line gets deeper, it is searched again. The quiver enters the line for the first 9 cm of movement, holds it while the point is inside, then the 0,1 filter returns to the angle of the sight.
+- **Body measure.** `trunkGap` takes the three nearest points of armor and counts the outermost of their depths. Outside the plane of the point, the gap is not less than the distance to it minus 2,5 cm. The previous measurement on one point gave false jumps 0 → 7 cm when the axis shifts to 0,2°: the plane of the far point at a sliding angle.
 
-**Стенд** [`lift.bench`](lift.bench) на Mac, лёгкая кожа, корень контента с моделью колчана; разбор по 60 к/с игрового времени.
+**Test setup** [`lift.bench`](lift.bench)  Mac, light skin, root of content with quiver model;  60 analysis to/from game time.
 
-| | ступень 0 | ступень 1 | ступень 2 |
+| | step 0 | step 1 | step 2 |
 |---|---|---|---|
-| оперение в корпусе, лук поднят и держится, `lift off` (было), см | 12,0 | 11,4 | 11,6 |
-| то же с отклонением (стало), см | 0,0 (до 5,0 в одном кадре) | 0,3 (до 0,4) | 0,4 (до 0,6) |
-| угол в прицеле, ° | 30 (в перезарядках 35) | 24–27 | 24–25 (в перезарядках 35) |
-| оперение в прицеле, весь прицел с перезарядками, p95, см | 1,0–1,2 (`slow_*`) | 1,2 (`up_t1`) | 1,0–1,2 (`fast_*`) |
-| наибольшее изменение за 1/60 с, ° | 4,7 | 4,7 | 4,7 |
-| возврат после опускания лука: доля пути через 0,25 с, перелёт | 89–92 %, 0 | 92 %, 0 | 92 %, 0 |
-| вынимание: угол, ° | 19,7–32,3 | 33,8–35,5 (`up_t1`, вне замедления) | 23,2–32,5 |
-| вынимание: линия стрелы в корпусе и голове, см | 0,7–4,1 | до 7,7 (`up_t1`) | 0–3,0 |
-| вынимание: бедро / полы, см | 0 / 0–0,9 | 0 / 0,9 | 0 / 0,9 |
-| после выхода острия через 0,25 с, ° (угол прицела) | 35,1 (35,2) | 27,4 (27,4) | 35,1 (35,2) |
-| `qv_cpu` в прицеле и перезарядке, p95 / наибольшая, мкс | 40–46 / 119 | 39–50 / 135 | 36–44 / 118 |
+| feather in the body, bow raised and held, `lift off` (was), cm | 12,0 | 11,4 | 11,6 |
+| same by deviation (steel), see | 0,0 (up to 5,0 in one frame) | 0,3 (up to 0,4) | 0,4 (up to 0,6) |
+| sighting, ° | 30 (recharged 35) | 24–27 | 24–25 (recharged 35) |
+| feather in sight, all sight with reloads, p95, cm | 1,0–1,2 (`slow_*`) | 1,2 (`up_t1`) | 1,0–1,2 (`fast_*`) |
+| the largest change in 1/60 s, ° | 4,7 | 4,7 | 4,7 |
+| return after lowering the bow: part of the path through 0,25 s, flight | 89–92 %, 0 | 92 %, 0 | 92 %, 0 |
+| take-out, ° | 19,7–32,3 | 33,8–35,5 (`up_t1`, slow-down) | 23,2–32,5 |
+| removal: arrow line in the body and head, see | 0,7–4,1 | up to 7,7 (`up_t1`) | 0–3,0 |
+| removal: thigh/floor, see | 0 / 0–0,9 | 0 / 0,9 | 0 / 0,9 |
+| after the point is exited through 0,25 s,° (angle of sight) | 35,1 (35,2) | 27,4 (27,4) | 35,1 (35,2) |
+| `qv_cpu` in sight and reload, p95 / maximum, μx | 40–46 / 119 | 39–50 / 135 | 36–44 / 118 |
 
-Кадры «было | стало», ступени 0 и 2, сзади и спереди-справа, и клип (лук поднят, выстрел, перезарядка, лук опущен; камера игрока и сбоку; в реальном времени и вдвое медленнее, 1280×720, 60 к/с) лежат в `~/.codex/worktrees/claude-quiver-reload/clips/lift/v2/`.
+Footage of "was | became," steps 0 and 2, back and front-right, and (clip bow raised, shot, reload, bow lowered; side-camera; in real time and twice as slow, 1280×720, 60 k /) s lie in the `~/.codex/worktrees/claude-quiver-reload/clips/lift/v2/`.
 
-**`quiver-quick` против `origin/main`** (`5a7df9ba`, сборка в `/tmp/qr/mainwt`, тот же Mac и корень контента):
+**`quiver-quick` against `origin/main`** (`5a7df9ba`, build in `/tmp/qr/mainwt`, same Mac and root content):
 
-| | прицел | шаг с поднятым луком | ходьба, походки, бег | подкрадывание |
+| | sight | bow-step | walking, walking, running | sneak-up |
 |---|---|---|---|---|
-| угол, медиана, ° | 0 → 30 / 45 / 27 / 27 / 40 (кожа / `BDT_H` / `MIL_M` / `PAL_H` / `KDF_H`) | 0 → 0 | как на `main` | как на `main` |
-| дно, наибольшая разница, см | — | 0,9–1,3: первые кадры, возврат из прицела | с `quiver lift off` против `lift on` ≤ 0,14 (одна сцена 0,49) | меняется от прогона к прогону и без правки |
-| лучи по миру | 0 | 0 | 0 | как на `main` |
-| `qv_cpu` p95 / наибольшая, мкс | 47–84 / 108–171 (`main` 16–21) | 16–22 (`main` 15–21) | в пределах ±3 от `main` | в пределах разброса |
+| corner, median, ° | 0 → 30 / 45 / 27 / 27 / 40 (skin / `BDT_H` / `MIL_M` / `PAL_H` / `KDF_H`) | 0 → 0 | like `main` | like `main` |
+| bottom, the biggest difference, cm | — | 0,9–1,3: first shots, back from sight |  `quiver lift off` vs `lift on` ≤ 0,14 (one scene 0,49) | it changes from run to run and without editing |
+| world-wide | 0 | 0 | 0 | like `main` |
+| `qv_cpu` p95 / largest, mx | 47–84 / 108–171 (`main` 16–21) | 16–22 (`main` 15–21) | within ±3 of `main` | spread-wise |
 
-Против самой `main` ходьба и походки расходятся в отдельных сценах (`q_bdt_relaxed`, `q_mil_relaxed`, `q_pal_walk`, дно до 14–20 см). Это не перенос состояния: с `quiver lift off` они те же до сотых. Расходится база ветки (`349fde92`) с новой `main`, и это не отклонение.
+Against the `main` itself, walking and gait diverge in separate scenes (`q_bdt_relaxed`, `q_mil_relaxed`, `q_pal_walk`, bottom to 14–20 cm). This is not a state transfer: with `quiver lift off` they are the same to the hundredths. Branch base (`349fde92`) is diverging from new `main`, and this is not a deviation.
 
-**Не выполнено и ограничения:**
-- **`ITAR_BDT_H`: 45° не хватает.** Оперение в корпусе без отклонения 10,9 см; на пределе остаётся 3,2 см (медиана), p95 7,2. Это условие остановки брифа — числа для пользователя. Остальные брони выходят на 27–40°.
-- **Цена в прицеле `BDT_H`** p95 84 мкс при бюджете 70. На пределе каждый кадр идёт пересчёт, а он ничего не находит. Остальные брони — p95 47–67, наибольшая 108–171 (≤ 200).
-- **Короткие всплески оперения** — 100–200 мс:
-  - вход в прицел: до 10,9 см в первом кадре, ≤ 1,5 см через 100–250 мс (350–450 мс в клипе);
-  - рука перезарядки идёт к колчану (p 0,28–0,39);
-  - одно качание позы.
+**The restrictions are not met:**
+- **`ITAR_BDT_H`: 45° lack.** plumage in the body without deviation 10,9 cm;  3,2 cm median (remains at the limit), p95 7,2. This is a stop-of-briff condition – numbers for the user. The rest of the armor is coming out 27–40°.
+- **Price in sight `BDT_H`** p95 84 MT on budget 70. At the limit, every frame is counted, and he finds nothing. The remaining armor is p95 47–67, the largest 108–171 (≤ 200).
+- **Short bursts of plumage** — 100–200 ms:
+  - sight input: up to 10,9 cm in the first frame, ≤ 1,5 cm via 100–250 ms (350–450 ms in the clip);
+  - reloader goes to the quiver (p 0,28–0,39);
+  - posture-swing.
 
-  Всё это время колчан догоняет грудь на пределе 6° за 1/60 с.
-- **Вынимание вне замедления** (`up_t*`, 30 к/с окна): линия стрелы в корпусе и голове до 7,7 см. Вынимание длится 2–6 кадров, колчан не успевает на линию за 6° за кадр. При 60 к/с (`slow_*`, `fast_*`) — 0–4,1 см.
-- `Quiver::liftRef` в заголовке больше не опора. `liftRef[0].x` и `liftRef[1].x` держат таймеры опускания и возврата: заголовок в этом ходе не трогал, переименовать при следующей правке.
+  All this time, the quiver catches up with the chest at the 6° limit for 1/60 s
+- **Extracting off-deceleration** (`up_t*`, 30 k/s window:)arrow line in the body and head up to 7,7 cm. Removal lasts 2–6 frames, the quiver does not have time to the line per 6° per frame.  60 k/s (`slow_*`, `fast_*`) — 0–4,1 cm.
+- `Quiver::liftRef` headline no longer supports. `liftRef[0].x`  `liftRef[1].x` keeps the timers of omission and return: the title in this process did not touch, rename at the next edit.
 
-Перила `rails.py` на этом прогоне, как есть (клипы — черновик, их правка — следующий ход):
+ `rails.py` railing on this run as it is (clips - draft, their editing - the next move):
 
-| дубль (перезарядки) | head_hand | head_fore | head_arrow | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_K7 | jump_aim | quiver_step_max | quiver_flaps_max | quiver_leg_max |
+| double (recharge) | head_hand | head_fore | head_arrow | trunk_hand | trunk_fore | trunk_arrow | off_axis | jump_K0 | jump_K2K3 | jump_K7 | jump_aim | quiver_step_max | quiver_flaps_max | quiver_leg_max |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | slow_A (3) | -6,6 | -6,6 | 9,2 | -3,1 | -7,6 | -8,7 | 3,8 | 7,1 | 4,6 | 0,1 | 1,3 | 6,1 | 0,0 | 0,0 |
 | slow_B (3) | -6,6 | -6,6 | 9,2 | -3,1 | -7,8 | -8,9 | 3,8 | 7,1 | 4,5 | 0,1 | 1,3 | 6,1 | 0,0 | 0,0 |
@@ -243,29 +243,29 @@
 | user_t0_game (1) | -6,4 | -6,4 | 9,2 | -3,9 | -5,8 | -7,5 | 2,6 | 5,4 | 2,8 | 0,1 | 0,3 | 5,7 | 0,9 | 0,0 |
 | user_t0_side (1) | -6,4 | -6,4 | 3,3 | -3,1 | -3,1 | -8,2 | 2,6 | 5,4 | 2,1 | 0,2 | 0,3 | 2,0 | 1,0 | 2,1 |
 
-## Что уже сделано (код, без клипов)
+## What has already been (done code, no clips)
 
-Без своих клипов в контенте игра ведёт себя как раньше: подмены нет, перезарядка — G2.
+Without its clips in the content, the game behaves as before: no substitution, recharging — G2.
 
-- **Выключатель и подмена.** Свои записи называются `T_BOWRELOADQ` в оверлеях `HUMANS`, `HUMANS_BOWT1`, `HUMANS_BOWT2`. Если `OPENGOTHIC_QUIVERRELOAD` не `0` и такая запись есть, `Animation::setupIndex` ставит её на место `T_BOWRELOAD` и помечает `ownReload`. Темп по ловкости (`setAnimSpeed`), решатель, проверки `animProgress` и события работают без правок. С `=0` играет перезарядка G2.
-- **`BowDraw` со своим клипом.**
-  - `hold` держит позвоночник и лучную руку.
-  - Правая рука от ключицы и голова идут по клипу относительно шеи. Поворот рук от `Aim` рука теряет к хвату и берёт снова к луку.
-  - Старт клипа подводится к тому, где была кисть после выпуска; подвод гаснет к хвату.
-  - С К1 по К4 кисть ведётся к колчану как он висит: живой кадр `Quiver::frameNow` против колчана клипа `Quiver::reloadFrame` (кольцо на 21 см, лёгкая кожа). Так учтены уступка, поворот и вынос под броню.
-  - С `StringFrom` кисть доводится к тетиве, как сейчас.
-  - `grabHand`, `GrabAt` и `MinReach` для своего клипа не работают.
-- **Колчан на одну меньше.** На `MUNITION_PLACE` своего клипа — `setQuiverTaken(1)`. На выстреле, когда стрела списана, и когда стрелу убрали из руки — `0`.
-- **Колонки стенда `rq_*`.** Устье и ось колчана, голова, плечо, хват лука, тетива, слот, хвостовик и остриё стрелы, предплечье — в осях груди. Зазоры кисти, предплечья и стрелы до корпуса (эллиптический цилиндр от таза до груди +15 см, 15 × 11 см) и до трубы колчана. Глубина острия под устьем и отход стрелы от оси.
-- **Генератор** [`reload_quiver.py`](../../../scripts/content/anim/reload_quiver.py) с набором [`reload-quiver.json`](../../../scripts/content/anim/reload-quiver.json) — черновик. Ключи кисти в осях груди, путь — отрезки Эрмита, ход вынимания — прямая по оси, IK на каждый кадр, слот стрелы скользит в руке. Ключи ещё не пересчитаны под замер: они ждут выбора варианта линии.
+- **Switch and switch.** Their records are called `T_BOWRELOADQ` in overlays `HUMANS`, `HUMANS_BOWT1`, `HUMANS_BOWT2`. If `OPENGOTHIC_QUIVERRELOAD` is not `0` and there is such a record, `Animation::setupIndex` puts it in the place of `T_BOWRELOAD` and tags it `ownReload`. Speed by agility (`setAnimSpeed`), solver, `animProgress` checks and events work without edits. With `=0` playing recharging G2.
+- **`BowDraw` clip-on.**
+  - `hold` holds the spine and ray hand.
+  - The right hand from the collarbone and head go on the clip relative to the neck. The hand turns from `Aim` and loses to grip and takes again to the bow.
+  - The start of the clip is brought to where the brush was after release; bait grip.
+  - SK1 by K4 the hand leads to the quiver as it hangs: a live frame `Quiver::frameNow` quiver `Quiver::reloadFrame` (ring on 21 see, light skin). So take into account the concession, rotation and removal under armor.
+  - With `StringFrom`, the brush is brought to the string, as it is now.
+  - `grabHand`, `GrabAt` and `MinReach` for your video doesn't work.
+- **One less quiver.** On the `MUNITION_PLACE` of his clip — `setQuiverTaken(1)`. When the arrow is decommissioned and when the arrow is removed from the hand — `0`.
+- **Stand columns `rq_*`.** The mouth and axis of the quiver, head, shoulder, grip of the bow, bowstring, slot, tail and arrow point, forearm - in the axes of the chest. Gaps of the hand, forearm and arrow to the body (elliptic cylinder from the pelvis to the chest +15 cm, 15 × 11 cm) and to the quiver pipe. Depth of the point under the mouth and departure of the arrow from the axis.
+- **Generator** [`reload_quiver.py`](../../../scripts/content/anim/reload_quiver.py)  [`reload-quiver.json`](../../../scripts/content/anim/reload-quiver.json) -set - draft. The keys of the hand in the chest axes, the path - segments of Hermit, the stroke of the removal - straight on the axis, IK for each frame, the slot of the arrow slides in the hand. The keys have not yet been recalculated for measurement: they are waiting for the choice of the line option.
 
-## Не сделано (на 2026-11-05; круг 2 — выше)
+## Not done (by 2026-11-05;  2 circle - higher)
 
-После решения по линии:
-- таблица ключей К0–К7 по трём ступеням;
-- клипы и стенд «было | стало»;
-- перила по кадрам 60 к/с;
-- сверка `manual-aim`;
-- раздел «Как работает сейчас» в `docs/manual-aim.md`.
+After the decision on the line:
+- key-table K0-K7 three-stage;
+- the video and the test bench "was | became";
+- staffing-rail 60 s/;
+- reconciliation `manual-aim`;
+- section "How it works now" in `docs/manual-aim.md`.
 
-Замечено: первый прогон замера с целью `aimat ahead` завис через 25 с, после выстрела в землю (`arrow stuck world`), а видео оборвалось. С целью-NPC прогон прошёл. На чистой `main` не проверял.
+Spotted: the first `aimat ahead` run hovered through 25 s, after being shot to the ground (`arrow stuck world`), and the video ended. With the goal of -NPC, the run passed. On a pure `main`, no checks were made.

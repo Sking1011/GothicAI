@@ -16,6 +16,10 @@
 
 #include "game/compatibility/phoenix.h"
 #include "graphics/mesh/clusterlod.h"
+#ifndef RT_PROXY_BLAS_NO_SETTINGS
+#define RT_PROXY_BLAS_NO_SETTINGS
+#endif
+#include "graphics/rtproxyblas.h"
 #include "worldchunkbinary.h"
 #include "worldchunksruntime.h"
 
@@ -185,8 +189,7 @@ void PackedMesh::Meshlet::flush(std::vector<Vertex>& vertices, std::vector<Verte
                                 const std::vector<asset::Vec3>& vboList,
                                 const std::vector<asset::MeshWedge>& wedgeList,
                                 const std::vector<SkeletalData>* skeletal,
-                                const std::vector<SkinRest>* rest,
-                                const std::vector<uint32_t>* colors) {
+                                const std::vector<SkinRest>* rest) {
   if(indSz==0)
     return;
 
@@ -221,7 +224,7 @@ void PackedMesh::Meshlet::flush(std::vector<Vertex>& vertices, std::vector<Verte
       vx.norm[2] = v.normal.z;
       vx.uv[0]   = v.texture.x;
       vx.uv[1]   = v.texture.y;
-      vx.color    = colors!=nullptr ? (*colors)[vert[i].second] : 0xFFFFFFFF;
+      vx.color    = v.color;
       vertices[vboSz+i]   = vx;
       if(verticesId!=nullptr)
         (*verticesId)[vboSz+i] = vert[i].first;
@@ -501,7 +504,7 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
     };
 
   std::vector<uint64_t> excluded;
-  std::vector<bool> blocked(hierarchy.groups.size());
+  std::vector<uint8_t> blocked(hierarchy.groups.size(), 0);
 #ifndef CONTENT_CONVERT_PACKED_MESH
   // The base's texture classification is baked. A replacement texture or
   // material map can still turn an opaque surface into a card at runtime.
@@ -517,7 +520,7 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
       rigid = int8_t(material.alpha==Material::AlphaTest || material.twoSided!=Material::TwoSided::Off);
       }
     if(rigid!=0)
-      blocked[c.parentGroup] = true;
+      blocked[c.parentGroup] = 1;
     }
 #endif
 
@@ -550,7 +553,7 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
         if(found==missing.end())
           continue;
         excluded[i] |= uint64_t(1)<<t;
-        blocked[c.parentGroup] = true;
+        blocked[c.parentGroup] = 1;
         if(--found->second==0)
           missing.erase(found);
         }
@@ -561,7 +564,7 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
 
   // A replacement of an excluded or rigid face would undo the level-0
   // decision. Walk the transitions from children to parents.
-  if(std::ranges::any_of(blocked, [](bool value) { return value; })) {
+  if(std::ranges::any_of(blocked, [](uint8_t value) { return value!=0; })) {
     std::vector<std::pair<uint32_t,uint32_t>> parents;
     for(const auto& c:hierarchy.clusters)
       if(c.level!=0)
@@ -569,8 +572,14 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
     std::sort(parents.begin(),parents.end());
     for(const auto& [child,parent]:parents)
       if(blocked[child])
-        blocked[parent] = true;
+        blocked[parent] = 1;
     }
+
+  const auto proxyCut = ClusterLod::selectProxyCut(hierarchy.clusters, hierarchy.groups,
+                                                   RtProxyBlas::defaultBudget(), blocked);
+  std::vector<uint8_t> inProxy(hierarchy.clusters.size(), 0);
+  for(const uint32_t ci : proxyCut.clusters)
+    inProxy[ci] = 1;
 
   // Reuse the landscape packer's vertex layout, winding and both index encodings.
   asset::WorldMesh geometry;
@@ -581,12 +590,33 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
   for(const auto& f:chunk.features())
     geometry.features.push_back({{f.u,f.v},f.light,{f.nx,f.ny,f.nz}});
 
+  std::vector<uint8_t> localMatBlocked;
+  if(chunk.hasClusterPages()) {
+    localMatBlocked.assign(chunk.materials().size(), 0u);
+    for(size_t i=0; i<hierarchy.clusters.size(); ++i) {
+      const auto& c = hierarchy.clusters[i];
+      if(c.material >= localMatBlocked.size())
+        continue;
+      if((!excluded.empty() && excluded[i]!=0u) ||
+         blocked[c.parentGroup]!=0u ||
+         (c.level!=0 && blocked[c.refinedGroup]!=0u))
+        localMatBlocked[c.material] = 1u;
+      }
+    }
+
   std::map<uint32_t,std::vector<size_t>> byMaterial;
+  std::map<uint32_t,uint32_t>            byMaterialLocal; // unique local material id or 0xFFFFFFFEu if multiple
   for(size_t i=0; i<hierarchy.clusters.size(); ++i) {
     const auto& c = hierarchy.clusters[i];
     if(c.level!=0 && blocked[c.refinedGroup])
       continue;
-    byMaterial[materialMap[source.clusterMaterialIds[c.material]]].push_back(i);
+    const uint32_t worldMat = materialMap[source.clusterMaterialIds[c.material]];
+    byMaterial[worldMat].push_back(i);
+    if(!localMatBlocked.empty()) {
+      auto [it, ins] = byMaterialLocal.emplace(worldMat, uint32_t(c.material));
+      if(!ins && it->second != uint32_t(c.material))
+        it->second = 0xFFFFFFFEu;
+      }
     }
   const auto toVec = [](const ClusterLod::Sphere& s) {
     return Vec4(s.center[0],s.center[1],s.center[2],s.radius);
@@ -625,28 +655,47 @@ PackedMesh::PackedMesh(const WorldChunkMesh& source, std::span<const uint32_t> m
     clusterLevels.push_back(level);
     };
 
+  // Four-bucket contiguous layout per submesh:
+  //   [L0 && !proxy] [L0 && proxy] [!L0 && proxy] [!L0 && !proxy]
+  // Keeps BOTH L0 ([iboOffset, +clusterL0Length)) and the RT proxy cut ([rtProxyOffset, +rtProxyLength))
+  // contiguous with zero duplicated vertices or indices.
   for(const auto& [material,ids]:byMaterial) {
     SubMesh sub;
     sub.iboOffset = indices.size();
     for(const auto i:ids)
-      if(hierarchy.clusters[i].level==0)
+      if(hierarchy.clusters[i].level==0 && !inProxy[i])
+        append(i);
+    sub.rtProxyOffset = indices.size();
+    for(const auto i:ids)
+      if(hierarchy.clusters[i].level==0 && inProxy[i])
         append(i);
     sub.clusterL0Length = indices.size()-sub.iboOffset;
     for(const auto i:ids)
-      if(hierarchy.clusters[i].level!=0)
+      if(hierarchy.clusters[i].level!=0 && inProxy[i])
+        append(i);
+    sub.rtProxyLength = indices.size()-sub.rtProxyOffset;
+    for(const auto i:ids)
+      if(hierarchy.clusters[i].level!=0 && !inProxy[i])
         append(i);
     sub.iboLength = indices.size()-sub.iboOffset;
     if(sub.iboLength==0)
       continue;
     sub.material = source.mesh.materials[material];
     sub.texel = TexelDensity::measure(vertices.data(),vertices.size(),indices.data(),sub.iboOffset,sub.clusterL0Length);
+    if(!localMatBlocked.empty()) {
+      const auto it = byMaterialLocal.find(material);
+      if(it!=byMaterialLocal.end() && it->second < localMatBlocked.size() && localMatBlocked[it->second]==0u) {
+        sub.pagedMaterial = it->second;
+        if(!cookedChunk)
+          cookedChunk = source.clusterHierarchy;
+        }
+      }
     subMeshes.push_back(std::move(sub));
     }
   computeBbox();
   }
 
-PackedMesh::PackedMesh(const asset::StaticMesh& mesh, PkgType type, bool explicitAlphaTest,
-                       const std::vector<std::vector<uint32_t>>* colors) {
+PackedMesh::PackedMesh(const asset::StaticMesh& mesh, PkgType type, bool explicitAlphaTest) {
   LoadProbe::Vobs::Scope probe("mesh_pack");
   subMeshes.resize(mesh.sub_meshes.size());
   /* NOTE: some mods do have corrupted content description,
@@ -659,7 +708,7 @@ PackedMesh::PackedMesh(const asset::StaticMesh& mesh, PkgType type, bool explici
   mBbox[1] = Vec3(bbox.max.x,bbox.max.y,bbox.max.z);
   }
 
-  packMeshletsObj(mesh,type,nullptr,nullptr,colors);
+  packMeshletsObj(mesh,type,nullptr,nullptr);
   measureTexels();
   // Native MRM keeps its historical alpha heuristics. GLB declares OPAQUE or
   // MASK explicitly, including when both occur in one mesh.
@@ -679,19 +728,21 @@ PackedMesh::PackedMesh(const asset::StaticMesh& mesh, const ClusterLod::Graph& g
 
   std::vector<asset::Vec3> positions;
   std::vector<asset::MeshWedge> wedges;
-  std::vector<uint32_t> colors;
   positions.reserve(graph.vertices.size());
   wedges.reserve(graph.vertices.size());
-  colors.reserve(graph.vertices.size());
   for(const auto& v:graph.vertices) {
     positions.push_back({v.position[0],v.position[1],v.position[2]});
-    wedges.push_back({{v.normal[0],v.normal[1],v.normal[2]},{v.uv[0],v.uv[1]},0});
-    colors.push_back(v.color);
+    wedges.push_back({{v.normal[0],v.normal[1],v.normal[2]},{v.uv[0],v.uv[1]},0,v.color});
     }
 
-  std::vector<std::vector<const ClusterLod::Cluster*>> byMaterial(mesh.sub_meshes.size());
-  for(const auto& c:graph.clusters)
-    byMaterial[c.material].push_back(&c);
+  const auto proxyCut = ClusterLod::selectProxyCut(graph, RtProxyBlas::defaultBudget());
+  std::vector<uint8_t> inProxy(graph.clusters.size(), 0);
+  for(const uint32_t ci : proxyCut.clusters)
+    inProxy[ci] = 1;
+
+  std::vector<std::vector<uint32_t>> byMaterial(mesh.sub_meshes.size());
+  for(uint32_t ci=0; ci<graph.clusters.size(); ++ci)
+    byMaterial[graph.clusters[ci].material].push_back(ci);
   const auto sphere = [](const ClusterLod::Sphere& s) {
     return Vec4(s.center[0],s.center[1],s.center[2],s.radius);
     };
@@ -704,7 +755,7 @@ PackedMesh::PackedMesh(const asset::StaticMesh& mesh, const ClusterLod::Graph& g
       meshlet.vert[i] = {vertex,vertex};
       }
     std::copy_n(graph.indices.data()+c.indexOffset,meshlet.indSz,meshlet.indexes);
-    meshlet.flush(vertices,verticesA,indices,indices8,nullptr,positions,wedges,nullptr,nullptr,&colors);
+    meshlet.flush(vertices,verticesA,indices,indices8,nullptr,positions,wedges,nullptr,nullptr);
     meshletBounds.push_back({{c.bounds.center[0],c.bounds.center[1],c.bounds.center[2]},c.bounds.radius});
 
     ClusterLevel level;
@@ -728,19 +779,27 @@ PackedMesh::PackedMesh(const asset::StaticMesh& mesh, const ClusterLod::Graph& g
     sub.alphaTest = sub.material.alpha_func!=asset::AlphaFunction::NONE;
     sub.alphaTestRequired = sub.alphaTest;
     sub.iboOffset = indices.size();
-    for(const auto* c:byMaterial[i])
-      if(c->level==0)
-        append(*c);
+    for(const uint32_t ci:byMaterial[i])
+      if(graph.clusters[ci].level==0 && !inProxy[ci])
+        append(graph.clusters[ci]);
+    sub.rtProxyOffset = indices.size();
+    for(const uint32_t ci:byMaterial[i])
+      if(graph.clusters[ci].level==0 && inProxy[ci])
+        append(graph.clusters[ci]);
     sub.clusterL0Length = indices.size()-sub.iboOffset;
-    for(const auto* c:byMaterial[i])
-      if(c->level!=0)
-        append(*c);
+    for(const uint32_t ci:byMaterial[i])
+      if(graph.clusters[ci].level!=0 && inProxy[ci])
+        append(graph.clusters[ci]);
+    sub.rtProxyLength = indices.size()-sub.rtProxyOffset;
+    for(const uint32_t ci:byMaterial[i])
+      if(graph.clusters[ci].level!=0 && !inProxy[ci])
+        append(graph.clusters[ci]);
     sub.iboLength = indices.size()-sub.iboOffset;
     sub.texel = TexelDensity::measure(vertices.data(),vertices.size(),indices.data(),sub.iboOffset,sub.clusterL0Length);
     }
   }
 
-void PackedMesh::addLevel(const asset::StaticMesh& level, float px, const std::vector<std::vector<uint32_t>>* colors) {
+void PackedMesh::addLevel(const asset::StaticMesh& level, float px) {
   if(level.sub_meshes.size()!=subMeshes.size())
     throw std::runtime_error("a level of detail must have the mesh's materials");
   if(levels.empty()) {
@@ -751,7 +810,7 @@ void PackedMesh::addLevel(const asset::StaticMesh& level, float px, const std::v
     }
   // a meshlet is MaxVert vertices, MaxInd indices of them and its 8-bit list: the level's go after, its indices
   // counted from its first vertex
-  const PackedMesh packed(level,PK_Visual,true,colors);
+  const PackedMesh packed(level,PK_Visual,true);
   const auto firstVertex = uint32_t(vertices.size());
   const auto firstIndex  = indices.size();
   vertices.insert(vertices.end(),packed.vertices.begin(),packed.vertices.end());
@@ -1170,8 +1229,7 @@ void PackedMesh::packMeshletsLnd(const asset::WorldMesh& mesh, std::span<const u
 
 void PackedMesh::packMeshletsObj(const asset::StaticMesh& mesh, PkgType type,
                                  const std::vector<SkeletalData>* skeletal,
-                                 const std::vector<SkinRest>* rest,
-                                 const std::vector<std::vector<uint32_t>>* colors) {
+                                 const std::vector<SkinRest>* rest) {
   auto* vId = (type==PK_VisualMorph) ? &verticesId : nullptr;
 
   size_t maxTri = 0;
@@ -1200,13 +1258,12 @@ void PackedMesh::packMeshletsObj(const asset::StaticMesh& mesh, PkgType type,
     for(size_t i=0; i<meshlets.size(); ++i)
       meshlets[i].updateBounds(mesh);
 
-    const auto* color = colors!=nullptr && mId<colors->size() && (*colors)[mId].size()==sm.wedges.size() ? &(*colors)[mId] : nullptr;
     pack.iboOffset = indices.size();
     for(auto& i:meshlets) {
       // a sphere for each meshlet flushed, by its index (the shadow pages' test of an object's meshlets)
       if(i.indSz!=0)
         meshletBounds.push_back(i.bounds);
-      i.flush(vertices,verticesA,indices,indices8,vId,mesh.positions,sm.wedges,skeletal,rest,color);
+      i.flush(vertices,verticesA,indices,indices8,vId,mesh.positions,sm.wedges,skeletal,rest);
       }
     pack.iboLength = indices.size() - pack.iboOffset;
 

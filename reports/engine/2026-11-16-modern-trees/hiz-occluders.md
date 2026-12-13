@@ -1,92 +1,92 @@
-# Кроны вне прохода заслонов
+# Crohns outside the gates
 
-Дата: 2026-11-18. Шаг 1 [порядка мер](tree-optimization.md#3-порядок-мер) удешевления леса. Цель — убрать из прохода заслонов `HiZ-occluders` кроны новых деревьев. Проба цены показала, что на лесе из 1 024 елей этот проход стоит +1…4,4 мс. Крона из карточек с альфа-проверкой — плохой заслон: в ней дыры, а деревья на острове и так прячет рельеф. Unreal по умолчанию тоже не берёт листву в заслоны ([исследование](research/opt_shadows_rt_wind.md#4-hiz--occlusion-with-foliage)).
+Date: 2026-11-18.  1 [measure](tree-optimization.md#3-procedures) Step to Cheaper Forest. The goal is to remove the crowns of new trees from the `HiZ-occluders` barrier passageway. A price test showed that on the forest of 1 024 fir this passage is +1…4,4 ms. Crohn of cards with alpha-checking is a bad barrier: it has holes, and the trees on the island already hide the relief. Unreal and it also does not take the leaves into the walls ([research](research/opt_shadows_rt_wind.md#4-hiz--occlusion-with-foliage)).
 
-**Итог.** На лесе из 1 024 елей проход заслонов упал до уровня контроля без елей: внутри леса 4,10 → 0,09 мс (у контроля 0,07 мс). Кадр стал короче во всех видах: внутри леса на 3,1 мс, в проходе героя на 3,9 мс, с 30 м на 2,1 мс, с 100 м на 0,9 мс, с 300 м на 0,2 мс. Отсечение главного вида почти не изменилось: мешлетов прошло на 0–0,25 % больше. Но `GBuffer` подорожал на 0,2–0,8 мс в трёх видах из пяти: глубина прохода заслонов служила ему ранней проверкой глубины. По брифу это остановка с вопросом — [раздел 4](#4-что-решить).
+**Outcome.** In the forest of 1 024 fir trees, the passage of the bars fell to the level of control without fir trees: inside the forest 4,10 → 0,09 ms (0,07 ms). The frame became shorter in all kinds: inside the forest at 3,1 ms, in the hero's passage at 3,9 ms from 30 m to 2,1 ms, from 100 m to 0,9 ms  300 m at 0,2 ms. Cut-off of the main species has not changed: the meslets passed by 0–0,25 % more. But `GBuffer` rose in price on 0,2–0,8 ms in three of five types: the depth of the passage of the barriers served as an early test of depth. By brief, it's a stop with a question — [section 4](#4-what-to-decide).
 
-## Как работает сейчас
+## How it works now
 
-- **Что делает.** Листья дерева в штатный проход заслонов не попадают. У шага 3б отдельная глубинная фаза для части крон и своя пирамида. [Шаг 3б](tree-hidden.md#шаг-3б-что-построено). Листья дерева — это материал с `"foliage": {"anchor": "tree"}` и альфа-проверкой. Кора того же дерева — сплошной материал, она остаётся заслоном. Пучки (`foliage` с якорем `line`), листва оригинала с альфа-проверкой и деревья, вшитые в меш мира, тоже остаются заслонами ([раздел 3](#3-пучки-и-листва-оригинала)). `GBuffer`, тени и лучи рисуют крону как раньше.
-- **Как устроено.** Пока материал собирается в корзину, `DrawBuckets::commit` ставит ей бит `BK_CANOPY` — при любом положении выключателя. Выключатель кладёт в флаги сцены `VF_HIZ_NO_CANOPY`. Проход видимости `visibility_pass.comp` в виде заслонов (`VF_HIZ`) с этим флагом пропускает кластер корзины с `BK_CANOPY`. Команда отрисовки общая у всех корзин с теми же конвейерами, поэтому по команде крону не отличить: решение принимается по кластеру. Так же раньше из заслонов убрали пряди волос (`BK_STRAND`).
-- **Счётчики.** Профиль кадра (`perf.sh`, `OPENGOTHIC_ENABLE_FRAME_PROFILE`) считает, сколько кластеров и мешлетов главного вида прошло отсечение и сколько из них кроновых: `main_clusters`, `main_meshlets`, `main_canopy_clusters`, `main_canopy_meshlets`. Их считает проход `Visibility-stats` (`visibility_stats.comp`, 0,03–0,04 мс) в видимый процессору буфер слота кадра. Читает их процессор, когда забор слота пройден, без ожидания. Без профиля этот проход не запускается.
-- **Модули.** `common/graphics/hizoccluders.h` (выключатель, правило «это крона»), `drawbuckets.*` (`BK_CANOPY`), `sceneglobals.*` (`VF_HIZ_NO_CANOPY`), `shader/materials/visibility_pass.comp`, `shader/scene.glsl`; счётчики — `drawcommands.*` (`visibilityStats`), `shader/materials/visibility_stats.comp`, `common/frameprofile.*`.
-- **Как выключить.** `OPENGOTHIC_HIZ_SKIP_CROWNS=0` или `[INTERNAL] hizSkipCrowns=0`, переменная главнее. Что включено, пишет строка `render: occluders without the crowns of trees` в логе игры.
-- **Чем проверяется.** `gothic-material-texture-test` (`hizOccluderRule`: выключатель и какие материалы — крона). Цена и кадры — раннер [`hiz-occluders/run.sh`](hiz-occluders/run.sh) на стенде пробы цены (`perf-trees.bench`), сравнение кадров — [`hiz-occluders/frames.py`](hiz-occluders/frames.py).
-- **Ограничения.** Плотный лес без заслонов из крон отсекает за собой меньше. На этом стенде разница — +1 % кластеров внутри леса, +3,6 % в проходе, почти всё — кусочки ландшафта. `GBuffer` дорожает там, где кроны перекрывают друг друга ([раздел 2](#2-замер)). На Mac не замерено.
+- **What it does.** The leaves of the tree in the regular passage of the barriers do not fall. At step 3b a separate deep phase for a portion of the crowns and its own pyramid. [Step 3b](tree-hidden.md#step-3b-whats-built). Wood leaves are `"foliage": {"anchor": "tree"}` and alpha-tested material. The bark of the same tree is a solid material, it remains a barrier. Beams (`foliage` anchored with `line`), alpha-tested original foliage and trees sewn into the world's mesh are also shields ([section 3](#3-original-bundles-and-foliage)). `GBuffer`, the shadows and rays draw the crown as before.
+- **Design.** While the material is collected in the basket, `DrawBuckets::commit` puts it a bit `BK_CANOPY` - at any position of the switch. The switch puts in the flags of the stage `VF_HIZ_NO_CANOPY`. The `visibility_pass.comp` Visibility Passage as Barriers (`VF_HIZ`) with this flag skips the basket cluster with the `BK_CANOPY`. The drawing command is common for all baskets with the same pipelines, so the krone cannot be distinguished by command: the decision is made by cluster. They also had hair stripped from the walls earlier (`BK_STRAND`).
+- **Counters.** The frame profile (`perf.sh`, `OPENGOTHIC_ENABLE_FRAME_PROFILE`) considers how many clusters and mellets of the main type have been cut off and how many of them are crowned: `main_clusters`, `main_meshlets`, `main_canopy_clusters`, `main_canopy_meshlets`. They are considered to pass `Visibility-stats` (`visibility_stats.comp`, 0,03–0,04 ms) in the frame slot buffer visible to the processor. Reads their CPU when the slot fence is passed, without waiting. Without a profile, this passage will not start.
+- **Modules.** `common/graphics/hizoccluders.h` (switch, the rule is "it's a crown"), `drawbuckets.*` (`BK_CANOPY`), `sceneglobals.*` (`VF_HIZ_NO_CANOPY`), `shader/materials/visibility_pass.comp`, `shader/scene.glsl`; counter — `drawcommands.*` (`visibilityStats`), `shader/materials/visibility_stats.comp`, `common/frameprofile.*`.
+- **How to disable.** `OPENGOTHIC_HIZ_SKIP_CROWNS=0` or `[INTERNAL] hizSkipCrowns=0`, the variable is the main. What is included, writes the `render: occluders without the crowns of trees` line in the game log.
+- **What's being tested.** `gothic-material-texture-test` (`hizOccluderRule`: switch and what materials are the crown). Price and frames - [`hiz-occluders/run.sh`](hiz-occluders/run.sh) runner on the price sample test bench (`perf-trees.bench`), frame comparison — [`hiz-occluders/frames.py`](hiz-occluders/frames.py).
+- **Limitations.** A dense forest without walls of crowns cuts off less behind it. And on this test bench, the difference is +1 percent of the clusters inside the forest, +3,6 percent in the aisle, almost all of them are pieces of landscape. `GBuffer` they are where the crowns overlap ([section 2](#2-measurement)).  Mac is not measured.
 
-## 1. Что выяснено до кода
+## 1. What's been figured out before the code
 
-**Глубина прохода заслонов служит не только пирамиде.** `Renderer::drawHiZ` очищает `zbuffer` и пишет в него глубину заслонов. Потом `buildHiZ` строит из неё пирамиду. `drawGBuffer` эту глубину не очищает (`Preserve`) и рисует с проверкой `LEqual`. Значит, проход заслонов — ещё и частичный предпроход глубины для `GBuffer`: фрагмент кроны, закрытый плотной хвоёй другой кроны, отбрасывается до шейдера материала. Без крон в заслонах эта работа уходит в `GBuffer`, и он может подорожать. Убрать крону из пирамиды, но оставить в предпроходе, бессмысленно: цена — само рисование глубины кроны.
+**The depth of the passage of the barriers is not only the pyramid.** `Renderer::drawHiZ` it cleans `zbuffer` and writes depth of barriers into it.  `buildHiZ` then builds a pyramid out of it. `drawGBuffer` this depth does not clear (`Preserve`) and draws with verification `LEqual`. So the passage of the barriers is also a partial depth prepass for `GBuffer`: a crown fragment, closed by a dense needle of another crown, is thrown to the shader of the material. Without crowns in the screens, this work goes to `GBuffer`, and it can go up in price. Remove the crown from the pyramid, but leave in the prepass, meaningless: the price is the very drawing of the depth of the crown.
 
-**Что из листвы попадает в заслоны.** В вид заслонов идут кластеры в поле зрения, чья рамка на экране не меньше 16 текселей пирамиды по площади. Проверки по пирамиде там нет: её ещё не построили. `DrawCommands::drawHiZ` рисует из них команды сплошных материалов и материалов с альфа-проверкой, ландшафт и статичные предметы. Подвижные, анимированные и прозрачные в заслоны не идут. Поэтому до этой правки заслонами были:
+**What leaves fall into the walls.** In the form of screens are clusters in the field of view, whose frame on the screen is not less than 16 of the pyramid’s texels in area. There is no pyramid check: it has not been built yet. `DrawCommands::drawHiZ` draws from them teams of solid materials and materials with alpha-testing, landscape and static objects. Mobility, animated and transparent in the barriers do not go. So before this change, the slacks were:
 
-- кроны новых деревьев целиком. Наш glTF `MASK` пишет в заслоны глубину только непрозрачных текселей (порог `1 − 0,5/255`, `alphaThreshold` в `main.frag`), так что в заслоне крона ещё дырявее, чем в кадре;
-- кора новых деревьев;
-- пучки (`foliage` с якорем `line`), когда они крупные на экране;
-- деревья оригинала: предметы с листвой под альфа-проверкой и 852 дерева, вшитые в меш мира (ландшафт).
+- whole-tree crown. Our glTF `MASK` writes only opaque texels ( `1 − 0,5/255`, `alphaThreshold` in `main.frag`) into the screen, so the crown is even more leaky in the screen than in the frame;
+- tree-bark;
+- bundles (`foliage` with `line` anchor) when they are large on the screen;
+- original trees: items with foliage under alpha testing and 852 wood sewn into the world's mix (landscape).
 
-Трава поля в проход заслонов не попадает: у неё свой путь рисования.
+The grass of the field does not fall into the passage of the barriers: it has its own way of drawing.
 
-## 2. Замер
+## 2. Measurement
 
-Стенд пробы цены: набор `tree-cost-1024` (копия в `~/gothic-ai/tree-hiz/content/`), сценарий `perf-trees.bench`, полдень, 2560×1440, Ryzen (RTX 3080). Одна сборка, по одному прогону с мерой (`OPENGOTHIC_HIZ_SKIP_CROWNS=1`) и без неё (`=0`, код `main`), одна заявка `gq quiet`. Число прогонов и чужой контроль — по решению пользователя от 2026-11-18. Ветка замера — `ceeca42d3`, её код движка тот же, что в `0fc65b620`; основа — `main` `0e7d1cc90`. Контроль без елей и шум двух прогонов одного кода взяты из пробы цены (`tree-cost-20261118T085831Z`, `main` с файлами стенда, `095191733`). Файлы стенда взяты из ветки пробы `codex/tree-cost-probe` (`61ef2fb8d`) как есть.
+Price test test bench: `tree-cost-1024` set (copy in `~/gothic-ai/tree-hiz/content/`), `perf-trees.bench` script, noon, 2560×1440, Ryzen (RTX 3080). One assembly, one run with and without a measure (`OPENGOTHIC_HIZ_SKIP_CROWNS=1`) (`=0`, code `main`), one application `gq quiet`. Number of runs and other people's control - by the decision of the user 2026-11-18. The measurement branch is `ceeca42d3`, its engine code is the same as in the `0fc65b620`; foundation — `main` `0e7d1cc90`. Control without fir and noise of two runs of the same code are taken from the sample price (`tree-cost-20261118T085831Z`, `main` with booth files, `095191733`). Stand files are taken from the `codex/tree-cost-probe` (`61ef2fb8d`) branch as is.
 
-Время, мс, среднее по кадрам вида; «выкл → вкл»:
+Time, MS, average by frame of type; "off":
 
-| Вид | Кадр | Кадр p95 | `HiZ-occluders` | `HiZ-mip` | `Visibility` | `GBuffer` |
+| Type | Frame | Frame p95 | `HiZ-occluders` | `HiZ-mip` | `Visibility` | `GBuffer` |
 |---|---|---|---|---|---|---|
-| внутри леса | 28,98 → 25,92 (−3,06) | 30,40 → 27,15 | 4,095 → 0,088 | 0,248 → 0,024 | 0,174 → 0,100 | 10,65 → 11,48 (+0,83) |
-| 30 м | 22,44 → 20,36 (−2,08) | 23,31 → 21,03 | 2,734 → 0,112 | 0,246 → 0,070 | 0,189 → 0,102 | 10,03 → 10,38 (+0,35) |
-| 100 м | 22,37 → 21,46 (−0,92) | 23,14 → 22,30 | 1,200 → 0,090 | 0,241 → 0,023 | 0,162 → 0,114 | 10,82 → 11,01 (+0,19) |
-| 300 м | 20,74 → 20,56 (−0,18) | 21,42 → 21,34 | 0,107 → 0,107 | 0,128 → 0,127 | 0,152 → 0,131 | 11,45 → 11,36 (−0,09) |
-| проход героя | 29,44 → 25,52 (−3,92) | 31,66 → 27,25 | 2,984 → 0,109 | 0,253 → 0,046 | 0,154 → 0,119 | 9,52 → 9,34 (−0,18) |
+| woodland | 28,98 → 25,92 (−3,06) | 30,40 → 27,15 | 4,095 → 0,088 | 0,248 → 0,024 | 0,174 → 0,100 | 10,65 → 11,48 (+0,83) |
+| 30 m | 22,44 → 20,36 (−2,08) | 23,31 → 21,03 | 2,734 → 0,112 | 0,246 → 0,070 | 0,189 → 0,102 | 10,03 → 10,38 (+0,35) |
+| 100 m | 22,37 → 21,46 (−0,92) | 23,14 → 22,30 | 1,200 → 0,090 | 0,241 → 0,023 | 0,162 → 0,114 | 10,82 → 11,01 (+0,19) |
+| 300 m | 20,74 → 20,56 (−0,18) | 21,42 → 21,34 | 0,107 → 0,107 | 0,128 → 0,127 | 0,152 → 0,131 | 11,45 → 11,36 (−0,09) |
+| pass-through | 29,44 → 25,52 (−3,92) | 31,66 → 27,25 | 2,984 → 0,109 | 0,253 → 0,046 | 0,154 → 0,119 | 9,52 → 9,34 (−0,18) |
 
-- **Контроль без елей** (проба цены): `HiZ-occluders` 0,07–0,10 мс в видах 1–4 и 0,03 мс в проходе, кадр 7,4–7,9 мс. С мерой проход заслонов на лесе — 0,09–0,11 мс, то есть на уровне контроля.
-- **Шум двух прогонов одного кода** (проба, лес 1 024): `GBuffer` 13,50 / 11,81 мс внутри леса, 10,50 / 10,60 с 30 м, 11,03 / 11,16 со 100 м, 11,34 / 11,52 с 300 м. Кадр расходится на 0,3–2,4 мс. В моей паре проходы, которых мера не касается, тоже сдвинулись: внутри леса `VSM-rendering` +0,37 мс, `GI-Lighting` +0,19, `GI-Trace` −0,42.
-- **`GBuffer`.** Внутри леса +0,83 мс — в пределах шума этого вида в пробе (1,7 мс). С 30 м +0,35 мс — выше шума пробы (0,09). Со 100 м +0,19 мс — на границе шума (0,13). С 300 м и в проходе он не вырос. Причина — в [разделе 1](#1-что-выяснено-до-кода): кроны потеряли раннюю проверку глубины. Рост в разы меньше сбережённого: в тех же видах проход заслонов подешевел на 1,1–4,0 мс.
-- **`HiZ-mip`** тоже подешевел на 0,2 мс. Его отметка, по-видимому, включает хвост рисования глубины перед ним. Там, где мера ничего не меняет (300 м), он тот же.
-- **`Visibility`** подешевел на 0,02–0,09 мс: в вид заслонов уходит меньше кластеров.
-- **Тёмных провалов тени** (задача `tree-shadow-flicker`) на снимках не видно: средняя яркость пар 50,6 / 49,7 (внутри), 63,3 / 63,3 (100 м), 78,8 / 80,1 (300 м). На время проходов они не влияли.
+- **Control without oils** (price sample:) `HiZ-occluders` 0,07–0,10 ms in the types 1–4 and 0,03 ms in the aisle, frame 7,4–7,9 ms. With a measure of the passage of barriers in the forest - 0,09–0,11 ms, that is, at the level of control.
+- **Noise from two runs of the same code** (1 024): `GBuffer` 13,50 / 11,81 ms inside the forest 10,50 / 10,60 s 30 m 11,03 / 11,16 with 100 m 11,34 / 11,52 s 300 m. The frame diverges on 0,3–2,4 ms. In my pair, the passages that are not affected by the measure have also shifted: inside the `VSM-rendering` +0,37 ms, `GI-Lighting` +0,19, `GI-Trace` −0,42.
+- **`GBuffer`.**  +0,83 ms within the forest is within the noise of this species in the sample (1,7 ms). With 30 m +0,35 ms – above the sound of the sample (0,09).  100 m +0,19 ms – at the noise boundary (0,13). With 300 m and in the aisle, he hasn't grown up.  [section 1](#1-whats-been-figured-out-before-the-code): Crowns lost early depth testing. Growth is several times less than saved: in the same types of passage of barriers fell in price by 1,1–4,0 ms.
+- **`HiZ-mip`** it's also down on 0,2 ms. His mark appears to include a tail of depth drawing in front of him. Where the measure does not change anything (300 m), it is the same.
+- **`Visibility`** cheaper by 0,02–0,09 ms: in the form of barriers leaves less clusters.
+- **Dark shadow dips** ( `tree-shadow-flicker`) problem is not visible in the images: the average brightness of the 50,6 / 49,7 pairs (inside) 63,3 / 63,3 (100 m) 78,8 / 80,1 (300 m). They didn't affect the passages.
 
-Отсечение главного вида (на кадр):
+Main view cut-off per (frame):
 
-| Вид | Кластеры | Мешлеты | Кластеры крон | Мешлеты крон |
+| Type | Clusters | Mashlets | Clusters of crowns | Meshlets of crowns |
 |---|---|---|---|---|
-| внутри леса | 5 301 → 5 352 (+1,0 %) | 661 041 → 661 583 (+0,08 %) | 747 → 747 | 575 514 → 575 514 |
-| 30 м | 6 215 → 6 215 | 630 561 → 630 560 | 705 → 705 | 543 362 → 543 362 |
-| 100 м | 6 672 → 6 672 | 780 456 → 780 455 | 880 → 880 | 677 793 → 677 792 |
-| 300 м | 16 895 → 16 893 | 899 335 → 899 318 | 975 → 975 | 751 452 → 751 450 |
-| проход героя | 4 403 → 4 563 (+3,6 %) | 337 660 → 338 498 (+0,25 %) | 377 → 378 | 291 295 → 291 661 |
+| woodland | 5 301 → 5 352 (+1,0 %) | 661 041 → 661 583 (+0,08 %) | 747 → 747 | 575 514 → 575 514 |
+| 30 m | 6 215 → 6 215 | 630 561 → 630 560 | 705 → 705 | 543 362 → 543 362 |
+| 100 m | 6 672 → 6 672 | 780 456 → 780 455 | 880 → 880 | 677 793 → 677 792 |
+| 300 m | 16 895 → 16 893 | 899 335 → 899 318 | 975 → 975 | 751 452 → 751 450 |
+| pass-through | 4 403 → 4 563 (+3,6 %) | 337 660 → 338 498 (+0,25 %) | 377 → 378 | 291 295 → 291 661 |
 
-Кроны прятали за собой почти только мелкие кластеры ландшафта: в проходе прибавилось 160 кластеров и 838 мешлетов. Ни одной кроны больше не прошло — даже когда кроны были заслонами, крона за кроной не отсекалась. Это то, что предсказывало исследование: дырявый заслон оставляет глубину тайла пирамиды далёкой. Мешлеты крон — 87 % всех мешлетов главного вида у леса; это вопрос шага 2 (отсечение по частям дерева), а не заслонов.
+Crones hid behind them almost only small clusters of the landscape: in the passage added 160 clusters and 838 mellets. No crowns were ever passed, even when the crowns were shields, crown after crown did not cut off. This is what the study predicted: a leaky barrier leaves the depth of the pyramid tile far away. Crown meshlets - 87 % of all main species of meshlets in the forest; this is a matter of 2 (cutting off by parts of a tree) step, not barriers.
 
-**Кадры.** Пять снимков сценария, «выкл | вкл» этих же двух прогонов ([`frames.py`](hiz-occluders/frames.py)). Разница — среднее `|A − B|` по пикселям и каналам (0–255) и доля пикселей, чей самый разный канал отличается больше чем на 8 и на 32. Шум — два прогона одного кода из пробы:
+**Footage.** Five shots of the script, "off | on" the same two runs ([`frames.py`](hiz-occluders/frames.py)). The difference is the average `|A − B|` in pixels and channels (0–255) and the proportion of pixels whose most different channel differs more than on 8 and on the other side of the channel 32. Noise - two runs of one code from the sample:
 
-| Снимок | Пара «выкл \| вкл» | Шум пробы |
+| Photo | Couple "off \| on" | Noise of the test |
 |---|---|---|
-| внутри леса | 6,93; 17,2 %; 6,34 % | 1,02; 2,2 %; 0,07 % |
-| 30 м | 4,79; 25,6 %; 3,03 % | 3,66; 17,4 %; 0,92 % |
-| 100 м | 1,65; 6,3 %; 0,67 % | 4,33; 24,4 %; 1,14 % |
-| 300 м | 3,24; 14,9 %; 0,55 % | 0,72; 1,2 %; 0,14 % |
-| проход героя | 15,78; 54,8 %; 18,49 % | 2,00; 10,3 %; 1,77 % |
+| woodland | 6,93; 17,2 %; 6,34 % | 1,02; 2,2 %; 0,07 % |
+| 30 m | 4,79; 25,6 %; 3,03 % | 3,66; 17,4 %; 0,92 % |
+| 100 m | 1,65; 6,3 %; 0,67 % | 4,33; 24,4 %; 1,14 % |
+| 300 m | 3,24; 14,9 %; 0,55 % | 0,72; 1,2 %; 0,14 % |
+| pass-through | 15,78; 54,8 %; 18,49 % | 2,00; 10,3 %; 1,77 % |
 
-С 30 м и 100 м пара в пределах шума пробы. Внутри леса и с 300 м она выше этого шума, но разница не от меры:
+With 30 m and 100 m vapor within the sound of the sample. Inside the forest and with a 300 m, it is higher than this noise, but the difference is not measured:
 
-- **300 м.** Мера здесь ничего не меняет: `HiZ-occluders` 0,107 мс в обоих прогонах, счётчики совпадают до двух кластеров из 16 895. Кроны так далеко мельче порога заслона. Разница всё равно 3,24 и ровным слоем лежит по краям всей геометрии — скал, башни, елей. Это джиттер TAA и момент снимка. Значит, у этой пары шум снимка больше, чем у пары пробы.
-- **Внутри леса.** Отличия сидят на листьях куста на переднем плане и на лапах ели справа. Листья сдвинуты, пятна тени на них другие: ветер в момент снимка в другой фазе. Пропавших или лишних предметов, дыр и тёмных пятен нет.
-- **Проход героя.** Камера в момент снимка стоит в другом месте: герой пробежал разное расстояние, ветки сдвинуты целиком. Сравнивать этот снимок нельзя.
+- **300 m.** The measure here does not change anything: `HiZ-occluders` 0,107 ms in both runs, the counters coincide up to two clusters of the 16 895. Crohns are so far smaller than the barrier threshold. The difference is still 3,24 and a flat layer lies along the edges of the entire geometry - rocks, towers, fir trees. This is a jitter TAA and the moment of the shot. So this couple has more noise than the sample pair.
+- **Inside the woods.** Differences sit on the leaves of the bush in the foreground and on the paws of the tree on the right. The leaves are shifted, the shadow spots on them are different: the wind at the time of the picture in another phase. There are no missing or superfluous objects, holes and dark spots.
+- **The hero's passage.** The camera at the time of the picture is in another place: the hero ran a different distance, the branches are shifted entirely. You can't compare this picture.
 
-Почему мера не может изменить кадр. С ней в глубину заслонов пишется подмножество прежнего, поэтому пирамида может стать только дальше, и отсечение не убирает ничего сверх прежнего. `GBuffer` с `LEqual` оставляет ближайшую поверхность, есть предпроход или нет. Порог альфы предпрохода не ниже порога `GBuffer` (у нашего `MASK` — только тексели с альфой 1), так что крона писала глубину только там, где `GBuffer` её тоже рисует, и дыр предпроход не давал. Доказать совпадение кадров в пределах шума двух прогонов одного кода этим замером нельзя: такой пары нет, и с 300 м видно, что шум снимка здесь выше, чем у пары пробы. Повтор не снимался: так решил пользователь.
+Why a measure can't change a frame. With it, a subset of the former is written in the depth of the barriers, so the pyramid can only become further away, and the cut-off does not remove anything beyond the former. `GBuffer`  `LEqual` leaves the nearest surface, whether there is a pre-pass or not. The threshold of the alpha prepass is not below the threshold of `GBuffer` (our `MASK` has only Texels with alpha 1), so the crown wrote depth only where `GBuffer` also draws it, and holes prepass did not give. To prove the match of frames within the noise of two runs of one code by this measurement is impossible: there is no such pair, and with 300 m it is clear that the noise of the image here is higher than that of a pair of samples. The replay was not filmed: so decided the user.
 
-## 3. Пучки и листва оригинала
+## 3. Original bundles and foliage
 
-Они остаются заслонами. На этом стенде с мерой весь проход заслонов на лесе стоит 0,09–0,11 мс. У контроля пробы без елей — 0,03–0,10 мс, а там заслоны — это рельеф, дома, деревья оригинала с альфа-проверкой и пучки этого места. Убрать из них листву оригинала и пучки — значит выиграть меньше 0,1 мс, и то не наверняка: часть их, в отличие от ели, закрывает своё место плотно. Плотный лес оригинала (`perf-forest.bench`) не замерен: число прогонов ограничил пользователь. Если там проход заслонов окажется заметным, правило `HiZOccluders::canopy` расширяется одной строкой.
+They remain barriers. On this test bench with a measure, the entire passage of barriers in the forest costs 0,09–0,11 ms. The control of the sample without spruces is 0,03–0,10 ms, and there the barriers are the relief, the houses, the original trees with alpha testing and the bundles of this place. Remove from them the foliage of the original and beams - means to win less 0,1 ms, and then not for sure: some of them, unlike spruce, closes its place tightly. The dense forest of the original (`perf-forest.bench`) is not measured: the number of runs is limited by the user. If there is a passage of barriers is noticeable, the `HiZOccluders::canopy` rule is extended by one line.
 
-## 4. Что решить
+## 4. What to decide
 
-Бриф: «если `GBuffer` вырос — не подбирай, а опиши причину и остановись». Он вырос на +0,35 мс с 30 м (выше шума) и на +0,19…0,83 мс ещё в двух видах (в пределах или на границе шума пробы). Кадр при этом короче в каждом виде, на 0,2–3,9 мс. Мера включена по умолчанию; выключить её — `OPENGOTHIC_HIZ_SKIP_CROWNS=0`.
+Brief: "If `GBuffer` has grown, don’t pick it up, but describe the cause and stop". It grew on +0,35 ms with 30 m (above noise) and on +0,19…0,83 ms in two more forms (within or at the boundary of the sample noise). The frame is shorter in each form, at 0,2–3,9 ms. Measure on by default; turn off — `OPENGOTHIC_HIZ_SKIP_CROWNS=0`.
 
-Варианты:
+Options:
 
-1. **Оставить включённой по умолчанию.** Чистый выигрыш — 2–4 мс в лесу и вблизи, 0,2–0,9 мс издали.
-2. **Вернуть кронам раннюю глубину дешевле** — предпроход глубины для листвы (шаг 6 порядка мер) после пирамиды, по уже отсечённому главному виду. По счётчикам главный вид не отсекает ни одной кроны, так что такой предпроход стоил бы почти столько же, сколько прежний проход заслонов. До шага 2 (дерево по частям) он, скорее всего, не окупится.
+1. **Leave it on by default.** Net win – 2–4 ms in the forest and near, 0,2–0,9 ms published.
+2. **Returning early depth to crowns is cheaper** — pre-passage of depth for foliage (step 6 of order of measures) after the pyramid, according to the already cut off main view. The main view does not cut off a single crown, so that such a prepass would cost almost as much as the previous passage of the barriers. Before the 2 (step, it will) likely not pay off.

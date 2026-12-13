@@ -1,100 +1,100 @@
-# Второй такт оглушения равновесием
+# Second stroke of stunning by equilibrium
 
-2026-11-02. Человек, потерявший равновесие (`startMeleeStun(attacker, "posture")`, 1500 мс), по замыслу шага 4 переноса боёвки NRFTW должен отыграть два такта: пошатнуться назад и затем поймать равновесие вперёд. Замер PR #761 показал, что второй такт у людей не играет: 0 из 10 проб ([отчёт](../2026-11-02-knockdown-launch/README.md#второй-такт)). Здесь — исследование вида, правка движка, замер дрейфа и вопрос пользователю: нужен ли шаг вперёд, если он несёт корень к оглушившему.
+2026-11-02. A person who has lost balance (`startMeleeStun(attacker, "posture")`, 1500 ms), according to the plan of the 4 step, the transfer of the NRFTW combat must play two bars: stagger backwards and then catch the balance forward. Measurement PR #761 it shows that the second bar does not play in humans 0 from 10 sample ([report](../2026-11-02-knockdown-launch/README.md#second-bar)). Here is a view study, engine editing, drift measurement and a question to the user: is it necessary to step forward if it carries the root to the stunned one.
 
-## Замысел
+## Design intent
 
-Коммит `12c8d18a6` (PR #641) и `docs/physics.md`:
-- первый такт — `T_STUMBLEB` на скорости 0,5 (~720 мс): корпус уступает низко (`Flinch` 0,85 на высоте 0,55), грудь и рука с оружием отброшены на живом теле;
-- второй такт с 700 мс — `T_STUMBLE` на скорости 0,6 (600 мс): тело ловит равновесие вперёд, оружие опущено до конца оглушения.
+Committ `12c8d18a6` (PR #641) and `docs/physics.md`:
+- first cycle – `T_STUMBLEB` at 0,5 (~720 ms) the body is inferior to the low (`Flinch` 0,85 at 0,55), chest and arm with weapons thrown away on a living body;
+- second cycle with 700 ms – `T_STUMBLE` at 0,6 (600 ms): body catches balance forward, weapon lowered to the end of stunning.
 
-У зверей такой же второй такт работает с PR зверей: попытка повторяется каждый тик, пока своё отшатывание назад не доиграет.
+In animals, the same second bar works with the PR of animals: the attempt is repeated every tick until its recoiling back does not finish.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-- Человек, которого толкнули назад сильнее, чем он удержит стоя, делает компенсаторные шаги назад. С силой толчка растёт длина шага, а время шага у молодых почти не меняется. Назад запас устойчивости меньше, чем вперёд, поэтому ответ должен быть быстрее ([Hasegawa и др., 2021](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8319606/)).
-- Погасив скорость шагами, человек возвращает корпус над стопы. Это и есть «поймать равновесие». Шаг вперёд к толкнувшему для этого не обязателен: хватает переноса корпуса. Это наблюдение без замера, источника с числами не нашёл.
+- A person who has been pushed back more than he can hold standing takes compensatory steps back. With the force of the push, the length of the step increases, and the step time in young people almost does not change. The back is less stable than the forward, so the response should be faster ([Hasegawa etc., 2021](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8319606/)).
+- After squeezing the speed with steps, a person returns the body above the foot. That's what it "means to catch balance.". Step forward to push for this is not mandatory: enough to transfer the body. This is an unmeasured observation, and I didn't find a source with numbers.
 
-## Как это решают другие
+## How other projects solve this
 
-- Стаггер — короткая блокировка действий, в которой цель пошатывается ([Fallout wiki](https://dev.fallout.wiki/wiki/Stagger)). В Valheim его длительность задаёт анимация, поэтому она плывёт от переходов и скорости клипа ([Valheim wiki](https://breezewiki.discard.no/valheim/wiki/Stagger)).
-- Корневое движение даёт оглушение «из коробки», но дистанция жёсткая, а ускорение клипа выглядит плохо. Частая альтернатива — клип на месте и смещение кодом ([форум Unreal](https://forums.unrealengine.com/t/stagger-stun-mechanic-implementation-options/2148977), [ещё](https://forums.unrealengine.com/t/animation-help/403912)).
-- В Sekiro и Souls (по памяти, без источника) сломанная стойка держит цель на месте, открытой для добивания. О NRFTW нашлись только обсуждения игроков, без описания вида ([Steam](https://steamcommunity.com/app/1371980/discussions/0/599651516483147327), [форум](https://forum.norestforthewicked.com/t/stagger-mechanic/17925)).
-- Ловушка, которую мы уже видели: цель, которая во время окна добивания движется к атакующему, сокращает дистанцию и сталкивает корпуса. В дуэли 002 цель после оглушения приблизилась на 157 см, а нокдаун на 34 см родил рэгдолл внутри обвязки атакующего (#761).
+- Stagger – a short action block in which the goal is staggered ([Fallout wiki](https://dev.fallout.wiki/wiki/Stagger)). In Valheim, its duration is set by animation, so it floats from the transitions and the speed of the clip ([Valheim wiki](https://breezewiki.discard.no/valheim/wiki/Stagger)).
+- Root movement gives a stunner "out of the box", but the distance is hard, and the acceleration of the clip looks bad. Frequent alternatives – clip on the spot and offset by the code ([forum Unreal](https://forums.unrealengine.com/t/stagger-stun-mechanic-implementation-options/2148977), [still](https://forums.unrealengine.com/t/animation-help/403912)).
+- In Sekiro and Souls (memory, no source) the broken rack holds the target in place open to finish.  NRFTW was only a discussion of players, without description of the type ([Steam](https://steamcommunity.com/app/1371980/discussions/0/599651516483147327), [forum](https://forum.norestforthewicked.com/t/stagger-mechanic/17925)).
+- The trap we have already seen: the target, which during the finishing window moves to the attacker, reduces the distance and pushes the body. In the 002 duel, the target after the stunning approached 157 cm, and a knockdown on 34 cm gave birth to a ragdoll inside the attacker's tying (#761).
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-- Клипы оригинала (`HUMANS.MDS`, база): оба 9 кадров при 25 к/с = 360 мс, флаг движения корня, следующей анимации нет. На кадрах 3 и 7 у каждого звук шага: два шага. Корень по `scripts/content/anim/gothic_anim.py`:
+- Clips of the original (`HUMANS.MDS`, base): both 9 frames at 25 k / s = 360 ms, flag of the movement of the root, the next animation is not available.  3 and 7 each have a step sound: two steps. Root by `scripts/content/anim/gothic_anim.py`:
 
-  | Клип | Корень вперёд по кадрам, см | Итог |
+  | clip | Root forward on frames, see | Outcome |
   |---|---|---|
-  | `T_STUMBLEB` | 0, −5, −10, −17, −32, −44, −44, −41, −43 | 43 см назад |
-  | `T_STUMBLE` | 0, 9, 17, 27, 38, 44, 37, 29, 30 | 30 см вперёд, пик 44 |
+  | `T_STUMBLEB` | 0, −5, −10, −17, −32, −44, −44, −41, −43 | 43 backwards |
+  | `T_STUMBLE` | 0, 9, 17, 27, 38, 44, 37, 29, 30 | 30 see ahead, peak 44 |
 
-- `Pose::startAnim` отказывает, пока клип того же слоя не доиграл и не разрешает прерывание. `T_STUMBLEB` на скорости 0,5 кончается около 720 мс, а первая попытка второго такта — на 700 мс.
-- `Npc::tickMeleeStunLook` после отказа ставил человеку `meleeStunBeat=true`, и второй попытки не было. Зверю после отказа флаг не ставился.
+- `Pose::startAnim` refuses until the clip of the same layer has finished playing and allows interruption. `T_STUMBLEB`  0,5 ends at 720 ms, and the first attempt of the second cycle ends at 700 ms.
+- `Npc::tickMeleeStunLook` after the failure, he gave the person a `meleeStunBeat=true`, and the second attempt was not. The beast was not flagged after the refusal.
 
-**Ожидание по клипам.** Из покоя первый такт уводит цель на 43–48 см, второй возвращает на 30 см. Итог — на 13–18 см дальше от оглушившего, чем она стояла. Второй такт добавляет к сближению не больше 30 см (44 см в пике), поэтому 157 см дуэли 002 он не объясняет.
+**Waiting for clips.** From rest, the first bar leads the target to 43–48 cm, the second returns to 30 cm. The result is on 13–18 cm further from the stunned than it stood. The second bar adds no more than 30 cm (44 cm in peak) to the convergence, so it does not explain 157 cm duels of 002.
 
-## Способ
+## Approach
 
-Человеку, как зверю: если `setAnimAngGet(Anim::StumbleA)` отказал, флаг не ставится, попытка повторяется в следующем тике. Второй такт начинается в тот тик, когда первый доиграл.
+Man like a beast: if `setAnimAngGet(Anim::StumbleA)` refuses, no flag is placed, the attempt is repeated in the next tick. The second bar starts in the tick when the first has finished playing.
 
-## Приёмка
+## Acceptance
 
-- `knockdown-drift`: второй клип в 10 из 10 проб.
-- Дрейф к оглушившему на 1000 и 1500 мс и прирост с 700 до 1500 мс — в отчёте. Ожидание — около +30 см к нему за второй такт.
-- Вид — по клипу [`melee-stun-posture-look`](../../../scripts/bench/melee-stun-posture-look.bench), 1H и 2H. Второй такт должен читаться как «поймал равновесие»: без рывка в атакующего, без скольжения стоп, оружие опущено.
-- Решает пользователь: оставить шаг вперёд с корнем, сыграть его на месте или убрать второй такт.
+- `knockdown-drift`: the second clip in 10 from 10 samples.
+- Drift to stunned at 1000 and 1500 ms and gain from 700 to 1500 ms — in the report. Waiting - about +30 cm to it in the second stroke.
+- View - by video [`melee-stun-posture-look`](../../../scripts/bench/melee-stun-posture-look.bench), 1H and 2H. The second bar should read as "caught the balance": without a jerk at the attacker, without slipping the feet, the weapon is lowered.
+- The user decides: leave the step forward with the root, play it on the spot or remove the second bar.
 
-## Результат
+## Result
 
-### Дрейф, `knockdown-drift`
+### drift, `knockdown-drift`
 
-Тот же стенд, что в #761: 5 проб на ровном и 5 на склоне дуэли 002, оглушение героем из покоя, срезы каждые 100 мс. Прогон на Ryzen `20261102T163155Z-drift`, код 0, 170 из 170 срезов. Плюс — движение к герою, отсчёт от точки оглушения. Медианы, см; разброс между пробами нулевой:
+Same test bench as in #761: 5 flat-sample 5 duel-side 002, stun hero from rest, slices every 100 ms. Run on Ryzen `20261102T163155Z-drift`, code 0, 170 from 170 slices. Plus, moving to the hero, counting down from the stun point. Median, see; sample-scattering:
 
-| Группа | Второй клип | 700 мс | 1000 мс | 1500 мс | Прирост 700→1500 | Пик прироста | До героя: старт → 1500 мс |
+| Group | Second clip | 700 ms | 1000 ms | 1500 ms | Growth 700→1500 | Peak growth | To the hero: kickoff → 1500 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Ровно, до правки (#761) | 0/5 | −47,9 | −47,9 | −47,9 | 0 | 0 | 120 → 168 |
-| Ровно | 5/5 | −47,9 | −16,2 | −21,6 | +26,4 | +31,7 | 120 → 142 |
-| Склон дуэли, до правки (#761) | 0/5 | −17,6 | −17,6 | −17,6 | 0 | 0 | 117 → 135 |
-| Склон дуэли | 5/5 | −17,6 | +21,9 | +27,3 | +44,9 | +44,9 | 117 → 90 |
+| Exactly, until it's edited (#761) | 0/5 | −47,9 | −47,9 | −47,9 | 0 | 0 | 120 → 168 |
+| Exactly | 5/5 | −47,9 | −16,2 | −21,6 | +26,4 | +31,7 | 120 → 142 |
+| Slope of duel, before editing (#761) | 0/5 | −17,6 | −17,6 | −17,6 | 0 | 0 | 117 → 135 |
+| Slope of duel | 5/5 | −17,6 | +21,9 | +27,3 | +44,9 | +44,9 | 117 → 90 |
 
-- Второй клип в каждой пробе впервые виден на срезе 800 мс, на 1300 мс он ещё идёт, на 1400 мс — `S_RUN`. Оглушение кончается в 1500 мс.
-- Скольжения и полёта нет: `slide` и `in_air` — 0 из 170 срезов.
-- На склоне второй такт идёт под гору (высота −33 см за такт) и проходит 45 см, больше клипа (30 см): обратная часть клипа, 44 → 30 см, там не сыграла. Цель кончает на 27 см ближе к герою, чем стояла.
+- The second clip in each sample is first seen on the cut 800 ms, on 1300 ms it is still going, on 1400 ms — `S_RUN`. Stunning ends in 1500 ms.
+- No Slip and Flight: `slide` and `in_air` — 0 from 170 slices.
+- On the slope of the second bar goes downhill (height −33 cm per clock) and passes 45 cm, more clip (30 cm): the reverse part of the clip, 44 → 30 cm, there did not play. The target ends at 27 cm closer to the hero than it stood.
 
-### Вид, `melee-stun-posture-look`
+### Type, `melee-stun-posture-look`
 
-Бандит с одноручным атакует героя и теряет равновесие (`stun ... posture`), камера сбоку следует за ним. Прогон на Ryzen `20261102T163357Z-look`, код 0. Отрезок `posture-2h` снова вынул одноручный (в срезах `S_1HATTACK`, `S_1HRUN`) и повторяет `posture-1h`: −41,5 / +39,2 см против −41,7 / +39,4 см.
+A one-handed bandit attacks the hero and loses his balance (`stun ... posture`), the camera on the side follows him. Run on Ryzen `20261102T163357Z-look`, code 0. The `posture-2h` segment was again taken out by a one-handed (in `S_1HATTACK`, `S_1HRUN`) and repeats `posture-1h`: −41,5 / +39,2 cm vs −41,7 / +39,4 cm.
 
-| Время | Корень к герою, см | Клип |
+| Time | Root to hero, see | clip |
 |---|---:|---|
-| 700 мс | −41,7 | `T_STUMBLEB` |
-| 1000 мс | −1,5 | `T_STUMBLE` |
-| 1500 мс | −2,3 | `S_1HRUN` |
+| 700 ms | −41,7 | `T_STUMBLEB` |
+| 1000 ms | −1,5 | `T_STUMBLE` |
+| 1500 ms | −2,3 | `S_1HRUN` |
 
-Клип половинной скорости — [`posture-1h-half-speed.mp4`](posture-1h-half-speed.mp4), кадры через 100 мс — [`posture-1h-strip.jpg`](posture-1h-strip.jpg).
+Half-speed clip - [`posture-1h-half-speed.mp4`](posture-1h-half-speed.mp4), frames via 100 ms — [`posture-1h-strip.jpg`](posture-1h-strip.jpg).
 
-Что видно на клипе:
-- 0–300 мс: корпус отброшен назад, рука с мечом закинута за голову. 400–700 мс: тело осело, ноги широко, меч опущен.
-- Смена клипа на 700–767 мс без скачка позы: смешивание 0,1 с.
-- 800–1300 мс: два коротких шага вперёд, корпус чуть наклонён, меч висит у бедра, свободная рука качается. Читается как «поймал равновесие», рывка в атакующего нет. Стопы ставятся на шагах клипа, скольжения не видно.
-- 1400–1500 мс: стойка; после конца оглушения бандит поднимает меч и бьёт.
+What you see on the clip:
+- 0–300 ms: body thrown back, sword hand thrown behind head. 400–700 ms: body settled, legs wide, sword lowered.
+- Changing the clip to 700–767 ms without jumping pose: mixing 0,1 s
+- 800–1300 ms: Two short steps forward, body slightly tilted, sword hanging at the thigh, free hand swaying. Reads as "caught balance," no jerk at attacker. The feet are placed on the steps of the clip, no slide is visible.
+- 1400–1500 prank; after the end of the stunning, the bandit raises his sword and beats.
 
-Ограничение: камера стенда следует за бандитом, поэтому путь корня по земле на клипе виден только по расстоянию до героя. Сам путь — в таблицах выше.
+Limitation: The camera test bench follows the bandit, so the root path on the ground in the clip is only visible from the distance to the hero. The path itself - in the tables above.
 
-### Сближение в дуэли 002
+### Coming together in duel 002
 
-Дуэль 002 шла до правки, второй такт в ней не играл. Её сближение на 157 см им не объясняется, причина по-прежнему не найдена. С правкой в той же точке второй такт добавит к сближению около 45 см и оставит цель в 90 см от оглушившего, если тот стоит.
+The 002 duel was edited, the second bar did not play in it. Its convergence on 157 cm is not explained to them, the cause is still not found. With editing at the same point, the second bar will add to the convergence of about 45 cm and leave the target in 90 cm from the stunner, if it is standing.
 
-### Решение пользователя
+### User decision
 
-2026-11-02: шаг вперёд оставить как есть, с корнем клипа к оглушившему. Варианты «ограничить точкой оглушения» и «убрать второй такт» отклонены. Цель после оглушения остаётся в досягаемости тяжёлого удара. Рождение рэгдолла вплотную к атакующему закрывает защита из #761.
+2026-11-02: a step forward leave as is, with the root of the clip to the stunned. Options to "limit to the stun point" and "remove the second bar" rejected. The target after the stunning remains within reach of a heavy blow. Ragdoll's birth close to the attacker closes the defense from #761.
 
-### Сырьё и повтор
+### Raw and repeat
 
-Сырьё: `/mnt/shared/gothic-ai/stun-second-beat/20261102T163155Z-drift/` и `.../20261102T163357Z-look/`. Прогоны шли с базой `032e902a…`: указатель базы Ryzen `~/gothic-ai/game-base.json` смотрит на `0c959283…` прежнего формата импорта, и игра из этой ветки с ним не стартует. С #780 `ryzen_game.py` сам выбирает готовую базу нужного формата, и `export` ниже больше не нужен.
+Raw materials: `/mnt/shared/gothic-ai/stun-second-beat/20261102T163155Z-drift/` and `.../20261102T163357Z-look/`. The runs were run with the base `032e902a…`: the index base Ryzen `~/gothic-ai/game-base.json` looks at `0c959283…` of the previous format of import, and the game from this branch with it does not start. S #780 `ryzen_game.py` choose the appropriate format, and `export` below is no longer needed.
 
 ```bash
 export OPENGOTHIC_BASE_FINGERPRINT=032e902aee6fef6ccc54fd01fdc4f018e0a2cb80ed470cdae2e79d5ee150b14b

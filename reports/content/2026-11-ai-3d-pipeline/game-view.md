@@ -1,70 +1,70 @@
-# Предпросмотр «как в игре»: цель и приёмка
+# Preview "as in the game": goal and acceptance
 
-Шаг 2 из [исследования конвейера](README.md). Принят пользователем к работе 2026-11-03.
+Step 2 from [pipelineage](README.md). Users accepted to work 2026-11-03.
 
-## Зачем
+## Rationale
 
-На кроватях `city-furniture` ошибка нашлась только в игре. Наборы 11 и 12 вышли одинаковыми, хотя текстуры у них разные. На обычной дистанции пиксель экрана — около 5,7 мм кровати, и движок берёт текстуру с мипа 2: деталь мельче 14 мм пропадает. Контраст оригинала в 2,6–3,7 раза выше нашего, а в тёмной комнате читается только такой. Обе причины были видны бы без игры, если смотреть на предмет с той же плотностью пикселей, а не на лист текстуры или крупный план. Один круг съёмки в игре — это `compose`, заявка `gq` на Ryzen и около 15 минут. Предпросмотр должен занимать минуты на Mac.
+ `city-furniture` beds were only in the game.  11 and 12 are the same, although the textures are different. At a normal distance, the screen pixel is about 5,7 mm bed, and the engine takes the texture from the 2 mipa: the detail smaller than 14 mm disappears. The contrast of the original 2,6–3,7 is higher than ours, and in a dark room only this is read. Both reasons would be visible without the game if you looked at an object with the same pixel density, rather than a texture sheet or close-up. One round of shooting in the game is `compose`, `gq` Ryzen application and about 15 minutes. The preview should take minutes Mac.
 
-## Что делает
+## What it does
 
-`scripts/content/mesh3d/game_view.py` снимает каждый ракурс ассета дважды — оригинал и набор — так, как видит игра:
-- **Камера.** Глаз и цель из `cameras.json` ассета, вертикальный FOV 67,5° (`Gothic::options().cameraFov` без `SystemPack.ini`), кадр 1280 × 720 — как у `capture-quality-pilot.sh`.
-- **Предмет на своём месте.** Позиция и поворот vob — из `vobs.json` базы, vob задан номером в заметке камеры.
-  - Оригинал — из базы: статичный `meshes/<VISUAL>.glb` или моб `models/<VISUAL>.MDL` в позе привязки, текстура — DDS базы.
-  - Набор — `meshes.json` и `materials.json` набора, те же DDS, что читает движок.
-- **Фильтрация, как в движке.** Трилинейная с анизотропией 16 (`Sampler::anisotrophy()`), рендер EEVEE.
-- **Материал.** Наш материал — альбедо × AO, нормаль DXT5nm, шероховатость; блика нет выше шероховатости 0,8, как в движке. У оригинала — только альбедо, матовое.
-- **Свет нейтральный и одинаковый для обоих:** небо и одно солнце сверху-слева от камеры.
+`scripts/content/mesh3d/game_view.py` shoots each angle of the asset twice - the original and the set - as the game sees:
+- **Camera.** Eye and target from `cameras.json` Asset  FOV 67,5° (`Gothic::options().cameraFov` without `SystemPack.ini`),  1280 × 720 frame is like `capture-quality-pilot.sh`.
+- **The object is in its place.** Position and rotation of vob – from `vobs.json` base, vob is given by the number in the camera note.
+  - Original - from the base: static `meshes/<VISUAL>.glb` or mob `models/<VISUAL>.MDL` in the position of anchor, texture - DDS base.
+  - Set – `meshes.json` and `materials.json` sets, the same DDS that reads the engine.
+- **Filtration, like in the engine.** Trilinear with anisotropy 16 (`Sampler::anisotrophy()`), render EEVEE.
+- **Materials.** Our material is albedo × AO, normal DXT5nm, roughness; no glare above the roughness of 0,8, as in the engine. The original has only albedo, matte.
+- **The light is neutral and the same for both:** the sky and one sun from above and left of the camera.
 
-  Свет движка — солнце в проёмах, лампы, туман — не повторяется. Поэтому сравниваются оригинал и наше при одном свете, а не кадр игры и кадр предпросмотра.
+  The light of the engine - the sun in the openings, the lamps, the fog - does not repeat itself. Therefore, the original and ours are compared in one light, not the game frame and preview frame.
 
-Числа на каждый ракурс считаются в маске предмета:
-- средняя яркость, наше к оригиналу;
-- контраст log-яркости по двум масштабам, крупный и мелкий, раздельно по 3 см. Порог в пикселях — из расстояния до предмета: то же разбиение, что у `hessian_cloth.match_contrast`, но по кадру, а не по текстуре.
+Numbers for each angle are counted in the mask of the subject:
+- average brightness, ours to the original;
+- contrast log brightness on two scales, large and small, separately on 3 cm. Threshold in pixels – from the distance to the subject: the same partition as `hessian_cloth.match_contrast`, but in frame, not texture.
 
-Проверки предмета:
-- габариты в осях vob — наше к оригиналу;
-- низ — касание пола, разница в сантиметрах;
-- треугольники против бюджета `data/content/mesh3d-furniture.json`.
+Subject checks:
+- the dimensions in the vob axes are ours to the original;
+- bottom - touch of the floor, the difference in centimeters;
+- triangles versus budgets `data/content/mesh3d-furniture.json`.
 
-Выход — лист «оригинал | наше» по ракурсам, `report.json` и `report.md`. Если дать каталоги съёмки игры, в лист добавляются кадры игры с контуром предпросмотра. По ним же считаются те же числа в той же маске.
+The output is the sheet "original | our" in perspectives, `report.json` and `report.md`. If you give catalogs of the shooting of the game, the game frames with the preview outline are added to the sheet. They are the same numbers in the same mask.
 
-## Приёмка
+## Acceptance
 
-1. **Камера совпадает с игрой.** На всех кадрах оригинала `city-furniture` (`original-w8`) контур предпросмотра ложится на предмет в кадре игры. Проверка — глазом по листу с контуром.
-2. **Предпросмотр предсказывает игру на кроватях.** Ракурсы `bed-1`, `bed-2`, `bed-rich-*` и `bed-master-*` на наборах 11–14. Отношение мелкого контраста «наше / оригинал» в предпросмотре должно идти так же, как в кадрах игры:
-   - 11 ≈ 12, разница меньше 10 % — в игре они одинаковы;
-   - у 13 оно выше, чем у 12, — в игре контраст поднялся;
-   - расхождение предпросмотра и игры — не больше 25 % на ракурс.
-3. **Быстро.** Весь набор, 30 ракурсов, — не дольше 5 минут на Mac. Без игры, без Ryzen и без GPU-сервисов.
+1. **Camera matches game.** On all frames of the original `city-furniture` (`original-w8`), the preview outline lies on the subject in the game frame. Check - eye on the sheet with a contour.
+2. **Preview predicts bed game.**  `bed-1`, `bed-2`, `bed-rich-*` and `bed-master-*` foresights on sets 11–14. The fine contrast ratio of "our/original" in the preview should go the same way as in the game footage:
+   - 11 ≈ 12, the difference is less than 10 % – in the game they are the same;
+   -  13 has a higher score than 12, and the contrast has risen in the game;
+   - discrepancy between preview and game - no more than 25 % per angle.
+3. **Quickly.** The entire set, 30 angles, is no longer than 5 minutes per day Mac. No game, no Ryzen, and no GPU services.
 
-Если пункт 2 не выйдет, сначала разбираю причину: свет, AO или маска. Порог не подгоняю.
+If 2 does not come out, I will first understand the cause: light, AO or mask. I'm not pushing the threshold.
 
-## Итог кругов 1–2 (2026-11-03)
+## Outcome of the circles 1–2 (2026-11-03)
 
-Что работает:
-- **Скорость.** Весь набор `city-furniture`, 25 видов, — за 20–120 с на Mac. Шесть видов кроватей — за 20–60 с.
-- **Камера.** На 14 видах из 25 контур предпросмотра ложится на предмет в кадре игры: оценка совпадения ≥ 1,15.
-  - На остальных камера игры ушла сама: перед кадром герой падает, в `bench.log` стоит `M_FALL_SMALL`, например у `table-1`. Это ошибка стенда, а не предпросмотра.
-- **Проверки предмета.** Габариты в осях vob, низ и треугольники против бюджета: у всех 13 предметов в пределах.
-- **Порядок наборов на простой кровати совпал с игрой.** Отношение мелкого контраста «наше / оригинал»:
+What's working:
+- **Speed.** The entire set of `city-furniture`, 25 species is per 20–120 s Mac. Six types of beds - for 20–60 s.
+- **Camera.** On 14 views from 25, the preview outline falls on the subject in the game frame: match score ≥ 1,15.
+  - The rest of the camera game went by itself: in front of the frame the hero falls, in `bench.log` is `M_FALL_SMALL`, for example, the game is a game of the same name `table-1`. It's a test bench error, not a preview.
+- **Subject checks.** Dimensions in axles vobDown and Triangles vs Budget: All of them 13 subject.
+- **The order of sets on a simple bed coincided with the game.** The small contrast ratio "of our/original":
 
-  | набор | предпросмотр bed-1 / bed-2 | игра bed-1 / bed-2 |
+  | setup | preview bed-1 / bed-2 | play bed-1 / bed-2 |
   |---|---|---|
   | 11 | 0,643 / 0,641 | 0,975 / 0,913 |
   | 12 | 0,645 / 0,643 | 0,972 / 0,909 |
   | 13 | 0,826 / 0,839 | 1,068 / 0,983 |
   | 14 | 0,784 / 0,788 | 1,054 / 0,913 |
 
-  11 ≈ 12, у 13 выше, 14 между ними — как в игре. Пункт 2а и 2б приёмки выполнены.
+  11 ≈ 12,  13 is higher, 14 is between them - like a game. Item 2and 2b Acceptances are complete.
 
-Что не вышло:
-- **Уровень.** Предпросмотр занижает мелкий контраст нашего относительно оригинала на 25–35 %. Пункт 2в, «не больше 25 % на вид», не выполнен. Средняя ошибка по 14 выровненным видам: яркость 19 %, крупный контраст 14 %, мелкий 24 %.
+It didn't work out:
+- **Level.** The preview understates the slight contrast of ours with respect to the original 25–35 %. Item 2c. no "more, no more. 25 % in"appearance, not executed. Average error on 14 aligned species: brightness 19 %, large contrast 14 %, fine 24 %.
 
-Разбор причины (лист вне git: `~/.local/share/gothic-ai/remaster/game-view/game-view-beds.jpg`, в нём кадры оригинала):
-- **Мипы ни при чём.** Мипы DDS и бокс-фильтр от мипа 0 дают одинаковый контраст: 0,422 против 0,420 на оригинале, 0,246 против 0,240 на мешковине.
-- **В игре предмет освещают лампы комнаты:** тёплый направленный свет слева на щите кровати. Предпросмотр знает только небо и переносит из кадра оригинала яркость света, но не его цвет и не направление. Направленный свет поднимает на нашем предмете рельеф карты нормалей и формы, которых у оригинала нет. Отсюда заниженный мелкий контраст у нашего.
-- **Попутная находка: AO наших предметов почти чёрный.** Красный канал ORM у стола в среднем 0,1. Движок гасит им свет неба (`ambient_light.frag`). Наши предметы в игре вровень с оригиналом только потому, что альбедо подняли масштабом. Под другим светом они разойдутся. Нужна проверка `gen_prop` и запекания AO.
+Analysis of the cause (sheet outside git: `~/.local/share/gothic-ai/remaster/game-view/game-view-beds.jpg`, it contains footage of the original):
+- **It's nothing to do with mikes.** The DDS meter and the 0 box filter give the same contrast 0,422 vs. 0,420 on the original, 0,246 vs. 0,240 on the bag.
+- **In the game, the object is illuminated by room lamps:** warm directional light on the left of the bed shield. The preview knows only the sky and transfers from the frame of the original the brightness of light, but not its color and direction. Directed light raises on our subject the relief of the map of normals and shapes, which the original does not have. Hence the understated small contrast of ours.
+- **The AO of our objects is almost black.** The average red ORM channel at the table 0,1. The engine blows them out (`ambient_light.frag`). Our items are in the game on par with the original only because the albedo has been scaled up. Under a different light, they'll disperse.  `gen_prop` check and baking required AO.
 
-Следующий шаг, не подбором: поставить в сцену источники света комнаты из `vobs.json` (`zCVobLight`: место, цвет, радиус) как точечные лампы Blender. Перенос света из кадра оригинала оставить только для неба и окон.
+The next step, not selection: put in the scene the light sources of the room from `vobs.json` (`zCVobLight`: place, color, radius) as spot lamps Blender. Transfer of light from the frame of the original leave only for the sky and windows.

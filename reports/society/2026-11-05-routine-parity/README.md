@@ -1,76 +1,76 @@
-# Паритет распорядка: ядро стенда общества против родного дня движка
+# Regular parity: the core of the test bench of society against the native day of the engine
 
-Дата: 5 ноября 2026. Вторая половина шага С2 [стенда общества](../../../docs/society-sim.md#порядок-постройки): день «только по распорядку» на ядре `society-core` сверен с сутками движка `npc-day-parity`.
+Date: 5 November 2026. Second half of step C2 [community-test bench](../../../docs/society-sim.md#construction-arrangements): day "only by schedule" at the core `society-core` day-to-day `npc-day-parity`.
 
-- **Эталон:** `/mnt/shared/gothic-ai/headless-bench/runs/day-headless-full` — сутки всего мира на Ryzen 2 ноября, уровень `full`, зерно 73106, 1440 мин, отметки каждые 5 мин, 1053 NPC ([замер](../../compute/2026-11-02-headless-bench/README.md)). Соседний `day-window-full` побайтно тот же по ZS, распорядку и позициям, сверка с ним даёт те же числа.
-- **Выгрузка:** `society-world` v2 той же сборки, что ядро (`engine_commit` `c4b7201d`), база `9dbf2e57…`, Mac.
-- **Ядро:** `gothic-society-day --world world.json --out core` (зерно 0, одни сутки).
-- **Сверка:** [`scripts/society_parity.py`](../../../scripts/society_parity.py); её вывод — [`parity.md`](parity.md) и [`parity.json`](parity.json), в JSON и все 531 переход с временем пути.
+- **Reference:** `/mnt/shared/gothic-ai/headless-bench/runs/day-headless-full` — worldwide Ryzen 2 November, `full`,  73106, 1440 min, mark every 5 min, 1053 NPC ([measurement](../../compute/2026-11-02-headless-bench/README.md)). The neighboring `day-window-full` is the same in ZS, order and position, checking with it gives the same numbers.
+- **Unloading:** `society-world` v2 kernel assembly (`engine_commit` `c4b7201d`), base `9dbf2e57…`, Mac.
+- **The core:** `gothic-society-day --world world.json --out core` (0 grain, one day).
+- **Bridging:** [`scripts/society_parity.py`](../../../scripts/society_parity.py); its output is [`parity.md`](parity.md) and [`parity.json`](parity.json), JSON and all 531 transitions over time.
 
-## Итог
+## Outcome
 
-На сутках всего мира, по 370 людям, 289 отметок на человека:
+On a day around the world, by 370 people, 289 marks per person:
 
-| Порог | Было (ядро v1, выгрузка v1) | Стало | Порог |
+| Threshold | Was (core v1, unloading v1) | Stallo | Threshold |
 |---|---|---|---|
-| то же `ZS_*` вне окон перехода | 76,82% | **99,76%** из 104 178 | ≥ 95% |
-| место ядра в пределах 10 м от движка вне окон, без состояний, которые ходят сами | 99,46% | **99,77%** из 94 706 | ≥ 90% |
-| ошибка времени пути на переходах, медиана \|ядро − движок\| | 3,24 мин | **0,37 мин** (p90 2,17) | ≤ 2 мин |
+| same as `ZS_*` outside the transition windows | 76,82% | **99,76%** from 104 178 | ≥ 95% |
+| kernel space within 10 m of the engine outside windows, without states that go by themselves | 99,46% | **99,77%** from 94 706 | ≥ 90% |
+| error of path time on transitions, median \| core - engine\| | 3,24 min | **0,37 min** (p90 2,17) | ≤ 2 min |
 
-Все три порога пройдены. С самоходными состояниями место совпадает в 99,79% отметок, то есть исключение на итог почти не влияет. В окнах перехода (2752 отметки) состояние совпадает в 92,33%, место — в 89,43%. Из них в окнах, которые в движке так и не закрылись, — 1248 отметок: 89,34% и 85,42%.
+All three thresholds passed. With self-propelled states, the place coincides in 99,79% marks, that is, the exception to the result almost does not affect the. In the transition windows (2752 mark) the state coincides in 92,33%, the place in the 89,43%. The windows that were not closed in the engine were 1248: 89,34% and Q 85,42%.
 
-Время пути — 531 переход, где NPC уходит дальше 10 м и движок доходит до точки в той же записи. В движке медиана пути 7,05 мин. Ядро в среднем быстрее на 0,25 мин: такова медиана ошибки со знаком.
+Travel time – 531 transition, where NPC goes beyond 10 m and the engine reaches a point in the same record. In the engine, the median path 7,05 min. The core is on average faster per 0,25 min: this is the median error with the sign.
 
-## Как мерили
+## Measurement method
 
-Отметки ядра и движка сводятся по ключу NPC и минуте от старта. Считаются только люди: `person` в выгрузке, без героя.
+The kernel and engine markings are reduced by the NPC key and a minute from the start. Only people count: `person` in unloading, no hero.
 
-- **Окно перехода.** Сутки движка режутся на эпизоды по событиям `ta` журнала. Окно эпизода идёт от начала записи до первой отметки, где NPC движка стоит в пределах 10 м от точки записи. Если он не дошёл до конца записи, окно открыто весь эпизод. Если NPC уже был в 10 м в момент смены, окна нет. У записи без точки (`waypoint: null`) окна тоже нет.
-- **Место.** Расстояние в 3D между позицией NPC в журнале движка и позицией ядра. Ядро пишет её в отметки: точка, где NPC стоит, или в пути место на маршруте по прошедшему времени. Позиция NPC в движке ниже точки на 45–54 см (медиана 50), это в пределах допуска.
-- **Полнота.** Отметки дня — из шапки журнала движка (`minutes`, `period_min`). Каждая отметка человека, которой нет в журнале движка или в отметках ядра, считается пропущенной, и проверка полноты требует их ноль: обрезанный журнал не сойдёт за короткие сутки.
-- **Время пути.** Для эпизода с закрытым окном время берётся от начала записи до момента, когда NPC оказался в 10 м от точки. Для движка и для ядра оно считается одинаково, по их пятиминутным позициям: берётся первая отметка внутри 10 м и предыдущая, пересечение границы интерполируется линейно. Первая точка ряда — место в момент смены: у движка из события `ta`, у ядра — из его журнала `society-day.journal`: точка, где оно стоит после последнего прихода, переноса или начала состояния, а в пути — линейно по времени между точками отправления и прихода. Отметки для этого не годятся: между ними NPC мог уйти позже начала записи. Ошибка — ядро минус движок; переход, где ядро так и не дошло, входит в медиану как бесконечная ошибка.
-- **Самоходные состояния** (`SELF_MOVING` в утилите) — состояния, в которых движок водит NPC сам. `ZS_PICK_FP`, `ZS_RAKE_FP`, `ZS_SWEEP_FP` и `ZS_PRAY_INNOS_FP` переходят от свободной точки к свободной (`AI_GotoNextFP`), `ZS_MM_RTN_ROAM` бродит по `FP_ROAM`. Ядро держит NPC на точке записи. В порог места эти состояния не входят, в порог состояния входят. Вне окон их 9472 отметки, и по факту они от точки не уходят: все в пределах 10 м.
+- **Transition window.** Day engine cut into episodes on the events of `ta` magazine. The episode window runs from the start of the recording to the first mark, where the NPC engine is within 10 m of the recording point. If he doesn't make it to the end of the recording, the window is open for the entire episode. If NPC was already in 10 m at the time of the shift, there is no window. There is no window without a point (`waypoint: null`).
+- **Place.** Distance in 3D between NPC position in engine log and kernel position. The kernel writes it into marks: the point where NPC stands, or the place on the path is in the past tense. The position of NPC in the engine below the point on 45–54 cm (median 50), this is within the tolerance.
+- **Completeness.** Day marks - from the engine magazine cap (`minutes`, `period_min`). Each mark of a person that is not in the engine log or in the kernel marks is considered missed, and checking the completeness requires their zero: the cropped journal will not come down in a short day.
+- **Time to go.** For a closed-window episode, the time is taken from the start of recording until NPC is in 10 m from the point of entry. For the engine and for the kernel, it is considered the same, according to their five-minute positions: the first mark inside the 10 m is taken and the previous one, the border crossing is interpolated linearly. The first point in the series is the place at the time of the change: the engine from the `ta` event, the kernel from its `society-day.journal` log: the point where it stands after the last arrival, transfer or onset of the state, and on the way - linearly in time between the points of departure and arrival. Marks are not suitable for this: between them NPC could leave after the start of recording. Error - kernel minus engine; the transition where the nucleus never reached enters the median as an infinite error.
+- **Self-propelled states** (`SELF_MOVING` in utility) – states in which the engine drives NPC itself. `ZS_PICK_FP`, `ZS_RAKE_FP`, `ZS_SWEEP_FP`  `ZS_PRAY_INNOS_FP` goes from free point to free point (`AI_GotoNextFP`), `ZS_MM_RTN_ROAM` wanders through the `FP_ROAM`. The kernel holds NPC at the record point. These states are not included in the threshold of the place, the threshold of the state is included. Outside the windows, their 9472 mark, and in fact they do not go away from the point: all within 10 m.
 
-## Что пришлось повторить за движком
+## What I had to repeat behind the engine
 
-У ядра v1 не совпадало каждое четвёртое состояние, а время пути было в три раза хуже порога. Почти всё объясняется шестью правилами движка. Ядро теперь их повторяет; номера в начале — заметный вклад каждого правила в первой сверке.
+ v1 nucleus did not match every fourth state, and the journey time was three times worse than the threshold. Almost everything is explained by the six rules of the engine. The nucleus now repeats them; numbers at the beginning – the notable contribution of each rule in the first reconciliation.
 
-1. **`start_aistate`.** Это 13 005 отметок. 45 людей без распорядка в движке не стоят без дела. 22 бандита исполняют `ZS_BANDIT`, 23 орка — диспетчер монстров `ZS_MM_ALLSCHEDULER`, а журнал показывает уже выбранное им состояние: `ZS_MM_RTN_ROAM` (18), `ZS_MM_RTN_ORCSIT` (3), `ZS_MM_RTN_REST` (2). Диспетчер выбирает первое окно часов из шести aivar `AIV_MM_*Start/End`, в которое попадает время, или окно `OnlyRoutine` (-1). `Npc::tickRoutine` даёт состоянию без распорядка конец через 4 часа, поэтому выбор повторяется каждые 4 часа от старта. Например, у 41 зверя «сон 22–6, еда 6–22» сон в журнале начинается в полночь, а не в 22:00. Так ведут себя все NPC с диспетчером: у монстров, без мёртвых и моментов смены состояния, ZS совпадает в 99,94% из 194 625 отметок. Выгрузка v2 несёт `start_aistate` и часы `mm_schedule`. Без них, на выгрузке v1, состояние совпадает только в 87,26% отметок.
-2. **`ZS_GOTOBED` → `ZS_SLEEP`.** Это 9967 отметок. `ZS_GotoBed` ведёт к кровати и там запускает `ZS_Sleep` через `AI_StartState` с тем же концом записи. Ядро переводит состояние через `SettleDelay` = 15 с после того, как NPC встал на точку записи. Сейчас таких отметок 10 085.
-3. **Состояние начинается до пути.** ZS записи стартует на её границе, а путь идёт уже внутри него (`AI_GotoWP` в `funcIni`). Поэтому журнал движка показывает новое `ZS_*` и в пути, и ядро теперь тоже.
-4. **Задержка начала.** По 1552 сменам у людей новое состояние начинается через 7, 12, 19, 36 и 151 с после смены записи (p10, p25, медиана, p75, p90). Старое состояние кончается на следующем тике своего цикла, новое начинается на следующем тике распорядка. `StartDelay` = 20 с, одна на всех.
-5. **Конец состояния — по `Npc::endTime`, а не по смене записи.** Состояние кончается в конец своей записи. Если в распорядке есть дыра, `Npc::currentRoutine` отдаёт запись, кончившуюся последней. Движок перезапускает её состояние, и `endTime` даёт ему конец в тот же час завтра. Дальше NPC целые сутки не замечает смены записей. Дыра есть у шести человек: Каррас, `PAL_208`, `VLK_430`, Руперт, `VLK_475`, `VLK_482`. Например, у `VLK_430_BUERGERIN` в 16:00 кончается готовка, в 16:00–16:07 дыра, и она стоит у плиты весь день, хотя журнал с 16:07 показывает `ZS_SMALLTALK`. Так же Руперт мочится (`ZS_PEE`), `VLK_475` болтает, а `VLK_482` спит все сутки. Седьмой — Фестер: его ночь у костра 20:00–06:00 перекрывает фехтование 05:00–06:00, и до 06:00 он сидит у костра, хотя запись в силе — фехтование. Ядро ведёт конец состояния отдельно от записи в силе (`stateEndAt`); в отметках таких строк 784 у этих 7 человек.
-6. **Своя скорость ходьбы.** Скорость Simplified у людей — 84,4–168,6 см/с, медиана 113,1. Выгрузка v2 несёт её у каждого NPC. С общей медианой медиана ошибки пути — 1,05 мин, p90 — 13,07 мин; с собственной — 0,37 и 2,17. Сильнее всего разница у патрульных паладинов `PAL_240`/`PAL_241`: их записи каждый час меняют пост, а путь в 48 мин ядро проходит за 48,1 мин против 48,2–48,35 в движке. Раньше они шли 62 мин и раз в 30 часов пропускали круг.
+1. **`start_aistate`.** This is a 13 005 mark. 45 people without a routine in the engine are not standing idle. 22 the bandit performs `ZS_BANDIT`, 23 Orc – Manager of the monsters `ZS_MM_ALLSCHEDULER`, and the magazine shows the already selected state: `ZS_MM_RTN_ROAM` (18), `ZS_MM_RTN_ORCSIT` (3), `ZS_MM_RTN_REST` (2). The controller selects the first window of the six aivar `AIV_MM_*Start/End` clocks, which is the time or window `OnlyRoutine` (-1). `Npc::tickRoutine` this gives the state a runaway end after 4 hours, so the choice is repeated every 4 hour from start. For example, in 41, the beast " 22–6 sleep, 6–22 food" sleep in a magazine begins at midnight, not in the middle of the night 22:00. That's how everyone behaves NPC with dispatcher: monsters, no dead, no change of state ZS coincidental 99,94% from 194 625 marking.  v2 unloading carries `start_aistate` and clocks `mm_schedule`. Without them, on the upload v1, the state matches only in 87,26% marks.
+2. **`ZS_GOTOBED` → `ZS_SLEEP`.** That's 9967 marks. `ZS_GotoBed` leads to the bed and runs `ZS_Sleep` via `AI_StartState` at the same end of the recording. The kernel translates state through `SettleDelay` = 15 with after NPC has stood on the record point. These are the markings now 10 085.
+3. **The state begins before the path.** ZS the record starts at its border and the path goes already inside it (`AI_GotoWP` in the boundary `funcIni`). So the engine log shows the new `ZS_*` on the way, and the kernel now shows it too.
+4. **Start delay.** In 1552 shifts, people begin their new state through 7, 12, 19, 36 and 151 with after the change of record (p10, p25, median, p75, p90). The old state ends at the next tick of its cycle, the new begins at the next tick of the routine. `StartDelay` = 20 c. one for all.
+5. **End of state – by `Npc::endTime`, not by changing the record.** The state ends at the end of his record. If there is a hole in the routine, `Npc::currentRoutine` gives the record that ended last. The engine restarts her state, and `endTime` ends it at the same hour tomorrow.  NPC does not notice the change of records for a whole day. Six people have a hole: Karras, `PAL_208`, `VLK_430`, Rupert, `VLK_475`, `VLK_482`. For example, `VLK_430_BUERGERIN` runs out of cooking in 16:00, a hole in 16:00–16:07, and it stands at the stove all day, although the 16:07 journal shows the `ZS_SMALLTALK`. Rupert urinates (`ZS_PEE`), `VLK_475` chats, and `VLK_482` sleeps all day. Seventh is Fester: his night at the bonfire 20:00–06:00 overlaps 05:00–06:00 fencing, and before 06:00 he sits by the fire, although the record is in force - fencing. The nucleus ends the state separately from the record in force (`stateEndAt`);  784 in these 7 people.
+6. **Your walking speed.**  Simplified speed in humans - 84,4–168,6 cm/s, median 113,1. The v2 unloading carries it to everyone NPC. With total median of path error - 1,05 min, p90 — 13,07 min; with its own 0,37 and 2,17. The strongest difference is in patrol paladins `PAL_240`/`PAL_241`: their records change post every hour, and the path to 48 mines the core passes for 48,1 mins against 48,2–48,35 in the engine. They used to go 62 mins and once in 30 hours they missed a circle.
 
-Ещё одно правило: точка ближе 5 м — без хода. Сценарии идут к `self.wp`, только если до неё больше `TA_DIST_SELFWP_MAX` = 500 см (`NearPointCm`). В отметках 9119 строк, где человек стоит в 5 м от точки записи, а не на ней. Среди них 29 человек, которых расстановка движка поставила на свободную точку рядом с точкой записи: как и в движке, к ней они не идут.
+Another rule: the point is closer to 5 m - without a move. Scripts go to `self.wp` only if it is larger than `TA_DIST_SELFWP_MAX` = 500 cm (`NearPointCm`).  9119 lines where a person stands in 5 m from the record point, not on it. Among them are 29 people, whom the engine arrangement put on a free point near the record point: as in the engine, they do not go to it.
 
-## Кандидаты, которые проверили и не взяли
+## Candidates who have checked and not taken
 
-- **Бег против ходьбы.** Отношение времени пути движка к ядру по 485 переходам длиннее минуты: p5 0,92, p10 0,95, медиана 1,04, p90 1,34. Бег дал бы около 0,33. Меньше 0,6 — 4 перехода, все короткие, где путь ядра длиннее пути движка. В распорядке люди ходят шагом.
-- **Свободная точка рядом с точкой записи.** Вне окон NPC движка стоит в пределах 1 м от точки записи в 20,5% отметок, 3 м — в 89,6%, 5 м — в 98,1%, 8 м — в 99,5%, 10 м — в 99,8% (91 065 отметок). Свободную точку движок ищет в 8 м от NPC (`WayMatrix::distanceThreshold`), поэтому она почти всегда внутри порога. Выбор точки и её занятость ядро не моделирует.
-- **Путь по горизонтали против прямой 3D.** По 912 переходам ядра горизонтальная длина маршрута — 0,998 от 3D в медиане, 0,961 в p10, 0,924 в худшем. Взвешенно по длине это 0,989. Ядро и так быстрее движка на 0,25 мин, горизонталь ускорила бы его ещё примерно на 1%. Время по-прежнему считается по 3D-длине рёбер, как их суммирует поиск пути движка.
-- **Состояния, которые сами ходят.** Патрульных состояний и `ZS_WALKAROUND` у людей Хориниса на старте нет. Патруль паладинов — это их распорядок (см. п. 6). Блуждание `ZS_*_FP` и `FP_ROAM` в пределах 10 м — выше.
-- **Задержка конца по состоянию.** Медиана задержки сильно зависит от старого состояния: из лежанок и с лавок 32–42 с (`ZS_SLEEP` 42, `ZS_SIT_*` 32–36), у смены после `ZS_SMALLTALK` 8 с, у `ZS_PRACTICE_SWORD` 701 с. Цикл фехтования (Фестер) кончается, только когда очередь анимаций пуста. Таблица по состояниям улучшила бы хвост времени пути: у 22 переходов Фестера ошибка −11,5 мин. Но подбирать её пришлось бы на тех же сутках, а других суток у нас нет. Ядро держит одну задержку, StartDelay = 20 с, — медиану по всем сменам.
+- **Running against walking.** The ratio of the engine to the core journey time on 485 transitions longer than a minute: p5 0,92, p10 0,95, median 1,04, p90 1,34. Running would give about 0,33. Less 0,6 — 4 transition, all short where the kernel path is longer than the engine path. In routine, people walk in steps.
+- **Free point near the recording point.** Outside the windows, the NPC engine is within 1 m of the 20,5% marking point 3 m in 89,6%, 5 m in 98,1%, 8 m is in 99,5%, 10 m - in 99,8% (91 065 marks). The free point engine is looking for in 8 m from NPC (`WayMatrix::distanceThreshold`), so it is almost always inside the threshold. The choice of a point and its employment kernel does not model.
+- **The path is horizontally versus straight 3D.** According to 912 junctions, the horizontal route length is 0,998 from 3D in the median 0,961 in p10, 0,924 in Worst. Weighing it in length 0,989. The core is already faster than the engine on 0,25 min, the horizontal would accelerate it by about a second 1%. Time is still counted by the 3D length of the edges, as summed up by the search engine path.
+- **Conditions that walk themselves.** Patrol states and `ZS_WALKAROUND` people Khorinis at the start are not. The paladin patrol is their routine (see para. 6).  `ZS_*_FP` and `FP_ROAM` wandering within 10 m – higher.
+- **Delay in the end as of.** The median delay is strongly dependent on the old state from the couches and from the shops 32–42 s (`ZS_SLEEP` 42, `ZS_SIT_*` 32–36), at shift after `ZS_SMALLTALK` 8 s  `ZS_PRACTICE_SWORD` 701 s Fencing cycle (Fester) ends only when animation queue is empty. The status table would improve the tail of the path time: 22 transitions Fester error −11,5 min. But we would have to pick it up on the same day, and we don't have any other days. The core holds one delay, StartDelay = 20 s, the median over all shifts.
 
-## Что осталось и почему
+## What's left and why
 
-Вне окон не совпало около 250 отметок состояния и около 220 отметок места:
+Outside the windows, there were no 250 status marks and around 220 location marks:
 
-| Причина | Отметки | Можно ли повторить |
+| Reason | Marks | Can we repeat it |
 |---|---|---|
-| Лестер (`PC_PSIONIC`) в 10:04 вступает в бой (`ZS_ATTACK`), с 10:28 до конца суток говорит с героем (`ZS_TALK`), в 20 м от костра | 155 состояния, 155 места; ещё 109 — в открытом окне | нет: сюжет с героем, героя на стенде нет |
-| Смена состояния ровно на отметке: движок между `zs_end` и `zs_start` пишет `-`. Это кузнецы (`ZS_SMITH_*` переходят друг в друга), смены записей | около 70 | нет смысла: доли секунды |
-| `ZS_GOTOBED` против `ZS_SLEEP` на минуте прихода к кровати | 15 | время укладки `SettleDelay`, в пределах 5 мин |
-| Плита `VLK_487_BUERGERIN` в 10,6 м от точки записи | 30 места | только моделью mobsi рядом с точкой (С3) |
-| Корабельная стража `PAL_226`–`PAL_228`: записи по 10 мин между палубами, движок на корабле идёт 33 м больше 10 мин и часто не доходит | 24 места; в открытых окнах 467 | нет: геометрия палуб, ядро идёт по рёбрам |
+| Leicester (`PC_PSIONIC`) in 10:04 enters the fray (`ZS_ATTACK`),  10:28 to the end of the day speaks to the hero (`ZS_TALK`), 20 m from the campfire | 155 state, 155 of place;  109 is still in the open window | no: the plot with the hero, the hero in the test environment is not |
+| Change of state exactly at the mark: the engine between `zs_end` and `zs_start` writes `-`. It's blacksmiths (`ZS_SMITH_*` switching to each other), changing records | near 70 | it doesn't make sense |
+| `ZS_GOTOBED`  `ZS_SLEEP` on the minute you arrive at the bed | 15 |  `SettleDelay` laying time, within 5 min |
+|  `VLK_487_BUERGERIN` plate in 10,6 m from the recording point | 30 place | the mobsi model is next to the point (C3) |
+|  `PAL_226`–`PAL_228` ship guard: 10 mines between decks, engine on ship goes 33 m larger than 10 mines and often does not reach | 24 place; open-window 467 | no: deck geometry, core runs across ribs |
 
-Открытые окна — 1248 отметок. Стража на корабле — 467. Шесть человек с дырой в распорядке — 589: по событию `ta` движок отправил бы их к новой точке, а состояние держит их на месте. Лестер — 109, остальные — единицы.
+Open windows - 1248 marks. Guards on the ship — 467. Six people with a hole in the routine – 589: the event `ta` engine would send them to a new point, and the state keeps them in place. Leicester - 109, the rest - units.
 
-## Скорость и повтор
+## Speed and repetition
 
-Контракт `gothic-society-core-contract` на Mac M1 Pro под нагрузкой прошёл. Сутки всего мира: 1,82 мс с пустым кэшем путей и 0,60 мс с прогретым, 11 320 событий. До правил было 7551 событие, 1,1 и 0,27 мс. Новые события — начала состояний после задержки, переходы в сон и перезапуски `start_aistate` каждые 4 часа: как и движок, ядро пишет их, даже когда состояние то же (у `BDT_1000_BANDIT_L` — на 240,33, 480,67, 721,0, 961,33 и 1201,67 мин против 240,35–1201,73 в движке). Повтор и снимок в 14:07:30 совпали байт в байт. Семь суток утилитой: начиная со вторых, в каждых 9914 событий. Раньше было 5986–5990: разброс давали паладины.
+ `gothic-society-core-contract` contract for Mac M1 Pro under load passes. Worldwide Days: 1,82 ms with empty track cache and 0,60 ms with heated, 11 320 events. Before the rules were 7551 event, 1,1 and 0,27 ms. New events – starting states after a delay, going to sleep and restarting `start_aistate` every 4 hour: like the engine the kernel writes them even when the state is the same ( `BDT_1000_BANDIT_L` – 240,33, 480,67, 721,0, 961,33 and 1201,67 mines vs. 240,35–1201,73 in the engine). Repeat and image in 14:07:30 matched bytes to bytes. Seven days of utility: starting with the second, in each 9914 event. Previously there was 5986–5990: the spread was given by paladins.
 
-## Как повторить
+## How to reproduce
 
 ```sh
 scp ryzen:/mnt/shared/gothic-ai/headless-bench/runs/day-headless-full/npc-day{.csv,-events.csv,.json} ref/
@@ -79,4 +79,4 @@ gothic-society-day --world world.json --out core
 python3 scripts/society_parity.py --world world.json --core core --engine ref --out parity.md --json parity.json --check
 ```
 
-Выгрузку на Mac удобнее снимать так же, как `mac-contract.sh`: `OPENGOTHIC_BASE` из `content-convert resolve-base`, пустые `OPENGOTHIC_CONTENT` и `OPENGOTHIC_TEXTURES`.
+discharge Mac it is more convenient to shoot as well as `mac-contract.sh`: `OPENGOTHIC_BASE` from `content-convert resolve-base`hollow `OPENGOTHIC_CONTENT` and `OPENGOTHIC_TEXTURES`.

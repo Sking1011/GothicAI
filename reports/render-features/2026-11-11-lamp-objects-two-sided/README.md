@@ -1,102 +1,102 @@
-# Предметы с обеих сторон в гранях ламп (11.11.2026)
+# Objects on both sides in the face of lamps (11.11.2026)
 
-Продолжение [света ламп сквозь односторонние поверхности](../2026-11-10-lamp-one-sided/README.md), его раздела «Ограничения». Там грани куба ламп стали хранить обе стороны сетки мира, а предметы оставили с дальней стороной: с обеими сторонами они давали тени у каминов, свечей и сетей, которых не было у эталона-трассировщика. Здесь разобрано, откуда эти тени.
+Continuation of [light bulbs through one-sided surfaces](../2026-11-10-lamp-one-sided/README.md), its section "Limitations". There, the faces of the lamp cube began to store both sides of the grid of the world, and objects were left with the far side: with both sides they gave shadows to fireplaces, candles and networks, which were not the standard tracer. Here's a look at where these shadows come from.
 
-Пользователь принял вид по листам «до | после | эталон» 2026-11-11.
+The user took the view on the sheets "up to | after | standard" 2026-11-11.
 
-## Коротко
+## Summary
 
-- **Ложных теней почти нет — ошибался эталон.** Тени предметов с двумя сторонами настоящие. Обход 10.11 видел их ложными по двум причинам:
-  - эталон считал полный путь света, и отражённый свет заливал места, куда прямой свет лампы не доходит;
-  - у треугольников с альфа-тестом (сети) эталон пропускал задние стороны даже с учебными двусторонними теневыми лучами.
+- **There are almost no false shadows - the standard was wrong.** Shadows of objects with two sides are real.  10.11 's circumvention saw them as false for two reasons:
+  - the standard considered the full path of light, and reflected light flooded places where the direct light of the lamp does not reach;
+  - in triangles with alpha test (network), the standard missed the back sides even with training bilateral shadow rays.
 
-  Эталон «только прямой свет» с двусторонними лучами, и у альфа-теста тоже, подтверждает 91 % затемнённых блоков у предметов. Светлыми он оставляет 1,5 %, без двух ракурсов из-под пола (там эталон чёрный, и отношение — шум) — 0,6 %. У сетки мира — 0,3 %.
-- **«Заслонка на 50–90 % пути» из отладочной окраски — настоящая геометрия.** Камеры обхода ставились на фиксированном смещении от лампы, и в двух местах из трёх оказались там, где игрок не бывает:
-  - каминные полки (c049, c051): камера стоит за камином. У меша камина нет задней стенки, и камера видит полку под вытяжкой. Лампа над свечой видит там боковую грань вытяжки, обращённую к ней. В карте дальних сторон этой грани не было, и свет проходил внутрь вытяжки;
-  - пол у камина (c218): камера в 2 см над ковром, ближняя плоскость срезает ковёр, и в кадре виден пол под ним. Ковёр — односторонний меш без низа; огонь очага он закрывал только с двумя сторонами. Уже с камеры в 10 см над ковром на нём ничего не меняется;
-  - сети (c232, c183): однослойные листы с альфа-тестом. С двумя сторонами стена за сетью получает узор её тени, как у эталона; раньше свет очага проходил сквозь сеть.
-- **Правка: предметы с обеих сторон — по умолчанию** (`[INTERNAL] vsmLampSides` = `3`). Код отсечения и чтения не менялся: всё нужное сделал #1186.
-- **Видно игроку:** тень косяка камина на ковре у очага, тень столба на освещённой стене, пол у свечи, узор сети на стене за ней. Стандартные ракурсы ламп почти не меняются: до 0,6 % пикселей.
-- **Цена:** ночная гавань — без разницы, интерьер — около +0,07 мс GPU (RTX 3080, 2560×1440); кадр упирается в CPU.
+  The standard "direct light only" with bilateral beams, and the alpha test too, confirms 91 % of darkened blocks in objects. Light it leaves 1,5 %, without two angles from under the floor (there is a standard black, and the ratio is noise) — 0,6 %. The grid of the world — 0,3 %.
+- **"The valve on 50–90 % of" the way from debugging paint is a real geometry.** The bypass cameras were placed at a fixed offset from the lamp, and in two places out of three were where the player does not happen:
+  - fireplace shelves (c049, c051): The camera stands behind the fireplace. The fireplace mix has no back wall and the camera sees the shelf under the hood. The lamp above the candle sees there the side face of the hood facing it. There was no such boundary in the far side map, and the light passed inside the hood;
+  - fireplace floor (c218): a camera in 2 cm above the carpet, the near plane cuts the carpet, and the frame shows the floor below it. Carpet - a one-way bag without a bottom; he only covered the fire with two sides. Already from the camera in 10 cm above the carpet on it nothing changes;
+  - networks (c232, c183): single-layer sheets with alpha test. With two sides, wall after network gets the pattern of its shadow, as a reference; before the light of the hearth passed through the net.
+- **Edit: Items on both sides are by default** (`[INTERNAL] vsmLampSides` = `3`). The cut-off and reading code did not change: everything was done #1186.
+- **You can see the player:** shadow of a fireplace on a carpet at the hearth, shadow of a pillar on a illuminated wall, floor by a candle, pattern of net on the wall behind it. Standard lamp angles are almost unchanged: up to 0,6 % pixels.
+- **Cost:** night harbor - no matter, the interior - about +0,07 ms GPU (RTX 3080, 2560×1440); frame CPU.
 
-## Цель и приёмка
+## Goal and acceptance
 
-- **Цель:** свет лампы не проходит сквозь предмет, который игрок видит сплошным: ковёр, вытяжку камина, полотнище, сеть. Ложных теней не прибавляется.
-- **Приёмка:**
-  - механизм теней, которые обход 10.11 считал ложными, объяснён по каждому месту;
-  - доля «эталон светлый» среди блоков, которые темнеют от предметов, на уровне сетки мира;
-  - пары «до | после» с эталоном: стандартные ракурсы ламп и места обхода;
-  - цена — `scripts/perf.sh harbour-night interior` на Ryzen, 2560×1440.
+- **Goal:** the light of the lamp does not pass through the object that the player sees solid: carpet, fireplace hood, cloth, net. No false shadows added.
+- **Acceptance:**
+  - the mechanism of shadows that 10.11 thought were false is explained in each location;
+  - the share of "standard light" among the blocks that darken from objects, at the level of the grid of the world;
+  - pairs "up to | after" with the reference: standard lamp angles and bypass locations;
+  - price - `scripts/perf.sh harbour-night interior` by Ryzen, 2560×1440.
 
-  Вид принимает пользователь по кадрам.
+  View is taken by the user by personnel.
 
-## Как это решают другие
+## How other projects solve this
 
-То же, что в [разборе 10.11](../2026-11-10-lamp-one-sided/README.md#как-это-решают-другие): в Unity и Unreal тень с обеих сторон — флаг меша (`ShadowCastingMode.TwoSided`, `bCastShadowAsTwoSided`); двусторонняя карта требует сравнения с плоскостью приёмника против самозатенения. Новое здесь — про эталон:
+The same as [parsing 10.11](../2026-11-10-lamp-one-sided/README.md#how-other-projects-solve-this): Unity and Unreal have shadows on both sides, the flag of the mesh (`ShadowCastingMode.TwoSided`, `bCastShadowAsTwoSided`); bilateral map requires comparison with the plane of the receiver against self-shading. The new one here is about the standard:
 
-- **Трассировщик как эталон тени сравнивают по прямому свету.** Полный путь света (отражения, небо) освещает и тень: сравнение тени с кадром, где есть отражённый свет, путает «лампа не достаёт» со «свет пришёл отражённым». Офлайн-рендеры для этого и выводят прямой свет отдельным проходом.
-- **Альфа-тест в лучах — отдельный путь.** Треугольники с альфа-тестом не помечаются непрозрачными, их кандидатов разбирает свой цикл (`rayQueryProceedEXT` с ручным подтверждением). Такой цикл может отсечь сторону сам, мимо флагов луча, и при двустороннем опыте его легко забыть.
+- **Tracer as a standard of shadow compared by direct light.** The full path of light (reflections, sky) illuminates the shadow: comparing the shadow with the frame, where there is reflected light, confuses "the lamp does not" reach "with the light came reflected". Offline renders for this and display direct light in a separate passage.
+- **Alpha test in the rays - a separate path.** Triangles with alpha test are not marked opaque, their candidates are disassembled by their cycle (`rayQueryProceedEXT` with manual confirmation). Such a cycle can cut off the side itself, past the beam flags, and with bilateral experience it is easy to forget.
 
-## Что умеют движок и эталон (по коду)
+## What the engine and the standard can (do by code)
 
-- **Грани ламп.** Отсечение треугольников VSM делает меш-шейдер (`main.vert`, `meshShader`, с #1186): у предметов (`LVL_OBJECT`) сторона определялась тем же знаком определителя, что у сетки мира, только при `vsmLampSides` ≥ 3. Чтение двусторонней карты (`light.frag`, `omniFace`) общее.
-- **Арматура.** Части предметов ближе 30 см к лампе по оси грани срезаются (`vsmLampNearCm`, [разбор](../2026-11-10-lamp-wall-leak/README.md)). С двумя сторонами это не меняется.
-- **Эталон** — `pathtrace.frag`:
-  - пять отскоков, прямой свет ламп на каждом (`sampleLocalLight`): в кадре есть отражённый свет;
-  - теневой луч отсекает задние стороны (`rayQueryProceedShadow`, «CullBack due to vegetation»); учебный патч 10.11 снимал этот флаг;
-  - треугольники с альфа-тестом идут через `rayQueryProceedAlphaTest` (`rt_common.glsl`), а он пропускает их задние стороны (`rayQueryGetIntersectionFrontFaceEXT`) при любых флагах луча;
-  - теневой луч обрывается за 3,75 % радиуса лампы до неё и отклоняется в пределах ≈2° (`randomizeRay`, 0,0375) — аналог арматуры и размера пламени;
-  - первый кадр трассировщика в прогоне выходит чёрным: перед ним нужен прогрев.
-- **Сцена эталона** — сетка мира и статичные предметы (`RtScene::Landscape`, `Static`); подвижные предметы, NPC и частицы в неё не входят.
+- **Lamp edges.** Cutting off triangles VSM makes a mesh shader (`main.vert`, `meshShader`s #1186): in objects (`LVL_OBJECT`), the side was defined by the same sign of the determinant as in the grid of the world, only when `vsmLampSides` ≥ 3. Reading a two-way card (`light.frag`, `omniFace`) General.
+- **Rebar.** Parts of objects closer to 30 cm to the lamp along the axis of the face are cut off (`vsmLampNearCm`, [analysis](../2026-11-10-lamp-wall-leak/README.md)). It's not changing on both sides.
+- **Reference** — `pathtrace.frag`:
+  - five bounces, direct light bulbs on each (`sampleLocalLight`): the frame has reflected light;
+  - the shadow beam cuts off the back sides (`rayQueryProceedShadow`, "CullBack due to vegetation");  10.11 's training patch removed this flag;
+  - triangles with alpha test go through `rayQueryProceedAlphaTest` (`rt_common.glsl`), and it passes their back sides (`rayQueryGetIntersectionFrontFaceEXT`) at any beam flags;
+  - the shadow beam is cut off beyond 3,75 % of the radius of the lamp to it and deflects within ≈2° (`randomizeRay`, 0,0375) - an analogue of the valve and the size of the flame;
+  - the first frame of the tracer in the run goes black: in front of him you need warming up.
+- **The benchmark scene** — grid of the world and static objects (`RtScene::Landscape`, `Static`); motile objects, NPC and particles are not included in it.
 
-## Как искали
+## How did you find
 
-Отладочная сборка на Ryzen (патч на хранилище, в ветку не входит), по одному месту обхода за раз:
+Debugging assembly on Ryzen (patch on storage, not included in the branch), one bypass site at a time:
 
-1. **Одна лампа.** Свет только лампы из списка по её положению: какая лампа даёт тень.
-2. **Одиночная выборка** вместо PCSS: тень на луче к самой точке или от соседей ядра.
-3. **Раскраска текселей** поиска и центральной выборки: заслонка внутри конуса от точки к пламени (настоящая), снаружи (сосед ядра), над горизонтом плоскости приёмника.
-4. **Вид «глазами лампы»:** камера в точке лампы смотрит на тёмную точку. Если в центре кадра другая поверхность, лампа точку не видит.
-5. **Высота приёмника** над плоскостью ковра и серия высот камеры.
-6. **Эталон без отражённого света:** один отскок, двусторонние теневые лучи, у альфа-теста тоже.
+1. **One lamp.** Light only lamps from the list by its position: which lamp gives shadow.
+2. **Single sample** instead of PCSS: shadow on the beam to the point itself or from the neighbors of the nucleus.
+3. **Coloring of the teksels** search and central sampling: the flap inside the cone from point to flame (real), outside (neighbor of the core), above the horizon of the plane of the receiver.
+4. **View of "the lamp with the eyes":** the camera at the lamp point looks at the dark dot. If there is another surface in the center of the frame, the lamp does not see the point.
+5. **Height of receiver** above the carpet plane and a series of camera heights.
+6. **A reference without reflected light:** one bounce, bilateral shadow rays, alpha test, too.
 
-Что показал каждый шаг:
+What each step showed:
 
-| Место | Лампа | Одиночная выборка | Вид лампы | Итог |
+| Place | lamp | Single sample | View of the lamp | Outcome |
 |---|---|---|---|---|
-| c049, c051 — каминная полка | над свечой (`FIRESMALL`, дочерний свет свечи) | тень остаётся, заслонка внутри конуса | в центре — резная стенка вытяжки | камера за камином; полка под вытяжкой закрыта от лампы её боковой гранью |
-| c218 — «пол у камина» | огонь очага в 47 см над полом | тень остаётся | лампа видит ковёр | в кадре пол под ковром (точка ниже верха ковра); с камеры в 10 см над ковром и выше тени нет |
-| c232, c183 — сети | огонь очага, масляная лампа | на прядях заслонка внутри конуса | лампа видит сеть | стена за сетью и дальние слои сети в тени сети; эталон с двусторонним альфа-тестом согласен |
+| c049, c051 — fire-shelf | above the candle (`FIRESMALL`, daughter light of the candle) | the shadow remains, the flap inside the cone | center-wall hood | fireplace; the shelf under the hood is closed from the lamp by its side face |
+| c218 — "fire-floor" | fire of the hearth in 47 cm above the floor | shadow | lamp sees carpet | in the frame floor under the carpet (dot below the top of the carpet); from the camera in 10 cm above the carpet and above the shadow |
+| c232, c183 — network | fire, oil lamp | squirt-like | lamp sees net | wall by network and far layers of network in the shadow of the network; the standard for bilateral alpha testing agrees |
 
-Отладочная окраска 10.11 («заслонка на 50–90 % пути») показывала эти же поверхности: грань вытяжки, ковёр над полом, ближний слой сети.
+The 10.11 debugging color ("flip on 50–90 % of the way") showed the same surfaces: the hood face, the carpet above the floor, the near layer of the network.
 
-## Сверка с эталоном
+## Reconciliation to the standard
 
-Те же 79 ракурсов обхода, что 10.11: 40 самых тёмных, 30 случайных, 10 самых светлых. 960×540, без TAA и GI, свет заморожен. Эталон — трассировщик с одним отскоком (прямой свет), двусторонними теневыми лучами и двусторонним альфа-тестом. Метрика — [`tools/verify.py`](tools/verify.py), как 10.11, с выбором базового варианта: блоки 16×16, «темнее» — на 6 из 255 и на 25 %; «эталон тёмный» — меньше половины прежнего света с поправкой на общий уровень, «эталон светлый» — больше 0,8.
+The same 79 circumvention angles as 10.11: 40 darkest, 30 random, 10 lightest. 960×540, without TAA and GI, light is frozen. Standard – a tracer with one bounce (direct light), bilateral shadow rays and a bilateral alpha test. Metrica-- [`tools/verify.py`](tools/verify.py)how 10.11with the choice of the basic option: blocks 16×16, "darker" - on 6 from 255 on 25 %; "dark standard" - less than half of the former light adjusted for the general "level, light standard" - more 0,8.
 
-| Вариант против | затемнено блоков | эталон тёмный | эталон светлый |
+| Option against | block-shaped | archetype | light-colored |
 |---|---|---|---|
-| `2` (сетка мира) против `1` (дальние стороны) | 3592 | 94 % | 0,3 % (10) |
-| `3` (и предметы) против `1` | 11 567 | 92 % | 1,2 % (135) |
-| **`3` против `2` — только предметы** | 8258 | 91 % | 1,5 % (125) |
-| для сравнения: `3` против `1`, эталон 10.11 (полный путь света, альфа-тест односторонний) | 11 406 | 50 % | 26 % |
+| `2` (world grid) versus `1` (far sides) | 3592 | 94 % | 0,3 % (10) |
+| `3` (and objects) against `1` | 11 567 | 92 % | 1,2 % (135) |
+| **`3`  `2` - only objects** | 8258 | 91 % | 1,5 % (125) |
+|  `3` vs. `1`, 10.11 (full path of light, alpha one-way test) | 11 406 | 50 % | 26 % |
 
-- 73 из 125 «светлых» блоков — два ракурса из-под пола (c034-h90, c295-h90): эталон там почти чёрный, поправка на уровень k = 0,01, и отношение — шум. Без них — 52 блока, 0,6 %.
-- Остальные рассеяны по ракурсам, не больше 17 на ракурс: дальние слои сети c183, края полутени.
-- Светлее с предметами с двух сторон — 69 блоков, из них у 20 эталон тёмный: край стола c035 и сеть c232. Это блоки на границе света и тени: у края стола эталон без отражённого света даёт чёрную переднюю грань, и среднее блока у него ниже.
-- Каминные полки (c049, c051) и пол под ковром (c218), которые 10.11 давали больше всего «ложных» блоков, теперь «эталон тёмный» целиком.
+- 73 from 125 "light" blocks – two angles from under the floor (c034-h90, c295-h90): the standard is almost black, adjusted for k = 0,01, and the ratio is noise. Without them, the 52 block, 0,6 %.
+- The rest are scattered in angles, no more than 17 per angle: the far layers of the c183 network, the edges of the penumbra.
+- Lighter with objects on both sides - 69 blocks, of which 20 standard is dark: the edge of the c035 table and the network c232. These are blocks on the boundary of light and shadow: at the edge of the table, the standard without reflected light gives a black front face, and the middle block is lower than the one below it.
+- Fireplace shelves (c049, c051) and floor under the carpet (c218), which gave 10.11 the most "false" blocks, now "standard dark" entirely.
 
-## Кадры
+## Footage
 
-Ryzen, RTX 3080, 1280×720, свет заморожен (`OPENGOTHIC_LIGHT_FREEZE=1`: лампы мерцают, и без заморозки два снимка расходятся на ±5 % по всему кадру). Сценарии — [`tools/pairs.py`](tools/pairs.py): `player` — как видит игрок (TAA, герой и пламя); `ref` — без героя и пламени, `-rt 1 -gi 1`, без TAA, и трассировщик с двусторонними теневыми лучами, у альфа-теста тоже, 12 с накопления (полный путь света: в кадре варианта тоже есть GI).
+Ryzen, RTX 3080, 1280×720, light is frozen (`OPENGOTHIC_LIGHT_FREEZE=1`: the lamps flicker and without freezing the two pictures diverge by ±5 % throughout the frame).  [`tools/pairs.py`](tools/pairs.py): `player` - as the player sees (TAA, hero and flame); `ref` — without hero and flame, `-rt 1 -gi 1`, without TAA, and tracer with bilateral shadow rays, alpha test too, 12 with accumulation (full path of light: in the frame of the variant there is also a tracer of the GI).
 
-- [Разбор мест обхода](1-why.jpg): полка за камином, пол под ковром, сеть — «до», «после», эталон по прямому свету и вид из лампы или высота приёмника.
-- [Ракурсы ламп](2-lamp-views.jpg) `gi-reference`: «до», «после», разница ×6, эталон.
-- [Места обхода](3-spots.jpg), как видит игрок: ковёр у очага и тень косяка, столб на освещённой стене, пол у свечи, доска у камина, сеть на стене, полог кровати.
+- [Discussion of bypassing sites](1-why.jpg): shelf by fireplace, floor under carpet, net - "before", "after", standard in direct light and view from the lamp or height of the receiver.
+- [Lamp angles](2-lamp-views.jpg) `gi-reference`: "before, "after,"difference ×6, standard.
+- [Roundabouts](3-spots.jpg), as the player sees: carpet at the hearth and the shadow of a shoal, a pole on a illuminated wall, a floor by a candle, a board by a fireplace, a net on the wall, a canopy of the bed.
 
-**Ракурсы ламп почти не меняются.** Пиксели, изменившиеся больше чем на 8 из 255, без TAA и героя:
+**The lights' angles hardly change.** Pixels that changed more than 8 from 255, without TAA and hero:
 
-| Ракурс | доля пикселей | темнее | светлее |
+| Racource | pixelation | darkened | lighter |
 |---|---|---|---|
 | `harbour-night-1` | 0,01 % | 0,01 % | 0 |
 | `harbour-night-2` | 0,24 % | 0,21 % | 0,02 % |
@@ -105,54 +105,54 @@ Ryzen, RTX 3080, 1280×720, свет заморожен (`OPENGOTHIC_LIGHT_FREEZ
 | `interior-night-2` | 0,58 % | 0,43 % | 0,15 % |
 | `leak-lamp-night` | 0 | 0 | 0 |
 
-В интерьерах это тени чучела и предметов на столе у свечи. С TAA доля выше (1,1–1,5 %): это шум дрожания TAA по краям.
+In the interiors, these are the shadows of stuffed objects on the table by the candle. With TAA, the proportion is higher (1,1–1,5 %): this is the noise of TAA shaking at the edges.
 
-**Против эталона с отражённым светом** (метрика `gi_compare`: клетки 8×4, средние колонки исключены):
+**Against the reflecting light standard** ( `gi_compare` metric: 8×4 cells, middle columns excluded):
 
-| Ракурс | медиана до → после | самая яркая клетка до → после | клеток вне ±15 % до → после |
+| Racource | median before | the brightest cage before the | cells outside ±15 % before |
 |---|---|---|---|
 | `harbour-night-1` | 1,00 → 1,00 | 1,46 → 1,46 | 6 → 6 |
 | `harbour-night-2` | 1,05 → 1,05 | 1,35 → 1,35 | 7 → 7 |
 | `hut-night-1` | 0,95 → 0,95 | 1,08 → 1,08 | 2 → 2 |
 | `interior-night-1` | 0,99 → 1,00 | 1,05 → 1,05 | 0 → 0 |
 | `interior-night-2` | 1,00 → 1,00 | 1,37 → 1,36 | 3 → 2 |
-| `leak-lamp-night` (мешки) | 1,01 → 1,01 | 1,12 → 1,12 | 0 → 0 |
-| c049 — полка за камином | 1,11 → 1,07 | **7,67 → 2,57** | 10 → 8 |
-| c058 — полотнище у стола | 0,96 → 0,94 | 2,32 → 1,13 | 7 → 2 |
-| c163 — столб на стене | 1,01 → 1,01 | 3,22 → 1,93 | 5 → 3 |
-| c166 — полог кровати | 1,16 → 1,01 | 2,84 → 2,03 | 12 → 7 |
-| c183 — сеть | 1,09 → 0,98 | 1,68 → 1,12 | 8 → 0 |
-| c207 — пол у свечи | 0,95 → 0,95 | 3,26 → 1,09 | 4 → 1 |
-| c232 — сеть на стене | 1,20 → 1,01 | 1,74 → 1,55 | 14 → 2 |
-| c233 — ковёр у очага | 1,12 → 1,06 | 1,95 → 1,52 | 8 → 4 |
-| c269 — доска у камина | 1,03 → 0,99 | **8,82 → 1,10** | 11 → 3 |
+| `leak-lamp-night` (bags) | 1,01 → 1,01 | 1,12 → 1,12 | 0 → 0 |
+| c049 — fire-shelf | 1,11 → 1,07 | **7,67 → 2,57** | 10 → 8 |
+| c058 — table-cloth | 0,96 → 0,94 | 2,32 → 1,13 | 7 → 2 |
+| c163 — pillar | 1,01 → 1,01 | 3,22 → 1,93 | 5 → 3 |
+| c166 — bed-canopy | 1,16 → 1,01 | 2,84 → 2,03 | 12 → 7 |
+| c183 — network | 1,09 → 0,98 | 1,68 → 1,12 | 8 → 0 |
+| c207 — candle-floor | 0,95 → 0,95 | 3,26 → 1,09 | 4 → 1 |
+| c232 — wall-net | 1,20 → 1,01 | 1,74 → 1,55 | 14 → 2 |
+| c233 — hearth-carpet | 1,12 → 1,06 | 1,95 → 1,52 | 8 → 4 |
+| c269 — fireboard | 1,03 → 0,99 | **8,82 → 1,10** | 11 → 3 |
 
-Всего в пределах ±15 % — 72 % клеток до и 86 % после (341 клетка). Места обхода сняты с точек у лампы: камера бывает за камином или над самым полом, а герой — на столе (`goto` ставит его в точку лампы). Их цель — показать утечку, а не вид.
+Total within ±15 % — 72 % of cells before and 86 % after (341 cell). The places of the round are taken from the points at the lamp: the camera is behind the fireplace or above the floor, and the hero is on the table (`goto` puts him in the point of the lamp). Their goal is to show the leak, not the view.
 
-## Цена кадра
+## The price of the frame
 
-`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, RTX 3080, `-rt 0`, VSM с мягкими тенями ламп. Одна сборка ветки (`aac565658`, до вливания `main` с #1186; код движка тот же), прогоны подряд: по умолчанию (`3`), с `PERF_ENV='OPENGOTHIC_VSM_LAMP_SIDES=2'` (предметы с дальней стороной, как 10.11), снова по умолчанию.
+`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, RTX 3080, `-rt 0`, VSM soft-shaded. One branch assembly (`aac565658`, prior to infusion of `main` with #1186; engine code the same), run in a row: default (`3`), with `PERF_ENV='OPENGOTHIC_VSM_LAMP_SIDES=2'` (far side items like 10.11), again default.
 
-| Место | GPU mean, мс: 3 → 2 → 3 | GPU p95, мс | FPS | p95 кадра, мс |
+| Place | GPU mean, ms: 3 → 2 → 3 | GPU p95, ms | FPS | p95 frame, ms |
 |---|---|---|---|---|
-| ночная гавань | 2,467 → 2,512 → 2,497 | 2,81 → 2,90 → 2,83 | 124,9 → 123,0 → 123,6 | 9,43 → 9,69 → 9,49 |
-| интерьер | 3,188 → 3,127 → 3,200 | 3,99 → 3,87 → 3,97 | 125,9 → 124,0 → 124,4 | 9,18 → 9,36 → 9,28 |
+| night-harbour | 2,467 → 2,512 → 2,497 | 2,81 → 2,90 → 2,83 | 124,9 → 123,0 → 123,6 | 9,43 → 9,69 → 9,49 |
+| interior | 3,188 → 3,127 → 3,200 | 3,99 → 3,87 → 3,97 | 125,9 → 124,0 → 124,4 | 9,18 → 9,36 → 9,28 |
 
-- Гавань — без разницы.
-- Интерьер — около +0,07 мс GPU с предметами с двух сторон, оба раза. Это меньше разброса между прогонами 10.11 (0,1–0,2 мс), но похоже на настоящую цену: в грани ламп у свечей попадают и ближние стороны мебели.
-- Кадр упирается в CPU: GPU тратит 2,5–3,2 мс из 8. Строки в `docs/performance.md` поэтому нет.
+- The harbor, no matter.
+- Interior - around +0,07 ms GPU with items on both sides, both times. This is less than the spread between runs 10.11 (0,1–0,2 ms), but it looks like the real price: in the verge of lamps at candles fall and the near sides of furniture.
+- The frame rests on CPU: GPU spends 2,5–3,2 ms from 8. The `docs/performance.md` line is not.
 
-Прогоны — `perf-stand/runs/perf-20261111T083301Z-11197`, `…084656Z-38783`, `…090103Z-11196` на хранилище `gq`.
+Runs – `perf-stand/runs/perf-20261111T083301Z-11197`, `…084656Z-38783`, `…090103Z-11196` on storage `gq`.
 
-## Ограничения
+## Limitations
 
-- **Mac.** Без меш-шейдеров (Metal) грани ламп хранят только дальние стороны, как до 2026-11-10; VSM на Mac по умолчанию выключен.
-- **Арматура.** Части предметов ближе 30 см к лампе по оси грани по-прежнему срезаются (`vsmLampNearCm`); две стороны этого не меняют.
-- **Контактные тени.** Смещение плоскости приёмника к лампе (0,5 см и тексель, #1186) ослабляет контактные тени у самой лампы; с предметами с двух сторон это не изменилось.
-- **Эталон по умолчанию** (`gi-reference.bench`) по-прежнему отсекает задние стороны в теневых лучах, а у альфа-теста — всегда. Для теней ламп сравнивайте с прямым светом и двусторонними лучами (патч на хранилище). Сделать это его умолчанием — отдельный вопрос: отсечение в коде оправдано растительностью.
+- **Mac.** Without mesh shaders (Metal), the lamp faces only store the far sides as before 2026-11-10; VSM on Mac by default turned off.
+- **Rebar.** Parts of objects closer to 30 cm to the lamp on the axis of the face are still cut off (`vsmLampNearCm`); the two sides of it don't change.
+- **Contact shadows.** Shift of the receiver plane to the lamp (0,5 cm and texel #1186) loosens the contact shadows of the lamp itself; with objects on both sides, that hasn't changed.
+- **Default reference** (`gi-reference.bench`) it still cuts off the back sides in shadow rays, and in the alpha test it always does. For lamp shadows, compare to direct light and double-sided beams (pattern to storage). Making it by omission is a separate question: cutting off the code is justified by vegetation.
 
-## Данные и как повторить
+## Data and how to repeat
 
-- Хранилище: `/mnt/shared/gothic-ai/lamp-objects-two-sided/2026-11-11/` — отладочные патчи (`study-full.patch`: лампа, одиночная выборка, раскраска, высота; `pt-twosided-direct.patch` и `pt-twosided-full.patch`: эталон), сценарии и кадры прогонов.
-- Сверка: сценарий из ракурсов обхода (`census.py` 10.11), варианты `vsm sides 1 2 3`, затем трассировщик; `OPENGOTHIC_RT=1 OPENGOTHIC_TAA=0 OPENGOTHIC_GI=0 OPENGOTHIC_LIGHT_FREEZE=1 TEMPEST_WINDOW_SIZE=960x540`, патч `pt-twosided-direct.patch` только на время прогона. Потом `uv run tools/verify.py RUN OUT 2 3`.
-- Пары — [`tools/pairs.py`](tools/pairs.py) `player|ref`; для `ref` — патч `pt-twosided-full.patch` на время прогона, `OPENGOTHIC_RT=1 OPENGOTHIC_GI=1 OPENGOTHIC_TAA=0 OPENGOTHIC_LIGHT_FREEZE=1 TEMPEST_WINDOW_SIZE=1280x720`.
+- Storage: `/mnt/shared/gothic-ai/lamp-objects-two-sided/2026-11-11/` - debugging patches (`study-full.patch`: lamp, single sample, coloring, height; `pt-twosided-direct.patch` and `pt-twosided-full.patch`: reference), scenarios and frames of runs.
+- Reconciliation: Scenario from bypass angles (`census.py` 10.11), `vsm sides 1 2 3` variants, then tracer; `OPENGOTHIC_RT=1 OPENGOTHIC_TAA=0 OPENGOTHIC_GI=0 OPENGOTHIC_LIGHT_FREEZE=1 TEMPEST_WINDOW_SIZE=960x540`,  `pt-twosided-direct.patch` patch only for run time. Then `uv run tools/verify.py RUN OUT 2 3`.
+- Couples — [`tools/pairs.py`](tools/pairs.py) `player|ref`;  `ref` – `pt-twosided-full.patch` patch for run time, `OPENGOTHIC_RT=1 OPENGOTHIC_GI=1 OPENGOTHIC_TAA=0 OPENGOTHIC_LIGHT_FREEZE=1 TEMPEST_WINDOW_SIZE=1280x720`.

@@ -1,78 +1,78 @@
-# Стол и лавка по концепту в Blender
+# The table and shop on the concept in Blender
 
-Третий и четвёртый предметы нового пути этапа 2, 20 октября 2026 года, после [бочки](../2026-10-barrel-from-concept/README.md) и [ящика](../2026-10-crate-from-concept/README.md). Путь тот же: оригинал → задумка → концепт `image_gen` → модель по частям → свой атлас → стенд. Стол подставлен в игру. Лавку пока подставить нельзя: это модель MOB, а загрузчик GLB подменяет только статичные `.3DS/.MRM` (`Resources::implLoadMeshMain`).
+The third and fourth subjects of the new path of the stage 2, 20 october 2026 year after [barrels](../2026-10-barrel-from-concept/README.md) and [drawer](../2026-10-crate-from-concept/README.md). The way is the same: original → idea → concept `image_gen` → model in parts → your atlas → test bench. The table is set up in play. The store is not yet substituted: this is a MOB model, and the GLB bootloader replaces only static ones `.3DS/.MRM` (`Resources::implLoadMeshMain`).
 
-![Стол и лавка](table-bench.jpg)
+![Table and shop](table-bench.jpg)
 
-## Оригиналы
+## Original
 
-[`prop-survey.cpp`](../../../scripts/content/mesh3d/prop-survey.cpp) теперь читает и модели (`.ASC/.MDL`): учитываются все вложения и soft-skin меши MDL. Снова только числа.
+[`prop-survey.cpp`](../../../scripts/content/mesh3d/prop-survey.cpp) now reads and models (`.ASC/.MDL`): all attachments and soft-skin meddling are taken into account MDL. Just numbers again.
 
-**Стол** — `NW_CITY_TABLE_PEASANT_01`, 44 треугольника, 52 копии.
-- Текстура — атлас `OBJ_CITY_TABLEPEASANT_01` 512², используется 14%.
-- Средний цвет дерева — линейный 0,0407 / 0,0300 / 0,0221. 7% тёмно-серых текселей (0,0212 / 0,0207 / 0,0153) — железо.
-- В игре (копия 20448 в доме у гавани, при свече): толстая столешница на глубоком царге, четыре расставленные сужающиеся ножки, железные полосы на стыке ножки и царги.
+**Tablet** — `NW_CITY_TABLE_PEASANT_01`, 44 triangle, 52 copy.
+- Texture - atlas `OBJ_CITY_TABLEPEASANT_01` 512², used 14%.
+- The average color of the tree is linear 0,0407 / 0,0300 / 0,0221. 7% dark gray texels (0,0212 / 0,0207 / 0,0153) – iron.
+- In the game (copy of 20448 in the house by the harbor, by candlelight): thick countertop on a deep tsarga, four spaced tapering legs, iron stripes at the junction of legs and tsargas.
 
-**Лавка** — `BENCH_NW_CITY_01.ASC`, MOB, 64 треугольника, 43 копии.
-- Две текстуры: сиденье — доски пола `NW_CITY_BODENDIELEN_01`, среднее 0,0611 / 0,0578 / 0,0321, серо-оливковое. Опоры — стена `NW_MISC_STRONG_STONEWALL_01`, 0,1012 / 0,0694 / 0,0330.
-- В игре (копия 20649 у деревянной стены): толстая плита на двух приземистых опорах.
+**Shop** — `BENCH_NW_CITY_01.ASC`, MOB, 64 triangle, 43 copy.
+- Two textures: seat - floor boards `NW_CITY_BODENDIELEN_01`, average 0,0611 / 0,0578 / 0,0321, grey-olive. The pillars are the wall `NW_MISC_STRONG_STONEWALL_01`, 0,1012 / 0,0694 / 0,0330.
+- In the game (copy of 20649 at a wooden wall): a thick slab on two squat supports.
 
-Опоры лавки каменные, а пилот ждал деревянную раму. Поэтому зоны лавки переопределены в настройках: `OWN_PROP_STONE_PIER` с группой `STONE`.
+The bench supports are stone, and the pilot was waiting for a wooden frame. Therefore, the areas of the store are redefined in the settings: `OWN_PROP_STONE_PIER` with the group `STONE`.
 
-## Концепты
+## Concepts
 
-Свежие треды Codex с `image_gen`, только текст, по четыре вида. В реестре: `mesh3d-pilot-table-v3-{34,front,side,top}` и `mesh3d-pilot-bench-v3-{34,front,side,top}`.
+Fresh Codex threads with `image_gen`, text only, four types. Registered: `mesh3d-pilot-table-v3-{34,front,side,top}` and `mesh3d-pilot-bench-v3-{34,front,side,top}`.
 
-Улучшения к задумке оригиналов:
-- **у стола** — доски столешницы с торцевыми досками и гвоздями, царга, расставленные ножки, железные полосы на стыках, нижние перекладины на торцах;
-- **у лавки** — сиденье из двух толстых досок на столбах из тёсаного камня в перевязку, железная скоба на каждой доске над каждым столбом.
+Improvements to the original design:
+- **table-top** — table tops with end boards and nails, tsarga, spaced legs, iron stripes at the joints, lower bars at the ends;
+- **shop-side** — seat of two thick boards on pillars of hewn stone in garment, an iron bracket on each board above each pillar.
 
-Концепт стола ниже цели. Стол собран по цели: высота 0,9 м.
+The table concept below the target. Table assembled by target: height 0,9 m.
 
-## Модели
+## Models
 
-Общие детали вынесены в [`parts.py`](../../../scripts/content/mesh3d/blender/parts.py): доска, сужающийся брус, камень, Г-уголок, полоса, гвоздь и экспорт с номерами деталей. Ящик собран тем же модулем; его GLB совпал до байта (`4ee56b61…`).
+General details are made in [`parts.py`](../../../scripts/content/mesh3d/blender/parts.py): board, tapering timber, stone, G-corner, strip, nail and export with details numbers. The box is assembled by the same module; his GLB matched to byte (`4ee56b61…`).
 
-- **Стол** — [`table.py`](../../../scripts/content/mesh3d/blender/table.py) + [`table.json`](../../../scripts/content/mesh3d/blender/table.json):
-  - столешница: 5 досок по 6 см между двумя торцевыми досками, под ней тёмная подложка, закрывающая щели;
-  - царга 20 см, отступ 6 см;
-  - ножки 12 → 9 см, развал 5,1°. Концепт просит 8°, но ноги вышли бы за bbox цели; угол считается сам;
-  - перекладины на торцах;
-  - на каждой ножке две железные полосы с гвоздями в середине царги. Под самым свесом столешницы их не было видно.
+- **Tablet** — [`table.py`](../../../scripts/content/mesh3d/blender/table.py) + [`table.json`](../../../scripts/content/mesh3d/blender/table.json):
+  - countertop: 5 boards on 6 cm between two end boards, under it a dark substrate covering the slits;
+  -  20 cm, 6 cm;
+  -  12 → 9 cm, collapse 5,1°. Concept asks for 8°, but legs would go beyond bbox target; angle is considered;
+  - pole-bar;
+  - on each leg two iron stripes with nails in the middle of the tsarga. Under the top of the tabletop they were not visible.
 
-  **390 треугольников**, bbox точный, GLB `e28b66ff…`.
-- **Лавка** — [`bench.py`](../../../scripts/content/mesh3d/blender/bench.py) + [`bench.json`](../../../scripts/content/mesh3d/blender/bench.json):
-  - два каменных столба по три ряда в перевязку (2 × 3 и 1 × 2 камня), швы по 1 см, тёмный раствор внутри;
-  - две доски по 9 см;
-  - четыре скобы, загнутые по кромкам доски.
+  **390 triangle**, bbox precise, GLB `e28b66ff…`.
+- **Shop** — [`bench.py`](../../../scripts/content/mesh3d/blender/bench.py) + [`bench.json`](../../../scripts/content/mesh3d/blender/bench.json):
+  - two stone pillars of three rows in bandage (2 × 3 and 1 × 2 stone), seams on 1 cm, dark solution inside;
+  - two boards on 9 cm;
+  - four brackets bent along the edges of the board.
 
-  **552 треугольника**, bbox до 0,2 мм, GLB `e2d7d7d7…`.
+  **552 triangle**, bbox  0,2 mm, GLB `e2d7d7d7…`.
 
-Обе сборки детерминированы.
+Both assemblies are deterministic.
 
-## Атласы
+## Atlases
 
 [`table-atlas.json`](../../../scripts/content/mesh3d/blender/table-atlas.json):
 - 2048²;
-- цвета по замеру стола;
-- стол стоит в доме, поэтому водорослей нет: новая настройка `algae` = 0.
+- table-sized;
+- the table is in the house, so there is no algae: a new setting `algae` = 0.
 
 [`bench-atlas.json`](../../../scripts/content/mesh3d/blender/bench-atlas.json):
-- **сиденье** — та же плитка дерева;
-- **камень** — материал этапа 1 `city-3-nw-city-stonewall-02`, неровные камни в растворе. При масштабе 0,4 его мелкие камни повторялись на наших камнях и выглядели пробкой; при 0,15 каждый камень показывает кусок поверхности одного. Слабое место остаётся: нужен материал тёсаного камня без швов, отдельной задачей;
-- **железо** — замер обручей бочки.
+- **seat** — flat-tile;
+- **stone** —  1 `city-3-nw-city-stonewall-02` step material, uneven stones in solution. At 0,4 scale, its small stones were repeated on our rocks and looked like a cork; at 0,15, each stone shows a piece of the surface of one. The weak spot remains: you need a hewn stone material without seams, a separate task;
+- **iron** — barrel-hoop.
 
-## В игре
+## In game
 
-Стол на стенде `own-mesh-table`: тот же дом, та же свеча. Перепись: подменены стол, бочка и ящик (общий индекс `content-staging/mesh3d-props-atlas/`).
-- Доски столешницы, торцевые доски, царга, расставленные ножки и полосы читаются.
-- Свеча и книги стоят на столешнице: её верх на прежней высоте.
-- Оригинал — почти сплошной тёмный короб. Под нашим столом видно пол, как под настоящим.
-- Столешница при свече — 0,18 против 0,21 у оригинала, на 14% темнее.
+Table on test bench `own-mesh-table`: same house, same candle. Census: table, barrel and box general (index replaced `content-staging/mesh3d-props-atlas/`).
+- Countertop boards, end boards, tsarga, spaced legs and stripes are read.
+- Candle and books are on the tabletop: its top at its former height.
+- The original is a nearly complete dark box. Under our table you can see the floor as if under the real.
+- Candletop 0,18 vs. 0,21 in the original, darker on 14%.
 
-Лавку в игре не показать, пока загрузчик не умеет подменять модели MOB. Это работа в движке: заменить меш модели, сохранив её узлы (точки, где сидят NPC).
+The store in the game can not show until the downloader can not replace the model MOB. This is work in the engine: replace the model's mesh, saving its nodes the (points where they sit NPC).
 
-## Дальше
+## Next steps
 
-- Загрузчик GLB для моделей MOB — лавка, сундук. Решение и задача для движка, отдельно.
-- Материал тёсаного камня без швов для каменных деталей.
+-  GLB bootloader for MOB models - bench, chest. The solution and task for the engine, separately.
+- Material of hewn stone without seams for stone parts.

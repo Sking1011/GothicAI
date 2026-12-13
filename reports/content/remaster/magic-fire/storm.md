@@ -1,84 +1,84 @@
-# Огненная буря и пирокинез
+# Firestorm and pyrokinesis
 
-Следующий шаг огня магии после большого шара с зарядом ([fireball.md](fireball.md)). Слово пользователя
-после большого шара (2026-11-18): «нормально, продолжаем».
+The next step of fire magic after a big ball with a charge ([fireball.md](fireball.md)). User's word
+after the big ball (2026-11-18): "OK, continue.".
 
-## Оригинал
+## Original
 
-Разбор `VISUALFX.DAT` и `PARTICLEFX.DAT` (`scripts/content/fire/magic_fire_census.py`, поля экземпляров):
+Disassembly of `VISUALFX.DAT` and `PARTICLEFX.DAT` (`scripts/content/fire/magic_fire_census.py`, instance fields):
 
-- **Два заклинания — один огонь.** Малая буря (`SPELLFX_FIRESTORM`, руна `ItRu_Firestorm`) и большая
-  (`SPELLFX_PYROKINESIS`, руна `ItRu_Pyrokinesis`) показывают одни и те же эффекты в руке, при наборе заряда и в полёте.
-  Разница — только разлёт при попадании: `MFX_FIRESTORM_SPREAD_SMALL` у малой, `MFX_FIRESTORM_SPREAD` у большой, и
-  числа у них почти одни (скорость 2,7 и 2,9 м/с). Свет в полёте 100 и 150 см.
-- **В руке** (`MFX_FIRESTORM_INIT`) — шар из 150 вспышек `HUMANBURN` в секунду в сфере 10 см, каждая растёт с 6 до 36 см
-  за 0,5 с. Четыре уровня заряда ставят вспышки `MFX_FIRESTORM_INVESTBLAST1`…`4` (600 вспышек в секунду за 0,7 с,
-  источник раздувается в 3–6 раз) и растят свет с 100 до 250 см.
-- **Полёт** (`MFX_FIRESTORM_CAST`) — тот же шар вдвое гуще, вспышки растут до 60 см, 14 м/с по скрипту
-  (движок летит 10 м/с), самонаведение на цель.
-- **Попадание** — в стену и в существо одинаково: взрыв `MFX_FIREBALL_COLLIDE3` (третий уровень большого шара) и
-  разлёт: 40 полос `MFX_FIRERAIN_RAIN` 20 × 100 см с белым следом шириной 8 см летят прямо во все стороны на 2,7 м и
-  гаснут за секунду. Горящих комков, дуг и дыма нет. Попавший загорается (`VOB_MAGICBURN`, уже наш огонь тела).
+- **Two spells, one fire.** Small Storm (`SPELLFX_FIRESTORM`, rune `ItRu_Firestorm`) and Large
+  (`SPELLFX_PYROKINESIS`,  `ItRu_Pyrokinesis`) runes show the same effects in the hand, when charged and in flight.
+  The difference is only the fly-off when hit: `MFX_FIRESTORM_SPREAD_SMALL` for small, `MFX_FIRESTORM_SPREAD` for large, and
+  they have almost one number (speed 2,7 and 2,9 m / s). Light in flight 100 and 150 cm.
+- **In my hand** (`MFX_FIRESTORM_INIT`) —  150 ball of `HUMANBURN` flashes per second in the 10 sphere cm, each growing from 6 to 36 cm
+   0,5 s Four levels of charge put flashes on `MFX_FIRESTORM_INVESTBLAST1`…`4` (600 flash-per-second 0,7 s,
+  the source is inflated by a 3–6 -fold) and the light is grown from 100 to 250 cm.
+- **Flight** (`MFX_FIRESTORM_CAST`) — the same ball is twice as thick, flashes grow to 60 cm, 14 m / s script
+  (engine flies 10 m)/ s, homing on target.
+- **Hitting** — the wall and the creature are the same: explosion `MFX_FIREBALL_COLLIDE3` (third level of the large ball) and
+  flight: 40 bands `MFX_FIRERAIN_RAIN` 20 × 100 cm with white trail the width of 8 cm flies directly in all directions at 2,7 m and
+  fade out in a second. There are no burning lumps, arcs and smoke. The fire is on (`VOB_MAGICBURN`, our body fire is already on fire).
 
-Урон по площади движок считает не по частицам разлёта, а по сфере источника эффекта (`CollisionZone`: её размер —
-`shpDim` записи, 10 см, плюс габарит существа). Поэтому наша запись разлёта оставляет источник и его ключ как в игре:
-меняется вид, а не то, кого задело.
+The engine does not calculate damage by area by the particles of the flight, but by the sphere of the effect source (`CollisionZone`: its size —
+`shpDim` recording, 10 cm plus size of the creature). So our flight record leaves the source and its key as in-game:
+it changes the look, not who is hurt.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-Разлёт бури — это зажигательный разрыв: горящие куски выброшены во все стороны со скоростью в несколько метров в
-секунду, летят по дугам вниз, горят на лету и тянут за собой след огня и дыма, роняют искры. Секунда-две — и они
-гаснут или падают. Ближайшие образцы — разрыв зажигательного снаряда, брызги горящей смолы, фейерверк «пион» на земле.
+The storm's flight is an incendiary rupture: burning pieces are thrown out in all directions at a speed of several meters in the air
+they fly down the arcs, they burn on the fly, and they pull a trail of fire and smoke, they drop sparks. A second or two, and they
+quench fall. The nearest samples are rupture of an incendiary projectile, spray of burning tar, fireworks "peony" on the ground.
 
-## Как делают другие
+## How other projects handle this
 
-Разлёт обломков взрыва в играх — частицы с хвостами (ленты вдоль пути частицы) и вторичными искрами; хвост — градиент
-от белого у головы к тёмно-красному, разорванный шумом. Ловушки: одинаковые хвосты в виде ровных палок; хвост и голова
-разного цвета читаются двумя предметами; много больших прозрачных карточек дорого по заливке.
+The flight of explosion debris in games - particles with tails (tapes along the path of the particle) and secondary sparks; tail-gradient
+from white at the head to dark red, torn by noise. Traps: the same tails in the form of smooth sticks; tail
+different colors are read by two objects; lots of large transparent cards are expensive on the filler.
 
-## Что умеет движок
+## Engine capabilities
 
-- след частицы (`trlTexture_S`, `trlWidth`, `trlFadeSpeed`): лента вдоль пути каждой частицы, u поперёк, v вдоль
-  возраста, голова сверху; яркость гаснет с возрастом. Свою текстуру следа можно подставить по имени;
-- сопротивление воздуха и тяжесть (`drag`, `flyGravity_S`) — дуги;
-- столкновения частиц с миром нет (`flyCollDet` движок читает, но не исполняет): комок, ушедший в землю, пропадает
-  за ней. Огня на месте падения поэтому нет;
-- слой `with` — отдельный источник со своими случайными направлениями: идти за каждым комком он не может. Всё, что
-  следует за комком, — сам комок и его след.
+- particle trail (`trlTexture_S`, `trlWidth`, `trlFadeSpeed`): tape along the path of each particle, u across, v along
+  age, head top; brightness fades with age. Your texture can be substituted by name;
+- air resistance and heaviness (`drag`, `flyGravity_S`) – arcs;
+- there is no collision of particles with the world (`flyCollDet` engine reads, but does not execute): a lump that has gone into the ground disappears
+  behind. The fire at the crash site, so there is no fire;
+-  `with` layer is a separate source with its own random directions: it cannot follow each lump. All that
+  then the swelling and the trailing sleeves.
 
-## Круг 1 (2026-11-18)
+## Circle 1 (2026-11-18)
 
-Набор `scripts/content/fire/magic_fire_set.py`, функции `firestorm()`, `flight()`, `spread()`:
+ `scripts/content/fire/magic_fire_set.py` set, functions `firestorm()`, `flight()`, `spread()`:
 
-| Состояние | Имя игры | Что стоит |
+| State | Name of the game | What's worth |
 |---|---|---|
-| В руке | `MFX_FIRESTORM_INIT` | шар большого шара с зарядом в 1,1 его размера: ядро, ком зацикленного огня, язычки, угли, жар |
-| Уровни заряда | `MFX_FIRESTORM_INVESTBLAST1`…`4` | вспышка, язычки и искры, растут по уровню в 1; 1,2; 1,45; 1,7 раза |
-| Полёт | `MFX_FIRESTORM_CAST` | полёт огненного шара в 1,3 его размера |
-| Попадание | `MFX_FIREBALL_COLLIDE3` | взрыв из атласа ×1,6 (уже стоит у большого шара) |
-| Разлёт малой бури | `MFX_FIRESTORM_SPREAD_SMALL` | 28 горящих комков из атласа шара по 36 см, 5 м/с вверх и вбок по дугам, тают за 1 с; у каждого свой след огня шириной 13 см на 0,45 с |
-| Разлёт большой | `MFX_FIRESTORM_SPREAD` | то же в 1,3 раза: 36 комков, крупнее, быстрее |
+| In my hand | `MFX_FIRESTORM_INIT` | A large ball with a charge in 1,1 of its size: core, lump of looped fire, tongues, coals, heat |
+| Charge levels | `MFX_FIRESTORM_INVESTBLAST1`…`4` | flare, tongues and sparks, grow in level in 1; 1,2; 1,45; 1,7 once |
+| Flight | `MFX_FIRESTORM_CAST` | fireball flight in 1,3 of its size |
+| Hitting | `MFX_FIREBALL_COLLIDE3` | explosion from the atlas ×1,6 (already standing at a large ball) |
+| Small storm's surge | `MFX_FIRESTORM_SPREAD_SMALL` | 28 burning lumps from the atlas of the ball on 36 cm, 5 m / s up and sideways in arcs, melt behind 1 s; each has its own fire trail with a width of 13 cm on 0,45 cm |
+| It's a big flight | `MFX_FIRESTORM_SPREAD` | same in 1,3 times: 36 lumps, larger, faster |
 
-Текстура следа нарисована кодом (`explosion_atlas.py trail`, 64 × 256): белая нить у головы в рваной рыжей
-оболочке, к хвосту краснеет и рвётся.
+Texture of the trace is drawn with code (`explosion_atlas.py trail`, 64 × 256): white thread at the head in a torn redhead
+it's blushing and tearing to the tail.
 
-Сценарий `scripts/bench/magic-firestorm.bench`: буря в руке и её выстрел, тот же выстрел в стену таверны со стороны,
-затем выстрел пирокинеза.
+ `scripts/bench/magic-firestorm.bench` scenario: Storm in hand and shot, same shot in tavern wall from the side,
+then a shot of pyrokinesis.
 
-Что показали дубли:
-- **Обе бури летят сразу по нажатию, без заряда** (анимация броска `T_FIBSHOOT_2_STAND` в ту же секунду). Вспышки
-  уровней заряда в дублях не видны: игра их, похоже, не ставит. Записи замены оставлены, они ничего не стоят.
-- **Свой след был невидим.** Движок брал текстуру следа (и метки) только из базы: своя по имени давала чёрную, а
-  чёрное при сложении не видно. Теперь `ParticleFx::loadTexture` ищет её в своих материалах, как спрайт частицы
-  (`docs/asset-migration.md`); текстуры базы находятся как прежде.
-- В первом дубле комки по 28 см с концом в 0,3 размера читались искрами фейерверка: голова у следа почти не видна.
-  Во втором — 36 см с концом в 0,6 и след 13 см.
-- Середина взрыва в светлой таверне выбелена, как у большого шара.
+What the takes showed:
+- **Both storms fly at the press, without charge** ( `T_FIBSHOOT_2_STAND` animation in the same second). Outbreaks
+  the levels of charge in doubles are not visible: the game does not seem to put them. Replacement records are left, they're worth nothing.
+- **His footprint was invisible.** The engine took the texture of the track (and tags) only from the base: its name gave black, and
+  black-folded. Now `ParticleFx::loadTexture` is looking for it in its materials like a sprit of particles
+  (`docs/asset-migration.md`); the textures of the base are as before.
+- In the first take, the lumps on 28 cm with the end in 0,3 size were read by sparks of fireworks: the head at the trail is almost invisible.
+  In the second, 36 cm with an end in 0,6 and a trail of 13 cm.
+- The middle of the explosion in the light tavern is whitewashed like a large ball.
 
-## Приёмка
+## Acceptance
 
-Пользователь по клипам «оригинал | наше»: заряд в руках, попадание бури, попадание пирокинеза. Числа: время жизни
-комков (эталон 1–2 с) и дальность разлёта (оригинал 2,7 м).
+User on the clips "original | ours": charge in the hands, hitting a storm, hitting a pyrokinesis. Numbers: lifetime
+lumps (standard 1–2 s) and range (original 2,7 m).
 
-Слово пользователя по клипам бури в руках, попадания бури и пирокинеза (2026-11-18): «Принимаю, дальше». Круг 1
-принят, дальше — огненный дождь.
+User's word on clips of storm in hands, storm hit and pyrokinesis (2026-11-18): "I accept, further". Circle 1
+received, then - fire rain.

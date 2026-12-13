@@ -1,70 +1,70 @@
-# Очаг: своё пламя в каминах города
+# The fire: its flames in the fireplaces of the city
 
-Третий шаг раскатки пламени факела на остальной огонь мира, после [костра](../campfire/README.md) и [жаровни](../brazier/README.md). Решения пользователя 16.11.2026: «давай раскатим технологию пламени на все предметы в игре», о моделях — «Только пламя», о шаге — «Очаги и печи». Модели каминов остаются оригинальными, меняются огонь, искры, дым и свет.
+The third step is to roll the flame of the torch onto the rest of the world fire, after [fire](../campfire/README.md) and [brazier](../brazier/README.md).  16.11.2026"user decisions: Let’s roll flame technology on all items in the"game, about models – "Only flame,"about step – Heads "and furnaces". Fireplace models remain original, fire, sparks, smoke and light change.
 
-**Состояние на 16.11.2026.** Эффекты и слой 55 огней в 46 каминах основного мира собраны, проходят проверку слоя и сняты на Mac рядом с оригиналом (`hearth-3`). Включены в рабочий контент игры набором `working-26` по слову пользователя «Да, включай» (16.11.2026) после клипа пар; отдельных замечаний по виду не было. На Ryzen не снято.
+**Status on 16.11.2026.** The effects and layer of 55 lights in 46 main world fireplaces are collected, tested, and filmed on Mac next to the original (`hearth-3`). Included in the game’s work content by the `working-26` set by the user’s word "Yes, turn on" (16.11.2026) after the clip of pairs; there were no separate comments in the form.  Ryzen not filmed.
 
-## Перепись
+## Inventory
 
-Оставшийся огонь основного мира после факелов, костров и жаровен — 66 эффектов `FIRE` и `FIRE_MEDIUM`:
+The remaining main world fire after torches, fires and roasts - 66 effects `FIRE` and `FIRE_MEDIUM`:
 
-| Что | Огней | Где |
+| What | Fires | Location |
 |---|---|---|
-| Очаг в камине `NW_CITY_FIREPLACE_NORMAL_01` | 21 | дома города и ферм |
-| Очаг в камине `NW_CITY_FIREPLACE_LARGE_01` | 17 | дома города, монастырь, башня Ксардаса |
-| Очаг в широком камине `NW_CITY_FIREPLACE_LARGE_02` и `_021` | 17 | верхний квартал; в одном камине до пяти огней в ряд |
-| Держатель факела `OC_LOB_TORCHHOLDER_FILLED` | 4 | улица, вне этого шага |
-| Костёр на земле `FIREPLACE_GROUND`, вертел, орочий очаг | 6 | улица, вне этого шага |
-| Огонь без камина рядом (21766) | 1 | под полом дома, дочерний к огню очага: уходит вместе с ним |
+| Fireplace `NW_CITY_FIREPLACE_NORMAL_01` | 21 | townhouse |
+| Fireplace `NW_CITY_FIREPLACE_LARGE_01` | 17 | houses of the city, monastery, tower of Xardas |
+| The fireplace in the wide `NW_CITY_FIREPLACE_LARGE_02` fireplace and `_021` | 17 | upper-quarter; in one fireplace up to five lights in a row |
+| Torch holder `OC_LOB_TORCHHOLDER_FILLED` | 4 | street, outside this step |
+| Fire on the ground `FIREPLACE_GROUND`, spinning, oracle | 6 | street, outside this step |
+| Fire without fireplace nearby (21766) | 1 | under the floor of the house, the daughter to the fire hearth: goes with it |
 
-Каминов в мире 56, огонь горит в 46. Отдельных моделей печей с огнём нет: `STOVE_NW_CITY_01` — MOB без своего огня, огонь рядом с ним стоит в камине.
+Fireplaces in the world 56, fire in the 46. There are no separate models of furnaces with fire: `STOVE_NW_CITY_01` — MOB without its fire, the fire next to it stands in the fireplace.
 
-У 36 огней есть свой дым `FIRE_SMOKE` в топке и звук. Свет оригинала: лампа с радиусом 15 см (цвет меняется, комнату не освещает) и выключенная статичная лампа. Комнату очаг в оригинале не освещает.
+ 36 lights have their own `FIRE_SMOKE` smoke in the furnace and sound. Original light: lamp with radius 15 cm (color changes, room does not illuminate) and switched off static lamp. The room is not lit in the original.
 
-## Цель
+## Goal
 
-Огонь в топке читается горящими дровами, а не жёлтым облаком: несколько языков разной высоты, которые отрываются и гаснут, редкие искры, тонкая струйка дыма уходит под колпак, комната получает тёплый мерцающий свет от очага.
+The fire in the furnace is read by burning firewood, not a yellow cloud: several languages of different heights that break off and go out, rare sparks, a thin stream of smoke goes under the hood, the room receives a warm shimmering light from the hearth.
 
-## Эталон
+## Reference
 
-- **Камины** (замер меша и кадры): плита пола на −150 см (обычный) и −182 см (большие) от начала модели, топка открыта в сторону −z. Проём по кадрам — около 1,2–1,3 м высотой и от 1,1 м шириной; у широкого камина — около 2,5 м.
-- **Огонь оригинала** заполняет проём: около 0,6 × 1 м, размытое жёлтое облако. В широком камине пять таких огней сливаются в стену.
-- **Как в жизни.** Огонь в жилом очаге — половина проёма и ниже: выше него пламя лижет перемычку и дымит в комнату. Дым уходит в дымоход тягой и в комнате не виден.
+- **Fireplaces** (measurement of the mesh and)frames: floor plate on −150 cm (normal) and −182 cm (large) from the beginning of the model, furnace is open sideways −z. The opening of the frames is about 1,2–1,3 m high and from 1,1 m wide; a wide fireplace - about 2,5 m.
+- **Original fire** fills the opening: about 0,6 × 1 m, blurred yellow cloud. In a wide fireplace, five of these lights merge into a wall.
+- **Like life.** Fire in a residential hearth - half of the opening and below: above it, the flame licks the jumper and smokes into the room. Smoke goes into the chimney with thrust and is not visible in the room.
 
-## Способ
+## Approach
 
-`scripts/content/fire/hearth_set.py`, общие части — из `campfire_set.py`:
-- **Каждый огонь оригинала** заменяется на своём месте: три пламени атласа факела (ячейки 64 × 99 см и две по 46 × 71 см; само пламя в ячейке ниже), языки-частицы, искры.
-- **Дым** — тонкая струйка той же симуляции, гаснет в полуметре над пламенем, под колпаком. Клуб оригинала в топке убирается.
-- **Свет.** Каждому камину — одна лампа над серединой его огней, сдвинутая на 20 см к комнате: цвет пламени, мерцание от ближнего огня, качание 1 см при 1,2 Гц, радиус 5 м. Лампы оригинала не трогаются.
-- **Слой.** Убираются `FIRE` в каминах и их `FIRE_SMOKE`: 91 объект. Звук остаётся.
+`scripts/content/fire/hearth_set.py`, commons `campfire_set.py`:
+- **Every fire of the original** replaced in its place: three flames of the torch atlas (64 × 99 cm and two 46 × 71 cm; the flame in the cell below,)the tongues, the sparks.
+- **Smoke** — a thin stream of the same simulation, extinguishes half a meter above the flame, under the cap. The original club in the furnace is being cleaned.
+- **Light.** Each fireplace has one lamp above the middle of its lights, shifted by 20 cm to the room: the color of the flame, flickering from the close fire, swinging 1 cm at 1,2 Hz, radius 5 m. The original lamps are not touched.
+- **Layer.** Removed `FIRE` in fireplaces and their `FIRE_SMOKE`: 91 object. The sound stays.
 
-## Журнал
+## Log
 
-**16.11.2026, три круга до показа.**
-1. Пламя 34 × 52 см. Втрое меньше оригинального и теряется в топке: высота проёма была оценена по вершинам меша в 60–80 см, а на кадрах он 1,2–1,3 м.
-2. Пламя 52 × 80 см. Читается огнём в очаге, в больших каминах мелковато.
-3. Пламя по числам «Способа». Клип пар отправлен пользователю.
+**16.11.2026, three-lap.**
+1. Flame 34 × 52 cm. Three times less than the original and lost in the furnace: the height of the opening was estimated by the tops of the mesh in 60–80 cm, and on the frames it is 1,2–1,3 m.
+2. Flame 52 × 80 cm. It is read by fire in the hearth, in large fireplaces a little shallow.
+3. Flame by number "Method". Clip steam sent to the user.
 
-Кадры и клипы — на Mac (без трассировки и GI). Комнаты на Mac светлые и ночью, поэтому вклад новой лампы на этих кадрах почти не виден.
+Footage and clips - on Mac (without tracing and GI).  Mac rooms are bright and night, so the contribution of the new lamp is almost invisible in these frames.
 
-## Приёмка
+## Acceptance
 
-По клипам пары «оригинал | наше» в четырёх моделях каминов: глазом пользователя. Ограждения: пламя не выше перемычки проёма и не шире топки, дым не выходит из-под колпака в комнату.
+According to the clips of the pair "original | ours" in four models of fireplaces: by the user’s eye. Fences: the flame is not higher than the bar of the opening and not wider than the furnace, the smoke does not come from under the cap into the room.
 
-Не проверено: свет новой лампы в тёмной комнате (Ryzen), цена, дым над крышами (в оригинале клуб из топки мог проходить сквозь колпак и крышу наружу; теперь его нет).
+Unchecked: light of new lamp in dark room (Ryzen), price, smoke over roofs in the (original, the club from the furnace could pass through the cap and the roof outwards; now he's gone).
 
-## Ryzen: вид и цена (17.11.2026)
+## Ryzen: view (17.11.2026)
 
-Снято на Ryzen с трассировкой и GI, цена замерена вместе с костром и остальным огнём: [числа и условия](../campfire/README.md#ryzen-вид-и-цена-17112026).
+Filmed on Ryzen traced and GI, price measured with fire and other fire: [numbers and conditions](../campfire/README.md#ryzen-view-17112026).
 
-Свет новой лампы очага: на кадрах пары с контрольным набором комнаты ночью освещены и без неё, вклад лампы виден только отсветом на полу топки. Тёмной комнаты для проверки в съёмке не было.
+Light of the new lamp of the hearth: on the frames of the pair with the control set of the room at night are illuminated and without it, the lamp contribution is visible only by the light on the floor of the furnace. There was no dark room to check in the shooting.
 
-## Марево (17.11.2026)
+## marev (17.11.2026)
 
-У очага своё марево `OWN_HEARTH_HAZE` в проёме топки (набор `hearth-4`): [способ и замер](../../../render-features/2026-11-16-heat-haze/README.md). Снято на Mac; включено в рабочий контент набором `working-30` по слову пользователя «Да, включай» (17.11.2026).
+The fireplace has its own mare `OWN_HEARTH_HAZE` furnace ( `hearth-4`): [method](../../../render-features/2026-11-16-heat-haze/README.md). Cut on Mac; included in the working content by the `working-30` set by the user's word "Yes, turn on" (17.11.2026).
 
-## Как пересобрать
+## How to reassemble
 
 ```sh
 H="uv run --no-project --with numpy python scripts/content/fire/hearth_set.py"
@@ -73,4 +73,4 @@ $H layer --base ~/.cache/gothic-ai/base/<отпечаток>
 $H pack --set hearth-4
 ```
 
-Набору нужны атлас факела (`torch-model-*`) и часть дыма `smoke-*` из рабочего набора.
+The kit needs a torch atlas (`torch-model-*`) and some `smoke-*` smoke from the work kit.

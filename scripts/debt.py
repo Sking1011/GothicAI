@@ -118,7 +118,7 @@ def now_section_bytes(content: bytes) -> int | None:
         elif delimiter and (delimiter[1][:1] == b"~" or b"`" not in delimiter[2]):
             fence = delimiter[1]
         elif start is None:
-            if re.fullmatch(rb"## " + "Как работает сейчас".encode() + rb"[ \t]*", text):
+            if text.rstrip(b" \t") in (b"## How it works now", "## Как работает сейчас".encode()):
                 start = offset
         elif re.match(rb" {0,3}#{1,2}(?:[ \t]+|$)", text):
             return offset - start

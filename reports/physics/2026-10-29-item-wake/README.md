@@ -1,97 +1,97 @@
 # Item wake — 29–30.10.2026
 
-Статус: **done** по уточнённым критериям: поиск `pile-far`, два окна событий, функциональные случаи с оболочками и коробками, три нативных контракта прошли. Искусственный `pile` приведён отдельно и не влияет на приёмку.
+ **done** status according to the specified criteria: `pile-far` search, two event windows, functional cases with shells and boxes, three native contracts passed. Artificial `pile` is given separately and does not affect acceptance.
 
-## Что изменено
+## What's changed
 
-- Перед фиксированным шагом Jolt активные динамические тела ищут предметы в своём AABB +50 см. Обход по кругу ограничен 32 запросами и 8 созданными телами за шаг. Поиск использует существующий `SpaceIndex`; создание тел выполняется после обхода индекса.
-- `[GAME] item_wake=1` включён по умолчанию; есть Marvin `toggle item_wake` и `ITEM_WAKE` в запускателях. OFF сохраняет прежнее правило. Новые тела создаются спящими; существующие сохраняют массу, сон и скорости. Удержание на 8 физических шагов оставляет время для обычного контакта Jolt.
-- Предмет ниже нижней границы мира на 100 м или с неконечными координатами возвращается к полной матрице последнего сна, а до первого сна — создания. Обе скорости нулевые, тело спит, событие `item recovered` пишется в журнал. Возврат действует при обоих значениях флага. Формат сейва прежний; после загрузки запасным положением становится загруженное.
-- `origin/main` с PR #561 влит обычным merge-коммитом `1b038f758`. Оболочки, их запас 1 см, Jolt и `docs/physics.md` задачей не менялись. Диагностическая физическая рамка Item учитывает опорные точки существующей convex-формы вместо пустых углов широкой рамки Jolt; рамка поиска и водные границы сохранены.
-- `docs/features.md` и карта проекта содержат флаг и стенд. Последнее продолжение меняет только подготовку игрового стенда и этот отчёт; готовая физика, контракты, вода и разрушение сохранены.
+- Before the fixed step Jolt active dynamic bodies look for objects in their AABB +50 cm. Circle traversal is limited to 32 queries and 8 created bodies per step. Search is based on existing `SpaceIndex`; the creation of bodies is performed after bypassing the index.
+- `[GAME] item_wake=1` default;  Marvin `toggle item_wake` and `ITEM_WAKE` are available in launchers. OFF retains the previous rule. New bodies are created by sleepers; existing retain mass, sleep and speed. Keeping physical steps on 8 leaves time for normal contact Jolt.
+- The subject below the lower limit of the world at 100 m or with infinite coordinates returns to the full matrix of the last dream, and before the first dream - the creation of the dream. Both speeds are zero, the body is asleep, the `item recovered` event is written in a journal. Returns are valid for both flag values. Format of the save as before; after loading, the reserve position becomes loaded.
+- `origin/main` with PR #561 squash merge-committee `1b038f758`. Shells, their stock 1 cm, Jolt and `docs/physics.md` task did not change. The Item Diagnostic Physical Framework takes into account the reference points of an existing convex shape instead of empty wide frame angles Jolt; search frame and water boundaries are maintained.
+- `docs/features.md` the project map contains a flag and a test bench. The latest sequel changes only the preparation of the game test bench and this report; prepared physics, contracts, water and destruction preserved.
 
-## Подготовка и измерение
+## Preparation and measurement
 
-Ryzen 3950X / RTX 3080, через `gq quiet`, `RYZEN_CLEAN_IDLE_HOURS=0`; мир `NEWWORLD.ZEN`, seed 73013. Все четыре игровых прогона используют одну сборку `4cdde1eacd8a`. Четыре вида Item: монета, бутылка, меч, яблоко. Герой дальше 10 м от каждого предмета.
+Ryzen 3950X / RTX 3080, via `gq quiet`, `RYZEN_CLEAN_IDLE_HOURS=0`; world `NEWWORLD.ZEN`, seed 73013. All four game runs use one build `4cdde1eacd8a`. Four types of Item: coin, bottle, sword, apple. Hero is further than 10 m from each subject.
 
-Единственный повтор подготовки с разнесением высот выпуска снова дал провал бутылки, хотя начальных пересечений было 0. По решению постановщика задачи дальнейший поиск причины прекращён: 50 предметов размещаются сеткой 10×5. Шаг **98,828125 см** — максимальный размер физической рамки по X/Z **93,828125 см +5 см**. Каждый предмет создаётся спящим на опоре +0,05 см, с сохранением полной матрицы и нулевой скоростью. Через прежние 8 с тела естественно удаляются; перед первым событием все 50 предметов без тел. Начальных пересечений 0 во всех постановках. Четыре предмета функциональных случаев по-прежнему падают и засыпают естественно.
+The only repetition of preparation with the separation of the heights of the release again gave the bottle failure, although the initial intersections were 0. By the solution of the problem director, further search for the cause is stopped: 50 items are placed by the grid 10×5.  **98,828125 cm** is the maximum size of the physical frame X/Z **93,828125 cm +5 cm**. Each object is created sleeping on a +0,05 cm support, with the full matrix and zero speed being maintained. The 8 is naturally removed from the body; before the first event all 50 objects without bodies. Initial 0 intersections in all productions. Four objects of functional cases still fall and fall asleep naturally.
 
-Для нагрузки `slowmo 4` даёт игровые кадры 8/9 мс. Счётчик нативных шагов исключает кадры с нулём шагов и запрещает кадры с несколькими шагами. Таймер берётся только с кадра, продвинувшего один физический шаг; снимки и лучи стенда в него не входят. `pile-far` содержит 720 отсчётов, каждое окно события — 180 отсчётов за ровно 3000 игровых мс.
+For load `slowmo 4` gives game frames 8/9 ms. Native step counter excludes frames with zero steps and prohibits frames with several steps. The timer is taken only from the frame that has advanced one physical step; the pictures and rays of the test bench are not included in it. `pile-far` contains 720 counts, each event window - 180 counts for exactly 3000 game MS.
 
-## Три функциональных случая ON/OFF
+## Three functional cases ON/OFF
 
-Все 12 проверок прошли. Перед каждым воздействием четыре предмета без тел; в OFF движущееся тело проходит без их пробуждения, в ON обычный контакт сдвигает предметы.
+All 12 checks have been completed. Before each exposure, four objects without bodies; in OFF, the moving body passes without waking them, in ON, the normal contact moves objects.
 
-| `ITEM_HULLS` | Воздействие | Сдвинулись >5 см OFF / ON | Созданы тела OFF / ON | Погружения >5 см OFF / ON | Ниже мира OFF / ON |
+| `ITEM_HULLS` | Impacts | Moved >5 see OFF/ON | OFF/ON bodies created | Immersion >5 see OFF/ON | Below the world of OFF/ON |
 |---|---|---:|---:|---:|---:|
-| 1 | Падающий NPC | 0 / 2 | 0 / 4 | 0 / 0 | 0 / 0 |
-| 1 | Обломки ящика | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
-| 1 | Катящийся предмет | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
-| 0 | Падающий NPC | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
-| 0 | Обломки ящика | 0 / 2 | 0 / 4 | 0 / 0 | 0 / 0 |
-| 0 | Катящийся предмет | 0 / 1 | 0 / 3 | 0 / 0 | 0 / 0 |
+| 1 | Falling NPC | 0 / 2 | 0 / 4 | 0 / 0 | 0 / 0 |
+| 1 | The wreckage of the box | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
+| 1 | rolling object | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
+| 0 | Falling NPC | 0 / 1 | 0 / 4 | 0 / 0 | 0 / 0 |
+| 0 | The wreckage of the box | 0 / 2 | 0 / 4 | 0 / 0 | 0 / 0 |
+| 0 | rolling object | 0 / 1 | 0 / 3 | 0 / 0 | 0 / 0 |
 
-Максимальное погружение физической рамки в этих случаях: **2,387 см**. Стенд требует контакта хотя бы с одним предметом, а не создания всех четырёх тел.
+Maximum immersion of the physical framework in these cases: **2,387 cm**. The test bench requires contact with at least one object, not the creation of all four bodies.
 
-## Стоимость поиска: `pile-far`
+## Cost of search: `pile-far`
 
-Те же шесть рэгдоллов и импульсы каждые 100 мс; сетка предметов перенесена на 3 м за исходный совокупный AABB тел. За весь интервал ни один предмет не попал в расширенную область поиска.
+The same six ragdolls and pulses every 100 ms; the grid of objects moved to 3 m for the original aggregate AABB bodies. During the entire interval, no item was included in the extended search area.
 
-| Показатель | OFF | ON | Критерий |
+| Indicator | OFF | ON | Criterion |
 |---|---:|---:|---|
-| p95 одного шага, мс | 1,396018 | 1,396831 | ON−OFF ≤0,2 мс |
-| Разница ON−OFF, мс | — | **+0,000813** | passed |
-| Нативные отсчёты | 720 | 720 | один шаг на отсчёт |
-| Предметы без тел в начале | 50 | 50 | 50 |
-| Пересечения области поиска / созданные тела | 0 / 0 | 0 / 0 | 0 / 0 |
-| Минимальный разрыв рамок, см | 326,813 | 326,820 | >50 |
-| Погружения >5 см / ниже мира | 0 / 0 | 0 / 0 | 0 / 0 |
+| p95 one step, ms | 1,396018 | 1,396831 | ON−OFF ≤0,2 ms |
+| Difference ON-OFF, MS | — | **+0,000813** | passed |
+| Native countdowns | 720 | 720 | countdown |
+| Bodies-free objects in the beginning | 50 | 50 | 50 |
+| Crossing the search area / created bodies | 0 / 0 | 0 / 0 | 0 / 0 |
+| Minimum gap in the frame, see | 326,813 | 326,820 | >50 |
+| Immersion >5 cm/below world | 0 / 0 | 0 / 0 | 0 / 0 |
 
-Первый ON уложился с большим запасом; повторный ON для усреднения не потребовался. Старые измерения `slowmo 2` не используются: один отсчёт мог включать 0 или 2 физических шага.
+The first one was packed with a lot of stock; no re-averaging was required. Older `slowmo 2` measurements are not used: one count could include 0 or 2 physical step.
 
-## Реалистичные события: `event`
+## Realistic developments: `event`
 
-Сначала один убитый NPC падает на часть сетки из 50 предметов без тел. Затем рядом ломается ящик с зазором 20 см до края сетки; сохраняются те же 50 предметов. Постоянных импульсов нет. После падения в ON семь тел ещё существуют, поэтому второе окно начинается с 43 предметами без тел.
+First, one NPC killed falls on a portion of a grid of 50 bodyless items. Then a box with a gap of 20 cm to the edge of the grid breaks next to it; the same 50 items are retained. There's no constant pulse. After falling into ON, seven bodies still exist, so the second window starts with 43 objects without bodies.
 
-| Окно 3 с | p95 OFF / ON, мс | Созданы тела OFF / ON | Сдвинулись >5 см OFF / ON | Погружения >5 см OFF / ON | Ниже мира OFF / ON |
+| Window 3 s | p95 OFF/ON, MS | OFF/ON bodies created | Moved >5 see OFF/ON | Immersion >5 see OFF/ON | Below the world of OFF/ON |
 |---|---:|---:|---:|---:|---:|
 | `event-ragdoll` | 0,864839 / **0,874418** | 0 / 7 | 0 / 2 | 0 / 0 | 0 / 0 |
 | `event-debris` | 1,333249 / **1,333000** | 0 / 6 | 0 / 3 | 0 / 0 | 0 / 0 |
 
-В каждом из четырёх окон 180 нативных шагов, последний отсчёт на 3000 мс. Оба события укладываются в **p95 ≤2 мс**. Максимальное погружение ON: 0,290 см после NPC и 3,962 см после обломков.
+In each of the four 180 windows, the last countdown is on 3000 ms. Both events fit into **p95 ≤2 ms**. Maximum immersion ON: 0,290 cm after NPC and 3,962 cm after debris.
 
-## Искусственный `pile`: только информация
+## Artificial `pile`: Information only
 
-Шесть тел с повторными импульсами и та же сетка 50 предметов, 12 игровых секунд; 720 нативных отсчётов. Этот режим измеряет также стоимость настоящих контактов и не влияет на exit code.
+Six bodies with repeated pulses and the same grid of 50 items, 12 game seconds; 720 native-counting. This regime also measures the cost of these contacts and does not affect the cost of the contact exit code.
 
-| Показатель | OFF | ON |
+| Indicator | OFF | ON |
 |---|---:|---:|
-| p95 шага, мс | 1,363767 | **2,566022** |
-| Созданы тела предметов | 0 | 25 |
-| Сдвинулись >5 см | 0 | 11 |
-| Погружения AABB глубже 5 см | 0 | **1** |
-| Максимальное погружение, см | 0 | **10,515625** |
-| Предметы ниже мира | 0 | 0 |
+| p95 step, ms | 1,363767 | **2,566022** |
+| Object bodies created | 0 | 25 |
+| Moved >5 cm | 0 | 11 |
+|  AABB dives deeper than 5 cm | 0 | **1** |
+| Maximum immersion, see | 0 | **10,515625** |
+| Objects below the world | 0 | 0 |
 
-`floor_falls` — консервативный сигнал погружения нижней границы физического AABB глубже 5 см под полом под его центром, а не только полного провала тела. Превышение в искусственном `pile` сохранено в результатах; оно не относится к обязательным окнам событий. Во всех четырёх игровых прогонах записей `item recovered` нет.
+`floor_falls` — A conservative signal of the lower bound of physical AABB sinking deeper than 5 cm under the floor below its center, not just a complete failure of the body. Exceedings in artificial `pile` are retained in the results; it does not apply to the mandatory event windows. All four game runs have no `item recovered` recordings.
 
-## Контракты, сборки и прежние проверки
+## Contracts, assemblies and previous inspections
 
-Финальный запуск `engine-targets.sh` после изменения сетки: **exit 0**, все три контракта прошли; сборки Linux и macOS прошли. В существующем физическом контракте 16 комбинаций OFF/ON × четыре категории источника × оболочки/коробки; проверены лимиты 32/8, сохранение состояния и возврат.
+ `engine-targets.sh` final launch after grid change: **exit 0**, all three contracts passed;  Linux and macOS builds have passed. In the existing 16 physical contract, OFF/ON combinations × four source categories × shell/boxes;  32/8 limits checked, state preservation and return.
 
-Код воды и разрушения из предыдущего продолжения сохранён. Нативные проверки воды снова прошли в финальном контракте; игровой стенд разрушения повторно не запускался:
+The water and destruction code from the previous sequel is saved. Native water tests are again in the final contract; the game's destruction test bench has not been re-started:
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Уснувший Item в воде | сохраняет тело при OFF и ON |
-| Глубокая вода, 30 с | ложного возврата нет; предмет спит на −14987,012 см (коробка) / −14984,000 см (оболочка); эти проверки входят и в финальный контракт |
-| `destruction.bench` + `destruction_compare.py functional` | оба exit 0, `pass=true`: 24 обломка, сон 15000 мс, разрушение после 4 стрел; падения 1/5 м проверены |
+| Sleeping Item in the water | it preserves the body at OFF and ON |
+| Deep water, 30 s | there is no false return; the subject sleeps on −14987,012 cm (box) / −14984,000 cm (shell); these checks are included in the final contract |
+| `destruction.bench` + `destruction_compare.py functional` | both exit 0, `pass=true`: 24 debris  15000 ms sleep, destruction after 4 arrows;  1/5 drops m checked |
 
-`water.bench` не исправлялся и повторно не запускался: пользователь подтвердил неисправную подготовку на main (глубина у бочки 4,27 см). Временный отладочный вывод подготовки удалён; обязательный журнал возврата сохранён.
+`water.bench` not fixed or re-started: the user confirmed defective main training (4,27 cm). Temporary debugging output of training removed; refundable logbook retained.
 
-## Команды запуска
+## Launch teams
 
-Из корня worktree:
+From the root worktree:
 
 ```sh
 RYZEN_CLEAN_IDLE_HOURS=0 \
@@ -106,7 +106,7 @@ export OPENGOTHIC_BASE_STORE=/mnt/shared/gothic-ai/item-wake/base-store
 ITEM_WAKE=0 ITEM_HULLS=1 scripts/bench.sh item-wake "$PWD/.bench/item-wake-20261030-resume/off-grid"
 ITEM_WAKE=1 ITEM_HULLS=1 scripts/bench.sh item-wake "$PWD/.bench/item-wake-20261030-resume/on-grid"
 
-# Только первые три функциональных случая; имя файла сохраняет запуск без интро.
+# Only the first three functional cases; file name saves the launch without intro.
 mkdir -p .bench/item-wake-20261030-resume/legacy
 awk '/^slowmo 4/{exit} {print}' scripts/bench/item-wake.bench > .bench/item-wake-20261030-resume/legacy/item-wake.bench
 ITEM_WAKE=0 ITEM_HULLS=0 scripts/bench.sh "$PWD/.bench/item-wake-20261030-resume/legacy/item-wake.bench" "$PWD/.bench/item-wake-20261030-resume/legacy-off"
@@ -114,4 +114,4 @@ ITEM_WAKE=1 ITEM_HULLS=0 scripts/bench.sh "$PWD/.bench/item-wake-20261030-resume
 rm .bench/item-wake-20261030-resume/legacy/item-wake.bench
 ```
 
-Исходные результаты не добавлены в git: `.bench/item-wake-20261030-resume/{off-grid,on-grid,legacy-off,legacy-on}/events.jsonl`, журналы запуска рядом и `contracts-final.log`. Результаты разрушения: `.bench/item-wake-20261030/destruction/` и `destruction-functional.json`. Все четыре принятых игровых запуска завершились с exit 0. Последний коммит подготовки — `f7a7d1070`.
+Initial results are not added to git: `.bench/item-wake-20261030-resume/{off-grid,on-grid,legacy-off,legacy-on}/events.jsonl`, run logs near and `contracts-final.log`. The results of the destruction: `.bench/item-wake-20261030/destruction/` and `destruction-functional.json`. All four game launches have been completed with exit 0. Last preparation committee — `f7a7d1070`.

@@ -1,248 +1,248 @@
-# Свет кроны: замысел и что построено
+# The light of the crown: the plan and what was built
 
-Дата: 2026-11-17. Задача 3 [доработок движка под деревья](engine-plan.md). Цель — ель с 5 м читается объёмом: снаружи светлые лапы, внутри тёмная масса. До этой задачи карточки хвои в глубине кроны освещались так же, как снаружи, и ель выглядела набором плоских картинок. Два круга правок самой ели (PR 1488, 1505) упёрлись в свет движка; пользователь 2026-11-17 выбрал этот путь.
+Date: 2026-11-17. Task 3 [tree-engine](engine-plan.md). The target is a spruce with 5 m is readable in volume: outside light paws, inside dark mass. Prior to this task, the needles in the depth of the crown were illuminated in the same way as outside, and the spruce looked like a set of flat pictures. Two circles of edits of spruce itself (PR 1488, 1505) rested on the engine light;  2026-11-17 user chose this path.
 
-Разделы 1–2 написаны до кода: эталон и замер кадра без света кроны. Раздел 3 — способ, как он построен. Раздел 4 — файлы, числа, пары кадров и ограничения.
+ 1–2 sections written before the code: standard and measurement of the frame without light crown.  3 section – the way it is built.  4 section – files, numbers, frame pairs and limitations.
 
-**Итог.** С 5 м и 2 м в полдень крона читается объёмом: наружная хвоя ярче глубинной в 2,1 и 3,3 раза по медиане (было 0,9 и 1,5). Низ кроны не почернел. С 30 м ель темнее на 18–20 %, но не темнее елей оригинала. Просвет неба и ламп работает, но слаб: 3–6 % от неба, слабое свечение лап перед огнём. Без лучей глубина кроны почти чёрная.
+**Outcome.** S 5 m 2 at noon the crown is read in volume: the outer needles are brighter than the deep in the 2,1 and 3,3 median times (was 0,9 and 1,5). The bottom of the crown is not blackened. With 30, spruce is darker at 18–20 %, but not darker than the original fir. The light of the sky and lamps works, but weak: 3–6 % of the sky, weak glow of the feet before the fire. Without rays, the crown depth is almost black.
 
-## 1. Эталон: как освещена крона ели
+## 1. Reference: how the crown of spruce is illuminated
 
-**Свет, который приходит на крону.** [Daylight, Wikipedia](https://en.wikipedia.org/wiki/Daylight): прямое солнце в ясный полдень — 100 000–120 000 лк, тень под ясным небом — около 20 000 лк, пасмурный полдень — 1 000–2 000 лк. Лапа на солнце получает в 5–6 раз больше света, чем лапа в тени той же ели. В пасмурный день прямого света нет, остаётся одно небо.
+**The light that comes to the crown.** [Daylight, Wikipedia](https://en.wikipedia.org/wiki/Daylight): direct sun at clear noon - 100 000–120 000 lc shadow under a clear sky - about 20 000 lc, cloudy noon - 1 000–2 000 lc. A paw in the sun receives 5–6 times more light than a paw in the shade of the same spruce. On a cloudy day, there is no direct light, only one sky remains.
 
-**Сколько света доходит в глубину.** Свет в кроне убывает по закону Бера — Ламберта (Монси и Саэки): `I = I0·exp(−k·L)`, где `L` — площадь хвои над точкой на единицу площади земли, `k ≈ 0,5` для хвойных. У ели обыкновенной вся крона — `L` от 3 до 8. Половина кроны (`L` = 1,5–4) пропускает 47–14 % рассеянного света, вся — 22–2 %. Замеры под пологом согласны с этим порядком:
+**How much light goes into the depths.** Light in the crown decreases according to the Behr-Lambert law (Monsi and Saeki): `I = I0·exp(−k·L)`, where `L` is the area of needles above a point per unit area of land, `k ≈ 0,5` for conifers. The spruce has all the crown – `L` from 3 to 8. Half a crown (`L` = 1,5–4) transmits 47–14 % of scattered light, all of which is — 22–2 %. The measurements under the canopy agree with this order:
 
-- [Leuchner, Hertel, Menzel 2011](https://portal.fis.tum.de/en/publications/spatial-variability-of-photosynthetically-active-radiation-in-eur/) (Agric. For. Meteorol. 151(9)): в теневой кроне бука и у земли медиана света — меньше 1 % от света над пологом; коническая крона ели пропускает больше при высоком солнце.
-- Подрост ели живёт при 2–32 % света открытого места.
-- Marková, Kubásek 2013 (Acta Univ. Agric. Silvic. Mendel. Brun. 61(1)): в пасмурный день полог ели пропускает заметно большую долю света, чем в ясный.
+- [Leuchner, Hertel, Menzel 2011](https://portal.fis.tum.de/en/publications/spatial-variability-of-photosynthetically-active-radiation-in-eur/) (Agric. For. Meteorol. 151(9)): in the shadow crown of the beech and near the ground the median of light is less than 1 % of the light above the canopy; conical crown spruce misses more in high sun.
+- The adolescent spruce lives at 2–32 % of the light of the open place.
+- Marková, Kubásek 2013 (Acta Univ. Agric. Silvic. Mendel. Brun. 61(1)): on a cloudy day, the canopy of spruce passes a much larger fraction of the light than on a clear one.
 
-Оценка для одиночной ели (вывод из этих чисел, а не прямой замер): хвоя у ствола получает **10–30 % рассеянного света наружной лапы**, то есть в тени и в пасмурный день она темнее наружной в **3–10 раз** по яркости. В значениях sRGB это в 1,6–2,8 раза. Против наружной лапы на полуденном солнце глубина темнее в 20–50 раз — на фотографии почти чёрная. В пасмурный день разрыв ближе к нижней границе, 3–5 раз.
+Score for single spruce (inference from these numbers, not direct measurement): the needles at the trunk receive **10–30 % scatter-light**, that is, in the shade and on an overcast day it is darker than the outer in **3–10 once** in brightness. In sRGB, this is in 1,6–2,8 times. Against the outer paw in the midday sun, the depth is darker 20–50 times - in the photo almost black. On a cloudy day, the gap is closer to the lower bound, 3–5 times.
 
-**Лапа против солнца.** Хвоя почти не просвечивает. [Lukeš и др. 2013](https://cris.vtt.fi/en/publications/optical-properties-of-leaves-and-needles-for-boreal-tree-species-/) (Remote Sensing Letters 4(7), doi 10.1080/2150704X.2013.782112): у хвои сосны и ели пропускание заметно ниже отражения, у листа берёзы они равны. [Hovi и др. 2017](https://www.silvafennica.fi/article/7753) (Silva Fennica 51(4)): в видимом свете хвоя поглощает почти всё, молодая хвоя светлее в зелёном. Поэтому лапа ели против солнца — тёмный силуэт с узкой светлой каймой по краю, где хвоя редкая. Она не светится насквозь, как лист клёна. Точных чисел пропускания хвои в открытых источниках найти не удалось; запись ели несёт `translucency` 0,35, и эта задача её не меняет.
+**Paws against the sun.** The needles barely shine through. [Lukeš and others. 2013](https://cris.vtt.fi/en/publications/optical-properties-of-leaves-and-needles-for-boreal-tree-species-/) (Remote Sensing Letters 4(7), doi 10.1080/2150704X.2013.782112): the pine trees and the squirrels are much lower than the squirrels. [Hovi etc. 2017](https://www.silvafennica.fi/article/7753) (Silva Fennica 51(4)): in visible light, the needles absorb almost everything, the young needles are lighter in green. Therefore, the paws ate against the sun - a dark silhouette with a narrow light border along the edge, where the needles are rare. It doesn't glow through like a maple leaf. The exact numbers of needle transmission in open sources could not be found; the recording of spruce carries `translucency` 0,35, and this task does not change it.
 
-**Замысел ели** ([заметка ели](../../content/2026-11-trees/fir/README.md)) говорит то же в цвете: среднее `#161d22`, освещённые края лап `#3a472e`, глубокая тень в кроне `#0c1115`. Тень темнее среднего в 2,2 раза по яркости, края светлее тени в 11 раз.
+**The plan was spruce** ([spruce](../../content/2026-11-trees/fir/README.md)) says the same in color: average `#161d22`, illuminated edges of the paws `#3a472e`, deep shadow in the crown `#0c1115`. Shadow is darker than average in 2,2 times in brightness, edges are lighter than shadow in 11 times.
 
-**Цель для кадра.** В тени наружная хвоя ярче глубинной в 2,5–4 раза по яркости (нижняя половина эталона). Больше не берём по двум причинам: «глубина» по каналу A, видимая снаружи сквозь редкую крону, — не самая глубокая точка, и кадр игры не должен проваливаться в чёрное. Медиана глубинной хвои — не темнее `#0c1115`, то есть `(12, 17, 21)`.
+**Target for the frame.** In the shade, the outer needles are brighter than the deep ones in 2,5–4 times in brightness (the lower half of the standard). We no longer take it for two reasons: "the depth" of channel A, seen from the outside through a rare crown, is not the deepest point, and the frame of the game should not fall into black. The median of the deep needles is no darker than `#0c1115`, that is `(12, 17, 21)`.
 
-## 2. Что не так в нынешнем кадре
+## 2. What's wrong with the current shot
 
-Набор `fir-probe-4`, сценарий `fir-probe.bench`, полдень, 2560×1440, Ryzen. Режим `OPENGOTHIC_CROWN_LIGHT=mask` красит пиксели кроны по открытости A, и по этой маске кадр без света кроны делится на три класса: глубина (A < 1/3), середина, наружная хвоя (A ≥ 2/3). Яркость — линейная, по Rec. 709; «тень» — 25-й процентиль класса, «солнце» — 90-й.
+ `fir-probe-4` Set, `fir-probe.bench` script, noon, 2560×1440, Ryzen.  `OPENGOTHIC_CROWN_LIGHT=mask` mode paints the crown pixels by the openness of A, and this mask divides the frame without the crown light into three classes: depth (A < 1/3), middle, outer needles (A ≥ 2/3). The brightness is linear Rec. 709; "shadow" - 25 percentile class, "sun" - 90-th.
 
-С лучами (GI), как на стенде:
+With rays (GI) as in the test environment:
 
-| Вид | Доля глубины / наружной | Медиана глубины, sRGB | Медиана наружной, sRGB | Наружная ÷ глубина: тень | медиана | солнце |
+| Type | Share of depth/outer | Median depth, sRGB | Median outdoors, sRGB | Outer ÷ depth: shadow | median | sunshine |
 |---|---|---|---|---|---|---|
-| 30 м | 27 % / 56 % | `(40, 51, 50)` | `(36, 46, 47)` | 0,74 | 0,84 | 0,97 |
-| 5 м | 17 % / 63 % | `(43, 53, 47)` | `(41, 50, 45)` | 0,64 | 0,91 | 1,03 |
-| 2 м | 20 % / 59 % | `(39, 49, 44)` | `(49, 60, 49)` | 1,20 | 1,50 | 1,13 |
-| лапа, 3 м | 43 % / 33 % | `(55, 67, 49)` | `(61, 73, 53)` | 0,77 | 1,20 | 1,06 |
+| 30 m | 27 % / 56 % | `(40, 51, 50)` | `(36, 46, 47)` | 0,74 | 0,84 | 0,97 |
+| 5 m | 17 % / 63 % | `(43, 53, 47)` | `(41, 50, 45)` | 0,64 | 0,91 | 1,03 |
+| 2 m | 20 % / 59 % | `(39, 49, 44)` | `(49, 60, 49)` | 1,20 | 1,50 | 1,13 |
+| paw, 3 m | 43 % / 33 % | `(55, 67, 49)` | `(61, 73, 53)` | 0,77 | 1,20 | 1,06 |
 
-Без лучей (`OPENGOTHIC_RT=0`), весь кадр темнее:
+Without rays (`OPENGOTHIC_RT=0`), the whole frame is darker:
 
-| Вид | Медиана глубины, sRGB | Медиана наружной, sRGB | Наружная ÷ глубина: тень | медиана | солнце |
+| Type | Median depth, sRGB | Median outdoors, sRGB | Outer ÷ depth: shadow | median | sunshine |
 |---|---|---|---|---|---|
-| 30 м | `(27, 34, 33)` | `(25, 31, 32)` | 0,79 | 0,87 | 1,00 |
-| 5 м | `(20, 24, 22)` | `(19, 23, 21)` | 0,79 | 0,95 | 1,05 |
-| 2 м | `(15, 18, 17)` | `(17, 21, 18)` | 1,09 | 1,23 | 1,13 |
-| лапа, 3 м | `(18, 22, 18)` | `(20, 24, 18)` | 0,93 | 1,14 | 1,06 |
+| 30 m | `(27, 34, 33)` | `(25, 31, 32)` | 0,79 | 0,87 | 1,00 |
+| 5 m | `(20, 24, 22)` | `(19, 23, 21)` | 0,79 | 0,95 | 1,05 |
+| 2 m | `(15, 18, 17)` | `(17, 21, 18)` | 1,09 | 1,23 | 1,13 |
+| paw, 3 m | `(18, 22, 18)` | `(20, 24, 18)` | 0,93 | 1,14 | 1,06 |
 
-1. **Глубина не темнее наружной хвои.** Отношение 0,6–1,5 при эталоне 3–10. С 5 м и 30 м глубинная хвоя в тени даже светлее наружной: наружные лапы свисают и обращены нормалью вниз, к тёмной земле.
-2. **GI не помогает.** Пробы GI стоят с шагом от 25 см и крону изнутри не затеняют: с лучами и без них отношение одно и то же.
-3. **На солнце разницы нет и не должно быть много:** 0,97–1,13. Пятно солнца в глубине кроны — настоящее, его пропускают просветы между лапами, и тени от карточек к карточке (VSM, лучи) его уже считают.
-4. **С 30 м середина силуэта — глубина.** Лапы, обращённые к камере, видны с торца и почти ничего не закрывают; сквозь них видна хвоя у ствола. Затенение глубины затемнит середину дальней ели сильнее, чем ближней.
+1. **The depth is not darker than the outer needles.** The 0,6–1,5 ratio at the standard 3–10. With 5 m and 30 m, the deep needles in the shade are even lighter than the outside: the outer paws hang and face normal downwards, towards the dark ground.
+2. **GI doesn't help.**  GI samples are in increments from 25 cm and the crown is not shaded from the inside: with and without rays, the relationship is the same.
+3. **There is no difference in the sun and there should not be much:** 0,97–1,13. The sunspot in the depth of the crown is real, it is missed by the gaps between the paws, and the shadows from cards to cards (VSM, rays) are already considered to be.
+4. **With 30 m, the middle of the silhouette is depth.** The feet facing the camera are visible from the end and almost nothing is covered; and you can see through them the needles at the trunk. Shading of the depth will darken the middle of the far spruce more than the near spruce.
 
-Сама хвоя ели в кадре светлее замысла: медиана по маске с 5 м `(42, 52, 46)` при среднем замысла `(22, 29, 34)`. Числа заметки ели (`(22, 29, 36)` с 5 м) сняты по прямоугольнику, в который попадает тёмный лес за просветами кроны.
+The needles themselves ate in the frame lighter than the idea: a median on a mask with 5 m `(42, 52, 46)` with an average design `(22, 29, 34)`. Numbers of spruce notes (`(22, 29, 36)` with 5 m) are taken by rectangle, into which the dark forest falls behind the lumens of the crown.
 
-## 3. Способ
+## 3. Approach
 
-Раздел описывает то, что построено. Замысел до кода был у́же: затенение кроны гасило только рассеянный свет, а солнце и лампы оставались теням от карточки к карточке. Первый прогон показал, что этого мало; почему — в разделе 4.
+The section describes what is built. The idea before the code was already: the shadowing of the crown extinguished only scattered light, and the sun and lamps remained shadows from card to card. The first run showed that it was not enough; why - in the section 4.
 
-**Что читает канал A.** Корзина материала дерева (`"foliage": {"anchor": "tree"}`, кора и хвоя) получает бит `BK_CROWN`. Вершинный шейдер такой корзины кладёт A в длину нормали: `нормаль · (0,5 + 0,5·A)`. Так уже едет тень века у глаза; все читатели нормали её нормируют. Пиксельный шейдер G-буфера достаёт из длины **открытость** и делает из неё **затенение кроны**: `0,25 + 0,75·открытость`. Дно 0,25 — в пределах эталона 10–30 %.
+**What does Channel A read.** A basket of wood material (`"foliage": {"anchor": "tree"}`, bark and needles) gets bit `BK_CROWN`. The top shader of such a basket puts A in the length of the normal: `нормаль · (0,5 + 0,5·A)`. It's the shadow of the eye; all readers of the standard standardize it. The pixel shader of the G buffer takes out the length of **openness** and makes it **crown-shade**: `0,25 + 0,75·открытость`. The bottom of 0,25 - within the standard 10–30 %.
 
-Нормали разных направлений между вершинами выходят короче: у ствола из десяти граней — на 5 %. Поэтому верхняя десятая часть A читается как полная открытость (`открытость = A / 0,9`, не больше 1): круглый меш с A = 1 не темнеет.
+Norms of different directions between the tops are shorter: the trunk of ten faces - on 5 %. Therefore, the top tenth of A reads as complete openness (`открытость = A / 0,9`, no more than 1): a round mesh with A = 1 does not darken.
 
-**Куда оно пишется.** В альфу ORM G-буфера, и пиксель получает бит кроны — свободный нулевой бит подсказок в `gbufDiffuse.a`. G-буфер не растёт. Альфа ORM у своего материала больше 0,5, а ниже единицы в ней уже кодируется доля свечения: `1 − 0,49·доля`. Затенение кроны едет тем же кодом (`1 − 0,49·(1 − затенение)`), а бит кроны говорит, что это число — затенение, а не свечение. Шаг кода — 0,4 %. При A = 1 альфа равна единице, как у любого своего материала. AO карты (`gbufOrm.r`) остаётся AO карты.
+**Where it's written.** In the alpha ORM G buffer, and the pixel gets a bit of crown – a free zero bit of clues in the `gbufDiffuse.a`. G-buffer doesn't grow. Alpha ORM has a material larger than 0,5, and below one it already encodes the fraction of glow: `1 − 0,49·доля`. The shadowing of the crown is driven by the same code (`1 − 0,49·(1 − затенение)`), and the crown bit says that this number is shading, not glowing. Step of code — 0,4 %. Primary A = 1 alpha is equal to one, like any material of its own. AO (`gbufOrm.r`) cards remain AO cards.
 
-Из этого два правила:
+Two rules from this:
 
-- материал дерева со свечением (`emissive` больше нуля) кроной не считается: число в альфе одно;
-- материал без своих карт (альфа ORM не больше 0,5) кроной не считается: альфе негде нести затенение.
+- wood material with a glow (`emissive` greater than zero) crown is not considered: the number in alpha is one;
+- material without its cards (alpha ORM is not greater than 0,5) crown is not considered: alpha has nowhere to carry shading.
 
-**На что действует.** На весь свет пикселя: каждый проход света умножает свой итог на затенение.
+**What it does.** All pixel light: each passage of light multiplies its total by shading.
 
-| Слагаемое | Где |
+| Consequence | Location |
 |---|---|
-| Солнце, его блик и просвет | `direct_light.frag` |
-| Лампы, их блик и просвет (новый) | `light.frag` |
-| Небо, постоянная добавка, отражение неба и просвет неба (новый), без GI | `ambient_light.frag` |
-| Рассеянный свет от сурфелей, умноженный на затенение из G-буфера | `ambient_light.frag`, вариант `SURFEL_GI` |
-| Пробы GI, отражения и просвет проб (новый) | `rt/probe_ambient.frag` |
+| The sun, its glare and lumen | `direct_light.frag` |
+| The lamps, their glare and (lumen new) | `light.frag` |
+| Sky, constant addition, reflection of the sky and the sky is (not a new)light GI | `ambient_light.frag` |
+| Scattered light from surfs multiplied by shading from G buffer | `ambient_light.frag`, variant `SURFEL_GI` |
+|  GI samples, reflections and lumen of (samples new) | `rt/probe_ambient.frag` |
 
-Формулы рассеянного света — как на `main`: AO карты по-прежнему гасит только небо.
+Scattered light formulas – like on `main`: AO maps still extinguish only the sky.
 
-**Почему затенение берёт и солнце.** Свет в хвое убывает по Беру — Ламберту для любого луча, прямого тоже: до хвои у ствола солнце доходит редкими пятнами. Тени движка от карточки к карточке этого не дают: карточек в кроне мало, и глубина получает столько же солнца, сколько наружная лапа (раздел 4). Затенение — средняя доля света, дошедшего до этой глубины; пятна солнца в глубине остаются там, где их оставили тени, но в четыре раза темнее.
+**Why does shading take the sun too.** Light in the needles decreases along the Bere - Lambert for any ray, straight too: the needles at the trunk of the sun comes in rare spots. Shadows of the engine from card to card do not give this: there are few cards in the crown, and the depth receives as much sun as the outer paw (section 4). Shading is the average fraction of light that reaches this depth; sunspots in the depths remain where they were left by shadows, but are four times darker.
 
-**Свет неба сквозь лист.** До этой задачи сквозь лист проходило только солнце: `foliageThrough()` даёт долю `translucency · cos⁴` угла между взглядом и направлением на солнце, она гаснет там, где нормаль и так обращена к солнцу. Небо — тот же источник, размазанный по полусфере. Интеграл этого лепестка по полусфере за листом равен 0,4 от освещённости площадки, обращённой от глаза (`∫cos⁴ = 2π/5` против `∫cos = π`). Поэтому пиксель кроны с долей просвета получает добавку:
+**The light of the sky through the leaf.** Before this task, only the sun passed through the leaf: `foliageThrough()` gives a share of the `translucency · cos⁴` angle between the look and the direction of the sun, it goes out where normal is already facing the sun. The sky is the same source, smeared on the hemisphere. The integral of this petal in the hemispheric field behind the sheet is equal to 0,4 from the illumination of the site facing from the eye (`∫cos⁴ = 2π/5` vs `∫cos = π`). Therefore, the pixel of the crown with a fraction of the lumen receives an additive:
 
-`альбедо · оттенок просвета · translucency · 0,4 · E(−взгляд) · гашение`, затем затенение кроны.
+`альбедо · оттенок просвета · translucency · 0,4 · E(−взгляд) · гашение`, then-shading.
 
-- `E(−взгляд)` — освещённость со стороны, противоположной глазу: без GI — небо (под AO карты) и постоянная добавка в этом направлении, с GI — те же пробы, прочитанные в этом направлении;
-- гашение — как у солнца: там, где нормаль карточки обращена от глаза, обычный рассеянный свет этот поток уже посчитал;
-- оттенок — тот же, что у солнца (`FoliageThroughTint`).
+- `E(−взгляд)` — illumination from the side opposite to the eye: without GI - sky (under AO map) and constant addition in this direction, with GI - the same samples read in this direction;
+- quenching is like the sun: where the normal card is facing from the eye, the usual diffused light has already calculated this flow;
+- the shade is the same as the sun (`FoliageThroughTint`).
 
-При `translucency` 0,35 это до 14 % освещённости обратной стороны. Это согласно с эталоном: хвоя почти не просвечивает.
+ `translucency` 0,35 is up to 14 % of the illumination of the back side. This is according to the standard: needles almost do not shine through.
 
-**Свет ламп сквозь лист.** Тот же лепесток `foliageThrough()` с направлением на лампу вместо солнца, под тенью лампы, с тем же оттенком. Лист, обращённый от лампы, перестаёт быть чёрным со стороны глаза, если глаз смотрит на лампу сквозь него. Тень лампы для такого пикселя ищется со стороны лампы, как у солнца; короткая экранная тень лампы для него не считается — луч уходит за саму карточку.
+**The light of the lamps through the sheet.** Same `foliageThrough()` petal with direction to the lamp instead of the sun, under the lamp shadow, with the same hue. The leaf facing the lamp ceases to be black from the side of the eye if the eye looks at the lamp through it. The lamp shadow for such a pixel is sought from the side of the lamp, as the sun; short screen shadow of the lamp for him is not considered - the beam goes beyond the card itself.
 
-**Что не меняется.**
+**What's not changing.**
 
-- Материал без `"anchor": "tree"` не получает ни бита корзины, ни бита пикселя: пучки `line`, трава, всё остальное рисуются как на `main`.
-- Меш без `COLOR_0` несёт A = 1: затенение равно единице, альфа ORM — прежняя. От `main` такой материал дерева отличается только просветом неба и ламп.
-- Формат базы и отпечаток: правятся шейдеры, корзина и флаг; загрузчики не трогаются. Новое поле записи не нужно — сила просвета берётся из `translucency`.
-- Выключатель один: `OPENGOTHIC_CROWN_LIGHT=0` (ключ `[INTERNAL] crownLight=0`), по правилу «включено по умолчанию». Без него бит `BK_CROWN` не ставится, и кадр равен `main`. Свет кроны выключается и вместе со светом живой листвы (`OPENGOTHIC_FOLIAGE=0|wind`).
+- Material without `"anchor": "tree"` does not receive either a basket bit or a pixel bit: `line` beams, grass, everything else is drawn as if it were a pixel `main`.
+- Mesh without `COLOR_0` carries A = 1: shading equals one, alpha ORM - the former. From `main`, such wood material differs only in the lumen of the sky and lamps.
+- Base format and print: shaders, basket and flag rule; loaders don't touch. No new recording field is needed - the lumen force is taken from `translucency`.
+- Switch one: `OPENGOTHIC_CROWN_LIGHT=0` ( `[INTERNAL] crownLight=0`)key, by the "rule on by default". Without it, the `BK_CROWN` bit is not put and the frame is equal `main`. The light of the crown turns off and with the light of the living foliage (`OPENGOTHIC_FOLIAGE=0|wind`).
 
-**Приёмка.** Пары кадров «выкл | вкл» того же сценария в полдень, один прогон в сумерки, ночной у огня. По маске: отношение наружной хвои к глубинной против цели 2,5–4, медиана глубины не темнее `(12, 17, 21)`, ель с 30 м против елей оригинала в том же кадре. Глазами: читается ли крона объёмом с 5 м и 2 м, не почернел ли низ кроны.
+**Acceptance.** Couples of frames "off | on" the same scenario at noon, one run at dusk, night by fire. Mask: ratio of outer needles to deep needles against the target 2,5–4, median depth is not darker than `(12, 17, 21)`, spruce with 30 m against the original fir in the same frame. Eyes: is the crown readable with a volume of 5 m and 2 m, is not the bottom of the crown blackened.
 
-## 4. Что построено и что вышло
+## 4. What's built and what's come out
 
-### Файлы
+### Files
 
-| Файл | Что в нём |
+| File | What's in it |
 |---|---|
-| `OpenGothic/common/graphics/crownlight.h` | флаг и его режимы, числа способа и то же правило на процессоре — для теста |
-| `OpenGothic/shader/lighting/crown_light.glsl` | открытость из длины нормали, затенение, лепесток неба, цвета маски |
-| `OpenGothic/shader/common.glsl` | бит кроны, код затенения в альфе ORM и его чтение (`gbufCrownShade`); крона не светится |
-| `OpenGothic/shader/materials/vertex_process.glsl`, `main.frag` | A в длину нормали; запись затенения или маски в G-буфер |
-| `OpenGothic/shader/lighting/direct_light.frag`, `light.frag`, `ambient_light.frag`, `rt/probe_ambient.frag` | затенение и просвет в четырёх проходах света |
-| `OpenGothic/common/graphics/drawbuckets.*`, `sceneglobals.*`, `shader/scene.glsl`, `common/settings.cpp` | бит корзины `BK_CROWN`, бит кадра `VF_CROWN_MASK`, ключ `crownLight` |
-| `OpenGothic/tests/foliage_tree_test.h` | `crownLightMaths` в `gothic-material-texture-test` |
-| `OpenGothic/tests/crown_light_test.h` | `gothic-material-texture-test --crown-light` рисует треугольник через шейдер материала и проход `SURFEL_GI` |
-| `scripts/tests/test_crown_light.py` | сверяет константы GLSL с эталоном на C++ до округления в G-буфере |
-| `scripts/bench/crown-light.bench`, [`crown-light-lamp.json`](crown-light-lamp.json) | сумерки и ночь у огня; слой предметов с огнём |
+| `OpenGothic/common/graphics/crownlight.h` | flag and its modes, method numbers and the same rule on the processor - for the test |
+| `OpenGothic/shader/lighting/crown_light.glsl` | openness from the length of the normal, shading, petal of the sky, the color of the mask |
+| `OpenGothic/shader/common.glsl` | krone bit, the shading code in alpha ORM and its reading (`gbufCrownShade`); crown is not glowing |
+| `OpenGothic/shader/materials/vertex_process.glsl`, `main.frag` | A in length normal; recording of shading or mask in a G buffer |
+| `OpenGothic/shader/lighting/direct_light.frag`, `light.frag`, `ambient_light.frag`, `rt/probe_ambient.frag` | slurring and lighting in four passages of light |
+| `OpenGothic/common/graphics/drawbuckets.*`, `sceneglobals.*`, `shader/scene.glsl`, `common/settings.cpp` |  `BK_CROWN` basket bit, `VF_CROWN_MASK` frame bit, key `crownLight` |
+| `OpenGothic/tests/foliage_tree_test.h` | `crownLightMaths` in `gothic-material-texture-test` |
+| `OpenGothic/tests/crown_light_test.h` | `gothic-material-texture-test --crown-light` draws a triangle through the shader of the material and the passage `SURFEL_GI` |
+| `scripts/tests/test_crown_light.py` | compares the GLSL constants with the C++ reference to rounding in the G buffer |
+| `scripts/bench/crown-light.bench`, [`crown-light-lamp.json`](crown-light-lamp.json) | dusk and night by fire; fire-layer |
 
-Числа: дно затенения 0,25; порог полной открытости 0,9; лепесток неба 0,4; код альфы 0,49 — тот же, что у свечения. Тест на процессоре проверяет разбор флага, кто считается кроной, путь A через длину нормали и через восемь бит альфы, A = 1 без изменений и границы лепестка неба. Нового поля записи нет.
+Numbers: shading bottom 0,25; openness 0,9; petal 0,4; alpha code 0,49 is the same as the glow. The test on the processor checks the parsing of the flag, who is considered the crown, the path A through the length of the normal and through eight bits of alpha, A = 1 unchanged and the boundaries of the sky petal. No new field of record.
 
-### Первый прогон и правка способа
+### First run and correction of the method
 
-Первый прогон шёл по замыслу: затенение умножалось на AO карты и гасило только рассеянный свет. Отношение наружной хвои к глубинной по медиане почти не сдвинулось: 0,84 → 0,90 с 30 м, 0,91 → 1,00 с 5 м, 1,50 → 1,72 с 2 м.
+The first run was on the plan: shading multiplied by AO maps and extinguished only scattered light. The ratio of the outer needles to the deep ones on the median has almost not moved 0,84 → 0,90 s 30 m 0,91 → 1,00 s 5 m 1,50 → 1,72 s 2 m.
 
-Причина — в доле рассеянного света. В полдень он даёт пикселю кроны линейную яркость 0,003–0,005, а медиана глубинной хвои — 0,03: остальное — солнце. Тени от карточки к карточке глубину не затемняют: глубина и наружная хвоя получают одинаково солнца (отношение на 90-м процентиле 0,97–1,13 из раздела 2). Гасить десятую часть света бесполезно.
+The reason is the fraction of scattered light. At noon, it gives the crown pixel a linear brightness of 0,003–0,005, and the deep needle median 0,03: the rest is the sun. Shadows from card to card do not darken the depth: depth and outer needles receive the same sun (ratio on the 90 percentile 0,97–1,13 from the section 2). Dimming a tenth of the world is useless.
 
-Способ изменён один раз: затенение берёт весь свет пикселя и едет в альфе ORM. Дно 0,25 после этого не подбиралось. Всё ниже — второй прогон.
+The method is changed once: shading takes all the light of the pixel and goes to alpha ORM. The bottom of 0,25 was not picked up after that. Down below, second run.
 
-### Полдень, с лучами
+### Noon, with the rays
 
-Набор `fir-probe-4`, сценарий `fir-probe.bench`, 2560×1440, Ryzen, по одному прогону. Классы — по маске полуденного прогона `OPENGOTHIC_CROWN_LIGHT=mask`. Медиана класса, sRGB:
+ `fir-probe-4` set, `fir-probe.bench`, 2560×1440, Ryzen script, one run each. Classes - on the mask of the noon run `OPENGOTHIC_CROWN_LIGHT=mask`. Media class, sRGB:
 
-| Вид | Крона: выкл → вкл | Глубина: выкл → вкл | Наружная: выкл → вкл |
+| Type | Crona: off → on | Depth: off → on | Outer: off → on |
 |---|---|---|---|
-| 30 м | `(38, 49, 49)` → `(31, 40, 44)` | `(40, 51, 50)` → `(24, 33, 41)` | `(36, 46, 47)` → `(36, 46, 47)` |
-| 5 м | `(42, 52, 46)` → `(35, 44, 42)` | `(43, 53, 47)` → `(26, 33, 38)` | `(41, 50, 45)` → `(41, 51, 45)` |
-| 2 м | `(44, 55, 47)` → `(38, 48, 45)` | `(39, 49, 44)` → `(24, 32, 37)` | `(49, 60, 49)` → `(51, 63, 52)` |
-| лапа, 3 м | `(59, 71, 51)` → `(38, 47, 38)` | `(55, 67, 49)` → `(29, 36, 33)` | `(61, 73, 53)` → `(59, 71, 52)` |
+| 30 m | `(38, 49, 49)` → `(31, 40, 44)` | `(40, 51, 50)` → `(24, 33, 41)` | `(36, 46, 47)` → `(36, 46, 47)` |
+| 5 m | `(42, 52, 46)` → `(35, 44, 42)` | `(43, 53, 47)` → `(26, 33, 38)` | `(41, 50, 45)` → `(41, 51, 45)` |
+| 2 m | `(44, 55, 47)` → `(38, 48, 45)` | `(39, 49, 44)` → `(24, 32, 37)` | `(49, 60, 49)` → `(51, 63, 52)` |
+| paw, 3 m | `(59, 71, 51)` → `(38, 47, 38)` | `(55, 67, 49)` → `(29, 36, 33)` | `(61, 73, 53)` → `(59, 71, 52)` |
 
-Наружная хвоя ÷ глубинная по линейной яркости, выкл → вкл:
+External needles ÷ deep in linear brightness, off → on:
 
-| Вид | Тень (25-й процентиль) | Медиана | Солнце (90-й) |
+| Type | Shadow (25 percentile) | median | The sun (90-) |
 |---|---|---|---|
-| 30 м | 0,74 → 1,35 | 0,84 → 1,76 | 0,97 → 2,31 |
-| 5 м | 0,64 → 1,20 | 0,91 → 2,07 | 1,03 → 2,90 |
-| 2 м | 1,20 → 2,03 | 1,50 → 3,29 | 1,13 → 3,34 |
-| лапа, 3 м | 0,77 → 1,50 | 1,20 → 3,55 | 1,06 → 3,32 |
+| 30 m | 0,74 → 1,35 | 0,84 → 1,76 | 0,97 → 2,31 |
+| 5 m | 0,64 → 1,20 | 0,91 → 2,07 | 1,03 → 2,90 |
+| 2 m | 1,20 → 2,03 | 1,50 → 3,29 | 1,13 → 3,34 |
+| paw, 3 m | 0,77 → 1,50 | 1,20 → 3,55 | 1,06 → 3,32 |
 
-- **Цель 2,5–4** достигнута с 2 м и на лапе по медиане и на солнце, с 5 м — только на солнце (2,90; медиана 2,07), с 30 м не достигнута (1,76). В тени отношение ниже цели везде (1,2–2,0): наружные лапы свисают нормалью к тёмной земле, и их тёмная четверть темна сама по себе.
-- **Глубина не почернела.** Медиана глубины `(24–29, 32–36, 33–41)` при границе `(12, 17, 21)`. Доля пикселей кроны темнее границы: 0,0 % с 30 м, 5 м и 2 м, 2,5 % на лапе (без света кроны 0,2 %). Нижняя треть кроны по медиане: `(33, 42, 45)` с 30 м, `(35, 44, 40)` с 5 м, `(34, 44, 40)` с 2 м.
-- **Наружная хвоя не изменилась**: затенение её не трогает. С 2 м она светлее на 2–3 единицы — темнее стал кадр, и адаптация глаза подняла экспозицию.
+- **Goal 2,5–4** reached with 2 m and on paw on the median and in the sun, with 5 m - only in the sun (2,90; median 2,07), with 30 m not reached (1,76). In the shadows, the below-target ratio is everywhere (1,2–2,0): the outer paws hang normally to the dark ground, and their dark quarter is dark on its own.
+- **The depth has not blackened.**  `(24–29, 32–36, 33–41)` depth median at the boundary `(12, 17, 21)`. The proportion of pixels of the crown is darker than the boundary: 0,0 % with 30 m, 5 m and 2 m, 2,5 % on the paw (without light of the crown 0,2 %). Lower third of the crown by median `(33, 42, 45)` with 30 m, `(35, 44, 40)` with 5 m `(34, 44, 40)` with 2 m.
+- **The outer needles haven't changed**: shading doesn't touch her. With a 2 m, it is lighter on the 2–3 unit - the frame became darker, and the eye adaptation raised exposure.
 
-Прямоугольники заметки ели (небо вычтено; в них попадает тёмный лес за просветами), медиана / светлые 10 %:
+The scorching of the sky (is the sky; they get a dark forest behind the)lumens, median / light 10 %:
 
-| Вид | Выкл | Вкл |
+| Type | Off | On |
 |---|---|---|
-| 30 м | `(26, 34, 42)` / `(67, 78, 65)` | `(22, 30, 40)` / `(64, 75, 65)` |
-| 5 м | `(25, 33, 38)` / `(94, 105, 70)` | `(23, 30, 37)` / `(92, 103, 68)` |
-| 5 м, середина кроны | `(18, 25, 32)` / `(73, 86, 64)` | `(16, 22, 32)` / `(64, 76, 59)` |
-| 2 м | `(30, 40, 44)` / `(113, 127, 83)` | `(29, 39, 43)` / `(113, 126, 82)` |
-| лапа, 3 м | `(25, 33, 37)` / `(157, 165, 85)` | `(22, 29, 35)` / `(153, 160, 80)` |
+| 30 m | `(26, 34, 42)` / `(67, 78, 65)` | `(22, 30, 40)` / `(64, 75, 65)` |
+| 5 m | `(25, 33, 38)` / `(94, 105, 70)` | `(23, 30, 37)` / `(92, 103, 68)` |
+| 5 uh, mid-crown | `(18, 25, 32)` / `(73, 86, 64)` | `(16, 22, 32)` / `(64, 76, 59)` |
+| 2 m | `(30, 40, 44)` / `(113, 127, 83)` | `(29, 39, 43)` / `(113, 126, 82)` |
+| paw, 3 m | `(25, 33, 37)` / `(157, 165, 85)` | `(22, 29, 35)` / `(153, 160, 80)` |
 
-**Ориентир бликов с 5 м** — светлые 10 % не ярче `(80, 92, 80)` при медиане около `(22–27, 30–35, 34–40)`. Медиана `(23, 30, 37)` в пределах. Светлые 10 % — `(92, 103, 68)`, выше ориентира на 12 и 11 в красном и зелёном, почти как без света кроны: самые светлые пиксели — открытые лапы на солнце, их затенение не трогает. Ориентир сдвинулся только в середине кроны: `(73, 86, 64)` → `(64, 76, 59)`.
+**A highlight reference with 5 m** —  10 % is not brighter than `(80, 92, 80)` at a median of about `(22–27, 30–35, 34–40)`. Median `(23, 30, 37)` within the. Light 10 % — `(92, 103, 68)`, above the benchmark for 12 and 11 in red and green, almost as if the crowns are without light: the lightest pixels are open paws in the sun, their shading does not affect the light. The landmark moved only in the middle of the crown: `(73, 86, 64)` → `(64, 76, 59)`.
 
-**Ель с 30 м против елей оригинала.** Наши ели по маске в кадре `row`: медиана `(30, 38, 40)` → `(24, 31, 37)`, светлые 10 % `(52, 64, 57)` → `(47, 59, 55)`; в кадре `far` — `(31, 40, 44)` → `(25, 33, 40)` и `(57, 70, 62)` → `(51, 64, 58)`. Ель оригинала в кадре `row`, прямоугольником: `(12, 17, 22)` и `(61, 71, 38)`. Наша ель потемнела на 18–20 % по медиане и осталась светлее ели оригинала по медиане. Сравнение грубое: в прямоугольник оригинала попадает лес за ним. Светлые места у нашей ели тусклее и синее, чем жёлто-зелёные пятна солнца на елях оригинала; так было и без света кроны, свет кроны отнял ещё 5 единиц.
+**Spruce with 30 m against the original fir.** Our Eat Mask in `row`: Median `(30, 38, 40)` → `(24, 31, 37)`, Light 10 % `(52, 64, 57)` → `(47, 59, 55)`;  `far` — `(31, 40, 44)` → `(25, 33, 40)` and `(57, 70, 62)` → `(51, 64, 58)`. Spruce of the original in the frame `row`, rectangle: `(12, 17, 22)` and `(61, 71, 38)`. Our spruce darkened by 18–20 % on the median and remained lighter fir the original median. Comparison is rough: the forest behind it falls into the rectangle of the original. The bright spots of our fir tree are dimmer and bluer than the yellow-green sunspots on the fir trees of the original; and so it was without the light of the crown, the light of the crown took away another 5 units.
 
-### Без мешлетов и без лучей
+### No mesmerlets or rays
 
-**`OPENGOTHIC_MS=0`**: числа равны прогону с мешлетами в пределах единицы (отношения по медиане 1,76 / 2,07 / 3,29 / 3,55).
+**`OPENGOTHIC_MS=0`**: numbers equal to running with mellets within a unit (relationships on the median 1,76 / 2,07 / 3,29 / 3,55).
 
-**`OPENGOTHIC_RT=0`**: кадр вдвое темнее уже на `main` (раздел 2). Наружная ÷ глубинная по медиане: 0,87 → 1,66 с 30 м, 0,95 → 1,63 с 5 м, 1,23 → 1,96 с 2 м, 1,14 → 2,17 на лапе. Крона с 5 м: медиана `(19, 24, 22)` → `(16, 20, 20)`, светлые 10 % `(38, 45, 33)` → `(36, 43, 32)`.
+**`OPENGOTHIC_RT=0`**: the frame is twice as dark as the `main` (section 2). External ÷ deep median: 0,87 → 1,66 s 30 m 0,95 → 1,63 s 5 m 1,23 → 1,96 s 2 m 1,14 → 2,17 on the paw. Crohn with 5 m: median `(19, 24, 22)` → `(16, 20, 20)`, light 10 % `(38, 45, 33)` → `(36, 43, 32)`.
 
-Без лучей глубина уходит ниже границы: медиана `(13, 16, 17)` с 5 м, `(9, 12, 13)` с 2 м, `(11, 13, 12)` на лапе. Доля пикселей кроны темнее `(12, 17, 21)`, выкл → вкл: 0,1 → 0,6 % с 30 м, 26 → 37 % с 5 м, 43 → 51 % с 2 м, 38 → 53 % на лапе. Треть — половина кроны там темна и на `main`; свет кроны добавляет около 10 пунктов.
+Without rays, depth goes below the boundary: median `(13, 16, 17)` with 5 m, `(9, 12, 13)` with 2 m, `(11, 13, 12)` on the paw. The proportion of pixels of the crown is darker than `(12, 17, 21)`, off → on: 0,1 → 0,6 % with 30 m 26 → 37 % with 5 m 43 → 51 % with 2 m, 38 → 53 % on the paw. A third, half the crown, is dark and dark `main`; the crown light adds around 10 points.
 
-### Сумерки
+### Twilight
 
-Пасмурной погоды на стенде нет: команды погоды у него нет. Вместо неё — сумерки, 21:15 сценария `crown-light.bench`: солнце в двух градусах над горизонтом за елями, камерную сторону освещает небо. В 21:45 кадр уже ночной. Классы — по полуденной маске с тех же камер: ночью и в сумерках цвета маски освещает свет сцены, и классы по ней неверны.
+There is no cloudy weather in the test environment: he has no weather team. Instead, it is twilight, 21:15 scenario `crown-light.bench`: the sun two degrees above the horizon behind the fir trees, the chamber side illuminates the sky.  21:45 's already night shot. Classes – on the noon mask from the same cameras: at night and at dusk the mask lights the scene, and the classes on it are incorrect.
 
-| Вид | Наружная ÷ глубина: медиана | 90-й процентиль | Медиана глубины: выкл → вкл |
+| Type | External ÷ depth: median | 90-percentile | Median depth: off → on |
 |---|---|---|---|
-| 30 м | 1,02 → 1,30 | 0,98 → 1,35 | — |
-| 5 м | 1,16 → 1,50 | 1,60 → 2,27 | `(26, 26, 21)` → `(21, 21, 19)` |
-| 2 м | 1,25 → 1,62 | 1,46 → 2,20 | `(20, 20, 16)` → `(16, 16, 14)` |
+| 30 m | 1,02 → 1,30 | 0,98 → 1,35 | — |
+| 5 m | 1,16 → 1,50 | 1,60 → 2,27 | `(26, 26, 21)` → `(21, 21, 19)` |
+| 2 m | 1,25 → 1,62 | 1,46 → 2,20 | `(20, 20, 16)` → `(16, 16, 14)` |
 
-Крона с 5 м: `(27, 28, 22)` → `(25, 25, 21)`, наружная хвоя `(28, 28, 22)` → `(27, 28, 22)`. Темнее границы — 0,0–0,1 % пикселей. Глубина с 2 м по яркости стоит у самой границы, тон теплее.
+Crohn with 5 m: `(27, 28, 22)` → `(25, 25, 21)`, outer needles `(28, 28, 22)` → `(27, 28, 22)`. Darker than the boundary – 0,0–0,1 % pixels. The depth with 2 m in brightness is at the border, the tone is warmer.
 
-**Просвет неба почти не виден.** Наружная хвоя со светом кроны ярче на 3–4 % на 90-м процентиле и на 5–6 % на 99-м. На парах глаз этого не находит. В полдень прибавку не отделить от адаптации глаза.
+**The sky is barely visible.** The outer needles with crown light are brighter at 3–4 % on the 90 percentile and 5–6 % on the 99 mm. I can't see it in pairs of eyes. At noon, the increase cannot be separated from the eye adaptation.
 
-### Ночь у огня
+### Night by the fire
 
-Источник ставится слоем предметов: [`crown-light-lamp.json`](crown-light-lamp.json) кладётся в `worlds/NEWWORLD/vobs.d/` копии набора. В нём пламя `FIRE_MEDIUM` и свет радиусом 18 м в 5,6 м от ствола второй ели ряда.
+Source is put by a layer of objects: [`crown-light-lamp.json`](crown-light-lamp.json) is placed in a `worlds/NEWWORLD/vobs.d/` copy of the set. It has a `FIRE_MEDIUM` flame and a 18 m radius of 5,6 m from the trunk of the second fir of a series.
 
-- `lamp-near`, ель у огня с 9,5 м от ствола. Пиксели, освещённые огнём (с травой): медиана `(52, 45, 18)` → `(35, 31, 13)`, светлые 10 % `(165, 145, 51)` → `(160, 140, 49)`. Отношение «вкл ÷ выкл» по яркости: 0,26 на 10-м процентиле, 0,76 на медиане, 1,00 на 90-м. Освещённые наружные лапы остались как были, глубина под огнём темнее вчетверо.
-- `lamp-through`, лапы между глазом и пламенем. Прямоугольник лап перед огнём: медиана `(11, 11, 11)` → `(26, 27, 13)`, светлые 10 % `(67, 59, 27)` → `(81, 81, 28)`. Там, где без света кроны силуэт чёрный, появилось слабое зелёное свечение.
-- `lamp-far`, та же ель с 25 м: светлые 10 % освещённых огнём пикселей — 0,79 от прежнего.
+- `lamp-near`, fir by the fire with 9,5 m from the trunk. Pixels illuminated by fire (with grass): median `(52, 45, 18)` → `(35, 31, 13)`, light 10 % `(165, 145, 51)` → `(160, 140, 49)`. The ratio "on ÷ off" in brightness 0,26 on 10- The percentile 0,76 on the median 1,00 on 90-. The illuminated outer paws remained as they were, the depth under the fire is darker four times.
+- `lamp-through`, foot-paw. The rectangle of paws before fire: median `(11, 11, 11)` → `(26, 27, 13)`, light 10 % `(67, 59, 27)` → `(81, 81, 28)`. Where the black silhouette is without the light of the crown, a weak green glow appeared.
+- `lamp-far`, same spruce with 25 m: light 10 % of the pixels illuminated by fire - 0,79 from the previous.
 
-Пламя висит в воздухе над травой: слой ставит излучатель без жаровни. На замер кроны это не влияет.
+The flame hangs in the air above the grass: the layer puts the emitter without brazier. It doesn't affect the measurement of the crown.
 
-### Пары и оценка глазами
+### Pairs and eye evaluation
 
-Лист пар «выкл | вкл»: [`shots/crown-light-pairs.jpg`](shots/crown-light-pairs.jpg). Строки сверху вниз: полдень с 5 м, 2 м, 30 м и ряд елей; сумерки с 5 м и 2 м; ночь у огня и лапы против огня; полдень с 5 м без лучей.
+Steam sheet "off | on": [`shots/crown-light-pairs.jpg`](shots/crown-light-pairs.jpg). Top-down lines: noon with 5 m, 2 m, 30 m and row of oils; twilight with 5 m and 2 m; night by fire and paws against fire; noon with 5 m without rays.
 
-![Пары «выкл | вкл»](shots/crown-light-pairs.jpg)
+![Couples "off | on"](shots/crown-light-pairs.jpg)
 
-- **С 5 м и 2 м в полдень крона читается объёмом.** Светлые лапы стоят перед тёмной сине-зелёной массой, ярусы отделились друг от друга. Без света кроны это ровное поле одинаковых побегов. Сам побег остался плоской картинкой: свет кроны этого не лечит.
-- **С 30 м** середина силуэта темнее, края светлее. Ель темнее, чем была, но не темнее елей оригинала в том же кадре; блики на ней тусклее, чем на них.
-- **Низ кроны не почернел** с лучами. Ядро кроны у ствола с 5 м — тёмно-синее, около `(17–22, 24–28, 33–38)`, выше границы.
-- **Сумерки**: глубина немного темнее, объём читается слабо — контраст в кадре низкий сам по себе.
-- **Ночь**: освещённые лапы на тёмной глубине читаются объёмом; просвет лампы слабый.
-- **Без лучей** глубина почти чёрная. Кадр без лучей тёмен и на `main`.
+- **With 5 m and 2 m at noon, the crown is read in volume.** Light paws stand in front of a dark blue-green mass, tiers separated from each other. Without the light of the crown is a flat field of identical shoots. The escape itself remained a flat picture: the light of the crown does not cure this.
+- ** 30 m** mid-silhouette darker, edges lighter. The spruce is darker than it was, but not darker than the original oil in the same frame; the lights are more stained than they are.
+- **The bottom of the crown is not blackened** radiantly. The crown core at the barrel with 5 m is dark blue, about `(17–22, 24–28, 33–38)`, above the boundary.
+- **Twilight**: depth is slightly darker, the volume is read weakly - the contrast in the frame is low by itself.
+- **Night**: lighted paws at a dark depth are read in volume; lamplight.
+- **No rays** depth blackish. A frame without rays of dark and on `main`.
 
-### Время кадра
+### Time frame
 
-Грубая оценка: шаг lockstep между отметками журнала, по одному прогону, стенд шумит. Полдень: выкл 16,2 мс в среднем (13,1–28,1 по видам), вкл 14,6 мс (12,1–18,3); без лучей 13,2 против 10,8 мс; сценарий сумерек и ночи 15,15 против 15,24 мс. Разница — в пределах шума стенда, цены у света кроны замер не нашёл.
+Rough assessment: lockstep step between magazine marks, one run each, test bench noise. Noon: off 16,2 ms average (13,1–28,1 by species), including 14,6 ms (12,1–18,3); without 13,2 versus 10,8 ms; twilight and Nights scenario 15,15 vs 15,24 ms. The difference is within the noise of the test bench, the price of the light of the crown was not found.
 
-### Ограничения
+### Limitations
 
-- Лучи GI и отражений видят крону без A: свет, отражённый кроной на соседние предметы, не темнеет.
-- Затенение — среднее по глубине, а не тень: оно не знает, с какой стороны свет. Глубина со стороны солнца и с теневой темнеет одинаково.
-- Без лучей (`OPENGOTHIC_RT=0`) глубина кроны уходит ниже `(12, 17, 21)`.
-- Просвет неба даёт 3–6 % и глазом не виден; просвет лампы — слабое свечение лап перед огнём.
-- С 5 м и 30 м отношение ниже цели 2,5–4, в сумерках — 1,3–1,6.
-- Материал дерева со свечением и материал без своих карт кроной не считаются.
-- Верхняя десятая часть A читается как полная открытость.
-- Режим маски верен только при дневном нейтральном свете.
-- Пасмурная погода не снята: у стенда нет команды погоды. На Mac (Metal) кадры не сняты.
+-  GI rays and reflections see a crown without A: the light reflected by the crown on neighboring objects does not darken.
+- Shading is a mean depth, not a shadow: it does not know which side of the light is from. The depth from the sun and from the shadow darkens equally.
+- Without rays (`OPENGOTHIC_RT=0`) the depth of the crown goes lower `(12, 17, 21)`.
+- The sky is 3–6 % and cannot be seen by the eye; the light of the lamp is a weak glow of the feet before the fire.
+- With 5 m and 30 m, the ratio is below the 2,5–4 target, at dusk — 1,3–1,6.
+- The material of wood with glow and material without its cards crown are not considered.
+- The top tenth part of A reads as full openness.
+- Mask mode is only true in daylight neutral.
+- Cloudy weather not removed: the test bench has no weather team. On Mac (Metal) footage not filmed.
 
-### Что поменять в ели, если понадобится
+### What to change in spruce if necessary
 
-Генератор ели эта задача не трогала, и менять его для света не обязательно. Два места, где дальше решают данные, а не свет:
+The generator ate this task did not touch, and it is not necessary to change it for light. Two places where data, not light, is the next thing to decide:
 
-- **Середина силуэта с 30 м.** Лапы, обращённые к камере, видны с торца, сквозь них видна хвоя у ствола, и середина дальней ели темнеет сильнее краёв. Если это мешает, открытость надо считать не по расстоянию от оси, а по тому, сколько хвои закрывает точку снаружи.
-- **Тусклые блики против елей оригинала.** Это цвет атласа лап, а не свет.
+- **Mid-silhouette with 30 m.** The legs facing the camera are visible from the end, through them you can see the needles at the trunk, and the middle of the far spruce darkens more than the edges. If this interferes, openness should be considered not by distance from the axis, but by how much needles close the point outside.
+- **Dim glare against the original fir.** It's the color of the paw satin, not the light.
 
-### Как повторить
+### How to reproduce
 
-`gothic-material-texture-test --crown-light` работает с Vulkan без игровых данных. Он задаёт три значения альфы вершины (0, 114 и 255), читает бит кроны и альфу ORM из G-буфера и сравнивает рассеянный свет с открытым краем. При `OPENGOTHIC_FOLIAGE=wind` даже вершина с нулевой альфой получает полный свет.
+`gothic-material-texture-test --crown-light` it works with Vulkan without game data. It sets three alpha vertex values (0, 114 and 255), reads the crown bit and ORM alpha from the G buffer, and compares scattered light to the open edge. At `OPENGOTHIC_FOLIAGE=wind`, even the top with zero alpha gets full light.
 
 ```
 SET=$HOME/.local/share/gothic-ai/remaster/trees-fir/fir-probe-4
 OPENGOTHIC_CONTENT=$SET TEMPEST_WINDOW_SIZE=2560x1440 BENCH_HOST=ryzen scripts/bench.sh fir-probe <папка>
 ```
 
-Пара — второй прогон с `OPENGOTHIC_CROWN_LIGHT=0`; классы — третий, с `OPENGOTHIC_CROWN_LIGHT=mask`: глубина красная, середина зелёная, наружная хвоя синяя, кора пурпурная. Сумерки и ночь — `scripts/bench.sh crown-light <папка>` на копии набора с [`crown-light-lamp.json`](crown-light-lamp.json) в `worlds/NEWWORLD/vobs.d/`; пара — так же.
+The pair is the second run with `OPENGOTHIC_CROWN_LIGHT=0`; classes - third, with `OPENGOTHIC_CROWN_LIGHT=mask`: depth red, middle green, outer needles blue, purple bark. Twilight and Night – `scripts/bench.sh crown-light <папка>` on a copy of a [`crown-light-lamp.json`](crown-light-lamp.json) set `worlds/NEWWORLD/vobs.d/`; pair, too.

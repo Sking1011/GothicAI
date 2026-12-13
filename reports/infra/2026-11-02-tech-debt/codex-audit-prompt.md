@@ -1,51 +1,51 @@
-# Задание Codex: аудит техдолга
+#  Codex: Auditing of the debt
 
-Шаблон для `codex-worker scout`. Перед отправкой подставляются `{SLICE}`, `{PATHS}`, `{BASE}`, `{HEAD}` и `{KNOWN}`. Замысел — в [заметке](codex-audit.md).
+Template for `codex-worker scout`. Before sending, substitute `{SLICE}`, `{PATHS}`, `{BASE}`, `{HEAD}` and `{KNOWN}`. The plan is in [note](codex-audit.md).
 
 ---
 
-Найди техдолг, который добавили или усугубили за неделю в срезе {SLICE} репозитория. Ты только читаешь: ничего не правь, не коммить, на GitHub ничего не создавай.
+Find the tech debt that was added or aggravated in a week in the {SLICE} repository slice. You just read: do not rule, do not commute, do not create anything on GitHub.
 
-**Неделя:** коммиты `main` от `{BASE}` до `{HEAD}`. Список PR недели — `git log --first-parent --merges --format='%h %s' {BASE}..{HEAD}`. Начни с файлов среза, которые за неделю меняли чаще всего:
+**A week:**  `main` commutations from `{BASE}` to `{HEAD}`. List PR weekdays — `git log --first-parent --merges --format='%h %s' {BASE}..{HEAD}`. Start with the cut-off files that have been changed most often in a week:
 
 ```
 git log --format= --name-only {BASE}..{HEAD} -- {PATHS} | sort | uniq -c | sort -rn | head -40
 ```
 
-Затем — PR, которые добавили больше всего строк. Читай код в `{HEAD}`.
+Then PR, which added the most strings. Read the code in `{HEAD}`.
 
-**Срез {SLICE}:** {PATHS}
+**Slice {SLICE}:** {PATHS}
 
-**Не смотри** визуальную часть — это работа другого исполнителя:
+**Don't look** the visual part is the work of another artist:
 - `OpenGothic/shader`, `OpenGothic/common/graphics`, `OpenGothic/common/ui`;
 - `scripts/content`, `scripts/meshes`, `scripts/hd`;
 - `shorts/`, `site/`, `launcher/app`;
-- в остальном коде — всё, что служит виду: рендер, материалы, текстуры, анимации, камеры и съёмку для оценки вида, вёрстку.
+- in the rest of the code, everything that serves the view: render, materials, textures, animations, cameras and shooting to evaluate the view, layout.
 
-**Что считается долгом.** Только эти виды (`kind`):
-- `duplicate-logic` — одно правило или расчёт в двух местах, которые уже расходятся или разойдутся;
-- `workaround` — обход вместо починки причины, особый случай под один сценарий, NPC или машину;
-- `stale-flag` — флаг, режим или эксперимент, который никто больше не включает, но код его держит;
-- `dead-code` — код, который ничто не вызывает;
-- `layer-breach` — переход границы: сервер в потроха движка, работа с миром не из главного потока, обход протокола;
-- `untested-logic` — новая логика с ветвлениями без теста, при этом соседний код тестами покрыт;
-- `fragile-test` — тест на таймингах или `sleep`, зависящий от порядка, от машины, или пропущенный;
-- `doc-drift` — раздел «Как работает сейчас» говорит не то, что делает код.
+**What counts as a duty.** Only the species (`kind`):
+- `duplicate-logic` — one rule or calculation in two places that are already diverging or going apart;
+- `workaround` — bypass instead of fixing the cause, a special case under one scenario, NPC or machine;
+- `stale-flag` — A flag, mode, or experiment that no one else turns on, but the code holds it;
+- `dead-code` — code that nothing causes;
+- `layer-breach` — border crossing: server in guts of the engine, work with the world not from the main stream, bypassing the protocol;
+- `untested-logic` — new logic with branching without a test, while the neighboring code is covered with tests;
+- `fragile-test` — a timed test or `sleep`, depending on order, on the machine, or missed;
+- `doc-drift` — the "How it works now" section doesn’t say what code does.
 
-**Не долг:** стиль, имена, «можно было бы лучше», вкусовщина. Рамки фичи, записанные в «Ограничениях» её документа, тоже не долг. Осознанное решение, записанное в документе или отчёте вместе с ценой («пользователь принял риск», замер), — тоже не долг, пока цена не выросла. Если выросла, покажи рост числами. Явную ошибку не выдавай за долг: положи её в `bugs`.
+**Not a debt:** names, style, "could have been better". The frame of the feature, written in the "Limits" of her document, is also not a duty. A conscious decision written in a document or report along with a price the ("user took the risk, measured"is not)a debt, either, until the price has risen. If you grow, show the numbers. Don’t make a mistake: put it in the `bugs`.
 
-**Известный долг** — уже заведённые issues: {KNOWN}
+**A known debt** — already established issues: {KNOWN}
 
-Если находка — это одна из них, ставь `"match": "#N"`. Закрытые с причиной `not_planned` не поднимай, если только не стало заметно хуже — тогда так и напиши в `interest`.
+If the find is one of them, put it `"match": "#N"`. Do not raise closed with the cause of `not_planned`, unless it has become noticeably worse - then write in the `interest`.
 
-**Требования к находке:**
-- в `evidence` от 1 до 4 цитат: файл, строки в `{HEAD}`, что в них видно. Без цитаты находку не давай;
-- `interest` — процент, то есть что долг стоит, пока висит: какую работу тормозит, что ломает, как часто на него натыкаются. Опирайся на факты: сколько PR недели трогали это место, сколько копий, какие сбои;
-- `fix` — как погасить и когда считать готовым;
-- `severity` — только `high` или `medium`, мелочь не давай;
-- не больше 8 находок, самые дорогие первыми. Лучше 3 верных, чем 8 спорных.
+**Requirements for finding:**
+-  `evidence` from 1 to 4 citations: file, strings in `{HEAD}`, what they see. Don't give me a quote;
+- `interest` — interest, that is, that the debt is still hanging: what work slows down, what breaks, how often it comes across. Rely on the facts: how many PR weeks touched this place, how many copies, what failures;
+- `fix` — how to Repay and When to Consider Ready;
+- `severity` —  `high` or `medium`, don't give a change;
+- no more 8 finds, the most expensive first.  3 is better than 8 is more accurate.
 
-**Ответ** — только один блок ```json со следующей схемой:
+**Answer** — single block ```json next-chart:
 
 ```json
 {
@@ -78,26 +78,26 @@ git log --format= --name-only {BASE}..{HEAD} -- {PATHS} | sort | uniq -c | sort 
 }
 ```
 
-Поля:
-- `path` — главное место находки, путь от корня;
-- `symbol` — одна функция, класс или метод (главный, если мест несколько); для `doc-drift` — заголовок раздела;
-- `size`: `S` — до часа, `M` — до дня, `L` — больше;
-- `prs` — номера PR недели, которые добавили или трогали это место (номер есть в сообщении слияния);
-- `annotations` в аудите недели всегда пуст: он только для разбора ниже;
-- `notes` — свободные заметки о проверке; `ingest` их не читает.
+Fields:
+- `path` — main site of the find, the way from the root;
+- `symbol` — one function, class or method (main if there are several places); for `doc-drift` - section title;
+- `size`: `S` —  `M` to the day, `L` to the hour, more;
+- `prs` —  PR numbers of the week that added or touched this place (number is in the merger message);
+- `annotations` the audit week is always empty: it is only for analysis below;
+- `notes` — free-letter; `ingest` they don't read.
 
 ---
 
-## Разбор автоматических issues
+## Disassembly of automatics issues
 
-Тот же ответ, но `findings` пуст, а в `annotations` — запись на каждый issue из списка {KNOWN}:
+The answer is the same, but `findings` is empty, and `annotations` is an entry for every issue from the list {KNOWN}:
 
 ```json
 {"issue": 793, "interest": "…", "fix": "…", "size": "L"}
 ```
 
-Прочитай код или документ, на который указывает issue. Затем:
-- в `interest` напиши, почему именно это место дорого: что в нём лежит, кто его правит и что из-за его вида ломается или тормозит;
-- в `fix` — конкретный план: на какие части делить или что выносить, в каком порядке, как проверить, что поведение не изменилось, и когда считать готовым.
+Read the code or document that is pointed to issue. Then:
+- in `interest`, write why this place is expensive: what lies in it, who rules it and what because of its appearance breaks or slows down;
+-  `fix`: Specific plan: what parts to divide or carry, in what order, how to check that behavior has not changed, and when to consider ready.
 
-Ничего не правь.
+Don't rule anything.

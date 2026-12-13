@@ -1,100 +1,101 @@
-# Стриминг мира и бесшовный мир
+# World streaming and seamless traversal
 
-Статус: шаг 1 (стриминг одного `NEWWORLD` по кускам 64 м) начат 2026-10-30. [Пункт 3, #581](https://github.com/kaifaty/GothicAI/pull/581) влит в `main` (`d98dae1b1`): GPU-порог Mac и память приняты; оба контракта, e2e `load_rewind`/`check_walk` на Ryzen и сборка Mac прошли, footprint справочный. Физика и логика загружены целиком; статичные меши и обычные декали vob’ов стримятся по резидентности (5д); мировые предметы подключены к тому же механизму (5е). Производительность и вид 7а в [PR #606](https://github.com/kaifaty/GothicAI/pull/606) приняты Claude: численный порог run не пройден на шуме, fly проходит, вид OFF/ON одинаковый. 7а на Хоринисе почти ничего не экономит: востребовано около 303 МиБ при бюджете 256 МиБ. 7б-2 реализован в [PR #614](https://github.com/kaifaty/GothicAI/pull/614). В ревью раунда 1 Claude принял прежние +0,1134 с загрузки как шум; Full сужен до кольца 2, гистерезис — до кольца 3, Near на Tail — радиус 1. NPC и предметы в мире получают уровень по позиции владельца. В раунде 2 Claude принял память **164,02 МиБ**, загрузку, Near на Tail **0**, контракты, e2e и вид четырёх пар OFF/ON. Рост p99 **+3,86/+4,32 мс** не принят; полные bindless-пересборки при подмене payload заменены обновлением отдельных слотов. Две серии завершены: p99 run/fly +3,44/+2,86 мс и +3,29/+8,35 мс; цель OFF+1 мс не пройдена, данные и профиль переданы Claude для решения. В раунде 3 реализованы понижения по давлению к цели 192 МиБ и отдельная очередь upload Metal; Mac-сборка, три контракта и e2e пройдены. По обновлённому плану зонд main/ветка 3+3 и серия 0,1,0,1,0,1 выполнены на Ryzen/Vulkan: 164,332 МиБ, загрузка +0,029 с, p99 run −0,140 мс / fly +0,102 мс; Near на Tail 0. Malloc +8,280 МиБ превышает цель +8 МиБ на 0,280 МиБ. Ryzen-часть принята Claude. Metal 0,1,0,1 и повтор каждой пары завершены без падений: p99 run −0,884 мс / fly +0,785 мс, Near на Tail 0; все попытки отмечены load average >12; Metal-серия и malloc +8,280 МиБ приняты Claude. Основа 7б-1 влита в [#610](https://github.com/kaifaty/GothicAI/pull/610), обе стороны объединены с `main`. Проверки объединённого 7а до этой ветки — `gothic-material-texture-test` на Ryzen, Mac-сборка, e2e `check_walk` и `load_rewind` с обоими streaming-флагами = 1. Замеры, решения и схема — в [исследовании](../reports/engine/2026-10-seamless-world/README.md). [План и журнал](#план-и-журнал).
+Status: step 1 (streaming one `NEWWORLD` over pieces 64 m) started 2026-10-30. [Item 3, #581](https://github.com/kaifaty/GothicAI/pull/581) pour `main` (`d98dae1b1`): GPU-threshold Mac memory accepted; both e2e `load_rewind`/`check_walk` Ryzen and Mac builds have passed footprint reference. Physics and logic are loaded up entirely; static and the usual decals vobThey are streamed by residency (5ed); the world's objects are connected to the same mechanism (5her). Productivity and kind 7? [PR #606](https://github.com/kaifaty/GothicAI/pull/606) accepted Claude:  run is not passed on noise, fly passes, the OFF/ON is the same. 7a on Khorinis almost nothing saves: demand for about 303 MIB with a budget 256 MiB. 7b-2 implemented [PR #614](https://github.com/kaifaty/GothicAI/pull/614).  1 Claude took the previous +0,1134 from download as noise; Full narrowed to the ring 2, hysteresis to the ring 3, Near to Tail - radius 1. NPC and items in the world are leveled by the owner's position. In the 2 Claude received **164,02 MiB** memory, boot, and Near on Tail **0**, contracts, e2e and four pairs OFF/ON.  p99 **+3,86/+4,32 ms** growth not accepted; full bindless reassemblies when payload is replaced by an update of individual slots. Two series completed p99 run/fly +3,44/+2,86 ms and +3,29/+8,35 ms;  OFF+1 ms target not passed, data and profile transmitted to Claude for solution. In the 3 round, reductions in pressure to the 192 MIB target and a separate queue were implemented upload Metal; Mac-build, three contracts and e2e completed. Updated probe plan mainbranch 3+3 series 0,1,0,1,0,1 completed Ryzen/Vulkan: 164,332 MB, download +0,029 C p99 run −0,140 ms/ fly +0,102 ms; Near on Tail 0. Malloc +8,280 MiB exceeds +8 MB target at 0,280 MiB. Ryzen-part-accepted Claude. Metal 0,1,0,1 and each pair is completed without falling p99 run −0,884 ms / fly +0,785 ms Near on Tail 0; all attempts marked load average >12; Metal-series and malloc +8,280 MIB accepted Claude. Basis 7b-1 plug-in [#610](https://github.com/kaifaty/GothicAI/pull/610)Both parties are united with `main`. Checks of the combined 7 to this branch - `gothic-material-texture-test` on Ryzen, Mac build, e2e `check_walk` and `load_rewind` with both streaming flags = 1. Measurements, decisions and diagrams - in [study](../reports/engine/2026-10-seamless-world/README.md). [Plan and log](#plan-and-log).
 
-## Как работает сейчас
+## How it works now
 
-- **Мир и ландшафт:** логика, исходный мир и физика загружаются целиком; смена мира пока требует экрана загрузки. `common/worldchunks.*`, `common/world/chunkresidency.*`, `worldbase.cpp`, `worldchunksruntime.cpp` и `WorldView` делят GPU-ландшафт на куски 64 м: Near вокруг героя/камеры публикуется синхронно, Far — в фоне, Outside возвращает диапазоны после fence. Очередь получает до 2 мс за кадр, публикует до одного Far; кольца Near 2/3, Far до `zFar` с гистерезисом 64 м. `OPENGOTHIC_STREAMING=0` выключает менеджер и возвращает цельный путь; встроенный `-benchmark` использует цельный ландшафт. С `-rt 1` куски входят в сцену лучей своими BLAS при публикации и уходят при выгрузке. Проверки — `gothic-worldbase-contract`, `gothic-mesh-gltf-test`, `check_walk`, `load_rewind`, `streaming-flythrough`; `toggle chunks` и `streaming wait` показывают состояние и ждут готовности. [Контракты резидентности и ограничения](world-streaming-residency.md).
-- **Запечённые куски:** кусок, входящий в кольцо, `ChunkMeshSource::read` строит без cgltf из его `.wcb` рядом с GLB и индекса набора `chunks.wci`, если при загрузке мира индекс совпал с миром (тот же `.ZEN`, клетки и итоги `readWorldChunks`), а `.wcb` — с записью индекса (`common/worldchunkcookedsource.*`); иначе кусок читается из GLB с тем же результатом, а негодный индекс или `.wcb` пишет одну строку `[world-chunks]` в журнал. В наборе с правками один GLB другой длины, чем в индексе, отклоняет весь индекс: правка куска может перенумеровать копии соседей. Рядом с индексом запекание пишет готовый набор ткани мира `cloth.wcl`: по нему `WorldCloth::extract` вынимает полотнища из кусков без поиска островов по склеенному мешу, а статическая коллизия берёт вход из записей кусков ([физика](physics.md#как-работает-сейчас)); одна папка запекается за раз, под блокировкой папки индекса. Запекание удаляет индекс до первой записи куска или набора ткани и пишет его последним, поэтому прерванное запекание оставляет набор без индекса; старый индекс, положенный вручную рядом с более новыми кусками, — вне договора, его находит `content-convert verify-cooked-world` (сверяет SHA-256 GLB из куска с записью индекса). `OPENGOTHIC_WCB=0` выключает этот путь; игра и импорт запечённых файлов не пишут, база при импорте не запекается — запечённые наборы дают пока `content-convert cook-world`, `stress-base` и `world_edit.py`. Проверка — `gothic-wcb-source-contract`, число чтений по путям — строка `[world-chunks]` бенча `streaming-flythrough`.
-- **Иерархию кластеров Д6** `cook-world` записывает в `.wcb` v4. Альфа-тест и двусторонние карточки сохраняются на L0, ошибка учитывает исчезающие складки. При публикации в Near/Far движок загружает мешлеты уровней куска и отдельный буфер сфер и ошибок переходов. `visibility_pass.comp` выбирает срез по вертикальной проекции главной камеры и уточняет переходы, чьи сферы пересекают дальнюю плоскость в пределах точности глубины. HiZ, каскады и VSM используют тот же срез, в том числе на Mac без mesh-шейдеров. Лучи, коллизия, навигация и ткань работают на уровне 0. `.wcb` v2/v3 и GLB сохраняют обычный путь. `[INTERNAL] clusterLod` по умолчанию 1, `OPENGOTHIC_CLUSTER_LOD=0|1|levels` имеет приоритет. При 0 читается базовая геометрия, `levels` окрашивает выбранные кластеры по уровню. `OPENGOTHIC_CLUSTER_LOD_PX` задаёт допустимую ошибку, по умолчанию 1 px. Срез проверяют `gothic-wcb-contract` и облёт `cluster-lod`. [Устройство и замеры](../reports/engine/2026-11-18-cluster-lod/README.md#задача-3-что-построено)
-- **Старт по каталогу** ([задача 8 Д3](landscape-plan.md#д3-по-задачам), `common/worldchunkcatalogue.*`): со стримингом и запечённым набором загрузка мира не читает и не склеивает GLB и не строит целый меш. Таблица кусков (клетки, границы и число треугольников после ткани), таблица материалов, порядок материалов для первой подгрузки, границы ландшафта, полотнища и исходный меш ткани берутся из индекса и набора ткани `cloth.wcl` версии 2; геометрия куска читается, только когда его просит кольцо (`ChunkMeshSource::readLandscape`: треугольники куска в порядке склеенного меша по рангам индекса, без треугольников ткани). Старт берётся, если индекс на месте и назвал мир и клетки `world.json`, длина каждого GLB совпала с индексом, каждый `.wcb` лежит рядом, а набор ткани назвал тот же индекс, правила и алгоритм; иначе — склейка, как раньше, с тем же результатом и одной строкой `[world-catalogue] … not used`. При отказе `.wcb` кольцо и построитель коллизии восстанавливают один кусок в памяти из GLB, совпадающего с индексом по длине и SHA-256. Порядок первого использования при запекании даёт локальные номера, исключения `chunks.wci` возвращают ID набора, а набор ткани исключает прежние треугольники. Если GLB изменился и восстановление по индексу невозможно, действует прежняя склейка со строкой `[world-catalogue] … for a fallback`. Если набор ткани не подходит к склейке, на ней ищутся острова как при старте без набора. Неудачная склейка запоминается и не повторяется. Без стриминга (`OPENGOTHIC_STREAMING=0`) и во встроенном бенчмарке мир по-прежнему склеивается (задача 9). Выключатели — `OPENGOTHIC_WORLD_CATALOGUE=0` (только старт) и `OPENGOTHIC_WCB=0` (весь запечённый путь). Метка зонда `mesh_chunks_read` пишет `start=catalogue|stitched`, `landscape_pack` — время чтения кусков начального кольца (`read_ms`). Проверка — `gothic-world-catalogue-contract` и случай старта по каталогу в `gothic-mesh-gltf-test`.
-- **Визуалы, звуки и загрузки:** `WorldView::VobStreaming` создаёт статику, обычные декали, mesh-view мировых предметов и mobsi по тем же кускам Near/Far/Outside; логические объекты остаются. Звуки vob’ов грузятся при приближении слушателя, начальные private-буферы и текстуры Metal загружаются асинхронно. Выключатели — `OPENGOTHIC_VOB_STREAMING=0` (общий для статики, предметов и mobsi), `OPENGOTHIC_LAZY_VOB_SOUNDS=0`, `OPENGOTHIC_METAL_SYNC_UPLOAD=1` (ожидание всех начальных копий) и `OPENGOTHIC_METAL_SYNC_TEXTURE_UPLOAD=1` (только текстур); общий — `OPENGOTHIC_STREAMING=0`. Проверки и метрики каждого потребителя, исключения для интерактивных объектов и пределы готовности — в [подробностях vob’ов](world-streaming-vobs.md).
-- **Текстуры:** `Resources`, `DrawBuckets` и `ChunkResidency` сохраняют identity текстур, учитывают спрос визуалов и кусков, вытесняют невостребованные payload по LRU и держат уровень мипа: ландшафт, статика, NPC, предметы и интерактивные объекты — по размеру на экране (`texture_screen_mips`), мир грузится на самом грубом уровне, скачок вида догружает недобор синхронно; остальные пространственные владельцы — Full в кольце 2 (удержание до 3 и 5 с) и Tail без двух старших мипов дальше; цель — от бюджета видеопамяти, LRU-бюджет — по цели; сверх цели — ступени огрубления; до четырёх загрузок в полёте, готовые публикуются в том же кадре, уровень владельца берётся с упреждением по скорости вида (`texture_lookahead`). `[GAME] texture_target_mb`, `texture_budget_mb`, `texture_far_skip_mips`, `texture_screen_mips` переопределяются `OPENGOTHIC_TEXTURE_TARGET_MB`, `OPENGOTHIC_TEXTURE_BUDGET_MB`, `OPENGOTHIC_TEXTURE_FAR_SKIP_MIPS`, `OPENGOTHIC_TEXTURE_SCREEN_MIPS`; `OPENGOTHIC_TEXTURE_STREAMING=0` выключает резидентность, `OPENGOTHIC_TEXTURE_MIPS=0` — уровни мипов, `texture_far_skip_mips=0` — хвосты. Старые payload освобождаются после fence; смена bindless-слотов не требует полной пересборки, RT сохраняет её. Ограничения DDS, demand, метрики live/retired/пика, профилирование и проверки — в [подробностях текстур](world-streaming-textures.md).
-- **Производные кэши:** в `<OPENGOTHIC_BASE_CACHE>/derived/` лежат цельная коллизия Jolt с данными её запросов (при попадании вход коллизии не строится), высоты путей, перепись предметов, пайплайны и перевод SPIR-V → MSL. Профиль пола для графового движения NPC берёт X/Z из отрезка пути и сохраняет высоту и нормаль попадания луча. Это даёт одинаковые опорные точки при первом расчёте и после загрузки. Модули — `wayheights.*`, `dynamicworld_items.cpp`, `game/main.cpp`, Tempest (`mtshadercache.*` и кэши устройств); форматы базы и сохранений прежние, промах возвращает вычисление. Выключатели чтения/записи — `OPENGOTHIC_COLLISION_CACHE=0`, `OPENGOTHIC_WAYHEIGHT_CACHE=0`, `OPENGOTHIC_PLACED_CENSUS_CACHE=0`, `OPENGOTHIC_PIPELINE_CACHE=0`, `OPENGOTHIC_MSL_CACHE=0`; сверки — `OPENGOTHIC_PLACED_CENSUS_CHECK=1`, `OPENGOTHIC_MSL_CACHE_CHECK=1`. Контракт `gothic-wayheights-contract` (коллизия — `--collision`), `check_walk` и `load_rewind` проверяют кэши мира; зонд сравнивает off/cold/warm. Физика цельная; ключи, повреждения, запись и ограничения — в [подробностях кэшей](world-streaming-base.md).
-- **NPC:** `common/world/npcsimtier.*` назначает Full в Near и Simplified снаружи; `npclogicalstate.*` ведёт логическое тело и часы, Simplified выполняет routine-движение/повороты по `WayPath` со скоростью Sequence и профилем высот. Бой и остальные body-действия сохраняют native исполнитель; неподдерживаемый пол/отрезок завершает действие нативно. `OPENGOTHIC_NPC_SIM_TIER=full`, `OPENGOTHIC_NPC_SIMPLE_MOVE=0` и `OPENGOTHIC_STREAMING=0` возвращают соответствующий прежний путь; `OPENGOTHIC_NPC_LOGIC_AUDIT=1` включает теневой аудит. `common/world/animationlod.*` ставит устоявшиеся позы вне кадра за 60 м на паузу, для остальных невидимых NPC включает обычную частоту раз в 4 кадра и догоняет позу перед чтением костей, видимостью и сохранением; `OPENGOTHIC_ANIM_LOD=0` или `OPENGOTHIC_ANIM_LOD_RATE=1` выключает пропуски. Проверки — `npc-day-parity`, `npc-tier-transitions`, журналы `npcday` и допуски 6в. Графовое движение принято как измеренное приближение; смешанные tier в native бою остаются пункту 6е. Подходящий Simplified NPC получает `Npc::tick` раз в 33 мс мира с накопленным временем (`common/world/npcsimtick.*`, `OPENGOTHIC_NPC_SIM_TICK_MS=0` — каждый кадр). На старте нового мира NPC проверяют пол один раз, в финальной расстановке (`game/gamescript_startupfloor.*`, `OPENGOTHIC_STARTUP_FLOOR_DEFER=0` — прежняя двойная проверка). Исключения, счётчики, сохранения и ссылки на матрицу — в [подробностях NPC](world-streaming-npc.md).
-- **Измерения и приёмка:** `OPENGOTHIC_LOADPROBE=1` включает `common/loadprobe.h`, `scripts/loadprobe.sh` и `loadprobe_summary.py` для стадий загрузки, тёплых точек, CPU/GPU и владельцев памяти; кадровый профиль — `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON` вместе с `OPENGOTHIC_FRAME_PROFILE`. Без флагов зонд/профиль выключены. `streaming-flythrough` измеряет маршрут в двух темпах; `streaming-shots` готовит пары для Claude. Footprint справочный; приёмка памяти различает GPU и живые malloc-выделения. Команды, исходная линия и все численные результаты/решения — в [подробностях измерений](world-streaming-measurements.md).
+- **Peace and landscape:** logic, the Original World and Physics are loaded; changing the world requires a loading screen. `common/worldchunks.*`, `common/world/chunkresidency.*`, `worldbase.cpp`, `worldchunksruntime.cpp` and `WorldView` divides the GPU landscape into chunks of 64 m: Near around the hero/camera is published synchronously Far – in the background, Outside returns ranges after fence. The queue gets to 2 ms per frame, publishes up to one Far;  Near 2/3, Far to `zFar` rings with 64 m hysteresis. `OPENGOTHIC_STREAMING=0` turns off the manager and returns the whole path; integrated `-benchmark` uses a solid landscape. With `-rt 1`, pieces enter the ray scene with their BLAS at publication and leave when unloaded. Checks — `gothic-worldbase-contract`, `gothic-mesh-gltf-test`, `check_walk`, `load_rewind`, `streaming-flythrough`; `toggle chunks`  `streaming wait` shows state and waiting for readiness. [Residence contracts and restrictions](world-streaming-residency.md).
+- **Baked chunks:** the piece that enters the ring, `ChunkMeshSource::read` builds without cgltf from its `.wcb` next to GLB and the `chunks.wci`, if the index coincided with the world when loading the world (the same `.ZEN`, cells and results of `readWorldChunks`), and `.wcb` with the index record (`common/worldchunkcookedsource.*`); otherwise, the piece is read from GLB with the same result, and the bad index or `.wcb` writes one line of `[world-chunks]` in the journal. In a edited set, one GLB of a different length than the index rejects the entire index: editing a piece can renumber copies of neighbors. Next to the index, baking writes a ready-made set of fabric of the world `cloth.wcl`: according to it, `WorldCloth::extract` removes cloths from pieces without searching for islands by glued bag, and static collision takes the entrance from the records of pieces ([physics](physics.md#how-it-works-now)); one folder is baked at a time, under the index folder lock. Baking removes the index before the first record of a piece or set of fabric and writes it last, so interrupted baking leaves the set without an index; old index, hand-laid next to newer pieces, out of contract, it is found by `content-convert verify-cooked-world` (compares SHA-256 GLB from a piece with an index record). `OPENGOTHIC_WCB=0` shut off; game and import baked files do not write, the base is not baked when imported - baked sets give `content-convert cook-world`, `stress-base` and `world_edit.py`. Checking – `gothic-wcb-source-contract`, number of track readings – `[world-chunks]` bench string `streaming-flythrough`.
+- **Hierarchy of clusters D6** `cook-world` writes in `.wcb` v6 with texture input and contacts between pieces (contradicts `verify-cooked-world`). Bilateral edges, non-manifold joints, alpha test and cards protected; error accounts for folds. `cluster_lod_cut.comp` once a frame selects a cut by `|projection[1][1]|` (in degenerate form - L0) in a common buffer for GBuffer, HiZ, cascades and VSM; the distances are being clarified. Rays, collision, navigation and fabric - on L0. `.wcb` v2–v5  GLB is the normal way. `[INTERNAL] clusterLod` (1), `OPENGOTHIC_CLUSTER_LOD=0|1|levels`, `OPENGOTHIC_CLUSTER_LOD_PX` (1 px). Verification - `gothic-wcb-contract` and `cluster-lod`. [Design](../reports/engine/2026-11-18-cluster-lod/README.md#3-task-what-is-built)
+- **Catalogue start** ([ 8 D3](landscape-plan.md#d3-task-wise), `common/worldchunkcatalogue.*`): with streaming and baked set, downloading the world doesn't read or glue GLB or build a whole mess. Table of pieces (cells, boundaries and number of triangles after the fabric), table of materials, order of materials for the first loading, boundaries of the landscape, cloth and the original fabric mix are taken from the index and set of the `cloth.wcl` version of the fabric 2; the geometry of a piece is read only when asked by the ring (`ChunkMeshSource::readLandscape`: triangles of the piece in the order of the glued mix by index ranks, without triangles of fabric). The start is taken if the index is in place and called the world and cells `world.json`, the length of each GLB coincided with the index, each `.wcb` lies next to each other, and the set of tissue called the same index, rules and algorithm; or, as before, with the same result and one line `[world-catalogue] … not used`. When `.wcb` fails, the ring and the collision builder recover one piece of memory from GLB, which coincides with the index in length and length SHA-256. The order of first use in baking gives local numbers, the exceptions to `chunks.wci` return the ID set, and the set of fabric excludes the previous triangles. If GLB has changed and the index recovery is not possible, the previous gluing with the string is valid `[world-catalogue] … for a fallback`. If a set of fabric does not fit into the gluing, it is looking for islands as at the start without a set. Failed gluing is remembered and not repeated. Without streaming (`OPENGOTHIC_STREAMING=0`) and in the built-in benchmark, the world still sticks together (task 9). The switches are `OPENGOTHIC_WORLD_CATALOGUE=0` (start only) and `OPENGOTHIC_WCB=0` (all baked path).  `mesh_chunks_read` tag writes `start=catalogue|stitched`, `landscape_pack` - reading time of pieces of the initial ring (`read_ms`). Checking – `gothic-world-catalogue-contract` and the case of starting from the catalog in `gothic-mesh-gltf-test`.
+- **Visuals, sounds and downloads:** `WorldView::VobStreaming` it creates statics, ordinary decals, mesh-view of world objects and mobsi in the same chunks Near/Far/Outside; logical objects remain.  vob sounds load as the listener approaches, initial private buffers and Metal textures load asynchronously. The switches are `OPENGOTHIC_VOB_STREAMING=0` (common for statics, objects and mobsi), `OPENGOTHIC_LAZY_VOB_SOUNDS=0`, `OPENGOTHIC_METAL_SYNC_UPLOAD=1` (waiting for all initial copies) and `OPENGOTHIC_METAL_SYNC_TEXTURE_UPLOAD=1` (texture only); general — `OPENGOTHIC_STREAMING=0`. Checks and metrics of each consumer, exceptions for interactive objects and readiness limits [details of vob's](world-streaming-vobs.md).
+- **Tact of interactive objects:** `WorldObjects` bypasses `interactiveObj` each frame and calls `Interactive::tick` – the mobsi state machine (input/output animations, users, rewind, cyclic effects). The object without a user, in the state of −1, with the outgoing animation (`waitAnim`) and only idle animation visual parks and skips bypass; the visual passage of `updateAnimationTail` still draws it, and the change of posture synchronizes the physics and parking lot. All mutators wake up the object: attach/detach, key `setMobState`, `resetPositionToTA`, `setState`/`setAnim`, `moveEvent` and the Event of Sound; parking flag is atomic, the event may come from an animation worker.  `interactive_parked` counter - missed per frame. `OPENGOTHIC_INTERACTIVE_LOD=0` returns the round-trip. Checks - e2e `chests`, daily `npc-day-parity`; [CPU-optimization](../reports/engine/2026-11-25-cpu-optimisations/README.md).
+- **Textures:** `Resources`, `DrawBuckets`  `ChunkResidency` retains identity textures, takes into account the demand of visuals and pieces, displaces unclaimed payload over LRU and keeps the level of the mip: landscape, statics NPC, objects and interactive objects – in size on the screen (`texture_screen_mips`), the world loads at the grossest level, the jump of the view loads the gap synchronously; other spatial owners - Full in the ring 2 (holding to 3 and 5 s) and Tail without two senior mips further; target from the budget of video memory, LRU budget - by goal; beyond the target - the coarseness; up to four downloads in flight, ready-made are published in the same frame, the owner level is taken with preemption on the speed of the view (`texture_lookahead`). `[GAME] texture_target_mb`, `texture_budget_mb`, `texture_far_skip_mips`, `texture_screen_mips` redefine `OPENGOTHIC_TEXTURE_TARGET_MB`, `OPENGOTHIC_TEXTURE_BUDGET_MB`, `OPENGOTHIC_TEXTURE_FAR_SKIP_MIPS`, `OPENGOTHIC_TEXTURE_SCREEN_MIPS`; `OPENGOTHIC_TEXTURE_STREAMING=0` turns off residency, `OPENGOTHIC_TEXTURE_MIPS=0` – Mip levels, `texture_far_skip_mips=0` – tails. Old ones payload release after fence;  bindless slots do not require a complete reassembly, RT keeps it.  DDS, demand, live/retired/peak metrics, profiling and verification [texture-details](world-streaming-textures.md).
+- **Derivative caches:**  `<OPENGOTHIC_BASE_CACHE>/derived/` contains a complete collision of Jolt with the data of its requests (when hit, the collision input is not built), path heights, census of objects, piplins and translation SPIR-V → MSL. The floor profile for NPC graph motion takes X/Z from the track and maintains the height and normal beam hit. This gives the same reference points at the first calculation and after loading. Modules – `wayheights.*`, `dynamicworld_items.cpp`, `game/main.cpp`, Tempest (`mtshadercache.*` and device caches); formats of base and saves are the same, miss returns calculation. Read/write switches — `OPENGOTHIC_COLLISION_CACHE=0`, `OPENGOTHIC_WAYHEIGHT_CACHE=0`, `OPENGOTHIC_PLACED_CENSUS_CACHE=0`, `OPENGOTHIC_PIPELINE_CACHE=0`, `OPENGOTHIC_MSL_CACHE=0`; reconciliation — `OPENGOTHIC_PLACED_CENSUS_CHECK=1`, `OPENGOTHIC_MSL_CACHE_CHECK=1`.  `gothic-wayheights-contract` Contract (Collision – `--collision`), `check_walk` and `load_rewind` Check the World Caches; probe off/cold/warm. Physics is solid; keys, damages, recording and restrictions in [caches](world-streaming-base.md).
+- **NPC:** `common/world/npcsimtier.*`  Full is assigned to Near and Simplified outside; `npclogicalstate.*` leads the logical body and clock, Simplified performs routine movement / rotations on `WayPath` with Sequence speed and altitude profile. Combat and other body activities keep native performer alive; unsupported sex/segment ends the action natively. `OPENGOTHIC_NPC_SIM_TIER=full`, `OPENGOTHIC_NPC_SIMPLE_MOVE=0`  `OPENGOTHIC_STREAMING=0` returns the corresponding path; `OPENGOTHIC_NPC_LOGIC_AUDIT=1` includes shadow audit. `common/world/animationlod.*` puts the established postures outside the frame for 60 m on pause, for the rest of the invisible NPC includes the usual frequency once in the 4 frame and catches up with the posture before reading bones, visibility and preservation; `OPENGOTHIC_ANIM_LOD=0` or `OPENGOTHIC_ANIM_LOD_RATE=1` turns off the omissions.  `npc-day-parity`, `npc-tier-transitions`, `npcday` logs and 6 tolerances. Graphic motion is taken as a measured approximation;  tier mixed in native battle remains 6. Suitable Simplified NPC gets `Npc::tick` times in 33 ms of the world time with accumulated time (`common/world/npcsimtick.*`, `OPENGOTHIC_NPC_SIM_TICK_MS=0` - each frame). At the start of the new world, NPC checks the floor once, in the final arrangement (`game/gamescript_startupfloor.*`, `OPENGOTHIC_STARTUP_FLOOR_DEFER=0` - the former double check). Exceptions, counters, saves and references to the matrix [detail NPC](world-streaming-npc.md).
+- **Measurement and acceptance:** `OPENGOTHIC_LOADPROBE=1` includes `common/loadprobe.h`, `scripts/loadprobe.sh` and `loadprobe_summary.py` for boot stages, warm points, CPU/GPU and memory owners; the profile of the staff – `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON` together with `OPENGOTHIC_FRAME_PROFILE`. Without flags, probe/profile is off. `streaming-flythrough` double-track; `streaming-shots` pair up Claude. Footprint reference; memory Acceptance distinguishes between GPU and live malloc allocations. Commands, baseline and all numerical results/solutions [detailing](world-streaming-measurements.md).
 
-Ссылки на замеры из неизменённого журнала:
+References to measurements from an unchanged journal:
 
-- <a id="базовая-линия-до-стриминга"></a>[Базовая линия до стриминга](world-streaming-measurements.md#базовая-линия-до-стриминга).
-- <a id="замеры-пункта-3--ландшафт-на-gpu-по-кускам"></a>[Замеры пункта 3 — ландшафт на GPU по кускам](world-streaming-measurements.md#замеры-пункта-3--ландшафт-на-gpu-по-кускам).
-- <a id="ревью-581--gpu-и-память-на-mac"></a>[Ревью #581 — GPU и память на Mac](world-streaming-measurements.md#ревью-581--gpu-и-память-на-mac).
-- <a id="повторная-gpu-проверка-и-тёплая-точка-памяти"></a>[Повторная GPU-проверка и тёплая точка памяти](world-streaming-measurements.md#повторная-gpu-проверка-и-тёплая-точка-памяти).
-- <a id="три-тёплых-зонда-каждой-версии-после-gpu-приёмки"></a>[Три тёплых зонда каждой версии после GPU-приёмки](world-streaming-measurements.md#три-тёплых-зонда-каждой-версии-после-gpu-приёмки).
-- <a id="категории-macos-и-проверка-причин-роста-памяти"></a>[Категории macOS и проверка причин роста памяти](world-streaming-measurements.md#категории-macos-и-проверка-причин-роста-памяти).
-- <a id="живые-malloc-выделения-вместо-footprint"></a>[Живые malloc-выделения вместо footprint](world-streaming-measurements.md#живые-malloc-выделения-вместо-footprint).
+- <a id="базовая-линия-до-стриминга"></a>[The baseline before streaming](world-streaming-measurements.md#the-baseline-before-streaming).
+- <a id="замеры-пункта-3--ландшафт-на-gpu-по-кускам"></a>[Measurements of 3 - landscape on GPU by chunks](world-streaming-measurements.md#measurements-of-3---landscape-on-gpu-by-chunks).
+- <a id="ревью-581--gpu-и-память-на-mac"></a>[Review #581 — GPU and memory Mac](world-streaming-measurements.md#review-581--gpu-and-memory-mac).
+- <a id="повторная-gpu-проверка-и-тёплая-точка-памяти"></a>[ GPU recheck and warm memory point](world-streaming-measurements.md#gpu-recheck-and-warm-memory-point).
+- <a id="три-тёплых-зонда-каждой-версии-после-gpu-приёмки"></a>[Three warm probes of each version after GPU acceptance](world-streaming-measurements.md#three-warm-probes-of-each-version-after-gpu-acceptance).
+- <a id="категории-macos-и-проверка-причин-роста-памяти"></a>[ macOS Categories and Checking for Causes of Memory Growth](world-streaming-measurements.md#macos-categories-and-checking-for-causes-of-memory-growth).
+- <a id="живые-malloc-выделения-вместо-footprint"></a>[Live malloc allocations instead of footprint](world-streaming-measurements.md#live-malloc-allocations-instead-of-footprint).
 
-## Решения пользователя
+## User decisions
 
-Ответы на вопросы исследования, 2026-10-30. Пользователь принял предложенные варианты.
+Answers to research questions, 2026-10-30. The user accepted the proposed options.
 
-1. **Перевал** сшиваем заново, сохраняя его вид (пользователь подтвердил 2026-10-30: «сшить перевал»). Тёмный проход у ворот, который прячет стык, не делаем.
-2. **Заброшенная шахта** — второй вход в Долину — соединяется настоящим тоннелем (уточнение пользователя 2026-10-30, заменяет прежний ответ «скрытый телепорт»). Её точки входа и выхода расходятся со сдвигом Долины по перевалу на ~250 м по Z, поэтому ходы шахты продлеваются под горами примерно на 250 м до выхода в Долине. Тоннель строится в духе самой шахты: крепь, рельсы, темнота.
-3. **Яркендар** стоит отдельно, не ближе 1,3 км восточнее Хориниса. Портал Аданоса — телепорт без экрана загрузки (пользователь подтвердил 2026-10-30).
-4. **Каждый персонаж — один** (уточнение пользователя 2026-10-30, заменяет прежний ответ «дубль виден только в своём регионе»). Дубли оригинала по мирам и главам (`DIEGOOW`/`DIEGONW`, `GORNOW`/`GORNDJG`/`GORNNW_*`, 37 инстансов `*_NW`) становятся одним человеком, который сам переходит между регионами. Подробно — ниже, в шаге 2.
-5. **Порядок:** сначала стриминг Хориниса, он уже идёт (пользователь подтвердил 2026-10-30). Прототипа «три мира загружены сразу» не делаем.
-6. **Дальние панорамы остаются, но оптимизированными** (уточнение пользователя 2026-10-30, заменяет прежний ответ «туман и 1 км пока, HLOD позже»). Виды с башен, перевала и берега не урезаются ни туманом, ни дальностью ради скорости. Дальний план рисуется дешёвым представлением (HLOD), а не полным мешем и всеми объектами. Поэтому HLOD входит в шаг 1.
-7. **NPC вдали продолжают жить в мире** (уточнение пользователя 2026-10-30, заменяет прежний ответ «перескакивают по распорядку»). Когда игрок не видит, мир становится максимально упрощённым, но логика жизни остаётся той же. NPC не телепортируются в точку распорядка: они идут по сети путей, работают, едят, спят, дерутся и умирают по тем же правилам, только без модели, анимации и физики.
+1. **Passage** we re-stitch it, preserving its appearance (user confirmed 2026-10-30: "Sew the pass"). The dark passage at the gate that hides the joint, do not do.
+2. **Abandoned mine** — second entrance to the Valley - connected by a real tunnel (quote by 2026-10-30 user, replaces the previous "answer hidden teleport"). Its entry and exit points diverge from the valley's shift over the pass by ~250 m to Z, so the mine moves are extended under the mountains by about 250 m until the exit in the valley. The tunnel is built in the spirit of the mine itself: the rod, the rails, the darkness.
+3. **jorkendar** it is located separately, no closer than 1,3 km east of Khorinis. Adanos portal – teleport without loading (screen user confirmed 2026-10-30).
+4. **Every character is one** (2026-10-30 user update replaces the previous "answer double is only visible in its region"). Original duplicates by worlds and chapters (`DIEGOOW`/`DIEGONW`, `GORNOW`/`GORNDJG`/`GORNNW_*`, 37 Instances `*_NW`) becomes one person who crosses regions. Details - below, in step 2.
+5. **Procedure:** first streaming Khorinis, it is already (coming user confirmed 2026-10-30). We do not make the prototype of "three worlds loaded at once".
+6. **The far-flung panoramas remain, but optimized** (2026-10-30 replaces the previous answer "Fog and 1 km until, HLOD later"). Views from towers, passes and shores are not cut by fog or distance for the sake of speed. The far-range plan is drawn by a cheap view (HLOD), not a complete mess and all objects. So HLOD is stepping in 1.
+7. **NPC far away, live in world** (2026-10-30 user clarification replaces the "previous answer jumping over the schedule"). When the player cannot see, the world becomes as simplified as possible, but the logic of life remains the same. NPC they don't teleport to their routines: they walk on a network of paths, work, eat, sleep, fight and die by the same rules, except without modeling, animation and physics.
 
-Ирдорат остаётся отдельным миром, туда плывут на корабле. Разрушаемость в будущем — гибридная: исходный меш, пока по месту не ударили, локальный SDF для воронок, заранее нарезанные постройки. Решения по стримингу не должны закрывать этот путь: кусок 64 м остаётся единицей, которую можно перестроить.
+Irdorat remains a separate world, there they sail on a ship. Degradability in the future – hybrid: the original mesh until the place was hit, local SDF for funnels, pre-cut buildings. Streaming solutions should not close this path: a piece of 64 m remains a unit that can be rebuilt.
 
-## План и журнал
+## Plan and log
 
-### Шаг 1 — стриминг одного `NEWWORLD`
+### Step 1 - streaming one `NEWWORLD`
 
-Правило шага: **логика остаётся в памяти целиком, по кускам стримится только представление.** Сохранения, скрипты и протокол не меняются. Каждый пункт — отдельный PR. По решению пользователя от 2026-10-30 после пункта 3 порядок такой: **7 → 4а → 5 → 6 → 4б → 8**; текстуры подняты перед остальными потребителями памяти.
+Rule of step: **logic remains in the memory as a whole, only the presentation is streamed by pieces.** Save, scripts and protocol do not change. Each item is a separate item PR. According to the decision of the user from 2026-10-30 after the point 3, the order is as follows: **7 → 4a 5 → 6 → 4b → 8**; textures raised in front of other memory consumers.
 
-| # | Пункт | Состояние |
+| # | Item | State |
 |---|---|---|
-| 1 | Высоты точек сети путей в отдельном производном кэше | [#580](https://github.com/kaifaty/GothicAI/pull/580) |
-| 2 | Куски как единица рантайма, менеджер резидентности, отладочный оверлей, стенд облёта (город, гавань, лес: p99 кадра, смены желаемого состояния) | реализовано в [#579](https://github.com/kaifaty/GothicAI/pull/579); основа для потребителей |
-| 3 | Ландшафт на GPU по кускам | [#581](https://github.com/kaifaty/GothicAI/pull/581), влит в `main`: GPU Mac и память приняты; контракты, `load_rewind`/`check_walk` и сборка Mac зелёные |
-| 7 | Текстуры: 7а — identity, спрос по владельцам/кускам, LRU-бюджет и метрики; 7б — мипы по расстоянию; 7в — освобождение при смене мира, если понадобится | 7а реализован, производительность и вид приняты Claude; численный порог run не пройден на шуме, fly проходит; на Хоринисе почти нет экономии до 7б-2; [PR #606](https://github.com/kaifaty/GothicAI/pull/606); 7б-1 влит в #610, 7б-2 — #614, правила уточнены в ревью раунда 1; 7в не начат |
-| 7б-1 | Частичное чтение хвоста DDS и перепись памяти рабочего набора Хориниса | [PR #610](https://github.com/kaifaty/GothicAI/pull/610); используется 7б-2 |
-| 7б-2 | Full рядом, хвост DDS на Far; подмена payload без перестройки бакетов, гистерезис и метрики Near на Tail | [PR #614](https://github.com/kaifaty/GothicAI/pull/614); вид принят Claude; раунд 3 — давление памяти 192 МиБ, async-upload Metal; Ryzen: 164,332 МиБ, p99 −0,140/+0,102 мс, контракты/e2e пройдены; Ryzen принят Claude; Metal 0,1,0,1 с повтором пар принят Claude: p99 −0,884/+0,785 мс, Near на Tail 0; malloc +8,280 МиБ принят |
-| 4а | Кэш цельной коллизии Jolt | [#623](https://github.com/kaifaty/GothicAI/pull/623) |
-| 4б | Тела по кускам после пункта 6; предметы выгруженного куска спят | [#616](https://github.com/kaifaty/GothicAI/pull/616) закрыт: швы, синхронные достройки |
-| 5 | Визуалы vob'ов по кускам | 5а — разбивка зонда, PR #652; 5б — асинхронная загрузка буферов Metal, PR #656; 5в — ленивые звуки vob'ов, PR #659; 5г — асинхронная загрузка текстур Metal, PR #661; 5д — статичные меши и декали по кускам, PR #683; [5е — предметы в мире](#шаг-1-пункт-5е--предметы-в-мире), PR [#698](https://github.com/kaifaty/GothicAI/pull/698), p99 принят по тихому облёту Ryzen; 5ж — отрисовка mobsi, [PR #700](https://github.com/kaifaty/GothicAI/pull/700). **Закрыт**: муверы и PFX остаются на прежнем пути ([итог пункта 5](#шаг-1-итог-пункта-5)) |
-| 6 | Упрощённая симуляция NPC вне ближнего кольца с той же логикой жизни; тело возвращается при загрузке куска без телепорта (подробно ниже) | [6а](#шаг-1-пункт-6а--уровни-симуляции-npc-и-стенд-суток) — уровень, выключатель, счётчики и стенд суток; поведение прежнее, базовая линия побайтно совпадает |
-| 8 | Дальнее кольцо через HLOD: панорамы без полного меша и объектов (подробно ниже) | перешёл в шаг Д6 [плана ландшафта](landscape-plan.md): дальнее кольцо — грубые уровни иерархии кластеров |
+| 1 | Elevations of the track network points in a separate derivative cache | [#580](https://github.com/kaifaty/GothicAI/pull/580) |
+| 2 | Pieces as a unit of rentime, residentity manager, debugging overlay, flyby test bench (city, harbor, forest: p99 frame, change of desired state) | implemented [#579](https://github.com/kaifaty/GothicAI/pull/579); consumer-base |
+| 3 | Landscape on GPU by chunks | [#581](https://github.com/kaifaty/GothicAI/pull/581),  `main`: GPU Mac and memory accepted;  `load_rewind`/`check_walk` contracts and Mac build green |
+| 7 | Textures 7a identityDemand by owners/pieces LRU- Budget and metrics; 7b - distance-by-distance mips; 7c Liberation in the change of the world, if necessary | 7a implemented, performance and view accepted Claude;  run threshold not passed on noise, fly passes; there is almost no savings on the Khorinis until 7b-2; [PR #606](https://github.com/kaifaty/GothicAI/pull/606); 7b-1 pour #610, 7b-2 — #614, rules clarified in round review 1; 7left-handed |
+| 7b-1 | Partial reading of the DDS tail and the Khorinis workset memory census | [PR #610](https://github.com/kaifaty/GothicAI/pull/610); used 7b-2 |
+| 7b-2 | Full near tail DDS on Far; substitution of payload without rearrangement of buckets, hysteresis and Near metrics Tail | [PR #614](https://github.com/kaifaty/GothicAI/pull/614); view Claude;  3 round – memory pressure 192 MiB, async-upload Metal; Ryzen: 164,332 MB, p99 −0,140/+0,102 ms, /e2e contracts passed; Ryzen accepted Claude; Metal 0,1,0,1 with the repetition of the pair adopted Claude: p99 −0,884/+0,785 ms, Near on Tail 0; malloc +8,280 IBL adopted |
+| 4? | Cash single collision Jolt | [#623](https://github.com/kaifaty/GothicAI/pull/623) |
+| 4b | Bodies in pieces after the point 6; objects unloaded piece sleep | [#616](https://github.com/kaifaty/GothicAI/pull/616) closed: seams, synchronous additions |
+| 5 | Visuals of vob's by bits | 5a - breakdown of the probe, PR #652; 5b - asynchronous loading of buffers Metal, PR #656; 5c - lazy vob sounds, PR #659; 5d - asynchronous loading of textures Metal, PR #661; 5d - static mixes and decals in pieces, PR #683; [5e. objects in the world](#step-1paragraph-5e-objects-in-the-world), PR [#698](https://github.com/kaifaty/GothicAI/pull/698), p99 received quietly Ryzen; 5g-drawing mobsi, [PR #700](https://github.com/kaifaty/GothicAI/pull/700). **Closed**: moovers and PFX remain on the same path ([paragraph 5](#step-1-summary-of-paragraph-5)) |
+| 6 | Simplified NPC simulation outside the near ring with the same logic of life; body returns when loading a piece without a teleporter (details below) | [6?](#step-1paragraph-6a---simulation-levels-npc-day-test-bench) — level, switch, counters and test bench of the day; behavior of the former, the baseline coincides by byte |
+| 8 | Far ring via HLOD: panoramas without full mess and objects (detailed below) | I'm going to step D6 [landscape-plan](landscape-plan.md): far ring - rough levels of cluster hierarchy |
 
-Шаг 1 готов, когда:
-- старт Хориниса синхронно грузит только ближнее кольцо;
-- footprint на Mac заметно ниже ~950 МБ;
-- облёт стенда проходит без провалов NPC и без видимого появления объектов вблизи;
-- NPC вне ближнего кольца живут по той же логике: на стенде распорядок, место и состояние NPC через игровые сутки совпадают с полной симуляцией с допуском на путь;
-- регрессия e2e зелёная;
-- старые сохранения грузятся;
-- загрузка на Mac подтверждена замером, цель ≤4 с против ~10 с;
-- панорамы с контрольных точек выглядят как сейчас (пары кадров «сейчас | HLOD» приняты), а треугольников и времени кадра на них заметно меньше.
+Step 1 is ready when:
+- start Khorinis synchronously loads only the near ring;
+- footprint  Mac well below ~950 MB;
+- the flyby of the test bench takes place without NPC failures and without visible appearance of objects near the ground;
+- NPC outside the near ring live according to the same logic: in the test environment the order, place and state of NPC through the game day coincide with a full simulation with admission to the path;
+- regression e2e green;
+- old preservations loaded;
+- loading on Mac confirmed by measurement, target ≤4 versus ~10 s;
+- panoramas from checkpoints look like now (the pairs of frames "now | HLOD" are accepted), and triangles and frame time on them are noticeably less.
 
-Замеры до и после — постоянным зондом и `scripts/loadprobe.sh` (см. «Как работает сейчас»).
+Before and after measurements – permanent probe and `scripts/loadprobe.sh` (see "How it works now").
 
-[Чистая база после 6в](../reports/engine/2026-11-03-streaming-optimisation/baseline.md) — строка 0 исследования. Что ещё даст выигрыш после пункта 6в (анимация всех NPC каждый кадр, загрузка NPC, кэш пайплайнов, материалы ландшафта, всплески публикации, текстуры, HLOD, формат на диске) и как это делают другие движки — [исследование 2026-11-03](../reports/engine/2026-11-03-streaming-optimisation/README.md).
+[Clean base after 6in](../reports/engine/2026-11-03-streaming-optimisation/baseline.md) —  0 line of study. What else will give a win after 6 c (animation of all NPC each frame, download NPC, piplin cache, landscape materials, bursts of publication, textures, HLOD, format on disk) and how other engines do it — [research 2026-11-03](../reports/engine/2026-11-03-streaming-optimisation/README.md).
 
-[Кэш переписи расставленных предметов](../reports/engine/2026-11-03-streaming-optimisation/census-cache.md) — строка 2 исследования, 2026-11-04: на Ryzen стадия `placed_items` 847,9 → 273,3 мс, загрузка NEWWORLD 6,38 → 5,78 с (n=5); сверка с живой переписью 2331/2331 на новом старте и после загрузки сейва. Mac не измерен: окна с LA1 ≤8 не было.
+[Cash of the census of placed items](../reports/engine/2026-11-03-streaming-optimisation/census-cache.md) —  2 study string, 2026-11-04: at Ryzen stage `placed_items` 847,9 → 273,3 ms download NEWWORLD 6,38 → 5,78 s (n=5); converting with the live 2331/2331 census at a new start and after downloading the save. Mac not measured: windows with LA1 ≤8 were not.
 
-[Попадание в кэш переписи без временных тел](../reports/engine/2026-11-03-streaming-optimisation/census-bodies.md) — 2026-11-05: при попадании нет временных тел переписи, оболочки только у допущенных, ID тел Jolt те же. Ryzen: стадия `placed_items` off 861,1 → warm 124,0 мс (прежний warm 273,3), загрузка NEWWORLD 5,25 → 4,68 с (n=5); стенд `placed-items-census` off/warm побайтно, включая отпечаток всех тел. Mac не измерен (LA1 230–695).
+[Getting into the census cache without temporary bodies](../reports/engine/2026-11-03-streaming-optimisation/census-bodies.md) — 2026-11-05: when hit there are no temporary census bodies, shells only admitted, ID bodies Jolt are the same. Ryzen:  `placed_items` off 861,1 → warm 124,0 ms (former warm 273,3), download NEWWORLD 5,25 → 4,68 s (n=5);  `placed-items-census` off/warm test bench by byte, including all body prints. Mac measured (LA1 230–695).
 
-### Пункт 4: закрытая попытка #616 и переход к кэшу
+### Item 4: closed-door attempt #616 and cache
 
-[#616](https://github.com/kaifaty/GothicAI/pull/616), ветка `codex/sw-phys-chunks`, закрыт без слияния. Отдельные тела по кускам прошли **2/12** строк матрицы швов: CV до **8 мм** и **1,3 м/с**, ящик до **85 мм**; `mEnhancedInternalEdgeRemoval` и дубли треугольников у шва не устранили проблему. **335 312 лучей** совпали. Загрузка выросла на **1,16 с**, память — на **49 МиБ**: **201 из 403** кусков достроились синхронно, поскольку полная логика дальних NPC пока запрашивает почти весь остров. Тела по кускам отложены до пункта 6. Пункт 4а снимает стоимость сборки цельной формы (**0,25–0,36 с**) дисковым кэшем; отдельный опыт проверяет швы подформ одного тела и не меняет игру.
+[#616](https://github.com/kaifaty/GothicAI/pull/616),  `codex/sw-phys-chunks` branch, closed without merger. Individual bodies in pieces passed **2/12** lines of the matrix of seams: CV to **8 mm** and **1,3 m/s**, box to **85 mm**; `mEnhancedInternalEdgeRemoval` and the doubles of the triangles at the seam did not eliminate the problem. **335 312 rays** match. Download increased on **1,16 with**, memory – on **49 MiB**: **201 from 403** pieces were completed synchronously, since the full logic of long-distance NPC so far requests almost the entire island. Bodies in pieces are laid to a point 6. Item 4a removes the cost of assembly of the whole shape (**0,25–0,36 with**) disk cache; A single experience checks the sutures of one body's subforms and does not change the game.
 
-### Пункт 4а: контракт восстановления
+### Item 4a. contract of reinstatement
 
-Mac: сборка `scripts/build-engine.sh` и трёх контрактных целей прошла, exit **0**. `gothic-wayheights-contract --collision` выполнил три реальные загрузки NEWWORLD: выключено → холодный кэш → попадание. На каждом проходе **356 284 луча**: **41 944** на сетке 16 м (ландшафт и вода), **314 340** вдоль границ 64 м с шагом 1 м и смещениями −1/0/+1 мм; оба наклона сохранены из #616. При сравнении холодного и тёплого прохода с выключенным кэшем **279 769 попаданий**, максимальное отличие точки **0 см**, нормаль/материал/сектор совпали точно. Шесть маршрутов CV (рынок, гавань, лес, 180/400 см/с) — **1080/1080 кадров** с побитно одинаковыми состояниями. Геометрия навигации (**2 754 318** твёрдых и **10 530** водных треугольников), порядок и ключ **8866226829582751047** идентичны; `NavMesh::buildOrLoad` выбирает тот же сериализованный navmesh. Повторный полный Recast bake не выполнялся: проверены точные входы и ключ. Малый контракт подтвердил восстановление обеих форм, пересборку при чужом ключе, изменении файла контента, флага/версии bake, повреждении заголовка/payload, а также отсутствие чтения/создания/перезаписи при `=0`. При попадании `build_ms=write_ms=0`.
+Mac:  `scripts/build-engine.sh` and three contract targets completed, exit **0**. `gothic-wayheights-contract --collision` performed three real NEWWORLD downloads: turned off → cold cache → hit. On each pass **356 284 ray**: **41 944** on the 16 mesh (landscape and water) **314 340** along the 64 m boundaries with 1 m increments and −1/0/+1 mm; both slopes retained from #616. When comparing the cold and warm passage with the **279 769 hit** cache turned off, the maximum difference between the **0 cm** point and the normal/material/sector matched exactly. Six CV routes (market, harbor, forest, 180/400 cm/s) – **1080/1080 staff** with bitwise identical states. The geometry of navigation (**2 754 318** of solid and **10 530** water triangles), the order and key of **8866226829582751047** are identical; `NavMesh::buildOrLoad` selects the same serialized navmesh. Repeated full Recast bake was not executed: exact inputs and key were checked. The small contract confirmed the restoration of both forms, reassembly under a false key, change of the content file, flag/version of bake, damage to the header /payload, as well as no read/create/rewrite when the new version is released `=0`. When hit `build_ms=write_ms=0`.
 
-Полный `gothic-physics-contract` на Mac прошёл с первой попытки, exit **0**. `gothic-worldbase-contract` с `OPENGOTHIC_CONTENT=` тоже прошёл: **473 502 треугольника, 403 куска, 17 поверхностей ткани**. Два запуска с текущими подменами остановились до проверки физики: `cloth surface 2 (NW_CITY_FLAG_01:3) id or name differs`, **478 472** эффективных против **473 502** исходных треугольников. Чистая `main` (`f55d5fb46`) во временном worktree воспроизвела этот же exit **1** и прошла с `OPENGOTHIC_CONTENT=` (exit **0**); временный worktree удалён. Поведение вне задачи не исправлялось.
+ `gothic-physics-contract` on Mac passed on first attempt, exit **0**. `gothic-worldbase-contract`  `OPENGOTHIC_CONTENT=` also passed: **473 502 triangle, 403 piece, 17 surfaces of tissue**. Two launches with current substitutions have stopped before the physics test: `cloth surface 2 (NW_CITY_FLAG_01:3) id or name differs`, **478 472** effective against **473 502** original triangles. Clean `main` (`f55d5fb46`) temporarily worktree reproduced the same exit **1** went with `OPENGOTHIC_CONTENT=` (exit **0**); temporary worktree removed. Behavior outside the task was not corrected.
 
-На Ryzen `engine-targets.sh` собрал и выполнил **3/3** цели: `gothic-physics-contract`, `gothic-worldbase-contract`, `gothic-wayheights-contract` с `OPENGOTHIC_COLLISION_CONTRACT_ONLY=1`. Удалённая заявка `gq c16480831488` завершилась с **exit 0**, повторное чтение её результата через `scripts/gq wait` — тоже **0**. Внешняя локальная обёртка после этих проверок остановилась на `cd build` (exit **1**); сама Mac-сборка выполнена отдельно успешно, обёртка вне репозитория не менялась. Контракт кэша на исходном контенте Ryzen: **356 284 луча / 279 769 попаданий, 0 см разницы**, **1080/1080 кадров CV**, геометрия навигации **2 638 676 + 10 530** треугольников, ключ **10730357322897728251** одинаковы между сборкой и восстановлением. Полный Recast bake не повторялся. Опыт compound на Ryzen также дал **CV 12/12, общий критерий 1/12**, максимум ящика **171,743347 мм**. Финальный контракт с независимыми проверками флага и bake-версии повторён на Mac: те же **356 284 луча**, **1080 кадров** и **0 см** отличия, exit **0**.
+On Ryzen `engine-targets.sh` collected and completed **3/3** objectives `gothic-physics-contract`, `gothic-worldbase-contract`, `gothic-wayheights-contract` with `OPENGOTHIC_COLLISION_CONTRACT_ONLY=1`.  `gq c16480831488` remote application ended with **exit 0**, re-reading its result via `scripts/gq wait`  **0**. The external local wrapper after these checks stopped at `cd build` (exit **1**);  Mac-assembly itself was performed separately successfully, the wrapper outside the repository did not change. Cache contract on source content Ryzen: **356 284  279 769 hits, 0 cm difference**, **1080/1080 staff CV**, navigation geometry **2 638 676 + 10 530** triangles, **10730357322897728251** key are the same between build and restore.  Recast bake has not been repeated.  compound 's Ryzen experience also gave **CV 12/12, standard 1/12**, the box maximum **171,743347 mm**. Final contract with independent checks of the flag and bake-version is repeated on Mac: the same **356 284 ray**, **1080 staff** and **0 cm** differences, exit **0**.
 
-Финальная игровая проверка на Ryzen, `OPENGOTHIC_COLLISION_CACHE=1`, `LLM=ASR=TTS=fake`: `check_walk` — **3/3**, **141 с**, `load_rewind` — **4/4**, **47 с**, `wolf` — **12/12**, **62 с**, все с первой игровой попытки, exit **0**. `scripts/bench.sh movable-vobs` завершился на Ryzen за **50 с**, exit **0**: три контрольные точки (`untouched` 60 000 мс, `walk` 6000 мс, `blast` 15 000 мс игрового времени), запись **450 кадров**, сохранение `session-scattered.sav` **10 085 707 байт**. Подготовка и ожидание очереди не входят в эти игровые длительности. Бенчи `item-wake` и `water` не запускались (**0 запусков**): по условию задачи они падают и на чистой `main`.
+Final game check on Ryzen, `OPENGOTHIC_COLLISION_CACHE=1`, `LLM=ASR=TTS=fake`: `check_walk` — **3/3**, **141 with**, `load_rewind` — **4/4**, **47 with**, `wolf` — **12/12**, **62 with**, all of them at the first game try, exit **0**. `scripts/bench.sh movable-vobs` ended at Ryzen for **50 with**, exit **0**: three control points (`untouched` 60 000 ms `walk` 6000 ms, `blast` 15 000 ms game time)  **450 staff** recording, saving `session-scattered.sav` **10 085 707 byte**. Preparation and waiting for the queue are not included in these game durations. Benchy `item-wake` and `water` did not start (**0 launches**): according to the condition of the problem, they fall and on a net basis `main`.
 
-### Пункт 4а: Mac-зонд 3+3 на одном бинаре
+### Item 4a Macprobe 3+3 single-binar
 
-`NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, порядок `OPENGOTHIC_COLLISION_CACHE=0,1,0,1,0,1`; перед серией выполнен отдельный прогрев `=1`. Mac M1 Pro, SHA-256 бинаря до/после серии **`f2e28a16e7bc58509ec1c6bca4101c60d549f7bf33aa0689945a806d9c254644`**. База закреплена `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`, рабочий content/HD прежние; кэш и хранилище опыта изолированы. Перед каждым запуском проверены `pgrep -x Gothic2Notr` и `ps -Ao pcpu,comm -r | head`; перед вторым запуском скрипт дождался завершения игры другой сессии. Сборок во время серии не было. Все **6/6** сценариев достигли `session_end`, `stream_warm_5s` и `rec_stop`, exit **0**; все три `=1` подтвердили `collision=cache`, `build_ms=write_ms=0`, у `=0` `read_ms=write_ms=0`.
+`NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, routine `OPENGOTHIC_COLLISION_CACHE=0,1,0,1,0,1`; before the series a separate warm-up was made `=1`. Mac M1 Pro, SHA-256 pre-/after-series **`f2e28a16e7bc58509ec1c6bca4101c60d549f7bf33aa0689945a806d9c254644`**. Base fixed to `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`, working content/HD former; cache and experience storage isolated.  `pgrep -x Gothic2Notr` is checked before each launch and `ps -Ao pcpu,comm -r | head`; before the second launch, the script waited for the completion of the game of another session. There were no assemblies during the series. All right **6/6** scenarios `session_end`, `stream_warm_5s` and `rec_stop`, exit **0**; three `=1` confirmed `collision=cache`, `build_ms=write_ms=0`ooh `=0` `read_ms=write_ms=0`.
 
-| Порядок | Кэш | До session_end, с | physics_static, мс | read_ms | build_ms | malloc_in_use в stream_warm_5s, МиБ |
+| Procedure | Cash | To session_end, with | physics_static, ms | read_ms | build_ms | malloc_in_use at stream_warm_5s, MiB |
 |---|---:|---:|---:|---:|---:|---:|
 | 1 | 0 | 6.3606 | 547.3 | 0.000000 | 526.553375 | 572.458 |
 | 2 | 1 | 6.5416 | 167.0 | 98.694459 | 0.000000 | 576.128 |
@@ -102,130 +103,130 @@ Mac: сборка `scripts/build-engine.sh` и трёх контрактных �
 | 4 | 1 | 4.9028 | 171.4 | 97.612875 | 0.000000 | 576.221 |
 | 5 | 0 | 5.1669 | 536.3 | 0.000000 | 514.701000 | 573.986 |
 | 6 | 1 | 5.4762 | 157.3 | 98.401333 | 0.000000 | 562.068 |
-| Медиана | 0 | 5.6943 | 536.3 | 0.000000 | 514.701000 | 573.014 |
-| Медиана | 1 | 5.4762 | 167.0 | 98.401333 | 0.000000 | 576.128 |
+| median | 0 | 5.6943 | 536.3 | 0.000000 | 514.701000 | 573.014 |
+| median | 1 | 5.4762 | 167.0 | 98.401333 | 0.000000 | 576.128 |
 
-Медиана загрузки **5,6943 → 5,4762 с (−0,2181 с)**; стадия физики **536,3 → 167,0 мс (−369,3 мс)**. Разброс общего времени больше выигрыша: прочие стадии и перекрытие фоновой работы остаются; цель шага 1 **≤4 с пока не достигнута**. Тёплый `malloc_in_use` **573,014 → 576,128 МиБ**, **+3,114 МиБ**, порог **+8 МиБ пройден**. Файл NEWWORLD — **31 516 389 байт (30,056 МиБ)**. CPU-меш и таблицы triangle metadata сохранены; восстановление готовит их до публикации тел, чтобы контактные callback не строили ленивые таблицы параллельно. Исходники формата базы, текстур, рендера, сохранений, протокола и логика NPC не менялись.
+Media download **5,6943 → 5,4762 c (−0,2181 s)**; stage **536,3 → 167,0 ms (−369,3 ms)**. The spread of total time is greater than the gain: other stages and overlapping of background work remain; step-goal 1 **≤4 c until achieved**. Warm `malloc_in_use` **573,014 → 576,128 MiB**, **+3,114 MiB**, threshold **+8 MiB passed**. File NEWWORLD — **31 516 389 byte (30,056 MiB)**. CPU- triangle metadata tables and mesh are saved; restoration prepares them before the bodies are published to contact callback they didn't build lazy tables in parallel. Sources of the database format, textures, render, saves, protocol and NPC logic did not change.
 
-### Пункт 4а: опыт «куски как части одного тела»
+### Item 4A: Experience "of pieces as parts of one body"
 
-Mac M1 Pro, `OPENGOTHIC_COMPOUND_SEAMS_ONLY=1 gothic-physics-contract`, exit **0**. Матрица #616: ребро двух и угол четырёх кусков, ходьба 180 и бег 400 см/с, подходы 90°/45°/10°. Четыре `MeshShape` 64×64 м составляют один `StaticCompoundShape` и одно статичное тело; контроль — цельная `PhysicVbo::shape(true)`. Source triangle userdata и разбиение длинных диагоналей сохранены. Ящик — 20 см, без трения; замер включает абсолютный подъём над осевшей позицией и отличие от цельного контроля. Критерии прежние: CV ≤5 мм, вертикальная скорость ≤0,1 м/с, земля каждый кадр, потеря скорости ≤5%; ящик ≤5 мм.
+Mac M1 Pro, `OPENGOTHIC_COMPOUND_SEAMS_ONLY=1 gothic-physics-contract`, exit **0**. Matrix #616: rib of two and angle of four pieces, walking 180 and run 400 cm/s approaches 90°/45°/10°. Four `MeshShape` 64×64 m make up one `StaticCompoundShape` and one static body; control `PhysicVbo::shape(true)`. Source triangle userdata and the division of long diagonals is preserved. Box - 20 cm, without friction; measurement includes absolute rise over the settled position and difference from the integral control. Criteria: CV ≤5 mm, vertical speed ≤0,1 m/s, ground each frame, loss of speed ≤5%; box ≤5 mm.
 
-| Шов | Скорость, см/с | Угол | CV Δh, мм | CV max vy, м/с | Кадры без земли | Потеря скорости, % | Ящик, мм | Итог |
+| Seam | Speed, cm/s | Corner | CV Δh, mm | CV max vy, m/s | Footage without land | Loss of speed, % | Box, mm | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| ребро | 180 | 90° | 0.003299 | 0.016545 | 0 | 0.000501 | 39.174805 | FAIL |
-| ребро | 180 | 45° | 0.004954 | 0.016833 | 0 | 0.004941 | 18.381920 | FAIL |
-| ребро | 180 | 10° | 0.100702 | 0.017778 | 0 | 0.003976 | 4.519672 | PASS |
-| ребро | 400 | 90° | 0.007089 | 0.061528 | 0 | 0.000000 | 60.451439 | FAIL |
-| ребро | 400 | 45° | 0.010773 | 0.048231 | 0 | 0.002855 | 100.547668 | FAIL |
-| ребро | 400 | 10° | 0.009069 | 0.008848 | 0 | 0.000024 | 50.922470 | FAIL |
-| угол | 180 | 90° | 0.003318 | 0.016545 | 0 | 0.001997 | 30.671873 | FAIL |
-| угол | 180 | 45° | 0.004722 | 0.016644 | 0 | 0.000709 | 18.479109 | FAIL |
-| угол | 180 | 10° | 0.003289 | 0.016560 | 0 | 0.000125 | 38.413841 | FAIL |
-| угол | 400 | 90° | 0.007122 | 0.061528 | 0 | 0.000000 | 163.251419 | FAIL |
-| угол | 400 | 45° | 0.012154 | 0.048273 | 0 | 0.000316 | 171.743347 | FAIL |
-| угол | 400 | 10° | 0.008888 | 0.008968 | 0 | 0.000113 | 67.543991 | FAIL |
+| rib | 180 | 90° | 0.003299 | 0.016545 | 0 | 0.000501 | 39.174805 | FAIL |
+| rib | 180 | 45° | 0.004954 | 0.016833 | 0 | 0.004941 | 18.381920 | FAIL |
+| rib | 180 | 10° | 0.100702 | 0.017778 | 0 | 0.003976 | 4.519672 | PASS |
+| rib | 400 | 90° | 0.007089 | 0.061528 | 0 | 0.000000 | 60.451439 | FAIL |
+| rib | 400 | 45° | 0.010773 | 0.048231 | 0 | 0.002855 | 100.547668 | FAIL |
+| rib | 400 | 10° | 0.009069 | 0.008848 | 0 | 0.000024 | 50.922470 | FAIL |
+| angle | 180 | 90° | 0.003318 | 0.016545 | 0 | 0.001997 | 30.671873 | FAIL |
+| angle | 180 | 45° | 0.004722 | 0.016644 | 0 | 0.000709 | 18.479109 | FAIL |
+| angle | 180 | 10° | 0.003289 | 0.016560 | 0 | 0.000125 | 38.413841 | FAIL |
+| angle | 400 | 90° | 0.007122 | 0.061528 | 0 | 0.000000 | 163.251419 | FAIL |
+| angle | 400 | 45° | 0.012154 | 0.048273 | 0 | 0.000316 | 171.743347 | FAIL |
+| angle | 400 | 10° | 0.008888 | 0.008968 | 0 | 0.000113 | 67.543991 | FAIL |
 
-CV прошёл **12/12**, ящик и общий критерий — **1/12**. Максимумы CV: **0,100702 мм**, **0,061528 м/с**, потеря скорости **0,004941%**; кадров без земли и попыток лестницы — **0**. Максимальный подскок ящика **171,743347 мм**. Одно тело устранило провал CV этого плоского стенда, но не подскоки ящика; это измерение, режим в игру не включён и приёмку кэша не блокирует.
+CV  **12/12**, box and general criteria — **1/12**.  CV: **0,100702 mm**, **0,061528 m/s**, Loss of Speed **0,004941%**; landless personnel and attempts to climb stairs — **0**. Maximum box jump **171,743347 mm**. One body fixed the CV failure of this flat test bench, but not the box bounce; this is a measurement, the mode is not included in the game and the cache acceptance does not block.
 
 
-**Пункт 6: уровни симуляции NPC.** Логика одна на всех уровнях: распорядок, состояния `ZS_*`, команды `AI_*`, восприятие, отношения, торговля, бой, сюжет. Меняется только то, как команды исполняются.
+** 6: Simulation levels NPC.** Logic is the same at all levels: routine, `ZS_*` states, `AI_*` commands, perception, relationships, trade, combat, plot. It only changes how the teams are executed.
 
-| Уровень | Где | Исполнение |
+| Level | Location | Enforcement |
 |---|---|---|
-| Полный | ближнее кольцо | как сейчас: модель, анимация, физика, `MoveAlgo` |
-| Упрощённый | вне ближнего кольца | без модели, анимации и физики; реже такт с бюджетом |
+| Complete | near-ring | as it is now: model, animation, physics, `MoveAlgo` |
+| Simplified | near-ring | without model, animation and physics; budget-short |
 
-Упрощённый исполнитель:
-- `AI_GotoWP`/`AI_GotoFP`/`AI_GotoNpc` — движение по графу сети путей со скоростью шага или бега по игровому времени; позиция интерполируется по рёбрам, высота — из кэша высот;
-- `AI_PlayAni`, использование предметов и mobsi — таймер длительности анимации, состояние mobsi меняется как обычно;
-- восприятие — по расстоянию и комнатам, без лучей видимости;
-- бой — те же правила урона (`damagecalculator`) с темпом оружия, без физики попаданий; смерть и добыча — как обычно.
+Simplified performer:
+- `AI_GotoWP`/`AI_GotoFP`/`AI_GotoNpc` — movement on the graph of the network of paths with the speed of a step or running on game time; position interpolated by the ribs, height from the cache of heights;
+- `AI_PlayAni`,  mobsi - Timer of animation duration, mobsi state changes as usual;
+- perception – by distance and rooms, without rays of visibility;
+- combat: Same rules of damage (`damagecalculator`) with the pace of weapons, no hit physics; death and prey - as usual.
 
-При загрузке куска NPC получает тело в своей текущей точке пути или действия и продолжает с того же места, без телепорта. Когда кусок выгружается, NPC отдаёт тело и переходит на упрощённый уровень посреди действия. Оценка — XL, 15–25 дней: исполнитель покрывает все команды `AI_*`, которыми пользуются распорядки. Проверка — сутки игрового времени на стенде в двух режимах (всё полное и всё упрощённое), сравнение распорядка, места и состояния NPC.
+When loaded, a piece of NPC gets the body at its current point of path or action and continues from the same place, without teleporting. When the piece is unloaded, NPC gives up the body and moves to a simplified level in the middle of the action.  XL, 15–25 days: The performer covers all `AI_*` commands used by the routines. Check – a day of game time in the test environment in two modes (all complete and all simplified), a comparison of the schedule, place and state NPC.
 
-**Пункт 8: панорамы через HLOD.** С 2026-11-12 пункт ведёт шаг Д6 [плана ландшафта](landscape-plan.md); плитки с землёй через поле расстояний ниже — прежний замысел, цель и контрольные точки панорам остаются. Сейчас движок рисует до `Camera::zFar` (1 км) полный меш ландшафта и все объекты, LOD нет. У гавани это ~1,26 млн треугольников за кадр ([цена контента](../reports/performance/2026-10-30-content-cost/none-vs-working-8/report.md)).
-- **Плитки HLOD 4×4 куска (256 м)** готовятся при конвертации базы: упрощённая земля, слитые крупные статичные меши (дома, стены, скалы, деревья крупными формами), один атлас. Мелкие предметы в дальний план не попадают. Плитка заменяет свои куски за пределами ближнего кольца с гистерезисом, чтобы не мигать на границе.
-- **Земля HLOD** снимается через поле расстояний (dual contouring) и сшивается с соседями без трещин — это и есть место SDF из исследования. Рантайм-цены у SDF нет, в игру идёт обычный меш.
-- **Дальше 1 км** — второй, ещё более грубый уровень плиток, если замер покажет, что панорамам нужна большая дальность. Атмосферу даёт туман Готики, но дальность ради скорости не урезается.
-- **Контрольные точки панорам:** башня Ксардаса, маяк, монастырь, вид на город с дороги от Онара; в шаге 2 — вид в Долину с перевала. На каждой: пара кадров «сейчас | HLOD», треугольники за кадр, p50/p99 кадра на Mac и Ryzen.
-- Генерация HLOD, его вид и съёмка пар идут по конвейеру ремастера. Выбор уровня и гистерезис проверяются в движке.
+**Item 8: panoramas through HLOD.**  2026-11-12 point leads to step D6 [landscape-plan](landscape-plan.md); tiles with the ground through the distance field below - the previous plan, goal and control points to the panoramas remain. Now the engine draws up to `Camera::zFar` (1 km) full mix of landscape and all objects, LOD no. The harbor has ~1,26 million triangles per frame ([content-price](../reports/performance/2026-10-30-content-cost/none-vs-working-8/report.md)).
+- ** HLOD 4×4 tiles piece (256 m)** prepare for conversion of the base: simplified land, merged large static mesh (houses, walls, rocks, trees in large forms), one atlas. Small objects do not fall into the far-field. Tiles replace their pieces outside the near ring with hysteresis so as not to blink at the border.
+- **Earth HLOD** it is removed through a distance field (dual contouring) and crosslinked with neighbors without cracks – this is the place of SDF from the study.  SDF has no time-price, the game is a common meddling.
+- **Further 1 km** — second, even rougher level of tiles, if the measurement shows that panoramas need a longer range. The atmosphere is given by the fog of Gothic, but the range for the sake of speed is not cut.
+- **Panorama checkpoints:** xardas Tower, lighthouse, monastery, view of the city from the road from Onar; in step 2 - view of the Valley from the pass. Each frame has a pair of "now | HLOD" frames, triangles per frame, p50/p99 frames on Mac and Ryzen.
+-  HLOD generation, its view and shooting of pairs go along the pipeline line of the remaster. Level selection and hysteresis are checked in the engine.
 
-**Шаг 2, решение 4: один персонаж вместо дублей.**
-- **Персона.** Таблица связывает инстансы-дубли с одной персоной (например, `DIEGOOW` и `DIEGONW` → Диего). Её собирает перепись `GOTHIC.DAT`: дубли по именам, гильдиям, голосу и визуалу, плюс ручная проверка.
-- **Вставка.** Когда скрипт главы вставляет дубль (`Wld_InsertNpc` в `B_ENTER_*`/`STARTUP_*`), движок не создаёт второго NPC. Он даёт живой персоне новый распорядок и диалоги этого инстанса. Персона идёт к новому месту сама, по правилу «NPC вдали продолжают жить» (решение 7).
-- **Состояние персоны общее:** жизнь и смерть, инвентарь, отношение к герою. `*_IS_ALIVE` и `B_NPC_IsAliveCheck` читают персону, а не инстанс. Смерть Диего в Долине означает, что в Хоринисе его нет.
-- **Память на сервере** сейчас хранится по имени инстанса (`dialogue.py`, `memory.load(branch, npc)`), то есть у `DIEGOOW` и `DIEGONW` она разная. Ключ меняется на персону, чтобы Диего помнил героя в обоих регионах. Это перенос ключей в ветках памяти сохранений.
-- **Диалоги и квесты** обоих инстансов остаются доступны персоне по условиям глав, как в оригинале. Сюжет проверяется прогоном глав 1–6.
-- **Оценка:** L, 10–15 дней вместо прежних 5–10 на «прятать дубли», плюс прогон глав.
+** 2 step, 4 solution: one character instead of takes.**
+- **Persona.** Table associates instance-doubles with one person (e.g., `DIEGOOW` and `DIEGONW` → Diego). It is collected by the `GOTHIC.DAT` census: duplicates by name, guild, voice and visual, plus manual check.
+- **Insertion.** When the chapter script inserts a double (`Wld_InsertNpc` in `B_ENTER_*`/`STARTUP_*`), the engine does not create a second NPC. He gives a living person a new routine and dialogues of this instance. The persona goes to a new place by herself, according to the rule "NPC in the distance continue to" live (solution 7).
+- **General condition of the person:** life and death, inventory, attitude to the hero. `*_IS_ALIVE`  `B_NPC_IsAliveCheck` reads the persona, not the instance. Diego's death in the Valley means he's not in Khorinis.
+- **Memory on the server** it is now stored by the name of the instance (`dialogue.py`, `memory.load(branch, npc)`), that is, `DIEGOOW` and `DIEGONW` have different names. The key changes to persona to make Diego remember the hero in both regions. This is the transfer of keys in the branches of memory of saves.
+- **Dialogues and quests** both instances remain available to the person under the terms of the chapters, as in the original. The story is checked by running chapters 1–6.
+- **Evaluation:** L, 10–15 days instead of the previous 5–10 on "hide doubles", plus run chapters.
 
-Шаги 2–3 (Долина рядом с Хоринисом, Яркендар) — в [исследовании](../reports/engine/2026-10-seamless-world/README.md#порядок-шагов). Сшивка перевала и тоннель заброшенной шахты идут по конвейеру ремастера, в шаге 2.
+Steps 2–3 (Valley near Khorinis, Yarkendar) [study](../reports/engine/2026-10-seamless-world/README.md#order-of-steps). The stitching of the pass and the tunnel of the abandoned mine go along the pipeline of the remaster, in step 2.
 
-### Журнал
+### Log
 
-- **2026-10-30.** Исследование влито (#575). Пользователь ответил на семь вопросов (выше). Начат шаг 1.
-- **2026-10-30.** Пользователь подтвердил решения 3 и 5 и уточнил решение 4: каждый персонаж один, дубли по мирам сливаются в персону с общим состоянием и памятью.
-- **2026-10-30.** Пользователь уточнил решение 2: заброшенная шахта соединяется тоннелем ~250 м, а не телепортом.
-- **2026-10-30.** Пользователь подтвердил решение 1: перевал сшиваем, временного тёмного прохода нет.
-- **2026-10-30.** Пользователь уточнил решение 6: панорамы остаются, но оптимизированными. HLOD перенесён из шага 4 в шаг 1 пунктом 8.
-- **2026-10-30.** Пользователь уточнил решение 7: NPC вдали продолжают жить по той же логике в упрощённом мире, а не перескакивают по распорядку. Пункт 6 переписан как уровни симуляции, оценка XL.
-- **2026-10-30.** Пункт 1 ([#580](https://github.com/kaifaty/GothicAI/pull/580)): отдельный кэш высот точек по базе и входам коллизии, частичные промахи, атомарная запись и выключатель. Контракт сверяет маленький мир и все точки настоящего `NEWWORLD`; измерения этапов `buildIndex` пишет строка `waypoints:`.
-- **2026-10-30.** Зонд загрузки перенесён из временного патча в движок, выключен по умолчанию; сценарии и CSV-сводка — в `scripts/`.
-- **2026-10-30, пункт 2 ([#579](https://github.com/kaifaty/GothicAI/pull/579)).** Добавлены таблица кусков с принадлежностью треугольников, менеджер желаемой резидентности, события/очередь, `toggle chunks` и `route`. На Ryzen с первой попытки прошли расширенный `gothic-worldbase-contract`, прежний `gothic-worlddata-contract` для четырёх миров, оба прохода облёта и e2e `check_walk` (3 проверки, 0 падений; 158 с, exit 0). Сборка macOS прошла. [Базовая линия до стриминга](#базовая-линия-до-стриминга): update p99 0,006107 / 0,006173 мс при пороге 0,05 мс. В этом PR всё оставалось загружено; первым потребителем стал ландшафт (пункт 3).
+- **2026-10-30.** Research into the squash (#575). The user answered seven questions (above). Step on 1.
+- **2026-10-30.** The user confirmed the 3 and 5 solutions and clarified the 4 solution: each character is one, the world takes merge into a person with a common state and memory.
+- **2026-10-30.** The user clarified the solution 2: the abandoned mine is connected by a ~250 tunnel, not a teleport.
+- **2026-10-30.** The user confirmed the decision of 1: cross-stitch, there is no temporary dark passage.
+- **2026-10-30.** Users have clarified the solution 6: panoramas remain, but optimized. HLOD moved from step 4 to step 1 by step 8.
+- **2026-10-30.** The user clarified the solution 7: NPC in the distance continue to live according to the same logic in a simplified world, and not jumping on schedule.  6 rewritten as simulation levels, score XL.
+- **2026-10-30.**  1 ([#580](https://github.com/kaifaty/GothicAI/pull/580)): separate elevation cache of points on the base and collision inputs, partial misses, atomic record and switch. The contract compares the small world and all the points of the present `NEWWORLD`;  `buildIndex` steps measurements write a string `waypoints:`.
+- **2026-10-30.** Boot Probe Moved From Temporary Patch to Engine, Shut Down by Default; scripts and CSV summary - in `scripts/`.
+- **2026-10-30, point 2 ([#579](https://github.com/kaifaty/GothicAI/pull/579)).** Added a table of pieces with the triangles belonging, the manager of the desired residence, events / queue, `toggle chunks` and `route`.  Ryzen first tried the extended `gothic-worldbase-contract`, the former `gothic-worlddata-contract` for four worlds both flybys and e2e `check_walk` (3 check, 0 drops; 158 s, exit 0).  macOS assembly passed. [The baseline before streaming](world-streaming-measurements.md#the-baseline-before-streaming): update p99 0,006107 / 0,006173 ms at 0,05 ms. In this PR, everything remained loaded; the first consumer was the landscape (item 3).
 
-- **2026-10-30, пункт 3 ([#581](https://github.com/kaifaty/GothicAI/pull/581)).** GPU-ландшафт переведён на пакеты 64 м с сохранением исходных id, глобального выбора материалов и типа Landscape. Near строится после восстановления позиций, Far упаковывается в фоне и публикуется по одному за кадр; Outside освобождает Items и бакеты, буферы — после кадров в полёте. RT/GI/SWRT и `OPENGOTHIC_STREAMING=0` сохраняют цельный путь. Добавлены контракт фильтрации треугольников вместе с принадлежностью, GPU-контракт повторной публикации, асинхронная начальная загрузка private-буферов Metal, `streaming-shots`, метрики публикации и локальная проверка профилировщика. [Замеры и проверки](#замеры-пункта-3--ландшафт-на-gpu-по-кускам).
-- **2026-10-30, ревью #581.** Исправлены цельный путь встроенного `-benchmark`, однократная обработка ошибки упаковки, настоящий контракт Outside и отчёт кадров без менеджера. Ограничен запас готовых CPU-пакетов, освобождены ненужные поля исходника; анимированный Landscape объединён в bindless-команды. GPU-регрессия Mac локализована в отдельных буферах пакетов, прирост CPU-памяти — в сохранённом исходном меше. [Результаты ревью](#ревью-581--gpu-и-память-на-mac); приёмка Mac не завершена.
-- **2026-10-30, продолжение ревью #581.** Пользователь разрешил общие GPU-страницы с переиспользуемыми диапазонами и дисковое чтение исходника куска. Оба механизма реализованы, в оверлей и отчёт добавлены счётчики страниц. Приёмка остановлена: финальный footprint **940,5 / 936,0 МиБ** в двух последовательных зондах, выше порога 920 МиБ. Сборка Mac прошла; расширенные контракты скомпилированы, выполнение после исправления подготовки отменено. Облёты нового пути и e2e не запускались; [результаты](#ревью-581--gpu-и-память-на-mac).
-- **2026-10-30, перепроверка #581.** Порог памяти перенесён с середины догрузки на `stream_warm_5s`, медиана трёх прогонов; для `session_end` принят `main + 15 МиБ`. Готовность теперь включает пустые очереди и завершение упаковки. Выполнены четыре Mac-облёта одного бинаря: run ΔGPU **−0,038938 мс**, fly **+0,513001 мс** по объединённым кадрам. Снята нативная разбивка стадий с draw/dispatch в отдельном режиме `OPENGOTHIC_GPU_PASSES=1`. Применение пограничного GPU-порога ожидает решения пользователя; память и Ryzen-проверки не запускались. [Полная таблица](#повторная-gpu-проверка-и-тёплая-точка-памяти).
-- **2026-10-30, тёплая память #581.** Пользователь принял GPU по медианам прогонов (run **−0,017781 мс**, fly **+0,485406 мс**). Три зонда `main` и три ветки дали footprint **907,9 → 964,1 МиБ** на `session_end` и **1035,4 → 1134,7 МиБ** в тёплой точке; оба порога не пройдены. Метки дополнены used/free/retired страниц, INTRO в зондах отключён. Оба контракта Ryzen и `check_walk` зелёные; `load_rewind` отменён в очереди по условию остановки. [Разбивка памяти](#три-тёплых-зонда-каждой-версии-после-gpu-приёмки).
-- **2026-10-30, диагностика памяти #581.** Сняты категории footprint/vmmap. Staging в тёплой точке **0/0**, pressure relief вернул **0 байт**. Уменьшен кэш команд начальных Metal uploads, sparse ID-карты уплотнены; сохраняемый источник **3 615 265 байт**. Две проверки тёплой памяти после правок не прошли (**+82,7 / +99,8 МиБ**); работа остановлена. Контракты Ryzen зелёные, `load_rewind` не запускался. [Категории и опыты](#категории-macos-и-проверка-причин-роста-памяти).
+- **2026-10-30, point 3 ([#581](https://github.com/kaifaty/GothicAI/pull/581)).** GPU-landscape is converted to 64 m packets with the preservation of the original id, global choice of materials and type Landscape. Near is built after the recovery of positions, Far is packaged in the background and published one per frame; Outside releases Items and buckets, buffers - after the frames in flight. RT/GI/SWRT  `OPENGOTHIC_STREAMING=0` maintains a solid path. Added triangle filtering contract with affiliation, GPU re-publishing contract, asynchronous initial loading of private buffers Metal, `streaming-shots`, publication metrics and local profiling validation. [Measurements and checks](world-streaming-measurements.md#measurements-of-3---landscape-on-gpu-by-chunks).
+- **2026-10-30, revue #581.** Fixed the integral path of built-in `-benchmark`, single-handed handling of packing error, real Outside contract and unmanagered personnel report. Limited stock of ready-made CPU packets, freed unnecessary source fields; animated Landscape combined into bindless commands. GPU- Mac regression is localized in individual packet buffers, CPU memory gain is localized in the stored source mix. [Results of the review](world-streaming-measurements.md#review-581--gpu-and-memory-mac);  Mac acceptance is not completed.
+- **2026-10-30, follow-up #581.** The user allowed shared GPU pages with reusable ranges and disk reading of the source piece. Both mechanisms are implemented, page counters are added to the overlay and report. Acceptance halted: final footprint **940,5 / 936,0 MiB** in two consecutive probes, above the 920 MiB.  Mac assembly passed; extended contracts compiled, execution after correction of preparation cancelled. Flying the new path and e2e did not start; [results](world-streaming-measurements.md#review-581--gpu-and-memory-mac).
+- **2026-10-30, check-up #581.** Memory threshold moved from midload to `stream_warm_5s`, median of three runs;  `session_end` accepted `main + 15 МиБ`. Readiness now includes empty queues and packaging completion. Four Mac flybys of one binary were performed run ΔGPU **−0,038938 ms**, fly **+0,513001 ms** by combined personnel. Native breakdown of stages with draw/dispatch in a separate mode `OPENGOTHIC_GPU_PASSES=1`. Application of GPU threshold awaits user decision; memory and Ryzen tests are not running. [Full table](world-streaming-measurements.md#gpu-recheck-and-warm-memory-point).
+- **2026-10-30, warmth #581.** User received GPU on medians of runs (run **−0,017781 ms**, fly **+0,485406 ms**). Three `main` probes and three branches gave footprint **907,9 → 964,1 MiB** on `session_end` and **1035,4 → 1134,7 MiB** at the warm point; both thresholds not passed. Tags supplemented with used/free/retired pages, INTRO in probes disabled. Both Ryzen and `check_walk` contracts are green; `load_rewind` cancelled in line under the condition of stopping. [Memory break-up](world-streaming-measurements.md#three-warm-probes-of-each-version-after-gpu-acceptance).
+- **2026-10-30, memory-diagnosis #581.** Categories removed footprint/vmmap. Staging  **0/0**, pressure relief returns **0 byte**. Reduced cache of initial Metal uploads, sparse ID cards compacted; persistence **3 615 265 byte**. Two warm memory checks failed after editing (**+82,7 / +99,8 MiB**); work stopped.  Ryzen contracts are green, `load_rewind` contracts are not launched. [Categories and experiences](world-streaming-measurements.md#macos-categories-and-checking-for-causes-of-memory-growth).
 
-- **2026-10-30, живые malloc-выделения #581.** Зонд суммирует все malloc-зоны macOS и пишет in_use/allocated с точностью 0,001 МиБ; CSV и его существующий тест расширены. Heap-профиль выявил лишние массивы после уничтожения CPU-меша, ёмкость покусковых списков, копии SubMesh и метаданные самого диагностического tracker — удержания уменьшены. Финальные три пары дали `malloc_in_use` **538,450 → 550,591 МиБ (+12,141 при допуске +8)**, GPU **503,5 → 506,4 (+2,9 при допуске +12)**. После второй неудачной проверки памяти работа остановлена; контракты отменены ещё в очереди (0 исполнений), `load_rewind` не запускался. [Метрика, Top-10 и обе таблицы](#живые-malloc-выделения-вместо-footprint).
+- **2026-10-30, live malloc discharge #581.** The probe sums up all malloc zones of macOS and writes in_use/allocated with 0,001 MiB; CSV and its existing test is extended. Heap-profile revealed excess arrays after destruction of CPU-mesh, capacity of bit lists, copies of SubMesh and metadata of the most diagnostic tracker - retention reduced. The final three pairs gave `malloc_in_use` **538,450 → 550,591 MMB (+12,141 at tolerance +8)**, GPU **503,5 → 506,4 (+2,9 admittance +12)**. After a second failed memory check, work is stopped; contracts cancelled in line (0 performances), `load_rewind` not launched. [Metric, Top-10 and both tables](world-streaming-measurements.md#live-malloc-allocations-instead-of-footprint).
 
-- **2026-10-30, финальная проверка #581.** Влит `origin/main` с сохранением решений #583–#587. Оба контракта на закреплённой базе ветки прошли с первой попытки, e2e со стримингом `load_rewind` **4/4 (44 с)** и `check_walk` **3/3 (132 с)** зелёные; сборка Mac прошла. [Результаты и принятое решение по памяти](#живые-malloc-выделения-вместо-footprint).
+- **2026-10-30, finalization #581.** Influences `origin/main` with saving solutions #583–#587. Both contracts on the fixed base of the branch passed on the first attempt, e2e with streaming `load_rewind` **4/4 (44 s)** and `check_walk` **3/3 (132 s)** green;  Mac assembly passed. [Results and decision made on memory](world-streaming-measurements.md#live-malloc-allocations-instead-of-footprint).
 
-- **2026-10-31, ревью F1–F4 #581.** Сбойный Far больше не блокирует готовность, а запрос сбойного Near или первая ошибка его упаковки передаётся вызывающему коду вместо продолжения с дырой; горячая замена GLB активного мира остаётся неподдерживаемой. Счётчики occupied/retired страниц атомарны при пересечении уничтожения старого мира и кадрового recycle. Контракт сравнивает живые буферы после освобождения в двух циклах при ещё живом WorldView и проверяет ошибки Far/Near после изменения GLB: **8686 assertions**, первая попытка, exit 0; сборка Mac прошла. E2E `load_rewind` со стримингом и закреплённой базой ветки прошёл **4/4 за 44 с** с первой попытки, exit 0; ожидание окна **589,708 с**, без повторного запуска. TSan не запускался.
+- **2026-10-31, revue F1–F4 #581.** Failing Far no longer blocks readiness, and the request for a failed Near or the first error of its packaging is transmitted to the calling code instead of continuing with the hole; the hot replacement of the active world's GLB remains unsupported.  occupied/retired counters of atomic pages at the intersection of the destruction of the old world and personnel recycle. The contract compares live buffers after release in two cycles with still-living WorldView and checks for Far/Near errors after changing GLB: **8686 assertions**, first attempt, exit 0;  Mac assembly passed. E2E `load_rewind` with streaming and fixed base of the branch passed **4/4  44 with** on the first attempt, exit 0; waiting for the **589,708 with** window without restarting. TSan never-start.
 
-- **2026-10-31, уточнение F2 #581.** Исключения из Near-кадра удалены: после ошибки упаковки или failed Far выполняется одна попытка перечитать текущий GLB. Совместимый файл публикуется; повреждённый остаётся failed без исключения и повторных ошибок в журнале, включая повторный заход Near. Исходные карты id/материалов не перестраиваются, ready по-прежнему пропускает failed. Влит `origin/main` (`15569b3d4`, merge `6db2d7ce`); конфликты карты проекта и `bench.sh` разрешены с сохранением обеих сторон. Контракт `gothic-mesh-gltf-test` на Ryzen с прежней закреплённой базой прошёл с первой попытки: **8688 assertions**, два Near → Outside, `live_buffers=22`; проверены восстановление изменённого GLB и ровно одна ошибка для испорченного файла без исключений или повторных попыток. E2E `load_rewind` с `OPENGOTHIC_STREAMING=1` прошёл **4/4 за 52 с**, первая попытка, exit 0; сборка `Gothic2Notr` на Mac — exit 0. Память и GPU заново не измерялись.
+- **2026-10-31, clarification F2 #581.** Exceptions to the Near frame are removed: after a packing error or failed Far, one attempt is made to reread the current frame GLB. Compatible file is published; damaged remains failed without exception and repeated errors in the log, including re-entry Near. Source id/material maps are not reconfigured, ready still skips failed. lt `origin/main` (`15569b3d4`, merge `6db2d7ce`); project map and `bench.sh` conflicts resolved with both sides saved. Contract `gothic-mesh-gltf-test` on Ryzen he was on the same base as before on his first attempt **8688 assertions**two Near → Outside, `live_buffers=22`; restore the changed GLB and have one error for the corrupted file without exceptions or repeated attempts. E2E `load_rewind`  `OPENGOTHIC_STREAMING=1` passed **4/4  52 with**, first attempt, exit 0; build `Gothic2Notr` on Mac — exit 0. Memory and GPU were not measured again.
 
-- **2026-10-31, пункт 7а.** В [PR #606](https://github.com/kaifaty/GothicAI/pull/606) добавлены стабильные объекты текстур, спрос визуалов и кусков, LRU без спроса, нейтральные заглушки, фоновая догрузка, обновление дескрипторов и освобождение после fence. Бюджет 256 МиБ, выключатель `OPENGOTHIC_TEXTURE_STREAMING=0`; live/retired/пик и категории добавлены в зонд, оверлей и отчёт облёта. Готовность также ждёт догрузки востребованных текстур, failed reload её не блокирует. Порядок пунктов — 3 → 7 → 4 → 5 → 6 → 8. мипы и отдельное освобождение при смене мира в 7а не входят.
+- **2026-10-31, point 7.** In [PR #606](https://github.com/kaifaty/GothicAI/pull/606) added stable texture objects, demand for visuals and pieces, LRU without demand, neutral plugs, background loading, update descriptors and release after fence. Budget 256 MiB, switch `OPENGOTHIC_TEXTURE_STREAMING=0`; live/retired/peak and category added to probe, overlay and flyby report. Readiness also awaits the loading of demanded textures, failed reload does not block it. Order of points - 3 → 7 → 4 → 5 → 6 → 8. supplication and individual liberation in the change of the world 7not in.
 
-  **Проверено:** Ryzen `gothic-worldbase-contract` прошёл, `gothic-mesh-gltf-test` — **8688 assertions**, `gothic-material-texture-test` — **165 assertions**. E2E со стримингом: `check_walk` **3/3 за 142 с**, `load_rewind` **4/4 за 48 с**, оба с первой попытки. Сборка Mac прошла; существующие Python-тесты CSV/отчёта — **12/12 за 1,55 с**. Старый material fixture падал и на чистой `main` (exit 1); для корректной подготовки добавлены индекс HD и полная цепочка мипов в тестовых данных. Итоговые 165 assertions прошли, производственные DDS и мипы не менялись.
+  **Verified:** Ryzen `gothic-worldbase-contract` passed, `gothic-mesh-gltf-test` — **8688 assertions**, `gothic-material-texture-test` — **165 assertions**. E2E streamed: `check_walk` **3/3  142 with**, `load_rewind` **4/4  48 with**, both on first attempt.  Mac assembly passed; existing Python tests of CSV/report — **12/12  1,55 with**. Old material fixture fell and on clean `main` (exit 1);  HD index and a complete chain of mips in test data were added for correct preparation. The 165 assertions was completed, production DDS and mips did not change.
 
-  **Mac, `work:NEWWORLD:par`, `stream_warm_5s`, медианы 3+3:** контроль — `main` `d98dae1b1` с временно добавленными теми же логическими счётчиками Tempest без вытеснения; ветка — обычный бюджет 256 МиБ.
+  **Mac, `work:NEWWORLD:par`, `stream_warm_5s`, median 3+3:**  `main` `d98dae1b1` with the same Tempest logic counters temporarily added without superseding; branch - the usual budget 256 MiB.
 
-  | Версия | Live, байт | Retired, байт | Пик, байт | Число | Malloc in use, МиБ | GPU, МиБ |
+  | Version | Live, byte | Retired, byte | Peak, byte | Number | Malloc in use, MiB | GPU, MiB |
   |---|---:|---:|---:|---:|---:|---:|
   | main | 317 337 568 | 0 | 317 730 784 | 974 | 571,122 | 506,4 |
-  | 7а | 317 337 028 | 0 | 317 730 788 | 975 | 572,797 | 506,4 |
+  | 7? | 317 337 028 | 0 | 317 730 788 | 975 | 572,797 | 506,4 |
 
-  Live **−540 байт**, malloc **+1,675 МиБ** при допуске +8, GPU **+0 МиБ** при допуске +12: пороги памяти пройдены. В трёх прогонах ветки evicted/reloaded — **174/172, 164/162, 171/169**, по одной строке о превышении бюджета. Востребовано около **302,64 МиБ**, поэтому превышение 256 МиБ ожидаемо; заметного сокращения тёплого рабочего набора этот замер не показывает. **Приёмка 7а остановлена (`blocked`) по двум неудачным проверкам производительности.** Все четыре процесса `streaming-flythrough` завершились с exit 0 и прошли оба маршрута, но оба прогона ON нарушили численные пороги. Mac, один бинарь SHA-256 `b8e09430466a9280d8b35cf1badf720a4b5de234908c12794a0a544e2ee8e46f`, APP_CADENCE и FRAME_PROFILE включены, `OPENGOTHIC_GPU_PASSES=0`; порядок `0, 1, 1, 0`. Ниже GPU — медиана валидных `gpu_ns`, p99 — интервал кадра; счётчики текстур — к концу fly.
+  Live **−540 byte**, malloc **+1,675 MiB**  +8, GPU **+0 MiB** with +12: Memory thresholds passed. In three runs of the evicted/reloaded — **174/172, 164/162, 171/169** branch, one line on budget exceedance.  **302,64 MiB** is in demand, so the excess of 256 MB is expected; noticeable reduction of warm working set this measurement does not show. ** 7 Acceptance Stopped (`blocked`) After Two Failed Performance Tests.** All four `streaming-flythrough` processes completed exit 0 and completed both routes, but both ON runs breached numerical thresholds. Mac,  SHA-256 `b8e09430466a9280d8b35cf1badf720a4b5de234908c12794a0a544e2ee8e46f`, APP_CADENCE and FRAME_PROFILE binar included, `OPENGOTHIC_GPU_PASSES=0`; routine `0, 1, 1, 0`. Below GPU is the median of valid `gpu_ns`, p99 is the frame interval; texture counters, by the end fly.
 
-  | Режим / повтор | GPU run / fly, мс | p99 кадра run / fly, мс | Валидных GPU run / fly | Evicted / reloaded | Пик live, байт |
+  | Mode/repeat | GPU run / fly, ms | p99 frame run / fly, MS | Valid GPU run / fly | Evicted / reloaded | Peak live, byte |
   |---|---:|---:|---:|---:|---:|
   | OFF, 1 | 19,508936 / 20,090791 | 36,105585 / 36,564755 | 6678 / 1632 | 0 / 0 | 317 730 784 |
   | ON, 1 | 21,394540 / 21,1958115 | 41,814008 / 43,911325 | 5979 / 1490 | 190 / 184 | 317 730 788 |
   | ON, 2 | 19,7322075 / 20,059666 | 66,611515 / 59,917923 | 6194 / 1567 | 242 / 237 | 317 730 788 |
   | OFF, 2 | 19,560541 / 20,0379365 | 32,808575 / 65,731817 | 6715 / 1582 | 0 / 0 | 317 730 784 |
 
-  Медианы двух результатов каждого режима: **run GPU 19,5347385 → 20,56337375 мс (+1,02863525 при допуске +0,5)**, p99 кадра **34,45707967 → 54,21276127 мс (+19,7556816 при допуске 0)**; **fly GPU 20,06436375 → 20,62773875 мс (+0,563375 при допуске +0,5)**, p99 **51,1482857 → 51,914624075 мс (+0,766338375 при допуске 0)**. Run p99 выше контроля в обоих повторах: **41,81400782 > 36,10558484**, **66,61151472 > 32,8085745 мс**. Порог производительности не пройден; точная причина не установлена. После второй неудачи новые проверки не запускались: `streaming-shots` — **0 запусков, 0/6 кадров**, сравнение вида Claude не выполнено. Контракты, e2e, сборка и проверка памяти выше остаются пройденными.
+  Median of two results of each mode: **run GPU 19,5347385 → 20,56337375 ms (+1,02863525, if allowed +0,5)**, p99 frame **34,45707967 → 54,21276127 ms (+19,7556816, if allowed 0)**; **fly GPU 20,06436375 → 20,62773875 ms (+0,563375, if allowed +0,5)**, p99 **51,1482857 → 51,914624075 ms (+0,766338375, if allowed 0)**. Run p99 above control in both repetitions: **41,81400782 > 36,10558484**, **66,61151472 > 32,8085745 ms**. The productivity threshold has not been passed; no exact cause established. After the second failure, new tests were not launched: `streaming-shots` — **0 launches, 0/6 frames**, comparison of the Claude species was not performed. Contracts, e2e, build and memory validation above remain passed.
 
-- **2026-10-31, повторная приёмка после ревью #606.** Бюджет и выключатель вынесены из кадра; live bytes читаются счётчиком Tempest, LRU и очередь догрузки обновляются при изменении спроса. Декали подписаны на состояние куска, ChunkId ищется по индексу. Лимит — 16 вытеснений и одна публикация epoch за кадр. Снятие отсутствующего спроса пишет одну строку и debug assert, исключений из деструкторов нет.
+- **2026-10-31, re-admission #606.** Budget and switch removed from frame; live bytes read by Tempest, LRU and the loading queue are updated when demand changes. Decals signed to the state of the piece, ChunkId searched by index. Limit – 16 of displacements and one publication of epoch per frame. Removing the missing demand writes one line and debug assert, there are no exceptions to destructors.
 
-  После первой оптимизации `check_walk` упал с SIGSEGV через **81 с**: потоки анимации одновременно меняли таблицу владельцев. В `9c06d1ad0` таблица защищена mutex; вложения сразу получают позицию vob, неизменный кусок не регистрируется повторно. После этого `check_walk` прошёл **3/3 за 133 с**, `load_rewind` — **4/4 за 48 с**, первые попытки, оба streaming-флага = 1. Старые два законченных и один начатый облёт до этой правки исключены из приёмки.
+  After the first optimization, `check_walk` fell from SIGSEGV via **81 with**: animation streams simultaneously changed the table of owners. In `9c06d1ad0`, the table is protected mutex; the attachments immediately receive the position vob, the unchanged piece is not re-registered.  `check_walk` passed **3/3  133 with**, `load_rewind` — **4/4  48 with**, first attempts, both streaming flags = 1. The old two completed and one begun flyby before this edit are excluded from acceptance.
 
-  **Память повторно, три запуска ветки:** `work:NEWWORLD:par`, `stream_warm_5s`; контроль — прежние три `main` `d98dae1b1` с теми же логическими счётчиками Tempest без вытеснения. Медианы:
+  **Memory replay, three branch runs:** `work:NEWWORLD:par`, `stream_warm_5s`; control - the previous three `main` `d98dae1b1` same-metered Tempest free-ridden. Median:
 
-  | Версия | Live / retired / пик, байт | Число | Malloc in use, МиБ | GPU, МиБ |
+  | Version | Live / retired / pike, byte | Number | Malloc in use, MiB | GPU, MiB |
   |---|---:|---:|---:|---:|
   | main | 317 337 568 / 0 / 317 730 784 | 974 | 571,122 | 506,4 |
   | 9c06d1ad0 | 317 337 028 / 0 / 317 730 788 | 975 | 572,818 | 513,7 |
 
-  Live **−540 байт**, malloc **+1,696 МиБ**, GPU **+7,3 МиБ**: пороги памяти пройдены. Evicted/reloaded — **154/152, 144/142, 153/151**. CSV зонда дал три строки по **91 полю**, с теми же live и счётчиками. Эти замеры выполнены до последующих изменений только mutex fast path и диагностических зон.
+  Live **−540 byte**, malloc **+1,696 MiB**, GPU **+7,3 MiB**: memory thresholds passed. Evicted/reloaded — **154/152, 144/142, 153/151**. CSV the probe gave three lines on **91 field**, with the same live and counters. These measurements were made until subsequent changes in mutex fast path and diagnostic zones only.
 
-  **Первая повторная серия:** один Mac-бинарь `9c06d1ad0`, SHA-256 `813e87880a60071893df33bd8b7e76a89e30650fc16fc54aed616ea8d784666a`; APP_CADENCE и FRAME_PROFILE включены, `OPENGOTHIC_GPU_PASSES=0`, `OPENGOTHIC_STREAMING=1`, бюджет 256 МиБ. Шесть прогонов в порядке **0,1,0,1,0,1**, все процессы exit 0, оба маршрута пройдены. GPU — медиана валидных `gpu_ns`, p99 — интервал между submitted кадрами.
+  **First rerun of the series:** one- Mac binary `9c06d1ad0`, SHA-256 `813e87880a60071893df33bd8b7e76a89e30650fc16fc54aed616ea8d784666a`; APP_CADENCE  FRAME_PROFILE included, `OPENGOTHIC_GPU_PASSES=0`, `OPENGOTHIC_STREAMING=1`, budget 256 MiB. Six runs in **0,1,0,1,0,1** order, all exit 0 processes, both routes completed. GPU — median of valid `gpu_ns`, p99 – the interval between submitted frames.
 
-  | № / режим | GPU run / fly, мс | p99 кадра run / fly, мс | Валидных GPU run / fly | Evicted / reloaded к концу fly | Пик live, байт |
+  | № / regime | GPU run / fly, ms | p99 frame run / fly, MS | Valid GPU run / fly | Evicted / reloaded late fly | Peak live, byte |
   |---|---:|---:|---:|---:|---:|
   | 1 / OFF | 18,230665 / 19,056978 | 35,438875 / 29,107882 | 7232 / 1764 | 0 / 0 | 317 730 784 |
   | 2 / ON | 18,884873 / 19,534665 | 30,753736 / 83,773422 | 7001 / 1409 | 190 / 185 | 317 730 788 |
@@ -234,13 +235,13 @@ CV прошёл **12/12**, ящик и общий критерий — **1/12**.
   | 5 / OFF | 19,771374 / 19,356540 | 35,787731 / 29,274073 | 6607 / 1725 | 0 / 0 | 317 730 784 |
   | 6 / ON | 19,613749 / 20,356270 | 33,478077 / 41,077326 | 6690 / 1500 | 194 / 189 | 317 730 788 |
 
-  Медианы трёх OFF → ON: **run GPU 18,282208 → 19,302208 мс (+1,020000)**, p99 **35,438875 → 33,478077 мс (−1,960798)**; **fly GPU 19,065520 → 20,356270 мс (+1,290751)**, p99 **29,107882 → 41,077326 мс (+11,969444)**. Первая повторная приёмка не прошла. Перед пятым запуском подготовка остановлена до старта игры: `content-convert resolve` ждал lock хранилища. Повтор пятого и шестой закрепили тот же fingerprint `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`; прерванная подготовка в шестёрку не входит. Перед каждым запуском ожидалось отсутствие другой игры на Mac.
+  Median of the Three OFFs: **run GPU 18,282208 → 19,302208 ms (+1,020000)**, p99 **35,438875 → 33,478077 ms (−1,960798)**; **fly GPU 19,065520 → 20,356270 ms (+1,290751)**, p99 **29,107882 → 41,077326 ms (+11,969444)**. The first re-admission failed. Preparation stopped before the start of the game before the fifth launch: `content-convert resolve` waited for lock storage. The fifth and sixth were the same fingerprint `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`; interrupted training in six is not included. Before each launch, there was no other game on the game Mac.
 
-  **Диагностика:** две завершённые записи на `476de0b0` показали около **8960–8970 вызовов/кадр** и **18,6–22,2 мс/кадр** суммы elapsed по потокам для учёта спроса, включая часы и mutex в неизменном пути. Третий диагностический прогон остановлен для исправления; эти записи не включены в приёмочные серии. В `228cbba30` динамические и неизменные статичные владельцы возвращаются до mutex и часов. Запись позиции/категории и общая таблица остаются под mutex. Физика/fracture/cloth завершаются до параллельной анимации; один Item принадлежит одному потоку, callbacks кусков меняют только спрос после join.
+  **Diagnostics:** the two completed `476de0b0` records showed about **8960–8970 call-up** and **18,6–22,2 ms/frame** the elapsed sum over the streams to account for demand, including the clock and mutex in the unaltered path. Third diagnostic run stopped for correction; these records are not included in the acceptance series. In `228cbba30`, dynamic and immutable static owners return to mutex and clocks. The entry/category record and the general table remain under mutex. /fracture/cloth physics completes before parallel animation; one Item belongs to one stream, the callbacks pieces change only demand after join.
 
-  **Финальная серия:** один Mac-бинарь `228cbba30`, SHA-256 `cc60d7df85b842ed98eaaf8ea9bcbcd8a8eda756faa4842776e5b5d0e50dc46a`; те же флаги, бюджет и fingerprint, снова **0,1,0,1,0,1**. Все шесть процессов exit 0, оба маршрута пройдены.
+  **Final series:** one- Mac binary `228cbba30`, SHA-256 `cc60d7df85b842ed98eaaf8ea9bcbcd8a8eda756faa4842776e5b5d0e50dc46a`; the same flags, budget and fingerprint, again **0,1,0,1,0,1**. All six exit 0 processes, both routes completed.
 
-  | № / режим | GPU run / fly, мс | p99 кадра run / fly, мс | Валидных GPU run / fly | Evicted / reloaded к концу fly | Пик live, байт |
+  | № / regime | GPU run / fly, ms | p99 frame run / fly, MS | Valid GPU run / fly | Evicted / reloaded late fly | Peak live, byte |
   |---|---:|---:|---:|---:|---:|
   | 1 / OFF | 19,109228 / 19,497208 | 64,561326 / 34,309000 | 6350 / 1669 | 0 / 0 | 317 730 784 |
   | 2 / ON | 19,893499 / 17,863457 | 30,776487 / 26,931713 | 6693 / 1892 | 190 / 184 | 317 730 788 |
@@ -249,161 +250,161 @@ CV прошёл **12/12**, ящик и общий критерий — **1/12**.
   | 5 / OFF | 18,835791 / 19,803123 | 30,011622 / 32,740110 | 7079 / 1650 | 0 / 0 | 317 730 784 |
   | 6 / ON | 18,256249 / 17,830019 | 28,540428 / 28,697538 | 7343 / 1888 | 171 / 166 | 317 730 788 |
 
-  Медианы трёх OFF → ON: **run GPU 18,928270 → 19,707937 мс (+0,779667 при допуске +0,5)**, p99 **30,011622 → 30,776487 мс (+0,764865 при допуске 0)**; **fly GPU 19,497208 → 17,863458 мс (−1,633751)**, p99 **32,740110 → 28,697538 мс (−4,042572)**. Fly проходит, run не проходит оба порога. **Вторая повторная приёмка не прошла: blocked; новые проверки и дальнейшая диагностика остановлены по правилу двух неудач.**
+  Median of the Three OFFs: **run GPU 18,928270 → 19,707937 ms (+0,779667, if allowed +0,5)**, p99 **30,011622 → 30,776487 ms (+0,764865, if allowed 0)**; **fly GPU 19,497208 → 17,863458 ms (−1,633751)**, p99 **32,740110 → 28,697538 ms (−4,042572)**. Fly  run does not pass both thresholds. **The second re-admission failed: blocked; new checks and further diagnosis stopped under two failures rule.**
 
-  **Времена финального профиля:** mean и p99 — медианы трёх значений соответствующего режима, max — наибольший отдельный вызов/кадр среди трёх. Demand — сумма elapsed разных потоков, она перекрывает другие зоны и не складывается с wall time кадра. Число измеряемых регистраций — около **0,12–0,34/кадр**.
+  **Time of the final profile:** mean  p99 is the median of the three values of the corresponding mode, max is the largest single call/frame among the three. Demand — sum of elapsed of different streams, it overlaps other zones and does not add up to the wall time frame. Number of registered persons measured – approximately **0,12–0,34/frame**.
 
-  | Маршрут / режим | update mean / p99 / max, мс | demand elapsed sum mean / p99 / max, мс |
+  | Route/regime | update mean / p99 / max, ms | demand elapsed sum mean / p99 / max, ms |
   |---|---:|---:|
   | run / OFF | 0,000349 / 0,000819 / 1,123250 | 0,000462 / 0,003403 / 0,497128 |
   | run / ON | 0,000692 / 0,004587 / 6,297417 | 0,000573 / 0,003000 / 4,390332 |
   | fly / OFF | 0,000282 / 0,000805 / 0,004208 | 0,001843 / 0,005382 / 0,722788 |
   | fly / ON | 0,000670 / 0,004458 / 0,053958 | 0,001200 / 0,004095 / 0,524752 |
 
-  Измеренный CPU-расход двух новых зон мал относительно GPU-дельты: p99 `texture_update` в ON около **0,0045 мс**, p99 суммы demand — **0,003–0,0041 мс**. При этом в run медианы среднего `parallel_animation` **4,951744 → 5,685942 мс**, `encode` **2,179147 → 2,588158 мс**, `fence_poll` **7,237237 → 7,038380 мс**, `recycle` **0,000625 → 0,001908 мс**. Эти широкие зоны не устанавливают причину GPU-разницы. Два новых таймера не включают фоновое декодирование/upload, отложенную публикацию и обновление дескрипторов; точная причина оставшегося GPU-превышения не выделена.
+  The measured CPU flow rate of the two new zones is small relative to the GPU delta p99 `texture_update` in ON about **0,0045 ms**, p99 sum demand — **0,003–0,0041 ms**. In run, mean medians `parallel_animation` **4,951744 → 5,685942 ms**, `encode` **2,179147 → 2,588158 ms**, `fence_poll` **7,237237 → 7,038380 ms**, `recycle` **0,000625 → 0,001908 ms**. These wide zones do not establish the cause of the GPU difference. Two new timers do not include /upload background decoding, delayed publication and descriptor updates; the exact cause of the remaining GPU exceedance is not identified.
 
-  **Финальные проверки:** Mac-сборка прошла. На `228cbba30` Ryzen-контракты прошли с первой попытки: `gothic-worldbase-contract`, `gothic-mesh-gltf-test` **8688 assertions**, `gothic-material-texture-test` **190 assertions**; обычная заявка gq, 4 потока / 4 ГиБ. Последние успешные e2e выше — на `9c06d1ad0`. Повтор e2e финального кода отменён после второй неудачи облёта: **1321,872 с** очереди, **27,359 с** сборки, cancel exit **0**, launcher **143**, guard завершён; **0 запусков игры, 0 попыток e2e**, `load_rewind` не начинался.
+  **Final inspections:** Mac-assembly passed.  `228cbba30` Ryzen contracts were awarded on first attempt: `gothic-worldbase-contract`, `gothic-mesh-gltf-test` **8688 assertions**, `gothic-material-texture-test` **190 assertions**;  gq, 4 stream / 4 GiB. The most recent successful e2e is higher than the `9c06d1ad0`. The e2e replay of the final code is cancelled after the second overflight failure **1321,872 with** queue, **27,359 with** build cancel exit **0**, launcher **143**, guard completed; **0 game launches, 0 attempts e2e**, `load_rewind` never started.
 
-  **Кадры для Claude:** `streaming-shots` на бинаре `813e8788…`, два режима texture streaming 0/1, оба exit 0, **6/6 PNG**. Локально: `.bench/sw-tex-a/review-606-final/shots-mode-0/` и `shots-mode-1/`, в каждой папке `perf-market.png`, `perf-harbour.png`, `perf-forest.png`. Сравнение вида оставлено Claude. Сырые приёмочные записи — там же в `fly-{1..6}-mode-*` и `fast-{1..6}-mode-*`.
+  **Footage for Claude:** `streaming-shots`  `813e8788…` binar, two texture streaming 0/1 modes, both exit 0, **6/6 PNG**. Local: `.bench/sw-tex-a/review-606-final/shots-mode-0/` and `shots-mode-1/`, in each folder `perf-market.png`, `perf-harbour.png`, `perf-forest.png`. Species comparison left Claude. Raw reception records - there in `fly-{1..6}-mode-*` and `fast-{1..6}-mode-*`.
 
-#### 2026-10-31, 7б-1: чтение хвоста DDS и перепись Хориниса
+#### 2026-10-31, 7b-1: tail-reading DDS and the Khorinis census
 
-`Pixmap::loadDdsMipTail` покрывает все форматы текущего DDS-кодека — BC1/2/3 (`DXT1/3/5`). BC4/5/7 и несжатые DDS этот Tempest не читает. Хвост сохраняет исходные блоки и нижние уровни; верхние байты пропускаются через seek. Предел стороны по умолчанию — 64, абсолютный минимум BC — 4. Одноуровневый файл или невозможность пропуска при этом пределе дают пустой результат. Игра новый API пока не вызывает; формат базы и её текстуры не менялись.
+`Pixmap::loadDdsMipTail` it covers all formats of the current DDS codec — BC1/2/3 (`DXT1/3/5`). BC4/5/7 and uncompressed DDS this Tempest does not read. The tail retains the initial blocks and lower levels; upper bytes are passed through seek. Default limit of 64, absolute minimum BC — 4. A single-level file or the impossibility of omission at this limit gives an empty result. The game is not yet called API; the format of the database and its textures have not changed.
 
-Перепись снята на Mac, Metal, `scripts/loadprobe.sh local work:NEWWORLD:par`, закреплённая база `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`, рабочий content и HD по умолчанию. Пути выбрала сама игра, normal/ORM выделены по действующему `materials.json`. Успешный сценарий завершён с `session_end`, ожиданием всех кусков и `stream_warm_5s`; первый подготовительный запуск остановлен своим SIGTERM в **10:15:45 MSK**, когда другая сессия запустила вторую игру. В перепись он не входит. Время загрузки здесь не сравнивается.
+Census taken on Mac, Metal, `scripts/loadprobe.sh local work:NEWWORLD:par`,  `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220` fixed base, content working base and HD default. The game itself chose the paths, normal/ORM is highlighted by the current one `materials.json`. The successful scenario is completed with `session_end`, waiting for all the pieces and `stream_warm_5s`; first prep run stopped by its SIGTERM in **10:15:45 MSK** when another session launched the second game. He's not on the census. Loading time is not compared here.
 
-[CSV: 963 файла / 964 загрузки](../reports/engine/2026-10-seamless-world/measurements/texture-mip-census.csv). Граница списка — `session_end`: последующий шрифт стенда не входит. Полная цепочка означает уровни до 1×1, неполная — больше одного уровня без конца 1×1, без цепочки — один исходный уровень. Доли ниже взвешены байтами фактического GPU-формата, с учётом `load_count`.
+[CSV: 963 file / 964 download](../reports/engine/2026-10-seamless-world/measurements/texture-mip-census.csv). List boundary - `session_end`: the subsequent font of the test bench is not included. Full chain means levels up to 1×1, incomplete – more than one level without the end of 1×1, without chain – one initial level. The shares below are weighted bytes of the actual GPU format, taking into account the `load_count`.
 
-| Источник | Файлы / загрузки | Полный payload, байт | Полная цепочка, байт (%) | Неполная цепочка, байт (%) | Без цепочки, байт (%) |
+| Source | Files/downloads | Full payload, byte | Full chain, byte (%) | Incomplete chain, byte (%) | No chain, byte (%) |
 |---|---:|---:|---:|---:|---:|
-| База | 584 / 585 | 75 180 240 | 0 (0,00%) | 68 409 904 (90,99%) | 6 770 336 (9,01%) |
+| Base | 584 / 585 | 75 180 240 | 0 (0,00%) | 68 409 904 (90,99%) | 6 770 336 (9,01%) |
 | Content: albedo | 29 / 29 | 27 438 296 | 27 438 296 (100,00%) | 0 | 0 |
 | HD | 292 / 292 | 132 797 320 | 132 797 320 (100,00%) | 0 | 0 |
 | Material maps: normal/ORM | 58 / 58 | 82 314 888 | 82 314 888 (100,00%) | 0 | 0 |
-| **Всего** | **963 / 964** | **317 730 744** | **242 550 504 (76,34%)** | **68 409 904 (21,53%)** | **6 770 336 (2,13%)** |
+| **Totally** | **963 / 964** | **317 730 744** | **242 550 504 (76,34%)** | **68 409 904 (21,53%)** | **6 770 336 (2,13%)** |
 
-Прогноз при одинаковом пропуске для всех файлов, с ограничением обеих сторон **64** и сохранением исходника, если хвоста нет:
+Prediction with the same pass for all files, with restriction of both sides of **64** and saving the source if there is no tail:
 
-| Источник | Пропуск 1, байт | Пропуск 2, байт | Пропуск 3, байт |
+| Source |  1 pass, byte |  2 pass, byte |  3 pass, byte |
 |---|---:|---:|---:|
-| База | 23 988 432 | 11 503 824 | 8 939 728 |
+| Base | 23 988 432 | 11 503 824 | 8 939 728 |
 | Content: albedo | 6 859 992 | 1 715 416 | 429 272 |
 | HD | 33 207 176 | 8 319 880 | 2 151 304 |
 | Material maps: normal/ORM | 20 579 976 | 5 146 248 | 1 287 816 |
-| **Всего** | **84 635 576** | **26 685 368** | **12 808 120** |
-| **Всего, МиБ** | **80,715** | **25,449** | **12,215** |
-| **Экономия от 303,012 МиБ** | **222,297 МиБ (73,36%)** | **277,562 МиБ (91,60%)** | **290,797 МиБ (95,97%)** |
+| **Totally** | **84 635 576** | **26 685 368** | **12 808 120** |
+| **All right, MiB** | **80,715** | **25,449** | **12,215** |
+| **Savings from 303,012 MiB** | **222,297 MiB (73,36%)** | **277,562 MiB (91,60%)** | **290,797 MiB (95,97%)** |
 
-Это потенциал хвостов, а не уже полученная экономия игры или результат выбора по расстоянию: близкие текстуры в 7б-2 останутся полными. Накопленные загрузки включают повторную загрузку `base/textures/HUMANBURN.dds` (2720 байт); уникальные file/layout дают **317 728 024 байта**. Декодированные исходники с учётом повторов — **314 305 128 байт**; разницу с GPU учитывает отдельный формат/число уровней CSV. Без файлового источника исключены **10 загрузок / 40 байт**. Padding GPU, render targets и время жизни выделений эта перепись не измеряет; одноуровневым источникам CPU-масштабирование не приписывается.
+It is the tail potential, not the game savings already gained or the result of distance selection: close textures in the game 7b-2 will remain full. Accumulated downloads include rebooting `base/textures/HUMANBURN.dds` (2720 bytes); unique file/layout give **317 728 024 byte**. Decoded source with repetitions — **314 305 128 byte**;  GPU differs from a separate format/level number CSV. Without a file source, excluded **10 downloads / 40 byte**. Padding GPU, render targets the time of the census does not measure the; single-level CPU scaling sources are not attributed.
 
-Проверки: `gothic-material-texture-test --dds-mip-tail` на Ryzen через `gq quick` — **91 assertion, exit 0**, первая попытка; BC1/2/3, байты хвостов против полной загрузки, размеры/уровни, `IDevice::read`/`seek`, предел стороны, неполная цепочка с нечётными сторонами, одноуровневый и повреждённый/короткий DDS. `scripts/build-engine.sh` на Mac — **exit 0**. Полный `gothic-material-texture-test` остановился на прежнем `an unlisted texture must use the original loader`: **1/1 на ветке и 1/1 на чистой main `d87548441`, оба exit 1**, то же окружение и закреплённая база. Его fixture пишет оригиналы в `_work`, который текущий загрузчик базы не читает; эту проблему вне 7б-1 не меняли. Для независимого выполнения нового контракта добавлен только режим существующего теста, без новой цели или флага игры. Зонд `work:NEWWORLD:par` — **1 завершённый сценарий, exit 0**; перед ним **1 прерванная подготовка** из-за второй игры, без изменения кода между запусками.
+ `gothic-material-texture-test --dds-mip-tail` on Ryzen via `gq quick` — **91 assertion, exit 0**, first attempt; BC1/2/3, bytes of tails vs. full load, sizes/levels, `IDevice::read`/`seek`, side limit, incomplete chain with odd sides, single-level and damaged/short DDS. `scripts/build-engine.sh` on Mac — **exit 0**. Full `gothic-material-texture-test` stopped at the previous `an unlisted texture must use the original loader`: **1/1 on the branch and 1/1 on the pure main `d87548441`, both exit 1**, the same environment and fixed base. Its fixture writes originals in `_work`, which the current database loader doesn't read; problem outside 7b-1 unchanged. To independently execute the new contract, only the existing test mode has been added, with no new goal or game flag added. probe `work:NEWWORLD:par` — **1 finished-screenplay, exit 0**;  **1 interruption** due to second game, no code change between launches.
 
-#### 2026-10-31, решение ревьюера по 7а и объединение с main
+#### 2026-10-31,  7 auditor decision and combination with main
 
-Claude принял производительность [PR #606](https://github.com/kaifaty/GothicAI/pull/606). Причина первого провала найдена и исправлена в `228cbba30`: учёт спроса больше не даёт **18–22 мс/кадр** суммы elapsed по потокам анимации. Численный порог run формально не пройден (**GPU +0,779667 мс**, p99 кадра **+0,764865 мс**), но результат принят Claude как шум: fly проходит (**GPU −1,633751 мс**, p99 **−4,042572 мс**), разброс одного режима достигает около **1,6 мс**, p99 новых CPU-зон — около **0,005 мс**. Это решение ревьюера, а не изменение измеренных результатов или порогов. Прежний статус `blocked` выше описывает остановку до этого решения; приёмка производительности закрыта.
+Claude took over [PR #606](https://github.com/kaifaty/GothicAI/pull/606). The reason for the first failure is found and fixed in `228cbba30`: demand accounting no longer gives **18–22 ms/frame** the sum of elapsed over animation streams. The run threshold is not formally passed (**GPU +0,779667 ms**, p99 frame **+0,764865 ms**), but the result is accepted by Claude as noise fly passes (**GPU −1,633751 ms**, p99 **−4,042572 ms**), the spread of one mode reaches about **1,6 ms**, p99 new CPU-zone - about **0,005 ms**. This is a reviewer's decision, not a change in measured results or thresholds. The previous `blocked` status above describes the stop before this decision; performance acceptance closed.
 
-Claude сравнил **6/6** кадров `streaming-shots` OFF/ON: вид одинаковый, камера в парах немного сдвинута, заглушек и мыла нет. Приёмка вида закрыта. Облёт и съёмка повторно не запускались.
+Claude compared **6/6** frames `streaming-shots` OFF/ON: the view is the same, the camera in pairs is slightly shifted, plugs and soaps are not. View acceptance closed. Flying and shooting never started again.
 
-На Хоринисе 7а почти ничего не экономит: востребовано около **303 МиБ** при бюджете **256 МиБ**, вытесняется только невостребованное. 7а даёт учёт спроса, безопасное освобождение и метрики; экономию востребованного рабочего набора должен дать **7б-2**, с выбором мипов по расстоянию. Перепись 7б-1 выше показывает потенциал хвостов, а не уже полученную экономию игры.
+On Khorinis 7it saves almost nothing: it is in demand **303 MiB** budgeted **256 MiB**Only the unclaimed are removed. 7a provides demand, safe release and metrics; saving the demanded working set should give **7b-2**, with the choice of distance MIPs. Inventory 7b-1 the above shows the potential of the tails, not the already obtained game savings.
 
-В ветку 7а объединён `origin/main` (`c1895732a`), включая [7б-1, PR #610](https://github.com/kaifaty/GothicAI/pull/610). Сохранены DDS mip-tail API и его контракты, исправленные fixture/контракты резидентности 7а, обе строки фич и оба журнала. Порядок шага 1 остаётся **3 → 7 → 4 → 5 → 6 → 8**; строка 7б-1 находится рядом с пунктом 7. Проверки объединённого кода: полный `gothic-material-texture-test` на Ryzen, `Gothic2Notr` на Mac, `check_walk` и `load_rewind` на Ryzen с `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1`.
+In the branch 7and it's united `origin/main` (`c1895732a`)including [7b-1, PR #610](https://github.com/kaifaty/GothicAI/pull/610). Save DDS mip-tail API and its amended contracts fixture/residentship contracts 7a, both lines of feature and both magazines. The order of the 1 step remains **3 → 7 → 4 → 5 → 6 → 8**; line 7b-1 near the point 7. Combined code checks: full `gothic-material-texture-test` on Ryzen, `Gothic2Notr` on Mac, `check_walk` and `load_rewind` on Ryzen  `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1`.
 
 
-#### 2026-10-31, 7б-2: Full/Tail, остановка на загрузке
+#### 2026-10-31, 7b-2: Full/Tail, stop at loading
 
-[PR #614](https://github.com/kaifaty/GothicAI/pull/614). Реализованы два уровня по спросу владельцев, кольца 3/4 и гистерезис 5 с, фоновая подмена payload через очередь 7а и телеметрия. Сценарий `streaming-shots` дополнен `perf-island`: камера над маяком, направленная вглубь острова; PNG ещё не снимались, вид проверяет Claude.
+[PR #614](https://github.com/kaifaty/GothicAI/pull/614). Two levels are implemented according to the demand of owners, rings 3/4 hysteresis 5 s, background substitution payload line 7and telemetry.  `streaming-shots` scenario complemented by `perf-island`: camera above lighthouse, pointing deep into the island; PNG not yet filmed, the view checks Claude.
 
-**Приёмка остановлена (`blocked`) по правилу двух неудачных проверок:** время загрузки дважды выше контроля. Зонд `scripts/loadprobe.sh local work:NEWWORLD:par`, Mac, APP_CADENCE/FRAME_PROFILE ON, одна игра за раз с проверкой `pgrep -x Gothic2Notr`, `NO_BUILD=1 OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_GPU_PASSES=0`. Каждая серия — один бинарь, порядок `OPENGOTHIC_TEXTURE_MIPS=0,1,0,1,0,1`. База закреплена `OPENGOTHIC_BASE_FINGERPRINT=ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`, обычные HD/content. Все **12 сценариев exit 0**, отметки `session_end` и `stream_warm_5s`, завершение записи на месте. Время ниже — от начала сессии до `session_end`, секунды.
+**Acceptance stopped (`blocked`) under the two failed checks rule:** load time twice above control.  `scripts/loadprobe.sh local work:NEWWORLD:par`, Mac, APP_CADENCE/FRAME_PROFILE ON probe, one game at a time with verification `pgrep -x Gothic2Notr`, `NO_BUILD=1 OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_GPU_PASSES=0`. Each series is one binar, order `OPENGOTHIC_TEXTURE_MIPS=0,1,0,1,0,1`. The base is fixed to `OPENGOTHIC_BASE_FINGERPRINT=ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`, the usual HD/content. All **12 scenario exit 0**, `session_end` and `stream_warm_5s` markings completed on-site recording. Time is lower from the start of the session to `session_end`, seconds.
 
-| Серия | `MIPS=0`, три загрузки | `MIPS=1`, три загрузки | Медиана 0 → 1 | Δ |
+| Series | `MIPS=0`, three-load | `MIPS=1`, three-load | median 0 → 1 | Δ |
 |---|---|---|---:|---:|
-| Первая, последовательная начальная доводка Full | 21,1038 / 5,4241 / 5,7672 | 6,9715 / 5,8822 / 6,7418 | 5,7672 → 6,7418 | +0,9746 с / +16,90% |
-| Итоговая, не больше двух начальных чтений/upload одновременно | 6,5851 / 5,1570 / 5,1272 | 5,3273 / 5,2704 / 5,1954 | 5,1570 → 5,2704 | **+0,1134 с / +2,20%** |
+| First, consecutive initial adjustment Full | 21,1038 / 5,4241 / 5,7672 | 6,9715 / 5,8822 / 6,7418 | 5,7672 → 6,7418 | +0,9746 s / +16,90% |
+| Final, no more than two initial readings of /upload at the same time | 6,5851 / 5,1570 / 5,1272 | 5,3273 / 5,2704 / 5,1954 | 5,1570 → 5,2704 | **+0,1134 s / +2,20%** |
 
-Вторая правка оставляет начальную доводку синхронной для вызывающего потока: он ждёт обе загрузки, сам меняет payload и retired; рабочие потоки только читают DDS и загружают GPU-текстуру. В кадре путь повышения прежний: одна готовая публикация через очередь. SHA-256 бинарей: первая серия `494975213a1af3d3f4a308d7cffd1a15a724fdaf83f7c22cbe01d18771d6274f`, итоговая `e571ce27f0a7c5c6ea9464baf1127aa8e5b8d28d4fa179db905007fde4d24e67`.
+The second edit leaves the initial fine-tuning synchronous for the caller stream: it waits for both downloads, changes payload itself and changes the flow retired; workflows only read DDS and load GPU texture. In the frame, the way to increase the former: one ready-made publication through the queue. SHA-256 binary: first series of `494975213a1af3d3f4a308d7cffd1a15a724fdaf83f7c22cbe01d18771d6274f`, final `e571ce27f0a7c5c6ea9464baf1127aa8e5b8d28d4fa179db905007fde4d24e67`.
 
-Итоговая тёплая точка `stream_warm_5s`:
+The final warm spot `stream_warm_5s`:
 
-| Метрика | `MIPS=0` | `MIPS=1` |
+| Metric | `MIPS=0` | `MIPS=1` |
 |---|---:|---:|
-| Живые текстуры, байт (одинаково во всех трёх) | 317 337 028 | 269 626 820 |
-| Живые текстуры, МиБ | 302,6362 | 257,1362 |
-| Full / Tail, МиБ | 302,6362 / 0 | 254,0749 / 3,0612 |
-| Malloc in use, три значения, МиБ | 573,235 / 574,195 / 574,217 | 574,196 / 574,204 / 574,198 |
-| Malloc in use, медиана, МиБ | 574,195 | 574,198 |
-| GPU, три значения, МиБ | 506,4 / 506,4 / 506,4 | 462,7 / 462,8 / 462,8 |
-| GPU, медиана, МиБ | 506,4 | 462,8 |
-| Near на Tail, текстур в тёплой точке | 0 / 0 / 0 | 0 / 0 / 0 |
+| Live textures, byte (the same in all three) | 317 337 028 | 269 626 820 |
+| Live textures, MiB | 302,6362 | 257,1362 |
+| Full / Tail, MiB | 302,6362 / 0 | 254,0749 / 3,0612 |
+| Malloc in use, three values, MMB | 573,235 / 574,195 / 574,217 | 574,196 / 574,204 / 574,198 |
+| Malloc in use, median, MMB | 574,195 | 574,198 |
+| GPU, three values, M.I.B | 506,4 / 506,4 / 506,4 | 462,7 / 462,8 / 462,8 |
+| GPU, median, MiB | 506,4 | 462,8 |
+| Near on Tail, texture at warm point | 0 / 0 / 0 | 0 / 0 / 0 |
 
-Экономия текстур **45,50 МиБ**, malloc **+0,003 МиБ** при допуске +8; GPU **−43,60 МиБ**, после вычитания экономии текстур остаток **+1,90 МиБ** при допуске +12. Пороги памяти пройдены. Цель **192 МиБ** не достигнута: превышение **65,14 МиБ**, само по себе оно по брифу не блокирует PR. В каждом итоговом ON к тёплой точке зарегистрировано **476 повышений, 0 понижений**, очередь повышений пуста; это включает загрузку и прогрев, а не маршрут. Нулевое число Near на Tail в одной точке **не доказывает** нулевые текстуро-секунды на run: облёт не запускался.
+Saving textures **45,50 MiB**, malloc **+0,003 MiB** at tolerance +8; GPU **−43,60 MiB**, after subtracting texture economy, the remaining **+1,90 MiB** at tolerance +12. Memory thresholds passed.  **192 MiB** goal not achieved: exceeding **65,14 MiB**, by itself it does not block PR. In each final ON to the warm point recorded **476 elevations, 0 decreases**, the queue of elevations empty; this involves loading and warming up, not the route. Zero Near on Tail at one point **proverb** zero texture-second on run: flyby not launched.
 
-Разбивка живых байтов в тёплой точке (МиБ); категории 7а назначаются по первому активному типу спроса, поэтому текстура с несколькими типами владельцев учитывается один раз:
+Breakdown of live bytes in a warm point (MiB); category 7a are assigned according to the first active type of demand, so the texture with several types of owners is counted once:
 
-| Категория | `MIPS=0` | `MIPS=1` |
+| Category | `MIPS=0` | `MIPS=1` |
 |---|---:|---:|
 | Landscape | 156,0854 | 115,7338 |
 | Static | 40,8517 | 35,7032 |
 | Dynamic | 100,6435 | 100,6435 |
 | Other | 5,0556 | 5,0556 |
 
-| Источник | `MIPS=0`, всего МиБ | `MIPS=1`, всего МиБ | Из ON — Full, МиБ |
+| Source | `MIPS=0`, everything MiB | `MIPS=1`, everything MiB | From ON - Full, MiB |
 |---|---:|---:|---:|
 | Base | 71,3225 | 51,0256 | 49,6471 |
 | HD | 126,6454 | 124,5673 | 124,4265 |
 | Material maps | 104,6683 | 81,5433 | 80,0012 |
-| Other | 52 байта | 52 байта | 52 байта |
+| Other | 52 byte | 52 byte | 52 byte |
 
-Из Full **135 055 584 байта / 128,7990 МиБ** удерживается кольцом 3 без закреплённого или динамического владельца; это уже исключает источники без доступного хвоста. Остальной Full — **125,2759 МиБ**. Обязательный Full у динамики, закреплённых текстур и DDS без хвоста плюс совместное использование близкими владельцами оставляют большую часть набора полной; предел 192 МиБ при этих правилах не получен.
+Isa Full **135 055 584 byte/ 128,7990 MiB** ring-hold 3 without a fixed or dynamic owner; this eliminates sources without an available tail. The rest of it Full — **125,2759 MiB**. Mandatory Full in speakers, fixed textures and DDS without tail plus sharing by close owners leave most of the set full; the limit of 192 MB is not obtained under these rules.
 
-**Проверки:** итоговая Mac-сборка `Gothic2Notr` прошла, exit 0; существующие Python-проверки сводок **12/12 за 0,63 с**, exit 0. Контракт `gothic-material-texture-test` дополнен Tail→Full→Tail, стабильностью материалов/бакетов/bindless, сохранением Tail при повышении, кольцом 4 и границами 4,9/5,1 с, retired/fence, одноуровневым DDS и `MIPS=0`; исполнение не завершено. Ryzen-команда трёх целей была подана через gq, затем её заявка уменьшена до 4 потоков / 4 ГиБ, чтобы помещаться рядом с batch на 16 ГиБ в общем лимите 20 ГиБ. Обнаружена и исправлена ошибка GCC вывода return type для `strtoll`; это ошибка сборки, не попытка теста. Итоговая сборка отменена после второго провала загрузки: `gq cancel 08ba1af8845d` exit **0**, launcher **143**, **0 запусков контрактов**. Промежуточный `gothic-material-texture-test` успел слинковаться, но не исполнялся.
+**Checks:**  Mac-assembly of `Gothic2Notr` was completed, exit 0; existing Python checks of reports **12/12  0,63 with**, exit 0.  `gothic-material-texture-test` contract is supplemented by Tail→Full→Tail, the stability of /bindless,  Tail retention at rise, 4 ring and 4,9/5,1 boundaries with, retired/fence, single-level DDS and `MIPS=0`; execution not completed. Ryzen-the three-goal command was filed via gq, then its application was reduced to 4 streams / 4 GiB to fit next to batch on the 16 GiB in the overall 20 GiB.  GCC return type output error detected and corrected `strtoll`; it's an assembly error, not a test attempt. Final assembly cancelled after second download failure: `gq cancel 08ba1af8845d` exit **0**, launcher **143**, **0 contract-launch**. Intermediate `gothic-material-texture-test` managed to link, but did not perform.
 
-E2E `check_walk` с обоими streaming-флагами = 1 подготовлен, но после второго провала зонда своя заявка `71469eaa77a8` отменена: около **158 с** очереди и **20 с** сборки, cancel **0**, launcher **143**, guard завершён; **0 игр / 0 попыток**. `load_rewind` не начинался. Код 76 и убийства игры не возникали. Первоначальный Mac resolve базы остановлен до игры из-за ожидания публикации в сетевое хранилище; затем все измерения шли с закреплённым готовым кэшем.
+E2E `check_walk` with both streaming flags, = 1 is prepared, but after the second failure of the probe, its `71469eaa77a8` application is canceled around **158 with** queue and **20 with** assembly cancel **0**, launcher **143**, guard completed; **0 games / 0 attempts**. `load_rewind` never started.  76 code and game killings did not occur. The initial Mac resolve base stopped before the game due to the expectation of publication in the network storage; then all the measurements came with a fixed cache.
 
-**Не выполнено после остановки:** исполнение трёх контрактов Ryzen, `check_walk`/`load_rewind`, `streaming-flythrough` (GPU/p99, профиль зон, повышения/понижения и текстуро-секунды run/fly), `streaming-shots` в двух режимах и PNG дальнего вида. Сырые зонды лежат локально в `.bench/sw-tex-b2/load-{1..6}-mode-*` и `.bench/sw-tex-b2/load-final-{1..6}-mode-*`; первый контроль — `load-1-mode-0-pinned`. Новых отчётов или манифестов не создавалось.
+**Not completed after the stop:** execution of three contracts Ryzen, `check_walk`/`load_rewind`, `streaming-flythrough` (GPU/p99, zone profile up/down and texture-second run/fly), `streaming-shots` in two modes and PNG long-range. The raw probes lie locally in `.bench/sw-tex-b2/load-{1..6}-mode-*` and `.bench/sw-tex-b2/load-final-{1..6}-mode-*`; first-hand — `load-1-mode-0-pinned`. No new reports or manifestos have been created.
 
 
-#### 2026-10-31, #614, раунд 1: кольца 2/3 и пространственная динамика
+#### 2026-10-31, #614,  1 round: 2/3 rings and spatial dynamics
 
-Claude принял прежние **+0,1134 с / +2,20%** загрузки как шум, сняв остановку по этому числу. По его решению Full теперь требуется до кольца **2**, понижение допускается за кольцом **3** после **5 с**, Near на Tail измеряется в радиусе **1**. NPC и предметы в мире выбирают уровень по клетке владельца; визуалы героя и его предметов, UI, частицы и небо сохраняют обязательный Full. Неизменная клетка возвращает управление до mutex и часов. NPC передаёт одну корневую позицию телу, голове и снаряжению; матрицы костей не меняют спрос. Дальний спрос динамики сохраняется и за Outside, без выгрузки визуалов из пунктов 5/6.
+Claude took the previous **+0,1134 s / +2,20%** downloads as noise, removing the stop on this number. According to his decision, Full is now required to the **2**, lowering allowed beyond the **3** ring after **5 with**, Near on Tail measured in radius **1**. NPC and items in the world choose the level by the cell of the owner; visuals of the hero and his objects, UI, particles and the sky remain mandatory Full. The immutable cell returns control to mutex and clock. NPC transmits one root position to body, head and equipment; bone matrices don't change demand. Long-range demand for dynamics is maintained beyond Outside, without unloading visuals from points 5/6.
 
-**Полная серия проверок выполнена; GPU/p99 и PNG переданы на оценку Claude.** Все Mac-прогоны — один бинарь SHA-256 `5f5e2b7d5d6e1e28a4d46297815603532b7e2b1baf1f988f154ba8a6d715a143`, APP_CADENCE/FRAME_PROFILE ON, native Metal, одна игра за раз с `pgrep -x Gothic2Notr`. `NO_BUILD=1`, оба streaming-флага = 1, `OPENGOTHIC_GPU_PASSES=0`, тот же HD/content и закреплённая база `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`. Исходники после начала серии не менялись; оценку вида Codex не делал.
+**Full series of checks completed; GPU/p99  PNG is submitted for evaluation Claude.** All Mac runs are one SHA-256 `5f5e2b7d5d6e1e28a4d46297815603532b7e2b1baf1f988f154ba8a6d715a143`, APP_CADENCE/FRAME_PROFILE ON, native Metal, one game at a time `pgrep -x Gothic2Notr`. `NO_BUILD=1`, both streaming flags = 1, `OPENGOTHIC_GPU_PASSES=0`, the same HD/content and a fixed base `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`. The source after the beginning of the series has not changed; the assessment of the Codex did not.
 
-**Зонд 3+3**, `scripts/loadprobe.sh local work:NEWWORLD:par`, порядок `MIPS=0,1,0,1,0,1`: **6/6 exit 0**, все тёплые метки и завершения записи есть.
+**probe 3+3**, `scripts/loadprobe.sh local work:NEWWORLD:par`,  `MIPS=0,1,0,1,0,1`: **6/6 exit 0**, all warm labels and recording completions are.
 
-| Метрика | `MIPS=0` | `MIPS=1` |
+| Metric | `MIPS=0` | `MIPS=1` |
 |---|---:|---:|
-| Загрузка до session_end, три значения, с | 6,6290 / 5,1824 / 5,1154 | 5,2018 / 5,2107 / 5,1318 |
-| Malloc in use warm +5 с, три значения, МиБ | 573,837 / 574,820 / 574,819 | 575,241 / 574,817 / 574,855 |
-| GPU warm +5 с, три значения, МиБ | 506,4 / 506,4 / 506,4 | 368,8 / 368,8 / 368,8 |
-| Медиана загрузки, с | 5,1824 | 5,2018 |
-| Медиана malloc in use, МиБ | 574,819 | 574,855 |
-| Медиана GPU, МиБ | 506,4 | 368,8 |
-| Живые текстуры во всех трёх тёплых точках, МиБ | 302,6362 | 164,0195 |
-| Full, МиБ | 302,6362 | 154,6984 |
-| Tail, МиБ | 0,0000 | 9,3211 |
-| Full только из-за кольца 2, МиБ | 0,0000 | 139,7588 |
+| Download to session_end, three values, with | 6,6290 / 5,1824 / 5,1154 | 5,2018 / 5,2107 / 5,1318 |
+| Malloc in use warm +5 s, three values, MMB | 573,837 / 574,820 / 574,819 | 575,241 / 574,817 / 574,855 |
+| GPU warm +5 s, three meanings, M.I.B | 506,4 / 506,4 / 506,4 | 368,8 / 368,8 / 368,8 |
+| Median download, with | 5,1824 | 5,2018 |
+| Median malloc in use, MiB | 574,819 | 574,855 |
+| Median GPU, MIB | 506,4 | 368,8 |
+| Living textures in all three warm spots, MiB | 302,6362 | 164,0195 |
+| Full, MiB | 302,6362 | 154,6984 |
+| Tail, MiB | 0,0000 | 9,3211 |
+| Full it's just because of the 2 ring, the MiB | 0,0000 | 139,7588 |
 
-Цель **≤192 МиБ пройдена во всех 3/3 ON**: живые текстуры **171 986 912 байт / 164,0195 МиБ**, экономия **138,6167 МиБ**. Malloc **+0,036 МиБ** при допуске +8; GPU **-137,60 МиБ**, после учёта экономии текстур остаток **+1,0167 МиБ** при допуске +12. Загрузка **+0,0194 с / +0,37%** — число приведено для Claude, остановки по нему нет. В каждой ON-тёплой точке очередь пуста, Near на Tail — **0 текстур**, повышения/понижения с загрузкой и прогревом — **449/1**.
+ **≤192 MiB passed in all 3/3 ON**’s goal: live **171 986 912 byte/ 164,0195 MiB** textures, savings **138,6167 MiB**. Malloc **+0,036 MiB** admittance +8; GPU **-137,60 MiB**, after taking into account texture savings, the remaining **+1,0167 MiB** at the tolerance +12.  **+0,0194 s / +0,37%** download – number given for Claude, no stop on it. At each ON-warm point, the queue is empty, Near on Tail — **0 texture**, up/down with loading and warming up — **449/1**.
 
-Разбивка тёплого ON для сравнения с прежними 257,14 МиБ (каждая строка одинакова в трёх прогонах):
+Breaking the warm ON for comparison with the previous 257,14 MB (each line is the same in three runs):
 
-| Категория | МиБ |
+| Category | MiB |
 |---|---:|
 | landscape | 87,8432 |
 | static | 29,9610 |
 | dynamic | 41,1592 |
 | other | 5,0561 |
 
-| Источник | Всего, МиБ | Full, МиБ |
+| Source | All right, MiB | Full, MiB |
 |---|---:|---:|
 | base | 42,9240 | 40,9605 |
 | hd | 59,5516 | 55,0697 |
 | material | 61,5438 | 58,6682 |
-| other | 40 байт | 40 байт |
+| other | 40 byte | 40 byte |
 
-**Облёт**, `streaming-flythrough`, ровно **6 прогонов 0,1,0,1,0,1**, **6/6 exit 0**, оба маршрута завершены во всех шести. GPU — p50 валидных `gpu_ns`; p99 кадра — интервал между отправленными кадрами, включая промежуточные FenceBusy.
+**Flying**, `streaming-flythrough`,  **6 run-off 0,1,0,1,0,1**, **6/6 exit 0**, both routes completed in all six. GPU — p50 valid `gpu_ns`; p99 frame - the interval between sent frames, including intermediate FenceBusy.
 
-| Прогон / MIPS | GPU run, мс | p99 run, мс | GPU fly, мс | p99 fly, мс | Повышения/понижения run; fly | Near Tail, текстуро-секунды run; fly | Пик текстур, МиБ |
+| Run / MIPS | GPU run, ms | p99 run, ms | GPU fly, ms | p99 fly, ms | Increases/decreases run; fly | Near Tail, texture-second run; fly | Peak texture, MiB |
 |---|---:|---:|---:|---:|---|---:|---:|
 | 1-mode-0 | 17,818541 | 26,435250 | 17,776061 | 26,472985 | 0/0; 0/0 | 0,000000000; 0,000000000 | 303,011692 |
 | 2-mode-1 | 17,797124 | 30,038457 | 17,868249 | 31,317273 | 107/187; 65/57 | 0,000000000; 0,000000000 | 254,362030 |
@@ -412,16 +413,16 @@ Claude принял прежние **+0,1134 с / +2,20%** загрузки ка
 | 5-mode-0 | 17,898248 | 27,346465 | 17,874124 | 27,254528 | 0/0; 0/0 | 0,000000000; 0,000000000 | 303,011692 |
 | 6-mode-1 | 17,842708 | 30,992658 | 18,007249 | 31,661916 | 104/184; 64/56 | 0,000000000; 0,000000000 | 254,362030 |
 
-| Медианы трёх отдельных прогонов | GPU 0 → 1, мс | Δ GPU, мс | p99 0 → 1, мс | Δ p99, мс |
+| Medians of three separate runs | GPU 0 → 1, ms | Δ GPU, ms | p99 0 → 1, ms | Δ p99, ms |
 |---|---:|---:|---:|---:|
 | run | 17,868228 → 17,842708 | -0,025520 | 26,988666 → 30,843819 | +3,855153 |
 | fly | 17,874124 → 17,944811 | 0,070687 | 27,254528 → 31,570125 | +4,315597 |
 
-На **run Near на Tail = 0 текстуро-секунд в 3/3 ON**, требование пройдено; на **fly также 0 в 3/3**. Пик Near Tail — 0 во всех отсчётах. Максимальная очередь повышений ON: **23/23/22** на run, **15/15/15** на fly. Совокупно по трём ON маршруты дали повышения/понижения **317/550** на run и **194/170** на fly. Пиковый счётчик текстур за сессию до конца маршрута — **254,362030 МиБ** ON против **303,011692 МиБ** OFF; это отдельное число от цели тёплого зонда 192 МиБ.
+On **run Near  Tail = 0 texture-second in 3/3 ON**, requirement passed; on **fly also 0 in 3/3**.  Near Tail — 0 in all counts. Maximum ON: **23/23/22** on run, **15/15/15** on fly. Together, the three ON routes yielded **317/550** increases/decreases to run and **194/170** on the two routes fly. Peak Texture Counter for the Session to the End of the Route – **254,362030 MiB** ON vs. **303,011692 MiB** OFF; this is a separate number from the target of the warm probe 192 MiB.
 
-**Профиль CPU-зон**, объединённые интервалы трёх повторов каждого режима. В клетках — `mean / p99`, мс. Зоны вложены и могут перекрываться, их нельзя складывать; `texture_demand_elapsed_sum` суммирует elapsed рабочих потоков. Подробные GPU encoder timestamps выключены в обоих режимах; таблица не устанавливает стоимость отдельных GPU-проходов.
+**Profile of CPU Zones**, combined intervals of three repetitions of each mode. In cells, `mean / p99`, ms. Zones are nested and can overlap, they can not be folded; `texture_demand_elapsed_sum` summarises elapsed workflows.  GPU encoder timestamps is turned off in both modes; the table does not set the cost of individual GPU passes.
 
-| Зона | run OFF | run ON | fly OFF | fly ON |
+| Zone | run OFF | run ON | fly OFF | fly ON |
 |---|---:|---:|---:|---:|
 | fence_poll | 8,716713 / 12,692430 | 8,487870 / 12,638790 | 8,666353 / 12,785412 | 8,318218 / 12,807656 |
 | finish_step | 3,042578 / 5,031652 | 3,066677 / 5,347897 | 3,037995 / 4,878513 | 3,068591 / 5,301077 |
@@ -438,49 +439,49 @@ Claude принял прежние **+0,1134 с / +2,20%** загрузки ка
 | texture_update | 0,000978 / 0,004438 | 0,002637 / 0,052907 | 0,000981 / 0,004368 | 0,004046 / 0,056333 |
 | recycle | 0,001496 / 0,042750 | 0,003783 / 0,050458 | 0,001496 / 0,043477 | 0,005899 / 0,054655 |
 
-Профиль содержит run **22850 / 22723** и fly **5719 / 5627** интервалов OFF/ON. Наибольший средний рост показан в `encode_main`: run около **+0,273 мс**, fly **+0,568 мс**. Его p99 растёт примерно на **1,321/1,815 мс**; p99 `texture_demand_elapsed_sum` на fly — **0,033537 → 0,752228 мс**. Средняя стоимость `texture_update` остаётся **0,002637/0,004046 мс** ON (run/fly), но этот таймер не включает фоновые чтения/upload, публикацию и обновление дескрипторов. Причина всей дельты p99 этими широкими зонами отдельно не доказана.
+The profile contains run **22850 / 22723** and fly **5719 / 5627** intervals OFF/ON. The highest average growth is shown in `encode_main`: run is about **+0,273 ms**, fly **+0,568 ms**. His p99 is growing by about a quarter **1,321/1,815 ms**; p99 `texture_demand_elapsed_sum` on fly — **0,033537 → 0,752228 ms**. The average cost of `texture_update` remains **0,002637/0,004046 ms** ON (run/fly), but this timer does not include background readings of /upload, publication and updating of descriptors. The cause of the entire p99 delta by these wide zones is not separately proven.
 
-**Кадры для Claude:** `streaming-shots` OFF/ON, оба exit **0**, **8/8 PNG по 800×600**. В каждой папке `perf-market.png`, `perf-harbour.png`, `perf-forest.png`, `perf-island.png`:
+**Footage for Claude:** `streaming-shots` OFF/ON, both exit **0**, **8/8 PNG by 800×600**. In every folder `perf-market.png`, `perf-harbour.png`, `perf-forest.png`, `perf-island.png`:
 
-- OFF: [shots-mode-0](../.bench/sw-tex-b2/review-614-r1/shots-mode-0/), [дальний остров](../.bench/sw-tex-b2/review-614-r1/shots-mode-0/perf-island.png).
-- ON: [shots-mode-1](../.bench/sw-tex-b2/review-614-r1/shots-mode-1/), [дальний остров](../.bench/sw-tex-b2/review-614-r1/shots-mode-1/perf-island.png).
+- OFF: [shots-mode-0](../.bench/sw-tex-b2/review-614-r1/shots-mode-0/), [far-island](../.bench/sw-tex-b2/review-614-r1/shots-mode-0/perf-island.png).
+- ON: [shots-mode-1](../.bench/sw-tex-b2/review-614-r1/shots-mode-1/), [far-island](../.bench/sw-tex-b2/review-614-r1/shots-mode-1/perf-island.png).
 
-**Контракты и e2e:** Mac-сборка `Gothic2Notr` exit **0**; Python-сводки **12/12 за 0,28 с**, exit **0**. Ryzen через gq quick, 4 потока / 4 ГиБ: `gothic-worldbase-contract` — **473 502 треугольника, 403 куска, CRC32 c6175151**, mesh/glTF — **8688 assertions**, material — **441 assertions**, итоговая команда exit **0**. Существующий material-контракт проверяет Tail→Full→Tail, идентичность материалов/бакетов/bindless, отсутствие заглушки, кольцо 3 и границы 4,9/5,1 с, retired/fence, отсутствие хвоста и MIPS=0, границу Near 1/2 и динамического владельца с неизменной клеткой, костями и переключением в обязательный Full героя.
+**Contracts and e2e:** Mac-build `Gothic2Notr` exit **0**; Python-summary **12/12  0,28 with**, exit **0**. Ryzen via gq quick, 4 stream / 4 GiB: `gothic-worldbase-contract` — **473 502 triangle, 403 piece, CRC32 c6175151**, mesh/glTF — **8688 assertions**, material — **441 assertions**, final team exit **0**. The existing material contract verifies Tail→Full→Tail, the identity of the /bindless, absence of plug, 3 ring and 4,9/5,1 boundary with, retired/fence, taillessness MIPS=0border Near 1/2 and dynamic owner with an unchanging cell bone and switch to the mandatory Full hero.
 
-До итогового результата был **1 material fail**, worldbase и mesh уже проходили. GDB остановлен перед assert: размеры карт **64/64/64**, но Dynamic получил клетку **(0,0)** и очередь **3** от вызова, который текущий Static-only исходник запрещает. Дизассемблирование подтвердило старую ветку `Static || textureWorldOwner` в native-объекте, оставшемся от подготовки с изменением исходника во время сборки. После принудительной пересборки `visualobjects.cpp` **без изменений содержимого исходников** повтор прошёл, итоговая команда трёх контрактов завершилась с exit 0. Запускавшаяся версия Mac была собрана уже после исправления; её SHA-256 неизменен во всех измерениях.
+Before the final result, **1 material fail**, worldbase and mesh were already held. GDB stopped before assert: the size of the **64/64/64**, but Dynamic received a **(0,0)** cell and **3** queue from a call that the current Static-only source prohibits. Disassembly confirmed the old `Static || textureWorldOwner` branch in the native object left over from preparation with a change in source during assembly. After the forced reassembly `visualobjects.cpp` **sourceless** was repeated, the final team of three contracts ended with the completion of the new model exit 0. The new version of Mac was completed after the fix;  SHA-256 is unchanged in all dimensions.
 
-E2E со всеми тремя флагами `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_TEXTURE_MIPS=1` и `LLM/ASR/TTS=fake`: `check_walk` **3/3 за 140 с**, `load_rewind` **4/4 за 47 с**, оба exit **0** с первой фактической попытки, без OOM и кода 76. После сборки под 2 потоками / 4 ГиБ (**824 с**, игра и storygraph) игровые заявки поданы через gq с лимитом **4 потока / 4 ГиБ**, чтобы поместиться рядом с чужой batch-заявкой на 16 ГиБ в общем лимите 20; очередь не обходилась, чужие процессы не трогались. Старые заявки подготовки/ожидания собственного запуска отменялись до игры, **0 попыток сценариев**.
+E2E with all three flags `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_TEXTURE_MIPS=1` and `LLM/ASR/TTS=fake`: `check_walk` **3/3  140 with**, `load_rewind` **4/4  47 with**,  exit **0** on the first actual attempt, without OOM and code 76. After assembly under 2 threads / 4 GiB (**824 with**, game and storygraph) game applications are submitted via gq with **4 stream / 4 GiB**, to fit next to someone else's batch application on a 16 GB in the general limit 20; the line was not bypassed, other people's processes were not affected. Old pre-game preparation/wait-for-play orders cancelled before the game, **0 scenario**.
 
-Сырые данные, штатные отчёты облёта и PNG — локально в `.bench/sw-tex-b2/review-614-r1/`. [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
+Raw data, full-time flyby reports and PNG – locally in `.bench/sw-tex-b2/review-614-r1/`. [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
 
 
-#### 2026-10-31, #614, раунд 2: отдельные слоты bindless
+#### 2026-10-31, #614,  2 round: individual slots bindless
 
-Claude принял память, загрузку, Near на Tail, контракты/e2e и вид четырёх пар OFF/ON, включая `perf-island`. p99 раунда 1 **+3,855/+4,316 мс** отклонён: во всех ON он выше OFF, рост приходится на `encode_main`.
+Claude it has adopted memory, boot, Near on Tail, /e2e contracts, and the four pairs of OFF/ON, including `perf-island`. p99  1 **+3,855/+4,316 ms** rejected: in all ON it is above OFF, growth falls on the `encode_main`.
 
-**До исправления:** один Mac-облёт с прежним поведением и добавленными таймерами, SHA-256 `89fb552d521d69804f5a3aaadc361de238cf0ee450f3105f5473ff4a401d9098`, exit **0**, оба маршрута завершены, переполнения/предупреждений CSV нет. `bindless_rebuild` охватывает весь `updateBindlessArrays`; сумма всех `DrawBuckets` и попыток между соседними отправленными кадрами даёт стоимость пересборок на кадр. Условия — прежние APP_CADENCE/FRAME_PROFILE, native Metal, оба streaming-флага = 1, MIPS=1, GPU_PASSES=0, одна игра.
+**Before correction:** one Mac flyby with previous behavior and added timers, SHA-256 `89fb552d521d69804f5a3aaadc361de238cf0ee450f3105f5473ff4a401d9098`, exit **0**, both routes completed, CSV overflows/alerts no. `bindless_rebuild` spanning `updateBindlessArrays`; the sum of all `DrawBuckets` and attempts between neighboring sent frames gives the cost of reassemblies per frame. Conditions: former APP_CADENCE/FRAME_PROFILE, native Metal, both streaming flags = 1, MIPS=1, GPU_PASSES=0one game.
 
-| Маршрут | Кадров с пересборкой / всего | Доля | Стоимость при пересборке: mean / p50 / p99 / max, мс | Mean по всем кадрам, мс | Пересоздано texture-слотов | Buffer-слотов |
+| Route | Reassembly frames/all | Share | Reassembly cost: mean / p50 / p99 / max, ms | Mean by all means, ms | Recreated texture slots | Buffer-slots |
 |---|---:|---:|---:|---:|---:|---:|
 | run | 283 / 6967 | 4,062% | 10,681 / 11,049 / 14,999 / 16,907 | 0,434 | 5 795 840 | 24 576 |
 | fly | 122 / 1591 | 7,668% | 10,920 / 11,051 / 17,371 / 19,442 | 0,837 | 2 498 560 | 24 576 |
 
-Из них **282/121** кадров — только payload, без buffer-слотов: среднее **10,704/10,973 мс**, p99 **15,004/17,373 мс** (run/fly), **5 775 360/2 478 080** texture-слотов. По одному структурному кадру на маршрут стоит **4,227/4,448 мс**. Это непосредственный замер полной функции; широкая зона `encode_main` сама по себе такой стоимости не выделяла. Данные: [baseline-mode-1](../.bench/sw-tex-b2/review-614-r2/baseline-mode-1/).
+Of these, **282/121** frames are only payload, without buffer slots  **10,704/10,973 ms**, p99 **15,004/17,373 ms** (run/fly), **5 775 360/2 478 080** texture slots. One structural frame per route is **4,227/4,448 ms**. This is a direct measurement of the full function; the `encode_main` wide zone did not allocate such a value by itself. Data: [baseline-mode-1](../.bench/sw-tex-b2/review-614-r2/baseline-mode-1/).
 
-**Исправление:** публикации и загрузка сохраняют прежний темп. Вместо полной пересборки после epoch — обратная карта identity → слоты и запись только затронутых индексов в банк завершённого кадра. Другие банки исправляются после своего fence; старые images остаются в прежнем retired-механизме. Начальное чтение и синхронное доведение Full не менялись, поэтому принятый зонд 3+3 не повторяется. RT сохраняет полный путь.
+**Correction:** posting and downloading continue at the same pace. Instead of a complete reassembly after epoch – reverse card identity → slots and writing only the affected indices to the bank of the completed frame. Other banks are being restructured after their fence; old-fashioned images remain in the same retired-mechanism. Initial reading and synchronized presentation Full they have not changed, so the probe has been adopted 3+3 repeatless. RT keep up.
 
-**Две серии облёта после исправления:** по **6 валидных прогонов** в порядке **0,1,0,1,0,1**, **12/12 exit 0**, **24/24 маршрута завершены**, без предупреждений отчёта. Внутри каждой серии один бинарь, SHA проверялся перед каждым запуском:
+**Two series of flybys after correction:**  **6 validation** in order of **0,1,0,1,0,1**, **12/12 exit 0**, **24/24 route completed**, without warning of the report. Within each series, one binar, SHA tested before each launch:
 
-- Серия 1: `fea433b944a0f1573f6d7d80015951c40ff35652a45493e93832a577fdafccc4`.
-- Серия 2, окончательный код: `58831fb300ab352e02215c20ef879d8e18dcee098411950ffe51dff14b204aa1`.
+- Series 1: `fea433b944a0f1573f6d7d80015951c40ff35652a45493e93832a577fdafccc4`.
+-  2 series, final code: `58831fb300ab352e02215c20ef879d8e18dcee098411950ffe51dff14b204aa1`.
 
-Между сериями добавлен только guard нулевого слота modern Vulkan; в native Metal он не исполняется. APP_CADENCE/FRAME_PROFILE ON, `NO_BUILD=1`, оба streaming-флага = 1, `OPENGOTHIC_GPU_PASSES=0`, прежние HD/content, база и окно 800×600. До каждого запуска — `pgrep -x Gothic2Notr`.
+Only guard zero slots are added between series modern Vulkan;  native Metal does not execute it. APP_CADENCE/FRAME_PROFILE ON, `NO_BUILD=1`both streamingflag = 1, `OPENGOTHIC_GPU_PASSES=0`, former HD/content, base and window 800×600. Every launch — `pgrep -x Gothic2Notr`.
 
-Один первоначальный ON №4 серии 2 **исключён**: другая сессия запустила игру PID **79782** в **15:01:08 MSK**, до окончания нашего процесса в **15:02:33**. Данные сохранены в [overlap/fly-4-mode-1](../.bench/sw-tex-b2/review-614-r2/overlap/fly-4-mode-1/). Два следующих guard завершились **75 до игры**, **0 новых попыток**. Чужие процессы не трогались; после освобождения Mac ON №4 повторён, затем завершены OFF/ON. В таблицах и медианах только валидные прогоны. Итого **13 завершённых облётов, 1 исключён**, плюс отдельный baseline до исправления.
+One initial ON No4 series 2 **excluded**: another session launched PID **79782** in **15:01:08 MSK** before we finished our process **15:02:33**. Data stored in [overlap/fly-4-mode-1](../.bench/sw-tex-b2/review-614-r2/overlap/fly-4-mode-1/). Two more guard finished **75 play-off**, **0 new-look**. Alien trials were unaffected; post-release Mac ON №4 repeated, then completed OFF/ON. In tables and medians only valid runs. Total **13 completed overflights, 1 excluded**, plus separate baseline until corrected.
 
-Во время первой серии наблюдались сторонний Simulator около **100% CPU**, компиляторы около **34–38% каждый** и WindowServer около **39%**; `pmset` не показывал thermal/performance warning. Это условия замера, а не доказательство, что оставшаяся дельта — шум.
+During the first series, there was a third party Simulator near **100% CPU**compilers around **34–38% each** and WindowServer near **39%**; `pmset` didn't show up thermal/performance warning. These are measurement conditions, not proof that the remaining delta is noise.
 
-| Серия / прогон / MIPS | GPU run, мс | p99 run, мс | GPU fly, мс | p99 fly, мс | Повышения/понижения run; fly | Near Tail, текстуро-секунды run; fly | Пик текстур, МиБ |
+| Series/run / MIPS | GPU run, ms | p99 run, ms | GPU fly, ms | p99 fly, ms | Increases/decreases run; fly | Near Tail, texture-second run; fly | Peak texture, MiB |
 |---|---:|---:|---:|---:|---|---:|---:|
 | 1 / 1 / 0 | 19,919082 | 35,131090 | 20,296832 | 32,721604 | 0/0; 0/0 | 0; 0 | 303,011692 |
 | 1 / 2 / 1 | 20,139124 | 41,430135 | 20,191582 | 35,579833 | 93/170; 64/58 | 0; 0 | 254,362030 |
@@ -495,35 +496,35 @@ Claude принял память, загрузку, Near на Tail, контра
 | 2 / 5 / 0 | 19,966936 | 34,245814 | 18,210332 | 24,637201 | 0/0; 0/0 | 0; 0 | 303,011692 |
 | 2 / 6 / 1 | 20,001249 | 32,642410 | 20,393875 | 32,835342 | 100/177; 64/58 | 0; 0 | 254,362030 |
 
-GPU — p50 валидных `gpu_ns`; p99 кадра — интервалы между отправленными кадрами с учётом FenceBusy. В следующей таблице — **медианы трёх отдельных прогонов**, не p99 объединённой выборки.
+GPU — p50 valid `gpu_ns`; p99 frames - intervals between sent frames with account FenceBusy. The following table is **medians of three separate runs**, not p99 of the combined sample.
 
-| Серия / маршрут | GPU OFF → ON, мс | Δ GPU, мс | p99 OFF → ON, мс | Δ p99, мс | OFF +1 мс |
+| Series/route | GPU OFF → ON, MS | Δ GPU, ms | p99 OFF → ON, MS | Δ p99, ms | OFF +1 ms |
 |---|---:|---:|---:|---:|---|
-| 1 / run | 18,967624 → 19,925457 | +0,957833 | 30,848420 → 34,283619 | +3,435199 | не пройден |
-| 1 / fly | 19,598250 → 20,191582 | +0,593332 | 32,721604 → 35,579833 | +2,858229 | не пройден |
-| 2 / run | 19,509790 → 20,001249 | +0,491459 | 29,351081 → 32,642410 | +3,291329 | не пройден |
-| 2 / fly | 18,070999 → 20,393875 | +2,322876 | 24,637201 → 32,988162 | +8,350961 | не пройден |
+| 1 / run | 18,967624 → 19,925457 | +0,957833 | 30,848420 → 34,283619 | +3,435199 | passed |
+| 1 / fly | 19,598250 → 20,191582 | +0,593332 | 32,721604 → 35,579833 | +2,858229 | passed |
+| 2 / run | 19,509790 → 20,001249 | +0,491459 | 29,351081 → 32,642410 | +3,291329 | passed |
+| 2 / fly | 18,070999 → 20,393875 | +2,322876 | 24,637201 → 32,988162 | +8,350961 | passed |
 
-**Цель p99 OFF +1 мс не пройдена на обоих маршрутах в обеих сериях.** GPU также приведён для решения Claude: во второй серии run **+0,491459 мс**, fly **+2,322876 мс**. Результаты не принимаются автоматически как шум. По указанию Claude обе серии доведены до конца; дальнейшее решение — после этих таблиц и профиля.
+** p99 OFF +1 ms target not completed on both routes in both series.** GPU also included for Claude: in the second series run **+0,491459 ms**, fly **+2,322876 ms**. The results are not automatically accepted as noise. By order of Claude, both series are completed; further decision - after these tables and profile.
 
-**Near на Tail — 0 текстуро-секунд на run и fly во всех 6/6 валидных ON**, пик числа — 0. Пиковые байты ON — **254,362030 МиБ**, OFF — до **303,761692 МиБ**; это сессионный пик маршрута, не принятые **164,0195 МиБ** тёплого зонда. Начальное чтение/загрузка не менялись, зонд 3+3 не повторялся.
+**Near  Tail — 0 texture-seconds on run and fly in all 6/6 valid ONs**, peak — 0. Peak bytes ON – **254,362030 MiB**, OFF – to **303,761692 MiB**; this is the session peak of the route not received by the **164,0195 MiB** warm probe. Initial reading/downloading has not changed, probe 3+3 never repeated.
 
-**Стоимость обновления слотов, сумма всех DrawBuckets:** условная выборка — только кадры с `bindless_patched_slots > 0`. Full-пересборки после изменения структуры и прогрева второго кадрового банка остаются; payload сам по себе их не запускает.
+**The cost of updating slots, the amount of all DrawBuckets:** the sample size is only the frames with `bindless_patched_slots > 0`. Full-reassemblies after the change in the structure and warming up of the second personnel bank remain; payload they don't just start them off.
 
-| Серия / маршрут ON | Кадров с записью / всего | Записано слотов | Patch mean / p50 / p99 / max, мс | Full-rebuild кадров OFF / ON |
+| Series/Itinerary ON | Recorded footage/all | Slots recorded | Patch mean / p50 / p99 / max, ms | Full-rebuild staff OFF/ON |
 |---|---:|---:|---:|---:|
 | 1 / run | 1628 / 20019 | 8305 | 0,008196 / 0,005708 / 0,042392 / 0,239083 | 6 / 6 |
 | 1 / fly | 715 / 4831 | 4690 | 0,008279 / 0,005792 / 0,037793 / 0,129708 | 6 / 6 |
 | 2 / run | 1649 / 19973 | 8120 | 0,009673 / 0,005875 / 0,049237 / 1,805417 | 6 / 6 |
 | 2 / fly | 724 / 4824 | 4732 | 0,008453 / 0,005917 / 0,037773 / 0,349584 | 6 / 6 |
 
-Прежние payload-only полные пересборки стоили в среднем **10,704/10,973 мс** (run/fly baseline). На окончательном коде запись нужных слотов — **0,009673/0,008453 мс**. Это устраняет измеренную стоимость пересборки; само по себе число не доказывает прохождение общего p99.
+Previous payload-only complete reassemblies cost on average **10,704/10,973 ms** (run/fly baseline). On the final code, the recording of the desired slots — **0,009673/0,008453 ms**. This eliminates the measured cost of reassembly; the number alone does not prove the passage of the total p99.
 
-**Профиль CPU-зон:** объединённые интервалы трёх повторов каждого режима; `mean / p99`, мс. Зоны вложены/перекрываются, их нельзя складывать; `texture_demand_elapsed_sum` включает elapsed рабочих потоков. Подробные GPU encoder timestamps выключены в обоих режимах, GPU-проходы отдельно этой таблицей не измеряются.
+**Profile of CPU Zones:** combined intervals of three repetitions of each mode; `mean / p99`, ms. Zones are nested/overlapped, they can not be folded; `texture_demand_elapsed_sum` includes elapsed workflows. Detailed GPU encoder timestamps is turned off in both modes, GPU passes separately are not measured by this table.
 
-Серия **1**: run OFF/ON **20957/20019**, fly **5010/4831** интервалов.
+ **1**: run OFF/ON **20957/20019**, fly **5010/4831** intervals.
 
-| Зона | run OFF | run ON | fly OFF | fly ON |
+| Zone | run OFF | run ON | fly OFF | fly ON |
 |---|---:|---:|---:|---:|
 | encode_main | 1,383095 / 2,428565 | 1,438133 / 2,767533 | 1,457727 / 2,661283 | 1,500933 / 2,708187 |
 | encode | 2,256670 / 9,484202 | 2,558222 / 12,315171 | 2,511134 / 11,300843 | 2,772835 / 13,415337 |
@@ -540,9 +541,9 @@ GPU — p50 валидных `gpu_ns`; p99 кадра — интервалы м�
 | recycle | 0,001025 / 0,033662 | 0,002707 / 0,048470 | 0,001186 / 0,034413 | 0,004687 / 0,060034 |
 | present | 0,198242 / 1,599713 | 0,406827 / 0,264228 | 0,508676 / 0,384261 | 0,137112 / 0,283837 |
 
-Серия **2**: run OFF/ON **20682/19973**, fly **5642/4824** интервалов.
+ **2**: run OFF/ON **20682/19973**, fly **5642/4824** intervals.
 
-| Зона | run OFF | run ON | fly OFF | fly ON |
+| Zone | run OFF | run ON | fly OFF | fly ON |
 |---|---:|---:|---:|---:|
 | encode_main | 1,348117 / 2,336746 | 1,398258 / 2,618211 | 1,254277 / 1,649284 | 1,458159 / 3,130643 |
 | encode | 2,057845 / 7,370074 | 2,297182 / 9,546538 | 1,785658 / 3,450918 | 2,585450 / 11,314414 |
@@ -559,64 +560,64 @@ GPU — p50 валидных `gpu_ns`; p99 кадра — интервалы м�
 | recycle | 0,001006 / 0,032149 | 0,002563 / 0,049470 | 0,000989 / 0,032542 | 0,004376 / 0,055083 |
 | present | 0,342952 / 1,415437 | 0,152913 / 1,108063 | 0,404588 / 2,518371 | 0,121013 / 0,688462 |
 
-После исправления p99 `encode_main` во второй серии — **2,336746 → 2,618211 мс** run (**+0,281465**) и **1,649284 → 3,130643 мс** fly (**+1,481359**). У общей зоны `encode` дельта p99 **+2,176465/+7,863496 мс**; у `finish_step` — **+1,593540/+7,541358 мс**, у параллельной анимации — **+1,606142/+7,524229 мс**. `bindless_patch` по всем кадрам — p99 **0,013065/0,019157 мс** ON, `texture_update` — **0,045970/0,050087 мс**. Прежняя полная пересборка больше не объясняет оставшуюся дельту. Источник дельты широких CPU-зон и GPU этим профилем не установлен; следующий замер, включая фоновые upload и GPU-проходы, остаётся решением Claude. Оснований объявлять остаток шумом нет. RT/GI выключены.
+After fixing p99 `encode_main` in the second series, **2,336746 → 2,618211 ms** run (**+0,281465**) and **1,649284 → 3,130643 ms** fly (**+1,481359**). The common zone of `encode` delta p99 **+2,176465/+7,863496 ms**;  `finish_step` — **+1,593540/+7,541358 ms**, parallel animation — **+1,606142/+7,524229 ms**. `bindless_patch` all the staff - p99 **0,013065/0,019157 ms** ON, `texture_update` — **0,045970/0,050087 ms**. Previous complete reassembly no longer explains the remaining delta. The source of the delta of the wide CPU zones and GPU is not established by this profile; next measurement, including upload background and GPU passes, remains a solution Claude. There is no reason to declare the remainder noise. RT/GI switched off.
 
-Сырые данные и штатные отчёты: [серия 1](../.bench/sw-tex-b2/review-614-r2/series-1/), [серия 2](../.bench/sw-tex-b2/review-614-r2/series-2/). [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
+Raw data and staffing reports: [series 1](../.bench/sw-tex-b2/review-614-r2/series-1/), [series 2](../.bench/sw-tex-b2/review-614-r2/series-2/). [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
 
-**Проверки итогового кода раунда 2:** Mac `Gothic2Notr`, APP_CADENCE/FRAME_PROFILE ON, exit **0**, SHA-256 `58831fb300ab352e02215c20ef879d8e18dcee098411950ffe51dff14b204aa1`. Ryzen, gq quick **4 потока / 4 ГиБ**, все три цели exit **0**: worldbase **473 502 треугольника / 403 куска / CRC32 c6175151**, mesh/glTF **8688 assertions**, material/texture **434 assertions**. Существующий material-контракт через GPU читает разные цвета двух слотов: изменённый получает новый payload, соседний сохраняет свой native handle и цвет; ранее записанный банк читает старый payload до fence. Проверены Tail→Full→Tail, identity материалов/бакетов и отсутствие преждевременного освобождения. Первый прогон до последнего guard также прошёл (**446 assertions** material); разница числа — итерации ожидания, не покрытие. Перед итоговым прогоном `vdescriptorarray.cpp.o` пересобран, SHA-256 локального и удалённого файла совпал. Новый API modern Vulkan явно отклоняет `set(nullptr)` вместо молчаливого сохранения прежнего handle; подмены Full/Tail передают непустой payload. Нативной Windows-проверки DX12 не было.
+**Reviews of the round final code 2:** Mac `Gothic2Notr`, APP_CADENCE/FRAME_PROFILE ON, exit **0**, SHA-256 `58831fb300ab352e02215c20ef879d8e18dcee098411950ffe51dff14b204aa1`. Ryzen, gq quick **4 stream / 4 GiB**, three-point exit **0**: worldbase **473 502 triangle/ 403 piece / CRC32 c6175151**, mesh/glTF **8688 assertions**, material/texture **434 assertions**. The existing material contract reads different colors of the two slots via GPU: the modified gets a new payload, the neighboring one retains its native handle and the color; the previously recorded bank reads the old payload before fence.  Tail→Full→Tail, identity materials/bakes tested and no premature release. The first run to the last guard also passed (**446 assertions** material); difference of number - iterations of expectation, not coverage. Before the final run of `vdescriptorarray.cpp.o` reassembled, SHA-256 local and remote file matched. New API modern Vulkan flatly reject `set(nullptr)` instead of silently preserving the former handle;  Full/Tail substitutions are not empty payload. There was no Windows test for DX12.
 
-E2E на том же окончательном коде, cache `1b5a8a4d490c`, оба streaming-флага и MIPS = **1**, `LLM/ASR/TTS=fake`: `check_walk` **3/3 за 134 с**, `load_rewind` **4/4 за 48 с**, первые фактические попытки, exit **0**, без OOM/кода 76. gq **4 потока / 4 ГиБ**, ожидание окна **224/21 с**, подготовка **474 с**. Предыдущая подготовка отменена до игры только для включения двухстрочного guard; завершённые объекты Ninja сохранены, **0 попыток сценариев** до окончательного запуска. Очередь не обходилась, чужие процессы не трогались.
+E2E on the same final code, cache `1b5a8a4d490c`,  streaming flag and MIPS = **1**, `LLM/ASR/TTS=fake`: `check_walk` **3/3  134 with**, `load_rewind` **4/4  48 with**, first actual attempts exit **0**, without OOM/code 76. gq **4 stream / 4 GiB**, waiting for the **224/21 with** window, preparation **474 with**. Previous preparations cancelled before game only to include two-line guard;  Ninja completed objects saved, **0 scenario** until final launch. The queue was not complete, other people's processes did not touch.
 
 
-#### 2026-10-31, #614, раунд 3: давление памяти и асинхронный upload
+#### 2026-10-31, #614,  3 round: memory pressure and asynchronous upload
 
-По решению Claude частичное обновление bindless-слотов раунда 2 сохраняется. Для проверки гипотезы о runtime-upload добавлены интервалы чтения/upload и события Complete/Ready/Publish на часах профиля кадров. Бинарь прежнего поведения с этими метками сохранён отдельно: SHA-256 `df7111cb41cdef5b79a162f20a36323f210707476dbedeb323e14bbac851d8ba`; изменения кода не меняют этот baseline.
+By decision Claude partial bindless- round slots 2 persistence. To test the hypothesis about runtime-upload, read intervals /upload and Complete/Ready/Publish events on the frame profile clock were added. The binary of previous behavior with these tags is saved separately: SHA-256 `df7111cb41cdef5b79a162f20a36323f210707476dbedeb323e14bbac851d8ba`; changes to the code don't change this baseline.
 
-Понижение теперь запускается только выше цели 192 МиБ, по LRU среди допустимых Far; кольцо 3 и 5 с остаются условиями допустимости. Не добавлялся обход дальних владельцев ради точного расстояния: прежний Far-band 4 сохранён. Runtime-upload Metal отправляется на отдельную очередь с completion fence; публикация ждёт готовности без блокировки CPU.
+The downgrade is now launched only above the 192 MB target, by LRU among the permissible Far;  3 and 5 rings remain valid. No longer extended-distance bypass for precise distance: the previous Far-band 4 is saved. Runtime-upload Metal is sent to a separate queue with completion fence; posting is ready without blocking CPU.
 
-**Проверки кода раунда 3:** Mac `Gothic2Notr`, APP_CADENCE/FRAME_PROFILE ON, exit **0**, SHA-256 `34eba7b79fab5a687b1a4ddb3b85b8775e36e43aba6f36e81b744ad77c6aad1c`. Сводка профиля: **11/11 за 0,22 с**, включая пересечение нескольких отправленных кадров, FenceBusy, события на границах `[left,right)` и исключение sidecar из входов основного CSV. Без sidecar прежние отчёты не меняются.
+**Round code checks 3:** Mac `Gothic2Notr`, APP_CADENCE/FRAME_PROFILE ON, exit **0**, SHA-256 `34eba7b79fab5a687b1a4ddb3b85b8775e36e43aba6f36e81b744ad77c6aad1c`. Profile summary: **11/11  0,22 with**, including multiple frame crossings, FenceBusy, `[left,right)` border events and sidecar exclusion from the main inputs CSV. Without sidecar, previous reports do not change.
 
-Ryzen через gq **4 потока / 4 ГиБ**: три контракта **3/3, exit 0**, первая попытка. Worldbase — **473 502 треугольника / 403 куска / CRC32 c6175151**, mesh/glTF — **8688 assertions**, material/texture — **407 assertions**. Дополнены удержание Full ниже цели, env target=192 поверх config=0, кольцо 3 под давлением, LRU последнего спроса Full, защита Near и новая задержка 5 с после её снятия, `uploadReady` перед привязкой; прежние GPU-проверки слотов и fence сохранены. Хеши исходников локально и на Ryzen совпали.
+Ryzen  gq **4 stream / 4 GiB**: Three **3/3, exit 0** contracts, first attempt. Worldbase — **473 502 triangle/ 403 piece / CRC32 c6175151**, mesh/glTF — **8688 assertions**, material/texture — **407 assertions**. Added to keep Full below target env target=192 top-up config=0,  3 ring under pressure LRU last Full demand, Near protection and new 5 delay after it is withdrawn, `uploadReady` before binding; previous GPU Slots and fence Checks are saved. Source hashes locally and on Ryzen matched.
 
-E2E на окончательном движке `2e255006f9a3…`, все три streaming/mips-флага = **1**, `LLM/ASR/TTS=fake`: `check_walk` **3/3 за 133 с**, `load_rewind` **4/4 за 46 с**, первые фактические попытки, exit **0**. Подготовка **547 с**, ожидание окна **51/2 с**, gq **4 потока / 4 ГиБ**. Ошибок, OOM, exit 76 и отмен своих заявок в раунде нет; заявки завершены, на Ryzen осталось около **22,5 ГиБ** свободно.
+E2E on the final `2e255006f9a3…` engine, all three streaming/mips = **1**, `LLM/ASR/TTS=fake`: `check_walk` **3/3  133 with**, `load_rewind` **4/4  46 with**, first actual attempts, exit **0**. Preparation of **547 with**, waiting for the window **51/2 with**, gq **4 stream / 4 GiB**. Errors, OOM, exit 76 and cancellations of their applications in the round; applications are completed Ryzen left **22,5 GiB** freely.
 
-**Mac-измерения пока заблокированы условиями стенда.** Перед запуском проверялись `ps -Ao pcpu,comm -r | head` и `pgrep -x Gothic2Notr`. Тихого окна с одним нашим процессом не получилось; чужие процессы не останавливались. Примеры предзапускных наблюдений (MSK):
+**Mac-measurements are blocked by the test bench conditions.**  `ps -Ao pcpu,comm -r | head` was tested before the launch and `pgrep -x Gothic2Notr`. The quiet window with one of our processes did not work out; other people's processes didn't stop. Examples of pre-launch observations (MSK):
 
-| Время | Gothic2Notr | Высокая сторонняя нагрузка, CPU |
+| Time | Gothic2Notr | High third-party load, CPU |
 |---|---|---|
-| 15:57:50 | чужая игра, 193% | Android Emulator 28% |
-| 16:01:13 | чужая игра, 177% | Android Emulator 63%, iOS Simulator 43%, Chrome 59% |
-| 16:12:18 | чужая игра | clang 86/84/80%, Node 176% |
-| 16:19:43 | чужая игра, 196% | WindowServer 39% |
-| 16:30:15 | отсутствует | Blender 646%, VM 38% |
-| 16:36:29 | чужая игра | Blender 681%, MTLCompilerService 44% |
+| 15:57:50 | play-off, 193% | Android Emulator 28% |
+| 16:01:13 | play-off, 177% | Android Emulator 63%, iOS Simulator 43%, Chrome 59% |
+| 16:12:18 | play-off | clang 86/84/80%, Node 176% |
+| 16:19:43 | play-off, 196% | WindowServer 39% |
+| 16:30:15 | absent | Blender 646%, VM 38% |
+| 16:36:29 | play-off | Blender 681%, MTLCompilerService 44% |
 
-Первый ход до 16:36 MSK завершился без запусков Mac. После возобновления восемь попыток сохранённого baseline с метками исключены из-за чужой игры или стороннего процесса выше 100% CPU; чистого результата прежнего синхронного пути нет. По обновлённому решению Claude основной зонд и облёт перенесены на Ryzen, а Mac оставлен для четырёх запусков итогового Metal-пути. Сохранённый baseline: [baseline-bin/Gothic2Notr](../.bench/sw-tex-b2/review-614-r3/baseline-bin/Gothic2Notr). [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
+First move to 16:36 MSK ends without launches Mac. After resuming, eight attempts of saved baseline tagged are ruled out due to someone else's game or third-party process above 100% CPU; there is no net result of the previous synchronous path. According to the updated Claude solution, the main probe and flyby were transferred to Ryzen, and Mac was left for four launches of the final Metal path. Save baseline: [baseline-bin/Gothic2Notr](../.bench/sw-tex-b2/review-614-r3/baseline-bin/Gothic2Notr). [PR #614](https://github.com/kaifaty/GothicAI/pull/614).
 
-##### Продолжение: Ryzen / Vulkan
+##### Continuation: Ryzen / Vulkan
 
-Зонд **3 main + 3 ветки**, `scripts/loadprobe.sh ryzen work:NEWWORLD:par`, `gq quiet`, игра **4 потока / 4 ГиБ**, все streaming/mips-флаги **1**. Экспорт main — `bdd029659adc0462e425ad114a2989eadfbddad7`, ветка — неизменённый код `e4c8cc6d4`. Рабочие content/HD одинаковые; база `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`. APP_CADENCE ON, FRAME_PROFILE OFF. SHA-256 бинарей: main `0ddab0965e5316cbb127d1301315ca35254375abff2a068303a368b858609e92`, ветка `22da5904318249f01daa0225a3b440552ef9558a3444279da09d165eab9e4842`. Сборки взяты из готового кэша; все шесть игровых запусков exit **0**.
+ **3 main + 3 branch**, `scripts/loadprobe.sh ryzen work:NEWWORLD:par`, `gq quiet`, **4 stream / 4 GiB**, all streaming/mips flags **1**. Export main — `bdd029659adc0462e425ad114a2989eadfbddad7`, branch - unchanged code `e4c8cc6d4`.  content/HD workers are the same; base `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`. APP_CADENCE ON, FRAME_PROFILE OFF. SHA-256 binarium: main `0ddab0965e5316cbb127d1301315ca35254375abff2a068303a368b858609e92`, branch `22da5904318249f01daa0225a3b440552ef9558a3444279da09d165eab9e4842`. Assemblies taken from the finished cache; all six game launches exit **0**.
 
-Память — точка `stream_warm_5s`, МиБ. Время — от начала сессии до `session_end` по точным `t_ms`, без округления CSV до сотых. GPU здесь означает выделения Vulkan, без сопоставления с Metal shared/private.
+Memory is a `stream_warm_5s` point, MIB. Time – from the beginning of the session to `session_end` on exact `t_ms`, without rounding CSV to hundredths. GPU herein means the allocation of Vulkan, without comparing with Metal shared/private.
 
-| Версия / повтор | Загрузка, с | Живые текстуры, МиБ | Malloc in use, МиБ | GPU, МиБ |
+| Version/repeat | Download, with | Live textures, MiB | Malloc in use, MiB | GPU, MiB |
 |---|---:|---:|---:|---:|
 | main, 1 | 5,4332 | 302,636 | 572,647 | 1040,800 |
 | main, 2 | 5,7743 | 302,636 | 571,171 | 1043,600 |
 | main, 3 | 5,7414 | 302,636 | 571,074 | 915,800 |
-| ветка, 1 | 5,8110 | 164,332 | 580,058 | 915,700 |
-| ветка, 2 | 5,7042 | 164,332 | 579,451 | 1043,900 |
-| ветка, 3 | 5,7704 | 164,332 | 579,260 | 915,900 |
-| **Медиана main** | 5,7414 | 302,636 | 571,171 | 1040,800 |
-| **Медиана ветки** | 5,7704 | 164,332 | 579,451 | 915,900 |
+| branch, 1 | 5,8110 | 164,332 | 580,058 | 915,700 |
+| branch, 2 | 5,7042 | 164,332 | 579,451 | 1043,900 |
+| branch, 3 | 5,7704 | 164,332 | 579,260 | 915,900 |
+| **median main** | 5,7414 | 302,636 | 571,171 | 1040,800 |
+| **Median branch** | 5,7704 | 164,332 | 579,451 | 915,900 |
 
-Цель живых текстур **≤192 МиБ пройдена во всех 3/3**: **164,332 МиБ**, из них Full **155,032**, Tail **9,300**, Full из-за кольца 2 **139,759 МиБ**. Экономия к main **138,304 МиБ**. Медиана загрузки **5,7414 → 5,7704 с**, **+0,0290 с ≤0,1 с**, цель пройдена. Malloc **571,171 → 579,451 МиБ**, **+8,280 МиБ**: цель **+8 МиБ не пройдена**, превышение **0,280 МиБ**. GPU **1040,8 → 915,9 МиБ**; отдельные значения лежат в диапазоне **915,7–1043,9 МиБ**. Claude принял Ryzen-часть после получения этих чисел.
+The purpose of living textures **≤192 MB passed in all 3/3**: **164,332 MiB**,  Full **155,032**, Tail **9,300**, Full due to ring 2 **139,759 MiB**. Savings to main **138,304 MiB**. Median download **5,7414 → 5,7704 with**, **+0,0290 s ≤0,1 with**, goal passed. Malloc **571,171 → 579,451 MiB**, **+8,280 MiB**:  **+8 MBA not passed** target, exceeding **0,280 MiB**. GPU **1040,8 → 915,9 MiB**; the individual values are in the range **915,7–1043,9 MiB**. Claude I took the Ryzen part after receiving these numbers.
 
-Перед третьим зондом ветки одна подготовка оборвалась SSH/rsync (`Broken pipe`), **32,621 с, 0 игр / 0 gq-запусков**. Неизменённый повтор прошёл с exit **0**; транспортная подготовка исключена из игровых попыток. Данные: [main 1–3](../.bench/sw-tex-b2/review-614-r3/ryzen/main-load-1/), [ветка 1–3](../.bench/sw-tex-b2/review-614-r3/ryzen/branch-load-1/); соседние каталоги имеют суффиксы `-2` и `-3`.
+Before the third probe branch one preparation broke off SSH/rsync (`Broken pipe`), **32,621  0 games / 0 gq launches**. The unaltered replay went with exit **0**; transportation training excluded from game attempts. Data: [main 1–3](../.bench/sw-tex-b2/review-614-r3/ryzen/main-load-1/), [branch 1–3](../.bench/sw-tex-b2/review-614-r3/ryzen/branch-load-1/); the neighboring directories have `-2` suffixes and `-3`.
 
-**Облёт Ryzen 3950X / RTX 3080, Vulkan:** шесть запусков `scripts/bench.sh streaming-flythrough`, `gq quiet`, **4 потока / 4 ГиБ / 4 ГиБ VRAM**, видимое окно **800×600**, APP_CADENCE/FRAME_PROFILE ON, оба streaming-флага **1**, MIPS строго **0,1,0,1,0,1**. Один бинарь SHA-256 `cfe0d191a9fb84d48f4ef000a860d4c2ebf2b5ac10ae43cc1f326b6e6334a3af`; подготовка профиля **953 с**, `gq fd4d3c843297`, exit **0**. Все **6/6** запусков и **12/12** маршрутов завершены, overflow **0**, предупреждений отчёта **0**. GPU timestamps в этих Vulkan CSV не заполнены; таблица содержит интервалы кадров, мс. Vulkan использует прежний асинхронный upload; проверка отдельной очереди Metal проводится на Mac.
+**Flying Ryzen 3950X / RTX 3080, Vulkan:** six launches of `scripts/bench.sh streaming-flythrough`, `gq quiet`, **4 stream / 4 GB / 4 GiB VRAM**, visible window **800×600**, APP_CADENCE/FRAME_PROFILE ON, both streaming flags **1**, MIPS strictly **0,1,0,1,0,1**. One binar SHA-256 `cfe0d191a9fb84d48f4ef000a860d4c2ebf2b5ac10ae43cc1f326b6e6334a3af`; profile **953 with**, `gq fd4d3c843297`, exit **0**. All **6/6** launches and **12/12** routes completed, overflow **0** alerts report **0**. GPU timestamps  Vulkan CSV is not filled in; the table contains frame intervals, MS. Vulkan uses the old asynchronous upload; the Metal queue is checked by Mac.
 
-| Запуск / MIPS | run p50 | run p99 | run max | fly p50 | fly p99 | fly max |
+| Running / MIPS | run p50 | run p99 | run max | fly p50 | fly p99 | fly max |
 |---|---:|---:|---:|---:|---:|---:|
 | 1 / 0 | 10,399 | 12,979 | 25,728 | 10,468 | 13,289 | 26,511 |
 | 2 / 1 | 10,475 | 13,139 | 24,593 | 10,506 | 13,259 | 28,763 |
@@ -624,27 +625,27 @@ E2E на окончательном движке `2e255006f9a3…`, все тр�
 | 4 / 1 | 10,393 | 12,840 | 21,772 | 10,421 | 13,391 | 26,318 |
 | 5 / 0 | 10,396 | 12,695 | 29,344 | 10,454 | 12,961 | 19,296 |
 | 6 / 1 | 10,469 | 12,801 | 22,326 | 10,437 | 14,569 | 19,756 |
-| **Сводка 0** | 10,399 | 12,979 | 29,344 | 10,468 | 13,289 | 26,524 |
-| **Сводка 1** | 10,469 | 12,840 | 24,593 | 10,437 | 13,391 | 28,763 |
+| **Summary 0** | 10,399 | 12,979 | 29,344 | 10,468 | 13,289 | 26,524 |
+| **Summary 1** | 10,469 | 12,840 | 24,593 | 10,437 | 13,391 | 28,763 |
 
-В сводке p50/p99 — медианы трёх прогонов режима, max — наибольший кадр среди трёх. Медианы p99: run **12,979408 → 12,839719 мс (−0,139689)**, fly **13,288871 → 13,390869 мс (+0,101998)**. Цель **ON ≤ OFF +1 мс пройдена на обоих маршрутах**. Максимумы отдельных кадров не заменяют эту проверку.
+ p50/p99 is the median of three mode runs, max is the largest frame among the three. Median p99: run **12,979408 → 12,839719 ms (−0,139689)**, fly **13,288871 → 13,390869 ms (+0,101998)**. Goal **ON ≤ OFF +1 ms covered on both routes**. Individual staff maxims do not replace this check.
 
-| Режим / маршрут | Повышения | Понижения | Upload за каждый проход | Near на Tail, пик / текстуро-секунды |
+| Mode/route | Elevations | Downgrades | Upload pass-through | Near at Tail, peak/texturosecond |
 |---|---:|---:|---|---|
 | OFF / run | 0 | 0 | 34 / 37 / 33 | 0 / 0 |
 | OFF / fly | 0 | 0 | 10 / 11 / 11 | 0 / 0 |
 | ON / run | 136 | 208 | 344 / 344 / 344 | 0 / 0 |
 | ON / fly | 66 | 56 | 122 / 122 / 122 | 0 / 0 |
 
-Повышения/понижения ON одинаковы во всех трёх прогонах; Near на Tail **0 текстуро-секунд на всех 6 ON-маршрутах**. Upload включает и обычные перезагрузки 7а Missing→Full в OFF: например, первый OFF/run имеет **34 reload / 38 evict**, OFF/fly — **10/10**. Сессионный пик: OFF **303,012 МиБ**, ON **254,362 МиБ**. На ON в конце run Full/Tail **230,004/4,564 МиБ**, fly **240,171/3,929 МиБ**. В первом ON-проходе текущие живые байты run **214,716–254,362 МиБ**, fly **244,099–254,159 МиБ**: условие давления выше 192 МиБ истинно на **100%** отсчётов обоих маршрутов. Эта цель не ограничивает защищённый/удерживаемый Full, а на данной трассе не выключает большую часть понижений run.
+The ON increases/decreases are the same in all three runs; Near on Tail **0 texture-seconds on all 6 ON routes**. Upload includes the usual reboots 7? Missing→Full in OFF: for example, the first OFF/run has **34 reload / 38 evict**, OFF/fly — **10/10**. Session peak: OFF **303,012 MiB**, ON **254,362 MiB**. On the end run Full/Tail **230,004/4,564 MiB**, fly **240,171/3,929 MiB**. In the first ON pass, the current live bytes run **214,716–254,362 MiB**, fly **244,099–254,159 MiB**: pressure condition above 192 MB is true on **100%** of both routes. This goal does not limit protected/hold Full, and on this track does not turn off most of the downgrades run.
 
-**Сопоставление upload и худших кадров Vulkan.** Ниже объединены полные интервалы трёх прогонов каждого режима; p99 с/без события вычислен по объединённым группам. Последний столбец — совпадения с 1% самых длинных интервалов каждого отдельного прохода, с округлением числа кадров вверх. Это временная связь: длинный интервал сам чаще пересекается с работой потока, причинность такой таблицей не устанавливается. Read/Upload выполняются в рабочем потоке; Complete — его возврат; Ready/Publish отмечаются главным потоком. Complete в этой выборке попадает в те же интервалы, что Upload. На Vulkan Ready обозначает готовность API к использованию ресурса; завершение отдельной Metal-copy-очереди проверяется только на Mac. Границы — полные интервалы отправленных кадров `[left,right)`, поэтому краевые публикации могут отличаться от счётчиков маршрута на единицу.
+**Comparison of upload and Worst Staff Vulkan.** Below are combined the full intervals of the three runs of each mode; p99 s/no event calculated by combined groups. The last column is the 1% matching of the longest intervals of each individual pass, with the number of frames rounded up. This is a temporal connection: a long interval itself often intersects with the work of the flow, the causality of such a table is not established. Read/Upload are carried out in the working stream; Complete — return; Ready/Publish marked mainstream. Complete in this sample, it falls within the same ranges as Upload.  Vulkan Ready indicates API ’s readiness to use the resource; the completion of a Metal-copy queue is only checked by Mac. Boundaries are full intervals of sent `[left,right)` frames, so edge publications may differ from route counters per unit.
 
-| Режим / маршрут | Событие | Кадров с / без | p99 с, мс | p99 без, мс | В 1% худших |
+| Mode/route | Event | S/no footage | p99 s, ms | p99 without, miss | In 1%, the worst |
 |---|---|---:|---:|---:|---:|
 | OFF/run | Upload | 104 / 35945 | 12,990 | 13,081 | 1/362 |
 | OFF/fly | Upload | 32 / 8864 | 13,209 | 13,647 | 0/90 |
-| ON/run | Read или Upload | 1046 / 35018 | 15,813 | 12,895 | 24/362 |
+| ON/run | Read or Upload | 1046 / 35018 | 15,813 | 12,895 | 24/362 |
 | ON/run | Upload / Complete | 1032 / 35032 | 13,943 | 12,902 | 19/362 |
 | ON/run | Ready | 1032 / 35032 | 12,652 | 12,930 | 7/362 |
 | ON/run | Publish | 1031 / 35033 | 12,521 | 12,939 | 5/362 |
@@ -652,9 +653,9 @@ E2E на окончательном движке `2e255006f9a3…`, все тр�
 | ON/fly | Ready | 366 / 8608 | 13,499 | 13,888 | 3/91 |
 | ON/fly | Publish | 366 / 8608 | 15,317 | 13,820 | 4/91 |
 
-**Профиль зон Vulkan:** p99 каждой зоны, затем медиана трёх прогонов, мс. Вложенные и параллельные elapsed не складываются в длительность кадра.
+**Zone profile Vulkan:** p99 each zone, then the median of three runs, MS. Contributed and parallel elapsed they do not add up to the duration of the frame.
 
-| Зона | run OFF | run ON | fly OFF | fly ON |
+| Zone | run OFF | run ON | fly OFF | fly ON |
 |---|---:|---:|---:|---:|
 | `encode` | 2,4452 | 2,4709 | 2,4668 | 2,5572 |
 | `encode_main` | 2,2010 | 2,2104 | 2,2045 | 2,2865 |
@@ -665,21 +666,21 @@ E2E на окончательном движке `2e255006f9a3…`, все тр�
 | `bindless_patch` | 0,0000 | 0,0040 | 0,0000 | 0,0041 |
 | `bindless_rebuild` | 0,0000 | 0,0000 | 0,0000 | 0,0000 |
 
-Данные и штатные отчёты всех шести прогонов: [Ryzen series-1](../.bench/sw-tex-b2/review-614-r3/ryzen/series-1/). Корреляция вычислена по тем же `frameprofile.csv` и `.texture.csv`, без дополнительных игр, изменения сценария, скорости, окна или лимита 20 000 записей.
+Data and staff reports of all six runs: [Ryzen series-1](../.bench/sw-tex-b2/review-614-r3/ryzen/series-1/). Correlation is calculated from the same `frameprofile.csv` and `.texture.csv`, without additional games, script changes, speed, window or 20 000 record limit.
 
-**Повтор e2e на итоговом коде `e4c8cc6d4`:** `scripts/ryzen.sh e2e`, `check_walk` **3/3 за 134 с**, `load_rewind` **4/4 за 46 с**, exit **0**, первые фактические попытки, оба streaming-флага и MIPS **1**, `LLM/ASR/TTS=fake`. Cache `2e255006f9a3…`, фактически использованный бинарь SHA-256 `22da5904318249f01daa0225a3b440552ef9558a3444279da09d165eab9e4842`. gq **4 потока / 4 ГиБ / 2 ГиБ VRAM**, ожидание окна **306/182 с**; подготовка из кэша **0 с**, ошибок/OOM/76 нет.
+**Repeat e2e on the final code `e4c8cc6d4`:** `scripts/ryzen.sh e2e`, `check_walk` **3/3  134 with**, `load_rewind` **4/4  46 with**, exit **0**, first attempts, both streaming flags and MIPS **1**, `LLM/ASR/TTS=fake`. Cache `2e255006f9a3…`, factually linarian SHA-256 `22da5904318249f01daa0225a3b440552ef9558a3444279da09d165eab9e4842`. gq **4 stream / 4 GB / 2 GiB VRAM**, window-stop **306/182 with**; preparation from **0 with** cache, no /OOM/76 errors.
 
-##### Продолжение: Mac / Metal
+##### Continuation: Mac / Metal
 
-Claude принял Ryzen-часть: память, p99, Near на Tail и e2e. Для Metal критерий старта изменён: нет чужого `Gothic2Notr` и процесса выше **300% CPU**; компиляторы, Claude и WindowServer сами по себе не исключают запуск. `pgrep -x Gothic2Notr`, `ps -Ao pcpu,comm -r | head` и `sysctl -n vm.loadavg` проверяются перед стартом; во время игры — каждые **5 с**. Всплеск load average за 1 минуту **>12** или чужая игра помечает всю пару 0,1 для повтора. Занятый предзапуск проверяется через **3 минуты**, предел ожидания — **2 часа**. Чужие процессы не останавливались.
+Claude received the Ryzen part: memory, p99, Near on Tail and e2e. For Metal, the starting criterion has been changed: no alien `Gothic2Notr` and no process above it **300% CPU**; compilers, Claude and WindowServer do not exclude the launch of the. `pgrep -x Gothic2Notr`, `ps -Ao pcpu,comm -r | head`  `sysctl -n vm.loadavg` is checked before launch; during the game, every **5 with**.  load average splash per 1 minute **>12** or someone else's game tags the entire 0,1 pair for replay. Busy pre-launch is checked via **3 minute**, the waiting limit — **2 hour**. The alien processes did not stop.
 
-По прежнему строгому критерию итогового Metal-пути **17 фактических запусков** между **19:58:13–21:46:32 MSK** были исключены, чистых завершённых **0**; **12** исключений включали чужую игру. Отдельные восемь попыток старого baseline описаны выше. После смены критерия выполнены две пары и повтор каждой затронутой фоном пары; повтор первой пары не запускал вторую заново.
+The final final criteria is still very strict Metal-ways **17 actual launches** between **19:58:13–21:46:32 MSK** they were removed, and the pure completed **0**; **12** exceptions include other people's play. Eight separate attempts of the old baseline are described above. After changing the criterion, two pairs are performed and each pair affected by the background is repeated; the first pair did not re-run the second.
 
-**MacBook Pro / Apple M1 Pro, Metal**, один бинарь SHA-256 `34eba7b79fab5a687b1a4ddb3b85b8775e36e43aba6f36e81b744ad77c6aad1c`, неизменённый код `e4c8cc6d4`, APP_CADENCE/FRAME_PROFILE ON, окно **800×600**, оба streaming-флага **1**. `BENCH_HOST=local NO_BUILD=1 scripts/bench.sh streaming-flythrough`, MIPS чередуется **0,1** в каждой паре, `texture_target_mb=192`. Все **8/8** завершённых запусков, **16/16** маршрутов имеют exit **0**, предупреждений отчёта **0**. Чужой игры в этих запусках не обнаружено.
+**MacBook Pro / Apple M1 Pro, Metal**,  SHA-256 `34eba7b79fab5a687b1a4ddb3b85b8775e36e43aba6f36e81b744ad77c6aad1c` binar, unchanged code `e4c8cc6d4`, APP_CADENCE/FRAME_PROFILE ON, **800×600** window, both streaming flags **1**. `BENCH_HOST=local NO_BUILD=1 scripts/bench.sh streaming-flythrough`, MIPS  **0,1** is alternated in each pair, `texture_target_mb=192`. All **8/8** completed launches, **16/16** routes have exit **0** warnings report **0**. No alien game was found in these launches.
 
-**Нагрузка Mac.** В обозначении `1.2 / 0` — первая пара, вторая попытка, MIPS=0. Load average записан как **1 / 5 / 15 минут**. Все попытки остаются в таблице; последние полные попытки пар (`1.2`, `2.3`) используются в сводке. Они тоже помечены фоном, поэтому их численное сравнение не объявлено чистой приёмкой. Каталог `2.2` содержит только предзапускное ожидание; игр в нём нет. Ожидание процесса выше 300% CPU перед повтором — **247 с**.
+**The load Mac.**  `1.2 / 0` is the first pair, the second attempt, MIPS=0. Load average written down **1 / 5 / 15 minute**. All attempts remain in the table; the last complete pair attempts (`1.2`, `2.3`) are used in the summary. They are also marked with background, so their numerical comparison is not declared a pure acceptance.  `2.2` catalog contains only pre-launch waiting; it's not a game. Expectation of process above 300% CPU before replay — **247 with**.
 
-| Пара.попытка / MIPS | Начало–конец, MSK | Load до: 1/5/15 | Load после: 1/5/15 | Пик load 1 мин | Статус |
+| Couple. Attempt / MIPS | Beginning and ending, MSK | Load up to: 1/5/15 | Load after: 1/5/15 | Peak load 1 min | Status |
 |---|---|---:|---:|---:|---|
 | 1.1 / 0 | 21:57:06–22:00:22 | 11,89 / 20,07 / 19,91 | 30,36 / 23,18 / 21,02 | 44,04 | load >12 |
 | 1.1 / 1 | 22:00:23–22:03:34 | 30,36 / 23,18 / 21,02 | 15,12 / 18,04 / 19,17 | 30,36 | load >12 |
@@ -690,11 +691,11 @@ Claude принял Ryzen-часть: память, p99, Near на Tail и e2e. 
 | 2.3 / 0 | 22:21:02–22:24:19 | 13,03 / 19,89 / 21,60 | 17,03 / 23,82 / 23,33 | 44,51 | load >12 |
 | 2.3 / 1 | 22:24:19–22:27:35 | 17,03 / 23,82 / 23,33 | 12,70 / 18,65 / 21,25 | 20,47 | load >12 |
 
-Первый OFF второй пары пересёкся с Blender около **656% CPU**: load average за 1 минуту достиг **106,88**. Перед следующими стартами процессов выше 300% не было либо выполнялось ожидание. Фон и спад нагрузки делают прямое сравнение первоначальных OFF/ON несопоставимым; повторные пары также не прошли ограничение load >12. После повторов данные оставлены как есть для решения Claude, без дальнейшего ожидания тихого Mac.
+The first OFF of the second pair crossed with Blender around **656% CPU**: load average in 1 minute reached **106,88**. Before the next start of the processes above 300% was not or was fulfilled the wait. Background and load drop make a direct comparison of the original OFF/ON matchless; the second pairs also failed to pass the restriction load >12. After replays, the data is left as is for Claude solution, without further waiting for quiet Mac.
 
-**Интервалы кадров Metal, мс:**
+**Staff intervals Metal, MS:**
 
-| Пара.попытка / MIPS | run p50 | run p99 | run max | fly p50 | fly p99 | fly max |
+| Couple. Attempt / MIPS | run p50 | run p99 | run max | fly p50 | fly p99 | fly max |
 |---|---:|---:|---:|---:|---:|---:|
 | 1.1 / 0 | 17,711 | 28,065 | 1014,628 | 17,033 | 26,187 | 42,484 |
 | 1.1 / 1 | 16,813 | 22,164 | 34,976 | 16,683 | 22,132 | 40,358 |
@@ -705,50 +706,50 @@ Claude принял Ryzen-часть: память, p99, Near на Tail и e2e. 
 | 2.3 / 0 | 17,717 | 26,029 | 59,458 | 16,769 | 22,874 | 35,586 |
 | 2.3 / 1 | 17,035 | 23,792 | 1093,196 | 17,437 | 24,038 | 37,744 |
 
-Сводка по последней полной попытке каждой пары: p50/p99 — медианы **двух** запусков режима, max — наибольший кадр среди этих двух; GPU p50 — медиана двух значений отчёта.
+Summary of each pair’s last full attempt: p50/p99 – the median of **two-way** mode launches, max – the largest frame among the two; GPU p50 — median of two report values.
 
-| Маршрут / MIPS | p50, мс | p99, мс | max, мс | GPU p50, мс |
+| Route / MIPS | p50, ms | p99, ms | max, ms | GPU p50, ms |
 |---|---:|---:|---:|---:|
 | run / 0 | 17,350 | 24,751 | 98,136 | 18,604 |
 | run / 1 | 17,109 | 23,867 | 1093,196 | 18,312 |
 | fly / 0 | 16,827 | 23,206 | 45,779 | 17,968 |
 | fly / 1 | 17,191 | 23,991 | 37,744 | 18,387 |
 
-Разница медиан p99 ON−OFF: run **−0,884 мс**, fly **+0,785 мс**. Цель — **≤+1 мс** для каждого маршрута. Численно оба маршрута в допуске; Claude принял Metal-серию с отмеченным фоном, Near на Tail 0 и 8/8 запусков без падений.
+Difference in median p99 ON−OFF: run **−0,884 ms**, fly **+0,785 ms**. The goal is **≤+1 ms** for each route. Numerically both routes in admission; Claude takes the Metal series with marked background, Near on Tail 0 and 8/8 launches without drops.
 
-Секундные максимумы сохранены: **1014,628 мс** в OFF `1.1/run` и **1093,196 мс** в ON `2.3/run`. В этих интервалах `present` занимает **1001,645/1076,282 мс**, а все пять texture-маркеров и активность рабочего потока отсутствуют. Причину паузы в `present` этот профиль не устанавливает; эти кадры входят в таблицу и перцентили.
+Second highs saved: **1014,628 ms** in OFF `1.1/run` and **1093,196 ms** in ON `2.3/run`.  `present` is **1001,645/1076,282 ms** in these intervals, and all five texture markers and workflow activity are absent. The reason for the pause in `present` is not established by this profile; these images are included in the table and the percentiles.
 
-**Резидентность и upload в последних попытках пар.** Near на Tail указан как пик числа текстур / текстуро-секунды, отдельно run и fly. Upload — число начала CPU-вызова загрузки на маршруте по sidecar, не длительность работы GPU. Пик байт — наибольший из пиков обоих маршрутов.
+**Residence and upload in the last couples attempts.** Near  Tail is indicated as the peak number of textures/texture-seconds, separately run and fly. Upload — the number of start CPU loading calls on the sidecar route, not the duration of the work GPU. Peak bytes is the largest of both routes.
 
-| Пара.попытка / MIPS | run ↑ / ↓ | fly ↑ / ↓ | Upload run / fly | Near run: пик / с | Near fly: пик / с | Пик текстур, МиБ |
+| Couple. Attempt / MIPS | run ↑ / ↓ | fly ↑ / ↓ | Upload run / fly | Near run: peak | Near fly: peak | Peak texture, MiB |
 |---|---:|---:|---:|---:|---:|---:|
 | 1.2 / 0 | 0 / 0 | 0 / 0 | 52 / 13 | 0 / 0,000 | 0 / 0,000 | 303,012 |
 | 1.2 / 1 | 108 / 188 | 65 / 58 | 296 / 124 | 0 / 0,000 | 0 / 0,000 | 254,362 |
 | 2.3 / 0 | 0 / 0 | 0 / 0 | 54 / 13 | 0 / 0,000 | 0 / 0,000 | 303,012 |
 | 2.3 / 1 | 109 / 189 | 65 / 58 | 298 / 124 | 0 / 0,000 | 0 / 0,000 | 254,362 |
 
-**Async Metal:** оба ON-повтора завершили run и fly, загрузки, ожидание готовности и публикации; падений, зависаний до таймаута и ошибок отчёта нет. Это проверяет исполнение отдельной очереди blit и completion fence под реальной нагрузкой. Строки Ready в корреляции ниже отмечают наблюдение завершённого Metal fence перед публикацией; Complete — возврат CPU-рабочего потока, который сам GPU не ждёт.
+**Async Metal:** both ON-repeated completed run and fly, downloads, wait for availability and publication; falls, freezes before timeout and errors report no. This checks the execution of the separate blit and completion fence queues under real load. The Ready strings in correlation below mark the observation of completed Metal fence before publication; Complete —  CPU returns that GPU itself does not expect.
 
-**Корреляция Metal.** Объединены полные интервалы последних двух запусков каждого режима. p99 с/без события вычислен по этим группам; последний столбец — пересечения с 1% худших кадров каждого отдельного прохода (число кадров округлено вверх). Длинный интервал чаще пересекается с работой потока; временное совпадение не устанавливает причинность. Здесь измерен Metal-путь с отдельной очередью upload; Vulkan-числа выше сюда не включены.
+**Correlation Metal.** Full intervals of the last two launches of each mode are combined. p99 s/no event calculated for these groups; last column - intersections with 1% of the worst frames of each individual pass (number of frames rounded up). Long intervals are often crossed with flow; time coincidence does not establish causality. Here is a measured Metal path with a separate queue upload; Vulkan-numbers above are not included here.
 
-| Режим / маршрут | Событие | Событий | Кадров с / без | p99 с / без, мс | В 1% худших |
+| Mode/route | Event | Events | S/no footage | p99 s/no, ms | In 1%, the worst |
 |---|---|---:|---:|---:|---:|
 | OFF/run | Upload | 106 | 106 / 14444 | 24,634 / 24,890 | 1/146 |
 | OFF/fly | Upload | 26 | 27 / 3738 | 21,046 / 23,377 | 0/38 |
-| ON/run | Read или Upload | — | 749 / 14004 | 24,898 / 23,746 | 11/149 |
+| ON/run | Read or Upload | — | 749 / 14004 | 24,898 / 23,746 | 11/149 |
 | ON/run | Upload | 594 | 643 / 14110 | 24,076 / 23,819 | 7/149 |
 | ON/run | Complete | 594 | 594 / 14159 | 23,848 / 23,831 | 6/149 |
 | ON/run | Ready | 596 | 596 / 14157 | 24,735 / 23,772 | 8/149 |
 | ON/run | Publish | 592 | 592 / 14161 | 23,399 / 23,846 | 4/149 |
-| ON/fly | Read или Upload | — | 635 / 3048 | 24,238 / 23,946 | 7/38 |
+| ON/fly | Read or Upload | — | 635 / 3048 | 24,238 / 23,946 | 7/38 |
 | ON/fly | Upload | 248 | 266 / 3417 | 24,067 / 24,023 | 3/38 |
 | ON/fly | Complete | 248 | 248 / 3435 | 24,166 / 23,978 | 3/38 |
 | ON/fly | Ready | 248 | 248 / 3435 | 24,828 / 23,793 | 5/38 |
 | ON/fly | Publish | 246 | 246 / 3437 | 23,399 / 24,132 | 2/38 |
 
-**Профиль зон Metal:** p99 зоны, затем медиана двух последних запусков режима, мс. Вложенные и параллельные elapsed не складываются в длительность кадра.
+**Zone profile Metal:** p99 zone, then the median of the last two launches of the mode, MS. Contributed and parallel elapsed they do not add up to the duration of the frame.
 
-| Зона | run OFF | run ON | fly OFF | fly ON |
+| Zone | run OFF | run ON | fly OFF | fly ON |
 |---|---:|---:|---:|---:|
 | `encode` | 2,9412 | 2,5490 | 2,8023 | 2,4747 |
 | `encode_main` | 1,8113 | 1,6331 | 1,7335 | 1,6425 |
@@ -759,32 +760,32 @@ Claude принял Ryzen-часть: память, p99, Near на Tail и e2e. 
 | `bindless_patch` | 0,0014 | 0,0093 | 0,0012 | 0,0096 |
 | `bindless_rebuild` | 0,0000 | 0,0000 | 0,0000 | 0,0000 |
 
-Штатные отчёты, load average, CPU-снимки и sidecar: [Metal relaxed](../.bench/sw-tex-b2/review-614-r3/metal-relaxed/), [журнал запусков](../.bench/sw-tex-b2/review-614-r3/metal-relaxed-orchestration.log). Предыдущие исключённые попытки: [orchestration.log](../.bench/sw-tex-b2/review-614-r3/orchestration.log). Сценарий, скорость, размер окна и лимит профиля не менялись. После финальных измерений код движка не изменён; Ryzen-контракты/e2e и Mac-сборка относятся к этому же коду.
+Staff reports, load average, CPU images and sidecar: [Metal relaxed](../.bench/sw-tex-b2/review-614-r3/metal-relaxed/), [launcher](../.bench/sw-tex-b2/review-614-r3/metal-relaxed-orchestration.log). Previous excluded attempts: [orchestration.log](../.bench/sw-tex-b2/review-614-r3/orchestration.log). Script, speed, window size and profile limit were unchanged. After the final measurements, the engine code is unchanged; Ryzen-/e2e and Mac build contracts are code-related.
 
-#### 2026-10-31, 7б-2: приёмка и объединение с кэшем коллизии
+#### 2026-10-31, 7b-2: Acceptance and Combination with the Cache of Conflict
 
-Claude принял итоговую Metal-серию: **8/8** без падений, p99 run **−0,884 мс** / fly **+0,785 мс**, Near на Tail **0**; Ryzen-часть принята ранее. Malloc **+8,280 МиБ** принят при экономии текстур **138,304 МиБ**. Внешняя проверка с `base importer format differs` признана сбоем подготовки стенда, а не дефектом PR. Новые замеры производительности не требуются.
+Claude the final Metal series was **8/8** without falls p99 run **−0,884 ms** / fly **+0,785 ms**, Near on Tail **0**; Ryzen-part previously accepted. Malloc **+8,280 MiB** adopted with texture economy **138,304 MiB**. External `base importer format differs` check recognized as test bench preparation failure, not defect PR. No new performance measurements are required.
 
-Объединён `origin/main` (`5e938309b`), включая кэш цельной коллизии [#623](https://github.com/kaifaty/GothicAI/pull/623). Конфликты документации разрешены с сохранением строк **4а/4б** и **7б**, обоих описаний текущего поведения и обоих журналов.
+Combined `origin/main` (`5e938309b`), including the solid collision cache [#623](https://github.com/kaifaty/GothicAI/pull/623). Documentation conflicts are resolved by saving **4?/4b** and **7b** lines, both descriptions of current behavior, and both journals.
 
-Проверки объединённого кода `ccb188030`: `Gothic2Notr` на Mac — **exit 0**, `RelWithDebInfo`, APP_CADENCE/FRAME_PROFILE ON. На Ryzen подготовлен и проверен новый базовый отпечаток **`15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5`**, формат импортёра **`a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67`**; использован свежий `build/opengothic/content-convert`, отдельные кэши задачи и её хранилище. Подготовка базы **321,41 с**: импорт **103,775 с**, публикация **217,582 с**, exit **0**.
+Checks of the combined code `ccb188030`: `Gothic2Notr` on Mac — **exit 0**, `RelWithDebInfo`, APP_CADENCE/FRAME_PROFILE ON.  Ryzen has prepared and tested a new base print **`15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5`**, the format of the importer **`a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67`**; fresh `build/opengothic/content-convert`, individual task caches and its storage. Preparation of the **321,41 with** base: import of **103,775 with**, publication **217,582 with**, exit **0**.
 
-`gothic-material-texture-test` — **523 assertions / 16,99 с**, `gothic-worldbase-contract` — **473 502 треугольника / 403 куска / CRC32 c6175151 / 10,70 с**, оба **exit 0**, первые фактические попытки. Фикстуры запущены с `OPENGOTHIC_CONTENT=` и явно закреплённой проверенной базой; старая база в эти проверки не попадала. Новых замеров производительности после объединения — **0**.
+`gothic-material-texture-test` — **523 assertions / 16,99 with**, `gothic-worldbase-contract` — **473 502 triangle / 403 piece / CRC32 c6175151 / 10,70 with**, both **exit 0**First actual attempts. Fixtures run with `OPENGOTHIC_CONTENT=` and clearly fixed verified base; the old base did not get into these checks. New productivity measurements after consolidation — **0**.
 
-Финальный `SCENARIO=check_walk scripts/ryzen.sh e2e` на объединённом коде — **3/3**, ошибок **0**, **141 с**, exit **0**, первая игровая попытка. `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_TEXTURE_MIPS=1`, `LLM/ASR/TTS=fake`; выбрана проверенная новая база `15cdc40c…` из отдельного кэша e2e. gq `c7eb4964df5d`, ожидание очереди **2148 с** отдельно от сценария. Подготовка движка и сюжетного инструмента **852 с** (сборки **733/116 с**), cache `28d08507db90…`, бинарь SHA-256 `4cfa9b2c5e7ab43eb2c24c91d984853508201f52182ee55bdc9b42c9fdb1c8b5`. После проверок менялась только документация.
+The final `SCENARIO=check_walk scripts/ryzen.sh e2e` on the combined code is **3/3**,  **0**, **141 with**, exit **0** errors, first game attempt. `OPENGOTHIC_STREAMING=1 OPENGOTHIC_TEXTURE_STREAMING=1 OPENGOTHIC_TEXTURE_MIPS=1`, `LLM/ASR/TTS=fake`; A tested new `15cdc40c…` database is selected from a separate cache e2e. gq `c7eb4964df5d`, waiting for **2148 with** queue separately from the script. Preparation of the engine and story tool **852 with** ( **733/116 with**), cache `28d08507db90…`, binar SHA-256 `4cfa9b2c5e7ab43eb2c24c91d984853508201f52182ee55bdc9b42c9fdb1c8b5`. After the inspection, only the documentation was changed.
 
 
-### Шаг 1, пункт 5а — разбивка загрузки vob’ов
+### Step 1paragraph 5a - breakdown of loading vobow
 
-2026-11-01. Только измерение, без изменения создания/порядка vob’ов, представления, физики и скриптов. `work:NEWWORLD:par`, три новых процесса на каждой машине; main для сравнения — `a26454543`, окончательная реализация счётчиков — `6f95b11d6d`. База с fingerprint `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` соответствует текущему импортёру main (`a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67`); набор `work`, штатные подмены контента/HD/fracture. Mac — Apple M1 Pro, Metal; Ryzen — 3950X / RTX 3080, Vulkan, через `gq quiet`. Ryzen не получил допуска очереди; его поля ниже не являются результатами замера.
+2026-11-01. Measurement only, without changing the creation/order vobs, representations, physics and scripts. `work:NEWWORLD:par`, three new processes in each machine; main for comparison, `a26454543`, the final implementation of meters — `6f95b11d6d`.  fingerprint `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` is the same as the current importer main (`a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67`);  `work` set, staffed content substitutions/HD/fracture. Mac — Apple M1 Pro, Metal; Ryzen — 3950X / RTX 3080, Vulkan, via `gq quiet`. Ryzen failed to get a queue clearance; the fields below are not the results of measurement.
 
-Mac перед каждым фактическим запуском проверен через `pgrep -x Gothic2Notr` и список процессов: чужой игры и процесса выше 300% CPU нет. Освобождения чужой игры ждали с проверкой раз в 3 минуты; race между проверкой и запуском пойман встроенным ожиданием, свой launcher остановлен до запуска игры. Окончательные прогоны `vobs`: **3792,4 / 4497,6 / 2237,7 мс**, медиана **3792,4 мс**. Разброс общего Mac сохранён в данных, прогоны не отбирались; контроль ≤3% требуется на тихом Ryzen, сравнения Mac с main здесь нет.
+Mac before each actual launch, verified through `pgrep -x Gothic2Notr` and process list: no other game or process above 300% CPU. The release of someone else’s game was waiting with verification once in 3 minutes; race between check and launch caught by built-in wait, your launcher stopped before the game launches. Final runs of `vobs`: **3792,4 / 4497,6 / 2237,7 ms**, median **3792,4 ms**. The total Mac spread is stored in the data, no runs were selected; 3% control is required on Ryzen, Mac comparison with main is not available here.
 
-Тип считается в фабрике `Vob::load`: собственное время без вложенных `Vob::load`, включая проигнорированные/пустые объекты в Other. Подстадии используют отдельный стек: `ms` исключает вложенные подстадии, `inclusive_ms` сохраняет полное время. `kind=miss_part` — дополнительный срез только операций внутри `loadMesh miss`, поскольку общие подстадии включают также декали и PFX. Счётчики атомарны, уникальные ключи защищены mutex. Загрузка прототипов синхронна под существующим recursive mutex; Jolt дожидается внутренних workers внутри внешнего таймера. Фоновая Far-упаковка ландшафта, уже работающая одновременно с `vobs`, не инструментирована этими хуками. Вывод строк идёт после остановки таймера стадии. При выключенном флаге хуки возвращают управление до часов, классификации, TLS, блокировок и накопления.
+Type counts in the `Vob::load` factory: own time without nested `Vob::load`, including ignored/empty objects in the factory Other. Substages use a separate stack: `ms` eliminates nested substages, `inclusive_ms` retains full time. `kind=miss_part` — an additional slice of only operations within `loadMesh miss`, since the common substages also include decals and PFX. Atomic counters, unique keys protected mutex. Prototype loading synchronously under existing recursive mutex; Jolt waiting for internal workers inside an external timer. The background Far landscape packaging, already running at the same time as `vobs`, is not instrumented with these hooks. The output of lines is after the stop of the stage timer. When the flag is off, hooks return control to hours, classification, TLS, locks and accumulations.
 
-В таблицах — медианы числа вызовов, собственного времени и долей отдельных прогонов (`--vobs --median`). Медиана доли может отличаться от отношения медиан времени. Число подстадий — число операций в точке замера: draw-instance — `VisualObjects::get` с бакетами/кластерами; GPU — группы создания/записи буферов, а не число мешей; read — чтение/декодирование и поиск подмен; shape — подготовка оболочки, cook — только холодная готовка Jolt. `movable_vobs`, `placed_items` и мировой STARTUP остаются отдельными стадиями вне разбивки; Item instance мировых предметов и содержимого сундуков, вызванные внутри `vobs`, учитываются здесь.
+In the tables - medians of the number of calls, own time and the proportions of individual runs (`--vobs --median`). The median fraction may differ from the median time ratio. Number of substages – number of operations at the measuring point: draw-instance — `VisualObjects::get` with buckets/clusters; GPU — buffering/recording groups, not the number of interferences; read — reading/decoding and finding substitutions; shape — preparation of the shell, cook – only cold cooking Jolt. `movable_vobs`, `placed_items` world-wide STARTUP they are separate stages outside of the division; Item instance world items and chest contents caused within `vobs` are counted herein.
 
-| Тип | Mac: число | Mac: мс | Mac: % стадии | Ryzen: число | Ryzen: мс | Ryzen: % стадии |
+| Type | Mac: number | Mac: ms | Mac: % stage | Ryzen: number | Ryzen: ms | Ryzen: % stage |
 |---|---:|---:|---:|---:|---:|---:|
 | Static mesh | 11431 | 1977.022 | 51.849 | — | — | — |
 | Decal | 1405 | 202.808 | 5.510 | — | — | — |
@@ -800,9 +801,9 @@ Mac перед каждым фактическим запуском провер
 | Zone | 46 | 0.026 | 0.001 | — | — | — |
 | Other | 2332 | 5.428 | 0.185 | — | — | — |
 
-Сумма медиан типов — **3790.324 мс (99.945%)** медианы стадии. Сходимость в отдельных прогонах — **99.998868% / 99.994221% / 99.996916%**. Порог ±5% выполнен. Медианы слагаемых не обязаны складываться в медиану суммы; остаток отдельного прогона — обход корней/регистрация дерева и округление `stage_ms`.
+Sum of median types - **3790.324 ms (99.945%)** stage medians. Convergence in individual runs — **99.998868% / 99.994221% / 99.996916%**. Threshold ±5% met. Median sums are not required to add up to the median sum; residue of separate run - root bypass / tree registration and rounding `stage_ms`.
 
-| Подстадия во всех vob’ах | Mac: число | Mac: мс | Mac: % стадии | Ryzen: число | Ryzen: мс | Ryzen: % стадии |
+| Substage in all vob's | Mac: number | Mac: ms | Mac: % stage | Ryzen: number | Ryzen: ms | Ryzen: % stage |
 |---|---:|---:|---:|---:|---:|---:|
 | `mesh_hit` | 14290 | 5.854 | 0.186 | — | — | — |
 | `mesh_miss` | 530 | 7.718 | 0.209 | — | — | — |
@@ -827,9 +828,9 @@ Mac перед каждым фактическим запуском провер
 | `pfx` | 1090 | 9.816 | 0.439 | — | — | — |
 | `pfx_load` | 719 | 0.665 | 0.023 | — | — | — |
 
-Полный `loadMesh`: hit **5,854 мс / 14 290**, miss **2218,178 мс / 530**; полные времена не складываются с дочерними подстадиями. **530 уникальных ключей кэша `loadMesh`**, 14 820 запросов, cold miss **3,576%** запросов. Генерируемые декали и отдельный emitter-cache в эти ключи не входят. Cold — первый доступ к прототипу в новом процессе, без сброса дискового кэша ОС.
+Complete `loadMesh`: hit **5,854 ms / 14 290**, miss **2218,178 ms / 530**; full time does not add up with daughter substages. **530 unique cache keys `loadMesh`**, 14 820  cold miss **3,576%** Q Requests. Generated decals and a separate emitter-cache are not included in these keys. Cold — first access to the prototype in the new process, without resetting the OS disk cache.
 
-| Только внутри loadMesh miss (подмножество общей таблицы) | Mac: число | Mac: мс | Mac: % стадии | Ryzen: число | Ryzen: мс | Ryzen: % стадии |
+| Only inside loadMesh miss (subset of the overall table) | Mac: number | Mac: ms | Mac: % stage | Ryzen: number | Ryzen: ms | Ryzen: % stage |
 |---|---:|---:|---:|---:|---:|---:|
 | `mesh_read` | 776 | 459.933 | 12.128 | — | — | — |
 | `mesh_pack` | 571 | 50.033 | 1.319 | — | — | — |
@@ -839,27 +840,27 @@ Mac перед каждым фактическим запуском провер
 | `texture_request` | 1170 | 2.227 | 0.051 | — | — | — |
 | `texture_load` | 207 | 335.837 | 9.326 | — | — | — |
 
-Физическая форма в miss — подготовка CPU-оболочки; дорогая ленивая готовка Jolt вызывается позднее при первом физическом экземпляре и остаётся в общей строке `mesh_shape_cook`.
+Physical form in miss - preparation of the CPU shell; expensive lazy cooking Jolt is called later at the first physical instance and remains in the general line `mesh_shape_cook`.
 
-По измеренным границам можно отложить представление: draw-instance, GPU мешей и загрузку текстур — **2524.597 мс (63.692%)**. Запросы/спрос текстур отдельно — **25.269 мс (0.562%)**; вместе все пять операций — **2556.497 мс (64.254%)**. Это стоимость операций, а не обещание такого же выигрыша стриминга: логика ещё связана с proto и attach-точками, Near должен остаться синхронным.
+Measured boundaries can be deferred representation: draw-instance, GPU interfering and texture loading — **2524.597 ms (63.692%)**. Requests/Texture Demand Separately — **25.269 ms (0.562%)**; together — **2556.497 ms (64.254%)**. This is the cost of operations, not the promise of the same streaming win: the logic is still related to proto and attach points, Near should remain synchronized.
 
-Остаются в логике/CPU: чтение/декодирование, PackedMesh и CPU proto — **527.707 мс (13.915%)**; физические формы, Jolt cook, PhysicMesh и тела — **93.625 мс (2.642%)**; Item, содержимое сундуков и другие вызовы VM — **13.042 мс (0.328%)**. Вместе — **637.511 мс (16.810%)**. Звук/PFX/свет показаны отдельно; их перенос этим PR не исследуется. Группы складываются в каждом прогоне до вычисления медиан.
+Remain in /CPU logic: reading/decoding, PackedMesh and CPU proto — **527.707 ms (13.915%)**; physical forms, Jolt cook, PhysicMesh and bodies — **93.625 ms (2.642%)**; Item, chest contents and other calls VM — **13.042 ms (0.328%)**. Together — **637.511 ms (16.810%)**. /PFX/light is shown separately; their transfer by this PR is not investigated. Groups are added in each run until the median is calculated.
 
-Все общие подстадии вместе — **3586.624 мс (93.995%)**. Остаток — код фабрики/объектов, трансформы, регистрация и накладные расходы между хуками; его не приписываем представлению или логике. Срез `miss_part` повторно в суммы не входит.
+All the common substages together — **3586.624 ms (93.995%)**. Remainder – factory/object code, transformations, registration and overhead between hooks; it is not attributed to representation or logic. The `miss_part` slice is not included in the sum again.
 
-Ryzen заблокирован общей очередью: baseline main (`986f9b04a80b`) простоял **3650,828 с** с `start=null`, отменён 2026-10-31 в 22:15:33,943 UTC (exit 143); сборок/игр/замеров **0/0/0**. Финальная сборочная заявка ветки (`3b25af8b07c9`) отменена до старта после **2128,873 с** команды, включая 34 с загрузки исходников (launcher exit 143); сборок/игр тоже **0/0**. Контракт `gothic-worldbase-contract` (`925fb168e8d1`) отменён до исполнения, `check_walk` остановлен на ожидании runner-lock; игр и попыток проверок **0**. Чужие процессы не трогали, собственных игр на Ryzen не запускали. Подготовка сборки в `ryzen.sh` не передаёт `--wait-max`, поэтому `RYZEN_LOCK_WAIT=3600` не завершил ожидание автоматически; runner в этом PR не менялся. Все свои заявки остановлены, временный чистый worktree main удалён. **Таблицы Ryzen, main/ветка 3+3, порог ≤3%, контракт и e2e остаются непроверенными; приёмка 5а заблокирована до доступного Ryzen.** Финальный `Gothic2Notr` на Mac собран (exit 0), `scripts/tests/test_loadprobe_summary.py` — **2 passed / 1,10 с**. Журналы окончательной серии Mac: `.bench/sw-vobs-probe/final/local/repeat{1,2,3}/runs/local-work-NEWWORLD-par/game.log`; сводка — `python3 scripts/loadprobe_summary.py .bench/sw-vobs-probe/final/local --vobs --median`.
+Ryzen blocked by a common queue baseline main (`986f9b04a80b`) stood **3650,828 with** with `start=null`, cancelled 2026-10-31 in 22:15:33,943 UTC (exit 143); build/play/measurement **0/0/0**. The final Branch Assembly Application (`3b25af8b07c9`) is cancelled before start after **2128,873 with** team including 34 from source download (launcher exit 143); build/game too **0/0**.  `gothic-worldbase-contract` (`925fb168e8d1`) contract cancelled before execution, `check_walk` suspended pending runner-lock; games and attempts at verification **0**. Other processes did not touch, their own games on Ryzen did not run.  `ryzen.sh` build preparation does not transmit `--wait-max`, so `RYZEN_LOCK_WAIT=3600` did not automatically end the wait; runner  PR hasn't changed in this. All applications are stopped, temporary net worktree main removed. **Tables Ryzen, mainbranch 3+3, threshold ≤3%, contract and e2e remain untested;  5 acceptance blocked to available Ryzen.**  `Gothic2Notr` final on Mac collected (exit 0), `scripts/tests/test_loadprobe_summary.py` — **2 passed / 1,10 with**. Final series journals Mac: `.bench/sw-vobs-probe/final/local/repeat{1,2,3}/runs/local-work-NEWWORLD-par/game.log`; summary — `python3 scripts/loadprobe_summary.py .bench/sw-vobs-probe/final/local --vobs --median`.
 
-### Шаг 1, пункт 5б — асинхронная начальная загрузка буферов Metal
+### Step 1paragraph 5b - Asynchronous initial loading of buffers Metal
 
-2026-11-01. Начальная копия данных VBO/IBO/SSBO в private-память больше не вызывает `waitUntilCompleted`, если не задан `OPENGOTHIC_METAL_SYNC_UPLOAD=1`. Каждая копия сразу коммитится в основную очередь с удержанием обоих Metal-буферов; `read`, draw/compute и RT используют ту же очередь, readback и RT сохраняют свои ожидания. Текстурная `uploadQueue` не читает эти буферы. `waitIdle` мира/устройства учитывает completion всех копий. FIFO ограничивает незавершённый staging бюджетом 128 МиБ, включая прежний `updateAsync`; одиночный буфер больше бюджета допускается отдельно. Получение command buffer происходит до mutex staging, чтобы ожидание свободного слота Metal не мешало completion освобождать FIFO. Пакетирование отложенных команд не добавлено: оно потребовало бы новых flush-точек у всех потребителей.
+2026-11-01. The initial copy of VBO/IBO/SSBO data in private memory no longer calls `waitUntilCompleted` unless specified `OPENGOTHIC_METAL_SYNC_UPLOAD=1`. Each copy is immediately committed to the main task of retaining both Metal buffers; `read`, draw/compute  RT uses the same queue, readback and RT maintain their expectations. Textural `uploadQueue` doesn't read these buffers. `waitIdle` the world/device takes into account the completion of all copies. FIFO limits the uncompleted staging budget to the 128 MMB, including the previous `updateAsync`; single buffers larger than budget are allowed separately.  command buffer is obtained before mutex staging, so that waiting for a free Metal slot does not prevent completion from freeing up the game FIFO. Deferred command packing is not added: it would require new flush points for all consumers.
 
-**Mac / Metal:** Apple M1 Pro, 32 ГиБ; один бинарь `Gothic2Notr`, SHA-256 `5d25e8b4fcca74ff36485803bf846295d23d2d895358619945954ac4e5335544`, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`, окно 800×600, штатные streaming/mips-флаги и набор `work`. База `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` скопирована в кэш задачи; импортёр текущего main. Код и бинарь между запусками не менялись. `SYNC_UPLOAD=0` ниже означает async **ON**, `1` — прежнее ожидание (**OFF**).
+**Mac / Metal:** Apple M1 Pro, 32 GiB; one binar `Gothic2Notr`, SHA-256 `5d25e8b4fcca74ff36485803bf846295d23d2d895358619945954ac4e5335544`, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`,  800×600 window, standard streaming/mips flags and set `work`.  `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` database copied to task cache; current-importer main. The code and binar between launches did not change. `SYNC_UPLOAD=0`  async **ON**, `1` - the previous expectation (**OFF**).
 
-Перед каждым стартом `pgrep -x Gothic2Notr` пуст и нет постороннего процесса >300% CPU; Claude и компиляторы допускаются. Чужой игры ждали с интервалом 3 минуты: 3 минуты перед зондом и 12 минут перед третьим облётом, меньше предела 2 часа. В снимках после второго и четвёртого облётов уже есть чужая игра; следующий старт после второго дождался освобождения. Load average — 1/5/15 минут до и после каждого запуска; высокий фон общего Mac сохранён в таблицах.
+Before each start, `pgrep -x Gothic2Notr` is empty and there is no outside process >300% CPU; Claude compilers are allowed. Alien games were waited at intervals of 3 minutes: 3 minutes before the probe and 12 minutes before the third flyby, less than the limit of 2 hour. In the pictures after the second and fourth flybys already has someone else's game; the second start after the second one was released. Load average — 1/5/15 minutes before and after each launch; high background of total Mac is stored in tables.
 
-**Зонд:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, строго `SYNC_UPLOAD=1,0,1,0,1,0`, **6/6 exit 0**. Разбивка 5а включена: `mesh_gpu` — **1213 вызовов в каждом запуске**, все исходные `[loadprobe-vobs]` сохранены. `session_end` — разность точных `t_ms`; остальные времена — мс. NPC — стадия `scripts_startup`, player — `player_postinit`.
+**probe:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, strictly `SYNC_UPLOAD=1,0,1,0,1,0`, **6/6 exit 0**.  5 partition included: `mesh_gpu` — **1213 call-ups in each launch**, all original `[loadprobe-vobs]` saved. `session_end` — precision `t_ms`; other times, ms. NPC — stage `scripts_startup`, player — `player_postinit`.
 
-| № | SYNC_UPLOAD | session_end, с | vobs, мс | mesh_gpu, мс | landscape_pack, мс | landscape_view, мс | cloth_surfaces, мс | NPC, мс | player, мс |
+| № | SYNC_UPLOAD | session_end, with | vobs, ms | mesh_gpu, ms | landscape_pack, ms | landscape_view, ms | cloth_surfaces, ms | NPC, ms | player, ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 17.5662 | 4466.6 | 706.063 | 64.8 | 6745.7 | 1117.5 | 2550.1 | 183.2 |
 | 2 | 0 | 5.5516 | 1057.4 | 110.070 | 65.9 | 489.8 | 42.6 | 1976.4 | 84.5 |
@@ -867,12 +868,12 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 4 | 0 | 6.5161 | 1165.3 | 104.143 | 65.7 | 515.2 | 41.3 | 2374.0 | 177.6 |
 | 5 | 1 | 7.2253 | 1781.3 | 763.523 | 62.9 | 515.5 | 73.9 | 2472.3 | 172.3 |
 | 6 | 0 | 5.8588 | 1013.7 | 100.151 | 64.4 | 387.6 | 41.7 | 2237.9 | 174.4 |
-| Медиана sync | 1 | 7.2253 | 1781.3 | 763.523 | 62.9 | 515.5 | 73.9 | 2490.4 | 179.2 |
-| Медиана async | 0 | 5.8588 | 1057.4 | 104.143 | 65.7 | 489.8 | 41.7 | 2237.9 | 174.4 |
+| median sync | 1 | 7.2253 | 1781.3 | 763.523 | 62.9 | 515.5 | 73.9 | 2490.4 | 179.2 |
+| median async | 0 | 5.8588 | 1057.4 | 104.143 | 65.7 | 489.8 | 41.7 | 2237.9 | 174.4 |
 
-Память — МиБ, end = `session_end`, warm = `stream_warm_5s`. Во всех шести warm-точках `staging_n=0`, `staging_bytes=0`.
+Memory - MIB, end = `session_end`, warm = `stream_warm_5s`. In all six warm points `staging_n=0`, `staging_bytes=0`.
 
-| № | SYNC_UPLOAD | malloc_in_use end / warm, МиБ | GPU end / warm, МиБ | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| № | SYNC_UPLOAD | malloc_in_use end / warm, MiB | GPU end / warm, MiB | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---:|---:|---:|---|---|
 | 1 | 1 | 550.597 / 568.246 | 278.9 / 376.0 | 208.11 / 385.96 / 388.10 | 189.50 / 358.47 / 377.90 |
 | 2 | 0 | 554.848 / 571.217 | 280.5 / 376.6 | 189.50 / 358.47 / 377.90 | 181.51 / 345.76 / 372.89 |
@@ -881,34 +882,34 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 5 | 1 | 551.315 / 568.994 | 287.8 / 376.6 | 185.59 / 323.83 / 363.41 | 185.49 / 312.75 / 358.27 |
 | 6 | 0 | 558.308 / 574.661 | 280.5 / 376.6 | 185.49 / 312.75 / 358.27 | 189.10 / 305.25 / 354.52 |
 
-Медиана `session_end`: **7.2253 → 5.8588 с**, сокращение **1.3665 с ≥0,5 с**. `mesh_gpu`: **763.523 → 104.143 мс**, ускорение **×7.33 ≥×3**. Медиана malloc warm: **568.600 → 574.555 МиБ**, **+5.955 МиБ ≤+8 МиБ**; GPU warm — **376,6 → 376,6 МиБ**. Первый sync-запуск с `landscape_view=6745,7 мс` сохранён в выборке. Пороги загрузки и памяти пройдены.
+Median `session_end`: **7.2253 → 5.8588 with**, shortened **1.3665 s ≥0,5 with**. `mesh_gpu`: **763.523 → 104.143 ms**, acceleration **×7.33 ≥×3**. median malloc warm: **568.600 → 574.555 MiB**, **+5.955 MMB ≤+8 MiB**; GPU warm — **376,6 → 376,6 MiB**. First sync run with `landscape_view=6745,7 мс` saved in sample. Download and memory thresholds passed.
 
-**Облёт:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`, строго `SYNC_UPLOAD=0,1,0,1`, тот же бинарь. **4/4 exit 0**, **8/8 маршрутов**, предупреждений отчётов **0**. Ниже p99 интервалов отправленных кадров из штатного `report.json`, мс; сравниваются медианы двух запусков каждого режима.
+**Flying:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`, strictly `SYNC_UPLOAD=0,1,0,1`, same binar. **4/4 exit 0**, **8/8 route**, warnings **0**. Below p99 intervals of sent frames from the staff `report.json`, MS; the medians of each mode’s two launches are compared.
 
-| № | SYNC_UPLOAD | Интервалы run / fly | p99 run, мс | p99 fly, мс | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| № | SYNC_UPLOAD | Intervals run / fly | p99 run, ms | p99 fly, ms | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---:|---:|---:|---:|---|---|
 | 1 | 0 | 7816 / 1926 | 22.633 | 22.129 | 189.10 / 305.25 / 354.52 | 135.44 / 222.41 / 309.43 |
 | 2 | 1 | 7845 / 1937 | 21.986 | 23.272 | 135.44 / 222.41 / 309.43 | 175.71 / 200.84 / 282.59 |
 | 3 | 0 | 7673 / 1876 | 23.031 | 27.601 | 58.97 / 89.14 / 169.30 | 32.95 / 63.58 / 142.09 |
 | 4 | 1 | 6864 / 1702 | 27.918 | 32.103 | 32.95 / 63.58 / 142.09 | 42.15 / 53.25 / 121.95 |
 
-Медиана p99 sync → async: run **24.952 → 22.832 мс**, Δ **-2.120 мс**; fly **27.687 → 24.865 мс**, Δ **-2.822 мс**. Оба Δ **≤+1 мс**. Каждая пара тоже в допуске: run **+0,647 / −4,887 мс**, fly **−1,143 / −4,502 мс**. Во второй паре оба режима медленнее первой; таблица сохраняет все четыре прогона, повторов и исключений нет.
+Median p99 sync → async: run **24.952 → 22.832 ms**, Δ **-2.120 ms**; fly **27.687 → 24.865 ms**, Δ **-2.822 ms**. Both Δ **≤+1 ms**. Every couple is in a security clearance, too: run **+0,647 / −4,887 ms**, fly **−1,143 / −4,502 ms**. In the second pair, both modes are slower than the first; the table saves all four runs, no repetitions and no exceptions.
 
-**Проверки:** финальная Mac-сборка `Gothic2Notr` и `content-convert` — exit **0**. На Ryzen первый запуск контрактов остановился до проверки из-за старой базы `3f6bb968…` (`base importer format differs`); это подготовка стенда. В своей папке через `gq quick` собран `content-convert`, `resolve-base` импортировал текущую базу `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` за **100,070 с**, публикация в своё хранилище — **195,445 с**. После этого `gothic-worldbase-contract` и `gothic-mesh-gltf-test` — **2/2 exit 0**, последний — **8711 проверок**.
+**Checks:** the final Mac build of `Gothic2Notr` and `content-convert` — exit **0**.  Ryzen first contract launch stopped before check due to old base `3f6bb968…` (`base importer format differs`); this is stand-up. In its folder through `gq quick` collected `content-convert`, `resolve-base` imported the current base of `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` for **100,070 with**, published in its repository — **195,445 with**. After that `gothic-worldbase-contract` and `gothic-mesh-gltf-test` — **2/2 exit 0**last — **8711 check-up**.
 
-**E2E, `LLM=ASR=TTS=fake`:** `SCENARIO=check_walk scripts/ryzen.sh e2e` — **3/3**, **142 с**, exit **0**, первая игровая попытка. Первая подготовка со старой базой остановилась до игры; после явного выбора текущей базы повтор прошёл. Для `load_rewind` Ryzen вернул **75** после **364 с** ожидания окна: заявка `e21c4197e163` отменена с `start=null`, игровых попыток **0**. Дальнейшее ожидание очереди остановлено по ограничению брифа; все свои заявки и мониторы завершены. По разрешённому запасному пути `SCENARIO=load_rewind scripts/e2e.sh` на Mac, тот же бинарь с `OPENGOTHIC_METAL_SYNC_UPLOAD=0`, — **4/4**, **50,0 с**, exit **0**, первая игровая попытка. Откат **30,161 с**; `npc_views` **0,093 с**, `story_world` **0,143 с**, `npc_died` **0,452 с**, всё ≤2 с. Первый локальный вызов остановился до игры из-за отсутствовавшей папки `LOG_DIR`; папка создана, код не менялся. Игровых провалов **0**. Логи: [check_walk Ryzen](../.bench/sw-metal-upload/ryzen-e2e-check_walk-current-base.log), [очередь load_rewind](../.bench/sw-metal-upload/ryzen-e2e-load_rewind.log), [load_rewind Mac](../.bench/sw-metal-upload/mac-e2e-load_rewind/server.log).
+**E2E, `LLM=ASR=TTS=fake`:** `SCENARIO=check_walk scripts/ryzen.sh e2e` — **3/3**, **142 with**, exit **0**, first-game. The first preparation with the old base stopped before the game; after the choice of the current base, the re-run. For `load_rewind` Ryzen returned **75** after **364 with** wait window  `e21c4197e163` application cancelled with `start=null`, game attempts **0**. Further waiting for the queue stopped by the restriction of the brief; all applications and monitors are complete. On the `SCENARIO=load_rewind scripts/e2e.sh` allowed backup path on Mac, the same binar with `OPENGOTHIC_METAL_SYNC_UPLOAD=0`, — **4/4**, **50,0 with**, exit **0**, first game attempt. Recoil **30,161 with**; `npc_views` **0,093 with**, `story_world` **0,143 with**, `npc_died` **0,452 with**, all ≤2 s First local call stopped before the game due to missing folder `LOG_DIR`; folder created, code has not changed. Gambling flops **0**. Logs: [check_walk Ryzen](../.bench/sw-metal-upload/ryzen-e2e-check_walk-current-base.log), [turn load_rewind](../.bench/sw-metal-upload/ryzen-e2e-load_rewind.log), [load_rewind Mac](../.bench/sw-metal-upload/mac-e2e-load_rewind/server.log).
 
-Штатные данные: [журнал запусков Mac](../.bench/sw-metal-upload/mac-series.log), [.bench/sw-metal-upload/](../.bench/sw-metal-upload/) (`probe-{1…6}-sync-*`, `fly-{1…4}-sync-*`, game.log с разбивкой 5а, CSV кадра, report.json); [контракты с подготовленной базой](../.bench/sw-metal-upload/ryzen-contracts-base.log).
+Staff data: [launcher Mac](../.bench/sw-metal-upload/mac-series.log), [.bench/sw-metal-upload/](../.bench/sw-metal-upload/) (`probe-{1…6}-sync-*`, `fly-{1…4}-sync-*`, game.log broken down 5ah CSV frame, report.json); [contracts with a prepared base](../.bench/sw-metal-upload/ryzen-contracts-base.log).
 
-### Шаг 1, пункт 5в — ленивые звуки vob'ов
+###  1 step, 5 point - lazy vob sounds
 
-2026-11-01. `WorldSound::addSound` оставляет имена эффектов; первый подход к `radius + 20 м` загружает до двух эффектов за кадр, включая daytime. Ожидающая загрузки активация не расходуется; прежние старт, выбор времени суток, loop и random delay выполняются после готовности. `OPENGOTHIC_LAZY_VOB_SOUNDS=0` возвращает загрузку при создании мира. Формат сохранений и отдельные пути муверов, глобальных и диалоговых звуков не менялись.
+2026-11-01. `WorldSound::addSound` leaves out names of effects; the first approach to `radius + 20 м` loads up to two per-frame effects, including daytime. Waiting to load activation is not consumed; previous start, time of day, loop and random delay are performed after readiness. `OPENGOTHIC_LAZY_VOB_SOUNDS=0` it returns the load when the world is created. The format of the saves and individual paths of the muvers, global and dialogue sounds did not change.
 
-**Mac / Metal:** M1 Pro, 32 ГиБ, один бинарь с `APP_CADENCE=ON` и `FRAME_PROFILE=ON`, SHA-256 `e9e26d884807caf80201938fd4497c7507f69089820315f5530369b994305d05`; окно 800×600, набор `work`, штатные streaming/mips-флаги. Текущая база `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` выбрана `content-convert resolve-base` в кэше задачи. Код и бинарь не менялись между зондами, первой серией облётов и единственным повтором.
+**Mac / Metal:** M1 Pro, 32 GB, one binar with `APP_CADENCE=ON` and `FRAME_PROFILE=ON`, SHA-256 `e9e26d884807caf80201938fd4497c7507f69089820315f5530369b994305d05`;  800×600 window, `work` set, standard streaming/mips flags. Current `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` database selected by `content-convert resolve-base` in task cache. The code and binar did not change between the probes, the first series of flybys and the only repeat.
 
-**Зонд:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, строго `OPENGOTHIC_LAZY_VOB_SOUNDS=0,1,0,1,0,1`, **6/6 exit 0**. `session_end` — разность точных `t_ms`, остальные времена — мс; память — МиБ, end = `session_end`, warm = `stream_warm_5s`. Ни один запуск не исключён из таблиц.
+**probe:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, strictly `OPENGOTHIC_LAZY_VOB_SOUNDS=0,1,0,1,0,1`, **6/6 exit 0**. `session_end` — difference of exact `t_ms`, other times - ms; memory, end = `session_end`, warm = `stream_warm_5s`. No launches are excluded from the tables.
 
-| № | LAZY | session_end, с | vobs, мс | sound_load, число / мс | malloc_in_use end / warm, МиБ | malloc_allocated end / warm, МиБ |
+| № | LAZY | session_end, with | vobs, ms | sound_load, number/ms | malloc_in_use end / warm, MiB | malloc_allocated end / warm, MiB |
 |---|---:|---:|---:|---:|---:|---:|
 | 1 | 0 | 7.3950 | 1146.5 | 581 / 235.636 | 568.832 / 585.183 | 727.890 / 747.890 |
 | 2 | 1 | 6.6864 | 901.5 | 0 / 0.000 | 523.136 / 543.711 | 707.890 / 731.890 |
@@ -916,14 +917,14 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 4 | 1 | 5.4740 | 779.5 | 0 / 0.000 | 522.307 / 543.700 | 695.890 / 711.890 |
 | 5 | 0 | 5.9543 | 974.8 | 581 / 216.937 | 554.207 / 570.537 | 693.609 / 729.609 |
 | 6 | 1 | 4.6426 | 579.9 | 0 / 0.000 | 524.035 / 544.654 | 671.890 / 695.890 |
-| Медиана OFF | 0 | 6.5281 | 1146.5 | 581 / 235.636 | 555.247 / 571.630 | 701.609 / 729.609 |
-| Медиана ON | 1 | 5.4740 | 779.5 | 0 / 0.000 | 523.136 / 543.711 | 695.890 / 711.890 |
+| Median OFF | 0 | 6.5281 | 1146.5 | 581 / 235.636 | 555.247 / 571.630 | 701.609 / 729.609 |
+| Median ON | 1 | 5.4740 | 779.5 | 0 / 0.000 | 523.136 / 543.711 | 695.890 / 711.890 |
 
-Медиана `sound_load` в `vobs`: **581 / 235,636 мс → 0 / 0 мс**, **0% прежнего ≤10%**. `vobs`: **1146,5 → 779,5 мс**; `session_end`: **6,5281 → 5,4740 с**, сокращение **1,0541 с**. Все три пары короче: на 0,7086 / 1,0541 / 1,3117 с. `malloc_in_use` warm: **571,630 → 543,711 МиБ** (−27,919 МиБ). Фон общего Mac менялся в ходе серии; load average всех запусков сохранён ниже.
+Median `sound_load` in `vobs`: **581 / 235,636 ms → 0 / 0 ms**, **0% former ≤10%**. `vobs`: **1146,5 → 779,5 ms**; `session_end`: **6,5281 → 5,4740 with**, reduction **1,0541 with**. All three pairs are shorter on 0,7086 / 1,0541 / 1,3117 s `malloc_in_use` warm: **571,630 → 543,711 MiB** (−27,919 MiB). The background of the overall Mac changed during the series; load average all launches saved below.
 
-**Облёт:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`, в каждой серии строго `OPENGOTHIC_LAZY_VOB_SOUNDS=0,1,0,1`. Первая серия и один повтор без изменений: **8/8 exit 0**, **16/16 маршрутов**, предупреждений отчётов **0**. p99 интервалов отправленных кадров — из штатного `report.json`; максимум загрузок за кадр проверен по всему `frameprofile.csv`, включая прогрев.
+**Flying:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`, in each series strictly `OPENGOTHIC_LAZY_VOB_SOUNDS=0,1,0,1`. First series and one repeat unchanged: **8/8 exit 0**, **16/16 route**, warning reports **0**. p99 intervals of sent personnel - from the staff `report.json`; maximum downloads per frame checked across `frameprofile.csv`, including warming up.
 
-| Серия / № | LAZY | Интервалы run / fly | p99 run, мс | p99 fly, мс | Отложенные загрузки run / fly | Макс. за кадр |
+| Series / № | LAZY | Intervals run / fly | p99 run, ms | p99 fly, ms | Delayed loads run / fly | Max, off-screen |
 |---|---:|---:|---:|---:|---:|---:|
 | 1 / 1 | 0 | 7979 / 1992 | 21.526 | 21.877 | 0 / 0 | 0 |
 | 1 / 2 | 1 | 7931 / 1964 | 21.948 | 23.134 | 46 / 0 | 2 |
@@ -934,15 +935,15 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 2 / 3 | 0 | 7976 / 2005 | 22.150 | 22.296 | 0 / 0 | 0 |
 | 2 / 4 | 1 | 7996 / 1998 | 21.850 | 21.741 | 46 / 0 | 2 |
 
-Серия 1, медианы двух запусков режима OFF → ON: run **21.861 → 21.848 мс**, Δ **-0.014 мс**; fly **21.713 → 23.099 мс**, Δ **+1.386 мс**; **fly >+1 мс, порог не пройден**.
+ 1 series, medians of two OFF mode launches → ON: run **21.861 → 21.848 ms**, Δ **-0.014 ms**; fly **21.713 → 23.099 ms**, Δ **+1.386 ms**; **fly >+1 ms, threshold not crossed**.
 
-Серия 2, медианы двух запусков режима OFF → ON: run **21.807 → 21.952 мс**, Δ **+0.146 мс**; fly **22.629 → 21.594 мс**, Δ **-1.035 мс**; **оба Δ ≤+1 мс, порог пройден**.
+ 2 series, medians of two OFF mode launches → ON: run **21.807 → 21.952 ms**, Δ **+0.146 ms**; fly **22.629 → 21.594 ms**, Δ **-1.035 ms**; **both Δ ≤+1 ms, threshold passed**.
 
-В каждом ON — **54** отложенных вызова `loadSoundFx`: 8 вне измеряемых маршрутов и **46** на run, максимум **2** за кадр. На повторном fly по тому же пути новых загрузок **0**. Счётчик включает попадания в кэш. На fly первой серии среднее время зоны `Sound` — 0,0410–0,0419 мс в обоих режимах; причина превышения p99 интервала кадра в первой серии не установлена. Единственный повтор всего A/B без правок прошёл; исходные значения первой серии сохранены.
+In each ON – **54** of a delayed `loadSoundFx`: 8 outside measured routes and **46** on run, maximum **2** per frame. On a re- fly on the same new download path **0**. The meter includes hits to the cache. On fly of the first series, the average time of the `Sound` — 0,0410–0,0419 ms in both modes; the reason for exceeding the p99 frame interval in the first series is not established. The only replay of all A/B without edits has passed; the initial values of the first series are retained.
 
-**Занятость Mac:** перед каждым стартом `pgrep -x Gothic2Notr` пуст, посторонних процессов >300% CPU нет; Claude и компиляторы допускаются. Перед первым зондом чужой игры ждали **12 минут**, проверяя каждые **3 минуты**, меньше лимита 2 часа. Load average — 1/5/15 минут до и после запуска.
+**Employment Mac:** before each start `pgrep -x Gothic2Notr` empty, extraneous processes >300% CPU no; Claude compilers are allowed. Before the first probe of someone else's game waited **12 minute**, checking every **3 minute**, less than the 2 limit of the hour. Load average — 1/5/15 minutes before and after launch.
 
-| Запуск | LAZY | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| Running | LAZY | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---:|---|---|
 | probe-1 | 0 | 206.10 / 203.85 / 133.30 | 203.67 / 203.41 / 135.18 |
 | probe-2 | 1 | 203.67 / 203.41 / 135.18 | 207.64 / 204.22 / 137.05 |
@@ -959,27 +960,27 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | fly-retry-3 | 0 | 28.10 / 34.24 / 57.72 | 32.71 / 32.68 / 52.21 |
 | fly-retry-4 | 1 | 32.71 / 32.68 / 52.21 | 36.33 / 35.06 / 49.35 |
 
-**Сборки и проверки:** Mac `Gothic2Notr`/`content-convert` — exit **0**; Linux-сборка — exit **0**. На Ryzen через `gq` прошёл `gothic-worldbase-contract`: **23 288 vob'ов, 403 куска, 473 502 треугольника**, физика, ткань и GPU-меши равны. Импорт текущей базы `15cdc40c…` в своей папке — **92,673 с**, публикация в своё NAS-хранилище — **172,056 с**.
+**Assemblies and inspections:** Mac `Gothic2Notr`/`content-convert` — exit **0**; Linux-build — exit **0**. On Ryzen via `gq` passed `gothic-worldbase-contract`: **23 288 vob' 403 piece, 473 502 triangle**, physics, fabric and GPU- Mesh equals. Import the current `15cdc40c…` database in your folder – **92,673 with**, published in your NAS storage — **172,056 with**.
 
-`LLM=ASR=TTS=fake`, оба e2e на Ryzen: `check_walk` — **3/3**, **141 с**, exit **0**; `load_rewind` — **4/4**, **54 с**, exit **0**. Откат **30,330 с**; после `world_loaded` события `npc_views` / `story_world` / `npc_died` вернулись через **0,334 / 0,637 / 0,445 с**, всё <2 с. Первая подготовка `check_walk` остановилась до игры на `base importer format differs`; после `resolve-base` и явного выбора актуальной базы обе первые игровые попытки прошли. Ошибок механики **0**, активных собственных заявок не осталось.
+`LLM=ASR=TTS=fake`, both e2e on Ryzen: `check_walk` — **3/3**, **141 with**, exit **0**; `load_rewind` — **4/4**, **54 with**, exit **0**. Recoil **30,330 with**; after `world_loaded` events `npc_views` / `story_world` / `npc_died` back **0,334 / 0,637 / 0,445 with**, everything <2 s The first `check_walk` preparations stopped before the game `base importer format differs`; after `resolve-base` and the explicit choice of the current base, both first game attempts were completed. Errors of **0** mechanics, no active applications left.
 
-Штатные данные: [.bench/sw-lazy-sounds/](../.bench/sw-lazy-sounds/), [Mac, первая серия](../.bench/sw-lazy-sounds/mac-series.log), [Mac, повтор](../.bench/sw-lazy-sounds/mac-fly-retry.log), [контракт Ryzen](../.bench/sw-lazy-sounds/ryzen-worldbase-contract.log), [check_walk](../.bench/sw-lazy-sounds/ryzen-check-walk-retry.log), [load_rewind](../.bench/sw-lazy-sounds/ryzen-load-rewind.log), [ID и времена заявок gq](../.bench/sw-lazy-sounds/ryzen-queue.log).
+Staff data: [.bench/sw-lazy-sounds/](../.bench/sw-lazy-sounds/), [Mac, first-line](../.bench/sw-lazy-sounds/mac-series.log), [Mac, repeat](../.bench/sw-lazy-sounds/mac-fly-retry.log), [contract Ryzen](../.bench/sw-lazy-sounds/ryzen-worldbase-contract.log), [check_walk](../.bench/sw-lazy-sounds/ryzen-check-walk-retry.log), [load_rewind](../.bench/sw-lazy-sounds/ryzen-load-rewind.log), [ID time of application gq](../.bench/sw-lazy-sounds/ryzen-queue.log).
 
-### Шаг 1, пункт 5г — асинхронная начальная загрузка текстур Metal
+### Step 1paragraph 5d - asynchronous initial loading of textures Metal
 
-2026-11-01. Конструктор текстуры из Pixmap в основной очереди больше не ждёт `waitUntilCompleted` по умолчанию. Он использует общий с буферами FIFO `MtDevice`: тот же mutex/CV, бюджет **128 МиБ**, completion и `onSubmit/onFinish`. Размер staging резервируется до выделения по Metal size query с округлением до страницы памяти; в FIFO учитывается фактический `allocatedSize`. Command buffer удерживает staging и целевую текстуру, копия коммитится сразу. Одиночный ресурс больше бюджета допускается отдельно, как в 5б.
+2026-11-01.  Pixmap Texture Designer in the Main Line No Longer Waits for `waitUntilCompleted` by Default. He uses a common with buffers FIFO `MtDevice`same mutex/CVbudget **128 MiB**, completion and `onSubmit/onFinish`. The staging size is reserved until Metal size query is allocated rounded to the memory page;  FIFO is based on the actual `allocatedSize`. Command buffer holds staging and target texture, copy commits immediately. A single resource is allowed to exceed the budget separately, as in 5b.
 
-Потребители проверены: draw/compute/RT и `readPixels` коммитятся позже в основную очередь; readback сохраняет ожидание собственной копии перед CPU-чтением. `uploadReady()` начальной текстуры возвращает true без отдельного fence. Runtime-повышения создают новый payload из CPU Pixmap в `uploadQueue` и публикуются после прежнего fence; эта схема и политика мипов сохранены. `OPENGOTHIC_METAL_SYNC_UPLOAD=1` возвращает ожидание буферов и текстур; постоянный `OPENGOTHIC_METAL_SYNC_TEXTURE_UPLOAD=1` — только текстур.
+Consumers verified: draw/compute/RT and `readPixels` commit later in the main; readback preserves waiting for your own copy before CPU reading. `uploadReady()` the initial texture returns true without a separate texture fence. Runtime-increase the new payload from CPU Pixmap to `uploadQueue` and are published after the previous fence; this scheme and policy of the MIPs are preserved. `OPENGOTHIC_METAL_SYNC_UPLOAD=1` returns the wait for buffers and textures;  `OPENGOTHIC_METAL_SYNC_TEXTURE_UPLOAD=1` constant – texture only.
 
-**Mac / Metal:** Apple M1 Pro, 32 ГиБ, окно 800×600, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`, штатные streaming/mips-флаги, набор `work`. Один бинарь SHA-256 `e501a2d3c26f417bd8382348bf132d4a55988e876057c360a511146c8754920a`; код и бинарь между запусками не менялись. База `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` скопирована в собственный кэш задачи; формат импортёра совпадает с текущей сборкой. Перед каждым стартом проверены `pgrep -x Gothic2Notr` и отсутствие постороннего процесса >300% CPU; Claude и компиляторы допускаются. Между зондами 2 и 3 общий Mac ждали **42 минуты**, проверяя каждые 3 минуты, без запуска второй игры.
+**Mac / Metal:** Apple M1 Pro, 32 GB, 800×600, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`, standard streaming/mips flags, set `work`. One binar SHA-256 `e501a2d3c26f417bd8382348bf132d4a55988e876057c360a511146c8754920a`; the code and binar between launches did not change.  `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` database copied to task cache; the importer's format is the same as the current assembly.  `pgrep -x Gothic2Notr` and no extraneous process checked before each start >300% CPU; Claude compilers are allowed. Between 2 and 3, total Mac waited for **42 minute**, checking every 3 minute, without running a second game.
 
-**Зонд:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, **12/12 exit 0**. Сначала общий `SYNC_UPLOAD=1,0,1,0,1,0` при `SYNC_TEXTURE_UPLOAD=0`, затем только `SYNC_TEXTURE_UPLOAD=1,0,1,0,1,0` при постоянном `SYNC_UPLOAD=0`. В обеих таблицах `1` — ожидание (**async OFF**), `0` — без ожидания (**async ON**). `session_end` — разность точных `t_ms`, секунды; остальные времена — мс.
+**probe:** `NO_BUILD=1 scripts/loadprobe.sh local work:NEWWORLD:par`, **12/12 exit 0**. First, the general `SYNC_UPLOAD=1,0,1,0,1,0` with `SYNC_TEXTURE_UPLOAD=0`then only `SYNC_TEXTURE_UPLOAD=1,0,1,0,1,0` constant `SYNC_UPLOAD=0`.  `1` is waiting (**async OFF**), `0` is waiting without waiting (**async ON**). `session_end` — difference in exact `t_ms`, seconds; other times, ms.
 
-Во всех 12 запусках `texture_load` содержит **299** вызовов. «Текстуры вида» — приращение `tex_ms` между `mesh_chunks_read` и `cloth_surfaces`, до vob’ов (**427** загрузок); «текстуры NPC» — между `player_postinit` и `scripts_startup` (**239**). Это накопленное время загрузок, а не дополнительная длительность стадии; `landscape_view` отдельно содержит начальный вид и публикацию Near.
+In all 12 launches, `texture_load` contains **299** calls "Type Textures:" The increment of `tex_ms` between `mesh_chunks_read` and `cloth_surfaces` to vob (**427** downloads); " NPC"textures between `player_postinit` and `scripts_startup` (**239**). This is the accumulated loading time, not the additional stage duration; `landscape_view` separately contains the initial form and publication Near.
 
-**Общий выключатель буферов и текстур:**
+**Common buffer and texture switch:**
 
-| № | SYNC_UPLOAD | session_end, с | vobs, мс | texture_load, мс | Текстуры вида, мс | Текстуры NPC, мс | landscape_view, мс |
+| № | SYNC_UPLOAD | session_end, with | vobs, ms | texture_load, ms | Textures of view, MS | Textures NPC, ms | landscape_view, ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 24.7495 | 9024.9 | 449.557 | 652.4 | 406.9 | 7636.0 |
 | 2 | 0 | 5.1200 | 959.1 | 80.301 | 185.3 | 47.2 | 291.7 |
@@ -987,12 +988,12 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 4 | 0 | 5.7506 | 995.1 | 154.778 | 271.7 | 276.2 | 377.7 |
 | 5 | 1 | 5.7773 | 1503.4 | 119.571 | 171.9 | 123.4 | 273.9 |
 | 6 | 0 | 4.5624 | 679.5 | 42.134 | 60.6 | 40.3 | 163.1 |
-| Медиана sync | 1 | 7.2351 | 1701.0 | 226.443 | 409.4 | 379.8 | 522.7 |
-| Медиана async | 0 | 5.1200 | 959.1 | 80.301 | 185.3 | 47.2 | 291.7 |
+| median sync | 1 | 7.2351 | 1701.0 | 226.443 | 409.4 | 379.8 | 522.7 |
+| median async | 0 | 5.1200 | 959.1 | 80.301 | 185.3 | 47.2 | 291.7 |
 
-**Только текстуры, буферы постоянно асинхронны:**
+**Only textures, buffers are constantly asynchronous:**
 
-| № | SYNC_TEXTURE_UPLOAD | session_end, с | vobs, мс | texture_load, мс | Текстуры вида, мс | Текстуры NPC, мс | landscape_view, мс |
+| № | SYNC_TEXTURE_UPLOAD | session_end, with | vobs, ms | texture_load, ms | Textures of view, MS | Textures NPC, ms | landscape_view, ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 4.7705 | 741.6 | 134.018 | 178.2 | 140.0 | 283.1 |
 | 2 | 0 | 4.4719 | 668.6 | 38.149 | 101.8 | 35.0 | 204.2 |
@@ -1000,106 +1001,106 @@ Ryzen заблокирован общей очередью: baseline main (`986f
 | 4 | 0 | 4.4983 | 670.2 | 37.151 | 49.0 | 34.5 | 152.8 |
 | 5 | 1 | 4.7481 | 780.5 | 124.944 | 167.0 | 137.0 | 269.5 |
 | 6 | 0 | 4.5377 | 676.8 | 39.239 | 53.9 | 35.5 | 158.0 |
-| Медиана sync | 1 | 4.7705 | 780.5 | 134.018 | 178.2 | 140.0 | 283.1 |
-| Медиана async | 0 | 4.4983 | 670.2 | 38.149 | 53.9 | 35.0 | 158.0 |
+| median sync | 1 | 4.7705 | 780.5 | 134.018 | 178.2 | 140.0 | 283.1 |
+| median async | 0 | 4.4983 | 670.2 | 38.149 | 53.9 | 35.0 | 158.0 |
 
-Память — МиБ, end = `session_end`, warm = `stream_warm_5s`. Load average — 1/5/15 минут до и после каждого запуска.
+Memory - MIB, end = `session_end`, warm = `stream_warm_5s`. Load average — 1/5/15 minutes before and after each launch.
 
-| Серия / № | SYNC | malloc in use end / warm, МиБ | GPU end / warm, МиБ | Load average до | Load average после |
+| Series / № | SYNC | malloc in use end / warm, MiB | GPU end / warm, MiB | Load average up to | Load average after |
 |---|---:|---:|---:|---|---|
-| Общий / 1 | 1 | 561.517 / 579.119 | 278.9 / 376.0 | 123.93 / 94.53 / 72.21 | 67.13 / 83.80 / 69.52 |
-| Общий / 2 | 0 | 556.293 / 573.512 | 271.8 / 376.6 | 67.13 / 83.80 / 69.52 | 50.61 / 78.95 / 68.11 |
-| Общий / 3 | 1 | 550.698 / 568.708 | 279.1 / 376.6 | 35.94 / 35.09 / 48.70 | 31.52 / 34.12 / 47.95 |
-| Общий / 4 | 0 | 555.710 / 572.833 | 279.1 / 376.6 | 31.52 / 34.12 / 47.95 | 25.51 / 32.58 / 47.08 |
-| Общий / 5 | 1 | 551.349 / 568.640 | 287.8 / 376.6 | 25.51 / 32.58 / 47.08 | 20.74 / 31.03 / 46.19 |
-| Общий / 6 | 0 | 557.652 / 574.755 | 271.8 / 376.6 | 20.74 / 31.03 / 46.19 | 17.23 / 29.56 / 45.30 |
-| Текстуры / 1 | 1 | 555.954 / 573.071 | 279.1 / 376.6 | 17.23 / 29.56 / 45.30 | 19.76 / 29.46 / 44.99 |
-| Текстуры / 2 | 0 | 558.298 / 574.656 | 280.5 / 376.6 | 19.38 / 29.22 / 44.81 | 22.67 / 29.48 / 44.64 |
-| Текстуры / 3 | 1 | 557.740 / 574.095 | 280.5 / 376.6 | 22.67 / 29.48 / 44.64 | 23.46 / 29.22 / 44.19 |
-| Текстуры / 4 | 0 | 558.414 / 574.768 | 280.5 / 376.6 | 23.46 / 29.22 / 44.19 | 28.86 / 30.05 / 44.14 |
-| Текстуры / 5 | 1 | 554.578 / 571.697 | 271.8 / 376.6 | 28.86 / 30.05 / 44.14 | 31.22 / 30.52 / 43.98 |
-| Текстуры / 6 | 0 | 557.535 / 574.656 | 271.8 / 376.6 | 31.22 / 30.52 / 43.98 | 33.94 / 31.17 / 43.90 |
+| Common / 1 | 1 | 561.517 / 579.119 | 278.9 / 376.0 | 123.93 / 94.53 / 72.21 | 67.13 / 83.80 / 69.52 |
+| Common / 2 | 0 | 556.293 / 573.512 | 271.8 / 376.6 | 67.13 / 83.80 / 69.52 | 50.61 / 78.95 / 68.11 |
+| Common / 3 | 1 | 550.698 / 568.708 | 279.1 / 376.6 | 35.94 / 35.09 / 48.70 | 31.52 / 34.12 / 47.95 |
+| Common / 4 | 0 | 555.710 / 572.833 | 279.1 / 376.6 | 31.52 / 34.12 / 47.95 | 25.51 / 32.58 / 47.08 |
+| Common / 5 | 1 | 551.349 / 568.640 | 287.8 / 376.6 | 25.51 / 32.58 / 47.08 | 20.74 / 31.03 / 46.19 |
+| Common / 6 | 0 | 557.652 / 574.755 | 271.8 / 376.6 | 20.74 / 31.03 / 46.19 | 17.23 / 29.56 / 45.30 |
+| Textures / 1 | 1 | 555.954 / 573.071 | 279.1 / 376.6 | 17.23 / 29.56 / 45.30 | 19.76 / 29.46 / 44.99 |
+| Textures / 2 | 0 | 558.298 / 574.656 | 280.5 / 376.6 | 19.38 / 29.22 / 44.81 | 22.67 / 29.48 / 44.64 |
+| Textures / 3 | 1 | 557.740 / 574.095 | 280.5 / 376.6 | 22.67 / 29.48 / 44.64 | 23.46 / 29.22 / 44.19 |
+| Textures / 4 | 0 | 558.414 / 574.768 | 280.5 / 376.6 | 23.46 / 29.22 / 44.19 | 28.86 / 30.05 / 44.14 |
+| Textures / 5 | 1 | 554.578 / 571.697 | 271.8 / 376.6 | 28.86 / 30.05 / 44.14 | 31.22 / 30.52 / 43.98 |
+| Textures / 6 | 0 | 557.535 / 574.656 | 271.8 / 376.6 | 31.22 / 30.52 / 43.98 | 33.94 / 31.17 / 43.90 |
 
-**Вклад только текстур:** медиана `texture_load` **134,018 → 38,149 мс**, ускорение **×3,51**; `session_end` **4,7705 → 4,4983 с**, сокращение **0,2722 с**. Все три пары короче: **−0,2986 / −0,8544 / −0,2104 с**. Текстуры вида **178,2 → 53,9 мс**, NPC **140,0 → 35,0 мс**; накопленные текстурные загрузки от `session_begin` до `session_end` **452,8 → 128,8 мс**. Malloc end **555,954 → 558,298 МиБ** (**+2,344**), warm **573,071 → 574,656 МиБ** (**+1,585 ≤+8 МиБ**); GPU warm **376,6 → 376,6 МиБ**. Цели загрузки и памяти для текстур пройдены.
+**Texture-only contributions:**  `texture_load` **134,018 → 38,149 ms**, acceleration **×3,51**; `session_end` **4,7705 → 4,4983 with**, reduction **0,2722 with**. All three pairs are shorter: **−0,2986 / −0,8544 / −0,2104 with**. Textures of the view **178,2 → 53,9 ms**, NPC **140,0 → 35,0 ms**; accumulated texture downloads from `session_begin` to `session_end` **452,8 → 128,8 ms**. Malloc end **555,954 → 558,298 MiB** (**+2,344**), warm **573,071 → 574,656 MiB** (**+1,585 ≤+8 MiB**); GPU warm **376,6 → 376,6 MiB**. Load and memory goals for textures passed.
 
-**Общий выключатель:** медиана `session_end` **7,2351 → 5,1200 с** (**−2,1151 с**), `texture_load` **226,443 → 80,301 мс** (**×2,82**), `vobs` **1701,0 → 959,1 мс**. Malloc end **551,349 → 556,293 МиБ** (**+4,944**), warm **568,708 → 573,512 МиБ** (**+4,804 ≤+8 МиБ**), GPU warm **376,6 → 376,6 МиБ**. Первый sync с `session_end=24,7495 с` и `landscape_view=7636,0 мс` сохранён в выборке. Серию не перезапускали, результаты не исключали; обе серии проходили на общем Mac с фоном, указанным в таблице.
+**Common switch:** median `session_end` **7,2351 → 5,1200 with** (**−2,1151 with**), `texture_load` **226,443 → 80,301 ms** (**×2,82**), `vobs` **1701,0 → 959,1 ms**. Malloc end **551,349 → 556,293 MiB** (**+4,944**), warm **568,708 → 573,512 MiB** (**+4,804 ≤+8 MiB**), GPU warm **376,6 → 376,6 MiB**. First sync with `session_end=24,7495 с` and `landscape_view=7636,0 мс` saved in sample. The series was not restarted, the results were not excluded; both series were held on a common Mac with the background shown in the table.
 
-**Сборки и контракты:** Mac `Gothic2Notr` и `content-convert` — exit **0**, финальная пересборка двух Metal-файлов также exit **0**. Ryzen через `gq quick`, собственные source/build/cache/store: `gothic-material-texture-test` — **512 проверок**, exit **0**; `gothic-worldbase-contract` — exit **0**, packed **363171** треугольников, land **352641**, water **10530**; GPU-упаковка **335 submeshes / 747008 vertices / 2241024 indices / 11672 meshlets** совпала. Текущая база `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` подготовлена `content-convert resolve-base`: импорт **94,392 с**, публикация **142,066 с**. Заявка контрактов ждала **757,766 с**, выполнялась **492,761 с**, включая сборку и импорт. [Команды](../.bench/sw-metal-tex-upload/ryzen-contracts.sh), [логи контрактов](../.bench/sw-metal-tex-upload/ryzen-contract-results/).
+**Assembly and contracts:** Mac `Gothic2Notr`  `content-convert` — exit **0**, the final re-build of two Metal files exit **0**. Ryzen through `gq quick`, their own source/build/cache/store: `gothic-material-texture-test` — **512 check-up**, exit **0**; `gothic-worldbase-contract` — exit **0**, packed **363171** triangle, land **352641**, water **10530**; GPU- **335 submeshes / 747008 vertices / 2241024 indices / 11672 meshlets** package matched. Current `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` base prepared by `content-convert resolve-base`: **94,392 with** import, publication **142,066 with**.  **757,766 with** was waiting for the contract application, **492,761 with** was executed, including assembly and import. [Commands](../.bench/sw-metal-tex-upload/ryzen-contracts.sh), [contract](../.bench/sw-metal-tex-upload/ryzen-contract-results/).
 
-**E2E на Ryzen, `LLM=ASR=TTS=fake`:** `SCENARIO=check_walk scripts/ryzen.sh e2e` — **3/3**, **142 с**, exit **0**, ожидание окна **50 с**; `SCENARIO=load_rewind scripts/ryzen.sh e2e` — **4/4**, **56 с**, exit **0**, ожидание окна **1037 с**. Откат **30,325 с**; реакции `npc_views` **0,317 с**, `story_world` **0,621 с**, `npc_died` **0,456 с**, все **≤2 с**. Оба сценария прошли с первой фактической попытки на явной текущей базе. Первоначальная игровая заявка со старым глобальным fingerprint отменена до старта через **29,014 с**; лишняя подготовительная заявка также отменена до исполнения сборки. Реальных провалов проверок **0**, все собственные заявки и мониторы завершены. [check_walk](../.bench/sw-metal-tex-upload/ryzen-e2e-check_walk-current-base/), [load_rewind](../.bench/sw-metal-tex-upload/ryzen-e2e-load_rewind/).
+**E2E on Ryzen, `LLM=ASR=TTS=fake`:** `SCENARIO=check_walk scripts/ryzen.sh e2e` — **3/3**, **142 with**, exit **0**, window-stop **50 with**; `SCENARIO=load_rewind scripts/ryzen.sh e2e` — **4/4**, **56 with**, exit **0**, window-stop **1037 with**. Recoil **30,325 with**; reaction `npc_views` **0,317 with**, `story_world` **0,621 with**, `npc_died` **0,456 with**, all **≤2 with**. Both scenarios have passed from the first actual attempt on an apparent current base. Initial game bid with old global fingerprint cancelled before kick-off **29,014 with**; extra preparation application is also cancelled before the assembly is completed. Real **0** check failures, all own applications and monitors completed. [check_walk](../.bench/sw-metal-tex-upload/ryzen-e2e-check_walk-current-base/), [load_rewind](../.bench/sw-metal-tex-upload/ryzen-e2e-load_rewind/).
 
-Штатные данные зонда: [журнал запусков и ожидания Mac](../.bench/sw-metal-tex-upload/mac-series.log), [все исходные game.log и события](../.bench/sw-metal-tex-upload/) (`probe-general-{1…6}-sync-*`, `probe-texture-{1…6}-sync-*`).
+Status data of the probe: [launch log Mac](../.bench/sw-metal-tex-upload/mac-series.log), [all initial game.log and events](../.bench/sw-metal-tex-upload/) (`probe-general-{1…6}-sync-*`, `probe-texture-{1…6}-sync-*`).
 
-**Облёт, первая серия:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`, строго `SYNC_UPLOAD=0,1,0,1`, `SYNC_TEXTURE_UPLOAD=0`, тот же бинарь. **4/4 exit 0**, **8/8 маршрутов**, предупреждений отчётов **0**. Ниже p99 интервалов отправленных кадров из штатных `report.json`, мс; итог — медианы двух прогонов каждого режима.
+**Fly, first episode:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`,  `SYNC_UPLOAD=0,1,0,1`, `SYNC_TEXTURE_UPLOAD=0`, same binar. **4/4 exit 0**, **8/8 route**, warnings **0**. Below p99 intervals of sent frames from the staff `report.json`, MS; the median of the two runs of each mode.
 
-| № | SYNC_UPLOAD | Интервалы run / fly | p99 run, мс | p99 fly, мс | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| № | SYNC_UPLOAD | Intervals run / fly | p99 run, ms | p99 fly, ms | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---:|---:|---:|---:|---|---|
 | 1 | 0 | 7791 / 1723 | 22.107 | 27.038 | 4.39 / 17.90 / 33.54 | 13.32 / 14.46 / 28.86 |
 | 2 | 1 | 7446 / 1946 | 25.281 | 22.529 | 14.83 / 14.69 / 27.73 | 9.61 / 13.06 / 24.43 |
 | 3 | 0 | 7817 / 1942 | 21.925 | 22.521 | 9.61 / 13.06 / 24.43 | 6.92 / 10.23 / 20.94 |
 | 4 | 1 | 7770 / 1949 | 22.916 | 23.193 | 7.99 / 9.15 / 18.43 | 11.91 / 10.17 / 16.94 |
 
-Медиана p99 sync → async: run **24,098 → 22,016 мс**, Δ **−2,082 мс**; fly **22,861 → 24,780 мс**, Δ **+1,919 мс**. Порог **OFF+1 мс** по fly **не пройден**. Разброс fly двух async-прогонов — **27,038 / 22,521 мс**. Для проверки воспроизводимости выполнен один повтор всей серии без изменения кода и бинаря; его результат приведён ниже.
+Median p99 sync → async: run **24,098 → 22,016 ms**, Δ **−2,082 ms**; fly **22,861 → 24,780 ms**, Δ **+1,919 ms**.  **OFF+1 ms** threshold by fly **passed**.  fly Spread of Two async Runs — **27,038 / 22,521 ms**. To check reproducibility, one repeat of the entire series is performed without changing the code and binary; the result is shown below.
 
-Перед первым облётом Mac ждали **11 мин 29 с**, между первым и вторым — **1 мин 17 с**, перед четвёртым — **3 минуты**. Ожидающий launcher дважды перезапущен до старта игры после свежей проверки свободного Mac; уже завершённые отчёты сохранены, игровых прерываний **0**. [Первая серия](../.bench/sw-metal-tex-upload/) (`fly-{1…4}-sync-*`).
+Before the first flyby, Mac waited for **11 min 29 **, between the first and second - **1 min 17 **, before the fourth — **3 minute**. The waiting launcher restarted twice before the game kicks off after fresh free-kick check Mac; completed reports saved, game interruptions **0**. [First series](../.bench/sw-metal-tex-upload/) (`fly-{1…4}-sync-*`).
 
-**Кадры для Claude:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-shots`, `SYNC_UPLOAD=0,1`, **2/2 exit 0**, **8/8 PNG по 800×600**. Размер и число файлов проверены; вид сравнивает Claude.
+**Footage for Claude:** `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-shots`, `SYNC_UPLOAD=0,1`, **2/2 exit 0**, **8/8 PNG by 800×600**. Size and number of files checked; compare Claude.
 
-| Точка | Async ON, SYNC_UPLOAD=0 | Async OFF, SYNC_UPLOAD=1 |
+| Point | Async ON, SYNC_UPLOAD=0 | Async OFF, SYNC_UPLOAD=1 |
 |---|---|---|
-| Рынок | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-market.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-market.png) |
-| Гавань | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-harbour.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-harbour.png) |
-| Лес | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-forest.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-forest.png) |
-| Дальний остров | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-island.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-island.png) |
+| Market | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-market.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-market.png) |
+| harbor | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-harbour.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-harbour.png) |
+| Forest | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-forest.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-forest.png) |
+| far island | [ON](../.bench/sw-metal-tex-upload/shots-sync-0/perf-island.png) | [OFF](../.bench/sw-metal-tex-upload/shots-sync-1/perf-island.png) |
 
-| SYNC_UPLOAD | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| SYNC_UPLOAD | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---|---|
 | 0 | 11.91 / 10.17 / 16.94 | 14.35 / 11.11 / 17.02 |
 | 1 | 14.35 / 11.11 / 17.02 | 14.94 / 11.63 / 16.97 |
 
-**Облёт, один повтор без изменений:** те же четыре запуска `SYNC_UPLOAD=0,1,0,1`, те же флаги и бинарь. **4/4 exit 0**, **8/8 маршрутов**, предупреждений **0**.
+**Fly, one repeat unchanged:** the same four `SYNC_UPLOAD=0,1,0,1` launches, the same flags and binar. **4/4 exit 0**, **8/8 route**, warning **0**.
 
-| № | SYNC_UPLOAD | Интервалы run / fly | p99 run, мс | p99 fly, мс | Load average до, 1/5/15 мин | Load average после, 1/5/15 мин |
+| № | SYNC_UPLOAD | Intervals run / fly | p99 run, ms | p99 fly, ms | Load average before, 1/5/15 min | Load average after, 1/5/15 min |
 |---|---:|---:|---:|---:|---|---|
 | 1 | 0 | 7574 / 1977 | 25.274 | 21.849 | 15.36 / 12.01 / 16.95 | 10.66 / 11.89 / 15.96 |
 | 2 | 1 | 7415 / 1954 | 25.615 | 22.062 | 10.66 / 11.89 / 15.96 | 7.26 / 10.13 / 14.44 |
 | 3 | 0 | 7771 / 1848 | 23.201 | 25.390 | 7.26 / 10.13 / 14.44 | 13.31 / 11.03 / 13.89 |
 | 4 | 1 | 7638 / 1921 | 24.168 | 24.287 | 13.31 / 11.03 / 13.89 | 9.00 / 10.18 / 12.96 |
 
-Повтор: медиана p99 sync → async, run **24,891 → 24,238 мс**, Δ **−0,654 мс**; fly **23,175 → 23,619 мс**, Δ **+0,445 мс**. Оба Δ **≤+1 мс**, цель пройдена в одном повторе без изменений. Первая серия с fly **+1,919 мс** сохранена целиком; по правилу задачи проверка, прошедшая при одном повторе без изменений, не считается провалом задачи. Всего **8/8 облётов / 16/16 маршрутов**, дополнительных серий не было. [Повтор](../.bench/sw-metal-tex-upload/) (`fly-repeat-{1…4}-sync-*`).
+Repeat: median p99 sync → async, run **24,891 → 24,238 ms**, Δ **−0,654 ms**; fly **23,175 → 23,619 ms**, Δ **+0,445 ms**. Both Δ **≤+1 ms**, the goal passed in one repeat unchanged. The first series with fly **+1,919 ms** is saved in its entirety; according to the rule of the problem, a test that has passed without change during one repetition is not considered a failure of the task.  **8/8 overflights/ 16/16 routes**, no additional series. [Repeat](../.bench/sw-metal-tex-upload/) (`fly-repeat-{1…4}-sync-*`).
 
 
-### Шаг 1, пункт 5д — статичные меши и декали по кускам
+### Step 1paragraph 5d - static mixes and decals in pieces
 
-2026-11-01. `ObjVisual` сохраняет proto и прежний `PhysicMesh`, а `WorldView` регистрирует визуалы обычных `StaticObj` по клетке позиции. Mobsi передают `staticDraw=true`, поэтому одного этого флага недостаточно: регистрация ограничена типами `zCVob`, `zCVobStair`, `zCVobAnimate`, ветками MESH/MULTI_RESOLUTION_MESH и обычной DECAL. Поддерживаемая ткань исключена до создания view. Реальные дети VobBundle не имеют `Static`: torch вызывает `setVisual(...,false)`, Fireplace передаёт `Startup`; их путь не изменён.
+2026-11-01. `ObjVisual` retains proto and the former `PhysicMesh`, and `WorldView` registers the visuals of ordinary `StaticObj` by the position cell. Mobsi  `staticDraw=true` is transmitted, so this flag alone is not enough: registration is limited to `zCVob`, `zCVobStair`, `zCVobAnimate`, MESH/MULTI_RESOLUTION_MESH and conventional types DECAL. Supported fabric excluded before creation view. Real VobBundle children don't have `Static`: torch causes `setVisual(...,false)`, Fireplace transmits `Startup`; their path is unchanged.
 
-Near публикуется в обновлении резидентности до первого кадра; для клеток без ландшафтных треугольников тот же расчёт колец и Far применяется в завершающей фазе обновления, до начального `finishTextureLoading`. Общая очередь Far проверяет deadline между отдельными визуалами, сохраняя курсор внутри плотной клетки. Outside удаляет только `MeshObjects::Mesh`: прежний RAII снимает текстурный спрос, draw-кластеры и регистрацию RT. CPU-прото и физика не выгружаются. Выключатель vob’ов сохраняет немедленную публикацию, но оставляет те же счётчики для сравнения на одном бинаре.
+Near residency update to the first frame; for cells without landscape triangles, the same ring calculation and Far is applied in the final phase of the renewal, until the initial phase of the regeneration `finishTextureLoading`.  Far tests deadline between individual visuals, keeping the cursor inside the dense cell. Outside removes only `MeshObjects::Mesh`: the former RAII removes texture demand, draw clusters and registration RT. CPU-proto and physics are not unloaded. The vob switch saves the immediate publication, but leaves the same counters for comparison on a single binar.
 
-Проверенные потребители `mesh.view` после создания:
+ `mesh.view` customers tested after creation:
 
-| Место | Поведение без view |
+| Place | Conduct without view |
 |---|---|
-| `setObjMatrix`, ветер, `createView` | Последняя renderMatrix, wind mode/strength и скрытие основного меша при fracture применяются при публикации; физика обновляется всегда. Переход позиции в другую клетку переносит регистрацию. |
-| Move-конструктор, move-assignment, `cleanup`, смена visual/type | Регистрация заменяет адрес владельца при move и удаляется до уничтожения mesh; отложенная работа не владеет сырым указателем на уничтоженный ObjVisual. |
-| `Interactive::setVisualBody`, анимация/кости/слои | Mobsi и Mdl не входят в этот механизм; прежнее создание и обновление сохранены. |
-| `setupFracture`, `FractureView::update` (stage 8) | Отдельные cut-view и CPU-состояние сохраняются; повторно созданный основной view получает актуальное скрытие. |
-| `renderPosition`, `StaticObj::fillAttachmentSnapshot`, отладочные снимки | Перед `node(0)` уже проверяется `isEmpty`; отсутствующий view даёт `hasRenderedPosition=false`. |
-| RT и тени | Работают через живые объекты `VisualObjects`; создание/RAII-удаление обновляет TLAS, кластеры и общие draw-команды прежним путём. |
-| Встроенный benchmark / TIMEDEMO | Он не создаёт героя и не обновляет резидентность; регистратор vob’ов не запускается, все view создаются прежним путём при загрузке. |
-| `setTextureOwner` | Реальные вызовы принадлежат NPC/предметам, которые исключены; статичный view восстанавливает спрос по renderMatrix при создании. |
-| `voblayer`, `ai_bridge` | Слой оперирует описаниями vob’ов; прямых чтений `ObjVisual::mesh.view` в мосте нет. |
+| `setObjMatrix`, wind, `createView` | The latest renderMatrix, wind mode/strength and the hiding of the main interference in fracture are applied to the publication; physics is always updated. Transferring a position to another cell transfers registration. |
+| Move-designer, move-assignment, `cleanup`, change visual/type | Registration replaces owner's address with move and is deleted before destruction mesh; delayed work does not have a raw pointer for destroyed ObjVisual. |
+| `Interactive::setVisualBody`, animation/bones/layers | Mobsi  Mdl is not part of this mechanism; previous creation and updates maintained. |
+| `setupFracture`, `FractureView::update` (stage 8) | The cut-view and CPU states are maintained; re-created core view gets actual cover-up. |
+| `renderPosition`, `StaticObj::fillAttachmentSnapshot`, debugging |  `node(0)` is already being tested `isEmpty`; missing view gives `hasRenderedPosition=false`. |
+| RT shadow | They work through living objects `VisualObjects`; creating /RAII Removal Updates TLAS, Clusters, and Common draw Commands in the Same Way. |
+| Built-in benchmark / TIMEDEMO | It doesn't create a hero or renew residency; recorder vobIt's not starting, it's all view they are created in the same way when loading. |
+| `setTextureOwner` | Real calls are NPC/objects that are excluded; static view Restores renderMatrix Demand. |
+| `voblayer`, `ai_bridge` | The layer operates with descriptions of vob's; there are no direct `ObjVisual::mesh.view` readings on the bridge. |
 
-Счётчики `vob_created`/`vob_released` считают визуалы. `vob_draw_instances` считает реальные узлы `MeshObjects::Mesh`, `vob_create_ms` — накопленное время создания. В `session_end` они включают синхронный Near, опубликованный после стадии `vobs`; старый `[loadprobe-vobs] part=draw_instance` по-прежнему измеряет только саму стадию, поэтому перенос работы из неё не теряется в замерах. `vob_ready_ms` отсчитывается от первого обновления резидентности до готовности всех запрошенных Near/Far-view. CSV маршрута хранит интервальные created/released и интеграл near-missing с начала маршрута; интеграл измеряется в визуало-секундах.
+ `vob_created`/`vob_released` counters count visuals. `vob_draw_instances` considers real nodes `MeshObjects::Mesh`, `vob_create_ms` – accumulated time of creation. In `session_end`, they include synchronous Near published after the stage `vobs`; the old `[loadprobe-vobs] part=draw_instance` still measures only the stage itself, so the transfer of work from it is not lost in the measurements. `vob_ready_ms` counts from the first renewal of residency to the readiness of all requested Near/Far-view. CSV the route stores interval created/released and near-missing integral from the beginning of the route; integral is measured in visual-seconds.
 
-Для клетки без ландшафтных треугольников подписчик сразу выбирает `desired(id, previousVobState)`: переход Near→Far сохраняет уже опубликованные view. Существующий контракт проверяет оба view и неизменность created/released немедленно после перехода, до ожидания очереди. Это исправляет найденную при проверке временную выгрузку Far на один кадр.
+For a cell without landscape triangles, the subscriber immediately selects `desired(id, previousVobState)`: the transition Near→Far saves the already published ones view. The existing contract checks both view and created/released immutability immediately after the transition, before waiting for the queue. This corrects the temporary Far upload found during the check per frame.
 
-**Бинарные файлы измерений и входы:** Mac — Apple M1 Pro, 32 ГиБ, SHA-256 `272ec27698a7cfc4365e3f4d522146125702786e8e62bb9e299a91c4644f2593`; Ryzen/Vulkan — SHA-256 `275581ab5a1cf6f81f849125802b0ff463974534ca84b7fe3bed6455890ed664`. На каждом один бинарь с `APP_CADENCE=ON`, `FRAME_PROFILE=ON` используется для всех OFF/ON-проб и облётов. Окно 800×600, набор `work`, штатные streaming/mips-флаги. Базы выбраны актуальным `content-convert resolve-base` в собственных cache/store: Mac `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` (выбор 6,466 с / публикация 22,370 с), Ryzen `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` (импорт 100,478 с / публикация 155,505 с). `GOTHIC_DIR`, база и контент закреплены.
+**Binary measurement files and inputs:** Mac — Apple M1 Pro, 32 GiB, SHA-256 `272ec27698a7cfc4365e3f4d522146125702786e8e62bb9e299a91c4644f2593`; Ryzen/Vulkan — SHA-256 `275581ab5a1cf6f81f849125802b0ff463974534ca84b7fe3bed6455890ed664`. Each binar with `APP_CADENCE=ON`, `FRAME_PROFILE=ON` is used for all OFF/ON tests and flybys.  800×600 window, `work` set, standard streaming/mips flags. The databases are selected as current `content-convert resolve-base` in their own cache/store: Mac `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` (select 6,466 s/publish 22,370 s) Ryzen `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5` (100,478 import with/ 155,505 publication with). `GOTHIC_DIR`, base and content are fixed.
 
-Перед каждым стартом Mac проверены отсутствие чужой игры и постороннего процесса >300% CPU; Claude и компиляторы допускаются. Перед первичной серией чужую игру ждали, проверяя каждые 3 минуты. Ryzen запускает всю серию 6+4 одной заявкой `gq quiet`, без передачи артефактов во время замеров. Приёмочная память — `malloc_in_use` на `stream_warm_5s`, медиана трёх: ≤OFF+8 МиБ; GPU также ≤OFF+8 МиБ по этому брифу. `malloc_allocated` приведён справочно.
+Before each start of Mac, the absence of someone else’s game and an extraneous process is checked >300% CPU; Claude compilers are allowed. Before the primary series, someone else's game was waiting, checking every 3 minutes. Ryzen launches 6+4 single-application `gq quiet`without the transfer of artifacts during measurements. Reception Memory: `malloc_in_use` on `stream_warm_5s`, median of three: ≤OFF+8 MiB; GPU ≤OFF+8 MB according to this brief. `malloc_allocated` referenced.
 
-**Зонд:** `NO_BUILD=1 OUT=<папка> OPENGOTHIC_VOB_STREAMING=0,1,0,1,0,1 scripts/loadprobe.sh local work:NEWWORLD:par`; на Ryzen — эквивалентный штатный bench-runner с тем же профилированным бинарём и сценарием `loadprobe-idle` в `gq quiet`. На каждой платформе **6/6 exit 0**. `session_end` — разность точных `t_ms`; память — после готовности всех Far и ещё 5 с. Старый `draw_instance` измеряет только стадию `vobs`; колонка статичных узлов включает синхронный Near при `session_end`. В OFF время статичных view уже входит в стадию `vobs`, складывать его повторно нельзя.
+**probe:** `NO_BUILD=1 OUT=<папка> OPENGOTHIC_VOB_STREAMING=0,1,0,1,0,1 scripts/loadprobe.sh local work:NEWWORLD:par`;  Ryzen is the equivalent of a bench-runner standard with the same profiled binary and `loadprobe-idle` script in `gq quiet`. Every platform **6/6 exit 0**. `session_end` — precision `t_ms`; memory after all Far and 5 s Old `draw_instance` only measures stage `vobs`; the static node column includes synchronous Near when `session_end`. In OFF, the static view is already in the `vobs` stage, it cannot be folded again.
 
-| Mac: № | VOB | session_end, с | vobs, мс | draw_instance стадии: число / мс | Статичные узлы / create_ms при session_end | vob_ready_ms | Все Far после session_end, с | Malloc in-use / allocated / GPU, МиБ |
+| Mac: № | VOB | session_end, with | vobs, ms | draw_instance stage: number/ms | Static nodes / create_ms at session_end | vob_ready_ms | All Far after session_end, with | Malloc in-use / allocated / GPU, MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 0 | 8.2974 | 1021.7 | 35289 / 118.727 | 20870 / 58.410 | 155.459 | 8.8925 | 543.827 / 687.890 / 376.0 |
 | 2 | 1 | 8.3296 | 1235.2 | 14419 / 109.340 | 3375 / 26.627 | 1537.038 | 9.0545 | 541.928 / 696.250 / 375.8 |
@@ -1108,7 +1109,7 @@ Near публикуется в обновлении резидентности �
 | 5 | 0 | 7.9022 | 1242.3 | 35289 / 139.344 | 20870 / 54.976 | 125.324 | 8.9139 | 545.450 / 687.890 / 376.0 |
 | 6 | 1 | 6.5260 | 973.0 | 14419 / 74.667 | 3375 / 17.503 | 1322.570 | 8.5924 | 541.165 / 692.250 / 376.5 |
 
-| Ryzen: № | VOB | session_end, с | vobs, мс | draw_instance стадии: число / мс | Статичные узлы / create_ms при session_end | vob_ready_ms | Все Far после session_end, с | Malloc in-use / allocated / GPU, МиБ |
+| Ryzen: № | VOB | session_end, with | vobs, ms | draw_instance stage: number/ms | Static nodes / create_ms at session_end | vob_ready_ms | All Far after session_end, with | Malloc in-use / allocated / GPU, MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 0 | 8.0477 | 603.8 | 35289 / 63.164 | 20870 / 44.754 | 177.808 | 16.0098 | 587.241 / 707.848 / 787.8 |
 | 2 | 1 | 8.2445 | 1619.7 | 14419 / 27.824 | 3375 / 14.449 | 2898.628 | 15.9803 | 586.071 / 720.509 / 915.8 |
@@ -1117,21 +1118,21 @@ Near публикуется в обновлении резидентности �
 | 5 | 0 | 6.7688 | 437.0 | 35289 / 62.974 | 20870 / 44.242 | 165.909 | 16.0988 | 587.181 / 707.290 / 915.9 |
 | 6 | 1 | 6.7638 | 385.4 | 14419 / 24.534 | 3375 / 15.557 | 2853.594 | 15.8977 | 586.040 / 721.462 / 915.9 |
 
-На обеих платформах начальный фокус даёт **Near 2029 / Far 10357 / Outside 0**. OFF создаёт **12386 визуалов / 20870 статичных draw-instance**, ON при `session_end` — только **2029 Near-визуалов / 3375 draw-instance**, оставляя очередь **10357**. На `stream_warm` очередь **0**, создано **12386**, освобождено **0**. Во всех checkpoints near-missing **0 / 0 визуало-секунд**.
+On both platforms, the initial focus is **Near 2029 / Far 10357 / Outside 0**. OFF creates **12386 visuals / 20870 static draw-instance**, ON at `session_end` – only **2029 Near-visual / 3375 draw-instance**, leaving a queue **10357**.  `stream_warm` queue **0**, created **12386**, released **0**. All of them checkpoints near-missing **0 / 0 visual-second**.
 
-| Медианы OFF → ON | Mac | Ryzen, первая финальная серия |
+| Median OFF → ON | Mac | Ryzen, first-series |
 |---|---:|---:|
-| session_end, с | 8.2974 → 7.4338 (-0.8636) | 6.7688 → 6.7817 (+0.0129) |
-| vobs, мс | 1127.1000 → 1087.4000 (-39.7000) | 460.3000 → 451.5000 (-8.8000) |
-| Malloc in-use, МиБ | 543.8270 → 541.9280 (-1.8990) | 587.1810 → 586.0400 (-1.1410) |
-| Malloc allocated, МиБ (справочно) | 687.8900 → 692.2500 (+4.3600) | 707.8480 → 721.4620 (+13.6140) |
-| GPU, МиБ | 376.0000 → 375.8000 (-0.2000) | 915.7000 → 915.9000 (+0.2000) |
+| session_end, with | 8.2974 → 7.4338 (-0.8636) | 6.7688 → 6.7817 (+0.0129) |
+| vobs, ms | 1127.1000 → 1087.4000 (-39.7000) | 460.3000 → 451.5000 (-8.8000) |
+| Malloc in-use, MiB | 543.8270 → 541.9280 (-1.8990) | 587.1810 → 586.0400 (-1.1410) |
+| Malloc allocated, MIB (referenced) | 687.8900 → 692.2500 (+4.3600) | 707.8480 → 721.4620 (+13.6140) |
+| GPU, MiB | 376.0000 → 375.8000 (-0.2000) | 915.7000 → 915.9000 (+0.2000) |
 
-Mac проходит сокращение загрузки **−0,8636 с** и память: in-use **−1,899 МиБ**, GPU **−0,2 МиБ**. Ryzen проходит память (in-use **−1,141 МиБ**, GPU **+0,2 МиБ**), но первая серия `session_end` дала **+0,0129 с**. Единственный завершённый повтор на том же бинаре прошёл: **−0,0647 с**; данные и подготовка приведены далее.
+Mac  **−0,8636 with** boot reduction and memory: in-use **−1,899 MiB**, GPU **−0,2 MiB**. Ryzen the (in-use **−1,141 MiB**, GPU **+0,2 MiB**), but the first `session_end` series is a memory system **+0,0129 with**. The only completed replay on the same binar was completed: **−0,0647 with**; data and preparation are provided below.
 
-**Финальный облёт:** `NO_BUILD=1 BENCH_HOST=local OPENGOTHIC_VOB_STREAMING=0,1,0,1 scripts/bench.sh streaming-flythrough`; на Ryzen та же последовательность в одной `gq quiet`. Каждая платформа — **4/4 exit 0**, **8/8 маршрутов**, предупреждений **0**. p99 — интервалы отправленных кадров из штатных `report.json`.
+**Final flyby:** `NO_BUILD=1 BENCH_HOST=local OPENGOTHIC_VOB_STREAMING=0,1,0,1 scripts/bench.sh streaming-flythrough`;  Ryzen is the same sequence in one `gq quiet`. Each platform – **4/4 exit 0**, **8/8 route**, warnings **0**. p99 — intervals of sent personnel from staff `report.json`.
 
-| Платформа / № | VOB | p99 run, мс | p99 fly, мс | near-missing / визуало-секунды |
+| Platform / № | VOB | p99 run, ms | p99 fly, ms | near-missing / visual-second |
 |---|---:|---:|---:|---:|
 | Mac / 1 | 0 | 24.070130 | 23.868799 | 0 / 0 |
 | Mac / 2 | 1 | 24.095907 | 23.895000 | 0 / 0 |
@@ -1142,25 +1143,25 @@ Mac проходит сокращение загрузки **−0,8636 с** и �
 | Ryzen / 3 | 0 | 13.963571 | 14.541230 | 0 / 0 |
 | Ryzen / 4 | 1 | 13.836354 | 14.268302 | 0 / 0 |
 
-Медианные ON−OFF: Mac **run -1.708613 мс / fly +0.790284 мс**, Ryzen **run +0.100999 мс / fly -0.552487 мс**. Все ≤OFF+1 мс, near-missing **0**. Начальная работа очередей измерена зондом; маршруты начинаются после `streaming wait`.
+Median ON-OFF: Mac **run -1.708613 ms/ fly +0.790284 ms**, Ryzen **run +0.100999 ms/ fly -0.552487 ms**. All ≤OFF+1 ms, near-missing **0**. The initial work of the queues measured by the probe; routes begin after `streaming wait`.
 
-**Кадры Mac:** `streaming-shots` OFF/ON — **2/2 exit 0**, **5 пар PNG**. [OFF](../.bench/sw-vob-chunks/acceptance/mac-shots-1-vob-0/), [ON](../.bench/sw-vob-chunks/acceptance/mac-shots-2-vob-1/): `perf-market`, `perf-harbour`, `perf-forest`, `perf-island`, `perf-market-teleport`. Последний снимается в первый кадр возврата из `(200000,10000,200000)` в город без `streaming wait`: **4090 Near / 0 отсутствующих view**, очередь Far в ON **8296**, в OFF **0**. [Телепорт OFF](../.bench/sw-vob-chunks/acceptance/mac-shots-1-vob-0/perf-market-teleport.png), [телепорт ON](../.bench/sw-vob-chunks/acceptance/mac-shots-2-vob-1/perf-market-teleport.png) — для сравнения Claude.
+**Footage Mac:** `streaming-shots` OFF/ON — **2/2 exit 0**, **5 pair PNG**. [OFF](../.bench/sw-vob-chunks/acceptance/mac-shots-1-vob-0/), [ON](../.bench/sw-vob-chunks/acceptance/mac-shots-2-vob-1/): `perf-market`, `perf-harbour`, `perf-forest`, `perf-island`, `perf-market-teleport`. The latter is shot in the first frame of return from `(200000,10000,200000)` to the city without `streaming wait`: **4090 Near / 0 absent view**, Far queue in ON **8296**, in OFF **0**. [OFF Teleport](../.bench/sw-vob-chunks/acceptance/mac-shots-1-vob-0/perf-market-teleport.png), [teleport](../.bench/sw-vob-chunks/acceptance/mac-shots-2-vob-1/perf-market-teleport.png) — comparatively Claude.
 
-**`movable-vobs` Mac:** финальный запуск — exit **0**, **3 checkpoints / 1 rec_stop / 0 ошибок**, **80,481 с**. Финальная сборка Mac `Gothic2Notr` — exit **0**; проверки существующих парсеров — **13 passed / 0,77 с**.
+**`movable-vobs` Mac:** final launch — exit **0**, **3 checkpoints / 1 rec_stop / 0 mistake**, **80,481 with**. Final assembly Mac `Gothic2Notr` — exit **0**; checking Existing Parsers — **13 passed / 0,77 with**.
 
-**Контракты Ryzen:** собственная актуальная база выше, `GOTHIC_DIR` закреплён. Пять целей собраны через `gq quick` с фактическими **2 потоками / 4 ГиБ** вместо ожидавшего допуска большого helper-запроса; очередь не обходилась.
+**Contracts Ryzen:** own current base is higher, `GOTHIC_DIR` is fixed. Five targets are collected via `gq quick` with actual **2 streams / 4 GiB** instead of the expected acceptance of a large helper query; line didn't go by.
 
-| Контракт | Результат |
+| Contract | Result |
 |---|---|
-| `gothic-worldbase-contract` | packed **363171**, land **352641**, water **10530**; GPU **335 submeshes / 747008 vertices / 2241024 indices / 11672 meshlets**, геометрия совпала |
-| `gothic-mesh-gltf-test` | **8729 assertions**, два цикла Near→Outside→Near, возврат трансформа, переиспользование экземпляров, удаление/возврат спроса обеих текстур, немедленное сохранение Far-view в клетке без ландшафта |
-| `gothic-wayheights-contract --collision` | **356284 луча / 279769 попаданий**, ошибка **0 см**; нормали, материалы, секторы и **1080 кадров CV** совпали; nav **2638676 + 10530** треугольников, ключ **10730357322897728251** совпал |
+| `gothic-worldbase-contract` | packed **363171**, land **352641**, water **10530**; GPU **335 submeshes / 747008 vertices / 2241024 indices / 11672 meshlets**, geometry matched |
+| `gothic-mesh-gltf-test` | **8729 assertions**, two cycles Near→Outside→Near, return the transformation, reuse instances, remove/return demand of both textures, immediate preservation of Far-view in the cage without landscape |
+| `gothic-wayheights-contract --collision` | **356284 ray/ 279769 hits**, mistake **0 cm**; norms, materials, sectors and **1080 staff CV** coincide; nav **2638676 + 10530** triangles, the **10730357322897728251** key matches |
 
-**Подготовка и предыдущие серии:** три первоначальные пробы с обрезанной 255-байтным логгером строкой исключены из приёмки; метрики разбиты на короткие записи без изменений Tempest. Первичный lifecycle-запуск использовал старый `visualobjects.cpp.o` и остановился после 5 с в Far-фазе; после принудительной пересборки нужное условие проверено в объекте, первый корректный запуск прошёл. Затем добавлена немедленная проверка сохранения Near→Far и финальный контракт 8729. До последней правки первичная Mac-серия дала `session_end` **+0,7404 с**, один повтор на том же бинаре — **−0,2104 с**; текущая серия выше выполнена заново на финальном `272ec276…`. Данные этих подготовительных и предыдущих серий сохранены отдельно в `.bench/sw-vob-chunks/final/`, `repeat/`, `ryzen-quiet-series/`, `ryzen-contract-preparation/`, `ryzen-rebuild-results/`. Отказов проверенной механики **0**.
+**Preparation and previous series:** three initial samples with a 255-byte logger string cropped are excluded from acceptance; metrics are broken down into short records without changes Tempest. The original lifecycle run used the old `visualobjects.cpp.o` and stopped after 5 with the Far phase; after forced reassembly, the necessary condition is checked in the facility, the first correct start has passed. Then an immediate Near→Far save check and final contract were added 8729. Prior to the last edit, the primary Mac series yielded a `session_end` **+0,7404 with**, one replay on the same binar — **−0,2104 with**; the current series above is re-executed at the final `272ec276…`. The data from these preparatory and previous series are stored separately in the `.bench/sw-vob-chunks/final/`, `repeat/`, `ryzen-quiet-series/`, `ryzen-contract-preparation/`, `ryzen-rebuild-results/`. Failures of tested mechanics **0**.
 
-Load average Mac перед/после каждого финального старта (1 / 5 / 15 минут):
+Load average Mac before/after each final start (1 / 5 / 15 minutes):
 
-| Запуск | До | После |
+| Running | Do | After |
 |---|---:|---:|
 | mac-probe-1-vob-0 | 11.44 / 13.03 / 18.29 | 13.85 / 13.48 / 18.30 |
 | mac-probe-2-vob-1 | 13.85 / 13.48 / 18.30 | 16.87 / 14.16 / 18.40 |
@@ -1176,25 +1177,25 @@ Load average Mac перед/после каждого финального ст�
 | mac-shots-2-vob-1 | 19.72 / 18.69 / 18.94 | 23.92 / 19.63 / 19.26 |
 | mac-movable-1-vob-1 | 23.92 / 19.63 / 19.26 | 16.75 / 18.13 / 18.70 |
 
-Финальные данные: `.bench/sw-vob-chunks/acceptance/`, `ryzen-final-quiet-series/`, `ryzen-retention-contract-results/`, `ryzen-contract-results-final/`; отметки UTC, load average и длительности — в `mac-series.jsonl`.
+Final data: `.bench/sw-vob-chunks/acceptance/`, `ryzen-final-quiet-series/`, `ryzen-retention-contract-results/`, `ryzen-contract-results-final/`;  UTC, load average and duration `mac-series.jsonl`.
 
-**Финальные e2e Ryzen:** `SCENARIO=<имя> scripts/ryzen.sh e2e`, оба streaming-флага = 1, `LLM=off ASR=fake TTS=fake`, та же актуальная база. Все три прошли с первой игровой попытки на окончательном обычном игровом пути:
+**Finals e2e Ryzen:** `SCENARIO=<имя> scripts/ryzen.sh e2e`, both streaming flags = 1, `LLM=off ASR=fake TTS=fake`, the same current base. All three have passed from the first game try on the final regular playway:
 
-| Сценарий | Проверки | Время e2e | Ожидание окна | Итог |
+| Scenario | Checks | Time e2e | Waiting for a window | Outcome |
 |---|---:|---:|---:|---|
-| `check_walk` | 3/3 | 141 с | 1035 с | exit 0; returned 296,75 см |
-| `load_rewind` | 4/4 | 53 с | 582 с | exit 0; откат 30,347 с |
-| `chests` | 5/5 | 42 с | 262 с | exit 0; лук взят/надет, NPC вернулся на 0,2 м |
+| `check_walk` | 3/3 | 141 s | 1035 s | exit 0; returned 296,75 cm |
+| `load_rewind` | 4/4 | 53 s | 582 s | exit 0; rollback 30,347 s |
+| `chests` | 5/5 | 42 s | 262 s | exit 0; onions taken/put on, NPC returned to 0,2 m |
 
-После `world_loaded` в `load_rewind`: `rewound` 0,027 с, `npc_views` 0,290 с, `story_world` 0,635 с, `npc_died` 0,446 с — всё <2 с. Логи: `.bench/sw-vob-chunks/ryzen-final-e2e-{check_walk,load_rewind,chests}/`.
+After `world_loaded` in `load_rewind`: `rewound` 0,027 s, `npc_views` 0,290 s `story_world` 0,635 s `npc_died` 0,446 s <2 s Logs: `.bench/sw-vob-chunks/ryzen-final-e2e-{check_walk,load_rewind,chests}/`.
 
-**Подготовка единственного повтора загрузки Ryzen:** первый OFF-запуск не дождался ландшафта за 60 с: 308 кадров вместо обычных ~382 до `streaming_ready`; все 12386 статичных визуалов созданы, `vob_pending=0`, near-missing=0, `vob_ready_ms=144,876`. ON не запускался, численной медианы этой неполной серии нет. Временная копия `loadprobe-idle` отличается только `streaming wait 120000`; бинарь `275581ab…`, входы, видимость и пейсинг сохранены. Повторная тихая заявка `716345e86fb7` отправлена 07:39:57,805409 UTC с пределом допуска ровно 3600 с, без продления. Исходные данные: `.bench/sw-vob-chunks/ryzen-final-load-repeat/` (60 с) и `ryzen-final-load-repeat-wait120/` (120 с).
+**Preparation of a single loading repeat Ryzen:** the first OFF run didn't wait for the landscape beyond 60 s: 308 frames instead of conventional ~382 before `streaming_ready`; all 12386 static visuals created, `vob_pending=0`, near-missing=0, `vob_ready_ms=144,876`. ON did not start, there is no numerical median of this incomplete series. The `loadprobe-idle` temporal copy is different `streaming wait 120000`;  `275581ab…` binar, entrances, visibility and pacing saved.  `716345e86fb7` Repeated Quiet Application sent by 07:39:57,805409 UTC with a tolerance limit of exactly 3600 s, no extension. Source data: `.bench/sw-vob-chunks/ryzen-final-load-repeat/` (60 s) and `ryzen-final-load-repeat-wait120/` (120 s).
 
-**Совместимость встроенного benchmark:** при финальном чтении кода найден отдельный путь без героя: `GameSession` не создаёт его в `isBenchmarkMode()`, а резидентность без героя не обновляется. В этом режиме регистратор vob’ов теперь не запускается; существующий fallback создаёт все view сразу. Guard повторяет исключение ландшафта и не меняет обычный путь измеренных сценариев. После этой изолированной правки финальная Mac-сборка — exit **0**, SHA-256 `626d04286a3124720f2a62f3ac9a4c74ff3362817946069b7fa40e5f3c336f81`. Отдельный `-benchmark ci -rt 0` с обоими streaming-флагами=1 завершился сам: **exit 0 / 40,347 с**, при загрузке создано **35289 draw-instance**. Load average до **53,77 / 39,28 / 40,56**, после **57,53 / 42,03 / 41,51**; перед стартом чужой игры и постороннего процесса >300% CPU не было. Логи и точные параметры: `.bench/sw-vob-chunks/builtin-benchmark-compat/`; сборка — `mac-benchmark-compat-build.log`. Сравнительные OFF/ON-числа выше относятся ровно к `272ec276…` / `275581ab…`, без смены бинаря внутри серии; обычный игровой путь последней правкой не затронут.
+**Compatibility of built-in benchmark:** when the code is finalized, a separate path is found without a hero: `GameSession` does not create it in `isBenchmarkMode()`, and residency without a hero is not updated. In this mode, the vob registrar is no longer running; existing fallback creates view immediately. Guard repeats landscape exclusion and does not change the normal path of measured scenarios. After this isolated edit, the final Mac build — exit **0**, SHA-256 `626d04286a3124720f2a62f3ac9a4c74ff3362817946069b7fa40e5f3c336f81`. Separate `-benchmark ci -rt 0` both streaming-flags=1 it ended itself **exit 0 / 40,347 with**, when loaded created by the **35289 draw-instance**. Load average before **53,77 / 39,28 / 40,56**, after **57,53 / 42,03 / 41,51**; before the start of another's game and an outside process >300% CPU no. Logs and precise parameters: `.bench/sw-vob-chunks/builtin-benchmark-compat/`; build — `mac-benchmark-compat-build.log`. The OFF/ON numbers above refer to `272ec276…` / `275581ab…`, without changing the binary within the series; the usual game path is not affected by the last edit.
 
-**Результат повтора Ryzen:** допуск получен 08:31:14,381276 UTC до установленного предела, ожидание **3076,576 с (51 мин 16,576 с)**. Все **6/6 exit 0**, порядок `0,1,0,1,0,1`, тот же `275581ab…`; новый readiness-таймаут не сработал. `session_end` снимается до `streaming wait`, поэтому увеличение deadline подготовки не меняет эту измеряемую стадию.
+**Repeat result Ryzen:** tolerance obtained by 08:31:14,381276 UTC to the specified limit, waiting **3076,576 s (51 min 16,576 s)**. All **6/6 exit 0**, order `0,1,0,1,0,1`, same `275581ab…`; the new readiness timeout didn’t work. `session_end` is removed to `streaming wait`, so increasing deadline training does not change this measured stage.
 
-| № | VOB | session_end, с | vobs, мс | draw_instance стадии: число / мс | Статичные узлы / create_ms при session_end | vob_ready_ms | Все Far после session_end, с | Malloc in-use / allocated / GPU, МиБ |
+| № | VOB | session_end, with | vobs, ms | draw_instance stage: number/ms | Static nodes / create_ms at session_end | vob_ready_ms | All Far after session_end, with | Malloc in-use / allocated / GPU, MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 0 | 5.6688 | 575.6 | 35289 / 61.323 | 20870 / 42.827 | 143.872 | 15.3241 | 585.263 / 698.837 / 787.9 |
 | 2 | 1 | 5.0891 | 439.7 | 14419 / 24.367 | 3375 / 14.407 | 2735.114 | 15.2064 | 584.117 / 714.208 / 915.8 |
@@ -1203,105 +1204,105 @@ Load average Mac перед/после каждого финального ст�
 | 5 | 0 | 5.1129 | 426.5 | 35289 / 61.988 | 20870 / 43.360 | 147.036 | 15.0895 | 585.262 / 703.184 / 915.9 |
 | 6 | 1 | 5.0442 | 385.1 | 14419 / 23.770 | 3375 / 14.071 | 2709.417 | 14.9916 | 584.157 / 714.313 / 915.9 |
 
-Медианы OFF→ON: `session_end` **5,1129→5,0482 с (−0,0647)**, `vobs` **427,3→385,1 мс**, malloc in-use **585,262→584,121 МиБ (−1,141)**, GPU **914,7→915,8 МиБ (+1,1)**. Цели сокращения загрузки и ≤+8 МиБ пройдены. Allocated **702,360→714,208 МиБ (+11,848)** — справочно, по принятому правилу гейтится in-use. Near-missing **0 / 0 визуало-секунд**. Первая численная серия **+0,0129 с** сохранена; один успешный повтор на неизменном бинаре по правилу задачи не считается отказом.
+Media OFF→ON: `session_end` **5,1129→5,0482 s (−0,0647)**, `vobs` **427,3→385,1 ms**, malloc in-use **585,262→584,121 MiB (−1,141)**, GPU **914,7→915,8 MiB (+1,1)**. The goals of reducing load and ≤+8 MB are passed. Allocated **702,360→714,208 MiB (+11,848)** — informatively, according to the accepted rule in-use. Near-missing **0 / 0 visual-second**. The first **+0,0129 with** series is retained; one successful repeat on an unchanged binar according to the rule of the task is not considered a failure.
 
-Итог 5д: цели Mac и Ryzen пройдены; контракты и все три финальных e2e зелёные. После завершения собственных running/queued gq-заявок **0**, guards закрыты. Журнал и снимки сохранены для ревью в PR #683. Claude принял код и попиксельное совпадение всех пяти пар кадров, включая первый кадр после телепорта.
+Outcome 5e.goals Mac and Ryzen passed; all three final e2e contracts are green. After running/queued gq **0**, guards is closed. The journal and pictures are saved for review in PR #683. Claude received the code and pixel match of all five frame pairs, including the first frame after the teleport.
 
-После ревью в ветку PR #683 объединён `main` (`243584ddf`), включая `scripts/check.py` и новый CI. Смысл автослияния проверен относительно обеих сторон: сохранены demand для пустых клеток, vob-метрики, ожидание очереди и кадр после телепорта; новые `setFog`/`drawMultiply` и `perf_report series` из `main` сохранены. `VobStreaming::finish()` суммирует готовые счётчики кусков вместо покадрового обхода визуалов: дельты обновляются в add/remove/publish/release. Существующий lifecycle-контракт дополнен проверкой двух неопубликованных Far-визуалов и неготовности очереди до входа Near. Вид и порядок публикации не менялись; по условию ревью новые замеры производительности не нужны.
+After the branch revue PR #683 united `main` (`243584ddf`), including `scripts/check.py` and new CI. The meaning of the automerger is checked with respect to both sides: demand for empty cells, vob metrics, waiting for a queue and a frame after a teleport are saved;  `setFog`/`drawMultiply` and `perf_report series` from `main` are saved. `VobStreaming::finish()` sums up the finished counters of pieces instead of frame-by-frame bypassing visuals: deltas are updated in add/remove/publish/release. The existing lifecycle contract is supplemented by a check of two unpublished Far visuals and unprepared queues before entering Near. The type and order of publication has not changed; under the condition of review, new performance measurements are not necessary.
 
-### Шаг 1, пункт 5е — предметы в мире
+### Step 1paragraph 5e. objects in the world
 
-2026-11-01. Обычные визуалы мировых предметов подключены к механизму 5д; скриптовое состояние и физика остаются резидентными. Откат — общий `OPENGOTHIC_VOB_STREAMING=0`, без нового флага, изменения базы, протокола или формата сейва.
+2026-11-01. Ordinary visuals of world objects connected to the mechanism 5ed; the script state and physics remain resident. Recoil – General `OPENGOTHIC_VOB_STREAMING=0`, without a new flag, base change, protocol or save format.
 
-Найденные зависимости от view и замена:
+ view Dependences and Replacement:
 
-| Место | Зависимость | После изменения |
+| Place | Dependence | After the change |
 |---|---|---|
-| `Item::drawVobBox`, `bBox`, `midPosition` | `visual.protoMesh()` для OBB, рамки, центра | сохранённый CPU-proto; поза из `Vob` |
-| `displayPosition`, `Npc::canSeeItem`/`rayBox`, анимация подбора, импульс заклинания | рамка и центр предмета | тот же CPU-proto, вне Near доступны без view |
-| `setPhysicsEnable`, `wakePhysics`/`retainForItemWake`, `addSpellImpulse` | `view.nodesCount`, `bounds`, `protoMesh` | `proto->bboxMesh` и прежний proto для hull; тело не создаёт view |
-| Восстановление placed items из старого сейва | bbox для сопоставления исходной позы | рамка CPU-proto; чтение/запись не менялись |
-| `Inventory::addItem`, `WorldObjects::addItemDyn`, callback физики | удаление view при подборе; перемещение draw-instance | снятие регистрации, регистрация в куске броска, `moveVob` при смене куска |
-| `Item::save`/`savePhysics`, `ai_bridge/NpcSteal` | уже используют `hitem->visual`, трансформ, native velocities/sleep, индекс и скриптовые поля | не зависят от view, формат и путь подбора прежние |
+| `Item::drawVobBox`, `bBox`, `midPosition` | `visual.protoMesh()` for OBB, frame, center | preserved CPU-proto; pose `Vob` |
+| `displayPosition`, `Npc::canSeeItem`/`rayBox`, pick-up animation, spell impulse | frame centre |  CPU-proto is available outside Near without view |
+| `setPhysicsEnable`, `wakePhysics`/`retainForItemWake`, `addSpellImpulse` | `view.nodesCount`, `bounds`, `protoMesh` | `proto->bboxMesh` and the former proto for hull; body does not create view |
+| Recovery of placed items from old save | bbox posture-match | frame CPU-proto; reading/writing unchanged |
+| `Inventory::addItem`, `WorldObjects::addItemDyn`, callback physics | removal of view during selection; displacement draw-instance | withdrawal of registration, registration in the cast piece, `moveVob` when changing the piece |
+| `Item::save`/`savePhysics`, `ai_bridge/NpcSteal` | already using `hitem->visual`, transform, native velocities/sleep, index and scripting fields | do not depend on view, format and selection path of the previous |
 
-**Проверки Ryzen:** собственная база импортирована `content-convert resolve-base` за **106,528 с**, fingerprint `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5`. Сборка и проверки через `gq quick`, без обхода очереди.
+**Checks Ryzen:** imported base of `content-convert resolve-base` for **106,528 with**, fingerprint `15cdc40c93c19f3287ef0495111ecb098a556ad2d822f633accceac04bd9bae5`. Build and check through `gq quick`, without queuing.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| `gothic-worldbase-contract` | exit **0**, **11 с**; packed **363171** треугольник, native land **352339** / water **10530**, GPU-геометрия совпала |
-| `gothic-mesh-gltf-test` | exit **0**, **9 с**, **8753 assertions**; статика/декали и два цикла предмета, точный отложенный трансформ и материал, перемещение между кусками, снятие/возврат регистрации, повторное использование слотов, освобождение спроса текстур |
+| `gothic-worldbase-contract` | exit **0**, **11 with**; packed **363171** triangle, native land **352339** / water **10530**, GPU geometry matched |
+| `gothic-mesh-gltf-test` | exit **0**, **9 with**, **8753 assertions**; statics/decals and two cycles of the subject, precise deferred transform and material, moving between pieces, deregistration/return, reuse of slots, freeing up demand for textures |
 
-Логи: [контракты](../.bench/item-streaming/ryzen-contract/contracts/).
+Logs: [contract](../.bench/item-streaming/ryzen-contract/contracts/).
 
-**Python по выбору `scripts/check.py`:** выбран только `shorts/tests/test_cut.py` по ссылке на `item.h`; **22 passed / 278,15 с**, exit **0**. Полная регрессия не запускалась.
+**Python electively `scripts/check.py`:** only `shorts/tests/test_cut.py` is selected from the link to `item.h`; **22 passed / 278,15 with**, exit **0**. Complete regression has not started.
 
-**Раунд 1: blocked, правило двух отказов.** До финальной серии влит `origin/main` (`9a753c5f5`) merge-коммитом `79942ad55`; Mac пересобран успешно с `APP_CADENCE=ON` и `FRAME_PROFILE=ON` (**163 цели**, exit **0**). Контракты и e2e ниже относятся к реализации `1d7632349` до этого слияния; повтор после слияния не запускался из-за остановки.
+** 1: blocked, the Two Failure Rule.** Before the final series, `origin/main` (`9a753c5f5`) merge committ `79942ad55`; Mac successfully reassembled with `APP_CADENCE=ON` and `FRAME_PROFILE=ON` (**163 goal**, exit **0**). The contracts and e2e below relate to the implementation of `1d7632349` prior to this merger; repeat after merger was not started due to a stoppage.
 
-| E2E, Ryzen | Попытки / проверки | Время | Результат |
+| E2E, Ryzen | Attempts/checks | Time | Result |
 |---|---|---|---|
-| `check_walk` | 1; **3/3** | **142 с** всего | exit **0**, прошёл 1043 см за 71,2 с, вернулся на 297,04 см за 54,3 с; FPS 21,3–30,3 |
-| `load_rewind` | 1; **4/4** | **54 с**, откат **30,108 с** | exit **0**, tick 30209 → 101; после `world_loaded`: `npc_views` 0,371 с / `story_world` 0,643 с / `npc_died` 0,421 с |
-| `ground`, ветка | 1; **3/5** | **72 с** | `take`/`has` failed: NPC видит письмо, `take_item` завершается timeout, письмо остаётся на земле |
-| `ground`, тот же код и настройки | 2; **3/5** | **71 с** | те же два отказа без изменений; FPS 20,5–30,3, условия ~1 FPS нет |
-| `ground`, чистая `origin/main` (`b48ba0769`) | 1 корректно подготовленная; **5/5** | **32 с** | exit **0**, настоящий подбор и перенос в инвентарь прошли |
+| `check_walk` | 1; **3/3** | **142 with** everything | exit **0**,  1043 cm for 71,2 s, returned to 297,04 cm for 54,3 cm; FPS 21,3–30,3 |
+| `load_rewind` | 1; **4/4** | **54 with**, rollback **30,108 with** | exit **0**, tick 30209 → 101; after `world_loaded`: `npc_views` 0,371 s / `story_world` 0,643 s / `npc_died` 0,421 s |
+| `ground`, branch | 1; **3/5** | **72 with** | `take`/`has` failed: NPC sees a letter, `take_item` ends with timeout, the letter stays on the ground |
+| `ground`, same code and settings | 2; **3/5** | **71 with** | same two refusals unchanged; FPS 20,5–30,3,  ~1 FPS is not required |
+| `ground`, pure `origin/main` (`b48ba0769`) | 1 well-prepared; **5/5** | **32 with** | exit **0**, the actual selection and transfer to the inventory was |
 
-Первый запуск чистой `main` не дошёл до проверок: `storygraph: base importer format differs`. Это подготовка, а не попытка механики. После `resolve-base` в своей папке (fingerprint `47ca8259f90e6f881bb8f89912128c8818c59eb3d7d18acb8a5f21b0ac883b92`) чистая `main` прошла. Временный detached worktree использован только для этой диагностики. Два отказа ветки не воспроизводятся на проверенной чистой `main`; дальнейшие исправления и игровые прогоны остановлены по брифу. Причина регрессии не установлена.
+First clean `main` launch fails to reach inspections: `storygraph: base importer format differs`. It's preparation, not an attempt at mechanics. After `resolve-base` in its folder (fingerprint `47ca8259f90e6f881bb8f89912128c8818c59eb3d7d18acb8a5f21b0ac883b92`) pure `main` passed. Temporary detached worktree used for this diagnosis. Two branch failures are not reproduced on the verified net `main`; further corrections and game runs stopped by brief. The cause of the regression is not established.
 
-Логи: [check_walk](../.bench/item-streaming/e2e-check_walk/), [load_rewind](../.bench/item-streaming/e2e-load_rewind/), [ground 1](../.bench/item-streaming/e2e-ground/), [ground 2](../.bench/item-streaming/e2e-ground-retry/), [ground на чистой main](../.bench/item-streaming/main-ground-e2e-ready/).
+Logs: [check_walk](../.bench/item-streaming/e2e-check_walk/), [load_rewind](../.bench/item-streaming/e2e-load_rewind/), [ground 1](../.bench/item-streaming/e2e-ground/), [ground 2](../.bench/item-streaming/e2e-ground-retry/), [ground clean main](../.bench/item-streaming/main-ground-e2e-ready/).
 
-**Не запускалось после остановки:** `movable-vobs`, `placed-items`, Mac-зонд **0/6**, Mac-облёт **0/4**, Mac-кадры **0/2**, зонд и облёт Ryzen. Таблиц производительности и кадров нет; цели загрузки, p99, памяти и near-missing в игре не приняты. Первичная Mac-сборка прошла **1278 целей**, подготовка отдельной базы — **339,613 с**; повтор импорта после обновления `main` отменён при остановке. Чужие игры и процессы не останавливались.
+**Didn't start after the shutdown:** `movable-vobs`, `placed-items`, Mac- **0/6**, Mac-fly **0/4**, Mac-frames **0/2**, probe and flyby Ryzen. No productivity and staffing tables; download, p99, memory and near-missing goals are not accepted in the game. Primary Mac-assembly passed **1278 objectives**, preparation of a separate base — **339,613 with**; repeated import after `main` update cancelled at stop. Other games and processes did not stop.
 
-Надзиратель опубликовал PR [#698](https://github.com/kaifaty/GothicAI/pull/698). Следующий раунд разрешён пользователем с новым счётчиком отказов.
+The warden posted PR [#698](https://github.com/kaifaty/GothicAI/pull/698). The next round is allowed by the user with a new bounce counter.
 
-#### Раунд 2 — диагностика `ground` и условие подхода
+####  2 Round – `ground` Diagnostics and Approach Condition
 
-До изменения поведения выполнена ровно одна пара с одинаковыми временными логами `Npc::takeItem`, происхождения предмета и границ физического тела: ветка и чистая `main` `2ca9e2075`. Обе дали **72 с / 3 из 5 проверок**, `take` и `has` failed; на обеих **0 вызовов `Npc::takeItem`**. Поэтому ни theft, ни `interactive`, ни body state, ни анимация, ни `owner.takeItem` не были причиной этих таймаутов. Прежнее успешное прохождение `main` не доказывало регрессию от view.
+Before the change in behavior, exactly one pair is made with the same time logs `Npc::takeItem`, the origin of the object and the boundaries of the physical body: branch and pure `main` `2ca9e2075`. Both gave **72 s/ 3 from 5 checks**, `take` and `has` failed; both **0 challenge `Npc::takeItem`**. Therefore, neither theft, nor `interactive`, nor body state, nor animation, nor `owner.takeItem` were the causes of these timeouts. Previous successful `main` performance did not prove regression from view.
 
-Письмо в `ground` идёт через `player_drop` → инвентарь героя → `Npc::dropItem` → `WorldObjects::addItemDyn` с матрицей правой руки → `Item(T_WorldDyn)`. До первого подбора не вызываются `Item(Item&&)`, `clearView` или конструктор из сейва. Visual — `ItWr_Scroll_02.3DS`, proto есть на обеих сборках; пропуск `.ZEN` здесь не участвует.
+ `ground` Letter Goes Through `player_drop` → Hero Inventory → `Npc::dropItem` → `WorldObjects::addItemDyn` With Right-Hand Matrix → `Item(T_WorldDyn)`. No `Item(Item&&)`, `clearView` or save constructor are called before the first selection. Visual — `ItWr_Scroll_02.3DS`, proto there's on both assemblies;  `.ZEN` pass is not involved here.
 
-| Данные диагностической пары | Ветка | main |
+| Data from a diagnostic couple | Branch | main |
 |---|---|---|
-| Тип / происхождение / proto | `T_WorldDyn` / inventory-drop → addItemDyn / есть | то же |
-| Форма: min, см | −23,5 / −5,884995 / −4,558910 | точно совпало |
-| Форма: max, см | 23 / 4,306904 / 4,685679 | точно совпало |
-| Поза руки, см | 25392,890625 / 3251,819824 / −21151,367188 | 25392,867188 / 3251,835938 / −21151,427734 |
-| Восстановление прошедшего землю тела | 0 записей | 0 записей |
+| Type/origin/type/origin/origin/ / proto | `T_WorldDyn` / inventory-drop → addItemDyn / eat | same |
+| Form: min, cm | −23,5 / −5,884995 / −4,558910 | matched |
+| Form: max, cm | 23 / 4,306904 / 4,685679 | matched |
+| Hand posture, cm | 25392,890625 / 3251,819824 / −21151,367188 | 25392,867188 / 3251,835938 / −21151,427734 |
+| Recovery of the Earth-bound Body | 0 record | 0 record |
 | FPS | 20,46–30,30 | 22,35–30,30 |
 
-Дополнительный прогон только с логами цели подхода прошёл **29 с / 5 из 5** без исправления поведения — ошибка зависела от движения. Устаревшие NPC/waypoint-цели исключены: оба указателя пусты. Цель равна позиции лежащего предмета `(25390,220703; 3172,327881; −21156,761719)`. Измерено **ΔY = −90,754150 см при пороге 20 см**. `MoveAlgo::isClose(Vec3)` считает полное расстояние от центра NPC: его условие недостижимо при такой высоте; оставался только запасной путь **XZ <1 см**. Это и давало случайное завершение вместо штатного допуска подхода. После прихода: 9 отказов `pickup-animation`, затем успешный перенос; ΔY при вызовах подбора −94,019…−87,194 см, комбинация низкой анимации 1.
+An additional run with only the approach goal logs passed **29 s/ 5 from 5** without correcting behavior - the error depended on the movement. Outdated NPC/waypoint targets are excluded: both pointers are empty. The goal is equal to the position of the lying object `(25390,220703; 3172,327881; −21156,761719)`. Measured **ΔY = −90,754150 cm at 20 cm**. `MoveAlgo::isClose(Vec3)` the distance from the center of NPC is not possible at this altitude; there was only a backup **XZ <1 cm**. This gave an accidental completion instead of a regular admission of the approach. After arrival: 9 failures `pickup-animation`, then successful transfer; ΔY for −94,019…−87,194 calls, low animation combination 1.
 
-Исправление ограничено `GT_Item`: расстояние прихода считается по XZ с прежним `dist`; земля и стол не требуют совпадения с высотой центра NPC. Выбор низкой/средней/высокой анимации не менялся. Остальные цели движения и физические формы не менялись. В существующий `ground` добавлено утверждение **`pickup_time ≤10 с`** для ближайшего предмета, без изменения подготовки; теперь **6 проверок**. Все временные поля и логи удалены до коммита.
+Correction is limited to `GT_Item`: the distance of arrival is considered to be XZ with the previous one `dist`; the ground and table do not require a match to the height of the center NPC. The choice of low/medium/high animations has not changed. The rest of the movement's goals and physical forms have not changed. In the existing `ground`, **`pickup_time ≤10 с`** is added for the nearest subject, without changing the preparation; now **6 check-up**. All time fields and logs deleted to commit.
 
-Диагностические логи: [ветка](../.bench/item-streaming/round2/diag-branch/), [main](../.bench/item-streaming/round2/diag-main/), [цель подхода](../.bench/item-streaming/round2/diag-goto/). Свежая `origin/main` `268ed391e` влита merge-коммитом `f91396943` перед финальными проверками.
+Diagnostic logics: [branch](../.bench/item-streaming/round2/diag-branch/), [main](../.bench/item-streaming/round2/diag-main/), [goal](../.bench/item-streaming/round2/diag-goto/). Fresh `origin/main` `268ed391e` infused with merge Commit `f91396943` before final checks.
 
-Первый финальный `ground` на объединённой ветке: **exit 0 / 30 с / 6 из 6**, `pickup_time` **2,13 с**. Настоящий перенос в инвентарь, `model_off` и `givens_used` прошли. [Логи](../.bench/item-streaming/round2/final-ground/).
+First final `ground` on the combined line: **exit 0 / 30 s/ 6 from 6**, `pickup_time` **2,13 with**. The real transfer to inventory, `model_off` and `givens_used` passed. [Logs](../.bench/item-streaming/round2/final-ground/).
 
-Финальные проверки после исправления (та же объединённая ветка; временных логов нет):
+Final checks after correction (same combined branch; time-logs):
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| `gothic-worldbase-contract`, Ryzen | exit **0**, **11 с**, геометрия совпала |
-| `gothic-mesh-gltf-test`, Ryzen | exit **0**, **4 с**, **8753 assertions**, включая статичные меши/декали и циклы мирового предмета |
-| `check_walk`, Ryzen | exit **0**, **142 с**, **3/3**; туда 71,4 с, обратно 54,4 с / 297,062 см |
-| `scripts/check.py run` | exit **0**: server **271 passed / 40,40 с**; shorts **22 passed / 94,35 с**; scripts **21 passed + 53 subtests / 9,86 с** |
-| `ruff check src/gothic_ai/scenarios/perception.py` | exit **0**, замечаний **0** |
-| Mac `Gothic2Notr` + `content-convert` | exit **0**, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`; SHA-256 `febd2cce784dbb4b331cd064863449465f4059cf93855a501f5dcc81f2e33763` закреплён для всей серии |
+| `gothic-worldbase-contract`, Ryzen | exit **0**, **11 with**, geometry matched |
+| `gothic-mesh-gltf-test`, Ryzen | exit **0**, **4 with**, **8753 assertions**, including static mixes/decals and cycles of the world subject |
+| `check_walk`, Ryzen | exit **0**, **142 with**, **3/3**;  71,4 s, back 54,4 s / 297,062 cm |
+| `scripts/check.py run` | exit **0**: server **271 passed / 40,40 with**; shorts **22 passed / 94,35 with**; scripts **21 passed + 53 subtests / 9,86 with** |
+| `ruff check src/gothic_ai/scenarios/perception.py` | exit **0**, comment **0** |
+| Mac `Gothic2Notr` + `content-convert` | exit **0**, `APP_CADENCE=ON`, `FRAME_PROFILE=ON`; SHA-256 `febd2cce784dbb4b331cd064863449465f4059cf93855a501f5dcc81f2e33763` fixed for the whole series |
 
-Логи: [контракты](../.bench/item-streaming/round2/final-contracts/), [check_walk](../.bench/item-streaming/round2/final-check_walk/), [Python](../.bench/item-streaming/round2/check-run.log), [сборка Mac](../.bench/item-streaming/round2/mac-build.log).
+Logs: [contract](../.bench/item-streaming/round2/final-contracts/), [check_walk](../.bench/item-streaming/round2/final-check_walk/), [Python](../.bench/item-streaming/round2/check-run.log), [build Mac](../.bench/item-streaming/round2/mac-build.log).
 
-| Дополнительная финальная проверка | Результат |
+| Additional final check | Result |
 |---|---|
-| `load_rewind`, Ryzen | exit **0**, **54 с**, **4/4**; откат **30,109 с**, tick 30210 → 101; `npc_views` 0,306 с / `story_world` 0,617 с / `npc_died` 0,453 с |
-| `movable-vobs`, Ryzen | exit **0**, **53 с**, **472 события / 0 ошибок**; 19 тел, 60 игровых секунд без дрейфа, все спят; контакт при ходьбе 115,690 см, взрыв 529,951 см; сохранены **917 тел / 917 спящих** |
-| GitHub после пуша `e85ecdc49` | **6/6** зелёных проверок, включая `tests`, run `41318377857` |
+| `load_rewind`, Ryzen | exit **0**, **54 with**, **4/4**; rollback **30,109 with**, tick 30210 → 101; `npc_views` 0,306 s / `story_world` 0,617 s / `npc_died` 0,453 s |
+| `movable-vobs`, Ryzen | exit **0**, **53 with**, **472 events / 0 errors**; 19  60 seconds of play without drift, all asleep; contact when walking 115,690 cm, explosion 529,951 cm; preserved **917 bodies/ 917 of sleeping bodies** |
+| GitHub fluffy `e85ecdc49` | **6/6** green checks, including `tests`, run `41318377857` |
 
-Логи: [load_rewind](../.bench/item-streaming/round2/final-load_rewind/), [movable-vobs](../.bench/item-streaming/round2/final-movable-vobs/).
+Logs: [load_rewind](../.bench/item-streaming/round2/final-load_rewind/), [movable-vobs](../.bench/item-streaming/round2/final-movable-vobs/).
 
-**Подготовка `placed-items`:** исходный стенд на ветке остановился за **23 с**, на чистой `main` `268ed391e` — за **22 с**, в одном месте: `placed Item owned table preparation requires admitted owned and excluded authored Items on one native table`. Это существующий сбой подготовки, не отказ проверенной механики; стенд в PR не менялся. До него на ветке прошли **3/3** утверждения: ходьба — сдвиг 89,472 см / 1167 мс, стрела — 21,968 см, стол — 14,180 см / 4 допущенных предмета сдвинуты / 0 исключённых сдвинуты. Сохранены **2331** связи placed items и **10 089 239 байт** сейва. Перепись — **2331 предмет / 227 допущенных**; загрузка 4778,193 мс, классификация 850,784 мс. Ошибка owned-table сохранена отдельно от результатов механики. [Ветка](../.bench/item-streaming/round2/final-placed-items/), [чистая main](../.bench/item-streaming/round2/main-placed-items/).
+**Preparation `placed-items`:** the original test bench on the branch stopped behind **23 with**, on pure `main` `268ed391e` - behind **22 with**, in one place: `placed Item owned table preparation requires admitted owned and excluded authored Items on one native table`. It is an existing failure of preparation, not a failure of proven mechanics; the PR booth has not changed. Before it, **3/3** statements passed on the branch: walking - shift 89,472 cm / 1167 ms, arrow - 21,968 cm table - 14,180 cm / 4 allowed subject shifted / 0 excluded shifted.  **2331** placed items and **10 089 239 byte** saves saved. Inventory — **2331 subject/ 227 of the approved**;  4778,193 ms loading, 850,784 ms.  owned-table error is saved separately from the results of the mechanics. [Branch](../.bench/item-streaming/round2/final-placed-items/), [pure main](../.bench/item-streaming/round2/main-placed-items/).
 
-**Mac: первая серия зонда, тот же бинарь `febd2cce…33763`, порядок 0,1,0,1,0,1.** Каждый прогон — `scripts/loadprobe.sh local work:NEWWORLD:par`; все **6/6 exit 0**, `Item` **2331** в каждом, near-missing **0**. Память — `stream_warm_5s`.
+**Mac: first series of probe, same `febd2cce…33763` binar, order 0,1,0,1,0,1.** Every run — `scripts/loadprobe.sh local work:NEWWORLD:par`;  **6/6 exit 0**, `Item` **2331** in all, near-missing **0**. Memory — `stream_warm_5s`.
 
-| № / VOB | session_end, с | vobs, мс | Item, мс | Malloc in-use / allocated / GPU, МиБ | Load average до → после (1/5/15) |
+| № / VOB | session_end, with | vobs, ms | Item, ms | Malloc in-use / allocated / GPU, MiB | Load average before (1/5/15) |
 |---|---:|---:|---:|---|---|
 | 1 / 0 | 9.8585 | 1008.6 | 163.029 | 573.850 / 739.875 / 376.0 | 89.82 / 180.60 / 208.18 → 71.38 / 167.47 / 202.47 |
 | 2 / 1 | 14.0477 | 1791.2 | 250.719 | 563.311 / 728.250 / 376.4 | 73.76 / 145.55 / 191.10 → 74.87 / 137.93 / 186.49 |
@@ -1310,15 +1311,15 @@ Load average Mac перед/после каждого финального ст�
 | 5 / 0 | 17.6720 | 1799.0 | 242.323 | 562.739 / 719.890 / 376.0 | 73.14 / 123.64 / 176.98 → 73.63 / 118.58 / 173.01 |
 | 6 / 1 | 7.5406 | 1101.8 | 195.263 | 561.660 / 708.250 / 376.4 | 73.63 / 118.58 / 173.01 → 61.42 / 111.16 / 168.42 |
 
-Медианы OFF→ON: `session_end` **15.9192→14.0477 с (-1.8715)**, `vobs` **1799.0→1791.2 мс**, Item **242.323→250.719 мс (+8.396)**, malloc **-1.079 МиБ**, GPU **+0.4 МиБ**. Порог времени Item в первой серии **не пройден**. Предусмотрен один повтор без изменений; исходные данные не исключаются. Ошибка только локального разбора имени типа `Item`/`item` исправлена без повторного игрового запуска первого OFF.
+Media OFF→ON: `session_end` **15.9192→14.0477 s (-1.8715)**, `vobs` **1799.0→1791.2 ms**, Item **242.323→250.719 ms (+8.396)**, malloc **-1.079 MiB**, GPU **+0.4 MiB**.  Item Time Threshold in the First Series **passed**. One repetition is provided without modification; the source data is not excluded. Local parsing error of `Item`/`item` type is fixed without replaying the first OFF.
 
-[Все исходные данные и load average](../.bench/item-streaming/mac-round2/).
+[All the input data and load average](../.bench/item-streaming/mac-round2/).
 
-Отдельный временный сценарий из существующих команд повторил подготовку таверны, толчок стола и переход к `pickup-ready`, пропустив только недоступный owned-table. Он также остановился **до механики подбора** за **22 с**: `pickup requires a moved owned authored floor or tabletop object`; предшествующие утверждения **3 passed / 0 false**. Новые API владения и изменения стенда не добавлялись. Проверка героя на таком исходном owned-предмете остаётся недоступной в данном стенде; NPC-подбор письма проверен финальным `ground` (**6/6**).
+A separate timeline from existing teams repeated tavern preparation, table push and transition to `pickup-ready`, missing only the inaccessible owned-table. He also stopped **pre-selection** for **22 with**: `pickup requires a moved owned authored floor or tabletop object`; prior assertions **3 passed / 0 false**. New API ownership and test bench changes not added. Testing the hero on such an original owned-item remains unavailable at this test bench; NPC-the letter selection is verified by the final `ground` (**6/6**).
 
-**Кадры Mac OFF/ON:** оба `streaming-shots` — exit **0**, **5 пар PNG**, без оценки изображений агентом. Монитор процесса каждые 2 с не обнаружил чужих игр в этих запусках (27 / 18 отсчётов).
+**Footage Mac OFF/ON:**  `streaming-shots` — exit **0**, **5 pair PNG**, without agent evaluation. The process monitor every 2 with did not detect other people's games in these runs (27 / 18 countdowns).
 
-| Кадр | OFF | ON | Near / missing (оба режима) |
+| Frame | OFF | ON | Near / missing (regime) |
 |---|---|---|---|
 | market | [PNG](../.bench/item-streaming/mac-round2/mac-shots-0/perf-market.png) | [PNG](../.bench/item-streaming/mac-round2/mac-shots-1/perf-market.png) | 5467 / 0 |
 | harbour | [PNG](../.bench/item-streaming/mac-round2/mac-shots-0/perf-harbour.png) | [PNG](../.bench/item-streaming/mac-round2/mac-shots-1/perf-harbour.png) | 5076 / 0 |
@@ -1326,35 +1327,35 @@ Load average Mac перед/после каждого финального ст�
 | island | [PNG](../.bench/item-streaming/mac-round2/mac-shots-0/perf-island.png) | [PNG](../.bench/item-streaming/mac-round2/mac-shots-1/perf-island.png) | 6900 / 0 |
 | market-teleport | [PNG](../.bench/item-streaming/mac-round2/mac-shots-0/perf-market-teleport.png) | [PNG](../.bench/item-streaming/mac-round2/mac-shots-1/perf-market-teleport.png) | 4582 / 0 |
 
-`market-teleport` — первый кадр после возвращения, **t=45566 мс**, без ожидания Far: **4582 Near / 0 missing**, Far pending **OFF 0 / ON 10265**. Load average (1 минута) до→после: OFF **247,68→182,55**, ON **182,55→113,41**; полные тройки — в `host-load.log`.
+`market-teleport` — first frame after return, **t=45566 ms** without waiting Far: **4582 Near / 0 missing**, Far pending **OFF 0 / ON 10265**. Load average (1 minute) before→after: OFF **247,68→182,55**, ON **182,55→113,41**; full threes - in `host-load.log`.
 
-Два прогона облёта исключены только как неверная подготовка из-за внешнего запуска игры после нашего старта: исходный третий OFF пересёкся с PID 81484 (чужой старт 18:09:09, наш интервал 18:07–18:10); исходный четвёртый ON прерван монитором через 10 с при появлении чужого PID 27866. Остановлены только свои процессы; исходные логи и `process-overlap.log`/`invalid-setup.json` сохранены. Валидная последовательность — OFF 1, ON 2, замещающий OFF 3, замещающий ON 4; все используют один SHA.
+Two flyby runs are excluded only as incorrect preparation due to the external launch of the game after our start: the original third OFF crossed with PID 81484 (alien start 18:09:09, our interval 18:07–18:10); the original fourth ON is interrupted by the monitor via 10 with the appearance of someone else's PID 27866. Only their processes are stopped; original Logs and `process-overlap.log`/`invalid-setup.json` are saved. Valid sequence: OFF 1, ON 2, replacing OFF 3, replacing ON 4; everyone uses one SHA.
 
-**Mac: первая валидная серия облёта 0,1,0,1**, `APP_CADENCE+FRAME_PROFILE`, SHA тот же.
+**Mac: first-valid fly-by 0,1,0,1**, `APP_CADENCE+FRAME_PROFILE`, SHA same.
 
-| № / VOB | run p99, мс / кадров | fly p99, мс / кадров | Near missing peak / интеграл |
+| № / VOB | run p99, ms/frame | fly p99, ms/frame | Near missing peak / integral |
 |---|---|---|---|
 | 1 / 0 | 38.079091 / 5829 | 40.757712 / 1448 | 0 / 0 |
 | 2 / 1 | 37.543116 / 5583 | 41.468117 / 1439 | 0 / 0 |
 | 3 / 0 | 33.387898 / 6224 | 33.852390 / 1495 | 0 / 0 |
 | 4 / 1 | 49.284977 / 5457 | 33.872511 / 1410 | 0 / 0 |
 
-Медиана run: OFF **35.733495** → ON **43.414046 мс**, Δ **+7.680552 мс**; порог +1 мс не пройден.
+Median run: OFF **35.733495** → ON **43.414046 ms**, Δ **+7.680552 ms**;  +1 ms threshold not passed.
 
-Медиана fly: OFF **37.305051** → ON **37.670314 мс**, Δ **+0.365263 мс**; порог +1 мс пройден.
+Median fly: OFF **37.305051** → ON **37.670314 ms**, Δ **+0.365263 ms**;  +1 ms threshold passed.
 
-Во всех валидных маршрутах публикаций/освобождений view **0/0**, pending peak **0**, near-missing peak/интеграл **0/0**, Near/Far в конце **5076/9771** (включая предметы). Нагрузка Mac существенно менялась; valid-прогоны из-за нагрузки не исключались. После повторного зонда предусмотрен один повтор облёта без изменения бинаря, если зонд проходит.
+In all valid view **0/0**, pending peak **0**, near-missing peak/ **0/0**, Near/Far at the end of **5076/9771** (including items). The Mac load has changed significantly; valid-scoring due to loading was not excluded. After the re-probe, one re-fly without changing the binary is provided if the probe passes.
 
-| Валидный облёт | Load average до → после (1/5/15) |
+| Valid flyby | Load average before (1/5/15) |
 |---|---|
 | 1 | 61.42 / 111.16 / 168.42 → 131.59 / 114.94 / 156.09 |
 | 2 | 132.96 / 116.06 / 155.77 → 69.68 / 105.92 / 143.64 |
 | 3 | 116.67 / 134.06 / 140.99 → 105.20 / 101.18 / 123.75 |
 | 4 | 254.65 / 193.55 / 159.32 → 267.03 / 262.19 / 199.71 |
 
-**Mac: единственный повтор зонда без изменений, 0,1,0,1,0,1.** SHA совпал во всех 6 запусках; **6/6 exit 0**, Item **2331**, near-missing **0**. Между вторым и третьим прогонами около 12 минут ожидания из-за чужого импортёра >300% CPU и чужих игр; прогоны в это время не запускались.
+**Mac: single repeat of the probe without modification, 0,1,0,1,0,1.** SHA it was in all 6 launches; **6/6 exit 0**, Item **2331**, near-missing **0**. Between the second and third rounds 12 waiting minutes for someone else's importer >300% CPU and other people's games; the run was not launched at this time.
 
-| № / VOB | session_end, с | vobs, мс | Item, мс | Malloc in-use / allocated / GPU, МиБ | Load average до → после (1/5/15) |
+| № / VOB | session_end, with | vobs, ms | Item, ms | Malloc in-use / allocated / GPU, MiB | Load average before (1/5/15) |
 |---|---:|---:|---:|---|---|
 | 1 / 0 | 23.5080 | 3262.3 | 367.250 | 580.225 / 742.547 / 368.6 | 103.44 / 149.37 / 165.95 → 105.82 / 144.00 / 163.14 |
 | 2 / 1 | 8.3781 | 883.2 | 131.306 | 563.315 / 713.047 / 369.1 | 105.82 / 144.00 / 163.14 → 91.95 / 137.70 / 160.32 |
@@ -1363,22 +1364,22 @@ Load average Mac перед/после каждого финального ст�
 | 5 / 0 | 6.3202 | 869.4 | 138.559 | 562.911 / 723.890 / 376.6 | 23.86 / 55.51 / 94.60 → 27.37 / 53.91 / 92.90 |
 | 6 / 1 | 6.0001 | 835.7 | 127.802 | 562.771 / 708.250 / 376.5 | 27.37 / 53.91 / 92.90 → 20.89 / 50.28 / 90.46 |
 
-Медианы OFF→ON: `session_end` **6.6484→6.0778 с (-0.5706)**, `vobs` **945.1→837.4 мс**, Item **153.165→127.802 мс (-25.363)**, malloc **+0.093 МиБ**, GPU **+0.5 МиБ**. Пороги сокращения загрузки/Item и памяти ≤+8 МиБ **пройдены**. Первый непройденный результат, который прошёл при одном повторе без изменений, по правилу брифа не считается отказом задачи; обе серии сохранены.
+Media OFF→ON: `session_end` **6.6484→6.0778 s (-0.5706)**, `vobs` **945.1→837.4 ms**, Item **153.165→127.802 ms (-25.363)**, malloc **+0.093 MiB**, GPU **+0.5 MiB**. Thresholds of /Item boot and ≤+8 MiB **passed**. The first unpassed result that passed on one repeat unchanged, according to the rule of brief is not considered a failure of the task; both series saved.
 
-[Повтор: исходные данные](../.bench/item-streaming/mac-round2-repeat/).
+[Repeat: reference data](../.bench/item-streaming/mac-round2-repeat/).
 
-Профиль первых двух валидных run-проходов единственного повтора (без причинного вывода по разным квантилям):
+Profile of the first two valid run single repeat passes without (causal inference from different quantiles):
 
-| Режим | Frame p99, мс | CPU p99, мс | Residency update p99, мс | GPU mean, мс |
+| Mode | Frame p99, ms | CPU p99, ms | Residency update p99, ms | GPU mean, ms |
 |---|---:|---:|---:|---:|
 | OFF | 36.696370 | 36.633773 | 0.019596 | 23.917798 |
 | ON | 61.204705 | 60.841581 | 0.040472 | 24.952552 |
 
-Публикаций и освобождений vob-view на этих маршрутах **0/0**, near-missing **0**. Полные CSV зон и GPU сохранены вместе со стендом; изменение p99 кадра не приписывается отдельной зоне по этим сводным числам.
+ vob-view Publications and Releases on these Routes **0/0**, near-missing **0**. Full CSV and GPU zones are saved with the test bench; the change in the p99 of a frame is not attributed to a separate zone by these aggregate numbers.
 
-**Ryzen: тихий зонд, валидные 0,1,0,1,0,1.** Все **6/6 exit 0**, один cache-бинарь `1eb750013440`, `Item` **2331**, near-missing peak/интеграл **0/0**. Использована копия существующего `loadprobe-idle.bench` только с `streaming wait 120000`; движок и исходный сценарий не менялись. Основная память — `stream_warm_5s`.
+**Ryzen: quiet probe, valid 0,1,0,1,0,1.** All right **6/6 exit 0**one cachebinary `1eb750013440`, `Item` **2331**, near-missing peak/integral **0/0**. Used a copy of existing `loadprobe-idle.bench` only with `streaming wait 120000`; the engine and the original script have not changed. Basic memory — `stream_warm_5s`.
 
-| № / VOB | session_end, с | vobs, мс | Item, мс | Malloc in-use / allocated / GPU, МиБ |
+| № / VOB | session_end, with | vobs, ms | Item, ms | Malloc in-use / allocated / GPU, MiB |
 |---|---:|---:|---:|---|
 | 1 / OFF | 8.1906 | 617.3 | 82.461 | 604.823 / 765.962 / 787.9 |
 | 2 / ON | 7.9164 | 512.1 | 60.544 | 603.185 / 778.102 / 787.7 |
@@ -1387,92 +1388,92 @@ Load average Mac перед/после каждого финального ст�
 | 5 / OFF | 7.9003 | 565.0 | 73.874 | 604.825 / 764.606 / 788.0 |
 | 6 / ON | 7.9426 | 531.3 | 68.143 | 603.185 / 777.770 / 1043.6 |
 
-Медианы OFF→ON: `session_end` **8.0668→7.9243 с (-0.1425)**, `vobs` **592.4→531.3 мс**, Item **78.379→62.534 мс (-15.845)**, malloc in-use **-1.638 МиБ**, GPU **-0.1 МиБ**. Численные пороги зонда пройдены. Malloc allocated **+11.808 МиБ**, RSS **+32.9 МиБ** — справочно, по принятому правилу гейтится in-use.
+Media OFF→ON: `session_end` **8.0668→7.9243 s (-0.1425)**, `vobs` **592.4→531.3 ms**, Item **78.379→62.534 ms (-15.845)**, malloc in-use **-1.638 MiB**, GPU **-0.1 MiB**. Numerical thresholds of the probe passed. Malloc allocated **+11.808 MiB**, RSS **+32.9 MiB** — informatively, according to the accepted rule in-use.
 
-Первый OFF с ожиданием 60 с не достиг readiness: exit **1 / 73 с**, тёплых меток нет, память из него не сравнивается. Отношение кадров записи к полному стенному времени не доказывает ~1 FPS; после этого включён существующий `OPENGOTHIC_FPS_LOG=1` (в валидном OFF наблюдались 48,04 / 27,05 FPS). Старый ON с ожиданием 60 с прошёл, но его GPU **1043,8 МиБ** не объединяется с валидной согласованной серией; выделенные Vulkan-блоки менялись и в OFF (**787,9 / 915,1 / 788,0 МиБ**). Все прежние логи сохранены. Запрос собственной первой queued-попытки отменён до игры (155 с ожидания); правильный OFF120 получил допуск через **957 с**.
+First OFF with expectation 60 c did not reach readiness: exit **1 / 73 with**, no warm labels, memory from it is not compared. The ratio of the recording staff to full wall time does not prove ~1 FPS; existing `OPENGOTHIC_FPS_LOG=1` (is then turned on valid OFF was observed 48,04 / 27,05 FPS). The old ON with the expectation of 60 has passed, but its GPU **1043,8 MiB** does not merge with the valid consistent series; the selected Vulkan blocks were also changed in OFF (**787,9 / 915,1 / 788,0 MiB**). All previous logs are saved. Request for own first queued attempt cancelled before game (155 pending);  OFF120 has been granted access through **957 with**.
 
-Подача тихих замеров ограничена исходным часовым бюджетом **18:23:52–19:23:52**. Последний ON допущен до предела и завершился **19:23:50**. **Ryzen-облёт 0/2: не запущен**, до конца окна не было подтверждённого допуска пары, после лимита новые запросы не подавались. Все собственные gq-заявки завершены или отменены, временные main-worktree удалены.
+The supply of silent measurements is limited to the initial hourly budget **18:23:52–19:23:52**. The last ON is allowed to the limit and completed **19:23:50**. **Ryzen- 0/2 flight: not launched**, until the end of the window there was no confirmed admission of the couple, after the limit, no new requests were submitted. All own gq applications are completed or cancelled, temporary main-worktree applications are deleted.
 
-[Сводка 6 зондов](../.bench/item-streaming/round2/final-ryzen-valid-probes.csv), [18 исходных точек](../.bench/item-streaming/round2/final-ryzen-valid-probe-points.csv).
+[Summary of 6 probes](../.bench/item-streaming/round2/final-ryzen-valid-probes.csv), [18 starting-point](../.bench/item-streaming/round2/final-ryzen-valid-probe-points.csv).
 
-**Mac: единственный повтор облёта без изменений, 0,1,0,1.** Все четыре валидных прогона — exit **0**, один SHA; чужих игр в них монитор не обнаружил. Прерванные из-за чужих запусков попытки сохранены отдельно и не входят в статистику.
+**Mac: single replay of the flight unchanged, 0,1,0,1.** All four valid runs are exit **0**, one SHA; the monitor did not find any other games in them. Interrupted due to other people's launches attempts are saved separately and are not included in the statistics.
 
-| № / VOB | run p99, мс / кадров | fly p99, мс / кадров | Near missing peak / интеграл |
+| № / VOB | run p99, ms/frame | fly p99, ms/frame | Near missing peak / integral |
 |---|---|---|---|
 | 1 / 0 | 36.696370 / 5590 | 50.234532 / 1303 | 0 / 0 |
 | 2 / 1 | 61.204705 / 5199 | 46.510501 / 1334 | 0 / 0 |
 | 3 / 0 | 25.925427 / 6762 | 25.663601 / 1688 | 0 / 0 |
 | 4 / 1 | 32.718596 / 6131 | 43.632261 / 1438 | 0 / 0 |
 
-Медиана run: OFF **31.310898** → ON **46.961651 мс**, Δ **+15.650752 мс**; порог +1 мс не пройден.
+Median run: OFF **31.310898** → ON **46.961651 ms**, Δ **+15.650752 ms**;  +1 ms threshold not passed.
 
-Медиана fly: OFF **37.949066** → ON **45.071381 мс**, Δ **+7.122315 мс**; порог +1 мс не пройден.
+Median fly: OFF **37.949066** → ON **45.071381 ms**, Δ **+7.122315 ms**;  +1 ms threshold not passed.
 
-| Валидный облёт повтора | Load average до → после (1/5/15) |
+| Valid flyby of repeat | Load average before (1/5/15) |
 |---|---|
 | 1 | 16.18 / 46.31 / 87.63 → 197.61 / 100.74 / 100.25 |
 | 2 | 198.69 / 102.57 / 100.90 → 162.35 / 141.81 / 119.43 |
 | 3 | 168.51 / 224.19 / 179.53 → 25.17 / 131.39 / 149.31 |
 | 4 | 47.76 / 54.92 / 65.24 → 44.92 / 45.26 / 58.66 |
 
-В повторе также 0 публикаций/освобождений view на маршрутах и 0 отсутствующих Near-view, включая предметы. Валидные CPU-выбросы не исключались, первая пара повтора не перезапускалась после ожиданий. Прерванный третий OFF повтора: чужой PID 42557 стартовал в ту же секунду, что наша игра; монитор остановил только свои процессы через 2 с. Прерванный четвёртый ON повтора: чужой PID 37280 стартовал через 1 с после нашего; остановлены только свои процессы. Дополнительные чужие игры и CPU >300% обнаруживались до запуска и вызывали ожидание, без численных попыток.
+In the replay also 0 publications/releases view on routes and 0 missing Near-view, including items. Valid CPU emissions were not ruled out, the first pair of replays were not restarted after expectations. Interrupted third OFF replay: Alien PID 42557 kicked off at the same second our game; the monitor only stopped its processes through 2. Interrupted fourth ON repeat: alien PID 37280 started through 1 with our; only their processes are stopped. Additional Other People's Games and CPU >300% detected before launch and caused a wait, without numerical attempts.
 
-**Итог раунда 2 — blocked по правилу двух отказов.** Исправление `ground` проверено (**6/6**, подбор **2,13 с**), остальные функциональные проверки и циклы статики/декалей зелёные; сбой owned-table воспроизводится на чистой main. Пороги зонда Mac и Ryzen пройдены; 5 пар кадров сохранены. Но Mac `run p99` дважды выше OFF+1 мс: **+7,680552 мс**, затем **+15,650752 мс**; `fly p99` во втором наборе **+7,122315 мс**. После второго результата игры и исправления остановлены, третьей серии нет. Причина различия p99 не установлена; по общей нагрузке причинный вывод не делается.
+** 2 — blocked round result under two failure rule.**  `ground` fix checked (**6/6**, **2,13 with** selection), other functional checks and static/decal cycles green;  owned-table failure is reproduced on a net main.  Mac and Ryzen probe thresholds passed; 5 frame pair saved. But Mac `run p99` is twice as high as OFF+1 ms: **+7,680552 ms** then **+15,650752 ms**; `fly p99` second-set **+7,122315 ms**. After the second result of the game and the corrections stopped, the third series is not. The reason for the difference in p99 is not established; for the total load, no causal conclusion is made.
 
-[Весь повтор облёта и профиль](../.bench/item-streaming/mac-round2-fly-repeat/). Для продолжения нужны отдельный раунд разбора p99 и решение о замерах; формат сохранений, база, протокол и Tempest/Metal в этой работе не менялись.
+[All overflight replay and profile](../.bench/item-streaming/mac-round2-fly-repeat/). To continue, a separate round of p99 analysis and a decision on measurements are needed; the format of the saves, the base, the protocol and Tempest/Metal did not change in this work.
 
-После остановки игровых проверок влит свежий `origin/main` **fedcb789e**, включая mobsi из **#700**. Конфликты `ObjVisual`, `WorldView` и общего mesh-теста разрешены с сохранением обеих веток: Item использует динамический material-view, а mobsi — постоянный `MdlVisual` и общие операции публикации/освобождения. Игровые проверки и все сравнительные замеры выше относятся к исходникам до этого слияния (Mac-бинарь `febd2cce…`); после двух отказов p99 повторных игровых запусков нет. Сборка объединения `Gothic2Notr content-convert` на Mac завершилась exit **0**. Исходник объединённого `gothic-mesh-gltf-test` также скомпилировался; линковка на Mac завершилась exit **1** из-за отсутствующего `Tempest::VulkanApi` при `TEMPEST_BUILD_VULKAN=OFF` (тот же Vulkan-вызов есть в main). Конфигурация и Tempest не менялись. GitHub CI проверяется на итоговом коммите; runtime объединения остаётся на следующий разрешённый раунд.
+After the game checks stop, fresh `origin/main` **fedcb789e** is poured in, including mobsi from the game **#700**. Conflicts between `ObjVisual`, `WorldView` and the general mesh test are resolved with both branches Item uses dynamic material-view, and mobsi uses constant `MdlVisual` and general publishing/release operations. The game checks and all the comparative measurements above refer to the source codes prior to this merger (Mac binary `febd2cce…`); after two p99 failures, there are no replays of the game. The `Gothic2Notr content-convert` combination on Mac is completed exit **0**. The source of the combined `gothic-mesh-gltf-test` was also compiled; linkage Mac finished exit **1** because absent `Tempest::VulkanApi` with `TEMPEST_BUILD_VULKAN=OFF` (same Vulkan- There's a call in main). The configuration and Tempest did not change. GitHub CI check-in; runtime the group will remain in the next authorized round.
 
-### Шаг 1, итог пункта 5
+### Step 1, summary of paragraph 5
 
-**Пункт 5 закрыт 2026-11-01 без отдельного PR для муверов и PFX.** Зонд `main` после #698 (`b05c764ba`) на Ryzen, `gq quiet`, `work:NEWWORLD:par`, 3 запуска, медианы: загрузка **7,95 с**, стадия `vobs` **521 мс**. Из неё муверы (56) — **9,7 мс** собственного времени (**30,9 мс** со вложенными), PFX (672) — **12,2 мс**: вместе около **0,3 %** загрузки. Перенос в резидентность по кускам не окупает риск для состояния муверов, их коллизии и активных эмиттеров. Вернуться к ним, если профиль кадра или память покажут их цену.
+** 5 closed 2026-11-01 without separate PR for muvers and PFX.** probe `main` after #698 (`b05c764ba`) on Ryzen, `gq quiet`, `work:NEWWORLD:par`, 3 launch, medians: **7,95 with** load, stage `vobs` **521 ms**. (56) — **9,7 ms** of its own time (**30,9 ms** with nested) PFX (672) — **12,2 ms**: together around **0,3 %** download. Transfer to residency by chunks does not pay off the risk for the condition of the moovers, their collision and active emitters. Return to them if the frame profile or memory shows their price.
 
-**p99 #698.** Mac-облёты, где ON был хуже на +7,7 и +15,7 мс, сняты при load average 60–200 и без публикаций view на маршруте, поэтому не годятся как доказательство. Тихий облёт Ryzen на слитой голове `c7a72dc9d`, `0,1,0,1`: run p99 OFF 14,44/14,22 → ON 14,69/14,46 мс (**+0,24**), fly 15,27/14,88 → 16,42/15,00 мс (**+0,63**) — в допуске +1 мс. Там же `ground` и `check_walk` прошли.
+**p99 #698.** Mac-flights where ON was worse at +7,7 and +15,7 ms were filmed with and without load average 60–200   view publications on the route, therefore, are not suitable as evidence. Quiet flyby of Ryzen on the fused head `c7a72dc9d`, `0,1,0,1`: run p99 OFF 14,44/14,22 → ON 14,69/14,46 ms (**+0,24**), fly 15,27/14,88 → 16,42/15,00 ms (**+0,63**) – at the tolerance of +1 ms.  `ground` and `check_walk` were also held.
 
-**Где теперь время загрузки (Ryzen, медианы 3 запусков, мс):** STARTUP **2265**, view **1778**, physics **1076**, waynet_idx **823**, chunks **656**, vobs **521**, data **310**, dialogs_player **290**, movable **152**, pack **118**, vm **107**. Внутри `vobs` основную долю дают статичные меши (**323 мс**: чтение, упаковка, текстуры и cook коллизии), предметы (**65 мс**) и mobsi (~**85 мс**). STARTUP (скрипты и вставка NPC) — предмет пункта 6. Mac-замер всего пункта отложен до тихой машины: в день закрытия load average Mac держался в диапазоне 46–414.
+**Where is the load time now (Ryzen, medians 3 launches, MS):** STARTUP **2265**, view **1778**, physics **1076**, waynet_idx **823**, chunks **656**, vobs **521**, data **310**, dialogs_player **290**, movable **152**, pack **118**, vm **107**. Within `vobs`, the bulk is produced by static mixes (**323 ms**: reading, packaging, etc. texture cook collisions), objects (**65 ms**) and mobsi (~**85 ms**). STARTUP (NPC) scripts and inserts – subject of paragraph 6. Mac-measurement of the entire point was postponed to a quiet machine: on the closing day load average Mac kept in range 46–414.
 
-### Шаг 1, пункт 5ж — отрисовка mobsi по кускам
+### Step 1paragraph 5g-drawing mobsi piecewise
 
-2026-11-01. Расширен существующий `WorldView::VobStreaming`: добавлены операции публикации, освобождения и счёта экземпляров `M_Mdl`. Менеджер использует их также для прежней статики и декалей; кольца, очередь и дедлайн не меняются. Ветка mobsi выбирается по `VMovableObject`, в том числе для обычных MESH. `MdlVisual` не пересоздаётся при смене резидентности. Тело и рисуемые вложения перепривязываются к прежнему скелету и текущей pose; slot-item сохраняет proto, вариант текстуры и кость. Форматы базы, протокола и сохранений не менялись.
+2026-11-01. Extended `WorldView::VobStreaming`: Publishing, releasing and counting operations added `M_Mdl`. The manager also uses them for the former statics and decals; rings, queues and deadlines do not change. The mobsi branch is selected by `VMovableObject`, including for conventional MESH. `MdlVisual` it is not re-established when the residency changes. The body and drawing attachments are re-attached to the former skeleton and the current one pose; slot-item retains proto, texture variant and bone. The formats of the database, protocol and saves have not changed.
 
-Проверенные зависимости логики:
+Proven dependencies of logic:
 
-| Потребитель | Резидентные данные |
+| Consumer | Residential data |
 |---|---|
-| `Interactive::setVisual`, `schemeName`, `canSeeNpc`, `nodeTranform`, `mapBone` | Точки `protoMesh()->pos`, узлы proto/скелета и кости pose. Draw-instance не читается. |
-| `WorldObjects::updateAnimation`, `Interactive::tick`, `ObjVisual::syncPhysics` | Все `interactiveObj` обновляются независимо от резидентности; актуальная pose передаётся постоянному `PhysicMesh`. |
-| `Interactive::invokeStateFunc`, лестницы | Скриптовое состояние/`OnStateFunc`; число ступеней из имени модели. |
-| `Interactive::save/load`, `MdlVisual::save/load(Interactive&)` | Состояние, содержимое, пользователи attach-точек, solver/pose; после загрузки matrix и коллизия синхронизируются даже без тела. |
-| `NpcChests::find/of`, кражи | Полная таблица `world.mobsiById()`, содержимое и владелец; регистрация всех mobsi сохранена. |
-| `MdlVisual::implSetBody`, `fitHitZones` | Читали proto из draw-body ради создания рисуемых вложений и NPC hit zones. Mobsi используют отдельную публикацию тела по постоянному proto; NPC-путь не меняется. |
-| `Inventory::moveItem` → `Interactive::setSlotItem` | Переданный draw заменяется сохранёнными proto/вариантом текстуры/костью вне резидентности; публикация восстанавливает его на текущей pose. |
+| `Interactive::setVisual`, `schemeName`, `canSeeNpc`, `nodeTranform`, `mapBone` |  `protoMesh()->pos` points, proto/skeleton nodes and bones pose. Draw-instance readless. |
+| `WorldObjects::updateAnimation`, `Interactive::tick`, `ObjVisual::syncPhysics` | All right `interactiveObj` updated regardless of residency; current pose is transmitted to a constant `PhysicMesh`. |
+| `Interactive::invokeStateFunc`, ladder | Scriptural state/`OnStateFunc`; number of steps from the model name. |
+| `Interactive::save/load`, `MdlVisual::save/load(Interactive&)` | Status, content, users of attach points, solver/pose; after downloading matrix and collision synchronize even without the body. |
+| `NpcChests::find/of`, robbery | Full `world.mobsiById()` table, content and owner; registration mobsi preserved. |
+| `MdlVisual::implSetBody`, `fitHitZones` | Read proto from draw-body to create drawing attachments and NPC hit zones. Mobsi use separate body publication on a permanent basis proto; NPC-path change. |
+| `Inventory::moveItem` → `Interactive::setSlotItem` | Transmitted draw is replaced by stored proto/texture/bone out of residency; the publication restores it to the current pose. |
 
-Отдельного серверного e2e, который подтверждает успешное использование скамьи/котла, в существующем наборе нет. `m5b` запускает `ZS_SIT_CAMPFIRE`, но проверяет только скриптовое состояние; сундуки действительно используют `AI_UseMob`. Существующий стенд `own-mesh-mob` использует настоящий `AI_UseMob` скамьи через `npccharacter seat/sit/stand/end`; численная проверка вне Near отводит и героя, и камеру. Результаты и незаконченная приёмка приведены ниже.
+A separate server e2e, which confirms the successful use of the bench / boiler, in the existing set is not available. `m5b` it runs `ZS_SIT_CAMPFIRE`, but only checks the script state; the boxes are actually being used `AI_UseMob`. The existing `own-mesh-mob` test bench uses a real `AI_UseMob` bench through the `npccharacter seat/sit/stand/end`; numerical check outside Near takes away both the hero and the camera. Results and unfinished acceptance are listed below.
 
 
-**Статус приёмки первого раунда: blocked, 2026-11-01.** Реализация и контракты готовы; цели производительности, кадры и отдельный save/load сидящего NPC вне Near не приняты. По правилу задачи работа остановлена после двух неуспешных запусков подготовленного Mac-стенда. Оба завершились до `AI_UseMob`: ошибки настройки cadence описаны ниже; третьего запуска не было.
+**First round acceptance status: blocked, 2026-11-01.** Implementation and contracts ready; performance targets, frames and separate save/load seated NPC outside of Near not accepted. According to the rule of the task, the work was stopped after two unsuccessful launches of the prepared Mac-bench. Both ended before `AI_UseMob`: cadence setup errors are described below; no third launch was made.
 
-Свежий `origin/main` влит без конфликтов: код анимаций/импортёра — `6892e35a5`, затем контент `9788638e5` и запуск bench без intro `2ca9e2075`. Последние два обновления не меняют C++ или формат. В `ObjVisual::setObjMatrix` пространственный спрос Mdl дополнительно получает фактическую позицию, включая отложенный transform после загрузки.
+Fresh `origin/main` is infused without conflict: animation/importer code is `6892e35a5`, then `9788638e5` content and bench launch without any conflicts intro `2ca9e2075`. The last two updates are not changing C++ or format. In `ObjVisual::setObjMatrix`, Mdl spatial demand additionally gains an actual position, including delayed transform after loading.
 
-**Окончательные сборки:** Mac `Gothic2Notr` — exit 0, SHA-256 `e1aa275252928ededa2fe07478d9c20540fd0f46a7a5858eeeb39fc4e2a6efd4`; Ryzen профилированный — `8a6d1cfe46ef969c071e08dfbc9dd3499d465634953799efb01bfadd807fc7e7`. Оба с `APP_CADENCE=ON`, `FRAME_PROFILE=ON`. Прежняя база заменена актуальным `content-convert resolve-base` в папках задачи: Mac `288c025eee4a271ab0815c62c4c5d2c1cba41050db9f46bd02222884d0e20c1e`, импорт **352,974 с**, публикация **63,958 с**; Ryzen `47ca8259f90e6f881bb8f89912128c8818c59eb3d7d18acb8a5f21b0ac883b92`, импорт **95,064 с**, публикация NAS **159,588 с**. Формат обеих — `f200baa6eba7bc4ddae61cae4782802c9c292a777cd84dfcf18e738bcab1edf6`. Службы, чужие папки и глобальные базы не менялись.
+**Final assembly:** Mac `Gothic2Notr` — exit 0, SHA-256 `e1aa275252928ededa2fe07478d9c20540fd0f46a7a5858eeeb39fc4e2a6efd4`; Ryzen profiled — `8a6d1cfe46ef969c071e08dfbc9dd3499d465634953799efb01bfadd807fc7e7`. Both `APP_CADENCE=ON`, `FRAME_PROFILE=ON`. The previous base was replaced by the current `content-convert resolve-base` in the task folders: Mac `288c025eee4a271ab0815c62c4c5d2c1cba41050db9f46bd02222884d0e20c1e`, **352,974 with** import, publication **63,958 with**; Ryzen `47ca8259f90e6f881bb8f89912128c8818c59eb3d7d18acb8a5f21b0ac883b92`,  **95,064 with** import, publication NAS **159,588 with**. Format of both — `f200baa6eba7bc4ddae61cae4782802c9c292a777cd84dfcf18e738bcab1edf6`. Services, other people’s folders and global databases have not changed.
 
-| Финальная проверка Ryzen | Итог |
+| Final check Ryzen | Outcome |
 |---|---|
-| `gothic-worldbase-contract` | exit 0; **473502** треугольника, **403** куска |
-| `gothic-mesh-gltf-test` | exit 0; **8850 assertions**; прежние static/decal и новые mobsi циклы Near→Outside→Near, текущие pose/кости, slot-item с вариантом материала, переиспользование кластеров, освобождение/возврат спроса текстур, near-missing **0** |
-| `SCENARIO=check_walk scripts/ryzen.sh e2e` | exit 0; **3/3**, **142 с**, около **30,3 FPS** |
-| `SCENARIO=load_rewind scripts/ryzen.sh e2e` | exit 0; **4/4**, **58 с** |
-| `SCENARIO=chests scripts/ryzen.sh e2e` | exit 0; **5/5**, **47 с** |
-| `LLM=chatgpt SCENARIO=chests_lobart scripts/ryzen.sh e2e` | живой запуск отменён по правилу остановки через **160,472 с**, code **143**; итогового verdict нет |
-| `SCENARIO=m5b scripts/ryzen.sh e2e` | не запущен после остановки |
+| `gothic-worldbase-contract` | exit 0; **473502** triangle, **403** piece |
+| `gothic-mesh-gltf-test` | exit 0; **8850 assertions**; previous static/decal and new mobsi cycles Near→Outside→Near, current pose/bone, slot-item with material variant cluster reuse, freeing/returning texture demand, near-missing **0** |
+| `SCENARIO=check_walk scripts/ryzen.sh e2e` | exit 0; **3/3**, **142 with**, near **30,3 FPS** |
+| `SCENARIO=load_rewind scripts/ryzen.sh e2e` | exit 0; **4/4**, **58 with** |
+| `SCENARIO=chests scripts/ryzen.sh e2e` | exit 0; **5/5**, **47 with** |
+| `LLM=chatgpt SCENARIO=chests_lobart scripts/ryzen.sh e2e` | live launch cancelled under the stop rule **160,472 with**, code **143**; no final verdict  |
+| `SCENARIO=m5b scripts/ryzen.sh e2e` | not started after stopping |
 
-Итого финальные завершённые e2e: **12/12** проверок, **0** провалов. ASR/TTS — fake; для `chests_lobart` применена настроенная подписка ChatGPT, платные API не подключались. Вызов с `LLM=auto` был отклонён CLI до игры: сценарий относится к LIVE. Подготовительный `check_walk` до обновления main также прошёл 3/3 за 142 с, в финальные числа повторно не включён. Логи — [Ryzen](../.ryzen/mobsi/), в том числе [отменённый live](../.ryzen/mobsi/final-chests_lobart-cancelled/).
+Total completed e2e: **12/12** checks, **0** failures. ASR/TTS — fake;  `chests_lobart` is configured with ChatGPT subscription, paid API is not connected.  `LLM=auto` challenge rejected by CLI prior to gameplay: script relates to LIVE. Preparatory `check_walk` before the main update also passed 3/3 beyond 142 s, the final numbers are not re-enabled. Logs – [Ryzen](../.ryzen/mobsi/), including [cancelled live](../.ryzen/mobsi/final-chests_lobart-cancelled/).
 
-Первый mesh-контракт до окончательной сборки завершился exit 1 при восстановлении slot-item: сохранённый proto имел нормализованное имя `OWN_SLOT.MRM`, а повторный запрос по этому имени не находил исходный `.3DS` override. Исправлено созданием draw непосредственно из постоянного proto с сохранённым material, без повторного поиска по имени. Следующий запуск прошёл 8850 assertions; после слияния актуального main и выбора новой базы оба контракта повторно прошли. Дополнительных провалов механики не было. `scripts/check.py plan` / `run` не выбрали Python-тестов (**0**); итоговый diff перечитан, `git diff --check` пройден.
+The first mesh contract before final assembly was completed by exit 1 upon slot-item: preserved proto had a normalized name `OWN_SLOT.MRM`and the repeated request for this name did not find the original `.3DS` override. Fixed by creating draw directly from permanent proto with stored material, without re-searching by name. The next launch was completed 8850 assertions; after the merger of the current main and the selection of a new base, both contracts were re-executed. There were no additional mechanical failures. `scripts/check.py plan` / `run` no Python tests were selected (**0**);  diff reread, `git diff --check` passed.
 
-**Предварительный Mac-зонд до обновления main:** один бинарь `6282928d433d38767d2a773247a09b334907e94f672e40ea5167039d4726462f`, старая тогда актуальная база `7d2c94ec…`, `OPENGOTHIC_VOB_STREAMING=0,1,0,1,0,1`, work/NEWWORLD/par. **6/6 exit 0**. В каждой пробе mobsi **996**: контейнеры **159**, двери **190**, прочие **647**. Память — `stream_warm_5s`. Эти числа не заменяют финальную серию на обновлённом main/импортёре.
+**Preliminary Mac probe prior to update main:** one `6282928d433d38767d2a773247a09b334907e94f672e40ea5167039d4726462f` binar, the old then current base `7d2c94ec…`, `OPENGOTHIC_VOB_STREAMING=0,1,0,1,0,1`, work/NEWWORLD/par. **6/6 exit 0**. In each mobsi **996** sample: **159** containers, **190** doors, others **647**. Memory — `stream_warm_5s`. These numbers do not replace the final series on the updated main/importer.
 
-| № | VOB | session_end, с | vobs, мс | Контейнеры / двери / прочие, мс | malloc in_use / allocated, МиБ | GPU, МиБ |
+| № | VOB | session_end, with | vobs, ms | Containers/Doors/Other, MS | malloc in_use / allocated, MiB | GPU, MiB |
 |---|---:|---:|---:|---|---:|---:|
 | 1 | 0 | 95.0048 | 7236.0 | 41.148 / 24.188 / 103.962 | 555.349 / 727.875 | 368.6 |
 | 2 | 1 | 4.3518 | 459.2 | 16.473 / 8.475 / 35.434 | 544.289 / 684.250 | 369.2 |
@@ -1481,11 +1482,11 @@ Load average Mac перед/после каждого финального ст�
 | 5 | 0 | 10.2012 | 2586.0 | 78.646 / 60.747 / 246.978 | 543.874 / 703.890 | 369.3 |
 | 6 | 1 | 9.3863 | 1453.6 | 37.508 / 30.309 / 152.817 | 542.932 / 704.250 | 368.4 |
 
-Медианы ON−OFF: `session_end` **−1,2673 с**, суммарное время трёх mobsi-типов **+36,893 мс** (169,299 → 206,191 мс), malloc in_use **+0,415 МиБ**, GPU **−0,2 МиБ**. Решением пользователя во втором раунде эта шумная серия **непригодна как приёмочное доказательство** (LA1 33–105, первый OFF 95 с). Её исторические числа не подтверждают цели времени или памяти; смешивать их с новыми бинарём/базой нельзя. Один предварительный OFF-облёт выполнен, парной ON-серии нет; финальные 6 проб и 4 облёта не запускались после остановки. `streaming-shots` — **0 запусков / 0 пар кадров**, сравнение не проводилось. Ryzen quiet 6+4 — **0 запусков**; на момент остановки очередь была доступна, отмена не связана с часовым ожиданием.
+Median ON−OFF: `session_end` **−1,2673 with**, the total time of three mobsi types **+36,893 ms** (169,299 → 206,191 ms), malloc in_use **+0,415 MiB**, GPU **−0,2 MiB**. The second round of the game is a noisy **unsuitable as admission evidence** (LA1 33–105, the first OFF 95 s a new version). Its historical numbers do not confirm the purpose of time or memory; mixing them with a new binary/base. One preliminary OFF-flight completed, paired ON-series no; final 6 samples and 4 flybys were not started after the shutdown. `streaming-shots` — **0 launches / 0 pairs of frames**, no comparison was made. Ryzen quiet 6+4 — **0 launches**; at the time of the stop, the queue was available, the cancellation is not associated with an hour-long wait.
 
-Перед Mac-запусками проверялись отсутствие чужого `Gothic2Notr` и постороннего процесса >300% CPU; окно Claude и компиляторы не блокировали запуск. [Лог предварительной серии](../.bench/sw-vob-mobsi/mac-series.log) хранит load average до/после:
+Before Mac-runs, the absence of foreign `Gothic2Notr` and an extraneous process was checked >300% CPU;  Claude window and compilers do not block the start. [Log of the pre-series](../.bench/sw-vob-mobsi/mac-series.log)  load average is stored before/after:
 
-| Запуск | До (1 / 5 / 15 мин) | После |
+| Running | Before (1 / 5 / 15 min) | After |
 |---|---|---|
 | mac-probe-1-vob-0 | 105.61 / 101.73 / 181.48 | 45.04 / 82.78 / 164.47 |
 | mac-probe-2-vob-1 | 45.04 / 82.78 / 164.47 | 33.98 / 77.81 / 160.78 |
@@ -1493,72 +1494,72 @@ Load average Mac перед/после каждого финального ст�
 | mac-probe-4-vob-1 | 41.19 / 75.90 / 157.69 | 63.44 / 78.21 / 156.14 |
 | mac-probe-5-vob-0 | 63.44 / 78.21 / 156.14 | 64.07 / 76.74 / 152.90 |
 | mac-probe-6-vob-1 | 64.07 / 76.74 / 152.90 | 49.12 / 72.29 / 149.09 |
-| mac-fly-1-vob-0 | 49.12 / 72.29 / 149.09 | нет отметки controller; игра завершилась штатно |
+| mac-fly-1-vob-0 | 49.12 / 72.29 / 149.09 | no mark controller; play-off |
 
-**Два Mac-запуска специальной проверки NPC вне Near:** исходный `own-mesh-mob` использован без кадров; герой и камера отводятся на 1000000 см, затем планировались native sit/stand, полное сохранение сидящего NPC Outside, загрузка и возврат в Near. Механика использования/сохранения не была достигнута: оба запуска остановились на настройке метрик. Поэтому это **не доказательство** NPC use/save-load Outside.
+**Two Mac- Launching a special check NPC outside Near:**  `own-mesh-mob` used without any frames; hero and camera are set aside 1000000 sm, then planned native sit/standcomplete preservation of the seated NPC Outside, loading and return to Near. Mechanics of use/save was not achieved: both launches stopped at setting the metrics. So that's why **proof** NPC use/save-load Outside.
 
-| Запуск | Время / выход | Причина |
+| Running | Time exit | Reason |
 |---|---|---|
-| [Подготовка 1](../.bench/sw-vob-mobsi/acceptance/mac-mobsi-cadence-preparation/) | **38,743 с / exit 1** | `perf expects sample <segment under 64 bytes> or stop, after cadence normal` — до `perf sample` не включён normal clock |
-| [Подготовка 2](../.bench/sw-vob-mobsi/acceptance/mac-mobsi-far/) | **36,037 с / exit 1** | `perf sample could not arm app cadence` — normal clock включён и arm вызван в том же кадре, до следующего `AppCadence::beginAttempt`; сценарий не дошёл до `npccharacter sit` |
+| [Preparation 1](../.bench/sw-vob-mobsi/acceptance/mac-mobsi-cadence-preparation/) | **38,743 s / exit 1** | `perf expects sample <segment under 64 bytes> or stop, after cadence normal` —  `perf sample` not included normal clock |
+| [Preparation 2](../.bench/sw-vob-mobsi/acceptance/mac-mobsi-far/) | **36,037 s / exit 1** | `perf sample could not arm app cadence` — normal clock on and arm is called in the same frame until the next `AppCadence::beginAttempt`; script didn't make it `npccharacter sit` |
 
-Причина второго отказа проверена по `AppCadence::arm`: он требует `enabled && !armed && entry!=0`. Следующий запуск должен разнести `cadence normal` и `perf sample` хотя бы одним кадром; сама cadence-запись также требует завершения 30-секундного окна. Третий запуск не выполнялся, код стенда/движка ради него не менялся. [Логи двух запусков](../.bench/sw-vob-mobsi/acceptance/), [запланированная загрузка](../.bench/sw-vob-mobsi/acceptance/planned-mobsi-reload.bench). До первой серии свой автоматический импорт видео остановлен до запуска игры (exit 143 / 149,060 с); затем база всегда задавалась явно.
+The reason for the second failure is `AppCadence::arm` checked: it requires `enabled && !armed && entry!=0`. Next launch should take `cadence normal` and `perf sample` at least one shot; the cadence record itself also requires the completion of a 30 second window. The third launch was not performed, the code of the test bench / engine for it did not change. [Logs of two launches](../.bench/sw-vob-mobsi/acceptance/), [scheduled load](../.bench/sw-vob-mobsi/acceptance/planned-mobsi-reload.bench). Prior to the first series, your automatic video import stopped before the game launches (exit 143 / 149,060 s the game); then the base was always clearly set.
 
-Очистка после остановки: своя ожидавшая подготовка gq `89c523d5bc1c` отменена **14:03:26.145807 UTC**, без игры (code 143, duration 0); живой `chests_lobart` (`2f80d789fb1b`) отменён **14:25:48 UTC**, группа завершилась **14:25:49.691058 UTC**, code 143. Отдельное время выхода игры не записано; к завершению группы процесс исчез. На Ryzen своих running/queued заявок **0**, процессов `Gothic2Notr` **0**. Другие процессы не останавливались.
+Cleanup after stop: its expected gq `89c523d5bc1c` preparation cancelled by **14:03:26.145807 UTC**, no game (code 143, duration 0);  `chests_lobart` (`2f80d789fb1b`) cancelled by **14:25:48 UTC**, group ended **14:25:49.691058 UTC**, code 143. Separate release time of the game is not recorded; by the end of the group, the process disappeared.  Ryzen of its running/queued **0** applications, processes `Gothic2Notr` **0**. Other processes have not stopped.
 
-Осталось для приёмки: финальный Mac 6+4 и `streaming-shots` OFF/ON (включая первый кадр телепорта), успешные native NPC use и save/load Outside→Near, `chests_lobart` и `m5b`, quiet-зонд/облёт Ryzen; после публикации — номер PR в строке 5 и зелёные GitHub checks. На момент остановки первого раунда `gh pr checks` сообщал `no pull requests found for branch "codex/sw-vob-mobsi"`; PR тогда не создавался по инструкции задачи.
+Remains for acceptance: final Mac 6+4 and `streaming-shots` OFF/ON (including the first frame of the teleport) successful native NPC use and save/load Outside→Near, `chests_lobart` and `m5b`, quiet probe/fly Ryzen; after publication, the PR number in the 5 line and the green GitHub checks. At the time of the first round, `gh pr checks` reported `no pull requests found for branch "codex/sw-vob-mobsi"`; PR it was not created according to the instructions of the task.
 
 
-#### Приёмка PR #700, раунд 2
+#### Acceptance PR #700round 2
 
-2026-11-01. Правило двух отказов начато заново по указанию пользователя. Механика и e2e проверены на прежних бинарниках Mac `e1aa2752…` / Ryzen `8a6d1cfe…`, с теми же актуальными базами. Перед началом проверок `origin/main` был актуален. Собственный код mobsi в этом раунде не менялся. Временные `.bench`-сценарии исправлены без изменений движка: cadence/perf убраны полностью, для механики они не нужны. Применены существующие `npccharacter seat/sit/stand/end`, `mark stream_warm_5s`, полный save и снимки костей `ragdoll session-snapshot/session-initial`.
+2026-11-01. The two-waiver rule is reopened at the user's direction. Mechanics and e2e are tested on the previous Mac `e1aa2752…` / Ryzen `8a6d1cfe…` binary, with the same current databases. Before the start of the `origin/main` test, it was. The mobsi code has not changed in this round. Temporary `.bench` scripts fixed without engine changes: cadence/perf removed completely, they are not necessary for mechanics. Existing `npccharacter seat/sit/stand/end`, `mark stream_warm_5s`, full save and bone images are used `ragdoll session-snapshot/session-initial`.
 
-**NPC вне Near и save/load — пройдено на Ryzen с первой валидной попытки каждой фазы.** В обеих фазах `OPENGOTHIC_VOB_STREAMING=1`, LoadProbe включён, модели/сервер не участвовали. Точный созданный NPC — `id:225`, `BAU_904_BAUER`.
+**NPC  Near and save/load – passed on Ryzen from the first valid attempt of each phase.**  `OPENGOTHIC_VOB_STREAMING=1`, LoadProbe enabled, models/server not involved. Precisely crafted NPC — `id:225`, `BAU_904_BAUER`.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| FAR, gq `96a7964f4ece` | **22 с**, native-окно **11 с / 330 кадров**; `success/sat/standing=true`, stalls **0** |
-| Три дальних checkpoint | Near **0**, Far **0**, Outside **13364**, Pending/Missing **0** — тело скамьи вместе с остальными view отсутствует, native sit/stand работает |
-| Полный save сидящего NPC | **10108884 байта**, tick **7067 мс**, **34** кости; сохранён до команды stand |
-| RELOAD, gq `fa269c72f7a9` | **31 с**, снимок `session-initial` до первого положительного шага, `initial_dt=0`, тот же tick **7067 мс** |
-| Save → load до первого шага | **34/34** имени костей совпали; максимальная ошибка позиций костей **0 см**, root **0 см**, компонент object matrix **0** |
-| Сразу после load Outside | Near **0**, Far **0**, Outside **13364**, Created **0**, draw-instances **0**, Pending/Missing **0** |
-| Возврат в Near | Near **4405**, Far **8959**, Outside **0**, Created **13364**, draw-instances **23055**, Pending/Missing **0** |
-| Загруженный NPC | **1057/1057** записей `interactive=true`, `S_BENCH_S1`; loaded-near snapshot сохраняет точный `id:225` и root без сдвига |
-| Дверь после load | **3/3**: state **1**, cracked, unlocked |
+| FAR, gq `96a7964f4ece` | **22 with**, native-window **11 s/ 330 of the frames**; `success/sat/standing=true`, stalls **0** |
+| Three faraways checkpoint | Near **0**, Far **0**, Outside **13364**, Pending/Missing **0** — the bench body is missing along with the rest of the view, native sit/stand works |
+| Full save seated NPC | **10108884 byte**, tick **7067 ms**, **34** bone; saved up to the team stand |
+| RELOAD, gq `fa269c72f7a9` | **31 with**,  `session-initial` before the first positive step, `initial_dt=0`, same tick **7067 ms** |
+| Save → load beforehand | **34/34** name of the bones matched; maximum error of bone positions **0 cm**, root **0 cm**, component object matrix **0** |
+| Right after load Outside | Near **0**, Far **0**, Outside **13364**, Created **0**, draw-instances **0**, Pending/Missing **0** |
+| Back in Near | Near **4405**, Far **8959**, Outside **0**, Created **13364**, draw-instances **23055**, Pending/Missing **0** |
+| Loaded NPC | **1057/1057** record `interactive=true`, `S_BENCH_S1`; loaded-near snapshot precise `id:225` and root without shifting |
+| The door after load | **3/3**: state **1**, cracked, unlocked |
 
-После **35,2 с** продолжения обычной анимации Near максимальная разница позиций костей со старым save — **2,378 см**; это продвижение анимации, а не сравнение draw-матриц. Индивидуальные draw-матрицы mobsi существующий стенд не выводит: их совпадение с текущей pose проверяет lifecycle-контракт **8850 assertions**, а игровой стенд подтверждает сохранённую позу и публикацию всех Near-view без пропусков. Картинки Codex не оценивал.
+After **35,2 with** continuation of normal Near animation, the maximum difference in bone positions with the old one save — **2,378 cm**; it is the promotion of animation, not the comparison of draw-matrixes. The existing test bench does not display individual draw-matrixes mobsi: their match with the current pose checks the lifecycle-contract **8850 assertions**, a the game test bench confirms the saved pose and the publication of all Near-view without passes.  Codex 's images were not evaluated.
 
-Сценарии и фактические результаты: [FAR](../.ryzen/mobsi/round2-functional/far/), [RELOAD](../.ryzen/mobsi/round2-functional/reload/); те же данные архивированы в `/mnt/shared/gothic-ai/sw-vob-mobsi/round2-functional/`. Все пути вывода абсолютные, обе фазы шли через `gq quick`, 4 потока / 6 ГиБ / 2 ГиБ GPU, эксклюзивное окно. Игр не отменяли и не убивали.
+Scenarios and actual results: [FAR](../.ryzen/mobsi/round2-functional/far/), [RELOAD](../.ryzen/mobsi/round2-functional/reload/); the same data is archived in `/mnt/shared/gothic-ai/sw-vob-mobsi/round2-functional/`. All output paths are absolute, both phases were through `gq quick`, 4 stream / 6 GiB / 2 GiB GPU, exclusive window. Games were not cancelled or killed.
 
-**Остальные e2e:**
+**Others e2e:**
 
-| Сценарий | Результат второго раунда |
+| Scenario | Second round result |
 |---|---|
-| `m5b`, первый запуск | exit **1**, **99 с**, **12/14**; `free_fight` не дал `npc_idle` за **60,2 с**, затем `start_activity` остался в `ZS_ATTACK`; около **30,3 FPS** |
-| `m5b`, единственный повтор без изменений | exit **0**, **50 с**, **14/14**; бой завершился за **6,4 с**, `start_activity=ZS_SIT_CAMPFIRE`. Первый отказ считается случайным по правилу пользователя; код сценария и боя не менялся |
-| `chests_lobart`, единственный разрешённый LIVE | CLI exit **0**, **257 с**; сырой verdict **no_decision / incomplete**. Лобарт прошёл **2415,8 см**, взял `ITAR_BAU_L×1` из `CHEST_LOBART`, вернулся и предложил сделку за **80** золотых. Предмет у героя **0→0**, `deal_acceptance=[]` за **240 с**: передача герою **не подтверждена** |
+| `m5b`, first-launch | exit **1**, **99 with**, **12/14**; `free_fight` gave `npc_idle` for **60,2 with**then `start_activity` stayed `ZS_ATTACK`; near **30,3 FPS** |
+| `m5b`, single repeat without modification | exit **0**, **50 with**, **14/14**; battle ended **6,4 with**, `start_activity=ZS_SIT_CAMPFIRE`. The first refusal is considered random by the user rule; the script and combat code didn't change |
+| `chests_lobart`, single-handed LIVE | CLI exit **0**, **257 with**; raw verdict **no_decision / incomplete**. Lobart passed **2415,8 cm**, took `ITAR_BAU_L×1` from `CHEST_LOBART`, came back and offered a deal for **80** gold. Subject **0→0**, `deal_acceptance=[]` for **240 with**: transfer to the hero **unconfirmed** |
 
-Живой прогон использовал настроенный ChatGPT и fake ASR/TTS, без платного API и без повторов. Работа сундука и полной таблицы mobsi наблюдалась; CLI exit 0 не назван успешной передачей. [Логи e2e второго раунда](../.ryzen/mobsi/round2/).
+The live run used ChatGPT and fake ASR/TTS configured, no paid API and no repeats. The work of the chest and the full mobsi table was observed; CLI exit 0 not named as successful transfer. [Round two e2e logs](../.ryzen/mobsi/round2/).
 
-**Mac: тихая серия не запускалась.** Перед первой парой ждали `load average 1 мин <12` и отсутствия чужой игры; за **1200,1 с** условие ни разу не выполнилось. Всего **29** наблюдений: LA1 **46,1177–414,6660**, первое **129,7368**, последнее **279,5137**; часто был чужой `Gothic2Notr`. Controller завершился exit **75**, START-записей **0**. Чужие игры/процессы не трогали. Поэтому финальных Mac-зондов **0/6**, облётов **0/4**; новых Mac-чисел времени типа, session_end, памяти и p99 нет. [Лог 20-минутного ожидания](../.bench/sw-vob-mobsi/round2/mac-series.log).
+**Mac: silent series didn't start.** Before the first pair waited for `load average 1 мин <12` and the absence of someone else's game;  **1200,1 with** has never been met. Total **29** observations: LA1 **46,1177–414,6660**, first **129,7368**, last **279,5137**; was often a stranger `Gothic2Notr`. Controller  exit **75**, START recordings completed **0**. Other people's games/processes were not touched. Therefore, the final Mac probes **0/6**, flybys **0/4**; no new Mac time numbers such as session_end, memory and p99. [Log 20-minute waiting](../.bench/sw-vob-mobsi/round2/mac-series.log).
 
-Проверка путей загрузки по коду не выявила дополнительного резидентного setup только в ON: proto, skeleton/solver/pose, PhysicMesh, attach-точки и регистрация выполняются в обоих режимах. Отличаются публикация draw-body и переходы резидентности. Старый шумный рост типа не использовался как повод для оптимизации. Подстадии существующего LoadProbe общие для всех vob'ов; отдельный рост mobsi нужно подтверждать тихими данными, а не приписывать ему глобальный счётчик.
+Checking the download paths by code did not reveal additional resident setup only in ON: proto, skeleton/solver/pose, PhysicMesh, attach points and registration is performed in both modes.  draw-body publication and residency transitions differ. Old noisy type growth was not used as an excuse for optimisation. Substages of existing LoadProbe are common to all vob’s; A separate increase in mobsi should be confirmed by quiet data, not attributed to it by a global counter.
 
-**Ryzen quiet — подготовка и доступность.** Первый OFF-зонд `20f3fac1ff8c` получил допуск сразу (нагрузка **1,42 / 2,28 / 2,77**), но завершился из-за `streaming wait` 60 с: за **72 с** всего **61 кадр**, около **1 FPS**. Окно loadprobe было Minimized по умолчанию. При `session_end=7,024 с` уже созданы все **13364 view**, Pending/Missing **0**: это не отсутствие mobsi в Near. Остальная серия после отказа не запускалась.
+**Ryzen quiet — preparation and availability.** The first OFF probe `20f3fac1ff8c` received the tolerance immediately (load **1,42 / 2,28 / 2,77**), but ended because of `streaming wait` 60 s: for **72 with** all **61 frame**, about **1 FPS**. The loadprobe window was Minimized by default. Primary `session_end=7,024 с` all created **13364 view**, Pending/Missing **0**: it's not an absence mobsi in Near. The rest of the series did not start after the refusal.
 
-Корректировка подготовки — существующие `OPENGOTHIC_BENCH_VISIBLE=1` и `OPENGOTHIC_FPS_LOG=1` для всех проб, с тем же бинарём, базой и эксклюзивным окном; код и 60-секундный deadline не менялись. Заявка `0a9371d5346e` подана **15:22:58.803686 UTC**, общий предел ожидания доступа **16:22:58.803686 UTC**; до освобождения пользовательской игры серия и кадры не запускались. Результат очереди и замеров приведён ниже.
+Preparation Adjustment – existing `OPENGOTHIC_BENCH_VISIBLE=1` and `OPENGOTHIC_FPS_LOG=1` for all samples, with the same binary, base and exclusive window; code 60-second deadline unchanged.  `0a9371d5346e` application filed by **15:22:58.803686 UTC**, total waiting limit for access **16:22:58.803686 UTC**; no series or footage was launched before the release of the user game. The result of the queue and measurements is given below.
 
 
-Во время ожидания обновлён `origin/main` до `cce5475e7`: влиты карта судьбы/протокол 56 и документация, без изменений ObjVisual/MdlVisual/WorldView/физики. Этот снимок `d2c539994` собран на Mac, exit **0**, SHA-256 `b1b9da02339123dff39326067f56fab84750070f3baa089fd9c517ea7509610b`; APP_CADENCE/FRAME_PROFILE по-прежнему ON. BaseFormat **f200…** не изменился, повторный импорт базы не нужен. `check.py plan` по собственному диффу снова выбрал **0** Python-тестов.
+ `origin/main` Updated to `cce5475e7`: 56 Destiny Map/Protocol and Documentation Flowed, No ObjVisual/MdlVisual/WorldView/Physics Changes. This `d2c539994` image is collected on Mac, exit **0**, SHA-256 `b1b9da02339123dff39326067f56fab84750070f3baa089fd9c517ea7509610b`; APP_CADENCE/FRAME_PROFILE still. BaseFormat **f200…** no change, no need to re-import the base. `check.py plan` I have chosen **0** Python tests again.
 
-Ожидавшая тихая заявка `0a9371d5346e` снята **15:40:43 UTC** до старта игры, чтобы не запустить прежний бинарь после слияния main. Подготовка нового Linux-бинаря `ac98545d0165` прошла через `gq quick`, **2 потока / 4 ГиБ**, без окна: ожидание **217,943 с**, сборка **275,597 с**, exit **0**. Первоначальный общий предел доступа **16:22:58.803686 UTC** не продлён.
+ `0a9371d5346e` 's pending quiet bid filmed by **15:40:43 UTC** before game start to avoid triggering the former binar after merger main. Preparation of the new Linux binary `ac98545d0165` passed through `gq quick`, **2 stream / 4 GiB**, without a window: waiting for **217,943 with**, assembly **275,597 with**, exit **0**. Initial total access limit for **16:22:58.803686 UTC** not extended.
 
-**Тихая серия Ryzen завершена.** Один `gq quiet` с эксклюзивным видимым окном, **4 потока / 5 ГиБ / 4 ГиБ GPU**, выполнил 6 зондов `0,1,0,1,0,1`, 4 облёта `0,1,0,1` и 2 `streaming-shots` `0,1`: **12/12 exit 0**. Заявка `6f22bada6fdb`: ожидание **0,511 с**, работа **1058,079 с**, **15:54:08–16:11:46 UTC**, OOM **0**. LA1/5/15 до **2,23 / 5,05 / 5,20**, после **3,59 / 4,06 / 4,36**. Все свои заявки завершились до исходного часового предела; чужие игры не прерывались.
+**Quiet Ryzen series completed.** One `gq quiet` with exclusive viewable window, **4 stream / 5 GB / 4 GiB GPU**, performed 6 probes `0,1,0,1,0,1`, 4 flyby `0,1,0,1` and 2 `streaming-shots` `0,1`: **12/12 exit 0**.  `6f22bada6fdb` application: waiting for **0,511 with**, work **1058,079 with**, **15:54:08–16:11:46 UTC**, OOM **0**. LA1/5/15 before **2,23 / 5,05 / 5,20**, after **3,59 / 4,06 / 4,36**. All applications have been completed before the initial time limit; others' games were not interrupted.
 
-Все 12 запусков используют один профильный Linux/Vulkan-бинарь SHA-256 `7ba5a862a399d0b6f99a4aa834fd3d31d71cce76e5ee4976b2a585c2c8f09ea4`, базу `47ca8259…`, формат `f200…`, закреплённый work-контент, `NEWWORLD`, режим `par`, окно **800×600**. HD-текстуры отключены явным `OPENGOTHIC_TEXTURES=` в обоих режимах. Только `OPENGOTHIC_VOB_STREAMING` меняется между OFF/ON; APP_CADENCE/FRAME_PROFILE включены. Это результаты Ryzen, а не замена требуемой Mac-серии.
+All 12 launches use one Linux/Vulkan SHA-256 `7ba5a862a399d0b6f99a4aa834fd3d31d71cce76e5ee4976b2a585c2c8f09ea4`,  `47ca8259…` base, `f200…` format, work content anchored, `NEWWORLD`, `par` mode, window **800×600**. HD-textures disabled by explicit `OPENGOTHIC_TEXTURES=` in both modes.  `OPENGOTHIC_VOB_STREAMING` is the only thing that changes between OFF/ON; APP_CADENCE/FRAME_PROFILE included. These are Ryzen results, not replacements for the Mac series.
 
-| № | VOB | session_end, с¹ | vobs, мс¹ | malloc in_use / allocated, МиБ | Vulkan reserved, МиБ¹ |
+| № | VOB | session_end, with¹ | vobs, ms¹ | malloc in_use / allocated, MiB | Vulkan reserved, MiB¹ |
 |---|---:|---:|---:|---:|---:|
 | 1 | 0 | 6,97 | 502 | 584,731 / 705,446 | 788 |
 | 2 | 1 | 6,53 | 291 | 590,668 / 718,594 | 1172 |
@@ -1567,26 +1568,26 @@ Load average Mac перед/после каждого финального ст�
 | 5 | 0 | 6,60 | 343 | 584,801 / 705,755 | 1300 |
 | 6 | 1 | 6,42 | 295 | 590,626 / 717,591 | 1044 |
 
-¹ Строки с точностью стандартного CSV `loadprobe_summary.py`; медианы ниже рассчитаны из исходных значений. Память — в точке `stream_warm_5s`, после окончания очереди Far. [CSV шести проб](../.ryzen/mobsi/round2/probe-summary.csv), [разбивка `--vobs --median`](../.ryzen/mobsi/round2/vobs-median.csv).
+¹ Lines with standard accuracy CSV `loadprobe_summary.py`; the medians below are calculated from the initial values. Memory at `stream_warm_5s` after the end of the queue Far. [CSV six-piece](../.ryzen/mobsi/round2/probe-summary.csv), [breakdown `--vobs --median`](../.ryzen/mobsi/round2/vobs-median.csv).
 
-| Медиана трёх повторов | OFF | ON | ON−OFF |
+| Median of three repetitions | OFF | ON | ON−OFF |
 |---|---:|---:|---:|
-| session_end, мс | 6598,1 | 6529,7 | **−68,4** |
-| vobs, мс | 343,2 | 295,1 | **−48,1** |
-| Mobsi, сумма трёх типов каждого запуска, мс | 58,142052 | 51,464862 | **−6,677190** |
-| Контейнеры (159), мс | 14,259202 | 11,700254 | −2,558948 |
-| Двери (190), мс | 8,550313 | 7,526811 | −1,023502 |
-| Прочие mobsi (647), мс | 36,373370 | 32,220814 | −4,152556 |
-| malloc in_use, МиБ | 584,748 | 590,626 | **+5,878** |
-| malloc allocated, МиБ | 705,755 | 717,591 | **+11,836** |
-| Vulkan reserved counter, МиБ | 1043,9 | 1171,8 | **+127,9** |
-| Живые текстуры, МиБ | 113,901405 | 113,901405 | **0** |
+| session_end, ms | 6598,1 | 6529,7 | **−68,4** |
+| vobs, ms | 343,2 | 295,1 | **−48,1** |
+| Mobsi, sum of three types of each launch, MS | 58,142052 | 51,464862 | **−6,677190** |
+| Containers (159), ms | 14,259202 | 11,700254 | −2,558948 |
+| Doors (190), ms | 8,550313 | 7,526811 | −1,023502 |
+| Other mobsi (647), ms | 36,373370 | 32,220814 | −4,152556 |
+| malloc in_use, MiB | 584,748 | 590,626 | **+5,878** |
+| malloc allocated, MiB | 705,755 | 717,591 | **+11,836** |
+| Vulkan reserved counter, MiB | 1043,9 | 1171,8 | **+127,9** |
+| Live textures, MiB | 113,901405 | 113,901405 | **0** |
 
-Медиана суммы mobsi вычислена по сумме трёх типов **в каждом запуске**, а не сложением медиан категорий. Во всех шести пробах **996 mobsi**, NearMissing и его интеграл **0**, в тёплой точке Pending **0**. Время всех трёх категорий и `session_end` на тихом Ryzen снизилось: дополнительной оптимизации загрузки по этим данным не требуется. Общая подстадия всех vob'ов `draw_instance` снизилась **42,923074→10,103447 мс**, `mesh_shape_cook` осталась **62,721276→62,633866 мс**. Глобальный накопительный `vob_create_ms` вырос **39,594694→80,065173 мс**: в ON он включает отложенную публикацию всех типов после загрузки и не является временем конструктора mobsi.
+The median of mobsi is calculated by the sum of the three types of **at each launch**, not by adding the median of the categories. In all six samples, **996 mobsi**, NearMissing and its integral **0**, at the warmest point Pending **0**. Time of all three categories and `session_end` on quiet Ryzen decreased: additional optimization of loading on these data is not required. Total substage of all vob's `draw_instance` decreased **42,923074→10,103447 ms**, `mesh_shape_cook` remained **62,721276→62,633866 ms**. Global cumulative `vob_create_ms` has grown **39,594694→80,065173 ms**: in ON it includes delayed publication of all types after download and is not a builder time mobsi.
 
-**Порог памяти +8 МиБ целиком не принят.** In-use укладывается, allocated вырос на **11,836 МиБ**, тёплый RSS **1127→1160 МиБ**. Vulkan-счётчик считает целые страницы `vkAllocateMemory`, включая host-visible upload/readback, с шагом **128 МиБ** и кэшем свободного блока; это не размер живых draw-payload. OFF уже колеблется **788,0 / 1043,9 / 1299,9 МиБ**, ON — **1171,9 / 1171,8 / 1043,8 МиБ**. Эти числа не доказывают ни утечку, ни выполнение GPU-порога. Живые текстуры одинаковы, retired **0** в обоих режимах; циклы контракта не оставляют экземпляров/спроса. Tempest/Metal и аллокаторы не менялись. Для итогового бюджета нужны тихие Mac/Metal-измерения.
+**The +8 MIB memory threshold is not fully accepted.** In-use  allocated grew on **11,836 MiB**, warm RSS **1127→1160 MiB**. Vulkan-the counter counts entire `vkAllocateMemory` pages, including host-visible upload/readback, with **128 MiB** step and free block cache; it's not the size of the living draw-payload. OFF is already fluctuating **788,0 / 1043,9 / 1299,9 MiB**, ON — **1171,9 / 1171,8 / 1043,8 MiB**. These numbers do not prove either the leakage or the fulfillment of the GPU threshold. Live textures are the same, retired **0** in both modes; contract cycles do not leave copies/demand. Tempest/Metal and allocators didn't change. For the final budget, you need quiet Mac/Metal measurements.
 
-| Облёт | p99 run, мс | p99 fly, мс | NearMissing peak / интеграл |
+| Flying | p99 run, ms | p99 fly, ms | NearMissing peak / integral |
 |---|---:|---:|---:|
 | OFF 1 | 14,436242 | 15,483259 | 0 / 0 |
 | ON 1 | 14,145382 | 14,989897 | 0 / 0 |
@@ -1596,99 +1597,99 @@ Load average Mac перед/после каждого финального ст�
 | ON median | 14,089597 | 14,811113 | 0 / 0 |
 | ON−OFF | **−0,348933** | **−0,413801** | 0 / 0 |
 
-Условие p99 **ON ≤ OFF +1 мс** выполнено на обоих маршрутах. Во всех четырёх файлах **2/2** маршрута приняты, APP_CADENCE complete, overflow **0**, warnings **0**. Всего **8/8** проходов без пропуска Near. [Исходные p99 и счётчики](../.ryzen/mobsi/round2/fly-metrics.log).
+ p99 **ON ≤ OFF +1 ms** is met on both routes. All four **2/2** route files are accepted, APP_CADENCE complete, overflow **0**, warnings **0**. Total **8/8** passes without a pass Near. [ p99 source and counter](../.ryzen/mobsi/round2/fly-metrics.log).
 
-**Кадры для Claude, Ryzen/Vulkan:** оба `streaming-shots` exit **0**, **10/10 PNG**, пять пар **800×600**; изображения Codex не открывал и не оценивал.
+**Footage for Claude, Ryzen/Vulkan:** both `streaming-shots` exit **0**, **10/10 PNG**, five pairs **800×600**;  Codex images are not opened or evaluated.
 
-| Точка | OFF | ON |
+| Point | OFF | ON |
 |---|---|---|
-| Рынок | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-market.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-market.png) |
-| Порт | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-harbour.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-harbour.png) |
-| Лес | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-forest.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-forest.png) |
-| Остров | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-island.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-island.png) |
-| Первый кадр после телепорта | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-market-teleport.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-market-teleport.png) |
+| Market | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-market.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-market.png) |
+| Port port | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-harbour.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-harbour.png) |
+| Forest | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-forest.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-forest.png) |
+| island | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-island.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-island.png) |
+| First post-teleport shot | [PNG](../.ryzen/mobsi/round2/acceptance/shots-0/perf-market-teleport.png) | [PNG](../.ryzen/mobsi/round2/acceptance/shots-1/perf-market-teleport.png) |
 
-Во всех **10** кадрах NearMissing **0**. У первых четырёх точек Pending **0** в обоих режимах. Немедленный телепорт снят в **t=45200 мс**, без `streaming wait`: ON Far Pending **8815**, OFF **0**, NearMissing **0** у обоих. Полные сырые записи хранятся в `/mnt/shared/gothic-ai/sw-vob-mobsi/runs/acceptance-round2`, локальные выбранные артефакты — [acceptance](../.ryzen/mobsi/round2/acceptance/).
+In all **10** frames NearMissing **0**. The first four Pending **0** points have both modes. Immediate teleporter shot in **t=45200 ms**, without `streaming wait`: ON Far Pending **8815**, OFF **0**, NearMissing **0** for both. Full raw records are stored in `/mnt/shared/gothic-ai/sw-vob-mobsi/runs/acceptance-round2`, locally selected artifacts — [acceptance](../.ryzen/mobsi/round2/acceptance/).
 
-Перед этой серией повторно прошли `gothic-worldbase-contract` (**473502** треугольника / **403** куска) и `gothic-mesh-gltf-test` (**8850 assertions**, в том числе прежние static/decal и два mobsi-цикла), exit **0/0**, суммарно **15,743 с**. После серии влит свежий `origin/main` **af04e5006** (конец главы/карта судьбы и диалоги, без изменений ObjVisual/MdlVisual/WorldView/физики). Финальная Mac-сборка на merge **6878b3c0c**: exit **0**, SHA-256 `5a7433746054b3d1b9803fc28dcbc980347464b2e1e90c709a4ee5e0852b84af`. Сравнительные данные выше относятся целиком к Linux-бинарю `7ba5a862…` до этого последнего слияния; игровой код mobsi между снимками не менялся. Нового LIVE-прогона не было.
+Before this series, `gothic-worldbase-contract` (**473502** triangle / **403** piece) and `gothic-mesh-gltf-test` (**8850 assertions**, including the previous static/decal and two mobsi cycles,) exit **0/0**, total **15,743 with**. After the series, fresh `origin/main` **af04e5006** (Chapter End/Fate Map and Dialogues, unchanged ObjVisual/MdlVisual/WorldView/Physics is poured in). Final Mac-Assembly on the merge **6878b3c0c**: exit **0**, SHA-256 `5a7433746054b3d1b9803fc28dcbc980347464b2e1e90c709a4ee5e0852b84af`. The above data relate entirely to Linux-binaryu `7ba5a862…` before the last merger;  mobsi game code has not changed between the images. There was no new LIVE run.
 
-**Итог раунда 2: blocked по условиям Mac.** Механика NPC Outside, полный save/load и возврат Near, контракты, `m5b`, тихие Ryzen 6+4 и кадры выполнены; #700 внесён в строку 5. Mac 6+4 и Mac-кадры не запускались после истечения разрешённых **20 минут** ожидания тихой машины; время типа/session_end и общий бюджет памяти на Mac не подтверждены. Единственный разрешённый LIVE `chests_lobart` подтвердил извлечение одежды, но не её передачу герою (`no_decision`). Повторов сверх разрешённого лимита и изменений боя/диалогов ради этого результата нет.
+**Round result 2: blocked under conditions Mac.**  NPC Outside mechanics, full save/load and Near, contracts `m5b`quiet Ryzen 6+4 and the staff completed; #700 lined 5. Mac 6+4  Mac frames were not started after the **20 minute** silent machine waiting period had expired; /session_end time and total memory budget on Mac not confirmed. The only LIVE `chests_lobart` allowed confirmed the removal of the clothes, but not the transfer of the clothes to the hero (`no_decision`). There are no repetitions beyond the permitted limit and no changes in the fight/dialogues for the sake of this result.
 
-### Шаг 1, пункт 6а — уровни симуляции NPC и стенд суток
+### Step 1paragraph 6a - Simulation levels NPC day-test bench
 
-2026-11-02. Первый из ~6 PR пункта 6. Поведение не меняется: оба уровня исполняет прежний `Npc::tick`. PR даёт то, что нужно каждому следующему: уровень NPC, отдельный от политики 30/60 м, и стенд, который доказывает, что население живёт одинаково в двух режимах за непрерывные игровые сутки.
+2026-11-02. The first ~6 PR item 6. Behavior does not change: both levels perform the previous `Npc::tick`. PR it gives you what you need for each of the following: a NPC level, separate from the 30/60 policy m, and a test bench that proves that the population lives the same in two modes in continuous play day.
 
-**Уровень.** `NpcSimTier {Full, Simplified}` (`common/game/constants.h`) хранится в `Npc` и не сохраняется. Правило — `NpcSimTiers::desired` (`common/world/npcsimtier.*`): герой всегда Full; в `auto` актёры `NavDemos::fullSimulation` и `BodyArena` тоже Full, остальные Full, если `ChunkResidency::desired(кусок NPC, прежнее состояние)` даёт Near. Прежний уровень выбирает радиус выхода 3, как прежнее состояние у vob’а; Near включает и кольцо камеры. Без менеджера (`OPENGOTHIC_STREAMING=0`, RT) `auto` даёт всем Full. `WorldObjects::updateSimTiers` идёт первым в `WorldObjects::tick` (по резидентности прошлого кадра) и один раз после загрузки сохранения, нового мира и смены мира; первое назначение не считается переходом. `NpcProcessPolicy`, её 30/60 м, восприятие и формат сохранений не тронуты.
+**Level.** `NpcSimTier {Full, Simplified}` (`common/game/constants.h`) stored in `Npc` and is not stored.  `NpcSimTiers::desired` (`common/world/npcsimtier.*`) - The hero is always a hero Full;  `auto` actors `NavDemos::fullSimulation` and `BodyArena` are also Full,  Full, if `ChunkResidency::desired(кусок NPC, прежнее состояние)` gives the Near. The previous level selects the output radius of 3, as the previous state of vob; Near includes the camera ring. Without a Manager (`OPENGOTHIC_STREAMING=0`, RT) `auto` gives everyone Full. `WorldObjects::updateSimTiers` it is the first in `WorldObjects::tick` (by the residence of the previous frame) and once after downloading save, new world and changing the world; the first appointment is not considered a transition. `NpcProcessPolicy`,  30/60 m, perception and format of the saves are not affected.
 
-**Счётчики.** `NpcSimTiers::Stats`: NPC по уровням, переходы в Full/Simplified, время `Npc::tick` по уровням за последний тик и накопленное. Время меряется одним чтением часов на серию соседних NPC одного уровня в массиве, а не на каждого NPC. Зонд пишет отдельную запись `[loadprobe-npc-tier]` (`loadprobe_summary.py`: `npc_*_{end,warm,warm_5s}`); `streaming.csv` — пять столбцов `npc_*`; frame profile — зоны `npc_full_tick`/`npc_simplified_tick` внутри `world_logic` и количества `npc_full`/`npc_simplified`/`npc_tier_transitions`; `toggle chunks` — две строки.
+**Counters.** `NpcSimTiers::Stats`: NPC by levels, transitions to Full/Simplified, `Npc::tick` time by levels over the last tick and accumulated. Time is measured by one reading of a clock per series of neighbouring clocks NPC one level in the array, not each NPC. The probe is writing a separate recording `[loadprobe-npc-tier]` (`loadprobe_summary.py`: `npc_*_{end,warm,warm_5s}`); `streaming.csv` — five-column `npc_*`; frame profile —  `npc_full_tick`/`npc_simplified_tick` within `world_logic` and the quantity `npc_full`/`npc_simplified`/`npc_tier_transitions`; `toggle chunks` — two-line.
 
-**Стенд суток.** Команда бенча `npcday <минуты> [период] [shared]` (`common/npcdayjournal.*`) пишет журнал всех NPC (распорядок, ZS, место, ближайшая точка, голова очереди, тело, HP, хеш инвентаря, mobsi, уровень) и события ZS/распорядка/смертей; [`npc-day-parity.bench`](../scripts/bench/npc-day-parity.bench) — сутки со свежего `NEWWORLD` (день 0, 08:00), без `set time` и без ускорения времени, герой бессмертный стоит в долине у башни Ксардаса. [`scripts/npc_day_parity.py`](../scripts/npc_day_parity.py) сравнивает два прогона ([файлы и метрики](../scripts/bench/README.md#npc-day-parity)).
+**Stand of the day.** The `npcday <минуты> [период] [shared]` (`common/npcdayjournal.*`) team writes a journal of all NPC (routine, ZS, location, nearest point, etc. queue head, body, HP, inventory hash, mobsi, level) and ZS/routine/death events; [`npc-day-parity.bench`](../scripts/bench/npc-day-parity.bench) — day from fresh `NEWWORLD` (0, 08:00 day), without `set time` and without acceleration of time, the immortal hero test benchs in the valley at the Xardas Tower. [`scripts/npc_day_parity.py`](../scripts/npc_day_parity.py) double-run ([file-metrics](../scripts/bench/README.md#npc-day-parity)).
 
-**Что случайно и как закреплено.**
-- Скрипты (`Hlp_Random`) и бой (`DamageCalculator`, выбор приёмов `FightAlgo`) берут `GameScript::rand`: один общий `mt19937` в порядке тиков. `npcday` даёт каждому NPC свой поток (`isolateRandom`, зерно из `seed`, поток из ключа NPC), чтобы лишний бросок одного NPC в будущем упрощённом исполнителе не сдвигал кости всех следующих. Игра вне стенда остаётся на общем потоке.
-- `std::rand()` (варианты звуков, жесты диалога, вариант парирования G2, паузы звуков мира, `GlobalEffects`) не пересеивается: процесс стартует с одного состояния, потребление одинаково при одинаковых герое и камере.
-- Шаг стенда фиксирован (30 кадров/с игрового времени), поэтому скорость машины на результат не влияет. Физика Jolt, параллельная анимация и фоновые загрузки в журнале расхождений не дали.
-- Симуляция не должна зависеть от адресов в памяти: ASLR даёт каждому процессу свои. Нарушение этого правила в LOD анимации сломало повторяемость суток ([разбор 2026-11-07](#почему-сутки-перестали-повторяться-фаза-lod-анимации-2026-11-07)).
+**What is random and how fixed.**
+- Scripts (`Hlp_Random`) and combat (`DamageCalculator`, choice of `FightAlgo` techniques) take `GameScript::rand`: one common `mt19937` in order of tics. `npcday` gives each NPC its own flow (`isolateRandom`, grain from `seed`, stream from the NPC key) so that an extra throw of one NPC in a future simplified performer does not shift the bones of all the following. The game off the test bench remains on the overall flow.
+- `std::rand()` (variations of sounds, gestures of dialogue, variant of parrying G2, pauses of sounds of the world, `GlobalEffects`) do not overlap: the process starts from one state, consumption is the same with the same hero and camera.
+- The step of the test bench is fixed (30 frames / from game time), so the speed of the machine does not affect the result. Physics Jolt, parallel animation and background downloads in the journal did not give discrepancies.
+- Simulation should not depend on memory addresses: ASLR gives each process its own memory. Violation of this rule in LOD animation broke the repeatability of the day ([analysis 2026-11-07](#why-the-day-stopped-repeating-the-lod-animation-phase-2026-11-07)).
 
-**Базовая линия на Ryzen**, один бинарь, `seed 73106`, потоки NPC отдельные. full-1 остановлен на 970-й игровой минуте: личная игра пользователя (`ryzen-play`, `--interactive`) по правилам `gq` закрыла окно бенча. Кроме того, full-1 простоял около 10 минут в свопе из-за соседних заявок и шёл параллельно с проверками движка; на журнал это не повлияло.
+**Baseline on Ryzen**, one binar, `seed 73106`, NPC streams separate. full-1  970 game minute: personal game (`ryzen-play`, `--interactive`) by `gq` rules closed the bench window.  full-1 also stood around 10 minutes in a swap due to neighboring applications and ran parallel to engine checks; the magazine didn't get affected.
 
-| Сравнение | NPC-выборок | Тот же ZS / TA / HP / инвентарь | Позиция p50 / p95 / max, м | ZS-старты, совпало | Смерти | Журналы |
+| Comparison | NPC-sample | Same ZS / TA / HP /Inventory | Position p50 / p95 / max, m | ZS-starts, matching | Death | Magazines |
 |---|---:|---|---|---|---|---|
-| full-1 vs full-2, до 970 мин | 205 140 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 20 126, 100 %, сдвиг 0 | 6 / 6 | побайтно равны |
-| full-2 vs full-3, сутки | 304 028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 28 944, 100 %, сдвиг 0 | 6 / 6 | побайтно равны |
-| full-2 vs simplified-1, сутки | 304 028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 28 944, 100 %, сдвиг 0 | 6 / 6 | побайтно равны, кроме столбца `tier` |
+| full-1 vs full-2, up to 970 min | 205 140 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 20 126, 100 %, shift 0 | 6 / 6 | casually |
+| full-2 vs full-3, day-night | 304 028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 28 944, 100 %, shift 0 | 6 / 6 | casually |
+| full-2 vs simplified-1, day-night | 304 028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 28 944, 100 %, shift 0 | 6 / 6 | equal, except for the column `tier` |
 
-Естественное расхождение стенда — **ноль**: при одном исполнителе сутки повторяются побайтно, включая время в состоянии, головы очередей и хеши инвентаря. Поэтому [`npc-day-parity.tolerances.json`](../scripts/bench/npc-day-parity.tolerances.json) требует полного совпадения. Сначала идут проверки полноты: оба прогона завершены (`end_reason` = `done`), дошли до запрошенных минут и кончились в одно время, нет выборок только одного прогона и NPC, который есть в конце одного прогона и пропал в другом (такой NPC считается и в проверках жизни и инвентаря в конце). Метрики по общим выборкам усечённого прогона не видят. С этими проверками пары full-2/full-3 и full-2/simplified-1 проходят (exit 0), а full-1/full-2 проваливается, как и должна: full-1 не завершён, кончился на 970-й минуте, 98 888 выборок есть только в full-2, у 17 NPC инвентарь в конце разный (970-я и 1440-я минуты). Любое расхождение даёт проверяемая правка; PR, который меняет исполнитель, объявляет свой допуск на путь и время поверх этого (`--max-pos-p95` и другие ключи). Отчёты сравнения и сырые прогоны — `/mnt/shared/gothic-ai/sw-npc-tier/` (`runs/day-*`, `reports/*.md`).
+Natural discrepancy of the test bench - **zero**: with one performer, the day is repeated by byte, including the time in the state, the heads of queues and the hashes of inventory.  [`npc-day-parity.tolerances.json`](../scripts/bench/npc-day-parity.tolerances.json) requires a complete match. First, completeness checks are performed: both runs are completed (`end_reason` = `done`), reached the requested minutes and ended at the same time there are no samples of only one run and NPC, which is at the end of one run and disappeared in another (such NPC is considered in the checks of life and inventory at the end of the run). Metrics on the general samples of truncated run do not see. With these checks, the full-2/full-3 and full-2/simplified-1 pairs pass (exit 0),  full-1/full-2 fails, as it should: full-1 is not complete finished at 970 minute, 98 888 samples are only available in full-2,  17 NPC has different inventory at the end (970 and 1440 minutes). Any discrepancy gives a verifiable edit; PR, the person who changes the performer declares his or her admission to the path and time on top of it (`--max-pos-p95` and other keys). Comparison reports and raw runs — `/mnt/shared/gothic-ai/sw-npc-tier/` (`runs/day-*`, `reports/*.md`).
 
-**Цена тиков NPC** (база для следующих PR; 1053 NPC, кадр стенда 12–15 мс). full-2: `Npc::tick` всех NPC в среднем **2,65 мс** на тик мира (p50 2,44, p95 3,86, max 4,28). simplified-1 с тем же исполнителем: Simplified **2,28 мс** (p50 2,23, p95 2,99), герой в Full **0,08 мс**; сумма 2,36 мс — в шуме соседних заявок. Короткий зонд в `auto` (60 мин, `OPENGOTHIC_LOADPROBE=1`): на `session_end` до первого тика 151 Full / 902 Simplified, после `goto` героя в долину и `streaming wait` — 274 / 779 (125 переходов в Full); за час 3 перехода в Full и 2 в Simplified, в конце 275 / 778. Full **0,78 мс** на тик (~2,8 мкс на NPC: рядом с героем `AiNormal` и восприятие), Simplified **1,45 мс** (~1,9 мкс на NPC). Этот зонд стартует на 2 минуты позже из-за `streaming wait`, поэтому с сутками не сравнивается.
+**The price of tics NPC** (base next PR; 1053 NPC, stand-up 12–15 ms). full-2: `Npc::tick`  NPC averages **2,65 ms** per tick world (p50 2,44, p95 3,86, max 4,28). simplified-1 with the same performer Simplified **2,28 ms** (p50 2,23, p95 2,99), hero in Full **0,08 ms**;  2,36 ms - in the noise of neighboring applications. Short probe in `auto` (60 min, `OPENGOTHIC_LOADPROBE=1`): on `session_end` to the first tick 151 Full / 902 Simplified,  `goto` Hero to Valley and `streaming wait` — 274 / 779 (125 transitions to Valley Full); hourly 3 transition Full and 2 in Simplifiedat the end 275 / 778. Full **0,78 ms** per tick (~2,8 μx on NPC: next to the hero `AiNormal` and perception), Simplified **1,45 ms** (~1,9 μs per NPC). This probe starts at 2 minutes later because of `streaming wait`, so it is not comparable to a day.
 
-**Ограничения стенда.**
-- Герой стоит в долине: крысы и кровавые мухи нападают на бессмертного героя весь день, рядом гибнут 6 монстров. Для сравнения только дальней жизни есть `--min-hero-distance 60`.
-- Близнецы — монстры, появившиеся в одной точке, — получают номер по порядку стартового массива: при расхождении они могут поменяться ролями.
-- Состояние, которое начинается и кончается за один тик мира, опрос событий не видит.
-- Свои потоки случайных чисел журнал снимает при завершении и остановке. С `bodyarena` в одном сценарии `npcday` не запускается: арена сама изолирует актёров и при сбросе очищает все потоки.
-- Сутки в окне — 37–45 минут эксклюзивного окна Ryzen и ~55 МБ журнала; личная игра пользователя закрывает окно бенча.
-- 2026-11-02: стенд идёт без окна ([замер](../reports/compute/2026-11-02-headless-bench/README.md)). `gothic-body-runner --game-parity` в lockstep, заявка `batch` без окна и видеокарты, ~2 ядра, 440 МБ, сутки ~30 минут. Флаг даёт раннеру то, чем окно меняет симуляцию: мост ИИ, радиус эффектов 40 м от камеры, выключенные трассы тел. Сутки окна и раннера одной сборки прошли `npc_day_parity.py` с этими допусками (код 0). Отличаются только `queue`/`head` Лестера: в окне его разговор с героем забирает меню диалога. С базовой линией выше прогоны этой сборки не сравниваются: у неё другая база и кэши мебели и разрушений. Сверка уровней идёт парами прогонов без окна; окно нужно, только когда меняется то, что окно делает иначе.
+**Limitations of the test bench.**
+- The hero stands in the valley: rats and blood flies attack the immortal hero all day, 6 monsters die nearby. For comparison, only the distant life is `--min-hero-distance 60`.
+- Twins - monsters that appeared at one point - receive a number in order of the launch array: when they diverge, they can swap roles.
+- A state that begins and ends in one tick of the world, the survey of events does not see.
+- The journal removes its streams of random numbers at completion and stop. With `bodyarena` in one scenario, `npcday` does not start: the arena itself isolates the actors and when reset clears all streams.
+- Days in the window – 37–45 minutes of exclusive Ryzen and ~55 MB magazine window; user's personal game closes the bench window.
+- 2026-11-02: booth goes without a window ([measurement](../reports/compute/2026-11-02-headless-bench/README.md)). `gothic-body-runner --game-parity`  lockstep, `batch` application without window and graphics card, ~2 core, 440 MB, day ~30 minutes. The flag gives the runner what the window changes the simulation: the AI bridge, the radius of 40 m effects from the camera, the body tracks turned off. Days of window and runner of the same build passed `npc_day_parity.py` with these tolerances (code 0). Only Leicester’s `queue`/`head` differ: in the window, his conversation with the hero takes away the dialogue menu. With the baseline above the run of this assembly is not compared: it has a different base and cache of furniture and destruction. Levels are matched in pairs of runs without a window; A window is only needed when the window changes what the window does differently.
 
-Проверки: сборка `Gothic2Notr` на Mac; на Ryzen `gothic-worldbase-contract` (в том числе новые проверки уровней), `gothic-mesh-gltf-test` (8850 assertions), `gothic-body-watch-test` (28 случаев, 469 assertions); e2e `check_walk` (3/3) и `load_rewind` (4/4); `scripts/check.py run` — 104 + 11 тестов.
+Check: assembly of `Gothic2Notr` on Mac;  Ryzen `gothic-worldbase-contract` (including new level checks) `gothic-mesh-gltf-test` (8850 assertions), `gothic-body-watch-test` (28 cases, 469 assertions); e2e `check_walk` (3/3) and `load_rewind` (4/4); `scripts/check.py run` — 104 + 11 test.
 
-### Шаг 1, пункт 6б — логическое состояние тела и часы действия
+### Step 1paragraph 6b - logical state of the body and hours of action
 
-2026-11-02. Второй PR пункта 6. `NpcLogicalState` (`common/world/npclogicalstate.*`) принадлежит NPC и пока работает в тени прежнего исполнителя: игровые читатели остаются на `Pose`/`MdlVisual`. Позиция и поворот не копируются. Состояние хранит итоговый body state, состояния всех слоёв для точных `hasState`/`hasStateFlag`, маску mobsi, оружие, последовательность и часы действия. Начало, скорость, комбинация и класс loop/transition позволяют вычислять прогресс и ожидаемый конец по `Animation::Sequence`, без чтения текущего времени живой `Pose` для предсказания конца.
+2026-11-02. Second PR of the point 6. `NpcLogicalState` (`common/world/npclogicalstate.*`)  NPC belongs to the player and is still working in the shadow of the former artist: game readers remain on the Internet `Pose`/`MdlVisual`. Position and turn are not copied. The state stores the final body state, states of all layers for accurate `hasState`/`hasStateFlag`, mobsi mask, weapon, sequence and clock. Start, speed, combination and loop/transition class allow you to calculate progress and expected end in `Animation::Sequence` without reading the current time of live `Pose` to predict the end.
 
-Между входами `advance(now)` не читает `Npc` или `Pose`: сам завершает слой и запускает `Sequence::nextPtr`, вычисляет состояние тела из предсказанных слоёв и меняет оружие по времени `SET_FIGHT_MODE`. Начало/скорость копируются только при загрузке и в явной записи изменения исполнителя, не при каждом тике. Выбор следующей анимации через overlay/item destination/rotation, маска mobsi, падение и скриптовые состояния — внешние входы следующих этапов. Их повторные привязки имеют собственные счётчики; body/weapon, затронутый явным входом этого тика, исключён из скалярного сравнения. Неизвестный natural-next отдельно сравнивается и учитывается как re-anchor, без утверждения о совпадении жизненного цикла слоя.
+Between the inputs, `advance(now)` does not read `Npc` or `Pose`: it completes the layer and launches `Sequence::nextPtr`, calculates the state of the body from the predicted layers and changes the weapon over time `SET_FIGHT_MODE`. Beginning/speed is copied only when downloaded and in an explicit record of change of the performer, not at every tick. Selecting the next animation via overlay/item destination/rotation, mobsi mask, drop and script states – external inputs of the next steps. Their re-bounds have their own counters; body/weapon, affected by the apparent input of this tick, excluded from the scalar comparison. Unknown natural-next is separately compared and counted as re-anchor, without claiming a life cycle overlap of the layer.
 
-Полное расписание item insert/remove, `DEF_*`, окон, morph, шагов, звука и PFX строится только с `OPENGOTHIC_NPC_LOGIC_AUDIT=1`. В режиме по умолчанию `0` остаются часы слоёв и минимальные события оружия, необходимые самому прогнозу. В 6d нет читателей полного расписания; когда они появятся, его можно строить по запросу. Это запись, не исполнение: предметы, урон, эффекты и настоящее оружие меняет прежний исполнитель. Наблюдатель фактических событий охватывает tags, ground и morph; звук/PFX и окна не объявляются проверенными по моменту исполнения.
+The full item insert/remove, `DEF_*`, windows, morph, steps, sound and PFX schedule is built with only the following `OPENGOTHIC_NPC_LOGIC_AUDIT=1`. In default mode `0` remain hours of layers and the minimum events of the weapon, necessary for the forecast itself.  6d does not have full-time readers; when they are available, they can be built on request. It's a record, not a performance: objects, damage, effects and real weapons are changed by the former performer. The observer of actual events covers tags, ground and morph; /PFX sound and windows are not declared checked at the time of execution.
 
-Один раз после animation workers, на главном потоке: сначала продвигается прежний прогноз, затем сравнивается с телом, затем применяются накопленные входы этого тика. Поля, изменённые явным входом, считаются re-anchor и исключаются из скалярного сравнения. `body_samples`/`weapon_samples` показывают число выполненных сравнений. Native layer removals и weapon events являются наблюдениями, а не источником правильного прогноза; непредсказанный next отмечается отдельно перед повторной привязкой.
+Once after animation workers, on the main stream: first advances the previous forecast, then compares with the body, then applies the accumulated inputs of this tick. Fields modified by the explicit input are considered re-anchor and excluded from scalar comparison. `body_samples`/`weapon_samples` the number of comparisons made. Native layer removals  weapon events is an observation, not a source of correct prediction; unpredicted next is marked separately before re-binding.
 
-`OPENGOTHIC_NPC_LOGIC_AUDIT=0` по умолчанию выключает сравнения и гистограммы. `npc-day.json` содержит `by_action`/`by_animation`: `end_error_ms` — ошибка относительно настоящего ухода слоя из Pose, `wait_error_ms` — отдельно относительно прохождения нативного AI-барьера. Предсказанный срок обоих сравнений берётся из собственного слоя, его начала, скорости и Sequence; `aniWaitTime` не используется для вычисления начала или конца. При неоднозначном слое сохраняется unknown. Для повторного PlayAni существующего loop вход допуска начинает один новый период Sequence; у самого loop нет естественного ухода.
+`OPENGOTHIC_NPC_LOGIC_AUDIT=0` by default, turns off comparisons and histograms. `npc-day.json` contains `by_action`/`by_animation`: `end_error_ms`, an error regarding the actual departure of the layer from Pose, `wait_error_ms` – separately relative to the passage of the native AI barrier. The predicted time of both comparisons is taken from its own layer, its beginning, speed and speed Sequence; `aniWaitTime` it is not used to calculate the beginning or end. The ambiguous layer is maintained unknown. For a repeat PlayAni of an existing loop, the admission entry begins one new period Sequence;  loop itself has no natural care.
 
-Распределения ошибок сохраняются в миллисекундах; события считаются mismatch только при `|error| > dt` текущего тика мира. Ранние/поздние концы и ожидания разделены. `reanchored_inputs` различает явный старт/удаление слоя, скорость, hit-stop, combo, оружие, маску mobsi, падение, script state и решения next, требующие исполнителя. Счётчики доступны в load probe и frame profile. `deferred_admissions` считает попытки допуска пути/физики (6c), поворота (6c) и dialogue output (6d), включая повторные обращения очереди.
+Error distributions are stored in milliseconds; events are considered mismatch only at `|error| > dt` of the current world tick. Early/Late Ends and Expectations Separated. `reanchored_inputs` distinguishes explicit start/removal layer, speed, hit-stop, combo, weapons  mobsi mask, drop, script state and next solutions requiring performer. The counters are available in load probe and frame profile. `deferred_admissions` counts path/physics (6c), rotation (6c) and dialogue output (6d) attempts, including repeated queue calls.
 
-**Сохранения: каноническое восстановление, решение для 6б.** После загрузки эталон — реально восстановленное тело: слои `Pose`, оставшаяся очередь, сроки ожидания и ZS. Проверка в [`body_watch_test.cpp`](../OpenGothic/tests/body_watch_test.cpp) (`gothic-body-watch-test`) сохраняет посреди `PlayAni`, вставания и доставания оружия и сравнивает логическое состояние с этим эталоном. Формат прежний, существующие сохранения читаются тем же кодом. Равенство прежней истории действий до сохранения не обещается:
+**Conservation: Canonical Recovery, a solution for 6b.** After loading, the standard is a really restored body: the `Pose` layers, the remaining queue, waiting times and the rest of the body ZS.  [`body_watch_test.cpp`](../OpenGothic/tests/body_watch_test.cpp) (`gothic-body-watch-test`) checks in the middle of `PlayAni`, getting up and getting a weapon and compares the logical state with this reference. Format of the same format, existing saves are read by the same code. Equality of previous history of action before preservation is not promised:
 
-- [`nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp) снимает команду с очереди до исполнения. Успешные [`AI_PlayAnim`/`AI_PlayAnimBs`](../OpenGothic/common/world/objects/npc.cpp#L6138) могут оставить одинаковые слои и сроки; [`AI_StandUp`/`AI_StandUpQuick`](../OpenGothic/common/world/objects/npc.cpp#L6176) также не сохраняют происхождение вставания. [`saveAiState`](../OpenGothic/common/world/objects/npc_save.cpp) пишет сроки, ZS и оставшиеся очереди, но не уже снятую команду.
-- [`Pose::save`](../OpenGothic/common/graphics/mesh/pose.cpp#L191) сохраняет имя последовательности, body state и начало. В строках 195–204 начало при изменённой скорости пересчитывается, чтобы сохранить текущий кадр; временная скорость, hit-stop и исходное начало не записываются. Загрузка возвращает собственную скорость анимации и каноническое начало.
-- Поэтому 6б восстанавливает узнаваемый вид действия из сохранившихся слоёв и ожиданий. **Пункт 6f открыт:** для NPC без тела нужна собственная сохраняемая запись логического действия, его происхождения, часов и уже исполненных событий; существующий формат такую историю не содержит.
+- [`nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp) remove the team from the line before execution. Successful [`AI_PlayAnim`/`AI_PlayAnimBs`](../OpenGothic/common/world/objects/npc.cpp#L6138) they may leave the same time frame and time frame; [`AI_StandUp`/`AI_StandUpQuick`](../OpenGothic/common/world/objects/npc.cpp#L6176) they also do not retain the origin of the rise. [`saveAiState`](../OpenGothic/common/world/objects/npc_save.cpp) writes deadlines, ZS and remaining queues, but not already removed team.
+- [`Pose::save`](../OpenGothic/common/graphics/mesh/pose.cpp#L191) the sequence name, body state and the beginning. In 195–204 lines, the beginning at the changed speed is recalculated to save the current frame; time velocity, hit-stop and initial beginning are not recorded. Downloading returns its own animation speed and canonical beginning.
+- Therefore 6b Restores a recognizable kind of action from the surviving layers and expectations. **Point 6f is open:** for a NPC without a body, you need your own stored record of the logical action, its origin, clock, and events already performed; the existing format does not contain such a history.
 
-**Перепись читателей.** Ниже ссылки перепроверены по текущему коду этой ветки. «Покрыто» означает, что данные уже представлены в `NpcLogicalState`; игровой вызов пока продолжает читать тело. Наличие таймера не означает, что в этом PR появился исполнитель без тела.
+**Reader's census.** Below the links are rechecked for the current code of this branch. "Covered" means that the data is already presented in the `NpcLogicalState`; the game is still reading the body. Having a timer doesn't mean that a bodyless performer has appeared in this PR.
 
-| Группа | Читатели и реальные источники | Что есть в 6б; что остаётся |
+| Group | Readers and Real Sources | What's in 6b; what remains |
 |---|---|---|
-| Общая граница состояния | [`Npc::bodyState`, `bodyStateMasked`, `hasState`, `hasStateFlag`](../OpenGothic/common/world/objects/npc.cpp#L7039); [`Pose::bodyState`, `hasState`, `hasStateFlag`](../OpenGothic/common/graphics/mesh/pose.cpp#L274); [`Npc::weaponState`](../OpenGothic/common/world/objects/npc_weapons.cpp); [`Npc::animProgress`](../OpenGothic/common/world/objects/npc_ranged.cpp#L329) | Покрыты состояния всех слоёв, их flags/modifiers, оружие, прогресс по имени. `bodyState`: dead/unconscious/falling имеют приоритет; иначе маска mobsi заменяет агрегат слоёв; `hasState` и `hasStateFlag` проверяют отдельно каждый слой и mobsi, поэтому одного агрегата битов недостаточно. |
-| 6c: движение и повороты | [`MoveAlgo`](../OpenGothic/common/game/movealgo.cpp#L199): body/оружие, `Pose::isStanding/hasState`, `Npc::isFlyAnim/isJumpAnim/isAttackAnim`; [`Npc::isStanding/isJumpAnim/isFlyAnim/isFallingDeep`](../OpenGothic/common/world/objects/npc_visual.cpp), `animMoveSpeed`, `prepareTurn`; [`NpcKeys`](../OpenGothic/common/game/npckeys.cpp#L58): состояние, скорость поворота, standing/attack; [`AnimationSolver`](../OpenGothic/common/graphics/mesh/animationsolver.cpp#L118): `isInAnim`, body state, standing, hasAnim | Body/weapon/идентичность и часы слоёв покрыты. Графовый путь, угол и срок поворота, root motion, прыжок, вода, падение и коллизии требуют 6c. `Pose::translateY`/кости не заменены. |
-| 6d: очередь и ожидания | [`Npc::tick`](../OpenGothic/common/world/objects/npc.cpp#L5828): hasAnim и сроки ожидания; [`nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp): `PlayAnim*`, remove/draw weapon, stand-up, `UseItemToState`, mobsi и output; [`MdlVisual::isStanding/hasAnim`](../OpenGothic/common/graphics/mdlvisual.cpp#L1640), [`Interactive::setMobState`](../OpenGothic/common/world/objects/interactive.cpp#L497) | Последовательности, предсказанные сроки и события записаны. Отложены исполнение событий, предметы и слоты, mobsi, доступность схемы анимации в solver, подтверждение переходов и длительность настоящего dialogue output. |
-| 6d: externals Daedalus | [`npc_getbodystate`](../OpenGothic/common/game/gamescript_npc.cpp#L213), [`npc_isinfightmode`](../OpenGothic/common/game/gamescript_npc.cpp#L426), [`npc_hasreadiedweapon/meleeweapon/rangedweapon`](../OpenGothic/common/game/gamescript_npc.cpp#L602), [`npc_hasbodyflag`](../OpenGothic/common/game/gamescript_npc.cpp#L723) | Все шесть мест читают представленные body/weapon/flags через `Npc`; ни один external не переведён на логическое состояние. |
-| 6d: мост и действия | [`npcview::weapon/body`](../OpenGothic/ai_bridge/npcview.cpp#L75), [`npccontroller`](../OpenGothic/ai_bridge/npccontroller.cpp#L682): оружие, ожидание `animProgress`, body в диагностике, [`hasAnim` перед play_ani](../OpenGothic/ai_bridge/npccontroller.cpp#L424); [`stucklogger`](../OpenGothic/ai_bridge/stucklogger.cpp#L116): item-interaction | Наблюдаемые scalar-данные покрыты; жизненный цикл контроллеров, исполнение анимаций и dialogue output остаются 6d/6f. Поведение и протокол моста прежние. |
-| 6e: бой | [`FightAlgo`](../OpenGothic/common/game/fightalgo.cpp#L48), включая `isPrehit`; [`ArcherAi`](../OpenGothic/common/game/archerai.cpp#L222), [длительность reload `animTime`](../OpenGothic/common/game/archerai.cpp#L195) из `Sequence::totalTime` через solver (не прогресс Pose); [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp#L37): standing/attack, длительности и окна; [`bodyObservationState`](../OpenGothic/common/world/objects/npc_observation.cpp); [`BodyController`](../OpenGothic/common/game/bodycontroller.cpp#L220), [`BodyObservations`](../OpenGothic/common/game/bodyobservations.cpp#L463), [`BodyTrajectory`](../OpenGothic/common/game/bodytrajectory.cpp#L214) | Body/weapon/последовательности, предсказанные события и окна записаны. Комбо/прерывания, динамическая скорость/hit-stop, точное попадание/блок/урон, P30 и физические реакции требуют 6e; время анимации не заменяет решение боя. |
-| 6e: восприятие и свидетели | [`Attention`](../OpenGothic/common/world/objects/attention.cpp#L40): armed/sneak/lie/run; [`WorldObjects::isTargetedBy`](../OpenGothic/common/world/worldobjects.cpp#L841); [`Npc::isLie`](../OpenGothic/common/world/objects/npc.cpp#L8738) → perception/witness; оружие в physics-noise; [`canSeeNpc/canSeeNpcOverEdge`](../OpenGothic/common/world/objects/npc_perception.cpp) | Скаляры body/weapon покрыты. Голова, кости, лучи видимости/доступности выстрела, комнаты, дистанционное восприятие и бой остаются 6e. Dead/unconscious сами берутся из скриптового ZS, не из Pose. |
-| 6e: наблюдатели моста | [`npcfind`](../OpenGothic/ai_bridge/npcfind.h#L79), [`npcobserver`](../OpenGothic/ai_bridge/npcobserver.cpp#L158): weapon/lie, [`isLie` цели боя](../OpenGothic/ai_bridge/npcobserver.cpp#L1059); [`aibridge_debug`](../OpenGothic/ai_bridge/aibridge_debug.cpp#L667), [`beasts`](../OpenGothic/ai_bridge/beasts.cpp#L46), [`necromancy`](../OpenGothic/ai_bridge/necromancy.cpp#L212) | Body/weapon/lie представлены; наблюдение событий, проверки доступности NPC и контроллеры не меняются. |
-| Телесное представление | [`MdlVisual`](../OpenGothic/common/graphics/mdlvisual.cpp#L964): body/weapon, reload progress, hasAnim/standing, combo, жесты `isInAnim`; [`FootIk`](../OpenGothic/common/graphics/mesh/footik.cpp#L297) | Состояния и времена представлены; IK, кости, геометрия, ammo-view, жесты и эффекты тела не исполняются логическим состоянием. Их отсутствие/возврат — 6f; предметные последствия — 6d. |
+| General state boundary | [`Npc::bodyState`, `bodyStateMasked`, `hasState`, `hasStateFlag`](../OpenGothic/common/world/objects/npc.cpp#L7039); [`Pose::bodyState`, `hasState`, `hasStateFlag`](../OpenGothic/common/graphics/mesh/pose.cpp#L274); [`Npc::weaponState`](../OpenGothic/common/world/objects/npc_weapons.cpp); [`Npc::animProgress`](../OpenGothic/common/world/objects/npc_ranged.cpp#L329) | The states of all layers are covered, their flags/modifiers, weapons, progress by name. `bodyState`: dead/unconscious/falling priority;  mobsi mask replaces the layers; `hasState` and `hasStateFlag` check each layer separately and mobsiSo one bits are not enough. |
+| 6c: turn-and-turn | [`MoveAlgo`](../OpenGothic/common/game/movealgo.cpp#L199): body/weapon, `Pose::isStanding/hasState`, `Npc::isFlyAnim/isJumpAnim/isAttackAnim`; [`Npc::isStanding/isJumpAnim/isFlyAnim/isFallingDeep`](../OpenGothic/common/world/objects/npc_visual.cpp), `animMoveSpeed`, `prepareTurn`; [`NpcKeys`](../OpenGothic/common/game/npckeys.cpp#L58): condition, standing/attack; [`AnimationSolver`](../OpenGothic/common/graphics/mesh/animationsolver.cpp#L118): `isInAnim`, body state, standing, hasAnim | Body/weapon/identity and clock layers covered. Graph path, angle and turn time, root motion, jump, water, fall and collisions require 6c. `Pose::translateY`/bones not replaced. |
+| 6d: queue | [`Npc::tick`](../OpenGothic/common/world/objects/npc.cpp#L5828): hasAnim and waiting times; [`nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp): `PlayAnim*`, remove/draw weapon, stand-up, `UseItemToState`, mobsi and output; [`MdlVisual::isStanding/hasAnim`](../OpenGothic/common/graphics/mdlvisual.cpp#L1640), [`Interactive::setMobState`](../OpenGothic/common/world/objects/interactive.cpp#L497) | Sequences, predicted dates and events recorded. Event execution, items and slots, mobsi, availability of animation scheme in solver, confirmation of transitions and duration of the present are postponed dialogue output. |
+| 6d: externals Daedalus | [`npc_getbodystate`](../OpenGothic/common/game/gamescript_npc.cpp#L213), [`npc_isinfightmode`](../OpenGothic/common/game/gamescript_npc.cpp#L426), [`npc_hasreadiedweapon/meleeweapon/rangedweapon`](../OpenGothic/common/game/gamescript_npc.cpp#L602), [`npc_hasbodyflag`](../OpenGothic/common/game/gamescript_npc.cpp#L723) | All six places are read by body/weapon/flags through the `Npc`; no external is translated into a logical state. |
+| 6d: bridge | [`npcview::weapon/body`](../OpenGothic/ai_bridge/npcview.cpp#L75), [`npccontroller`](../OpenGothic/ai_bridge/npccontroller.cpp#L682): weapons, waiting for `animProgress`, body in diagnosis, [`hasAnim` beforehand play_ani](../OpenGothic/ai_bridge/npccontroller.cpp#L424); [`stucklogger`](../OpenGothic/ai_bridge/stucklogger.cpp#L116): item-interaction | Observable scalar data covered; controller lifecycle, animation performance and dialogue output remain 6d/6f. The conduct and protocol of the bridge. |
+| 6e: fight | [`FightAlgo`](../OpenGothic/common/game/fightalgo.cpp#L48), including `isPrehit`; [`ArcherAi`](../OpenGothic/common/game/archerai.cpp#L222), [duration reload `animTime`](../OpenGothic/common/game/archerai.cpp#L195) from `Sequence::totalTime` to solver (not progressing Pose); [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp#L37): standing/attack, duration and windows; [`bodyObservationState`](../OpenGothic/common/world/objects/npc_observation.cpp); [`BodyController`](../OpenGothic/common/game/bodycontroller.cpp#L220), [`BodyObservations`](../OpenGothic/common/game/bodyobservations.cpp#L463), [`BodyTrajectory`](../OpenGothic/common/game/bodytrajectory.cpp#L214) | Body/weapon/sequences, predicted events and windows recorded. Combo/interruptions, dynamic /hit-stop speed, precision hit/block/damage, P30 and physical reactions require 6e; animation time does not replace the decision of the battle. |
+| 6e: perceptions and witnesses | [`Attention`](../OpenGothic/common/world/objects/attention.cpp#L40): armed/sneak/lie/run; [`WorldObjects::isTargetedBy`](../OpenGothic/common/world/worldobjects.cpp#L841); [`Npc::isLie`](../OpenGothic/common/world/objects/npc.cpp#L8738) → perception/witness; weapon physics-noise; [`canSeeNpc/canSeeNpcOverEdge`](../OpenGothic/common/world/objects/npc_perception.cpp) |  body/weapon scalars covered. Head, bones, sight/shot availability, rooms, remote perception and combat remain 6e. Dead/unconscious they are from ZS, not from the script Pose. |
+| 6e: bridge-watcher | [`npcfind`](../OpenGothic/ai_bridge/npcfind.h#L79), [`npcobserver`](../OpenGothic/ai_bridge/npcobserver.cpp#L158): weapon/lie, [`isLie` battlefield](../OpenGothic/ai_bridge/npcobserver.cpp#L1059); [`aibridge_debug`](../OpenGothic/ai_bridge/aibridge_debug.cpp#L667), [`beasts`](../OpenGothic/ai_bridge/beasts.cpp#L46), [`necromancy`](../OpenGothic/ai_bridge/necromancy.cpp#L212) | Body/weapon/lie presented; event monitoring, NPC availability checks and controllers are unchanged. |
+| Body performance | [`MdlVisual`](../OpenGothic/common/graphics/mdlvisual.cpp#L964): body/weapon, reload progress, hasAnim/standing, combo, gesture `isInAnim`; [`FootIk`](../OpenGothic/common/graphics/mesh/footik.cpp#L297) | Conditions and times are presented; IK, bones, geometry, ammo-view, gestures and body effects are not executed by a logical state. Their absence/return — 6f; implication — 6d. |
 
-Индекс всех scalar-чтений через перечисленную границу (`bodyState`, `bodyStateMasked`, `hasState`, `hasStateFlag`, `weaponState`, `animProgress`, `animDuration`); номера — строки файла, несколько вызовов в строке перечислены один раз. Он включает игрока и диагностику, чтобы они не исчезли при будущей замене читателей. Новый `npclogicalstate.cpp` читает тело только при rebuild и в аудите; эти чтения не продвигают прогноз. Прямые запросы идентичности анимации, окон и standing перечислены по группам выше.
+Index of all scalar readings across the boundary (`bodyState`, `bodyStateMasked`, `hasState`, `hasStateFlag`, `weaponState`, `animProgress`, `animDuration`); numbers – file lines, several calls in a line are listed once. It includes the player and the diagnostics so that they don't disappear in a future reader replacement. New `npclogicalstate.cpp` reads the body only in rebuild and audit; these readings don't advance the forecast. Direct identity queries animation, windows and standing are listed by groups above.
 
-| Файл | Строки scalar-чтений |
+| File |  scalar readings strings |
 |---|---|
 | [`common/game/archerai.cpp`](../OpenGothic/common/game/archerai.cpp#L222) | 222, 223 |
 | [`common/game/bodyarena.cpp`](../OpenGothic/common/game/bodyarena.cpp#L435) | 435 |
@@ -1727,9 +1728,9 @@ Load average Mac перед/после каждого финального ст�
 | [`ai_bridge/npcview.cpp`](../OpenGothic/ai_bridge/npcview.cpp#L75) | 75, 94 |
 | [`ai_bridge/stucklogger.cpp`](../OpenGothic/ai_bridge/stucklogger.cpp#L116) | 116 |
 
-Прямые запросы `Pose`/`MdlVisual` (включая локальные ссылки `pose`/`targetPose`, доступность схем и идентичность слоёв; методы самой `Pose` не дублируются):
+Direct `Pose`/`MdlVisual` queries (including `pose`/`targetPose` local links, schema availability, and layer identity;  `Pose` methods are not duplicated):
 
-| Файл | Строки прямых запросов |
+| File | Lines of direct requests |
 |---|---|
 | [`ai_bridge/npccontroller.cpp`](../OpenGothic/ai_bridge/npccontroller.cpp#L424) | 424 |
 | [`common/game/bodycontroller.cpp`](../OpenGothic/common/game/bodycontroller.cpp#L513) | 513, 918, 924, 925, 964 |
@@ -1737,64 +1738,64 @@ Load average Mac перед/после каждого финального ст�
 | [`common/game/movealgo.cpp`](../OpenGothic/common/game/movealgo.cpp#L250) | 250 |
 | [`common/graphics/mdlvisual.cpp`](../OpenGothic/common/graphics/mdlvisual.cpp#L1075) | 1075, 1182, 1622, 1629, 1636, 1641, 1817, 1872, 1979, 2029, 2045 |
 | [`common/graphics/mesh/animationsolver.cpp`](../OpenGothic/common/graphics/mesh/animationsolver.cpp#L118) | 118, 128, 162, 165, 169, 201, 325, 337, 339, 349, 371, 372, 374, 376, 381, 382, 384 |
-| [`common/world/npclogicalstate.cpp`](../OpenGothic/common/world/npclogicalstate.cpp#L354) | 354, 355, 358, 524 (только rebuild и диагностика расхождения) |
+| [`common/world/npclogicalstate.cpp`](../OpenGothic/common/world/npclogicalstate.cpp#L354) | 354, 355, 358, 524 (rebuild and Diagnosis of Disparity) |
 | [`common/world/objects/interactive.cpp`](../OpenGothic/common/world/objects/interactive.cpp#L497) | 497 |
 | [`common/world/objects/npc.cpp`](../OpenGothic/common/world/objects/npc.cpp#L70) | 70, 87, 88, 705, 1450, 1891, 1933, 2119, 2367, 2368, 2644, 2646, 2648, 3077, 3079, 3374, 3380, 3390, 3394, 3414, 3418, 3426, 3937, 3940, 4006, 4009, 4018, 4087, 4099, 4116, 4219, 4259, 4284, 4298, 4338, 4437, 4438, 4456, 4471, 4484, 4485, 4695, 4696, 4697, 4698, 4699, 4700, 4702, 4707, 4712, 4714, 4802, 4970, 4974, 5174, 5178, 5179, 5180, 5215, 5218, 5881, 5958, 6144, 6156, 6197, 6811, 6820, 7047, 7059, 7067, 7659, 7735, 7749, 7754, 8019, 8026, 8037, 8039, 8063, 8146, 8196, 8427, 8603, 8825, 8829 |
 
-**Save/load, автоматическая проверка после ревью #758.** `gothic-body-watch-test`: **32 случая / 2872 проверки**, exit 0. Сразу после загрузки аудит читает уже построенный прогноз, не выполняя повторный sync. Тест подставляет устаревшие body/weapon и проверяет, что аудит обнаруживает их; отдельная копия состояния дальше идёт по `advance(now)` без входов Pose, включая конец слоя, `nextPtr` и смену оружия. Тип и собственная последовательность восстановленного действия проверены явно. В трёх фазах **240 682 выборки**, body/weapon mismatches **0/0**; шаг мира 33 мс. Draw сохраняется после положительного прогресса, до первого `SET_FIGHT_MODE`.
+**Save/load, post-review #758.** `gothic-body-watch-test`: **32 case / 2872 verification**, exit 0. Immediately after downloading, the audit reads the already constructed forecast without repeating the forecast sync. The test is setting up the outdated body/weapon and check that the audit finds them; A separate copy of the state goes on `advance(now)` without Pose inputs, including layer end, `nextPtr`, and weapon change. Type and proper sequence of the reconstituted action are clearly checked. In three phases **240 682 sample**, body/weapon mismatches **0/0**; step of the world 33 ms. Draw it is maintained after positive progress, until the first `SET_FIGHT_MODE`.
 
-| Действие и собственная последовательность | Начало слоя до → после, мс | Скорость до → после | Канонический тип | Конец слоя до → после, мс | Ошибка удаления слоя / освобождения wait, мс |
+| Action and its own sequence | Beginning of the layer before → after, ms | Speed to and after | Canonical type | End of layer before → after, ms | Layer removal/release error wait, MS |
 |---|---:|---|---|---:|---|
 | PlayAni, `T_STAND_2_PEE` | 12046 → 12145 | 0,5 → 1 | `AI_PlayAnim` | 20048 → 16146 | +25 / −41 |
-| Вставание, `T_WOUNDED_2_STAND` | 16369 → 16369 | 1 → 1 | `AI_StandUp` | 19770 → 19770 | +31 / +31 |
-| Доставание, `T_1H_2_1HRUN` | 19999 → 19999 | 1 → 1 | `AI_DrawWeaponMelee` → `AI_DrawWeapon` | 20320 → 20320 | +29 / нет wait |
+| Getting up, `T_WOUNDED_2_STAND` | 16369 → 16369 | 1 → 1 | `AI_StandUp` | 19770 → 19770 | +31 / +31 |
+| Getting out, `T_1H_2_1HRUN` | 19999 → 19999 | 1 → 1 | `AI_DrawWeaponMelee` → `AI_DrawWeapon` | 20320 → 20320 | +29 / no wait |
 
-Удаление слоя во всех трёх случаях укладывается в тик. Разность PlayAni с нативным ожиданием **−41 мс** теперь видна, а не скрыта вычислением прогноза из `aniWaitTime`: сохранённый барьер **16079 мс**, проход барьера **16105 мс**, прогноз конца восстановленного слоя **16146 мс**, фактический уход слоя **16171 мс**. Игра сохраняет старое ожидание, но нормализует временную скорость; это информационная потеря прежнего формата, а не ошибка независимых часов. У draw нативного wait вообще нет. После вставания native явно запускает Idle: у копии без этого нового входа body **0**, у исполнителя **98304**. Это отдельный re-anchor, не совпадение с прогнозом `nextPtr`.
+Removal of the layer in all three cases fits into the tick. The difference between PlayAni and the native expectation of **−41 ms** is now visible, not hidden, by calculating the prediction from `aniWaitTime`: preserved **16079 ms** barrier, **16105 ms** barrier passage, forecast of end of reconstituted **16146 ms** layer, actual layer departure **16171 ms**. The game retains the old anticipation, but normalizes the time speed; this is a loss of information format, not an error of independent watches.  draw has no native wait at all. After getting up native clearly Idle: a copy without this new entry body **0**- The performer **98304**. This is a separate re-anchor, not a match to the forecast `nextPtr`.
 
-Существующее до 6б сохранение **9 277 540 байт** тоже прошло полный body-watch: **32 случая / 2868 проверок**, exit 0, **46,972 с с очередью**. Формат не менялся. Открытый пункт 6f о собственной сохраняемой записи остаётся в силе.
+Preexisting 6b. preservation **9 277 540 byte** it was a complete one body-watch: **32 case / 2868 inspections**, exit 0, **46,972 queue**. The format hasn't changed.  6f 's open point on its own stored record remains valid.
 
-**Контракты.** Штатный `~/.codex/checks/gothic/engine-targets.sh` на Ryzen через `gq quick`, 12 потоков / 13 ГиБ: worldbase — **473 502 треугольника, 403 куска, CRC32 c6175151**; mesh/glTF — **8850 проверок**; body-watch — **32/2872**. Exit **0**, **451,035 с с очередью**. Mac `Gothic2Notr`: exit **0**, **354,476 с**. `scripts/check.py run`: **6/6 за 0,76 с**, exit 0; первое ожидание числа CSV-колонок исправлено с 226 на 241 (пять новых полей в трёх стадиях).
+**Contracts.**  `~/.codex/checks/gothic/engine-targets.sh` on Ryzen via `gq quick`, 12 streams / 13 GiB: worldbase — **473 502 triangle, 403 piece, CRC32 c6175151**; mesh/glTF — **8850 check-up**; body-watch — **32/2872**. Exit **0**, **451,035 queue**. Mac `Gothic2Notr`: exit **0**, **354,476 with**. `scripts/check.py run`: **6/6  0,76 with**, exit 0; first expectation of CSV columns corrected from 226 to 241 (five new fields in three stages).
 
-При подготовке новых проверок исправлены два ожидания стенда: копия без входов не обязана угадывать явный Idle после вставания; сохранение draw должно предшествовать fight-mode tag, а не происходить после четырёх фиксированных шагов. Оба случая затем проверены на правильной подготовке. GCC-предупреждение об отступах JSON исправлено до приёмочных сборок.
+When preparing new checks, two test bench expectations were corrected: a copy without inputs is not obliged to guess the explicit Idle after standing up;  draw retention must precede fight-mode tag, not occur after four fixed steps. Both cases are then tested on proper preparation. GCC- JSON indentation warning corrected before acceptance assemblies.
 
-**Стоимость по умолчанию, audit off.** Тихий Ryzen-прогон тех же первых **60,0058 игровых минут**, seed 73106: **1053 NPC**, **7449 тиков**, `end_reason=done`, **95,569 с** собственно журнала (**105 с** всей игры). `logic_audit.enabled=false`, гистограммы и полные event schedules отсутствуют. Сумма измеренного пути — **2 150 160 958 нс**, или **0,288651 мс/тик мира**, **0,274122 мкс/NPC-тик**. Теперь проход один после animation workers, а не 3–4 копирования Pose за тик. Время включает продвижение часов, применение входов и перестройку минимальных событий оружия; запись входа в очереди Pose вне этого таймера. Её полную цену вместе с остальным кадром проверяет отдельная пара `streaming-flythrough`. Часы стоимости включены журналом только на время этого замера; в обычной игре с audit=0 их нет.
+**Cost by default, audit off.** Quiet Ryzen run of the same first **60,0058 play-minute**, seed 73106: **1053 NPC**, **7449 tics**, `end_reason=done`, **95,569 with** magazine proper (**105 with** of the entire game). `logic_audit.enabled=false`, histograms and complete event schedules are missing. The sum of the measured path is **2 150 160 958 snuff**, or **0,288651 ms/tick of the world**, **0,274122 μ/NPC tick**. Now pass one after animation workers, not 3–4 copying Pose per tick. Time includes moving the clock, applying inputs and rearranging the minimum events of weapons; recording the entry to the Pose queue outside this timer. Its full price, along with the rest of the frame, is checked by a separate pair `streaming-flythrough`. The cost hours are included in the journal only for the time of this measurement; play-play audit=0 they're gone.
 
-**Один тихий облёт audit off против main.** `BENCH_HOST=ryzen scripts/bench.sh streaming-flythrough`, одна пара на прежней базе `288c025e…`, неизменный маршрут/окно/контент. Main — снимок `54d65a79d` в обычной игнорируемой папке исходников; другие ветки и worktree не менялись. Оба прогона exit **0**, main **194 с**, ветка **193 с**.
+**One quiet flyby of audit off against main.** `BENCH_HOST=ryzen scripts/bench.sh streaming-flythrough`, one pair on the previous `288c025e…` base, unchanged route/window/content. Main — A `54d65a79d` image in a normal ignored source folder; other branches and worktree have not changed. Both runs exit **0**, main **194 with**, branch **193 with**.
 
-| Маршрут | Main p99, мс | Ветка p99, мс | Разность, мс |
+| Route | Main p99, ms | Branch p99, ms | Difference, Ms |
 |---|---:|---:|---:|
 | run | 14,708625 | 14,643035 | −0,065591 |
 | fly | 15,255381 | 14,725794 | −0,529587 |
 
-В этой паре ухудшения не наблюдалось; это один проход каждой стороны, а не серия для оценки шума. Первый запуск ветки не завершил normal cadence и не дал frameprofile.csv за **305 с**; он исключён. Повтор на том же коде завершился. Между подготовками общий указатель базы сменился на несовместимый формат: один cost-прогон завершился до загрузки мира за **1 с**, без npc-day.json. Для принятых cost/облёта и последующих суток явно закреплены путь и fingerprint прежней базы; общий указатель не правился.
+There was no deterioration in this pair; it's one pass of each side, not a series to assess the noise. The first run of the branch did not complete normal cadence and did not give frameprofile.csv for the first time **305 with**; he's out. The same code replay ended. Between preparations, the general index of the base was replaced by an incompatible format: one cost-The run is completed before the world is loaded for **1 with**without npc-day.json. For the cost/fly-by and subsequent days, the path and fingerprint of the previous base are clearly fixed; pointer.
 
-**Суточная приёмка после ревью #758.** Прежние зеркальные результаты удалены. Новый full завершён: `done`, seed **73106**, **1440,003 игровых минут**, **178 759 тиков**, **1053 NPC**, **2306,280 с**. Бинарь SHA-256 `f18fb025ee23d1442ef569680c3e0506aa5e4ef59f1e152a4002bd3a21cde87f`, cache `eb6d1adb6834…`; явная прежняя база `288c025e…`. Simplified завершён на том же бинаре: **1440,003 игровых минут**, **178 759 тиков**, **2288,976 с**; в конце **1 Full / 1052 Simplified**, у full **1053 Full**. Оба журнала `done`, без усечения.
+**Daily admission after revue #758.** Previous mirror results removed. New full is complete: `done`, seed **73106**, **1440,003 play-minute**, **178 759 tics**, **1053 NPC**, **2306,280 with**. Binary SHA-256 `f18fb025ee23d1442ef569680c3e0506aa5e4ef59f1e152a4002bd3a21cde87f`, cache `eb6d1adb6834…`; past-base `288c025e…`. Simplified finished in the same binar: **1440,003 play-minute**, **178 759 tics**, **2288,976 with**; at the end of **1 Full / 1052 Simplified**, y full **1053 Full**. Both `done` magazines, without truncation.
 
-| Сравнение со строгими допусками | NPC-выборок | ZS / TA / HP / инвентарь | Позиция p50 / p95 / max, м | ZS-старты | Смерти | Итог |
+| Comparison with strict tolerances | NPC-sample | ZS / TA / HP / stock | Position p50 / p95 / max, m | ZS-kick-off | Death | Outcome |
 |---|---:|---|---|---|---|---|
-| full → simplified | 304028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 100 %, сдвиг 0 | 6 / 6 | 15/15, exit 0 |
-| full → 6а `day-full-2` | 304028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 100 %, сдвиг 0 | 6 / 6 | 15/15, exit 0 |
+| full → simplified | 304028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 100 %, shift 0 | 6 / 6 | 15/15, exit 0 |
+| full → 6? `day-full-2` | 304028 | 100 / 100 / 100 / 100 % | 0 / 0 / 0 | 100 %, shift 0 | 6 / 6 | 15/15, exit 0 |
 
-CSV не менялся. Дополнительный `logic_audit` в JSON comparer игнорирует без правок. Проверки полноты прошли: нет выборок только одной стороны и отсутствующих NPC в конце. Сравнение full/simplified заняло **23,816 с**, с 6а — **59,909 с**. Во всех 14472 парах ZS-стартов сдвиг 0. Копия baseline ранее сверена по SHA-256 трёх файлов с `/mnt/shared/gothic-ai/sw-npc-tier/runs/day-full-2/`.
+CSV unchanged. Additional `logic_audit` in JSON comparer ignores. Completeness checks passed: no samples of only one side and missing NPC at the end. Comparison full/simplified occupied **23,816 with**s 6 — **59,909 with**. In all 14472 pairs, ZS starts shift 0.  baseline copy previously verified on SHA-256 three files from `/mnt/shared/gothic-ai/sw-npc-tier/runs/day-full-2/`.
 
-**Независимый аудит полных суток.** Все счётчики и распределения full и simplified совпадают, кроме `wall_ns`; таблицы ниже одинаковы для каждого режима. **188 233 227** NPC-тиков; сравнения body **188 061 554**, weapon **188 233 221**. Явные новые входы исключили соответствующее поле в **171 673** body-тиках и **6** weapon-тиках. Неизвестный natural-next сначала сопоставляется с прежним прогнозом, затем считается отдельным re-anchor; совпадение скаляра не объявляется совпадением неизвестного жизненного цикла слоя.
+**Independent full-time audit.** All the full and simplified counters and distributions are the same except for the `wall_ns`; the tables below are the same for each mode. **188 233 227** NPC-tics; comparison body **188 061 554**, weapon **188 233 221**. Explicit new inputs have ruled out the corresponding field in **171 673** body and **6** weapon ticks. The unknown natural-next is first compared to the previous forecast, then considered a separate re-anchor; the coincidence of the scalar is not declared a coincidence of the unknown life cycle of the layer.
 
-| Расхождение / наблюдение | Число | Причина |
+| Disparity/observation | Number | Reason |
 |---|---:|---|
-| body `65536 → 98304`, T_WALKTURNL → S_WALK | 140 | Не передана роль удерживаемого поворота (6c) |
-| body `65536 → 98304`, T_WALKTURNR → S_WALK | 2027 | Та же роль поворота (6c) |
-| body `0 → 98304`, нет слоя → S_WALK | 22 | Следующий слой определён исполнителем, а не `nextPtr` (6c/6d) |
-| body, всего | **2189** | Все пары выше, других типов нет |
-| weapon | **0** | Прогноз SET_FIGHT_MODE проверен до входов |
-| удаление слоя: раньше / позже | **0 / 112645** | 112854 удаления, ещё 209 точно в срок; поздние ≤33 мс |
-| native wait: раньше / позже | **0 / 87265** | 87408 освобождений, ещё 143 точно в срок; поздние ≤33 мс |
-| event за пределами одного `dt` | **0 / 155856** | Распределение сохраняется, максимум 34 мс при шаге 33–34 мс |
+| body `65536 → 98304`, T_WALKTURNL → S_WALK | 140 | The role of the retained turn is not transferred (6c) |
+| body `65536 → 98304`, T_WALKTURNR → S_WALK | 2027 | Same turnaround role (6c) |
+| body `0 → 98304`, layer → S_WALK | 22 | The next layer is determined by the performer, not by the performer `nextPtr` (6c/6d) |
+| body, everything | **2189** | All pairs are higher, there are no other types |
+| weapon | **0** |  SET_FIGHT_MODE forecast checked before inputs |
+| layer removal: earlier/later | **0 / 112645** | 112854 deleting 209 in time for the time being; late ≤33 ms |
+| native wait: sooner or later | **0 / 87265** | 87408 releases, 143 just in time; late ≤33 ms |
+| event beyond `dt` | **0 / 155856** | Distribution is maintained, maximum 34 ms at step 33–34 ms |
 
-Причина поворотов проверена по коду: [`isRotate`](../OpenGothic/common/graphics/mesh/animation.h#L102) — флаг ассета, а [`Pose::solveNext`](../OpenGothic/common/graphics/mesh/pose.cpp#L926) удерживает только `sq==rotation`. Роль задаётся [после startAnim](../OpenGothic/common/graphics/mesh/pose.cpp#L1627); PlayAni может запустить ту же WALKTURN без этой роли. Удаление guard `isRotate` сломало бы зарегистрированные повороты. Это явно оставленный вход **6c**: role-set/clear плюс угол; его нужно также перестраивать из сохранённого имени `rotation`. Полный `executor_next_6c_6d` ниже учитывает повторные привязки, а не совпадения слоя.
+The reason for the turns is checked by code: [`isRotate`](../OpenGothic/common/graphics/mesh/animation.h#L102) is the Asset flag, and [`Pose::solveNext`](../OpenGothic/common/graphics/mesh/pose.cpp#L926) holds only the Asset flag `sq==rotation`. Role assigned [after startAnim](../OpenGothic/common/graphics/mesh/pose.cpp#L1627); PlayAni this can be used without the same WALKTURN. Removing guard `isRotate` would have broken recorded turns. This is clearly left input **6c**: role-set/clear plus angle; it must also be rebuilt from the saved name `rotation`. The full `executor_next_6c_6d` below takes into account repeated bindings rather than layer matching.
 
-**Раздельные часы по типам.** `n` удаления — натуральные уходы слоя, включая канонически определённые переходы; `n` wait — реальные проходы нативного барьера. Это не уникальные команды. Прерывания не входят в распределения удаления. `—` означает, что такого наблюдения не было, а не нулевую ошибку.
+**Separate clocks by type.** `n` removals - natural cares of the layer, including canonically defined transitions; `n` wait — real-life passages of the native barrier. These are not unique teams. Interruptions are not included in the distribution of removal. `—` this means that there was no such observation, not zero error.
 
-| Тип | n удаления | Удаление p50/p95/max, мс | n wait | Wait p50/p95/max, мс |
+| Type | n removal | Removal of p50/p95/max, ms | n wait | Wait p50/p95/max, ms |
 |---|---:|---|---:|---|
 | `AI_RemoveWeapon` | 27 | 26/32/33 | 0 | — |
 | `AI_PlayAnim` | 38208 | 32/33/33 | 37415 | 32/33/33 |
@@ -1805,611 +1806,611 @@ CSV не менялся. Дополнительный `logic_audit` в JSON comp
 | `AI_DrawWeaponMelee` | 36 | 26/32/32 | 0 | — |
 | `AI_Attack` | 69 | 32/33/33 | 0 | — |
 
-Во всех наблюдавшихся распределениях p95/max ≤33 мс. Для вставания с wait есть отдельная save/load проверка выше; штатные дневные вставания в этой разбивке не дали освобождения aniWaitTime. `by_animation` содержит **268 имён**, у **176** есть натуральный конец, у всех p95/max ≤33 мс. Примеры: T_STAND_2_PEE — 4 конца, 32/32/32 мс; T_1H_2_1HRUN — 32, 26/26/26 мс; T_1HRUN_2_1H — 25, 26/26/26 мс. У loop S_FISTWALKL нет натурального конца; 16737 событий, ошибка 20/27/34 мс, mismatch **0**.
+In all observed distributions of p95/max ≤33 ms. To stand up with wait, there is a separate save/load check above; the daytime standings in this section did not give exemption aniWaitTime. `by_animation` contain **268 name-name**ooh **176** there is a natural end, everyone has p95/max ≤33 ms. Examples: T_STAND_2_PEE — 4 end, 32/32/32 ms; T_1H_2_1HRUN — 32, 26/26/26 ms; T_1HRUN_2_1H — 25, 26/26/26 ms.  loop S_FISTWALKL has no natural end; 16737 events, error 20/27/34 ms, mismatch **0**.
 
-| Повторная привязка / непредсказанный вход | Число | Этап / значение |
+| Repeated binding/unpredicted entry | Number | Stage/value |
 |---|---:|---|
-| `admitted_action_layer_unknown` | 105254 | собственный слой допуска не определён |
+| `admitted_action_layer_unknown` | 105254 | own layer of tolerance is not defined |
 | `combo_6e` | 1265 | combo |
-| `executor_next_6c_6d` | 21806 | следующий слой зависит от исполнителя |
-| `explicit_layer_remove` | 98252 | явное удаление слоя |
-| `explicit_weapon` | 6 | оружие вне последовательности |
+| `executor_next_6c_6d` | 21806 | the next layer depends on the performer |
+| `explicit_layer_remove` | 98252 | stripping |
+| `explicit_weapon` | 6 | weaponry |
 | `hit_stop_6e` | 12 | hit-stop |
-| `hit_stop_end_6e` | 12 | окончание hit-stop |
-| `interactive_mask_6d` | 1491 | маска mobsi |
-| `layer_start` | 182477 | старт или смена состояния слоя |
-| `script_state_6e` | 6 | скриптовое состояние / смерть |
-| `speed_6e` | 20 | явная скорость |
+| `hit_stop_end_6e` | 12 | ending hit-stop |
+| `interactive_mask_6d` | 1491 | mask mobsi |
+| `layer_start` | 182477 | start-up |
+| `script_state_6e` | 6 | script state/death |
+| `speed_6e` | 20 | speed |
 
-Unknown — число попыток допуска, включая повторные вызовы/отсутствие нового слоя; для них часы не подбираются по самому длинному слою и нулевой ошибкой они не считаются. Следующие данные по пути, углу, dialogue и роли/next остаются входами 6c–6e.
+Unknown — number of admission attempts, including repeated calls/lack of new layer; for them, the watch is not selected on the longest layer and zero error they are not considered. The following data on the path, angle, dialogue and the role of /next remain inputs 6c–6e.
 
-| Допуски без предсказуемого таймера | Попыток | Разбивка |
+| Admissions without a predictable timer | Attempts | Breakdown |
 |---|---:|---|
-| путь / физика, 6c | 17089 | GoToNpc 4622; GoToNextFp 6566; GoToPoint 5853; Flee 48 |
-| угол / выравнивание, 6c | 706241 | TurnToNpc 36317; AlignToFp 425812; AlignToWp 244112 |
+| path/physics, 6c | 17089 | GoToNpc 4622; GoToNextFp 6566; GoToPoint 5853; Flee 48 |
+| angle/alignment, 6c | 706241 | TurnToNpc 36317; AlignToFp 425812; AlignToWp 244112 |
 | dialogue output, 6d | 31620 | Output 567; OutputSvm 31051; OutputSvmOverlay 2 |
 
-**Цена audit on:** **75 734 597 391 нс**, **0,423669 мс/тик мира** за сутки. Это время самого пути shadow/audit, не разность полного кадра с OFF. Отдельный OFF-замер выше — первые 60 минут; периоды не выдаются за A/B-разность одинаковых кадров.
+**Price audit on:** **75 734 597 391 snuff**, **0,423669 ms/tick of the world** day-by-day. This is the time of the shadow/audit path itself, not the difference of the full frame with OFF. Separate OFF Measurement above – first 60 minutes; periods are not given as A/B difference of the same frames.
 
-**E2e на окончательном коде, audit=1:** `check_walk` **3/3 за 137 с**, `load_rewind` **4/4 за 50 с**, оба exit 0, fake ASR/TTS.
+**E2e final-code, audit=1:** `check_walk` **3/3  137 with**, `load_rewind` **4/4  50 with**, both exit 0, fake ASR/TTS.
 
-Сырые данные и полные распределения: `/mnt/shared/gothic-ai/sw-npc-logic/review758/runs/review-full-pinned/` и `/mnt/shared/gothic-ai/sw-npc-logic/review758/runs/review-simplified-pinned/`; проверки и сравнения — `/mnt/shared/gothic-ai/sw-npc-logic/review758/checks/`. Архивные SHA-256 совпали с локальными для **6/6** файлов принятых суток.
+Raw data and complete distributions: `/mnt/shared/gothic-ai/sw-npc-logic/review758/runs/review-full-pinned/` and `/mnt/shared/gothic-ai/sw-npc-logic/review758/runs/review-simplified-pinned/`; check-up — `/mnt/shared/gothic-ai/sw-npc-logic/review758/checks/`.  SHA-256 archives matched local **6/6** files of the day received.
 
-**Перепись:** 36 файлов scalar-чтений и 9 файлов прямых запросов Pose/MdlVisual, включая scripts externals, ai_bridge и чтения самого аудита только при rebuild/сравнении. Состояния слоёв/маски, оружие и часы представлены; движение/повороты — 6c, события/предметы/mobsi/диалоги — 6d, восприятие/бой — 6e. Сохранение собственной истории логического действия остаётся открытым для 6f.
+**Inventory:** 36  scalar reads and 9 direct Pose/MdlVisual requests files, including scripts externals, ai_bridge and reading the audit itself only at rebuild/comparison. Layer/mask states, weapons and clocks are presented; motion/turning – 6c, events/objects /mobsi/dialogues – 6d, perception/fight — 6e. Preserving one’s own history of logical action remains open to the public 6f.
 
-### Рывки кадра на Vulkan от роста bindless-массивов (2026-11-02)
+### Twisting frame on Vulkan from the growth of bindless arrays (2026-11-02)
 
-**Симптом.** В e2e на Ryzen `neural` и `neural-group` кадр стоял 0,6–0,75 с после телепорта героя и потом каждые 1,5–2,5 с всего боя. P30 успевал 13 решений вместо ~120. С `OPENGOTHIC_STREAMING=0` всё шло гладко (журнал [e2e](e2e.md#план-и-журнал), запись 2026-11-01).
+**Symptoms.**  e2e on Ryzen `neural` and `neural-group` was 0,6–0,75  hero teleports and then every 1,5–2,5 from the entire battle. P30 catch up 13 solution ~120.  `OPENGOTHIC_STREAMING=0` went smoothly ( [e2e](e2e.md#plan-and-log) magazine, entry 2026-11-01).
 
-**Замер.** Временный журнал долгих кадров по фазам (`OPENGOTHIC_HITCH_MS`, в `main` не вошёл), сценарий `neural`, Ryzen/Vulkan:
-- рывок целиком приходится на запись кадра `renderer.draw`: 544–783 мс; тик, обновление резидентности, фокус и спрос текстур — меньше 1 мс;
-- в каждом таком кадре Tempest создаёт 18–26 новых графических PSO (`vkCreateGraphicsPipelines`), 530–741 мс. Новые наборы дескрипторов стоят 1–4 мс, пересоздание массивов — 0–1 мс;
-- в те же секунды опубликовано 26 → 352 куска Far (кольцо дозаливается после телепорта), бакетов становится 1794 → 5133.
+**Measurement.** Time log of long frames by phase (`OPENGOTHIC_HITCH_MS`, `main` is not included), script `neural`, Ryzen/Vulkan:
+- the entire snatch falls on the recording of the frame `renderer.draw`: 544–783 ms; tick, residency update, focus and texture demand – less than 1 ms;
+- in each such frame, Tempest creates 18–26 of new graphics PSO (`vkCreateGraphicsPipelines`), 530–741 ms. New sets of descriptors cost 1–4 ms, re-creation of arrays - 0–1 ms;
+- in the same seconds published 26 → 352 piece Far (ring drips after teleport), bakets becomes 1794 → 5133.
 
-**Причина.** `VPoolCache::allocBindless` строил раскладку набора из точного размера каждого bindless-массива. `DrawBuckets` округляет массивы до 1024, поэтому каждый новый размер давал новую раскладку конвейера и новый экземпляр каждого PSO кадра (`VPipeline::instance` кэширует их по раскладке). Без стриминга ландшафт один, число бакетов постоянно, и раскладка не меняется. Metal не строит раскладку из размера массива.
+**Reason.** `VPoolCache::allocBindless` created a set layout from the exact size of each bindless array. `DrawBuckets` rounds the arrays to 1024, so each new size gives a new layout of the pipeline and a new instance of each PSO frame (`VPipeline::instance` caches them in the layout). Without streaming, the landscape is one, the number of buckets is constant, and the layout does not change. Metal does not build a layout out of the size of an array.
 
-**Правка.** Массивы от 1024 элементов получают ёмкость раскладки степенью двойки, не меньше 8192; копируются только собственные дескрипторы. Строка `[app-cadence]` в e2e теперь пишет и самый долгий кадр окна `max_ms`.
+**Change.** Arrays from 1024 elements receive a folding capacity of the degree of two, not less than 8192; only their own descriptors are copied.  `[app-cadence]` line in e2e now writes longest window frame `max_ms`.
 
-**Проверка.** Тот же `neural` с журналом и правкой: после первого кадра (исходные 43 PSO, 1,06 с) и кадра подготовки сцены (создание NPC, тик 279 мс) ни одного кадра дольше 100 мс; P30 сделал 195 решений. Бой в этом прогоне сорвали звери: кровавая муха между мечником и героем, потом крыса на мечнике.
+**Verification.** Same `neural` with magazine and editing: after the first frame (original 43 PSO, 1,06 s) and scene preparation frame (NPC creation, 279 ms tick) no frame longer than 100 ms; P30 made 195 decisions. The fight in this run was thwarted by animals: a bloody fly between the swordsman and the hero, then a rat on a swordsman.
 
-Итоговые прогоны чистой сборки на Ryzen, поодиночке (`scripts/e2e-regression.sh`). Длинными остаются только первый кадр (1,03–1,09 с, первая компиляция конвейеров) и кадры вне боя:
-- `neural` — 7/7, самый долгий кадр в бою 81 мс;
-- `neural-group` — в бою все кадры 34–54 мс, у бандитов 151–288 решений; третий бой дважды кончился `target_lost` рядом с нокдауном — это дефект пилота и боя, не кадров;
-- `neural-soak` — в волнах кадры по 34 мс, `fault_fallbacks` и `server_log` проходят, `body_watch_timeout` нет; захват 11/13 (отказы пилота). Вне волн — один кадр 25 с сразу после записи `soak-wave` в подготовке и по кадру 348–383 мс в двух из шести реплик путника.
+Final clean build runs on Ryzen, one by one (`scripts/e2e-regression.sh`). Only the first frame (1,03–1,09 s, first assembly line compilation) and frames outside the battle remain long:
+- `neural` — 7/7, longest shot in 81 ms;
+- `neural-group` — in combat all the shots 34–54 ms, the bandits 151–288 solutions; the third fight twice ended `target_lost` near the knockdown - it is a defect of the pilot and combat, not the frames;
+- `neural-soak` — in waves, frames on 34 ms, `fault_fallbacks` and `server_log` pass, `body_watch_timeout` does not; capture 11/13 (pilot failures). Outside the waves – one frame of 25 with immediately after recording `soak-wave` in preparation and on the frame of 348–383 ms in two of the six lines of the traveler.
 
-Сводки обоих сценариев — в [«Известных дефектах» e2e](e2e.md#известные-дефекты).
+Summary of both scenarios - in ["Known defects" e2e](e2e.md#known-defects).
 
-### Точечный патч bindless на Vulkan доходит до кэшированных наборов (2026-11-02)
+###  bindless patch on Vulkan reaches cached sets (2026-11-02)
 
-**Дефект.** Патч слота из #614 (`VDescriptorArray::setTexture`) писал дескриптор только в собственный набор массива. Кадр этот набор не привязывает: `VPoolCache::allocBindless` собирает свои наборы копией дескрипторов массивов и хранит их, пока живы все ресурсы привязки, а `VCommandBuffer` привязывает эти копии. Поэтому на Vulkan подмена Tail↔Full не доходила до кадра до ближайшей полной пересборки бакетов, а копия держала view payload, который уже ушёл в retired и был уничтожен после fence. Metal и DX12 пишут туда, откуда читает шейдер, и не затронуты. Дефект замечен при разборе рывков (запись выше).
+**Defect.** Patch slot from #614 (`VDescriptorArray::setTexture`) wrote the descriptor only in his own set of arrays. This set does not tie the frame: `VPoolCache::allocBindless` collects its sets with a copy of the array descriptors and stores them while all the binding resources are alive, and `VCommandBuffer` binds these copies. Therefore, on Vulkan, the substitution of Tail↔Full did not reach the frame to the nearest complete reassembly of the buckets and he kept a copy view payloadwho's already gone to retired and was destroyed after fence. Metal  DX12 is written where the shader reads and is not affected. Defect seen in the analysis of jerks (record above).
 
-**Правка.** `VPoolCache` запоминает, какие привязки каждого кэшированного набора скопированы из массива. `notifyUpdate` копирует исправленный элемент (`VkCopyDescriptorSet`, один дескриптор) во все наборы с этим массивом. Пересоздавать набор не стали: это копия тысяч дескрипторов на каждый патч. Новой синхронизации не нужно. Набор с массивом банка привязан только в кадрах этого банка, а `DrawBuckets::commit(fId)` идёт после ожидания `fence[fId]` и до первой привязки массива в кадре. Это то же условие, которое `DescriptorArray::set` уже требует от вызывающего; других вызовов `set` нет.
+**Change.** `VPoolCache` remembers which bindings of each cached set are copied from the array. `notifyUpdate` copies the corrected element (`VkCopyDescriptorSet`, one descriptor) into all sets with this array. Recreate the set did not: it is a copy of thousands of descriptors for each patch. No new synchronization is needed. The set with the array of the bank is tied only in the frames of this bank, and `DrawBuckets::commit(fId)` goes after waiting for `fence[fId]` and before the first binding of the array in the frame. This is the same condition that `DescriptorArray::set` already requires from the caller; there are no other `set` calls.
 
-**Проверка.** Ryzen/Vulkan, RTX 3080, `gq quick`:
-- В `gothic-material-texture-test` зонд цвета теперь читает и через постоянный выходной SSBO. Так он повторно использует набор, закэшированный для каждого банка до подмены. Прежний зонд брал новый выход, получал новый набор и дефекта не видел. С правкой — exit 0, 520 assertions. Без вызова `notifyUpdate` — exit 1 на новой проверке `a partial descriptor update must reach descriptor sets cached before it`, на первой же подмене Tail→Full.
-- Тот же тест с Khronos validation и GPU-AV — exit 0. Кроме служебного предупреждения GPU-AV о выключенной проверке копий, сообщений нет. Слой на Ryzen есть только в составе Steam (`~/.local/share/Steam/ubuntu12_64/libVkLayer_khronos_validation.so`, без манифеста): манифест кладётся в свою папку и подключается `VK_ADD_LAYER_PATH`. Сообщения приходят только при `ApiFlags::Validation`: так Tempest регистрирует свой callback. С одним `VK_INSTANCE_LAYERS` слой молчит в любом случае. Для прогона флаг ставился во временной сборке теста. Чтение уже уничтоженного view в контрольной сборке нарочно не вызывали: на общей видеокарте это может уронить устройство.
-- E2E `neural`: первый прогон 6/7, не прошёл только `neural_engine_p99` — 8050 мкс при пороге 2000. Это время шага P30 в движке, а рядом шла чужая сборка на 12 потоков. Повтор — 7/7, p99 798 мкс. Кадры: первый — 1,21–1,29 с (компиляция конвейеров), окно подготовки сцены — 107–115 мс, окна боя в первом прогоне — 33,9 мс. Новых долгих кадров нет. E2E с validation не запускали: `-validation` в e2e не передаётся, а без callback слоя не слышно.
+**Verification.** Ryzen/Vulkan, RTX 3080, `gq quick`:
+- In `gothic-material-texture-test`, the color probe now reads and through a permanent output SSBO. So he reuses the set cached for each bank before the swap. The previous probe took a new exit, received a new set and did not see a defect. With editing — exit 0, 520 assertions.  `notifyUpdate` — exit 1 on the new `a partial descriptor update must reach descriptor sets cached before it` test, on the first substitution Tail→Full.
+- The same test with Khronos validation and GPU-AV — exit 0. In addition to the GPU-AV service warning about the turned off copy check, there are no messages. The Ryzen layer is only in Steam (`~/.local/share/Steam/ubuntu12_64/libVkLayer_khronos_validation.so`, without manifest): the manifest is placed in its folder and connected `VK_ADD_LAYER_PATH`. Messages only come in `ApiFlags::Validation`: this is how Tempest registers its message callback. With one `VK_INSTANCE_LAYERS` layer, the silence is in any case. For the run, the flag was placed in the temporary assembly of the test. Reading already destroyed view in the control assembly deliberately not called: on the shared graphics card it can drop the device.
+- E2E `neural`: first run of 6/7, not only `neural_engine_p99` — 8050 μs at the threshold 2000. This is the time of P30 step in the engine, and next to it was someone else’s build on 12 streams. Repeat - 7/7, p99 798 µs. Footage: first - 1,21–1,29 s (compilation of pipelines), stage preparation window - 107–115 ms, battle windows in the first run - 33,9 ms. No new long-term staff. E2E  validation is not run: `-validation` is not transmitted to e2e, and without callback, the layer is not audible.
 
-### Шаг 1, пункт 6в — графовое движение и повороты
+### Step 1paragraph 6c - graph movement and turns
 
-2026-11-03. **Принято как измеренное приближение решением пользователя от 2026-11-03.** За пределами ближнего кольца NPC нужен правдоподобный исполнитель распорядка; побайтное совпадение с root motion не требуется. Все четыре финальных дня завершились на одном бинарнике `2224ffa81a7e322dc240bc5a5f809e64023bacec93f75880369b6bc7b2be4747`. Full и switch=0 строго совпали с новым main-контролем. Для активных Simplified/auto ниже объявлен допуск из завершённых суток: несколько секунд разницы прихода сдвигают script random и число script iterations, что меняет еду Bürgerin495, число объявлений/свитков Herold и момент начала боя у лагеря. Это принятые последствия приближения; смерти, конечные HP и наличие NPC остаются строгими. Mixed-tier влияние на native бои, в том числе Full-актёров в 20–57 м от героя, переносится в 6е. Бинарник не меняется, новые суточные прогоны для объявления допуска не нужны.
+2026-11-03. **Accepted as a measured approximation by the user's decision from 2026-11-03.** Outside the near ring NPC need a believable executor of the routine; no byte matching with root motion is required. All four final days ended in one binary `2224ffa81a7e322dc240bc5a5f809e64023bacec93f75880369b6bc7b2be4747`. Full and switch=0 closely matched main-control. For active Simplified/auto, the following is declared to be a tolerance from the completed day: a few seconds of the difference in arrival shifts script random and the number script iterations, what changes the Bürgerin495 food, the number of Herold ads/scrolls and the start of the battle at the camp. These are the accepted consequences of the approximation; deaths, final HP and NPC remain stringent. Mixed-tier the influence on native combat, including Full actors in 20–57 m from the hero, is carried over to 6. Binary does not change, new daily runs for the declaration of admission are not necessary.
 
-**Исполнение.** `OPENGOTHIC_NPC_SIMPLE_MOVE=1` по умолчанию включает графовое routine-движение Simplified. Герой, `NavDemos::fullSimulation` и BodyArena остаются Full. Используются прежние `WayPath`/`World::wayTo`; нового планировщика нет. Несвязанная FP сохраняет прямой путь native-планировщика: обход через чужой waypoint мог уводить NPC с острова на берег. Для связанной сети off-network старт Simplified проходит прямым отрезком к ближайшему waypoint. Full такого восстановления не получает. `AiNormal/AiFar/AiFar2`, восприятие и боевые алгоритмы не изменены. `=0` возвращает прежний исполнитель.
+**Enforcement.** `OPENGOTHIC_NPC_SIMPLE_MOVE=1` by default, it includes graph routine movement Simplified. Hero, `NavDemos::fullSimulation` and BodyArena remain Full. Used before `WayPath`/`World::wayTo`; there's no new planner. Unbound FP keeps native planner's direct path: bypassing someone else's waypoint could take NPC from island to shore. For the off-network connected network, the start of Simplified is a straight cut to the nearest waypoint. Full this recovery does not receive. `AiNormal/AiFar/AiFar2`, perception and combat algorithms unchanged. `=0` return former.
 
-| Команды очереди: 11 типов | Исполнение |
+| queue commands: 11 types | Enforcement |
 |---|---|
-| `AI_GoToPoint` (скриптовые GotoWP/GotoFP), `AI_GoToNextFp`, `AI_GoToNpc`, `AI_GotoItem` | существующий путь; NPC/предмет остаётся живой целью, при её движении меняется оставшийся суффикс |
-| `AI_SetWalkMode` | скорость собственной movement Sequence с overlay и текущей скоростью воспроизведения: горизонтальная root translation / duration |
-| `AI_TurnToNpc`, `AI_WhirlToNpc`, `AI_TurnAway`, `AI_AlignToWp`, `AI_AlignToFp` | текущий угол и native `guildVal.turn_speed`, без turn-анимации; ожидание освобождается при достижении угла |
-| `AI_Teleport` | прежнее немедленное действие |
+| `AI_GoToPoint` (scripted GotoWP/GotoFP), `AI_GoToNextFp`, `AI_GoToNpc`, `AI_GotoItem` | route; NPC/the object remains a living target, as it moves, the remaining suffix changes |
+| `AI_SetWalkMode` | speed own movement Sequence with overlay and current reproduction rate: horizontal root translation / duration |
+| `AI_TurnToNpc`, `AI_WhirlToNpc`, `AI_TurnAway`, `AI_AlignToWp`, `AI_AlignToFp` | current angle and native `guildVal.turn_speed`, without turn animation; waiting is released when the angle is reached |
+| `AI_Teleport` | prior immediate action |
 
-Возврат к routine point использует тот же путь. Конечные distance thresholds и FP occupancy прежние. Внутренняя вершина достигается с точностью 0,01 см до переключения ребра: радиус занятой WP в 165 см не должен срезать авторский угол. Это исправило таверну `NW_CITY_MERCHANT_PATH_23 → PATH_18 → TAVERN01_BACKROOM`: прежняя хорда проходила на 79 см в стороне от ребра через стену, без пола в одном из 18 образцов; авторское ребро имеет 17/17 поддержанных образцов. Лестницы используют native `setGoToLadder`.
+ routine point returns to the same path.  distance thresholds and FP occupancy are former. The inner top is reached with an accuracy of 0,01 cm before the rib switch: the radius of the occupied WP in 165 cm should not cut the author's angle. This fixed the `NW_CITY_MERCHANT_PATH_23 → PATH_18 → TAVERN01_BACKROOM` Tavern: the former chord ran on a 79 cm sideways from the rib through the wall, with no floor in one of the 18 samples; author's edge has 17/17 supported samples. Stairs are used native `setGoToLadder`.
 
-`Npc::nativeCombatMovement` централизованно оставляет native executor при готовом оружии, `currentTarget`/combat target, инструкциях FightAlgo, атаке, melee stun/knockdown и `GT_Flee`/enemy hint. Список ZS: `ZS_ATTACK`, `ZS_MM_ATTACK`, `ZS_FLEE`, `ZS_FLEETOWP`, `ZS_MAGICFLEE`, `ZS_MM_FLEE`, `ZS_MM_THREATENENEMY`, `ZS_MM_EATBODY`, `ZS_WATCHFIGHT`. Условие считается до/после NPC-тика в `npc_native_combat_ticks`. PlayAni, stand-up, draw, UseItemToState, mobsi и диалог сохраняют native слои и часы; puppet не заменяет их walk/idle. Прямой подход `AI_UseMob` и ToStand после отсоединения сохраняют также native root motion и опору. Последний определяется самой Pose и после загрузки. `npc_native_mobsi_approach_ticks` считает прямой подход.
+`Npc::nativeCombatMovement` centrally leaves native executor with finished weapons `currentTarget`/combat targetinstructions FightAlgo, attack, melee stun/knockdown and `GT_Flee`/enemy hint. List ZS: `ZS_ATTACK`, `ZS_MM_ATTACK`, `ZS_FLEE`, `ZS_FLEETOWP`, `ZS_MAGICFLEE`, `ZS_MM_FLEE`, `ZS_MM_THREATENENEMY`, `ZS_MM_EATBODY`, `ZS_WATCHFIGHT`. The condition is considered before/after NPC-tick in `npc_native_combat_ticks`. PlayAni, stand-up, draw, UseItemToState, mobsi and dialogue save native layers and clocks; puppet it doesn't replace them walk/idle. The direct approach `AI_UseMob` and ToStand after disconnection also retain the native root motion and support. The latter is determined by Pose itself and after downloading. `npc_native_mobsi_approach_ticks` takes a direct approach.
 
-Тело графового NPC остаётся анимированной куклой и сенсором попаданий: root motion передвижения, гравитация, CharacterVirtual и физические толчки его не перемещают; он не толкает физику. Walk/run/idle соответствует логическому движению. Full→Simplified восстанавливает прогресс по текущему ребру, обратный переход одним лучом восстанавливает землю; путь, цель, действие и текущий угол сохраняются. `npctier <npc> full|simplified|auto` — несохраняемый override для стенда.
+The body of the graph NPC remains an animated doll and hit sensor: root motion movement, gravity, CharacterVirtual and physical shocks do not move it; he's not pushing physics. Walk/run/idle corresponds to logical motion. Full→Simplified restores progress along the current edge, the reverse transition with one beam restores the earth; the path, goal, action and current angle are retained. `npctier <npc> full|simplified|auto` — non-save override for the test bench.
 
-**Пол и отказ отрезка.** `WayHeights` строит профиль при первом допуске отрезка: сетка до 25 см, ограниченная native step height и slide angle гильдии. Выбирается верхний достижимый контакт в диапазоне шага: трап над нижней палубой остаётся опорой, крыша за пределами диапазона не участвует. Тики интерполируют кэш без лучей; сетка привязана к целевому концу, валидная текущая высота начала сохраняется при холодной загрузке. Последний отрезок живого NPC/предмета использует опорную плоскость последнего anchor. Производный `.wayheights.profiles` версии 3 отделён от native waypoint cache; его `groundPos`, алгоритм и формат игровых сохранений прежние.
+**Sex and cut-off.** `WayHeights` builds a profile at the first tolerance of the segment: the grid to 25 cm  native step height and slide angle Guild limited. The upper reachable contact is selected in the step range: the ladder above the lower deck remains a support, the roof outside the range does not participate. Ticks interpolate the cache without rays; the grid is tied to the target end, the valid current height of the start is maintained when cold loading. The last segment of the living NPC/object uses the reference plane of the latter anchor.  `.wayheights.profiles` derivative version of 3 is separated from native waypoint cache;  `groundPos`, algorithm and format of game saves.
 
-Если профиль не находит пол или существующий планировщик не даёт допустимый отрезок, **текущее действие передаётся native до прихода/отмены**. Цель, очередь и остаток пути сохраняются; смена tier не отменяет fallback. Причины считаются как `npc_graph_fallback_ground`/`npc_graph_fallback_segment`, продолжение — `npc_graph_fallback_ticks`. Лог содержит NPC, world ID, отрезок и причину. Ошибка профиля не выходит исключением из NPC-тика обычной игры. Только назначенные актёры `npctier-test`/`npcspeed` сохраняют строгую проверку с ошибкой стенда; body-watch проверяет и отсутствие подмены на каноническом пути, и безопасную передачу искусственно неподдержанного отрезка.
+If the profile does not find the floor or the existing planner does not give a permissible segment, **current action is transmitted to native prior to arrival/cancellation**. The goal, queue and the rest of the way are retained;  tier change does not cancel fallback. The cause is considered as `npc_graph_fallback_ground`/`npc_graph_fallback_segment`, a continuation of the — `npc_graph_fallback_ticks`. The log contains NPC, world ID, segment and cause. Profile error is no exception to the NPC-tic of a regular game. Only appointed `npctier-test`/`npcspeed` actors keep rigorous checks with test bench error; body-watch checks the absence of substitution on the canonical path, and the safe transfer of artificially unsupported segment.
 
-Оба активных дня завершились с одинаковыми двумя ground fallback, segment fallback 0, native fallback 1612 NPC-тиков: Ehnim (world ID 254), отрезок `(29984.543,3189.969,11220.886) → (31496.766,3497.040,10033.396)` см, нет непрерывной опоры; NOV609 (world ID 188), `(50288.402,5088.564,20526.342) → (50094.797,5042.756,20484.301)` см, профиль приходит на другой пол. Это handoff, без abort и без обходной эвристики для Full. Контексты сохранены в `game.log` каждого дня.
+Both active days ended with the same two ground fallback, segment fallback 0, native fallback 1612 NPC-tics Ehnim (world ID 254),  `(29984.543,3189.969,11220.886) → (31496.766,3497.040,10033.396)` cm, no continuous support; NOV609 (world ID 188), `(50288.402,5088.564,20526.342) → (50094.797,5042.756,20484.301)` the profile comes to the other floor. This is handoff, without abort and without a bypass heuristic for Full. Contexts are saved in `game.log` every day.
 
-**Сохранения и FP.** Позиция, путь, очередь и ZS сохраняются прежними полями. Удержанный GotoItem записывает world-item ID плюс один в существующий неиспользуемый `i1`; `postValidate` восстанавливает указатель после загрузки предметов. Старый Full GotoItem с одной snapshot-позицией продолжает её. Body-watch проверяет WP/item mid-edge и следующий тик в пределах одного тика travel.
+**Preservation and FP.** Position, path, queue and ZS are retained by the same fields. Retained GotoItem records world-item ID plus one in an existing unused one `i1`; `postValidate` restores the pointer after loading the items. Old Full GotoItem with one snapshot position continues to be the same. Body-watch checks WP/item mid-edge and the next tick within the same tick travel.
 
-При первом назначении tier после load **только включённый Simplified** разрешает неоднозначные FP-ссылки очереди/overlay, currentFp, currentFpLock, GoTo и пути: ближайшая FP с точно тем же именем к **сохранённой** позиции NPC. Для старых и новых файлов правило одинаково, новых полей/версии save нет. После перехода в Full выбранные указатели продолжают то же действие без lookup. Full при загрузке и switch=0 сохраняют native `WayMatrix::findPoint` (первое совпадение); это существующая проблема main для отдельного исправления, в 6в она не меняется. `npc_graph_fp_load_resolutions` считает каждую неоднозначную ссылку, в том числе unchanged; лог содержит NPC, world ID, FP, вид ссылки и changed.
+When first assigned tier after load **only on Simplified** resolves ambiguous FP queue links /overlay, currentFp, currentFpLock, GoTo and tracks: the nearest FP with the exact same name to the **preserved** position NPC. For old and new files, the rule is the same, there are no new fields / versions of save. After switching to Full, selected pointers continue the same action without lookup. Full when loading and switch=0 retain native `WayMatrix::findPoint` (First coincidence); this is an existing main problem for a separate fix, but it does not change in 6. `npc_graph_fp_load_resolutions` it is a question of each ambiguous reference, including unchanged; the log contains NPC, world ID, FP, the kind of reference and changed.
 
-Предыдущий SIGABRT в `load_rewind` был вызван `std::runtime_error` из профиля пола: MEATBUG#9 после load получил одноимённую FP в 33,5 м. Финальный `load_rewind` прошёл 4/4: 18 разрешённых ссылок у 7 NPC, из них реально изменены 6 ссылок у MEATBUG world701 и SCAVENGER world773, fallback 0. Все четыре новых дня стартуют свежим миром: FP load resolutions 0.
+ SIGABRT in `load_rewind` was caused by `std::runtime_error` from the gender profile MEATBUG#9 after load got eponymous FP in 33,5 m. The final `load_rewind` passed 4/4: 18 allowed links from 7 NPC,  6 links are actually changed in MEATBUG world701 and SCAVENGER world773, fallback 0. All four days start with a fresh world: FP load resolutions 0.
 
-**Контроль и допуск.** Слит main (`f0addf970`); frozen merge base — `c9a8b9da61f3689138a5e4a56437b700b3a7a8a4`. Два Full-дня main дали побайтно одинаковые samples (55 096 895 байт) и events (2 181 851 байт), strict exit0, 5,651 с. Новый контроль детерминирован; старый 6а больше не используется. Seed 73106, `npc-day-parity.bench`, native inputs, headless, база `032e902a…`. (а)/(г) сравниваются с этим main, (б)/(в) — с branch Full (а).
+**Control and admission.** Sleet main (`f0addf970`); frozen merge base — `c9a8b9da61f3689138a5e4a56437b700b3a7a8a4`. Two Full-day main gave bystanderly the same samples (55 096 895 bytes) and events (2 181 851 bytes) strict exit0, 5,651 s New control is deterministic; the old 6 is no longer in use. Seed 73106, `npc-day-parity.bench`, native inputs, headless,  `032e902a…` base (a)/(g) is compared to this main, (b)/(c) is compared to branch Full (a).
 
-| Финальный день | Игра / журнал / запуск с очередью, с | Результат |
+| Final day | Game / magazine / launch with a queue, with | Result |
 |---|---:|---|
-| (а) Full | 2038 / 1982,370 / 2179,705 | strict pass, 16/16 проверок; samples/events побайтно равны main; финальный comparer 9,182 с |
-| (б) Simplified | 1663 / 1635,091 / 3715,094 | игра exit0; допуск 6в pass, 15/15 проверок, comparer 9,409 с |
-| (в) auto | 1945 / 1916,026 / 2733,783 | игра exit0; допуск 6в pass, 15/15 проверок, comparer 9,845 с |
-| (г) Simplified, switch=0 | 2061 / 2005,206 / 2313,220 | strict pass, 16/16 проверок; events побайтно равны, samples равны после удаления **только tier**; финальный comparer 9,865 с |
+| (?) Full | 2038 / 1982,370 / 2179,705 | strict pass, 16/16 check-up; samples/events casually main;  comparer 9,182 s final |
+| (b) Simplified | 1663 / 1635,091 / 3715,094 | play exit0;  6 tolerance in pass, 15/15 checks, comparer 9,409 s |
+| (in) auto | 1945 / 1916,026 / 2733,783 | play exit0;  6 tolerance in pass, 15/15 checks, comparer 9,845 s |
+| (s) Simplified, switch=0 | 2061 / 2005,206 / 2313,220 | strict pass, 16/16 check-up; events  samples equal after removal **only tier**;  comparer 9,865 s final |
 
-Каждый день: `done`, 1440,003 мин, 1053 NPC, 289 выборок / 304317 строк, 178759 тиков мира, пропавших 0. В (а)/(г) все 15491 raw ZS start, включая последний post-sample тик, совпали с main со сдвигом 0; 15489 из них входят в стандартное scheduled окно до 1440 мин. TA/ZS/HP/inventory и позиции в (а)/(г) совпадают полностью. Raw samples (г) длиннее исключительно из-за слова simplified в tier: 56 921 063 против 55 096 895 байт.
+Every day: `done`, 1440,003 min, 1053 NPC, 289 samples / 304317 strings, 178759 tics of the world, missing 0. B (a)/(g) all 15491 raw ZS start, including the latest post-sample tick, coincided with main shift 0; 15489 these are included in the standard scheduled window to 1440 min. TA/ZS/HP/inventory and the positions in (a)/(d) are exactly the same. Raw samples (d) longer solely because of the word simplified in tier: 56 921 063 against 55 096 895 byte.
 
-| Допуск / измерение | Требование 6в | (б) Simplified | (в) auto |
+| Admission/measurement |  6 requirement | (b) Simplified | (in) auto |
 |---|---:|---:|---:|
 | Same TA | ≥99,5% | 100% | 100% |
 | Same ZS | ≥99% | 303770/304028 = 99,91514% | 303820/304028 = 99,93159% |
-| Stationary-both position p95 | ≤1 м | 0,546195 м | 0,358517 м |
-| Moving-either position p95 / max | только отчёт, без предела | 6,626964 / 47,208142 м | 6,927364 / 47,208142 м |
-| Конечные смерти / HP / missing | идентичны | 3→3 / 0 различий / 0 | 3→3 / 0 / 0 |
-| Simplified crash / abort | 0, сутки завершены | 0, done | 0, done |
-| Конечный inventory | ≤3 NPC, только доказанный script random/iterations | 2 NPC | 1 NPC |
-| Все raw ZS starts, standard matched | ≥99% | 99,31836%, 15299 пар / 30808 записей | 99,33130%, 15300 / 30806 |
+| Stationary-both position p95 | ≤1 m | 0,546195 m | 0,358517 m |
+| Moving-either position p95 / max | just a report, no limit | 6,626964 / 47,208142 m | 6,927364 / 47,208142 m |
+| Final deaths / HP / missing | identically | 3→3 / 0 difference / 0 | 3→3 / 0 / 0 |
+| Simplified crash / abort | 0, day completed | 0, done | 0, done |
+| Finite inventory | ≤3 NPC, only proven script random/iterations | 2 NPC | 1 NPC |
+| All right raw ZS starts, standard matched | ≥99% | 99,31836%, 15299 pair/ 30808 records | 99,33130%, 15300 / 30806 |
 | Scheduled ZS starts, standard matched | ≥99% | 99,33444% | 99,33444% |
-| Standard ZS start shift p95 / max | только отчёт | 1087,500 / 3465,024 с | 1087,500 / 3465,024 с |
-| Mutual-nearest ZS start shift p95 / max | p95 ≤8 game-с | 6,276 / 1968,606 с | 4,350 / 1190,928 с |
+| Standard ZS start shift p95 / max | report | 1087,500 / 3465,024 s | 1087,500 / 3465,024 s |
+| Mutual-nearest ZS start shift p95 / max | p95 ≤8 game-with | 6,276 / 1968,606 s | 4,350 / 1190,928 s |
 
-Допуск записан в [`scripts/bench/npc-day-parity.tolerances-6c.json`](../scripts/bench/npc-day-parity.tolerances-6c.json); он применяется **только к активному Simplified/auto**. Численные границы строгого [`npc-day-parity.tolerances.json`](../scripts/bench/npc-day-parity.tolerances.json) для (а)/(г) не ослаблены: любой gameplay diff, включая inventory и ZS starts, проваливает сравнение. Дополнительно `require_journal_identical` требует точного совпадения всех полей non-hero samples, кроме tier (включая queue/head/body), и всех raw events, включая post-sample tail; финальные (а)/(г) проходят и эту проверку. Tier — диагностический столбец, поэтому различие его текста в (г) не является изменением игры. Полнота суток, одинаковое время конца и отсутствие односторонних samples обязательны в обоих допусках.
+Admission is in [`scripts/bench/npc-day-parity.tolerances-6c.json`](../scripts/bench/npc-day-parity.tolerances-6c.json); applies **active Simplified/auto**. The numerical limits of strict [`npc-day-parity.tolerances.json`](../scripts/bench/npc-day-parity.tolerances.json) for (a)/(g) are not weakened  gameplay diff, including inventory and ZS starts, fails to compare. Additionally, `require_journal_identical` requires the exact matching of all non-hero samples, except tier (including queue/head/body), and all raw eventsincluding post-sample tail; (a)/(d) shall be subject to this examination. Tier — a diagnostic column, so the difference in its text in (d) is not a game changer. Fullness of day, same end time and absence of one-way samples are mandatory in both tolerances.
 
-Обоснование чисел: прежние границы TA 99,5%, ZS 99% и stationary p95 1 м сохранены; измеренный максимум stationary p95 0,546 м оставляет 0,454 м запаса. Для ZS starts сохранён стандартный greedy matcher и объявлено ≥99% совпавших записей в scheduled и полном raw окне: худшие 99,318% оставляют 0,318 процентного пункта. В raw-сопоставлении не сопоставлены 192 Full +18 Simplified записей (б), 191 Full +15 auto (в). Эти пропуски не скрыты диагностическим matcher.
+The reasoning of numbers: the former boundaries of TA 99,5%, ZS 99% and stationary p95 1 m retained; measured maximum stationary p95 0,546 m leaves 0,454 m of reserve. For ZS starts, the greedy matcher standard is stored and ≥99% matching is declared record scheduled full-on raw windows: worst 99,318% leave 0,318 percentage point.  raw comparisons do not match 192 Full +18 Simplified records (b) 191 Full +15 auto (iv). These omissions are not hidden by diagnostics matcher.
 
-Standard p95 1087,5 game-с — артефакт сопоставления повторяющихся ATTACK/EATBODY циклов: после потерянного цикла greedy сохраняет сдвиг нумерации. Для оценки времени используется дополнительный mutual-nearest matcher по тому же NPC и ZS, с окном 60 game-минут и без повторного использования пары. Он нашёл 15106/15107 пар; его p95 6,276/4,350 game-с ограничен **8 с**: +1,724 с (27,5%) над худшим измеренным p95. Он не заменяет standard matched share. С окном только 5 с сопоставились бы 92,4565/93,6960%, поэтому подмены окна ради прохождения нет. Реальные редкие первые боевые старты сдвинуты на минуты, их max указан; это предмет 6е, а не ошибка движения, скрытая percentile.
+Standard p95 1087,5 game-c – an artifact of matching repeating ATTACK/EATBODY cycles: after a lost cycle, greedy retains the numbering shift. To estimate the time, an additional mutual-nearest matcher is used for the same NPC and ZS,  60 game minute window and no reuse of pairs. He found a 15106/15107 pair;  p95 6,276/4,350 game-C is limited to **8 with**: +1,724 with (27,5%) over worst measured p95. He's not replacing it standard matched share. With a window only 5 with 92,4565/93,6960% would match, so there is no window replacement for the sake of passing. Real Rare First Fight Starts Moved Minutes, Their max Specified; subject 6not a movement error, hidden percentile.
 
-Inventory допускает **до 3 отличающихся NPC**: измерены 2/1, запас — один NPC сверх худшего дня. Сам по себе лимит не разрешает произвольную разницу: нужен доказанный предмет из script random или лишней script iteration, как в таблице ниже. Текущие разрешённые случаи — дополнительные `FAKESCROLL` Herold и `ITFO_BACON` Bürgerin495; их исходные и конечные хеши восстановлены точно. Необъяснённый NPC/предмет или вещь, потерянная/созданная самим graph executor, всегда проваливает проверку независимо от лимита. Новая доказанная script-причина требует явного добавления evidence, запас её автоматически не разрешает. Движущиеся позиции публикуются отдельно без bound; stationary/moving делятся по body state в обеих выборках, dead не входят в позиционные процентили.
+Inventory  **up to 3 differing NPC**: 2/1 measured, one NPC on top of worst day. The limit does not allow for an arbitrary difference: you need a proven object from script random or an extra script iteration, as in the table below. Current permitted cases are additional `FAKESCROLL` Herold and `ITFO_BACON` Bürgerin495; their original and final hashes restored precisely. An unexplained NPC/object or thing lost/created by graph executor itself always fails to be verified regardless of the limit. New proven script cause requires explicit addition of evidence, stock does not automatically allow. The moving positions are published separately without bound; stationary/moving  body state is divided by both samples, dead is not in the position percentile.
 
-**Разбор расхождений.** В (б) ZS различается у 98 NPC: 94 человека, включая Lester, и 4 монстра; в (в) — у 65: 61 человек и 4 монстра. Первые callback shifts у 36/30 людей согласуются с измеренным сдвигом текущего/предшествующего прихода; ещё 57/30 native body/routine callback причин не установлены. У Lester и четырёх монстров не установлена причина первого native боевого расхождения. `FightAlgo` использует изолированный `rand(...,&npc)`; наличие отдельных shared `std::rand()` в dialogue gesture/sword block не доказывает их вину.
+**Distinction analysis.** () ZS differs in 98 NPC: 94, including Lester, and Monster 4; () 65: 61 Man and 4 Monster.  callback shifts in 36/30 people consistent with measured shift of current/previous arrival;  57/30 native body/routine callback causes no further evidence.  Lester and four monsters have no known cause of native 's first battle discrepancy. `FightAlgo` use isolated `rand(...,&npc)`;  shared `std::rand()` dialogue gesture/sword block does not prove their fault.
 
-Lester (`PC_PSIONIC#0`): Full начинает ATTACK на 188,1779 мин, auto на 208,0267 (+1190,928 game-с), Simplified на 220,9880 (+1968,606 с). Начальный приход к FP: auto ровно тот же, Simplified −0,492 с. На общей выборке 190,0063 мин Full уже `ZS_ATTACK`, `(277,966;8,157;−121,142)` м; Simplified ещё `ZS_SIT_CAMPFIRE`, `(279,238;7,275;−139,968)` м; auto сидит в `(278,847;7,243;−139,624)` м. Auto-актёры этих боёв всё время Full; расстояния при первом расхождении Lester 46,31/57,01 м, крысы 20–22 м, волк 25,6 м, bloodfly 41–46 м. Это остаётся расследованием mixed-tier влияния на native бой в 6е; нативный боевой исполнитель 6в не меняет.
+Lester (`PC_PSIONIC#0`): Full starts ATTACK on 188,1779 min auto on 208,0267 (+1190,928 game-c) Simplified on 220,9880 (+1968,606 s). Initial arrival to FP: auto is exactly the same, Simplified −0,492 s On the total sample 190,0063 min Full already `ZS_ATTACK`, `(277,966;8,157;−121,142)` m; Simplified  `ZS_SIT_CAMPFIRE`, `(279,238;7,275;−139,968)` m; auto sits in a `(278,847;7,243;−139,624)` m. Auto-castsmanship Full; distance at the first divergence Lester 46,31/57,01 m rats 20–22 m, wolf 25,6 m, bloodfly 41–46 m. This remains an investigation into mixed-tier 's impact on native fight in 6; the native combatant 6 does not change.
 
-В обоих активных режимах Wolf7 имеет ATTACK 5000→4934 и EATBODY 4999→4933; Rat1 — 74→48 каждого, Rat0 — 57→63 каждого. PAL228: GUARD 90→84, первый `SHIP_DECK_03` приход +16,920 с и следующий state +16,902 с — измеренное замедление циклов. Elena получает дополнительный ARMSCROSSED; Talamon — дополнительный GUARD_PASSAGE на самом последнем тике 1440,003 мин. В (б) также добавляется по одному SMALLTALK у rangerbandit и GUARD_PASSAGE у PAL204/PAL205, теряется один SMALLTALK у Alvares. Полные counts, callback/arrival пары и первые позиции каждого затронутого человека приведены в индексах ниже и NAS JSON.
+In both active modes Wolf7 has ATTACK 5000→4934 and EATBODY 4999→4933; Rat1 — 74→48  Rat0 — 57→63 each. PAL228: GUARD 90→84, first `SHIP_DECK_03` arrival +16,920 c and next state +16,902 c - measured cycle slowdown. Elena receiver ARMSCROSSED; Talamon —  GUARD_PASSAGE on the most recent 1440,003 min. B (b) is also added one by one SMALLTALK at rangerbandit and GUARD_PASSAGE at PAL204/PAL205one lost SMALLTALK at Alvares. The full counts, callback/arrival pairs and the first positions of each affected person are shown in the indices below and NAS JSON.
 
-| Inventory NPC | Full / Simplified / auto, суммарное количество | Доказанный предмет и причина |
+| Inventory NPC | Full / Simplified / auto, summative quantity | Proven subject matter and cause |
 |---|---|---|
-| `VLK_406_HEROLD#0` | 21 / 23 / 22 | +2/+1 `FAKESCROLL`; полные карты из DAT точно воспроизводят все три FNV-хеша. `B_ANNOUNCE_HEROLD` создаёт свиток при каждом вызове; loop допускает объявления при false `HERO.AIVAR[AIV_INVINCIBLE]`. Первый inventory diff 205,0058 мин. Lester входит в TALK на 190,7637/223,5417/210,5320 мин; TALK пишет invincibility SELF/OTHER. Это согласуется с лишними объявлениями, но OTHER=hero в этой цепочке напрямую журналом не зафиксирован. Собственный первый FP приход Herold +3,378 с не объясняет задержку диалога в десятки минут |
-| `VLK_495_BUERGERIN#0` | 11 / 12 / 11 | +1 `ITFO_BACON` только в (б), точно восстановлен initial/shared-cheese/extra-bacon FNV. Первый diff 365,0054 мин при TA `ZS_STAND_EATING`. Два smalltalk FP прихода +43,500/+61,872 с оставляют 106 вместо 108 реплик до 14:00. Каждая `B_SAY_SMALLTALK` делает два Hlp_Random; stream NPC сдвигается минимум на 4 draw. Следующий eating init выбирает еду и создаёт отсутствующий bacon. Это изменение выбора/числа итераций, а не расход еды |
+| `VLK_406_HEROLD#0` | 21 / 23 / 22 | +2/+1 `FAKESCROLL`; full DAT cards accurately reproduce all three FNV hashes. `B_ANNOUNCE_HEROLD` creates a scroll on every call; loop allow for announcements false `HERO.AIVAR[AIV_INVINCIBLE]`. First inventory diff 205,0058 min. Lester enters TALK on 190,7637/223,5417/210,5320 min; TALK writer invincibility SELF/OTHER. This is consistent with the extra announcements, but OTHER=hero in this chain, the journal is not directly recorded. Own first FP coming Herold +3,378 c does not explain the delay in the dialogue in tens of minutes |
+| `VLK_495_BUERGERIN#0` | 11 / 12 / 11 | +1 `ITFO_BACON` only in (b) is it restored exactly initial/shared-cheese/extra-bacon FNV. First diff 365,0054 min TA `ZS_STAND_EATING`. Two smalltalk FP arrivals +43,500/+61,872 with  106 instead of 108 lines 14:00. Every `B_SAY_SMALLTALK` makes two Hlp_Random; stream NPC shift minimum 4 draw.  eating init selects food and creates missing food bacon. It is a change in the selection/number of iterations, not a consumption of food |
 
-**Переходы и скорости на финальном бинарнике.** `npc-tier-transitions`: 80/80 переключений, по 20 Full→Simplified и обратно mid-edge и mid-turn; 20/20 приходов, 20/20 поворотов, путь/цель сохранены, fallback 0. Max jump 0,0455043 м, max height correction 0,00404541 м; предел «тик travel +0,3 м высоты» выдержан. Игра 619 с, gq 619,721 с, запуск с очередью 881,381 с.
+**Transitions and speeds in the final binary.** `npc-tier-transitions`: 80/80 switching over 20 Full→Simplified and back to mid-edge and mid-turn; 20/20 parishes, 20/20 turns, path/goal saved, fallback 0. Max jump 0,0455043 m, max height correction 0,00404541 m; limit "Tick travel +0,3 m height" is maintained. Game 619 s, gq 619,721 s, run with 881,381 queue with.
 
-| Тело / mode | Sequence, м/с | Full на ребре, м/с | Simplified, м/с |
+| Body / mode | Sequence, m/s | Full ribbed, m/s | Simplified, m/s |
 |---|---:|---:|---:|
-| Человек walk | 0,84433 | 0,84542 | 0,84439 |
-| Человек run | 3,45025 | 3,46415 | 3,45021 |
-| Человек sneak | 0,75833 | 0,77198 | 0,75832 |
-| Орк walk | 1,68631 | 1,64510 | 1,68642 |
-| Орк run | 4,42087 | 4,42994 | 4,42074 |
-| Орк sneak | 0,61849 | 0,62664 | 0,61839 |
-| Волк walk | 0,93092 | 0,93716 | 0,93084 |
-| Волк run | 5,01027 | 4,84958 | 5,01028 |
-| Волк sneak (native fallback run) | 5,01027 | 4,97342 | 5,01028 |
+| Man walk | 0,84433 | 0,84542 | 0,84439 |
+| Man run | 3,45025 | 3,46415 | 3,45021 |
+| Man sneak | 0,75833 | 0,77198 | 0,75832 |
+| orc walk | 1,68631 | 1,64510 | 1,68642 |
+| orc run | 4,42087 | 4,42994 | 4,42074 |
+| orc sneak | 0,61849 | 0,62664 | 0,61839 |
+| Wolf walk | 0,93092 | 0,93716 | 0,93084 |
+| Wolf run | 5,01027 | 4,84958 | 5,01028 |
+| Wolf sneak (native fallback run) | 5,01027 | 4,97342 | 5,01028 |
 
-18/18 проходов пришли. Ребро `NW_FARM1_OUT_01 → NW_FARM1_OUT_02`: 21,7287 м по горизонтали, перепад 0,79955 м, измерение между 20% и 80% ребра. Full включает реальные фазы root motion; граф использует среднее собственной Sequence.
+18/18 passways.  `NW_FARM1_OUT_01 → NW_FARM1_OUT_02`: 21,7287 m horizontally, 0,79955 m difference, measurement between 20% and 80% rib. Full real phases include root motion; the graph uses its own average Sequence.
 
-**Высота за завершённые сутки.** Проверочные лучи запускаются только на периодических journal samples; само graph-движение не делает ground rays каждый тик.
+**Height for the completed day.** Checking beams are launched only on periodic journal samples;  graph movement does not make ground rays every tick.
 
-| Измерение | Simplified | Auto |
+| Measurement | Simplified | Auto |
 |---|---:|---:|
 | Samples / hits / misses | 90413 / 90413 / 0 | 65872 / 65872 / 0 |
-| p95 / max | 0,006 / 0,705 м | 0,007 / 0,705 м |
-| >0,15 м | 9, все t0 | 7, все t0 |
-| Активная WP: samples, p95/max | 1703; 0 / 0,038 м | 1260; 0 / 0,038 м |
-| Активная FP: samples, p95/max | 854; 0,001 / 0,008 м | 702; 0,001 / 0,008 м |
+| p95 / max | 0,006 / 0,705 m | 0,007 / 0,705 m |
+| >0,15 m | 9, everything t0 | 7, everything t0 |
+| Active WP: samples, p95/max | 1703; 0 / 0,038 m | 1260; 0 / 0,038 m |
+| Active FP: samples, p95/max | 854; 0,001 / 0,008 m | 702; 0,001 / 0,008 m |
 
-Все большие конечные outliers — луч попадает в мебель/кровать выше отдельно проверенного правильного пола в исходном t0: Ulthar `NW_MONASTERY_THRONE_03` 0,705 м, Pyrokar `THRONE_01` 0,673 м; далее BAU974 `NW_TAVERNE_IN_07` / Boltan `NW_CITY_HABOUR_KASERN_PRISON_SIT` 0,501 м. Это не ошибочная высота опорного профиля. NPC/item live-terminal height samples в обоих днях 0; их движение покрыто body-watch, суточный height-процентиль этих видов не измерен.
+All large end outliers – the beam hits the furniture/bed above separately the correct gender in the original t0: Ulthar `NW_MONASTERY_THRONE_03` 0,705 m Pyrokar `THRONE_01` 0,673 m;  BAU974 `NW_TAVERNE_IN_07` / Boltan `NW_CITY_HABOUR_KASERN_PRISON_SIT` 0,501 m. This is not an error in the height of the reference profile. NPC/item live-terminal height samples both days 0; their movement is covered with body-watch, the daily height percentile of these species is not measured.
 
-Разбор прежних 4375 проблемных точек показал **0** различий native WP cache с новым native waypoint ray. Все старые 1628 misses были под геометрией выше начала луча `position+1 м`: 1539 имеют выше walkable floor при 50°, 89 — только более крутые поверхности (67 WARAN10/11, 11 MEATBUG18, 7 skeleton, 2 zombie, 2 WARAN1/7). Поэтому исправлялась опора движения, а не кэш WP/критерий проверки.
+Analysis of the previous 4375 problem points showed **0** differences native WP cache with the new native waypoint ray. All old 1628 misses were under geometry above the beginning of the beam `position+1 м`: 1539 higher walkable floor with 50°, 89 - only steeper surfaces (67 WARAN10/11, 11 MEATBUG18, 7 skeleton, 2 zombie, 2 WARAN1/7). Therefore, the motion support was corrected, not the WP cache / verification criterion.
 
-| Прежнее худшее место | Классификация |
+| The old worst place | Classification |
 |---|---|
-| `NW_CITYFOREST2_01`, 34,868 м | тело под верхней землёй, ray попал в нижний STONE |
-| `NW_CITY_WAY_TO_SHIP_FISCHER_06`, 24,765 м | неверный береговой anchor/обход для прямого native FP-пути |
-| `NW_FARM1_MILL_03`, 13,651 м | тело на 1,015 м под верхней землёй, начало ray под ней, затем нижний STONE |
-| `NW_XARDAS_TOWER_VALLEY_09`, 8,763 м | положение между крутым верхним STONE и нижней walkable EARTH |
-| `SHIP_DECK_16`, 8,527 м | начало ray под палубой, попадание в нижний WOOD; линейная высота/выбор нижней палубы под трапом |
+| `NW_CITYFOREST2_01`, 34,868 m | the body under the upper ground, ray hit the lower ground STONE |
+| `NW_CITY_WAY_TO_SHIP_FISCHER_06`, 24,765 m | wrong onshore anchor/bypass for direct native FP path |
+| `NW_FARM1_MILL_03`, 13,651 m | the body at 1,015 m under the upper ground, the beginning of ray below it, then the lower STONE |
+| `NW_XARDAS_TOWER_VALLEY_09`, 8,763 m | position between the steep upper STONE and the lower walkable EARTH |
+| `SHIP_DECK_16`, 8,527 m |  ray beginning under deck, hitting bottom WOOD; linear height/selection of lower deck under the ladder |
 
-Дополнительные диагностированные случаи: Rupert стоял на стороне мебели 82,4° — исправляется только такой невалидный initial contact на подтверждённый связанный пол; Hilda требует native mobsi query-опору; на `SHIP_DECK_23 → 18` верхний контакт в том же step band проходит трап (46,13° при 50°, max sample step 0,26005 м). Waypoint, стоящий вне walkable поверхности, не оправдывает неподдержанное продолжение: действие теперь возвращается native.
+Additional diagnosed cases: Rupert stood on the side of 82,4° furniture - only such a non-valid initial contact is corrected on the confirmed associated floor; Hilda  native mobsi query-opor; on `SHIP_DECK_23 → 18`, the upper contact in the same step band passes the ladder (46,13° at 50°, max sample step 0,26005 m). Waypoint, the action outside the walkable surface does not justify the unsupported continuation: the action now returns native.
 
-**Стоимость и аудит.** Один batch-проход на режим, не quiet; все на том же Ryzen/bench. Cost включает native combat/body действия внутри Simplified tier. Поведение принято в допуске приближения, поэтому разница числа script/боевых итераций также входит в измеренную экономию.
+**Cost and audit.** One batch pass per mode, not quiet; same-sex Ryzen/bench. Cost  native combat/body is used inside the Simplified tier. Behavior is assumed to be in approximation tolerance, so the difference in the number of script/combat iterations is also included in the measured savings.
 
-| Режим | Full / Simplified, мкс/NPC-тик | Full / Simplified, мс/тик мира | Общий NPC cost, мс/тик мира |
+| Mode | Full / Simplified, μ/NPC tick | Full / Simplified, ms/tick of the world | Total NPC cost, MS/Tick of the World |
 |---|---:|---:|---:|
-| Full (а) | 2,533002 / — | 2,667251 / — | 2,667251 |
-| Simplified (б) | 61,987 (герой) / 2,027388 | 0,061987 / 2,132812 | 2,194799 |
-| Auto (в) | 3,099767 / 2,217193 | 0,857499 / 1,721355 | 2,578854 |
-| Switch=0 (г) | 72,335 (герой) / 2,571618 (native) | 0,072335 / 2,705342 | 2,777677 |
+| Full (?) | 2,533002 / — | 2,667251 / — | 2,667251 |
+| Simplified (b) | 61,987 (hero) / 2,027388 | 0,061987 / 2,132812 | 2,194799 |
+| Auto (in) | 3,099767 / 2,217193 | 0,857499 / 1,721355 | 2,578854 |
+| Switch=0 (s) | 72,335 (hero) / 2,571618 (native) | 0,072335 / 2,705342 | 2,777677 |
 
-Simplified NPC-тик дешевле Full (а) на 19,96% в (б), на 12,47% в auto. Общая стоимость NPC на world tick ниже на 17,71%/3,31%. В auto Full и Simplified — разные популяции, это не сравнение одного актёра. Native-combat condition ticks: 113666976/85215546 (б/в), native-mobsi-approach 7853/6225.
+Simplified NPC-tick is cheaper than Full (a) on 19,96% in (b), on 12,47% in auto. Total cost of NPC on world tick is lower by 17,71%/3,31%.  auto Full and Simplified are different populations, not a comparison of one actor. Native-combat condition ticks: 113666976/85215546 (b), native-mobsi-approach 7853/6225.
 
-| Аудит | Full (а) = off (г) | Simplified (б) | Auto (в) |
+| Audit | Full (a) = off (g) | Simplified (b) | Auto (in) |
 |---|---:|---:|---:|
-| Все shadow ticks | 188233227 | 188233227 | 188233227 |
-| Информативные body samples | 169225397 | 169038676 | 169081845 |
+| All right shadow ticks | 188233227 | 188233227 | 188233227 |
+| Informative body samples | 169225397 | 169038676 | 169081845 |
 | Interactive override samples | 17799762 | 17868631 | 17872076 |
 | External override samples | 1037418 | 1033359 | 1034963 |
 | Graph/Simplified body samples | 0 | 55737953 | 40581499 |
-| Body mismatch: все / Simplified | 2189 / 0 | 39 / 25 | 115 / 17 |
-| Все kinds: empty→S_WALK / left-turn / right-turn | 22 / 140 / 2027 | 25 / 8 / 6 | 22 / 59 / 34 |
+| Body mismatch: everything / Simplified | 2189 / 0 | 39 / 25 | 115 / 17 |
+| All right kinds: empty→S_WALK / left-turn / right-turn | 22 / 140 / 2027 | 25 / 8 / 6 | 22 / 59 / 34 |
 | Item/mobsi / T_WALKL_2_WALK kinds | 0 / 0 | 0 / 0 | 0 / 0 |
 | Weapon / event mismatch | 0 / 0 | 0 / 0 | 0 / 0 |
 
-Override samples, совпадающие по построению, выделены из информативных; body-input/reanchor тики также не объявляются сравнением слоёв. Для 25/17 Simplified mismatches отдельный per-kind счётчик не записан: существующие `npc-day.json` и `game.log` не позволяют достоверно разделить их по видам. Общая таблица содержит только empty→S_WALK и turn→S_WALK, item/mobsi и T_WALKL_2_WALK равны нулю; приписывать всю Simplified-подсумму одному виду нельзя. Точная атрибуция этих 25/17 и согласование native body transitions остаются 6д по решению о приёмке 6в; новая инструментированная игра для этого сейчас не запускается. `npcInvalid`/`npcRemoved` отключают сбор и очищают inputs; time leap/revival перестраивает logical body.
+Override samples, the same is true for the construction, highlighted from the informative; body-input/reanchor ticks are also not declared to be layer comparisons. For 25/17 Simplified mismatches, a separate per-kind counter is not written existing `npc-day.json` and `game.log` do not allow to reliably divide them into types. The general table contains only empty→S_WALK and turn→S_WALK, item/mobsi and T_WALKL_2_WALK are equal to zero; attributing the entire Simplified subsumm to one species is not possible. Exact attribution of these 25/17 and reconciliation native body transitions remain 6e. on the decision of acceptance 6in; A new instrumental game for this is not being launched. `npcInvalid`/`npcRemoved` they turn off the collection and clean up inputs; time leap/revival rearrange logical body.
 
-**Проверки.** Первоначальный body-watch stand-up отказ был native оглушением от оставшегося оппонента; каноническая фикстура изолирована, PlayAni/stand-up/draw проверяются в обоих tier. Старый 1/124951 body mismatch — фоновый Full BAU955, 37594 мс: `T_WALKL_2_WALK`/`T_WALKTURNR` → `S_WALK`/`T_WALKTURNR`, 65536→98304, прежний unknown-next вид 6б. Это объяснение shadow audit, не изменение native action. Временные диагностики удалены.
+**Checks.**  body-watch stand-up 's initial rejection was a native stunner from remaining opponent; canonical fixture isolated, PlayAni/stand-up/draw tested in both tier. The old 1/124951 body mismatch is the background Full BAU955, 37594 ms `T_WALKL_2_WALK`/`T_WALKTURNR` → `S_WALK`/`T_WALKTURNR`, 65536→98304, former unknown-next look 6b. This is an explanation of shadow audit, not a change native action. Temporary diagnostics removed.
 
-LLDB установил причину exit139: `Gothic::~ → GameSession::~ → Npc::~ → finishMeleeShadowSwing → noteMeleeShadowMarks` обращался к уже обнулённому singleton. Pending/active sessions теперь уничтожаются раньше singleton; намеренный failed expect завершился exit1 без segfault за 27,79 с.
+LLDB  exit139: `Gothic::~ → GameSession::~ → Npc::~ → finishMeleeShadowSwing → noteMeleeShadowMarks` was already zeroed out singleton. Pending/active sessions now destroyed earlier singleton;  failed expect ended with exit1 without segfault per 27,79.
 
-| Проверка на финальном коде | Результат / время |
+| Checking on the final code | Result/time |
 |---|---|
-| Mac Gothic2Notr + body-watch build | exit0; финальный повтор в engine-targets: no work; отдельное время исходной компиляции не замерялось |
-| Mac body-watch | 45 случаев / 5341 проверка, exit0, 44,04 с |
-| Mac старый save | 45 / 5336, exit0, 37,12 с |
-| Новая unsupported-ground fixture, подготовка | один исходный exit1 за 47,00 с: native stop-transition ещё владел телом; после явного clean idle обе строки выше прошли |
-| Ryzen worldbase / mesh / body-watch | exit0; 473502 triangles / 403 chunks; mesh 8860 assertions; body 45 / 5341, missing-net child 1 / 15; wrapper 2956,15 с с ожиданием gq и финальной Mac-сборкой |
-| `python3 scripts/check.py run` | 234 passed +101 subtests, exit0, 178,724 с; server 104 / 3,30 с, scripts 130 +101 / 172,30 с |
-| `SCENARIO=check_walk scripts/ryzen.sh e2e` | 3/3, exit0; 215 с игры / 237,335 с gq / 345,447 с с подготовкой |
-| `SCENARIO=load_rewind scripts/ryzen.sh e2e` | 4/4, exit0; 130 / 153,032 / 261,560 с; FP 18 ссылок / 7 NPC, changed 6 / 2 NPC, fallback0 |
-| Полная OFF/GIVEN, `scripts/e2e-regression.sh` | один полный запуск, **119/125 done**, exit1, **7500,292 с** с очередью и отдельными контрольными проверками; шесть отказов разобраны ниже |
+| Mac Gothic2Notr + body-watch build | exit0; final replay in engine-targets: No work; the individual time of the original compilation was not measured |
+| Mac body-watch | 45  5341 test, exit0, 44,04 s |
+| Mac old-fashioned save | 45 / 5336, exit0, 37,12 s |
+| New unsupported-ground fixture, preparation |  exit1 per 47,00 s: native stop-transition still owned the body; after the explicit clean idle, both lines above were passed |
+| Ryzen worldbase / mesh / body-watch | exit0; 473502 triangles / 403 chunks; mesh 8860 assertions; body 45 / 5341, missing-net child 1 / 15; wrapper 2956,15 with waiting gq and final Mac build |
+| `python3 scripts/check.py run` | 234 passed +101 subtests, exit0, 178,724 s; server 104 / 3,30 s, scripts 130 +101 / 172,30 s |
+| `SCENARIO=check_walk scripts/ryzen.sh e2e` | 3/3, exit0; 215 with the game / 237,335 with gq / 345,447 with preparation |
+| `SCENARIO=load_rewind scripts/ryzen.sh e2e` | 4/4, exit0; 130 / 153,032 / 261,560 s; FP 18 reference / 7 NPC, changed 6 / 2 NPC, fallback0 |
+| Complete OFF/GIVEN, `scripts/e2e-regression.sh` | one full launch, **119/125 done**, exit1, **7500,292 with** with queue and separate checks; six rejections are broken down below |
 
-Полная регрессия выполнена один раз на том же бинарнике `2224ffa81a7e…` (подтверждён во всех 125 запусках), без новых суток и правок движка. Проверки `model_off` и `givens_used` прошли 125/125 каждая. Сырой результат **119/125** не заменяется результатами отдельных контрольных запусков. Обычный e2e без SCENARIO запускает только m0 и не заменяет полную OFF/GIVEN. В число успешных вошли `rescue` 6/6 (68,36 с), `rescue_self` (68,19 с) и `neural-still` (268,01 с).
+Full regression performed once on the same `2224ffa81a7e…` binary (confirmed in all 125 launches), without new days and engine edits.  `model_off` and `givens_used` were tested by 125/125 each. Raw **119/125** results are not replaced by results of individual test runs. Normal e2e without SCENARIO launcher m0 it does not replace the full OFF/GIVEN. The successful ones included `rescue` 6/6 (68,36 s) `rescue_self` (68,19 s) and `neural-still` (268,01 s).
 
-| Отказ в полной регрессии | Сырой результат / время запуска | Контроль и классификация |
+| Refusal to complete regression | Raw result / launch time | Monitoring and classification |
 |---|---|---|
-| `crimes` | 15/16, 136,87 с | Один повтор без изменений: 28/28, exit0; 118 с игры / 257,133 с с подготовкой. Нестабильный запуск, не дефект 6в |
-| `trace` | 4/6, 91,68 с | Один повтор без изменений: 17/17, exit0; 63 / 501,365 с. Нестабильный запуск, не дефект 6в |
-| `companion` | 11/12, 180,36 с; pace 1,6 <2,5 м/с | Повтор ветки: тот же 11/12, 159 / 213,616 с. Чистый frozen main `c9a8b9da`: тот же 11/12, дистанция 17→5 м за 7,5 с =1,6 м/с, 163 / 243,270 с. Существующий дефект main |
-| `fight_reactions_wolf` | `intercepts_before_bite` failed, 71,91 с; HP героя 1000→995, волк 46 | [Известный native combat balance дефект](e2e.md#известные-дефекты): перехват до первого укуса, не graph movement; прежнее решение не менять бой в этой работе |
-| `neural-soak` | 9/10, 369,17 с (348 с игры); capture 12/13 =92,3077% <95% | Тот же [известный тип отказа P30 acquisition](e2e.md#известные-дефекты): окно 1,006 с, 7 `target_not_allowed` → `acquire_exhausted`. Fault fallback, timeout, release и server errors — 0; отдельного повторного soak нет |
-| `neural-talk` | 1/2, 89,03 с; lease 1, решений 0 за 25 с | Актёр Full, 2,5 м от героя. Чистый main `c9a8b9da`: 19/19, exit0, 122 с игры / 143,624 с с подготовкой. Один повтор ветки без изменений: 19/19, exit0, 110 / 131,978 с; в первой проверке lease 1 и решений 6. Нестабильный запуск, не воспроизведённый дефект main |
+| `crimes` | 15/16, 136,87 with | One repeat unchanged: 28/28, exit0; 118 with the game / 257,133 with preparation. Unstable Startup, Not a 6 Defect |
+| `trace` | 4/6, 91,68 s | One repeat unchanged: 17/17, exit0; 63 / 501,365 s Unstable Startup, Not a 6 Defect |
+| `companion` | 11/12, 180,36 s; pace 1,6 <2,5 m/s | Branch repeat: same 11/12, 159 / 213,616 s Clean frozen main `c9a8b9da`same 11/12, distance 17→5 m for 7,5 s =1,6 m/s 163 / 243,270 s Existing defect main |
+| `fight_reactions_wolf` | `intercepts_before_bite` failed, 71,91 s; HP  1000→995, wolf 46 | [ native combat balance defect known](e2e.md#known-defects): the first bite before the first bite, not graph movement; the previous decision not to change the fight in this job |
+| `neural-soak` | 9/10, 369,17 c (348 of gameplay); capture 12/13 =92,3077% <95% | Same [type-of-failure P30 acquisition](e2e.md#known-defects): 1,006 window with, 7 `target_not_allowed` → `acquire_exhausted`. Fault fallback, timeout, release and server errors — 0; there is no separate soak repeat |
+| `neural-talk` | 1/2, 89,03 s; lease 1,  0 for 25 with | Actor Full, 2,5 m from hero. Pure main `c9a8b9da`: 19/19, exit0, 122 with game / 143,624 with preparation. One repeat of the branch unchanged: 19/19, exit0, 110 / 131,978 s; first lease 1 and solutions 6. Unstable launch, unplayed defect main |
 
-Отказы, воспроизведённые на чистом main или прошедшие при одном повторе без изменений, по правилу задачи не считаются неудачной попыткой 6в. Три нестабильных запуска (`crimes`, `trace`, `neural-talk`) прошли по одному повтору без изменений; остаются три существующих дефекта main/известных видов (`companion`, `fight_reactions_wolf`, `neural-soak`). Бой и P30 здесь не исправлялись; их отказы приведены с числами. Полный скрипт остаётся **exit1, 119/125**, а не объявляется зелёным задним числом. Все 125 запусков прошли model/данные guards, Simplified abort/crash — 0. При принятом решении о приближении и исключениях для прежних/нестабильных проверок **6в готов к ревью**; код движка после финальных суток не менялся.
+Failures that are reproduced on pure main or that have passed on a single repeat unchanged are not considered a failed 6 attempt by the rule of the problem. Three unstable launches (`crimes`, `trace`, `neural-talk`) were repeated without changes; there are three existing defects in main/known species (`companion`, `fight_reactions_wolf`, `neural-soak`). The fight and P30 were not fixed here; their refusals are given with numbers. The full script remains **exit1, 119/125**, not declared green backdate. All 125 launches have passed model/data guards, Simplified abort/crash — 0. When the decision is made on the approximation and exceptions for previous / unstable inspections **6ready for rev**; the engine code has not changed since the final day.
 
-**Открытые пункты следующих PR.** 6е: mixed-tier влияние на native бои Lester, Wolf7, Rat0/Rat1 и bloodfly, включая сдвиг первых боевых стартов у остающихся Full актёров; непосредственная цепочка влияния требует отдельного разбора. 6д: атрибуция 25/17 Simplified body mismatches по видам и дальнейшее исполнение item/mobsi/dialogue без native тела. Отдельное исправление: native `WayMatrix::findPoint` выбирает первое совпадение для Full после load; 6в намеренно меняет только Simplified и сохраняет выбранную FP при переходе в Full. Эти границы не меняют утверждённый допуск 6в и не требуют новых суток на текущем бинарнике.
+**Open paragraphs of the following PR.** 6e: mixed-tier impact on native Lester, Wolf7, Rat0/Rat1 and bloodfly, including shifting the first combat starts of the remaining Full actors; the chain of influence requires a separate analysis. 6 25/17 Simplified body mismatches attribution by species and further performance of item/mobsi/dialogue without the body's native. Separate fix: native `WayMatrix::findPoint` selects first match for Full after load; 6c intentionally changing only Simplified and retain the selected FP transitional Full. These limits do not change the approved tolerance 6c and do not require new days on the current binary.
 
-Результаты — текстовые пути:
+Results - Textual paths:
 
 - Main noise floor: `/mnt/shared/gothic-ai/sw-npc-move/runs/main-current-full-1/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/main-current-full-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-main-noise/`.
-- Финальные дни: `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-full-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-simplified-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-auto-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-off-2/`.
-- Финальное принятие по допускам: `/mnt/shared/gothic-ai/sw-npc-move/acceptance-6c-final/` (все четыре сравнения, без новых игровых суток).
-- Исходные сравнения: `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-a-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-b-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-c-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-d-2/`.
-- Диагностическое сопоставление: `/mnt/shared/gothic-ai/sw-npc-move/diagnostics-complete-b-2/`, `/mnt/shared/gothic-ai/sw-npc-move/diagnostics-complete-c-2/`.
-- Каждый затронутый человек, первый sample/event, ZS/TA/XYZ, callback/arrival pair и расстояние до героя: `/mnt/shared/gothic-ai/sw-npc-move/classifications-complete-b-2/classified.json`, `/mnt/shared/gothic-ai/sw-npc-move/classifications-complete-c-3/classified.json`.
-- Переходы/скорости: `/mnt/shared/gothic-ai/sw-npc-move/runs/transitions-complete-2/`.
-- E2E и replay save: `/mnt/shared/gothic-ai/sw-npc-move/e2e-complete-2224ffa81a7e/`.
-- Полная OFF/GIVEN: `/mnt/shared/gothic-ai/sw-npc-move/regression-complete-2/`; отдельные повторы `/mnt/shared/gothic-ai/sw-npc-move/crimes-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/trace-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/companion-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/neural-talk-repeat-accepted-1/`; контроли main `/mnt/shared/gothic-ai/sw-npc-move/companion-main-c9-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/neural-talk-main-c9-accepted-1/`. Полная регрессия перенесена с проверкой содержимого: 1544 файла, 1130163881 байт.
-- Финальные Mac/Python/Linux logs: `/mnt/shared/gothic-ai/sw-npc-move/checks-final/` (8 файлов, 1455940 байт, включая новый `accepted-check.log`).
-- Исходная геометрическая диагностика: `/mnt/shared/gothic-ai/sw-npc-move/runs/height-probe-3/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/height-tavern-edge-geometry-1/`.
+- Final days: `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-full-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-simplified-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-auto-2/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/branch-complete-off-2/`.
+- Final acceptance by tolerances: `/mnt/shared/gothic-ai/sw-npc-move/acceptance-6c-final/` (all four comparisons, no new gaming days).
+- Initial comparisons: `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-a-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-b-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-c-2/`, `/mnt/shared/gothic-ai/sw-npc-move/checks-complete-d-2/`.
+- Diagnostic comparison: `/mnt/shared/gothic-ai/sw-npc-move/diagnostics-complete-b-2/`, `/mnt/shared/gothic-ai/sw-npc-move/diagnostics-complete-c-2/`.
+- Each person affected, first sample/event, ZS/TA/XYZ, callback/arrival pair and distance to the hero: `/mnt/shared/gothic-ai/sw-npc-move/classifications-complete-b-2/classified.json`, `/mnt/shared/gothic-ai/sw-npc-move/classifications-complete-c-3/classified.json`.
+- Transitions/speeds: `/mnt/shared/gothic-ai/sw-npc-move/runs/transitions-complete-2/`.
+- E2E and replay save: `/mnt/shared/gothic-ai/sw-npc-move/e2e-complete-2224ffa81a7e/`.
+- Complete OFF/GIVEN: `/mnt/shared/gothic-ai/sw-npc-move/regression-complete-2/`; repeat `/mnt/shared/gothic-ai/sw-npc-move/crimes-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/trace-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/companion-repeat-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/neural-talk-repeat-accepted-1/`; controls main `/mnt/shared/gothic-ai/sw-npc-move/companion-main-c9-accepted-1/`, `/mnt/shared/gothic-ai/sw-npc-move/neural-talk-main-c9-accepted-1/`. Full regression moved with content verification: 1544 file, 1130163881 byte.
+- Finals Mac/Python/Linux logs: `/mnt/shared/gothic-ai/sw-npc-move/checks-final/` (8 files 1455940 bytes, including a new `accepted-check.log`).
+- Initial geometric diagnostics: `/mnt/shared/gothic-ai/sw-npc-move/runs/height-probe-3/`, `/mnt/shared/gothic-ai/sw-npc-move/runs/height-tavern-edge-geometry-1/`.
 
 <details>
-<summary>Индекс первой разной ZS-выборки каждого человека: 94 Simplified и 61 auto</summary>
+<summary>First-time index ZS-Samples of each person 94 Simplified and 61 auto</summary>
 
-Все координаты в метрах; время — фактическая общая 5-минутная выборка в game-minutes от начала суток. Δarrival относится к occurrence-paired предшествующему приходу перед первым изменённым callback, а не обязательно к этому sample. R — первый callback согласуется с текущим/предшествующим route arrival (измеренная фазовая связь); U — native body/routine callback, первопричина не установлена; K — native combat, первопричина не установлена. Полные первые события между sample times и их собственные XYZ timestamps есть в NAS JSON; таблица не интерполирует позиции между ними.
+All coordinates in meters; time is the actual total 5-minute sample in game-minutes from the beginning of the day. Δarrival refers to the occurrence-paired preceding the arrival before the first modified callback, and does not necessarily refer to this sample. R — first callback is consistent with current/preceding route arrival (measured phase coupling); U — native body/routine callback, root cause not established; K — native combat, root cause not established. The first full events between sample times and their own XYZ timestamps eat NAS JSON; the table does not interpolate the positions between them.
 
-| Режим | NPC | Мин | ZS Full → режим | XYZ Full → режим, м | Δarrival, game-с | Вид |
+| Mode | NPC | Min Min | ZS Full → regime | XYZ Full → regimen | Δarrival, game-c | Type |
 |---|---|---:|---|---|---:|---|
-| б | `BAU_902_GUNNAR#0` | 1440.0030 | `-` → `ZS_SIT_CHAIR` | (717.36, 31.59, -128.56) → (717.36, 31.59, -128.56) | +0.000 | U |
-| б | `BAU_905_BAUER#0` | 1380.0054 | `-` → `ZS_SIT_CHAIR` | (717.47, 31.59, -130.90) → (717.47, 31.59, -130.90) | -1316.604 | U |
-| б | `BAU_911_ELENA#0` | 1415.0067 | `ZS_SIT_THRONE` → `ZS_STAND_ARMSCROSSED` | (747.75, 38.34, -98.26) → (757.39, 35.14, -105.40) | -0.972 | U |
-| б | `BAU_913_THEKLA#0` | 180.0013 | `ZS_COOK_STOVE` → `-` | (716.65, 31.53, -86.26) → (716.65, 31.53, -86.26) | -2.898 | U |
-| б | `BAU_915_BAEUERIN#0` | 1320.0075 | `ZS_SLEEP` → `-` | (725.46, 31.59, -131.07) → (725.48, 31.59, -131.07) | -2772.894 | U |
-| б | `BAU_933_REGA#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (590.83, 20.77, -61.60) → (594.43, 20.73, -59.59) | -172.074 | U |
-| б | `BAU_938_BAUER#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (591.35, 20.61, -54.53) → (594.56, 20.73, -59.65) | -2747.268 | U |
-| б | `BAU_943_BAUER#0` | 1260.0017 | `-` → `ZS_SIT_CAMPFIRE` | (320.56, 34.41, 100.41) → (321.47, 34.55, 98.21) | +41.082 | U |
-| б | `BAU_944_EHNIM#0` | 360.0029 | `-` → `ZS_SIT_CAMPFIRE` | (297.45, 32.44, 101.21) → (296.92, 32.35, 100.99) | +0.480 | R |
-| б | `BAU_950_LOBART#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (139.38, 15.98, -138.22) → (139.61, 15.98, -137.81) | +0.474 | R |
-| б | `BAU_955_BAUER#0` | 430.0055 | `ZS_PICK_FP` → `-` | (113.75, 13.67, -118.86) → (112.98, 13.53, -119.17) | -154.176 | U |
-| б | `BAU_967_BAUER#0` | 1440.0030 | `-` → `ZS_SIT_CAMPFIRE` | (502.14, 31.53, -163.66) → (505.98, 31.40, -162.71) | +3158.100 | U |
-| б | `BAU_969_BAUER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (487.71, 30.65, -163.24) → (487.53, 30.64, -163.07) | +680.052 | U |
-| б | `BDT_10301_ADDON_RANGERBANDIT_M#0` | 1440.0030 | `-` → `ZS_STAND_ARMSCROSSED` | (309.12, 41.20, -7.01) → (306.89, 41.23, -4.38) | -0.492 | R |
-| б | `KDF_507_TALAMON#0` | 900.0070 | `-` → `ZS_GUARD_PASSAGE` | (479.98, 42.43, 210.11) → (480.16, 42.43, 210.31) | +0.972 | R |
-| б | `KDF_511_DARON#0` | 1415.0067 | `ZS_SLEEP` → `-` | (91.28, 2.70, 33.53) → (91.26, 2.70, 33.53) | -0.972 | U |
-| б | `MIL_305_TORWACHE#0` | 840.0012 | `-` → `ZS_GUARD_PASSAGE` | (92.91, 5.90, -48.59) → (93.17, 5.90, -48.52) | -0.972 | R |
-| б | `MIL_307_TUERWACHE#0` | 1110.0071 | `ZS_STAND_ARMSCROSSED` → `-` | (119.33, 9.00, -16.72) → (119.06, 9.00, -16.88) | +21.750 | U |
-| б | `MIL_312_WULFGAR#0` | 1260.0017 | `-` → `ZS_SIT_THRONE` | (27.98, 7.50, 78.41) → (27.98, 7.50, 78.41) | +3.852 | R |
-| б | `MIL_314_MORTIS#0` | 40.0038 | `-` → `ZS_SMITH_ANVIL` | (66.44, 7.50, 66.40) → (66.44, 7.50, 66.40) | +0.960 | R |
-| б | `MIL_317_RUGA#0` | 1380.0054 | `ZS_SIT_CHAIR` → `-` | (66.53, 7.50, 90.02) → (66.55, 7.50, 90.05) | +0.480 | R |
-| б | `MIL_318_MILIZ#0` | 785.0058 | `-` → `ZS_STAND_GUARDING` | (34.66, 7.50, 69.88) → (34.67, 7.50, 69.84) | -0.492 | U |
-| б | `MIL_319_PABLO#0` | 1260.0017 | `-` → `ZS_STAND_GUARDING` | (95.70, 2.70, -16.45) → (95.74, 2.70, -16.45) | -0.480 | U |
-| б | `MIL_322_MILIZ#0` | 180.0013 | `ZS_STAND_GUARDING` → `-` | (66.01, 1.34, 10.42) → (65.99, 1.34, 10.40) | -0.972 | U |
-| б | `MIL_323_MILIZ#0` | 60.0058 | `-` → `ZS_STAND_GUARDING` | (66.02, 1.34, 10.46) → (66.05, 1.34, 10.42) | +0.480 | U |
-| б | `MIL_324_PECK#0` | 1440.0030 | `ZS_SMALLTALK` → `-` | (23.45, 1.02, -33.03) → (23.48, 1.02, -33.06) | -0.954 | R |
-| б | `MIL_326_MILIZ#0` | 360.0029 | `-` → `ZS_STAND_GUARDING` | (119.14, 9.00, -16.86) → (119.06, 9.00, -16.91) | -83.622 | U |
-| б | `MIL_328_MILIZ#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (24.02, 1.10, 32.87) → (24.04, 1.10, 32.92) | -0.954 | R |
-| б | `NOV_601_IGARAZ#0` | 1440.0030 | `-` → `ZS_SLEEP` | (481.46, 49.93, 215.09) → (481.46, 49.93, 215.09) | -0.972 | R |
-| б | `NOV_603_AGON#0` | 1440.0030 | `ZS_SLEEP` → `-` | (488.89, 49.93, 175.65) → (488.88, 49.93, 175.63) | -0.960 | R |
-| б | `NOV_604_DYRIAN#0` | 930.0058 | `ZS_STAND_WP` → `-` | (488.26, 48.93, 191.46) → (489.11, 48.93, 191.66) | -0.492 | R |
-| б | `NOV_607_NOVIZE#0` | 860.0030 | `ZS_SLEEP` → `ZS_GOTOBED` | (488.46, 49.93, 168.66) → (488.25, 49.93, 170.62) | +20.778 | U |
-| б | `NOV_611_NOVIZE#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (477.79, 49.93, 220.11) → (477.77, 49.93, 217.77) | -2.898 | R |
-| б | `NOV_612_BABO#0` | 1440.0030 | `-` → `ZS_SLEEP` | (499.63, 49.93, 175.02) → (499.63, 49.93, 175.02) | -0.960 | R |
-| б | `PAL_204_TORWACHE#0` | 1440.0030 | `-` → `ZS_GUARD_PASSAGE` | (141.86, 11.00, -10.37) → (142.10, 11.00, -10.23) | -0.972 | U |
-| б | `PAL_205_TORWACHE#0` | 1440.0030 | `-` → `ZS_GUARD_PASSAGE` | (143.69, 11.00, -12.45) → (143.94, 11.00, -12.31) | -0.972 | U |
-| б | `PAL_208_PALADIN#0` | 900.0070 | `ZS_SMALLTALK` → `-` | (145.77, 9.00, -40.35) → (145.82, 9.00, -40.23) | -37.224 | U |
-| б | `PAL_212_SCHIFFSWACHE#0` | 900.0070 | `ZS_GUARD_PASSAGE` → `-` | (-88.16, 0.64, -147.59) → (-88.02, 0.60, -147.67) | +0.474 | R |
-| б | `PAL_214_RITTER#0` | 900.0070 | `-` → `ZS_READ_BOOKSTAND` | (148.17, 9.00, -35.51) → (148.17, 9.00, -35.51) | +17.400 | U |
-| б | `PAL_216_CEDRIC#0` | 665.0022 | `ZS_PRACTICE_SWORD` → `-` | (129.41, 10.16, -5.68) → (129.12, 10.10, -5.84) | -1236.366 | U |
-| б | `PAL_225_SCHIFFSWACHE#0` | 900.0070 | `-` → `ZS_STAND_GUARDING` | (-102.49, -1.13, -147.89) → (-102.48, -1.13, -147.96) | -0.480 | U |
-| б | `PAL_226_SCHIFFSWACHE#0` | 340.0008 | `-` → `ZS_STAND_GUARDING` | (-98.83, 0.47, -107.82) → (-98.81, 0.47, -108.09) | +14.022 | U |
-| б | `PAL_227_SCHIFFSWACHE#0` | 80.0079 | `-` → `ZS_STAND_GUARDING` | (-100.26, 10.14, -190.77) → (-103.79, 8.63, -180.03) | — | R |
-| б | `PAL_228_SCHIFFSWACHE#0` | 35.0013 | `-` → `ZS_STAND_GUARDING` | (-96.94, 1.99, -193.50) → (-98.25, 1.98, -193.30) | — | R |
-| б | `PAL_238_RITTER#0` | 900.0070 | `-` → `ZS_SMALLTALK` | (-13.96, -1.68, -48.84) → (-13.96, -1.69, -48.92) | -10.626 | U |
-| б | `PAL_240_RITTER#0` | 240.0071 | `ZS_STAND_GUARDING` → `-` | (-72.60, -2.27, -219.87) → (-72.49, -2.27, -219.69) | -1.446 | R |
-| б | `PAL_241_RITTER#0` | 420.0005 | `-` → `ZS_STAND_GUARDING` | (-72.60, -2.27, -219.88) → (-72.49, -2.27, -219.69) | +42.048 | U |
-| б | `PAL_298_RITTER#0` | 840.0012 | `-` → `ZS_GUARD_PASSAGE` | (367.31, 31.62, -263.10) → (367.46, 31.59, -263.29) | +2.904 | U |
-| б | `PC_PSIONIC#0` | 190.0063 | `ZS_ATTACK` → `ZS_SIT_CAMPFIRE` | (277.97, 8.16, -121.14) → (279.24, 7.28, -139.97) | -0.492 | K |
-| б | `PIR_1301_ADDON_SKIP_NW#0` | 720.0055 | `ZS_SIT_CAMPFIRE` → `-` | (-31.86, -4.12, 116.51) → (-32.03, -4.15, 117.03) | -0.972 | R |
-| б | `SLD_803_CIPHER#0` | 935.0004 | `ZS_GOTOBED` → `ZS_SMALLTALK` | (732.28, 31.83, -110.34) → (732.30, 31.83, -110.35) | -1.452 | U |
-| б | `SLD_809_BENNET#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (729.64, 31.53, -104.67) → (729.65, 31.53, -104.68) | +3.870 | R |
-| б | `SLD_815_SOELDNER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (683.21, 23.95, -122.23) → (682.85, 23.99, -121.81) | -1.446 | U |
-| б | `SLD_816_FESTER#0` | 425.0030 | `ZS_PRACTICE_SWORD` → `-` | (672.98, 24.84, -117.16) → (673.35, 24.85, -118.06) | -0.972 | R |
-| б | `SLD_817_SOELDNER#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (683.55, 24.37, -113.34) → (683.50, 24.36, -113.31) | -0.954 | R |
-| б | `SLD_818_SOELDNER#0` | 1430.0062 | `ZS_SIT_CHAIR` → `-` | (721.68, 31.55, -93.07) → (721.68, 31.55, -93.07) | +93.768 | U |
-| б | `SLD_819_SOELDNER#0` | 970.0017 | `ZS_SLEEP` → `ZS_GOTOBED` | (748.96, 35.14, -132.68) → (750.10, 35.14, -127.95) | -0.972 | R |
-| б | `SLD_823_KHALED#0` | 1435.0005 | `ZS_SLEEP` → `-` | (761.12, 38.34, -131.83) → (761.12, 38.34, -131.83) | +0.480 | R |
-| б | `VLK_4003_BUERGERIN#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (100.68, 13.00, -27.98) → (103.29, 13.04, -28.23) | -3.378 | U |
-| б | `VLK_4004_ARBEITER#0` | 780.0033 | `-` → `ZS_STAND_SWEEPING` | (113.39, 9.00, 22.57) → (113.29, 9.00, 22.46) | +0.474 | U |
-| б | `VLK_4005_ARBEITER#0` | 965.0072 | `ZS_SIT_BENCH` → `-` | (105.97, 9.01, -56.63) → (105.97, 9.01, -56.63) | +1.452 | U |
-| б | `VLK_405_FERNANDO#0` | 180.0013 | `ZS_SMALLTALK` → `ZS_STAND_WP` | (114.37, 9.00, -29.42) → (114.38, 9.00, -29.43) | +0.480 | U |
-| б | `VLK_410_BALTRAM#0` | 1265.0042 | `ZS_SLEEP` → `-` | (76.68, 5.72, 38.33) → (76.68, 5.72, 38.33) | -0.972 | R |
-| б | `VLK_411_GAERTNER#0` | 510.0054 | `-` → `ZS_RAKE_FP` | (160.21, 10.48, -11.06) → (160.20, 10.45, -11.23) | -0.972 | R |
-| б | `VLK_412_HARAD#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (58.15, 2.70, -14.18) → (58.15, 2.70, -14.18) | +0.474 | R |
-| б | `VLK_415_MELDOR#0` | 965.0072 | `ZS_SLEEP` → `ZS_GOTOBED` | (31.95, -1.85, -1.27) → (31.18, -1.85, -4.17) | +0.480 | U |
-| б | `VLK_418_GRITTA#0` | 600.0020 | `ZS_STAND_SWEEPING` → `-` | (76.74, 2.70, -20.57) → (76.54, 2.70, -20.46) | +0.000 | U |
-| б | `VLK_419_BUERGER#0` | 270.0062 | `-` → `ZS_STAND_DRINKING` | (126.29, 9.00, -37.27) → (126.17, 9.00, -37.20) | -12.078 | U |
-| б | `VLK_4201_WIRT#0` | 785.0058 | `-` → `ZS_PEE` | (57.22, 3.17, 20.37) → (57.21, 3.17, 20.37) | +0.000 | U |
-| б | `VLK_420_CORAGON#0` | 1440.0030 | `-` → `ZS_STAND_ARMSCROSSED` | (78.62, 1.28, 13.86) → (78.61, 1.28, 13.77) | -0.474 | U |
-| б | `VLK_421_VALENTINO#0` | 1245.0022 | `ZS_SLEEP` → `ZS_GOTOBED` | (125.18, 13.05, -41.94) → (126.30, 13.05, -42.42) | +80.226 | U |
-| б | `VLK_422_SALANDRIL#0` | 1440.0030 | `-` → `ZS_SLEEP` | (122.49, 9.02, 37.71) → (122.49, 9.02, 37.71) | +8.700 | U |
-| б | `VLK_427_BUERGERIN#0` | 930.0058 | `-` → `ZS_SIT_CHAIR` | (83.67, 2.70, -32.44) → (83.68, 2.70, -32.40) | +5.304 | U |
-| б | `VLK_432_MOE#0` | 1440.0030 | `ZS_STAND_GUARDING` → `-` | (11.86, -1.91, -13.38) → (11.86, -1.91, -13.38) | -0.960 | R |
-| б | `VLK_435_NADJA#0` | 540.0042 | `-` → `ZS_STAND_DRINKING` | (11.68, -1.83, -29.51) → (11.37, -1.83, -29.19) | -0.972 | U |
-| б | `VLK_441_GARVELL#0` | 1250.0047 | `ZS_STAND_DRINKING` → `-` | (18.53, -1.86, -8.94) → (18.55, -1.86, -9.22) | +0.480 | U |
-| б | `VLK_444_JACK#0` | 1245.0022 | `-` → `ZS_SIT_THRONE` | (6.30, -1.75, -34.38) → (6.29, -1.75, -34.40) | -13.524 | U |
-| б | `VLK_448_JOE#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (77.88, 2.70, -7.68) → (78.13, 2.70, -8.14) | -0.492 | U |
-| б | `VLK_453_BUERGER#0` | 70.0029 | `ZS_SMITH_SHARP` → `-` | (39.24, -1.17, -62.05) → (39.24, -1.17, -62.05) | +13.050 | U |
-| б | `VLK_455_BUERGER#0` | 740.0075 | `-` → `ZS_STAND_ARMSCROSSED` | (87.56, 1.28, -2.47) → (88.28, 1.28, -2.90) | — | U |
-| б | `VLK_457_BRIAN#0` | 1385.0079 | `-` → `ZS_SLEEP` | (59.49, 2.75, 0.26) → (59.49, 2.75, 0.26) | +15.954 | U |
-| б | `VLK_458_RUPERT#0` | 120.0037 | `-` → `ZS_STAND_SWEEPING` | (73.56, 2.70, -51.84) → (73.53, 2.70, -52.00) | -0.492 | U |
-| б | `VLK_459_BUERGER#0` | 215.0029 | `ZS_STAND_DRINKING` → `ZS_SMALLTALK` | (2.64, -1.61, 2.26) → (2.66, -1.61, 2.27) | -0.480 | U |
-| б | `VLK_460_BUERGER#0` | 930.0058 | `ZS_STAND_DRINKING` → `-` | (15.73, -1.86, -8.59) → (15.74, -1.86, -8.85) | +0.000 | R |
-| б | `VLK_461_CARL#0` | 190.0063 | `ZS_SMITH_FIRE` → `-` | (47.12, -1.17, -63.71) → (47.12, -1.17, -63.71) | -1.452 | R |
-| б | `VLK_462_THORBEN#0` | 360.0029 | `ZS_REPAIR_HUT` → `ZS_SMALLTALK` | (65.41, 2.70, -28.22) → (65.39, 2.70, -28.21) | -0.492 | U |
-| б | `VLK_476_FENIA#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (5.67, -1.86, -59.94) → (8.08, -1.86, -57.34) | +24.648 | U |
-| б | `VLK_477_BUERGERIN#0` | 475.0038 | `-` → `ZS_STAND_EATING` | (18.83, -1.90, -18.45) → (18.81, -1.90, -18.45) | -1.452 | U |
-| б | `VLK_480_FELLAN#0` | 480.0063 | `-` → `ZS_REPAIR_HUT` | (36.58, -1.86, 2.36) → (36.58, -1.86, 2.36) | +6.294 | R |
-| б | `VLK_486_BUERGERIN#0` | 570.0030 | `ZS_STAND_ARMSCROSSED` → `-` | (91.21, 2.70, 53.55) → (91.29, 2.70, 53.56) | -0.972 | R |
-| б | `VLK_487_BUERGERIN#0` | 480.0063 | `ZS_SMALLTALK` → `ZS_STOMP_HERB` | (29.94, -1.45, -14.96) → (29.94, -1.45, -14.91) | -0.960 | R |
-| б | `VLK_495_BUERGERIN#0` | 420.0005 | `-` → `ZS_STAND_EATING` | (82.83, 2.70, 46.64) → (82.82, 2.70, 46.69) | -0.492 | R |
-| б | `VLK_496_BUERGERIN#0` | 300.0050 | `ZS_SMALLTALK` → `-` | (96.58, 2.70, 45.03) → (96.57, 2.70, 45.02) | -2.898 | U |
-| б | `VLK_497_BUERGERIN#0` | 120.0037 | `ZS_SMALLTALK` → `-` | (99.21, 2.70, 45.06) → (99.27, 2.70, 45.06) | -0.480 | R |
-| в | `BAU_902_GUNNAR#0` | 1440.0030 | `-` → `ZS_SIT_CHAIR` | (717.36, 31.59, -128.56) → (717.36, 31.59, -128.56) | +0.000 | U |
-| в | `BAU_905_BAUER#0` | 1380.0054 | `-` → `ZS_SIT_CHAIR` | (717.47, 31.59, -130.90) → (717.47, 31.59, -130.90) | -1316.604 | U |
-| в | `BAU_911_ELENA#0` | 1415.0067 | `ZS_SIT_THRONE` → `ZS_STAND_ARMSCROSSED` | (747.75, 38.34, -98.26) → (757.39, 35.14, -105.40) | -0.972 | U |
-| в | `BAU_913_THEKLA#0` | 180.0013 | `ZS_COOK_STOVE` → `-` | (716.65, 31.53, -86.26) → (716.65, 31.53, -86.26) | -2.898 | U |
-| в | `BAU_915_BAEUERIN#0` | 1320.0075 | `ZS_SLEEP` → `-` | (725.46, 31.59, -131.07) → (725.48, 31.59, -131.07) | -2772.894 | U |
-| в | `BAU_933_REGA#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (590.83, 20.77, -61.60) → (594.43, 20.73, -59.59) | -172.074 | U |
-| в | `BAU_938_BAUER#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (591.35, 20.61, -54.53) → (594.56, 20.73, -59.65) | -2747.268 | U |
-| в | `BAU_944_EHNIM#0` | 360.0029 | `-` → `ZS_SIT_CAMPFIRE` | (297.45, 32.44, 101.21) → (296.92, 32.35, 100.99) | +0.480 | R |
-| в | `BAU_967_BAUER#0` | 1440.0030 | `-` → `ZS_SIT_CAMPFIRE` | (502.14, 31.53, -163.66) → (505.98, 31.40, -162.71) | +3158.100 | U |
-| в | `BAU_969_BAUER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (487.71, 30.65, -163.24) → (487.53, 30.64, -163.07) | +680.052 | U |
-| в | `KDF_507_TALAMON#0` | 900.0070 | `-` → `ZS_GUARD_PASSAGE` | (479.98, 42.43, 210.11) → (480.16, 42.43, 210.31) | +0.972 | R |
-| в | `MIL_312_WULFGAR#0` | 1260.0017 | `-` → `ZS_SIT_THRONE` | (27.98, 7.50, 78.41) → (27.98, 7.50, 78.41) | +3.852 | R |
-| в | `MIL_314_MORTIS#0` | 40.0038 | `-` → `ZS_SMITH_ANVIL` | (66.44, 7.50, 66.40) → (66.44, 7.50, 66.40) | +1.452 | R |
-| в | `MIL_317_RUGA#0` | 1380.0054 | `ZS_SIT_CHAIR` → `-` | (66.53, 7.50, 90.02) → (66.55, 7.50, 90.05) | +0.480 | R |
-| в | `MIL_318_MILIZ#0` | 785.0058 | `-` → `ZS_STAND_GUARDING` | (34.66, 7.50, 69.88) → (34.67, 7.50, 69.84) | -0.492 | U |
-| в | `MIL_319_PABLO#0` | 1260.0017 | `-` → `ZS_STAND_GUARDING` | (95.70, 2.70, -16.45) → (95.69, 2.70, -16.45) | -0.480 | U |
-| в | `MIL_322_MILIZ#0` | 1140.0062 | `ZS_STAND_GUARDING` → `-` | (95.70, 2.70, -16.45) → (95.69, 2.70, -16.45) | +3.378 | U |
-| в | `MIL_323_MILIZ#0` | 780.0033 | `ZS_STAND_GUARDING` → `-` | (66.01, 1.34, 10.42) → (66.01, 1.34, 10.42) | +3.390 | U |
-| в | `MIL_324_PECK#0` | 1440.0030 | `ZS_SMALLTALK` → `-` | (23.45, 1.02, -33.03) → (23.48, 1.02, -33.06) | -0.954 | R |
-| в | `MIL_328_MILIZ#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (24.02, 1.10, 32.87) → (24.04, 1.10, 32.92) | -0.954 | R |
-| в | `NOV_601_IGARAZ#0` | 1440.0030 | `-` → `ZS_SLEEP` | (481.46, 49.93, 215.09) → (481.46, 49.93, 215.09) | -0.972 | R |
-| в | `NOV_603_AGON#0` | 1440.0030 | `ZS_SLEEP` → `-` | (488.89, 49.93, 175.65) → (488.88, 49.93, 175.63) | -0.960 | R |
-| в | `NOV_604_DYRIAN#0` | 930.0058 | `ZS_STAND_WP` → `-` | (488.26, 48.93, 191.46) → (489.11, 48.93, 191.66) | -0.492 | R |
-| в | `NOV_607_NOVIZE#0` | 860.0030 | `ZS_SLEEP` → `ZS_GOTOBED` | (488.46, 49.93, 168.66) → (488.25, 49.93, 170.62) | +20.778 | U |
-| в | `NOV_611_NOVIZE#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (477.79, 49.93, 220.11) → (477.77, 49.93, 217.77) | -2.898 | R |
-| в | `NOV_612_BABO#0` | 1440.0030 | `-` → `ZS_SLEEP` | (499.63, 49.93, 175.02) → (499.63, 49.93, 175.02) | -0.960 | R |
-| в | `PAL_212_SCHIFFSWACHE#0` | 900.0070 | `ZS_GUARD_PASSAGE` → `-` | (-88.16, 0.64, -147.59) → (-88.02, 0.60, -147.67) | +0.474 | R |
-| в | `PAL_225_SCHIFFSWACHE#0` | 900.0070 | `-` → `ZS_STAND_GUARDING` | (-102.49, -1.13, -147.89) → (-102.48, -1.13, -147.96) | -0.480 | U |
-| в | `PAL_226_SCHIFFSWACHE#0` | 340.0008 | `-` → `ZS_STAND_GUARDING` | (-98.83, 0.47, -107.82) → (-98.81, 0.47, -108.09) | +14.022 | U |
-| в | `PAL_227_SCHIFFSWACHE#0` | 80.0079 | `-` → `ZS_STAND_GUARDING` | (-100.26, 10.14, -190.77) → (-103.79, 8.63, -180.03) | — | R |
-| в | `PAL_228_SCHIFFSWACHE#0` | 35.0013 | `-` → `ZS_STAND_GUARDING` | (-96.94, 1.99, -193.50) → (-98.25, 1.98, -193.30) | — | R |
-| в | `PAL_238_RITTER#0` | 900.0070 | `-` → `ZS_SMALLTALK` | (-13.96, -1.68, -48.84) → (-13.96, -1.69, -48.92) | -10.626 | U |
-| в | `PAL_240_RITTER#0` | 240.0071 | `ZS_STAND_GUARDING` → `-` | (-72.60, -2.27, -219.87) → (-72.49, -2.27, -219.69) | -1.446 | R |
-| в | `PAL_241_RITTER#0` | 420.0005 | `-` → `ZS_STAND_GUARDING` | (-72.60, -2.27, -219.88) → (-72.49, -2.27, -219.69) | +42.048 | U |
-| в | `PC_PSIONIC#0` | 190.0063 | `ZS_ATTACK` → `ZS_SIT_CAMPFIRE` | (277.97, 8.16, -121.14) → (278.85, 7.24, -139.62) | +0.000 | K |
-| в | `PIR_1301_ADDON_SKIP_NW#0` | 720.0055 | `ZS_SIT_CAMPFIRE` → `-` | (-31.86, -4.12, 116.51) → (-32.03, -4.15, 117.03) | -0.972 | R |
-| в | `SLD_803_CIPHER#0` | 935.0004 | `ZS_GOTOBED` → `ZS_SMALLTALK` | (732.28, 31.83, -110.34) → (732.30, 31.83, -110.35) | -1.452 | U |
-| в | `SLD_809_BENNET#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (729.64, 31.53, -104.67) → (729.65, 31.53, -104.68) | +3.870 | R |
-| в | `SLD_815_SOELDNER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (683.21, 23.95, -122.23) → (682.85, 23.99, -121.81) | -1.446 | U |
-| в | `SLD_816_FESTER#0` | 425.0030 | `ZS_PRACTICE_SWORD` → `-` | (672.98, 24.84, -117.16) → (673.35, 24.85, -118.06) | -0.972 | R |
-| в | `SLD_817_SOELDNER#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (683.55, 24.37, -113.34) → (683.50, 24.36, -113.31) | -0.954 | R |
-| в | `SLD_818_SOELDNER#0` | 1430.0062 | `ZS_SIT_CHAIR` → `-` | (721.68, 31.55, -93.07) → (721.68, 31.55, -93.07) | +93.768 | U |
-| в | `SLD_819_SOELDNER#0` | 970.0017 | `ZS_SLEEP` → `ZS_GOTOBED` | (748.96, 35.14, -132.68) → (750.10, 35.14, -127.95) | -0.972 | R |
-| в | `SLD_823_KHALED#0` | 1435.0005 | `ZS_SLEEP` → `-` | (761.12, 38.34, -131.83) → (761.12, 38.34, -131.83) | +0.480 | R |
-| в | `VLK_412_HARAD#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (58.15, 2.70, -14.18) → (58.15, 2.70, -14.18) | +0.474 | R |
-| в | `VLK_415_MELDOR#0` | 965.0072 | `ZS_SLEEP` → `ZS_GOTOBED` | (31.95, -1.85, -1.27) → (31.18, -1.85, -4.17) | +0.480 | U |
-| в | `VLK_4201_WIRT#0` | 785.0058 | `-` → `ZS_PEE` | (57.22, 3.17, 20.37) → (57.21, 3.17, 20.37) | +0.000 | U |
-| в | `VLK_432_MOE#0` | 1440.0030 | `ZS_STAND_GUARDING` → `-` | (11.86, -1.91, -13.38) → (11.86, -1.91, -13.38) | -0.960 | R |
-| в | `VLK_435_NADJA#0` | 540.0042 | `-` → `ZS_STAND_DRINKING` | (11.68, -1.83, -29.51) → (11.37, -1.83, -29.19) | -0.972 | U |
-| в | `VLK_441_GARVELL#0` | 1250.0047 | `ZS_STAND_DRINKING` → `-` | (18.53, -1.86, -8.94) → (18.55, -1.86, -9.22) | +0.480 | U |
-| в | `VLK_444_JACK#0` | 1245.0022 | `-` → `ZS_SIT_THRONE` | (6.30, -1.75, -34.38) → (6.29, -1.75, -34.40) | -13.524 | U |
-| в | `VLK_453_BUERGER#0` | 70.0029 | `ZS_SMITH_SHARP` → `-` | (39.24, -1.17, -62.05) → (39.24, -1.17, -62.05) | +13.050 | U |
-| в | `VLK_457_BRIAN#0` | 1385.0079 | `-` → `ZS_SLEEP` | (59.49, 2.75, 0.26) → (59.49, 2.75, 0.26) | +7.734 | R |
-| в | `VLK_459_BUERGER#0` | 215.0029 | `ZS_STAND_DRINKING` → `ZS_SMALLTALK` | (2.64, -1.61, 2.26) → (2.66, -1.61, 2.27) | -0.480 | U |
-| в | `VLK_460_BUERGER#0` | 930.0058 | `ZS_STAND_DRINKING` → `-` | (15.73, -1.86, -8.59) → (15.74, -1.86, -8.85) | +0.000 | R |
-| в | `VLK_461_CARL#0` | 190.0063 | `ZS_SMITH_FIRE` → `-` | (47.12, -1.17, -63.71) → (47.12, -1.17, -63.71) | -1.452 | R |
-| в | `VLK_476_FENIA#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (5.67, -1.86, -59.94) → (8.08, -1.86, -57.34) | +24.648 | U |
-| в | `VLK_477_BUERGERIN#0` | 475.0038 | `-` → `ZS_STAND_EATING` | (18.83, -1.90, -18.45) → (18.81, -1.90, -18.45) | -1.452 | U |
-| в | `VLK_480_FELLAN#0` | 480.0063 | `-` → `ZS_REPAIR_HUT` | (36.58, -1.86, 2.36) → (36.58, -1.86, 2.36) | +6.294 | R |
-| в | `VLK_487_BUERGERIN#0` | 480.0063 | `ZS_SMALLTALK` → `ZS_STOMP_HERB` | (29.94, -1.45, -14.96) → (29.94, -1.45, -14.91) | -0.960 | R |
-| в | `VLK_497_BUERGERIN#0` | 1320.0075 | `-` → `ZS_STAND_EATING` | (102.00, 2.70, 47.33) → (102.00, 2.70, 47.32) | +6.282 | R |
+| b | `BAU_902_GUNNAR#0` | 1440.0030 | `-` → `ZS_SIT_CHAIR` | (717.36, 31.59, -128.56) → (717.36, 31.59, -128.56) | +0.000 | U |
+| b | `BAU_905_BAUER#0` | 1380.0054 | `-` → `ZS_SIT_CHAIR` | (717.47, 31.59, -130.90) → (717.47, 31.59, -130.90) | -1316.604 | U |
+| b | `BAU_911_ELENA#0` | 1415.0067 | `ZS_SIT_THRONE` → `ZS_STAND_ARMSCROSSED` | (747.75, 38.34, -98.26) → (757.39, 35.14, -105.40) | -0.972 | U |
+| b | `BAU_913_THEKLA#0` | 180.0013 | `ZS_COOK_STOVE` → `-` | (716.65, 31.53, -86.26) → (716.65, 31.53, -86.26) | -2.898 | U |
+| b | `BAU_915_BAEUERIN#0` | 1320.0075 | `ZS_SLEEP` → `-` | (725.46, 31.59, -131.07) → (725.48, 31.59, -131.07) | -2772.894 | U |
+| b | `BAU_933_REGA#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (590.83, 20.77, -61.60) → (594.43, 20.73, -59.59) | -172.074 | U |
+| b | `BAU_938_BAUER#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (591.35, 20.61, -54.53) → (594.56, 20.73, -59.65) | -2747.268 | U |
+| b | `BAU_943_BAUER#0` | 1260.0017 | `-` → `ZS_SIT_CAMPFIRE` | (320.56, 34.41, 100.41) → (321.47, 34.55, 98.21) | +41.082 | U |
+| b | `BAU_944_EHNIM#0` | 360.0029 | `-` → `ZS_SIT_CAMPFIRE` | (297.45, 32.44, 101.21) → (296.92, 32.35, 100.99) | +0.480 | R |
+| b | `BAU_950_LOBART#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (139.38, 15.98, -138.22) → (139.61, 15.98, -137.81) | +0.474 | R |
+| b | `BAU_955_BAUER#0` | 430.0055 | `ZS_PICK_FP` → `-` | (113.75, 13.67, -118.86) → (112.98, 13.53, -119.17) | -154.176 | U |
+| b | `BAU_967_BAUER#0` | 1440.0030 | `-` → `ZS_SIT_CAMPFIRE` | (502.14, 31.53, -163.66) → (505.98, 31.40, -162.71) | +3158.100 | U |
+| b | `BAU_969_BAUER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (487.71, 30.65, -163.24) → (487.53, 30.64, -163.07) | +680.052 | U |
+| b | `BDT_10301_ADDON_RANGERBANDIT_M#0` | 1440.0030 | `-` → `ZS_STAND_ARMSCROSSED` | (309.12, 41.20, -7.01) → (306.89, 41.23, -4.38) | -0.492 | R |
+| b | `KDF_507_TALAMON#0` | 900.0070 | `-` → `ZS_GUARD_PASSAGE` | (479.98, 42.43, 210.11) → (480.16, 42.43, 210.31) | +0.972 | R |
+| b | `KDF_511_DARON#0` | 1415.0067 | `ZS_SLEEP` → `-` | (91.28, 2.70, 33.53) → (91.26, 2.70, 33.53) | -0.972 | U |
+| b | `MIL_305_TORWACHE#0` | 840.0012 | `-` → `ZS_GUARD_PASSAGE` | (92.91, 5.90, -48.59) → (93.17, 5.90, -48.52) | -0.972 | R |
+| b | `MIL_307_TUERWACHE#0` | 1110.0071 | `ZS_STAND_ARMSCROSSED` → `-` | (119.33, 9.00, -16.72) → (119.06, 9.00, -16.88) | +21.750 | U |
+| b | `MIL_312_WULFGAR#0` | 1260.0017 | `-` → `ZS_SIT_THRONE` | (27.98, 7.50, 78.41) → (27.98, 7.50, 78.41) | +3.852 | R |
+| b | `MIL_314_MORTIS#0` | 40.0038 | `-` → `ZS_SMITH_ANVIL` | (66.44, 7.50, 66.40) → (66.44, 7.50, 66.40) | +0.960 | R |
+| b | `MIL_317_RUGA#0` | 1380.0054 | `ZS_SIT_CHAIR` → `-` | (66.53, 7.50, 90.02) → (66.55, 7.50, 90.05) | +0.480 | R |
+| b | `MIL_318_MILIZ#0` | 785.0058 | `-` → `ZS_STAND_GUARDING` | (34.66, 7.50, 69.88) → (34.67, 7.50, 69.84) | -0.492 | U |
+| b | `MIL_319_PABLO#0` | 1260.0017 | `-` → `ZS_STAND_GUARDING` | (95.70, 2.70, -16.45) → (95.74, 2.70, -16.45) | -0.480 | U |
+| b | `MIL_322_MILIZ#0` | 180.0013 | `ZS_STAND_GUARDING` → `-` | (66.01, 1.34, 10.42) → (65.99, 1.34, 10.40) | -0.972 | U |
+| b | `MIL_323_MILIZ#0` | 60.0058 | `-` → `ZS_STAND_GUARDING` | (66.02, 1.34, 10.46) → (66.05, 1.34, 10.42) | +0.480 | U |
+| b | `MIL_324_PECK#0` | 1440.0030 | `ZS_SMALLTALK` → `-` | (23.45, 1.02, -33.03) → (23.48, 1.02, -33.06) | -0.954 | R |
+| b | `MIL_326_MILIZ#0` | 360.0029 | `-` → `ZS_STAND_GUARDING` | (119.14, 9.00, -16.86) → (119.06, 9.00, -16.91) | -83.622 | U |
+| b | `MIL_328_MILIZ#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (24.02, 1.10, 32.87) → (24.04, 1.10, 32.92) | -0.954 | R |
+| b | `NOV_601_IGARAZ#0` | 1440.0030 | `-` → `ZS_SLEEP` | (481.46, 49.93, 215.09) → (481.46, 49.93, 215.09) | -0.972 | R |
+| b | `NOV_603_AGON#0` | 1440.0030 | `ZS_SLEEP` → `-` | (488.89, 49.93, 175.65) → (488.88, 49.93, 175.63) | -0.960 | R |
+| b | `NOV_604_DYRIAN#0` | 930.0058 | `ZS_STAND_WP` → `-` | (488.26, 48.93, 191.46) → (489.11, 48.93, 191.66) | -0.492 | R |
+| b | `NOV_607_NOVIZE#0` | 860.0030 | `ZS_SLEEP` → `ZS_GOTOBED` | (488.46, 49.93, 168.66) → (488.25, 49.93, 170.62) | +20.778 | U |
+| b | `NOV_611_NOVIZE#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (477.79, 49.93, 220.11) → (477.77, 49.93, 217.77) | -2.898 | R |
+| b | `NOV_612_BABO#0` | 1440.0030 | `-` → `ZS_SLEEP` | (499.63, 49.93, 175.02) → (499.63, 49.93, 175.02) | -0.960 | R |
+| b | `PAL_204_TORWACHE#0` | 1440.0030 | `-` → `ZS_GUARD_PASSAGE` | (141.86, 11.00, -10.37) → (142.10, 11.00, -10.23) | -0.972 | U |
+| b | `PAL_205_TORWACHE#0` | 1440.0030 | `-` → `ZS_GUARD_PASSAGE` | (143.69, 11.00, -12.45) → (143.94, 11.00, -12.31) | -0.972 | U |
+| b | `PAL_208_PALADIN#0` | 900.0070 | `ZS_SMALLTALK` → `-` | (145.77, 9.00, -40.35) → (145.82, 9.00, -40.23) | -37.224 | U |
+| b | `PAL_212_SCHIFFSWACHE#0` | 900.0070 | `ZS_GUARD_PASSAGE` → `-` | (-88.16, 0.64, -147.59) → (-88.02, 0.60, -147.67) | +0.474 | R |
+| b | `PAL_214_RITTER#0` | 900.0070 | `-` → `ZS_READ_BOOKSTAND` | (148.17, 9.00, -35.51) → (148.17, 9.00, -35.51) | +17.400 | U |
+| b | `PAL_216_CEDRIC#0` | 665.0022 | `ZS_PRACTICE_SWORD` → `-` | (129.41, 10.16, -5.68) → (129.12, 10.10, -5.84) | -1236.366 | U |
+| b | `PAL_225_SCHIFFSWACHE#0` | 900.0070 | `-` → `ZS_STAND_GUARDING` | (-102.49, -1.13, -147.89) → (-102.48, -1.13, -147.96) | -0.480 | U |
+| b | `PAL_226_SCHIFFSWACHE#0` | 340.0008 | `-` → `ZS_STAND_GUARDING` | (-98.83, 0.47, -107.82) → (-98.81, 0.47, -108.09) | +14.022 | U |
+| b | `PAL_227_SCHIFFSWACHE#0` | 80.0079 | `-` → `ZS_STAND_GUARDING` | (-100.26, 10.14, -190.77) → (-103.79, 8.63, -180.03) | — | R |
+| b | `PAL_228_SCHIFFSWACHE#0` | 35.0013 | `-` → `ZS_STAND_GUARDING` | (-96.94, 1.99, -193.50) → (-98.25, 1.98, -193.30) | — | R |
+| b | `PAL_238_RITTER#0` | 900.0070 | `-` → `ZS_SMALLTALK` | (-13.96, -1.68, -48.84) → (-13.96, -1.69, -48.92) | -10.626 | U |
+| b | `PAL_240_RITTER#0` | 240.0071 | `ZS_STAND_GUARDING` → `-` | (-72.60, -2.27, -219.87) → (-72.49, -2.27, -219.69) | -1.446 | R |
+| b | `PAL_241_RITTER#0` | 420.0005 | `-` → `ZS_STAND_GUARDING` | (-72.60, -2.27, -219.88) → (-72.49, -2.27, -219.69) | +42.048 | U |
+| b | `PAL_298_RITTER#0` | 840.0012 | `-` → `ZS_GUARD_PASSAGE` | (367.31, 31.62, -263.10) → (367.46, 31.59, -263.29) | +2.904 | U |
+| b | `PC_PSIONIC#0` | 190.0063 | `ZS_ATTACK` → `ZS_SIT_CAMPFIRE` | (277.97, 8.16, -121.14) → (279.24, 7.28, -139.97) | -0.492 | K |
+| b | `PIR_1301_ADDON_SKIP_NW#0` | 720.0055 | `ZS_SIT_CAMPFIRE` → `-` | (-31.86, -4.12, 116.51) → (-32.03, -4.15, 117.03) | -0.972 | R |
+| b | `SLD_803_CIPHER#0` | 935.0004 | `ZS_GOTOBED` → `ZS_SMALLTALK` | (732.28, 31.83, -110.34) → (732.30, 31.83, -110.35) | -1.452 | U |
+| b | `SLD_809_BENNET#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (729.64, 31.53, -104.67) → (729.65, 31.53, -104.68) | +3.870 | R |
+| b | `SLD_815_SOELDNER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (683.21, 23.95, -122.23) → (682.85, 23.99, -121.81) | -1.446 | U |
+| b | `SLD_816_FESTER#0` | 425.0030 | `ZS_PRACTICE_SWORD` → `-` | (672.98, 24.84, -117.16) → (673.35, 24.85, -118.06) | -0.972 | R |
+| b | `SLD_817_SOELDNER#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (683.55, 24.37, -113.34) → (683.50, 24.36, -113.31) | -0.954 | R |
+| b | `SLD_818_SOELDNER#0` | 1430.0062 | `ZS_SIT_CHAIR` → `-` | (721.68, 31.55, -93.07) → (721.68, 31.55, -93.07) | +93.768 | U |
+| b | `SLD_819_SOELDNER#0` | 970.0017 | `ZS_SLEEP` → `ZS_GOTOBED` | (748.96, 35.14, -132.68) → (750.10, 35.14, -127.95) | -0.972 | R |
+| b | `SLD_823_KHALED#0` | 1435.0005 | `ZS_SLEEP` → `-` | (761.12, 38.34, -131.83) → (761.12, 38.34, -131.83) | +0.480 | R |
+| b | `VLK_4003_BUERGERIN#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (100.68, 13.00, -27.98) → (103.29, 13.04, -28.23) | -3.378 | U |
+| b | `VLK_4004_ARBEITER#0` | 780.0033 | `-` → `ZS_STAND_SWEEPING` | (113.39, 9.00, 22.57) → (113.29, 9.00, 22.46) | +0.474 | U |
+| b | `VLK_4005_ARBEITER#0` | 965.0072 | `ZS_SIT_BENCH` → `-` | (105.97, 9.01, -56.63) → (105.97, 9.01, -56.63) | +1.452 | U |
+| b | `VLK_405_FERNANDO#0` | 180.0013 | `ZS_SMALLTALK` → `ZS_STAND_WP` | (114.37, 9.00, -29.42) → (114.38, 9.00, -29.43) | +0.480 | U |
+| b | `VLK_410_BALTRAM#0` | 1265.0042 | `ZS_SLEEP` → `-` | (76.68, 5.72, 38.33) → (76.68, 5.72, 38.33) | -0.972 | R |
+| b | `VLK_411_GAERTNER#0` | 510.0054 | `-` → `ZS_RAKE_FP` | (160.21, 10.48, -11.06) → (160.20, 10.45, -11.23) | -0.972 | R |
+| b | `VLK_412_HARAD#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (58.15, 2.70, -14.18) → (58.15, 2.70, -14.18) | +0.474 | R |
+| b | `VLK_415_MELDOR#0` | 965.0072 | `ZS_SLEEP` → `ZS_GOTOBED` | (31.95, -1.85, -1.27) → (31.18, -1.85, -4.17) | +0.480 | U |
+| b | `VLK_418_GRITTA#0` | 600.0020 | `ZS_STAND_SWEEPING` → `-` | (76.74, 2.70, -20.57) → (76.54, 2.70, -20.46) | +0.000 | U |
+| b | `VLK_419_BUERGER#0` | 270.0062 | `-` → `ZS_STAND_DRINKING` | (126.29, 9.00, -37.27) → (126.17, 9.00, -37.20) | -12.078 | U |
+| b | `VLK_4201_WIRT#0` | 785.0058 | `-` → `ZS_PEE` | (57.22, 3.17, 20.37) → (57.21, 3.17, 20.37) | +0.000 | U |
+| b | `VLK_420_CORAGON#0` | 1440.0030 | `-` → `ZS_STAND_ARMSCROSSED` | (78.62, 1.28, 13.86) → (78.61, 1.28, 13.77) | -0.474 | U |
+| b | `VLK_421_VALENTINO#0` | 1245.0022 | `ZS_SLEEP` → `ZS_GOTOBED` | (125.18, 13.05, -41.94) → (126.30, 13.05, -42.42) | +80.226 | U |
+| b | `VLK_422_SALANDRIL#0` | 1440.0030 | `-` → `ZS_SLEEP` | (122.49, 9.02, 37.71) → (122.49, 9.02, 37.71) | +8.700 | U |
+| b | `VLK_427_BUERGERIN#0` | 930.0058 | `-` → `ZS_SIT_CHAIR` | (83.67, 2.70, -32.44) → (83.68, 2.70, -32.40) | +5.304 | U |
+| b | `VLK_432_MOE#0` | 1440.0030 | `ZS_STAND_GUARDING` → `-` | (11.86, -1.91, -13.38) → (11.86, -1.91, -13.38) | -0.960 | R |
+| b | `VLK_435_NADJA#0` | 540.0042 | `-` → `ZS_STAND_DRINKING` | (11.68, -1.83, -29.51) → (11.37, -1.83, -29.19) | -0.972 | U |
+| b | `VLK_441_GARVELL#0` | 1250.0047 | `ZS_STAND_DRINKING` → `-` | (18.53, -1.86, -8.94) → (18.55, -1.86, -9.22) | +0.480 | U |
+| b | `VLK_444_JACK#0` | 1245.0022 | `-` → `ZS_SIT_THRONE` | (6.30, -1.75, -34.38) → (6.29, -1.75, -34.40) | -13.524 | U |
+| b | `VLK_448_JOE#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (77.88, 2.70, -7.68) → (78.13, 2.70, -8.14) | -0.492 | U |
+| b | `VLK_453_BUERGER#0` | 70.0029 | `ZS_SMITH_SHARP` → `-` | (39.24, -1.17, -62.05) → (39.24, -1.17, -62.05) | +13.050 | U |
+| b | `VLK_455_BUERGER#0` | 740.0075 | `-` → `ZS_STAND_ARMSCROSSED` | (87.56, 1.28, -2.47) → (88.28, 1.28, -2.90) | — | U |
+| b | `VLK_457_BRIAN#0` | 1385.0079 | `-` → `ZS_SLEEP` | (59.49, 2.75, 0.26) → (59.49, 2.75, 0.26) | +15.954 | U |
+| b | `VLK_458_RUPERT#0` | 120.0037 | `-` → `ZS_STAND_SWEEPING` | (73.56, 2.70, -51.84) → (73.53, 2.70, -52.00) | -0.492 | U |
+| b | `VLK_459_BUERGER#0` | 215.0029 | `ZS_STAND_DRINKING` → `ZS_SMALLTALK` | (2.64, -1.61, 2.26) → (2.66, -1.61, 2.27) | -0.480 | U |
+| b | `VLK_460_BUERGER#0` | 930.0058 | `ZS_STAND_DRINKING` → `-` | (15.73, -1.86, -8.59) → (15.74, -1.86, -8.85) | +0.000 | R |
+| b | `VLK_461_CARL#0` | 190.0063 | `ZS_SMITH_FIRE` → `-` | (47.12, -1.17, -63.71) → (47.12, -1.17, -63.71) | -1.452 | R |
+| b | `VLK_462_THORBEN#0` | 360.0029 | `ZS_REPAIR_HUT` → `ZS_SMALLTALK` | (65.41, 2.70, -28.22) → (65.39, 2.70, -28.21) | -0.492 | U |
+| b | `VLK_476_FENIA#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (5.67, -1.86, -59.94) → (8.08, -1.86, -57.34) | +24.648 | U |
+| b | `VLK_477_BUERGERIN#0` | 475.0038 | `-` → `ZS_STAND_EATING` | (18.83, -1.90, -18.45) → (18.81, -1.90, -18.45) | -1.452 | U |
+| b | `VLK_480_FELLAN#0` | 480.0063 | `-` → `ZS_REPAIR_HUT` | (36.58, -1.86, 2.36) → (36.58, -1.86, 2.36) | +6.294 | R |
+| b | `VLK_486_BUERGERIN#0` | 570.0030 | `ZS_STAND_ARMSCROSSED` → `-` | (91.21, 2.70, 53.55) → (91.29, 2.70, 53.56) | -0.972 | R |
+| b | `VLK_487_BUERGERIN#0` | 480.0063 | `ZS_SMALLTALK` → `ZS_STOMP_HERB` | (29.94, -1.45, -14.96) → (29.94, -1.45, -14.91) | -0.960 | R |
+| b | `VLK_495_BUERGERIN#0` | 420.0005 | `-` → `ZS_STAND_EATING` | (82.83, 2.70, 46.64) → (82.82, 2.70, 46.69) | -0.492 | R |
+| b | `VLK_496_BUERGERIN#0` | 300.0050 | `ZS_SMALLTALK` → `-` | (96.58, 2.70, 45.03) → (96.57, 2.70, 45.02) | -2.898 | U |
+| b | `VLK_497_BUERGERIN#0` | 120.0037 | `ZS_SMALLTALK` → `-` | (99.21, 2.70, 45.06) → (99.27, 2.70, 45.06) | -0.480 | R |
+| in | `BAU_902_GUNNAR#0` | 1440.0030 | `-` → `ZS_SIT_CHAIR` | (717.36, 31.59, -128.56) → (717.36, 31.59, -128.56) | +0.000 | U |
+| in | `BAU_905_BAUER#0` | 1380.0054 | `-` → `ZS_SIT_CHAIR` | (717.47, 31.59, -130.90) → (717.47, 31.59, -130.90) | -1316.604 | U |
+| in | `BAU_911_ELENA#0` | 1415.0067 | `ZS_SIT_THRONE` → `ZS_STAND_ARMSCROSSED` | (747.75, 38.34, -98.26) → (757.39, 35.14, -105.40) | -0.972 | U |
+| in | `BAU_913_THEKLA#0` | 180.0013 | `ZS_COOK_STOVE` → `-` | (716.65, 31.53, -86.26) → (716.65, 31.53, -86.26) | -2.898 | U |
+| in | `BAU_915_BAEUERIN#0` | 1320.0075 | `ZS_SLEEP` → `-` | (725.46, 31.59, -131.07) → (725.48, 31.59, -131.07) | -2772.894 | U |
+| in | `BAU_933_REGA#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (590.83, 20.77, -61.60) → (594.43, 20.73, -59.59) | -172.074 | U |
+| in | `BAU_938_BAUER#0` | 845.0037 | `-` → `ZS_SIT_CAMPFIRE` | (591.35, 20.61, -54.53) → (594.56, 20.73, -59.65) | -2747.268 | U |
+| in | `BAU_944_EHNIM#0` | 360.0029 | `-` → `ZS_SIT_CAMPFIRE` | (297.45, 32.44, 101.21) → (296.92, 32.35, 100.99) | +0.480 | R |
+| in | `BAU_967_BAUER#0` | 1440.0030 | `-` → `ZS_SIT_CAMPFIRE` | (502.14, 31.53, -163.66) → (505.98, 31.40, -162.71) | +3158.100 | U |
+| in | `BAU_969_BAUER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (487.71, 30.65, -163.24) → (487.53, 30.64, -163.07) | +680.052 | U |
+| in | `KDF_507_TALAMON#0` | 900.0070 | `-` → `ZS_GUARD_PASSAGE` | (479.98, 42.43, 210.11) → (480.16, 42.43, 210.31) | +0.972 | R |
+| in | `MIL_312_WULFGAR#0` | 1260.0017 | `-` → `ZS_SIT_THRONE` | (27.98, 7.50, 78.41) → (27.98, 7.50, 78.41) | +3.852 | R |
+| in | `MIL_314_MORTIS#0` | 40.0038 | `-` → `ZS_SMITH_ANVIL` | (66.44, 7.50, 66.40) → (66.44, 7.50, 66.40) | +1.452 | R |
+| in | `MIL_317_RUGA#0` | 1380.0054 | `ZS_SIT_CHAIR` → `-` | (66.53, 7.50, 90.02) → (66.55, 7.50, 90.05) | +0.480 | R |
+| in | `MIL_318_MILIZ#0` | 785.0058 | `-` → `ZS_STAND_GUARDING` | (34.66, 7.50, 69.88) → (34.67, 7.50, 69.84) | -0.492 | U |
+| in | `MIL_319_PABLO#0` | 1260.0017 | `-` → `ZS_STAND_GUARDING` | (95.70, 2.70, -16.45) → (95.69, 2.70, -16.45) | -0.480 | U |
+| in | `MIL_322_MILIZ#0` | 1140.0062 | `ZS_STAND_GUARDING` → `-` | (95.70, 2.70, -16.45) → (95.69, 2.70, -16.45) | +3.378 | U |
+| in | `MIL_323_MILIZ#0` | 780.0033 | `ZS_STAND_GUARDING` → `-` | (66.01, 1.34, 10.42) → (66.01, 1.34, 10.42) | +3.390 | U |
+| in | `MIL_324_PECK#0` | 1440.0030 | `ZS_SMALLTALK` → `-` | (23.45, 1.02, -33.03) → (23.48, 1.02, -33.06) | -0.954 | R |
+| in | `MIL_328_MILIZ#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (24.02, 1.10, 32.87) → (24.04, 1.10, 32.92) | -0.954 | R |
+| in | `NOV_601_IGARAZ#0` | 1440.0030 | `-` → `ZS_SLEEP` | (481.46, 49.93, 215.09) → (481.46, 49.93, 215.09) | -0.972 | R |
+| in | `NOV_603_AGON#0` | 1440.0030 | `ZS_SLEEP` → `-` | (488.89, 49.93, 175.65) → (488.88, 49.93, 175.63) | -0.960 | R |
+| in | `NOV_604_DYRIAN#0` | 930.0058 | `ZS_STAND_WP` → `-` | (488.26, 48.93, 191.46) → (489.11, 48.93, 191.66) | -0.492 | R |
+| in | `NOV_607_NOVIZE#0` | 860.0030 | `ZS_SLEEP` → `ZS_GOTOBED` | (488.46, 49.93, 168.66) → (488.25, 49.93, 170.62) | +20.778 | U |
+| in | `NOV_611_NOVIZE#0` | 910.0038 | `ZS_SLEEP` → `ZS_GOTOBED` | (477.79, 49.93, 220.11) → (477.77, 49.93, 217.77) | -2.898 | R |
+| in | `NOV_612_BABO#0` | 1440.0030 | `-` → `ZS_SLEEP` | (499.63, 49.93, 175.02) → (499.63, 49.93, 175.02) | -0.960 | R |
+| in | `PAL_212_SCHIFFSWACHE#0` | 900.0070 | `ZS_GUARD_PASSAGE` → `-` | (-88.16, 0.64, -147.59) → (-88.02, 0.60, -147.67) | +0.474 | R |
+| in | `PAL_225_SCHIFFSWACHE#0` | 900.0070 | `-` → `ZS_STAND_GUARDING` | (-102.49, -1.13, -147.89) → (-102.48, -1.13, -147.96) | -0.480 | U |
+| in | `PAL_226_SCHIFFSWACHE#0` | 340.0008 | `-` → `ZS_STAND_GUARDING` | (-98.83, 0.47, -107.82) → (-98.81, 0.47, -108.09) | +14.022 | U |
+| in | `PAL_227_SCHIFFSWACHE#0` | 80.0079 | `-` → `ZS_STAND_GUARDING` | (-100.26, 10.14, -190.77) → (-103.79, 8.63, -180.03) | — | R |
+| in | `PAL_228_SCHIFFSWACHE#0` | 35.0013 | `-` → `ZS_STAND_GUARDING` | (-96.94, 1.99, -193.50) → (-98.25, 1.98, -193.30) | — | R |
+| in | `PAL_238_RITTER#0` | 900.0070 | `-` → `ZS_SMALLTALK` | (-13.96, -1.68, -48.84) → (-13.96, -1.69, -48.92) | -10.626 | U |
+| in | `PAL_240_RITTER#0` | 240.0071 | `ZS_STAND_GUARDING` → `-` | (-72.60, -2.27, -219.87) → (-72.49, -2.27, -219.69) | -1.446 | R |
+| in | `PAL_241_RITTER#0` | 420.0005 | `-` → `ZS_STAND_GUARDING` | (-72.60, -2.27, -219.88) → (-72.49, -2.27, -219.69) | +42.048 | U |
+| in | `PC_PSIONIC#0` | 190.0063 | `ZS_ATTACK` → `ZS_SIT_CAMPFIRE` | (277.97, 8.16, -121.14) → (278.85, 7.24, -139.62) | +0.000 | K |
+| in | `PIR_1301_ADDON_SKIP_NW#0` | 720.0055 | `ZS_SIT_CAMPFIRE` → `-` | (-31.86, -4.12, 116.51) → (-32.03, -4.15, 117.03) | -0.972 | R |
+| in | `SLD_803_CIPHER#0` | 935.0004 | `ZS_GOTOBED` → `ZS_SMALLTALK` | (732.28, 31.83, -110.34) → (732.30, 31.83, -110.35) | -1.452 | U |
+| in | `SLD_809_BENNET#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (729.64, 31.53, -104.67) → (729.65, 31.53, -104.68) | +3.870 | R |
+| in | `SLD_815_SOELDNER#0` | 1440.0030 | `ZS_SIT_CAMPFIRE` → `-` | (683.21, 23.95, -122.23) → (682.85, 23.99, -121.81) | -1.446 | U |
+| in | `SLD_816_FESTER#0` | 425.0030 | `ZS_PRACTICE_SWORD` → `-` | (672.98, 24.84, -117.16) → (673.35, 24.85, -118.06) | -0.972 | R |
+| in | `SLD_817_SOELDNER#0` | 1440.0030 | `-` → `ZS_STAND_GUARDING` | (683.55, 24.37, -113.34) → (683.50, 24.36, -113.31) | -0.954 | R |
+| in | `SLD_818_SOELDNER#0` | 1430.0062 | `ZS_SIT_CHAIR` → `-` | (721.68, 31.55, -93.07) → (721.68, 31.55, -93.07) | +93.768 | U |
+| in | `SLD_819_SOELDNER#0` | 970.0017 | `ZS_SLEEP` → `ZS_GOTOBED` | (748.96, 35.14, -132.68) → (750.10, 35.14, -127.95) | -0.972 | R |
+| in | `SLD_823_KHALED#0` | 1435.0005 | `ZS_SLEEP` → `-` | (761.12, 38.34, -131.83) → (761.12, 38.34, -131.83) | +0.480 | R |
+| in | `VLK_412_HARAD#0` | 40.0038 | `ZS_SMITH_ANVIL` → `-` | (58.15, 2.70, -14.18) → (58.15, 2.70, -14.18) | +0.474 | R |
+| in | `VLK_415_MELDOR#0` | 965.0072 | `ZS_SLEEP` → `ZS_GOTOBED` | (31.95, -1.85, -1.27) → (31.18, -1.85, -4.17) | +0.480 | U |
+| in | `VLK_4201_WIRT#0` | 785.0058 | `-` → `ZS_PEE` | (57.22, 3.17, 20.37) → (57.21, 3.17, 20.37) | +0.000 | U |
+| in | `VLK_432_MOE#0` | 1440.0030 | `ZS_STAND_GUARDING` → `-` | (11.86, -1.91, -13.38) → (11.86, -1.91, -13.38) | -0.960 | R |
+| in | `VLK_435_NADJA#0` | 540.0042 | `-` → `ZS_STAND_DRINKING` | (11.68, -1.83, -29.51) → (11.37, -1.83, -29.19) | -0.972 | U |
+| in | `VLK_441_GARVELL#0` | 1250.0047 | `ZS_STAND_DRINKING` → `-` | (18.53, -1.86, -8.94) → (18.55, -1.86, -9.22) | +0.480 | U |
+| in | `VLK_444_JACK#0` | 1245.0022 | `-` → `ZS_SIT_THRONE` | (6.30, -1.75, -34.38) → (6.29, -1.75, -34.40) | -13.524 | U |
+| in | `VLK_453_BUERGER#0` | 70.0029 | `ZS_SMITH_SHARP` → `-` | (39.24, -1.17, -62.05) → (39.24, -1.17, -62.05) | +13.050 | U |
+| in | `VLK_457_BRIAN#0` | 1385.0079 | `-` → `ZS_SLEEP` | (59.49, 2.75, 0.26) → (59.49, 2.75, 0.26) | +7.734 | R |
+| in | `VLK_459_BUERGER#0` | 215.0029 | `ZS_STAND_DRINKING` → `ZS_SMALLTALK` | (2.64, -1.61, 2.26) → (2.66, -1.61, 2.27) | -0.480 | U |
+| in | `VLK_460_BUERGER#0` | 930.0058 | `ZS_STAND_DRINKING` → `-` | (15.73, -1.86, -8.59) → (15.74, -1.86, -8.85) | +0.000 | R |
+| in | `VLK_461_CARL#0` | 190.0063 | `ZS_SMITH_FIRE` → `-` | (47.12, -1.17, -63.71) → (47.12, -1.17, -63.71) | -1.452 | R |
+| in | `VLK_476_FENIA#0` | 850.0062 | `ZS_SLEEP` → `ZS_GOTOBED` | (5.67, -1.86, -59.94) → (8.08, -1.86, -57.34) | +24.648 | U |
+| in | `VLK_477_BUERGERIN#0` | 475.0038 | `-` → `ZS_STAND_EATING` | (18.83, -1.90, -18.45) → (18.81, -1.90, -18.45) | -1.452 | U |
+| in | `VLK_480_FELLAN#0` | 480.0063 | `-` → `ZS_REPAIR_HUT` | (36.58, -1.86, 2.36) → (36.58, -1.86, 2.36) | +6.294 | R |
+| in | `VLK_487_BUERGERIN#0` | 480.0063 | `ZS_SMALLTALK` → `ZS_STOMP_HERB` | (29.94, -1.45, -14.96) → (29.94, -1.45, -14.91) | -0.960 | R |
+| in | `VLK_497_BUERGERIN#0` | 1320.0075 | `-` → `ZS_STAND_EATING` | (102.00, 2.70, 47.33) → (102.00, 2.70, 47.32) | +6.282 | R |
 
 </details>
 
-### Кэш пайплайнов на диске (пункт 2 исследования оптимизации, 2026-11-03)
+### Cache of piplins on disk (point 2 optimization study, 2026-11-03)
 
-Сделано: один `VkPipelineCache` на устройство Vulkan и `MTLBinaryArchive` для render/compute-PSO на Metal. Файлы лежат в `<OPENGOTHIC_BASE_CACHE>/derived/pipelines/` и записываются атомарно при выходе и один раз через 20 с игры. Выключатель — `OPENGOTHIC_PIPELINE_CACHE=0`. На Ryzen (n=5) тёплый кэш даёт первый кадр 1194 → 149 мс и load 6,45 → 5,23 с: загрузка ждала компиляцию 97 compute-пайплайнов. p99 облёта (5+5): run +0,10 мс, fly +0,44 мс — в пределах 1 мс; ранний провал fly при 3+3 был шумом нагрузки (LA1 9,5–10). На Mac при тёплом системном кэше Metal архив отдаёт все 150 PSO, но выигрыш около 15 мс, в шуме; главная статья там — SPIRV-Cross, ~0,3 с. Замеры, выбор механизма Metal и открытые вопросы — [pipeline-cache.md](../reports/engine/2026-11-03-streaming-optimisation/pipeline-cache.md).
+Made: one `VkPipelineCache` per Vulkan and `MTLBinaryArchive` device for render/compute-PSO on Metal. Files are stored in `<OPENGOTHIC_BASE_CACHE>/derived/pipelines/` and recorded atomically when exited and once via 20 from the game. Disable switch — `OPENGOTHIC_PIPELINE_CACHE=0`. On Ryzen (n=5) warm cache gives first  1194 → 149 ms and load 6,45 → 5,23 with the download was waiting for the compilation of 97 compute-pipelines. p99 fly-over (5+5): run +0,10 ms fly +0,44 ms - within 1 ms; early failure fly with 3+3 load-noise (LA1 9,5–10). On Mac, with a warm Metal system cache, the archive gives all 150 PSO, but the gain is about 15 ms, in noise; main article there: SPIRV-Cross, ~0,3 s. Measurements, choice of Metal mechanism and open questions — [pipeline-cache.md](../reports/engine/2026-11-03-streaming-optimisation/pipeline-cache.md).
 
-### Кэш перевода SPIR-V → MSL на Metal (продолжение пункта 2, 2026-11-05)
+### Cache of SPIR-V → MSL to Metal (continued paragraph 2, 2026-11-05)
 
-Сделано: Tempest на Mac берёт текст MSL и таблицу привязок из `derived/msl/msl-<хеш>.bin` вместо перевода SPIRV-Cross на каждом старте; ключ — SHA-256 исходников переводчика, посчитанный CMake, и опции устройства. `OPENGOTHIC_MSL_CACHE=0` выключает, `OPENGOTHIC_MSL_CACHE_CHECK=1` сверяет каждое попадание с живым переводом и падает при различии. Mac, n=5 на условие, шумно (LA1 200–1024): `convert` 559 → 10,7 мс по медиане, cold ≈ off. Загрузка ни разу не ждала поток шейдеров (новая строка зонда `[loadprobe-shaders] wait_ms`), поэтому при тёплом системном кэше Metal выигрыш по стене ≈ 0. Один off-прогон показал, что бывает, когда системный кэш Metal не отвечает: `newLibrary` 184 с, загрузка 189 с. Сверка: 297/297 на старте NEWWORLD и 299/299 на стенде трёх точек. Побайтных пар кадров нет: стенд различается и в парах off↔off, а тихая пара off↔warm (LA1 ≈ 8) — шумом в 1–2 уровня; с `OPENGOTHIC_TAA=0` разница падает с 71,7 до 17,3 % (остаток — NPC, листва, тени), так что вероятная причина — TAA (#852). Приёмка — побайтная сверка MSL и привязок 299/299. Замеры и открытые вопросы — [msl-cache.md](../reports/engine/2026-11-03-streaming-optimisation/msl-cache.md).
+ Tempest on Mac takes MSL text and anchorage table from `derived/msl/msl-<хеш>.bin` instead of translating SPIRV-Cross at each start; key – SHA-256 of the translator’s source codes, calculated by CMake, and device options. `OPENGOTHIC_MSL_CACHE=0` turns off, `OPENGOTHIC_MSL_CACHE_CHECK=1` checks each hit with a live translation and falls when the difference is made. Mac, n=5 noisy (LA1 200–1024): `convert` 559 → 10,7 ms over median, cold ≈ off. The download never waited for the shader flow (new line of the `[loadprobe-shaders] wait_ms` probe), so with a warm Metal system cache, the wall wins ≈ 0. One off-run showed what happens when the Metal system cache fails to respond: `newLibrary` 184 s, download 189 s.  297/297 at the start of NEWWORLD and 299/299 at the three-point test bench. There are no squats: the table is different and in pair off↔off quietly pairwarm (LA1 ≈ 8) - noise in 1–2 level; with `OPENGOTHIC_TAA=0` the difference drops from 71,7 to 17,3 % (remainder - NPC, foliage, shadows), so the probable cause — TAA (#852). Acceptance – byte reconciliation of MSL and bindings 299/299. Measurements and open questions — [msl-cache.md](../reports/engine/2026-11-03-streaming-optimisation/msl-cache.md).
 
-### LOD анимации NPC вне кадра (строка 1 исследования оптимизации, часть 1, 2026-11-04)
+### LOD  NPC animations off-frame (1 line optimization research, part 1, 2026-11-04)
 
-Сделано: NPC вне frustum камеры и вне своей тени решает позу раз в 4 кадра с накопленным dt. Догон идёт при входе в кадр (в конце `finishStep`, после игровой камеры и камеры стенда) и перед чтением костей логикой; перед сохранением догоняются все. Видимые NPC, 30 м вокруг героя, 10 м от камеры, дерущиеся с целями и соседями, mobsi, рэгдоллы и живые тела обновляются каждый кадр. `OPENGOTHIC_ANIM_LOD=0` возвращает прежнее поведение. Первая версия закрепляла каждого с оружием в руках и не давала выигрыша: монстры и в покое держат режим `Fist`, это 54 % невидимых NPC. Закрепление сужено до дерущихся.
+Done: NPC outside the frustum camera and outside its shadow solves the pose once in the 4 frame with the accumulated image dt. Dogon is used when entering the frame (at the end of `finishStep`, after the game camera and the test environment camera) and before reading the bones with logic; before preservation, all are caught up. Visible NPC, 30 m around the hero, 10 m from the camera, fighting with targets and neighbors, mobsi, ragdolls and living bodies updated each frame. `OPENGOTHIC_ANIM_LOD=0` returns to the old behavior. The first version fixed each with a weapon in his hands and did not give a win: monsters and in peace keep the `Fist` mode, it is 54 % of invisible NPC. The fastener is narrowed to fighters.
 
-Проверено: сутки `npc-day-parity` on/off на dev-ubuntu совпали полностью (ZS/TA/HP/инвентарь 100 %, позиции 0 м, 15/15 допусков 6в). Сверка шла на уровне `auto`; на `full` фаза меняет журнал отдельных NPC ([разбор](#почему-сутки-перестали-повторяться-фаза-lod-анимации-2026-11-07)). Без окна при этом откладываются ~690 из 1053 NPC, а сутки идут на 17 % быстрее по часам. Съёмка поворота камеры к рынку на Mac: off и on на глаз одинаковы, видимых устаревших поз 0 (без догона — до 146 в кадре). e2e `load_rewind` и `fight_reactions_bandits` на Mac пройдены. Ryzen, `streaming-flythrough` 5+5 `quiet` на одном бинарнике: p99 кадра run 15,49 → 14,37 мс (−1,12), fly 16,12 → 15,49 мс (−0,64); `parallel_animation` mean run 5,14 → 4,63 мс (−0,50), p99 6,07 → 5,48 мс; все пять on быстрее всех пяти off по p99 run. На Mac `parallel_animation` −0,3 мс, p99 кадра без изменений (упор в GPU). Числа, читатели позы и способ проверки — [anim-lod.md](../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md).
+Verified: `npc-day-parity` on/off day on dev-ubuntu matched fully (ZS/TA/HP/ 100 %, positions 0 m, 15/15 tolerances 6 in). The reconciliation was level `auto`;  `full` phase changes the log of individual NPC ([analysis](#why-the-day-stopped-repeating-the-lod-animation-phase-2026-11-07)). Without a window, ~690 from 1053 NPC is deposited, and the day goes by 17 % faster by the hour. Shooting camera turn to market on Mac: off and on on the eye are the same, visible outdated poses 0 (without dogon – up to 146 in the frame). e2e `load_rewind` and `fight_reactions_bandits` on Mac passed. Ryzen, `streaming-flythrough` 5+5 `quiet` on one binary: p99 frame run 15,49 → 14,37 ms (−1,12), fly 16,12 → 15,49 ms (−0,64); `parallel_animation` mean run 5,14 → 4,63 ms (−0,50), p99 6,07 → 5,48 ms; all five on the fastest five off p99 run. On Mac `parallel_animation` −0,3 ms p99 the frame without change (emphasis on the GPU). Numbers, readers of poses and method of checking — [anim-lod.md](../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md).
 
-Дальше: полный пропуск и пониженная частота для видимых дальних NPC — после 6д, когда логика перестанет читать позу.
+Full Pass and Lower Frequency for Visible Long-Range NPC after 6e when logic ceases to read the posture.
 
-### Почему сутки перестали повторяться: фаза LOD анимации (2026-11-07)
+### Why the day stopped repeating: the LOD animation phase (2026-11-07)
 
-**Что случилось.** 2026-11-05 при приёмке П21а два прогона одной сборки `main` (`c4331f0d`, уровень `full`) на dev-ubuntu разошлись на 6 536 выборок и 188 событий, и строгий допуск `require_journal_identical` перестал что-либо доказывать. Тогда это приняли за шум dev-ubuntu. Хост ни при чём: Ryzen расходится так же.
+**What happened.** 2026-11-05 with reception P21a two runs of the same assembly `main` (`c4331f0d`level `full`) on dev-ubuntu disperse  6 536 samples and 188 events, and the strict tolerance of `require_journal_identical` has ceased to prove anything. Then they took it for a noise dev-ubuntu. The host has nothing to do with Ryzen diverging as well.
 
-**Причина.** `AnimationLod::phase` (#855, влит 2026-11-04, уже после побайтного контроля 2026-11-03) выбирала кадры, в которые дальний NPC решает позу, по хэшу адреса `Npc`. ASLR включён на обеих машинах (`randomize_va_space=2`), поэтому у каждого процесса были свои адреса и своя фаза. А фаза меняет мир: у Хильды переход `ZS_GOTOBED` → `ZS_SLEEP` сдвигается ровно на 3 кадра и 20 см, это предел отставания позы при частоте 4. Обычно задето несколько далёких NPC, но если сдвиг попадает на зверей, идёт каскад. Какой читатель позы в логике даёт этот сдвиг, не выяснено. Сверка on/off из #855 шла на `auto` и его не показала.
+**Reason.** `AnimationLod::phase` (#855, infused 2026-11-04, after byte control 2026-11-03) selected frames in which long-range NPC solves the pose, by hash address `Npc`. ASLR it was enabled on both machines (`randomize_va_space=2`), so each process had its own addresses and phase. And the phase changes the world: Hilda transition `ZS_GOTOBED` → `ZS_SLEEP` shifts exactly to 3 frame and 20 cm, this is the limit of the posture lag at frequency 4. Usually a few faraways are hit NPCBut if the shift hits the animals, it cascades. Which posture reader in logic gives this shift is not clear. Bridging on/off from #855 went `auto` he didn't show it.
 
-**Правка.** Фаза считается от порядкового номера создания NPC (`AnimationLod::nextSeed`, `Npc::animationLodSeed`) той же функцией splitmix64: порядок создания одинаков в каждом запуске, разброс по кадрам прежний. Заодно события `remove` журнала пишутся по ключу, а не в порядке хэша адреса. В этих сутках таких событий нет, так что это защита на будущее, а не причина расхождений.
+**Change.** The phase is considered from the sequence number of the creation of NPC (`AnimationLod::nextSeed`, `Npc::animationLodSeed`) the same function splitmix64: the order of creation is the same in each run, the range of frames is the same.  `remove` log events are written by key, not by hash order. There are no such events in these days, so it is a protection for the future, not a cause of discrepancies.
 
-**Замеры.** Сутки `OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity`, seed 73106, 304 028 выборок и около 13 150 событий в каждом прогоне. `main` — `9dca767a`, правка — он же плюс эта ветка. Опыт — временная сборка (в PR не вошла), в которой зерно фазы сдвинуто на `k`, а всё остальное как в правке.
+**Measurements.**  `OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity`, seed 73106, 304 028 samples and about 13 150 events in each run. `main` — `9dca767a`, the slack is plus this slack. Experience – temporary assembly (in PR is not included), in which the grain phase shifted to `k`, and everything else as edited.
 
-| Сборка | Хост | Журнал `npc-day.csv` | Отличие от журнала правки |
+| Build | host | Log `npc-day.csv` | Distinction from editing journal |
 |---|---|---|---|
-| правка, 6 прогонов | dev-ubuntu ×3, Ryzen ×3 | `09323496` у всех | 0 |
-| `main`, прогон 1 | dev-ubuntu | `09323496` | 0, совпал случайно |
-| `main`, прогон 2 | dev-ubuntu | `73981a6f` | 5 619 выборок у 35 NPC, 366 событий, позиция до 8,7 м |
-| `main`, прогон 1 | Ryzen | `d3c78b41` | 300 выборок у 2 NPC, 18 событий |
-| `main`, прогон 2 | Ryzen | `353ee100` | 180 выборок у 1 NPC, 14 событий |
-| опыт, `k=1` | Ryzen | `09323496` | 0 |
-| опыт, `k=2` | Ryzen | `2a59e65f` | 120 выборок у Хильды, 4 события |
-| опыт, `k=3` | Ryzen | `353ee100` | 180 выборок у Бюргерин, 14 событий: побайтно как `main`, прогон 2 на Ryzen |
+| editing, 6 runs | dev-ubuntu ×3, Ryzen ×3 | `09323496` all | 0 |
+| `main`, run-through 1 | dev-ubuntu | `09323496` | 0, coincidentally |
+| `main`, run-through 2 | dev-ubuntu | `73981a6f` | 5 619  35 NPC, 366 events, position up to 8,7 m |
+| `main`, run-through 1 | Ryzen | `d3c78b41` | 300  2 NPC, 18 events |
+| `main`, run-through 2 | Ryzen | `353ee100` | 180  1 NPC, 14 events |
+| experience, `k=1` | Ryzen | `09323496` | 0 |
+| experience, `k=2` | Ryzen | `2a59e65f` | 120 sample from Hilda, 4 event |
+| experience, `k=3` | Ryzen | `353ee100` | 180 sample from Bürgerin, 14 events: byte as `main`, run 2 on Ryzen |
 
-Четыре прогона `main` дали четыре разных журнала. Хильда и Бюргерин переключаются независимо, как и положено при своей фазе у каждого NPC. Опыт отличается только зерном, а воспроизводит журнал `main` побайтно: причина именно в фазе. `scripts/npc_day_parity.py` со строгими допусками: пара правки на dev-ubuntu — код 0, пары `main` — код 1.
+Four `main` runs yielded four different journals. Hilda and Burgerin switch independently, as is proper in their phase in each NPC. The experience differs only in grain, and reproduces the `main` magazine byte: the reason is in the phase. `scripts/npc_day_parity.py` with strict tolerances: a pair of edits to dev-ubuntu - code 0, pairs `main` - code 1.
 
-Сам случай 2026-11-05 с первым расхождением у `YGIANT_RAT#1` на этой сборке не повторён: сборка другая, а каскад здесь начался с `KEILER#7` на 415-й минуте.
+The case of 2026-11-05 with the first divergence in `YGIANT_RAT#1` on this assembly is not repeated: the assembly is different, and the cascade here began with `KEILER#7` at the 415 minute.
 
-**Ограничения.**
-- Другая фаза — другой журнал у нескольких NPC. Если ветка меняет порядок или число создаваемых NPC, фазы сдвинутся, и сверка с `main` покажет такие сдвиги. Журнал П21а с Хильдой на 3 кадра — тот же эффект: прежняя приёмка верна, только это не шум хоста.
-- Номер идёт от начала процесса. Вторая загрузка в том же процессе даст другие фазы, чем первая в новом.
+**Limitations.**
+- Another phase is another journal for several NPC. If the branch changes the order or number of NPCphases will shift, and the reconciliation with `main` it'll show you that shift. Journal P21and Hilda on 3 the same effect: the previous reception is correct, but it is not host noise.
+- The number comes from the beginning of the process. The second download in the same process will give different phases than the first in the new one.
 
-### Границы `WorldView` при потоковой загрузке: высота неба и тумана (2026-11-09)
+###  `WorldView` Boundaries in Streaming: Sky and Fog Height (2026-11-09)
 
-**Что случилось.** С #581 потоковая ветка `World::World` строила `WorldView` из `worldMesh.bbox`. У скомпилированного меша мира эта коробка нулевая, поэтому `SceneGlobals::setWorld` получал `min.y = 0` вместо −22 965,9 см, и `plPosY`, высота наблюдателя для неба, LUT тумана и тумана VSM, была на 229,7 м ниже, чем в цельном пути. Дымка Ми (`exp(−h/1,2 км)`) у глаз от этого на 21 % плотнее, Рэлей на 3 %. Тот же ноль давал ложный FAIL «ниже мира» в `routine-return` (#1059).
+**What happened.** S #581 streamline `World::World` builder `WorldView` from `worldMesh.bbox`. In the compiled world, this box is zero, so `SceneGlobals::setWorld` got `min.y = 0` instead of −22 965,9 cm, and `plPosY`, the observer height for the sky, LUT fog and VSM fog, was 229,7 m lower than in the solid path. Mi smoke (`exp(−h/1,2 км)`) in the eyes from this is 21 % denser, Raleigh on 3 %. The same zero gave a false FAIL "below the world" in the `routine-return` (#1059).
 
-**Правка.** `PackedMesh::landscapeBbox` считает коробку по вершинам, которые используют полигоны меша, без упаковки — то же, что `bbox()` пакета `PK_VisualLnd` цельного пути. Строка журнала `World bounds (streaming=…)` печатает коробку вида и корень BSP.
+**Change.** `PackedMesh::landscapeBbox` counts the box on tops that use mesh polygons, without packaging - the same as the `bbox()` packet of the `PK_VisualLnd` whole path.  `World bounds (streaming=…)` magazine line prints box of view and root BSP.
 
-**Замер.** NEWWORLD, Ryzen: потоковая загрузка с правкой и `OPENGOTHIC_STREAMING=0` дают одну коробку, и она совпадает с корнем BSP: min (−55 912,5; −22 965,9; −82 036,1), max (99 558,8; 17 599,2; 88 573,0) см. `item-hulls` с `ITEM_HULLS=1` на main и с правкой одинаков: 6/6 поверхностей `pass`, `below_world` 0 (его опоры выше y=0).
+**Measurement.** NEWWORLD, Ryzen: streaming download with editing and `OPENGOTHIC_STREAMING=0` give one box, and it matches the root BSP: min (−55 912,5; −22 965,9; −82 036,1), max (99 558,8; 17 599,2; 88 573,0) cm. `item-hulls`  `ITEM_HULLS=1` to main and edited the same 6/6 surfaces `pass`, `below_world` 0 (its supports are higher than the surfaces y=0).
 
-**Стенд по пути.** Детерминированный `streaming wait` на Ryzen не дожидался готовности ни на одной сборке: `texturesReady()` при `benchTexturesSettle` ждал пустую LRU-очередь понижения, а её разбирают только при давлении памяти. Теперь LRU мешает готовности только выше цели памяти текстур; таймаут называет, чего ждали (куски, vob'ы, очереди текстур).
+**Stand on the way.** Deterministic `streaming wait` on Ryzen did not wait for readiness on any assembly: `texturesReady()` at `benchTexturesSettle` waited for an empty LRU-queue of downgrade, and it is disassembled only at memory pressure.  LRU now interferes with readiness only above texture memory target; the timeout tells what they were waiting for pieces, (pieces, etc. vob's, texture lines).
 
-**Вид.** Пары кадров и разница — в [отчёте](../reports/engine/2026-11-09-world-view-bounds/README.md).
+**Type.** Pairs of personnel and the difference in [report](../reports/engine/2026-11-09-world-view-bounds/README.md).
 
-### Мипы по размеру на экране, шаг 1: ландшафт и статика (2026-11-10)
+### Mips in size on the screen, step 1: landscape and statics (2026-11-10)
 
-**Что сделано.** Шаг 1 [исследования](../reports/engine/2026-11-10-texture-mips/README.md): уровень текстур ландшафта и статики выбирается по расстоянию и плотности UV владельца, запись текстуры хранит первый резидентный уровень, в полёте две загрузки, понижение — по одной, только сверх цели, до нужного уровня. NPC, предметы и прочие владельцы остаются на правиле колец. Как это работает — в [текстурах](world-streaming-textures.md); выключатель `texture_screen_mips` / `OPENGOTHIC_TEXTURE_SCREEN_MIPS=0`.
+**Work completed.**  1 [research](../reports/engine/2026-11-10-texture-mips/README.md) step: The level of landscape and static textures is selected by the distance and density of the owner's UV  texture recording stores the first resident level, in flight two loads, downgrading - one, only over the target, to the desired level. NPC, items and other owners remain on the rule of rings. How it works is in [texture](world-streaming-textures.md); switcher `texture_screen_mips` / `OPENGOTHIC_TEXTURE_SCREEN_MIPS=0`.
 
-**Решения по ходу.**
-- Владелец сообщает часть спроса без масштаба вида `K`; `K` применяет запись текстуры. Прицел и смена окна меняют уровни без перерегистрации тысяч владельцев.
-- Пересчёт по движению — очередь владельцев по одометру вида. Первый вариант (упорядоченное множество, полная перерегистрация каждого наступившего) на облёте стоил +0,18 мс на кадр на беге и +0,29 мс на полёте. Его удешевили: куча с ленивым удалением; наступивший владелец с прежней степенью только встаёт в очередь заново; удаляясь, владелец держит более резкую степень на четверть полосы дольше; степени грубее той, при которой любая текстура уже на самом грубом уровне, не различаются (предел от текущего вида); смена спроса — один проход по текстурам.
-- Понижение идёт по одной текстуре: порядок «больше всего байт» тогда строгий и проверяется тестом.
+**Decisions on the go.**
+- The owner reports a portion of the demand without the scale of the species `K`; `K` texture-writing. Sight and window change levels without re-registration of thousands of owners.
+- Recalculation by movement - the queue of owners by odometer of the species. The first option (ordered set, complete re-registration of each attacker) on the flyby cost +0,18 ms per frame on the run and +0,29 ms on the flight. He was a great lazy man, and he was a lazy man; the former owner is only in line again; when moving away, the owner holds a sharper degree a quarter of the strip longer; the degree of coarseness, in which any texture is already at the grossest level, do not differ the (limit from the current type); change of demand – one passage through textures.
+- The decrease is in one texture: the order "most bytes" is then strict and checked by the test.
 
-**Замеры (Ryzen, RTX 3080, база `c885037e0d82`, по одному прогону на вариант).** Зонд загрузки `orig:NEWWORLD:par`: живые текстуры в конце загрузки 49,6 МиБ с уровнями против 60,0 МиБ по правилу колец, после прогрева 51,9 против 59,7 МиБ (повторяется байт в байт); недобор после прогрева 0 в обоих. Загрузка на тёплых кэшах: 4,32 против 4,29 с на тихой машине, 5,89 против 5,60 с при нагрузке 12 против 6; первый кадр 187 против 185 мс. Кэш коллизии и высот путей хранит одну запись на мир, поэтому облёт и e2e с другим набором контента между зондами заставляют следующий зонд строить его заново — это не уровни. Облёт (`quiet`): `texture_demand_elapsed_sum` 0,038 против 0,004 мс на кадр на беге и 0,115 против 0,016 мс на полёте, `texture_update` без изменений; недобор на беге 3,5 текстуро-секунды против 7,3 по правилу колец, на полёте 0. p99 кадра: бег 11,9 против 11,2 мс, полёт 13,2 против 11,9 мс; на шести прогонах с уровнями полёт 12,3–13,2 мс; в верхнем проценте кадров разница в основном в зонах NPC и логики мира. «Near на Tail» с уровнями больше не означает недобор: ближняя текстура законно стоит на уровне 1–2, если так требует размер на экране. `check_walk` 3/3.
+**Measurements (Ryzen, RTX 3080, `c885037e0d82` base, one run per variant).** Loading probe `orig:NEWWORLD:par`: live textures at the end of the load 49,6 MMB level-versus-level 60,0 MB by the rule of rings, after warming up 51,9 against 59,7 MB (repeated bytes in bytes); the loss of 0 in both. Warm Cache Boot: 4,32 vs. 4,29 vs. Quiet Machine, 5,89 vs. 5,60 vs. 12 vs. Quiet Machine 6; first frame 187 vs 185 ms. The collision and altitude cache stores one record per world, so the flyby and e2e with a different set of content between the probes force the next probe to build it again - these are not levels. Overflight (`quiet`): `texture_demand_elapsed_sum` 0,038 vs. 0,004 ms per frame on the run  0,115 vs. 0,016 ms on flight, `texture_update` unchanged; shortage on the 3,5 texture-second run against 7,3 by the rule of rings, on flight 0. p99  11,9 vs. 11,2 ms, 13,2 vs. 11,9 ms; on six runs with flight levels 12,3–13,2 ms; in the top percentage of frames, the difference is mainly in the zones of NPC and the logic of the world. "Near on Tail" with levels no longer means a disadvantage: the near texture is legally at the level of 1–2, if the size on the screen so requires. `check_walk` 3/3.
 
-### Мипы по размеру на экране, шаг 2: NPC, предметы, интерактивные объекты, загрузка, скачок вида (2026-11-11)
+### Mips by size on the screen, step 2: NPC, items, interactive objects, download, jump view (2026-11-11)
 
-**Что сделано.** Шаг 2 [исследования](../reports/engine/2026-11-10-texture-mips/README.md). Владельцы, размещённые позицией (тела, головы, доспехи и оружие NPC, предметы в мире, факелы, колчаны и стрелы, интерактивные объекты), берут уровень по расстоянию до сферы вокруг своей позиции и по плотности UV (у скелетного меша — в позе привязки). Пока мир грузится, текстуры с хвостом читаются на самом грубом уровне; нужные уровни доводятся перед первым кадром. Скачок героя или камеры больше 50 м до следующего кадра пересчитывает наступивших владельцев и синхронно догружает текстуры с недобором от двух уровней в бюджете `OPENGOTHIC_TEXTURE_JUMP_MS` (300 мс). Метрики скачков — в зонде, CSV облёта и `perf_report.py`. Как это работает — в [текстурах](world-streaming-textures.md).
+**Work completed.** Step 2 [research](../reports/engine/2026-11-10-texture-mips/README.md). Owners placed by position (bodies, heads, armor and weapons NPC, objects in the world, torches, quivers and arrows, interactive objects) take the level by the distance to the sphere around its position and by the density of UV (in the skeletal mesh - in the binding position). While the world is loaded, tail textures are read at the roughest level; the required levels are brought before the first frame. The jump of the hero or camera is more than 50 m to the next frame recounts the owners and synchronously loads textures with a gap from two levels in the budget `OPENGOTHIC_TEXTURE_JUMP_MS` (300 ms). Metrics of jumps - in the probe, CSV overflight and `perf_report.py`. How it works is in [texture](world-streaming-textures.md).
 
-**Решения по ходу.**
-- Один запас степени делили два триггера: вид получал весь запас (очередь по одометру), и владелец тоже весь (запас хода). Вместе они могли оставить степень грубее настоящей, до двух уровней; очередь вида к тому же мерила от точки, а не от того места, где владелец сейчас. Теперь запас хода `R` задаёт только собственный пересчёт владельца, любой пересчёт меряет до сферы, раздутой на `R`, а вид получает весь запас раздутой сферы. Ошибка остаётся только в резкую сторону и не больше `R`; кэши запаса в `MdlVisual` и `MeshObjects::Mesh` сбрасывать не нужно. Только что размещённый владелец получает `R = 0`: иначе предмет, размещённый при загрузке далеко, держал бы запас в десятки метров и вблизи просил бы всю цепочку. `R` не больше 4 м и края куска.
-- Сначала запас хода ограничивался краем куска всегда. Для измеренных владельцев кольцо нужно только метрикам и порядку загрузок, поэтому первый вариант ограничение снимал; в итоговом оно осталось только ради переключения правила на ходу.
-- Синхронная загрузка после скачка не начинает новую текстуру, если бюджет кончился, пока она ждала предыдущую.
-- Части на костях (голова, оружие) считаются сферой вокруг позиции NPC со своим радиусом, как в брифе; расстояние от героя (ступни к ступням) эту ошибку в основном покрывает.
+**Decisions on the go.**
+- One degree reserve was divided by two triggers: the species received the (entire reserve queue on)the odometer, and the owner (also all range). Together they could leave a degree grosser than the present, up to two levels; the queue of the species also measured from the point, and not from the place where the owner is now. Now the range of `R` sets only its own recalculation of the owner, any recalculation measures to a sphere inflated by `R`, and the view gets the entire stock of the inflated sphere. The error is only in the sharp side and no more `R`; no need to reset the `MdlVisual` and `MeshObjects::Mesh` caches. The owner who has just been placed gets `R = 0`: otherwise, the item placed when loading far away would hold a stock of tens of meters and close would ask for the entire chain. `R` no more than 4 m and edge of the piece.
+- At first, the power reserve was always limited to the edge of the piece. For measured owners, the ring only needs metrics and order of downloads, so the first option was removed; in the final it remained only for the sake of changing the rule on the move.
+- Synchronous loading after a jump does not start a new texture if the budget runs out while it waited for the previous one.
+- Parts on the bones (head, weapon) are considered to be a sphere around the NPC position with its radius, as in the brief; the distance from the hero (foot to foot) is mostly covered by this error.
 
-**Замеры исполнителя** (Ryzen, RTX 3080, `quiet`; код до правки запаса хода из первого пункта решений, то есть с «запас вида и запас владельца — весь запас степени»; приёмку памяти, кадра и вида на стресс-наборах после правки делает Claude).
-- Облёт на базовом наборе, 800×600: p99 кадра на беге 12,18 и 11,96 мс на `main` против 11,95 (первый вариант) и 12,25 мс, на полёте 12,84 и 12,98 против 12,88 и 12,41 мс. Зона `texture_demand_elapsed_sum` в среднем: бег 0,034 против 0,045–0,047 мс, полёт 0,102–0,103 против 0,134–0,140 мс. Зоны анимации и тиков NPC — в пределах ±0,03 мс. Недобор на беге — 3,5 против 5,4–5,5 текстуро-секунды: текстуры NPC и предметов теперь повышаются по мере приближения. Скачков вида — 2, синхронная часть до 5,4–26,8 мс, до нулевого недобора — 1,2–1,4 с.
-- Зонд загрузки на `t4`, тёплые кэши, по два прогона: загрузка 4,66 и 4,54 с против 4,90 и 4,42 с на `main`. Текстуры к концу мира — 17,5 против 89,4 МиБ, первый кадр — 106 и 159 против 242 и 160 мс. После стартовых скриптов — 364,5 против 497,1 МиБ (ландшафт 172,6 / 183,4, статика 81,7 / 107,3, динамика 95,5 / 164,4, прочее 14,7 / 42,1), через 5 с после прогрева — 224,1 против 359,6 МиБ (динамика 56,6 против 146,3).
-- Облёт `t4` в 1728×1117, один прогон с дампом: живые текстуры в конце бега 260,8 МиБ (ландшафт 157,7, статика 24,4, динамика 65,3, прочее 13,5), полёта — 285,3; на `main` по брифу — 457 и 486 (динамика 205 и 217). Сверх нужного уровня держится 12,1 и 36,6 МиБ, всё — в пятисекундной задержке понижения. Недобор — 27,3 и 33,2 текстуро-секунды (шаг 1 — 16,5 и 12,5). Скачков 2, синхронная часть — 79 и 28 мс, догружено 150 и 125 текстур, до нулевого недобора — 2,5 и 1,6 с.
+**Performance measurements** (Ryzen, RTX 3080, `quiet`; code to adjust the power reserve from the first point of the decisions, that is, with the "reserve of the species and the owner's stock - the entire margin of the degree"; accepting memory, frame and view on stress sets after editing does Claude).
+- Flying on the base set, 800×600: p99 frame on the 12,18 run and 11,96 ms on `main` vs 11,95 (first variant) and 12,25 ms on flight 12,84 and 12,98 vs. 12,88 and 12,41 ms.  `texture_demand_elapsed_sum` zone average: 0,034 versus 0,045–0,047 ms, 0,102–0,103 versus 0,134–0,140 ms. Animation and tic areas of NPC – within ±0,03 ms. Failure on the run - 3,5 vs 5,4–5,5 texture-second: NPC textures and items now rise as they get closer. Races of the species - 2, synchronous part to 5,4–26,8 ms, to zero defect - 1,2–1,4 s
+- Probe loading on `t4`, warm caches, two runs: download 4,66 and 4,54 with against 4,90 and 4,42 with on `main`. Textures to the End of the World – 17,5 vs. 89,4 MIB first frame: 106 and 159 vs. 242 and 160 ms. After the start scripts – 364,5 vs. 497,1 MiB (landscape 172,6 / 183,4,  81,7 / 107,3 statics, 95,5 / 164,4, other 14,7 / 42,1), via 5 c after warming up 224,1 against 359,6 MMB (dynamics 56,6 against 146,3).
+-  `t4` overflight in 1728×1117, one run with dump: live textures at the end of the 260,8 MiB run (landscape 157,7,  24,4 statics, 65,3 dynamics, other 13,5), flight — 285,3; on `main` in brief 457 and 486 (dynamics 205 and 217). Above the desired level is kept 12,1 and 36,6 MB, all in a five-second delay of the decline. Nebor - 27,3 and 33,2 texture-seconds (step 1 — 16,5 and 12,5). Races 2, synchronous part - 79 and 28 ms supplemented with 150 and 125 textures, to zero shortage - 2,5 and 1,6 s
 
-### Мипы по размеру на экране, шаг 3: цель от видеопамяти и ступени сверх неё (2026-11-11)
+### Mips in size on the screen, step 3: target from video memory and steps above it (2026-11-11)
 
-**Что сделано.** Шаг 3 [исследования](../reports/engine/2026-11-10-texture-mips/README.md). Tempest сообщает бюджет видеопамяти процесса (`Device::memoryBudget`: `VK_EXT_memory_budget`, без него 80 % куч `DEVICE_LOCAL` и байты своего аллокатора; на Metal — `recommendedMaxWorkingSetSize` и `currentAllocatedSize`). Цель памяти текстур по умолчанию — правило от него: доля 1/4 (на общей памяти 1/8), но с запасом для остальной игры и не ниже 192 МиБ; число в `texture_target_mb` или `OPENGOTHIC_TEXTURE_TARGET_MB` её фиксирует, `OPENGOTHIC_TEXTURE_VRAM_MB` подменяет бюджет. LRU-бюджет невостребованных по умолчанию следует за целью. Сверх цели по порядку: невостребованные уходят, текстуры резче нужного уровня понижаются, затем ступень огрубляет нужный уровень измеренных владельцев; ступень выбирается по точной сумме `D(s)`, вглубь сразу, назад — после 5 с при `D(s−1) ≤ 0,9·цели`. Метрики — зонд, CSV и отчёт облёта, оверлей, дамп. Как работает — в [текстурах](world-streaming-textures.md).
+**Work completed.** Step 3 [research](../reports/engine/2026-11-10-texture-mips/README.md). Tempest reports the process video memory budget (`Device::memoryBudget`: `VK_EXT_memory_budget`, without it 80 % of `DEVICE_LOCAL` heaps and bytes of its allocator; on Metal — `recommendedMaxWorkingSetSize` and `currentAllocatedSize`). The default texture memory target is the rule from it: the share of 1/4 (on the total memory of 1/8), but with a margin for the rest of the game and not lower than 192 MiB;  `texture_target_mb` or `OPENGOTHIC_TEXTURE_TARGET_MB` is fixed, `OPENGOTHIC_TEXTURE_VRAM_MB` is replaced by budget. LRU-the default budget of unclaimed follows the goal. Over the target in order: unclaimed leave, textures are lowered sharply than the desired level, then the step coarses the desired level of measured owners; the step is selected by the exact sum of `D(s)`, in depth immediately, back - after 5 with `D(s−1) ≤ 0,9·цели`. Metrics - probe, CSV and flyby report, overlay, dump. How it works, in [texture](world-streaming-textures.md).
 
-**Решения по ходу.**
-- Ступень огрубляет уровень после ограничения `[0, самый грубый]`: `+1` действует и на текстуру, которой экрану мало даже верхнего уровня. Иначе ступени не уменьшали бы память ближних текстур, и малый бюджет не доходил бы до конца лестницы.
-- Не грубеют, кроме целых по правилу, владельцы, требующие всю цепочку (`WholeChain`: площадь есть, UV схлопнуты, сбой измерения).
-- Кольцо для ступени — ближайший владелец любого вида; владелец по правилу колец в кольцах 0–2 держит уровень 0 и так.
-- Назад лестница идёт сразу к самой мелкой ступени в пределах 0,9 цели, а не по одной: возврат с глубокой ступени не занимает по 5 с на ступень.
-- Встроенная видеокарта Vulkan: в бюджет идёт только куча, из которой аллокатор выделил последнюю текстуру (до первой — куча первого типа `DEVICE_LOCAL`), с пометкой «общая память». Сумма всех куч `DEVICE_LOCAL` у драйверов, которые так помечают и выделенную видеопамять APU, и системную память, могла бы считать одну память дважды. На наших машинах не проверено: Ryzen и `dev-ubuntu` — дискретные NVIDIA, Mac — Metal.
-- Проход по записям раз в секунду сначала стоил 0,23–0,34 мс на 910 текстурах `t4`; запись теперь хранит `0,5·log2(W·H)` и байты цепочки по уровням — 0,19 мс в среднем, 0,30 мс максимум.
-- Устройство опрашивается не чаще раза в секунду, в том числе при принудительной оценке (загрузка мира, новая настройка). Сообщение «budget exceeded with no unrequested resident payloads» пишется только при заданном `texture_budget_mb`: при бюджете, равном цели, о превышении говорят строка цели и ступень.
+**Decisions on the go.**
+- The step coarsens the level after the `[0, самый грубый]`: `+1` also affects the texture, which is not enough for the screen even the upper level. Otherwise, the steps would not reduce the memory of the near textures, and a small budget would not reach the end of the stairs.
+- Do not get rough, except in whole by rule, owners demanding the entire chain (`WholeChain`: area is, UV is collapsed, measurement failure).
+- The Ring for the Step is the nearest owner of any kind; the owner of the rings in the 0–2 rings keeps the 0 level and so on.
+- The ladder goes straight to the smallest step within the 0,9 goal, not one: the return from the deep step does not take on the 5 from the step to the step.
+- Built-in Vulkan graphics card: only a pile goes into the budget, from which the allocator has allocated the latest texture (up to the first - a pile of the first type `DEVICE_LOCAL`), marked with "general memory". The sum of all the `DEVICE_LOCAL` heaps of drivers that mark both APU dedicated video memory and system memory could count one memory twice. Our machines are not checked: Ryzen and `dev-ubuntu` are discrete NVIDIA, Mac — Metal.
+- Passing records once per second first cost 0,23–0,34 ms on 910 textures `t4`; the record now stores `0,5·log2(W·H)` and bytes of the chain by levels – 0,19 ms on average, 0,30 ms maximum.
+- The device is polled no more than once per second, including during forced evaluation (boot of the world, new settings). "budget exceeded with no unrequested resident payloads"is written only with a given `texture_budget_mb`: with a budget equal to the goal, the excess is indicated by the goal line and the stage.
 
-**Замеры исполнителя** (Ryzen, RTX 3080, `quiet`, по одному прогону на вариант `t4`; приёмка памяти, кадра и вида — Claude).
-- Облёт `t4` в 1728×1117, 90 кадров/с, настройки по умолчанию: строка `textures: device "NVIDIA GeForce RTX 3080" budget 9253 MiB, usage 573 MiB, own memory, measured; target 2313 MiB (rule)`. Ступень 0 на обоих проходах, `D(0)` — 260 и 255 МиБ. Ничего не понижается: живые текстуры в конце бега и полёта — 791 МиБ (уровень 0 — 756). Недобор — 13,1 текстуро-секунды на беге и 0 на полёте (на `main` по брифу — 27–30 и 34–41). Повышений на беге 564, на полёте 0; загрузок за сессию — 715 (шаг 2 — около 4000).
-- `OPENGOTHIC_TEXTURE_TARGET_MB=192`: живые текстуры в конце бега 192,0 МиБ, полёта — 196,2 (предел 201,6). Ступень в конце обоих проходов — 3, самая глубокая — 4; на беге 40 с на ступени 3 и 87 с на ступени 4, на полёте 6 и 26 с. `D(0)` 260 и 257 МиБ, `D(3)` 144 и 147 МиБ. Недобор — 18,1 и 15,5 текстуро-секунды; загрузок за сессию 1858; невостребованных вытеснено к концу бега 25, к концу полёта 35.
-- `OPENGOTHIC_TEXTURE_VRAM_MB=2048`: цель 512 МиБ по правилу (доля 1/4; бюджет − прочее − запас — 982 МиБ при загрузке), ступень 0, живые текстуры в конце бега 510,2 МиБ, полёта 510,9. Недобор — 17,2 и 10,9 текстуро-секунды, загрузок 1932.
-- Проход `D(s)` раз в секунду на 910 записях `t4`: 0,19 мс в среднем, 0,30 мс максимум (с кэшем байтов цепочки).
-- Кадр на базовом наборе, 800×600, по два прогона, ветка против `main`: p99 бега 12,16 и 12,30 против 12,38 и 11,74 мс, полёта 12,60 и 12,98 против 12,95 и 12,45 мс. Зона `texture_update` в среднем: бег 0,0040 и 0,0038 против 0,0021 и 0,0020 мс, полёт 0,0031 и 0,0030 против 0,0012 и 0,0012 мс. Живые текстуры 69,4 МиБ, недобор на беге 5,5–5,7 против 5,5–5,7.
-- Mac, M1 Pro, Metal, исходная база, `BENCH_HOST=local`: `textures: device "Apple M1 Pro" budget 25559 MiB, usage 116 MiB, shared memory, measured; target 3194 MiB (rule)`, ступень 0, живые текстуры 74,8 МиБ, недобор на беге 5,3, на полёте 0; проход `D(s)` 0,10 мс в среднем.
+**Performance measurements** (Ryzen, RTX 3080, `quiet`, one-on-one run-ahead `t4`; memory-taking, frame-taking and viewing — Claude).
+- Flight `t4` in 1728×1117, 90 frames / s, default settings: line `textures: device "NVIDIA GeForce RTX 3080" budget 9253 MiB, usage 573 MiB, own memory, measured; target 2313 MiB (rule)`.  0 on both passes, `D(0)` — 260 and 255 MiB. Nothing goes down: live textures at the end of running and flying - 791 MiB (level 0 — 756). Nebor - 13,1 texture-seconds on the run and 0 on the (fly `main` in brief 27–30 and 34–41). Elevations on the 564 run, on the flight 0; session downloads – 715 (2 step 4000).
+- `OPENGOTHIC_TEXTURE_TARGET_MB=192`: live textures at the end of the 192,0 MIB run, flight - 196,2 (limit 201,6). The step at the end of both passes is 3, the deepest — 4; on the run 40 with at the stage 3 and 87 with at the stage 4, on flight 6 and 26 s. `D(0)` 260  257 MiB, `D(3)` 144 and 147 MiB. Nedobor – 18,1 and 15,5 texture-seconds; session-loading 1858; unclaimed pushed out by the end of the 25 run, by the end of the flight 35.
+- `OPENGOTHIC_TEXTURE_VRAM_MB=2048`:  512 MIB target by rule (share 1/4; budget - other - reserve - 982 MiB at loading), stage 0, live textures at the end of the 510,2 MiB run, flight 510,9. Sub-borough – 17,2 and 10,9 texture-seconds, downloads 1932.
+- Pass `D(s)` once per second on 910 `t4`: 0,19 ms average, 0,30 ms maximum (with chain byte cache).
+- The frame on the base set, 800×600, two runs, wicket against `main`: p99 running 12,16 and 12,30 vs 12,38 and 11,74 ms  12,60 and 12,98 vs. 12,95 and 12,45 ms.  `texture_update` zone average: 0,0040 and 0,0038 versus 0,0021 and 0,0020 ms  0,0031 and 0,0030 flight vs 0,0012 and 0,0012 ms. Live textures 69,4 MiB, undertake on 5,5–5,7 run vs 5,5–5,7.
+- Mac, M1 Pro, Metal, source base, `BENCH_HOST=local`: `textures: device "Apple M1 Pro" budget 25559 MiB, usage 116 MiB, shared memory, measured; target 3194 MiB (rule)`, 0 stage, live textures of 74,8 MiB, shortfall on 5,3 run, on flight 0;  `D(s)` 0,10 ms pass average.
 
-**Второй круг (2026-11-12): класс расстояния вместо кольца и занятые свободные байты.**
-- Ступени 2 и глубже огрубляли текстуру по кольцу куска, которое измеренный владелец регистрировал вместе со степенью: смена клетки фокуса его не трогала (иначе на `t4` один переход клетки перерегистрировал бы 2200–2900 владельцев). Теперь измеренный владелец регистрирует класс расстояния (0 — ближе 64 м, 1 — ближе 128 м, 2 — дальше; удаляясь, держит ближний класс на 1/8 границы дольше) по тому же расстоянию, что и степень, в очереди стоит до меньшего из двух запасов, а смена класса перерегистрирует его так же, как смена степени. На `t4` с целью 192 МиБ: 531 перерегистрация в секунду из-за класса в среднем, 5785 в самую плотную секунду; вычислений владельцев 10 291 в секунду против 6941. Зона `texture_demand_elapsed_sum`: бег 0,083 против 0,063 мс, полёт 0,234 против 0,193 мс в среднем; живые текстуры в конце бега 191,9, полёта 205,3 МиБ (последние 10 с полёта на обоих вариантах колеблются от 191 до 222–242 МиБ: повышения опережают пятисекундное понижение; выше 201,6 МиБ — 8 % кадров полёта против 5 %), ступень 3, самая глубокая 4, недобор 18,6 и 17,3 текстуро-секунды.
-- Петля цели. При цели от остатка (`budget − other − запас` меньше доли) понижение уменьшало живые байты сразу, а usage — только когда освобождалась целая страница аллокатора; байты пониженной текстуры переходили в «прочее» и опускали цель на столько же. Воспроизведено на `t4` с `OPENGOTHIC_TEXTURE_VRAM_MB=1800` (прочее при загрузке 555 МиБ, через несколько секунд 853): usage стоял на 1332 МиБ, живые байты шли от 479 до 197 МиБ, прочее росло до 1135 МиБ, а цель шла 450 → 317 → 283 → 249 → 199 МиБ и к полу 192, ступень — до 4. Теперь Tempest сообщает `unused` — свободное место в страницах аллокатора Vulkan и сохранённую освобождённую страницу (на `t4` 300–620 МиБ из 1332–1460), и прочее = usage − unused − живые. Тот же прогон: прочее держится на 545 МиБ, цель 450 МиБ (по доле) весь проход, ступень 0. При 1350 МиБ цель ограничена остатком: 295,7 МиБ с 10-й секунды до конца без изменений, хотя понижение идёт и usage вырос на полёте до 1460 МиБ. На Metal `currentAllocatedSize` идёт вместе с текстурами (Mac, цель 40 МиБ: прочее 216–217 МиБ весь облёт); остаток там не ограничивает цель выше пола (доля 1/8, прочее около 216 МиБ: остаток меньше доли только ниже 832 МиБ бюджета, где он около 104 МиБ).
-- Кадр на базовом наборе, 800×600, ветка с классом против `main` в одной серии: p99 бега 12,08 и 11,53 против 11,49 и 11,53 мс, полёта 12,65 и 12,40 против 12,32 и 12,15 мс (в среднем +0,29 мс на обоих проходах). `texture_update` 0,0038 / 0,0037 против 0,0021 мс на беге, 0,0029 / 0,0028 против 0,0012 мс на полёте. Зона `texture_demand_elapsed_sum` в среднем: бег 0,077 против 0,048 мс, полёт 0,221 против 0,139 мс; её p99 по кадрам: бег 0,13–0,14 против 0,088 мс, полёт 0,27 против 0,243 мс. На полёте очередь вида доходит до своего бюджета 0,25 мс в 1061–1074 кадрах из ~3300 против 29: лишние вычисления упираются в бюджет и переходят на следующие кадры.
+**Second circle (2026-11-12): distance class instead of ring and occupied free bytes.**
+- The 2 steps and deeper coarse the texture along the ring of the piece that the measured owner recorded along with the degree: the change in focus cell did not touch it (otherwise, on `t4`, one cell transition would re-register the 2200–2900 owners). Now the measured owner registers the distance class (0 - closer to 64 m, 1 - closer to 128 m, 2 - further; when withdrawing, keeping the near class at the 1/8 border longer) at the same distance as the degree, the queue is up to the lesser of the two stocks, and a change of class will re-register it in the same way as a change of degree. On `t4` with 192 MIB target: 531 re-registration per second due to class average, 5785 at densest second; calculation 10 291 second-on 6941.  `texture_demand_elapsed_sum` zone: 0,083 vs. 0,063 ms, 0,234 vs. 0,193 ms average; live textures at the end of 191,9 run, flight 205,3 MiB (the last 10 from flight on both variants range from 191 to 222–242 MiB: increases are ahead of the five-second decline; above 201,6 MiB - 8 % of flight frames vs 5)%, stage 3, deepest 4, 18,6 and 17,3 shortfalls.
+- Target loop. With the goal from the remainder (`budget − other − запас` less than a fraction), the decrease reduced live bytes immediately, and usage - only when the entire page of the allocator was released; bytes of reduced texture moved to "other" and lowered the target by the same amount. Reproduced on `t4` with `OPENGOTHIC_TEXTURE_VRAM_MB=1800` (other when downloading 555 MB  853): usage stood at 1332 MiB live bytes went from 479 to 197 MB, the rest grew to 1135 MB the target was 450 → 317 → 283 → 249 → 199 MiB and to the floor 192, step 4. Now Tempest reports `unused` - free space in the pages of the Vulkan allocator and saved freed page (on `t4` 300–620 MB from 1332–1460),  = usage − unused - live. Same run: the rest is held on 545 MB, the goal 450 MB (by share) the entire pass, step 0. At 1350 MB, the target is limited to the remainder: 295,7 MB from 10 second to end unchanged, although the decline is underway and usage has grown on flight to 1460 MiB. On Metal `currentAllocatedSize` goes along with textures (Mac, the goal of 40 MIB: other 216–217 MIB all flyby); the remainder there does not limit the target above the floor (share 1/8, other around 216 MIB: the remainder is less than the share only below the 832 MIB budget, where it is around 104 MiB).
+- The frame on the base set, 800×600, branch with a class against `main` in one series p99 running 12,08 and 11,53 vs 11,49 and 11,53 ms  12,65 and 12,40 vs. 12,32 and 12,15 ms ( +0,29 ms on average on both passes). `texture_update` 0,0038 / 0,0037  0,0021 ms on the run, 0,0029 / 0,0028 vs 0,0012 ms on the flight.  `texture_demand_elapsed_sum` zone average: 0,077 versus 0,048 ms, 0,221 versus 0,139 ms;  p99: 0,13–0,14 vs. 0,088 ms, 0,27 vs. 0,243 ms. On the flight, the queue of the view reaches its 0,25 ms budget in 1061–1074 frames from ~3300 vs. 29: extra calculations rest on the budget and move to the next frames.
 
-**Третий круг (2026-11-12): запас класса только на ступени 2 и глубже.** Во втором круге очередь вида на полёте базового набора доходила до бюджета 0,25 мс в трети кадров, хотя класс нужен только ступеням 2 и глубже, а на 10 ГБ `t4` стоит на ступени 0. Теперь на ступенях 0–1 владелец ждёт только запаса степени, как на `main`; класс по-прежнему вычисляется и регистрируется при каждом пересчёте. Переходя на ступень 2, лестница включает запас класса и пересчитывает каждого измеренного владельца один раз курсором после наступивших, в бюджете очереди; на ступенях 0–1 запас класса снова выключен.
-- Базовый набор, 800×600, ветка против `main` в одной серии: p99 бега 11,53 и 11,51 против 11,49 и 11,37 мс, полёта 11,89 и 12,26 против 12,22 и 12,18 мс. Зона `texture_demand_elapsed_sum` в среднем: бег 0,053 против 0,048 мс, полёт 0,150 против 0,140 мс; её p99 по кадрам: 0,095 против 0,087 и 0,257 против 0,248 мс. Кадров полёта, где зона больше 0,25 мс: 40 и 48 против 32 и 29 (во втором круге — около 1070). `texture_update` 0,0039 / 0,0038 против 0,0021 мс на беге, 0,0029 против 0,0012 мс на полёте.
-- `t4` с целью 192 МиБ: лестница там стоит на ступенях 3–4 весь маршрут, поэтому запас класса включён, и цена та же, что во втором круге: 531 перерегистрация из-за класса в секунду (5784 в самую плотную), 10 588 пересчётов в секунду, зона в среднем 0,082 мс на беге и 0,230 мс на полёте, кадров полёта со своей зоной больше 0,25 мс — 1520 из 3371 (правило колец — 451). Курсор при переходе на ступень 2 пересчитал 43 512 владельцев, до 38 278 за секунду, в бюджете очереди. Живые текстуры в конце бега 190,6, полёта 208,9 МиБ; ступень 3, самая глубокая 4; недобор 19,0 и 17,8 текстуро-секунды.
-- Почему полёт `t4` кончается выше 201,6 МиБ: в дампе конца полёта — `D(3)` 161,2 МиБ, ещё 46,9 МиБ (45 текстур) ждут пятисекундной задержки понижения и 1,0 МиБ стоят в очереди понижения. С кольцом было `D(3)` 146,8 МиБ и 43,6 МиБ в задержке (конец полёта 196,2). Задержка держит столько же; `D(3)` выше на 14,5 МиБ, потому что класс 0 — это все владельцы ближе 64 м, в том числе в соседнем куске, а кольцо 0 было только клеткой героя или камеры: в конце полёта у класса 0 117 текстур и 91,7 МиБ нужных байт против 110 текстур и 65,4 МиБ у кольца 0.
+**Third round (2026-11-12): class margin only at 2 and deeper.** In the second round, the view queue on the flight of the base set reached the budget of 0,25 ms in a third of frames, although the class is needed only by the 2 steps and deeper, and on 10 GB `t4` stands at the stage 0. Now on the steps of 0–1, the owner expects only a margin of degree, as on the `main`; the class is still calculated and recorded at each count. Going to the 2 step, the ladder includes a class reserve and counts each measured owner once with a cursor after the onset, in the queue budget; on the 0–1 steps, the class reserve is switched off again.
+- Basic set, 800×600, branch vs. `main` in one series p99 running 11,53 and 11,51 vs 11,49 and 11,37 ms  11,89 and 12,26 vs. 12,22 and 12,18 ms.  `texture_demand_elapsed_sum` zone average: 0,053 versus 0,048 ms, 0,150 versus 0,140 ms;  p99: 0,095 vs. 0,087 and 0,257 vs. 0,248 ms. Flight footage, where the zone is larger than 0,25 ms: 40 and 48 vs. 32 and 29 (in the second round - about the 1070). `texture_update` 0,0039 / 0,0038  0,0021 ms on the run, 0,0029 vs 0,0012 ms on the flight.
+- `t4` with the goal of 192 MIB: the ladder there stands on the steps of 3–4 the whole route, so the class stock is included, and the price is the same as in the second round: 531 re-registration due to class per second (5784 in the densest) 10 588 per second, the zone average 0,082 ms on the run and 0,230 ms on the flight flight frames with their zone greater than 0,25 ms – 1520 from 3371 (Rule of Rings — 451). The cursor, when moving to the 2 stage, counted the 43 512 owners, to 38 278 per second, in the queue budget. Live textures at the end of 190,6 run, 208,9 MiB;  3, the deepest step 4;  19,0 and 17,8 shortfalls in texture-second.
+- Why `t4` flight ends above 201,6 MiB: in the end-of-flight dump is `D(3)` 161,2 MiB  46,9 MB (45 textures) waiting for a five-second delay in the downgrade and 1,0 MB are in the downgrade queue. With the ring was `D(3)` 146,8 MiB and 43,6 MiB delayed (end of flight 196,2). The delay holds as much; `D(3)` higher 14,5 MIB, because class 0 - All the owners are closer 64 b In the next section, and the ring 0 it was just a cell of a hero or a camera at the end of the flight, 0 117 textures and 91,7 MMB of the necessary bytes against 110 textures and 65,4 MB at the ring 0.
 
-### Мипы по размеру на экране, шаг 4: куда уходит недобор, загрузки и упреждение (2026-11-12)
+### Mips in size on the screen, step 4: where does the shortage, downloads and pre-emption (2026-11-12)
 
-**Что сделано.** Шаг 4 [исследования](../reports/engine/2026-11-10-texture-mips/README.md): недобор разобран по состояниям текстуры, по разбору сделаны прямая публикация, четыре загрузки в полёте под потолком байт и упреждение по скорости вида. Как работает — в [текстурах](world-streaming-textures.md).
+**Work completed.**  4 [research](../reports/engine/2026-11-10-texture-mips/README.md) step: the gap is disassembled by texture states, direct publication is made in parsing, four loads in flight under the ceiling bytes and pre-emption by speed of the view. How it works, in [texture](world-streaming-textures.md).
 
-**Разбор недобора (часть A, до правок B и C).** Ryzen, RTX 3080, облёт, бег; текстуро-секунды по состояниям «ждёт слота / читается / загружается / ждёт публикации / грузит устаревший уровень»:
+**Discussion of the defect (part A, before edits B and C).** Ryzen, RTX 3080, fly-over, run; texture-seconds by states "waiting for slot / read / download / waits for publication / loads outdated level":
 
-| Набор | Недобор | Разбор | Видимый (запас 0) | Задержка p50 / p90 / max, мс | Всплески p50 / p90 / max |
+| Set | bacon | Discussion | Visible (substance 0) |  p50 / p90 / max delay, ms | Splashes p50 / p90 / max |
 |---|---:|---|---:|---:|---:|
-| `t4`, цель по умолчанию, 1728×1117 | 11,8 | 1,24 / 5,20 / 0,00 / 5,38 / 0 | 0 | 19 / 29 / 99 | 4 / 15 / 27 |
-| `t4`, цель 192 МиБ (ступени 3–4) | 19,0 бег, 17,4 полёт | 6,59 / 6,17 / 0 / 6,29 / 0 и 6,14 / 5,46 / 0 / 5,85 / 0 | 19,0 и 17,4 | 19 / 29 / 362 | 6 / 13 / 37 и 15 / 36 / 40 |
+| `t4`, default, 1728×1117 | 11,8 | 1,24 / 5,20 / 0,00 / 5,38 / 0 | 0 | 19 / 29 / 99 | 4 / 15 / 27 |
+| `t4`, target 192 MIB (steps 3–4) | 19,0 run, 17,4 flight | 6,59 / 6,17 / 0 / 6,29 / 0 and 6,14 / 5,46 / 0 / 5,85 / 0 | 19,0 and 17,4 | 19 / 29 / 362 | 6 / 13 / 37 and 15 / 36 / 40 |
 | `base`, 800×600 | 5,4 | 0,53 / 2,40 / 0,00 / 2,46 / 0 | 0 | 21 / 25 / 90 | 3 / 9 / 12 |
 
-- Учёт в части A видел фазу рабочего потока только раз в кадр и относил весь промежуток между кадрами к прежней фазе: «чтение» в таблице включает ожидание, пока главный поток заметит готовую загрузку. После ревью рабочий поток пишет время начала upload и конца загрузки; тот же `t4` (только B, без упреждения) даёт 5,76 = 0,21 / 1,43 / 0,08 / 4,05 / 0: своё чтение и upload — около 1,5 текстуро-секунды на 564 загрузки. Значит, в части A из 5,20 «чтения» около 3,7 — ожидание публикации, и разбор `t4` с поправкой — примерно 1,24 / 1,4 / 0,1 / 9,1 / 0.
-- Работа рабочего потока мала: чтение p50 0,06 мс, p90 0,3 мс, upload p50 0,12 мс (профиль текстур облёта `t4`). Задержка — два кадра опроса: главный поток видит готовую загрузку только в следующем `updateTextures`, а публикация через очередь `ChunkResidency::enqueue` шла ещё кадром позже. Загрузка держит слот до публикации, поэтому два слота давали не больше одной загрузки за кадр; ожидание слота на `t4` — 10 % недобора, на цели 192 МиБ — треть (в очереди до 34 текстур).
-- При цели по умолчанию весь недобор прячется в запасе в один уровень: видимый — ноль. На ступенях 1 и глубже запаса нет, и недобор весь видимый.
-- Очередь владельцев по одометру не причина: кадров, где наступившие владельцы не уложились в 0,25 мс, — единицы, отставание — до 0,7 м одометра (не считая телепортов `goto`).
+- The accounting in part A saw the phase of the working flow only once per frame and attributed the entire interval between frames to the previous phase: "reading" in the table includes waiting until the main stream notices the finished load. After the review, the workflow writes the start time of upload and the end of the load; the same `t4` (B, without preemption) gives 5,76 = 0,21 / 1,43 / 0,08 / 4,05 / 0:  upload and 1,5 texture second on 564 load. So in part A of 5,20, the "reading" around 3,7 is waiting for publication, and the `t4` parsing with correction is about 1,24 / 1,4 / 0,1 / 9,1 / 0.
+- The working flow is small: reading p50 0,06 ms p90 0,3 ms, upload p50 0,12 ms (flight texture profile `t4`). Delay – two frames of the survey: the main stream sees the finished download only in the next `updateTextures`, and the publication through the `ChunkResidency::enqueue` queue was still a frame later. The download keeps the slot before publication, so the two slots gave no more than one download per frame; waiting for the slot on `t4` — 10 % of the shortage, on the goals of 192 MIB - a third (in line to 34 textures).
+- With the default goal, all the shortcomings are hidden in a stock in one level: visible - zero. On the steps of 1 and deeper stock is not, and the shortage is all visible.
+- The queue of owners on the odometer is not the reason: frames where the advancing owners did not meet the 0,25 ms, units, lag up to 0,7 m of the odometer (not counting teleports `goto`).
 
-**Решения по ходу.**
-- Публикация в том же `updateTextures`, где загрузка замечена готовой, в бюджете 0,1 мс (одна всегда). Своя стоимость публикации — 4,6–5,8 мкс в среднем, до 0,3 мс у самой долгой за сессию.
-- Слоты: 2, 4 и 6 на `t4` и `base` с прямой публикацией — недобор 6,04 / 5,70 / 5,70 и 2,62 / 2,45 / 2,45, p90 задержки 17 / 11 / 11 и 11 / 10 / 10 мс. Четыре — колено; потолок 64 МиБ на маршрутах не достигается (пик 5,3 МиБ на `t4`, 18,7 МиБ на цели 192), он — против всплеска текстур 4K (цепочка 4096² DXT5 — 21 МиБ).
-- Поток на загрузку (`std::async`) оставлен: около 600 загрузок за проход, создание потока — десятки микросекунд.
-- Упреждение: недобор считается против уровня нынешнего расстояния, иначе он не мог бы стать нулём (каждая загрузка занимает около кадра от роста своего спроса). Задержка для горизонта — от постановки в очередь загрузок до публикации, и p90 берётся по окну последних 32 загрузок: по всей сессии очередь загрузки мира держала горизонт на потолке 0,5 с.
-- Множитель горизонта 2: загрузка должна начаться раньше нужды на свою задержку (около кадра), а владелец видит границу полосы до кадра позже. С `T` около 21 мс на беге остаётся 0,01–0,03 текстуро-секунды: два кадра по одной текстуре за проход.
-- Гистограммы распределений сначала лежали в `TextureStats`, а облёт хранит их в каждой строке кадра: 2,3 КБ на кадр, 50 МБ за проход и пики кадра до 41 мс при перекладке вектора. Теперь в `TextureStats` только числа, распределения — `Resources::textureFlowDistributions` в начале и конце прохода.
+**Decisions on the go.**
+- Publication in the same `updateTextures` where the download is seen ready, in the 0,1 ms budget (one is always available). Its publication cost is 4,6–5,8 μs on average, up to 0,3 ms at the longest per session.
+- Slots: 2, 4 and 6 on `t4` and `base` with direct publication - defects in 6,04 / 5,70 / 5,70 and 2,62 / 2,45 / 2,45, p90 delay 17 / 11 / 11 and 11 / 10 / 10 ms. Four - knee; the ceiling of 64 MB on routes is not reached (peak 5,3 MB on `t4`, 18,7 MB for 192), he's against the surge in textures 4K (chain 4096² DXT5 — 21 MiB).
+- Download stream (`std::async`) left: about 600 downloads per pass, stream creation - tens of microseconds.
+- Precaution: The shortfall is considered against the current distance level, otherwise it could not become (zero each download takes about a frame from the growth of its demand). The delay for the horizon is from queuing downloads to publishing, and p90 is taken through the window of the latest 32 downloads: throughout the session, the loading queue of the world kept the horizon on the ceiling of 0,5 s the queuing of the world.
+-  2 horizon multiplier: loading should start before the need for its delay (about the frame), and the owner sees the band boundary before the frame later. With `T` around 21 ms on the run, 0,01–0,03 texture-seconds remain: two frames one texture per pass.
+- Histograms of distributions first lay in `TextureStats`, and flyby stores them in each line of the frame: 2,3 KB per frame, 50 MB per pass and frame peaks up to 41 ms when transposing the vector. Now `TextureStats` only numbers, distributions – `Resources::textureFlowDistributions` at the beginning and end of the pass.
 
-**Замеры исполнителя** (Ryzen, RTX 3080, `quiet`; `main` — `594424a28` в той же сессии; по два прогона).
-- `t4`, по умолчанию, 1728×1117, 90 кадров/с: недобор бег 0,032 и 0,013 (`main` 12,39 и 11,99), полёт 0 и 0 (`main` 0); видимый 0. Без упреждения (`OPENGOTHIC_TEXTURE_LOOKAHEAD=0`, только B) — 5,76 и 5,50. Загрузок на беге 564 (как на `main`), задержка p50 / p90 / max 9,5 / 11,3–12,3 / 20,7 мс, горизонт 21–35 мс. Живые текстуры в конце прохода 791,3 МиБ (полёт до 793,3) против 791,3–791,4, `D(0)` 257,6–258,0 против 250,5–260,2.
-- `t4`, цель 192 МиБ: бег 2,27 и 2,40 (`main` 18,72 и 19,53), полёт 5,39 и 4,74 (`main` 18,07 и 18,99); без упреждения 7,87 / 8,10 и 7,18 / 6,96. Живые текстуры в конце бега 190,6–191,8 МиБ (`main` 190,6), полёта 207,3 (`main` 207,4 и 217,1: выше цели текстуры, ждущие пятисекундной задержки, как на `main`). Остаток — всплески по 32–34 текстуры в момент, когда лестница возвращается со ступени 4 на 3 (все нужные уровни разом резче) — это ступени шага 3, а не движение.
-- Кадр на `base`, 800×600, ветка против `main` через один: p99 бега 11,70 и 11,65 против 11,67 и 11,74 мс, полёта 12,90 и 12,04 против 12,74 и 12,00 мс. `texture_update` в среднем 0,0038–0,0039 против 0,0036–0,0037 мс на беге, 0,0029 против 0,0028 на полёте; зона спроса 0,0645 против 0,052 мс на беге, 0,186–0,190 против 0,149–0,151 на полёте (без упреждения — +0,003 и +0,006 мс). Недобор `base` на беге 0,011 и 0,039 против 5,31 и 5,40; живые текстуры 69,4 МиБ, `D(0)` 34,1 у обоих. Первая пара серии (до выноса гистограмм из строк кадра) давала p99 бега на 0,10 и 0,43 мс выше `main`.
-- Скачок вида (`goto` облёта): время до нулевого недобора на `t4` 0,70–0,79 с против 2,10–2,16 с на `main`; синхронная догрузка — 54–91 мс против 34–36 мс на тех же 139 текстурах (253 с недобором), в бюджете 300 мс. По профилю текстур это не борьба с загрузками в полёте: перед кадром скачка на обеих версиях по две асинхронные загрузки, закончившиеся за 90–150 мс, а загрузки самого кадра начинаются после синхронной части. Разница — внутри тех же синхронных загрузок; причина коротким разбором не найдена.
-- Mac, M1 Pro, Metal, исходная база, `BENCH_HOST=local`, один облёт: недобор бег 0,17 (шаг 3 — 5,3), полёт 0, видимый 0; разбор 0 / 0,02 / 0,15 / 0 / 0 — на Metal заметно ожидание `uploadReady` (fence очереди blit); 212 загрузок, четыре в полёте одновременно, задержка p50 / p90 / max 10 / 16 / 181 мс, горизонт 29 мс. Загрузки из нескольких потоков на Metal работают.
-- `gothic-material-texture-test` — 724 утверждения; `check_walk` на Ryzen — 3 проверки, 0 провалов.
-- Ревью (2026-11-12): разбор недобора получил времена переходов рабочего потока (выше); видимый недобор считается от нынешнего спроса без запаса, а не от спроса с упреждением; байты в полёте у текстуры без читаемого хвоста — байты её прежнего payload (устройство строит цепочку PNG или одноуровневого DDS само); переменные `OPENGOTHIC_TEXTURE_LOADS` и `OPENGOTHIC_TEXTURE_LOAD_MB`, которыми выбирались 2 / 4 / 6 слотов, убраны — число и потолок теперь константы. Тест дополнен порядком при занятых слотах, бюджетом публикаций, горизонтом из 32 измеренных загрузок, сглаживанием скорости и порогом скачка 50 м: 870 утверждений.
-- Второй круг ревью: текстура, чей спрос перерегистрирован, пока она грузится, сначала получает переходы рабочего потока по его временам, и ожидание кадра не уходит в «чтение»; тест порядка загрузок различает ближних и дальних кандидатов по размеру и падает при перевёрнутом приоритете кольца; добавлены проверки бюджета публикации с дорогой публикацией, упреждения у владельца-сферы и роста видимого недобора; в строке оверлея — максимум задержки. Тест — 878 утверждений.
-- **2026-11-12.** Пункт 8 (HLOD) перешёл в шаг Д6 [плана ландшафта](landscape-plan.md). [Исследование детализации мира](../reports/engine/2026-11-12-world-detail/README.md) показало, что дальнее кольцо дешевле получить грубыми уровнями одной иерархии кластеров, чем отдельным конвейером плиток; пользователь выбрал «меш и местный SDF».
-- **2026-11-13.** Ландшафт подгружается по кускам и с `-rt 1` ([шаг 1в пересмотра трассировки](../reports/render-features/2026-11-08-rt-revisit/step-1c.md#шаг-1в-сделано)): кусок входит в сцену лучей двумя своими BLAS при публикации и уходит при выгрузке. Со сценой лучей у страницы есть третий буфер — 32-битные индексы (+30 % к страницам). Публикация с BLAS — p99 ≈1,0 мс, максимум 1,23 мс (без лучей 0,75 / 0,97). Без лучей кадры и страницы побайтно прежние.
+**Performance measurements** (Ryzen, RTX 3080, `quiet`; `main` — `594424a28` at the same session; two-run).
+- `t4`, by default 1728×1117, 90 frames/s  0,032 and 0,013 (`main` 12,39 and 11,99), flight 0 and 0 (`main` 0); visible 0. Without preemption (`OPENGOTHIC_TEXTURE_LOOKAHEAD=0`only B) — 5,76 and 5,50. Downloads on 564 (as on `main`),  p50 / p90 / max 9,5 / 11,3–12,3 / 20,7 ms horizon 21–35 ms. Live textures at the end of the 791,3 MiB pass (flight to 793,3) vs. 791,3–791,4, `D(0)` 257,6–258,0 vs 250,5–260,2.
+- `t4`,  192 MIB target  2,27 and 2,40 (`main` 18,72 and 19,53),  5,39 and 4,74 (`main` 18,07 flight 18,99); without preemptive 7,87 / 8,10 and 7,18 / 6,96. Live textures at the end of the 190,6–191,8 MIB run (`main` 190,6),  207,3 (`main` 207,4 and 217,1: above the texture target, waiting for a five-second delay, as on `main`). The residue – bursts of 32–34 texture as the ladder returns from 4 to 3 (all the required levels are sharper at once) – is the stepping stone of 3, not the movement of the ladder.
+- Frame on `base`, 800×600, branch vs. `main` through one p99 running 11,70 and 11,65 vs 11,67 and 11,74 ms  12,90 and 12,04 vs. 12,74 and 12,00 ms. `texture_update`  0,0038–0,0039 versus 0,0036–0,0037 ms on the run, 0,0029 versus 0,0028 on the flight;  0,0645 demand zone vs 0,052 ms on the run 0,186–0,190 vs. 0,149–0,151 on-flight (without preemption – +0,003 and +0,006 ms).  `base` defect on 0,011 and 0,039 versus 5,31 and 5,40; live textures 69,4 MB, `D(0)` 34,1 in both. The first pair of the series (before the histograms were taken out of the frame lines) gave p99 runs on 0,10 and 0,43 ms higher `main`.
+- Species leap (`goto` overflight): time to zero shortfall on `t4` 0,70–0,79 vs. 2,10–2,16 with on `main`; synchronous loading – 54–91 ms vs 34–36 ms on the same 139 textures (253 with a shortage), in the budget 300 ms. According to the texture profile, this is not a fight against loads in flight: before the frame jump on both versions of two asynchronous downloads, which ended in 90–150 ms, and the loading of the frame itself begins after the synchronous part. The difference is within the same synchronous downloads; the reason for the short analysis is not found.
+- Mac, M1 Pro, Metal, base, `BENCH_HOST=local`, one flyby: short run 0,17 (3 — 5,3), flight 0, visible 0;  0 / 0,02 / 0,15 / 0 / 0 —  Metal is marked by waiting for `uploadReady` (fence queue blit); 212 four in flight at the same time  p50 / p90 / max 10 / 16 / 181 ms horizon 29 ms. Multiple stream downloads on Metal work.
+- `gothic-material-texture-test` — 724 confirmation; `check_walk`  Ryzen — 3 checks, 0 failures.
+- Review (2026-11-12): the analysis of the gap received the times of transitions of the working flow (above); visible shortage is considered from the current demand without a stock, and not from the demand with pre-emptive; bytes in flight at texture without readable tail - bytes of its former payload (the device builds a chain of PNG or a single-level DDS itself);  `OPENGOTHIC_TEXTURE_LOADS` and `OPENGOTHIC_TEXTURE_LOAD_MB` variables, which selected 2 / 4 / 6 slots, are removed - the number and ceiling are now constants. The test is supplemented by the order at occupied slots, the publication budget, the horizon of 32 measured downloads, the smoothing speed and the jump threshold of 50 m: 870 statements.
+- Second round of review: texture, whose demand is re-registered while it is loaded, first receives transitions of the workflow at its times, and waiting for the frame does not go into "reading"; the download order test distinguishes between near and far candidates by size and falls when the ring is inverted; added budget checks with expensive publication, pre-emption from the owner-sphere and the growth of visible shortage; in the overlay line - maximum delay. Test - 878 statements.
+- **2026-11-12.**  8 (HLOD) is now in step D6 [landscape-plan](landscape-plan.md). [Exploring the Detailing of the World](../reports/engine/2026-11-12-world-detail/README.md) it showed that the far ring is cheaper to get the rough levels of one hierarchy of clusters than a separate pipeline of tiles; users have selected "mix and local SDF".
+- **2026-11-13.** The landscape is loaded in pieces and with `-rt 1` ([ 1 step in revising the tracing](../reports/render-features/2026-11-08-rt-revisit/step-1c.md#step-1c-done)): the piece enters the scene of the rays with two of its BLAS at publication and leaves when unloaded. With a ray scene, the page has a third buffer – 32-bit indexes (+30 % to pages). Publication with BLAS — p99 ≈1,0 ms, maximum 1,23 ms (without rays 0,75 / 0,97). Without rays, frames and pages bypassed the former.
 
-### Синхронная догрузка скачка, #1250: контроль и фазы (2026-11-15)
+### Synchronous load jump #1250: control and phases (2026-11-15)
 
-**Вывод для [#1250](https://github.com/kaifaty/GothicAI/issues/1250): регрессия шага 4 не подтверждается по согласованному критерию.** Медианы синхронной догрузки до шага 4 / на `main` — 82,0 / 87,1 мс; разница 5,1 мс меньше размаха прогонов `main` 7,9 мс (`max − min`; у контроля 3,7 мс). Диапазоны перекрываются: 81,7–85,4 / 80,5–88,4 мс. Устойчивой прибавки 20–55 мс, которую предполагал issue, нет. Исходные 34–36 мс не воспроизвелись даже на старом коммите. Код загрузки в ветке не меняется; стоимость записана как свойство в [текстурах стриминга](world-streaming-textures.md).
+**Conclusion for [#1250](https://github.com/kaifaty/GothicAI/issues/1250): 4 step regression not confirmed by agreed criterion.** Synchronous median loading to step 4 / on `main` — 82,0 / 87,1 ms;  5,1 ms difference is less than `main` 7,9 ms (`max − min`;  3,7 ms). Ranges overlap: 81,7–85,4 / 80,5–88,4 ms. There is no steady increase in 20–55 ms, which was assumed by issue. The original 34–36 ms did not reproduce even on the old commite. The loading code in the branch does not change; the value is recorded as a property in [streaming textures](world-streaming-textures.md).
 
-**Условия и порядок.** Ryzen 3950X, RTX 3080, `quiet`, `t4`, 1728×1117, около 90 кадров/с, `OPENGOTHIC_RT=0`, `OPENGOTHIC_CONTENT=` и `OPENGOTHIC_TEXTURES=`. Полный неизменённый `streaming-flythrough`, включая оба маршрута и замеры обычных часов; порядок строго до / main / до / main / до / main. До шага 4 — `cab057fc7` (`aa4fa4ad9c^1`), контроль `main` зафиксирован на `12580c9f0`. Для старой стороны `OpenGothic/`, `scripts/convert/` и `scripts/engine_layers.py` взяты из того же старого коммита; скрипты запуска — от `12580c9f0`. На каждой стороне один бинарник со счётчиками: `fb70a7611cba` / `e426b934c4df` (ключи кэша сборки); между прогонами пересборок нет. Все 6 полных прогонов завершились с кодом 0, повторов и сбоев в этой серии нет.
+**Conditions and procedure.** Ryzen 3950X, RTX 3080, `quiet`, `t4`, 1728×1117, about 90 frames/s, `OPENGOTHIC_RT=0`, `OPENGOTHIC_CONTENT=` and `OPENGOTHIC_TEXTURES=`. Total unchanged `streaming-flythrough`, including both routes and normal clock measurements; order strictly to / main / to / main / to / main. Before step 4 — `cab057fc7` (`aa4fa4ad9c^1`), control of `main` is fixed at `12580c9f0`. For the old side, `OpenGothic/`, `scripts/convert/` and `scripts/engine_layers.py` are taken from the same old committ; launch scripts - from `12580c9f0`. On each side there is one binary with counters: `fb70a7611cba` / `e426b934c4df` (build cache keys); between runs there are no reassemblies. All 6 full runs ended with 0 code, no repeats or crashes in this series.
 
-Обе готовые базы своего формата имеют побайтно одинаковые 2770 исходных текстур. Штатный `stress_textures.py --base … --scale 4` увеличил в каждой 2562 DDS с цепочкой: 249,8 → 3992,6 МиБ; 206 без цепочки оставлены прежними. Базы и производные кэши во время игры — в папке задачи на локальном диске Ryzen. В создаваемом стендом INI временно задавался `[ENGINE] zMaxFps=90`; в окружение передавались `OPENGOTHIC_JUMP_PHASES=1` и каталог `OPENGOTHIC_TEXTURE_DUMP`. Счётчики, диагностический флаг и правка INI после серии удалены.
+Both ready-made bases of their format have byte the same 2770 source textures.  `stress_textures.py --base … --scale 4` increased in each 2562 DDS chain: 249,8 → 3992,6 MiB; 206 chainless. Bases and derivative caches during the game - in the task folder on the local disk Ryzen. The INI test bench was temporarily set `[ENGINE] zMaxFps=90`;  `OPENGOTHIC_JUMP_PHASES=1` and catalogue were transmitted in the environment `OPENGOTHIC_TEXTURE_DUMP`. Counters, diagnostic flag and INI editing removed after series.
 
-**Оба скачка каждого прогона.** При первом `goto`: 253 текстуры с недобором, кандидатов с недобором от двух уровней и догруженных — 139, payload — 138 803 248 байт (132,373 МиБ) на всех шести прогонах. При втором `goto` после бега недобор, кандидаты, догрузки и объём — нули. Время до нулевого недобора включает диагностический дамп, записанный после остановки таймера sync; у пустого второго скачка это практически только запись дампа.
+**Both jumps of each run.** In the first `goto`: 253 textures with a shortage, candidates with a shortage of two levels and loaded – 139, payload — 138 803 248 bytes (132,373 MiB) on all six runs. In the second `goto` after running, the shortfall, candidates, extraloads and volume are zero. Time to zero shortfall includes a diagnostic dump recorded after the timer stops sync; the empty second jump is almost just a dump record.
 
-| Порядок | Версия | Sync первого скачка, мс | До нуля первого, мс | Sync второго, мс | До нуля второго, мс |
+| Procedure | Version | Sync first race, ms | To zero one, ms | Sync second, ms | To zero second, ms |
 |---|---|---:|---:|---:|---:|
-| 1 | До шага 4 | 85,4 | 2272,8 | 0,0 | 2,5 |
+| 1 | Step by step 4 | 85,4 | 2272,8 | 0,0 | 2,5 |
 | 2 | main | 87,1 | 809,1 | 0,0 | 2,4 |
-| 3 | До шага 4 | 82,0 | 2212,9 | 0,0 | 2,3 |
+| 3 | Step by step 4 | 82,0 | 2212,9 | 0,0 | 2,3 |
 | 4 | main | 80,5 | 754,8 | 0,0 | 2,4 |
-| 5 | До шага 4 | 81,7 | 2207,4 | 0,0 | 2,3 |
+| 5 | Step by step 4 | 81,7 | 2207,4 | 0,0 | 2,3 |
 | 6 | main | 88,4 | 752,6 | 0,0 | 2,3 |
 
-До нулевого недобора после первого скачка медиана улучшилась с 2212,9 до 754,8 мс (в 2,93 раза).
+To zero deficiency after the first jump, the median improved from 2212,9 to 754,8 ms (2,93 times).
 
-**Фазы первого скачка: медиана [минимум–максимум], мс.** Чтение/разбор DDS, подготовка формата устройства, создание/upload и проверка готовности суммируются по двум рабочим потокам; строка подготовки также включает выбор нужного уровня в главном потоке, публикация — главный поток. Рабочие потоки перекрываются, а `future::get` ждёт их: складывать все строки как стеновое время нельзя. Для DDS BC в этой цепочке нет отдельной CPU-распаковки пикселей в RGBA: зона чтения включает разбор заголовка, выделение буфера и чтение сжатого payload (`PixmapCodecDDS::loadMipTail`).
+**Phase of the first leap: median [minimum]Ms.** Reading/ parsing DDS, preparing the device format, creating /upload and checking readiness are summed up by two workflows; the preparation line also includes the selection of the desired level in the main stream, the publication - the main stream. The workflows overlap, and `future::get` waits for them: you can not add all the lines like wall time. For DDS BC, there is no separate CPU pixel unpacking in RGBA: the reading area includes deconstructing the header, highlighting the buffer and reading the compressed pixel payload (`PixmapCodecDDS::loadMipTail`).
 
-| Фаза | До шага 4 | main |
+| Phase | Step by step 4 | main |
 |---|---:|---:|
-| Чтение и разбор DDS | 120,617 [118,629–132,072] | 133,109 [117,814–135,623] |
-| Подготовка уровней и формата | 0,150 [0,148–0,152] | 0,159 [0,147–0,172] |
-| Создание текстуры и upload | 19,556 [18,896–19,610] | 19,599 [18,998–21,001] |
-| Проверка готовности | 0,005 [0,005–0,005] | 0,005 [0,004–0,005] |
-| Публикация | 0,301 [0,296–0,351] | 0,377 [0,306–0,456] |
-| CPU-время чтения/разбора | 46,062 [45,680–47,252] | 46,325 [45,606–47,278] |
-| CPU-время создания/upload | 16,682 [16,124–16,683] | 16,362 [16,140–17,495] |
-| `future::get` главного потока | 78,291 [77,891–82,058] | 82,579 [76,547–85,163] |
-| Запуск `std::async` | 2,971 [2,891–3,556] | 3,356 [2,822–3,893] |
+| Reading and debriefing DDS | 120,617 [118,629–132,072] | 133,109 [117,814–135,623] |
+| Preparation of levels and format | 0,150 [0,148–0,152] | 0,159 [0,147–0,172] |
+| Texture creation and upload | 19,556 [18,896–19,610] | 19,599 [18,998–21,001] |
+| Checking readiness | 0,005 [0,005–0,005] | 0,005 [0,004–0,005] |
+| Publication | 0,301 [0,296–0,351] | 0,377 [0,306–0,456] |
+| CPU-reading-time | 46,062 [45,680–47,252] | 46,325 [45,606–47,278] |
+| CPU-creation/upload | 16,682 [16,124–16,683] | 16,362 [16,140–17,495] |
+| `future::get` mainstream | 78,291 [77,891–82,058] | 82,579 [76,547–85,163] |
+| Running `std::async` | 2,971 [2,891–3,556] | 3,356 [2,822–3,893] |
 
-Стоимость определяет чтение/разбор и ожидание рабочих потоков. Разница медиан чтения 12,492 мс меньше его размаха на каждой стороне (13,443 / 17,809 мс), объём совпадает, CPU-время практически одинаково. У создания/upload и публикации тоже нет прибавки, выходящей за размах `main`; публикация всегда дешевле 0,5 мс. На Vulkan `uploadReady` возвращает готовность сразу, отдельного ожидания fence в этом пути нет. Вероятный источник вариации — ожидания внутри чтения и планирование потоков, а не дополнительный payload или более дорогая распаковка после шага 4. Состояние файлового кэша и ожидание CPU отдельно не фиксировались, поэтому холодный кэш как точную причину первоначальных чисел не утверждаем.
+Cost determines reading/examination and expectation of workflows. The difference in the median reading of 12,492 ms is smaller than its size on each side (13,443 / 17,809 ms), the volume is the same, the CPU time is almost the same. The creation of /upload and the publication also does not have an increase beyond the scope of the project `main`; publication is always cheaper than 0,5 ms.  Vulkan `uploadReady` returns to readiness immediately, there is no separate expectation of fence in this way. The likely source of variation is reading expectations and flow planning, not extra payload or more expensive post-step unpacking 4. The state of the file cache and the expectation of CPU were not separately fixed, so cold cache as the exact cause of the original numbers is not confirmed.
 
-**Уровни после скачков.** После первого скачка все 903 записи во всех шести дампах совпали по имени, типу, формату, размерам, числу мипов, первому резидентному и нужному уровню, признаку резидентности. После второго совпали все 909 общих записей; в пяти прогонах дополнительно была невостребованная `BLOOD1.dds` (21 824 байта, спрос 0, нужный уровень −1), которая в третьем `main` не создавалась. К догрузке и текстурам со спросом эта разница не относится.
+**Post-race levels.** After the first jump, all 903 records in all six dumps matched by name, type, format, size, number of meps, first resident and desired level, and residency. After the second, all 909 shared records matched; in five runs was additionally unclaimed `BLOOD1.dds` (21 824 byte  0 demand, the required −1)level, which was not created in the third `main`. For the loading and textures with demand, this difference does not apply.
 
-**Сырые данные и воспроизведение.** Архив на Ryzen — `/mnt/shared/gothic-ai/debt-1250/`: `phase.patch`, `full-series.py`, а в `results/full-{1,2,3}-{before,main}/` — `game.log`, `controller.log`, `frameprofile.csv`, отчёты, `run/Gothic.ini`, дампы `dump/jump-{1,2}-textures.csv`. `results/analyse-full.py` читает эти каталоги, считает медианы/размахи и сравнивает дампы. Передача с удалением локальных копий выполнена через `rsync --checksum --remove-source-files`; журналы и дампы сохраняются независимо от worktree.
+**Raw data and reproduction.** Archive on Ryzen — `/mnt/shared/gothic-ai/debt-1250/`: `phase.patch`, `full-series.py`,  `results/full-{1,2,3}-{before,main}/` — `game.log`, `controller.log`, `frameprofile.csv`, reports, `run/Gothic.ini`, dumps `dump/jump-{1,2}-textures.csv`. `results/analyse-full.py` reads these catalogs, counts medians/spans, and compares dumps. Transmission with removal of local copies is performed through `rsync --checksum --remove-source-files`; journals and dams are maintained regardless of worktree.
 
-Предварительные материалы также сохранены в `results/{before-1,before-2,before-2-retry,main-1,main-2,before-phases,main-phases}/`. Один предварительный старый контроль не закончил маршрут за 300 с; его повтор был отменён. Два коротких профиля закончили первый скачок, но не удовлетворяли обработчику полного облёта: это ошибки подготовки, не неудачные попытки приёмки. Основание вывода — новая серия из шести полных успешных прогонов выше.
+Preliminary materials are also preserved in `results/{before-1,before-2,before-2-retry,main-1,main-2,before-phases,main-phases}/`. One preliminary old control did not complete the route beyond 300 s; his replay was cancelled. Two short profiles finished the first jump, but did not satisfy the handler of full flyby: these are preparation errors, not unsuccessful acceptance attempts. The reason for the conclusion is a new series of six complete successful runs above.

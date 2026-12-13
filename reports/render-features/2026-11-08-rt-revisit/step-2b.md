@@ -1,793 +1,793 @@
-# Шаг 2б: пробы без привязки к взгляду — замысел (9.11.2026)
+# Step 2b: tests without reference to the view - the plan (9.11.2026)
 
-Шаг 2б [пересмотра трассировки](README.md#шаги), продолжение [2а](step-2.md#2а-сделано). Пользователь принял 2а и сказал начинать 2б (2026-11-09). Здесь — цель, выбор способа и приёмка. Итоги и журнал пойдут в разделы «2б-1: сделано» и дальше.
+Step 2b [tracing](README.md#steps)continuation [2?](step-2.md#2a-done). User accepted 2I told him to start 2b (2026-11-09). Here is the goal, the choice of method and acceptance. The results and the journal will be in sections "2b-1: done" and on.
 
-## Цель
+## Goal
 
-- Пробы освещают и экран, и отскок в точках попадания лучей других проб. Поэтому у каждой точки попадания в радиусе вокруг камеры должна быть своя проба с отскоком, даже вне экрана.
-- Пробы переживают поворот камеры: что было освещено до поворота, после возврата освещено так же с первого кадра.
-- Новых утечек света сквозь стены нет.
-- Весь GI укладывается в 1,5 мс GPU в 1440p на 3080.
+- Samples illuminate both the screen and the rebound at the points of hitting rays of other samples. Therefore, each hit point in the radius around the camera should have its own sample with a bounce, even outside the screen.
+- Samples survive camera turn: what was lit before the turn, after the return is illuminated the same from the first frame.
+- There are no new light leaks through the walls.
+- All right GI fitting 1,5 ms GPU in 1440p on 3080.
 
-**Почему.** По [разбору 2а](step-2.md#цель-75--не-достигнута-разбор) дневные помещения темнее эталона:
-- хижина — 0,81 и 0,76, конюшня — 0,87 и 0,91, дом Лобарта — 0,88;
-- на них приходится 88 из 156 клеток, которые не сошлись.
+**Why.**  [parsing 2](step-2.md#75--goal-not-achieved-analysis): Daytime rooms darker than standard:
+- hut - 0,81 and 0,76, stable - 0,87 and 0,91, Lobart's house — 0,88;
+- they have 88 from 156 cells that have not converged.
 
-Свет приходит в дом через дверь от улицы, а улица вне экрана. Точка попадания там проб не имеет: пробы стоят только у видимых пикселей и умирают в тот же кадр, когда их не видно. Поэтому отскок берётся из своей освещённости пробы, то есть это свет комнаты, а не улицы. Цепочка отскоков рвётся как раз там, откуда днём приходит свет. Опыт «оракул» показал, что сама интерполяция проб свет не теряет.
+Light comes into the house through the door from the street, and the street is out of the screen. The point of hitting there samples has no: samples are only visible pixels and die in the same frame when they are not visible. So the bounce is taken from its illumination of the sample, that is, it is the light of the room, not the street. The chain of rebounds breaks just where the light comes from during the day. The "experience of" the oracle showed that the interpolation of samples of light does not lose.
 
-## Как делают другие
+## How other projects handle this
 
-Дополнение к [обзору шага 2](step-2.md#как-делают-другие).
+Supplement to [step-over 2](step-2.md#how-other-projects-handle-this).
 
-- **AMD GI-1.0** ([Boissé и др., 2023](https://ar5iv.labs.arxiv.org/html/2310.19855)) — почти наш случай. Кэш излучения в хэш-сетке мира:
-  - ячейки заводятся прямо в точках попадания лучей;
-  - размер ячейки растёт с расстоянием до камеры;
-  - у каждой ячейки есть «затухание»: обращение к ячейке его сбрасывает, а ячейка, у которой оно дошло до нуля, освобождается;
-  - утечки сквозь тонкие стены режет лишний бит в ключе: «луч короче ячейки»;
-  - ловушки: атомики вставки — главное узкое место; соседи в хэше дороги; швы между уровнями размера. Ещё одна ловушка прямо про наш разбор: многократный отскок работает, только если отражатель был виден в прошлом кадре, и это вредит интерьерам.
-- **NVIDIA SHaRC** ([RTXGI 2](https://github.com/NVIDIAGameWorks/Spatial-Hash-Radiance-Cache/blob/main/docs/Integration.md)): тот же хэш-кэш, уровни размера по логарифму, данные прошлого кадра сливаются проходом resolve.
-- **DDGI** — плотная сетка каскадов вокруг камеры. Видимость проверяется по Чебышёву, пробы сдвигаются из стен, лишние спят. Минусы: сетка ≤ 0,45 м в домах — это 100 тыс. проб и больше, большинство из них в воздухе или под землёй; при шаге ≥ 1 м свет течёт сквозь доски.
+- **AMD GI-1.0** ([Boissé and others., 2023](https://ar5iv.labs.arxiv.org/html/2310.19855)) — nearly. Cache of radiation in the hash grid of the world:
+  - cells are injected directly at the points of rays;
+  - the cell size increases with the distance to the camera;
+  - each cell has a "decay": the appeal to the cell it resets, and the cell in which it has reached zero is released;
+  - leaks through thin walls cut an extra bit in the key: beam "shorter than a cell";
+  - traps: Atomic insertion is the main bottleneck; hash-dog; stitches. Another trap is directly about our analysis: multiple rebound works only if the reflector was visible in the past frame, and this harms the interiors.
+- **NVIDIA SHaRC** ([RTXGI 2](https://github.com/NVIDIAGameWorks/Spatial-Hash-Radiance-Cache/blob/main/docs/Integration.md)): the same hash cache, logarithm size levels, data from the past frame merge with a passage resolve.
+- **DDGI** — cascade-line. Visibility is checked by Chebyshev, samples are moved from the walls, excess sleep. Cons: the grid ≤ 0,45 m in homes is 100 thousand samples and more, most of them in the air or underground; at step ≥ 1 m light flows through the boards.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-Прочитано по коду `main` `03a769c1a`, `shader/lighting/rt/probe_*`, `Renderer::prepareGi`.
+Read by code `main` `03a769c1a`, `shader/lighting/rt/probe_*`, `Renderer::prepareGi`.
 
-- **Пробы `-gi 1` уже лежат в разреженной хэш-сетке мира:** узлы 25 см · 2^lod. От взгляда зависит только, какие узлы заняты:
-  - пробы заводятся по пикселям экрана (`probe_allocation.comp`);
-  - проба, которую в этом кадре не видно, освобождается (`main_prune` в `probe_aux.comp`);
-  - lod берётся по размеру пикселя на глубине (`probeGridComputeLod`), то есть по глубине вида, а не по наклону поверхности.
-- **`findProbe`** (`probe_lighting.comp`) ищет пробу точки попадания через проекцию на экран. Вне экрана пробы нет.
-- **Мест — 65 536.** В бою живых проб 24 тыс., G-буфер попаданий — 2,5 КБ на пробу. Пересвет по очереди и накопление из 2а работают для любой пробы.
-- **Лучи отсекают изнанку** (ради растительности). Поэтому «плохая» проба (`BAD_BIT`) определяется только по близкому попаданию (< 5 см).
+- ** `-gi 1` samples already lie in the sparse hash grid of the world:** nodes 25 cm · 2^lod. It depends on the view which nodes are occupied:
+  - samples are run by screen pixels (`probe_allocation.comp`);
+  - the sample, which is not visible in this frame, is released (`main_prune` in the image `probe_aux.comp`);
+  - lod it is taken by the size of the pixel at depth (`probeGridComputeLod`), that is, by the depth of the view, and not by the slope of the surface.
+- **`findProbe`** (`probe_lighting.comp`) looks for a sample of the point of hit through the projection on the screen. No screen test.
+- **Places — 65 536.** In the battle of live samples 24 thousand, G hit buffer – 2,5 KB for sample. Re-lighting in turn and accumulation from 2a Work for any sample.
+- **The rays cut inside out** (vegetation-for-vegetation). Therefore, the "bad" test (`BAD_BIT`) is determined only by the close hit (< 5 cm).
 
-## Выбор
+## Choice
 
-Делаем разреженную хэш-сетку проб не зависящей от взгляда, как кэш GI-1.0. Второй системы проб не заводим.
-1. **lod по расстоянию до камеры.** Одна функция для пикселей, для точек попадания и для поиска. Получаются сферические каскады вокруг камеры, одинаковые на экране и вне его.
-2. **Проба живёт, пока ею пользуются.** Её используют пиксели и сэмплы других проб, чей отскок она даёт. Проба, которой не пользовались заданное время, освобождается; когда кончаются места — первой освобождается самая давняя.
-3. **Пробы в точках попадания.** Сэмпл, точка попадания которого лежит в радиусе вокруг камеры и не имеет пробы, просит её. Заявка идёт через ту же таблицу голосов, с бюджетом на кадр. Новая проба трассирует свои лучи, её отскок замыкает цепочку.
-4. **Поиск пробы в точке попадания — в мире,** а не через экран.
-5. **Пересвет:** пробы, которыми в кадре не пользуется экран, пересвечиваются реже — сколько позволит бюджет.
+Make a sparse hash mesh of samples independent of the eye, like a cache GI-1.0. Second sample system not available.
+1. **lod camera-distance.** One feature for pixels, for hit points and for search. Spherical cascades around the camera are the same on and off the screen.
+2. **The test lives as long as it's used.** It's used by pixels and samples of other samples that it bounces. A sample that has not been used for a given time is released; when the first place is finished, the oldest place is released first.
+3. **Samples at the points of impact.** Sample, whose point of hit lies within a radius around the camera and has no sample, asks her to do so. The application goes through the same voting table, with a budget per frame. The new sample traces its rays, its rebound closes the chain.
+4. **Search for sample at the point of hitting - in the world,** not through the screen.
+5. **Lightning:** samples that the screen does not use in the frame are re-lit less often - as much as the budget will allow.
 
-Почему не другое:
-- **Сетка каскадов DDGI** — это вторая система с пробами в воздухе. При шаге ≤ 0,45 м в домах проб слишком много, а при грубом шаге свет течёт. Освещение попаданий из 2а к ней тоже пришлось бы переносить.
-- **Ещё один луч пути** из точки без пробы дал хижине +3–10 % при +0,4 мс в бою — сверх бюджета (2а).
+Why not:
+- **Cascade grid DDGI** — this is the second system with airborne samples. At a step ≤ 0,45 m in houses there are too many samples, and with a rough step, light flows. The coverage of 2 hits would have to be transferred to her too.
+- **Another beam of the way** pointlessly gave the hut +3–10 percentage +0,4 in the battle, over budget (2).
 
-Для 2в (запекание на Mac) положения проб остаются узлами сетки мира. Какие lod запекать по кускам, решит 2в. Поиск, который при пустом узле берёт более грубый lod, подойдёт и ПК, и Mac.
+For 2c (baking on Mac) sample positions remain the nodes of the world grid. What lod to bake in pieces, will decide 2. A search that takes a rougher lod with an empty node will work for a PC, and Mac.
 
-## Части
+## Parts
 
-- **2б-1** — пункты 1–5, счётчики, проверка поворота. Начинаем с неё.
-- **2б-2** — видимость и утечки ([замысел](#2б-2-замысел-10112026), [сделано](#2б-2-сделано)).
-  - Видимость пробы по дальностям её собственных лучей: мягко, как у Чебышёва.
-  - Сдвиг проб из стен.
-  - Сторона стены в ключе или бит «луч короче ячейки» (GI-1.0), если понадобится.
-  - Новые ракурсы утечек: факел снаружи хижины ночью и тонкая стена на солнце.
-- **2б-3** — перетрассировка изменённого: двери, разрушение. Сначала проверить, какие двери вообще есть в сцене лучей.
+- **2b-1** —  1–5, counters, turn check. Start with her.
+- **2b-2** — visibility ([design](#2b-2-design-10112026), [done](#2b-2-done)).
+  - Visibility of the test in the ranges of its own rays: soft, like Chebyshev.
+  - Shifting samples from the walls.
+  - The side of the wall in the key or the "bit is shorter than the" cell (GI-1.0) if needed.
+  - New Leaks: Torch Outside Hut at Night and Thin Wall in the Sun.
+- **2b-3** — retracement of the changed: doors, destruction. First, check what doors are in the scene of the rays.
 
-## Приёмка 2б-1
+## Acceptance 2b-1
 
-- **Главное — глаз пользователя** на листах и клипах «без GI | GI до | GI после | эталон»: хижина, конюшня и дом Лобарта днём, клипы поворота, клип «поворот и возврат».
-- **Ограждение** — 18 ракурсов `gi-clips`:
-  - не меньше 75 % клеток в пределах ±15 % от эталона, медиана 0,90–1,10;
-  - утечки: в `hut-day-1`, `hut-day-2` и `hut-night-1` ни одна клетка не ярче эталона больше чем на 15 %. Сейчас наибольшая — 1,02.
-- **Поворот и возврат:** камера в хижине днём поворачивается на 180°, стоит 3 с и возвращается. Первый кадр после возврата отличается от кадра до поворота не больше чем на 5 % в каждой клетке. Для сравнения измерить и `main`.
-- **Цена:** весь GI не больше 1,5 мс GPU на каждом из пяти мест стенда. Сейчас 0,58–1,32 мс, бой 1,32. CPU — не больше +0,1 мс.
-- **Время отклика** не хуже 2а: все клетки `hut-response` в пределах 10 % не дольше чем за 0,5 с.
-- **Если 75 % не достигается,** подбором констант не добиваться. Разобрать по кадрам и клеткам, что не сходится и почему (как в 2а), и остановиться.
+- **The main thing is the user's eye** on the sheets and clips "without GI | GI to | GI after | "standard: hut stable and Lobart's house by day, clips of the turn, "clip turn and return".
+- **Fence** — 18 angle `gi-clips`:
+  - at least 75 % of cells within ±15 % of the reference, median 0,90–1,10;
+  - in `hut-day-1`, `hut-day-2` and `hut-night-1`, no cell is brighter than the standard 15 %. It's the biggest one now — 1,02.
+- **Turn and return:** the camera in the hut turns to 180° during the day, costs 3 with and returns. The first frame after the return differs from frame to turn by no more than 5 % in each cell. For comparison, measure and `main`.
+- **Cost:** all GI is not greater than 1,5 ms GPU at each of the five booth seats. Now 0,58–1,32 ms, fight 1,32. CPU — no more than +0,1 ms.
+- **Response time** worse 2a. all cells `hut-response` within 10 no longer than 0,5 s
+- **If 75 % is not reached,** constant-selection. Discuss by frames and cells, what does not converge and why (as in the case of the 2)a and stop.
 
-## 2б-1: сделано
+## 2b-1: done
 
-Ветка `codex/gi-2b-view`, 9.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Кадры и клипы итоговой проверки — `/mnt/shared/gothic-ai/gi-2b/2026-11-09/`:
-- `final` — `gi-clips`, вывод `gi_compare` и отклик;
-- `turn-2b` и `turn-main` — клип `hut-turn` ветки и `main`;
-- `perf-2b` и `perf-main` — отчёты стенда цены;
-- `exp` — опыты разбора ниже (отладочная сборка, в ветку не вошла).
+Branch `codex/gi-2b-view`, 9.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Footage and clips of the final audit — `/mnt/shared/gothic-ai/gi-2b/2026-11-09/`:
+- `final` — `gi-clips`,  `gi_compare` output and response;
+- `turn-2b` and `turn-main` - clip of the `hut-turn` branch and `main`;
+- `perf-2b`  `perf-main` - Price report;
+- `exp` — disassembly experiments (below debugging assembly, not included in the branch).
 
-«До» по кадрам — итог 2а (`gi-2a/2026-11-09/gi1-r4`). Код `-gi 1` на `main` с тех пор не менялся. «До» по цене и повороту — `main` `7053db46c` в те же часы.
+"Before" by personnel - the bottom line 2 (`gi-2a/2026-11-09/gi1-r4`). The `-gi 1` code on `main` has not changed since. "Before" by price and turn - `main` `7053db46c` in the same hours.
 
-### Как теперь живут и заводятся пробы
+### How do we now live and sample
 
-Код — `shader/lighting/rt/probe_common.glsl`, `probe_allocation.comp`, `probe_aux.comp`, `probe_lighting.comp`, `Renderer::prepareGi`.
-- **lod по расстоянию до камеры** — `probeGridLod`. Одна функция для голосования и размещения по пикселям, для применения (`probe_ambient.frag`) и для поиска в точках попадания.
-  - Получаются сферические оболочки: lod 0 до `2/probeLodScale` (в 1440p — 9,5 м, в 1080p — 12,6 м), дальше каждая вдвое дальше и вдвое грубее.
-  - Масштаб прежний (`4 + log2` пикселей сверх 1080p, ширина двух пикселей), но по базовому полю зрения: прицеливание больше не меняет lod.
-  - Узлы lod вложены: узел lod+1 — тоже узел lod. Хэш и раньше брал позицию в шагах lod 0, поэтому проба на месте одна для всех lod.
-  - Швов lod не видно. Кадры панорам `harbour-night-pan` (граница lod 0/1 — на улице в 9,5 м) и `interior-night-pan` у 2а и 2б-1 на глаз совпадают, клип поворота — тоже.
-- **Проба живёт, пока ею пользуются.** У пробы есть отметка последнего использования `lastUse`, номер кадра. Место для неё — неиспользуемый вектор нормали, теперь он упакован в одно слово.
-  - Пиксель берёт пробу (голос, `REUSE`) — проба получает номер кадра.
-  - Сэмпл другой пробы берёт её как отскок — проба получает отметку той пробы (`atomicMax`). Так пробы вне экрана, которые светят друг другу, живут не дольше, чем последнее использование с экрана: цепочка сама себя не держит. Найденная «плохая» проба тоже отмечается, иначе её бы освобождали и заводили заново.
-  - `probe_prune` освобождает пробу, которой не пользовались дольше T.
-  - Когда места кончаются, первой освобождается самая давняя. `probe_prune` строит гистограмму возрастов (64 корзины), `probe_clear` по ней выбирает порог, чтобы осталось 8 192 свободных места. Пробу, взятую в последние 2 кадра, порог не трогает.
-  - Проба ноль (небо) — как раньше.
-- **Пробы в точках попадания.** Сэмпл, у точки попадания которого на её lod пробы нет, а сама точка ближе R к камере, просит пробу. Заявка — это узел и нормаль попадания; узел — угол клетки на стороне нормали, тот же, что ищет поиск.
-  - Сэмпл захватывает корзину таблицы голосов (CAS) и пишет заявку в список, до потолка заявок за кадр.
-  - Таблица голосов теперь чистится после размещения, а не в начале кадра. Заявки света кадра N ждут в ней голосования кадра N+1. Голос пикселя меньше любой заявки, поэтому пиксели идут первыми.
-  - `probe_hit_alloc` заводит выигравшие заявки. Дальше проба трассируется и освещается, как новая проба пикселя.
-- **Поиск пробы в точке попадания — в мире:** хэш по узлу lod из `probeGridLod`, без проекции на экран. Новые, «плохие» и свободные пробы не берутся. Если на своём lod пробы нет или её нельзя взять, берётся проба следующего, более грубого lod в той же точке (сделано). Без пробы — своя освещённость пробы, как в 2а.
-- **Пересвет.** Пробу, которую в этом кадре не берёт ни один пиксель (бит `SEEN` из голосования), пересвечивают и интегрируют раз в 2 кадра. Вес истории при интеграции — за два кадра. При 30 к/с все её сэмплы обновлялись за 0,53 с, у пробы на экране — за 0,27 с. После [пересмотра](#2б-1-пересмотр) — вдвое быстрее, и очередь сэмплов идёт по счётчику пересветов самой пробы.
-- **Скачок времени суток** — больше 10 игровых минут за кадр: сон, сценарий, `set time`. Места и попадания проб остаются, а свет считается заново:
-  - каждая живая проба помечается новой;
-  - все её сэмплы пересвечиваются сразу, без истории;
-  - отскок от новых проб не берётся, поэтому многократный отскок набирается заново снизу.
+Code — `shader/lighting/rt/probe_common.glsl`, `probe_allocation.comp`, `probe_aux.comp`, `probe_lighting.comp`, `Renderer::prepareGi`.
+- **lod camera-distance** — `probeGridLod`. One function for voting and pixel placement, for application (`probe_ambient.frag`) and for hit point search.
+  - So you get spherical shells lod 0 up to `2/probeLodScale` (iv 1440p — 9,5 m in 1080p — 12,6 m), each twice as far and twice as rough.
+  - The scale of the previous (`4 + log2` pixel-plus 1080p, two pixels wide), but in baseline field of view: aiming no longer changes lod.
+  -  lod nodes are nested: lod+1 node is also node lod. Hash has previously taken a position in the lod 0 steps, so the on-site sample is one for everyone lod.
+  - No lod stitches visible. Footage of panoramas `harbour-night-pan` (lod 0/1 border - on the street in 9,5 m) and `interior-night-pan` at 2and 2b-1 the eye match, the clip of the turn - too.
+- **The test lives as long as it's used.** The sample has a last-use mark of `lastUse`, frame number. The place for it is an unused vector of normal, now it is packaged in one word.
+  - The pixel takes a sample (voice, `REUSE`) - the sample receives a frame number.
+  - Sample of another sample takes it as a rebound - the sample gets the mark of that sample (`atomicMax`). So the samples off-screen, which shine each other, live no longer than the last use from the screen: the chain does not hold itself. The "bad" test found is also noted, otherwise it would be released and re-started.
+  - `probe_prune` frees up a sample that has not been used for longer T.
+  - When the seats run out, the oldest is the first to be released. `probe_prune` builds a histogram of ages (64 basket), `probe_clear` on it selects a threshold to leave 8 192 vacant seats. Sample taken in the last 2 frame, the threshold does not touch.
+  - Sample zero (sky) - as before.
+- **Samples at the points of impact.** Sample, which hits its lod sample is not, and the point is closer to R camera, asks for a sample. The application is a knot and the normal hit; node - the angle of the cell on the normal side, the same as the search.
+  - Sample grabs the basket of votes (CAS) and writes a list application, up to the ceiling of applications per frame.
+  - The vote table is now cleaned after posting, not at the beginning of the frame.  N light applications await a frame vote in it N+1. The pixel voice is smaller than any bid, so the pixels go first.
+  - `probe_hit_alloc` starter winning. The sample is traced and illuminated like a new pixel sample.
+- **Search for sample at the point of hitting - in the world:** hash on lod node from `probeGridLod`, without projection on the screen. No new, "bad" and free tests are taken. If there is no lod sample or it cannot be taken, the next, coarser lod sample is taken at the same (point made). without a test, its illumination of the sample, as in 2.
+- **Lightning.** The sample, which in this frame does not take a single pixel (bit `SEEN` from the vote), is illuminated and integrated once in the 2 of the frame. The weight of history in integration - in two frames. At 30 c / s, all its samples were updated for 0,53 s, at the sample on the screen - for 0,27 s After [revision](#2b-1revision) - twice as fast, and the sample queue goes on the translucent counter of the sample itself.
+- **Time-of-day surge** — more than 10 game minutes per frame: sleep, script, `set time`. Places and hits of samples remain, and the light is counted again:
+  - each living sample is marked with a new one;
+  - all her samples are flashed immediately, with no history;
+  - rebound from new samples is not taken, so the multiple rebound is re-typed from the bottom.
 
-  Почему так. Без этого через 3,3 с после 12:00 → 23:00 хижина ночью дала клетку ×5,05 эталона, пещера ночью — ×14,07; кадр той же пещеры ещё через 3,3 с — 0,96 (`exp/r1-no-reset`, лист [`2b-hut-night-1.jpg`](step-2/2b-hut-night-1.jpg)). Дневной свет в сотни раз ярче ночного, и его остаток гаснет секундами по цепочкам отскоков проб, которые теперь живут и вне экрана. В 2а цепочка рвалась на краю экрана, поэтому остаток гас быстрее.
+  Why is that. Without this through 3,3 with after 12:00 → 23:00 hut at night gave a cage ×5,05 standard, cave at night — ×14,07; a frame of the same cave through 3,3 c - 0,96 (`exp/r1-no-reset`, sheet [`2b-hut-night-1.jpg`](step-2/2b-hut-night-1.jpg)). Daylight is hundreds of times brighter than nightlight, and its remainder is extinguished by seconds along the chains of rebound samples that now live off the screen. V 2and the chain was breaking at the edge of the screen, so the rest of it was fading faster.
 
-### Выбор T, R и потолка
+### Choosing T, R and ceiling
 
-- **T = 5 с.** Поворот на 3 с и обратно должен застать свои пробы; 5 с дают запас на сам поворот. Почти все пробы хижины живут и без T: их берут как отскок сэмплы проб на экране. За поворот по T освободилось около 900 проб, в первом кадре после возврата их нет, а клетки всё равно в пределах 1,1 %. При T = 5 с и R = 10 м пул ни на одном из пяти мест стенда не доходит до порога LRU: живых 35,6–44,1 тыс. из 57 тыс.
-- **R = 10 м.** Замер — хижина из `gi-clips` (отладочная сборка, `exp/`) и стенд цены:
+- **T = 5 s.** A turn to 3 with and back should catch your samples; 5 c give a margin for the turn itself. Almost all samples of the hut live without T: they are taken as a bounce sample on the screen. For the turn on T released about 900 samples, in the first frame after the return they are not, and the cells are still within the limits of the 1,1 %.  T = 5 with  R = 10 I'm a pool in none of the five seats the test bench does not reach the threshold of LRU: live 35,6–44,1 thousand out of 57 thousand.
+- **R = 10 m.** Measurement - hut from `gi-clips` (Debugging Assembly, `exp/`) and price test bench:
 
-  | R | хижина днём 1 / 2 | хижина ночью | живых проб в хижине | стенд: весь GI | живых на стенде | освобождённых / заведённых из попаданий за кадр |
+  | R | day-house 1 / 2 | cabin | live-testing | test bench GI | stand-up | released/introduced from behind-the-scenes |
   |---|---|---|---|---|---|---|
-  | 0 | 0,84 / 0,79 | 0,88 | 4,8–12 тыс. | — | — | — |
-  | 10 м | 0,84 / 0,81 | 0,90 | 41,6 тыс. | 0,80–0,92 мс | 36–44 тыс. | 3–15 / 3–13 |
-  | 20 м | 0,84 / 0,81 | 0,90 | 53,9 тыс. | 0,93–1,31 мс | 47–56 тыс. | до 377 / 378 (лес) |
+  | 0 | 0,84 / 0,79 | 0,88 | 4,8–12 thousand. | — | — | — |
+  | 10 m | 0,84 / 0,81 | 0,90 | 41,6 thousand. | 0,80–0,92 ms | 36–44 thousand. | 3–15 / 3–13 |
+  | 20 m | 0,84 / 0,81 | 0,90 | 53,9 thousand. | 0,93–1,31 ms | 47–56 thousand. | up to 377 / 378 (forest) |
 
-  Цена в отладочной сборке, с двумя атомиками на сэмпл. Кадры хижины при 10 и 20 м одинаковы. При 20 м пул упирается в LRU на всех местах, и в лесу 377 проб за кадр освобождаются и тут же заводятся заново. При 10 м этого нет.
-- **Потолок — 512 заявок за кадр.** В хижине, худшем месте (плотный город), пробы в радиусе 10 м заводятся за ~2 с после телепорта: 41,6 тыс. живых к 60-му кадру при 30 к/с. Дальше заявок почти нет: 4–13 за кадр в среднем по стенду. 512 трассировок за кадр — меньше прежних 870 в бою на `main` (`GI-Trace` 0,32 мс) и бывают только в первые секунды на новом месте. Цепочка «проба → попадания → новые пробы» ограничена радиусом и не разрастается: заявки кончаются, когда у всех попаданий в радиусе есть проба.
+  Price in debugging assembly, with two atomics on sample. The frames of the hut at 10 and 20 m are the same. At 20 m, the pool rests on LRU at all places, and in the 377 forest, samples per frame are released and immediately re-started. With 10, it's not.
+- **Ceiling - 512 applications per frame.** In the hut, the worst place (dense city), samples in the radius of 10 m are started for ~2 s after teleport: 41,6 thousand live to the 60-m frame at 30 k / s. Next, there are almost no applications: 4–13 per frame on average at the test bench. 512 tracing per frame - less than the previous 870 in the battle on `main` (`GI-Trace` 0,32 ms) and are only in the first seconds in a new place. The chain of "test → hit → new samples" is limited by radius and does not grow: applications end when all hits in the radius have a sample.
 
-### Цена, мс GPU
+### Price, Ms GPU
 
-Формула проверки: проходы `GI-*`, `LightsTree`, `ShadowMap #1` и `AmbientLight` сверх 0,075 мс. До — `main` `7053db46c` (`perf-main`), после — итоговая проверка (`perf-2b`).
+Test formula: `GI-*`, `LightsTree`, `ShadowMap #1` and `AmbientLight` passes over 0,075 ms. Before - `main` `7053db46c` (`perf-main`), after - final check (`perf-2b`).
 
-| Место | Весь GI до → после | `GI-Alloc` | `GI-Trace` | `GI-Lighting` | `AmbientLight` | GPU кадра |
+| Place | All GI before the after | `GI-Alloc` | `GI-Trace` | `GI-Lighting` | `AmbientLight` | GPU frame |
 |---|---|---|---|---|---|---|
-| бой | **1,32 → 0,92** | 0,25 → 0,24 | 0,32 → 0,01 | 0,41 → 0,35 | 0,27 → 0,24 | 3,32 → 2,93 |
-| лес | **0,98 → 0,87** | 0,19 → 0,21 | 0,24 → 0,01 | 0,27 → 0,37 | 0,22 → 0,21 | 3,08 → 2,94 |
-| гавань | **0,74 → 0,87** | 0,19 → 0,21 | 0,09 → 0,01 | 0,17 → 0,38 | 0,21 → 0,19 | 2,61 → 2,67 |
-| интерьер | **0,60 → 0,75** | 0,19 → 0,19 | 0,05 → 0,01 | 0,09 → 0,27 | 0,21 → 0,20 | 3,47 → 3,64 |
-| рынок | **0,74 → 0,83** | 0,18 → 0,21 | 0,09 → 0,01 | 0,20 → 0,34 | 0,21 → 0,20 | 3,03 → 3,12 |
+| fight | **1,32 → 0,92** | 0,25 → 0,24 | 0,32 → 0,01 | 0,41 → 0,35 | 0,27 → 0,24 | 3,32 → 2,93 |
+| forest | **0,98 → 0,87** | 0,19 → 0,21 | 0,24 → 0,01 | 0,27 → 0,37 | 0,22 → 0,21 | 3,08 → 2,94 |
+| harbor | **0,74 → 0,87** | 0,19 → 0,21 | 0,09 → 0,01 | 0,17 → 0,38 | 0,21 → 0,19 | 2,61 → 2,67 |
+| interior | **0,60 → 0,75** | 0,19 → 0,19 | 0,05 → 0,01 | 0,09 → 0,27 | 0,21 → 0,20 | 3,47 → 3,64 |
+| market | **0,74 → 0,83** | 0,18 → 0,21 | 0,09 → 0,01 | 0,20 → 0,34 | 0,21 → 0,20 | 3,03 → 3,12 |
 
-- `LightsTree` 0,10, `GI-HashMap` 0,03–0,04, `GI-Stats` 0,02 мс — без изменений.
-- Пробы больше не умирают в кадре, когда их не видно, поэтому трассировать почти нечего: `GI-Trace` 0,01 мс. В бою на `main` каждый кадр 870 проб тел и листвы заводились заново.
-- Растёт пересвет `GI-Lighting`: живых проб в 1,5–16 раз больше. Он ограничен пулом (65 536 мест), периодом пересвета вне экрана и радиусом.
+- `LightsTree` 0,10, `GI-HashMap` 0,03–0,04, `GI-Stats` 0,02 ms - unchanged.
+- Samples no longer die in the frame when they are not visible, so there is almost nothing to trace: `GI-Trace` 0,01 ms. In `main`, each frame of 870 samples of bodies and leaves were re-constituted.
+-  `GI-Lighting` Relights Grow: 1,5–16 Live Samples More Than. It is limited by pool (65 536 seats), off-screen relight period and radius.
 
-**Числа проб** (среднее за кадр по стенду, после):
+**Number of samples** (average per frame in the test environment, after):
 
-| Место | живых | новых (трассированных) | заведённых из попаданий | освобождённых | `main`: живых / новых |
+| Place | living | new (trassed) | hit-and-run | liberated | `main`: alive/new |
 |---|---|---|---|---|---|
-| бой | 36 808 | 5 | 5 | 7 | 23 799 / 870 |
-| лес | 40 701 | 7 | 6 | 7 | 11 402 / 346 |
-| гавань | 44 131 | 12 | 12 | 14 | 7 012 / 88 |
-| интерьер | 35 636 | 4 | 4 | 3 | 2 227 / 10 |
-| рынок | 38 421 | 13 | 13 | 12 | 10 553 / 141 |
+| fight | 36 808 | 5 | 5 | 7 | 23 799 / 870 |
+| forest | 40 701 | 7 | 6 | 7 | 11 402 / 346 |
+| harbor | 44 131 | 12 | 12 | 14 | 7 012 / 88 |
+| interior | 35 636 | 4 | 4 | 3 | 2 227 / 10 |
+| market | 38 421 | 13 | 13 | 12 | 10 553 / 141 |
 
-### Сравнение с эталоном
+### Comparison with the standard
 
-`gi_compare.py` по 18 ракурсам, эталон `gi-ref-f15e163e50a0`.
+`gi_compare.py`  18 perspectives, reference `gi-ref-f15e163e50a0`.
 
-| Кадр | 2а: медиана (разброс) | 2б-1 | клеток вне ±15 %: 2а / 2б-1 |
+| Frame | 2a: median (spread) | 2b-1 | cellulose outside15 %: 2a 2b-1 |
 |---|---|---|---|
-| пещера днём, вход | 0,90 (0,56…4,87) | 0,89 (0,56…4,88) | 8 / 10 из 24 |
-| пещера днём, костёр | 0,91 (0,40…1,55) | 0,93 (0,41…1,58) | 10 / 9 из 24 |
-| пещера ночью, 1 | 0,93 (0,36…2,55) | 0,90 (0,39…2,53) | 6 / 5 из 10 |
-| пещера ночью, 2 | 0,96 (0,73…3,48) | 0,96 (0,79…3,51) | 7 / 6 из 14 |
-| дом Лобарта днём, 1 | 0,88 (0,69…1,15) | 0,91 (0,71…1,13) | 11 / 9 из 24 |
-| дом Лобарта днём, 2 | 0,94 (0,65…1,15) | 0,96 (0,68…1,19) | 5 / 4 из 24 |
-| лес, 1 | 0,99 (0,76…1,09) | 1,00 (0,75…1,10) | 3 / 3 из 24 |
-| лес, 2 | 1,01 (0,82…1,43) | 1,02 (0,82…1,46) | 7 / 7 из 24 |
-| улица ночью, 1 | 0,99 (0,31…2,34) | 0,99 (0,31…2,32) | 8 / 8 из 24 |
-| улица ночью, 2 | 0,95 (0,83…2,48) | 0,96 (0,82…2,49) | 8 / 7 из 24 |
-| хижина днём, 1 | 0,81 (0,71…1,00) | 0,83 (0,74…1,00) | 15 / 15 из 24 |
-| хижина днём, 2 | 0,76 (0,61…1,02) | 0,81 (0,65…1,04) | 20 / 19 из 24 |
-| хижина ночью | 0,83 (0,53…1,02) | 0,89 (0,66…1,02) | 15 / 9 из 24 |
-| дом со свечой, 1 | 0,92 (0,67…1,46) | 0,93 (0,66…1,44) | 12 / 11 из 24 |
-| дом со свечой, 2 | 1,02 (0,79…1,11) | 1,03 (0,78…1,11) | 1 / 2 из 24 |
-| рынок днём | 0,98 (0,83…1,05) | 0,99 (0,83…1,06) | 1 / 1 из 24 |
-| конюшня днём, 1 | 0,87 (0,59…0,95) | 0,90 (0,61…0,95) | 10 / 10 из 24 |
-| конюшня днём, 2 | 0,91 (0,59…0,98) | 0,93 (0,64…0,98) | 9 / 8 из 24 |
-| **все кадры, медиана** | **0,92** | **0,94** | |
-| **клеток в пределах ±15 %** | **62 %** | **65 %** | из 408 |
+| cave by day, entrance | 0,90 (0,56…4,87) | 0,89 (0,56…4,88) | 8 / 10 from 24 |
+| cave by day, fire | 0,91 (0,40…1,55) | 0,93 (0,41…1,58) | 10 / 9 from 24 |
+| cave, 1 | 0,93 (0,36…2,55) | 0,90 (0,39…2,53) | 6 / 5 from 10 |
+| cave, 2 | 0,96 (0,73…3,48) | 0,96 (0,79…3,51) | 7 / 6 from 14 |
+| lobart, 1 | 0,88 (0,69…1,15) | 0,91 (0,71…1,13) | 11 / 9 from 24 |
+| lobart, 2 | 0,94 (0,65…1,15) | 0,96 (0,68…1,19) | 5 / 4 from 24 |
+| forest, 1 | 0,99 (0,76…1,09) | 1,00 (0,75…1,10) | 3 / 3 from 24 |
+| forest, 2 | 1,01 (0,82…1,43) | 1,02 (0,82…1,46) | 7 / 7 from 24 |
+| street, 1 | 0,99 (0,31…2,34) | 0,99 (0,31…2,32) | 8 / 8 from 24 |
+| street, 2 | 0,95 (0,83…2,48) | 0,96 (0,82…2,49) | 8 / 7 from 24 |
+| day-house, 1 | 0,81 (0,71…1,00) | 0,83 (0,74…1,00) | 15 / 15 from 24 |
+| day-house, 2 | 0,76 (0,61…1,02) | 0,81 (0,65…1,04) | 20 / 19 from 24 |
+| cabin | 0,83 (0,53…1,02) | 0,89 (0,66…1,02) | 15 / 9 from 24 |
+| candle-house, 1 | 0,92 (0,67…1,46) | 0,93 (0,66…1,44) | 12 / 11 from 24 |
+| candle-house, 2 | 1,02 (0,79…1,11) | 1,03 (0,78…1,11) | 1 / 2 from 24 |
+| day-time | 0,98 (0,83…1,05) | 0,99 (0,83…1,06) | 1 / 1 from 24 |
+| stable, 1 | 0,87 (0,59…0,95) | 0,90 (0,61…0,95) | 10 / 10 from 24 |
+| stable, 2 | 0,91 (0,59…0,98) | 0,93 (0,64…0,98) | 9 / 8 from 24 |
+| **all the shots, the median** | **0,92** | **0,94** | |
+| **cellulose within ±15 %** | **62 %** | **65 %** | from 408 |
 
-Листы «2а | 2б-1 | эталон»: [хижина днём](step-2/2b-hut-day-2.jpg), [конюшня днём](step-2/2b-stable-day-1.jpg), [хижина ночью и без сброса света](step-2/2b-hut-night-1.jpg).
+Leafs "2? | 2b-1 | standard": [day-house](step-2/2b-hut-day-2.jpg), [stable](step-2/2b-stable-day-1.jpg), [cabin at night without lighting](step-2/2b-hut-night-1.jpg).
 
-### Поворот, отклик, утечки
+### Turn, respond, leak
 
-- **Поворот** (`gi-turn.bench`, `gi_compare.py --turn`): первый кадр после возврата против кадра до поворота. Лист — [`2b-turn.jpg`](step-2/2b-turn.jpg).
-  - `main`: наибольшее изменение клетки 6,2 %, медиана 3,2 %; все клетки в пределах 5 % — с 6-го кадра после возврата.
-  - 2б-1: 1,1 % и 0,4 %; в пределах 5 % — с первого кадра.
-- **Отклик** `hut-response` (22:00 → 12:00 в том же ракурсе): первый кадр — 83 % новой яркости, самая медленная клетка — 267 мс, как в 2а. Это скачок времени суток, поэтому свет проб считается заново (выше). Отклик меряет набор отскока снизу при живых пробах, а не пересвет вне экрана.
-- **Утечки:** самая яркая клетка `hut-day-1` — 1,00 эталона, `hut-day-2` — 1,04, `hut-night-1` — 1,02. Порог — 1,15. Пробы в попаданиях встают в угол клетки на стороне нормали попадания — на той стороне стены, откуда пришёл луч.
+- **Turn** (`gi-turn.bench`, `gi_compare.py --turn`): first frame after return against frame before corner. List — [`2b-turn.jpg`](step-2/2b-turn.jpg).
+  - `main`: greatest change in 6,2 %, median 3,2 %; all cells within 5 % - from the 6-th frame after the return.
+  - 2b-1: 1,1 percent 0,4 %; within 5 % - from the first frame.
+- **Response** `hut-response` (22:00 → 12:00 in the same way:)the first shot 83 % new brightness, the slowest cell 267 ms like 2. This is a time-of-day jump, so the sample light is counted again (above). The response measures the bounce set from below during live samples, not the overlight off-screen.
+- **Leaks:** the brightest cell of `hut-day-1` — 1,00 standard, `hut-day-2` — 1,04, `hut-night-1` — 1,02. Threshold — 1,15. Samples in hits stand in the corner of the cell on the side of the normal hit - on the side of the wall from where the beam came.
 
-### Цель 75 % не достигнута: разбор
+###  75 % goal not achieved: analysis
 
-65 % — это +12 клеток к 2а. Почти всё — хижина ночью (сброс света и пробы улицы) и по 1–3 клетки в домах днём. Вне ±15 % остаются те же места, что в 2а:
-- дневные помещения: хижина (34 клетки), пещера днём (19), конюшня (18), дом Лобарта (13);
-- клетки пламени и ночного неба (улица ночью, пещера ночью), как в 2а.
+65 % — this is +12 cells to 2. Almost everything is a hut at night (light reset and street samples) and 1–3 cells in houses during the day. Out ±15 The percentage of the seats are the same as in 2:
+- dayrooms: hut (34 cells), cave by day (19), stable (18), Lobart house (13);
+- the night sky and the (fire are like the)night sky 2.
 
-Гипотеза 2а была такая: в хижине не хватает света улицы за дверью, потому что у точек попадания там нет проб. После 2б-1 пробы там есть, а хижина почти не изменилась. Опыты (отладочная сборка вне ветки, ракурсы хижины из `gi-clips`; кадры и журналы — `exp/`):
-- **Радиус** (`r0`, `r10`, `base` = 20 м): хижина днём 0,84 / 0,79 без проб в попаданиях, 0,84 / 0,81 с ними. Пробы улицы дают хижине 0–2 %. Это и по счёту понятно: улица у двери и в 2а освещалась солнцем по лучу тени, проба добавляет ей только небо и отскок, это 10–20 % её яркости и лишь доля света в хижине.
-- **Точный путь в каждом попадании** вместо отскока от проб — продолжение пути трассировщика, 4 отскока:
-  - с солнцем и небом (`ptb`): хижина 0,79 / 0,75;
-  - с лампами (`ptl`): 0,87 / 0,84.
+The 2 hypothesis was that the hut lacked light from the street outside the door because the hit points had no samples. After 2b-1 there are samples there, and the hut has hardly changed. Experiments (debugging assembly outside the branch, angles of the hut from the `gi-clips`; staffing — `exp/`):
+- **radius** (`r0`, `r10`, `base` = 20 m): hut 0,84 / 0,79 day without hitting, 0,84 / 0,81 daytime with them. Street tests give hut 0–2 %. It is clear from the account: the street at the door and in 2the sun is shining, and the sky is shining, and the sun is shining 10–20 % of its brightness and only a fraction of the light in the cabin.
+- **The exact path in every hit** instead of bouncing off samples - continuation of the tracer path, 4 rebound:
+  - sun and Sky (`ptb`): Hut 0,79 / 0,75;
+  - lamp-lamped (`ptl`): 0,87 / 0,84.
 
-  Отскок через пробы (0,84 / 0,81) отстаёт от точного пути на 3 %. Значит, свет в точках попадания проб не виноват. Днём лампы дают 8 % этого света: и трассировщик, и пробы умножают их на `1/exposure`. *(Оба вывода неверны: опыт шёл через то же хранилище сэмплов, которое обрезало свет ламп, а лампы дают днём 49–70 % отражённого света помещений — [пересмотр](#2б-1-пересмотр).)*
-- **Карта отношения к эталону** по хижине: все поверхности в тени (пол, стены, потолок) темнее на 20–30 % ровно, освещённые солнцем — вровень (0,9–1,0).
-- **«Плохие» пробы** у пикселя (отладочная картинка доли их веса, `exp/viz`): на полу их нет, все углы клетки найдены, а пол темнее так же, как стены.
+  Rebound through samples (0,84 / 0,81) lags behind the exact path on the 3 %. So the light at the sample points is not to blame. During the day, the lamps give 8 % of this light: both the tracer and the samples multiply them by `1/exposure`. *(Both conclusions are wrong: the experiment went through the same sample store that cut the light of the lamps, and the lamps give 49–70 % of the reflected light of the rooms during the day — [revision](#2b-1revision).)*
+- **Map of attitude to the standard** hut: all surfaces in the shade (floor, walls, ceiling) are darker at 20–30 % evenly, illuminated by the sun - level (0,9–1,0).
+- **"Bad" tests** pixels (debugging picture of their weight, `exp/viz`): on the floor they are not, all corners of the cell are found, and the floor is darker, just like walls.
 
-Вывод: при точном свете в точках попадания хижине не хватает 13–16 %. Потеря — после попаданий: между кубом пробы и пикселем (базис куба, места проб, веса) или в прямом свете ламп у самого пикселя — растр против трассировщика днём. Это не размещение проб, поэтому за 2б-1 эту часть не взять.
+Conclusion: with accurate light at the points of impact, the hut is not enough 13–16 %. Loss - after hits: between the cube of the sample and the pixel (the base of the cube, the sample site, the weight) or in the direct light of the lamps at the pixel itself - raster against the tracer during the day. This is not a placement of samples, so for 2b-1 don't take.
 
-«Оракул» 2а (сбор прямо в пикселе тем же светом попаданий совпал с пробами) указывает на прямой свет. Следующий опыт — пиксельный оракул с точным путём от самого пикселя: он разделит сбор и прямой свет. Подбор констант не делали.
+"Oracle" 2a (collection directly in the pixel by the same light hits coincided with the samples) indicates direct light. The next experiment is a pixel oracle with a precise path from the pixel itself: it will separate collection and direct light. No constants were selected.
 
-Не сойдутся и после этого (как в 2а): клетки пламени-частиц, которых нет у эталона, и растровое ночное небо, которое темнее неба трассировщика.
+They will not be able to do so (afterward 2)a flame-particle cells not found in the standard and a raster night sky darker than the tracer sky.
 
-## 2б-1: пересмотр
+## 2b-1:revision
 
-Ветка та же, 9–10.11.2026. Поручение ведущего: проверить гипотезу «AO своих материалов», при отказе — пиксельный оракул; отдельно — затухание света в цепочках проб без сброса на скачке. Кадры и клипы — `/mnt/shared/gothic-ai/gi-2b/2026-11-10/` (`final`, `turn`, `decay`), опыты — `/mnt/shared/gothic-ai/gi-2b/2026-11-09/exp2/` (патч отладки `gidebug-all-with-fix.patch`, шейдер оракула, кадры каждого опыта). Отладочный код в ветку не вошёл.
+The same branch, 9–10.11.2026. The task of the presenter: to test the hypothesis "AO of their materials", if the failure – a pixel oracle; separately - attenuation of light in the sample chains without resetting at the jump. Footage and clips - `/mnt/shared/gothic-ai/gi-2b/2026-11-10/` (`final`, `turn`, `decay`),  `/mnt/shared/gothic-ai/gi-2b/2026-11-09/exp2/` ( `gidebug-all-with-fix.patch` debugging patch, oracle shader, footage of each experience). The debugging code didn't enter the branch.
 
-### Гипотеза «AO своих материалов» не подтвердилась
+### The "AO of your materials" hypothesis is not confirmed
 
-На Ryzen своих материалов в кадрах сравнения нет.
-- Каталога контента `~/.local/share/gothic-ai/content` на Ryzen нет. Стенды `gi-clips` и `gi-reference` не задают `OPENGOTHIC_CONTENT`, поэтому движок берёт этот путь.
-- В `game.log` ни одного прогона GI (`final`, `turn-*`, все опыты `exp`) нет строки `materials: N entries`. Значит, `Resources::materialMapsEnabled()` ложно, вложение ORM не создаётся, а `probe_ambient.frag` собирается без `MATERIAL_MAPS`.
-- Доля пикселей своих материалов — 0 на всех 18 ракурсах. Множителя `orm.r * (1 - orm.b)` в шейдере нет, `gi_compare` без него совпадает с прежним.
+ Ryzen does not have its own materials in the comparison frames.
+- There is no `~/.local/share/gothic-ai/content` content directory on Ryzen.  `gi-clips` and `gi-reference` test bench do not set `OPENGOTHIC_CONTENT`, so the engine takes this path.
+- In `game.log`, no GI (`final`, `turn-*`, all `exp` experiments) is a string `materials: N entries`. So `Resources::materialMapsEnabled()` is false, ORM is not created, and `probe_ambient.frag` is not created `MATERIAL_MAPS`.
+- The pixels of their materials are 0 in all 18 angles.  `orm.r * (1 - orm.b)` multiplier is not in the shader, `gi_compare` without it coincides with the previous one.
 
-Эталон поэтому не менялся: ключ `gi-ref-3f9e4c28ca68`, его кадры совпадают с `gi-ref-f15e163e50a0` побайтно. Трассировщик ORM не читает. Когда сравнение пойдёт со своими материалами (личная установка), это расхождение появится; запись — в [`step-2.md`](step-2.md#эталон-в-самом-движке).
+The reference is therefore not changed: the key `gi-ref-3f9e4c28ca68`, its frames coincide with `gi-ref-f15e163e50a0` by by byte. The ORM Traceer doesn't read. When the comparison goes with your materials (personal installation), this discrepancy will appear; record [`step-2.md`](step-2.md#the-benchmark-in-the-engine-itself).
 
-### Куда терялись 13–16 %: разбор опытами
+### Where did 13–16 % go: analysis of the experiments
 
-Метод — разделить свет на части и сравнить каждую с той же частью эталона. Отладочная сборка вне ветки:
-- растр без прямого света или без отражённого;
-- трассировщик без прямого света первого попадания или только с ним.
+The method is to divide the light into parts and compare each with the same part of the standard. Debugging off-line assembly:
+- raster without direct light or without reflected light;
+- tracer without direct light of first hit or only with it.
 
-Шесть ракурсов: две хижины, конюшня, дом Лобарта, пещера днём, рынок. Числа — медианы клеток, в линейном свете: тонмаппер обращён по пикселям (`exp2/lincmp.py`).
+Six angles: two huts, stables, Lobart's house, cave by day, market. Numbers are medians of cells, in linear light: tonmapper is pixel-directed (`exp2/lincmp.py`).
 
-| Опыт | хижина 1 / 2 | конюшня | дом Лобарта | пещера | рынок |
+| Experience | cabin 1 / 2 | stable | lobart | cave | market |
 |---|---|---|---|---|---|
-| только прямой свет: растр / эталон | 0,99 / 0,99 | 0,99 | 0,97 | 0,94 | 0,98 |
-| только отражённый: пробы / эталон | **0,73 / 0,75** | **0,79** | 0,93 | 0,89 | 1,00 |
-| оракул: путь трассировщика из пикселя G-буфера, накоплен / эталон | 0,99 / 0,99 | 0,98 | 0,99 | 0,96 | 0,96 |
-| тот же путь из углов клетки пробы с весами сбора / эталон | 0,98 / 0,99 | 0,99 | 1,00 | 0,96 | 0,98 |
-| точный путь из пробы по её 256 направлениям (E7) / эталон | 0,77 / 0,83 | 0,86 | 0,97 | 0,94 | 1,01 |
-| то же со случайным поворотом направлений каждый кадр | 0,77 / 0,83 | 0,85 | 0,99 | 0,94 | 1,01 |
-| пробы / эталон, оба **без ламп** | **0,97 / 0,97** | **0,99** | 0,98 | 0,96 | 1,01 |
-| эталон без ламп / эталон: доля ламп в отражённом свете | 70 % / 65 % | 49 % | 54 % | 16 % | 0 % |
-| эталон с лампами через RIS проб / эталон с деревом трассировщика | 1,00 / 1,00 | 1,00 | 1,00 | 1,00 | 1,00 |
-| свет ламп функцией проб в пикселе / растровые лампы | 1,00 / 1,00 | 1,00 | 1,01 | 1,00 | 1,00 |
+| direct light only: Raster/reference | 0,99 / 0,99 | 0,99 | 0,97 | 0,94 | 0,98 |
+| only reflected: samples / standard | **0,73 / 0,75** | **0,79** | 0,93 | 0,89 | 1,00 |
+| oracle: tracer path from G buffer pixel, accumulated/reference | 0,99 / 0,99 | 0,98 | 0,99 | 0,96 | 0,96 |
+| same path from the corners of the sample cell with collection weights/standard | 0,98 / 0,99 | 0,99 | 1,00 | 0,96 | 0,98 |
+| the exact path from the sample in its 256 directions (E7) / reference | 0,77 / 0,83 | 0,86 | 0,97 | 0,94 | 1,01 |
+| same with random turn of directions each frame | 0,77 / 0,83 | 0,85 | 0,99 | 0,94 | 1,01 |
+| sample/standard, both **lampless** | **0,97 / 0,97** | **0,99** | 0,98 | 0,96 | 1,01 |
+| lampless standard/standard: fraction of lamps in reflected light | 70 % / 65 % | 49 % | 54 % | 16 % | 0 % |
+| standard with lamps via RIS samples / reference with tracer tree | 1,00 / 1,00 | 1,00 | 1,00 | 1,00 | 1,00 |
+| lamp function of samples in pixel / raster lamps | 1,00 / 1,00 | 1,00 | 1,01 | 1,00 | 1,00 |
 
-Что из этого следует:
-- Прямой свет растра верен, теряется отражённый.
-- Положения проб, веса сбора и направления сэмплов свет не теряют: оракулы из пикселя и из углов клетки совпадают с эталоном.
-- Без ламп пробы совпадают с эталоном. Весь разрыв — в отражённом свете ламп.
-- Сама формула ламп верна в обеих оценках.
+What does this mean:
+- The light of the Raster is true, the reflected light is lost.
+- The positions of samples, the weight of collection and the direction of samples do not lose light: the oracles from the pixel and from the corners of the cell coincide with the standard.
+- Without lamps, the samples match the standard. The whole gap is in the reflected light of the lamps.
+- The formula of the lamps is correct in both estimates.
 
-Днём лампы умножаются на `max(1, exposure)/exposure`. Экспозиция в полдень — `1/(3,125 · яркость освещённого белого)` ≈ 8·10⁻⁶, множитель ≈ 1,2·10⁵. Стена в десятках сантиметров от свечи даёт радиус-яркость порядка 10⁶. Сэмплы проб хранились в RGB9E5 (потолок 65 408), кубы — в RGBA16F (потолок 65 504), оба до экспозиции. **Свет ламп у самой лампы обрезался.** Солнце (≤ 3,9·10⁴) и ночь потолка не достигают, поэтому темнели только дневные помещения с лампами. Опыты `ptl` и E7 прошлого круга шли через то же хранилище, поэтому «+3 %» и «лампы дают 8 %» в разборе выше неверны.
+In the daytime, the lamps multiply by `max(1, exposure)/exposure`. Exposition at noon `1/(3,125 · яркость освещённого белого)` ≈ 8·10⁻⁶, multiplier ≈ 1,2·10⁵. A wall tens of centimeters from a candle gives radius-brightness of order 10⁶. Samples were stored in RGB9E5 (65 408), cubes in RGBA16F (65 504 ceiling), both before exposure. **The light of the lamps near the lamp itself has been cut off.** Sun ≤ (≤ 3,9·10⁴) night they don't reach the ceiling therefore, only day rooms with lamps darkened.  `ptl` and E7 experiments from the previous round were conducted through the same storage, so "+3 %" and "lamps give 8 %" in the above parsing are incorrect.
 
-**Исправление** (`probe_common.glsl`, `probeStoreScale`): сэмплы и кубы хранятся с масштабом 2⁻⁸. Потолок — 1,7·10⁷, тёмный угол ночью (10⁻³) сохраняет точность около 1,5 %. Отражённый свет хижины: 0,73 / 0,75 → 0,91 / 0,87, конюшни — 0,79 → 0,87. При масштабе 2⁻¹² — те же числа, обрезки больше нет.
+**Correction** (`probe_common.glsl`, `probeStoreScale`): samples and cubes are stored at scale 2⁻⁸. The ceiling 1,7·10⁷, dark corner at night (10⁻³) retain near-precision 1,5 %. Reflected light of the hut: 0,73 / 0,75 → 0,91 / 0,87, stables — 0,79 → 0,87. On a scale 2⁻¹² — same number, no more pruning.
 
-Ловушки опытов (стоили нескольких ложных выводов):
-- **TAA темнит шумный кадр.** Оракул с одним-четырьмя путями на пиксель после TAA дал 0,60 эталона, без TAA — 0,99 в дисплейной шкале. Ограничение истории по соседям срезает яркие выбросы. Так, видимо, ошибся и «оракул» 2а.
-- **Шумный кадр нельзя сравнивать ни в одной шкале.** Дисплейная завышает среднее (у ACES выпуклый носок), линейная занижает (выбросы обрезаны на 1,0). Тот же оракул без накопления давал 0,99 в дисплее и 0,80 в линейном свете. Верны только кадры, накопленные в линейном свете до тонмаппера, как у эталона: так сделаны оба оракула в таблице.
-- Эталон копит около 360 кадров. Его остаточный шум завышает тёмные клетки в дисплее на 2–3 %: эталон с RIS-лампами, менее шумный, даёт 0,97–0,98 в дисплее при 1,00 в линейном свете.
+Traps of experiments (worth a few false conclusions):
+- **TAA darken.** An oracle with one to four paths per pixel after TAA gave a 0,60 reference, without TAA — 0,99 on the display scale. Restricting history on neighbours cuts bright emissions. So, apparently, the Oracle "was mistaken" 2.
+- **Noise frames cannot be compared on any scale.** The display overstates the average (ACES has a convex sock), the linear understates (emissions are cut off by the 1,0). The same oracle without accumulation gave 0,99 in display and 0,80 in linear light. Only the frames accumulated in linear light to the tonmapper, as in the standard, are true: so both oracles in the table are made.
+- The benchmark saves around 360 frames. Its residual noise overstates the dark cells in the display by 2–3 %: a reference with RIS lamps, less noisy, gives 0,97–0,98 in the display at 1,00 in linear light.
 
-### Застрявшие сэмплы краевых проб
+### Stuck edge sample
 
-Клип затухания без сброса показал вторую ошибку. После 12:00 → 22:00 хижина держала яркие квадраты дневного света по клетке пробы до конца клипа (14 с). Со сбросом и с пересветом проб вне экрана каждый кадр квадратов нет.
+The clip of attenuation without reset showed the second error. After 12:00 → 22:00, the hut held bright squares of daylight across the sample cage until the end of the clip (14 s a snippet of light). With reset and re-light samples off-screen, each frame of squares is not.
 
-Причина. Номер пересвечиваемого сэмпла брался от номера кадра: `frameId + probeId`. Проба на краю экрана видна только при части фаз дрожания TAA, и её бит `SEEN` чередовался с чётностью кадра. В кадры «видна» она пересвечивала сэмплы одной чётности, в кадры «не видна» пропускалась как проба вне экрана по `(frameId + probeId) % 2`. Половина её сэмплов не пересвечивалась никогда.
+Reason. The number of the translucent sample was taken from the frame number: `frameId + probeId`. The sample at the edge of the screen is only visible during part of the TAA shake phases, and its `SEEN` bit alternated with the parity of the frame. In the frames "visible" she overshadowed samples of one parity, in the frames "not visible" was passed as a sample outside the screen on the screen `(frameId + probeId) % 2`. Half of her samples never got overlit.
 
-Исправление: очередь сэмплов идёт по счётчику пересветов самой пробы. Поле `Probe::turn`, бывшее `padd0`, растёт в интеграции, когда пробу пересветили. Ошибка касалась любой смены света без скачка: погасший огонь, вспышка.
+Correction: the sample queue goes on the counter of the lights of the sample itself.  `Probe::turn` field, formerly `padd0`, grows in integration as sample re-lights. The error concerned any change of light without a jump: an extinguished fire, a flash.
 
-### Затухание света в цепочках проб
+### Light attenuation in sample chains
 
-`scripts/bench/gi-decay.bench`: хижина и пещера бандитов (ракурсы `hut-night-1`, `cave-night-1`), 1 с полудня, `set time 22 0`, 14 с ночи; камера стоит. Сброс на скачке выключен: `OPENGOTHIC_GI_JUMP_RESET=0`. `gi_compare.py --decay` печатает, во сколько раз клетки ярче своего конца (ночи) через 0,5, 1 и 2 с, и время, когда все клетки в пределах 10 %. Клетки пламени (мерцание в конце больше 10 %) не считаются, каждая клетка — медиана 15 кадров: искры костра пересекают клетку на 3–5 кадров. Ночью в пещере светлее порога только 5 клеток у костра.
+`scripts/bench/gi-decay.bench`: cave of Bandits ( `hut-night-1`, `cave-night-1`), 1 from noon, `set time 22 0`, 14 from night; camera. The jump jump is off: `OPENGOTHIC_GI_JUMP_RESET=0`. `gi_compare.py --decay` prints how many times brighter the cells are at their end (night) through 0,5, 1, and 2 c, and the time when all cells are within the range of the cells 10 %. Flame cells (flickering at the end is greater than 10 %) are not counted, each cell is the median of 15 frames: fire sparks cross the cell on 3–5 frames. At night, only 5 cells at the campfire are lighter than the threshold.
 
-| Вариант | хижина: самая яркая (медиана) через 0,5 / 1 / 2 с | хижина: все в 10 % | пещера: самая яркая через 0,5 / 1 / 2 с | пещера: в 10 % |
+| Variant | hut: brightest (median) via 0,5 / 1 / 2 s | cabin: all in 10 % | cave: brightest through 0,5 / 1 / 2 s | cave 10 % |
 |---|---|---|---|---|
-| сэмплы за 0,25 с, вне экрана раз в 2 кадра (с исправлением `turn`) | ×452 (×73) / ×19 (×7,1) / ×1,08 | 1,93 с | ×251 / ×18 / ×0,94 | 1,83 с |
-| пробы вне экрана — каждый кадр | ×191 (×40) / ×1,30 (×1,16) / ×1,04 | 1,30 с | ×112 / ×1,21 / ×0,96 | 1,60 с |
-| **сэмплы за 0,125 с (принято)** | **×22 (×8,3) / ×1,11 (×1,05) / ×1,03** | **1,07 с** | **×19 / ×1,08 / ×0,94** | **0,80 с** (медиана; одна тусклая клетка у костра качается в ±10 % с огнём до 3,8 с) |
+| samples per 0,25 s, off-screen once in the 2 frame (with correction `turn`) | ×452 (×73) / ×19 (×7,1) / ×1,08 | 1,93 s | ×251 / ×18 / ×0,94 | 1,83 s |
+| screenshots - every frame | ×191 (×40) / ×1,30 (×1,16) / ×1,04 | 1,30 s | ×112 / ×1,21 / ×0,96 | 1,60 s |
+| **samples for 0,125 s (accepted)** | **×22 (×8,3) / ×1,11 (×1,05) / ×1,03** | **1,07 with** | **×19 / ×1,08 / ×0,94** | **0,80 with** (median; one dim cage at the campfire swings to ±10 % with fire to 3,8 s) |
 
-- **Почему так долго.** Дневной свет в 10³–10⁴ раз ярче ночного. Его остаток гаснет по цепочке отскоков: каждый пересвет сэмпла берёт отскок у соседней пробы прошлого кадра, и за один полный пересвет остаток падает примерно в 1/альбедо раз. Время пропорционально периоду пересвета, поэтому его половина и даёт половину времени. Пересвет проб вне экрана каждый кадр помогает меньше: цепочку держат и пробы на экране.
-- **Цена.** На стенде (Ryzen, 2560×1440, около 126 к/с) период пересвета 32 кадра; при 0,125 с он становится 16, то есть пересвета за кадр вдвое больше. Замер с принудительным периодом в одном прогоне: весь GI 0,74–0,89 → 0,81–0,98 мс (+0,07–0,10), `GI-Lighting` 0,27–0,38 → 0,34–0,47 мс. Принято: в пределах +0,3 мс. При 30–60 к/с работа пересвета за кадр тоже вдвое больше прежней.
-- Со сбросом на скачке (как в игре по умолчанию) свет ночи набирается заново за отклик `hut-response` и квадратов нет.
-- Клипы: `2026-11-10/decay/decay-final` — итоговый код; `decay2-*` — варианты; `decay-off*` — до исправления `turn` (с квадратами); `decay-reset-on` — со сбросом.
+- **Why is it so long.** Daylight in 10³–10⁴ once night-bright. Its remainder goes out in a chain of rebounds: each sample rebounds from the neighboring sample of the past frame, and for one full relight the remainder falls approximately in 1 / albedo once. Time is proportional to the period of re-light, so half of it gives half the time. Overlight samples off the screen each frame helps less: the chain is held and samples on the screen.
+- **Cost.** On the test bench (Ryzen, 2560×1440, about 126 f/s) the period of relighting of the 32 frame;  0,125 becomes 16, which means twice as much per frame. Measurement with a forced period in one run all GI 0,74–0,89 → 0,81–0,98 ms (+0,07–0,10), `GI-Lighting` 0,27–0,38 → 0,34–0,47 ms. Adopted: within +0,3 ms. At 30–60 k / s, the work of relight per frame is also twice as much as the previous one.
+- With a jump reset (as in the default game), the night light is re-typed for `hut-response` response and no squares are available.
+- Clips: `2026-11-10/decay/decay-final` - final code; `decay2-*` — variant; `decay-off*` — before correction of `turn` (with squares); `decay-reset-on` — discharged.
 
-### Итог проверки
+### Results of the audit
 
-Итоговый прогон — после влития `main` (ветка `71c7756a1`): `MIN_WITHIN=70 MAX_LEAK=1.25 bash ~/.codex/checks/gothic/gi-2b-check.sh .`, эталон `gi-ref-3f9e4c28ca68` (не менялся). Пороги ослаблены [решением пользователя](#решение-пользователя-2026-11-10): 70 % клеток вместо 75 % и самая яркая клетка утечки 1,25 вместо 1,15. Прогон прошёл целиком: тесты (`check.py` ничего не выбрал), сборки Ryzen и Mac, кадры, отклик, поворот, цена. Кадры и журнал — `/mnt/shared/gothic-ai/gi-2b/2026-11-10/final-merged/`. Кадры совпали с прогоном до влития `main` (`2026-11-10/final`) до сотых в каждой строке таблицы.
+Final run - after infusion of `main` ( `71c7756a1`): `MIN_WITHIN=70 MAX_LEAK=1.25 bash ~/.codex/checks/gothic/gi-2b-check.sh .`, `gi-ref-3f9e4c28ca68` (standard not changed). Thresholds weakened by [user-definition](#user-decision-2026-11-10): 70 % of cells instead of 75 % and the brightest cell leakage of 1,25 instead 1,15. The run was complete: tests (`check.py` did not choose anything), Ryzen and Mac builds, frames, response, turn, price. Footage and magazine — `/mnt/shared/gothic-ai/gi-2b/2026-11-10/final-merged/`. The frames coincided with the run before the infusion of `main` (`2026-11-10/final`) to the hundredths in each row of the table.
 
-| Кадр | 2а | 2б-1 | 2б-1 после пересмотра | клеток вне ±15 %: 2а / 2б-1 / пересмотр |
+| Frame | 2? | 2b-1 | 2b-1 post-revision | cellulose outside15 %: 2a 2b-1 revision |
 |---|---|---|---|---|
-| пещера днём, вход | 0,90 | 0,89 | 0,90 (0,56…4,89) | 8 / 10 / 8 из 24 |
-| пещера днём, костёр | 0,91 | 0,93 | 0,93 (0,42…1,58) | 10 / 9 / 9 из 24 |
-| пещера ночью, 1 | 0,93 | 0,90 | 0,90 (0,39…2,53) | 6 / 5 / 5 из 10 |
-| пещера ночью, 2 | 0,96 | 0,96 | 0,96 (0,79…3,51) | 7 / 6 / 6 из 14 |
-| дом Лобарта днём, 1 | 0,88 | 0,91 | 0,93 (0,72…1,13) | 11 / 9 / 7 из 24 |
-| дом Лобарта днём, 2 | 0,94 | 0,96 | 0,98 (0,71…1,20) | 5 / 4 / 4 из 24 |
-| лес, 1 | 0,99 | 1,00 | 1,00 (0,75…1,10) | 3 / 3 / 3 из 24 |
-| лес, 2 | 1,01 | 1,02 | 1,02 (0,82…1,46) | 7 / 7 / 7 из 24 |
-| улица ночью, 1 | 0,99 | 0,99 | 0,99 (0,31…2,32) | 8 / 8 / 8 из 24 |
-| улица ночью, 2 | 0,95 | 0,96 | 0,96 (0,82…2,50) | 8 / 7 / 7 из 24 |
-| хижина днём, 1 | 0,81 | 0,83 | **0,92** (0,77…1,02) | 15 / 15 / **6** из 24 |
-| хижина днём, 2 | 0,76 | 0,81 | **0,88** (0,69…1,22) | 20 / 19 / **11** из 24 |
-| хижина ночью | 0,83 | 0,89 | 0,89 (0,66…1,02) | 15 / 9 / 9 из 24 |
-| дом со свечой, 1 | 0,92 | 0,93 | 0,94 (0,66…1,45) | 12 / 11 / 11 из 24 |
-| дом со свечой, 2 | 1,02 | 1,03 | 1,03 (0,78…1,11) | 1 / 2 / 2 из 24 |
-| рынок днём | 0,98 | 0,99 | 0,99 (0,83…1,06) | 1 / 1 / 1 из 24 |
-| конюшня днём, 1 | 0,87 | 0,90 | **0,92** (0,63…0,97) | 10 / 10 / **6** из 24 |
-| конюшня днём, 2 | 0,91 | 0,93 | 0,95 (0,70…1,00) | 9 / 8 / 8 из 24 |
-| **все кадры, медиана** | **0,92** | **0,94** | **0,95** | |
-| **клеток в пределах ±15 %** | **62 %** | **65 %** | **71 %** | из 408 |
+| cave by day, entrance | 0,90 | 0,89 | 0,90 (0,56…4,89) | 8 / 10 / 8 from 24 |
+| cave by day, fire | 0,91 | 0,93 | 0,93 (0,42…1,58) | 10 / 9 / 9 from 24 |
+| cave, 1 | 0,93 | 0,90 | 0,90 (0,39…2,53) | 6 / 5 / 5 from 10 |
+| cave, 2 | 0,96 | 0,96 | 0,96 (0,79…3,51) | 7 / 6 / 6 from 14 |
+| lobart, 1 | 0,88 | 0,91 | 0,93 (0,72…1,13) | 11 / 9 / 7 from 24 |
+| lobart, 2 | 0,94 | 0,96 | 0,98 (0,71…1,20) | 5 / 4 / 4 from 24 |
+| forest, 1 | 0,99 | 1,00 | 1,00 (0,75…1,10) | 3 / 3 / 3 from 24 |
+| forest, 2 | 1,01 | 1,02 | 1,02 (0,82…1,46) | 7 / 7 / 7 from 24 |
+| street, 1 | 0,99 | 0,99 | 0,99 (0,31…2,32) | 8 / 8 / 8 from 24 |
+| street, 2 | 0,95 | 0,96 | 0,96 (0,82…2,50) | 8 / 7 / 7 from 24 |
+| day-house, 1 | 0,81 | 0,83 | **0,92** (0,77…1,02) | 15 / 15 / **6** from 24 |
+| day-house, 2 | 0,76 | 0,81 | **0,88** (0,69…1,22) | 20 / 19 / **11** from 24 |
+| cabin | 0,83 | 0,89 | 0,89 (0,66…1,02) | 15 / 9 / 9 from 24 |
+| candle-house, 1 | 0,92 | 0,93 | 0,94 (0,66…1,45) | 12 / 11 / 11 from 24 |
+| candle-house, 2 | 1,02 | 1,03 | 1,03 (0,78…1,11) | 1 / 2 / 2 from 24 |
+| day-time | 0,98 | 0,99 | 0,99 (0,83…1,06) | 1 / 1 / 1 from 24 |
+| stable, 1 | 0,87 | 0,90 | **0,92** (0,63…0,97) | 10 / 10 / **6** from 24 |
+| stable, 2 | 0,91 | 0,93 | 0,95 (0,70…1,00) | 9 / 8 / 8 from 24 |
+| **all the shots, the median** | **0,92** | **0,94** | **0,95** | |
+| **cellulose within ±15 %** | **62 %** | **65 %** | **71 %** | from 408 |
 
-`main` против эталона — столбец 2а: код `-gi 1` на `main` с итога 2а не менялся, эталон тот же.
+`main` against the standard - column 2a `-gi 1` on `main` bottom-up 2it's not changed, it's the same standard.
 
-- **Поворот:** наибольшее изменение клетки 1,2 %, медиана 0,6 %; в пределах 5 % — с первого кадра после возврата.
-- **Отклик** `hut-response`: самая медленная клетка — 200 мс, первый кадр — 79 % новой яркости (до влития `main` — 133 мс и 97 %; было 267 мс). Порог — 500 мс.
-- **Утечки:** `hut-day-1` 1,02, `hut-night-1` 1,02, **`hut-day-2` 1,22** — выше прежнего порога 1,15, в пределах ослабленного 1,25 (разбор ниже).
-- **Цена** — стенд итогового прогона, Ryzen, 3080, 2560×1440, около 126 к/с; отчёт `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261110T065038Z-50528`. В `report.json` коммит `71c7756a1`, без изменённых файлов, есть счётчики `gi_probes_from_hits` и `gi_probes_freed`: измерен бинарник ветки. Мс GPU:
+- **Turn:** greatest change in 1,2 %, median 0,6 %; within 5 % – from the first frame after the return.
+- **Response** `hut-response`: slowest cell - 200 ms, the first frame - 79 % of new brightness (before the infusion of `main` — 133 ms and 97 %; was 267 ms). Threshold - 500 ms.
+- **Leaks:** `hut-day-1` 1,02, `hut-night-1` 1,02, **`hut-day-2` 1,22** — above the previous 1,15 threshold, within the weakened 1,25 (discussion below).
+- **Cost** — test bench of the final run, Ryzen, 3080, 2560×1440, about 126 k / s; report `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261110T065038Z-50528`.  `report.json` commit `71c7756a1`, without modified files, has `gi_probes_from_hits` and `gi_probes_freed` counters: the branch binary is measured. MS GPU:
 
-  | Место | весь GI | `GI-Lighting` | `GI-Alloc` | `AmbientLight` | `LightsTree` | `GI-HashMap` | `GI-Trace` | `GI-Stats` | GPU кадра | живых / новых / из попаданий / освобождённых за кадр |
+  | Place | whole GI | `GI-Lighting` | `GI-Alloc` | `AmbientLight` | `LightsTree` | `GI-HashMap` | `GI-Trace` | `GI-Stats` | GPU frame | live/new/from hits/released off-screen |
   |---|---|---|---|---|---|---|---|---|---|---|
-  | бой | **0,99** | 0,42 | 0,24 | 0,24 | 0,10 | 0,03 | 0,02 | 0,02 | 2,97 | 36 987 / 8 / 7 / 8 |
-  | лес | **0,96** | 0,47 | 0,21 | 0,20 | 0,10 | 0,04 | 0,01 | 0,02 | 3,01 | 40 963 / 7 / 6 / 7 |
-  | гавань | **0,95** | 0,47 | 0,21 | 0,19 | 0,10 | 0,04 | 0,01 | 0,02 | 2,73 | 44 288 / 12 / 12 / 14 |
-  | интерьер | **0,81** | 0,33 | 0,20 | 0,20 | 0,10 | 0,03 | 0,01 | 0,02 | 3,67 | 35 583 / 4 / 4 / 3 |
-  | рынок | **0,91** | 0,42 | 0,21 | 0,20 | 0,10 | 0,03 | 0,01 | 0,02 | 3,19 | 38 473 / 13 / 13 / 12 |
+  | fight | **0,99** | 0,42 | 0,24 | 0,24 | 0,10 | 0,03 | 0,02 | 0,02 | 2,97 | 36 987 / 8 / 7 / 8 |
+  | forest | **0,96** | 0,47 | 0,21 | 0,20 | 0,10 | 0,04 | 0,01 | 0,02 | 3,01 | 40 963 / 7 / 6 / 7 |
+  | harbor | **0,95** | 0,47 | 0,21 | 0,19 | 0,10 | 0,04 | 0,01 | 0,02 | 2,73 | 44 288 / 12 / 12 / 14 |
+  | interior | **0,81** | 0,33 | 0,20 | 0,20 | 0,10 | 0,03 | 0,01 | 0,02 | 3,67 | 35 583 / 4 / 4 / 3 |
+  | market | **0,91** | 0,42 | 0,21 | 0,20 | 0,10 | 0,03 | 0,01 | 0,02 | 3,19 | 38 473 / 13 / 13 / 12 |
 
-  Против первой версии 2б-1 (0,75–0,92) — +0,06–0,09 мс: `GI-Lighting` 0,27–0,38 → 0,33–0,47, пересвет вдвое быстрее. Порог — 1,5 мс. Стенд дважды падал до влития `main`: дерево сборки стенда общее и собрано с новой сборкой Tempest из `main` (`1e56748ce`: `spirv-cross-hlsl` только на Windows), поэтому ветка на старой базе не линковала `content-convert`; одна попытка измерила чужой бинарник `main`.
+  Against the first version 2b-1 (0,75–0,92) — +0,06–0,09 ms `GI-Lighting` 0,27–0,38 → 0,33–0,47 – double the speed of the lighting. Threshold - 1,5 ms. The test bench fell twice to the infusion of `main`: the assembly tree of the test bench is common and assembled with the new Tempest assembly from `main` (`1e56748ce`: `spirv-cross-hlsl` only on Windows), so the branch on the old base did not link `content-convert`; one attempt measured someone else's binary `main`.
 
-### Клетка 1,22 в `hut-day-2`: не свет сквозь стену
+###  1,22 in `hut-day-2`: Not light through the wall
 
-Клетка — правый край второго ряда, стена у штурвала. Было 0,90, стало 1,22. Рядом со штурвалом на стене висит лампа: в кадре «только лампы» спицы отбрасывают от неё жёсткие тени. Пятно — мягкий свет проб на той же стороне стены, левее спиц. В эталоне и до исправления масштаба его нет.
-- **Около 5 % — базис куба.** Стена наклонена к осям мира, и её нормаль читается смесью двух граней, например `0,5·C(+x) + 0,5·C(+z)`. Грань `+x` у пробы в 12 см перед стеной включает направления «за плоскостью пикселя», то есть горячую стену у лампы рядом. Сам пиксель на стене от своей плоскости света не получает. Опыт: пиксель интегрирует 256 сэмплов пробы по своей нормали, мимо граней куба (E5) — клетка 1,15 → 1,09, шесть ракурсов 79 → 81 % клеток. До исправления горячее пятно было обрезано в 15 раз, и этой утечки не было видно.
-- **Около 6 % — разброс между прогонами:** та же клетка с тем же кодом дала 1,22 в полном `gi-clips` и 1,15 в коротком сценарии. Вероятная причина — мерцание этой лампы в момент снимка (эталон копит 12 с); это не проверено.
+The cage is the right edge of the second row, the wall at the wheel. It was 0,90, so it was 1,22. Next to the steering wheel on the wall hangs a lamp: in the frame "only lamps" spokes cast from her hard shadows. Spot - soft sample light on the same side of the wall, to the left of the spokes. In the standard and before the correction of scale it is not.
+- **About 5 % is the basis of the cube.** The wall is tilted to the axes of the world, and its normal is read by a mixture of two faces, for example `0,5·C(+x) + 0,5·C(+z)`. The `+x` edge at the 12 cm sample in front of the wall includes directions "behind the pixel plane", that is, a hot wall near the lamp. The pixel itself on the wall does not receive light from its plane. Experience: The pixel integrates 256 samples of the sample according to its normal past the cube faces (E5) – 1,15 → 1,09, six angles 79 → 81 % of cells. Before the fix, the hot spot had been cut 15 times and this leak was not visible.
+- **About 6 % - the spread between runs:** the same cell with the same code gave 1,22 in full `gi-clips` and 1,15 in the short-case scenario. The probable reason is the flickering of this lamp at the time of the photo (the standard stores 12 s a silhouette); it's not tested.
 
-Подбором порог не обходил. Лечение — базис облучённости богаче шести граней или интеграл по нормали пикселя. Это отдельная работа с ценой, она переходит в 2б-2.
+I didn't get past the threshold. Treatment - the basis of irradiation richer than six faces or integral of the normal pixel. It's a separate job with a price, it goes into 2b-2.
 
-### Решение пользователя 2026-11-10
+### User decision 2026-11-10
 
-Пользователь принял 2б-1 по листам и клипам при 71 % клеток. Пороги проверки 2б-1 ослаблены: не меньше 70 % клеток в пределах ±15 % и самая яркая клетка утечки не выше 1,25. Цель 75 % и клетка `hut-day-2` 1,22 переносятся на 2б-2.
+User accepted 2b-1 by sheets and clips 71 cellulose. Verification thresholds 2b-1 weakened: no less 70 % of cells within ±15 % and the brightest leakage cell is no higher 1,25. Goal 75 percent and cell `hut-day-2` 1,22 transpose 2b-2.
 
-В 2б-2 переходят:
-- **цель 75 % клеток** в пределах ±15 % (сейчас 71 %, 120 клеток из 408 вне);
-- **облучённость пробы точнее по направлениям.** Куб из шести граней переоценивает косую стену у горячего пятна: грань включает направления за плоскостью пикселя. Опыт «интеграл 256 сэмплов по нормали пикселя» дал клетке `hut-day-2` 1,09 вместо 1,15 в том же прогоне, шести ракурсам — 81 % клеток вместо 79 %. Варианты: октаэдр облучённости, как у DDGI, или 14–26 направлений; цену мерить на стенде;
-- **утечки и порог 1,15:** клетка `hut-day-2`, видимость проб по дальностям их лучей, сдвиг проб из стен ([«Части»](#части)).
+V 2b-2 cross over:
+- ** 75 percent of the cells** within ±15 % (now 71 %, 120 cell 408 outside);
+- **irradiation of the sample more precisely in directions.** A cube of six faces overestimates the oblique wall at the hot spot: the edge includes directions beyond the plane of the pixel. The experience "of integral 256 samples of the normal pixel" gave the cell `hut-day-2` 1,09 instead 1,15 and then, in the same run, in six angles 81 % cells instead 79 %. Options: octahedron of irradiation, as in DDGI, or 14–26 directions; price test bench;
+- **leakages and threshold 1,15:**  `hut-day-2` cell, visibility of samples over the ranges of their rays, shift of samples from walls (["Parts"](#parts)).
 
-### Что дальше к 75 %
+### What's next 75 %
 
-Вне ±15 % остаются 120 клеток из 408:
-- **хижина днём 2 и конюшня** — остаток отражённого света ламп 0,87 после исправления, тот же базис и ближнее поле у ламп;
-- **пещера и улица ночью** — пламя-частицы и растровое ночное небо, как в 2а;
-- **хижина ночью** — 0,89, 9 клеток; в этом пересмотре её не разбирали.
+±15 % of the 120 cells remain 408:
+- ** 2 day hut and stable** — the remainder of the reflected light of the 0,87 lamps after correction, the same basis and the near field of the lamps;
+- **cave-street** — the flame-particles and raster night sky, as in 2;
+- **cabin** — 0,89, 9 cellulose; it was not taken apart in this revision.
 
-Следующие опыты:
-1. богаче базис облучённости (октаэдр облучённости, как у DDGI, или 14–26 направлений вместо шести граней), цену мерить на стенде;
-2. отражённый свет ламп у самой лампы — сравнить E5 и куб по клеткам у ламп;
-3. ночные кадры — по той же раскладке на части, что и днём.
+The following experiences:
+1. richer basis of irradiation (octahedron of irradiation, as in DDGI, or 14–26 directions instead of six faces), the price is measured in the test environment;
+2. the reflected light of the lamps at the lamp itself — compare E5 and cube by cells at the lamps;
+3. night shots - in the same layout into parts as during the day.
 
-## 2б-2: замысел (10.11.2026)
+## 2b-2: design (10.11.2026)
 
-Пользователь сказал начинать 2б-2 (2026-11-10). Из 2б-1 сюда [перешли](#решение-пользователя-2026-11-10) цель 75 %, облучённость пробы точнее шести граней и утечки.
+The user said to start 2b-2 (2026-11-10). Isa 2b-1 here [cross](#user-decision-2026-11-10) goal 75 %, irradiation of the sample is more accurate than six faces and leakage.
 
-### Цель
+### Goal
 
-- 75 % клеток в пределах ±15 % от эталона (сейчас 71 %).
-- Облучённость пробы верна по направлениям: косая стена у горячего пятна не светлее эталона. Клетка `hut-day-2` — 1,22.
-- Свет не идёт сквозь стены: ни одна клетка ракурсов утечек, старых и новых, не ярче эталона больше чем на 15 %.
-- Весь GI — не дороже 1,5 мс GPU в 1440p на 3080 (сейчас 0,81–0,99 мс). Поворот, отклик и затухание — не хуже 2б-1.
+- 75 % cells within ±15 % of the standard (currently 71 %).
+- The irradiation of the sample is correct in directions: the oblique wall at the hot spot is not lighter than the standard. cell `hut-day-2` — 1,22.
+- Light does not go through walls: no cell of leaks, old and new, is brighter than a standard 15 %.
+- All GI is no more expensive than 1,5 ms GPU in 1440p on 3080 (now 0,81–0,99 ms). Turning, responding and fading is no worse 2b-1.
 
-### Что не сходится после 2б-1
+### What doesn't add up after 2b-1
 
-Кадры итоговой проверки 2б-1 (`gi-2b/2026-11-10/final-merged`), по клеткам против эталона. Скрипт — `~/.codex/checks/gothic/gi-cellgrid.py`, он рисует сетку отношений поверх кадров. Вне ±15 % — 118 клеток из 408.
+Staffing of the final audit 2b-1 (`gi-2b/2026-11-10/final-merged`), cells against the standard. Script – `~/.codex/checks/gothic/gi-cellgrid.py`, it draws a grid of relationships over frames. ±15 % — 118 cells from 408.
 
-| Причина | Клеток | Где |
+| Reason | cell | Location |
 |---|---|---|
-| пламя-частицы: в растре есть, у эталона нет | 10 | костры пещер, фонари гавани |
-| пятно света у подножия фонаря рядом с камерой: в растре есть, у эталона нет | 5 | улица ночью 1 и 2 ([лист](step-2/2b2-cells-harbour-night-2.jpg)) |
-| небо: растровое не равно небу трассировщика | 10 | улица ночью 1 (0,31–0,63), лес 1 и 2, проём пещеры ночью, рынок |
-| герой и трава — их нет в сцене лучей, а в растре они отбрасывают тени и ловят солнце | 11 | дом со свечой 1 — по кадру это тень героя от свечи на стене, 6 клеток ([лист](step-2/2b2-cells-interior-night-1.jpg)); лес 2 — трава на скале, 5 ([лист](step-2/2b2-cells-forest-2.jpg)) |
-| свет проб | ≈ 82 | помещения днём: хижина 17, конюшня 14, дом Лобарта 11; пещеры ≈ 20; хижина ночью 9 (не разобрана); дом со свечой 5–7; прочее |
+| flame-particles: in raster there is, the standard does not have | 10 | cave fires, harbor lights |
+| spot of light at the foot of the lamp next to the camera: there is a raster, there is no standard | 5 | street at night 1 and 2 ([sheet](step-2/2b2-cells-harbour-night-2.jpg)) |
+| the sky is not the same as the sky | 10 |  1 (0,31–0,63) night street, 1 and 2 forest, cave opening at night, market |
+| hero and grass - they are not in the scene of rays, and in the rasta they cast shadows and catch the sun | 11 | house with a candle 1 - on the frame is the shadow of the hero from the candle on the wall, 6 cells ([sheet](step-2/2b2-cells-interior-night-1.jpg));  2 forest - grass on the rock, 5 ([sheet](step-2/2b2-cells-forest-2.jpg)) |
+| light | ≈ 82 | daytime: 17 hut, 14 stable, Lobart's house 11; cave ≈ 20; hut at night 9 (not disassembled); candle-house 5–7; elsewhere |
 
-Причины первых четырёх строк определены по кадру на глаз. Тень героя и пятно фонаря надо подтвердить кадром без героя и частиц.
+The reasons for the first four lines are determined by the frame by eye. The shadow of the hero and the lantern spot must be confirmed with a frame without the hero and particles.
 
-Около 36 клеток — не GI. Значит, чтобы взять 75 % на прежней мерке, свет проб должен вернуть 16 из своих ≈ 82 клеток. Больше всего клеток в тени помещений: отражённый свет хижины и конюшни после исправления хранения — 0,87–0,91 эталона ([пересмотр](#куда-терялись-1316--разбор-опытами)).
+The 36 cells are not GI. So to take 75 % at the previous measurement, the light samples must return 16 from their ≈ 82 cells. Most cells in the shade of the rooms: reflected light of the hut and stables after correction of storage - 0,87–0,91 standard ([revision](#where-did-1316--go-analysis-of-the-experiments)).
 
-### Что умеет наш движок
+### Our engine's capabilities
 
-По коду `main` `f12baf5b4`, `shader/lighting/rt/`.
-- **Куб пробы — шесть граней RGBA16F** (`lightBufferCoord`, 3×2 текселя). Грань — это `2 · среднее(L·|d_ось|)` по полусфере оси, то есть облучённость/π для нормали вдоль оси (`storeSample`). Пиксель смешивает три грани с весами `n²` (`probeReadAmbient`).
-- **Сбор в пикселе** (`probe_ambient.frag`):
-  - восемь углов клетки своего lod вокруг точки в 2,5 см над поверхностью;
-  - угол за плоскостью пикселя не берётся;
-  - вес — косинус, делённый на квадрат расстояния;
-  - «плохая» проба — ×10⁻⁵;
-  - если веса нет — берётся проба ноль, небо без заслонения.
-- **Отскок в точке попадания** (`bounce`, `lookupProbe`) берёт одну пробу — угол клетки, дальний по нормали. Без неё — пробу более грубого lod, потом свой куб пробы.
-- **Видимости в сборе нет.** Проба за углом стены берётся, если она стоит перед плоскостью пикселя. Дальности 256 лучей пробы лежат в `gbufferRayT`, но в сборе не используются.
-- **Лучи отсекают изнанку.** Поэтому доли попаданий в изнанку, как у DDGI, нет. «Плохая» проба определяется по попаданию ближе 5 см.
+Coded `main` `f12baf5b4`, `shader/lighting/rt/`.
+- **Cube of sample - six faces RGBA16F** (`lightBufferCoord`, 3×2 texel). The edge is `2 · среднее(L·|d_ось|)` on the axis hemisphere, i.e. irradiation/π for normal along the axis (`storeSample`). Pixel mixes three facets with weights `n²` (`probeReadAmbient`).
+- **Pixel collection** (`probe_ambient.frag`):
+  - eight corners of the cell of its lod around a point in 2,5 cm above the surface;
+  - pixel angle by pixel is not taken;
+  - weight is a cosine divided by the square of the distance;
+  - " bad-test — ×10⁻⁵;
+  - if there is no weight, then take a sample of zero, the sky without obscuring.
+- **rebound at point of hit** (`bounce`, `lookupProbe`) takes one sample, the angle of the cell far from normal. Without it, a rougher lod sample, then a cube sample.
+- **No visibility in the assembly.** A sample around the corner of a wall is taken if it is in front of the pixel plane. The ranges of 256 rays of the sample lie in `gbufferRayT`, but are not used in the collection.
+- **The rays cut inside out.** So the percentage of inside-outs, like DDGI, is not. The "bad" sample is determined by getting closer to 5 cm.
 
-### Как делают другие
+### How other projects handle this
 
-**Базис облучённости:**
-- **Куб из шести граней** — наш, как у Valve (McTaggart, 2004).
-  - Грань — полусфера вокруг оси, поэтому у косой нормали смесь граней берёт и направления за плоскостью пикселя.
-  - Опыт E5 2б-1: пиксель интегрирует 256 сэмплов пробы по своей нормали. Клетка 1,15 → 1,09, шесть ракурсов — 79 → 81 % клеток. Это потолок любого базиса.
-- **Сферические гармоники L2** ([Ramamoorthi, Hanrahan, 2001](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf)).
-  - 9 коэффициентов на канал. Облучённость — точная свёртка с косинусом до третьей полосы, средняя ошибка — единицы процентов.
-  - Ловушка — звон от яркого малого источника: отрицательные лепестки на обратной стороне. Его лечат оконной функцией (Sloan, «Stupid Spherical Harmonics Tricks», 2008).
-  - Хранение — 27 половинных чисел, 7 текселей RGBA16F на пробу против 6 сейчас.
-- **Октаэдр облучённости DDGI** ([Majercik и др., 2019](https://jcgt.org/published/0008/02/01/)).
-  - На пробу — 6×6 текселей с рамкой. Каждый тексель — среднее всех лучей с весом косинуса к своему направлению; в сборе — один билинейный отсчёт на пробу.
-  - Интеграция дороже: 36 текселей × 256 лучей. Память — 512 Б на пробу, 33 МБ на 65 536 проб.
+**The basis of irradiation:**
+- **Six-faced cube** — ours Valve (McTaggart, 2004).
+  - The edge is a hemisphere around the axis, so the oblique normal mixture of faces takes directions behind the plane of the pixel.
+  - Experience E5 2b-1:pixel integrates 256 sampled by its normal.  1,15 → 1,09, six angles – 79 → 81 % of cells. It's the ceiling of any base.
+- **Spherical harmonics L2** ([Ramamoorthi, Hanrahan, 2001](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf)).
+  - 9 channel-rate. Irradiation - accurate convolution with cosine to the third band, the average error - units of percent.
+  - Trap – ringing from a bright small source: negative petals on the back. It's being treated with window function (Sloan, "Stupid Spherical Harmonics Tricks", 2008).
+  - Storage – 27 half numbers, 7 texels RGBA16F to test against 6 now.
+- **Octahedron of irradiation DDGI** ([Majercik etc., 2019](https://jcgt.org/published/0008/02/01/)).
+  - For a sample - 6×6 teksels with a frame. Each texel is the average of all rays with a cosine weight to its direction; in the collection - one bilinear countdown for the test.
+  - Integration is more expensive: 36 Texels × 256 rays. Memory - 512 B per sample, 33 MB on 65 536 samples.
 
-**Видимость и утечки:**
-- **DDGI.** На пробу — октаэдр 14×14 со средней дальностью лучей и её квадратом. Вес по Чебышёву — вероятность, что точка видна пробе. Ещё точку сдвигают по нормали и к камере, чтобы не затенять её саму.
-  - Ловушки: память; тонкая стена при шаге сетки больше её толщины; самозатенение без сдвигов.
-- **Сдвиг проб из стен** (DDGI, [Majercik и др., 2021](https://jcgt.org/published/0010/02/01/)). Пробу, у которой больше четверти лучей попали в изнанку, сдвигают из стены, бесполезную — усыпляют. У нас изнанки нет, нужен другой признак, например доля коротких лучей.
-- **GI-1.0.** Бит «луч короче ячейки» в ключе хэша: у точек у самой стены своя ячейка.
+**Visibility and leakage:**
+- **DDGI.** On the sample - octahedron 14×14 with an average ray range and its square. Chebyshev weight - the probability that the point is visible to the sample. Another point is shifted to the normal and to the camera, so as not to obscure it itself.
+  - Traps: memory; slender wall at the step of the net is greater than its thickness; self-shade.
+- **Shifting samples from the walls** (DDGI, [Majercik etc., 2021](https://jcgt.org/published/0010/02/01/)). A sample in which more than a quarter of the rays fell inside out, is shifted from the wall, useless - put to sleep. We don't have a inside out, we need another sign, like the fraction of short rays.
+- **GI-1.0.** Bit "beam shorter than a cell" in the hash key: the points at the wall have its own cell.
 
-### Выбор
+### Choice
 
-1. **Сравнивать одинаковое.** Кадры GI снимаются дважды:
-   - как сейчас — для глаза и истории;
-   - без героя, NPC и частиц (`view hide animated morph pfx`): их нет в сцене лучей, значит нет и у эталона.
+1. **Comparing the same.**  GI footage is being shot twice:
+   - as it is now, for the eye and history;
+   - without hero, NPC and particles (`view hide animated morph pfx`): they are not in the scene of the rays, so there is no standard.
 
-   Цель 75 % остаётся на прежней мерке по 18 ракурсам, чтобы числа 2а, 2б-1 и 2б-2 были сравнимы. Кадры без героя нужны для разбора: какие клетки — свет проб, а какие нет.
-2. **Сначала разбор, потом правка.** На шести ракурсах помещений днём (две хижины, две конюшни, дом Лобарта, пещера) и двух ночных (хижина, дом со свечой) повторить раскладку пересмотра 2б-1 — уже после исправления хранения. Свет линейный, кадр накоплен без TAA. Варианты:
-   - пробы как есть;
-   - E5 — пиксель интегрирует 256 сэмплов проб по своей нормали: потолок базиса;
-   - E7 — в точке попадания точный путь трассировщика вместо отскока от проб: потеря в цепочке отскоков;
-   - E5 и E7 вместе — потолок проб при их местах и наборе направлений.
+   The 75 % goal remains on the same standard in 18 perspectives number 2ah 2b-1 and 2b-2 comparable. Footage without a hero is needed for analysis: which cells are the light of samples, and which are not.
+2. **First the debriefing, then the editing.** At six angles of the premises during the day (two huts, two stables, Lobart's house, a cave) and two night (hut, house with a candle) repeat the layout of the revision 2b-1 - after the correction of storage. Light linear, frame accumulated without TAA. Options:
+   - sample as is;
+   - E5 — pixel integrates 256 samples by its normal: the ceiling of the base;
+   - E7 — at the point of hitting the exact path of the tracer instead of bouncing off samples: loss in the chain of rebounds;
+   - E5  E7 together - the ceiling of samples at their places and a set of directions.
 
-   Из этого видно, сколько теряет базис, сколько — цепочка отскоков (одна проба в попадании, грубый lod, свой куб без пробы) и сколько остаётся на места проб.
-3. **Базис богаче шести граней** делаем в любом случае: он нужен клетке 1,22 и отскоку в точках попадания. Кандидаты — L2 с окном и октаэдр 6×6. Выбор — по близости к E5 на шести ракурсах и по цене на стенде.
-4. **Цепочка отскоков** — если разбор покажет потерю там. Например, отскок в попадании из нескольких углов клетки с весами сбора вместо одного угла. Цену мерить.
-5. **Утечки.**
-   - Новые ракурсы: лампа или факел за тонкой стеной ночью, тонкая стена изнутри на солнце.
-   - Видимость (Чебышёв по дальностям лучей пробы) и сдвиг проб — только если после базиса клетка ракурса утечки ярче эталона больше чем на 15 %.
-   - Отдельно посчитать, сколько пикселей в тёмных углах уходит в пробу ноль, небо без заслонения. Это тоже путь света туда, где его нет.
+   From this you can see how much the base loses, how much is the chain of rebounds (one sample in the hit, a rough lod, your cube without a sample) and how much remains on the sample sites.
+3. **The base is richer than six faces** we do it anyway: it is needed by the 1,22 cell and the rebound at the points of hitting. Candidates – L2 with window and octahedron 6×6. The choice is in proximity to E5 at six angles and at the price in the test environment.
+4. **Rebound chain** — if the analysis shows a loss there. For example, rebound in hits from multiple corners of a cell with a collection scale instead of one corner. price.
+5. **Leaks.**
+   - New angles: a lamp or torch behind a thin wall at night, a thin wall from the inside in the sun.
+   - Visibility (Chebyshev in the range of the sample rays) and sample shift - only if after the base the leakage cell is brighter than the standard 15 %.
+   - Separately calculate how many pixels in dark corners goes to sample zero, sky without obscuring. It is also the way of light to where it is not.
 
-### Приёмка 2б-2
+### Acceptance 2b-2
 
-- **Главное — глаз пользователя** на листах «2б-1 | 2б-2 | эталон»: хижина днём и ночью, конюшня, дом Лобарта, пещера днём, ракурсы утечек. И клип поворота.
-- **Ограждение — `gi-clips`:**
-  - не меньше 75 % клеток в пределах ±15 % по 18 прежним ракурсам, медиана 0,90–1,10;
-  - утечки: в `hut-day-1`, `hut-day-2`, `hut-night-1` и новых ракурсах утечек ни одна клетка не ярче эталона больше чем на 15 %.
-- **Таблица причин несошедшихся клеток** по кадрам без героя: пламя, небо, трава, свет проб.
-- **Поворот** — не больше 5 %, **отклик** — не дольше 0,5 с. **Затухание** `gi-decay` без сброса в хижине — не дольше 1,3 с (2б-1 — 1,07 с).
-- **Цена:** весь GI — не больше 1,5 мс на каждом из пяти мест стенда.
-- **Если 75 % не достигается,** подбором констант не добиваться: разобрать по таблице причин и остановиться.
+- **The main thing is the user's eye** leaflet "2b-1 | 2b-2 | standard" hut day and night stable, Lobart's house, cave by day, leaks. And a clip of the twist.
+- **Fence — `gi-clips`:**
+  - at least 75 % of cells within ±15 % of the previous 18 angles, median 0,90–1,10;
+  - leakage: in `hut-day-1`, `hut-day-2`, `hut-night-1` and new leak angles, no cell is brighter than the standard by more than one 15 %.
+- **Table of causes of non-convergent cells** on the frames without a hero: flame, sky, grass, light samples.
+- **Turn** —  5 %, **response** - no longer than 0,5 s **Attenuation** `gi-decay` without dumping in the hut - no longer 1,3 s (2b-1 — 1,07 s).
+- **Cost:** all GI – no more than 1,5 ms at each of the five booths.
+- **If 75 % is not reached,** selection of constants not to achieve: to disassemble the table of reasons and stop.
 
-## 2б-2: сделано
+## 2b-2: done
 
-Ветка `codex/gi-2b2-basis`, 10.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Кадры, клипы и опыты — `/mnt/shared/gothic-ai/gi-2b2/2026-11-10/`:
-- `final` — итоговая проверка: `gi-clips` (кадры как есть, `-bare`, `leak-*`), эталон, сравнения, поворот, затухание, отчёт стенда цены;
-- `exp` — опыты разбора: отладочная сборка (`exp/debug`, в ветку не вошла), сценарии и скрипты (`exp/scripts`), кадры каждого варианта (`exp/an-*`, `exp/leak-*`, `exp/lk-*`), съёмка мест для ракурсов утечек (`exp/survey*`), базовый прогон кода 2б-1 на новом сценарии (`exp/base2`), оба кандидата базиса целиком (`exp/clips-octa`, `exp/clips-sh`, `exp/perf-octa`, `exp/perf-sh`).
+Branch `codex/gi-2b2-basis`, 10.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Footage, clips and experiences — `/mnt/shared/gothic-ai/gi-2b2/2026-11-10/`:
+- `final` — final check: `gi-clips` (frames as is, `-bare`, `leak-*`), benchmark, comparisons, turn, fade, price test bench report;
+- `exp` — analysis experiments: debugging assembly (`exp/debug`, not included in the branch), scripts and scripts (`exp/scripts`), frames of each variant (`exp/an-*`, `exp/leak-*`, `exp/lk-*`), shooting of places for leak angles (`exp/survey*`), basic code run 2b-1 in the new scenario (`exp/base2`), both candidates of the basis in their entirety (`exp/clips-octa`, `exp/clips-sh`, `exp/perf-octa`, `exp/perf-sh`).
 
-«До» — код 2б-1 (`main` `d84dacd63`, GI не менялся с итога 2б-1) на новом сценарии (`exp/base2`), цена — итог 2б-1 (`perf-20261110T065038Z-50528`).
+" Before - code 2b-1 (`main` `d84dacd63`, GI did not change from the bottom 2b-1) in the new scenario (`exp/base2`), price - outcome 2b-1 (`perf-20261110T065038Z-50528`).
 
-**Коротко.**
-- Кадры без героя: в доме со свечой тень героя и пламя дают 8 из 10 несошедшихся клеток, а в пещере ночью пламя, наоборот, прячет недобор (2 клетки как есть, 7 без героя). `view hide` пламя не прятал — стенд поправлен.
-- 75 % клеток по 18 прежним ракурсам (было 72 % на том же сценарии), медиана 0,96; клетка `hut-day-2` 1,22 → 1,12; утечек выше 1,15 нет; весь GI 0,92–1,09 мс.
-- Разбор потерь: базис куба стоит 7 п. п. клеток отражённого света, но не яркости; ~9 % отражённого света теряется в свете ламп в точках попадания: формула пятна конуса из 2а занижает косой свет. Её бриф менять не разрешает — вопрос ниже.
-- Базис — L2 вместо куба: ближе к интегралу по нормали пикселя, чем октаэдр, дешевле его и меньше по памяти.
-- Утечек GI сквозь стены нет. Клетка 1,31 на первом варианте ракурса лампы — прямой свет растровой лампы сквозь доски.
+**Summary.**
+- Footage without a hero: in a house with a candle, the hero’s shadow and flame give 8 from 10 of unconverged cells, and in a cave at night, the flame, on the contrary, hides the defect (2 cells as is, 7 without a hero). `view hide` the flames were not hidden - the test bench was corrected.
+- 75 %  18 cells from previous angles (was 72 % in the same scenario), median 0,96; cellulose `hut-day-2` 1,22 → 1,12; no leaks above 1,15; all GI 0,92–1,09 ms.
+- Losses analysis: the base of the cube is 7 pp of reflected light cells, but not brightness; ~9 % reflected light is lost in the light of lamps at points of contact: the formula of the cone spot 2it lowers the oblique light. Her brief is not allowed to change - the question below.
+- Basis - L2 instead of cube: closer to the integral of the normal pixel than the octahedron, cheaper and smaller in memory.
+- There are no GI leaks through walls.  1,31 cell on the first version of the lamp angle - direct light of the raster lamp through the boards.
 
-### Сравнение одинакового: кадры без героя
+### Comparison of the same: frames without a hero
 
-- После каждого `shot X` в `gi-clips.bench` снимается `X-bare`: `view hide animated morph pfx`, 1 с, кадр, `view full`.
-- **Две поправки стенда.**
-  - `shot` пишет следующий нарисованный кадр. Без паузы между `shot X` и `view hide` кадр `X` выходил уже без героя, а `X-bare` — снова с ним (первый прогон, `interior-night-1`). Теперь `view` меняется через кадр после `shot` (`wait 200`).
-  - `view hide pfx` не прятал пламя костров, свечей и фонарей. Частицы и спрайты рисует `PfxObjects`, а не команды рисования. Его четыре прохода теперь пропускают корзины, пока стоит отладочный флаг стенда `DrawCommands::hidePfxObjects`. Флаг ставит только `view hide ... pfx`, а не `view clean` и `nopfx`: в чужих сценариях (`aim`, `necro` и др.) частицы заклинаний остаются. Без флага вид игры не меняется.
-- Проверено по кадрам (`exp/clips-sh`, `final/gi`): пропали герой, его тень от свечи, лампы и солнца (`interior-night-1`, `hut-day-1`, `cave-night-2`), пламя костра, свечи и фонаря (`cave-night-2`, `interior-night-1`, `harbour-night-2`); всё прочее осталось. Оружия у героя в этих кадрах нет.
+- After each `shot X` in `gi-clips.bench`, `X-bare`: `view hide animated morph pfx`, 1 s, frame, `view full`.
+- **Two test bench amendments.**
+  - `shot` writes the following picture. Without a pause between `shot X` and `view hide`, `X` was released without a hero, and `X-bare` was again with (him first run, `interior-night-1`).  `view` is now changing from the frame to the frame `shot` (`wait 200`).
+  - `view hide pfx` he did not hide the flames of fires, candles and lanterns. Particles and sprites are drawn by `PfxObjects`, not drawing commands. His four passes now skip baskets while the debugging flag test benchs test bench `DrawCommands::hidePfxObjects`. The flag only puts `view hide ... pfx`, not `view clean` and `nopfx`: in other scenarios (`aim`, `necro`, etc.) the particles of the spells remain. Without a flag, the game doesn’t change.
+- Checked by frames (`exp/clips-sh`, `final/gi`): the hero, his shadow from the candle, lamp and sun (`interior-night-1`, `hut-day-1`, `cave-night-2`), the flame of the fire, candle and lantern are missing (`cave-night-2`, `interior-night-1`, `harbour-night-2`); everything else is left. The hero has no weapons in these pictures.
 
-### Новые ракурсы утечек
+### New perspectives of leaks
 
-Стены — доски хижин гавани, тоньше клетки пробы lod 0 (25 см). Ракурсы одинаковы в `gi-clips.bench` и `gi-reference.bench`. Положения нашёл съёмкой (`exp/survey*`) и списком ламп вокруг хижин (отладочная команда `lights`).
+The walls are the boards of the harbor huts, thinner than the lod 0 (25 cm). The angles are the same in `gi-clips.bench` and `gi-reference.bench`. Positions found by shooting (`exp/survey*`) and a list of lamps around the (huts debugging team `lights`).
 
-| Ракурс | Что за стеной | Где камера |
+| Racource | What's behind the wall | Where's the camera |
 |---|---|---|
-| `leak-lamp-night` | лампа в хижине 1 (≈3 м от северной стены, её внутренняя сторона ярко освещена), 23:00 | снаружи, у северной стены, взгляд вверх: мешков у угла в кадре нет |
-| `leak-fire-night` | очаг хижины 3 (радиус 9 м), 23:00; открытая дверь выпускает часть света законно | снаружи, в переулке у северной стены |
-| `leak-sun-day` | солнце 12:00 на западной стене хижины 6 (солнце с запада: `Sky::updateLight`) | внутри, с теневой стороны |
+| `leak-lamp-night` | lamp in the 1 (≈3 m from the north wall, its interior brightly lit), 23:00 | outside, at the north wall, a look up: there are no bags at the corner in the frame |
+| `leak-fire-night` | hut 3 (radius 9 m), 23:00; open doors let out part of the world legally | outside, in the alley by the north wall |
+| `leak-sun-day` |  12:00 sun on the western wall of the 6 (hut sun from the west: `Sky::updateLight`) | inside, from the shadow side |
 
-Ракурсы поправлены дважды:
-- первая версия `leak-fire-night` смотрела на восточную стену хижины 3. Стена там почти чёрная и в эталоне, её клетки ниже порога сравнения отсекаются, так что ракурс проверял только пламя фонаря на улице (1,53). Переставлен в переулок;
-- в `leak-lamp-night` клетка у мешков была 1,31, потом 1,24. Это прямой свет растровой лампы сквозь доски, а не пробы (раздел «Утечки» ниже). Камера смотрит выше, мешков в кадре нет; в одном прямом свете растра кадр чёрный.
+The angles corrected twice:
+- the first version of `leak-fire-night` looked at the eastern wall of the hut 3. The wall there is almost black and in the standard, its cells below the comparison threshold are cut off, so the angle was checked only by the lamplight flame on the street (1,53). Moved into the alley;
+- in `leak-lamp-night`, the bags had a 1,31 cell, then a QQ cell 1,24. This is direct raster lamp light through boards, not samples (Leaks "section" below). The camera looks above, there are no bags in the frame; in one straight light, the frame is black.
 
-### Разбор потерь
+### Losses analysis
 
-Отладочная сборка вне ветки (`exp/debug`: патч, шейдеры и `apply.sh`). Свет только отражённый: растр без солнца и ламп пикселя, трассировщик без прямого света первого попадания. Кадр растра накоплен в линейном свете до тонмаппера (среднее с 4-й секунды покоя камеры), TAA и блум выключены; эталон копит сам. Восемь ракурсов без героя и частиц, сценарии `exp/scripts/an*.bench`. Отношения клеток — в линейном свете (`exp/scripts/lin.py`, тонмаппер обращён по пикселям).
+Debugging build off-branch (`exp/debug`: patch, shaders and `apply.sh`). Light only reflected: a raster without sun and pixel lamps, a tracer without direct light of the first hit. Raster frame is accumulated in linear light to the tonmapper (average with 4 second of camera rest), TAA and Bloom are turned off; self-save. Eight angles without hero and particles, scripts `exp/scripts/an*.bench`. Cell relations - in linear light (`exp/scripts/lin.py`, tonmapper is pixel-directed).
 
-| Вариант | что заменено | медиана | клеток в ±15 % | среднее отклонение |
+| Variant | substituted | median | cell ±15 % | mean deviation |
 |---|---|---|---|---|
-| пробы как есть (куб) | — | 0,91 | 59 % | 14,5 % |
-| E5 | пиксель интегрирует 256 сэмплов проб по своей нормали | 0,90 | 66 % | 12,7 % |
-| E7 | в точке попадания — точный путь трассировщика из пробы | **1,00** | 81 % | 8,4 % |
-| E5 и E7 | оба | **1,00** | **90 %** | 7,4 % |
-| X1 | свет попадания как в пробах, дальше — точный путь вместо отскока от проб | 0,94 | 71 % | 11,1 % |
-| X2 | отскок в попадании — из 8 углов клетки с весами сбора, а не из одного угла | 0,91 | 59 % | 14,4 % |
-| X3 | у попадания нет пробы — точный путь вместо своей освещённости пробы | 0,91 | 61 % | 14,1 % |
-| X4 | лампы в попадании — точкой, без среднего по пятну конуса сэмпла | **0,99** | 77 % | — |
-| X5 | выбор лампы в попадании — новый каждый кадр | 0,90 | 58 % | — |
+| sample as is (cube) | — | 0,91 | 59 % | 14,5 % |
+| E5 | pixel integrates 256 samples over its normal | 0,90 | 66 % | 12,7 % |
+| E7 | at the point of hitting - the exact path of the tracer from the sample | **1,00** | 81 % | 8,4 % |
+| E5 and E7 | both | **1,00** | **90 %** | 7,4 % |
+| X1 | light hit as in samples, then - the exact path instead of bouncing off samples | 0,94 | 71 % | 11,1 % |
+| X2 | rebound in hit – from 8 corners of a cell with collection weights, not from one corner | 0,91 | 59 % | 14,4 % |
+| X3 | no one is a good guide, but the path is the right path | 0,91 | 61 % | 14,1 % |
+| X4 | lamps in the hit - a point, without the middle spot of the sample cone | **0,99** | 77 % | — |
+| X5 | lamp selection in hit - new every frame | 0,90 | 58 % | — |
 
-По ракурсам (медиана; клеток в ±15 %):
+From the perspectives (median; cell ±15 %):
 
-| Ракурс | как есть | E5 | E7 | E5+E7 | X1 | X4 |
+| Racource | how | E5 | E7 | E5+E7 | X1 | X4 |
 |---|---|---|---|---|---|---|
-| хижина днём, 1 | 0,91 (13/24) | 0,91 (17) | 1,03 (17) | 1,00 (22) | 0,93 (16) | 1,01 (17) |
-| хижина днём, 2 | 0,87 (11) | 0,88 (11) | 0,97 (18) | 0,96 (21) | 0,90 (15) | 0,97 (18) |
-| конюшня, 1 | 0,87 (12) | 0,88 (13) | 1,00 (21) | 1,02 (24) | 0,91 (15) | 0,99 (18) |
-| конюшня, 2 | 0,93 (15) | 0,89 (15) | 1,03 (20) | 1,02 (23) | 0,99 (19) | 1,02 (20) |
-| дом Лобарта, 1 | 0,93 (21) | 0,94 (22) | 1,00 (24) | 1,02 (24) | 0,95 (23) | 1,01 (24) |
-| пещера днём, 1 | 0,91 (18) | 0,92 (18) | 0,97 (22) | 0,98 (22) | 0,96 (20) | 0,94 (20) |
-| хижина ночью | 0,84 (7) | 0,87 (12) | 1,02 (13) | 0,98 (18) | 0,88 (11) | 0,99 (11) |
-| дом со свечой, 1 | 0,90 (16) | 0,93 (18) | 1,01 (20) | 1,06 (18) | 0,92 (18) | 1,00 (19) |
+| day-house, 1 | 0,91 (13/24) | 0,91 (17) | 1,03 (17) | 1,00 (22) | 0,93 (16) | 1,01 (17) |
+| day-house, 2 | 0,87 (11) | 0,88 (11) | 0,97 (18) | 0,96 (21) | 0,90 (15) | 0,97 (18) |
+| stable, 1 | 0,87 (12) | 0,88 (13) | 1,00 (21) | 1,02 (24) | 0,91 (15) | 0,99 (18) |
+| stable, 2 | 0,93 (15) | 0,89 (15) | 1,03 (20) | 1,02 (23) | 0,99 (19) | 1,02 (20) |
+| lobart, 1 | 0,93 (21) | 0,94 (22) | 1,00 (24) | 1,02 (24) | 0,95 (23) | 1,01 (24) |
+| day-cave, 1 | 0,91 (18) | 0,92 (18) | 0,97 (22) | 0,98 (22) | 0,96 (20) | 0,94 (20) |
+| cabin | 0,84 (7) | 0,87 (12) | 1,02 (13) | 0,98 (18) | 0,88 (11) | 0,99 (11) |
+| candle-house, 1 | 0,90 (16) | 0,93 (18) | 1,01 (20) | 1,06 (18) | 0,92 (18) | 1,00 (19) |
 
-Итог:
+Outcome:
 
-| Где теряется отражённый свет | Сколько |
+| Where reflected light is lost | How many |
 |---|---|
-| **базис** (куб → E5) | медиана не меняется (0,91 → 0,90), +7 п. п. клеток (59 → 66 %): куб ошибается в обе стороны на косых нормалях |
-| **цепочка отскоков** (→ E7) | **9 %** света (0,91 → 1,00), +22 п. п. клеток. Из них ≈ 6 % — свет ламп в самих точках попадания, ≈ 3 % — тот же недобор, принесённый отскоком от проб (X1). Поиск пробы в попадании света не теряет: 8 углов (X2) и путь вместо своей пробы (X3) дают те же 0,91. Почти весь недобор снимает X4: лампа в попадании точкой — 0,99 |
-| **места и веса проб** | медиана 1,00 при E5 и E7 вместе, 10 % клеток вне ±15 % |
+| **base** (cup → E5) | median does not change (0,91 → 0,90), +7 pp cells (59 → 66 %): cube is wrong in both directions on oblique normals |
+| **flounder-chain** (→ E7) | **9 %** light (0,91 → 1,00), +22 pp cells. Of these, ≈ 6 % is the light of the lamps at the points of impact themselves, ≈ 3 % is the same defect brought by the bounce from the samples (X1). Searching for a sample in light does not lose: 8 angles (X2) and the path instead of its sample (X3) give the same 0,91. Almost all the flaw removes X4: the lamp hit by a point — 0,99 |
+| **sample-weight** | median 1,00 at E5 and E7 together, 10 % of cells outside ±15 % |
 
-**Почему пятно конуса занижает свет.** Сэмпл пробы — конус в 1/256 сферы. Свет лампы в попадании — среднее по пятну конуса на поверхности (2а, `coneDistance`): формула `ln(1 + ρ²/d²)/ρ²` — это среднее 1/r² по диску радиуса ρ, когда лампа стоит над его центром. Лампа в комнате обычно стоит к поверхности косо: на стене у лампы или на полу под лампой в стороне. Тогда точное среднее больше. Расчёт по диску (метод Монте-Карло, косинус и 1/r² в каждой точке пятна):
+**Why does a cone spot understate light.** Sample sample - cone in the 1/256 sphere. The light of the lamp in the hit is the average on the spot of the cone on the surface (2ah `coneDistance`): formula `ln(1 + ρ²/d²)/ρ²` - That's the average 1/r² by disc of radius ρ when the lamp is above its center. The lamp in the room usually stands to the surface obliquely: on the wall by the lamp or on the floor under the lamp in the side. Then the exact average is greater. Disk calculation (Monte Carlo method, cosine and 1/r² in spot-point):
 
-| Лампа над поверхностью | ρ/d | точное среднее / точка | формула / точка | формула / точное |
+| Lamp above the surface | ρ/d | point-point | formula | formula |
 |---|---|---|---|---|
 | 90° | 0,5 / 1 / 2 | 0,84 / 0,59 / 0,28 | 0,89 / 0,69 / 0,40 | 1,06 / 1,18 / 1,45 |
 | 45° | 0,5 / 1 / 2 | 1,03 / 0,91 / 0,45 | 0,89 / 0,69 / 0,40 | 0,87 / 0,76 / 0,89 |
 | 20° | 0,5 / 1 / 2 | 1,26 / 2,23 / 1,16 | 0,89 / 0,69 / 0,40 | 0,71 / 0,31 / 0,35 |
 
-Радиус пятна растёт с дальностью попадания (ρ ≈ 0,125·t): у попадания в 4 м он 0,5 м, у лампы в 0,5–1 м от стены это ρ/d ≈ 0,5–1. Освещение попаданий из 2а бриф 2б-2 менять не разрешает, поэтому формула осталась; это вопрос к ведущему ниже. Точное среднее 1/r² по диску со смещением лампы вбок на q при высоте h есть в замкнутом виде: `(1/ρ²)·ln[(ρ² + h² − q² + √(ρ⁴ + 2ρ²(h² − q²) + (h² + q²)²)) / (2h²)]`. Вместе с косинусом его надо проверить на улице ночью: ради неё пятно и вводили (2а, пятно на стене `harbour-night-1`).
+The radius of the spot increases with the range of hit (ρ ≈ 0,125·t): when hitting 4 m it is 0,5 m, the lamp in 0,5–1 m from the wall is ρ/d ≈ 0,5–1. Illumination of hits 2a brief 2b-2 it is not allowed to change, so the formula remains; this is a question for the lead below. Exact average 1/r² by disk side-shift q high-altitude h closed-loop: `(1/ρ²)·ln[(ρ² + h² − q² + √(ρ⁴ + 2ρ²(h² − q²) + (h² + q²)²)) / (2h²)]`. Together with the cosine, it must be checked outside at night: for her, the stain was introduced introduced (2a, a stain on the wall `harbour-night-1`).
 
-**Проба ноль** (небо без заслонения у пикселя, у углов которого нет веса) на восьми ракурсах не берётся ни одним пикселем. Отладочный шейдер красит такие пиксели (`exp/an-p0`); пикселей, где весят одни «плохие» пробы, — 0–0,04 %. Тёмные углы проба ноль не светит, править нечего.
+**Sample zero** (the sky without obscuring the pixel, the angles of which are) weightless, at eight angles is not taken by any pixel. Debugging shader paints such pixels (`exp/an-p0`); pixels where only "bad" samples weigh, — 0–0,04 %. Dark corners of the sample zero does not shine, there is nothing to rule.
 
-### Базис облучённости: L2
+### The basis of irradiation: L2
 
-Кандидаты — L2 с окном и без, октаэдр 6×6 с рамкой (DDGI) и, для сравнения, 4×4.
+Candidates – L2 with and without window, octahedron 6×6 with frame (DDGI) and, for comparison, 4×4.
 
-**Счёт на CPU** (`exp/scripts/study.py`): 256 направлений сэмплов, как у пробы, поля яркости — лампа, небо над землёй, освещённая солнцем дверь, пятно у лампы в тёмной комнате, косая стена у горячего пятна (клетка `hut-day-2`). Ошибка — против E5 (интеграл сэмплов по нормали) на 400 нормалях:
+**The bill CPU** (`exp/scripts/study.py`): 256 the direction of the samples, as in the sample, the brightness field is a lamp, the sky above the ground, a sunlit door, a spot at the lamp in a dark room, a slanting wall at a hot (spot cage `hut-day-2`). Error vs E5 (normal sample integral) on 400 normals:
 
-| Поле | куб | L2 | L2 с окном Ханна / Ланцоша | октаэдр 6×6 | октаэдр 4×4 |
+| Field | cup | L2 | L2 with a window of Hannah/Lantosha | octahedron 6×6 | octahedron 4×4 |
 |---|---|---|---|---|---|
-| небо над землёй | 12,2 % | 0,9 % | 9,1 / 6,4 % | 3,1 % | 4,9 % |
-| дверь на солнце | 18,6 % | 4,2 % | 20,7 / 15,8 % | 5,0 % | 11,4 % |
-| лампа 8°, ×100 | 17,1 % | 5,4 % | 18,3 / 14,2 % | 5,7 % | 8,4 % |
-| пятно 20° ×300 в тёмной комнате | 48 % | 10,5 %, у 27 % нормалей < 0 | 44 / 34 %, < 0 у 12 / 17 % | 12,7 % | 23 % |
-| пиксель на косой стене у пятна: базис / E5 | 2,02 | 0,86 | 1,61 / 1,38 | 1,00 | 1,27 |
+| sky-light aboveground | 12,2 % | 0,9 % | 9,1 / 6,4 % | 3,1 % | 4,9 % |
+| sun-door | 18,6 % | 4,2 % | 20,7 / 15,8 % | 5,0 % | 11,4 % |
+| lamp 8°, ×100 | 17,1 % | 5,4 % | 18,3 / 14,2 % | 5,7 % | 8,4 % |
+|  20° ×300 in a dark room | 48 % | 10,5 %,  27 % normal < 0 | 44 / 34 %, < 0 at 12 / 17 % | 12,7 % | 23 % |
+| pixel on the oblique wall at the spot: the basis / E5 | 2,02 | 0,86 | 1,61 / 1,38 | 1,00 | 1,27 |
 
-Окно против звона размывает облучённость и проигрывает всем. L2 без окна точнее октаэдра в гладком поле, но звенит в тёмной комнате с ярким пятном.
+The window against the ringing blurs the radiation and loses to everyone. L2 without a window more accurate than an octahedron in a smooth field, but ringing in a dark room with a bright spot.
 
-**В игре** — те же 256 сэмплов проб, пиксель считает по ним каждый базис (отладочные варианты E5); отражённый свет, линейно, восемь ракурсов разбора без героя:
+**In game** — same 256 samples, the pixel counts them every basis (debugging options E5); reflected light, linear, eight angles of parsing without a hero:
 
-| Базис | день (шесть ракурсов): среднее отклонение от E5 / наибольшее / клеток в 5 % | ночь (два): среднее / наибольшее | клетка `hut-day-2` (ряд 2, справа): к E5 |
+| Basis | day (six angles): mean deviation from E5 /major/cells in 5 % | night (two): average/highest |  `hut-day-2` cell (series 2, right) E5 |
 |---|---|---|---|
-| куб | 3,9 % / 39 % / 79 % | 8,2 % / 41 % | 1,080 |
+| cup | 3,9 % / 39 % / 79 % | 8,2 % / 41 % | 1,080 |
 | **L2** | **1,4 % / 14 % / 98 %** | **2,2 % / 15 %** | **0,976** |
-| L2 с окном Ланцоша | 4,9 % / 33 % / 70 % | — | 0,978 |
-| октаэдр 6×6 | 2,3 % / 23 % / 89 % | 4,3 % / 26 % | 1,033 |
-| октаэдр 4×4 | 4,1 % / 41 % / 79 % | 7,0 % / 46 % | 0,969 |
+| L2 window-light | 4,9 % / 33 % / 70 % | — | 0,978 |
+| octahedron 6×6 | 2,3 % / 23 % / 89 % | 4,3 % / 26 % | 1,033 |
+| octahedron 4×4 | 4,1 % / 41 % / 79 % | 7,0 % / 46 % | 0,969 |
 
-Звона L2 в игре не видно: пробы видят освещённые поверхности, а не точечные пятна, и ночью L2 тоже ближе всех к E5.
+ L2 ringing is not visible in the game: samples see illuminated surfaces, not spots, and at night L2 is also the closest to the surface E5.
 
-**Цена на стенде** (Ryzen, 3080, 2560×1440, пять мест; оба кандидата сделаны целиком, `exp/perf-octa`, `exp/perf-sh`), мс GPU:
+**Price in the test environment** (Ryzen, 3080, 2560×1440, five-place; both candidates are made entirely, `exp/perf-octa`, `exp/perf-sh`), MS GPU:
 
-| Место | весь GI: 2б-1 / октаэдр / L2 | `GI-Lighting` | `AmbientLight` |
+| Place | whole GI: 2b-1 octahedron / L2 | `GI-Lighting` | `AmbientLight` |
 |---|---|---|---|
-| бой | 0,99 / 1,29 / 1,18 | 0,42 / 0,70 / 0,52 | 0,24 / 0,25 / 0,31 |
-| лес | 0,96 / 1,31 / 1,18 | 0,47 / 0,80 / 0,62 | 0,20 / 0,21 / 0,27 |
-| гавань | 0,95 / 1,32 / 1,18 | 0,47 / 0,78 / 0,59 | 0,19 / 0,19 / 0,25 |
-| интерьер | 0,81 / 1,09 / 1,00 | 0,33 / 0,58 / 0,44 | 0,20 / 0,21 / 0,27 |
-| рынок | 0,91 / 1,21 / 1,12 | 0,42 / 0,68 / 0,54 | 0,20 / 0,20 / 0,26 |
+| fight | 0,99 / 1,29 / 1,18 | 0,42 / 0,70 / 0,52 | 0,24 / 0,25 / 0,31 |
+| forest | 0,96 / 1,31 / 1,18 | 0,47 / 0,80 / 0,62 | 0,20 / 0,21 / 0,27 |
+| harbor | 0,95 / 1,32 / 1,18 | 0,47 / 0,78 / 0,59 | 0,19 / 0,19 / 0,25 |
+| interior | 0,81 / 1,09 / 1,00 | 0,33 / 0,58 / 0,44 | 0,20 / 0,21 / 0,27 |
+| market | 0,91 / 1,21 / 1,12 | 0,42 / 0,68 / 0,54 | 0,20 / 0,20 / 0,26 |
 
-- Октаэдр дорог интеграцией: 36 текселей × 256 сэмплов на пробу. Его 8 билинейных чтений в пикселе вместо 24 у куба `AmbientLight` не удешевили: проход упирается не в чтения.
-- L2 дороже в пикселе: 7 чтений на угол, 56 на пиксель, +0,06 мс. Интеграция почти даром: проекция 4 сэмплов потока на 9 функций и свёртка. `GI-Lighting` +0,10–0,15 мс — это ещё и 7 чтений на отскок каждого пересвеченного сэмпла.
-- Память: куб — 3 МБ и 3 МБ копии прошлого кадра; октаэдр — 32 МБ; L2 — 4 МБ, копии нет (ниже).
-- По `gi-clips` (18 прежних ракурсов, как есть): октаэдр — 73 % клеток, `hut-day-2` 1,17; L2 — 75 %, 1,12.
+- Octahedron roads integration: 36 texels × 256 samples per sample. His 8 bilinear readings in pixel instead of 24 cube `AmbientLight` did not reduce the cost: the passage rests on reading.
+- L2 more expensive in pixel: 7 readings per angle, 56 per pixel, +0,06 ms. Integration for almost nothing: projection of 4 sample stream on 9 functions and convolution. `GI-Lighting` +0,10–0,15 ms is also the 7 readings on the rebound of each over-lit sample.
+- Memory: cube – 3 MB and 3 MB copies of the previous frame; octahedron - 32 MB; L2 — 4 MB, no copy (below).
+-  `gi-clips` (18 of the former angles as is): octahedron - 73 % of cells, `hut-day-2` 1,17; L2 — 75 %, 1,12.
 
-**Выбор — L2**: он ближе к E5 днём и ночью, на 0,09–0,14 мс дешевле октаэдра и в восемь раз меньше по памяти.
+**Choice — L2**: it is closer to E5 day and night, at 0,09–0,14 ms cheaper than an octahedron and eight times smaller in memory.
 
-**Как устроено** (`probe_common.glsl`, `probe_lighting.comp`):
-- 27 коэффициентов (rgb девяти функций) с уже свёрнутым косинусом (A_l/π = 1, 2/3, 1/4) — в 7 текселях RGBA16F, плитка 4×2 на пробу, атлас 1024×512. Пиксель, отскок в попадании и проба ноль читают облучённость одной функцией `probeReadIrradiance`; отрицательное значение (звон) обрезается нулём.
-- Интеграция: поток проецирует свои 4 сэмпла, суммы складываются по рабочей группе, коэффициент = 4π/N · Σ L·Y_k по N сэмплам, которые считаются (без `NoSample`).
-- Смешение по времени — на месте: пересвет читает прошлый кадр до того, как интеграция пишет новый, поэтому копия прошлого кадра (`probesLightingPrev` и её копирование каждый кадр) больше не нужна.
-- Сброс истории — как у граней куба: если облучённость вдоль одной из шести осей изменилась больше чем на треть, проба берёт новую оценку целиком. Новая проба и скачок времени суток — без истории, как раньше.
-- `MATERIAL_MAPS` не тронут: видимость неба для своих материалов по-прежнему считается по шести полусферам осей и лежит в битах пробы.
+**Design** (`probe_common.glsl`, `probe_lighting.comp`):
+- 27 coefficients (rgb of nine functions) with already folded cosine (A_l/π = 1, 2/3, 1/4) – in 7 Texels RGBA16F, 4×2 tile to sample, atlas 1024×512. A pixel, a bounce in hits and a sample of zero read irradiation by one function `probeReadIrradiance`; the negative value (ring) is cut off by zero.
+- Integration: the stream projects its 4 samples, the sums are added by the working group  = 4π/N · Σ L·Y_k by N samples which are considered (without `NoSample`).
+- Time Mixing – In Place: The backlight reads the past frame before the integration writes a new one, so a copy of the past frame (`probesLightingPrev` and copying it each frame) is no longer needed.
+- Resetting history is like the facets of a cube: if the exposure along one of the six axes has changed by more than a third, the sample takes a new estimate of the whole. New trial and leap of time of day - without history as before.
+- `MATERIAL_MAPS` untouched: the visibility of the sky for its materials is still counted on the six hemispheres of the axes and lies in the bits of the sample.
 
-### Цепочка отскоков: правки нет
+### Rebound chain: no edits
 
-Потеря в цепочке — 9 % отражённого света, больше порога брифа в 3 %. Но в самом отскоке через пробы её нет:
-- отскок из 8 углов клетки с весами сбора вместо одного угла (X2) — те же 0,91 и 59 % клеток. Опыт ставил отскок в отладочной сборке; цену не мерил, раз выигрыша нет;
-- точный путь вместо своей освещённости пробы, когда у попадания пробы нет (X3) — 0,91 и 61 %;
-- почти всё возвращает X4 — свет ламп в попадании без пятна конуса: 0,99 и 77 %.
+Loss in the chain – 9 % of reflected light, greater than the threshold of the brief in 3 %. But in the bounce itself through the sample, it's not:
+- rebound from 8 of the cell's angles with collection weights instead of one angle (X2) - the same 0,91 and 59 percent cells. Experience put a rebound in debugging assembly; the price is not measured if there is no winning;
+- the exact path instead of its illumination of the sample when the sample is not hit (X3) — 0,91 and 61 %;
+- almost everything returns X4 - light bulbs in the hit without a cone spot: 0,99 and 77 %.
 
-Остаток X1 против E7 (0,94 против 1,00) — тот же недобор света ламп, который пробы несут в отскоке друг другу. Поиск пробы для отскока, который бриф разрешает менять, свет не теряет, поэтому он не менялся. Формула пятна — освещение попаданий из 2а; менять её бриф не разрешает, это вопрос ниже.
+ X1 vs E7 (0,94 vs. 1,00) residue is the same light gap that samples carry in bounces to each other. Finding a sample for the bounce, which the brief allows you to change, the light does not lose, so it did not change. Formula spot - lighting hits from 2; change her brief does not allow, that is the question below.
 
-### Утечки
+### Leaks
 
-- **Сквозь стены GI не светит.** Отладочный сбор, который пускает луч от пикселя к каждому углу клетки и не берёт угол за поверхностью (`exp/leak-vis`), на ракурсах утечек и хижины меняет клетки не больше чем на 0,01. Картинка доли веса таких углов (`exp/leak-visviz`) показывает, что они есть только у стыков стен с полом и у предметов вплотную к стене. Свет туда они почти не несут. Видимость по Чебышёву и сдвиг проб из стен поэтому не делались.
-- **Клетка 1,31 первого варианта `leak-lamp-night`** — мешки у угла хижины снаружи. Раскладка по свету (`exp/lk-*`, линейно, растр / эталон):
-  - отражённый свет 0,00165 / 0,00169 = 0,98 — пробы верны;
-  - прямой свет 0,00092 / 0,00001. Растровая лампа изнутри светит на мешки сквозь доски: её тень не держит тонкую стену, а у трассировщика стена лампу закрывает.
+- ** GI 's walls are not shining.** Debugging collection, which sends a beam from a pixel to each corner of the cell and does not take an angle behind the surface (`exp/leak-vis`), on the angles of leaks and huts, changes the cells no more than by a single point of view 0,01. The image of the proportion of weight of such angles (`exp/leak-visviz`) shows that they are only at the joints of walls with the floor and objects close to the wall. They hardly carry light there. Visibility by Chebyshev and shifting samples from the walls therefore were not made.
+- ** 1,31 cell of the first variant `leak-lamp-night`** — bags at the corner of the cabin outside. Light layout (`exp/lk-*`, linear, raster/standard):
+  -  0,00165 / 0,00169 = 0,98 reflected light – the samples are correct;
+  - light 0,00092 / 0,00001. The lamp from the inside shines on the bags through the boards: its shadow does not hold a thin wall, and the tracer wall covers the lamp.
 
-  Растровые лампы и VSM бриф не трогает. Ракурс повёрнут и поднят так, что мешков в кадре нет (в одном прямом свете растра кадр чёрный, `exp/survey4`); находка — в «Что дальше».
-- **Клетка `hut-day-2`** (стена у штурвала): 1,22 → 1,12 с L2. В отражённом свете та же клетка и при E5 — 1,19 эталона: остаток — не базис, а свет лампы рядом.
-- **Проба ноль** не берётся ни одним пикселем восьми ракурсов разбора (выше).
+  Raster lamps and VSM brief does not touch. The angle is turned and raised so that there are no bags in the (frame in one direct light the raster frame is black, `exp/survey4`); find - in "What's next".
+- **cell `hut-day-2`** (wall at the helm:) 1,22 → 1,12 s L2. In reflected light, the same cell is present at E5 — 1,19 standard: the remainder is not the base, but the lamp light is next to the.
+- **Sample zero** no pixels of eight angles of parsing above are (taken).
 
-### Итог проверки
+### Results of the audit
 
-`bash ~/.codex/checks/gothic/gi-2b2-check.sh .` прошёл целиком на `70c9d350b`: тесты (`check.py` ничего не выбрал), сборки Ryzen и Mac, эталон `gi-ref-6860f17d1fff` (переснят по новому сценарию), кадры, отклик, поворот, затухание, цена. Кадры и журнал — `final/`.
+`bash ~/.codex/checks/gothic/gi-2b2-check.sh .` it was completely `70c9d350b`: tests (`check.py` did not choose anything), Ryzen and Mac builds, `gi-ref-6860f17d1fff` benchmark (reshot according to the new scenario), frames, response, turn, fade, price. Footage and magazine — `final/`.
 
-`gi_compare`, медиана клетки к эталону (разброс); «2б-1» — код 2б-1 на новом сценарии (`exp/base2`, его кадры без героя ещё с пламенем: поправка частиц пришла позже).
+`gi_compare`, median of the cell to the standard (spreading); "2b-1"code 2b-1 in the new scenario (`exp/base2`His footage without a hero still with flames: particle correction came later).
 
-| Кадр | как есть: 2б-1 → 2б-2 | без героя: 2б-1 → 2б-2 | клеток вне ±15 %, как есть | без героя |
+| Frame | as is 2b-1 → 2b-2 | without a hero 2b-1 → 2b-2 | cells outside ±15 % as is | heroless |
 |---|---|---|---|---|
-| пещера днём, вход | 0,92 → **0,93** (0,57…1,39) | 0,90 → **0,90** (0,58…1,03) | 7 → 7 из 24 | 9 → 9 |
-| пещера днём, костёр | 0,94 → **0,95** (0,46…1,83) | 0,92 → **0,90** (0,45…0,98) | 9 → 8 из 24 | 10 → 10 |
-| пещера ночью, 1 | 0,88 → **0,89** (0,41…1,03) | 0,90 → **0,91** (0,41…1,04) | 3 → 1 из 10 | 3 → 4 |
-| пещера ночью, 2 | 0,94 → **0,94** (0,87…2,11) | 0,88 → **0,87** (0,83…0,91) | 6 → 2 из 14 | 8 → 7 |
-| дом Лобарта днём, 1 | 0,98 → **0,97** (0,76…1,21) | 0,97 → **0,97** (0,76…1,21) | 3 → 4 из 24 | 3 → 4 |
-| дом Лобарта днём, 2 | 0,98 → **0,98** (0,71…1,17) | 0,99 → **1,00** (0,72…1,21) | 3 → 3 из 24 | 5 → 3 |
-| лес, 1 | 1,00 → **0,99** (0,76…1,08) | 1,00 → **0,99** (0,76…1,09) | 3 → 2 из 24 | 3 → 2 |
-| лес, 2 | 1,01 → **1,01** (0,77…1,34) | 1,02 → **1,02** (0,77…1,32) | 7 → 5 из 24 | 7 → 6 |
-| улица ночью, 1 | 0,99 → **0,98** (0,32…2,00) | 1,04 → **1,03** (0,32…1,95) | 8 → 8 из 24 | 8 → 8 |
-| улица ночью, 2 | 1,07 → **1,08** (0,94…2,62) | 1,02 → **1,01** (0,66…1,76) | 8 → 7 из 24 | 8 → 8 |
-| хижина днём, 1 | 0,92 → **0,92** (0,80…1,01) | 0,92 → **0,92** (0,80…1,01) | 8 → 7 из 24 | 8 → 7 |
-| хижина днём, 2 | 0,88 → **0,87** (0,78…1,12) | 0,89 → **0,88** (0,78…1,11) | 11 → 11 из 24 | 11 → 11 |
-| хижина ночью | 0,88 → **0,90** (0,70…1,02) | 0,88 → **0,90** (0,70…1,01) | 9 → 9 из 24 | 9 → 9 |
-| дом со свечой, 1 | 0,94 → **0,96** (0,66…1,49) | 0,90 → **0,91** (0,86…1,00) | 11 → 10 из 24 | 3 → 2 |
-| дом со свечой, 2 | 1,02 → **1,03** (0,79…1,24) | 0,98 → **0,98** (0,88…1,17) | 2 → 4 из 24 | 0 → 1 |
-| рынок днём | 0,99 → **0,99** (0,77…1,08) | 0,99 → **0,99** (0,78…1,08) | 1 → 2 из 24 | 1 → 2 |
-| конюшня днём, 1 | 0,92 → **0,93** (0,70…0,97) | 0,92 → **0,93** (0,70…0,98) | 6 → 6 из 24 | 6 → 6 |
-| конюшня днём, 2 | 0,95 → **0,95** (0,71…1,00) | 0,95 → **0,96** (0,71…1,00) | 8 → 8 из 24 | 8 → 8 |
-| **18 кадров: медиана** | **0,96 → 0,96** | **0,94 → 0,95** | | |
-| **клеток в пределах ±15 %** | **72 % → 75 %** | **73 % → 74 %** | из 408 | |
-| `leak-lamp-night` | — → **0,98** (0,94…1,03) | — → **0,99** (0,95…1,04) | 0 из 11 | 0 |
-| `leak-fire-night` | — → **0,97** (0,90…1,02) | — → **1,02** (0,97…1,11) | 0 из 24 | 0 |
-| `leak-sun-day` | 0,97 → **0,96** (0,83…1,14) | 0,97 → **0,96** (0,83…1,14) | 3 → 3 из 24 | 3 → 3 |
+| cave by day, entrance | 0,92 → **0,93** (0,57…1,39) | 0,90 → **0,90** (0,58…1,03) | 7 → 7 from 24 | 9 → 9 |
+| cave by day, fire | 0,94 → **0,95** (0,46…1,83) | 0,92 → **0,90** (0,45…0,98) | 9 → 8 from 24 | 10 → 10 |
+| cave, 1 | 0,88 → **0,89** (0,41…1,03) | 0,90 → **0,91** (0,41…1,04) | 3 → 1 from 10 | 3 → 4 |
+| cave, 2 | 0,94 → **0,94** (0,87…2,11) | 0,88 → **0,87** (0,83…0,91) | 6 → 2 from 14 | 8 → 7 |
+| lobart, 1 | 0,98 → **0,97** (0,76…1,21) | 0,97 → **0,97** (0,76…1,21) | 3 → 4 from 24 | 3 → 4 |
+| lobart, 2 | 0,98 → **0,98** (0,71…1,17) | 0,99 → **1,00** (0,72…1,21) | 3 → 3 from 24 | 5 → 3 |
+| forest, 1 | 1,00 → **0,99** (0,76…1,08) | 1,00 → **0,99** (0,76…1,09) | 3 → 2 from 24 | 3 → 2 |
+| forest, 2 | 1,01 → **1,01** (0,77…1,34) | 1,02 → **1,02** (0,77…1,32) | 7 → 5 from 24 | 7 → 6 |
+| street, 1 | 0,99 → **0,98** (0,32…2,00) | 1,04 → **1,03** (0,32…1,95) | 8 → 8 from 24 | 8 → 8 |
+| street, 2 | 1,07 → **1,08** (0,94…2,62) | 1,02 → **1,01** (0,66…1,76) | 8 → 7 from 24 | 8 → 8 |
+| day-house, 1 | 0,92 → **0,92** (0,80…1,01) | 0,92 → **0,92** (0,80…1,01) | 8 → 7 from 24 | 8 → 7 |
+| day-house, 2 | 0,88 → **0,87** (0,78…1,12) | 0,89 → **0,88** (0,78…1,11) | 11 → 11 from 24 | 11 → 11 |
+| cabin | 0,88 → **0,90** (0,70…1,02) | 0,88 → **0,90** (0,70…1,01) | 9 → 9 from 24 | 9 → 9 |
+| candle-house, 1 | 0,94 → **0,96** (0,66…1,49) | 0,90 → **0,91** (0,86…1,00) | 11 → 10 from 24 | 3 → 2 |
+| candle-house, 2 | 1,02 → **1,03** (0,79…1,24) | 0,98 → **0,98** (0,88…1,17) | 2 → 4 from 24 | 0 → 1 |
+| day-time | 0,99 → **0,99** (0,77…1,08) | 0,99 → **0,99** (0,78…1,08) | 1 → 2 from 24 | 1 → 2 |
+| stable, 1 | 0,92 → **0,93** (0,70…0,97) | 0,92 → **0,93** (0,70…0,98) | 6 → 6 from 24 | 6 → 6 |
+| stable, 2 | 0,95 → **0,95** (0,71…1,00) | 0,95 → **0,96** (0,71…1,00) | 8 → 8 from 24 | 8 → 8 |
+| **18 staff: median** | **0,96 → 0,96** | **0,94 → 0,95** | | |
+| **cellulose within ±15 %** | **72 % → 75 %** | **73 % → 74 %** | from 408 | |
+| `leak-lamp-night` | — → **0,98** (0,94…1,03) | — → **0,99** (0,95…1,04) | 0 from 11 | 0 |
+| `leak-fire-night` | — → **0,97** (0,90…1,02) | — → **1,02** (0,97…1,11) | 0 from 24 | 0 |
+| `leak-sun-day` | 0,97 → **0,96** (0,83…1,14) | 0,97 → **0,96** (0,83…1,14) | 3 → 3 from 24 | 3 → 3 |
 
-С ракурсами утечек — 77 % клеток как есть и 76 % без героя (из 467). Итог 2б-1 на прежнем сценарии был 71 %. Разница в 1 п. п. с прогоном 2б-1 на новом сценарии — разброс между прогонами: кадры снимаются на секунду позже, после кадра без героя.
+From the perspective of leaks - 77 % of cells as is and 76 % without a hero from the (source 467). Outcome 2b-1 on the previous script was 71 %. The difference 1 run-through 2b-1 in the new scenario - the scatter between runs: the frames are shot a second later, after the frame without a hero.
 
-- **Утечки** (самая яркая клетка к эталону, кадр как есть): `hut-day-1` 1,01, `hut-day-2` 1,12 (было 1,22), `hut-night-1` 1,02, `leak-lamp-night` 1,03, `leak-fire-night` 1,02, `leak-sun-day` 1,14. Порог — 1,15.
-- **Поворот** (`gi-turn`): наибольшее изменение клетки после поворота и возврата 1,0 %, медиана 0,6 %; все клетки в пределах 5 % с первого кадра после возврата (2б-1 — 1,2 %).
-- **Отклик** `hut-response`: первый кадр — 95 % новой яркости, самая медленная клетка — 33 мс (2б-1 — 200 мс; у прогонов кандидатов 133 и 200 мс: отклик меряет набор отскока после сброса на скачке, он шумит на 1–6 кадров при 30 к/с).
-- **Затухание без сброса** (`gi-decay`, `OPENGOTHIC_GI_JUMP_RESET=0`): хижина — все клетки в 10 % от ночи за 900 мс (2б-1 — 1067 мс, порог 1300), через 0,5 / 1 / 2 с самая яркая ×21,7 / ×1,08 / ×1,03; пещера — 900 мс (2б-1 — 800 мс).
+- **Leaks** (the brightest cell to the reference, frame as)is: `hut-day-1` 1,01, `hut-day-2` 1,12 (was 1,22), `hut-night-1` 1,02, `leak-lamp-night` 1,03, `leak-fire-night` 1,02, `leak-sun-day` 1,14. Threshold — 1,15.
+- **Turn** (`gi-turn`): largest cell change after rotation and return of 1,0 %, median 0,6 %; cell-wise 5 % of the first frame after the return (2b-1 — 1,2 %).
+- **Response** `hut-response`: first frame 95 % new brightness, the slowest cell 33 ms (2b-1 — 200 ms; at runs of candidates 133 and 200 ms: the response measures the set of rebound after reset at the jump, it makes noise on 1–6 frames at 30 k / s).
+- **Attenuation without discharge** (`gi-decay`, `OPENGOTHIC_GI_JUMP_RESET=0`): hut - all the cells in 10 Percentage of night 900 ms (2b-1 — 1067 ms  1300)threshold, via 0,5 / 1 / 2 with the brightest ×21,7 / ×1,08 / ×1,03; cave 900 ms (2b-1 — 800 ms).
 
-### Причины оставшихся клеток
+### Causes of remaining cells
 
-Кадры без героя итоговой проверки, 18 прежних ракурсов: вне ±15 % — 107 клеток из 408. Разобрано по картам клеток (`final/cellmaps`) и раскладке на прямой и отражённый свет там, где она снята.
+Footage without hero final check, 18 previous angles: outside ±15 % — 107 cells from the 408. Disassembled by cell maps (`final/cellmaps`) and layout for direct and reflected light where it is taken.
 
-| Причина | Клеток | Где |
+| Reason | cell | Location |
 |---|---|---|
-| свет проб, все темнее эталона (0,58–0,87) | 74 | тень помещений днём: хижина 18, конюшня 14, дом Лобарта 3; пещеры 25 (своды и стены у костра); хижина ночью 9; дом со свечой 2; стена у фонаря 3 |
-| небо: растровое ≠ небу трассировщика | 13 | улица ночью 4, лес 4, рынок 2, проёмы пещеры 2, вид в окно дома Лобарта 1 |
-| прямой свет растровой лампы у фонаря (стекло фонаря, пятно у подножия, стена рядом) | 9 | улица ночью 1 и 2 |
-| тени листвы на скале и траве: в сцене лучей их нет | 4 | лес 2 |
-| прямой свет растрового солнца на полу | 3 | дом Лобарта |
-| геометрия: в растре скала у входа заслоняет освещённый склон, который видит трассировщик | 3 | пещера днём, вход |
-| прочее (красный предмет на полке) | 1 | дом со свечой 2 |
+| sample light, darker than the standard (0,58–0,87) | 74 | shadow of the premises during the day: 18 hut, 14 stable, Lobart's house 3;  25 (caves vaults and walls by the fire); cabin 9; candle-house 2; lamp-wall 3 |
+| sky: the sky of the tracer | 13 |  4 night street, 4 forest, 2 market, 2 cave openings, window view of Lobart's house 1 |
+| direct light of the raster lamp at the lamp (lamp glass, spot at the foot, wall next to the lamp) | 9 | street at night 1 and 2 |
+| shadow of foliage on the rock and grass: in the scene their rays are not | 4 | forest 2 |
+| direct light of the raster sun on the floor | 3 | lobart |
+| geometry: in the razor of the rock at the entrance, the illuminated slope is obscured, which the tracer sees | 3 | cave by day, entrance |
+| other (red object on the shelf) | 1 | candle-house 2 |
 
-Пламя (10 клеток в таблице замысла) и тень героя (6) в кадрах без героя ушли. Пятно фонаря у камеры осталось: это прямой свет растровой лампы. Цель 75 % взята на прежней мерке (кадры как есть); на кадрах без героя — 74 %.
+The flame (10 cells in the plan table) and the hero's shadow (6) in the frames without the hero have gone. The spot of the lamp at the camera is left: this is the direct light of the raster lamp. The goal 75 % is taken on the previous (measure frames as is); heroless — 74 %.
 
-Свет проб — это прежде всего свет ламп в точках попадания (разбор выше). Опыт без пятна конуса на всём `gi-clips` (`exp/clips-nocone`, отладочная сборка):
-- 18 ракурсов: 81 % клеток, медиана 1,00; без героя — 81 %, 0,99;
-- но у ламп появляются горячие пятна: `hut-day-2` 1,44, `leak-sun-day` 1,54, `hut-night-1` 1,19, дом со свечой 1,69 и 1,39.
+The light of the samples is primarily the light of lamps at the points of impact (the analysis above). Experience without a cone spot on all `gi-clips` (`exp/clips-nocone`, debugging assembly):
+- 18 foresight 81 % cells, median 1,00; heroless — 81 %, 0,99;
+- but the lamps have hot spots: `hut-day-2` 1,44, `leak-sun-day` 1,54, `hut-night-1` 1,19, house with a candle 1,69 and 1,39.
 
-Пятно нужно, а формула для косой лампы — нет.
+A stain is needed, but a formula for a slanting lamp is not.
 
-### Цена, мс GPU
+### Price, Ms GPU
 
-Формула проверки: проходы `GI-*`, `LightsTree`, `ShadowMap #1` и `AmbientLight` сверх 0,075 мс. До — итог 2б-1 (`perf-20261110T065038Z-50528`), после — итоговая проверка (`perf-20261110T123338Z-72626`, коммит `70c9d350b`, без изменённых файлов).
+Test formula: `GI-*`, `LightsTree`, `ShadowMap #1` and `AmbientLight` passes over 0,075 ms. Before 2b-1 (`perf-20261110T065038Z-50528`), after the final inspection (`perf-20261110T123338Z-72626`,committee `70c9d350b`, without any modified files).
 
-| Место | весь GI до → после | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU кадра |
+| Place | all GI before the end | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU frame |
 |---|---|---|---|---|---|---|---|---|
-| бой | **0,99 → 1,07** | 0,42 → 0,43 | 0,24 → 0,31 | 0,24 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,02 → 0,01 | 2,97 → 3,24 |
-| лес | **0,96 → 1,07** | 0,47 → 0,51 | 0,20 → 0,26 | 0,21 → 0,22 | 0,10 → 0,10 | 0,04 → 0,03 | 0,01 → 0,01 | 3,01 → 3,27 |
-| гавань | **0,95 → 1,09** | 0,47 → 0,50 | 0,19 → 0,24 | 0,21 → 0,25 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,73 → 2,97 |
-| интерьер | **0,81 → 0,92** | 0,33 → 0,36 | 0,20 → 0,26 | 0,20 → 0,22 | 0,10 → 0,10 | 0,03 → 0,04 | 0,01 → 0,01 | 3,67 → 4,01 |
-| рынок | **0,91 → 1,03** | 0,42 → 0,45 | 0,20 → 0,25 | 0,21 → 0,24 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,19 → 3,46 |
+| fight | **0,99 → 1,07** | 0,42 → 0,43 | 0,24 → 0,31 | 0,24 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,02 → 0,01 | 2,97 → 3,24 |
+| forest | **0,96 → 1,07** | 0,47 → 0,51 | 0,20 → 0,26 | 0,21 → 0,22 | 0,10 → 0,10 | 0,04 → 0,03 | 0,01 → 0,01 | 3,01 → 3,27 |
+| harbor | **0,95 → 1,09** | 0,47 → 0,50 | 0,19 → 0,24 | 0,21 → 0,25 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,73 → 2,97 |
+| interior | **0,81 → 0,92** | 0,33 → 0,36 | 0,20 → 0,26 | 0,20 → 0,22 | 0,10 → 0,10 | 0,03 → 0,04 | 0,01 → 0,01 | 3,67 → 4,01 |
+| market | **0,91 → 1,03** | 0,42 → 0,45 | 0,20 → 0,25 | 0,21 → 0,24 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,19 → 3,46 |
 
-- +0,08–0,14 мс: `AmbientLight` +0,05–0,07 (7 чтений на угол вместо 3), `GI-Lighting` +0,01–0,04: проекция на 9 функций и 7 чтений на отскок против копии прошлого кадра, которой больше нет. Порог — 1,5 мс.
-- Первая версия интеграции L2 (суммы в общей памяти на каждый сэмпл, проверка сброса одним потоком) стоила `GI-Lighting` 0,44–0,62 мс (`exp/perf-sh`): суммы в регистрах и проверка по осям шестью потоками сняли 0,08–0,11 мс.
-- GPU кадра — другой прогон стенда в другие часы: он движется и без GI (+0,24–0,34 мс при +0,08–0,14 мс GI).
+- +0,08–0,14 ms: `AmbientLight` +0,05–0,07 (7 readings per angle instead of 3), `GI-Lighting` +0,01–0,04: projection on 9 functions and 7 reads on bounce against a copy of a past frame that no longer exists. Threshold - 1,5 ms.
+- The first version of the integration of L2 (sums in total memory for each sample, checking the reset with one thread) cost `GI-Lighting` 0,44–0,62 ms (`exp/perf-sh`): the amounts in the registers and check on the axes with six threads removed 0,08–0,11 ms.
+- GPU another run of the test bench in other hours: it moves without GI (+0,24–0,34 ms at +0,08–0,14 ms GI).
 
-### Что дальше
+### Next steps
 
-- **Вопрос ведущему: формула пятна лампы в попадании.** Она занижает отражённый свет помещений на ~9 % и держит 74 из 107 несошедшихся клеток. Совсем без пятна — 81 % клеток, но горячие пятна у ламп до 1,69. Предлагаю точное среднее по диску в плоскости попадания с лампой, смещённой вбок (формула выше, с косинусом), и проверку на `harbour-night-1`, ради которой пятно вводили. Это освещение попаданий из 2а; бриф 2б-2 его менять не разрешал.
-- **Растровая лампа светит сквозь доски** (мешки у хижины 1, `exp/lk-rdir` против `exp/lk-ptdir`): прямой свет растра 0,00092 против 0,00001 у трассировщика. Тень растровой лампы не держит тонкую стену — это растровые лампы и VSM, вне GI. *Сделано 10.11 ([разбор](../2026-11-10-lamp-wall-leak/README.md)): это свеча соседней хижины, её подсвечник отбрасывался ближней границей тени вместе со стеной за ним. Разложенный прогон трассировщика (`lk-ptdir`) терял прямой свет ламп целиком; утечку подтверждает полный эталон.*
-- Небо растра не равно небу трассировщика (13 клеток), как в 2а.
+- **Question to the presenter: formula of the lamp spot in the hit.** It lowers the reflected light of the premises by ~9 % and keeps 74 from 107 of the nonconvergent cells. No spot at all - 81 % of cells, but hot spots at lamps up to 1,69. I offer an accurate average on the disk in the plane of hit with the lamp offset sideways (the formula above, with cosine), and a `harbour-night-1` test, for which the spot was introduced. This is coverage of 2 hits; brief 2b-2 he didn't let me change him.
+- **A light bulb shines through the boards** (1, `exp/lk-rdir` vs. `exp/lk-ptdir`): Direct light of 0,00092 vs. 0,00001 raster from tracer. The shadow of a raster lamp does not hold a thin wall - it is raster lamps and VSM, outside GI. *Made by 10.11 ([analysis](../2026-11-10-lamp-wall-leak/README.md)): This is a candle from a nearby hut, its candlestick cast by the near boundary of the shadow along with the wall behind it. The unfolded tracer run (`lk-ptdir`) lost the direct light of the lamps entirely; the leak is confirmed by the full standard.*
+- The sky is not the same as the sky of the tracer (13 cells,)as in 2.
 
-## 2б-3: замысел (10.11.2026)
+## 2b-3: design (10.11.2026)
 
-### Цель
+### Goal
 
-Свет ламп в точках попадания сэмплов проб — честное среднее по пятну конуса сэмпла, а не формула лампы над центром пятна. Тогда тень помещений днём и ночью перестаёт недобирать отражённый свет, а горячих пятен у ламп не появляется.
+The light of the lamps at the points of hit of samples is an honest average of the sample cone spot, not the lamp formula above the center of the spot. Then the shadow of the rooms day and night ceases to be inadequate to pick up reflected light, and hot spots do not appear in the lamps.
 
-Числа (ограждение, принимает глаз пользователя):
-- по 18 прежним ракурсам — не меньше 78 % клеток в пределах ±15 % (2б-2 — 75 %, лампа точкой — 81 %), медиана 0,95–1,05 (порог проверки 0,90–1,10);
-- затенённые помещения — `hut-day-1`, `hut-day-2`, `stable-day-1`, `stable-day-2`, `farmhouse-day-1`, `cave-day-1`, `hut-night-1` — не меньше 78 % клеток (2б-2 — 69 %, лампа точкой — 85 %);
-- новых горячих пятен нет: самая яркая клетка каждого ракурса не выше max(1,15; её значения в 2б-2 + 0,05), и ни на одном ракурсе не больше чем на две клетки вне ±15 % сверх 2б-2. Лампа точкой этот порог не проходит: `hut-day-2` 1,44, `interior-night-1` 1,69, `interior-night-2` 1,39;
-- утечки ≤ 1,15, поворот ≤ 5 %, отклик ≤ 0,5 с, затухание ≤ 1,3 с — как в 2б-2;
-- цена: весь GI ≤ 1,5 мс, `GI-Lighting` — не больше чем на 0,10 мс дороже 2б-2 на каждом месте.
+Numbers (fence, accepts the user's eye):
+-  18 from previous angles - not less than 78 % cells within ±15 % (2b-2 — 75 %, lamp with a point of 81)%, median 0,95–1,05 (check threshold 0,90–1,10);
+- shadowed rooms - `hut-day-1`, `hut-day-2`, `stable-day-1`, `stable-day-2`, `farmhouse-day-1`, `cave-day-1`, `hut-night-1` - no less 78 % cells (2b-2 — 69 %, dot lamp — 85 %);
+- no new hot spots: the brightest cell of each angle is no higher max(1,15; hers 2b-2 + 0,05) and no more than two cells outside ±15 percentage 2b-2. The lamp point does not pass this threshold: `hut-day-2` 1,44, `interior-night-1` 1,69, `interior-night-2` 1,39;
+- leakage ≤ 1,15, turning ≤ 5 %, response ≤ 0,5 s, attenuation ≤ 1,3 c- like 2b-2;
+- price: all GI ≤ 1,5 ms `GI-Lighting` - No more than 0,10 more expensive 2b-2 everywhere.
 
-### Что не сходится после 2б-2
+### What doesn't add up after 2b-2
 
-Разбор 2б-2 (раздел «Разбор потерь»): отражённый свет помещений — 0,91 эталона. Почти весь недобор — свет ламп в точках попадания. С лампой точкой без пятна (X4) — 0,99 и 77 % клеток разбора, в `gi-clips` 81 %, но с горячими пятнами до 1,69.
+Discussion 2b-2 (Section "Loss Analysis"): Reflected light of the premises 0,91 standard. Almost all the disadvantage - the light of lamps at the points of hitting. Lamp point without spot (X4) — 0,99 and 77 % parsing cells, in `gi-clips` 81 %, but with hot spots up to 1,69.
 
-Причина — `coneDistance` из 2а (`probe_lighting.comp`): `ln(1 + ρ²/d²)/ρ²` — среднее 1/r² по диску радиуса ρ, когда лампа стоит над его центром. Косинус берётся один, в центре пятна. В комнате лампа обычно стоит к поверхности косо: на стене рядом с лампой, на полу в стороне от неё. Тогда ближняя к лампе часть пятна получает и больше 1/r², и больший косинус, и точное среднее выше. Под углом 20° при ρ/d = 1 формула даёт 0,31 точного, при 90° — наоборот, 1,18 (таблица в «Разборе потерь»).
+Reason `coneDistance` from 2a (`probe_lighting.comp`): `ln(1 + ρ²/d²)/ρ²` - average 1/r² by disc of radius ρ when the lamp is above its center. Cosine takes one, in the center of the spot. In the room, the lamp usually stands obliquely to the surface: on the wall next to the lamp, on the floor away from it. Then the part of the spot near the lamp gets more 1/r², and larger cosine and the exact average above. At the angle of 20° at ρ/d = 1, the formula gives 0,31 an exact  90° – vice versa, 1,18 (table in the "Losses Analysis").
 
-### Что верно
+### What's true
 
-Сэмпл пробы — конус в 1/256 сферы. Эталон-трассировщик пускает внутри него много лучей, и свет сэмпла — среднее по пятну конуса: albedo/π · ⟨E⟩, где E(x) = I · cos θ(x) · falloff(r(x)) — функция лампы трассировщика (`lightIntensity` в `lights_common.glsl`: окно по радиусу лампы и обрезка 1/r² у самой лампы, `factor ≥ 0,005`, то есть ближе 0,07 радиуса).
+Sample sample - cone in the 1/256 sphere. The standard tracer lets a lot of rays inside it and sample light is the average of the cone spot albedo/π · ⟨E⟩, where E(x) = I · cos θ(x) · falloff(r(x)) is a tracer lamp function (`lightIntensity` in `lights_common.glsl`: lamp-light 1/r² at the lamp itself `factor ≥ 0,005`ie closer 0,07 radius).
 
-Без окна и обрезки ⟨cos θ/r²⟩ по плоскому пятну площади A — это телесный угол пятна, видимый из лампы, делённый на A: dΩ = cos θ dA/r². Отсюда:
-- лампа над центром диска: ⟨E⟩/E(центр) = 2(1 − h/√(h² + ρ²))·h²/ρ²; при ρ = h это 0,59 — совпадает с расчётом 2б-2;
-- ⟨E⟩ ≤ I·2π/A: среднее ограничено, даже когда лампа почти касается поверхности. Поэтому точное среднее не даёт горячих пятен лампы точкой.
+No window and no cropscos θ/r²⟩ by flat-spot area A is the body angle of the spot, visible from the lamp, divided by A dΩ = cos θ dA/r². From here:
+- lamp above the centre of the disc ⟨E⟩/E(centre) = 2(1 − h/√(h² + ρ²))·h²/ρ²; at = h it 0,59 - coincides with the calculation 2b-2;
+- ⟨E⟩ ≤ I·2π/A: the mean is limited, even when the lamp almost touches the surface. Therefore, the exact average does not give hot spots of the lamp point.
 
-### Как делают другие
+### How other projects handle this
 
-- **Телесный угол многоугольника** — формула Ван Оостерома — Страки (1983): для треугольника из лампы tan(Ω/2) = |R₁·(R₂×R₃)| / (r₁r₂r₃ + (R₁·R₂)r₃ + (R₁·R₃)r₂ + (R₂·R₃)r₁). Пятно как восьмиугольник той же площади — восемь `atan`. Точна для cos/r², окно и обрезку не учитывает.
-- **Телесный угол диска вне оси** — Пакстон (1959), через эллиптические интегралы. Для GPU тяжело, есть приближения.
-- **Квадратура по пятну** — N точек на эллипсе пятна (спираль Фогеля), в каждой — точная функция лампы с окном и обрезкой. Точна, но с малым N шумит, когда лампа близко к большому пятну и функция острая.
-- **Смесь** — телесный угол для главной части, квадратура или поправка для окна и обрезки.
-- Обратная задача — площадной свет в точку (LTC, Heitz 2016) — здесь не нужна.
+- **The body angle of the polygon** — van Oosterom-Straki formula (1983): for a triangle of lamp tan(Ω/2) = |R₁·(R₂×R₃)| / (r₁r₂r₃ + (R₁·R₂)r₃ + (R₁·R₃)r₂ + (R₂·R₃)r₁). A spot as an octagon of the same area is eight `atan`. Exactly for cos/r², window pruning.
+- **Disc bodily angle off-axis** — Paxton (1959), via elliptic integrals. For GPU is hard, there are approximations.
+- **Squaring by spot** — N points on the ellipse of the spot (Vogel spiral), in each - the exact function of the lamp with a window and pruning. Accurate, but with a small N makes noise when the lamp is close to the big spot and the function is sharp.
+- **Mixture** — body angle for the main part, square or correction for window and trimming.
+- The inverse problem is the area light to the point (LTC, Heitz 2016) – there is no need for this.
 
-### Что умеет наш движок
+### Our engine's capabilities
 
-- `localLight` проходит дерево ламп, для каждой лампы-кандидата считает `lum` по `coneDistance` и выбирает одну резервуаром. Тень — одним лучом к выбранной. Оценка — `color/luma · shadow · pSum`.
-- Пятно: `rho2 = (0,125·t)²/|cos i|` — диск той же площади, что эллипс конуса на наклонной поверхности.
-- Выбор резервуаром не смещён при любых весах кандидатов, лишь бы f/p̂ брался верно и p̂ был больше нуля везде, где f больше нуля (поправка по расчёту 2б-3: формула 2б-2 у края радиуса лампы даёт 0 там, где точное среднее заметно). Поэтому точное среднее можно считать только для выбранной лампы, а веса оставить дешёвыми. Тогда оценка — `f_точное/p̂ · pSum`; сократить интенсивность, как сейчас, уже нельзя.
+- `localLight` passes a tree of lamps, for each lamp candidate counts `lum` by `coneDistance` and selects one tank. Shadow - one beam to the chosen one. Evaluation — `color/luma · shadow · pSum`.
+- Spot: `rho2 = (0,125·t)²/|cos i|` is a disc of the same area as the cone ellipse on the inclined surface.
+- The choice of the tank is not displaced at any weights of the candidates, as long as f/pwas right and pwas more than zero everywhere where f more than zero (calculation amendment 2b-3: formula 2b-2 at the edge of the lamp radius gives 0 where the exact average is noticeable). Therefore, the exact average can be considered only for the selected lamp, and the weights are left cheap. Then the assessment — `f_точное/p̂ · pSum`; the intensity of the work can no longer be reduced.
 
-### Выбор
+### Choice
 
-1. Эталонный расчёт на CPU: Монте-Карло точной функции лампы трассировщика по эллипсу пятна. Таблица — лампа под 90°, 45°, 20° и 8°; ρ/d = 0,25, 0,5, 1, 2, 4; лампа у края своего радиуса и ближе 0,07 радиуса.
-2. Кандидаты против этой таблицы:
-   - А — телесный угол восьмиугольника (и шестнадцатиугольника) × окно в центре;
-   - Б — квадратура 8, 16, 32 точки;
-   - В — смесь;
-   - Г — закрытая формула 2б-2 для диска со смещением лампы × косинус в центре.
+1. Reference calculation on CPU: Monte Carlo of the exact function of the tracer lamp along the ellipse of the spot. Table - lamp under 90°, 45°, 20° and 8°; ρ/d = 0,25, 0,5, 1, 2, 4; lamp at the edge of its radius and closer to 0,07 radius.
+2. Candidates against the table:
+   - A is the body angle of the octagon (and hexagon) × the window in the center;
+   - B is the square of 8, 16, 32 points;
+   - B - mixture;
+   - D - closed formula 2b-2 for a lamp displacement disc × cosine in the centre.
 
-   Отбор: ошибка в таблице не больше 5 % везде, где лампа даёт заметный свет.
-3. Лучший — в `localLight`, в игре: веса кандидатов — дешёвые или точные, по цене и шуму.
-4. Улица ночью: пятно вводили ради `harbour-night-1`, там лампа в 18 м от стены. В 2а пятно у стены было 48 из 255 при 27 у эталона, после пятна — 31. Не хуже этого.
+   Selection: error in the table is not greater than 5 % wherever the lamp gives noticeable light.
+3. Best in `localLight`, in-game: Candidates' weights are cheap or accurate, priced and noise-wise.
+4. Street at night: the stain was injected for `harbour-night-1`, there is a lamp in 18 m from the wall. V 2and there was a stain on the wall 48 from 255 with 27 at the standard, after the stain — 31. Not worse than that.
 
-### Приёмка 2б-3
+### Acceptance 2b-3
 
-Листы «2б-2 | 2б-3 | эталон» на ракурсах `hut-day-1`, `hut-day-2`, `stable-day-1`, `stable-day-2`, `hut-night-1`, `interior-night-1`, `interior-night-2`, `harbour-night-1`. Плюс панорамы `interior-night-pan` и `harbour-night-pan`. Принимает пользователь на глаз; числа выше — ограждение. Проверка — `~/.codex/checks/gothic/gi-2b3-check.sh`.
+Leafs "2b-2 | 2b-3 | standard" in perspectives `hut-day-1`, `hut-day-2`, `stable-day-1`, `stable-day-2`, `hut-night-1`, `interior-night-1`, `interior-night-2`, `harbour-night-1`. Plus, the `interior-night-pan` panoramas and `harbour-night-pan`. Takes the user in the eye; number above - fencing. Verification — `~/.codex/checks/gothic/gi-2b3-check.sh`.
 
-## 2б-3: сделано
+## 2b-3: done
 
-Ветка `codex/gi-2b3-lamps`, 10.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Кадры, клипы и опыты — `/mnt/shared/gothic-ai/gi-2b3/2026-11-10/`:
-- `final` — итоговая проверка: `gi-clips` (кадры как есть, `-bare`, `leak-*`, панорамы), сравнения, поворот, затухание, отчёт стенда цены;
-- `exp` — CPU-таблица (`scripts/spot_table.py`, `polar.py`, `summary.py`, `shader_port.py`; итог — `summary.md`), отладочная сборка разбора (`debug/gidebug-2b3.patch`, в ветку не вошла), кадры разбора (`an/*`), первые прогоны (`runs/clips-exact`, `runs/perf-exact`, `runs/perf-cheap`), `gi-clips` на чистом `origin/main` (`runs/clips-main`: код 2б-2 после влития PR #1162 и новое TAA пламени из `main`), карты клеток (`cellmaps`).
+Branch `codex/gi-2b3-lamps`, 10.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Footage, clips and experiences — `/mnt/shared/gothic-ai/gi-2b3/2026-11-10/`:
+- `final` — final check: `gi-clips` (frames as is, `-bare`, `leak-*`, panoramas), comparisons, turn, fade, price test bench report;
+- `exp` — CPU-table (`scripts/spot_table.py`, `polar.py`, `summary.py`, `shader_port.py`; the result is `summary.md`), debugging assembly parsing (`debug/gidebug-2b3.patch`, not included in the branch) analysis frames (`an/*`), first runs (`runs/clips-exact`, `runs/perf-exact`, `runs/perf-cheap`), `gi-clips` clean `origin/main` (`runs/clips-main`: code 2b-2 after-influence PR #1162 new TAA flame `main`), cell maps (`cellmaps`).
 
-«2б-2» в таблицах ниже — чистый `origin/main` `0ef47d110` на том же стенде (`runs/clips-main`), если не сказано иное; пороги проверки считаются от итога 2б-2 (`baselines/gi-2b2-*`).
+"2b-2" in the tables below — clean `origin/main` `0ef47d110` on the same test bench (`runs/clips-main`) unless otherwise stated; the thresholds of the test are counted from the result 2b-2 (`baselines/gi-2b2-*`).
 
-**Коротко.**
-- Ни один кандидат замысла (А–Г) не прошёл 5 %: телесный угол не знает обрезки 1/r² у лампы и окна, квадратура по площади пятна в отдельном сэмпле ошибается в разы. Прошла смесь другого вида — **Д: интеграл в полярных координатах вокруг проекции лампы на плоскость попадания**. Косинус, 1/r², окно и обрезка — функции одного расстояния до лампы, поэтому вдоль каждого направления интеграл замкнут, а по углу — 8 направлений. Смещение ≤ 1,3 % во всех 553 заметных случаях, ошибка одного сэмпла — 0,6 % в среднем.
-- Веса ламп в выборе — тоже точное среднее: цена та же, что у дешёвых весов, а шума выбора нет.
-- По 18 прежним ракурсам — 82 % клеток в ±15 % (2б-2 — 75 %), медиана 0,99; затенённые помещения — 88 % (было 69 %). Отражённый свет ламп в помещениях теперь равен правде конуса: оракул с попаданиями, сдвинутыми внутри конуса, даёт те же клетки.
-- **Порог горячих клеток не пройден** на `hut-day-2`, `leak-sun-day`, `interior-night-2` (и на клетках пламени `cave-*`, `harbour-night-2`, которые не проходит и чистый `main`). Разбор: эти клетки были светлее эталона и в 2б-2, а когда свет ламп в попаданиях перестал недобирать, вышли за порог. Перебор даёт не формула пятна, а отскок через пробы и сами пробы — части, которые бриф 2б-3 менять не разрешает.
+**Summary.**
+- No candidate of the plan (A-G) passed 5 %: the body angle does not know the pruning 1/r² lamp-light and windows, squared by the area of the spot in a separate sample is wrong at times. It's a different kind of mix — **D: integral in polar coordinates around the lamp projection on the plane of impact**. Cosine 1/r², window and pruning function of one distance to the lamp so the integral is closed along each direction, and the angle is closed 8 directions. Displacement ≤ 1,3 % in all 553 notable cases, error of one sample - 0,6 % on average.
+- The weight of the lamps in the choice is also an exact average: the price is the same as that of cheap scales, and there is no noise of choice.
+-  18 from previous angles: 82 % of cells in15 % (2b-2 — 75 %), median 0,99; shaded rooms - 88 % (was 69 %). The reflected light of the lamps in the rooms is now equal to the truth of the cone: an oracle with hits shifted inside the cone gives the same cells.
+- **Hot cell threshold not passed** on `hut-day-2`, `leak-sun-day`, `interior-night-2` (and on flame cells `cave-*`, `harbour-night-2`, which do not pass and are pure `main`). Discussion: these cells were lighter than the standard and in 2b-2When the light of the lamps in the hits ceased to be undertaken, they went over the threshold. The overdose does not give the formula of the spot, but the rebound through the samples and the samples themselves - the parts that the brief 2b-3 change.
 
-### Эталонная таблица на CPU
+### Reference table for CPU
 
-Эталон — Монте-Карло функции лампы трассировщика (`lightIntensity`: косинус, окно по радиусу, обрезка 1/r² ближе 0,07 радиуса) по эллипсу пятна, 2²⁰ точек набора Холтона. Случаи: лампа под 90°, 45°, 20°, 8°, ρ/d = 0,25…4 при d = 0,2 R и 0,5 R; у края радиуса (d = 0,8–0,97 R); ближе 0,07 радиуса (d = 0,03–0,07 R, ρ/d до 8); эллипс косого луча (c = 0,5 и 0,2, лампа вдоль и поперёк); 400 случайных. «Заметный свет» — среднее не меньше 2 % света лампы на расстоянии d по нормали без окна; таких 553 из 575. У квадратур поворот узлов свой у каждого сэмпла (по ключу), поэтому для них смещение — среднее по 32 поворотам, а ошибка одного сэмпла — разброс по поворотам.
+The standard - Monte Carlo function of tracer lamp (`lightIntensity`: cosine, radius window, pruning 1/r² nearer 0,07 radius) along the ellipse of the spot 2²⁰ point holton set. Cases: lamp under 90°, 45°, 20°, 8°, ρ/d = 0,25…4 at d = 0,2 R and 0,5 R; near-radius (d = 0,8–0,97 R);  0,07 radius (d = 0,03–0,07 R, ρ/d to 8); ellipses of the oblique beam (c = 0,5 and 0,2, lamp along and across); 400 "Sensible light" - the average of not less than 2 % of the lamp light at a distance of d normal without a window; such 553 from 575. The squares have a rotation of the nodes at each sample (key), so for them the displacement is the average for 32 turns, and the error of one sample is the spread on turns.
 
-Худшее смещение, % (кандидат / точное − 1), по группам заметных случаев:
+Worst bias, % (candidate/accurate - 1), by groups of notable cases:
 
-| группа (случаев) | 2б-2 | точка | Г | А8 | А16 | В8 | Б8 | Б16 | Б32 | **Д8** | Д16 |
+| (group) | 2b-2 | point | G | And8 | And16 | V8 | B8 | B16 | B32 | **D8** | D16 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| диск, d = 0,2 R и 0,5 R (40) | 100 | 2418 | 346 | 138 | 138 | 51 | 150 | 33 | 5 | **0** | 0 |
-| у края радиуса (23) | 100 | 480 | 302 | 240 | 240 | 6 | 2 | 0 | 0 | **0** | 0 |
-| ближе 0,07 радиуса (56) | 283 | 3514 | 136 | 481 | 529 | 324 | 37 | 20 | 9 | **0** | 0 |
-| эллипс (48) | 115 | 508 | 214 | 782 | 780 | 388 | 21 | 7 | 5 | **0** | 0 |
-| 400 случайных (386) | 470 | 3887 | 502 | 472 | 473 | 919 | 162 | 43 | 35 | **1** | 1 |
-| ошибка одного сэмпла: средняя / 95 % / худшая | — | — | — | — | — | 17 / 87 / 2240 | 25 / 93 / 3851 | 12 / 64 / 1419 | 8 / 33 / 2677 | **0,6 / 3,7 / 32** | 0,0 / 0,1 / 8 |
+| disc, d = 0,2 R and 0,5 R (40) | 100 | 2418 | 346 | 138 | 138 | 51 | 150 | 33 | 5 | **0** | 0 |
+| near-radius (23) | 100 | 480 | 302 | 240 | 240 | 6 | 2 | 0 | 0 | **0** | 0 |
+| nearer 0,07 radius (56) | 283 | 3514 | 136 | 481 | 529 | 324 | 37 | 20 | 9 | **0** | 0 |
+| ellipse (48) | 115 | 508 | 214 | 782 | 780 | 388 | 21 | 7 | 5 | **0** | 0 |
+| 400 casual (386) | 470 | 3887 | 502 | 472 | 473 | 919 | 162 | 43 | 35 | **1** | 1 |
+| sample error: average / 95 % / worst | — | — | — | — | — | 17 / 87 / 2240 | 25 / 93 / 3851 | 12 / 64 / 1419 | 8 / 33 / 2677 | **0,6 / 3,7 / 32** | 0,0 / 0,1 / 8 |
 
-- 2б-2 — формула 2а (`coneDistance`, косинус в центре); точка — лампа в центре пятна (X4 разбора 2б-2).
-- **Г** (закрытое среднее 1/r² по диску со смещением лампы × косинус в центре) исправляет 1/r², но не косинус: под 20° при ρ/d = 1 — 0,62 точного, под 8° — 0,61.
-- **А** (телесный угол восьми- и шестнадцатиугольника × окно и обрезка в центре) точна для cos/r², пока лампа дальше 0,07 радиуса от плоскости. Ближе — обрезка 1/r² гасит ту часть пятна у основания лампы, которую телесный угол считает самой яркой: ×1,6–5,3, на вытянутом эллипсе — до ×8,8. У края радиуса окно меняется по пятну: 0,02–0,75 или ×1,1–3,4.
-- **В** в первом виде (телесный угол × среднее окна и обрезки по 4–8 точкам с весом cos/r²) ошибается там же: веса острые, точки промахиваются мимо основания лампы.
-- **Б** (точки спирали Фогеля по площади) несмещена в среднем по поворотам, но в отдельном сэмпле у острого пятна ошибается в разы; смещение Б16 по 32 поворотам ещё 33–43 %.
-- **Д** — выбрана. Д16 точнее в отдельном сэмпле, но вдвое дороже; ошибка одного сэмпла у Д8 не смещает пробу: у пробы 256 сэмплов с разными поворотами.
+- 2b-2 - formula 2a (`coneDistance`, the cosine in the center); point - lamp in the center of the spot (X4 parsing 2b-2).
+- **G** (closed-average 1/r² by offset the lamp × cosine in the) center corrects 1/r², but not cosine: under 20° at ρ/d = 1 — 0,62 is exact, under 8° — 0,61.
+- **And** (the body angle of the eight- and hexagon × window and trimming in the center) is accurate for cos/r², while lamp 0,07 plane-radius. Closer is pruning 1/r² quench base-spot the lamp that the body angle considers the brightest1,6–5,3, on an elongated ellipse - up to ×8,8. At the edge of the radius, the window changes by spot: 0,02–0,75 or ×1,1–3,4.
+- **V** in the first form (body angle × middle windows and trimmings on the 4–8 weight-point cos/r²) wrong ibid.: weights sharp, dots miss the base of the lamp.
+- **B** (points of the Vogel spiral in area) is undisplaced on average in turns, but in a separate sample at the sharp spot is mistaken at times; displacement16 by 32 corner 33–43 %.
+- **D** — chosen. D16 more precisely in a separate sample, but twice as expensive; single-sample error8 it does not displace the sample: the sample 256 sample-steam.
 
-Ключевые случаи (лампа в 0,2 R от центра пятна, диск): точное среднее к точке в центре и кандидаты к точному:
+Key cases (lamp in 0,2 R from the center of the spot, disc): exact average to the point in the center and candidates to the exact spot:
 
-| лампа, ρ/d | точное / точка | 2б-2 | Г | А8 | Б16 | Д8 |
+| lamp, ρ/d | point | 2b-2 | G | And8 | B16 | D8 |
 |---|---|---|---|---|---|---|
 | 90°, 1 | 0,58 | 1,18 | 1,19 | 1,00 | 1,00 ± 0,00 | 1,000 ± 0,000 |
 | 90°, 2 | 0,27 | 1,46 | 1,48 | 1,02 | 1,00 ± 0,00 | 1,000 ± 0,000 |
@@ -797,434 +797,434 @@
 | 8°, 1 | 3,46 | 0,20 | 0,61 | 1,64 | 1,00 ± 0,21 | 0,999 ± 0,048 |
 | 8°, 2 | 1,96 | 0,20 | 0,64 | 1,67 | 1,00 ± 0,34 | 1,000 ± 0,000 |
 
-Числа замысла подтвердились: 0,59 при ρ = h над центром, 0,31 и 1,18 у формулы 2б-2. Поправлено одно место: выбор резервуаром не смещён, только если вес больше нуля везде, где есть свет, а формула 2б-2 у края радиуса лампы даёт 0 при заметном точном среднем (строка «у края радиуса»: 100 %).
+The design numbers were confirmed 0,59 at ρ = h above the center 0,31 and 1,18 formulae 2b-2. One place corrected: the choice of the tank is not displaced, only if the weight is greater than zero wherever there is light, and the formula 2b-2 at the edge of the lamp radius gives 0 with a marked accurate average the (line at the "edge of the radius": 100 %).
 
-### Как устроено
+### Design
 
-`spotLight` в `probe_lighting.comp`:
-- **Пятно** — эллипс конуса сэмпла на плоскости попадания: полуось a = 0,125·t поперёк плоскости падения, b = a/|cos i| вдоль неё (|cos i| ≥ 0,1, площадь та же, что у прежнего `rho2`).
-- **Вдоль направления — точно.** В полярных координатах вокруг основания лампы F на плоскости (h — высота лампы над плоскостью, s — расстояние от F, r² = h² + s²) функция лампы трассировщика E dA = 0,25·h·K(r/R)/(r/R)² dr dφ, K = окно · min(1, (r/R)²/0,005). Первообразная по r замкнута и кусочна: 200·x в обрезке, 2/x_c + ⅔x_c³ − 1/x − ⅔x³ + x⁷/7 до радиуса, постоянна за ним (x = r/R, x_c = √0,005).
-- **По углу — 8 направлений.** Основание лампы в пятне (или до 5 % за краем) — равномерно по кругу от угла сэмпла (по его ключу, постоянный); хорда начинается в F. Вне пятна — клин касательных из F, узлы Чебышёва (хорды у краёв клина убывают как корень).
-- **Точность float.** Дискриминант хорды — по тождеству (f·d)² − |d|²(|f|² − 1) = |d|² − (f × d)²: без разности квадратов дальнего основания. Пятно меньше 1/30 расстояния до лампы — формула точки (отличие порядка (ρ/d)²); пятно целиком за радиусом — ноль. Копия функции на Python во float32 против Монте-Карло в мировых координатах (300 случаев, лампы 250–1500 см): средняя ошибка 0,67 %, 95 % — 3,0 %.
-- **Выбор лампы** — прежний резервуар с постоянным ключом сэмпла, вес — `spotLight`·яркость цвета. Оценка `color/luma · shadow · pSum`, как в 2б-2: f/p̂ держит только цвет и тень.
-- **Ограничения.** Пятно плоское, на плоскости попадания; тень — один луч из центра (бриф её не меняет). Лампы ищутся по центру пятна: лампа, чей радиус задевает пятно, но не центр, не берётся.
+`spotLight` in `probe_lighting.comp`:
+- **Spot** — ellipse of sample cone on the hit plane: semi-axis a = 0,125·t across the plane of incidence b = a/|cos i| along her (|cos i| ≥ 0,1, same area as the former `rho2`).
+- **Along the direction, exactly.** In polar coordinates around the base of the lamp F on the plane (h - lamp height above the plane, s - distance from F, r² = h² + s²) function tracer lamp E dA = 0,25·h·K(r/R)/(r/R)² dr dφ, K = window window · min(1, (r/R)²/0,005). The primordial in r is closed and piecey: 200·x in pruning 2/x_c + ⅔x_c³ − 1/x − ⅔x³ + x⁷/7 within radius constant (x = r/R, x_c = √0,005).
+- **By corner - 8 directions.** The base of the lamp in the spot (or up to 5 % behind the) edge - evenly in a circle from the angle of (the sample on its key, constant); chord begins in F. Outside the spot - a wedge of tangents from F, Chebyshev nodes (chords at the edges of the wedge decrease as a root).
+- **precision float.** Chord's Discriminant - By Identity (f·d)² − |d|²(|f|² − 1) = |d|² − (f × d)²: long-baseless. Spot less than 1/30 distance to lamp - point formula (distinction of order (ρ/d)²); stain entirely beyond radius zero. Copy of the function on Python in float32 vs. Monte Carlo in world coordinates (300 cases, 250–1500 lamps cm): average error 0,67 %, 95 % — 3,0 %.
+- **Selection of lamp** — former tank with permanent sample key, weight - `spotLight`·brightness of color. Evaluation `color/luma · shadow · pSum`like-in 2b-2: f/ponly holds colour.
+- **Limitations.** Spot flat, on the plane of hit; shadow - one ray from the center (briff does not change it). Lamps are searched for in the center of the spot: a lamp whose radius touches the spot, but not the center, is not taken.
 
-### Веса: точные или дешёвые
+### Libra: Accurate or Cheap
 
-Дешёвые — формула 2а с поправкой «больше нуля у края радиуса», точное среднее считается только для выбранной лампы, оценка `f_точное/p̂ · pSum`. Цена — стенд, пять мест, мс GPU:
+Cheap -- formula 2a with the correction "more than zero at the edge of the"radius, the exact average is considered only for the selected lamp, the estimate `f_точное/p̂ · pSum`. Price - test bench, five seats, MS GPU:
 
-| место | весь GI: 2б-2 / дешёвые / точные | `GI-Lighting`: 2б-2 / дешёвые / точные |
+| place | whole GI: 2b-2 / cheap/precise | `GI-Lighting`: 2b-2 / cheap/precise |
 |---|---|---|
-| бой | 1,07 / 1,10 / 1,08 | 0,43 / 0,44 / 0,42 |
-| лес | 1,07 / 1,11 / 1,08 | 0,50 / 0,55 / 0,52 |
-| гавань | 1,09 / 1,16 / 1,17 | 0,50 / 0,57 / 0,58 |
-| интерьер | 0,92 / 0,98 / 1,01 | 0,36 / 0,42 / 0,44 |
-| рынок | 1,03 / 1,11 / 1,11 | 0,45 / 0,52 / 0,53 |
+| fight | 1,07 / 1,10 / 1,08 | 0,43 / 0,44 / 0,42 |
+| forest | 1,07 / 1,11 / 1,08 | 0,50 / 0,55 / 0,52 |
+| harbor | 1,09 / 1,16 / 1,17 | 0,50 / 0,57 / 0,58 |
+| interior | 0,92 / 0,98 / 1,01 | 0,36 / 0,42 / 0,44 |
+| market | 1,03 / 1,11 / 1,11 | 0,45 / 0,52 / 0,53 |
 
-Разница между вариантами (−0,03…+0,03 мс) в пределах разброса стенда: почти вся добавка — `spotLight` выбранной лампы. Шум выбора у дешёвых весов виден по клеткам разбора (отражённый свет, накоплен, без TAA): `interior-night-2` нижний левый угол 0,98 → 1,32, `hut-day-2` левый край 0,98 → 1,16 — сэмпл берёт лампу, у которой f/p̂ не такое, как у соседних. С точными весами f/p̂ одно у всех ламп, шума выбора нет. **Выбор — точные веса.**
+Difference between variants (−0,03…+0,03 ms) within the range of the test bench: almost all additive - `spotLight` of the selected lamp. The noise of choice in cheap scales is visible from the parsing cells (reflected light, accumulated, without TAA): `interior-night-2` lower left corner 0,98 → 1,32, `hut-day-2` left edge 0,98 → 1,16 – sample takes the lamp whose f/pNot as good as the neighbours. With a precise scale f/pAll lamps have one, no noise of choice. **Choices - exact weights.**
 
-### Итог проверки
+### Results of the audit
 
-`gi-2b3-check.sh` на `5c5f79417` (после влития `main`): тесты (`check.py` выбрал 4, прошли), сборки Ryzen и Mac, эталон `gi-ref-6860f17d1fff` (не менялся), `gi-clips`, отклик, поворот, затухание, цена. Кадры совпали с первым прогоном (`exp/runs/clips-exact`) до сотых в каждой строке. Проверка шла с ослабленными только порогами горячих клеток (`MAX_LEAK=1.35 HOT_GROWTH=0.25 MORE_OFF=4`): со строгими она останавливается на сравнении и не доходит до поворота, затухания и цены. Строгий вердикт посчитан тем же `gi-2b3-limits.py` по её файлам — ниже. Стенд цены передаёт игре базу ветки через `OPENGOTHIC_BASE_FINGERPRINT`: общий указатель `~/gothic-ai/game-base.json` на Ryzen указывает на базу старого формата, и стенд с кодом `main` без этого не стартует («base importer format differs»). Первый запуск стенда в проверке оборвался по времени на рынке (игра шла около 1 кадра в секунду, 282 кадра за 285 с), повтор без изменений прошёл.
+`gi-2b3-check.sh`  `5c5f79417` (after `main`)infusion: (`check.py` selected 4, passed), Ryzen and Mac,  `gi-ref-6860f17d1fff` (not changed), `gi-clips`, response, turn, fade, price. The frames coincided with the first run (`exp/runs/clips-exact`) to the hundredths in each row. The test was carried out with only weakened hot cell thresholds (`MAX_LEAK=1.35 HOT_GROWTH=0.25 MORE_OFF=4`): with strict it stops at comparison and does not reach the turn, attenuation and price. Strict verdict counted by the same `gi-2b3-limits.py` from her files - below. The price test bench transmits the base of the branch to the game via `OPENGOTHIC_BASE_FINGERPRINT`: the common `~/gothic-ai/game-base.json` pointer to Ryzen indicates the base of the old format, and the test bench with the `main` code does not start without this ("base importer format differs"). The first launch of the test bench in the test was interrupted by time on the market (the game was about 1 frame per second, 282 frame per 285 s), the repeat was unchanged.
 
-`gi_compare`, медиана клетки к эталону (разброс):
+`gi_compare`, median of the cell to the standard (spreading):
 
-| Кадр | как есть: 2б-2 → 2б-3 | без героя: 2б-2 → 2б-3 | клеток вне ±15 %, как есть | без героя |
+| Frame | as is 2b-2 → 2b-3 | without a hero 2b-2 → 2b-3 | cells outside ±15 % as is | heroless |
 |---|---|---|---|---|
-| пещера днём, вход | 0,93 → **0,95** (0,59…1,31) | 0,91 → **0,93** (0,59…1,03) | 7 → 6 из 24 | 9 → 8 |
-| пещера днём, костёр | 0,95 → **0,98** (0,49…1,89) | 0,91 → **0,92** (0,47…0,99) | 7 → 5 из 24 | 10 → 5 |
-| пещера ночью, 1 | 0,89 → **0,90** (0,42…1,05) | 0,91 → **0,93** (0,43…1,07) | 2 → 2 из 10 | 4 → 4 |
-| пещера ночью, 2 | 0,95 → **0,98** (0,95…2,32) | 0,88 → **0,92** (0,84…1,01) | 4 → 2 из 14 | 5 → 3 |
-| дом Лобарта днём, 1 | 0,97 → **1,02** (0,78…1,22) | 0,97 → **1,02** (0,78…1,23) | 4 → 4 из 24 | 4 → 5 |
-| дом Лобарта днём, 2 | 0,98 → **1,01** (0,74…1,19) | 1,00 → **1,03** (0,75…1,24) | 3 → 2 из 24 | 3 → 4 |
-| лес, 1 | 0,99 → **0,99** (0,76…1,07) | 0,99 → **0,99** (0,76…1,08) | 2 → 2 из 24 | 2 → 2 |
-| лес, 2 | 1,01 → **1,01** (0,77…1,35) | 1,02 → **1,02** (0,77…1,33) | 5 → 5 из 24 | 6 → 6 |
-| улица ночью, 1 | 0,98 → **0,99** (0,32…2,01) | 1,03 → **1,04** (0,32…1,97) | 8 → 7 из 24 | 8 → 7 |
-| улица ночью, 2 | 1,08 → **1,09** (0,95…2,62) | 1,01 → **1,04** (0,67…1,77) | 7 → 10 из 24 | 8 → 8 |
-| хижина днём, 1 | 0,92 → **0,96** (0,90…1,13) | 0,92 → **0,96** (0,90…1,12) | 7 → **0** из 24 | 7 → 0 |
-| хижина днём, 2 | 0,87 → **0,93** (0,86…1,21) | 0,88 → **0,93** (0,86…1,20) | 11 → **5** из 24 | 11 → 5 |
-| хижина ночью | 0,90 → **0,96** (0,83…1,08) | 0,90 → **0,95** (0,83…1,07) | 9 → **3** из 24 | 9 → 3 |
-| дом со свечой, 1 | 0,96 → **1,02** (0,67…1,46) | 0,91 → **0,94** (0,89…1,04) | 10 → 10 из 24 | 2 → 0 |
-| дом со свечой, 2 | 1,03 → **1,05** (0,82…1,42) | 0,98 → **1,00** (0,94…1,34) | 4 → 7 из 24 | 1 → 2 |
-| рынок днём | 0,98 → **0,99** (0,77…1,08) | 0,99 → **0,99** (0,78…1,08) | 2 → 2 из 24 | 2 → 2 |
-| конюшня днём, 1 | 0,93 → **1,02** (0,86…1,11) | 0,93 → **1,02** (0,86…1,11) | 6 → **1** из 24 | 6 → 1 |
-| конюшня днём, 2 | 0,95 → **0,99** (0,85…1,01) | 0,96 → **0,99** (0,85…1,01) | 8 → **1** из 24 | 8 → 1 |
-| **18 кадров: медиана** | **0,96 → 0,99** | **0,95 → 0,99** | | |
-| **клеток в пределах ±15 %** | **74 % → 82 %** | | из 408 | |
-| **затенённые помещения** | **69 % → 88 %** | **68 % → 86 %** | из 168 | |
-| `leak-lamp-night` | 0,99 → **1,02** (0,97…1,06) | 0,99 → **1,02** (0,98…1,07) | 0 → 0 из 11 | 0 → 0 |
-| `leak-fire-night` | 0,97 → **0,99** (0,93…1,05) | 1,02 → **1,04** (1,00…1,12) | 0 → 0 из 24 | 0 → 0 |
-| `leak-sun-day` | 0,94 → **1,00** (0,89…1,30) | 0,94 → **1,00** (0,89…1,31) | 3 → 1 из 24 | 3 → 1 |
+| cave by day, entrance | 0,93 → **0,95** (0,59…1,31) | 0,91 → **0,93** (0,59…1,03) | 7 → 6 from 24 | 9 → 8 |
+| cave by day, fire | 0,95 → **0,98** (0,49…1,89) | 0,91 → **0,92** (0,47…0,99) | 7 → 5 from 24 | 10 → 5 |
+| cave, 1 | 0,89 → **0,90** (0,42…1,05) | 0,91 → **0,93** (0,43…1,07) | 2 → 2 from 10 | 4 → 4 |
+| cave, 2 | 0,95 → **0,98** (0,95…2,32) | 0,88 → **0,92** (0,84…1,01) | 4 → 2 from 14 | 5 → 3 |
+| lobart, 1 | 0,97 → **1,02** (0,78…1,22) | 0,97 → **1,02** (0,78…1,23) | 4 → 4 from 24 | 4 → 5 |
+| lobart, 2 | 0,98 → **1,01** (0,74…1,19) | 1,00 → **1,03** (0,75…1,24) | 3 → 2 from 24 | 3 → 4 |
+| forest, 1 | 0,99 → **0,99** (0,76…1,07) | 0,99 → **0,99** (0,76…1,08) | 2 → 2 from 24 | 2 → 2 |
+| forest, 2 | 1,01 → **1,01** (0,77…1,35) | 1,02 → **1,02** (0,77…1,33) | 5 → 5 from 24 | 6 → 6 |
+| street, 1 | 0,98 → **0,99** (0,32…2,01) | 1,03 → **1,04** (0,32…1,97) | 8 → 7 from 24 | 8 → 7 |
+| street, 2 | 1,08 → **1,09** (0,95…2,62) | 1,01 → **1,04** (0,67…1,77) | 7 → 10 from 24 | 8 → 8 |
+| day-house, 1 | 0,92 → **0,96** (0,90…1,13) | 0,92 → **0,96** (0,90…1,12) | 7 → **0** from 24 | 7 → 0 |
+| day-house, 2 | 0,87 → **0,93** (0,86…1,21) | 0,88 → **0,93** (0,86…1,20) | 11 → **5** from 24 | 11 → 5 |
+| cabin | 0,90 → **0,96** (0,83…1,08) | 0,90 → **0,95** (0,83…1,07) | 9 → **3** from 24 | 9 → 3 |
+| candle-house, 1 | 0,96 → **1,02** (0,67…1,46) | 0,91 → **0,94** (0,89…1,04) | 10 → 10 from 24 | 2 → 0 |
+| candle-house, 2 | 1,03 → **1,05** (0,82…1,42) | 0,98 → **1,00** (0,94…1,34) | 4 → 7 from 24 | 1 → 2 |
+| day-time | 0,98 → **0,99** (0,77…1,08) | 0,99 → **0,99** (0,78…1,08) | 2 → 2 from 24 | 2 → 2 |
+| stable, 1 | 0,93 → **1,02** (0,86…1,11) | 0,93 → **1,02** (0,86…1,11) | 6 → **1** from 24 | 6 → 1 |
+| stable, 2 | 0,95 → **0,99** (0,85…1,01) | 0,96 → **0,99** (0,85…1,01) | 8 → **1** from 24 | 8 → 1 |
+| **18 staff: median** | **0,96 → 0,99** | **0,95 → 0,99** | | |
+| **cellulose within ±15 %** | **74 % → 82 %** | | from 408 | |
+| **shaded** | **69 % → 88 %** | **68 % → 86 %** | from 168 | |
+| `leak-lamp-night` | 0,99 → **1,02** (0,97…1,06) | 0,99 → **1,02** (0,98…1,07) | 0 → 0 from 11 | 0 → 0 |
+| `leak-fire-night` | 0,97 → **0,99** (0,93…1,05) | 1,02 → **1,04** (1,00…1,12) | 0 → 0 from 24 | 0 → 0 |
+| `leak-sun-day` | 0,94 → **1,00** (0,89…1,30) | 0,94 → **1,00** (0,89…1,31) | 3 → 1 from 24 | 3 → 1 |
 
-«2б-2» — чистый `origin/main` на том же стенде (`exp/runs/clips-main`); итог 2б-2 на своей ветке (`baselines/gi-2b2-cmp-all.txt`) был 75 % и 69 %, разница — в клетках пламени (новое TAA в `main`). Со всеми 21 ракурсом — 84 % клеток как есть и 86 % без героя (из 467; 2б-2 — 77 % и 77 %). Цель замысла по медиане (0,95–1,05) взята: 0,99.
+"2b-2"- clean `origin/main` same-bed (`exp/runs/clips-main`); final 2b-2 on its branch (`baselines/gi-2b2-cmp-all.txt`) was 75 percent 69 %, the difference is in the flame cells (new TAA in the silk `main`). With all 21 angles, 84 % of cells as is and 86 % without a hero from the (QuoQ% 467; 2b-2 — 77 percent 77 %). The purpose of the median (0,95–1,05) plan is taken: 0,99.
 
-**Горячие клетки и лишние клетки вне ±15 % против итога 2б-2** — порог не выше max(1,15; 2б-2 + 0,05) и не больше чем на 2 клетки сверх 2б-2. Не прошли:
+**Hot cells and excess cells outside ±15 percentage against the result 2b-2** — threshold max(1,15; 2b-2 + 0,05) and not more than 2 super- 2b-2. Didn't pass:
 
-| ракурс | самая яркая клетка: 2б-2 / `main` / 2б-3 (порог) | клеток вне ±15 %: 2б-2 / `main` / 2б-3 (порог) | что это |
+| angle | the brightest cell 2b-2 / `main` / 2b-3 (threshold) | cells outside ±15 %: 2b-2 / `main` / 2b-3 (threshold) | what |
 |---|---|---|---|
-| `hut-day-2` | 1,12 / 1,12 / **1,21** (1,17) | 11 / 11 / 5 (13) | стена у штурвала рядом с лампой, отражённый свет (разбор ниже) |
-| `leak-sun-day` | 1,14 / 1,15 / **1,30** (1,19) | 3 / 3 / 1 (5) | доска слева у солнечного пятна на полу, отражённый свет |
-| `interior-night-2` | 1,24 / 1,24 / **1,42** (1,29) | 4 / 4 / **7** (6) | угол с полками; без героя и пламени 1,34 и 2 клетки |
-| `cave-day-2` | 1,83 / 1,84 / **1,89** (1,88) | 8 / 7 / 5 (10) | клетка пламени костра; без частиц самая яркая 0,99 |
-| `cave-night-2` | 2,11 / **2,26** / **2,32** (2,16) | 2 / 4 / 2 (4) | клетка пламени; чистый `main` порог тоже не проходит (новое TAA пламени); без частиц 1,01 |
-| `harbour-night-2` | 2,62 / 2,61 / 2,62 (2,67) | 7 / 7 / **10** (9) | клетки у фонаря на грани 1,15 (прямой свет растровой лампы) и левая стена; без героя и частиц 8 → 8 |
+| `hut-day-2` | 1,12 / 1,12 / **1,21** (1,17) | 11 / 11 / 5 (13) | wall at the wheel next to the lamp, reflected light (discussion below) |
+| `leak-sun-day` | 1,14 / 1,15 / **1,30** (1,19) | 3 / 3 / 1 (5) | board on the left at the sunspot on the floor, reflected light |
+| `interior-night-2` | 1,24 / 1,24 / **1,42** (1,29) | 4 / 4 / **7** (6) | shelf-corner; without hero and flame 1,34 and 2 cells |
+| `cave-day-2` | 1,83 / 1,84 / **1,89** (1,88) | 8 / 7 / 5 (10) | fire-cage; particleless 0,99 |
+| `cave-night-2` | 2,11 / **2,26** / **2,32** (2,16) | 2 / 4 / 2 (4) | flame-cage; the `main` threshold does not pass (new TAA flame); particleless 1,01 |
+| `harbour-night-2` | 2,62 / 2,61 / 2,62 (2,67) | 7 / 7 / **10** (9) | cells at the lantern on the verge of 1,15 (direct light of the raster lamp) and the left wall; heroless 8 → 8 |
 
-Остальные 15 ракурсов порог проходят. Горячих пятен лампы точкой нет: `hut-day-2` 1,21 против 1,44, `interior-night-1` 1,46 против 1,69, `interior-night-2` 1,42 против 1,39 у лампы точкой — на последнем 2б-3 выше, но без героя и пламени 1,34.
+The remaining 15 angles are the threshold. No hot spots on the lamp dot `hut-day-2` 1,21 vs. 1,44, `interior-night-1` 1,46 vs. 1,69, `interior-night-2` 1,42 against 1,39 the lamp has a dot on the last 2b-3 above, but without hero and flame 1,34.
 
-- **Улица ночью, пятно на стене `harbour-night-1`** (область квадрата первого 2а, 105×94 пикселя, и правее; средняя яркость из 255): эталон 30,1 и 15,3; лампа точкой (опыт 2б-2) 47,6 и 19,3; 2б-2 32,9 и 15,1; **2б-3 33,0 и 16,1** (без героя 33,2). Пятно не вернулось. Эталон переснят в 2б-2 по новому сценарию, поэтому 30,1, а не 26,8 из 2а; лампа точкой даёт те же «48» из 2а.
-- **Утечки** (самая яркая клетка к эталону, как есть): `hut-day-1` 1,13, `hut-day-2` **1,21**, `hut-night-1` 1,08, `leak-lamp-night` 1,06, `leak-fire-night` 1,05, `leak-sun-day` **1,30**. Порог 1,15. Обе — не свет сквозь стену: клетки на стороне источника, с ними тот же разбор, что с горячими (ниже). Ракурсы утечек за стеной в норме (1,05–1,06).
-- **Поворот** (`gi-turn`): наибольшее изменение клетки 1,0 %, медиана 0,6 % (2б-2 — 1,0 %). Ключ выбора лампы и поворот направлений пятна постоянны на сэмпл: мерцания нет.
-- **Отклик** `hut-response`: первый кадр — 95 % новой яркости, самая медленная клетка — 67 мс (2б-2 — 33 мс; отклик шумит на 1–2 кадра при 30 к/с).
-- **Затухание без сброса** (`gi-decay`): хижина — все клетки в 10 % от ночи за 900 мс (2б-2 — 900 мс, порог 1300), через 0,5 / 1 / 2 с самая яркая ×19,0 / ×1,07 / ×1,03; пещера — 967 мс (2б-2 — 900 мс).
-- **Листы** «2б-2 | 2б-3 | эталон», кадры как есть: [хижина днём 1](step-2/2b3-hut-day-1.jpg), [хижина днём 2](step-2/2b3-hut-day-2.jpg), [конюшня 1](step-2/2b3-stable-day-1.jpg), [конюшня 2](step-2/2b3-stable-day-2.jpg), [хижина ночью](step-2/2b3-hut-night-1.jpg), [дом со свечой 1](step-2/2b3-interior-night-1.jpg), [дом со свечой 2](step-2/2b3-interior-night-2.jpg), [улица ночью](step-2/2b3-harbour-night-1.jpg). Панорамы — `final/gi/interior-night-pan.mp4`, `final/gi/harbour-night-pan.mp4`; 2б-2 — `exp/runs/clips-main/`. Пятен и шума выбора в панорамах нет.
+- **Street at night, stain on the wall `harbour-night-1`** (square-field 2ah 105×94 pixel, and to the right; average brightness from 255): 30,1 standard and 15,3; flashlight (2b-2) 47,6 and 19,3; 2b-2 32,9 and 15,1; **2b-3 33,0 and 16,1** (heroless 33,2). The stain hasn't returned. The benchmark is re-shooted 2b-2 in a new scenario, so 30,1not 26,8 from 2; the lamp gives the same dot "48"from 2.
+- **Leaks** (the brightest cell to the standard, as is): `hut-day-1` 1,13, `hut-day-2` **1,21**, `hut-night-1` 1,08, `leak-lamp-night` 1,06, `leak-fire-night` 1,05, `leak-sun-day` **1,30**. Threshold 1,15. They are not the light through the wall, the cells are on the side of the source, with them the same sort as with hot ones (below). Leaks outside the wall are normal (1,05–1,06).
+- **Turn** (`gi-turn`): major cell change 1,0 %, median 0,6 % (2b-2 — 1,0 %). The lamp selection key and the rotation of the spot directions are constant on the sample: no flickering.
+- **Response** `hut-response`: first frame 95 % new brightness, the slowest cell 67 ms (2b-2 — 33 ms; response noise on 1–2 frame at 30 k / s).
+- **Attenuation without discharge** (`gi-decay`): hut - all the cells in 10 Percentage of night 900 ms (2b-2 — 900 ms  1300)threshold, via 0,5 / 1 / 2 with the brightest ×19,0 / ×1,07 / ×1,03; cave 967 ms (2b-2 — 900 ms).
+- **Leafs** "2b-2 | 2b-3 | the"standard, the frames as is: [day-house 1](step-2/2b3-hut-day-1.jpg), [day-house 2](step-2/2b3-hut-day-2.jpg), [stable 1](step-2/2b3-stable-day-1.jpg), [stable 2](step-2/2b3-stable-day-2.jpg), [cabin](step-2/2b3-hut-night-1.jpg), [candle-house 1](step-2/2b3-interior-night-1.jpg), [candle-house 2](step-2/2b3-interior-night-2.jpg), [street](step-2/2b3-harbour-night-1.jpg). Panoramas — `final/gi/interior-night-pan.mp4`, `final/gi/harbour-night-pan.mp4`; 2b-2 — `exp/runs/clips-main/`. No noise or spots in the panoramas.
 
-### Разбор: откуда горячие клетки
+### Discussion: where the hot cells come from
 
-Повтор разбора 2б-2 для 2б-3: отладочная сборка вне ветки (`exp/debug/gidebug-2b3.patch`), только отражённый свет, кадр накоплен в линейном свете до тонмаппера, TAA и блум выключены, без героя и частиц; отношения клеток — в линейном свете (`lin.py` 2б-2). Десять ракурсов: восемь разбора 2б-2 и два горячих, `interior-night-2` и `leak-sun-day` (сценарии `exp/scripts/an3*.bench`). Эталон `interior-night-1` в этом прогоне вышел чёрным (в 2б-2 он был), ракурс не считается.
+Re-examination 2b-2 for 2b-3: debugging assembly outside the branch (`exp/debug/gidebug-2b3.patch`), only reflected light frame accumulated in linear light to the tonmapper, TAA and Bloom are turned off, without the hero and particles; cell relations in linear light (`lin.py` 2b-2). Ten angles: eight parsings 2b-2 and two hot ones `interior-night-2` and `leak-sun-day` (scripts `exp/scripts/an3*.bench`). Reference `interior-night-1` this was the black one that came (out 2b-2 he was,)the angle doesn't count.
 
-Варианты, кроме «как есть»:
-- **J** — лампа в попадании, сдвинутом внутри конуса сэмпла: каждый кадр новый луч пробы в случайном направлении конуса, лампа трассировщика в его точке попадания (по её нормали, со своим лучом тени), новый выбор лампы. Накопление кадра усредняет это по конусу на настоящей геометрии — это правда для света ламп в попаданиях. Отскок и солнце — как в пробах.
-- **E7 в конусе** — весь путь трассировщика из пробы в случайном направлении конуса (оракул 2б-2 E7 бил в одну точку попадания и сам давал клетке у штурвала `hut-day-2` 1,55 — как лампа точкой).
+Options other "than as is":
+- **J** — lamp in the hit, shifted inside the sample cone: each frame a new beam of sample in the random direction of the cone, tracer lamp at its point of hit (according to its normal, with its own shadow beam), a new choice of lamp. The accumulation of the frame averages this cone-wise on real geometry - that's true for light bulbs in hits. The sun and the sun are like the test.
+- **E7 cone-wise** — all the way of the tracer from the sample to the random direction of the cone (oracle 2b-2 E7 he hit one point and he gave the cage at the wheel `hut-day-2` 1,55 - like a dot lamp).
 
-| вариант | медиана | клеток в ±15 % |
+| variant | median | cell ±15 % |
 |---|---|---|
-| как есть (2б-3) | 0,99 | 88 % |
-| дешёвые веса | 0,99 | 87 % |
-| J: лампа в сдвинутых попаданиях | 1,02 | 88 % |
-| E7 в конусе | 1,01 | 93 % |
+| as is (2b-3) | 0,99 | 88 % |
+| cheapness | 0,99 | 87 % |
+| J: slip-lamp | 1,02 | 88 % |
+| E7 cone-wise | 1,01 | 93 % |
 
-Горячие клетки (линейно, отражённый свет):
+Hot cells (linear, reflected light):
 
-| клетка | как есть | J | E7 в конусе |
+| cellulose | how | J | E7 cone-wise |
 |---|---|---|---|
-| `hut-day-2`, стена у штурвала (ряд 2, справа) | 1,29 | 1,29 | 1,18 |
-| `leak-sun-day`, доска слева (ряды 3 и 4) | 1,31 / 1,27 | 1,30 / 1,27 | 1,09 / 1,06 |
-| `interior-night-2`, угол с полками (ряд 2, справа) | 1,54 | 1,72 | 1,45 |
+| `hut-day-2`, wall at the wheel (2 row, right) | 1,29 | 1,29 | 1,18 |
+| `leak-sun-day`, board on the left (3 rows and 4) | 1,31 / 1,27 | 1,30 / 1,27 | 1,09 / 1,06 |
+| `interior-night-2`, corner with shelves (2 row, right) | 1,54 | 1,72 | 1,45 |
 
-- **Формула пятна верна.** «Как есть» совпадает с J и по медиане (0,99 и 1,02), и в горячих клетках. На полках `interior-night-2` J даже светлее (1,72): плоское пятно здесь чуть занижает.
-- **Остаток горячих клеток — дальше по цепочке.** Разница «как есть» − E7 в конусе — отскок через пробы в попаданиях (`leak-sun-day` 1,31 против 1,09); то, что светлее эталона и у E7 в конусе, — сами пробы: места, сбор и базис (полки `interior-night-2` 1,45, стена у штурвала 1,18). Эти клетки были выше эталона и в 2б-2 (`gi_compare` без героя: 1,11, 1,14, 1,17; стена у штурвала линейно — 1,16), пока свет ламп в попаданиях недобирал 9 %.
-- Поиск пробы для отскока, базис L2, интеграция и история — части 2б-2, которые бриф 2б-3 менять не разрешает. Подбор констант против порога бриф запрещает.
+- **The formula of the spot is correct.** "As is" coincides with J in both median (0,99 and 1,02) and hot cells.  `interior-night-2` J shelves are even lighter (1,72): flat spot here slightly understates.
+- **Residue of hot cells - further down the chain.** Difference "as is" - E7 in the cone - rebound through samples in hits (`leak-sun-day` 1,31 vs 1,09); what is lighter than the standard and E7 in the cone - the samples themselves: seats, collection and basis ( `interior-night-2` 1,45 shelves, the wall at the helm 1,18). These cells were above the standard and in 2b-2 (`gi_compare` heroless: 1,11, 1,14, 1,17; the wall at the wheel linearly - 1,16), while the light of the lamps in the hits did not pick up 9 %.
+- Search for a sample for rebound, basis L2Integration and History - Parts 2b-2who's briefed 2b-3 change. Selection of constants against the threshold of the brief prohibits.
 
-### Цена, мс GPU
+### Price, Ms GPU
 
-Формула проверки: проходы `GI-*`, `LightsTree`, `ShadowMap #1` и `AmbientLight` сверх 0,075 мс. До — итог 2б-2 (`baselines/gi-2b2-perf-report.json`), после — итоговая проверка (`final/perf`, отчёт `perf-20261110T161515Z-81744`, коммит `5c5f79417`; восемь неучтённых файлов — листы приёмки, не код).
+Test formula: `GI-*`, `LightsTree`, `ShadowMap #1` and `AmbientLight` passes over 0,075 ms. Before 2b-2 (`baselines/gi-2b2-perf-report.json`), after the final inspection (`final/perf`report `perf-20261110T161515Z-81744`,committee `5c5f79417`; eight unaccounted files: acceptance sheets, not code).
 
-| Место | весь GI до → после | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU кадра |
+| Place | all GI before the end | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU frame |
 |---|---|---|---|---|---|---|---|---|
-| бой | **1,07 → 1,15** | 0,42 → 0,48 | 0,31 → 0,31 | 0,25 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,02 | 3,24 → 3,38 |
-| лес | **1,07 → 1,08** | 0,50 → 0,53 | 0,26 → 0,27 | 0,22 → 0,21 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,27 → 3,35 |
-| гавань | **1,09 → 1,16** | 0,50 → 0,58 | 0,24 → 0,24 | 0,25 → 0,24 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,97 → 3,07 |
-| интерьер | **0,92 → 1,00** | 0,36 → 0,44 | 0,26 → 0,26 | 0,22 → 0,22 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 4,01 → 4,10 |
-| рынок | **1,03 → 1,10** | 0,45 → 0,53 | 0,25 → 0,25 | 0,24 → 0,23 | 0,10 → 0,10 | 0,03 → 0,04 | 0,01 → 0,01 | 3,46 → 3,55 |
+| fight | **1,07 → 1,15** | 0,42 → 0,48 | 0,31 → 0,31 | 0,25 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,02 | 3,24 → 3,38 |
+| forest | **1,07 → 1,08** | 0,50 → 0,53 | 0,26 → 0,27 | 0,22 → 0,21 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,27 → 3,35 |
+| harbor | **1,09 → 1,16** | 0,50 → 0,58 | 0,24 → 0,24 | 0,25 → 0,24 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,97 → 3,07 |
+| interior | **0,92 → 1,00** | 0,36 → 0,44 | 0,26 → 0,26 | 0,22 → 0,22 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 4,01 → 4,10 |
+| market | **1,03 → 1,10** | 0,45 → 0,53 | 0,25 → 0,25 | 0,24 → 0,23 | 0,10 → 0,10 | 0,03 → 0,04 | 0,01 → 0,01 | 3,46 → 3,55 |
 
-- Дороже только `GI-Lighting`: +0,02–0,08 мс (порог +0,10) — `spotLight` для каждой лампы-кандидата в пересвечиваемых сэмплах. Весь GI 1,00–1,16 мс, порог 1,5.
-- Ближний конец хорды считается, только когда основание лампы вне пятна: в первом прогоне (`exp/runs/perf-exact`, без этого) `GI-Lighting` был 0,42–0,58 мс — в пределах разброса стенда от итогового.
-- Первый запуск стенда в проверке оборвался по времени на рынке (`perf-20261110T160155Z-69544`: 282 кадра за 285 с); повтор того же бинарника прошёл все пять мест.
+- Only `GI-Lighting`: +0,02–0,08 ms ( +0,10) — `spotLight` for each candidate lamp in illuminated samples. All GI 1,00–1,16 ms., threshold 1,5.
+- The near end of the chord is considered only when the base of the lamp is out of the spot: in the first run (`exp/runs/perf-exact`, without it), the `GI-Lighting` was 0,42–0,58 ms - within the range of the test bench from the final run.
+- The first test test bench was terminated in time on the market (`perf-20261110T160155Z-69544`: 282 frame-by-frame 285 s); the same binary has gone through all five places.
 
-### Причины оставшихся клеток
+### Causes of remaining cells
 
-Кадры без героя итоговой проверки, 18 прежних ракурсов: вне ±15 % — 66 клеток из 408 (2б-2 — 107), 43 темнее эталона и 23 светлее (`exp/scripts/offcells.py`).
+Footage without the hero of the final check, 18 of the previous angles outside ±15 % — 66 cells from 408 (2b-2 — 107), 43 is darker than the standard and 23 is lighter (`exp/scripts/offcells.py`).
 
-| Причина | Клеток | Где |
+| Reason | cell | Location |
 |---|---|---|
-| свет проб темнее эталона | 29 | пещеры 20 (своды и стены у костра, вход; 0,43–0,86); хижины и конюшня 9 — все у самой границы, 0,83–0,86 |
-| небо: растровое ≠ небу трассировщика | 11 | улица ночью 5, лес 4, рынок 2 |
-| прямой свет растровой лампы у фонаря | 9 | улица ночью 1 и 2 (1,17–1,97) |
-| пол и проёмы дома Лобарта | 9 | светлее 1,16–1,24 у пола (в 2б-2 там 3 клетки прямого растрового солнца), темнее — вид в окно и проём (0,75–0,87) |
-| тени листвы на скале и траве: в сцене лучей их нет | 4 | лес 2 |
-| свет проб светлее эталона | 4 | стена у штурвала `hut-day-2` 1,20, полки `interior-night-2` 1,34 и 1,16, левая стена `harbour-night-2` 1,38 |
+| sample-light darker than the standard | 29 |  20 (caves vaults and walls by the fire, entrance; 0,43–0,86);  9 huts and stables - all at the border, 0,83–0,86 |
+| sky: the sky of the tracer | 11 |  5 night street, 4 forest, market 2 |
+| flashlight | 9 | street at night 1 and 2 (1,17–1,97) |
+| flooring and openings of Lobart's house | 9 | lighter 1,16–1,24 by the floor (2b-2 there 3 cells of the direct raster sun, darker)- view of the window and the opening (0,75–0,87) |
+| shadow of foliage on the rock and grass: in the scene their rays are not | 4 | forest 2 |
+| light-light | 4 | wall at the helm of `hut-day-2` 1,20, `interior-night-2` 1,34 and 1,16 shelves, left wall `harbour-night-2` 1,38 |
 
-- Тень помещений больше не недобирает: хижины и конюшни 41 → 10 клеток, из них 9 темнее у самой границы (0,83–0,86).
-- В пещерах свет проб по-прежнему темнее (медианы без героя 0,92–0,93): там лампы — костёр, и его отражённый свет теперь верен (затенённые помещения разбора: `cave-day-1` 0,98 линейно), остаток — небо входа и своды вдали от костра, как в 2б-2.
-- Светлее эталона стали четыре клетки отражённого света — разобраны выше: формула пятна в них верна, перебор дают отскок через пробы и сами пробы.
+- Shadow of the premises is no longer missing: huts and stables 41 → 10 cells, of which 9 is darker at the very border (0,83–0,86).
+- In the caves, the light of the samples is still darker (medians without a hero 0,92–0,93): there the lamps are a fire, and its reflected light is now true (shaded parsing rooms `cave-day-1` 0,98 linearly,)the remainder is the sky of entrance and vaults away from the fire, as in 2b-2.
+- Lighter than the standard were four cells of reflected light - disassembled above: the formula of the spot in them is correct, the search gives a rebound through the samples and the samples themselves.
 
-### Что дальше
+### Next steps
 
-- **Вопрос ведущему: порог горячих клеток.** Формула пятна верна (оракул J совпадает с ней и в горячих клетках), цели по клеткам и медиане взяты с запасом, цена в пороге. Не проходят три ракурса отражённого света (`hut-day-2` 1,21, `leak-sun-day` 1,30, `interior-night-2` 1,42 / 7 клеток) и клетки пламени, которые не проходит и чистый `main` (`cave-night-2`) или проходят на грани (`cave-day-2` 1,89 при 1,88, `harbour-night-2` 10 клеток при 9). Три ракурса держат отскок через пробы и сами пробы — их бриф 2б-3 менять не разрешал. Варианты: принять 2б-3 с этими клетками и перенести их в следующий шаг (отскок через пробы у ламп: `leak-sun-day` 1,31 → 1,09 у E7 в конусе; места и сбор проб у полок), или сначала этот шаг.
-- Растровая лампа светит сквозь доски (находка 2б-2) и растровое небо ≠ небу трассировщика — вне GI, как раньше.
-- Порог клеток пламени в `gi-2b3-check.sh` сравнивает с итогом 2б-2 до нового TAA пламени из `main`: `cave-night-2` (2,26 у чистого `main`) его не проходит и без 2б-3. Базу порога стоит переснять на `main`.
+- **Question: The threshold of hot cells.** The formula of the spot is correct (the oracle J coincides with it in hot cells), the targets for cells and median are not taken with a margin, the price is in the threshold. The three angles of reflected light do not pass (`hut-day-2` 1,21, `leak-sun-day` 1,30, `interior-night-2` 1,42 / 7 cells) and flame cells which does not pass and pure `main` (`cave-night-2`) or pass verge (`cave-day-2` 1,89 for 1,88, `harbour-night-2` 10 cells 9). Three angles hold the rebound through the samples and the samples themselves - their brief 2b-3 change. Options: adopt 2b-3 with these cells and move them to the next step (rebound through samples at the lamps: `leak-sun-day` 1,31 → 1,09 at E7 in the cone; place and collection of samples)from shelves, or first this step.
+- A light bulb shines through the boards (foundation 2b-2) and raster sky The sky of the tracer - outside GIas before.
+- Threshold of flame cells `gi-2b3-check.sh` summation 2b-2 new TAA flame `main`: `cave-night-2` (2,26 clean `main`) it does not pass without 2b-3. The base of the threshold should be reset to `main`.
 
-## 2б-4: замысел (11.11.2026)
+## 2b-4: design (11.11.2026)
 
-### Цель
+### Goal
 
-Три клетки отражённого света, которые после 2б-3 светлее эталона, приходят в ±15 %, а остальной кадр не меняется. Сначала — разбор: у каждой клетки найти свою причину опытом. Потом — правка только того, что разбор подтвердил и что укладывается в цену.
+Three cells of reflected light, which after 2b-3 lighter than the standard, come in ±15 % and the rest of the frame does not change. First, analysis: each cell has its own reason by experience. Then, only the truth is revealed and the truth is revealed.
 
-Числа (ограждение, принимает глаз пользователя):
-- `hut-day-2` (стена у штурвала) и `leak-sun-day` (доска слева у солнечного пятна): самая яркая клетка кадра как есть — не выше 1,15 эталона. Сейчас 1,21 и 1,30;
-- `interior-night-2` (угол с полками): в кадре без героя и частиц — не выше 1,15. Сейчас 1,34; как есть 1,42 — там ещё тень героя и пламя свечи, их этот шаг не трогает; *Поправка по опыту 2б-4: в клетке стоит красный флакон — предмет, которого нет в сцене лучей эталона; в отражённом свете без него клетка 1,42, с ним 1,53 («2б-4: сделано»).*
-- остальное не хуже `main`: по 18 прежним ракурсам — не меньше 82 % клеток в ±15 % (порог проверки 80), медиана 0,95–1,05 (порог 0,90–1,10), затенённые помещения — не меньше 88 % (порог 85);
-- на каждом ракурсе: клеток вне ±15 % — не больше чем на две сверх `main`, самая яркая клетка — не выше max(1,15; `main` + 0,05). Особо — пещеры: там 20 клеток темнее эталона (0,43–0,86), темнее они стать не должны;
-- утечки ≤ 1,15, поворот ≤ 5 %, отклик ≤ 0,5 с, затухание ≤ 1,3 с — как в 2б-3;
-- цена: весь GI ≤ 1,5 мс на каждом месте стенда (сейчас 1,00–1,16).
+Numbers (fence, accepts the user's eye):
+- `hut-day-2` (wall at the helm) and `leak-sun-day` (board on the left at the sunspot): the brightest frame cell as it is - no higher than the 1,15 standard. Now 1,21 and 1,30;
+- `interior-night-2` (corner with shelves:)in the frame without a hero and particles - no higher 1,15. Current 1,34;  1,42 is the shadow of the hero and the flame of the candle, they do not touch this step; *Experience correction 2b-4: in the cage is a red bottle - an object that is not in the scene of the rays of the standard; reflected cellless 1,42with him 1,53 ("2b-4: done").*
+- the rest is not worse than `main`: from the previous angles, 18 is not less than 82 % of cells in ±15 % (80), median 0,95–1,05 (threshold 0,90–1,10), shaded rooms - not less 88 % (threshold 85);
+- at every angle: cells outside ±15 % – no more than two above `main`, the brightest cell – no higher max(1,15; `main` + 0,05). Especially - caves: there 20 cells darker than the standard (0,43–0,86), darker they should not become;
+- leakage ≤ 1,15, turning ≤ 5 %, response ≤ 0,5 s, attenuation ≤ 1,3 c- like 2b-3;
+- price: all GI ≤ 1,5 ms at each test bench (currently 1,00–1,16).
 
-### Что известно
+### What do we know
 
-Разбор 2б-3 (отражённый свет, линейно, без героя и частиц; «2б-3: сделано», «Разбор: откуда горячие клетки»):
+Discussion 2b-3 (reflected light, linear, without hero and particles; "2b-3: done, "Analysis: Where are the hot cells from"):
 
-| клетка | как есть | J: лампы в сдвинутых попаданиях | E7 в конусе: весь путь трассировщика из пробы |
+| cellulose | how | J: lantern-lamp | E7 in the cone: the entire path of the tracer from the sample |
 |---|---|---|---|
-| `hut-day-2`, стена у штурвала | 1,29 | 1,29 | 1,18 |
-| `leak-sun-day`, доска слева | 1,31 / 1,27 | 1,30 / 1,27 | 1,09 / 1,06 |
-| `interior-night-2`, угол с полками | 1,54 | 1,72 | 1,45 |
+| `hut-day-2`, steer-wall | 1,29 | 1,29 | 1,18 |
+| `leak-sun-day`, board on the left | 1,31 / 1,27 | 1,30 / 1,27 | 1,09 / 1,06 |
+| `interior-night-2`, shelf-corner | 1,54 | 1,72 | 1,45 |
 
-- Свет ламп в попаданиях верен: J совпадает с «как есть».
-- «Как есть» − E7 в конусе — всё остальное, чем путь трассировщика отличается от света попадания в пробах. Это и отскок через пробы, и **солнце в попадании**: в J оно осталось как в пробах, отдельно его не мерили. На `leak-sun-day` разница почти вся (1,31 → 1,09), и это кадр с солнцем сквозь щели. *Поправка по опыту 2б-4: ни солнце (О1), ни отскок (О2) клетки не меняют. Разницу даёт то, что весь конус сэмпла — небо в щели, освещённая земля за ней, тонкая спица — берётся одной точкой, своим центральным лучом (О5, «2б-4: сделано»).*
-- То, что светлее эталона и у E7 в конусе (1,18 и 1,45), даёт не свет попаданий, а сами пробы: где они стоят и как пиксель их собирает.
+- The light of the lamps in the hits is correct: J coincides "with as is".
+- "As is" - E7 in the cone - everything else than the tracer path differs from the light hit in the samples. This is a rebound through the samples, and **sunshine**: in J it remained as in the samples, separately it was not measured. On `leak-sun-day`, the difference is almost all (1,31 → 1,09), and this is a shot of the sun through the slits. *Experience correction 2b-4: no sun (O1), no rebound (O2) cells do not change. The difference is that the whole sample cone—the sky in the crevice, the illuminated earth behind it, the thin spoke—is taken by one point, its central (beam5, "2b-4: done").*
+- What is lighter than the standard and E7 in the cone (1,18 and 1,45), gives not the light hits, but the samples themselves: where they stand and how the pixel collects them.
 
-Уже исключено в 2б-2 («Разбор потерь», «Цепочка отскоков», «Утечки»), но по медиане восьми ракурсов, а не по этим клеткам:
-- отскок из восьми углов клетки вместо одного (X2) и точный путь вместо своей освещённости пробы (X3) медиану не меняют;
-- сбор пикселя без углов за поверхностью (`leak-vis`) на хижине и ракурсах утечек меняет клетки не больше чем на 0,01. На полках `interior-night-2` его не снимали;
-- стена у штурвала при сборе 256 сэмплов по нормали пикселя (E5) — 1,19: это не базис L2.
+Already excluded in 2b-2 ("Loss analysis,"Rebound Chain,"Leaks, "but")in the median of eight angles, not in these cells:
+- rebounding from eight corners of the cell instead of one (X2) and the exact path instead of its illumination sample (X3) do not change the median;
+- collecting a pixel without corners behind the surface (`leak-vis`) on the hut and leak angles changes the cells no more than by 0,01. It wasn't filmed on `interior-night-2` shelves;
+- wall at the helm when collecting 256 samples by normal pixel (E5) — 1,19: this is not the basis L2.
 
-### Как устроено сейчас
+### Current design
 
-- **Проба** стоит в углу мировой сетки с шагом 25 см · 2^lod (lod — по расстоянию до камеры), а не на поверхности. Её 256 лучей (одни и те же направления у всех проб, решётка Фибоначчи) трассируются один раз; дальность, нормаль и цвет попаданий лежат в G-буфере пробы.
-- **Свет попадания** (`shadeSample`, `probe_lighting.comp`): солнце — один луч тени из центра пятна конуса; лампы — точное среднее по пятну (2б-3); отскок — облучённость **одной** пробы прошлого кадра по нормали попадания.
-- **Проба для отскока** (`lookupProbe`): угол сетки, ближайший к точке «попадание + нормаль · (2,5 см + полшага)». Видимость между попаданием и пробой не проверяется. Нет пробы — берётся проба следующего lod, нет и её — освещённость самой читающей пробы по нормали попадания (`readSelf`).
-- **Сбор пикселя** (`probe_ambient.frag`): восемь углов клетки пикселя со стороны его нормали, вес cos/d². Видимость не проверяется; «плохая» проба (больше 16 лучей из 256 бьют в изнанку или ближе 5 см) получает вес 10⁻⁵.
-- SSAO на свет проб не накладывается: пробы сами трассируют заслонение. Но заслонение мельче шага сетки они видят только из своей точки, не из точки пикселя.
+- **Testing** it's in the corner of the world grid with a step 25 sm 2^lod (lod Distance to the camera,)not on the surface. Its 256 rays (the same directions for all samples, the Fibonacci lattice) are traced once; range, normal and color of hits lie in the G-buffer of the sample.
+- **Light of hit** (`shadeSample`, `probe_lighting.comp`): sun - one ray of shadow from the center of the cone spot; the lamps are the exact average of the spot (2b-3); rebound - exposure to **single-handed** of the sample of the previous frame according to the normal hit.
+- **Rebound sample** (`lookupProbe`): the grid angle closest to the point "getting + normal · (2,5 cm + half step)". Visibility between hit and break is not checked. No sample - a sample of the next lod is taken, no and her - illumination of the most reading sample according to the normal hit (`readSelf`).
+- **Pixel collection** (`probe_ambient.frag`): eight corners of a pixel cell from its normal side, weight cos/d². Visibility unchecked; "bad" test (more 16 rays from 256 hit inside out or closer 5 cm) gets weight 10⁻⁵.
+- SSAO no one is allowed to enter the test; the test is the same. But the obscurity is smaller than the stride of the grid, they see only from their point, not from the pixel point.
 
-### Как делают другие
+### How other projects handle this
 
-- **DDGI** ([Majercik 2019](https://jcgt.org/published/0008/02/01/)): вес пробы — трилинейный × нормаль × видимость по Чебышёву. Видимость считается из среднего и среднего квадрата дальности лучей пробы по направлениям. Веса не обнуляются, а сжимаются, чтобы пиксель без видимых проб не стал чёрным. Продолжение ([2021](https://jcgt.org/published/0010/02/01/)): сдвиг проб от поверхностей и из стен, отключение бесполезных проб.
-- **Кэш облучённости** (Ward, Heckbert 1992): значение пробы годится на расстоянии до a·R от неё, R — гармоническое среднее дальностей до поверхностей, a ≈ 0,1–0,3. Дальше нужен градиент облучённости по смещению; он считается из тех же лучей с дальностями. У полок R ≈ 20–30 см, то есть проба годится в 3–9 см от себя, а стоит в 0–25 см от пикселя.
-- **Lumen** ([описание](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine)): пробы мира интерполируются с поправкой на параллакс; всё, что мельче шага проб, добирает короткое заслонение в экране (short-range AO).
-- **GI-1.0, SHaRC**: кэш в попадании берут, только когда пятно пути больше клетки кэша, и сдвигают точку чтения внутри клетки случайно — иначе видны границы клеток и свет соседней клетки.
-- **Солнце и резкие тени в кэше**: одна точка на конус даёт верное среднее только по многим пробам. Обычный приём — сдвигать точку внутри пятна по времени и копить.
+- **DDGI** ([Majercik 2019](https://jcgt.org/published/0008/02/01/)): weight of the sample - trilinear × normal × visibility according to Chebyshev. Visibility is considered from the middle and middle square of the range of the sample rays in the directions. Weights are not zeroed, but compressed so that the pixel without visible samples does not turn black. Continuation ([2021](https://jcgt.org/published/0010/02/01/)): Shifting samples from surfaces and walls, disabling useless samples.
+- **Cash radiation** (Ward, Heckbert 1992): the sample value is suitable at a distance of a·R from it, R is the harmonic mean of the ranges to the surfaces, and ≈ 0,1–0,3. Next, you need a radiation gradient by displacement; it is considered to be from the same rays with ranges. Shelves R ≈ 20–30 cm, that is, the sample is suitable in 3–9 cm from itself, and stands in 0–25 cm from the pixel.
+- **Lumen** ([description](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine)): world samples interpolated with correction for parallax; anything smaller than the step of the samples, gets a short obscurity in the screen (short-range AO).
+- **GI-1.0, SHaRC**: cache in hits is taken only when the path spot is larger than the cache cell, and the reading point inside the cell is shifted randomly - otherwise the boundaries of the cells and the light of the neighboring cell are visible.
+- **Sun and sharp shadows in the cache**: one point per cone gives the correct average for only many samples. The usual technique is to shift the point inside the spot in time and save up.
 
-### Причины-кандидаты и опыты
+### Candidate reasons and experiences
 
-Опыты — в отладочной сборке вне ветки, как разборы 2б-2 и 2б-3: только отражённый свет, линейно, без TAA, героя и частиц. Ракурсы — три горячих и восемь прежних разбора (ограждение).
+Experiments in debugging assembly outside the branch, as parsing 2b-2 and 2b-3: only reflected light, linear, without TAAHero and particle. The three verses are the same as the (eight verses).
 
-| | Причина | Опыт | Что покажет |
+| | Reason | Experience | What will he tell |
 |---|---|---|---|
-| П1 | солнце в попадании — одна точка на конус: узкие полосы сквозь щели | О1: солнце — в попаданиях, сдвинутых внутри конуса (как J для ламп), остальное как есть | долю солнца в 1,31 → 1,09 на `leak-sun-day` |
-| П2 | отскок: одна проба в стороне от поверхности, без видимости, запасная своя освещённость | О2: отскок — точный путь из сдвинутого попадания, солнце и лампы как есть; О2а–в: то же по частям — восемь углов с видимостью лучом, без своей освещённости, lod 0 | долю отскока и какая его часть её даёт |
-| П3 | пиксель берёт углы клетки, которых не видит (между полками — пробы из открытой комнаты) | О3: `leak-vis` 2б-2 на трёх горячих ракурсах | долю видимости в 1,45 на полках |
-| П4 | проба стоит не на поверхности: облучённость рядом с лампой и освещённым предметом меняется на длине шага сетки | О4: облучённость пикселя — интеграл по полусфере из точки самого пикселя, свет попаданий как в пробах | остаток после П3 на полках и стене у штурвала |
+| P1 | sun in hits - one point on the cone: narrow stripes through the cracks | Oh1The sun is in the swelling of the sun, and the sun is in (the J for lamps,)the rest is as it is | sun fraction 1,31 → 1,09  `leak-sun-day` |
+| P2 | rebound: one sample away from the surface, without visibility, spare its illumination | Oh2Rebound - the exact path from the shifted hit, the sun and lamps as is; Oh2A-c: same in parts - eight corners with visible light, without their illumination, lod 0 | the share of the rebound and what part of it gives |
+| P3 | the pixel takes corners of the cell that it does not (see between the shelves - samples from an open room) | Oh3: `leak-vis` 2b-2 three-point | the proportion of visibility in 1,45 on shelves |
+| P4 | the sample is not on the surface: the irradiation next to the lamp and the illuminated object changes at the length of the stride of the grid | Oh4: pixel irradiation - integral on the hemisphere from the point of the pixel itself, the light of hits as in samples | post-post3 shelves and a steering-wheel wall |
 
-О1–О4 вместе должны закрыть каждую клетку до ±5 %. Если не закрывают — искать дальше, а не править.
+Oh1ROYO4 together, we must close each cell to ±5 %. If they do not close, look for more, not to rule.
 
-### Правки-кандидаты
+### Candidate edits
 
-Правится только причина, которую подтвердил её опыт (не меньше трети превышения клетки). Правка принята, если в игре она даёт в горячих клетках выигрыш своего опыта с точностью до 5 %, не ломает ограждения и весь GI остаётся ≤ 1,5 мс.
+Only the reason confirmed by her experience at least a (third of the cell excess is correct). The edit is accepted if in the game it gives the gain of its experience in hot cells with an accuracy of 5 %, does not break the fence and the entire GI remains ≤ 1,5 ms.
 
-- **К1 (П1) — солнце по пятну.** Точка луча тени сдвигается внутри пятна конуса по ключу сэмпла и очереди пересвета, история копит среднее. Проверить мерцание (`gi-turn`, панорамы) и сброс истории. Запасной вариант — 2–4 луча тени на сэмпл; цена — по стенду.
-- **К2 (П2) — отскок.** По итогу О2а–в: видимость пробы из попадания по дальностям её собственных лучей (один texel G-буфера пробы в направлении попадания; номер сэмпла по направлению — обратное отображение решётки Фибоначчи, Keinert 2015), сбор по нескольким углам или отказ от своей освещённости.
-- **К3 (П3) — видимость в сборе пикселя.** Та же проверка по дальностям лучей пробы для каждого из восьми углов. Вес закрытого угла сжимается, не обнуляется; все закрыты — сбор как сейчас. Сравнить с О3 (луч от пикселя к углу — правда).
-- **К4 (П4) — ближнее поле.** Два пути, оба — новая часть системы:
-  - градиент облучённости по смещению (Ward–Heckbert) в L1, считается при интеграции пробы из тех же 256 сэмплов с дальностями; пиксель и попадание поправляют облучённость на свой сдвиг от пробы;
-  - короткое заслонение на масштабе меньше шага проб: SSAO с радиусом не больше расстояния до взятых проб.
+- **K1 (P1) - sun spot on.** The shadow ray point shifts inside the cone spot by sample key and relight queue, the story accumulates the average. Check for flickering (`gi-turn`, panoramas) and reset history. A spare version - 2–4 shadow ray on the sample; price--on-the-board.
+- **K2 (P2) - rebound.** In summary2A: The appearance of the sample from the hit in the range of its own rays (one of the texel G-buffers of the sample in the direction of hitting; sample number in direction – reverse display of Fibonacci grille, Keinert 2015), collection at several angles or refusal of its illumination.
+- **K3 (P3) - visibility in pixel collection.** Same test for the range of the sample beams for each of the eight corners. The weight of the closed angle is compressed, not zeroed; all closed - collection as it is now. Compare it to O3 (Pixel to corner beam is true).
+- **K4 (P4) - near field.** Two paths, both are a new part of the system:
+  - the radiation offset gradient (Ward–Heckbert) in L1 is considered when integrating a sample from the same 256 samples with ranges; pixel and hit correct irradiation on their shift from the sample;
+  - short obscuring at a scale smaller than the sample step: SSAO with a radius not greater than the distance to the samples taken.
 
-  К4 в ветку не идёт без решения ведущего: если разбор покажет П4, шаг заканчивается оценкой — что даёт опыт, сколько стоит каждый путь, что он меняет в остальном кадре.
+  K4 the verse does not go without the decision of the leader: if the analysis shows P4The step ends with an assessment — what the experience gives, how much each path costs, what it changes in the rest of the frame.
 
-Подбора констант против порогов нет. Не сошлось — разбор и стоп.
+There is no constant against thresholds. It didn't fit -- analysis and stop.
 
-### Приёмка 2б-4
+### Acceptance 2b-4
 
-Листы «`main` | 2б-4 | эталон» с рамками клеток вне ±15 %: `hut-day-2`, `leak-sun-day`, `interior-night-1`, `interior-night-2`; ограждение — `hut-day-1`, `stable-day-1`, `cave-day-1`, `cave-night-1`, `harbour-night-2`. Панорамы `interior-night-pan` и `harbour-night-pan` — на мерцание и швы. Принимает пользователь на глаз; числа выше — ограждение. Проверка — `~/.codex/checks/gothic/gi-2b4-check.sh`, база порогов — `main` `8e59d13aa` (`baselines/gi-main-2b3-*`).
+Leafs "`main` | 2b-4 | standard" with cell frames outside ±15 %: `hut-day-2`, `leak-sun-day`, `interior-night-1`, `interior-night-2`; fence — `hut-day-1`, `stable-day-1`, `cave-day-1`, `cave-night-1`, `harbour-night-2`. Panoramas `interior-night-pan` and `harbour-night-pan` - for flickering and seams. Takes the user in the eye; number above - fencing. Checking – `~/.codex/checks/gothic/gi-2b4-check.sh`, threshold base — `main` `8e59d13aa` (`baselines/gi-main-2b3-*`).
 
-## 2б-4: сделано
+## 2b-4: done
 
-Ветка `codex/gi-2b4-probes`, 11.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Кадры, клипы и опыты — `/mnt/shared/gothic-ai/gi-2b4/2026-11-11/`:
-- `main` — прогон ведущего на `main` `8e59d13aa`, база порогов;
-- `final` — итоговая проверка ветки: `gi-clips` (кадры как есть, `-bare`, `leak-*`, панорамы `interior-night-pan.mp4` и `harbour-night-pan.mp4`), сравнения, поворот, затухание, отчёт стенда цены;
-- `exp` — отладочная сборка разбора (`gidebug-2b4.patch` на `8e59d13aa`, в ветку не вошла), сценарии и скрипты (`scripts`), эталон отражённого света (`an/pt`), два прогона разбора (`an/an`, `an/an5`), стенд цены отладочной сборки (`perf-d0` — без опытов, `perf-o5` — с опытом О5).
+Branch `codex/gi-2b4-probes`, 11.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Footage, clips and experiences — `/mnt/shared/gothic-ai/gi-2b4/2026-11-11/`:
+- `main` —  `main` `8e59d13aa` lead run, threshold base;
+- `final` — final check of the branch: `gi-clips` (frames as is, `-bare`, `leak-*`, panoramas `interior-night-pan.mp4` and `harbour-night-pan.mp4`), comparisons, rotation, fading, report of the price test bench;
+- `exp` — debugging parsing assembly (`gidebug-2b4.patch` on `8e59d13aa`, not included in the branch), scripts and scripts (`scripts`), reflecting light standard (`an/pt`), two parsing runs (`an/an`, `an/an5`), the debugging assembly price test bench (`perf-d0` - without experiments, `perf-o5` - with experience O5).
 
-**Коротко.**
-- Опыты замысла О1–О3 горячие клетки не меняют. Солнце по пятну конуса снимает 0–3 % превышения клетки, точный отскок — 0–11 %, видимость углов в сборе пикселя — 0 %. Причин для К1–К3 опыт не подтвердил, и код GI в ветке не менялся.
-- Перебор дают две причины:
-  - ближнее поле: О4, проба в точке самого пикселя, снимает 44–86 % превышения;
-  - весь конус сэмпла берётся одной точкой: О5, новый опыт, где каждый пересвет пускает новый луч внутри конуса, снимает 36–94 %.
+**Summary.**
+- Design experiments1ROYO3 hot cells don't change. The sun on the spot of the cone removes 0–3 % of the excess of the cell, the exact rebound is 0–11 %, the visibility of angles in the collection of the pixel — 0 %. Reasons for K1-K3 the experience didn't confirm, and the code GI branch-wise.
+- There are two reasons for this:
+  - near field: O4The sample at the point of the pixel, removes 44–86 percentage;
+  - the whole sample cone is taken by one point5A new experience where each light emits a new beam inside the cone 36–94 %.
 
-  Вместе опыты закрывают все три клетки до ±5 %: 0,97–1,01 эталона.
-- В клетке полок `interior-night-2` стоит красный флакон, а предметов в сцене лучей эталона нет. Без флакона клетка линейно 1,42, а не 1,53.
-- К4 и правка по О5 (К5) — новые части системы, в ветку они не идут; их оценка ниже. К5 в лоб — новый луч на каждый пересвеченный сэмпл. Он стоит +0,4–0,9 мс: весь GI выходит 1,39–2,00 мс, выше порога 1,5 на четырёх местах из пяти.
-- Итоговая проверка шла с ослабленными целями шага и совпала с `main`. Клеток в ±15 % — 83 %, в затенённых помещениях — 88 %, весь GI — 0,96–1,12 мс. Горячие клетки остались: `hut-day-2` 1,21, `leak-sun-day` 1,30, `interior-night-2` без героя 1,34.
+  Together, the experiments close all three cells to ±5 %: 0,97–1,01 standard.
+- In the cage shelves `interior-night-2` is a red bottle, and objects in the scene of the rays of the standard. Without the vial, the cell is linearly 1,42, not 1,53.
+- K4 and editing on O5 (K5) New parts of the system, not in the branch; below. K5 in the forehead - a new beam for each overlit sample. It costs +0,4–0,9 ms: all GI output 1,39–2,00 ms, above the 1,5 threshold in four places out of five.
+- The final inspection was carried out with weakened goals of the step and coincided with the `main`. Cells in ±15 % — 83 %, in shaded rooms - 88 %, all GI — 0,96–1,12 ms. Hot cells left: `hut-day-2` 1,21, `leak-sun-day` 1,30, `interior-night-2` without a hero 1,34.
 
-### Отладочная сборка и опыты
+### Debugging and experimentation
 
-Патч `exp/gidebug-2b4.patch` собран из заготовок 2б-3 и `leak-vis` 2б-2. Свет только отражённый; кадр копится в линейном свете до тонмаппера, без TAA, блума, героя и частиц. Отношения клеток считаются в линейном свете (`lin.py` 2б-2, `exp/scripts/cells4.py`).
+Patch `exp/gidebug-2b4.patch` pieced 2b-3 and `leak-vis` 2b-2. Light is only reflected; the frame accumulates in linear light to the tonmapper, without TAA, bloom, hero and particles. Cell relationships are considered in linear light see below (`lin.py` 2b-2, `exp/scripts/cells4.py`).
 
-Новое — команда стенда `gidbg <флаги> <сбор>`. Она переключает вариант в идущей игре, а накопление кадра начинается заново. Поэтому все варианты ракурса снимаются в одном прогоне на одних и тех же пробах.
+New - Stand team `gidbg <флаги> <сбор>`. It switches the option in the game, and the accumulation of the frame begins again. Therefore, all options for the angle are removed in one run on the same samples.
 
-Варианты:
-- **О1** — солнце в попадании, сдвинутом внутри конуса сэмпла. Каждый пересвет даёт новый луч, у попадания своя нормаль и свой луч тени. Лампы и отскок — как есть.
-- **О2** — отскок по пути трассировщика из сдвинутого попадания: одно косинусное направление, до пяти отскоков. Части О2:
-  - О2а — отскок из восьми углов клетки попадания с весами сбора, каждый угол проверяется лучом;
-  - О2б — если в попадании нет пробы, берётся путь трассировщика, а не своя освещённость пробы;
-  - О2в — сначала ищется проба lod 0.
-- **О3** — сбор пикселя без углов, которых пиксель не видит лучом (`leak-vis`). Если закрыты все углы, сбор идёт как сейчас.
-- **О4** — проба в точке самого пикселя, в 0,5 см от поверхности. Каждый кадр освещается один из её 256 сэмплов, так же, как в пробах: солнце, лампы по пятну, отскок от проб. Облучённость — интеграл по нормали пикселя, как в E5, без L2 и без сбора. **О4′** — тот же опыт в 2,5 см от поверхности, откуда начинается клетка пикселя.
-- **О5** (новый) — при каждом пересвете сэмпл пробы — новый луч внутри своего конуса. Меняется то, что видит конус: небо, поверхность, её цвет. Освещается попадание как в пробах.
-- **Все вместе** — О1 + О2 + О4 + О5. О3 входит в О4: сбора там нет.
-- **Путь из точки пикселя** — трассировщик из точки растрового пикселя, косинусные направления, 0,5 см от поверхности. Это проверка самой цепочки опытов против эталона.
+Options:
+- **Oh1** — sun in a hit shifted inside the sample cone. Each light gives a new ray, hitting its normal and its shadow ray. Lamps and rebound - as is.
+- **Oh2** — rebound along the path of the tracer from a shifted hit: one cosine direction, up to five rebounds. Part O2:
+  - Oh2a - rebound from eight corners of the hit cell with collection scales, each angle is checked by a beam;
+  - Oh2b - if there is no sample in the hit, the tracer path is taken, and not its illumination of the sample;
+  - Oh2c. - first sample is sought lod 0.
+- **Oh3** — collecting a pixel without angles that the pixel does not see with the beam (`leak-vis`). If all corners are closed, the collection goes as it is now.
+- **Oh4** — sample at the point of the pixel itself, in 0,5 cm from the surface. Each frame is illuminated by one of her 256 samples, just like in the samples: sun, stain lamps, bounce from samples. Radiation is an integral of the normal pixel, as in E5, without L2 and without collection. **Oh4′** — the same experience in 2,5 cm from the surface where the pixel cell begins.
+- **Oh5** (new) - at each relight sample - a new beam inside its cone. What the cone sees changes: the sky, the surface, its color. It's lighting up the hit like a sample.
+- **All together** — Oh1 +2 +4 +5. Oh3 enters4: there's no collection there.
+- **The path from the pixel point** — tracer from the raster pixel point, cosine directions, 0,5 cm from the surface. It's a test of the chain of experiments against the standard.
 
-Случайные варианты идут без сброса истории проб: смешение по времени у них — простое среднее.
+Random options go without resetting the history of samples: the mixing in time they have is a simple average.
 
-**Две поправки стенда** — их показал первый прогон, `exp/an/an`:
-- в `interior-night-1` через 90 с после `set time 22 0` в дом пришёл скрытый NPC, и со стола пропала свеча. Повтор «как есть» в конце ракурса дал среднюю яркость 9,5 вместо 14,3. Второй ракурс того же дома снимался уже без свечи: все клетки — 0,5 эталона;
-- за 3 минуты ракурса сдвинулось солнце. Горячая клетка `leak-sun-day` при повторе «как есть» стала 1,21 вместо 1,30. Это само указывает на причину: полосы солнца из щелей переезжают через неподвижные направления сэмплов.
+**Two test bench amendments** — they were shown by the first run, `exp/an/an`:
+-  `interior-night-1` via 90 with `set time 22 0` in the house came hidden NPC, and the table disappeared candle. Repeating "as is" at the end of the angle gave the average brightness of 9,5 instead of the as is 14,3. The second angle of the same house was filmed without a candle: all cells are 0,5 standard;
+- the sun moved in the 3 minute of the angle. Hot cage `leak-sun-day` when I repeat "as is" I become 1,21 instead 1,30. This itself indicates the reason: the sun stripes from the crevices move through the stationary directions of the samples.
 
-Во втором прогоне (`exp/an/an5`, по нему таблицы ниже) перед каждым вариантом идут `set time` и `clear 6000`, а кадр снимается через 25 с, как кадр эталона. Повтор «как есть» в конце ракурса совпал с первым до 0,02 во всех горячих клетках.
+In the second run (`exp/an/an5`, the tables below) before each option go `set time` and `clear 6000`, and the frame is shot through 25 s, as a frame of the reference. The "as is" repeat at the end of the angle coincided with the first to 0,02 in all hot cells.
 
-Эталон отражённого света переснят (`exp/an/pt`). Кадр `interior-night-1` в 2б-3 был почти чёрным и шумным: накопление трассировщика к кадру едва началось. Теперь перед кадром 27 с покоя, и кадр цел; остальные кадры совпали с 2б-3. Два эталона `interior-night-2` расходятся в верхнем ряду и углах до 18 % — это шум трассировщика ночью. В клетке полок расхождение 2 %.
+Refreshing the standard of reflected light (`exp/an/pt`). Frame `interior-night-1` in 2b-3 it was almost black and noisy: the tracer's buildup to the frame had barely begun. Now, before the 27 frame is at rest, and the frame is intact; the rest of the footage matched with 2b-3. The two `interior-night-2` standards diverge in the top row and corners to 18 %, which is tracer noise at night. The shelves are discrepancy 2 %.
 
-### Разбор по клеткам
+### Cage analysis
 
-Отражённый свет, линейно, клетка к эталону. «Доля» — какую часть превышения «как есть» снимает опыт.
+Reflected light, linearly, cell to reference. "Share" is how much of the "as is" excess the experience takes away.
 
-**`hut-day-2`, стена у штурвала** (ряд 2, столбец 8):
+**`hut-day-2`, steer-wall** (2 row, column 8):
 
-| | как есть | О1 | О2 | О2а / б / в¹ | О3 | О4 | О4′ (2,5 см) | О5 | все вместе | путь из точки пикселя | эталон |
+| | how | Oh1 | Oh2 | Oh2a b/b¹ | Oh3 | Oh4 | Oh4′ (2,5 cm) | Oh5 | together | pixel-point | standard |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| клетка | 1,29 | 1,29 | 1,30 | 1,28 / 1,29 / 1,29 | 1,30 | **1,04** | 1,11 | **1,15** | **1,01** | 1,03 | 1,00 |
-| доля превышения | — | 0 % | 0 % | 0–3 % | 0 % | **86 %** | 62 % | **48 %** | 97 % | | |
+| cellulose | 1,29 | 1,29 | 1,30 | 1,28 / 1,29 / 1,29 | 1,30 | **1,04** | 1,11 | **1,15** | **1,01** | 1,03 | 1,00 |
+| excess | — | 0 % | 0 % | 0–3 % | 0 % | **86 %** | 62 % | **48 %** | 97 % | | |
 
-**`leak-sun-day`, доска слева** (ряды 3 и 4, столбец 1):
+**`leak-sun-day`, board on the left** (3 and 4 rows, column 1):
 
-| | как есть | О1 | О2 | О2а / б / в¹ | О3 | О4 | О4′ | О5 | все вместе | путь из точки пикселя | эталон |
+| | how | Oh1 | Oh2 | Oh2a b/b¹ | Oh3 | Oh4 | Oh4′ | Oh5 | together | pixel-point | standard |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ряд 3 | 1,31 | 1,30 | 1,32 | 1,28 / 1,28 / 1,27 | 1,31 | 1,13 | 1,13 | **1,02** | **0,97** | 1,02 | 1,00 |
-| ряд 4 | 1,27 | 1,27 | 1,24 | 1,27 / 1,27 / 1,26 | 1,27 | 1,15 | 1,15 | **1,02** | **0,97** | 1,00 | 1,00 |
-| доля превышения, ряд 3 / 4 | — | 3 / 0 % | 0 / 11 % | ≤ 10 % | 0 / 0 % | 58 / 44 % | 58 / 44 % | **94 / 93 %** | 110 / 111 % | | |
+| row 3 | 1,31 | 1,30 | 1,32 | 1,28 / 1,28 / 1,27 | 1,31 | 1,13 | 1,13 | **1,02** | **0,97** | 1,02 | 1,00 |
+| row 4 | 1,27 | 1,27 | 1,24 | 1,27 / 1,27 / 1,26 | 1,27 | 1,15 | 1,15 | **1,02** | **0,97** | 1,00 | 1,00 |
+| percentage of excess, number 3 / 4 | — | 3 / 0 % | 0 / 11 % | ≤ 10 % | 0 / 0 % | 58 / 44 % | 58 / 44 % | **94 / 93 %** | 110 / 111 % | | |
 
-**`interior-night-2`, угол с полками** (ряд 2, столбец 8). В скобках — клетка без красного флакона на полке: он занимает 10 % клетки, и в сцене лучей эталона его нет (`exp/scripts/masked.py`):
+**`interior-night-2`, shelf-corner** (2 row, column 8). In brackets - a cell without a red vial on the shelf: it occupies 10 % of the cell, and in the scene of the rays of the standard it is not (`exp/scripts/masked.py`):
 
-| | как есть | О1 | О2 | О2а / б / в | О3 | О4 | О4′ | О5 | все вместе | путь из точки пикселя | эталон |
+| | how | Oh1 | Oh2 | Oh2a b/b | Oh3 | Oh4 | Oh4′ | Oh5 | together | pixel-point | standard |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| клетка | 1,53 (1,42) | 1,53 (1,42) | 1,52 (1,42) | 1,53 / 1,53 / 1,53 (1,43 / 1,42 / 1,42) | 1,53 (1,42) | 1,18 (**1,08**) | 1,22 (1,11) | 1,39 (**1,27**) | 1,10 (**0,99**) | 1,13 (1,02) | 1,00 |
-| доля превышения без флакона | — | 0 % | 0 % | 0 % | 0 % | **81 %** | 74 % | **36 %** | 102 % | | |
+| cellulose | 1,53 (1,42) | 1,53 (1,42) | 1,52 (1,42) | 1,53 / 1,53 / 1,53 (1,43 / 1,42 / 1,42) | 1,53 (1,42) | 1,18 (**1,08**) | 1,22 (1,11) | 1,39 (**1,27**) | 1,10 (**0,99**) | 1,13 (1,02) | 1,00 |
+| excess bottleless | — | 0 % | 0 % | 0 % | 0 % | **81 %** | 74 % | **36 %** | 102 % | | |
 
-¹ О2а–в на дневных ракурсах взяты из первого прогона; «как есть» там тоже 1,29 и 1,30 / 1,27.
+¹ Oh2A-c on the day angles taken from the first run; "it is also" known as 1,29 and 1,30 / 1,27.
 
-E7 в конусе 2б-3 на тех же кадрах этого прогона даёт 1,18; 1,10 / 1,07; 1,42 (1,31) — меньше, чем О5; эту разницу я не разбирал.
+E7 cone-wise 2b-3 in the same frames, this run gives 1,18; 1,10 / 1,07; 1,42 (1,31) — less than O5; I didn't make that difference.
 
-**Ограждение** — восемь прежних ракурсов разбора, отражённый свет:
+**Fence** — the eight previous lights were the lights of the:
 
-| вариант | медиана | клеток в ±15 % (из 192) | среднее отклонение |
+| variant | median | cells in ±15 % (from 192) | mean deviation |
 |---|---|---|---|
-| как есть | 0,99 | 92 % | 6,3 % |
-| О1 / О2 / О2а / О2б / О2в / О3² | 0,99 | 91–92 % | 6,3–6,4 % |
-| О4 | 1,00 | 94 % | 4,8 % |
-| О5 | 0,99 | 94 % | 5,0 % |
-| все вместе | 1,00 | 97 % | 3,3 % |
-| путь из точки пикселя | 1,01 | 98 % | 2,9 % |
+| how | 0,99 | 92 % | 6,3 % |
+| Oh1 Oh2 Oh2a/o2b/o2oc3² | 0,99 | 91–92 % | 6,3–6,4 % |
+| Oh4 | 1,00 | 94 % | 4,8 % |
+| Oh5 | 0,99 | 94 % | 5,0 % |
+| together | 1,00 | 97 % | 3,3 % |
+| pixel-point | 1,01 | 98 % | 2,9 % |
 
-² дневные ракурсы — первый прогон, `interior-night-1` — второй.
+² daylight angles - first run, `interior-night-1` - second run.
 
-Ни один опыт ограждение не портит. В пещере `cave-day-1` опыты не делают тёмные клетки темнее: три самые тёмные — 0,80, 0,85, 0,74 как есть и 0,80, 0,94, 0,80 у всех опытов вместе. Путь из точки пикселя отличается от эталона на 2,9 % в среднем: цепочка опытов замкнута, остаток — растровый пиксель против первого попадания трассировщика.
+No experience of fences spoils. In `cave-day-1`, the experiments don't make darker cells: the three darkest cells are 0,80, 0,85, 0,74 as is and 0,80, 0,94, 0,80 all together. The path from the pixel point differs from the standard by 2,9 % on average: the chain of experiments is closed, the remainder is a raster pixel against the first hit of the tracer.
 
-### Что показал разбор
+### What the analysis showed
 
-| | Причина | Доля превышения в трёх клетках | Итог |
+| | Reason | Excess ratio in three cells | Outcome |
 |---|---|---|---|
-| П1 | солнце в попадании — одна точка на конус | 0–3 % | не подтверждена |
-| П2 | отскок: одна проба, без видимости, своя освещённость | 0–11 %; О2а–в — 0–10 % | не подтверждена |
-| П3 | пиксель берёт углы, которых не видит | 0 % (и на полках) | не подтверждена |
-| П4 | проба стоит не в точке пикселя: ближнее поле | 44–86 %; уже 2,5 см от поверхности — 44–74 % | **подтверждена** |
-| П5 (новая) | весь конус сэмпла — одна точка: что конус видит (небо в щели, освещённая земля за ней, тонкая спица штурвала) | 36–94 % | **подтверждена** |
+| P1 | sun in the hit - one point per cone | 0–3 % | unconfirmed |
+| P2 | rebound: one sample, without visibility, its illumination | 0–11 %; Oh2er — 0–10 % | unconfirmed |
+| P3 | the pixel takes angles it can't see | 0 % (and on shelves) | unconfirmed |
+| P4 | the sample is not at the pixel point: the near field | 44–86 %;  2,5 cm from the surface — 44–74 % | **confirmed** |
+| P5 (new) | the whole sample cone is one point: what the cone sees sky in (the crevices, the illuminated earth behind it, the thin spoke of the wheelbarrow) | 36–94 % | **confirmed** |
 
-- **П5, а не солнце.** Разницу «как есть» − E7 в конусе 2б-3 приписывал отскоку и солнцу в попадании. Опыт показал другое: её даёт то, что каждый из 256 сэмплов пробы — один центральный луч. У `leak-sun-day` центральные лучи нескольких проб у двери попадают в щели и в освещённую землю за ними. Весь конус тогда считается щелью, а клетка выходит на 0,3 светлее. Ошибка своя у каждой пробы и не усредняется: проб в клетке несколько, их направления одни и те же, кадр за кадром. Со сдвигом солнца ошибка гуляет — отсюда 1,30 → 1,21 за 3 минуты. Замысел поправлен в двух местах (пометки «Поправка по опыту 2б-4»).
-- **П4.** Стена за штурвалом и полки видят заслонение мельче шага проб: спицы и ступица в нескольких сантиметрах от стены, доски полок. Проба в углу клетки этого не видит. Уже точка в 2,5 см от поверхности вместо 0,5 см даёт стене у штурвала 1,11 вместо 1,04: заслонение здесь сантиметровое.
-- **О4 и О5 не складываются.** Проба в точке пикселя снимает и часть П5. У каждого пикселя своя проба, и ошибка неподвижных направлений усредняется по пикселям клетки, а не делится всеми пикселями вокруг одной пробы.
-- **Флакон на полке** — предмет растра, которого нет в сцене лучей эталона, как «красный предмет на полке» в разборе 2б-2. Это ошибка стенда, а не GI: цель 1,15 без героя у этой клетки недостижима, пока эталон не видит предметов.
+- **P5not the sun.** The difference is "as is" - E7 cone-wise 2b-3 he was admiring the sun and the sun. Experience has shown another: it gives that each of the 256 samples of the sample is one central beam. In `leak-sun-day`, the central rays of several samples at the door fall into the crevices and into the illuminated ground behind them. The whole cone is then considered a slit, and the cell comes out on 0,3 lighter. Each sample has its own error and is not averaged: there are several samples in the cell, their directions are the same, frame by frame. With the shift of the sun, the error walks - hence 1,30 → 1,21 in 3 minutes. The plan was corrected in two (places "Amendment by experience 2b-4").
+- **P4.** Wall behind the wheel and shelves see the obscuring of a smaller step samples: spokes and hub a few centimeters from the wall, shelves boards. The sample in the corner of the cell doesn't see it. Already a point in 2,5 cm from the surface instead of 0,5 cm gives the wall at the helm 1,11 instead of 1,04: the obscurity here is centimeter-high.
+- **Oh4 and5 don't add up.** The sample at the pixel point removes part of the p5. Each pixel has its own sample, and the error of fixed directions is averaged by the pixels of the cell, rather than sharing all the pixels around one sample.
+- **The bottle on the shelf** — raster object, which is not in the scene of the rays of the standard, as a "red object on the shelf" in parsing 2b-2. This is a test bench error, not a GI error: the goal of 1,15 without a hero in this cell is unattainable until the standard sees objects.
 
-### Правки
+### Editing
 
-К1–К3 в ветку не вошли: их опыты (О1, О2 с О2а–в, О3) не снимают и трети превышения ни в одной клетке. Ветка содержит только этот разбор. Две подтверждённые причины требуют новых частей системы. Это решение ведущего; оценки ниже.
+K1-K3 they did not enter the field: their experiments (1Oh2 oo2a-v Oh3) not remove a third of the excess in any cell. The branch contains only this analysis. Two proven causes require new parts of the system. It's the master's decision; grade.
 
-**К4 — ближнее поле (П4).** Что даёт О4 в клетках: `hut-day-2` 1,29 → 1,04, `leak-sun-day` 1,31 / 1,27 → 1,13 / 1,15, полки 1,42 → 1,08 без флакона. На восьми ракурсах ограждения клеток в ±15 % было 92 %, стало 94 %; среднее отклонение — 6,3 → 4,8 %. О4 не только темнит: тёмные клетки он тоже поправляет. Например, в первом прогоне на `hut-night-1` он даёт ряд 1, столбец 1: 0,81 → 1,04. Два пути:
-- **Градиент облучённости по смещению** (Ward–Heckbert, в L1). Его 36 чисел — 3 оси × 4 функции × rgb — займут 9 текселей RGBA16F на пробу: память 4 → 8 МБ. Интеграция добавит проекцию на 12 функций и двойные суммы в общей памяти, оценка +0,03–0,06 мс. Пиксель читает +9 текселей на угол, всего +72 к нынешним 56: оценка `AmbientLight` +0,10–0,20 мс. Отскок в попадании — +9 чтений, +0,03–0,05 мс. Итого +0,2–0,3 мс, весь GI 1,2–1,45 мс. Меняет весь кадр: каждый пиксель поправляется на свой сдвиг от проб, в обе стороны. Но это первый порядок: сантиметровое заслонение у штурвала он не поймает (2,5 см → 0,5 см там дают 1,11 → 1,04). У коротких дальностей градиент ненадёжен, и его придётся ограничивать — это новая константа.
-- **Короткое заслонение в экране** — SSAO с радиусом не больше расстояния до взятых проб, только на свет проб. Нынешний SSAO (половинное разрешение, общая память) на 3080 в 1920×1080 стоит 0,22–0,27 мс вместе с размытием и глубиной (стенд 10.11 без `-rt`); в 1440p это около 0,4–0,5 мс, а весь GI выходит 1,4–1,65 мс, на грани порога. Облегчённый вариант — радиус до 25 см, меньше выборок — оценочно 0,15–0,25 мс. Меняет только тёмную сторону: углы, стыки, место под предметами. Клетки, где проба заслонена, а пиксель нет (0,81 → 1,04 выше), он не поправит. Там, где заслонитель больше шага проб, затемнение будет двойным — пробы его уже видят.
+**K4 - near field (P4).** What gives4 in cells `hut-day-2` 1,29 → 1,04, `leak-sun-day` 1,31 / 1,27 → 1,13 / 1,15,  1,42 → 1,08 without a bottle. At eight angles of cell fencing in ±15 % was 92 %, became 94 %; mean deviation — 6,3 → 4,8 %. Oh4 it doesn't just darken: it also corrects dark cells. For example, in the first run on `hut-night-1`, it gives the 1 series, the column 1: 0,81 → 1,04. Two paths:
+- **Radiation gradient by displacement** (Ward–Heckbert, in L1). Its 36 numbers — 3 axis × 4 functions × rgb — will take up the 9 Texes RGBA16F to sample: 4 → 8 MB. Integration will add projection on 12 functions and double sums in total memory, +0,03–0,06 ms. The pixel reads +9 texels by angle, total +72 to current 56: `AmbientLight` +0,10–0,20 ms. Rebound in hit - +9 readings, +0,03–0,05 ms. Total +0,2–0,3 ms, all GI 1,2–1,45 ms. Changes the whole frame: each pixel is corrected by its shift from the samples, in both directions. But this is the first order: centimeter-long obscurity at the helm he will not catch (2,5 cm → 0,5 cm there give 1,11 → 1,04). In short ranges, the gradient is unreliable, and it will have to be limited - this is a new constant.
+- **Short overburden screen-wise** — SSAO with a radius not greater than the distance to the samples taken, only to the light of the samples. Current SSAO (half resolution, shared memory) 3080 in 1920×1080 worth 0,22–0,27 s with the smear and depth (test bench 10.11 without `-rt`); in 1440p near 0,4–0,5 ms GI exit 1,4–1,65 ms., on the threshold. Lightweight variant - radius to 25 cm, fewer samples - estimated 0,15–0,25 ms. It changes only the dark side: corners, joints, place under objects. Cells where the sample is obscured and the pixel is not (0,81 → 1,04 above), it will not correct. Where the shield is larger than the step of samples, the dimming will be double - the samples are already seen.
 
-**К5 — сэмпл по конусу (П5).** Что даёт О5: `hut-day-2` 1,29 → 1,15, `leak-sun-day` 1,31 / 1,27 → 1,02 / 1,02, полки 1,42 → 1,27. На ограждении 92 → 94 % клеток, отклонение 6,3 → 5,0 %. Правка в лоб — при пересвете трассировать новый луч внутри конуса вместо попадания из G-буфера пробы; история пробы копит среднее. Стенд цены отладочной сборки, мс GPU (`exp/perf-d0`, `exp/perf-o5`):
+**K5 - cone sample (P5).** What gives5: `hut-day-2` 1,29 → 1,15, `leak-sun-day` 1,31 / 1,27 → 1,02 / 1,02, shelves 1,42 → 1,27. On the fence 92 → 94 % of cells, deviation 6,3 → 5,0 %. Editing the forehead - at overlight, trace a new beam inside the cone instead of hitting the G buffer sample; sample history accumulates the average. The price of the debugging assembly test bench, MS GPU (`exp/perf-d0`, `exp/perf-o5`):
 
-| место | весь GI: `main` / отладочная без опытов / с О5 | `GI-Lighting` | `GI-Trace` |
+| place | all GI: `main` / debugging without experiments / with O5 | `GI-Lighting` | `GI-Trace` |
 |---|---|---|---|
-| бой | 1,08 / 1,11 / **1,70** | 0,45 / 0,48 / 1,05 | 0,014 / 0,013 / 0,036 |
-| лес | 1,07 / 1,15 / **2,00** | 0,51 / 0,60 / 1,42 | 0,010 / 0,009 / 0,043 |
-| гавань | 1,14 / 1,19 / **1,64** | 0,59 / 0,65 / 1,08 | 0,011 / 0,011 / 0,048 |
-| интерьер | 0,96 / 1,00 / **1,39** | 0,43 / 0,47 / 0,83 | 0,006 / 0,006 / 0,043 |
-| рынок | 1,05 / 1,11 / **1,51** | 0,50 / 0,57 / 0,94 | 0,012 / 0,012 / 0,036 |
+| fight | 1,08 / 1,11 / **1,70** | 0,45 / 0,48 / 1,05 | 0,014 / 0,013 / 0,036 |
+| forest | 1,07 / 1,15 / **2,00** | 0,51 / 0,60 / 1,42 | 0,010 / 0,009 / 0,043 |
+| harbor | 1,14 / 1,19 / **1,64** | 0,59 / 0,65 / 1,08 | 0,011 / 0,011 / 0,048 |
+| interior | 0,96 / 1,00 / **1,39** | 0,43 / 0,47 / 0,83 | 0,006 / 0,006 / 0,043 |
+| market | 1,05 / 1,11 / **1,51** | 0,50 / 0,57 / 0,94 | 0,012 / 0,012 / 0,036 |
 
-Луч на сэмпл стоит +0,35–0,82 мс `GI-Lighting`. Дороже всего лес: альфа-тест листвы на каждом луче. Сдвинутые попадания ещё и заводят новые пробы: `GI-Trace` вырастает в 3–7 раз. В порог 1,5 мс укладывается только интерьер. Есть и второй риск: история (τ 0,1 с, сброс при скачке на треть) усредняет всего 1–2 пересвета сэмпла. Пробы у щелей будут шуметь, а сброс на этом шуме будет выбрасывать историю — менять её бриф не разрешает. Дешевле можно так: сдвигать луч только у сэмплов с близким попаданием или раз в несколько пересветов, а остальным оставлять G-буфер. Но это новый механизм, и его надо проверять на мерцание (`gi-turn`, панорамы).
+The beam on the sample costs +0,35–0,82 ms `GI-Lighting`. The most expensive forest: alpha test foliage on each beam. Shifted hits also start new samples: `GI-Trace` grows in 3–7 times. Only the interior fits into the 1,5 ms threshold. There is a second risk: history (τ 0,1 s, reset by a third) averages the total 1–2 overlight sample. Samples at the cracks will make noise, and the reset on this noise will throw out the story - changing its brief does not allow. Cheaper can be as follows: shift the beam only at samples with a close hit or once in several overlights, and the rest leave a G buffer. But this is a new mechanism and it needs to be checked for flickering (`gi-turn`, panoramas).
 
-### Итог проверки
+### Results of the audit
 
-`bash ~/.codex/checks/gothic/gi-2b4-check.sh .` с `MAX_LEAK=1.35 BARE_HOT=` прошёл целиком (`final/check.log`). Он прогнал тесты (`check.py` ничего не выбрал), сборки Ryzen и Mac, эталон `gi-ref-6860f17d1fff` (не менялся), `gi-clips`, отклик, поворот, затухание и цену. Цели шага ослаблены, как велит бриф для итога без правок: с ними проверка останавливается на горячих клетках. Все ограждения против `main` прошли. Код GI в ветке тот же, что в `main`, поэтому «после» — повтор «до» на стенде.
+`bash ~/.codex/checks/gothic/gi-2b4-check.sh .` with `MAX_LEAK=1.35 BARE_HOT=` passed entirely (`final/check.log`). It ran tests (`check.py` chose nothing), Ryzen and Mac builds, `gi-ref-6860f17d1fff` benchmark (not changed), `gi-clips`, response, turn, fade and price. The goals of the step are weakened, as the brief tells for the result without edits: with them, the check stops on hot cells. All the fences against `main` have passed. The GI code in the branch is the same as in `main`, so "after" is the repetition of "before" in the test environment.
 
-`gi_compare`, медиана клетки к эталону (разброс), «до» — `main`, «после» — ветка:
+`gi_compare`, median of the cell to the standard (scatter), "before" – `main`, "after" – branch:
 
-| Кадр | как есть: до → после | без героя: до → после | клеток вне ±15 %, как есть: до → после | без героя |
+| Frame | as is, before → after | hero-free: before → after | cells outside ±15 % as is: before → after | heroless |
 |---|---|---|---|---|
-| пещера днём, вход | 0,95 → 0,95 (0,59…1,31) | 0,93 → 0,93 (0,59…1,03) | 6 → 6 из 24 | 8 → 8 |
-| пещера днём, костёр | 0,98 → 0,98 (0,49…1,89) | 0,92 → 0,92 (0,47…0,99) | 5 → 5 из 24 | 5 → 5 |
-| пещера ночью, 1 | 0,90 → 0,90 (0,42…1,05) | 0,93 → 0,93 (0,43…1,07) | 2 → 2 из 10 | 4 → 4 |
-| пещера ночью, 2 | 0,98 → 0,98 (0,95…2,32) | 0,92 → 0,92 (0,84…1,01) | 2 → 2 из 14 | 3 → 3 |
-| дом Лобарта днём, 1 | 1,02 → 1,02 (0,78…1,20) | 1,02 → 1,02 (0,78…1,21) | 4 → 4 из 24 | 5 → 5 |
-| дом Лобарта днём, 2 | 1,00 → 1,00 (0,70…1,19) | 1,03 → 1,03 (0,71…1,24) | 2 → 2 из 24 | 4 → 4 |
-| лес, 1 | 0,99 → 0,99 (0,76…1,07) | 0,99 → 0,99 (0,76…1,08) | 2 → 2 из 24 | 2 → 2 |
-| лес, 2 | 1,01 → 1,01 (0,77…1,35) | 1,02 → 1,02 (0,77…1,33) | 5 → 5 из 24 | 6 → 6 |
-| улица ночью, 1 | 1,00 → 1,00 (0,32…1,85) | 1,05 → 1,05 (0,32…1,50) | 7 → 7 из 24 | 6 → 6 |
-| улица ночью, 2 | 1,09 → 1,09 (0,92…1,96) | 1,04 → 1,04 (0,55…1,38) | 8 → 8 из 24 | 8 → 8 |
-| хижина днём, 1 | 0,96 → 0,96 (0,90…1,13) | 0,96 → 0,96 (0,90…1,12) | 0 → 0 из 24 | 0 → 0 |
-| хижина днём, 2 | 0,93 → 0,93 (0,86…1,21) | 0,93 → 0,93 (0,86…1,20) | 5 → 5 из 24 | 5 → 5 |
-| хижина ночью | 0,96 → 0,96 (0,83…1,08) | 0,95 → 0,95 (0,83…1,07) | 3 → 3 из 24 | 3 → 3 |
-| дом со свечой, 1 | 0,96 → 0,96 (0,59…1,04) | 0,94 → 0,94 (0,89…1,04) | 9 → 9 из 24 | 0 → 0 |
-| дом со свечой, 2 | 1,05 → 1,05 (0,82…1,41) | 1,00 → 1,00 (0,94…1,34) | 7 → 7 из 24 | 1 → 1 |
-| рынок днём | 0,98 → 0,98 (0,77…1,09) | 0,98 → 0,98 (0,78…1,08) | 2 → 2 из 24 | 2 → 2 |
-| конюшня днём, 1 | 1,02 → 1,02 (0,86…1,12) | 1,02 → 1,02 (0,86…1,12) | 1 → 1 из 24 | 1 → 1 |
-| конюшня днём, 2 | 0,99 → 0,99 (0,85…1,01) | 0,99 → 0,99 (0,85…1,01) | 1 → 1 из 24 | 1 → 1 |
-| **18 кадров: медиана** | **0,99 → 0,99** | **0,99 → 0,99** | | |
-| **клеток в пределах ±15 %** | **83 % → 83 %** | | из 408 | |
-| **затенённые помещения** | **88 % → 88 %** | **86 % → 86 %** | из 168 | |
-| `leak-lamp-night` | 1,02 → 1,02 (0,94…1,06) | 1,02 → 1,03 (0,95…1,07) | 0 → 0 из 11 | 0 → 0 |
-| `leak-fire-night` | 0,98 → 0,98 (0,93…1,05) | 1,04 → 1,04 (1,00…1,10) | 0 → 0 из 24 | 0 → 0 |
-| `leak-sun-day` | 1,00 → 1,00 (0,89…1,30) | 1,00 → 1,00 (0,89…1,31) | 1 → 1 из 24 | 1 → 1 |
+| cave by day, entrance | 0,95 → 0,95 (0,59…1,31) | 0,93 → 0,93 (0,59…1,03) | 6 → 6 from 24 | 8 → 8 |
+| cave by day, fire | 0,98 → 0,98 (0,49…1,89) | 0,92 → 0,92 (0,47…0,99) | 5 → 5 from 24 | 5 → 5 |
+| cave, 1 | 0,90 → 0,90 (0,42…1,05) | 0,93 → 0,93 (0,43…1,07) | 2 → 2 from 10 | 4 → 4 |
+| cave, 2 | 0,98 → 0,98 (0,95…2,32) | 0,92 → 0,92 (0,84…1,01) | 2 → 2 from 14 | 3 → 3 |
+| lobart, 1 | 1,02 → 1,02 (0,78…1,20) | 1,02 → 1,02 (0,78…1,21) | 4 → 4 from 24 | 5 → 5 |
+| lobart, 2 | 1,00 → 1,00 (0,70…1,19) | 1,03 → 1,03 (0,71…1,24) | 2 → 2 from 24 | 4 → 4 |
+| forest, 1 | 0,99 → 0,99 (0,76…1,07) | 0,99 → 0,99 (0,76…1,08) | 2 → 2 from 24 | 2 → 2 |
+| forest, 2 | 1,01 → 1,01 (0,77…1,35) | 1,02 → 1,02 (0,77…1,33) | 5 → 5 from 24 | 6 → 6 |
+| street, 1 | 1,00 → 1,00 (0,32…1,85) | 1,05 → 1,05 (0,32…1,50) | 7 → 7 from 24 | 6 → 6 |
+| street, 2 | 1,09 → 1,09 (0,92…1,96) | 1,04 → 1,04 (0,55…1,38) | 8 → 8 from 24 | 8 → 8 |
+| day-house, 1 | 0,96 → 0,96 (0,90…1,13) | 0,96 → 0,96 (0,90…1,12) | 0 → 0 from 24 | 0 → 0 |
+| day-house, 2 | 0,93 → 0,93 (0,86…1,21) | 0,93 → 0,93 (0,86…1,20) | 5 → 5 from 24 | 5 → 5 |
+| cabin | 0,96 → 0,96 (0,83…1,08) | 0,95 → 0,95 (0,83…1,07) | 3 → 3 from 24 | 3 → 3 |
+| candle-house, 1 | 0,96 → 0,96 (0,59…1,04) | 0,94 → 0,94 (0,89…1,04) | 9 → 9 from 24 | 0 → 0 |
+| candle-house, 2 | 1,05 → 1,05 (0,82…1,41) | 1,00 → 1,00 (0,94…1,34) | 7 → 7 from 24 | 1 → 1 |
+| day-time | 0,98 → 0,98 (0,77…1,09) | 0,98 → 0,98 (0,78…1,08) | 2 → 2 from 24 | 2 → 2 |
+| stable, 1 | 1,02 → 1,02 (0,86…1,12) | 1,02 → 1,02 (0,86…1,12) | 1 → 1 from 24 | 1 → 1 |
+| stable, 2 | 0,99 → 0,99 (0,85…1,01) | 0,99 → 0,99 (0,85…1,01) | 1 → 1 from 24 | 1 → 1 |
+| **18 staff: median** | **0,99 → 0,99** | **0,99 → 0,99** | | |
+| **cellulose within ±15 %** | **83 % → 83 %** | | from 408 | |
+| **shaded** | **88 % → 88 %** | **86 % → 86 %** | from 168 | |
+| `leak-lamp-night` | 1,02 → 1,02 (0,94…1,06) | 1,02 → 1,03 (0,95…1,07) | 0 → 0 from 11 | 0 → 0 |
+| `leak-fire-night` | 0,98 → 0,98 (0,93…1,05) | 1,04 → 1,04 (1,00…1,10) | 0 → 0 from 24 | 0 → 0 |
+| `leak-sun-day` | 1,00 → 1,00 (0,89…1,30) | 1,00 → 1,00 (0,89…1,31) | 1 → 1 from 24 | 1 → 1 |
 
-Со всеми 21 ракурсом — 85 % клеток как есть и 86 % без героя (из 467), как у `main`.
+With all of them 21 from a perspective 85 % of the cells as is and 86 % without a (hero 467), like `main`.
 
-- **Горячие клетки по ракурсам** — самая яркая клетка: до → после (порог проверки max(1,35; `main` + 0,05)). Все ракурсы — как у `main`: `hut-day-2` 1,21 → 1,21, `leak-sun-day` 1,30 → 1,30, `interior-night-2` 1,41 → 1,41 (без героя 1,34 → 1,34), `hut-day-1` 1,13, `farmhouse-day-1` 1,20, `forest-2` 1,35, `cave-day-1` 1,31, `cave-day-2` 1,89, `cave-night-2` 2,32, `harbour-night-1` 1,85, `harbour-night-2` 1,96 (клетки пламени и фонаря, как в 2б-3). Цели шага (≤ 1,15) не взяты: правок нет.
-- **Пещеры** не темнее: 20 тёмных клеток те же (0,43–0,86 без героя), медианы без героя 0,92–0,93.
-- **Утечки** (самая яркая клетка как есть): `hut-day-1` 1,13, `hut-day-2` 1,21, `hut-night-1` 1,08, `leak-lamp-night` 1,06, `leak-fire-night` 1,05, `leak-sun-day` 1,30. Порог шага — 1,15; две клетки выше него — горячие клетки отражённого света, не свет сквозь стену (разбор выше).
-- **Поворот** (`gi-turn`): наибольшее изменение клетки 1,1 %, медиана 0,7 % (`main` — 1,1 % и 0,6 %).
-- **Отклик** `hut-response`: первый кадр — 95 % новой яркости, самая медленная клетка — 67 мс (`main` — 67 мс).
-- **Затухание без сброса** (`gi-decay`): хижина — 900 мс до 10 % от ночи (`main` — 900 мс, порог 1300), через 0,5 / 1 / 2 с самая яркая ×19,2 / ×1,07 / ×1,03 (`main` — ×20,2 / ×1,07 / ×1,03); пещера — 933 мс (`main` — 933 мс).
-- **Листы** «`main` | 2б-4 | эталон», кадры как есть, рамки — клетки вне ±15 % (красная — светлее, синяя — темнее): [хижина днём 2](step-2/2b4-hut-day-2.jpg), [`leak-sun-day`](step-2/2b4-leak-sun-day.jpg), [дом со свечой 1](step-2/2b4-interior-night-1.jpg), [дом со свечой 2](step-2/2b4-interior-night-2.jpg); ограждение — [хижина днём 1](step-2/2b4-hut-day-1.jpg), [конюшня 1](step-2/2b4-stable-day-1.jpg), [пещера днём](step-2/2b4-cave-day-1.jpg), [пещера ночью](step-2/2b4-cave-night-1.jpg), [улица ночью 2](step-2/2b4-harbour-night-2.jpg). Панорамы — `final/gi/interior-night-pan.mp4`, `final/gi/harbour-night-pan.mp4`.
+- **Hot cages in perspectives** — brightest cell: before → after (check threshold max(1,35; `main` + 0,05)). All angles are like `main`: `hut-day-2` 1,21 → 1,21, `leak-sun-day` 1,30 → 1,30, `interior-night-2` 1,41 → 1,41 (without 1,34 → 1,34), `hut-day-1` 1,13, `farmhouse-day-1` 1,20, `forest-2` 1,35, `cave-day-1` 1,31, `cave-day-2` 1,89, `cave-night-2` 2,32, `harbour-night-1` 1,85, `harbour-night-2` 1,96 (Cells of flame and lamp, as in the 2b-3). Step goals (≤ 1,15) not taken: no edits.
+- **Caves**  20 of dark cells is the same (0,43–0,86 without a hero), medians without a hero 0,92–0,93.
+- **Leaks** (brightest cell): `hut-day-1` 1,13, `hut-day-2` 1,21, `hut-night-1` 1,08, `leak-lamp-night` 1,06, `leak-fire-night` 1,05, `leak-sun-day` 1,30. Step threshold — 1,15; two cells above it are hot cells of reflected light, not light through the wall (examination above).
+- **Turn** (`gi-turn`): greatest change in 1,1 %, median 0,7 % (`main` — 1,1 % 0,6 %).
+- **Response** `hut-response`: first frame - 95 % new brightness, the slowest cell - 67 ms (`main` — 67 ms).
+- **Attenuation without discharge** (`gi-decay`): hut - 900 ms to 10 % of night (`main` — 900 ms  1300)threshold, via 0,5 / 1 / 2 with the brightest ×19,2 / ×1,07 / ×1,03 (`main` — ×20,2 / ×1,07 / ×1,03); cave - 933 ms (`main` — 933 ms).
+- **Leafs** "`main` | 2b-4 | the"standard, frames as is, frames - cells outside ±15 % (red is lighter, blue is darker): [day-house 2](step-2/2b4-hut-day-2.jpg), [`leak-sun-day`](step-2/2b4-leak-sun-day.jpg), [candle-house 1](step-2/2b4-interior-night-1.jpg), [candle-house 2](step-2/2b4-interior-night-2.jpg); fence — [day-house 1](step-2/2b4-hut-day-1.jpg), [stable 1](step-2/2b4-stable-day-1.jpg), [day-cave](step-2/2b4-cave-day-1.jpg), [cave](step-2/2b4-cave-night-1.jpg), [street 2](step-2/2b4-harbour-night-2.jpg). Panoramas — `final/gi/interior-night-pan.mp4`, `final/gi/harbour-night-pan.mp4`.
 
-### Цена, мс GPU
+### Price, Ms GPU
 
-Формула проверки: проходы `GI-*`, `LightsTree`, `ShadowMap #1` и `AmbientLight` сверх 0,075 мс. До — `main` (`baselines/gi-main-2b3-perf-report.json`), после — итоговая проверка (`final/perf`, `perf-20261111T204044Z-59859`).
+Test formula: `GI-*`, `LightsTree`, `ShadowMap #1` and `AmbientLight` passes over 0,075 ms. Before - `main` (`baselines/gi-main-2b3-perf-report.json`), after - final check (`final/perf`, `perf-20261111T204044Z-59859`).
 
-| Место | весь GI до → после | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU кадра (после) |
+| Place | all GI before the end | `GI-Lighting` | `AmbientLight` | `GI-Alloc` | `LightsTree` | `GI-HashMap` | `GI-Trace` | GPU frame (after) |
 |---|---|---|---|---|---|---|---|---|
-| бой | **1,08 → 1,08** | 0,45 → 0,44 | 0,31 → 0,31 | 0,24 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,08 |
-| лес | **1,07 → 1,05** | 0,51 → 0,50 | 0,27 → 0,26 | 0,21 → 0,21 | 0,10 → 0,10 | 0,04 → 0,03 | 0,01 → 0,01 | 3,12 |
-| гавань | **1,14 → 1,12** | 0,59 → 0,58 | 0,25 → 0,24 | 0,22 → 0,21 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,89 |
-| интерьер | **0,96 → 0,96** | 0,43 → 0,43 | 0,26 → 0,26 | 0,19 → 0,19 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,81 |
-| рынок | **1,05 → 1,06** | 0,50 → 0,52 | 0,25 → 0,25 | 0,22 → 0,21 | 0,10 → 0,09 | 0,03 → 0,03 | 0,01 → 0,01 | 3,33 |
+| fight | **1,08 → 1,08** | 0,45 → 0,44 | 0,31 → 0,31 | 0,24 → 0,25 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,08 |
+| forest | **1,07 → 1,05** | 0,51 → 0,50 | 0,27 → 0,26 | 0,21 → 0,21 | 0,10 → 0,10 | 0,04 → 0,03 | 0,01 → 0,01 | 3,12 |
+| harbor | **1,14 → 1,12** | 0,59 → 0,58 | 0,25 → 0,24 | 0,22 → 0,21 | 0,10 → 0,10 | 0,04 → 0,04 | 0,01 → 0,01 | 2,89 |
+| interior | **0,96 → 0,96** | 0,43 → 0,43 | 0,26 → 0,26 | 0,19 → 0,19 | 0,10 → 0,10 | 0,03 → 0,03 | 0,01 → 0,01 | 3,81 |
+| market | **1,05 → 1,06** | 0,50 → 0,52 | 0,25 → 0,25 | 0,22 → 0,21 | 0,10 → 0,09 | 0,03 → 0,03 | 0,01 → 0,01 | 3,33 |
 
-Код GI не менялся; разница −0,02…+0,02 мс — разброс стенда.
+The GI code hasn't changed; difference −0,02…+0,02 ms - the scattering of the test bench.
 
-### Причины оставшихся клеток
+### Causes of remaining cells
 
-Кадры без героя итоговой проверки, 18 прежних ракурсов: вне ±15 % — 64 клетки из 408 (у 2б-3 было 66 на том же коде). Таблица причин 2б-3 («Причины оставшихся клеток») остаётся, кроме строки «свет проб светлее эталона»:
+Footage without the hero of the final check, 18 of the previous angles outside ±15 % — 64 cells from 408 (y 2b-3 was 66 same-code). Table of causes 2b-3 ("Causes of remaining cells remains,") except for the line light "samples lighter than the standard":
 
-| Клетка | Причина по разбору 2б-4 |
+| cell | Reason for parsing 2b-4 |
 |---|---|
-| стена у штурвала `hut-day-2` 1,20 | ближнее поле (П4, 86 % превышения) и конус одной точкой (П5, 48 %) |
-| полки `interior-night-2` 1,34 | ближнее поле (81 %), конус одной точкой (36 %), красный флакон не в сцене лучей эталона (линейно 0,11 из 0,53) |
-| доска `leak-sun-day` 1,31 (не из 18 ракурсов) | конус одной точкой (94 %), ближнее поле (44–58 %) |
-| левая стена `harbour-night-2` 1,38 | не разбиралась: ракурса нет в отладочном сценарии |
+| steer-wall `hut-day-2` 1,20 | near field (P4, 86 % of excess) and cone one point (P5, 48 %) |
+| shelves `interior-night-2` 1,34 | near field (81 %), cone one point (36 %), red vial not in the scene of the rays of the standard (linear 0,11 from the 0,53) |
+|  `leak-sun-day` 1,31 board (not from 18 angles) | cone with one point (94 %), near field (44–58 %) |
+| left-wall `harbour-night-2` 1,38 | I didn’t know: there’s no point in the script |
 
-### Что дальше
+### Next steps
 
-- **Вопрос ведущему: правки по П4 и П5.** Обе подтверждены, и вместе их опыты закрывают все три клетки до ±5 %. Обе — новые части системы.
-  - К4 — ближнее поле: градиент (+0,2–0,3 мс, первый порядок, сантиметровое заслонение не ловит) или короткое заслонение в экране (+0,15–0,5 мс, только темнит).
-  - К5 — сэмпл по конусу: в лоб +0,4–0,9 мс, выше порога на четырёх местах, а с историей τ 0,1 с ещё и шум у щелей.
+- **Question to the moderator: edits to the P4 s5.** Both are confirmed, and together their experiments close all three cells to the surface ±5 %. Both are new parts of the system.
+  - K4 - near field: gradient (+0,2–0,3 ms, first order, centimeter obscurity does not catch) or short screening (+0,15–0,5 it's only dark).
+  - K5 - cone sample: forehead +0,4–0,9 ms, above the threshold in four places, and with a history τ 0,1 clutter-cream.
 
-  Порознь К4 снимает 44–86 % превышения, К5 — 36–94 %. По доле и цене первым просится К5 с ограниченным числом лучей, но это решение ведущего.
-- **Предметы в сцене лучей эталона.** Флакон на полке `interior-night-2` эталон не видит, и цель 1,15 у этой клетки без него недостижима. Нужно или добавить предметы в сцену лучей, или исключать их из сравнения.
-- Стенд разбора на ночных ракурсах в доме со свечой должен держать `set time` и `clear` перед каждым кадром. Иначе через 90 с скрытый NPC убирает свечу со стола.
+  Separately4 shoot off 44–86 Percentage of excess, K5 — 36–94 %. For the price and share, the first to be asked5 with a limited number of rays, but this is the decision of the.
+- **Objects in the scene of the rays of the standard.** The bottle on the `interior-night-2` shelf does not see, and the goal of 1,15 in this cell without it is unattainable. One must either add objects to the scene of the rays, or exclude them from comparison.
+- The display test bench at night angles in a candle house should hold `set time` and `clear` in front of each frame.  90 with hidden NPC removes candle from table.

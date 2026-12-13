@@ -1,50 +1,50 @@
-# Проба Tripo Studio: голова и герой целиком
+#  Tripo Studio: Head and Hero Completely
 
-2026-11-07. Проба по просьбе пользователя. Общие настройки: режим из нескольких картинок, модель H3.1, PBR, текстура 4K, удаление освещения, видимость «Приватный». Цена — 55 кредитов за запуск.
+2026-11-07. Sample at the request of the user. General settings: multi-picture mode, H3.1, PBR, 4K texture, lighting removal, visibility "Private". Price – 55 credits for launch.
 
-## Голова
+## Head
 
-Вход: вырезки концепта 2b — спереди и слева из `ortho-2b`, сзади из `concept-2b`.
+Entrance: Concept clippings 2b - front and left of `ortho-2b`behind `concept-2b`.
 
-![Сверху концепт, в середине Tripo с текстурой, снизу форма без текстуры](tripo-head-v1.jpg)
+![Top concept, middle Tripo with texture, bottom form without texture](tripo-head-v1.jpg)
 
-- 1 874 477 треугольников, 992 361 вершина, один цельный меш.
-- Форма чище эталона Pixal3D: нет глубоких борозд на шее и щеках, сохранены пряди, хвост и обе царапины.
-- Цвет ушёл от концепта: кожа чистая и розоватая, волосы золотые. Лицо резче и моложе, глаза вылеплены на поверхности.
+- 1 874 477 triangles, 992 361 vertex, one solid mesh.
+- The shape is cleaner than the Pixal3D standard: there are no deep furrows on the neck and cheeks, the strands, tail and both scratches are preserved.
+- Color left the concept: skin is clean and pink, hair is golden. Face sharper and younger, eyes sculpted on the surface.
 
-## Герой целиком
+## Hero as a whole
 
-Вход: виды варианта B — `view-B-front/left/back.png`, 887 × 1774 ([лист](views-B.jpg)).
+Entrance: Types of option B — `view-B-front/left/back.png`, 887 × 1774 ([sheet](views-B.jpg)).
 
-![Сверху Tripo: спереди, три четверти, слева, сзади, справа. Снизу концепт спереди, слева, сзади, форма спереди и сзади, голова. Сапоги в кадрах Tripo закрыты панелью просмотрщика](tripo-body-v1.jpg)
+![Top Tripo: front, three-quarters, left, back, right. Below is the concept front, left, back, shape front and back, head. Boots in Tripo frames closed by viewer panel](tripo-body-v1.jpg)
 
-- 1 910 124 треугольника, 986 022 вершины. Те же 1,9 млн теперь на всё тело, поэтому голова заметно грубее, чем у отдельной пробы.
-- **Держится:** силуэт, пропорции, A-поза, все части одежды, складки штанов, наручи и щитки с клёпками, пряжки сзади. Правый бок, которого не было на входе, достроен правдоподобно. Руки и пальцы отделены от тела.
-- **Хуже концепта:**
-  - лицо чище и правильнее концепта, сходство с 2b слабее;
-  - волосы слиплись в крупные жгуты;
-  - над правым ухом полоса цвета кожи и комок: ухо сливается с волосами. Этого бока на входе не было;
-  - в просмотрщике Tripo штаны желтее, а волосы рыжее, но это во многом его свет (см. «Файл GLB»).
-- **Для игры:** сетка не годится как есть, см. ниже.
+- 1 910 124 triangle, 986 022 vertices. The same 1,9 million is now on the whole body, so the head is noticeably coarser than that of a single sample.
+- **Hold on:** silhouette, proportions, A-pose, all parts of clothing, folds of pants, wrists and pads with rivets, buckles in the back. The right side, which was not at the entrance, was completed plausibly. Hands and fingers separated from the body.
+- **Worse than a concept:**
+  - face cleaner and more correct concept, similarity to 2b weaker;
+  - hair stuck in large harnesses;
+  - over the right ear stripe of skin color and lumps: the ear merges with the hair. There was no side in the entrance;
+  - in the Tripo viewer, pants are yellower and hair is redder, but this is largely its (light "see File GLB").
+- **For the game:** the net is not suitable as is, see below.
 
-## Файл GLB
+## File GLB
 
-Экспорт GLB с текстурой 4K прошёл без подписки и без списания кредитов, хотя кнопка помечена короной. Файл — 67 МБ, в git не кладём: `~/.local/share/gothic-ai/content-sources/hero-body/tripo-body-v1/tripo-body-v1.glb`, SHA-256 `45b92770…59b39`.
+ GLB Exports with 4K Texture Passed Without Subscription and No Credit Write-offs, Though Button Marked With Crown. File - 67 MB, in git do not put: `~/.local/share/gothic-ai/content-sources/hero-body/tripo-body-v1/tripo-body-v1.glb`, SHA-256 `45b92770…59b39`.
 
-![Рендер GLB в Blender при нейтральном свете: герой, голова спереди и справа, базовая текстура](tripo-body-glb-blender.jpg)
+![ GLB render in Blender in neutral light: hero, head front and right, basic texture](tripo-body-glb-blender.jpg)
 
-| Что | Значение |
+| What | Value |
 |---|---|
-| Состав | один меш, один узел, один материал |
-| Сетка | 1 910 124 треугольника, 955 032 вершины после сварки швов UV |
-| Топология | одна замкнутая оболочка: 0 открытых рёбер, 0 неправильных. Одежда и тело — одна поверхность, под рубахой тела нет |
-| Скелет, анимация, морф-цели | нет |
-| Развёртка | 305 островов, в атласе вперемешку |
-| Текстуры | цвет, шероховатость-металл, нормали, все 4096² |
-| Размер | рост 0,98, стоит на нуле, ось Y вверх. Модель нормирована: под рост 1,8 м нужен множитель около 1,84 |
+| Composition | one mesh, one knot, one material |
+| Grid | 1 910 124 triangle, 955 032 vertices after welding the seams UV |
+| Topology | one closed shell: 0 open ribs, 0 irregular. Clothing and body are one surface, there is no body under the shirt |
+| Skeleton, animation, morph targets | no |
+| Deployment | 305 islands, mixed in satin |
+| Textures | color, roughness-metal, normal, everything 4096² |
+| Size |  0,98 growth, stands at zero, the Y axis up. Model normalized: under the growth of 1,8 m, a multiplier of about 1,84 |
 
-В Blender файл открывается без ошибок. При нейтральном свете цвета ближе к концепту, чем в просмотрщике Tripo: волосы бурые, штаны тёмно-оливковые, кожа загорелая. Просмотрщик засвечивает и теплит картинку, поэтому цвет надо судить по рендеру, а не по нему. Лицо тоже выглядит лучше, но остаётся чище и правильнее 2b.
+In Blender, the file is opened without errors. In neutral light, the color is closer to the concept than in the Tripo viewer: hair brown, pants dark olive, skin tanned. The viewer illuminates and warms the picture, so the color should be judged by the render, not by it. The face looks better, but it is cleaner and more correct 2b.
 
-## Вывод
+## Conclusion
 
-Как эталон формы тела и одежды проба сильная. Голову в полном росте Tripo теряет, поэтому голову и тело лучше считать раздельно. Прямо в игру модель не идёт, а правило проекта разрешает генератор только как эталон формы головы; применение к телу — решение пользователя.
+How the standard of body shape and clothing is strong. The head in full growth Tripo loses, so the head and body is better considered separately. The model does not go directly into the game, and the project rule allows the generator only as a standard of head shape; body Application – User Decision.

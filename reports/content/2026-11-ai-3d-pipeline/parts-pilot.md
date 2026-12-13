@@ -1,58 +1,58 @@
-# Пилот: деление меша на части моделью
+# Pilot: Dividing the mesh into parts by model
 
-Шаг 4 из [исследования конвейера](README.md). Пользователь 2026-11-03: «давай попробуем», затем «Both, side by side» — оба кандидата рядом.
+Step 4 from [pipelineage](README.md).  2026-11-03 user: "Let's try," then "Both, side by side" - both candidates next to each other.
 
-## Что руками сейчас
+## What's with your hands now
 
-На маршруте B (`gen_prop.py`) свои части — ткань, полог, тюфяк — заменяют часть меша генератора. Какую часть, задают коробки `own.cut` в `gen.json`: грани, чей центр лежит в коробке, удаляются. Коробки снимаются с меша глазами:
+On the B (`gen_prop.py`) route, parts of the fabric, canopy, mattress replace part of the generator's mesh. What part is the box set `own.cut` in `gen.json`The edges, whose center lies in the box, are removed. Boxes are removed from the mix with eyes:
 
-| предмет | коробок | что вырезают |
+| subject | box | cut-out |
 |---|---|---|
-| `bed-o` (простая кровать) | 1 | мешок-тюфяк |
-| `bed-rich-o` (кровать знати) | 1 | тюфяк и покрывало |
-| `bed-master-o` (кровать мастера) | 8, одна с `any` | полог, шторы, тюфяк, покрывало |
+| `bed-o` (bed-bed) | 1 | sack |
+| `bed-rich-o` (noble-bed) | 1 | bald-and-pad |
+| `bed-master-o` (master-bed) | 8, one-on `any` | canopy, curtains, mattress, blanket |
 
-Зоны железа у стола, шкафов и кресла выделяются по цвету вершин (`zones.iron.colour`) — это уже автоматика.
+Iron zones at the table, cabinets and chairs are distinguished by the color of the tops (`zones.iron.colour`) - this is already automatic.
 
-## Кандидаты
+## Candidates
 
-- **P3-SAM** (Hunyuan3D-Part, Tencent). Нативная 3D-сегментация меша на части без подписей: облако точек меша → признаки Sonata → маски частей. Для нас — какие части ткань, решает человек, кликом на часть вместо коробок.
-  - Лицензия Tencent Hunyuan 3D-Part Community, раздел 5c: выход нельзя использовать и показывать в ЕС, Великобритании и Южной Корее. Пилот внутренний: результаты не идут в git, игру и ролики до решения пользователя по лицензии.
-  - X-Part (достройка частей) не нужен: свои части мы строим сами. Его веса и не выложены.
-- **SAM 3** (Meta, SAM License, как DINOv3 у TRELLIS.2). Сегментация картинок по тексту: «mattress», «blanket», «curtain». Подъём на меш: рендеры с нескольких видов плюс номер грани в каждом пикселе, голос масок по граням. Даёт сразу смысловую часть, клик не нужен.
-  - Веса закрыты: доступ принимает пользователь на Hugging Face.
+- **P3-SAM** (Hunyuan3D-Part, Tencent). Native 3D segmentation of the mesh into parts without signatures: cloud of mesh points → signs of Sonata → masks of parts. For us, what parts of the fabric, decides the person, clicking on the part instead of boxes.
+  -  Tencent Hunyuan 3D-Part Community, 5c section: exit cannot be used or shown in the EU, UK and South Korea. Internal pilot: results do not go to git, game and videos before the user’s decision under license.
+  - X-Part (we don’t) need to build our own parts. His weights and not laid out.
+- **SAM 3** (Meta, SAM License, like DINOv3  TRELLIS.2). Segmentation of pictures by text: "mattress", "blanket", "curtain". Lifting the meddling: renders with several views plus the face number in each pixel, the voice of masks on the edges. It gives a sense immediately, no click is needed.
+  - Libra closed: access is accepted by the user Hugging Face.
 
-## Как меряю
+## How I measure
 
-- **Вход** — меш генератора, как его режет `gen_prop.py`: `low.npz` (игровой) и `high.npz` (плотный, с цветом), поставленные тем же поворотом и вписыванием в bbox оригинала.
-- **Эталон** — грани, которые убирают коробки `cut` нынешних `gen.json`. Для них это принятый результат: наборы 9 и 14 приняты пользователем.
-- **Числа** — на игровой сетке, доля по площади:
-  - IoU ткани с эталоном;
-  - лишнее: дерево, ушедшее в ткань;
-  - пропущенное: ткань, оставшаяся в дереве.
-- **P3-SAM** без подписей: лучшая сборка из его частей — часть считается тканью, если она больше чем наполовину лежит в эталоне. Плюс число частей, которые человеку пришлось бы выбрать. Так меряется, верны ли границы.
-- **SAM 3** — по своему тексту, без подгонки под эталон.
-- **Время** на предмет и пик видеопамяти.
-- Второй замер, для справки: железо `cupboard-rich-1-o` и `chair-rich-o` против маски по цвету.
+- **Input** — the generator interferes as it cuts `gen_prop.py`: `low.npz` (game) and `high.npz` (dense, with color), set by the same rotation and incorporation into the bbox of the original.
+- **Reference** — the facets that remove the `cut` boxes of the current `gen.json`. For them, this is the accepted result: the 9 and 14 sets are accepted by the user.
+- **Figures** — on the game grid, share by area:
+  - IoU standard-piece;
+  - extra: a tree that has gone into fabric;
+  - missed: The cloth left in the tree.
+- **P3-SAM** without signatures: the best assembly of its parts - part is considered fabric if it is more than half of the standard. Plus the number of parts that a person would have to choose. That's how it measures whether the boundaries are right.
+- **SAM 3** — in its own text, without fitting to the standard.
+- **Time** videomemory.
+- Second Measurement: `cupboard-rich-1-o` and `chair-rich-o` Iron vs. Mask by Color.
 
-## Приёмка
+## Acceptance
 
-Кандидат годится в конвейер, если на трёх кроватях:
-- IoU ткани ≥ 0,9;
-- на кровати мастера лишнего и пропущенного меньше 5 % площади каждого;
-- работа человека — не больше выбора частей кликом (P3-SAM) или одной строки текста на предмет (SAM 3).
+Candidate fits in the pipeline if on three beds:
+- IoU tissue ≥ 0,9;
+- on the master’s bed excess and missed less than 5 % of the area of each;
+- work of a person – no more than the selection of parts by click (P3-SAM) or one line of text on the subject (SAM 3).
 
-Глазом: лист рендеров «эталон | P3-SAM | SAM 3» по каждой кровати. Грань ткани должна идти по шву, а не по прямой коробки.
+Eye: a sheet of renderers "standard | P3-SAM | SAM 3" for each bed. The edge of the fabric should go along the seam, not in a straight box.
 
-## Ход
+## Hod
 
-- 2026-11-04: P3-SAM поставлен на `dev-ubuntu` (`~/gothic-ai/parts/`, свой venv) и прогнан на пяти предметах рядом с сервисами. Числа и листы — вне git, `~/.local/share/gothic-ai/remaster/parts-pilot/`, по лицензии.
-- SAM 3 ждёт доступа к весам на Hugging Face.
-- 2026-11-04: пользователь — «Skip SAM 3». Пилот закрыт на P3-SAM.
+- 2026-11-04: P3-SAM delivered to `dev-ubuntu` (`~/gothic-ai/parts/`, your venv) and run on five items next to the services. Numbers and sheets - outside git, `~/.local/share/gothic-ai/remaster/parts-pilot/`, under license.
+- SAM 3 waiting for the weights on Hugging Face.
+- 2026-11-04: user — "Skip SAM 3". Pilot closed on P3-SAM.
 
-## Итог
+## Outcome
 
-- **P3-SAM находит ткань кроватей частями.** На простой кровати и кровати знати это одна часть на клик, на кровати мастера — девять частей. Граница идёт по краю тюфяка и складкам, а не по прямой коробки. Где он расходится с коробками, ошибается обычно коробка.
-- **Железо он не выделяет:** полосы — одна поверхность с деревом. Для железа остаётся маска по цвету.
-- **В конвейер его можно ставить вместо коробок `cut` как список выбранных частей**, но только после решения пользователя по лицензии (раздел 5c). Без этого он остаётся внутренним инструментом разметки, и его результаты не идут в игру.
-- **Запуск:** `scripts/content/mesh3d/p3sam_run.py` на `dev-ubuntu`, оценка и лист — `parts_pilot.py score|sheet`.
+- **P3-SAM finds bed fabrics in parts.** On a simple bed and bed of the nobility, it's one part per click, on the master's bed, nine parts. The border runs along the edge of the mattress and folds, not in a straight box. Where it diverges from the boxes, usually the box is wrong.
+- **He doesn't emit iron:** stripes - one surface with a tree. For iron, there is a mask by color.
+- **In the pipeline it can be put instead of boxes `cut` as a list of selected parts**, but only after the user's decision under the license (section 5c). Without it, it remains an internal markup tool, and its results don’t go into play.
+- **Running:** `scripts/content/mesh3d/p3sam_run.py`  `dev-ubuntu`, grade and sheet — `parts_pilot.py score|sheet`.

@@ -1,156 +1,135 @@
-# Карта проекта
+# Project map
 
-Gothic AI связывает OpenGothic с ИИ-сервером и сервисами моделей: NPC разговаривают, запоминают события и принимают решения.
+Gothic AI connects OpenGothic to an AI server and model services so NPCs can speak, remember events and make decisions.
 
-С этой страницы начинается любая работа в репозитории. Она говорит, где что лежит и как части связаны. Подробности — в документах систем, ссылки на них ниже. Правила работы — в [`AGENTS.md`](../AGENTS.md), у `server/` и `OpenGothic/ai_bridge/` — ещё свои короткие `AGENTS.md`. Что проект умеет — в [`README.md`](../README.md), сборка и запуск — в [`development.md`](development.md).
+Start here to find a component, see how it connects to the rest of the project and follow links to detailed guides. Read the root [agent instructions](../AGENTS.md) and any additional `AGENTS.md` in `server/`, `OpenGothic/ai_bridge/` or `mods/` before working there. See the [project overview](../README.md), [build instructions](development.md), [Luau modding guide](modding.md) and [standalone SDK v3 reference for external agents](../sdk/v3/llms.txt).
 
-Карта описывает то, что есть сейчас. PR, который добавляет модуль, сервис, флаг, сценарий или документ, правит и карту — строку в нужной части `docs/map/`.
+The map describes the current system. A PR that adds a module, service, flag, scenario or document should update the corresponding row under `docs/map/`.
 
-Части карты: [движок](map/engine.md), [сервер и сервисы](map/server.md), [машины](map/machines.md), [тесты и прогоны](map/tests.md), [документы](map/documents.md); возможности и выключатели — в [реестре фич](features.md).
+Explore the engine through its [overview and layers](map/engine.md), [rendering](map/engine-render.md), [base and streaming](map/engine-streaming.md), [physics and modules](map/engine-physics.md) and [navigation](map/engine-navigation.md). Other sections cover the [server and services](map/server.md), [hosts](map/machines.md), [tests and runs](map/tests.md) and [documentation](map/documents.md). The [feature registry](features.md) lists capabilities and their switches.
 
-Заметки по темам:
+**Research and design notes**
 
-- Заметки о навигации, исследованиях и обучении — в [части про движок](map/engine.md#навигация-исследования-и-обучение).
-- Заметки о разговоре и памяти NPC — в [части про сервер](map/server.md#разговор-и-память-исследования).
-- Заметки о физике и модулях движка — в [части про движок](map/engine.md#физика-и-модули-движка).
+- [Navigation, research and training](map/engine-navigation.md#navigation-research-and-training)
+- [NPC dialogue and memory](map/server.md#dialogue-and-memory-research)
+- [Physics and engine modules](map/engine-physics.md#physics-and-engine-modules)
+- [Movement architecture](movement-architecture.md) covers the six-layer design (Option I) and the canonical X-SOMA skeleton. `BIP01` is deprecated.
 
-## Части и машины
+## Components and hosts
 
-Игра и ИИ-сервер связаны по WebSocket, сервер обращается к сервисам моделей.
-Здесь собраны схема связей, распределение работы по машинам и заметки о контенте.
-Подробности — [части и машины](map/machines.md).
+The game and AI server communicate over WebSocket. The AI server calls the model services.
+The [components and hosts map](map/machines.md) shows the connections, the workload on each host and notes on game content.
 
-## Путь одной реплики героя
+## How the game processes a line of player dialogue
 
-1. Герой держит клавишу разговора. `voice.py` пишет микрофон Mac и стримит звук в `asr-service`. Тот передаёт его Inworld STT (`inworld/inworld-stt-1`), запасной вариант — подписка ChatGPT. Промежуточный текст сразу показывается в игре. ASR-сервис принимает подсказки имён в `start.hints` и сохраняет соединение при одинаковых языке и подсказках. Если вместо речи (на смех, вздох) Inworld возвращает сами подсказки — две подряд в их порядке, — ту же запись переслушивают без них по отдельному соединению, сохраняя основное; ответ не ждёт закрытия повтора. Параллельно клиент `laughter.py` шлёт окна звука HTTP-сервису `gothic-laughter` на dev-ubuntu (:47838), где `zencastr/laughter-detection` считается на CUDA: окна по 4 с с шагом 2 с, `laughing` в `final` — максимум `clip_prob` текущей записи. После текста ожидание ограничено 0,15 с; без готовой оценки приходит `null`. Детектор включён по умолчанию (`--no-laughter` выключает); адрес — `--laughter-url` / `GOTHIC_LAUGHTER_URL`, у лаунчера — `voice.laughter_url` или хост `llm.decider_url` с портом 47838. Без адреса клиент использует `http://127.0.0.1:47838`. Модель скачивает и прогревает GPU-сервис; отказ HTTP оставляет текст без оценки. Фраза из одного смеха («Ха-ха-ха») или пустой текст с `laughing` ≥ 0,9 становится `(смеётся)`, слова с такой оценкой — `(смеясь) <текст>`; без оценки остаётся правило по тексту. Профиль Inworld не используется: он переносит недавний звук между фразами; новые соединения на каждую фразу замедляют STT, второй поток STT увеличивает стоимость ([текущее поведение](MVP.md#голос-героя-asr), [исследование](../reports/Смех%20героя%20в%20голосовом%20вводе.md)). Voxtral на dev-ubuntu остаётся доступен по выбору провайдера.
-2. `talk.TalkDesk` выбирает адресата (`talk.addressee`).
-3. Короткий приказ спутнику («За мной!», «Стой!») `commands.py` узнаёт по тексту, а `orders.py` исполняет без разговорной модели.
-4. Быстрая реакция тела — `brain/reflex.Reflexes` через быстрый контур (около 0,1 с).
-5. Ответ даёт `dialogue.DialogueManager`, правила хода — в `turn.py`. Модель — gpt-6.1-sol через `llm/openai_responses.py`. Контекст собирают `persona.py`, `memory.py`, `npc_tools.render_situation` и модули знания (ниже). В бою первые слова говорит Gemma (quick-модель), разговорная продолжает.
-6. Инструменты модели — `npc_tools.TOOLS`. Их проверяет `executor.py`, а намерение превращается в действия для игры.
-7. Текст режется на предложения с тегами настроения и озвучивается через `tts-service` (Inworld TTS-2, без запасного). В игру уходят `say`, `say_audio`, `say_end`; [v62](protocol.md#время-слов-v62) добавляет асинхронное время слов Inworld без ожидания меток перед звуком (выключатель `inworld:timestamps=false`), а `fake` даёт синтетические метки. [v63](protocol.md#лицо-по-звуку-v63) шлёт к реплике дорожку лица `say_face` по её звуку от Audio2Face (`face_track.py`, `--a2f service|fake|off`): реплика ждёт весь звук и дорожку, отказ сервиса реплику не задерживает.
-8. Движок двигает губы, лицо и руки по голосу (`common/graphics/mesh/lipsync.*`, `talkgestures.*`).
-9. Ход пишется в трейс (`trace.py`, `~/.local/share/gothic-ai/traces/`). `replay.py` повторяет записанный ход на другой модели или с другим промптом без игры; `replay --after-step N` продолжает после N записанных шагов, например для проверки реакции на отказ инструмента. Стенд `gothic-ai replay-first-words <traces.jsonl> [--hint-file F] [--runs N] [--temperature T] [--quick-url URL] [--npc ID] [--out FILE.jsonl]` отдельно повторяет первые слова Gemma на фразы героя; [состав запроса и результаты](npc-agent.md#лицо). Стенд `gothic-ai replay-svm-lines <traces.jsonl> --svm-file F [--npc ID] [--hint-file F] [--history] [--runs N] [--out F]` проверяет пересказ SVM в обстановке последнего хода NPC; [пример 15 входных реплик](../server/src/gothic_ai/svm_lines.jsonl), [правила](npc-agent.md#как-работает-сейчас).
+1. The player holds the talk key. On Mac, `voice.py` captures microphone audio and streams it to `asr-service`, which forwards it to Inworld STT (`inworld/inworld-stt-1`) with a ChatGPT subscription as fallback. The game immediately displays partial transcripts. The ASR service accepts name hints in `start.hints` and reuses the connection when the language and hints match. Sometimes Inworld returns the hints themselves in response to laughter or a sigh. If it returns two consecutive hints in order, the service retries the same recording without hints on a separate connection. It keeps the original connection open and returns the result without waiting for the retry connection to close. In parallel, `laughter.py` sends four-second audio windows at two-second intervals to the `gothic-laughter` HTTP service on dev-ubuntu (:47838). It runs `zencastr/laughter-detection` on CUDA. The `laughing` field in `final` takes the maximum `clip_prob` for the recording. After transcription, the client waits up to 0.15 s for a score and returns `null` if none is ready. Detection is enabled by default. Use `--no-laughter` to disable it. Set the address with `--laughter-url` or `GOTHIC_LAUGHTER_URL`. The launcher uses `voice.laughter_url` or the host from `llm.decider_url` on port 47838. The client defaults to `http://127.0.0.1:47838`. The GPU service downloads and warms up the model. HTTP failures leave the text without a score. With `laughing` ≥ 0.9, an empty transcript or laughter alone (“Ха-ха-ха”) becomes `(смеётся)`, and spoken words become `(смеясь) <текст>`. Without a score, the text-based rule still applies. Inworld profiles carry recent audio across utterances, so the service avoids them. Reconnecting for every utterance slows recognition, and a second STT stream increases cost. See [current behavior](MVP.md#the-voice-of-the-hero-asr) and [the study](../reports/Смех%20героя%20в%20голосовом%20вводе.md). Voxtral on dev-ubuntu remains available through provider selection.
+2. `talk.TalkDesk` selects the addressee using `talk.addressee`.
+3. `commands.py` recognizes short companion orders such as “Follow me!” and “Stop!” from the transcript. `orders.py` executes them without the dialogue model.
+4. `brain/reflex.Reflexes` handles immediate physical reactions through the fast loop in about 0.1 s.
+5. `dialogue.DialogueManager` generates the reply. The turn rules live in `turn.py`. The model is gpt-6.1-sol via `llm/openai_responses.py`. Context comes from `persona.py`, `memory.py`, `npc_tools.render_situation` and the knowledge modules below. In combat, Gemma (the quick model) supplies the first words and the dialogue model continues.
+6. `npc_tools.TOOLS` defines the model tools. `executor.py` validates calls and turns intent into game actions.
+7. The server splits the text into sentences with mood tags and sends them to `tts-service` (Inworld TTS-2, no fallback). The game receives `say`, `say_audio` and `say_end`. [v62](protocol.md#time-for-words-v62) adds asynchronous Inworld word timings. Audio starts without waiting for timestamps. Use `inworld:timestamps=false` to disable them or `fake` for synthetic timings. [v63](protocol.md#face-by-sound-v63) adds a `say_face` track generated from speech by Audio2Face (`face_track.py`, `--a2f service|fake|off`). Playback waits for the full audio and track. A service failure does not hold up the line.
+8. The engine animates lips, facial expressions and hands in sync with speech (`common/graphics/mesh/lipsync.*`, `talkgestures.*`).
+9. `trace.py` records the turn in `~/.local/share/gothic-ai/traces/`. Use `replay.py` to replay it with another model or prompt without starting the game. `replay --after-step N` resumes after N recorded steps, for example to check the response to a rejected tool call. Run `gothic-ai replay-first-words <traces.jsonl> [--hint-file F] [--runs N] [--temperature T] [--quick-url URL] [--npc ID] [--out FILE.jsonl]` to replay Gemma's first words in response to the player. See [request details and results](npc-agent.md#face). Use `gothic-ai replay-svm-lines <traces.jsonl> --svm-file F [--npc ID] [--hint-file F] [--history] [--runs N] [--out F]` to check SVM paraphrasing in the context of the NPC's last turn. See [15 sample inputs](../server/src/gothic_ai/svm_lines.jsonl) and [the rules](npc-agent.md#how-it-works-now).
 
-## Два контура NPC
+## The two NPC decision loops
 
-| Контур | Модель | Что решает | Где подключён |
+| Loop | Model | Decisions | Integration |
 |---|---|---|---|
-| Быстрый, поведенческий | Strands Decider 2B (`decider-service`), Gemma 4 12B для реплик в бою | реакции и позы, бегство, следующий час дня, кто вмешается в беседу, подойти ли к герою | `brain/` (`DeciderClient`, `NpcPlanner`, `Reflexes`, `GameApplier`), `--decider-url`, `--quick-url` |
-| Медленный, говорящий | gpt-6.1-sol по подписке ChatGPT | что сказать, намерение, сделки, поручения, обещания | `dialogue.py`, `llm/`, `--llm`, `--model`; лимит самоинициативы — `budget.py` |
+| Fast behavioral loop | Strands Decider 2B (`decider-service`), Gemma 4 12B for combat dialogue | Reactions, poses, fleeing, plans for the next hour, who joins a conversation and whether to approach the player | `brain/` (`DeciderClient`, `NpcPlanner`, `Reflexes`, `GameApplier`), `--decider-url`, `--quick-url` |
+| Slow dialogue loop | gpt-6.1-sol via a ChatGPT subscription | What to say, intent, trades, assignments and promises | `dialogue.py`, `llm/`, `--llm`, `--model`. The initiative limit lives in `budget.py`. |
 
-Боевое тело — третий слой, по умолчанию выключен до полного переобучения P30 (решение пользователя 2026-11-03): бои ведёт native `FightAlgo`. Для опытов `--neural-body` включает `bodypilot.py`, который берёт до четырёх NPC в аренду (lease) у движка. При включённом пилоте `--body-policy engine` по умолчанию (`GOTHIC_BODY_POLICY`) запрашивает `body_acquire.policy:"engine"` при `hello.body_net.loaded:true`: P30 считается в движке с общей `.bodynet` и отдельной памятью GRU на lease. Без сети заданный `--body-url` / `GOTHIC_BODY_URL` выбирает запасной TCP-сервис, без адреса остаётся родной ИИ; причина hello логируется один раз. `--body-policy service` явно выбирает прежний путь с адресом. Сервер поддерживает heartbeat, цели и release, получает `body_policy`, но не отправляет `body_action` в engine. Лимит задаёт `--neural-body-max` (1–4, по умолчанию 4), выключатель — `--no-neural-body`. Лаунчер не передаёт `--neural-body` и запускает игру без P30; настройка `llm.body_policy` действует, только когда сервер запущен с этим флагом. Необязательный `llm.body_net` передаёт игре `OPENGOTHIC_BODY_NET`. Подробно — [`npc-agent.md`](npc-agent.md), [`npc-body-control-plan.md`](npc-body-control-plan.md), [`npc-body-api.md`](npc-body-api.md).
-Для нескольких боёв нужен протокол ≥45 из `hello`: при старой или неизвестной версии новый кандидат получает `watch_busy` без изменения подписки (лог и счётчик, без сводки боя); отказ движка ≥45 остаётся `watch_refused`. `GameLink.body_watch` сохраняет lease и ожидающие захваты при смене подписки, если все ожидающие NPC остаются в списке; при прежней generation очищает кэш свободных актёров. Неудачное сжатие подписки повторяется отдельно и не блокирует повторный захват после смены цели.
-После подвисания игры пилот отправляет накопившиеся строки только в память, оставляя действие свежей последней строке. В `gothic-body serve-net` это включено по умолчанию; `--no-allow-stale-memory-only` возвращает проверку возраста для строк памяти.
+Combat control is a third layer. By the user's decision on 2026-11-03 it stays off until P30 is fully retrained. Native `FightAlgo` handles combat. For experiments, `--neural-body` enables `bodypilot.py`, which leases up to four NPCs from the engine. With the pilot active, the default `--body-policy engine` (`GOTHIC_BODY_POLICY`) requests `body_acquire.policy:"engine"` if `hello.body_net.loaded:true`. The engine runs P30 with a shared `.bodynet` and separate GRU memory for each lease. If the network is missing, `--body-url` or `GOTHIC_BODY_URL` selects the fallback TCP service. Without an address, native AI stays in control. The server logs the reason from `hello` once. Use `--body-policy service` to explicitly select the older address-based path. In engine mode, the server maintains the heartbeat, targets and release, and receives `body_policy` without sending `body_action`. Set the lease limit with `--neural-body-max` (1–4, default 4) or disable the pilot with `--no-neural-body`. The launcher omits `--neural-body` and starts the game without P30. The setting `llm.body_policy` applies only when the server starts with that flag. Optional `llm.body_net` passes `OPENGOTHIC_BODY_NET` to the game. See [NPC decisions](npc-agent.md), [body control plan](npc-body-control-plan.md) and [body API](npc-body-api.md).
 
-## Правда и убеждения
+Watching multiple fights requires protocol version 45 or later in `hello`. With an older or unknown version, a new candidate gets `watch_busy` without a subscription change. This produces a log entry and a counter increment but no fight summary. An engine refusal on version 45 or later remains `watch_refused`. When a subscription changes, `GameLink.body_watch` retains leases and pending acquisitions if every pending NPC stays on the list. For the same generation it clears the cache of available actors. A failed attempt to shrink the subscription retries separately so the pilot can reacquire a target after a change.
 
-Код владеет правдой, NPC — убеждениями. Ложь героя должна работать и иметь последствия.
+After a game stall, the pilot uses buffered rows only to update memory. Only the latest fresh row can trigger an action. This is the default in `gothic-body serve-net`. Use `--no-allow-stale-memory-only` to restore the age check for memory rows.
 
-- **Правда:** `chronicle.py` — факты ветки сохранения (умер, появился, квест, ложь, раскрытие, слух). Загрузка сейва откатывает их вместе с ним.
-- **Убеждения NPC:** `knowledge.py` (что знает из диалогов и сюжета главы), `sightings.py` (видел и слышал сам, улики), `found_traces.py` (находка тела-следа v58 и крови v60: стимул `trace_found` и подозрение в убийстве или нападении по правилу сундука), `trust.py` (честность героя: lied, caught, kept), `social.py` (кто кого знает, слухи о герое и NPC), `people_knowledge.py` (что знает о других NPC и кого считает виновным, из хроники), `concerns.py` (заботы о герое из фактов). Раскрытое прикрытие, невыплата по сделке и увиденное дело NPC становятся знанием и слухом о виновнике; знание помечает свидетеля в расспросе и даёт короткий блок обстановки ([третья волна, слои 1–6б](npc-wave3.md#как-работает-сейчас)).
-- **Как дело становится известным:**
-  1. `crimes.py` берёт деяние героя и настоящих свидетелей из движка.
-     `crime_react.py` решает удержанные дела на месте правилами характера и роли; модель получает только контекст.
-     `crime_meet.py` решает последующие встречи по личному знанию и знанию закона:
-     подход пострадавшего к `Amends`, отказ и бегство слышавших об убийстве, бой стражи;
-     удержание входа v46 даёт знающим домочадцам выгнать вора и из публичного портала дома.
-     Отдельно `npc_crimes.py` принимает `npc_deed` v47 только от помеченных команд сервера:
-     кража или несмертельный удар NPC, человеческие свидетели с активным обработчиком
-     восприятия, повторная проверка гильдии на сервере перед SVM, крик, защита
-     стража или смелого хозяина, итог `npc_crime_defense` и возврат вещи после победы.
-     `npc_will.py` выбирает по карточке возврат своего, обвинение по подозрению и кражу
-     из чужого сундука в обычных местах. Для подробной сцены оба участника и место кражи — рядом с героем;
-     перед настоящим переносом мост проверяет `AiNormal`. Прерванный подход сохраняет
-     мотив без остывания и ждёт игровой час. `chests.py` даёт отдельный
-     `npc_crime_suspected` только после открытия сундука; подозрение не становится доказательством.
-     `npc_far.py` исполняет те же мотивы вдали итогом: реальные позиции (fallback — текущий
-     распорядок), `chest_take` v48, человеческие неспящие свидетели по `theft_range` без видимости,
-     бой «сколько ударов до падения» (`npc_far_fight.py`, урон G2, зерно от дела,
-     коэффициенты `gamedata/far_fight.json`) с пределом 120 с и мгновенный `knockout` / `wound` v59.
-     `npc_crime_law.py` доносит дела NPC закону
-     общины и завершает их при встрече стража; отдельные `npc_crime_known` / `npc_crime_settled`
-     не попадают в закон героя. `storyguard` защищает сюжет.
-     Факты `npc_crime` и `npc_crime_seen` не попадают в читатели дел героя.
-     Подготовка `npc_deeds` читает `npc_view.others_damage_ready` и
-     `others_damage_range`, дожидаясь настоящего callback свидетеля нападения;
-     атомарный `story_effect give` при возврате проверяет инвентарь вора.
-     `blame.py` хранит отдельно правду и веру пострадавшего: `blame{who, crime}`
-     выбирает разговорная модель, личное свидетельство настоящего виновника запрещает подставу.
-     `ask_witness{about}` даёт правдивое показание о другом NPC. Вера запускает возврат своего;
-     `no_goods` и отсутствие вещи вдали опровергают её. Ложная вина со слов героя раскрывает
-     его ложь; пока вера стоит, `amends` и `crime_meet` не требуют с него возмещения по делу.
-  2. Свидетель запоминает его (`sightings.py`).
-  3. Слух идёт по знакомым (`social.Rumors`); на сцене его ставит `gossip.py`, по поручению несёт `errands.py`. Слухи о NPC пока проходят фактом, без живой сцены; последствия для героя читают только слухи о `PLAYER`.
-  4. Закон общины считает дела из хроники ветки: законник и страж сообщают сразу, остальные свидетели — по таймеру (`crime_law.py`). Ванильные диалоги законников читают наш закон через патчи графа (`crime_law_graph.py`, `crime_law_runtime.py`). Слои дальше — в [`crime.md`](crime.md).
-- **Ложь:** утверждение героя хранится вместе с правдой. Раскрыть её может улика (след, обломки), свидетель (`witnesses.ask_witness`) или сверка с фактами. Расплату ведут `amends.py` (сториллеты режиссёра) и `consequences.py` (ванильные диалоги обманутого).
-- **Восприятие:** мост каждый ход шлёт `npc_view`. Из него `perception.py` делает смысл для обеих моделей, имена показываются только знакомым. Места берутся из книги мест `places.py`, ответы «где» и «знаю» дают `whereabouts.py` и `lore.py`.
+## Facts and beliefs
 
-## Сюжет и режиссёр
+The code tracks facts. NPCs act on their beliefs. The player can lie, and those lies must have consequences.
 
-- **Граф сюжета:** конвертер `OpenGothic/ai_bridge/storygraph` получает программу и OU из индексов готовой базы, без монтирования установки. Серверный `gamedata/base.py` выбирает явную базу или часть `base` указателя каталога игры и проверяет манифест/прочитанные файлы; одинаковая копия в `gothic_tts/base.py` проверяется контрактным тестом. `gamedata/ou.py` получает реплики через `storygraph --ou-messages`, `gamedata/storygraph.py` атомарно готовит `story.json`, свежесть связана с отпечатком базы, версией алгоритма и SHA инструмента. Ванильные узлы и память не меняются. [Подробности](story-graph.md#как-работает-сейчас).
-- **Правки режиссёра** — журнал операций на ветку сохранения в SQLite-памяти (`story.StoryPatches`). Перед отправкой их проверяет `validator.py`: закрытый словарь эффектов, белый список переменных, лимиты. В игру они уходят как `graph_patch`, `story_program`, `story_npc`, `story_effect` и другие. Видимость реплик считает мост в C++.
-- **Конвейер:** повод (`triggers.py`, `occasions.py`) → `showrunner.py` (бюджет, канон, хроника) → автор квеста `authoring.py` или цепочки `chains.py`, новый персонаж `casting.py` + `cast.py` → `questbook.py` (квест как объект) → `validator.py` → `story.py` → игра. Дела NPC становятся поводами; нарушенные ими обещания остаются контекстом о людях другого повода. Сводка отделяет правду от личного знания, цель `blame{crime}` ждёт принятого обвинения заказчика независимо от его правдивости. Ход квестов скриптов ведёт `questlog.py`, квесты режиссёра — `quests.py`. Ремонт квестов после смерти — `director.py`. Чего инициатива NPC не вправе делать с сюжетом, решает `storyguard.py`.
-- **Ваниль:** диалоги и темы живут в VM скриптов. Граф лишь выключает узел, добавляет условие или своё предложение (`vanilla.py`, `programs.py` — диалоговые функции как программы без VM).
-- **Достижения:** `feats.py` — летописец пишет достижение по фактам хроники, которые знает герой; код проверяет доказательства и бюджет, записывает факт `feat` и шлёт тихий тост (`feat_toast`, v53). Откат с веткой. Скрытые вызовы режиссёра — `challenges.py`: условие в линии, наблюдатель по хронике, исполненное — повод летописцу. Эпилог — строка к достижению, когда его ложь раскрыта, тостом при встрече героя с узнавшим. Слава — публичное достижение (у повода есть свидетели, лжи нет) расходится слухом о герое, и знающие NPC узнают героя по ней. `fates.py` читает судьбу текущей ветки и «другие судьбы» того же прохождения по развилкам, с картинками и только показанными эпилогами. `chronicle_get` → `chronicle` (v55) передаёт данные игре, мост держит свежую копию в `Gothic::chronicle()` (после подключения, загрузки и каждого тоста), а вкладка «Летопись» дневника (`common/ui/gamemenuchronicle.cpp`) рисует её; консоль сервера — `fates`. Проверки — `test_fates.py`, контракт моста `chronicle_contract.cpp`, e2e `feats`, кадры вкладки командой стенда `diary`; `--no-feats` оставляет ответ пустым. `fatecard.py` обрабатывает `fate_end` → `fate_card` (v56): летописец пишет итог всей судьбы и выбирает до трёх достижений, факт `fate_end` хранит ответ в ветке; `--no-fate-card` или `--no-feats` дают `off=true`. `chronicledata.cpp` разбирает карту, `AiBridge::requestFateCard` отдаёт её callback в главном потоке, без связи — `off=true`; `ai_bridge/fateend.cpp` ловит конец игры (смерть героя, гнев Ксардаса, `exitsession` финала) и рисует карту. Проверки — `test_fates.py`, `test_protocol.py` и сборка `Gothic2Notr`. Подробности — [`achievements.md`](achievements.md). Картинки — `feat_art.py`: гравюра в стиле набора `server/src/gothic_ai/assets/feats/` (жирная ксилография) через `codex exec` `image_gen` и обработку кодом, файлы в `~/.local/share/gothic-ai/feats/`.
-- Подробно — [`story-graph.md`](story-graph.md), [`director.md`](director.md).
+- **Facts.** `chronicle.py` records deaths, appearances, quests, lies, discoveries and rumors for each save branch. Loading a save rolls these facts back with it.
+- **NPC beliefs.** `knowledge.py` tracks what NPCs learn from conversations and chapter events. `sightings.py` records firsthand observations and evidence. `found_traces.py` handles body traces (v58) and blood (v60), producing a `trace_found` stimulus and suspicion of murder or assault under the same rule as chest discoveries. `trust.py` tracks the player's honesty (lied, caught, kept). `social.py` tracks acquaintances and rumors about the player and NPCs. `people_knowledge.py` derives knowledge of other NPCs and beliefs about guilt from the chronicle. `concerns.py` derives concerns about the player from facts. Exposed cover-ups, unpaid deals and witnessed NPC crimes become knowledge and rumors about the culprit. This knowledge identifies witnesses during questioning and adds a short situation summary. See [third wave, layers 1–6b](npc-wave3.md#how-it-works-now).
 
-## Модули сервера
+### How an incident becomes known
 
-Модули ИИ-сервера отвечают за разговор, решения NPC, память и события мира.
-Таблица показывает их назначение и связи.
-Подробности — [модули сервера](map/server.md#модули-сервера).
+1. **The engine reports a deed and its witnesses.** `crimes.py` receives the player's action and the actual witnesses. For cases held at the scene, `crime_react.py` applies personality and role rules. The model gets context only. At later encounters, `crime_meet.py` uses personal knowledge and the community's legal record. Victims can approach for `Amends`, people who heard about a murder may refuse to interact or flee, and guards can fight. Entry control in v46 lets informed household members expel a thief even from the public entrance to a house.
+2. **A witness remembers the event** through `sightings.py`.
+3. **Acquaintances spread rumors** through `social.Rumors`. `gossip.py` stages a conversation and `errands.py` carries news on assignment. Rumors about NPCs currently travel as facts without a live scene. Only rumors about `PLAYER` affect the player.
+4. **Community law reads the branch chronicle.** Law officers and guards report immediately. Other witnesses report after a delay in `crime_law.py`. Vanilla law enforcement dialogue reads the project's law system through graph patches in `crime_law_graph.py` and `crime_law_runtime.py`. See [crime and reputation](crime.md).
 
-## Движок: наши подсистемы
+**NPC crimes.** `npc_crimes.py` accepts `npc_deed` (v47) only from tagged server commands. It handles theft or a nonlethal hit by an NPC, human witnesses with active perception handlers, a server-side guild recheck before SVM, a shout, intervention by a guard or brave owner, the `npc_crime_defense` outcome and return of the item after victory.
 
-Подсистемы движка связывают игру с сервером и управляют телами, памятью мира и рендером.
-В таблице перечислены модули, их задачи и документы.
-Подробности — [подсистемы движка](map/engine.md#движок-наши-подсистемы).
+`npc_will.py` uses the character profile to choose whether to reclaim property, accuse someone on suspicion or steal from another person's chest in ordinary locations. A detailed scene requires both participants and the site of the theft to be near the player. The bridge checks `AiNormal` before transferring anything. An interrupted approach keeps the motive without a cooldown and waits one game hour. `chests.py` produces a separate `npc_crime_suspected` only after someone opens the chest. Suspicion alone is insufficient evidence.
 
-## Сервисы
+`npc_far.py` resolves the same motives at a distance using actual positions or the current routine as a fallback. It uses `chest_take` (v48) and checks for awake human witnesses within `theft_range` without a line-of-sight requirement. `npc_far_fight.py` calculates how many blows it takes to bring someone down using G2 damage, a seed derived from the case and coefficients from `gamedata/far_fight.json`. Fights have a 120 s limit and apply `knockout` or `wound` (v59) immediately.
 
-Отдельные сервисы дают серверу распознавание, синтез речи и доступ к моделям.
-В списке указаны их назначение, команды и связи с игрой.
-Подробности — [сервисы](map/server.md#сервисы).
+`npc_crime_law.py` reports NPC cases to community law and settles them when a guard encounters the offender. The separate events `npc_crime_known` and `npc_crime_settled` stay out of the player's legal record. `storyguard` protects story progression. Readers of player cases ignore `npc_crime` and `npc_crime_seen`. Preparation of `npc_deeds` checks `npc_view.others_damage_ready` and `others_damage_range` and waits for the actual assault witness callback. The atomic `story_effect give` checks the thief's inventory when returning an item.
 
-## Флаги `gothic-ai serve`
+**Accusations.** `blame.py` keeps the truth separate from the victim's belief. The dialogue model selects `blame{who, crime}`. A victim who saw the real culprit cannot be persuaded to blame someone else. `ask_witness{about}` provides truthful testimony about another NPC. Belief triggers an attempt to recover property. A `no_goods` response or an absent item in a distant encounter disproves it. A false accusation based on the player's word exposes the lie. While the belief holds, `amends` and `crime_meet` do not demand restitution from the player for that case.
 
-Всё включено по умолчанию, флаг `--no-X` выключает. Полный список — `gothic-ai serve --help` или `cli.py` около строки 2200. Что выключает каждый флаг, где живёт фича и что её проверяет — в [`features.md`](features.md).
+**Lies.** The game stores the player's claim alongside the truth. Physical evidence such as a trace or debris, a witness (`witnesses.ask_witness`) or a fact check can expose a lie. `amends.py` handles consequences in director storylets and `consequences.py` handles them in the deceived character's vanilla dialogue.
 
-- **Голос и вывод:** `--no-voice`, `--no-tts`, `--no-console`, `--no-trace`.
-- **Модели:** `--llm auto|chatgpt|openai|local|off`, `--model`, `--reasoning-effort`, `--no-websocket`, `--no-brain` (планировщик быстрого контура), `--no-quick`, `--no-hold-threats`. `--llm off` запрещает вызовы модели, кроме заранее объявленных сценарием «дано» (`llm/off.py`, `scenarios/common.py`); неожиданные вызовы и неиспользованные «дано» проваливают сценарий. В e2e по умолчанию `LLM=auto`: `scenarios/groups.py` выбирает `off` для `OFF`/`GIVEN`, требует живую модель для `LIVE` и отклоняет сценарии вне групп. Явный режим проверяется по группе; `auto` разрешён только со сценарием; [поведение и журнал](ryzen.md#как-работает-сейчас).
-- **Мир NPC:** `--no-wrath`, `--no-apply-threats`, `--no-beasts`, `--no-chests`, `--no-lead`, `--no-meet`, `--no-errands`, `--no-interject`, `--no-free-bandits`, `--no-bounty` (знание охоты, `tell_secret` и сделка `secret`), `--no-apply-day`, `--no-knowledge`, `--no-crimes`, `--no-cover` (сделки прикрытия и страх свидетелей), `--no-npc-cheat` (нарушения отложенного слова NPC), `--no-npc-crimes` (мотивы, команды вреда NPC, запись их дел, `blame` и `about` у `ask_witness`; оба последних также выключаются через `--no-crimes`).
-- **Сюжет:** `--no-director`, `--no-questlog`, `--no-occasions`, `--no-showrunner`, `--no-gates` (разговорный проход у ворот), `--story-graph PATH`.
-- **Тело:** `--neural-body` включает P30 для опытов (по умолчанию выключен до полного переобучения); `--no-neural-body` явно оставляет native `FightAlgo`. При включённом пилоте действуют `--body-policy engine|service` (`GOTHIC_BODY_POLICY`, по умолчанию `engine`), `--body-url`, `--neural-body-max` (1–4, по умолчанию 4).
-- **Сценарий:** `--scenario <имя>`, `--exit-after`.
+**Perception.** Each turn the bridge sends `npc_view`. `perception.py` interprets it for both models and shows names only to acquaintances. `places.py` supplies locations. `whereabouts.py` and `lore.py` answer questions about locations and knowledge.
 
-## Тесты и прогоны
+## Story and director
 
-Проверки включают Python-тесты, контракты движка, e2e и бенчи с игрой.
-В этой части собраны инструменты запуска и сценарии.
-Подробности — [тесты и прогоны](map/tests.md).
+- **Story graph.** The `OpenGothic/ai_bridge/storygraph` converter reads the program and OU data from the prepared base indexes without mounting the installation. On the server, `gamedata/base.py` selects an explicit base or the `base` portion of the game directory pointer. It validates the manifest and the files it reads. A contract test checks that `gothic_tts/base.py` stays identical. `gamedata/ou.py` gets dialogue through `storygraph --ou-messages`. `gamedata/storygraph.py` writes `story.json` atomically. Freshness depends on the base fingerprint, algorithm version and tool SHA. Vanilla nodes and memory stay unchanged. See [story graph behavior](story-graph.md#how-it-works-now).
+- **Director edits.** SQLite memory keeps an operation log per save branch (`story.StoryPatches`). Before sending edits, `validator.py` checks a closed set of effects, a variable allowlist and limits. Messages include `graph_patch`, `story_program`, `story_npc` and `story_effect`. The C++ bridge determines which lines are visible.
+- **Quest creation.** `triggers.py` and `occasions.py` supply a story opportunity. `showrunner.py` checks budget, canon and chronicle. `authoring.py` creates a quest, `chains.py` creates a chain, and `casting.py` and `cast.py` create a character. `questbook.py` represents the quest as an object. It passes through `validator.py` and `story.py` to the game. NPC deeds can trigger stories. Broken NPC promises remain background information for other stories. The summary distinguishes facts from personal knowledge. The `blame{crime}` objective waits for acceptance of the quest giver's accusation regardless of its truth. `questlog.py` tracks scripted quests, `quests.py` tracks director quests and `director.py` repairs quests after a death. `storyguard.py` limits how NPC initiative can affect the story.
+- **Vanilla content.** Dialogue and topics live in the script VM. The graph can disable a node, add a condition or offer a new line. See `vanilla.py` and `programs.py` for dialogue functions represented as programs without the VM.
+- **Achievements.** In `feats.py` the chronicler writes an achievement from facts the player knows. The code verifies evidence and budget, records a `feat` and sends a quiet notification (`feat_toast`, v53). Achievements roll back with the save branch. `challenges.py` handles hidden director challenges. A condition in a storyline is monitored against the chronicle, and completion gives the chronicler a new prompt. When a lie behind an achievement comes to light, the game adds an epilogue and displays it when the player meets someone who knows. Public achievements with witnesses and no lies spread as rumors. NPCs who hear them recognize the player.
+- **Chronicle and endings.** `fates.py` reads the current branch and alternate paths through the same playthrough, including illustrations and only previously displayed epilogues. `chronicle_get` → `chronicle` (v55) sends the data to the game. The bridge refreshes `Gothic::chronicle()` after connecting, loading and each notification. The Chronicle tab in the journal (`common/ui/gamemenuchronicle.cpp`) displays it. Use `fates` in the server console. Checks include `test_fates.py`, the bridge contract `chronicle_contract.cpp`, the `feats` e2e scenario and tab captures with the `diary` test command. With `--no-feats`, the response is empty.
+- **Fate cards.** `fatecard.py` handles `fate_end` → `fate_card` (v56). The chronicler summarizes the fate and selects up to three achievements. A `fate_end` fact stores the response in the branch. Either `--no-fate-card` or `--no-feats` returns `off=true`. `chronicledata.cpp` parses the card and `AiBridge::requestFateCard` calls back on the main thread, returning `off=true` when disconnected. `ai_bridge/fateend.cpp` detects the player's death, Xardas's wrath or the final `exitsession` and displays the card. Checks cover `test_fates.py`, `test_protocol.py` and the `Gothic2Notr` build. See [achievements](achievements.md). `feat_art.py` creates bold woodcut illustrations in the style of `server/src/gothic_ai/assets/feats/` with `codex exec`, `image_gen` and post-processing. Files live under `~/.local/share/gothic-ai/feats/`.
+- See the [story graph](story-graph.md) and [director](director.md) guides for details.
 
-## Где лежат данные
+## Server modules
 
-- `~/.local/share/gothic-ai/` — рабочие данные:
-  - `game/` — сохранения, `Gothic.ini`, `log.txt`;
-  - `memory.sqlite3` — память NPC и правки сюжета;
-  - `traces/`, `story.json`, `saves/original`, `hd-textures/`, `fracture/`, `voices/`, `music/`, `brand/`, `explain/`, `body/`.
-- Логи e2e — в `LOG_DIR`, по умолчанию временная папка `gothic-e2e.*`.
-- На Ryzen — `~/gothic-ai/<задача>/`; общий кэш движка и `storygraph` — `~/gothic-ai/engine-cache/`.
-- Отчёты прогонов — `reports/<область>/<дата-тема>/`.
+The [server module map](map/server.md#server-modules) explains how the AI server handles conversations, NPC decisions, memory and world events and how the modules work together.
 
-## Остальные каталоги
+## Engine subsystems
 
-- Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
-- **`site/`** — сайт и дневник на GitHub Pages: Nuxt 4 со статической генерацией, без клиентского Vue, на bun (`bun run dev`, `generate`, `test`; [`site/README.md`](../site/README.md)).
-- **`evals/`** — эталоны: `npc-body/` (бой), `npc-decisions/` (выбор модели решений).
-- **`reports/`** — итоговые исследования и отчёты прогонов. [Демонстрации навигации v4 на памяти 3](../reports/navigation/2026-10-21-demos-v4/README.md): 821 эпизод / 13,189 ГБ, 602 годных для nav-bc3, манифест исходных train/validation/test и пути Ryzen; на этапе сбора ученик не обучался. Парные видео монстров CV снимает `scripts/monster-character-virtual-videos.sh`: независимые постановки OFF/ON (включая `SCENE=wolf_stairs` у откоса) из `scripts/bench/monster-character-virtual-videos.bench` с одинаковой камерой за монстром; пригодные пары и пропуски перечислены в [отчёте шага 4](../reports/physics/2026-10-18-monster-character-virtual/validation-notes.md#шаг-4-часть-2--парные-видео). Монтаж и листы кадров — `scripts/monster_character_virtual_videos.py`; числовые атаки и 30-секундный замер Mac — `monster-character-virtual-attacks.bench` и `monster-character-virtual-performance.bench`.
-- **`research_notes/`** — заметки исследований моделей и провайдеров.
-- **`.github/workflows/release.yml`** — ручной выпуск готовых архивов Windows x64 и Linux x64 в один релиз GitHub; сборка Linux и упаковка — **`scripts/linux/`** (`build.sh`, `package.sh`, `common.sh` точек входа), Windows — `scripts/build-engine.ps1` и `scripts/windows/` ([выпуск](development.md#выпуск)).
+The engine connects the game to the server and manages bodies, world memory and rendering. See the [overview and layers](map/engine.md#engine-subsystems), [rendering](map/engine-render.md), [base and streaming](map/engine-streaming.md), [physics and modules](map/engine-physics.md) and [navigation](map/engine-navigation.md) for module responsibilities and guides.
 
-## Документы
+## Services
 
-Документы описывают текущее устройство систем, планы и результаты исследований.
-В таблице указаны содержание и состояние каждого документа.
-Подробности — [список документов](map/documents.md).
+The [service list](map/server.md#services) explains which services provide speech recognition, speech synthesis and model access, how to start them and how they connect to the game.
+
+## `gothic-ai serve` flags
+
+Most features are enabled by default. Use `--no-X` to disable a feature. For the full list, run `gothic-ai serve --help` or see `cli.py` near line 2200. The [feature registry](features.md) lists switches, modules and checks.
+
+- **Voice and output.** `--no-voice`, `--no-tts`, `--no-console`, `--no-trace`.
+- **Models.** `--llm auto|chatgpt|openai|local|off`, `--model`, `--reasoning-effort`, `--no-websocket`, `--no-brain` (fast loop planner), `--no-quick`, `--no-hold-threats`. With `--llm off`, only calls declared in advance as scenario givens are allowed (`llm/off.py`, `scenarios/common.py`). Unexpected calls and unused givens fail the scenario. E2e defaults to `LLM=auto`. The group selector in `scenarios/groups.py` uses `off` for `OFF` and `GIVEN`, requires a live model for `LIVE` and rejects ungrouped scenarios. Explicit modes are validated against the group. Only scenarios can use `auto`. See [behavior and history](ryzen.md#how-it-works-now).
+- **NPC world.** `--no-wrath`, `--no-apply-threats`, `--no-beasts`, `--no-chests`, `--no-lead`, `--no-meet`, `--no-errands`, `--no-interject`, `--no-free-bandits`, `--no-bounty` (knowledge of the hunt, `tell_secret` and the `secret` deal), `--no-apply-day`, `--no-knowledge`, `--no-crimes`, `--no-cover` (cover-up deals and witness fear), `--no-npc-cheat` (NPCs breaking deferred promises) and `--no-npc-crimes` (motives, commands for harm by NPCs, incident tracking, `blame` and the `about` parameter of `ask_witness`). The `--no-crimes` flag also disables the last two.
+- **Story.** `--no-director`, `--no-questlog`, `--no-occasions`, `--no-showrunner`, `--no-gates` (talking your way through gates), `--story-graph PATH`.
+- **Body control.** `--neural-body` enables P30 for experiments. It stays off by default until full retraining. Use `--no-neural-body` to explicitly retain native `FightAlgo`. With the pilot enabled, use `--body-policy engine|service` (`GOTHIC_BODY_POLICY`, default `engine`), `--body-url` and `--neural-body-max` (1–4, default 4).
+- **Scenario.** `--scenario <name>`, `--exit-after`.
+
+## Tests and runs
+
+The [tests and runs map](map/tests.md) covers Python tests, engine contracts, e2e scenarios and in-game benchmarks, including the tools used to run them.
+
+## Data locations
+
+- Working data lives under `~/.local/share/gothic-ai/`.
+  - `game/` contains saves, `Gothic.ini` and `log.txt`.
+  - `memory.sqlite3` stores NPC memory and story edits.
+  - Other entries include `traces/`, `story.json`, `saves/original`, `hd-textures/`, `fracture/`, `voices/`, `music/`, `brand/`, `explain/` and `body/`.
+- E2e logs go to `LOG_DIR`, which defaults to a temporary `gothic-e2e.*` directory.
+- Ryzen tasks run under `~/gothic-ai/<task>/`. The engine and `storygraph` share `~/gothic-ai/engine-cache/`.
+- Run reports live in `reports/<area>/<date-topic>/`.
+
+## Other directories
+
+- The video tool lives in the private `kaifaty/gothic-shorts` repository.
+- **`site/`** contains the GitHub Pages site and development journal. Nuxt 4 generates static pages without client-side Vue. Use Bun for `bun run dev`, `generate` and `test`. See the [site guide](../site/README.md).
+- **`evals/`** contains reference evaluations for combat (`npc-body/`) and decision model selection (`npc-decisions/`).
+- **`reports/`** contains research results and run reports. [Navigation demonstrations v4 with memory 3](../reports/navigation/2026-10-21-demos-v4/README.md) covers 821 episodes (13.189 GB), 602 suitable for nav-bc3, the original train/validation/test manifest and Ryzen paths. The student was not trained during data collection. `scripts/monster-character-virtual-videos.sh` records paired monster CV videos in independent OFF and ON runs using `scripts/bench/monster-character-virtual-videos.bench`. Both use the same camera behind the monster, including `SCENE=wolf_stairs` by the slope. The [step 4 report](../reports/physics/2026-10-18-monster-character-virtual/validation-notes.md#4-step-part-of-2---paired-videos) lists usable pairs and gaps. `scripts/monster_character_virtual_videos.py` assembles videos and contact sheets. Use `monster-character-virtual-attacks.bench` for numerical attack checks and `monster-character-virtual-performance.bench` for a 30-second Mac benchmark.
+- **`research_notes/`** contains research notes on models and providers.
+- **`.github/workflows/release.yml`** manually packages Windows x64 and Linux x64 archives in a single GitHub release. Linux build and packaging scripts live under `scripts/linux/` (`build.sh`, `package.sh` and `common.sh` for entry points). Windows uses `scripts/build-engine.ps1` and `scripts/windows/`. See the [release guide](development.md#release).
+
+## Documentation
+
+The [documentation index](map/documents.md) describes the scope and status of each guide, plan and research report.

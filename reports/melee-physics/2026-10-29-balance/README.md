@@ -1,56 +1,56 @@
-# Инструменты оценки баланса арены — проверка 29.10.2026
+# Arena balance assessment tools - checking 29.10.2026
 
-Проверены инструменты на 24 дуэлях текущей ветки. **Полная матрица и выводы — в [results.md](results.md).**
+Tested instruments on 24 duels of the current branch. **The complete matrix and conclusions in [results.md](results.md).**
 
-## Полная матрица одной командой
+## Complete matrix with one team
 
-Из корня актуального checkout:
+From the root of the actual checkout:
 
 ```sh
 scripts/melee-balance-remote.sh
 ```
 
-Команда синхронизирует исходник, собирает `gothic-body-runner` и `Gothic2Notr`, запускает шесть серий через отдельные `gq quiet`, затем строит отчёт. По умолчанию: **64 дуэли на серию, seed 100000–100063, предел 60000 игровых мс**. Серии: `native-vanilla-1h`, `native-posture-on-1h`, `native-vanilla-2h`, `native-posture-on-2h`, `p30-vanilla-1h`, `p30-posture-on-1h`.
+The team synchronizes the source, collects `gothic-body-runner` and `Gothic2Notr`It runs six series through separate `gq quiet`Then he makes a report. Default: **64 duels on series, seed 100000–100063, limit 60000 gaming MS**. Series: `native-vanilla-1h`, `native-posture-on-1h`, `native-vanilla-2h`, `native-posture-on-2h`, `p30-vanilla-1h`, `p30-posture-on-1h`.
 
-Параметры: `--episodes N`, `--seed N`, `--timeout-ms N`, `--series <имена через запятую>`, `--run-name <новое имя>`. Действия `sync`, `build`, `run`, `report` позволяют выполнять шаги отдельно с одним `--run-name`. Для повторения короткой проверки в новой папке:
+Parameters: `--episodes N`, `--seed N`, `--timeout-ms N`, `--series <имена через запятую>`, `--run-name <новое имя>`.  `sync`, `build`, `run`, `report` allow you to perform steps separately from one another `--run-name`. Repeat a short check in a new folder:
 
 ```sh
 scripts/melee-balance-remote.sh --episodes 4 --seed 100000 --timeout-ms 60000 --run-name smoke-repeat
 ```
 
-Рабочая папка — `~/gothic-ai/melee-balance/`; кэш базы — `base-cache/`, хранилище базы — `/mnt/shared/gothic-ai/melee-balance/base/`. `gq --archive` получает локальную папку серии и переносит её со сверкой на NAS. Результат печатается как абсолютный путь; новая команда по умолчанию выбирает новое имя по UTC. Используется существующий Python `~/gothic-ai/body/.venv/bin/python`; `MELEE_BALANCE_PYTHON` позволяет указать другой установленный интерпретатор с torch. Постоянные сервисы и обучение не запускаются.
+Work folder — `~/gothic-ai/melee-balance/`; base cache - `base-cache/`, database storage — `/mnt/shared/gothic-ai/melee-balance/base/`. `gq --archive` receives a local folder of the series and transfers it with reconciliation to NAS. The result is printed as an absolute path; the new command will choose a new name by default UTC. Use of existing Python `~/gothic-ai/body/.venv/bin/python`; `MELEE_BALANCE_PYTHON` this allows you to specify another installed interpreter with torch. Continuous services and training are not launched.
 
-Сам отчёт можно пересчитать из одной или нескольких папок, содержащих `bench.json`:
+The report itself can be counted from one or more folders containing `bench.json`:
 
 ```sh
 python3 scripts/melee_balance_report.py <папки-серий-с-bench.json> --output <папка-отчёта>
 ```
 
-Выход: `balance.json`, `balance.md`, таблицы в stdout. `--policy-only` исключает повторные native-дуэли из заявок P30; обычное поведение `--checkpoint` сохранено. `--checkpoint --weapon 2h` отклоняется до запуска runner.
+Output: `balance.json`, `balance.md`, tables in stdout. `--policy-only` excludes repeated native duels from applications P30; normal `--checkpoint` behavior retained. `--checkpoint --weapon 2h` deflect before launch runner.
 
-## Проверенный исходник и входы
+## Verified source and inputs
 
-- Коммит исходника runner: `10b698d7b670462d5af685e5c588e0c230be699a` (engine-изменения — `453e4d832`). Отчёт пересчитан текущим `melee_balance_report.py`; его точный diff сохранён в `report/provenance/source.patch`.
+-  runner: `10b698d7b670462d5af685e5c588e0c230be699a` (engine changes — `453e4d832`). Report recalculated to current `melee_balance_report.py`; its exact diff is stored in the `report/provenance/source.patch`.
 - Runner: `~/gothic-ai/melee-balance/build/opengothic/gothic-body-runner`, SHA256 **`f8809af2d5ac846d46b0c14caf4c182ed36e77ca81900c351f7c3b4285eff04d`**.
-- Assets: `~/gothic-ai/body-baseline/assets`; save: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4/run/save_slot_1.sav`; reference: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4`; сценарий — `scripts/bench/body-arena.bench` из этой ветки.
+- Assets: `~/gothic-ai/body-baseline/assets`; save: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4/run/save_slot_1.sav`; reference: `~/gothic-ai/body-baseline/runs/melee-reference-stage1-v4`; the script is `scripts/bench/body-arena.bench` from this branch.
 - P30: `~/gothic-ai/body/models/working/best.pt`, SHA256 `edcb77c36358a2d2646e78621c529d5efb818537c9f6bcbede476d9a4d67b97a`, temperature 0, fallback **0 / 0**.
-- По 4 дуэли, сиды `100000–100003`, стороны `0/1/0/1`, предел 60 с. Native начинает с 400 см; P30 — с `250/250/300/300` см. Внутри каждого управления входы `vanilla` и `posture-on` одинаковы.
-- `vanilla`: `melee_blade_shadow=0`, `melee_physics_hits=0`, `melee_posture=0`. `posture-on`: все три равны 1. Окружение, trace/watch и fork-reset/prefix одинаковы.
+-  4 duels, `100000–100003` side, `0/1/0/1` side, 60 limit with. Native starts with a 400 cm; P30 —  `250/250/300/300` cm. Within each control, the inputs `vanilla` and `posture-on` are the same.
+- `vanilla`: `melee_blade_shadow=0`, `melee_physics_hits=0`, `melee_posture=0`. `posture-on`: all three equal 1. Environment, trace/watch and fork-reset/prefix are the same.
 
-## Проверки
+## Checks
 
 - Mac: `CMAKE_BUILD_PARALLEL_LEVEL=3 scripts/build-engine.sh` — exit **0**.
-- Ryzen: `gq quick 06a7fe7ce896` собрал игру и runner; повтор `7ae4721e7211` — exit **0**, `ninja: no work to do`. Первая оболочка вернула 2 уже после успешной сборки из-за редактирования выполняемого запускателя; повтор проверил исправный запуск оболочки без пересборки.
-- Контракт `scripts/body_setup_probe.py::weapon_contract` на реальном runner: `gq quick 1d7fa7ed6e82`, exit **0**, **4/4** (`default`, `1h`, `2h`, `unknown`). Default и `1h` совпали с прежним профилем; `2h` — топор, W2H (enum 3), навык 60/master 2, валидация `is2H()` пройдена; unknown отклонён.
-- Все 6 заявок дуэлей — exit **0**, **24/24** завершились с победителем, таймаутов **0**. В `posture-on 2h` — **6 нокдаунов / 4 дуэли**. Во всех 12 `vanilla` — **0 записей нокдауна**; метрики выключенной подсистемы в отчёте — `null` с причиной.
-- Финальный reporter: `gq quick 74b0226d0478`, exit **0**, **6 таблиц серий / 24 дуэли**, все числовые метрики конечны, **0** значений `null` без причины. В **6/6** сериях `swings_started = damaging_hits + blocks + misses`; для ON покрытие журналом клинка полное.
-- `python3 -m py_compile scripts/body_sim_bench.py scripts/melee_balance_report.py` и остальных затронутых Python-файлов, `bash -n scripts/melee-balance-remote.sh`, `git diff --check` — exit **0**.
+- Ryzen: `gq quick 06a7fe7ce896` put together a game runner; repeat `7ae4721e7211` — exit **0**, `ninja: no work to do`. The first shell returned 2 after a successful build due to editing the runtime launcher; repeated checks for proper start of the shell without reassembly.
+- The `scripts/body_setup_probe.py::weapon_contract` contract is in real life runner: `gq quick 1d7fa7ed6e82`, exit **0**, **4/4** (`default`, `1h`, `2h`, `unknown`). Default  `1h` matched the previous profile; `2h` — axe, W2H (enum 3), skill 60/master 2, validation `is2H()` passed; unknown rejected.
+- All 6 duels – exit **0**, **24/24** ended with the winner, timeouts **0**. V `posture-on 2h` — **6 knockdowns/ 4 duels**. All of them 12 `vanilla` — **0 knockdown**; metrics of the switched off subsystem in the report – `null` with cause.
+- Final reporter: `gq quick 74b0226d0478`, exit **0**, **6 series tables / 24 duels**, all numerical metrics are finite, **0** values `null` without cause. In the **6/6** series `swings_started = damaging_hits + blocks + misses`; for ON, the magazine coverage of the blade is complete.
+- `python3 -m py_compile scripts/body_sim_bench.py scripts/melee_balance_report.py` and other affected Python files, `bash -n scripts/melee-balance-remote.sh`, `git diff --check` — exit **0**.
 
-## Архивы
+## Archives
 
-Корень NAS: **`/mnt/shared/gothic-ai/melee-balance/runs/smoke-20261029/`**. В каждой строке ниже `bench/` содержит `bench.json`, эпизоды, события и журналы; рядом — `launcher.log`, исходный коммит/patch и SHA runner.
+root NAS: **`/mnt/shared/gothic-ai/melee-balance/runs/smoke-20261029/`**. In each row below, `bench/` contains `bench.json`, episodes, events, and magazines;  `launcher.log`, the original /patch committ, and SHA runner.
 
-| Папка серии | gq | Дуэлей | Архив, байт |
+| Folder of the series | gq | duel | Archive, byte |
 |---|---|---:|---:|
 | `native-vanilla-1h/` | `075ac65efbfe` | 4 | 18404042 |
 | `native-posture-on-1h/` | `02d84d4bffa2` | 4 | 22478202 |
@@ -59,15 +59,15 @@ python3 scripts/melee_balance_report.py <папки-серий-с-bench.json> --
 | `p30-vanilla-1h/` | `8f6cf593eee4` | 4 | 12752361 |
 | `p30-posture-on-1h/` | `651d96ffd3ca` | 4 | 37652319 |
 
-Финальные `balance.json` и `balance.md` — `report/` (**405730 байт** вместе с provenance). В `report/provenance/` лежат source commit/patch, runner SHA, configure/build и Mac build logs. Контракт reset — `/mnt/shared/gothic-ai/melee-balance/checks/weapon-contract/` (**224724 байт**), `weapon-contract.json` и реальные журналы четырёх запросов.
+Finals `balance.json` and `balance.md` — `report/` (**405730 byte** together provenance).  `report/provenance/` contains source commit/patch, runner SHA, configure/build and Mac build logs.  reset — `/mnt/shared/gothic-ai/melee-balance/checks/weapon-contract/` (**224724 byte**), `weapon-contract.json` and Four Requests’ Real Logs.
 
-## Определения метрик
+## Definitions of metrics
 
-Замах — уникальный слой атаки/начало/combo при принятом изменении позы. Сдвиг часов при ускорении завершения `T_1HSFINISH` / `T_2HSFINISH` не создаёт новый замах. Промах — начатый замах без повреждающего попадания и блока противника до конца эпизода, включая прерванный, уклон и стену. Блоки в колонке бойца — выполненные им блоки. Урон — фактическая потеря HP по разности `hp_before − hp_after`.
+Smash - a unique attack layer / start of /combo when the accepted change of posture. Shifting the clock as `T_1HSFINISH` / `T_2HSFINISH` completes faster doesn't create a new swing. Mistake – started swing without damaging hit and block the opponent until the end of the episode, including interrupted, slant and wall. Blocks in the column of the fighter - blocks made by him. Damage – the actual loss of HP by difference `hp_before − hp_after`.
 
-Время лежания считается от knockdown до `recover`/`cancel` или конца дуэли и включает переход подъёма, пока управление заблокировано. Повтор — новый нокдаун того же бойца не позднее 10 с после `recover`. Доля поражения первого упавшего использует дуэли с нокдауном и победителем. Доли попаданий и DPS считаются из сумм, p90 — линейная интерполяция `(n−1)×0,9`. JSON содержит исходы и метрики каждого эпизода, суммы серии и причины недоступности. `null` в выключенных подсистемах не заменяется нулём.
+The lying time is counted from knockdown to `recover`/`cancel` or the end of the duel and includes the transition of the ascent while the control is blocked. Repeat - a new knockdown of the same fighter no later than 10 with the following `recover`. The share of the first faller’s defeat uses duels with knockdown and winner. The proportions of hits and DPS are counted from sums, p90 is linear interpolation `(n−1)×0,9`. JSON it contains the outcomes and metrics of each episode, the series amount, and the reasons for the inaccessibility. `null` in the subsystems not replaced by zero.
 
-## Таблицы короткой проверки
+## Short check tables
 
 | Variant | Controller | Weapon | Duels | W/L/T | Duration mean / median / p90 (s) | KD/duel | Wall/duel |
 |---|---|---|---:|---|---|---:|---:|

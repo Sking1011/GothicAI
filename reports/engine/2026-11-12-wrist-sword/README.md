@@ -1,214 +1,214 @@
-# Меч от браслета: WHOOP 5.0 и другие датчики на запястье
+# Bracelet Sword: WHOOP 5.0 and other wrist sensors
 
-Исследование 2026-11-12, перед первой попыткой. Сделано по правилу «новое — сначала исследование».
+ 2026-11-12 study before first attempt. The rule is "new – first study".
 
-**Цель.** Управлять мечом героя движением руки. Сначала одной рукой, потом двумя: под рукой два браслета WHOOP 5.0. Протокол браслета открыт сообществом, поэтому проверяем, хватит ли его для боя.
+**Goal.** Controlling a hero's sword with a hand movement. First with one hand, then with two: two bracelets at hand WHOOP 5.0. The protocol of the bracelet is open to the community, so we check if it is enough for combat.
 
-## Итог
+## Outcome
 
-- **Сырые данные снять можно, без пачек — нет.** В WHOOP 5.0 стоит 6-осевой IMU TDK InvenSense ICM-45686: акселерометр и гироскоп, 100 Гц. Живой поток сырых отсчётов на обычном браслете работает: NOOP подтвердил это на железе ([PR #1709](https://github.com/ryanbr/noop/pull/1709), 2026-08-29, прошивка 50.40.1.0). Но прошивка шлёт его кадрами по 1244 байта. Каждый кадр — одна секунда: 100 отсчётов ускорения и 100 гироскопа с одной меткой времени на всю секунду. Распознавать жесты сами мы можем, но узнаем о взмахе только когда секунда закончится и кадр дойдёт.
-- **Почему раньше казалось, что потока нет.** whoop-vault (прошивка r52) и whoop-rs слали одну команду `TOGGLE_IMU_MODE` (106). Она отвечает «успех», но поток не запускает. Нужна пара в строгом порядке: `START_RAW_DATA` (81), затем `TOGGLE_IMU_MODE` (106) с телом `[1, 1]`.
-- **Замер на нашем браслете это подтвердил** (шаг 0, раздел «Замер»). 60 кадров за 60 с, ровно раз в секунду, в каждом 100 отсчётов ускорения и 100 гироскопа. Отсчёт доходит до Mac через 0,04–1,13 с, в середине — через 0,57 с. Мечу нужно 50–100 мс от движения до начала удара на экране. Настройки, которая укорачивает кадр у 5.0, ни в одном проекте нет. Свою прошивку не ставим: открытых прошивок нет, а браслет легко испортить.
-- **Итог по WHOOP: для меча не годится.** Он годится для пульса, вибрации и разбора движений после боя, а не во время него.
-- **Что WHOOP может дать игре и без быстрого потока:** пульс. Это стандартная служба Bluetooth Heart Rate, 1 раз в секунду; приложение WHOOP включает её как «Broadcast Heart Rate» для велокомпьютеров. Ещё у браслета есть вибромотор: его можно дёргать командой при попадании или парировании. И событие двойного касания `DOUBLE_TAP` (14) — отдельная «кнопка» на руке, её задержку надо измерить.
-- **Для меча нужен датчик, который шлёт движение сразу.** Лучшие кандидаты — пара Joy-Con или свой браслет на плате с IMU (сравнение ниже). Слой игры от устройства не зависит. Поэтому работу по движку можно начинать параллельно с выбором датчика.
-- **Что брать** (раздел «Что купить»): сначала пара оригинальных Joy-Con, на них проверить бой. Потом, если понравится, два M5StickC Plus2 в наборе с ремешком на запястье.
-- **Joy-Con куплены и замерены 2026-11-14** (раздел «Замер Joy-Con»). Каждый шлёт около 185 отсчётов в секунду, пакетами по 3, пакет приходит каждые ~15 мс. Взмахи укладываются в диапазон датчика, две руки приходят в одном пакете или в соседнем. Для шагов 1 и 2 они годятся.
+- **Raw data can be removed, without packs - no.**  WHOOP 5.0 is 6-axis IMU TDK InvenSense ICM-45686: accelerometer and gyroscope, 100 Hz. Live raw countdown on a conventional bracelet works: NOOP confirmed this on the hardware ([PR #1709](https://github.com/ryanbr/noop/pull/1709), 2026-08-29, firmware 50.40.1.0). But the firmware sends him frames on 1244 byte. Each frame is one second: 100 acceleration and 100 gyroscope with one time stamp for the whole second. We can recognize gestures ourselves, but we will only know about the swing when the second is over and the frame reaches.
+- **Why it seemed like there was no flow before.** whoop-vault (r52) firmware and whoop-rs send one command `TOGGLE_IMU_MODE` (106). She says "success," but the flow doesn't start. You need a pair in strict order: `START_RAW_DATA` (81), then `TOGGLE_IMU_MODE` (106) with the body `[1, 1]`.
+- **The bracelet on our bracelet confirmed it** (step 0, section "Measurement"). 60  60 s, exactly once per second, in each 100 acceleration and 100 gyroscope. The countdown reaches Mac through 0,04–1,13 s, in the middle through 0,57 s The sword needs 50–100 ms from movement to start of impact on the screen. Settings that shorten the frame of 5.0, no project. Do not put your firmware: there are no open firmware, and the bracelet is easy to spoil.
+- ** WHOOP: Not suitable for a sword.** It is suitable for pulse, vibration and analysis of movements after a fight, not during it.
+- **What WHOOP Can Do Without Fast Flow:** pulse. This is a standard Bluetooth Heart Rate, 1 once per second; the WHOOP app includes it as "Broadcast Heart Rate" for bicycle computers. The bracelet also has a vibrator motor: it can be pulled by a command when hit or parried. And the `DOUBLE_TAP` (14) double-touch event "is a separate" button on the hand, and the delay is measured.
+- **A sword needs a sensor that sends movement immediately.** The best candidates are a Joy-Con pair or your bracelet on the board with IMU (comparison below). The game layer does not depend on the device. Therefore, the work on the engine can begin in parallel with the selection of the sensor.
+- **What to take** (what to "Buy section:")First a couple of originals Joy-ConThey're gonna check the fight. Then, if you like, two M5StickC Plus2 wristband.
+- **Joy-Con bought and measured 2026-11-14** (section "Measuring Joy-Con"). Each sends around 185 counts per second, packets over 3, packets come every ~15 ms. The flaps fit within the sensor range, with two hands coming in the same package or in a nearby one. For 1 and 2 steps, they are suitable.
 
-## Что нужно мечу: эталон с числами
+## What the sword needs: a standard with numbers
 
-| Что | Число | Откуда |
+| What | Number | Wherefore |
 |---|---|---|
-| Взмах рукой от замаха до конца | 150–400 мс | обычный удар; укол короче |
-| Задержка «движение → удар начался на экране» | ≤ 100 мс терпимо, ≤ 50 мс незаметно | практика игр с управлением движением (Wii MotionPlus, Joy-Con) |
-| Время на распознавание направления | первые 60–100 мс взмаха | направление видно по гироскопу задолго до конца удара |
-| Пакеты по Bluetooth LE | каждые 7,5–30 мс | интервал соединения BLE; на Mac обычно 15–30 мс |
-| Предел гироскопа WHOOP | ±2000 °/с (шкала `2000/32768`) | NOOP, PROTOCOL_SENSORS; у резкого взмаха кисти пики могут подходить к пределу |
-| Курс (поворот вокруг вертикали) | уплывает | в браслете нет магнитометра: только относительное движение за взмах и перецентровка |
+| Wave your hand from swing to the end | 150–400 ms | kick; short-cut |
+| The delay "motion → impact began on the screen" | ≤ 100 ms tolerable, ≤ 50 ms imperceptibly | motion-control (Wii MotionPlus, Joy-Con) |
+| Time to detect direction | first 60–100 ms flap | direction visible from the gyroscope long before the end of the impact |
+| Packages Bluetooth LE | every 7,5–30 ms | interval BLE; on Mac usually 15–30 ms |
+| The limit of the gyroscope WHOOP | ±2000 °/with (scale `2000/32768`) | NOOP, PROTOCOL_SENSORS; with a sharp stroke of the hand, peaks can come to the limit |
+| Course (turn around the vertical) | floating | bracelet has no magnetometer: only relative motion behind the stroke and recentration |
 
-Положения руки в пространстве IMU не даёт: только поворот и ускорение. Двигать меч 1:1, как в VR, не выйдет. Получить можно две вещи: **ориентацию клинка** (поворот запястья) и **жест** (взмах, его направление и силу).
+The position of the hand in the space IMU does not give: only rotation and acceleration. Moving the sword 1:1, as in VR, will not work. You can get two things: **blade orientation** (wrist rotation) and **gesture** (flap, direction and strength).
 
-## Как это решают другие
+## How other projects solve this
 
-- **Wii Sports Resort и Zelda: Skyward Sword** (Wii MotionPlus, в HD-версии — Joy-Con). Клинок повторяет поворот пульта. Удар узнаётся по направлению взмаха: восемь сторон и укол. Противники закрываются с одной стороны, поэтому направление удара имеет смысл. Ловушки: дрейф курса — его лечат перецентровкой кнопкой. Игроки быстро начинают махать одной кистью, а не рукой, и устают.
-- **VR, Blade & Sorcery.** Меч 1:1, физический. Главная беда — у удара нет сопротивления, клинок проходит «сквозь» врага; её гасят физическими ограничениями. Нужна точная позиция руки, которой у браслета нет. Для анимационного боя Готики это не первый шаг.
-- **Распознавание жестов по IMU** — обычная задача: порог по угловой скорости ловит начало взмаха, направление даёт вектор интеграла гироскопа за первые 60–100 мс. Нейросеть не обязательна; маленький классификатор можно обучить потом на своих записях.
+- **Wii Sports Resort and Zelda: Skyward Sword** (Wii MotionPlus,  HD version — Joy-Con). The blade repeats the turn of the remote. The impact is recognized by the direction of the stroke: eight sides and an injection. The opponents close on one side, so the direction of the strike makes sense. Traps: course drift - it is treated with a recentered button. Players quickly start waving with one hand instead of a hand and get tired.
+- **VR, Blade & Sorcery.** Sword 1:1, physical. The main trouble is that the strike has no resistance, the blade passes "through" the enemy; it's being quenched by physical limitations. You need the exact position of the hand that the bracelet does not have. For animated Gothic combat, this is not the first step.
+- **Sign recognition by IMU** — usual problem: the threshold at angular velocity catches the beginning of the stroke, the direction gives the vector of the integral of the gyroscope for the first 60–100 ms. Neural network is not necessary; A small classifier can be taught on your own records.
 
-## Протокол WHOOP 5.0: что известно
+##  WHOOP 5.0 protocol: What is known
 
-Основа — открытые проекты, сверенные между собой:
+The basis is open projects, reconciled with each other:
 
-- [OpenStrap/edge](https://github.com/OpenStrap/edge) и [OpenStrap/protocol](https://github.com/OpenStrap/protocol), Dart, AGPL-3.0. Самый живой проект: WHOOP 4, 5 и MG.
-- [ryanbr/noop](https://github.com/ryanbr/noop): офлайн-приложение (Mac, Android) и самое подробное описание протокола в `docs/PROTOCOL_*.md`. В нём же запуск живого IMU 5.0 и запись его сессий (PR #1709), декодер — `Packages/WhoopProtocol/Sources/WhoopProtocol/Whoop5RawImu.swift`.
-- [eugenehp/whoop-rs](https://github.com/eugenehp/whoop-rs) и [tanarchytan/whoop-rs](https://github.com/tanarchytan/whoop-rs): Rust, CLI, работают на macOS через CoreBluetooth.
-- [Sophonbot0/whoop-vault](https://github.com/Sophonbot0/whoop-vault): Python. Его список «прошивка r52 не отдаёт живой IMU» устарел: там слали одну команду 106 без 81.
+- [OpenStrap/edge](https://github.com/OpenStrap/edge) and [OpenStrap/protocol](https://github.com/OpenStrap/protocol), Dart, AGPL-3.0. The most lively project WHOOP 4, 5 and MG.
+- [ryanbr/noop](https://github.com/ryanbr/noop): offline application (Mac, Android) and the most detailed protocol description in the `docs/PROTOCOL_*.md`. It's got a live launch IMU 5.0 and record of its sessions (PR #1709) decoder — `Packages/WhoopProtocol/Sources/WhoopProtocol/Whoop5RawImu.swift`.
+- [eugenehp/whoop-rs](https://github.com/eugenehp/whoop-rs)  [tanarchytan/whoop-rs](https://github.com/tanarchytan/whoop-rs): Rust, CLI, and macOS  CoreBluetooth.
+- [Sophonbot0/whoop-vault](https://github.com/Sophonbot0/whoop-vault): Python. His firmware "list r52 lively IMU"It's outdated: there's a team there 106 without 81.
 
-Что важно для нас:
+What's important to us:
 
-- **Службы GATT:** команды — `fd4b0002`; ответы, события и данные — уведомления `fd4b0003`, `fd4b0004`, `fd4b0005`; плюс стандартные пульс `0x2A37` и батарея `0x2A19`.
-- **Кадр 5.0:** конверт с CRC16 и CRC32. Перед командами нужен `CLIENT_HELLO`.
-- **Включить живой IMU:** сначала `START_RAW_DATA` (81), потом `TOGGLE_IMU_MODE` (106, `0x6A`) с телом `[1, 1]`. Одна 106 отвечает «успех» и ничего не запускает. Выключать — `STOP_RAW_DATA` и 106 с `[1, 0]`.
-- **Живые данные:** пакеты типов 43 (`0x2B`, `REALTIME_RAW_DATA`) и 51, кадр 1244 байта. В кадре метка времени в секундах, 100 отсчётов на каждую из шести осей, `int16`, по столбцам: сначала все `ax`, потом все `ay` и так далее. Ускорение — `raw/4096` g, гироскоп — `raw·2000/32768` °/с (±2000 °/с). Декодер NOOP принимает кадр, только если в нём ровно 100 и 100 отсчётов. Тот же кадр браслет кладёт и в историю.
-- **Цена:** при записи 100 Гц батарея садилась в 1,5–2,3 раза быстрее обычного (один браслет, замер без контроля условий, PR #1709).
-- **У WHOOP 4 был поток с короткими пачками:** `0x33`, примерно 10 пакетов в секунду по 10 отсчётов, то есть по 100 мс. Это всё равно на грани для меча, а наши браслеты — 5.0; у 5.0 такой поток не найден.
-- **Сопряжение:** 5.0 держит одну связку за раз. Пока браслет привязан к приложению WHOOP на телефоне, Mac получит отказ `Encryption is insufficient`. Нужно закрыть приложение, перевести браслет в режим сопряжения (синие огни) и подключиться с Mac. Обратно к телефону — снова сопряжение. Второй браслет удобно отдать игре целиком.
+- **Services GATT:** team — `fd4b0002`; responses, Events and Data – Notifications `fd4b0003`, `fd4b0004`, `fd4b0005`; plus a standard `0x2A37` pulse and battery `0x2A19`.
+- **Frame 5.0:** envelope CRC16 and CRC32. Teams need to be `CLIENT_HELLO`.
+- **Turn on live IMU:**  `START_RAW_DATA` (81) and then `TOGGLE_IMU_MODE` (106, `0x6A`) with the body `[1, 1]`. One 106 responds to "success" and does not trigger anything. Turn off `STOP_RAW_DATA` and 106 s `[1, 0]`.
+- **Live data:**  43 (`0x2B`, `REALTIME_RAW_DATA`) and 51 packets, 1244 byte frame. In the frame, the time stamp in seconds, the 100 of the countdowns on each of the six axes, `int16`, columns: first all `ax`, then all `ay`, and so on. Acceleration - `raw/4096` g, gyroscope - `raw·2000/32768` ° / s (±2000 ° / s). The NOOP decoder only accepts a frame if it contains exactly 100 and 100 counts. The same frame bracelet puts in history.
+- **Cost:** when recording 100 Hz, the battery landed in 1,5–2,3 times faster than usual one (bracelet, measured without control of conditions, PR #1709).
+- ** WHOOP 4 had a stream with short packs:** `0x33`, approximately 10 packets per second on 10 counts, that is, on 100 ms. It's still on the edge of a sword, and our bracelets are — 5.0;  5.0 does not have such a flow.
+- **Pairing:** 5.0 holds one ligament at a time. As long as the bracelet is tied to the WHOOP app on the phone, Mac will be rejected `Encryption is insufficient`. You need to close the application, transfer the bracelet to pairing mode (blue lights) and connect with the Mac. Back to the phone, pairing again. The second bracelet is convenient to give the game the whole.
 
-## Что есть в движке
+## What's in the engine
 
-По коду на `main` от 2026-11-12.
+Coded in `main` from 2026-11-12.
 
-- **Ввод — только цифровой.** События окна ([`mainwindow.cpp`](../../../OpenGothic/common/mainwindow.cpp)) переводит в действия `KeyCodec` ([`keycodec.h`](../../../OpenGothic/common/utils/keycodec.h)). Затем их получает `PlayerControl::onKeyPressed/onKeyReleased` ([`playercontrol.cpp`](../../../OpenGothic/common/game/playercontrol.cpp)). Ни аналоговых осей, ни геймпада в движке нет. Образец нового источника ввода уже есть: `TouchInput` ([`touchinput.cpp`](../../../OpenGothic/common/ui/touchinput.cpp)) сам вызывает `ctrl.onKeyPressed` и `onRotateMouse`. Так же может работать читатель датчика.
-- **Удары.** Игроку доступны три удара — вперёд (`S_%sATTACK`), влево и вправо (`T_%sATTACKL/R`) — и блок (`T_%sPARADE`). Удара сверху у игрока нет. Вход один: `Npc::doAttack` ([`npc_attack.cpp`](../../../OpenGothic/common/world/objects/npc_attack.cpp)). Связка — это нажатие в окне анимации, без буфера ввода.
-- **Парирование — окно 120 + 1,3 × талант мс** от начала блока ([`meleeparry.cpp`](../../../OpenGothic/common/game/meleeparry.cpp)). При задержке датчика 100 мс от окна новичка почти ничего не останется. Поэтому парирование жестом требует либо задержки ≤ 50 мс, либо отсчёта окна от начала жеста по времени датчика, а не по времени прихода пакета.
-- **Удар физический, выбор — анимационный.** Клинок — капсула на кости `ZS_RIGHTHAND` после всех проходов позы. Jolt ведёт её по шагам против тел и мира ([`collisionworld_melee.cpp`](../../../OpenGothic/common/physics/collisionworld_melee.cpp), [`physics-melee.md`](../../../docs/physics-melee.md)). Урон зависит от скорости контакта и угла кромки. Если кисть доворачивать через IK, вместе с ней повернётся и настоящий клинок.
-- **IK руки уже есть, но только для лука.** Готовый решатель плеча, локтя и кисти — `twoBone` ([`ikmath.h`](../../../OpenGothic/common/graphics/mesh/ikmath.h)). Им пользуется натяжение лука ([`bowdraw.cpp`](../../../OpenGothic/common/graphics/mesh/bowdraw.cpp)). Проходы позы идут цепочкой в `Pose::mkSkeleton` ([`pose.cpp`](../../../OpenGothic/common/graphics/mesh/pose.cpp)): ходьба → наклон → ступни → лук → прицел → взгляд → вздрагивание → рэгдолл. Прохода «кисть с мечом» нет, его место — там же.
-- **Решение по управлению уже было.** Отчёт [«Физическая боёвка и персонаж»](../../Физическая%20боёвка%20и%20персонаж.md) отказался от свободного кукловодства мышью (опыт KCD и Bannerlord). Он оставил три направления на клавишах и разрешил короткий жест мышью, пока зажата атака. Взмах браслетом — тот же жест, только рукой. Меч 1:1 этому решению противоречит; распознавание направления — нет.
-- **Канал от внешнего процесса.** ИИ-мост — WebSocket `127.0.0.1:47817`, где игра — клиент ИИ-сервера; сообщения разбираются раз в кадр ([`aibridge.cpp`](../../../OpenGothic/ai_bridge/aibridge.cpp)). Команды «нажать клавишу героя» в нём нет, тело героя P30 не отдаёт. Гнать движение руки через ИИ-сервер незачем: лишний переход и зависимость от сервера. Проще свой локальный порт UDP в движке и класс по образцу `TouchInput`. Отдельный процесс читает датчик; его можно гонять без игры, а записи датчика проигрываются в тот же порт.
+- **Entering - Digitally only.** The window event ([`mainwindow.cpp`](../../../OpenGothic/common/mainwindow.cpp)) translates into action `KeyCodec` ([`keycodec.h`](../../../OpenGothic/common/utils/keycodec.h)). Then they get it `PlayerControl::onKeyPressed/onKeyReleased` ([`playercontrol.cpp`](../../../OpenGothic/common/game/playercontrol.cpp)). There are no analog axes or gamepads in the engine. A sample of the new input source is already in place: `TouchInput` ([`touchinput.cpp`](../../../OpenGothic/common/ui/touchinput.cpp)) itself calls `ctrl.onKeyPressed` and `onRotateMouse`. The sensor reader can also work.
+- **Strikes.** The player has three shots - forward (`S_%sATTACK`), left and right (`T_%sATTACKL/R`) - and a block (`T_%sPARADE`). No player has a shot from above. Entrance one: `Npc::doAttack` ([`npc_attack.cpp`](../../../OpenGothic/common/world/objects/npc_attack.cpp)). A bundle is a click in the animation window, without an input buffer.
+- **Parrying – 120 + 1,3 x talent MS** block-start ([`meleeparry.cpp`](../../../OpenGothic/common/game/meleeparry.cpp)). When the 100 ms sensor is delayed from the beginner’s window, almost nothing will remain. Therefore, gesture parrying requires either a delay ≤ 50 ms, or counting the window from the beginning of the gesture by the time of the sensor, rather than by the time of arrival of the packet.
+- **Strike physical, choice - animation.** Blade - capsule on the bones of `ZS_RIGHTHAND` after all the passes of the pose. Jolt he leads her in steps against the world and the body ([`collisionworld_melee.cpp`](../../../OpenGothic/common/physics/collisionworld_melee.cpp), [`physics-melee.md`](../../../docs/physics-melee.md)). Damage depends on the speed of contact and the angle of the edge. If you turn the brush through IK, the real blade will turn with it.
+- **IK I have my hands, but only for the bow.** Ready-made shoulder, elbow and hand solver — `twoBone` ([`ikmath.h`](../../../OpenGothic/common/graphics/mesh/ikmath.h)). It's used by the bow tension ([`bowdraw.cpp`](../../../OpenGothic/common/graphics/mesh/bowdraw.cpp)). Posture passes go in chain in `Pose::mkSkeleton` ([`pose.cpp`](../../../OpenGothic/common/graphics/mesh/pose.cpp)): walking → tilt → feet → bow → sight → look → jitter → ragdoll. There is no "hand with a sword" pass, its place is there.
+- **The management decision has already been made.**  ["Physical combat and character"](../../Физическая%20боёвка%20и%20персонаж.md) Report Rejects Free Mouse Puppeting (KCD Experience and Experiencing the Mouse Bannerlord). He left three directions on the keys and allowed a short gesture with his mouse while the attack was clamped down. The bracelet is the same gesture, only with your hand. The 1:1 sword contradicts this decision; directional recognition - no.
+- **Channel from the external process.** AI Bridge – WebSocket `127.0.0.1:47817`, where the game is the client of the AI server; posts are taken up once in a frame ([`aibridge.cpp`](../../../OpenGothic/ai_bridge/aibridge.cpp)). The command "press the hero key" is not in it, the body of the hero P30 does not give. There is no need to buck the movement of the hand through the AI server: unnecessary transition and dependence on the server. Simpler local port UDP in the engine and a class modeled `TouchInput`. A separate process reads the sensor; it can be driven without playing, and the sensor records are played to the same port.
 
-## Датчик для меча: варианты
+## Sword Sensor: Options
 
-| Устройство | Движение | Задержка пачки | На Mac | Цена | Минусы |
+| Design | Movement | Package delay | On Mac | Cost | Cons |
 |---|---|---|---|---|---|
-| WHOOP 5.0, штатная прошивка | 6 осей, 100 Гц | кадр = 1 с; отсчёт доходит за 0,04–1,13 с, медиана 0,57 с (замер) | BLE, свой протокол | уже есть | отвязка от телефона; для меча слишком медленно |
-| Joy-Con, пара | 6 осей, ~200 Гц (3 отсчёта в отчёте); замер: 185/с | ~15 мс; замер: медиана 15,1 мс, p99 45 мс | Bluetooth HID, SDL читает гироскоп | порядка 6–8 тыс. ₽ за пару | держат в руке, а не на запястье; ошибку калибровки акселерометра по Bluetooth на macOS исправили в SDL 3.4.0 ([SDL #14377](https://github.com/libsdl-org/SDL/issues/14377)) |
-| Свой браслет: Seeed XIAO nRF52840 Sense или M5StickC Plus2 на ремешке | 6 осей, до 200+ Гц | 7,5–15 мс, свой формат | BLE или Wi-Fi UDP | порядка 1,5–3 тыс. ₽ за штуку | паять или печатать корпус, своя прошивка |
-| Movesense | 6–9 осей, 13–1666 Гц | 8 отсчётов в пакете: ~40 мс при 208 Гц | BLE, открытый SDK | порядка 10–15 тыс. ₽ | дорого; задержку надо мерить |
-| iPhone в руке | CoreMotion 100 Гц | Wi-Fi UDP, 10–30 мс | своё приложение | уже есть | тяжёлый и неудобный «меч» |
+| WHOOP 5.0, firmware | 6 axes, 100 Hz | frame = 1 s; counting is 0,04–1,13 s, median 0,57 s (measurement) | BLE, protocol | already | undock; sword-slow |
+| Joy-Con, pair | 6 axes, ~200 Hz (3 of reference in the report); measurement: 185/s | ~15 ms; measured: median 15,1 ms, p99 45 ms | Bluetooth HID, SDL gyroscope | about 6–8 thousand. per pair | hold in the hand, not on the wrist; calibration error of the accelerometer by Bluetooth on macOS was corrected in SDL 3.4.0 ([SDL #14377](https://github.com/libsdl-org/SDL/issues/14377)) |
+| Your bracelet Seeed XIAO nRF52840 Sense or M5StickC Plus2 on strap | 6 axes, up to 200+Hz | 7,5–15 ms, its format | BLE or Wi-Fi UDP | order 1,5–3 thousand piecewise | solder or print the case, your firmware |
+| Movesense | 6–9 axes, 13–1666 Hz | 8 counting in the packet: ~40 ms at 208 Hz | BLE, open-ended SDK | order 10–15 thousand. ₽ | costly; delay must be measured |
+| iPhone hand-hold | CoreMotion 100 Hz | Wi-Fi UDP, 10–30 ms | appendix | already | sword-sword " |
 
-WHOOP шаг 0 не прошёл. Цель — **свой браслет на плате с IMU**. Он носится на запястье, как WHOOP, шлёт каждый отсчёт сразу, стоит копейки, и его две штуки дают две руки. Joy-Con — самый быстрый путь, чтобы проверить сам бой до того, как что-то прошивать. Что брать и в каком порядке — следующий раздел.
+WHOOP  0 step did not pass. Goal — **bracelet on the board IMU**. It's worn on the wrist like a WHOOP, sends out every countdown at once, costs a penny, and its two pieces give two hands. Joy-Con — the fastest way to check the fight itself before you sew anything. What to take and in what order - the next section.
 
-## Что купить
+## What to buy
 
-Решено 2026-11-12: WHOOP для меча не берём, переходим на датчик, который шлёт движение сразу. Порядок такой.
+Solution 2026-11-12: WHOOP for the sword do not take, switch to the sensor, which sends the movement immediately. It's the order.
 
-**1. Сейчас — пара оригинальных Joy-Con от Switch 1, с ремешками.** Это самый короткий путь проверить, нравится ли вообще бой движением, до всякой прошивки:
+**1. Now - a pair of original Joy-Con from Switch 1, with straps.** This is the shortest way to check whether you like the fight movement, to any firmware:
 
-- движение готово: 6 осей, 200 Гц, отчёт каждые ~15 мс;
-- две штуки дают две руки, у каждой свои кнопки и вибрация для отдачи удара;
-- к Mac подключаются по Bluetooth штатно, гироскоп и акселерометр читает SDL 3. Мост берёт SDL не старше 3.4.0: в нём исправлена калибровка акселерометра по Bluetooth на macOS ([SDL #14377](https://github.com/libsdl-org/SDL/issues/14377)). Там же автор SDL пишет, что macOS и SDL борются за контроллер и Joy-Con иногда отваливаются, — это проверить на шаге 1;
-- тем же датчиком Nintendo управляет мечом в Skyward Sword HD.
+- movement ready: 6 axes, 200 Hz, report every ~15 ms;
+- two pieces give two hands, each has its own buttons and vibration to give a blow;
+-  Mac is connected by Bluetooth normally, the gyroscope and accelerometer reads SDL 3. The bridge takes SDL no older than 3.4.0: it corrects the calibration of the accelerometer by Bluetooth  macOS ([SDL #14377](https://github.com/libsdl-org/SDL/issues/14377)).  SDL ’s author also writes that macOS and SDL are competing for the controller and Joy-Con sometimes fall off 1;
+- the same Nintendo sensor controls the sword in the Skyward Sword HD.
 
-Joy-Con держат в кулаке, как рукоять, а не носят на запястье. Для меча это естественно. Шаги 1 и 2 делаем на них.
+Joy-Con they are held in a fist like a handle, not worn on the wrist. It's natural for the sword. We do the 1 and 2 steps on them.
 
-Не брать «совместимые» копии: у дешёвых копий гироскоп бывает плохой или его нет, и SDL их может не узнать. Joy-Con 2 от Switch 2 тоже не брать: у них BLE и свой протокол, на Mac их читают только молодые сторонние проекты ([JoyCon2Mac](https://github.com/OZORDI/JoyCon2Mac)).
+Do not take "compatible" copies: cheap copies of the gyroscope is bad or not, and SDL may not recognize them. Joy-Con 2  Switch 2 is also not taken: they have BLE and their own protocol, on Mac they are read only by young third-party projects ([JoyCon2Mac](https://github.com/OZORDI/JoyCon2Mac)).
 
-**2. Потом, если бой понравится и нужны свободные руки, — два M5StickC Plus2 в наборе с ремешком (K016-H2).** Это готовые часы ([набор](https://docs.m5stack.com/en/accessory/StickC-Plus2_Watch_Kit)):
+**2. If you like the fight and need free hands, two M5StickC Plus2 strap-packed (K016-H2).** It's a ready-made watch ([setup](https://docs.m5stack.com/en/accessory/StickC-Plus2_Watch_Kit)):
 
-- корпус 38 × 27 × 11 мм, 29 г, ремешок 22 мм;
-- батарея 200 мА·ч, IMU MPU6886, три кнопки, экран, ESP32 с BLE и Wi-Fi.
+- body 38 × 27 × 11 mm, 29 g, 22 mm;
+-  200 mAh battery, IMU MPU6886, three buttons, screen, ESP32 s BLE and Wi-Fi.
 
-Паять и печатать ничего не надо, нужна только своя прошивка: она шлёт каждый отсчёт IMU сразу, по BLE или по Wi-Fi UDP. Сколько часов держит батарея при таком потоке — замерить. Seeed XIAO nRF52840 Sense меньше и дольше живёт от батареи. Но к нему нужны аккумулятор, корпус и ремешок, то есть это уже поделка.
+You don’t need to solder and print anything, you just need your own firmware: it sends each count of IMU at once, on BLE or by Wi-Fi UDP. How many hours does the battery hold in this flow - measure. Seeed XIAO nRF52840 Sense live less and longer in the battery. But it needs a battery, a case and a strap, that is, it is already a craft.
 
-**Не берём:**
+**No taking:**
 
-- WitMotion WT9011DCL и подобные готовые BLE-датчики. Они отдают до 200 Гц, по умолчанию 10 Гц. Задержку производитель не указывает, покупатели на неё жалуются, мерить пришлось бы самим.
-- Movesense: дорого, отсчёты идут пачками по 8, это ~40 мс при 208 Гц, и купить сложно.
+- WitMotion WT9011DCL and similar ready-made BLE sensors. They give up to 200 Hz, by default 10 Hz. The manufacturer does not indicate the delay, buyers complain about it, they would have to measure it themselves.
+- Movesense: it's expensive, it's in packs of 8, it's ~40 ms at 208 Hz, and it's hard to buy.
 
-## Замер 2026-11-12 (шаг 0)
+## Measurement of 2026-11-12 (step 0)
 
-Зонд — Python и `bleak`, лежит вне git (`~/.local/share/gothic-ai/whoop-probe/`): `probe.py` пишет каждый фрагмент и кадр с временем прихода, `analyze.py` считает итоги. Браслету уходили только `CLIENT_HELLO`, пара 81 → 106 и пара остановки 82 → 106 `[1, 0]`. Историю не забирали и не стирали.
+The probe is Python and `bleak`, outside git (`~/.local/share/gothic-ai/whoop-probe/`): `probe.py` writes every fragment and frame with arrival time, `analyze.py` counts the results. The bracelet left only `CLIENT_HELLO`, a pair of 81 → 106 and a couple of stops 82 → 106 `[1, 0]`. History was neither taken away nor erased.
 
-Как прошло:
+How's it going:
 
-- **Связка.** Браслет отвязали от приложения WHOOP и перевели в режим сопряжения. Первое `CLIENT_HELLO` с Mac создало связку (MTU 247); второй запуск подключился сразу, без режима сопряжения.
-- **Bluetooth из процесса Claude недоступен.** macOS убивает процесс без вопроса (код 134, `TCC`): у приложения Claude нет описания доступа к Bluetooth. Зонд запускается в окне Terminal через `run.command`.
-- **Первый запуск, браслет не на руке.** Пришёл один кадр с пустым гироскопом (0 отсчётов). Через секунду браслет прислал `WRIST_OFF` (событие 10), и поток вместе с пульсом остановился. Прошивка отдаёт движение только надетому браслету, и гироскоп включает тоже только на руке.
-- **Второй запуск, браслет на руке**, 60 с:
+- **Ligament.** Bracelet untied from the WHOOP application and transferred to pairing mode. First `CLIENT_HELLO` with Mac created a bundle (MTU 247); the second launch connected immediately, without a pairing mode.
+- **Bluetooth  Claude is not available in the process.** macOS kills the process without question (134, `TCC`): the Claude application does not have a description of access Bluetooth. The probe is launched in the Terminal window through `run.command`.
+- **First run, bracelet not on hand.** One frame came in with an empty gyroscope (0 countdown). After a second, the bracelet sent `WRIST_OFF` (10 event), and the flow with the pulse stopped. The firmware gives movement only to the bracelet worn, and the gyroscope also includes only on the hand.
+- **Second launch, bracelet on hand**, 60 s:
 
-| Что | Число |
+| What | Number |
 |---|---|
-| Кадров движения | 60 за 60 с, все тип 43, запись 21, 1244 байта, CRC верен |
-| Отсчётов в кадре | 100 ускорения и 100 гироскопа (первые два кадра — 100/0 и 99/99, пока гироскоп включался) |
-| Шаг метки времени браслета | ровно 1 с |
-| Интервал прихода кадров | медиана 1,001 с, p10 0,976, p90 1,020 |
-| Передача кадра (первый фрагмент → последний) | медиана 42 мс, p90 61 мс |
-| Задержка отсчёта до Mac, нижняя граница | мин 42 мс, p10 168, **медиана 568**, p90 968, макс 1134 мс |
-| Шесть замеченных взмахов: сколько ждали в браслете | 140–980 мс, медиана 370 мс, плюс передача |
-| Пульс по стандартной службе | 63 уведомления за минуту, работает |
-| `DOUBLE_TAP` | ни одного за три попытки |
+| Traffic footage | 60  60 s, all 43 type, 21, 1244 byte, CRC is true |
+| In-frame counts | 100 acceleration and 100 of the gyroscope (the first two frames are 100/0 and 99/99 while the gyroscope is turned on) |
+| Step of the bracelet time stamp | exactly 1  |
+| Staffing interval | median 1,001 s, p10 0,976, p90 1,020 |
+| Transfer of the (frame first fragment → last) | median 42 ms, p90 61 ms |
+| Delayed countdown to Mac, lower bound | min 42 ms, p10 168, **median 568**, p90 968, max 1134 ms |
+| Six Spotted Swings: How Long Did You Wait in the Bracelet | 140–980 ms, median 370 ms, plus transmission |
+| Pulse on standard service | 63 notifications per minute, working |
+| `DOUBLE_TAP` | not one at three attempts |
 
-Нижняя граница задержки посчитана в предположении, что самый быстрый кадр начал уходить сразу, как закрылась его секунда. Значит, на деле задержка не меньше этих чисел.
+The lower delay limit is calculated on the assumption that the fastest frame started to leave as soon as its second closed. So, in fact, the delay is no less than these numbers.
 
-Пик угловой скорости в замере — 266 °/с: взмахи были спокойными, до предела гироскопа ±2000 °/с далеко. Удары ладонью по столу на запястье дали меньше 0,6 g отклонения и порог их не поймал.
+Peak angular velocity in the measurement - 266 ° / s: the flaps were calm, to the limit of the gyroscope ± 2000 ° / s far. Palm strikes on a table on the wrist gave less 0,6 g deviation and the threshold did not catch them.
 
-## Можно ли получать движение чаще раза в секунду
+## Can I get a movement more often than once per second
 
-Проверено 2026-11-12 по самым полным открытым описаниям: таблица команд NOOP (`docs/PROTOCOL_COMMANDS.md` — все номера 1–159 для прошивки 5.0 версии 50.42.1.0), настройки и флаги (`docs/PROTOCOL_CONFIGURATION.md`), разбор официального приложения в [Asherlc/dofek](https://github.com/Asherlc/dofek) (`docs/whoop-ble-protocol.md`).
+ 2026-11-12 tested from the most complete open descriptions: NOOP (`docs/PROTOCOL_COMMANDS.md` - all 1–159 for 5.0 firmware version 50.42.1.0), settings and flags (`docs/PROTOCOL_CONFIGURATION.md`), parsing the official application in the [Asherlc/dofek](https://github.com/Asherlc/dofek) (`docs/whoop-ble-protocol.md`).
 
-**Штатного способа нет.**
+**There's no standard way.**
 
-- Из команд про движение у 5.0 есть только пять. 105 — движение в историю. 106 — живой поток, состояния только «вкл» и «выкл». 150 и 152 — включить гироскоп и прочитать, включён ли он. 153 и 154 — постоянное сохранение записей R20 и R21. Ни одна не задаёт размер кадра или частоту отправки.
-- Команды, которые у WHOOP 4 управляли потоками и типами пакетов (52–60, 63–65, в том числе `SET_DP_TYPE` и `SEND_R10_R11_REALTIME`), у 5.0 не поддерживаются. На 63 браслет отвечает ошибкой 3.
-- В 8 настройках устройства и 25 флагах нет ничего про размер или частоту кадров движения.
-- Кадр R21 рассчитан ровно на 100 отсчётов на ось. Все проекты видят на 5.0 кадры раз в секунду; dofek пишет то же: «100 отсчётов в кадре, кадры около 1 Гц».
-- Тип пакета 51 (`REALTIME_IMU_DATA_STREAM`) в таблицах есть, но с 5.0 его никто не поймал. Это поток WHOOP 4.
-- Поворот браслета (кватернион) в пакете `0x28` идёт около раза в секунду — тоже медленно.
+- Of the 5.0 movement commands, there are only five. 105 — history-making. 106 — the living stream, states only "on" and "off". 150  152: Turn on the gyroscope and read if it is on. 153  154 is the permanent preservation of R20 records and R21. No one sets the frame size or frequency of sending.
+- The commands that WHOOP 4 controls packet flows and types (52–60, 63–65, including `SET_DP_TYPE` and `SEND_R10_R11_REALTIME`), does not support 5.0.  63 bracelet responds to error 3.
+- In 8 device settings and 25 flags there is nothing about size or frame rate of motion.
+- The R21 frame is designed exactly for 100 references per axis. All projects are seen on 5.0 frames once per second; dofek he writes the same: "100 of frame counts, frames near 1 Hz".
+-  51 (`REALTIME_IMU_DATA_STREAM`) packet type is present in tables, but no one has caught it with 5.0. It's flow WHOOP 4.
+- The bracelet (quaternion) in the `0x28` packet rotates about once per second, also slowly.
 
-**Обходные пути и почему нет:**
+**Bypasses and why not:**
 
-| Путь | Что даст | Почему не берём |
+| Path | What will he give | Why don't we take it |
 |---|---|---|
-| Команда 106 с неизвестными состояниями 2, 3… | возможно, другой режим | подбор вслепую: ни одного наблюдения, риск задеть диагностический режим. По правилу проекта третий круг подбором не начинаем |
-| Своя прошивка браслета | любая частота | открытых прошивок нет, образы проверяются (`VERIFY_FIRMWARE_IMAGE`, команды сертификатов); браслет легко испортить |
-| Вскрыть браслет и снять сигнал с шины датчика | любая частота | браслет погибает, водозащиты нет — дешевле купить плату с тем же датчиком |
-| Два браслета на одной руке со сдвигом на полсекунды | медиана задержки около 0,3 с | всё равно в 3–6 раз медленнее нужного |
-| WHOOP 4.0 вместо 5.0 | поток `0x33`: около 10 кадров в секунду по 10 отсчётов, задержка порядка 0,1 с | по коду OpenStrap, нами не проверено; для ударов на грани, для парирования мало |
+|  106 team with unknown states 2, 3… | maybe another regime | blind selection: no observation, risk of affecting the diagnostic regimen. The third round of the project does not start with the selection |
+| My own bracelet firmware | frequency | no open firmware, images are checked (`VERIFY_FIRMWARE_IMAGE`, certificate commands); bracelet easily spoil |
+| Open the bracelet and remove the signal from the sensor bus | frequency | bracelet dies, there is no water protection - it is cheaper to buy a board with the same sensor |
+| Two bracelets on one hand with a shift of half a second | median delay of about 0,3 s |  3–6 times slower than required |
+| WHOOP 4.0 instead 5.0 |  `0x33` flow: about 10 frames per second on 10 counts, delay of order 0,1 s |  OpenStrap code, not verified by us; for the slack, for the slacking of the little |
 
-**Одна дешёвая проверка ещё осталась.** Можно только прочитать у нашего браслета список настроек и флагов (команды 115/116 и 117/118). Это 15 минут, ничего не меняет на браслете. Если прошивка новее описанной и в списке появится настройка кадров движения, будет за что зацепиться. Вероятность низкая.
+**There's still one cheap check left.** You can only read our bracelet list of settings and flags (teams 115/116 and 117/118). It's 15 minutes, doesn't change anything on the bracelet. If the firmware is newer than described and the setting of the motion frames appears in the list, there will be something to cling to. Probability low.
 
-## Замер Joy-Con 2026-11-14
+## Measurement Joy-Con 2026-11-14
 
-Пара оригинальных Joy-Con (L, R) с Авито подключена к Mac по Bluetooth. Зонд на SDL 3.4.18 (`SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS=0`, каждый Joy-Con — отдельный контроллер) включает акселерометр и гироскоп и пишет каждый отсчёт со временем прихода. Сценарий — 45 с: Joy-Con на столе, в руках неподвижно, три взмаха правым, три левым, стук друг о друга. Подсказки голосом, старт — по кнопке. Зонд и записи — вне git, в `~/.local/share/gothic-ai/joycon-probe`.
+The original Joy-Con (L, R) with Avito is connected to Mac over Bluetooth. The probe on SDL 3.4.18 (`SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS=0`, each Joy-Con is a separate controller) includes an accelerometer and a gyroscope and writes each countdown with the arrival time. Scenario - 45 s: Joy-Con on the table, in hands motionless, three strokes right, three left, knocking each other. Voice prompts, start with the button. Probe and records - outside git, in `~/.local/share/gothic-ai/joycon-probe`.
 
-| Что | Левый | Правый |
+| What | Left | Right |
 |---|---|---|
-| Отсчётов в секунду (SDL обещает 200) | 185–187 | 184–187 |
-| Отсчётов в пакете | 3 | 3 |
-| Между пакетами: медиана / p90 / p99 / макс, мс | 15,1 / 16,7 / 45 / 91 | 15,2 / 16,9 / 45 / 91 |
-| Ожидание в очереди SDL до чтения, медиана | 0,03 мс | 0,03 мс |
-| Сила тяжести в покое (ждём 9,81 м/с²) | 9,90 и 10,53 в разных положениях | 9,82–9,84 |
-| Сдвиг гироскопа в покое, °/с | до 5,5 по оси | до 0,5 |
-| Шум гироскопа в покое | 0,11 °/с | 0,05 °/с |
-| Пик взмаха, гироскоп / ускорение | 787 °/с / 3,5 g | 857 °/с / 3,7 g |
+| Counting per second (SDL promises 200) | 185–187 | 184–187 |
+| The counts in the package | 3 | 3 |
+| Between packets: median / p90 / p99 / Max, MS | 15,1 / 16,7 / 45 / 91 | 15,2 / 16,9 / 45 / 91 |
+| Waiting in SDL queue before reading, median | 0,03 ms | 0,03 ms |
+| Gravity at rest (wait 9,81 m/s²) | 9,90 and 10,53 in different positions | 9,82–9,84 |
+| Shift of the gyroscope at rest, °/s | up to 5,5 axis | up to 0,5 |
+| The noise of the gyroscope at rest | 0,11 °/with | 0,05 °/with |
+| Splash peak, gyroscope/acceleration | 787 °/with / 3,5 g | 857 °/with / 3,7 g |
 
-Что из этого следует:
+What does this mean:
 
-- **Поток годится для меча.** Новые отсчёты приходят каждые 15 мс. Отсчёт ждёт в пакете не больше 10 мс: пакет собирает три отсчёта по 5 мс. Примерно дважды в секунду у каждого Joy-Con пакет приходит через 31–45 мс, то есть 1–2 пакета теряются. Раз за запись пауза доходила до 91 мс. Распознавание жестов должно это переживать. Полную задержку от движения руки до Mac этот зонд не мерит, её примем на шаге 2 по видео.
-- **Две руки приходят вместе.** При стуке Joy-Con друг о друга всплески пришли в одном пакете (0 мс) или в соседнем (+16 мс).
-- **Диапазона хватает.** Взмахи дали до 857 °/с и 3,7 g при пределах датчика ±2000 °/с и ±8 g.
-- **Калибровка в порядке.** Сила тяжести у правого — 9,82–9,84 м/с². Значит, SDL прочитал заводскую калибровку, и Joy-Con оригинальные. У левого ось Y смещена на 0,35 м/с² и растянута на 3,5%: −9,80 в одном положении и +10,50 в обратном. Жестам это не мешает. Для точного наклона клинка (шаг 3) мост калибрует оси по 6 положениям.
-- **Сдвиг гироскопа надо вычитать.** У левого он до 5,5 °/с: без поправки клинок за минуту уплывёт на сотни градусов. Мост оценивает сдвиг, когда Joy-Con лежит неподвижно.
-- **Время датчика от SDL брать нельзя.** Для Joy-Con SDL вычисляет его сам, и за 45 с оно расходится с часами Mac на сотни миллисекунд. Мост ставит время прихода пакета, а время датчика использует только для шага между тремя отсчётами внутри пакета.
-- **Права macOS не мешают.** Joy-Con — Bluetooth HID, а не BLE, поэтому SDL читает их из любого процесса, в том числе из процесса Claude, без Терминала. С WHOOP так не получалось.
+- **The stream is good for the sword.** New countdowns come every 15 ms. The countdown is waiting in the packet no more than 10 ms: the packet collects three countdowns on 5 ms. About twice per second, each Joy-Con packet comes through 31–45 ms, meaning the 1–2 packet is lost. Once the recording pause reached 91 ms. Sign recognition should be affected. The complete delay from the movement of the hand to Mac this probe does not measure, it will take the step 2 video.
+- **Two hands come together.** When Joy-Con knocks against each other, bursts came in the same packet (0 ms) or in the neighboring one (+16 ms).
+- **Range's enough.** The flaps were given to 857 °/s and 3,7 g at the sensor range ±2000 °/s and ±8 g.
+- **Calibration is fine.** Gravity on the right - 9,82–9,84 m / s². So SDL read the factory calibration, and Joy-Con read the original. Left axis Y shifted 0,35 m/s² and stretched 3,5%: −9,80 in the same position +10,50 reverse. It doesn't bother gestures. For precise blade tilt (3 step), the bridge calibrates the axles to 6 positions.
+- **The shift of the gyroscope must be subtracted.** On the left, it is up to 5,5 ° / s: without correction, the blades will float hundreds of degrees per minute. The bridge assesses the shift when Joy-Con lies still.
+- **The sensor time from SDL cannot be taken.**  Joy-Con SDL computes it itself, and for 45 it diverges from the Mac clock by hundreds of milliseconds. The bridge sets the time of arrival of the packet, and the sensor time is used only for the step between the three counts inside the packet.
+- ** macOS rights do not interfere.** Joy-Con — Bluetooth HID, not BLEtherefore SDL read them from any process, including the process Claude, without the Terminal.  WHOOP didn't work that way.
 
-## С чего начать
+## Where to start
 
-**Шаг 0 — замер своего браслета, один вечер. Сделан 2026-11-12, итог — в разделе «Замер».** Запасной WHOOP 5.0 отвязать от приложения и подключить к Mac. Маленький скрипт (Python и `bleak`, кадры — по NOOP и OpenStrap/protocol) шлёт `CLIENT_HELLO`, затем `START_RAW_DATA` (81) и `TOGGLE_IMU_MODE` (106, `[1, 1]`). Он пишет каждый кадр 43/51: время прихода, длину, число отсчётов и данные. Заодно — время прихода события `DOUBLE_TAP`. Проверка — три удара ладонью по столу, три взмаха и три двойных касания.
+** 0 step – measure your bracelet, one evening. Made 2026-11-12, the result is in the section "Measurement".**  WHOOP 5.0 spare to untie from the application and connect to Mac. Small script (Python and `bleak`, frames - on NOOP and OpenStrap/protocol) sends `CLIENT_HELLO`, then `START_RAW_DATA` (81) and `TOGGLE_IMU_MODE` (106, `[1, 1]`). He writes every frame of 43/51: arrival time, length, counting and data. At the same time, the time of the event `DOUBLE_TAP`. Testing - three palm strokes on the table, three strokes and three double touches.
 
-- **Принять WHOOP для меча**, если кадры короче секунды и от удара по столу до прихода его отсчётов проходит не больше 100 мс.
-- **Отказаться**, если кадры секундные, как у NOOP. Тогда WHOOP остаётся для пульса, вибрации и, может быть, двойного касания, а меч переходит на другой датчик.
+- **Take WHOOP for the sword**, if the frames are shorter than a second and from the impact on the table to the arrival of its counts, no more than 100 ms.
+- **Refuse to**, if the frames are second, like NOOP.  WHOOP then stays for pulse, vibration and maybe double touch, and the sword moves to another sensor.
 
-Скрипт и записи — вне git: в них серийный номер браслета.
+Script and records - outside git: they have the serial number of the bracelet.
 
-**Шаг 1 — канал «движение руки» в игру**, от датчика не зависит. Отдельный процесс читает датчик и шлёт в движок по локальному UDP кадры с частотой датчика: время датчика, угловая скорость, ускорение, оценка поворота (кватернион), номер руки. В движке их принимает новый источник ввода по образцу `TouchInput`: неблокирующий сокет, который кадр игры выбирает до дна, без своего потока. Пока датчика нет, в порт подаются записи или Joy-Con. Первый источник — мост на SDL 3.4 к Joy-Con: время кадра — время прихода пакета, сдвиг гироскопа вычитается в покое (раздел «Замер Joy-Con»). Флаг выключения — по правилам проекта, включено по умолчанию только после приёмки. Часть движка сделана 2026-11-14: формат кадра v1 и приёмник на `127.0.0.1:47821`, включён по умолчанию ([hand-motion.md](../../../docs/hand-motion.md)).
+** 1 step – channel "hand movement" into the game**, it doesn't depend on the sensor. A separate process reads the sensor and sends to the engine on local UDP frames with the sensor frequency: sensor time, angular speed, acceleration, rotation estimate (quaternion), hand number. In the engine, they are taken by a new input source modeled on `TouchInput`: a non-blocking socket, which the game frame selects to the bottom, without its flow. While the sensor is not available, the port receives recordings or Joy-Con. The first source is the bridge on SDL 3.4 to Joy-Con: frame time - time of arrival of the packet, the shift of the gyroscope is subtracted at rest (section "Measurement Joy-Con"). Shutdown flag – according to the rules of the project, turned on by default only after acceptance. Part of the engine is made by 2026-11-14: the v1 frame format and the receiver on `127.0.0.1:47821`, enabled by default ([hand-motion.md](../../../docs/hand-motion.md)).
 
-**Шаг 2 — жесты в удары.** Взмах влево и вправо запускает `T_%sATTACKL/R`, взмах сверху или укол — удар вперёд `S_%sATTACK`, клинок поперёк перед собой — блок. Всё идёт через тот же `PlayerControl`, что и клавиши, поэтому окна связок, выносливость, парирование и физика клинка не меняются. Окно парирования считается от начала жеста по времени датчика (раздел про движок). Приёмка — ролик: камера на руку и экран игры рядом. Числа: кадры от начала взмаха до начала удара (цель ≤ 100 мс) и доля верно узнанных направлений на 50 взмахах.
+**Step 2 - gestures in kicks.** A swing left and right triggers `T_%sATTACKL/R`, a swing from above or a prick - a strike forward `S_%sATTACK`, the blade across in front of it - the block. Everything goes through the same `PlayerControl` as the keys, so the bundle windows, endurance, parrying and blade physics don’t change. The paring window is considered from the beginning of the gesture by the time of the sensor (section about the engine). Reception – video: camera on hand and the game screen next. Numbers: frames from the start of the stroke to the start of the impact (target ≤ 100 ms) and the proportion of correctly recognized directions on 50 strokes.
 
-**Шаг 3 — клинок слушается руку вне удара.** Новый проход в `Pose::mkSkeleton`: в стойке поворот запястья доворачивает кисть и клинок через `twoBone`. Так игрок видит, что меч живой, а физическая капсула клинка поворачивается вместе с костью. Это визуальная работа — её делает Claude.
+** 3 step: The blade listens to the hand without impact.** New pass in `Pose::mkSkeleton`: in the rack, the wrist twists the wrist and blade through `twoBone`. The player sees the sword alive and the physical capsule of the blade rotates with the bone. It's visual work -- it does it Claude.
 
-**Шаг 4 — вторая рука.** В Готике нет оружия во второй руке. Поэтому вторая рука получает свою роль: парирование, толчок, заклинание или общий хват двуручника по двум браслетам.
+**Step 4 - Second hand.** There are no weapons in the second hand in Gothic. So the second hand gets its role: parrying, pushing, spelling or a two-hander's overall grip on two bracelets.
 
-## Открытые вопросы
+## Open questions
 
-- Почему не пришло ни одного события `DOUBLE_TAP`: двойное касание, возможно, включается в приложении WHOOP или есть только у MG.
-- Версию прошивки браслета зонд не читал (служба Device Information, `2A26`).
-- Не сломает ли отвязка от телефона учёт сна и восстановления в приложении WHOOP на время игры. Если второй браслет запасной, вопрос снимается.
-- Сколько весит распознавание на Mac: копейки, но проверить по профайлеру кадра на шаге 2.
+- Why didn't any events come up `DOUBLE_TAP`: double touch may be included in the annex WHOOP or only eat MG.
+- The bracelet firmware version was not read by the probe (service Device Information, `2A26`).
+- Will the phone undock the sleep and recovery account in the WHOOP app for game time. If the second bracelet is spare, the question is removed.
+- How much does recognition weigh on Mac: pennies, but check the profiler of the frame on the step 2.
 
-## Источники
+## Sources
 
-- Набор датчиков 5.0 — [разбор TechInsights](https://electronics360.globalspec.com/article/23159/techinsights-teardown-whoop-5-0) и NOOP `docs/PROTOCOL_WHOOP5.md`.
-- Пачки WHOOP 4, около 1 пакета в секунду по 100 отсчётов, — NOOP `docs/PROTOCOL_SENSORS.md`.
-- Живой IMU 5.0, порядок команд 81 → 106, кадр в секунду и расход батареи — [NOOP PR #1709](https://github.com/ryanbr/noop/pull/1709) и `Whoop5RawImu.swift`; одна 106 без 81 — whoop-vault `README.md`, раздел «Known limitations».
-- Сопряжение 5.0, одна связка — NOOP `CHANGELOG.md`, версии 1.12 и 1.25.
-- Частоты Movesense — [драйвер movesense-driver](https://www.pkgstats.com/pkg:movesense-driver). Число отсчётов в пакете взято из ответа команды Movesense на Stack Overflow, первоисточник не перепроверен.
+- The 5.0 — [analysis TechInsights](https://electronics360.globalspec.com/article/23159/techinsights-teardown-whoop-5-0) and NOOP `docs/PROTOCOL_WHOOP5.md`.
+-  WHOOP 4 packs, about 1 packet per second on 100 counts, — NOOP `docs/PROTOCOL_SENSORS.md`.
+- Alive IMU 5.0command order 81 → 106And the frame per second and the battery consumption [NOOP PR #1709](https://github.com/ryanbr/noop/pull/1709) and `Whoop5RawImu.swift`; one 106 without 81 — whoop-vault `README.md` "Known limitations".
+-  5.0 pairing, one bundle - NOOP `CHANGELOG.md`, versions of 1.12 and 1.25.
+- Frequency Movesense — [driver movesense-driver](https://www.pkgstats.com/pkg:movesense-driver). The number of counts in the packet is taken from the Movesense team's response to Stack Overflow, the original source is not reverted.

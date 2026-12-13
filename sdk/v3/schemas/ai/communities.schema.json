@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ai/communities.schema.json",
+  "title": "GothicAI WorldPack: ai/communities.json",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "world": {
+      "type": "string"
+    },
+    "locations": {
+      "type": "object"
+    },
+    "report_delays": {
+      "type": "object"
+    },
+    "fines": {
+      "type": "object"
+    },
+    "communities": {
+      "type": "object"
+    }
+  }
+}

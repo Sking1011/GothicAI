@@ -1,103 +1,103 @@
-# Этап 9: шаг до решения и масштабирование сбора
+#  9 Stage: Step to Solution and Scaling Collection
 
-15 октября 2026 года, Ryzen 9 3950X (16 ядер / 32 потока, 30 ГБ). RL-коллектор больше не
-опрашивает runner каждый тик: runner сам идёт до тика, где NPC может решать, и одним ответом
-отдаёт все наблюдения и события. **Эпизоды не изменились** — совпадение с realtime то же, что
-у пошагового режима. **Сбор быстрее на 24–54%**, потолок хоста поднялся с ~90 до ~120 решений/с.
-Ограничивает теперь сам тик мира при параллельной нагрузке.
+15 october 2026 of the year Ryzen 9 3950X (16 core/ 32 stream 30 GB). RL-collector is no longer
+ runner polls each tick: runner itself goes to the tick, where NPC can solve, and with one answer
+gives all the observations and events. **Episodes haven't changed** — the coincidence with realtime is the same as
+step-by-step. **Faster pick on 24–54%**, host ceiling rises from ~90 to ~120 solutions/s.
+Now limits the very tick of the world at parallel load.
 
-## Как устроено
+## Design
 
-- **Runner**, команда `arena_advance`
-  ([`bodyrunner.cpp`](../../../OpenGothic/game/bodyrunner.cpp)). Тикает по одному. После каждого
-  тика прокачивает сторожей управления, как сделал бы опрос `body_events`. Затем смотрит на
-  строки наблюдений, поставленные в очередь после прошлой проверки. Для каждого наблюдаемого NPC
-  берётся последняя строка его аренды; если она проходит то же условие, что клиент проверяет
-  перед решением, runner останавливается. Условие: периодическая строка, `can_decide`,
-  `action_mask_valid` и, для противника в задаче блока, разрешённое действие 6 или 2.
-  Остановка также по концу эпизода, лимиту тиков и заполнению очереди на 3/4. Для условия
-  `BodyObservations` хранит рядом с очередью краткую сводку каждой строки.
-- **Коллектор** ([`body_rl_collect.py`](../../../scripts/body_rl_collect.py)): после решения —
-  один `arena_advance` (до 30 тиков), а не `arena_step` + `body_observations` каждый тик.
-  Каждая периодическая строка, как и раньше, обновляет память политики, теперь со временем
-  своего тика. Если runtime отклонил решение на подходящей строке, коллектор возвращается к
-  пошаговому опросу. `--per-tick` оставляет старый режим. На дуэль — 32 вызова `arena_advance`
-  вместо ~420 пар `arena_step` + `body_observations`.
+- **Runner**, team `arena_advance`
+  ([`bodyrunner.cpp`](../../../OpenGothic/game/bodyrunner.cpp)). Ticks one at a time. After each
+  the typology pumps the watchmen of the management, as a survey would do `body_events`. Then he looks at it
+  observations queued after a previous inspection. For every observed NPC
+  the last line of his lease is taken; if it passes the same condition as the customer checks
+  before the decision, runner stops. Condition: periodic line, `can_decide`,
+  `action_mask_valid` and, for the opponent in the block task, the permitted action of 6 or 2.
+  Stop also at the end of the episode, limit tics and fill the queue 3/4. For the condition
+  `BodyObservations` keeps a brief summary of each line next to the queue.
+- **The collector** ([`body_rl_collect.py`](../../../scripts/body_rl_collect.py)): after-decision —
+  one `arena_advance` (up to 30 ticks) rather than `arena_step` + `body_observations` each tick.
+  Each periodic line, as before, renews the memory of politics, now with time
+  tic. If runtime rejected the decision on the appropriate line, the collector returns to the
+  step-by-step. `--per-tick` leaving the old regime. The duel - 32 challenge `arena_advance`
+   ~420 pair `arena_step` + `body_observations`.
 
-## Эпизоды те же
+## Same episodes
 
-Проверка — [`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py),
-как в [отчёте об эквивалентности](../2026-10-15-schedule-equivalence/README.md). Новый runner
+Verification — [`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py),
+like [equivalence report](../2026-10-15-schedule-equivalence/README.md). New runner
 `1a442434…`.
 
-| Сравнение | Совпали полностью |
+| Comparison | Coincided completely |
 |---|---:|
-| Шаг до решения, BC, против realtime-эталона (64 дуэли) | **64/64** |
-| Шаг до решения, раунд 2, против realtime-эталона | **63/64**¹ |
-| Пошаговый режим на новом runner, BC, против realtime | 64/64 |
-| Шаг до решения против пошагового: дистанция, атака, блок, T=1 (96) | **96/96** |
-| Сэмплированные дуэли T=1, 8/16/24 воркера: сумма тиков | та же до тика² |
+| Step to Decision, BC, vs. realtime (64 duel) | **64/64** |
+| Step to Decision, round 2, vs. realtime benchmark | **63/64**¹ |
+| Step-by-step mode on the new runner, BC, vs realtime | 64/64 |
+| Step to the decision versus step-by-step: distance, attack, block, T=1 (96) | **96/96** |
+| Sampled duels T=1, 8/16/24 workmanship | tick-tick² |
 
-¹ То же единственное расхождение, что и раньше: дуэль 90061, где команда в realtime опоздала на тик.
-² 88 028, 92 790 и 114 054 тиков в обоих режимах.
+¹ Same single discrepancy as before: 90061 duel where team in realtime late for tick.
+² 88 028, 92 790  114 054 tics in both modes.
 
-Realtime-эталон снят старым runner, и пошаговый режим на новом совпал с ним: правка в движке
-игру не меняет.
+Realtime-the standard is removed by the old runner, and the step-by-step mode on the new one coincided with it: editing in the engine
+game-changer.
 
-## Масштабирование
+## Scaling
 
-[`scripts/body_collect_scale_probe.py`](../../../scripts/body_collect_scale_probe.py): дуэли с
-сэмплированием (T=1, BC), 192 эпизода (12 для одного воркера, 240 для 24). Раз в секунду
-снимаются загрузка хоста, свободная память и CPU дерева процессов коллектора.
+[`scripts/body_collect_scale_probe.py`](../../../scripts/body_collect_scale_probe.py): duel
+sampling (T=1, BC), 192 episode (12 for one workman, 240 for one workman 24). Once a second
+removed Host Load, Free Memory and CPU Tree of Collector Processes.
 
-| Воркеры | Решений/с (было) | Эпизодов/мин (было) | Загрузка хоста | Время тика, мс (было) | Свободная память |
+| Workshops | Decisions/s (was) | Episodes/min (was) | Host loading | Tick time, ms (was) | Free memory |
 |---:|---:|---:|---:|---:|---:|
-| 1 | **13,7** (8,9) | 31,6 (20,7) | — | 3,06 (5,17) | 22,5 ГБ |
-| 8 | **78,9** (63,5) | 169 (136) | 26% | 4,49 (5,86) | 16,7 ГБ |
-| 16 | **116,2** (91,6) | 236 (186) | 50% | 5,80 (7,64) | 10,8 ГБ |
-| 24 | **120,5** (87,4) | 247 (179) | 74% | 7,61 (10,58) | 4,9 ГБ |
+| 1 | **13,7** (8,9) | 31,6 (20,7) | — | 3,06 (5,17) | 22,5 GB |
+| 8 | **78,9** (63,5) | 169 (136) | 26% | 4,49 (5,86) | 16,7 GB |
+| 16 | **116,2** (91,6) | 236 (186) | 50% | 5,80 (7,64) | 10,8 GB |
+| 24 | **120,5** (87,4) | 247 (179) | 74% | 7,61 (10,58) | 4,9 GB |
 
-Время тика — настенное время rollout на тик одного воркера. Загрузка хоста включает фон
-рабочего стола (Firefox, ChatGPT, GNOME) — до нескольких потоков.
+Tick time is rollout wall time per tick of one workman. Host loading includes background
+desktop (Firefox, ChatGPT, GNOME) – up to several threads.
 
-CPU на тик, мс (runner / Python):
+CPU on tick, ms (runner / Python):
 
-| Воркеры | Пошагово | Шаг до решения |
+| Workshops | Step by step | Step to decision |
 |---:|---:|---:|
 | 8 | 4,44 / 1,72 | 3,59 / 1,15 |
 | 16 | 6,52 / 2,24 | 5,34 / 1,53 |
 | 24 | 11,16 / 2,97 | 8,14 / 1,91 |
 
-С моделью 1 млн решений — около 2,3 ч на 16–24 воркерах (было около 3 ч).
+With the 1 million solutions - about 2,3 h on 16–24 workers (there was about 3 h).
 
-## Что ограничивает теперь
+## What is limiting now
 
-- **Тик мира при параллельной работе.** Один runner тратит 2–2,6 мс CPU на тик, при 16
-  воркерах — 5,3, при 24 — 8,1. Каждый runner симулирует весь Хоринис с сотнями NPC и держит в
-  памяти свой мир. По-видимому, после 16 воркеров процессы делят физические ядра через SMT, а
-  кэш L3 и память делят все; отдельно это не проверялось. 24 воркера дают лишь +4% к 16.
-- **Память.** Около 0,7 ГБ на воркер: мир runner и Python с torch. 24 воркера оставляют 5 ГБ.
-- Обмен сообщениями больше не главный расход: Python — 1,5 мс на тик при 16 воркерах.
+- **The Tick of the World in Parallel Work.** One runner spends 2–2,6 ms CPU per tick, while 16
+  warkers 5,3at 24 — 8,1. Every one of us runner simulates the whole of Khorinis with hundreds of NPC and holds
+  memorial. After 16, processes seem to divide physical cores through SMT, and
+   L3 cache and memory share everything; it wasn't independently tested. 24 the voirker only gives +4% to 16.
+- **Memory.** About 0,7 GB per worker: the world of runner and Python with torch. 24 workaround leaves 5 GB.
+- Messaging is no longer a major expense: Python — 1,5 ms per tick at 16 workers.
 
-Дальше по ожидаемой отдаче:
+Further on expected impact:
 
-1. **Несколько дуэлей в одном мире.** Один тик мира и одна копия памяти на несколько арен.
-   Нужно доказать изоляцию: дуэль рядом с соседями идёт так же, как одна.
-2. **Урезать мир вокруг арены**: заморозить ИИ и физику дальних NPC. Нужна новая проверка
-   родной механики арены.
-3. **Один процесс инференса на все среды**: меньше памяти на воркер, пакетная GRU.
+1. **Several duels in the same world.** One world tick and one copy of memory for several arenas.
+   Isolation must be proved: a duel next to a neighbor is just like one.
+2. **Cut the world around the arena**: freeze AI and Long-Distance Physics NPC. We need a new check
+   ancestral.
+3. **One process of inferencing on all environments**: less memory on the workman, packet GRU.
 
-## Ограничения
+## Limitations
 
-- Lockstep-драйвер gate (screening) и realtime-драйвер `arena_advance` не используют: realtime
-  его не допускает, screening идёт по замороженным правилам gate.
-- Полная native parity эталона `melee-reference-stage1-v4` на новом runner не перезапускалась.
-  Неизменность игры показана совпадением эпизодов со старым runner.
-- На Ryzen перенесён пользовательский toolchain Vulkan с dev-ubuntu
-  (`~/gothic-ai/body-baseline/toolchain`, 48 МБ): конфигурация сборки требует
-  `glslangValidator`, без него `body-api-remote.sh build` молча падал. Системные пакеты не
-  менялись.
+- Lockstep-driver gate (screening) and realtime-driver `arena_advance` don't: realtime
+  he's not allowed to screening it's a frozen rule gate.
+-  native parity `melee-reference-stage1-v4` standard on new runner not restarted.
+  The immutability of the game is shown by the coincidence of episodes with the old runner.
+-  Ryzen is now a custom toolchain Vulkan with dev-ubuntu
+  (`~/gothic-ai/body-baseline/toolchain`, 48 MB:)the configuration of the assembly requires
+  `glslangValidator`, without it, `body-api-remote.sh build` fell silently. System packages are not
+  changed.
 
-Данные на Ryzen: `~/gothic-ai/body/rl/scale/{w,a}*` (пошагово / шаг до решения),
-`~/gothic-ai/body/rl/eq-adv-{bc,r2}`, `eq-tick-bc`, `eq-tasks-{tick,adv}` (журналы и
+Data on Ryzen: `~/gothic-ai/body/rl/scale/{w,a}*` (step by step/step to solution),
+`~/gothic-ai/body/rl/eq-adv-{bc,r2}`, `eq-tick-bc`, `eq-tasks-{tick,adv}` (journalism
 `equivalence.json`).

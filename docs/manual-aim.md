@@ -1,797 +1,801 @@
-# Ручное прицеливание из лука и арбалета
+# Manual aiming with bows and crossbows
 
-Статус: ручной прицел — единственный режим лука и арбалета героя; лучники NPC включены по умолчанию; лук, арбалет, зоны попадания и шаг с прицелом работают. [План и журнал](#план-и-журнал).
+Status: Handsight - the only mode of bow and crossbow hero;  NPC archers are enabled by default; bow, crossbow, hit zones and step with a sight work. [Plan and log](#plan-and-log).
 
-## Как работает сейчас
+## How it works now
 
-- Ручной прицел — единственный режим лука и арбалета героя с 2026-11-08. Герой целится из-за плеча: ЛКМ натягивает лук, отпускание стреляет; ПКМ и прыжок опускают оружие, Shift задерживает дыхание. У арбалета натяжения нет.
-- Навык уменьшает качку и разброс. Сила задаёт скорость, предел натяжения и удержание лука, а у арбалета — взвод. Ловкость у лука отвечает за темп перезарядки, успокоение и урон; в натяжении не участвует.
-- Стрела летит по линии в руке и падает под действием тяжести. У лука скорость стрелы пропорциональна натяжению `f`. Попадание решают зоны тела без броска кубика; натяжение меняет урон до брони, зона — после неё.
-- С поднятым оружием можно присесть, выглянуть вбок и медленно шагать вперёд или назад. Колесо наклоняет лук для быстрого, менее точного выстрела; у края герой наклоняется и подходит ближе.
-- Лучники NPC в Gothic 2 по умолчанию используют ту же механику: целятся в грудь с поправкой на падение и движение цели, превращают прежний шанс попадания в разброс. Тянут до ровного предела; рывок используют только тогда, когда ровного натяжения не хватает для минимального выстрела `f = 0,3`, а рывка хватает.
+- Handsight - the only mode of bow and crossbow hero with 2026-11-08. The hero aims from behind the shoulder: the paint pulls the bow, the release shoots; PKM and jump lower weapons, Shift holds its breath. The crossbow has no tension.
+- Skill reduces swing and spread. The force sets the speed, the tension limit and the retention of the bow, and the crossbow has a platoon. Sleight of bow is responsible for recharging rate, soothing and damage; tension-free.
+- The arrow flies along a line in the hand and falls under the influence of gravity. The speed of the arrow is proportional to the tension `f`. Getting hit solve body zones without rolling a cube; tension changes damage to armor, zone - after it.
+- With your weapon up, you can sit down, look sideways and slowly walk forward or backward. Recharging (`T_BOWRELOAD`, `T_CBOWRELOAD`) keeps the pelvic swing locally in the pose and does not shift the physical root of the standing (shooter including on the slope); the (`AimWalk`) step continues to work on top of it. Wheel tips bow for quick, less accurate shot; the hero leans in and comes closer.
+-  NPC archers in Gothic 2 by default use the same mechanics: aim at the chest with correction for falling and moving the target, turn the previous chance of getting into a scatter. Pulled to a flat limit; the snatch is used only when the level tension is not enough for the minimum shot `f = 0,3`, and the jerk is enough.
 
-Выпуск виден как у лучника. Тянущая кисть срывается с тетивы на 3 см за 60 мс, отходя от щеки на `1,5 + 1·k` см, и к 0,3 с уходит назад вдоль шеи к уху ещё на `3 + 6·k` см. В голову глубже, чем стояла поза, и глубже 1,5 см она не заходит. К лицу не возвращается: перезарядка ведёт её к колчану оттуда. Смещение проводки только для вида: прицел берёт стрелу там, где кисть была бы без него (`BowDraw::seenOnly`). Лучная кисть за 30 мс отбрасывается к лучнику на `0,5 + 1·k` см и возвращается на линию. Лук в кулаке поворачивается верхним плечом к цели на `2 + 6·k`° вокруг хвата, к 0,23 с снова вертикален, и дрожит 16 Гц с амплитудой `1,5·k`°, затухание `τ = 0,1 с·clamp(1/√r, 0,7, 1,3)`. Тетива отпускания `S_LOOSE` играет с силой `0,4 + 0,6·k`. Сила `k = clamp(f²·D/70, 0,15, 1)` берётся в момент выпуска (`Archery::releaseKick`): лёгкий лук на половине — 0,15, тяжёлый на полном — 1. NPC получают её тем же путём. Линию, момент выпуска, урон, скорость стрелы и темп она не трогает. Выключить: `OPENGOTHIC_BOWRELEASE=0` (на стенде `bowrelease off`) — кисть на 4 см назад и обратно к лицу, тетива с полной силой. Замысел и источники — [исследование](../reports/archery/2026-11-03-release-follow-through/README.md).
+The graduation is seen as an archer's. The pulling brush breaks off the string at 3 cm for 60 ms, moving away from the cheek at `1,5 + 1·k` cm, and to 0,3 with goes back along the neck to the ear still at `3 + 6·k` cm. In the head deeper than the posture, and deeper 1,5 cm it does not go. No one will return to his face, but he will be able to re-load it. Displacement of wiring for the view only: the sight takes the arrow where the brush would be without it (`BowDraw::seenOnly`). The ray brush for 30 ms is thrown to the archer at `0,5 + 1·k` cm and returned to the line. The bow in the fist turns its upper shoulder to the target at `2 + 6·k`° around the grip, to 0,23 with the grip again vertical, and trembles 16 Hz with the `1,5·k`° amplitude, attenuation `τ = 0,1 с·clamp(1/√r, 0,7, 1,3)`.  `S_LOOSE` 's let-down string plays with power `0,4 + 0,6·k`.  `k = clamp(f²·D/70, 0,15, 1)` power is taken at release (`Archery::releaseKick`): light bow on the half is 0,15, heavy on the full — 1. NPC they get it the same way. Line, moment of release, damage, speed of the boom and pace it does not touch. Turn off: `OPENGOTHIC_BOWRELEASE=0` (on test bench `bowrelease off`) - brush on 4 cm back and back to face, bowstring with full force. Design and sources — [research](../reports/archery/2026-11-03-release-follow-through/README.md).
 
-Для лука тугость `D = max(10 + 0,5·(урон − 30), требование силы предмета, 10)`, `r = сила / D`. Ровный предел `f_s = min(1, r)`, предел рывка `f_b = min(1, 1,4·r)`. Герой тянет до `f_b`; выше `f_s` нарастает дрожь рывка. Её видно: обе руки с луком смещаются поперёк стрелы до ~2 см (полосы 3–5 и 8–11 Гц, как дрожат руки лучника на полном натяжении), тянущая рука ползёт вперёд вдоль стрелы до 2,5 см и возвращается. Это смещение не меняет линию стрелы: ошибку прицела по-прежнему даёт дрожь в направлении. То же — при удержании дольше предела и пока руки не отдохнули. Каждый тик натяжение идёт по Хиллу: `df/dt = v₀·max((1 − φ)/(1 + 4φ), 0,05)`, `φ = f/(1,4·r)`, с остановкой на выбранном пределе. `v₀` нормирован на полное натяжение за `T1 = 1,25 с` при `r = 1`; наклон лука ускоряет его, как прежде. `Held` означает достижение выбранного предела, в том числе неполного. При отпускании `f ≥ 0,3` даёт выстрел, меньше — тетива отпускается.
+Toughness for onions `D = max(10 + 0,5·(урон − 30), требование силы предмета, 10)`, `r = сила / D`. Smooth limit `f_s = min(1, r)`, break limit `f_b = min(1, 1,4·r)`. Hero pulls to `f_b`; above `f_s`, the jitter builds. It is visible: both hands with a bow are shifted across the arrow to ~2 cm (bands 3–5 and 8–11 Hz, as the archer's hands tremble at full tension), the pulling hand crawls forward along the arrow to 2,5 cm and returns. This shift does not change the arrow line: sighting error still gives trembling in the direction. And then the hands are left behind and the hands are not rested. Each tension tick goes down Hill: `df/dt = v₀·max((1 − φ)/(1 + 4φ), 0,05)`, `φ = f/(1,4·r)`, with a stop at the selected limit. `v₀` normalized to full tension for `T1 = 1,25 с`  `r = 1`; the bow inclination accelerates it as before. `Held` this means that the selected limit, including the incomplete. When `f ≥ 0,3` releases, it gives a shot, less – the bowstring is released.
 
-Удержание на текущем натяжении: `min(8 с, 3 с·R(φ)/R(1/1,4))`. При `φ ≥ 0,4` кривая Рохмерта `R(φ) = −1,5 + 2,1/φ − 0,6/φ² + 0,1/φ³`; ниже — `R(φ) = 1,5625·exp(6,8·(0,4 − φ))`. Ветви совпадают при `φ = 0,4`. После предела удержания растёт дрожь, ещё через 4 с герой опускает лук и устаёт. Арбалет использует прежние параметры.
+Retention on current tension: `min(8 с, 3 с·R(φ)/R(1/1,4))`. At `φ ≥ 0,4`, the Rohmert curve `R(φ) = −1,5 + 2,1/φ − 0,6/φ² + 0,1/φ³`; below — `R(φ) = 1,5625·exp(6,8·(0,4 − φ))`. The branches match when `φ = 0,4`. After the limit of retention, shivering grows, even through 4 with the hero lowers the bow and gets tired. Crossbow uses the previous parameters.
 
-Колчан висит за правым боком, пока у героя или NPC надет лук, в руках или за спиной. С арбалетом и без лука колчана нет, без стрел он пустой.
-- **Место.** Колчан подвешен на кольце у устья, кольцо жёстко держится на `BIP01 PELVIS`. Устье на 105 см над подошвами, в 50° от правого бока к спине, не ближе 20,5 см от оси тела. Дно отведено назад на 20° и наружу на 8°.
-- **С луком в руках — сбоку.** Пока лук в руках, колчан висит прямо у правого бока (0°, `Quiver::BowAround`), с теми же наклонами. Кольцо отжимается бронёй на этом месте отдельно. Переезд идёт по поясу: кольцо по дуге вокруг оси тела, поворот трубы плавный (`Quiver::localNow`). При выхвате лука (`T_MOVE_2_BOWMOVE`, `T_BOW_2_BOWRUN`) правая кисть, стоящая у бедра, на 0–0,15 доли клипа берёт трубу спереди под устьем. На 0,15–0,45 она ведёт колчан на бок и до 0,6 отпускает его к луку (`QuiverHand`: двухкостный IK по живому колчану, кисть повёрнута как в клипе). При убирании (`T_BOWMOVE_2_MOVE`, `T_BOWRUN_2_BOW`) то же наоборот на 0,45–1. Без этих клипов колчан доезжает сам за 0,35 с. На бок, потому что оттуда линия вынимания стрелы проходит в 21 см от плеча, а не через бок ([исследование](../reports/archery/2026-11-12-quiver-to-hand/README.md)). На стенде — колонки `qv_slide`, `qv_hand`, `qv_handmiss`.
-- **Сдвиг под броню.** Наружу кольцо сдвигает меш надетой брони стоя: вершины и жёсткие части в позе привязки, без рук и головы, с зазором 2 см.
-- **Движение.** Колчан жёсткий, пружины нет: ускорение таза из ключей G2 — шум. Вокруг вертикали он поворачивается на половину походочного поворота таза против `BIP01 SPINE1`. Медленный разворот стойки с луком не передаётся.
-- **Уступка.** Колчан поворачивается вокруг кольца по двум осям, до 12°. Поворот выбирается одним решением на все касания, чтобы сумма квадратов проникновений была наименьшей. Источники:
-  - правые бедро, голень, стопа, предплечье и кисть;
-  - точки брони у колчана — полы и нога;
-  - лук и двуручник на спине.
+The quiver hangs behind the right side while the hero or NPC wears a bow, in his hands or behind his back. With a crossbow and without a bow, there is no quiver, without arrows it is empty.
+- **Place.** The quiver is suspended on a ring at the mouth, the ring is rigidly held on `BIP01 PELVIS`. The mouth on 105 cm above the soles, in 50° from right side to back, no closer to 20,5 cm from the axis of the body. The bottom is pulled back to 20° and out to 8°.
+- **With a bow in your hands, sideways.** While the bow is in the hands, the quiver hangs directly at the right side (0°, `Quiver::BowAround`), with the same inclinations. The ring is pressed by armor at this place separately. The transfer goes along the belt: the ring in the arc around the axis of the body, the turn of the pipe is smooth (`Quiver::localNow`). When snatching a bow (`T_MOVE_2_BOWMOVE`, `T_BOW_2_BOWRUN`), the right hand standing at the thigh, on the 0–0,15 share of the clip takes the pipe from the front under the mouth. On 0,15–0,45, she leads the quiver to her side and to 0,6 releases it to the bow (`QuiverHand`: two-bone IK on a live quiver, the brush is turned like in the clip). When removing (`T_BOWMOVE_2_MOVE`, `T_BOWRUN_2_BOW`) the same is reversed 0,45–1. Without these clips, the quiver reaches himself for 0,35 s On the side, because from there the arrow line runs in 21 cm from the shoulder, not through the side ([research](../reports/archery/2026-11-12-quiver-to-hand/README.md)). On the test bench are speakers `qv_slide`, `qv_hand`, `qv_handmiss`.
+- **Shift under armor.** Outside the ring shifts the mesh of the worn armor standing: tops and hard parts in the position of the anchor, without arms and head, with a gap 2 cm.
+- **Movement.** Quiver hard, no springs: acceleration of the pelvis from the keys G2 - noise. Around the vertical, he turns halfway around the pelvis against the pelvis `BIP01 SPINE1`. Slow turn of the onion rack is not transmitted.
+- **Assignment.** The quiver rotates around the ring on two axes, to 12°. The rotation is chosen by one solution for all touches, so that the sum of squares of penetrations is the smallest. Sources:
+  - right thigh, shin, foot, forearm and hand;
+  - quiver-points of armor - floors and leg;
+  - bow and two-handed.
 
-  Касания у самого кольца, ближе 7 см по оси, не считаются: поворот их не убирает. Уступка идёт через критически затухающий фильтр без перелёта: 90 % за 0,15 с, не больше 1° за 1/60 с. Широкие рукава мантий — ткань, колчан они не толкают.
-- **Земля.** Колчан, которого прижимает земля, ложится на неё и потом возвращается.
-  - Землю ищут лучами по коллизии мира, только когда низ трубы ближе 10 см к земле, и до 16 см обратно. Стоя, в ходьбе, беге и прицеле лучей нет.
-  - Лучи: три вокруг таза и два под трубой. Через попадания ставится плоскость, поднятая до самого высокого. Новые лучи — когда таз или низ трубы сдвинулись на 10 см.
-  - Земля — ещё один источник в том же решении. Если при 12° она остаётся в трубе, поворот идёт до 90°. Тело и броня тогда считаются с весом 0,1 против 4 у земли. Добавляется вес колчана: штраф за высоту середины трубы над землёй, чтобы колчан ложился, а не вставал.
-  - Цель берётся и по положению таза через 50 мс. Земля толкает прямо к цели, не быстрее 20° за 1/60 с. Толчок держится, пока труба не отойдёт от земли на 2 см.
-  - Возврат — критически затухающий фильтр: 90 % за 0,25 с, не быстрее 20° за 1/60 с; с 12° и ближе — обычная уступка.
-  - Лежащего неподвижно не пересчитывает. Шаг колчана идёт и у тела в рэгдолле.
-  - Числа и клипы — [проба уклонений](../reports/archery/2026-11-05-quiver-rolls/README.md).
-- **Цена.** Колчан считается в слое вида, без Jolt.
-  - Сцены без земли (ходьба, бег, походки, прицел): не дороже базы плюс 2 мкс у 95 % кадров по каждой сцене.
-  - Режим земли (подкрадывание, уклонения, сидя, лёжа): не больше 70 мкс у 95 % кадров, процессорное время колчана в кадре — не больше 200 мкс.
-  - Дальше 25 м от камеры и при неотрисованном теле колчан висит в покое без расчёта.
-- **Ограничения у земли.**
-  - Лёжа на спине кольцо само уходит в землю на 6,7 см, поэтому колчан лечь не может: низ трубы на 21–28 см над землёй.
-  - Устье (кольцо) уходит в землю до 8 см: кольцо жёсткое.
-  - У сбитых с ног и мёртвых NPC скрипты снимают лук (`AI_UnEquipWeapons`), колчана у них нет.
-- **Стрелы.** В колчане рисуется меш стрелы, которую персонаж носит. Стрела ставится по древку, острия сходятся к оси у дна. Над устьем видно 28–30 см. Видно 0, 1, 3, 6, 9 или 12 стрел на ступенях 0, 1, 2–4, 5–9, 10–19, 20+.
-- **Отклонение в прицеле.** Пока лук поднят и персонаж стоит (не `aimWalk`), колчан откидывается на кольце, чтобы оперение не уходило в правый бок: наименьший поворот до 45°, при котором оперение не глубже 0,75 см в броне. Поворот не быстрее 6° за 1/60 с; лук опущен — возврат за 0,25 с без перелёта. На стенде — `quiver lift on|off`.
-- **Перезарядка из колчана.** Если в контенте есть свои клипы `T_BOWRELOADQ` (оверлеи `HUMANS`, `HUMANS_BOWT1`, `HUMANS_BOWT2`), они играют вместо `T_BOWRELOAD` с той же длительностью и темпом по ловкости. Позвоночник и лучная рука держат прицел; правая рука и голова идут по клипу. Клипы тянут стрелу из колчана сбоку вдоль его оси. С 0,10 до 0,28 доли кисть ведётся к колчану, как он висит, и держится его, пока остриё не выйдет из трубы. Генератор держит запястье до 60–68°, локоть — до 145° (стенд `rq_wrist`, `rq_elbow`). С 0,84 кисть доводится к тетиве. Пока стрела в руке, в колчане на одну меньше (`Npc::setQuiverTaken`). Клипы строит `scripts/content/anim/reload_quiver.py` по ключам `reload-quiver.json`. Без клипов в контенте — перезарядка G2. Выключить: `OPENGOTHIC_QUIVERRELOAD=0`. [Отчёт](../reports/archery/2026-11-05-quiver-reload/README.md), стенд [`bow-reload`](../scripts/bench/bow-reload.bench).
-- **Тело.** Модель `ITRW_QUIVER` ([замысел и модель](../reports/content/2026-11-quiver/README.md)) из `content/meshes/meshes.json`. Без файла видны только стрелы.
-- **Выключить:** `OPENGOTHIC_QUIVER=0`.
+  Touching at the ring itself, closer to 7 cm on the axis, are not considered: turning them does not remove them. The concession goes through a critically fading filter without flight: 90 % per 0,15 s, no more than 1° per 1/60 s Wide sleeves of mantles - fabric, they do not push the quiver.
+- **Earth.** The quiver that the earth presses down, lies on it and then returns.
+  - The Earth is searched for by the rays of the collision of the world only when the bottom of the pipe is closer to 10 cm to the ground, and to 16 cm back. Standing, walking, running and sighting no rays.
+  - Rays: three around the pelvis and two under the tube. The plane is raised to the highest level. New rays – when the pelvis or bottom of the tube has moved to 10 cm.
+  - Earth is another source in the same solution. If 12° is left in the tube, the turn goes to 90°. Body and armor are then considered to weigh 0,1 vs. 4 at the ground. Added weight of the quiver: a fine for the height of the middle of the pipe above the ground, so that the quiver lies down, and not rises.
+  - The target is taken and the position of the pelvis through 50 ms. Earth pushes straight to target, no faster than 20° per 1/60. The push is held until the pipe moves away from the ground at 2 cm.
+  - Returns - critically fading filter: 90 % per 0,25 s, no faster than 20° per 1/60 s;  12° and closer – the usual concession.
+  - The one lying still doesn't count. The quiver's step is also at the body in ragdoll.
+  - Numbers and clips — [evasion](../reports/archery/2026-11-05-quiver-rolls/README.md).
+- **Cost.** The quiver is considered in the layer of the species, without Jolt.
+  - Scenes without ground (walking, running, walking, sighting): no more expensive than base plus 2 μs for 95 % of frames for each scene.
+  - Ground mode (sneaking, evading, sitting, lying down): no more than 70 μs at 95 % of frames, processor time of quiver in the frame is no more than 200 µs.
+  - Further 25 m from the camera and with an undrawn body, the quiver hangs at rest without calculation.
+- **Land restrictions.**
+  - Lying on his back, the ring itself goes into the ground at 6,7 cm, so the quiver cannot lie down: the bottom of the pipe on 21–28 cm above the ground.
+  - The mouth (ring) goes into the ground to 8 cm: the ring is hard.
+  - In knocked down and dead NPC scripts remove bow (`AI_UnEquipWeapons`), they have no quiver.
+- **Arrows.** In the quiver, a cross of the arrow is drawn, which the character wears. Arrow is placed on the pole, the points converge to the axis at the bottom. Above the mouth can be seen 28–30 cm. You can see 0, 1, 3, 6, 9 or 12 arrows on the steps 0, 1, 2–4, 5–9, 10–19, 20+.
+- **Deviation in sight.** While the bow is raised and the character test benchs (not `aimWalk`), the quiver reclines on the ring so that the plumage does not go to the right side: the smallest turn to 45°, in which the plumage is no deeper than 0,75 cm in the armor. No faster than 6° for 1/60 s; bow lowered - return for 0,25 with no flight. On the test bench — `quiver lift on|off`.
+- **Recharging from the quiver.** If the content has its own `T_BOWRELOADQ` clips (overlays `HUMANS`, `HUMANS_BOWT1`, `HUMANS_BOWT2`), they play instead of `T_BOWRELOAD` with the same duration and pace in agility. The spine and ray arm hold the sight; right hand and head walk through the clip. Clips pull a quiver arrow from the side along its axis. From 0,10 to 0,28 lobe, the brush is led to the quiver as it hangs, and holds it until the spear comes out of the pipe. The generator holds the wrist to 60–68°, the elbow to 145° (test bench `rq_wrist`, `rq_elbow`). With 0,84, the brush is brought to the string. While the arrow is in the hand, the quiver is one less (`Npc::setQuiverTaken`). Clips build `scripts/content/anim/reload_quiver.py` on keys `reload-quiver.json`. Without clips in content - recharging G2. Turn it off: `OPENGOTHIC_QUIVERRELOAD=0`. [Report](../reports/archery/2026-11-05-quiver-reload/README.md), test bench [`bow-reload`](../scripts/bench/bow-reload.bench).
+- **Body.** Model `ITRW_QUIVER` ([design and model](../reports/content/2026-11-quiver/README.md)) from `content/meshes/meshes.json`. Without the file, only arrows are visible.
+- **Turn it off:** `OPENGOTHIC_QUIVER=0`.
 
-Стенды: [quiver-mount](../scripts/bench/quiver-mount.bench), [quiver-quick](../scripts/bench/quiver-quick.bench), клипы [quiver-clips](../scripts/bench/quiver-clips.bench), колчан у земли [quiver-rolls](../scripts/bench/quiver-rolls.bench): уклонения, подкрадывание, сидя, нокдаун героя ([проба](../reports/archery/2026-11-05-quiver-rolls/README.md); колонки `qv_gnd`, `qv_gndm`, `qv_gndt`, `qv_botup`, `qv_gmode`, `qv_trunk`, `qv_cpu` и другие). [Отчёт](../reports/archery/2026-11-04-quiver-mount/README.md), [разбор места и движения](../reports/archery/2026-11-04-quiver-mount/research.md).
+Stands: [quiver-mount](../scripts/bench/quiver-mount.bench), [quiver-quick](../scripts/bench/quiver-quick.bench), [quiver-clips](../scripts/bench/quiver-clips.bench) clips, quivers near the ground [quiver-rolls](../scripts/bench/quiver-rolls.bench): evasions, sneaking, sitting, knockdown of the hero ([sample](../reports/archery/2026-11-05-quiver-rolls/README.md); columns `qv_gnd`, `qv_gndm`, `qv_gndt`, `qv_botup`, `qv_gmode`, `qv_trunk`, `qv_cpu` and others). [Report](../reports/archery/2026-11-04-quiver-mount/README.md), [place-and-motion](../reports/archery/2026-11-04-quiver-mount/research.md).
 
-Модули: [колчан](../OpenGothic/common/graphics/mesh/quiver.cpp), [параметры выстрела](../OpenGothic/common/game/archery.cpp), [управление героя](../OpenGothic/common/game/playercontrol.cpp), [камера](../OpenGothic/common/game/aimcamera.h), [лучники NPC](../OpenGothic/common/game/archerai.cpp); поза — [aim](../OpenGothic/common/graphics/mesh/aim.cpp), [bowdraw](../OpenGothic/common/graphics/mesh/bowdraw.cpp), [aimwalk](../OpenGothic/common/graphics/mesh/aimwalk.cpp); [зоны попадания](../OpenGothic/common/graphics/mesh/hitzones.cpp).
+Modules: [quiver](../OpenGothic/common/graphics/mesh/quiver.cpp), [shot-point](../OpenGothic/common/game/archery.cpp), [heroism](../OpenGothic/common/game/playercontrol.cpp), [camera](../OpenGothic/common/game/aimcamera.h), [archer NPC](../OpenGothic/common/game/archerai.cpp); pose — [aim](../OpenGothic/common/graphics/mesh/aim.cpp), [bowdraw](../OpenGothic/common/graphics/mesh/bowdraw.cpp), [aimwalk](../OpenGothic/common/graphics/mesh/aimwalk.cpp); [zone](../OpenGothic/common/graphics/mesh/hitzones.cpp).
 
-Выключить прицел NPC: `OPENGOTHIC_NPCAIM=0` либо `[GAME] npcManualAim=0` в Gothic.ini. Для них возвращается стрельба с кубиком. Прежнюю модель лука возвращает `[GAME] bowDrawByStrength=0` (по умолчанию `1`); `OPENGOTHIC_BOWSTRENGTH=0|1` имеет приоритет над ini. Во время игры — `toggle bowstrength` в Marvin, на стенде — `bowstrength on|off`. Отдельные проходы позы: `OPENGOTHIC_AIM=0`, `OPENGOTHIC_BOWDRAW=0`, `OPENGOTHIC_BOWRELEASE=0`, `OPENGOTHIC_AIMWALK=0`.
+Turn off the NPC: `OPENGOTHIC_NPCAIM=0` or `[GAME] npcManualAim=0` in Gothic.ini. For them, the cube shooting is back. Previous bow model returns `[GAME] bowDrawByStrength=0` (by default `1`); `OPENGOTHIC_BOWSTRENGTH=0|1` priority ini. During the game - `toggle bowstrength` in Marvin, in the test environment — `bowstrength on|off`. Separate passages of poses: `OPENGOTHIC_AIM=0`, `OPENGOTHIC_BOWDRAW=0`, `OPENGOTHIC_BOWRELEASE=0`, `OPENGOTHIC_AIMWALK=0`.
 
-Проверки: контракт математики натяжения, удержания, силы выпуска и совместимости прежней модели `gothic-archery-contract` ([код](../OpenGothic/tests/archery_contract.cpp)); бенчи [bow-release](../scripts/bench/bow-release.bench), [manual-aim](../scripts/bench/manual-aim.bench), [crossbow](../scripts/bench/crossbow.bench), [npc-mech](../scripts/bench/npc-mech.bench), [npc-lead](../scripts/bench/npc-lead.bench); контракты `gothic-aim-contract` ([код](../OpenGothic/tests/aim_contract.cpp)) и `gothic-aimwalk-contract` ([код](../OpenGothic/tests/aimwalk_contract.cpp)).
+Tests: Contract of tension, retention, release force and compatibility of the previous model `gothic-archery-contract` ([code](../OpenGothic/tests/archery_contract.cpp)); benches [bow-release](../scripts/bench/bow-release.bench), [manual-aim](../scripts/bench/manual-aim.bench), [crossbow](../scripts/bench/crossbow.bench), [npc-mech](../scripts/bench/npc-mech.bench), [npc-lead](../scripts/bench/npc-lead.bench);  `gothic-aim-contract` ([code](../OpenGothic/tests/aim_contract.cpp)) contracts and `gothic-aimwalk-contract` ([code](../OpenGothic/tests/aimwalk_contract.cpp)).
 
-Стенд: `hero-balance` удерживает корень героя через `pin player 0 0 0`, сохраняя управление и прицел; перед вставкой мишени `clear 20000` убирает посторонних NPC в радиусе 200 м. `aimat` берёт поправку на падение для натяжения выпуска, а не текущего — иначе прицел поворачивается, пока лук натягивается. `hero-balance` стоит на поле Онара, мишень ставится `put` и не реагирует на стрелы (`arrow feature off`). Команда `archers` переписывает NPC мира с дальнобойным оружием: тугость, `r`, `f_s/f_b` и чем он будет стрелять.
+Stand: `hero-balance` holds the hero's root through `pin player 0 0 0` while retaining control and sight; before inserting the target `clear 20000` removes outsiders NPC within a radius of 200 m. `aimat` takes the fall correction to tension the release, not the current - otherwise the sight turns while the bow is pulled. `hero-balance` it is on the field of Onara, the target is set `put` and does not respond to arrows (`arrow feature off`).  `archers` team rewrites the world's NPC with long-range weapons: stiffness, `r`, `f_s/f_b` and what it will shoot.
 
-Ограничения: NPC со скелетом без поддержки прицела стреляют кубиком; если лук NPC не стабилизировался за 3 с или его предел рывка ниже `MinDraw = 0,3`, для этого оружия тоже возвращается кубик. В воздухе, в воде, лёжа и при взаимодействии с предметом герой из лука и арбалета не стреляет.
+Limitations: NPC with skeleton without sight support shoots cube; if the NPC bow has not stabilized beyond 3 c or its break point is below `MinDraw = 0,3`, the cube is returned for this weapon, too. In the air, in the water, lying down and when interacting with the subject, the hero from a bow and crossbow does not shoot.
 
-## План и журнал
+## Plan and log
 
-2026-11-08: удалены классическая автонаводка героя, выстрел по клавише вперёд и переключатели режима; ручной прицел стал единственным для лука и арбалета героя. Автонаводка и кубик NPC сохранены.
+2026-11-08: removed classic auto-guide hero, shot on the key forward and mode switches; hand sight became the only one for the bow and crossbow of the hero. Auto-guide and NPC cube saved.
 
-Статус: этапы 1 и 2 сделаны 2026-10-12 (итоги — [этап 1](#этап-1-итог), [этап 2](#этап-2-итог)), этап 3 — 2026-10-13 (зоны, арбалет, присед и выглядывание, наклон лука, шаг с натянутым луком), этап 4 — 2026-10-13 ([итог](#этап-4-итог): кубик как в Gothic2.exe, баланс героя по ступеням G2, NPC-лучники целятся руками, по умолчанию включено; множитель зоны перенесён после брони). Ручной режим героя включён по умолчанию. Автоприцеливание — коммиты dd25e239…cbb6d884 на ветке `claude/gothic-ik-animations-16d438`. На него и опираемся.
+Status: 1 and 2 steps are made by 2026-10-12 (results - [stage 1](#stage-1-outcome), [stage 2](#stage-2-outcome)),  3 — 2026-10-13 (zones, crossbow, squat and look out, bow inclination, etc. step with stretched)bow, step 4 — 2026-10-13 ([final](#stage-4-outcome): cube as in Gothic2.exe, hero balance on the steps G2, NPC archers aim with their hands, by default turned on; zone multiplier moved after armour). Manual mode of the hero is enabled by default. Auto-targeting – dd25e239…cbb6d884 commits on a branch `claude/gothic-ik-animations-16d438`. And we're leaning on it.
 
-### 2026-11-11 — перезарядка из колчана, круг 2
+### 2026-11-30 — removal of demolition when recharging onions and crossbows (#1205)
 
-Клипы трёх ступеней — 50 к/с вместо 25, полка у всех на 0,76 доли. Исправлены старт клипа (запоминался один раз за игру), рывок колчана на линию вынимания и повторное включение поводка после выхода острия. Голова, корпус и ось вынимания в перилах; у быстрого лучника остались прыжки кисти 10–15 см за кадр. Ждёт приёмки по ролику. [Отчёт](../reports/archery/2026-11-05-quiver-reload/README.md#круг-2--клипы-ступеней-2026-11-11).
+The clips `T_BOWRELOAD` (all three steps, including `T_BOWRELOADQ`) and `T_CBOWRELOAD` have a `MOVE` flag, although both feet in the clip are stationary and only the pelvic pitch moves `BIP01`;  `Pose::animMoveSpeed` used to turn it into a capsule pitch (+ extrapolation to `TransEnd`), and `MoveAlgo::implTick` did not include slope rest mode in `BS_AIMNEAR`, which gave the ~1,9 cm demolition for recharging. Now the displacement of `BIP01` in recharging remains a local shift of posture (dimming by weight `AimWalk`), `Pose::animMoveSpeed` gives a pure `walk.move(dt)`, and `MoveAlgo::implTick` considers worth aiming and recharging without `AimWalk` rest on the support. On the test bench of [report](../reports/archery/2026-11-03-strength-balance/README.md#2026-11-11-repetition-phase-retention-and-interference-npc) without `pin player` total demolition for 5 recharge - 0,00 cm (bow and crossbow); contract - `testReloadRootStaysLocal` in `gothic-aimwalk-contract`.
 
-### 2026-11-05 — перезарядка из колчана, шаг 0
+### 2026-11-11 — quiver-load, circle 2
 
-Пилот своей перезарядки остановлен на замере до клипа ([`bow-reload`](../scripts/bench/bow-reload.bench), колонки `rq_*`). В позе прицела ось колчана, продолженная вверх, проходит сквозь правый бок и подмышку: по мешу брони — от 16 до 50 см над устьем, до 10 см вглубь. Дальше она идёт у челюсти: капсула головы −3,3…−3,8 см. Так на всех трёх ступенях; стрела по оси вынималась бы сквозь тело. Линию выводит из тела поворот от 20°, а уступка колчана — до 12°. Движок готов к своим клипам (`OPENGOTHIC_QUIVERRELOAD`, `T_BOWRELOADQ`); без них в контенте поведение прежнее. Ждёт решения пользователя: колчан отклоняется при вынимании, другое место или наклон, или иной путь стрелы. [Отчёт](../reports/archery/2026-11-05-quiver-reload/README.md).
+Clips of three stages - 50 k / s instead of 25, the shelf for all 0,76 shares. Fixed the start of the clip (remembered once per game), the jerk of the quiver on the withdrawal line and the re-energization of the leash after the exit of the tip. Head, body and axle of removal in railings; the fast archer had jumps of the 10–15 brush cm per frame. Waiting for roller-rolling receptions. [Report](../reports/archery/2026-11-05-quiver-reload/README.md#circle-2---step-clips-2026-11-11).
 
-### 2026-11-05 — колчан у земли
+### 2026-11-05 — quiver reload, step 0
 
-Колчан уходил в землю в перекатах: до 47 см в медленном перекате назад, до 21 см в подкрадывании ([`quiver-rolls`](../scripts/bench/quiver-rolls.bench)). Земля стала источником уступки. Пока она толкает, поворот идёт до 90°, тело весит мало, колчан тянет вниз его вес; толчок до 20° за 1/60 с, цель — с упреждением 50 мс.
+The pilot of his reload stopped at the measurement before the clip ([`bow-reload`](../scripts/bench/bow-reload.bench), columns `rq_*`). In the sight position, the axis of the quiver extending upwards passes through the right side and armpit: along the armour mesh - from 16 to 50 cm above the mouth, to 10 cm deep into the mouth. Next it goes to the jaw: head capsule −3,3…−3,8 cm. So on all three steps; the arrow would be pulled out through the body. The line is removed from the body by a turn from 20°, and the concession of the quiver - to 12°. The engine is ready for its clips (`OPENGOTHIC_QUIVERRELOAD`, `T_BOWRELOADQ`); without them in the content behavior of the former. Waiting for the user's decision: the quiver deviates when removed, another place or tilt, or another path of the arrow. [Report](../reports/archery/2026-11-05-quiver-reload/README.md).
 
-Итог: в перекатах труба в земле не глубже 1,3 см, в подкрадывании на поле — 0; сидя колчан лежит на земле. Не решено: лёжа на спине кольцо в земле, колчан не ложится. Решения пользователя: медленный перекат в латах принят, тяжёлые перекаты будут переделаны; лёжа на спине — компромисс (вариант «г»); бюджет цены разделён на сцены без земли и режим земли. Пользователь принял колчан у земли по клипам 2026-11-05; если вид лёжа не устроит, следующий шаг — кольцо скользит по ремню. [Отчёт](../reports/archery/2026-11-05-quiver-rolls/README.md).
+### 2026-11-05 — quiver
 
-### 2026-11-04 — колчан за правым боком
+The quiver went to the ground in rolls: to 47 cm in a slow roll back, to 21 cm in a sneak ([`quiver-rolls`](../scripts/bench/quiver-rolls.bench)). The land became a source of concession. While she pushes, the turn goes to 90°, the body weighs little, the quiver pulls down his weight; push to 20° for 1/60 s, target - with pre-emption 50 ms.
 
-Колчан с моделью `ITRW_QUIVER` повешен у героя и NPC-лучников, пока надет лук. Подробно — в [отчёте](../reports/archery/2026-11-04-quiver-mount/README.md). Как к этому пришли:
-- **Жёстко на бедре.** Рука и нога проходили сквозь колчан.
-- **Маятник 1,8 Гц.** Рывки: кисть толкала колчан до 19,6° за кадр. Разбор — [research.md](../reports/archery/2026-11-04-quiver-mount/research.md).
-- **Перебор мест по мешам броней.** Выбрано место 50° / 20,5 / 20 / 8.
-- **Жёсткий колчан с уступкой.** Пределы «А» (нога 5 см / 6°) и «Б» (10 см / 12°) по числам почти не различались. Причина: касания обходились по одному и спорили друг с другом.
-- **Итог.** Одно решение по сумме квадратов проникновений, до 12°.
+The result: in rolls, the pipe in the ground is no deeper than 1,3 cm, in sneaking on the field — 0; quivering. Not decided: lying on his back ring in the ground, the quiver does not lie down. User decisions: slow rolling in lats accepted, heavy rolling will be remade; lying on your back - compromise (option "g"); the price budget is divided into scenes without land and land regime. The user took a quiver near the ground on clips 2026-11-05; if the view of lying down does not suit, the next step is the ring slides along the belt. [Report](../reports/archery/2026-11-05-quiver-rolls/README.md).
 
-Пользователь принял вид по клипам. Касания у кольца до 3,4 см и у дна в беге до 5 см приняты.
+### 2026-11-04 — right-side
 
-### 2026-11-04 — выпуск и проводка
+ `ITRW_QUIVER` quiver hanged from hero and NPC archers while wearing bow. Detailedly, in [report](../reports/archery/2026-11-04-quiver-mount/README.md). How did you get there:
+- **Hard on the hip.** Hand and foot passed through the quivers.
+- **Pendulum 1,8 Hz.** Punch: The brush pushed the quiver to 19,6° per frame. Discussion — [research.md](../reports/archery/2026-11-04-quiver-mount/research.md).
+- **Selection of seats by armor bags.** Selected seat 50° / 20,5 / 20 / 8.
+- **Hard quiver with concession.** The limits of "A" (foot 5 cm / 6°) and "B" (10 cm / 12°) in numbers almost did not differ. The reason: touching one by one and arguing with each other.
+- **Outcome.** One solution for the sum of squares of penetration, up to 12°.
 
-Пилот по [исследованию](../reports/archery/2026-11-03-release-follow-through/README.md). Сила `k = clamp(f²·D/70, 0,15, 1)` берётся из `f` и тугости в момент выпуска. Тянущая кисть уходит назад вдоль шеи к уху, к лицу не возвращается. Лучная кисть отбрасывается к лучнику на 30 мс. Лук поворачивается в кулаке и дрожит. `S_LOOSE` идёт с силой по выстрелу. Прежние 4 см «туда и обратно» остались под `OPENGOTHIC_BOWRELEASE=0`. Подачи лучной руки к цели нет: источники говорят, что рука держит линию. Морф перехлёста тетивы `S_OVER` не делали: при 60 к/с это один кадр на 1–2 см, а второй морф на слое тетивы спорит с `S_LOOSE` за слот. У стенда `volley` с долей натяжения теперь отпускает сразу, как доля достигнута (раньше кнопка держалась и лук тянулся дальше: 0,5 давал 0,93). Первая версия уводила кисть в щёку на 3,3 см: рывок назад шёл вдоль неё, а упор G2 уже в щеке. Теперь кисть отходит наружу вместе с рывком и не заходит в голову глубже 1,5 см. Прицел следит за стрелой в руке и при перезарядке, поэтому смещение проводки из его входа вычитается. `manual-aim` на одной сборке с проводкой и без неё: 42 из 44 выстрелов совпадают до 2·10⁻⁵, два — до 5,6·10⁻⁴. Два одинаковых прогона без проводки расходятся до 0,032: стенд недетерминирован между запусками. Числа и пути к клипам — раздел «После правки» отчёта.
+User took a look at the clips. Touching at the ring to 3,4 cm and at the bottom in the run to 5 cm accepted.
 
-### 2026-11-03 — натяжение лука от силы
+### 2026-11-04 — discharge
 
-Реализован вариант А из [#814](https://github.com/kaifaty/GothicAI/issues/814): новая шкала тугости, скорость по Хиллу и ровный предел от силы, рывок до ×1,4 с дрожью. Нижняя граница скорости `ε = 0,05` позволяет дойти до предела за конечное время; `T1` подобран по темпу, см. ниже. Удержание рассчитывается по текущей нагрузке и непрерывной кривой Рохмерта, скорость стрелы — `speed·f`. NPC обычно тянут без рывка, исключение — достижение `MinDraw`; недоступный порог возвращает оружие на кубик. Флаг `bowDrawByStrength` включён по умолчанию, выключение возвращает прежнюю механику лука. Чистую математику и прежние параметры проверяет `gothic-archery-contract`; `stats` стенда дополнительно выводит тугость, `r`, `f_s`, `f_b`. Урон, навык и арбалет сохранены; баланс и приёмка позы — отдельные шаги.
+Pilot on [study](../reports/archery/2026-11-03-release-follow-through/README.md).  `k = clamp(f²·D/70, 0,15, 1)` strength is taken from `f` and tightness at release. Pulling brush goes back along the neck to the ear, to the face does not return. The ray brush is thrown to the archer at 30 ms. The bow turns in its fist and trembles. `S_LOOSE` fire-gun. Previous 4 cm "there and back" remained under the `OPENGOTHIC_BOWRELEASE=0`. There is no hand to the target: sources say that the hand holds the line. Morph overlap `S_OVER` strings did not: at 60 k / s is one frame per 1–2 cm, and the second morph on the layer of the string argues with `S_LOOSE` for the slot. At the test bench, `volley` with a share of tension now releases as soon as the share is reached (previously the button was held and the bow stretched further: 0,5 gave a 0,93). The first version led the brush in the cheek on 3,3 cm: the jerk back went along it, and the G2 accent is already in the cheek. Now the brush goes out with a jerk and does not go deeper than 1,5 cm. The sight monitors the arrow in the hand and when reloading, so the displacement of the wiring from its input is subtracted. `manual-aim` on the same assembly with and without wiring 42 from 44 match up to 2·10⁻⁵, two-way before 5,6·10⁻⁴. Two identical runs without wiring diverge to 0,032: the test bench is indeterministic between launches. Numbers and paths to clips - section "After editing" of the report.
 
-**T1 = 1,25 с.** У четырёх ступеней G2 r ≥ 1 и f = 1 в обеих моделях: точность и скорость стрелы те же, урон в секунду меняет только темп. Темп сняли по интервалам выстрелов `hero-balance` (174 на ступень, от положения мишени не зависит). При T1 = 1 с ученик стрелял на 21% чаще прежнего, при 1,25 с все ступени в пределах ±15%: новичок −4%, ученик +15%, середняк +10%, мастер −7%. Сборки вне G2 меняются по замыслу: силач +14%, ловкач с лёгким луком −14%, ловкач с тяжёлым −34% по темпу и ×0,8 по урону.
+### 2026-11-03 — bow-stretching
 
-Сравнение ON/OFF повторено 2026-11-11 с `pin` и изоляцией NPC: снос героя 0,00 см, первая точка прицела между режимами расходится максимум на 1,10 см; у G2 23/24 клетки в пределах 95% шума (исключение `nov10_head`: 13 → 21), у `dexh` ожидаемое отличие попаданий не подтверждено ни в одной из шести клеток ([#827](https://github.com/kaifaty/GothicAI/issues/827), таблица в отчёте). Перепись `archers` в Хоринисе (глава 1): 34 NPC с дальнобойным оружием, у всех r ≥ 2,9 — никто не тянет рывком и не уходит на кубик. Поза держит неполное натяжение без правок: тетива у хвоста ≤ 1,1 см, лук в руке 0,2 см; дрожь рывка — до 0,9° прицела за кадр против 0,03° у сильного. [Отчёт](../reports/archery/2026-11-03-strength-balance/README.md).
+Implemented variant A from [#814](https://github.com/kaifaty/GothicAI/issues/814): new scale of stiffness, speed on Hill and even limit from strength, jerk to ×1,4 with trembling. The lower limit of `ε = 0,05` speed allows you to reach the limit in finite time; `T1` selected according to the pace, see below. Retention is calculated from the current load and continuous Rohmert curve, boom speed — `speed·f`. NPC usually pull without a jerk, the exception is achievement `MinDraw`; inaccessible Threshold Returns Weapons to the Cube.  `bowDrawByStrength` flag is on by default, switching off returns the old onion mechanics. Pure mathematics and previous parameters check `gothic-archery-contract`; `stats` the test bench further removes the tightness, `r`, `f_s`, `f_b`. Damage, skill and crossbow retained; balance and acceptance of posture - separate steps.
 
-## Зачем
+**T1 = 1,25 s.** The four stages of G2 r ≥ 1  f = 1 in both models the accuracy and speed of the arrow are the same, the damage per second changes only the pace. The pace was shot at intervals of `hero-balance` (174 per stage, the position of the target does not depend on the position of the target). In T1 = 1, the student shot 21% more often than the previous one at 1,25 with all the steps within ±15%: beginner −4%, learner +15%, middle +10%, master −7%. Assemblies outside G2 are changed in design: strong +14%, trickster with light bow −14%, trickster with heavy −34% on pace and ×0,8 on damage.
 
-Сейчас попадание из лука решает кубик: шанс навыка падает с расстоянием, стрела летит в центр цели. Мы хотим, чтобы целился сам игрок, а попадание решала физика.
+ ON/OFF comparison repeated 2026-11-11 s `pin` and NPC isolation: demolition of 0,00 hero see the first point of sight between modes diverges maximum by 1,10 cm;  G2 23/24 cells within 95% noise (with the exception of `nov10_head`: 13 → 21), in `dexh`, the expected difference in hits is not confirmed in any of the six cells ([#827](https://github.com/kaifaty/GothicAI/issues/827), table in the report).  `archers` census in Khorinis (1): 34 NPC with long-range weapons all r ≥ 2,9 – no one pulls or goes to the cube. The posture holds incomplete tension without edits: bowstring at the tail ≤ 1,1 cm, bow in the hand 0,2 cm; shaking - to 0,9° sight per frame against 0,03° strong. [Report](../reports/archery/2026-11-03-strength-balance/README.md).
 
-Характеристики при этом не обесцениваются. Они определяют, насколько хорошо герой исполняет выстрел:
-- **навык** — точность;
-- **сила** — тугой лук, удержание натяжения, взвод арбалета;
-- **ловкость** — темп и урон.
+## Rationale
 
-## Решения
+Now hitting from the arch is decided by the cube: the chance of skill falls with distance, the arrow flies into the center of the target. We want the player to aim and the physicist to decide the hit.
 
-| Вопрос | Решение |
+Characteristics are not depreciated. They determine how well the hero executes the shot:
+- **skill** — precision;
+- **strength** — tight bow, tension retention, crossbow platoon;
+- **dexterity** — pace and damage.
+
+## Decisions
+
+| Question | Solution |
 |---|---|
-| Управление | **ЛКМ:** зажал — натягиваешь, отпустил — выстрел. **ПКМ** — опустить лук без выстрела. **Shift** (держать) — задержать дыхание. Мышь двигает прицел. При поднятом луке **клавиша «красться»** — присесть / встать (этап 3), **шаги вбок** (держать) — выглянуть из-за угла влево или вправо (этап 3), **колесо мыши** вниз — наклонить лук для быстрых выстрелов, вверх — выпрямить (этап 3), **вперёд и назад** — шагать с натянутым луком, медленно, крадучись (этап 3); прыжок опускает лук. |
-| Камера | Из-за плеча. Приближается пропорционально фактическому натяжению `f`, включая неполный предел `Held`. |
-| Прицел | **Галочка «v» со скобками «( )»** там, куда целишься (центр экрана). Остриё галочки — точка прицела, сама галочка маленькая и не меняется. Скобки стоят на таком расстоянии, насколько может уйти стрела: покачивание, дрожь, корпус ещё не довернулся за мышью, лук поднимается или перезаряжается. При стабилизации они сходятся к галочке «(v)», разойдясь, бледнеют. Размер меняет пружина без рывков: раскрывается за ~0,2 с, сходится за ~0,4 с. Сама стрела летит по реальной линии в руке. Раньше было два варианта, оба после прогонов отвергнуты: «честный» крест по линии стрелы мелькал, пока стрела накладывалась, и отставал от мыши; одна галочка «^», раскрывавшаяся целиком, при большом разбросе теряла форму и менялась рывком. |
-| Падение стрелы | Честное: на дальних дистанциях брать выше. |
-| Кубик | Для стрел героя убран. Попадание определяют зоны на костях. У NPC без поддержки прицела или с выключенным `npcManualAim` кубик бросается как в Gothic2.exe (этап 4). |
-| NPC-лучники | Целятся сами на той же механике (`ArcherAi`, этап 4), ключ `npcManualAim` в `[GAME]`, по умолчанию включён (`toggle npcmanualaim` в Marvin). Выключен — стреляют кубиком. |
-| Натяжение от силы | `[GAME] bowDrawByStrength=1`, `OPENGOTHIC_BOWSTRENGTH=0\|1` поверх ini, `toggle bowstrength` в Marvin, `bowstrength on\|off` в стенде. Выключен — прежняя модель лука. |
-| Включение | Ручной прицел — единственный режим лука и арбалета героя с 2026-11-08; выключить нельзя. |
+| Management | **LCD:** you pull it, you pull it, you let it go, you shoot it. **PCM** — bow down. **Shift** () hold hold your breath. Mouse moves sight. With the bow raised, **"sniffle"** - sit/stand up (step 3), **sideways** (hold) - look out from around the corner to the left or right (step 3), **mouse-wheel** then, turn the bow down and shoot it upwards (3), **forward** Walk with a strained bow, slowly, sneak (stage 3); jumper. |
+| Camera | Over the shoulder. Approach proportional to the actual tension of `f`, including the incomplete limit `Held`. |
+| Sight | **Check "v" with brackets "( )"** where you are going center (of the screen). The point of the tick is the point of sight, the tick itself is small and does not change. Brackets stand at such a distance as an arrow can go: swaying, trembling, the body has not yet turned behind the mouse, the bow rises or recharges. When stabilized, they converge to the tick "(v)", dispersing, pale. The size changes the spring without jerks: opens beyond ~0,2 s, converges beyond ~0,4 s The arrow flies in the real line in the hand. Previously, there were two options, both after runs rejected: the "honest" cross along the arrow line flashed while the arrow was applied, and lagged behind the mouse; one tick "^", opened entirely, with a large spread lost its shape and changed in a jerk. |
+| Arrow fall | Honest: at long distances to take higher. |
+| Cube | For the hero's arrows, retracted. Injury is defined by areas on bones. In NPC without sight support or with `npcManualAim` off, the cube is thrown as in Gothic2.exe (step 4). |
+| NPC-archer | They aim for the same mechanics (`ArcherAi`stage 4), key `npcManualAim` in `[GAME]`a is on by default (`toggle npcmanualaim` in Marvin). Turned off, fired with a cube. |
+| Strength tension | `[GAME] bowDrawByStrength=1`, `OPENGOTHIC_BOWSTRENGTH=0\|1`  ini, `toggle bowstrength` in Marvin, `bowstrength on\|off` in the test bench. Off - the old model of onions. |
+| Enabling | Handsight - the only mode of bow and crossbow hero with 2026-11-08; shut off. |
 
-## Что уже есть в коде
+## What's already in the code
 
-- **Прицеливание** (`common/graphics/mesh/aim.cpp`). Поворачивает и наклоняет корпус к любому направлению, умеет наклон через край. Направление берёт из `Aim::Input::dir`, его заполняет [`MdlVisual::updateAim`](../OpenGothic/common/graphics/mdlvisual_pose.cpp).
-- **Стрела** — физическое тело. Скорость задаётся на выстрел: `WorldObjects::shootBullet(itm,pos,dir,tgRange,speed)`, `worldobjects.cpp:636`.
-- **Камера** (`camera.cpp`):
-  - режим `Ranged` с коллизией о стены (`calcCameraColision`);
-  - наклон вверх-вниз от мыши — `spin.x`;
-  - поворот камеры привязан к повороту героя (`mainwindow.cpp:972`).
-- **Луч из центра экрана**: обратная матрица `viewProj`, как в `Camera::listenerPosition` (`camera.cpp:518`).
-- **Луч до NPC**: `DynamicWorld::rayNpc(from,to,except)`.
-- **Рисование на экране**: блок HUD в `MainWindow::paintEvent` (`mainwindow.cpp:207-242`), проекция точки как в `paintFocus`.
-- **Математика для IK** — `IkMath` (`ikmath.h`): `rotateAbout`, `axisAngle`, `rotationBetween`. Двухзвенное IK написано внутри `FootIk::solve` (`footik.cpp:708`), его стоит вынести.
-- **Цепочки костей.** `FootIk` уже находит правую руку: `BIP01 R UPPERARM/FOREARM/HAND` (`footik.cpp:196`).
-- **Тестовый стенд**: `pin`, `freeze`, `hp`, `equip`, `give`, `press`/`release`/`tap`, колонки Aim в CSV, `bench_report.py`.
+- **Aiming** (`common/graphics/mesh/aim.cpp`). Turns and tilts the body to any direction, can tilt over the edge. The direction is taken from `Aim::Input::dir`, it is filled [`MdlVisual::updateAim`](../OpenGothic/common/graphics/mdlvisual_pose.cpp).
+- **Arrow** — physical. Speed is set to shot: `WorldObjects::shootBullet(itm,pos,dir,tgRange,speed)`, `worldobjects.cpp:636`.
+- **Camera** (`camera.cpp`):
+  -  `Ranged` mode with wall collision (`calcCameraColision`);
+  - up-and-down mouse-like — `spin.x`;
+  - camera turn tied to hero turn (`mainwindow.cpp:972`).
+- **Beam from the center of the screen**: inverse matrix `viewProj`, as in `Camera::listenerPosition` (`camera.cpp:518`).
+- **Ray to NPC**: `DynamicWorld::rayNpc(from,to,except)`.
+- **On-screen drawing**:  HUD block in `MainWindow::paintEvent` (`mainwindow.cpp:207-242`), projection of the point as in `paintFocus`.
+- **Mathematics for IK** — `IkMath` (`ikmath.h`): `rotateAbout`, `axisAngle`, `rotationBetween`. Two-link IK is written inside `FootIk::solve` (`footik.cpp:708`) and should be carried out.
+- **Chains of bones.** `FootIk` he's already got his right hand: `BIP01 R UPPERARM/FOREARM/HAND` (`footik.cpp:196`).
+- **Test test bench**: `pin`, `freeze`, `hp`, `equip`, `give`, `press`/`release`/`tap`,  Aim columns in CSV, `bench_report.py`.
 
-## Чего нет или что мешает
+## What's missing or what's stopping
 
-1. **Ввод.**
-   - Пока зажата ЛКМ, мышь не поворачивает героя (`allowRot = !ctrl[ActionGeneric]`, `playercontrol.cpp:631`).
-   - В схеме G2 ЛКМ + «вперёд» — это выстрел. Пока ЛКМ зажата, `shootBow` вызывается каждый кадр (`playercontrol.cpp:800-823`).
-   - Shift (`Walk`) не держится, а переключает шаг (`:197`).
-   - В оконном режиме ЛКМ с протягиванием мыши вращает камеру (`mainwindow.cpp:956`).
-2. **Стрела.**
-   - Летит из точки боеприпаса в центр цели (`World::shootBullet`, `world.cpp:685`). Без цели летит горизонтально.
-   - Фиксированная скорость 30 м/с: на 20 м падение около 2 м.
-   - Положение считается с `g·dt²` вместо `½·g·dt²` (`dynamicworld_bullets.cpp`, `moveBullet`), так что падение зависит от частоты кадров.
-3. **Попадание.**
-   - Стрела проверяется по эллипсоиду рамки NPC, увеличенному вдвое (`dynamicworld_internal.h`, `NpcBodyList::rayTest`).
-   - Берётся только ближайшее тело.
-   - NPC проверяются только в те тики, когда стрела не задела землю. Поэтому стрела в NPC у самой стены уходит в стену.
-   - `Bullet::onCollide` всегда останавливает стрелу.
-4. **Урон.** `DamageCalculator::rangeDamage` бросает кубик, и шанс попасть падает уже за 15 м (`damagecalculator.cpp:60-102`).
-5. **Скорость анимаций.**
-   - Ни у слоя, ни у последовательности нет множителя скорости (`Pose::Layer`, `pose.h:115`).
-   - Перезарядка `T_BOWRELOAD` всегда одной длительности.
-6. **Тетива** — морф лука, который запускается событием из анимации. Кадр морфа задать нельзя, есть только запуск (`visualobjects.cpp:373`). Есть ли у луков G2 морф натяжения, ещё нужно проверить по данным игры.
-7. **Фокус** ищется по направлению героя (`WorldObjects::testObj`), а не по лучу камеры.
+1. **Entering.**
+   - While the LCM is clamped, the mouse does not turn the hero (`allowRot = !ctrl[ActionGeneric]`, `playercontrol.cpp:631`).
+   - In the G2 scheme, the LCM + "forward" is a shot. While the LCD is clamped, `shootBow` is called every frame (`playercontrol.cpp:800-823`).
+   - Shift (`Walk`) he doesn't hold on, he switches (`:197`).
+   - In window mode, the LCM with the mouse stretching rotates the camera (`mainwindow.cpp:956`).
+2. **Arrow.**
+   - Flying from the point of ammunition to the center of the target (`World::shootBullet`, `world.cpp:685`). Without a target, it flies horizontally.
+   - Fixed speed 30 m/s: at 20 m, a drop of about 2 m.
+   - The position is considered to be `g·dt²` instead of `½·g·dt²` (`dynamicworld_bullets.cpp`, `moveBullet`), so the fall depends on the frame rate.
+3. **Hitting.**
+   - Arrow is tested on the ellipsoid frame NPC, magnified twice (`dynamicworld_internal.h`, `NpcBodyList::rayTest`).
+   - Only the nearest body is taken.
+   - NPC only check for tics when the arrow has not hit the ground. So the arrow in NPC at the wall goes into the wall.
+   - `Bullet::onCollide` always stops the arrow.
+4. **Damage.** `DamageCalculator::rangeDamage` the dice drops and the chance to get in falls already beyond 15 m (`damagecalculator.cpp:60-102`).
+5. **Speed of animations.**
+   - Neither the layer nor the sequence has a velocity multiplier (`Pose::Layer`, `pose.h:115`).
+   -  `T_BOWRELOAD` recharges are always the same duration.
+6. **Tetiva** — morph of bow that is triggered by an event from animation. You can't set a morph frame, there's only a launch (`visualobjects.cpp:373`). Do the bows have G2 tension morph, you still need to check according to the game data.
+7. **Focus** searched for the hero (`WorldObjects::testObj`) direction, not the camera beam.
 
-## Как устроено
+## Design
 
-**Модули:**
-- **`common/game/archery.{h,cpp}`**, новый, чистые функции. `Archery::stats(npc, weapon)` по навыку, силе, ловкости и луку выдаёт параметры исполнения:
-  - покачивание и успокоение;
-  - время натяжения и удержания;
-  - запас дыхания;
-  - скорость стрелы;
-  - разброс при отпускании;
-  - скорость перезарядки.
+**Modules:**
+- **`common/game/archery.{h,cpp}`**, new, clean functions. `Archery::stats(npc, weapon)` for skill, strength, agility and bow gives parameters of execution:
+  - swaying;
+  - tension-time;
+  - breath-taking;
+  - arch-speed;
+  - let-off;
+  - recharge.
 
-  Все коэффициенты в одной таблице, чтобы балансировать по стенду.
-- **`common/world/objects/archer.{h,cpp}`**, новый, состояние стрелка в `Npc`:
-  - стадии: опущен → поднимает → наложена → тянет → держит → выстрел → перезарядка;
-  - натяжение `f` от 0 до 1, время удержания, усталость, дыхание;
-  - генератор покачивания: детерминированный шум, чтобы стенд повторялся.
+  All coefficients in one table to balance in the test environment.
+- **`common/world/objects/archer.{h,cpp}`**, new, shooter state in `Npc`:
+  - stages: lowered → raises → imposed → pulls → holds → shot → reload;
+  -  `f` tension from 0 to 1, retention time, fatigue, breathing;
+  - sway generator: deterministic noise to make the test bench repeat.
 
-  Входы от `PlayerControl`, позже от ИИ.
-- **`common/world/objects/hitzones.{h,cpp}`**, новый. Зоны попадания по костям строятся из `Skeleton` один раз, проверяются лучом по текущей позе:
-  - голова и шея, корпус, руки, ноги;
-  - капсулы от кости к дочерней кости, радиусы по размеру скелета;
-  - для скелетов без `BIP01 HEAD` (кровавая муха, мясной жук) — тело целиком, эллипсоид как сейчас.
-- **`common/graphics/mesh/bowdraw.{h,cpp}`**, новый, этап 2. Проход позы после `aim.apply`:
-  - IK правой руки ведёт кисть вдоль стрелы на `(1-f)·drawLen` к луку;
-  - дрожь, дыхание, проводка.
+  Entrances from `PlayerControl`, later from AI.
+- **`common/world/objects/hitzones.{h,cpp}`**, new. Bone hit zones are built from `Skeleton` once, checked by beam on current posture:
+  - head and neck, body, arms, legs;
+  - capsules from bone to daughter bone, radii by size of skeleton;
+  - for skeletons without `BIP01 HEAD` (blood fly, meat beetle) - the whole body, ellipsoid as now.
+- **`common/graphics/mesh/bowdraw.{h,cpp}`**, new stage 2. Postures after `aim.apply`:
+  - IK the right hand leads the hand along the arrow on `(1-f)·drawLen` to the bow;
+  - trembling, breathing, wiring.
 
-**Кадр героя в ручном режиме:**
-1. Мышь: горизонталь поворачивает героя, вертикаль наклоняет камеру. Камера стоит за плечом.
-2. Луч из центра экрана попадает в мир или в NPC в точке P; если ничего нет, P берём в 100 м.
-3. Желаемое направление: от стрелы в руке к P, то есть с поправкой на параллакс между камерой и рукой.
-4. В `Aim::Input` идут желаемое направление и **покачивание**. Покачивание — отдельный вход, его не сглаживаем, иначе фильтр `TrackRate` съест дрожь.
-5. По итоговой позе (`ZS_RIGHTHAND`, ось −X) получаем настоящую линию стрелы. Её проекция и есть перекрестие.
-6. Отпускание ЛКМ: стрела вылетает из этой позы по этой линии с конусом отпускания. Её скорость зависит от лука, силы и натяжения. Стрела помечена как точная (`Bullet::Precise`).
-7. Физика проверяет точную стрелу по зонам: сначала NPC на отрезке до земли, потом земля. Зона попадания и натяжение передаются в урон.
-8. Урон: (оружие + ловкость) × натяжение, затем броня как сейчас, остаток × множитель зоны, без кубика. AssessDamage и прочие реакции не меняются.
+**Manual character frame:**
+1. Mouse: Horizontal turns hero, vertical tilts camera. The camera's behind your shoulder.
+2. The beam from the center of the screen hits the world or NPC at a point P; if there is nothing, take P in 100 m.
+3. Desired direction: from the arrow in the hand to P, that is, with correction for parallax between the camera and the hand.
+4.  `Aim::Input` is in the direction it is intended to go and **wobbling**. The swaying is a separate input, it is not smoothed out, otherwise the `TrackRate` filter will eat the shiver.
+5. In the final position (`ZS_RIGHTHAND`, axis −X) we get the real line of the arrow. Her projection is the crossroads.
+6. LCM release: the arrow flies out of this pose along this line with the release cone. Its speed depends on the bow, strength and tension. Arrow marked as accurate (`Bullet::Precise`).
+7. Physics tests the exact arrow by zones: first NPC on the segment to the ground, then the ground. The hit zone and tension are transmitted to damage.
+8. Damage: (gun + agility) × tension, then armor as now, residue × zone multiplier, no cube. AssessDamage and the other reactions don't change.
 
-**Стартовые числа** (подбираем на стенде):
+**Starting numbers** (pick up):
 
-| Параметр | Новичок | Мастер | От чего зависит |
+| Parameter | Rookie | Master | What depends |
 |---|---|---|---|
-| Покачивание при полном натяжении, RMS по каждой оси | 0.9° (≈31 см на 20 м) | 0.25° (≈9 см на 20 м) | навык; усталость; у лука множителя нехватки силы нет |
-| Успокоение после поворота или шага | 0.6 с | 0.2 с | навык, ловкость |
-| Задержка дыхания | 2 с, покачивание ×0.4 | 5 с | навык; после неё 3 с покачивание ×1.5 |
-| Полное натяжение при `r = 1`, `T1` | 1,25 с | 1,25 с | сила / тугость; ловкость не участвует |
-| Ровный предел / предел рывка | `min(1, r)` / `min(1, m·r)` | | `m = 1,4`; тугость 30/65/150 урона — 10/27,5/70 силы |
-| Скорость натяжения | `v₀·max((1−φ)/(1+4φ), ε)` | | `φ = f/(m·r)`, `ε = 0,05`, `v₀ = (m/T1)·(−4/m − 5·ln(1−1/m))`; наклон: `v₀/CantDraw`, `CantDraw = 0,6` |
-| Удержание до дрожи | 3 с на полном при `r = 1` | потолок 8 с | `min(8, 3·R(φ)/R(1/m))`; потом дрожь растёт, через +4 с лук опускается сам |
-| Дрожь рывка, `TremorBurst` | 1,5 × качка | | множитель `clamp((f/r−1)/(m−1), 0, 1)`; заменяет `TremorWeak` у лука |
-| Скорость стрелы | 50 м/с (лёгкий) | 75 м/с (тугой) | лук; × f |
-| Разброс при отпускании | 0.6° | 0.1° | навык |
-| Перезарядка `T_BOWRELOAD` | ×0.85 | ×1.6 | ловкость 0…150 |
-| Перезарядка арбалета `T_CBOWRELOAD` | ×0.75 | ×1.4 | запас силы над нужной арбалету (этап 3) |
-| Зоны | голова ×2, корпус ×1, конечности ×0.6 | | множитель после вычета брони (до 2026-10-13 был до) |
-| Частичное натяжение | урон × f; меньше 0.3 — выстрела нет | | |
+| Full tension swaying, RMS on each axis | 0.9° (≈31 sm 20 m) | 0.25° (≈9 sm 20 m) | skill; fatigue; the multiplier bow has no lack of strength |
+| Calming down after a turn or step | 0.6 s | 0.2 s | skill |
+| Breathholding | 2 c, wobbling ×0.4 | 5 with | skill; then she went 3 with a sway ×1.5 |
+| Full tension under `r = 1`, `T1` | 1,25 s | 1,25 s | strength/tightness; sleight-of-hand |
+| Smooth limit/break limit | `min(1, r)` / `min(1, m·r)` | | `m = 1,4`;  30/65/150 Damage Strength – 10/27,5/70 Strength |
+| Tension velocity | `v₀·max((1−φ)/(1+4φ), ε)` | | `φ = f/(m·r)`, `ε = 0,05`, `v₀ = (m/T1)·(−4/m − 5·ln(1−1/m))`; slope: `v₀/CantDraw`, `CantDraw = 0,6` |
+| Holding to shivering | 3 full-on `r = 1` | ceiling 8 with | `min(8, 3·R(φ)/R(1/m))`; then the tremor grows, through +4, the bow drops itself |
+| Twitch, `TremorBurst` | 1,5 × pitching | | multiplier `clamp((f/r−1)/(m−1), 0, 1)`; replaces `TremorWeak` in onions |
+| Arrow speed | 50 m/s (light) | 75 m/s (tight) | bow; × f |
+| Dispersion in leave | 0.6° | 0.1° | skill |
+| Recharging `T_BOWRELOAD` | ×0.85 | ×1.6 | dexterity 0…150 |
+| Reloading the crossbow `T_CBOWRELOAD` | ×0.75 | ×1.4 | power reserve over the desired crossbow (stage 3) |
+| Zones | head ×2, body ×1, limbs ×0.6 | | multiplier after deduction of armor (up to 2026-10-13 was before the) |
+| Partial tension | damage × f; less than 0.3 - no shot fired | | |
 
-**Тугость лука**: `max(10 + 0,5·(damage_total − 30), требование силы предмета, 10)`. У луков G2 обычно требование по ловкости, поэтому силе нужна своя шкала. У арбалета остаётся прежняя тугость `max(0,6·damage_total, требование силы, 10)`. Поле `Stats::drawTime` означает время до ровного предела без рывка — его использует расчёт темпа `ArcherAi`.
+**Tightness of onions**: `max(10 + 0,5·(damage_total − 30), требование силы предмета, 10)`.  G2 bows usually have a dexterity requirement, so strength needs a scale. The crossbow remains the same tightness `max(0,6·damage_total, требование силы, 10)`. The `Stats::drawTime` field means time to a flat limit without a jerk - it is used by calculating the pace `ArcherAi`.
 
-**Цель баланса:** мастер уверенно попадает в голову с 20 м, новичок в корпус с 10 м. Сверяем с кубиком G2 на тех же дистанциях.
+**Balance-point:** master confidently hits the head with 20 m, new to the case with 10 m. We compare the G2 cube at the same distances.
 
-## Цель: поза лучника
+## Target: Archer posture
 
-К этому стремимся на всех стадиях выстрела: как держит лук настоящий лучник. Источники: [archery360 — точка натяжения](https://archery360.com/2025/11/20/how-to-tie-nocking-points-for-recurves-and-longbows/), [tradbow — настройка традиционного лука](https://tradbow.com/how-to-set-up-a-traditional-bow/), [Bowhunter — основы формы](https://www.bowhunter.com/editorial/fundamentals-good-shooting-form/480687), [Archery Country — выстрел вверх и вниз](https://archerycountry.com/blogs/archery/how-to-shoot-your-bow-uphill-or-downhill).
+This is what we strive for at all stages of the shot: how a bow is held by a real archer. Sources: [archery360 — tension-point](https://archery360.com/2025/11/20/how-to-tie-nocking-points-for-recurves-and-longbows/), [tradbow — sculpting](https://tradbow.com/how-to-set-up-a-traditional-bow/), [Bowhunter — form](https://www.bowhunter.com/editorial/fundamentals-good-shooting-form/480687), [Archery Country — shoot up](https://archerycountry.com/blogs/archery/how-to-shoot-your-bow-uphill-or-downhill).
 
-**Хват и стрела:**
-- рука держит лук за рукоять ниже середины лука;
-- стрела лежит на руке (у традиционного лука прямо на кулаке) и проходит у середины лука;
-- хвост стрелы на тетиве у её середины, точка натяжения на 0,5–1 см выше перпендикуляра от полки: стрела почти перпендикулярна тетиве;
-- лук стоит прямо или чуть наклонён вбок, плечи лука перпендикулярны стреле, стрела идёт сбоку от рукояти.
+**Grab and arrow:**
+- hand holds the bow by the handle below the middle of the bow;
+- the arrow lies on the hand (in a traditional bow directly on the fist) and passes at the middle of the bow;
+- arrow tail on the bowstring at its middle, tension point on 0,5–1 cm above the perpendicular from the shelf: the arrow is almost perpendicular to the bowstring;
+- bow stands straight or slightly tilted to the side, the shoulders of the bow are perpendicular to the arrow, the arrow goes sideways from the handle.
 
-**По стадиям:**
+**By stages:**
 
-| Стадия | Как правильно |
+| Stage | How right |
 |---|---|
-| Наложение | хвост на середине тетивы, стрела на кулаке |
-| Натяжение | кисть ведёт хвост прямо назад по линии стрелы; стрела не скользит по луку ни вверх, ни вниз; тетива — «V» с вершиной в пальцах |
-| Полное натяжение | хвост у лица, точка упора всегда одна; лучевая рука почти прямая; локоть тянущей руки на линии стрелы |
-| Выстрел | тетива уходит вперёд по той же линии, тянущая рука — назад вдоль лица |
-| Перезарядка | лук не опускается; рука идёт за стрелой и обратно, огибая голову |
-| Вверх и вниз | наклон в поясе: руки и плечи сохраняют букву «Т», меняется только наклон корпуса |
+| Overlay | tail in the middle of the bowstring, arrow on the fist |
+| Tension | the hand leads the tail directly back in the arrow line; the arrow does not slide on the bow either up or down; the string is "V"with a top in the fingers |
+| Full tension | tail on the face, the point of emphasis is always one; radius straight; elbow of the pulling arm on the arrow line |
+| Shot | the bowstring goes forward along the same line, the pulling hand goes back along the face |
+| Recharging | bows don't fall; the hand goes after the arrow and back, rounding the head |
+| Up and down | tilt in the belt: hands and shoulders retain the letter "T", only the inclination of the body changes |
 
-**Что у G2 не так.** Лук стоит прямо и перпендикулярно стреле, это верно. Но рука держит лук ровно за середину, а стрела проходит на 14–15 см выше середины, над кулаком. Морф натяжения `S_READY` тянет середину тетивы назад и на 15 см вверх, к этой стреле. Поэтому при ручном натяжении стрела скользила вдоль лука: у середины в начале, у ванильной точки наверху в конце.
+**What's wrong with G2 .** The bow stands straight and perpendicular to the arrow, that's right. But the hand holds the bow exactly in the middle, and the arrow passes on 14–15 cm above the middle, above the fist. The `S_READY` tension morph pulls the middle of the string back and at 15 cm upwards, towards this arrow. Therefore, under manual tension, the arrow slid along the bow: at the middle at the beginning, at the vanilla point at the top at the end.
 
-**Как сделано** (`BowDraw::alignBow`, `straightenString` в `resources.cpp`):
-- у каждого лука при загрузке появляются копии морфов тетивы: `S_DRAWN` из `S_READY` и `S_LOOSE` из `S_RELAX`. В них середина тетивы идёт прямо назад, перпендикулярно плечам, вбок только на 6 см, к стреле: стрела проходит сбоку от рукояти. Плечи гнутся как у G2. Морфы G2 не тронуты: NPC и автоприцел их и используют;
-- в ручном режиме, пока лук держится в прицеле и при перезарядке, лук поднимается в руке на 10 см, а левая рука по IK поднимает его так, чтобы прямо натянутая тетива кончалась там, где анимация держит хвост стрелы. Вход в позу за 0,3 с;
-- кисть ведёт хвост по линии стрелы, тетива `S_DRAWN` идёт с ней. Линия выстрела та же, что у анимации;
-- при выстреле тетива сразу уходит в `S_LOOSE` с силой по выстрелу (событие анимации отпускания приходит на 2–3 кадра позже и пропускается), а стрела из руки убирается (`MdlVisual::dropAmmo`; OpenGothic оставлял её в руке до следующей).
+**Implementation** (`BowDraw::alignBow`, `straightenString` in `resources.cpp`):
+- each bow appears when loaded copies of string morphs: `S_DRAWN` from `S_READY` and `S_LOOSE` from `S_RELAX`. In them, the middle of the bowstring goes directly back, perpendicular to the shoulders, sideways only on 6 cm, to the arrow: the arrow passes from the side of the handle. Shoulders bend like a bell G2.  G2 morphs untouched: NPC and autosight use them;
+- in manual mode, while the bow is held in sight and when reloading, the bow rises in the hand at 10 cm, and the left hand on IK raises it so that the straight-strung bowstring ends where the animation holds the tail of the arrow. Entering the pose for 0,3 s;
+- the hand leads the tail along the arrow, the `S_DRAWN` string goes with it. The shot line is the same as the animation;
+- when the bowstring is shot, it immediately goes to `S_LOOSE` with a shot force (the release animation event comes to the 2–3 frame later and is skipped), and the arrow is removed from the hand (`MdlVisual::dropAmmo`; OpenGothic I left it in my hand until the next one).
 
-**Критерии стенда** (`bow-draw.bench`, колонки `bd_*`):
+**Stand criteria** (`bow-draw.bench`, column `bd_*`):
 
-| Мера | Колонка | Цель | G2 | Сейчас |
+| Mera | Column | Goal | G2 | Current |
 |---|---|---|---|---|
-| Стрела над точкой хвата (верх кулака G2 — в 7,5 см) | `bd_overgrip` | 7–9 см: на кулаке | 14,3 | 8,3 |
-| Стрела относительно середины лука | `bd_atmiddle` | 0 ± 2 см | +14,8 | −1,1 |
-| Хвост — середина тетивы | `bd_nockgap` | 0 при полном натяжении, вбок ≤ 2 см в начале | — | 0 / 1,8 |
-| Стрела мимо рукояти, вбок | `bowgeom` | ≥ 0,5 см зазора | насквозь | 1,3 см |
-| Стрела к плечам лука | `bd_square` | 90 ± 3° | 88,4° | 88,4° |
-| Наклон лука вбок | `bd_cant` | ≤ 10°; наклонённый для быстрого выстрела 30 ± 3° | 1,8° | 1,8°; наклонённый 28,2° |
-| Левая рука не дотягивается | `bd_bowmiss` | ≤ 1 см | — | 0,2 |
-| Кисть, предплечье, стрела в голове | `hd_hand`, `hd_fore`, `hd_arrow` | не глубже 3 см | 9 | 2,4 (щека в момент выстрела) |
-| Линия выстрела | `aim.bench`, `manual-aim.bench` | как была | | та же, выстрел в выстрел |
+| Arrow above the grip point (top fist G2 - in 7,5 cm) | `bd_overgrip` | 7–9 see | 14,3 | 8,3 |
+| Arrow relative to the middle of the bow | `bd_atmiddle` | 0 ± 2 cm | +14,8 | −1,1 |
+| Tail is the middle of the string | `bd_nockgap` | 0 at full tension, sideways ≤ 2 cm at the beginning | — | 0 / 1,8 |
+| Arrow past the handle, sideways | `bowgeom` | ≥ 0,5 spot | through | 1,3 cm |
+| Arrow to the shoulders of a bow | `bd_square` | 90 ± 3° | 88,4° | 88,4° |
+| Side-tilt bow | `bd_cant` | ≤ 10°; quick-shot 30 ± 3° | 1,8° | 1,8°; inclined 28,2° |
+| Left hand is not reaching | `bd_bowmiss` | ≤ 1 cm | — | 0,2 |
+| Brush, forearm, arrow in the head | `hd_hand`, `hd_fore`, `hd_arrow` | not deeper than 3 cm | 9 | 2,4 (cheek-shot) |
+| Shot line | `aim.bench`, `manual-aim.bench` | how | | same shotgun |
 
-Проверено сценариями `bow-draw.bench` (все сегменты: новичок, мастер, темп 0,7 и 1,5, дрожь, перезарядка с трёх камер) и прицелом вверх и вниз (35°, 60° вверх, 30°, 55° вниз): хват, середина и тетива в цели на всех углах. Отклонения от цели:
-- **Вниз круче ~45°** анимация G2 заваливает лук набок (`bd_cant` 70°), вверх на 60° — на 16°. Лучник держал бы лук прямо, наклоняясь в поясе. Исправлять — поворотом рук вокруг стрелы, отдельной задачей.
-- **Резкий поворот прицела** (на 60° за кадр, только стенд) — один кадр анимация не в позе прицела, лук на этот кадр в позе G2.
-- **Тетива в начале натяжения** — до 1,8 см сбоку от хвоста: стрела идёт сбоку от рукояти, а тетива в покое в плоскости лука. К полному натяжению сходятся.
+Tested by `bow-draw.bench` scripts (all segments: beginner, master, pace 0,7 and 1,5, trembling, etc. recharge from three cameras) and sight up and down (35°, 60° up, 30°, 55° down): grip, middle and bow in target at all corners. Deviations from the objective:
+- **Down the steeper ~45°**  G2 animation rolls the bow to the side (`bd_cant` 70°), up on 60° - on the side 16°. The archer would hold the bow straight, leaning in his belt. Correct - by turning your hands around the arrow, a separate task.
+- **A sharp turn of sight** (on 60° per frame, only test bench) - one frame animation is not in the sight position, bow on this frame in the pose G2.
+- **The string at the beginning of tension** — to 1,8 cm side of the tail: the arrow goes side of the handle, and the bowstring at rest in the plane of the bow. The full tension converges.
 
-## Этапы
+## Stages
 
-Каждый шаг — отдельный коммит на ветке сессии. В main — только по команде.
+Each step is a separate committ on the session thread. In main, only on command.
 
-### Этап 1. Ядро: можно играть
+### Stage 1. Core: Playable
 
-1. **Опция.**
-   - `GAME/manualAim` с умолчанием 0 (`gothic.cpp:84`).
-   - `toggle manualaim` в Marvin (`marvin.{h,cpp}`).
-   - `ManualAim::isEnabled()` по образцу `Aim::isEnabled`.
-2. **`archery.{h,cpp}`** — параметры по таблице выше.
-3. **`archer.{h,cpp}`** — стадии, натяжение, удержание, дыхание, покачивание. Член `Npc::archer`, тик в `Npc::tick`.
-4. **Ввод** (`playercontrol.cpp`), отдельная ветка, когда ручной режим включён и лук в руках:
-   - ЛКМ нажата → `aimBow()`, потом натяжение; отпущена → выстрел;
-   - ПКМ опускает лук (Idle);
-   - Shift, пока лук поднят, — дыхание, а не переключатель шага;
-   - «вперёд» больше не стреляет;
-   - мышь поворачивает героя и при зажатой ЛКМ;
-   - в оконном режиме при поднятом луке протягивание мышью не вращает камеру (`mainwindow.cpp:956`).
+1. **Option.**
+   - `GAME/manualAim` silently 0 (`gothic.cpp:84`).
+   - `toggle manualaim` in Marvin (`marvin.{h,cpp}`).
+   - `ManualAim::isEnabled()` patterned `Aim::isEnabled`.
+2. **`archery.{h,cpp}`** — parameter.
+3. **`archer.{h,cpp}`** — stages, tension, holding, breathing, swaying.  `Npc::archer` member, tick in `Npc::tick`.
+4. **Entering** (`playercontrol.cpp`), separate branch when manual mode is on and the bow in the hands:
+   - LCD pressed → `aimBow()`, then tension; let go shot;
+   - PCM lowers onions (Idle);
+   - Shift, when the bow is raised, breathing, not a step switch;
+   - "no more" shooting forward;
+   - the mouse turns the hero and with the clamped LCM;
+   - in window mode with a raised bow, the mouse does not rotate the camera (`mainwindow.cpp:956`).
 
-   Пока стреляем только стоя: ходьба опускает лук.
-5. **Камера** (`camera.{h,cpp}`, `mainwindow.cpp` tickCamera):
-   - при поднятом луке смещение цели за правое плечо, короткая дистанция, коллизия как есть;
-   - новый `Camera::setFovScale(k)` пересобирает `proj` (`camera.cpp:129`), чтобы приблизить при полном натяжении.
-6. **Направление и покачивание.**
-   - `Npc::setManualAim(point)` из `PlayerControl` по лучу центра экрана.
-   - `MdlVisual::updateAim` берёт ручную точку вместо цели.
-   - `Aim::Input::sway` добавляется в `Aim::apply` без сглаживания.
-7. **Линия стрелы.**
-   - `MdlVisual`/`Npc::arrowRay(pos,dir)` из итоговой позы (`ZS_RIGHTHAND`, −X).
-   - `Npc::releaseArrow()`: S_BOWSHOOT, `WorldObjects::shootBullet` с этой позой, конусом и скоростью. Боеприпас списывается как в `shootBow`.
-   - Флаги `Bullet`: `Precise`, натяжение, зона.
-8. **Физика точной стрелы** (`dynamicworld_bullets.cpp` moveBullet):
-   - сначала NPC на отрезке до точки попадания в землю;
-   - кандидаты по эллипсоиду, отсортированные по расстоянию;
-   - точная проверка зон через колбэк; промах — стрела летит дальше.
-   - То же для NPC, который сам входит в стрелу (`onMoveNpc`).
-   - Падение `½·g·dt²` для всех снарядов. NPC-лучники станут чуть точнее, это совпадает с их собственной баллистикой в `bulletVelocity`.
-9. **`hitzones.{h,cpp}`** для людей и автоматически для остальных; `Npc::rayHitZone(from,to,t)`.
-10. **Урон** (`damagecalculator.cpp`): для точной стрелы нет кубика и спада по дистанции; урон × натяжение, после брони × множитель зоны.
-11. **Перекрестие** в `MainWindow::paintEvent`. Линия стрелы пересекается с миром и NPC, точка проецируется на экран, рисуется небольшой крест линиями `Painter`.
-12. **Фокус по лучу прицела**: NPC под перекрестием через `rayNpc` и `testFocusNpc`, без «липкого» фокуса. Через `setTarget` идут имя над целью и реакции на угрозу.
-13. **Стенд**, см. «Проверка».
+   While shooting only standing: walking lowers the bow.
+5. **Camera** (`camera.{h,cpp}`, `mainwindow.cpp` tickCamera):
+   - with a raised bow, the target shift over the right shoulder, a short distance, collision as is;
+   -  `Camera::setFovScale(k)` reassembles `proj` (`camera.cpp:129`) to approximate under full tension.
+6. **Direction and swaying.**
+   - `Npc::setManualAim(point)` from `PlayerControl` on the center of the screen.
+   - `MdlVisual::updateAim` takes a hand-point instead of a target.
+   - `Aim::Input::sway` added to `Aim::apply` without smoothing.
+7. **Arrow line.**
+   - `MdlVisual`/`Npc::arrowRay(pos,dir)` posture (`ZS_RIGHTHAND`, −X).
+   - `Npc::releaseArrow()`: S_BOWSHOOT, `WorldObjects::shootBullet` with this posture, cone and speed. Ammunition is written off as in `shootBow`.
+   -  `Bullet`: `Precise`, tension, zone.
+8. **Physics of precision arrow** (`dynamicworld_bullets.cpp` moveBullet):
+   - first NPC at the point of entry into the ground;
+   - ellipsoid candidates sorted by distance;
+   - spot-checking; miss - the arrow flies further.
+   - Same for NPC, which itself enters the arrow (`onMoveNpc`).
+   -  `½·g·dt²` drop for all projectiles. NPC-the archers will become a little more precise, this coincides with their own ballistics in the `bulletVelocity`.
+9. **`hitzones.{h,cpp}`** for the people and automatically for the rest of the; `Npc::rayHitZone(from,to,t)`.
+10. **Damage** (`damagecalculator.cpp`): for an accurate arrow there is no cube and decline in distance; damage × tension, after armor × zone multiplier.
+11. **Crossroads** in `MainWindow::paintEvent`. The arrow line intersects with the world and NPC, the dot is projected onto the screen, a small cross is drawn with lines `Painter`.
+12. **Focus on the beam of sight**: NPC under the crosshairs through `rayNpc` and `testFocusNpc`, without "a sticky" focus.  `setTarget` is the name over the target and the response to the threat.
+13. **Test setup**, see "Verification".
 
-**Готово, когда:**
-- с мышью можно стрелять в любую точку;
-- перекрестие качается, а стрелы ложатся по нему с честным падением;
-- попадание в голову даёт ×2;
-- автоприцеливание при `manualAim=0` не изменилось: `aim.bench` даёт те же числа.
+**Ready when:**
+- you can shoot anywhere with a mouse;
+- the cross-hairs swing and arrows fall on it with an honest fall;
+- head-to-head ×2;
+-  `manualAim=0` auto-aiming is unchanged: `aim.bench` gives the same number.
 
-#### Этап 1: итог
+#### Stage 1: outcome
 
-**Код:**
-- `game/archery` — таблица параметров;
-- `world/objects/archer` — стадии натяжения, удержание, дыхание, покачивание;
-- `graphics/mesh/hitzones` — капсулы на костях;
-- ручная ветка в `PlayerControl`, камера из-за плеча в `Camera`, перекрестие в `MainWindow`;
-- точные стрелы в `DynamicWorld` и `Bullet`, урон без кубика в `DamageCalculator`;
-- стенд: `manual`, `stats`, `aimat`, `volley`, `immortal`, `zones`, `open` (было `clear`, в main это имя занято уборкой NPC), таблица «Manual aim» в отчёте, сценарий `manual-aim.bench`.
+**Code:**
+- `game/archery` — parameter;
+- `world/objects/archer` — stages of tension, retention, breathing, swaying;
+- `graphics/mesh/hitzones` — bone-capsule;
+- hand-branch `PlayerControl`, the camera from behind the shoulder in `Camera`, crosshairs in `MainWindow`;
+- precise arrows in `DynamicWorld` and `Bullet`, damage without a cube in the `DamageCalculator`;
+- booth: `manual`, `stats`, `aimat`, `volley`, `immortal`, `zones`, `open` (was `clear`,  main is the name occupied by cleaning NPC), the table "Manual aim" in the report, script `manual-aim.bench`.
 
-**Что выяснилось по ходу:**
-- **Голова и грубая проверка.** Грубая проверка NPC для стрел — сфера вокруг ног радиусом с коробку столкновений, и голова человека в неё не попадает. Для точных стрел своя проверка: отрезок проходит в двух радиусах коробки от её середины. Дальше решают кости.
-- **Стрелы и камень.** От камня и металла стрелы отскакивают до 3 раз, это старое поведение OpenGothic. В логе промах записывается по первому касанию земли.
-- **Падение стрелы.** Шаг считался с `g·dt²`, теперь с `½·g·dt²` для всех снарядов. Автоприцеливание NPC от этого не изменилось.
-- **Бот стенда берёт выше**, как лучник (`aimat ... raw` — прямо в центр зоны). Так стенд меряет покачивание, а не баллистику.
-- **Точка на поляне.** В `NW_XARDAS_TOWER_VALLEY_091` впереди скала в 11 м. Сценарий стреляет у `NW_XARDAS_TOWER_VALLEY_01` (`turn 225`): там 50 м открыто, но земля уходит вниз, фермер висит на высоте героя.
+**What's turned out along the way:**
+- **Head and rough check.** Rough NPC for arrows is a sphere around the legs with a radius of a box of collisions, and the person's head does not fall into it. For accurate arrows, its own test: the segment passes within two radii of the box from the middle of it. Next, the bones decide.
+- **Arrows and stone.** From stone and metal, arrows bounce back to 3 times, this is old behavior OpenGothic. In the log, misses are recorded on the first touch of the ground.
+- **Arrow fall.** The step was counted with `g·dt²`, now with `½·g·dt²` for all rounds.  NPC auto-targeting hasn't changed from this.
+- **Bot test bench takes higher**, as an archer (`aimat ... raw` - directly in the center of the zone). So the test bench measures swaying, not ballistics.
+- **Point in the clearing.**  `NW_XARDAS_TOWER_VALLEY_091` ahead of the cliff at 11 m. The script shoots at `NW_XARDAS_TOWER_VALLEY_01` (`turn 225`): there 50 m is open, but the ground goes down, the farmer hangs at the height of the hero.
 
-**Числа стенда** (бот целится идеально, без поправок человека; 5 выстрелов на строку; промах, упавший далеко, отчёт пишет в следующую строку):
+**Stand numbers** (the bot aims perfectly, without human corrections; 5 line-shot; A shortcut that has fallen far, the report writes in the next line):
 
-| Кто | Цель | Попадания |
+| Whoa | Goal | Hitting |
 |---|---|---|
-| Мастер (ловкость 120, лук 100%) | голова, 10 м | 5 из 5 |
-| Мастер | голова, 20 м | 5 из 5 |
-| Мастер | корпус, 20 м / 30 м | 4 из 5 / 4 из 5 |
-| Новичок (ловкость 15, лук 10%) | корпус, 10 м | 4 из 5 (голова, корпус ×2, конечность) |
-| Новичок | корпус, 20 м | 3 из 5 |
-| Новичок | голова, 10 м | 0 из 5 в голову (1 в корпус) |
+| Master (120 agility, bow 100%) | head, 10 m | 5 from 5 |
+| Master | head, 20 m | 5 from 5 |
+| Master | body, 20 m/ 30 m | 4 from 5 / 4 from 5 |
+| Beginner (15 agility, bow 10%) | body, 10 m | 4 from 5 (head, body ×2, limb) |
+| Rookie | body, 20 m | 3 from 5 |
+| Rookie | head, 10 m | 0 from 5 to head (1 to body) |
 
-- **Покачивание** при полном натяжении: новичок 1,8° RMS по двум осям, мастер 0,35°.
-- **Натяжение:** 0,93 с у новичка, 0,53 с у мастера.
-- **Задержка дыхания:** покачивание ×0,4, запас тратится за 2,5 с.
-- **Удержание дольше предела:** дрожь, потом руки опускают тетиву, выстрела нет, усталость 1.
-- **Урон** при ловкости 15 и луке на 15: корпус −15, голова −45. Это (15+15)×2 минус защита 15.
-- **Полнатяжения:** урон ×0,59.
+- **wobbling** under full tension: new 1,8° RMS on two axes, master 0,35°.
+- **Tension:** 0,93 from the beginner, 0,53 from the master.
+- **Breathholding:** ×0,4, the stock is spent for 2,5 s
+- **Retention beyond the limit:** trembling, then hands lower bowstring, no shot, fatigue 1.
+- **Damage** with agility 15 and bow on 15: −15 body, head −45. This (15+15)×2 minus protection 15.
+- **Full-tension:** damage ×0,59.
 
-**Проверено на стенде, но не руками:**
-- игровая камера из-за плеча с приближением при натяжении;
-- фокус по лучу прицела;
-- стрельба без ручного прицела не изменилась (`aim.bench` — те же числа и те же мёртвые овцы).
+**Checked in the test environment, but not with hands:**
+- playcam over the shoulder with a tension approach;
+- focus sight-beam;
+- shooting without a handsight has not changed (`aim.bench` - same numbers and same dead sheep).
 
-**Прицел после прогона** переделан: галочка «v» в точке прицела (в игре — ровно центр экрана в этом кадре), скобки вокруг неё показывают разброс стрелы. Во время перезарядки скобки широкие, прицел не двигается.
-  - При полном натяжении разброс 0,8° у мастера (скобки сошлись к галочке) и 3,2° у новичка.
-  - Плавность (`crosshair speed max / its step` в отчёте): раньше раскрытие сразу шло со скоростью до 130°/с, теперь разгоняется пружиной, максимум 38°/с, прирост за кадр (30 к/с) не больше 23°/с. Попадания те же выстрел в выстрел.
-  - Рисует `ui/crosshair.{h,cpp}`: игра и оверлей стенда — одни и те же линии.
-  - Корпус в ручном режиме догоняет мышь втрое быстрее (`Aim::Input::manual`).
-  - Окно на заднем плане и стенд мышь больше не захватывают.
+**Post-run sight** reworked: tick "v" at the point of sight (in the game - exactly the center of the screen in this frame), brackets around it show the spread of the arrow. During recharging, the brackets are wide, the sight does not move.
+  - At full tension, the spread of 0,8° in the master (brackets converged to the tick) and 3,2° in the beginner.
+  - Smoothness (`crosshair speed max / its step` in the report): before the disclosure immediately went at a speed of 130° / s, now accelerates with a spring, maximum 38° / s, increase per frame (30 k / s) no more than 23° / s. Getting the same shot in the shot.
+  - Draws `ui/crosshair.{h,cpp}`: game and overlay test bench - the same lines.
+  - The body in manual mode catches up with the mouse three times faster (`Aim::Input::manual`).
+  - The window in the background and the test bench mouse no longer capture.
 
-**Только руками** (стенд мышь не двигает):
-- ощущение мыши;
-- перехват мыши в окне;
-- прицел в интерфейсе (стенд рисует те же линии на оверлее, свой интерфейс игра в кадр не пишет).
+**Only with hands** (mouse test bench doesn't move):
+- mouse-feeling;
+- mouse-snap;
+- sight in the interface the (test bench draws the same lines on the overlay, the game does not write its own interface in the frame).
 
-### Этап 2. Тело и ритм
+### Stage 2. Body and rhythm
 
-1. **Двухзвенное IK** вынести из `FootIk::solve` в `IkMath` (общее для ног и рук), ноги не меняются.
+1. **Two-tiered IK** take from `FootIk::solve` to `IkMath` (common to the legs and hands) and the legs do not change.
 2. **`bowdraw.{h,cpp}`**:
-   - правая кисть идёт по натяжению от тетивы у лука к точке упора;
-   - упор по навыку: у новичка грудь, у мастера щека;
-   - стрела в руке смещается вдоль своей оси;
-   - при подъёме и перезарядке вес прохода плавно нарастает, пока анимация не дошла до прицела.
-3. **Частичное натяжение** становится видно глазами: урон и скорость по `f` уже работают с этапа 1.
-4. **Дрожь** от усталости и нехватки силы на кистях и плечах (тот же шум, что в прицеле), дыхание грудью, проводка после выстрела.
-5. **Скорость слоя анимации** (`pose.{h,cpp}`):
-   - у `Layer` постоянная скорость, задаётся при старте;
-   - время анимации = (now − sAnim)·speed — через один помощник во всех местах, где сейчас `tickCount - sAnim`: кадры, `isFinished`, `canInterrupt`, события, звуки, частицы, скорость шага;
-   - при переходе на `next` скорость сбрасывается в 1.
-   - Сразу: `T_BOWRELOAD` по ловкости.
-6. **Тетива.** Проверить на стенде, есть ли у луков G2 морф натяжения. Если есть — `VisualObjects` получает «поставить кадр морфа», тетива идёт по `f`. Если нет — пропускаем.
-7. **Звук:** скрип тетивы при удержании, из существующих звуков игры.
-8. **`manualAim` по умолчанию 1** — сделано раньше этапа, по просьбе 2026-10-12; `aim.bench` выключает ручной режим, чтобы проверять прежнее автоприцеливание.
+   - right hand stretches from bowstring to the point of stop;
+   - the first one is the master of the breast, the master of the cheek;
+   - the arrow in the hand moves along its axis;
+   - when lifting and recharging, the weight of the passage smoothly increases until the animation reaches the sight.
+3. **Partial tension** it is visible to the eyes: damage and speed on `f` are already working from the stage 1.
+4. **Trembling** from fatigue and lack of strength on the hands and shoulders (the same noise as in the sight), breathing with the chest, wiring after the shot.
+5. **Speed of the animation layer** (`pose.{h,cpp}`):
+   -  `Layer` has a constant speed, set at start;
+   -  = (now − sAnim)·speed – through one assistant in all places where now `tickCount - sAnim`: frames, `isFinished`, `canInterrupt`, events, sounds, particles, step speed;
+   - when switching to `next`, the speed is reset in 1.
+   - Right away: `T_BOWRELOAD` in agility.
+6. **Tetiva.** Check in the test environment if the bows have G2 tension morph. If there is - `VisualObjects` gets "put a frame of the morph", the string goes along `f`. If not, we'll pass.
+7. **Sound:** creak strings when holding, from existing game sounds.
+8. **`manualAim` default 1** — made before the stage, upon request 2026-10-12; `aim.bench` turns off manual mode to check for previous auto aiming.
 
-**Готово, когда:** на видео рука тянет, держит, дрожит и проводит; ловкость заметно меняет темп; события перезарядки (стрела в руке) не сбиваются при любой скорости.
+**Ready when:** in the video, the hand pulls, holds, trembling and conducts; sleight-of-hand changes pace; reloading events (arrow in hand) do not get knocked down at any speed.
 
-#### Этап 2: итог
+#### Stage 2: outcome
 
-Сделано 2026-10-12, сценарий `scripts/bench/bow-draw.bench` (камера близко сбоку и спереди).
+Made by 2026-10-12, `scripts/bench/bow-draw.bench` (script camera close to the side and front).
 
-- **IK.** Двухзвенный решатель вынесен в `IkMath::twoBone`, ноги на нём же. `aim.bench` до и после — те же числа побайтно.
-- **Натяжение** (`graphics/mesh/bowdraw`, проход после `Aim`):
-  - Анимации G2 держат лук натянутым до лица всё время. Правая кисть идёт вперёд вдоль стрелы на столько, насколько лук не натянут, стрела в ней. Кисть сохраняет поворот, поэтому линия стрелы не меняется.
-  - Лук G2 — морф-меш: `S_NORMAL` покой, `S_SHOOT` натяжение, `S_READY` удержание (тетива оттянута на 44 см), `S_RELAX` отпускание с вибрацией. Пока тянешь вручную, `S_READY` задаётся с силой натяжения (`VisualObjects::setMMShape`), а события анимаций для лука пропускаются. Тетива всегда у пальцев.
-  - Рука G2 не дотягивается до тетивы в покое (не хватает до 20 см). Ход ограничен досягаемостью руки (92 % её длины), и натяжение растянуто на этот ход: в начале лук чуть преднатянут, кисть движется с первого кадра.
-  - Перезарядку переделал после просмотра, см. ниже.
-  - Отпустить, не дотянув до порога 0,3: тетива возвращается за 1/3 с, выстрела нет.
-- **Упор по навыку** (новичок к груди, мастер к щеке) не делал. Опущенный упор меняет линию стрелы, а `Aim` меряет её до этого прохода, так что стрела у новичка уходила бы вверх. Польза только видимая, отложено.
-- **Дрожь.** Медленная качка (дрейф, дыхание) поворачивает грудь, как раньше. Дрожь (усталость, слабость для лука) поворачивает обе руки вокруг груди: стрела отклоняется так же, голова стоит. После предела удержания изменение качки за кадр растёт с 0,06° до 0,4°.
-- **Проводка.** После выстрела кисть уходит на 4 см назад за лицо и возвращается (0,3 с, без рывков), тетива вибрирует морфом отпускания.
-- **Скорость слоя** (`Pose::setAnimSpeed`): у слоя своё время от старта, через одну функцию — кадры, конец, события, звуки, частицы, шаг. Следующая анимация стартует со скоростью 1. `T_BOWRELOAD` идёт в 0,85–1,6 раза быстрее по ловкости.
+- **IK.** Two-tiered solver is made in `IkMath::twoBone`, feet on it. `aim.bench` before and after the same numbers.
+- **Tension** (`graphics/mesh/bowdraw`, pass-through `Aim`):
+  -  G2 animations keep bow pulled to face all the time. The right hand goes forward along the arrow as long as the bow is not stretched, the arrow in it. The brush retains the rotation, so the arrow line does not change.
+  -  G2 bow - morph mesh: `S_NORMAL` rest, `S_SHOOT` tension `S_READY` retention (string pulled at 44 cm), `S_RELAX` release with vibration. While pulling by hand, `S_READY` is set with tension (`VisualObjects::setMMShape`), and animation events for the bow are skipped. The string is always on the fingers.
+  - The G2 hand does not reach the bowstring at rest (not enough to 20 cm). The stroke is limited to the reach of the hand (92 % of its length), and the tension is stretched on this move: at the beginning the bow is slightly pretense, the hand moves from the first frame.
+  - Reloaded after viewing, see below.
+  - Release, not reaching the threshold of 0,3: bowstring returns for 1/3 s, no shot.
+- **Emphasis on skill** (novice to the chest, master to the cheek) did not do. The lowered stop changes the arrow line, and `Aim` measures it to this pass, so that the arrow in the beginner would go upwards. The only benefit is visible, postponed.
+- **Trembling.** Slow rolling (drift, breathing) turns the chest as before. Trembling (tiredness, weakness for bow) turns both hands around the chest: the arrow deflects the same way, the head stands. After the retention limit, the change in pitch per frame increases from 0,06° to 0,4°.
+- **Wiring.** After the shot, the brush goes 4 cm back behind the face and returns (0,3 s, no jerks), the bowstring vibrates with a release morph.
+- **Layer speed** (`Pose::setAnimSpeed`): the layer has its time from the start, through one function - frames, end, events, sounds, particles, step. Next animation starts at speed 1. `T_BOWRELOAD` it goes 0,85–1,6 times faster in dexterity.
 
-  | Скорость | Перезарядка |
+  | Speed | Recharging |
   |---|---|
-  | 0,7 | 1,67 с |
-  | 0,93 (новичок) | 1,27 с |
-  | 1,45 (мастер) | 0,83 с |
-  | 1,5 | 0,80 с |
+  | 0,7 | 1,67 s |
+  | 0,93 (newcomer) | 1,27 s |
+  | 1,45 (master) | 0,83 s |
+  | 1,5 | 0,80 s |
 
-  На каждой скорости события те же и по разу: `S_RELAX` → стрела в руку → `BOWRELOAD` → `S_READY`.
-- **Звук натяжения** не нашёлся. `READYBOW` ссылается на `Flap1.wav`, которого нет в данных игры; `BOWRELOAD` и `DRAWSOUND_BOW` — свист `Woosh_After_01.wav`. Натяжение без звука; нужен свой wav.
-- **Стенд:** `bowdraw on|off`, `animspeed`, `sfx`; в лог пишутся события анимаций героя и его звуки; колонки `bd_*`.
-- **Регрессия:**
-  - `aim.bench` (автоприцел, ручной режим выключен): таблица, события и урон по овцам те же;
-  - `manual-aim.bench`: новичок попадает выстрел в выстрел как раньше. У мастера время выстрелов сдвинулось (перезарядка быстрее), отсюда другая случайная выборка: на 20 м в голову 2/5 вместо 4/5 при том же разбросе стрелы. Перенос дрожи на руки попаданий не изменил;
-  - `lean`, `gaze-ambient`: как до этапа, в пределах изменений от переходов анимаций из main.
+  At each speed, the events are the same and at once: `S_RELAX` → an arrow in the hand → `BOWRELOAD` → `S_READY`.
+- **Tension sound** I didn't find it. `READYBOW`  `Flap1.wav` is not present in the game; `BOWRELOAD` and `DRAWSOUND_BOW` is a whistle `Woosh_After_01.wav`. Tension without sound; need wav.
+- **Test setup:** `bowdraw on|off`, `animspeed`, `sfx`; in the log written events of the animations of the hero and his sounds; column `bd_*`.
+- **Regression:**
+  - `aim.bench` (autosight, manual mode turned off:)table, events and damage on sheep the same;
+  - `manual-aim.bench`: the newcomer gets shot as before. The master shot time shifted (reload faster), hence another random sample: at 20 m in the head 2/5 instead of 4/5 with the same spread of the arrow. The transfer of tremors to the hands of hits did not change;
+  - `lean`, `gaze-ambient`: as before, within the limits of changes from the transitions of animations from main.
 
-#### Этап 2: правки после просмотра
+####  2 Stage: edits after viewing
 
-Замечания по видео: стрела накладывается заметно выше центра лука; доставание стрелы кривое и задевает голову.
+Video: Arrow is applied significantly above the center of the bow; crooked arrow and hits the head.
 
-- **Стрела выше центра лука — так в самих данных G2.** Замер в системе координат стрелы (`ZS_RIGHTHAND`): рукоять лука на 14 см ниже линии стрелы; середина тетивы в покое — на высоте рукояти; морф `S_READY` тянет её назад и на 15 см вверх, к линии стрелы у лица. Стрела у G2 и при полном натяжении идёт в 14 см над рукоятью, у лица это незаметно, а при наложении видно.
-  - Исправление: хвост стрелы идёт по пути середины тетивы (вершина из морфа, `Morph::peakAt`/`peakMove`, берутся из файла при загрузке), а не вдоль стрелы. Стрела параллельна себе, направление выстрела то же. При наложении стрела ложится к центру лука, к полному натяжению поднимается в ванильную позу у лица; тетива и хвост стрелы всегда в одной точке.
-- **Перезарядка.** У ванильной `T_BOWRELOAD` три беды:
-  - кисть и новая стрела проходят сквозь голову (метрика: до −9 см внутрь капсулы головы);
-  - лук опускается к бедру, стрела накладывается там, лук поднимается снова — в режиме прицела это выглядит сломанным;
-  - рука срывается с лица к колчану почти мгновенно (рывок 17–33 см за кадр, скорость до 8–9 м/с).
+- **Arrow above the center of the bow - so in the data themselves G2.** Measurement in the coordinate system of the arrow (`ZS_RIGHTHAND`): handle bow on 14 cm below the arrow line; mid-string at rest - at the height of the handle;  `S_READY` morph pulls her back and on 15 cm upwards, to the arrow line at her face. The arrow in G2 and at full tension goes in 14 cm above the handle, in the face it is imperceptible, and when applied it is visible.
+  - Correction: The tail of the arrow follows the path of the middle of the bowstring (the morph top, `Morph::peakAt`/`peakMove`, is taken from the file when it is loaded), rather than along the arrow. The arrow is parallel to itself, the direction of the shot is the same. When applying the arrow lies to the center of the bow, to full tension rises into a vanilla pose at the face; the bowstring and tail of the arrow are always at the same point.
+- **Recharging.** Vanilla `T_BOWRELOAD` has three troubles:
+  - hand and new arrow pass through the head (metric: up to −9 cm inside the head capsule);
+  - the bow goes down to the thigh, the arrow is applied there, the bow goes up again - in sight mode it looks broken;
+  - hand is broken from face to quiver almost instantly (jump 17–33 cm per frame, speed up to 8–9 m / s).
 
-  Теперь:
-  - Верх тела держит позу прицела всю перезарядку (`BowDraw::hold`, до `Aim`; поза снимается, пока лук неподвижно натянут, держится относительно направления тела у таза: анимация поворачивает бёдра).
-  - Кисть идёт от щеки вокруг головы со стороны правого плеча к колчану — туда, где анимация берёт стрелу (её кадр на 12 % перезарядки, `Pose::animRelative`), и оттуда снова вокруг головы к тетиве. Путь — в цилиндрических координатах вокруг оси головы, не ближе 15 см к ней; поворот кисти по сферической интерполяции, локоть по IK. До колчана не быстрее 0,25 с даже у ловкого.
-  - `Aim` не перемеряет стрелу, пока идёт анимация перезарядки (рука у колчана замирает, и прицел принимал её за натянутую стрелу, доворачивая грудь на 80° вниз); `Archer` заканчивает перезарядку только после анимации (раньше при медленном темпе «готов» наступал посреди неё).
+  Now:
+  - The upper body holds the sight position all over the reload (`BowDraw::hold`, up to `Aim`; pose is removed until the bow is motionlessly stretched, held relative to the direction of the body at the pelvis: animation turns the hips).
+  - The hand goes from the cheek around the head from the right shoulder to the quiver - where the animation takes the arrow (its frame is on 12 % recharge, `Pose::animRelative`), and from there again around the head to the bowstring. The path is in cylindrical coordinates around the axis of the head, no closer to 15 cm to it; turning the hand along spherical interpolation, elbow on IK. No faster than 0,25, even at the dexterous.
+  - `Aim` does not measure the arrow while the animation of reloading is going on (the hand of the quiver freezes, and the sight took it for a strained arrow, turning the chest on 80° downwards); `Archer` finishes recharging only after animation previously (at a slow pace, the "ready came" in the middle of it).
 
-  | Перезарядка | Было | Стало |
+  | Recharging | It was | Stallo |
   |---|---|---|
-  | Рывок кисти за кадр | 25–33 см | до 5 см |
-  | Скорость кисти | до 8,7 м/с | до 3,3 м/с |
-  | В голове, глубже всего | 9 см | 2,4 см (упор у щеки в момент выстрела) |
-  | Лук | к бедру и обратно | поднят всё время |
+  | A snatch of the brush off-screen | 25–33 cm | up to 5 cm |
+  | Hand speed | up to 8,7 m/s | up to 3,3 m/s |
+  | In the head, deepest | 9 cm | 2,4 cm (cheek emphasis at the time of shot) |
+  | Onions | hip and back | raised up |
 
-  Сценарий `bow-draw.bench`: перезарядка с неподвижных камер сбоку и сзади и из игровой камеры; колонки `hd_hand hd_fore hd_arrow` (расстояние до капсулы головы), `rh_*` (кисть в системе тела), `bd_hold bd_nock`.
-- **Точность мастера (2/5 вместо 4/5 в голову на 20 м) — не регрессия.** Качка — детерминированная функция времени, и попадание в голову на 20 м (±0,3°) зависит от того, в какую фазу качки пришёлся выстрел. Любая правка, меняющая время (темп перезарядки, её конец), меняет и выборку. Проверка по 40 выстрелов, мастер, 20 м, голова, с одним только сдвигом начала записи:
+   `bow-draw.bench` scenario: recharge from still cameras on the side and back and from the game camera;  `hd_hand hd_fore hd_arrow` (distance to head capsule), `rh_*` (hand in body system), `bd_hold bd_nock`.
+- **Master accuracy (2/5 instead of 4/5 in the head at 20 m) is not regression.** Running is a deterministic function of time, and hitting the head at 20 m (±0,3°) depends on the pitching phase in which the shot was shot. Any edit that changes time (recharge rate, its end) changes the sample. Check by 40 shots, master, 20 m, head, with only one shift of the recording start:
 
-  | Сдвиг | Без натяжения | С натяжением (темп 1) |
+  | Shift | No tension | With tension (tempo 1) |
   |---|---|---|
   | 0 | 31 | 22 |
-  | 137 мс | 23 | 27 |
-  | 311 мс | 18 | 29 |
-  | среднее | 24 | 26 |
+  | 137 ms | 23 | 27 |
+  | 311 ms | 18 | 29 |
+  | mean | 24 | 26 |
 
-  Отклонение стрелы при удержании (p50) везде 0,31–0,38°. Для сравнения правок смотреть `off p50 / p90`, а не попадания; попадания — только на больших выборках (этап 4).
+  Deflection of the arrow at retention (p50) everywhere 0,31–0,38°. For comparison, watch `off p50 / p90`, not hits; infections - only on large samples (stage 4).
 
-### Этап 3. Расширения
+### Stage 3. Expansion
 
-1. **Зоны монстров:** проверить по `quad-list` радиусы голов; волк, мракорис, орк, тролль, падальщик, полевой хищник и ещё около 20.
+1. **Monster zones:** check the radii of the heads by `quad-list`; wolf, darkwood, orc, troll, scavenger, field predator and more 20.
 
-#### Этап 3: зоны попадания по сетке
+#### Step 3: grid-based hit zones
 
-Сделано 2026-10-12. Проверка по 31 существу (`scripts/bench/zones.bench`: герой превращается в каждое, зоны рисуются поверх, `overlay zones`) показала, что угадывание толщины по имени кости и размеру скелета не годится. У волка голова закрыта на 10%, у кабана и падальщика на 0–1%, у тролля тело на 3%: стрела в голову зверя почти всегда засчитывалась мимо или в другую зону.
+Done 2026-10-12. Testing on the 31 of the creature (`scripts/bench/zones.bench`: hero turns into each, zones are drawn on top, `overlay zones`) showed that guessing the thickness of the name of the bone and the size of the skeleton is not suitable. The wolf’s head is closed on 10%, the boar and scavenger on 0–1%, the troll’s body on 3%: the arrow in the head of the beast almost always counted past or into another zone.
 
-**Как теперь:** толщина капсул берётся из сетки тела (`HitZones::fit`).
-- При загрузке модели у каждой кости собираются её точки, до 400 на кость. Для вершины берётся кость с наибольшим весом, координаты в системе этой кости. Жёсткие части (камни голема, панцири) тоже собираются, на кости своего имени. Голова человека — отдельная сетка на `BIP01 HEAD`.
-- Каждая точка относится к ближайшей капсуле своей кости.
-- Радиус капсулы берётся так, чтобы внутрь попадало 80% её точек, у головы 90%: морда, затылок, рога — тоже голова. Кости, где точек меньше трёх, остаются с угаданным радиусом.
-- Дальний конец капсулы головы теперь привязан к самой голове, а не к слоту шлема: слот в анимации смещается относительно головы, и капсула съезжала с лица.
+**How about now:** capsule thickness is taken from the body mesh (`HitZones::fit`).
+- When loading the model, each bone has points collected, up to 400 per bone. The top is the bone with the highest weight, the coordinates in the system of this bone. Hard parts (golem stones, shells) also gather, on the bones of their name. The head of a person is a separate grid on `BIP01 HEAD`.
+- Each dot is the nearest capsule of its bone.
+- The radius of the capsule is taken so that the 80% of its points falls inside, at the head of 90%: muzzle, back of the head, horns - also the head. Bones with less than three dots remain with the predicted radius.
+- The far end of the head capsule is now tied to the head itself, not to the helmet slot: the slot in the animation shifts relative to the head, and the capsule slid from the face.
 
-**Метрика стенда** (`zones <npc>`, таблица «Hit zones» в отчёте): доля точек каждой части тела внутри её зоны в текущей позе. В скобках доля точек, попавших только в чужую зону (больше 5%). `zones fit off` возвращает угадывание для сравнения.
+**Metrics test bench** (`zones <npc>`, "Hit zones"in the report:)the proportion of points of each body part within its zone in the current position. In brackets, the proportion of points that fell only in another (zone more 5%). `zones fit off` returns guessing for comparison.
 
-| Тело (сетка) | Голова | Корпус | Конечности | Подогнано капсул |
+| Body (network) | Head | Corps | Extremities | Fit the capsules |
 |---|---|---|---|---|
-| человек (`hum_body_Naked0.MDM`) | 84% → 90% | 70% → 90% | 34% → 81% | 20 из 28 |
-| волк (`Wol_Body.MDM`) | 10% → 91% | 35% → 72% (10%) | 18% → 86% (7%) | 32 из 40 |
-| варг (`Warg_Body2.MDM`) | 2% → 91% | 35% → 95% (5%) | 12% → 82% (6%) | 33 из 40 |
-| мракорис (`Sha_Body.MDM`) | 19% → 95% | 13% → 89% | 9% → 83% (7%) | 30 из 38 |
-| кабан (`Keiler_Body.MDM`) | 0% → 89% | 24% → 91% (9%) | 15% → 85% (12%) | 30 из 40 |
-| овца (`Sheep_Body.MDM`) | 68% → 91% | 15% → 93% | 36% → 85% | 32 из 37 |
-| кротокрыс (`Mol_Body.MDM`) | 1% → 92% | 2% → 87% (5%) | 4% → 84% (7%) | 32 из 38 |
-| гигантская крыса (`Giant_Rat_Body.MDM`) | 53% → 95% | 72% → 90% (6%) | 90% → 93% | 26 из 47 |
-| варан (`War_Body.MDM`) | 100% → 90% (10%) | 63% → 94% | 52% → 88% | 33 из 45 |
-| огненный варан (`War_Fire_Body.MDM`) | 100% → 100% | 66% → 85% | 52% → 91% | 31 из 45 |
-| шныг (`Lur_Body.MDM`) | 72% → 87% (11%) | 27% → 85% (9%) | 15% → 82% | 40 из 71 |
-| снеппер (`Sna_Body.MDM`) | 23% → 95% | 41% → 86% | 52% → 85% (5%) | 26 из 30 |
-| падальщик (`Sca_Body.MDM`) | 1% → 94% | 28% → 91% (6%) | 10% → 85% (8%) | 31 из 35 |
-| кровавая гончая (`Bhd_Body.MDM`) | 35% → 93% | 68% → 88% (6%) | 38% → 84% (5%) | 25 из 38 |
-| болотная крыса (`Swamprat_Body.MDM`) | 4% → 90% | 15% → 86% | 15% → 82% (13%) | 29 из 38 |
-| тролль (`Tro_Body.MDM`) | 6% → 95% | 3% → 88% | 5% → 91% | 45 из 52 |
-| полевой хищник (`Giant_Bug_Body.MDM`) | 10% → 95% (5%) | 29% → 70% (15%) | 35% → 83% | 25 из 40 |
-| ползун (`Crw_Body.MDM`) | 12% → 96% | 51% → 82% (17%) | 72% → 90% | 25 из 43 |
-| орочий кусач (`Sc2_Body.MDM`) | 0% → 92% (7%) | 19% → 96% | 6% → 90% | 31 из 35 |
-| аллигатор (`KRO_BODY.MDM`) | 4% → 90% (8%) | 63% → 87% | 17% → 84% (13%) | 31 из 45 |
-| гоблин (`Gob_Body.MDM`) | 0% → 93% | 19% → 91% | 1% → 86% | 20 из 28 |
-| кровавая муха (`Blo_Body.MDM`) | - | 67% → 100% | 32% → 93% | 32 из 45 |
-| бритвозуб (`Raz_Body.MDM`) | 23% → 95% | 41% → 86% | 52% → 86% (5%) | 26 из 30 |
-| драконий снеппер (`Razor_Demon_Body.MDM`) | 10% → 91% (7%) | 36% → 84% | 30% → 88% | 27 из 30 |
-| мясной жук (`Mbg_Body.MDM`) | - | 12% → 100% | 30% → 87% (12%) | 19 из 32 |
-| зомби (`Zom_Body.MDM`) | 85% → 89% | 73% → 93% | 30% → 82% | 19 из 28 |
-| скелет (`Ske_Body2.MDM`) | 88% → 92% | 74% → 95% | 76% → 86% | 21 из 28 |
-| каменный голем (`Gol_Body.MDM`) | 8% → 90% (8%) | 21% → 95% | 7% → 87% (6%) | 27 из 35 |
-| гарпия (`Har_Body.MDM`) | 58% → 89% (11%) | 93% → 92% (8%) | 51% → 94% | 56 из 59 |
-| демон (`Dem_Body.MDM`) | 79% → 95% (5%) | 35% → 95% (5%) | 34% → 96% | 54 из 78 |
-| орк-воин (`Orc_BodyWarrior.MDM`) | 8% → 90% | 25% → 92% | 4% → 79% | 27 из 33 |
+| man (`hum_body_Naked0.MDM`) | 84% → 90% | 70% → 90% | 34% → 81% | 20 from 28 |
+| wolf (`Wol_Body.MDM`) | 10% → 91% | 35% → 72% (10%) | 18% → 86% (7%) | 32 from 40 |
+| warg (`Warg_Body2.MDM`) | 2% → 91% | 35% → 95% (5%) | 12% → 82% (6%) | 33 from 40 |
+| monacoris (`Sha_Body.MDM`) | 19% → 95% | 13% → 89% | 9% → 83% (7%) | 30 from 38 |
+| cock-boat (`Keiler_Body.MDM`) | 0% → 89% | 24% → 91% (9%) | 15% → 85% (12%) | 30 from 40 |
+| sheep (`Sheep_Body.MDM`) | 68% → 91% | 15% → 93% | 36% → 85% | 32 from 37 |
+| rat (`Mol_Body.MDM`) | 1% → 92% | 2% → 87% (5%) | 4% → 84% (7%) | 32 from 38 |
+| giant-rat (`Giant_Rat_Body.MDM`) | 53% → 95% | 72% → 90% (6%) | 90% → 93% | 26 from 47 |
+| dragon (`War_Body.MDM`) | 100% → 90% (10%) | 63% → 94% | 52% → 88% | 33 from 45 |
+| fire-boar (`War_Fire_Body.MDM`) | 100% → 100% | 66% → 85% | 52% → 91% | 31 from 45 |
+| squirm (`Lur_Body.MDM`) | 72% → 87% (11%) | 27% → 85% (9%) | 15% → 82% | 40 from 71 |
+| snapper (`Sna_Body.MDM`) | 23% → 95% | 41% → 86% | 52% → 85% (5%) | 26 from 30 |
+| scavenger (`Sca_Body.MDM`) | 1% → 94% | 28% → 91% (6%) | 10% → 85% (8%) | 31 from 35 |
+| bloodhound (`Bhd_Body.MDM`) | 35% → 93% | 68% → 88% (6%) | 38% → 84% (5%) | 25 from 38 |
+| swamp rat (`Swamprat_Body.MDM`) | 4% → 90% | 15% → 86% | 15% → 82% (13%) | 29 from 38 |
+| troll (`Tro_Body.MDM`) | 6% → 95% | 3% → 88% | 5% → 91% | 45 from 52 |
+| field-predator (`Giant_Bug_Body.MDM`) | 10% → 95% (5%) | 29% → 70% (15%) | 35% → 83% | 25 from 40 |
+| slider (`Crw_Body.MDM`) | 12% → 96% | 51% → 82% (17%) | 72% → 90% | 25 from 43 |
+| horn-knit (`Sc2_Body.MDM`) | 0% → 92% (7%) | 19% → 96% | 6% → 90% | 31 from 35 |
+| alligator (`KRO_BODY.MDM`) | 4% → 90% (8%) | 63% → 87% | 17% → 84% (13%) | 31 from 45 |
+| goblin (`Gob_Body.MDM`) | 0% → 93% | 19% → 91% | 1% → 86% | 20 from 28 |
+| blood-fly (`Blo_Body.MDM`) | - | 67% → 100% | 32% → 93% | 32 from 45 |
+| razor-plate (`Raz_Body.MDM`) | 23% → 95% | 41% → 86% | 52% → 86% (5%) | 26 from 30 |
+| dragon-snapper (`Razor_Demon_Body.MDM`) | 10% → 91% (7%) | 36% → 84% | 30% → 88% | 27 from 30 |
+| meat-beetle (`Mbg_Body.MDM`) | - | 12% → 100% | 30% → 87% (12%) | 19 from 32 |
+| zombie (`Zom_Body.MDM`) | 85% → 89% | 73% → 93% | 30% → 82% | 19 from 28 |
+| skeleton (`Ske_Body2.MDM`) | 88% → 92% | 74% → 95% | 76% → 86% | 21 from 28 |
+| stone-golem (`Gol_Body.MDM`) | 8% → 90% (8%) | 21% → 95% | 7% → 87% (6%) | 27 from 35 |
+| harpy (`Har_Body.MDM`) | 58% → 89% (11%) | 93% → 92% (8%) | 51% → 94% | 56 from 59 |
+| demon (`Dem_Body.MDM`) | 79% → 95% (5%) | 35% → 95% (5%) | 34% → 96% | 54 from 78 |
+| orc-warrior (`Orc_BodyWarrior.MDM`) | 8% → 90% | 25% → 92% | 4% → 79% | 27 from 33 |
 
-Шея и тело у некоторых зверей частично перекрывают голову (у шныга и гарпии 11%): выстрел в эту часть головы засчитается в корпус. В ручном прицеле по людям попадания в пределах разброса выборки (`manual-aim.bench`: отклонения стрелы те же, мастер на 20 м — 3 головы из 5, как было).
-2. **Арбалет.**
-   - Состояние «заряжен».
-   - Натяжения нет: ЛКМ — поднять и целиться, отпустить — выстрел.
-   - `T_CBOWRELOAD` по силе (скорость слоя).
-   - Покачивание зависит от веса арбалета.
+The neck and body of some animals partially overlap the head (in the awry and harpy 11%): a shot in this part of the head will count in the body. In the hand sight on people hit within the sample spread (`manual-aim.bench`: deviations of the arrow are the same, the master on 20 m - 3 head from 5, as it was).
+2. **Crossbow.**
+   - State "charged".
+   - No tension: LCM - lift and aim, release - shot.
+   - `T_CBOWRELOAD` strength (layer speed).
+   - The swaying depends on the weight of the crossbow.
 
-#### Этап 3: арбалет
+#### Stage 3: crossbow
 
-Сделано 2026-10-12, сценарий `scripts/bench/crossbow.bench`.
-- **Болт летел мимо прицела.** Прицел выравнивал линию слота правой руки, а у арбалета болт лежит в левой: на 31 см впереди, на 8 см выше и с наклоном 0,75° вниз. На 15 м выстрел уходил примерно на 12 см ниже, у сильного стрелка 3 из 3 болтов попадали в ноги. Теперь `Aim` выравнивает кость, в которой лежит снаряд (`Aim::Input::slot`), только в ручном режиме. Тот же стрелок кладёт 3 из 3 в корпус.
-- **Без натяжения:** ЛКМ поднимает и держит, отпустить — выстрел (так было и раньше, `drawTime` 0).
-- **Перезарядка по силе:** `T_CBOWRELOAD` в 0,75–1,4 раза быстрее по запасу силы над тем, что нужно арбалету (слабый стрелок ×1,18, сильный ×1,4 для лёгкого арбалета).
-- **Покачивание:** арбалет упирается в плечо, поэтому качается на 20% меньше лука, но тяжёлый сильнее лёгкого (×0,9–1,3 по нужной силе 20–100).
-- **Скорость болта** на 30% выше стрелы такого же по урону лука (лёгкий арбалет 65 м/с).
-- **Заряжен ли:** выстрел убирает болт, перезарядка вкладывает новый. Если поднять оружие пустым, сначала играется перезарядка (`AnimationSolver::ReloadBow`), лучник не готов, пока она не кончится (`Archer::Input::loaded`). На деле G2 доигрывает перезарядку и с опущенным оружием, так что это страховка. То же для лука.
+Made by 2026-10-12, script `scripts/bench/crossbow.bench`.
+- **Bolt flew past the sight.** The sight aligned the line of the slot of the right hand, and the crossbow bolt lies in the left: on 31 cm in front, on 8 cm above and with a slope of 0,75° downwards. At 15 m, the shot went about 12 cm below, a strong 3 arrow from 3 bolts hit the legs. Now `Aim` aligns the bone in which the projectile (`Aim::Input::slot`) lies only in manual mode. Same shooter puts 3 from 3 in the body.
+- **No tension:** The LCM picks up and holds, lets go - shot (it was like before, `drawTime` 0).
+- **Reloading power:** `T_CBOWRELOAD`  0,75–1,4 times faster in the reserve of force over what the crossbow needs (weak arrow ×1,18, strong ×1,4 for light crossbow).
+- **wobbling:** the crossbow rests on the shoulder, so it swings on 20% less than onion, but the heavy is stronger than the light (×0,9–1,3 in the desired strength 20–100).
+- **Bolt speed** on 30% above the arrow of the same damage bow (light crossbow 65 m / s).
+- **Charged:** shot removes the bolt, reload puts a new. If you lift the weapon empty, reload (`AnimationSolver::ReloadBow`) is played first, the archer is not ready until it is finished (`Archer::Input::loaded`). In fact, G2 is playing reloading with the weapon down, so it's insurance. Same for onions.
 
-3. **Присед:** прицеливание крадучись опускает таз, ноги ставит `FootIk`. Устойчивее, но поворот медленнее.
-4. **Выглядывание из-за угла:** боковой наклон корпуса по образцу наклона через край.
+3. **Squat:** aiming for stealing lowers the pelvis, puts the legs `FootIk`. Steadier, but slower turn.
+4. **Looking around the corner:** side-inclination.
 
-#### Этап 3: присед и выглядывание
+#### Stage 3: Sitting and looking out
 
-Сделано 2026-10-12, сценарии `scripts/bench/aim-stance.bench` (на открытом месте) и `aim-corner.bench` (у угла дома в порту).
+Made 2026-10-12, `scripts/bench/aim-stance.bench` scripts (outdoor) and `aim-corner.bench` (at the corner of a house in port).
 
-- **Присед.** Клавиша «красться» при поднятом луке приседает и встаёт, навык скрытности не нужен. Если герой крался, лук поднимается уже в приседе.
-  - Таз опускается на 28 см (`FootIk::Input::crouch`, `AimCrouch`): колени сгибаются, стопы стоят на земле (ошибка контакта 0,1 см). Тот же проход, что ставит ноги на склон, поэтому присед работает и на неровной земле.
-  - Устойчивее: качка ×0,7 (отклонение стрелы при удержании 0,77° против 1,00° стоя). Но корпус доворачивается за мышью на 40% медленнее.
-  - Камера опускается вместе с героем. Перезарядка, поднятый корпус, натяжение работают так же: всё держится от опущенного таза.
-- **Выглядывание.** Шаги вбок при поднятом луке, пока держишь, наклоняют корпус в эту сторону от поясницы до 22° (голова уходит на ~30 см).
-  - Наклон есть только там, где есть место: луч от головы вбок, до стены не ближе 15 см.
-  - Прицел учитывает наклон, как наклон через край, и стрела летит в перекрестие.
-  - Лук наклоняется вместе с корпусом.
-  - Качка ×1,25.
-  - Камера уходит вслед за головой, а при наклоне влево переходит на левое плечо, иначе из-за левого угла ничего не видно.
-  - Шаг вперёд и назад, как и раньше, опускает лук.
-- **Стенд:**
-  - `corner <left|right> [n]` ищет углы у ближайших путевых точек: стена прямо перед головой, а если высунуться вбок, на 6 м свободно. `corner <left|right> go <i>` ставит туда героя;
-  - `aimat ahead [dist] [height]` — точка прямо по ходу;
-  - колонки `a_side` (наклон, °), `ik_crouch` (присед `FootIk`, см), `m_crouch`, `m_peek` (стойка с клавиш).
+- **Squat.** The key "steal" with a raised bow squats and stands up, the skill of stealth is not needed. If the hero was stealing, the bow rises already in the squat.
+  - Pellow down on 28 cm (`FootIk::Input::crouch`, `AimCrouch`): knees bend, feet stand on the ground (contact error 0,1 cm). The same passage that puts your feet on the slope, so the squat works on uneven ground.
+  - More stable: pitching ×0,7 (deflection of the arrow when holding 0,77° vs. 1,00° standing). But the body is folding behind the mouse on 40% slower.
+  - The camera goes down with the hero. Recharging, raised body, tension work the same: everything is held from the lowered pelvis.
+- **Looking out.** Steps sideways with the bow raised while holding, tilt the body this way from the waist to 22° (head goes to ~30 cm).
+  - The slope is only where there is a place: the beam from the head sideways, to the wall is not closer to 15 cm.
+  - The sight takes into account the tilt, like a tilt over the edge, and the arrow flies into the crosshairs.
+  - The bow leans with the body.
+  - Pumping ×1,25.
+  - The camera goes after the head, and when tilted to the left goes to the left shoulder, otherwise, because of the left corner, nothing is visible.
+  - Step back and forth, as before, lowers the bow.
+- **Test setup:**
+  - `corner <left|right> [n]` looks for corners at the nearest waypoints: the wall is right in front of the head, and if you lean out sideways, at 6 m free. `corner <left|right> go <i>` puts a hero in there;
+  - `aimat ahead [dist] [height]` — point-on;
+  - columns `a_side` (tilt, °), `ik_crouch` (squat `FootIk`, cm), `m_crouch`, `m_peek` (stand with keys).
 
-  У угла в порту стрела при наклоне вправо пролетает мимо стены на 12 м, хотя стена стоит в 2,5 м перед головой.
-5. **Наклон лука вбок** для быстрых выстрелов вблизи.
+  At the corner in the port, the arrow flies past the wall at 12 m when tilted to the right, although the wall stands in 2,5 m in front of the head.
+5. **Side-tilt bow** near-fire.
 
-#### Этап 3: наклон лука
+#### Step 3: bow tilt
 
-Сделано 2026-10-13, сценарий `scripts/bench/aim-cant.bench`.
+Made by 2026-10-13, script `scripts/bench/aim-cant.bench`.
 
-**Как у лучников.** Традиционные и охотничьи лучники наклоняют лук вбок на 15–30°: верхнее плечо уходит к тянущей руке, у правши вправо. Зачем:
-- лук не закрывает цель;
-- стрела ложится под глаз и служит указкой по горизонтали;
-- так естественнее и быстрее стрелять навскидку, без долгого прицеливания.
+**Like archers.** Traditional and hunting archers tilt the bow sideways on 15–30°: the upper shoulder goes to the pulling hand, right-handed to the right. Rationale:
+- bow doesn't close;
+- the arrow falls under the eye and serves as a pointer horizontally;
+- it is more natural and quick to shoot straight without long aiming.
 
-Цена — точность на дальних дистанциях: отклонение от наклона растёт с расстоянием, и держать наклон надо всегда одинаковым. Источники: [Bass Pro — зачем наклонять лук](https://1source.basspro.com/news-tips/bowhunting/6921/importance-canting), [tradbow — инстинктивная стрельба](https://tradbow.com/?p=2870), [sponet — влияние наклона лука на результат](https://www.sponet.de/sponet/Record/4084098?lng=en).
+Price – accuracy at long distances: deviation from the slope increases with distance, and you should always keep the slope the same. Sources: [Bass Pro — why tilt](https://1source.basspro.com/news-tips/bowhunting/6921/importance-canting), [tradbow — instinctive](https://tradbow.com/?p=2870), [sponet — influence](https://www.sponet.de/sponet/Record/4084098?lng=en).
 
-**В игре:**
-- Колесо мыши при поднятом луке: вниз — наклонить, вверх — выпрямить. Режим сохраняется, пока его не сменишь, и поднятие и опускание лука его не сбрасывает. У арбалета наклона нет, колесо тогда ничего не делает. Вне прицела колесо, как раньше, приближает камеру.
-- Лук поворачивается вокруг стрелы на 30° (`BowDraw::CantAngle`), верхнее плечо — к тянущей руке. Ось поворота — линия стрелы, поэтому стрела остаётся на кулаке у середины лука, хвост — на середине тетивы, а линия выстрела не меняется. Левая рука по IK ведёт лук, кисть тянущей руки поворачивается вокруг стрелы вместе с тетивой. Наклон входит за ~0,3 с.
-- **Быстрее:** натяжение ×0,6 (лучник со средними силой и ловкостью — 0,47 с вместо 0,77 с), успокоение после поворота ×0,6, корпус догоняет мышь в 1,5 раза быстрее.
-- **Неточнее:** качка ×1,3, разброс при отпускании +0,3° (нет упора у лица, глаз не над стрелой). Перекрестие раскрыто на 2,5° против 1,8°.
-- Смещения стрелы вниз и вбок от наклона, как у настоящего лука, нет. У лучника оно идёт оттого, что глаз выше стрелы, а у нас прицел по камере и линию стрелы выравнивает `Aim`. Плата за наклон — только разброс.
+**In game:**
+- The mouse wheel with the bow raised: down - tilt, up - straighten. The regime is maintained until it is replaced, and raising and lowering the bow does not throw it off. The crossbow has no slope, the wheel does nothing. Outside the sight, the wheel, as before, brings the camera closer.
+- The bow rotates around the arrow on 30° (`BowDraw::CantAngle`), the upper shoulder to the pulling arm. The axis of rotation is the arrow line, so the arrow remains on the fist at the middle of the bow, the tail is in the middle of the bow, and the line of shot does not change. The left hand on IK leads the bow, the hand of the pulling hand turns around the arrow along with the bowstring. The slope is beyond ~0,3 s
+- **Hurry up:** tension ×0,6 (archer with medium strength and dexterity - 0,47 with instead of 0,77 s), calming after turning ×0,6, the body catches up with the mouse in 1,5 times faster.
+- **Improper:** pitch ×1,3, scatter when releasing +0,3° (no stop on the face, eyes not above the arrow). Crossroads revealed on 2,5° vs 1,8°.
+- The arrow is moved down and sideways from the inclination, like a real bow, no. The archer's eye is above the arrow, and we have a camera sight and an arrow line aligns `Aim`. Tilt fee is just a scatter.
 
-**Стенд** (`aim-cant.bench`, колонки `m_cant`, `bd_cant`):
+**Test setup** (`aim-cant.bench`, column `m_cant`, `bd_cant`):
 
-| Мера | Прямо | Наклонён |
+| Mera | Right | Slanted |
 |---|---|---|
-| `bd_cant` (лук от вертикали; анимация сама наклоняет его на 1,8° в другую сторону) | 1,8° | 28,2°; вверх на 28° — 28,6°, вниз на 38° — 27,7° |
-| Хвост — середина тетивы, левая рука не дотягивается | 0 / 0,2 см | 0 / 0 см |
-| Стрела над хватом, у середины лука | 8,3 / −1,1 см | 8,3 / −1,2 см |
-| Натяжение | 0,77 с | 0,47 с |
-| Отклонение стрелы p50 / p90 на 8 м | 0,64 / 1,03° | 0,86 / 1,62° |
-| То же на 25 м | 0,67 / 1,15° | 1,15 / 1,71° |
-| Попадания, 6 выстрелов в голову на 8 м | 6 в голову | 4 в голову, 1 в корпус, 1 мимо |
-| Попадания в корпус на 25 м | 3 в корпус, 3 в конечности | 1 в корпус, 2 в конечности, 2 мимо (из 5) |
+| `bd_cant` (vertical; the animation tilts it to 1,8° the other way) | 1,8° | 28,2°; up on 28° — 28,6°, down on 38° — 27,7° |
+| The tail is in the middle of the bowstring, the left hand does not reach | 0 / 0,2 cm | 0 / 0 cm |
+| Arrow over the grip, at the middle of the bow | 8,3 / −1,1 cm | 8,3 / −1,2 cm |
+| Tension | 0,77 s | 0,47 s |
+| Deflection of p50 / p90 arrow at 8 m | 0,64 / 1,03° | 0,86 / 1,62° |
+| Same for 25 m | 0,67 / 1,15° | 1,15 / 1,71° |
+| Hit, 6 shots to the head at 8 m | 6 head-on | 4 head, 1 in body, 1 past |
+| Entering the body at 25 m | 3 c body, 3 in limb | 1  2 in the extremity, 2 past (from the 5) |
 
-Выборки попаданий маленькие, сравнивать по отклонению. Старые сценарии (`bow-draw`, `manual-aim`, `aim`) без наклона дают те же таблицы, что до него.
+The samples are small, compared by deviation. Older scenarios (`bow-draw`, `manual-aim`, `aim`) without tilt give the same tables as before it.
 
-**Угол от вертикали, а не от анимации** (после шортса, 2026-10-13). Анимации обученного лучника в G2 (талант 2) сами держат лук наклонённым примерно на 60°, и наклон колесом поверх них клал лук у мастера плашмя. Теперь лук ставится по абсолютному углу: прямо — вертикально, с наклоном — 30° к тянущей руке, какой бы наклон ни был в анимации. Измерено (`bd_cant`): новичок прямо 0° (было 1,8°), середняк и мастер прямо 0° (было около 60°), с наклоном 30° у всех (было 28,2° у новичка). Остальные меры `bow-draw` и `aim-cant` не изменились. Кубик и автоприцел (без ручного режима) держат лук, как анимация.
-6. **Шаг с натянутым луком** — рискованный пункт: анимации прицела в G2 рассчитаны на всё тело.
+**The angle is from the vertical, not from animation** (shorts, 2026-10-13). The animations of the trained archer in G2 (2 talent) themselves keep the bow tilted about 60°, and the wheel tilt over them laid the bow at the master flat. Now the bow is placed on an absolute angle: straight - vertically, with a tilt - 30° to the pulling hand, whatever the tilt in the animation is. Measured (`bd_cant`): Newcomer straight 0° (was 1,8°), middle peasant and master straight 0° (was about 60°), with a tilt of 30° at all (was 28,2° at the beginner).  `bow-draw` and `aim-cant` measures are unchanged. Cube and auto-sight (no manual mode) hold the bow like animation.
+6. **Step with a strained bow** — risk point: the animations of the sight in G2 are designed for the whole body.
 
-#### Этап 3: шаг с натянутым луком
+#### Step 3: step with stretched bow
 
-Сделано 2026-10-13, сценарий `scripts/bench/aim-walk.bench`.
+Made by 2026-10-13, script `scripts/bench/aim-walk.bench`.
 
-**Что мешало и что нашлось.** В G2 с поднятым луком ходить нельзя: шаг играет анимацию ходьбы на всё тело, и лук опускается. Но поза прицела `S_BOWAIM` (и `S_CBOWAIM`) двигает только верх тела, от `BIP01 SPINE1`. Ноги в ней стоят, как их оставил подъём лука, бёдра повёрнуты на 57° к цели боком. Это видно командой стенда `animinfo`: она показывает, какие кости двигает анимация, сколько она проходит и куда смотрят бёдра.
+**What was in the way and what was found.** In G2 with raised bows can not walk: the step plays an animation of walking on the whole body, and the bow falls. But the position of the sight `S_BOWAIM` (and `S_CBOWAIM`) moves only the upper body, from the `BIP01 SPINE1`. The legs in it test bench as they left the rise of the bow, the hips are turned on 57° to the goal sideways. This is seen by the `animinfo` booth team: it shows which bones the animation moves, how long it passes and where the hips look.
 
-**Как сделано** (`graphics/mesh/aimwalk`, проход позы сразу после анимации, до наклона, IK ног, прицела и натяжения):
-- **Ноги.** Корень, таз и ноги идут по анимации G2 «лук в руках, крадучись» (`S_BOWSNEAKL`; у арбалета `S_CBOWSNEAKL`, если её нет — ходьба). Это осторожный шаг на согнутых коленях, таз на ~9,5 см ниже. Цикл идёт со скоростью 1 м/с вперёд и 0,7 м/с назад, назад — та же анимация задом наперёд.
-- **Перемещение.** Героя двигает сама анимация ног, её корень (`Pose::animMoveSpeed`), поэтому ступни не скользят: на ровном месте герой идёт ровно 100 и 70 см/с, как шагают ноги.
-- **Верх тела.** Остаётся в позе прицела и только идёт за тазом вверх-вниз. Бёдра смотрят туда, куда идут, грудь — на цель: поворот 35–57° раскладывается по позвоночнику, на каждый из трёх позвонков около трети. Грудь при этом не сдвигается ни на градус (`aw_chest` 0), прицел и натяжение работают как стоя.
-- Шаги входят за 0,25 с и уходят за 0,3 с.
-- Вперёд и назад теперь не опускают лук, его опускают ПКМ и прыжок. Шаги вбок остались выглядыванием.
-- **Качка ×1,6 на ходу.** Отклонение стрелы при удержании 1,3° против 0,95° стоя, перекрестие раскрыто на 2,5° против 1,8°.
-- В приседе шаги не глубже, чем присед стоя: на ходу присед `FootIk` уменьшается на то, на сколько ниже идут ноги.
-- `aimwalk off` на стенде выключает.
+**Implementation** (`graphics/mesh/aimwalk`, passing poses immediately after animation, to tilt, IK legs, sight and tension):
+- **Feet.** Root, pelvis and legs go on the animation G2 "onion in hands, sneak" (`S_BOWSNEAKL`; the `S_CBOWSNEAKL` crossbow, if not, is walking). This is a cautious step on bent knees, pelvis on ~9,5 cm below. The cycle goes at a speed of 1 m / s forward and 0,7 m / s back, back - the same animation backwards.
+- **Relocation.** The hero moves the animation of the legs, its root (`Pose::animMoveSpeed`), so the feet do not slide: on an even place the hero goes exactly 100 and 70 cm / s, as the legs walk.
+- **Upper body.** He stays in the sight position and only goes behind the pelvis up and down. The hips look where they go, the chest - at the target: the rotation of 35–57° is laid down on the spine, each of the three vertebrae about a third of the body. The chest does not move by a degree (`aw_chest` 0), the sight and tension work as a standing position.
+- The steps go beyond 0,25 c and go beyond 0,3 s.
+- Back and forth, now the bow is not lowered, it is lowered by the PCM and the jump. The steps sideways remained a look-out.
+- **Pumping ×1,6 on the move.** Arrow deflection when 1,3° is held against 0,95° standing, crosshairs revealed on 2,5° vs 1,8°.
+- In a squat, steps are no deeper than a standing squat: on the move, the `FootIk` squat decreases by how lower the legs go.
+- `aimwalk off` switch off.
 
-**Стенд** (`aim-walk.bench`, на ровной траве у `NW_TROLLAREA_PATH_23`, колонки `m_walk`, `aw_*`):
+**Test setup** (`aim-walk.bench`, on flat grass at `NW_TROLLAREA_PATH_23`, columns `m_walk`, `aw_*`):
 
-| Мера | Значение |
+| Mera | Value |
 |---|---|
-| Скорость героя вперёд / назад | 100 / 70 см/с, как идёт корень ног (`aw_speed`) |
-| Поворот бёдер от груди, раскладывается по позвоночнику | 34–57° (`aw_twist`) |
-| Грудь сбилась с позы прицела | 0° (`aw_chest`) |
-| Таз ниже, чем стоя | 9,5 см (`aw_drop`) |
-| Контакт стоп с землёй, p90 | 0,0 см |
-| Хвост у тетивы, левая рука не дотягивается | ≤ 1,8 / 0,2 см |
-| Отклонение стрелы p50 / p90 | стоя 0,95 / 1,26°, на ходу 1,30 / 2,30° |
-| Попадания в корпус на 10 м | стоя 4 из 4, на ходу 1 из 4 |
+| Hero's forward/backward speed | 100 / 70 sm/s, how is the root of the legs (`aw_speed`) |
+| Turning the thighs from the chest, spreading out over the spine | 34–57° (`aw_twist`) |
+| Chest's gone from sight | 0° (`aw_chest`) |
+| The pelvis is lower than standing | 9,5 cm (`aw_drop`) |
+| Stop-to-ground contact, p90 | 0,0 cm |
+| Tail on the bowel, left hand not reaching | ≤ 1,8 / 0,2 cm |
+| Arrow deflection p50 / p90 | standing 0,95 / 1,26°, on the move 1,30 / 2,30° |
+| Entering the body at 10 m | standing 4 from 4, on the move 1 from 4 |
 
-Выборки попаданий маленькие. На неровной земле (у края обрыва `NW_XARDAS_TOWER_VALLEY_01`) в начале и конце шагов бывает рывок ступни до 16 см: `FootIk` выключает опору ступни, повисшей над уступом. Это его обычное поведение у края, не шагов с луком.
+The hit samples are small. On uneven ground (at the edge of the `NW_XARDAS_TOWER_VALLEY_01` cliff) at the beginning and end of the steps, a jerk of the foot to 16 occurs see: `FootIk` turns off the support of the foot hanging above the ledge. It's his usual behavior at the edge, not his bow-footing.
 
-#### Этап 3: камера при наклоне через край
+#### Step 3: camera tilts over the edge
 
-Сделано 2026-10-15, сценарий `scripts/bench/aim-over-edge.bench`: волк внизу у сарая Лобарта (герой на крыше) и под галереей в башне Ксардаса.
+Made by 2026-10-15, script `scripts/bench/aim-over-edge.bench`: Wolf below Lobart's barn (hero on the roof) and under the gallery in Xardas' Tower.
 
-**Что было.** Корпус наклонялся через край, стрела могла лететь вниз, но камера из-за плеча оставалась у плеча стоящего героя, за краем. Игрок видел крышу или стену и собственную спину, а от цели — только имя под перекрестием.
+**Previous state.** The body leaned over the edge, the arrow could fly down, but the camera from behind the shoulder remained at the shoulder of the standing hero, behind the edge. The player saw a roof or a wall and his own back, and from the goal - only the name under the crosshairs.
 
-**Камера идёт за головой** (`Camera::setAimLean`, `PlayerControl::implManualAim`).
-- Точка над плечом, через которую смотрит камера, уходит вперёд и вниз вместе с головой: на `Aim::LeanReach`·k и `Aim::LeanDrop`·k, где k — доля наклона (`Aim::playerProbe.lean` / `LeanMax`). Так же камера уже шла вбок за выглядыванием.
-- Наклон сглажен в самом `Aim`, поэтому камера входит в него и выходит плавно, без рывков: от наклона она сдвигается за кадр не больше чем на 12 см, пока поднимается лук, и на 4 см, когда прицел уходит вровень.
-- Когда лук опускают, камера держит наклон последнего кадра, пока возвращается из прицела, и сбрасывает его, только когда вернулась.
-- Не в крышу и не в стену: от точки над плечом стоя до наклонённой пускается луч. Если что-то ближе, точка встаёт в 20 см перед препятствием сразу, а отходит обратно плавно (4/с).
+**Camera's behind your head** (`Camera::setAimLean`, `PlayerControl::implManualAim`).
+- The point above the shoulder through which the camera looks goes forward and down with the head: on `Aim::LeanReach`·k and `Aim::LeanDrop`·k, where k is the proportion of the tilt (`Aim::playerProbe.lean` / `LeanMax`). The camera was also looking out.
+- The slope is smoothed in the `Aim` itself, so the camera enters it and comes out smoothly, without jerks: from the tilt it moves beyond the frame no more than on 12 cm while the bow rises, and on 4 cm when the sight goes into the level.
+- When the bow is lowered, the camera holds the tilt of the last frame until it returns from the sight, and only drops it when it returns.
+- Not in the roof or in the wall: from the point above the shoulder standing to the inclined beam is launched. If something is closer, the point rises in 20 cm in front of the obstacle immediately, and moves back smoothly (4 / s).
 
-**Наклон и по взгляду** (`Npc::setAimLook`, `MdlVisual::updateAim`).
-- Наклон считался только по тому, куда попадает луч из центра экрана. Пока наклона нет, этот луч упирается в карниз перед ногами, угол вниз выходит меньше, наклон неполный, и камера за край не выглядывает. Получался замкнутый круг: на крыше после прицела вровень и обратно вниз наклон застревал на 42–48° вместо 55°, перекрестие оставалось на карнизе.
-- Теперь в ручном прицеле наклон берёт больший из двух углов: до точки под перекрестием и угол, под которым герой смотрит (луч из центра экрана).
-- NPC и `aimat` стенда без `mouse` наклоняются как раньше.
+**Slope and look** (`Npc::setAimLook`, `MdlVisual::updateAim`).
+- The slope was counted only by where the beam from the center of the screen hits. While there is no inclination, this beam rests on the cornice in front of the legs, the angle down comes out less, the inclination is incomplete, and the camera does not look over the edge. It turned out a vicious circle: on the roof after sighting level and back down, the slope stuck on 42–48° instead of 55°, the crosshair remained on the eaves.
+- Now in the hand sight, the slope takes the larger of two angles: to the point under the crosshairs and the angle under which the hero looks beam from (the center of the screen).
+- NPC  `aimat` test bench without `mouse` tilt as before.
 
-**Стенд.**
-- `aimat ... mouse`: камера игры поворачивается на цель, как мышью, герой вместе с ней, выстрел идёт из центра экрана.
-- `goto pos x y z` ставит героя туда, где нет путевой точки.
+**Test setup.**
+- `aimat ... mouse`: the camera of the game turns on the target like a mouse, the hero with it, the shot comes from the center of the screen.
+- `goto pos x y z` he puts the hero where there is no way.
 
-| Место | Было | Стало |
+| Place | It was | Stallo |
 |---|---|---|
-| Крыша сарая, волк в 160 см вперёд и в 7,3 м ниже | наклон 48°, под перекрестием спина героя и карниз, луч упирается в карниз в 26 см ниже ног | наклон 55°, волк под перекрестием, луч попадает в волка; так же после прицела вровень и обратно |
-| Галерея в башне Ксардаса, волк в 5,6 м ниже (78°) | камера над перилами, видно спину и имя «Волк» | волк под перекрестием, стрела в корпус (5,6 м) |
-| Прицел вровень, выглядывание (`aim-stance`, `aim-corner`) | — | как было: наклон через край 0, камера та же |
+| Roof of the barn, wolf in 160 see forward and in 7,3 m below | tilt 48°, under the crosshairs of the hero's back and cornice, the beam rests on the cornice in 26 cm below the legs | tilt 55°, wolf under the crosshairs, beam hits wolf; after the sight level and back |
+| Gallery in Xardas Tower, wolf in 5,6 m below (78°) | camera above the railing, the back and the name Wolf are "visible" | wolf under the cross, arrow in the body (5,6 m) |
+| Aiming at level, looking out (`aim-stance`, `aim-corner`) | — | as it was: tilt over the edge of 0, camera the same |
 
-**Лук опускают — камера без рывка** (`Camera::setAim`, `Camera::tickAim`, 2026-10-15).
-- Было: `Camera::setAim(false)` сразу возвращал камере прежний наклон, а камера из-за плеча ещё 0,25 с смешивалась с обычной. Она разом поворачивалась вокруг плеча с 85° вниз на 35°, и камера игры прыгала на 1,2 м за кадр. Так было при любом прицеле.
-- Теперь наклон возвращается вместе со смешиванием. Остаток пути — smoothstep от доли прицела: медленно в начале и в конце. Мышь в это время двигает камеру как обычно, её движение остаётся.
-- Наклон возвращается от того места, где его оставляет ограничение (не круче 85° вниз), и пока камера идёт назад, она, как в прицеле, может смотреть вверх до 80°. Иначе обрезка съедала часть пути, и камера вставала на 1–2° мимо прежнего наклона.
+**Onions lowered - camera without jerk** (`Camera::setAim`, `Camera::tickAim`, 2026-10-15).
+- It was: `Camera::setAim(false)` immediately returned the camera to the previous slope, and the camera from behind the shoulder still 0,25 with mixed with the usual. It turned around the shoulder at once with 85° down on 35°, and the game's camera jumped at 1,2 m per frame. It was in every sight.
+- Now the tilt returns with the mixing. Track residue – smoothstep of sight share: slow at the beginning and end. The mouse moves the camera as usual, its movement remains.
+- The tilt returns from where the restriction leaves it (not cooler than 85° down), and while the camera goes backwards, it can look upwards as if in a sight 80°. Otherwise, the pruning would eat up part of the way, and the camera would stand on 1–2° past the previous tilt.
 
-| Место (`aim-over-edge`, 30 к/с) | Было | Стало |
+| Place (`aim-over-edge`, 30 k/s) | It was | Stallo |
 |---|---|---|
-| Крыша сарая | кадр, где лук опущен: камера сдвигается на 121 см | 9 см; дальше камера уходит плавно, до 33 см за кадр, 85° → 35° за 8 кадров |
-| Галерея в башне Ксардаса | 121 см | 9 см, дальше так же |
-| `aim-stance`, `aim-corner` | — | как было: лук там не опускают, события и таблица прицела те же |
+| Shed roof | shot where the bow is lowered: the camera moves to 121 cm | 9 cm; the camera goes smoothly, to 33 cm per frame, 85° → 35° per 8 frames |
+| Gallery in Xardas Tower | 121 cm | 9 um, then the same |
+| `aim-stance`, `aim-corner` | — | as it was: the bow is not lowered, the events and the table of the sight are the same |
 
-**Камера отходит от стены сзади плавно** (`Camera::tickThirdPerson`, `aimRangeRoom`, 2026-10-15).
-- Было: дальность камеры из-за плеча каждый кадр обрезалась лучами коллизии, без сглаживания. Как только лучи сзади переставали задевать стену, камера разом отходила на всю дальность, на метр и больше за кадр.
-- Теперь так же, как точка наклона (`aimLeanRoom`): к стене камера подходит сразу, чтобы не смотреть сквозь неё, а отходит плавно, 4/с.
-- Прыжки на 1,1–1,2 м в `aim-stance` (`crouch_game`, `peek_game`) оказались ошибкой стенда, а не камеры. `view clean` даёт камере стенда ближнюю плоскость отсечения по расстоянию до героя: после `cam follow 230` это 130 см. `cam game` её не сбрасывал, и камеру игры снимали с отсечением в 130 см. Героя в кадре не было, а нижний луч коллизии камеры, который идёт к краю ближней плоскости, уходил почти отвесно в землю под ногами. Длина луча меняется с натяжением, поэтому камера то упиралась в землю (20 см от плеча), то нет. Теперь `cam game` возвращает игровые 10 см. Кусты в долине у башни Ксардаса лучи камеры не задевают.
+**The camera moves away from the wall from the back smoothly** (`Camera::tickThirdPerson`, `aimRangeRoom`, 2026-10-15).
+- Was: the camera range from behind the shoulder each frame was cut by collision rays, without smoothing. As soon as the rays from the back stopped touching the wall, the camera at once retreated to the entire range, by a meter and more per frame.
+- Now, just like the tilt point (`aimLeanRoom`): the camera comes to the wall immediately so as not to look through it, but goes away smoothly, 4 / s.
+- Jumping 1,1–1,2 m in `aim-stance` (`crouch_game`, `peek_game`) was a test bench error, not a camera. `view clean` gives the camera test bench a near-cut plane in the distance to the hero: after `cam follow 230` it is 130 cm. `cam game` it was not dropped, and the game camera was shot with a cut-off in 130 cm. The hero in the frame was not, and the lower beam of the camera collision, which goes to the edge of the near plane, went almost vertically into the ground under his feet. The length of the beam varies with tension, so the camera then rested on the ground (20 cm from the shoulder), then there is no.  `cam game` now returns 10 cm. The bushes in the valley near the tower of Xardas camera rays do not touch.
 
-| Место (30 к/с) | Было | Стало |
+| Place (30 k/s) | It was | Stallo |
 |---|---|---|
-| `aim-stance`, `crouch_game` и `peek_game` (камера игры) | 96–118 см за кадр, к плечу и обратно; героя в кадре нет | не больше 7 и 16 см за кадр, герой в кадре (правка стенда) |
-| `aim-over-edge`, галерея: лук поднимается, камера упирается в стену и отходит | 121 см за кадр | до 15 см за кадр, от плеча 53 → 129 см за 12 кадров |
-| `aim-corner`, `aim-over-edge` | — | события стенда и таблица прицела те же; рывки на 1,5 м на крыше остались: это `aimat ... mouse` стенда разом переводит взгляд с волка внизу на прицел вровень и обратно |
+| `aim-stance`, `crouch_game` and `peek_game` (game camera) | 96–118 cm off-screen, shoulder and back; no hero in the shot | no more than 7 and 16 cm per frame, hero in the (frame edit test bench) |
+| `aim-over-edge`, gallery: bow rises, camera rests against wall and moves away | 121 spot-on | to 15 cm per frame, from the shoulder 53 → 129 cm per 12 frames |
+| `aim-corner`, `aim-over-edge` | — | the table and the table of sights are the same; the snatch on the 1,5 m on the roof remained: this `aimat ... mouse` test bench at once shifts the look from the wolf below to the sight in the level and back |
 
-**Что осталось.**
-- На крыше стрела всё ещё бьёт в карниз (пролетает 1 м). Она сходит с тетивы на ~50 см впереди ступней и ниже глаз, поэтому край, мимо которого смотрит камера, ей мешает. В галерее попадает.
+**Remaining work.**
+- On the roof, the arrow still hits the cornice (flying 1 m). It comes off the string at ~50 cm in front of the feet and below the eyes, so the edge, past which the camera looks, it interferes with the camera. It's in the gallery.
 
-### Этап 4. Баланс и NPC
+### Stage 4. Balance and NPC
 
-1. **Баланс** по стенду: попадания по зонам и дистанциям для новичка, середняка и мастера против кубика G2.
-2. **NPC-лучники на той же механике.**
-   - ИИ берёт выше с ошибкой, зависящей от навыка, плюс покачивание и время натяжения по их характеристикам; стрелы точные.
-   - Кубик убираем.
-   - Сверяем время боя с бандитами-лучниками и арбалетчиками с прежним (орков с луками и арбалетами в G2 нет: стреляют бандиты, паладины, охотники на драконов).
+1. **Balance** in the test environment: hits on zones and distances for the beginner, the middle peasant and the master against the cube G2.
+2. **NPC-archers on the same mechanics.**
+   - AI takes higher with skill-dependent error, plus swaying and tension time on their characteristics; sharp-arrow.
+   - Cubes out.
+   - We compare the time of the fight with archer bandits and crossbowmen with the former (orcs with bows and crossbows in G2 are not: bandits, paladins, dragon hunters shoot).
 
-#### Этап 4: итог
+#### Stage 4: outcome
 
-Сделано 2026-10-13. Сценарии `archery-smoke`, `npc-today`, `npc-mech`, `npc-fight`, `npc-lead`, `hero-balance`.
+Done 2026-10-13. Scripts `archery-smoke`, `npc-today`, `npc-mech`, `npc-fight`, `npc-lead`, `hero-balance`.
 
-**Кубик G2 — как в Gothic2.exe.** Формулу взяли из самого exe (`oCAIArrow::ReportCollisionToAI`): до `RANGED_CHANCE_MINDIST` (15 м) шанс растёт от таланта к 100% вблизи, дальше — `H − H·d/45 м`, то есть сразу за 15 м падает до двух третей таланта и к 45 м до нуля. Расстояние — прямое между стрелком и целью. OpenGothic считал по длине полёта стрелы (она на 1–2 м короче) и после 15 м по линии, щедрее в полтора раза. На стенде (`npc-today`, бандит с талантом 40%):
+**Cube G2 - like in Gothic2.exe.** The formula is taken from exe (`oCAIArrow::ReportCollisionToAI`): to `RANGED_CHANCE_MINDIST` (15 m), the chance increases from talent to 100% close  `H − H·d/45 м`, that is, immediately after 15 m falls to two-thirds of talent and to 45 m to zero. Distance: Direct between shooter and target. OpenGothic counted the length of the flight of the arrow (it is 1–2 m shorter) and after 15 m along the line, more generous by one and a half times. On the test bench (`npc-today`, a bandit with talent 40%):
 
-| Где стоит | Было (OpenGothic) | Стало (как в G2) |
+| Where is it | It was (OpenGothic) | Stall (as in G2) |
 |---|---|---|
-| 13,6 м | 50% | 45% |
-| 14,9 м | 46% | 37% |
-| 16,1 м | 41% | 25% |
+| 13,6 m | 50% | 45% |
+| 14,9 m | 46% | 37% |
+| 16,1 m | 41% | 25% |
 
-Лучники в бою сами встают на 13–16 м, поэтому бой с ними в G2 был заметно дольше, чем в OpenGothic. Заодно: путь стрелы после рикошета считался в см/мс вместо см, `Npc::hitChance` читал талант за краем массива.
+Archers in combat themselves stand at 13–16 m, so the fight with them in G2 was much longer than in the previous year OpenGothic. At the same time: the path of the arrow after the ricochet was considered in cm / ms instead of cm, `Npc::hitChance` read talent behind the edge of the array.
 
-**Стенд как инструмент баланса.**
-- В логе у каждой стрелы есть стрелок (`by`), у броска кубика — расстояние, путь, талант, шанс и бросок, у каждого удара — урон до и после брони. Всё это ещё и в `events.jsonl` со временем.
-- Команды: `seed`, `stats npc ... talent`, `npcequip`, `arc` (лучники полукругом), `fight` (бой по-настоящему, `ZS_ATTACK`), `waitdown`, `still` (цель не отшатывается), `npcaim`, `archer` (лучники стреляют с места без боевого ИИ), `volley` со случайной задержкой.
-- Отчёт: промах каждого выстрела в градусах (стрела пролетается заново до ближайшей точки к цели), σ и смещение с доверительными интервалами; попадания, предсказанные по σ через зоны самой цели; кубик, пересчитанный по обеим формулам; урон в минуту и время до смерти против наборов брони; `aggregate` по нескольким прогонам.
-- Без видео стенд идёт в 4,7 раза быстрее реального времени, лог тот же.
+**Stand as a balance tool.**
+- In the log, each arrow has a shooter (`by`), the dice has a throw - distance, path, talent, chance and throw, each blow - damage before and after armor. It's all in `events.jsonl` over time.
+- Commands: `seed`, `stats npc ... talent`, `npcequip`, `arc` (archers in a semicircle) `fight` (for real, `ZS_ATTACK`), `waitdown`, `still` (target doesn't recoil), `npcaim`, `archer` (archers shoot from position without combat AI), `volley` with accidental delay.
+- Report: miss of each shot in degrees (arrow flies again to the nearest point to the target), σ and displacement with confidence intervals; hits predicted by σ through the target zone; cube recalculated from both formulas; damage per minute and time to death against armor sets; `aggregate` run-through.
+- Without video, the test environment goes in 4,7 times faster than real time, the log is the same.
 
-**Точная поправка на падение.** `Archery::launch` решает настильную дугу из точки хвоста стрелы. Прицел стенда раньше брал поправку «от ног» по плоской формуле, мастер на 10–30 м стрелял на 0,06–0,09° выше, теперь смещения нет.
+**Accurate fall correction.** `Archery::launch` solves the flooring arc from the point of the tail of the arrow. The sight of the test bench used to take the correction "from the legs" on a flat formula, the master on 10–30 m shot at 0,06–0,09° above, now there is no displacement.
 
-**Баланс героя.** Четыре ступени, как в G2 (`hero-balance`, по 30 выстрелов на клетку, прицел стенда идеальный): урон в секунду в ручном режиме против кубика G2 при той же ступени, целясь лучше из головы и корпуса.
+**Hero balance.** Four stages, as in G2 (`hero-balance`, 30 shots per cage, the sight of the test bench is perfect): damage per second in manual mode against the G2 cube at the same stage, aiming better from the head and body.
 
-| Ступень (талант, лук, сила и ловкость) | 10 м | 20 м | 30 м |
+| Step (talent, bow, strength and agility) | 10 m | 20 m | 30 m |
 |---|---|---|---|
-| новичок (10%, Bow_L_01, 10/10) | 0,86 | 4,0 | 4,1 |
-| ученик (30%, Bow_L_03, 30/30) | 0,79 | 1,65 | 1,57 |
-| середняк (60%, Bow_M_01, 60/60) | 0,79 | 1,16 | 1,25 |
-| мастер (100%, Bow_H_03, 150/150) | 1,10 | 1,39 | 1,76 |
+| newcomer (10%, Bow_L_01, 10/10) | 0,86 | 4,0 | 4,1 |
+| student (30%, Bow_L_03, 30/30) | 0,79 | 1,65 | 1,57 |
+| middle-class (60%, Bow_M_01, 60/60) | 0,79 | 1,16 | 1,25 |
+| master (100%, Bow_H_03, 150/150) | 1,10 | 1,39 | 1,76 |
 
-- Вблизи ручной режим чуть медленнее кубика: дольше натягивать.
-- Дальше 15 м руками выгоднее: кубик G2 срезает шанс ступенькой, у новичка до 3–5%, а физика так не умеет.
-- Цели из плана выполнены: мастер на 20 м попадает в голову в 57% (17 из 30), новичок на 10 м в корпус в 73% и куда-нибудь во все 100%. Живой игрок целится хуже прицела стенда, это и есть запас между 1 и 1,5. Таблицу «Стартовые числа» не меняли.
+- Nearby manual mode is slightly slower than the cube: longer to pull.
+- Further 15 m hands more profitable: the G2 cube cuts the chance with a stepping stone, the beginner to 3–5%, and physics is not able to do so.
+- The goals from the plan are fulfilled: the master on 20 m gets into the head in 57% (17 from 30), new to 10 m in the 73% case and somewhere in everything 100%. A live player aims worse than the sight of the test bench, this is the margin between 1 and the 1,5. The table "Starting numbers" has not changed.
 
-**NPC-лучники руками** (`game/archerai`, `Npc::tickManualAim` — тот же кадр лука, что у героя).
-- Боевой ИИ решает стрелять (одна атака `MV_ATTACK` — одна стрела), `ArcherAi` поднимает лук, натягивает, держит, пока прицел не успокоится (не меньше 0,2 с, не дольше 1 с), и отпускает. Перезарядка идёт с той же анимацией и скоростью по ловкости или силе, что у героя.
-- Целится в грудь: 15 см над серединой корпуса, там попадания в голову и конечности уравновешивают друг друга. Поправка на падение точная, упреждение — по скорости цели за время полёта.
-- **Ошибка — кубик G2, превращённый в угол.** Перед каждой стрелой: шанс кубика на этом расстоянии → разброс вокруг груди, при котором человек поражается так же часто (таблица по силуэту) → угол на этом расстоянии → минус собственный разброс лука (замерен на стенде) → гауссово отклонение на эту стрелу.
-- Два режима: «по секундам» (по умолчанию) — столько же попаданий в минуту, сколько у кубика; лучник руками стреляет реже, поэтому каждая стрела вернее. Свой темп стрельбы он меряет сам. «По стреле» — каждая стрела как у кубика, бой дольше.
-- Без стрел атака сразу возвращается боевому ИИ: колчан пополняется в его цикле (`B_CreateAmmo`). Лук, который так и не успокоился за 3 с, переходит на кубик; атака, не давшая стрелы за 5 с, отдаётся обратно.
-- Пока NPC целится руками, взгляд поворачивает только голову, иначе стрела ушла бы с линии.
+**NPC-archer** (`game/archerai`, `Npc::tickManualAim` — same shot of bow as hero).
+- Combat AI decides to shoot (one `MV_ATTACK` attack is one arrow), `ArcherAi` picks up the bow, pulls, holds until the sight calms down (at least 0,2 s, no longer 1 s), and releases. Recharging comes with the same animation and speed in agility or strength as the hero.
+- Aims at the chest: 15 cm above the middle of the body, there hits to the head and limbs balance each other. Correction for the fall is accurate, preemption - by the speed of the target during the flight.
+- **Error: A G2 cube turned into a corner.** Before each arrow: the chance of a cube at this distance → the spread around the chest, in which a person is affected as (often table silhouette) → angle at this distance → minus the proper spread of the bow (measured in the test environment) → Gaussian deviation on this arrow.
+- Two modes: "by seconds" (by default) - the same number of hits per minute as the cube; the archer shoots with his hands less often, so each arrow is more accurate. He measures his own pace of fire. "At the arrow" - each arrow is like a cube, the fight is longer.
+- Without arrows, the attack immediately returns to the combat AI: the quiver is replenished in its cycle (`B_CreateAmmo`). Onions that never calm down for 3 s, go to the cube; the attack that did not shoot for 5 s is returned.
+- While NPC is aiming with its hands, the eye only turns its head, otherwise the arrow would have gone off the line.
 
-**Проверка NPC.**
+**Verification NPC.**
 
-| Мера | Значение |
+| Mera | Value |
 |---|---|
-| Собственный разброс лука на месте, без ошибки ИИ (`npc-mech`) | бандит 0,75°/0,78°, паладин 0,48°/0,55° (по горизонтали/вертикали) |
-| Попадания с ошибкой из кубика, на месте (`archer`, 13 м): насчитано / предсказано по σ / цель | бандит 89% / 90% / 89%, паладин 89% / 86% / 84% («по секундам»: на месте лучник стреляет вдвое и в 1,2 раза реже кубика, каждая стрела вернее; у бандита на 13 м своя качка уже даёт нужное, ошибка ИИ 0) |
-| Урон в минуту от четырёх лучников против кубика, «по секундам» (`npc-fight`) | бандит с луком +11%, бандит-арбалетчик −7%, паладин −6% |
-| Лучники, поставленные на 25 м | подбегают на свою дистанцию и стреляют (42 стрелы за 30 с у четверых) |
-| То же «по стреле» | −33…−40% |
-| Бегущий вбок герой, 3,7 м/с на 12 м (`npc-lead`) | с упреждением бандит 4 из 14, паладин 12 из 21; без упреждения 0; кубик OpenGothic 0 (стрела летит в центр без упреждения, от неё можно убежать совсем) |
-| Темп одного лучника | бандит 2,2 с на стрелу (кубик 1,15 с) |
+| Own onion scatter in place, without AI error (`npc-mech`) | bandit 0,75°/0,78°, paladin 0,48°/0,55° (horizontal/vertical) |
+| Error hits from the cube, in place (`archer`, 13 m): counted/predicted by σ/goal |  89% / 90% / 89%,  89% / 86% / 84% ("paladin second by"second in place, the archer shoots twice and 1,2 times less than the cube, each arrow is more accurate; the bandit on 13 m his pitch already gives the right, the AI error 0) |
+| Damage per minute from four archers against the cube, "in seconds" (`npc-fight`) |  +11% bow bandit, −7% crossbow bandit, paladin −6% |
+| Archers delivered at 25 m | they run to their distance and shoot (42 arrows for 30 with four) |
+| Same thing, "by the arrow." | −33…−40% |
+| Side-Running Hero, 3,7 m/s at 12 m (`npc-lead`) | pre-emptively, 4 bandit from 14, paladin 12 from 21; preemptively 0;  OpenGothic 0 (cube arrow flies into the center without preemption, you can run away from it completely) |
+| One-archer tempo |  2,2 bandit with an arrow (1,15 cube with) |
 
-- Если героя отбрасывает попаданиями, лучники бегут за ним. Это обычное поведение боевого ИИ, для замеров цель держим `still`.
-- Независимая проверка диффа (4 ревьюера, каждую находку перепроверял скептик) нашла 11 ошибок, все исправлены. Главная: лучник, которому атаку дали на бегу, стоял, перебирая ногами, до 5 с; теперь бег останавливается, как у кубика. Ещё: атака, которую боевой ИИ перестал просить, раньше могла давать стрелы сама по себе.
-- Не сделано: NPC не целятся в голову, не обходят своих (стреляют сквозь союзника, как в G2), промах рядом не пугает цель.
+- If the hero is thrown away by hits, the archers run after him. This is the usual behavior of combat AI, to measure the target hold `still`.
+- Independent diff check (4 reviewer, each find was double-checked by a skeptic) found 11 errors, all corrected. Main: the archer, who was attacked on the run, stood, crossing his legs, to 5 s; now the run stops like a cube. The attack that combat AI stopped asking for, previously could shoot arrows on its own.
+- Not done NPC they do not aim at the head, do not bypass their own (shooting through an ally, as in the case of a gun G2), miss near does not scare the target.
 
-**Решения после итога** (2026-10-13).
-- NPC-лучники целятся руками по умолчанию (`npcManualAim 1`). Сценарии кубика (`npc-today`, бой в `archery-smoke`) выключают это сами (`npcaim off`).
-- Точность NPC остаётся «по секундам»: стрел в минуту меньше, чем у кубика, попаданий столько же. «По стреле» есть только на стенде (`npcaim on arrow`).
-- **Множитель зоны — после брони.** Натяжение ослабляет стрелу до брони, броня снимает своё, остаток умножается на зону. Голова теперь вдвое сильнее корпуса при любой броне. Раньше по латам голова была сильнее в разы: у середняка (урон 125) по броне 100 голова давала 150, корпус 25; теперь 50 и 25, конечности 15 вместо минимальных 5.
-  - Стенд (паладин с бронёй 100, мастер с уроном 300, по 12 выстрелов): голова 400 вместо 500, корпус 200, как было.
-  - Время до смерти по латам 520/100 (`hero-balance`, отчёт пересчитывает оба правила): середняк, целясь в голову с 10 м, — 34 с вместо 15 с, в корпус — 52 с, как было; мастер кладёт двумя выстрелами в голову, как и раньше.
-  - Таблица «Баланс героя» выше считана без брони, перенос её не меняет.
-- Выстрелы NPC в голову обдумаем потом.
+**Decisions after the outcome** (2026-10-13).
+- NPC-archers aim with their hands by default (`npcManualAim 1`). Cube scripts (`npc-today`, `archery-smoke` fight) turn it off themselves (`npcaim off`).
+-  NPC accuracy remains "second by second": arrows per minute are fewer than the cube, hits the same number. "About the arrow" is only in the test environment (`npcaim on arrow`).
+- **Zone multiplier - after armor.** Tension weakens the arrow to armor, armor removes its, the remainder multiplied by the zone. The head is now twice as strong as the body with any armor. Earlier, the head was stronger in the plates at times: the middle peasant (loss 125) on the armor 100 head gave 150, the body 25;  50 and 25 are now 15 instead of the minimum 5.
+  - Stand (Paladin with 100 armor, master with damage 300,  12 shots:)head 400 instead of 500, body 200, as it was.
+  - Time to death in 520/100 (`hero-balance`, report recalculates both rules): middle-class aiming at the head with 10 m, - 34 c instead of 15 c, in the body - 52 c, as it was; the master puts two shots in the head, as before.
+  - Table "Hero Balance" above read without armor, transfer it does not change.
+- We'll think about NPC shots in the head later.
 
-## Проверка
+## Verification
 
-**Новые команды стенда** (`testbench.cpp`, `scripts/bench/README.md`):
+**New test bench teams** (`testbench.cpp`, `scripts/bench/README.md`):
 
-| Команда | Что делает |
+| Team team | What it does |
 |---|---|
-| `manual on\|off` | ручной режим |
-| `bowstrength on\|off` | натяжение лука от силы / прежняя модель |
-| `archers` | перепись основного дальнобойного оружия NPC мира и пределов натяжения |
-| `stats str <n> dex <n> bow <n> cbow <n>` | выставить характеристики героя |
-| `aimat <npc\|x y z> [head\|body\|legs]` | навести прицел на точку вместо мыши |
-| `draw` / `release` / `lower` / `breath on\|off` | ЛКМ, отпустить, ПКМ, Shift |
-| `volley <n> <hold_ms> <npc> <zone>` | серия выстрелов, в лог пишется каждый |
-| `dummy <npc>` | закрепить NPC и сделать бессмертным, чтобы считать попадания без смертей |
+| `manual on\|off` | manual |
+| `bowstrength on\|off` | bow tension from strength / previous model |
+| `archers` | census of the world's main long-range NPC weapons and tension limits |
+| `stats str <n> dex <n> bow <n> cbow <n>` | characterize |
+| `aimat <npc\|x y z> [head\|body\|legs]` | point at a point instead of a mouse |
+| `draw` / `release` / `lower` / `breath on\|off` | LCM, let go, PKM, Shift |
+| `volley <n> <hold_ms> <npc> <zone>` | A series of shots, each log is written |
+| `dummy <npc>` | fix NPC and make it immortal to count hits without death |
 
-**Данные:**
-- **Колонки CSV:** `m_state`, `m_draw`, `m_hold`, `m_fatigue`, `m_breath`, `m_sway_yaw`, `m_sway_pitch`, `m_cross_x`, `m_cross_y`.
-- **Строки лога:**
+**Data:**
+- **Columns CSV:** `m_state`, `m_draw`, `m_hold`, `m_fatigue`, `m_breath`, `m_sway_yaw`, `m_sway_pitch`, `m_cross_x`, `m_cross_y`.
+- **Log lines:**
   - `[bench] shot: f= speed= from= dir=`;
-  - `[bench] hit: npc zone dmg dist` или `[bench] miss: closest=<см>`.
+  - `[bench] hit: npc zone dmg dist` or `[bench] miss: closest=<см>`.
 - **`bench_report.py`:**
-  - RMS покачивания;
-  - время до выстрела;
-  - процент попаданий по зонам;
-  - средний промах от точки прицела;
-  - падение стрелы на дистанции против расчёта.
+  - RMS wobbling;
+  - time-to-shot;
+  - zone-rate;
+  - point-of-sight;
+  - fall of the arrow at distance against calculation.
 
-**Сценарии:**
+**Scripts:**
 - **`scripts/bench/manual-aim.bench`:**
-  - манекен на 5/10/20/30 м;
-  - новичок / середняк / мастер;
-  - полное и частичное натяжение;
-  - удержание с усталостью;
-  - дыхание;
-  - выстрел вниз со стены (наклон через край должен работать и в ручном режиме).
-- **Регрессия:** `scripts/bench.sh aim` (автоприцеливание не меняется), `lean`, `gaze-ambient`.
+  - dummy on 5/10/20/30 m;
+  - beginner/middle-aged/master;
+  - full-tension;
+  - fatigue;
+  - breath;
+  - shot down from the (wall slope over the edge should work in manual mode).
+- **Regression:** `scripts/bench.sh aim` (auto-aiming doesn't change), `lean`, `gaze-ambient`.
 
-**Визуально:** видео сегментов — рука, тетива, дрожь, перекрестие. Ручная игра с мышью — за тобой: в окне и на весь экран.
+**Visually:** video segments - hand, string, trembling, cross-hairs. Manual game with the mouse behind you: in the window and on the whole screen.
 
-## Риски
+## Risks
 
-1. **Ощущение камеры и мыши** — оконный режим на macOS, центрирование курсора. Проверяется только руками.
-2. **Скорость слоя** может сбить события анимаций (стрела в руке, звук). Прогоняем все сегменты лука при скоростях 0.7 и 1.5.
-3. **IK руки поверх анимации** — возможен скачок локтя. Смотрим видео.
-4. **Зоны у монстров** и разные скелеты.
-5. **Баланс:** ручной режим не должен стать ни проще, ни сильно сложнее кубика.
-6. **Морф тетивы** может отсутствовать в данных игры.
+1. **Camera and mouse sensation** — window mode on macOS, cursor centering. Checked only with hands.
+2. **Layer speed** can knock down animation events (arrow in hand, sound). We run all segments of the onion at 0.7 speeds and 1.5.
+3. **IK hands over animation** — elbow-jumping. Watch the video.
+4. **Monster zones** and different skeletons.
+5. **Balance:** manual mode should not become either simpler or much more complicated cube.
+6. **Morph strings** it may not be in the game data.

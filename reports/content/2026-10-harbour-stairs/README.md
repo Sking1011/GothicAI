@@ -1,39 +1,39 @@
-# Лестница порта: настоящие ступени в меше мира
+# The Port Staircase: Real Steps in the Misery of the World
 
-Пилот шага П2 [переноса ресурсов](../../../docs/asset-migration.md#шаги), 2026-10-24. Первая правка сконвертированного куска мира: правка куска как производной разрешена пользователем 2026-10-24 («Да, разрешаю»). 2026-10-25 пользователь принял правку («она норм же получилась, оставляем»): кусок включён в рабочий контент Mac `working-7` вместе с текстурой набережной `quay-4`, запись реестра — `data/content/world-edits.jsonl` (вид `worldchunk`, вход `converted world mesh NEWWORLD/1_-1`).
+Pilot step P2 [resource transfer](../../../docs/asset-migration.md#steps), 2026-10-24. First edit of the converted piece of the world: editing the piece as a derivative is allowed by the user 2026-10-24 ("Yes, I permit"). 2026-10-25 user accepted the editing ("it turned out to be normal, leave"): the piece is included in the working content of Mac `working-7` along with the texture of the `quay-4` embankment, the registry record is `data/content/world-edits.jsonl` ( `worldchunk` view, input `converted world mesh NEWWORLD/1_-1`).
 
-![Оригинал и правка: сверху, с площади, снизу у первой ступени](stairs-vs-original.jpg)
+![Original and editing: from above, from the square, from below at the first step](stairs-vs-original.jpg)
 
-## Что было
+## Previous state
 
-Лестница от площади порта к дороге в верхний город (`NW_HARBOUR_STAIRS_01`, у камеры одноимённого ракурса `harbour-quay.bench`) — два треугольника: пандус 5,10 м шириной, 3,20 м подъёма на 4,00 м горизонтали. На пандусе нарисованы 12 ступеней: одна плитка текстуры вдоль склона держит 6 ступеней, светлая полоса проступи — 42 % периода, тёмная полоса подступенка — 58 %.
+Staircase from the port square to the road to the upper city (`NW_HARBOUR_STAIRS_01`, at the camera of the same angle `harbour-quay.bench`) - two triangles: ramp 5,10 m wide, 3,20 m climbing 4,00 m horizontally. On the ramp are drawn 12 steps: one tile of texture along the slope holds the 6 steps, a light streak of the stepping - 42 % of the period, a dark band of the stepping stone — 58 %.
 
-## Что сделано
+## Work completed
 
-[`scripts/content/world/harbour_stairs.py`](../../../scripts/content/world/harbour_stairs.py) в Blender 5.2 открывает кусок базы `1_-1.glb`, убирает два треугольника пандуса и ставит 12 ступеней в пропорциях оригинала: подступенок 26,7 см, проступь 33,3 см, на каждой кромке — сколотая фаска 4 см. Внутренние углы ступеней лежат на прежней линии пандуса, поэтому ступени уходят в боковые стенки без щелей. Нижняя и верхняя кромки — прежние вершины, площадь и площадка остаются связаны с лестницей. Правка — +70 треугольников в куске, 473 572 во всём мире.
+[`scripts/content/world/harbour_stairs.py`](../../../scripts/content/world/harbour_stairs.py)  Blender 5.2 opens a piece of the `1_-1.glb` base, removes the two ramp triangles and puts the 12 steps in the proportions of the original step 26,7 cm, step 33,3 cm, on each edge - chipped chamfer 4 cm. The inner corners of the steps lie on the previous line of the ramp, so the steps go into the side walls without gaps. Lower and upper edges – the former peaks, area and platform remain connected to the stairs.  +70 triangles in a piece, 473 572 worldwide.
 
-Развёртка — по нарисованному: каждая ступень берёт свой период текстуры, U поперёк лестницы как на пандусе.
+The sweep is drawn: each step takes its own texture period, U across the stairs as on a ramp.
 
-| Набор | Проступь | Подступенок | Яркость ступеней с площади (линейная) |
+| Set | Step in | Stepway | Brightness of steps from the (square linear) |
 |---|---|---|---|
-| оригинал | — | — | 0,065 |
-| `stairs-1` | светлая полоса | тёмная полоса | 0,021 |
-| `stairs-2` | + фаска 4 см со светлым краем | тёмная полоса | 0,030 |
-| `stairs-3` | светлая полоса, фаска | светлая полоса | 0,057 |
+| original | — | — | 0,065 |
+| `stairs-1` | light-strip | dark-stripe | 0,021 |
+| `stairs-2` | +  4 cm beam with a light edge | dark-stripe | 0,030 |
+| `stairs-3` | light-line | light-strip | 0,057 |
 
-Тёмная полоса текстуры — нарисованная тень подступенка. На настоящем подступенке тень даёт сам движок, и нарисованная её удваивала: `stairs-1` и `stairs-2` вышли вдвое темнее оригинала. Это то же, что с картами нормалей: Gothic рисует объём в цвете ([own-content](../../../docs/own-content.md)).
+Dark strip of texture - painted shadow of the stepping stone. The real substep shadows the engine itself, and the drawn one doubled it: `stairs-1` and `stairs-2` came out twice as dark as the original. It's the same as normal maps: Gothic draws volume in color ([own-content](../../../docs/own-content.md)).
 
-## Ходьба
+## Walking
 
-Стенд [`harbour-stairs.bench`](../../../scripts/content/harbour-stairs.bench) и [`harbour-stairs-down.bench`](../../../scripts/content/harbour-stairs-down.bench), Mac:
-- вверх шагом за 6,5 с герой проходит всю лестницу до площадки (y 590); по пандусу за то же время — до y 529;
-- вниз шагом с площадки и с середины герой спускается по ступеням до площади, как и по пандусу; высота по пути — высота ступени (на x 8 628 — 483 см, на пандусе — 482);
-- в беге с площадки герой разворачивается и стоит — так же и на исходном пандусе, это не лестница.
+Stand [`harbour-stairs.bench`](../../../scripts/content/harbour-stairs.bench) and [`harbour-stairs-down.bench`](../../../scripts/content/harbour-stairs-down.bench), Mac:
+- up step for 6,5 with the hero walks the whole ladder to the platform (y 590); at the same time, at the same time, before y 529;
+- down step from the site and from the middle the hero descends the steps to the square, as well as the ramp; height along the way - step height (on x 8 628 — 483 cm, on the ramp — 482);
+- in the run from the site, the hero turns around and stands - also on the original ramp, this is not a ladder.
 
-Навмеш для правленого места пересобирается: порядок треугольников куска после Blender другой ([формат](../../../docs/asset-migration.md#мир)).
+The right seat interference is reassembled: the order of the block triangles after the Blender is another ([format](../../../docs/asset-migration.md#peace)).
 
-## Не сделано
+## Not done
 
-- Сверху ступени читаются ровнее и светлее оригинала: тёмные стыки между ступенями почти ушли. Можно дать тёмную полоску в глубине каждой проступи — решение по виду за пользователем.
-- Остальные лестницы с `NW_HARBOUR_STAIRS_01` (18 мест, 1 261 м²) и `_03`.
-- Слепой рецензент по пакету пар не запускался.
+- From above the steps are read smoother and brighter than the original: the dark joints between the steps have almost gone. You can give a dark stripe at the bottom of each step -- a solution based on the user's view.
+- The rest of the stairs with `NW_HARBOUR_STAIRS_01` (18 places 1 261 m²) and `_03`.
+- Blind reviewer on pairs package not launched.

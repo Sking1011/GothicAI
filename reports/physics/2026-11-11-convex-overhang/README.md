@@ -1,198 +1,198 @@
-# Свесы в выпуклом разбиении мебели — исследование #958
+# Overhangs in convex furniture breakup - study #958
 
-## Состояние
+## State
 
-**Эталон — 30 оригиналов.** Пользователь подтвердил 2026-11-11, что число
-34 в первоначальном брифе было ошибкой подсчёта: вместе с кэшами посчитаны
-`build` и служебные файлы. Каталог, issue и текущий индекс согласованы:
-30 файлов `.convex-parts`. Пять статичных оград класса `fence` остаются
-вне офлайн-разбиения по существующему правилу.
+**Standard - 30 of the originals.** The user confirmed to 2026-11-11 that the number
+34 in the initial brief, it was a counting error: together with the cache, the count was counted
+`build` and service files. Catalogue, issue and current index aligned:
+30 file `.convex-parts`. Five static `fence` fences remain
+outside of the existing rule.
 
-**BLOCKED — последний разрешённый круг остановлен до стенда.**
-Разделение готовых частей по вершинам уменьшило выход NORMAL_01 до
-**2,174 см**, но потеряло покрытие: **8,432 см** при лимите 2 см.
-Разрешённое добавление пересечений рёбер вернуло покрытие 0 см и прежний
-клин **19,726 см**, выше стоп-порога 9 см. У RICH_02 нижняя половина
-части 13 содержит лишь три точки и не образует объёмную оболочку.
-Стенд с этим способом **не запускали**; два отказа `ragdoll` предыдущего
-круга остаются в истории ниже.
+**BLOCKED — last allowed lap stopped at the test bench.**
+Separation of finished parts on tops reduced the output of NORMAL_01 to
+**2,174 cm**, but lost coverage: **8,432 cm** at 2 cm.
+The allowed addition of rib intersections returned the coverage of 0 cm and the previous
+ **19,726 cm** wedge, above stop threshold 9 cm.  RICH_02 has a lower half
+the 13 part contains only three points and does not form a bulk shell.
+Stand with this way **never-start**; two failures of `ragdoll` of the previous
+the circle remains below the history.
 
-По решению пользователя все изменения разбиения, нативных параметров,
-теста разреза и документов о поведении **убраны из ветки**. `parts.py`,
-`vhacd.cpp`, `test_quality.py` и `docs/physics-world.md` совпадают с `main`.
-В PR остаётся только эта заметка с итогом всех кругов; #958 **не погашен**.
-Геометрия, формат кэша, физика, массы и материалы не менялись.
+By user decision, all changes in the partition, native parameters,
+cut-test and behavioral documents **branched**. `parts.py`,
+`vhacd.cpp`, `test_quality.py` and `docs/physics-world.md` is the same as `main`.
+In PR, only this note with the sum of all circles remains; #958 **unredeemable**.
+Geometry, cache format, physics, masses and materials did not change.
 
-**Решение пользователя: исправлять только столы собственного набора.**
-Общие ворота и выходы оригиналов вынесены в
-[долг #1209](https://github.com/kaifaty/GothicAI/issues/1209), который
-здесь не менялся. Ни один проверенный способ не прошёл все условия
-даже в этом узком объёме. Новых обязательных ворот на свес нет.
+**User solution: fix only the tables of your own set.**
+The originals and the originals are in
+[debt #1209](https://github.com/kaifaty/GothicAI/issues/1209), which
+it hasn't changed here. No proven method has passed all the conditions
+even in this narrow space. There are no new mandatory gates on the overhang.
 
-## Цель исследования и критерии попыток
+## Purpose of the study and criteria for attempts
 
-Убрать клин под свесом собственных столов, сохранив лимит 16 и прежние
-ворота. Приёмка: чистый Python-тест разреза (площадь, пересечения рёбер,
-детерминизм без нативного V-HACD); генерация 30 оригиналов побайтно прежняя;
-две последовательные генерации контента дают одинаковые кэши; шкаф,
-бочка и ящик побайтно прежние; полный `furniture-parts` с рабочим контентом
-и `FURNITURE_PARTS=1` проходит, включая `ragdoll`. После побайтового
-равенства оригиналов их стенд повторять не требуется по новому брифу.
+Remove the wedge under the overhang of your own tables, maintaining the limit of 16 and the previous ones
+gateway. Acceptance: pure Python incision test (area, rib intersections,
+determinism without native V-HACD);  30 generation of originals byte former;
+two consecutive content generations produce the same caches; cabinet,
+barrel and box byte the former; full `furniture-parts` with working content
+ `FURNITURE_PARTS=1` is also used, including `ragdoll`. After the bybyte
+equality of originals their test bench is not required to repeat a new brief.
 
-Все опыты и генерация — в `.bench/convex-overhang/` этого worktree,
-живые кэши и GLB не перезаписываются. Геометрия, кэши и экспериментальные
-исполняемые файлы не входят в git.
+All experiments and generation - in `.bench/convex-overhang/` of this worktree,
+live caches and GLB are not overwritten. Geometry, caches and experimental
+executable files are not included in git.
 
-## Эталон с числами
+## Standard with numbers
 
-Извлечение — штатным `convex-parts-extract`, в локальных сантиметрах движка,
-сваривание совпадающих позиций — `parts.read_mesh`. Существующие ворота
-проверены `convex-parts.sh verify` на копиях: **30/30**, суммарно 255 частей,
-максимальная ошибка покрытия **0 см**. Решения: 15 составных форм, семь
-откатов на одну оболочку и восемь оболочек по классу.
+Extract - standard `convex-parts-extract`, in local centimeters of the engine,
+matching — `parts.read_mesh`. Existing gateway
+ `convex-parts.sh verify` verified on copies: **30/30**, total 255 parts,
+maximum coverage error **0 cm**. Solutions: 15 Compound Forms, Seven
+recoils per shell and eight shells per class.
 
-Рабочий контент проверен существующими воротами отдельно: **5/5**, 50 частей,
-покрытие **0 см** у всех пяти. Это не проверка новых ворот на свес.
+Workable content is checked by existing gates separately: **5/5**, 50 parts,
+ **0 cm** coverage for all five. This is not testing a new gate overhang.
 
-### Сечение проблемного свеса
+### Cross section of the problem overhang
 
-Вертикальные лучи при `z=0,123 см`, без округления входной геометрии:
+Vertical rays at `z=0,123 см`, without rounding the input geometry:
 
-| Меш / x, см | Низ горизонтальной поверхности, y | Низ частей, y | Выход вниз, см |
+| Mesh/ x, see | Lower horizontal surface, y | Lower parts, y | Exit down, cm |
 |---|---:|---:|---:|
-| оригинал / −97 | 35,001 | 32,976 | 2,025 |
-| оригинал / −93 | 35,001 | 31,077 | 3,924 |
-| оригинал / −89 | 15,001 — здесь уже царга | 14,464 | 0,537 |
-| свой / −97 | 32,605 | 26,678 | 5,927 |
-| свой / −93 | 32,583 | 19,442 | 13,141 |
-| свой / −89 | 32,792 | 13,478 | **19,314** |
+| original / −97 | 35,001 | 32,976 | 2,025 |
+| original / −93 | 35,001 | 31,077 | 3,924 |
+| original / −89 | 15,001 — zargah | 14,464 | 0,537 |
+| his / −97 | 32,605 | 26,678 | 5,927 |
+| his / −93 | 32,583 | 19,442 | 13,141 |
+| his / −89 | 32,792 | 13,478 | **19,314** |
 
-Это воспроизводит таблицу [issue #958](https://github.com/kaifaty/GothicAI/issues/958).
-Важное различие: на третьем луче оригинал уже содержит царгу, своя модель —
-ещё нет. Нельзя сравнивать только нижние y частей, игнорируя исходный меш.
+This reproduces the table [issue #958](https://github.com/kaifaty/GothicAI/issues/958).
+Important difference: on the third ray, the original already contains a tsarga, its own model —
+not yet. You cannot compare only the lower y parts without ignoring the original mix.
 
-### Первая мера до бокового допуска
+### First measure to lateral tolerance
 
-Исследовательская мера, **ещё не ворота**:
+Research measure, **not yet**:
 
-1. Центры ячеек X/Z с шагом 1 см, привязанные к целым сантиметрам AABB.
-2. Вертикальные пересечения с исходными треугольниками; горизонтальными
-   считаются грани с `abs(n.y)/length(n) ≥ 0,98`.
-3. Под каждой такой гранью рассматривается промежуток до следующего
-   исходного пересечения. В него не включается материал следующей доски.
-4. По полупространствам выпуклых частей находится их непрерывное
-   продолжение вниз от грани. В нём шагом 1 см выбираются точки,
-   отстоящие от исходного меша более чем на 2 см и имеющие хотя бы один
-   свободный горизонтальный луч ±X/±Z. Это исключает материал доски,
-   закрытую полость и малое боковое расширение у ножки.
-5. Измеряется вертикальное расстояние от грани до самой глубокой такой
-   точки. Это максимум по сетке, а не аналитическая верхняя граница.
+1. Centers of X/Z cells with 1 cm increments, tied to whole centimeters AABB.
+2. Vertical intersections with the original triangles; horizontal
+   are considered to be `abs(n.y)/length(n) ≥ 0,98`.
+3. Under each such facet, the interval until the next
+   cross-section. It does not include the material of the following board.
+4. In the semispaces of convex parts is their continuous
+   downward. In it, the step 1 cm selected points,
+   from the initial confusion more than on 2 cm and having at least one
+   horizontal-beam ±X/±Z. It excludes board material,
+   closed cavity and small lateral expansion at the leg.
+5. The vertical distance from the edge to the deepest such
+   point. This is the maximum on the grid, not the analytical upper limit.
 
-Без пунктов 3–4 боковой выход оболочки у ножки менее сантиметра даёт
-ложную вертикальную глубину порядка 80 см. Допуск 2 см здесь — параметр
-исследовательской классификации пустоты, а не ослабление старых ворот.
-Тонкие или открытые поверхности требуют отдельной проверки обнаружения:
-у `NC_LOB_TABLE1/2` есть только горизонтальная верхняя сторона, и нулевой
-результат такой меры не доказывает отсутствие выхода под столом.
+Without 3–4 points, the lateral exit of the membrane at the leg is less than a centimeter
+false vertical depth of the order of 80 cm.  2 cm tolerance here - parameter
+research classification of void, not weakening of old gates.
+Thin or exposed surfaces require separate detection checks:
+ `NC_LOB_TABLE1/2` has only a horizontal upper side and a zero side
+the result of this measure does not prove that there is no exit from the table.
 
-Даже с этими исключениями эталон существенно шире 2–4 см из центрального
-сечения: у оригинального `NORMAL_01` максимум **12,397 см**
-в `(x,z)=(-92,5; -34,5)`, у `DT_TABLE_V2/V3` — **65,550 см**
-в `(-185,5; 41,5)`, у шкафа `NW_CITY_CUPBOARD_POOR_01` — **45,287 см**
-в `(-63,5; -12,5)`. У своего `NORMAL_01` предварительный замер дал
-**20,242 см** в `(76,5; -33,5)`; это дополнительная область к клину из issue.
-Эти экстремумы требуют проверки классификации пустоты перед превращением
-меры в обязательные ворота. Выбрать порог 4 см по двум лучам оригинального
-стола и объявить остальные оригиналы прошедшими было бы неверно.
-Максимум среди составных оригиналов в этой мере — **65,719 см**
-(`OC_TABLE_V3`): порог, сохраняющий их все без изменения разбиения,
-пропустил бы и собственный клин 20,242 см. Значит, одного нового численного
-порога недостаточно: нужны корректная классификация пустоты и изменение
-самих разбиений с проверкой каждого оригинала.
+Even with these exceptions, the standard is significantly wider than 2–4 cm from the central
+section: The original `NORMAL_01` has a maximum **12,397 cm**
+in `(x,z)=(-92,5; -34,5)`, y `DT_TABLE_V2/V3` — **65,550 cm**
+ `(-185,5; 41,5)`, closet `NW_CITY_CUPBOARD_POOR_01` — **45,287 cm**
+in `(-63,5; -12,5)`. The `NORMAL_01` has been pre-measured
+**20,242 cm** in `(76,5; -33,5)`; this is an extra area to the wedge from issue.
+These extremes require a void classification check before being transformed
+measure gateway. Select the threshold 4 cm on two rays of the original
+the table and declare the other originals past would be wrong.
+The maximum of the originals in this respect — **65,719 cm**
+(`OC_TABLE_V3`): a threshold that keeps them all intact without changing the partition,
+I would have missed my own 20,242 cm. So, one new numerical
+the threshold is not enough: the correct classification of the void and change is necessary
+the originals are checked with each original.
 
-Проверка близости в экстремумах подчёркивает ограничение меры: для
-`NORMAL_01` расстояние до исходной поверхности **2,501 см**, для
-`OC_TABLE_V3` — **2,243 см**, но для `DT_TABLE_V2` — **8,288 см**.
-Часть больших вертикальных чисел связана с близкими опорами; объяснить
-все экстремумы одним боковым допуском 2–3 см тоже нельзя.
+Testing of proximity in extremes emphasizes the limitation of the measure
+`NORMAL_01` the distance to the reference surface **2,501 cm**, for
+`OC_TABLE_V3` — **2,243 cm**, but `DT_TABLE_V2` — **8,288 cm**.
+Part of the large vertical numbers is associated with close supports; explain
+all extremes with one side tolerance of 2–3 cm are also not allowed.
 
-## Исправленная мера: круг 2
+## Corrected measure: circle 2
 
-### Пустая проекция и единственный боковой допуск
+### Empty projection and single lateral tolerance
 
-Сетка X/Z — **1 см**, центры в целых сантиметрах +0,5; горизонтальность —
-`abs(n.y)/length(n) ≥ 0,98`. Нижние грани определяются относительно
-ориентации широкой верхней поверхности, близкие грани объединяются по
-высоте; для слегка неровной доски граница проверки препятствий — минимум
-высот её нижней группы. Высота выхода считается от фактического
-пересечения луча с нижней гранью в данной ячейке.
+ X/Z — **1 cm** grid, centers in whole centimeters +0,5; horizontality —
+`abs(n.y)/length(n) ≥ 0,98`. The lower bounds are defined relative to
+orientation of the wide upper surface, close faces are combined along
+height; for a slightly uneven board, the barrier check limit is a minimum
+highland. The height of the output is considered to be from the actual
+cross-beam with lower edge in this cell.
 
-Под ячейкой берётся промежуток до следующего пересечения исходного меша
-ниже нижней группы, а если его нет — до нижнего y модели. Все исходные
-треугольники **пересекаются с этим вертикальным промежутком**; затем
-считается точное расстояние X/Z до проекции получившихся многоугольников,
-включая вырожденные вертикальные грани. Ячейка допустима, только если
-в этом промежутке исходной геометрии нет в горизонтальном радиусе
-`r_lat`. Геометрия опоры учитывается на всей высоте промежутка: поэтому
-наклонная ножка исключает колонку даже там, где в точке максимума ножка
-по трёхмерному расстоянию далеко. Для исходного материала и закрытых
-полостей остаётся лучевой фильтр: из середины промежутка должен быть
-выход хотя бы по одному из ±X/±Z.
+Under the cell is taken the interval until the next intersection of the original mix
+below the lower group, and if not, up to the lower y model. All the originals
+triangle **intersect with this vertical gap**; later
+the exact distance of X/Z to the projection of the resulting polygons is considered,
+including degenerate vertical faces. The cell is only permissible if
+in this space, the original geometry is not in the horizontal radius
+`r_lat`. The geometry of the support is taken into account at the entire height of the gap: therefore
+the sloping leg excludes the column even where at the maximum point of the leg
+three-dimensionally. For starting material and closed
+the cavity remains a beam filter: from the middle of the gap should be
+exit one-way ±X/±Z.
 
-Начальный `r_lat=2+1=3 см` посчитан на всей выборке. Окончательный радиус
-выбран **один раз для всех моделей — 4 см**. Обоснование: реальный шаг
-V-HACD у оригиналов достигает **2,20921555952 см** (`WAR_01`), что больше
-допуска покрытия 2 см. Прибавление одной ячейки сетки и округление вверх
-даёт `ceil(max(2; 2,20921555952)+1)=4 см`. Начальный радиус оставлял
-колонки с зазором до проекции 3,2–3,9 см; окончательный исключает их.
-Дальнейшего увеличения радиуса ради разделения наборов не делали.
+Initial `r_lat=2+1=3 см` counted across the entire sample. Final radius
+chosen **once for all models – 4 cm**. Rationale: a real step
+V-HACD the originals reach **2,20921555952 cm** (`WAR_01`), which is more than
+coverage tolerance of 2 cm. Adding one grid cell and rounding up
+grant `ceil(max(2; 2,20921555952)+1)=4 см`. The initial radius left
+columns with a gap before the projection of 3,2–3,9 cm; final rule excludes them.
+No further increase in radius for the sake of separation of sets was made.
 
-Глубина — нижний конец **непрерывного объединения частей от доски вниз**,
-ограниченный следующей исходной поверхностью/полом модели. Отдельное
-касание нижней полки не считается выходом на всю высоту промежутка.
-Расстояние до исходного меша в таблице диагностики — отдельная точная
-трёхмерная дистанция до треугольников; она не заменяет боковой фильтр.
-`NC_LOB_TABLE1/2` не имеют нижней стороны: **н/о**, вне ворот и максимума.
-Ноль пригодных колонок тоже не выдаётся за доказанный нулевой выход.
+Depth - lower end **continuous joining of parts from the board down**,
+bounded by the following reference surface/floor of the model. Separate
+touching the bottom shelf is not considered to be an exit to the entire height of the gap.
+Distance to the initial mix in the diagnostic table - a separate exact
+triangularity; it does not replace the side filter.
+`NC_LOB_TABLE1/2` no lower side: **n**, outside the gate and maximum.
+Zero suitable columns are also not given as a proven zero output.
 
-Замер выполнен через `gq quick` на CPU `dev-ubuntu`: 1 поток, 2 ГиБ,
-GPU 0, без игры. На Ryzen шла заявка `quiet`; Mac использован для
-контрольных вычислений. Оба полных расчёта (`r_lat=3` и `4`) завершились
-с кодом 0, по **35 строк**: 30 оригиналов и пять моделей контента.
-Исходные кэши не перегенерировались.
+Measurement performed via `gq quick` on CPU `dev-ubuntu`: 1 stream, 2 GiB,
+GPU 0, play-off.  Ryzen was being applied for `quiet`; Mac used
+check-up. Both the (`r_lat=3` and `4`) calculations have been completed
+ 0, **35 line**: 30 originals and five content models.
+The original caches were not regenerated.
 
-### Что исчезло и что осталось
+### What's gone and what's left
 
-В первой мере было **17** экстремумов оригиналов выше 5 см, из них **11**
-у составных форм. **Все 17 прежних колонок** отвергаются боковым фильтром:
-минимальные расстояния до проекции исходной геометрии — 0,038–2,972 см.
-Они исключаются уже при радиусе 3 см. В частности, прежние максимумы
-`DT_TABLE_V2/V3` имели проекционный зазор всего **0,158 см**, `OC_TABLE_V3`
-— **0,603 см**. Это были артефакты вертикальной меры возле опор.
+In the first measure, the **17** of the originals was higher than 5 cm, of which **11**
+composite. **All right 17 former column** side-filter:
+minimum distances to the projection of the original geometry - 0,038–2,972 cm.
+They are excluded at a radius of 3 cm. In particular, the previous highs
+`DT_TABLE_V2/V3` they had a projection gap of everything **0,158 cm**, `OC_TABLE_V3`
+— **0,603 cm**. These were artifacts of vertical measure near the supports.
 
-Повторный поиск по всей проекции находит максимумы **в других колонках**.
-При окончательном радиусе 4 см выше 5 см остаются **16 моделей**, из них
-**10 составных** и шесть разрешённых одиночных откатов. У составного
-`PC_LOB_TABLE2` максимум снизился с 12,693 до **3,270 см**. Таким образом,
-отсечение старых координат не означает исчезновения всех выходов модели.
+Repeated search throughout the projection finds maximums **columned**.
+At the final radius of 4 cm above 5 cm, **16 model** remains, of which
+**10 composite** and six permitted single kickbacks. The composite
+`PC_LOB_TABLE2` maximum decrease from 12,693 to **3,270 cm**. Thus,
+cutting off old coordinates does not mean the disappearance of all outputs of the model.
 
-### Все 30 оригиналов: сравнение мер
+### All 30 originals: comparison of measures
 
-Части и покрытие — прежние: новых кэшей в этом круге нет. `—` — класс,
-который по существующим правилам использует одну оболочку и не разбивается;
-`н/о` — нет пригодной нижней поверхности/свободных колонок. У
-`OC_MOB_TABLE_NORMAL_DEFECT` пригодных колонок нет. Одиночные откаты
-показаны явно; вывод о неразделимости остаётся верным и без них.
+Parts and coverage are the same: there are no new caches in this circle. `—` — class,
+which, according to the existing rules, uses one shell and does not break;
+`н/о` — no suitable lower surface/free columns. U
+`OC_MOB_TABLE_NORMAL_DEFECT` no suitable columns. Single kickbacks
+clearly shown; the inseparable conclusion remains true without them.
 
-| Модель | Частей | Покрытие, см | Первая мера, см | Боковой радиус 3 см | Боковой радиус 4 см |
+| Model | Parts | Coverage, cm | First measure, see | Lateral radius 3 cm | Lateral radius 4 cm |
 |---|---:|---:|---:|---:|---:|
 | AW_CRATE_01 | 1 | 0 | — | — | — |
 | DT_BOOKS_01 | 1 | 0 | — | — | — |
 | DT_TABLE_01 | 1 | 0 | 67.187 | 65.923 | 64.815 |
 | DT_TABLE_V2 | 16 | 0 | 65.550 | 8.577 | 8.547 |
 | DT_TABLE_V3 | 16 | 0 | 65.550 | 8.577 | 8.547 |
-| NC_LOB_TABLE1 | 16 | 0 | н/о | н/о | н/о |
-| NC_LOB_TABLE2 | 16 | 0 | н/о | н/о | н/о |
+| NC_LOB_TABLE1 | 16 | 0 | n | n | n |
+| NC_LOB_TABLE2 | 16 | 0 | n | n | n |
 | NW_CITY_CANDLE_01 | 1 | 0 | — | — | — |
 | NW_CITY_CUPBOARD_POOR_01 | 16 | 0 | 45.287 | 16.149 | 14.279 |
 | NW_CITY_CUPBOARD_POOR_02 | 16 | 0 | 10.417 | 10.014 | 10.014 |
@@ -210,49 +210,49 @@ GPU 0, без игры. На Ryzen шла заявка `quiet`; Mac исполь
 | OC_LOB_TABLE_EBA | 1 | 0 | 80.792 | 80.892 | 80.892 |
 | OC_LOB_TABLE_HEAVY | 16 | 0 | 10.220 | 8.369 | 7.881 |
 | OC_LOB_TABLE_HEAVY_LONG | 16 | 0 | 61.668 | 12.706 | 12.357 |
-| OC_MOB_TABLE_NORMAL_DEFECT | 1 | 0 | н/о | н/о | н/о |
+| OC_MOB_TABLE_NORMAL_DEFECT | 1 | 0 | n | n | n |
 | OC_TABLE_V1 | 1 | 0 | 71.039 | 71.139 | 71.139 |
 | OC_TABLE_V2 | 16 | 0 | 4.930 | 4.707 | 4.384 |
 | OC_TABLE_V3 | 16 | 0 | 65.719 | 50.864 | 30.831 |
 | PC_LOB_TABLE1 | 16 | 0 | 3.250 | 3.498 | 3.498 |
 | PC_LOB_TABLE2 | 16 | 0 | 12.693 | 7.087 | 3.270 |
 
-### Оставшиеся экстремумы оригиналов выше 5 см
+### The remaining extremes of the originals above 5 cm
 
-Координата `(x; y; z)` — нижняя точка частей в пустом промежутке, где
-достигается указанная глубина. `d3` — расстояние до исходных треугольников;
-`dXZ` — минимум до проекции геометрии во всём промежутке. Во всех строках
-`dXZ > 4 см`, лучевой фильтр подтверждает свободную область, а части
-непрерывно доходят от доски до указанной точки. Поэтому это **настоящие
-геометрические выходы по заданному критерию**, а не прежние артефакты
-близкой ножки. Боковой выход на 4–5 см всё ещё может дать большую
-вертикальную глубину: числа не означают такой же ширины клина.
+ `(x; y; z)` coordinate is the lowest point of the parts in the empty space where
+reach the specified depth. `d3` — distance reference triangles;
+`dXZ` — at least to the projection of geometry in the entire space. All lines
+`dXZ > 4 см`, the radiant filter confirms the free area and the parts
+continuously from the board to the specified point. So it's **'s real
+geometric outputs according to the given criterion **, not the previous artifacts
+near-leg. The side output on 4–5 cm can still give a big
+vertical depth: numbers do not mean the same width of the wedge.
 
-| Модель | Глубина, см | Координата, см | d3, см | dXZ, см | Классификация |
+| Model | Depth, cm | Coordinate, see | d3, cm | dXZ, cm | Classification |
 |---|---:|---|---:|---:|---|
-| DT_TABLE_01 | 64.815 | (-22.500; -34.260; -46.500) | 4.640 | 4.065 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| DT_TABLE_V2 | 8.547 | (175.500; 28.022; 28.500) | 4.353 | 4.026 | Настоящий клин под столешницей. |
-| DT_TABLE_V3 | 8.547 | (175.500; 28.022; 28.500) | 4.353 | 4.026 | Настоящий клин под столешницей. |
-| NW_CITY_CUPBOARD_POOR_01 | 14.279 | (73.500; -22.797; -35.500) | 4.596 | 4.596 | Настоящий выход под полкой. |
-| NW_CITY_CUPBOARD_POOR_02 | 10.014 | (-83.500; -123.538; -10.500) | 4.609 | 4.609 | Настоящий клин под основанием до пола модели. |
-| NW_CITY_TABLE_NORMAL_01 | 7.927 | (94.500; 27.074; 12.500) | 4.499 | 4.499 | Настоящий клин под торцом столешницы. |
-| NW_CITY_TABLE_PEASANT_01 | 75.000 | (-57.500; -44.999; -49.500) | 4.999 | 4.999 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| NW_CITY_TABLE_PEASANT_02 | 75.000 | (-189.500; -44.999; -76.500) | 4.361 | 4.361 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| NW_CITY_TABLE_RICH_01 | 60.000 | (-79.500; -45.000; -9.500) | 5.229 | 4.579 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| NW_CITY_TABLE_RICH_02 | 7.927 | (94.500; 27.074; 12.500) | 4.499 | 4.499 | Настоящий клин под торцом столешницы. |
-| NW_CITY_TABLE_WAR_01 | 62.500 | (-256.500; -41.407; -78.500) | 4.754 | 4.592 | Настоящий боковой клин у опоры до пола модели. |
-| OC_LOB_TABLE_EBA | 80.892 | (-168.500; 3.048; -42.500) | 4.692 | 4.692 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| OC_LOB_TABLE_HEAVY | 7.881 | (-95.500; 72.119; -54.500) | 6.499 | 4.510 | Настоящий клин под краем столешницы. |
-| OC_LOB_TABLE_HEAVY_LONG | 12.357 | (-200.500; 67.643; -54.500) | 7.738 | 4.528 | Настоящий клин под длинной столешницей. |
-| OC_TABLE_V1 | 71.139 | (-68.500; 1.576; -39.500) | 4.226 | 4.226 | Настоящее заполнение пустоты разрешённой сплошной оболочкой. |
-| OC_TABLE_V3 | 30.831 | (-98.500; 23.535; 32.500) | 4.895 | 4.115 | Настоящий выход под горизонтальной царгой (y=54,366). |
+| DT_TABLE_01 | 64.815 | (-22.500; -34.260; -46.500) | 4.640 | 4.065 | The real filling of the void with a permitted solid shell. |
+| DT_TABLE_V2 | 8.547 | (175.500; 28.022; 28.500) | 4.353 | 4.026 | A real wedge under the countertop. |
+| DT_TABLE_V3 | 8.547 | (175.500; 28.022; 28.500) | 4.353 | 4.026 | A real wedge under the countertop. |
+| NW_CITY_CUPBOARD_POOR_01 | 14.279 | (73.500; -22.797; -35.500) | 4.596 | 4.596 | Real exit under the shelf. |
+| NW_CITY_CUPBOARD_POOR_02 | 10.014 | (-83.500; -123.538; -10.500) | 4.609 | 4.609 | A real wedge under the base up to the model floor. |
+| NW_CITY_TABLE_NORMAL_01 | 7.927 | (94.500; 27.074; 12.500) | 4.499 | 4.499 | A real wedge under the top of the countertop. |
+| NW_CITY_TABLE_PEASANT_01 | 75.000 | (-57.500; -44.999; -49.500) | 4.999 | 4.999 | The real filling of the void with a permitted solid shell. |
+| NW_CITY_TABLE_PEASANT_02 | 75.000 | (-189.500; -44.999; -76.500) | 4.361 | 4.361 | The real filling of the void with a permitted solid shell. |
+| NW_CITY_TABLE_RICH_01 | 60.000 | (-79.500; -45.000; -9.500) | 5.229 | 4.579 | The real filling of the void with a permitted solid shell. |
+| NW_CITY_TABLE_RICH_02 | 7.927 | (94.500; 27.074; 12.500) | 4.499 | 4.499 | A real wedge under the top of the countertop. |
+| NW_CITY_TABLE_WAR_01 | 62.500 | (-256.500; -41.407; -78.500) | 4.754 | 4.592 | A real side wedge at the support to the floor of the model. |
+| OC_LOB_TABLE_EBA | 80.892 | (-168.500; 3.048; -42.500) | 4.692 | 4.692 | The real filling of the void with a permitted solid shell. |
+| OC_LOB_TABLE_HEAVY | 7.881 | (-95.500; 72.119; -54.500) | 6.499 | 4.510 | A real wedge under the edge of the countertop. |
+| OC_LOB_TABLE_HEAVY_LONG | 12.357 | (-200.500; 67.643; -54.500) | 7.738 | 4.528 | A real wedge under a long countertop. |
+| OC_TABLE_V1 | 71.139 | (-68.500; 1.576; -39.500) | 4.226 | 4.226 | The real filling of the void with a permitted solid shell. |
+| OC_TABLE_V3 | 30.831 | (-98.500; 23.535; 32.500) | 4.895 | 4.115 | The real exit under the horizontal tsarga (y=54,366). |
 
-### Рабочий контент
+### Working content
 
-Исходные кэши, покрытие 0 см у всех пяти моделей. Первая мера ниже —
-прежняя сетка X/Z 2 см; исправленная — сетка 1 см, `r_lat=4 см`.
+Source caches, 0 cm coverage for all five models. First measure below —
+previous X/Z 2 cm; corrected - grid 1 cm, `r_lat=4 см`.
 
-| Модель | Частей | Первая мера, см | Исправленная мера, см |
+| Model | Parts | First measure, see | Corrected measure, see para |
 |---|---:|---:|---:|
 | NW_CITY_CUPBOARD_POOR_01 | 16 | 63.300 | 13.551 |
 | NW_CITY_TABLE_NORMAL_01 | 16 | 19.416 | 19.726 |
@@ -260,423 +260,423 @@ GPU 0, без игры. На Ryzen шла заявка `quiet`; Mac исполь
 | NW_HARBOUR_BARREL_01 | 1 | — | — |
 | NW_HARBOUR_CRATE_01 | 1 | — | — |
 
-### Условие остановки и шкафы: итог второго круга
+### Stop condition and cabinets: the result of the second round
 
-Максимум всех применимых оригиналов — **80,892 см** у разрешённого
-отката `OC_LOB_TABLE_EBA`. Если исключить одиночные откаты, максимум
-составных оригиналов всё равно **62,500 см** у `NW_CITY_TABLE_WAR_01`:
-`(−256,5; −41,407139; −78,5)`, до меша **4,754335 см**, до его проекции
-**4,592320 см**. Для собственного `NORMAL_01` — **19,725963 см**.
-Например, у `OC_TABLE_V3` также остаётся **30,831190 см**, уже под царгой,
-при проекционном зазоре **4,115385 см**.
+Maximum of all applicable originals – **80,892 cm** allowed
+kickback `OC_LOB_TABLE_EBA`. If you exclude single kickbacks, maximum
+the originals are still **62,500 cm**  `NW_CITY_TABLE_WAR_01`:
+`(−256,5; −41,407139; −78,5)`, before the **4,754335 cm** intersection, before its projection
+**4,592320 cm**. For my own `NORMAL_01` — **19,725963 cm**.
+For example, `OC_TABLE_V3` also has **30,831190 cm**, already under the czarga,
+projection-gap **4,115385 cm**.
 
-Следовательно, мера после единственной настройки бокового допуска не
-разделяет эталон и собственный клин. Любой порог не ниже максимума
-составных оригиналов пропустит старый собственный кэш; запас только
-увеличит этот разрыв. **Во втором круге сработал п. 2 брифа: NEEDS DECISION.** Порог не
-назначен, к п. 3 (условный предразрез) и приёмке не переходили. Вопрос
-о включении одиночных откатов в калибровку не меняет этот вывод.
+Therefore, the measure after the single adjustment of the side tolerance does not
+it shares a standard and its own wedge. Any threshold not below the maximum
+composite originals will miss the old own cache; stock
+boost gap. **In the second round, the p worked. 2 brief: NEEDS DECISION.** No threshold
+appointed, to s. 3 (conditional incision) and acceptance did not pass. Question
+the inclusion of single kickbacks in calibration does not change this conclusion.
 
-Шкафы проверены тем же боковым правилом. Прежняя колонка оригинального
-`CUPBOARD_POOR_01` с 45,287 см исключена (зазор проекции 0,038 см);
-максимум в другой колонке — **14,279 см**. У оригинального `POOR_02` —
-**10,014 см**, у собственного `POOR_01` — **13,551 см**. Это отдельные
-наблюдения для будущей задачи о шкафах; третий способ к ним в этом круге
-не применялся, порога пока нет. Шкафы не исправлялись, issue не создавался.
+The cabinets are checked by the same side rule. Previous column of the original
+`CUPBOARD_POOR_01`  45,287 cm is excluded (0,038 cm);
+maximum in another column — **14,279 cm**. The original `POOR_02` —
+**10,014 cm**, at own `POOR_01` — **13,551 cm**. These are separate
+observation for the future cabinet problem; third way to them in this circle
+no, no, no threshold has been applied. The cabinets were not fixed, issue was not created.
 
-## Как решают другие и ловушки
+## How Others Decide and Traps
 
 ### V-HACD 4.1
 
-[Закреплённый исходник](https://github.com/kmammou/v-hacd/blob/f900e42361491f525262d4825e758845e4969897/include/VHACD.h)
-совпадает с нашим `VHACD.h`; [описание версии 4](https://github.com/kmammou/v-hacd)
-объясняет, что бюджет оболочек задаётся пользователем, минимальное
-разбиение библиотека не ищет.
+[Fixed source](https://github.com/kmammou/v-hacd/blob/f900e42361491f525262d4825e758845e4969897/include/VHACD.h)
+coincides with ours `VHACD.h`; [version 4](https://github.com/kmammou/v-hacd)
+the budget of the shells is set by the user, the minimum
+the library is not looking for.
 
-- `shrinkWrap=true` проецирует вершины выходных оболочек на исходную
-  поверхность. Выпуклая грань между этими вершинами всё ещё пересекает
-  пустоту. У нас этот режим **уже включён** по умолчанию.
-- `fillMode=FLOOD_FILL` оставляет поверхность и замкнутый внутренний объём;
-  `SURFACE_ONLY` не заполняет внутренность, `RAYCAST_FILL` использует лучи.
-  Смена режима на незамкнутых мешах меняет опорный объём и разбиение,
-  гарантии локального вертикального выхода не даёт.
-- `maxConvexHulls=16` ограничивает результат **после слияния**. Уменьшение
-  локальной ошибки и увеличение глубины могут дать больше промежуточных
-  деталей, которые затем снова объединятся по объёмной цене. Увеличивать
-  этот бюджет в задаче нельзя.
-- `minimumVolumePercentErrorAllowed=0.1` — относительная разница объёмов
-  оболочки и занятых вокселей, не расстояние до меша и не сантиметры.
-  Длинный узкий клин может стоить мало объёма.
-- `maxRecursionDepth=12`, `minEdgeLength=1` и разрешение ограничивают
-  дробление вокселей; глубина сама по себе не запрещает плохое слияние.
-  `findBestPlane` — экспериментальный поиск плоскостей, а не гарантия
-  геометрического допуска.
-- `maxNumVerticesPerCH=64` ограничивает сложность одной оболочки.
-  Увеличение числа вершин не делает оболочку невыпуклой.
-- Асинхронность выключена. Детерминизм порядка не заменяет ворота.
+- `shrinkWrap=true` projecting the tops of the output shells on the original
+  surface. The bulging line between these peaks still crosses
+  emptyness. We have this **already on** mode by default.
+- `fillMode=FLOOD_FILL` leaves the surface and a closed internal volume;
+  `SURFACE_ONLY` it does not fill the inside, `RAYCAST_FILL` uses rays.
+  Regime change on open-ended mesh changes the reference volume and partition,
+  the local vertical output does not guarantee.
+- `maxConvexHulls=16` limit result **merger**. Reduce
+  local error and increased depth can give more intermediate
+  parts that will then be combined again at a volumetric price. Increase
+  this budget is not in the task.
+- `minimumVolumePercentErrorAllowed=0.1` — volume-match
+  shells and occupied voxels, not the distance to the mesh and not centimeters.
+  A long narrow wedge may cost little volume.
+- `maxRecursionDepth=12`, `minEdgeLength=1` permission is restricted
+  cleavage; depth alone does not prohibit a bad merger.
+  `findBestPlane` — experimental plane search, not warranty
+  geometrical tolerance.
+- `maxNumVerticesPerCH=64` limit the complexity of one shell.
+  Increasing the number of peaks does not make the shell nonconvex.
+- Asynchrony is off. Determinism of order does not replace the gate.
 
 ### CoACD
 
-[Статья авторов](https://arxiv.org/abs/2205.02961) и
-[страница метода](https://colin97.github.io/CoACD/) описывают меру,
-проверяющую расстояние между формой и оболочкой как на поверхности, так
-и внутри объёма; разрезы выполняются плоскостями исходной геометрии,
-плоскости ищутся деревом вариантов. Это ближе к задаче ложных столкновений,
-чем один объёмный процент.
+[Article by the authors](https://arxiv.org/abs/2205.02961) and
+[page](https://colin97.github.io/CoACD/) measure,
+the distance between the shape and the shell, both on the surface and
+and within the volume; the sections are made by the planes of the original geometry,
+the plane is searched for by a tree of options. This is closer to the problem of false collisions,
+more than one-dimensional percentage.
 
-В [реализации меры](https://github.com/SarahWeiii/CoACD/blob/main/src/cost.cpp)
-`ComputeHCost = max(Hb, Rv)`: `Hb` — выборочная дистанция Хаусдорфа между
-поверхностями, `Rv = k * (3 * abs(Vmesh - Vhull) / (4π))^(1/3)` — объёмный
-прокси внутренней ошибки в единицах длины, `k=0,3` по умолчанию. Это не
-точная верхняя граница вертикального выхода в каждой точке; выборка и
-последующее слияние всё равно требуют независимых ворот.
+V [implementation](https://github.com/SarahWeiii/CoACD/blob/main/src/cost.cpp)
+`ComputeHCost = max(Hb, Rv)`: `Hb` — the Hausdorff sample distance between
+surfaces, `Rv = k * (3 * abs(Vmesh - Vhull) / (4π))^(1/3)` is a volumetric
+proxy of internal error in units of length, `k=0,3` by default. It's not
+the upper limit of the vertical exit at each point; sampling
+the subsequent merger still requires an independent gate.
 
-По [документации реализации](https://github.com/SarahWeiii/CoACD#parameters),
-ограничение числа оболочек работает через слияние и может нарушить заданную
-вогнутость. Нужны фиксированный `seed`, последовательное исполнение,
-проверка итогового лимита 16 и наших сантиметровых ворот. Предобработка
-незамкнутых мешей может убрать тонкую доску или закрыть щель; отключать её
-можно только для корректного замкнутого входа. Обычный порог нормализован
-по модели; режим `real_metric` имеет другой масштаб. CoACD в этом опыте
-не запускался; замена зависимости без перепроверки эталона не выбрана.
+Po Po Po [documentation](https://github.com/SarahWeiii/CoACD#parameters),
+limiting the number of shells works through fusion and can disrupt a given
+concaveness. You need a fixed `seed`, sequential execution,
+check the final 16 limit and our centimeter gates. Pre-treatment
+unclosed interstitials can remove a thin board or close a gap; turn it off
+it can only be used for a closed entrance. Normal threshold normalized
+model;  `real_metric` mode is of a different scale. CoACD in this experience
+never-start; replacement of dependence without rechecking the standard is not selected.
 
-### Предразрез и связность
+### Preconception and connectivity
 
-Разделение исходного меша по нижней плоскости доски запрещает объединять
-саму доску с царгой ещё до разбиения. Важно резать **треугольники**, сохраняя
-пересечения рёбер с плоскостью, а не отбирать только исходные вершины.
-Нижняя часть может стать открытой, что меняет flood-fill. Нужно отдельно
-распределить бюджет между верхом и низом и проверить результат после
-восстановления покрытия.
+The separation of the original mix on the lower plane of the board prohibits combining
+the sackboard itself before it was broken. It is important to cut **triangle** while maintaining
+cross the edges with the plane, and not select only the original tops.
+The bottom part can be opened, which changes the flood-fill. Need to be separate
+distribute the budget between the top and bottom and check the results after
+coating.
 
-Связные части не тождественны выпуклым: соединённая рама стола остаётся
-вогнутой, а собственный GLB `NORMAL_01` целиком связный. Наоборот,
-`DT_TABLE_V2/V3` имеют **17** отдельных компонентов — простое правило
-«одна оболочка на компонент» уже превышает лимит.
+Connected parts are not identical to convex: the connected frame of the table remains
+the GLB `NORMAL_01` is completely connected. On the contrary,
+`DT_TABLE_V2/V3`  **17** of individual components – a simple rule
+"one shell per component is" already above the limit.
 
-### Разрез готовой оболочки
+### Cutting the finished shell
 
-Пересечение оболочки с полупространством остаётся выпуклым и
-детерминированным. Но разрез существующего клина только плоскостью y
-сохраняет его нижнюю наклонную грань: лишний объём оказывается в нижнем
-куске. Удалить его можно только с учётом исходной геометрии. Каждый
-такой разрез также увеличивает число частей, если не освобождён бюджет
-слиянием других частей; слияние способно создать следующий клин.
+The intersection of the shell with the semispace remains convex and
+deterministic. But the cut of the existing wedge is only flat y
+and the lower part of the sleeve is the lower part
+piece. It can only be removed by taking into account the original geometry. Every one of us
+this cut also increases the number of parts unless the budget is released
+fusion; the merger can create the next wedge.
 
-## Что умеет наш код и чего не хватает
+## What our code does and what is missing
 
-- `parts.py` читает индекс GLB и классы подвижности, сваривает позиции,
-  проверяет source size/CRC32 и сериализует формат 1. Только `table` и
-  `cupboard` идут в V-HACD; ограды исключены.
-- `vhacd.cpp` запускает один V-HACD для всего меша: максимум 16 оболочек,
-  ошибка объёма 0,1%, глубина 12, 64 вершины, минимальное ребро 1,
-  `async=false`, `FLOOD_FILL`, `shrinkWrap=true` по умолчанию.
-  Размер сетки выводится из физического шага ≥1 см, ось ≤256 клеток.
-- После V-HACD `parts.decompose` прикрепляет непокрытые исходные вершины
-  к ближайшим оболочкам и заново строит convex hull. Покрытие становится
-  точным, но оболочка может расшириться в пустоту. В опыте не установлено,
-  какая доля клина появилась в V-HACD, а какая — при этом восстановлении.
-- `quality.py` проверяет точное расстояние от исходных вершин до частей,
-  сферу под столом и открытые полки шкафа. Выход в обратном направлении
-  лишь косвенно отражён предупреждением об объёме; ворот на свес нет.
-- Нет разреза исходных треугольников, бюджета по подмешам, ограничения
-  слияния по пустоте и проверки конечных оболочек на локальный выход.
-  Формат и runtime для таких офлайн-исправлений менять не требуется.
+- `parts.py` reads the GLB index and mobility classes, welds positions,
+   source size/CRC32 and serializes the format 1. Only `table` and
+  `cupboard` go V-HACD; fences removed.
+- `vhacd.cpp` triggers one V-HACD for the entire mesh: maximum 16 shells,
+   0,1% volume error, 12, 64 vertices, minimum edge 1,
+  `async=false`, `FLOOD_FILL`, `shrinkWrap=true` default.
+  The mesh size is derived from the physical step ≥1 cm, the axis ≤256 of cells.
+- After V-HACD `parts.decompose` attaches uncoated source vertices
+  to the nearest shells and build again convex hull. Coverage is getting
+  accurate, but the shell can expand into a void. Not established by experience,
+  what proportion of the wedge appeared in V-HACD and what proportion appeared in this recovery.
+- `quality.py` check the exact distance from the original vertices to the parts,
+  table-sphere and open shelves of the cabinet. Reverse exit
+  it is only a warning of the extent of the; there's no overhang gate.
+- No cut of the original triangles, budget for mixing, restrictions
+  merging through the void and checking the final shells for local output.
+  The format and runtime for such offline fixes do not need to be changed.
 
-## Численные опыты первого круга со способами разбиения
+## Numerical experiments of the first round with methods of partitioning
 
-Это сравнение алгоритмов исследования, не два запуска приёмочного стенда.
-Рабочий `parts.py` не правился. Проверены 13 оригинальных столов, которые
-сейчас имеют составные формы, и свой `NORMAL_01`.
+This is a comparison of the research algorithms, not two launches of the receiving test bench.
+The `parts.py` worker didn't run out.  13 of the original tables that
+they now have their own form, and `NORMAL_01`.
 
-| Способ | Оригиналы: старые ворота и лимит | Свой NORMAL_01 |
+| Approach | Original: Old Gate and Limit | Yours NORMAL_01 |
 |---|---|---|
-| Одна оболочка на связный компонент | 6/13; у DT V2/V3 17 частей; у NC 1/2, WAR и PC 1/2 не проходит сфера | 1 часть, сфера −38,270 см — не проходит |
-| Верх объединить; низ восстановить из исходных точек в старых оболочках | 2/13; типичный дефект — потеря объёма ножек при вырожденной группе точек | 14 частей, покрытие 0 см, сфера 28,005 см |
-| Разрез исходных треугольников и новый V-HACD низа с бюджетом 15 + 1 верх | На оригиналах не проверено | 16 частей, покрытие 0 см, сфера 26,779 см |
+| One shell per bonding component | 6/13;  DT V2/V3 17 parts;  NC 1/2, WAR and PC 1/2 do not pass the sphere | 1 part, the sphere −38,270 cm - does not pass |
+| Upstairs unite; restore from the starting points in the old shells | 2/13; typical defect - loss of leg volume in a degenerate group of points | 14 parts, covering 0 cm, sphere 28,005 cm |
+| The original triangles section and the new V-HACD bottom with a 15 + 1 budget top | The originals are unchecked | 16 parts, covering 0 cm, sphere 26,779 cm |
 
-Контроль глубины после опытов на своём столе (та же исследовательская мера,
-но сетка X/Z **2 см**): второй способ — **2,419 см**, третий — **42,169 см**
-в `(-73,5; 46,5)` под горизонтальной поверхностью царги `y=15,048 см`.
-Таким образом, отделение столешницы не гарантирует качества остальных
-горизонтальных поверхностей в этой мере. Однако в экстремуме третьего
-способа расстояние до исходной поверхности всего **2,229 см**, свободны
-лучи ±Z: это также может быть боковой выход рядом с ножкой, который
-вертикальная мера превращает в 42 см. Называть его доказанным новым
-клином столешницы нельзя. До окончательных ворот нужна проверка пустоты
-в проекции нижележащих опор с учётом размера ячейки и бокового допуска.
-Эти значения не являются доказательством максимума на сетке 1 см.
+Depth control after experiments on your (desk same research measure,
+ X/Z **2 cm**)grid: second method is **2,419 cm**, third — **42,169 cm**
+in `(-73,5; 46,5)` under the horizontal surface of the czarga `y=15,048 см`.
+Thus, the separation of the countertop does not guarantee the quality of the rest
+horizontal surfaces in this respect. But in the extreme of the third
+the distance to the original surface of all **2,229 cm** is free
+±Z: This can also be a side exit next to the leg that
+vertical measure turns into 42 cm. Call it a proven new
+no-top-top-clothing. Before the final gate, a void check is required
+c the projection of the underlying supports, taking into account the cell size and lateral tolerance.
+These values are not proof of maximum on the 1 cm.
 
-Во втором способе `NORMAL_01` оригинала потерял покрытие до **60,930 см**,
-`WAR_01` — до **14,750 см**, `OC_TABLE_V3` — до **27,806 см**. Это
-дисквалифицирует универсальное применение этого простого восстановления.
-У связного `PC_LOB_TABLE1` сфера при оболочке компонентов получает
-**−25,559 см** вместо требуемых +10 см. Проверка лишь собственного стола
-скрыла бы эти регрессии.
+In the second method, the original `NORMAL_01` lost coverage before **60,930 cm**,
+`WAR_01` — up to **14,750 cm**, `OC_TABLE_V3` before **27,806 cm**. It's
+disqualifies the universal application of this simple restoration.
+In a `PC_LOB_TABLE1` connected, the sphere in the shell of components receives
+**−25,559 cm** instead of the required +10 cm. Checking your own desk only
+would hide these regressions.
 
-Эти отказы относятся к универсальной замене разбиения. Они не исключают
-условного исправления только моделей, не прошедших будущие ворота, с
-обязательным сохранением покрытия и прежних сфер; такой выбор кандидатов
-здесь ещё не проверен. Из опытов не следует невозможность исправить V-HACD.
+These failures refer to a universal partition replacement. They don't rule out
+conditional correction only models that have not passed the future gate
+preservation of the former and former areas; selection
+not yet checked out. The experiment does not imply the impossibility of correcting V-HACD.
 
-Для двух опытов со своим столом плоскость получена из широкой нижней
-горизонтальной поверхности: минимальная высота её группы минус 2 см,
-**y=30,679932 см**. В третьем способе треугольники реально пересечены
-плоскостью; нижние оболочки после восстановления покрытия ограничены
-этой плоскостью. Параметры V-HACD те же, кроме бюджета 15 для низа.
-Предразрез пока не доказан детерминированным повторным запуском; пробная
-мера обнаружила у него большой выход под другой поверхностью. Он не
-объявлен исправлением.
+For two experiments with its own table, the plane is obtained from a wide lower
+horizontal surface: minimum height of its group minus 2 cm,
+**y=30,679932 cm**. In the third method, triangles are actually crossed
+plane; the lower shells after the restoration of the coating are limited
+flat.  V-HACD options are the same except for the 15 budget for bottom.
+Pre-existence not yet proven by deterministic re-start; trial
+the measure found him a large exit under another surface. He's not
+corrected.
 
-## Узкая реализация для `content`: третий круг (снята)
+## Narrow implementation for `content`: third circle (removed)
 
-Ниже результаты снятой реализации третьего круга. Её код и тест удалены
-после последнего опыта; это не описание текущего поведения.
+Below are the results of the third round. Her code and test are deleted
+after-experience; this is not a description of current behavior.
 
-`split_mesh` — чистая Python-функция: пересекает треугольники плоскостью,
-сохраняет пересечения рёбер и площадь, не добавляет срезу крышку. Общие
-рёбра пересекаются в одном направлении, вершины свариваются; повтор
-возвращает те же массивы. Это проверяет один новый тест в существующем
-`test_quality.py`, без запуска нативного V-HACD. Всего **3/3 теста прошли**.
+`split_mesh` — pure Python function: crosses triangles with a plane,
+retains the intersection of the ribs and the area, does not add a cut cover. General
+the ribs cross in one direction, the tops weld; repeat
+returns. This test is a new test in the existing
+`test_quality.py`, native-launched V-HACD. Totally **3/3 test-passed**.
 
-Детектор выбирает широкую нижнюю группу верхней доски (горизонтальность
-0,98; группировка высот 1 см; площадь ≥25% широкой группы; противоположная
-ориентация относительно верха). Отступ вниз 2 см сохраняет опыт первого
-круга. В журнале генерации есть `table_split.applied`, `cut_y_cm` и
-причина `no_wide_upper_board`, когда правило не применяется.
+The detector selects a wide lower group of the upper (board horizontality
+0,98; height grouping 1 cm; area ≥25% of a broad group; opposite
+top-orientation). Retreat down 2 cm saves experience of first
+circle. The generation journal has `table_split.applied`, `cut_y_cm` and
+ `no_wide_upper_board` cause when the rule does not apply.
 
-### Почему низ перешёл на `RAYCAST_FILL`
+### Why did you switch to the bottom `RAYCAST_FILL`
 
-Первый полный стенд использовал `FLOOD_FILL` и не прошёл `ragdoll`.
-Диагностика отрезанного низа NORMAL_01: **37 075 поверхностных и 0
-внутренних вокселей**, объём 38 065,178 см³. Полный исходный стол при
-прежнем `FLOOD_FILL` имеет **285 234 внутренних вокселя**: разрез открыл
-меш, и заливка сохранила только поверхность. Закреплённый `VHACD.h`
-(комментарий к `FillMode`) рекомендует `RAYCAST_FILL` для незамкнутых мешей.
+The first full test bench used `FLOOD_FILL` and failed `ragdoll`.
+Diagnostics of cut-off bottom NORMAL_01: **37 075 superficial 0
+oxide**volume 38 065,178 cm³. Complete starting table with
+ `FLOOD_FILL` has **285 234 oxide**: the cut opened
+the stains only kept the surface. Fixed `VHACD.h`
+( `FillMode`) comment recommends `RAYCAST_FILL` for open-ended interference.
 
-Численный опыт с тем же срезом и `RAYCAST_FILL` дал **101 349 внутренних
-вокселей**, объём низа 142 120,948 см³, 16 частей, покрытие 0 см и сферу
-27,824 см. Этот режим применён только во внутренней операции `table-base`:
-15 оболочек нижней части плюс одна верхняя. Прежний режим V-HACD сохраняет
-лимит 16; он и `reference` по-прежнему используют `FLOOD_FILL`.
+numerical experience with the same cut and `RAYCAST_FILL` gave **101 349 internal
+voxel**, the bottom volume 142 120,948 cm³, 16 parts, covering 0 sphere
+27,824 cm. This method is used only in internal operations `table-base`:
+15 slab-shell plus one upper. The previous V-HACD mode is maintained
+limit 16; he and `reference` are still using the same `FLOOD_FILL`.
 
-После корректировки оба запуска `scripts/convex-parts.sh content` на одной
-копии контента завершились с кодом 0 и дали **5/5 побайтно одинаковых
-кэшей**. Свой NORMAL_01 режется при **y=30,6799316 см**, RICH_02 — при
-**y=31,3878021 см**. Шкаф, бочка и ящик — **3/3 побайтно прежние**.
-После последней правки нативного инструмента `scripts/convex-parts.sh all`
-на копии завершился с кодом 0: **30/30 файлов побайтно прежние**. Поэтому
-стенд на оригиналах не повторялся, как разрешено новым брифом.
+After adjusting both `scripts/convex-parts.sh content` runs on one
+copies of content ended with code 0 gave **5/5 bit-like
+caches**. The NORMAL_01 is cut when the **y=30,6799316 cm**, RICH_02 - at
+**y=31,3878021 cm**. Closet, barrel and drawer — **3/3 casually**.
+After the last edit of the native instrument `scripts/convex-parts.sh all`
+the copy ended with the code 0: **30/30 file-by-file**. Therefore
+the test bench on the originals was not repeated as allowed by the new brief.
 
-### Свои модели до/после предразреза третьего круга
+### Pre-/After-Secondary Models of the Third Round
 
-Исследовательская мера — та же сетка 1 см, `r_lat=4 см`; она не является
-воротами. Для неизменённых классов значение после тождественно прежнему
-по побайтовому равенству кэша и неизменности GLB. Прежние ворота проходят
-у всех пяти моделей, ошибка покрытия везде 0 см.
+Research measure - same grid 1 cm, `r_lat=4 см`; she's not
+gateway. For the unaltered classes, the meaning after the
+byte equality of cache and immutability GLB. The old gate passes
+all five models have a coverage error of 0 cm.
 
-| Модель | Частей до → после | Покрытие до → после, см | Сфера/проём до → после | Мера до → после, см |
+| Model | Parts before and after | Coverage before → after, cm | Sphere/Away before → after | Measure before → after, see |
 |---|---:|---:|---|---:|
-| NW_CITY_CUPBOARD_POOR_01 | 16 → 16 | 0 → 0 | закрытые проёмы, pass → закрытые проёмы, pass | 13.551 → 13.551 |
-| NW_CITY_TABLE_NORMAL_01 | 16 → 16 | 0 → 0 | 26.799 см → 27.824 см | 19.726 → 9.216 |
-| NW_CITY_TABLE_RICH_02 | 16 → 16 | 0 → 0 | 34.132 см → 32.215 см | 20.677 → 4.715 |
+| NW_CITY_CUPBOARD_POOR_01 | 16 → 16 | 0 → 0 | closed openings, pass → closed openings, pass | 13.551 → 13.551 |
+| NW_CITY_TABLE_NORMAL_01 | 16 → 16 | 0 → 0 | 26.799 sm 27.824 cm | 19.726 → 9.216 |
+| NW_CITY_TABLE_RICH_02 | 16 → 16 | 0 → 0 | 34.132 sm 32.215 cm | 20.677 → 4.715 |
 | NW_HARBOUR_BARREL_01 | 1 → 1 | 0 → 0 | — → — | — |
 | NW_HARBOUR_CRATE_01 | 1 → 1 | 0 → 0 | — → — | — |
 
-### Два прогона стенда на Mac
+### Two runs of the test bench Mac
 
-Игра запущена из этого worktree с `BENCH_HOST=local`, `NO_BUILD=1`,
-`FURNITURE_PARTS=1`, `GOTHIC_AI=0`, окном 640×360, сценарием
-`scripts/bench/furniture-parts.bench`. Использованы копии:
-`OPENGOTHIC_CONTENT=$PWD/.bench/convex-overhang/content-after` и
+The game is run from this worktree with `BENCH_HOST=local`, `NO_BUILD=1`,
+`FURNITURE_PARTS=1`, `GOTHIC_AI=0`,  640×360 window, script
+`scripts/bench/furniture-parts.bench`. Copies used:
+`OPENGOTHIC_CONTENT=$PWD/.bench/convex-overhang/content-after` and
 `OPENGOTHIC_CONVEX_PARTS=$PWD/.bench/convex-overhang/stock-after`.
-Игра подтвердила загрузку 25 собственных мешей из копии, у стола 21150 —
-16 нативных частей. В обоих прогонах масса стола **51,2665939 кг**, NPC
-получает прежний импульс 35 Н·с с одинаковой позиции. Исходные кэши на
-живом пути не подменялись; восстанавливать их не потребовалось. Итоговое
-сравнение с исходными копиями: **35/35 живых кэшей побайтно прежние**
-(30 оригиналов и 5 моделей собственного контента).
+The game confirmed the download of 25 own mixes from the copy, at the table 21150 —
+16 native. Both runs have table mass **51,2665939 kg**, NPC
+receives the previous pulse 35 N·s from the same position. Source caches on
+no substitute for the living path; they didn't need to be rebuilt. Final
+comparison: **35/35 the old squirrels of the old**
+(30 original and 5 models of own content).
 
-Перед запуском проверялось отсутствие другой игры. Первая попытка старта
-была отложена с кодом 75 из-за чужой игры; после её завершения прошли два
-настоящих запуска. Это не третья попытка механики.
+Before the launch, the absence of another game was checked. First attempt at a start
+it was delayed with 75 code due to someone else's game; after the completion of the two
+launch. This is not the third attempt at mechanics.
 
-| Кэш / источник | Частей тела под столом | Ступни относительно края, см |
+| Cash/source | Body parts under the table | Foot relative to edge, see |
 |---|---:|---|
-| Старый рабочий кэш, issue #958 | 0 в двух прогонах | снаружи на 2,8–11,7 |
-| Ручной разрез, опыт issue #958 | 3 | ближайшая на 12,5 внутри |
-| Оригинал, опыт issue #958 | 2 | ближайшая на 2,37 внутри |
-| Предразрез + FLOOD_FILL, этот круг | **0/24** | **9,338 и 14,443 снаружи** |
-| Предразрез + RAYCAST_FILL, этот круг | **0/24** | **6,774 и 12,306 снаружи** |
+| Old working cache, issue #958 | 0 double-run | outside 2,8–11,7 |
+| Hand cut, experience issue #958 | 3 | nearest on 12,5 inside |
+| Original, experience issue #958 | 2 | nearest on 2,37 inside |
+| Pre-incision + FLOOD_FILL, this circle | **0/24** | **9,338  14,443 outside** |
+| Pre-incision + RAYCAST_FILL, this circle | **0/24** | **6,774  12,306 outside** |
 
-Оба новых прогона — **exit 1**. Подготовка корректна, новые кэши загружены.
-Прошли яблоко и бутылка под столом и предмет на столешнице; после
-`ragdoll_error` сценарий прекращён, проходы, полка и производительность
-не проверены. В конце падения контактов тела со столом 0 в обоих случаях;
-это не опровергает столкновения во время движения.
+Both new runs — **exit 1**. Preparation is correct, new caches are loaded.
+There was an apple and a bottle under the table and an object on the tabletop; after
+`ragdoll_error` script terminated, passes, shelves and performance
+untested. At the end of the fall of contact with the 0 table, both;
+this does not contradict collisions during movement.
 
-Логи в этом worktree: `.bench/convex-overhang/bench-content-after/` и
-`.bench/convex-overhang/bench-content-raycast/`; данные механики —
-`events.jsonl`, журнал игры — `game.log`. Оригинальную геометрию, кэши и
-полные события в git не добавляли.
+Logs in this worktree: `.bench/convex-overhang/bench-content-after/` and
+`.bench/convex-overhang/bench-content-raycast/`; mechanics —
+`events.jsonl`, game-book — `game.log`. Original geometry, caches and
+no full events were added to git.
 
-## Последний разрешённый круг: готовые части по вершинам
+## Last allowed circle: finished parts on tops
 
-Это другой способ, без нового V-HACD низа. Полный исходный меш проходит
-обычный V-HACD 4.1 и прежнее восстановление покрытия: максимум 16 частей,
-`FLOOD_FILL`, ошибка 0,1%, глубина 12. Затем каждая часть, пересекающая
-плоскость, делится по вершинам: верхние собираются с целиком верхними
-частями в общую оболочку, нижние дают отдельную оболочку той же части.
-Нижние части разных ножек не объединяются. Пересечений рёбер в основном
-варианте нет. Плоскости прежние: NORMAL_01 **30,6799316 см**, RICH_02
-**31,3878021 см**, минимум нижней группы широкой доски минус 2 см.
+It's a different way, without a new V-HACD bottom. The full initial smack passes
+ V-HACD 4.1 and previous recovery: maximum 16 parts,
+`FLOOD_FILL`,  0,1% error, depth 12. Then each part that crosses the
+the plane is divided by the tops: the upper ones are assembled with the entire upper ones
+parts in a common shell, the lower ones give a separate shell of the same part.
+The lower parts of the legs do not combine. Rib crosses are mostly
+no-go. The old planes: NORMAL_01 **30,6799316 cm**, RICH_02
+**31,3878021 cm**, minimum of the lower group of the broad board minus 2 cm.
 
-### До стенда: число частей, покрытие, сфера и мера
+### To the test bench: number of parts, coverage, sphere and measure
 
-Сетка исследовательской меры и боковой допуск не менялись: 1 см и 4 см.
-Для сравнения исправленная мера оригинального NORMAL_01 — **7,927 см**.
+The research measure grid and lateral tolerance did not change: 1 cm and 4 cm.
+For comparison, the corrected measure of the original NORMAL_01 — **7,927 cm**.
 
-| NORMAL_01: способ | Частей | Покрытие, см | Сфера, см | Выход под поверхностью, см | Приёмка до стенда |
+| NORMAL_01: method | Parts | Coverage, cm | Sphere, see | Exit under the surface, see | Acceptance to the test bench |
 |---|---:|---:|---:|---:|---|
-| Старый рабочий кэш | 16 | 0 | 26,799 | 19,726 | клин |
-| Третий круг: новый V-HACD низа, RAYCAST_FILL | 16 | 0 | 27,824 | 9,216 | ragdoll не прошёл |
-| Последний круг: только вершины готовых частей | 14 | **8,432** | 26,799 | **2,174** | покрытие >2 см |
-| Последний круг: с пересечениями рёбер | 14 | 0 | 26,799 | **19,726** | выход >9 см, стенд запрещён |
+| Old working cache | 16 | 0 | 26,799 | 19,726 | lintel |
+| Third round: new V-HACD bottom, RAYCAST_FILL | 16 | 0 | 27,824 | 9,216 | ragdoll failed |
+| Last circle: only the tops of the finished parts | 14 | **8,432** | 26,799 | **2,174** | covering >2 cm |
+| Last circle: with the intersections of ribs | 14 | 0 | 26,799 | **19,726** | exit >9 see, no test bench allowed |
 
-Числа последнего круга посчитаны на сериализованных кандидатах, а не на
-одной общей оболочке, которую штатный генератор сохраняет при провале.
-Кандидаты — копии в `.bench/convex-overhang/`, живые файлы не менялись.
+Numbers of the last round are counted on serialized candidates, not on the number of candidates
+one common shell that the regular generator saves when the failure.
+Candidates – copies in `.bench/convex-overhang/`, live files are not changed.
 
-**Почему только вершин недостаточно.** Прежнее восстановление покрытия
-обеспечивает принадлежность исходной вершины объёму части; оно не делает
-каждую исходную вершину вершиной оболочки. Худшая потерянная вершина
-меша NORMAL_01 — **(−82,864151; 22,7305031; 51,5156136) см**. До разделения
-она внутри части 0, после — в **8,432427 см** от объединения частей.
-Поэтому близкая к исходнику поверхность вершин V-HACD не гарантирует
-покрытия после их разбиения на два набора. Меньшая мера 2,174 см получена
-ценой недобора исходной геометрии и не является исправлением.
+**Why only the tops are not enough.** Previous re-covering
+provides the original vertex with the volume of the part; it doesn't
+each reference vertex. Worst lost peak
+slug NORMAL_01 — **(−82,864151; 22,7305031; 51,5156136) cm**. Before separation
+it is inside the 0 part, then in **8,432427 cm** from the merging of the parts.
+Therefore, the surface of V-HACD vertices close to the source does not guarantee
+after they are split into two sets of. Lesser measure of 2,174 cm obtained
+the price of the defect of the original geometry and is not a correction.
 
-**Почему пересечения возвращают клин.** Диагностический вариант использует
-ту же плоскость и те же готовые части, добавляет в обе половины точки
-пересечения рёбер их оболочек с плоскостью. Покрытие становится 0 см,
-но такая нижняя половина сохраняет прежний выпуклый объём ниже плоскости.
-Мера возвращается к **19,725963 см** в точке
-**(−75,5; 14,007526; 30,5) см**, расстояние до меша **4,254225 см**.
-Это разрешённый в брифе вариант, проверенный численно без стенда;
-параметры V-HACD и высота плоскости не подбирались.
+**Why crossings bring back the wedge.** The diagnostic option uses
+the same plane and the same finished parts, adds to both halves of the point
+the intersection of their ribs with the plane. The coating becomes 0 cm,
+but this lower half retains the previous convex volume below the plane.
+The measure returns to **19,725963 cm** at the point
+**(−75,5; 14,007526; 30,5) cm**, poke-drive **4,254225 cm**.
+This is the option allowed in the brief, checked numerically without a test bench;
+ V-HACD parameters and height of the plane were not selected.
 
-У RICH_02 основной вариант останавливается на части **13**: ниже плоскости
-только **3** вершины против **39** сверху. Их координаты, см:
+ RICH_02 's main variant stops at parts of **13**: below the plane
+ **3** top only vs. **39** top. Their coordinates, see:
 `(88,9516144; 31,1273537; −35,983593)`,
 `(89,2996216; 31,0768433; −36,5061455)`,
 `(90,4420013; 31,0356293; −35,4055672)`.
-Из них нельзя построить трёхмерную выпуклую часть; Qhull явно отказывает
-(`need 4`). Точки не отбрасывались и к другой ножке не присоединялись.
+You can't build a three-dimensional convex part of them; Qhull flatly
+(`need 4`). The points were not thrown away and no other leg was joined.
 
-Описанный в #958 ручной опыт остаётся эталоном: **3 части тела под столом,
-ступни на 12,5 см внутри**, покрытие 0 см; оригинал — **2 части и 2,37 см
-внутри**. Текущий алгоритм по приведённому правилу вершин не воспроизвёл
-его геометрические ворота. Приписывать этим кандидатам успешный `ragdoll`
-ручного кэша нельзя. В последнем круге запусков игры **0**.
+Described in #958 the manual experience remains the standard **3 table-piece,
+foot 12,5 inside**,  0 cm; original — **2 part 2,37 cm
+inside**. The current algorithm according to the above rule of vertices did not reproduce
+geometry. To assign these candidates a successful `ragdoll`
+hand-cache is not allowed. In the final round of the game launches **0**.
 
-### Что действительно проверено
+### What's really tested
 
-- `python3 scripts/check.py run` после удаления разреза треугольников —
-  **2 passed за 2,63 с**, exit 0, прежние тесты `test_quality.py`.
-- Генерация `content` на копии — exit 0, но это **не приёмка**: оба стола
-  получили `main_gates_passed=false` и штатный возврат к одной оболочке.
-  У NORMAL_01 причина — покрытие 8,432 см, у RICH_02 — три нижние точки.
-  Шкаф, бочка и ящик не затронуты. Вторую генерацию ради детерминизма
-  непригодного результата не запускали.
-- Исследовательские кандидаты NORMAL_01 сохранены только в папке задачи;
-  результаты — `vertices-diagnosis.json`, причины генератора —
-  `content-vertices-report.json`. Диагностический скрипт после записи обоих
-  результатов NORMAL_01 получил ожидаемый отказ Qhull на RICH_02;
-  допустимого кандидата для него нет.
-- После возврата рабочего кода к `main`: `python3 scripts/check.py run` —
-  **2 passed за 1,91 с**, exit 0.
-- Повторный `scripts/convex-parts.sh all` на копии с прежним нативным
-  режимом — **exit 0, 30/30 файлов побайтно прежние, 255 частей**.
-  Путь оригиналов не менялся; их стенд не повторялся по брифу.
-- Шкаф, бочка и ящик после последней генерации — **3/3 побайтно прежние**.
-  Живые кэши — **35/35 побайтно прежние**: 30 оригиналов и 5 моделей
-  собственного контента. Ничего не требовало восстановления.
+- `python3 scripts/check.py run` after triangular incision —
+  **2 passed  2,63 with**, exit 0, past `test_quality.py`.
+- The `content` generation on the copy is exit 0, but it's **opportunity**: both tables
+   `main_gates_passed=false` and a regular return to one shell.
+   NORMAL_01 has a 8,432 cm coverage, while RICH_02 has three lower points.
+  The wardrobe, barrel and drawer are not affected. Second generation for determinism
+  unsuitable result was not launched.
+-  NORMAL_01 research candidates are saved only in the task folder;
+   `vertices-diagnosis.json`, the causes of the generator —
+  `content-vertices-report.json`. Diagnostic script after recording both
+   NORMAL_01 results have been expected to fail Qhull on the RICH_02;
+  there is no eligible candidate for him.
+- After returning the working code to `main`: `python3 scripts/check.py run` —
+  **2 passed  1,91 with**, exit 0.
+- Repeated `scripts/convex-parts.sh all` on a copy with the previous native
+  regime — **exit 0, 30/30 files by bytes former, 255 parts**.
+  The path of the originals hasn't changed; their test bench never repeated in brief.
+- Wardrobe, barrel and box after last generation — **3/3 casually**.
+   **35/35 casually**: 30 originals and 5 models
+  own-access. Nothing needed restoration.
 
-### Находки ревью
+### Findings of the revue
 
-- **F3, F4 — исправлены удалением:** функция разреза треугольников больше
-  не нужна; она и её тест удалены, включая непроверенные случаи граней
-  в плоскости и сваривания общего ребра. Ветка не содержит этой функции.
-- **F5 — исправлена удалением отличающегося режима:** `table-base`, бюджет
-  15 и `RAYCAST_FILL` удалены. Финальные `parts.py` и `vhacd.cpp` совпадают
-  с `main`; отчёт снова описывает единственный прежний режим, максимум
-  16 и `FLOOD_FILL`. Новых параметров или особого пути для столов нет.
+- **F3, F4 — corrected:** triangle-cutting function
+  don't; she and her test are deleted, including untested facet cases
+  planely rib-welding. The branch does not contain this function.
+- **F5 — corrected by removing the different mode:** `table-base`, budget
+  15 and `RAYCAST_FILL` removed. The final `parts.py` and `vhacd.cpp` match up
+  with `main`; the report again describes the only previous regime, the maximum
+  16 and `FLOOD_FILL`. No new parameters or special path for tables.
 
-## Итог всех кругов
+## The bottom line
 
-**BLOCKED.** Новые обязательные ворота не внедрены: исправленная мера не
-разделила 30 оригиналов и свой клин; эта часть вынесена в #1209. Предразрез
-исходных треугольников не прошёл два прогона `ragdoll` (0/24 в обоих).
-Последний разрешённый способ не прошёл предварительные условия: либо
-покрытие 8,432 см, либо выход 19,726 см; у второго стола вырожденная
-нижняя половина. Стенд последнего круга не запускался.
+**BLOCKED.** New mandatory gates not implemented: amended measure not implemented
+shared 30 originals and its wedge; this part is given in #1209. Prejudice
+the two original triangles failed to pass the `ragdoll` (0/24 in both).
+The last permitted method has not passed the preconditions: or
+ 8,432 cm coverage, or 19,726 cm; second-table
+lower-half. The last round of the test bench was not launched.
 
-По правилу пользователя подбор прекращён. Все изменения рабочего
-разбиения, теста и документов о поведении возвращены к `main`; в ветке
-остаётся только эта заметка. #958 остаётся открытым, готового исправления
-для слияния нет. Общие ворота и дефекты оригиналов — отдельный
-[долг #1209](https://github.com/kaifaty/GothicAI/issues/1209), его не меняли.
+By the user's rule, selection is terminated. All changes in the worker
+squashing, test and conduct documents returned to `main`; branch
+it's just this note that remains. #958 it remains open, ready to be corrected
+no-merger. Common gates and defects of originals - separate
+[debt #1209](https://github.com/kaifaty/GothicAI/issues/1209), it hasn't been changed.
 
-Команда из брифа для самостоятельной перегенерации живого контента после
-будущего **принятого исправления** и мержа:
+Team from brief for self-regeneration of live content after
+future **corrective** and surf:
 
 ```sh
 scripts/convex-parts.sh content "$HOME/.local/share/gothic-ai/content"
 ```
 
-С текущим кодом она вернёт прежнее разбиение и не погасит #958. Агент эту
-команду на живом контенте не выполнял. Подмен живых файлов для игры не было.
+With the current code, it will return the previous partition and not extinguish #958. Agent
+the team on live content did not perform. There was no replacement of live files for the game.
 
-## Локальное исправление 2026-11-18
+## Local correction 2026-11-18
 
-Клин уже присутствует в сыром V-HACD. В сечении `z=0,123` см для
-`NORMAL_01` восстановление покрытия меняет его нижнюю границу менее чем
-на 0,001 см. Пространство под ним теряется ещё до восстановления исходных
-вершин. Первая проба с объединением всех верхних частей убрала широкий
-клин, но подняла место опоры центрального яблока за допуск стенда
-(3,074 см при пределе 3 см).
+Wedge is already present in cheese V-HACD. In section `z=0,123` cm for
+`NORMAL_01` the resetting of the coating changes its lower bound less than
+at 0,001 cm. The space beneath it is lost before the original is restored
+top. The first sample with the combination of all the upper parts removed a wide
+wedge, but raised the place of support of the central apple for the admission of the test bench
+(3,074 cm at the limit of 3 cm).
 
-Исправление перестраивает только проблемную оболочку. Плоскость разреза
-лежит на 2 см ниже широкой нижней поверхности столешницы. Низ строится
-из прежних нижних вершин и исходной геометрии внутри оболочки, включая
-места, где рёбра меша пересекают плоскость. Верх обрезается по той же
-плоскости. При заполненном бюджете из 16 частей сборщик соединяет этот
-верх с той частью столешницы, для которой прибавка выпуклого объёма
-минимальна. У `NORMAL_01` меняются только часть с клином и её соседка
-на том же торце. Ошибка покрытия — 0 см, просвет для сферы — 26,799 см.
+Correction only rebuilds the problem shell. Plane of incision
+lies on 2 cm below the wide lower surface of the countertop. Down is under construction
+from the former lower vertices and the original geometry within the shell, including
+places where the ribs of the mesh cross the plane. The top is cut in the same way
+plane. With a completed budget of 16 parts, the assembler connects this
+the top with the part of the table top for which the increase in convex volume
+minimal.  `NORMAL_01` only changes the wedge part and its neighbor
+same-side. Error coverage - 0 cm, the lumen for the sphere - 26,799 cm.
 
-Проверка сравнивает первые пересечения исходного меша и каждой части
-с лучами от обоих торцов вдоль длинной оси. Шаг 1 см, полоса высотой 15 см
-под плоскостью разреза в средней трети стола. В расчёт идут лучи, которые
-попадают в геометрию в ближней четверти длины стола. Для отказа выступ
-должен быть глубже 5 см по ходу луча на непрерывном участке шириной от
-10 см. Так глубокий узкий выступ у опоры не даёт вывода о преграде под
-свесом шириной с радиус контрольной сферы. Проверка рассчитана на широкую
-столешницу с определяемой нижней поверхностью.
+The test compares the first intersections of the original mix and each part
+rays from both ends along a long axis. Step 1 cm, band height 15 cm
+sub-plane of the cut in the middle third of the table. It is the rays that are taken into account
+fall into geometry in the near quarter of the length of the table. For refusal, protrusion
+shall be deeper than 5 cm along the beam on a continuous section of width from
+10 cm. So deep, narrow ledge at the support does not give a conclusion about the barrier under
+radius-width. The audit is designed for a wide range of
+countertop bottom-surface.
 
-У старого кэша `NORMAL_01` проверка находит полосу шириной 40 см.
-После генерации этой полосы нет, на другом торце максимальный участок
-занимает 2 см. `RICH_02` проходит проверку со своим прежним кэшем.
-Две генерации дали побайтно одинаковые файлы всех пяти моделей.
-Из них меняется только `NORMAL_01`. Перегенерированные кэши 30
-оригинальных моделей совпали с эталоном побайтно (255 частей).
+The old `NORMAL_01` cache checks the bandwidth of 40 cm.
+After the generation of this strip is not, on the other end the maximum area
+ 2 cm. `RICH_02` it is being checked with its previous cache.
+Two generations gave bytes the same files of all five models.
+Only change from one of them `NORMAL_01`. Regenerated caches 30
+the original models matched the standard byte (255 parts).
 
-На Mac с `FURNITURE_PARTS=1` все восемь проверок `furniture-parts`
-прошли на кэше, который записал сборщик. Текущий движок пропускает
-`ragdoll` и со старым кэшем, хотя численная проверка находит в нём клин.
-С одинаковой сборкой игры под стол вошли по две части тела из 24,
-максимальное расстояние от края выросло с 3,79 до 7,38 см. Яблоко
-лежит на столешнице с зазором 1,10 см от исходной поверхности по
-коллизионной оболочке предмета при допуске 3 см. Проверки шли на
-копиях рабочего контента. Для регенерации кэша после обновления
-сборщика подходит команда из предыдущего раздела.
+ Mac with `FURNITURE_PARTS=1` all eight tests `furniture-parts`
+they were on the cache that the collector recorded. The current engine misses out
+`ragdoll` and with the old cache, even though the numerical check finds a wedge in it.
+With the same assembly of the game under the table entered two parts of the body from 24,
+maximum distance from edge increased from 3,79 to 7,38 cm. Apple
+lies on a tabletop with a gap 1,10 cm from the original surface
+collision shell of the object with a tolerance of 3 cm. The checks were on
+copy-content. To regenerate the cache after the update
+the team from the previous section is suitable.

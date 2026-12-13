@@ -1,9 +1,9 @@
 #include "gamescript.h"
+#include "utils/ascii.h"
 
 #include <Tempest/Log>
 
 #include <algorithm>
-#include <cctype>
 #include <limits>
 
 #include "basestore.h"
@@ -18,6 +18,8 @@
 #include "graphics/visualfx.h"
 #include "gothic.h"
 #include "loadprobe.h"
+#include "modkit/modhost.h"
+#include "modkit/worldadapter.h"
 
 using namespace Tempest;
 
@@ -94,12 +96,16 @@ int GameScript::wld_getformerplayerportalguild() {
   }
 
 void GameScript::wld_setguildattitude(int gil1, int att, int gil2) {
+  if(!rpgGuildTable.isStandaloneDefaults())
+    rpgGuildTable.setGuildAttitude(gil1, att, gil2);
   if(gil1<0 || gil2<0 || gil1>=int(gilCount) || gil2>=int(gilCount))
     return;
   gilAttitudes[size_t(gil1)*gilCount+size_t(gil2)] = att;
   }
 
 int GameScript::wld_getguildattitude(int gil1, int gil2) {
+  if(!rpgGuildTable.isStandaloneDefaults())
+    return rpgGuildTable.getGuildAttitude(gil1, gil2);
   if(gil1<0 || gil2<0 || gil1>=int(gilCount) || gil2>=int(gilCount))
     return ATT_HOSTILE; // error
   return gilAttitudes[size_t(gil1)*gilCount+size_t(gil2)];
@@ -112,6 +118,8 @@ void GameScript::wld_exchangeguildattitudes(std::string_view name) {
     throw BaseStore::Error("invalid native guild attitude table " + std::string(name));
   for(size_t i=0;i<gilTblSize;++i)
     std::copy_n(values->data()+i*gilTblSize,gilTblSize,gilAttitudes.data()+i*gilCount);
+  if(!rpgGuildTable.isStandaloneDefaults())
+    rpgGuildTable.exchangeAttitudes(values->data(), gilTblSize);
   }
 
 bool GameScript::wld_istime(int hour0, int min0, int hour1, int min1) {
@@ -254,13 +262,14 @@ bool GameScript::wld_detectitem(std::shared_ptr<daedalus::INpc> npcRef, int flag
 
 void GameScript::wld_spawnnpcrange(std::shared_ptr<daedalus::INpc> npcRef, int clsId, int count, float lifeTime) {
   auto at = findNpc(npcRef);
-  if(at==nullptr || clsId<=0)
+  if(at==nullptr || clsId<=0 || isNpcDisabledRuntime(uint32_t(clsId)))
     return;
 
   (void)lifeTime;
   for(int32_t i=0;i<count;++i) {
     auto* npc = world().addNpc(size_t(clsId),at->position());
-    fixNpcPosition(*npc,at->rotation() + 360.f*float(i)/float(count),100);
+    if(npc!=nullptr)
+      fixNpcPosition(*npc,at->rotation() + 360.f*float(i)/float(count),100);
     }
   }
 
@@ -281,12 +290,8 @@ void GameScript::wld_senduntrigger(std::string_view triggerTarget) {
   }
 
 bool GameScript::wld_israining() {
-  static bool first=true;
-  if(first){
-    Log::e("not implemented call [wld_israining]");
-    first=false;
-  }
-  return false;
+  const auto* w = owner.world();
+  return w!=nullptr && w->isRaining();
   }
 
 void GameScript::mdl_setvisual(std::shared_ptr<daedalus::INpc> npcRef, std::string_view visual) {
@@ -395,7 +400,7 @@ void GameScript::mdl_applyrandomfaceani(std::shared_ptr<daedalus::INpc> npcRef, 
 
 void GameScript::wld_insertnpc(int npcInstance, std::string_view spawnpoint) {
   LoadProbe::Startup::Detail::Scope detail("wld_insertnpc",[&]{return std::string(spawnpoint);});
-  if(npcInstance<=0)
+  if(npcInstance<=0 || isNpcDisabledRuntime(uint32_t(npcInstance)))
     return;
 
   auto npc = world().addNpc(size_t(npcInstance),spawnpoint);
@@ -414,6 +419,9 @@ void GameScript::wld_removenpc(int npcInstance) {
 
 void GameScript::wld_insertitem(int itemInstance, std::string_view spawnpoint) {
   if(spawnpoint.empty() || itemInstance<=0)
+    return;
+  const uint32_t rtId = uint32_t(itemInstance);
+  if(disabledItemRuntimeIds.contains(rtId) || owner.contentRegistry().isItemDisabled(rtId))
     return;
 
   world().addItem(size_t(itemInstance),spawnpoint);
@@ -808,20 +816,60 @@ void GameScript::ta_min(std::shared_ptr<daedalus::INpc> npcRef, int start_h, int
   }
 
 void GameScript::log_createtopic(std::string_view topicName, int section) {
-  if(section==QuestLog::Mission || section==QuestLog::Note)
+  if(section==QuestLog::Mission || section==QuestLog::Note) {
     quests.add(topicName,QuestLog::Section(section));
+    if(auto* mh = world().modHost(); mh != nullptr && mh->hasQuestChangedListener()) {
+      modkit::RealWorldAdapter adapter(world());
+      adapter.setSymbolBridge(&symbolBridge);
+      modkit::QuestRuntimeState qs;
+      qs.id      = std::string(topicName);
+      qs.title   = std::string(topicName);
+      qs.section = (section == QuestLog::Note) ? modkit::QuestSection::Note : modkit::QuestSection::Mission;
+      qs.status  = modkit::QuestStatus::Running;
+      mh->dispatchQuestChanged(adapter, qs, {});
+      }
+    }
   }
 
 void GameScript::log_settopicstatus(std::string_view topicName, int status) {
   if(status==int32_t(QuestLog::Status::Running) ||
      status==int32_t(QuestLog::Status::Success) ||
      status==int32_t(QuestLog::Status::Failed ) ||
-     status==int32_t(QuestLog::Status::Obsolete))
+     status==int32_t(QuestLog::Status::Obsolete)) {
     quests.setStatus(topicName,QuestLog::Status(status));
+    if(auto* mh = world().modHost(); mh != nullptr && mh->hasQuestChangedListener()) {
+      modkit::RealWorldAdapter adapter(world());
+      adapter.setSymbolBridge(&symbolBridge);
+      modkit::QuestRuntimeState qs;
+      qs.id     = std::string(topicName);
+      qs.title  = std::string(topicName);
+      if(const auto* q = quests.findQuest(topicName)) {
+        qs.section = (q->section == QuestLog::Note) ? modkit::QuestSection::Note : modkit::QuestSection::Mission;
+        qs.status  = modkit::QuestStatus(uint8_t(q->status));
+        } else {
+        qs.status = modkit::QuestStatus(status);
+        }
+      mh->dispatchQuestChanged(adapter, qs, {});
+      }
+    }
   }
 
 void GameScript::log_addentry(std::string_view topicName, std::string_view entry) {
   quests.addEntry(topicName,entry);
+  if(auto* mh = world().modHost(); mh != nullptr && mh->hasQuestChangedListener()) {
+    modkit::RealWorldAdapter adapter(world());
+    adapter.setSymbolBridge(&symbolBridge);
+    modkit::QuestRuntimeState qs;
+    qs.id     = std::string(topicName);
+    qs.title  = std::string(topicName);
+    if(const auto* q = quests.findQuest(topicName)) {
+      qs.section = (q->section == QuestLog::Note) ? modkit::QuestSection::Note : modkit::QuestSection::Mission;
+      qs.status  = modkit::QuestStatus(uint8_t(q->status));
+      } else {
+      qs.status = modkit::QuestStatus::Running;
+      }
+    mh->dispatchQuestChanged(adapter, qs, entry);
+    }
   }
 
 void GameScript::equipitem(std::shared_ptr<daedalus::INpc> npcRef, int cls) {
@@ -841,6 +889,12 @@ void GameScript::createinvitem(std::shared_ptr<daedalus::INpc> npcRef, int itemI
     });
   auto self = findNpc(npcRef);
   if(self!=nullptr) {
+    if(itemInstance <= 0 ||
+       disabledItemRuntimeIds.contains(uint32_t(itemInstance)) ||
+       owner.contentRegistry().isItemDisabled(uint32_t(itemInstance))) {
+      storeItem(nullptr);
+      return;
+      }
     Item* itm = self->addItem(uint32_t(itemInstance),1);
     storeItem(itm);
     }
@@ -853,6 +907,12 @@ void GameScript::createinvitems(std::shared_ptr<daedalus::INpc> npcRef, int item
     });
   auto self = findNpc(npcRef);
   if(self!=nullptr && amount>0) {
+    if(itemInstance <= 0 ||
+       disabledItemRuntimeIds.contains(uint32_t(itemInstance)) ||
+       owner.contentRegistry().isItemDisabled(uint32_t(itemInstance))) {
+      storeItem(nullptr);
+      return;
+      }
     Item* itm = self->addItem(uint32_t(itemInstance),size_t(amount));
     storeItem(itm);
     }
@@ -923,7 +983,7 @@ void GameScript::snd_play(std::string_view fileS) {
 
   std::string file {fileS};
   for(auto& c:file)
-    c = char(std::toupper(c));
+    c = GothicText::asciiUpper(c);
   Gothic::inst().emitGlobalSound(file);
   }
 
@@ -936,7 +996,7 @@ void GameScript::snd_play3d(std::shared_ptr<daedalus::INpc> npcRef, std::string_
   if(npc==nullptr)
     return;
   for(auto& c:file)
-    c = char(std::toupper(c));
+    c = GothicText::asciiUpper(c);
   auto sfx = ::Sound(*owner.world(),::Sound::T_3D,file,npc->centerPosition(),0.f,false);
   sfx.play();
   }

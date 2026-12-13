@@ -1,49 +1,49 @@
-# Пилот Megascans: глыба и земля
+# Pilot Megascans: Bulk and ground
 
-Проба, 2026-11-06. В рабочий контент не входит. Файлы сканов лежат вне git: лицензия Fab запрещает раздавать их отдельно. Здесь только код, числа и выводы. Ролик по итогам: [23 000 сканов снова бесплатно](https://youtu.be/Y_78G-7cVJQ).
+Testing, 2026-11-06. Work content is not included. Scan files are outside git: Fab license prohibits sharing them separately. It's just code, numbers and conclusions. Video of the results: [23 000 scanning again free](https://youtu.be/Y_78G-7cVJQ).
 
-## Цель
+## Goal
 
-Узнать на настоящем кадре из игры, что сканы дают Хоринису и чего это стоит, и не становится ли место чужим. Приёмка — глаз пользователя на паре кадров и клипе, числа только ограничители.
+Find out on a real frame from the game, what the scans give Khorinis and what it costs, and whether the place becomes a stranger. Reception – the user’s eye on a couple of frames and a clip, numbers only limiters.
 
-## Что пробовали
+## What you tried
 
-| | Оригинал | Скан |
+| | Original | Scan |
 |---|---|---|
-| Глыба у фермы Лобарта | `NW_NATURE_STONE_BIGHIGH_01`: 40 треугольников, 6,5 × 2,9 × 6,4 м, 85 штук в Хоринисе, текстура 512 px | Megascans: 44 060 треугольников, 4096 px, высота 2,54 м против 2,94 |
-| Лесная земля | `NW_NATURE_WALDBODEN_03`: 512 px на 5 м | Forest Floor, Megascans: 3 × 3 м, 8K в источнике |
-| Глыба, проверка свободным сканом | то же | `boulder_01` с Poly Haven (CC0): 1,3 × 1,8 × 1,0 м, увеличен в 3,4 раза, 61 010 вершин в GLB |
+| The boulder at Lobart Farm | `NW_NATURE_STONE_BIGHIGH_01`: 40 triangles, 6,5 × 2,9 × 6,4 m, 85 pieces in Khorinis, texture 512 px | Megascans: 44 060 triangles, 4096 px, height 2,54 m vs 2,94 |
+| Forest land | `NW_NATURE_WALDBODEN_03`: 512 px  5 m | Forest Floor, Megascans: 3 × 3 m, 8K at source |
+| Bulk, free scan check | same | `boulder_01` with Poly Haven (CC0): 1,3 × 1,8 × 1,0 m increased by 3,4 times, 61 010 vertices in GLB |
 
-## Итоги
+## Summary
 
-**Глыба работает.** Дыр нет, цвет подогнан усилением к среднему оригинала. Форма другая: расколотый камень с навесом вместо гладкого купола. Blender на 12 000 треугольников давал складки и дыры, поэтому упрощение в MeshLab; ниже 44 тысяч оно не опустилось, держат швы UV.
+**The block is working.** No hole, color adjusted to the average of the original. The shape is different: a split stone with a canopy instead of a smooth dome. Blender  12 000 triangles gave folds and holes, so simplification of the MeshLab; below 44 thousand it has not fallen, hold the seams UV.
 
-**Земля с первого раза не вышла, но пробован один скан из многих.** Вблизи убедительно, издалека оригинал лучше всех трёх вариантов: как есть, с подогнанным цветом и с пятнами оригинала. Нарисованная трава с папоротником передаёт объём, которого нет в плоском скане почвы. Похоже, нужна настоящая трава (пункт 4 [плана графики](../../../../docs/graphics-plan.md)), а не третий круг цветокоррекции.
+**The Earth did not come out the first time, but one scan of many was tested.** Close to convincing, from afar, the original is better than all three options: as is, with a adjusted color and with spots of the original. Painted grass with fern transmits volume that is not in a flat soil scan. It seems like you need a real herb (4 [schedule](../../../../docs/graphics-plan.md)) rather than a third round of color correction.
 
-**CC0 тоже подходит.** Камень с Poly Haven того же класса: рельефа больше, но цвет пестрее, мха нет, с ракурса 225° силуэт как стопка плиток, а увеличение делает трещины крупными. Пробован один скан, подбор не делался. Megascans даёт выбор и глыбы нужного размера без увеличения, CC0 даёт раздачу без условий Fab.
+**CC0 fits.** Stone with Poly Haven of the same class: the relief is larger, but the color is more colorful, moss is not, from the angle of 225° silhouette is like a stack of tiles, and the increase makes cracks large. One scan was tried, no selection was made. Megascans gives the choice and blocks of the desired size without magnification, CC0 gives the distribution without conditions Fab.
 
-## Цена
+## Cost
 
-Ryzen, RTX 3080, 1080×1920, глыба заполняет кадр, 30 с:
+Ryzen, RTX 3080, 1080×1920, the block fills the frame, 30 s:
 
-| Набор | Кадр, мс | Класс очереди |
+| Set | Scene, Ms | Class of the line |
 |---|---|---|
-| Оригинал | 9,95 | тихий |
-| Megascans | 9,78 | тихий |
-| Poly Haven | 10,08 | не тихий, разница в пределах шума |
+| Original | 9,95 | quiet |
+| Megascans | 9,78 | quiet |
+| Poly Haven | 10,08 | not quiet, the difference is within noise |
 
-Глыба занимает 44 МБ текстур против меньше 1 МБ. В кадре одна такая глыба: Mac и много глыб сразу не мерены, на всём мире их 85, LOD для GLB нет.
+The lump takes 44 MB of texture vs. less 1 MB. In the frame one such block: Mac and many blocks are not measured at once, there are no 85, LOD for GLB all over the world.
 
-## Ловушки
+## Pitfalls
 
-- **Предел GLB.** Движок берёт не больше 65 535 позиций и 65 535 вершин с атрибутами на материал (`OpenGothic/common/gltfmesh.cpp`). Сверх предела он пишет `meshes: unable to replace` и молча показывает оригинал, поэтому после съёмки ищи эту строку в `game.log`.
-- **Плотная развёртка держит упрощение.** Скан Poly Haven не упрощался с сохранением UV. Рабочий путь — упрощение без UV, новая развёртка и запекание цвета, нормалей и ORM: `scan_decimate.py ... plain`, затем `scan_rock.py --diffuse --arm`. Само упрощение почти не сработало (66 122 → 65 526 треугольников), причина не разобрана.
-- **Средний цвет считай только по запечённым текселям.** Чёрные щели развёртки сбили усиление: 1,37/1,92/1,48 вместо 0,76/1,06/0,82, и камень вышел слишком светлым.
-- **`rock_moss_set_*` и `rock_face_*` с Poly Haven — не глыбы:** это россыпи камней и куски склона. Размер в карточке там относится к раскладке.
+- **Limit GLB.** The engine takes no more 65 535 positions and 65 535 vertices with attributes on the material (`OpenGothic/common/gltfmesh.cpp`). Above the limit, he writes `meshes: unable to replace` and silently shows the original, so after shooting, look for this line in the video `game.log`.
+- **The tight sweep keeps simplification.**  Poly Haven scan not simplified with preservation UV. The work path is simplification without UV, new sweep and bake color, normal and ORM: `scan_decimate.py ... plain`, then `scan_rock.py --diffuse --arm`. The simplification itself has almost failed (66 122 → 65 526 triangles), the reason is not disassembled.
+- **The middle color is only counted on baked teksels.** Black slits of the sweep knocked down the gain: 1,37/1,92/1,48 instead of 0,76/1,06/0,82, and the stone came out too light.
+- **`rock_moss_set_*`  `rock_face_*` with Poly Haven is not a block:** it's a scattering of rocks and slivers. The size in the card there refers to the layout.
 
-## Как повторить
+## How to reproduce
 
-Сканы кладутся вручную в `~/.local/share/gothic-ai/content-sources/`.
+Scans are placed by hand in `~/.local/share/gothic-ai/content-sources/`.
 
 ```sh
 uv run --no-project --with numpy --with pillow --with scipy python scripts/content/megascans_pilot.py check
@@ -52,8 +52,8 @@ uv run --no-project --with numpy --with pillow --with scipy python scripts/conte
 BENCH_HOST=ryzen TEMPEST_WINDOW_SIZE=1080x1920 OPENGOTHIC_CONTENT=<набор> scripts/bench.sh scripts/bench/megascans-pilot.bench <папка>
 ```
 
-`megascans-clip.bench` снимает облёт глыбы. Пустой `OPENGOTHIC_CONTENT=` даёт оригинал. Копии сканов на Ryzen убирает `scripts/ryzen.sh clean`.
+`megascans-clip.bench` fly-by. Empty `OPENGOTHIC_CONTENT=` gives the original. Copies of scans on Ryzen removes `scripts/ryzen.sh clean`.
 
-## Вывод для контента
+## Conclusion for content
 
-Основу брать из CC0, Megascans держать в запасе. Схема поставки для сканов Fab — в [`docs/content-delivery.md`](../../../../docs/content-delivery.md#решения), пока не сделана.
+The basis to take from CC0, Megascans keep in reserve. Supply scheme for Fab scans in [`docs/content-delivery.md`](../../../../docs/content-delivery.md#decisions), not yet done.

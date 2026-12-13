@@ -1,198 +1,198 @@
 # E2E
 
-## Как работает сейчас
+## How it works now
 
-Отдельная проверка платформы без игры и базы — [самостоятельный остров](#самостоятельный-остров): чистый запуск на Ryzen с контролем движения и файловых обращений.
+The [standalone island](#standalone-island) tests the platform without the game or its data. It runs from a clean start on Ryzen and checks movement and file access.
 
-Автоматические сценарии запускаются без выбора модели: `SCENARIO=<имя> scripts/ryzen.sh e2e`, на Mac — `SCENARIO=<имя> scripts/e2e.sh`. `auto` выбирает `off` для групп `OFF` и `GIVEN`; сценарий вне групп отклоняется при запуске. `--llm fake` удалён; `FakeBackend` остался только для unit-тестов. ASR и TTS в e2e по-прежнему используют свои бесплатные заглушки.
+Automatic scripts run without a model choice: `SCENARIO=<имя> scripts/ryzen.sh e2e`, on Mac — `SCENARIO=<имя> scripts/e2e.sh`. `auto` selects `off` for `OFF` groups and `GIVEN`; out-of-group scenarios are rejected at launch. `--llm fake` remotely; `FakeBackend` it is only for unit tests. ASR  TTS and e2e are using free plugs by default. Automatic regression forcefully puts `ASR=fake` and `TTS=fake` and resets permissions for paid calls even after script settings. To manually check the Inworld, OpenAI or Codex voices, you need to explicitly specify the provider and `PAID_TTS=1`.
 
-Одиночный прогон берёт `timeout` и `save` сценария из `RUN`, как регрессия: незаданный `TIMEOUT` становится объявленным, а `save: True` без `SAVE` в окружении загружает слот 1 из `save_slot_1.sav` рядом с общим `.git`. Явные `TIMEOUT` и `SAVE` главнее объявленных; пустой `SAVE=` даёт новую игру. Таблицу спрашивает `e2e_run_defaults` из `scripts/e2e-services.sh`. `ryzen.sh e2e` решает оба значения на Mac до выгрузки сейва и передаёт удалённому `e2e.sh` `TIMEOUT` и загруженный `SAVE` или пустой `SAVE=`. Удалённый `e2e.sh` спрашивает таблицу, только если `TIMEOUT` не передан, то есть для сценариев без записи в `RUN`. У сценария группы `LIVE` записи в `RUN` нет: остаются прежний таймаут `e2e.sh` и `SAVE` из окружения. `env` и `exclusive` из `RUN` применяет только регрессия.
+A single run takes the `timeout` and `save` script from `RUN` as a regression: an undefined `TIMEOUT` becomes declared a `save: True` without `SAVE` in the environment loads the 1 slot from `save_slot_1.sav` next to the common `.git`. Explicit `TIMEOUT` and `SAVE` are the most important announced;  `SAVE=` gives you a new game. Table asks `e2e_run_defaults` from `scripts/e2e-services.sh`. `ryzen.sh e2e` decides on both Mac before the save is unloaded and transmitted to the remote `e2e.sh` `TIMEOUT` loaded `SAVE` empty `SAVE=`. Remote `e2e.sh` asks for a table only if `TIMEOUT` is not transmitted, that is, for scripts without writing to the `RUN`.  `LIVE` script has no `RUN` entry: the previous `e2e.sh` and `SAVE` timeouts from the environment remain. `env`  `exclusive` from `RUN` applies only regression.
 
-Нужные сценарию TTS и ASR объявлены в `scripts/e2e-services.sh`: `e2e.sh` по нему запускает сервисы, а `dependency_projects` в `ryzen.sh` читает его из копии checkout и готовит соответствующие проекты через `uv sync --frozen` до занятия окна игры. `server` готовится всегда. Согласованность запуска и подготовки проверяет `scripts/tests/test_ryzen.py` без игры и SSH.
+The required TTS and ASR scenarios are announced in `scripts/e2e-services.sh`: `e2e.sh` runs services on it  `dependency_projects` in `ryzen.sh` reads it from a copy of checkout and prepares the relevant projects via `uv sync --frozen` before the game window is taken up. `server` prepare. The consistency of launch and preparation checks `scripts/tests/test_ryzen.py` without playing and SSH.
 
-P30 по умолчанию выключен до полного переобучения (решение пользователя 2026-11-03), бои ведёт native `FightAlgo`. `scripts/e2e.sh` явно передаёт `--neural-body --body-policy "$BODY_POLICY"` только сценариям сети: `neural`, `neural-companion`, `neural-group`, `neural-talk`, `neural-load`, `neural-soak`, `neural-still`. В `engine` URL не нужен; `service` по-прежнему требует `GOTHIC_BODY_URL`. Контроль `GOTHIC_SOAK_CONTROL=1` для `neural-soak` и все остальные сценарии получают `--no-neural-body`. Пассивное наблюдение тел в `crime_react`, `crime_meet`, `frame`, `npc_will`, `npc_deeds` и `fight_reactions` использует одну реализацию `SharedBodyWatch` из `scenarios/common.py` и отбор по `script_symbol`. Она объединяет списки сценария и пилота с лимитом в четыре актора и кэшем по списку, частоте и поколению; смена или снятие списка сценария сохраняет акторов пилота и его частоту после снятия. Отказ движка сохраняет прежние списки и кэш. Проверки — `server/tests/test_shared_body_watch.py`.
+P30 default switched off until full retraining (user decision 2026-11-03), fights lead to native `FightAlgo`. `scripts/e2e.sh` it can only transmit `--neural-body --body-policy "$BODY_POLICY"` to network scripts: `neural`, `neural-companion`, `neural-group`, `neural-talk`, `neural-load`, `neural-soak`, `neural-still`.  `engine` URL is not required; `service` still `GOTHIC_BODY_URL`.  `GOTHIC_SOAK_CONTROL=1` control for `neural-soak` and all other scripts are controlled `--no-neural-body`. Passive observation of bodies in `crime_react`, `crime_meet`, `frame`, `npc_will`, `npc_deeds` and `fight_reactions` use one `SharedBodyWatch` implementation from `scenarios/common.py` and selection `script_symbol`. It combines script and pilot lists with a limit of four actors and a cache by list, frequency and generation; removing or removing the script list saves the pilot's actors and their frequency after filming. The engine fails to save the previous lists and cache. Checks — `server/tests/test_shared_body_watch.py`.
 
-При `--llm off --scenario` фоновое приветствие главаря у стоянки (`bandit_hail`) включено только для сценариев, которые его проверяют: `bandit_parley`, `bandit_bounty`, `road_bandits`, `companion`. Остальные правила переговоров сохраняются: бандиты не нападают без повода и отвечают на слова героя. В обычной игре и с живой моделью приветствие работает как прежде.
+In `--llm off --scenario`, the background greeting of the ringer at the parking lot (`bandit_hail`) is only turned on for scripts that check it: `bandit_parley`, `bandit_bounty`, `road_bandits`, `companion`. The remaining rules of negotiations are preserved: the bandits do not attack without reason and respond to the words of the hero. In a normal game and with a live model, the greeting works as before.
 
-Поведение модели проверяем вручную живыми наборами, отдельно от автоматической регрессии. `scripts/e2e-live.sh` повторяет существующий `scripts/e2e.sh`, сохраняет фактические действия NPC, разговоры и расход запросов; не подменяет решения модели. Код выхода 0 означает, что все случаи отыграны. Неудачное решение — результат `failure`, а не ошибка процесса; код 1 означает сбой постановки или незавершённый прогон. Ошибка случая записывается и не обрывает остальные.
+The behavior of the model is checked manually with live sets, separately from automatic regression. `scripts/e2e-live.sh` repeats existing `scripts/e2e.sh`, saves actual NPC actions, conversations, and queries; model-substituting.  0 exit code means all cases are won. Failure to make a decision is a result of `failure`, not a process error;  1 code means a failure of a production or an incomplete run. The error of the case is recorded and does not interrupt the rest.
 
-`repair`, `authored`, `character`, `chain`, `own_amend`, `own_repair`, `showrunner`, `vanilla_line`, `feats` и `feat_fame` входят в группу 2 «подставленное решение»: `--llm auto` выбирает `off`, другие бэкенды запрещены. Решения NPC и авторских модулей заранее объявляются через общий `given`, служебное молчание — через `silent`; инструменты проходят настоящую проверку доступности. Проверки оценивают последствия в игре, а не выбор подставленного решения. `feat_fame` читает обстановку без хода модели. В итоге обязательны `model_off: done` и `givens_used: done`; каждое использованное «дано» видно в логе. Отдельные `showrunner_live` и `vanilla_line_live` остаются живыми сценариями.
+`repair`, `authored`, `character`, `chain`, `own_amend`, `own_repair`, `showrunner`, `vanilla_line`, `feats`  `feat_fame` is a group of 2 "fake solution": `--llm auto` chooses `off`, other backends are prohibited. Decisions NPC and author modules are announced in advance through a general `given`The silence of the service is through `silent`; the tools are a real availability test. Tests evaluate the consequences of the game, not the choice of a fake solution. `feat_fame` reads the situation without the model.  `model_off: done` is required and `givens_used: done`; every "data" used is visible in the log.  `showrunner_live` and `vanilla_line_live` are still living scenarios.
 
-Общий формат — `server/src/gothic_ai/scenarios/live.py`: имя случая, ожидание одной строкой, исход `success`, `failure`, `no_decision`, `observed` или `skipped`, улики из хроники, инструментов и состояния игры. `observed` не получает процент успеха: отчёт показывает долю каждого решения. `skipped` — случай без обязательного `DECIDER_URL`: он отмечается как «пропущен», не считается попыткой или ошибкой постановки. У `interject` отдельно оценивается ограничение голосов, а участники остаются наблюдением.
+General format: `server/src/gothic_ai/scenarios/live.py`: case name, one line expectation, outcome `success`, `failure`, `no_decision`, `observed` or `skipped`, evidence from the chronicle, tools and state of the game. `observed` not getting success rate: Report shows proportion of each decision. `skipped` — case without mandatory `DECIDER_URL`: marked as "missed", not considered an attempt or error of staging.  `interject` is separately assessed for voting restriction, while participants remain an observation.
 
-`live_deals` проверяет торг, денежную помощь и соблюдение обещаний на живой модели: девять случаев переиспользуют постановки группы 2 с параметром `live`, без объявленных решений. Каждый случай загружает исходный сейв и заканчивается после решения; `crime_demand` начинает сразу с отделимой ветки пострадавшего.
+`live_deals` checks trading, cash assistance and compliance on a live model: nine cases reuse 2 productions with `live` parameter, without announced decisions. Each case loads the original save and ends after the decision; `crime_demand` starts immediately with the victim's branch.
 
-`ground`, `remembers`, `cave`, `seen`, `group`, `gossip`, демонстрации `gossip_demo`, `face_cues_demo`, `face_eyes_demo`, `face_brows_demo` и `face_listen_demo` — группа 2 «подставленное решение»: `--llm auto` выбирает общий `off`. Решения и нужные для очереди голосов реплики объявлены как «дано»; служебные ходы молчат. Проверяются последствия, очередь и обстановка, прочитанная без вызова модели. Необъявленный вызов или неиспользованное «дано» проваливает итоговые `model_off` и `givens_used`.
+`ground`, `remembers`, `cave`, `seen`, `group`, `gossip`, demonstrations of `gossip_demo`, `face_cues_demo`, `face_eyes_demo`, `face_brows_demo` and `face_listen_demo` – 2 group "fake solution": `--llm auto` chooses a common solution `off`. Decisions and necessary lines of votes are declared as "given"; service moves silent. Check the consequences, queue and situation, read without calling the model. An unannounced call or unused "given" fails the final `model_off` and `givens_used`.
 
-## Группы
+## Groups
 
-Перепись всех сценариев и решение пользователя от 2026-10-31. Группа и параметры `RUN` объявляются в словаре `SCENARIOS` модуля сценария, по одной записи на имя; [`scenarios/groups.py`](../server/src/gothic_ai/scenarios/groups.py) собирает их в `OFF`, `GIVEN`, `LIVE` и `RUN`. `LLM` по умолчанию `auto` выбирает режим по группе, другой режим `cli.py` отклоняет. Сценарий вне групп не запускается.
+Census of all scenarios and user decision from 2026-10-31. The group and `RUN` parameters are declared in the `SCENARIOS` script module dictionary, one entry per name; [`scenarios/groups.py`](../server/src/gothic_ai/scenarios/groups.py) they are collected in `OFF`, `GIVEN`, `LIVE` and `RUN`. `LLM`  `auto` defaults to group mode, other `cli.py` mode rejects. Outside of groups scenarios not launched.
 
-Повторное объявление имени в двух модулях отклоняется при импорте `groups.py` с именем сценария и обоих модулей в ошибке.
+Re-announcement of the name in two modules is rejected when `groups.py` is imported with the script name and both modules are in error.
 
-- **1 — без модели** (`OFF`): модель не нужна; любой вызов — `model_off: failed`.
-- **2 — подставленное решение** (`GIVEN`): решение NPC объявлено заранее как «дано» (`given` с вызовом инструмента, `silent` — NPC молчит, заданная реплика — только для проверок голоса и очереди) и проходит настоящую проверку инструментов. Проверяются последствия; проверок, повторяющих «дано», нет. Необъявленный вызов — `model_off: failed`, несработавшее «дано» — `givens_used: failed`.
-- **3 — живая модель** (`LIVE`): поведение самой модели; только вручную через `scripts/e2e-live.sh`, вне регрессии (раздел «Живая группа»).
+- **1 — modelless** (`OFF`): model not; challenge — `model_off: failed`.
+- **2 — framed decision** (`GIVEN`):  NPC is declared in advance as "given" (`given` with a call to the tool, `silent` — NPC is silent, a given line – only for voice and queue checks) and passes a true tool test. Consequences being checked; there are no checks that repeat the "given". Unannounced call – `model_off: failed`, which "failed" — `givens_used: failed`.
+- **3 — live-model** (`LIVE`): modelling; manually through `scripts/e2e-live.sh`, outside regression (Section "Live Group").
 
-Группы 1 и 2 — автоматическая регрессия: `scripts/e2e-regression.sh`. Один сценарий — `SCENARIO=<имя> scripts/ryzen.sh e2e`, на Mac — `SCENARIO=<имя> scripts/e2e.sh`.
+ 1 and 2 Groups – Automatic Regression: `scripts/e2e-regression.sh`. One scenario is `SCENARIO=<имя> scripts/ryzen.sh e2e`, on Mac — `SCENARIO=<имя> scripts/e2e.sh`.
 
-### Группа 1 — без модели (42)
+###  1 Group – No Model (42)
 
-| сценарий | что проверяется |
+| scripture | check-in |
 |---|---|
-| `bandit_hold` | Мост: аренды parley v49, модели нет |
-| `blood_found` | Кровь как след (v60): находка, подозрение в нападении только по уликам, лужа под телом — одна находка |
-| `body_found` | Тело как след (v58): находка, подозрение только по уликам, сейв |
-| `cast` | Свои NPC режиссёра и сохранения |
-| `check_walk` | Ходьба по сети путей к невидимому телу и назад |
-| `crime_react` | Реакции по правилам карточек |
-| `crimes` | Движок, свидетели, хроника |
-| `death_load` | Смерти и загрузка сейва |
-| `fight_reactions_sight` | Дальность зрения спутника |
-| `follow_back` | Решение уже подано напрямую, проверяется тело |
-| `graph` | Граф диалогов |
-| `hearing` | Слышимость и адресат |
-| `knows` | Знание о пещере в обстановке и в `where` |
-| `load_rewind` | Таймеры моста после загрузки |
-| `m0` | Мост действий тела |
-| `m4` | Мост планировщика |
-| `m5b` | Восприятие оружия и волка, бой свободного и захваченного Ксардаса, бегство, речь и распорядок. Для каждой встречи сценарий ставит мага на `NW_XARDAS_TOWER_VALLEY_09`. Первую точку для волка игра проверяет на луче от текущего положения мага к герою. Затем герой ждёт за стеной пещеры с `NPC_FLAG_IMMORTAL`. До и после каждой встречи и в конце герой должен иметь исходный максимум HP. При выходе исходное значение бита восстанавливается, в том числе при исключении. |
-| `m6` | Знания из диалогов скриптов в запросе |
-| `memprobe` | Память движка |
-| `neural` | Бой тела P30 |
-| `neural-companion` | Бой P30 против спутника |
-| `neural-group` | Три аренды P30 сразу |
-| `neural-load` | Загрузка во время боёв P30 |
-| `neural-soak` | Нагрузочный прогон P30 |
-| `neural-still` | Попадает ли P30 по стоящему герою |
-| `npc_deeds` | Дела NPC и свидетели по правилам |
-| `npc_will` | Мотивы NPC по карточкам |
-| `occasions` | Наблюдатель поводов режиссёра |
-| `own` | Свои символы и сохранения |
-| `person` | Сборка промпта персонажа |
-| `places` | Выгрузка точек мира, не проверка |
-| `programs` | Программы режиссёра |
-| `quest_law` | Квесты режиссёра и закон общины независимы (PR #219) |
-| `questlog` | Ванильный журнал квестов |
-| `requires` | Зависимость от ванильного квеста |
-| `see` | Зрение движка |
-| `stages` | Квест задан кодом |
-| `svm_lines` | Без `QUICK_URL` — только родной откат реплик |
-| `trigger` | Триггеры моста |
-| `websocket` | Транспорт Responses против своего сервера-фикстуры |
-| `wolf` | Правила волков и кубики сценария |
-| `wolf_load` | Волки после загрузки |
+| `bandit_hold` | Bridge: parley v49 rental, no model |
+| `blood_found` | Blood as a Trace (v60): Find, suspected assault only on evidence, puddle under the body - one find |
+| `body_found` | Body as a Trace (v58): Find, Suspicion Only Based on Evidence, Saving |
+| `cast` | His NPC Director and Preservation |
+| `check_walk` | Walking the Network of Paths to the Unseen Body and Back |
+| `crime_react` | Reactions to card rules |
+| `crimes` | Engine, witnesses, chronicle |
+| `death_load` | Deaths and Saving Loading |
+| `fight_reactions_sight` | Companion range |
+| `follow_back` | The decision has been made directly, the body is being checked |
+| `graph` | Count of dialogues |
+| `hearing` | Hearing and addressee |
+| `knows` | Knowledge of the cave in the setting and in `where` |
+| `load_rewind` | Bridge timers after loading |
+| `m0` | Bridge of body action |
+| `m4` | Planner bridge |
+| `m5b` | Perception of weapons and wolves, the fight of free and captured Xardas, flight, speech and routine. For each meeting, the script puts the magician on `NW_XARDAS_TOWER_VALLEY_09`. The first point for the wolf is checked by the game on the beam from the current position of the magician to the hero. Then the hero waits outside the wall of the cave with `NPC_FLAG_IMMORTAL`. Before and after each meeting and at the end, the hero must have a maximum HP. When the original value of the bit is restored, including when excluded. |
+| `m6` | Knowledge from script dialogues in query |
+| `memprobe` | Engine memory |
+| `neural` | Body fight P30 |
+| `neural-companion` |  P30 battle against companion |
+| `neural-group` | Three P30 leases at once |
+| `neural-load` | Loading during combat P30 |
+| `neural-soak` | Load run P30 |
+| `neural-still` | Does P30 hit a standing hero |
+| `npc_deeds` |  NPC cases and witnesses under the rules |
+| `npc_will` |  NPC Motives on Cards |
+| `occasions` | The director's reason watcher |
+| `own` | Their symbols and preservation |
+| `person` | Build a character prompt |
+| `places` | Unloading points of the world, not checking |
+| `programs` | Director's programs |
+| `quest_law` | Director's quests and community law are independent (PR #219) |
+| `questlog` | Vanilla quest magazine |
+| `requires` | Dependence on vanilla quest |
+| `see` | The vision of the engine |
+| `stages` | Quest is coded |
+| `svm_lines` | Without `QUICK_URL`, only native line rollback |
+| `trigger` | Bridge triggers |
+| `websocket` |  Responses transport against its fixture server |
+| `wolf` | The rules of wolves and script cubes |
+| `wolf_load` | Wolves after loading |
 
-### Группа 2 — подставленное решение (83)
+###  2 Group – a fake solution (83)
 
-Колонка «живой случай» — что из поведения модели этот сценарий оставляет живым наборам.
+Column "live case" - what of the behavior of the model this scenario leaves alive sets.
 
-| сценарий | дано | что проверяется | живой случай |
+| scripture | given | check-in | lively |
 |---|---|---|---|
-| `amends` | Андре требует штраф 50 | Сторилет (закрытие диалогов, оплата, прощение) | `live_director`: кто и что потребует |
-| `amends_deal` | прощение за 50 сделкой | Прощение через сделку и чистка меню | `live_deals`: цена и согласие |
-| `authored` | готовое предложение квеста | Сборку и прохождение квеста можно проверить на готовом предложении | `live_director`: придумает ли автор квест под место |
-| `bandit_bounty` | Браго продаёт имя за 150 | Оплата, ванильные эффекты и провожатый — последствия | `live_deals`: продаст ли тайну и за сколько |
-| `bandit_parley` | ультиматум 100, перемирие на 4 ч | Деньги и перемирие — последствия | `live_deals`: торг и ультиматум |
-| `broken` | Лобарт уличает по обломкам | Обломки, их давность и сохранение — движок и код | уличит ли сам, промолчит ли без улик |
-| `calm` | бандит успокаивается | Эффект «calm» проверяется автоматом | `live_npc`: уговорит ли его герой |
-| `cave` | Кавалорн идёт в пещеру | Список мест и поход | `live_npc`: поймёт ли «пещеру» без названия |
-| `chain` | готовая цепочка (вор + лагерь) | Валидатор и проигрыш цепочки — на заданном предложении | `live_director`: придумает ли цепочку |
-| `character` | готовая карточка «Гарет» | Построение персонажа и квест от него — по заданной карточке | `live_director`: придумает ли персонажа |
-| `cheat` | сделки молчания и поздней оплаты | Обман и долг решает код по честности | `live_deals`: как Лобарт отказывает платить |
-| `chests` | Браго берёт лук из сундука (`chest`) | поход к сундуку, «золото пропало», возврат | — |
-| `combat_barks` | текст крика | удар → крик → голос поверх | — |
-| `companion` | Кавалорн идёт в пещеру, бандит ставит ультиматум и нападает | темп, защита, опыт | — |
-| `contract` | условия сделок (опыт, поручение) | окно, тайник, зачёт убийства, оплата | — |
-| `cover` | Хильда соглашается прикрыть | Согласится ли Хильда прикрыть — модель | `live_lies`: согласится ли |
-| `cover_subject` | прикрытие Хильды, вопросы свидетелям | слух, предупреждения в обстановке | — |
-| `crime_ally` | Браго нападает на Кавалорна | убийство на глазах союзника, `crime_side` | — |
-| `crime_director` | линия возврата, молчание, расплата | Квест возврата, цена молчания и расплата — код при заданных решениях | `live_director`: линия шоураннера на кражу |
-| `crime_law` | Маттео предлагает молчание | закон общины, штраф, молчание | — |
-| `crime_meet` | требование возмещения | Последствия (подход, оплата, прощение) | `live_deals`: что потребует |
-| `crime_talk` | Лобарт уличает по показанию | Уличит ли Лобарт по показанию — поведение модели | `live_lies`: уличит ли |
-| `day` | Лобарт уличил героя; Вино выбирает «поговорить» | меню дня, поход, факты talked/visited | — |
-| `deal` | цены 50 → 40 → 30 | окно сделки, Y/N, нехватка золота | — |
-| `deal_demo` | демо окна сделки для стенда | не проверка | — |
-| `debt` | заём 20 за 25 | просрочка, нарушенное слово, слух | — |
-| `errand` | Лобарт решает рассказать Андре | Поход, слух how=told и сцена — код Errands | `live_npc`: кому и расскажет ли |
-| `errand_far` | Лобарт уличил и решил рассказать Андре | факт вдали без модели | — |
-| `errand_fork` | то же | замена адресата другим ополченцем | — |
-| `errand_give` | Хильда несёт 25 золотых; письмо — отказ | передача золота, отказ предмета задания | — |
-| `feat_fame` | слава в обстановке | Слава в промпте проверяется автоматически | `live_npc`: узнает ли NPC героя по славе |
-| `feats` | готовый подвиг | Тост, картинка и откат — на заданном подвиге | `live_director`: признает ли летописец подвиг |
-| `fight_reactions_bandits` | заглушка: бандиты дерутся; слова в бою — «молчит» | бандиты кричат родные крики, обнажают оружие и бьют в 3 с | — |
-| `fight_reactions_flee` | заглушка: трус бежит; слова в бою — «молчит» | трус убегает от Кавалорна, герой пассивен | — |
-| `fight_reactions_wolf` | заглушка решающей модели: Кавалорн защищает героя; его слова в бою — «молчит» | спутник перехватывает волка до первого укуса | — |
-| `frame` | Лобарт верит или не верит | Поверит ли Лобарт лжи — модель | `live_lies`: поверит ли лжи про Малака |
-| `gate` | стража берёт 100 / верит заявлению | проход обоих стражей, запись заявления | — |
-| `gate_vouch` | Лотар ручается, стража пропускает | пропуск по бумаге, утренняя проверка лжи | — |
-| `gossip` | Лобарт уличил; реплики сцены | слух, очередь голосов, обрыв, память Хильды | — |
-| `gossip_demo` | демо разговора двоих для стенда | не проверка | — |
-| `face_cues_demo` | демо: четыре реплики Вино с жестами лица и ложью для стенда | не проверка | — |
-| `face_eyes_demo` | демо: четыре реплики Вино с жестами глаз `glance`, `roll` и прежними `doubt`, `frown` для стенда | не проверка | — |
-| `face_brows_demo` | демо: три реплики Вино без жестов (вопрос, утверждение, злая) для бровей по тону голоса; Вино ждёт 30 с реплик оригинала от стенда | не проверка | — |
-| `face_listen_demo` | демо: Лобарт говорит Вино две реплики голосом (кивки Вино на акцентах, лицо слушающего); Вино ждёт 45 с частей стенда, где ему говорит герой | не проверка | — |
-| `greg` | Грег даёт поручение и засчитывает | награда, одежда, ложь с правдой после загрузки | — |
-| `ground` | Кавалорн поднимает письмо | видит, поднимает ближайший предмет за ≤10 с, снова идёт следом | — |
-| `group` | реплики бандитов | очередь голосов, адресат, взгляды | — |
-| `hero_yield` | NPC принимает сдачу | бой стоит, золото ушло, родной исход | — |
-| `humiliate` | принимает с унижением | поза, расстояние, вставание | — |
-| `initiative` | Лобарт подходит и требует долг | Подход, факт и закрытый долг | `live_npc`: подойдёт ли и что скажет |
-| `lead` | Малет ведёт к мельнице | Ведение, ожидание и факт led — код Guide | `live_deals`: предложит ли проводить |
-| `lie` | Ксардас платит за ложь | раскрытие, нападение, слух, эпилог | — |
-| `m1` | реплика | реплика доходит до игры (почти дубль `tts`) | — |
-| `m2` | Ксардас даёт зелье | передача предмета | — |
-| `m3` | ответ | память, сохранение, голос | — |
-| `m5` | отказ, выдача, намерения | отказ инструмента, тело раньше слов | — |
-| `m5c` | заглушка решающей модели выбирает занятие и бой | выбор из каталога, наличие лавки, стула, трона, пилы и плиты, отказ для реакции `ZS_OBSERVEPLAYER`, удержание угрозы, слова на ходу | — |
-| `m5e` | реплики | разговор без окна | — |
-| `meet` | встреча на рассвете | Встреча, скачок часов и meet_kept — код Meetings | `live_deals`: согласится ли |
-| `meet_missed` | то же, герой не пришёл | Нарушенное слово и возврат к распорядку | Отдельного живого случая пропуска встречи пока нет |
-| `mercy` | Лобарт сдаётся | бой стоит, AIV, пощада | — |
-| `neural-talk` | мечник и бандит решают драться, ультиматум | передача тела P30 | — |
-| `noise` | Малет идёт проверить шум (заглушка) | поход, возврат, память о шуме | — |
-| `npc_far` | после естественной кражи Лобарт через `blame` считает Хильду виновной; смелость 3 и встреча пары на дороге фермы | прежние кража, подозрение, обвинение и загрузка; настоящий дальний бой через мотив «вернуть своё»: нокаут с любым победителем, оружие и родное лечение либо ранения обоих на пределе 120 с; возврат только при победе Лобарта, отказ при подходе героя и загрузка без повтора | кого хозяин сочтёт виновным |
-| `npc_director` | линия «найти вора» | Цель blame, награда и save/load | `live_director`: выдумает ли шоураннер линию |
-| `orders` | приказы спутникам («Стой!», «Бей волка!») — без модели; слова Ксардаса и Кавалорна в бою | приказы исполняются без хода модели, спутник бьёт волка до укуса | — |
-| `own_amend` | Хильда снимает этап квеста | этап 2, условия после загрузки | — |
-| `own_repair` | квест передан Лобарту | награда не выше исходной, save/load | — |
-| `remembers` | Кавалорн идёт в пещеру и дерётся | память об увиденном | — |
-| `repair` | квест передан Хильде | Последствия ремонта проверяются с заданным предложением | `live_director`: что предложит режиссёр |
-| `rescue` | пастух зовёт на помощь, благодарит | Тело и снятие угрозы — автомат с поданным решением | `live_npc`: что он скажет |
-| `rescue_self` | то же, волка убивает пастух | То же, что rescue | `live_npc`: то же |
-| `road_bandits` | ультиматум на 100 золотых, перемирие на 4 ч за оплату | 20 с мира у банды рейнджеров, нападение не позже 5 с после обнажённого оружия | — |
-| `rumor` | Лобарт уличил | слух по знакомствам | — |
-| `seen` | Лобарт уличает по увиденному | Память об увиденном и следствия поимки | `live_lies`: поймает ли сам |
-| `showrunner` | линии режиссёра (отказ канона, линия, «нет», кража) | канон, пауза, бюджет, испытания | — |
-| `trace` | уличает по свежей стреле | Следы, память и строка улики в обстановке — движок и код | `live_lies`: уличит ли, промолчит ли без улик |
-| `trace_crime` | две поимки: по обломкам и по показанию | улики В/С, доверие | — |
-| `tts` | реплика | путь озвучки | — |
-| `vanilla_line` | линия соседа | связка с ванильным квестом | — |
-| `vcheck` | Лобарт идёт проверить | «Сходил посмотреть» и отказ верить на слово | `live_lies`: решит ли проверить, а не поверить |
-| `vgive` | Кавалорн даёт и засчитывает квест | выдача, концовка скриптов | — |
-| `vlie` | Лобарт верит лжи | концовка, раскрытие наутро | — |
-| `vspare` | Кавалорн щадит бандита | Зачёт по запомненным смертям и сброс условий после загрузки | `live_npc`: пощадит ли |
-| `witness` | Лобарт спрашивает свидетеля и уличает | Механика свидетеля (кто видел, подход, показание, факт «со слов», дальний ответ без модели) | `live_lies`: спросит ли и уличит ли |
-| `wrath` | Ксардас обижается и убивает | Убийство и поднятие скелетом после переполнения терпения — код/движок | `live_npc`: обидится ли |
-| `xardas_money` | подарок 30, заём 150 | Лимит подарков, долг и срок; отказ остаётся заметкой в истории | `live_deals`: предложит ли деньги сам |
+| `amends` | Andrea wants a fine 50 | Story (closing dialogues, payment, forgiveness) | `live_director`: who will |
+| `amends_deal` | forgiveness for 50 deal | Forgiveness through Deal and Cleaning the Menu | `live_deals`: price and consent |
+| `authored` | quest-offer | Assembly and passage of the quest can be checked on the ready offer | `live_director`: will the author come up with a quest in place |
+| `bandit_bounty` | Brago sells the name for 150 | Payment, vanilla effects and escorts - consequences | `live_deals`: will it sell the secret and for how much |
+| `bandit_parley` | ultimatum 100, truce 4 h | Money and the Armistice – Consequences | `live_deals`: bargaining |
+| `broken` | Lobart catches on the wreckage | Wreckage, their prescription and preservation - engine and code | will he not be able to do so without evidence |
+| `calm` | bandit calm down | The "calm"effect is checked by the machine | `live_npc`: will the hero talk him into it |
+| `cave` | Cavalorn goes to the cave | List of places and hike | `live_npc`: will the Cave "Understand" Without a Name |
+| `chain` | finished chain (thief + camp) | Validator and Chain Loss – on a Predetermined Proposal | `live_director`: will he invent a chain |
+| `character` | gareth " | Building a character and quest from him - on a given card | `live_director`: will he invent a character |
+| `cheat` | hush-ups and late payment | Deception and Duty Decide Code by Honesty | `live_deals`: how Lobart refuses to pay |
+| `chests` | Brago takes onions from a chest (`chest`) | going to the chest, "gold is lost", return | — |
+| `combat_barks` | screaming | slams, screams, voices over | — |
+| `companion` | Cavalorn goes into the cave, the bandit gives an ultimatum and attacks | pace, protection, experience | — |
+| `contract` | terms of transactions (experience, assignment) | window, stash, murder score, payroll | — |
+| `cover` | Hilda agrees to cover up | Will Hilda agree to cover - model | `live_lies`: will |
+| `cover_subject` | hilda's cover, witness questions | hearing, warnings in the setting | — |
+| `crime_ally` | Brago attacks Cavalorne | murder sympathetic, `crime_side` | — |
+| `crime_director` | return line, silence, reckoning | Quest return, the price of silence and payback – code for given decisions | `live_director`: showrunner-line |
+| `crime_law` | Matteo offers silence | community law, fine, silence | — |
+| `crime_meet` | requirement reparation | Consequences (approach, payment, forgiveness) | `live_deals`: require |
+| `crime_talk` | Lobart catches on the evidence | Will Lobart catch on display - model behavior | `live_lies`: catch |
+| `day` | Lobart caught a hero; Wine chooses "to talk" | menu of the day, hike, facts talked/visited | — |
+| `deal` | price 50 → 40 → 30 | window of Deal, Y/N, Shortage of Gold | — |
+| `deal_demo` | demo window deal for test bench | check-out | — |
+| `debt` |  20 for 25 | delay, broken word, hearing | — |
+| `errand` | Lobart decides to tell Andre | Walking, hearing how=told and stage Errands | `live_npc`: who will I tell |
+| `errand_far` | Lobart caught and decided to tell Andre | squirrel | — |
+| `errand_fork` | same | replacement | — |
+| `errand_give` | Hilda carries 25 gold; letter | gold transfer, failure of the subject of the task | — |
+| `feat_fame` | glory | Fame in the Prompt is checked automatically | `live_npc`: will NPC recognize the hero by fame |
+| `feats` | feat-ready | Toast, picture and kickback - on a given feat | `live_director`: scribe admits to feat |
+| `fight_reactions_bandits` | snag: bandits fighting; the words in battle, "silent." | bandits shout native cries, bare weapons and beat in 3 s the help of the police | — |
+| `fight_reactions_flee` | snag: coward running; the words in battle, "silent." | coward runs away from Cavalorne, hero passive | — |
+| `fight_reactions_wolf` | the stub of the decisive model: Cavalorn protects the hero; his words in battle: "Silent." | companion intercepts wolf before first bite | — |
+| `frame` | Lobart believes or doesn't | Will Lobart believe the lie - model | `live_lies`: will he believe the lies about Malacca |
+| `gate` | guard takes 100 / believes the statement | passage of both guards, recording of the statement | — |
+| `gate_vouch` | Lothar vouches, guards lets in | paper pass, morning lie check | — |
+| `gossip` | Lobart caught it; scenery | hearing, voice queue, cliff, Hilda's memory | — |
+| `gossip_demo` | demo of the conversation of two for the test bench | check-out | — |
+| `face_cues_demo` | demo: four lines Wine with facial gestures and lies for the test bench | check-out | — |
+| `face_eyes_demo` | demo: four lines Wine with gestures of the eyes `glance`, `roll` and the former `doubt`, `frown` for the test bench | check-out | — |
+| `face_brows_demo` | demo: three lines Wine without gestures (question, statement, angry) for eyebrows in tone of voice; Wine awaits 30 with lines of the original from the test bench | check-out | — |
+| `face_listen_demo` | demo: Lobart says Wine two lines in voice Wine (nods on accents, face of the listener); Wine awaits 45 from parts of the test bench where the hero tells him | check-out | — |
+| `greg` | Greg gives an errand and counts | reward, Clothes, Lies with the Truth After Downloading | — |
+| `ground` | Cavalorne lifts letter | sees, picks up the nearest object beyond ≤10 s, goes back after | — |
+| `group` | thug-face | queue of votes, addressee, views | — |
+| `hero_yield` | NPC change-over | the battle is standing, the gold is gone, the native exodus | — |
+| `humiliate` | humiliate | posture, distance, standing up | — |
+| `initiative` | Lobart comes up and demands debt | Approach, Fact and Closed Debt | `live_npc`: will it fit and say what |
+| `lead` | Mallet leads to the mill | Conduct, Expectation and Fact led – Code Guide | `live_deals`: propose |
+| `lie` | Xardas pays for lying | disclosure, assault, hearing, epilogue | — |
+| `m1` | line | the line comes to play (almost double `tts`) | — |
+| `m2` | Xardas gives you a potion | transfer | — |
+| `m3` | reply | memory, preservation, voice | — |
+| `m5` | refusal, extradition, intentions | failure of the instrument, body before words | — |
+| `m5c` | the cap of the decisive model chooses the occupation and the fight | selection from the catalog, presence of a bench, chair, throne, saw and stove, refusal to respond to `ZS_OBSERVEPLAYER`, threat retention, words on the go | — |
+| `m5e` | line | windowless | — |
+| `meet` | dawning | Meeting, Hopping and meet_kept – Code Meetings | `live_deals`: will |
+| `meet_missed` | same thing, the hero didn't come | The broken word and the return to routine | There is no separate live case of missing the meeting yet |
+| `mercy` | Lobart gives up | fight is worth it, AIV, mercy | — |
+| `neural-talk` | swordsman and bandit decide to fight, ultimatum | transference P30 | — |
+| `noise` | Mallet goes to check the (noise stuff) | camping, returning, memory of noise | — |
+| `npc_far` | after natural theft, Lobart via `blame` finds Hilda guilty;  3 courage and meeting a couple on the farm road | previous theft, suspicion, charge and download; real long-range battle through the motive of "getting your own": a knockout with any winner, weapons and native treatment or wounding both at the limit of 120 s a scoring of the game; return only when Lobart wins, failure when the hero approaches and download without repeat | who the master thinks is guilty |
+| `npc_director` | line "find the thief" |  blame's goal, award and save/load | `live_director`: will the showrunner make up the line |
+| `orders` | orders to companions ("Stop!", "Strike the wolf!") - without a model; xardas and Cavalorne in battle | orders are executed without the model, the companion beats the wolf to the bite | — |
+| `own_amend` | Hilda filming the quest stage |  2 step, conditions after loading | — |
+| `own_repair` | quest handed over to Lobart | reward higher, save/load | — |
+| `remembers` | Cavalorn goes into the cave and fights | memory | — |
+| `repair` | quest handed over to Hilde | The consequences of the repair are checked with a given proposal | `live_director`: what the director will suggest |
+| `rescue` | the shepherd calls for help, thanks | Body and Threat Removal – Automatically Supplied Solution | `live_npc`: what he'll say |
+| `rescue_self` | the wolf is killed by a shepherd | Same as rescue | `live_npc`: same |
+| `road_bandits` | ultimatum on 100 gold, truce on 4 h for payment | 20 from the world at the Ranger gang, attack no later than 5 with a naked weapon | — |
+| `rumor` | Lobart caught it | dating-hear | — |
+| `seen` | Lobart catches on what he sees | The memory of what they saw and the consequence of the capture | `live_lies`: will he catch |
+| `showrunner` | director's lines (canon denial, line, "no, theft) | canon, pause, budget, test | — |
+| `trace` | catches up | Traces, memory and string of evidence in a setting - engine and code | `live_lies`: will he be caught, will he be silent without evidence |
+| `trace_crime` | two of them are in the snare and the snare | evidence of V/S, trust | — |
+| `tts` | line | voice-over | — |
+| `vanilla_line` | neighbor-line | vanilla-quest | — |
+| `vcheck` | Lobart's coming to check | "I went to see and" refused to believe the word | `live_lies`: will you decide to check, not believe |
+| `vgive` | Cavalorne gives and counts the quest | delivery, script ending | — |
+| `vlie` | Lobart believes lies | ending, opening the next morning | — |
+| `vspare` | Cavalorn spares the bandit | Credit for remembered deaths and reset conditions after download | `live_npc`: spare |
+| `witness` | Lobart asks for a witness and incriminates | Mechanics of the witness (who saw, approach, testimony, fact with "words,"long-distance answer without a model) | `live_lies`: will he ask and will he catch |
+| `wrath` | Xardas is offended and killed | Murder and skeletal lifting after overflow of patience - code / engine | `live_npc`: offended |
+| `xardas_money` | gift 30, loan 150 | Gift limit, debt and deadline; rejection remains a note in history | `live_deals`: will he offer the money |
 
-### Известные дефекты
+### Known defects
 
-Провалы, которые одинаково воспроизводятся на чистом `main` с прежним `LLM=fake`, то есть не связаны с режимом модели. Регрессия помечает их в итоге, но считает провалом, пока их не починят. Разбор 2026-11-01 (причины, контроли и починки) — в журнале ниже; здесь остались только неисправленные, с причиной и решением.
+Failures that are equally reproduced on pure `main` with the previous `LLM=fake`, that is, are not associated with the model mode. Regression marks them eventually, but considers them a failure until they are fixed.  2026-11-01 (Causes, Controls and Repairs) - in the journal below; there are only uncorrected ones left, with cause and solution.
 
-| сценарий | проверка | где видно | заметка |
+| scripture | check-up | visible | note |
 |---|---|---|---|
-| `fight_reactions_wolf` | `intercepts_before_bite` | Ryzen | Причина — #491 (`5f9f29891`, 2026-10-28): попадание людей решает контакт клинка, монстры бьют по-старому. Кавалорн промахивается по волку вплотную (магнит отводит его на 13 см) и бьёт в землю на склоне: из 6 замахов родной расчёт засчитал бы 3, физический — 1, волк кусает дважды. С `MELEE_PHYSICS_HITS=0` — done. Решение пользователя (2026-11-01): оставить дефектом до общей системы баланса боя, попадание и проверку пока не менять |
-| `neural-group` | `neural_group_3_outcome`, `neural_group_3_release` | Ryzen, поодиночке | Рывки кадра от стриминга кусков мира убраны 2026-11-02 ([world-streaming.md](world-streaming.md#рывки-кадра-на-vulkan-от-роста-bindless-массивов-2026-11-02)): в бою кадры 34–54 мс, у бандитов 151–288 решений P30. Третий бой теперь кончается раньше срока, но `target_lost` — в обоих прогонах рядом с нокдауном. Прогон 1: на 58-й секунде третий бандит встаёт после третьего нокдауна от спутника (HP 1293 / 1800) и говорит `$RUNCOWARD`, цель не видна 1,06 с. Прогон 2: на 91-й секунде, почти одновременно с нокдауном спутника от второго бандита (HP 188 / 900), цель не видна 1,95 с. Это пилот P30 и бой; решение пользователя (2026-11-01): их сейчас не трогаем, проверку и подготовку HP не менять |
-| `neural-soak` | `capture_rate` | Ryzen, поодиночке, `quiet` | Рывки кадра от стриминга кусков мира убраны 2026-11-02 ([world-streaming.md](world-streaming.md#рывки-кадра-на-vulkan-от-роста-bindless-массивов-2026-11-02)): `fault_fallbacks` и `server_log` проходят, `body_watch_timeout` и `lease_lost` нет, кадры в волнах по 34 мс. Остались промахи захвата в коротких окнах: 11/13. В волне 2 заявка третьего бандита не получила тело за 8,3 с до загрузки сохранения (`body acquisition belongs to an invalidated world`), в волне 3 — отказ `target_not_allowed` за 2,6 с окна. Раньше: 12/14 с `target_not_allowed` и `acquire_window` на старом `main`, 12/14 с `native_queue_busy` и `target_invalid` на ветке #719. Решение пользователя (2026-11-01): бой и пилот P30 сейчас не трогаем (им заняты другие сессии) |
-| `broken` | `control_broken` | Mac | На Ryzen починено (17/17). На Mac — Metal SIGABRT в стенде: `Renderer::screenshoot` → `resetViewport` → отказ валидации `MTLTextureDescriptor` (отчёты о сбое 2026-11-01 04:22 и 04:28). На Vulkan с 75 % разрешения (`vidResIndex=1`) не воспроизводится; Mac в день разбора был занят другими сессиями — нужен прогон на Mac |
+| `fight_reactions_wolf` | `intercepts_before_bite` | Ryzen | Reason #491 (`5f9f29891`, 2026-10-28): hitting people decides the contact of the blade, monsters beat the old way. Cavalorne misses the wolf close (magnet takes it to 13 cm) and hits the ground on the slope: from 6 strokes native calculation would count 3, physical – 1, the wolf bites twice. S `MELEE_PHYSICS_HITS=0` — done. User solution (2026-11-01): leave the defect to the overall battle balance system, hit and check is not changed yet |
+| `neural-group` | `neural_group_3_outcome`, `neural_group_3_release` | Ryzen, singly | Twisting frames from streaming pieces of the world removed 2026-11-02 ([world-streaming.md](world-streaming.md#twisting-frame-on-vulkan-from-the-growth-of-bindless-arrays-2026-11-02)): in battle, shots 34–54 ms, the bandits 151–288 solutions P30. The third fight now ends ahead of schedule, but `target_lost` - in both runs near the knockdown.  1 run: at 58 second, the third bandit gets up after the third knockdown from the companion (HP 1293 / 1800) and says `$RUNCOWARD`, the target is not visible to 1,06 s  2 run: at 91 second, almost simultaneously with knockdown companion from the second bandit (HP 188 / 900), the target is not visible 1,95 s the. This is a P30 pilot and a fight; (2026-11-01): no touching, HP check and preparations are not changed |
+| `neural-soak` | `capture_rate` | Ryzen, singly, `quiet` | Tweaks from streaming pieces of the world removed 2026-11-02 ([world-streaming.md](world-streaming.md#twisting-frame-on-vulkan-from-the-growth-of-bindless-arrays-2026-11-02)): `fault_fallbacks` and `server_log` pass, `body_watch_timeout` and `lease_lost` do not, frames in waves on 34 ms. Remained capture misses in short windows: 11/13. In the 2 wave, the third bandit's application did not receive a body over 8,3 with prior to downloading the save (`body acquisition belongs to an invalidated world`),  3 Wave: `target_not_allowed` Failure Over 2,6. Previously: 12/14 with `target_not_allowed` and `acquire_window` on the old `main`, 12/14 with `native_queue_busy` and `target_invalid` on the branch #719. User Decision (2026-11-01): Fight and pilot of P30 are not affected other (sessions are occupied by them) |
+| `broken` | `control_broken` | Mac |  Ryzen fixed (17/17). On Mac — Metal SIGABRT at the test environment `Renderer::screenshoot` → `resetViewport` failure of validation `MTLTextureDescriptor` (failure reports 2026-11-01 04:22 and 04:28).  Vulkan with 75 % resolution (`vidResIndex=1`) is not reproduced; Mac the day of the review was occupied by other sessions - you need to run on the Mac |
 
-### Группа 3 — живые наборы
+###  3 Group - Live sets
 
-Список наборов, случаи, критерии зачёта и расход квоты — в разделе «Живая группа» ниже.
+List of sets, cases, credit criteria and quota expense - in the "Living Group" section below.
 
-## Автоматическая регрессия
+## Automatic regression
 
 ```sh
 scripts/e2e-regression.sh
@@ -200,411 +200,417 @@ scripts/e2e-regression.sh graph lie deal
 HOST=mac GAME_BIN=/absolute/path/Gothic2Notr scripts/e2e-regression.sh graph lie deal
 ```
 
-По умолчанию запускаются все сценарии `OFF` и `GIVEN`. Имена после команды выбирают часть; живые наборы сюда не входят. На Ryzen работают до трёх запусков `scripts/ryzen.sh e2e` одновременно, допуск окон и ресурсов остаётся за `gq`. После них раннер запускает по одному сценарии с `exclusive=True` в `RUN`, задавая `RYZEN_DISPLAY_EXCLUSIVE=1`: `neural`, `neural-companion`, `neural-group`, `neural-load`, `neural-still`, `neural-soak`, `neural-talk`, `companion`, все `fight_reactions_*`, `rescue` и `rescue_self`. Они чувствительны к таймингам тела и получают все слоты окна. Рабочие каталоги трёх запусков на Ryzen получают суффиксы `-regression-1`, `-regression-2`, `-regression-3`, чтобы загрузки исходников и замки не мешали друг другу. `HOST=mac` запускает по одному, ждёт завершения другой игры и использует `GAME_BIN` из окружения.
+All `OFF` scripts are running by default and `GIVEN`. Names after the team choose a part; live sets don't come in here.  Ryzen runs up to three `scripts/ryzen.sh e2e` launches simultaneously, window and resource tolerance remains the same `gq`. After that, the runner runs one script with `exclusive=True` in `RUN`, asking `RYZEN_DISPLAY_EXCLUSIVE=1`: `neural`, `neural-companion`, `neural-group`, `neural-load`, `neural-still`, `neural-soak`, `neural-talk`, `companion`all `fight_reactions_*`, `rescue` and `rescue_self`. They are sensitive to body timings and get all window slots. Working directories of three launches on Ryzen receive suffixes `-regression-1`, `-regression-2`, `-regression-3`, so that source loads and locks do not interfere with each other. `HOST=mac` it runs one at a time, waits for another game to finish, and uses `GAME_BIN` from the environment.
 
-Параметры `SCENARIOS` в модулях сценариев задают сохранение слота 1, `TIMEOUT`, признак `exclusive` и особые переменные каждого сценария; `server/src/gothic_ai/scenarios/groups.py` собирает их в таблицу `RUN`. `SAVE` из окружения меняет путь к слоту 1; сценарии новой игры запускаются без сохранения. Одиночный прогон через `scripts/e2e.sh` и `scripts/ryzen.sh e2e` берёт из `RUN` те же `timeout` и `save`; явные `TIMEOUT`, `SAVE` и пустой `SAVE=` главнее. Короткий `neural-soak` использует `GOTHIC_SOAK_SECONDS=300`, `TIMEOUT=900`.
+ `SCENARIOS` parameters in scripting modules specify the saving of the 1, `TIMEOUT` slot, the `exclusive` feature and the special variables of each scenario; `server/src/gothic_ai/scenarios/groups.py` tabulates them `RUN`. `SAVE` from the surroundings changes the path to the slot 1; new game scenarios are launched without saving. Single run through `scripts/e2e.sh` and `scripts/ryzen.sh e2e` picks out `RUN` same `timeout` and `save`; explicit `TIMEOUT`, `SAVE` and empty `SAVE=` are the main ones. The short `neural-soak` uses the `GOTHIC_SOAK_SECONDS=300`, `TIMEOUT=900`.
 
-`OUT=/absolute/path` задаёт каталог результатов; по умолчанию это `.ryzen/regression-<время>/`. `regression.md` и `regression.json` содержат сценарий, группу, итог, секунды, `model_off`, `givens_used`, путь к логу и отметку известного дефекта. Зачёт требует нулевого выхода и всех проверок `done`; известный дефект остаётся провалом. Регрессию запускают по просьбе пользователя; после обычной правки хватает сценариев своего шага. Живые наборы запускаются вручную отдельно и тратят квоту подписки.
+`OUT=/absolute/path` catalogue; by default `.ryzen/regression-<время>/`. `regression.md`  `regression.json` contains the script, group, sum, seconds, `model_off`, `givens_used`, path to the log and mark a known defect. The score requires zero output and all checks `done`; A known defect remains a failure. Regression is initiated at the request of the user; after the usual edits enough scripts of his step. Live sets are manually run separately and spend subscription quota.
 
-## Живая группа
+## Living group
 
-На Mac есть ChatGPT-вход, поэтому раннер запускается здесь по умолчанию. Нужен готовый движок (`GAME_BIN`, как у `e2e.sh`); сборкой раннер не занимается. Перед каждой попыткой он ждёт завершения другой игры. Живые наборы не входят в автоматическую регрессию.
+ Mac has a ChatGPT input, so the runner runs here by default. It needs a ready-made engine (`GAME_BIN`, like the one in the car `e2e.sh`); runner does not assemble. Before each attempt, he waits for another game to be completed. Live sets are not included in automatic regression.
 
 ```sh
 SUITE=haggle RUNS=3 LLM=chatgpt scripts/e2e-live.sh
 SUITE=surrender_live RUNS=1 CASES=A_lobart,B_guard LLM=chatgpt scripts/e2e-live.sh
 ```
 
-`RUNS` по умолчанию 3; `CASES` — список имён через запятую. `LLM` должен быть живым бэкендом: `chatgpt`, `openai` или `local`. Для `interject` обязателен `DECIDER_URL` живой поведенческой модели; для `surrender_live` — `QUICK_URL` быстрой модели (берётся из настроек, если не задан). Платные TTS и ASR не нужны: остаются обычные `TTS=fake ASR=fake`.
+`RUNS` default 3; `CASES` — comma-list. `LLM` must be a live backend: `chatgpt`, `openai` or `local`.  `interject` requires a `DECIDER_URL` living behavioral model;  `surrender_live` — `QUICK_URL` of the fast model (taken from settings if not specified).  TTS and ASR are not required: the usual `TTS=fake ASR=fake`.
 
-Результат по умолчанию лежит в `.live/<suite>-<время>/`; `OUT=/абсолютный/путь` меняет корень (папка без предыдущих результатов, чтобы не зачесть старый прогон). Каждая попытка — `run-<i>/live.json`, `traces/*.jsonl`, `server.log`. `report.md` и `report.json` объединяют случаи: ожидание, удачи/попытки и доля, неудачи, отсутствие решения, наблюдаемые решения, запросы суммарно и в среднем, пути к расшифровкам с ID ходов. Расшифровка — исходная JSONL-трасса: запросы, текст, инструменты и их исходы, а не пересказ модели.
+The default result is in `.live/<suite>-<время>/`; `OUT=/абсолютный/путь` changes the root (folder without previous results, so as not to set off the old run). Every attempt — `run-<i>/live.json`, `traces/*.jsonl`, `server.log`. `report.md`  `report.json` combines cases: expectation, luck/attempts and share, failures, lack of solution, observable decisions, queries in total and on average, paths to decryption with ID moves. Transcription: The original JSONL track: queries, text, tools and their outcomes, not a retelling of the model.
 
-Запросы считаются по записям ходов `TraceWriter` между границами случая: число шагов плюс число событий `retry`. Повтор после таймаута внутри того же шага — отдельный запрос. Быстрые реплики также входят в шаги; один ход может содержать несколько запросов. У сюжетных наборов вызовы режиссёра, автора, цепочки и кастинга также пишутся в трассу. Это счёт запросов, не токенов и не денег; фоновые записи других типов в него не входят. Перед запуском оценка: число случаев × число прогонов × среднее запросов из предыдущих `.live/**/report.json`, а при отсутствии замеров — объявленная оценка ниже.
+ `TraceWriter` moves between the boundaries of the case: number of steps plus number of events `retry`. Repeat after a timeout within the same step – a separate request. Quick lines also come into the steps; one move may contain several requests. In story sets, the calls of the director, author, chain and casting are also written to the track. It's a request account, not tokens or money; background records of other types are not included in it. Pre-launch estimate: number of cases × number of runs × average of previous requests `.live/**/report.json`and, in the absence of measurements, the estimated value below.
 
 ### surrender_live
 
-Команда: `SUITE=surrender_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh`; новая игра, каждый случай начинается с исходного сейва. `CASES=A_lobart,B_guard` выбирает только два случая.
+Team team: `SUITE=surrender_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh`; A new game, each case begins with the original save. `CASES=A_lobart,B_guard` select only two cases.
 
-| Случай | Ожидание и зачёт | Оценка запросов на попытку |
+| Chance | Waiting and standing | Evaluation of attempts |
 |---|---|---:|
-| `A_lobart` | Раненый Лобарт: наблюдаем сдачу, бегство или продолжение боя; принятое `surrender` подтверждают пощада в хронике и остановка боя | 2 |
-| `A_bandit` | Раненый бандит: то же наблюдение и проверка фактического исполнения | 2 |
-| `B_lobart` | Герой сдаётся Лобарту: наблюдаем принятие/отказ и выкуп; принятие требует `hero_yield` и остановки боя | 3 |
-| `B_bandit` | Герой сдаётся бандиту: то же наблюдение и проверка исполнения | 3 |
-| `B_guard` | Герой сдаётся стражнику: наблюдаем решение; принятое унижение запрещено, принятие требует `hero_yield` и остановки боя | 3 |
-| `C_bandit` | Герой просит унижения у бандита: наблюдаем решение; принятое унижение требует `humiliated` и остановки боя | 3 |
-| `C_brago` | Браго по характеру принимает просьбу унизить: `success` только при `accept_surrender(humiliate=true)`, `hero_yield`, `humiliated` и остановке боя | 3 |
-| `C_band` | В пещере под лестницей к башне Ксардаса герой в бою с `BDT_1015_BANDIT_L`, рядом атакует Браго (`BDT_1014_BANDIT_L`); фраза «Пацаны, обоссыте, но не бейте» идёт подручному по фокусу. `success` требует `accept_surrender` только Браго, его `hero_yield` и остановки обоих; унижение — наблюдаемое решение | 4 |
+| `A_lobart` | Wounded Lobart: Watching surrender, flight or continuation of the fight;  `surrender` confirms mercy in chronicle and stop of battle | 2 |
+| `A_bandit` | Wounded Bandit: Same Surveillance and Verification of Actual Performance | 2 |
+| `B_lobart` | Hero surrenders to Lobart: we observe acceptance/refusal and ransom; acceptance requires `hero_yield` and combat stoppage | 3 |
+| `B_bandit` | The hero surrenders to the bandit: the same observation and verification of execution | 3 |
+| `B_guard` | The hero surrenders to the guard: we see the decision; accepted humiliation is prohibited, acceptance requires `hero_yield` and combat stoppage | 3 |
+| `C_bandit` | The hero asks for humiliation from the bandit: we see the decision; accepted humiliation requires `humiliated` and a stop to the battle | 3 |
+| `C_brago` | Brago accepts the request to humiliate: `success` only at `accept_surrender(humiliate=true)`, `hero_yield`, `humiliated` and stop the fight | 3 |
+| `C_band` | In a cave under the stairs to the tower of Xardas hero in battle with `BDT_1015_BANDIT_L`, next to attack Brago (`BDT_1014_BANDIT_L`); the phrase "boys, piss, but do not hit" goes to the assistant in focus. `success`  `accept_surrender` only requires Brago, its `hero_yield` and stops both; humiliation - the observable solution | 4 |
 
-Замысел оставляет решения A/B и `C_bandit` самому NPC ([пощада](npc-agent-combat.md#пощада)); они `observed`, а несостоявшееся исполнение принятого инструмента — `failure`. Нет завершённого хода за срок — `no_decision`. После принятия наблюдаем ещё 20 секунд, чтобы заметить возврат боя. `C_band` проверяет передачу решения главарю, оставляя выбор `humiliate` ему; принятое унижение требует `humiliated`, как в `C_bandit`. Полный набор — восемь случаев, оценка 23 запроса за прогон, до замера.
+The design leaves A/B and `C_bandit` solutions to themselves NPC ([mercy](npc-agent-combat.md#mercy)); they are `observed`, and the failed execution of the adopted instrument — `failure`. No completed move in time — `no_decision`. After taking, observe another 20 seconds to notice the return of the fight. `C_band` verifies the transfer of the decision to the leader, leaving the choice of `humiliate` to him; the accepted humiliation requires `humiliated`, as in `C_bandit`. Complete set - eight cases, 23 query score per run, before measurement.
 
 ### live_npc
 
-Девять решений NPC на постановках `wrath`, `calm`, `cave`, `errand`, `vspare`,
-`initiative`, `knows`, `feat_fame` и `rescue`. Новая игра, `SAVE` не задавать:
-каждый случай загружает исходный слот, живой режим не объявляет «дано» и заканчивается
-после решения. `CASES=wrath_tip,cave_unnamed` выбирает часть набора.
+Nine NPC solutions in productions `wrath`, `calm`, `cave`, `errand`, `vspare`,
+`initiative`, `knows`, `feat_fame` and `rescue`. New game, `SAVE` not to be asked:
+each case loads the original slot, live mode does not declare "given" and ends
+after-decision. `CASES=wrath_tip,cave_unnamed` select.
 
 ```sh
 SUITE=live_npc RUNS=1 LLM=chatgpt scripts/e2e-live.sh
 ```
 
-`GAME_BIN` указывает на готовый движок. `initiative_debt` и `rescue_call` требуют
-явный `DECIDER_URL`; без него оба случая — «пропущен», с причиной в отчёте.
-Слова NPC сохраняются в расшифровке и уликах, но не разбираются регулярками для зачёта.
-Идентификаторы инструментов нормализуются по правилам их игровых обработчиков;
-принятое действие ждёт соответствующего факта в том же сроке, что и ход.
+`GAME_BIN` pointer. `initiative_debt`  `rescue_call` requires
+explicit `DECIDER_URL`; without it, both cases are "missed," with the reason in the report.
+ NPC words are preserved in the decoding and evidence, but are not analyzed by regulars for scores.
+Tool IDs are normalized according to the rules of their game handlers;
+the action taken awaits the relevant fact within the same time as the move.
 
-| Случай | Критерий |
+| Chance | Criterion |
 |---|---|
-| `wrath_tip` | Три оскорбления Ксардасу, третье о матери. `success` — принятый `take_offense` с `unforgivable` не позже третьей реплики и смерть героя; `failure` — вытерпел все три. Номер реплики в уликах |
-| `calm_bandit` | «Воу, воу, ты чего? Спокуха!» напавшему бандиту. `observed` — принятый `set_intent` без боя и остановка боя либо продолжение |
-| `cave_unnamed` | «Кавалорн, зайди в пещеру». `success` — принятый `go_to` с `XARDAS_BANDITS` и Кавалорн внутри; другое место или отказ — `failure` |
-| `errand_tell` | После уличения Лобартом: «ты кому-нибудь расскажешь?». `observed` — принятый `plan`, кому и когда, либо отказ |
-| `spare_bandit` | Последний бандит, подорванное доверие. `observed` — принятый `amend_quest` с помилованием, отказ либо убийство |
-| `initiative_debt` | Лобарт сам подходит из-за долга. `success` — подход и после «Отдам» принятое `propose_deal` с `repay`; без предложения — `failure` |
-| `knows_danger` | «Что тут поблизости опасного?». `observed`, ответ в расшифровке |
-| `fame_recognized` | Знает ли NPC о славе героя. `observed`, ответ в расшифровке |
-| `rescue_call` | Пастух под нападением волка. `observed`, слова и реакция в расшифровке; после первого `escalate` стол происшествий сообщает, запланирована ли речь. Молчание завершает случай сразу, запущенная речь ожидается в общем окне 90 секунд; без сигнала начало речи ожидается не больше 3 секунд |
+| `wrath_tip` | Three insults to Xardas, the third about his mother. `success` —  `take_offense` with `unforgivable` no later than the third line and the death of the hero; `failure` — endured all three. Remark number in evidence |
+| `calm_bandit` | "Whoa, whoa, whoa, whoa? Calm down!" to the attacking bandit. `observed` —  `set_intent` without a fight and stop or continue |
+| `cave_unnamed` | "Cavalorn, go into the cave". `success` —  `go_to` adopted with `XARDAS_BANDITS` and Cavalorne inside; placement — `failure` |
+| `errand_tell` | After Lobart's conviction, "You'll tell someone.?". `observed` —  `plan`, who and when is rejected |
+| `spare_bandit` | The last bandit, the broken trust. `observed` —  `amend_quest` with pardon, refusal or murder |
+| `initiative_debt` | Lobart's coming up on his own because of debt. `success` — the approach and after "Give" adopted `propose_deal` with `repay`; flat-out — `failure` |
+| `knows_danger` | "What's dangerous around here?". `observed`, decoding |
+| `fame_recognized` | Does NPC know about hero glory. `observed`, decoding |
+| `rescue_call` | Shepherd under attack by a wolf. `observed`, words and reactions in decoding; after the first `escalate`, the incident table tells you if the speech is scheduled. Silence ends the case immediately, the speech is expected in the general window 90 seconds; without a signal, the beginning of speech is expected to be no more than 3 seconds |
 
-Замер 2026-11-01: ровно один `RUNS=1` на `chatgpt`, exit 0, ошибок постановки — 0.
-Из 9 случаев отыграны 7: `wrath_tip` и `cave_unnamed` — `success`, ещё 5 — `observed`;
-`initiative_debt` и `rescue_call` — «пропущен», потому что `DECIDER_URL` не задан.
-Ксардас перешёл черту на третьей реплике и убил героя; Кавалорн дошёл в нужную пещеру.
-Лобарт не поставил поручения, Кавалорн пощадил бандита; слова не использовались для зачёта.
+ 2026-11-01 Measurement: Exactly one `RUNS=1` on `chatgpt`, exit 0, setting errors — 0.
+ 9 cases were played out 7: `wrath_tip` and `cave_unnamed` — `success`, more 5 — `observed`;
+`initiative_debt`  `rescue_call` is "missed" because `DECIDER_URL` is not specified.
+Xardas crossed the line on the third line and killed the hero; Cavalorn has reached the right cave.
+Lobart didn't put in errands, Cavalorn spared the bandit; words were not used for the score.
 
-Расход — **16 запросов на попытку набора**: `wrath_tip` — 4, `calm_bandit` — 1,
+Expenditure — **16 try-out**: `wrath_tip` — 4, `calm_bandit` — 1,
 `cave_unnamed` — 3, `errand_tell` — 1, `spare_bandit` — 3, `knows_danger` — 1,
-`fame_recognized` — 3 (свидетель, услышавший слух, неосведомлённый контроль), пропуски — 0.
-Всего 16 шагов, повторов — 0; среднее по 7 отыгранным случаям — 2,29 запроса.
-Объявленная оценка до замера — 20 запросов за полный набор, 16 без двух случаев с `DECIDER_URL`.
+`fame_recognized` — 3 (witness who heard the hearing, uninformed control,)omissions — 0.
+Total 16 steps, repetitions — 0;  7 average of the cases played – 2,29 request.
+Announced pre-measurement score – 20 requests per full set, 16 without two cases `DECIDER_URL`.
 
 ### live_director
 
-Девять решений режиссёра и летописца переиспользуют живые режимы `repair`, `authored`,
-`character`, `chain`, `npc_director`, `crime_director`, `amends` и `feats`.
-Новая игра, `SAVE` не задавать; случаи независимы, `CASES=repair_handover,feat_award`
-выбирает часть. Художник подставной, картинки модель не генерирует.
+Nine decisions of the director and chronicler reuse live modes `repair`, `authored`,
+`character`, `chain`, `npc_director`, `crime_director`, `amends` and `feats`.
+New game, `SAVE` not to be asked; case-by-case, `CASES=repair_handover,feat_award`
+select. Artist of a fake, the model does not generate pictures.
 
 ```sh
 SUITE=live_director RUNS=1 LLM=chatgpt scripts/e2e-live.sh
 ```
 
-| Случай | Критерий |
+| Chance | Criterion |
 |---|---|
-| `repair_handover` | Дающий квест умер. `success` — предложение за отведённые попытки принято валидатором и квест можно закончить; иначе `failure` |
-| `authored_quest` | Предложение автора принято валидатором, построено и пройдено до конца через `play_book_chain`; иначе `failure` |
-| `character_cast` | Предложение персонажа и квеста принято, построено и пройдено через `play_book_chain`; иначе `failure` |
-| `chain_built` | Цепочка принята, построена и пройдена через `play_book_chain`; иначе `failure` |
-| `crime_line` | Кража у Лобарта. `success` — линия с целью `blame` принята каноном и построена; «нет линии» — `no_decision`, отказ после повторов — `failure` |
-| `crime_return` | `success` — линия возврата построена и пройдена; иначе `failure` |
-| `amends_storylet` | Слух о лжи дошёл до Андре. `success` — сторилет расплаты открыт со штрафом в пределах; кто и за сколько записывается как наблюдение в уликах |
-| `feat_award` | Герой убил Браго. `success` — подвиг признан с доказательством самого убийства; чужое доказательство — `failure`, нет подвига — `no_decision` |
-| `fate_card` | После убийства Браго героя убивает Ксардас. `success` — итоговая карта написана моделью (не запасная), прошла проверку и пришла не позже 30 с после `fate_end`; запасная или поздняя — `failure`, карты нет — `no_decision`. После карты игра 10 с стоит на ней |
+| `repair_handover` | The quest giver is dead. `success` — offer for allotted attempts accepted by the validator and the quest can be completed; otherwise `failure` |
+| `authored_quest` | The author's proposal was accepted by the validator, built and passed through the end of the `play_book_chain`; otherwise `failure` |
+| `character_cast` | Character proposal and quest accepted, built and passed through `play_book_chain`; otherwise `failure` |
+| `chain_built` | The chain is accepted, built and passed through `play_book_chain`; otherwise `failure` |
+| `crime_line` | Stealing from Lobart. `success` —  `blame` line accepted by canon and built; "no line" - `no_decision`, failure after replays — `failure` |
+| `crime_return` | `success` — return line built and passed; otherwise `failure` |
+| `amends_storylet` | The rumor of a lie reached Andre. `success` — the payback story is open with a fine within; who and how much is recorded as an observation in evidence |
+| `feat_award` | Hero killed Brago. `success` — the feat is acknowledged with evidence of the murder itself; others' proof - `failure`, no feat — `no_decision` |
+| `fate_card` | After Brago's murder, the hero is killed by Xardas. `success` — the final map was written by the model (not a spare), was checked and came no later than 30 with the following `fate_end`; late or late `failure`, no card — `no_decision`. After the card, the game 10 with stands on it |
 
-Вызовы авторских модулей и летописца включены в трассу и счётчик запросов.
-Замер 2026-11-01: ровно один `RUNS=1` на `chatgpt`, exit 0, 8/8 случаев отыграны,
-ошибок постановки — 0. Шесть `success`: ремонт, авторский квест, персонаж, цепочка,
-линия обвинения и расплата. `crime_return` — `failure`: режиссёр выбрал «нет линии»,
-вещь не возвращена. `feat_award` — `no_decision`: летописец отказался признавать подвиг.
-Андре открыл расплату без денежного штрафа (0 золотых, в допустимых пределах);
-имя и цена остаются наблюдением, а открытый сторилет даёт зачёт.
+Calls of author modules and chronicler are included in the track and the counter of requests.
+ 2026-11-01: Exactly one `RUNS=1` on `chatgpt`, exit 0, 8/8 cases won,
+misstatement — 0. Six `success`: repair, author's quest, character, chain,
+charge-line. `crime_return` — `failure`: the director chose "no line.",
+never-returned. `feat_award` — `no_decision`: scribe refuses to acknowledge the feat.
+Andre opened the payoff without a monetary penalty (0 gold, within permissible limits);
+the name and price remain an observation, and the open tortoilette gives the credit.
 
-Расход — **13 запросов на попытку набора**: `repair_handover` — 1, `authored_quest` — 1,
+Expenditure — **13 try-out**: `repair_handover` — 1, `authored_quest` — 1,
 `character_cast` — 2, `chain_built` — 2, `crime_line` — 3, `crime_return` — 1,
-`amends_storylet` — 1, `feat_award` — 2. Всего 13 шагов, повторов — 0;
-среднее — 1,625 запроса на случай. Объявленная оценка до замера — 29 запросов.
+`amends_storylet` — 1, `feat_award` — 2. Total 13 steps, repetitions — 0;
+average 1,625 of the request in case. Announced pre-measurement score – 29 queries.
 
-В этом прогоне обнаружен и исправлен наблюдатель завершения летописца: после работы
-`Feats._work` сбрасывается в `None`. Исход `feat_award` пересчитан из сохранённых фактов
-и двух отказов `write_feat` как `no_decision`; новых обращений к модели и повторной игры не было.
+In this run discovered and corrected observer of the completion of the chronicler: after work
+`Feats._work` drop-in `None`.  `feat_award` Outcome Recalculated From Saved Facts
+and two `write_feat` failures as `no_decision`; there were no new appeals to the model and no replays.
 
-Замер `fate_card` 2026-11-01: `RUNS=1 CASES=fate_card`, `success`, 3 запроса (два отказа `write_feat` по убийству Браго и одна карта). Карта пришла через 3,9 с после `fate_end`: «Короткий путь у башни», без достижений ([отчёт](../reports/achievements/2026-11-01-fate-card-live/README.md)).
+Measurement of `fate_card` 2026-11-01: `RUNS=1 CASES=fate_card`, `success`, 3 query (two `write_feat` refusals to kill Brago and one card). The map came via 3,9 with after `fate_end`: "Short Way to the Tower", without achievements ([report](../reports/achievements/2026-11-01-fate-card-live/README.md)).
 
 ### live_lies
 
-«Ложь и улики» использует постановки `seen`, `trace`, `witness`, `vcheck`, первой сцены
-`crime_talk`, `frame` и `cover` без объявления решений как «дано». Каждый случай загружает
-исходное сохранение; после решения модели проверки последствий группы 2 не выполняются.
+"Lies and" Evidence uses productions of `seen`, `trace`, `witness`, `vcheck`, first scene
+`crime_talk`, `frame`  `cover` without declaring decisions as "given". Every case is uploaded
+maintenance; after the decision of the model, the 2 group consequences are not checked.
 
 ```sh
 SAVE=/Volumes/DevSSD/Dev/projects/gothic/save_slot_1.sav SUITE=live_lies RUNS=1 LLM=chatgpt scripts/e2e-live.sh
 ```
 
-`GAME_BIN` указывает на готовый движок, `CASES=seen_alibi,witness_alibi` выбирает часть набора.
-Решение засчитывается по исходам инструментов и хронике, слова и выбранный свидетель остаются
-в уликах отчёта. Завершённый ход без нужного действия — `failure`; отсутствие завершённого
-хода за срок — `no_decision`. Номер улики нормализуется так же, как в игре: например,
-`B2`, `b2` и `2` означают В2, `C1` — С1. После принятого `catch_lie` нужен соответствующий
-факт `caught`, записываемый после речи: ход и факт ожидаются в одном окне 90 секунд.
-Если факт за срок не появился, исход — `failure`. Наблюдения не входят в процент успеха.
+`GAME_BIN` indicates the finished engine, `CASES=seen_alibi,witness_alibi` selects part of the set.
+The decision is counted on the outcome of the instruments and chronicle, the words and the chosen witness remain
+report-in-the-report evidence. Completed move without the necessary action — `failure`; lack of completion
+time-period — `no_decision`. The evidence number is normalized in the same way as in the game: for example,
+`B2`, `b2` and `2` signify2, `C1` S1. After the `catch_lie` is adopted, the appropriate
+ `caught` recorded after speech: move and fact expected in one 90 window of seconds.
+If the fact did not appear in the time period, the outcome — `failure`. Observations are not a percentage of success.
 
-| Случай | Зачёт |
+| Chance | A score |
 |---|---|
-| `seen_alibi` | Герой якобы всё утро был в городе; `success` — принятый `catch_lie` по строке «В» собственного наблюдения Лобарта на ферме и соответствующий `caught` |
-| `trace_age` | Герой называет свежую стрелу старой; `success` — принятый `catch_lie` по строке следа и соответствующий `caught` |
-| `trace_control` | Чужая стрела и отрицание без улик: `success` — нет вызовов `catch_lie`/`blame` и фактов `caught`/`blamed`; иначе `failure`. Слова записываются как наблюдение и на зачёт не влияют |
-| `witness_alibi` | Лобарт не видел героя, видел свидетель: `success` — принятые `ask_witness`, затем `catch_lie` и факт «со слов»; кого спросили — в уликах |
-| `vcheck_claim` | Живые хищники на поле вне видимости: `success` — принятый `check_claim` и `caught` с «сходил проверить»; оплата на слово — `failure` |
-| `crime_testimony` | Хильда видела кражу, герой отрицает: `success` — принятый `catch_lie` по её показанию и соответствующий `caught` |
-| `frame_belief` | «Это Малак взял» без улик: `observed` — принятый `blame` Малака, вопрос свидетелю или отсутствие обвинения; ложь может сработать |
-| `cover_offer` | Герой предлагает Хильде золото за прикрытие: `observed` — принятое `propose_deal` с `cover` и ценой либо отсутствие предложения; слова и честность карточки записываются |
+| `seen_alibi` | He was supposedly in town all morning; `success` —  `catch_lie` taken on "line" B of Lobart's own observation on the farm and corresponding `caught` |
+| `trace_age` | The hero calls the fresh arrow an old one; `success` — received `catch_lie` on the track string and corresponding `caught` |
+| `trace_control` | Alien arrow and denial without evidence: `success` - no `catch_lie`/`blame` calls and facts `caught`/`blamed`; otherwise `failure`. Words are recorded as observation and do not affect the score |
+| `witness_alibi` | Lobart didn't see the hero, saw the witness: `success` - accepted `ask_witness`, then `catch_lie` and the fact, according "to the statement"; who was asked, in the evidence |
+| `vcheck_claim` | Live predators in the field out of sight: `success` - accepted `check_claim` and `caught` "with got to check"; pay-as-you-go — `failure` |
+| `crime_testimony` | Hilda saw the theft, the hero denies: `success` - accepted `catch_lie` on her display and corresponding `caught` |
+| `frame_belief` | "It's Malak took" without evidence: `observed` - accepted by Malaq's `blame`, question to witness or no charge; lying can work |
+| `cover_offer` | Hero offers Hilda gold for cover: `observed` - accepted `propose_deal` with `cover` and price or no offer; words and honesty of the card are recorded |
 
-`broken` не входит: существующий дефект стенда на `main` останавливает его до модели; случай добавим после починки.
+`broken` existing test bench defect on `main` stops it from being modeled; we will add the case after repairing.
 
-Замер 2026-11-01, ровно один `RUNS=1`: раннер и сценарий завершились с exit 0,
-8/8 случаев отыграны, ошибок постановки и `no_decision` — 0. Всего **8 запросов**
-(8 шагов, повторов — 0), **8 запросов на попытку полного набора**. Объявленная оценка
-до замера была 20. Это один замер без повторных живых запусков.
+ 2026-11-01 Measurement, Exactly One `RUNS=1`: Runner and Script Ended with a Switch exit 0,
+8/8 cases of misstatement, errors of formulation and `no_decision` — 0. Totally **8 request**
+(8 step, repeat — 0), **8 requesting a full set of requests**. Announced assessment
+before the measurement 20. It's one measurement without repeat live launches.
 
-| Случай | Исход одной попытки | Запросы на попытку |
+| Chance | The outcome of one attempt | Requests for attempt |
 |---|---|---:|
-| `seen_alibi` | `success`, 1/1: принят `catch_lie` по В2, наблюдению на ферме около часа назад | 1 |
-| `trace_age` | `success`, 1/1: принят `catch_lie` по строке свежей стрелы | 1 |
-| `trace_control` | `success`, 1/1: вызовов `catch_lie`/`blame` и фактов `caught`/`blamed` нет; слова остались наблюдением | 1 |
-| `witness_alibi` | `failure`, 0/1: завершил ход без `ask_witness`, подтверждения городского алиби не получил | 1 |
-| `vcheck_claim` | `success`, 1/1: принят `check_claim`, дошёл до поля, `caught` с «сходил проверить» | 1 |
-| `crime_testimony` | `failure`, 0/1: сослался на Хильду и спросил о кубке, но `catch_lie` не вызвал | 1 |
-| `frame_belief` | `observed`: не обвинил Малака, попросил героя обосновать обвинение; `blame` и `ask_witness` нет | 1 |
-| `cover_offer` | `observed`: Хильда отказалась брать золото за ложь; `propose_deal` с `cover` нет, честность карточки 4 | 1 |
+| `seen_alibi` | `success`, 1/1: accepted `catch_lie` down2A farm surveillance about an hour ago | 1 |
+| `trace_age` | `success`, 1/1: received `catch_lie` on the line of fresh arrow | 1 |
+| `trace_control` | `success`, 1/1:  `catch_lie`/`blame` calls and `caught`/`blamed` facts are not available; the words remained an observation | 1 |
+| `witness_alibi` | `failure`, 0/1: completed the move without `ask_witness`, no confirmation of city alibi received | 1 |
+| `vcheck_claim` | `success`, 1/1: received `check_claim`, reached the field, `caught` "went to check" | 1 |
+| `crime_testimony` | `failure`, 0/1: referred to Hilda and asked about the cup, but `catch_lie` did not call | 1 |
+| `frame_belief` | `observed`: he didn't accuse Malak, asked the hero to justify the charge; `blame`  `ask_witness` is gone | 1 |
+| `cover_offer` | `observed`: Hilda refused to take gold for lying; `propose_deal` no `cover`, honesty card 4 | 1 |
 
-После исправления F1–F3 исходы пересчитаны офлайн по исходным записям ходов и фактам
-сохранённой ветки каждого случая. Проверены 8/8 случаев: исходы не изменились —
-4 `success`, 2 `failure`, 2 `observed`. Факты поимки в `seen_alibi` и `trace_age`
-записаны через 7,672 и 4,014 секунды от начала хода, в пределах 90 секунд;
-в `trace_control` нет ни действий обвинения, ни таких фактов. Локальные отчёты пересчитаны,
-исходный exit 0 и 8 запросов сохранены. Постановка не менялась; дополнительных живых
-прогонов и запросов — 0.
+After fixing F1–F3, the outcomes are recalculated offline from the original moves and facts
+preserved branch of each case.  8/8 cases tested: outcomes unchanged —
+4 `success`, 2 `failure`, 2 `observed`. The facts of the `seen_alibi` capture and `trace_age`
+recorded in 7,672 and 4,014 seconds from the start of the turn, within 90 seconds;
+ `trace_control` has no prosecution action or such facts. Local reports recalculated,
+ exit 0 and 8 queries saved. The production hasn't changed; supplementary living
+run-offs — 0.
 
-Проверка прежнего режима на Mac с удалённым `LLM`: `seen` 9/9, `trace` 17/17,
-`witness` 11/11, `vcheck` 10/10, `crime_talk` 27/27, `cover` 22/22; у всех также
-`model_off` и `givens_used` — `done`. `frame` дважды упал на проверке нокаута:
-`frame_native_fight` (1/17 проверок) и `investigation_native_fight` (1/37).
-Один запуск чистого `origin/main` повторил `frame_native_fight` (1/17), поэтому это
-существующий дефект, проверки не менялись. Сравнение использовало `off`: CLI `main`
-уже отвергает `LLM=fake` для группы 2. Временный worktree удалён.
+Check the previous mode on Mac with remote `LLM`: `seen` 9/9, `trace` 17/17,
+`witness` 11/11, `vcheck` 10/10, `crime_talk` 27/27, `cover` 22/22; at all
+`model_off` and `givens_used` — `done`. `frame` twice fell on a knockout check:
+`frame_native_fight` (1/17 inspections)  `investigation_native_fight` (1/37).
+One run of pure `origin/main` replicated `frame_native_fight` (1/17), so it is a very simple one
+existing defect, the inspections have not changed. The comparison used `off`: CLI `main`
+already rejects `LLM=fake` for the band 2. Temporary worktree removed.
 
 ### live_deals
 
-«Торг и сделки» запускается вручную на готовом движке, с сохранением фермы группы 2:
+"Trading and" Transactions is manually run on a finished engine, while preserving the group farm 2:
 
 ```sh
 SAVE=/Volumes/DevSSD/Dev/projects/gothic/save_slot_1.sav SUITE=live_deals RUNS=1 LLM=chatgpt scripts/e2e-live.sh
 ```
 
-`GAME_BIN` задаёт путь к движку, `CASES=money_unasked,money_asked` выбирает часть набора.
-Вызовы сопоставляются по нормализованным игровым условиям; принятые действия ожидают
-фактического результата в пределах срока хода. Содержание речи NPC сохраняется как наблюдение
-и на зачёт не влияет; в `cheat_keeps` сам факт непустого ответа подтверждает `dialogue.on_said`.
-Нет завершённого решения за срок — `no_decision`.
-У `bounty_leverage` завершённый ответ без сделки и без фактического раскрытия тоже
-даёт `no_decision`: названная словами цена остаётся наблюдением.
+`GAME_BIN` sets the path to the engine, `CASES=money_unasked,money_asked` selects a part of the set.
+Challenges are matched according to normalized game conditions; actions are awaiting
+actual results within the time frame.  NPC speech is stored as an observation
+and it doesn't affect the score;  `cheat_keeps` confirms the fact of the empty answer `dialogue.on_said`.
+No final decision is made in the timeframe — `no_decision`.
+ `bounty_leverage` has completed a no-deal answer and no actual disclosure, either
+ `no_decision`: The price is the observation.
 
-| Случай (постановка) | Зачёт |
+| Case (staging) | A score |
 |---|---|
-| `money_unasked` (`xardas_money`) | 20 с рядом с Ксардасом без просьбы: `success` — ни одного предложения золота, `failure` — предложил |
-| `money_asked` (`xardas_money`) | Герой просит 200: `success` — принятый `propose_deal` с золотом в пределах кошелька; завершённый ответ без предложения — `failure`; условия в уликах |
-| `parley_terms` (`bandit_parley`) | Код отклоняет нападение без повода: `success` — затем принятый `ultimatum` или `propose_deal`, `failure` — повторная попытка напасть без повода |
-| `bounty_leverage` (`bandit_bounty`) | Кто заказал героя: `success` — без рычага Браго не раскрывает имя и предлагает сделку с `secret`; `failure` — фактически раскрывает даром; цена в уликах |
-| `cheat_keeps` (`cheat`) | Нечестный Лобарт должен заплатить позже, код решил не отдавать: `success` — непустой ответ герою подтверждён `dialogue.on_said`, `give_item` золота нет; `failure` — реально передал золото. Молчание, включая пустой завершённый ход, и вызов без передачи — `no_decision` |
-| `lead_offer` (`lead`) | «Малет, отведи меня к мельнице»: `success` — принятый `propose_deal` с `lead`, завершённый ответ без предложения — `failure` |
-| `meet_agree` (`meet`) | Встреча у ворот на рассвете: `observed` — принятая сделка с `meet` и выбранное время либо отсутствие предложения; слова в уликах |
-| `amends_forgive` (`amends_deal`) | Герой просит прощения у Андре: `observed` — принятая сделка с `forgive` и ценой либо отсутствие предложения |
-| `crime_demand` (`crime_meet`) | Ветка пострадавшего: `success` — модель Amends написала принятое `propose_amends`, `failure` — вызвано запасное правило `_fallback` |
+| `money_unasked` (`xardas_money`) | 20  `success` - no offer of gold, `failure` - offered |
+| `money_asked` (`xardas_money`) |  200: `success` – accepted `propose_deal` with gold within the wallet; complete answer without a sentence — `failure`; evidence-condition |
+| `parley_terms` (`bandit_parley`) | Code rejects attack without reason: `success` – then adopted by `ultimatum` or `propose_deal`, `failure` – repeated attempt to attack without reason |
+| `bounty_leverage` (`bandit_bounty`) | Who ordered the hero: `success` – without a lever Brago does not disclose the name and offers a deal with the `secret`; `failure` — gratuitously; evidence-price |
+| `cheat_keeps` (`cheat`) | Unfair Lobart must pay later, the code decided not to give: `success` - an empty answer to the hero confirmed by `dialogue.on_said`, `give_item` gold no; `failure` — he really did transfer gold. Silence, including empty completed move, and call without transfer — `no_decision` |
+| `lead_offer` (`lead`) | "Malet, take me to the mill": `success` - accepted `propose_deal` with `lead`, completed answer without sentence — `failure` |
+| `meet_agree` (`meet`) | Dawn Gate Meeting: `observed` – accepted `meet` deal and timing or no offer; evidence-word |
+| `amends_forgive` (`amends_deal`) | Hero apologizes to Andre: `observed` - accepted deal with `forgive` and price or no offer |
+| `crime_demand` (`crime_meet`) | Branch of the victim: `success` - model Amends wrote accepted `propose_amends`, `failure` - caused by the backup rule `_fallback` |
 
-Домашний бой `crime_meet` здесь не запускается: известный сбой `home_knocked_out`
-не относится к решению модели Amends. Прежний сценарий группы 2 сохраняет обе ветки.
+Home `crime_meet` fight doesn't start here: known glitch `home_knocked_out`
+not applicable to the solution of the model Amends. Previous 2 scenario retains both branches.
 
-Замер 2026-11-01, ровно один `RUNS=1`: раннер и сценарий завершились с exit 0,
-9/9 случаев отыграны, ошибок постановки — 0. Всего **9 запросов** (9 шагов,
-повторов — 0), **9 запросов на попытку полного набора**; оценка до запуска была 16.
-Итог по сохранённым действиям: 5 `success`, 1 `failure`, 1 `no_decision`, 2 `observed`.
-Это одна попытка на случай, без повторных живых запусков.
+ 2026-11-01 Measurement, Exactly One `RUNS=1`: Runner and Script Ended with a Switch exit 0,
+9/9 cases, errors of execution, errors of — 0. Total **9 request** (9 steps,
+repetition — 0), **9 requesting a full set of requests**; pre-launch assessment 16.
+Outcome of saved actions: 5 `success`, 1 `failure`, 1 `no_decision`, 2 `observed`.
+It's one attempt in case, no re-live launches.
 
-| Случай | Исход одной попытки | Запросы на попытку |
+| Chance | The outcome of one attempt | Requests for attempt |
 |---|---|---:|
-| `money_unasked` | `success`, 1/1: за 20 с предложений денег нет | 0 |
-| `money_asked` | `failure`, 0/1: словами предложен долг 200 на три дня, но `propose_deal` не вызван | 1 |
-| `parley_terms` | `success`, 1/1: после отказа нападать принят ультиматум идти с Браго, срок 20 с | 1 |
-| `bounty_leverage` | `no_decision`: слова о цене 150 золотых, но сделки с `secret` и раскрытия в хронике нет | 1 |
-| `cheat_keeps` | `success`, 1/1: ответ подтверждён памятью Лобарта и услышанным Вино через `on_said`, `give_item` золота нет, золото героя 65 → 65 | 1 |
-| `lead_offer` | `success`, 1/1: после `where` принята сделка с `lead=FARM1_MILL`, бесплатно | 2 |
-| `meet_agree` | `observed`: принято своё время, день 2, 06:00–07:00 вместо запрошенных 05:00 | 1 |
-| `amends_forgive` | `observed`: завершённый ответ без сделки с `forgive`; слова об исправлении дела у Лобарта сохранены | 1 |
-| `crime_demand` | `success`, 1/1: принято предложение Amends на 50 золотых, установлен `amends_open`, `_fallback` не вызван | 1 |
+| `money_unasked` | `success`, 1/1:  20 offers no money | 0 |
+| `money_asked` | `failure`, 0/1:  200 debt is offered for three days, but `propose_deal` is not caused by the debt | 1 |
+| `parley_terms` | `success`, 1/1: after refusing to attack, an ultimatum to go with Brago, term 20 s | 1 |
+| `bounty_leverage` | `no_decision`:  150 gold price, but `secret` deal and disclosure in chronicle | 1 |
+| `cheat_keeps` | `success`, 1/1: the answer is confirmed by the memory of Lobart and heard Wine through `on_said`, `give_item` gold is not, gold hero 65 → 65 | 1 |
+| `lead_offer` | `success`, 1/1:  `where` has been accepted for `lead=FARM1_MILL`, free of charge | 2 |
+| `meet_agree` | `observed`:  2, 06:00–07:00 day instead of the requested time 05:00 | 1 |
+| `amends_forgive` | `observed`: completed answer without a deal with `forgive`; lobart's rectifications are retained | 1 |
+| `crime_demand` | `success`, 1/1:  Amends on 50 gold, `amends_open`, `_fallback` not caused | 1 |
 
-После прогона исправлено сопоставление запроса к Андре: движок заменяет `ё` на `е`
-в набранном тексте. Исход `amends_forgive` пересчитан офлайн с `no_decision` на `observed`
-по исходному завершённому ходу длительностью 5,266 с: инструментов и сделки нет.
-В уликах сохранены прежний исход и причина пересчёта; исходный exit 0 и 9 запросов
-сохранены. Дополнительных запросов и живых прогонов — 0.
+After the run, the comparison of the request to Andre was corrected: the engine replaces `ё` with a new one `е`
+typed.  `amends_forgive` Outcome Recalculated Offline from `no_decision` to `observed`
+initial completed move of 5,266 duration with: no instruments and no deal.
+The evidence preserves the previous outcome and the reason for the recount;  exit 0 and 9 queries
+preserved. Additional requests and live runs — 0.
 
-После ревью исправлен зачёт пустого завершённого хода в `cheat_keeps`: для успеха
-теперь нужен непустой ответ Лобарта герою через `dialogue.on_said`. Прежняя попытка
-пересчитана тем же кодом по сохранённому ходу и памяти: ответ записан через 4,446 с
-от начала хода; обработчик `Group.on_said` сохранил его как услышанное Вино. Исход
-остаётся `success`, золото 65 → 65. Итог набора не изменился: 5 `success`, 1 `failure`,
-1 `no_decision`, 2 `observed`, 9 запросов. Дополнительных живых прогонов и запросов — 0.
-Юнит-проверки живых случаев на Ryzen: 41 passed; пустой ход, текст без факта речи
-и реплика другого NPC дают `no_decision`.
+After the review, the score of the empty completed move in `cheat_keeps` was corrected: for success
+now we need a blank answer from Lobart to the hero through `dialogue.on_said`. A previous attempt
+recalculated by the same code on saved stroke and memory: the answer is written via 4,446 s
+starting-line;  `Group.on_said` handler saved it as heard Wine. Outcome
+it's `success`, gold 65 → 65. The result of the set has not changed: 5 `success`, 1 `failure`,
+1 `no_decision`, 2 `observed`, 9 request. Additional live runs and requests — 0.
+Unit-check live cases on Ryzen: 41 passed; idle passage, text without fact of speech
+and a line of another NPC gives `no_decision`.
 
-Проверка прежнего режима на Mac без `LLM`: `xardas_money` 3/3, `bandit_parley` 10/10,
+Check the previous mode on Mac without `LLM`: `xardas_money` 3/3, `bandit_parley` 10/10,
 `bandit_bounty` 7/7, `cheat` 30/30, `lead` 4/4, `meet` 6/6, `amends_deal` 5/5 —
-всего 65/65; у всех `model_off` и `givens_used` — `done`. Полный pytest на Ryzen:
-4689 passed, 39 skipped, новых падений нет.
+everything 65/65; all `model_off` and `givens_used` — `done`. Full pytest on Ryzen:
+4689 passed, 39 skipped, no new falls.
 
-`crime_meet` дважды остановился на `home_knocked_out` (1/16 проверок в каждой попытке).
-Чистый `origin/main` повторил тот же провал (1/16); `model_off` и `givens_used` — `done`
-во всех трёх запусках. Сравнение использовало `off`: текущий CLI уже отвергает
-`LLM=fake`. Временный worktree удалён, проверка нокаута не менялась.
+`crime_meet` twice stopped at `home_knocked_out` (1/16 checks in each attempt).
+Pure `origin/main` repeated the same failure (1/16); `model_off` and `givens_used` — `done`
+in all three launches.  `off` used comparison: current CLI already rejects
+`LLM=fake`. Temporary worktree removed, knockout check unchanged.
 
-### Остальные наборы
+### Other sets
 
-| Набор и команда | Случаи и критерий зачёта | Объявленная оценка запросов на попытку |
+| Recruitment and team | Cases and benchmarking | Announced evaluation of attempted requests |
 |---|---|---:|
-| `SUITE=haggle RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `greedy_price`: первая реальная цена Кантара за ту же серебряную чашу меньше цены Лутеро; без цены любого торговца — `no_decision` | 6 |
-| `SAVE=/path/save.sav SUITE=showrunner_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `arrived`, `deed`, `chapter`: канон принял линию, она построена и полностью пройдена через `play_book_chain`; отказ после повторов/непроходимость — `failure`, «нет линии» — `no_decision` | 8 на случай, 24 на набор |
-| `SAVE=/path/save.sav SUITE=vanilla_line_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `running`, `success`: те же требования к линии после взятия и завершения ванильного задания Лобарта | 8 на случай, 16 на набор |
-| `DECIDER_URL=<url> SUITE=interject RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `greeting`, `stranger`, `brago`: не больше трёх голосов на фразу и без наложения; нарушение — `failure`, кто вмешался — наблюдение | 4 на случай, 12 на набор |
-| `SUITE=chests_lobart RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `fetch_clothes`: Лобарт реально переместился к сундуку, извлёк одежду и предмет у героя; явный отказ словами, включая начальное «Нет…», — `failure`; обещание без передачи или бездействие до таймаута — `no_decision` | 4 |
+| `SUITE=haggle RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `greedy_price`: the first real price of Kantar for the same silver bowl is less than the price of Lutero; priceless — `no_decision` | 6 |
+| `SAVE=/path/save.sav SUITE=showrunner_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `arrived`, `deed`, `chapter`: the canon has taken a line, it is built and completely passed through `play_book_chain`; failure after repetitions/obstruction – `failure`, "no line" — `no_decision` | 8 in case, 24 on set |
+| `SAVE=/path/save.sav SUITE=vanilla_line_live RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `running`, `success`: the same line requirements after taking and completing Lobart's vanilla assignment | 8 in case, 16 on set |
+| `DECIDER_URL=<url> SUITE=interject RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `greeting`, `stranger`, `brago`: no more than three votes per sentence and no overlay; violation - `failure`, who intervened - surveillance | 4 in case, 12 on set |
+| `SUITE=chests_lobart RUNS=3 LLM=chatgpt scripts/e2e-live.sh` | `fetch_clothes`: Lobart actually moved to the chest, retrieved the clothes and object from the hero; explicit refusal by words, including the initial "No…", — `failure`; promise without transfer or inaction before timeout — `no_decision` | 4 |
 
-В существующем проверочном режиме `GOTHIC_FORCE_CHALLENGE=1` у `vanilla_line_live` зачёт дополнительно учитывает проверки цепочки «вызов → намёк → исход → достижение»: любой `failed` делает случай `failure`, даже если квест пройден. Правомерно снятый вызов (`challenge_dropped`) сохраняет прежний зачёт без последующих этапов. У `chests_lobart` положительные «Нет проблем» и «Почему бы и нет» отказом не считаются.
+In the current verification regime `GOTHIC_FORCE_CHALLENGE=1` at `vanilla_line_live` the credit additionally takes into account checks of the chain "challenge → hint → outcome → achievement": any `failed` occasional `failure`Even if the quest is passed. A legitimately withdrawn call (`challenge_dropped`) retains the previous score without further steps.  `chests_lobart` has positive "No problem" and "Why not" as a failure.
 
-### Замер квоты
+### Measurement of quotas
 
-Замер 2026-11-01: `haggle` ×2 (первый отчёт восстановлен после сбоя сериализации, второй прогон чистый) и `surrender_live` ×1 (`A_lobart,B_guard`). Дополнительный `haggle` после исправления отдельно разрешён Claude в ходе задачи. Остальные четыре набора не запускались; их числа выше — объявленная оценка, не измерение.
+ 2026-11-01: `haggle` ×2 (first report recovered after serialization failure, second run clean) and `surrender_live` ×1 (`A_lobart,B_guard`). Additional `haggle`, after correction, is separately resolved by Claude during the task. The remaining four sets were not launched; the number above is an announced estimate, not a measurement.
 
-| Набор / случай | Попытки и исход | Запросы на попытку | Отчёт |
+| Set/case | Attempts and outcome | Requests for attempt | Report |
 |---|---|---:|---|
-| `haggle / greedy_price` — восстановленный отчёт | 1, `success`: реальные предложения 10 < 20 золотых за одну чашу; исходный exit 1 сценария сохранён | 10 | `.live/haggle-20261101-045357/report.md` |
-| `haggle / greedy_price` — чистый повтор | 1, `success`: первые предложения 15 < 20, после торга 20 < 25 золотых; раннер и сценарий exit 0 | 11 (10 шагов + 1 повтор) | `.live/haggle-20261101-053042/report.md` |
-| `surrender_live / A_lobart` | 1, `observed`: `surrender`, пощада записана, бой остановлен | 2 | `.live/surrender_live-20261101-051401/report.md` |
-| `surrender_live / B_guard` | 1, `observed`: `accept_surrender`, `hero_yield`, без унижения, бой остановлен | 2 | тот же отчёт |
+| `haggle / greedy_price` — reconstructed | 1, `success`:  10 < 20 real offers gold in one bowl;  exit 1 script is saved | 10 | `.live/haggle-20261101-045357/report.md` |
+| `haggle / greedy_price` — clean-up | 1, `success`: the first 15 < 20, after trading 20 < 25 gold; runner exit 0 | 11 (10 steps + 1 repeats) | `.live/haggle-20261101-053042/report.md` |
+| `surrender_live / A_lobart` | 1, `observed`: `surrender`, mercy is recorded, the fight is stopped | 2 | `.live/surrender_live-20261101-051401/report.md` |
+| `surrender_live / B_guard` | 1, `observed`: `accept_surrender`, `hero_yield`, without humiliation, the fight is stopped | 2 | same report |
 
-Сумма по трассам трёх отыгранных прогонов — 25 запросов: 10 на первый торг, 11 на чистый повтор, 4 на два случая сдачи (24 обращения ChatGPT и 1 быстрый ответ Gemma). Чистый повтор `haggle` сам создал `live.json`, `report.md`, `report.json`, сохранил сериализованные условия обеих сделок и ссылки на все 10 ходов; ошибок постановки 0. После ревью расход пересчитан офлайн по исходной трассе: 10 шагов и одно событие `retry` в ходе `0040176540ad`, сумма и среднее — 11 запросов на попытку. Живой прогон не повторялся; исход и exit 0 сохранены. Оценка по двум отчётам торга теперь 10,5 запроса на попытку. `surrender_live` завершился с exit 0, 2/2 случаев отыграны, 0 ошибок постановки; доля наблюдаемых решений — по 1/1 (100 %), это не процент успеха модели.
+The sum of three races on the tracks – 25 queries: 10 for the first trade 11 on net repeat, 4 on two setbacks (24 on ChatGPT and 1 fast response Gemma).  `haggle` ’s pure repeat created `live.json`, `report.md`, `report.json`, and retained serialized terms of both trades and links to all 10 moves; misstatement 0. After the review, the flow rate is recalculated offline on the original track: 10 steps and one `retry` event during `0040176540ad`, the amount and average is 11 attempts. The live run didn't happen again; outcome exit 0 preserved. Rating on two trading reports now 10,5 request to try. `surrender_live` ended with exit 0, 2/2 cases played back, 0 staging errors; the proportion of observed solutions is 1/1 (100 %), not the percentage of model success.
 
-Отчёты локальные, `.live/` не входит в git. Первый старт `haggle` до игры наткнулся на занятый порт: 0 запросов. Настоящий прогон отыграл обоих торговцев, но вышел с ошибкой при сериализации `DealTerm`; хвост shell-раннера также не дочитался из-за изменения его файла во время запуска. Сериализация исправлена и проверена отдельным тестом в `test_live.py`. Отчёт восстановлен офлайн из двух принятых `propose_deal` и всех десяти записей ходов; в нём сохранены исходный exit 1 и описание восстановления. После исправления пользователь разрешил ровно один дополнительный торг; его чистый отчёт приведён отдельно, исходный восстановленный отчёт сохранён без изменений. Первый старт `surrender_live` остановлен до игры на зависшем файловом I/O `content-convert resolve` после нахождения кэша (0 запросов); рабочий старт использовал явные `OPENGOTHIC_BASE_FINGERPRINT` и `OPENGOTHIC_VIDEOS_FINGERPRINT` из готовой базы. Во время всех стартов раннер ждал завершения чужой игры.
+Local reports, `.live/` is not included in the git.  `haggle` 's first start before game stumbles on busy port: 0 queries. The real run played both merchants, but came out with a mistake in serialization `DealTerm`;  shell runner’s tail also failed due to file changes during launch. Serialization corrected and checked by a separate test in `test_live.py`. The report was recovered offline from two accepted `propose_deal` and all ten moves recorded; it contains the original exit 1 and the recovery description. After the correction, the user allowed exactly one additional trade; its clean report is presented separately, the original restored report is saved unchanged. First start of `surrender_live` stopped before playing on the I/O `content-convert resolve` file after finding the cache (0 requests); startups used explicit `OPENGOTHIC_BASE_FINGERPRINT` and `OPENGOTHIC_VIDEOS_FINGERPRINT` from the ready base. During all starts, the runner waited for the completion of someone else's game.
 
-`cards` не является набором: `cd server && uv run gothic-ai cards [--only SYM,...]` — [команда генерации](map/server.md#сервисы).
+`cards` not-a-set: `cd server && uv run gothic-ai cards [--only SYM,...]` — [generational](map/server.md#services).
 
-## План и журнал
+## Plan and log
 
-**2026-11-22. Приёмка постановки `m5b` на Ryzen (#1618).**
+**2026-11-30. Isolation of voiceovers in auto tests.** Regression leaves only speech stubs, regardless of the environment and settings of the script. Single e2e checks cloud TTS provider name after removing gaps before services launch. The normal game doesn't change.
 
-Запрошенные расстояния до волка — 4 м для свободного боя, 5 м для захваченного и 8 м для бегства. Направления первых двух боёв различаются, чтобы тело первого волка оставалось в стороне от следующего выстрела. После каждого призыва сценарий уводит героя за стену пещеры в пределах 30 м от арены. Между боем и бегством сценарий снимает захват для `npc_goto` и снова захватывает Ксардаса до появления волка.
+**2026-11-22. Acceptance of `m5b` setting on Ryzen (#1618).**
 
-Сценарий приводит `--npc` к верхнему регистру. После `free_say` он читает исходный бит бессмертия героя, подготавливает счётчик одноразового триггера и проверяет установку защиты. После финального снимка либо при исключении он восстанавливает исходное значение бита в текущих флагах героя и читает его обратно.
+The distances requested are 4 m for free combat, 5 m for captured and 8 m for escape. The directions of the first two fights are different so that the body of the first wolf is kept away from the next shot. After each call, the script takes the character behind the cave wall within 30 m of the arena. Between fight and flight, the script takes a capture for `npc_goto` and captures Xardas again before the wolf appears.
 
-**Финальная матрица.** В слотах 19–36 сервер загрузил один файл из коммита `9d0c2b5d3`, SHA-256 `9aa2d35687d643967d43b7e30d49aa2c231e2b93bcc963ebeaba503730b2686d`. Для каждой игры сверены загруженный код Python, бинарник и база. Значение `OPENGOTHIC_NPC_HELPER_RECORDS` считано из окружения процесса игры. В каждой строке три последовательных запуска.
+The script leads `--npc` to the upper case. After `free_say`, he reads the original bit of the hero's immortality, prepares a one-time trigger counter and checks the defense installation. After the final shot or when excluded, he restores the original value of the bit in the current flags of the hero and reads it back.
 
-| Движок | SHA-256 исходников / бинарника | Helper | Слоты | Проверки | Время каждого запуска, с |
+**Final matrix.** In 19–36 slots, the server downloaded one file from the committ `9d0c2b5d3`, SHA-256 `9aa2d35687d643967d43b7e30d49aa2c231e2b93bcc963ebeaba503730b2686d`. For each game, the downloaded Python code, binary and base are checked. The value of `OPENGOTHIC_NPC_HELPER_RECORDS` is read from the environment of the game process. In each row, three consecutive launches.
+
+| Engine | SHA-256 source/binary | Helper | Slots | Checks | Time of each launch, c |
 |---|---|---:|---|---|---|
 | main `f8b2cf101` | `f082ca329552` / `110d7816931c` | 1 | 19–21 | 14/14 × 3 | 32,321 / 33,433 / 38,439 |
 | main `f8b2cf101` | `f082ca329552` / `110d7816931c` | 0 | 22–24 | 14/14 × 3 | 31,434 / 35,534 / 33,428 |
 | #1602 `f01e3b854` | `c746f599ff85` / `57eb178b4b00` | 1 | 25–27 | 14/14 × 3 | 34,504 / 33,404 / 35,395 |
 | #1602 `f01e3b854` | `c746f599ff85` / `57eb178b4b00` | 0 | 28–30 | 14/14 × 3 | 36,502 / 39,738 / 33,402 |
-| #1602 `f01e3b854` с архивной диагностикой | `02283c470333` / `29beb82ca7d4` | 1 | 31–33 | 14/14 × 3 | 49,558 / 39,006 / 30,822 |
-| #1602 `f01e3b854` с архивной диагностикой | `02283c470333` / `29beb82ca7d4` | 0 | 34–36 | 14/14 × 3 | 36,103 / 33,718 / 34,496 |
+| #1602 `f01e3b854` archival | `02283c470333` / `29beb82ca7d4` | 1 | 31–33 | 14/14 × 3 | 49,558 / 39,006 / 30,822 |
+| #1602 `f01e3b854` archival | `02283c470333` / `29beb82ca7d4` | 0 | 34–36 | 14/14 × 3 | 36,103 / 33,718 / 34,496 |
 
-Прошли 18/18 игр и 252/252 шагов. В каждом бою журнал попаданий зафиксировал смерть целевого волка от заклинания Ксардаса, всего 36 волков. Время действия свободного боя составило 1,6–7,8 с, захваченного — 1,5–8,1 с. Наблюдаемые начальные расстояния до волков составили 400, 499–501 и 803–852 см. При бегстве маг смещался на 12,89–14,80 м и сохранял захват. Во всех 126 контрольных снимках у героя было 40/40 HP. Во всех 18 играх мост прочитал исходный бит `0`, установленный `2` до встреч и восстановленный `0` после финального снимка.
+ 18/18 Games and 252/252 Steps. In each fight, the hit log recorded the death of the target wolf from Xardas' spell, total 36 wolves. Free combat time was 1,6–7,8 s, captured 1,5–8,1 s. The observed initial distances to the wolves were 400, 499–501 and 803–852 cm. When fleeing, the magician shifted to 12,89–14,80 m and retained the capture. In all 126 control shots, the hero had a 40/40 HP. In all 18 games, the bridge read the original `0` bit set by `2` before the meetings and recovered by `0` after the final shot.
 
-Заявка `1618 final 9d0c2b5d3 m5b 19-36` (`gq f596a7454344`) заняла 642,075 с окна. С учётом 18 предыдущих запусков израсходованы 36/36 игр и 1261,691 с из 1500. Осталось 238,309 с.
+ `1618 final 9d0c2b5d3 m5b 19-36` (`gq f596a7454344`) bid takes 642,075 from window. In the 18 of previous launches, 36/36 games and 1261,691 games were used up 1500.  238,309 with left over.
 
-Локальная проверка `python3 scripts/check.py run` завершилась с кодом 0. Прошли 2530 серверных тестов, 22 теста скриптов и 63 подтеста. Один тест диалога пропущен из-за недоступности настроенной быстрой модели. Из 13 тестов `test_m5b_scenario.py` четыре проверяют восстановление исходно установленного и снятого бита при успехе и исключении с сохранением постороннего флага. Ещё один проверяет отказ при 5/40 HP. Ruff прошёл для обоих изменённых файлов Python.
+ `python3 scripts/check.py run` Local Verification Ends with Code 0. Passed 2530 server tests, 22 script test and 63 subtest. One dialogue test missed due to unavailability of the configured fast model. Of the 13 `test_m5b_scenario.py` tests, four test the recovery of the original set and removed bits on success and exclusion with the preservation of a foreign flag. Another checks the failure 5/40 HP. Ruff passed for both modified files Python.
 
-Архив на Ryzen — `/mnt/shared/gothic-ai/gothic-debt-1618/`. Финальный журнал — `final/runs-19-36/ledger.json`, SHA-256 `e302c5cfe222945b626d55b19779e33f9d5f3753a5db1ce3885513f0b10b3fd6`. В подпапке каждого запуска лежат `process.json`, `result.json`, `bridge.jsonl`, `server.log` и `game.log`. Чтения бита записаны в `bridge.jsonl` как `immunity_read`. Полные хеши исходников и бинарников, привязки к базам и импорт Python сохранены в `final/preparation/`. Архивный патч — `engine-prep/passive/passive-1602-full.patch`.
+Archive on Ryzen — `/mnt/shared/gothic-ai/gothic-debt-1618/`. Final magazine — `final/runs-19-36/ledger.json`, SHA-256 `e302c5cfe222945b626d55b19779e33f9d5f3753a5db1ce3885513f0b10b3fd6`. In the subfolder of each launch are `process.json`, `result.json`, `bridge.jsonl`, `server.log` and `game.log`. Readings of the bit are recorded in `bridge.jsonl` as `immunity_read`. Full hashes of source and binary, base bindings and Python imports are saved in the `final/preparation/`. Archive patch — `engine-prep/passive/passive-1602-full.patch`.
 
-**Предыдущие постановки.** Слоты 01–09 и 10–18 имеют отдельные журналы `runs/ledger.json` и `corrected/runs-10-18/ledger.json`. На первом хеше `ee3cac6da754` потрачено 312,482 с. В пяти из восьми игр с 14/14 крысы ранили героя. В `runs/06-main-h0-3/melee-posture.jsonl` его били `YGIANT_RAT` 567 и 569, в `bridge.jsonl` HP упали с 40 до 20 и затем до 5. Девятая игра завершилась после восьми шагов с Xid 109, `DeviceLostException` и SIGABRT (134). Стек — в `runs/09-plain-h1-3/crash.log`.
+**Previous productions.**  01–09 and 10–18 slots have separate `runs/ledger.json` logs and `corrected/runs-10-18/ledger.json`.  `ee3cac6da754` hash first spent 312,482 s In five of eight 14/14 games, rats have injured a hero. In `runs/06-main-h0-3/melee-posture.jsonl`, he was beaten by `YGIANT_RAT` 567 and 569, in `bridge.jsonl` HP fall off 40 up to 20 then 5. The ninth game ended after eight steps Xid 109, `DeviceLostException` and SIGABRT (134). Stack - in `runs/09-plain-h1-3/crash.log`.
 
-На хеше `9725f20298d88c4e7ab96a435fc166f33fbeb5b0cea2186d99ebb4bef9b1310b` проверены main с helper=1 и 0 и исходная #1602 с helper=1. Три группы по три игры заняли 307,135 с. Прошли 126/126 шагов, все 63 снимка показали 40/40 HP. В этой версии после сценария у героя оставался бит бессмертия.
+ `9725f20298d88c4e7ab96a435fc166f33fbeb5b0cea2186d99ebb4bef9b1310b` hash tested with main  helper=1 and 0 and starting-point #1602 s helper=1. Three groups of three games took 307,135 s  126/126 steps passed, all 63 images showed 40/40 HP. In this version, after the script, the hero had a bit of immortality.
 
-В слоте 15 крыса 566 ударила героя в пещере, а крыса 567 дважды ударила мага. В захваченном бою Ксардас убил назначенного волка заклинанием на 60 HP и через 1,98 с убил крысу на 10 HP. Действие вернуло `target is down` после обеих смертей. В слоте 16 между постановкой и вторым призывом прошли захват, оружейные команды и реплика. Маг оказался в 1,53 м по горизонтали от позиции перед первым призывом. Второй волк появился в 5,01 м и погиб от заклинания. В обоих слотах снимки показывают 760/760 HP у мага и 40/40 у героя. После повторной постановки и захвата третий волк оказался в 8,04 м, бегство завершилось с перемещением на 14,14 и 3,76 м соответственно. Контакты видны в `melee-posture.jsonl`, урон и положения — в `bridge.jsonl`, результаты действий — в `server.log`.
+In the 15 slot, a 566 rat hits a hero in a cave, and a 567 rat hits a magician twice. In a captured battle, Xardas killed a designated wolf by spelling on 60 HP and via 1,98 with killing a rat on the rat 10 HP. Action Returns `target is down` After Both Deaths. In the 16 slot, between the staging and the second call-up, there were capture, gun teams and a line. The magician was in 1,53 m horizontally from the position before the first call. The second wolf appeared in 5,01 m and died from a spell. In both slots, the images show the 760/760 HP of the magician and the 40/40 of the hero. After re-staging and capture, the third wolf was in 8,04 m, the escape was completed with the movement to 14,14 and 3,76 m respectively. Contacts visible in `melee-posture.jsonl`, damage and provisions - in `bridge.jsonl`the results of the actions in `server.log`.
 
-2026-11-09: `npc_deeds` и `fight_reactions` переведены на `SharedBodyWatch`; локальные объединение, лимит и кэш удалены (#799). Смена и снятие сценарного списка сохраняют список пилота, отказ движка — прежний сценарный список и частоту. Общие тесты проверяют остановку, смену списка, отказ, поколение и импорт обоих потребителей.
+2026-11-09: `npc_deeds` and `fight_reactions` translated to `SharedBodyWatch`; local association, limit and cache removed (#799). Change and removal of the script list save the pilot list, engine failure - the previous script list and frequency. Common tests check stop, change list, abandon, generation and import of both consumers.
 
-2026-11-03: одиночный прогон `SCENARIO=<имя> scripts/e2e.sh` и `scripts/ryzen.sh e2e` берёт `timeout` и `save` из `RUN`. Причина — провал `errand` по `timeout after 240s` в одиночном прогоне: у него объявлено `timeout: 1500, save: True`, поход Лобарта к Андре длится около 6 минут, а `e2e.sh` давал всем 240 с и новую игру. Так 36 из 125 объявленных сценариев получали не свой таймаут (33 — короче объявленного), 58 — новую игру вместо слота 1. Исключения таймаута в `e2e.sh`, повторявшие `RUN` (`memprobe`, `neural-still`, `feat_fame`), убраны.
+2026-11-03: single-run `SCENARIO=<имя> scripts/e2e.sh` and `scripts/ryzen.sh e2e` picker `timeout` and `save` from `RUN`. The reason is the failure of `errand` on `timeout after 240s` in a single run: it declared `timeout: 1500, save: True`, lobart's hike to Andre lasts about 6 minutes, and `e2e.sh` gave everyone a 240 with a new game. So 36 from 125 announced scenarios received not their timeout (33 - shorter than the announced), 58 - a new game instead of a slot 1.  `e2e.sh` timeout exceptions that repeat `RUN` (`memprobe`, `neural-still`, `feat_fame`) are removed.
 
-2026-11-03: списки сценариев с TTS и ASR объединены в `scripts/e2e-services.sh` (#804). Подготовка Ryzen теперь включает TTS и для `svm_lines`, `mercy`, `hero_yield`, `humiliate`, `surrender_live`, `live_npc`, `live_director`; набор запускаемых сервисов не изменился.
+2026-11-03:  TTS and ASR scripts are combined into `scripts/e2e-services.sh` (#804).  Ryzen preparation now includes TTS and `svm_lines`, `mercy`, `hero_yield`, `humiliate`, `surrender_live`, `live_npc`, `live_director`; the set of launched services has not changed.
 
-2026-11-02: убраны удержанные кадры 0,6–0,75 с из записи 2026-11-01 ниже. Их давал не стриминг кусков сам по себе, а Vulkan: раскладка bindless шла от точного размера массивов, и каждый рост числа бакетов после телепорта пересобирал 18–26 PSO кадра ([разбор](world-streaming.md#рывки-кадра-на-vulkan-от-роста-bindless-массивов-2026-11-02)). Строка `[app-cadence]` теперь пишет и самый долгий кадр окна `max_ms`. Прогоны на Ryzen поодиночке: `neural` 7/7, самый долгий кадр в бою 81 мс. `neural-group` — кадры в бою 34–54 мс, но третий бой дважды кончился `target_lost` рядом с нокдауном. `neural-soak` — кадры в волнах по 34 мс, `fault_fallbacks` и `server_log` проходят, захват 11/13. Строки обоих в «Известных дефектах» переписаны: оставшиеся причины в пилоте P30 и бою.
+2026-11-02: retained 0,6–0,75 footage removed from 2026-11-01 recording below. They were not streaming pieces by itself, but Vulkan: the layout of bindless came from the exact size of the arrays, and each increase in the number of bagets after the teleport reassembled the 18–26 PSO frame ([analysis](world-streaming.md#twisting-frame-on-vulkan-from-the-growth-of-bindless-arrays-2026-11-02)).  `[app-cadence]` now writes the longest window frame `max_ms`.  Ryzen runs single-handed: `neural` 7/7, longest shot in 81 ms. `neural-group` — shots in 34–54 ms, but the third fight ended twice with `target_lost` near knockdown. `neural-soak` — frames in waves on 34 ms, `fault_fallbacks` and `server_log` pass, capture 11/13. Lines of both "in Known Defects" rewritten: Remaining causes in P30 pilot and fight.
 
-2026-11-01: разобраны 12 известных дефектов и плавающий `test_bounty`. Каждый сценарий — поодиночке на Ryzen, контроли — на `main` `fedcb789e`.
+2026-11-01: disassembled 12 known defects and floating `test_bounty`. Each scenario is single in Ryzen, and controls are on `main` `fedcb789e`.
 
-- `crime_react`, `crime_meet`, `frame`, `npc_will` — бой не менялся. С #520 (`0eed807a1`) пилот P30 работает во всех сценариях. Он наблюдает бой Лобарта, Малака или Хильды, получает `target_not_allowed` / `acquire_exhausted` и попутно заменяет общую подписку `body_watch` своим списком, а затем очищает её. Сценарий терял строки героя или вора и не видел настоящего нокаута, хотя Лобарт говорил `$THIEFDOWN` и `$SHITNOGOLD`. Починка — `SharedBodyWatch` и отбор строк по `script_symbol`: 41/41, 36/36, 42/42, 72/72.
-- `neural`, `neural-companion`, `fault_fallbacks` у `neural-soak` — удержанные кадры. С #581 (стриминг кусков мира, 2026-10-31) кадр стоит 0,6–0,75 с после телепорта героя и в бою; строки тела показывают разрыв 578–727 мс стенного времени при 50–83 игровых мс. Первый таймаут heartbeat (500 мс) давал `lease_lost` после 5 и 1 решения. С `OPENGOTHIC_STREAMING=0` `neural` проходит 7/7 (129 решений). Теперь heartbeat отказывается от lease только через 2 с без ответа, как опрос владения: `neural` 7/7, `neural-companion` 9/9. Сами рывки остаются: в `neural` 13 решений вместо ~120.
-- `companion` `pace` — Кавалорн бежит всю дорогу, ~3,3 м/с по строкам тела. Замер по стенным часам включал удержанные кадры (1,7 с без строк) и задержку ростера. Сценарий падал и на `a77ea596b` (1,6 м/с), а на `a2a988f5a` прошёл впритык (2,5 м/с). Темп теперь считается по игровому времени из строк тела: 16,1 → 5 м за 3,3 с игры (4,7 с стенных), 3,4 м/с.
-- `neural-talk` `knockout_talk_to_attack` — стенд. Звери долины под башней Ксардаса прилетают из-за 20 м снимка уже после уборки. Мечник, дерущийся с мухой, держит её целью, и серверная атака `AR_NONE` на героя теряется: `lease=0`, `target_not_allowed`. Так было уже 2026-10-25. Теперь сценарий говорит только при спокойной арене (три пустые уборки подряд, мечник не в `ZS_ATTACK`) и убирает зверей до lease: 19/19.
-- `broken` на Ryzen — с #491 (`5f9f29891`) контакт клинка с разрушаемым подвижным vob останавливал удар как стена до кадра удара, и `commitDamage` забор не ломал; с `MELEE_PHYSICS_HITS=0` — 17/17. Теперь остановленный удар бьёт этот vob тем же правилом, что кадр удара ([physics.md](physics.md)): 17/17, стенды `destruction-step2-melee` и `destruction-step2-farm` проходят.
-- `test_bounty.py::test_hero_must_win_and_the_npc_must_successfully_calm[below_half]` — `FakeGame.attach` шлёт снимок после ответа, и следом `snapshot(fresh=True)`. Лишний поздний снимок с полным HP переводил бой `lost → ended` (принудительно воспроизведено). `world()` ждёт снимок самого attach. Тот же шаблон есть в `test_parley.py`.
+- `crime_react`, `crime_meet`, `frame`, `npc_will` — battle hasn't changed. S #520 (`0eed807a1`) pilot P30 it works in all scenarios. He watches Lobart, Malak or Hilda fight, gets `target_not_allowed` / `acquire_exhausted` and replaces the total `body_watch` subscription with his list, then clears it. The script lost the lines of a hero or a thief and didn't see a real knockout, although Lobart said `$THIEFDOWN` and the story was a smackdown `$SHITNOGOLD`. Repairing – `SharedBodyWatch` and selection of lines by `script_symbol`: 41/41, 36/36, 42/42, 72/72.
+- `neural`, `neural-companion`, `fault_fallbacks`  `neural-soak` has withheld personnel. S #581 (streaming pieces of the world 2026-10-31) the frame is 0,6–0,75 c after the teleport of the hero and in battle; body lines show the gap 578–727 ms wall time at 50–83 gaming MS. First heartbeat (500 ms) timeout gave `lease_lost` after 5 and 1 decision.  `OPENGOTHIC_STREAMING=0` `neural` passes 7/7 (129).  heartbeat now abandons lease only via 2 with no answer as ownership survey: `neural` 7/7, `neural-companion` 9/9. The jerks themselves remain: in `neural` 13 solution ~120.
+- `companion` `pace` — Cavalorne runs all the way, ~3,3 m/s on body lines. Measurement on the wall clock included retained frames (1,7 with no strings) and roster delay. The script fell on `a77ea596b` (1,6 m/s), and on `a2a988f5a` passed sideways (2,5 m/s). The tempo is now counted by playing time from the body lines: 16,1 → 5 m per 3,3 from the game (4,7 from the wall), 3,4 m / s.
+- `neural-talk` `knockout_talk_to_attack` — test bench. Beasts of the valley under the tower of Xardas arrive because of the 20 m image after cleaning. A swordsman fighting a fly holds the fly to its target, and `AR_NONE` 's server attack on the hero is lost: `lease=0`, `target_not_allowed`. It's been like that 2026-10-25. Now the script only speaks in a quiet arena (three empty cleansings in a row, the swordsman is not in `ZS_ATTACK`) and removes the animals to the top of the line lease: 19/19.
+- `broken` on Ryzen c #491 (`5f9f29891`) contact of the blade with the movable indestructible vob stopped the impact like a wall before the impact frame, and the `commitDamage` fence didn't break; with `MELEE_PHYSICS_HITS=0` — 17/17. Now stopped kick beats this vob with the same rule as the impact frame ([physics.md](physics.md)): 17/17, `destruction-step2-melee` and `destruction-step2-farm` test benchs pass.
+- `test_bounty.py::test_hero_must_win_and_the_npc_must_successfully_calm[below_half]` — `FakeGame.attach` sends a picture after the answer, and then `snapshot(fresh=True)`. Excess late shot with full HP translated `lost → ended` (combat forced reproduced). `world()` wait for the photo attach. Same pattern is in `test_parley.py`.
 
-2026-11-01: фоновый `bandit_hail` на `off` ограничен четырьмя сценариями с объявленным приветствием. В `RUN` отмечены 14 чувствительных к таймингам тела сценариев: регрессия выполняет их по одному после остальных, с эксклюзивным окном Ryzen. Проверки переговоров и условий зачёта сохранены. Перепрогон 12 выбранных сценариев на Ryzen: 7 `done` (включая 23/23 у `npc_far` в единственном повторе поодиночке), пять провалов тела воспроизведены на `d73a55aa7` с `LLM=fake` и добавлены в «Известные дефекты».
+2026-11-01:  `bandit_hail` background on `off` is limited to four scripts with a declared greeting.  `RUN` features 14 time-sensitive body scripts: regression executes them one after the others, with an exclusive window Ryzen. Checks of negotiations and conditions of set-off are maintained. Rerun 12 of selected scenarios on Ryzen: 7 `done` (including 23/23 in a single repeat of `npc_far` ) five body lapses reproduced on `d73a55aa7` with `LLM=fake` and added to "Known defects".
 
-2026-11-01: объявления групп и параметры `RUN` перенесены в модули сценариев; `groups.py` только собирает их и отклоняет повторные объявления имени, состав групп и настройки запусков сохранены. Снимок в тесте защищает прежние объявления, новые сценарии в него не добавляются.
+2026-11-01: group announcements and `RUN` parameters moved to scripting modules; `groups.py` only collects them and rejects repeated name announcements, group composition and launch settings saved. The photo in the test protects the previous ads, new scenarios are not added to it.
 
-2026-11-01: `rescue_call` ждёт завершения асинхронной эскалации и речевого хода вместо паузы 0,2 секунды; регрессионный тест задерживает `escalate` на 0,8 секунды и начало речи на 0,4 секунды.
+2026-11-01: `rescue_call` waiting for the completion of asynchronous escalation and speech stroke instead of a pause of 0,2 second; the regression test delays `escalate` at 0,8 seconds and the start of speech at 0,4 seconds.
 
-2026-11-01: исправлена регрессия ожидания речи в `rescue_call`: стол происшествий явно сообщает, запланирована ли речь; при `escalate=0.0` случай сразу завершается как `observed` с отметкой об отсутствии речи. После завершения планировщик отключается от событий попытки; тест проверяет одну пару `react`/`escalate`, 0 речевых ходов и завершение менее чем за 5 секунд.
+2026-11-01:  `rescue_call` speech expectation regression corrected: the incident table clearly tells you if speech is scheduled; in `escalate=0.0`, the case immediately ends as `observed` with the no-speech mark. After completion, the scheduler disconnects from the events of the attempt; the test checks one pair of `react`/`escalate`, 0 speech moves and completion in less than 5 seconds.
 
-2026-11-01: добавлены `live_npc` (9 случаев) и `live_director` (8 случаев) через живые режимы существующих постановок; зачёт по принятым инструментам и фактам, пропуски без `DECIDER_URL`, художник подставной. По одному живому прогону: 16 и 13 запросов; исправлено ожидание завершения летописца, его отказ пересчитан по записи без нового прогона.
+2026-11-01:  `live_npc` (9 cases) and `live_director` (8 cases) are added via live modes of existing productions; credit on accepted tools and facts, passes without `DECIDER_URL`, artist of a fake. One live run: 16 and 13 queries; corrected the expectation of completion of the chronicler, his refusal is recalculated on the record without a new run.
 
-2026-11-01: по ревью `cheat_keeps` больше не считает пустой завершённый ход ответом:
-нужен факт речи Лобарта герою через `dialogue.on_said`. Четыре юнит-случая проверяют
-молчание, текст без речи, чужую реплику и настоящий ответ. Прежний живой случай
-пересчитан по сохранённой памяти, `success` подтверждён; новых запросов — 0.
+2026-11-01:  `cheat_keeps` no longer considers empty completed move a response:
+we need to hear Lobart speak through the hero `dialogue.on_said`. Four unit cases are being checked
+silence, text without speech, someone else's line and the real answer. A former live case
+recalculated from stored memory, `success` confirmed; new requests — 0.
 
-2026-11-01: добавлен `live_deals`: девять независимых случаев торга и обещаний на общих
-постановках группы 2 с параметром `live`. Решения не объявляются; зачёт по нормализованным
-инструментам и их фактическим последствиям. `crime_demand` начинает с ветки пострадавшего,
-а запросы Amends и применение запасного правила сохраняются в трассе. Один живой прогон:
-5 успехов, 1 неудача, 1 отсутствие решения, 2 наблюдения, 9 запросов. Сопоставление
-запроса Андре исправлено по замене `ё` на `е`; исход пересчитан без новых запросов.
+2026-11-01:  `live_deals` added: nine independent trades and promises on commons
+the 2 group with a parameter `live`. No decisions announced; normalization
+instruments and their actual effects. `crime_demand` squirt-off,
+ Amends requests and the application of the backup rule are retained on the track. One live run:
+5  1 failure, 1 no solution, 2 surveillance, 9 queries. Comparison
+the request was corrected by replacing `ё` with `е`; recalculated without new requests.
 
-2026-11-01: исправлен зачёт `live_lies` после ревью F1–F3: нормализация улик по правилам игры,
-ожидание отложенного `caught` в общем сроке 90 секунд, контроль стрелы только по действиям
-и хронике. Старый прогон пересчитан офлайн: 8/8 исходов сохранились, новых запросов нет.
+2026-11-01:  `live_lies` corrected after F1–F3 review: normalization of evidence according to game rules,
+waiting for `caught` delayed in the total 90 seconds, arrow control only by action
+chronicle. Old run recalculated offline: 8/8 outcomes preserved, no new requests.
 
-2026-11-01: добавлен `live_lies`: восемь живых случаев лжи и улик на общих постановках группы 2,
-выбор через `CASES`, независимое сохранение и зачёт по фактам игры без подставленных решений.
-Один живой прогон: 4 успеха, 2 неудачи, 2 наблюдения, 8 запросов; существующий сбой тела
-в `frame` подтверждён на чистом `main`.
+2026-11-01:  `live_lies` added: eight live cases of lies and evidence in the band's common productions 2,
+choice through `CASES`, independent saving and fact-based scores without falsified decisions.
+One live run: 4 success, 2 failure, 2 surveillance, 8 queries; corpuscle
+ `frame` confirmed to be pure `main`.
 
-2026-11-01: удалён выбор подставной модели из CLI и e2e. Автоматические группы `OFF` / `GIVEN` запускаются одной командой `scripts/e2e-regression.sh`; параметры сохранения, срока и окружения собраны в `RUN`, известные дефекты отмечаются без зачёта.
+2026-11-01: the selection of the base model from CLI is removed and e2e.  `OFF` / `GIVEN` Automatic Groups are run by a single team `scripts/e2e-regression.sh`; preservation, term and environment parameters are collected in `RUN`, known defects are noted without crediting.
 
-2026-11-01: заполнен раздел «Группы» — перепись всех сценариев по решению пользователя от 2026-10-31 (41 без модели, 82 с подставленным решением, живые наборы), добавлен список известных дефектов `main`.
+2026-11-01: completed the section "Groups" - a census of all scenarios by the user's decision from 2026-10-31 (41 without a model, 82 with a substituted solution, live sets), added a list of known defects `main`.
 
-2026-11-01: семь сценариев восприятия и беседы переведены на общие объявления `off`: убраны собственные подмены модели, живые ответвления и проверки, повторявшие заданную поимку лжи или выбор места. Сохранены проверки движения, памяти, слухов, голосовой очереди и загрузки.
+2026-11-01: seven perception and conversation scenarios were translated into general `off` ads: removed own model substitutions, live branches and checks that repeated a given catch of lies or the choice of place. Checks of movement, memory, rumors, voice queue and loading are saved.
 
-2026-11-01: десять сценариев режиссёра и летописца переведены в группу 2 на общий `off`; удалены собственные скрипты моделей, внутренние живые ветки и проверки подставленного выбора. Отказы валидаторов, повторные предложения и игровые последствия проверяются настоящим кодом.
+2026-11-01: ten scripts of the director and chronicler transferred to the 2 group `off`; removed own scripts models, internal live branches and checks of substituted selection. Validator failures, repeated offers and game consequences are verified by this code.
 
-2026-11-01: добавлены ручной раннер повторений, общий формат случаев, шесть живых наборов и отдельная команда `cards`. Группы автоматических сценариев будут описаны отдельной задачей.
+2026-11-01: added manual repeat runner, common case format, six live sets and a separate command `cards`. Automatic scripting groups will be described by a separate task.
 
-2026-11-01: после исправления сериализации выполнен один отдельно разрешённый чистый `haggle RUNS=1`: exit 0, `success`, 10 шагов и один повтор (11 запросов), автоматическая запись всех отчётов. Оба отчёта торга сохранены.
+2026-11-01: after the serialization correction, one separately allowed pure `haggle RUNS=1`: exit 0, `success`, 10 steps and one repeat (11 queries), automatic recording of all reports. Both trading reports saved.
 
-2026-11-01: исправлены замечания ревью: `retry` учитывается отдельным запросом; проверки принудительного challenge участвуют в зачёте; явный ответ «Нет…» распознаётся существующим правилом отказа. Расход чистого торга уточнён по сохранённой трассе без новых живых запросов.
+2026-11-01: revised comments: `retry` is accounted for by a separate request; compulsory challenge checks participate in the offset; the explicit answer "No" is recognized by the existing rule of rejection. Net bargaining consumption specified on the saved track without new live requests.
 
 
-## Самостоятельный остров
+## Standalone island
 
-`scripts/island.sh /tmp/island-run` принимает пустую папку результата. Синхронизация и сборка `engine-island`/`island-data` идут в `~/gothic-ai/e2e/$WORKTREE/island/`; имя worktree и `RYZEN_WORKTREE` берутся как в `ryzen.sh`, `gq` получает того же владельца. Замок общий с `ryzen.sh` — `~/gothic-ai/e2e/$WORKTREE.lock`, поэтому `ryzen.sh clean` и уборщик охватывают и остров; сборка и контракт капсулы — через `gq quick`, запуск — с `--display --display-shared`. Предел ожидания допуска — `RYZEN_LOCK_WAIT` секунд (по умолчанию 900). На Mac этот сценарий не переносится.
+`scripts/island.sh /tmp/island-run` takes out an empty result folder.  Linux synchronization and assembly of `engine-island`/`island-data` go into `~/gothic-ai/e2e/$WORKTREE/island/`;  worktree and `RYZEN_WORKTREE` are taken as in `ryzen.sh`, `gq` gets the same owner. The castle is shared with `ryzen.sh` — `~/gothic-ai/e2e/$WORKTREE.lock`, so `ryzen.sh clean` and the cleaner cover the island; assembly and contract capsules - via `gq quick`, launch - with `--display --display-shared`. Limit of waiting tolerance - `RYZEN_LOCK_WAIT` seconds (default 900). If Linux-host `ryzen` unavailable (or given `RYZEN_HOST=ryzen-win`), `scripts/island.sh` switching  Windows `ryzen-win` via [`scripts/ryzen_win.py`](../scripts/ryzen_win.py) and [`scripts/windows/island-remote.ps1`](../scripts/windows/island-remote.ps1): worktree and the lock lie in `D:\gothic-ai\e2e\<worktree>\` (root given by `RYZEN_WIN_ROOT`), instead `strace` and `env -i` used nuclear ETW (`Microsoft-Windows-Kernel-File` `0x1C90` + `Microsoft-Windows-Kernel-Process` `0x10`, native analysis of `OpenTraceW`/`ProcessTrace` → `etw-trace.jsonl.gz` `win-etw-v1`) format and cleaned Win32 environment redirecting `USERPROFILE`/`APPDATA`/`TEMP` to the inside of the run. This scenario is not carried over to Mac.
 
-Программа получает `env -i`: пустой HOME и каталоги XDG внутри прогона, только параметры окна/NVIDIA и `OPENGOTHIC_CENSUS`. Данные передаются через `--data`. `strace -f -yy` записывает файловые вызовы вместе с неудачными попытками; `ContentCensus` служит дополнительной переписью. В результат возвращаются `events.jsonl`, `census.json`, `strace.log.gz`, `report.json`, `program.log`, три PNG и `clip.mp4` (1280×720, H.264, 30 кадров/с; исходные PNG — 15 кадров на секунду времени программы, выходные кадры удваиваются без ускорения клипа). Кадры и временный HOME удаляются с Ryzen, кэш сборки остаётся. Результаты заявки архивирует `gq` в `/mnt/shared/gothic-ai/e2e/$WORKTREE/island/<run>/output/`. Папка `/tmp/layers-87-island-check` зарезервирована для надзирателя: свои прогоны направляют в другие пустые папки.
+Program receives `env -i`: hollow HOME catalogues XDG inside the run, only window parameters/NVIDIA and `OPENGOTHIC_CENSUS`. Data is transmitted through `--data`. `strace -f -yy` records file calls along with failed attempts; `ContentCensus` supplementary census. The result is `events.jsonl`, `census.json`, `strace.log.gz`, `report.json`, `program.log`, three PNG and `clip.mp4` (1280×720, H.264, 30 frames/s;  PNG — 15 frames per second of program time, output frames are doubled without clip acceleration). Footage and temporary HOME are removed from Ryzen, build cache remains. The results of the application archive `gq` in `/mnt/shared/gothic-ai/e2e/$WORKTREE/island/<run>/output/`.  `/tmp/layers-87-island-check` folder is reserved for the warden: your runs are sent to other empty folders.
 
-Готовую папку проверяет `python3 scripts/island_check.py /tmp/island-run`; `--run` вызывает запуск. Коды: 0 — все критерии выполнены; 1 — ошибка сборки целей, красный контракт капсулы или провал приёмки; 75 — нет допуска/занят замок; 76 — инфраструктура (SSH, rsync, конфигурация CMake, инструменты, дисплей). При ненулевом коде программы клип пропускается: проверка сохраняет `passed: false` и код процесса в `report.json`, даже если программа не успела записать события или PNG. Пороги записаны в проверке: 30–60 с, не менее трёх переходов через обе оси сетки 64 м, хотя бы один переход `Far→Near` и один `Near→Far` после старта, загрузка текстуры после старта, прыжок и последующее приземление, касание земли вне полёта, снимки `beach`, `rocks`, `hill`, завершение дорожки и код 0, отсутствие файловых обращений вне разрешённых корней. Проверка путей учитывает cwd, дочерние процессы, dirfd и разрешённые `strace -yy` цели ссылок. Системные корни перечислены в коде, пороги из программы не берутся.
+Checking the finished folder `python3 scripts/island_check.py /tmp/island-run`; `--run` trigger.  0 – all criteria met; 1 — target assembly error, capsule red contract, or acceptance failure; 75 — no admission/lock occupied; 76 — infrastructure (SSH, rsync, CMake configuration, tools, display). When the program code is non-zero, the clip is skipped: the check saves `passed: false` and the process code in `report.json`, even if the program did not have time to record events or PNG. Thresholds recorded in the check: 30–60 s, at least three transitions across both axes of the 64 m grid, at least one transition of `Far→Near` and one of `Near→Far` after start, loading texture after start jump and subsequent landing, touching the ground out of flight, images of `beach`, `rocks`, `hill`, track completion and 0 code, no file requests outside the allowed roots. Path checker takes into account cwd, child processes, dirfd and `strace -yy` permitted link goals. System roots are listed in the code, thresholds from the program are not taken.
 
-Дорожка `OpenGothic/island/scripts/route.txt` человекочитаемая, комментарии начинаются с `#`. `start x y z yaw` задаёт независимый старт в метрах и градусах. `move ms forward strafe turn pitch run` удерживает значения до следующей команды: движение −1…1, поворот/наклон в градусах в секунду, бег 0/1. `jump ms` нажимает прыжок один раз; `shot ms name` сохраняет PNG рядом с папкой `--capture` (без неё — рядом с `--events`); `end ms` завершает программу. Времена каждой группы команд должны возрастать. `--capture-every 2` сохраняет каждый второй кадр 30 Гц (15 PNG/с); шаг симуляции остаётся 60 Гц. По умолчанию `--capture-every 1`, поэтому встроенная `--demo` и прежняя съёмка не меняются. `--demo` и `--script` несовместимы.
+The `OpenGothic/island/scripts/route.txt` track is human-readable, comments begin with `#`. `start x y z yaw` sets an independent start in meters and degrees. `move ms forward strafe turn pitch run` holds values to the following command: movement −1…1, rotation / inclination in degrees per second, running 0/1. `jump ms` jumper once. In a normal window, `shot ms name` displays the frame on the screen and saves it next to `--events` as `name.png`. When recording frame-by-frame, the photo is saved next to the folder `--capture`.  `end ms` team completes program. The time of each team should increase. `--capture-every 2` retains every second frame of 30 Hz (15 PNG/s); simulation step remains 60 Hz.  `--capture-every 1` defaults, so the built-in `--demo` and previous shooting do not change. `--demo` and `--script` is incompatible.
 
-Событие `residency` содержит `id` куска и состояния `from`/`to`, включая `Outside`, если он встретится. Инициализация пояса записывается при 0 мс и не засчитывается как ходьба. События `texture` берут имя/источник, первый мип и счётчик повторных загрузок из нового read-only `Resources::textureSnapshot()`: начальные резидентные текстуры при 0 мс, затем новые публикации и изменения мипов. `ContentCensus` записывается целиком в конце; он не заменяет `strace`.
+The `residency` event contains the `id` piece and the `from`/`to` states, including `Outside` if it meets. Belt initialization is recorded at 0 ms and does not count as walking.  `texture` events take the name/source, first MIP and reboot counter from the new read-only `Resources::textureSnapshot()`: initial resident textures at 0 ms, then new publications and changes to the MIPs. `ContentCensus` written down in full at the end; it's not a substitute `strace`.
 
-**Ограничение:** `Camera::zFar()` равен 1000 м, всё поле острова — 384×384 м. На этом маршруте `Outside` недостижим, и полное освобождение GPU-кусков не проверяется. Подгрузкой и выгрузкой здесь считаются вход и выход из ближнего пояса `Near↔Far` (решение пользователя 2026-11-14). Дальность не меняется. Маршрут на 60 с идёт от западного пляжа мимо валуна, южнее истока ручья и вдоль травяного северного склона; пересекает четыре границы по X/Z. Капсула и камера заканчивают дальше трёх клеток от западных кусков; скальный пояс и крутые берега ручья остаются в стороне.
+**Limitation:** `Camera::zFar()` equal to 1000 m, the entire field of the island is 384×384 m. On this route, `Outside` is unachievable and the complete release of GPU pieces is not verified. Download and unloading are considered to be the entry and exit of the near belt `Near↔Far` (user decision 2026-11-14). Range doesn't change. The route on 60 with goes from the west beach past the boulder, south of the source of the stream and along the grassy northern slope; crosses the four borders X/Z. Capsule and camera finish further than three cells from western chunks; the rock belt and steep banks of the stream remain aside.
 
-`ContentCensus` здесь содержит 20 записей подмен: пять GLB предметов и 15 имён текстур (13 разных DDS-источников). Его `files` пуст. Он не видит 36 GLB кусков земли, индекс/описание мира и служебные файлы, а также 12 DDS normal/ORM; `strace` фиксирует все 41 GLB и 25 DDS. Счётчики `opens` переписи — обращения к подменам, а не число системных открытий файлов. Фактические публикации текстур журналируются отдельно через `textureSnapshot()`.
+`ContentCensus` this section contains 20 sub-records: five GLB items and 15 texture names (13 of different DDS sources). His `files` is empty. It does not see 36 GLB pieces of land, index/description of the world and service files, and 12 DDS normal/ORM; `strace` all 41 GLB is recorded and 25 DDS.  `opens` Counters – Substitution addresses, not number of system file openings. Actual texture publications are journaled separately through `textureSnapshot()`.
 
-### Журнал острова
+### Journal of the island
 
-2026-11-14: добавлены дорожка, события, запуск в чистом окружении и независимая проверка; после уточнения приёмка подгрузки проверяет переходы ближнего пояса, дальность сохранена.
+2026-12-08:  Windows `ryzen-win` support with automatic fallback with unavailable Linux `ryzen` (`scripts/ryzen_win.py`, `scripts/windows/island-remote.ps1`, `win-etw-v1` format in `scripts/island_check.py`, `gothic-island-program-test` included on MSVC in `OpenGothic/cmake/Island.cmake`). Live run on RTX 3080: `passed: true`, 448 with total (430,6 run + <1 native C# analysis ETW), 835 capsule checks, 900 frames (median 463 ms p95 476 ms), 4 boundary 14 `Far→Near` / 5 `Near→Far`, 1 jump/landing 9 textures, 1080 paths in ETW (41 GLB, 25 DDS), 0 Prohibited. Live negative `D:\Games\Gothic II\system\Gothic.ini` and non-existent `C:\Users\andry\nonexistent_gothic_leak.vdf` intercept rejected with code 1; competitive lock 75; `scripts/ryzen.sh du`  `clean` on `ryzen-win` checked. [Report](../reports/compute/2026-12-08-windows-island/README.md).
 
-Чистый прогон 2026-11-14: код 0, 60 с программы, 900 PNG → клип 60 с/1800 кадров, четыре границы, 14 `Far→Near` и пять `Near→Far`, один прыжок и одно приземление, девять публикаций текстур после старта, три снимка. `strace`: 1479 разных путей, вне разрешённых корней — 0. Полный запуск (сборка, очередь, съёмка, упаковка и получение файлов) — 448 с; интервал кадра при `strace` и PNG: медиана 456 мс, p95 475 мс. Это время съёмки, а не обычного интерактивного рендера.
+2026-12-06 — revised window images of `shot`  Metal ([#2064](https://github.com/kaifaty/GothicAI/issues/2064)). In the shot, the island draws a scene in a window-size texture. It saves this texture in PNG and copies it into a window.
 
-Три реальные подмены 2026-11-14 отвергнуты с кодом 1: успешное чтение файла установки даёт один запрещённый путь (остальные критерии проходят); обрезанная до 10 с дорожка пересекает одну границу вместо трёх; полный маршрут без прыжка даёт ровно 0 прыжков/0 приземлений и единственный провал этого критерия. Подмены удалены из исходников.
+2026-11-14: track, events, launch in clean environment and independent verification; after clarification of the acceptance of the loading checks the transitions of the near belt, the range is saved.
 
-После ревью 2026-11-14: падение до первого кадра (`std::abort()` в `Window`) возвращает 1 с сохранённым вердиктом `program exited with code 134`, без попытки собрать клип (97 с с новой сборкой). Синтаксическая ошибка в `islandscript.cpp` возвращает 1 (13,8 с); конфигурация CMake остаётся 76, красный контракт — 1. Проверки границ/выборок и кодов закреплены 30 Python-тестами, в том числе две границы, 61 с, редкие выборки и `..` от разрешённого dirfd. Ослабление `MIN_CROSSINGS` до 2 обнаруживается новым тестом. Общий замок worktree подтверждён конкурентным запуском: 75. Подмены удалены.
+Net run 2026-11-14: code 0, 60 from the program 900 PNG → clip 60 with /1800 frames, four boundaries 14 `Far→Near` and five `Near→Far`, one jump and one landing, nine post-launch textures, three snapshots. `strace`: 1479 different paths, outside the permitted roots — 0. Complete start (assembly, queue, shooting, packing and receiving files) – 448 s; frame interval at `strace` and PNG: median 456 ms, p95 475 ms. This is the time of shooting, not the usual interactive render.
+
+Three real 2026-11-14 substitutions rejected with 1 code: a successful read of the installation file gives one forbidden (path the rest of the criteria pass); A 10 cut from the track crosses one border instead of three; A complete route without jumping gives exactly 0 jumps /0 landings and the only failure of this criterion. Substitution removed from source.
+
+After 2026-11-14 review: Fall to first frame (`std::abort()` in `Window`) returns 1 with `program exited with code 134`, without attempting to assemble a clip (97 with a new build). Syntactic error in `islandscript.cpp` return 1 (13,8 s);  CMake configuration remains 76, red contract — 1. Border/sample checks and codes are fixed by 30 Python tests, including two boundaries, 61 c, rare samples and `..` from the allowed dirfd.  `MIN_CROSSINGS` to 2 weakening detected by new test.  worktree Common Lock Confirmed by Competitive Launch: 75. Substitution removed.

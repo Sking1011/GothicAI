@@ -1,71 +1,71 @@
-# Настил портовых кранов
+# Flooring of port cranes
 
-Шаг М2 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения), пункт «кромки настилов кранов», 2026-10-30. Лист замысла — [intent.md](intent.md), исполнение — [concept.md](concept.md). Не включено: ждёт приёмки и ворот пользователя по кварталу.
+Step M2 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan)Crane "flooring edges", 2026-10-30. Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Not included: waiting for the reception and gate of the user on the block.
 
-![Оригинал | наше: кран C с набережной, угол настила вблизи](vs-original.jpg)
+![Original | is ours: C crane with promenade, corner decked near](vs-original.jpg)
 
-## Почему краны
+## Why the taps
 
-Деревянных причалов в порту нет: набережная и пирс к кораблю каменные. `HARBOUR_WOOD_IRON_01` («доски с железом») лежит в порту на четырёх деревянных кранах; самая заметная его часть — дощатый настил крана. Его кромку и накладки и сделали. Ведущая сессия подтвердила замену 2026-10-30; силуэт и размеры кранов не меняются, это главная деталь.
+There are no wooden berths in the port: the embankment and the pier to the ship are stone. `HARBOUR_WOOD_IRON_01` ("iron boards") in the port on four wooden cranes; the most visible part is the boardboard crane. His edge and his pads and made. The lead session confirmed the replacement 2026-10-30; the silhouette and size of the cranes do not change, this is the main detail.
 
-## Что сделано
+## Work completed
 
-[`crane_deck.py`](../../../../scripts/content/world/crane_deck.py) — правка М1 на кусках четырёх кранов:
-- доски выходят на 3 см за бок плиты, толщина 8 см, под ними тень; углы закрыты клином;
-- на торцах и срезанных углах — торцы досок: каждая нарисованная доска (1,1 м) там — четыре доски по 26–30 см со щелью 2 см (3 см на нарисованных швах), у каждой свой вылет (ещё 0–4 см), своя толщина (7,2–8,7 см) и свой участок годичных колец `NW_NATURE_BARKRINGS_02`; угловые доски держат линию кромки;
-- четыре нарисованные накладки поднялись на 2 см над досками и кончаются торцом на краю плиты.
+[`crane_deck.py`](../../../../scripts/content/world/crane_deck.py) — editing1 crane-wise:
+- boards face on 3 cm behind the side of the plate, thickness 8 cm, under them shadow; corners closed by wedge;
+- at the ends and cut corners - the ends of the boards: each painted board (1,1 m) there - four boards in 26–30 cm with a slit 2 cm (3 cm on the painted seams), each has its own flight (still 0–4 cm), its own thickness (7,2–8,7 cm) and its section of annual rings `NW_NATURE_BARKRINGS_02`; corner boards hold the edge line;
+- four painted overlays rise by 2 cm above the boards and end with the end at the edge of the plate.
 
-Настилы A и B лежат через границу кусков: правка читает их из соседних кусков базы через новое `ctx.base_chunks` инструмента М1.
+Floorings A and B lie across the boundary of the pieces: editing reads them from adjacent chunks of the base via the new `ctx.base_chunks` tool M1.
 
-Набор — `harbour-volume-1`: части `working-8` и `cranedeck-1`.
+ `harbour-volume-1`: Parts of `working-8` and `cranedeck-1`.
 
-## Цена
+## Cost
 
-| Кусок | Настил | До | После | Δ треугольников |
+| Piece | floor | Do | After | Δ triangles |
 |---|---|---:|---:|---:|
 | `NEWWORLD/-2_-2` | A | 7 099 | 7 395 | +296 |
-| `NEWWORLD/-2_-3` | край B | 15 457 | 15 493 | +36 |
+| `NEWWORLD/-2_-3` | edge B | 15 457 | 15 493 | +36 |
 | `NEWWORLD/-2_-4` | B | 898 | 1 150 | +252 |
 | `NEWWORLD/-1_-1` | C | 1 301 | 1 597 | +296 |
 | `NEWWORLD/-1_0` | D | 1 556 | 1 852 | +296 |
 
-Время кадра: Ц1 на порту для трёх правок М2 вместе (`working-8 → harbour-volume-4`) — Δ p95 −0,05 %, в шуме, +16 тыс. треугольников на кадр (+1,3 %) ([отчёт](../../../performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
+Frame time: C1 port for three-motion M2 together (`working-8 → harbour-volume-4`) — Δ p95 −0,05 %, in noise, +16 thousand triangles per frame (+1,3 %) ([report](../../../performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
 
-## Приёмка
+## Acceptance
 
-Пакеты слепых пар `lightfix-1 | наше`, порядки `order-1` и `order-2` (вне git):
+Blind pairs `lightfix-1 | наше`, orders `order-1` and `order-2` (outside git):
 - `~/.local/share/gothic-ai/remaster/harbour-crane-deck/reviews/r4-deck-mid/`
 - `~/.local/share/gothic-ai/remaster/harbour-crane-deck/reviews/r4-deck-close/`
 
-Вторая приёмка (`r3l-*`): `crane-far` PASS, `deck-mid` спорно (REJECT | PASS), `deck-close` REJECT в обоих порядках — свойство P1 «торцы досок видны» не выполнено.
+Second acceptance (`r3l-*`): `crane-far` PASS, `deck-mid` is controversial (REJECT | PASS), `deck-close` REJECT in both orders – the P1 property "the ends of the boards are visible" is not fulfilled.
 
-Кадры: `~/.local/share/gothic-ai/remaster/harbour-crane-deck/captures/{original,harbour-volume-1}/`. Камера `crane-a` (кран A у корабля) снята, но настил там в тени корабля — пакета по ней нет.
+Footage: `~/.local/share/gothic-ai/remaster/harbour-crane-deck/captures/{original,harbour-volume-1}/`. The `crane-a` camera (crane A at the ship) is removed, but the flooring there is in the shadow of the ship - there is no package on it.
 
-## Доработка после первой приёмки (2026-10-30)
+## Refinement after the first admission (2026-10-30)
 
-По пунктам сохранения настилы прошли во всех шести вердиктах, свойство P1 «торцы досок видны» вблизи — нет у всех трёх рецензентов: торец кромки нёс полосу доски, растянутую по высоте в холодные вертикальные штрихи, а в 6,6 см от срезанного угла был прорезан шов. Теперь у граней кромки своя развёртка (бок — доска в масштабе, торец — сжатая доска), концы досок разведены на 2 см и выступают по-своему, у углов швов нет. Пары сняты против `working-8`.
+On the points of preservation, decking passed in all six verdicts, the property of P1 "the ends of the boards are visible" close - none of the three reviewers the edge of the edge carried a strip of board stretched in height into cold vertical strokes, and in 6,6 cm from the cut corner the seam was cut through. Now the edges of the edge have their own sweep (side - board to scale, end - compressed board), the ends of the boards are diluted on 2 cm and act in their own way, at the angles of the seams there are no seams. Couples are removed against `working-8`.
 
-## Доработка после второй приёмки (2026-10-30)
+## Refinement after second reception (2026-10-30)
 
-Кромка читалась отдельной обвязочной доской по периметру с волокном вдоль грани; стык на срезанном углу не сходился (конец торчал бруском); загиб накладок через кромку давал тёмные крючки и полоску на нарисованной стойке; верх кромки был голым бурым деревом. Теперь:
-- торцы — отдельные доски с торцевыми кольцами, щелями и разным выносом (см. выше);
-- угловые доски держат линию кромки и сходятся с клином, у клина своя развёртка;
-- накладки не загибаются;
-- верх кромки берёт доску в 8 см от края, где мох.
+The edge was read by a separate dressing board along the perimeter with a fiber along the edge; the junction on the cut corner did not converge (the end sticks out with a bar); bending the lining through the edge gave dark hooks and a strip on the painted rack; the top of the edge was a bare brown tree. Now:
+- ends - separate boards with end rings, slits and different takeaway (see above);
+- the corner boards hold the edge line and converge with the wedge, the wedge has its own sweep;
+- linings are not bent;
+- the top of the edge takes the board in 8 cm from the edge where the moss.
 
-В тени крана торцы видны слабо: при щели 1–1,5 см стыки на кадре `deck-close` терялись, поэтому щель 2 см и вынос до 4 см.
+In the shadow of the crane, the ends are weakly visible: with a 1–1,5 cm slit, the joints on the `deck-close` frame were lost, so the slit 2 cm and the removal to 4 cm.
 
-## Третья приёмка (2026-10-30)
+## Third reception (2026-10-30)
 
-Третья приёмка (`r4-deck-close`, `r4-deck-mid`): во всех четырёх вердиктах пункты сохранения — PASS; по правилу слияния обе пары спорные, потому что свойство P1 у нашего кадра «да» только в одном порядке. Ведущая сессия приняла настилы.
+Third acceptance (`r4-deck-close`, `r4-deck-mid`): all four verdicts contain the points of preservation — PASS; both pairs are controversial because the P1 property in our "frame" is yes in only one order. The moderator adopted flooring.
 
-## Известные остатки (приняты, не чинятся)
+## Known residues (adopted, not repaired)
 
-- брус кромки закрывает верх нарисованных стоек на боку плиты;
-- торцы досок вблизи читаются в одном порядке из двух (`r4-deck-close`, `r4-deck-mid`: свойство P1 у нашего кадра — да в `order-2`, нет в `order-1`).
+- the edge bar closes the top of the painted pillars on the side of the plate;
+- the ends of the boards are read in one of two order (`r4-deck-close`, `r4-deck-mid`: the property of P1 in our frame - yes in `order-2`, no in the image `order-1`).
 
-## Что спорно
+## What's controversial
 
-- Нарисованная доска шириной 1,1 м на торцах — четыре доски: сверху рисунок не делится, на торце видно четыре конца.
+- Drawn board with a width of 1,1 m on the ends - four boards: on top of the picture is not divided, on the end you can see four ends.
 
-- Накладки: по имени текстуры — железо, по рисунку — бурые полосы с гвоздями. Объём 2 см читается и так и так; цвет нарисованный.
+- Overlays: by the name of the textures - iron, according to the figure - brown stripes with nails. The volume of 2 cm is read both; colour.

@@ -104,7 +104,7 @@ Russian is officially supported by MiniMax (2.8), Fish Audio (S1/S2/S2.1), Qwen-
 
 ### Inferences
 - For Russian, Fish (S2/S2.1) has the strongest published objective evidence; Qwen is plausible but unproven per-language; MiniMax's published Russian numbers are from the 2025 model and were middling — 2.8 may be better but no evidence found.
-- WER measures intelligibility, not stress placement (ударения) or "foreign accent" in designed voices. Stress errors on rare names (Xardas/Ксардас, Innos, Beliar) must be tested by ear; Fish/MiniMax/Qwen all lack documented Russian stress-mark (`+`/U+0301) support in what I read.
+- WER measures intelligibility, not stress placement (stresses) or "foreign accent" in designed voices. Stress errors on rare names (Xardas/Xardas Innos, Beliar) must be tested by ear; Fish/MiniMax/Qwen all lack documented Russian stress-mark (`+`/U+0301) support in what I read.
 - Seed Audio 1.0, Seed-TTS 2.0, StepAudio and GLM-TTS should be treated as **not viable for Russian** until an official Russian listing appears.
 
 ### Gaps

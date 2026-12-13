@@ -1,182 +1,182 @@
-# Земля луга: материал, мягкая граница с дорогой, мелкая короткая трава
+# Land of the meadow: material, soft border with the road, small short grass
 
-Заметка замысла, 2026-11-14, и итог сборки, 2026-11-15: сначала [что вышло](#что-вышло), ниже — исследование и
-выбор пути, по которому она сделана. Цель «одна палитра» (в замысле — Д, у ведущего — Е) снята ведущим после
-первого хода. Продолжает [систему травы](../2026-11-14-grass-system/README.md) и строки В3 и В5
-[плана ландшафта](../../../docs/landscape-plan.md).
+Design note, 2026-11-14, and build result, 2026-11-15: first [came out](#outcome), below is the study and
+the choice of the way in which it is made. The goal of "one palette" (in the plan - D, the leader - E) removed the leading after
+first-motion. Continues [grass-system](../2026-11-14-grass-system/README.md) and lines B3 and5
+[landscape-plan](../../../docs/landscape-plan.md).
 
-## Что вышло
+## Outcome
 
-Сборка сделана 2026-11-15 в три хода, набор-черновик `meadow-ground-1` (копия `meadow-grass-1` и новые записи);
-рабочее содержимое не тронуто. В счёте задачи это круги со второго по четвёртый: первый круг — заметка замысла,
-третий ход сборки — [«Четвёртый круг»](#четвёртый-круг). Кадры — в [`shots/`](shots/), клипы — вне git. Ниже
-«выключено» — `main` с `OPENGOTHIC_GRASS=0`, «было» — `main` с набором `meadow-grass-1` (луг с травой до этой задачи), «стало» — эта
-ветка с набором `meadow-ground-1`; Ryzen, RTX 3080, 2560×1440, полдень.
+Assembling made 2026-11-15 in three moves, draft kit `meadow-ground-1` (copy `meadow-grass-1` and new records);
+work contents untouched. In the score of the problem, these are circles from the second to the fourth: the first circle is a note of the plan,
+third-stroke — ["Fourth lap"](#fourth-lap). Footage in [`shots/`](shots/), clips - out git. Below
+"turned off" - `main` with `OPENGOTHIC_GRASS=0`, "was" - `main` with `meadow-grass-1` (set, became)"-" this
+branch `meadow-ground-1`; Ryzen, RTX 3080, 2560×1440, noon.
 
-**Коротко.** Движок принят ведущим после первого хода: граница по треугольникам куска, два слоя земли, мелкая
-травинка, цена и проверки. Вид первого хода не принят: четыре названных дефекта ушли, но луг стал стриженым
-оливковым газоном с бурыми пятнами и бурой каймой у дороги. Второй ход начат с замера причины
-([«Что отняло жизнь»](#что-отняло-жизнь)) и исправил вид по нему ([«Вторая попытка»](#вторая-попытка)): палитра
-«было» вернулась, но короткая дернина читалась ровным низким газоном, а лысина — плоской площадкой. Пользователь
-посмотрел клипы 2026-11-15 и выбрал подмешать к мелкой травинке прежние широкие; это и лысина — третий ход
-([«Четвёртый круг»](#четвёртый-круг)). Итог на сегодня:
+**Summary.** The engine was taken by the leader after the first move: the boundary along the triangles of the piece, two layers of earth, a small one
+grass, price and checks. View of the first move not accepted: four named defects left, but the meadow became sheared
+olive lawn with brown spots and brown border by the road. The second move starts with the measurement of the cause
+(["What took a life"](#what-took-a-life)) and corrected the view by it (["Second attempt"](#second-attempt)): palette
+"it was" back, but the short sod was read by a flat low lawn, and the bald spot was a flat platform. User
+I watched the clips of 2026-11-15 and chose to mix the former wide blade of grass with a small blade of grass; this is the baldness
+(["Fourth lap"](#fourth-lap)). Conclusion for today:
 
-- **короткая дернина снова стоит.** С игровой камеры она читается стоящей травой на всех видах, где второй ход
-  был хуже «было»; клиньев у колеи и под низкой камерой нет;
-- лысина — место, где трава редеет и видна земля: дернина распадается к ней на островки и пучки, земля тёплая
-  бурая, с рельефом; с игровой камеры это небольшой акцент без контура;
-- то, что дал второй ход, осталось: граница с дорогой, вид под ноги, палитра, высокая трава;
-- ограждения выдержаны: яркость (`meadow-1` — 0,923), пестрота 0,93–1,03 от «было» (`far` — 0,95 вместо 0,87);
-  трава и новая земля прибавляют к кадру `main` без травы 1,02–1,14 мс с трассировкой по умолчанию и 0,89–1,34 мс
-  без неё (`far` без трассировки — на грани: в худшем прогоне +1,44 из 1,5) — [«Цена»](#цена-четвёртого-круга);
-- **до «было» не дотянуто в четырёх местах**, все названы в [«Что не так»](#что-не-так): на 10–20 м пучки
-  спокойнее по тону; полоса 1–1,5 м вдоль колеи ровнее; нижний левый край лысины с 80 см ещё различим; земля
-  обочины — ровная буро-серая полоса (по слову ведущего это следующая задача, материал дороги).
+- **turf-shoot.** From the game camera it is read standing grass on all views, where the second move
+  it was worse, "was."; there are no wedges at the track and under the low camera;
+- baldness is a place where the grass thins and the earth is visible: the sod breaks down to it into islands and bundles, the earth is warm
+  brown; with a game camera, it's a little accent without a contour;
+- what the second move gave, remained: the border with the road, the view under the feet, the palette, the tall grass;
+- fences are kept: brightness (`meadow-1` — 0,923), variegation 0,93–1,03 from "was" (`far` — 0,95 instead of was 0,87);
+  grass and new earth add to the frame `main` without grass 1,02–1,14 ms with default trace and 0,89–1,34 ms
+  without it (`far` without tracing - on edge: in the worst run of +1,44 from the 1,5) — ["Cost"](#the-price-of-the-fourth-round);
+- **it was not "in" four places**, all named in ["What's wrong"](#whats-wrong): at 10–20 m beams
+  calmer; strip 1–1,5 m flatter along the track; lower left edge of baldness with 80 cm still distinguishable; land
+  side of the road - a smooth brown-gray strip (according to the leader, this is the next task, the material of the road).
 
-Съёмка третьего хода одна, пересъёмки не было; после неё вид не менялся.
+The third move was shot one, there was no reshoot; after that, the look didn't change.
 
-### Приёмка и рабочее содержимое
+### Reception and work content
 
-2026-11-15 пользователь посмотрел клипы четвёртого круга и принял луг: «Принимаю». В тот же день ведущий перенёс
-луг в рабочее содержимое:
+2026-11-15 the user watched the clips of the fourth circle and received the meadow: "I accept". The same day, the host moved on
+grassland:
 
-- **Набор `working-19`** = `working-18` плюс часть `meadow-ground-part-1`: шесть записей (`grass` и `ground` у
-  `NW_NATURE_WALDBODEN_03`, `verge` у пяти текстур дороги) и шесть карт двух слоёв. Скальные записи
-  набора-черновика в него не входят: вид скал и пучков ещё ждёт слова пользователя. Остальные 278 файлов набора
-  совпадают с `working-18` байт в байт. `building_set.py compose` для этого научился переносить карты слоёв записи
+- **Set `working-19`** = `working-18` plus a portion of `meadow-ground-part-1`: six entries (`grass` and `ground` y
+  `NW_NATURE_WALDBODEN_03`, `verge` five textures of the road) and six maps of two layers. Rock records
+  the draft set does not include: the view of rocks and beams is still waiting for the user's word. The rest of the 278 files set
+  it is the same as `working-18` bytes per byte. `building_set.py compose` so I learned to carry maps of layers of record
   (`ground.sward`, `ground.earth`, `fringe`).
-- **Проверка на Metal** (долг #1409). Игра `main` на `cde546f6a`, Mac M1 Pro, окно 1600×900, набор `working-19`,
-  виды `meadow-1..4`, `far`, `game-verge-across`, `game-verge-along`, `bare-low` сценария луга. Слои земли и полоса
-  обочины рисуются, травинки кончаются там же, где дернина, лысина — земля с рельефом; в журнале конвейеров
-  `failures=0`, записей материалов 99, ошибок записей нет. Трассировка на Metal выключена правилом движка, поэтому
-  свет отличается от кадров Ryzen; попиксельно кадры не сверялись. Кадры: [лысина](shots/mac-bare-low.jpg),
-  [луг и колея](shots/mac-meadow-1.jpg).
-- **Игра лаунчера на Mac** была собрана 14.11 до системы травы: записи без карт она прочла бы как материал без
-  карт. Перед включением набора она пересобрана из `main`. Набору с новыми полями записи нужна сборка не старше
-  этих полей — проверяй дату бинарника перед `enable`.
+- **Checking for Metal** (debt #1409).  `main` game on `cde546f6a`, Mac M1 Pro, 1600×900 window, set `working-19`,
+   `meadow-1..4`, `far`, `game-verge-across`, `game-verge-along`, `bare-low` meadow scenarios. Layers and stripes
+  the sides are drawn, the blades of grass end where the sod, baldness - the land with relief; pipeline-book
+  `failures=0`,  99 records, no errors in records. Tracing on Metal is turned off by the engine rule, so
+  light is different from frames Ryzen; pixel-wise, no matching. Footage: [baldness](shots/mac-bare-low.jpg),
+  [grassland](shots/mac-meadow-1.jpg).
+- **Launcher game Mac**  14.11 was collected before the grass system: the records without cards she would read as material without any
+  map. Before the set is included, it is reassembled from `main`. A set with new recording fields needs assembly no older than
+  check the date of the binary before `enable`.
 
-Материал самой дороги — следующая задача: [заметка дороги](../2026-11-15-meadow-road/README.md).
+The material of the road itself is the next task: [roadmark](../2026-11-15-meadow-road/README.md).
 
-### Что построено
+### What was built
 
-- **Земля луга — два слоя по позиции мира.** Поле `ground` записи текстуры с травой: дернина (повтор 4 м) и земля
-  (повтор 2 м), у каждого альбедо, нормаль и ORM с высотой в синем канале. Слои лежат по мировым x и z, а не по UV
-  меша; на склоне круче ~50° остаётся нарисованная текстура. С 15 до 40 м цвет дернины переходит к её же выборке с
-  повтором в 5,3 раза крупнее (поле `far`) — так повтор 4 м издали не виден; нормаль слоёв гаснет к 30 м. Шейдер —
+- **The land of the meadow - two layers in the position of the world.**  `ground` field records texture with grass: turf (repeat 4 m) and earth
+  (repeat 2 m), each albedo, normal and ORM with height in the blue channel. Layers lie on the world's x and z, not on the world's UV
+  slug; on the slope of the steeper ~50° remains painted texture. From 15 to 40 m, the color of the sod goes to its sample with the same
+  repeating 5,3 times larger ( `far` field) - so the 4 repeat is not visible from a distance; normal layers fade to 30 m. Shayder —
   `shader/grass/grass_layers.glsl`.
-- **Крупная вариация дернины.** Тон дернины шейдер поворачивает по шуму пятен расстановки (`grassPatch`, пятна
-  2–10 м): суше и светлее там, где короткая дернина, зеленее и глубже к кочкам (`GrassSwardDry`, `GrassSwardLush` в
-  `grass_common.glsl`). Сама карта дернины пёстрая на размере пучка: зелёные пучки, солома и тёмная почва между
-  ними.
-- **Одно правило покрытия у расстановки и у шейдера земли.** Где дернина, где земля и где стоят травинки, считает
-  одно правило в целых числах: `graphics/grass/grasscover.h` на процессоре и `shader/grass/grass_cover.glsl` в
-  пикселе; тест проверяет сторону процессора (долг [#1411](https://github.com/kaifaty/GothicAI/issues/1411):
-  текст шейдера он не читает). Лысина — пятно того же правила: радиус 30–70 см, край неровный. Лысин на треть
-  меньше, чем в первом ходе, и на них стоит часть мелких травинок (56 из 256). С третьего хода дернина редеет к
-  лысине на 70 см и по дороге распадается на островки и пучки, а земля лысины — сухая тёплая бурая, с рельефом
-  (`GrassSpotEarthHigh`, `GrassSpotEarthLow`; [«Четвёртый круг»](#лысина)). Линию между слоями двигают их высоты.
-- **Граница с дорогой — вариант (б) ведущего.** Расстояние до границы считается при загрузке из треугольников куска:
-  рёбра между лугом и дорогой собираются в отрезки и кладутся в один буфер (`graphics/grass/grassborder.*`, одна
-  новая привязка `L_GrassBorder` в проходе G-буфера ландшафта). Формат базы, отпечаток и импорт не менялись;
-  запасная текстура R8 не понадобилась. Запись дороги с единственным полем `verge` (у `PATH_06`, `PATH_06_TCROSS`,
-  `PATH_06_END`, `PATH_05`, `PATH_05_TO_06`, только в наборе-черновике) пускает слои луга на полосу дороги: языки
-  дернины заходят до 90 см за ребро (`reach`), земля луга лежит на полосе до 50 см (`margin`) и кончается комьями.
-  Во втором ходе полоса сужена: её конец гуляет на 10 см вместо 25, заливы земли заходят в луг на 20 см вместо 35.
-  Земля полосы приведена к тону дороги. Травинки стоят по тому же правилу — на языках и редкими одиночными на
-  земле полосы.
-- **Мелкая короткая трава.** Поле `"fine": 1` внутри `grass`: на низкой дернине травинки стоят на каждом узле
-  решётки 4 см и втрое уже (0,5–0,75 см у корня вместо 1,63–2,4 см у прежней короткой травы), в своём кольце:
-  полная плотность до 4 м, редеют до 20 м. Во втором ходе мелкая травинка стоит почти прямо (наклон 8–20°), повёрнута как придётся и
-  отличается цветом от соседней — сверху это травинки, а не завитки шерсти. Высокая трава и кочки рисуются как
-  раньше.
-- **Широкая травинка в короткой дернине.** Поле `"broad"` внутри `grass` (0..1, по умолчанию 1): доля прежних
-  широких коротких травинок, которые стоят среди мелких. Они стоят пучками в целой дернине и держатся в стороне
-  от голой земли: ни одной на обочине, ближе 25 см к границе и на редеющей дернине у лысины. Без `fine` поле
-  ничего не меняет. Правило — в [«Четвёртом круге»](#как-держатся-обе-половины-цели).
-- **Цвет травинки.** Цель Е (оттенок травы не дальше ~3° от земли) снята ведущим: она свела траву в один цвет.
-  Новое правило: корень травинки берёт цвет дернины под ним, кончик остаётся таким же, как на `main`, — зелёный
-  или соломенный поверх цвета нарисованной земли (`grass.vert`, `grass.frag`). Набор без `ground` идёт прежним
-  путём.
-- **Карты слоёв** запечены в Blender сверху вниз из уже лежащих сканов пучков и камней
-  (`scripts/content/mesh3d/blender/meadow_patch.py`, рецепт `grass_patch.py`), приведены к цвету луга и собраны в
-  набор скриптом `scripts/content/landscape_meadow_ground.py`. Нового скана земли нет (решение ведущего).
-- **Выключатель один.** `OPENGOTHIC_GRASS=0` и `[INTERNAL] grass=0` убирают и травинки, и новую землю; `ground`
-  показывает новую землю без травинок ([кадр](shots/meadow-2-ground.jpg): слева `main` без травы, справа ветка с
+- **A large variation of sod.** The shader's tone of turf turns on the noise of the spots of the arrangement (`grassPatch`, spots
+  2–10 m): drier and lighter where the sod is short, greener and deeper to the bumps (`GrassSwardDry`, `GrassSwardLush` in
+  `grass_common.glsl`). The map of the sod is colorful on the size of a beam: green bundles, straw and dark soil between
+  them.
+- **One rule of coverage at the placement and at the shader of the earth.** Where the turf, where the earth and where the grasses stand, he believes
+  one rule in integers: `graphics/grass/grasscover.h` on the processor and `shader/grass/grass_cover.glsl` in
+  pixel; the test checks the side of the processor (debt [#1411](https://github.com/kaifaty/GothicAI/issues/1411):
+  he doesn't read shader). Baldness - a spot of the same rule: radius 30–70 cm, edge uneven. Baldness by a third
+  less than in the first course, and they are part of small blades of grass (56 of the 256). On the third move, the turf thins to
+  baldness on 70 cm and on the road breaks into islands and bundles, and the bald ground is a dry warm brown, with relief
+  (`GrassSpotEarthHigh`, `GrassSpotEarthLow`; ["Fourth lap"](#baldness)). The line between the layers is moved by their heights.
+- **The border with the road - option (b) of the lead.** The distance to the boundary is considered when loading from the triangles of the piece:
+  the ribs between the meadow and the road are collected in segments and placed in one buffer (`graphics/grass/grassborder.*`, one
+  new `L_GrassBorder` binding in the G landscape buffer passage). The format of the base, print and import did not change;
+   R8 texture was not needed. Recording of the road with a single `verge` (field `PATH_06`, `PATH_06_TCROSS`,
+  `PATH_06_END`, `PATH_05`, `PATH_05_TO_06`, only in a draft set) lets layers of meadows into the road lane: languages
+  turfs come up to 90 cm behind the edge (`reach`), the meadow land lies on the strip to 50 cm (`margin`) and ends in comas.
+  In the second course, the strip is narrowed: its end walks on 10 instead 25The bays of the earth enter the meadow 20 instead 35.
+  The land strip is brought to the tone of the road. Herbs are the same rule - in tongues and rare singles on the
+  land-strip.
+- **Small, short grass.**  `"fine": 1` field inside `grass`: on low sod blades of grass stand on each node
+   4 cm and three times already (0,5–0,75 cm at the root instead of 1,63–2,4 cm at the former short grass), in its ring:
+  full density to 4 m, thinning to 20 m. In the second course, a small blade of grass stands almost straight (tilt 8–20°), turned as it should and
+  different color from the neighboring - on top it is a blade of grass, not curls of wool. The tall grass and the buds are drawn as
+  earlier.
+- **A wide blade of grass in a short sod.**  `"broad"` field inside `grass` (0.1, default 1): share of previous
+  short, wide grass that stand among the small. They stand in bundles in a whole sod and keep away from
+  from bare ground: none on the roadside, closer to 25 cm to the border and on thinning sod at the bald spot. No `fine` field
+  it doesn't change anything. The rule is in ["Fourth lap"](#how-both-halves-of-the-target-hold).
+- **The color of the blade of grass.** Target E (the shade of grass is no further than ~3° from the ground) was shot by the presenter: she reduced the grass to one color.
+  The new rule is that the grass root takes the color of the turf underneath, the tip remains the same as on `main`
+  or thatched over the color of the painted earth (`grass.vert`, `grass.frag`). The set without `ground` is the same
+  route.
+- **Layer maps** baked in Blender from top to bottom from already lying scans of bundles and stones
+  (`scripts/content/mesh3d/blender/meadow_patch.py`, recipe `grass_patch.py`), given to the color of the meadow and collected in
+  script `scripts/content/landscape_meadow_ground.py`. No new land scan (leader's decision).
+- **Switch one.** `OPENGOTHIC_GRASS=0`  `[INTERNAL] grass=0` removes grass and new land; `ground`
+  shows new earth without grass ([frame](shots/meadow-2-ground.jpg): left `main` without grass, right branch with
   `ground`).
-- **Замер пестроты.** `scripts/grass_look.py variety` и стенд `landscape-meadow-variety.bench`; для разбора по
-  частям — биты `grass parts 4096` (земля со слоями рисуется как нарисованная) и `8192` (краска квадратов), и
-  `OPENGOTHIC_GRASS_FINE=0` (короткой дернине — прежние широкие травинки) и `OPENGOTHIC_GRASS_BROAD=<0..100>`
-  (доля широких травинок среди мелких в процентах, поверх поля `broad` записи). В игре они ничего не меняют.
+- **Measurement of the variegated.** `scripts/grass_look.py variety` and test bench `landscape-meadow-variety.bench`; parsing
+  parts - bits `grass parts 4096` (earth with layers is drawn as drawn) and `8192` (paint squares), and
+  `OPENGOTHIC_GRASS_FINE=0` (short turf - the former wide blades of grass,) and `OPENGOTHIC_GRASS_BROAD=<0..100>`
+  (the proportion of broad grass blades among small ones as a percentage, over the `broad` field of recording). They don't change anything in the game.
 
-### Находки по ходу
+### Finds on the go
 
-- **Карты слоёв никто не просил у стриминга.** Шесть карт читались грубым уровнем загрузки мира и не уточнялись:
-  слои рисовались размытыми. Теперь их требует материал-владелец вместе со своими картами.
-- **Тень между травинками удваивалась.** Карта дернины уже несёт свою тень, и множитель 0,72 поверх неё опустил
-  солнечный луг до 0,894 от «выключено» на `meadow-1`. У земли со своей дерниной множитель 0,82.
-- **Стенд: проход не дожидался конца.** Команда `goto` не снимает очередь `walkto`: если герой не дошёл за время
-  записи, после прыжка он уходил доделывать проход, и в следующем клипе стоял не там. В `landscape-meadow.bench`
-  после обоих проходов стоит `waitarrive`.
-- **Кадры «было» и «стало» надо снимать одним сценарием.** Первый «было» для замера пестроты снят более длинным
-  стендом, и поздние виды вышли на 8–25 с позже по времени игры: разница с веткой на старом наборе была 1,6–2,9 из
-  255 вместо 0,6–1,3. «Было» переснят на `main` тем же стендом, таблицы пересчитаны.
+- **No one asked for a map of the layers from streaming.** Six cards were read at the rough level of the world load and were not specified:
+  layers were painted blurry. Now they require the material owner along with their cards.
+- **The shadow between the blades of grass doubled.** The map of the sod is already carrying its shadow, and the 0,72 multiplier has lowered it over it
+  solar meadow to 0,894 from "off" to `meadow-1`. The land with its turf multiplier 0,82.
+- **Stand: The passage didn't wait for the end.**  `goto` team does not remove `walkto` queue: if the hero did not reach the time
+  after the jump, he went to finish the passage, and in the next clip he was standing in the wrong place. V `landscape-meadow.bench`
+  after both passes is `waitarrive`.
+- **The "was" and "became" should be shot in one scenario.** The first "was" for measuring the diversity was removed longer
+  the test bench, and the late views came out on 8–25 with a late game time: the difference with the wicket on the old set was 1,6–2,9 from the
+  255 instead of 0,6–1,3. "Was" reshooted on `main` by the same booth, tables recalculated.
 
-### Что отняло жизнь
+### What took a life
 
-Замер до правок второго хода, состояние первого хода (коммит `1a9e32c0d`). Мера — `grass_look.py variety`: разброс
-яркости (логарифма) и оттенка земли луга на трёх масштабах — между квадратами 5 м, между квадратами 0,5 м внутри
-квадрата 5 м и между пикселями внутри квадрата 0,5 м (масштаб травинки). Свет вынут: каждый пиксель делится на
-пиксель кадра с закрашенной землёй (`--light`). Итог `variety` — среднее геометрическое четырёх отношений двух
-крупных масштабов к «было». Стенд возвращал части вида к `main` по одной; виды — `game-verge-along`, кадр прохода
-`meadow-walk` (`walk-mid`) и `far`.
+Measurement to the corrections of the second move, the state of the first move (committee `1a9e32c0d`). Measure - `grass_look.py variety`: scatter
+brightness (logarithm) and shade of the meadow land on three scales - between squares 5 m, between squares 0,5 m inside
+square 5 m and between pixels within the square 0,5 m the (scale of the blade of grass). Lights out: each pixel is divided into
+pixel earth-painted (`--light`).  `variety` is the geometric mean of the four relations of two
+of a large scale to the "was". The test bench returned parts of the view to `main` one by one; views - `game-verge-along`, frame of passage
+`meadow-walk` (`walk-mid`) and `far`.
 
-| Что возвращено к `main` | `game-verge-along` | `walk-mid` | `far` | яркость между пикселями |
+| What's back to `main` | `game-verge-along` | `walk-mid` | `far` | brightness |
 |---|---|---|---|---|
-| ничего: «стало» первого хода | 0,89 | 1,00 | 0,93 | 0,51 на `game-verge-along` |
-| (1) кончики травинок | 0,86 | 0,96 | 0,95 | 0,53–0,68 |
-| (1б) цвет корня травинки | 0,93 | 1,02 | 0,93 | 0,67–0,77 |
-| 1 и 1б | 0,90 | 0,97 | 0,94 | |
-| (2) тень между травинками | 0,91 | 0,97 | 0,93 | 0,53–0,70 |
-| (3) нарисованная земля вместо слоя дернины | 0,93 | 0,99 | 0,92 | 0,86–0,91 |
-| 2 и 3 | 0,95 | 0,96 | 0,91 | |
+| nothing: "Became" the first move | 0,89 | 1,00 | 0,93 | 0,51 on `game-verge-along` |
+| (1) grass-tips | 0,86 | 0,96 | 0,95 | 0,53–0,68 |
+| (1b) grass root color | 0,93 | 1,02 | 0,93 | 0,67–0,77 |
+| 1 and 1b | 0,90 | 0,97 | 0,94 | |
+| (2) grass-shade | 0,91 | 0,97 | 0,93 | 0,53–0,70 |
+| (3) earth-paint turf-plate | 0,93 | 0,99 | 0,92 | 0,86–0,91 |
+| 2 and 3 | 0,95 | 0,96 | 0,91 | |
 | 1–3 | 0,98 | 0,96 | 0,93 | |
-| (4) широкая травинка вместо мелкой | 0,91 | 1,02 | 0,99 | 0,52–0,66 |
-| 4 и 1 | 0,88 | 0,98 | 0,99 | |
-| 4 и 3 | 0,93 | 0,99 | 0,97 | |
-| все четыре | 0,98 | 0,97 | 0,98 | 1,00–1,03 |
+| (4) grass-bread | 0,91 | 1,02 | 0,99 | 0,52–0,66 |
+| 4 and 1 | 0,88 | 0,98 | 0,99 | |
+| 4 and 3 | 0,93 | 0,99 | 0,97 | |
+| four | 0,98 | 0,97 | 0,98 | 1,00–1,03 |
 
-Что из неё следует:
+What does it mean:
 
-- **Больше всех отнял слой дернины (3)**, за ним — цвет корня травинки (1б), взятый с той же ровной карты. Тень
-  (2) и кончики (1) весят меньше, мелкая травинка (4) по этой мере — меньше всех, заметна только на `far`.
-- **Итоговое число почти не различало первый ход.** 0,89–1,00 прошло бы ограждение 0,8, хотя луг читался газоном.
-  Говорящие столбцы — масштаб травинки (0,51 от «было») и яркость между квадратами 0,5 м (0,64 на
+- **The most snatched turf (3)**, behind it is the root color of the blade of grass (1)b taken from the same flat map. Shadow
+  (2) the tips (1) weigh less, the small blade of grass (4) is the smallest, visible only on the surface `far`.
+- **The total number hardly distinguishes the first move.** 0,89–1,00 the 0,8 fence would have passed, although the meadow was read by the lawn.
+  Talking columns – the scale of the blade of grass (0,51 from "was") and the brightness between the squares of 0,5 m (0,64 on the surface of the square
   `game-verge-along`).
-- **Карта дернины была ровной.** Разброс логарифма яркости на 8 мм / 6 см / 0,5 м: нарисованная земля
-  0,128 / 0,406 / 0,904, дернина первого хода 0,073 / 0,276 / 0,492; оттенка — 3,6 / 9,9 / 26,1° против
+- **The map of the sod was flat.** Spread of logarithm brightness on 8 mm / 6 cm / 0,5 m: painted earth
+  0,128 / 0,406 / 0,904, first-motion 0,073 / 0,276 / 0,492; hue - 3,6 / 9,9 / 26,1° vs
   1,5 / 4,4 / 6,8°.
 
-### Вторая попытка
+### Second attempt
 
-По таблице сделано: кончики травинок возвращены к `main`, корень — от дернины; карта дернины стала пёстрой, шейдер
-добавил сухие и сочные места по шуму пятен; обочина сужена и приведена к тону дороги; лысин меньше, они мельче и
-светлее; мелкая травинка стоит прямо. Порядок хода, с пробами:
+The table is done: the tips of the grasses are returned to `main`, the root is from the sod; the turf map is motley, shader
+added dry and juicy places by the noise of spots; side of the road narrowed and brought to the tone of the road; baldness is smaller, they are smaller and
+lighter; grass-bowl. Order of course, with the test:
 
-1. **Первая попытка** снята и измерена. Палитра вернулась, но `far` дал 0,83, масштаб травинки — 0,76–0,77. Проверка
-   частью: кадр `walk-mid` с нарисованной землёй вместо слоёв равнялся «было» (разброс логарифма яркости 0,700
-   против 0,723, оттенка 18,3° против 19,0°), со слоями — 0,524 и 9,4°. Причина — всё ещё карта дернины.
-2. **Одна правка по этому замеру:** карта дернины с вариацией на размере пучка, мягче поворот тона по пятнам,
-   земля лысины сухая и светлая. Карта после неё: 0,124 / 0,373 / 0,682 и 2,3 / 9,6 / 12,7°, средний оттенок 55,4°
-   (нарисованная — 56,0°).
-3. **Замер правки показал промах по яркости:** `meadow-1` — 0,875 от «выключено» при ограждении 0,90. Причина
-   измерена: темнее только ближние полосы, от тени между травинками 0,74 и ослабленного сухого тона. Две
-   постоянные возвращены по замеру (тень 0,82, сухой тон светлее), и только потом сняты итоговые кадры. Это
-   калибровка тона сверх одной правки; говорю о ней прямо.
-4. **Итоговая съёмка** — кадры, клипы, таблицы ниже. После неё вид не менялся.
+1. **First attempt** measured. Palette back, but `far` gave 0,83, grass scale — 0,76–0,77. Verification
+   part: the frame `walk-mid` with the painted earth instead of layers equaled " was (spread logarithm brightness 0,700
+   against 0,723, 18,3° vs. 19,0°), with layers of 0,524 and 9,4°. The reason is still the map of the sod.
+2. **One edit on this measurement:** turf map with variation on the size of the beam, softer tone turn on the spots,
+   baldland. Map after it 0,124 / 0,373 / 0,682 and 2,3 / 9,6 / 12,7°, mid-color 55,4°
+   (painted — 56,0°).
+3. **The measurement of the edit showed a miss in brightness:** `meadow-1` — 0,875 from "off" in the fencing 0,90. Reason
+   measured: darker only near bands, from the shadow between the blades of 0,74 and a weakened dry tone. Two
+   constant returned by measurement (shadow 0,82, dry tone lighter), and only then removed the final frames. It's
+   calibration; I'm talking straight about her.
+4. **The final shot** — footage, clips, tables below. She didn't change her appearance after.
 
-Пестрота итога против «было» (свет вынут; «было» — `main` `63f4b83f4`, тот же стенд):
+The diversity of the result "versus" (was light out; "was" - `main` `63f4b83f4`, same test bench):
 
-| Вид | первый ход | первая попытка | **итог** | итог, как видно | итог + нарисованная земля | итог + широкие травинки | оба |
+| Type | first | first attempt | **final** | result, as you can see | sum total + painted earth | summation + broad grass | both |
 |---|---|---|---|---|---|---|---|
 | `game-verge-along` | 0,90 | 0,90 | **0,91** | 0,97 | 1,00 | 0,93 | 1,00 |
 | `walk-mid` | 0,98 | 1,03 | **1,00** | 1,01 | 0,96 | 1,02 | 0,99 |
@@ -184,10 +184,10 @@
 | `meadow-1` | 0,88 | 0,86 | **0,90** | 0,89 | — | 0,93 | — |
 | `meadow-3` | 0,84 | 0,97 | **0,95** | 0,95 | — | 0,95 | — |
 
-Ограждение 0,8 выдержано на всех видах. По масштабам (итог к «было»: яркость и оттенок на 5 м, на 0,5 м, между
-пикселями):
+ 0,8 fence is designed for all types. By scale (the result to "was": brightness and hue at 5 m, at 0,5 m, between
+pixel):
 
-| Вид | 5 м | 0,5 м | пиксели |
+| Type | 5 m | 0,5 m | pixel |
 |---|---|---|---|
 | `game-verge-along` | 0,95 / 1,07 | 0,76 / 0,89 | 0,88 / 0,86 |
 | `walk-mid` | 1,07 / 1,04 | 0,92 / 0,96 | 0,91 / 0,86 |
@@ -195,89 +195,89 @@
 | `meadow-1` | 1,07 / 0,95 | 0,87 / 0,75 | 0,92 / 0,91 |
 | `meadow-3` | 1,02 / 0,98 | 0,90 / 0,88 | 0,89 / 0,84 |
 
-Масштаб травинки поднялся с 0,51 до 0,86–0,92. Ниже 0,8 остались два отдельных столбца: яркость на 0,5 м на
-`game-verge-along` (0,76) и оттенок на 0,5 м на `meadow-1` (0,75).
+The scale of the grass rose from 0,51 to 0,86–0,92. Below 0,8, two separate columns remain: brightness at 0,5 m per
+`game-verge-along` (0,76) and hue at 0,5 m by `meadow-1` (0,75).
 
-### Четвёртый круг
+### Fourth lap
 
-2026-11-15 пользователь посмотрел три клипа и кадры второго хода и выбрал вариант (б) из
-[«Что не так»](#что-не-так): подмешать к мелкой травинке на коротких участках прежние широкие короткие травинки и
-пучки. Причина принята: глазу не хватало формы травинки, а мера пестроты её не видит. В том же круге — лысина.
-Земля обочины по слову ведущего не трогалась: материал самой дороги — следующая задача.
+2026-11-15 the user watched three clips and frames of the second move and chose option (b) from the
+["What's wrong"](#whats-wrong): mix with a small blade of grass in short areas of the former wide short blades of grass and
+tufts. Reason accepted: the eye lacked the shape of a blade of grass, and the measure of diversity does not see it. Same circle, bald.
+Land of the roadside by the word of the presenter did not touch: the material of the road itself is the next task.
 
-Цель круга: короткая дернина с игровой камеры читается стоящей травой, и ни одна травинка не читается клином; на
-видах, где второй ход был хуже «было», «стало» не менее живое; лысина — место, где трава редеет и видна земля.
+Purpose of the circle: a short sod from the game camera is read by standing grass, and no blade of grass is read by the wedge; on
+for instance, where the second move was worse than "was", "became" no less alive; baldness is a place where the grass thins and the ground is visible.
 
-#### Как держатся обе половины цели
+#### How both halves of the target hold
 
-Половины тянут в разные стороны: широкая травинка даёт стоящую траву, и она же — клин. Клинья первого осмотра были
-в двух местах: у края колеи и вблизи низкой камеры, где одиночные короткие травинки стоят боком на фоне голой
-земли. В глубине короткого участка та же широкая травинка читалась травой. Отсюда правило: **широкая травинка
-стоит только в компании и только над целой дерниной; к голой земле выходит мелкая.**
+Half pull in different directions: a wide blade of grass gives standing grass, and it is also a wedge. The wedges of the first inspection were
+in two places: at the edge of the track and near the low chamber, where single short blades of grass stand sideways against the background of naked
+land. In the depths of a short plot, the same broad blade of grass was read by grass. Hence the rule: ** wide grass
+it is only in the company and only over the whole turf; nakedly land squirrel.**
 
-- **Какие узлы широкие.** Короткая дернина с `fine` занимает все узлы решётки 4 см — 625 на м². Узел широкий, если
-  на нём стояла бы прежняя короткая травинка (около 400 узлов из 625), если он прошёл долю `broad` и если его пучок
-  стоит достаточно далеко от голой земли. Остальные узлы (около 225 на м² и все отсеянные) — мелкие, как во втором
-  ходе: мелкая травинка из смеси не уходит нигде.
-- **Доля.** `broad` — доля широких от прежнего числа; у каждого пучка она своя (по фазе пучка, `Tuft::phase`),
-  поэтому при доле меньше 1 широкие травинки остаются пучками, а не редеют поодиночке. Выбрана доля 1: стоят все.
-- **Отступ от границы.** Расстояние считается от корня травинки, подтянутого к своему пучку, до границы с обочиной
-  или открытого ребра луга: ближе 25 см широких нет, с 70 см стоят все (`CoverBroadFrom`, `CoverBroadTo`). На
-  обочине и за ребром луга широких нет вовсе.
-- **Отступ от лысины.** На лысине, на её редеющей дернине и ещё 5 см за ней широких нет, с 30 см дальше стоят все
-  (`coverClear`, `CoverClearFrom`, `CoverClearSoft`). Широкая травинка, под корнем которой дернина не целая, не
-  ставится.
-- **Между «ни одной» и «все» — пучками.** У каждого пучка своя черта (`Tuft::gate`): пучок целиком стоит по одну
-  её сторону. Последние широкие травинки к голой земле — это пучок, а не одиночные клинья.
-- **Полоса у открытого края** (`edge`, 150 см) широкую травинку не укорачивает и не наклоняет наружу: вдвое ниже
-  она и есть клин. Их там просто меньше.
-- **Вид узла не зависит от расстояния.** Узел широкий или мелкий на любом удалении: два вида травинок не меняются
-  местами, когда камера идёт. За кольцом мелкой травинки (20 м) дернина держит свои широкие, как на `main`.
+- **What knots are wide.** Short sod with `fine` occupies all nodes of the 4 lattice cm - 625 per m². The knot is wide if
+  it would have had its former short blade of grass (about 400 nodes from 625) if it had passed the `broad` share and if its beam had been
+  it is far enough from the bare ground. Other nodes (around 225 perm and all cut off) - small, like the second
+  the course: small grass from the mixture does not go anywhere.
+- **Share.** `broad` — high-frequency; each of them has its own in the (phase of the beam, `Tuft::phase`),
+  therefore, at a fraction less than 1, broad blades of grass remain bundles, and do not thin one by one. Selected share of 1: worth all.
+- **Stepping away from the border.** The distance is considered from the root of the blade of grass pulled to its bundle to the border with the curb
+  or open edge of the meadow: closer to 25 cm wide no, with 70 cm are all (`CoverBroadFrom`, `CoverBroadTo`). Nana
+  there is no wide slab and no wide slab.
+- **A retreat from baldness.** On the bald, on her thinning sod and 5 cm behind her no wide, with 30 cm further stand all
+  (`coverClear`, `CoverClearFrom`, `CoverClearSoft`). A wide blade of grass, under the root of which the sod is not whole, not whole
+  put.
+- **Between "nothing" and "all" – bundles.** Each beam has its own trait (`Tuft::gate`): the whole beam is worth one
+  side. The last wide blades of grass to the bare ground are a bundle, not single wedges.
+- **The strip at the open edge** (`edge`, 150) cm wide grass does not shorten or tilt outwards: half below
+  she's a wedge. There's just less of them.
+- **The type of node does not depend on the distance.** The knot is wide or shallow at any distance: the two types of grass do not change
+  places when the camera is going. Behind the ring of small grass (20 m) the sod holds its wide as on `main`.
 
-Код — `graphics/grass/grassplace.cpp` (`buildCell`), числа — `grasscover.h`, доля по умолчанию —
-`Grass::BroadShare` в `grassparams.h`; тест — `broadBlades` в `OpenGothic/tests/grass_cover_test.cpp`.
+Code: `graphics/grass/grassplace.cpp` (`buildCell`), numbers – `grasscover.h`, share by default —
+`Grass::BroadShare` in `grassparams.h`; test- `broadBlades` in `OpenGothic/tests/grass_cover_test.cpp`.
 
-#### Проба
+#### Testing
 
-До полной съёмки снята одна проба: доли 40, 70 и 100 % (`OPENGOTHIC_GRASS_BROAD`) при одном и том же правиле
-отступов. Полосы 3840×540 — нижняя середина кадра, слева направо «было» | 40 % | 70 % | 100 %:
+Before the full shooting, one sample is taken: the proportions of 40, 70 and 100 % (`OPENGOTHIC_GRASS_BROAD`) under the same rule
+yard.  3840×540 bands - the bottom middle of the frame, left to "right was" | 40 % | 70 % | 100 %:
 
-| Полоса | Что видно |
+| The stripe | What do you see |
 |---|---|
-| [`probe-game-bare`](shots/probe-game-bare.jpg) | 40 %: редкие широкие травинки стоят порознь в мелком газоне. 70 %: пучки разные, между ними больше видно землю. 100 %: передний план ближе всего к «было», стоящая трава |
-| [`probe-game-verge-along`](shots/probe-game-verge-along.jpg) | У края колеи клиньев нет ни при одной доле: к колее выходит мелкая травинка. При 100 % передний план ближе всего к «было» |
-| [`probe-bare-low`](shots/probe-bare-low.jpg) | У лысины и под низкой камерой клиньев нет ни при одной доле. Передний план при любой доле ниже и мельче, чем у «было»; при 100 % разница наименьшая |
+| [`probe-game-bare`](shots/probe-game-bare.jpg) | 40 %: rare wide blades of grass stand apart in a small lawn. 70 %: the beams are different, between them more visible land. 100 %: the foreground is closest to "was," standing grass |
+| [`probe-game-verge-along`](shots/probe-game-verge-along.jpg) | There are no wedges at the edge of the track at any share: a small blade of grass comes out to the track. At 100 %, the foreground is closest to "there was a" |
+| [`probe-bare-low`](shots/probe-bare-low.jpg) | The bald and under the low chamber there are no wedges at any lobe. The foreground at any fraction lower and smaller than "the was"; at 100 % the difference is the smallest |
 
-**Выбор — 100 %.** Чем меньше доля, тем больше широких травинок остаётся без соседей, а травинка без соседей и
-читается клином: 40 % — самый «клиновый» вариант, а не самый безопасный. От клиньев держит не доля, а отступы от
-голой земли, и на всех трёх полосах они работают одинаково. В записи набора поле `broad` не пишется: значение по
-умолчанию и есть выбранное.
+**Choice — 100 %.** The smaller the share, the more broad grass leaves without neighbors, and grass without neighbors and
+ 40 % is the most "wedge" option, not the safest. Not the stains of the wedges, but the indentations of the
+they're all on the ground, and they're all working the same way. In the set record, the `broad` field is not written: the value of the
+the default is the chosen one.
 
-#### Лысина
+#### Baldness
 
-Что изменилось в правиле (`grasscover.h`, `grass_cover.glsl`) и в шейдере земли (`grass_common.glsl`,
+What has changed in the rule (`grasscover.h`, `grass_cover.glsl`) and in the shader of the earth (`grass_common.glsl`,
 `grass_layers.glsl`):
 
-- дернина редеет к лысине на 70 см вместо 30 (`CoverSpotSoft`) и по дороге распадается: шум 45 см делит её на
-  островки в несколько пучков, шум 11 см — на пучки в ладонь, шум 18 см рвёт сам край. Земля видна между пучками
-  задолго до сплошной земли, и пучки стоят на земле после неё. Число и радиус лысин прежние;
-- земля лысины — по высоте слоя: комья и камни светлые (`GrassSpotEarthHigh` 1,34 / 1,33 / 1,30), низины глубже
-  (`GrassSpotEarthLow` 0,81 / 0,78 / 0,72) и в тени (0,62 от затенения слоя); медленный шум ±12 % делает одну часть
-  лысины светлее другой; нормаль земли круче в 1,7 раза.
+- the turf thins to baldness on 70 cm instead of 30 (`CoverSpotSoft`) and on the way disintegrates: the noise of 45 cm divides it into a baldness
+  islands in several beams, the noise of 11 cm - on the bundles in the palm of the hand, the noise of 18 see tears the edge itself. The Earth is visible between the beams
+  long before the earth, and the beams are on the earth after it. Number and radius of bald spots former;
+- bald ground - in height of the layer: lumps and stones are light (`GrassSpotEarthHigh` 1,34 / 1,33 / 1,30), lowlands deeper
+  (`GrassSpotEarthLow` 0,81 / 0,78 / 0,72) and in the shadow (0,62 from layer shading); slow noise ±12 % makes one part
+  baldness; normal Earth is steeper 1,7 times.
 
-Замер на `bare-low`: яркость земли лысины 0,072 при относительном разбросе 0,81; во втором ходе — 0,097 и 0,55.
-Дернина рядом — 0,078, колея — 0,065. Лысина теперь чуть темнее дернины и не одного тона.
+Measuring on `bare-low`: the brightness of the earth baldness 0,072 with a relative spread 0,81; in the second course, 0,097 and 0,55.
+Dernyn near - 0,078, track — 0,065. Baldness is now slightly darker than sod and not one tone.
 
-#### Съёмка
+#### Shooting
 
-Снято один раз, кодом `a99858326`, до слияния с `origin/main`; пересъёмки не было. Трассировка на этих кадрах
-выключена, как на кадрах «было» (`main` `63f4b83f4`). Сегодняшний `main` включает трассировку по умолчанию на
-RTX; пара [`meadow-3-rt`](shots/meadow-3-rt.jpg) показывает, что земля и граница с ней те же. Все тройки и пары
-пересняты итоговым кодом, три клипа перезаписаны по тем же путям ([«Кадры»](#кадры), [«Клипы»](#клипы)).
+Once removed, coded `a99858326`, before merging with `origin/main`; there was no reshoot. Tracing on these footage
+it was turned off as if the footage "was" (`main` `63f4b83f4`). Today’s `main` includes default tracing to
+RTX;  [`meadow-3-rt`](shots/meadow-3-rt.jpg) pair shows that the land and the border with it are the same. All threes and couples
+re-recorded with the final code, three clips re-recorded in the same way (["Footage"](#footage), ["Clips"](#clips)).
 
-Пестрота против «было» (тот же замер, что во втором ходе):
+The same colored "versus" (was the same as in the second course):
 
-| Вид | второй ход | четвёртый круг |
+| Type | second-stroke | fourth-round |
 |---|---|---|
 | `game-verge-along` | 0,91 | 0,93 |
 | `walk-mid` | 1,00 | 1,025 |
@@ -285,11 +285,11 @@ RTX; пара [`meadow-3-rt`](shots/meadow-3-rt.jpg) показывает, чт�
 | `meadow-1` | 0,902 | 0,935 |
 | `meadow-3` | 0,953 | 0,96 |
 
-Ограждение 0,8 выдержано везде. `far` не был целью круга и не стал ровнее: 0,947 против 0,873.
+ 0,8 fence is designed everywhere. `far` it was not the goal of the circle and did not become smoother: 0,947 vs 0,873.
 
-Яркость освещённой земли луга в долях от «выключено»:
+The brightness of the illuminated meadow land in fractions "of the off":
 
-| Вид | было | второй ход | четвёртый круг |
+| Type | was | second-stroke | fourth-round |
 |---|---|---|---|
 | `meadow-1` | 0,987 | 0,910 | 0,923 |
 | `meadow-2` | 1,052 | 1,004 | 1,012 |
@@ -301,143 +301,143 @@ RTX; пара [`meadow-3-rt`](shots/meadow-3-rt.jpg) показывает, чт�
 | `game-short` | 0,984 | 0,994 | 1,007 |
 | `feet` | 0,719 | 0,733 | 0,732 |
 
-Ограждение 0,90–1,10 на `meadow-1..3` и `far` выдержано; `meadow-1` — 0,923, выше заданных 0,92.
+ 0,90–1,10 fence on `meadow-1..3` and `far` is maintained; `meadow-1` — 0,923, higher-order 0,92.
 
-**Выскакивание травинок.** Мера — средняя абсолютная разница соседних кадров клипа на нижних двух третях
-(640×360, серый): медиана / 95-й процентиль / наибольший всплеск к местной медиане.
+**Grass popping.** Measure - the average absolute difference of the adjacent clip frames on the bottom two-thirds
+(640×360, gray:)median/ 95 percentile/largest spike to local median.
 
-| Клип | «было» | второй ход | четвёртый круг |
+| clip | "was" | second-stroke | fourth-round |
 |---|---|---|---|
 | `meadow-walk` | 8,64 / 9,72 / 1,89 | 7,43 / 8,68 / 1,82 | 7,79 / 8,80 / 1,92 |
 | `meadow-turn` | 18,12 / 20,74 / 1,58 | 15,98 / 18,44 / 1,48 | 16,43 / 18,41 / 1,65 |
 | `meadow-verge` | 16,20 / 17,89 / 1,96 | 14,22 / 15,85 / 3,80 | 14,51 / 16,25 / 3,83 |
 
-Всплески только два: кадр 16 (камера трогается) и кадры 270–283 (камера останавливается) — во всех трёх версиях,
-включая «было». Выскакивания травинок там, где редеют оба вида, мера не находит, и глазом на клипах его нет.
+There are only two bursts: the 16 frame (camera moves) and the 270–283 frames (camera stops) in all three versions,
+including "was". The popping of grasses where both species thin out, the measure does not find, and there is no eye on the clips.
 
-**Рывки при входе в новые ячейки.** `perf.sh meadow`, время кадра: ветка с травой — 99-й процентиль 9,6–10,9 мс
-(два прогона: 10,8 / 10,5 / 10,3 / 10,2 и 10,6 / 10,9 / 9,6 / 9,9); тот же бинарник с выключенной травой —
-10,1–10,9 мс. Наибольший кадр 11,7–12,4 мс в первом прогоне и 17,7–21,5 мс во втором, с одним кадром 40,9 мс на
-проходе — единичные кадры около 40 мс стенд давал и раньше, с любым набором.
+**Draws at the entrance to new cells.** `perf.sh meadow`, frame time: branch with grass - 99 percentile 9,6–10,9 ms
+(two runs: 10,8 / 10,5 / 10,3 / 10,2 and 10,6 / 10,9 / 9,6 / 9,9); same binary with the grass off —
+10,1–10,9 ms. The highest frame of 11,7–12,4 ms in the first run and 17,7–21,5 ms in the second, with one frame of 40,9 ms per run
+pass - single frames about 40 ms test bench gave before, with any set.
 
-#### Что видно против «было»
+#### What is seen against "was"
 
-Сначала игровая камера. «Клинья» — у края колеи и под низкой камерой.
+First, the gaming camera. "The wedge" is at the rut edge and under a low camera.
 
-| Кадр или клип | Короткая дернина | Клинья | Лысина | Против «было» |
+| Footage or clip | Short sod | Cligna | Baldness | Against "was" |
 |---|---|---|---|---|
-| `game-bare` | стоящая трава на переднем плане; на 10–20 м пучки спокойнее по тону, луг зеленее | нет | небольшой бурый акцент без контура | передний план так же, середина чуть ровнее, лысина лучше |
-| `game-short` | стоящая трава между высокой | нет | бурый акцент без контура | так же |
-| `game-turn` | слева стоящая трава, справа высокая как была | нет | — | так же |
-| `game-verge-along` | передний план — стоящая трава | у края колеи нет | — | граница лучше, передний план так же |
-| `game-verge-across` | стоящая трава; на 10–20 м спокойнее по тону | у края колеи нет | бурый акцент без контура | граница лучше, середина чуть ровнее |
-| `meadow-1` | слева стоящая трава, на 10–20 м спокойнее | нет | — | слева чуть ровнее вдали, справа так же, граница лучше |
-| `meadow-2` | высокая трава на месте | нет | — | так же; земля обочины — ровная буро-серая полоса |
-| `meadow-3` | слева стоящая трава | у колеи нет | — | слева так же, граница лучше |
-| `meadow-4` | правая половина спокойнее по тону; у колеи полоса ровнее | нет | — | чуть ровнее |
-| `far` | не цель круга; пестрота 0,947 | — | — | не ровнее второго хода, близко к «было» |
-| `feet` | как во втором ходе: тонкие травинки, земля не размытая плитка | нет | — | лучше |
-| `bare-low` | с 80 см стоящая трава; полоса 1–1,5 м у колеи ровнее | под низкой камерой нет | земля с рельефом, верх распадается на пучки; нижний левый край ещё различим | дернина так же, у колеи ровнее; лысина лучше второго хода, край не дотянут |
-| `eve-pair` | зелёные и соломенные травинки рядом против солнца | нет | — | так же или лучше |
-| `night-2-pair` | луг тёмный, ничего не светится | — | — | так же |
-| `meadow-walk` | стоящая трава слева от колеи; около 8-й секунды полоса у колеи ровнее | нет; выскакивания нет | — | так же, у колеи чуть ровнее |
-| `meadow-turn` | короткий участок стоит; около 3-й секунды травинки переднего плана мельче и реже, чем у «было» | нет; выскакивания нет | без пластин | короткий участок почти так же, высокая трава так же, граница лучше |
-| `meadow-verge` | справа полоса у колеи ровнее; около 7-й секунды земля обочины — ровная полоса | у края колеи нет; выскакивания нет | — | граница лучше, полоса у колеи ровнее |
+| `game-bare` | grass-foreground; at 10–20 m beams are calmer in tone, the meadow is greener | no | plough-burrow pointless | foreground is also, the middle is a little smoother, baldness is better |
+| `game-short` | grass-street | no | brown accent | equally |
+| `game-turn` | the left is the grass, the right is the tallest | no | — | equally |
+| `game-verge-along` | front-ground - standing grass | no rut | — | the border is better, the foreground is also |
+| `game-verge-across` | grass-bow;  10–20 m calmer in tone | no rut | brown accent | the border is better, the middle is a little smoother |
+| `meadow-1` | left standing grass, on 10–20 m calmer | no | — | on the left, slightly flatter in the distance, on the right, the border is better |
+| `meadow-2` | grass-bow | no | — | equally; the land of the roadside is a flat brown-gray strip |
+| `meadow-3` | left-grass | rutless | — | on the left, same, the border is better |
+| `meadow-4` | right-hand half is calmer in tone; flat-foot | no | — | flatter |
+| `far` | circle; variegation 0,947 | — | — | not much more than the second move, close "to the" |
+| `feet` | as in the second move: thin blades of grass, the earth is not blurred tiles | no | — | better |
+| `bare-low` |  80 cm standing grass; strip 1–1,5 I'm flatter | no low-camera | land with relief, the top breaks into bundles; bottom-left edge still visible | so is the turf, the rut is smoother; the baldness is better than the second move, the edge does not reach |
+| `eve-pair` | green and straw grasses next to the sun | no | — | better |
+| `night-2-pair` | the meadow is dark, nothing glows | — | — | equally |
+| `meadow-walk` | grass-left; about 8 second, the track is flatter | no; no jumping | — | also, the rut is a little smoother |
+| `meadow-turn` | short-site; about the 3 second of the foreground blade of grass is smaller and less frequent than "the was" | no; no jumping | plateless | shorter area almost the same, tall grass the same, border better |
+| `meadow-verge` | flattener; about 7 second, the land of the curb is a flat strip | no rut; no jumping | — | border is better, the lane at the track is smoother |
 
-Чего не хватает до «было» — четыре вещи, все в [«Что не так»](#что-не-так).
+What is missing before "was" - four things, all in ["What's wrong"](#whats-wrong).
 
-#### Цена четвёртого круга
+#### The price of the fourth round
 
-**Замер до съёмки** (цена выбранной доли): один и тот же бинарник `a99858326`, трава с набором `meadow-ground-1`
-против выключенной травы со старым набором, оба без трассировки; кадр GPU, медиана, мс:
+**I stopped before shooting** (price of the)selected share: the same `a99858326` binary, grass with a set `meadow-ground-1`
+against the grass off with the old set, both without trace; frame GPU, median, ms:
 
-| Вид | трава выкл. | трава и новая земля, два прогона | прибавка |
+| Type | grass. | grass and new earth, two runs | supplement |
 |---|---|---|---|
 | 1 | 2,990 | 3,615; 3,624 | **+0,63** |
 | 2 | 3,162 | 3,832; 3,853 | **+0,69** |
 | 3, `far` | 3,066 | 4,043; 4,052 | **+0,99** |
-| 4, проход | 3,043 | 3,809; 3,804 | **+0,76** |
+| 4, passageway | 3,043 | 3,809; 3,804 | **+0,76** |
 
-Под ограждением 1,5 мс на каждом виде; худший — `far`. Это сравнение внутри ветки, а не с `main`, и итоговый
-замер ниже вышел дороже: судить по нему.
+Under the 1,5 ms fence on each view; worst — `far`. This is a comparison inside the branch, not with `main`, and the final result is a
+the price below is more expensive: judge by it.
 
-**Поправка метода.** Стенд замеров на Ryzen до 2026-11-15 был один на все сессии: `scripts/perf.sh` заливал
-исходники в общую папку и собирал там же, а `NO_BUILD=1` запускал то, что собрано последним, чьё бы оно ни было
-([#1361](https://github.com/kaifaty/GothicAI/issues/1361)). Что из этого вышло:
+**Amendment of method.** The measurement test bench on Ryzen to 2026-11-15 was one for all sessions: `scripts/perf.sh` flooded
+the source codes were then shared in a folder and collected there, and `NO_BUILD=1` ran what was collected last, no matter whose file it was
+([#1361](https://github.com/kaifaty/GothicAI/issues/1361)). What happened:
 
-- в таблице [«Цены»](#цена) второго хода второе число в ячейках «`main`, трава выкл.» — не `main`, а бинарник
-  ветки с выключенной травой (запуск с `NO_BUILD=1` сразу после сборки ветки). Первое число — настоящий `main`;
-- три прогона этого круга измерили сборку другой сессии и отброшены; ещё один не запустился, пока стенд
-  пересобирали;
-- один прогон «`main`» этого круга (3,248 / 3,668 / 3,950 / 4,258) шёл на `main` `ccd769412`, где трассировка
-  уже включена по умолчанию, — поэтому он вышел дороже ветки без неё. Это не шум.
+- in the ["Prices"](#cost) table of the second move, the second number in the cells "`main`, grass off" is not `main`, but a binary
+  branch with grass off (start with `NO_BUILD=1` immediately after branch assembly). The first number is the real number `main`;
+- three runs of this circle measured the assembly of another session and discarded; another one didn't start until the test bench
+  reassemble;
+- one run of the "`main`"of this circle (3,248 / 3,668 / 3,950 / 4,258) was used on `main` `ccd769412`, where the tracing is
+  it is already on by default, so it came out more expensive than a branch without it. It's not noise.
 
-**Итоговый замер** — на своём стенде задачи: свои исходники и своя сборка на каждую сторону в папке задачи, те
-же точки входа `__build` и `__run` скрипта `scripts/perf.sh` через очередь, у каждого прогона записана контрольная
-сумма бинарника. Ветка после слияния против `origin/main` `4c8b860cf`, обе стороны с трассировкой по умолчанию
-сегодняшнего `main` (на RTX стенда она включена) и обе с `OPENGOTHIC_RT=0`.
+**Final measurement** — on your task booth: your source code and your assembly on each side of the task folder, those
+the same entry points `__build` and `__run` of the `scripts/perf.sh` script through the queue, each run recorded control
+binary. Branch post-merger vs `origin/main` `4c8b860cf`, both sides with default tracing
+ `main` (on the RTX test bench it is included) and both with `OPENGOTHIC_RT=0`.
 
-С трассировкой по умолчанию (в журнале игры обеих сторон — `render: ray tracing on`), кадр GPU, медиана, мс;
-`main` и ветка шли вперемежку:
+With default tracing (in the game log of both sides - `render: ray tracing on`), frame GPU, median, MS;
+`main` and the branch went interspersed:
 
-| Вид | `main`, трава выкл., два прогона | ветка, новая земля, два прогона | прибавка | ветка, `grass=1` | ветка, старый набор | ветка, трава выкл. |
+| Type | `main`, grass off, two runs | branch, new earth, two runs | supplement | branch, `grass=1` | branch, old set | branch, grass out. |
 |---|---|---|---|---|---|---|
 | 1 | 3,530; 3,578 | 4,687; 4,701 | **+1,14** | 4,393 (+0,84) | 4,557 | 3,516 |
 | 2 | 3,961; 4,059 | 5,120; 5,130 | **+1,12** | 4,927 (+0,92) | 4,977 | 3,988 |
 | 3, `far` | 4,413; 4,505 | 5,397; 5,566 | **+1,02** | 5,189 (+0,73) | 5,392 | 4,396 |
-| 4, проход | 4,774; 4,805 | 5,787; 5,840 | **+1,02** | 5,484 (+0,69) | 5,611 | 4,766 |
+| 4, passageway | 4,774; 4,805 | 5,787; 5,840 | **+1,02** | 5,484 (+0,69) | 5,611 | 4,766 |
 
-С `OPENGOTHIC_RT=0` на обеих сторонах (в журнале — `ray tracing off - OPENGOTHIC_RT=0`):
+With `OPENGOTHIC_RT=0` on both sides in (the journal — `ray tracing off - OPENGOTHIC_RT=0`):
 
-| Вид | `main`, трава выкл., два прогона | ветка, новая земля, три прогона | прибавка |
+| Type | `main`, grass off, two runs | branch, new earth, three runs | supplement |
 |---|---|---|---|
 | 1 | 2,969; 3,056 | 3,891; 3,920; 3,892 | **+0,89** |
 | 2 | 2,943; 3,067 | 4,109; 4,135; 4,069 | **+1,10** |
 | 3, `far` | 3,049; 3,037 | 4,403; 4,481; 4,266 | **+1,34** |
-| 4, проход | 2,988; 2,935 | 4,159; 4,181; 4,030 | **+1,16** |
+| 4, passageway | 2,988; 2,935 | 4,159; 4,181; 4,030 | **+1,16** |
 
-Прибавка — разность средних. Что из этого следует:
+The increase is the difference in averages. What does this mean:
 
-- **ограждение 1,5 мс выдержано на каждом виде в обоих режимах.** Так, как `scripts/perf.sh meadow` идёт на стенде
-  сегодня (трассировка включена), худший вид — первый, +1,14 мс, `far` — +1,02. Без трассировки худший — `far`:
-  +1,34 мс в среднем, а в худшем из трёх прогонов +1,44 — запас там 0,06–0,23 мс, то есть на грани;
-- `grass=1` дешевле `grass=2` на 0,29–0,35 мс;
-- ветка с выключенной травой — от −0,06 до −0,02 мс к `main`: кадр без травы не подорожал;
-- новая земля с четвёртым кругом на 0,09–0,20 мс дороже старого набора на той же ветке (во втором ходе была
-  дешевле на 0,02–0,14): это цена широких травинок, вернувшихся в короткую дернину рядом с мелкими;
-- рывков при входе в новые ячейки нет: 99-й процентиль кадра 9,5–11,6 мс на `main` и 9,4–11,6 на ветке; наибольший
-  кадр 10–22 мс, единичные кадры 40–44 мс на проходе есть в четырёх прогонах из тринадцати, с любым набором, —
-  это стенд, как и раньше.
+- ** 1,5 ms fence is kept on each form in both modes.** Like `scripts/perf.sh meadow` is in the test environment
+  today (trace included), worst kind - first, +1,14 ms, `far` — +1,02. Without trace, the worst — `far`:
+  +1,34 ms on average, and in the worst of the three runs of +1,44 - the stock there is 0,06–0,23 ms, that is, on the verge of;
+- `grass=1` cheaper than `grass=2` at 0,29–0,35 ms;
+- branch with the grass turned off - from −0,06 to −0,02 ms to `main`: the frame without the grass did not rise in price;
+- a new land with a fourth circle on 0,09–0,20 ms is more expensive than the old set on the same branch (in the second course was
+  cheaper on 0,02–0,14): this is the price of wide grasses returned to the short sod next to small ones;
+- there are no jerks when entering new cells: 99 percentile of the 9,5–11,6 ms frame on `main` and 9,4–11,6 on the branch; largest
+  frame 10–22 ms, single frames 40–44 ms on the aisle are in four runs out of thirteen, with any set of, —
+  it's a test bench, as before.
 
-**Замер до съёмки вышел дешевле итогового, и это не код.** Утренний замер на общем стенде дал ту же ветку без
-трассировки на 0,27–0,39 мс дешевле (3,62 / 3,84 / 4,05 / 3,81 против 3,90 / 4,10 / 4,38 / 4,12). Проверено:
-травинок в кадре столько же (счётчики `grass_stats` совпадают до штуки); слияние с `main` не трогает ни
-G-буфер, ни траву; а бинарник до слияния (`a99858326`), собранный и запущенный на своём стенде следом за итоговыми
-прогонами, дал 3,865 / 4,067 / 4,302 / 4,108 — то же, что ветка после слияния. Значит, разница — между двумя
-часами стенда, а не между версиями кода; по проходам она размазана (G-буфер +0,07–0,10 мс, остальное по сотым), одной
-причины в ней я не нашёл. Кадр без травы при этом не сдвинулся (около 3,0 мс и утром, и днём). Ограждение
-сужу по итоговому, более дорогому замеру; запас «0,51 мс на `far`» из утренней таблицы считать нельзя.
+**Measurement before shooting came out cheaper than the final, and it's not code.** The morning measurement on the common test bench gave the same branch without
+trace 0,27–0,39 ms is cheaper ms (3,62 / 3,84 / 4,05 / 3,81 against 3,90 / 4,10 / 4,38 / 4,12). Verified:
+the same number of grasses in the frame ( `grass_stats` counters coincide to a piece); the merger with `main` does not affect the
+G-buffer, no grass; a binary before the merger (`a99858326`), assembled and launched on its test bench after the final
+the 3,865 / 4,067 / 4,302 / 4,108 was given by the run, the same as the branch after the merger. So the difference is between the two
+time-to-day, not between code versions; along the aisles it is smeared (G buffer +0,07–0,10 ms, the rest on hundredths), one
+I didn't find any reason in her. The frame without grass did not move (about 3,0 ms and morning and afternoon). Fence
+I'm going to judge by the final, more expensive metric; "0,51 ms on `far`"can not be considered from the morning table.
 
-**Второе слияние с `main`** (`270dfe570`, после замеров и съёмки). `main` принёс окна, освещённые вечером, и занял
-тот же бит ведра, что земля луга: `BK_WINDOW` и `BK_GROUND` оба были `0x20000`. Земля и полоса переехали на
-`0x40000` и `0x80000`; числа окна и числа травы полосы лежат в одном поле ведра, поэтому запись с `verge` и
-`window` вместе отвергается (случай в тесте). Вид не менялся. Проверено на слитом коде:
+**Second merger with `main`** (`270dfe570`, post-measurement). `main` he brought the windows that were lit up in the evening and took
+the same bit of bucket as the meadow land: `BK_WINDOW` and `BK_GROUND` were both `0x20000`. The land and strip moved to
+`0x40000` and `0x80000`; window numbers and grass band numbers lie in the same bucket field, so the record with `verge` and
+`window` together rejected (case in test). The view hasn't changed. Checked on leaked code:
 
-- стенд пестроты с `OPENGOTHIC_RT=0` против снятых кадров четвёртого круга, пять видов: средняя разница 0,61–1,30
-  из 255, со знаком — не больше 0,014. Два прогона одного кода расходятся на 0,64–1,29 (фаза дрожания TAA), то
-  есть кадры те же;
-- цена, одна пара через `scripts/perf.sh meadow` (стенд уже со своей сборкой на checkout), трассировка по
-  умолчанию: `main` без травы 3,642 / 4,055 / 4,347 / 4,724, ветка с новой землёй 4,478 / 4,926 / 5,315 / 5,691 —
-  прибавка **+0,84 / +0,87 / +0,97 / +0,97 мс**; 99-й процентиль кадра 9,3–11,0 и 9,1–10,3 мс. Без трассировки
-  после второго слияния не перемерялось.
+-  `OPENGOTHIC_RT=0` variegated test bench against shot frames of the fourth circle, five types: average difference 0,61–1,30
+  from 255, with a sign - no more 0,014. Two runs of the same code diverge on 0,64–1,29 (TAA jitter phase), then
+  I've got the same shots;
+- price, one pair via `scripts/perf.sh meadow` (test bench already with its assembly on checkout), trace on the
+  default: `main` without grass 3,642 / 4,055 / 4,347 / 4,724, branch with new earth 4,478 / 4,926 / 5,315 / 5,691 —
+  supplement **+0,84 / +0,87 / +0,97 / +0,97 ms**; 99-the percentile of the frame 9,3–11,0 and 9,1–10,3 ms. No traces
+  after the second merger, no remeasuring.
 
-### Тон и палитра
+### Tone and palette
 
-Средняя линейная яркость освещённой земли луга по одной маске на вид, в долях от «выключено»
-(`scripts/grass_look.py tone`); пестрота — к «было», тот же замер, что в таблицах выше. «Стало» — четвёртый
-круг:
+Average linear brightness of illuminated meadow land on one mask per view, in fractions "of off"
+(`scripts/grass_look.py tone`); and the variegated to "was" is the same as the tables above. "Became" is the fourth
+circle:
 
-| Вид | было | первый ход | второй ход | стало | пестрота, второй ход | пестрота, стало |
+| Type | was | first | second-stroke | became | scattering, second move | it's a bit of a mix |
 |---|---|---|---|---|---|---|
 | `meadow-1` | 0,987 | 0,920 | 0,910 | 0,923 | 0,90 | 0,935 |
 | `meadow-2` | 1,052 | 1,008 | 1,004 | 1,012 | — | — |
@@ -451,519 +451,535 @@ G-буфер, ни траву; а бинарник до слияния (`a998583
 | `game-verge-along` | — | — | — | — | 0,91 | 0,93 |
 | `walk-mid` | — | — | — | — | 1,00 | 1,025 |
 
-Ограждение 0,90–1,10 на `meadow-1..3` и `far` выдержано; `meadow-1` — 0,923 (во втором ходе 0,910, у самого
-края). Оттенок и насыщенность маски — замер второго хода, в четвёртом круге не пересчитывались: оттенок
-«выключено» 53,0–55,1°, «было» 55,8–61,3°, второй ход 57,1–63,1° — на 2° зеленее «было»; насыщенность к
-«выключено»: «было» 1,084–1,152, второй ход 1,06–1,194.
+ 0,90–1,10 fence on `meadow-1..3` and `far` is maintained; `meadow-1` — 0,923 (in the second course of 0,910, the
+edge). Shade and saturation of the mask - measurement of the second move, in the fourth round were not recalculated: hue
+" 53,0–55,1°"turned off," 55,8–61,3° was turned off, 57,1–63,1° second move was greener on 2° "; saturation
+"switched"off: "was" 1,084–1,152, second move 1,06–1,194.
 
-**Обочина** (вид `meadow-3`, кадр с краской покрытия): средняя яркость земли обочины 0,0677 против 0,0722 у
-нарисованной дороги рядом — 0,94, в пределах 10 %. Медианы — 0,0650 и 0,0600 (1,08). Но самые светлые 60 %
-пикселей — 0,0817 против 0,1015 (0,80): у дороги есть светлые растрескавшиеся пятна, у ровной земли обочины их
-нет.
+**Sidebar** ( `meadow-3` view, paint frame: average)brightness of the ground by the side of 0,0677 vs. 0,0722 y
+the road is near 0,94, within the 10 %. Median - 0,0650 and 0,0600 (1,08). But the brightest 60 %
+pixels – 0,0817 vs. 0,1015 (0,80): the road has light cracked spots, the flat ground has the side of their side
+no.
 
-### Что не изменилось
+### What hasn't changed
 
-Замеры наборов без новых полей, выключателя и дороги за полосой — второго хода; в четвёртом круге они не
-переснимались. Новое поле `broad` без `fine` не меняет ни одной травинки — это держит тест (`broadBlades`). Пара
-трассировки переснята итоговым кодом.
+Measurements of sets without new fields, switch and road behind the lane - second move; in the fourth round, they're not
+flip-over. New `broad` field without `fine` doesn't change a single blade of grass - it holds the test (`broadBlades`). Pair
+tracing re-removed by the final code.
 
-- **Наборы без новых полей.** Ветка на старом наборе `meadow-grass-1` против `main`, штиль, пять видов: средняя
-  разница по маске 0,09–1,6 из 255, со знаком — не больше +0,025; два прогона самой ветки расходятся на 0,64–1,29
-  (фаза дрожания TAA). С прогоном «было», снятым в той же фазе, `meadow-1` и `meadow-3` совпали бит в бит
-  (наибольшая разница 0–1).
-- **Выключатель.** `OPENGOTHIC_GRASS=0`, ветка с новым набором против `main`, `meadow-1..4`: по пикселю 0,36–0,59 из
-  255, по блокам 16 px — 0,042–0,057.
-- **Дорога за полосой.** Вид `meadow-3`, 211 530 пикселей дороги дальше полосы (5,7 % кадра): набор с `verge` против
-  набора без него — средняя разница 0,024 из 255 в одной фазе дрожания (0,026 % пикселей больше 8, наибольшая 30) и
-  0,381 против другого прогона; шум между двумя прогонами старого набора — 0,372. В самой полосе разница 16,8.
-- **Трассировка.** Пара [`OPENGOTHIC_RT=0 | 1`](shots/meadow-3-rt.jpg) на `meadow-3`: земля и граница одинаковы;
-  трассированная тень чуть темнит деревья.
+- **Sets without new fields.** Branch on old `meadow-grass-1` set vs `main`, calm, five kinds: average
+   0,09–1,6 mask difference from 255, with no more than a sign +0,025; the two branches of the line diverge 0,64–1,29
+  (jittery TAA). With the run "was" shot in the same phase, `meadow-1` and `meadow-3` matched bits to bit
+  (biggest difference 0–1).
+- **Disable switch.** `OPENGOTHIC_GRASS=0`, branch with a new set against `main`, `meadow-1..4`: by pixel 0,36–0,59 from
+  255, block-by-block 16 px — 0,042–0,057.
+- **Lane by lane.** View `meadow-3`, 211 530 pixels of the road further away (5,7 % of the frame): set with `verge` vs
+  without it - the average difference of 0,024 from 255 in one phase of jitter (0,026 % of pixels greater than 8, the largest 30) and
+  0,381 run-around; junction run-off — 0,372. The difference in the lane itself 16,8.
+- **Tracing.**  [`OPENGOTHIC_RT=0 | 1`](shots/meadow-3-rt.jpg) pair on `meadow-3`: land and border are the same;
+  traced shadow slightly darkens the trees.
 
-### Цена
+### Cost
 
-Таблица второго хода; замеры четвёртого круга — [ниже по разделу о нём](#цена-четвёртого-круга).
-`scripts/perf.sh meadow`, кадр GPU, медиана, мс; `main` — `63f4b83f4`. **Поправка:** в столбце «`main`, трава
-выкл.» первое число — настоящий `main`, второе — бинарник ветки с выключенной травой: прогон с `NO_BUILD=1` на
-общем стенде берёт то, что собрано последним ([#1361](https://github.com/kaifaty/GothicAI/issues/1361)).
-Прибавка против первого числа — +0,84, +1,04, +1,12 и +1,02 мс: вывод об ограждении тот же.
+Table of second move; fourth-round measurement — [below the section about him](#the-price-of-the-fourth-round).
+`scripts/perf.sh meadow`, frame GPU, median, ms; `main` — `63f4b83f4`. **Amendment:** in the column "`main`, grass
+Off" the first number is real `main`, the second is a branch binary with the grass off: run from `NO_BUILD=1` to
+the last thing that is collected is the one that is collected ([#1361](https://github.com/kaifaty/GothicAI/issues/1361)).
+Addition against the first number - +0,84, +1,04, +1,12 and +1,02 ms: the conclusion about the fence is the same.
 
-| Вид | `main`, трава выкл. | ветка, новая земля | прибавка | ветка, `grass=1` | ветка, старый набор | ветка, трава выкл. |
+| Type | `main`, grass. | branch, new earth | supplement | branch, `grass=1` | branch, old set | branch, grass out. |
 |---|---|---|---|---|---|---|
 | 1 | 2,874; 2,997 | 3,671; 3,758 | **+0,78** | 3,480 (+0,55) | 3,765 | 2,851 |
 | 2 | 2,920; 2,954 | 3,907; 4,005 | **+1,02** | 3,765 (+0,83) | 4,052 | 2,853 |
 | 3, `far` | 3,021; 3,048 | 4,057; 4,231 | **+1,11** | 3,963 (+0,93) | 4,287 | 3,206 |
-| 4, проход | 2,935; 2,928 | 3,866; 4,039 | **+1,02** | 3,843 (+0,91) | 3,972 | 3,059 |
+| 4, passageway | 2,935; 2,928 | 3,866; 4,039 | **+1,02** | 3,843 (+0,91) | 3,972 | 3,059 |
 
-Ограждение 1,5 мс выдержано на каждом виде, худший — `far`. `grass=1` дешевле `grass=2`. Ветка с выключенной
-травой — от −0,08 до +0,17 мс к `main`. Новая земля с мелкой травой не дороже старого набора на этой ветке (от
-−0,14 до −0,02 мс).
+ 1,5 ms fence is sustained on each type, the worst — `far`. `grass=1` cheaper `grass=2`. Branch off
+grass - from −0,08 to +0,17 ms to `main`. A new land with small grass is no more expensive than the old set on this (branch
+−0,14 before −0,02 ms).
 
-Рывков при входе в новые ячейки нет: 99-й процентиль кадра 9,5–11,1 мс на `main` без травы и 9,3–10,4 на ветке с
-травой. Единичные кадры 43–44 мс на проходе есть и с новым набором, и со старым — это стенд, как и раньше; в
-остальных видах наибольший кадр 16–21 мс.
+There are no jerks when entering new cells: 99 percentile of the 9,5–11,1 ms frame on `main` without grass and 9,3–10,4 on the branch with a branch with a branch
+grass. Single frames 43–44 ms on the aisle is with a new set, and with the old - it's a test bench, as before; in
+other types of the highest frame 16–21 ms.
 
-Память: два слоя — 22,4 МБ текстур (по три карты 2048 px со всеми уровнями). Дернина 4096 px дала бы 55,9 МБ. При
-повторе 4 м тексель 2048 px — 2 мм, а пиксель экрана на ближайшей земле игровой камеры (около 3 м) закрывает не
-меньше 2–3 мм: 4096 px с игровой камеры увидеть нечем. Взято 2048 px — по счёту, парой кадров не сверялось
-(долг [#1410](https://github.com/kaifaty/GothicAI/issues/1410)).
-Буферы травинок прежние: 18,7–20,9 МБ.
+Memory: two layers of `meadow_sward` (4 m) and `meadow_earth` (2 m) three DDS (`albedo` DXT1, `normal` DXT5, `orm` DXT1 with all mips):
+- `1024 px`: 2,67 MB (2,80 MB) per layer → **5,33 MiB** (5,59 MB) per pair;
+- **`2048 px` (chosen)**: 10,67 MB (11,19 MB) per layer → **21,33 MiB** (22,37 MB) per pair;
+- `4096 px`: 42,67 MB (44,74 MB) per layer → **85,33 MiB** (89,48 MB) per pair (one turf 4096 + earth 2048 — 53,33 MiB / 55,92 MB).
 
-### Кадры
+**Layer size check 1024 / 2048 / 4096 px (2026-11-30, [#1410](https://github.com/kaifaty/GothicAI/issues/1410) closed closed).**
+Three runs on Ryzen (RTX 3080, 2560×1440, `cloth wind calm`,  `main` `19211d913` assembly) with 1024, 2048 and 4096 px,  1:1 (`720×540` px without scaling):
 
-Тройки 3840×720: слева «выключено», в середине «было», справа «стало» — итоговый код четвёртого круга. Подписей
-на картинках нет. Последний столбец — прямой ответ: «стало» лучше «было», так же или хуже. Сначала кадры игровой
-камеры. Разбор по короткой дернине, клиньям и лысине — в [«Что видно против „было“»](#что-видно-против-было).
+| Species (Crop 1:1) | 1024 ↔ 2048 (pp. / >10) | 2048 ↔ 4096 (pp. / >10) | Sharpness (Laplacian RMS): 1k / 2k / 4k | Conclusion |
+|---|---|---|---|---|
+| `feet` (foot) | 11,63 / 47,1 % | 2,01 / 1,8 % | 26,71 / 43,21 / 43,98 | `1024` smears; `2048`  `4096` is virtually indistinguishable (+1,8 % sharpness per ×4 memory) |
+| `bare-low` (baldness, 80 cm) | 6,97 / 21,6 % | 3,57 / 5,3 % | 48,38 / 48,73 / 49,74 | `1024` softer on the clumps of earth and edge; `2048` (1 mm/texel) indistinguishable from `4096` |
+| `game-short` (play-camera) | 4,92 / 12,8 % | 3,25 / 5,7 % | 41,17 / 41,32 / 39,97 | `2048` and `4096` indistinguishable; `1024` slightly softer on the bald |
 
-| Кадр | Что видно | Против «было» |
+Selected size **`2048 px` confirmed** - it covers both the gaming camera and close-ups of `feet`/`bare-low` without extra +64 MBI for the game `4096 px`.
+
+![ 1:1 feet: 1024, 2048 and QQ 4096 px](shots/sizes-feet.jpg)
+![ 1:1 bare-low: 1024, 2048 and QQ 4096 px](shots/sizes-bare-low.jpg)
+![ 1:1 game-short: 1024, 2048 and QQ 4096 px](shots/sizes-game-short.jpg)
+
+Buffers of grass grasses former: 18,7–20,9 MB.
+
+### Footage
+
+Three 3840×720: left "off", in the middle "was", right "became" - the final code of the fourth round. Signatures
+no pictures. The last column is the direct answer: "became" better "was" the same or worse. First, the game footage
+camera. The short turf, wedges and baldness are in ["What is seen against was“"](#what-is-seen-against-was).
+
+| Frame | What do you see | Against "was" |
 |---|---|---|
-| [`game-verge-along`](shots/game-verge-along.jpg) | Палитра жёлто-зелёная с соломой, обочина с языками травы, высокая трава живая. Короткая дернина на переднем плане — стоящая трава; у края колеи клиньев нет | граница лучше, передний план так же |
-| [`game-verge-across`](shots/game-verge-across.jpg) | То же поперёк колеи: прямой линии нет, языки заходят на дорогу. На 10–20 м пучки спокойнее по тону; лысина — небольшой бурый акцент без контура | граница лучше, середина чуть ровнее |
-| [`game-short`](shots/game-short.jpg) | Высокая трава по сторонам, короткая дернина в середине стоит; клиньев нет, лысина — бурый акцент | так же |
-| [`game-bare`](shots/game-bare.jpg) | Передний план — стоящая трава. На 10–20 м луг спокойнее и зеленее, чем «было». Лысина не пластина и не пятно с контуром | передний план так же, середина чуть ровнее, лысина лучше |
-| [`game-turn`](shots/game-turn.jpg) | Справа высокая трава, живая; слева короткая дернина стоит | так же |
-| [`meadow-1`](shots/meadow-1.jpg) | Слева короткий участок — стоящая трава, вдали спокойнее по тону; справа высокая трава как была; у дороги языки и обочина | слева чуть ровнее вдали, справа так же, граница лучше |
-| [`meadow-2`](shots/meadow-2.jpg) | Высокая трава на месте. Полоса земли слева — ровная буро-серая, темнее светлой дороги | так же; полоса темнее дороги |
-| [`meadow-3`](shots/meadow-3.jpg) | Прямой линии по рёбрам сетки нет, слева короткая дернина стоит. Обочина 30–40 см по обе стороны колеи — ровная полоса земли | слева так же, граница лучше |
-| [`meadow-4`](shots/meadow-4.jpg) | Под деревом: трава и тени на месте; правая половина спокойнее по тону, полоса у колеи ровнее | чуть ровнее |
-| [`far`](shots/far.jpg) | Плитки и кольца нет. Пестрота 0,947 от «было» (второй ход — 0,873) | близко к «было» |
-| [`feet`](shots/feet.jpg) | Мелкая дернина сверху — тонкие травинки, не шерсть; земля под ногами не размытая нарисованная плитка | лучше |
-| [`bare-low`](shots/bare-low.jpg) | С 80 см короткая дернина стоит, клиньев нет; полоса 1–1,5 м у колеи ровнее «было». Лысина — тёплая бурая земля с рельефом, сверху дернина распадается к ней на пучки; нижний левый край ещё довольно чёткий | дернина так же, у колеи ровнее; лысина лучше второго хода, край не дотянут |
-| [`eve-pair`](shots/eve-pair.jpg) | Пара «было \| стало», 19:30 против солнца: в высокой траве зелёные и соломенные травинки рядом | так же или лучше |
-| [`night-2-pair`](shots/night-2-pair.jpg) | Пара, 00:30: луг тёмный, ничего не светится | так же |
-| [`meadow-3-rt`](shots/meadow-3-rt.jpg) | Пара `OPENGOTHIC_RT=0 \| 1`: на земле и границе разницы нет | — |
-| [`meadow-2-ground`](shots/meadow-2-ground.jpg) | Пара: `main` без травы \| ветка с `OPENGOTHIC_GRASS=ground`. Дернина без травинок пёстрая на 0,3–1 м, плитки нет; у дороги ровная буро-серая полоса земли | — |
-| [`probe-game-bare`](shots/probe-game-bare.jpg), [`probe-game-verge-along`](shots/probe-game-verge-along.jpg), [`probe-bare-low`](shots/probe-bare-low.jpg) | Полосы пробы 3840×540: «было» \| доля широких травинок 40 % \| 70 % \| 100 % ([«Проба»](#проба)) | — |
+| [`game-verge-along`](shots/game-verge-along.jpg) | Palette yellow-green with straw, curb with grass tongues, tall grass alive. The short sod in the foreground is the standing grass; there are no wedges at the rut | the border is better, the foreground is also |
+| [`game-verge-across`](shots/game-verge-across.jpg) | Same thing across the track: there is no straight line, languages come on the road. At 10–20 m, the beams are calmer in tone; baldness – a small brown accent without a contour | the border is better, the middle is a little smoother |
+| [`game-short`](shots/game-short.jpg) | Tall grass on the sides, short sod in the middle stands; no wedges, baldness - brown accent | equally |
+| [`game-bare`](shots/game-bare.jpg) | Foreground is standing grass. On 10–20 m the meadow is calmer and greener than "it was". Baldness is not a plate or a spot with a contour | foreground is also, the middle is a little smoother, baldness is better |
+| [`game-turn`](shots/game-turn.jpg) | Right tall grass, alive; left-handed | equally |
+| [`meadow-1`](shots/meadow-1.jpg) | On the left is a short plot of standing grass, in the distance calmer in tone; on the right, the high grass was; tongues and roadside | on the left, slightly flatter in the distance, on the right, the border is better |
+| [`meadow-2`](shots/meadow-2.jpg) | Tall grass in place. The strip of land on the left is flat brown-gray, darker than the light road | equally; darker-road |
+| [`meadow-3`](shots/meadow-3.jpg) | There is no straight line on the ribs of the net, on the left there is a short sod. Rump 30–40 cm on both sides of the track - flat strip of land | on the left, same, the border is better |
+| [`meadow-4`](shots/meadow-4.jpg) | Under the tree: grass and shadows in place; the right half is calmer in tone, the stripe at the track is smoother | flatter |
+| [`far`](shots/far.jpg) | No tiles and rings.  0,947 from "was" (second move — 0,873) | near- " |
+| [`feet`](shots/feet.jpg) | Small sod on top - thin blades of grass, not wool; ground underfoot not blurred painted tiles | better |
+| [`bare-low`](shots/bare-low.jpg) | With 80 cm short sod stands, no wedges; the 1–1,5 m lane at the track was "smoother". Bald - warm brown earth with relief, from above the sod breaks down to her into bundles; the bottom left is still pretty clear | so is the turf, the rut is smoother; the baldness is better than the second move, the edge does not reach |
+| [`eve-pair`](shots/eve-pair.jpg) | Couple "was \| became," 19:30 vs. sun: in tall grass green and straw blades of grass next | better |
+| [`night-2-pair`](shots/night-2-pair.jpg) | Couple, 00:30: the meadow is dark, nothing glows | equally |
+| [`meadow-3-rt`](shots/meadow-3-rt.jpg) |  `OPENGOTHIC_RT=0 \| 1` pair: there is no difference on the ground and border | — |
+| [`meadow-2-ground`](shots/meadow-2-ground.jpg) | Couple: `main` without grass \| branch with `OPENGOTHIC_GRASS=ground`. Dorny without grasses mottled at 0,3–1 m, no tiles; flat-road borough-gray | — |
+| [`probe-game-bare`](shots/probe-game-bare.jpg), [`probe-game-verge-along`](shots/probe-game-verge-along.jpg), [`probe-bare-low`](shots/probe-bare-low.jpg) |  3840×540 sample strips: "was" \| share of wide grass grass 40 % \| 70 % \| 100 % (["Testing"](#testing)) | — |
 
-### Клипы
+### Clips
 
-`~/.local/share/gothic-ai/remaster/landscape-meadow-ground/`, 3840×1080, слева «было», справа «стало»; перезаписаны
-итоговым кодом четвёртого круга по тем же путям:
+`~/.local/share/gothic-ai/remaster/landscape-meadow-ground/`, 3840×1080, left "was,"right "was"; re-recorded
+the fourth round of the same course:
 
-| Клип | Длина, размер | Что видно | Против «было» |
+| clip | Length, size | What do you see | Against "was" |
 |---|---|---|---|
-| `meadow-walk.mp4` | 12,0 с, 21,7 МиБ | Проход по колее игровой камерой. Луг слева от колеи — стоящая трава. Мерцания, полосы прореживания и выскакивания травинок нет, новые ячейки входят без рывка. Около 8-й секунды полоса у колеи ровнее, чем у «было» | так же, у колеи чуть ровнее |
-| `meadow-turn.mp4` | 12,3 с, 20,8 МиБ | Полный круг. Плоских пластин нет, короткий участок стоит. Около 3-й секунды травинки переднего плана мельче и реже, чем у «было»; около 8-й видна ровная буро-серая земля обочины | короткий участок почти так же, высокая трава так же, граница лучше |
-| `meadow-verge.mp4` | 10,5 с, 19,0 МиБ | Проход вдоль края колеи с низкой камеры. Граница не идёт по рёбрам сетки, клиньев у края нет. Справа полоса у колеи ровнее «было»; около 7-й секунды земля обочины — ровная полоса | граница лучше, полоса у колеи ровнее |
+| `meadow-walk.mp4` | 12,0 s, 21,7 MiB | Routing with a gaming camera. The grass to the left of the rut is a standing grass. There is no flickering, thinning strips and popping grasses, new cells enter without a jerk. About the 8 second, the track strip is smoother than "the was" | also, the rut is a little smoother |
+| `meadow-turn.mp4` | 12,3 s, 20,8 MiB | Full circle. There are no flat plates, a short plot is worth. About the 3 second of the foreground blade of grass is smaller and less frequent than "the was"; near 8-th you can see the flat brown-gray ground of the curb | shorter area almost the same, tall grass the same, border better |
+| `meadow-verge.mp4` | 10,5 s, 19,0 MiB | Pass along the rut edge from a low camera. The border does not go along the ribs of the grid, there are no wedges at the edge. The right side of the track was more "flat"; about 7 second, the land of the curb is a flat strip | border is better, the lane at the track is smoother |
 
-### Что не так
+### What's wrong
 
-Цель четвёртого круга — короткая дернина с игровой камеры стоит, клиньев нет, «стало» не менее живое, чем «было»,
-на видах, где второй ход был хуже, — достигнута по короткой дернине и клиньям. Говорю прямо, где до «было» не
-дотянуто. Съёмка была одна, пересъёмки и новых правок вида нет.
+The goal of the fourth circle is a short sod from the game camera stands, there are no wedges, "it" became no less alive than "it was",
+on the views where the second move was worse, - achieved by short sod and wedges. I say it clearly where before "was" not
+stretched. The shooting was one, reshoots and new edits of the kind there is no.
 
-1. **На 10–20 м короткий участок спокойнее «было».** Виды: середина `game-bare` и `game-verge-across`, левая часть
-   `meadow-1`, правая половина `meadow-4`. Пучки там меньше расходятся по тону, луг зеленее и ровнее. Причина —
-   палитра второго хода: корень травинки берёт цвет дернины под ним, и широкие травинки больше не несут своих
-   пятен тона. Пестрота это видит слабо (0,93–0,96 от «было»).
-2. **Полоса 1–1,5 м вдоль колеи ровнее «было».** Виды: `bare-low`, `meadow-4`, клип `meadow-walk` около 8-й
-   секунды, правая сторона клипа `meadow-verge`. Это плата за отсутствие клиньев: к голой земле выходит мелкая
-   травинка, широкие кончаются пучками в 25–70 см от границы. Вплотную к низкой камере (`meadow-turn` около 3-й
-   секунды) травинки переднего плана мельче и реже, чем у «было».
-3. **Нижний левый край лысины с 80 см ещё различим** (`bare-low`): сверху дернина распадается на пучки, снизу
-   слева переход короче. С игровой камеры (`game-bare`, `game-short`, `game-verge-across`) контура нет.
-4. **Обочине нужен материал самой дороги.** Земля обочины — ровная буро-серая полоса темнее светлой дороги
-   (`meadow-2`, `meadow-2-ground`, клипы `meadow-turn` около 8-й секунды и `meadow-verge` около 7-й): у
-   нарисованной дороги есть светлые растрескавшиеся пятна, у земли обочины их нет (светлые 60 % пикселей — 0,80 от
-   дороги). По слову ведущего в этом круге она оставлена как есть: материал дороги — следующая задача.
-   С 2026-11-17 она сделана в наборе-черновике: [колея через луг](../2026-11-15-meadow-road/README.md#что-вышло).
+1. **At 10–20 m, the shorter section was "calmer".** Types: middle `game-bare` and `game-verge-across`, left
+   `meadow-1`, right-half `meadow-4`. The beams there diverge less in tone, the meadow is greener and smoother. Reason —
+   the second move palette: the grass root takes the color of the sod underneath, and the broad grass no longer carries its
+   stain. The colorfulness of this is weak (0,93–0,96 from "was").
+2. **The 1–1,5 m band along the track was "smoother".** Views: `bare-low`, `meadow-4`, clip `meadow-walk` near 8
+   seconds, right side of the clip `meadow-verge`. This is the price for the absence of wedges: small land comes out to the bare ground
+   grass, wide end in bundles in 25–70 cm from the border. Close to low camera (`meadow-turn` around 3-th
+   b) foreground blades are smaller and less frequent than "was".
+3. **Lower left edge of baldness with 80 cm still distinguishable** (`bare-low`): from above the sod breaks down into bundles, from below
+   left-hand. No gaming camera (`game-bare`, `game-short`, `game-verge-across`).
+4. **The sidewalk needs the material of the road itself.** Land of the roadside - a smooth brown-gray strip darker than a light road
+   (`meadow-2`, `meadow-2-ground`, clips `meadow-turn` near 8- One second and `meadow-verge` near 7-Ye)
+   the painted road has bright cracked spots, there are no roadsides near the ground (light 60 % of pixels - 0,80 from the side of the road
+   roads). According to the leader in this circle, it is left as it is: the material of the road is the next task.
+   With 2026-11-17, it's made in a draft kit: [yard-way](../2026-11-15-meadow-road/README.md#outcome).
 
-Что ушло с четвёртым кругом: короткая дернина больше не газон; лысина больше не плоская оливково-серая площадка;
-`far` — 0,947 вместо 0,87; яркость `meadow-1` — 0,923 вместо 0,910.
+What's gone with the fourth round: the short sod is no longer the lawn; the baldness is no longer a flat olive-gray playground;
+`far` — 0,947 instead 0,87; brightness `meadow-1` — 0,923 instead 0,910.
 
-Мера и глаз по-прежнему расходятся: пестрота не видит формы травинки. Во втором ходе она давала 0,90–1,00 при
-газоне на кадре, поэтому короткую дернину в этом круге судили глазом с игровой камеры, а мера осталась
-ограждением.
+Measure and eye still diverge: the diversity does not see the shape of a blade of grass. In the second phase, she gave 0,90–1,00 at the
+lawn on the frame, so the short sod in this circle was judged with the eye from the game camera, and the measure remained
+fence.
 
-**Долги** (срезанные углы, issues с меткой `долг`):
+**Debts** (cut corners, issues with tag `долг`):
 
-- [#1409](https://github.com/kaifaty/GothicAI/issues/1409) — земля луга не была проверена в игре на Metal: сборки и
-  игра на Mac в задаче запрещены. Погашен 2026-11-15 ведущим — [«Приёмка»](#приёмка-и-рабочее-содержимое);
-- [#1410](https://github.com/kaifaty/GothicAI/issues/1410) — размер слоёв 2048 px выбран по счёту, кадры с другим
-  размером не сняты;
-- [#1411](https://github.com/kaifaty/GothicAI/issues/1411) — правило покрытия записано дважды, в
-  `grasscover.cpp` и в `grass_cover.glsl`, и держится в ногу руками;
-- [#1361](https://github.com/kaifaty/GothicAI/issues/1361) (не этой задачи, но задел её) — общий стенд замеров:
-  прогон мог измерить чужую сборку ([поправка метода](#цена-четвёртого-круга)). Закрыт в `main` 2026-11-15:
-  у каждого checkout своя сборка и сверка отпечатка исходников.
+- [#1409](https://github.com/kaifaty/GothicAI/issues/1409) — the land of the meadow was not tested in the game on Metal: assemblies and
+   Mac game in the task is prohibited. Repaid 2026-11-15 by leading — ["Acceptance"](#reception-and-work-content);
+- [#1410](https://github.com/kaifaty/GothicAI/issues/1410) —  2048 px layer size selected by count, frames with other
+  sizeless.  2026-11-30: three crops 1024 / 2048 / 4096 px on `feet`, `bare-low`, `game-short` (and `track-low`/`track-along` road) confirmed `2048 px` - cm. ["Cost"](#the-price-of-the-fourth-round);
+- [#1411](https://github.com/kaifaty/GothicAI/issues/1411) — the rule of coverage is written twice, in
+  `grasscover.cpp` and in `grass_cover.glsl`, and holding in step with your hands;
+- [#1361](https://github.com/kaifaty/GothicAI/issues/1361) (not this problem, but hit it. -) General test bench of measurements:
+  run could measure someone else's assembly ([correction](#the-price-of-the-fourth-round)). Closed in `main` 2026-11-15:
+  each checkout has its own assembly and verification of the source print.
 
-То, что новая земля рисуется только в bindless-пути, — рамка фичи, не долг ([«Ограничения»](#ограничения)).
+The fact that the new earth is drawn only in the bindless-path is a feature frame, not a duty (["Limitations"](#limitations)).
 
-**Первый ход, для истории.** Он собрал движок и вылечил четыре дефекта, но свёл цвет травинок к цвету дернины
-ради цели Е (оттенок травы и земли расходился на 0,3–0,7° вместо 6–7°), а карта дернины была ровной. Луг стал
-однотонным оливковым газоном, полоса у дороги — бурой каймой (0,85 яркости дороги), лысины — бурыми пятнами
-темнее луга на треть, мелкая трава сверху читалась шерстью. Ведущий вид не принял, цель Е снял и задал второй ход.
+**First move, for history.** He built an engine and cured four defects, but reduced the color of the blades to the color of the turf
+for the purpose E (the shade of grass and earth diverged to 0,3–0,7° instead of 6–7°), and the map of the turf was flat. The meadow became
+monochromatic olive lawn, the strip near the road is brown border (0,85 of the brightness of the road), bald spots are brown spots
+darker than the meadow by a third, the small grass on top was read with wool. The leading view did not take, the goal E removed and set the second move.
 
-**Второй ход, для истории.** Он вернул палитру и вылечил кайму и пятна, но на трети луга мелкая травинка
-заменила широкую: короткая дернина читалась ровным низким газоном (`game-bare`, `bare-low`, левая часть
-`meadow-1` и `meadow-3`, клипы `meadow-walk` и `meadow-verge`), лысина с 80 см — плоской оливково-серой площадкой
-с чётким краем (яркость 0,097, разброс 0,55), `far` — 0,87. По мере остаток давал слой дернины, по глазу —
-форма травинки: кадр «итог + широкие травинки» читался стоящей травой. Пользователь выбрал подмешать широкие
-травинки — [«Четвёртый круг»](#четвёртый-круг).
+**Second move, for history.** He returned the palette and cured the border and the stains, but a third of the meadow has a small blade of grass
+replaced the wide: the short sod was read by a flat low lawn (`game-bare`, `bare-low`, left part
+`meadow-1` and `meadow-3`, clips `meadow-walk` and `meadow-verge`), bald with 80 cm - flat olive-gray area
+with a clear edge (brightness 0,097, scattering 0,55), `far` — 0,87. As the rest was, I gave a layer of sod, across the eye —
+grass blade shape: the frame "total + wide blades of grass" was read standing grass. The user chose to mix the wide
+grass-plum — ["Fourth lap"](#fourth-lap).
 
-### Проверки
+### Checks
 
-- `gothic-grass-test` — 17 529 582 проверки, `gothic-material-texture-test` — 821 599 (числа второго хода):
-  правило покрытия на процессоре (запись правила в GLSL тест не читает —
-  [#1411](https://github.com/kaifaty/GothicAI/issues/1411)), отрезки границы, редкие травинки на лысинах, широкие
-  травинки короткой дернины (`broadBlades`), записи `ground`, `verge`, `grass.fine`, `grass.broad` и их отказы
-  (`OpenGothic/tests/grass_cover_test.cpp`, `grass_test.cpp`, `material_texture_test.cpp`). На итоговом коде оба прошли с первого запуска; по ходу правки `gothic-grass-test`
-  прошёл с пятого.
-- Восемь вариантов шейдера собираются `glslangValidator`.
-- `scripts/island.sh` — код 0: 900 кадров, запретных путей нет.
-- Четвёртый круг: проба трёх долей широкой травинки (40, 70, 100 %) на `game-bare`, `game-verge-along` и
-  `bare-low`; одна итоговая съёмка стенда луга; стенд пестроты; пары трассировки (`OPENGOTHIC_RT=0` и `1`) и земли
-  без травинок; `perf.sh meadow` до съёмки и итоговый на своём стенде задачи. Пересъёмки не было.
-- Четвёртый круг, тесты: `gothic-grass-test` — 21 324 509 проверок, `gothic-material-texture-test` — 821 611,
-  на коде после первого слияния с `main`, оба с первого запуска (`MAC_BUILD=0`, сборка и запуск на Ryzen). После
-  второго слияния (окна `main`): `gothic-grass-test` — 21 324 509, `gothic-material-texture-test` — 821 471,
-  `gothic-window-glow-test` — 19 339, все с первого запуска. Шейдеры круга собраны `glslangValidator` на слитом
-  коде. Загрузка мира не менялась — `scripts/island.sh` в этом круге не запускался.
-- Нарушение порядка, одно: 2026-11-15 `scripts/perf.sh meadow` один раз запущен для `main` без
-  `BENCH_HOST=ryzen`. По умолчанию скрипт работает на этой машине, поэтому он собрал движок и около трёх минут
-  гонял игру на Mac (`main`, `OPENGOTHIC_GRASS=0`), хотя сборки и игра на Mac в задаче запрещены. Результат
-  отброшен и ни в одну таблицу не вошёл, папка сборки удалена, прогон повторён на Ryzen. Новую землю на Metal
-  этот запуск не проверял — [#1409](https://github.com/kaifaty/GothicAI/issues/1409) остаётся.
-- Съёмки второго хода: стенд частей на `1a9e32c0d`; первая попытка; замер правки (промах по яркости); итог — стенд
-  пестроты дважды, стенд луга, стенд частей, пробы трассировки, земли без травинок и выключателя, пестрота с
-  широкими травинками, ветка на старом наборе дважды, «было» на `main` тем же стендом; `perf.sh meadow` — семь
-  прогонов на `main` и ветке.
+- `gothic-grass-test` — 17 529 582  `gothic-material-texture-test` — 821 599 (second move number):
+  coverage rule on the processor (writing the rule in the GLSL test does not read the rule —
+  [#1411](https://github.com/kaifaty/GothicAI/issues/1411)), border segments, rare blades of grass on bald spots, wide
+  grass grass short sod (`broadBlades`), `ground`, `verge`, `grass.fine`, `grass.broad` records and their failures
+  (`OpenGothic/tests/grass_cover_test.cpp`, `grass_test.cpp`, `material_texture_test.cpp`). Both of them have been in the final code since the first launch; editing `gothic-grass-test`
+  passed from fifth.
+- Eight shader options are coming together `glslangValidator`.
+- `scripts/island.sh` —  0: 900 frames, no forbidden paths.
+- Fourth circle: three lobes of a broad blade of grass (40, 70, 100) per cent `game-bare`, `game-verge-along` and
+  `bare-low`; one-off grass-board; colour-board; trace pairs (`OPENGOTHIC_RT=0` and `1`) and land
+  grassless; `perf.sh meadow` before the shooting and the final on his test bench of the task. There was no reshoot.
+- Fourth round, tests: `gothic-grass-test` — 21 324 509 checks, `gothic-material-texture-test` — 821 611,
+  code after first merging with `main`, both from first running (`MAC_BUILD=0`, build and run on the Ryzen). After
+  second merger (windows `main`): `gothic-grass-test` — 21 324 509, `gothic-material-texture-test` — 821 471,
+  `gothic-window-glow-test` — 19 339, all from first launch. Shaders of the circle assembled by `glslangValidator` on the merged
+  code. The world loading did not change – `scripts/island.sh` did not start in this circle.
+- Disorder, one: 2026-11-15 `scripts/perf.sh meadow` once launched for `main` without
+  `BENCH_HOST=ryzen`. By default, the script runs on this machine, so it assembled the engine and about three minutes
+  he was playing Mac (`main`, `OPENGOTHIC_GRASS=0`), although assembling and playing Mac are prohibited. Result
+  discarded and not included in any table, the build folder is deleted, run is repeated on Ryzen. New ground on Metal
+  this launch was not checked - [#1409](https://github.com/kaifaty/GothicAI/issues/1409) remains.
+- Shooting the second move: test bench of parts on `1a9e32c0d`; first attempt; fixing (blindness miss); bottom-up
+  variegated twice, meadow test bench, parts test bench, trace samples, earth without grasses and switch, variegated with
+  with wide blades of grass, the branch on the old set twice, "was" on `main` the same test bench; `perf.sh meadow` — seven
+   `main` and branch runs.
 
-### Ограничения
+### Limitations
 
-- **Без bindless земля остаётся прежней.** Слои и буфер границы привязаны только в bindless-пути. По коду
-  (`Shaders::hasBindless`, `shaders.cpp`) он включён, когда устройство даёт неоднородную индексацию и не меньше
-  65 000 текстур и буферов в наборе. На Vulkan это `runtimeDescriptorArray`, неоднородная индексация массивов
-  текстур и буферов, обновление после привязки и предел update-after-bind от 65 000 (`vdevice.cpp`); отладочный
-  ключ `-bl 0` выключает путь вручную. Сборка на Mac идёт не через MoltenVK, а через собственный Metal-бэкенд
-  Tempest (`TEMPEST_BUILD_METAL`): там bindless есть на устройствах семейства Metal 3 с буферами аргументов
-  уровня 2 (`mtdevice.mm`) — по коду это Apple Silicon, и новая земля там должна рисоваться. Запуском на Mac не
-  не проверялось в задаче; ведущий проверил 2026-11-15 на M1 Pro: слои рисуются
-  ([«Приёмка»](#приёмка-и-рабочее-содержимое), долг [#1409](https://github.com/kaifaty/GothicAI/issues/1409) закрыт). Сам bindless-путь считаю рамкой
-  фичи, а не долгом: без него луг рисует прежнюю нарисованную землю `main`, ничего не ломается; целевая машина —
-  видеокарта от 16 ГБ — всегда идёт этим путём, он же нужен трассировке по умолчанию.
-- **Широкая травинка не доходит до голой земли.** `broad` действует только вместе с `fine`: широких травинок нет
-  на обочине, ближе 25 см к границе и открытому краю, на лысине и её редеющей дернине. Полоса 1–1,5 м вдоль колеи
-  поэтому ровнее остального луга.
-- Полоса у дороги не шире 175 см от ребра; `reach` до 120 см, `margin` до 100 см.
-- **Земля полосы и зарубок зависит от записи дороги.** У дороги с полем `track` на полосе лежит её рыхлый слой,
-  а не земля луга; с `ground.border` тот же слой лежит в зарубках луга у границы (до 55 см от ребра). Без этих
-  полей всё как описано здесь ([колея через луг](../2026-11-15-meadow-road/README.md#что-вышло)).
-- Слои лежат только под текстурой с травой и на полосе дороги с `verge`; с `projection` и `foliage` не сочетаются,
-  `verge` — ещё и с `window` (окна `main`, одно место чисел в записи ведра).
-- Трава по-прежнему не отбрасывает теней, трассировка и GI её не видят.
-- Набор `meadow-ground-1` остаётся черновиком съёмки; в рабочем содержимом луг с 2026-11-15, набор `working-19`
-  ([«Приёмка»](#приёмка-и-рабочее-содержимое)).
+- **Without bindless, the land remains the same.** Boundary layers and buffers are only bound in the bindless path. Coded
+  (`Shaders::hasBindless`, `shaders.cpp`) it is turned on when the device gives a heterogeneous indexation and not less
+  65 000 textures and buffers in set. On Vulkan, this is `runtimeDescriptorArray`, a heterogeneous indexation of arrays
+  textures and buffers, post-binding update and update-after-bind limit from 65 000 (`vdevice.cpp`); debugging
+   `-bl 0` key switches off path manually. The Mac build is not through MoltenVK, but through its own Metal backend
+  Tempest (`TEMPEST_BUILD_METAL`):  bindless is available on Metal 3 devices with argument buffers
+   2 (`mtdevice.mm`) – coded as Apple Silicon, and new ground there should be drawn. No launch on Mac
+  untested;  2026-11-15 tester on M1 Pro: layers drawn
+  (["Acceptance"](#reception-and-work-content),  [#1409](https://github.com/kaifaty/GothicAI/issues/1409) debt closed). I consider the bindless path to be a framework
+  feature, not debt: without it, the meadow paints the former painted land `main`, nothing breaks; target-machine —
+  video card from 16 GB - always goes this way, it is also needed by default tracing.
+- **A wide blade of grass does not reach the bare ground.** `broad` it only works with `fine`: there are no broad grasses
+  on the side of the road, closer to 25 cm to the border and the open edge, on the baldness and its thinning sod.  1–1,5 m band along the track
+  so it's more flat than the rest of the meadow.
+- The strip on the road is not wider than 175 cm from the rib; `reach` to 120 cm, `margin` to 100 cm.
+- **Land strips and notches depend on road record.** The road with the `track` field on the lane lies its loose layer,
+  not grassland; with `ground.border`, the same layer lies in the meadow's notches near the border (up to 55 cm from the rib). Without them
+  fields as described here ([yard-way](../2026-11-15-meadow-road/README.md#outcome)).
+- The layers lie only under the texture with grass and on the road lane with `verge`;  `projection` and `foliage` are not combined,
+  `verge` —  `window` ( `main` windows, one place of numbers in the bucket record).
+- The grass still doesn't cast shadows, traces and GI don't see it.
+-  `meadow-ground-1` set remains a draft of the shooting; in the working contents of meadows with 2026-11-15, set `working-19`
+  (["Acceptance"](#reception-and-work-content)).
 
-## Что лечим
+## What we treat
 
-Трава на лугу у таверны стоит на плоской нарисованной земле 2002 года. Отсюда четыре дефекта с одной причиной:
+Grass in a meadow by a tavern stands on flat painted 2002 earth of the year. Hence four defects with one cause:
 
-1. лысины — плоские пластины по 2–3 м (`meadow-turn`, `game-bare`);
-2. граница с дорогой `PATH_06` — прямая линия по рёбрам сетки (`meadow-3`), трава кончается на ней же;
-3. короткая трава (9–13 см при ширине 1,3–2,95 см) у колеи и с низкой камеры читается широкими клиньями;
-4. трава на 4–6° зеленее и на 13–17 % насыщеннее земли под собой.
+1. bald spots - flat plates in 2–3 m (`meadow-turn`, `game-bare`);
+2. boundary with the road `PATH_06` - a straight line along the edges of the grid (`meadow-3`), the grass ends on it;
+3. short grass (9–13 cm with a width of 1,3–2,95 cm) at the track and from a low camera is read by wide wedges;
+4. grass on 4–6° is greener and 13–17 % saturated with the ground below.
 
-Цели: **А** — земля луга стала материалом; **Б** — лысина читается землёй; **В** — луг встречает дорогу мягко;
-**Г** — короткая трава мелкая; **Д** — одна палитра. Рамка: прямоугольник пилота (куски `4_-2`…`7_1`), набор
-`meadow-ground-1` в стейджинге, рабочее содержимое не трогаем.
+ **And**: The land of the meadow became material; **B** — baldness; **V** — meadow meets the road softly;
+**G** — corn-grass; **D** — palette. Frame: Pilot rectangle (pieces `4_-2`…`7_1`), set
+`meadow-ground-1` in staging, the working content is not touched.
 
-## Главные находки
+## Major finds
 
-- **Прямая линия у дороги — не только ребро сетки.** `NW_NATURE_PATH_06` — текстура-лента: `u` идёт поперёк дороги,
-  `v` вдоль. Ребро между лугом и дорогой лежит на `u = 0` и `u = 1`, а первые 0,35–0,5 м дороги с каждой стороны —
-  *нарисованная* трава самой ленты. Настоящие травинки и затенённая земля под ними кончаются на ребре, дальше идёт
-  плоская нарисованная трава, потом нарисованная земля. Значит, шов не убрать, не закрыв нарисованную обочину на
-  треугольниках дороги.
-- **Сетка слишком крупная для обочины.** Рёбра границы луг — дорога: медиана 4,85 м; треугольник дороги уходит от
-  границы на 3,5 м, луга — на 2,8 м. Обочина шириной 0,5–1 м весами в вершинах не получается.
-- **Шейдер земли знает пятна и лысины, но не знает расстояния до края.** Его знает только расстановка травинок на
-  процессоре. Сведения о соседнем материале есть при загрузке куска, но сейчас выбрасываются.
-- **Лысина плоская, потому что это та же нарисованная текстура, умноженная на цвет**, а её контур — круг с
-  шумом ±20 см.
+- **The straight line by the road is not just the edge of the net.** `NW_NATURE_PATH_06` — texture tape: `u` goes across the road,
+  `v` along. The edge between the meadow and the road lies on `u = 0` and `u = 1`, and the first 0,35–0,5 m are road on either side —
+  *painted* ribbon-grass. The real blades of grass and the shaded ground beneath them end on the edge, then goes on
+  flat, painted grass, then painted earth. So, the seam cannot be removed without closing the painted side of the road
+  triangular.
+- **The net is too big to be by the wayside.** Meadow border edges - road: median 4,85 m; cross-road
+  borders on 3,5 m, meadows on 2,8 m. The side of the width of 0,5–1 m weights in the tops does not work out.
+- **The earth's shader knows spots and bald spots, but does not know the distance to the edge.** He only knows the placement of grass on the
+  processor. Information about the neighboring material is when loading the piece, but now thrown away.
+- **Bald is flat because it is the same painted texture multiplied by color**, and its contour is a circle with
+  noise ±20 cm.
 
-## 1. Как это выглядит в жизни
+## 1. Real-world appearance
 
-Числа ниже — из памяти, по сети в этом ходе ничего не бралось. Проверить их в этом ходе было нечем; они задают
-порядок величин, а не точность.
+Numbers below - from memory, nothing was taken over the network in this process. There was nothing to check them out on that; they ask
+order of magnitude, not accuracy.
 
-**Выпасной сухой луг в конце лета.**
+**Grazing dry meadow at the end of summer.**
 
-- Стравленная дернина 3–8 см, несъеденные кочки 10–25 см и выше. Наши пятна уже так устроены: 30 % площади —
-  короткая дернина, 12 % — кочки.
-- Ширина листа: овсяницы 0,5–1 мм, мятлик и райграс 2–4 мм, ежа 4–10 мм. Короткая трава — это лист 1–4 мм при
-  высоте 5–10 см, отношение высоты к ширине 20–50. У нас 9–13 см при 1,6–2,4 см: отношение 5. Отсюда клин.
-- Побегов в выпасной дернине 5–20 тысяч на м². Геометрией это не рисуют: плотность даёт слой под травинками.
-- Подстилка (ветошь): 0,5–2 см сухих стеблей и листьев; стебли 2–10 см длиной, 1–2 мм толщиной, соломенные.
-  Сверху между травинками видна она, а не почва.
-- Голая почва — 2–10 % площади: вытоптанные места, кротовины 30–50 см, размывы. Контур рваный, по краю — отдельные
-  пучки 5–15 см через 10–30 см, дернина нависает над землёй ступенькой 1–3 см.
-- Камни в луговой почве: гравий 2–20 мм, галька 2–6 см — 5–20 штук на м², булыжник 8–15 см — реже одного на м².
-  Утоплены наполовину и глубже.
+- Escorted sod 3–8 cm, uneaten heaps 10–25 cm and above. Our spots are already arranged this way: 30 % of the area —
+  short sod, 12 % - heaps.
+- Leaf width: oatmeal 0,5–1 mm, mint and ryegras 2–4 mm, hedgehog 4–10 mm. Short grass is a sheet of 1–4 mm with
+  height 5–10 cm, height to width ratio 20–50. We have 9–13 cm at 1,6–2,4 cm: ratio 5. From here.
+- Shoots in grazing sod 5–20 thousand per m². Geometry doesn't draw it: density gives a layer under grass grasses.
+- Bedding (mulk): 0,5–2 cm dry stems and leaves; stems 2–10 cm long, 1–2 mm thick, straw.
+  From above, between the blades of grass, it is visible, not the soil.
+- Bare soil - 2–10 % of the area: trampled places, wormholes 30–50 cm, washed out. The stained edge, the edges are separate
+   5–15 cm through 10–30 cm, sod hangs above the ground with a step 1–3 cm.
+- Stones in meadow soil: gravel 2–20 mm, pebbles 2–6 sm 5–20 piece m², rock 8–15 cm - less than one per m².
+  Drown half and deep.
 
-**Тележная колея.**
+**traverse.**
 
-- Колея телеги около 1,4–1,5 м между колёсами; каждая борозда 20–40 см шириной и 3–10 см глубиной; гребень
-  посередине 60–90 см, часто с низкой травой. Вся дорога 2,2–3 м. У нас сетка дороги 3,8 м, из них земли около 3 м.
-- Обочина — полоса 30–80 см, где дернина редеет и мельчает до 2–6 см. Пучки 5–20 см заходят на дорогу на
-  20–50 см языками; край волнистый, длина волны 0,5–3 м. К борозде травы нет.
+- The track of the cart is about 1,4–1,5 m between the wheels; each furrow 20–40 cm wide and 3–10 cm deep; comb
+  mid- 60–90 cm, often with low grass. The entire 2,2–3 m road. We have a grid of 3,8 m, of which land is about 3 m.
+- Rump - band 30–80 cm, where the sod thins and mills to 2–6 cm.  5–20 cm bundles enter the road
+  20–50 tongue-in-mouth; edge wavy, wavelength 0,5–3 m. No grass on the furrow.
 
-**Цвет.** Сухая почва в линейном свете 0,10–0,25, сухая трава 0,20–0,35, зелёная 0,08–0,15. Земля игры темнее:
-текстура луга в среднем 0,08. Тон берём у игры (ограждение цели Д), а не у жизни.
+**Colour.** Dry soil in linear light 0,10–0,25, dry grass 0,20–0,35, green 0,08–0,15. Game land is darker:
+grassland texture on average 0,08. We take the tone from play (the fence of goal D), not from life.
 
-## 2. Как это делают другие и где ловушки
+## 2. How others do it and where are the traps
 
-Опора — [исследование материалов земли](../2026-11-12-world-detail/research/terrain_materials.md): там источники
-помечены как прочитанные, пересказанные поиском или взятые из памяти. Новое в этом разделе — из памяти и не
-проверено.
+Support - [earth-stuff](../2026-11-12-world-detail/research/terrain_materials.md): there are sources
+marked as read, retold by search or taken from memory. New in this section - from memory and not
+tested.
 
-- **Смешивание слоёв по высоте.** Вес слоя складывают с его высотой и берут верхний с узкой полосой перехода:
-  трава остаётся на буграх, земля заполняет впадины. Ловушки:
-  - высоты разных слоёв несравнимы без своего масштаба и сдвига на слой;
-  - у слоя без рельефа переход вырождается в ровную кашу;
-  - жёсткий порог рябит вблизи, если ширина полосы меньше пикселя.
-- **Подробность границы даёт не разрешение весов.** В Unreal вес слоя — один тексель на 0,5–2 м, в Call of Duty
-  (Etienne, 2023, прочитано в исследовании) — индекс материала на вершину сетки ландшафта. Кружево по краю даёт
-  высота слоя и шум на пороге. Вывод для нас: границе достаточно грубой, но гладкой величины «далеко ли край».
-- **Резкие переходы материалов** в Call of Duty сначала закрывали ручными переходными материалами (дорого по
-  памяти), потом — парой материалов с порогом по карте проявления, дороже только в полосе перехода.
-- **Повтор плитки вдали.** Приёмы: вторая выборка в уменьшенном масштабе с переходом по расстоянию; низкочастотная
-  подкраска; случайный поворот по ячейкам; шестиугольная укладка (три выборки, теряет контраст цвета). Ловушки:
-  - подкраска с размахом больше ±15 % читается пятнами грязи;
-  - дальняя выборка превращает узнаваемую деталь (стебель, камень) в великана — дальний слой должен быть без
-    крупных примет.
-- **Обочина тропы.** Дорогу кладут сплайном или декалью: вес слоя спадает от оси, плотность и высота травы идут за
-  весом. Ловушки:
-  - порог веса без шума даёт вторую прямую линию параллельно дороге;
-  - травинка, укоренённая у края, нависает над колеёй;
-  - цвет травы расходится с землёй. Лечат тем, что травинка берёт цвет земли под корнем (в Unreal — из
-    виртуальной текстуры ландшафта). У нас корень уже берёт цвет земли, расходятся множители кончика.
-- **Мелкая трава.** В Ghost of Tsushima травинка — кривая с числом вершин по удалению, вдали травинок меньше и они
-  шире, дальше трава переходит в текстуру земли (по памяти). Тонкая геометрия уже пикселя мерцает: ширину держат не
-  меньше пикселя и прореживают по удалению.
+- **Mixing layers by height.** The weight of the layer is folded with its height and take the upper one with a narrow transition strip:
+  grass stays on the hills, the ground fills the troughs. Pitfalls:
+  - the heights of different layers are incomparable without their scale and shift on the layer;
+  - the swelling of the silk is a straight line;
+  - a hard threshold ripples close if the bandwidth is less than a pixel.
+- **The boundary detail does not give the resolution of the weights.** In Unreal, the weight of the layer is one texel per 0,5–2 m, in Call of Duty
+  (Etienne, 2023, read in the study) - index of material at the top of the landscape grid. Lace on the edge gives
+  layer height and doorstep noise. The conclusion for us: the border is quite rough, but smooth value is "the edge far away?".
+- **Sudden transitions of materials**  Call of Duty was first closed with hand-held transition materials expensively (expensive
+  memory), then - a couple of materials with a threshold on the manifestation map, more expensive only in the transition lane.
+- **Repeat the tile in the distance.** Receptions: second sample on a reduced scale with distance transition; low-frequency
+  paint-painting; cell-turning; hexagonal styling (three samples, loses color contrast). Pitfalls:
+  - paint with a sweep greater than ±15 % is read by spots of dirt;
+  - distant sample turns a recognizable detail (stem, stone) into a giant - the far layer should be without
+    major.
+- **Side of the trail.** The road is laid with a splice or decal: the weight of the layer falls from the axis, the density and height of the grass go for the
+  weight. Pitfalls:
+  - the noiseless weight threshold gives a second straight line parallel to the road;
+  - grassrooted at the edge hangs over the rut;
+  - grass-colour. It is treated by the fact that the blade of grass takes the color of the earth under the root (in Unreal - from the root
+    virtual-texture). We have the root already takes the color of the earth, the multipliers of the tip diverge.
+- **Small grass.** In Ghost of Tsushima, a blade of grass is a curve with the number of vertices removed, there are fewer blades of grass in the distance and they are
+  wider, then the grass passes into the texture of the earth (from memory). The fine geometry of the pixel is already flickering: the width is not kept
+  less than a pixel and thinned by removal.
 
-Не проверено и не найдено: цена слоя земли в миллисекундах у других (в исследовании тоже пробел), точные числа
-травы Ghost of Tsushima.
+Untested and unfound: the price of a layer of land in milliseconds from others (the study is also a gap), exact numbers
+herb Ghost of Tsushima.
 
-## 3. Что умеет движок сейчас
+## 3. What the engine can do now
 
-**Как треугольник земли получает материал.** У многоугольника сетки мира один индекс материала. `PackedMesh`
-собирает треугольники куска по материалам, материал даёт корзину (`BucketGpu`, 128 байт, свободных нет), запись
-`materials.json` ищется по имени текстуры. Смешивания нет: один треугольник — один материал. Вершина ландшафта —
-`Resources::Vertex {pos, norm, uv, color}`, общая со статичными мешами; `color` у мира всегда `0xFFFFFFFF`.
+**How Earth's Triangle Gets Material.** The polygon of the grid of the world has one index of material. `PackedMesh`
+collects triangles of the piece from materials, the material gives the basket (`BucketGpu`, 128 bytes, no free)
+`materials.json` texture-seeking. No mixing: one triangle, one material. Top of the landscape —
+`Resources::Vertex {pos, norm, uv, color}`, static-mixed; `color` world `0xFFFFFFFF`.
 
-**Что дают поля записи.**
+**What do the record fields give.**
 
-| Поле | Что делает | Чего не умеет |
+| Field | What it does | What's wrong |
 |---|---|---|
-| `projection` | кладёт карты по мировым координатам, а не по UV | один слой |
-| `fringe` | второй слой поверх `projection` на лентах; выбор на пиксель по высоте из синего канала ORM, порог по `v` ленты и шуму 9 м | работает только по `v` ленты; на земле без лент не знает, где край |
-| `grass` | травинки вокруг камеры и шейдер земли `grassGround` | своих карт у земли нет |
+| `projection` | they map the world coordinates, not the world coordinates UV | layer |
+| `fringe` | second layer over `projection` on tapes; choice of pixel height from the blue channel ORM, threshold for `v` tape and noise 9 m | it only works on `v` tape; on the ground without ribbons, he doesn't know where the edge is |
+| `grass` | grass around the chamber and the shader of the earth `grassGround` | there are no maps of their own |
 
-**Что знает шейдер земли о месте.** Мировую позицию пикселя, шум пятен (целочисленный, шаги 6 м и 2,2 м, тот же код
-на процессоре и в GLSL), лысины (решётка 4 м, круг радиусом 55–110 см, мягкий край 30 см, шум края ±20 см с шагом
-60 см, только в короткой дернине), уклон, расстояния кольца. Он затеняет нарисованную текстуру (×0,72), подкрашивает
-дальнюю землю и умножает лысину на «земляной» цвет. Расстояния до края луга не знает.
+**What the Earth Shader Knows About the Place.** World pixel position, spot noise (integer, steps 6 m and 2,2 m, same code
+on the processor and in GLSL), bald spots (grating 4 m, circle radius 55–110 cm, soft edge 30 cm, edge noise ±20 cm in increments
+60 see, only in a short sod,)slope, distance of the ring. It shades the painted texture (×0,72), coloring
+the far ground and multiplies the baldness by the "earth" color. The distance to the edge of the meadow does not know.
 
-**Что известно о соседе на границе.**
+**What we know about our neighbor at the border.**
 
-- *При импорте:* в `.glb` куска лежат все треугольники с именами материалов; соседство считается, но никуда не
-  пишется.
-- *При загрузке:* `GrassField::addChunk` видит весь меш куска. Треугольники не-травы, делящие вершину с травой,
-  уходят в `Summary.beside` — только позиции и нормали. Имя материала соседа в этот момент доступно
-  (`mesh.materials[m].texture`), но не сохраняется.
-- *При сборке клетки травы:* из сводок куска и его соседей находятся открытые рёбра травы (`Segment`), по ним
-  считается расстояние до края (`edgeDistance`). От него зависят полоса у края (55 % густоты на ребре, полная через
-  `edge` = 150 см) и корни за краем (до 35 см, не выше 12 см). На видеокарту рёбра не попадают.
-- В режиме `OPENGOTHIC_GRASS=ground` сводка не строится вовсе.
+- *When importing:* in the `.glb` piece lie all triangles with names of materials; the neighborhood counts, but nowhere
+  spell.
+- *When loading:* `GrassField::addChunk` sees the whole smudge of the piece. Non-grass triangles sharing the top with the grass,
+   `Summary.beside` – only positions and normals. The name of the neighbor's material is available at this time
+  (`mesh.materials[m].texture`), not preserved.
+- *When assembling a herb cell:* the stains of the stain and its neighbors are open ribs of grass (`Segment`), according to them
+  distance is considered (`edgeDistance`). It depends on the band at the edge (55 % density on the edge, full through the
+  `edge` = 150 cm) and roots behind the edge (up to 35 cm, not higher than 12 cm). The ribs are not on the video card.
+- In `OPENGOTHIC_GRASS=ground` mode, the summary is not built at all.
 
-**Перепись границ пилота** (16 кусков, 39 835 треугольников; разовый подсчёт numpy по `.glb` кусков):
+**Census of pilot boundaries** (16 pieces 39 835 triangle; one-time numpy counting by `.glb` pieces):
 
-| Величина | Значение |
+| The magnitude | Value |
 |---|---|
-| Луг `NW_NATURE_WALDBODEN_03` | 2330 треугольников, 24 429 м² |
-| Ребро луга | медиана 4,51 м (от 1,76 до 8,63 м по 10-му и 90-му процентилям) |
-| Граница луга с другими материалами | 5975 м |
-| из неё с `PATH_06` | 1313 м, 265 рёбер, медиана ребра 4,85 м |
-| с `STEIN_02` и `STEIN_03` (скала, там работает `fringe`) | 1720 м и 1407 м |
-| с `WALDBODEN_TRANS_01`, `WBODEN_VAR_03` | 305 м и 275 м |
-| с `PATH_05`, `PATH_06_TCROSS`, `PATH_06_END`, `PATH_05_TO_06` | 147, 36,5, 9,4 и 5,6 м |
-| Доля луга ближе 1 м и 2 м к `PATH_06` | 5,6 % и 10,9 % |
-| Доля луга ближе 2 м к любой границе | 42 % |
-| Ширина дороги по сетке | 3,83 м на единицу `u` (от 2,94 до 5,26 м) |
-| Углы дороги на границе с лугом | 795 из 838 на `u ≈ 0`, 38 на `u ≈ 1` |
+| Lug `NW_NATURE_WALDBODEN_03` | 2330 triangles, 24 429 m² |
+| The rib of the meadow | median 4,51 m (from 1,76 to 8,63 m by 10 and 90 percentiles) |
+| The border of the meadow with other materials | 5975 m |
+| from `PATH_06` | 1313 m, 265 ribs, median rib 4,85 m |
+|  `STEIN_02` and `STEIN_03` (rock, there works `fringe`) | 1720 m and 1407 m |
+| with `WALDBODEN_TRANS_01`, `WBODEN_VAR_03` | 305 m and 275 m |
+| with `PATH_05`, `PATH_06_TCROSS`, `PATH_06_END`, `PATH_05_TO_06` | 147, 36,5, 9,4  5,6 m |
+| The proportion of the meadow is closer to 1 m and 2 m to `PATH_06` | 5,6 % and 10,9 % |
+| The proportion of the meadow is closer to 2 m to any boundary | 42 % |
+| The width of the road on the grid | 3,83 m per unit `u` (2,94 to 5,26 m) |
+| Corners of the road on the border with the meadow | 795 from 838 to `u ≈ 0`, 38 to `u ≈ 1` |
 
-**Цвета** (среднее в линейном свете, тон, насыщенность):
+**Colors** (average in linear light, tone, saturation):
 
-| Текстура | Среднее | Тон | Насыщенность |
+| Texture | Average | Tone | Saturation |
 |---|---|---|---|
-| Луг `WALDBODEN_03` | 0,089 / 0,082 / 0,014 | 54,5° | 0,85 |
-| Дорога, земля ленты | 0,097 / 0,063 / 0,035 | 26,6° | 0,64 |
-| Дорога, нарисованная обочина | 0,102 / 0,086 / 0,018 | 48,2° | 0,83 |
-| Скан `sparse_grass`, земля и солома | 0,087 / 0,048 / 0,009 | 29,5° | 0,89 |
+| Lug `WALDBODEN_03` | 0,089 / 0,082 / 0,014 | 54,5° | 0,85 |
+| Road, land of ribbon | 0,097 / 0,063 / 0,035 | 26,6° | 0,64 |
+| Road, painted side of the road | 0,102 / 0,086 / 0,018 | 48,2° | 0,83 |
+|  `sparse_grass` scan, earth and straw | 0,087 / 0,048 / 0,009 | 29,5° | 0,89 |
 
-**Пробелы.**
+**Gaps.**
 
-- У земли с `grass` нет своих карт и нет места в корзине под новые поля. Свободны только поля, которые такой земле
-  не нужны: шесть полей `fringe`, `antitileCell`, `foliageReach` — 8 чисел.
-- В проходе G-буфера ландшафта нет данных о границах. Занятые привязки кончаются на 25-й.
-- Травинка занята целиком (128 бит). Свободных бит под «вид травинки» нет, но партии клетки уже делятся по слоту
-  записи — вид можно вести партией.
-- Умеет ли Tempest обновлять часть текстуры, по коду не установлено.
+- The land with `grass` has no maps and no place in the basket for new fields. Only the fields which are free to such a land are free
+  no need: six fields `fringe`, `antitileCell`, `foliageReach` — 8 numbers.
+- In the passage of the G landscape buffer there is no data on the boundaries. Busy bindings end in 25-th.
+- The whole grass is occupied (128 bit). There are no free bits under the "type of grass" but the batches of the cells are already divided into the slot
+  records - the view can be led by the party.
+-  Tempest can update some texture, the code is not installed.
 
-## 4. Замысел
+## 4. Design intent
 
-### 4.1. Материал
+### 4.1. Materials
 
-Два слоя, оба — запечённые в Blender плитки по рецепту слоя травы скалы
-([В3](../../content/2026-11-landscape-pilot/b3-rock-material.md): тор, вид сверху, цвет, высота, нормаль,
-шероховатость, тень неба запечена в цвет, высота в синем канале ORM).
+Two layers, both baked in Blender tiles according to the recipe of a layer of grass rock
+([V3](../../content/2026-11-landscape-pilot/b3-rock-material.md): torus, top view, color, height, normal,
+roughness, shadow of the sky baked in color, height in the blue channel ORM).
 
-| Слой | Что в нём | Источник | Плитка |
+| Layer | What's in it | Source | Tile |
 |---|---|---|---|
-| Дернина (`sward`) | почва, по ней лежачие сухие стебли 3–9 см и низкая поросль 2–5 см; почва видна на 10–20 % | почва — скан `sparse_grass`, стебли и поросль — геометрия Blender, цвет поросли от `grass_medium_01` | 4 м, 4096 пикселей |
-| Земля (`earth`) | утоптанная почва, галька 2–6 см (6–15 на м², утоплена на 40–70 %), гравий, редкие стебли | `sparse_grass` с рельефом из его 16-битной высоты; камни — уменьшенные куски `rock_moss_set_01` | 2 м, 2048 пикселей |
+| dernina (`sward`) | soil, it recumbent dry stems 3–9 cm and low growth 2–5 cm; soil 10–20 % | soil - scan `sparse_grass`, stems and growth - geometry Blender, color of the growths from the `grass_medium_01` | 4 m, 4096 pixels |
+| Earth (`earth`) | squashing 2–6 cm (6–15 on m² drowned 40–70 %), gravel, rare stems | `sparse_grass` with relief from its 16-bit height; stones - smaller pieces `rock_moss_set_01` | 2 m, 2048 pixels |
 
-Подготовка скана для земли: зелёные ростки (13 % площади) по маске тона увести в солому; тон с 29,5° к земле дороги
-(около 27°), насыщенность с 0,89 к 0,70. Земля лысин и обочины калибруется по земле *дороги*, а не луга: тогда
-лысина и колея читаются одной почвой.
+Preparation of the scan for the ground: green sprouts (13 % of the area) on the mask of the tone lead to straw; pitch 29,5° roadway
+(about 27°), saturation with 0,89 to 0,70. The land of bald and shoulder-sides is calibrated over the ground *roads*, not meadows: then
+the baldness and rut are read by the same soil.
 
-Существующий слой `landscape_grass` (трава скалы) под короткую дернину не годится: трава в нём выше и зеленее. Рецепт
-тот же, параметры новые.
+The existing layer of `landscape_grass` (grass of the rock) is not suitable for short sod: the grass in it is higher and greener. Recipe
+the same as the new parameters.
 
-**Как слои смешиваются.** Одно правило — «покров» от 0 до 1 в точке земли — считают и расстановка, и шейдер:
+**How layers mix.** One rule – "cover" from 0 to 1 at the point of the earth – count and the arrangement, and shader:
 
-- покров = 1 в глубине луга;
-- падает в лысине (то, что сейчас `grassBare`, с новым контуром, см. 4.3);
-- падает к границе с дорогой и за ней (4.2);
-- на него наложен шум пучков с шагом 40–75 см: по краю лысины и обочины он даёт отдельные островки.
+-  = 1 in the depths of the meadow;
+- falls in the bald spot (what is now `grassBare`, with a new contour, see. 4.3);
+- falls to the border and beyond the road (4.2);
+- it is superimposed on the noise of beams with a step 40–75 cm: on the edge of the bald spot and the curb it gives individual islands.
 
-Покров — целочисленный, как шум пятен: один код на процессоре и в GLSL, сверяется тестом. Пиксель выбирает слой
-по покрову и разности высот слоёв: дернина держится на буграх, земля заходит во впадины. Полоса перехода не уже
-пикселя. Травинка стоит там, где покров выше её порога, — то есть на островках дернины, а не на земле. Карта высот
-на процессор не нужна: она двигает контур на сантиметры, а где стоять траве, решает покров.
+The cover is integer, like the noise of spots: one code on the processor and in GLSL, checked by a test. The pixel picks a layer
+the turf is on the surface and the swelling is on the ground, the ground is in the hollow. The transition lane is no longer
+pixel. The grass stands where the cover is above its threshold, that is, on islets of sod, not on the ground. Altitude map
+the processor is not needed: it moves the circuit by centimeters, and where to stand the grass, decides the cover.
 
-Карты слоёв идут в те же массивы текстур, что карты `fringe`; индексы и размеры плиток — в свободные поля корзины.
-**Без bindless поле не работает** (нужно шесть карт, запасных привязок три) — земля остаётся сегодняшней.
+Layer maps go into the same arrays of textures as maps `fringe`; indexes and sizes of tiles - in free fields of the basket.
+**Without bindless, the field is not working** (you need six maps, you need three) backups, the land is still today.
 
-**Чего на диске нет.** Для первой сборки хватает того, что есть. `sparse_grass` не даёт: камней в почве, корки
-утоптанной колеи, нейтральной (менее красной) сухой почвы. Первое добавляет запекание, третье — правка тона. Если
-землю не примут по кадрам, нужен один скан CC0 4k «сухая утоптанная земля с мелкими камнями» — у Poly Haven такие
-есть, точных имён по памяти не называю.
+**What's not on the disc.** For the first assembly, there is enough of what is there. `sparse_grass` it doesn't give you rocks in the soil, crusts
+trampled track, neutral (less red) dry soil. The first adds baking, the third - tone adjustment. If
+the land will not be accepted by personnel, you need one scan CC0 4k "dry trampled earth with small stones" – Poly Haven such
+I don’t remember the exact names from memory.
 
-### 4.2. Граница
+### 4.2. Border
 
-Шейдеру обеих сторон нужна одна величина: расстояние от пикселя до границы луг — дорога. Знак даёт сам материал
-пикселя. Три способа её получить:
+Shader of both sides needs one value: the distance from the pixel to the border of the meadows - the road. The sign gives the material itself
+pixel. Three ways to get her:
 
-| | (а) веса в вершине ландшафта | (б) считать при загрузке из треугольников куска | (в) карта на кусок в своём содержимом |
+| | (a) the weights at the top of the landscape | () b when loading a piece from triangles | () c a map per piece in its contents |
 |---|---|---|---|
-| Формат базы и отпечаток | новый атрибут в кусках: меняется формат и отпечаток, база переимпортируется на всех машинах. Обход — писать в свободный `color` при загрузке, без смены формата | не меняются | не меняются; карта привязана к версии сетки |
-| Импорт | считать соседство и веса | не трогается | отдельный инструмент запекания на каждый кусок |
-| Память | 0–4 байта на вершину | десятки килобайт на загруженные куски | 64 КБ на кусок при 25 см на тексель; остров — 26 МБ на диске |
-| Цена в шейдере | почти ноль | одно чтение ячейки и до нескольких расстояний до отрезка, только у границы | одна выборка текстуры |
-| Чего не может | полосу уже треугольника: вес спадает на всю его глубину (1,7–4,5 м) и повторяет ломаную сетки; обочину 0,5–1 м даст только дробление сетки при импорте, а это ещё и коллизия | форму, нарисованную рукой | работать там, где карту не запекли; сама следовать правкам мира |
-| На весь остров | да, после переимпорта | да, сразу: любой загруженный кусок | только где запечено |
-| Больше двух материалов | да, это и есть решение плана: до четырёх весов | да: у отрезка номер пары, запись соседа называет, к кому он обочина | да: четыре канала |
+| Base format and print | new attribute in pieces: changing format and print, the base is reimported on all machines. Bypass – write in free `color` when downloading, without changing the format | unchanged | unchanged; map tied to grid version |
+| Imports | neighbourhood weight | no touch | separate baking tool for each piece |
+| Memory | 0–4 byte top-up | tens of kilobytes per loaded chunks | 64 CB per piece at 25 cm per tex; island - 26 MB on disk |
+| Price in shader | near-zero | one reading of the cell and up to several distances to the segment, only at the boundary | texture-sampling |
+| What can't | the band of the triangle: the weight falls to its entire depth (1,7–4,5 m) and repeats the broken grid; the 0,5–1 m roadside will only be given by the crushing of the mesh when importing, and this is also a collision | hand-painted | work where the card is not baked; self-adjust |
+| The whole island | yeah, after re-importation | yes, right away: any downloaded piece | baking |
+| More than two materials | yes, that's the solution to the plan: up to four weights | yeah, the line has a pair number, the neighbor's record tells you who he's on the roadside to | yeah, four channels |
 
-**Рекомендую (б).** Причины:
+**I recommend (b).** Causes:
 
-1. Не меняет ни формат, ни отпечаток, ни импорт и достигает цели В.
-2. Расстояние до тех же отрезков уже считает расстановка. Шейдер получит те же отрезки и тот же целочисленный счёт:
-   расстановка и земля останутся одним правилом, и тест это сверяет.
-3. Работает на всём острове без подготовки содержимого.
-4. (а) не решает задачу из-за крупной сетки. Он остаётся инструментом плана для широких переходов (луг — лесная
-   подстилка на 5–20 м), где глубина треугольника не мешает. (б) ему не противоречит.
-5. (в) позже ложится поверх как поправка к покрову (нарисованная рукой вытоптанность у ворот и стоянок), не заменяя
-   расчёт.
+1. It does not change format, print, or import and achieves the goal of.
+2. The distance to the same segments already counts the placement. Shader will get the same stretches and the same integer score:
+   the placement and the ground will remain one rule, and the test will verify it.
+3. Works on the whole island without any contents.
+4. (a) fails to solve the problem because of a large grid. It remains the tool of the plan for wide transitions (meadow - forest
+   the bedding at 5–20)m, where the depth of the triangle (does) not interfere. b.
+5. (c) later laid over the top as a cover correction (hand-drawn trampling at gates and parking lots,)without replacing
+   calculation.
 
-**Как устроен (б).**
+**How it works (b).**
 
-- `addBeside` запоминает ещё и вид соседа — один байт: обочина ли он для этой травы по своей записи.
-- Отрезки границы — это открытые рёбра травы, у которых сосед этого вида. Считаются на кусок тем же кодом, что
-  открытые рёбра клетки, когда загружены сводки куска и его соседей. В режиме `ground` сводка строится тоже.
-- На видеокарту идёт один буфер: сетка ячеек 4 м по кругу и отрезки ячейки (до 15, по 8 байт). Остров целиком —
-  меньше 1 МБ. Новая привязка буфера в проходе G-буфера ландшафта — одна.
-- Запасной носитель, если счёт по отрезкам окажется дороже оценки: текстура расстояний R8 с текселем 25 см вокруг
-  камеры. Правило и запись от носителя не зависят.
+- `addBeside` and he remembers the view of his neighbor, one byte: is he the curb for this grass according to his record.
+- The boundary segments are open ribs of grass that have a neighbor of this species. It is considered to be the same code as the
+  open ribs of the cage when the summaries of the piece and its neighbors are loaded. In `ground` mode, the summary is also built.
+- One buffer goes to the video card: a grid of 4 m cells in a circle and cell segments (up to 15, by 8 bytes). whole island —
+  less than 1 MB. New buffer binding in the G landscape buffer aisle - one.
+- Spare media, if the score on segments is more expensive than the estimate: the texture of the distances R8 with a Texel 25 cm around
+  camera. Rule and record from the carrier do not depend.
 
-**Что рисуется.**
+**What's on the drawing.**
 
-- *На стороне луга* покров падает к ребру: дернина редеет, между ней видна земля, трава ниже и реже (полоса у края
-  уже есть).
-- *На стороне дороги* в полосе нарисованной обочины (`margin`, около 50 см) вместо краски лежат слои луга:
-  дернина там, где покров позволяет, иначе земля. Дернина заходит языками до `reach` (около 90 см), отдельными
-  пучками чуть дальше; длину языка ведёт шум с шагами 2,4 м и 0,6 м. К борозде (от 0,75 м от ребра) доходят только
-  концы языков.
-- Травинки укореняются за ребром по тому же покрову, а не только на 35 см, как сейчас. Высоту земли под корнем
-  расстановка уже берёт у соседнего треугольника.
-- Дальше `margin` и вне языков дорога остаётся нарисованной: земля, борозды, гребень.
+- *On the side of the meadow* the stains are stained, the earth is visible, the grass is lower and less frequent the (stripe at the edge
+  already).
+- *On the side of the road* in the strip of the painted side of the road (`margin`, about 50 cm) instead of paint lie layers of meadow:
+  the soil is where the cover allows, otherwise the earth. Dernina comes languages up to `reach` (about 90 cm), separate
+  squirt; the length of the tongue makes noise with steps 2,4 m and 0,6 m. The swelling (from 0,75 m from the edge) only reaches the sulphur
+  tongue-end.
+- Grass roots behind the edge on the same cover, and not only on 35 cm, as now. The height of the ground under the root
+  the location is already taken from the neighboring triangle.
+- Beyond `margin` and beyond languages, the road remains painted: earth, furrows, comb.
 
-**Запись дороги придётся тронуть.** Материал дороги не заменяется, но её запись получает поле `verge` без своих
-карт: «я обочина такой-то травы». Без этого закрыть нарисованную обочину нечем. То же поле нужно `PATH_06_TCROSS`,
-`PATH_06_END`, `PATH_05`, `PATH_05_TO_06`, иначе на перекрёстке граница снова станет линией. Пиксели дороги вне
-полосы не меняются; число — в приёмке.
+**The road record will have to be touched.** The road material is not replaced, but its record gets the `verge` field without its own
+I am "the side of so-and-so grass". Without this, there is nothing to close the painted side of the road. Same field needs `PATH_06_TCROSS`,
+`PATH_06_END`, `PATH_05`, `PATH_05_TO_06`, otherwise, at the crossroads, the border will become a line again. Pixels off the road
+stripes do not change; number.
 
-**Риск.** В полосе встретятся новая земля (1024 пикселя на метр, рельеф) и старая краска дороги (134 пикселя на
-метр, плоская). Стык будет неровным и одного тона, но с низкой камеры разница в подробности может читаться. Если
-после своего круга правки граница всё ещё не читается — это и есть случай «без материала дороги не обойтись», и я
-скажу об этом, а не начну третий круг.
+**Risk.** In the strip will meet new ground (1024 pixels per meter, relief) and old road paint (134 pixels per meter
+metre, flat). The joint will be uneven and one tone, but from a low camera the difference in detail can be read. If
+after its circle of correction, the border is still not readable - this is the case of "the road can not be done without material," and I
+I'll talk about it, not start the third round.
 
-Отвергнутый дешёвый путь: брать расстояние из `u` ленты дороги, как `fringe` берёт `v`. Данных не нужно вовсе, но
-на стороне луга такой координаты нет, на перекрёстке и в конце дороги лента кончается, а метр на единицу `u` гуляет
-в 1,8 раза.
+Rejected Cheap Way: Take distance from `u` tape of road as `fringe` takes `v`. It's not necessary at all, but
+on the side of the meadow there is no such coordinate, at the intersection and at the end of the road the tape ends, and a meter per unit `u` walks
+ 1,8 -fold.
 
-### 4.3. Лысина
+### 4.3. Baldness
 
-- Контур: расстояние до центра искривляется шумом двух шагов (1,2 м и 0,3 м) с размахом 35–50 % радиуса вместо
-  нынешних ±20 см. Круг перестаёт читаться.
-- Внутри — слой земли с рельефом: камни, стебли, нормаль и затенение из карты.
-- По краю дернина заходит на землю по высоте слоя, шум пучков оставляет островки; травинки пучками стоят на
-  островках (кайма пучков в расстановке уже есть).
-- Доля площади остаётся около 2 %.
+- Contour: the distance to the center is curved by the noise of two steps (1,2 m and 0,3 m) with a sweep of 35–50 % of radius instead of the sound of two steps
+  current ±20 cm. The circle stops reading.
+- Inside - a layer of earth with relief: stones, stems, normal and shading from the map.
+- At the edge of the sod comes to the ground in the height of the layer, the noise of the beams leaves islands; grass-bundles
+  islets the edge (of the bundles in the arrangement is already there).
+- The share of the square remains around 2 %.
 
-### 4.4. Дальний вид и повтор
+### 4.4. Long view and repeat
 
-- Вторая выборка цвета дернины в масштабе ×5,3 (плитка 21 м, не кратна ближней), переход с 15 до 40 м. Слой дернины
-  без крупных примет, великанов не будет.
-- Шум пятен, который уже есть, меняет яркость и сухость на ±8 %.
-- Дальняя подкраска луга перестаёт сдвигать тон: вдали земля — та же дернина с множителем яркости, снятым по
-  кадрам (средняя яркость луга с травой к земле без неё).
-- Шестиугольная укладка и поворот по ячейкам — только если повтор останется виден на `far`.
+- Second sample of the color of the sod on a scale ×5,3 (tiles 21 m, not a multiple of the near), transition from 15 to 40 m. Layer of sod
+  without big marks, there will be no giants.
+- The noise of spots that are already there, changes the brightness and dryness to ±8 %.
+- The distant coloring of the meadow ceases to shift the tone: in the distance the earth is the same sod with a brightness multiplier, shot on the
+  the average (brightness of a meadow with grass to the ground without it).
+- Hexagonal stacking and rotation on cells - only if the repeat remains visible on the `far`.
 
-### 4.5. Короткая трава
+### 4.5. Short grass
 
-Клин даёт расстановка: короткой дернине добавляется три шага ширины (1,63–2,4 см при 9–13 см высоты), а шейдер
-дальше 10 м ещё расширяет травинку.
+Wedge gives arrangement: a short sod is added three steps of width (1,63–2,4 cm at 9–13 cm height), and a shader
+ 10 m further expands the grass grass.
 
-Новый вид — узкая травинка — для короткой дернины, полосы у края и корней за краем:
+A new species - a narrow blade of grass - for short sod, stripe at the edge and roots behind the edge:
 
-| | Сейчас | Узкая |
+| | Current | Narrow |
 |---|---|---|
-| Ширина у корня | 1,63–2,4 см | 0,5–0,75 см |
-| Высота | 9–13 см | та же |
-| Отношение высоты к ширине | 5 | 15–25 |
-| Число на м² | 400 | 625 (все узлы решётки); вторая травинка в узле — только если по кадру мало |
-| Звенья | 4 до 10 м, дальше 3, 2 и 1 | 2 до 4 м, дальше 1 |
-| Вершин и треугольников на м² вблизи | 3600 и 2800 | около 3100 и 1900 |
-| Дальность | до 64 м, шире с удалением | полная до 4 м, редеет до 20 м, шире не становится (кроме пола в 1,3 пикселя) |
+| Width at the root | 1,63–2,4 cm | 0,5–0,75 cm |
+| Height | 9–13 cm | same |
+| Ratio of height to width | 5 | 15–25 |
+| Number per m² | 400 | 625 (lattice-nodes); second blade of grass in the node - only if the frame is small |
+| Links | 4 up to 10 m, further 3, 2 and 1 | 2 up to 4 m, further 1 |
+| Peaks and triangles on m² near-in | 3600 and 2800 | about 3100 and 1900 |
+| Range | up to 64 m, wider with removal | full to 4 m, thins to 20 m, does not become wider (except for the floor in the 1,3 pixel) |
 
-Дальше 20 м короткую траву несёт слой дернины: он и есть «мелкая трава» с расстояния. Узкая травинка — отдельная
-партия клетки со своим числом звеньев и своим убыванием; формат травинки не меняется. Высокая трава и кочки не
-трогаются. Ветер, фронт порыва и правило движения — те же; узкой травинке из них нужно только своё число звеньев.
+Further 20 m short grass carries a layer of sod: it is the "small grass" from a distance. A narrow blade of grass is a separate
+a cell with its number of links and its decrease; grass-format. Tall grass and no bumps
+sway. The wind, the gust front and the rule of motion are the same; A narrow blade of grass needs only its own number of links.
 
-В режиме `grass=1` узкая травинка редеет так же, как остальные (×0,625, кольцо короче), режим остаётся дешевле
+In `grass=1` mode, the narrow blade of grass thins just like the rest (×0,625, the ring is shorter), the mode remains cheaper
 `grass=2`.
 
-### 4.6. Палитра
+### 4.6. Palette
 
-Травинка берёт цвет под корнем из грубого уровня слоя дернины (по мировой позиции корня), а не нарисованной
-текстуры. Множители кончика сейчас `(1,10; 1,40; 0,90)` и `(1,46; 1,38; 0,96)`: они добавляют зелёного и режут
-синий. Для земли с `ground` — свои, почти нейтральные по тону; значения подбираются по кадрам через
-`scripts/grass_look.py tone`, а не по средним текстур (урок В3: равные средние дали в кадре в 1,4–1,5 раза светлее).
+The grass takes color at the root from the rough level of the layer of sod (by the world position of the root), not the painted one
+texture. Tip multipliers are now `(1,10; 1,40; 0,90)` and `(1,46; 1,38; 0,96)`: they add green and cut
+blue-colored. For land with `ground` - their own, almost neutral in tone; the values are selected by personnel through
+`scripts/grass_look.py tone`, not in the middle textures (lesson B3: equal averages in the frame in 1,4–1,5 lighter).
 
-Цель слоя дернины: тон 52–56°, яркость луга с травой 0,90–1,10 от сегодняшнего луга без травы.
+Purpose of the sod layer: 52–56° tone, brightness of the 0,90–1,10 grass meadow from today's grassless meadow.
 
-### 4.7. Запись
+### 4.7. Recording
 
 ```json
 "NW_NATURE_WALDBODEN_03.TGA": {
@@ -981,83 +997,83 @@ G-буфер, ни траву; а бинарник до слияния (`a998583
 }
 ```
 
-| Поле | По умолчанию | Смысл |
+| Field | Default | Meaning |
 |---|---|---|
-| `ground` | нет — земля как сегодня | слои земли; только вместе с `grass`; `sward` и `earth` обязательны оба |
-| `ground.*.tile_m` | 4 и 2 | размер плитки слоя, м |
-| `ground.far` | 5,3; 0 — выключено | масштаб дальней выборки |
-| `grass.fine` | 0 — травинки как сегодня | 1 — узкая травинка в короткой дернине и у края |
-| `grass.broad` | 1 — все прежние широкие травинки | добавлено в [четвёртом круге](#четвёртый-круг): доля 0..1 широких коротких травинок среди узких; только вместе с `fine` |
-| `verge.of` | — | имя текстуры травы, чьей обочиной служит эта земля; у неё должны быть `grass` и `ground` |
-| `verge.reach` | 90 | см, докуда заходят языки дернины |
-| `verge.margin` | 50 | см, полоса, где краска закрыта слоями луга |
+| `ground` | no, the earth is like today | layers; only together `grass`; `sward`  `earth` is mandatory both |
+| `ground.*.tile_m` | 4 and 2 | layer size, m |
+| `ground.far` | 5,3; 0 — switched off | long-range |
+| `grass.fine` | 0 — grass-plum | 1 — grass-bow turf and edge |
+| `grass.broad` | 1 — grass-bread | added to [fourth-round](#fourth-lap): the proportion of 0.1 wide short grass grass among narrow grasses; only together `fine` |
+| `verge.of` | — | name of the texture of the grass, whose sideways this earth serves; it must be `grass` and `ground` |
+| `verge.reach` | 90 | see where the tongues of the turf come in |
+| `verge.margin` | 50 | see the strip where the paint is covered with layers of meadow |
 
-**Что даёт одно `"grass": {}`:** ровно сегодняшнее — прежние травинки, нарисованная земля с затенением, дальней
-подкраской и «земляным» цветом лысин, прежний круглый контур лысины, прежние множители цвета. Набор
-`meadow-grass-1` рисуется как раньше; число — в приёмке.
+**What's the one thing `"grass": {}`:** today's day is the old grass, the painted earth with shading, the distant
+coloring and "earth" color of bald spots, the former round outline of baldness, the former color multipliers. Set
+`meadow-grass-1` paints as before; number.
 
-`OPENGOTHIC_GRASS=0` выключает и травинки, и новую землю: один выключатель, как сейчас. `OPENGOTHIC_GRASS=ground`
-показывает новую землю без травинок.
+`OPENGOTHIC_GRASS=0` turns off the blades of grass and the new earth: one switch, as it is now. `OPENGOTHIC_GRASS=ground`
+shows a new land without grass.
 
-## 5. Цена
+## 5. Cost
 
-Ограждение: трава и новая земля вместе — не больше 1,5 мс видеокарты в самом плотном виде, 2560×1440, против
-`OPENGOTHIC_GRASS=0` на `main`. Сейчас трава стоит 0,80 мс в плотном виде и 1,07 мс на `far`.
+Fencing: Grass and new earth together – no more than a 1,5 ms graphics card in its densest form, 2560×1440, vs
+`OPENGOTHIC_GRASS=0` on `main`. Now the grass is 0,80 ms in dense form and 1,07 ms on `far`.
 
-| Часть | Оценка, мс | На чём основана |
+| Part part | Assessment, MS | Based on what |
 |---|---|---|
-| Слои земли: 4 выборки в глубине луга, 7 в лысинах и у границы | +0,10…0,20 | `projection` на скале: +0,05–0,065 мс при 1080p на 6 выборок; пикселей в 1,78 раза больше |
-| Расстояние до границы | +0,02…0,05 | счёт только в ячейках с отрезками: 11 % луга у дороги |
-| Узкая травинка | −0,10…+0,10 | вершин вблизи меньше, заливки меньше, дальше 20 м её нет; загрузка клетки тяжелее на число травинок |
-| Палитра | 0 | меняются числа |
-| **Итого сверх сегодняшнего** | **+0,05…0,35** | плотный вид: 0,85–1,15 мс; `far`: 1,1–1,4 мс |
+| Earth layers: 4 samples in the depth of the meadow, 7 in the bald spots and near the border | +0,10…0,20 | `projection` on the rock +0,05–0,065 pr 1080p on 6 sample; pixels in 1,78 times larger |
+| Distance to the border | +0,02…0,05 | count only in cells with segments: 11 % meadow by road |
+| Narrow blade | −0,10…+0,10 | less peaks near, less fills, beyond 20 m it is not; cell-loading is heavier by the number of grasses |
+| Palette | 0 | fluctuate |
+| **Totally above today's** | **+0,05…0,35** | dense view: 0,85–1,15 ms; `far`: 1,1–1,4 ms |
 
-Это оценки, не замеры. Первым шагом сборки цена границы и слоёв меряется на заглушке (плоский цвет вместо карт).
-Узкое место — `far`: там запас 0,43 мс. Если не уложусь: нормаль дернины не читать дальше 30 м, дальнюю выборку
-убрать вблизи.
+These are estimates, not measurements. The first step of the assembly is the price of the border and layers measured on (a stub flat color instead of cards).
+Bottleneck - `far`: there is a reserve of 0,43 ms. If I do not comply: normal turf do not read further than 30 m, long-distance sampling
+close-up.
 
-Рывок при входе в новые клетки: травинок в короткой дернине станет в 1,56 раза больше, клетка в среднем тяжелее
-примерно на пятую часть. Проверяется клипом ходьбы и временем кадров в `perf.sh meadow`.
+The spurt at the entrance to new cells: grass grass in a short sod will be 1,56 times larger, the cell is on average heavier
+half-way. Checked by walking clip and frame time in `perf.sh meadow`.
 
-## 6. Приёмка по целям
+## 6. Target acceptance
 
-Кадры — тройки «выключено | было | стало» из задания; сначала камера игры.
+Threes " | turned off was | became" from the assignment; camera first.
 
-| Цель | Виды | Мера |
+| Goal | Species | Mera |
 |---|---|---|
-| А. Материал | `meadow-1..4`, `far`, `feet` | яркость освещённого луга 0,90–1,10 от луга без травы на `meadow-1..3` и `far`; на `far` повтор плитки не виден глазом |
-| Б. Лысина | `game-bare`, клип `meadow-turn`, новый низкий крупный план лысины | доля лысин 1,5–4 % площади луга; периметр контура не меньше 1,5 периметра круга той же площади (считает тест по правилу); на крупном плане видны камни и тень рельефа |
-| В. Граница | `meadow-3`, два новых вида камерой игры (вдоль колеи и поперёк), клип `meadow-verge` — проход вдоль границы | по правилу на 20 м границы: край дернины отходит от ребра с размахом не меньше 60 см, прямых участков длиннее 1,5 м нет (тест); на кадрах линии нет; у колеи и вокруг подбираемых вещей трава низкая и редкая |
-| Г. Короткая трава | `game-short`, `feet`, низкая камера на 1–2 м | ширина травинки у корня с 2 м не больше 4 пикселей (сейчас 9–13); покров в коротком пятне на 2, 5 и 10 м (`grass_look.py cover`) не ниже сегодняшнего |
-| Д. Палитра | те же маски травы и земли | тон травы и земли под ней расходится не больше чем на 3°, насыщенность — на 8 % |
-| Без новых полей ничего не меняется | набор `meadow-grass-1` на этой ветке против `main` | разница кадров не больше разницы двух прогонов `main` между собой — числом; пиксели дороги вне полосы — так же |
+| And. Materials | `meadow-1..4`, `far`, `feet` | the brightness of the illuminated 0,90–1,10 meadow from the grassless meadow on `meadow-1..3` and `far`; on `far`, the repeat tile is not visible to the eye |
+| B. Baldness | `game-bare`, video of `meadow-turn`, new low close-up of baldness | baldness proportion 1,5–4 % of meadow area; perimeter of the circuit is not less than 1,5 perimeter of the circle of the same area consides (the test according to the rule); on close-ups are visible stones and the shadow of the relief |
+| V. Border | `meadow-3`, two new types of camera game (along the track and across), video `meadow-verge` – the passage along the border | as a rule on the 20 m boundary: the edge of the sod extends from the edge with a span of at least 60 cm, there are no straight sections longer than 1,5 m (test); no line footage; in the tracks and around the selected things grass is low and rare |
+| G. Short grass | `game-short`, `feet`, low-camera at 1–2 m | the width of the blade of grass at the root with 2 m is not larger than 4 pixels (now 9–13); short spot cover at 2, 5 and 10 m (`grass_look.py cover`) not lower than today |
+| D. Palette | smack-masks of grass and earth | the tone of grass and the ground below it diverges no more than on 3°, saturation - on the basis of the 8 % |
+| Without new fields, nothing changes | set of `meadow-grass-1` on this branch against `main` | the difference of frames is not greater than the difference of two runs `main` between each other - the number; pixels of the road outside the lane - so |
 
-Движение (мерцание тонких травинок, ход границы под камерой) принимается по клипам, не по кадрам.
+Movement (flickering of thin blades of grass, the passage of the border under the camera) is taken by clips, not by frames.
 
-## 7. Порядок работы
+## 7. Workflow
 
-1. **Проба границы.** Вид соседа в сводке, отрезки в буфер, покров раскраской на лугу и дороге (`meadow-3`), замер
-   цены. До неё искусство не начинается.
-2. **Правило покрова** на процессоре и в GLSL с тестом: граница, новый контур лысины, шум пучков.
-3. **Запекание** слоёв дернины и земли в Blender, набор `meadow-ground-1` (копия `meadow-grass-1` и новые записи).
-4. **Шейдер земли:** слои, выбор по высоте, дальняя выборка; полоса на дороге.
-5. **Узкая травинка.**
-6. **Палитра** по кадрам.
-7. Кадры, таблица тона, клипы, замеры, свой круг правки, документы.
+1. **Border test.** View of the neighbor in the summary, segments in the buffer, the cover of the coloring on the meadow and road (`meadow-3`), freezing
+   price. Art doesn't start before.
+2. **The rule of cover** on the processor and in GLSL with the test: boundary, new baldness contour, beam noise.
+3. **Burning**  Blender layers of sod and earth, `meadow-ground-1` set (copy of `meadow-grass-1` and new records).
+4. **Shayder:** layers, choice by height, long-distance sampling; strip roadway.
+5. **Narrow blade.**
+6. **Palette** staffed.
+7. Footage, table of tone, clips, measurements, his circle of edits, documents.
 
-**На потом, не в этой задаче:** собственный материал дороги с рельефом борозд; тропы декалями по сплайнам; обочины
-других пар (`WALDBODEN_TRANS`, `WBODEN_VAR_03`, пашня, лесная подстилка) — им хватит записи `verge` и своих слоёв;
-веса в вершинах для широких переходов; нарисованная карта вытоптанности; параллакс земли; работа без bindless.
+**And then, not in this task:** own-stuffed road; decal spline; curb
+other pairs (`WALDBODEN_TRANS`, `WBODEN_VAR_03`, arable land, forest litter) - they will have enough `verge` recording and their layers;
+weights at the tops for wide transitions; trampoline; parallax; jobless bindless.
 
-## 8. Вопросы ведущему
+## 8. Questions to the moderator
 
-1. **Граница — вариант (б)**, одна новая привязка буфера в проходе G-буфера ландшафта. Согласен?
-2. **Запись дороги.** Можно ли дать `PATH_06`, `PATH_06_TCROSS`, `PATH_06_END`, `PATH_05`, `PATH_05_TO_06` запись
-   с одним полем `verge`? Материал дороги не заменяется, но её нарисованная обочина (до 50 см от края) закрывается
-   слоями луга, языки дернины заходят до 90 см.
-3. **Один выключатель.** `OPENGOTHIC_GRASS=0` выключает и новую землю. Или земля должна жить отдельно от травы?
-4. **Дальность узкой травинки.** Она редеет до 20 м, дальше короткую траву несёт слой земли. Согласен?
-5. **Ограждение на `far`.** 1,5 мс задано для плотного вида; на `far` трава уже стоит 1,07 мс. Считать ли
-   ограждение и там?
-6. **Скан земли.** Сейчас не нужен. Спросить пользователя о скане сухой земли с камнями заранее или только если
-   землю не примут?
+1. **Boundary - option (b)**, one new buffer binding in the G landscape buffer passageway. I agree?
+2. **Road recording.** Can I give `PATH_06`, `PATH_06_TCROSS`, `PATH_06_END`, `PATH_05`, `PATH_05_TO_06` a record
+   single-field `verge`? The road material is not replaced, but its painted side of the road (up to 50 cm from the edge) is closed
+   in the layers of the meadow, the languages of the turf come to 90 cm.
+3. **One switch.** `OPENGOTHIC_GRASS=0` switch off new ground. Or the land should live separately from the grass?
+4. **Range of narrow blade of grass.** It thins to 20 m, then the short grass carries a layer of earth. I agree?
+5. **Fence on the fence `far`.** 1,5 ms is given for a dense view;  `far` grass is already worth 1,07 ms. Should I count
+   fence?
+6. **Scan of the earth.** I don't need it now. Ask the user about the scan of dry earth with stones in advance or only if
+   land will not be accepted?

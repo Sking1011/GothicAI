@@ -1,115 +1,115 @@
-# Бенчи без картинки: сутки NPC без окна, в lockstep
+# Benchi without a picture: a day NPC without a window, in the lockstep
 
-Дата: 2 ноября 2026. Исходники: `main` `d1973ecb4` + правка сборки #772 + раннер этой ветки (`9a3944c88`). Ryzen 3950X, Ubuntu, GCC 15.2, RelWithDebInfo с флагами `scripts/ryzen-build.sh`. База `0c959283…` (`~/gothic-ai/game-base.json`), без кэшей `convex-parts` и `fracture`.
+Date: 2 November 2026. Sources `main` `d1973ecb4` + assembly editing #772 + runner of this branch (`9a3944c88`). Ryzen 3950X, Ubuntu, GCC 15.2, RelWithDebInfo flag-shaped `scripts/ryzen-build.sh`.  `0c959283…` (`~/gothic-ai/game-base.json`) database, without `convex-parts` caches and `fracture`.
 
-## Зачем
+## Rationale
 
-`npc-day-parity` — одни игровые сутки всех 1053 NPC со свежего `NEWWORLD` ([стенд суток](../../../docs/world-streaming.md#шаг-1-пункт-6а--уровни-симуляции-npc-и-стенд-суток)). Картинка ему не нужна: он пишет только журнал NPC. Тем не менее он шёл 28–64 минуты в классе `quiet` с эксклюзивным окном Ryzen и занимал машину часами. Цель — гонять такие бенчи без окна и видеокарты, в lockstep, не занимая слоты окна в `gq`, и при этом получать тот же журнал, что в окне.
+`npc-day-parity` — all 1053 NPC games are played on a fresh day `NEWWORLD` ([day-test bench](../../../docs/world-streaming.md#step-1paragraph-6a---simulation-levels-npc-day-test-bench)). He doesn’t need a picture; he only writes a magazine NPC. However, he walked 28–64 minutes in the `quiet` class with an exclusive Ryzen window and occupied the machine for hours. The goal is to drive such benches without a window and graphics card, in lockstep, without occupying the window slots in `gq`, and at the same time get the same magazine as in the window.
 
-## Итог
+## Outcome
 
-- **Без окна журнал тот же, что в окне.** Раннер `gothic-body-runner --world NEWWORLD.ZEN --game-parity` дал за игровой час журнал, побайтно равный оконному прогону той же сборки и окружения: 13 689 строк NPC, 190 событий, 3317 вызовов `rand()` с каждой стороны. Сутки проходят сверку `npc_day_parity.py` с допусками стенда (точное совпадение) с кодом 0: 304 028 выборок, ZS/TA/HP/инвентарь 100%, позиции 0 м, 12 493 события побайтно равны. Отличие одно — очередь Лестера, который хочет поговорить с героем ([раздел 2](#2-совпадает-ли-журнал-с-окном)).
-- **Без флага `--game-parity` раннер считает другой мир.** Окно меняет симуляцию тремя путями, которых в раннере не было: мост ИИ, радиус эффектов вокруг камеры, трассы тел. Подробности — в [разделе 1](#1-что-умеет-раннер-и-чего-не-хватало).
-- **Время.** Час без окна — 66 с (8,9 мс на тик мира), в окне — 98 с (13,1 мс). Сутки через `scripts/bench.sh npc-day-parity` без окна — 1553 с (25,9 мин) заявкой `batch`; рядом с параллельным оконным прогоном — 29,7 мин; в окне — 38–43 мин. Около 2 ядер и 440 МБ памяти; видеокарта, окно и звук не создаются.
-- **dev-ubuntu.** Безэкранные бенчи по умолчанию идут туда через `gq` с профилем `dev-ubuntu`, запасной хост — Ryzen. Сутки там — 18,1 мин, журнал побайтно равен Ryzen ([раздел 4](#4-dev-ubuntu)).
-- **Опорный прогон #758 с нынешней сборкой не сверяется,** ни в окне, ни без него. У него другая база (`288c025e…`) и кэши мебели и разрушений. Сравнивать можно только прогоны одной сборки и одного окружения.
+- **Without a window, the magazine is the same as in the window.** Ranner `gothic-body-runner --world NEWWORLD.ZEN --game-parity` gave a game hour magazine, by bytes equal to a window run of the same build and environment 13 689 strings NPC, 190 events 3317 `rand()` calls on each side. The day is checked `npc_day_parity.py` with the tolerances of the test bench (exact coincidence) with the code 0: 304 028 samples, ZS/TA/HP/ 100%, positions 0 m, 12 493 events are byte. The difference is one – it’s Leicester’s turn, who wants to talk to the hero ([section 2](#2-does-the-magazine-match-the-window)).
+- **Without a `--game-parity` flag, the runner considers another world.** The window changes the simulation in three ways that the runner didn't: the AI bridge, the radius of effects around the camera, the body tracks. Details - in [section 1](#1-what-the-runner-can-do-and-what-was-missing).
+- **Time.** An hour without a window - 66 s (8,9 ms per tick of the world), in the window - 98 s (13,1 ms). Days through `scripts/bench.sh npc-day-parity` without window – 1553 s (25,9 min) application `batch`; next to the parallel window run - 29,7 min; in the window - 38–43 min. About 2 cores and 440 MB of memory; video card, window and sound are not created.
+- **dev-ubuntu.** Screenless benches by default go there via `gq` with a `dev-ubuntu` profile, a backup host — Ryzen. The day there is 18,1 min, the magazine is by byte equal Ryzen ([section 4](#4-dev-ubuntu)).
+- **Reference run #758 not in accordance with the current assembly,** neither in the window nor without it. It has a different base (`288c025e…`) and cache of furniture and destruction. You can compare only runs of one assembly and one environment.
 
-## 1. Что умеет раннер и чего не хватало
+## 1. What the runner can do and what was missing
 
-`gothic-body-runner` ([`game/bodyrunner.cpp`](../../../OpenGothic/game/bodyrunner.cpp), цель в [`CMakeLists.txt`](../../../OpenGothic/CMakeLists.txt)) — общий движок без окна, видеокарты и звука: `Resources::isHeadless()` истинно, потому что `Device` не создаётся. Без `--stdio` он загружает мир, настраивает `TestBench` на сценарий и шагает `SimulationStep::worldPlayerStep` + `finishStep` с шагом `TestBench::frameDt(33)`, пока бенч не закончится. Это тот же фиксированный шаг 30 кадров/с, что у оконного бенча (`MainWindow::tick`). Команды бенча работают и без окна: `cheat god` в безэкранном режиме ставит флаг сам (`testbench.cpp`), `goto` идёт через Marvin, `npcday` пишет журналы в `--output`.
+`gothic-body-runner` ([`game/bodyrunner.cpp`](../../../OpenGothic/game/bodyrunner.cpp),  [`CMakeLists.txt`](../../../OpenGothic/CMakeLists.txt)) target – common engine without window, video card or sound: `Resources::isHeadless()` is true because `Device` is not created. Without `--stdio`, it loads the world, tweaks `TestBench` to the script, and steps `SimulationStep::worldPlayerStep` + `finishStep` in `TestBench::frameDt(33)` pitch until the bench is over. This is the same fixed 30 frame/s pitch as the window bench (`MainWindow::tick`). Bench teams work without a window `cheat god` in the unseen mode, the flag is placed by itself (`testbench.cpp`), `goto` passing Marvin, `npcday` magazine-writer `--output`.
 
-| Что нужно сверке | До | Теперь |
+| What do you need to reconcile | Do | Now |
 |---|---|---|
-| Свежий `NEWWORLD.ZEN`, день 0, 08:00 | только `--save` | `--world <ZEN>` — новая игра, как `-w` в игре (`GameSession(std::string)`) |
-| Стриминг мира | `ChunkResidency` застывал на состоянии загрузки: окно зовёт `World::updateLandscape(camera)` после каждого кадра, раннер — нет | после каждого шага, как окно. Без вида публиковать нечего. Логика и физика загружены целиком, поэтому на журнал это влияет только через уровни NPC в `auto` |
-| Журнал в `OPENGOTHIC_BENCH_OUT` | `npcday` и события пишутся в `--output` | то же; пульс `heartbeat.json` пишется, если задан `OPENGOTHIC_BENCH_OUT` |
-| Сигнал загрузки мира | раннер не звал `Gothic::onWorldLoaded` | зовёт после загрузки, как `Gothic::finishLoading` |
+| Fresh `NEWWORLD.ZEN`, day 0, 08:00 | only `--save` | `--world <ZEN>` — new game like `-w` in the game (`GameSession(std::string)`) |
+| Streaming the world | `ChunkResidency` the window calls `World::updateLandscape(camera)` after each frame, the runner does not | after each step, like a window. There's nothing to post without a look. Logic and physics are loaded in their entirety, so the journal is affected only through the NPC levels in the study `auto` |
+| Journal `OPENGOTHIC_BENCH_OUT` | `npcday` and events are written in `--output` | same; the pulse of `heartbeat.json` is written if given `OPENGOTHIC_BENCH_OUT` |
+| The world load signal | ranner didn't call `Gothic::onWorldLoaded` | calls after downloading, like `Gothic::finishLoading` |
 
-Отличия, которые меняют саму симуляцию. Найдены сравнением часа без окна с окном, по шагам ниже:
+The differences that change the simulation. Found by comparing an hour without a window to a window, in steps below:
 
-1. **Мост ИИ.** Окно создаёт `AiBridge` в `game/main.cpp`; раннер его не создавал. Даже без сервера мост меняет мир. При `-nointro` он считает важные разговоры вокруг героя уже сказанными (`AiBridge::Impl::skipIntro`: `[ai] no intro: the important dialogs of 1 npc's around the hero count as told`). Ещё он перехватывает восприятие зверей и запускает диалоги как программы графа (`[story] dialogs run as their programs`). Без моста Ксардас в первом же тике заводит с лежащим героем `ZS_TALK`, у обоих в очереди `StandUpQuick`, и героя не слышно при падении после `goto`.
-2. **Радиус эффектов.** `World::isInPfxRange` без окна всегда возвращал `true`, а в окне это 40 м (`PfxObjects::viewRage`) от позиции камеры, которую рендер отдал после прошлого кадра. От этого предиката зависят события анимаций с эффектами (`MdlVisual::updateAnimation` → `Pose::processPfx`) и foot IK, включая прижатие четвероногих к земле (`footik.cpp`). Без окна они работали у всех NPC мира. Первыми расходились звери в 30–60 м от героя, к 5-й минуте. Цена тоже заметна: 11,2 мс на тик против 8,9.
-3. **Трассы тел.** Без окна `TestBench` по умолчанию включает `bodyTrace` (`OPENGOTHIC_BODY_TRACE`), а трасса цепляется к бою NPC (`npc.cpp`). Окно её не пишет.
+1. **The AI Bridge.** The window creates `AiBridge` in `game/main.cpp`; runner didn't create it. Even without a server, the bridge changes the world.  `-nointro` considers important conversations around the hero already said (`AiBridge::Impl::skipIntro`: `[ai] no intro: the important dialogs of 1 npc's around the hero count as told`). He also intercepts the perception of animals and launches dialogues like count programs (`[story] dialogs run as their programs`). Without a bridge, Xardas in the first tick starts with a lying hero `ZS_TALK`, both in the `StandUpQuick` queue, and the hero is not audible when falling after the fall `goto`.
+2. **Radio of effects.** `World::isInPfxRange` without a window always returned `true`, and in the window it is 40 m (`PfxObjects::viewRage`) from the position of the camera, which the render gave after the last frame. This predicate determines the events of animations with effects (`MdlVisual::updateAnimation` → `Pose::processPfx`) and foot IK, including the pressing of four-leggeds to the ground (`footik.cpp`). Without a window, they worked for everyone NPC world. The first animals to disperse in 30–60 m from the hero, to the 5 minute. The price is also noticeable: 11,2 ms per tick against 8,9.
+3. **Tracks of bodies.** Without a window, `TestBench` defaults to `bodyTrace` (`OPENGOTHIC_BODY_TRACE`), and the track clings to combat NPC (`npc.cpp`). The window doesn't write it.
 
-`--game-parity` закрывает все три: создаёт `AiBridge` (`GOTHIC_AI=0` по-прежнему выключает), после каждого шага отдаёт миру позицию камеры как зрителя эффектов (`World::setHeadlessViewer`) и ставит `OPENGOTHIC_BODY_TRACE=0`, если вызывающий не задал своё. Без флага раннер ведёт себя как раньше, поэтому сбор данных тел и навигации не меняется.
+`--game-parity` closes all three: creates `AiBridge` (`GOTHIC_AI=0` still turns off), after each step gives the world the position of the camera as a spectator of effects (`World::setHeadlessViewer`), and puts `OPENGOTHIC_BODY_TRACE=0` if the caller did not specify its own. Without a flag, the runner behaves as before, so body data collection and navigation do not change.
 
-Не влияют (проверено):
-- число потоков Jolt: раннер ставит 0, игра — по числу ядер минус два; прогоны с 1 и 30 потоками побайтно равны;
-- генератор C `rand()`: при `--game-parity` окно и раннер зовут его одинаковое число раз (3317 за час, [перехватчик](randshim.c));
-- камера: `SimulationStep::observerCamera` повторяет `MainWindow::tickCamera` для героя без ввода, слушатель звука стоит там же.
+Not affected (verified):
+-  Jolt streams: runner puts 0, game - by number of cores minus two;  1 and 30 runs are equal in number;
+-  C `rand()` generator: In `--game-parity`, the window and runner call it the same number of times (3317 per hour, [interceptor](randshim.c));
+- camera: `SimulationStep::observerCamera` repeats `MainWindow::tickCamera` for the hero without input, the listener of the sound is there.
 
-## 2. Совпадает ли журнал с окном
+## 2. Does the magazine match the window
 
-Сравнение первого игрового часа ([`prefix_diff.py`](prefix_diff.py): построчно, все столбцы `npc-day.csv` и `npc-day-events.csv` до 60-й минуты). Сценарий — [`npc-day-smoke.bench`](npc-day-smoke.bench): `npc-day-parity` с `npcday 60 5`. Уровень NPC `full`, `seed 73106`.
+Comparison of the first hour of play ([`prefix_diff.py`](prefix_diff.py): line by line, all columns `npc-day.csv` and `npc-day-events.csv` to 60 minute). Screenplay - [`npc-day-smoke.bench`](npc-day-smoke.bench): `npc-day-parity` with `npcday 60 5`. Level NPC `full`, `seed 73106`.
 
-| Пара | Строк NPC с отличиями из 13 689 | Первое отличие |
+| Pair |  NPC lines with differences from 13 689 | First difference |
 |---|---:|---|
-| окно #758 (опора) vs раннер без моста и радиуса | 364 | 0-я мин: очередь Ксардаса (`ZS_TALK`) |
-| то же, раннер с мостом | 230 | 0-я мин: три мёртвых каменных стража; звери — с 5-й |
-| то же, раннер с мостом и радиусом 40 м | 96 | 0-я мин: мёртвые стражи; звери — с 25-й |
-| **окно этой сборки vs раннер `--game-parity`** | **0** | — (события и `rand()` тоже равны) |
-| окно #758 vs окно этой сборки | 96 | те же 96 строк: разница в окружении, не в окне |
-| раннер vs его повтор | 0 | журналы побайтно равны |
-| раннер: Jolt 1 поток vs 30 потоков | 0 | — |
+| window #758 (pillar) vs runner without bridge and radius | 364 | 0-I'm min: Xardas' turn (`ZS_TALK`) |
+| same, runner with a bridge | 230 | 0-I'm a min: three dead stone guards; animals with 5 |
+| same, runner with a bridge and radius 40 m | 96 | 0-I'm a min: dead guards; animals with 25 |
+| **window of this build vs runner `--game-parity`** | **0** | — (events and `rand()` are equal) |
+| window #758 vs window | 96 |  96 lines: difference in environment, not window |
+| runner vs his replay | 0 | journals are by-bye |
+| runner: Jolt 1 stream vs 30 streams | 0 | — |
 
-Окно #758 расходится с окном этой сборки из-за окружения. Опорный прогон шёл на базе `288c025e…` (сейчас на Ryzen `0c959283…`), с кэшами `convex-parts` и `fracture`, которых у этих прогонов нет (`furniture parts: using one hull …`). Другие формы мебели и туш — другие позиции. Поэтому суточная сверка ниже — окно и раннер одной сборки и одного окружения.
+Window #758 it diverges from the window of this assembly due to the surroundings. The reference run was based on `288c025e…` (now on Ryzen `0c959283…`), with `convex-parts` and `fracture` caches that these runs do not have (`furniture parts: using one hull …`). Other forms of furniture and carcasses - other positions. Therefore, the daily reconciliation below is a window and runner of one assembly and one environment.
 
-**Сутки.** Окно этой сборки (общий слот окна, `quick`) и раннер `--game-parity` (`batch`, без окна) шли одновременно. `scripts/npc_day_parity.py` с [`npc-day-parity.tolerances.json`](../../../scripts/bench/npc-day-parity.tolerances.json) прошёл с кодом 0 ([отчёт](day-parity-report.md)): оба прогона завершены (`done`, 1440 мин, 178 759 тиков), 304 028 общих выборок и ни одной лишней; ZS, распорядок, HP и инвентарь совпали на 100%, позиции — 0 м, все 10 712 стартов ZS — без сдвига, 6/6 смертей. `npc-day-events.csv` (12 493 события) побайтно равен.
+**Days.** The window of this build (total window slot, `quick`) and the `--game-parity` (`batch`, no window) went simultaneously. `scripts/npc_day_parity.py`  [`npc-day-parity.tolerances.json`](../../../scripts/bench/npc-day-parity.tolerances.json) passed with the code 0 ([report](day-parity-report.md)): both runs are completed (`done`, 1440 min, etc. 178 759 tics,) 304 028 common samples and no excess; ZS, the schedule, HP and inventory matched 100%, positions - 0 m  10 712 starts ZS - no shift, 6/6 deaths. `npc-day-events.csv` (12 493 event) byte.
 
-Расходятся только 259 строк `npc-day.csv`, и только столбцы `queue`/`head` у Лестера (`PC_PSIONIC`) с 150-й минуты. Он подходит к герою с важным разговором и ставит `AI_ProcessInfo`. В окне его забирает меню диалога (`DialogMenu`), а в раннере меню нет, и действие остаётся в очереди (`ProcessInfo PC_HERO`). На ZS, место и всё остальное это не повлияло; допуски стенда очередь не сравнивают. Сценарии, где герой разговаривает с NPC, раннер повторяет не полностью: это граница `--game-parity`.
+Only 259 lines of `npc-day.csv`, and only the `queue`/`head` columns at Leicester (`PC_PSIONIC`) with 150 minutes. He approaches the hero with an important conversation and puts `AI_ProcessInfo`. In the window it is taken by the dialogue menu (`DialogMenu`), and in the runner there is no menu, and the action remains in the queue (`ProcessInfo PC_HERO`).  ZS, location and everything else were not affected; the queue tolerances do not compare. The scripts where the hero talks to NPC, the runner repeats not completely: this is the boundary `--game-parity`.
 
-## 3. Сколько идут сутки
+## 3. How many days do you have
 
-| Прогон | Игровой час | Сутки | На тик мира | CPU, память |
+| Run | Game hour | Days | To the tick of the world | CPU, memory |
 |---|---:|---:|---:|---|
-| окно, опора #758 (`quiet`, эксклюзивное окно) | 97 с | 2306 с (38,4 мин) | 12,9 мс | + видеокарта и окно |
-| окно этой сборки (общий слот, рядом с раннером) | 98 с | 2589 с (43,1 мин) | 14,5 мс | + видеокарта и окно |
-| раннер без `--game-parity` | 83 с + 8 с загрузка | — | 11,2 мс | 3,1 ядра, 470 МБ |
-| **раннер `--game-parity`** | **66 с + 6 с загрузка** | **1782 с (29,7 мин)** рядом с окном | **8,9 мс** (10,0 рядом с окном) | **2,0–2,2 ядра, 440 МБ** |
-| **`scripts/bench.sh npc-day-parity`** (`main` + этот путь), `batch` | — | **1553 с (25,9 мин)**, вся заявка 1554 с | **8,6 мс** | `gq`: `4t 6G gpu=0G окно=0` |
+| window #758 (`quiet`, exclusive window) | 97 s | 2306 s (38,4 min) | 12,9 ms | + video card and window |
+| window of this assembly (common slot, next to the runner) | 98 s | 2589 s (43,1 min) | 14,5 ms | + video card and window |
+| runnerless `--game-parity` | 83 c + 8 with boot | — | 11,2 ms | 3,1 core, 470 MB |
+| **ranner `--game-parity`** | **66 c + 6 with boot** | **1782 c (29,7 min)** near the window | **8,9 ms** (10,0 near the window) | **2,0–2,2 core, 440 MB** |
+| **`scripts/bench.sh npc-day-parity`** (`main` + path), `batch` | — | **1553 s (25,9 min)**, all 1554 application with | **8,6 ms** | `gq`: `4t 6G gpu=0G окно=0` |
 
-Сутки — 178 759 тиков мира. Из 8,9 мс на тик `Npc::tick` всех NPC занимает около 2,2 мс (`npc-day-cost.csv`); остальное — анимация, физика и восприятие. Бенч шагает по фиксированному игровому времени, поэтому от загрузки машины зависит только длительность, не журнал. Повторы в `batch` в разное время дали побайтно тот же журнал.
+Days - 178 759 tics of the world. Of 8,9 ms per `Npc::tick` tick, all NPC takes about 2,2 ms (`npc-day-cost.csv`); the rest is animation, physics and perception. Bench is walking on a fixed game time, so only the duration depends on the loading of the machine, not the magazine. Repeats in `batch` at different times gave byte the same journal.
 
-Приёмка пути бенча: `BENCH_HOST=ryzen OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity <папка>` на `main` от 2 ноября с этим путём. Заявка игры в `gq status` — `batch running 4t 6G gpu=0G окно=0`. Код 0, `[bench] done`, `npc-day.json`: `end_reason: done`, 1440 мин, 178 759 тиков. `report.md`: `Run: headless lockstep`, `Game wall time: 1553 s`. На этом `main` уже другая модель дальнего боя, поэтому событий 12 258, а не 12 493: журнал сравним только с прогонами той же сборки.
+Bench path acceptance: `BENCH_HOST=ryzen OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity <папка>` on `main` from 2 November with this path. Game bid `gq status` — `batch running 4t 6G gpu=0G окно=0`. Code 0, `[bench] done`, `npc-day.json`: `end_reason: done`, 1440 min, 178 759 tics. `report.md`: `Run: headless lockstep`, `Game wall time: 1553 s`. This `main` is a different model of ranged combat, so the events of 12 258, not 12 493: the magazine is comparable only to runs of the same build.
 
 ## 4. dev-ubuntu
 
-2026-11-02, по решению пользователя: безэкранные бенчи по умолчанию идут на dev-ubuntu, запасной хост — Ryzen. dev-ubuntu — 12 vCPU Zen 5 под KVM. На нём прод пользователя, Forgejo CI и наши GPU-сервисы, поэтому `gq` там стоит с профилем `dev-ubuntu`:
-- до 6 потоков на все заявки, каждому юниту `CPUQuota` по его потокам;
-- окна и `quiet` нет;
-- видеопамять — по `nvidia-smi` с запасом 1 ГБ.
+2026-11-02, by user decision: screenless benches by default go to dev-ubuntu, the backup host — Ryzen. dev-ubuntu — 12 vCPU Zen 5 bottom KVM. It's got user sales, Forgejo CI and our GPU services, so `gq` is there with a profile `dev-ubuntu`:
+- up to 6 streams on all orders, each unit `CPUQuota` by its streams;
+- window and `quiet` no;
+- video memory - on `nvidia-smi` with a reserve of 1 GB.
 
-`ryzen.sh setup` скопировал туда ту же базу `032e902a…` и настройки игры. Тот же GCC 15.2, что на Ryzen.
+`ryzen.sh setup` copied the same `032e902a…` database and game settings. Same GCC 15.2 as on the Ryzen.
 
-| Сборка `main` `d8c59a1c6`, `npc-day-parity`, раннер `--game-parity` | Ryzen (`gq batch`, 4 потока) | dev-ubuntu (4 vCPU по квоте, `Nice=19`) |
+| Build `main` `d8c59a1c6`, `npc-day-parity`, runner `--game-parity` | Ryzen (`gq batch`, 4 flow) | dev-ubuntu (4 vCPU quota, `Nice=19`) |
 |---|---:|---:|
-| час | 73,9 с | 54,4 с |
-| сутки | 1516 с (25,3 мин) | **1089 с (18,1 мин)** |
-| журнал | — | побайтно равен Ryzen: час и сутки, `npc-day.csv` и все 12 258 событий ([сверка](host-parity-report.md)) |
+| hour | 73,9 s | 54,4 s |
+| day-night | 1516 s (25,3 min) | **1089 s (18,1 min)** |
+| journal | — | bitwise Ryzenhour and day `npc-day.csv` all 12 258 events ([reconciliation](host-parity-report.md)) |
 
-Zen 5 под KVM быстрее Zen 2 на этом стенде примерно на 40%. Видеопамять бенч не берёт: 15,5 ГБ занято сервисами, как и до прогона.
+Zen 5  KVM is faster than Zen 2 on this test bench at about the 40%. Video memory bench does not take: 15,5 GB is occupied by services, as before the run.
 
-Приёмка пути: `OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity <папка>` с `BENCH_HOST=auto` сам выбрал dev-ubuntu.
-- Подготовка — заявка `quick`, 6 потоков: сборка движка и раннера 217 с, без `ccache`.
-- Игра — `gq status`: `batch running 4t 6G gpu=0G окно=0`.
-- Сутки — 1044 с (17,4 мин), код 0. `report.md`: `Host: dev-ubuntu`, `Run: headless lockstep`.
-- `npc-day.csv` и `npc-day-events.csv` побайтно равны приёмочному прогону `bench.sh` на Ryzen (`2a43fd7e…`, `2b3ebabb…`).
+Acceptance of the path: `OPENGOTHIC_NPC_SIM_TIER=full scripts/bench.sh npc-day-parity <папка>` with `BENCH_HOST=auto` itself chose dev-ubuntu.
+- Preparation – `quick`, 6 threads application: build engine and runner 217 s, without `ccache`.
+- Game — `gq status`: `batch running 4t 6G gpu=0G окно=0`.
+- Day - 1044 s (17,4 min), code 0. `report.md`: `Host: dev-ubuntu`, `Run: headless lockstep`.
+- `npc-day.csv` and `npc-day-events.csv` is equal to the acceptance run of `bench.sh` on Ryzen (`2a43fd7e…`, `2b3ebabb…`).
 
-Ручные прогоны в таблице выше шли без кэшей мебели и разрушений, которые `bench.sh` везёт с Mac. Поэтому их журнал другой — но тоже один и тот же на обоих хостах.
+The manual runs in the table above went without cache furniture and destruction, which `bench.sh` is lucky with the help of the scoring Mac. So their log is different — but the same on both hosts.
 
-## Как сделать и как принять
+## How to do and how to take
 
-- **Путь бенча.** Сценарий с меткой `# @headless` `scripts/bench.sh` запускает через `gothic-body-runner --game-parity` с тем же окружением, `Gothic.ini`, сторожем и отчётами, что окно. `BENCH_HEADLESS=0` возвращает окно для сверок. На Ryzen заявка идёт классом `batch` без `--display` и `--gpu-mem`. Для сверки тишина не нужна: цену тика меряет отдельный короткий прогон `quiet`.
-- **Приёмка:** `npc-day-parity` проходит безэкранно на Ryzen как `batch` без окна (`gq status`: `окно=0`), код 0, в отчёте — время суток. Журнал совпадает с оконным прогоном той же сборки и окружения по допускам `npc-day-parity.tolerances.json`, то есть побайтно.
-- **Сверка уровней NPC** (full vs simplified) дальше идёт целиком без окна. Оконный прогон нужен, только если меняется то, что окно делает иначе: мост, рендер, камера.
+- **The Way of Bench.** The `# @headless` `scripts/bench.sh` script runs through `gothic-body-runner --game-parity` with the same environment, `Gothic.ini`, watchman and report as the window. `BENCH_HEADLESS=0` returns the reconciliation window.  Ryzen is a `batch` class without `--display` and `--gpu-mem`. Silence is not needed for reconciliation: the price of the tick measures a separate short run `quiet`.
+- **Acceptance:** `npc-day-parity` passes screenlessly on Ryzen as `batch` without window (`gq status`: `окно=0`), code 0, report time of day. The magazine coincides with the window run of the same assembly and environment according to the tolerances of `npc-day-parity.tolerances.json`, that is, byte byte.
+- **Level reconciliation NPC** (full vs simplified) it's all over the place. Window run is only needed if the window changes what the window does differently: bridge, render, camera.
 
-## Ограничения и что дальше
+## Limitations and what's next
 
-- `--game-parity` повторяет окно для героя без ввода. Меню диалога и инвентаря (`DialogMenu`, `InventoryMenu`) есть только в окне: NPC, пришедший к герою с разговором, в раннере оставляет `AI_ProcessInfo` в очереди (Лестер в сутках). Сценарии, где герой говорит или торгует, сверяй в окне.
-- Без окна эффекты и foot IK зависят от камеры раннера. Сценарий, который двигает камеру отдельно от героя (Marvin, свободная камера), может разойтись с окном.
-- Мост без сервера пытается подключиться к `ws://127.0.0.1:47817`, как и оконный бенч. Если на этом порту поднят сервер, бенч к нему подключится; так было и раньше.
-- На dev-ubuntu нет хранилища `/mnt/shared`: `RYZEN_BENCH_ARCHIVE` там не работает, результаты возвращаются на Mac, как и с Ryzen.
+- `--game-parity` repeat the hero window without input. The dialogue and inventory menu (`DialogMenu`, `InventoryMenu`) is only in the window: NPC, who came to the hero with a conversation, leaves `AI_ProcessInfo` in the runner in (the queue Leicester in the day). Scenarios where the hero speaks or trades, check in the window.
+- Windows-free effects and foot IK depend on the runner's camera. A script that moves the camera apart from the character (Marvin, free camera) may part with the window.
+- A serverless bridge tries to connect to `ws://127.0.0.1:47817`, just like a window bench. If the server is raised on this port, the bench will connect to it; it was before.
+- On dev-ubuntu vault `/mnt/shared`: `RYZEN_BENCH_ARCHIVE` it doesn’t work there, the results are back to Macas well as Ryzen.
 
-## Сырые данные и скрипты
+## Raw data and scripts
 
-Прогоны: `/mnt/shared/gothic-ai/headless-bench/runs/` (час: `smoke-*`, `win-rand`; сутки: `day-*`; хосты: `host-parity/`). Скрипты замеров: [`headless-run.sh`](headless-run.sh) — раннер в `gq batch`, [`window-run.sh`](window-run.sh) — окно в общем слоте `gq`, [`randshim.c`](randshim.c) — перехватчик `rand()` (`LD_PRELOAD`, `RAND_LOG`), [`prefix_diff.py`](prefix_diff.py) — построчное сравнение первых N минут.
+Runs: `/mnt/shared/gothic-ai/headless-bench/runs/` (hour: `smoke-*`, `win-rand`; day-night: `day-*`; host: `host-parity/`). Measurement scripts: [`headless-run.sh`](headless-run.sh) is a runner in `gq batch`, [`window-run.sh`](window-run.sh) is a window in the general `gq`, [`randshim.c`](randshim.c) - `rand()` (`LD_PRELOAD`, `RAND_LOG`), [`prefix_diff.py`](prefix_diff.py): Comparison of the first N minutes.

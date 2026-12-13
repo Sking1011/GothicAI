@@ -93,7 +93,7 @@ def _decode_dxt5_level0(dds_path: Path) -> tuple[int, int, int, bytes, np.ndarra
 # ---------------------------------------------------------------------------
 
 def test_dxt5nm_encoding_and_roundtrip(tmp_path: Path) -> None:
-    """Verify DXT5nm encodes X in Alpha (A), Y in Green (G), R=255, B=0 matching main.frag:478."""
+    """Verify DXT5nm encodes X in Alpha (A), Y in Green (G), R=255, B=0 matching main_frag_sampling.glsl."""
     yy, xx = np.mgrid[:64, :64].astype(np.float32)
     nx = 0.55 * np.sin(xx / 64.0 * 2.0 * np.pi)
     ny = 0.45 * np.cos(yy / 64.0 * 2.0 * np.pi)

@@ -1,425 +1,425 @@
-# Связи обломков: удар рвёт только то, что рядом
+# Blast links: only what is near is ripped by the impact
 
-**Цель.** Ящик и бочка не распадаются сразу на все детали. Удар рвёт гвозди и обручи рядом с собой. Всё, что осталось соединено, падает одним телом: стенка, угол ящика, бочка с проломом. Сколько порвётся, решает удар:
-- кулак выбивает доску-две;
-- двуручное оружие выносит стенку;
-- огненный шар разносит всё.
+**Goal.** The box and barrel do not break down into all the details at once. The punch rips nails and hoops next to it. Everything that is left connected falls with one body: the wall, the corner of the box, the barrel with the break. How long it breaks, decides the blow:
+- fist knocks out board-two;
+- two-handed weapon pulls out the wall;
+- fireball blows everything away.
 
-Это шаг 1 [системы разрушения](../2026-11-destruction-system/README.md) («эталон дерева»), второй круг вида. Решение пользователя — 2026-11-08: «Да, делай связи».
+This is the 1 [destruction](../2026-11-destruction-system/README.md) step ("tree standard"), the second circle of the view. User solution - 2026-11-08: "Yes, make connections".
 
-**Почему.** Клип после [#1000](https://github.com/kaifaty/GothicAI/pull/1000): доски больше не проваливаются, обручи спадают, но обе вещи распадаются слишком ровно. Бочка ложится ромашкой из 20 клёпок, ящик — досками, разложенными рядами, будто его разобрали.
+**Why.** Video after [#1000](https://github.com/kaifaty/GothicAI/pull/1000): boards no longer fall, hoops fall, but both things fall apart too flat. The barrel is laid with chamomile from 20 rivets, the box is laid out in rows, as if it had been dismantled.
 
-| Бочка, 15 с после удара | Ящик, 15 с после удара |
+| Barrel, 15 with after impact | Box, 15 with after impact |
 |---|---|
-| ![бочка ромашкой](barrel-daisy.jpg) | ![ящик разложен](crate-laid-out.jpg) |
+| ![chamomile](barrel-daisy.jpg) | ![box is laid out](crate-laid-out.jpg) |
 
-Причин две:
-- при поломке рвутся сразу все соединения: все гвозди, все обручи, все пазы днищ;
-- каждый кусок получает одинаковый толчок от центра (`outward`). Это ловушка «ровный толчок во все стороны» из [заметки о дереве](../../content/2026-11-wood-fracture/README.md#как-делают-другие).
+There are two reasons:
+- when broken, all connections are broken at once: all nails, all hoops, all grooves of the bottoms;
+- each piece receives the same push from the center (`outward`). It is a trap of "a smooth push in all directions" from [tree-notes](../../content/2026-11-wood-fracture/README.md#how-other-projects-handle-this).
 
-## Как ломается на деле
+## How it breaks down in practice
 
-**Авторские сломанные визуалы Готики** — эталон остатков ([перепись](../2026-11-destruction-system/README.md#что-похоже-на-разрушаемое-но-не-ломается)):
-- `NW_HARBOUR_CRATEBROKEN_01` — коробка без части стенок, рядом лежит целая стенка, её доски так и остались сбиты вместе;
-- `OC_BARREL_V1_DESTROYED` — днище с обрубками клёпок.
+**Author's Broken Visuals of Gothic** — standard ([census](../2026-11-destruction-system/README.md#which-looks-like-its-destructible-but-doesnt-break)):
+- `NW_HARBOUR_CRATEBROKEN_01` — a box without part of the walls, next to it lies a whole wall, its boards and remained knocked together;
+- `OC_BARREL_V1_DESTROYED` — slab-head.
 
-![разбитый ящик: слева оригинал, справа наш ремастер](gothic-broken-crate.jpg)
+![broken Box: Original on left, our remaster on right](gothic-broken-crate.jpg)
 
-**Ящик рвётся в стыках.** Гвозди выходят у ударенных досок, доски срываются через шляпки ([заметка о дереве](../../content/2026-11-wood-fracture/README.md#как-ломается-на-деле), CSIR 1932). Остальные гвозди держат. Вывод: после удара остаются стенки и углы, сбитые вместе.
+**The box is ripping at the joints.** Nails come out at the struck boards, the boards are torn through the hats ([tree-note](../../content/2026-11-wood-fracture/README.md#how-it-breaks-down-in-practice), CSIR 1932). The rest of the nails hold. Conclusion: After impact, the walls and corners are knocked together.
 
-**Бочку держат обручи, затянутые на клёпках.** Описания разбитой бочки не нашлось. Вывод из устройства и авторского визуала:
-- от удара клёпки вминаются и ломаются поперёк, а обруч остаётся на остальных клёпках;
-- обруч спадает, когда держать ему нечего — ушло больше половины клёпок его пояса.
+**The barrel is held by hoops tightened on rivets.** No description of the broken barrel was found. Output from the device and author's visual:
+- the slacks are broken and broken, and the hoop remains on the other rivets;
+- the hoop falls off when he has nothing to hold - it took more than half of the rivets of his belt.
 
-## Как это решают другие
+## How other projects solve this
 
-- **NVIDIA Blast.** У кусков есть связи с запасом прочности. Урон приходит в точку, с радиусом и спадом по расстоянию. Связь с исчерпанным запасом рвётся. После этого связные группы кусков («острова») становятся отдельными телами ([Blast 1.1](https://docs.nvidia.com/gameworks/content/gameworkslibrary/blast/1.1/api_docs/files/pageintroduction.html)). Новые версии считают напряжение по графу, и силу порванных связей получают расходящиеся группы ([Omniverse](https://docs.omniverse.nvidia.com/extensions/latest/ext_blast.html)).
-- **Unreal Chaos.** Есть кластеры, порог урона по уровню кластера или по прочности материала и связности ([DamageModelTypeEnum](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/DamageModelTypeEnum)). Ловушки по форуму:
-  - кластер ломается целиком, если задет любой его кусок;
-  - лишние связи в графе оставляют куски висеть в воздухе ([форум UE](https://forums.unrealengine.com/t/break-geometry-collection-smallest-pieces-first/501898)).
-- **Source.** Обломки рисуются руками, сразу стенками и обрубками, без связей ([Prop_Data](https://developer.valvesoftware.com/wiki/Prop_Data)). Дёшево, но каждая поломка выглядит одинаково, от кулака и от взрыва.
+- **NVIDIA Blast.** Pieces have connections to safety margins. Damage comes to a point, with radius and distance decline. The link to the exhausted supply is broken. After that, the connected groups of pieces ("islands") become separate bodies ([Blast 1.1](https://docs.nvidia.com/gameworks/content/gameworkslibrary/blast/1.1/api_docs/files/pageintroduction.html)). New versions consider the graph voltage, and the strength of broken ties receive divergent groups ([Omniverse](https://docs.omniverse.nvidia.com/extensions/latest/ext_blast.html)).
+- **Unreal Chaos.** There are clusters, the threshold of damage by the level of the cluster or by the strength of the material and connectivity ([DamageModelTypeEnum](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/DamageModelTypeEnum)). Forum traps:
+  - the cluster breaks down completely if any of its pieces are touched;
+  - extra ties in the graph leave pieces hanging in the air ([forum UE](https://forums.unrealengine.com/t/break-geometry-collection-smallest-pieces-first/501898)).
+- **Source.** The wreckage is drawn with hands, immediately with walls and stumps, without connections ([Prop_Data](https://developer.valvesoftware.com/wiki/Prop_Data)). Cheap, but every break looks the same, from the fist and from the explosion.
 
-## Что у нас: по коду
+## Current implementation in code
 
-- **Точка и вид удара.** `meleeStrike` и `damageMovableVob` хранят точку удара `breakPoint` и направление `breakDirection`. Вид удара на месте известен: кулак, одноручное или двуручное (`FractureRule::Melee`), стрела (`arrow`), толчок или сила заклинания. При этом он не сохраняется.
-- **Поломка.** `breakMovableVob` создаёт по телу на кусок. Скорость кусков задаёт `FractureMotion` — удар с затуханием, толчок от центра, вращение и предел. Фильтр групп Jolt не даёт обручам сталкиваться с деревом своей поломки.
-- **Куски формата 3** лежат в системе координат целой вещи, и тело куска стоит в позе вещи. Поэтому несколько кусков складываются в одно составное тело (`StaticCompoundShape`) без сдвигов.
-- **Рисунок и сохранение — по куску.** `syncFragments` даёт куску матрицу его тела; сохранение пишет у куска `present`, `permanent` и время сна. Уборка (`cleanupFragments`) и «три крупнейших» тоже идут по куску.
+- **Point and type of impact.** `meleeStrike`  `damageMovableVob` stores the `breakPoint` impact point and direction `breakDirection`. The type of impact on the spot is known: fist, one-handed or two-handed (`FractureRule::Melee`), arrow (`arrow`), push or spell force. And it does not persist.
+- **Breakdown.** `breakMovableVob` chunk-up. The speed of the pieces is set by `FractureMotion` - blow with attenuation, push from the center, rotation and limit.  Jolt group filter prevents hoops from colliding with their broken tree.
+- **Pieces of format 3** lie in the coordinate system of the whole thing, and the body of the piece stands in the position of the thing. Therefore, several pieces are folded into a single composite body (`StaticCompoundShape`) without shifts.
+- **Drawing and preservation - piece by piece.** `syncFragments` gives a piece a matrix of his body; preservation writes in a piece of `present`, `permanent` and sleep time. Cleaning (`cleanupFragments`) and the "three biggest" are also going down the chunk.
 
-## Способ
+## Approach
 
-### 1. Формат
+### 1. Format
 
-В версии 3 после кусков идёт необязательный блок:
+In 3 version, after the pieces there is an optional block:
 
 ```
 bonds N
 bond A B KIND x y z
 ```
 
-- `A < B` — номера кусков.
-- `x y z` — точка связи в сантиметрах исходника, в той же системе, что вершины кусков.
-- Файл без блока ведёт себя как сейчас: каждый кусок — своё тело.
+- `A < B` — piece-room.
+- `x y z` — the point of communication in centimeters of the source, in the same system as the tops of the pieces.
+- The file without the block behaves as it does now: each piece is its own body.
 
-| `KIND` | Что | Прочность |
+| `KIND` | What | Strength |
 |---|---|---|
-| `NAIL` | гвоздь: доска к стойке, бруску, торцу | 1,0 |
-| `HOOP` | обруч держит клёпку; все связи одного обруча — его кольцо | 1,0 |
-| `GROOVE` | доска днища в пазу клёпки | 1,2 |
-| `DOWEL` | шкант между досками днища | 0,8 |
-| `ALONG` | полосы доски, ещё не расколотой вдоль волокна | 0,7 |
-| `ACROSS` | половины клёпки или доски, ещё не сломанной поперёк | 1,5 |
+| `NAIL` | nail: board to rack, bar, end | 1,0 |
+| `HOOP` | hoop stick; all the connections of one hoop - his ring | 1,0 |
+| `GROOVE` | bottom-board | 1,2 |
+| `DOWEL` | bottom-board | 0,8 |
+| `ALONG` | strip of board not yet split along the fibre | 0,7 |
+| `ACROSS` | half a rivet or board not yet broken across | 1,5 |
 
-### 2. Кто пишет связи
+### 2. Who writes the connections
 
-Связи находит резчик [`scripts/fracture/debris.py`](../../../scripts/fracture/debris.py) при резке версии 3, рядом с оболочками. Генераторы и упаковку при этом не правили.
-- **Где касаются.** Два куска касаются, если точки замкнутых деталей одного лежат не дальше 3 мм от граней другого на площади от 1 см². Шаг выборки — 5 мм. Шляпки гвоздей в счёт не идут.
-- **Точка связи** — середина касания.
-- **Вид связи** — по именам деталей, которые даёт генератор: `stave-`, `hoop-`, `lid-`, `bottom-` у бочки; `plank-`, `post-`, `batten-`, `lid-` у ящика. Суффиксы `-strip-`, `-half-`, `-top` значат куски одной детали.
-- **Без связей.** Обломки с другими именами режутся без блока связей, как прежде.
+Links find [`scripts/fracture/debris.py`](../../../scripts/fracture/debris.py) cutter when cutting 3 version, next to shells. The generators and packaging did not rule.
+- **Where do they touch.** Two pieces touch if the points of the closed parts of one lie no further than 3 mm from the faces of the other on an area from 1 cm². Sampling step - 5 mm. Nail hats don't count.
+- **Point of contact** — mid-touch.
+- **Type of communication** — the names of the parts that the generator gives: `stave-`, `hoop-`, `lid-`, `bottom-` at the barrel; `plank-`, `post-`, `batten-`, `lid-` box-side.  `-strip-`, `-half-`, `-top` suffixes are chunks of one part.
+- **No ties.** The debris with other names is cut without a block of connections, as before.
 
-- **Ящик.**
-  - `NAIL` — у деталей разной ориентации, касающихся гранью: доска к стойке, доска к средней планке, доска крышки к торцу. Доски одной стенки, лежащие встык, не связаны.
-  - `ALONG` — между полосами раскола, `ACROSS` — между половинами излома.
-- **Бочка.**
-  - `HOOP` — клёпка к каждому обручу, через пояс которого она проходит.
-  - `GROOVE` — доска днища к клёпкам по своей дуге.
-  - `DOWEL` — соседние доски днища.
-  - Клёпки получают подрезы поперёк между обручами, связанные `ACROSS`. Тогда у удара клёпки ломаются, а не выходят целиком.
-  - Предел — 64 куска.
+- **Box.**
+  - `NAIL` — in parts of different orientations relating to the edge: board to the rack, board to the middle bar, board of cover to the end. The boards of one wall lying together are not connected.
+  - `ALONG` — between the split bands, `ACROSS` - between the halves of the fracture.
+- **Barrel.**
+  - `HOOP` — a rivet to each hoop through which it passes.
+  - `GROOVE` — bottom-board to rivets in its arc.
+  - `DOWEL` — bottom-board.
+  - The rivets get cuts across between hoops bound `ACROSS`. Then the slacks break, not come out completely.
+  - Limit - 64 piece.
 
-### 3. Правило поломки (движок)
+### 3. Rule of failure (engine)
 
-Правило детерминированное.
-1. **Радиус по виду удара** `R`: кулак 20 см, одноручное 35, двуручное 55, стрела 12, толчок 30. Огненный шар и другие удары силой заклинания рвут все связи.
-2. **Связь рвётся**, если ближний из двух её кусков стоит от точки удара не дальше `R / прочность`. Расстояние — до оболочки куска. У связи `HOOP` расстояние берётся только у клёпки (куска не из `METAL`): обруч держится на клёпках, пока цело кольцо.
-3. **Ударенный кусок** — ближайший к точке кусок не из `METAL` — теряет все свои связи. Обруч ударенным не бывает: меч по обручу бьёт клёпку под ним. Вещь целиком из `METAL` берёт просто ближайший кусок.
-4. **Кольцо.** Обруч отпускает клёпки только так: если у него порвано больше трёх четвертей связей `HOOP`, рвутся и остальные, и обруч спадает (`ring=0.75`; до 2026-11-10 — больше половины, `ring=0.5`, решение пользователя по клипам A и B).
-5. **Острова.** Связные группы по уцелевшим связям становятся телами.
-   - Один кусок — его оболочка, как сейчас.
-   - Несколько кусков — `StaticCompoundShape` из их оболочек.
-   - Масса группы — сумма масс кусков. Трение, звук и плавучесть берутся по материалу с наибольшим объёмом в группе.
-6. **Толчок.** Одиночные куски получают `FractureMotion`, как сейчас. Группа из нескольких кусков получает унаследованное движение и удар с затуханием от своего центра масс, без толчка от центра вещи и без вращения.
-7. **Фильтр обручей — между группами.** Группа только из `METAL` не сталкивается с группами своей поломки, в которых есть `WOOD`.
+The rule of determinism.
+1. **Impact-like radius** `R`:  20 cm fist, single-handed 35, two-handed 55, 12 arrow, push 30. Fireball and other blows by the power of spells break all ties.
+2. **Communication's breaking**, if the nearest of its two pieces is from the point of impact no further `R / прочность`. Distance to the shell of the piece. In `HOOP` communication, distance is taken only from the rivet (a piece not from `METAL`): the hoop is held on the rivets until the ring is whole.
+3. **Hit by a piece** — the nearest piece is not from `METAL` – loses all its connections. The hoop is not struck: the sword on the hoop beats the rivet under it. The whole thing from `METAL` takes just the nearest piece.
+4. **The Ring.** The only way the hoop lets go is if more than three-quarters of the `HOOP` connections are broken, the rest of them break, and the hoop falls off (`ring=0.75`;  2026-11-10 – more than half, `ring=0.5`, user decision on clips A and B).
+5. **Islands.** Linked groups by surviving connections become bodies.
+   - One piece is his shell, like it is now.
+   - Several pieces – `StaticCompoundShape` from their shells.
+   - Group mass - sum of mass of pieces. Friction, sound and buoyancy are taken on the material with the largest volume in the group.
+6. **Push.** Single chunks get `FractureMotion` as they do now. A group of several pieces receives an inherited movement and a blow with attenuation from its center of mass, without a push from the center of the thing and without rotation.
+7. **Filter hoops - between groups.** The `METAL` group only does not encounter groups of its own fault in which there are `WOOD`.
 
-Числа меняются без сборки: `OPENGOTHIC_FRACTURE_BONDS="fist=20,one=35,two=55,arrow=12,impact=30,nail=1,hoop=1,groove=1.2,dowel=0.8,along=0.7,across=1.5,ring=0.75,remnant=0.5"`. Их подбирают по клипу.
+Numbers change without assembly: `OPENGOTHIC_FRACTURE_BONDS="fist=20,one=35,two=55,arrow=12,impact=30,nail=1,hoop=1,groove=1.2,dowel=0.8,along=0.7,across=1.5,ring=0.75,remnant=0.5"`. They're picked up by clip.
 
-**Уборка, остатки и сохранение — по группам.**
-- Группа исчезает целиком.
-- Навсегда остаются три самые крупные по объёму группы.
-- Сохранение пишет у куска номер его группы. Старое сохранение без номеров — каждый кусок своя группа.
+**Cleaning, residues and preservation - by group.**
+- The group disappears.
+- Forever there are three largest groups in terms of volume.
+- Saving writes the number of his group at the piece. Old save without numbers - each piece has its own group.
 
-**Второй шаг, после приёмки.** Повторный удар по группе рвёт её дальше — [способ](#второй-шаг-повторный-удар). Сильный удар группы о землю рвёт её связи — следующий шаг.
+**Second step, after taking.** The second blow to the group rips her further — [method](#step-two-re-strike). The group's strong hit on the ground tears its ties - the next step.
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь — по клипу стенда `own-wood-fracture-clip`: «было» — `working-12` (без связей), «стало» — набор со связями. Удар одноручным, сбоку и вблизи.
+The user accepts - by clip of the test bench `own-wood-fracture-clip`: "was" - `working-12` (without links), "became" - a set with links. Single-handed, side-and-close impact.
 
-**Вердикт 2026-11-09: принято.** Пользователь принял по клипам третьего круга и ящик, и бочку («Принимаю оба»). Набор `working-13` включён в рабочий контент игры (`building_set.py enable working-13`). Принято с известными изъянами бочки: пролом в пять клёпок читается слабо, внутренняя сторона клёпок освещена как наружная. Остатки второй раз не ломаются — это второй шаг.
+** 2026-11-09 verdict: accepted.** The user took the clips of the third circle and the box, and the barrel I ("accept both of them").  `working-13` set is included in the game’s work content (`building_set.py enable working-13`). Accepted with known flaws of the barrel: a gap of five rivets is read weakly, the inside of the rivets is illuminated as the outer. The residues don't break a second time - this is the second step.
 
-Ограждения — не повод для приёмки, только защита от явной поломки:
-- **Одноручный удар.**
-  - Групп больше одной.
-  - Самая крупная группа — не меньше 40% объёма вещи: вещь не рассыпается целиком.
-  - Отдельных кусков не больше 12.
-- **Огненный шар** (`destruction-on`): все связи порваны.
-- **Физика.**
-  - 0 провалов.
-  - Через 15 с всё на суше спит.
-  - Физика p95 ≤ 2 мс.
-  - Тел после поломки меньше, чем кусков.
+Fences are not a reason to accept, only protection from obvious breakdown:
+- **One-handed punch.**
+  - Groups more than one.
+  - The largest group is not less than the 40% of the volume of a thing: a thing does not crumble completely.
+  - No more individual pieces 12.
+- **Fireball** (`destruction-on`): all ties are broken.
+- **Physics.**
+  - 0 failure.
+  - Through 15 with everything on land sleeps.
+  - Physics p95 ≤ 2 ms.
+  - Bodies after breakage are smaller than pieces.
 
-## Обломки со связями: набор `working-13`
+## Liaison wreckage: set `working-13`
 
-2026-11-08, ветка `claude/debris-bonds-content`. Связи находит резчик (пункт 2 «Способа»). Движок их пока не читает — это отдельная задача.
+2026-11-08, branch `claude/debris-bonds-content`. The link is found by the cutter (paragraph 2 "Method"). The engine doesn’t read them yet – it’s a separate task.
 
-**Бочка: десять клёпок подрезаны.** В `barrel.json` ключ `debris.broken` 3 → 10. Подрезанная клёпка — две половины с рваным краем посередине между вторым и третьим обручем. Половины связаны `ACROSS`: у места удара клёпка ломается, вдали остаётся целой.
-- Целая `model.glb` не изменилась (SHA-256 `cae24a5a…`).
-- Открытых рёбер 0, вывернутых оболочек 0, куски заходят друг в друга не больше чем на 0,04 мм.
-- В сборе швы подрезов не видны: обломки читаются целой бочкой.
+**Barrel: Ten rivets clipped.**  `barrel.json` key `debris.broken` 3 → 10. Cut rivet - two halves with a torn edge in the middle between the second and third hoop. Half are connected `ACROSS`: at the site of impact, the rivet breaks, in the distance remains intact.
+- Whole `model.glb` hasn't changed (SHA-256 `cae24a5a…`).
+- Open edges 0, twisted shells 0, pieces come into each other no more than 0,04 mm.
+- In the collection of seams, the cuts are not visible: the debris is read with a whole barrel.
 
-| В сборе | Вразлёт |
+| Gathered | Up |
 |---|---|
-| ![в сборе](barrel-precut-assembled.jpg) | ![вразлёт](barrel-precut-exploded.jpg) |
+| ![assembled](barrel-precut-assembled.jpg) | ![fly-off](barrel-precut-exploded.jpg) |
 
-Атлас перепечён по `barrel-debris-atlas.json`, обломки упакованы `pack_prop.py --debris`. Упаковка шла в копию части бочки `barrel-bonds-1`, чтобы `barrel-wear-metal0` и `working-12` остались как были. Прежние обломки сохранены в `mesh3d-barrel-concept/debris-b3` и `debris-atlas-b3`.
+Atlas overbaked on `barrel-debris-atlas.json`, wreckage packed `pack_prop.py --debris`. The packaging was then recycled into a copy of the `barrel-bonds-1` barrel to keep `barrel-wear-metal0` and `working-12` as they were. The former remains are preserved in `mesh3d-barrel-concept/debris-b3` and `debris-atlas-b3`.
 
-**Набор `working-13`** собран `building_set.py compose` из тех же двенадцати частей, что `working-12`, только с `barrel-bonds-1` вместо `barrel-wear-metal0`. Обломки ящика, как и в `working-12`, скопированы из `rigging-build/crate/atlas/`, источник записан в `composition.json`. `.convex-parts` мебели сделал `convex-parts.sh content`. `enable` не запускался.
+**Set `working-13`** assembled `building_set.py compose` of the same twelve parts as `working-12`only with `barrel-bonds-1` instead `barrel-wear-metal0`. The crate's wreckage, just like in `working-12`copied from `rigging-build/crate/atlas/`source is recorded in `composition.json`. `.convex-parts` furniture `convex-parts.sh content`. `enable` never-start.
 
-**Резка** — `fracture.sh content`, повтор `--verify` дал те же байты:
+**Cutting** — `fracture.sh content`,  `--verify` 's repeat yields the same bytes:
 
-| | Куски | Оболочки | Связи | Групп в целой |
+| | Pieces | Shells | Links | Groups in whole |
 |---|---|---|---|---|
-| Бочка | 42 (было 35) | 164 (было 160) | `HOOP` 80, `GROOVE` 56, `DOWEL` 6, `ACROSS` 10 | 1 |
-| Ящик | 38 | 38 | `NAIL` 127, `ALONG` 5, `ACROSS` 1 | 1 |
+| Barrel | 42 (was 35) | 164 (was 160) | `HOOP` 80, `GROOVE` 56, `DOWEL` 6, `ACROSS` 10 | 1 |
+| Box | 38 | 38 | `NAIL` 127, `ALONG` 5, `ACROSS` 1 | 1 |
 
-Связи ящика:
-- доски торцов прибиты к своим стойкам;
-- доски боков — к стойкам и средней планке;
-- доски крышки — к верхним доскам торцов, крайние ещё и к стойкам и верхним доскам боков.
+Box connections:
+- the slacks are nailed to their pillars;
+- sideboards - to the racks and the middle bar;
+- boards of the cover - to the upper boards of the ends, the extreme ones also to the pillars and upper boards of the sides.
 
-Доски одной стенки встык не связаны. У бочки каждая клёпка или половина держится на тех обручах, через пояс которых проходит. Доски днищ сидят в пазах своих клёпок и связаны шкантами между собой.
+The boards of one wall are not connected. Each rivet or half of the barrel is held on those hoops through the belt of which it passes. The bottoms of the boards sit in the slots of their rivets and are connected by cantons among themselves.
 
-## Клип со связями
+## Linked clip
 
-2026-11-08, ветка `codex/debris-bonds`. Движок читает связи (пункты 1 и 3 «Способа»), набор `working-13` их несёт. Числа `OPENGOTHIC_FRACTURE_BONDS` и разлёта — умолчания, ничего не подбиралось. Второй круг: правило обруча (пункт 3, решение пользователя по первому клипу) и камера со стороны удара. Третий: герой уходит из пролома перед крупной парой «после».
+2026-11-08, branch `codex/debris-bonds`. The engine reads the connections (1 and 3 "Method"), the `working-13` set carries them.  `OPENGOTHIC_FRACTURE_BONDS` and fly-off numbers are silent, nothing was picked up. Second circle: the hoop rule (3, the user's decision on the first clip) and the camera from the impact side. Third: the hero leaves the gap in front of a large "couple".
 
-**Стенд** — `own-wood-fracture-clip`, Ryzen, окно 1280×720, тот же удар одноручным оружием в сторону +z. «Было» — `working-12` (без связей), «стало» — `working-13`, один и тот же движок и одни камеры. Клипы (слева «было: без связей», справа «стало: связи») собраны [`make_clip.py`](../../content/2026-11-wood-fracture/clips/make_clip.py) заметки о дереве:
-- [`clips/barrel-was-now.mp4`](clips/barrel-was-now.mp4) — бочка;
-- [`clips/crate-was-now.mp4`](clips/crate-was-now.mp4) — ящик.
+**Test setup** — `own-wood-fracture-clip`, Ryzen,  1280×720 window, the same single-handed weapon hitting +z. "Was" - `working-12` (no ties), "became" - `working-13`, the same engine and the same cameras. Clips (left "was: no ties", right "became: links") collected [`make_clip.py`](../../content/2026-11-wood-fracture/clips/make_clip.py) notes about the tree:
+- [`clips/barrel-was-now.mp4`](clips/barrel-was-now.mp4) — barrel;
+- [`clips/crate-was-now.mp4`](clips/crate-was-now.mp4) — box.
 
-**Камеры.** Удар открывает четверть +x/−z вещи: у бочки это клёпки `stave-06…10`, у ящика — угол у стойки `post-al`. Обе камеры стоят на этой стороне под углом, герой у них слева:
-- крупная пара — `240 100 -140`, цель `20 5 -20`, 2,9 м;
-- запись — `300 120 -200`, цель `0 -10 -10`, 3,8 м.
+**Cameras.** The impact opens a quarter of +x/−z things: the barrel is a rivet `stave-06…10`, the box - the angle at the rack `post-al`. Both cameras are on this side at an angle, the hero is on the left:
+- large pair - `240 100 -140`, target `20 5 -20`, 2,9 m;
+-  `300 120 -200`, `0 -10 -10`, 3,8 m target.
 
-Камеры подбирались четырьмя пробными прогонами, 24 точки: со стороны −z под 45°, сбоку от +x, низко, сверху. Удар, связи и разлёт при этом не менялись.
+The cameras were selected by four test runs, 24 points: from the side −z under 45°, from the side of +x, low, top. The impact, connections and flight did not change.
 
-**Герой в проломе.** Выпад одноручным заводит героя корпусом в контур вещи. У бочки это ровно четверть пролома, и с любой камеры на стороне удара пролом закрыт ([кадры второго круга](barrel-bonds-hole-hidden.jpg)). Поэтому после записи, когда куски уснули, `destruction2 stand` ставит героя туда, где он стоял до удара, и только потом снимается крупная пара «после». Так сделано для обоих предметов и для «было», чтобы пары сравнивались одинаково. Запись идёт как раньше, с героем. Герой сдвигается у бочки на 70,5 см, у ящика на 18,9 см. Стенд объявляет `# @timeout 600`. Почему капсула героя входит в тело группы — отдельный вопрос, здесь не разбирался.
+**The hero in the breach.** The attack one-handed leads the hero with a body in the contour of the thing. The barrel has exactly a quarter of a breach, and any camera on the impact side has closed the breach ([second-round](barrel-bonds-hole-hidden.jpg)). So after recording, when the pieces are asleep, `destruction2 stand` puts the hero where he stood before the impact, and only then a large pair is "filmed". It is done for both items and for "was" that pairs are compared the same way. The recording goes as before, with a hero. The hero moves at the barrel on 70,5 cm, at the box on 18,9 cm. Stand announces `# @timeout 600`. Why the capsule of the hero enters the body of the group is a separate question, it is not understood.
 
-Группы с именами кусков даёт [`clip_groups.py`](clip_groups.py). Порядок кусков в `model.fracture` — это порядок узлов в выводе `fracture-gltf-extract --nodes model.debris.glb <вывод>`, а не порядок в JSON GLB. Внимание: у экстрактора два аргумента, и второй он перезаписывает. Вызов с одним путём после `--nodes` принимает `--nodes` за исходник и обнуляет GLB.
+Groups with names of pieces give [`clip_groups.py`](clip_groups.py). Order of the pieces in `model.fracture` This is the order of nodes in the output `fracture-gltf-extract --nodes model.debris.glb <вывод>`not in order JSON GLB. Warning: The extractor has two arguments, and the second one is overwriting. A single path call after `--nodes` takes `--nodes` for the source and zeros out GLB.
 
-| Бочка, 15 с | Ящик, 15 с |
+| Barrel, 15 s | Box, 15 s |
 |---|---|
-| ![бочка со связями](barrel-bonds-after.jpg) | ![ящик со связями](crate-bonds-after.jpg) |
+| ![tie-barrel](barrel-bonds-after.jpg) | ![link-box](crate-bonds-after.jpg) |
 
-**Ограждения** (одноручный удар; через 15 с после поломки, если не сказано иное):
+**Fences** (one-handed;  15 after breakdown, unless otherwise stated):
 
-| Ограждение | бочка | ящик | порог |
+| Fence | barrel | box | threshold |
 |---|---|---|---|
-| Кусков | 42 | 38 | — |
-| Групп = тел | 9 (в первом круге 12) | 13 | больше одной, тел меньше, чем кусков |
-| Доля объёма крупнейшей группы | 0,80 (было 0,76) | 0,66 | ≥ 0,40 |
-| Одиночных кусков | 8 (было 11) | 12 | ≤ 12 |
-| Провалились (кусков / тел) | 0 / 0 | 0 / 0 | 0 |
-| Спят (кусков / тел) | 42/42, 9/9 | 38/38, 13/13 | все |
-| Проникновение в землю по контакту Jolt, см | 0,09 | 0,50 | ≤ 1 |
-| Рисунок под землёй по вершинам, см | 7,24 (`stave-08-top`; на пробном прогоне 2,10) | 0,71 | — |
-| Кусков друг в друга (разные группы), см | 0,50 | 0,50 | ≤ 1 |
-| Обручи на земле | 0 из 4 (было 3) | — | — |
-| Медиана смещения кусков, см | 4,4 (без связей 80,7) | 1,1 (без связей 82,4) | — |
-| Дрожь 13→15 с, см | 0 | 0 | 0 |
-| Поломка в движке, мс | 0,58 и 8,14 в двух одинаковых прогонах (без связей 0,31 и 0,56) | 0,20 и 0,18 (без связей 0,20 и 0,22) | — |
+| cuskov | 42 | 38 | — |
+|  = tel | 9 (first-round 12) | 13 | more than one, fewer bodies than pieces |
+| Share of the largest group | 0,80 (was 0,76) | 0,66 | ≥ 0,40 |
+| Single chunks | 8 (was 11) | 12 | ≤ 12 |
+| Failed (pieces/bodies) | 0 / 0 | 0 / 0 | 0 |
+| Sleeping (pieces/bodies) | 42/42, 9/9 | 38/38, 13/13 | everything |
+| Entering the ground by contact Jolt, see | 0,09 | 0,50 | ≤ 1 |
+| The drawing below the ground on the tops, see | 7,24 (`stave-08-top`; test-run 2,10) | 0,71 | — |
+| They are in each other’s hands, (and they are in different)groups | 0,50 | 0,50 | ≤ 1 |
+| Hoops on the ground | 0 from 4 (was 3) | — | — |
+| Median displacement of pieces, see | 4,4 (loose-knit 80,7) | 1,1 (loose-knit 82,4) | — |
+| Trembling 13→15 s, cm | 0 | 0 | 0 |
+| Engine breakdown, MS | 0,58 and 8,14 in two identical runs (without 0,31 connections and 0,56) | 0,20 and 0,18 (without 0,20 links 0,22) | — |
 
-**Какие группы через 0,5, 2 и 15 с.** Группы одинаковы во всех трёх отметках: связи рвутся только в миг поломки (повторный удар и удар о землю — второй шаг заметки).
-- **Бочка.** Крупнейшая группа (34 куска): клёпки `stave-01…05`, `stave-11…20` с верхними половинами `stave-02-top`, `05-top`, `11-top`, `13-top`, `15-top`, `16-top`, `17-top`, крышка `lid-1…4`, днище `bottom-1…4` и все четыре обруча `hoop-1…4`. Одиночные (8): `stave-06`, `stave-07` и `stave-07-top`, `stave-08` и `stave-08-top`, `stave-09` и `stave-09-top`, `stave-10` — пролом в пять клёпок. Других групп нет. Обручам порвано по 5 связей из 20 (не больше половины), поэтому все они остались на бочке.
-- **Ящик** — как в первом круге. Крупнейшая группа (26 кусков): стойки `post-ar`, `post-bl`, `post-br`, весь бок B (`plank-side-b-1…5`), верхняя доска бока A (`plank-side-a-1` тремя полосами), торец B (`plank-end-b-1…5`), верхняя доска торца A (`plank-end-a-1` двумя половинами), крышка `lid-3…6`, планки `batten-a`, `batten-b`. Одиночные (12): стойка `post-al`, доски бока A `plank-side-a-2` (две полосы), `-3`, `-4`, `-5`, доски торца A `plank-end-a-2…5`, крышка `lid-1`, `lid-2`.
+**What groups are in 0,5, 2 and 15 s.** The groups are the same in all three marks: the connections are broken only in the moment of breakdown (repeated impact and impact on the ground - the second step of the note).
+- **Barrel.** The largest group (34 piece): rivets `stave-01…05`, `stave-11…20` with the upper halves of `stave-02-top`, `05-top`, `11-top`, `13-top`, `15-top`, `16-top`, `17-top`, `lid-1…4`,  `bottom-1…4` bottom and all four hoops `hoop-1…4`. Single (8): `stave-06`, `stave-07` and `stave-07-top`, `stave-08` and `stave-08-top`, `stave-09` and `stave-09-top`, `stave-10` – a five-pillar gap. There are no other groups. The hoops were torn by 5 connections from 20 (no more than half), so they all remained on the barrel.
+- **Box** — first-round. The largest group (26 pieces): racks `post-ar`, `post-bl`, `post-br`, all side B (`plank-side-b-1…5`), upper board of side A (`plank-side-a-1` in three stripes) end B (`plank-end-b-1…5`), upper end board A (`plank-end-a-1` in two halves), `lid-3…6` cover, slats `batten-a`, `batten-b`. Single (12): `post-al` rack, A `plank-side-a-2` side boards (two lanes) `-3`, `-4`, `-5`, A `plank-end-a-2…5` end boards, cover `lid-1`, `lid-2`.
 
-**Огненный шар** (`destruction-on`, `working-13`, разбор `destruction_compare.measured`) не переснимался: правило обруча работает только для ударов с радиусом, сила заклинания по-прежнему рвёт все связи. Числа первого круга:
-- пять вещей (три ящика, две бочки) — у всех все связи порваны: через 15 с у каждой вещи групп столько же, сколько кусков (3 × 38 + 2 × 42 = 198 тел);
-- физика p95 1,84 мс (порог 2), среднее 0,70 мс, кадр с поломкой 15,7 мс, поломка в движке 0,10–0,40 мс, 119,5 FPS;
-- сон через 15 с: на суше спят 197/197, в воде 1 (спит к 30 с), под землёй 0.
+**Fireball** (`destruction-on`, `working-13`,  `destruction_compare.measured` parsing) not re-shooted: hoop rule only works for radius impacts, spell force still tears all ties. Numbers of the first round:
+- five things (three boxes, two barrels) – all ties are broken  15 each item has the same number of groups how many pieces (3 × 38 + 2 × 42 = 198 tel);
+-  p95 1,84 ms (2 threshold), mean 0,70 ms frame with a breakdown of 15,7 ms, a breakdown in the engine 0,10–0,40 ms, 119,5 FPS;
+- sleep through 15 s: on land sleep 197/197, in water 1 (sleeps to 30 s), underground 0.
 
-**Вид — что видно на клипе.**
-- **Ящик** со стороны удара читается лучше прежнего: угол выбит, внутрь коробки видно, доски лежат перед ней. Остальное стоит коробкой с крышкой, ничего не висит.
-- **Бочка.** Обручи больше не падают: бочка стоит целиком с четырьмя обручами. Верхние половины `07…09-top` выпали, две нижние клёпки пролома отогнуты наружу. Крупная пара теперь без героя ([до | после, крупно](barrel-bonds-breach.jpg)). Видны отогнутые клёпки, светлые сколы на изломах и выемка в кромке у крышки. Верхняя часть пролома читается слабо: сквозь неё видна внутренняя сторона дальней стенки с обручами, освещённая так же, как наружная. Это наблюдение о свете внутри вещи, здесь не правилось.
+**View - what you see in the clip.**
+- **Box** from the side of the impact reads better than before: the angle is knocked out, you can see inside the box, the boards lie in front of it. The rest is a box with a lid, nothing hangs.
+- **Barrel.** Hoops no longer fall: the barrel stands whole with four hoops. The upper halves of `07…09-top` have fallen out, the two lower rivets of the breach are bent outwards. A big couple now without a hero ([before | after, large](barrel-bonds-breach.jpg)). You can see the curved rivets, the light chips on the fractures and the notch in the edge at the lid. The upper part of the breach is weakly read: through it you can see the inner side of the far wall with hoops, illuminated in the same way as the outer one. It's an observation of the light inside the thing, it's not a rule here.
 
-![бочка до и после, крупно](barrel-bonds-breach.jpg)
+![before and after, big](barrel-bonds-breach.jpg)
 
-**Первый круг (до правила обруча).** Обручи `hoop-2…4` теряли все связи и падали сквозь стоящую бочку: обруч сам считался ближним куском своих связей `HOOP` и, оказавшись ближе `R = 35 см` к удару, рвал все 20, как бы далеко ни стояли клёпки. Было 12 тел, 11 одиночных кусков, доля крупнейшей группы 0,76, 3 обруча на земле. Камеры стояли сбоку от +x и сзади (+x/+z); пролом закрывал герой.
+**First round (before the hoop rule).** The `hoop-2…4` hoops lost all ties and fell through a standing barrel: the hoop itself was considered the closest piece of its `HOOP` connections and, being closer to `R = 35 см` to the impact, tore all 20, no matter how far the rivets stood. There were 12 bodies, 11 single pieces, a share of the largest group of 0,76, 3 hoop on earth. The cameras were on the side of +x and back (+x/+z); snatch.
 
-## Второй шаг: повторный удар
+## Step two: re-strike
 
-2026-11-09, решение пользователя после приёмки: «Давай сразу сделаем, чтобы повторные удары продолжали разрушение».
+2026-11-09, user decision after acceptance: "Let's make sure that the repeated blows continue to destroy".
 
-**Цель.** Остаток бьётся дальше по тем же правилам, что целая вещь. Ящик с выбитым углом от следующего удара теряет ещё стенку или угол, бочка с проломом — ещё клёпки. Так до отдельных деталей. Сейчас остаток не ломается вовсе: клинок о него останавливается, и только. Кроме того, герой проходит сквозь остаток.
+**Goal.** The rest of the world beats on the same rules as the whole thing. A box with a knocked out angle from the next impact loses another wall or angle, a barrel with a breach - more rivets. So, let's get to the details. Now the remainder does not break at all: the blade stops against it, and only. The hero also passes through the remainder.
 
-**Что у нас: по коду.**
-- Клинок видит тела обломков (`C_Fragment`): тело больше 0,5 м останавливает замах, мелкие куски только толкаются (`collisionworld_melee.cpp`). Поломку при этом зовёт только `meleeStoppedMovableVob`, а он принимает лишь целую вещь (`contact.movableVob`).
-- Стрелы, сила заклинания и толчок ломают через `damageMovableVob`: тоже только целую вещь.
-- Контроллер персонажа (`CharacterVirtual`) сталкивается с `C_Item` и `C_MovableVob`, но не с `C_Fragment` (`collisionworld_character.cpp`). Оболочки живых тел (`C_LivingBody`) с обломками тоже не сталкиваются. Поэтому выпад героя заводит его в контур бочки, а в остаток ящика можно войти.
+**Current implementation in code.**
+- Blade sees debris bodies (`C_Fragment`): body larger than 0,5 m stops swing, small pieces only push (`collisionworld_melee.cpp`). The only thing that calls a failure is `meleeStoppedMovableVob`, and it only accepts the whole thing (`contact.movableVob`).
+- Arrows, spell power and push break through `damageMovableVob`: also only the whole thing.
+- Character controller (`CharacterVirtual`) is facing `C_Item` and `C_MovableVob`but not with `C_Fragment` (`collisionworld_character.cpp`). Living Body Shells (`C_LivingBody`) do not collide with debris either. Therefore, the attack of the hero leads him into the contour of the barrel, and you can enter the rest of the box.
 
-### Способ
+### Approach
 
-1. **Остаток** — группа из нескольких кусков. Одиночный кусок — это одна деталь, он дальше не ломается, только толкается, как сейчас.
-2. **Чем бьют.** Клинок и кулак, когда остаток остановил замах; стрела; сила заклинания. Вид удара — тот же `FractureHit`. Толчок (`Impact`: тело о тело, остаток о землю) остаток в этом шаге не ломает: иначе куски первой поломки рвались бы при падении, и принятый вид изменился бы. Удар о землю — следующий шаг.
-3. **Запас прочности.** Целая вещь копит урон до `health` своего класса. Остаток копит так же, его запас — `health × доля объёма × remnant`. По умолчанию `remnant = 0,5`: поломанная вещь расшатана, гвозди наполовину вышли, обруч ослаб. При `remnant = 0` ломает каждый удар. Новое число — в `OPENGOTHIC_FRACTURE_BONDS`, вместе с остальными. Удар ниже запаса только толкает остаток, как сейчас.
-4. **Правило** — пункты 1–5 «Способа», но только над уцелевшими связями внутри ударенного остатка. Точка удара переводится в систему кусков через позу тела остатка. Ударенный кусок — ближайший кусок остатка не из `METAL`. Кольцо обруча считает все его связи `HOOP`, порванные и раньше. Сила заклинания рвёт все связи остатка.
-5. **Новые тела.** Каждая новая группа и каждый кусок получают скорость старого тела в своём центре масс (`v + ω × r`) и толчок по пункту 6 «Способа»: центр — центр масс остатка. Фильтр обручей — между всеми группами вещи.
-6. **Один замах — одна поломка остатка**, как у целой вещи.
-7. **Персонаж и остаток.** Контроллер персонажа сталкивается с телами обломков, крупнейший размер которых — от 0,5 м (порог клинка): упирается в них и толкает, как подвижную вещь. Мелкие куски остаются проходимыми. Ловушка: в миг поломки герой может стоять внутри нового тела, и тогда разведение толкнёт остаток. Новое тело не сталкивается с персонажем, пока они не разойдутся.
-8. **Остатки навсегда.** После каждой поломки три крупнейшие группы вещи заново выбираются навсегда. Группа, выпавшая из тройки, получает обычный срок уборки с этого мига.
-9. **Сохранение** пишет, какие связи порваны, и накопленный урон каждого остатка. Сохранение схемы 3 грузится так: связи между кусками одной группы целы, урона нет.
+1. **Remainder** — multi-piece. A single piece is one detail, it does not break further, only pushes, as it is now.
+2. **What's hitting.** The blade and fist as the rest stopped the swing; arch; spell-power. The kind of blow is the same `FractureHit`. The push (`Impact`: body against body, residue against ground) does not break the remainder in this step: otherwise the pieces of the first breakage would break when falling, and the accepted appearance would change. Hitting the ground is the next step.
+3. **Safety margin.** The whole thing accumulates damage to `health` of its class. The rest is saved the same way, his stock — `health × доля объёма × remnant`.  `remnant = 0,5` default: broken thing shattered, nails half out, hoop loose. At `remnant = 0`, breaks every beat. The new number is in `OPENGOTHIC_FRACTURE_BONDS`, along with the rest. A hit below stock only pushes the rest, as it is now.
+4. **Rule** —  1–5 "Method", but only over the surviving links within the impact residue. The point of impact is translated into the system of pieces through the posture of the body residue. The next piece of the leftover is not the `METAL`. The hoop ring counts all of its `HOOP` ties, broken before. The power of the spell tears all the remnant's ties.
+5. **New bodies.** Each new group and each piece receives the speed of the old body in its center of mass (`v + ω × r`) and the push on the 6 item "Method": center - center of mass of the residue. Filter hoops - between all groups of things.
+6. **One stroke, one break of the remainder**, whole-piece.
+7. **Character and remnant.** The character controller encounters the bodies of debris, the largest size of which is from 0,5 m (the blade threshold): rests on them and pushes, like a moving thing. Small pieces remain passable. Trap: in the moment of breakdown, the hero can stand inside a new body, and then the breeding will push the rest. The new body doesn't collide with the character until they're separated.
+8. **The remains are forever.** After each breakdown, the three largest groups of things are re-selected forever. The group that fell out of the three receives the usual cleaning time from this moment.
+9. **Conservation** writes which ties are broken, and the accumulated damage of each residue. Preserving the 3 circuit loads as follows: the connections between the pieces of one group are intact, there is no damage.
 
-### Приёмка
+### Acceptance
 
-Принимает пользователь по клипу: тот же удар одноручным по бочке и ящику, потом второй и третий удар по остатку, камера со стороны удара. Ограждения:
-- первый удар даёт те же группы, что на принятом клипе: бочка 9 тел, ящик 13;
-- каждый повторный удар, пробивший запас, рвёт остаток: тел больше, крупнейшая группа меньше;
-- герой не входит в остаток, а по доскам на земле проходит без остановок;
-- 0 провалов; через 15 с после последнего удара всё спит; проникновение — не больше 1 см;
-- огненный шар по-прежнему рвёт всё; физика p95 `destruction-on` — не больше 2 мс; время поломки остатка записано;
-- сохранение между ударами даёт после загрузки те же связи и группы, и следующий удар — тот же итог, что без сохранения.
+The user takes the video: the same one-handed blow on the barrel and the box, then the second and third blow to the remainder, the camera from the impact side. Fences:
+- the first blow gives the same groups as in the received clip: the barrel 9 bodies, the box 13;
+- each second strike that breaks through the stock, tears the rest: more bodies, the largest group less;
+- the hero does not enter the remainder, and on the boards on the ground passes without stopping;
+- 0 failure;  15 after the last stroke, everything sleeps; penetration - no more than 1 cm;
+- fireball still tearing up everything;  p95 `destruction-on` is no more than 2 ms; residual breakage time recorded;
+- the preservation between the strokes gives the same connections and groups after loading, and the next strike is the same result that without saving the.
 
-## Клип повторных ударов
+## Clip of re-blows
 
-2026-11-11, ветка `codex/bonds-repeat`. Движок — второй шаг по пунктам 1–9 «Способа» выше: `remnant=0.5`, `ring=0.75` (решение пользователя 2026-11-10, вариант B ниже), одиночные куски при разрыве остатка без толчка от центра (раздел ниже). Набор `working-13`, все числа — умолчания.
+2026-11-11, branch `codex/bonds-repeat`. Engine – second step on the 1–9 "Method" above: `remnant=0.5`, `ring=0.75` (user decision 2026-11-10, B option)below, single pieces when the residue is broken without push from the center (section below).  `working-13` set, all numbers are silent.
 
-**Стенд** — [`own-wood-remnant-clip`](../../../scripts/bench/own-wood-remnant-clip.bench), Ryzen, окно 1280×720. Место, seed, полдень и камеры — как у `own-wood-fracture-clip`. По бочке, потом по ящику:
-1. первый удар одноручным, как на принятом клипе;
-2. три повторных удара по крупнейшей группе: `destruction2 remnant 6` бьёт, пока остаток не порвётся, не больше 6 замахов;
-3. проход героя по обломкам (`destruction2 walk 300`).
+**Test setup** — [`own-wood-remnant-clip`](../../../scripts/bench/own-wood-remnant-clip.bench), Ryzen, window 1280×720. Place, seed, noon and cameras like `own-wood-fracture-clip`. On the barrel, then on the box:
+1. first blow with one hand, as in the accepted clip;
+2. three repeated strikes on the largest group: `destruction2 remnant 6` hits until the remainder breaks, no more than 6 swings;
+3. hero-walk (`destruction2 walk 300`).
 
-Запись одна на вещь: от первого удара до прохода после третьего разрыва. Крупный кадр — после каждого разрыва, перед ним `destruction2 stand`.
+Recording one-on-thing: from first hit to pass after third break. A large frame - after each break, in front of him `destruction2 stand`.
 
-Клипы:
-- [`clips/barrel-remnant.mp4`](clips/barrel-remnant.mp4) — бочка, 74,4 с;
-- [`clips/crate-remnant.mp4`](clips/crate-remnant.mp4) — ящик, 76,3 с.
+Clips:
+- [`clips/barrel-remnant.mp4`](clips/barrel-remnant.mp4) — barrel, 74,4 s;
+- [`clips/crate-remnant.mp4`](clips/crate-remnant.mp4) — box, 76,3 s
 
-Крупные кадры после первого удара и каждого из трёх разрывов остатка (слева направо, сверху вниз):
+Large footage after the first strike and each of the three ruptures of the remnant (left to right, top to bottom):
 
-| Бочка | Ящик |
+| Barrel | Box |
 |---|---|
-| ![бочка: четыре разрыва](barrel-remnant.jpg) | ![ящик: четыре разрыва](crate-remnant.jpg) |
+| ![barrel: four ruptures](barrel-remnant.jpg) | ![box: four tears](crate-remnant.jpg) |
 
-**Куда ставить героя.** Прямой удар одноручным (`S_1HATTACK`) опускает клинок на верх вещи в 126 см вперёд и 28 см вправо от ног героя. Это журнал клинка `melee-blade-shadow.jsonl`, касания верха на высоте 110 см: 125,8–128,9 и 27,3–28,9 см в шести прогонах.
+**Where to put a hero.** Direct single-handed (`S_1HATTACK`) strikes the blade to the top of the thing in 126 cm forward and 28 cm to the right of the hero's feet. This is the `melee-blade-shadow.jsonl` blade log, touching the top at 110 height see: 125,8–128,9 and 27,3–28,9 cm in six runs.
 
-Стенд ищет точку материала лучом сверху. Начинает со стороны первого удара и обходит остаток шагами по 30°. На линии к центру масс крупнейшей группы лучи вниз через 2 см находят первую точку её собственного тела, не ниже 30 см под её верхом. Сторону он пропускает, если сверху раньше лежит отломанный кусок или он выше этой точки в 20 см вокруг неё (лучи через 4 см). Герой встаёт так, чтобы посадка клинка пришлась на эту точку.
+The test bench looks for a point of material from above. Starts from the first strike and walks around the rest of the steps 30°. On the line to the center of mass of the largest group of rays down through 2 cm find the first point of its own body, not lower than 30 cm under its top. The side he misses if on top of the broken piece before or it is above this point in 20 cm around it (rays through 4 cm). The hero test benchs up so that the blade landing falls on this point.
 
-Две поправки прицела 2026-11-10, обе по журналу клинка:
-- **Сетка 4 см вместо 10.** С обручами, которые держат, второй подход к бочке шесть раз останавливался о верх отломанной клёпки `stave-06`: её держат ещё целые обручи. Касание было на высоте 107 см, в 7 см от её центра. Клёпка толщиной 5 см проходила между лучами сетки через 10 см, и сторона считалась свободной.
-- **Точка не ниже 30 см под верхом.** С мелкой сеткой у ящика выбиралась сторона, где первая точка остатка сверху — дно открытого ящика, 19 см над землёй. Клинок опускается на высоте около 100 см и ничего не задевал, 12 замахов подряд.
+Two 2026-11-10 sight corrections, both by blade log:
+- ** 4 grid instead of 10.** With hoops held, the second approach to the barrel stopped six times on top of the broken rivet `stave-06`: it is held by whole hoops. The touch was at a height of 107 cm, in 7 cm from its center. The 5 cm thick rivet passed between the rays of the grid through 10 cm, and the side was considered free.
+- **Point not lower than 30 cm under the top.** With a small grid at the box, a side was selected, where the first point of the residue on top is the bottom of the open box, 19 cm above the ground. The blade falls at a height of about 100 cm and did not touch anything, 12 swings in a row.
 
-**Ограждения.** Значения взяты через 15 с после каждого разрыва.
+**Fences.** Values are taken through 15 with after each rupture.
 
-| Ограждение | Бочка: удар → 1 → 2 → 3 | Ящик: удар → 1 → 2 → 3 | Порог |
+| Fence | Barrel: kick → 1 → 2 → 3 | Box: kick → 1 → 2 → 3 | Threshold |
 |---|---|---|---|
-| Замахов на разрыв | — → 1 → 1 → 1 | — → 1 → 1 → 2 | ≤ 6 |
-| Тел | 9 → 18 → 27 → 30 | 13 → 15 → 17 → 23 | растёт |
-| Доля объёма крупнейшей группы | 0,803 → 0,529 → 0,333 → 0,234 | 0,661 → 0,620 → 0,547 → 0,377 | падает |
-| Кусков в ней | 34 → 25 → 16 → 13 | 26 → 24 → 22 → 16 | — |
-| Провалились (кусков / тел) | 0 / 0 везде | 0 / 0 везде | 0 |
-| Спят (тел) | 9/9, 18/18, 27/27, 30/30 | 13/13, 15/15, 17/17, 23/23 | все |
-| Проникновение в землю по контакту Jolt, см | 0,01; 0,17; 0,49; 0,50 | 0,50 везде | ≤ 1 |
-| Кусков друг в друга (разные группы), см | 0,50; 0,49; 0,50; 0,50 | 0,50; 0,50; 0,50; 0,52 | ≤ 1 |
-| Обручи на земле | 0, 0, 2, 2 из 4 | — | — |
-| Герой в остатке / в куске от 10 кг, см | 0 / 0 везде | 0 / 0 везде | ≤ 2 |
-| Герой в лёгком куске (меньше 10 кг), см | 0 везде | 0; 0; 2,42; 0,55 | наблюдение |
-| Поломка в движке, мс | 0,49; 0,15; 0,16; 0,14 | 0,28; 0,09; 0,08; 0,09 | — |
+| Swing for the break | — → 1 → 1 → 1 | — → 1 → 1 → 2 | ≤ 6 |
+| Tel | 9 → 18 → 27 → 30 | 13 → 15 → 17 → 23 | growing |
+| Share of the largest group | 0,803 → 0,529 → 0,333 → 0,234 | 0,661 → 0,620 → 0,547 → 0,377 | fall |
+| The pieces are in it | 34 → 25 → 16 → 13 | 26 → 24 → 22 → 16 | — |
+| Failed (pieces/bodies) | 0 / 0 everywhere | 0 / 0 everywhere | 0 |
+| Sleeping (tel) | 9/9, 18/18, 27/27, 30/30 | 13/13, 15/15, 17/17, 23/23 | everything |
+| Entering the ground by contact Jolt, see | 0,01; 0,17; 0,49; 0,50 | 0,50 everywhere | ≤ 1 |
+| They are in each other’s hands, (and they are in different)groups | 0,50; 0,49; 0,50; 0,50 | 0,50; 0,50; 0,50; 0,52 | ≤ 1 |
+| Hoops on the ground | 0, 0, 2, 2 from 4 | — | — |
+| Hero in the remainder/in a piece from 10 kg, see | 0 / 0 everywhere | 0 / 0 everywhere | ≤ 2 |
+| Hero in a light piece (less than 10 kg), cm | 0 everywhere | 0; 0; 2,42; 0,55 | observation |
+| Engine breakdown, MS | 0,49; 0,15; 0,16; 0,14 | 0,28; 0,09; 0,08; 0,09 | — |
 
-Пояснения к таблице:
-- **Кусков друг в друга** считаются только пары, которые движок сталкивает, — по правилу групп, как `fractureGroupFilter`. Группа только из металла не сталкивается с группой, где есть дерево.
-- **Герой в обломке** меряется капсулой контроллера: радиус 8,2 см (`hero_radius_cm`), высота 180 см. Прежние замеры брали радиус 25 см и завышали глубину (8,25 и 6,44 см в одном из прошлых кругов).
-- **Лёгкий кусок** (меньше 10 кг) по правилу подвижной вещи не служит опорой, и носок входит в его верх. Тонкая доска на земле под носком — не поломка (решение 2026-11-10), поэтому глубина в нём записана как наблюдение: 2,42 см у ящика после второго разрыва.
+Explanations to the table:
+- **Pieces into each other** only pairs that the engine pushes together are considered, according to the rule of groups, as `fractureGroupFilter`. A metal-only group does not encounter a group where there is a tree.
+- **A hero in the wreckage** measured by the controller capsule: radius 8,2 cm (`hero_radius_cm`), height 180 cm. Previous measurements took a radius of 25 cm and overstated the depth (8,25 and 6,44 cm in one of the previous circles).
+- **Light piece** (less than 10 kg) according to the rule of movable things does not serve as a support, and the sock enters its top. A thin board on the ground under the toe is not a fault (2026-11-10 solution), so the depth in it is recorded as an observation: 2,42 cm at the box after the second rupture.
 
-**Какие куски отпадают.** По [`clip_groups.py`](clip_groups.py) после каждого разрыва остаток делится на крупнейшую группу и одиночные куски. Других составных групп не появляется.
+**What pieces fall off.** Po Po Po [`clip_groups.py`](clip_groups.py) after each break, the remainder is divided into the largest group and single pieces. No other composite groups appear.
 
-Бочка (первый удар — как в разделе «Клип со связями»):
-1. Отпадают крышка `lid-2…4` и шесть клёпок или их половин: `stave-01`, `02-top`, `03`, `04`, `05-top`, `20`. Все четыре обруча на месте.
-2. Отпадают верхние обручи `hoop-3`, `hoop-4`, `lid-1` и шесть клёпок или половин: `stave-11-top`, `12`, `13-top`, `14`, `15-top`, `16-top`.
-3. Отпадают `stave-17-top`, `stave-18`, `stave-19`. Остаётся низ бочки на нижних обручах `hoop-1`, `hoop-2`: днище `bottom-1…4` и клёпки `stave-02`, `05`, `11`, `13`, `15`, `16`, `17`.
+The barrel (first strike - as in the section "Clip with connections"):
+1. The `lid-2…4` cover and six rivets or their halves fall off: `stave-01`, `02-top`, `03`, `04`, `05-top`, `20`. All four hoops are in place.
+2. Falling off the top hoops `hoop-3`, `hoop-4`, `lid-1` and six rivets or halves: `stave-11-top`, `12`, `13-top`, `14`, `15-top`, `16-top`.
+3. Fall back `stave-17-top`, `stave-18`, `stave-19`. The bottom of the barrel remains on the lower hoops `hoop-1`, `hoop-2`: the bottom of `bottom-1…4` and rivets `stave-02`, `05`, `11`, `13`, `15`, `16`, `17`.
 
-Ящик:
-1. Отпадают средняя планка `batten-a` и доска крышки `lid-3`.
-2. Отпадают доски крышки `lid-4`, `lid-5`.
-3. Отпадают стойка `post-ar` и бок B без нижней доски (`plank-side-b-2…5`, обе полосы `plank-side-b-2`). Остаётся коробка без крышки и переда: торец B, нижняя доска бока B и полосы бока A, нижние доски торца A, стойки `post-bl`, `post-br`, `lid-6`, `batten-b`.
+Box:
+1. Falling the middle bar `batten-a` and the board cover `lid-3`.
+2. The lid boards fall off `lid-4`, `lid-5`.
+3. The `post-ar` rack and the B side without the bottom board fall off (`plank-side-b-2…5`, both lanes `plank-side-b-2`). Remains the box without the lid and the transmission: end B, bottom board side B and strips of side A, bottom boards of end A, racks `post-bl`, `post-br`, `lid-6`, `batten-b`.
 
-**Проход по обломкам.** Его делает `destruction2 walk 300`, проход идёт в той же записи. Линия 3 м идёт через центр отломанных кусков и держится от крупнейшей группы на её радиус плюс 40 см. Из направлений с шагом 30° берётся то, на котором больше кусков, — считаются только куски от 0,5 м (мельче герой проходит насквозь), чья оболочка ближе 10 см к линии (капсула героя — 8 см). Нет такой линии через центр — ищется линия через каждый такой кусок; нет и её — стенд останавливается с ошибкой подготовки. Герой идёт клавишей «вперёд» туда и обратно, не больше 4 с на проход. Проход засчитывается, только если сдвинут хотя бы один кусок (`moved_pieces`, `counted`).
+**Passage through the wreckage.** It's done by `destruction2 walk 300`, the pass goes on the same record. The 3 m line runs through the centre of the broken pieces and is held from the largest group to its radius plus 40 cm. From directions with a step 30° is taken that on which more pieces are considered only pieces from 0,5 m (smaller hero passes through), whose shell is closer to 10 cm to the line (Hero capsule - 8 cm). There is no such line through the center, but a line is searched through each such piece; no, and her - the test bench stops with a mistake in preparation. The hero goes with the "forward" keys to and from there, no more than 4 with the aisle. Passage is counted only if at least one piece is moved (`moved_pieces`, `counted`).
 
-| | Бочка | Ящик | Порог |
+| | Barrel | Box | Threshold |
 |---|---|---|---|
-| Кусков на линии | 1 | 2 | ≥ 1 |
-| Пройдено туда / обратно, см | 310,5 / 302,2 (104 / 101%) за 1,07 / 1,30 с | 310,5 / 302,2 (104 / 101%) за 1,07 / 1,30 с | ≥ 90% пути |
-| Ноги над землёй, наибольшее, см | 0,01 / 0,01 | 0,04 / 0,14 | ≤ 20 |
-| Ноги под землёй, наибольшее, см | 0,04 / 0,05 | 0,15 / 0,00 | не проваливается |
-| Сдвинуто кусков за проход (туда / обратно / всего) | 0 / 1 / 1 | 2 / 3 / 3 | ≥ 1 |
+| Custom line | 1 | 2 | ≥ 1 |
+| Passed there/back, see | 310,5 / 302,2 (104 / 101%)  1,07 / 1,30 s | 310,5 / 302,2 (104 / 101%)  1,07 / 1,30 s | ≥ 90% path |
+| Legs above the ground, the largest, see | 0,01 / 0,01 | 0,04 / 0,14 | ≤ 20 |
+| Legs underground, largest, see | 0,04 / 0,05 | 0,15 / 0,00 | faillessly |
+| Shifted the pieces per (pass there/back/all) | 0 / 1 / 1 | 2 / 3 / 3 | ≥ 1 |
 
-Герой проходит, не останавливаясь и не подскакивая, и толкает клёпки и доски. Прошлая линия бочки (центр куска в 40 см от линии) не задевала ни одного куска: сдвинуто 0.
+The hero passes without stopping or jumping, and pushes the rivets and boards. The previous line of the barrel (the center of the piece in 40 cm from the line) did not touch a single piece: shifted 0.
 
-**Время поломки остатка в движке** — от 0,08 до 0,16 мс на разрыв (бочка 0,14–0,16, ящик 0,08–0,09); в прогонах A и B этого круга — до 0,36 мс. Первый удар — 0,28–0,49 мс; разовые выбросы до 1,8–3,7 мс бывают и у первого удара, это не цена остатка.
+**Time to break the engine residue** — from 0,08 to 0,16 ms per rupture (0,14–0,16 barrel, box 0,08–0,09); in runs A and B of this circle - up to 0,36 ms. First strike - 0,28–0,49 ms; single emissions up to 1,8–3,7 ms are at the first stroke, it is not the price of the remainder.
 
-**Огненный шар** (`destruction-on`, `working-13`, Ryzen `quiet`, разбор `destruction_compare.measured`). Мелкие обломки (меньше 0,5 м) лежат отдельным слоем `C_FragmentSmall`, которого нет в маске контроллера персонажа. Три прогона ветки и один чистой `main` (d4bddd984) в тот же час:
+**Fireball** (`destruction-on`, `working-13`, Ryzen `quiet`, analysis `destruction_compare.measured`). Small pieces (less than 0,5 m) lie in a separate layer of `C_FragmentSmall`, which is not in the mask of the character controller. Three runs of the branch and one pure `main` (d4bddd984) at the same hour:
 
-| | Ветка, 1 | Ветка, 2 | Ветка, 3 | `main` |
+| | Branch, 1 | Branch, 2 | Branch, 3 | `main` |
 |---|---|---|---|---|
-| Физика p95, мс (порог 2) | 1,89 | 1,95 | 1,91 | 1,83 |
-| Физика, среднее, мс | 0,71 | 0,73 | 0,72 | 0,72 |
+| Physics p95, MS (threshold 2) | 1,89 | 1,95 | 1,91 | 1,83 |
+| Physics, medium, MS | 0,71 | 0,73 | 0,72 | 0,72 |
 | FPS | 117,2 | 118,6 | 116,5 | 116,6 |
-| Самый долгий кадр с поломкой, мс | 26,5 | 14,7 | 15,4 | 136,6 |
+| Longest frame of breakdown, MS | 26,5 | 14,7 | 15,4 | 136,6 |
 
-- На суше во всех прогонах спят 197/197, в воде 1 (спит к 30 с), под землёй 0.
-- Тел 198: сила заклинания по-прежнему рвёт все связи.
-- Медиана p95 ветки 1,91 мс, на 0,07 мс дороже `main`. До разделения слоёв было 1,96 / 2,04 / 1,96 мс против 1,83: контроллер собирал из широкой фазы и мелкие куски.
-- Длинный кадр с поломкой бывает и у `main` (136,6 мс) — это не цена ветки.
+- On land in all runs sleep 197/197, in water 1 (sleeps to 30 s), underground 0.
+-  198 Bodies: The Power of the Spell Still Breaks All Connections.
+- Median p95 branch 1,91 ms, 0,07 ms more expensive `main`. Before the layer separation was 1,96 / 2,04 / 1,96 ms vs. 1,83: the controller collected from a wide phase and small pieces.
+- Long frame with a breakdown happens and `main` (136,6 ms) – this is not the price of the branch.
 
-**Что видно на клипе.**
-- **Ящик** разваливается постепенно, как задумано. Сначала слетают планка и доски крышки, потом бок со стойкой. Задняя часть стоит коробкой до конца, доски лежат перед ней.
-- **Бочка** стоит до конца. Первый разрыв остатка снимает крышку и шесть клёпок с одного бока, все четыре обруча держат. Второй снимает верхние обручи и ещё шесть клёпок, нижние обручи держат остаток стоя. Третий снимает ещё три клёпки: бочка стоит «скелетом» на двух нижних обручах, клёпки лежат рядом, лучей вокруг днища нет.
-- **Герой** на кадрах стоит слева: перед каждым кадром его возвращает `destruction2 stand`. На записи видно, как он обходит остаток и бьёт сбоку.
+**What you see on the clip.**
+- **Box** it is gradually falling apart as planned. First fly the bar and boards of the cover, then side with the counter. The back of the box stands to the end, the boards lie in front of it.
+- **Barrel** stand-up. The first rupture of the residue removes the lid and six rivets from one side, all four hoops hold. The second removes the upper hoops and six more rivets, the lower hoops hold the rest standing. The third removes three more rivets: the barrel stands "skeleton" on the two lower hoops, the rivets lie next to each other, there are no rays around the bottom.
+- **Hero** on the left side of the picture, it is returned before each frame `destruction2 stand`. The tape shows him walking around the rest and hitting the side.
 
-### Разрыв остатка без толчка от центра
+### Breaking residue without push from center
 
-2026-11-10. По просьбе пользователя при разрыве остатка отпавшие одиночные куски не получают толчка от центра (`outward = 0`); первый удар не менялся. Решение ведущего того же дня: так и оставить. `own-wood-fracture-clip` после всех правок этого круга даёт прежнее: бочка 9 тел, медиана смещения 4,40 см; ящик 13 тел, 1,09 см; провалов 0, всё спит.
+2026-11-10. At the request of the user, when the residue is broken, the fallen single pieces do not receive a push from the center (`outward = 0`); first strike didn't change. The decision of the presenter of the same day: leave. `own-wood-fracture-clip` after all the edits of this circle gives the same: barrel 9 bodies, median displacement 4,40 cm; box 13 bodies, 1,09 cm;  0 failures, everything sleeps.
 
-**С прежним кольцом (`ring=0.5`) бочка без толчка всё равно ложилась лучами** (вариант A ниже).
+**With the former ring (`ring=0.5`), the barrel without a push still lay down with rays** (variant A).
 
-**Скорости кусков в миг разрыва** (`destruction2_start.motion`, прогон того же кода разрыва до починки сна у героя). «Наружу» — от центра остатка, наклон — длинной оси от вертикали:
+**The speed of the pieces in the moment of rupture** (`destruction2_start.motion`, run the same break code to repair the hero's sleep.)Outside, "from" the center of the remnant, tilt, long axis from the vertical:
 
-| Разрыв | Кусок | Скорость, см/с: всего / наружу / вверх | ω, рад/с | 0,5 с: наружу, наклон | 2 с: наружу, наклон |
+| The rupture | Piece | Speed, cm/s: total/outside/up | ω, rad/s | 0,5 s: outwards, inclination | 2 s: outwards, inclination |
 |---|---|---|---|---|---|
-| 2 | `stave-19` | 52,5 / +28,5 / −44,0 | 0,75 | +19 см, 21° | +50 см, 87° |
-| 2 | `stave-18` | 54,8 / +27,2 / −46,0 | 1,13 | +19 см, 18° | +55 см, 88° |
-| 2 | `stave-15-top` | 94,0 / −11,8 / −78,9 | 3,00 | +43 см, 50° | +49 см, 90° |
-| 2 | `stave-14` | 56,6 / −19,1 / −47,5 | 0,75 | +7 см, 6° | +52 см, 89° |
-| 2 | `stave-13-top` | 79,1 / −37,7 / −66,4 | 1,12 | −20 см, 19° | −21 см, 83° |
-| 2 | `stave-12` | 48,9 / −26,2 / −41,0 | 1,87 | +0,4 см, 1° | +50 см, 79° |
-| 3 | `stave-20` | 57,5 / +12,3 / −47,2 | 0,44 | +17 см, 18° | +51 см, 86° |
-| 3 | `stave-01` | 58,7 / +1,5 / −48,3 | 2,31 | +7 см, 8° | +52 см, 90° |
+| 2 | `stave-19` | 52,5 / +28,5 / −44,0 | 0,75 | +19 cm, 21° | +50 cm, 87° |
+| 2 | `stave-18` | 54,8 / +27,2 / −46,0 | 1,13 | +19 cm, 18° | +55 cm, 88° |
+| 2 | `stave-15-top` | 94,0 / −11,8 / −78,9 | 3,00 | +43 cm, 50° | +49 cm, 90° |
+| 2 | `stave-14` | 56,6 / −19,1 / −47,5 | 0,75 | +7 cm, 6° | +52 cm, 89° |
+| 2 | `stave-13-top` | 79,1 / −37,7 / −66,4 | 1,12 | −20 cm, 19° | −21 cm, 83° |
+| 2 | `stave-12` | 48,9 / −26,2 / −41,0 | 1,87 | +0,4 cm, 1° | +50 cm, 79° |
+| 3 | `stave-20` | 57,5 / +12,3 / −47,2 | 0,44 | +17 cm, 18° | +51 cm, 86° |
+| 3 | `stave-01` | 58,7 / +1,5 / −48,3 | 2,31 | +7 cm, 8° | +52 cm, 90° |
 
-Что из этого видно:
-- **Главная скорость в миг разрыва — вниз.** Это 41–79 см/с: удар с затуханием (`hit=150`, `falloff=60`) идёт по направлению клинка, а прямой удар опускается сверху. Наружу и внутрь куски уходят с ±12–41 см/с, знак разный.
-- **Клёпки сначала стоят.** Через 0,5 с наклон у большинства 1–21°.
-- **К 2 с клёпки лежат (79–90°), почти все наружу.** Их центр уходит на 50–55 см — это полдлины клёпки 110 см. Наружу падают и те, что стартовали внутрь (`stave-14`, `stave-12`).
-- **Лучи даёт не толчок, а опрокидывание.** Клёпка без обручей и соседей опрокидывается сама, через нижний край наружу. Обручи `hoop-1…4` к этому времени уже упали по правилу кольца.
+What you can see:
+- **The main speed in the moment of rupture is down.** This is 41–79 cm/s: the blow with attenuation (`hit=150`, `falloff=60`) goes in the direction of the blade, and the direct blow falls from above. Outside and inside the pieces go with ±12–41 cm / s, the sign is different.
+- **The rivets stand first.**  0,5 with the tilt of most 1–21°.
+- **To 2 lie with rivet (79–90°), almost all out.** Their center goes to 50–55 cm - this is half the length of the rivet 110 cm. And the ones that started in are falling out (`stave-14`, `stave-12`).
+- **The rays give not a push, but a rollover.** The rivet without hoops and neighbors capsizes itself, through the lower edge outwards. The `hoop-1…4` hoops had already fallen by the ring rule by this time.
 
-**Сравнение A (`ring=0.5`) и B (`ring=0.75`).** 2026-11-10, те же стенд, камеры и удары; B тогда задавался переменной `OPENGOTHIC_FRACTURE_BONDS="ring=0.75"`. Вариант A оставлен для сравнения.
+**Comparison A (`ring=0.5`) and B (`ring=0.75`).** 2026-11-10, same booth, cameras and punches; B then I asked the variable `OPENGOTHIC_FRACTURE_BONDS="ring=0.75"`. Option A is left for comparison.
 
-**Решение пользователя (2026-11-10): «B, обручи держат».** С тех пор `ring=0.75` — умолчание в коде, и клипы раздела «Клип повторных ударов» сняты с ним.
+**User solution (2026-11-10): "B, hoops hold".** Since then, `ring=0.75` has been silenced in the code, and clips of the "Repeat Blow Clip" section are filmed with it.
 
 | A, `ring=0.5` | B, `ring=0.75` |
 |---|---|
-| ![бочка A](barrel-remnant-a.jpg) | ![бочка B, умолчание](barrel-remnant.jpg) |
+| ![barrel A](barrel-remnant-a.jpg) | ![ B barrel, silence](barrel-remnant.jpg) |
 
-Клипы бочки: [`clips/barrel-remnant-a.mp4`](clips/barrel-remnant-a.mp4) (A) и [`clips/barrel-remnant.mp4`](clips/barrel-remnant.mp4) (B, умолчание; снят 2026-11-11, разрывы те же, что в прогоне B сравнения).
+Kark clips: [`clips/barrel-remnant-a.mp4`](clips/barrel-remnant-a.mp4) (A) and [`clips/barrel-remnant.mp4`](clips/barrel-remnant.mp4) (B, silence;  2026-11-11 removed, the gaps are the same as in the B comparison run).
 
-| Бочка | A | B |
+| Barrel | A | B |
 |---|---|---|
-| Замахов на разрыв | 1, 1, 1 | 1, 1, 1 |
-| Тел: удар → 1 → 2 → 3 | 9 → 20 → 31 → 32 | 9 → 18 → 27 → 30 |
-| Доля объёма крупнейшей группы | 0,803 → 0,504 → 0,232 → 0,209 | 0,803 → 0,529 → 0,333 → 0,234 |
-| Клёпок (с половинами) отпадает за разрыв | 6, 8, 1 | 6, 6, 3 |
-| Обручи на земле | 0, 2, 3, 3 из 4 | 0, 0, 2, 2 из 4 |
-| Последний обруч спадает | на втором разрыве остатка (`hoop-1`, `hoop-2`) | не спадает: `hoop-1`, `hoop-2` держат низ |
-| Спят через 15 с (тел) | 9/9, 20/20, 31/31, 32/32 | 9/9, 18/18, 27/27, 30/30 |
-| Кусков друг в друга, см | до 0,51 | до 0,53 |
-| Проход, % пути | 101 / 104 | 104 / 103 |
+| Swing for the break | 1, 1, 1 | 1, 1, 1 |
+| Body: hit → 1 → 2 → 3 | 9 → 20 → 31 → 32 | 9 → 18 → 27 → 30 |
+| Share of the largest group | 0,803 → 0,504 → 0,232 → 0,209 | 0,803 → 0,529 → 0,333 → 0,234 |
+| The slack (half) falls off for the break | 6, 8, 1 | 6, 6, 3 |
+| Hoops on the ground | 0, 2, 3, 3 from 4 | 0, 0, 2, 2 from 4 |
+| The last hoop falls off | second-break (`hoop-1`, `hoop-2`) |  `hoop-1`, `hoop-2` keep the bottom down |
+| Sleeping through 15 s (body) | 9/9, 20/20, 31/31, 32/32 | 9/9, 18/18, 27/27, 30/30 |
+| Pieces into each other, see | up to 0,51 | up to 0,53 |
+| Passage, % of the way | 101 / 104 | 104 / 103 |
 
-Что видно:
-- **A.** Первый разрыв снимает верхние обручи и шесть клёпок. Второй отпускает нижние обручи, и восемь клёпок разом ложатся лучами вокруг днища — «ромашка». К третьему разрыву от бочки остаётся днище с семью клёпками.
-- **B.** После первого разрыва все четыре обруча на месте: бочка стоит с проломом, отпавшие клёпки падают с одного бока. Второй разрыв снимает верхние обручи `hoop-3…4` и шесть клёпок; нижние `hoop-1…2` держат остаток стоя. Третий снимает ещё три клёпки, бочка так и стоит «скелетом» на двух обручах. Клёпки падают меньшими порциями, лучей вокруг днища нет.
-- **Ящик.** У него нет связей `HOOP`, и в B группы те же, что в A, на каждом разрыве (13 → 15 → 17 → 23, те же куски). Его клип — [`clips/crate-remnant.mp4`](clips/crate-remnant.mp4) с умолчанием. Число замахов на третий разрыв разное (A — 6, B — 1): в A клинок сначала задевал лежащие доски торца.
-- В прогоне B сравнения проход по обломкам бочки не задел ни одного куска: линия прошла в стороне. После этого линия выбирается по оболочкам кусков, которые герой толкает (раздел «Клип повторных ударов»).
+What do you see:
+- **A.** First tear removes top hoops and six rivets. The second releases the lower hoops, and eight rivets at once lie beams around the bottom - "chamomile". By the third gap from the barrel remains the bottom with seven rivets.
+- **B.** After the first rupture, all four hoops are in place: the barrel stands with a breach, fallen rivets fall from one side. Second gap removes top hoops `hoop-3…4` and six rivets; lower `hoop-1…2` hold the rest up. The third removes three more rivets, the barrel and stands as a "skeleton" on two hoops. The rivets fall in smaller portions, there are no rays around the bottom.
+- **Box.** It has no `HOOP` connections, and the B groups are the same as the A on each break (13 → 15 → 17 → 23, the same pieces). His video is [`clips/crate-remnant.mp4`](clips/crate-remnant.mp4) with silence. The number of strokes on the third gap is different (A - 6, B — 1): in A, the blade first touched the lying boards of the end of the end.
+- In the B comparison run, the passage through the wreckage of the barrel did not touch a single piece: the line passed in the side. After that, the line is selected by the shells of pieces that the hero pushes (section "Clip of repeated blows").
 
-### Сон кусков у ног героя
+### Sleeping of pieces at the hero's feet
 
-2026-11-10. **Причина.** В боевой стойке (`S_1HRUN`) корень покачивается, и `MoveAlgo` передаёт этот сдвиг контроллеру как перемещение. Правило «спящий обломок толкается, только если персонаж идёт в него» принимало покачивание за шаг в кусок. Толчок будил кусок вместе с островом, и Jolt начинал отсчёт сна заново. Ещё раньше починено: вес стоящего персонажа не передаётся спящей опоре.
+2026-11-10. **Reason.** In the battle rack (`S_1HRUN`), the root wobbles, and the `MoveAlgo` transmits this shift to the controller as a movement. The rule of "a sleeping wreck pushes only if the character goes into it" took swaying for a step into the piece. The jolt awoke the piece along with the island, and Jolt began the sleep count again. Even earlier repaired: the weight of the standing character is not transferred to the sleeping support.
 
-**Починка** (`collisionworld_character.cpp`):
-- стоящий персонаж (без перемещения или только с покачиванием стойки) спящий обломок не толкает и не будит;
-- кусок, уснувший прислонённым к нему, просыпается, когда персонаж пошёл, перенесён или удалён — иначе такой кусок висел бы в воздухе.
+**Fixing** (`collisionworld_character.cpp`):
+- standing character (without moving or only with swaying the rack) sleeping wreckage does not push or wake up;
+- the piece that is leaning against it wakes up when the character has walked, moved, or removed, otherwise it would be hanging in the air.
 
-**Контракт** (`physics_bonds_contract.cpp`, `testCharacterDebris`): капсула 25 см, покачивание 1,5 см туда и обратно раз в секунду.
+**Contract** (`physics_bonds_contract.cpp`, `testCharacterDebris`): capsule 25 cm, swaying 1,5 cm back and forth once per second.
 
-| Случай | Уснул на кадре (без героя) | Проснулся | Капсула в куске, см |
+| Chance | I fell asleep on the frame (without a hero) | Wake up | Capsule in piece, see |
 |---|---|---|---|
-| Стоит на клёпке 15 кг / 3 кг | 470 (470) | 0 | 0 / 5,00 (лёгкая — не опора) |
-| Покачивается на клёпке 15 кг | 470 (470) | 0 | 0 |
-| Вошёл в доску 15 кг на ребре и покачивается | 470 (470) | 0 | 0 |
-| На него упала клёпка 15 кг, покачивается | 470 (470) | 0 | 0,53 |
-| К нему прислонилась клёпка 3 кг, покачивается | 470 (470) | 0 | 0 |
-| Клёпка 3 кг под носком, покачивается | 470 (470) | 0 | 0,30 |
+| Stands on a rivet 15 kg / 3 kg | 470 (470) | 0 | 0 / 5,00 (light foothold) |
+| Swings on a 15 kg | 470 (470) | 0 | 0 |
+| Entered the 15 board kg on the rib and sways | 470 (470) | 0 | 0 |
+| A 15 kg rivet fell on him, wobbling | 470 (470) | 0 | 0,53 |
+| He leaned against a rivet 3 kg, swaying | 470 (470) | 0 | 0 |
+| Rivet 3 kg under the toe, wobbling | 470 (470) | 0 | 0,30 |
 
-- Без правки покачивание будит упавшую клёпку (1 пробуждение).
-- Прислонённая клёпка 3 кг спит стоя, верх на 109,8 см. Когда герой отходит, она падает (верх 5,0 см). Без пробуждения при уходе клёпка 15 кг оставалась висеть наклонённой (верх 73,7 см).
-- Кусок засыпает на 470-м кадре (около 8 с), а не через 2 с: сон Jolt копит время одного подшага за кадр, а у обломков 4 подшага столкновений.
+- Without editing, swaying wakes up a fallen rivet (1 awakening).
+- The leaning rivet 3 kg sleeps standing, top on 109,8 cm. When the hero moves away, it falls (top 5,0 cm). Without awakening when leaving the rivet 15 kg remained tilted (top 73,7 cm).
+- The piece falls asleep on the 470-m frame (about 8 s), and not through 2 -s: the dream Jolt saves the time of one step per frame, and the debris 4 the step of collisions.
 
-На стенде через 15 с после каждого разрыва спят все тела, в A и в B.
+On the test bench through 15 c after each rupture sleep all the bodies, in A and in B.

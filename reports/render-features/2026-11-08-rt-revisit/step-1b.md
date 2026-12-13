@@ -1,133 +1,133 @@
-# Шаг 1б: сцена лучей без пересборки (проект, 8.11.2026)
+# Step 1b: ray scene without reassembly (project, 8.11.2026)
 
-Шаг 1 [пересмотра трассировки](README.md#шаги), вторая часть. Первая часть (1а) ищет, что в интерьере пересобирает сцену каждый кадр. Эта убирает саму пересборку: после неё никакой сдвиг, показ или подгрузка объекта не стоит кадра.
+Step 1 [tracing](README.md#steps), second part. First part (1a) looking for the interior reassembling the scene each frame. This one removes the reassembly itself: after it, no shift, display or loading of the object is worth the frame.
 
-## Цель
+## Goal
 
-- Работа CPU за изменение — по числу изменённых объектов, а не по всему миру. Сейчас любое изменение — это обход 21 тыс. объектов, поиск ведра за квадрат от числа объектов, новые BLAS ландшафта, дескрипторы и TLAS ([step-0.md](step-0.md)).
-- TLAS строится на GPU внутри кадра, в память, которая живёт между кадрами. Отдельных отправок и ожиданий на CPU нет.
-- BLAS ландшафта строится один раз при загрузке мира.
-- Картинка теней и GI с `-rt 1` та же, что сейчас.
+-  CPU for Change – by the number of objects changed, not worldwide. Now any change is bypassing 21 thousand objects, searching for a bucket per square from the number of objects, new BLAS landscape, descriptors and other features TLAS ([step-0.md](step-0.md)).
+- TLAS it is based on GPU inside the frame, in memory that lives between the frames. There are no separate shipments and expectations on CPU.
+- BLAS the landscape is built once when the world is loaded.
+- The shadow picture and GI with `-rt 1` are the same as now.
 
-## Что есть сейчас
+## What's up now
 
-По коду (scout `rt-1b-scout`, строки сверены выборочно):
+By code (scout `rt-1b-scout`, lines checked selectively):
 
-- **Vulkan.** `Device::blas` и `Device::tlas` каждый раз выделяют новую память под структуру и scratch. Сборка идёт отдельным командным буфером загрузчика в ту же очередь (`gapi/vulkan/vaccelerationstructure.cpp`, `vdevice.cpp`). CPU не ждёт, но это лишние отправки: 5,9 буфера на кадр в интерьере вместо 2. Экземпляры пишутся на CPU в буфер загрузки, `instanceCustomIndex = id`. Флаг `ALLOW_UPDATE` есть, режим всегда `BUILD`.
-- **Metal.** После каждой BLAS и TLAS стоит `waitUntilCompleted`: CPU ждёт GPU (`gapi/metal/mtaccelerationstructure.cpp`, там же `TODO: implement proper upload engine`). Экземпляры — `UserIDInstanceDescriptor`, TLAS держит список своих BLAS для `useResources`.
-- **Ошибка в `Device::tlas`** (`graphics/device.cpp`). Пустые BLAS выбрасываются из массива структур, а массив экземпляров передаётся без фильтра. Если пустая BLAS стоит не последней, экземпляры съезжают на чужие BLAS.
-- **Шейдеры** ищут описание попадания по `instanceCustomIndex + geometryIndex` в `rtDesc` (`shader/lighting/rt/rt_common.glsl`). Поэтому у склеенного ландшафта по записи на геометрию подряд, у статики — одна запись на экземпляр. Ведро — это тройка «текстура, vbo, ibo» в массивах `tex`/`vbo`/`ibo`. Индексы — 32-битный `ibo` меша, а не `ibo8` мешлетов растеризации.
-- **Растеризация** держит матрицы в `InstanceStorage` с патчами по блокам. Слот постоянен, но при росте буфер пересоздаётся. Ландшафт своей `InstanceDesc` не имеет.
-- **Ландшафт.** У каждого подмеша есть своя BLAS (`mesh/landscape.cpp`), но в TLAS идут две склеенные заново при каждой сборке. С `-rt 1` подгрузка ландшафта выключена (`common/world/world.cpp`, `streamLandscape`).
+- **Vulkan.** `Device::blas`  `Device::tlas` each time allocates a new memory to the structure and scratch. The assembly is a separate command buffer loader in the same queue (`gapi/vulkan/vaccelerationstructure.cpp`, `vdevice.cpp`). CPU not waiting, but it is unnecessary sending: 5,9 buffer per frame in the interior instead of 2. Copies are written in CPU in the boot buffer, `instanceCustomIndex = id`. The `ALLOW_UPDATE` flag is there, the mode is always there `BUILD`.
+- **Metal.** After each BLAS and TLAS, there is a `waitUntilCompleted`: CPU awaits GPU (`gapi/metal/mtaccelerationstructure.cpp` `TODO: implement proper upload engine`). And the specimens `UserIDInstanceDescriptor`, TLAS keep a list of BLAS for `useResources`.
+- **Mistake in `Device::tlas`** (`graphics/device.cpp`). Empty BLAS is ejected from the array of structures, and the array of instances is transmitted without a filter. If an empty BLAS is not the last, the copies move to someone else’s BLAS.
+- **Shaders** look for a description of the `instanceCustomIndex + geometryIndex` hit in `rtDesc` (`shader/lighting/rt/rt_common.glsl`). So, in a glued landscape, by recording geometry in a row, statics has one record per instance. The bucket is the three-fold "texture, vbo, ibo"in arrays `tex`/`vbo`/`ibo`. Indexes – 32-bit `ibo` mesh, not `ibo8` rasterization mesh.
+- **Rasterization** keeps matrices in `InstanceStorage` with block patches. Slot is constant, but with growth the buffer is recreated. The landscape of its `InstanceDesc` does not have.
+- **Landscape.** Each mix has its own BLAS (`mesh/landscape.cpp`), but in TLAS two are glued together again with each assembly. With `-rt 1`, landscape loading is off (`common/world/world.cpp`, `streamLandscape`).
 
-## Способ
+## Approach
 
-### Tempest (Vulkan и Metal)
+### Tempest (Vulkan and Metal)
 
-1. **TLAS с ёмкостью.** Структура знает ёмкость в экземплярах и держит свою память под структуру и scratch. Повторная сборка идёт в ту же память. При росте числа экземпляров выделяется новая, с запасом ×1,5, а старая уходит в `Resources::recycle`.
-2. **Сборка в кадре.** `Encoder::buildTlas(tlas, instances, count)` пишет сборку в командный буфер кадра. `instances` — буфер GPU с экземплярами в формате backend’а. Упаковку `RtInstance` в байты backend’а даёт сам Tempest, чтобы движок писал буфер, не зная формата. Барьер «сборка → чтение ray query» ставит Tempest.
-3. **Metal без ожидания.** Сборки BLAS — через загрузчик без `waitUntilCompleted`. `useResources` для BLAS — по списку, который передаёт движок, или через heap/residency set. Способ — на выбор исполнителя, с замером.
-4. **Починить фильтр пустых BLAS** в `Device::tlas`. Старый путь `Device::tlas` остаётся для других вызывающих.
+1. **TLAS containerly.** The structure knows the capacity in instances and holds its memory under the structure and scratch. Re-assembly goes into the same memory. With an increase in the number of copies, a new one is allocated, with a reserve of ×1,5, and the old one goes into the `Resources::recycle`.
+2. **Assembling in frame.** `Encoder::buildTlas(tlas, instances, count)` assembling in the team buffer frame. `instances` —  GPU buffer with backend instances.  `RtInstance` packing into backend bytes is given by Tempest itself so that the engine writes a buffer without knowing the format. The barrier to "build → read ray query" puts Tempest.
+3. **Metal wait.**  BLAS builds - through a loader without `waitUntilCompleted`. `useResources` for BLAS - by the list that the engine transmits, or through heap/residency set. The method - to choose the performer, with measurement.
+4. **Fixing the empty filter BLAS** in `Device::tlas`. The old `Device::tlas` path remains for other callers.
 
-### Движок (`RtScene`, `VisualObjects`)
+### Engine (`RtScene`, `VisualObjects`)
 
-1. **Постоянная таблица экземпляров.** У каждого объекта `VisualObjects` с BLAS свой слот лучей: матрица, BLAS, маска, флаги и своя запись `rtDesc`. Слоты освобождаются и переиспользуются.
-   - Сдвиг пишет матрицу слота.
-   - Скрытие ставит маску 0, показ возвращает её.
-   - Создание и удаление занимают или освобождают слот.
-   Всё это помечает слот грязным, обхода мира нет.
-2. **Ландшафт один раз.** Две склеенные BLAS ландшафта строятся при загрузке мира, а не в `buildTlas`. Их записи `rtDesc` — постоянный префикс таблицы. Ландшафт по кускам для подгрузки вместе с лучами — отдельный шаг, не этот.
-3. **Вёдра по хэшу.** Номер ведра ищется в `unordered_map` по тройке. Массивы `tex/vbo/ibo` пересоздаются, только когда появилось новое ведро, и не чаще раза за кадр. После загрузки мира это редкость. Обновление текстур (`refreshTextures`) остаётся как есть.
-4. **Загрузка изменений.** Грязные слоты уходят в буфер экземпляров GPU своим механизмом патчей, как `InstanceStorage`. Буфер `rtDesc` растёт с запасом, как и TLAS.
-5. **TLAS в кадре.** Если за кадр есть грязные слоты, TLAS пересобирается на GPU из буфера экземпляров, проход с меткой `RT-TLAS`. Иначе остаётся прежняя. NVIDIA советует именно пересборку TLAS, а не `UPDATE`.
-6. **Что в сцене — как сейчас.** Подвижные vob, NPC и ткань в сцену не входят. Это меняет картинку и потому будет отдельным шагом.
+1. **Standing table of copies.** Each `VisualObjects` object with BLAS has its own ray slot: matrix, BLAS, mask, flags and its own record `rtDesc`. Slots are released and reused.
+   - Shift writes slot matrix.
+   - Hiding puts 0 mask, showing it back.
+   - Creating and removing a slot takes or frees up.
+   All this marks the slot dirty, there is no circumvention of the world.
+2. **Landscape once.** Two Glued BLAS Landscapes Are Built When the World is Loading, Not In The World `buildTlas`. Their `rtDesc` records are the constant prefix of the table. The landscape of the pieces for loading with the rays is a separate step, not this one.
+3. **Buckets on hash.** The bucket number is searched in `unordered_map` by three.  `tex/vbo/ibo` arrays are recreated only when a new bucket appears, and no more than once per frame. After loading the world, it's rare. Texture Update (`refreshTextures`) remains as it is.
+4. **Loading changes.** Dirty slots go into the GPU instance buffer with their patch mechanism, like a patch mechanism `InstanceStorage`. buffer `rtDesc` it grows with reserve, and TLAS.
+5. **TLAS framed.** If there are dirty slots off-screen, TLAS reassembles to GPU from the instance buffer, a pass with a tag `RT-TLAS`. Otherwise, it's the old one. NVIDIA it is the TLAS reassembly that is recommended, not `UPDATE`.
+6. **What's in the scene, like now.** Moving vob, NPC and fabric are not included in the scene. It changes the picture and therefore it will be a separate step.
 
-## Приёмка
+## Acceptance
 
-Ryzen, 3080, стенд `perf.sh` с таймерами GPU (#1011), `-rt 1`:
+Ryzen, 3080,  `perf.sh` test bench with timers GPU (#1011), `-rt 1`:
 
-- **Интерьер:** `rt_scene` ≤ 0,1 мс. Кадр CPU не дороже `-rt 0` больше чем на 0,3 мс. Командных буферов на кадр столько же, сколько с `-rt 0`. Сумма проходов сходится с `gpu` кадра с точностью ±0,3 мс: вся работа лучей идёт внутри кадра.
-- **`RT-TLAS`** на 21 тыс. экземпляров ≤ 0,3 мс GPU.
-- **Улица, все пять мест:** p99 кадра с `-rt 1` не хуже `-rt 0` больше чем на 1 мс. Строк `render: rt scene` не больше, чем пересборок дескрипторов из-за новых вёдер.
-- **Картинка:** кадр `interior` места `shot` с `-rt 1` совпадает с эталоном `main` в пределах шума (`~/.codex/checks/gothic/png_diff.py`, порог средней разницы 0,1 и 0,1 % пикселей).
-- **Mac:** сборка Metal проходит. Отдельный прогон интерьера с `-rt 1` на Mac не показывает ожиданий CPU в `rt_scene`. Прогон на Mac — после задачи, одна игра за раз.
+- **Interior:** `rt_scene` ≤ 0,1 ms.  CPU is no more expensive than `-rt 0` than 0,3 ms. The number of buffers per frame is as much as the number of `-rt 0`. The sum of passes converges with the `gpu` of the frame with an accuracy of ±0,3 ms: all the work of the rays goes inside the frame.
+- **`RT-TLAS`** on 21 thousand copies ≤ 0,3 ms GPU.
+- **Street, all five seats:** p99  `-rt 1` is no worse than `-rt 0` than 1 ms.  `render: rt scene` string is no bigger than reassembly of descriptors due to new buckets.
+- **Picture:**  `interior` of `shot` with `-rt 1` is the same as the `main` standard within noise (`~/.codex/checks/gothic/png_diff.py`, the average difference between 0,1 and 0,1 % of pixels).
+- **Mac:**  Metal assembly is underway. Separate run of interior from `-rt 1` to Mac doesn't show CPU expectations in the future `rt_scene`.  Mac run – after the task, one game at a time.
 
-## Порядок
+## Procedure
 
-Две задачи по очереди, каждая со своим PR:
+Two tasks in turn, each with its own PR:
 
-1. **1б-1, Tempest.** TLAS с ёмкостью, сборка в кадре, упаковка экземпляров, Metal без ожидания, фильтр пустых BLAS. `RtScene` пока собирает всё как раньше, но TLAS — новым путём в кадре. Приёмка: отдельных отправок нет, картинка та же.
-2. **1б-2, движок.** Постоянная таблица, ландшафт один раз, вёдра по хэшу, патчи. Приёмка — вся из раздела выше.
+1. **1b-1, Tempest.** TLAS capacity, in-frame assembly, case packaging, Metal without waiting, empty filter BLAS. `RtScene` while collecting everything as before, but TLAS - a new way in the frame. Acceptance: no separate shipments, the picture is the same.
+2. **1b-2,engine.** Permanent table, landscape once, buckets on hash, patches. Acceptance - all from the section above.
 
-Код — Claude из пула (Opus), ревью — тоже Claude: это код рендера.
+Code – Claude from the pool (Opus), review – also Claude: this is the render code.
 
-## 1б-1: сделано
+## 1b-1: done
 
-9.11.2026, ветка `codex/rt-tlas-frame`.
+9.11.2026, branch `codex/rt-tlas-frame`.
 
-- **TLAS с ёмкостью.** `Device::tlas(Uninitialized, capacity)` создаёт TLAS со своей памятью под структуру и scratch, `AccelerationStructure::capacity()` её отдаёт. Каждая сборка идёт в ту же память. `RtScene` при росте сцены сверх ёмкости отдаёт старую TLAS в `Resources::recycle` и берёт новую на `count×1,5`. Буфер экземпляров — `BufferHeap::Upload`, свой на каждый кадр в полёте, растёт так же.
-- **Упаковка и сборка в кадре.** `Device::packRtInstances` пишет `RtInstance` в формат backend’а: `VkAccelerationStructureInstanceKHR` (адрес BLAS теперь кэширован при её создании) или `MTLAccelerationStructureUserIDInstanceDescriptor`. Экземпляр без BLAS или с пустой BLAS пропускается. `Encoder::buildTlas(tlas, instances, count)` пишет сборку в командный буфер кадра. `RtScene::buildTlas` делает это под меткой `RT-TLAS` в начале кадра. Остальное в `RtScene` не менялось: обход, склейка BLAS ландшафта, дескрипторы, `rtDesc`.
-- **Барьер на Vulkan.** Сборка объявляет в `ResourceState` чтение буфера экземпляров и запись структуры на стадии `S_RtAs`. Ray query, который позже привязывает TLAS, получает обычный RaW-барьер. В доступ чтения шейдеров добавлен `ACCELERATION_STRUCTURE_READ`, в чтение сборки — `SHADER_READ`. После сборки командный буфер больше не считается пустым. Поэтому первый проход рендера идёт в своём чанке, и его барьеры встают между сборкой и проходом.
+- **TLAS containerly.** `Device::tlas(Uninitialized, capacity)` it creates TLAS with its memory structure and scratch, `AccelerationStructure::capacity()` gives it away. Each collection goes into the same memory. `RtScene` when the scene grows above capacity, it gives the old TLAS to `Resources::recycle` and takes the new one to the new one `count×1,5`. Buffer instances — `BufferHeap::Upload`, its own for every frame in flight, grows the same way.
+- **Packaging and assembly in frame.** `Device::packRtInstances` writes `RtInstance` to backend: `VkAccelerationStructureInstanceKHR` (BLAS address is now cached when it is created) or `MTLAccelerationStructureUserIDInstanceDescriptor`. A copy without BLAS or with an empty BLAS is skipped. `Encoder::buildTlas(tlas, instances, count)` assembling in the team buffer frame. `RtScene::buildTlas` this is done under the `RT-TLAS` tag at the beginning of the frame. The rest of `RtScene` did not change: bypass, gluing of the BLAS landscape, descriptors, `rtDesc`.
+- **Barrier to Vulkan.** Build announces in `ResourceState` the copy buffer reading and the structure writing stage `S_RtAs`. Ray query, later-bound TLASGetting the usual RaW- Barrier.  `ACCELERATION_STRUCTURE_READ` added to shader reading, build reading — `SHADER_READ`. Once assembled, the command buffer is no longer considered empty. So the first pass of the render is in its bunk, and its barriers stand between the assembly and the passage.
 - **Metal.**
-  - Сборка TLAS идёт в отдельном `MTLAccelerationStructureCommandEncoder` кадрового буфера.
-  - Список BLAS держит сама TLAS: его заменяет `packRtInstances`. Он нужен для `instancedAccelerationStructures` при сборке и для `useResources`. Энкодеры, которые привязывают TLAS, по-прежнему делают эти BLAS резидентными по этому списку.
-  - BLAS и старый путь `Device::tlas` собираются отдельным буфером в очереди кадра, без `waitUntilCompleted`. Буфер коммитится раньше кадра, а Metal держит порядок очереди для отслеживаемых ресурсов.
-  - Ошибку сборки пишет обработчик завершения.
-  - Профайлер считает AS-энкодер проходом.
-- **Фильтр пустых BLAS** в старом `Device::tlas`: экземпляр выбрасывается вместе со своей BLAS, остальные не съезжают.
-- **DX12 без трассировки.** Новый путь TLAS (`Device::tlas(Uninitialized, capacity)`, `packRtInstances`, `Encoder::buildTlas`) есть только на Vulkan и Metal. Поэтому DX12 сообщает `raytracing.rayQuery = false`, и сцена лучей выключается там так же, как на картах без ray query.
+  -  TLAS builds in a separate `MTLAccelerationStructureCommandEncoder` personnel buffer.
+  - List BLAS hold on TLAS: replaces it `packRtInstances`. It is required for `instancedAccelerationStructures` assembly and for `useResources`. Encoders that tie in TLASThey're still doing this BLAS resident on this list.
+  - BLAS and the old `Device::tlas` path is assembled by a separate buffer in the frame queue, without `waitUntilCompleted`. The buffer is assigned before the frame, and Metal keeps the order of the queue for the tracked resources.
+  - The build error is written by the completion handler.
+  - Profiler considers AS encoder a passageway.
+- **Empty filter BLAS** old `Device::tlas`: the instance is thrown away with its BLAS, the rest do not move.
+- **DX12 traceless.** A new way TLAS (`Device::tlas(Uninitialized, capacity)`, `packRtInstances`, `Encoder::buildTlas`) only eat on Vulkan and Metal. So DX12 tells `raytracing.rayQuery = false`, and the ray scene is turned off there just like on cards without ray query.
 
-| Ryzen, 3080, интерьер 1920×1080, `-rt 1`, проходы GPU | до (`main`, шаг 0) | после |
+| Ryzen, 3080, interior 1920×1080, `-rt 1`, aisles GPU | before (`main`, step 0) | after |
 |---|---:|---:|
-| командных буферов на кадр | 5,9 | 4,27 |
-| `RT-TLAS`, мс GPU | — (отдельная отправка) | 0,28 (p95 0,28) |
-| `rt_scene`, мс CPU | 11,18 | 4,42 |
-| `build_ms` в `render: rt scene` | 6,7 | 0,7–1,7 |
-| кадр, мс | 20,11 | 13,13 |
-| GPU кадра, мс | 6,84 | 4,87 |
+| corps-buffer | 5,9 | 4,27 |
+| `RT-TLAS`, ms GPU | — (single-handed) | 0,28 (p95 0,28) |
+| `rt_scene`, ms CPU | 11,18 | 4,42 |
+| `build_ms` in `render: rt scene` | 6,7 | 0,7–1,7 |
+| frame, ms | 20,11 | 13,13 |
+| GPU frame, ms | 6,84 | 4,87 |
 
-Сцена по-прежнему пересобирается каждый кадр: 2094 строки `render: rt scene` за прогон. Сумма проходов (3,0 мс) ещё не сходится с GPU кадра (4,87 мс). Оставшиеся лишние буферы — это BLAS ландшафта и загрузка `rtDesc` при каждой пересборке, их убирает 1б-2. Кадр `interior` места `shot` совпал с эталоном `main`: средняя разница 0,03, пикселей с разницей больше 2 — 0,03 %. Отчёты стенда на хранилище, `/mnt/shared/gothic-ai/perf-stand/runs/`: `perf-20261108T212531Z-76523` (интерьер), `perf-20261108T212930Z-98453` (`shot`).
+Scene still reassembles each frame: 2094 string `render: rt scene` per run. The sum of passes (3,0 ms) does not yet converge with the GPU frame (4,87 ms). The remaining buffers are BLAS landscape and loading `rtDesc` every time they are reassembled, they are removed 1b-2.  `interior` frame of `shot` place coincided with the `main` standard: the average difference of 0,03, pixels with a difference greater than 2 — 0,03 %. Reports test bench on storage, `/mnt/shared/gothic-ai/perf-stand/runs/`: `perf-20261108T212531Z-76523` (interior), `perf-20261108T212930Z-98453` (`shot`).
 
-Mac (M1 Pro, Metal, во время прогона его грузили чужие процессы, load average 500–900): `rt_scene` 142,6 мс, кадр 158 мс, 846 пересборок, ошибок сборки нет. Из `rt_scene` 134,7 мс приходится на `upload_wait`, по два вызова за кадр. Это синхронная загрузка массивов дескрипторов `vbo`/`ibo` (`MtDescriptorArray`, буфер в `Private`, `update` ждёт GPU). Она ждёт сборок BLAS ландшафта, закоммиченных перед ней в том же кадре, поэтому GPU-цена склейки ландшафта видна на CPU. Это дескрипторы и ландшафт, задача 1б-2: когда ландшафт строится один раз, а дескрипторы — только при новых вёдрах, ожидание уходит из кадра.
+Mac (M1 Pro, Metal, during the run, it was loaded with other processes, load average 500–900): `rt_scene` 142,6 ms, 158 ms frame, 846 reassemblies, no build errors.  `rt_scene` 134,7 ms account for `upload_wait`, two calls per frame. This is synchronous loading of `vbo`/`ibo` (`MtDescriptorArray`, buffer in `Private`, `update` waiting for you GPU). It's waiting for the assemblies of the BLAS landscape, which are taped in front of it in the same frame, so the GPU price of gluing the landscape is visible on the surface CPU. It's the descriptors and the landscape, the task 1b-2When the landscape is built once, and the descriptors are only built with new buckets, the waiting is removed from the frame.
 
-## 1б-2: сделано
+## 1b-2: done
 
-9.11.2026, ветка `codex/rt-persistent-scene`.
+9.11.2026, branch `codex/rt-persistent-scene`.
 
-- **Слоты.** У каждого объекта `VisualObjects`, который попадает в сцену (категории `Landscape` и `Static`, материалы `Solid`, `AlphaTest`, `Water`, у меша есть BLAS), есть свой слот `RtScene`. Слот `s` — это экземпляр TLAS `2+s` и запись `rtDesc` `prefix+s`, на которую указывает его `instanceCustomIndex`. Слоты выдаются компактно: свободный с наименьшим номером идёт первым. Освобождённый слот и слот без BLAS пишутся неактивными: на Vulkan с нулевым `accelerationStructureReference`, на Metal с маской 0 и номером заглушки. Скрытый объект держит слот с маской 0. Сборка идёт на всё число выданных слотов.
-- **Пометка.** Сдвиг (`Item::setObjMatrix`), показ и скрытие, создание и `setAsGhost` только кладут номер объекта в список `VisualObjects::updateRtAs`. `free` кладёт слот в список освобождённых. Оба списка защищены мьютексом `rtSync`, потому что объекты двигают и рабочие потоки: `Interactive::updateAnimation` идёт через `parallelFor` и двигает статичные тела mobsi. В начале кадра `updateRtScene` разбирает списки. Матрицу, видимость, BLAS и материал слот берёт из объекта в этот момент, поэтому неважно, что `setObjMatrix` зовёт `updateRtAs` раньше, чем пишет `obj.pos`.
-- **Ландшафт один раз.** Две склеенные BLAS (`Solid` и `AlphaTest`) и их записи лежат постоянным префиксом `rtDesc` и строятся при первой сборке после загрузки мира. Если объект ландшафта меняется, префикс пересобирается целиком, а с ним переписываются все слоты: их записи сдвигаются. С `-rt 1` подгрузка ландшафта выключена, в прогонах сборка была одна. Вода ландшафта лежит в слотах.
-- **Вёдра по хэшу.** Ведро ищется в `unordered_map` по тройке «текстура, vbo, ibo». Массивы `tex`, `vbo`, `ibo` пересоздаются в кадре, где появилось новое ведро. Вёдра не удаляются: меши живут в кэше `Resources` всю сессию, ландшафт — пока жив мир, а `RtScene` живёт вместе с миром. Указатель на текстуру постоянен, содержимое меняется на месте, и `refreshTextures` пересоздаёт `tex` по поколению текстур, как раньше.
-- **Загрузка в кадре.** Экземпляры TLAS (в формате backend’а) и `rtDesc` лежат в буферах `Device`, у каждого есть копия на CPU. Изменённые 64-байтные блоки копии уходят патчем: шейдер `patch.comp` и разбивка как в `InstanceStorage::commit`, данные патча — в буфере загрузки своего кадра в полёте. Патчи идут в начале кадра под меткой `RT-TLAS`, перед сборкой. Порядок с кадрами в полёте даёт очередь: внутри кадра Tempest ставит барьер «запись патча → чтение сборкой и лучами», а первая запись в новом командном буфере ждёт всех читателей прошлых. Отдельных отправок нет. Буферы и TLAS растут с запасом ×1,5. Новый буфер пишется патчем целиком, новая TLAS перепаковывает все слоты.
-- **TLAS в кадре только при изменениях.** Если за кадр нет грязных слотов, ничего не записывается. В интерьере на Ryzen сборка была в 44 % кадров: свеча под героем движется не каждый кадр.
-- **Номера BLAS на Metal.** `Device::packRtInstance(tlas, inst, slot)` заменил `packRtInstances`: он пишет один экземпляр в его слот. Прежнее содержимое слота — нули или то, что этот вызов писал туда раньше. На Metal TLAS держит список BLAS с постоянными номерами:
-  - номер 0 — заглушка, BLAS из одного вырожденного треугольника; её строит конструктор TLAS с ёмкостью;
-  - BLAS получает номер с первым экземпляром и держит его, пока на неё ссылается хоть один экземпляр; пока номер занят, список держит `retain`;
-  - прежний номер `pack` читает из самого слота, поэтому смена одного слота не трогает остальные;
-  - освобождённый номер указывает на заглушку, так что в `useResources` и в списке сборки нет отпущенных BLAS.
+- **Slots.** Each object in the `VisualObjects` scene ( `Landscape` and `Static`,  `Solid`, `AlphaTest`, `Water`, the mesh has BLAS), has its own slot `RtScene`. The `s` slot is an instance of TLAS `2+s` and the `rtDesc` `prefix+s` record that it points to `instanceCustomIndex`. Slots are issued compactly: free with the lowest number comes first. Freed slot and slot without BLAS are written inactive: on Vulkan with zero `accelerationStructureReference`, on Metal with a 0 mask and a stub number. Hidden object holds a masked slot 0. The assembly goes to the entire number of issued slots.
+- **Marking.** Shift (`Item::setObjMatrix`), display and concealment, creation and `setAsGhost` only put the object number on the list `VisualObjects::updateRtAs`. `free` puts the slot on the list of released. Both lists are protected by the `rtSync` mutex because objects move and workflows: `Interactive::updateAnimation` goes through `parallelFor` and moves static bodies mobsi. At the beginning of the frame, `updateRtScene` disassembles the lists. The matrix, visibility, BLAS and material are being taken from the object at this point, so it doesn’t matter if `setObjMatrix` calls `updateRtAs` before it writes `obj.pos`.
+- **Landscape once.** Two BLAS (`Solid` and `AlphaTest`) glued together and their records lie on the permanent prefix of `rtDesc` and are built at the first assembly after the world is loaded. If the object of the landscape changes, the prefix is reassembled as a whole, and all slots are rewritten with it: their records are shifted. With `-rt 1`, landscape loading is turned off, in run-ups the assembly was one. The landscape water lies in the slots.
+- **Buckets on hash.** Bucket searched in `unordered_map` by three "texture, vbo, ibo".  `tex`, `vbo`, `ibo` arrays recreated in the frame, where a new bucket appeared. The buckets are not removed: the meds live in the `Resources` cache all session, the landscape - while the world is alive, and `RtScene` lives with the world. The texture pointer is constant, the content changes on site, and `refreshTextures` recreates `tex` over the texture generation as before.
+- **Uploading in frame.** Copies TLAS (format backendeh) and `rtDesc` buffer `Device`Everyone has a copy of the CPU. Modified 64-byte blocks copies go away with a patch: a `patch.comp` shader and a breakdown as in `InstanceStorage::commit`, patch data in the buffer of the loading of your frame in flight. Patches are placed at the beginning of the frame under the tag `RT-TLAS`, before assembly. The order with the frames in flight gives a queue: inside the frame Tempest puts a barrier "patch writing → reading with the assembly and beams", and the first entry in the new command buffer is waiting for all readers of the past. No separate shipments. Buffers and TLAS grow with stock ×1,5. New buffer is written with a patch, new TLAS repacks all slots.
+- **TLAS in the frame only with changes.** If there are no dirty slots, nothing is recorded. In the interior on Ryzen, the assembly was in 44 % of frames: not every frame moves under the hero.
+- ** BLAS numbers on Metal.** `Device::packRtInstance(tlas, inst, slot)`  `packRtInstances` is replaced by a single copy of the slot. The previous contents of the slot are zeros or what this call wrote there before.  Metal TLAS keeps a list of BLAS with permanent numbers:
+  -  0 is a plug, BLAS from one degenerate triangle; it is built by a TLAS constructor with a capacity;
+  - BLAS receives the number with the first copy and holds it until at least one copy is referenced to it; while the number is busy, the list keeps `retain`;
+  - the previous `pack` number reads from the slot itself, so changing one slot does not affect the rest;
+  - the released number indicates a plug, so there are no released `useResources` and build lists BLAS.
 
-  На Vulkan экземпляр ссылается на BLAS по адресу, номер ему не нужен.
-- **Журнал и профиль.** Строку `render: rt scene reason=landscape|bucket …` пишут только сборка ландшафта и новые массивы дескрипторов. В ней прежние поля и ещё `slots` и `buckets`. Новые счётчики `FrameProfile`: `rt_tlas_builds` (сборки TLAS в кадре) и `rt_dirty_slots` (записанные слоты).
+   Vulkan instance refers to BLAS at address, it does not need a number.
+- **Journal and profile.**  `render: rt scene reason=landscape|bucket …` is written only by landscape assembly and new arrays of descriptors. It has the previous fields and `slots` and `buckets`. New `FrameProfile`: `rt_tlas_builds` (TLAS in frame) and `rt_dirty_slots` (recorded slots).
 
-| Ryzen, 3080, интерьер 1920×1080, проходы GPU | `-rt 1`, 1б-1 | `-rt 1`, 1б-2 | `-rt 0`, 1б-2 |
+| Ryzen, 3080,  1920×1080 interior, aisles GPU | `-rt 1`, 1b-1 | `-rt 1`, 1b-2 | `-rt 0`, 1b-2 |
 |---|---:|---:|---:|
-| командных буферов на кадр | 4,27 | 2,00 | 2,00 |
-| `RT-TLAS`, мс GPU | 0,28 (p95 0,28), каждый кадр | 0,27 (p95 0,30), в 1871 кадре из 4271 | — |
-| `rt_scene`, мс CPU | 4,42 | 0,027 | — |
-| строк `render: rt scene` за прогон | 2094 | 21 (1 `landscape`, 20 `bucket`) | — |
-| сумма проходов / GPU кадра, мс | 3,0 / 4,87 | 2,76 / 2,78 | 2,39 / 2,41 |
-| кадр, мс | 13,13 | 7,49 (p99 9,40) | 7,44 (p99 9,02) |
-| GPU кадра, мс | 4,87 | 2,78 | 2,41 |
-| `rt_dirty_slots` на кадр | — | 1,93 | — |
+| corps-buffer | 4,27 | 2,00 | 2,00 |
+| `RT-TLAS`, ms GPU | 0,28 (p95 0,28), frame | 0,27 (p95 0,30),  1871 frame 4271 | — |
+| `rt_scene`, ms CPU | 4,42 | 0,027 | — |
+|  `render: rt scene` lines for running | 2094 | 21 (1 `landscape`, 20 `bucket`) | — |
+| sum of passes / GPU frame, ms | 3,0 / 4,87 | 2,76 / 2,78 | 2,39 / 2,41 |
+| frame, ms | 13,13 | 7,49 (p99 9,40) | 7,44 (p99 9,02) |
+| GPU frame, ms | 4,87 | 2,78 | 2,41 |
+| `rt_dirty_slots` framed | — | 1,93 | — |
 
-Кадр CPU с `-rt 1` дороже, чем с `-rt 0`, на 0,05 мс. GPU дороже на 0,37 мс: это тени ламп и GI-пробы, из них 0,27 мс — `RT-TLAS` в кадрах со сборкой.
+ CPU with `-rt 1` is more expensive than with `-rt 0` on 0,05 ms. GPU more expensive on 0,37 ms: these are the shadows of lamps and GI samples, of which 0,27 ms - `RT-TLAS` in frames with the assembly.
 
-Сцена в конце прогона: 20 711 видимых экземпляров, 659 BLAS, 5,18 млн треугольников. В шаге 0 было 20 937, 659 и 5,23 млн. Отчёты стенда на хранилище, `/mnt/shared/gothic-ai/perf-stand/runs/`: `perf-20261108T224752Z-91952` (интерьер), `perf-20261108T230146Z-15045` (интерьер с `-rt 0`), `perf-20261108T225533Z-8148` (`shot`), `perf-20261108T232118Z-35442` (`shot` с `zMaxFps=77`).
+Scene at the end of the run: 20 711 visible instances, 659 BLAS, 5,18 million triangles. In the 0 step, 20 937, 659 and 5,23 million were included. Reports of the test bench on the storage, `/mnt/shared/gothic-ai/perf-stand/runs/`: `perf-20261108T224752Z-91952` (interior) `perf-20261108T230146Z-15045` (interior with `-rt 0`), `perf-20261108T225533Z-8148` (`shot`), `perf-20261108T232118Z-35442` (`shot` with `zMaxFps=77`).
 
-**Кадр `interior` места `shot`.** Против эталона `main` четыре прогона ветки дали 0,21 %, 0,05 %, 0,60 % и 0,033 % пикселей с разницей больше 2 (порог 0,1 %), средняя разница 0,03–0,12. Последний прогон — в сохранённой проверке, которая прошла целиком. Два прогона чистой `main` (`5d0fddfee`) дали 0,017 и 0,018 %. Разница — ± крапинки вдоль деталей текстуры на освещённых досках, средняя по кадру ≈0: так выглядит сдвиг камеры на долю пикселя, а не другая сцена.
+**Scene `interior` of the seat `shot`.** Against the `main` standard, four runs of the branch gave 0,21 %, 0,05 %, 0,60 % and 0,033 % pixels with a difference greater than 2 (0,1 % threshold), average difference 0,03–0,12. The last run is in the saved check, which passed the whole. Two runs of pure `main` (`5d0fddfee`) yielded 0,017 and 0,018 %. The difference is ± specks along the texture details on the illuminated boards, the average frame ≈0: this is how the camera shifts by a fraction of a pixel, and not another scene.
 
-Камера `perf-shot.bench` смотрит относительно героя (`watch player`), а герой после `goto` оседает по физике с переменным шагом. Кадр ветки в этом месте 7,9 мс против 12,9 мс у `main`, поэтому герой встаёт иначе. Камера вида 4 смещена от `main` на (−0,004; −0,001), (−0,008; −0,013) и (−0,008; −0,015) см, и разница растёт вместе со сдвигом: 0,08 %, 0,28 % и 0,86 % против второго прогона `main`. У четвёртого прогона сдвиг (−0,003; 0) см. Прогоны 1 и 3 с почти одинаковым сдвигом между собой расходятся на 0,053 %. Прогоны `main` между собой сдвинуты на 0,002 см.
+The `perf-shot.bench` camera looks at the hero (`watch player`), and the hero after `goto` settles down in physics with variable pitch. Frame of the branch in this place 7,9 ms vs 12,9 ms `main`, so the hero stands up differently. The camera is 4 shifted from `main` to (−0,004; −0,001), (−0,008; −0,013) and (−0,008; −0,015) see, and the difference increases with the shift: 0,08 %, 0,28 % and 0,86 % versus the second run `main`. Fourth run has a shift (−0,003; 0) cm.  1 and 3 runs with almost the same shift between each other differ in the 0,053 %.  `main` runs are shifted to 0,002 cm.
 
-Проверка: та же ветка с `PERF_INI='ENGINE.zMaxFps=77'` (кадр 13,2 мс, как у `main`) совпала с эталоном (0,039 %, средняя 0,048) и с обоими прогонами `main` (0,046 % и 0,032 %). Сцена лучей даёт ту же картинку. Без ограничения сохранённая проверка `rt-step1-check.sh` сравнивает кадры с разным положением героя и поэтому иногда падает на `shot`.
+Check: the same branch with `PERF_INI='ENGINE.zMaxFps=77'` (13,2 ms frame as `main`) matched the standard (0,039 %,  0,048 average) and with both runs of `main` (0,046 % and 0,032 %). The ray scene gives the same picture. Without limitation, the saved `rt-step1-check.sh` check compares the frames with different positions of the hero and therefore sometimes falls on the head of the image `shot`.
 
-Mac (M1 Pro, Metal, 3456×1918, load average 130–600 от чужих процессов): `rt_scene` 0,38 мс (p95 0,50, максимум 0,67) против 142,6 мс в 1б-1. Кадр 60,1 мс и упирается в GPU (111,8 мс). В установившемся кадре `upload_wait` внутри `rt_scene` нет. Единственное ожидание за прогон — 97,6 мс в одном кадре вида 3, и оно вне `rt_scene`. Строк `render: rt scene` — 22, все при загрузке, ошибок сборки Metal нет. Отчёт — `.bench/perf-20261108T225828Z-11497` на Mac.
+Mac (M1 Pro, Metal, 3456×1918, load average 130–600 from foreign processes:) `rt_scene` 0,38 ms (p95 0,50, maximum 0,67) against 142,6 ms 1b-1. The frame is 60,1 ms and rests on GPU (111,8 ms). In the installed frame `upload_wait` inside `rt_scene` is not. The only waiting time for a run is 97,6 ms in one frame of the form 3, and it is out of the picture `rt_scene`.  `render: rt scene` — 22 string, all when booting, no Metal build errors. Report - `.bench/perf-20261108T225828Z-11497` on Mac.

@@ -1,89 +1,89 @@
-# Тело из Tripo в игре: проба вида
+# Body from Tripo in the game: a sample of the species
 
-Пользователь попросил 2026-11-08 обработать модель героя из Tripo и посмотреть её в игре. Это проба вида, а не принятый контент. Правило «генератор 3D — только эталон формы головы» остаётся в силе. Файлы лежат вне git, в тестовой папке контента, рабочий контент не трогается.
+The user asked 2026-11-08 to process the Tripo hero model and watch it in the game. It is a sample of the kind, not accepted content. The rule " 3D generator is only the standard shape of the head" remains in force. Files are outside git, in the test folder of content, working content is not touched.
 
-Модель Hi3D взять нельзя: скачивание на бесплатном плане закрыто. Поэтому берётся GLB из Tripo ([tripo.md](tripo.md)).
+ Hi3D model cannot be taken: download on the free plan is closed. So you take GLB from Tripo ([tripo.md](tripo.md)).
 
-## Что умеет движок
+## Engine capabilities
 
-Проверено по коду, правка движка не нужна.
+Checked by code, no engine editing needed.
 
-- **Подмена меша.** Записи моделей ищутся сначала в `<OPENGOTHIC_CONTENT>/models/models.json`, потом в базе. Это касается и MDM (`Resources::loadModelRecord`, `common/resources.cpp`). Своя запись `ARMOR_PRISONER.MDM` в формате базы (`kind: mesh`, `common/modeldata.cpp`) заменит одежду каторжника — предмет `ITAR_PRISONER` с визуалом `Armor_Prisoner.asc`. В новой игре на герое другой визуал, поэтому стенд надевает этот предмет сам.
-- **Скин.** В формате мягкой кожи у каждой вершины до 4 весов. Каждый вес — номер узла `HUMANS.MDH` (байт) и позиция вершины в системе этого узла. Шейдер считает `Σ w·(M_кости·p_локальная)`, поэтому позу привязки можно выбрать свою: A-поза подходит.
-- **Нормали скина кости не поворачивают.** В `vertex_process.glsl` нормаль берётся как есть, только с матрицей объекта. Значит, нормали надо писать в позе покоя `HUMANS.MDH`, где руки опущены, как у оригинала. При поднятой руке свет на ней будет неверным — так же, как у оригинальных моделей.
-- **Карты.** У анимированных мешей есть путь с картами материала (`main_ani_orm`). Albedo, normal и ORM подключаются через `materials/materials.json` по имени текстуры. Упаковка DDS общая с `pack_materials.py`: зелёный канал нормали переворачивается, UV как в glTF.
-- **Пределы записи.** Индексы позиций и wedge 16-битные: до 65 535 на меш. Треугольники в Gothic идут по часовой относительно внешней нормали; проверено на `ARMOR_PRISONER.MDM`.
-- **Голова.** Голова — отдельный меш на `BIP01 HEAD`. У модели Tripo голова своя, поэтому голову героя через `characters/characters.json` заменяет скрытый треугольник в 1 мм. Узел GLB головы должен называться одной из её частей (`face`, `hair` и т. д.), иначе загрузчик отказывает.
+- **Smack-switching.** Model records are searched first in `<OPENGOTHIC_CONTENT>/models/models.json`, then in the database. It's about and MDM (`Resources::loadModelRecord`, `common/resources.cpp`).  `ARMOR_PRISONER.MDM` in base format (`kind: mesh`, `common/modeldata.cpp`) will replace the convict’s clothing – a `ITAR_PRISONER` subject with visuals `Armor_Prisoner.asc`. In the new hero game, another visual, so the test bench puts on this object itself.
+- **Skin.** In soft skin format at each top up to 4 scales. Each weight is the number of the node `HUMANS.MDH` (byte) and the position of the vertex in the system of this node. Shader considers `Σ w·(M_кости·p_локальная)`, so you can choose your anchor position: A-pose is suitable.
+- **Normal skin bones don't turn.** In `vertex_process.glsl`, normal is taken as is, only with the matrix of the object. So, normals should be written in the resting position `HUMANS.MDH`, where the hands are lowered, like the original. With the raised hand, the light on it will be incorrect, just like the original models.
+- **Maps.** Animated Mixtures Have a Path With Material Maps (`main_ani_orm`). Albedo, normal  ORM is connected via `materials/materials.json` by texture name.  DDS packing shared with `pack_materials.py`: green channel normal flips, UV as in glTF.
+- **Limits to the record.** Position indices and wedge 16-bit: up to 65 535 per mere medley. Triangles in Gothic are clockwise relative to the external normal; tested `ARMOR_PRISONER.MDM`.
+- **Head.** The head is a separate bag on `BIP01 HEAD`. The Tripo model has its own head, so the hero’s head through `characters/characters.json` replaces the hidden triangle in 1 mm. The GLB head assembly must be called one of its parts (`face`, `hair`, etc.), otherwise the bootloader will fail.
 
-## Скелет оригинала
+## The skeleton of the original
 
-`HUMANS.MDH` в позе покоя: таз в начале координат, стопы на −100 см, узел головы на +61 см, рост около 183 см. Руки опущены, кисть у бедра. Лицом к +Z, левая сторона на −X.
+`HUMANS.MDH` in the resting position: pelvis at the beginning of coordinates, feet at −100 cm, head knot at +61 cm, height about 183 cm. Hands down, hand at the thigh. Face to +Z, left side to −X.
 
-## Способ
+## Approach
 
-1. В Blender на Mac снять виды модели с сеткой. По ним найти суставы: плечо, локоть, запястье, бедро, колено, щиколотку, шею и голову.
-2. Поставить скелет Gothic в A-позу модели: повернуть кости по направлениям сегментов, длины оставить как в Gothic, потому что их задают анимации. Подогнать модель к суставам скелета гладким сдвигом (TPS).
-3. На Ryzen: упростить сетку с 1,91 млн треугольников до примерно 40 тысяч, запечь нормали с полной сетки на упрощённую в 2K, посчитать веса по костям в Blender. На вершину оставить до 4 весов.
-4. Записать `ARMOR_PRISONER.MDM` в формат базы, текстуры — в DDS 2K. Получится тестовая папка `content-tests/hero-body-tripo-1`.
-5. Снять стенд `hero-body.bench` на Ryzen дважды — с оригиналом и с нашей моделью, одними камерами. Ракурсы: спереди, сбоку, сзади в полный рост, бег со спины в городе.
+1. In Blender on Mac remove the types of model with a grid. They find joints: shoulder, elbow, wrist, hip, knee, ankle, neck and head.
+2. Put the Gothic skeleton in the A-position of the model: rotate the bones in the direction of the segments, leave the lengths as in Gothic, because they are set by animations. Fitting the model to the joints of the skeleton with a smooth shift (TPS).
+3. On Ryzen: simplify the grid from 1,91 million triangles to about 40 thousand, bake normals from full grid to simplified in 2K, count the weights on the bones in the Blender. On top, leave to 4 scales.
+4. Write `ARMOR_PRISONER.MDM` in base format, textures in DDS 2K. It'll make a test folder `content-tests/hero-body-tripo-1`.
+5. To shoot the `hero-body.bench` booth on Ryzen twice - with the original and with our model, with the same cameras. Foresights: front, side, rear in full growth, running from the back in the city.
 
-## Приёмка
+## Acceptance
 
-Решает пользователь, по кадрам и клипу бега рядом с оригиналом. Ограничители:
-- модель не пропадает и не выворачивается;
-- суставы гнутся на своих местах: локти, колени, плечи без сильного излома;
-- стопы стоят на земле;
-- голова героя не просвечивает сквозь голову модели.
+The user decides, on the frames and clip of running next to the original. Restrictions:
+- the model does not disappear or turn away;
+- joints bend in their places: elbows, knees, shoulders without severe fracture;
+- foot-stopping;
+- the hero's head does not shine through the head of the model.
 
-## Чего не будет в пробе
+## What's not gonna happen in the trial
 
-- одежды отдельно от тела: модель — одна оболочка;
-- лицевой мимики и губ: у головы Tripo нет форм;
-- оружия в руках и на поясе: точки `ZS_*` остаются от оригинала, поэтому меч может войти в одежду.
+- clothing separate from the body: model - one shell;
+- facial facial expressions and lips: the head Tripo has no shapes;
+- weapons in hand and belt: `ZS_*` points remain from the original, so the sword can enter the clothing.
 
-## Итог 2026-11-08
+## Outcome 2026-11-08
 
-Модель Tripo в игре работает. Подмена прошла без правки движка, только контентом. Модель стоит на земле, на шаге и беге суставы гнутся на своих местах. Голова Gothic не просвечивает.
+The Tripo model in the game works. The substitution was carried out without editing the engine, only with content. The model stands on the ground, on the step and running the joints bend in their places.  Gothic head doesn't shine through.
 
-![Стоя: сверху оригинал, снизу модель Tripo](ingame-stills.jpg)
+![Standing: top original, bottom model Tripo](ingame-stills.jpg)
 
-![Шаг сбоку](ingame-walk.jpg)
+![Side step](ingame-walk.jpg)
 
-![Бег со спины](ingame-run.jpg)
+![Run from the back](ingame-run.jpg)
 
-![Вблизи: профиль, спереди, бег](ingame-close.jpg)
+![Close: profile, front, run](ingame-close.jpg)
 
-Проба сгибов в Blender до игры: рука поднята и согнута, нога согнута в бедре и колене, корпус наклонён, голова повёрнута.
+Foldings in Blender before the game: arm raised and bent, leg bent in hip and knee, body tilted, head turned.
 
-![Покой и проба позы в Blender](blender-skin-test.jpg)
+![Peace and a test of posture in Blender](blender-skin-test.jpg)
 
-**Что получилось:**
-- безрукавка со шнуровкой, наручи, ремень с клапаном, наколенники и щитки читаются с игровой дистанции;
-- лицо и хвост — уже не набор плоскостей, а голова человека;
-- цвет темнее и глуше оригинала: штаны не зелёные хаки, а тёмные оливково-серые. Яркость с текстурой оригинала не сверял. По правилам контента её берут из заменяемой текстуры — это шаг на случай, если модель пойдёт дальше.
+**What happened:**
+- sleeveless with lace, wrists, belt with valve, knee pads and shields are read from the playing distance;
+- the face and tail are no longer a set of planes, but the head of a person;
+- the color is darker and deafer than the original: pants are not green khaki, but dark olive-gray. The brightness of the original texture did not match. According to the rules of content, it is taken from replaceable texture – this is a step in case the model goes further.
 
-**Чего нет:**
-- лицо и губы не двигаются: у головы Tripo нет форм;
-- FPS не мерил. В модели 40 тысяч треугольников, у оригинала — 724, на одного героя это немного;
-- поза в бою, с оружием и при поднятых руках не снималась. Нормали в этих позах неверны, это ограничение движка (см. выше);
-- клипы шага и бега лежат вне git: `~/.local/share/gothic-ai/remaster/hero-body/{orig-2,tripo-2}`.
+**What's not:**
+- the face and lips do not move: the head Tripo formless;
+- FPS non-measured. In the 40 model, thousands of triangles, the original has 724, for one hero it is not much;
+- no posture in battle, with weapons and with raised hands. Normals in these poses are incorrect, this is the engine limitation (see above);
+- clips of step and run lie outside git: `~/.local/share/gothic-ai/remaster/hero-body/{orig-2,tripo-2}`.
 
-## Как сделано
+## Implementation
 
-Скрипты — [`scripts/content/hero_body/`](../../../scripts/content/hero_body/):
-1. `views.py` и `grid.py` снимают ортогональные виды с сеткой. `landmarks.py` находит центры суставов по сечениям сетки, итог — `tripo-body-v1.landmarks.json`.
-2. `fit.py`: модель увеличена в 1,9 раза до 186,3 см. Кости рук и ног повёрнуты к суставам модели, длины оставлены как в Gothic. Модель подогнана к суставам сплайном TPS. Самый большой сдвиг — 4,4 см: колени поднялись на 3,4 см, плечи и шея ушли вперёд на 2–4 см. Ботинки не двигались: щиколотка Gothic на 3 см выше щиколотки модели, поэтому стопа поворачивается чуть выше настоящего сустава.
-3. `build.py` — Blender на Ryzen через `gq batch`, около минуты:
-   - упрощение до 40 000 треугольников;
-   - швы по островам Tripo, новая развёртка с упаковкой;
-   - запекание с полной сетки в 2K: цвет, нормали, шероховатость, металл и AO с лучами 8 см;
-   - веса Blender по костям (bone heat).
+Scripts — [`scripts/content/hero_body/`](../../../scripts/content/hero_body/):
+1. `views.py` and `grid.py` capture orthogonal grid-like species. `landmarks.py` find the centers of joints in the cross section of the grid, the result — `tripo-body-v1.landmarks.json`.
+2. `fit.py`: the model is increased by 1,9 times to 186,3 cm. The bones of the hands and feet are turned to the joints of the model, the lengths are left as in the Gothic. Model fitted to joints spliced TPS. The biggest shift is 4,4 cm: knees rose to 3,4 cm, shoulders and neck went forward to 2–4 cm. The shoes did not move: the ankle of Gothic on 3 cm above the ankle of the model, so the foot turns slightly above the real joint.
+3. `build.py` — Blender  Ryzen via `gq batch`, about a minute:
+   - simplification to 40 000 triangles;
+   - seams on the islands Tripo, new sweep with packaging;
+   - baking from a full grid in 2K: color, normal, roughness, metal and AO with 8 cm;
+   -  Blender weight by bone (bone heat).
 
-   Первая проба со Smart UV раздробила развёртку на тысячи островов, её заменили.
-4. `write_mdm.py` — запись `ARMOR_PRISONER.MDM` и DDS через общий упаковщик `test-material.py`:
-   - до 4 весов на вершину;
-   - нормали переведены в позу покоя;
-   - 19 970 вершин, 25 768 wedge-вершин, 40 000 треугольников.
+   The first Smart UV sample split the scan into thousands of islands, it was replaced by a new model.
+4. `write_mdm.py` — recording `ARMOR_PRISONER.MDM` and DDS through a shared packer `test-material.py`:
+   - to 4 scales to the top;
+   - normals are put into a resting position;
+   - 19 970 vertices, 25 768 wedge vertices, 40 000 triangles.
 
-   Тестовая папка — `~/.local/share/gothic-ai/content-tests/hero-body-tripo-2`.
-5. Стенд [`hero-body.bench`](../../../scripts/bench/hero-body.bench) и `compare.py` — листы «оригинал | наше».
+   Test folder — `~/.local/share/gothic-ai/content-tests/hero-body-tripo-2`.
+5.  [`hero-body.bench`](../../../scripts/bench/hero-body.bench) and `compare.py` test bench – "Original | is ours sheets".

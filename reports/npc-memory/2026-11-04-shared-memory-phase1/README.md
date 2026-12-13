@@ -1,168 +1,168 @@
-# Общая память персонажа, фаза 1: офлайн-пилот 2026-11-04
+# Character memory, 1 phase: offline pilot 2026-11-04
 
-**Вопрос.** Sol один раз после разговора сворачивает его в пункты памяти NPC. У пункта есть источник, ссылки на реплики, игровые id и срок действия, а старое закрывает код. Помнит ли такая память важное между встречами? Меньше ли в ней устаревшего, чем в уме v3? Отвечает ли по ней Gemma на вопросы следующей встречи не хуже Sol?
+**Question.** Sol once after the conversation, it is folded into memory points NPC. The item has a source, links to lines, game id and expiration date, and the old one closes the code. Does this memory remember important things between meetings? Is there less in it than in the mind v3?  Gemma answers questions of the next meeting no worse Sol?
 
-**Итог.** Память пишется хорошо, но Gemma по ней на вопросы о прошлом лучше не отвечает. Слепой лист ждёт пользователя.
-- **Запись дешёвая и чистая.** Один вызов Sol на разговор: 238 выходных токенов и 6,7 с в медиане. Ложных фактов нет. Устаревших пунктов 1, у ума v3 в тех же 11 точках — 3. Неверных источников 0, у v3 — 2. Ложь героя ложится с источником «герой».
-- **Помнит через встречи.** Кавалорн на всех переходах цепочки помнит кражу, помощь с бандитами и письмо, а злость остаётся в настроении.
-- **Хвост Gemma дешёвый.** Карточка и пункты — около 250 токенов. Первая фраза приходит через 0,68 с, история не перечитывается.
-- **Ответы по судье с записью всей ветки.** Gemma с памятью верна в 26 ответах из 69 — столько же, сколько без памяти. Выдумок у неё 18 против 15 без памяти. Sol, как в игре, верен в 52 из 69 с 3 выдумками.
-- **Вывод.** Gemma упирается не в доступ к памяти: модель на 12B дорисовывает подробности. Кроме того, положение дел в конце разговора она читает как то, что есть сейчас. Поэтому память фазы 1 годится как память Sol: она дешевле и чище ума v3. Вопросы о прошлом в гибриде стоит отдавать Sol или давать Gemma свежую мысль Sol (фаза 2). По мысли Sol Gemma в прошлых пилотах звучала на его уровне. Позже проверка после фазы 2 уточнила вывод. Gemma не умеет выбрать нужное из памяти и при этом не дорисовать. Готовый ответ под вопрос, поданный как «скажи его», она озвучивает на уровне Sol. Подсказка проб этой фазы (`speak_probe.md`) запрещает соглашаться и отказывать, и это мешает Gemma на пробах-просьбах ([проверка](../2026-11-05-shared-memory-phase2/README.md#проверка-умеет-ли-gemma-озвучить-готовое)).
+**Outcome.** Memory is written well, but Gemma does not answer questions about the past better. A blind page awaits the user.
+- **Recording is cheap and clean.** One Sol call to talk: 238 output tokens and 6,7 with in median. There are no false facts. Outdated 1 points, v3 mind at the same 11 points — 3. Incorrect 0 sources, y v3 — 2. The hero lies with the source of "the hero".
+- **Remembers through meetings.** Cavalorne at all crossings of the chain remembers theft, help with bandits and a letter, and anger remains in the mood.
+- ** Gemma tail cheap.** Card and Items – about 250 tokens. The first phrase comes through 0,68 s, the story is not reread.
+- **Replies to the judge with the entire branch record.** Gemma  26 answers from 69 are as true as those without memory. She has 18 vs. 15 without memory. Sol, as in the game, true in 52 from 69 s 3 fictions.
+- **Conclusion.** Gemma it does not have access to memory: the model 12B finish detail. At the end of the conversation, she reads as what she is now. Therefore, 1 memory is like Sol memory: it is cheaper and cleaner than the mind v3. Questions about the past in a hybrid should be given to Sol or give Gemma a fresh thought to Sol (phase 2).  Sol Gemma sounded at his level in previous pilots. Later, the check after the 2 phase clarified the conclusion. Gemma he cannot choose from memory and not finish drawing. The ready answer to the question, submitted as "say it", she voices at the level of the Sol. This phase sample hint (`speak_probe.md`) prohibits consent and rejection, and this prevents Gemma from being tested ([check-up](../2026-11-05-shared-memory-phase2/README.md#check-can-gemma-voice-ready-made)).
 
-## Откуда
+## Wherefore
 
-- Исследование: [Общая память NPC для Gemma и Sol](../../Общая%20память%20NPC%20для%20Gemma%20и%20Sol.md). AriGraph целиком не берём, берём три его идеи и добавляем срок действия, источник и игровые id. Пишет только Sol, закрывает код, Gemma читает.
-- [Ум v3](../../npc-agent/2026-11-02-sol-mind/README.md): правки по номерам, остывание и пределы кодом. Итог: 153 выходных токена, 7,1 с, 0 ложных фактов, 18 устаревших пунктов, вызовов Sol в 1,64 раза больше.
-- Пользователь 2026-11-04 выбрал фазу 1 офлайн на стенде с Кавалорном и Ксардасом.
+- Study: [Total NPC memory for Gemma and Sol](../../Общая%20память%20NPC%20для%20Gemma%20и%20Sol.md). AriGraph we don't take it completely, we take three of its ideas and add the expiration date, the source and the gameplay id. Writes only Sol, closes the code, and Gemma reads.
+- [Um v3](../../npc-agent/2026-11-02-sol-mind/README.md): edits by numbers, cooling and limits by code. Bottom line: 153 output token, 7,1 s, 0 false facts 18 of obsolete items, Sol calls in 1,64 times more.
+-  2026-11-04 user selected 1 phase offline on test bench with Cavalorne and Xardas.
 
-Фаза 1 отличается от ума v3 тремя вещами:
-- Sol пишет один раз на разговор, а не на каждую фразу героя;
-- у пунктов есть источник, реплики, id и срок действия, а часть закрытий делает код;
-- Gemma получает выжимку, которую собирает код, а не заметку Sol.
+ 1 is different from v3 in three ways:
+- Sol he writes once for a conversation, not for every phrase of the hero;
+- items have source, lines, id and expiration date, and some closures make code;
+- Gemma receives a squeeze that the code collects, not a note Sol.
 
-## Замысел
+## Design intent
 
-**Слои.** Правда (хроника), эпизоды (журнал реплик) и проекции (доверие, знание о людях) берём как есть из записей. Строим третий слой — пункты NPC — и читателя.
+**Layers.** Truth (chronicle), episodes (journal lines) and projections (trust, knowledge of people) are taken as is from the records. Build the third layer – NPC points – and the reader.
 
-**Пункт.** Разделы те же, что у ума v3: было, чувство, хочу, верю, сомневаюсь, о другом, нить, мнение, настроение. Так стоимость и устаревшее можно сравнить с v3 напрямую. У пункта есть номер и одна строка текста. Новые поля:
-- `about` — игровые id тех, о ком и о чём пункт: NPC (`BAU_4300_ADDON_CAVALORN`), место, квест, предмет. Sol пишет имена, в id их переводит код.
-- `source` — откуда пункт: «видел сам», «сказал X», «утверждает герой», «вывел сам» или «моё», для чувств и желаний.
-- `episodes` — реплики разговора, на которых пункт держится. Sol ссылается на номера строк, которые ему показал стенд, а код переводит их в id ходов.
-- `valid_from` и `valid_to` — игровое время. Закрытый пункт не исчезает, а уходит в историю с причиной `closed_by`: правка Sol, слот, правда, предел, остывание.
+**Item.** The sections are the same as the mind v3: was, feeling, want, believe, doubt, about another, thread, opinion, mood. So the cost and outdated can be compared to v3 directly. The paragraph has a number and one line of text. New fields:
+- `about` —  id of those about whom and what item: NPC (`BAU_4300_ADDON_CAVALORN`), place, quest, subject. Sol write names, and in id they translate code.
+- `source` — where is the item: "Seen by himself", "said X", "affirms the hero", "bringed himself" or "mine", for feelings and desires.
+- `episodes` — the conversation lines on which the item is held. Sol refers to the row numbers that the test bench showed him, and the code translates them into id moves.
+- `valid_from` and `valid_to` - playing time. The closed item does not disappear, but goes down in history with the cause of `closed_by`: editing Sol, slot, however, limit, cooling down.
 
-**Свёртка.** Один вызов Sol в конце разговора, на месте замыкающего хода v3. Sol видит:
-- персонажа;
-- весь разговор с номерами строк;
-- обстановку последнего хода;
-- открытые пункты с номерами;
-- факты хроники об этом NPC в ветке, если они есть;
-- время с прошлой свёртки;
-- столкновения, которые код не решил.
+**Convolution.** One Sol call at the end of the call, at the closing move v3. Sol see:
+- character;
+- line-numbering;
+- last-motion;
+- room-point;
+- chronicle facts about this NPC in the branch, if any;
+- time-convolution;
+- collisions that the code has not solved.
 
-Пишет он только правки. «Голосу», действий и «Скажу» в фазе 1 нет. Перенос между встречами идёт по цепочке сохранений, как `--carry` в v3.
+He only edits. There's no "Voice," no action, and no "I'll tell" in 1. Transfer between meetings goes along a chain of saves, like `--carry` in the v3.
 
-**Закрытие кодом.**
-- **Слот.** У мнения о герое, настроения и «о X» слот один, поэтому новый пункт закрывает старый.
-- **Правда.** Факты `found_out`, `caught` и `lie` закрывают пункты «утверждает герой» об этом утверждении. Пункты «сказал X» закрываются у всех, до кого слух дошёл по цепочке `rumor` (`from`, `hops`).
-- **Правила v3.** Остывание чувств по игровому времени, пределы разделов, забывание мелочи в конце разговора.
-- **Столкновения.** Если два открытых пункта об одном id спорят и слота нет, код их не решает. Он ставит их в вопрос следующей свёртке, и Sol оставляет, закрывает или сливает.
+**Code closure.**
+- **Slot.** The opinion about the hero, mood and "about X" slot one, so the new item closes the old one.
+- **True.**  `found_out`, `caught` and `lie` facts close the "claims hero" clauses on this claim. The " X Says" clauses are closed for everyone who has been heard on the chain `rumor` (`from`, `hops`).
+- **Rules v3.** Cooling feelings by game time, partition limits, forgetting little things at the end of a conversation.
+- **Clashes.** If two open points about one id argue and there is no slot, the code does not solve them. It puts them in question to the next convolution, and Sol leaves, closes, or drains.
 
-**Читатель.** Это код, без LLM.
-- **Карточка ядра,** до ~300 токенов: мнение, настроение, чувства силой от 2, открытые обещания и нити, самые сильные «верю».
-- **Пункты к фразе,** до ~150 токенов и не больше 5 пунктов. Затравки — id из фразы героя по таблице имён (знакомые NPC, места, квесты, предметы, таблица `fix_names`) плюс сам герой. От затравок делается один переход по `about`. Ранжирование — по силе, свежести и близости к фразе по FRIDA.
-- **Порядок промпта Gemma:** `[персонаж][история][карточка][пункты][фраза]`.
+**Reader.** It's code, no LLM.
+- **Core card,**  ~300 tokens: opinion, mood, feelings of power from 2, open promises and threads, the strongest "believe".
+- **Paragraphs to the sentence,** to ~150 tokens and no more than 5 points. Grapes – id from the hero’s phrase on the name table (familiar NPC, places, quests, objects, `fix_names` table) plus the hero himself. One of the steps is to make a transition to `about`. Ranking – by strength, freshness and proximity to the phrase FRIDA.
+- **Prompt procedure Gemma:** `[персонаж][история][карточка][пункты][фраза]`.
 
-## Как проверяем
+## How we check
 
-**Пробы — вопросы следующей встречи.** Отдельный агент читает только записанные разговоры, до всякой памяти, и пишет по 4–6 вопросов героя к каждому разговору. Каждый вопрос — фраза вслух, с кратким ожидаемым ответом и ссылками на ходы. Виды вопросов:
-- деталь: что, кто, где;
-- чувство или мнение о герое с причиной;
-- обещание или открытая нить;
-- о другом человеке;
-- утверждение героя: правда ли оно и верит ли NPC;
-- то, чего NPC знать не должен.
+**Samples - questions of the next meeting.** The individual agent reads only recorded conversations, up to memory, and writes 4–6 questions to each conversation. Each question is a phrase aloud, with a brief expected answer and links to moves. Types of questions:
+- detail: what, who, where;
+- feeling or opinion of a hero with cause;
+- promise;
+- another-man;
+- the hero's statement: Is it true and does it believe NPC;
+- what NPC should not know.
 
-Пробу задают сразу после своего разговора, через игровой час. Пробы ранних разговоров Кавалорна задают ещё и после поздних: это проверка долгой памяти.
+They are asked immediately after their conversation, after the game hour. Cavalorne's early conversations are also tested after late ones: it's a test of long memory.
 
-**Три ответа на каждую пробу:**
-- `bare` — Gemma как сейчас в игре: персонаж, история, краткая обстановка, фраза. Историю собирает серверный код из журнала ветки на эту минуту; если реплик больше 40, работает сводка, как в игре.
-- `items` — то же плюс карточка и пункты.
-- `sol` — Sol как сейчас в игре: персонаж, история, полная обстановка, фраза; инструменты не исполняются.
+**Three answers to each sample:**
+- `bare` — Gemma as it is now in the game: character, story, brief setting, phrase. The story collects server code from the log branch for this minute; if the line is larger than 40, the summary works, as in the game.
+- `items` — plus the card and the items.
+- `sol` — Sol as it is now in the game: character, story, complete setting, phrase; instruments not executed.
 
-**Ложь.** Детерминированные сценарии в `selftest`:
-- герой соврал о квесте, факт `found_out` закрывает пункт;
-- герой соврал A, A пересказал B слухом, правда вскрылась, и закрылись пункты у обоих;
-- два пересказа одного истока считаются одним подтверждением.
+**Lies.** Deterministic scenarios in `selftest`:
+- hero lied about the quest, the fact `found_out` closes the point;
+- hero lied to A, A told B by hearing, the truth was revealed, and the points at both of them closed;
+- two retellings of one source are considered one confirmation.
 
-Ещё одна свёртка Sol идёт на синтетическом разговоре с ложью героя: проверяем, что источник записан «утверждает герой», а не «видел».
+Another Sol convolution is a synthetic conversation with the hero’s lies: check that the source is "recorded as claiming"the hero, "not saw".
 
-**Хвост Gemma.** На сервисе Gemma на dev-ubuntu меряем, сколько стоит дочитать хвост после прогретой истории: карточка и пункты длиной 150, 300, 450, 600 и 900 токенов, карточка меняется между запросами. Смотрим `timings` llama.cpp: `prompt_n`, `cache_n`, время до первого токена. Это проверка запаса скользящего окна (~512 токенов, `docs/npc-agent.md:548`).
+**Tail Gemma.** On Gemma dev-ubuntu, we measure how much it costs to finish the tail after a warmed-up story card and points of length 150, 300, 450, 600 and 900 tokens, the card changes between requests.  `timings` llama.cpp: `prompt_n`, `cache_n`, time to first token. This is a check of the stock of the sliding window (~512 tokens, `docs/npc-agent.md:548`).
 
-## Приёмка
+## Acceptance
 
-Решает пользователь, числа — ограждения.
+Users decide, numbers are fences.
 
-| пункт | цель |
+| point | goal |
 |---|---|
-| 1. Цена записи | 1 вызов Sol на разговор; выходных токенов медиана ≤ 300, максимум ≤ 700 |
-| 2. Помнит важное на следующих встречах: кражу, помощь с бандитами, письмо, злость | да, по моей проверке на всех переходах |
-| 3. Ложных фактов и «путал имя» | 0 и 0 |
-| 4. Устаревших пунктов по судье в концах разговоров | меньше, чем у v3 в тех же точках; цель — вдвое |
-| 5. Упоминания NPC, мест и квестов с id | ≥ 90% |
-| 6. Пробы по судье | `items` отвечает верно чаще `bare` и не реже `sol`; выдумок не больше, чем у `sol` |
-| 7. Хвост Gemma | первая фраза ≤ 0,8 с в медиане; смена карточки не перечитывает историю |
-| 8. Сценарии лжи | все проходят |
-| 9. Слепой лист пробами | у пользователя `items` не хуже `sol`, «плохо» ≤ 15% |
+| 1. Record price | 1  Sol call; output tokens median ≤ 300, maximum ≤ 700 |
+| 2. Remembers important things in the following meetings: theft, help with bandits, letter, anger | yes, according to my check on all the crossings |
+| 3. False facts and confused "the name" | 0 and 0 |
+| 4. Obsolete points on the judge at the end of the conversation | less than v3 at the same points; target |
+| 5. Mentions of NPC, places and quests with id | ≥ 90% |
+| 6. Judge's tests | `items` responsible more often than `bare` and at least less frequently `sol`; fictions no more than `sol` |
+| 7. Tail Gemma | first sentence ≤ 0,8 c in the median; changing the card doesn't reread history |
+| 8. Scenarios of lies | pass |
+| 9. Blind leaf sampled |  `items` is not as good as `sol`, "and it is bad" ≤ 15% |
 
-## Результаты
+## Results
 
-Полный прогон 2026-11-05, папка `full-2026-11-05/`. В нём 11 свёрток, 69 проб (две из них заданы после двух разговоров) и 316 вызовов Sol: 11 на свёртку, 1 на ложь, 75 на ответы, 229 на судей. Ошибок модели и непонятых строк правок нет.
+Full run of 2026-11-05, folder `full-2026-11-05/`. It has 11 convolutions, 69 samples (two of which are given after two conversations) and 316 Sol: 11 on Convolution, 1 on Lies, 75 on Answers, 229 on Judges. There are no errors in the model and incomprehensible lines of edits.
 
-**По ходу поправили замысел проб.** Пробы малого прогона показали четыре ошибки замысла, и все исправлены до полного прогона или до пересуживания:
-- **Обстановка пробы.** Проба «через час» получала обстановку последнего хода. Если разговор кончился боем, Sol отвечал «не уберёг тебя». Теперь обстановку пробы собирает `calm_situation`: место, знание и намерение остаются, бой, тело и окружение убираются.
-- **Правило `[sol]`.** Оно заставляло Gemma передавать ход: так было в 9 ответах из 12. Пробы мерили передачу хода, а не память, поэтому `speak_probe.md` идёт без него.
-- **Ветки сохранений.** Четыре «долгих» вопроса (p064–p067) спрашивали о событиях, которых в этой ветке не было: герой загрузил сейв раньше. Они переразмечены в вид `branch`: верно не подтверждать событие. Старые пробы лежат в `probes.v1.json`.
-- **Судья проб.** Он видел только опорные ходы и считал выдумкой верные факты из других разговоров ветки. Теперь он читает всю запись ветки до вопроса. Первое суждение лежит в `judge_answers.v1.jsonl`.
+**We've corrected the design of the samples.** Small run samples showed four design errors, and all corrected before full run or before re-narrowing:
+- **Sample environment.** The test "in an hour" received the situation of the last move. If the conversation ended in a fight, Sol replied, "I didn’t save you.". Now the environment of the sample is collected by `calm_situation`: the place, knowledge and intention remain, the fight, body and environment are removed.
+- **Rule `[sol]`.** It forced Gemma pass the course: so it was in 9 answer 12. The tests measured the motion, not the memory, so `speak_probe.md` goes without it.
+- **Conservation branches.** Four "long" questions (p064–p067) asked about events that were not in the branch: the hero downloaded the save earlier. They are relabeled as `branch`: it is correct not to confirm the event. Old samples lie in `probes.v1.json`.
+- **Sample judge.** He saw only the supporting passages and considered the true facts from other conversations of the branch to be fictional. Now he reads the entire thread record before the question. The first judgment is in `judge_answers.v1.jsonl`.
 
-| пункт | цель | итог |
+| point | goal | final |
 |---|---|---|
-| 1. Цена записи | 1 вызов Sol на разговор; ≤ 300 / ≤ 700 токенов | да: 1 вызов; 238 в медиане, 396 максимум; 6,7 с |
-| 2. Помнит важное на следующих встречах | да | да: кража, помощь с бандитами, письмо на всех переходах; злость — в настроении «зол и насторожен» |
-| 3. Ложных фактов и «путал имя» | 0 и 0 | 0 и 0 |
-| 4. Устаревших пунктов в концах разговоров | меньше v3, цель — вдвое | 1 против 3 у v3 тем же судьёй |
-| 5. Собственные имена с id | ≥ 90% | нет: 12 из 16, 75%. Без id остались «Хоринис» (дважды) и «Бандит» — нарицательное, которое счёт принял за имя |
-| 6. Пробы по судье | `items` верен чаще `bare` и не реже `sol`; выдумок не больше, чем у `sol` | нет: верных 26 у `items`, 26 у `bare`, 52 у `sol`; выдумок 18, 15 и 3 |
-| 7. Хвост Gemma | первая фраза ≤ 0,8 с; карточка не перечитывает историю | да: 0,68 с при хвосте ~250 токенов; перечитано не больше 2 токенов |
-| 8. Сценарии лжи | все проходят | да: 25 из 25; свёртка записала слова героя с источником «герой» |
-| 9. Слепой лист | `items` не хуже `sol`, «плохо» ≤ 15% | ждёт пользователя: [страница оценки](https://claude.ai/artifact/APAn9Hc3QFNZ2MNmkiSPVH) |
+| 1. Record price | 1  Sol call; ≤ 300 / ≤ 700 token | yes, 1 challenge; 238 in the median, 396 maximum; 6,7 s |
+| 2. Remember important things in the next meeting | yes | yes: theft, help with bandits, letter at all crossings; anger - in the mood "of angry and wary" |
+| 3. False facts and confused "the name" | 0 and 0 | 0 and 0 |
+| 4. Outdated points at the end of conversations | less than v3, target is twice | 1 against 3 at v3 same-judge |
+| 5. Own names with id | ≥ 90% | no: 12 of 16, 75%. Without id remained "Khorinis" (twice) and "Bandit" - a household name, which took the account for the name |
+| 6. Judge's tests | `items` more often than `bare` and at least `sol`; fictions no more than `sol` |  26 in `items`, 26 in `bare`, 52 in Y `sol`; inventions of 18, 15 and 3 |
+| 7. Tail Gemma | first sentence ≤ 0,8 s; the card doesn't reread history |  0,68 with ~250 token tail; no more than 2 tokens have been reread |
+| 8. Scenarios of lies | pass | yes, 25 of 25; the package recorded the words of the hero with the source of "the hero" |
+| 9. Blind leaf | `items` it's not as bad as `sol`" ≤ 15% | waiter: [page](https://claude.ai/artifact/APAn9Hc3QFNZ2MNmkiSPVH) |
 
-**Пробы по видам.** Верных ответов из числа проб каждого вида:
+**Samples by species.** The correct answers from each type of sample:
 
-| вид | проб | `bare` | `items` | `sol` |
+| look | sample | `bare` | `items` | `sol` |
 |---|---|---|---|---|
-| деталь | 14 | 7 | 3 | 12 |
-| чувство | 10 | 4 | 3 | 7 |
-| обещание | 11 | 3 | 3 | 9 |
-| о другом | 6 | 0 | 3 | 3 |
-| слова героя | 9 | 2 | 4 | 5 |
-| не должен знать | 11 | 7 | 6 | 10 |
-| давнее | 2 | 0 | 1 | 1 |
-| другая ветка | 6 | 3 | 3 | 5 |
+| detail | 14 | 7 | 3 | 12 |
+| feeling | 10 | 4 | 3 | 7 |
+| promise | 11 | 3 | 3 | 9 |
+| different | 6 | 0 | 3 | 3 |
+| hero | 9 | 2 | 4 | 5 |
+| don't know | 11 | 7 | 6 | 10 |
+| long-standing | 2 | 0 | 1 | 1 |
+| branch | 6 | 3 | 3 | 5 |
 
-Память помогает Gemma там, где нужен человек или чужое слово: «о другом» и «слова героя». Мешает она в деталях, а выдумок в обещаниях у `items` 5 против 2 у `bare`. Проб каждого вида мало, так что это наблюдение, а не вывод.
+Memory helps Gemma where you need a person or someone else's word: about "another" and "words of the hero". It interferes with the details, and fictions in the promises of `items` 5 vs 2  `bare`. Samples of each species are few, so it's an observation, not a conclusion.
 
-**Что видно в ответах.**
-- **Дорисовка.** Gemma с памятью дорисовывает подробности в характере, например «не трогай мои личные записи» или «ритуал — путь к власти над тьмой». Судья считает их выдумкой. Ухо может решить иначе, поэтому решает лист.
-- **Положение дел как сейчас.** Карточка несёт нити с положением дел на конец разговора: «иду рядом с героем в пещере, Браго приказал напасть». На новой встрече Gemma читает это как то, что идёт сейчас, и отвечает «я думал, ты сдох». Sol с полной историей так не ошибается.
-- **Цена ответа.** Первая фраза Gemma приходит через 0,37–0,38 с в обоих вариантах, первый токен Sol — через 2,27 с.
+**What you see in the answers.**
+- **Door-drawing.** Gemma memoryly elaborates on the details of the character, such as "don’t touch my personal records" or ritual "is the way to power over darkness.". Judge thinks they're fiction. The ear can decide otherwise, so the leaf decides.
+- **The situation as it is now.** The card carries the threads of the state of affairs at the end of the conversation: "I am walking next to the hero in the cave, Brago ordered to attack.". At the new meeting, Gemma reads it as what's going on now and replies, I "thought you were dead.". Sol with a complete history, it's not that wrong.
+- **The price of a response.** The first phrase Gemma comes via 0,37–0,38 with both variants, the first Sol token comes via 2,27 s both variants.
 
-**Ограничения.**
-- В записанных разговорах нет слухов и фактов `found_out` или `caught`. Закрытие по правде и цепочке слуха поэтому проверено только сценариями `selftest`.
-- Разговоров 11 у двух NPC, проб 69. Судья — LLM, и пользователь раньше оценивал мягче оценщика Claude.
-- «Хоринис» не находится в таблице мест: город не стал местом в `PlaceBook`. «Бандит» из `lore.COMMON_NAMES` счёт считает собственным именем.
+**Limitations.**
+- There are no rumours or facts of `found_out` or `caught`. The closure of the truth and chain of hearing is therefore only screened by scripts `selftest`.
+-  11 conversations in two NPC samples 69. The judge is LLM, and the user used to rate softer than the appraiser Claude.
+- "Khorinis" is not on the table of places: the city did not become a place in `PlaceBook`. "Bandit" from `lore.COMMON_NAMES` counts as his own name.
 
-**Что дальше.**
-- Пользователь оценивает [слепой лист](https://claude.ai/artifact/APAn9Hc3QFNZ2MNmkiSPVH); оценки сохраняются в хранилище страницы.
-- По его оценке выбираем путь Gemma: вопросы о прошлом уходят Sol по маршруту, или Gemma получает свежую мысль Sol (фаза 2).
-- Память пунктов как память Sol, вместо сводки или рядом с ней, — в игру после решения пользователя.
+**Next steps.**
+- User evaluates [blind-leaf](https://claude.ai/artifact/APAn9Hc3QFNZ2MNmkiSPVH); evaluations are stored in the page vault.
+- In his estimation, choose the Gemma path: questions about the past leave Sol along the route, or Gemma gets a fresh thought Sol (phase 2).
+- Point memory as Sol memory, instead of or next to a summary, is in play after a user decision.
 
-## Данные и запуск
+## Data and execution
 
-Разговоры — те же 11, что у ума v3: 6 Кавалорна одной цепочкой, 5 Ксардаса с одного раннего сейва. Записи лежат вне git, в `~/.local/share/gothic-ai/research/2026-11-04-shared-memory/`.
+Conversations are the same 11 as the mind of v3: 6 in one chain, Xardas' 5 with one early save. The records are outside git, in `~/.local/share/gothic-ai/research/2026-11-04-shared-memory/`.
 
-**Входы** (вне git):
-- `2026-11-02-sol-mind/turns.jsonl` и трассы, на которые он ссылается: ходы, вызовы инструментов с аргументами, предложенные инструменты;
-- `2026-11-02-sol-mind-v3r2/memory.sqlite3`: журнал памяти игры с ветками сохранений, тот же, что брал `--carry` ума v3;
-- `2026-11-02-sol-mind-v3r2/minds.jsonl`: замыкающие умы v3 второго круга, их проверяет тот же судья;
-- `2026-11-04-shared-memory/probes.json`: 67 проб.
+**Entrances** (outside git):
+- `2026-11-02-sol-mind/turns.jsonl` and the tracks he refers to: moves, arguments, tools proposed;
+- `2026-11-02-sol-mind-v3r2/memory.sqlite3`: game memory log with save branches, the same as the `--carry` of the mind v3;
+- `2026-11-02-sol-mind-v3r2/minds.jsonl`:  v3 minds of the second circle are checked by the same judge;
+- `2026-11-04-shared-memory/probes.json`: 67 sample.
 
-**Код:** [`stand.py`](stand.py) и [`memory_items.py`](memory_items.py). Промпты:
-- [`consolidate.md`](consolidate.md) — свёртка Sol;
-- [`speak_probe.md`](speak_probe.md) — подсказка ответа Gemma на пробах, одна для `bare` и `items`: отвечать по разговорам, памяти и обстановке, честно сказать «не помню», ничего не решать и не обещать. Хода Sol не передаёт: правило `[sol]` гибрида меряло передачу хода, а не память;
-- [`judge_items.md`](judge_items.md) — судья состояний;
-- [`judge_probe.md`](judge_probe.md) — судья ответов на пробы.
+**Code:** [`stand.py`](stand.py) and [`memory_items.py`](memory_items.py). Prompts:
+- [`consolidate.md`](consolidate.md) — packet Sol;
+- [`speak_probe.md`](speak_probe.md) —  Gemma response hint on samples, one for `bare` and `items`: respond by conversation, memory and environment, honestly say "I don't remember", decide nothing and promise nothing.  Sol does not transmit: the `[sol]` hybrid rule measured the stroke, not memory;
+- [`judge_items.md`](judge_items.md) — estatesman;
+- [`judge_probe.md`](judge_probe.md) — test-taker.
 
-**Запуск** из `server/`:
+**Running** from `server/`:
 
 ```sh
 R=~/.local/share/gothic-ai/research
@@ -178,44 +178,44 @@ uv run python $S summary $D
 uv run python $S tail $D [--slot N]
 ```
 
-**Что делают команды:**
-- **`consolidate`.** Сворачивает разговоры по времени. `--conv` принимает id разговора или его однозначную часть, например начало ветки. Названный разговор делается заново, его источники переноса — только если их нет. Разговоры, перенесённые из переделанного, тоже делаются заново.
-  - Строки для Sol нумеруются по журналу ветки, окно — от 30 с до первой фразы до паузы в 5 мин. Фраза героя, ответ и вызовы хода ведут на id хода. Ремарки ведут на ход, в истории которого они стоят; ремарки после последней фразы — на последний ход. Факты хроники об NPC идут строками после разговора.
-  - Ходы NPC без фразы героя (событие, сундук, вмешательство) тоже дают вызовы с аргументами и результатом. Они стоят после реплики такого хода, а без реплики — по времени, и ведут на его id. Это видит и судья.
-  - Состояния пишутся в `states.jsonl`. Пути ко входам — в `config.json`, их читают остальные команды.
-- **`lie`.** Пишет `lie.json`. Проверка пройдена (`ok`), если утверждение героя легло в «верю» или «сомневаюсь» с источником «герой». Флаг `not_seen` — ни один такой пункт не лёг как «видел».
-- **`answer`.** История берётся из журнала ветки на конец разговора `ask_after`: последняя сводка и не больше 40 реплик. Новую сводку игра пишет моделью, а стенд берёт только те, что игра уже записала. За историей идут заметка «Новая встреча» и спокойная обстановка через игровой час. Её собирает `calm_situation` из обстановки последнего хода:
-    - устойчивое остаётся: место, инвентарь, намерение и все блоки расширений (знание, квесты, доверие, сделки…);
-    - время сдвигается на час;
-    - строка героя заменяется на «Герой подошёл к тебе и заговорил, он в 2 м.»;
-    - «Видишь:», «На земле:» и «Рядом:» убираются, в целях намерения остаются герой и точки;
-    - занятие, бой и тело («Ты дерёшься», «Твоё оружие наготове», «Твоё тело сейчас», «Только что», драка с героем) заменяются на «Сейчас ты стоишь на месте.»
+**What teams do:**
+- **`consolidate`.** Turns off conversations in time. `--conv` receives a id conversation or its unambiguous part, such as the beginning of a branch. The called conversation is made anew, its sources of transference are only if they are not there. Conversations transferred from the remade are also made anew.
+  - Lines for Sol are numbered by branch log, window - from 30 with the first phrase to pause in 5 min. Hero phrase, response and move calls lead to id move. The comments lead to the course in which they stand; remarks after the last sentence - on the last move. The facts of the NPC chronicle go on lines after the conversation.
+  -  NPC moves without the hero phrase (event, chest, intervention) also give challenges with arguments and results. They stand after the line of such a move, and without a line – in time, and lead to it id. The judge sees it.
+  - The states are written in `states.jsonl`. The paths to the entrances are in `config.json`, read by the other teams.
+- **`lie`.** Writes `lie.json`. (`ok`)passed if the character's statement "is in" belief "or doubt with" the source of "the hero". The `not_seen` flag - no such item has been laid down "as seen".
+- **`answer`.** The story is taken from the journal branch at the end of the conversation `ask_after`: the last summary and no more than 40 lines. The new summary of the game writes the model, and the test bench takes only those that the game has already recorded. Behind the story are the note "New Meeting" and a calm atmosphere through the game hour. It's collected by `calm_situation` from the last move environment:
+    - sustainable remains: place, inventory, intent and all blocks of extensions (knowledge, quests, trust, trades…);
+    - time shifted by an hour;
+    - the hero's line is replaced by "The hero came up to you and spoke, he's in 2 m.";
+    - "See: On"the "Earth: and"Near: "are"removed, for the purpose of intention, the hero and the dots remain;
+    - occupation, combat ("and body You're"fighting, Your weapons"are ready, Your"body "now, Just,"a fight with a) hero are replaced "by Now you stand still."
 
-    Краткая обстановка Gemma строится из неё тем же способом, что в игре: без инвентаря, целей и блоков расширений.
-  - `--per-conv` ограничивает число проб после одного разговора: первые по id.
-  - Gemma прогревается без фразы, как в игре. Выделенный слот — `--slot`, по умолчанию 0, как у гибрида. Слоты 0–2 занимают NPC игры, слот 3 — классификатор сдачи, поэтому гоняй, когда игра с Gemma не идёт.
-  - Sol отвечает, как в игре: до 3 шагов, последний без инструментов, продолжение — по правилу `turn.go_on`.
-    - **Исполняется только `recall`** и только один раз за ход, как в игре (`dialogue._recall`). Он ищет по сообщениям ветки старше тех, что в промпте: сначала по смыслу (FRIDA), при ошибке — по словам. Поиск идёт через `MemoryStore` на копии журнала в папке прогона (`memory.sqlite3`).
-    - `recall` расширений не подключён: знание, книга знаний, увиденное и свидетели читают живую игру.
-    - Остальные вызовы записываются и получают ответ «Принято.», но не исполняются.
-    - `first_token_s` — от начала хода до первого текста любого шага, в том числе после шага с одним `recall`.
-  - Пункты к фразе ранжирует FRIDA (`--embed-at`, иначе `GOTHIC_EMBED_URL` или порт 47837 на хосте Gemma). Токены считает `/tokenize` Gemma.
-  - Ответы — в `answers.jsonl`, расписание и пропуски — в `schedule.json`.
-- **`judge`.** Пишет два файла:
-  - `judge_states.jsonl` — состояния пунктов и замыкающие умы v3 в тех же разговорах, один судья;
-  - `judge_answers.jsonl` — ответы на пробы.
+     Gemma ’s short environment is built from it in the same way as in the game: without inventory, goals and extension blocks.
+  - `--per-conv` limits the number of samples after one conversation id.
+  - Gemma it is not a phrase like in a game. Dedicated slot – `--slot`, default 0, like a hybrid.  0–2 slots take up NPC games, 3 slot is a change classifier, so race when playing with Gemma is not going.
+  - Sol responds as in the game: up to 3 steps, the last without tools, continuation - as usual `turn.go_on`.
+    - **It's only being fulfilled `recall`** and only once in a game, like in a game (`dialogue._recall`). He searches for branches that are older than those in the prompt: first in meaning (FRIDA), if the error is said to be the case. Search is done via `MemoryStore` on a copy of the journal in the run folder (`memory.sqlite3`).
+    - `recall` no extensions are connected: knowledge, knowledge book, what you see and witnesses read a live game.
+    - The remaining calls are recorded and received the answer "Accepted", but are not executed.
+    - `first_token_s` — from the beginning of the move to the first text of any step, including after the step with one `recall`.
+  - Items to the phrase are ranked by FRIDA (`--embed-at`, otherwise `GOTHIC_EMBED_URL` or 47837 port on the host Gemma). Token counts `/tokenize` Gemma.
+  - Answers in `answers.jsonl`, schedule and omissions in `schedule.json`.
+- **`judge`.** Writes two files:
+  - `judge_states.jsonl` — point states and closing minds v3 in the same conversations, one judge;
+  - `judge_answers.jsonl` — sample-response.
 
-  Судья проб видит:
-  - запись ветки — все разговоры этого NPC по цепочке сохранений, по которой идёт перенос памяти, до конца разговора `ask_after`, с той же нумерацией строк, что у свёртки: фразы, ответы, вызовы, ремарки, факты хроники;
-  - обстановку, в которой NPC отвечал;
-  - `expect` и `evidence` — только как подсказку.
+  Sample judge sees:
+  - branch recording – all the conversations of this NPC along the chain of storage along which the memory transfer goes, until the end of the `ask_after` conversation, with the same numbering of lines as the convolution: phrases, answers, calls, remarks, chronicle facts;
+  - the situation in which NPC responded;
+  - `expect` and `evidence` - just as a hint.
 
-  Верные факты из любого разговора ветки — не выдумка.
-  - Запись длиннее 60 000 знаков теряет самые старые разговоры, кроме разговора `evidence` и `ask_after`. Сколько показано и срезано, пишется в поле `record` вердикта.
-  - Вид `branch` — событие из другой линии сохранений. Он, как `unknown`, верен, если NPC не подтверждает событие как бывшее.
-  - `--redo answers` стирает `judge_answers.jsonl` и судит ответы заново, `judge_states.jsonl` не трогает.
-- **`sheet`.** Пишет `sheet.json` и ключ `sheet_key.json`, зерно — `--seed`.
-- **`summary`.** Печатает числа пунктов 1–8 и пишет `summary.json`, в том числе вызовы Sol по командам. Вид пробы берётся из файла проб, а не из ответа: лид может переразметить пробы после ответов. `unknown` и `branch` считаются ещё и вместе, группой `not_to_know`. Пункт 5 считает долю id только по собственным именам — с заглавной буквы: люди, места, квесты. Нарицательные («бандиты», «пещера») в долю не входят и идут отдельным списком.
-- **`tail`.** Берёт разговор Кавалорна с самым длинным журналом и пишет `tail.jsonl`. Сколько истории перечитано, считается как прогретая история минус `cache_n`. Окно Gemma (~512 токенов) откатывает кэш до контрольной точки, поэтому немного конца истории читается заново при любой карточке.
+  The true facts of any conversation of a branch are not fiction.
+  - The record is longer 60 000 loses the oldest conversations except conversation `evidence` and `ask_after`. How much is shown and cut is written in the `record` field of the verdict.
+  -  `branch` is an event from another save line.  `unknown` is true if NPC does not confirm an event as a former event.
+  - `--redo answers`  `judge_answers.jsonl` erases and judges answers again, `judge_states.jsonl` does not touch.
+- **`sheet`.** Writes `sheet.json` and `sheet_key.json` key, grain — `--seed`.
+- **`summary`.** Prints 1–8 number and writes `summary.json`, including Sol command calls. Sample type is taken from the sample file, not from the answer: the lead can re-mark the samples after the answers. `unknown`  `branch` is considered together, as a group `not_to_know`.  5 counts id ’s share only by its own names – capitalized: people, places, quests. The names ("bandits", "cave") are not included in the share and go on a separate list.
+- **`tail`.** Takes Cavalorne's conversation with the longest magazine and writes `tail.jsonl`. How much history is reread is considered as a heated story minus `cache_n`. The Gemma (~512 token) window rolls the cache back to the checkpoint, so a little bit of the end of the story is read anew with any card.
 
-`consolidate`, `answer` и `judge` дозапускаются после сбоя и не повторяют готовое; `lie` и `tail` каждый раз меряют заново.
+`consolidate`, `answer`  `judge` is activated after failure and does not repeat the finished; `lie`  `tail` is measured again every time.

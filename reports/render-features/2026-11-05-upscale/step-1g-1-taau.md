@@ -1,354 +1,354 @@
-# 1г, шаг 2: свой TAAU (14–15.11.2026)
+# 1d. step 2: his TAAU (14–15.11.2026)
 
-Продолжает [исследование 1г](README.md) и [замер MetalFX Temporal](step-1g-0.md). Решение пользователя 2026-11-14: «давай свой TAAU сделаем». Поводом стал разбор открытых апскейлеров: Apex Neural Rendering пока без апскейла, исходников и лицензии, FSR 4 работает только на Windows с Radeon.
+Continues [ 1 study](README.md) and [measurement MetalFX Temporal](step-1g-0.md).  2026-11-14 user "solution: Let's do your TAAU ". The reason was the analysis of open upscalers: Apex Neural Rendering is still without apscale source and license, FSR 4 only works on Windows  Radeon.
 
-Свой временной апскейл встроен на любом бэкенде. С 2026-11-15 он работает по умолчанию на Metal, где игра по умолчанию рисует в уменьшенном разрешении (раздел «Включение по умолчанию»); на остальных бэкендах включается ключом `[INTERNAL] temporalUpscale=1` или `OPENGOTHIC_UPSCALE=taau`. Сделано четыре круга: первый дал картинку, второй — цену и огонь, третий — резкость в движении, четвёртый закрыл остатки третьего: след у идущих фигур, пересвет при 67 %, возврат резкости после остановки и запуск на Vulkan.
+Your temporary upscale is built into any backend. With 2026-11-15, it runs by default on Metal, where the game draws in reduced resolution by default (Section "Inclusion by default"); on the other backends is included with the `[INTERNAL] temporalUpscale=1` key or `OPENGOTHIC_UPSCALE=taau`. Four circles were made: the first gave a picture, the second gave a price and fire, the third - sharpness in movement, the fourth closed the remains of the third: the trail of walking figures, relight at 67 %, the return of field after stopping and launching on the ground Vulkan.
 
-## Итог
+## Outcome
 
-- **Неподвижный кадр при 50 % ближе к полному разрешению, чем нынешние 75 %.** Средняя разница с 100 % на рынке — 1,71 против 3,93 у «сейчас» (75 %, TAA + MetalFX Spatial).
-- **Чёткость при 50 %** — 0,88 от 100 % на рынке и 0,94 в интерьере при ограждении 0,9; у MetalFX Temporal было 0,65 и 0,88. **При 67 %** — 0,98 в обоих местах.
-- **После смены кадра резкость возвращается за полсекунды.**
-- **Кадр при 50 % дешевле нынешнего на 3,4–4,5 мс** (M1 Pro, интерьер, рынок, лес; шум ±1,5 мс). Резолв стоит 1,2–1,5 мс; в первом круге он стоил 3,1–3,5 мс, и кадр выходил не дешевле нынешнего.
-- **Огонь под маской реактивности резкий:** у пламени видны языки и искры. В первом круге оно было пятном.
-- **Брусчатка на ходу после третьего круга ближе к полному разрешению, чем у «сейчас».** Чёткость при 50 % — 0,95 от 100 %, ошибка к 100 % — 3,9 против 5,5 у «сейчас». Во втором круге было 0,64 и 8,9: пользователь назвал это мылом. Правка в движении ничего не стоит.
-- **При 67 % на ходу чёткость 0,98–1,01 от 100 %, ошибка 2,5–3,0.** В третьем круге было 1,09–1,13 и 3,7: резкая кубика истории там пересвечивала.
-- **Следа у идущей фигуры после четвёртого круга нет.** В третьем круге вдоль ноги шёл пунктирный контур; в 1080p на RTX 3080 это были заметные штрихи.
-- **После остановки чёткость не опускается ниже 0,92** и ошибка возвращается к обычной за 2 с. В третьем круге чёткость проседала до 0,87.
-- **На Vulkan режим работает** (RTX 3080, 1080p): картинка та же, сдвига против 100 % нет.
-- **Вид в движении принят пользователем 2026-11-15** по клипам четвёртого круга «сейчас | TAAU» («Ну да, принимаю»).
-- **На Metal режим включён по умолчанию при 2/3 кадра** (решение пользователя 2026-11-15: «Да, включить»). По проходам GPU это стоит столько же, сколько прежние 75 % с MetalFX Spatial, а картинка по чёткости равна полному разрешению. 50 % дешевле на 3–5 мс на улице и мягче.
+- **A still frame at 50 % is closer to full resolution than the current one 75 %.** The average difference from 100 % in the market is 1,71 vs 3,93 at "the moment" (75 %, TAA + MetalFX Spatial).
+- **Clearness with 50 %** — 0,88  100 % in the market and 0,94 in the interior 0,9;  MetalFX Temporal had 0,65 and 0,88. **Primary 67 %** — 0,98 both.
+- **After the change of frame, the sharpness returns in half a second.**
+- **Frame at 50 % cheaper than the current 3,4–4,5 ms** (M1 Pro, interior, market, forest; noise ±1,5 ms). Resolution costs 1,2–1,5 ms; in the first round it cost 3,1–3,5 ms, and the frame came out no cheaper than the current.
+- **Fire under the mask of reactivity sharp:** the flames show tongues and sparks. In the first round, it was a stain.
+- **The paving stones on the move after the third lap are closer to full resolution than the "current one".** Clarity at 50 % — 0,95 from 100 %,  100 % — 3,9 vs 5,5 ". The second round had 0,64 and 8,9, which the user called soap. Editing in motion costs nothing.
+- ** 67 % on the go, 0,98–1,01 clarity from 100 %, error 2,5–3,0.** In the third round was 1,09–1,13 and 3,7: a sharp cube of history there overshadowed.
+- **There is no trace of the walking figure after the fourth round.** In the third round, a dotted outline went along the leg; in 1080p on RTX 3080 it was a very noticeable touch.
+- **After stopping, the clarity does not fall below 0,92** the error returns to normal 2 s In the third round, the clarity sank to 0,87.
+- ** Vulkan mode works** (RTX 3080, 1080p): the picture is the same, there is no shift against 100 %.
+- **View in motion accepted by the user 2026-11-15** the fourth round of the video "is now | TAAU"(").
+- **On Metal, mode is enabled by default with 2/3 frame** (2026-11-15 user "solution: Yes, enable"). On GPU passes, it costs the same as the previous 75 % with MetalFX Spatial, and the picture in clarity is equal to the full resolution. 50 % cheaper on 3–5 ms on the street and softer.
 
-## Цель
+## Goal
 
-Mac рисует сцену в 50–67 % разрешения, полный кадр собирает наш шейдер. Кадр стоит не дороже нынешнего и выглядит не хуже — по глазу пользователя. Тот же код работает на Vulkan: там он даёт пресет для слабых карт и запас под дорогие эффекты.
+Mac draws a scene in 50–67 % resolution, the full frame collects our shader. The frame is not more expensive than the current one and looks no worse - in the eye of the user. The same code works on Vulkan: there it gives a preset for weak cards and a margin for expensive effects.
 
-## Как это делают другие
+## How other projects do it
 
-- **TAAU в Unreal Engine 4** (Karis, «High Quality Temporal Supersampling», SIGGRAPH 2014; описано по памяти, без сверки с исходниками): история в выходном разрешении, вклад нового кадра взвешен по расстоянию от пикселя до выборки, история обрезается по цветам соседей.
-- **FSR 2** ([руководство AMD](https://github.com/GPUOpen-Effects/FidelityFX-FSR2)): у каждого пикселя истории есть накопленный вес, новая выборка берётся в доле своего веса к накопленному. Расширение глубины и векторов по ближайшей точке 3×3. Отдельные «замки» держат детали тоньше входного пикселя. Резкость (RCAS) накладывается на копию, история остаётся нерезкой.
-- **Общие ловушки:** цвета девяти входных выборок не покрывают того, что история собрала между ними, поэтому обрезка съедает мелкую деталь. Всё, что меняется без вектора движения (тени, свет, частицы), оставляет шлейф, если обрезку ослабить.
+- **TAAU in Unreal Engine 4** (Karis, "High Quality Temporal Supersampling", SIGGRAPH 2014; described from memory, without reference to the source:)the story in output resolution, the contribution of the new frame is weighted by the distance from the pixel to the sample, the story is cut by the colors of the neighbors.
+- **FSR 2** ([leadership AMD](https://github.com/GPUOpen-Effects/FidelityFX-FSR2)): each pixel of the story has accumulated weight, a new sample is taken in a proportion of its weight to the accumulated weight. Expanding depth and vectors at the nearest point 3×3. Individual "locks" keep details thinner than the input pixel. Sharpness (RCAS) is superimposed on the copy, the story remains slurred.
+- **Common traps:** the colors of the nine input samples don't cover what the story has gathered between them, so pruning eats up the fine detail. Anything that changes without a vector of motion (shadow, light, particles) leaves a plume if the pruning is weakened.
 
-## Что сделано
+## Work completed
 
-- **Проход `shader/upscale/taau_prepare.frag`** во входном разрешении. Он считает то, что одинаково для всех выходных пикселей одного входного: вектор движения ближайшей точки 3×3 и рамку цветов соседей 3×3 (дисперсия внутри мин-макс). Два вложения RGBA16F: середина и полуразмер рамки, вектор — в их альфах. Третье вложение RGBA16F (их два, по очереди) хранит для проверки в следующем кадре ближайшую глубину 3×3, глубину самого текселя и вектор. Четвёртое, RG8, — итог этой проверки: была ли точка закрыта кадр назад и стоит ли она у края чужой поверхности. Подробно — в разделе «Четвёртый круг».
-- **Резолв `shader/upscale/taau_resolve.frag`** в выходном разрешении, на месте резолва TAA.
-  - Выходной пиксель берёт ближайшую входную выборку с весом `exp(−6·d²)`, где `d` — расстояние до неё в выходных пикселях.
-  - Альфа истории хранит накопленный вес, не больше `wMax = 4`. Доля нового кадра — `вес / (вес + накопленный)`. Пиксель со свежей историей берёт первую близкую выборку почти целиком, с полной историей — пятую часть.
-  - История, которую обрезка сдвинула, теряет вес.
-  - Где история накопила вес одной выборки, рамка шире: втрое в покое, обычная от 20 выходных пикселей за кадр (у FSR 2 порог тот же). История без веса (после смены кадра, после ушедшего пламени) обрезается по обычной рамке.
-  - В движении, от 1 выходного пикселя за кадр, новый кадр — увеличение входного кадра по Catmull-Rom с одним весом для всех пикселей: против полной истории его доля 1/5. Историю при этом читает кубика с лепестками глубже, чем у Catmull-Rom: параметр Кейса 0,75 вместо 0,5 при увеличении от 2 раз, 0,5 до 1,5 раза (67 %), между ними линейно. Зачем — в разделе «Третий круг».
-  - История в движении хранит вес не больше 1: после остановки точные выборки заменяют её быстрее. Доля нового кадра в движении от этого не меняется.
-  - Точка, которую кадр назад закрывала другая поверхность, берёт увеличенный кадр, а её история теряет вес. У таких точек, у их соседей и у текселей с чужим вектором движения рамка обычная, не тройная.
-  - Под маской реактивности (1в) кадр — увеличение входного кадра по Catmull-Rom, а доля нового кадра одна для всех пикселей: 1/5, с маской растёт до целого. Так резолв ведёт себя от маски 1/8. Накопленный вес обнуляется.
-  - Без истории (смена кадра, край экрана) кадр — то же увеличение по Catmull-Rom.
-- **Кадр дальше** идёт как у TAA: блум и тонмаппинг в разрешении экрана, RCAS в тонмаппинге, история остаётся нерезкой.
-- **Смещения** — Халтон на ⌈8·(выход/вход)²⌉ фаз, как у MetalFX. Смещение мипов — `log2(вход/выход) − 0,5`: −1,5 при 50 %.
-- **Знак смещения подтверждён:** неподвижная сцена не сдвигается против 100 % (сдвиг до 0,04 px).
-- **Ручки для стенда:** `OPENGOTHIC_TAAU_ALPHA`, `_KERNEL`, `_CLIP_TRUST`, `_GAMMA`, `_BOX_STATIC`, `_BOX_MOTION`, `_MOVE_SHARE` (0 выключает ветку движения), `_MOVE_SPEED`, `_MOVE_WEIGHT`, `_HIST_SHARP`, `_DEPTH_TOL` (0 выключает проверку по глубине), `_DEPTH_CLIP`, `_EDGE_BOX`.
-- **Тест** `gothic-taa-test`: выбор входной выборки, знак смещения, покрытие выходных пикселей за цикл фаз, формула накопления, одинаковая доля под маской и в движении, вес истории в движении, кубика по масштабу, глубина из буфера и порог проверки.
+- **Passage `shader/upscale/taau_prepare.frag`** permit. He considers that the same for all output pixels of one input: the vector of motion of the nearest point 3×3 and the frame of colors of neighbors 3×3 (dispersion inside the min-max). Two RGBA16F attachments: mid- and half-size frame, vector in their alphas. The third attachment RGBA16F (there are two in turn) stores for check in the next frame the nearest depth of 3×3, the depth of the Texel itself and the vector. The fourth, RG8, is the result of this test: was the dot closed back and is it standing at the edge of the alien surface. In detail - in the "section Fourth round".
+- **Resolution `shader/upscale/taau_resolve.frag`** in exit resolution, on the spot of the resolution TAA.
+  - The output pixel takes the nearest input sample with a weight of `exp(−6·d²)`, where `d` is the distance to it in the output pixels.
+  - Alpha history stores accumulated weight, no more `wMax = 4`. Share of new frame — `вес / (вес + накопленный)`. A pixel with a fresh history takes the first close sample almost entirely, with a full history - a fifth.
+  - The story that the pruning has moved loses weight.
+  - Where the story has accumulated the weight of one sample, the frame is wider: three times at rest, common from 20 output pixels per frame (FSR 2 has the same threshold). The story without weight (after a change of frame, after a gone flame) is cut in the usual frame.
+  - In motion, from 1 output pixel per frame, the new frame is an increase in input frame over Catmull-Rom with one weight for all pixels: vs. the full history its share 1/5. The story is read by a petal cube deeper than Catmull-Rom:  0,75 instead of 0,5 when magnified from 2 times 0,5 to 1,5 times (67 %), linearly between them. Why - in the section "Third circle".
+  - History in motion stores weight no more than 1: after stopping, accurate samples replace it faster. The proportion of the new frame in the movement does not change from this.
+  - The point that the frame previously covered another surface takes the enlarged frame, and its story loses weight. At such points, their neighbors and at teksels with foreign vector of motion the frame is ordinary, not triple.
+  - Under the mask of reactivity (1) c frame - increase in input frame by Catmull-RomThe new frame is one for all pixels 1/5It grows to the whole with the mask. That's how the resolute acts from the mask 1/8. Accumulated weight is zeroed.
+  - Without a story (change of frame, edge of the screen) the frame is the same increase in the Catmull-Rom.
+- **Footage on** it goes like TAA: Bloom and tonmapping in screen resolution, RCAS in tonmapping, the story remains slurred.
+- **Displacement** — Halton on8·(output/input)²⌉ phase like MetalFX. Mips shifting - `log2(вход/выход) − 0,5`: −1,5 with 50 %.
+- **Displacement sign confirmed:** the still scene does not shift against 100 % (shift to 0,04 px).
+- **Handle for the test bench:** `OPENGOTHIC_TAAU_ALPHA`, `_KERNEL`, `_CLIP_TRUST`, `_GAMMA`, `_BOX_STATIC`, `_BOX_MOTION`, `_MOVE_SHARE` (0 switches off the motion branch), `_MOVE_SPEED`, `_MOVE_WEIGHT`, `_HIST_SHARP`, `_DEPTH_TOL` (0 turns off the depth check), `_DEPTH_CLIP`, `_EDGE_BOX`.
+- **Test** `gothic-taa-test`: selection of input sample, displacement sign, coverage of output pixels per phase cycle, accumulation formula, same share under mask and in motion, weight of history in motion, cube in scale, depth from buffer and threshold of verification.
 
-## Как подбирались числа
+## How numbers were selected
 
-Рынок, 50 %, кадр через 10 с неподвижной камеры; чёткость против 100 %.
+Market, 50 %, frame via 10 from a still camera; clear-cut 100 %.
 
-| Вариант | Чёткость | Разница с 100 % |
+| Variant | Clarity | Difference with 100 % |
 |---|---:|---:|
-| первая версия: ядро 2,29, рамка в 1 сигму | 0,66 | 2,77 |
-| ядро 6 | 0,67 | 2,91 |
-| рамка мин-макс вместо 1 сигмы | 0,73 | 2,25 |
-| ядро 6, рамка мин-макс | 0,76 | 2,34 |
-| ядро 6, без обрезки | 0,86 | 1,90 |
-| ядро 12, без обрезки | 0,86 | 2,16 |
-| ядро 6, рамка неподвижной точки ×3, накопление по весу | 0,88 | 1,71 |
-| то же, ядро 2,29 | 0,80 | 1,94 |
-| то же, рамка ×1 | 0,74 | 2,49 |
+| first version: 2,29 core, frame in 1 sigma | 0,66 | 2,77 |
+| nucleus 6 | 0,67 | 2,91 |
+| min-max frame instead of 1 sigma | 0,73 | 2,25 |
+|  6 core, min-max frame | 0,76 | 2,34 |
+|  6 core, without pruning | 0,86 | 1,90 |
+|  12 core, without pruning | 0,86 | 2,16 |
+|  6 core, fixed point frame ×3, weight accumulation | 0,88 | 1,71 |
+| same, nucleus 2,29 | 0,80 | 1,94 |
+| same, frame ×1 | 0,74 | 2,49 |
 
-- **Главная потеря — обрезка истории.** Рамка в 1 сигму стирала швы между камнями: она уже входного пикселя.
-- **Рамка ×3 на неподвижной точке даёт то же, что отсутствие обрезки.**
-- **Накопление по весу** убрало долгую сходимость: чёткость через 0 / 0,1 / 0,5 с после смены кадра — 0,88 / 1,01 / 0,88 против 0,56 / 0,57 / 0,61 у первой версии. Значение 1,01 через 0,1 с — зерно ближайших выборок, оно уходит к 0,5 с.
+- **The main loss is the cropping of history.** The frame in 1 sigma erased the seams between the stones: it is already the input pixel.
+- **The frame ×3 at a fixed point gives the same thing as the absence of pruning.**
+- **Accumulation by weight** removed long convergence: clarity through 0 / 0,1 / 0,5 s after change of frame – 0,88 / 1,01 / 0,88 vs 0,56 / 0,57 / 0,61 in the first version. The value of 1,01 through 0,1 c is the grain of the nearest samples, it goes to 0,5 s.
 
-## Неподвижные кадры
+## Immovable footage
 
-Mac M1 Pro, кадр 3456×1918, `upscale-stills.bench`, `stills.py metrics`.
+Mac M1 Pro, frame 3456×1918, `upscale-stills.bench`, `stills.py metrics`.
 
-| Вариант | Рынок | Интерьер |
+| Variant | Market | Interior |
 |---|---|---|
-| «сейчас» 75 %, TAA + Spatial | 1,34, разница 3,93 | 1,62, разница 1,34 |
-| 50 %, TAA + Spatial | 0,97, разница 4,45 | 1,10, разница 1,23 |
-| MetalFX Temporal 50 % (5.11) | 0,65, разница 2,58 | 0,88, разница 0,41 |
-| TAAU 50 % | 0,88, разница 1,71 | 0,94, разница 0,23 |
-| TAAU 67 % | 0,98, разница 1,17 | 0,98, разница 0,17 |
+| "Current" 75 %, TAA + Spatial | 1,34, difference 3,93 | 1,62, difference 1,34 |
+| 50 %, TAA + Spatial | 0,97, difference 4,45 | 1,10, difference 1,23 |
+| MetalFX Temporal 50 % (5.11) | 0,65, difference 2,58 | 0,88, difference 0,41 |
+| TAAU 50 % | 0,88, difference 1,71 | 0,94, difference 0,23 |
+| TAAU 67 % | 0,98, difference 1,17 | 0,98, difference 0,17 |
 
-Чёткость выше 1 у «сейчас» — пересвет резкостью RCAS и Spatial, а не детали: разница с 100 % у него вдвое больше, чем у TAAU.
+Clearness higher 1 "now, the" lights are redundant RCAS and SpatialNot the details: the difference with 100 He has twice as much percent as he has TAAU.
 
-## Второй круг: что изменилось
+## Second round: what has changed
 
-- **Рамка и вектор — один раз на входной пиксель.** В первом круге резолв на каждый выходной пиксель читал 9 выборок цвета, считал по две экспоненты на выборку и моменты рамки. Теперь он читает ближайшую выборку, два текселя прохода подготовки, маску и историю. Картинка неподвижных кадров совпала с первым кругом до сотых: 0,88 / 1,71 и 0,94 / 0,23.
-- **Огонь.** Под маской кадр брался по широкой гауссиане входных пикселей и терял языки пламени. Теперь это увеличение по Catmull-Rom.
-- **Сетка в дыму.** Увеличенные кадры первого круга показали в дыму точки с шагом 2 пикселя. Причина: доля нового кадра зависит от расстояния до выборки и разная у выходных пикселей одного входного, а дым меняется каждый кадр. Соседние пиксели показывали то новый кадр, то старый. Под маской от 1/8 доля теперь одна для всех.
-- **Точки по краю дыма.** Там, откуда дым ушёл, история держала его цвет внутри тройной рамки. История без накопленного веса теперь обрезается по обычной рамке. Редкие точки на самой кромке (маска меньше 1/8) остались; видны при увеличении 4×.
+- **Frame and vector – once per input pixel.** In the first round, the resolution for each output pixel reads 9 color samples, counts two exponents per sample and frame moments. Now he reads the nearest sample, two texels of the preparation aisle, a mask and a history. The picture of the still frames coincided with the first circle to the hundredths: 0,88 / 1,71 and 0,94 / 0,23.
+- **Fire.** Under the mask, the frame was taken over a wide Gaussian input pixels and lost flames. Now, this is an increase in the Catmull-Rom.
+- **Grid in smoke.** Enlarged frames of the first circle showed in the smoke dots with a step 2 pixel. Reason: the proportion of a new frame depends on the distance to the sample and different at the output pixels of one input, and the smoke changes each frame. The next pixels showed the new frame, the old one. Under the mask of 1/8, the share is now one for all.
+- **Points on the edge of smoke.** Where the smoke left, history kept its color within a triple frame. A story without accumulated weight is now cut off in a conventional frame. Rare dots on the edge (mask less than 1/8) remain; visible when increased 4×.
 
-Кадры: `.bench/taau2/r2-fire-a.png` (сейчас, первый круг, второй круг), `r2-fire-a-zoom.png`, `r2-fire-b-zoom.png`.
+Footage: `.bench/taau2/r2-fire-a.png` (now, first round, second round), `r2-fire-a-zoom.png`, `r2-fire-b-zoom.png`.
 
-## Третий круг: мыло в движении
+## Third Circle: Soap in motion
 
-Пользователь о клипах второго круга: «брусчатка стала какой-то мыльной». Перед правкой причина разобрана замером.
+User about clips of the second round: "the paving stones became some soapy". Before editing, the reason is disassembled by measurement.
 
-**Способ замера.** `scripts/bench/upscale-walk.bench`: рынок, герой идёт, камера следует; кадры стоя, в начале шага и на полном ходу. Стенд идёт по шагам, поэтому кадр двух прогонов — один и тот же момент, и прогон в 100 % служит истиной (сдвиг 0 px). `stills.py walk` считает на брусчатке слева от героя чёткость против 100 % и среднеквадратичную ошибку к 100 %. Ошибка нужна потому, что чёткость умеет врать: её поднимают и ступеньки, и звон резкой выборки.
+**Measurement method.** `scripts/bench/upscale-walk.bench`: market, hero comes, camera follows; standing, at the beginning of the step and at full speed. The test bench is walking in steps, so the frame of two runs is the same moment, and the run in 100 % serves as the truth (shift 0 px). `stills.py walk` on the paving stone to the left of the hero, the clarity against 100 % and the average square error to 100 %. The mistake is necessary because clarity can lie: it is raised by the stairs and the ringing of a sharp sample.
 
-**Что показал перебор ручек** (50 %, кадр на полном ходу):
+**What the brute-forces showed** (50 %, full-shot):
 
-| Вариант | Чёткость | Ошибка к 100 % |
+| Variant | Clarity | Mistake to 100 % |
 |---|---:|---:|
-| второй круг | 0,64 | 8,89 |
-| рамка ×3 и в движении | 0,67 | 9,80 |
-| без обрезки истории | 0,67 | 9,92 |
-| обрезанная история не теряет вес | 0,63 | 9,16 |
-| смещение мипов 0 или −2,5 | 0,64 | 8,9 |
-| RCAS на полную силу | 0,80 | 8,05 |
-| истории больше (`wMax` 9) | 0,61 | 9,64 |
-| истории меньше (`wMax` 1) | 0,86 | 4,79 |
-| ядро выборки шире (1,5) | 0,79 | 4,94 |
-| только резкая кубика истории (1,0) | 0,97 | 7,22 |
-| увеличенный кадр с долей 1/5 | 0,82 | 4,46 |
-| то же и кубика 0,75 | 0,86 | 4,42 |
-| то же и рамка ×3 до 20 px за кадр | 0,95 | 3,91 |
+| second-round | 0,64 | 8,89 |
+| frame ×3 and in motion | 0,67 | 9,80 |
+| historyless | 0,67 | 9,92 |
+| clipped history doesn't lose weight | 0,63 | 9,16 |
+| shifting of the 0 mips or −2,5 | 0,64 | 8,9 |
+| RCAS full-strength | 0,80 | 8,05 |
+| story (`wMax` 9) | 0,61 | 9,64 |
+| less (`wMax` 1) | 0,86 | 4,79 |
+| sample-core (1,5) | 0,79 | 4,94 |
+| only a sharp cube of history (1,0) | 0,97 | 7,22 |
+| magnified 1/5 | 0,82 | 4,46 |
+| same-cube 0,75 | 0,86 | 4,42 |
+| the same frame ×3 to 20 px per frame | 0,95 | 3,91 |
 
-- **Причина — не рамка, а перечитывание истории.** В движении история каждый кадр читается между своими пикселями, и каждое чтение её смягчает. Свежую выборку рядом с центром получает один выходной пиксель из четырёх; остальные брали из нового кадра сотые доли и держали размытую историю десятки кадров. В покое сдвига нет, и чтение точное: поэтому неподвижные кадры были резкими.
-- **Моё объяснение из второго круга («рамка обрезки обычная») было неверным:** рамка шире и отсутствие обрезки на полном ходу ничего не дают.
-- **Числовая модель резолва** (картинка едет с постоянной скоростью, вход — её точечные выборки в 50 %) дала на ходу те же 0,64, а без обрезки — 0,68 (`taau_motion_model.py base noclip`).
-- **Резкая кубика без свежего кадра — ложная резкость:** чёткость 0,97, а ошибка почти как у мыла.
-- **Широкая рамка помогает, когда есть свежий кадр:** она перестаёт обрезать то, что история накопила, а доля нового кадра не даёт ей размыться.
-- **FSR 2** (`ffx_fsr2_accumulate.h`, `ffx_fsr2_upsample.h`) делает то же: новый кадр каждому пикселю собирается из девяти выборок по Ланцошу, накопленный вес в движении падает, рамка узкая только от 20 px за кадр или там, где глубина показала открывшийся фон.
+- **The reason is not a frame, but a re-reading of history.** In the story movement, each frame is read between its pixels, and each reading softens it. A fresh sample near the center receives one output pixel out of four; the rest took from the new frame hundredths of a share and held a blurred history of dozens of frames. At rest there is no shift, and the reading is accurate: so the still footage was sharp.
+- **My second-round explanation ("normal trimming frame") was wrong:** the frame is wider and the lack of trimming at full speed does not give anything.
+- **Numerical model of the resol** (the picture is traveling at a constant speed, the input - its point samples in 50 %) gave the same 0,64 on the move, and without pruning — 0,68 (`taau_motion_model.py base noclip`).
+- **A sharp cube without fresh frame - false sharpness:**  0,97 clarity, and the error is almost like a soap.
+- **A wide frame helps when there is a fresh frame:** it stops cutting off what history has accumulated, and the proportion of the new frame keeps it from blurring.
+- **FSR 2** (`ffx_fsr2_accumulate.h`, `ffx_fsr2_upsample.h`) does the same thing: a new frame for each pixel is collected from nine samples according to Lanzos, the accumulated weight in motion falls, the frame is narrow only from 20 px per frame or where the depth showed the open background.
 
-**Что сделано.** Три правки из последней строки таблицы; доля в движении одна для всех выходных пикселей входного. Последнее убрало и сетку точек с шагом 2 px на ногах идущего героя: она была во втором круге, я увидел её только при увеличении 3×.
+**Work completed.** Three edits from the last row of the table; share of movement one for all output pixels of the input. The latter removed the grid of points with a step 2 px on the legs of the walking hero: it was in the second round, I saw it only when increasing 3×.
 
-**Итог замера**, чёткость / ошибка к 100 %:
+**Measurement result**, clarity/error to 100 %:
 
-| Вариант | Стоя | Начало шага | На ходу |
+| Variant | Stand | Starting a step | On the move |
 |---|---|---|---|
-| «сейчас» 75 %, TAA + Spatial | 1,35 / 8,06 | 1,22 / 5,70 | 1,21 / 5,52 |
+| "Current" 75 %, TAA + Spatial | 1,35 / 8,06 | 1,22 / 5,70 | 1,21 / 5,52 |
 | 50 %, TAA + Spatial | 1,05 / 9,52 | 0,91 / 8,02 | 0,90 / 7,79 |
-| TAAU 50 %, второй круг | 0,90 / 3,85 | 0,84 / 4,92 | 0,64 / 8,89 |
-| TAAU 50 %, третий круг | 0,90 / 3,85 | 0,91 / 4,34 | 0,95 / 3,91 |
-| TAAU 67 %, второй круг | 1,00 / 2,59 | 0,95 / 3,50 | 0,81 / 4,73 |
-| TAAU 67 %, третий круг | 1,00 / 2,59 | 1,09 / 3,70 | 1,13 / 3,74 |
+| TAAU 50 %, second-round | 0,90 / 3,85 | 0,84 / 4,92 | 0,64 / 8,89 |
+| TAAU 50 %, third-round | 0,90 / 3,85 | 0,91 / 4,34 | 0,95 / 3,91 |
+| TAAU 67 %, second-round | 1,00 / 2,59 | 0,95 / 3,50 | 0,81 / 4,73 |
+| TAAU 67 %, third-round | 1,00 / 2,59 | 1,09 / 3,70 | 1,13 / 3,74 |
 
-- **Неподвижные кадры `upscale-stills.bench` те же:** 0,88 / 1,71 и 0,94 / 0,23 при 50 %, 0,99 / 1,17 и 0,98 / 0,17 при 67 %.
-- **При 67 % на ходу чёткость выше 100 %** (1,09–1,13), а в начале шага ошибка чуть выросла (3,50 → 3,70): кубика 0,75 там слегка пересвечивает. У «сейчас» пересвет больше (1,21).
-- **Тонкий след у кромки сапога.** При увеличении 1,5× справа от ноги идущего героя видна слабая линия шириной в пиксель: широкая рамка в движении пропускает остаток старого края. У FSR 2 рамку там сужает проверка по глубине прошлого кадра; у нас прошлой глубины нет. На клипах в масштабе 100 % я её не вижу.
+- ** `upscale-stills.bench` 's still frames are the same:** 0,88 / 1,71 and 0,94 / 0,23 at 50 %, 0,99 / 1,17 and 0,98 / 0,17  67 %.
+- ** 67 % on the move is clearer 100 %** (1,09–1,13), at the beginning of the step, the error slightly increased (3,50 → 3,70): the 0,75 cube there slightly overshadows. "Now" has more relights (1,21).
+- **Thin footprint at the edge of the boot.** When 1,5× is increased to the right of the walking hero’s foot, a weak line is visible pixel wide: a wide frame in motion misses the rest of the old edge.  FSR 2 frame there narrows the test by depth of the past frame; we don't have the depth of the past. I don't see it in the 100 % clips.
 
-Кадры и вырезки: `.bench/taau2/w-*` (перебор), `w-n50`, `w-n67` (итог), модель — в данных ниже.
+Footage and clippings: `.bench/taau2/w-*` (combination), `w-n50`, `w-n67` (result), model - in the data below.
 
-## Четвёртый круг: остатки третьего
+## Fourth circle: the remains of the third
 
-Пользователь 2026-11-15 о списке «что осталось» третьего круга: «давай вот это доделаем». В списке были след у края идущего героя, пересвет при 67 %, возврат резкости после остановки, запуск на Vulkan и перенос данных.
+ 2026-11-15 user on "third round list" of 'what's left': "'Let's finish this one'". The list included a trail at the edge of the walking hero, relighting at 67 %, returning field after stopping, launching to Vulkan and transferring data.
 
-### След у фигуры
+### The trace of the figure
 
-**Способ замера.** Те же кадры `upscale-walk.bench`; `stills.py walk` считает вторую вырезку — ноги героя с землёй вокруг них.
+**Measurement method.** Same footage `upscale-walk.bench`; `stills.py walk` the second cut is the hero's legs with the ground around them.
 
-**Что это.** Не один след, а тёмные линии вдоль прежних положений кромки ноги, по одной на кадр. На Mac (3456×1918) это пунктирный контур в 5–15 px от ноги. На RTX 3080 в 1080p входной пиксель вдвое крупнее, и там это штрихи справа от голени, видные без увеличения.
+**Purpose.** Not one footprint, but dark lines along the former positions of the edge of the leg, one per frame. On Mac (3456×1918) is the dotted outline in 5–15 px from the foot. On RTX 3080 in 1080p the input pixel is twice as large, and there it is the strokes to the right of the lower leg, visible without increasing.
 
-**Откуда.** Причин две:
+**Wherefore.** There are two reasons:
 
-- **Открывшаяся земля.** Земля, которую нога только что открыла, читает историю там, где кадр назад была нога. Тройная рамка пропускает тёмный цвет сапога.
-- **Полоса у края фигуры.** Тексель земли рядом с ногой берёт вектор движения ноги (расширение по ближайшей глубине 3×3). Его история — земля из другого места, и тройная рамка её тоже не обрезает.
+- **Opening up the ground.** The Earth the foot just opened reads history where the frame back was the foot. Triple frame misses the dark color of the boot.
+- **A strip at the edge of the figure.** The earth texel next to the leg takes the vector of movement of (the leg expansion in the nearest depth 3×3). His story is a land from another place, and the triple frame doesn't cut it off either.
 
-**Перебор** (50 %, ошибка к 100 % на вырезке ног):
+**Overwhelming** (50 %, error to 100 % on leg cutting):
 
-| Вариант | Начало шага | На ходу |
+| Variant | Starting a step | On the move |
 |---|---:|---:|
-| третий круг | 6,49 | 6,34 |
-| только проверка по глубине прошлого кадра | 6,31 | 6,30 |
-| только обычная рамка у чужого вектора | 6,24 | 5,69 |
-| обе | 6,10 | 5,67 |
-| обе, проверка ещё и по соседям 3×3 (итог) | 5,95 | 5,60 |
-| «сейчас» 75 % | 5,79 | 5,31 |
+| third-round | 6,49 | 6,34 |
+| just checking the depth of the previous frame | 6,31 | 6,30 |
+| it's just a normal frame on a foreign vector | 6,24 | 5,69 |
+| both | 6,10 | 5,67 |
+| both, check the neighbors 3×3 (total) | 5,95 | 5,60 |
+| "Current" 75 % | 5,79 | 5,31 |
 
-- **Моё предположение из третьего круга подтвердилось наполовину.** Я писал, что нужна проверка по глубине, как в FSR 2. Одна она почти ничего не дала (6,34 → 6,30); главное — рамка у края фигуры.
-- **Брусчатка на ходу не изменилась:** 0,91 / 4,34 и 0,95 / 3,91.
+- **My third-round assumption was half-confirmed.** I said we need to check the depth, like in the FSR 2. She gave almost nothing (6,34 → 6,30); the main thing is the frame at the edge of the figure.
+- **The paving pads on the move haven't changed:** 0,91 / 4,34 and 0,95 / 3,91.
 
-**Что сделано.**
+**Work completed.**
 
-- **Проверка по глубине.** Проход подготовки хранит глубину и вектор кадра. В следующем кадре он сравнивает прошлую глубину в месте, откуда читается история, с глубиной, которая была у точки тогда. Сначала одним чтением берётся ближайшая глубина 3×3 вокруг этого места; четыре чтения по следу истории делаются, только если она что-то нашла. Если там было что-то ближе на 1 % глубины плюс наклон поверхности (5 % для объектов со своим движением), точка была закрыта. Резолв даёт ей обычную рамку, сбрасывает вес истории и берёт увеличенный кадр.
-- **Край чужой поверхности.** Соседи закрытой точки (3×3) и тексели с чужим вектором получают только обычную рамку. Вес истории у них остаётся: иначе сглаженная кромка фигуры собиралась бы заново каждый кадр.
-- **Условие по движению.** Проверка срабатывает, только если поверхность, что была ближе, двигалась иначе, чем точка: вектор прошлого кадра там отличается от вектора точки на полпикселя входа и больше. Без условия проверка по соседям срабатывала у неподвижных силуэтов: из-за смещения кадра их край попадает то в один тексель, то в соседний. На неподвижном рынке это меняло 0,08 % пикселей и уводило их от 100 % (ошибка в них 8,8 → 11,9). С условием меняется 0,025 % — это идущие люди.
-- **Неподвижные кадры `upscale-stills.bench` те же:** 0,88 / 1,71 и 0,94 / 0,23 при 50 %.
+- **Deep check.** The training course stores the depth and vector of the frame. In the next frame, he compares the past depth in the place where the story is read to the depth that was at the point then. First, one reading takes the closest depth of 3×3 around this place; four readings on the trail of a story are only done if she finds something. If there was something closer to 1 % depth plus the tilt of the surface (5 % for objects with their motion), the point was closed. The resolution gives her a regular frame, sheds the weight of the story and takes a larger frame.
+- **The edge of another's surface.** Closed-point neighbors (3×3) and alien vector texels receive only a regular frame. The weight of the story remains: otherwise the smoothed edge of the figure would be reassembled each frame.
+- **Traffic condition.** The check works only if the surface that was closer moved differently than the point: the vector of the past frame there differs from the vector of the point by half pixel of the input and more. Without the condition, checking by neighbors worked in fixed silhouettes: due to the displacement of the frame, their edge gets into one texel, then into the neighboring one. In a fixed market, this changed 0,08 % of pixels and took them away from 100 (% 8,8 → 11,9). With the condition changes 0,025 % - are walking people.
+- ** `upscale-stills.bench` 's still frames are the same:** 0,88 / 1,71 and 0,94 / 0,23 at 50 %.
 
-**Что осталось.**
+**Remaining work.**
 
-- **Кромка идущей фигуры при 50 % ступенчатая,** с шагом 2 px: в движении её рисует увеличенный входной кадр. Видно при увеличении 2×; у «сейчас» кромка глаже.
-- **У подошвы проверка по глубине не срабатывает:** сапог и земля под ним на одной глубине. Следа там на кадрах я не вижу.
+- **The edge of the walking figure at 50 % step,**  2 px in step: in motion it draws an enlarged input frame. You can see it when you zoom in 2×; "now" edge is smoother.
+- **The bottom of the bottom depth test does not work:** the boot and the ground beneath it at the same depth. I don't see any trace on the footage.
 
-Листы «100 % | третий круг | четвёртый круг»: `.bench/taau2/pairs4/mac-legs-walk-a.png`, `mac-legs-walk-b.png`, `rtx3080-legs-walk-a.png`, `rtx3080-legs-walk-b.png`.
+"100 % | third round | fourth round": `.bench/taau2/pairs4/mac-legs-walk-a.png`, `mac-legs-walk-b.png`, `rtx3080-legs-walk-a.png`, `rtx3080-legs-walk-b.png`.
 
 ### 67 %
 
-Кубика истории 0,75 при 67 % пересвечивала: увеличенный кадр там сам несёт больше детали. С обычной кубикой (0,5) чёткость на ходу ровно как у 100 %, а ошибка меньше на треть. При 50 % наоборот: 0,5 даёт 0,87 / 3,97 против 0,95 / 3,91. Поэтому параметр зависит от увеличения: 0,75 от 2 раз, 0,5 до 1,5 раза.
+The history cube of 0,75 at 67 % overshadowed: the enlarged frame there itself carries more detail. With a conventional cube (0,5), the clarity on the move is exactly like that of 100 %, and the error is less by a third. Primary 50 % reverse 0,5 grant 0,87 / 3,97 against 0,95 / 3,91. Therefore, the parameter depends on the increase: 0,75 from 2 times, 0,5 to 1,5 times.
 
-| TAAU 67 % | Стоя | Начало шага | На ходу |
+| TAAU 67 % | Stand | Starting a step | On the move |
 |---|---|---|---|
-| брусчатка, третий круг | 1,00 / 2,59 | 1,09 / 3,70 | 1,13 / 3,74 |
-| брусчатка, четвёртый круг | 1,00 / 2,59 | 0,98 / 2,95 | 1,01 / 2,47 |
-| ноги героя, третий круг | 1,03 / 1,88 | 1,14 / 5,45 | 1,16 / 5,29 |
-| ноги героя, четвёртый круг | 1,03 / 1,88 | 1,05 / 4,88 | 1,06 / 4,56 |
+| pavement, third circle | 1,00 / 2,59 | 1,09 / 3,70 | 1,13 / 3,74 |
+| cliff-stone, fourth round | 1,00 / 2,59 | 0,98 / 2,95 | 1,01 / 2,47 |
+| hero's legs, third circle | 1,03 / 1,88 | 1,14 / 5,45 | 1,16 / 5,29 |
+| hero's legs, fourth circle | 1,03 / 1,88 | 1,05 / 4,88 | 1,06 / 4,56 |
 
-### После остановки
+### After a stop
 
-**Способ замера.** `scripts/bench/upscale-stop.bench`: тот же рынок, герой идёт по клавише «вперёд», клавишу отпускают. Кадры — в момент отпускания и через 0,1, 0,25, 0,5, 1, 2 и 4 с; герой стоит примерно с 0,5 с. Лотар «заморожен»: иначе он подходит с приветствием, и диалог держит героя на месте.
+**Measurement method.** `scripts/bench/upscale-stop.bench`: the same market, the hero goes on the "forward" key, the key is released. Personnel - at the time of release and through 0,1, 0,25, 0,5, 1, 2 and 4; the hero is about 0,5 s Lothar is "frozen": otherwise he comes up with a greeting and the dialogue keeps the hero in place.
 
-Брусчатка, чёткость / ошибка к 100 %:
+Cobbles, clarity/error to 100 %:
 
-| Вариант | 0 с | 0,25 с | 0,5 с | 1 с | 2 с | 4 с |
+| Variant | 0 s | 0,25 s | 0,5 s | 1 s | 2 s | 4 s |
 |---|---|---|---|---|---|---|
-| TAAU 50 %, вес истории в движении 4 (третий круг) | 0,97 / 2,77 | 0,97 / 2,62 | 0,93 / 3,09 | 0,87 / 3,50 | 0,90 / 2,78 | 0,93 / 2,64 |
-| TAAU 50 %, вес 1 (итог) | 0,97 / 2,77 | 0,97 / 2,56 | 0,98 / 3,13 | 0,93 / 3,12 | 0,92 / 2,65 | 0,93 / 2,63 |
-| TAAU 50 %, вес 0,5 | 0,95 / 2,78 | 0,96 / 2,56 | 1,04 / 3,58 | 0,95 / 3,11 | 0,93 / 2,60 | 0,94 / 2,63 |
-| TAAU 67 % (итог) | 1,02 / 1,65 | 1,01 / 1,55 | 1,03 / 2,11 | 0,98 / 1,68 | 1,00 / 1,64 | 1,01 / 2,00 |
-| «сейчас» 75 % | 1,22 / 3,95 | 1,23 / 4,02 | 1,28 / 4,68 | 1,36 / 5,90 | 1,36 / 5,96 | 1,36 / 5,94 |
+| TAAU 50 %, the weight of history in the 4 (movement third circle) | 0,97 / 2,77 | 0,97 / 2,62 | 0,93 / 3,09 | 0,87 / 3,50 | 0,90 / 2,78 | 0,93 / 2,64 |
+| TAAU 50 %, weight 1 (total) | 0,97 / 2,77 | 0,97 / 2,56 | 0,98 / 3,13 | 0,93 / 3,12 | 0,92 / 2,65 | 0,93 / 2,63 |
+| TAAU 50 %, weight 0,5 | 0,95 / 2,78 | 0,96 / 2,56 | 1,04 / 3,58 | 0,95 / 3,11 | 0,93 / 2,60 | 0,94 / 2,63 |
+| TAAU 67 % (final) | 1,02 / 1,65 | 1,01 / 1,55 | 1,03 / 2,11 | 0,98 / 1,68 | 1,00 / 1,64 | 1,01 / 2,00 |
+| "Current" 75 % | 1,22 / 3,95 | 1,23 / 4,02 | 1,28 / 4,68 | 1,36 / 5,90 | 1,36 / 5,96 | 1,36 / 5,94 |
 
-- **В третьем круге после остановки чёткость проседала до 0,87** и возвращалась только к 4 с. История в движении — среднее увеличенных кадров, но вес у неё был полный, и точные выборки заменяли её медленно.
-- **Теперь вес истории в движении не больше 1.** Вес увеличенного кадра пересчитан под него, поэтому доля нового кадра в движении та же 1/5 и кадры на ходу не изменились. Просадка — до 0,92–0,93, ошибка возвращается к обычной за 2 с.
-- **Вес 0,5 хуже:** через 0,5 с даёт зерно (чёткость 1,04, ошибка 3,58), а на ходу сужает рамку.
-- **Ошибка через 0,5–1 с выше, чем на ходу и стоя** (3,1 против 2,6): точечные выборки ещё не усреднились. Порог скорости полного движения (0,25–1 px за кадр) на это не влияет.
+- **In the third round after the stop, the clarity sank to 0,87** and returned only to 4 s History in motion is the average of the enlarged frames, but she was full weight, and accurate samples replaced her slowly.
+- **Now the weight of history is no more in motion 1.** The weight of the increased frame is recalculated for it, so the share of the new frame in the movement is the same 1/5 and frames on the move have not changed. Drawdown - to 0,92–0,93, error returns to normal for 2 s
+- ** 0,5 weight is worse:** through 0,5 c gives grain (Clarity 1,04, error 3,58), and on the move narrows the frame.
+- **Error through 0,5–1 with higher than on the go and standing** (3,1  2,6): Point samples have not yet averaged. The speed threshold of full motion (0,25–1 px per frame) does not affect this.
 
 ### Vulkan, RTX 3080
 
-Ryzen, кадр 1920×1080 без окна, `upscale-walk.bench`. Чёткость и средняя разница с 100 % по всему кадру (`stills.py metrics`):
+Ryzen,  1920×1080 frame without window, `upscale-walk.bench`. Clearness and average difference with 100 % throughout the frame (`stills.py metrics`):
 
-| Вариант | Стоя | Начало шага | На ходу |
+| Variant | Stand | Starting a step | On the move |
 |---|---|---|---|
-| TAAU 50 % | 0,93, разница 1,53 | 0,91, разница 3,32 | 0,93, разница 3,00 |
-| TAAU 67 % | 1,01, разница 1,17 | 0,99, разница 2,08 | 1,01, разница 1,91 |
+| TAAU 50 % | 0,93, difference 1,53 | 0,91, difference 3,32 | 0,93, difference 3,00 |
+| TAAU 67 % | 1,01, difference 1,17 | 0,99, difference 2,08 | 1,01, difference 1,91 |
 
-- **Режим работает на Vulkan без правок:** сдвига против 100 % нет (до 0,04 px), картинка та же, что на Metal.
-- **След у ноги в 1080p был заметнее, чем на Mac,** и после четвёртого круга его нет (листы `rtx3080-legs-*.png`).
-- **Слой проверки Vulkan не запускался.**
+- **The mode works on Vulkan without edits:** no shift against 100 % (up to 0,04 px), the picture is the same as on the Metal.
+- **Trail at the foot 1080p was more visible than on Mac,** and after the fourth round, he (is not `rtx3080-legs-*.png`).
+- **The Vulkan verification layer has not started.**
 
-## Цена
+## Cost
 
-Mac M1 Pro, кадр 3456×1918, `scripts/perf.sh interior market forest`. Прогоны вперемежку: «сейчас» четыре раза, TAAU 50 % три, TAAU 67 % два. Mac делили другие сессии: один прогон «сейчас» (интерьер 41 мс, рынок 95 мс) и один TAAU 50 % (интерьер 29 мс, рынок 16 мс при p99 37 мс) испорчены посторонней нагрузкой и в таблицу не вошли.
+Mac M1 Pro, frame 3456×1918, `scripts/perf.sh interior market forest`. Runs interspersed: "now" four times, TAAU 50 % three, TAAU 67 % two. Mac divided other sessions: one run "now" (interior 41 ms, market 95 ms) and one TAAU 50 % (interior 29 ms  16 ms market at p99 37 ms) spoiled by extraneous load and not included in the table.
 
-Средний кадр, мс, по прогонам:
+Midframe, MS, by run:
 
-| Вариант | Интерьер | Рынок | Лес |
+| Variant | Interior | Market | Forest |
 |---|---|---|---|
-| «сейчас» 75 %, TAA + Spatial | 11,6 / 12,5 / 13,9 | 14,2 / 14,7 / 15,1 | 15,9 / 18,2 / 18,5 / 18,9 |
+| "Current" 75 %, TAA + Spatial | 11,6 / 12,5 / 13,9 | 14,2 / 14,7 / 15,1 | 15,9 / 18,2 / 18,5 / 18,9 |
 | TAAU 50 % | 8,8 / 9,4 | 9,8 / 11,2 | 13,6 / 13,9 / 15,8 |
 | TAAU 67 % | 10,4 / 11,8 | 13,2 / 13,5 | 13,8 / 15,0 |
-| TAAU 50 % против «сейчас», по медианам | −3,4 | −4,2 | −4,5 |
+| TAAU 50 % against "now,"by the median | −3,4 | −4,2 | −4,5 |
 
-Проходы, вершины плюс фрагменты на кадр, мс (разброс по прогонам и местам):
+Passes, tops plus fragments per frame, MS (scattering by runs and places):
 
-| Проход | «сейчас» 75 % | TAAU 50 %, первый круг | TAAU 50 %, второй круг |
+| Passage | "Current" 75 % | TAAU 50 %, first-round | TAAU 50 %, second-round |
 |---|---|---|---|
-| резолв TAAU | — | 3,1–3,5 | 1,2–1,5 |
-| подготовка (рамка и векторы) | — | 0,4 (только векторы) | 0,5–0,7 |
-| резолв TAA | 1,2–1,4 | — | — |
-| тонмаппинг с RCAS | 0,4–0,5 | 1,0–1,2 | 0,9–1,1 |
-| блум | 0,4–0,5 | 0,8–0,9 | 0,7–0,9 |
+| solvent TAAU | — | 3,1–3,5 | 1,2–1,5 |
+| preparation (frame and vectors) | — | 0,4 (vectors) | 0,5–0,7 |
+| solvent TAA | 1,2–1,4 | — | — |
+| tonmapping RCAS | 0,4–0,5 | 1,0–1,2 | 0,9–1,1 |
+| flower-bloom | 0,4–0,5 | 0,8–0,9 | 0,7–0,9 |
 | MetalFX Spatial | 0,3 | — | — |
-| вся цепочка | 2,4–2,8 | 5,3–6,0 | 3,3–4,1 |
+| chain | 2,4–2,8 | 5,3–6,0 | 3,3–4,1 |
 
-- **TAAU 50 % дешевле «сейчас» на 3,4–4,5 мс кадра.** Отрисовка в 50 % экономит больше, цепочка TAAU в разрешении экрана дороже нынешней на ≈1,2 мс.
-- **TAAU 67 %** дешевле «сейчас» на ≈1,3 мс в интерьере и на рынке и на ≈4 мс в лесу.
-- **Шум ±1,5 мс.** Прогоны одного варианта расходятся на 0,3–3,0 мс: GPU Apple меняет частоту под нагрузку. Разницу меньше 2 мс между вариантами эти числа не различают.
-- **Что ещё можно снять.** Блум считает цепочку от разрешения экрана: от входного он стоил бы вдвое меньше (≈0,4 мс), но радиус свечения вырастет вдвое — это правка вида. Резолв на неподвижной камере читает историю 5 выборками, хватило бы одной.
+- **TAAU 50 % cheaper "now" on 3,4–4,5 ms frame.** rendering in 50 % saves more, the TAAU chain in screen resolution is more expensive than the current one at ≈1,2 ms.
+- **TAAU 67 %** cheaper "now" at ≈1,3 ms in the interior and on the market and ≈4 ms in the forest.
+- **Noise ±1,5 ms.** One variant runs diverge by 0,3–3,0 ms: GPU Apple changes frequency under load. The difference is less than 2 ms between the variants these numbers do not distinguish.
+- **What else can I take off.** Bloom counts the chain from the screen resolution: from the input it would cost half as much (≈0,4 ms), but the radius of glow will double – this is an edit of the form. A resolution on a fixed camera reads the history of 5 in samples, one would suffice.
 
-Данные: `.bench/perf-20261114T18*` (девять прогонов второго круга), первый круг — `.bench/perf-20261114T165539Z-75830`, `…T170133Z-79341` и два следующих.
+Data: `.bench/perf-20261114T18*` (nine runs of the second round), first round - `.bench/perf-20261114T165539Z-75830`, `…T170133Z-79341` and the next two.
 
-**Третий круг.** Новое место замера `scripts/perf.sh market-walk`: герой ходит по рынку туда и обратно, камера следует. Остальные места держат камеру неподвижной и ветку движения не нагружают. Mac в этот вечер был сильно загружен чужими сборками (p99 кадра 20–30 мс), поэтому кадр шумит сильнее, чем во втором круге; проходы GPU от этой нагрузки не зависят.
+**Third circle.** New `scripts/perf.sh market-walk` metering spot: hero walks around the market back and forth, camera follows. The rest of the seats keep the camera still and the branch of movement is not loaded. Mac this evening was heavily loaded with other people's assemblies (p99 frame 20–30 ms), so the frame makes more noise than in the second round;  GPU passes are not affected by this load.
 
-| Замер | «сейчас» 75 % | TAAU 50 % | TAAU 50 % без ветки движения | TAAU 67 % |
+| Measurement | "Current" 75 % | TAAU 50 % | TAAU 50 % branchless | TAAU 67 % |
 |---|---|---|---|---|
-| резолв на ходу, мс | 1,31–1,36 (TAA) | 1,49–1,53 | 1,54 | 1,55 |
-| резолв в покое, мс | 1,23–1,32 (TAA) | 1,26–1,32 | 1,28–1,33 | 1,32 |
-| кадр на ходу, мс | 13,4 / 14,7 | 10,2 / 13,5 | 10,9 | 13,7 |
-| кадр в покое: интерьер, мс | 12,3 / 13,8 | 9,0 / 11,9 | 12,2 | 11,2 |
-| кадр в покое: рынок, мс | 13,6 / 14,9 | 11,8 / 12,2 | 11,6 | 12,8 |
-| кадр в покое: лес, мс | 16,0 / 16,2 | 11,9 / 13,5 | 11,3 | 14,5 |
+| resolution on the move, ms | 1,31–1,36 (TAA) | 1,49–1,53 | 1,54 | 1,55 |
+| slack-headed, ms | 1,23–1,32 (TAA) | 1,26–1,32 | 1,28–1,33 | 1,32 |
+| frame on the move, ms | 13,4 / 14,7 | 10,2 / 13,5 | 10,9 | 13,7 |
+| frame at rest: interior, MS | 12,3 / 13,8 | 9,0 / 11,9 | 12,2 | 11,2 |
+| frame at rest: market, MS | 13,6 / 14,9 | 11,8 / 12,2 | 11,6 | 12,8 |
+| frame at rest: forest, ms | 16,0 / 16,2 | 11,9 / 13,5 | 11,3 | 14,5 |
 
-- **Правка третьего круга бесплатна:** резолв на ходу стоит 1,5 мс с ней и без неё. На ходу он на 0,2–0,3 мс дороже, чем в покое, и так было и раньше.
-- **Кадр TAAU 50 % остаётся дешевле «сейчас»,** на ходу тоже. Точную разницу эти прогоны не дают: два прогона одного варианта расходятся до 3 мс.
+- **The third round is free of charge:** the solution on the move is 1,5 ms with and without it. On the go, it is more expensive at 0,2–0,3 ms than at rest, and it was so before.
+- ** TAAU 50 % is still "cheaper",** on the move, too. The exact difference these runs do not give: two runs of one option diverge to 3 ms.
 
-Данные: `.bench/perf-20261114T21*` (шесть прогонов в покое и шесть на ходу).
+Data: `.bench/perf-20261114T21*` (six runs at rest and six on the go).
 
-**Четвёртый круг.** Цена проверки по глубине снята парами вперемежку: с проверкой и с выключенными `_DEPTH_TOL`, `_DEPTH_CLIP`, `_EDGE_BOX` (резолв тогда не читает флаги). Mac был загружен чужими сессиями сильнее, чем в третьем круге (p99 кадра 26–55 мс), поэтому кадр здесь только для порядка величины.
+**Fourth lap.** The price of the depth check is removed in pairs interspersed with the check and with `_DEPTH_TOL`, `_DEPTH_CLIP`, `_EDGE_BOX` (turned off the resolution then does not read flags). Mac was loaded with other people's sessions more than in the third round (p99 frame 26–55 ms), so the frame is only for the order of magnitude.
 
-| Проход, мс | На ходу, с проверкой | На ходу, без | В покое, с проверкой | В покое, без |
+| Passage, Ms | On the move, with a check | On the move, no | At rest, with a check | At peace, no |
 |---|---|---|---|---|
-| подготовка | 0,75 / 0,76 / 0,80 | 0,66 / 0,68 / 0,69 | 0,69 | 0,65 |
-| резолв | 1,69 / 1,72 / 1,83 | 1,50 / 1,58 / 1,77 | 1,41 | 1,46 |
+| preparation | 0,75 / 0,76 / 0,80 | 0,66 / 0,68 / 0,69 | 0,69 | 0,65 |
+| solvent | 1,69 / 1,72 / 1,83 | 1,50 / 1,58 / 1,77 | 1,41 | 1,46 |
 
-- **Проверка стоит на ходу 0,1 мс в подготовке и до 0,25 мс в резолве;** в покое разницы нет. Резолв от прогона к прогону расходится на те же 0,25 мс, так что его долю точнее эти пары не дают.
-- **Против третьего круга на ходу:** подготовка 0,59 → 0,76 мс (добавились два вложения и проверка), резолв 1,53 → 1,6–1,8 мс. При 67 % подготовка 0,82 → 1,13 мс.
-- **Первая версия проверки** читала прошлую глубину девять раз на входной пиксель и стоила в подготовке 0,98 мс. Итоговая читает один раз ближайшую глубину 3×3, записанную кадром раньше, и ещё четыре — только там, где первое чтение что-то нашло. Кадры обеих версий совпадают до сотых.
-- **Кадр на ходу** в этих прогонах: TAAU 50 % — 13,6 / 14,0 / 14,5 / 14,6 мс (пятый прогон, 19,8 мс при p99 55 мс, испорчен нагрузкой), «сейчас» — 17,2 / 17,8 мс, TAAU 67 % — 13,8 мс. В покое под такой нагрузкой кадр не сравнить: у «сейчас» лес вышел 28,9 мс при p99 104 мс.
-- **На RTX 3080 цена не снята:** стенд `scripts/perf.sh` на Ryzen делит одну папку исходников между сессиями, и пока мой прогон стоял в очереди, её переписала другая сессия (в её `perf.sh` нет места `market-walk`).
+- **The check is on the move 0,1 ms in preparation and up to 0,25 ms in resolution;** there's no difference. The resolution from run to run diverges on the same 0,25 ms, so its share is more accurate than these pairs do not give.
+- **Against the third lap on the move:**  0,59 → 0,76 ms (two attachments and verification added), 1,53 → 1,6–1,8 ms.  67 % Preparation 0,82 → 1,13 ms.
+- **First version of the inspection** read the previous depth nine times on the input pixel and cost in the preparation of 0,98 ms. The final reads once the closest depth of 3×3 recorded by the frame before, and four more only where the first reading found something. The frames of both versions coincide to the hundredth.
+- **Footage on the move** in these runs TAAU 50 % — 13,6 / 14,0 / 14,5 / 14,6 ms (fifth run 19,8 ms at p99 55 ms damaged by load), "now" - 17,2 / 17,8 ms, TAAU 67 % — 13,8 ms. At rest under such a load, the frame cannot be compared: the "now" forest has 28,9 ms at p99 104 ms.
+- ** RTX 3080 price not withdrawn:** test bench `scripts/perf.sh` on Ryzen divides one source folder between sessions, and while my run was in line, another session rewritten it in her (session `perf.sh` no room `market-walk`).
 
-Данные: `.bench/perf-20261115T0753*`–`T0800*` (на ходу и в покое), `.bench/perf-20261115T082*`–`T084*` (пары).
+Data: `.bench/perf-20261115T0753*`–`T0800*` (on the go and at rest), `.bench/perf-20261115T082*`–`T084*` (pairs).
 
-## Включение по умолчанию
+## Default activation
 
-Решение пользователя 2026-11-15: «Да, включить».
+ 2026-11-15 user "solution: Yes, enable".
 
-**Что изменилось.** Новый ключ `[INTERNAL] temporalUpscale`. По умолчанию он равен 1 там, где игра по умолчанию рисует в уменьшенном разрешении, то есть на Metal (`Settings::load`); на остальных бэкендах — 0. С ним уменьшенный кадр собирает TAAU, а средняя ступень `vidResIndex=1` — это 2/3 кадра вместо 3/4: вид принят именно при 67 % и 50 %, при 75 % он не снимался. `[INTERNAL] temporalUpscale=0` или `OPENGOTHIC_UPSCALE=off` возвращают прежний путь: TAA во внутреннем разрешении, 75 %, MetalFX Spatial. Без TAA (`-taa 0`) режим не работает, как и раньше.
+**What changed.** New key `[INTERNAL] temporalUpscale`. By default, it is equal to 1 where the game by default draws in reduced resolution, that is, on the basis of the game Metal (`Settings::load`); backend — 0. With it, the reduced frame collects TAAU, and the middle stage of `vidResIndex=1` is the 2/3 frame instead of the 3/4: the view is taken at 67 % and 50 %, with 75 % it is not removed. `[INTERNAL] temporalUpscale=0`  `OPENGOTHIC_UPSCALE=off` returns to its previous path: TAA in internal resolution, 75 %, MetalFX Spatial. Without TAA (`-taa 0`), the mode does not work as before.
 
-**Проверка.** `upscale-walk.bench` с настройками по умолчанию даёт те же числа, что четвёртый круг:
+**Verification.** `upscale-walk.bench` the default settings give the same numbers as the fourth circle:
 
-| Прогон | Вход | Брусчатка: стоя / шаг а / шаг б | Ноги героя: стоя / шаг а / шаг б |
+| Run | Input | Sticking: standing / step a / step b | Hero's legs: standing / step a / step b |
 |---|---|---|---|
 | `vidResIndex=1` | 2304×1278 | 1,00/2,62 · 0,98/2,96 · 1,01/2,45 | 1,03/1,93 · 1,05/4,92 · 1,06/4,49 |
 | `vidResIndex=2` | 1728×959 | 0,90/3,85 · 0,91/4,34 · 0,95/3,91 | 0,93/2,49 · 0,95/5,95 · 0,97/5,60 |
 | `vidResIndex=1`, `OPENGOTHIC_UPSCALE=off` | 2592×1438 | 1,35/8,06 · 1,22/5,70 · 1,21/5,52 | 1,37/5,87 · 1,23/5,79 · 1,22/5,31 |
 
-Числа — чёткость к 100 % / ошибка к 100 %. Последняя строка — прежнее умолчание: оно резче полного разрешения на 21–35 %, и ошибка у него вдвое больше, чем у TAAU 67 %.
+Numbers: clarity to 100 %/error to 100 %. The last line is the previous silence: it is sharper than the full resolution by 21–35 %, and the error is twice as large as that of the previous one TAAU 67 %.
 
-**Цена.** `scripts/perf.sh interior market forest market-walk`, три круга вперемежку, окно 3456×1918. Mac был сильно загружен чужими сессиями (средняя нагрузка от 25 до 370), поэтому время кадра между прогонами не сравнимо. Сравнивается сумма времени проходов GPU на кадр, мс, по трём кругам:
+**Cost.** `scripts/perf.sh interior market forest market-walk`, three laps interspersed, window 3456×1918. Mac it was heavily loaded with other people’s sessions (average load from 25 to 370), so the frame time between runs is not comparable. Comparison of GPU pass times per frame, MS, three rounds:
 
-| Вариант | Интерьер | Рынок | Лес | Рынок на ходу |
+| Variant | Interior | Market | Forest | The market's on the move |
 |---|---|---|---|---|
-| Прежнее: 75 %, TAA + MetalFX Spatial | 17,9 / 12,1 / 11,8 | 18,2 / 17,6 / 16,4 | 20,9 / 19,8 / 18,6 | 17,4 / 18,7 / 17,2 |
-| TAAU, 2/3 кадра | 11,8 / 15,3 / 14,4 | 16,4 / 17,7 / 15,9 | 17,9 / 19,0 / 20,3 | 17,4 / 18,9 / 17,0 |
+| The old one: 75 %, TAA + MetalFX Spatial | 17,9 / 12,1 / 11,8 | 18,2 / 17,6 / 16,4 | 20,9 / 19,8 / 18,6 | 17,4 / 18,7 / 17,2 |
+| TAAU, 2/3 frame | 11,8 / 15,3 / 14,4 | 16,4 / 17,7 / 15,9 | 17,9 / 19,0 / 20,3 | 17,4 / 18,9 / 17,0 |
 | TAAU, 50 % | 12,7 / 10,4 / 12,0 | 13,4 / 13,9 / 14,6 | 14,1 / 16,2 / 14,6 | 14,0 / 13,4 / 14,7 |
 
-- **TAAU при 2/3 кадра стоит столько же, сколько прежнее умолчание** — разница в пределах разброса кругов (±1,5 мс на улице, до ±3 мс в интерьере). Сцена дешевле (на рынке на ходу G-буфер 2,9 → 2,4 мс, SSAO 2,2 → 1,7, свет 1,6 → 1,3), а сборка кадра дороже: TAAU с подготовкой 2,9–3,1 мс против 1,7 мс у TAA с MetalFX Spatial, тонмаппинг и блум в разрешении экрана — ещё +0,6 мс.
-- **TAAU при 50 % дешевле на 3–5 мс на улице.**
-- **Время кадра** в двух прогонах с наименьшей нагрузкой (25–27): прежнее умолчание — рынок 15,4 мс, лес 18,6; TAAU 50 % — рынок 10,4, лес 11,3. TAAU при 2/3 в тихом прогоне не попал: при нагрузке 84 — рынок 13,2, лес 15,2. Это порядок величины, не замер.
+- **TAAU  2/3 frame costs the same as the previous silence** — difference within the range of circles (±1,5 ms on the street, up to ±3 ms in the interior). The scene is cheaper (on the market on the run G buffer 2,9 → 2,4 ms SSAO 2,2 → 1,7, 1,6 → 1,3)light, and frame assembly is more expensive TAAU with 2,9–3,1 ms preparation vs 1,7 ms in TAA with MetalFX Spatial, tonmapping and Bloom in screen resolution – more +0,6 ms.
+- **TAAU  50 % cheaper on 3–5 ms on the street.**
+- **Time frame** in two runs with the least load (25–27): the previous silence - 15,4 ms market, forest 18,6; TAAU 50 % —  10,4 market, forest 11,3. TAAU  2/3 in a quiet run did not get: when the load 84 - 13,2 market, forest 15,2. It's the order of magnitude, not the measurement.
 
-**Почему 2/3, а не 50 %.** При 2/3 игрок ничего не теряет: цена та же, чёткость равна полному разрешению, ошибка к нему вдвое меньше прежней. 50 % дешевле, но мягче полного разрешения на 5–10 %. Кому нужна скорость, ставит `vidResIndex=2`. Стенды `scripts/bench.sh` на Mac по-прежнему идут с `vidResIndex=2` и теперь тоже собирают кадр через TAAU.
+**Why 2/3 and not 50 %.** With 2/3, the player loses nothing: the price is the same, the clarity is equal to the full resolution, the error to it is half the previous one. 50 % cheaper, but less expensive than full permission 5–10 %. Whoever needs speed, he puts it `vidResIndex=2`. Test environments `scripts/bench.sh` on Mac still `vidResIndex=2` and now we're taking a picture through TAAU.
 
-**Чего замер не показал.** Тихого Mac не было, поэтому вопрос, держит ли 2/3 кадра 60 FPS в лесу, остаётся открытым.
+**What the meter didn't show.** There has been no quiet Mac, so whether 2/3 keeps a 60 FPS frame in the forest remains an open question.
 
-## Клипы в движении
+## Clips in motion
 
-`scripts/bench/upscale-clips.bench`, пять клипов по 7 с, кадр 3456×1918: «сейчас» (75 %), TAAU 50 % и TAAU 67 %. Пары четвёртого круга — `.bench/taau2/pairs4/<клип>-now75-vs-taau50.mp4` и `…-taau67.mp4`, там же «третий круг | четвёртый круг» для рынка (`market-taau50-r3-vs-r4.mp4`). Пары третьего круга бок о бок вырезками 1:1 — `.bench/taau2/pairs3/<клип>-now75-vs-taau50.mp4` и `…-taau67.mp4`, там же «второй круг | третий круг» для рынка и поворота у крыш (`…-taau50-r2-vs-r3.mp4`). Пары второго круга — `.bench/taau2/pairs/`, первого — `.bench/taau/pairs/`.
+`scripts/bench/upscale-clips.bench`, five clips on 7 s, frame 3456×1918: "now" (75 %), TAAU 50 % and TAAU 67 %. The pairs of the fourth circle - `.bench/taau2/pairs4/<клип>-now75-vs-taau50.mp4` and `…-taau67.mp4`, there is also "third circle | fourth round" for the market (`market-taau50-r3-vs-r4.mp4`). The pairs of the third circle side by side with 1:1 — `.bench/taau2/pairs3/<клип>-now75-vs-taau50.mp4` and `…-taau67.mp4` cutouts, there is also the "second circle | third circle" for the market and turn at the roofs (`…-taau50-r2-vs-r3.mp4`). The second round pairs are `.bench/taau2/pairs/`, the first round — `.bench/taau/pairs/`.
 
-Что я вижу сам на кадрах из середины клипов третьего и четвёртого кругов; вид решает пользователь:
+What I see in the middle of the third and fourth laps; viewpoint:
 
-- **Брусчатка на ходу резкая:** мох и фактура камня на месте, вид близок к «сейчас», без его пересвета резкостью.
-- **Черепица и стена при повороте камеры** тоже резкие; во втором круге они мылились так же, как брусчатка.
-- **Огонь резкий,** как во втором круге: камера там стоит, и правка его не касается.
-- **Края героя, фонаря и вывески чистые,** шлейфа за идущим героем в масштабе 100 % не видно. Пунктирного контура у ног, который был в третьем круге при увеличении, в четвёртом нет; сама кромка ног при увеличении 2× ступенчатая.
+- **The paving stones are sharp on the move:** moss and texture of the stone in place, the view is close to "now", without its re-light sharpness.
+- **Tile and wall when turning the camera** sharpened; in the second round, they were washed like paving stones.
+- **The fire is sharp,** it's like the second round, the camera is there, and the editing doesn't touch it.
+- **The edges of the hero, the lantern and the signage are clean,** the trail behind the coming hero on a scale of 100 % is not visible. The dotted contour at the legs, which was in the third circle when increased, in the fourth there is no; the edge of the legs with an increase in 2× step.
 
-## Что не сделано
+## Outstanding work
 
-- **Кромка движущейся фигуры при 50 %** ступенчатая при увеличении (раздел «Четвёртый круг»). FSR 2 собирает новый кадр по Ланцошу из девяти выборок; дало бы это более гладкую кромку у нас, не проверялось.
-- **Слой проверки Vulkan** на новых проходах не запускался.
-- **«Замки» тонких деталей** (верёвки, ограды), как в FSR 2. Нужны ли они, покажут клипы.
-- **Тени и свет без векторов при неподвижной камере.** Рамка ×3 может оставлять за ними шлейф дольше, чем TAA. Смотреть на клипе с факелом и на тени идущего NPC.
-- **Блум от входного разрешения** (раздел «Цена»): правка вида, отдельно.
-- **Замер кадра на тихом Mac** при 2/3 и 50 % (раздел «Включение по умолчанию»): время кадра под чужой нагрузкой несравнимо.
-- **Умолчание на Vulkan.** Там режим включается ключом: цена на RTX 3080 не снята, слой проверки не запускался.
-- **VSM на Mac** — остаток шага «пресет Mac», десятого в [порядке по отдаче](../../../docs/graphics-plan.md#порядок-по-отдаче).
+- **The edge of the moving figure with 50 %** steps with increase (section "Fourth circle"). FSR 2 gathers a new frame on Lanzos from nine samples; it would have made us a smoother edge, not checked.
+- **Verification layer Vulkan** no new passageways were launched.
+- **"Locks" fine details** (ropes, fences,)like in FSR 2. Whether they need them, they'll show clips.
+- **Shadows and light without vectors with a still camera.** ×3 frame can leave a trail behind them longer than TAA. Watch the video with the torch and the shadow of the walking NPC.
+- **Bloom from the entrance permit** (section "Price"): editing the form, separately.
+- **Smooth frame measurement Mac**  2/3 and 50 % (Default "Enablement section: frame")time under someone else's load is incomparable.
+- **Silence on Vulkan.** There the mode is switched on with the key: the price for RTX 3080 is not removed, the verification layer is not started.
+- **VSM on Mac** — the remainder of the step "preset Mac", the tenth in [pay-off](../../../docs/graphics-plan.md#procedure-for-impact).
 
-## Данные
+## Data
 
-Хранилище: `/mnt/shared/gothic-ai/taau-1g/` (с Mac — `/Volumes/shared/gothic-ai/taau-1g/`), копия 2026-11-15; те же папки лежат в `.bench/` рабочей копии.
+Storage: `/mnt/shared/gothic-ai/taau-1g/` (with Mac — `/Volumes/shared/gothic-ai/taau-1g/`), copy 2026-11-15; the same folders are in the `.bench/` working copy.
 
-- `taau/` — первый круг, `taau2/` — второй, третий и четвёртый: кадры прогонов (`r1-*`, `k-*`, `b-*`, `w-*`, `f-*`, `e-*`, `e3-*`), вырезки `crops1/`, клипы `c-*`, `c2-*`, `c3-*`, `c4-*` и пары `pairs/`, `pairs3/`, `pairs4/`.
-- Четвёртый круг в `taau2/`: `v-*` и `x-*` — перебор на ходу, `s-*` — перебор после остановки, `q-50`, `q-67`, `qs-50`, `qs-67`, `e6-*` — итог, `rz*-*` — прогоны на RTX 3080 (итог — `rz4-t50`, `rz4-t67`, третий круг там же — `rz2-t50-r3`).
-- `perf/` — прогоны `scripts/perf.sh` всех кругов.
-- Числовая модель третьего круга — `taau_motion_model.py` рядом с заметкой.
+- `taau/` — first round, `taau2/` - second, third and fourth: run frames (`r1-*`, `k-*`, `b-*`, `w-*`, `f-*`, `e-*`, `e3-*`), `crops1/`, videos `c-*`, `c2-*`, `c3-*`, `c4-*` and pairs `pairs/`, `pairs3/`, `pairs4/`.
+- Fourth lap in `taau2/`: `v-*` and `x-*` - brute force on the go `s-*` – brute force after stopping, `q-50`, `q-67`, `qs-50`, `qs-67`, `e6-*`, the total `rz*-*` – runs on RTX 3080 (total – `rz4-t50`, `rz4-t67`, third lap, same — `rz2-t50-r3`).
+- `perf/` —  `scripts/perf.sh` runs of all rounds.
+- Number model of the third circle – `taau_motion_model.py` next to the note.

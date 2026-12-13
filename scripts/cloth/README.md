@@ -1,10 +1,10 @@
-# Перепись ткани
+# Cloth inventory
 
-Утилита читает штатные VDF через ZenKit. Игра и рендер не запускаются.
-Имена визуалов, флаги vob, положения и материалы берутся из оригинальных
+The utility reads the full-time VDF through ZenKit. Game and render not running.
+Visual names, vob flags, positions and materials are taken from the original
 `NEWWORLD.ZEN`, `OLDWORLD.ZEN`, `ADDONWORLD.ZEN`, `DRAGONISLAND.ZEN`.
-Архивы монтируются с `VfsOverwriteBehavior::OLDER`, как в движке
-(`Resources::loadVdfs`): новые ресурсы дополнения заменяют старые.
+Archives are mounted with `VfsOverwriteBehavior::OLDER`, as in the engine
+(`Resources::loadVdfs`): new resources are replacing old ones.
 
 ```sh
 cmake -S scripts/cloth -B /tmp/gothic-cloth-census -DCMAKE_BUILD_TYPE=Release
@@ -15,39 +15,39 @@ cmake --build /tmp/gothic-cloth-census --target cloth-census --parallel 3
 /tmp/gothic-cloth-census/cloth-census "$GAME_ROOT" --texture OBJ_CITY_SIGNSALL_01.TGA > /tmp/cloth-signs.ppm
 ```
 
-Без дополнительных аргументов выводится CSV всех vob с непустым визуалом;
-полное количество vob каждого мира идёт в stderr. `visual_type` использует
-значения ZenKit: 0 — decal, 1 — mesh, 2 — MRM, 3 — PFX, 5 — model,
+Without additional arguments, it is CSV everyone vob flat-eyed;
+the total amount of vob of each world goes into stderr. `visual_type` use
+significance ZenKit: 0 — decal, 1 — mesh, 2 — MRM, 3 — PFX, 5 — model,
 6 — morph mesh. `anim_mode`: 0 — NONE, 1 — WIND, 2 — WIND_ALT.
-Ненулевой `anim_mode` при нулевом `anim_strength` не включает качание меша.
+Non-zero `anim_mode` at zero `anim_strength` does not involve swinging the mesh.
 
-`--world-materials` выводит записи `worldmaterial` с именем мира, индексом,
-именем и текстурой материала, `wave_mode`, амплитудой и числом треугольников.
-Для материалов с именами ткани, флагов, парусов и вывесок добавляет записи
-`worldface` с исходными индексами и координатами треугольников. Это позволяет
-различить самостоятельные vob и ткань, вшитую в уровень, и посчитать связные
-острова. Дополнительные имена визуалов выводят MRM/MMB-геометрию и индексы,
-которые двигает исходная morph-анимация. `--texture` декодирует оригинальную
-текстуру в PPM для проверки материала.
+`--world-materials` outputs `worldmaterial` records with the name of the world, index,
+name and texture of the material, `wave_mode`, amplitude and number of triangles.
+For materials with the names of fabric, flags, sails and signs adds a record
+`worldface` with reference indexes and triangle coordinates. It allows for that
+distinguish between the independent vob and the tissue sewn into the level, and count the connected
+islands. Additional visual names display MRM/MMB geometry and indexes,
+which is driven by the original morph animation. `--texture` decodes the original
+texture in PPM to test material.
 
-Выход с оригинальной геометрией и изображениями хранить локально, в git
-его не добавлять. Итоги переписи и координаты креплений — в
+The output with the original geometry and images is stored locally, in git
+leave out. Census results and anchorage coordinates - in
 `reports/physics/2026-10-18-cloth/validation-notes.md`.
 
-`OpenGothic/data/cloth-vobs.csv` содержит четыре основных поля без заголовка:
-визуал без расширения, крепление, жёсткость 0–1, glob материала ткани.
-`x:min:1.5` закрепляет вершины в 1,5 см от минимальной локальной X-границы;
-`y:max:22` — в 22 см от максимальной Y-границы. Граница считается только
-по выбранному материалу. Остальные материалы смешанного меша остаются
-жёсткими. В таблице нет правил по догадкам из имён: каждое правило проверено
-на исходных вершинах и материалах.
+`OpenGothic/data/cloth-vobs.csv` it contains four main fields without a title:
+visual without expansion, fastening, hardness of 0–1, glob fabric material.
+`x:min:1.5` it fixes the vertices in 1,5 cm from the minimum local X boundary;
+`y:max:22` —  22 cm from the maximum Y boundary. The border is considered only
+material-selected. The remaining mixed mix materials remain
+hard-hitting. There are no rules on guesses from names: each rule is checked
+baseline tops and materials.
 
-Необязательное пятое поле — капсула собственного крепления:
-`fromX:fromY:fromZ;toX:toY:toZ;radius`, локальные сантиметры. Она удерживает
-полотно орочьего штандарта снаружи измеренного стержня без запросов коллизии
-мира; закреплённые точки остаются неподвижными.
+Optional fifth field - capsule of own attachment:
+`fromX:fromY:fromZ;toX:toY:toZ;radius`, local centimeters. She's holding
+orced standard outside the measured rod without collision requests
+world; fixed points remain fixed.
 
-`OpenGothic/data/cloth-world.csv` задаёт материал, геометрию, крепление,
-жёсткость, фильтр острова и линейное затухание в 1/с. Для высокого главного
-корабельного флага используется 0,5/с, для остальных полотнищ — 1,5/с:
-избыточное затухание замедляет падение длинного полотна в висячий покой.
+`OpenGothic/data/cloth-world.csv` it sets the material, geometry, fastening,
+hardness, island filter and linear attenuation in 1/s. For the high chief
+the ship's flag is used 0,5 / s, for the rest of the cloths - 1,5 / s:
+excessive attenuation slows down the fall of a long canvas into hanging rest.

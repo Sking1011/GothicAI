@@ -1,69 +1,69 @@
 # gothic-a2f
 
-## Как работает сейчас
+## How it works now
 
-HTTP-сервис на `dev-ubuntu` считает дорожку лица по звуку реплики: Audio2Face-3D v3.0 (диффузия), лицо Mark, веса 52 форм ARKit, 30 кадров в секунду. Это шаг 10 [плана головы](../reports/content/2026-11-hero-head/engine-plan.md#10-лицо-целиком-по-звуку-после-шага-7); проба модели, сборка SDK и замеры — в [audio2face.md](../reports/content/2026-11-hero-head/audio2face.md). Сервер ИИ зовёт его для каждой озвученной реплики и шлёт дорожку в игру (`server/src/gothic_ai/face_track.py`, протокол v63 `say_face`), движок ведёт по ней лицо своей головы.
+HTTP- `dev-ubuntu` service counts the face track by the sound of the line Audio2Face-3D v3.0 (diffusion), face Mark,  52 weights of ARKit, 30 frames per second. It's a step 10 [head-plan](../reports/content/2026-11-hero-head/engine-plan.md#10-face-in-full-sound-after-step-7); model sample, SDK assembly and measurements - in [audio2face.md](../reports/content/2026-11-hero-head/audio2face.md). The AI server calls it for each voiced line and sends a path to the game (`server/src/gothic_ai/face_track.py`, v63 `say_face` protocol), the engine leads the face of its head through it.
 
-Модули:
-- [`native/a2f_engine.cpp`](native/a2f_engine.cpp) — счёт внутри SDK: один трек, тот же бандл, окно, сдвиг и шум диффузии, что у [`a2f-weights`](../reports/content/2026-11-hero-head/a2f/a2f-weights.cpp). Модель грузится один раз; перед каждой репликой трек, накопители звука и эмоции и шум сбрасываются, поэтому одна реплика всегда даёт одни и те же веса. Наружу идёт только кожа, 60 кадров в секунду; язык не считается. Сборка — [`native/build.sh`](native/build.sh), против собранного SDK.
-- [`src/gothic_a2f/engine.py`](src/gothic_a2f/engine.py) — обёртка `ctypes` над `liba2f_engine.so`.
-- [`src/gothic_a2f/track.py`](src/gothic_a2f/track.py) — разбор запроса и формат дорожки. PCM s16 делится на 32767, как у `AudioFile` в `a2f-weights`. Другая частота переводится в 16 кГц (`scipy.signal.resample_poly`). Из 60 кадров сети берутся кадры 0, 2, 4…, вес → байт `round(w·255)`.
-- [`src/gothic_a2f/service.py`](src/gothic_a2f/service.py) — HTTP (aiohttp). Загрузка, прогрев на секунде тишины и все реплики идут в одном рабочем потоке: второй запрос ждёт в очереди, пока считается первый.
+Modules:
+- [`native/a2f_engine.cpp`](native/a2f_engine.cpp) — counting within SDK: one track, same bundle, window, shift and diffusion noise as the [`a2f-weights`](../reports/content/2026-11-hero-head/a2f/a2f-weights.cpp). Model loads once; before each line, the track, the sound drives and the emotions and noise are dropped, so one line always gives the same weights. I'm only going out with skin, 60 frames per second; language. Build - [`native/build.sh`](native/build.sh), against collected SDK.
+- [`src/gothic_a2f/engine.py`](src/gothic_a2f/engine.py) — wrapper `ctypes` above `liba2f_engine.so`.
+- [`src/gothic_a2f/track.py`](src/gothic_a2f/track.py) — request analysis and track format. PCM s16 it is divided into 32767, as in `AudioFile`  `a2f-weights`. Another frequency is translated into 16 kHz (`scipy.signal.resample_poly`). From 60 frames of the network are taken frames 0, 2, 4..., weight → byte `round(w·255)`.
+- [`src/gothic_a2f/service.py`](src/gothic_a2f/service.py) — HTTP (aiohttp). Download, warm up for a second of silence and all the lines go in one workflow: the second request waits in line while the first is considered.
 
-**Решатель форм — на CPU.** В SDK есть решатель на GPU (`useGpuSolver`), но это другой метод: ADMM с четырьмя итерациями, зашитыми в `blendshape_solver_gpu.cpp`. Точный решатель — BVLS на Eigen (`bvls.cpp`): ATb считается на GPU, сам поиск — на CPU. На реплике `orig_hero` 9 с решатель на GPU отличается от `a2f-weights` в среднем на 0,028, до 0,54 в отдельных кадрах (`mouthRollLower`, `mouthShrugLower`, `eyeWide*`), с эмоцией — до 1,0. Поэтому по умолчанию стоит CPU, он совпадает с `a2f-weights`. Почти всё время реплики уходит на BVLS: около 1,5 мс на кадр 60 кадров/с. Кадры решаются по очереди, потому что сглаживание по времени берёт прошлый кадр. Сборка SDK с `-march=native` ускорила его только на 5 %. `--solver gpu` (`A2F_SOLVER=gpu`) включает решатель на GPU: 9 с за 0,15 с, но веса другие.
+**Form solver -- on CPU.** V SDK squire GPU (`useGpuSolver`), but it is another method ADMM with four iterations sewn in `blendshape_solver_gpu.cpp`. The exact solver BVLS on Eigen (`bvls.cpp`): ATb counted GPUThe search itself, on CPU. On the `orig_hero` 9 line, the GPU solver differs from the `a2f-weights` average on 0,028, up to 0,54 in individual frames (`mouthRollLower`, `mouthShrugLower`, `eyeWide*`), with emotion up to 1,0. So the default is CPU, it's the same `a2f-weights`. Almost all the time lines go to BVLS: about 1,5 ms per frame 60 frame / s. The frames are solved in turn, because the time smoothing takes the past frame. Build SDK with `-march=native` has accelerated it only by 5 %. `--solver gpu` (`A2F_SOLVER=gpu`) includes a solver on GPU: 9 with per 0,15 s, but weights other.
 
-Ограничения:
-- Только NVIDIA и TensorRT. На Mac и у игрока без такой карты дорожки нет, лицо идёт по прежнему пути (шаг 6).
-- Метка эмоции одна на всю реплику.
-- Реплика до 30 с. Два запроса не считаются вместе: второй ждёт первого.
+Limitations:
+- Only NVIDIA and TensorRT. On Mac and the player without such a card there is no track, the face is on the same path (step 6).
+- The label of emotion is one for the whole line.
+- Line to 30 s Two requests are not counted together: the second is waiting for the first.
 
-## Контракт
+## Contract
 
-`GET /health` до конца загрузки и прогрева — `503 {"ok": false, "error": "loading"}`, затем:
+`GET /health` until the end of the loading and warming up - `503 {"ok": false, "error": "loading"}`, then:
 
 ```json
 {"ok": true, "model": "v3.0", "face": "Mark", "fps": 30}
 ```
 
-`POST /v1/face?rate=<Гц>[&emotion=<метка>]`, тело — PCM s16le моно. Метка — `anger:0.8,disgust:0.3`, имена Audio2Face v3.0: amazement, anger, cheekiness, disgust, fear, grief, joy, outofbreath, pain, sadness. Пустая метка или её нет — нейтрально. Ответ:
+`POST /v1/face?rate=<Гц>[&emotion=<метка>]`, body: PCM s16le mono. Tag: `anger:0.8,disgust:0.3`, names Audio2Face v3.0: amazement, anger, cheekiness, disgust, fear, grief, joy, outofbreath, pain, sadness. Whether or not an empty label is neutral. Answer:
 
 ```json
 {"fps": 30, "shapes": ["eyeBlinkLeft", "..."], "frames": 270, "data": "<base64>", "ms": 852.3}
 ```
 
-- `shapes` — 52 имени форм ARKit в порядке решателя.
-- `data` — base64 байтов uint8: кадры подряд, в кадре по байту на форму в порядке `shapes`, вес = байт/255. Кадр 0 — первый отсчёт звука, кадр i — время i/30 с.
-- `ms` — счёт реплики в сервисе, без сети.
+- `shapes` — 52  ARKit forms in order of solver.
+- `data` — base64  uint8 bytes: frames in a row, in a frame byte per form in order `shapes`, weight = bytes/255.  0 is the first sound count, i is the i/30 time with.
+- `ms` — line account in the service, without a network.
 
-Отказы — JSON `{"error": "<текст>"}`:
-- `400` — пустое тело, нечётная длина, нет `rate` или он не целый, частота вне 8000..48000, неизвестная эмоция, сила вне 0..1 или повтор имени;
-- `413` — звук длиннее 30 с;
-- `503` — модель ещё грузится;
-- `500` — ошибка счёта; сервис продолжает работать.
+Refusal — JSON `{"error": "<текст>"}`:
+- `400` — empty body, odd length, no `rate` or not whole, frequency outside 8000.48000, unknown emotion, strength outside 0.1, or repeating a name;
+- `413` — sound longer than 30;
+- `503` — model still loads;
+- `500` — erroneousness; the service continues to work.
 
-## Запуск и настройки
+## Startup and settings
 
-Нужны собранные на хосте SDK и движок TensorRT ([audio2face.md](../reports/content/2026-11-hero-head/audio2face.md), «Как поставлено»): `~/gothic-ai/a2f/sdk/_build/release` (CUDA 13.3, TensorRT 10.13.3, две правки под CUDA 13 и gcc 15) и `~/gothic-ai/a2f/gen/v3/network.trt` (пачка до 2). Код сервиса — в `~/gothic-ai/a2f-service/`, на хосте только сборка `native/build/` и `.venv`.
+You need the following collected on the SDK host and the TensorRT ([audio2face.md](../reports/content/2026-11-hero-head/audio2face.md), "As delivered") `~/gothic-ai/a2f/sdk/_build/release` (CUDA 13.3, TensorRT 10.13.3, two edits under CUDA 13 and gcc 15) and `~/gothic-ai/a2f/gen/v3/network.trt` (package up to 2). Service code - in `~/gothic-ai/a2f-service/`, on the host only the `native/build/` assembly and `.venv`.
 
-Каталог модели — `~/gothic-ai/a2f/model/v3.0/`. В нём ссылки на файлы `gen/v3`, их ставит `install.sh`, если каталога нет. Свой файл форм решателя (`face-shapes.md`, «Решение») кладётся вместо ссылки `bs_skin_Mark.npz`, после этого `systemctl --user restart gothic-a2f`. Другой каталог задаёт настройка юнита `A2F_MODEL_DIR`: строка `GPU_A2F_MODEL_DIR=…` в `.env` репозитория, её отправляет `scripts/deploy-gpu.sh`.
+Catalogue of the model — `~/gothic-ai/a2f/model/v3.0/`. It links to `gen/v3` files, and it puts them in `install.sh` if there is no directory. The solver form file (`face-shapes.md`, "Solution") is placed instead of the `bs_skin_Mark.npz` link `systemctl --user restart gothic-a2f`. Another directory sets the `A2F_MODEL_DIR` unit setting: the `GPU_A2F_MODEL_DIR=…` string in the `.env` repository sends it `scripts/deploy-gpu.sh`.
 
-| Ключ | Окружение | По умолчанию |
+| Key key | Circumstances | Default |
 |---|---|---|
-| `--host`, `--port` | `A2F_HOST`, `A2F_PORT` (из `GOTHIC_A2F_URL`) | `127.0.0.1:47839` |
+| `--host`, `--port` | `A2F_HOST`, `A2F_PORT` (from `GOTHIC_A2F_URL`) | `127.0.0.1:47839` |
 | `--model-dir` | `A2F_MODEL_DIR` | `~/gothic-ai/a2f/model/v3.0` |
-| `--face` | `A2F_FACE` | `Mark` (имя из `identities` модели) |
+| `--face` | `A2F_FACE` | `Mark` (name `identities` model) |
 | `--solver cpu\|gpu` | `A2F_SOLVER` | `cpu` |
-| `--model-name` | `A2F_MODEL_NAME` | `v3.0` (поле `model` в `/health`) |
+| `--model-name` | `A2F_MODEL_NAME` | `v3.0` (field `model` in `/health`) |
 
-## Развёртывание и логи
+## Deployment and logs
 
-Из корня репозитория, с `GOTHIC_A2F_URL=http://<адрес dev-ubuntu>:47839` в `.env`:
+From the root of the repository, with `GOTHIC_A2F_URL=http://<адрес dev-ubuntu>:47839` in `.env`:
 
 ```bash
 scripts/deploy-gpu.sh a2f
 ```
 
-Команда копирует пакет в `~/gothic-ai/a2f-service/`, собирает `native/build/liba2f_engine.so`, ставит окружение (`uv sync --locked --no-dev`) и пользовательский юнит `gothic-a2f`: ядра 2–11, перезапуск при падении. Готовность отмечает строка журнала `listening on … ready in … s`.
+The team copies the packet to `~/gothic-ai/a2f-service/`, assembles `native/build/liba2f_engine.so`, puts environment (`uv sync --locked --no-dev`) and custom unit `gothic-a2f`: 2–11 cores, restart when dropped. Readiness marks a line of the magazine `listening on … ready in … s`.
 
 ```bash
 systemctl --user status gothic-a2f
@@ -71,7 +71,7 @@ journalctl --user -u gothic-a2f -f
 systemctl --user disable --now gothic-a2f
 ```
 
-## Проверки
+## Checks
 
 ```bash
 uv run --locked pytest -q        # контракт на поддельном движке, без GPU
@@ -79,30 +79,30 @@ uv run --locked ruff check .
 python3 a2f-service/check.py "$GOTHIC_A2F_URL" line.wav [emotion] [--csv a2f-weights.csv]
 ```
 
-[`check.py`](check.py) проверяет живой сервис с любой машины, ему хватает стандартной библиотеки. Что он смотрит:
-- здоровье сервиса;
-- число кадров: длительность × 30 ± 1;
-- 52 формы и длину данных;
-- отказы: пустое тело, частота, неизвестная эмоция, сила больше 1, 31 с звука.
+[`check.py`](check.py) checks the live service from any machine, it is enough standard library. What is he watching:
+- health-care;
+- number of personnel: duration × 30 ± 1;
+- 52 form and length;
+- failures: empty body, frequency, unknown emotion, strength greater than 1, 31 with sound.
 
-С `--csv` он сверяет дорожку с выходом `a2f-weights` на том же wav и с той же меткой (у `a2f-weights` метка пишется `name=strength`): каждая вторая строка CSV против кадров дорожки.
+With `--csv`, he compares the track with the output of `a2f-weights` on the same wav and with the same label ( `a2f-weights` label is spelled `name=strength`): every second line of CSV vs. track frames.
 
-## Замеры (2026-11-12, RTX 3090)
+## Measurements (2026-11-12, RTX 3090)
 
-Рядом работали Gemma, Strands, FRIDA и детектор смеха. Запросы шли с Mac через Tailscale.
+Nearby worked Gemma, Strands, FRIDA and laughter detector. The requests came with Mac through Tailscale.
 
 | | |
 |---|---|
-| Совпадение с `a2f-weights`, `orig_hero` 9 с, нейтрально / `anger:0.8,disgust:0.3` | средняя разница 0,00050 / 0,00052, максимум 0,0020 (полбайта); больше байта — 0 весов из 14 040 |
-| Холодный старт: `systemctl --user restart` → ответ `/health` | 1,5 с (загрузка модели с прогревом — 0,9–1,0 с) |
-| Реплика 3 с, счёт / запрос с Mac | 0,29–0,34 с / 0,31–0,33 с |
-| Реплика 9 с, счёт / запрос с Mac | 0,85 с / 0,90–0,94 с (на 24 кГц с переводом частоты — 0,84 с / 0,88–0,90 с) |
-| Два запроса по 9 с одновременно | первый 0,91–0,94 с, второй ждёт его и готов за 1,75–1,78 с; счёт каждого 0,85–0,87 с |
-| Видеопамять сервиса (`nvidia-smi` раз в 0,2 с) | пик 1586 МиБ (1,66 ГБ), под двумя запросами не растёт; всего на карте 17,6 ГиБ из 24 |
-| Решатель на GPU (`--solver gpu`), 9 с | счёт 0,15 с, средняя разница с `a2f-weights` 0,028 |
+| Coincidence with `a2f-weights`, `orig_hero` 9 s, neutral / `anger:0.8,disgust:0.3` | average difference 0,00050 / 0,00052, maximum 0,0020 (half byte); more bytes - 0 scales from 14 040 |
+| Cold start: `systemctl --user restart` → answer `/health` | 1,5 s (loading the model with warming up - 0,9–1,0 s) |
+| Remark 3 s, account / request c Mac | 0,29–0,34 s/ 0,31–0,33 s |
+| Remark 9 s, account / request c Mac | 0,85 s/ 0,90–0,94 s (24 kHz with frequency translation – 0,84 s/ 0,88–0,90 s) |
+| Two 9 queries simultaneously | first 0,91–0,94 s, second is waiting for it and ready for 1,75–1,78 s; score 0,85–0,87 with |
+| Video Memory of the service (`nvidia-smi` times in 0,2 s) |  1586 MB peak (1,66 GB), does not grow under two requests; just on a 17,6 Gib map from 24 |
+|  GPU (`--solver gpu`), 9 s |  0,15 s, average difference with `a2f-weights` 0,028 |
 
-Первый запрос с Mac после долгого простоя дольше на 1,5 с при обычном счёте: так соединение Tailscale выходит из простоя.
+First Mac request after long 1,5 downtime longer with normal count: This is how the Tailscale connection gets out of idle.
 
-## План и журнал
+## Plan and log
 
-- 2026-11-12: сервис `gothic-a2f` развёрнут на dev-ubuntu (`scripts/deploy-gpu.sh a2f`, порт 47839). Решатель — на CPU: решатель SDK на GPU не совпадает с `a2f-weights`. Первая сверка расходилась до 0,055 в трёх кадрах из 540, потому что PCM делился на 32768, а `AudioFile` делит на 32767. После правки остались только различия квантования.
+- 2026-11-12:  `gothic-a2f` service deployed on dev-ubuntu (`scripts/deploy-gpu.sh a2f`, port 47839).  CPU: SDK solver on GPU does not match `a2f-weights`. The first check went up to 0,055 three-shot 540Because PCM split 32768eh `AudioFile` divide 32767. After the editing, only the differences in quantization remained.

@@ -1,13 +1,13 @@
-## Пробелы покрытия
+## Coverage gaps
 
-Часть реестра фич; [как читать столбцы](../features.md#как-читать-столбцы).
+Part of the [feature registry](../features.md). See the [column guide](../features.md#reading-the-columns).
 
-Эти фичи включены, но ни один сценарий e2e и ни один бенч их не проверяет. pytest здесь не в счёт.
+These features are included, but no e2e script and no benchmark checks them. pytest here.
 
-- Запросы к Responses по WebSocket (`--no-websocket`).
-- Быстрые звуки, пока модель думает (`say.filler`).
-- Реакция планировщика на физический шум (`npc_event noise` → `npc_act investigate`). Движковую часть проверяют бенчи `physics-noise*`, серверную — никто.
+-  Responses requests for WebSocket (`--no-websocket`).
+- Fast sounds while the model is thinking (`say.filler`).
+- Planner's response to physical noise (`npc_event noise` → `npc_act investigate`). Engine part checks benches `physics-noise*`, server – no one.
 
-Проверяются не в каждом прогоне:
-- **только с моделями на dev-ubuntu:** реплики в бою от Gemma, трейс хода (`m5` с `QUICK_URL`), планировщик в `day` и `initiative` (с `DECIDER_URL`);
-- **только живыми прогонами:** кто вклинится в беседу (`interject`), карточки характера (`haggle`), шоураннер на настоящей модели (`showrunner_live`, `vanilla_line_live`).
+Not checked in every run:
+- **model-only dev-ubuntu:** battle-fight Gemma, track of the stroke (`m5` with `QUICK_URL`), planner in `day` and `initiative` (c `DECIDER_URL`);
+- **lively:** who will wedge into the conversation (`interject`), character cards (`haggle`), showrunner on the real model (`showrunner_live`, `vanilla_line_live`).

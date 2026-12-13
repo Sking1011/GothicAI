@@ -1,420 +1,420 @@
-# Падение с защитой: исследование шага 1
+# Falling with protection: a step study 1
 
-2026-11-14. Заметка к шагу 1 [плана «Физический персонаж»](../../../docs/physical-character-plan.md): сбитый с ног падает как человек, который защищается. Здесь — эталон с числами, чужие решения, пробелы движка, способ сделать и способ приёмки. Код не менялся.
+2026-11-14.  1 [plan "Physical character"](../../../docs/physical-character-plan.md) step note: knocked down falls like a man who defends himself. Here is a standard with numbers, other people's solutions, engine spaces, how to do and how to accept. The code hasn't changed.
 
-## Коротко
+## Summary
 
-- **Цель:** при нокдауне руки приходят к земле раньше торса, локти согнуты, голова не бьётся о землю первой.
-- **Способ:** защитная поза — запись в один кадр на скелете Gothic, её строит уже существующий `own_poses.py`. Рэгдолл получает позу как цель моторов вместо углов последнего кадра.
-- **Главная находка:** нынешние моторы рук слишком слабы. С пределом момента «масса части × 8» рука проходит 90° примерно за 0,4 с, а всё падение длится около 0,7 с. Рукам нужен свой профиль: момент в два-три раза выше и выход в позу за 0,25–0,3 с.
-- **Поправка к плану:** «руки выходят в позу за 100–150 мс» было ошибкой. Человеку и моторам на это нужно 0,25–0,3 с; правило другое — руки на месте не позже чем за 0,1 с до касания.
-- **Приёмка:** клипы «было | стало» четырёх направлений глазом пользователя; числа стенда — ограничители.
+- **Goal:** when knocking down, the hands come to the ground before the torso, the elbows are bent, the head does not beat the ground first.
+- **Approach:** protective posture – recording in one frame on the skeleton of Gothic, it builds an existing one `own_poses.py`. Ragdoll gets a pose as the goal of the motors instead of the corners of the last frame.
+- **The main find:** the current motors are too weak. With the moment limit of the "part mass × 8", the hand passes 90° approximately for 0,4 s, and the whole fall lasts about 0,7 s Hands need their own profile: the moment is two to three times higher and the exit position for 0,25–0,3 s the help of the scoring.
+- **Amendment to the plan:** "hands go out for a pose for 100–150 ms" was a mistake. Humans and motors need 0,25–0,3 with this; the other rule is that the hands are in place no later than 0,1 with the touch.
+- **Acceptance:** videos "Was | Became" Four Directions with the User’s Eye; number of the test bench - limiters.
 
-## Как это выглядит на деле
+## How this works in practice
 
-Опыты с неожиданным падением молодых людей с высоты роста ([Hsiao и Robinovitch, 1998](https://doi.org/10.1016/s0021-9290(97)00114-0), [аннотация](https://scilit.com/publications/1422f5a5a063022c36b60e8b287ae335)):
+Experiences with the unexpected fall of young people from heights of growth ([Hsiao and Robinovitch, 1998](https://doi.org/10.1016/s0021-9290(97)00114-0), [abstract](https://scilit.com/publications/1422f5a5a063022c36b60e8b287ae335)):
 
-- **Падение — не случайный набор движений**, а повторяемая последовательность, которая готовит безопасное приземление.
-- **Ладони касаются земли во всех падениях:** вперёд, назад и вбок.
-- **Назад:** таз касается земли всегда, запястье — почти одновременно с ним, в среднем через 38 мс.
-- **Вбок:** корпус разворачивается, чтобы не упасть на бедро. Боковое падение превращается в падение вперёд или назад.
-- **Время:** от потери равновесия до касания проходит около 0,7 с; в работах, которые ссылаются на статью, называют 0,7–1,2 с ([обзор](https://www.frontiersin.org/article/10.3389/fneur.2018.00986/full)).
+- **Falling is not a random set of movements**, a a repeatable sequence that prepares a safe landing.
+- **The palms touch the ground in all falls:** forward, backward and sideways.
+- **Back up:** the pelvis touches the ground always, the wrist almost simultaneously with it, on average through 38 ms.
+- **sideways:** the body is turned around so as not to fall on the thigh. A side fall turns into a fall forward or backwards.
+- **Time:** from loss of balance to touch passes about 0,7 s; the papers that refer to the article are called 0,7–1,2 s ([survey](https://www.frontiersin.org/article/10.3389/fneur.2018.00986/full)).
 
-Другие числа:
+Other numbers:
 
-| Что | Число | Источник |
+| What | Number | Source |
 |---|---|---|
-| Трицепс включается до касания | за 119 мс | [опыт с падением вперёд](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding) |
-| Бицепс включается до касания | за 98 мс | там же |
-| Локоть в момент касания | около 129° разгибания, то есть согнут на ~50° | там же |
-| Скорость запястья при касании, падение вперёд | 1,33 м/с | [J. Biomech., 2006](https://bvbvf1.bib-bvb.de/vufind/PrimoRecord/cdi_proquest_miscellaneous_68611224) |
-| То же назад, колени согнуты | 2,01 м/с | там же |
-| То же назад, колени прямые | 2,27 м/с | там же |
+| Triceps are activated before touching |  119 ms | [drop-forward](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding) |
+| The biceps are activated before touching |  98 ms | there |
+| Elbow at the time of touch | about 129° extension, that is, bent on ~50° | there |
+| Wrist speed when touching, falling forward | 1,33 m/s | [J. Biomech., 2006](https://bvbvf1.bib-bvb.de/vufind/PrimoRecord/cdi_proquest_miscellaneous_68611224) |
+| Same thing back, knees bent | 2,01 m/s | there |
+| Same back, knees straight | 2,27 m/s | there |
 
-Падение назад короче падения вперёд. Его смягчает приседание: ноги гасят энергию, человек «садится» ([Robinovitch и др., 2004](https://www.scilit.net/publications/0b2fd55c4a9a3c2e853571067ac20a67)).
+Falling backwards is shorter than falling forwards. It softens the squat: legs extinguish energy, a person "sets down" ([Robinovitch etc., 2004](https://www.scilit.net/publications/0b2fd55c4a9a3c2e853571067ac20a67)).
 
-Не подтверждено источником: прижатый к груди подбородок при падении назад. Это приём страховки из борьбы; в заметке он остаётся замыслом позы, а не эталоном.
+Not confirmed by source: chin pressed to the chest when falling back. It's a fight insurance policy; in the note, he remains the design of the pose, not the standard.
 
-**Вывод для поз.** Нужны три позы и зеркало одной из них:
+**Conclusion for postures.** You need three poses and a mirror of one:
 
-- **вперёд** — обе руки вперёд-вниз, локти согнуты на ~50°, ладони к земле, голова поднята;
-- **назад** — бёдра и колени согнуты («сесть»), руки назад-вниз за таз, голова к груди;
-- **вбок** — корпус повёрнут к земле, ближняя рука выставлена; левая и правая зеркальны.
+- **forward** — both hands forward and down, elbows bent on ~50°, palms to the ground, head raised;
+- **backwards** — the hips and knees are bent ("sit"), hands back and down behind the pelvis, head to chest;
+- **sideways** — the body is turned to the ground, the near hand is exposed; left-and-right mirror.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Euphoria** (GTA IV, GTA V) держит отдельные поведения: `catchFall` выставляет руки и задаёт их силу и работу с контактом земли; `highFall` и `smartFall` ведут тело в полёте и берут руки из `catchFall`; `rollDownStairs` включается, когда скорость тела выше порога; `bodyBalance` отвечает за руки вне защиты ([описание API](https://docs.ragecoop.com/SHVDN/GTA.NaturalMotion.html), [`catchFall`](https://nitanmarcel.github.io/scripthookvdotnet/scripting_v2/GTA.NaturalMotion.CatchFallHelper.html)). Это документация инструмента для модов, а не Rockstar; внутреннее устройство она не раскрывает.
-- **Overgrowth** строит движение на нескольких ключевых позах и пружинах между ними ([обсуждение доклада GDC](https://discussions.unity.com/t/an-indie-approach-to-procedural-animation-gdc-video-talk/538228)). Нам подходит та же мысль: поза — цель, пружина — путь.
-- **Передача тела физике** ломается, если не задать телам скорости живой позы: рэгдолл дёргается ([разбор](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Physics_Integration/01_introduction.html)). У нас это уже сделано: скорость рождения сверяет стенд `ragdoll-birth-velocity`.
+- **Euphoria** (GTA IV, GTA V)  `catchFall` puts out its hands and sets their strength and work with the ground contact; `highFall` and `smartFall` lead the body in flight and take their hands from the `catchFall`; `rollDownStairs` it is activated when the body speed is above the threshold; `bodyBalance` hands off guard ([description API](https://docs.ragecoop.com/SHVDN/GTA.NaturalMotion.html), [`catchFall`](https://nitanmarcel.github.io/scripthookvdotnet/scripting_v2/GTA.NaturalMotion.CatchFallHelper.html)). It is a documentation tool for mods, not Rockstar; the internal structure does not reveal.
+- **Overgrowth** builds movement on several key poses and springs between them ([discussion GDC](https://discussions.unity.com/t/an-indie-approach-to-procedural-animation-gdc-video-talk/538228)). We are guided by the same idea: posture is the goal, spring is the path.
+- **Transfer of the body to physics** breaks, if you do not ask the bodies the speed of a living posture: ragdoll twitches ([analysis](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Physics_Integration/01_introduction.html)). We have already done this: the speed of birth compares the test bench `ragdoll-birth-velocity`.
 
-Ловушки:
+Pitfalls:
 
-- **«Зомби»:** сильные моторы держат позу как доску. Нужен предел момента и уступающие локти.
-- **«Отжимание»:** руки с большим моментом держат тело над землёй. После касания момент должен падать.
-- **Цель вне пределов сустава:** мотор спорит с ограничением и дрожит. Позы проверяются по таблице пределов.
-- **Симметрия:** две одинаковые руки выглядят механически. Нужна разница между руками в позе.
-- **Спор реакций:** реакция на удар и рэгдолл смерти мешают друг другу ([форум Unreal](https://forums.unrealengine.com/t/hit-reaction-ragdoll-conflict/394832)). Умерший в падении должен сразу потерять защиту.
+- **"Zombies":** strong motors hold the pose like a board. We need a limit of time and inferior elbows.
+- **"Push-ups":** hands with a big moment hold the body above the ground. After touching, the moment should fall.
+- **Target outside the joint:** the motor argues with the restriction and trembles. Poses are checked against the table of limits.
+- **Symmetry:** two identical hands look mechanical. You need a difference between your hands in position.
+- **Reaction dispute:** reaction to Strike and Ragdoll Deaths Interfere with Each Other ([forum Unreal](https://forums.unrealengine.com/t/hit-reaction-ragdoll-conflict/394832)). The person who died in a fall should immediately lose protection.
 
-## Что умеет движок
+## Engine capabilities
 
-**Как падает тело сейчас.**
+**How the body falls now.**
 
-- `Npc::knockDownMelee` ([npc_damage.cpp:199](../../../OpenGothic/common/world/objects/npc_damage.cpp)) создаёт рэгдолл и вызывает `Ragdoll::knockOff` ([ragdoll.cpp:1703](../../../OpenGothic/common/physics/ragdoll.cpp)).
-- `knockOff` бросает верх тела вдоль удара со скоростью 1,4–2,6 м/с; таз получает 40 %, ноги — ничего.
-- При рождении `startFade` запоминает повороты частей, и `stepFade` ([ragdoll.cpp:894](../../../OpenGothic/common/physics/ragdoll.cpp)) держит их моторами: пружина 6 Гц, затухание 1, предел момента «масса части × 8 × вес × сила».
+- `Npc::knockDownMelee` ([npc_damage.cpp:199](../../../OpenGothic/common/world/objects/npc_damage.cpp)) he creates a ragdoll and calls `Ragdoll::knockOff` ([ragdoll.cpp:1703](../../../OpenGothic/common/physics/ragdoll.cpp)).
+- `knockOff` throws the top of the body along the impact at a speed of 1,4–2,6 m / s; the pelvis gets 40 %, the legs - nothing.
+- At birth, `startFade` remembers the rotations of parts, and `stepFade` ([ragdoll.cpp:894](../../../OpenGothic/common/physics/ragdoll.cpp)) keeps them motorized  6 Hz spring, 1 attenuation, limit of moment "part mass × 8 × weight × force".
 
-| Группа | Держит, с | Гаснет за, с | Сила |
+| Group | Here, with | Gazes out for, with | Force |
 |---|---|---|---|
-| ноги | 0,12 | 0,5 | 4 |
-| позвоночник | 0,25 | 0,8 | 2 |
-| шея и голова | 0,15 | 0,7 | 1 |
-| руки и остальное | 0,05 | 0,45 | 1 |
+| leg | 0,12 | 0,5 | 4 |
+| spine | 0,25 | 0,8 | 2 |
+| neck and head | 0,15 | 0,7 | 1 |
+| hands and things | 0,05 | 0,45 | 1 |
 
-- Тело лежит не меньше 1,2 с. Подъём начинается, когда все части 0,3 с медленнее 20 см/с и 0,5 рад/с, либо принудительно через 3 с ([npc_damage.cpp:331](../../../OpenGothic/common/world/objects/npc_damage.cpp)).
-- Подъём — `S_WOUNDED` или `S_WOUNDEDB` по `Ragdoll::onBack`.
-- Удар торса, таза и головы о землю даёт урон: скорость контакта собирает `recordImpactSpeed` ([collisionworld.cpp:1593](../../../OpenGothic/common/physics/collisionworld.cpp)).
+- The body is not less than 1,2 s. Ascent begins when all parts of 0,3 are slower than 20 cm/s and 0,5 rad/s, or forced through 3 s ([npc_damage.cpp:331](../../../OpenGothic/common/world/objects/npc_damage.cpp)).
+- Ascent: `S_WOUNDED` or `S_WOUNDEDB` in `Ragdoll::onBack`.
+- The impact of the torso, pelvis and head on the ground causes damage: the speed of contact collects `recordImpactSpeed` ([collisionworld.cpp:1593](../../../OpenGothic/common/physics/collisionworld.cpp)).
 
-**Что уже есть для шага.**
+**What's already for the step.**
 
-- **Цель из анимации у моторов есть** — в живой реакции цепочки: `driveMotors` ([ragdoll.cpp:825](../../../OpenGothic/common/physics/ragdoll.cpp)) ставит мотору поворот части относительно родителя из позы анимации. Перевод позы в цели частей делает `posedFrame` в `Ragdoll::moveKinematic`.
-- **Позу клипа можно взять, не проигрывая его:** отдельный `Pose` с `startAnim` и `animRelative`, как в выборке удара ([npc_melee_shadow.cpp:177](../../../OpenGothic/common/world/objects/npc_melee_shadow.cpp)).
-- **Инструмент поз есть:** [`own_poses.py`](../../../scripts/content/anim/own_poses.py) строит ключевую позу на `BIP01` из чисел (углы таза, груди и головы, руки и ноги через IK) и пишет запись в один кадр.
-- **Кисти — отдельные части тела:** зоны попадания выделяют кисть и пальцы ([hitzones.cpp](../../../OpenGothic/common/graphics/mesh/hitzones.cpp)).
-- **Стенд нокдауна есть:** [`knockdown-launch.bench`](../../../scripts/bench/knockdown-launch.bench) ставит пару бойцов, оглушает и бьёт; события `knockdown` и `getup_start` с временем ожидания уже пишутся в журнал.
+- **The purpose of animation motors have** — in live chain reaction: `driveMotors` ([ragdoll.cpp:825](../../../OpenGothic/common/physics/ragdoll.cpp)) puts the motor to rotate the part relative to the parent from the animation pose. Translating the poses into the parts goals makes `posedFrame` in `Ragdoll::moveKinematic`.
+- **You can take the position of the clip without losing it:** separate `Pose` with `startAnim` and `animRelative`, as in the impact sample ([npc_melee_shadow.cpp:177](../../../OpenGothic/common/world/objects/npc_melee_shadow.cpp)).
+- **Position tool is here:** [`own_poses.py`](../../../scripts/content/anim/own_poses.py) builds a key pose on `BIP01` from numbers (pelvic angles, chest and head, arms and legs through IK) and writes a single frame entry.
+- **Hands - individual parts of the body:** zones of contact allocate hand and fingers ([hitzones.cpp](../../../OpenGothic/common/graphics/mesh/hitzones.cpp)).
+- **There's a knockdown test bench:** [`knockdown-launch.bench`](../../../scripts/bench/knockdown-launch.bench) he puts a couple of fighters in, stuns and hits;  `knockdown` and `getup_start` events with waiting time are already written in the journal.
 
-**Пробелы.**
+**Gaps.**
 
-1. У лежащего рэгдолла нет входа целевой позы: цели — только повороты момента рождения.
-2. Профиль затухания один на часть: «держит, потом гаснет». Нет фаз «выйти в позу → держать до касания → уступить».
-3. Нет признака «кисть или предплечье коснулись земли»: контакты считаются только для торса, таза и головы.
-4. Нет выбора позы по направлению падения.
-5. Защитных поз нет.
+1. The lying ragdoll has no input of the target posture: goals are only turns of the moment of birth.
+2. The swelling profile is one-on-a-part: "holds, then goes out.". No phases "to go into position → hold until touch → give way".
+3. There is no sign of "hand or forearm touched the ground": contacts are counted only for the torso, pelvis and head.
+4. No choice of posture in the direction of falling.
+5. No protective postures.
 
-**Оценка моторов рук.** Допущения: рука 3,5 кг, длина 0,6 м, часть «плечо» около 2 кг; точные массы частей покажет стенд.
+**Evaluation of hand motors.** Assumptions: 3,5 kg arm, length 0,6 m, part of the "shoulder" about 2 kg; exact mass of parts will show the test bench.
 
-- Момент инерции руки у плеча — около 0,42 кг·м².
-- Нынешний предел — 2 кг × 8 = 16 Н·м. Поворот на 90° занимает около 0,41 с. При падении в 0,7 с рука не успевает.
-- Чтобы пройти 90° за 0,3 с, нужно около 30 Н·м, за 0,25 с — около 42 Н·м. Это «масса × 15…21» и в пределах силы человека.
-- Пружина 6 Гц при критическом затухании доходит до 90 % цели за 0,1 с, так что частоту менять не нужно: ограничивает момент.
+- The moment of inertia of the arm at the shoulder is about 0,42 kg·m².
+- The current limit is 2 kg × 8 = 16 N·m. The rotation on 90° takes about 0,41 s. When falling in 0,7, the hand does not have time.
+- To pass 90° for 0,3 s, you need about 30 N·m, for 0,25 s - about 42 N·m. It is "mass × 15…21" and within the limits of human power.
+- The 6 Hz spring reaches 90 % of the target for 0,1 s with critical attenuation, so the frequency does not need to be changed: the moment limits.
 
-## Способ
+## Approach
 
-**Позы.**
+**Postures.**
 
-- Четыре записи в один кадр: `S_BRACE_F`, `S_BRACE_B`, `S_BRACE_L`, `S_BRACE_R`. Строит `own_poses.py` из чисел; боковые зеркальны.
-- С круга 2 поз по две на направление: `S_BRACE_*` «тянусь к земле» до касания и `S_BRACELAND_*` «принял удар» после него ([вторая поза](#вторая-поза-принял-удар-2026-11-14)).
-- Мотору важны только углы суставов, поэтому поза задаётся стоя: наклон тела в мире роли не играет.
-- Углы каждой позы сверяются с пределами суставов рэгдолла. Руки не симметричны: одна на 10–15° впереди другой.
-- Зверям и скелетам без этих записей поза не ставится, тело падает как сейчас.
+- Four single-frame recordings: `S_BRACE_F`, `S_BRACE_B`, `S_BRACE_L`, `S_BRACE_R`. Builds `own_poses.py` from numbers; side-mirror.
+- From the 2 circle, poses two in direction: `S_BRACE_*` "reaching for the ground" before touching and `S_BRACELAND_*` "takes a hit" after it ([second-hand](#second-pose-takes-a-hit-2026-11-14)).
+- The motor is important only the angles of the joints, so the pose is set standing: the tilt of the body in the world does not play a role.
+- The angles of each pose are checked from the outside of the ragdoll joints. Hands are not symmetrical: one on 10–15° ahead of the other.
+- Animals and skeletons without these records pose is not put, the body falls as it is now.
 
-**Движок.**
+**Engine.**
 
-- Новый вход `Ragdoll`: модельная поза и профиль. Поза переводится в цели частей тем же `posedFrame`.
-- `stepFade` получает фазы. Начальные числа, дальше — подбор по клипам:
+- New entry `Ragdoll`: model posture and profile. The position is translated into the goals of the parts by the same `posedFrame`.
+- `stepFade` phase-in. Initial numbers, then - selection by clips:
 
-| Группа | Выход в позу | Держит | Уступает | Момент |
+| Group | Exiting pose | Holds it | Relents | Moment |
 |---|---|---|---|---|
-| руки | 0,25–0,3 с | до касания кисти или предплечья, не дольше 0,7 с | до 35 % за 0,1 с, до нуля за 0,4 с | масса × 15…21 |
-| шея и голова | 0,25 с | пока торс не лёг, не дольше 1,0 с | 0,4 с | масса × 12 |
-| позвоночник | как сейчас | как сейчас | как сейчас | как сейчас, цель — поза |
-| ноги, вперёд и вбок | — | как сейчас | как сейчас | как сейчас |
-| ноги, назад | 0,12 с | цель — присед | 0,5 с | как сейчас |
+| hands | 0,25–0,3 s | before touching the hand or forearm, no longer than 0,7 s | up to 35 % for 0,1 s, down to zero for 0,4 s | mass × 15…21 |
+| neck and head | 0,25 s | until the torso is down, no longer than 1,0 s | 0,4 s | mass × 12 |
+| spine | like | like | like | like now, the goal is a pose |
+| legs, forward and sideways | — | like | like | like |
+| leggings | 0,12 s | squat | 0,5 s | like |
 
-- Признак касания: первый контакт кисти или предплечья с землёй, мебелью или подвижным предметом.
-- Выбор позы — по направлению броска в системе тела: сектор ±60° вперёд, ±60° назад, остальное — бок.
-- Защищается только живой в сознании: нокдаун `melee_posture`. Смерть и оглушение без сознания идут прежним путём. Если тело умирает в падении, защита снимается сразу.
-- Восстановленное из сейва тело защиты не получает, как и сейчас мышц.
-- Выключатель: `[GAME] ragdoll_brace=1`, Marvin `toggle ragdoll_brace`, `RAGDOLL_BRACE=0` в стендах.
+- Sign of touch: first contact of the hand or forearm with the ground, furniture or moving object.
+- Pose selection – in the direction of the throw in the body system: sector ±60° forward, ±60° back, the rest sideways.
+- Only the living in the mind is protected: knockdown `melee_posture`. Death and stunning without consciousness go the same way. If the body dies in a fall, the protection is removed immediately.
+- Recovered from the save body does not receive protection, as now muscles.
+- Switch: `[GAME] ragdoll_brace=1`, Marvin `toggle ragdoll_brace`, `RAGDOLL_BRACE=0` in test benchs.
 
-**Побочные эффекты, которые надо измерить.**
+**Side effects that need to be measured.**
 
-- Урон от удара о землю считается по скорости торса. Руки её снизят, и урон упадёт.
-- Время до подъёма может сдвинуться: тело ложится иначе.
-- Тактика у лежащего и баланс арены зависят от этого времени.
+- Damage from impact to the ground is considered to be the speed of the torso. Hands will lower it, and damage will fall.
+- Time to rise may shift: the body lies differently.
+- The tactics of the reclining and the balance of the arena depend on this time.
 
-## Приёмка
+## Acceptance
 
-**Стенд `ragdoll-brace`.** Пары бойцов, как в `knockdown-launch`; атакующий стоит спереди, сзади и с боков от жертвы. Места: ровное поле, склон, у стены, лестница. Каждая ячейка снимается дважды с одним зерном: `RAGDOLL_BRACE=0` и `=1`.
+**Test setup `ragdoll-brace`.** Couples of fighters, like in `knockdown-launch`; the attacker test benchs in front, behind and on the sides of the victim. Places: flat field, slope, wall, stairs. Each cell is removed twice with one grain: `RAGDOLL_BRACE=0` and `=1`.
 
-**Числа-ограничители** (пишет движок в журнал стенда на каждое падение):
+**Limiting numbers** (write engine to magazine test bench for every fall):
 
-| Мера | Порог |
+| Mera | Threshold |
 |---|---|
-| кисть касается земли раньше торса или не позже чем через 50 мс | не меньше 80 % падений вперёд и назад |
-| скорость удара головы о землю, медиана | ниже прежней не меньше чем на 30 % |
-| кисть ниже земли | не больше 3 см |
-| локоть в момент касания | согнут на 30–70° |
-| ожидание подъёма `wait_ms`, медиана | в пределах ±150 мс от прежней |
-| доля принудительных подъёмов | не выше прежней |
-| p95 шага физики при двух падающих телах | в бюджете плана |
+| the hand touches the ground before the torso or no later than through 50 ms | at least 80 % of forward and backward falls |
+| head-to-ground speed, median | less than the previous 30 % |
+| brush | not more than 3 cm |
+| elbow-in touch-point | flex 30–70° |
+| expectation of `wait_ms` rise, median | within ±150 ms of the previous |
+| force-lift | no higher than before |
+| p95 physics step with two falling bodies | plan-budget |
 
-Урон от падения до и после записывается в отчёт. Если медиана меняется больше чем на четверть, решение — за пользователем.
+Damage from falls before and after is recorded in the report. If the median changes by more than a quarter, the decision is up to the user.
 
-**Глаз пользователя.** Ролики «было | стало»: четыре направления на ровном и на склоне, стена, лестница. Провалы, которые ищем глазом: «доска», «зомби», руки сквозь землю, одинаковые падения.
+**Eye of the user.** Casts "was | became": four directions on a flat and on a slope, wall, stairs. Failures that the eye looks for: "board", "zombies", hands through the ground, the same falls.
 
-## Задачи
+## Challenges
 
-| № | Что | Кто |
+| № | What | Whoa |
 |---|---|---|
-| 1 | Позы: четыре записи через `own_poses.py`, лист поз, сверка с пределами суставов | Claude |
-| 2 | Сценарий стенда `ragdoll-brace` и ролики «было» на нынешней игре | Claude |
-| 3 | Движок: вход позы, фазы `stepFade`, признак касания, выбор позы, флаг, меры в журнале, случаи в `gothic-ragdoll-contract` | исполнитель по маршруту, ревью — второй стороной |
-| 4 | Подбор чисел профиля по клипам, ролики «было \| стало», отчёт | Claude |
-| 5 | «Как работает сейчас» в [телах](../../../docs/physics-ragdoll.md), строка реестра фич, журнал плана | вместе с задачей 4 |
-| 6 | Вторая поза: четыре записи `S_BRACELAND_*`, сверка с пределами суставов | Claude |
-| 7 | Движок: момент приземления, переход цели ко второй позе, момент ног после касания | исполнитель по маршруту, после задачи 3 |
+| 1 | Positions: four entries via `own_poses.py`, posture sheet, check-out from the outside of joints | Claude |
+| 2 |  `ragdoll-brace` test bench script and videos "was" on the current game | Claude |
+| 3 | Engine: entry posture, `stepFade` phase, sign of touch, choice of posture, flag, measures in journal, cases in `gothic-ragdoll-contract` | route performer, review - second party |
+| 4 | Selection of profile numbers by clips, videos "was \| became", report | Claude |
+| 5 | "How it works now" in [bodies](../../../docs/physics-ragdoll.md), feature registry string, plan log | task-wise 4 |
+| 6 | Second Pose: Four `S_BRACELAND_*` Records, Checking Outside of the Joints | Claude |
+| 7 | Engine: moment of landing, transition of target to second position, moment of legs after touch | runner-up after the task 3 |
 
-Задачи 1 и 2 идут рядом с задачей 3. Лист поз уходит пользователю вместе с роликами «было»; работа его ответа не ждёт.
+ 1 and 2 are next to the task 3. The posture sheet goes to the user along with the rollers "was"; his work doesn't wait for his answer.
 
-## Открытые вопросы
+## Open questions
 
-- Точные массы частей и время падения в игре: покажет стенд задачи 2.
-- Нужна ли голове отдельная цель «от земли» или хватит позы: решит первый круг клипов.
-- Падение героя с высоты — вне шага (решение 2 плана).
+- Exact Part Masses and Fall Time in the Game: Shows the Task Stand 2.
+- Whether the head needs a separate goal "from the ground" or enough pose: decide the first round of clips.
+- Falling the hero from a height - out of step (solution of the 2 plan).
 
-## Ход работ
+## Status of work
 
-### Позы, круг 1 (2026-11-14)
+### Positions, circle 1 (2026-11-14)
 
-Четыре записи собраны: числа — [`poses-brace.json`](../../../scripts/content/anim/poses-brace.json), сборка — `own_poses.py`. Записи, лист поз и копия контента с позами лежат на хранилище в `anim/2026-11-14-fall-bracing/`; тело на листе — оригинальный контент, в git его нет.
+Four records collected: numbers - [`poses-brace.json`](../../../scripts/content/anim/poses-brace.json), assembly — `own_poses.py`. Records, a list of poses and a copy of the content with poses lie on the vault in the `anim/2026-11-14-fall-bracing/`; the body on the sheet is original content, but it is not in git.
 
-| Поза | Локти, сгиб | Плечо: вперёд / в сторону | Колени | Шея и голова | Самый нагруженный сустав |
+| Position | Elbows, fold | Shoulder: forward/side | Knees | Neck and head | Most loaded joint |
 |---|---|---|---|---|---|
-| `S_BRACE_F` вперёд | 56° и 65° | 53° / 25° и 33° / 12° | 41° | 22° назад | кисть, 0,85 предела |
-| `S_BRACE_B` назад | 53° и 22° | 34° и 22° назад / 38° и 26° | 99° и 94° | 22° к груди | плечо, 0,87 предела |
-| `S_BRACE_L` на левый бок | 31° и 32° | 73° / 49° и 60° / 32° к середине | 52° | 6° назад, наклон от земли | стопа, 0,87 предела |
+| `S_BRACE_F` forward | 56° and 65° | 53° / 25° and 33° / 12° | 41° | 22° backwards | brush, 0,85 limit |
+| `S_BRACE_B` backwards | 53° and 22° | 34° and 22° back / 38° and 26° | 99° and 94° | 22° chest | shoulder, 0,87 limit |
+| `S_BRACE_L` left-side | 31° and 32° | 73° / 49° and 60° / 32° in the middle | 52° | 6° back, tilt off the ground | foot, 0,87 limit |
 
-`S_BRACE_R` — зеркало `S_BRACE_L`.
+`S_BRACE_R` — mirror `S_BRACE_L`.
 
-**Сверка с пределами суставов.** Её делает новый [`ragdoll_limits.py`](../../../scripts/content/anim/ragdoll_limits.py): он повторяет таблицу суставов `ragdoll.cpp` и меряет позу в терминах самих суставов. Все суставы четырёх поз внутри пределов; тест `test_brace_poses_stay_inside_the_ragdoll_joints` держит это. Судьёй остаётся движок: его контракт проверит те же позы на настоящих ограничениях.
+**External reconciliation.** It is done by the new [`ragdoll_limits.py`](../../../scripts/content/anim/ragdoll_limits.py): it repeats the table of the joints `ragdoll.cpp` and measures the posture in terms of the joints themselves. All the joints of the four postures within the limits;  `test_brace_poses_stay_inside_the_ragdoll_joints` test holds it. The judge is the engine: his contract will test the same poses on the real restrictions.
 
-**Что показала сверка.**
+**What the reconciliation showed.**
 
-- **Ладонь к опоре требует полной пронации.** Направление от плеча к кисти всегда лежит в плоскости руки, поэтому ладонь, повёрнутая туда, отстоит от нейтрали ровно на 90°, как ни ставь локоть. Запястье рэгдолла крутится на ±80°. В позах кисть довёрнута на 36–54° от «ладонью точно к опоре» и держит кручение 62–65°. Ладонь ляжет на землю уже от контакта.
-- **Запястье гнётся назад на 45°**, а не на 70–90°, как у человека в упоре. В позах 35–38°: предплечье подходит к земле под углом, а не отвесно.
-- **Локоть рэгдолла — шарнир.** Поворот кисти нельзя делить с предплечьем, как делают позы для анимации: в защитных позах он весь в запястье (`forearm_twist: 0`).
-- **Ключицы висят на шее.** Наклон шеи больше 9° выводит ключицу за её ±10°. Отсюда голова в позах: 22° от груди, а не 30–40°.
-- **Плечо назад — не дальше 40°**, и то при отведении в сторону. В позе «назад» кисти встают у бёдер и чуть позади, а не далеко за спиной.
+- **The palm to the support requires full pronation.** The direction from the shoulder to the hand always lies in the plane of the hand, so the palm, turned there, is separated from the neutral exactly on 90°, no matter how you put your elbow. Ragdoll's wrist is spinning on ±80°. In poses, the brush is turned on 36–54° from "palm exactly to support" and holds the torsion 62–65°. The palm will fall on the ground from contact.
+- **The wrist bends back on 45°**, not 70–90°, like a man in the middle of a bluff.  35–38° poses: Forearm approaches the ground at an angle, not vertically.
+- **Ragdoll's elbow - hinge.** The turn of the hand can not be shared with the forearm, as do poses for animation: in protective poses it is all in the wrist (`forearm_twist: 0`).
+- **The collarbone is hanging around the neck.** The tilt of the neck more than 9° removes the collarbone behind it ±10°. Hence the head in poses: 22° from the chest, not 30–40°.
+- **Shoulder back, no further 40°**, and then, when taken aside. In the "back" position, the hands stand at the hips and slightly behind, rather than far behind the back.
 
-Лист поз — глазу пользователя вместе с роликами «было». Подбор чисел по клипам — задача 4.
+Posture sheet - the user's eye along with the rollers "was". Selection of numbers by clips - a task 4.
 
-### Съёмка «было» (2026-11-14)
+### Shooting "was" (2026-11-14)
 
-Сценарий [`ragdoll-brace-look.bench`](../../../scripts/bench/ragdoll-brace-look.bench) пишет [`look_bench.py`](look_bench.py): нокдаун по стойкости в четыре стороны на открытом поле, по три дубля — сбоку от падения, в три четверти и сбоку с замедлением втрое. Жертва всегда стоит лицом к герою, атакующий — перед ней, за ней или сбоку: толчок идёт от атакующего.
+The [`ragdoll-brace-look.bench`](../../../scripts/bench/ragdoll-brace-look.bench) script writes [`look_bench.py`](look_bench.py): knockdown on resistance in four directions on the open field, three takes - side of the fall, three quarters and side with a slowdown in three ways. The victim always faces the hero, the attacker - in front of her, behind her or from the side: the push comes from the attacker.
 
-Первый прогон стоял на месте `knockdown-launch` и не годился: там угол стены в тени дерева, пара оказалась за кустом. Съёмка перенесена на поле, где сняты принятые ролики анимаций.
+The first run was in place of `knockdown-launch` and was not suitable: there is a corner of the wall in the shade of a tree, the pair was behind the bush. Shooting moved to the field, where the received animations were shot.
 
-Что видно на нынешней игре (`main` до движка шага):
+What is visible on the current game (`main` before the step engine):
 
-- тело падает прямым, «доской», во все четыре стороны;
-- руки остаются вдоль тела до самой земли;
-- вперёд тело приходит лицом, назад — спиной и затылком.
+- the body falls straight, "board", in all four directions;
+- the hands are along the body to the ground;
+- the body comes forward with its face, back with its back and back.
 
-Дубли и сводный ролик лежат на хранилище в `anim/2026-11-14-fall-bracing/was-main/`. Пару «было | стало» сниму заново на одной сборке, с `RAGDOLL_BRACE=0` и `=1`.
+The doubles and the composite roller are in storage in `anim/2026-11-14-fall-bracing/was-main/`. The pair "was | became" will be removed again on one build, with `RAGDOLL_BRACE=0` and the second one `=1`.
 
-### Круг 1 «было | стало» (2026-11-14)
+###  1 "circle was | became" (2026-11-14)
 
-Движок задачи 3 ([PR #1375](https://github.com/kaifaty/GothicAI/pull/1375)) снят тем же сценарием на одной сборке: `RAGDOLL_BRACE=0` и `=1`, по 12 падений, числа профиля начальные. Дубли и сводный ролик — на хранилище, `r1-off/`, `r1-on/`, `brace-was-now-r1.mp4`.
+The 3 ([PR #1375](https://github.com/kaifaty/GothicAI/pull/1375)) task engine is shot with the same scenario on the same build: `RAGDOLL_BRACE=0` and `=1`, 12 drops, profile numbers initial. Doubles and a composite video - to the vault, `r1-off/`, `r1-on/`, `brace-was-now-r1.mp4`.
 
-**Что видно.**
+**What do you see.**
 
-- **Назад.** Тело приседает, руки уходят назад, человек «садится» и перекатывается на спину, голова приподнята.
-- **Вперёд.** Руки выходят вперёд, тело приходит на кисти и предплечья. Раньше оно падало лицом в землю с руками вдоль тела.
-- **На бок.** Ближняя рука тянется к земле, корпус разворачивается. Ноги остаются прямыми: низ тела по-прежнему «доска».
+- **Back up.** The body squats, hands go back, the person "sits down" and rolls on his back, the head is raised.
+- **Let's go.** Hands go forward, the body comes on the hands and forearms. It used to fall face to face with its hands along its body.
+- **Side on.** The near hand reaches for the ground, the body unfolds. Legs remain straight: lower body still "'board'".
 
-**Числа.**
+**Figures.**
 
-| Мера | Без защиты | С защитой |
+| Mera | No defense | Protected |
 |---|---|---|
-| удар головы, медиана | 3,41 м/с | 1,11 м/с |
-| удар головы: назад / вперёд / вправо / влево | 3,66 / 5,14 / 2,55 / 3,40 м/с | 1,23 / 3,76 / 0,66 / 0,62 м/с |
-| локти в момент касания: назад, вперёд | — | 56–59° и 19–20°; 66° и 69° |
-| кисть под опорой | — | до 2,0 см |
-| ожидание подъёма `wait_ms`, медиана | 1850 мс | 2050 мс |
-| принудительных подъёмов | 0 из 12 | 1 из 12 |
+| head-kick, median | 3,41 m/s | 1,11 m/s |
+| head impact: back/forward/right/left | 3,66 / 5,14 / 2,55 / 3,40 m/s | 1,23 / 3,76 / 0,66 / 0,62 m/s |
+| elbows at touch: back, forward | — | 56–59° and 19–20°; 66° and 69° |
+| pole-hand | — | up to 2,0 cm |
+| expectation of `wait_ms` rise, median | 1850 ms | 2050 ms |
+| forced-lift | 0 from 12 | 1 from 12 |
 
-Строку «без защиты» даёт `OPENGOTHIC_BRACE_MEASURE=1`: измерительная оснастка пишет те же меры, тело не трогает.
+" `OPENGOTHIC_BRACE_MEASURE=1` gives the line without protection: the measuring tooling writes the same measures, the body does not touch.
 
-**Против ограничителей.**
+**Against the limiters.**
 
-- Удар головы: медиана ниже на 67 % при пороге 30 %. Падение вперёд — на 27 %, чуть ниже порога.
-- Подъём позже на 200 мс при пороге ±150 мс, один принудительный подъём в боковом падении.
-- Назад кисти и торс касаются одновременно; вперёд кисти раньше торса на 70–80 мс.
+- Head impact: median lower by 67 % at threshold 30 %. Falling forward by 27 %, just below the threshold.
+- Rise later at 200 ms at ±150 ms, one forced rise in lateral fall.
+- The hand and torso touch at the same time; hand before torso at 70–80 ms.
 
-**Вывод.** Одна поза описывает только «тянусь». После касания рука просто слабеет; человек в этот момент сгибает локти и гасит удар, поджимает ноги, доворачивается. Подбор чисел профиля этого не добавит: нужна вторая цель. Пользователь согласился (2026-11-14).
+**Conclusion.** One posture describes only "stretching.". After touching, the hand just weakens; the person at this moment bends his elbows and extinguishes the blow, squeezes his legs, turns around. Selection of profile numbers will not add this: you need a second goal. The user agreed (2026-11-14).
 
-### Вторая поза «принял удар» (2026-11-14)
+### Second pose "takes a hit" (2026-11-14)
 
-**Замысел.** Падение — это два ключа, а не один: «тянусь» и «принял удар». Переход между ними запускает первое касание земли, а не таймер: время падения на ровном месте, на склоне и у стены разное, и клип по часам начал бы гасить удар до касания или после него.
+**Design intent.** Falling is two keys, not one: stretching " and "taking a hit.". The transition between them triggers the first touch of the ground, not a timer: the time of falling on a flat place, on a slope and at the wall is different, and the clip by the clock would begin to extinguish the impact before touching or after it.
 
-**Эталон.** Вторая поза взята из страховки в дзюдо (укеми): удар распределяется по большой площади, голова земли не касается ([обзор биомеханики укеми](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8998643/)). Формы — по тренерской практике, чисел для них в исследованиях я не нашёл:
+**Reference.** The second pose is taken from insurance in judo (ukemi): the blow is distributed over a large area, the head of the ground does not touch the ground ([ukemi biomechanics](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8998643/)). Forms - according to coaching practice, numbers for them in the studies I did not find:
 
-- **вперёд** — предплечья и ладони ложатся на землю перед лицом, локти согнуты около прямого угла, голова повёрнута в сторону и поднята, ноги почти прямые;
-- **назад** — подбородок к груди, спина круглая, колени согнуты и ступни у земли, руки ладонями вниз под 40° от тела;
-- **на бок** — тело ложится на бок и грудь, ближнее предплечье у лица, дальняя рука упирается ладонью перед грудью, ноги поджаты, верхняя сильнее, голова отведена от земли.
+- **forward** — forearms and palms lie on the ground in front of the face, elbows are bent near a right angle, head is turned to the side and raised, legs are almost straight;
+- **backwards** — chin to chest, back round, knees bent and feet near the ground, hands down under 40° from body;
+- **sideways** — body lies on its side and chest, near forearm at its face, the far hand rests with its palm in front of its chest, legs are pressed, the upper one is stronger, the head is removed from the ground.
 
-**Позы.** Числа — в том же [`poses-brace.json`](../../../scripts/content/anim/poses-brace.json), записи и контент с восемью позами — на хранилище (`poses-r2/`, `content-r2/`, лист `brace-land-r2.png`).
+**Postures.** Numbers in the same [`poses-brace.json`](../../../scripts/content/anim/poses-brace.json), records and content with eight poses - on the storage (`poses-r2/`, `content-r2/`, sheet `brace-land-r2.png`).
 
-| Поза | Локти, сгиб | Колени | Бёдра, сгиб | Шея и голова |
+| Position | Elbows, fold | Knees | Hips, fold | Neck and head |
 |---|---|---|---|---|
-| `S_BRACELAND_F` вперёд | 101° и 94° | 25° и 20° | 14° и 18° | назад 15°, поворот в сторону 27° |
-| `S_BRACELAND_B` назад | 35° и 23° | 86° и 97° | 43° и 54° | 22° к груди |
-| `S_BRACELAND_L` на левый бок | 107° и 91° | 64° и 79° | 42° и 61° | назад 20°, наклон от земли |
+| `S_BRACELAND_F` forward | 101° and 94° | 25° and 20° | 14° and 18° | back 15°, turn to the side 27° |
+| `S_BRACELAND_B` backwards | 35° and 23° | 86° and 97° | 43° and 54° | 22° chest |
+| `S_BRACELAND_L` left-side | 107° and 91° | 64° and 79° | 42° and 61° | back 20°, tilt from the ground |
 
-`S_BRACELAND_R` — зеркало `S_BRACELAND_L`. Все суставы внутри пределов; тот же тест держит обе группы поз.
+`S_BRACELAND_R` — mirror `S_BRACELAND_L`. All joints within limits; the same test holds both groups of poses.
 
-**Что показала сверка.**
+**What the reconciliation showed.**
 
-- **Поворот головы тянет ключицы.** Ключицы висят на шее, поэтому поворот шеи на 13° выводил ключицу за предел. В позе «вперёд» голова повёрнута на 28°, а плечевой пояс идёт за ней на 4°.
-- **Лёжа на боку ладонь к земле не ложится.** Когда плечо и предплечье лежат в плоскости земли, ось локтя смотрит в землю, и ладонь «вниз» требует 180° кручения. Поэтому боковая поза — на бок и грудь: предплечье у лица, как в позе «вперёд».
-- **Ногам, оторванным от пола, нужна своя запись.** `own_poses.py` ставил стопу только на пол; теперь стопа с тремя числами — это лодыжка в пространстве.
+- **Head turn pulls clavicles.** The collarbone hangs around the neck, so turning the neck on 13° took the collarbone outside the limit. In the "forward" position, the head is turned on 28°, and the shoulder girdle follows it on the 4°.
+- **Lie on the side of the palm to the ground does not lie down.** When the shoulder and forearm lie in the plane of the ground, the elbow axis looks at the ground, and the palm "down" requires 180° torsion. Therefore, the lateral posture is on the side and chest: the forearm at the face, as in the forward "position".
+- **Feet torn off the floor need a record of their own.** `own_poses.py` I only put my foot on the floor; now, the foot with three numbers is the ankle in space.
 
-**Движок** (задача 7, после вливания задачи 3):
+**Engine** (7 problem after infusion of the task 3):
 
-- момент приземления — первое касание руки или торса; без касания — по сроку удержания рук;
-- от него цель каждой ведомой части идёт ко второй позе за 0,18 с; ноги во второй фазе ведутся при любом направлении;
-- рука после спада до 35 % держит этот уровень 0,2 с и только потом уходит в ноль: мотор согласен со сгибом локтя, а не борется с ним;
-- ноги после приземления получают момент масса × 14 на 0,25 с и отпускают за 0,45 с: обычное угасание к этому времени почти кончилось;
-- ноги в первой фазе ведутся к позе при падении назад и вбок (в боковой позе колени согнуты на 52°), вперёд — нет; три переключателя профиля;
-- без записей `S_BRACELAND_*` всё работает как с одной позой.
+- landing moment – the first touch of the arm or torso; without touching, by the time of holding hands;
+- from it, the goal of each slave part goes to the second position for 0,18 s; the legs in the second phase are carried in any direction;
+- hand after falling to 35 % holds this level of 0,2 with and only then goes to zero: the motor agrees with the elbow fold, not fights it;
+- legs after landing receive a moment of mass × 14 on 0,25 s and release for 0,45 s: the usual extinction by this time is almost over;
+- legs in the first phase lead to the posture when falling back and sideways (in the lateral position, the knees are bent on 52°), forward - no; three-switch;
+- without `S_BRACELAND_*`, everything works as if it were a single posture.
 
-Числа начальные, подбор — по клипам, как в задаче 4. Ограничители те же; отдельно слежу за временем подъёма: вторая фаза держит моторы дольше.
+Numbers initial, selection - by clips, as in the task 4. The same limiters; I also monitor the lift time: the second phase keeps the engines longer.
 
-### Круг 2: две позы и подбор чисел (2026-11-15)
+###  2 Circle: Two Poses and Number Selection (2026-11-15)
 
-Движок второй позы влит ([PR #1388](https://github.com/kaifaty/GothicAI/pull/1388)). Тот же сценарий, контент с восемью позами; подбор — отдельным сценарием из замедленных дублей сбоку под разными числами (`brace-profile`), четыре захода по четыре варианта. Дубли и ролики — на хранилище: `r2-on/` (начальные числа), `r3-on/` (подобранные), `brace-was-now-r2.mp4` и `brace-was-now-r2-slow.mp4`.
+Second-position engine drains ([PR #1388](https://github.com/kaifaty/GothicAI/pull/1388)). Same script, content with eight poses; selection - a separate scenario of slowed-down takes on the side under different numbers (`brace-profile`), four sets of four options. Doubles and rollers – to the storage: `r2-on/` (seed numbers), `r3-on/` (selected), `brace-was-now-r2.mp4` and `brace-was-now-r2-slow.mp4`.
 
-**Что дала вторая поза на начальных числах.**
+**What gave the second pose on the initial numbers.**
 
-- Назад и на бок ноги поджимаются, «доски» ниже пояса нет; в боковых ближняя кисть снова касается земли раньше торса.
-- Назад ноги задирались вертикально: в позе бёдра были согнуты на 77–83°. Поза исправлена — бёдра 43° и 54°, ступни у земли.
-- Вперёд разницы почти нет: тело идёт «планкой», упирается руками и ложится плашмя, удар головы 3,7–3,9 м/с.
+- Back and on the side of the legs are pressed, there are no "boards" below the belt; c near side brush again touches the ground before the torso.
+- Back legs were upright: in the posture the hips were bent on 77–83°. Pose corrected - thighs 43° and 54°, feet near the ground.
+- Forward, the difference is almost no: the body goes "bar", rests with hands and lies flat, head hit 3,7–3,9 m / s.
 
-**Почему рука не держала.** Мотор угасания — пружина 6 Гц с пределом момента. Между касанием кистей и ударом корпуса проходит 80 мс; за это время сила мягкой пружины не успевает нарасти, и предел не достигается. Руки сильнее втрое (момент масса × 60) удар головы не изменили: 3,8 м/с, времена касаний и углы локтей совпали до градуса.
+**Why didn't you hold your hand.** Extinction motor – 6 Hz spring with limit of moment. Between the touch of the hands and the impact of the body passes 80 ms; during this time, the strength of the soft spring does not have time to increase, and the limit is not reached. The hands are three times stronger (moment mass × 60) head impact did not change: 3,8 m / s, touch times and elbow angles coincided to a degree.
 
-**Жёсткость.** В профиль добавлено число `armsStiff` — частота пружины моторов руки.
+**Toughness.** In profile added the number `armsStiff` - frequency of the spring of the motors of the hand.
 
-| Правило | Удар головы, вперёд | Боковые падения |
+| Rule | Head hit, go ahead | Side falls |
 |---|---|---|
-| 6 Гц, как было | 3,3 м/с | ближняя кисть раньше торса |
-| 12–25 Гц всегда | 1,9–3,4 м/с | рука застывает в воздухе, кисть касается через 1,7–2,7 с |
-| 25 Гц после касания самой руки | 1,8–2,6 м/с | как при 6 Гц |
+| 6 Hz, as it was | 3,3 m/s | near-hand |
+| 12–25 Hz always | 1,9–3,4 m/s | the hand freezes in the air, the hand touches through 1,7–2,7 s |
+| 25 Hz after touching the hand itself | 1,8–2,6 m/s | as in 6 Hz |
 
-Принято третье: рука тянется мягко и напрягается, приняв вес. Это ближе и к телу — мышцы включаются на удар.
+The third is taken: the hand stretches gently and tenses, taking weight. It's closer to the body, too -- muscles are on the punch.
 
-**Подобранные числа** (в скобках — начальные): жёсткость руки после касания 25 Гц (6); момент рук масса × 90 (18); спад после касания до 70 % (35 %) за 0,25 с (0,1), удержание 0,25 с (0,2); ноги ведутся к первой позе и при падении вперёд; ноги после приземления — масса × 10 (14) на 0,12 с (0,25), уступ за 0,3 с (0,45).
+**Selected numbers** (brackets: Stiffness)of the hand after touching 25 Hz (6); moment hands × 90 (18); drop after touch to 70 % (35 %) per 0,25 s (0,1), retention of 0,25 s (0,2); the legs are led to the first posture and when falling forward; legs after landing - mass × 10 (14) on 0,12 s (0,25), second to 0,3 s (0,45).
 
-**Числа полного прогона** (12 падений, по три на направление; «было» — замер без защиты):
+**Number of full run** (12 fall, three in the direction; "It was" – freezing without protection):
 
-| Мера | Без защиты | Одна поза | Две позы, подобранные числа |
+| Mera | No defense | One pose | Two poses, matched numbers |
 |---|---|---|---|
-| удар головы, медиана | 3,41 м/с | 1,11 м/с | 1,50 м/с |
-| назад | 3,66 | 1,23 | 1,10 |
-| вперёд | 5,14 | 3,76 | 2,18 |
-| вправо / влево | 2,55 / 3,40 | 0,66 / 0,62 | 1,05 / 1,51 |
-| ожидание подъёма `wait_ms`, медиана | 1850 мс | 2050 мс | 1989 мс |
-| принудительных подъёмов | 0 из 12 | 1 из 12 | 1 из 12 |
-| кисть под опорой | — | до 2,0 см | до 2,3 см |
+| head-kick, median | 3,41 m/s | 1,11 m/s | 1,50 m/s |
+| backwards | 3,66 | 1,23 | 1,10 |
+| forward | 5,14 | 3,76 | 2,18 |
+| left-right | 2,55 / 3,40 | 0,66 / 0,62 | 1,05 / 1,51 |
+| expectation of `wait_ms` rise, median | 1850 ms | 2050 ms | 1989 ms |
+| forced-lift | 0 from 12 | 1 from 12 | 1 from 12 |
+| pole-hand | — | up to 2,0 cm | up to 2,3 cm |
 
-**Против ограничителей.**
+**Against the limiters.**
 
-- Удар головы ниже прежнего на 56 % по медиане, вперёд — на 58 % (порог 30 %); с одной позой вперёд было 27 %.
-- Ожидание подъёма +139 мс при пороге ±150 мс.
-- Принудительный подъём — один из 12, в падении на левый бок; порог «не выше прежней доли» не выполнен на одно падение. Боковые падения успокаиваются дольше: 2,1–3,0 с против 1,8–2,5 с без защиты. Тело лежит свернувшись и на кадрах неподвижно с 2 с; причину — что именно держит готовность к подъёму — я не разбирал.
-- Удар головы в боковых выше, чем с одной позой (1,0–1,5 против 0,6–0,7 м/с), и втрое ниже, чем без защиты.
+- Head impact below the previous one at 56 % on the median, forward - at 58 % (threshold 30 %); one-posture forward 27 %.
+- Expectation of +139 ms rise at ±150 ms.
+- Forced lifting is one of 12, in a fall to the left side; the threshold "not higher than the previous share" is not met by one drop. Side falls calm down longer: 2,1–3,0 vs 1,8–2,5 vs without protection. The body lies curled up and in the frames motionless with 2 s; the reason — what exactly keeps the readiness to rise — I didn't understand.
+- Head impact in the side is higher than with one posture (1,0–1,5 vs. 0,6–0,7 m/s), and three times lower than without protection.
 
-**Что осталось.** Склон, стена и лестница не сняты. Готовность к подъёму лёжа на боку — отдельный разбор. Вид падения вперёд изменился меньше, чем число: до упора руками тело идёт прямым.
+**Remaining work.** Slope, wall and staircase not removed. Readiness to climb lying on your side - a separate analysis. The type of falling forward has changed less than the number: to the end of the arms the body goes straight.
 
-### Приёмка круга 2 и что после неё (2026-11-15)
+### Acceptance of the 2 circle and what after it (2026-11-15)
 
-Пользователь принял ролики «было | одна поза | две позы» четырёх направлений на ровном («Принимаю»). Восемь записей поз поставлены в рабочий контент игры на Mac (`content_pack.py`, наборы `pack-HUMANS.json` и `pack-HUMANS-r3.json`); записи и индекс совпадают побайтно с контентом, на котором снимались ролики. На Ryzen рабочего контента нет: стенды берут позы из `OPENGOTHIC_CONTENT`.
+The user received the videos "was | pose | two" Positions of Four Directions on a Level ("I Accept"). Eight postures are put into the game's working content Mac (`content_pack.py`,sets `pack-HUMANS.json` and `pack-HUMANS-r3.json`); records and index coincide byte with the content on which the videos were shot. There is no working content on Ryzen: test benchs take poses from `OPENGOTHIC_CONTENT`.
 
-**Урон от удара о землю не изменился: его нет ни до, ни после.** Урон считает `DamageCalculator::damageFall` по скорости контакта таза, позвоночника и головы: скорость переводится в высоту v²/2g, и урон начинается выше `falldown_height` гильдии. В нокдауне на ровном самый быстрый контакт — 5,15 м/с без защиты (высота 1,35 м) и 3,76 м/с с двумя позами (0,72 м). Во всех прогонах (12 падений без защиты, 12 с одной позой, 12 и ещё 24 с двумя) строки `body_impact` дают урон 0. Защита снизит урон только там, где сбитый ещё и падает с высоты; такое падение не снималось.
+**The damage from the impact on the ground has not changed: it is neither before nor after.** Damages counts `DamageCalculator::damageFall` velocity of contact of the pelvis, spine and head: speed is translated into height v²/2g, and the damage starts higher `falldown_height` guild. In a knockdown on an even contact, the fastest is 5,15 m / s without protection (height 1,35 m) and 3,76 m / s with two poses (0,72 m). In all runs (12 drops without protection, 12 with one pose, 12 and 24 with two) `body_impact` lines cause damage 0. Protection will reduce damage only where the downed also falls from a height; no such fall was removed.
 
-### Подъём с бока: почему тело ждёт дольше (2026-11-15)
+### Lifting from the side: why the body waits longer (2026-11-15)
 
-**Правило готовности.** Подъём начинается, когда все части тела 300 мс подряд медленнее 20 см/с и 0,5 рад/с, не раньше 1,2 с от падения; в 3,0 с подъём принудительный ([npc_damage.cpp](../../../OpenGothic/common/world/objects/npc_damage.cpp), `tickMeleePosture`).
+**Rule of readiness.** Ascent begins when all body parts 300 ms in a row are slower than 20 cm/s and 0,5 rad/s, not earlier than 1,2 from a drop; in 3,0 with Forced Uplift ([npc_damage.cpp](../../../OpenGothic/common/world/objects/npc_damage.cpp), `tickMeleePosture`).
 
-**Причина.** Пока моторы защиты держат тело, оно не покоится, а после их ухода ещё докатывается.
+**Reason.** As long as the motors of protection hold the body, it does not rest, and after their departure it still rolls.
 
-- Часы руки идут от её касания, но не позже `armsHold` = 0,7 с. В боковом падении дальняя кисть касается в 0,85–0,88 с, значит, её моторы работают до 0,7 + 0,25 + 0,25 + 0,4 = 1,6 с. Ближняя рука и шея уходят к 1,4 с.
-- Боковая поза — на бок и грудь с упором дальней рукой. Она неустойчива: когда рука отпускает, тело ложится ещё 0,4–1,1 с.
-- Итог: 1,6 с + докат + 0,3 с покоя = 2,3–3,0 с. Без защиты моторы уходят к 1,05 с, и то же тело встаёт через 1,8–2,5 с.
+- The hand watch comes from touching it, but not later than `armsHold` = 0,7 s In lateral fall, the far brush touches in 0,85–0,88 s, therefore its engines are running to 0,7 + 0,25 + 0,25 + 0,4 = 1,6. The neck and arm are moved to 1,4.
+- Side posture - on the side and chest with a focus on the far hand. It is unstable: when the hand lets go, the body lies still 0,4–1,1 s the.
+- Bottom line: 1,6 with + dock + 0,3 with = 2,3–3,0 with rest. Without protection, the motors go to 1,05 c, and the same body rises through 1,8–2,5 s.
 
-**Проверка.** Сценарий боковых падений с разными временами отпускания (`brace-profile`), по четыре падения на вариант:
+**Verification.** Side drops scenario with different release times (`brace-profile`), four falls per variant:
 
-| Вариант | `wait_ms`, медиана | Принудительных |
+| Variant | `wait_ms`, median | Forced |
 |---|---|---|
-| как в `main` | 3000 | 3 из 4 |
-| шея держит 0,4 с вместо 1 с | 2584 | 0 |
-| руки: удержание 0,1 с, уступ 0,2 с | 2317 | 0 |
-| ноги: удержание 0,05 с, уступ 0,15 с | 2750 | 1 |
-| шея и руки | 2334 | 0 |
-| всё вместе, шея уступает за 0,2 с | 2150 | 0; удар головы 2,1–2,5 м/с |
+| like `main` | 3000 | 3 from 4 |
+| the neck holds 0,4 with instead of 1 with | 2584 | 0 |
+| hands: holding 0,1 s, ledge 0,2 s | 2317 | 0 |
+| legs: holding 0,05 s, ledge 0,15 s | 2750 | 1 |
+| neck and arms | 2334 | 0 |
+| all together, the neck is inferior to 0,2 s | 2150 | 0; head-on 2,1–2,5 m/s |
 
-Сильнее всего действуют руки. Шея поверх рук ничего не добавляет, а раннее отпускание шеи поднимает удар головы.
+The hands are the hardest. The neck over the arms adds nothing, and early release of the neck raises the head kick.
 
-**Полный прогон** — 12 падений на вариант, четыре направления по три дубля:
+**Full run** — 12 falls on the option, four directions of three takes:
 
-| Мера | Без защиты | `main`: 0,25 / 0,4 с | 0,15 / 0,3 с | 0,1 / 0,2 с |
+| Mera | No defense | `main`: 0,25 / 0,4 s | 0,15 / 0,3 s | 0,1 / 0,2 s |
 |---|---|---|---|---|
-| `wait_ms`, медиана | 1850 | 2012 | 1900 | 1884 |
-| принудительных подъёмов | 0 из 12 | 1 из 12 | 1 из 12 | 0 из 12 |
-| `wait_ms` на бок | 1800–2489 | 2123–3000 | 2133–3000 | 2034–2666 |
-| `wait_ms` вперёд | 1200 | 1800–1900 | 1633–1667 | 1456–1500 |
-| удар головы, медиана | 3,41 м/с | 1,50 | 1,43 | 1,54 |
-| удар головы вперёд | 5,14 | 2,11–2,20 | 1,69–1,79 | 1,82–1,83 |
+| `wait_ms`, median | 1850 | 2012 | 1900 | 1884 |
+| forced-lift | 0 from 12 | 1 from 12 | 1 from 12 | 0 from 12 |
+| `wait_ms` sideways | 1800–2489 | 2123–3000 | 2133–3000 | 2034–2666 |
+| `wait_ms` forward | 1200 | 1800–1900 | 1633–1667 | 1456–1500 |
+| head-kick, median | 3,41 m/s | 1,50 | 1,43 | 1,54 |
+| head-on | 5,14 | 2,11–2,20 | 1,69–1,79 | 1,82–1,83 |
 
-По всем боковым падениям с числами `main` принудительных подъёмов 5 из 16, с быстрым отпусканием — 0 из 10.
+All side-downs with numbers `main` forced-lift 5 from 16And with a quick release 0 from 10.
 
-**Вывод.** С `armsRest` 0,1 с и `armsYield` 0,2 с на ровном оба ограничителя, которые не выполнялись, выполняются: ожидание подъёма +34 мс к падению без защиты (порог ±150 мс), принудительных подъёмов нет. Удар головы тот же, вперёд — чуть ниже. Первая половина падения не меняется: числа действуют после касания. На кадрах позы совпадают, тело раньше расслабляется и раньше встаёт. Ролик «принято | руки отпускают раньше» — `brace-arms-release.mp4` на хранилище, дубли — `r4-release/` и `r4-side/`. Пользователь принял смену чисел по этому ролику 2026-11-15 («Да, меняй»): `armsRest` 0,1 с и `armsYield` 0,2 с стали значениями по умолчанию.
+**Conclusion.** With `armsRest` 0,1 c and `armsYield` 0,2 with both stoppers that have not been executed are executed expectation of +34 ms rise to fall without protection (threshold ±150 ms), no forced rises. The head hit is the same, forward - slightly lower. The first half of the fall does not change: the numbers act after touching. In the frames, the poses coincide, the body relaxes earlier and rises earlier. The video "taken | hands let go earlier" – `brace-arms-release.mp4` on storage, takes – `r4-release/` and `r4-side/`. The user accepted the change of numbers on this video 2026-11-15 ("Yes, change"): `armsRest` 0,1 with and `armsYield` 0,2 with default values.
 
-Боковое падение всё равно встаёт позже остальных — 2,0–2,7 с. Это свойство тела на боку: без защиты оно встаёт через 1,8–2,5 с.
+Side drop still rises later than the rest - 2,0–2,7 s This is a property of the body on the side: without protection, it rises through 1,8–2,5 s a s.
 
-### Склон и стена (2026-11-15)
+### Slope and wall (2026-11-15)
 
-Сценарий [`ragdoll-brace-places.bench`](../../../scripts/bench/ragdoll-brace-places.bench) пишет [`places_bench.py`](places_bench.py). Та же пара бойцов, каждое падение — два дубля сбоку, второй замедлен втрое.
+The [`ragdoll-brace-places.bench`](../../../scripts/bench/ragdoll-brace-places.bench) script writes [`places_bench.py`](places_bench.py). Same pair of fighters, each fall - two takes from the side, the second slowed three times.
 
-- **Склон** — открытый травяной, 16,5°, над фермой Лобарта (`NW_FARM1_OUT_07`): падение вниз по склону назад, вперёд и на бок, вверх по склону — вперёд.
-- **Стена** — дощатая хижина в порту, рядом с дверным проёмом: назад в стену с метра и вперёд в стену с полутора метров.
-- **Лестница не снята.** Поиск `stairs` ставит героя у кровати рядом с лестницей внутри дома, а `goto pos` в её точку — на крышу. Городские ступени из `character route stairs_down` — четыре подступенка по 6,5 см на травяном откосе, на вид это склон. Каменную лестницу, на которой виден каждый шаг падения, надо искать по координатам вручную.
+- **Slope** — open grass, 16,5°, over Lobart Farm (`NW_FARM1_OUT_07`): falling downhill backwards, forwards and side, uphills - forwards.
+- **The wall** — board hut in the port, next to the doorway: back into the wall from a meter and forward to the wall from one and a half meters.
+- **Staircase not removed.**  `stairs` search puts the hero by the bed next to the stairs inside the house, and `goto pos` in its point – on the roof. City steps from `character route stairs_down` - four steps on 6,5 cm on a grassy slope, in appearance this slope. Stone staircase, which shows each step of the fall, you need to search by coordinates manually.
 
-Три прогона: без защиты, с защитой на числах `main` и с ранним отпусканием рук (`armsRest` 0,1, `armsYield` 0,2). По два падения на ячейку.
+Three runs: unprotected, `main` protected and early hand-leaving (`armsRest` 0,1, `armsYield` 0,2). Two drops per cell.
 
-| Падение | Удар головы: было → стало, м/с | `wait_ms`: было | стало | раннее отпускание |
+| Fall | Head impact: was → steel, m/s | `wait_ms`: was | became | let-off |
 |---|---|---|---|---|
-| склон вниз, назад | 3,95; 3,23 → 1,26; 2,24 | 2400; 2378 | 3000 (принуд.); 2878 | 3000 (принуд.); 2878 |
-| склон вниз, вперёд | 5,39; 5,39 → 0,93; 1,95 | 2433; 2400 | 2767; 2800 | 2567; 2577 |
-| склон вверх, вперёд | 4,23; 4,23 → 2,02; 1,88 | 1600; 1567 | 2700; 2200 | 2800; 2367 |
-| склон вниз, на бок | 2,85; 2,36 → 1,03; 1,04 | 3000; 3000 (оба принуд.) | 3000; 3000 (оба принуд.) | 3000; 3000 (оба принуд.) |
-| стена, назад | 1,98; 2,17 → 1,13; 0,21 | 3000 (принуд.); 2800 | 2467; 2166 | 1800; 1733 |
-| стена, вперёд | 2,37; 2,38 → 2,35; 2,39 | 1433; 1334 | 2567; 2056 | 1800; 1734 |
+| downhill | 3,95; 3,23 → 1,26; 2,24 | 2400; 2378 | 3000 (cock-up.); 2878 | 3000 (cock-up.); 2878 |
+| downhill, forward | 5,39; 5,39 → 0,93; 1,95 | 2433; 2400 | 2767; 2800 | 2567; 2577 |
+| upside down, forward | 4,23; 4,23 → 2,02; 1,88 | 1600; 1567 | 2700; 2200 | 2800; 2367 |
+| sideways | 2,85; 2,36 → 1,03; 1,04 | 3000; 3000 (cock-and-duck.) | 3000; 3000 (cock-and-duck.) | 3000; 3000 (cock-and-duck.) |
+| wall, back | 1,98; 2,17 → 1,13; 0,21 | 3000 (cock-up.); 2800 | 2467; 2166 | 1800; 1733 |
+| wall, forward | 2,37; 2,38 → 2,35; 2,39 | 1433; 1334 | 2567; 2056 | 1800; 1734 |
 
-**Что видно.**
+**What do you see.**
 
-- На склоне защита работает как на ровном: колени поджаты, упор на руки, голова поднята. Удар головы падает в полтора–пять раз. Кисть уходит в землю не глубже 2,5 см при пороге 3 см.
-- **Вперёд в стену защита ничего не даёт.** Правая кисть касается стены в 0,42 с, раньше, чем на ровном (0,57 с). С касанием начинается переход ко второй позе «лёг на предплечья»: руки сгибаются к лицу, пока тело ещё стоит под углом к стене, и оно съезжает по ней. Поза приземления сделана под землю, а не под вертикальную опору. Удар головы тот же — 2,4 м/с.
-- **На склоне тело с защитой ждёт подъёма дольше**, и раннее отпускание рук это не лечит: вверх по склону 1,6 с без защиты и 2,2–2,8 с с ней. Принудительных подъёмов поровну — 3 из 12 во всех трёх прогонах. Причину я не разбирал.
-- Назад в стену с защитой подъём раньше, чем без неё.
-- Урон от удара о землю и стену — ноль во всех трёх прогонах; самый быстрый контакт 5,39 м/с без защиты и 3,91 м/с с ней.
+- On the slope, the defense works as if on a level one: knees are pressed, emphasis on the hands, head is raised. The head blow falls in one and a half to five times. The brush goes into the ground no deeper than 2,5 cm at the threshold of 3 cm.
+- **Going to the wall, the defense doesn't give anything.** The right hand touches the wall in 0,42 s, earlier than on the flat (0,57 s). With a touch, the transition to the second position "lies on the forearms" begins: the hands bend to the face while the body is still at an angle to the wall, and it slides down it. Landing position made under the ground, not under a vertical support. Head impact the same - 2,4 m/s.
+- **On the slope, the body with protection waits longer to rise**, and early let go of hands doesn't cure it: up the slope of 1,6 with no protection and 2,2–2,8 with it. Forced climbs equal - 3 from 12 in all three runs. I didn't understand the reason.
+- Back to the wall with protection, climb sooner than without it.
+- Damage from impact on the ground and the wall is zero in all three runs; fastest contact 5,39 m/s without protection and 3,91 m/s.
 
-Ролики «было | стало» — `brace-places.mp4` и `brace-places-slow.mp4` на хранилище, дубли — `places-off/`, `places-on/`, `places-fast/`.
+Videos "Was | Became" - `brace-places.mp4` and `brace-places-slow.mp4` on storage, takes — `places-off/`, `places-on/`, `places-fast/`.
 
-**Что осталось.** Лестница. Вторая поза для вертикальной опоры — или отказ от перехода, когда первое касание пришло не снизу. Долгий подъём на склоне. Смерть в падении — долг [#1382](https://github.com/kaifaty/GothicAI/issues/1382).
+**Remaining work.** The stairs. Second position for vertical support - or refusal to transition, when the first touch did not come from below. Long climb on the slope. Death in Fall is a Duty [#1382](https://github.com/kaifaty/GothicAI/issues/1382).
 
-### Приёмка склона и стены, шаг физики (2026-11-15)
+### Accepting the slope and the wall, the step of physics (2026-11-15)
 
-Пользователь принял ролики склона и стены («Принимаю»). Сняты они на числах до раннего отпускания рук; с ним на склоне разницы почти нет, у стены тело встаёт раньше.
+User accepted rollers of the slope and wall ("Accepted"). They are removed on numbers before early release of hands; there is almost no difference with him on the slope, the body rises earlier at the wall.
 
-**Шаг физики при двух падающих телах.** Двое сбиты одним ударом в одном кадре, шесть раз подряд; `ph_ms` из `OPENGOTHIC_RAGDOLL_TRACE=1`, 882 кадра на прогон.
+**Step of Physics with Two Falling Bodies.** Two hit by one hit in one frame, six times in a row; `ph_ms` from `OPENGOTHIC_RAGDOLL_TRACE=1`, 882 frame to run.
 
-| Мера | Без защиты | С защитой |
+| Mera | No defense | Protected |
 |---|---|---|
-| p95 шага физики по дублям | 1,73 мс | 1,62 мс |
-| медиана | 0,83 мс | 0,73 мс |
-| p95, пока тело в рэгдолле | 2,54 мс | 1,75 мс |
-| самый долгий шаг | 10,2 мс | 3,1 мс |
+| p95 physique-step | 1,73 ms | 1,62 ms |
+| median | 0,83 ms | 0,73 ms |
+| p95, while the body's in ragdoll | 2,54 ms | 1,75 ms |
+| longest step | 10,2 ms | 3,1 ms |
 
-Защита шаг не утяжеляет: тел и моторов столько же, меняются цели и жёсткость. Порог плана — p95 не больше 2 мс — по дублям выполнен. Замер шёл заявкой `quick` на занятой машине, не на тихой: разницу между колонками считать шумом, а не выигрышем.
+Protection step does not weigh down: the body and motors are the same, changing goals and rigidity. The threshold of the plan - p95 no more than 2 ms - doubles completed. Measuring was a `quick` application on a busy machine, not on a quiet one: the difference between the speakers is considered noise, not winning.
 
-**Ограничители шага 1 в итоге.** Удар головы, глубина кисти, ожидание подъёма и доля принудительных подъёмов на ровном, шаг физики — выполнены. Открыто: лестница не снята; вперёд в стену защита ничего не даёт; на склоне подъём позже, чем без защиты; смерть в падении — долг [#1382](https://github.com/kaifaty/GothicAI/issues/1382).
+**The 1 step limiters are ultimately.** Head hit, brush depth, expectation of lift and the proportion of forced rises on a level, the step of physics - performed. Open: Staircase not removed; the defense doesn't give anything to the wall; on the slopes later than without protection; death in fall is a duty [#1382](https://github.com/kaifaty/GothicAI/issues/1382).

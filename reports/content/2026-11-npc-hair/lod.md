@@ -1,75 +1,75 @@
-# Уровни детализации прядей и редкая тень
+# Levels of strand detailing and rare shadow
 
-2026-11-11. Это шаг после [замера цены](cost.md): пряди целиком стоили видеокарте 3080 1,5–2,6 мс на голову, и цена почти не падала с расстоянием. На «Делать редкую тень прядей и уровни по расстоянию?» пользователь ответил «Да, делать». Шапки вдали пока нет.
+2026-11-11. This is a step after [price-measurement](cost.md): strands entirely cost the 3080 1,5–2,6 video card per head, and the price almost did not fall with distance. To "Do rare strand shadow and levels over distance?" the user replied "Yes, do it.". Hats away yet.
 
-## Цель
+## Goal
 
-Пряди должны стоить по размеру головы на экране: у лица — примерно как сейчас, в разговоре с 1–3 м — доли миллисекунды, вдали — ноль. Тени — не дороже самих прядей. Вид у лица не должен меняться, а смена уровня на ходу не должна быть видна. Приёмка — глаз пользователя по клипу проезда камеры и паре кадров «все пряди | уровни».
+The rows should be worth the size of the head on the screen: the face - about as it is now, in conversation with 1–3 m - fractions of a millisecond, in the distance - zero. Shadows are no more precious than strands themselves. The face should not change, and the change of level on the move should not be visible. Reception – the user’s eye on the camera ride clip and a couple of frames "all strands of | levels".
 
-## Как сделано
+## Implementation
 
-- **Список вместо выбора в шейдере.** Пряди в файле перемешаны по группам: волосы, короткие волосы, борода, щетина. Загрузчик ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp)) раздаёт мешлеты групп вперемешку, равномерно. Поэтому любое начало списка — та же доля волос, бороды и щетины. Уровень — это просто сколько мешлетов с начала рисовать. Памяти это не добавляет.
-- **Доля по размеру на экране** ([`VisualObjects::preFrameUpdateStrands`](../../../OpenGothic/common/graphics/visualobjects.cpp)). Каждый кадр считается, сколько пикселей на экране занимает средняя прядь, 0,15 мм. Пряди сливаются, пока одна не станет шириной `OPENGOTHIC_GROOM_LOD` пикселя (0,5 по умолчанию): доля = ширина пряди / (0,5 × пиксель у головы). Нижняя граница — 2 %. Шаг уровня — 1/8 удвоения. Уровень меняется, только когда нужный отстоит на целый шаг, — так нет мигания между двумя соседними.
-- **Оставшиеся пряди шире**: на сколько меньше прядей, во столько раз шире каждая (вершинный шейдер, `strandExpand`). Покрытие головы волосами то же.
-- **Тень — первая восьмая того, что рисуется в кадре** (`StrandShadowList` в `scene.glsl`). Отсев теней (`Visibility` для каскадов, `VSM-visibility`) берёт из списка только её, ленты в тени шире в восемь раз. Раньше долю для тени выбирал вершинный шейдер, а отсев и вершины оплачивались за все пряди.
-- **Пряди не заслоняют.** Проход заслонов перед G-буфером (`VF_HIZ`) их пропускает: тонкая лента ничего не закрывает, а отсев стоил как всё остальное.
+- **List instead of selection in shader.** The strands in the file are mixed into groups: hair, short hair, beard, bristles. The loader ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp)) distributes the clusters interspersed, evenly. So any beginning of the list is the same proportion of hair, beard and bristles. The level is just how many smacks you draw from the beginning. It doesn't add to memory.
+- **Share by size on screen** ([`VisualObjects::preFrameUpdateStrands`](../../../OpenGothic/common/graphics/visualobjects.cpp)). Each frame is counted as how many pixels on the screen is the average strand, 0,15 mm. The strands merge until one becomes the width of the `OPENGOTHIC_GROOM_LOD` pixel (0,5 by default): the proportion of = is the width of the strand / (0,5 × pixel at the head). Lower border — 2 %. Level step - 1/8 doubling. The level changes only when the desired one is a step away, so there is no blinking between two neighboring ones.
+- **The remaining strands are wider**: and the number of the stains is less than the (number of stains, `strandExpand`). The hair covering of the head is the same.
+- **The shadow is the first eighth of what is drawn in the frame** (`StrandShadowList` in `scene.glsl`). Shadow screening (`Visibility` for cascades, `VSM-visibility`) takes only her from the list, tapes in the shadows are eight times wider. Previously, the share for the shadow was chosen by the top shader, and the screening and tops were paid for all strands.
+- **The rods don't block.** Passing the barriers in front of the G buffer (`VF_HIZ`) lets them through: thin tape does not cover anything, and the screening cost as much as everything else.
 
-Выключить уровни: `OPENGOTHIC_GROOM_LOD=0` — все пряди всегда, тень по-прежнему с восьмой части.
+Turn off levels: `OPENGOTHIC_GROOM_LOD=0` - all strands always, shadow still from part eight.
 
-Доля по расчёту (вертикальный угол камеры 67,5°, 1080 строк):
+Share by calculation (vertical angle of camera 67,5°, 1080 rows):
 
-| Расстояние до головы | 0,4 м | 0,7 м | 1,2 м | 3 м | 7 м | 15 м |
+| Distance to head | 0,4 m | 0,7 m | 1,2 m | 3 m | 7 m | 15 m |
 |---|---|---|---|---|---|---|
-| `GROOM_LOD=0.5`, по умолчанию | 61 % | 35 % | 20 % | 8 % | 3,5 % | 2 % |
+| `GROOM_LOD=0.5`, default | 61 % | 35 % | 20 % | 8 % | 3,5 % | 2 % |
 | `GROOM_LOD=1` | 31 % | 18 % | 10 % | 4 % | 2 % | 2 % |
 
-## Цена
+## Cost
 
-Ryzen, RTX 3080, 1920×1080, VSM, стенды `face` и `face-far` из [замера цены](cost.md), по проходам (`OPENGOTHIC_GPU_PASSES=1`). Прибавка проходов, которые рисуют и отсеивают геометрию, к голове без прядей, мс:
+Ryzen, RTX 3080, 1920×1080, VSM,  `face` and `face-far` test benchs from [price-measurement](cost.md), through the aisles (`OPENGOTHIC_GPU_PASSES=1`). Addition of passages that draw and sift geometry to the head without strands, MS:
 
-| Вид | Пряди целиком | Уровни по умолчанию | из них `GBuffer` | тени (`VSM-visibility` + `VSM-rendering`) |
+| Type | Stick it all together | Default levels | among `GBuffer` | shadow (`VSM-visibility` + `VSM-rendering`) |
 |---|---|---|---|---|
-| Лицо крупно, четыре ракурса | 2,10–2,56 | 0,55–0,75 | 0,33–0,56 | 0,03–0,14 |
-| 1,2 м | 1,87 | 0,20 | 0,05 | 0,09 |
-| 3 м | 1,85 | 0,08 | 0,01 | 0,04 |
-| 7 м | 1,55 | 0,04 | 0,01 | 0,02 |
-| 15 м, со спины | 1,52 | 0,00 | 0,00 | 0,00 |
+| Face is big, four angles | 2,10–2,56 | 0,55–0,75 | 0,33–0,56 | 0,03–0,14 |
+| 1,2 m | 1,87 | 0,20 | 0,05 | 0,09 |
+| 3 m | 1,85 | 0,08 | 0,01 | 0,04 |
+| 7 m | 1,55 | 0,04 | 0,01 | 0,02 |
+| 15 uh, backside | 1,52 | 0,00 | 0,00 | 0,00 |
 
-Тени упали с 1,0 мс до 0,1 мс и меньше. Вдали пряди больше не стоят ничего измеримого. У лица осталось 0,6–0,75 мс, почти всё — `GBuffer`, то есть пиксели. На Mac с уровнями не мерили.
+Shadows fell from 1,0 ms to 0,1 ms or less. In the distance, strands are no longer worth anything measurable. The face has 0,6–0,75 ms, almost all of it is `GBuffer`, that is, pixels.  Mac with levels not measured.
 
-## Вид
+## Type
 
-Голова героя 3a с прядями, рынок в полдень, солнце в лицо. Стенд [`hair-lod.bench`](../../../scripts/bench/hair-lod.bench): кадры с 0,4, 0,7, 1,2, 3 и 7 м и проезд камеры от 40 см до 5 м и обратно. Три прогона на одном коде: все пряди (`GROOM_LOD=0`), по умолчанию (0,5) и вдвое грубее (1). Кадры и клипы вне git: `~/.local/share/gothic-ai/remaster/npc-hair/lod/f2/`. Там же пара проезда «все пряди | по умолчанию» — `lod-dolly-pair.mp4`.
+ 3a hero's head with strands, market at noon, sun in face.  [`hair-lod.bench`](../../../scripts/bench/hair-lod.bench) test bench: frames with 0,4, 0,7, 1,2, 3 and 7 m and camera travel from 40 cm to 5 m and back. Three runs on the same code: all strands (`GROOM_LOD=0`), default (0,5) and twice as coarse (1). Footage and clips off git: `~/.local/share/gothic-ai/remaster/npc-hair/lod/f2/`. There is also a couple of passes "all strands of | by default" — `lod-dolly-pair.mp4`.
 
-![Голова на 0,4, 0,7, 1,2 и 3 м: все пряди, по умолчанию, вдвое грубее](lod-3a-distances.jpg)
+![Head on 0,4, 0,7, 1,2 and 3 m: all strands are, by default, twice as coarser](lod-3a-distances.jpg)
 
-Что видно по моей оценке. Пользователь по листу и клипу проезда принял уровни по умолчанию (2026-11-11):
-- на 0,4 и 0,7 м уровень по умолчанию от всех прядей почти не отличается; борода чуть реже;
-- на 1,2 м пряди причёски читаются отдельными светлыми штрихами контрастнее, чем у всех прядей: каждая впятеро шире и сильнее ловит блик; борода реже, но держит форму;
-- на 3 м причёска у всех трёх вариантов идёт «косичкой» — рябью полос; на уровне 1 полосы крупнее;
-- уровень 1 заметен уже у лица: борода и усы рвутся на отдельные тёмные нити. Он грубее, чем нужно;
-- кадр с 7 м снят в стену рынка, головы в нём нет.
+What I see in my assessment. The user on the sheet and the clip of the passage accepted the levels by default (2026-11-11):
+-  0,4 and 0,7 m, the default level from all strands is almost no different; beard less;
+- at 1,2 m, hair strands are read in individual light strokes more contrasting than all strands: each is five times wider and catches glare more strongly; beard is less frequent but keeps shape;
+- at 3 m hairstyle in all three options is "tailtailtail" - rippling stripes; at 1 level, the bands are larger;
+-  1 level is already noticeable in the face: the beard and mustache break into separate dark threads. He's rougher than he needs to be;
+- the 7 m shot in the wall of the market, no head in it.
 
-## Что нашлось
+## Findings
 
-- **Тень дорогая из-за отсева, а не пикселей.** Её прежняя редкость в вершинном шейдере ничего не экономила: дорог был отсев всех мешлетов. Список дал в десять раз меньше.
-- **Доля у самого лица — 61 %, а не 100 %.** Средняя прядь 0,15 мм уже на 40 см тоньше половины пикселя (0,25 мм). Разница видна только в бороде.
-- **Средняя ширина ведёт себя хуже для тонких групп.** Борода и щетина (0,08–0,11 мм) тоньше волос (0,16 мм), а доля общая. Поэтому борода редеет первой.
-- **Широкие пряди ярче.** Блик на ленте шире пикселя собирается в штрих; у всех прядей он размыт по пикселю. Это видно на 1,2–3 м.
+- **Shadow is expensive because of dropouts, not pixels.** Its former rarity in the top shader saved nothing: the road was screened out all the meslets. The list gave ten times less.
+- **The proportion of the face is 61 %, not 100 %.** The average strand of 0,15 mm is already on 40 cm thinner than half a pixel (0,25 mm). The difference is only visible in the beard.
+- **Average width behaves worse for thin groups.** Beard and bristles (0,08–0,11 mm) are thinner than hair (0,16 mm), and the proportion is total. So the beard thins first.
+- **Broad strands brighter.** The glare on the tape wider than the pixel is going in a stroke; all strands are pixel-blurred. You can see it on a 1,2–3 m.
 
-## Что не сделано
+## Outstanding work
 
-- Вид принят по одному клипу проезда с солнцем в лицо. Ночь, факел и несколько голов не снимались.
-- Нет шапки — сетки причёски без прядей дальше 10–15 м. Сейчас вдали — 2 % прядей, в 50 раз шире.
-- Доля общая для всех групп; своя доля для бороды не сделана.
-- На Mac уровни не мерялись и не снимались. Несколько голов с прядями в кадре не мерялись.
-- Рябь «косичкой» на 3 м есть и у всех прядей; это сглаживание, не уровни. Не разбиралось.
+- View received one clip of travel with the sun in the face. Night, torch and several heads were not removed.
+- No hat - hairstyle net without strands further than 10–15 m. Now in the distance - 2 % of strands, 50 times wider.
+- Shares common to all groups; your share of the beard is not made.
+- On Mac levels were not measured or removed. Several heads with strands in the frame did not measure.
+- The squirrels of the "boat" at 3 m are also in all strands; it's smoothing, not levels. I didn't know.
 
-## Команды
+## Commands
 
 ```
-# кадры и проезд при одном значении уровня (Ryzen)
+# personnel and travel at the same level (Ryzen)
 TEMPEST_WINDOW_SIZE=1920x1080 BENCH_HOST=ryzen OPENGOTHIC_GROOM_LOD=0.5 \
   OPENGOTHIC_CONTENT=<корень контента> scripts/bench.sh scripts/bench/hair-lod.bench <папка>
-# цена: как в cost.md, с OPENGOTHIC_GROOM_LOD в PERF_ENV
+# price: as in cost.md, with OPENGOTHIC_GROOM_LOD in PERF_ENV
 ```

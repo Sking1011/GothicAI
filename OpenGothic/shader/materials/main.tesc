@@ -62,7 +62,7 @@ void main() {
     float outer2 = tessFactor(pos0,pos1);
 
     const uint bId = bucketIdIn[0] & 0xffffu;
-    if(bucket[bId].waterId!=0u) {
+    if(bucket[bId].emberAuto!=0u) {
       const float minW = min(pos0.w, min(pos1.w, pos2.w));
       const float minTess = minW<12000.0 ? 8.0 : 6.0;
       inner0 = max(inner0, minTess);

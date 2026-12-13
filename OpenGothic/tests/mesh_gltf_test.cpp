@@ -5,7 +5,6 @@
 #include "graphics/pfx/particlefx.h"
 #include "graphics/visualfx.h"
 #include "gltfmesh.h"
-#include "gltfmeshcolor.h"
 #include "meshclusterlod.h"
 #include "graphics/shaders.h"
 #include "graphics/meshlevels.h"
@@ -18,6 +17,7 @@
 #include "graphics/mesh/pose.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/worldview.h"
+#include "graphics/mdlvisual_internal.h"
 #include "graphics/objvisual.h"
 #include "world/chunkresidency.h"
 #include "graphics/landscapestart.h"
@@ -36,11 +36,7 @@
 #include "programdata.h"
 #include "basemesh.h"
 #include "gothicglb.h"
-#include "musicdata.h"
 #include "sha256.h"
-#include "dmusic/patternlist.h"
-#include "dmusic/dxmusicsource.h"
-#include "dmusic.h"
 #include "utils/gthfont.h"
 #include "game/gamesession.h"
 #include "game/serialize.h"
@@ -100,7 +96,10 @@ struct MeshGltfTest {
   static MdlVisual& visual(Npc& npc) { return npc.visual; }
   static MeshObjects::Mesh& head(Npc& npc) { return npc.visual.head.view; }
   static size_t headBone(const Npc& npc) { return npc.visual.head.boneId; }
-  static const FaceRig& face(Npc& npc) { return npc.visual.face; }
+  static const FaceRig& face(Npc& npc) {
+    static const FaceRig empty;
+    return npc.visual.faceState ? npc.visual.faceState->face : empty;
+    }
   static void refreshBody(Npc& npc) {
     npc.setVisualBody(npc.vHead,npc.vTeeth,npc.vColor,npc.bdColor,npc.body,npc.head);
     npc.updateTransform();
@@ -111,7 +110,7 @@ struct MeshGltfTest {
     visual.mesh.proto=proto;
     visual.mesh.worldItem=worldItem;
     if(worldItem)
-      visual.mesh.item=ItemView(proto,material,MeshObjects::Mesh());
+      visual.mesh.item=std::make_unique<ItemView>(proto,material,MeshObjects::Mesh());
     if(!worldItem) {
       visual.mesh.windMode=asset::AnimationType::WIND;
       visual.mesh.windStrength=.5f;
@@ -123,7 +122,7 @@ struct MeshGltfTest {
     }
 
   static const MeshObjects::Mesh& meshView(const ObjVisual& visual) {
-    return visual.mesh.worldItem ? visual.mesh.item.view() : visual.mesh.view;
+    return (visual.mesh.worldItem && visual.mesh.item) ? visual.mesh.item->view() : visual.mesh.view;
     }
   static bool drawable(const ObjVisual& visual) { return !meshView(visual).isEmpty(); }
   static Tempest::Matrix4x4 matrix(const ObjVisual& visual) { return meshView(visual).node(0).position(); }
@@ -132,30 +131,30 @@ struct MeshGltfTest {
   static void attachModel(ObjVisual& visual, WorldView& view, const ProtoMesh* proto, const Tempest::Vec3& position) {
     visual.setType(ObjVisual::M_Mdl);
     visual.mdl.proto=proto;
-    visual.mdl.view.setYTranslationEnable(false);
-    visual.mdl.view.setVisual(proto->skeleton.get());
+    visual.mdl.view->setYTranslationEnable(false);
+    visual.mdl.view->setVisual(proto->skeleton.get());
     auto matrix=Tempest::Matrix4x4::mkIdentity();
     matrix.translate(position);
     visual.setObjMatrix(matrix);
-    visual.mdl.view.setTextureOwner(position,true);
-    visual.mdl.view.clearVisualBody();
+    visual.mdl.view->setTextureOwner(position,true);
+    visual.mdl.view->clearVisualBody();
     view.addVob(visual,ChunkId::fromPosition(position.x,position.z));
     }
 
-  static Pose& modelPose(ObjVisual& visual) { return visual.mdl.view.pose(); }
-  static bool modelDrawable(const ObjVisual& visual) { return !visual.mdl.view.view.isEmpty(); }
-  static Tempest::Matrix4x4 modelMatrix(const ObjVisual& visual) { return visual.mdl.view.view.node(0).position(); }
-  static bool modelSlotDrawable(const ObjVisual& visual) { return !visual.mdl.view.item.at(0).view.isEmpty(); }
-  static Tempest::Matrix4x4 modelSlotMatrix(const ObjVisual& visual) { return visual.mdl.view.item.at(0).view.view().node(0).position(); }
-  static const Tempest::Texture2d* modelSlotTexture(const ObjVisual& visual) { return visual.mdl.view.item.at(0).view.view().node(0).material().tex; }
-  static const ProtoMesh* modelSlotProto(const ObjVisual& visual) { return visual.mdl.view.item.at(0).view.protoMesh(); }
+  static Pose& modelPose(ObjVisual& visual) { return visual.mdl.view->pose(); }
+  static bool modelDrawable(const ObjVisual& visual) { return !visual.mdl.view->view.isEmpty(); }
+  static Tempest::Matrix4x4 modelMatrix(const ObjVisual& visual) { return visual.mdl.view->view.node(0).position(); }
+  static bool modelSlotDrawable(const ObjVisual& visual) { return !visual.mdl.view->item.at(0).view.isEmpty(); }
+  static Tempest::Matrix4x4 modelSlotMatrix(const ObjVisual& visual) { return visual.mdl.view->item.at(0).view.view().node(0).position(); }
+  static const Tempest::Texture2d* modelSlotTexture(const ObjVisual& visual) { return visual.mdl.view->item.at(0).view.view().node(0).material().tex; }
+  static const ProtoMesh* modelSlotProto(const ObjVisual& visual) { return visual.mdl.view->item.at(0).view.protoMesh(); }
   // a slot item with no item behind it (graphics/itemview)
   static ItemView slotItem(MeshObjects::Mesh&& mesh, int32_t material) {
     const auto* proto = mesh.protoMesh();
     return ItemView(proto,material,std::move(mesh));
     }
   static bool startModelAnimation(ObjVisual& visual, const Animation::Sequence& sequence) {
-    return visual.mdl.view.pose().startAnim(visual.mdl.view.solver,&sequence,0,BS_NONE,Pose::Force,0);
+    return visual.mdl.view->pose().startAnim(visual.mdl.view->solver,&sequence,0,BS_NONE,Pose::Force,0);
     }
   };
 
@@ -204,6 +203,8 @@ struct GlbOptions {
   bool namedMaterial = true;
   bool mixedAlpha = false;
   bool wedgeOverflow = false;
+  bool splitColors = false;
+  bool invalidColor = false;
   std::string alpha = "OPAQUE";
   std::string group = "WOOD";
   std::string texture = "OWN_TEST_BARREL_WOOD";
@@ -238,6 +239,12 @@ void glbFile(const std::filesystem::path& path, const GlbOptions& options = {}) 
       }
     }
   const size_t indexLength = binary.size()-indexOffset;
+  if(options.splitColors) {
+    while(binary.size()%4!=0)
+      binary.push_back(0);
+    for(uint32_t i=3;i<6;++i)
+      word(binary,i);
+    }
   const size_t bufferLength = binary.size();
   while(binary.size()%4!=0)
     binary.push_back(0);
@@ -287,7 +294,10 @@ void glbFile(const std::filesystem::path& path, const GlbOptions& options = {}) 
           std::to_string(normalOffset)+",\"byteLength\":"+std::to_string(uvOffset-normalOffset)+
           "},{\"buffer\":0,\"byteOffset\":"+std::to_string(uvOffset)+",\"byteLength\":"+
           std::to_string(indexOffset-uvOffset)+"},{\"buffer\":0,\"byteOffset\":"+
-          std::to_string(indexOffset)+",\"byteLength\":"+std::to_string(indexLength)+"}],";
+          std::to_string(indexOffset)+",\"byteLength\":"+std::to_string(indexLength)+"}";
+  if(options.splitColors)
+    json += ",{\"buffer\":0,\"byteOffset\":"+std::to_string(bufferLength-12)+",\"byteLength\":12}";
+  json += "],";
   json += "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":"+count+
           R"(,"type":"VEC3","min":[1,2,3],"max":[4,6,3])";
   if(options.sparse)
@@ -298,6 +308,8 @@ void glbFile(const std::filesystem::path& path, const GlbOptions& options = {}) 
           std::to_string(options.indexType)+R"(,"count":3,"type":"SCALAR"})";
   if(options.wedgeOverflow)
     json += ",{\"bufferView\":1,\"componentType\":5126,\"count\":"+count+",\"type\":\"VEC3\"}";
+  if(options.splitColors)
+    json += R"(,{"bufferView":4,"componentType":5125,"count":3,"type":"SCALAR"})";
   json += R"(],"materials":[{)";
   if(options.namedMaterial)
     json += "\"name\":\""+options.texture+"\",";
@@ -309,6 +321,10 @@ void glbFile(const std::filesystem::path& path, const GlbOptions& options = {}) 
     json += R"(,"NORMAL":1)";
   if(options.uv)
     json += R"(,"TEXCOORD_0":2)";
+  if(options.invalidColor)
+    json += R"(,"COLOR_0":2)"; // VEC2 is not a colour.
+  if(options.splitColors)
+    json += R"(,"COLOR_0":1)"; // The normals double as blue RGB.
   json += "}";
   if(options.indexed)
     json += R"(,"indices":3)";
@@ -321,6 +337,8 @@ void glbFile(const std::filesystem::path& path, const GlbOptions& options = {}) 
     json += R"(,{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3,"material":1,"mode":4})";
   if(options.wedgeOverflow)
     json += R"(,{"attributes":{"POSITION":0,"NORMAL":4,"TEXCOORD_0":2},"indices":3,"material":0,"mode":4})";
+  if(options.splitColors)
+    json += R"(,{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":4,"material":0,"mode":4})";
   json += "]}]}";
   while(json.size()%4!=0)
     json.push_back(' ');
@@ -1010,6 +1028,10 @@ void modelCases(const Fixture& fixture) {
   // fixtures instead, without making this unit test depend on installed data.
   load("OWN_MODEL.MDM","OWN_MODEL.MDM",true);
   load("OWN_MODEL.ASC","OWN_MODEL.MDM",true);
+  GlbOptions badColor;
+  badColor.invalidColor = true;
+  glbFile(fixture.root/"meshes/test/own.glb",badColor);
+  load("OWN_MODEL.MDL","OWN_MODEL.MDL",true);
   for(const auto options:{ModelOptions{true,false},ModelOptions{false,true}}) {
     hierarchy = modelFiles(fixture,options);
     load("OWN_MODEL.MDL","OWN_MODEL.MDL",false,options);
@@ -1026,6 +1048,9 @@ void modelCases(const Fixture& fixture) {
   load("OWN_MODEL.MDL","OWN_MODEL.MDL",true,multi);
   load("OWN_MODEL.MDM","OWN_MODEL.MDM",true,multi);
   load("OWN_MODEL.ASC","OWN_MODEL.MDM",true,multi);
+  badColor.nodeNames = named.nodeNames;
+  glbFile(fixture.root/"meshes/test/own.glb",badColor);
+  load("OWN_MODEL.MDL","OWN_MODEL.MDL",true,multi);
   std::filesystem::remove(fixture.root/"meshes/meshes.json");
   load("OWN_MODEL.MDL","OWN_MODEL.MDL",false,multi);
   load("OWN_MODEL.MDM","OWN_MODEL.MDM",false,multi,false);
@@ -1385,6 +1410,18 @@ void converterCases(const Fixture& fixture) {
   mesh = loadGltfMesh(path);
   require(mesh.positions.size()==65535 && mesh.sub_meshes[0].wedges.size()==65535,
           "exactly 65535 positions and wedges must remain valid");
+  options.splitColors = true;
+  glbFile(path,options);
+  mesh = loadGltfMesh(path);
+  const auto& sub = mesh.sub_meshes.at(0);
+  require(mesh.hasVertexColors && sub.wedges.size()==65535 && sub.triangles.size()==2,
+          "disjoint indices must share a full wedge stream across colour changes");
+  for(size_t i=0;i<3;++i) {
+    const auto& blue = sub.wedges.at(sub.triangles[0].wedges[i]);
+    const auto& white = sub.wedges.at(sub.triangles[1].wedges[i]);
+    require(blue.index==i && blue.color==0xFFFF0000u && white.index==i+3 && white.color==0xFFFFFFFFu,
+            "each triangle must keep its own indices and colours");
+    }
   }
 
 void invalidGlb(const Fixture& fixture, std::string_view name, const GlbOptions& options,
@@ -1868,7 +1905,7 @@ void clusterHierarchyCases(const Fixture& fixture) {
   const auto mesh = loadGltfMesh(glb,&bytes);
   const auto sourceCrc32 = uint32_t(mz_crc32(0,bytes.data(),bytes.size()));
   const std::array<uint8_t,1> locked = {0};
-  const auto graph = MeshClusterLod::build(mesh,{},locked);
+  const auto graph = MeshClusterLod::build(mesh,locked);
   require(std::ranges::any_of(graph.clusters,[](const auto& c) { return c.level==1; }),
           "cluster fixture must provide a simplifiable surface");
   MeshClusterLod::write(glb,bytes.size(),sourceCrc32,graph);
@@ -2387,6 +2424,33 @@ void landscapeLifetime(const Fixture& fixture, Tempest::Device& device) {
   require(view.landscapeReady() && residency.stats().published==1 && catalogueTable.source->reads().cooked==1 &&
           residency.stats().landscapePageUsedBytes==packed.vertices.size()*sizeof(packed.vertices[0])+packed.indices8.size(),
           "the catalogue start must publish the Near chunk from its .wcb into the same page range");
+  }
+  {
+  // Д3 task 9: non-streaming complete landscape (OPENGOTHIC_STREAMING=0) from the catalogue without a stitched WorldMesh.
+  const auto* prev = std::getenv("OPENGOTHIC_STREAMING");
+  const std::string prevVal = prev ? prev : "";
+  setenv("OPENGOTHIC_STREAMING","0",1);
+  try {
+    ChunkTable nonStreamTable;
+    auto landscape=startWorldChunks(directory,{},readWorldChunkManifest(directory),nonStreamTable,true);
+    (void)WorldCloth::extract(landscape,&nonStreamTable);
+    require(nonStreamTable.source && nonStreamTable.source->catalogue() && landscape.polygons.material_indices.empty(),
+            "OPENGOTHIC_STREAMING=0 must still take the catalogue start without stitching a whole WorldMesh");
+    require(ChunkResidency::create(nonStreamTable)==nullptr,
+            "OPENGOTHIC_STREAMING=0 must not create ChunkResidency");
+    const auto made=streamingWorldView(landscape,nonStreamTable,"CONTRACT.ZEN");
+    auto& view=*made;
+    view.loadCompleteLandscape(landscape,nonStreamTable);
+    require(view.landscapeReady() && nonStreamTable.source->reads().cooked==1,
+            "loadCompleteLandscape must publish every non-empty chunk from its .wcb");
+    }
+  catch(...) {
+    if(prev) setenv("OPENGOTHIC_STREAMING",prevVal.c_str(),1);
+    else unsetenv("OPENGOTHIC_STREAMING");
+    throw;
+    }
+  if(prev) setenv("OPENGOTHIC_STREAMING",prevVal.c_str(),1);
+  else unsetenv("OPENGOTHIC_STREAMING");
   }
   device.waitIdle();
   for(uint8_t frame=0;frame<Resources::MaxFramesInFlight;++frame)
@@ -3012,6 +3076,9 @@ void maskBc1Policy(const Fixture& fixture) {
     require(&red!=&font && red.textSize("A B")==font.textSize("A B") &&
             &unscaled!=&font && unscaled.textSize("A B")==Tempest::Size(29,17),
             "font cache keys must retain both type and exact scale");
+    require(unscaled.textSize("Ł").w>0 && unscaled.textSize("Ł")!=unscaled.textSize("🙂") &&
+            font.textSize("Ł")==red.textSize("Ł"),
+            "a stock font must draw the embedded Polish glyph with the selected scale across tints");
     const auto& hi=Resources::font("ORIGINAL.extra.tga",Resources::FontType::Hi,1.f);
     require(hi.textSize(1,"A B")==Tempest::Size(3,50) && hi.textSize("A B")==Tempest::Size(9,25),
             "Hi requests must use their own native metrics and atlas");
@@ -3216,86 +3283,6 @@ void effectCases(const std::string& game, const std::string& base) {
   CommandLine commandLine(3,args);
   TestApi api;
   Tempest::Device device(api);
-  {
-    std::string censusPath=(std::filesystem::temp_directory_path()/"gothic-music-wiring-XXXXXX").string();
-    const int file=mkstemp(censusPath.data());
-    require(file>=0,"music wiring census needs its own temporary file");
-    ::close(file);
-    setenv("OPENGOTHIC_CENSUS",censusPath.c_str(),1);
-    try {
-      for(int pass=0;pass<2;++pass) {
-      Resources resources(device);
-      Gothic gothic;
-      auto* segment=Resources::loadMusicSegment("NW_DayStd.sgt");
-      require(segment!=nullptr,"native GK music segment must load through Resources");
-      DmSegment_release(segment);
-      const auto patterns=loadDxMusic("NW_DayStd.sgt");
-      require(patterns.size()>0,"native Dx8 music must produce patterns through the Gothic source");
-      require(Resources::writeCensus(),"music wiring census must be writable");
-      const auto bytes=gothicglb::readFile(censusPath);
-      rapidjson::Document census;
-      census.Parse(reinterpret_cast<const char*>(bytes.data()),bytes.size());
-      require(!census.HasParseError() && census.IsObject(),"music wiring census must contain valid JSON");
-      const auto& music=census["runtime_music"];
-      require(std::string_view(music["coverage"].GetString())=="verified_base_record_reads" && !music["complete_corpus"].GetBool(),
-              "music wiring census must describe actual native reads");
-      for(const auto& row:census["files"].GetArray()) {
-        auto extension=std::filesystem::path(gothicglb::jsonToString(row["name"],"name")).extension().string();
-        for(auto& c:extension) if(c>='a' && c<='z') c=char(c-'a'+'A');
-        require(std::string_view(row["kind"].GetString())!="music" && extension!=".SGT" && extension!=".STY" && extension!=".DLS",
-                "native music wiring must not open original VFS or host music files");
-        }
-      const auto index=MusicData::readIndex(std::filesystem::path(base)/"music");
-      size_t gk=0,dx8=0,dx8Styles=0,dx8Dls=0,replacements=0;
-      for(const auto& row:music["selections"].GetArray()) {
-        if(std::string_view(row["provider"].GetString())=="dx8") {
-          dx8Styles+=std::string_view(row["kind"].GetString())=="style";
-          dx8Dls+=std::string_view(row["kind"].GetString())=="dls";
-          }
-        if(std::string_view(row["kind"].GetString())!="segment") continue;
-        require(std::string_view(row["request"].GetString())=="NW_DayStd.sgt","music wiring segment request must retain its spelling");
-        const bool isGk=std::string_view(row["provider"].GetString())=="gk";
-        require(isGk || std::string_view(row["provider"].GetString())=="dx8","music wiring provider must be retained");
-        isGk ? ++gk : ++dx8;
-        const auto& imported=row["imported_source"];
-        const auto path=gothicglb::jsonToString(imported["path"],"path");
-        const auto* source=isGk ? index.findGk("NW_DayStd.sgt") : index.findDx8(path);
-        require(source && source->kind=="segment","music wiring must identify its indexed source");
-        const auto& outcome=isGk ? source->gk : source->dx8;
-        const auto descriptor=gothicglb::readFile(index.dir/(outcome.record+".json"));
-        const auto payload=gothicglb::readFile(index.dir/(outcome.record+".bin"));
-        Sha256 digest; digest.update(descriptor.data(),descriptor.size()); digest.update(payload.data(),payload.size());
-        const auto actual=digest.finish();
-        const auto& record=row["record"];
-        require(gothicglb::jsonToString(record["json"],"json")=="base/music/"+outcome.record+".json" &&
-                gothicglb::jsonToString(record["bin"],"bin")=="base/music/"+outcome.record+".bin" &&
-                actual==record["sha256"].GetString() && actual==outcome.identity && index.records.at(outcome.record)==actual,
-                "music wiring must report the actual native JSON and BIN identity");
-        require(path==source->path && std::string_view(imported["origin"].GetString())==source->origin &&
-                imported["size"].GetUint64()==source->size && std::string_view(imported["sha256"].GetString())==source->sha256 &&
-                (source->archive.empty() ? imported["archive"].IsNull() :
-                 imported["archive"].IsString() && std::string_view(imported["archive"].GetString())==source->archive),
-                "music wiring must retain imported source provenance separately from native identity");
-        }
-      for(const auto& row:census["replacements"].GetArray())
-        replacements+=std::string_view(row["kind"].GetString())=="basemusic";
-      require(gk==1 && dx8==1 && replacements==music["selections"].Size(),
-              "both Resources music providers must record one segment and every verified native read");
-      require(dx8Styles>0 && dx8Dls>0,"each Resources instance must reread Dx8 styles and DLS records");
-      std::cout << "p16-music wiring: both native providers selected NW_DayStd.sgt with zero original music opens; pass "
-                << pass+1 << ": Dx8 " << dx8Styles << " styles, " << dx8Dls << " DLS records\n";
-      }
-      }
-    catch(...) {
-      unsetenv("OPENGOTHIC_CENSUS");
-      std::error_code error;
-      std::filesystem::remove(censusPath,error); std::filesystem::remove(censusPath+".tmp",error);
-      throw;
-      }
-    unsetenv("OPENGOTHIC_CENSUS");
-    std::error_code error;
-    std::filesystem::remove(censusPath,error); std::filesystem::remove(censusPath+".tmp",error);
-    }
   {
     Resources resources(device);
     Shaders shaders;

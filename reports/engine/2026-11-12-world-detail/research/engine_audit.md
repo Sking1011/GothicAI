@@ -2,7 +2,7 @@
 
 Worktree: `gothic-skeletal-animations-mpfb2-f32f5d` (branch from `main` at `668c1521a`). Paths are relative to the
 repo root; `OG/` = `OpenGothic/`. Nothing was built or run. "UNVERIFIED" marks inference not confirmed in code.
-Docs read: `docs/map/engine.md`, `docs/world-streaming.md` (Как работает сейчас + plan), `docs/graphics-plan.md`,
+Docs read: `docs/map/engine.md`, `docs/world-streaming.md` (How it works now + plan), `docs/graphics-plan.md`,
 `docs/world-detail-plan.md`, `docs/remaster-pipeline.md#правка-геометрии-мира`, `docs/asset-migration.md#мир`,
 `reports/performance/2026-11-10-content-stress/README.md`, `reports/engine/2026-11-03-streaming-optimisation/README.md`,
 `reports/content/2026-10-world-meshes/` (census). Where docs and code disagree it is noted.
@@ -132,7 +132,7 @@ meshes multiply buckets toward the silent 65,536 wrap. VSM's 512k meshlet-page c
 - Trees, bushes, grass, ferns are vobs with static `.MRM` visuals (census: BUSH 1620, GRASSGROUP 688, FARNTEPPICH 637,
   TANNE 598, SMALLTREE 461, FARN 313, HOHETANNE 282, TREE 43 instances in NEWWORLD; `families.csv`). Some foliage is
   baked into the world mesh (docs: 243 two-sided edges of `NW_NATURE_BRANCH_01` in chunk `1_-1`,
-  `docs/remaster-pipeline.md` "Ограничение"; UNVERIFIED in code).
+  `docs/remaster-pipeline.md` "Limitation"; UNVERIFIED in code).
 - Each vob: `ObjVisual` -> `world.addStaticView` -> one `VisualObjects` object + cluster + instance slot per submesh
   (`OG/common/graphics/objvisual.cpp:347-371`), streamed per 64 m chunk Near/Far/Outside (`worldview.cpp:25-170`).
   The mesh itself is shared by name (`Resources::loadMesh`), so the GPU instancing above applies.
@@ -183,7 +183,7 @@ distance cull and LOD, GPU wind), not 100x more vobs.
   `main.tese` does Gerstner waves), and is off on Metal (`mtdevice.mm:548-549` sets `tesselationShader=false`).
 - Texture codecs: DDS DXT1/3/5 only (`OG/lib/Tempest/Engine/formats/image/pixmapcodecdds.cpp:51-60`); no BC5/BC7.
 - Decals: blood decals only (`OG/shader/blood/`, `common/graphics/blooddecals.*`); vob decals (`zCDecal`) are drawn as
-  quads (UNVERIFIED detail). `world-detail-plan.md` lists parallax (Д4) "нет", decals (Д5) "не проверено".
+  quads (UNVERIFIED detail). `world-detail-plan.md` lists parallax (D4) "No," decals (D5) "unchecked".
 
 **Missing**: material blending/splatting on terrain, detail/macro textures, triplanar for cliffs, parallax/POM, height
 maps, BC5/BC7, mesh decals for terrain, a second UV channel or vertex weights in the world vertex format.
@@ -269,7 +269,7 @@ mutually exclusive. A GI path would want coarse proxy geometry (HLOD tiles) for 
 
 **Implication**: GPU-driven indirect + compute is portable; any LOD/foliage system should be compute-culled + indirect
 (no mesh-shader dependence, no tessellation on Mac). Mac (M1 Pro) is GPU-bound already (shadows 5.5 ms, streaming
-report table row "Mac упирается в GPU").
+report table row "Mac leans in GPU").
 
 ## 8. Content tools
 
@@ -293,7 +293,7 @@ report table row "Mac упирается в GPU").
   Missing: one command that reports triangles, area, materials and vob counts for an arbitrary region (polygon or chunk
   set) of world mesh + vobs + layers together (UNVERIFIED that none exists beyond these per-asset tools).
 - Comparison clips/frames: `streaming-shots` (deterministic PNG pairs, `scripts/bench/streaming-flythrough.bench`),
-  `scripts/perf.sh` places + `perf-shot`, `scripts/perf-content.sh A B` (Ц1 cost of two content sets: p50/p95,
+  `scripts/perf.sh` places + `perf-shot`, `scripts/perf-content.sh A B` (1 cost of two content sets: p50/p95,
   triangles, draw calls), bench `rec` clips, `capture-intent.sh`, `capture-city.sh`, `intent_cameras.py`, `remaster.py`.
 
 ## 9. Bottlenecks at 4-16x geometry (stress test + code)
@@ -312,7 +312,7 @@ report table row "Mac упирается в GPU").
 | Formats at x64 | 2^24 float ids (`worldchunks.cpp:25`), uint16 mesh wedges (`asset/staticmesh.h:10-15`) |
 
 Also: texture memory breaks first (x2), ring-2 textures always full size (stress report item 1); derived caches
-`.fracture`/`.convex-parts` keyed only by mesh name (stress report "Кэши игры").
+`.fracture`/`.convex-parts` keyed only by mesh name (stress report "").
 
 ## 10. Pointers toward LOD, HLOD, SDF, heightfields
 
@@ -359,7 +359,7 @@ Also: texture memory breaks first (x2), ring-2 textures always full size (stress
     Not a blocker while RT is off, but any GI step on a dense world needs per-chunk BLAS or proxy geometry. Format
     ceilings (2^24 float ids, uint16 mesh wedges/65,535 own-GLB positions) only bite at x64 and come last.
 
-Doc/code discrepancies noted: stress report "65 536 позиций" vs own-GLB loader 65,535 (`gltfmesh.cpp:29`);
-`graphics-plan.md` "-ms на Linux по умолчанию" — code: default on for every non-macOS build incl. Windows
+Doc/code discrepancies noted: stress report "65 536 position" vs own-GLB loader 65,535 (`gltfmesh.cpp:29`);
+`graphics-plan.md` "-ms  Linux on default" - code: default on for every non-macOS build incl. Windows
 (`commandline.h:65-69`); landscape vertex light (`COLOR_0`) is documented as carried, and code confirms it is not used
 for landscape shading (only cloth/checks).

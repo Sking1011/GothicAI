@@ -1,70 +1,70 @@
-# Числовые наблюдения тела NPC
+# Numerical observations for NPC body control
 
-**Этап 3 готов**, 13 октября 2026 года: полная серия `stage3-v1` на `dev-ubuntu` прошла все критерии. Пассивный поток настоящего движка использует общий `BodyObservations` builder в headless runner и AI bridge. Подписка не меняет native источник действий, очередь, RNG, движение или боевые анимации. [Отчёт](../reports/npc-body/2026-10-13-observations/body-observe.md), [JSON](../reports/npc-body/2026-10-13-observations/body-observe.json), [проверки](../reports/npc-body/2026-10-13-observations/validation-notes.md); критерии зафиксированы в [body-observe-v1.json](../evals/npc-body/body-observe-v1.json).
+**Phase 3 is ready**, 13  2026: `stage3-v1` `dev-ubuntu` series completes all criteria. Passive stream of the present engine uses the total `BodyObservations` builder in headless runner and AI bridge. Subscription does not change native action source, queue, RNG, motion or combat animations. [Report](../reports/npc-body/2026-10-13-observations/body-observe.md), [JSON](../reports/npc-body/2026-10-13-observations/body-observe.json), [checks](../reports/npc-body/2026-10-13-observations/validation-notes.md); criteria are fixed in [body-observe-v1.json](../evals/npc-body/body-observe-v1.json).
 
-## Фаза, идентификаторы и время
+## Phase, identifiers and time
 
-Снимок `post_simulation_post_animation` снимается в общей `SimulationStep::finishStep` после тика всего мира, player control и animation/camera update, перед изменениями benchmark. Все NPC и цели в одном шаге имеют эту фазу. Native события возникают внутри шага; запись несёт их исходные `source_game_ms` и `source_sim_step`.
+ `post_simulation_post_animation` shot in total `SimulationStep::finishStep` after ticking the world player control and animation/camera update before the changes benchmark. All NPC and goals in one step have this phase. Native events occur within the step; the record carries their original `source_game_ms` and `source_sim_step`.
 
-- `session_epoch` — положительный opaque ID процесса, создаётся один раз без RNG calls, сохраняется при reset и меняется в новом процессе. Идентичность scoped session и manifest прогона; это поле не является feature или часами для deadline.
-- `world_epoch` и `generation` меняются при reset/load и перенастройке подписки без владельцев тела; они инвалидируют runtime ID, историю и отложенные samples. С v45 обычный мост может менять список `body_watch` без смены эпохи, если все NPC под lease или с `acquire_pending` остаются в нём и частота не меняется. Headless runner сохраняет прежнее поведение.
-- В пассивном режиме `control_generation=0`, поскольку подписка не захватывает тело. [API этапа 4](npc-body-api.md) публикует generation действующего lease и отдельную authoritative mask.
-- `entity_id` — ID экземпляра в generation. Два NPC с одинаковым числовым `script_symbol` имеют разные ID; script symbol не является ключом recurrent state.
-- `observation_seq` — одна возрастающая последовательность всех акторов в generation. Между строками одного NPC бывают значения других NPC. Рост или сокращение списка обычного моста под lease или с `acquire_pending` не сбрасывает счётчик, identity и историю оставшихся NPC. Новые NPC получают строки с ближайшего тика, удалённые свободные NPC перестают их получать. Повторный sample не является новым обновлением будущего GRU hidden state.
-- `t_game_ms`, `dt_game_ms` и `sim_step` относятся к игре. `dt_game_ms` — разность предыдущего снимка того же NPC; начальный dt равен нулю.
+- `session_epoch` —  opaque ID positive process, created once without RNG calls, stored in reset and changed in the new process. Identity of scoped session and manifest run; this field is not feature or clock for deadline.
+- `world_epoch`  `generation` changes with reset/load and reconfigures the subscription without body owners; they are disabled with runtime ID, history and postponement samples. With v45, a conventional bridge can change the `body_watch` list without changing an era if all NPC under lease or with `acquire_pending` remain in it and the frequency does not change. Headless runner retains the same behavior.
+- In passive `control_generation=0` mode, as the subscription does not capture the body. [API stage 4](npc-body-api.md) publishes generation of the current lease and a separate authoritative mask.
+- `entity_id` — ID copy generation. Two NPC numerically `script_symbol` different ID; script symbol not a key recurrent state.
+- `observation_seq` — one increasing sequence of all actors in generation. Between the lines of one NPC are the values of others NPC. The growth or reduction of a conventional bridge list under lease or with `acquire_pending` does not reset the counter, identity and the history of the remaining bridges NPC. New NPC receive lines from the nearest tick, remote free NPC stop getting them.  sample is not a new update to the future GRU hidden state.
+- `t_game_ms`, `dt_game_ms`  `sim_step` is related to the game. `dt_game_ms` — difference of the previous image of the same NPC; initial dt is zero.
 
-При 20 Гц используются 50 игровых мс. Fixed engine step 33/33/34 мс квантует периодические снимки; события и изменения состояния добавляют строки между ними. `periodic` и `event_only` разделяют эти причины. `state_changed` объясняет sample на изменении body/pose/видимости даже при пустом списке событий. Периодическая частота считается отдельно, без улучшения статистики дополнительными events.
+ 20 Hz uses 50 gaming MS. Fixed engine step 33/33/34 ms quantizes periodic images; events and changes add lines between them. `periodic` and `event_only` shares these reasons. `state_changed`  sample explains the change in body/pose/visibility even when the list of events is empty. The periodic frequency is considered separately, without improving the statistics events.
 
-При сокращении списка мост удаляет из своей очереди накопленные строки исключённых NPC и учитывает их в `dropped_total`; после подтверждения подписки они больше не отправляются. Накопленные строки оставшихся NPC сохраняются.
+When the list is shortened, the bridge removes the accumulated strings of excluded NPC from its queue and takes them into account in the queue `dropped_total`; after the subscription confirmation, they are no longer sent. The remaining NPC lines are retained.
 
-## Схема v1
+## Scheme v1
 
-Пакет `kind=body_observations`, `schema_version=1` содержит общую фазу/epochs, `sample_period_ms`, `queue_capacity`, `dropped_total`, `dropped_since_drain`, `event_dropped_total` и `observations`. Каждая строка имеет `kind=body_observation` и собственные epoch/seq/time/ID.
+The `kind=body_observations`, `schema_version=1` packet contains the general phase of /epochs, `sample_period_ms`, `queue_capacity`, `dropped_total`, `dropped_since_drain`, `event_dropped_total` and `observations`. Each line has a `kind=body_observation` and its own epoch/seq/time/ID.
 
-| Объект | Поля | Единицы и доступность |
+| Object | Fields | Units and accessibility |
 |---|---|---|
-| `self` | position, linear velocity, yaw, HP/max/fraction | Мир x/z горизонталь, y высота; см, см/с, рад, script HP points. Velocity — конечная разность одинаковой фазы, не animation displacement |
-| `self` | weapon state/symbol/length, skill/talent/valid, fight tactic | Native значения; длина в см, skill в script points, talent 0/1H/2H/bow/crossbow |
-| `self` | raw/base/flags body state, dead/down/air/swim, attack/prehit/defence/jumpback/windows/interruptible | Native enum/boolean. `body_state_base=raw & 31`; remaining=0 не обязательно означает снятый wait gate |
-| `self.gates` | fai/ani/ai/output wait remaining и boolean gates | Игровые мс и точные native boundary predicates |
-| `target` | present/entity ID/visible/current_valid | Visibility проверяет настоящий NPC sight и world collision. ID обозначает известную native цель, а не её актуальную позицию |
-| `target` | position/relative position, velocity/relative velocity, yaw error, native fight distances/ranges, focus/range booleans, observed pose/HP | Текущие значения доступны при видимости. За преградой **все** эти поля равны `null`; точные видимые HP — допущение фиксированной арены первой версии |
-| `target` | last-known position/velocity, last seen time, age | Последний видимый sample и его возраст. Скрытые перемещения/урон не обновляют эти поля; первый derivative после reappearance не считается достоверной текущей скоростью |
-| `local_obstacles` | ray range, 16 rays: angle/distance/hit | Горизонтальные rays из collision center, равномерно вокруг yaw. Рад/см; no-hit distance равна range, sentinel Bullet не сериализуется |
-| `goal` | kind/version/target ID/move hint | Только native combat/idle intent первой версии; полноценная LLM задача и её version относятся к API этапа 4 |
-| `last_result` | valid/code/source time/source step | Последний собственный native результат; execution/command IDs этапа 4 ещё отсутствуют |
-| `events` | event/source entity IDs, source time/step, perspective, code | Собственные события и события видимой цели. Невидимая цель не раскрывает текущие события через этот канал |
+| `self` | position, linear velocity, yaw, HP/max/fraction | World x/z horizontal, y height; sm/s, glad, script HP points. Velocity — the final difference of the same phase, not animation displacement |
+| `self` | weapon state/symbol/length, skill/talent/valid, fight tactic | Native significance; length in cm, skill in script points, talent 0/1H/2H/bow/crossbow |
+| `self` | raw/base/flags body state, dead/down/air/swim, attack/prehit/defence/jumpback/windows/interruptible | Native enum/boolean. `body_state_base=raw & 31`; remaining=0 it doesn't necessarily mean taken off wait gate |
+| `self.gates` | fai/ani/ai/output wait remaining and boolean gates | Playing MS and accurate native boundary predicates |
+| `target` | present/entity ID/visible/current_valid | Visibility and checks the NPC sight and world collision. ID it is the known native goal, not its actual position |
+| `target` | position/relative position, velocity/relative velocity, yaw error, native fight distances/ranges, focus/range booleans, observed pose/HP | Current values are available in visibility. Beyond the **everything** barrier, these fields are equal `null`; precise visible HP – the first version of the fixed arena assumption |
+| `target` | last-known position/velocity, last seen time, age | The last visible sample and its age. Hidden movement/damage does not update these fields;  derivative after reappearance is not considered reliable at current speed |
+| `local_obstacles` | ray range, 16 rays: angle/distance/hit | Horizontal rays from collision centerevenly yaw. rad/cm; no-hit distance equal range, sentinel Bullet non-serialize |
+| `goal` | kind/version/target ID/move hint | Only native combat/idle intent first version;  LLM and its version are in the API phase 4 |
+| `last_result` | valid/code/source time/source step | Last of the native results; execution/command IDs  4 phase is not yet available |
+| `events` | event/source entity IDs, source time/step, perspective, code | Own events and events of the visible purpose. The invisible target does not reveal current events through this channel |
 
-`velocity_valid=false` означает `linear_velocity_cm_s=null`. Начальный sample, нулевой dt и `motion_discontinuity=true` инвалидируют собственную скорость. Последний признак используется для явно помеченных fixture teleports; скачок положения не превращается в физическую скорость.
+`velocity_valid=false` signifier `linear_velocity_cm_s=null`. Initial sample, Zero dt and `motion_discontinuity=true` are all disabled by their own speed. The last feature is used for clearly marked fixture teleports; the jump does not turn into physical speed.
 
-В словаре событий: 1/2 — animation accepted/rejected, 3–6 — hit applied/out-of-range/out-of-focus/no-target, 7/8 — block/evade, 9/10 — damage/loss absent, 11/12 — dead/unconscious. Source timestamp берётся в native hook, а не из времени Python polling.
+In the event dictionary: 1/2 — animation accepted/rejected, 3–6 — hit applied/out-of-range/out-of-focus/no-target, 7/8 — block/evade, 9/10 — damage/loss absent, 11/12 — dead/unconscious. Source timestamp it is used in native hook, not from time to time Python polling.
 
-В пассивном режиме `can_decide=false`, `control_allowed=false`, `action_mask_valid=false`. `native_decision_eligible` отражает только read-only native gates. `availability_mask[12]` — консервативная доступность native примитивов с `mask_kind=conservative_native_availability`; continue остаётся доступным. Этот массив не является разрешением внешней команды. [Общий resolver и арбитр этапа 4](npc-body-api.md) добавляют отдельную `action_mask`, повторную проверку при запуске и актуальные control/goal версии для занятого тела.
+In passive mode `can_decide=false`, `control_allowed=false`, `action_mask_valid=false`. `native_decision_eligible` reflective read-only native gates. `availability_mask[12]` — the conservative availability of native primitives with `mask_kind=conservative_native_availability`; continue remains accessible. This array is not the permission of the external team. [General resolver and stage arbitrator 4](npc-body-api.md) add a separate `action_mask`, a retest at launch and up-to-date control/goal versions for the busy body.
 
-## Headless API и ограниченные буферы
+## Headless API and limited buffers
 
-После `reset` включается watch:
+After `reset` is turned on watch:
 
 ```json
 {"cmd":"body_watch","enabled":true,"rate_hz":20,"max_actors":4,"queue_capacity":256,"ray_range_cm":300}
 ```
 
-Runner выбирает участников текущего bench (`bodyduel` или `bodyobserve`); лимит — четыре NPC. Поддерживаются 10 или 20 Гц. `body_observations` с `max=256` сливает целиком настроенную bounded очередь, не продвигая время lockstep:
+Runner selects participants of the current bench (`bodyduel` or QQ `bodyobserve`); limit NPC. Supported by 10 or 20 Hz. `body_observations`  `max=256` merges a fully configured bounded queue without advancing time lockstep:
 
 ```json
 {"cmd":"body_observations","max":256}
 {"cmd":"body_watch","enabled":false}
 ```
 
-Строковая очередь ограничена 1–256 entries; overflow удаляет старую строку и увеличивает счётчики. Pending events ограничены 32 на actor; потери имеют отдельный счётчик. Runtime registry ограничен. `status.body_observation` содержит размеры, emitted/dropped/invalid counts, missed period buckets и измеренные затраты. Смена generation очищает историю; между поколениями sequence не соединяется.
+Line queue is limited 1–256 entries; overflow remove the old line and increase the counters. Pending events limited by 32  actor; the loss has a separate counter. Runtime registry limited. `status.body_observation` contains dimensions, emitted/dropped/invalid counts, missed period buckets and measured costs.  generation shift clears history;  sequence does not connect between generations.
 
-`observations.jsonl` — полный engine journal тех же serialized rows для проверки; `observation-batches.jsonl` — фактически полученные пакеты. Журнал помогает проверить истину, но не подменяет доказательство wire delivery при overflow. Long journals остаются на `dev-ubuntu`; в Git сохраняются компактные отчёты, scripts и eval configuration.
+`observations.jsonl` —  engine journal is the same serialized rows for testing; `observation-batches.jsonl` — actually received packages. The journal helps to verify the truth, but does not replace the wire delivery proof overflow. Long journals remain `dev-ubuntu`; in Git and there are compact reports scripts and eval configuration.
 
-Измерительный headless driver читает bulk пакеты раз в 60 substeps (около двух игровых секунд), чтобы оценивать throughput без busy polling. Частота 20 Гц относится к созданию отдельных снимков, их native wall timestamps и данным внутри пакета. Этот режим доставки не является realtime задержкой будущей policy. Коллектор управления может запрашивать `body_observations` между короткими advances или во время pending realtime advance; обычный bridge отправляет готовые строки на следующем `onTick`. Бюджет observation→action будет проверяться с executor и моделью на последующих этапах.
+ headless driver Measuring Reads bulk Packets Once in 60 substeps (approximately two game seconds) to score throughput without busy polling.  20 Hz frequency refers to the creation of individual images, their native wall timestamps and data within the packet. This delivery mode is not a realtime delay for the future policy. The manager may request `body_observations` short-term advances or time pending realtime advance; A normal bridge sends the finished lines on the next `onTick`.  observation→action budget to be tested with executor and model in subsequent stages.
 
-## Проверка на dev-ubuntu
+## Checking for dev-ubuntu
 
-Запуск из корня репозитория запускает только SSH orchestration на Mac:
+Running from the root of the repository only runs SSH orchestration on the Mac:
 
 ```sh
 scripts/body-observe-remote.sh preflight
@@ -74,16 +74,16 @@ scripts/body-observe-remote.sh run stage3-validation
 scripts/body-observe-remote.sh collect stage3-validation
 ```
 
-Launcher переиспользует mutable `~/gothic-ai/body-headless/source` и `build`; архивы прежних runs остаются неизменными. Каждый запуск получает собственные source/binary hashes, copied executable и transient user unit с CPUQuota 200%, MemoryMax 12G и wall watchdog 2400 с. Docker, системные пакеты и прежние сервисы не меняются. Одновременно работает один runner. Final evidence: `~/gothic-ai/body-headless/runs/stage3-v1`; long journals остаются там, `collect` переносит компактные результаты.
+Launcher it uses mutable `~/gothic-ai/body-headless/source` and `build`; previous runs archives remain unchanged. Each launch receives its own source/binary hashes, copied executable and transient user unit with CPUQuota 200%, MemoryMax 12G and wall watchdog 2400 s Docker, system packages and previous services are not changed. At the same time, one works alone runner. Final evidence: `~/gothic-ai/body-headless/runs/stage3-v1`; long journals stay there, `collect` carries compact results.
 
-Серверная серия включает десять минут realtime для четырёх native бойцов, три пары on/off performance запусков, реальную overflow проверку, native melee parity и четыре privacy cases: visible, occluded, hidden movement/HP change, reappearance. Python driver управляет настоящим runner; симуляции и моделей на Mac нет.
+The server series includes ten minutes of realtime for four native fighters three pairs of on/off performance launches real overflow check-up native melee parity four privacy cases: visible, occluded, hidden movement/HP change, reappearance. Python driver governs runner; no simulations and models on Mac.
 
-`body_observe_report.py` независимо читает raw evidence. Проверяются finite JSON без дублированных ключей, epochs/seq/drops, единицы, HP fraction, native body flags, производная скорости, относительные координаты, 16 rays, nullable hidden target и отдельный privileged oracle. Неполный stream, недоказанный gate или smoke не получают готовность этапа.
+`body_observe_report.py` independently raw evidence.  finite JSON is checked without duplicate keys epochs/seq/drops, units, HP fraction, native body flags, velocity derivative, relative coordinates, 16 rays, nullable hidden target and separate privileged oracle. Incomplete stream, unproven gate or smoke not getting stage readiness.
 
-Oracle снимает истинное состояние в той же post-simulation фазе и соединяется с наблюдением по game time, sim step и runtime actor/target ID. Координаты команды fixture предыдущего кадра не подставляются как истина следующего кадра: native root motion между ними законен. Отдельные setup записи доказывают реальные скрытые изменения положения и HP.
+Oracle removes the true state in the same post-simulation phase and is connected to the observation by game time, sim step and runtime actor/target ID. The fixture command coordinates of the previous frame are not substituted as the truth of the following frame: native root motion between them is legal. The individual setup records prove real hidden position changes and HP.
 
-Активность четырёх бойцов проверяется независимо от enum `AiNormal`: в каждом из десяти полных 60-секундных игровых интервалов у каждого NPC должны быть native choice, принятая native попытка анимации и hit attempt. За весь эпизод каждый должен действительно потерять HP. Явные `observation_actor_mapping` связывают ID trace и observation даже для одинаковых script типов; большой event journal читается последовательно, в отчёте остаются counts и SHA-256.
+The activity of four fighters is tested independently of enum `AiNormal`: in each of the ten complete fighters 60Secondary game intervals for each NPC must native choiceaccepted native animation hit attempt. Every single one of them has to really lose HP. Clear `observation_actor_mapping` tie-in ID trace and observation even uniformly script type;  event journal is read sequentially, and counts remains in the report SHA-256.
 
-Cadence измеряется в игровых и wall мс. Wall измерения используют `wall_sample_us` одного `steady_clock` процесса, связанные с sim step; часы разных машин не сравниваются. Cost складывает `sample_step` и `packet_transport` одного шага, включая native hooks, признаки/visibility/rays, builder/journal serialization, watch list, сборку/сериализацию/отправку IPC. Gate p95 ≤ 2 мс считается только для четырёх наблюдаемых NPC. Запись самого timing journal исключена из cost instrumentation; paired throughput включает и её.
+Cadence measured in gaming and wall ms. Wall measurements using the `wall_sample_us` of a single `steady_clock` process sim step; the clocks of different machines are not compared. Cost adds `sample_step` and `packet_transport` in one step, including native hooks, /visibility/rays, builder/journal serialization, watch list, assembly/serialization/sending IPC. Gate p95 ≤ 2 the MC is only considered for the four observed NPC.  timing journal itself is excluded from the cost instrumentation; paired throughput includes it.
 
-Native on/off parity использует strict comparator этапа 2 для seeds 17/29/43. Это подтверждает пассивность подписки в human 1H melee, без заявления о spells, всех типах NPC, сетевой latency или обученном policy. ASR/TTS состояние и GPU snapshot не являются проверкой задержек этих сервисов.
+Native on/off parity using strict comparator step 2  seeds 17/29/43. This confirms the passivity of human 1H melee, without a statement of spells, all types of NPC, network latency or trained policy. ASR/TTS  GPU snapshot is not a check for delays in these services.

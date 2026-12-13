@@ -377,10 +377,10 @@ Total vob objects: 23,288; with a mesh/model visual (names not .TGA/.PFX/.WAV): 
 ## What existing reports already state (quoted, not re-measured)
 
 From `reports/performance/2026-11-10-content-stress/README.md` (Ryzen 3950X, RTX 3080 10 GB, Vulkan, Khorinis without own content, original sets):
-- "Гавань: треугольников за кадр, млн: 0,68" for the original set (counter counts all passes and NPCs); forest "0,62"; the same report's reference section says "Сейчас у гавани около 1,26 млн треугольников на кадр по всем проходам; LOD геометрии нет, рисуется всё до 1 км."
+- "Harbour: triangles per frame, million 0,68" for the original set (counter counts all passes and NPCs); forest "0,62"; the same report's reference section says "Now by the harbor about 1,26 million triangles per frame across all aisles; LOD no geometry, everything is drawn up to 1 km."
 - Memory on the route: textures 81 MiB, GPU memory 1040 MB, landscape pages on GPU 40 MiB, live malloc after load 639 MiB; with geometry x4: 1 168 MB GPU, landscape pages 90 MiB; x16: 1 680 MB, 300 MiB, 4.24 M triangles per frame in the harbour, frame p50 7.6 ms in the harbour and unchanged (CPU-bound: world tick 3.9 ms, animation 2.4 ms, command recording 2.0 ms).
-- "Текстуры оригинала — в основном 256–512 px; востребованный набор Хориниса около 303 МиБ при бюджете 256 МиБ и цели 192 МиБ." Target hardware "RTX 3080 10 ГБ, 16,6 мс кадра при 1440p".
-- Base meshes (`meshes/`, 1 351 meshes): "230 395 треугольников, `meshes/` 25 МБ"; world chunk reading ~1.1 us per triangle, whole world read at start (544 ms for the original).
+- "The original textures are mostly 256–512 px; chorinis's in-demand set is around 303 MB with a 256 MB and 192 MB targets." Target hardware "RTX 3080 10 GB 16,6 ms frame at 1440p".
+- Base meshes (`meshes/`, 1 351 meshes): "230 395 triangles, `meshes/` 25 MB"; world chunk reading ~1.1 us per triangle, whole world read at start (544 ms for the original).
 - Format limits: world chunk triangle numbers are floats exact to 2^24; a mesh holds at most 65 536 positions/wedges per submesh.
 
 From `reports/performance/2026-10-30-content-cost/none-vs-working-8/report.md` (drawable 1728x1117): triangles per frame harbour 1 123 291 (no content), market 1 057 692; p50 9.6 ms and 10.0 ms (an older measurement on a different build, so not directly comparable to the 7.6 ms above).
@@ -854,4 +854,3 @@ Multi-layer cells (solid (ground+rock+man-made), land): 55,368; gap between lowe
 
 
 Chunks with at least one multi-layer cell: 118; chunks with >= 500 cells: 40.
-

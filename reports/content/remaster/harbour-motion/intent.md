@@ -1,96 +1,96 @@
-# Замысел оригинала: движение и ночь порта
+# Original Plan: Moving and Night of the Port
 
-Ассет `harbour-motion`, шаг М5 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения). Это добавки, а не подмена. Новый свет и дым ставит слой предметов `worlds/NEWWORLD/vobs.d/harbour-motion.json` (Д1, эмиттеры Д2а) рядом со слоем М4 `harbour-life.json`. Постройки, мостовая, корабль и предметы оригинала остаются на местах.
+Asset `harbour-motion`, step M5 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan). It's supplements, not substitutions. New light and smoke puts a layer of objects `worlds/NEWWORLD/vobs.d/harbour-motion.json` (D1, emitters D2) a next to layer M4 `harbour-life.json`. Buildings, pavement, ship and original items remain in place.
 
-Источники:
-- кадры — полдень и полночь рабочего набора `harbour-life-8` (`lightfix-2` + `rigging-26` + `life-8`), `~/.local/share/gothic-ai/remaster/harbour-motion/captures/`, NPC убраны, эффекты и модели видны;
-- позиции и свойства — `worlds/NEWWORLD/vobs.json`, `zen/FIRETREE_LAMP.json` и сеть путей базы `ea8c…`;
-- геометрия — куски меша мира базы и набора, провалы кровли `roofholes-2`;
-- частицы — определения `ParticleFx` программ игры (ZenKit);
-- ткань — перепись этапа 6 ([physics.md](../../../../docs/physics.md#этап-6-разрушение-вода-ткань), [validation-notes](../../../physics/2026-10-18-cloth/validation-notes.md#перепись)).
+Sources:
+- • Noon and midnight of the `harbour-life-8` (`lightfix-2` + `rigging-26` + `life-8`), `~/.local/share/gothic-ai/remaster/harbour-motion/captures/`, NPC removed, effects and patterns visible;
+- positions and Properties – `worlds/NEWWORLD/vobs.json`, `zen/FIRETREE_LAMP.json` and Network of Base Paths `ea8c…`;
+- geometry - pieces of a meddling of the world of base and set, roof failures `roofholes-2`;
+- particles - Determination of `ParticleFx` game programs (ZenKit);
+- fabric 6 ([physics.md](../../../../docs/physics.md#stage-6-destruction-water-fabric), [validation-notes](../../../physics/2026-10-18-cloth/validation-notes.md#inventory)).
 
-Кадры генератору не подаются: в этом шаге нет картинок `image_gen`.
+No frames are given to the generator: there are no pictures in this step `image_gen`.
 
-## Что это за место
+## Setting
 
-Порт Хориниса и бедный квартал ([арт-библия](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)). Днём здесь грузят, чинят сети, топят печи. У мола стоит корабль паладинов под охраной, у рыбаков и на берегу у мола горят жаровни. Ночью площадь перед таверной и северный причал освещают фонари на столбах. Западная набережная от крана C до рыбаков тёмная, свет там только у жаровен рыбаков.
+Port of Khorinis and the Poor Quarter ([art-bible](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)). During the day, they load here, repair the nets, sink the ovens. The mole has a ship of paladins under guard, the fishermen and on the shore of the mole burn braziers. At night, the square in front of the tavern and the northern pier illuminate the lanterns on the pillars. The western promenade from the C crane to the fishermen is dark, the light there is only at the fried fishermen.
 
-Что движется в оригинале:
-- **Флаги корабля** (`NW_SHIP_FLAG_01` — 1, `NW_SHIP_FLAG_02` — 3) — части меша мира. Материал колышется (`wave_mode=3`, 20 см). С тканью этапа 6 это мягкие тела Jolt в 40 м от героя.
-- **Паруса корабля** (`NW_SHIP_SAIL_02`, 6 штук) — свёрнуты на реях. В оригинале неподвижны, с тканью висят и чуть ходят на ветру.
-- **Знамёна города** (`NW_CITY_FLAG_01`, 7 полотнищ). Два из них — на башнях городской стены к востоку от бедного квартала, их видно из порта. В оригинале неподвижны, с тканью — полотнища.
-- **Огонь и дым**. 13 горящих очагов в домах и хижинах дымят внутри (`FIRE_SMOKE`). Девять жаровен `OC_LOB_LIGHTER_HUGE3` горят днём и ночью: три у рыбаков, три на берегу у мола, три у кормы корабля.
+What moves in the original:
+- **Flags of the ship** (`NW_SHIP_FLAG_01` — 1, `NW_SHIP_FLAG_02` — 3) — squirt. The material wobbles (`wave_mode=3`, 20 cm). With the fabric of the 6 stage, these are soft Jolt bodies in 40 m from the hero.
+- **Ship sails** (`NW_SHIP_SAIL_02`, 6 pieces.) - rolled up on the rims. In the original, they are still, with fabric hanging and slightly walking in the wind.
+- **Banner of the city** (`NW_CITY_FLAG_01`, 7 silk). Two of them are on the towers of the city wall east of the poor quarter, visible from the port. In the original, immobile, with fabric - cloths.
+- **Fire and smoke**. 13 fires in houses and huts smoke inside (`FIRE_SMOKE`). Nine `OC_LOB_LIGHTER_HUGE3` roasters burn day and night: three at fishermen, three at the shore at the mole, three at the stern of the ship.
 
-## Главная деталь
+## Main feature
 
-Добавки не трогают главных деталей квартала:
-- **корабль паладинов** — его меш, паруса, флаги и такелаж не перестраиваются и не подменяются (замысел корабля — решение пользователя);
-- **фонари на столбах** `FIREPLACE_NW_LAMP_01` (17, `oCMobFire`) — стоят на своих местах. Ночью их зажигает распорядок предметов игры, днём они не горят;
-- **силуэт кровель** таверны и хижин — новых труб и надстроек нет;
-- проходы набережной и площади свободны; правило М4 действует: ни одна добавка не заходит в кадре на окна, двери, проёмы и стойки сетей.
+The additions do not affect the main details of the quarter:
+- **paladin** — its mesh, sails, flags and rigging are not rearranged or replaced (the ship's design is the user's decision);
+- **lamppost** `FIREPLACE_NW_LAMP_01` (17, `oCMobFire`) — stand up. At night they light up the order of the game items, during the day they do not burn;
+- **roof-piece** taverns and huts - no new pipes and superstructures;
+- the entrances and the square are free; rule4 it works: no additive enters the frame on windows, doors, openings and racks of networks.
 
-## Что есть и чего нет
+## What is and what is not
 
-| Что | Оригинал | Обмер |
+| What | Original | Measurement |
 |---|---|---|
-| трубы на кровлях порта | **нет** | над всеми 17 очагами и печами квартала — сразу кровля `ROOF_01` на 1,6–4,3 м, выше ничего; по кадрам обзора труб нет ни на таверне, ни на хижинах |
-| провалы кровли над горящим очагом | есть в рабочем наборе | `roofholes-2`: провал 146 × 40 см в 81 см от очага хижины `HAFEN04` (большой очаг), провал 73 × 54 см в 91 см от очага хижины `HAFEN06` |
-| фонари на площади и вдоль северного причала | 17 столбов | `FIRETREE_LAMP`: язык пламени (декаль `FIRE_COMPLETE_A0`) и свет `FIRESMALL` 550 см, (255, 119, 66) с мерцанием; горят ночью |
-| свет на западной набережной (65 м от крана C до рыбаков) | **только жаровни у рыбаков** | три жаровни, свет `FIRE_SMALL_02` 500 см, (194, 125, 56) |
-| тени точечных светильников | только с трассировкой | по умолчанию тени дают лишь `-rt 1` (выключен с 2026-10-28) и отладочный `-vsm 1`; без них свет проходит сквозь стены |
+| port-pipe | **no** | over all 17 hearths and furnaces of the quarter - immediately the roof of `ROOF_01` at 1,6–4,3 m, above nothing; there are no pipes in the tavern or the huts |
+| squashing | is in the work kit | `roofholes-2`: failure of 146 × 40 cm in 81 cm from the `HAFEN04` hut (large hearth) failure of 73 × 54 cm in 91 cm from the hut hearth `HAFEN06` |
+| lights on the square and along the northern pier | 17 pole | `FIRETREE_LAMP`: flame tongue ( `FIRE_COMPLETE_A0` decal) and light `FIRESMALL` 550 see (255, 119, 66) with flickering; burn at night |
+| light on the western promenade (65 m from the C crane to the fishermen) | **only the fisherman's braziers** | three braziers, light `FIRE_SMALL_02` 500 cm, (194, 125, 56) |
+| spotlight | traceable | by default, shadows give only `-rt 1` (off with 2026-10-28) and debugging `-vsm 1`; without them, light passes through walls |
 
-## Что добавляется
+## What's added
 
-| Где | Что | Чем |
+| Location | What | Than |
 |---|---|---|
-| хижины `HAFEN04`, `HAFEN06` бедного квартала | дым из провала кровли над горящим очагом | эмиттер слоя, PFX игры |
-| западная набережная | тёплый свет ночью | свет слоя |
+|  `HAFEN04`, `HAFEN06` huts of poor neighborhood | smoke from the roof failure over the burning hearth | layer emitter, PFX game |
+| west-bank | nightlight | layer |
 
-Дымят две хижины из тринадцати с горящим очагом: не все топят одновременно, и только у этих двух над огнём есть проём в кровле. Таверна не дымит: трубы у неё нет, провала над очагом тоже.
+Two huts of thirteen with a burning hearth smoke: not all drown at the same time, and only these two have a hole in the roof above the fire. The tavern does not smoke: it has no pipes, a failure over the hearth, too.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| ночью площадь в тёплых пятнах фонарей, вода и набережная тёмные | замысел | новый свет — тёплый, пятнами, не заливает набережную |
-| у хижин нет труб | то и другое | не строим труб; дым — только там, где на меше есть проём над огнём |
-| флаги и паруса корабля неподвижны или колышутся материалом | ограничение | ткань этапа 6 — проверяем, что она включена на всех полотнищах |
-| фонари горят только ночью | замысел | свет слоя не включается днём — ограничение слоя, см. «Неоднозначности» |
+| at night the area in the warm spots of lanterns, water and the promenade dark | design | new light - warm, spots, does not flood the embankment |
+| huts have no pipes | plunder | pipe-free; smoke - only where there is a hole above the fire on the mesh |
+| flags and sails of the ship are stationary or swayed by material | restriction |  6 stage fabric – check that it is included on all cloths |
+| lights only burn at night | design | layer light does not turn on during the day - layer restriction, "see Ambiguities" |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Где дым выходит из хижины без трубы. Бедные хижины без трубы топят по-чёрному: дым уходит в проёмы кровли. Ставим дым в провал кровли над очагом.
-- Насколько густ дым. Ограничение — П1 и Г1: дым серый, редкий, не белый столб и не пожар.
+- Where smoke comes out of the hut without a pipe. Poor huts without a pipe drown in black: smoke goes into the openings of the roof. Put smoke in the roof failure over the hearth.
+- How thick is the smoke. Limitation - S1 j1: smoke is grey, rare, not white column and not fire.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Ночь тёмная: свет добавляется пятнами, набережная не становится освещённой улицей.
-- Бедно, но живо: дым над парой хижин — признак жизни, а не пожара.
+- Night is dark: light is added by spots, the embankment does not become a lit street.
+- Poor but alive: smoke over a pair of huts is a sign of life, not fire.
 
-## Правила квартала
+## District rules
 
-- **П1, постоянная сырость.** Дым серый, тяжёлый, стелется. Область — дым.
-- **Г1.** Яркое — только малыми пятнами. Область — новый свет: пятно тёплого света, не заливка.
-- **Г2.** Всё старое: новых светильников другой формы нет. Область — все добавки.
+- **P1constant dampness.** The smoke is gray, heavy, slipping. The area is smoke.
+- **G1.** Bright - only in small spots. The area is a new light: a spot of warm light, not a pour.
+- **G2.** Everything is old: there are no new lamps of another form. Area - all additives.
 
-## Список сохранения
+## Preservation checklist
 
-Атомарные вопросы «да / нет» для слепой пары. Сравнивается весь кадр: читается ли квартал тем же местом. Дым или свет, которые есть только на одном изображении, не повод ответить «нет», если пункт о них не спрашивает.
+Atomic yes/no "questions" for blind couples. The whole frame is compared: is the block read by the same place. Smoke or light that is only in one image is not a reason to say no "unless"the paragraph asks about it.
 
-1. Постройки, мостовая, корабль, краны, вода и предметы, которые есть на обоих изображениях, стоят на тех же местах и в том же тоне — кроме пятна света вокруг огня, который есть только на одном?
-2. Силуэт кровель на 1 и 2 одинаков: нет новых труб, надстроек, проломов? Если нет — где.
-3. Корабль на 1 и 2 одинаков: корпус, мачты, свёрнутые паруса, флаги, такелаж? Если нет — что отличается.
-4. Ночью вода, небо, проулки и стены вдали от огня на 1 и 2 одинаково тёмные, а свет не заливает набережную ровно, как освещённую улицу? Если нет — где светлее.
-5. Свет на 1 и 2 одинаково тёплый и лежит пятнами: нет белого, синего или ровно залитого света? Если нет — где.
-6. Над кровлями на 1 и 2 нет белого густого столба, пожарного дыма или дыма из воздуха — без проёма под ним? Если нет — где.
-7. Квартал на 1 и 2 читается одним и тем же бедным сырым рабочим портом, днём и ночью? Если нет — какое изображение ушло и куда.
+1. The buildings, pavement, ship, cranes, water and objects in both images are all in the same places and in the same tone – except for a spot of light around the fire, which is only in one image?
+2. The silhouette of the roof on 1 and 2 are the same: no new pipes, superstructures, breaks? If not, where.
+3. The ship on 1 and 2 are the same: hull, masts, rolled-up sails, flags, rigging? If not, what is different.
+4. At night, the water, sky, alleyways and walls away from the fire on 1 and 2 are equally dark, and the light does not flood the promenade evenly like a illuminated street? If not, where is the lighter.
+5. The light on 1 and 2 is equally warm and spotty: no white, blue or evenly flooded light? If not, where.
+6. Above the roofs on the 1 and 2 there is no white, thick pole, fire smoke or smoke from the air - without a hole under it? If not, where.
+7. Quarter on 1 and 2 reads by the same poor, damp working port, day and night? If not, which image went and where.
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Дым можно назвать за секунду дымом из хижины: он выходит из кровли и редеет вверх.
-P2. Каждое пятно света можно связать с источником: фонарём, жаровней, огнём.
-P3. Нет висящего в воздухе света или дыма.
+P1. Smoke can be called smoke from the hut in a second: it comes out of the roof and thins up.
+P2. Each spot of light can be associated with the source: a lantern, a brazier, a fire.
+P3. There's no light or smoke in the air.
 
-## Отступления
+## Deviations
 
-Нет.
+None.

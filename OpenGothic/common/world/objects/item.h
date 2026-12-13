@@ -3,8 +3,13 @@
 #include "world/records/itemrecord.h"
 
 #include "graphics/objvisual.h"
+#include "modkit/entityid.h"
+#include "modkit/itemprops.h"
 #include "physics/dynamicworld.h"
 #include "vob.h"
+
+#include <memory>
+#include <optional>
 
 class World;
 class Npc;
@@ -30,7 +35,9 @@ class Item : public Vob {
     ~Item();
     Item& operator=(Item&&)=delete;
 
-    void    drawInventory(InventoryRenderer& renderer, int x, int y, int w, int h) const;
+    void        drawInventory(InventoryRenderer& renderer, int x, int y, int w, int h) const;
+    static bool drawInventoryRecord(InventoryRenderer& renderer, const ItemRecord& itData,
+                                    int x, int y, int w, int h, float spinDeg = 0.f);
 
     void    drawVobBox(DbgPainter& p) const;
     void    drawVobRay(DbgPainter& p, const Npc& npc) const;
@@ -97,6 +104,7 @@ class Item : public Vob {
     std::string_view    uiText(size_t id) const;
     int32_t             uiValue(size_t id) const;
     int32_t             cost() const;
+    int32_t             buyCost() const;
     int32_t             sellCost() const;
 
     bool                checkCond    (const Npc& other) const;
@@ -107,6 +115,17 @@ class Item : public Vob {
     ItemRecord&                          handle() { return *hitem; }
     const std::shared_ptr<ItemRecord>&    handlePtr()    { return hitem; }
     size_t                              clsId() const;
+
+    modkit::ItemUid                      uid() const { return itemUid; }
+    void                                 setUid(modkit::ItemUid id) { itemUid = id; }
+    modkit::EntityId                     entityId() const { return entId; }
+    void                                 setEntityId(modkit::EntityId id) { entId = id; }
+
+    const modkit::ItemInstanceProps*     props() const { return instanceProps.get(); }
+    modkit::ItemInstanceProps&           mutableProps();
+    void                                 setProps(std::optional<modkit::ItemInstanceProps> p);
+    std::unique_ptr<modkit::ItemInstanceProps> cloneProps() const;
+    bool                                 canStackWith(const Item& other) const;
 
   protected:
     void                moveEvent() override;
@@ -130,6 +149,13 @@ class Item : public Vob {
     uint8_t                        itSlot   = NSLOT;
     uint32_t                       placedZenId = uint32_t(-1);
     bool                           placedAllowed = true;
+    bool                           inPlacedDynamic = false;
+    bool                           inWorldItems = false;
+    bool                           inUnenabledNonPlaced = false;
+
+    modkit::ItemUid                itemUid{};
+    modkit::EntityId               entId{};
+    std::unique_ptr<modkit::ItemInstanceProps> instanceProps;
 
     const ProtoMesh*               proto = nullptr;
     ObjVisual                      visual;

@@ -1,24 +1,24 @@
-# Проверка реализации этапа 2
+# Verification of the implementation of the phase 2
 
-13 октября 2026 года. [Измеренный результат](headless-report.md), [JSON](headless-report.json), [runtime и запуск](../../../docs/npc-body-headless-runner.md).
+13 october 2026. [Measured result](headless-report.md), [JSON](headless-report.json), [runtime launch](../../../docs/npc-body-headless-runner.md).
 
-## Финальная проверка
+## Final check
 
-- Обычный `Gothic2Notr` и `gothic-body-runner` собраны одним Linux toolchain из одной версии engine library.
-- Полная серверная серия `stage2-v3` завершилась с exit 0 за 15 мин 35 с. Основное wall время занял отдельный rendered контроль под CPU lavapipe/Xvfb; headless процессы работали без него. Одновременно выполнялась одна симуляция.
-- Три full rendered/headless сравнения, две проверки расписания и строгий archived branch replay прошли. Проверялись native queue/consume, animation hooks/guards, hit/block/damage, HP, movement и, для full profile, per-tick root/collision telemetry. [Допуски](../../../evals/npc-body/headless-parity-v1.json) не расширялись.
-- Sight/occlusion, sound lifecycle, native perception callbacks, 100 последовательных resets и IPC probes прошли. Manifest содержит hashes assets/save/source/binaries и проверку отсутствия graphics/audio device.
-- Лёгкие parser/validator tests: `server/.venv/bin/pytest scripts/tests/test_body_baseline_report.py scripts/tests/test_body_headless_parity.py scripts/tests/test_body_headless_suite.py` — **41 passed**. Bash syntax, Python compilation и `git diff --check` прошли. Pytest выполнялся после завершения симуляции; модели и игра на Mac не запускались.
-- После серии game/runner процессов не осталось; `gothic-voxtral` и `gothic-voxcpm` остались active. Их latency не измерялась.
+- The `Gothic2Notr` and `gothic-body-runner` are assembled by a Linux toolchain from the same version engine library.
+- The full `stage2-v3` server series ended with exit 0 per 15 min 35 s  wall has been used for a separate rendered control period CPU lavapipe/Xvfb; headless the processes worked without him. One simulation was performed simultaneously.
+- Three full rendered/headless comparisons, two schedule checks and a strict archived branch replay passed.  native queue/consume, animation hooks/guards, hit/block/damage, HP, movement, and full profile, per-tick root/collision telemetry. [Tolerances](../../../evals/npc-body/headless-parity-v1.json) flattened.
+- Sight/occlusion, sound lifecycle, native perception callbacks, 100  resets and IPC probes series passed. Manifest  hashes assets/save/source/binaries and non-existence check graphics/audio device.
+- Lungs parser/validator tests: `server/.venv/bin/pytest scripts/tests/test_body_baseline_report.py scripts/tests/test_body_headless_parity.py scripts/tests/test_body_headless_suite.py` — **41 passed**. Bash syntax, Python compilation and `git diff --check` passed. Pytest performed after the simulation was completed; no model or game on Mac was launched.
+- After the game/runner series, there are no processes left; `gothic-voxtral` and `gothic-voxcpm` stayed active. Their latency wasn't measured.
 
-## Исправления, найденные реальными прогонами
+## Corrections found by real runs
 
-Первый полный прогон выявил расхождение вариантов блока: общий C RNG расходовался звуками в зависимости от wall clock. A2/A3 имеют различное root motion, поэтому одинакового script seed недостаточно для одинакового боя. Добавлены opt-in benchmark isolated RNG и строгий replay только записанных clip-веток; native AI, урон и перемещение остаются вычисляемыми. [Метод проверки](../../../docs/npc-body-headless-runner.md#воспроизводимость-вариантов-анимации) явно отделяет историческое сравнение от full rendered/headless parity.
+The first full run revealed a divergence of options for the block: the total C RNG was consumed by sounds depending on the size of the block wall clock. A2/A3 differ root motion, therefore the same script seed not enough for the same fight. Added opt-in benchmark isolated RNG strict replay only recorded clip branch; native AI, damage and displacement remain computable. [Method of verification](../../../docs/npc-body-headless-runner.md#reproducibility-of-animation-options) it clearly separates the historical comparison from full rendered/headless parity.
 
-Повторная загрузка выявила неинициализированные оси `PlayerControl`, которые могли сдвинуть наблюдателя и setup арены. Оси имеют нулевую инициализацию; reset пересоздаёт controller и очищает input/focus.
+Rebooting revealed uninitiated `PlayerControl` axes that could move the observer and setup arena. The axes have zero initialization; reset recreates controller and cleanses it input/focus.
 
-Прогон из 100 resets выявил утечку native NPC physics body/capsule: handle снимал регистрацию объекта, но не освобождал его. Деструктор владельца теперь освобождает body и принадлежащую ему capsule после unregister. Финальная warmed RSS: 629,05 → 629,48 MiB при неизменном допустимом росте 64 MiB; FD/thread span 0.
+A run from 100 resets revealed  native NPC physics body/capsule: handle removed the object's registration, but did not release it. Owner's destructor now releases body and its capsule after unregister. Final warmed RSS: 629,05 → 629,48 MiB at constant allowable growth 64 MiB; FD/thread span 0.
 
-Отдельные probes выявили два транспортных дефекта: неполная строка stdin останавливала realtime, а несколько строк в одном write могли ждать новую готовность fd после read-ahead. Runner использует неблокирующее чтение и собственный JSONL буфер; обе проверки прошли на настоящем executable. Native no-hit ray sentinel теперь сериализуется как `null`, поэтому sensory trace остаётся валидным JSON.
+Individual probes two traffic defects were identified: an incomplete line stdin stop realtimeand several lines in one write they could wait for a new readiness fd after read-ahead. Runner uses non-blocking reading and its own JSONL buffer; both tests were done in the present executable. Native no-hit ray sentinel now serialized as `null`therefore sensory trace remains valid JSON.
 
-Неудачные промежуточные runs сохранены на сервере и не считаются успешными evidence. Финальный gate относится к native human 1H melee и проверенным sensory случаям; policy API, GRU и обучение остаются следующими этапами.
+Failed runs intermediates are saved on the server and are not considered successful evidence. The final gate is native human 1H melee and sensory -tested cases; policy API, GRU and the training remains the next stages.

@@ -1,111 +1,111 @@
-# Застревания NPC в обычной игре
+# Getting stuck in NPC in a regular game
 
-2026-10-16, этап 1 [навигации](../../../docs/navigation.md).
+2026-10-16, stage 1 [navigation](../../../docs/navigation.md).
 
-**В восьми локальных часовых наблюдениях — 0 застреваний за 8,0008 игрового часа.**
-В каждом окне были NPC с целью хода: всего 90 наблюдений шедших NPC, суммированных по окнам.
-Это не 90 разных персонажей: один NPC может учитываться утром и вечером.
+**In eight local hourly observations – 0 stuck behind 8,0008 of the game hour.**
+Each window had NPC for the purpose of the course: total 90 observations of NPC walking, summed up by windows.
+It’s not the 90 of different characters: one NPC can count in the morning and evening.
 
-## Как считали
+## How did you think
 
-- Детектор включается только через `OPENGOTHIC_STUCK_LOG=<абсолютный путь>`. Работает и с
-  `GOTHIC_AI=0`, без сервера. Без переменной нет экземпляра, подписок на такты и обхода NPC.
-  Протокол моста не менялся.
-- Есть активная цель движения или готовый go-to в голове очереди, но смещение за скользящие
-  3 с меньше 50 см — начало застревания. Конец: смещение больше 100 см от начала эпизода,
-  окончание/смена цели либо прерывание. Все расстояния трёхмерные. Пороги — константы
-  `StuckProgress`; наблюдение не чаще раза в 250 мс, с округлением до такта движка.
-- Герой, мёртвые, без сознания, бой, диалог и занятия у неподвижных объектов исключены.
-  Ходьба к месту занятия учитывается; стояние в нём — нет. Счётчик NPC включает животных.
-- Длительность эпизода — секунды симуляции, включая первые 3 с окна обнаружения, а не
-  секунды настенных часов и не ускоренные часы мира. Обрыв наблюдения помечается `censored`.
-- Обычная игра пишет всех подходящих NPC мира. Для этого сравнения `stuck begin` фиксирует
-  область в **30 м от неподвижного героя**. Это область полного ИИ; дальние NPC тоже
-  обновляются, но в таблицу не входят. Число шедших — уникальные NPC с подходящей целью
-  движения, замеченные детектором внутри конкретного окна.
+- The detector is only activated through `OPENGOTHIC_STUCK_LOG=<абсолютный путь>`. It works with
+  `GOTHIC_AI=0`, serverless. Without a variable, there is no instance, subscriptions to beats and bypasses NPC.
+  Bridge protocol hasn't changed.
+- There is an active goal of movement or a ready go-to in the head of the queue, but a shift over the sliding
+  3 with less than 50 cm - the beginning of getting stuck. End: shifting more 100 cm from the beginning of the episode,
+  termination/change of purpose or interruption. All three-dimensional distances. Thresholds are constants
+  `StuckProgress`; observation no more than once in 250 ms, rounded to the stroke of the engine.
+- Hero, dead, unconscious, fighting, dialogue and classes at fixed objects are excluded.
+  Walking to the place of study is taken into account; standing in it, no. The NPC counter includes animals.
+- Episode duration: Seconds of simulation, including the first 3 from the detection window, not
+  seconds of the Wall Clock and the Unaccelerated Clock of the World. Observation break marked `censored`.
+- A regular game writes all the suitable NPC world. For this comparison, `stuck begin` fixes
+  field **30 m from a still hero**. This is the realm of complete AI; long-range NPC, too
+  updated, but not included in the table. Number of walkers - unique NPC purposefully
+  motions detected by a detector inside a particular window.
 
-## Восемь наблюдений
+## Eight observations
 
-Ryzen 9 3950X, Linux, собственная сборка `Gothic2Notr` и `gothic-body-runner` из
-`002033a0`. Runner работал последовательно, `nice 10`, lockstep, без окна, графического
-и звукового устройства, моделей и сервера, под общим `~/gothic-ai/body-simulation.lock`.
-Чистый процесс и одна исходная сохранённая игра первой главы на каждое окно
+Ryzen 9 3950X, Linux, own assembly of `Gothic2Notr` and `gothic-body-runner` from
+`002033a0`. Runner worked sequentially, `nice 10`, lockstep, without window, graphics
+and audio device, models and server, under the common `~/gothic-ai/body-simulation.lock`.
+Clean process and one original saved game of the first chapter per window
 (SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f`).
 
-Перед окном выставляется 06:59 или 19:59, герой переносится к точке, затем мир живёт
-4 с симуляции. В измеряемом интервале нет команд NPC и ввода героя. Каждое окно:
-**248 300 мс симуляции = 3 600 350 мс часов мира = 1,000097 игрового часа**,
-с 06:59:58,000 до 07:59:58,350 либо с 19:59:58,000 до 20:59:58,350.
-Координаты героя до и после каждого окна совпали в журнале стенда.
+ 06:59 or 19:59 is placed in front of the window, the hero is transferred to the point, then the world lives
+4 simulated. In the measured interval there are no NPC commands and hero input. Every window:
+**248 300  = 3 600 350 ms  = 1,000097 game hour**,
+with 06:59:58,000 up to 07:59:58,350 either with 19:59:58,000 up to 20:59:58,350.
+The coordinates of the hero before and after each window matched in the test environment magazine.
 
-| Место и точка героя | Окно | Шли NPC | Застревания | На игровой час | Медиана / максимум длительности |
+| Hero's place and point | Window | Shushed NPC | Stuck | Game hour | Median / maximum duration |
 |---|---|---:|---:|---:|---|
-| Рынок Хориниса, `NW_CITY_MERCHANT_PATH_20` | утро | 12 | 0 | 0 | — / — |
-| Рынок Хориниса, `NW_CITY_MERCHANT_PATH_20` | вечер | 21 | 0 | 0 | — / — |
-| Гавань, `NW_CITY_HABOUR_06_B` | утро | 1 | 0 | 0 | — / — |
-| Гавань, `NW_CITY_HABOUR_06_B` | вечер | 2 | 0 | 0 | — / — |
-| Ферма Онара, `NW_BIGFARM_HOUSE_OUT_04` | утро | 20 | 0 | 0 | — / — |
-| Ферма Онара, `NW_BIGFARM_HOUSE_OUT_04` | вечер | 8 | 0 | 0 | — / — |
-| Ферма Лобарта, `NW_FARM1_ENTRANCE_01` | утро | 14 | 0 | 0 | — / — |
-| Ферма Лобарта, `NW_FARM1_ENTRANCE_01` | вечер | 12 | 0 | 0 | — / — |
+| Khorinis Market, `NW_CITY_MERCHANT_PATH_20` | morning | 12 | 0 | 0 | — / — |
+| Khorinis Market, `NW_CITY_MERCHANT_PATH_20` | evening | 21 | 0 | 0 | — / — |
+| harbor, `NW_CITY_HABOUR_06_B` | morning | 1 | 0 | 0 | — / — |
+| harbor, `NW_CITY_HABOUR_06_B` | evening | 2 | 0 | 0 | — / — |
+| Onara Farm, `NW_BIGFARM_HOUSE_OUT_04` | morning | 20 | 0 | 0 | — / — |
+| Onara Farm, `NW_BIGFARM_HOUSE_OUT_04` | evening | 8 | 0 | 0 | — / — |
+| Lobart Farm, `NW_FARM1_ENTRANCE_01` | morning | 14 | 0 | 0 | — / — |
+| Lobart Farm, `NW_FARM1_ENTRANCE_01` | evening | 12 | 0 | 0 | — / — |
 
-Медиана и максимум не определены: в измеряемых окнах нет эпизодов, в том числе
-незавершённых на границе. В гавани ходили только 1–2 NPC за окно, поэтому там выборка
-особенно мала. Восемь симуляций заняли 369,329 с настенного времени, без загрузки миров.
+Median and maximum are not defined: there are no episodes in the measured windows, including
+border-line. Only 1–2 NPC went out the window in the harbor, so there is a sample
+particularly small. Eight simulations took 369,329 from wall time, no worlds loaded.
 
-### Топ-10 мест
+### Top-10 place
 
-**Пуст:** в обычных часовых наблюдениях нет застреваний, поэтому нет мест для ранжирования
-по ближайшему вейпоинту. Названия мест сопоставляются точно через `points[waypoint]`
-в [places.json](../../../server/src/gothic_ai/gamedata/places.json), без догадок по префиксу.
-Контрольный эпизод ниже в эту статистику не входит.
+**Empty:** there are no stuck spots in normal hourly observations, so there are no places to rank
+near-waypoint. Place names are matched precisely through `points[waypoint]`
+in [places.json](../../../server/src/gothic_ai/gamedata/places.json), without prefix guessing.
+The control episode below is not included in this statistic.
 
-## Проверка нарочного застревания
+## Checking for intentional sticking
 
-[Сценарий](intentional.bench) ставит Малета на землю у `NW_FARM1_ENTRANCE_03`, у входа
-в амбар, и отправляет обычным `npcgo` к `FP_ROAM_FARM1_SHEEP_09` на пастбище.
-Это прямой запрос свободной точки, без серверной замены на `Place.waynet`.
-Во время ходьбы NPC не закреплён на месте и не телепортируется.
+[Scenario](intentional.bench) puts Malet on the ground at `NW_FARM1_ENTRANCE_03`, at the entrance
+into the barn, and sends the usual `npcgo` to `FP_ROAM_FARM1_SHEEP_09` to pasture.
+This is a direct free point request, without server replacement `Place.waynet`.
+While walking, NPC is not fixed in place or teleported.
 
-Он проходит от `(14926, 1739, -15914)` до преграды у `(14112, 1800, -15989)` — около
-8,2 м, затем остаётся там ещё 20 с, хотя цель в **12,48 м**. В
-[JSONL](raw/intentional.jsonl) ровно один контрольный эпизод:
+It runs from `(14926, 1739, -15914)` to the `(14112, 1800, -15989)` barrier, about
+8,2 and then there's 20 s, but the goal is **12,48 m**. V
+[JSONL](raw/intentional.jsonl) exactly one control episode:
 
-| NPC | Ближайший вейпоинт | Место из книги | Длительность | Чем кончилось |
+| NPC | Nearest vapoint | Book place | Duration | What's the end of it |
 |---|---|---|---:|---|
-| Малет, `BAU_954_MALETH` | `NW_FARM1_PATH_01` | дорога у фермы Лобарта | 28,867 с | `movement_ended`: стенд остановил ход |
+| mallet, `BAU_954_MALETH` | `NW_FARM1_PATH_01` | lobart | 28,867 s | `movement_ended`: stand-up |
 
-Начало эпизода — такт 27 927 мс, обнаружение — 30 927 мс: ровно 3 с окна.
-Запись содержит исходную точку окна, цель, NPC, ближайший вейпоинт, время мира и причину
-завершения. Это завершённый эпизод, `censored=false`.
+The beginning of the episode is 27 927 ms, detection is 30 927 ms: exactly 3 from the window.
+The record contains the window’s starting point, target, NPC, nearest vapoint, world time, and cause
+completion. This is the end of the episode, `censored=false`.
 
-## Вывод
+## Conclusion
 
-Обычные распорядки идут по сети путей и в этих окнах не застряли ни разу. Застревает прямой
-ход к свободной точке (контрольный стенд). Поэтому замер не отвечает, нужно ли учить ходьбу:
-он показывает, где её мерить дальше — прямые ходы, погони, команды сервера (поручения,
-проводник, спутник). Первая мера для них — навигационная сетка без обучения (этап 2);
-новые цели и препятствия этот локальный замер не покрывает.
+The usual routines go through a network of paths and in these windows are not stuck ever. Stuck straight
+passage to the free (point control test bench). So the measurement does not answer whether you need to learn to walk:
+it shows where to measure it next - straight moves, chases, server commands (orders,
+conductor). The first measure for them is a navigation grid without training (stage 2);
+new goals and obstacles are not covered by this local measurement.
 
-## Данные и повторение
+## Data and repetition
 
-Сырые JSONL сохранены без фильтрации и занимают **6097 байт**; рядом лежат сводки `.summary.json`:
+Raw JSONL is stored without filtration and takes up **6097 byte**; near-in `.summary.json`:
 
-- [рынок, утро](raw/market-7.jsonl), [вечер](raw/market-20.jsonl);
-- [гавань, утро](raw/harbour-7.jsonl), [вечер](raw/harbour-20.jsonl);
-- [Онар, утро](raw/onar-7.jsonl), [вечер](raw/onar-20.jsonl);
-- [Лобарт, утро](raw/lobart-7.jsonl), [вечер](raw/lobart-20.jsonl);
-- [контрольный стенд](raw/intentional.jsonl).
+- [morning](raw/market-7.jsonl), [evening](raw/market-20.jsonl);
+- [harbour, morning](raw/harbour-7.jsonl), [evening](raw/harbour-20.jsonl);
+- [Morning, Nalar](raw/onar-7.jsonl), [evening](raw/onar-20.jsonl);
+- [Lobart, morning](raw/lobart-7.jsonl), [evening](raw/lobart-20.jsonl);
+- [check-post](raw/intentional.jsonl).
 
-**Для таблицы нужен фильтр `sample == <имя окна>`** (`market-7` и т. п.). В каждом обычном
-JSONL есть ещё одна строка `sample=gameplay`: далёкая кровавая муха до начала локального
-окна, закрытая при его запуске. Эти восемь записей подготовки вне области наблюдения
-сохранены как есть, но в таблицу и топ-10 не включены. Числа `unique_walkers` и точные
-границы окна находятся в соседнем `<имя>.summary.json`, в одноимённом элементе `observations`.
+**You need a filter for the table `sample == <имя окна>`** (`market-7` etc.). In every ordinary
+JSONL there's another line of `sample=gameplay`: faraway blood fly before local swelling
+windows closed when they are started. These eight recordings of training outside the observation area
+saved as is, but in the table and top-10 not included.  `unique_walkers` numbers and exact numbers
+the window boundaries are in the adjacent `<имя>.summary.json`, in the element of the same name `observations`.
 
-[run.sh](run.sh) создаёт восемь сценариев и запускает их под общей блокировкой, по одной
-игре за раз. Запускать на Ryzen из этой копии репозитория; пути `RUNNER`, `SAVE`,
-`GOTHIC_DIR`, `OUT` должны быть абсолютными, `OUT` — новая папка. Для обычной жизни:
+[run.sh](run.sh) creates eight scripts and runs them under a common lock, one at a time
+play. Run on Ryzen from this repository copy; path `RUNNER`, `SAVE`,
+`GOTHIC_DIR`, `OUT` it should be absolute, `OUT` is a new folder. For the ordinary life:
 
 ```sh
 RUNNER=/absolute/build/opengothic/gothic-body-runner \
@@ -113,9 +113,9 @@ SAVE=/absolute/save_slot_1.sav GOTHIC_DIR=/absolute/game OUT=/absolute/stuck-rer
   bash reports/navigation/2026-10-16-stuck/run.sh
 ```
 
-Те же переменные с аргументом `fixture` запускают нарочное застревание.
-Проверено: сборка обоих исполняемых файлов, контрольный стенд, все восемь окон;
-контракт `StuckProgress` — 62 проверки порогов, скользящего окна и восстановления.
-Проверены JSON, совпадение числа записей со сводками, длительность каждого окна,
-неподвижность героя и отсутствие ошибок команд стенда. Серверный Python не менялся;
-полный pytest и регрессия e2e не запускались.
+Same variables with `fixture` argument trigger intentional stuckness.
+Verified: assembling both executable files, control test bench, all eight windows;
+ `StuckProgress` — 62 Threshold Checking, Sliding Windows and Recovery Contract.
+ JSON checked, the number of records matched with the summaries, the duration of each window,
+immobility of the hero and the absence of errors of the team test bench.  Python server has not changed;
+ pytest and e2e regression did not start.

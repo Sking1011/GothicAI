@@ -1,0 +1,276 @@
+# Modding GothicAI (SDK v3.0)
+
+Guide for Mod Authors and Engine Developers. Short rules for coding agents live in [`mods/AGENTS.md`](../mods/AGENTS.md), the step-by-step skill in [`.agents/skills/modding/SKILL.md`](../.agents/skills/modding/SKILL.md), and the self-contained English specification for external agents in [`sdk/v3/llms.txt`](../sdk/v3/llms.txt) alongside [`sdk/v3/gothic_sdk.d.luau`](../sdk/v3/gothic_sdk.d.luau), [`sdk/v3/api.md`](../sdk/v3/api.md), and the 47 Draft 2020-12 JSON Schemas in [`sdk/v3/schemas/`](../sdk/v3/schemas/index.json).
+
+## How it works now
+
+- **Purpose:** safe modkit without editing C++ or Daedalus: declarative data (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions` / `guilds`, `rules`, `routines`, `activities`, `patches`, `ui_screens`, `ui_themes` — 21+ domains including `base_gothic` `kind: "game"`, plus media/system tables `sfx`, `music`, `visualfx`, `cameras`, `fight_ai` and `ai/*.json` `WorldPack`), declarative `ui/*.json` screens without C++, sandboxed **Luau** (`SDK v3.0.0`, backwards-compatible with `1.x`/`2.x`), native interfaces (`CraftingMenu`, `ModPanelMenu`, `ModHudOverlay`, 4-tab In-Game Mod Hub `gothic:mod_hub` with `"Patches & Conflicts"` provenance inspector and `"Reload Data & Scripts"`), VFS `content/` overlay (including 24/65-bone CC0 animations `humanoid_base.json` / `humanoid_ue65.json`), v59 saves with `ModState` migrations, 47 JSON Schemas (`sdk/v3/schemas/`), deterministic `.gmod` packages, and GitHub Releases Mod Store (`mods-catalog`).
+- **Modules:** engine — `OpenGothic/common/modkit/*` (`sdkschema.h`, `modv2_domains.h`, `modui_screens.h`, `modnarrative.h`, `contentregistry_*.cpp`, `modhost_*.cpp`, `modhub.cpp`, `rpg_{effects,rules,routines,story}.*`), `OpenGothic/common/import/basegothic_*.*`, `OpenGothic/common/ui/{craftingmenu,modpanelmenu,modhudoverlay,moduirenderer,moduirenderer_system,systemscreens,systemhud}.*`, `assets/engine-core/{ui,animations}/*.json`, `OpenGothic/common/resources_{base,media,font,video,anim}.cpp`, `OpenGothic/tools/mod_runner.cpp`; SDK & CLI — `sdk/v3/{llms.txt,api.md,gothic_sdk.d.luau,schemas/}`, `scripts/{gothic_mod.py,gothic_mod_schemas.py,check_modkit_ui.py}`; catalog & CI — `mods/community-catalog.json`, `.github/workflows/mods-catalog.yml`; launcher — `launcher/core/src/gothic_launcher/{mods,catalog}.py`, `launcher/app/src/components/ModsPanel.svelte`; reference — `mods/examples/{ember_smithing,guild_renown,forge_trial,ember_combat,empty_game,ashvale_demo}`.
+- **Switches:**
+  - Engine: `--mods <dir>` or `OPENGOTHIC_MODS=<dir>` (inactive without path); `OPENGOTHIC_MODS_DISABLED=id1,id2` disables selected mods; `--game <dir_or_id>` (`OPENGOTHIC_GAME`) + `--engine-core <dir>` runs standalone RPG (`kind: "game"`) without Gothic II / `OPENGOTHIC_BASE`.
+  - Launcher: `mods.enabled` (`--no-mods` when disabled), `mods.dir`, `mods.disabled`, `mods.catalog_url` (default `github:kaifaty/GothicAI`); `ModsPanel.svelte` shows pre-launch `patchProvenance` conflicts.
+  - In-game: `F11` / `Alt+M` opens 4-tab Mod Hub (`Panels`, `Settings & Keys`, `Mods`, `Patches & Conflicts` with `"Reload Data & Scripts"`); Marvin console: `mod list`, `mod reload` (alias for `--data`), `mod reload --data`, `mod reload --full`, `mod disable <id>`, `mod enable <id>`, `mod craft <id>`, `mod panel <id>`, `mod hub`.
+- **Checks:** `python3 scripts/gothic_mod.py validate|check|test`, `gothic-mod-runner`, C++ `gothic-modkit-phase1..5-contract`, `gothic-modkit-assets-contract`, `gothic-modkit-patches-contract` (`check-modkit-patches`), `gothic-modkit-ui-contract` (`check-modkit-ui`), `gothic-modkit-m5{a,b,c,d}-contract`, `gothic-modkit-m6{a,c,e}-contract` (`check-modkit-m6{a,c,e}`), `gothic-modkit-v2-contract`, `gothic-gltf-skin-test`, visual acceptance `scripts/check_modkit_ui.py`, Python tests `scripts/tests/{test_gothic_mod,test_mod_schemas}.py`, `launcher/core/tests/{test_mods,test_catalog}.py`, `server/tests/test_worldpack.py`.
+- **Limitations:** no arbitrary shaders or C++ plugins; per-mod limits `8 MiB` RAM and CPU budgets (`2.0 ms` callback, `0.25 ms` sync read-only hooks `trade.quote`/`damage.calculate`/`combat.formula`/`level.up`/`spell.cast`/`spell.mana`/`item.tooltip`/`dialog.can_show`/`dialog.choices`), max trigger/event nesting `8`; `mod reload --data` (default) preserves `runtimeId`s, `ModState`, and active session (rolling back on script error and rejecting structural world/archetype/schema changes; `ai/*.json` `WorldPack` changes need AI reconnect or `--full`); `mod reload --full` starts a fresh session without preserving unsaved in-memory state; UI text is UTF-8 covered by main + fallback atlases.
+
+---
+
+## Quick start (5 minutes)
+
+### 1. Create a fashion skeleton
+
+```bash
+python3 scripts/gothic_mod.py new my_alchemy --dir ./my_mods
+```
+
+A standard catalog structure will be created:
+
+```text
+my_mods/my_alchemy/
+  mod.json                # manifesto, dependencies, list data/ and patches/
+  data/
+    items.json            # Data Stage Pass 1: articles (only in namespace my_alchemy:*)
+    recipes.json          # crafting (station_scheme: BSANVIL, ALCHEMY, ...)
+    quests.json           # (optionally) quest definitions
+    dialogs.json          # (optionally) native dialogues NPC
+  patches/
+    balance.json          # (optional) Data Stage Pass 2: patches of other people's/your own records
+  scripts/
+    main.luau             # hooks, events, timers, UI panels and settings (sandbox Luau)
+    migrations.luau       # (optional) ModState migration between versions state_schema
+  content/                # (optional) visual assets over VFS (textures, GLB, sounds)
+```
+
+### 2. Check the mod locally without running the game
+
+```bash
+python3 scripts/gothic_mod.py validate ./my_mods
+python3 scripts/gothic_mod.py check ./my_mods
+```
+
+If the engine is built locally (`OpenGothic/build`), `check` will additionally run the C++ headless runner `gothic-mod-runner` (download manifests check Pass 1 + Pass 2, compile and run Luau in the sandbox).
+
+### 3. Launch in the game or through the launcher
+
+- Directly via the engine: Transmit `--mods /абсолютный/путь/к/my_mods` (or `OPENGOTHIC_MODS=...`).
+- Through Launcher: copy the folder to `~/.local/share/gothic-ai/mods/` or pack it into `.gmod` and click **Settings → Mods → Install .gmod…**.
+- While playing, edit `data/*.json`, `patches/*.json`, `ui/*.json`, `strings.json`, or `scripts/*.luau` and hot-reload without restarting the world via **Mod Hub (`F11` / `Alt+M`) → Reload Data & Scripts** or Marvin `mod reload` (`mod reload --data`, state-preserving and transactional). For structural edits (adding/removing worlds, removing active item/NPC/spell archetypes, changing `state_schema`, or reloading `content/` assets), save first if needed and run `mod reload --full` — note that `--full` tears down the active session and starts a fresh session without preserving unsaved in-memory progress.
+
+---
+
+##  `mod.json` Manifest and Loading Procedure
+
+```json
+{
+  "id": "ember_smithing",
+  "version": "1.0.0",
+  "sdk_api": "^3.0",
+  "title": "Ember Smithing",
+  "description": "Ковка раскалённого клинка на наковальне и разогрев углём",
+  "author": "YourName",
+  "state_schema": 2,
+  "dependencies": ["core_lib"],
+  "load_after": ["optional_pack"],
+  "conflicts": ["incompatible_mod"],
+  "data": ["data/items.json", "data/recipes.json"],
+  "patches": ["patches/balance.json"]
+}
+```
+
+Rules:
+- **`id`**: `^[a-z][a-z0-9_]{0,63}$`. All entities created by the mode must use the prefix `<mod_id>:` (for example, the prefix, `ember_smithing:ember_blade`).  `gothic:` Prefix Reserved Behind Basic Game.
+- **`sdk_api`**: SDK version requirement (`"^3.0"`, compatible with `"1.x"`, `"2.x"`, and `"3.x"`). Incompatible major versions (`>= 4.0`) are rejected when loading.
+- **Deterministic loading order:** topological sorting by `dependencies` (hard dependence) and `load_after` (soft if the mod is installed), with equality - lexicographically `id`. Cycles and active `conflicts` veer away.
+- **`state_schema`**: whole `>= 1`. If the save version is smaller than the current one, the engine will call `migrate(from_schema, to_schema, state)` from the `scripts/migrations.luau`.
+- **`scripts`** *(optionally)*: an array of Luau scripts relative paths (e.g, `["scripts/items.luau", "scripts/spells.luau"]`;  `..` paths or absolute deviations). If the field is not specified, the engine sequentially connects the found `scripts/items.luau`, `scripts/spells.luau` and `scripts/main.luau` to one isolated `lua_State` mode.
+- **`kind`** *(optionally)*: `"mod"` (default: addon over the game) or `"game"` (self-propelled RPG, run by the `--game <папка_или_id>` flag without files Gothic II).  `kind: "game"` requires `"game": { "entry_world": "ASHVALE.ZEN", "title": "...", "start_waypoint": "WP_ASH_START", "player_archetype": "ashvale_demo:hero", "ai_pack": "ai" }`, and v58+ saves are written `"game_id"`. Examples: [`mods/examples/empty_game/`](../mods/examples/empty_game/README.md) and full vertical slice [`mods/examples/ashvale_demo/`](../mods/examples/ashvale_demo/README.md).
+
+---
+
+## Data phase (Data Stage)
+
+The engine loads the data into two strictly separated passes, after which `ContentRegistry` is frozen (read-only during the game):
+
+1. **Pass 1 (`data/*.json`):** registration of new entities only in the own namespace `<mod_id>:*`:
+   - `items`: `id`, `name`, `description`, `visual` (squirrell. `"ItMw_045_1h_Sword_Smith_02.3DS"`), `category` (`weapon_1h`, `weapon_2h`, `armor`, `potion`, `food`, `misc`, ...), `base_value`, `damage` (`edge`, `blunt`, `point`, `fire`, `magic`), `protection`, `cond_atr`/`cond_value`, `change_atr`/`change_value`, `flags`/`main_flag`/`material`/`spell`/`munition`/`mag_circle`/`scheme_name`/`text`/`count`, `stackable`, `ai_tags`, `default_props` (`quality`, `durability`, `max_durability`, `temperature`, `unique`, `custom`), and declarative `effects` (or root fields): `use_effects` (`restore`, `full_restore`, `permanent_attr` + `refill_stat`, `apply_status`, `remove_status`, `dispel_tag`, `script`), `equip_effects`/`unequip_effects` (`stat_delta`, `protection_delta`, `talent_delta`, `set_flag`, `script`), `armor_set` (`role`, `set_id`, `armor_flag`, `belt_flag`, `base_effects`, `bonus_effects`), `document` (`is_map`, `calls`), `map_preset` (`level_name`, `world_id`, `player_var`), `hotkey_group`/`hotkey_priority` and `on_use_script`/`on_equip_script`/`on_unequip_script`.
+   - `spells`: `id`, `runtime_id`, `name`, `cost_mana`, `scroll_mana_cost`, `mana_per_level`, `is_charge`, `payment_mode` (`"scroll_or_rune"`, `"charge_step"`, `"scroll_or_drain"`, `"custom"`), `pre_cast_mode`, `spell_type` (`"bad"`, `"good"`, `"neutral"`), `target_collect_algo`/`type`/`azi`/`elev`, `time_per_mana`, `is_multi_effect`, `damage`, `damage_type` (string, array or bitmask), `range`, `cast_anim`, `vfx`/`sfx`, `effect_kind` (`"damage"`, `"heal"`, `"summon"`, `"transform"`, `"teleport"`, `"light"`, `"fear"`, `"status"`, `"custom"`), `heal_amount`, `summon`, `transform_npc`, `teleport_waypoint`/`world_id`, `light_preset`, `apply_status`/`victim_status`, `collision` (`mode`, `base_mask`, `dont_kill`, `elemental_modifier`, `exclude_guilds`, `caster_exception_guilds`, `max_target_hp_max`, `max_distance_cm`, `skip_gate_guards`, `wet_or_down_only`, `lightning_wet_probe`), `on_cast_hook`, `on_mana_script`, `on_execute_script`.
+   - `statuses`: `id`, `tags`, `dispels_tags`, `blocked_by_tags`, `stack_policy`, `max_stacks`, `duration_ms`, `tick_interval_ms`, `magnitude`, `move_speed_scale`, `damage_outgoing_scale`, `damage_incoming_scale`, `stamina_regen_scale`, `armor_flat`, `hp_tick_delta`, `mana_tick_delta`, `vfx`, `sfx`, `ai_state_hint`, `control_flag` (`"none"`, `"freeze"`, `"sleep"`, `"flee"`, `"whirlwind"`, `"shrink"`, `"inflate"`, `"root"`), `damage_type`, `immune_guilds`.
+   - `recipes`: `id`, `title`, `station_scheme` (MOBSI scheme in the world: `"BSANVIL"`, `"HERBPSI"`, `"LAB"`, `"STOVE"`, etc.,) `ingredients` (`[{ "item": "gothic:itmiswordraw", "count": 2 }]`), `outputs`, optional `hooks`.
+   - `quests`: `id`, `title`, `section` (`"mission"`  `"note"`), `summary`, `initial_entry`, `ai_tags`, plus fields M5d: `topic_symbol`, `close_on_chapter`, `close_status` (`"obsolete"`/`"failed"`/`"success"`), `close_exclude_guilds`, `on_start_hook`, `on_complete_hook`.
+   - `dialogs`: `id`, `npc` (symbol /ID NPC, e.g. `"VLK_412_HARAD"`), `title`, `nr`, `important`, `permanent`, `trade`, `requires_quest`, `requires_quest_status` (`"none"`, `"running"`, `"success"`, `"failed"`, `"obsolete"`), `requires_chapter_min`/`requires_chapter_max`, `requires_flags`, `requires_known_dialogs`, `lines` (`[{ "speaker": "hero"|"npc", "text": "...", "audio"?, "anim"? }]`), `actions` (`quest_start`, `quest_entry`, `quest_status`, `set_flag`, `add_flag`, `give_item`, `take_item`, `give_xp`, `set_chapter`, `trigger`, `set_routine`, `open_trade`, `end_dialog`, `emit_fact`), sub-election `choices` (`[{ "id", "title", "nr", "requires_flags", "lines", "actions", "end_dialog" }]`), `exec_hook`, `choices_hook`, `condition_symbol`, `info_symbol`.
+   - `chapters` (M5d): `id`, `chapter` (`>= 1`), `title`, `subtitle`, `image`, `sound`, `duration_ms`, `close_quests`, `on_enter_hook`, `disabled`.
+   - `triggers` (M5d): `id`, `vob_function`, `world`, `once`, `requires_chapter_min`, `requires_flags`, `actions` (the same 14 species as in `dialogs`), `stock_program`, `on_fire_hook`, `disabled`.
+   - `factions`: `id`, `name`, `description` (plus optional configuration of the M5b: `guild_config`, `guilds`  `traits`/`is_tough_guy`/`calls_guards`/`jurisdiction`/`bothered_by_weapon`/`values`, a sparse matrix of `attitudes` and `monster_attitudes`, where `GIL_PUBLIC` in `freeze()` inherits undefined `values` fields from the `GIL_HUMAN`).
+   - `rules` (expanded to M5b): `start_attrs`, `max_attrs`, `xp_thresholds`, `xp_base`/`xp_step`, `lp_per_level`, `hp_per_level`, `trade_multiplier` (synchronized in both directions with `trade.sell_multiplier`), `fall_damage_threshold`, `combat`, `combat_formula` (`mode`, `min_damage`, `non_crit_divisor`, `ranged_chance_*`, `attack_finish_distance`, `default_fall_gravity`), `progression` (`mode`, `allow_level_zero`, `xp_per_victory`, `xp_per_level_step`, `attr_learn_brackets`, `combat_talent_learn_brackets`, `fixed_talent_costs`), `trade` (`buy_multiplier`, `sell_multiplier`, `currency_item`), `crime` (`perception_distances`, `crime_expire_days`, `witness_exempt_guilds`, `jurisdictions`, `disguises`, `empty_loot_thresholds`, `beliar_penalty`), and `transfer` (`*_y`, `default_lockpick_item`, `notice_keys`).
+2. **Pass 2 (`patches/*.json`):** compatible edits to already registered records (either your own or someone else’s modes from `dependencies`/`load_after`) without overwriting files in their entirety:
+   - `"op": "merge"` / `"set"`  `"set": { ... }` object or `"field"` + `"value"`, `"remove"`, `"disable"`, `"array_add"` / `"array_remove"`; domain `"rules"` covers all subsections (`combat_formula.*`, `progression.*`, `trade.*`, `crime.*`, `transfer.*`), `"guilds"` domain patches `guild_config`, guilds by `id` or symbol (`"GIL_PAL"`, `values.*`) and `attitudes` (`"1->7"` or `{from, to, attitude}`, maintaining priority over `B_INITMONSTERATTITUDES`), the story domains `"quests"`, `"dialogs"`, `"chapters"`, `"triggers"` support editing all declarative fields (including `close_on_chapter`, `trade`, `choices`, `actions`, `requires_*`, chapter banners and `once`/`world` triggers);
+   - `"op": "add_ingredient"` / `"op": "remove_ingredient"` recipe-box.
+
+Examples of references are in [`mods/examples/`](../mods/examples/):
+- [`ember_smithing`](../mods/examples/ember_smithing/) — items, recipes on the anvil, patches, `recipe.compute_props`, `item.use`, `tx:once`, `migrations.luau`, `content/`;
+- [`guild_renown`](../mods/examples/guild_renown/) — intermode subscription to `ember_smithing:blade_forged` and hook trade `trade.quote`;
+- [`forge_trial`](../mods/examples/forge_trial/) — native quests, Harad dialogues, faction reputation and `tx:emit_fact` facts for AI-NPC;
+- [`ember_combat`](../mods/examples/ember_combat/) — battle hooks/spells/loot/tultips + full Mod-UI v1.4 (3 tab `Forgemaster Codex`, HUD, 3D preview, settings and hotcake).
+
+---
+
+##  Luau scripts, sandbox and transactions
+
+Each mode is performed in a separate `lua_State` (`luaL_sandbox` + `luaL_sandboxthread`). File I/O, OS, `package`, `debug`, `loadfile` and `dofile` removed.
+
+### Tight security budgets (`ModHostConfig`)
+
+| Parameter | Limit | What happens when you exceed |
+|---|---|---|
+| Memory in one fashion | `8 МиБ` | OOM it's only this fashion that interrupts |
+| Initialization / `mod reload` / migration | `50 мс` | Interrupt watchdog, rollback |
+| Ordinary callback (event, timer, `item.use`, `item.use_effect`, `item.equip`, `item.unequip`, `spell.execute`, `dialog.exec`, `chapter.enter`, `trigger.fire`) | `2.0 мс` | Recoiling of active transaction, +1 to the failure counter |
+| Synchronous read-only hooks (`trade.quote`, `damage.calculate`, `combat.formula`, `level.up`, `spell.cast`, `spell.mana`, `item.tooltip`, `dialog.can_show`, `dialog.choices`) | `0.25 мс` | Interruption watchdog;  `world.transaction`/`state.set` is prohibited |
+| Depth of nesting events | `8` | Further recursion of events is discarded |
+| Quarantine for successive failures | `5` | The mod automatically shuts down until `mod enable` /reboot |
+
+### Atomic changes through `world.transaction(fn)`
+
+All mutations in the world are performed only inside `world.transaction(function(tx) ... end)`. First, the preconditions are checked, and only if the entire callback ended without errors and did not go beyond the budget, the plan is fixed entirely:
+
+- Inventory and parameters: `tx:consume_item`, `tx:give_item`, `tx:set_item_props`, `tx:modify_gold`, `tx:add_xp`, `tx:modify_attr` (`"hp"`, `"hp_max"`, `"mana"`, `"mana_max"`, `"str"`, `"dex"`, `"lp"`).
+- Condition and Events: `tx:set_state(key, scalar)`, `tx:once(key, fn)` (will work no more than once on preservation, stored in the `mods/once.json`), `tx:emit_event(name, payload)`, `tx:toast(message)`.
+- Story, chapters, triggers, reputation and AI-NPC: `tx:quest_start`, `tx:quest_entry`, `tx:quest_status`, `tx:set_flag`, `tx:add_flag`, `tx:set_chapter` (Subject to the single chapter of C `chapter.enter`, closing quests and banners), `tx:mark_dialog_known`, `tx:fire_trigger`, `tx:play_dialog_line`, `tx:modify_reputation`, `tx:set_routine`, `tx:emit_fact(fact_id, text, opts)` (writes fact in `mods/facts.json` and projects `mod_fact` into an AI server when connected `ai_bridge`; it works safely and safely `GOTHIC_AI=0`). Story requests: `query.chapter()`, `query.flag(name)`, `query.knows_dialog([npc,] dialog_id)`, `query.string(key)`;  `dialog.can_show`, `dialog.choices`, `dialog.exec`, `chapter.enter`, `trigger.fire` and Event Hooks `quest.changed`. The story state is saved in `ModStateStore` (`mods/state/__story.json`, `mods/once.json`, `mods/quests.json`) without changing the binary format v59.
+- UI documents: `tx:show_panel(spec)`, `tx:close_panel()`, `tx:set_hud(spec)`, `tx:remove_hud(hud_id)`, `tx:show_document(doc_spec)`, `tx:print_screen(msg, x, y, font, sec)` (`tx:print_notice`), `tx:toast(msg)`.
+- Statuses, visuals and transformations (M5a): `tx:apply_status(ent, status_id, src?)`, `tx:remove_status(ent, status_id)`, `tx:modify_talent(ent, talent, delta)`, `tx:play_vfx(fx, origin, target?, ...)`, `tx:play_ani(ent, ani)`, `tx:standup(ent, quick?)`, `tx:transform_npc(ent, npc_sym)`, `tx:transform_back(ent)`.
+- Per-ID effects hooks and queries (M5a): `hooks.register("item.use_effect" | "item.equip" | "item.unequip" | "spell.mana" | "spell.execute", "mod:id", fn)` it is recorded in the Canonical Index ID (Not a bad declarative record is being written watchdog); `query.{guild,is_player,is_dead,is_unconscious,talent,npc_flag,has_transform}`, bridge-of-compatibility G2 `bridge.{get_int,set_int,get_text}`.
+
+The full list of hooks (`hooks.register`), events (`events.on`), queries (`query.*`), status/timer/bridge APIs, and types is described in [`sdk/v3/api.md`](../sdk/v3/api.md), [`sdk/v3/gothic_sdk.d.luau`](../sdk/v3/gothic_sdk.d.luau), [`sdk/v3/llms.txt`](../sdk/v3/llms.txt), and the 47 Draft 2020-12 schemas under [`sdk/v3/schemas/`](../sdk/v3/schemas/index.json).
+
+---
+
+## Mod interface (Mod-UI v1.4) and In-Game Mod Hub
+
+The engine provides four native UI layers in the style of Gothic (without HTML and without access to GPU from the engine Luau):
+
+1. **`CraftingMenu`** — automatically opens at crafting stations (e.g., the `BSANVIL` anvil) for all recipes of that station, draws a recipe list, ingredients and a rotating 3D preview of the result.
+2. **`ModPanelMenu` (`tx:show_panel`)** — modal declarative windows (`360..980 × 240..680 px`, maximum `96` nodes, depth of wood up to `6`):
+   - Explanation and output (v1.1): `vstack`, `hstack`, `card`, `text`, `kv`, `bar`, `badge`, `button`, `item_preview` (3D-mesh of the subject), `image` (text from the subject VFS/`content/`), `divider`, `spacer`.
+   - Interactive Controls (v1.2): `tabs` (up to 8 tabs) `list` (up to 48 lines, `1..12` visible) `toggle`, `slider`, `input` (up to 128 characters). Change of any control sends an event `modkit:panel_change` (`{ panel_id, control_id, kind, value, player }`), pressing a button/action — `modkit:panel_action` (`{ panel_id, action_id, player }`).
+3. **`ModHudOverlay` (`tx:set_hud` / `tx:remove_hud`)** — permanent non-blocking HUD widgets in 8 safe anchors (`top_left`, `top_center`, `top_right`, `middle_left`, `middle_right`, `bottom_left`, `bottom_center`, `bottom_right`), width `120..420 px`, up to `24` nodes per widget  `4` mod widgets and `12` total.
+4. **In-Game Mod Hub (`gothic:mod_hub`, `F11` / `Alt+M`)** global `ui.*`:
+   - `ui.register_panel({ id, title, description?, category?, icon_item? })` — adds a panel to the Mod Hub directory with live 3D preview of `icon_item` subject (up to `8` on mod / `48` total).
+   - `ui.register_setting({ id, label, kind = "toggle"|"slider"|"choice", default, min?, max?, step?, options? })`  `ui.get_setting(id)` is the declarative settings in the **Settings & Keys** Mod Hub, saved in `ModState` under the key `cfg:<id>` without changing the save format (up to `16` on mod / `96` total; shift-over `modkit:setting_changed`).
+   - `ui.register_hotkey({ id, label, default_key?, panel_id? })` — reassignable key to `ModState` (`hotkey:<id>`, up to `6` on mod/ `24` of all). When pressed, `modkit:hotkey` sends and, if given `panel_id`, opens / closes the panel itself.
+   - **Allowed pool of 24 conflict-free keys:** `F6`–`F10`, `Alt+1`–`Alt+9`, `Alt+G`, `Alt+H`, `Alt+J`, `Alt+K`, `Alt+L`, `Alt+N`, `Alt+P`, `Alt+R`, `Alt+U`, `Alt+Y`.
+
+> Write UI lines in UTF-8. The engine draws familiar letters in the original font Gothic and uses a spare atlas for those missing, including `Ёё«»—…№`. Rare symbol outside both atlases gets replacement glyph. The value of the string in the script is retained.
+
+---
+
+## Visual assets (`content/`)
+
+The optional `<mod_id>/content/` folder is automatically mounted over the base VFS in order of mod loading (the later mod overrides the earlier mod). Modern open formats are supported:
+- `content/textures/*.dds` / `.png` / `materials.json` (PBR albedo/normal/ORM);
+- `content/meshes/*.glb` + `meshes.json` (24-bone `humanoid_base.json` and opt-in 65-bone UE/MPFB `humanoid_ue65.json` with 37 CC0 clips, auto-selected for 65-bone rigs or via `"animations": "ue65"`);
+- `content/models/`, `content/audio/`.
+
+Original proprietary formats Gothic (`.vdf`, `.zen`, `.dat`, `.bik`, `.mrm`, `.mdm`, `.man`, `.mdh`, `.mms`, `.tex`, `.sgt`, `.dls`),  `.sav` and `.blend` **forbidden** for `.gmod` (packaging and checked `gothic-mod pack` / `verify`).
+
+---
+
+## Debugging, testing and acceptance
+
+1. **Static Testing and headless Testing:**
+   ```bash
+   python3 scripts/gothic_mod.py validate ./my_mods
+   python3 scripts/gothic_mod.py check ./my_mods
+   python3 scripts/gothic_mod.py test ./my_mods
+   ```
+2. **Inspection of preservations with mod data:**
+   ```bash
+   python3 scripts/gothic_mod.py inspect-save ~/.local/share/OpenGothic/save_slot_1.sav --json
+   ```
+3. **Hot reboot in the game:**
+   - Marvin (`B` → `MARVIN` → `B`, `F2`): `mod list`, `mod reload` (defaults to `--data`: state-preserving transactional reload of data, patches, UI, global tables, and Luau scripts), `mod reload --data`, `mod reload --full` (destructive fresh-session restart that reloads `content/` layers and structural changes without preserving unsaved in-memory progress), `mod panel <id>`, `mod craft <recipe_id>`, `mod hub`, `mod disable <id>`, `mod enable <id>`.
+4. **Automatic visual reception with screenshots:**
+   ```bash
+   python3 scripts/check_modkit_ui.py --host local --no-build
+   ```
+   The script runs deterministic test benchs (`modkit-crafting-ui`, `modkit-save-mismatch-ui`, `modkit-ui-v11`, `modkit-ui-v12`, `modkit-mod-hub`) and saves PNG screenshots to the screen `.bench-out/modkit-ui/`.
+
+---
+
+##  `.gmod` packaging and publication in GitHub Mod Store
+
+### 1. Collect and verify deterministic `.gmod`
+
+```bash
+python3 scripts/gothic_mod.py pack ./my_mods/my_alchemy ./dist/my_alchemy-1.0.0.gmod
+python3 scripts/gothic_mod.py verify ./dist/my_alchemy-1.0.0.gmod
+```
+
+The command will output SHA-256 and size in bytes. Repackaging the same source gives a bayte identical archive and the same `sha256`.
+
+### 2. Publish the release in your repository on GitHub
+
+Upload `my_alchemy-1.0.0.gmod` to your repository’s GitHub Release (e.g., `v1.0.0` tag) and you’ll get a direct HTTPS link of the kind:
+`https://github.com/<user>/<repo>/releases/download/v1.0.0/my_alchemy-1.0.0.gmod`.
+
+### 3. Add the mod to the official GothicAI directory (via the PR)
+
+Open up Pull Request in `kaifaty/GothicAI`adding a record in [`mods/community-catalog.json`](../mods/community-catalog.json):
+
+```json
+{
+  "schema_version": 1,
+  "mods": [
+    {
+      "id": "my_alchemy",
+      "version": "1.0.0",
+      "sdk_api": "^3.0",
+      "title": "My Alchemy",
+      "description": "Короткое описание мода для карточки в лаунчере.",
+      "author": "YourName",
+      "tags": ["alchemy", "crafting"],
+      "dependencies": [],
+      "load_after": [],
+      "conflicts": [],
+      "homepage": "https://github.com/<user>/<repo>",
+      "url": "https://github.com/<user>/<repo>/releases/download/v1.0.0/my_alchemy-1.0.0.gmod",
+      "sha256": "<64 lowercase hex chars>",
+      "size_bytes": 12345
+    }
+  ]
+}
+```
+
+Before PR, check the file locally:
+
+```bash
+python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json
+```
+
+After the merger, PR workflow [`.github/workflows/mods-catalog.yml`](../.github/workflows/mods-catalog.yml) will automatically reassemble and publish the updated `catalog.json` in a rolling release [`mods-catalog`](https://github.com/kaifaty/GothicAI/releases/tag/mods-catalog). The mod will immediately appear in all players in the launcher in the **Fashions → Catalogue (GitHub)** tab with SHA-256 check and dependency autoset.
+
+### Alternative catalogue of the GitHub
+
+Any author or community can keep their page in a separate repository: compile a release with the `python3 scripts/gothic_mod.py pack-catalog <папка_модов> dist --base-url "https://github.com/<owner>/<repo>/releases/download/mods-catalog"`, pour in `*.gmod` and `catalog.json` release `mods-catalog` and specify in the launcher setting `mods.catalog_url` address `github:<owner>/<repo>` (or `github:<owner>/<repo>@<tag>`).
+
+---
+
+## Plan and log
+
+- **2026-11-28 — Phase 0–5 (modquita):** architecture on Luau, `ContentRegistry`, `ModHost` with sandbox and watchdog, atomic transactions, `CraftingMenu`, quests/dialogues/reputation/AI facts-NPC, fight hooks/spells/loot/tultips, stacks `content/`saves v58 + migrations, CLI `gothic_mod.py` ([architectural report](../reports/engine/2026-11-28-modkit-architecture/README.md)).
+- **2026-11-30 — Mod-UI v1.1–v1.4, In-Game Mod Hub, distribution and GitHub Mod Store:**
+  -  `UiNode` (12 base + 5 interactive controls) and permanent widgets `ModHudOverlay` ([v1.1](../reports/engine/2026-11-30-mod-ui-v1-1/README.md), [v1.2](../reports/engine/2026-11-30-mod-ui-v1-2/README.md)).
+  - Built-in Mod Hub (`gothic:mod_hub`, `F11` / `Alt+M`) and `ui.register_panel` ([v1.3](../reports/engine/2026-11-30-in-game-mod-hub/README.md)).
+  -  `ui.register_setting`, 24 conflict-free hotkey `ui.register_hotkey` in `ModState` and 3D `icon_item` in Mod Hub ([v1.4](../reports/engine/2026-11-30-mod-settings-hotkeys-hub-preview/README.md)).
+  - Deterministic `.gmod`, SHA-256, URL installation, launcher reassembly ([distribution](../reports/engine/2026-11-30-modkit-distribution/README.md)) and GitHub Mod Store ([pole](../reports/engine/2026-11-30-github-mod-store/README.md)).
+- **2026-11-30 — SDK v2.0 world-gatherer (`gothic-mod build-world`, Phase R2):**
+  - Declarative `data/{worlds,npcs,mobs,spells,rules}.json`, transactional `tx:spawn_npc`/`despawn_npc`/`spawn_item`/`teleport`/`set_time`/`set_weather`/`set_camera_mode`/`play_sound`, request `query.entity_pos`/`entities_in_radius`/`time_of_day`/`world_id`/`level`/`rules`/`spell`/`npc_archetype`, events `modkit:world_loaded`/`zone_enter`/`zone_exit`/`npc_death`/`interact`/`level_up`/`tick` and read-only hooks `combat.formula` and `level.up`.
+  - Pipeline `python3 scripts/gothic_mod.py build-world <scene.glb> --out <dir>` (`gothic-mod-runner --build-world` + spare Python-mode): cutting chunks `.glb`, check collisions Jolt, baking `navmesh.bin` via Recast/Detour, marker-extraction `START`/`WP_*`/`FP_*`/`ZONE_*`/`SPAWN_*`/`MOB_*`/`LIGHT_*` generation `data/worlds.json` ([plan RPG-engine](../reports/engine/2026-11-30-standalone-rpg-engine/README.md)).
+- **2026-11-30 — Full border protection host → Luau (#1881):** `ModHost::invokeProtected` turns into one protected `lua_pcall` with watchdog argument preparation callback call and raw decoding of results (`lua_rawgetfield`/`lua_rawsetfield`/`lua_rawgeti`, strict `lua_type`)checks, isolating OOM during data transfer and harmful `__index` metamethamethodes.
+- **2026-12-06 — Phase M2 (`base_gothic` as a single game package and `patches/*.json`):** `content-convert` unloads `base_gothic` (`mod.json` `kind: "game"`, 19 `data/*.json`, a single `content/*` without simlinks and superfluous copies); `ContentRegistry` full-on 17 domains, canonical aliases `gothic:*` ↔ `base_gothic:*`, patches `patches/*.json` conflict-based `ModHub`, hop-hook `Item`/`Npc`/`TradeDef`/`LootDef`/`Interactive`/`OU`/`SVM` and migration of root modes when loading saves v57–v59 (`gothic-modkit-patches-contract`).
+- **2026-12-07 — Phase M3 (UI `ui/*.json` system declarative and `MENU.DAT` removal from the runtime):** `gothic-base-import` it unloads `base_gothic/ui/*.json`, `assets/engine-core/ui/*.json` sets the 0, `ContentRegistry` and `ModUiRenderer` support `ui_screens`/`ui_themes`, `ItemGrid`, `SaveSlotList`, `DocumentView`, `DialogChoices`, `KeyBind` and UI patches without `patches/*.json`  C++; all system screens and HUD transferred `uiRegistry()`, `menudefinitions.cpp` excluded `gothic-base-runtime` (`gothic-modkit-ui-contract`).
+- **2026-12-08 — Phase M5a (decomposition `GameScript` → `rpg` + `scripts/{items,spells}.luau`):** `base_gothic` it discharges `data/{items,spells,statuses}.json` and `scripts/{items,spells}.luau` (`basegothic_effects.*`), `ModHost` supportive `"scripts"` quilt-ID  `item.{use_effect,equip,unequip}` / `spell.{mana,execute}` (`0` awakenings watchdog on non-hooky records, `spell.mana ≤ 0.25 мс`), `ItemEffectRuntime` and `SpellRuntime` (`rpg_effects.*`) perform effects for `ModGameRules` and `GameScript` (`gothic-modkit-m5a-contract`).
+- **2026-12-08 — Phase M5b (declarative formulae of combat, progression, trade, crime and guild in `rpg`):** `base_gothic` unloads full `data/rules.json` and `data/factions.json` (`basegothic_rules.*`: `combat_formula`, `progression`, `trade`, `crime`, `transfer`, `guild_config`, 66 `guilds`, `attitudes`, `monster_attitudes`), added `"guilds"` patch domain with `modAttitudeOverrides` saved over `B_INITMONSTERATTITUDES` and the `GIL_PUBLIC` inheritance from `GIL_HUMAN` to `freeze()`, `trade.quote` is switched to a strict read-only budget `≤ 0.25 мс` (`FlagTradeQuoteHook`),  `ModGameRules`, `DamageCalculator` and `GameScript` delegate computation to a common layer `RpgRules` (`rpg_rules.*`, `gothic-modkit-m5b-contract`).
+- **2026-12-09 — Phase M5c (declarative routines, perceptions and household activities in `rpg`):** `base_gothic` uploads `data/activities.json` and extended `data/routines.json`, `ContentRegistry` validates and patches `activities`/`routines`, `ModHost` adds the per-state of the hook `routine.enter`/`routine.exit`,  `RpgRoutineRuntime` (`rpg_routines.*`) supports autonomous NPC AI and routines without `GameScript` (`gothic-modkit-m5c-contract`).
+- **2026-12-09 — Phase M5d (declarative plot, quests, dialogues, chapters and triggers in `rpg`):** `base_gothic` unloads `data/{quests,dialogs,chapters,triggers}.json` (`basegothic_story.*`, including `close_on_chapter`/`close_exclude_guilds`, `trade`,  1–6 and `StockStoryPrograms` + First-Input Triggers) `ContentRegistry` Adds Domains and Pass 2 Patches `chapters`/`triggers` and Extended `quests`/`dialogs` (`contentregistry_{story,patch_story}.cpp`),  `rpg` net-runtime `RpgStoryRuntime` (`rpg_story.*`, `rpg_story_host.cpp`) stores the story state in `ModStateStore` (`mods/state/__story.json`, `mods/once.json`, `mods/quests.json`) without changing the v59, `ModHost` adds `dialog.{can_show,choices,exec}`, `chapter.enter`, `trigger.fire`, `quest.changed`, `query.{chapter,flag,knows_dialog,string}` and `tx:{set_flag,add_flag,set_chapter,mark_dialog_known,fire_trigger,play_dialog_line}`,  `GameSession`/`GameScript`/`DialogMenu` connect hooks, sub-choices `openTrade`/`endDialog`, `KAPITEL` synchronization and `chapter.enter` cancellation before mutation (`gothic-modkit-m5d-contract`).
+- **2026-12-05.**  v59 saves write game text to UTF-8. When reading v57 and v58, the engine compares the magazine titles and lines with the saved mod quests to save their original content UTF-8. The rest of the log is decoded from Windows-1251. [Conservation device](map/engine-streaming.md)
+- **2026-12-13 — Phase M6 (`M6a–M6e`, SDK v3.0.0 consolidation):** unified SDK v3.0.0 SSOT (`sdk/v3/{gothic_sdk.d.luau,api.md,llms.txt}`, `sdk/v1/` retired), 47 Draft 2020-12 JSON Schemas in `sdk/v3/schemas/` enforced by `gothic-mod validate` and `mods-catalog.yml`, 4-tab Mod Hub `"Patches & Conflicts"` + Launcher `ModsPanel.svelte` conflict diagnostics + transactional `mod reload --data`/`--full`, optional 65-bone UE/MPFB rig `humanoid_ue65.json` with analytical 12-twist pass and 37 CC0 clips, and permanent E2E contract `gothic-modkit-m6e-contract` (`check-modkit-m6e`).

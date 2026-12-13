@@ -1,9 +1,9 @@
-## Движок: мост
+## Engine bridge
 
-Часть реестра фич; [как читать столбцы](../features.md#как-читать-столбцы).
+Part of the [feature registry](../features.md). See the [column guide](../features.md#reading-the-columns).
 
-| Фича | Как выключить | Модуль | Проверка | Документ |
+| Feature | How to disable | Module | Verification | Document |
 |---|---|---|---|---|
-| Мост к ИИ-серверу | `GOTHIC_AI=0` | `ai_bridge/aibridge.cpp` | все e2e | [protocol.md](../protocol.md) |
-| Изменение списка `body_watch` под lease или с заявкой на захват (v45) | нет; без владельцев остаётся полный сброс | `ai_bridge/aibridge.cpp`, `common/game/bodyobservations.*`, `common/game/bodycontroller.*` | `gothic-body-watch-test`; e2e `neural` | [npc-body-api.md](../npc-body-api.md), [npc-body-observations.md](../npc-body-observations.md) |
-| Штатные условия, ответы и варианты диалога исполняются как подготовленные программы StoryGraph | В штатной игре включено постоянно | `ai_bridge/dialoggraph.cpp` | e2e `graph`, `programs` | [story-graph.md](../story-graph.md) |
+| Bridge to the AI server | `GOTHIC_AI=0` | `ai_bridge/aibridge.cpp`, `ai_bridge/bridge_host.cpp` | `gothic-ai-bridge-contract` and e2e | [protocol.md](../protocol.md) |
+| Change the `body_watch` list under lease or with a capture application (v45) | no; without owners, there is a complete reset | `ai_bridge/aibridge.cpp`, `common/game/bodyobservations.*`, `common/game/bodycontroller.*` | `gothic-body-watch-test`; e2e `neural` | [npc-body-api.md](../npc-body-api.md), [npc-body-observations.md](../npc-body-observations.md) |
+| Staffing conditions, responses and dialogue options are executed as prepared programs StoryGraph | In the regular game is included constantly | `ai_bridge/dialoggraph.cpp` | e2e `graph`, `programs` | [story-graph.md](../story-graph.md) |

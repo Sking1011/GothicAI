@@ -1,78 +1,78 @@
 # gothic-laughter
 
-## Как работает сейчас
+## How it works now
 
-HTTP-сервис считает вероятность смеха для окон голоса героя. Модель
-`zencastr/laughter-detection` (MIT) перенесена из `asr-service` без изменения ревизии,
-входов и проверки скачанного файла. `asr-service` остаётся рядом с игрой и отправляет
-окна по HTTP; модели на Mac больше нет.
+HTTP-the service considers the probability of laughter for the windows of the hero’s voice. Model
+`zencastr/laughter-detection` (MIT) moved from `asr-service` without revision,
+inputs and checks of the downloaded file. `asr-service` he stays next to the game and sends it
+window HTTP; the Mac model is no longer available.
 
-Скачивание, загрузка, обязательный прогрев и все запросы модели выполняются
-последовательно в одном рабочем потоке. HTTP отвечает во время загрузки и прогрева.
-По умолчанию используется CUDA с `arena_extend_strategy=kSameAsRequested`;
-перед созданием сессии вызывается `onnxruntime.preload_dlls()`.
-Первое окно выполняется при прогреве до готовности сервиса.
+Download, load, mandatory warming up and all requests of the model are performed
+sequentially. HTTP responds during loading and warming up.
+The default is CUDA with `arena_extend_strategy=kSameAsRequested`;
+before the creation of the session `onnxruntime.preload_dlls()`.
+The first window is performed when warming up to the service readiness.
 
-Модель сохраняется в
+The model is maintained in
 `~/.local/share/gothic-ai/laughter/849623f83383/model.onnx`.
-Если файла нет, запуск скачивает его с Hugging Face в `model.onnx.part`, проверяет
-размер 362 287 206 байт и SHA-256, затем атомарно переименовывает файл.
-Ревизия: `849623f8338341d7e07be00a487337e0086ec14d`.
-Сервис не хранит полученный звук.
+If the file is not, run it from Hugging Face to `model.onnx.part`, checks
+ 362 287 206 byte and SHA-256 byte, then atomically renames the file.
+Audit: `849623f8338341d7e07be00a487337e0086ec14d`.
+The service does not store the received sound.
 
-## Контракт
+## Contract
 
-`GET /health` до конца прогрева возвращает `503 {"error": "loading"}`, затем:
+`GET /health` the `503 {"error": "loading"}` returns to the end of the heating, then:
 
 ```json
 {"model_revision": "849623f8338341d7e07be00a487337e0086ec14d", "device": "cuda", "provider": "CUDAExecutionProvider"}
 ```
 
-`provider` — фактический первый провайдер ONNX-сессии.
+`provider` — the first actual ONNX session provider.
 
-`POST /window`: сырые float32 little-endian, моно 16 кГц, от 1 до 64 000 сэмплов
-(до четырёх секунд). Ответ: `{"laughing": 0.75}`.
-Сервис дополняет окно нулями до 64 000 сэмплов и передаёт модели число настоящих
-сэмплов как `n_valid`.
+`POST /window`: raw float32 little-endian, mono 16 kHz  1 to 64 000 samples
+(four seconds). Answer: `{"laughing": 0.75}`.
+The service complements the window with zeros to 64 000 samples and transfers the number of real models
+sample `n_valid`.
 
-Пустое тело, длина не кратна четырём, более 64 000 сэмплов и нечисловые/бесконечные
-значения дают `400 {"error": "<причина>"}`. Корректное окно до готовности модели
-получает 503. Ошибка модели или неконечная вероятность дают 500 с JSON-ошибкой;
-сервис продолжает принимать запросы.
+Empty body, length not multiple of four, more 64 000 samples and nonnumerical/infinite
+value `400 {"error": "<причина>"}`. Correct window until model ready
+receiver 503. Model error or infinite probability gives a 500 s a JSON error;
+service continues to accept requests.
 
-## Запуск
+## Running
 
-На GPU-сервере:
+On a GPU server:
 
 ```bash
 uv sync --locked --extra gpu --no-dev
 uv run --no-sync gothic-laughter serve --host 127.0.0.1 --port 47838
 ```
 
-`--device cuda|cpu` по умолчанию равен `cuda`. Для CPU устанавливается extra `cpu`
-вместо `gpu`, а `--threads` задаёт число потоков (по умолчанию четыре).
-Extras `gpu` и `cpu` взаимоисключающие. Без extra пакет и тесты работают без ORT;
-использовать настоящую модель можно только после установки одного из extras.
-Большие модели на Mac не запускаются.
+`--device cuda|cpu` default `cuda`. For CPU, the set extra `cpu`
+instead `gpu`eh `--threads` sets the number of (threads default four).
+Extras `gpu` and `cpu` mutually exclusive. Without extra, the package and tests work without ORT;
+this model can only be used after installing one of the extras.
+Large models on Mac are not launched.
 
-`--host` и `--port` переопределяют `LAUGHTER_HOST` / `LAUGHTER_PORT`.
-По умолчанию сервис слушает `127.0.0.1:47838`.
+`--host` and `--port` is redefined `LAUGHTER_HOST` / `LAUGHTER_PORT`.
+The default service listens `127.0.0.1:47838`.
 
-## Развёртывание и логи
+## Deployment and logs
 
-Из корня репозитория с `GOTHIC_LAUGHTER_URL` в `.env`:
+From the root of the repository with `GOTHIC_LAUGHTER_URL` in `.env`:
 
 ```bash
 scripts/deploy-gpu.sh laughter
 ```
 
-Команда копирует пакет в `~/gothic-ai/laughter/`, устанавливает окружение через
-`uv sync --locked --extra gpu --no-dev` и пользовательский юнит `gothic-laughter`.
-`GOTHIC_LAUGHTER_URL` превращается в `LAUGHTER_HOST` / `LAUGHTER_PORT` в
-`~/gothic-ai/gothic-ai.env`. Юнит привязан к ядрам 2–11 и перезапускается при ошибке.
-Развёртывание выполняется отдельно от изменения кода.
+The command copies the packet to `~/gothic-ai/laughter/`, installs the environment through
+`uv sync --locked --extra gpu --no-dev` and user unit `gothic-laughter`.
+`GOTHIC_LAUGHTER_URL` it is converted to `LAUGHTER_HOST` / `LAUGHTER_PORT`
+`~/gothic-ai/gothic-ai.env`. Unit is tied to 2–11 cores and restarts when error occurs.
+Deployment is done separately from code change.
 
-На GPU-сервере:
+On a GPU server:
 
 ```bash
 systemctl --user status gothic-laughter
@@ -80,21 +80,21 @@ journalctl --user -u gothic-laughter -f
 systemctl --user disable --now gothic-laughter
 ```
 
-Готовность отмечает строка `listening on H:P device=… provider=…` после прогрева.
-Последняя команда останавливает сервис и отключает автозапуск.
+Readiness marks `listening on H:P device=… provider=…` string after warming up.
+The last command stops the service and disables autorun.
 
-## Проверки
+## Checks
 
 ```bash
 uv run --locked pytest -q
 uv run ruff check .
 ```
 
-Контракт проверяется поддельной сессией без модели и внешней сети. Проверка настоящей
-модели пропускается, если нет файла модели или ORT.
+Contract is verified by a fake session without a model and external network. Verification of this
+the model is omitted if there is no model file or ORT.
 
-## План и журнал
+## Plan and log
 
-- 2026-11-03: детектор вынесен из локального `asr-service` в отдельный GPU-сервис.
-  На Mac под нагрузкой четырёхсекундное окно не укладывалось в лимит ожидания
-  результата; распознавание теперь получает оценку по HTTP с `dev-ubuntu`.
+- 2026-11-03: the detector is moved from local `asr-service` to a separate GPU service.
+  On Mac, under load, the four-second window did not fit the waiting limit
+  result; now the recognition is evaluated by HTTP with `dev-ubuntu`.

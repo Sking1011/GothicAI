@@ -1,44 +1,44 @@
-# Проба слоёв: свет, материал, камни
+# Layer test: light, material, stones
 
-Заметка к пересмотру порядка шагов вида [плана ландшафта](../../../docs/landscape-plan.md) после [пробы скалы](b2-geometry.md#вердикт-пользователя-и-разбор-причины-2026-11-13). Пользователь разрешил загрузку наборов CC0 с Poly Haven 2026-11-13 («Да, скачивай»).
+Note to review the order of steps of the form [landscape-plan](../../../docs/landscape-plan.md) after [rock-sampling](b2-geometry.md#user-verdict-and-reason-analysis-2026-11-13). Users have allowed the download of CC0 sets with Poly Haven 2026-11-13 ("Yes, download").
 
-**Состояние (2026-11-13):** снято в игре. Материал скалы даёт явную разницу на каждом кадре со скалой; отражённый свет на этом открытом месте меняет только тени; камням у этой стены негде стоять, они не оценены. Вместе со старой текстурой пропадает нарисованная трава по кромкам — макет показывает, что её надо возвращать отдельным слоем. **Пользователь по кадрам и клипу выбрал материал скал первым шагом вида (2026-11-13, «Да, материал первым»);** приём шага — в [заметке В3](b3-rock-material.md).
+**State (2026-11-13):** shot. The rock material gives a clear difference on each frame with the rock; the reflected light in this open space changes only the shadows; the stones on this wall have nowhere to stand, they are not appreciated. Along with the old texture, the painted grass disappears along the edges - the layout shows that it must be returned in a separate layer. **The user by frames and clip chose the material of the rocks the first step of the view (2026-11-13, "Yes, the material first");** step-in [note B3](b3-rock-material.md).
 
-## Цель
+## Goal
 
-Три пробы формы подряд пользователь не отличил от оригинала. Исследование называло порядок отдачи «свет → растительность → материалы → скалы мешами → плотность земли». Проба проверяет это в игре: на том же месте (валун и стена у дороги, точка `NW_FARM2_TO_TAVERN_02`) и теми же кадрами каждый слой снят отдельно, чтобы было видно, какой из них даёт разницу, до того как под него строится система.
+Three samples of the form in a row, the user did not distinguish from the original. The study called the order of return "light → vegetation → materials → rocks by meds → land density". The test test checks this in the game: in the same place (boulder and wall by the road, `NW_FARM2_TO_TAVERN_02` point) and with the same frames, each layer is shot separately so that it is visible which one makes the difference before the system is built under it.
 
-Растительность в пробу не входит: ей нужна система экземпляров (шаг В5).
+Vegetation is not included in the sample: it needs a system of specimens (step B5).
 
-## Эталон и числа
+## Standard and numbers
 
-| Что | Сейчас | В пробе | Откуда |
+| What | Current | In the sample | Wherefore |
 |---|---|---|---|
-| Плотность текстуры скалы | 43–58 пикселей на метр (512 px на 9–12 м) | 680–920 (4096 px на 4,5–6 м) | замер развёртки кусков `4_0`, `5_0`; норма у камеры 500–1000 |
-| Карты материала | цвет; свет по Ламберту | цвет, нормали, AO и шероховатость; GGX | [план графики](../../../docs/graphics-plan.md), строка «Материалы» |
-| Подножие стены | линия | окатанные глыбы | эталонные фото `02` [заметки пилота](README.md#эталон-из-жизни) |
-| Отражённый свет | выключен | включён отдельным кадром | шаг 2 пересмотра трассировки, принят 2026-11-12 |
+| Density of rock texture | 43–58 pixels per meter (512 px per 9–12 m) | 680–920 (4096 px  4,5–6 m) | scattering `4_0`, `5_0`; camera-standard 500–1000 |
+| Material maps | colour; light | color, Normal, AO and Roughness; GGX | [schedule](../../../docs/graphics-plan.md), line "Materials" |
+| Foot walls | line | slab-block | reference `02` [pilot's notes](README.md#the-standard-of-life) |
+| Reflected light | switched off | enabled single-frame |  2 step of revising the tracing, adopted 2026-11-12 |
 
-Оригинал: `NW_NATURE_STEIN_03` — слоистая скала, повторяется в обе стороны. `NW_NATURE_STEIN_02` и `_04` уложены полосой (v от 0 до 1 по высоте стены) с нарисованной травой по верхней кромке.
+ `NW_NATURE_STEIN_03` – Laminated Rock, Repeated in Both Sides. `NW_NATURE_STEIN_02`  `_04` is lined with a strip (v from 0 to 1 in height of the wall) with painted grass on the upper edge.
 
-## Как решают другие и что уже пробовали мы
+## How others decide and what we have tried
 
-- **Bluepoint** (Shadow of the Colossus, Demon's Souls): старая геометрия — болванка с прежней коллизией; картинку делают материалы, экземпляры скал, декали ([исследование](../../engine/2026-11-12-world-detail/README.md), 2.6).
-- **Скалы в современных играх — в основном отдельные меши**, а не растянутая земля; стык прячут притяжением вершин к земле и подмешиванием её цвета ([заметка о материалах](../../engine/2026-11-12-world-detail/research/terrain_materials.md)).
-- **Наш пилот сканов 2026-11-06** ([отчёт](../remaster/megascans-pilot/README.md)): глыба-скан на месте оригинальной сработала; плоский скан лесной земли вблизи убедителен, издалека проиграл оригиналу с нарисованной травой. Поэтому земля в этой пробе не меняется: ей нужна настоящая трава.
-- **Ловушки оттуда же:** средний цвет считать только по запечённым текселям атласа; предел GLB 65 535 вершин на материал; увеличение скана делает трещины крупными.
+- **Bluepoint** (Shadow  Colossus, Demon's Souls): Old geometry is a bar with previous collision; the picture is made by materials, specimens of rocks, decals ([research](../../engine/2026-11-12-world-detail/README.md), 2.6).
+- **Rocks in modern games are mostly separate meddles**, not stretched land; the junction is hidden by the attraction of the tops to the ground and mixing its color ([note-book](../../engine/2026-11-12-world-detail/research/terrain_materials.md)).
+- **Our scan pilot 2026-11-06** ([report](../remaster/megascans-pilot/README.md)): the smudge on the original site worked; flat scan of forest land near convincing, from afar lost to the original with painted grass. So the ground in this sample doesn't change: it needs real grass.
+- **Traps are from there:** the middle color count only on baked atlas texels;  GLB 65 535 vertex limit; the increase in scanning makes cracks large.
 
-## Что умеет движок
+## Engine capabilities
 
-- **Материал** (`materials/materials.json`): карты цвета, нормалей и ORM по имени текстуры, масштаб развёртки `scale`, укладка против повторов `antitile` (`offset` или `rotate`: шестиугольные ячейки со случайным сдвигом, `OpenGothic/shader/materials/main.frag`). Чего нет: проекции по миру, параллакса, смешивания материалов, своей развёртки для полосы.
-- **Предметы** (`worlds/<МИР>/vobs.d/*.json`): добавка меша с поворотом и коллизией; масштаба нет, уровней детализации нет.
-- **Отражённый свет:** `OPENGOTHIC_RT=1 OPENGOTHIC_GI=1`; зондам нужно около 10 с после переноса камеры.
+- **Materials** (`materials/materials.json`): color, normal and ORM maps by texture name, `scale` scan scale, stacking against `antitile` (`offset` or `rotate`: random-shift hexagonal cells, `OpenGothic/shader/materials/main.frag`). What's not: projections across the world, parallax, mixing materials, your sweep for the strip.
+- **Objects** (`worlds/<МИР>/vobs.d/*.json`): mix-c turn collisionally; no scale, no level of detail.
+- **Reflected light:** `OPENGOTHIC_RT=1 OPENGOTHIC_GI=1`; probes need about 10 c after transfer of the chamber.
 
-## Способ
+## Approach
 
-1. **Свет.** Те же кадры с отражённым светом, контент пустой.
-2. **Материал.** Три текстуры стены берут карты одного скана слоистого обрыва `marble_cliff_03` (Poly Haven, CC0; 5,75 м, 4096 px). Масштаб развёртки 2 у `STEIN_02/03` и 1 у `STEIN_04`: целый масштаб сохраняет все швы исходной развёртки. Цвет приведён к среднему `NW_NATURE_STEIN_03` и поправлен по кадрам игры (ниже). Нарисованная трава по верхней кромке `STEIN_02/04` при этом пропадает; ключ `--fringe` собирает макет, который возвращает её поверх скана.
-3. **Камни.** Шесть замшелых валунов набора `rock_moss_set_01` (Poly Haven, CC0) в трёх размерах: 2–3 м, 1,2–2 м и 0,6–1 м; общий материал набора в своём цвете. Места считает [`landscape_rock_spots.py`](../../../scripts/content/world/landscape_rock_spots.py): у ребра, где крутая скала встречает землю, не ближе своего предела к рёбрам сети путей и 3 м к предметам базы. 56 камней, коллизия по сетке.
+1. **Light.** Same frames with reflected light, content empty.
+2. **Materials.** Three wall textures take maps of one layered cliff scan `marble_cliff_03` (Poly Haven, CC0; 5,75 m, 4096 px). The scale of the 2 deployment in `STEIN_02/03` and 1 in `STEIN_04`: the whole scale retains all the seams of the original scan. Color is reduced to the average `NW_NATURE_STEIN_03` and corrected by game frames (below). The painted grass on the top edge of `STEIN_02/04` disappears;  `--fringe` key collects a layout that returns it on top of the scan.
+3. **Stones.** Six moistened boulders of the `rock_moss_set_01` (Poly Haven, CC0) in three dimensions: 2–3 m, 1,2–2 m and 0,6–1 m; kit-piece. Places count [`landscape_rock_spots.py`](../../../scripts/content/world/landscape_rock_spots.py): the edge where the steep rock meets the ground, no closer to its limit to the edges of the network of paths and 3 m to the objects of the base. 56 rocks, grid collision.
 
 ```sh
 blender -b -P scripts/content/mesh3d/blender/rock_set.py -- --source <источники>/rock_moss_set_01/rock_moss_set_01_4k.gltf \
@@ -51,43 +51,43 @@ uv run --no-project --with numpy --with pillow --with scipy python scripts/conte
 TEMPEST_WINDOW_SIZE=2560x1440 BENCH_HOST=ryzen OPENGOTHIC_CONTENT=<набор> [OPENGOTHIC_RT=1 OPENGOTHIC_GI=1] scripts/bench.sh <сценарий> <папка>
 ```
 
-Источники лежат вне git: `~/.local/share/gothic-ai/content-sources/landscape-probe/` (336 МБ, список — `credits.json` там же). Сценарий съёмки — временный, как у пробы скалы, с ожиданием 10 с перед кадрами.
+Sources lie outside git: `~/.local/share/gothic-ai/content-sources/landscape-probe/` (336 MB, list - `credits.json` ). The shooting scenario is temporary, like a rock sample, with 10 waiting before the frames.
 
-## Приёмка
+## Acceptance
 
-Пользователь по листам кадров «сейчас | свет | материал | материал и камни | всё вместе» и клипу прохода вдоль стены. Моя оценка по кадрам записана отдельно и вердиктом не считается.
+User on the frame sheets "now | light | material | material and | stones all together" and clip of the passage along the wall. My assessment of the personnel is recorded separately and the verdict is not considered.
 
-## Что вышло
+## Outcome
 
-Съёмка: Ryzen, 2560×1440, полдень и 17:30, наборы поверх пустого контента. Оценки ниже — мои, не вердикт.
+Shooting: Ryzen, 2560×1440, Noon and 17:30, sets over empty content. The scores below are mine, not the verdict.
 
-| Слой | Что видно | Кадры |
+| Layer | What do you see | Footage |
 |---|---|---|
-| Свет | На солнце стена не меняется. Тени светлее: под елью, теневая сторона валуна; кадр в целом ярче из-за привыкания глаза | [свет](shots/layers-light.jpg) |
-| Материал | Главная разница пробы. Стена и валун читаются как камень: пласты, уступы и трещины объёмные, вблизи резко. При низком солнце рельеф даёт тени, разница самая сильная | [стена](shots/layers-road-3.jpg), [валун](shots/layers-road-4.jpg), [вечер](shots/layers-eve-3.jpg) |
-| Трава по кромке (макет) | Возвращает месту характер: без неё уступы голые, с ней — «то же место, лучше сделано» | [уступ издали](shots/layers-ledge.jpg), правая треть |
-| Камни | Не оценены: у снимаемого пути встали три мелких камня из 56 | [уступ с камнями](shots/layers-kit.jpg) |
+| Light | The wall doesn't change in the sun. Shadows are lighter: under the spruce, the shadow side of the boulder; the picture is generally brighter due to the habituation of the eye | [light](shots/layers-light.jpg) |
+| Materials | The main difference is the sample. The wall and boulder read like a stone: layers, ledges and cracks are voluminous, near sharply. When the sun is low, the relief gives shadows, the difference is strongest | [wall](shots/layers-road-3.jpg), [boulder](shots/layers-road-4.jpg), [evening](shots/layers-eve-3.jpg) |
+| Grass on the edge (makeup) | Returns the place character: without it ledges naked, with it "- the same place, better done." | [ledge](shots/layers-ledge.jpg), right-third |
+| Stones | Not estimated: the removed path stood three small stones from the 56 | [stone-head](shots/layers-kit.jpg) |
 
-### Что пришлось поправить в материале
+### What I had to fix in the material
 
-1. **Цвет по кадрам игры.** Усиление к среднему оригинала (0,46 / 0,59 / 0,73) дало на солнце стену в 1,4–1,5 раза ярче оригинала и бледнее: отношение «оригинал / новое» на тех же пикселях 0,74 / 0,68 / 0,52. Причина: оригинальную текстуру движок показывает через свою кривую и светит по Ламберту, поэтому равные средние текстур не дают равных стен на экране. С поправкой 0,78 / 0,72 / 0,56 (итог 0,36 / 0,42 / 0,41) расхождение яркости на солнце 6–12 %, в тени новое темнее на 9 %.
-2. **Швы.** Укладка `offset` режет пласты прямыми швами по границам ячеек ([пара](shots/layers-seam.jpg)). Без неё пласты и уступы непрерывны. Цена: на большой поверхности вдали (арка у лагеря бандитов) читается повтор рисунка с шагом 4,5–6 м.
-3. **Трава по кромке.** `NW_NATURE_STEIN_02/04` несут нарисованную траву вдоль верхнего края; со сканом она пропадает, и уступ издали выглядит голым. Макет `--fringe`: эти две текстуры собраны в исходной раскладке (масштаб 1, 455 пикселей на метр), трава оригинала по маске лежит поверх скана. В игру такая текстура не идёт: в ней пиксели оригинала.
+1. **Color by game footage.** The magnification to the middle original (0,46 / 0,59 / 0,73) gave the sun a wall in 1,4–1,5 times brighter than the original and paler: "the original/new" ratio on the same pixels 0,74 / 0,68 / 0,52. The reason: the original texture of the engine shows through its curve and shines on Lambert, so equal average textures do not give equal walls on the screen. Amendment 0,78 / 0,72 / 0,56 (Finding 0,36 / 0,42 / 0,41) divergent brightness in the sun 6–12 %, in the shadow of the new darker 9 %.
+2. **Stitches.**  `offset` laying cuts layers with straight seams along the boundaries of the cells ([pair](shots/layers-seam.jpg)). Without it, strata and ledges are continuous. Price: on a large surface in the distance (arch at the gangster camp) reads a repetition of the picture with a step 4,5–6 m.
+3. **Grass on the edge.** `NW_NATURE_STEIN_02/04` carry painted grass along the upper edge; she disappears with the scan, and the ledge looks naked from a distance.  `--fringe` layout: these two textures are assembled in the original layout (1, 455 pixels per meter), the grass of the original mask lies on top of the scan. This texture does not go into the game: it contains the pixels of the original.
 
-### Что нашлось
+### Findings
 
-- **Подножие этой стены — сама дорога.** Рёбра сети путей идут в 0–2,5 м от стыка скалы с землёй, коридор шириной 3–5 м. Крупным камням места нет; большинство встало в 15–35 м от пути, у других стен участка, и на уступах выше дороги, где смотрится случайным.
-- **Камни нельзя осветлять под стену.** Приведение яркости набора к стене (×1,57) дало бледно-рыжие валуны; сборка оставляет набору свой цвет с той же экранной поправкой.
-- **56 камней — 615 тыс. треугольников:** у мелких камней сетка крупных, уровней детализации у добавок нет.
-- **Три текстуры — это скалы всего острова.** Набор меняет и дальние горы; на них повтор не читается.
-- **Резкий материал проявляет изъяны меша оригинала:** плоские грани валуна и швы его развёртки (тёмный прямоугольник на грани) заметнее, чем под размытой текстурой. Это работа для скругления варианта А и проекции по миру.
-- **Карта высот скана — 16-битный PNG;** `convert('L')` в Pillow обрезает её до белого.
-- **Цена не мерена:** один материал 4096 — 44 МБ трёх карт; кадр и память не сравнивались.
+- **The foot of this wall is the road itself.** The edges of the track network go in 0–2,5 m from the junction of the rock with the ground, a corridor with a width of 3–5 m. There's no room for big stones; most of them stood in 15–35 m from the path, at other walls of the site, and on ledges above the road, where it looks random.
+- **Stones cannot be lightened under the wall.** Bringing the set brightness to the wall (×1,57) gave pale red boulders; the assembly leaves the set its own color with the same screen correction.
+- **56 stones - 615 thousand triangles:** small stones have a large grid, there are no levels of detail in additives.
+- **The three textures are the rocks of the whole island.** The set changes and distant mountains; they don't read.
+- **Sharp material shows flaws in the original's mix:** flat edges of the boulder and the seams of its sweep (dark rectangle on the edge) are more noticeable than under a blurred texture. It's a work to round up variant A and project the world.
+- **The elevation map of the scan - 16-bit PNG;** `convert('L')`  Pillow cuts it to white.
+- **Price is not measured:**  4096 — 44 MB of three cards; the frame and memory are not compared.
 
-### Вывод и что дальше
+### Conclusion and what's next
 
-Вывод мой, решение за пользователем.
+My conclusion, the decision is up to the user.
 
-- **Порядок отдачи из исследования подтверждается для материала.** Форма (три пробы) пользователю не видна, материал виден сразу. Свет на открытом месте даёт мало, его место — лес и помещения. Камни мешами надо пробовать там, где у скалы есть открытое подножие.
-- **Материал скалы по-настоящему — это три вещи в движке** (шаг В3, код рендера): слой травы и мха по кромкам и сверху (смешивание по весу в вершине или декали); вариация против повторов, которая не рвёт пласты (сдвиг вдоль пласта или крупная карта оттенка); проекция по миру для граней, где развёртка оригинала растянута или рвётся.
-- **Форма остаётся вспомогательной:** скругление граней варианта А под новым материалом; рельеф — из карты высот того же скана.
+- **The order of return from the study is confirmed for the material.** The shape (three samples) is not visible to the user, the material is visible immediately. Light in the open space gives little, its place is forest and spaces. Stones should be tried with bags where the rock has an open foot.
+- **The rock material is really three things in the engine** (step3, render code:)a layer of grass and moss on the edges and (on top mixing by weight at the top or decals); variation against repetitions that does not tear the (layers shift along the formation or large hue map); projection across the world for faces where the original's sweep is stretched or torn.
+- **The form remains auxiliary:** rounding of the faces of variant A under the new material; relief from the elevation map of the same scan.

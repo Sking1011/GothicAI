@@ -438,7 +438,16 @@ const Animation::Sequence* AnimationSolver::solveAnim(std::string_view scheme, b
     return sq;
 
   name = string_frm("S_",scheme,"SHOOT");
-  return solveFrm(name);
+  if(auto sq = solveFrm(name))
+    return sq;
+
+  // Fallback for shared glTF / engine-core spell libraries (T_<scheme>_CAST -> T_CAST)
+  // when scheme-specific Gothic spell transitions are not present.
+  name = string_frm("T_",scheme,"_CAST");
+  if(auto sq = solveFrm(name))
+    return sq;
+
+  return solveFrm("T_CAST");
   }
 
 const Animation::Sequence *AnimationSolver::solveAnim(AnimationInteractive *inter, AnimationSolver::Anim a, const Pose &) const {

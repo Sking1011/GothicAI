@@ -1,166 +1,166 @@
-# Генераторы 3D для предметов (этап 2)
+#  3D generators for items (stage 2)
 
-> **Итог, 2026-10-20:** пользователь решил не использовать нейросети-генераторы 3D. Модели строит Claude в Blender по концепту `image_gen` — см. [этап 2](../../../docs/own-content.md#этап-2-предметы-и-постройки).
+> **Outcome, 2026-10-20:** users decided not to use neural networks generators 3D. Models build Claude in Blender on the concept of `image_gen`. [stage 2](../../../docs/own-content.md#stage-2-objects-and-construction).
 
-Исследование 20 октября 2026 года, без запусков на GPU. Лицензии сверены по файлам LICENSE, карточкам моделей и коду конвейеров (ссылки внизу). Сами генераторы на утвари не проверялись. О качестве судим по статьям, рейтингу [3D Arena](https://huggingface.co/spaces/3d-arena/3d-arena) и чужим замерам. Выбор и запуск пилота — за пользователем.
+ 20 October 2026 study, no launches on the GPU. Licenses are verified by LICENSE files, model cards and pipeline code (links below). The generators themselves were not checked. Quality is judged by articles, [3D Arena](https://huggingface.co/spaces/3d-arena/3d-arena) rating and other people's measurements. Selection and launch of the pilot - for the user.
 
-**Коротко.**
-- **Два кандидата, оба Microsoft, оба MIT.** Цепочка у обоих одна: текст → концепт `image_gen` → генератор → обработка в Blender без ручной работы → материалы этапа 1.
-  - **TRELLIS.2-4B**: сетка до 1536³, на выходе PBR-атрибуты, в статье обходит конкурентов. Нужен gated DINOv3: соглашение Meta принимает пользователь. Официально нужно 24 ГБ.
-  - **TRELLIS первой версии**: выше TRELLIS.2 в обоих рейтингах 3D Arena, ни одной gated-зависимости, нужно 16 ГБ. Сетка грубее, только цвет.
-- **Кто лучше на утвари, источники не говорят** и противоречат друг другу. Предлагаю решить это пилотом A/B на одних концептах.
-- **Некоммерческие зависимости у обоих обходятся.** Фон снимать не нужно: концепт подаётся с прозрачным фоном. nvdiffrast и растеризаторы гауссиан не нужны: текстуру генератора мы не запекаем.
-- **Hunyuan3D 2.x исключён по лицензии:** результат нельзя использовать и показывать в ЕС, Великобритании и Южной Корее. TripoSG исключён: безусловно импортирует diso под CC BY-NC.
-- **Где считать.** Если остановить `gothic-gemma` и `gothic-decider`, на dev-ubuntu свободно 16,8 ГиБ, а на Ryzen всего около 9 ГиБ. Для пилота предлагаю аренду: RunPod Secure, RTX A6000 48 ГБ, $0,59 в час, весь пилот — до $5.
+**Summary.**
+- **Two candidates, both Microsoft, both MIT.** The chain is the same for both: text → concept `image_gen` → generator → processing in Blender without manual work → materials stage 1.
+  - **TRELLIS.2-4B**: net 1536³, exit PBRAttributes, in the article bypasses competitors.  gated DINOv3: The user accepts the Meta agreement. Officially need 24 GB.
+  - **TRELLIS first-hand**: above TRELLIS.2 in both 3D Arena ratings, no gated dependency, need 16 GB. The grid is coarser, only the color.
+- **Who is better than the source, the source does not say** and contradict each other. I suggest that the pilot of A/B on some concepts.
+- **Non-profit dependencies are both.** No need to remove the background: the concept is presented with a transparent background. nvdiffrast gaussian rasterizers are not needed: we do not bake the texture of the generator.
+- **Hunyuan3D 2.x excluded under licence:** the result cannot be used or shown in the EU, UK and South Korea. TripoSG excluded: Importing diso under the CC BY-NC.
+- **Where to count.** If `gothic-gemma` and `gothic-decider` are stopped, dev-ubuntu is free of 16,8 GiB  Ryzen only has about 9 GiB. For the pilot, we offer a lease: RunPod Secure, RTX A6000 48 GB $0,59 one hour, the entire pilot, up to $5.
 
-## Что нужно от генератора
+## What you need from the generator
 
-Текстуры предметов кладём материалами этапа 1 из `materials.json`. Поэтому от генератора нужны две вещи:
-- **форма**: силуэт, плоские доски, ровные кромки, целые тонкие ножки;
-- **разметка зон**: где дерево, где железо.
+Textures of objects are placed with materials of the 1 stage from `materials.json`. So you need two things from a generator:
+- **shape**: silhouette, flat boards, even edges, whole thin legs;
+- **zone-marking**: where the tree is where the iron.
 
-Запечённая текстура генератора в игру не идёт. Цвет и PBR-атрибуты нужны только для разметки: металличность TRELLIS.2 прямо отделяет обручи и оковку от досок, у TRELLIS v1 остаётся цвет вершин.
+The baked texture of the generator does not go into the game. Color and PBR attributes are only needed for marking: the metallicity of TRELLIS.2 directly separates the hoops and tincture from the boards, the TRELLIS v1 remains the color of the tops.
 
-Вход: текст → концепт встроенного `image_gen` Codex (как у материалов), один предмет на прозрачном фоне, вид 3/4, ровный свет без падающих теней. Снимки, меши и текстуры оригинала на вход не идут. От оригинала берутся только числа: габариты bbox и точка привязки, чтобы предмет встал на место vob.
+Input: text → concept built-in `image_gen` Codex (like materials), one object on a transparent background, the view of 3/4, even light without falling shadows. Photos, mixes and textures of the original do not go to the entrance. From the original, only numbers are taken: the dimensions of bbox and the anchor point so that the object falls into place vob.
 
-## Кандидаты
+## Candidates
 
-3D Arena — рейтинг Эло слепых парных голосований на 20 октября 2026: «вид» — по рендеру, «сетка» — по каркасу. В скобках место среди всех моделей, включая закрытые.
+3D Arena — elo blind pair voting rating on 20 October 2026: "view" – by render, "grid" – by frame. In brackets, place among all models, including closed.
 
-| Модель | Лицензия весов и кода | Платная игра, ограничения | Gated | Видеопамять | Выход | 3D Arena: вид / сетка | Вердикт |
+| Model | License of scales and code | Paid play, restrictions | Gated | Video memory | Output | 3D Arena: spectacle | Verdict |
 |---|---|---|---|---|---|---|---|
-| **TRELLIS.2-4B** (дек. 2025) | MIT | можно; ограничения только у зависимостей, см. ниже | веса нет, DINOv3 — да | официально ≥24 ГБ, Linux; см. «Где считать» | O-Voxel до 1536³; плотный меш + воксели с цветом, металличностью, шероховатостью, альфой; GLB с UV и картами 4096 (через nvdiffrast), без карты нормалей | 1127 (18) / 1144 (11) | **кандидат A** |
-| **TRELLIS** image-large 1,2B (дек. 2024) | MIT | можно; DINOv2 и FlexiCubes — Apache-2.0 | нет | 16 ГБ, Linux | меш FlexiCubes на сетке 256 с цветом вершин; GLB с запечённым цветом 1024, без PBR | 1304 (6) / 1330 (2) | **кандидат B** |
-| Step1X-3D (май 2025) | Apache-2.0 | можно | нет | 27–29 ГБ (форма + текстура) | TSDF; есть управление симметрией и острыми рёбрами; текстура по SDXL, PBR не заявлен | нет в рейтинге | запас, если у обоих TRELLIS плохие кромки; только в аренду |
-| Stable Fast 3D / SPAR3D | Stability AI Community | можно до $1 млн годовой выручки; выше лицензия прекращается; надпись «Powered by Stability AI» | да | SF3D ~6 ГБ, SPAR3D 7–10,5 ГБ | меш с UV, альбедо без света, нормаль; шероховатость и металличность **одним числом на предмет** | 1176 / 1061; 1113 / 1158 | влезает на Ryzen, но железо от дерева не отделить; gated |
-| Direct3D-S2 (2025) | MIT | можно | нет | 10 ГБ на 512³ (хуже), ~24 ГБ на 1024³ | только форма | нет в рейтинге | разметку зон делать нечем |
-| Pixal3D (TencentARC, май 2026) | MIT | можно; построен на TRELLIS.2, зависимости те же | как у TRELLIS.2 | как у TRELLIS.2 | PBR GLB по одному или нескольким видам | 1266 (13) / 1222 (8) | следить: несколько видов меньше выдумывают заднюю сторону |
-| TripoSG (VAST, 2025) | MIT | **нет без переделки:** `inference_utils.py` безусловно импортирует diso (CC BY-NC 4.0); фоновый RMBG-1.4 тоже некоммерческий | нет | ≥8 ГБ | только форма | — / 1221 (9) | исключён |
-| Hunyuan3D-2.1 / 2.0 / 2mini (Tencent) | Tencent Hunyuan 3D Community | **нет**: Territory без ЕС, Великобритании и Южной Кореи, и вне её нельзя использовать и показывать Output (разд. 5c); при >1 млн MAU нужна отдельная лицензия | нет | форма 10 ГБ, PBR-текстура 21 ГБ, вместе 29 ГБ | меш + PBR | 1284 (8) / **1358 (1)** у 2.0 | **исключён по лицензии**; 2.5 и 3.0 весов не имеют |
-| SAM 3D Objects (Meta, нояб. 2025) | SAM License | коммерческое не запрещено; торговые ограничения, запрет военного применения | да; в странах под всеобъемлющими санкциями доступа нет | ≥32 ГБ, Linux | гауссианы + меш с запечённым цветом | 1268 (12), гауссианы | не подходит: заточен под фото с маской |
-| Roblox Cube 3D (текст → форма) | в LICENSE репозитория «CUBE3D RESEARCH-ONLY RAIL-MS», хотя на HF тег openrail | **нет**: только исследования | — | 16–24 ГБ | форма без текстуры | — | исключён |
-| Облачные сервисы (Meshy, Tripo, Rodin) | закрытые модели | Meshy: на платных планах ресурсы «Private & Customer owned», на бесплатном — CC BY 4.0 | — | — | PBR, ремеш | Meshy-6: 1355 (3) | запас вне своего конвейера: модель не зафиксировать, концепт уходит третьей стороне |
+| **TRELLIS.2-4B** (dec. 2025) | MIT | possible; restrictions only for dependencies, see below | no weight, DINOv3, yes | officially ≥24 GB, Linux; see "Where to count" | O-Voxel up to 1536³; dense mesh + voxels with color, metallicity, roughness, alpha; GLB  UV and 4096 cards (via nvdiffrast) without normal card | 1127 (18) / 1144 (11) | **candidate** |
+| **TRELLIS** image-large 1,2B (dec. 2024) | MIT | possible; DINOv2 and FlexiCubes — Apache-2.0 | no | 16 GB, Linux |  FlexiCubes mesh on the 256 grid with the color of the vertices; GLB with a baked 1024 color, no PBR | 1304 (6) / 1330 (2) | **candidate B** |
+| Step1X-3D (may 2025) | Apache-2.0 | possible | no | 27–29 GB (form + texture) | TSDF; there's symmetry control and sharp rib control; texture in SDXL, PBR not stated | no-ranking | stock, if both have TRELLIS edges; rent-only |
+| Stable Fast 3D / SPAR3D | Stability AI Community | before $1 million; above license terminates; inscription "Powered by Stability AI" | yes | SF3D ~6 GB, SPAR3D 7–10,5 GB |  UV, albedo without light, normal; roughness and metallicity **single-number** | 1176 / 1061; 1113 / 1158 | it can be used on Ryzen, but the iron cannot be separated from the wood; gated |
+| Direct3D-S2 (2025) | MIT | possible | no | 10 GB 512³ (worse) ~24 GB 1024³ | form | no-ranking | zone-marking |
+| Pixal3D (TencentARC, may 2026) | MIT | possible; it is based on TRELLIS.2, dependencies are the same | like TRELLIS.2 | like TRELLIS.2 | PBR GLB one or more species | 1266 (13) / 1222 (8) | watch: Several species make up less of the backside |
+| TripoSG (VAST, 2025) | MIT | **no without alteration:** `inference_utils.py` importingly diso (CC BY-NC 4.0);  RMBG-1.4 background is also non-commercial | no | ≥8 GB | form | — / 1221 (9) | excluded |
+| Hunyuan3D-2.1 / 2.0 / 2mini (Tencent) | Tencent Hunyuan 3D Community | **no**: Territory without the EU, the UK and South Korea and outside it, you can not use and show Output (. 5c); with >1 million MAU you need a separate license | no |  10 GB form, PBR 21 GB texture, together with 29 GB | snag + PBR | 1284 (8) / **1358 (1)** at 2.0 | **excluded under licence**; 2.5 and 3.0 weights are non-weighted |
+| SAM 3D Objects (Meta, nojab. 2025) | SAM License | commercial; trade restrictions, prohibition of military use | yes; in countries under comprehensive sanctions, access is not available | ≥32 GB, Linux | gaussians + a mixture with baked color | 1268 (12), gaussian | not suitable: sharpened under a photo with a mask |
+| Roblox Cube 3D (text) |  LICENSE repository "CUBE3D RESEARCH-ONLY RAIL-MS", although on HF tag openrail | **no**: research | — | 16–24 GB | textureless | — | excluded |
+| Cloud services (Meshy, Tripo, Rodin) | closed-loop | Meshy: on paid plans resources "Private & Customer owned", on free - CC BY 4.0 | — | — | PBR, strap | Meshy-6: 1355 (3) | stock outside its pipeline: the model is not fixed, the concept goes to a third party |
 
-### Качество на утвари
+### Quality on utensils
 
-Первоисточников с проверкой на плоских досках и железных обручах нет. Есть косвенные данные:
-- **Источники противоречат друг другу.** В статье TRELLIS.2 пользователи выбрали её в 66,5% сравнений против 13,3% у Hunyuan3D-2.1 и 11,8% у Step1X-3D. На 3D Arena она ниже TRELLIS v1 и Hunyuan3D-2/2.1 и по виду, и по сетке (1 429 и 744 голоса).
-- **Известные сбои TRELLIS.2** (по статье): мелкие дыры, ступеньки меньше вокселя, близкие параллельные поверхности сливаются в одну с усреднённым материалом. Для тонкого обруча на доске это риск.
-- **У TRELLIS v1 сетка грубее:** декодер меша работает на 256³, мелкие заклёпки и тонкие обручи сгладятся. Цвет вершин всё равно отметит их как отдельную зону.
-- **Задняя сторона** у всех моделей с одной картинкой выдумывается. Поэтому в концепте нужен вид 3/4, а неудачи перегенерируются.
-- **Острые кромки** явно умеет только Step1X-3D (управление `edge_type: sharp` и симметрией). Это запас, если оба TRELLIS дадут мыльные кромки.
+There are no primary sources with check on flat boards and iron hoops. There's circumstantial evidence:
+- **The sources contradict each other.** In the article TRELLIS.2 users have chosen it in 66,5% comparison 13,3% at Hunyuan3D-2.1 and 11,8% at Step1X-3D. On the 3D Arena, it is lower than TRELLIS v1 and Hunyuan3D-2/2.1 in appearance and on the grid (1 429 and 744 voices).
+- **Known failures TRELLIS.2** (small)holes, steps less than voxel, close parallel surfaces merge into one with the averaged material. For a thin hoop on the board, it's a risk.
+- ** TRELLIS v1 has a rougher grid:** the decoder is working on 256³, snare and the hoops will smooth out. The color of the tops will still mark them as a separate zone.
+- **Backside** all models with one picture are made up. Therefore, the concept needs a type of 3/4, and failures are regenerated.
+- **Sharp edges** only Step1X-3D ( `edge_type: sharp` and symmetry control). It's a stock if both TRELLIS will give soap edges.
 
-### Подводные камни лицензий
+### The Pitfalls of Licenses
 
-- **TRELLIS.2 сам по себе MIT, но конвейер тянет три чужих компонента** (по `pipeline.json` и `setup.sh` репозитория):
-  - `facebook/dinov3-vitl16-pretrain-lvd1689m` — кодировщик картинки, без него модель не работает. Репозиторий gated, лицензия DINOv3: всемирная, бесплатная, коммерческое использование не запрещено. Запрещены ITAR и военное применение, требуется соблюдать торговые ограничения и санкции, при раздаче весов нужно прикладывать копию соглашения (мы веса не раздаём). Соглашение на HF принимает только пользователь.
-  - `briaai/RMBG-2.0` — удаление фона, CC BY-NC 4.0, gated. `preprocess_image` пропускает его, если у картинки есть альфа. Но `from_pretrained` всё равно грузит модель при старте, поэтому нужна локальная копия `pipeline.json` без `rembg_model`. Это правка на пару строк.
-  - nvdiffrast и nvdiffrec — NVIDIA Source Code License, только некоммерческое использование. Они нужны только для запекания текстуры в `o_voxel.postprocess.to_glb` и для рендера превью. Нам эта текстура не нужна: берём `mesh.vertices`, `mesh.faces` и воксельные атрибуты и сэмплируем их по центрам граней без растеризатора. CuMesh и FlexGEMM — MIT.
-- **TRELLIS первой версии**: `run(..., formats=['mesh'])` декодирует только меш через FlexiCubes (Apache-2.0), с цветом вершин. Растеризаторы гауссиан и октодеревьев (Inria, некоммерческие) и nvdiffrast нужны только для гауссиан, запекания текстуры и превью. Фон снимает `rembg` с u2net, но только у картинки без альфы.
-- **Hunyuan3D**: запрет касается и результата: игра в продаже в ЕС показывала бы Output вне Territory. У 2.0 то же ограничение, что у 2.1. Под той же лицензией и BPT, и разметка частей P3-SAM / X-Part.
-- **Stability AI Community**: порог в $1 млн считается по выручке вместе с аффилированными лицами. При превышении лицензия прекращается, нужна Enterprise.
-- **Нейросетевая ретопология и разметка частей нам не годятся:**
-  - некоммерческие: MeshAnything V2 и FastMesh (S-Lab), MeshFlow (FAIR NC), PartField (NVIDIA);
-  - BPT и P3-SAM — с ограничением по территории Tencent.
+- **TRELLIS.2  MIT itself, but the pipeline pulls three foreign components** ( `pipeline.json` and `setup.sh` repository):
+  - `facebook/dinov3-vitl16-pretrain-lvd1689m` — image encoder, without it the model does not work.  gated repository, DINOv3 license: worldwide, free, commercial use not prohibited.  ITAR and military use are prohibited, trade restrictions and sanctions are required, a copy of the agreement must be attached to the distribution of scales we do (not distribute weights).  HF Agreement is accepted only by the user.
+  - `briaai/RMBG-2.0` — background-extinguishment, CC BY-NC 4.0, gated. `preprocess_image` it is missing if the image has an alpha. But `from_pretrained` still loads the model at launch, so you need a local copy of the `pipeline.json` without the need for a new model `rembg_model`. It's a couple of lines.
+  - nvdiffrast and nvdiffrec — NVIDIA Source Code LicenseOnly non-commercial use. They are only needed for baking texture in `o_voxel.postprocess.to_glb` and for preview rendering. We don’t need this texture: take `mesh.vertices`, `mesh.faces` and voxel attributes and sample them on the centers of the faces without a rasterizer. CuMesh and FlexGEMM — MIT.
+- **TRELLIS first-hand**: `run(..., formats=['mesh'])` decodes only the mesh via FlexiCubes (Apache-2.0), with the color of the vertices. Gaussian and octotree rasterizers (Inria, non-commercial) and nvdiffrast are only needed for Gaussian, texture baking and previewing. The background shoots `rembg` with u2net, but only in the picture without alpha.
+- **Hunyuan3D**: the ban also concerns the result: the game on sale in the EU would show Output outside the EU Territory.  2.0 has the same limitation as the 2.1. Under the same license and BPT, and markup parts P3-SAM / X-Part.
+- **Stability AI Community**: threshold $1 millions are considered for revenue together with affiliates. If the license is terminated, it is necessary Enterprise.
+- **Neural network retologies and part markup are not good for us:**
+  - non-profit: MeshAnything V2 and FastMesh (S-Lab), MeshFlow (FAIR NC), PartField (NVIDIA);
+  - BPT  P3-SAM – with limited territory Tencent.
 
-  Хватает Blender (Decimate, QuadriFlow) и разметки по цвету или металличности. Если понадобится отдельный разметчик частей, есть SAMPart3D под MIT.
-- **Концепт `image_gen`**: те же условия, что у материалов этапа 1.
+  Enough Blender (Decimate, QuadriFlow) and markups by color or metallicity. If you need a separate part marker, there is a SAMPart3D under the MIT.
+- **Concept `image_gen`**: the same conditions as the materials of the stage 1.
 
-## Конвейер
+## pipeline
 
-1. **Концепт.** `image_gen` по тексту из библии стиля: один предмет, прозрачный фон, вид 3/4, ровный свет, без теней и надписей. На предмет 2 концепта. PNG — исходник: сида у `image_gen` нет, PNG хранится вне git с SHA-256 в реестре, как у материалов.
-2. **Генерация.** Сохраняем сырой меш и атрибуты (`.npz`), GLB с текстурой не делаем:
-   - TRELLIS.2 — конвейер `1024_cascade`, воксельные атрибуты;
-   - TRELLIS v1 — `formats=['mesh']`, цвет вершин.
-3. **Blender без окна** (`blender -b -P`): CPU, на Ryzen через `gq`. GPU не нужен, Blender не модель. По шагам:
-   - масштаб по габаритам bbox заменяемого `.MRM`, оси по OBB, точка привязки как у оригинала (числа, не вершины);
-   - чистка: слить близкие вершины, убрать мелкие отдельные куски и внутренние грани, закрыть мелкие дыры;
-   - упрощение: Decimate (collapse) до бюджета, потом planar с порогом ~5° для плоских досок. Бюджет на пилот — до 1 500 треугольников на мелкий предмет, до 3 000 на мебель; окончательный — по FPS стенда на Mac;
-   - зоны: у каждой грани берутся металличность и цвет ближайшего вокселя (TRELLIS.2) или средний цвет её вершин (TRELLIS v1). `metallic > 0,5`, а у v1 — тёмный малонасыщенный кластер, дают железо. Остальное делится k-means в OKLab на 1–3 вида дерева. Метки сглаживаются по соседним граням, чтобы не было крапа;
-   - UV в метрах (1 единица UV = 1 м, дальше `scale` в `materials.json`):
-     - тела вращения (бочка) — цилиндрическая проекция вокруг оси;
-     - остальное — кубическая проекция по осям OBB зоны, чтобы волокно шло вдоль длинной стороны доски;
-   - нормали: Auto Smooth ~30°, жёсткие рёбра расщеплены (в glTF нет групп сглаживания);
-   - экспорт `.glb`: имя материала glTF — ключ `materials.json`, как в загрузчике сессии own-meshes; группа — в `extras.group`. Отдельно — форма столкновений (выпуклые оболочки), для шага физики.
-4. **Материалы.**
-   - **Вариант А (для пилота):** плиточные материалы этапа 1 по зонам — «клёпка бочки», «доска ящика», «кованое железо». Их нужно сгенерировать конвейером этапа 1 как обычные материалы, своими ключами. Дёшево и единый стиль, но без своего износа у каждого предмета.
-   - **Вариант Б (позже, для заметных предметов):** Blender запекает плитку этапа 1, AO геометрии и износ по кривизне в атлас предмета; атлас становится отдельной записью `materials.json`. Даёт свой износ и мелкие детали в нормали, но тратит память на текстуры каждого предмета.
-5. **Ретопология и LOD.**
-   - Чистая квадратная сетка не нужна: предметы статичные, не деформируются. Нужно только упрощение из шага 3.
-   - LOD движку сейчас не нужен: `PackedMesh` режет меш на мешлеты и не выбирает уровень детализации, прогрессивный LOD `.MRM` не используется. Уровни Decimate 50% и 25% добавим, если замер FPS покажет нужду (к постройкам).
-6. **Реестр.** Записываем:
+1. **Concept.** `image_gen` text from the style bible: one object, transparent background, 3/4 view, even light, without shadows and inscriptions. On the subject of the 2 concept. PNG — source: `image_gen` has no seed, PNG is stored outside git with SHA-256 in the registry, like materials.
+2. **Generation.** Keeping raw bag and attributes (`.npz`), GLB with texture is not:
+   - TRELLIS.2 — pipeline `1024_cascade`, voxel attributes;
+   - TRELLIS v1 — `formats=['mesh']`, top-up.
+3. **Blender windowless** (`blender -b -P`): CPU, on Ryzen through `gq`. GPU no need, Blender is not a model. Step by step:
+   - scale in dimensions bbox replaceable `.MRM`, axes on OBB, anchor point as the original (number, not vertices);
+   - cleaning: drain close peaks, remove small individual pieces and internal faces, close small holes;
+   - simplification: Decimate (collapse) before budget, then planar with ~5° threshold for flat boards. Pilot budget: up to 1 500 triangles per small object, up to 3 000 on furniture; final - by FPS test bench on the Mac;
+   - zone: each face is the metallicity and color of the nearest voxel (TRELLIS.2) or the average color of its tops (TRELLIS v1). `metallic > 0,5`,  v1 has a dark, undersaturated cluster, and it gives iron. The rest is divided k-means in OKLab on 1–3 tree-line. The tags are smoothed along the neighboring edges so that there is no crab;
+   - UV in meters (1 unit UV = 1 m, further `scale` in `materials.json`):
+     - rotational body (barrel) - a cylindrical projection around the axis;
+     - the rest is a cubic projection along the OBB axes of the zone so that the fiber runs along the long side of the board;
+   - normal: Auto Smooth ~30°, hard ribs split (glTF has no smoothing groups);
+   -  `.glb` Export: glTF Material Name – `materials.json` Key, Like in Session Downloader own-meshes; group `extras.group`. Separately - the shape of collisions (convex shells), for the step of physics.
+4. **Materials.**
+   - **Option A (for pilot):** tile materials of the 1 stage by "zones - barrel"rivet, box"board, "wrought iron". They need to be generated by the pipeline of the 1 stage as ordinary materials, with their keys. Cheap and uniform style, but without wear in each item.
+   - **Option B (later for notable items):** Blender bakes the tiles of the 1, AO geometry stage and wear on curvature into the atlas of the subject; the atlas becomes a separate record `materials.json`. It gives its wear and fine details to normals, but spends its memory on the textures of each object.
+5. **Rethopology and LOD.**
+   - A clean square grid is not needed: objects are static, do not deform. You just need to simplify the step 3.
+   - LOD the engine is not needed now: `PackedMesh` cuts the mesh into slabs and does not choose the level of detail, the progressive LOD `.MRM` is not used.  Decimate 50% and 25% levels are added if FPS measurement shows (need to buildings).
+6. **Register.** Recording:
    - `kind: mesh`, `replaces: <ИМЯ>.MRM`;
-   - модели с полными ревизиями и лицензиями (генератор, DINOv3 или DINOv2);
-   - промпт концепта, сиды, параметры конвейера и Blender;
-   - SHA-256 концепта, сырого меша и `.glb`;
-   - использованные числа оригинала: bbox и точку привязки.
+   - models with full revisions and licenses (generator, DINOv3 or DINOv2);
+   - the concept, the seed, the parameters of the pipeline and Blender;
+   - SHA-256 concept, raw mix and `.glb`;
+   - original numbers used: bbox and reference point.
 
-**Что остаётся руками.**
-- Отбор: какой вариант лучше. Это смотрит пользователь на листе.
-- Неудачная генерация не правится, а перегенерируется.
-- **Сундук и лавка не статичные меши.** Сундуки — MOB с анимацией крышки (`CHESTBIG_*.MDS`, `CHESTSMALL_*.MDS`). Лавки и стулья, по всей видимости, тоже MOB со схемой сидения; это надо подтвердить переписью. Их форму можно генерировать в пилоте, но в игру они пойдут только с загрузчиком моделей MOB: узлы, позиции взаимодействия, отдельная крышка с осью на петлях. Разрезать сундук на корпус и крышку можно плоскостью по высоте из bbox — это автоматизируется, но требует проверки глазами.
+**What's left with your hands.**
+- Selection: which option is better. This is what the user is looking at on the sheet.
+- Failed generation is not corrected, but regenerated.
+- **Chest and shop are not static mixes.** Chests - MOB with lid animation (`CHESTBIG_*.MDS`, `CHESTSMALL_*.MDS`). The benches and chairs are also MOB with a seating scheme; this must be confirmed by the census. Their shape can be generated in the pilot, but they will go into the game only with the loader of MOB models: nodes, interaction positions, a separate cover with an axis on the hinges. Cut the chest into the case and the lid can be a plane in height from bbox - this is automated, but requires eye inspection.
 
-## Где считать
+## Where to count
 
-Замер `nvidia-smi` 20 октября 2026.
+Measurement of `nvidia-smi` 20 October 2026.
 
-| Где | Свободно для генератора | Что помещается | Цена и помехи |
+| Location | Free for the generator | What fits | Price and interference |
 |---|---|---|---|
-| dev-ubuntu, обычное окно (остановлены `gothic-gemma` и `gothic-decider`, как в `run-materials.sh`) | 5 136 + 7 376 + 4 658 = 17 170 MiB ≈ 16,8 ГиБ; диск 324 ГБ | TRELLIS v1 впритык. TRELLIS.2 — возможно: в одном чужом замере пик в среднем 8,65 ГиБ при бюджете 40 тыс. граней (на AMD с общей памятью), порт `trellis.cpp` работает на 1024³ на карте 16 ГБ. На 3090 не проверено | бесплатно; без боевых реплик и Strands, пока идёт окно (лимит простоя 60 мин); не пересекаться с пилотом текстур (Marigold) |
-| dev-ubuntu, остановлены все четыре сервиса | ≈ 23,5 ГиБ | TRELLIS.2 впритык к официальным 24 ГБ | ещё и без ASR и TTS; правило окна сейчас этого не разрешает — только с разрешения пользователя |
-| Ryzen, RTX 3080 через `gq` | ~9,2 ГиБ (рабочий стол держит 0,86 ГиБ); **диск: свободно 22,5 ГБ при пороге `gq` 20 ГБ** | SF3D/SPAR3D. Для обоих TRELLIS нет ни памяти, ни места | бесплатно; хорош для шага Blender (CPU, `batch`) |
-| Аренда: RunPod Secure, RTX A6000 48 ГБ | 48 ГБ | всё из таблицы, включая Step1X-3D | $0,59/ч, посекундно; сетевой том $0,07 за ГБ в месяц (40 ГБ — $2,80); оплата картой или криптой |
-| Аренда: RunPod Community, RTX 4090 24 ГБ | 24 ГБ | оба TRELLIS | $0,34/ч; сетевых томов нет, веса качать каждый раз |
-| Аренда: Vast.ai | 4090: $0,40–0,67/ч; A100 80 ГБ: $1,00–1,47/ч | всё | посекундно; хранилище и трафик по цене хоста |
+| dev-ubuntu, normal window ( `gothic-gemma` and `gothic-decider` are stopped as in the `run-materials.sh`) | 5 136 + 7 376 + 4 658 = 17 170 MiB ≈ 16,8 GiB; disk 324 GB | TRELLIS v1 sideways. TRELLIS.2 — perhaps: in one other measure of peak, the average 8,65 GB with a budget of 40 thousand edges (on AMD shared memory,)port `trellis.cpp` work 1024³ map 16 GB.  3090 not checked | free-for-free; without combat lines and Strands while the window is running (downtime limit 60 min); not intersect with the texture pilot (Marigold) |
+| dev-ubuntu, all four services have been suspended | ≈ 23,5 GiB | TRELLIS.2 sideways to official 24 GB | without ASR and TTS; the window rule does not allow this now, only with the user's permission |
+| Ryzen, RTX 3080 via `gq` | ~9,2 GiB (desktop holds 0,86 GiB); **disk: Free 22,5 GB at `gq` 20 GB** | SF3D/SPAR3D. For both of them TRELLIS no memory, no place | free-for-free; step-by-step Blender (CPU, `batch`) |
+| Rental: RunPod Secure, RTX A6000 48 GB | 48 GB | everything in the table, including Step1X-3D | $0,59/h, second by second; network $0,07 per GB per month (40 GB — $2,80); cardage |
+| Rental: RunPod Community, RTX 4090 24 GB | 24 GB | both TRELLIS | $0,34/h; no network volumes, weights to pump every time |
+| Rentals: Vast.ai | 4090: $0,40–0,67/h; A100 80 GB $1,00–1,47eh | everything | momentarily; storage and traffic at the price of the host |
 
-Цены сняты со страниц провайдеров 20 октября 2026. Входом в аренду служат только наши концепты, оригинал туда не попадает.
+Prices removed from 20 providers in October 2026. Only our concepts are used for rent, the original does not get there.
 
-## Рекомендация
+## Recommendation
 
-1. **Генератор выбирается пилотом A/B: TRELLIS.2-4B против TRELLIS v1**, на одних и тех же концептах `image_gen`. Текстура генератора не запекается, зоны размечаются по металличности и цвету.
-   - Если пользователь не принимает соглашение DINOv3, остаётся TRELLIS v1: без gated-зависимостей, в обычном окне dev-ubuntu.
-   - Если у обоих плохие кромки — следующий круг со Step1X-3D.
-2. **Пилот — в аренде** (RunPod Secure A6000). Так не останавливаем сервисы dev-ubuntu и не занимаем окно пилота текстур. Постоянную работу (сотни предметов) потом можно перенести в окно dev-ubuntu, если победитель уложится в 16,8 ГиБ. Это меряется в том же пилоте.
-3. **Обработка** — свой скрипт Blender на Ryzen, материалы — вариант А.
+1. **The generator is selected by the pilot of A/B: TRELLIS.2-4B vs TRELLIS v1**, on the same concepts `image_gen`. The texture of the generator is not baked, the zones are marked by metallicity and color.
+   - If the user does not accept the DINOv3 agreement, TRELLIS v1 remains: no gated dependencies, in the usual window dev-ubuntu.
+   - If both have bad edges, the next round is Step1X-3D.
+2. **Pilot - on loan** (RunPod Secure A6000). So do not stop dev-ubuntu services and do not occupy the pilot window textures. Constant work (hundreds of items) can then be transferred to the dev-ubuntu window if the winner meets the 16,8 GiB. It's measured in the same pilot.
+3. **Processing** —  Blender script on Ryzen, materials - variant A.
 
-## Пилот: 5 предметов
+## Pilot: 5 items
 
-Пользователь запустил пилот 2026-10-20. [Цели, размеры и 10 концептов готовы](../2026-10-3d-pilot/README.md): оригинал передаёт только числа, генератор получает текст; PNG с настоящей альфой сохранены вне git и сверены с копией на dev-ubuntu. Генерация 3D и Blender выполняются отдельными задачами.
+The user launched the pilot 2026-10-20. [Goals, sizes and 10 concepts ready](../2026-10-3d-pilot/README.md): the original only transmits numbers, the generator receives the text; PNG with real alpha stored outside git and checked against a copy of dev-ubuntu.  3D and Blender are performed by separate tasks.
 
-**Предметы.** Бочка (`NW_HARBOUR_BARREL_01`, её же берёт загрузчик own-meshes), ящик, стол — статичные `.MRM`, идут в игру. Сундук и лавка — только проверка формы, в игру пока не идут (см. выше).
+**Objects.** The barrel (`NW_HARBOUR_BARREL_01`, it takes the loader own-meshes), the drawer, the table - static `.MRM`, go into the game. The chest and the bench are only a check of the shape, the game is not yet going (see above).
 
-**Шаги.**
-1. **Концепты:** 5 предметов × 2 концепта `image_gen`. Codex, подписка ChatGPT.
-2. **Генерация:** 10 концептов × 2 сида × 2 модели = 40 вариантов на RunPod A6000. Попутно пик памяти каждой модели — ответ на вопрос «влезет ли в окно dev-ubuntu».
-3. **Контроль без нейросети:** Codex пишет параметрический скрипт Blender для бочки и ящика (клёпки, обручи, доски). Это проверка, нужна ли вообще нейросеть для простой утвари.
-4. **Blender на Ryzen** (`gq batch`): шаги из «Конвейера», лист «концепт → сырой меш → итог с материалами» на каждый вариант, модели рядом.
-5. **Игра:** лучшая бочка — в игру через загрузчик own-meshes, снимок «было → стало» на Ryzen.
+**Steps.**
+1. **Concepts:** 5 × 2 concept `image_gen`. Codex, subscription ChatGPT.
+2. **Generation:** 10 concept × 2 sid × 2 model = 40 variants on RunPod A6000. Along the way, the peak of memory of each model is the answer to the question "will fit into the window dev-ubuntu".
+3. **Control without neural network:** Codex writes a parametric script Blender for barrel and box (drifts, hoops, boards). This is a test whether a neural network is needed for simple utensils.
+4. **Blender on Ryzen** (`gq batch`): steps from the "Pipeline", the sheet "concept → raw bag → the result with materials" for each option, the model next.
+5. **Game:** the best barrel - in the game through the booter own-meshes, the picture "was → became" on the Ryzen.
 
-**Лимиты.**
-- Аренда: до 3 GPU-часов и $5 вместе с томом; том и под удаляются в конце.
-- Сиды: не больше 2 на концепт и модель, повторных кругов нет. Если меньше 3 предметов из 5 получили хоть один годный вариант — стоп и отчёт, а не второй круг.
-- Скачиваем только веса TRELLIS.2 и TRELLIS (MIT), DINOv2 и — после принятия соглашения пользователем — DINOv3. RMBG-2.0 не скачивается.
-- Ryzen: перед установкой Blender освободить место (сейчас свободно 22,5 ГБ), папка `~/gothic-ai/3d-pilot/`.
+**Limits.**
+- Rent: Until 3 GPU-hours and $5 with; squatting off at the end.
+- Sids: no more 2 per concept and model, no repeat laps. If less 3 items from 5 received at least one suitable option - stop and report, not the second circle.
+- We download only the weights TRELLIS.2 and TRELLIS (MIT), DINOv2 and - after acceptance of the agreement by the user — DINOv3. RMBG-2.0 slip-on.
+- Ryzen: before installing Blender free up space (now free 22,5 GB), folder `~/gothic-ai/3d-pilot/`.
 
-**Годный вариант** — без дыр на виду, доски плоские, кромки прямые, ножки целые, обручи и оковка размечены как железо. Пользователь смотрит лист и выбирает модель.
+**A good option** — without holes in sight, planks are flat, edges straight, legs whole, hoops and tinting are marked as iron. The user looks at the sheet and selects the model.
 
-**Что нужно от пользователя.**
-1. Принять или отклонить соглашение DINOv3 на Hugging Face (лицензия DINOv3, Meta). Без него пилот идёт только с TRELLIS v1.
-2. Разрешить аренду (RunPod или другой провайдер, до $5) или выбрать окно dev-ubuntu.
-3. Запустить пилот.
+**What the user needs.**
+1. Accept or reject DINOv3 agreement on Hugging Face (license DINOv3, Meta). Without him, the pilot only goes with him TRELLIS v1.
+2. Allow rent (RunPod or other provider, before $5) or select a window dev-ubuntu.
+3. Launch the pilot.
 
-## Источники
+## Sources
 
-- TRELLIS.2: [README](https://github.com/microsoft/TRELLIS.2), [LICENSE (MIT)](https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE), [статья](https://arxiv.org/html/2512.14692), [карточка модели](https://huggingface.co/microsoft/TRELLIS.2-4B), [`pipeline.json`](https://huggingface.co/microsoft/TRELLIS.2-4B/blob/main/pipeline.json), `setup.sh`, `trellis2/pipelines/trellis2_image_to_3d.py`, [`o_voxel/postprocess.py`](https://github.com/microsoft/TRELLIS.2/blob/main/o-voxel/o_voxel/postprocess.py); [CuMesh (MIT)](https://github.com/JeffreyXiang/CuMesh); замеры памяти: [блог](https://hawkymisc.github.io/blog/trellis2-vs-hunyuan3d-gfx1151.html), [trellis.cpp](https://github.com/pwilkin/trellis.cpp).
-- [DINOv3 (gated)](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), [лицензия DINOv3](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md); [RMBG-2.0 (CC BY-NC, gated)](https://huggingface.co/briaai/RMBG-2.0).
+- TRELLIS.2: [README](https://github.com/microsoft/TRELLIS.2), [LICENSE (MIT)](https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE), [article](https://arxiv.org/html/2512.14692), [model-card](https://huggingface.co/microsoft/TRELLIS.2-4B), [`pipeline.json`](https://huggingface.co/microsoft/TRELLIS.2-4B/blob/main/pipeline.json), `setup.sh`, `trellis2/pipelines/trellis2_image_to_3d.py`, [`o_voxel/postprocess.py`](https://github.com/microsoft/TRELLIS.2/blob/main/o-voxel/o_voxel/postprocess.py); [CuMesh (MIT)](https://github.com/JeffreyXiang/CuMesh); memory-measurement: [blog](https://hawkymisc.github.io/blog/trellis2-vs-hunyuan3d-gfx1151.html), [trellis.cpp](https://github.com/pwilkin/trellis.cpp).
+- [DINOv3 (gated)](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), [license DINOv3](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md); [RMBG-2.0 (CC BY-NC, gated)](https://huggingface.co/briaai/RMBG-2.0).
 - [nvdiffrast LICENSE](https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt), [nvdiffrec LICENSE](https://github.com/NVlabs/nvdiffrec/blob/main/LICENSE.txt), [diso (CC BY-NC)](https://github.com/SarahWeiii/diso).
-- TRELLIS: [репозиторий](https://github.com/microsoft/TRELLIS), `trellis/pipelines/trellis_image_to_3d.py`, [конфиг декодера меша](https://huggingface.co/microsoft/TRELLIS-image-large/blob/main/ckpts/slat_dec_mesh_swin8_B_64l8m256c_fp16.json), [FlexiCubes (Apache-2.0)](https://github.com/MaxtirError/FlexiCubes).
-- 3D Arena: [пространство](https://huggingface.co/spaces/3d-arena/3d-arena), данные из `api/leaderboard` и `api/leaderboard?vote_type=topology`.
+- TRELLIS: [repository](https://github.com/microsoft/TRELLIS), `trellis/pipelines/trellis_image_to_3d.py`, [configurator](https://huggingface.co/microsoft/TRELLIS-image-large/blob/main/ckpts/slat_dec_mesh_swin8_B_64l8m256c_fp16.json), [FlexiCubes (Apache-2.0)](https://github.com/MaxtirError/FlexiCubes).
+- 3D Arena: [space](https://huggingface.co/spaces/3d-arena/3d-arena), data from `api/leaderboard` and `api/leaderboard?vote_type=topology`.
 - Hunyuan3D: [2.1 LICENSE](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE), [2.1 README](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1), [2.0 LICENSE](https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE), [Hunyuan3D-Part](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part), [BPT](https://github.com/Tencent-Hunyuan/bpt).
-- [Step1X-3D README и LICENSE](https://github.com/stepfun-ai/Step1X-3D), [Pixal3D](https://github.com/TencentARC/Pixal3D), [Roblox Cube LICENSE](https://github.com/Roblox/cube/blob/main/LICENSE).
+- [Step1X-3D README and LICENSE](https://github.com/stepfun-ai/Step1X-3D), [Pixal3D](https://github.com/TencentARC/Pixal3D), [Roblox Cube LICENSE](https://github.com/Roblox/cube/blob/main/LICENSE).
 - [Stable Fast 3D](https://github.com/Stability-AI/stable-fast-3d), [SPAR3D](https://github.com/Stability-AI/stable-point-aware-3d), [Stability AI Community License](https://stability.ai/community-license-agreement).
 - [TripoSG](https://github.com/VAST-AI-Research/TripoSG), [Direct3D-S2](https://github.com/DreamTechAI/Direct3D-S2).
 - SAM 3D Objects: [LICENSE](https://github.com/facebookresearch/sam-3d-objects/blob/main/LICENSE), [setup](https://github.com/facebookresearch/sam-3d-objects/blob/main/doc/setup.md).
-- Ретопология и части: [MeshAnything V2](https://github.com/buaacyw/MeshAnythingV2), [FastMesh](https://github.com/jhkim0759/FastMesh), [MeshFlow](https://github.com/facebookresearch/meshflow), [PartField](https://github.com/nv-tlabs/PartField), [SAMPart3D](https://github.com/Pointcept/SAMPart3D).
-- [Meshy: цены и права](https://www.meshy.ai/pricing).
-- Аренда: [RunPod pricing](https://www.runpod.io/pricing), [RunPod network volumes](https://docs.runpod.io/storage/network-volumes), [Vast.ai billing](https://docs.vast.ai/documentation/reference/billing).
+- Rethopology and parts: [MeshAnything V2](https://github.com/buaacyw/MeshAnythingV2), [FastMesh](https://github.com/jhkim0759/FastMesh), [MeshFlow](https://github.com/facebookresearch/meshflow), [PartField](https://github.com/nv-tlabs/PartField), [SAMPart3D](https://github.com/Pointcept/SAMPart3D).
+- [Meshy: prices and rights](https://www.meshy.ai/pricing).
+- Rentals: [RunPod pricing](https://www.runpod.io/pricing), [RunPod network volumes](https://docs.runpod.io/storage/network-volumes), [Vast.ai billing](https://docs.vast.ai/documentation/reference/billing).

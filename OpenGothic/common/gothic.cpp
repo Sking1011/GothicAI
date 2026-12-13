@@ -1,14 +1,19 @@
 #include "gothic.h"
+#include "utils/ascii.h"
 #include "settings.h"
 #include "loadprobe.h"
 
 #include <Tempest/Log>
 #include <Tempest/TextCodec>
 
-#include <cstring>
-#include <cctype>
+#include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <set>
+#include <sstream>
 
 #if defined(__GLIBC__)
 #include <chrono>
@@ -16,6 +21,7 @@
 #endif
 
 #include "basestore.h"
+#include "contentcensus.h"
 
 #include "game/definitions/nativebasecatalog.h"
 #include "game/bodyenginepolicy.h"
@@ -26,6 +32,9 @@
 #include "game/definitions/fightaidefinitions.h"
 #include "game/definitions/particlesdefinitions.h"
 
+#include "modkit/modcontent.h"
+#include "modkit/modgamerules.h"
+#include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
 
 #include "utils/fileutil.h"
@@ -53,6 +62,45 @@ Gothic::Gothic() {
   if(!Resources::isHeadless())
     sndDev = std::make_unique<Tempest::SoundDevice>();
 
+  if(CommandLine::inst().isStandaloneGame()) {
+    modkit::ModManifest gameManifest;
+    std::filesystem::path gameDir;
+    std::string err;
+    if(!modkit::resolveStandaloneGame(CommandLine::inst().standaloneGame(), CommandLine::inst().modsDir(),
+                                      gameManifest, gameDir, err))
+      throw BaseStore::Error("standalone game: " + err);
+
+    const auto coreDir = modkit::findEngineCoreDir(CommandLine::inst().engineCoreDir());
+    if(coreDir.empty())
+      throw BaseStore::Error("standalone game: assets/engine-core not found (pass --engine-core or set OPENGOTHIC_ENGINE_CORE)");
+
+    standaloneGame = std::move(gameManifest);
+    standaloneDir  = std::move(gameDir);
+
+    systemPackIniFile.reset(new IniFile());
+    settings.loadSystemPackOptions(*systemPackIniFile);
+    setMarvinEnabled(CommandLine::inst().isDevMode());
+    setFRate(CommandLine::inst().isBenchmarkMode()!=Benchmark::None);
+    setBenchmarkMode(CommandLine::inst().isBenchmarkMode());
+    settings.setupOptions();
+    settings.load(u"", u"");
+
+    wrldDef = !CommandLine::inst().wrldDef.empty() ? CommandLine::inst().wrldDef : standaloneGame->game->entryWorld;
+    plDef   = standaloneGame->game->playerArchetype.empty() ? "PC_HERO" : standaloneGame->game->playerArchetype;
+    ouDef   = "OU";
+
+    Resources::setStandaloneMode(true);
+    refreshModStackDirs();
+    initFrontendUi();
+    Log::i("standalone game: ", standaloneGame->id, " (", standaloneGameTitle(), "), world=", wrldDef,
+           ", engine-core=", coreDir.string());
+
+    Settings::inst().onSettingsChanged.bind(this,&Gothic::setupSettings);
+    setupSettings();
+    return;
+    }
+
+  Resources::setStandaloneMode(false);
   systemPackIniFile.reset(new IniFile(nestedPath({u"system",u"SystemPack.ini"},Dir::FT_File)));
   showFpsCounter = systemPackIniFile->getI("DEBUG","Show_FPS_Counter");
   settings.loadSystemPackOptions(*systemPackIniFile);
@@ -103,7 +151,14 @@ Gothic::Gothic() {
     ouDef = "OU";
     }
 
-  Resources::loadBase({.projectedOnly=true,.catalogVersion=NativeBaseCatalog::catalogVersion});
+  Resources::setExtraContentDirs({});
+  Resources::setModDataDirs({});
+  Resources::setPackageDirs({});
+  Resources::loadBase({.projectedOnly=true,.catalogVersion=NativeBaseCatalog::catalogVersion,
+                       .oldestCatalogVersion=NativeBaseCatalog::oldestCatalogVersion});
+
+  refreshModStackDirs();
+  initFrontendUi();
 
   Settings::inst().onSettingsChanged.bind(this,&Gothic::setupSettings);
   setupSettings();
@@ -212,9 +267,425 @@ bool Gothic::cameraShake(Tempest::Vec3& shake) {
   }
 
 const QuestLog* Gothic::questLog() const {
-  if(game)
+  if(game && game->script())
     return &game->script()->questLog();
+  if(game && game->rules())
+    return game->rules()->rulesQuestLog();
   return nullptr;
+  }
+
+const modkit::ContentRegistry& Gothic::uiRegistry() const noexcept {
+  if(game != nullptr && game->contentRegistry().uiScreenCount() > 0)
+    return game->contentRegistry();
+  return frontendRegistry;
+  }
+
+void Gothic::refreshFrontendUi() {
+  initFrontendUi();
+  }
+
+void Gothic::refreshModStackDirs(bool includeContentLayers) {
+  std::vector<std::filesystem::path> layers;
+  std::vector<std::filesystem::path> dataLayers;
+  std::vector<std::filesystem::path> packageLayers;
+  std::error_code ec;
+
+  const auto cliCore = CommandLine::hasInstance() ? CommandLine::inst().engineCoreDir() : std::string_view{};
+  const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
+  const auto coreDir = modkit::findEngineCoreDir(cliCore);
+
+  if(standaloneGame.has_value()) {
+    if(!coreDir.empty()) {
+      layers.push_back(coreDir);
+      packageLayers.push_back(coreDir);
+      if(const auto coreData = coreDir / "data"; std::filesystem::is_directory(coreData, ec))
+        dataLayers.push_back(coreData);
+      }
+    if(!standaloneDir.empty()) {
+      packageLayers.push_back(standaloneDir);
+      if(const auto gameContent = standaloneDir / "content"; std::filesystem::is_directory(gameContent, ec))
+        layers.push_back(gameContent);
+      if(const auto gameData = standaloneDir / "data"; std::filesystem::is_directory(gameData, ec))
+        dataLayers.push_back(gameData);
+      }
+    if(const auto modsRoot = modkit::activeModsRoot(cliMods); !modsRoot.empty()) {
+      const auto disabled = modkit::disabledModIdsFromEnv();
+      std::string modErr;
+      if(includeContentLayers) {
+        auto addonDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, standaloneDir);
+        if(!modErr.empty())
+          Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
+        for(auto& d : addonDirs)
+          layers.push_back(std::move(d));
+        }
+
+      std::string dataErr;
+      auto addonDataDirs = modkit::resolveModDataDirs(modsRoot, disabled, dataErr, standaloneDir);
+      if(!dataErr.empty() && dataErr != modErr)
+        Log::e("[modkit] data stack error (", modsRoot.string(), "): ", dataErr);
+      for(auto& d : addonDataDirs)
+        dataLayers.push_back(std::move(d));
+
+      std::string pkgErr;
+      auto addonPkgDirs = modkit::resolveModPackageDirs(modsRoot, disabled, pkgErr, standaloneDir);
+      if(!pkgErr.empty() && pkgErr != modErr && pkgErr != dataErr)
+        Log::e("[modkit] package stack error (", modsRoot.string(), "): ", pkgErr);
+      for(auto& d : addonPkgDirs)
+        packageLayers.push_back(std::move(d));
+      }
+    // Keep live animation/mesh caches intact during hot data reload (`includeContentLayers == false`).
+    if(includeContentLayers)
+      Resources::setExtraContentDirs(std::move(layers));
+    Resources::setModDataDirs(std::move(dataLayers));
+    Resources::setPackageDirs(std::move(packageLayers));
+    return;
+    }
+
+  std::vector<std::filesystem::path> modContentDirs;
+  std::vector<std::filesystem::path> modDataDirs;
+  std::vector<std::filesystem::path> modPkgDirs;
+  if(const auto modsRoot = modkit::activeModsRoot(cliMods); !modsRoot.empty()) {
+    const auto baseRoot = Resources::baseDir();
+    const auto disabled = modkit::disabledModIdsFromEnv();
+    std::string modErr;
+    if(includeContentLayers) {
+      modContentDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, baseRoot);
+      if(!modErr.empty())
+        Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
+      else if(!modContentDirs.empty())
+        Log::i("[modkit] mounted ", modContentDirs.size(), " mod content layer(s) from ", modsRoot.string());
+      }
+
+    std::string dataErr;
+    modDataDirs = modkit::resolveModDataDirs(modsRoot, disabled, dataErr, baseRoot);
+    if(!dataErr.empty() && dataErr != modErr)
+      Log::e("[modkit] data stack error (", modsRoot.string(), "): ", dataErr);
+
+    std::string pkgErr;
+    modPkgDirs = modkit::resolveModPackageDirs(modsRoot, disabled, pkgErr, baseRoot);
+    if(!pkgErr.empty() && pkgErr != modErr && pkgErr != dataErr)
+      Log::e("[modkit] package stack error (", modsRoot.string(), "): ", pkgErr);
+    }
+
+  if(!coreDir.empty()) {
+    layers.push_back(coreDir);
+    packageLayers.push_back(coreDir);
+    if(const auto coreData = coreDir / "data"; std::filesystem::is_directory(coreData, ec))
+      dataLayers.push_back(coreData);
+    }
+  if(const auto baseContent = Resources::baseContentRoot();
+     !baseContent.empty() && std::filesystem::is_directory(baseContent, ec))
+    layers.push_back(baseContent);
+  if(const auto baseRoot = Resources::baseDir(); !baseRoot.empty()) {
+    packageLayers.push_back(baseRoot);
+    if(const auto baseData = baseRoot / "data"; std::filesystem::is_directory(baseData, ec))
+      dataLayers.push_back(baseData);
+    }
+  for(auto& d : modContentDirs)
+    layers.push_back(std::move(d));
+  for(auto& d : modDataDirs)
+    dataLayers.push_back(std::move(d));
+  for(auto& d : modPkgDirs)
+    packageLayers.push_back(std::move(d));
+
+  Resources::setModDataDirs(std::move(dataLayers));
+  Resources::setPackageDirs(std::move(packageLayers));
+  if(includeContentLayers)
+    Resources::setExtraContentDirs(std::move(layers));
+  }
+
+void Gothic::reloadGlobalDataDefinitions(bool retainLiveDefs) {
+  if(retainLiveDefs) {
+    // Keep previously owned definitions alive for any active PfxBucket/Effect/Music/Sound consumers
+    // until the active session is torn down.
+    if(fight)       retiredFight.push_back(std::move(fight));
+    if(camDef)      retiredCamDef.push_back(std::move(camDef));
+    if(soundDef)    retiredSoundDef.push_back(std::move(soundDef));
+    if(particleDef) retiredParticleDef.push_back(std::move(particleDef));
+    if(vfxDef)      retiredVfxDef.push_back(std::move(vfxDef));
+    if(music)       retiredMusic.push_back(std::move(music));
+    } else {
+    retiredFight.clear();
+    retiredCamDef.clear();
+    retiredSoundDef.clear();
+    retiredParticleDef.clear();
+    retiredVfxDef.clear();
+    retiredMusic.clear();
+    }
+  setupGlobalScripts();
+  refreshFrontendUi();
+  }
+
+bool Gothic::consumePendingFullModReload() noexcept {
+  const bool wasPending = pendingFullModReload;
+  pendingFullModReload  = false;
+  return wasPending;
+  }
+
+bool Gothic::reloadModData(std::string& report) {
+  if(checkLoading() != LoadState::Idle) {
+    report = "Cannot run mod data reload while loading or saving";
+    return false;
+    }
+  if(game != nullptr)
+    return game->reloadModData(report);
+  refreshModStackDirs(/*includeContentLayers=*/false);
+  reloadGlobalDataDefinitions(/*retainLiveDefs=*/false);
+  report = "Reloaded frontend UI and global data definitions (no active game session)";
+  return true;
+  }
+
+bool Gothic::reloadModFull(std::string& report) {
+  if(checkLoading() != LoadState::Idle) {
+    report = "Cannot run full mod reload while loading or saving";
+    return false;
+    }
+  onCloseModPanel();
+  onClearModHud("");
+  if(standaloneGame.has_value()) {
+    modkit::ModManifest refreshedManifest;
+    std::filesystem::path refreshedDir;
+    std::string manifestErr;
+    if(!modkit::resolveStandaloneGame(standaloneDir.string(), {}, refreshedManifest, refreshedDir, manifestErr)) {
+      report = "Full mod reload failed: " + manifestErr;
+      return false;
+      }
+    standaloneGame = std::move(refreshedManifest);
+    standaloneDir  = std::move(refreshedDir);
+    if(standaloneGame->game) {
+      if(!standaloneGame->game->entryWorld.empty() && CommandLine::inst().wrldDef.empty())
+        wrldDef = standaloneGame->game->entryWorld;
+      plDef = standaloneGame->game->playerArchetype.empty() ? "PC_HERO" : standaloneGame->game->playerArchetype;
+      }
+    }
+  if(game == nullptr) {
+    refreshModStackDirs(/*includeContentLayers=*/true);
+    reloadGlobalDataDefinitions();
+    report = "Reloaded frontend UI, content layers, and global data definitions (no active game session)";
+    return true;
+    }
+
+  const std::string targetWorld = (game->world() != nullptr && !game->world()->name().empty())
+    ? std::string(game->world()->name())
+    : std::string(defaultWorld());
+
+  // Tear down the existing session cleanly BEFORE clearing content/animation caches or reallocating runtime IDs,
+  // avoiding dangling Skeleton/Animation pointers and incompatible runtime-ID save/restore across world reload.
+  pendingFullModReload = true;
+  onStartGame(targetWorld);
+  if(pendingFullModReload) {
+    // Headless / no-MainWindow fallback: destroy old session first, refresh full stack, then rebuild fresh session.
+    pendingFullModReload = false;
+    clearGame();
+    refreshModStackDirs(/*includeContentLayers=*/true);
+    reloadGlobalDataDefinitions();
+    if(isStandaloneGame())
+      setGame(std::make_unique<GameSession>(targetWorld, createStandaloneRules()));
+    else
+      setGame(std::make_unique<GameSession>(targetWorld));
+    onModCatalogChanged();
+    }
+  report = "Full mod reload started: rebuilding clean session for world '" + targetWorld + "'";
+  return true;
+  }
+
+void Gothic::initFrontendUi() {
+  frontendRegistry.clear();
+
+  auto readTextFile = [](const std::filesystem::path& path, std::string& out) -> bool {
+    std::ifstream in(path, std::ios::binary);
+    if(!in)
+      return false;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    out = ss.str();
+    return true;
+    };
+
+  auto canonicalKey = [](const std::filesystem::path& p) -> std::filesystem::path {
+    std::error_code ec;
+    auto c = std::filesystem::weakly_canonical(p, ec);
+    return ec ? p.lexically_normal() : c;
+    };
+
+  struct PendingPatchPkg final {
+    std::string              modId;
+    std::filesystem::path    dir;
+    std::vector<std::string> patchFiles;
+    };
+
+  std::set<std::filesystem::path> seenDirs;
+  std::vector<PendingPatchPkg>    pendingPatches;
+  std::error_code                 ec;
+  std::string                     err;
+
+  auto loadDirUiFallback = [&](const std::string& modId, const std::filesystem::path& dir, bool allowOverride) {
+    const auto uiDir = dir / "ui";
+    if(!std::filesystem::is_directory(uiDir, ec))
+      return;
+    std::vector<std::filesystem::path> uiPaths;
+    for(const auto& entry : std::filesystem::directory_iterator(uiDir, ec)) {
+      if(entry.is_regular_file() && entry.path().extension() == ".json")
+        uiPaths.push_back(entry.path());
+      }
+    std::sort(uiPaths.begin(), uiPaths.end());
+    for(const auto& p : uiPaths) {
+      std::string text;
+      if(readTextFile(p, text)) {
+        if(!frontendRegistry.loadUiJson(modId, text, err, allowOverride))
+          Log::e("[modkit] frontend UI load error (", p.string(), "): ", err);
+        }
+      }
+    };
+
+  auto loadStringsForDir = [&](const std::string& modId, const std::filesystem::path& dir,
+                               const std::vector<std::string>& dataFiles) {
+    std::set<std::filesystem::path> seenStrings;
+    auto tryLoadStrings = [&](const std::filesystem::path& p) {
+      if(!std::filesystem::is_regular_file(p, ec))
+        return;
+      const auto key = canonicalKey(p);
+      if(!seenStrings.insert(key).second)
+        return;
+      std::string text;
+      if(readTextFile(p, text)) {
+        if(!frontendRegistry.loadUiDataStringsJson(modId, text, err))
+          Log::e("[modkit] frontend strings load error (", p.string(), "): ", err);
+        }
+      };
+    tryLoadStrings(dir / "data" / "strings.json");
+    for(const auto& rel : dataFiles)
+      tryLoadStrings(dir / rel);
+    };
+
+  // Layer 0: assets/engine-core defaults.
+  const auto cliCore = CommandLine::hasInstance() ? CommandLine::inst().engineCoreDir() : std::string_view{};
+  if(const auto coreDir = modkit::findEngineCoreDir(cliCore); !coreDir.empty()) {
+    seenDirs.insert(canonicalKey(coreDir));
+    const auto coreManifestPath = coreDir / "mod.json";
+    std::string coreModId = "engine";
+    bool loadedCoreUi = false;
+    std::vector<std::string> coreDataFiles;
+    if(std::filesystem::is_regular_file(coreManifestPath, ec)) {
+      std::string mText;
+      modkit::ModManifest coreManifest;
+      if(readTextFile(coreManifestPath, mText) &&
+         modkit::ContentRegistry::parseManifestJson(mText, coreManifest, err)) {
+        coreModId = coreManifest.id;
+        coreDataFiles = coreManifest.dataFiles;
+        if(!coreManifest.uiFiles.empty()) {
+          for(const auto& rel : coreManifest.uiFiles) {
+            std::string text;
+            if(readTextFile(coreDir / rel, text)) {
+              if(!frontendRegistry.loadUiJson(coreModId, text, err, /*allowOverride=*/true))
+                Log::e("[modkit] frontend core UI load error (", rel, "): ", err);
+              }
+            }
+          loadedCoreUi = true;
+          }
+        if(!coreManifest.patchFiles.empty())
+          pendingPatches.push_back(PendingPatchPkg{coreModId, coreDir, std::move(coreManifest.patchFiles)});
+        }
+      }
+    loadStringsForDir(coreModId, coreDir, coreDataFiles);
+    if(!loadedCoreUi)
+      loadDirUiFallback(coreModId, coreDir, /*allowOverride=*/true);
+    }
+
+  // Layer 1+: packageDirs() + activeModsRoot() in deterministic load order.
+  std::vector<std::filesystem::path> pkgDirs = Resources::packageDirs();
+  const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
+  if(const auto modsRoot = modkit::activeModsRoot(cliMods); !modsRoot.empty()) {
+    const auto disabled = modkit::disabledModIdsFromEnv();
+    const auto rootDir  = Resources::isStandaloneMode() ? standaloneDir : Resources::baseDir();
+    std::vector<modkit::ModManifest> discovered;
+    std::map<std::string, std::filesystem::path> dirByMod;
+    std::string discErr;
+    if(modkit::discoverMods(modsRoot, disabled, discovered, dirByMod, discErr, /*includeGames=*/false, rootDir)) {
+      for(const auto& m : discovered) {
+        if(auto it = dirByMod.find(m.id); it != dirByMod.end())
+          pkgDirs.push_back(it->second);
+        }
+      }
+    }
+
+  for(const auto& dir : pkgDirs) {
+    if(dir.empty())
+      continue;
+    const auto key = canonicalKey(dir);
+    if(!seenDirs.insert(key).second)
+      continue;
+
+    const auto manifestPath = dir / "mod.json";
+    if(std::filesystem::is_regular_file(manifestPath, ec)) {
+      std::string mText;
+      modkit::ModManifest m;
+      if(!readTextFile(manifestPath, mText) ||
+         !modkit::ContentRegistry::parseManifestJson(mText, m, err)) {
+        Log::e("[modkit] frontend manifest error (", manifestPath.string(), "): ", err);
+        continue;
+        }
+      if(m.id == "engine")
+        continue;
+      loadStringsForDir(m.id, dir, m.dataFiles);
+      const bool allowOverride = (m.kind == modkit::ModKind::Game || m.id == "base_gothic" || m.id == "engine");
+      for(const auto& rel : m.uiFiles) {
+        std::string text;
+        if(readTextFile(dir / rel, text)) {
+          if(!frontendRegistry.loadUiJson(m.id, text, err, allowOverride))
+            Log::e("[modkit] frontend UI load error (", m.id, "/", rel, "): ", err);
+          }
+        }
+      if(!m.patchFiles.empty())
+        pendingPatches.push_back(PendingPatchPkg{m.id, dir, std::move(m.patchFiles)});
+      } else {
+      loadStringsForDir("base_gothic", dir, {});
+      loadDirUiFallback("base_gothic", dir, /*allowOverride=*/true);
+      }
+    }
+
+  // Pass 2: UI-scoped patches.
+  for(const auto& pkg : pendingPatches) {
+    for(const auto& rel : pkg.patchFiles) {
+      std::string text;
+      if(!readTextFile(pkg.dir / rel, text))
+        continue;
+      std::vector<std::string> warnings;
+      if(!frontendRegistry.applyUiPatchesJson(pkg.modId, text, warnings, err))
+        Log::e("[modkit] frontend UI patch error (", pkg.modId, "/", rel, "): ", err);
+      for(const auto& w : warnings)
+        Log::i("[modkit] frontend UI patch warning (", pkg.modId, "): ", w);
+      }
+    }
+
+  if(!frontendRegistry.freeze(err))
+    Log::e("[modkit] frontend UI freeze error: ", err);
+  }
+
+std::string_view Gothic::standaloneGameTitle() const noexcept {
+  if(!standaloneGame)
+    return {};
+  if(standaloneGame->game && !standaloneGame->game->title.empty())
+    return standaloneGame->game->title;
+  if(!standaloneGame->title.empty())
+    return standaloneGame->title;
+  return standaloneGame->id;
+  }
+
+std::unique_ptr<GameRules> Gothic::createStandaloneRules() const {
+  modkit::ModGameRules::Config cfg;
+  if(standaloneGame) {
+    cfg.gameId = standaloneGame->id;
+    if(standaloneGame->game && !standaloneGame->game->playerArchetype.empty())
+      cfg.playerArchetype = standaloneGame->game->playerArchetype;
+    }
+  return std::make_unique<modkit::ModGameRules>(std::move(cfg));
+  }
+
+std::string Gothic::takeModLoadWarning() {
+  if(game)
+    return game->takeModLoadWarning();
+  return {};
   }
 
 int Gothic::loadingProgress() const {
@@ -559,11 +1030,15 @@ void Gothic::load(std::string_view slot) {
   }
 
 std::vector<GameScript::DlgChoice> Gothic::updateDialog(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
+  if(!game)
+    return {};
   return game->updateDialog(dlg,player,npc);
   }
 
-void Gothic::dialogExec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
-  game->dialogExec(dlg,player,npc);
+DlgExecResult Gothic::dialogExec(const GameScript::DlgChoice &dlg, Npc& player, Npc& npc) {
+  if(game)
+    return game->dialogExec(dlg,player,npc);
+  return {};
   }
 
 void Gothic::openDialogPipe(Npc &player, Npc &npc, AiOuputPipe *&pipe) {
@@ -571,15 +1046,23 @@ void Gothic::openDialogPipe(Npc &player, Npc &npc, AiOuputPipe *&pipe) {
   }
 
 bool Gothic::isNpcInDialog(const Npc& npc) const {
-  return isNpcInDialogFn(&npc);
+  return isNpcInDialogFn && isNpcInDialogFn(&npc);
   }
 
 bool Gothic::isInDialog() const {
-  return isNpcInDialogFn(nullptr);
+  return isNpcInDialogFn && isNpcInDialogFn(nullptr);
   }
 
 const FightAi& Gothic::fai() {
   return *instance->fight;
+  }
+
+const FightTactic& Gothic::fightAi(size_t tactic) const {
+  if(fight==nullptr) {
+    static const FightTactic empty{};
+    return empty;
+    }
+  return (*fight)[tactic];
   }
 
 const SoundDefinitions& Gothic::sfx() {
@@ -610,6 +1093,12 @@ uint32_t Gothic::messageTime(std::string_view id) const {
   if(!game)
     return 0;
   return game->messageTime(id);
+  }
+
+std::string Gothic::messageAudio(std::string_view msg) const {
+  if(game != nullptr && game->script() != nullptr)
+    return game->script()->resolveOutputAudioCue(msg);
+  return std::string(msg) + ".WAV";
   }
 
 std::string_view Gothic::defaultWorld() const {
@@ -779,14 +1268,79 @@ bool Gothic::hlp_strcmp(std::string_view a, std::string_view b) {
   return a == b;
   }
 
-void Gothic::introducechapter(std::string_view title, std::string_view subtitle, std::string_view img, std::string_view sound, int time) {
+void Gothic::showChapterBanner(std::string_view title, std::string_view subtitle, std::string_view img, std::string_view sound, int time) {
+  std::string effTitle(title);
+  std::string effSubtitle(subtitle);
+  std::string effImg(img);
+  std::string effSound(sound);
+  int effTime = time;
+  if(game != nullptr && game->rules() != nullptr) {
+    const int32_t curChapter = game->rules()->storyChapterValue();
+    if(game->script() != nullptr && game->modHost().hasMods())
+      modkit::RpgStoryRuntime::setChapter(game->modHost().stateStore(), curChapter);
+    const auto& reg = game->contentRegistry();
+    bool patchedChapter = false;
+    if(const auto* cd = reg.findChapterByNumber(curChapter); cd != nullptr && !cd->disabled) {
+      if(cd->ownerMod != "base_gothic" && cd->ownerMod != "gothic")
+        patchedChapter = true;
+      else {
+        for(const auto& rec : reg.patchHistory()) {
+          if(rec.domain == "chapters" && rec.targetId == cd->id) {
+            patchedChapter = true;
+            break;
+            }
+          }
+        }
+      if(patchedChapter) {
+        if(!cd->title.empty())    effTitle    = cd->title;
+        if(!cd->subtitle.empty()) effSubtitle = cd->subtitle;
+        if(!cd->image.empty())    effImg      = cd->image;
+        if(!cd->sound.empty())    effSound    = cd->sound;
+        if(cd->durationMs > 0)    effTime     = cd->durationMs;
+        }
+      }
+    }
   pendingChapter = true;
   ChapterScreen::Show& s = chapter;
-  s.time     = time;
-  s.sound    = sound;
-  s.img      = img;
-  s.subtitle = subtitle;
-  s.title    = title;
+  s.time     = effTime;
+  s.sound    = effSound;
+  s.img      = effImg;
+  s.subtitle = effSubtitle;
+  s.title    = effTitle;
+  }
+
+void Gothic::introducechapter(std::string_view title, std::string_view subtitle, std::string_view img, std::string_view sound, int time) {
+  if(game != nullptr && game->rules() != nullptr && game->script() != nullptr && game->modHost().hasMods()) {
+    auto& mh = game->modHost();
+    const int32_t curChapter  = game->rules()->storyChapterValue();
+    const int32_t prevChapter = modkit::RpgStoryRuntime::chapter(mh.stateStore());
+    if(mh.hasChapterEnterHook() && game->world() != nullptr) {
+      modkit::RealWorldAdapter adapter(*game->world());
+      adapter.setSymbolBridge(&game->script()->scriptBridge());
+      adapter.setDocumentHandler([vm = game->script()](const modkit::DocumentOpenSpec& spec) {
+        return vm->openModDocument(spec);
+        });
+      adapter.setChapterHandler([this, vm = game->script()](int32_t ch, const modkit::ChapterDef* def) {
+        vm->setGlobalIntSymbol("KAPITEL", ch);
+        if(def != nullptr)
+          showChapterBanner(def->title, def->subtitle, def->image, def->sound, def->durationMs);
+        else
+          showChapterBanner("Chapter " + std::to_string(ch), "", "", "", 6000);
+        });
+      modkit::ChapterEnterHookInput cin;
+      cin.hero      = adapter.heroId();
+      cin.chapter   = curChapter;
+      cin.heroGuild = game->world()->player() ? int32_t(game->world()->player()->guild()) : 0;
+      if(const auto* cd = game->contentRegistry().findChapterByNumber(curChapter); cd != nullptr && !cd->disabled)
+        cin.chapterId = cd->id;
+      if(mh.evaluateChapterEnter(adapter, cin).cancel) {
+        if(prevChapter > 0)
+          game->script()->setGlobalIntSymbol("KAPITEL", prevChapter);
+        return;
+        }
+      }
+    }
+  showChapterBanner(title, subtitle, img, sound, time);
   }
 
 bool Gothic::playvideo(std::string_view name) {
@@ -931,7 +1485,7 @@ void Gothic::doc_setlevel(int handle, std::string_view level) {
     str = str.substr(bg+1);
 
   for(auto& i:str)
-    i = char(std::tolower(i));
+    i = GothicText::asciiLower(i);
 
   if(auto w = world()) {
     doc->showPlayer = (w->name()==str);
@@ -982,6 +1536,11 @@ int64_t Gothic::worldTime() const {
 uint64_t Gothic::worldTickCount() const {
   const auto* w = world();
   return w!=nullptr ? w->tickCount() : uint64_t();
+  }
+
+float Gothic::worldRainIntensity() const {
+  const auto* w = world();
+  return w!=nullptr ? w->rainIntensity() : 0.f;
   }
 
 DynamicWorld* Gothic::physicsWorld() const {

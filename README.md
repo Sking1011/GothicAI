@@ -1,115 +1,48 @@
 # Gothic AI
 
-**Gothic II: Ночь Ворона, где жители слышат тебя, отвечают своими голосами, делают, о чём договорились, и помнят. А ещё им можно соврать, и ложь сработает, пока её не раскроют.**
+Gothic AI is an open-source fan project that brings free-form conversation, character memory and a changing story to *Gothic II: Night of the Raven*. It builds on [OpenGothic](https://github.com/Try/OpenGothic) and extends the engine with new physics, rendering, animation and tools for building role-playing games.
 
-Это оригинальная игра на движке [OpenGothic](https://github.com/Try/OpenGothic) с нашими изменениями. За персонажами стоят языковые модели. Зажимаешь клавишу и говоришь, и тот, к кому ты обратился, слышит тебя, отвечает вслух, действует и запоминает разговор в твоём сохранении. По ходу игры режиссёр дописывает новые квесты. Бой и физика переделаны, а мир понемногу делается заново.
+[Website and devlog](https://kaifaty.github.io/GothicAI/) · [Releases](https://github.com/kaifaty/GothicAI/releases) · [Project map](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-[Сайт и дневник разработки](https://kaifaty.github.io/GothicAI/) — на русском и английском.
+## Life in Khorinis
 
-> **Статус: ранний эксперимент.** Проект запускается из исходников на macOS. Сборки для Windows и Linux собирает GitHub, но на настоящем компьютере они ещё не проверены. Нужна своя копия русской Gothic II Gold (с «Ночью Ворона»).
+**Conversations lead to action.** You can use the original dialogue choices or speak and type in your own words. Characters answer in their own voices, start conversations and join discussions. You can negotiate a trade, make a promise, arrange a meeting or talk your way out of a fight. The game tracks what both sides agreed to and whether they followed through.
 
-<img align="right" width="230" src="site/static/hero/wrath.jpg" alt="Ксардас поднял героя скелетом">
+**People know different things.** The game keeps a record of what happened. Each character forms beliefs from what they witnessed, what you told them and what they heard from others. A lie can hold up until a witness contradicts it. News can travel ahead of you and change how people treat you when you arrive.
 
-**Разговор из игры:**
+**Your history shapes the story.** The story director draws on the original quests, your choices and the actions of other characters to create new quests and introduce new people. It can also adapt a quest when someone it depends on dies. Memories and story changes follow your saves, so returning to an earlier point restores what people knew at the time.
 
-> **Герой:** Ксардас, а ты не староват для всей этой магии?\
-> **Ксардас:** Магия требует знаний, а не молодых костей. Лучше подумай о собственной силе: после храма Спящего тебе ещё многое предстоит вернуть.\
-> **Герой:** Слушай, некромант недоделанный, ты хоть что-нибудь умеешь, кроме болтовни?\
-> **Ксардас:** Я вытащил тебя из-под руин храма, когда твоя собственная сила уже не могла тебе помочь. Не путай моё терпение с бессилием.\
-> **Герой:** Знаешь, твоя мамаша, небось, тоже только болтать умела.\
-> **Ксардас:** О моей матери ты говорить не смеешь. Этот разговор окончен. Ты послужишь мне молча.
+## The world and its engine
 
-Реплики Ксардаса никто не писал и не правил. Когда он сорвётся, тоже никто не решал: это решила его модель. Дальше Ксардас убивает героя и поднимает его скелетом.
+The engine connects what characters perceive to what happens in the physical world. A falling object can draw someone's attention, and the debris from a broken object can become evidence. [Character animation](docs/movement-architecture.md) and [physics](docs/physics.md) work together to convey weight, balance and reactions to contact.
 
-<br clear="right">
+The [visual overhaul](docs/remaster-pipeline.md) aims to preserve the atmosphere of Gothic while rebuilding environments and characters with modern materials, lighting and animation. [World streaming](docs/world-streaming.md) and levels of detail let the renderer concentrate work on the parts of the landscape closest to the player.
 
-## Что можно делать в игре
+The project also develops tools for other RPGs. Authors can use data files and Luau scripts to change game rules, write quests and build interfaces. Standalone games can supply their own worlds and characters and run without Gothic II data.
 
-### Говорить голосом
+## How the systems fit together
 
-- **Без окна чата и меню реплик.** Зажимаешь T и говоришь, короткое нажатие открывает строку для текста. Кому сказано, игра понимает сама: по имени во фразе, по взгляду героя, по тому, с кем ты уже говоришь.
-- **Ответ звучит вслух.** 36 сюжетных персонажей говорят голосом своей русской озвучки: он склонирован по их репликам из игры. Остальным голос создаётся по описанию характера. Речь начинает звучать, пока ответ ещё пишется, и по громкости не отличается от оригинальной озвучки.
-- **Лицо и руки в такт.** Губы двигаются по голосу, руки жестикулируют, настроение реплики видно по лицу и слышно в голосе.
-- **Не молчат, пока думают.** Сначала «Хм...» или «Что?!», потом первые слова по смыслу твоей фразы, потом полный ответ.
-- **Заговаривают сами.** Житель может подойти, когда ему есть что сказать. В общую беседу вмешивается тот, кому это свойственно по характеру.
-- **Живые выкрики.** Привычные фразы людей («Эй, ты!») звучат новыми словами по ситуации. В бою люди кричат от боли, от раны или когда падает товарищ.
+| System | Responsibility |
+| --- | --- |
+| [C++ game engine](docs/map/engine.md) | Runs the world simulation, applies game rules and manages rendering, physics and saves. |
+| [Character AI](docs/npc-agent.md) | Handles immediate reactions and daily routines separately from longer conversations and decisions. |
+| [Story and memory](docs/story-graph.md) | Connects the original quest logic to the [story director](docs/director.md) and records changes for each playthrough. |
+| [Speech and dialogue](docs/map/server.md) | Turns speech into text, assembles each speaker's context and voices the reply. |
+| [Modding tools](docs/modding.md) | Load and validate content for Gothic II mods and standalone games. |
 
-### Договариваться
+The [launcher](docs/launcher.md) starts the game and its local services. The engine and the Python AI server exchange world events and action requests over a [WebSocket connection](docs/protocol.md). Language models generate dialogue and propose actions. The server and engine decide which actions the rules of the game allow.
 
-- **Торг.** Цену обсуждаешь словами, сделку закрываешь в окне обмена, можно остаться в долгу.
-- **Поручения.** Жители дают свои задания: передать новость, отнести вещь. Платят за работу, учат, могут отвести к нужному месту или встретиться с тобой в условленный час.
-- **Квест можно выполнить по-своему.** Что считать выполненным, решает заказчик: он может снять условие, отменить поручение или засчитать работу без платы.
-- **Спутники слушаются сразу.** «За мной!» и «Стой!» исполняются без паузы на раздумья.
-- **Городские ворота.** Стражника можно убедить законным поводом, обмануть, подкупить или привести поручителя из уважаемых горожан. Поручитель двое суток отвечает за тебя, а раскрытая ложь закрывает проход.
-- **Бандиты.** Шайка на дороге сначала ставит ультиматум. От неё можно откупиться и заключить перемирие со всеми сразу. Те, кто охотится за героем, знают о нём по-разному, и кто за ними стоит, можно выведать за деньги, победой или дружбой.
+## Getting started
 
-### Врать и отвечать за ложь
+Gothic AI is experimental. Features vary by build, hardware and configured services. The [feature registry](docs/features.md) covers current behavior, optional features and how to test them.
 
-- **Правду знает игра, а жители — только то, во что поверили.** Ложь работает, пока её не раскроют.
-- **Раскрывают честно:** уликой (след, обломки), свидетелем, сверкой с тем, что было на самом деле. Соврал при людях — они это знают. Ложь о квесте оборачивается расплатой.
-- **Слухи** расходятся по знакомым. Имя чужака житель узнаёт, только когда познакомится.
-- **Подстава и прикрытие.** Можно обвинить другого: пострадавший может поверить и пойти возвращать своё, а ложное обвинение потом всплыть. Свидетеля можно уговорить промолчать сделкой или страхом.
-- **Преступления видят настоящие свидетели.** Они зовут стражу, требуют возмещения, выгоняют вора из дома, закрывают перед ним ворота. У каждой общины свой закон.
-- **Жители живут своей жизнью.** Когда есть повод, они сами крадут и дерутся между собой, и закон разбирается и с ними.
+- **Play Gothic II.** You need your own copy of Gothic II Gold with Night of the Raven. The current source supports the Russian and Polish Steam editions. The default voice setup uses external services that may incur charges. For packaged builds, follow the instructions for your [release](https://github.com/kaifaty/GothicAI/releases).
+- **Build from source.** The [build guide](CONTRIBUTING.md#build-and-run-the-game) covers Windows, macOS and Linux, including how to check startup without a model provider account.
+- **Create a mod or game.** Start with the [English SDK v3 guide](sdk/v3/llms.txt), [API reference](sdk/v3/api.md), [JSON Schemas](sdk/v3/schemas/index.json) and [examples](mods/examples/).
+- **Contribute.** Read the [contributor guide](CONTRIBUTING.md), browse [good first issues](https://github.com/kaifaty/GothicAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or see [where help is needed](https://github.com/kaifaty/GothicAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22). You can run many checks without the game or paid services.
 
-### Память и восприятие
+## License and credits
 
-- **Каждый житель помнит** ваши разговоры, что видел и что слышал. Память привязана к ветке сохранения: загрузишь старый сейв, и мир помнит только то, что было до него.
-- **Видят и слышат по-настоящему.** Голос героя огибает скалы, а не проходит сквозь них, лежащие вещи замечают и подбирают, на шум идут посмотреть.
-- **Свой распорядок.** Чем заняться в следующий час, житель решает сам. На угрозу он отвечает по характеру: дерётся или бежит.
+Gothic AI is an independent fan project released under the [MIT License](LICENSE). [OpenGothic](OpenGothic/LICENSE) and [third-party libraries](OpenGothic/lib/VENDORED.md) retain their own licenses. Gothic II and its assets belong to their respective rights holders.
 
-### Сюжет, который растёт
-
-- **Режиссёр** следит за твоими делами и пишет по их поводу новые квесты, цепочки и новых персонажей, не ломая канон.
-- **Сюжет не рвётся.** Погиб нужный по квесту человек — квест чинится, а не повисает.
-- **Скрытые вызовы.** У сюжетной линии может быть негласное условие: обойтись без крови, отказаться от награды, сохранить тайну, пощадить.
-- **Летопись.** Достижения записывает летописец, и только по тому, что было на самом деле. Громкое дело при свидетелях расходится славой, и люди узнают героя. Вкладка «Летопись» в дневнике показывает судьбу прохождения и то, чем кончились другие его ветки.
-
-### Сражаться
-
-- **Удар чувствуется.** При попадании кадр на миг замирает. Есть выносливость, парирование и поздний блок, оглушение и нокдаун. Удар в спину оглушённому, а с талантом скрытности и ничего не подозревающему — втрое сильнее. Звери держат удар по своей массе.
-- **Пощада.** Проигрывающий противник может сдаться, и герой тоже: с выкупом, штрафом, иногда с унижением, которое запомнят свидетели. Удар по сдавшемуся — вероломство, его убийство — тяжкое преступление.
-- **Слова вместо меча.** Нападающего можно успокоить, а волки слышат тон героя.
-- **Нейросеть в поединке — опыт.** Небольшая сеть, обученная в симуляции, умеет вести бои людей на одноручном мече прямо в движке, до четырёх боёв сразу. До полного переобучения она выключена: бои ведёт родной ИИ игры, сеть включается флагом `--neural-body` только для опытов.
-- **Ручное прицеливание** из лука, и у лучников-NPC тоже: тетиву натягивает рука, корпус поворачивается к цели.
-
-### Физика и живые тела
-
-- **Тела падают по-настоящему:** рэгдоллы с анатомичными суставами. Стрелы попадают в кость и застревают в теле и в стенах.
-- **Магия толкает мир.** Кулак ветра, смерч и огненный шар отбрасывают тела и вещи.
-- **Вещи на своих местах.** Мебель и предметы можно сдвинуть, и после сохранения они остаются там. Ограды и вещи ломаются, а обломки становятся уликой.
-- **Ветер и вода.** Флаги, знамёна и паруса колышутся, вещи и тела плавают.
-- **Ноги на земле.** Люди и звери стоят на склонах и ступенях всеми ногами. Они моргают, смотрят на собеседника, наклоняются на бегу и вздрагивают от ударов.
-
-### Мир, сделанный заново
-
-- **Ремастер по правилу «та же Готика, лучше сделана».** Постройки, предметы и материалы Хориниса переделываются по замыслу оригинала: свои модели, материалы с физически честным светом, свои огонь и дым. Работа идёт по кварталам, начиная с гавани.
-- **Чёткие персонажи.** Текстуры людей и монстров можно увеличить вчетверо нейросетью из файлов самой игры.
-
-## Как это устроено
-
-- Игра — OpenGothic с нашими изменениями ([`OpenGothic/`](OpenGothic/)). Тонкий мост внутри движка говорит с ИИ-сервером ([`server/`](server/)), который работает рядом.
-- У жителей два ума. Небольшая быстрая модель за доли секунды решает реакции, распорядок и кто вмешается в разговор. Большая разговорная модель говорит и решает, что делать. Речь героя распознаёт облачный сервис, он же озвучивает ответы.
-- Игра владеет правдой, жители — своими убеждениями. Поэтому ложь может работать, а последствия у неё настоящие.
-- Маленькие обученные сети, как боевая, считаются в самом движке и входят в игру.
-
-Подробнее: [карта проекта](docs/README.md) — части, путь одной реплики, модули; [реестр фич](docs/features.md) — всё, что включено, и как это выключить.
-
-## Как попробовать
-
-**Что нужно:** русская Gothic II Gold (с «Ночью Ворона»), подписка ChatGPT (мозг жителей), ключ API Inworld (распознавание речи и голоса) и микрофон. Быстрым моделям для реакций, распорядка и выкриков в бою нужна своя видеокарта: они работают на отдельном GPU-сервере. Без них игра идёт, но эти части молчат.
-
-- **Windows 10/11** — предварительная сборка и отдельный архив инструментов подготовки базы. Прогон на физическом ПК ещё предстоит. [Инструкция](START_HERE.ru.md) · [Releases](https://github.com/kaifaty/GothicAI/releases)
-- **Linux x64** (glibc 2.35+: Ubuntu 22.04+, Debian 12+, Fedora 36+, SteamOS 3) — предварительная сборка и отдельный архив инструментов подготовки базы. Прогон на физическом ПК ещё предстоит. [Инструкция](START_HERE.linux.ru.md) · [Releases](https://github.com/kaifaty/GothicAI/releases)
-- **macOS из исходников** — [`docs/development.md`](docs/development.md): сборка движка, лаунчер, который запускает всё одной кнопкой, сервисы и тесты.
-
-## Вокруг игры
-
-- Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
-- **Сквозные проверки в настоящей игре**: сценарии запускают игру с сервером и проверяют, что жители решили и сделали ([`docs/e2e.md`](docs/e2e.md)).
-- **Тестовый стенд механик**: сценарий в игре → видео с отладочным наложением, замеры и отчёт ([`scripts/bench/README.md`](scripts/bench/README.md)).
-- **Сайт с дневником** ([`site/`](site/)), публикуется из `main`.
-
-## Лицензия
-
-[MIT](LICENSE). Данные игры (Gothic II) в репозиторий не входят: нужна своя копия игры.
+Please report security issues [privately](SECURITY.md).

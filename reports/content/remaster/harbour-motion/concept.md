@@ -1,69 +1,69 @@
-# Концепция: движение и ночь порта
+# Concept: traffic and night of the port
 
-Ассет `harbour-motion`, [лист замысла](intent.md). Добавки ставит слой предметов `worlds/NEWWORLD/vobs.d/harbour-motion.json`; расстановка — [`data/content/world/harbour-motion-placements.json`](../../../../data/content/world/harbour-motion-placements.json), слой из неё собирает [`harbour_motion.py`](../../../../scripts/content/harbour_motion.py). Новых моделей нет: всё собрано из визуалов и эффектов игры.
+Asset `harbour-motion`, [plan-sheet](intent.md). Additives puts a layer of items `worlds/NEWWORLD/vobs.d/harbour-motion.json`; the arrangement is [`data/content/world/harbour-motion-placements.json`](../../../../data/content/world/harbour-motion-placements.json), the layer collects it [`harbour_motion.py`](../../../../scripts/content/harbour_motion.py). No new models: all of them are made up of visuals and effects of the game.
 
-## Ткань: что уже движется
+## Fabric: What's already moving
 
-Ткань этапа 6 работает на всех 17 полотнищах меша мира NEWWORLD: журнал игры пишет `cloth tessellation` для 7 знамён города, 4 флагов и 6 парусов корабля. Включается полотнище в 40 м от героя по прямой до его центра, с 35 м — плавный переход (`common/physics/cloth.h`). Поэтому в игре тканью становится не всё:
+The 6 stage fabric works on all 17 webs of the NEWWORLD: the game's magazine writes `cloth tessellation` for 7 city banners, 4 flags and 6 ship sails. The cloth is included in 40 m from the hero in a straight line to its center, with 35 m - a smooth transition (`common/physics/cloth.h`). So in the game, not everything becomes a fabric:
 
-- знамёна на башнях стены — да, с улицы у башен (`NW_CITY_MERCHANT_PATH_03`) оба активны;
-- нижние паруса — да, с палубы и с мола: два-три паруса из шести, при штатном ветре 2–8 см/с;
-- **флаги корабля и два верхних паруса — никогда**: их центры на высоте 45–62 м, ближайшая точка пути, где может стоять герой, в 40,6–59,4 м. Они колышутся прежним путём материала (`wave_mode=3`, 20 см) или стоят.
+- banner on the towers of the wall - yes, from the street by the towers (`NW_CITY_MERCHANT_PATH_03`) both are active;
+- bottom sails - yes, from the deck and from the mole: two or three sails out of six, with a standard wind 2–8 cm / s;
+- **the ship's flags and two upper sails, never**: their centers at an altitude of 45–62 m, the nearest point of the way where the hero can stand, in 40,6–59,4 m. They sway the same way of the material (`wave_mode=3`, 20 cm) or stand.
 
-Данными это не поправить: радиус — константа движка. Правка движка описана в [README](README.md#находки-для-движка).
+This cannot be corrected by data: the radius is the constant of the engine. The engine editing is described in [README](README.md#findings-for-the-engine).
 
-## Дым: где у хижины выход
+## Smoke: where the cabin is out
 
-Труб на кровлях порта нет ни одной ([обмер](intent.md#что-есть-и-чего-нет)). Бедная хижина без трубы топится по-чёрному: дым уходит в проёмы кровли. В рабочем наборе кровли хижин с 2026-10-26 имеют настоящие провалы (`roofholes-2`). Над двумя горящими очагами провал есть прямо над огнём:
+There are no pipes on the roofs of the port ([measurement](intent.md#what-is-and-what-is-not)). Poor hut without a pipe is drowned in black: smoke goes into the openings of the roof. In the working set of roofing huts with 2026-10-26 have real dips (`roofholes-2`). Over two burning fires, the failure is right above the fire:
 
-- хижина `HAFEN04` у площади, большой очаг: провал 146 × 40 см в 81 см от огня;
-- хижина `HAFEN06` в бедном квартале: провал 73 × 54 см в 91 см от огня.
+- hut `HAFEN04` near the square, large hearth: failure 146 × 40 cm in 81 cm from the fire;
+-  `HAFEN06` hut in poor quarter: 73 × 54 cm failure in 91 cm from fire.
 
-Там и ставится дым: эмиттер у устья провала, на 10 см ниже его верхней кромки. Остальные 11 горящих очагов не дымят: под их провалами огня нет, а таверна закрыта сплошной кровлей. Так и выходит, что топят не все.
+There and put smoke: the emitter at the mouth of the failure, on 10 cm below its upper edge. The rest of the 11 burning fires do not smoke: there is no fire under their sinks, and the tavern is closed with a solid roof. So it turns out that not everyone drowns.
 
-Чем дымить — из эффектов игры (`ParticleFx`):
+What to smoke - from the effects of the game (`ParticleFx`):
 
-| PFX | Частиц/с | Жизнь, с | Подъём | Размер, см | Вид |
+| PFX | Particle/s | Life, with | Wake up | Size, cm | Type |
 |---|---:|---:|---|---|---|
-| `FIRE_SMOKE` | 10 | 5,5 | 40 см/с, столб ~2 м | 20 → 40 | плотные клубки дыма очага |
-| `LIGHTSMOKE` | 5 | 8 | 40 см/с, ~3 м (ветер `flock_mode` движок не применяет) | 10 → 300 | мягкая серая дымка, расходится |
-| `TORCH_SMOKE` | 8 | 3 | ~1 м | 5 → 25 | тонкая струйка факела |
-| `SMOKE1` | 9 | 0,8 | — | — | тёмные клубы `MUL`, слишком короткие |
+| `FIRE_SMOKE` | 10 | 5,5 | 40 cm/s, column ~2 m | 20 → 40 | fire-bag |
+| `LIGHTSMOKE` | 5 | 8 | 40 cm/s, ~3 m ( `flock_mode` wind engine does not apply) | 10 → 300 | soft gray haze, spreading |
+| `TORCH_SMOKE` | 8 | 3 | ~1 m | 5 → 25 | torch-jet |
+| `SMOKE1` | 9 | 0,8 | — | — | dark `MUL` clubs, too short |
 
-В r3 дым был `LIGHTSMOKE`. Готовые PFX приёмку не прошли: сверху и на фоне кроны этот дым не читается ([отбор](README.md#отбор-после-r3-готовые-pfx-упёрлись-в-предел)). С r4 дым — своё описание частиц `OWN_HARBOUR_SMOKE` (Д2б) на основе `LIGHTSMOKE`:
-- плотная серая дымовая текстура игры;
-- светло-серый 170 → 190: светлее неба и крон, темнее гонта на солнце;
-- частица растёт в 6 раз, а не в 30, живёт 13,5 с: шлейф расходится конусом и тает кверху на высоте около 5 м;
-- эмиттеры наклонены на 25° по ветру мира.
+In r3, smoke was `LIGHTSMOKE`. Ready PFX acceptance did not pass: from above and against the background of the crown, this smoke is not readable ([selection](README.md#selection-after-r3-ready-made-pfx-hit-the-limit)). S r4 smoke is a description of particles `OWN_HARBOUR_SMOKE` (D2b) on the basis of `LIGHTSMOKE`:
+- smog-smoke-smoke-texture;
+- light-gray 170 → 190Lighter sky and crown, darker shingle in the sun;
+- the particle grows 6 times, not 30, lives 13,5 s: the plume diverges cone and melts upwards at a height of about 5 m;
+- emitters tilted to 25° over the wind of the world.
 
-Подробности — в README, раздел [«Свой дым (Д2б), r4»](README.md#свой-дым-д2б-r4).
+Details - in README, section ["Your smoke (D2b), r4"](README.md#your-smoke-d2b-r4).
 
-## Свет: жаровни вдоль дороги к кораблю
+## Lights: braziers along the road to the ship
 
-Западная набережная от крана C до рыбаков — дорога к кораблю (`NW_CITY_WAY_TO_SHIP_02…07`) под террасой лагеря паладинов. Ночью на ней 65 м темноты: фонарей нет, свет только у рыбаков. Паладины уже освещают свою дорогу жаровнями: три стоят на берегу у мола, три у кормы. Жаровни рыбаков устроены так же.
+West Quay from C crane to fishermen - road to ship (`NW_CITY_WAY_TO_SHIP_02…07`) under the terrace of Paladin camp. At night, it is 65 m dark: there are no lights, only fishermen have light. Paladins already light their way with braziers: three stand on the shore at the mole, three at the stern. The fisherman's roasts are arranged the same way.
 
-Ставим ещё две такие же жаровни у подножия стены террасы, шагом около 25 м: от фонаря у крана C — 26 м до первой, 23 м до второй, ещё 25 м до жаровен рыбаков. Каждая собрана как жаровни оригинала, с теми же смещениями в осях столба:
-- столб `OC_LOB_LIGHTER_HUGE3`;
-- огонь `FIRE_MEDIUM` на 3,24 м;
-- дым `FIRE_SMOKE` на 3,50 м;
-- свет `FIRE_SMALL_02`: 500 см, (194, 125, 56), на 3,83 м.
+We put two more braziers at the foot of the terrace wall, in a step of about 25 m: from the lantern at the C — 26 m to the first, 23 m to the second, another 25 m to the fried fishermen. Each is assembled as the roasters of the original, with the same displacements in the axes of the pole:
+- pole `OC_LOB_LIGHTER_HUGE3`;
+-  `FIRE_MEDIUM` fire at 3,24 m;
+-  `FIRE_SMOKE` smoke on 3,50 m;
+- light `FIRE_SMALL_02`: 500 cm (194, 125, 56), at 3,83 m.
 
-Стоят в 45 см от стены, проход набережной свободен. Горят днём и ночью, как все жаровни оригинала.
+Stand in 45 cm from the wall, the passage of the embankment is free. They burn day and night like all the originals.
 
-Почему не фонари на столбах, как на площади:
-- фонарь `FIREPLACE_NW_LAMP_01` — это `oCMobFire`, его зажигает распорядок предметов только ночью. Слой не умеет ни `oCMobFire`, ни свет по времени суток: свет и эмиттеры слоя горят круглые сутки, а фонарь, горящий в полдень, выбивается из соседних;
-- язык пламени фонаря — декаль `FIRE_COMPLETE_A0`, а слой ставит только PFX. Самый малый огонь из PFX игры (`TORCH`, `FIRE_MEDIUM`) — пламя около 40 см, в фонаре оно не помещается.
+Why not lights on the pillars, as in the square:
+-  `FIREPLACE_NW_LAMP_01` is a `oCMobFire` light, it is lit by the order of objects only at night. The layer can not do either `oCMobFire` or light at the time of day: the light and emitters of the layer burn around the clock, and the lantern, burning at noon, knocks out of the neighboring;
+- the flame tongue of the lantern is the decal `FIRE_COMPLETE_A0`, and the layer puts only PFX. The smallest fire in PFX (`TORCH`, `FIRE_MEDIUM`) is a flame around 40 cm, it does not fit in the flashlight.
 
-Жаровня же горит круглые сутки и в оригинале.
+The fire is burning all day long and in the original.
 
-## Чего свет не умеет
+## What the light can't do
 
-Тени от точечного света дают только трассировка лучей (`-rt 1`, по умолчанию выключена с 2026-10-28) и отладочные виртуальные тени `-vsm 1`. В обычной игре свет жаровни теней не даёт и проходит сквозь стены. Поэтому жаровни стоят на открытом месте, а радиус их света — как у оригинала, 5 м, без захода в дома.
+Shadows from spot light only give ray tracing (`-rt 1`, default off with 2026-10-28) and debugging virtual shadows `-vsm 1`. In a normal game, the light of the brazier does not give shadows and passes through the walls. Therefore, the braziers are in the open, and the radius of their light is like the original, 5 m, without entering the house.
 
-## Чайки и плеск
+## Seagulls and splashes
 
-Не входят в шаг. Готовые PFX:
-- `BIRDFLY` — стая чёрных птиц, разовый вылет 20 штук;
-- `PFX_WATERSPLASH_SEA` — разовый всплеск 100 капель.
+Not stepping in. Ready PFX:
+- `BIRDFLY` — black bird flock, one-off 20 pieces;
+- `PFX_WATERSPLASH_SEA` — single-spike 100 drops.
 
-Для чаек над водой нужен свой PFX: светлая птица, кружит, повторяется. Для плеска — всплеск по таймеру у стенки набережной со звуком. Это Д2б: свои описания частиц в контенте.
+For gulls over water, you need your PFX: a light bird, circles, repeats. For splashing - a splash on the timer at the wall of the embankment with sound. It's D2b: descriptions of particles in the content.

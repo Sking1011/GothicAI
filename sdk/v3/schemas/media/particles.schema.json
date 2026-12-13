@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/particles.schema.json",
+  "title": "GothicAI Media: Particle effects (data/particles.json, content/particles.d/*.json)",
+  "$defs": {
+    "ParticleEntry": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "type": "string"
+        },
+        "replaces": {
+          "type": "boolean"
+        },
+        "land": {
+          "type": "string"
+        },
+        "drag": {
+          "type": "number"
+        },
+        "stretch": {
+          "type": "number"
+        },
+        "minPixels": {
+          "type": "number"
+        },
+        "set": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ParticleEntry"
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "effects"
+      ],
+      "properties": {
+        "format": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "effects": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ParticleEntry"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,270 +1,270 @@
-# Шаг 1в: подгрузка ландшафта вместе с лучами (замысел, 13.11.2026)
+# Step 1c: loading the landscape with the rays (design, 13.11.2026)
 
-Часть [пересмотра трассировки](README.md#шаги). Пользователь принял GI шага 2 (2026-11-12) и выбрал порядок: сначала подгрузка ландшафта с лучами, потом умолчание `-rt 1`. Такого в проекте ещё не делали, поэтому сначала заметка.
+Part part [tracing](README.md#steps). The user took GI step 2 (2026-11-12) and chose the order: first loading the landscape with rays, then silence `-rt 1`. This has not been done in the project, so first note.
 
-## Цель
+## Goal
 
-С `-rt 1` ландшафт подгружается по кускам так же, как без лучей. Картинка теней и GI та же, что с цельным ландшафтом. Умолчание `-rt 1` этот шаг не трогает.
+With `-rt 1`, the landscape is loaded in pieces just as it is without rays. Shadow and GI are the same as with a solid landscape.  `-rt 1` silence does not affect this step.
 
-## Как сейчас (по коду, `main` bb6e17d25)
+## Like now (by code, `main` bb6e17d25)
 
-- **Подгрузка выключается целиком.** `World::World` считает `streamLandscape = … && !isRayQuery() && !doRtScene` и пишет в журнал «Landscape streaming disabled: RT or GI requires a whole-world BVH». Мир упаковывает весь ландшафт сразу.
-- **Ландшафт в сцене лучей — две склеенные BLAS** (сплошное и альфа-тест) на весь мир. Это экземпляры 0 и 1 TLAS, их записи `rtDesc` — префикс таблицы, по записи на геометрию (`RtScene::beginLandscape` / `addLandscape` / `buildLandscape`). Любая смена видимого куска ландшафта ставит `rtLandscape`, и обе BLAS строятся заново из всех видимых объектов (`VisualObjects::updateRtScene`). Вода ландшафта держит обычный слот.
-- **Слот сцены лучей — один экземпляр и одна запись `rtDesc`** с номером `prefix + слот`. Шейдеры ищут описание попадания по `instanceCustomIndex + geometryIndex` (`rt_common.glsl`), так что BLAS с несколькими геометриями нужен отрезок записей подряд.
-- **Вёдра «текстура, vbo, ibo» не освобождаются** (`RtScene::bucketId`): расчёт на то, что меши живут всю сессию. Новое ведро пересоздаёт три массива дескрипторов — 0,2–2 мс CPU ([шаг 1](step-1.md#чего-шаг-1-не-сделал)).
-- **Кусок на GPU лежит в общих страницах** (`LandscapePages`, `StaticMesh(packed, pages)`): страница — 4096 мешлетов, у мешлета место под 64 вершины и 64 треугольника с 8-битными индексами. Адреса страниц постоянны, отрезки кусков переиспользуются. Своих `vbo`/`ibo` у такого меша нет, BLAS не строится, в конструкторе стоит `assert(!doRtScene)`.
-- **Шейдер попадания** читает 32-битные индексы `ibo[ведро]` и вершины `vbo[ведро]` по 9 float.
-- **Публикация кусков** (`WorldView::LandscapeStreaming`): Near — синхронно, Far — упаковка в рабочем потоке и не больше одной публикации за кадр, очередь получает до 2 мс за кадр; при уходе в Outside кусок освобождается.
+- **The loading is off completely.** `World::World` he said that `streamLandscape = … && !isRayQuery() && !doRtScene` and "Landscape streaming disabled: RT or GI requires a whole-world BVH". The world packs the entire landscape at once.
+- **The landscape in the scene of the rays - two glued together BLAS** (alpha and Alpha Testing) for the World. These are instances of 0 and 1 TLAS, their `rtDesc` records being the prefix of the table, by writing to geometry (`RtScene::beginLandscape` / `addLandscape` / `buildLandscape`). Any change in the visible piece of landscape puts `rtLandscape`and BLAS they are rebuilt from all visible objects (`VisualObjects::updateRtScene`). Landscape water holds a regular slot.
+- **Slot of the ray scene - one copy and one recording `rtDesc`** numbered `prefix + слот`. Shaders look for a `instanceCustomIndex + geometryIndex` (`rt_common.glsl`) hit description, so a BLAS with multiple geometries needs a sequence of records.
+- **Buckets "of texture, vbo, ibo"are not exempt** (`RtScene::bucketId`): I think the squatters live the whole session. New bucket recreates three arrays of descriptors – 0,2–2 ms CPU ([step 1](step-1.md#what-the-1-move-didnt-do)).
+- **A piece on GPU is in the general pages** (`LandscapePages`, `StaticMesh(packed, pages)`): page - 4096 smacklets, the smackle has a place under the 64 vertex and the 64 triangle with 8-bit indices. Page addresses are constant, segments of pieces are reused. This type of `vbo`/`ibo` is not built, BLAS is not built, the designer is not built `assert(!doRtScene)`.
+- **Shader hit** reads 32-bit indexes `ibo[ведро]` and tops `vbo[ведро]` on 9 float.
+- **Publication of the pieces** (`WorldView::LandscapeStreaming`): Near — synchronously, Far - packaging in the working stream and no more than one publication per frame, the queue receives up to 2 ms per frame; when leaving Outside, the piece is released.
 
-## Эталон с числами
+## Standard with numbers
 
-| Что | Число | Откуда |
+| What | Number | Wherefore |
 |---|---|---|
-| Кусков в Хоринисе | 403 по 64 м; на старте 25 Near, после прогрева 384 | [замеры стриминга](../../../docs/world-streaming-measurements.md) |
-| Публикация куска без лучей | p99 0,79 мс, максимум 1,19 мс | там же |
-| Упаковка при загрузке | цельный 225 мс, по кускам 25 мс | там же |
-| Сборка TLAS на 21 тыс. экземпляров | 0,27 мс GPU | [шаг 1](step-1.md) |
-| Весь GI в 1440p на 3080 | 0,97–1,12 мс при бюджете 1,5 | [разбор тени](step-2-shade.md) |
-| Длина луча пробы | 200 м | `probe_common.glsl` |
-| Дальность Far | `zFar`, 1 км | `chunkresidency.h` |
+| Kuskov in Khorinis | 403  64 m;  25 Near, after warming up 384 | [streaming](../../../docs/world-streaming-measurements.md) |
+| Publication of the piece without rays | p99 0,79 ms, maximum 1,19 ms | there |
+| Packaging at loading | whole 225 ms, in pieces 25 ms | there |
+| Build TLAS on 21 thousand copies | 0,27 ms GPU | [step 1](step-1.md) |
+| All right GI in 1440p on 3080 | 0,97–1,12 budget 1,5 | [shadow-scanning](step-2-shade.md) |
+| Length of beam of sample | 200 m | `probe_common.glsl` |
+| Range Far | `zFar`, 1 km | `chunkresidency.h` |
 
-Лучи проб короче дальности Far в пять раз, так что куски вне Far им не нужны. Длиннее только луч тени солнца из точки попадания: при низком солнце гора дальше 1 км перестанет затенять. Это проверяется кадром.
+The samples are five times shorter than the Far range, so they don’t need pieces outside Far. Only the ray of the sun’s shadow from the point of contact is longer: at low sun, the mountain beyond 1 km will cease to shade. It's being checked by the frame.
 
-## Как делают другие
+## How other projects handle this
 
-- **NVIDIA, [best practices](https://developer.nvidia.com/blog/best-practices-for-using-nvidia-rtx-ray-tracing-updated/).** BLAS сливают, когда рамки экземпляров сильно перекрываются: иначе луч обходит несколько структур в одном месте. Цена луча от числа геометрий в BLAS не зависит, материалы у геометрий остаются свои. Делят, когда в рамке много пустоты. Статичные BLAS — с `PREFER_FAST_TRACE` и сжатием (до ≈50 % памяти). TLAS — только пересборка. Сборки распределяют по кадрам, много сборок в одном кадре дают рывок.
-- **Unreal, [ray tracing performance guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine).** Перекрытие мешей — главная цена обхода: обычная сцена — 50–100 шагов на луч, больше 1000 — признак беды. Экземпляры отсекаются по расстоянию (по умолчанию 300 м) и телесному углу, дальше работает Far Field до ≈1 км на упрощённых мешах. Сборки динамики ограничены бюджетом треугольников за кадр (10–30 тыс.).
-- **Ловушки:** BLAS на материал внутри куска перекрываются полностью; сборка BLAS в кадре публикации; память без сжатия; дескрипторы, которые пересоздаются на каждый новый буфер.
+- **NVIDIA, [best practices](https://developer.nvidia.com/blog/best-practices-for-using-nvidia-rtx-ray-tracing-updated/).** BLAS merge when the frames of the instances overlap strongly: otherwise the beam bypasses several structures in one place. The price of the beam from the number of geometries in BLAS does not depend, the materials of the geometries remain their own. Divide when there is a lot of emptiness in the frame. Static BLAS – with `PREFER_FAST_TRACE` and compression (up to ≈50 % of memory). TLAS — just reassembly. Assemblies are distributed by frames, many assemblies in one frame give a jerk.
+- **Unreal, [ray tracing performance guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine).** Interference overlap is the main cost of bypassing: the usual scene is 50–100 steps per beam, more 1000 is a sign of trouble. The specimens are cut off by distance (by default 300 m) and body angle, then Far Field works to ≈1 km on simplified bags. Dynamics assembly is limited to triangle budget per frame (10–30 thousand.).
+- **Pitfalls:** BLAS the material inside the piece is completely covered;  BLAS build in the publication frame; compressionless; descriptors that are recreated for each new buffer.
 
-## Что умеют движок и инструменты
+## What Engines and Tools Can Do
 
-- Слоты сцены лучей, патчи буферов и сборка TLAS в кадре есть (шаг 1). Освобождение BLAS через `Resources::recycle` после кадра есть (`Landscape::~Landscape`).
-- **Пробелы:**
-  1. `Device::blas` берёт `VertexBuffer` и `IndexBuffer`, а страницы — `StorageBuffer` с 8-битными индексами мешлетов. Нужен путь «BLAS из страницы» в Tempest или индексы для лучей в странице.
-  2. У слота нет отрезка записей `rtDesc`.
-  3. Вёдра не освобождаются: буфер на кусок дал бы новое ведро на каждую публикацию.
-  4. Стенд облёта (`streaming-flythrough`) и `streaming-shots` под лучами не снимались.
-  5. Сжатия BLAS в Tempest нет.
+- Slots of the ray scene, buffer patches and TLAS build in the frame are (there step 1).  BLAS release via `Resources::recycle` after frame is available (`Landscape::~Landscape`).
+- **Gaps:**
+  1. `Device::blas` takes `VertexBuffer` and `IndexBuffer`, and pages – `StorageBuffer` with 8-bit indexes of slugs. Need a "BLAS from page path" to Tempest or indexes for rays in a page.
+  2. The slot doesn't have a record cut `rtDesc`.
+  3. Buckets are not freed: a buffer per piece would give a new bucket for each publication.
+  4. The flyby test bench (`streaming-flythrough`) and `streaming-shots` were not removed under the beams.
+  5.  BLAS compression in Tempest is not.
 
-## Способ
+## Approach
 
-**Кусок в сцене лучей — до двух BLAS: сплошное и альфа-тест, по геометрии на подмеш.** Так рамки не перекрываются (кроме краёв соседних кусков), экземпляров добавляется не больше 806, а смена куска трогает только его.
+**A piece in the ray scene - up to two BLAS: solid and alpha test, on geometry on the mix.** So the frames do not overlap (except for the edges of neighboring pieces), no more 806 is added to the instances, and changing the piece only touches it.
 
-1. **`RtScene`: слот с отрезком записей.** Запись слота берётся из распределителя отрезков `rtDesc`, а не по номеру `prefix + слот`. Цельный ландшафт (`OPENGOTHIC_STREAMING=0`, `-benchmark`) остаётся: либо прежним префиксом, либо двумя такими же слотами — на выбор исполнителя, картинка та же.
-2. **Геометрия для лучей в страницах.** Два кандидата, выбор по замеру и коду, с записью в отчёт:
-   - **А.** В странице третий буфер — 32-битные индексы мешлета в координатах страницы (768 байт на мешлет, около +27 % к памяти страниц). Он есть только при сцене лучей. Вёдра — «текстура, страница»: их мало, и они постоянны.
-   - **Б.** Индексы для сборки BLAS временные, а шейдер попадания читает 8-битные индексы мешлета по биту в `rtDesc`. Памяти не добавляет, но у всех шейдеров попадания появляется второй путь чтения.
-3. **BLAS строится при публикации куска** и освобождается через `Resources::recycle`, когда кусок уходит. Флаг — быстрая трасса. Сжатие — не в этом шаге: память замеряется и записывается.
-4. **`World::World`:** условие про лучи из `streamLandscape` уходит; `-benchmark` и `OPENGOTHIC_STREAMING=0` держат цельный путь.
+1. **`RtScene`: record-line.** The slot recording is taken from the `rtDesc` segment allocator, not by number `prefix + слот`. The whole landscape (`OPENGOTHIC_STREAMING=0`, `-benchmark`) remains: either the former prefix, or two of the same slots - to choose from the artist, the picture is the same.
+2. **Geometry for rays in pages.** Two candidates, meter and code selection, with a record in the report:
+   - **And.** In the third page buffer - 32-bit indexes of the slug in the coordinates of the page (768 bytes per meglet, about +27 % to the memory of the pages). He's only in the ray scene. Buckets "are texture, page: few"are, and they are permanent.
+   - **B.** Indices for the BLAS build are temporary, and the hit shader reads the 8-bit indices of the damper by bit in the `rtDesc`. Memory does not add, but all shaders of hitting have a second reading path.
+3. **BLAS build up** and released through `Resources::recycle` when the piece is removed. Flag is a fast track. Compression is not in this step: memory is measured and recorded.
+4. **`World::World`:**  `streamLandscape` ray condition goes away; `-benchmark` and `OPENGOTHIC_STREAMING=0` keeps the whole path.
 
-**Отклонено заранее:**
-- BLAS на каждый подмеш обычным слотом — проще всего, но подмеши одного куска перекрываются целиком; это ровно тот случай, от которого предостерегают NVIDIA и Unreal.
-- Цельные BLAS для лучей рядом с подгрузкой растеризации — оставляет полную упаковку при загрузке и вторую копию геометрии, не годится для местных правок ландшафта (разрушение, SDF) и бесшовного мира.
+**Rejected in advance:**
+- BLAS for each mix with a regular slot - the easiest, but the mixing of one piece overlaps entirely; this is the case that NVIDIA warns against Unreal.
+- Whole BLAS for rays next to loading rasterization – leaves a full package at loading and a second copy of geometry, is not suitable for local landscape editing (destruction, SDF) and seamless world.
 
-## Приёмка
+## Acceptance
 
-Вид не меняется, поэтому приёмка — числа и сравнение кадров; глазу пользователя здесь принимать нечего. Ryzen, 3080, 2560×1440, `-rt 1`.
+The view does not change, so acceptance - numbers and frame comparisons; the user's eye has nothing to take here. Ryzen, 3080, 2560×1440, `-rt 1`.
 
-- **Картинка.**
-  - `gi-eye-check.sh` проходит с подгрузкой, пороги прежние.
-  - Кадры четырёх мест `streaming-shots` с подгрузкой и с `OPENGOTHIC_STREAMING=0`: по клеткам `scripts/gi_compare.py` не меньше 95 % клеток в пределах ±5 %. Кадры под GI между прогонами побитно не совпадают, поэтому допуск.
-  - Открытое место при низком солнце (восход или закат): пара кадров и число — ловит горы вне Far.
-- **Кадр.**
-  - `streaming-flythrough` под лучами: p99 кадра не хуже цельного пути под лучами больше чем на 1 мс.
-  - Публикация куска вместе с BLAS: p99 не больше 1,5 мс, максимум не больше 2 мс.
-  - `RT-TLAS` не больше 0,3 мс GPU; `rt_scene` на кадрах без публикаций не больше 0,1 мс CPU.
-  - Весь GI на пяти местах стенда: не больше цельного пути + 0,1 мс и не больше 1,5 мс.
-- **Загрузка и память** — в отчёт: `landscape_pack` и `landscape_view` под лучами (цельный | по кускам), сумма байт BLAS ландшафта после прогрева против двух склеенных. Больше +30 % — число в «Ограничения».
-- **Жизненный цикл.** Телепорт, уход куска в Outside и возврат: число активных экземпляров ландшафта равно числу опубликованных кусков, живые буферы GPU возвращаются к исходному числу.
-- **Без лучей** ничего не меняется: третьего буфера страниц нет, кадр тот же в пределах шума (до 300 пикселей, до 3 уровней — как в стороже привыкания).
-- **Mac:** сборка Metal и короткий запуск без лучей и с `-rt 1`. Делает ведущий после задачи, одна игра за раз.
+- **Picture.**
+  - `gi-eye-check.sh` it is a fast-paced, the previous sills.
+  - Four `streaming-shots` locations with loading and with `OPENGOTHIC_STREAMING=0`: `scripts/gi_compare.py` cells at least 95 % of cells within the range ±5 %. The frames under GI between runs are bitwise not the same, so the tolerance.
+  - Open place at low sun (rise or sunset): a couple of frames and a number - catches mountains outside Far.
+- **Frame.**
+  - `streaming-flythrough` under the beams: p99 frame is not worse than a single path under the beams than on 1 ms.
+  - Publication of the piece with BLAS: p99 no greater than 1,5 ms, maximum no greater than 2 ms.
+  - `RT-TLAS` no more than 0,3 ms GPU; `rt_scene` on frames without publications no more than 0,1 ms CPU.
+  - All GI in five places test bench: no more than one-way path + 0,1 ms and no more than 1,5 ms.
+- **Loading and memory** —  `landscape_pack` and `landscape_view` under the beams (whole | by chunks), the sum of bytes of the BLAS landscape after warming up against two glued. More than +30 % – the number in "the Limitations".
+- **Life cycle.** Teleport, leave of the piece in Outside and return: the number of active specimens of the landscape equals the number of published pieces, live buffers GPU return to the original number.
+- **No rays** nothing changes: there is no third page buffer, the frame is the same within the noise (up to 300 pixels, up to 3 levels - as in a habituation watchman).
+- **Mac:**  Metal assembly and short run without rays and with `-rt 1`. Makes the lead after the task, one game at a time.
 
-Не сошлось — разбор и стоп с числами, а не подбор.
+Not agreed – analysis and stop with numbers, not selection.
 
-## Чего шаг не делает
+## What a step not to take
 
-Умолчание `-rt 1`, правило «каким видеокартам давать лучи», новые базы оконных бенчей, сжатие BLAS, упрощённая геометрия дальних кусков, предметы и люди в сцене лучей, DX12.
+ `-rt 1` silence, the rule "which graphics cards to give beams", new window benches databases, BLAS compression, simplified geometry of distant pieces, objects and people in the ray scene, DX12.
 
-## Шаг 1в: сделано
+## Step 1c: done
 
-13.11.2026, ветка `codex/rt-landscape-chunks`.
+13.11.2026, branch `codex/rt-landscape-chunks`.
 
-### Выбор способа (до основной работы)
+### Selection of method (before the main job)
 
-**Геометрия куска для лучей — кандидат А:** третий буфер страницы с 32-битными индексами мешлетов в вершинах страницы, только при сцене лучей. Причины по коду:
+**Geometry of the ray piece - Candidate A:** third page buffer with 32-bit indices of slugs at the tops of the page, only when the ray scene. Code reasons:
 
-- **Б не обходится без временного буфера индексов.** BLAS на Vulkan и Metal не строится из 8-битных индексов: `VkAccelerationStructureGeometryTrianglesDataKHR` принимает `UINT16`, `UINT32` или `NONE`, `MTLIndexType` — только 16 и 32 бита. Значит, Б на каждой публикации пишет те же 32-битные индексы, что и А, и ещё заводит и отпускает отдельный буфер. А пишет их в постоянный буфер страницы, по тому же отрезку, что вершины.
-- **Б меняет все шейдеры попадания.** `pullTrinagleIds` в `rt_common.glsl` читают `probe_trace`, `fog_sky_vis`, `rt_dbg`, путевой трассировщик и тени `light_rq_at`. Второй путь чтения (байты мешлета по биту в `rtDesc`) ветвит каждое попадание, а принятую картинку GI держат именно они. А шейдеров не трогает: `ibo[ведро]` — буфер страницы, `vbo[ведро]` — вершины страницы, первый треугольник в `rtDesc` — в координатах страницы.
-- **Цена А — память, и она известна заранее.** Мешлет в странице — 2304 байта вершин и 256 байт 8-битных индексов; третий буфер добавляет 768 байт, это **+30 %** к страницам и только с `-rt 1`. На прогреве облёта страницы заняты на 34,34 МиБ ([замеры стриминга](../../../docs/world-streaming-measurements.md)), значит, около +10 МиБ. Цельный путь держит 32-битные индексы всего мира, так что по кускам их не больше, чем там.
-- **Вёдра «текстура, страница» постоянны.** Страница не переезжает и живёт до конца мира, поэтому ведро не освобождается и не пересоздаётся: новое появляется, только когда текстура впервые попадает в страницу.
+- **B does not do without a temporary index buffer.** BLAS  Vulkan and Metal are not based on 8-bit indices `VkAccelerationStructureGeometryTrianglesDataKHR` accepts `UINT16`, `UINT32`, or `NONE`, `MTLIndexType` is only 16 and 32 bits. So B writes the same 32-bit indexes as A on each publication, and also starts and releases a separate buffer. A writes them in a permanent buffer page, the same segment as the tops.
+- **B changes all shaders of hits.** `pullTrinagleIds`  `rt_common.glsl` reads `probe_trace`, `fog_sky_vis`, `rt_dbg`, track tracer and shadows `light_rq_at`. The second reading path (bytes of the smacklet by bit in `rtDesc`) will branch each hit, and the received image of GI is held by them. And shaders do not touch: `ibo[ведро]` - page buffer, `vbo[ведро]` - page tops, the first triangle in `rtDesc` - in page coordinates.
+- **Price A is memory, and it is known in advance.** Mashlet in page – 2304 byte of vertices and 256 bytes of 8-bit indices; the third buffer adds 768 bytes, which is **+30 %** to pages and only with `-rt 1`. On warming up, the pages are occupied at 34,34 MB ([streaming](../../../docs/world-streaming-measurements.md)), which means about +10 MiB. The whole path holds 32-bit indexes all over the world, so that in pieces there are no more than there.
+- **Buckets of "text, page" are permanent.** The page doesn’t move and lives until the end of the world, so the bucket isn’t freed or recreated: a new one only appears when the texture first hits the page.
 
-**Слот с отрезком `rtDesc`.** Запись слота берётся из распределителя отрезков (наименьший подходящий свободный, освобождённые сливаются с соседями), `instanceCustomIndex` — первая запись. **Цельный ландшафт** (`OPENGOTHIC_STREAMING=0`, `-benchmark`) — теми же слотами, а не префиксом: `Landscape` целого мира даёт те же две BLAS (те же геометрии в том же порядке, маска `0xFF`, флаги), только экземплярами-слотами, а не 0 и 1. Один путь кода вместо двух.
+**Slot with a segment `rtDesc`.** Slot recording is taken from the segment allocator (the least suitable free, freed merge with neighbors), `instanceCustomIndex` is the first entry. **Whole landscape** (`OPENGOTHIC_STREAMING=0`, `-benchmark`) — the same slots, not the prefix `Landscape` the whole world gives the same two BLAS (Same geometry in the same order, mask `0xFF`flags), only in slot instances, not 0 and 1. One code path instead of two.
 
-**BLAS строит `Landscape`** при создании, то есть при публикации куска, и отдаёт в `Resources::recycle` при уходе. Слот берёт следующий кадр в `VisualObjects::updateRtScene`, как у объектов. Вода — как раньше: своя BLAS подмеша и обычный слот, теперь из буферов страницы.
+**BLAS build-up `Landscape`** when creating, that is, when publishing a piece, and gives to `Resources::recycle` when leaving. Slot takes the next frame in `VisualObjects::updateRtScene`, like objects. Water as before: its BLAS mix and regular slot, now from page buffers.
 
-### Замер до правок
+### Frozen to the edges
 
-`main` `23b3f8bcd`, Ryzen, RTX 3080, Vulkan, 2560×1440, `-rt 1 -gi 1`. Числа о кусках собрал временный код, который в ветку не вошёл: при загрузке он упаковал все 403 куска Хориниса и разложил их подмеши по материалу так же, как `Landscape` (без `AdditiveLight`).
+`main` `23b3f8bcd`, Ryzen, RTX 3080, Vulkan, 2560×1440, `-rt 1 -gi 1`. Numbers about the pieces collected a temporary code, which was not included in the branch: when loading it packed everything 403 a piece of Khorinis and spread them out on the material as well as `Landscape` (without `AdditiveLight`).
 
-| На кусок | медиана | максимум | сумма по миру |
+| A piece | median | maximum | world-size |
 |---|---:|---:|---:|
-| мешлетов | 5 | 412 | 13 908 |
-| подмешей | 4 | 79 | 3699 |
-| — сплошных | 2 | 75 | 2915 |
-| — с альфа-тестом | 1 | 10 | 585 |
-| — воды | 0 | 2 | 192 |
-| — прочих (в лучи не входят) | 0 | 2 | 7 |
-| треугольников | 120 | 15 754 | 472 200 |
-| — сплошных | 87 | 14 897 | 352 084 |
-| — с альфа-тестом | 6 | 2827 | 108 844 |
-| — воды | 0 | 392 | 10 530 |
-| треугольников с добивкой мешлетов до 64 (столько получает BLAS) | 320 | 26 368 | 890 112 |
+| smacklet | 5 | 412 | 13 908 |
+| mixer | 4 | 79 | 3699 |
+| — solid | 2 | 75 | 2915 |
+| — alpha-test | 1 | 10 | 585 |
+| — water-water | 0 | 2 | 192 |
+| — others not (included in the rays) | 0 | 2 | 7 |
+| triangle | 120 | 15 754 | 472 200 |
+| — solid | 87 | 14 897 | 352 084 |
+| — alpha-test | 6 | 2827 | 108 844 |
+| — water-water | 0 | 392 | 10 530 |
+| triangles with finishing of the meslets to 64 (so much gets BLAS) | 320 | 26 368 | 890 112 |
 
-Сплошное есть в 387 кусках, альфа-тест — в 224, вода — в 189. Многие куски — море у края мира: один мешлет и два треугольника воды.
+It's all in 387 chunks, alpha test -- in 224water, in 189. Many pieces are the sea at the edge of the world: one meslet and two triangles of water.
 
-- **Две склеенные BLAS:**
-  - сплошное — 300 геометрий, 544 448 треугольников с добивкой, 42,44 МБ;
-  - альфа-тест — 29 геометрий, 189 696 треугольников, 13,28 МБ;
-  - вместе **55,72 МБ**.
-- **TLAS** после облёта — 7,99 МБ на 20 846 экземпляров.
-- **Цельный путь кроме того строил BLAS на каждый подмеш ландшафта** (≈ столько же байт). В TLAS они не входили и лежали без дела.
-- **Облёт `streaming-flythrough`** под лучами:
-  - без таймеров GPU: p99 бег/полёт 12,52 / 12,93 мс;
-  - с таймерами, три прогона — в таблице приёмки.
-- **Пять мест стенда** — в таблице приёмки, столбец «цельный».
-- **Загрузка:** `landscape_pack` 234 / 231 мс, `landscape_view` 1579 мс с холодным кэшем конвейеров и 470 мс с тёплым.
+- **Two glued together BLAS:**
+  - solid – 300 geometries, 544 448 triangles with finishing, 42,44 MB;
+  - alpha test – 29 geometries, 189 696 triangles, 13,28 MB;
+  - together **55,72 MB**.
+- **TLAS** after flying - 7,99 MB on 20 846 instances.
+- **The whole path also built a BLAS on every mix of landscape** (≈ enough byte). They didn't enter TLAS and lay idle.
+- **Flying `streaming-flythrough`** sub-light:
+  -  GPU: p99 Run/Flight 12,52 / 12,93 ms;
+  - with timers, three runs - in the acceptance table.
+- **Five seats in the test environment** — in the acceptance table, the "column whole".
+- **Downloading:** `landscape_pack` 234 / 231 ms, `landscape_view` 1579 ms with cold pipeline cache and 470 ms with warm.
 
-### Что сделано
+### Work completed
 
-- **Tempest** (`lib/Tempest`, Vulkan и Metal):
-  - `RtGeometry` из буферов хранения: вершины с шагом, индексы класса `i32`, отрезок. На Vulkan буферы хранения при ray query уже получали флаг входа сборки, на Metal нужен только сдвиг индексов, кратный 32 байтам (у страницы он кратен 768).
-  - Счётчик живых структур `tempestProbeAccelerationStructureCount()` для теста.
-  - DX12 не тронут.
-- **Страницы ландшафта** (`staticmesh.cpp`). Со сценой лучей у страницы третий буфер — 32-битные индексы мешлетов в вершинах страницы. При публикации к индексам куска прибавляется первая вершина его отрезка. У потокового `StaticMesh` при сцене лучей есть срезы подмешей: по ним вода находит свою BLAS. Новые методы `rtIbo`, `rtFirstIndex`, `rtGeometry`. Без сцены лучей страница прежняя.
-- **`Landscape`** строит при создании до двух BLAS — сплошное и альфа-тест, геометрия на подмеш — из своей страницы или из своих буферов (цельный мир, ткань оригинала). Регистрирует их в `VisualObjects::addRtLandscape`, при уходе освобождает (`freeRtLandscape`) и отдаёт BLAS в `Resources::recycle`. `setVisible` (ткань оригинала) ставит маску 0. BLAS подмеша строится теперь только у воды.
+- **Tempest** (`lib/Tempest`, Vulkan and Metal):
+  - `RtGeometry` from storage buffers: tops with step, `i32` class indexes, segment. On Vulkan, storage buffers at ray query have already received the assembly input flag, on Metal you need only an index shift multiple of 32 bytes the (page has a multiple of it 768).
+  -  `tempestProbeAccelerationStructureCount()` living structure counter for test.
+  - DX12 untouched.
+- **Landscape pages** (`staticmesh.cpp`). With the ray scene at the page, the third buffer is the 32-bit indices of the slugs at the tops of the page. When publishing to the indexes of the piece, the first top of its segment is added. The streaming `StaticMesh` at the scene of the rays has sections of mixing: on them the water finds its own BLAS. New methods `rtIbo`, `rtFirstIndex`, `rtGeometry`. No ray scene, old page.
+- **`Landscape`** builds up to two BLAS solid and alpha test, geometry for mixing - from your page or from your buffers whole (world, fabric of the original). Registers them in `VisualObjects::addRtLandscape`, releases them (`freeRtLandscape`) and gives them BLAS in the care of the employee `Resources::recycle`. `setVisible` (fabric of the original) puts on a mask 0. BLAS the stain is now only built by water.
 - **`RtScene`:**
-  - у слота отрезок записей `rtDesc` из распределителя;
-  - `setLandscapeSlot` — слот BLAS с несколькими геометриями;
-  - склеенный префикс, обход ландшафта и флаг `rtLandscape` убраны;
-  - массивы вёдер дополняются до 1024 записей (ниже — почему);
-  - строка журнала `render: rt landscape` (не чаще раза в секунду) и поля ландшафта в `render: rt scene`.
-- **`World::World`**: условие про лучи ушло из `streamLandscape`, строка журнала осталась только про `-benchmark`.
-- **Проверки:**
-  - жизненный цикл — `landscapeRtLifetime` в `gothic-mesh-gltf-test`;
-  - сценарий `streaming-shots-low-sun.bench`;
+  - the slot has a segment of `rtDesc` records from the distributor;
+  - `setLandscapeSlot` —  BLAS slot with multiple geometries;
+  - glued prefix, landscape circumference and `rtLandscape` flag removed;
+  - buckets are supplemented to 1024 records (below - why);
+  -  `render: rt landscape` log line (no more than once per second) and landscape fields in `render: rt scene`.
+- **`World::World`**: condition about the rays left `streamLandscape`, the line of the journal remained only about `-benchmark`.
+- **Checks:**
+  - life cycle - `landscapeRtLifetime` in `gothic-mesh-gltf-test`;
+  - scripture `streaming-shots-low-sun.bench`;
   - `scripts/gi_compare.py --tolerance`.
 
-**Массивы вёдер — найдено по ходу.** Tempest строит раскладку набора дескрипторов из точного размера bindless-массива, если в нём меньше 1024 записей. Каждое новое ведро сцены лучей давало новую раскладку, и все конвейеры лучей (`probe_trace`, `fog_sky_vis`, тени `*_rq`) компилировались заново. `DrawBuckets` эту ловушку уже обходит ([журнал стриминга, 2026-11-02](../../../docs/world-streaming.md#рывки-кадра-на-vulkan-от-роста-bindless-массивов-2026-11-02)), `RtScene` — нет.
+**Buckets arrays - found along the way.** Tempest builds a layout of a set of descriptors from the exact size of the bindless array if it has fewer 1024 records. Each new bucket of the ray scene gave a new layout, and all the ray pipelines (`probe_trace`, `fog_sky_vis`, shadows `*_rq`) were compiled anew. `DrawBuckets` this trap is already bypassed ([streaming-book, 2026-11-02](../../../docs/world-streaming.md#twisting-frame-on-vulkan-from-the-growth-of-bindless-arrays-2026-11-02)), `RtScene` - no.
 
-С кусками новых вёдер «текстура, страница» на прогреве больше: 102 пересборки массивов против 25. Поэтому и рывков больше:
+With chunks of new buckets, "text, page" on warming up is more: 102 reassembly arrays vs 25. So there's more jerks:
 
-| Прогрев облёта под лучами | `main` | куски без дополнения | куски с дополнением |
+| Warming up the flyby | `main` | pieceless | chunks |
 |---|---:|---:|---:|
-| кадров с `encode_main` > 20 мс, холодный кэш конвейеров | 25 (18,6 с) | 57 (39 с) | 2 (0,17 с) |
-| то же, тёплый кэш | 6 (1,6 с) | 8 (2,3 с) | 2 (0,12–0,13 с) |
-| вычислительных конвейеров за 10 с после загрузки (из них после загрузки) | 178 (96) | 310 (228) | 86 (4) |
-| `first_frame`, тёплый кэш, мс | 300 | 968 | 194–202 |
+|  `encode_main` > 20 ms, cold pipeline cache | 25 (18,6 s) | 57 (39 s) | 2 (0,17 s) |
+| same, warm cache | 6 (1,6 s) | 8 (2,3 s) | 2 (0,12–0,13 s) |
+| computational pipelines for 10 after loading of (them after loading) | 178 (96) | 310 (228) | 86 (4) |
+| `first_frame`, warm cache, ms | 300 | 968 | 194–202 |
 
-С дополнением раскладка одна, пока вёдер не больше 8192, и пересборка конвейеров уходит совсем, в том числе та, что была на `main`. Дополнение — до 1024 записей, а не до кратного 1024. Массив текстур пересобирается при каждой смене уровня текстуры, и длинный массив сделал бы её дороже.
+With the addition of the layout one, until the buckets are no more than 8192, and the reassembly of pipelines goes away completely, including the one that was on the bucket `main`. Supplement - up to 1024 records, not up to multiples 1024. The texture array reassembles with each change in texture level, and a long array would make it more expensive.
 
-### Приёмка
+### Acceptance
 
 Ryzen, RTX 3080, Vulkan, 2560×1440, `-rt 1 -gi 1`.
 
-- **Цельный путь** — `main` `23b3f8bcd`: три облёта с таймерами GPU и стенд на пяти местах.
-- **По кускам:**
-  - облёт — два прогона итогового кода `cdd0447b5`, в скобках разброс всех шести прогонов ветки;
-  - стенд — прогон из `gi-eye-check.sh` на `7e69dd6f5` и прогон на `1fe8b9ef9`. Ветки различаются только длиной дополнения массивов вёдер, а работы GPU в проходах она не меняет.
+- **A whole path** — `main` `23b3f8bcd`: three flybys with GPU timers and test bench in five seats.
+- **By bits:**
+  - flyover - two runs of the final code `cdd0447b5`, in brackets the spread of all six runs of the branch;
+  - test bench – run from `gi-eye-check.sh` to `7e69dd6f5` and run to `1fe8b9ef9`. The branches differ only in the length of the addition of the arrays of buckets, and the work of GPU in the passages it does not change.
 
-Данные — `/mnt/shared/gothic-ai/rt-1c/2026-11-13/`: `before/`, `after/`, `perf/`, `gi-eye-check/`, скрипты разбора — `tools/`.
+Data - `/mnt/shared/gothic-ai/rt-1c/2026-11-13/`: `before/`, `after/`, `perf/`, `gi-eye-check/`, parsing scripts — `tools/`.
 
-**Картинка**
+**Picture**
 
-| Проверка | Итог |
+| Verification | Outcome |
 |---|---|
-| `gi-eye-check.sh` с подгрузкой, пороги прежние | прошла. `gi-clips`: 77 % клеток в ±15 %, тёмные интерьеры 80 %. По кадрам вне допуска те же клетки, что у `main` (в одном кадре 5 → 4). Поворот — 1,6 %, затухание — 900 мс, сторож привыкания — ok, GI на местах ≤1,13 мс |
-| `streaming-shots`, по кускам против `OPENGOTHIC_STREAMING=0`, клетки ±5 % (`gi_compare.py --tolerance 5`) | **100 % из 96 клеток**, отклонение ≤1 %. До дополнения массивов и после — одинаково |
-| Низкое солнце (`streaming-shots-low-sun`: четыре места в 20:30, остров ещё и в 6:00) | **100 % из 103 клеток** в ±5 %, гавань 0,97–1,00. Пары на глаз неотличимы (`view/low-sun-*-pair.png`) |
+| `gi-eye-check.sh` loaded, the thresholds are the same | passed. `gi-clips`: 77 % ±15 % of cells, dark interiors 80 %. Outside the box, the same cells as `main` (in one frame 5 → 4). Rotation - 1,6 %, attenuation - 900 ms, watchman of addiction - ok, GI in places ≤1,13 ms |
+| `streaming-shots`, snippets against `OPENGOTHIC_STREAMING=0`, cells ±5 % (`gi_compare.py --tolerance 5`) | **100 %  96 cells**, deviation ≤1 %. Before the addition of arrays and after - the same |
+| Low sun low sun (`streaming-shots-low-sun`four places in 20:30The island is also in 6:00) | **100 %  103 cells** ±5 %, harbor 0,97–1,00. Pairs indistinguishable (`view/low-sun-*-pair.png`) |
 
-Попиксельно пары отличаются сильнее всего в гавани: в 38 % пикселей больше чем на 2 уровня, средняя разница 3,3. По фазовой корреляции это сдвиг кадра на (0,09; −0,06) пикселя, резкость кадров одинакова. Камера смотрит от героя, а герой после `goto pos` оседает по физике в другом числе кадров, когда подгрузка ждёт куски. Свет не меняется: клетки сходятся до 1 %.
+Pairs differ most in the harbor: in 38 % of pixels are greater than in 2 level, the average difference is the difference 3,3. The phase correlation is a shift of the frame to (0,09; −0,06) pixel, the sharpness of the frames is the same. The camera looks from the hero, and the hero after `goto pos` settles down in physics in a different number of frames, as the loading waits for pieces. Light does not change: the cells converge 1 %.
 
-**Кадр**
+**Frame**
 
-| | цельный (`main`) | по кускам |
+| | solid (`main`) | piecewise |
 |---|---:|---:|
-| облёт, p99 бег, мс | 11,93–12,14 | 11,82–12,34 (11,82–12,34) |
-| облёт, p99 полёт, мс | 12,34–12,75 | 12,27–12,63 (12,27–13,05) |
-| облёт, GPU кадра на беге, мс | 3,85–3,92 | 3,82–3,83 |
-| публикация куска, p99 / максимум, мс (прогрев, 359 Far) | без лучей 0,75 / 0,97 | **0,98–1,02 / 1,11–1,18** (0,93–1,06 / 1,11–1,23) |
-| `RT-TLAS` на облёте, мс GPU | 0,262–0,265 (p95 ≤0,281) | 0,277–0,278 (p95 ≤0,297) |
-| `RT-TLAS` в интерьере стенда, мс GPU | 0,267 (p95 0,284) | 0,274 / 0,281 (p95 0,292 / 0,305) |
-| `rt_scene` на беге без публикаций: p99 / максимум, мс | 0,068–0,070 / 0,13–0,16 | **0,077 / 0,15–0,26** |
-| то же, кадров дороже 0,1 мс из ≈13 300 | 5–8 | 22–24 (16–51) |
-| `rt_scene` на полёте: p99 / максимум, мс | 0,0015 / 0,015 | 0,0015 / 0,008–0,016 |
+| flyby, p99 run, MS | 11,93–12,14 | 11,82–12,34 (11,82–12,34) |
+| fly, p99 flight, MS | 12,34–12,75 | 12,27–12,63 (12,27–13,05) |
+| flying, GPU frame on the run, MS | 3,85–3,92 | 3,82–3,83 |
+| publication of the piece, p99 /max, MS (warming up, 359 Far) | rayless 0,75 / 0,97 | **0,98–1,02 / 1,11–1,18** (0,93–1,06 / 1,11–1,23) |
+| `RT-TLAS` on the flyby, ms GPU | 0,262–0,265 (p95 ≤0,281) | 0,277–0,278 (p95 ≤0,297) |
+| `RT-TLAS` in the interior of the test bench, ms GPU | 0,267 (p95 0,284) | 0,274 / 0,281 (p95 0,292 / 0,305) |
+| `rt_scene` on the run without publications: p99 / maximum, MS | 0,068–0,070 / 0,13–0,16 | **0,077 / 0,15–0,26** |
+| the same frames are more expensive 0,1 ms from ≈13 300 | 5–8 | 22–24 (16–51) |
+| `rt_scene` on flight: p99 /maximum, MS | 0,0015 / 0,015 | 0,0015 / 0,008–0,016 |
 
-Публикаций на маршрутах облёта нет: все куски опубликованы на прогреве.
+There are no publications on the flyby routes: all pieces are published on warming up.
 
-| Весь GI, мс GPU (проходы `GI*`, `LightsTree`, `ShadowMap #1`, `AmbientLight` сверх 0,075) | цельный | по кускам |
+| All GI, MS GPU ( `GI*`, `LightsTree`, `ShadowMap #1`, `AmbientLight` over and above 0,075) | solid | piecewise |
 |---|---:|---:|
-| рынок | 1,059 | 1,043 / 1,057 |
-| гавань | 1,131 | 1,133 / 1,118 |
-| лес | 1,070 | 1,055 / 1,064 |
-| интерьер | 0,975 | 0,961 / 0,984 |
-| бой | 1,079 | 1,058 / 1,092 |
+| market | 1,059 | 1,043 / 1,057 |
+| harbor | 1,131 | 1,133 / 1,118 |
+| forest | 1,070 | 1,055 / 1,064 |
+| interior | 0,975 | 0,961 / 0,984 |
+| fight | 1,079 | 1,058 / 1,092 |
 
-**Загрузка и память**
+**Loading and memory**
 
-| | цельный | по кускам |
+| | solid | piecewise |
 |---|---:|---:|
-| `landscape_pack`, мс | 226–232 | 94–99 |
-| `landscape_view`, мс, тёплый кэш конвейеров | 470–489 | 210–234 |
-| `landscape_view`, мс, первый прогон бинаря | 1579 | 1565 |
-| BLAS ландшафта после прогрева | 2 BLAS, 734 144 треугольника, **55,72 МБ** | 613 BLAS, 869 952 треугольника, **62,18 МБ (+11,6 %)** |
-| страницы ландшафта: занято / ёмкость, МиБ | без лучей 33,96 / 40 | 44,14 / 52 (+30 %) |
-| TLAS, экземпляров | 7,99 МБ, 20 846 | 7,95–8,06 МБ, 21 736 |
-| вёдер сцены лучей | 977 | 1269 |
+| `landscape_pack`, ms | 226–232 | 94–99 |
+| `landscape_view`, MS, warm pipeline cache | 470–489 | 210–234 |
+| `landscape_view`, MS, first run of the binary | 1579 | 1565 |
+| BLAS post-heating | 2 BLAS, 734 144 triangle, **55,72 MB** | 613 BLAS, 869 952 triangle, **62,18 MB (+11,6 %)** |
+| landscape pages: occupied / capacity, MIB | rayless 33,96 / 40 | 44,14 / 52 (+30 %) |
+| TLAS, copy | 7,99 MB, 20 846 | 7,95–8,06 MB, 21 736 |
+| ray-stage | 977 | 1269 |
 
-Треугольников в BLAS больше на 18 %: кусок обрезает мешлеты по своей границе, они выходят менее полными, а добивка мешлета до 64 треугольников идёт в BLAS вырожденными треугольниками, как и у цельного пути. Байт больше только на 11,6 %, порог +30 % не превышен.
+Triangles in BLAS are more by 18 %: the piece cuts the mestles along its border, they come out less complete, and the finishing of the meslet to 64 triangles goes to BLAS with degenerate triangles, as well as in the integral path. Bytes are only greater by 11,6 %, the threshold of +30 % is not exceeded.
 
-**Жизненный цикл.** Проверка `landscapeRtLifetime` в `gothic-mesh-gltf-test` (Ryzen, 9825 утверждений, прошла):
-- два куска с `-rt 1`, два круга «Near → телепорт за 10 км → Near»;
-- после публикации — два активных экземпляра ландшафта, после ухода — ни одного;
-- страница занята с третьим буфером;
-- второй кусок страницы читает свои треугольники: его 32-битные индексы (прочитаны из буфера страницы) лежат в вершинах его мешлета, а геометрия для лучей начинается с его первого мешлета;
-- BLAS ушедших кусков живут в `Resources::recycle`, пока не пройдут кадры в полёте;
-- отрезки `rtDesc` переиспользуются;
-- живые структуры и буферы между кругами не растут, после мира возвращаются к исходному числу.
+**Life cycle.**  `landscapeRtLifetime` `gothic-mesh-gltf-test` (Ryzen, 9825 statements, QQ statements, passed):
+- two pieces with `-rt 1`, two circles "Near → teleporter per 10 km → Near";
+- after publication - two active copies of the landscape, after leaving - none;
+- page is occupied with third buffer;
+- the second piece of the page reads its triangles: its 32-bit indexes (read from the page buffer) lie at the tops of its meshlet, and the geometry for the rays begins with its first meshlet;
+- BLAS the missing pieces live in `Resources::recycle` until the footage passes in flight;
+-  `rtDesc` segments are reused;
+- the living structures and buffers between the circles do not grow, and after world return to the original number.
 
-Обе новые защиты проверены поломкой: без сдвига индексов на первую вершину отрезка (`+base` в `LandscapePages::allocate`) тест падает на индексах, а с `part.blas = Tempest::AccelerationStructure()` вместо `Resources::recycle` в `~Landscape` — на числе живых структур.
+Both new protections are tested by breakdown: without shifting the indexes to the first top of the segment (`+base` in `LandscapePages::allocate`), the test falls on the indices, and with `part.blas = Tempest::AccelerationStructure()` instead of `Resources::recycle` in `~Landscape` – on the number of living structures.
 
-**Без лучей.** `streaming-shots` ветки против `main` — побайтно те же кадры, кроме 2 пикселей кадра после телепорта (до 10 уровней). Страницы те же: 4 по 10 МиБ, занято 6,34 МиБ, третьего буфера нет.
+**No rays.** `streaming-shots` branches vs. `main` - bytes the same frames, except for the 2 pixels of the frame after the teleport (up to 10 levels). Pages same: 4 on 10 MB, occupied by 6,34 MB, third buffer no.
 
-**Mac** (прогон ведущего). M1 Pro, Metal, окно 800×600, сценарий `streaming-shots`, бинарь ветки на `d5e487961`. Во время прогонов Mac был загружен чужими процессами (load average 180–400).
+**Mac** (lead-run). M1 Pro, Metal,  800×600 window, `streaming-shots` script, branch binar `d5e487961`. During the run Mac was loaded with other people's processes (load average 180–400).
 
-| Запуск | Итог |
+| Running | Outcome |
 |---|---|
-| без лучей, подгрузка | сценарий завершён, 5 кадров, 109 с |
-| `-rt 1`, без GI, подгрузка | завершён, 5 кадров, 48 с; `ray query = 1`, `streaming=1` |
-| `-rt 1 -gi 1`, цельный (`OPENGOTHIC_STREAMING=0`) | завершён, 140 с |
-| `-rt 1 -gi 1`, подгрузка, три запуска | два завершены (145 и 156 с), один потерял устройство на 82-й секунде |
+| rayless, loading | script completed, 5 frames, 109 s |
+| `-rt 1`, without GI, loading | completed, 5 frames, 48 s; `ray query = 1`, `streaming=1` |
+| `-rt 1 -gi 1`, solid (`OPENGOTHIC_STREAMING=0`) | completed, 140 s |
+| `-rt 1 -gi 1`, loading, three launches | two completed (145 and 156 s), one lost the device at 82 second |
 
-- Кадры `-rt 1 -gi 1` по кускам против цельного (`gi_compare.py --tolerance 5`): 100 % из 120 клеток в ±5 %, медиана 1,00 на всех пяти кадрах.
-- Потеря устройства — `DeviceLostException`, `MTLCommandBufferErrorDomain Code=1 "Impacting Interactivity"`, сразу после `goto NW_FOREST_PATH_16`. Сторож GPU macOS обрывает буфер команд, который слишком долго занимает видеокарту.
-- На этом телепорте старые куски уходят, а Near новые (квадрат 5×5 вокруг героя и ещё один вокруг камеры, если она в другом куске) публикуются синхронно в одном кадре: до двух BLAS на кусок, то есть до ≈50 BLAS. Кроме того, пробы GI светятся заново.
-- На Metal каждая BLAS собирается своим буфером команд в очереди кадра (`MtAccelerationStructure`, `submitBuild`), так что одного длинного буфера сборки BLAS не дают, но вся их работа встаёт в очередь перед кадром. Цельный путь с GI на том же телепорте прошёл один раз из одного, подгрузка — два из трёх; по трём запускам на загруженном Mac причину не разделить.
+-  `-rt 1 -gi 1` frames on pieces vs. whole (`gi_compare.py --tolerance 5`): 100 % of 120 cells in ±5 %, median 1,00 on all five frames.
+- Loss of the device – `DeviceLostException`, `MTLCommandBufferErrorDomain Code=1 "Impacting Interactivity"`, immediately after `goto NW_FOREST_PATH_16`.  GPU macOS watchdog breaks command buffer that takes too long for graphics card.
+- On this teleport, the old pieces are gone Near new (square 5×5 around the hero and another around the camera, if it is in another piece) are published synchronously in one frame: up to two BLAS by a piece, that is, before ≈50 BLAS.  GI samples also glow again.
+- On Metal, each BLAS is assembled with its own command buffer in the frame queue (`MtAccelerationStructure`, `submitBuild`), so that one long BLAS build buffer is not given, but all their work gets in line before the frame. A single path with GI on the same teleport passed once out of one, loading - two out of three; three launches on a loaded Mac reason not to share.
 
-### Что не сошлось
+### What didn't fit
 
-- **`rt_scene` на беге без публикаций: p99 в пределе, отдельные кадры — нет.** p99 — 0,077 мс при пределе 0,1. Но 22–24 кадра из 13 300 дороже 0,1 мс, у `main` таких 5–8; максимум 0,26 мс против 0,16. 50 из 51 таких кадров лежат в двух кадрах от смены уровня текстуры. Причина — `RtScene::refreshTextures`: он пересоздаёт весь массив текстур сцены лучей, когда меняется поколение текстур. По кускам массив длиннее (1269 вёдер против 977), а уровни текстур меняются чаще (304 кадра со сменой против 233): текстуры ландшафта теперь тоже подгружаются по кольцам кусков. Механизм тот же, что на `main`; в этом шаге не правился. Как погасить: менять в массиве только сменившиеся текстуры, банками по кадрам в полёте, как это делает `DrawBuckets`. Долг записан — [#1281](https://github.com/kaifaty/GothicAI/issues/1281).
-- **`RT-TLAS` в интерьере:** p95 одного прогона — 0,305 мс, среднее 0,274–0,281 при пределе 0,3. Экземпляров на 890 больше.
-- **`gi-eye-check.sh` прошёл на `7e69dd6f5`, до двух коммитов о длине массивов вёдер.** Картинку эти коммиты не меняют: они меняют раскладку набора дескрипторов, а шейдеры индексируют только настоящие вёдра. Кадры `streaming-shots` и низкого солнца на итоговом `cdd0447b5` сняты заново: те же 100 % клеток.
-- **`gothic-worldbase-contract` без `GOTHIC_DIR` с `Data/` падает до проверки.** Ошибка — «нет `~/gothic-ai/game-settings/Data`»: окружение проверки, а не код. С `REMOTE_ENV=GOTHIC_DIR=~/gothic-ai/game` контракт прошёл.
+- **`rt_scene` on the run without publications: p99 at the limit, individual frames – no.** p99 — 0,077 ms limiting 0,1. But 22–24 frames from 13 300 are more expensive than 0,1 ms, `main` such 5–8; maximum 0,26 ms vs 0,16. 50 from 51 such frames lie within two frames of the change in texture level. The reason is `RtScene::refreshTextures`: it recreates the entire array of textures of the ray scene as the generation of textures changes. The array is longer in chunks (1269 buckets vs. 977), and texture levels change more often (304 frame with a change against 233): the textures of the landscape are now also loaded along the rings of the pieces. The same mechanism as the `main`; this step is not correct. How to repay: change in the array only changed textures, banks on personnel in flight, as it does `DrawBuckets`. Debt is recorded - [#1281](https://github.com/kaifaty/GothicAI/issues/1281) (**closed 2026-11-30**: on `streaming-flythrough` 1440p `-rt 1 -gi 1` staff `rt_scene > 0,1 мс` — **0** from 17 269, p99 **0,0080 ms**, maximum **0,0738 ms**; `streaming-shots` 100 %  120 cells ±5 %).
+- **`RT-TLAS` interior:** p95 one run - 0,305 ms, average 0,274–0,281 at the limit 0,3. More copies on 890.
+- **`gi-eye-check.sh` passed on `7e69dd6f5`, up to two commits about the length of the arrays of buckets.** These commits do not change the picture: they change the layout of the descriptor set, and shaders index only real buckets.  `streaming-shots` and low sun shots on `cdd0447b5` re-shot: same 100 percent of cells.
+- **`gothic-worldbase-contract`  `GOTHIC_DIR` without `Data/` drops to check.** Error: "No `~/gothic-ai/game-settings/Data`": A validation environment, not a code. With `REMOTE_ENV=GOTHIC_DIR=~/gothic-ai/game`, the contract passed.
 
-### Ограничения
+### Limitations
 
-- **Кусков дальше `Far` (1 км) в сцене лучей нет.** Луч тени солнца длиннее, так что гора дальше 1 км может перестать затенять. В пяти кадрах низкого солнца потерь не видно, но в других местах они возможны.
-- **Память.** BLAS ландшафта +11,6 %, страницы с лучами +30 %. Сжатия BLAS нет, оно — следующий шаг.
-- **Вёдра «текстура, страница».** Текстура, которая лежит в четырёх страницах, занимает четыре ведра. Новое ведро пересоздаёт массивы дескрипторов в своём кадре (за прогрев облёта — 105 раз), но раскладку конвейеров больше не меняет.
-- **Вода** — по BLAS на подмеш и слоту, как в цельном пути.
-- **DX12** трассировки в кадре по-прежнему не умеет.
-- **Mac с `-rt 1 -gi 1` и подгрузкой:** один из трёх запусков потерял устройство на телепорте (разбор выше). GI на Mac не принят и не включён (план — запекание, 2в); `-rt 1` без GI проходит.
+- **Pieces beyond `Far` (1 km) in the scene are not rays.** The ray of the sun's shadow is longer, so the mountain beyond 1 km may stop shaded. Five low sun shots show no loss, but other locations may.
+- **Memory.** BLAS  +11,6 % landscape, pages with rays +30 %.  BLAS is not compressed, it is the next step.
+- **Buckets "Text, page".** The texture, which lies in four pages, occupies four buckets. The new bucket recreates the arrays of descriptors in its frame (for warming up the flyby - 105 times), but the layout of the pipelines no longer changes.
+- **Water** —  BLAS on the mix and slot, as in the whole path.
+- **DX12** the tracing in the frame still can not.
+- **Mac  `-rt 1 -gi 1` and loaded:** one of the three launches lost the device on the teleport (examination above). GI on Mac not accepted or included plan (- baking, baking, etc. 2in); `-rt 1` without GI.

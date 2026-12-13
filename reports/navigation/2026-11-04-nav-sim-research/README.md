@@ -1,200 +1,200 @@
-# nav-sim: исследование быстрого стенда навигации
+# nav-sim: fast-paced
 
-Цель — собирать опыт и обучать навигацию NPC хотя бы в 10 раз быстрее, чем нынешний путь через `gothic-body-runner`. Здесь собраны три ответа на вопросы правила «Новое — сначала исследование»:
-- как это делают другие;
-- что умеют наши движок и код;
-- что показали замеры на Ryzen и на RTX 3090.
+The goal is to gather experience and learn navigation NPC at least 10 faster than the current path through `gothic-body-runner`. Here are three answers to the questions of "the rule New - first study":
+- how others do it;
+- what our engine and code can do;
+- what was measured on Ryzen and on RTX 3090.
 
-Затем варианты, способ приёмки, план и риски. Стенда в этой работе нет. Из его частей перенесена на GPU только память, чтобы её измерить (§3.6). Пользователь выбрал гибрид (вариант 2б) 4 ноября 2026 года.
+Then options, acceptance method, plan and risks. There's no test bench in this job. Only memory is transferred to GPU to measure it (§3.6). The user has selected a hybrid (option 2b) 4 november 2026 year-end.
 
-## Коротко
+## Summary
 
-- **Сейчас** одно решение HD-политики в runner стоит ≈5,9 мс одного потока: сеть 2,35 мс, мир 1,95, память 0,72, глаз 0,54, encode 0,23 (N=50, 1 runner). Это 170–196 решений/с на поток. Профиль, по которому ставили задачу, был снят на старой сети раунда 2. В нём сеть стоила 0,26 мс, а HD-сеть в runner стоит в 9 раз дороже.
-- **Ускорения внутри runner** снимают ≈2–2,9 мс из 5,9: вывод пачкой, память сразу во входы сети, Embree. Получается 1,5–2×. Мир движка (1,95 мс) остаётся, поэтому 10× так не получить.
-- **Отдельный CPU-стенд** без движка стоит ≈0,8–0,9 мс потока на решение: глаз на Embree 43 мкс, память 650, CharacterVirtual 45, дороги и награда 76, а сеть считается на GPU. На 28 потоках общего Ryzen это ≈13–24 тыс. решений/с, 8–15× от нынешнего HD-пути. Предел — память (80% решения), а не лучи и не сеть. До 25 000/с её нужно ускорить вдвое.
-- **Память на GPU** (§3.6) побитно совпадает с движком на всех 5 653 считываниях, и на RTX 3090, и на RTX 3080. На 3080 Ryzen при 2 048–4 096 агентах она стоит 17–18 мкс на решение, на 3090 при 2 048–8 192 агентах — 12–14 мкс. На CPU та же работа стоит ≈650 мкс потока. Видеопамяти нужно ≈1,7 МиБ на агента: 2 048 агентов занимают 3,7 ГиБ и помещаются даже в RTX 3080 на Ryzen.
-- **Гибрид** — CPU-стенд, в котором память и сеть считаются на GPU (§4, вариант 2б). На CPU остаются глаз на Embree, CharacterVirtual, дороги и награда: ≈170–250 мкс потока на решение. На GPU — память и сеть, ≈20–21 мкс на решение на RTX 3080. Оценка сбора — ≈45–50 тыс. решений/с на одном Ryzen, ≈30× от нынешнего HD-пути. Если на той же карте идёт обучение, оно делит с ней GPU, и выходит ≈24–28 тыс./с — как раз цель.
-- **Полный GPU-стенд** не нужен: память больше не предел, а контроллера движения на GPU нет.
-- **Решение пользователя (2026-11-04): гибрид.** Работа на CPU та же, что в варианте 2, а самая трудная часть GPU — память с побитным совпадением — уже есть. Первый шаг прежний: пакетный вывод и слитая запись памяти в runner, они ускоряют нынешний сбор ещё до стенда.
+- **Current** one HD policy solution in runner costs ≈5,9 ms of one thread  2,35 ms network, 1,95 world, 0,72 memory, eyes 0,54, encode 0,23 (N=50, 1 runner). This is 170–196 decisions/s per stream. The profile that the task was assigned to was taken on the old network of the round 2. In it, the network cost 0,26 ms, and HD-network in runner is worth 9 times more expensive.
+- **Acceleration inside runner** remove ≈2–2,9 ms from 5,9: output by a packet, memory immediately into network inputs, Embree. It works 1,5–2×. Engine world (1,95 ms) remains, therefore 10× so not to get.
+- **Separate CPU test bench** without the engine costs ≈0,8–0,9 ms flow to the solution: an eye on Embree 43 μs  650, CharacterVirtual 45, roads and 76 reward, and the network counts as a GPU. On 28 threads, the total Ryzen is ≈13–24 thousand solutions/s, 8–15× from the current HD path. Limit: Memory (80% ) and not rays or network. To 25 000 / s, you need to double it.
+- **Memory on GPU** (§3.6) it is similar to the engine for all 5 653 readings, and RTX 3090and RTX 3080.  3080 Ryzen with 2 048–4 096 agents it costs 17–18 μs to solve  3090 with 2 048–8 192 agents - 12–14 µs. On CPU, the same work costs ≈650 μx of flow. Video memory is required ≈1,7 MB per agent 2 048 agents 3,7 GB and even fit into the RTX 3080 on Ryzen.
+- **hybrid** — CPU-a system where the memory and network are GPU (§4variant 2b).  CPU has an eye on Embree, CharacterVirtual, roads and reward: ≈170–250 μx of flow per solution.  GPU – memory and network, ≈20–21 μs per solution RTX 3080. Estimated collection - ≈45–50 thousand solutions / s on one Ryzen, ≈30× from the current HD path. If you're learning on the same card, it shares GPU with it, and you get ≈24–28 thousand/sec, which is the goal.
+- **Full GPU test bench** no need: memory is no longer the limit, and the motion controller on GPU is no longer.
+- **User solution (2026-11-04): Hybrid.** The CPU is the same as the 2, and the hardest part of GPU, the broken match memory, is already there. The first step is the same: batch output and the merged memory record in runner, they accelerate the current collection even before the test environment.
 
-## 0. Цель и расчёт
+## 0. Purpose and calculation
 
-| Что | Решений/с | 10⁸ решений | 10⁹ решений |
+| What | Decisions/c | 10⁸ decision-making | 10⁹ decision-making |
 |---|---|---|---|
-| Весь Ryzen сейчас (8 runner × 100 NPC, оценка ведущей сессии; старая сеть) | ≈2 500 | 11,1 ч | 4,6 сут |
-| Весь Ryzen сейчас, HD (8 runner × 100 NPC) | ≤ 1 570 по одному runner (8 runner очередь не допустила, §3.1) | ≥ 17,7 ч | ≥ 7,4 сут |
-| Обучение BC сейчас (B8×T64, корпус с диска) | ≈1 300 | 21 ч | 8,9 сут |
-| **Цель** | **25 000** | **1,1 ч** | **11 ч** |
+| All Ryzen now (8 runner × 100 NPC, lead session estimate; net) | ≈2 500 | 11,1 h | 4,6 slush |
+| All Ryzen now, HD (8 runner × 100 NPC) | ≤ 1 570  runner (8 runner is not allowed in line, §3.1) | ≥ 17,7 h | ≥ 7,4 slush |
+| Learning BC now (B8×T64, Disk case) | ≈1 300 | 21 h | 8,9 slush |
+| **Goal** | **25 000** | **1,1 h** | **11 h** |
 
-25 000 решений/с — это 10× от оценки 2 500. Ниже — тот же расчёт в бюджете одного решения:
-- у `gq` на Ryzen 28 потоков: 32 минус четыре, которые очередь держит свободными;
-- если весь сбор идёт на CPU, у одного решения 28 / 25 000 с = **1,12 мс потока**, а если четыре потока отдать обучению — 0,96 мс;
-- сейчас одно решение HD стоит 5,9 мс, в 5–6 раз больше бюджета;
-- сеть на GPU тянет 328 тыс. решений/с (fp16, пачка 4 096), обучение на GPU — 47–68 тыс. решений/с (§3.3). Значит, 25 000 упирается в CPU-часть, а не в GPU.
+25 000 decisions/c are 10× from the estimate 2 500. Below is the same calculation in the budget of one solution:
+-  `gq` on Ryzen 28 streams: 32 minus four that queue keeps free;
+- if all the collection goes to CPU, one 28 / 25 000 solution with = **1,12 stream**, a if four streams are given to training - 0,96 ms;
+- now one HD solution costs 5,9 ms, 5–6 times the budget;
+-  GPU network pulls 328 thousand solutions / s (fp16,  4 096)pack, GPU — 47–68 thousand solutions / s (§3.3). So 25 000 leans in CPU- Part, not part GPU.
 
-## 1. Как это делают другие
+## 1. How other projects do it
 
-Числа взяты из текста статей и официальной документации; «выведено» — моя арифметика. Единицы разные. Atari, VizDoom и DMLab считают кадры среды с пропуском 4 кадров, Habitat, BPS и Megaverse — шаги, которые видит обучение. «Только симулятор» значит без вывода политики и без обучения.
+Numbers taken from the text of articles and official documentation; "deduced" - my arithmetic. Units are different. Atari, VizDoom and DMLab count frames of the 4 frame skip environment, Habitat, BPS and Megaverse are the steps that learning sees. "Simulator only" means no policy output and no learning.
 
-| Система | Скорость | Железо | Что входит | Источник |
+| System system | Speed | Iron | What's in | Source |
 |---|---|---|---|---|
-| Habitat 2.0 | 1 191 шаг/с на 1 процесс, 8 186 на 1 GPU (16 процессов), 25 734 на 8 GPU | 2× Xeon Gold 6226R, 8× RTX 2080 Ti | рендер RGBD 128² и физика 1/30 с; только симулятор | [Habitat 2.0](https://arxiv.org/abs/2106.14405) |
-| DD-PPO | 2,5 млрд шагов за 2,75 сут на 64 GPU ≈ 10,5 тыс./с, ≈164 на GPU (выведено) | V100 | всё обучение, ResNet50 + LSTM | [DD-PPO](https://arxiv.org/abs/1911.00357) |
-| BPS (пакетный Habitat) | 19 900 кадров/с глубины (N=1024) против 180 у прежнего пути; 72 000 на 8 GPU | 1× RTX 3090; 8× RTX 2080 Ti | всё обучение: рендер, вывод, обучение | [BPS](https://arxiv.org/abs/2103.07013) |
-| EnvPool | 200 тыс. шагов/с Atari и 582 тыс. MuJoCo, асинхронно; подпроцессы Python — 48 тыс. и 105 тыс. | Ryzen 9 5950X, 32 потока | только симулятор, случайные действия | [EnvPool](https://arxiv.org/abs/2206.10558) |
-| Sample Factory | 135 893 кадра/с Atari, 146 551 VizDoom (потолок симулятора — 181 740 и 322 907) | 36 ядер + RTX 2080 Ti | всё обучение, APPO | [Sample Factory](https://arxiv.org/abs/2006.11751) |
-| Megaverse | сбор 327 тыс. наблюдений/с, обучение 42,7 тыс./с (GRU) | Ryzen 9 3900X + RTX 3090 | сбор отдельно от обучения | [Megaverse](https://arxiv.org/abs/2107.08170) |
-| Madrona | 1,9 млн шагов/с HideSeek (32 тыс. миров); CPU-версия того же движка — 160 тыс.; обычный CPU-симулятор — 6,9 тыс. | RTX 4090; i9-13900K | физика твёрдых тел, лучи LIDAR 360°, видимость; без вывода политики | [Madrona](https://madrona-engine.github.io/shacklett_siggraph23.pdf) |
-| GPUDrive (на Madrona) | до 2,3 млн шагов агентов/с; с PPO 200–500 тыс./с | RTX 4080 / A100 | LIDAR 3 000 лучей | [GPUDrive](https://arxiv.org/abs/2408.01584) |
-| Isaac Gym | Ant: 540 тыс. шагов/с в среднем при обучении (4 096 сред) | A100 | физика, наблюдения и награда на GPU | [Isaac Gym](https://arxiv.org/abs/2108.10470) |
-| legged_gym | 4 096 роботов, неровный рельеф обучается за ≈20 мин | RTX A6000 | всё обучение; рельеф — выборка из карты высот, не лучи | [Rudin 2021](https://arxiv.org/abs/2109.11978) |
-| Rmagine (Embree / OptiX) | CPU ≈29–92 млн лучей/с (19,7 млн и 55 тыс. граней, выведено); GPU 1,6–3,4 млрд лучей/с | Ryzen 7 3800X (8C/16T); RTX 3070 Laptop | только лучи | [Rmagine](https://arxiv.org/abs/2209.13397) |
+| Habitat 2.0 | 1 191 step/s on the 1 process 8 186 on 1 GPU (16 processes) 25 734 on 8 GPU | 2× Xeon Gold 6226R, 8× RTX 2080 Ti | rendering RGBD 128² physics 1/30 s; simulator | [Habitat 2.0](https://arxiv.org/abs/2106.14405) |
+| DD-PPO | 2,5 billion steps per 2,75 day on 64 GPU ≈ 10,5 thousand / s ≈164 on GPU (inferred) | V100 | learning, ResNet50 + LSTM | [DD-PPO](https://arxiv.org/abs/1911.00357) |
+| BPS (batch Habitat) | 19 900 frames/deepness (N=1024) against 180 down-and-out; 72 000 on 8 GPU | 1× RTX 3090; 8× RTX 2080 Ti | all learning: render, output, learning | [BPS](https://arxiv.org/abs/2103.07013) |
+| EnvPool | 200 thousand steps/s Atari and 582 thousand. MuJoCo, asynchronously;  Python — 48 thousand and 105 thousand. | Ryzen 9 5950X, 32 flow | just a simulator, random actions | [EnvPool](https://arxiv.org/abs/2206.10558) |
+| Sample Factory | 135 893 frame/s Atari, 146 551 VizDoom (Simulator ceiling 181 740 and 322 907) | 36 nuclei + RTX 2080 Ti | learning, APPO | [Sample Factory](https://arxiv.org/abs/2006.11751) |
+| Megaverse | collection of 327 thousand observations / s, training 42,7 thousand / s (GRU) | Ryzen 9 3900X + RTX 3090 | tuition-free | [Megaverse](https://arxiv.org/abs/2107.08170) |
+| Madrona | 1,9 million steps/s of HideSeek (32 thousand worlds); CPU-version of the same engine - 160 thousand.;  CPU simulator – 6,9 thousand. | RTX 4090; i9-13900K | solid physics, LIDAR 360° rays, visibility; policy-free | [Madrona](https://madrona-engine.github.io/shacklett_siggraph23.pdf) |
+| GPUDrive (on Madrona) | up to 2,3 million agent steps; with PPO 200–500 thousand/sec | RTX 4080 / A100 | LIDAR 3 000 rays | [GPUDrive](https://arxiv.org/abs/2408.01584) |
+| Isaac Gym | Ant: 540 thousands of steps/s on average during training (4 096 media) | A100 | physics, Observations and the Rewards of GPU | [Isaac Gym](https://arxiv.org/abs/2108.10470) |
+| legged_gym | 4 096 robots, uneven terrain learns in ≈20 min | RTX A6000 | learning; relief - sample from the altitude map, not rays | [Rudin 2021](https://arxiv.org/abs/2109.11978) |
+| Rmagine (Embree / OptiX) | CPU ≈29–92 million rays / s (19,7 million and 55 thousand faces, derived); GPU 1,6–3,4 billion rays/s | Ryzen 7 3800X (8C/16T); RTX 3070 Laptop | rays | [Rmagine](https://arxiv.org/abs/2209.13397) |
 
-Как они устроены:
+How they're arranged:
 
-1. **Одна пачка вместо N процессов.** BPS шагает N сред одним вызовом симулятора, рисует N кадров одним вызовом рендера прямо в память GPU, и сеть видит один тензор. На том же RTX 3090 это 19 900 кадров/с против 180. У EnvPool путь «процесс на среду» почти не растёт с числом ядер, а пул потоков C++ растёт.
-2. **Наблюдения сразу там, откуда их читает обучение.** Isaac Gym, Madrona и BPS держат их тензорами GPU, EnvPool и Sample Factory — в заранее выделенной общей памяти. Очереди несут только индексы. Корпуса на диске нет ни у кого.
-3. **Перекрытие.** У Sample Factory у каждого рабочего две группы сред: одна шагает, другая ждёт действий. EnvPool в асинхронном режиме отдаёт первые готовые среды; рекомендуемое число сред — в 2–3 раза больше потоков. DD-PPO обрывает отстающих, когда 60% рабочих закончили сбор.
-4. **Когда симулятор быстрый, упираются в обучение.** BPS: ≈60% времени — сеть. Madrona: симулятор — 54% времени предварительного обучения. Megaverse: обучение в 7,7 раза медленнее сбора, сеть с GRU. Отсюда половинная точность вывода и обучения у BPS.
-5. **Синхронно, если среды на GPU.** Документация Sample Factory 2 советует синхронный режим для сред на GPU, асинхронный — для сред на CPU, с ограничением запаздывания политики: обычно до 20–30 шагов SGD, а для GRU и LSTM — меньше.
-6. **Мир под датчик.** legged_gym читает рельеф из карты высот, GPUDrive прореживает линии дорог в 10–15 раз, Madrona строит свой BVH на GPU для каждого мира, RayCaster Isaac Lab бросает лучи Warp только по статичным мешам.
+1. **One pack instead of N processes.** BPS squawks N environments with one simulator call, draws N frames with one render call directly into GPU memory, and the network sees one tensor. On the same RTX 3090 is 19 900 frames / s vs 180.  EnvPool ’s "process-to-next path" barely grows with the number of cores, and the C++ stream pool grows.
+2. **Observations are right where they are read by the training.** Isaac Gym, Madrona and BPS tensorize GPU, EnvPool and Sample Factory In a pre-dedicated shared memory. The queues are only indexes. No one has a body on the disc.
+3. **Coverage.**  Sample Factory has two sets of environments for each worker: one is walking, the other is waiting for action. EnvPool asynchronously gives the first ready-made environments; recommended number of media – 2–3 times more streams. DD-PPO the workers are left behind when 60% workers have finished collecting.
+4. **When the simulator is fast, it comes down to learning.** BPS: ≈60% time-network. Madrona: simulator – 54% of the pre-training time. Megaverse: learning 7,7 times slower than collecting, networking with GRU. Hence the half-accuracy of output and training BPS.
+5. **Synchronously, if the environment is on GPU.**  Sample Factory 2 documentation advises synchronous mode for GPU environments, asynchronous mode for CPU, with policy lag limitation: usually up to 20–30 steps SGD, and for GRU and LSTM less.
+6. **The world's under sensor.** legged_gym reads the relief from the elevation map, GPUDrive thins the road lines by 10–15 times Madrona builds its BVH on GPU for every world RayCaster Isaac Lab only throws Warp rays at static interferences.
 
-Для нашего случая: 25 000 решений/с × 238 лучей ≈ 6 млн лучей/с. Это ниже 29–92 млн лучей/с, которые Rmagine получил на Embree на 8 ядрах, поэтому лучи не должны быть пределом отдельного стенда. Пределом будут карты памяти (≈91 тыс. чисел на решение) и обучение GRU. Числа лучей/с для RTX 3080 и для Warp `mesh_query_ray` в источниках не нашлись; ниже — наш замер.
+For our case: 25 000 solutions/s × 238 rays ≈ 6 million rays/s. This is below the 29–92 million rays/s that Rmagine received on Embree on 8 cores, so the rays should not be the limit of a single test bench. The limit will be memory cards (≈91 thousand numbers per solution) and training GRU. No ray numbers/s for RTX 3080 and Warp `mesh_query_ray` were found in the sources; below is our measurement.
 
-### Ловушки при переносе политики обратно
+### The Traps of Transferring Politics Back
 
-| Ловушка | Что видели | Что делают |
+| Trap | What did you see | What do they do |
 |---|---|---|
-| Скольжение вдоль стен | В Habitat агенты срезали путь вдоль стен там, где робот пройти не мог; ранговая корреляция симулятора с реальностью по успеху (SRCC) — 0,18. После запрета скольжения и других правок — 0,844, а случаев, когда симулятор переставлял политики местами против реальности, стало 5 вместо 9 ([Kadian 2020](https://arxiv.org/abs/1912.06321)). | Столкновения как в целевой среде; сравнивать ранги нескольких политик, а не одну. |
-| Точность геометрии | Там же: без 5% треугольников меша SRCC упала на 23%. | Одна геометрия коллизии в обеих средах. |
-| Задержка и частота решений | Peng: при жёстко заданном шаге действия успех на роботе упал с 0,89 до 0,29 ([Peng 2018](https://arxiv.org/abs/1710.06537)); Tan случайно менял задержку 0–40 мс ([Tan 2018](https://arxiv.org/abs/1804.10332)). | Частота решений и смещение за решение — как в движке. |
-| Шум наблюдений | Peng: без шума наблюдений — 0,25 успеха на роботе. Rudin добавлял ±0,1 м к высотам рельефа. | Шум или случайность в лучах и памяти. |
-| Ошибки симулятора как лазейка | Существа в симуляциях пользовались ошибками интегрирования; искатели в hide-and-seek «катались» на ящиках ([Lehman 2018](https://arxiv.org/abs/1803.03453), [Baker 2019](https://arxiv.org/abs/1909.07528)). | Действия — только те, что позволяет движок; траектории из стенда проигрывать в движке. |
-| Нет других агентов | RayCaster Isaac Lab по умолчанию видит только статичные меши; политика, обученная без движущихся тел, их не замечает (мой вывод). Crowd-Steer учили с толпой, шумом и задержкой. | Другие NPC в стенде или хотя бы их капсулы. |
-| Нет случайности среды | Peng: без рандомизации — 0,0 на роботе против 0,89 с 95 параметрами и LSTM. | Разброс скорости, задержки, шума. |
-| Запаздывание политики | Sample Factory: в среднем 5–10 шагов SGD на VizDoom; GRU чувствительнее. DD-PPO обходит это синхронностью. | Синхронный сбор или ограничение запаздывания. |
-| Обрыв по времени | Rudin: бутстрэп на обрыве по времени дал +10–20% награды. | Обрыв по лимиту — не конец эпизода. |
-| Как мерить разрыв без живого прогона | Ошибка повтора: записанные в целевой среде действия проигрываются в симуляторе без обратной связи, позиции сравниваются по шагам ([Aljalbout 2025](https://arxiv.org/abs/2510.20808)). | У нас: повтор действий из записей движка + сравнение рангов нескольких чекпойнтов. |
+| Sliding along the walls | In Habitat, agents cut the path along walls where the robot could not pass; rank correlation of the simulator with reality by success (SRCC) — 0,18. After the ban of slipping and other edits – 0,844, and cases when the simulator put politics in places against reality, became 5 instead of the simulator 9 ([Kadian 2020](https://arxiv.org/abs/1912.06321)). | Collisions as in the target environment; comparing the ranks of several politicians, not one. |
+| Geometry accuracy | Ibid.: Without the 5% triangles, the SRCC mesh fell on the 23%. | The same geometry of collision in both environments. |
+| Delay and frequency of decisions | Peng: in a rigidly defined step, robot success fell from 0,89 to 0,29 ([Peng 2018](https://arxiv.org/abs/1710.06537)); Tan accidentally changed the 0–40 ms ([Tan 2018](https://arxiv.org/abs/1804.10332)). | Decision Frequency and Displacement for Decision – as in an Engine. |
+| Noise of observations | Peng: no Noise of Observations – 0,25 Success on the Robot. Rudin added ±0,1 m to the heights of the relief. | Noise or accident in rays and memory. |
+| Simulator errors as a loophole | Creatures in simulations exploited integration errors;  hide-and-seek searchers were "rolling" on boxes ([Lehman 2018](https://arxiv.org/abs/1803.03453), [Baker 2019](https://arxiv.org/abs/1909.07528)). | Actions are only those that the engine allows; trajectories from the test bench to lose in the engine. |
+| No other agents | RayCaster Isaac Lab by default, it only sees static disturbances; politics trained without moving bodies fails to notice them my (conclusion). Crowd-Steer taught with crowd, noise and delay. | Others NPC at least in the capsules or at least in the. |
+| No environmental randomness | Peng: without randomization – 0,0 on the robot vs. 0,89 s 95 parameters and LSTM. | Spread of speed, delay, noise. |
+| Policies lagging behind | Sample Factory:  5–10 steps of SGD on average VizDoom; GRU more sensitive. DD-PPO bypasses it synchronicity. | Synchronous collection or limitation of delay. |
+| Time cliff | Rudin: bootstrap on cliff over time gave +10–20% awards. | The cliff on the limit is not the end of the episode. |
+| How to measure a gap without a live run | Repeat error: actions recorded in the target environment are played in the simulator without feedback, positions are compared in steps ([Aljalbout 2025](https://arxiv.org/abs/2510.20808)). | We have: repeating actions from engine records + comparing the ranks of several checkpoints. |
 
-## 2. Что умеют наш движок и код
+## 2. What our engine and code can do
 
-### Как устроен сбор сейчас
+### How is the gathering now
 
-В режиме `population` runner идёт так: шаг мира и анимаций, затем стенд, затем по очереди `tickEpisode` каждого слота. `observe()` идёт каждый такт, `decide()` — раз в 100 мс ([navdemos.cpp:2128](../../../OpenGothic/common/navdemos.cpp#L2128)). Внутри решения: награда за прошлое действие → дороги и учитель Detour → снимок и `view()` памяти → `encode` → `step` → запись и клавиши ([navdemos.cpp:1717](../../../OpenGothic/common/navdemos.cpp#L1717)). Всё это последовательно в одном потоке runner; сеть считается по одному NPC, пачек и потоков нет ([navdemos.cpp:2131](../../../OpenGothic/common/navdemos.cpp#L2131), [bodyrunner.cpp:1469](../../../OpenGothic/game/bodyrunner.cpp#L1469)). Слоты `phaseUs`: eye, memory (update+view), roads_teacher, encode, policy, reward, record; `world_and_other` — остаток стенного времени, его отдельно не меряли ([navdemos.cpp:1925](../../../OpenGothic/common/navdemos.cpp#L1925)).
+In `population` runner goes like this: step the world and animations, then test bench, then take turns `tickEpisode` of each slot. `observe()`  `decide()` is used every time in 100 ms ([navdemos.cpp:2128](../../../OpenGothic/common/navdemos.cpp#L2128)). Inside the solution: reward for past action → roads and teacher Detour → snapshot and `view()` memory → `encode` → `step` → recording and keys ([navdemos.cpp:1717](../../../OpenGothic/common/navdemos.cpp#L1717)). All of this is consistent in one stream runner; the network is considered to be one NPC, there are no packs and streams ([navdemos.cpp:2131](../../../OpenGothic/common/navdemos.cpp#L2131), [bodyrunner.cpp:1469](../../../OpenGothic/game/bodyrunner.cpp#L1469)). Slots `phaseUs`: eye, memory (update+view), roads_teacher, encode, policy, reward, record; `world_and_other` — the rest of the wall time, it is not measured separately ([navdemos.cpp:1925](../../../OpenGothic/common/navdemos.cpp#L1925)).
 
-Режим `population` не принимает веса v5 со входом темпа ([navdemos.cpp:1943](../../../OpenGothic/common/navdemos.cpp#L1943)). Поэтому нынешний профиль снят на весах HD: входы и сеть те же, нет только входа темпа.
+ `population` mode does not accept v5 weight with tempo input ([navdemos.cpp:1943](../../../OpenGothic/common/navdemos.cpp#L1943)). Therefore, the current profile is taken on HD scales: the inputs and network are the same, there is only an input tempo.
 
-### Модули и что нужно для общей библиотеки
+### Modules and what you need for a shared library
 
-| Модуль | Зависит от движка | Уже собирается без движка | Что нужно для библиотеки |
+| Module | Depends on the engine | It's already going without an engine | What you need for the library |
 |---|---|---|---|
-| Глаз `game/navigationeye.*` | `DynamicWorld::navigationRay` → `CollisionWorld::rayCast`; обёртка над `Npc` берёт позу головы | нет | Ядро уже принимает `Pose` ([navigationeye.h:35](../../../OpenGothic/common/game/navigationeye.h#L35)). Нужен интерфейс `RayCaster(from,to,except) → hit, point, normal, kind`; реализация движка — нынешний путь, стенда — Embree/Jolt по статике. Состояние агента ≈89 КБ. |
-| Память `game/navigationmemory.*` | нет: только лучи и `Pose`, пределы гильдии передаёт вызывающий | да (`gothic-navpolicy-contract`, `tests/navmemory_cost.cpp`) | Ничего, кроме переноса файла. Состояние агента ≈2,5 МБ сеток + 0,5 МБ `View`. |
-| Знакомые дороги `game/knownroads.*` | ядро — нет; адаптер `knownroadsbench.cpp` берёт waynet, места `road/street`, распорядки NPC | да (контракт дорог, CMakeLists.txt:651) | Выгрузить граф, метки дорог, распорядок и дом жителя в файл. Не трогаем в этой работе: идёт `codex/nav-carrot`. |
-| Учителя `navkeyteacher.*`, `navmemoryteacher.*`; Detour `physics/navmesh.*` | клей в `navdemos.cpp` (позы, пути, переходы) | да (три контракта) | Учитель без состояния, путь держит вызывающий. Для потоков — свой `dtNavMeshQuery` на поток ([navmesh.cpp:160](../../../OpenGothic/common/physics/navmesh.cpp#L160)). |
-| Кодирование и сеть `navpolicy.*` | нет | да | Пакетный вход: писать плоскости прямо из памяти (замер ниже), пакетный шаг сети. |
-| Клавиши `game/npckeys.*` | исполнитель лезет во внутренности `Npc`: анимации, прыжок, лазание, вода | нет | Порт контроллера движения: таблицы корневого движения + поворот + CharacterVirtual. |
-| Клей стенда `navdemos.cpp` | весь | нет | В библиотеку не идёт. Общая часть — интерфейсы наблюдения, позы тела, часов, дорог и путей. |
+| Eyes eye `game/navigationeye.*` | `DynamicWorld::navigationRay` → `CollisionWorld::rayCast`; wrapper over `Npc` takes a head posture | no | The nucleus is already receiving `Pose` ([navigationeye.h:35](../../../OpenGothic/common/game/navigationeye.h#L35)). We need an interface `RayCaster(from,to,except) → hit, point, normal, kind`; implementation of the engine - the current path, test bench - Embree/Jolt on statics. Status of agent ≈89 KB. |
+| Memory `game/navigationmemory.*` | no: only rays and `Pose`, the guild limits transmits the caller | yes (`gothic-navpolicy-contract`, `tests/navmemory_cost.cpp`) | Nothing but file transfer. The state of the agent ≈2,5 MB of nets + 0,5 MB `View`. |
+| Familiar roads `game/knownroads.*` | kernel, no;  `knownroadsbench.cpp` adapter takes waynet, `road/street` locations, routines NPC | yes (contract roads, CMakeLists.txt:651) | Unload the graph, road markings, routine and the resident's house in the file. Don't do this work: it's going `codex/nav-carrot`. |
+| Teachers `navkeyteacher.*`, `navmemoryteacher.*`; Detour `physics/navmesh.*` | glue in `navdemos.cpp` (postures, paths, transitions) | yes, (three contracts) | Teacher without condition, the way holds the defiant. For streams, your `dtNavMeshQuery` per stream ([navmesh.cpp:160](../../../OpenGothic/common/physics/navmesh.cpp#L160)). |
+| Coding and networking `navpolicy.*` | no | yes | Packet input: write planes directly from memory (measurement below), packet step network. |
+| Keyboards `game/npckeys.*` | performer climbs into the inside of `Npc`: animation, jump, climbing, water | no | Motion controller port: root motion tables + rotation + CharacterVirtual. |
+| Clay test bench `navdemos.cpp` | whole | no | I don't go to the library. The general part is observation interfaces, body postures, clocks, roads and paths. |
 
-### Движение
+### Movement
 
-- **Поворот** клавишами задаёт код, а не анимация: 90°/с без оружия, 180°/с с оружием, по знаку ввода, каждый такт ([npckeys.cpp:62–85](../../../OpenGothic/common/game/npckeys.cpp#L62)). Родной ИИ поворачивает иначе, по `turn_speed` гильдии; для навигации это не используется.
-- **Поступательное движение** — корневое движение анимаций. `Animation::speed(t,dt)` возвращает смещение кости 0 между двумя моментами клипа ([animation.cpp:621–657](../../../OpenGothic/common/graphics/mesh/animation.cpp#L621)). Ходьба, бег и красться — разные клипы (`S_WALKL`, `S_RUNL`, `S_SNEAKL`), стрейф — `T_*STRAFE*` ([animationsolver.cpp:204–262](../../../OpenGothic/common/graphics/mesh/animationsolver.cpp#L204)). MoveAlgo переводит смещение в мир и умножает на `mulSpeed` ([movealgo.cpp:978–1005](../../../OpenGothic/common/game/movealgo.cpp#L978)).
-- **Разгон, остановка, смена шага** — отдельные клипы `T_<a>_2_<b>` со своими кривыми; обычный переход не прерывается ([pose.cpp:340–380](../../../OpenGothic/common/graphics/mesh/pose.cpp#L340)). Значит, таблица должна знать историю клавиш, а не только текущие.
-- **Порядок такта:** решение раз в 100 мс, клавиши держатся до 1000 мс, мир идёт 30 Гц (33/34 мс). На каждом такте сначала идёт прежнее движение, потом меняются шаг, анимация и курс ([npckeys.cpp:42–162](../../../OpenGothic/common/game/npckeys.cpp#L42)).
-- **Физика:** смещение уходит в Jolt CharacterVirtual как `displacement/dt` с гравитацией 9,8 м/с²; шаг ступени из `step_height` (запасное 50 см), уклон из `slide_angle`, вода по `water_depth_knee/chest` ([movealgo.cpp:327–340](../../../OpenGothic/common/game/movealgo.cpp#L327), [collisionworld.cpp:1214–1261](../../../OpenGothic/common/physics/collisionworld.cpp#L1214)). Стены перенаправляют движение, крутой склон даёт скольжение, без опоры — падение.
-- **Прыжок и лазание:** проба на 55 см вперёд (капсула, луч уступа, уклон, высоты гильдии) выбирает прыжок или один из трёх подъёмов; подъём идёт корневым движением мимо коллизии и потом правит позу ([npc.cpp:11515–11606](../../../OpenGothic/common/world/objects/npc.cpp#L11515)).
+- **Turn** keys are coded, not animation: 90°/s without weapons, 180°/s with weapons, by input sign, each bar ([npckeys.cpp:62–85](../../../OpenGothic/common/game/npckeys.cpp#L62)). Native AI turns differently, according to `turn_speed` Guild; it is not used for navigation.
+- **Onward movement** — animation. `Animation::speed(t,dt)` returns the displacement of the 0 bone between two moments of the clip ([animation.cpp:621–657](../../../OpenGothic/common/graphics/mesh/animation.cpp#L621)). Walking, running and sneaking - different clips (`S_WALKL`, `S_RUNL`, `S_SNEAKL`), streif — `T_*STRAFE*` ([animationsolver.cpp:204–262](../../../OpenGothic/common/graphics/mesh/animationsolver.cpp#L204)). MoveAlgo it brings the shift into the world and multiplies the `mulSpeed` ([movealgo.cpp:978–1005](../../../OpenGothic/common/game/movealgo.cpp#L978)).
+- **Acceleration, stop, step change** — individual `T_<a>_2_<b>` clips with their curves; regular transition is not interrupted ([pose.cpp:340–380](../../../OpenGothic/common/graphics/mesh/pose.cpp#L340)). So the table should know the history of the keys, not just the current ones.
+- **Order of tact:** solution once in 100 ms, keys hold to 1000 ms, world goes 30 Hz (33/34 ms). At each stroke, the previous movement first goes, then the step, animation and course change ([npckeys.cpp:42–162](../../../OpenGothic/common/game/npckeys.cpp#L42)).
+- **Physics:** displacement goes into Jolt CharacterVirtual as `displacement/dt` with 9,8 m/s gravity²; step of the step from `step_height` (spare 50 cm), slope from `slide_angle`, water on `water_depth_knee/chest` ([movealgo.cpp:327–340](../../../OpenGothic/common/game/movealgo.cpp#L327), [collisionworld.cpp:1214–1261](../../../OpenGothic/common/physics/collisionworld.cpp#L1214)). Walls redirect movement, steep slope gives slip, without support - fall.
+- **Jumping and climbing:**  55 cm forward (capsule, beam, slope, guild height) sample selects a jump or one of three climbs; the ascent goes by the root movement past the collision and then rules the posture ([npc.cpp:11515–11606](../../../OpenGothic/common/world/objects/npc.cpp#L11515)).
 
-### Мир
+### Peace
 
-| Что | В коллизии | Сколько | Источник |
+| What | In collision | How many | Source |
 |---|---|---|---|
-| Ландшафт NEWWORLD | `C_Landscape`, статичный MeshShape | 352 641 треугольник в ZEN; 1 565 364 после деления граней до 4 м | [item-fixes](../../physics/2026-10-31-item-fixes/README.md) |
-| Вода | `C_Water`, статичный сенсор, только поверхность | 10 530 | там же |
-| Статичные вобы | `C_Object`, статичные меши | ≈1,04 млн (вывод: 1 395 670 − 352 641 на 2026-10-16) | [navmesh](../2026-10-16-navmesh/README.md) |
-| Двери, сундуки, лестницы, mobsi | кинематические `C_Object` по позе анимации | в дампе отдельной категорией | [objvisual.cpp:355](../../../OpenGothic/common/graphics/objvisual.cpp#L355) |
-| Подвижные предметы, предметы | `C_MovableVob`, `C_Item`: динамические выпуклые оболочки | — | [dynamicworld.cpp:1682](../../../OpenGothic/common/physics/dynamicworld.cpp#L1682) |
-| NPC | живые риги `C_LivingBody`, тела `C_Ragdoll`; глаз их видит | — | [navigationeye.cpp:44](../../../OpenGothic/common/game/navigationeye.cpp#L44) |
+| Landscape NEWWORLD | `C_Landscape`, static MeshShape | 352 641 triangle ZEN; 1 565 364 after division of faces to 4 m | [item-fixes](../../physics/2026-10-31-item-fixes/README.md) |
+| Water | `C_Water`, static sensor, only the surface | 10 530 | there |
+| Static wobble | `C_Object`, static | ≈1,04 (inferior: 1 395 670 − 352 641 by 2026-10-16) | [navmesh](../2026-10-16-navmesh/README.md) |
+| Doors, chests, stairs, mobsi | kinematic `C_Object` in the position of animation | class-dump | [objvisual.cpp:355](../../../OpenGothic/common/graphics/objvisual.cpp#L355) |
+| Moving objects, objects | `C_MovableVob`, `C_Item`: lip-shell | — | [dynamicworld.cpp:1682](../../../OpenGothic/common/physics/dynamicworld.cpp#L1682) |
+| NPC | live `C_LivingBody` rigs, bodies `C_Ragdoll`; eye sees | — | [navigationeye.cpp:44](../../../OpenGothic/common/game/navigationeye.cpp#L44) |
 
-## 3. Замеры
+## 3. Measurements
 
-Прогоны §3.1–3.5 шли через `scripts/gq` на Ryzen 3950X + RTX 3080, §3.6 — на RTX 3090 dev-ubuntu. Машина была общая: параллельно шли заявки `nav-follow-trail`, load average 7–30. Однопоточные замеры закреплены на ядре. Каждое число — медиана по повторам, p90 и число повторов лежат в JSON части.
+§3.1–3.5 runs were run through `scripts/gq` on Ryzen 3950X + RTX 3080, §3.6 - on RTX 3090 dev-ubuntu. The machine was shared: there were applications in parallel `nav-follow-trail`, load average 7–30. Single-threaded measurements are fixed to the core. Each number is the median of repetitions, p90 and the number of repetitions are in the JSON part.
 
-### 3.1. Нынешний профиль runner
+### 3.1. Current profile runner
 
-Профиль снят `scripts/nav_rl.py population`: пары мест из `reports/navigation/2026-10-18-rl-env/train-pairs.jsonl`, CharacterVirtual, сэмплирование действий, без записи, 1 runner на одном закреплённом потоке, 20 с, 3 повтора. Population не принимает веса v5 ([navdemos.cpp:1943](../../../OpenGothic/common/navdemos.cpp#L1943)), поэтому сеть — HD (format 3): те же карты 10×64×64 и 10×50×100, та же CNN и GRU, нет только входа темпа. Итоги — [`data/memory/results.json`](data/memory/results.json).
+Profile taken by `scripts/nav_rl.py population`: pairs of places from `reports/navigation/2026-10-18-rl-env/train-pairs.jsonl`, CharacterVirtual, action sampling without writing, 1 runner on one fixed stream, 20 s, 3 repeat. Population the network does not take on v5 ([navdemos.cpp:1943](../../../OpenGothic/common/navdemos.cpp#L1943)) weight, so the network is HD (format 3):  10×64×64 and 10×50×100 cards, CNN and GRU cards, no tempo input. Summary — [`data/memory/results.json`](data/memory/results.json).
 
-| Часть решения | мкс на решение, N=50, HD | Старый профиль, сеть раунда 2 |
+| Part of the solution | µs decision, N=50, HD | Old profile, round network 2 |
 |---|---|---|
-| сеть (`NavPolicy::step`, скаляр) | **2 354** | 260 |
-| мир и прочее (шаг мира, анимации, физика, стенд) | **1 951** | 650 |
-| память (`update` + `view`) | 722 | 490 |
-| глаз | 539 | 720 |
+| network (`NavPolicy::step`, scalar) | **2 354** | 260 |
+| world and other (step of world, animation, physics, test bench) | **1 951** | 650 |
+| memory (`update` + `view`) | 722 | 490 |
+| eye-opener | 539 | 720 |
 | encode | 230 | 370 |
-| награда | 45 | — |
-| дороги и учитель | 31 | — |
-| запись | 0,6 | — |
-| **всего** | **5 873** | 2 490 |
+| reward | 45 | — |
+| roadways | 31 | — |
+| record | 0,6 | — |
+| **everything** | **5 873** | 2 490 |
 
-- Один runner даёт 170 решений/с при N=50 и 196 при N=100.
-- Восемь runner очередь `gq` за час не допустила. Без учёта толкотни это было бы ≤ 8 × 196 ≈ 1 570 решений/с на HD. Оценка 2 500/с, от которой ставили задачу, снята на старой сети раунда 2.
-- Сеть в runner в 2 раза дороже, чем та же сеть в отдельном бенче (1,14 мс, §3.4). Видимо, между NPC шаг мира вытесняет веса сети (≈3 млн MAC) из кэша. Пакетный вывод решает и это: веса читаются один раз на пачку.
+- One runner grant 170 decisions with N=50 and 196 with N=100.
+- Eight runner `gq` queues in an hour were not allowed. Without the thrust, this would be ≤ 8 × 196 ≈ 1 570 solutions/sec HD.  2 500/s score, which was used to set the task, is shot on the old round network 2.
+- A network in runner is 2 times more expensive than the same network in a separate bench (1,14 ms, §3.4). Apparently, between NPC, the world's step displaces the network weights (≈3 million MAC) from the cache. Packet conclusion solves this: weights are read once per pack.
 
-### 3.2. Лучи глаза
+### 3.2. Eye rays
 
-**Эталон движка.** `navdemos perception-replay dump-static` пишет статичную коллизию NEWWORLD в `static.bin`. `perception-replay POSES gaze RAYS.bin` повторяет позы и пишет все лучи глаза в `rays.bin`. Читатель — [`scripts/navsim/formats.py`](../../../scripts/navsim/formats.py), итоги — [`data/rays/engine.json`](data/rays/engine.json).
+**Engine benchmark.** `navdemos perception-replay dump-static` the static collision of NEWWORLD in `static.bin`. `perception-replay POSES gaze RAYS.bin` he repeats postures and writes all the rays of the eye in `rays.bin`. Reader - [`scripts/navsim/formats.py`](../../../scripts/navsim/formats.py), results — [`data/rays/engine.json`](data/rays/engine.json).
 
-| Что в дампе | Треугольников | Тел |
+| What's in the dump | Triangles | Tel |
 |---|---|---|
-| ландшафт | 1 564 611 | 1 |
-| статичные объекты | 1 124 061 | 5 694 |
-| кинематические объекты (двери, mobsi) в позе дампа | 139 632 | 1 297 |
-| вода | 10 530 | 1 |
-| **всего** | **2 838 834** (105 МБ) | 6 993 |
+| landscape | 1 564 611 | 1 |
+| static | 1 124 061 | 5 694 |
+| kinematic objects (doors, mobsi) in the dump position | 139 632 | 1 297 |
+| water | 10 530 | 1 |
+| **everything** | **2 838 834** (105 MB) | 6 993 |
 
-Позы — 48 успешных эпизодов point учителя из `nav-demos-v5`, по 8 на шесть районов (гавань, Лобарт, рынок, Онар, портовые и верхние улицы), по 500 обновлений подряд. Всего 24 000 обновлений, из них 4 800 с far-лучами. Это 5,71 млн near-кастов и 0,29 млн far-кастов. Куда попадают лучи: ландшафт 73,6%, мимо 22,9%, статичные объекты 2,4%, подвижные предметы 1,0%, вода и NPC — почти 0. Навмеш на этой сборке не изменился: 2 688 672 треугольника, тот же ключ.
+Poses – 48 successful point teacher episodes from `nav-demos-v5`, by 8 on six boroughs (harbour, Lobart, market, Onar, port and upper streets), by 500 updates in a row. Total 24 000 updates, including 4 800 s far-rays.  5,71 million near casts and 0,29 million far casts. Where do the rays fall: the 73,6% landscape, past 22,9%, static 2,4% objects, movable 1,0% objects, water and NPC are almost 0. The interference on this build is unchanged: 2 688 672 triangle, same key.
 
-Цена глаза в этом повторе — 9,05 мс на обновление (p90 11,3), 37,5 мкс на каст. Это в 17 раз дороже, чем глаз в runner (0,54 мс на решение, §3.1).
+The price of the eye in this repeat is 9,05 ms for the update (p90 11,3), 37,5 μs per caste. This is 17 times more expensive than an eye in runner (0,54 ms per solution, §3.1).
 
-**Отдельный бенч.** Код — [`scripts/navsim/raybench/`](../../../scripts/navsim/raybench/), итоги — [`data/rays/standalone.json`](data/rays/standalone.json). Бенч берёт тот же дамп и те же отрезки near и far, что глаз, обратные грани не видны. Версии: Jolt 5.6.0 из `OpenGothic/lib`, Embree 4.4.0, Warp 1.19.0. Сборка `-O3 -march=x86-64-v3`, 3 повтора, один поток закреплён.
+**Separate bench.** Code - [`scripts/navsim/raybench/`](../../../scripts/navsim/raybench/), results — [`data/rays/standalone.json`](data/rays/standalone.json). Bench takes the same dump and the same near and far segments as the eye, the inverse edges are not visible. Versions: Jolt 5.6.0 from `OpenGothic/lib`, Embree 4.4.0, Warp 1.19.0. Build `-O3 -march=x86-64-v3`, 3 repeat, one thread fixed.
 
-| Путь | Глаз, мкс на обновление (p50 / p90) | мкс на каст |
+| Path | Eye, Mx for update (p50 / p90) | caste |
 |---|---|---|
-| perception-replay движка | 9 049 / 11 334 | 37,5 |
-| глаз в runner (§3.1) | 539 | ≈2,2 |
-| Jolt отдельно, та же геометрия | 298 / 392 | 1,19 |
-| **Embree, по одному лучу** | **43 / 59** | **0,17** |
-| Embree, пачки по 4 / 8 / 16 | 46 / 50 / 46 | 0,19–0,20 |
+| perception-replay engine | 9 049 / 11 334 | 37,5 |
+| eye runner (§3.1) | 539 | ≈2,2 |
+| Jolt separately, same geometry | 298 / 392 | 1,19 |
+| **Embree, single-beam** | **43 / 59** | **0,17** |
+| Embree, pack-by 4 / 8 / 16 | 46 / 50 / 46 | 0,19–0,20 |
 
-- Пачки не помогают: 238 лучей глаза расходятся веером, и соседние лучи идут по BVH разными путями.
-- Embree в 7 раз быстрее Jolt на той же геометрии и в 12 раз быстрее глаза в runner. Глаз в runner дороже отдельного Jolt по четырём причинам: уточнение по исходной плоскости, повтор каста у ребра, 6 993 тела в broadphase и поза головы. Разделить их по этому дампу нельзя: в нём четыре меша по категориям, а не исходные тела.
-- Почему повтор движка в 17 раз дороже runner, тоже не разделено. В повторе мир не шагает, а в таймер входят поза головы и уточнения. Для оценки берём цену глаза из runner.
+- The packs do not help: the 238 rays of the eyes fan out, and the neighboring rays go along BVH in different ways.
+- Embree  7 times faster than Jolt at the same geometry and 12 times faster than the eye runner. The eye in runner is more expensive than an individual Jolt for four reasons: original plane refinement, rib cast repetition, 6 993 body in broadphase and head posture. You can't divide them by this dump: it has four mesh categories, not the original bodies.
+- Why 17 engine replay is more expensive than runner is not split. In the repetition, the world does not walk, and the timer includes a head posture and clarifications. We take the price of the eye from the runner.
 
-Совпадение с движком на тех же отрезках: тот же `hit`, |Δdistance| < 1 см, тот же `kind`, |ΔnormalY| < 0,01.
+Matching the engine on the same segments same `hit`, |Δdistance| < 1 see same `kind`, |ΔnormalY| < 0,01.
 
-| Куда попал луч в движке | Лучей | Embree | Jolt отдельно | Embree без отсева обратных граней |
+| Where did the ray hit the engine | Rays | Embree | Jolt separately | Embree drop-out |
 |---|---|---|---|---|
-| ландшафт | 4 206 098 | 99,996% | 99,986% | 99,90% |
-| статичный объект | 139 331 | 99,97% | 99,91% | 99,72% |
-| вода | 65 | 100% | 100% | 60% |
-| мимо | 1 307 033 | 100% | 99,998% | 99,99% |
-| подвижный предмет | 59 473 | 0%: их нет в дампе | 0% | 0% |
+| landscape | 4 206 098 | 99,996% | 99,986% | 99,90% |
+| static | 139 331 | 99,97% | 99,91% | 99,72% |
+| water | 65 | 100% | 100% | 60% |
+| past | 1 307 033 | 100% | 99,998% | 99,99% |
+| moveable | 59 473 | 0%: they're not in the dump | 0% | 0% |
 
-Embree с отсевом обратных граней расходится с движком на 0,004% лучей ландшафта и на 0,03% лучей статичных объектов. Отсев нужен: без него ломается вода. Подвижные предметы — 1% лучей; стенду нужно добавить их отдельно.
+Embree with screening of back faces diverges from the engine on the 0,004% of the rays of the landscape and on the 0,03% of the rays of static objects. We need to weed out: without it, water breaks down. Moving objects - 1% rays; the test bench needs to be added separately.
 
-**GPU, Warp `mesh_query_ray` на RTX 3080**, все 238 лучей глаза, данные уже в видеопамяти:
+**GPU, Warp `mesh_query_ray` on RTX 3080**, all 238 of the eye rays, data already in video memory:
 
-| Агентов в пачке | мс на пачку | Лучей/с | Обновлений глаза/с |
+| Agents in a pack | pile | Ray/s | Eye/s updates |
 |---|---|---|---|
-| 64 | 1,26 | 12 млн | 51 тыс. |
-| 1 024 | 3,25 | 75 млн | 315 тыс. |
-| 4 096 | 5,14 | 190 млн | 797 тыс. |
+| 64 | 1,26 | 12 million | 51 thousand. |
+| 1 024 | 3,25 | 75 million | 315 thousand. |
+| 4 096 | 5,14 | 190 million | 797 thousand. |
 
-BVH строится за 17 мс, процесс занимает 722 МиБ видеопамяти. Расстояния с Embree без отсева совпадают на 100%. Отсева обратных граней в Warp нет. Его заменяет повторный каст за плоскостью, и тогда совпадение падает до 99,88% по `hit`.
+BVH is built in 17 ms, the process takes 722 Mb of video memory. Distances with Embree without dropout are equal to 100%. There are no back-ends in Warp. It is replaced by a repeated caste behind the plane, and then the match falls to 99,88% on the plane `hit`.
 
-**Потоки.** Разные агенты на разных потоках. Машину делили с заявками `nav-follow-trail`, load average был 9–30.
+**Streams.** Different agents on different streams. The machine was shared with `nav-follow-trail`, load average was 9–30.
 
-| Потоков | Embree, обновлений глаза/с | Jolt отдельно, обновлений глаза/с | CharacterVirtual, свой PhysicsSystem на поток, шагов/с | CharacterVirtual, общий PhysicsSystem, шагов/с |
+| Flows | Embree, eye renewal/s | Jolt separately, eye updates/s | CharacterVirtual,  PhysicsSystem on stream, steps/s | CharacterVirtual, total PhysicsSystem, steps/s |
 |---|---|---|---|---|
 | 1 | 24 900 | 3 300 | 67 000 | 67 900 |
 | 4 | 92 400 | 9 600 | 226 000 | 199 000 |
@@ -202,286 +202,286 @@ BVH строится за 17 мс, процесс занимает 722 МиБ в
 | 16 | 293 000 | 22 200 | 624 000 | 137 000 |
 | 28 | 277 000–322 000 | 28 400 | 877 000 | 94 700 |
 
-**CharacterVirtual.** Тысяча персонажей бегут с капсулой и настройками NPC в 30 Гц:
-- капсула — радиус 8,2 см, высота 125 см, как `DynamicWorld` берёт её из bbox HUMANS ([dynamicworld.cpp:419](../../../OpenGothic/common/physics/dynamicworld.cpp#L419));
-- шаг 60 см, уклон 50°, бег 3,45 м/с из корневого движения `S_RUNL`.
+**CharacterVirtual.** Thousand characters run with capsule and NPC settings in 30 Hz:
+- capsule - radius 8,2 cm, height 125 cm, as `DynamicWorld` takes it from the bbox HUMANS ([dynamicworld.cpp:419](../../../OpenGothic/common/physics/dynamicworld.cpp#L419));
+- step 60 cm, slope 50°, run 3,45 m / s from the root movement `S_RUNL`.
 
-В одном потоке шаг персонажа стоит 14,9 мкс.
+In one thread, the character's step is 14,9 µs.
 
-На общем `PhysicsSystem` персонажи не масштабируются по потокам, и здесь есть урок для стенда. Стоя на земле, CharacterVirtual передаёт свой вес опоре через `BodyInterface::AddImpulse` ([CharacterVirtual.cpp:1474](../../../OpenGothic/lib/JoltPhysics/Jolt/Physics/Character/CharacterVirtual.cpp#L1474)). А тот берёт блокировку записи тела ещё до проверки, что тело динамическое ([BodyInterface.cpp:780](../../../OpenGothic/lib/JoltPhysics/Jolt/Physics/Body/BodyInterface.cpp#L780)). Все персонажи на одном ландшафте ждут одну блокировку.
+On general `PhysicsSystem`, characters don't scale across threads, and there's a lesson here for the test environment. Standing on the ground, CharacterVirtual transfers its weight to the support through the `BodyInterface::AddImpulse` ([CharacterVirtual.cpp:1474](../../../OpenGothic/lib/JoltPhysics/Jolt/Physics/Character/CharacterVirtual.cpp#L1474)). And he takes the lock on the body record before he checks that the body is dynamic ([BodyInterface.cpp:780](../../../OpenGothic/lib/JoltPhysics/Jolt/Physics/Body/BodyInterface.cpp#L780)). All characters in one landscape are waiting for one lock.
 
-Есть два выхода:
-- свой `PhysicsSystem` на поток с общими формами статики: 13× на 28 потоках, ≈470 КБ на копию;
-- нулевая масса персонажа на общем мире: 9,8×.
+There are two ways:
+- his `PhysicsSystem` on the flow with general forms of statics 13× on 28 flow, ≈470 CB copy;
+- zero mass of a character in a common world: 9,8×.
 
-Контрольные суммы позиций во всех трёх вариантах совпадают.
+The checksums of positions in all three variants are the same.
 
-На 25 000 решений/с нужно 25 000 обновлений глаза и 75 000 шагов персонажа в секунду: решение идёт раз в 100 мс, шаг мира — 30 Гц. Это около одного потока Embree и одного потока CharacterVirtual. Лучи и движение пределом стенда не будут.
+ 25 000 solutions/s require 25 000 updates  75 000 steps of the character per second the solution is once 100 ms, the step of the world - 30 Hz. It is about one Embree stream and one stream CharacterVirtual. The rays and the movement of the test bench will not be.
 
-### 3.3. Сеть: вывод и обучение пачкой
+### 3.3. Network: output and training by pack
 
-Скрипт — [`scripts/navsim/infer_bench.py`](../../../scripts/navsim/infer_bench.py), итоги — [`data/inference/results.json`](data/inference/results.json). Сеть — v5 (`/mnt/shared/gothic-ai/nav-pace-v5/run/last.pt`), PyTorch, 30 повторов после 5 разогревов. Паритет на 4 096 агентах с ненулевым скрытым состоянием: наибольшая ошибка логита 1,6·10⁻⁵ на CPU и 1,3·10⁻⁵ на CUDA (допуск 10⁻⁴).
+Script - [`scripts/navsim/infer_bench.py`](../../../scripts/navsim/infer_bench.py), results — [`data/inference/results.json`](data/inference/results.json). Network – v5 (`/mnt/shared/gothic-ai/nav-pace-v5/run/last.pt`), PyTorch, 30 repeats after 5 warm-ups. Parity on 4 096 agents with non-zero latent state logiter 1,6·10⁻⁵ on CPU and 1,3·10⁻⁵ on CUDA (admission 10⁻⁴).
 
-Вывод, решений/с при пачке B:
+Withdrawal, decisions/s in the pack B:
 
-| Путь | B=1 | B=64 | B=1 024 | B=4 096 |
+| Path | B=1 | B=64 | B=1 024 | B=4 096 |
 |---|---|---|---|---|
-| C++ `NavPolicy::step`, скаляр, 1 поток (§3.4 и §3.1) | 880 в отдельном бенче, 425 в runner | — | — | — |
-| CPU, PyTorch fp32, 1 поток | 1 487 | 1 761 | 707 | 1 079 |
-| CPU, PyTorch fp32, 8 потоков ¹ | 12 | 327 | 1 854 | 3 018 |
+| C++ `NavPolicy::step`, scalar 1 flow (3.4 and §3.1) | 880 in a separate bench, 425 in runner | — | — | — |
+| CPU, PyTorch fp32, 1 flow | 1 487 | 1 761 | 707 | 1 079 |
+| CPU, PyTorch fp32, 8 flow ¹ | 12 | 327 | 1 854 | 3 018 |
 | RTX 3080, CUDA Graph, fp32 | 12 700 | 139 000 | 161 000 | 170 000 |
-| RTX 3080, CUDA Graph, fp16 | 10 000 | 208 000 | 289 000 | **328 000** (12,5 мс, 2,3 ГБ) |
+| RTX 3080, CUDA Graph, fp16 | 10 000 | 208 000 | 289 000 | **328 000** (12,5 ms, 2,3 GB) |
 | RTX 3080, CUDA Graph, bf16 | — | — | — | 273 000 |
 
-¹ Восемь потоков делили ядра с соседними заявками, эти ячейки занижены; повторно их не мерили.
+¹ Eight threads shared kernels with neighboring applications, these cells are understated; they didn't measure them again.
 
-- Пачка на GPU в fp16 тянет 13× от цели. Уже при B=64 это 208 тыс. решений/с, 8× цели.
-- Следующий предел — перенос входов в GPU. Закреплённая память даёт ≈13 ГБ/с. Вход одного агента в fp32 весит ≈372 КБ, это ≈35 тыс. агентов/с. Упакованный вход (вероятности uint8, высоты fp16) весит ≈113 КБ, это ≈115 тыс./с. При 25 000 решений/с fp32 съедает 71% шины, упакованный — 22%. Значит, входы надо паковать на CPU или держать память на GPU.
-- На CPU пачка не масштабируется: B=64 в одном потоке — 0,57 мс на решение. Но это вдвое быстрее скалярного C++ в отдельном бенче (1,14 мс) и вчетверо быстрее, чем в runner (2,35 мс). Для HD-сети пакетный вывод окупается и без GPU.
+- Bundle on GPU in fp16 pull-out 13× from the target. Already B=64 it 208 thousand decisions/c 8× objectives.
+- The next limit is the transfer of inputs to GPU. The fixed memory gives ≈13 GB / s. The input of one agent in fp32 weighs ≈372 KB, it is ≈35 thousand agents/s. The packaged input (uint8 probabilities, fp16 height) weighs ≈113 KB, it is ≈115 thousand / s.  25 000 solutions/s fp32 eats 71% tires packed — 22%. So, the inputs should be packed on CPU or keep the memory on the GPU.
+- On CPU the pack doesn't scale B=64 in the same stream 0,57 prank-up. But that’s twice as fast as scalar C++ in a single bench (1,14 ms) and four times faster than runner (2,35 ms). For HD network, packet output pays off without GPU.
 
-Обучение: упрощённая потеря BC, AdamW, бюджет 6 ГБ видеопамяти.
+Training: simplified loss of BC, AdamW, budget 6 GB of video memory.
 
-| Данные | Пачка × длина | Шаг | Решений/с |
+| Data | Pack × length | Step | Decisions/c |
 |---|---|---|---|
-| в видеопамяти | 8 × 64 | 10,8 мс | 47 000 |
-| в видеопамяти | 64 × 64 | 60 мс (2,5 ГБ) | 68 000 |
-| uint8 на CPU, копия на каждом шаге | 8 × 64 | 143 мс | 3 600 |
-| uint8 на CPU, копия на каждом шаге | 64 × 64 | 152 мс | 27 000 |
-| в видеопамяти | 256 × 64 | не влезло: одни fp32-входы 6,1 ГБ | — |
+| video-memory | 8 × 64 | 10,8 ms | 47 000 |
+| video-memory | 64 × 64 | 60 ms (2,5 GB) | 68 000 |
+| uint8 on CPU, copy at every step | 8 × 64 | 143 ms | 3 600 |
+| uint8 on CPU, copy at every step | 64 × 64 | 152 ms | 27 000 |
+| video-memory | 256 × 64 | not fit: one fp32 input 6,1 GB | — |
 
-Нынешнее BC даёт ≈1 300 решений/с. Сама сеть на GPU учится в 36–52 раза быстрее. Значит, обучение упирается в чтение корпуса с диска и копирование, а не в счёт. Стенд, который пишет опыт прямо в память обучения, снимает этот предел так же, как у Isaac Gym и Madrona (§1).
+Current BC gives ≈1 300 solutions/s. The net itself GPU learn 36–52 faster. So learning comes down to reading the case from the disk and copying, not counting. A test bench that writes experiences directly to memory of learning removes this limit in the same way as Isaac Gym and the QQ Madrona (§1).
 
-### 3.4. Память сразу во входы сети
+### 3.4. Memory directly into the network inputs
 
-Код — [`OpenGothic/tests/navsim_memory_bench.cpp`](../../../OpenGothic/tests/navsim_memory_bench.cpp), цель `gothic-navsim-memory-bench`. Бенч повторяет 24 трассы памяти (`OPENGOTHIC_NAV_MEMORY_TRACE` из `nav_rl.py drive` на v5 с `--force-pace run`, 5 653 считывания за проход), 6 повторов после разогрева, один закреплённый поток. Слитый путь живёт только в бенче: классификация клетки и поворот в кадр тела пишут сразу в заранее выделенные плоскости входа `[C][H][W]`, без `Layer`, `Cell` и отдельного `encode`. Движок не менялся.
+Code: [`OpenGothic/tests/navsim_memory_bench.cpp`](../../../OpenGothic/tests/navsim_memory_bench.cpp), target `gothic-navsim-memory-bench`. Bench repeats the 24 memory track (`OPENGOTHIC_NAV_MEMORY_TRACE` from `nav_rl.py drive` to v5 s `--force-pace run`, 5 653 per pass readouts,) 6 replays after heating, one fixed stream. The merged path lives only in the bench: the classification of the cell and the rotation into the frame of the body are written immediately in the pre-determined planes of the input `[C][H][W]`, without `Layer`, `Cell` and separate `encode`. The engine didn't change.
 
-| Часть, мкс на решение | Нынешний путь | Слитый float32 |
+| Part, MC on the decision | The current path | Fused float32 |
 |---|---|---|
-| `update` (запись лучей в сетки) | 146 | 146 (не меняется) |
+| `update` (grid-recording) | 146 | 146 (change) |
 | `view` near + encode near | 232 + 110 | 308 |
 | `view` far + encode far | 192 + 116 | 194 |
-| вектор глаза, дорог и тела | 3 | 3 |
-| **память и карты всего** | **≈799** | **≈651** |
-| для сравнения: шаг сети, скаляр C++ | 1 142 | — |
+| eye, road and body vector | 3 | 3 |
+| **memory** | **≈799** | **≈651** |
+| for comparison: step of the network, scalar C++ | 1 142 | — |
 
-- Экономия на `view` и кодировании карт — 148 мкс из 650 (22,7%). Слитый far читает только передние ряды 50–99, которые берёт HD-вход, поэтому он в 1,6 раза дешевле прежних view far + encode far; near дешевеет лишь на 10%. Прогон с inline-копиями вспомогательных функций дал 307 мкс (34,7%), но шёл на занятом ядре: неизменённый `update` в нём стоил 245 мкс вместо 146. Поэтому здесь взят осторожный прогон.
-- Равенство: плоскости слитого пути побитно равны `encode(view())` на всех 39 571 считывании; uint8 равен `lround(·255)`, fp16 равен `(half)float32`.
-- Упакованный вход — вероятности и validity в uint8, высоты (от −10 до 10) в fp16. Он весит 113 486 байт на агента вместо 372 508 у float32, в 3,3 раза меньше. На CPU он стоит на ≈18 мкс дороже: без `-mf16c` GCC переводит в fp16 вызовом libgcc. Для переноса в GPU он втрое дешевле (§3.3).
-- Даже после слияния память остаётся самой дорогой частью решения без движка: ≈0,65 мс.
+- Savings on `view` and card encoding – 148 μx 650 (22,7%). The far fused reads only the front rows of 50–99, which takes the HD input, so it is 1,6 times cheaper than the previous ones view far + encode far; near cheapened 10%. Run with inlineCopies of the supporting functions 307 μc (34,7%) but was on a busy core: unchanged `update` he stood 245 µs instead 146. So here's a careful run.
+- Equality: The planes of the fused path are bitwise equal to `encode(view())` on all 39 571 readouts; uint8 equal to `lround(·255)`, fp16 equals `(half)float32`.
+- Packaged input – probabilities and validity in uint8, heights ( −10 to 10) in fp16. It weighs 113 486 bytes per agent instead of 372 508 in float32,  3,3 times less. On CPU, it costs ≈18 μx more: without `-mf16c` GCC translates to fp16 call libgcc. It is three times cheaper to transfer to GPU  (§3.3).
+- Even after the merger, memory remains the most expensive part of the solution without the engine: ≈0,65 ms.
 
-### 3.5. Таблицы корневого движения
+### 3.5. Root movement tables
 
-Скрипт — [`scripts/navsim/motion_table.py`](../../../scripts/navsim/motion_table.py), итоги — [`data/motion/results.json`](data/motion/results.json), полная таблица — на NAS (`/mnt/shared/gothic-ai/nav-sim-research/motion/final/table-full.json`, SHA-256 174b661c…). Корпус учителя `nav-demos-v5`: 939 эпизодов, 906 332 шага по 100 мс, шесть семейств, 750 эпизодов для подгонки и 189 для проверки. Таблица — покомпонентная медиана смещения за шаг (вперёд, вправо, вверх, поворот) по ключу из текущих клавиш и 0–3 прошлых решений с возрастом в корзинах. Учится только на свободных шагах: опора есть, уклон до 10°, без упора, воды, прыжка и лазания.
+Script - [`scripts/navsim/motion_table.py`](../../../scripts/navsim/motion_table.py), results - [`data/motion/results.json`](data/motion/results.json), full table - on NAS (`/mnt/shared/gothic-ai/nav-sim-research/motion/final/table-full.json`, SHA-256 174b661c…). Teacher's Corpus `nav-demos-v5`: 939 episodes, 906 332 step over 100 ms six families, 750 episodes for fit and 189 for check. Table - Component median of shift per step (forward, right, up, turn) on the key from current keys and 0–3 of past decisions with age in baskets. Learns only on free steps: there is a support, a slope to 10°, without a stop, water, jump and climbing.
 
-Ошибка позиции на одном шаге 100 мс, проверочные эпизоды:
+Position error on one step 100 ms, test episodes:
 
-| История клавиш | p90, свободные шаги | p90, свободные шаги в движении |
+| The history of keyboards | p90, footsteps | p90, footsteps |
 |---|---|---|
-| 0 решений | 6,8 см | 10,2 см |
-| 1 | 5,6 см | 8,4 см |
-| 2 | 5,2 см | 7,5 см |
-| 3 | 4,8 см | 7,0 см |
+| 0 decision-making | 6,8 cm | 10,2 cm |
+| 1 | 5,6 cm | 8,4 cm |
+| 2 | 5,2 cm | 7,5 cm |
+| 3 | 4,8 cm | 7,0 cm |
 
-Разомкнутые окна при движении (история 3, p50 / p90): 1 с — 13 / 33 см; 3 с — 35 / 72 см; 10 с — 1,1 / 2,1 м. Без истории за 10 с выходит 1,2 / 2,5 м.
+Open windows when moving (3, p50 / p90): 1 c – 13 / 33 cm; 3 c - 35 / 72 cm; 10 c - 1,1 / 2,1 m. Without a history of 10 with 1,2 / 2,5 m out.
 
-По корзинам, история 3:
+By baskets, history 3:
 
-| Корзина | Доля корпуса | Ошибка p50 / p90 |
+| Basket | Share of the hull | Mistake p50 / p90 |
 |---|---|---|
-| свободный шаг | 73,3% | 0,5 / 4,8 см |
-| упор в препятствие | 10,6% | 10 / 34 см |
-| уклон 10–20° | 9,3% | 2,9 / 9,2 см |
-| уклон 20–30° | 3,7% | 5,5 / 12,4 см |
-| уклон > 30° | 5,6% | 0 / 10,8 см |
-| вода | 1,0% | 10 / 10 см |
-| ±0,5 с от прыжка | 1,3% | 32 / 50 см |
-| лазание | 0,2% | 25 / 52 см |
-| без опоры | 2,3% | 10 / 45 см |
+| step | 73,3% | 0,5 / 4,8 cm |
+| obstruction | 10,6% | 10 / 34 cm |
+| slope 10–20° | 9,3% | 2,9 / 9,2 cm |
+| slope 20–30° | 3,7% | 5,5 / 12,4 cm |
+| slope > 30° | 5,6% | 0 / 10,8 cm |
+| water | 1,0% | 10 / 10 cm |
+| ±0,5 jump-off | 1,3% | 32 / 50 cm |
+| climbing | 0,2% | 25 / 52 cm |
+| supportless | 2,3% | 10 / 45 cm |
 
-По семействам p90 свободного шага: point 3,3 см, jump 3,9, water 4,4, approach 4,7, follow 5,8, object 10,6. Поворот на месте — 9,0° за 100 мс (90°/с, без оружия), 18° бывает лишь в ≈5% шагов.
+For p90 families of free pitch: point 3,3 cm, jump 3,9, water 4,4, approach 4,7, follow 5,8, object 10,6. Turning in place - 9,0° per 100 ms (90°/s, without weapons), 18° is only in ≈5% steps.
 
-Итог:
-- свободный шаг таблица повторяет до ≈5 см за решение, и этого хватает;
-- упор, прыжок, лазание и падение (≈15% шагов) таблица без коллизии не повторяет — там нужен CharacterVirtual и своя проба прыжка и подъёма;
-- снос на 1–2 м за 10 с без обратной связи ожидаем; в замкнутом цикле политика сама поправляет курс, поэтому мерить надо и разомкнутый повтор, и замкнутый цикл (§5).
+Outcome:
+- free step table repeats to ≈5 cm per solution, and this is enough;
+- stop, jump, climb and fall (≈15% steps) table without collision does not repeat - there you need CharacterVirtual and your own sample jump and rise;
+- demolition to 1–2 m per 10 with no feedback expected; in a closed cycle, politics itself corrects the course, so it is necessary to measure both the open repetition and the closed cycle (§5).
 
-### 3.6. Память на GPU (RTX 3090 и 3080)
+### 3.6. Memory on GPU (RTX 3090 and 3080)
 
-Код — [`scripts/navsim/gpumem/`](../../../scripts/navsim/gpumem/), итоги — [`data/gpumem/results.json`](data/gpumem/results.json). Память перенесена на GPU пачкой из N агентов как CUDA C++ через расширение PyTorch. Warp не подошёл: побитное совпадение требует флагов компилятора (`--fmad=false`, точные деление и корень), а порядок лучей держится синхронизацией warp, которой в Warp нет.
-- **Запись лучей:** один warp CUDA на агента и сетку. Лучи идут по номеру слота, между ними стоит `__syncwarp`. 32 нити делят клетки одного луча: внутри луча клетки разные, поэтому порядок между лучами тот же, что в движке ([navigationmemory.cpp:235](../../../OpenGothic/common/game/navigationmemory.cpp#L235)).
-- **Чтение:** нить на клетку входа сети. Плоскости near и far пишутся прямо в тензор входа HD-сети (CHW, float32), без отдельного `View`.
+Code - [`scripts/navsim/gpumem/`](../../../scripts/navsim/gpumem/), results — [`data/gpumem/results.json`](data/gpumem/results.json). Memory transferred to GPU by a pack of N agents as CUDA C++ via extension PyTorch. Warp the broken match requires compiler flags (`--fmad=false`, exact division and root), and the order of the rays is kept by warp synchronization, which is not present in Warp.
+- **Recording of rays:** one warp CUDA per agent and grid. The rays go by the slot number, between them stands `__syncwarp`. 32 the filaments divide the cells of the same beam: inside the beam, the cells are different, so the order between the beams is the same as in the engine ([navigationmemory.cpp:235](../../../OpenGothic/common/game/navigationmemory.cpp#L235)).
+- **Reading:** gate-cage.  near and far planes are written directly into the HD network input tensor (CHW, float32), without a separate input `View`.
 
-**Паритет с движком.** Эталон — `NavigationMemory` и `NavPolicy::encode` движка, собранные отдельной библиотекой из той же ветки ([`navsim_memory_ref.cpp`](../../../OpenGothic/tests/navsim_memory_ref.cpp)). Проверены все 24 записи §3.4: 16 950 обновлений, 5 653 считывания, 514 млн значений входа.
-- Отличий 0: все значения побитно равны.
-- Действия HD-сети по всем четырём головам совпали на 5 653 из 5 653 считываний.
-- Память пути (`journey`) в записях на весах v5 выключена. Её проверяет синтетическая запись с `journey=1`, тоже побитно.
+**Engine parity.** Reference: `NavigationMemory` and `NavPolicy::encode` engines, assembled by a separate library from the same branch ([`navsim_memory_ref.cpp`](../../../OpenGothic/tests/navsim_memory_ref.cpp)). Checked all 24 records §3.4: 16 950 updates 5 653 reading, 514 million input values.
+- Differences in 0: all values are bitwise equal.
+- The HD network’s actions on all four heads coincided with 5 653 from 5 653 reads.
+- Track memory (`journey`) in v5 scales is turned off. It's being checked by a synthetic `journey=1` record, also broken.
 
-**Объём.** Состояние агента на GPU — 1,59 МБ:
-- near-сетка 0,45 МБ и far-сетка 1,09 МБ, по 109 байт на клетку против 176 на CPU;
-- история пути, штампы лучей и окно знакомой карты — ≈0,05 МБ.
+**Volume.** Agent status on GPU — 1,59 MB:
+- near- 0,45 MB grid and far 1,09 MB grid, by 109 bytes per cell vs. 176 bytes per cell CPU;
+- path history, ray stamps and window of a familiar map - ≈0,05 MB.
 
-Вход сети добавляет 0,36 МБ. По замеру процесс занимает ≈1,7 МиБ на агента, а не 3 МБ, как оценивалось по раскладке CPU.
+Network input adds 0,36 MB. The process is measured at ≈1,7 MB per agent, not 3 MB as estimated by layout CPU.
 
-**Цена.** На одно решение приходятся 3 обновления памяти и 1 считывание. Медиана — по 20 повторам после прогрева:
+**Cost.** One solution is 3 memory update and 1 readout. Median – by 20 repetitions after warming up:
 
-| N | обновление, мкс на агента | считывание, мкс на агента | память, мкс на решение | решений/с одной памятью | видеопамять процесса |
+| N | update, MT on agent | readout, μx to agent | memory, μx on the decision | decisions/with one memory | process-memory |
 |---|---|---|---|---|---|
-| 64 | 23,2 | 11,8 | 81,2 | 12 300 | 0,5 ГиБ |
-| 256 | 6,78 | 9,57 | 29,9 | 33 500 | 0,8 ГиБ |
-| 1 024 | 2,17 | 9,13 | 15,6 | 64 000 | 2,1 ГиБ |
-| 2 048 | 1,54 | 9,02 | 13,6 | 73 300 | 3,7 ГиБ |
-| 4 096 | 1,22 | 8,91 | 12,6 | 79 600 | 7,1 ГиБ |
-| 6 144 | 1,14 | 8,95 | 12,4 | 80 800 | 10,4 ГиБ |
-| 8 192 | 1,09 | 8,95 | 12,2 | 81 900 | 13,7 ГиБ |
+| 64 | 23,2 | 11,8 | 81,2 | 12 300 | 0,5 GiB |
+| 256 | 6,78 | 9,57 | 29,9 | 33 500 | 0,8 GiB |
+| 1 024 | 2,17 | 9,13 | 15,6 | 64 000 | 2,1 GiB |
+| 2 048 | 1,54 | 9,02 | 13,6 | 73 300 | 3,7 GiB |
+| 4 096 | 1,22 | 8,91 | 12,6 | 79 600 | 7,1 GiB |
+| 6 144 | 1,14 | 8,95 | 12,4 | 80 800 | 10,4 GiB |
+| 8 192 | 1,09 | 8,95 | 12,2 | 81 900 | 13,7 GiB |
 
-Строки до 2 048 сняты рядом с работающими сервисами dev-ubuntu, строки 4 096–8 192 — в окне, где сервисы (Gemma, Strands, FRIDA, детектор смеха) остановили на ≈2,5 минуты. Карта в обоих случаях считала только эту работу.
+Lines to 2 048 are removed next to the dev-ubuntu,  4 096–8 192 strings in the window where services (Gemma, Strands, FRIDA, laugh detector) are stopped at ≈2,5 minutes. In both cases, the map counted only this work.
 
-Что это значит:
-- На CPU та же работа стоит ≈651 мкс потока на решение (§3.4), на GPU — 12,6 мкс при 4 096 агентах. Одна карта заменяет ≈50 потоков CPU.
-- Выше 4 096 агентов прирост почти кончается. Обновление почти бесплатно (1,1–1,5 мкс), основная цена — считывание (9 мкс): классификация и сведение до 3×3 клеток мира в клетку входа. Оно примерно в 5 раз медленнее предела пропускной способности памяти видеокарты, так что если понадобится, ускорять его первым.
+What does it mean:
+- On CPU, the same work costs ≈651 μx of flow per solution (§3.4),  GPU — 12,6 μx with 4 096 agents. One card replaces ≈50 streams CPU.
+- Above 4 096 agents, the gain is almost over. Upgrade is almost free (1,1–1,5 μs), the main price is reading (9 μs): classification and reduction to 3×3 of the world cells into the entry cell. It is about 5 times slower than the bandwidth limit of the memory of the video card, so if necessary, accelerate it first.
 
-**RTX 3080 на Ryzen** — тот же `bench.py remote --host ryzen`, класс `quick`, рядом шли две заявки `nav-follow-trail` без GPU. Совпадение с движком и там побитное: 5 653 считывания, действия 100%.
+**RTX 3080 on Ryzen** — same `bench.py remote --host ryzen`class `quick`There were two applications next to each other `nav-follow-trail` without GPU. Match with the engine and there is broken: 5 653 reading, actions 100%.
 
-| N | обновление, мкс на агента | считывание, мкс на агента | память, мкс на решение | решений/с одной памятью | видеопамять процесса |
+| N | update, MT on agent | readout, μx to agent | memory, μx on the decision | decisions/with one memory | process-memory |
 |---|---|---|---|---|---|
-| 64 | 25,9 | 14,6 | 92,2 | 10 800 | 0,5 ГиБ |
-| 256 | 7,75 | 13,3 | 36,5 | 27 400 | 0,8 ГиБ |
-| 1 024 | 2,52 | 12,1 | 19,7 | 50 800 | 2,0 ГиБ |
-| 2 048 | 1,91 | 12,2 | 17,9 | 55 800 | 3,7 ГиБ |
-| 3 072 | 1,67 | 12,0 | 17,1 | 58 700 | 5,4 ГиБ |
-| 4 096 | 1,58 | 12,1 | 16,9 | 59 200 | 7,0 ГиБ |
+| 64 | 25,9 | 14,6 | 92,2 | 10 800 | 0,5 GiB |
+| 256 | 7,75 | 13,3 | 36,5 | 27 400 | 0,8 GiB |
+| 1 024 | 2,52 | 12,1 | 19,7 | 50 800 | 2,0 GiB |
+| 2 048 | 1,91 | 12,2 | 17,9 | 55 800 | 3,7 GiB |
+| 3 072 | 1,67 | 12,0 | 17,1 | 58 700 | 5,4 GiB |
+| 4 096 | 1,58 | 12,1 | 16,9 | 59 200 | 7,0 GiB |
 
-На 3080 память в 1,3 раза дороже, чем на 3090. По числу SM и пропускной способности памяти ожидали 1,2. Сильнее всего отстаёт считывание: 12,1 мкс против 8,9. Рабочий стол Ryzen занимает 1,4 ГБ из 10, поэтому рядом с сетью разумно держать 2 048–3 072 агента.
+ 3080 memory is more expensive than 1,3 memory 3090.  SM and memory bandwidth were expected 1,2. The most lagging reading: 12,1 μx vs 8,9.  Ryzen desktop occupies 1,4 GB from 10, therefore, it is reasonable to hold a 2 048–3 072 agent next to the network.
 
-## 4. Варианты
+## 4. Options
 
-Оценки собраны из замеров §3: мкс потока на одно решение. «Сейчас» — профиль §3.1 (HD, N=50, 1 runner).
+The scores are collected from §3: μx flow per solution. "Now" - profile §3.1 (HD, N=50, 1 runner).
 
-### Вариант 1. Ускорения внутри runner
+### Variant 1. Acceleration inside runner
 
-Мир, анимации и физика остаются движковыми, меняется только путь решения.
+The world, animation and physics remain engine-driven, only the way of solving changes.
 
-| Часть | Сейчас | После | Чем |
+| Part part | Current | After | Than |
 |---|---|---|---|
-| сеть | 2 354 | 570 на CPU / ≈50 с GPU | пачка по всем NPC runner: PyTorch на 1 потоке при B=64 — 0,57 мс на решение (§3.3); с GPU-сервером на CPU остаются упаковка и передача |
-| память + encode | 952 | ≈800 | слитая запись во вход (§3.4) |
-| глаз | 539 | ≈150? | Embree по статике + Jolt только по подвижным телам; не мерили, оценка по §3.2 |
-| мир и прочее | 1 951 | 1 951 | не меняется |
-| награда, дороги, запись | 77 | 77 | — |
-| **всего** | **5 873** | **≈3 900 / ≈3 400 / ≈3 000** | сеть на CPU / сеть на GPU / плюс Embree |
+| network | 2 354 | 570 on CPU / ≈50 s GPU | pack on all NPC runner: PyTorch on 1 stream at B=64 — 0,57 prank-up (§3.3);  GPU servers with CPU servers are packing and transferring |
+| memory + encode | 952 | ≈800 | leaked (§3.4) |
+| eye-opener | 539 | ≈150? | Embree static + Jolt for mobile bodies only; not measured, graded by §3.2 |
+| world and so forth | 1 951 | 1 951 | change |
+| reward, roads, record | 77 | 77 | — |
+| **everything** | **5 873** | **≈3 900 / ≈3 400 / ≈3 000** | network on CPU /network on GPU /plus Embree |
 
-Выигрыш — 1,5–2×. До 10× не хватает: мир движка (1,95 мс) больше всего бюджета решения (1,12 мс). Зато первые две строки — небольшая правка, которая нужна и стенду.
+Winning — 1,5–2×.  10× is lacking: engine world (1,95 ms) most budget solution (1,12 ms). But the first two lines - a small edit, which is needed and the test bench.
 
-### Вариант 2. CPU-стенд без движка
+### Variant 2. CPU-engineless
 
-Отдельный процесс на тысячи агентов, пул потоков C++ (как в EnvPool):
-- статичная коллизия из `static.bin`;
-- глаз на Embree;
-- CharacterVirtual с капсулой и настройками NPC;
-- поступательное движение по таблицам корневого движения, поворот кодом;
-- память пишется сразу во вход сети;
-- сеть пачкой на GPU, обучение на GPU рядом.
+A separate process per thousands of agents, a pool of C++ streams (as in the EnvPool):
+- statical `static.bin`;
+- eye Embree;
+- CharacterVirtual capsule-wise NPC;
+- translational movement on the tables of root movement, rotation of the code;
+- memory is written directly into the network;
+-  GPU packet network, GPU training close by.
 
-| Часть | мкс потока на решение | Откуда |
+| Part part | max-flow | Wherefore |
 |---|---|---|
-| глаз, Embree | 43 | §3.2 |
-| память: `update` + слитый `view` и карты | ≈650 | §3.4 |
-| вектор входа | 3 | §3.4 |
-| CharacterVirtual, 3 шага мира 30 Гц на решение 10 Гц | 45 | §3.2 |
-| дороги и учитель, награда | 76 | §3.1 |
-| сеть | ≈0 на CPU | GPU, 328 тыс. решений/с (§3.3) |
-| **всего** | **≈820**, с учётом неизмеренной обвязки ≈900 | |
+| eye-opener, Embree | 43 | §3.2 |
+| memory: `update` + fused `view` and cards | ≈650 | §3.4 |
+| entries | 3 | §3.4 |
+| CharacterVirtual, 3 step of the world 30 Hz on the solution 10 Hz | 45 | §3.2 |
+| roads and teacher, reward | 76 | §3.1 |
+| network | ≈0 on CPU | GPU, 328 thousand decisions/s (§3.3) |
+| **everything** | **≈820**, ligature ≈900 | |
 
-Один поток даёт ≈1 100–1 200 решений/с, в 6–7 раз больше runner (170–196). На 28 потоках общего Ryzen Embree и CharacterVirtual ускорились в 11–13 раз. Масштабирование памяти не мерили, она сама обращается к памяти больше всех. При тех же 12–13× это ≈13–16 тыс. решений/с, а на тихой машине при 16–20× — ≈18–24 тыс.
+One thread gives ≈1 100–1 200 solutions/s, 6–7 times more runner (170–196).  28 streams of Ryzen Embree and CharacterVirtual accelerated by 11–13 times. Memory scaling is not measured, it itself appeals to memory more than any other memory. At the same 12–13× is ≈13–16 thousand solutions / s, and on a quiet machine at 16–20× — ≈18–24 thousand.
 
-Итого вариант 2 даёт 8–15× от нынешнего HD-пути и доходит до 25 000/с, только если память подешевеет вдвое, до ≈0,3 мс. Память — 80% решения. Ускорить её могут SIMD в слитом пути, сетки в uint8 и пересчёт far-вида реже, вслед за far-лучами. Перенос памяти на GPU снимает этот предел целиком (вариант 2б).
+The 2 variant gives 8–15× from the current HD path and reaches 25 000/s only if the memory is cheaper by half, up to ≈0,3 ms. Memory – 80% solutions. It can be accelerated by SIMD in the merged path, grids in uint8 and the recalculation of the far-view less often, following far-rays. Memory transfer to GPU this limit is removed entirely (option 2b).
 
-### Вариант 2б. Гибрид: память и сеть на GPU
+### Variant 2b. Hybrid: memory and network on GPU
 
-Тот же CPU-стенд, что в варианте 2, но память живёт в видеопамяти и пишется сразу во вход сети (§3.6). Лучи глаза идут с CPU на GPU: ≈10 КБ на решение, вместе с вектором входа ≈18 КБ. При 50 000 решений/с это ≈0,9 ГБ/с, около 7% закреплённой шины (§3.3). Обратно идут только действия.
+The same CPU booth as the 2, but the memory lives in video memory and is written directly into the network input (§3.6). Eye rays go from CPU to GPU: ≈10 KB to solution, together with the input vector ≈18 KB. At 50 000 solutions/s, it is ≈0,9 GB/s, near the 7% fixed bus (§3.3). Only action goes back.
 
-| Часть | мкс на решение | Где |
+| Part part | µs decision | Location |
 |---|---|---|
-| глаз, Embree | 43 | CPU, поток (§3.2) |
-| вектор входа | 3 | CPU, поток (§3.4) |
-| CharacterVirtual, 3 шага мира | 45 | CPU, поток (§3.2) |
-| дороги и учитель, награда | 76 | CPU, поток (§3.1) |
-| обвязка (не мерили) | ≈0–80 | CPU, поток |
-| **CPU всего** | **≈170–250** | |
-| память: 3 обновления и считывание | 17–18 (RTX 3080, N=2 048–3 072); 12,6 на RTX 3090 | GPU (§3.6) |
-| сеть, fp16, пачка | ≈3 | GPU (§3.3, RTX 3080) |
-| **GPU всего** | **≈20–21** на RTX 3080 | |
+| eye-opener, Embree | 43 | CPU, flow (§3.2) |
+| entries | 3 | CPU, flow (§3.4) |
+| CharacterVirtual, 3 step | 45 | CPU, flow (§3.2) |
+| roads and teacher, reward | 76 | CPU, flow (§3.1) |
+| garment (not measured) | ≈0–80 | CPU, flow |
+| **CPU everything** | **≈170–250** | |
+| memory: 3 Updates and Reads | 17–18 (RTX 3080, N=2 048–3 072); 12,6 on RTX 3090 | GPU (§3.6) |
+| network, fp16, pack | ≈3 | GPU (§3.3, RTX 3080) |
+| **GPU everything** | **≈20–21** on RTX 3080 | |
 
-CPU-часть: один поток даёт 4–6 тыс. решений/с, 28 потоков при 12–13× — ≈50–75 тыс. GPU-часть на RTX 3080: ≈48–50 тыс. решений/с. CPU и GPU работают конвейером над соседними пачками, поэтому сбор упирается в более медленную часть: **≈45–50 тыс. решений/с на одном Ryzen**, ≈30× от нынешнего HD-пути. На RTX 3080 помещаются 2 048–3 072 агента: 3,7–5,4 ГиБ памяти, ≈1–1,5 ГБ сети и 1,4 ГБ рабочего стола. На RTX 3090 рядом с работающими сервисами помещаются 2 048, а с остановленными сервисами — 8 192.
+CPU-part: one thread gives 4–6 thousand solutions / s, 28 threads at 12–13× — ≈50–75 thousand. GPU-part on RTX 3080: ≈48–50 thousand solutions / s. CPU and GPU work on the pipeline over neighboring packs, so the collection rests on the slower part: **≈45–50 thousand decisions/s on one Ryzen**, ≈30× from the current HD path.  RTX 3080 is placed on the 2 048–3 072 agent 3,7–5,4 GB of memory, ≈1–1,5 GB of network and 1,4 GB of desktop.  RTX 3090 is placed next to the working services 2 048, and with the services stopped — 8 192.
 
-Обучение делит ту же карту. Шаг обучения на GPU стоит ≈15–21 мкс на решение (47–68 тыс./с, §3.3). Если каждое решение проходит обучение один раз, на решение уходит ≈36–42 мкс GPU на RTX 3080, это ≈24–28 тыс. решений/с: ровно цель. Больше проходов на решение — пропорционально меньше сбора.
+Learning shares the same map. A learning step on GPU costs ≈15–21 μs per solution (47–68 thousand/s, §3.3). If each solution is trained once, the solution takes ≈36–42 µs GPU on RTX 3080, it is ≈24–28 thousand solutions / s: exactly the goal. More passes per solution - proportionally less collection.
 
-Учитель памяти. `NavMemoryTeacher` читает квантованные карты near 64² и far 100², собранные из `View` на CPU ([navmemoryteacher.h:21](../../../OpenGothic/common/navmemoryteacher.h#L21)). Копировать их с GPU — ≈0,2 МБ на решение, при 25 000/с это ≈5 ГБ/с, около 40% шины. Поэтому карты для него качаются только в DAgger, а PPO учитель не нужен.
+Memory teacher. `NavMemoryTeacher` quantize near 64² and far 100², collected `View` on CPU ([navmemoryteacher.h:21](../../../OpenGothic/common/navmemoryteacher.h#L21)). Copy them with GPU — ≈0,2 MB for the solution  25 000/s is ≈5 GB/s, about 40% tires. Therefore, the cards for it are swinging only in DAgger, and the PPO teacher is not needed.
 
-### Вариант 3. Полный GPU-стенд
+### Variant 3. Full GPU test bench
 
-Глаз, память, движение и сеть — на GPU, как в Madrona и Isaac Gym. Память на GPU уже есть (§3.6), лучи Warp дают ≈800 тыс. обновлений глаза/с при 4 096 агентах (RTX 3080). Но:
-- CharacterVirtual на GPU нет, контроллер движения пришлось бы писать заново и заново доказывать его совпадение с движком;
-- учитель Detour и дороги переписываются на CUDA;
-- Warp не отсекает обратные грани, его замена даёт 99,88% совпадения вместо 99,996%.
+Eye, memory, movement and network – on GPU, as in Madrona and Isaac Gym. Memory on GPU is already there (§3.6), Warp rays give ≈800 thousand eye/s updates with 4 096 agents (RTX 3080). But:
+- CharacterVirtual no GPU, the motion controller would have to write again and prove it matches the engine;
+-  Detour teacher and roads are written to CUDA;
+- Warp it does not cut back the edges, its replacement gives 99,88% matches instead of 99,996%.
 
-Он снял бы предел CPU-части гибрида (≈50 тыс./с), но та же GPU-часть (≈16 мкс на решение на 3090, ≈20 на 3080) держит его около 50–60 тыс./с, пока считывание памяти не ускорено. Выигрыш против гибрида невелик, а работы на порядок больше. Не берём.
+It would remove the limit of the CPU part of the hybrid (≈50 thousand / s), but the same GPU part (≈16 μs per solution on 3090, ≈20 on 3080) holds it around 50–60 thousand/sec until memory readout is accelerated. The win against the hybrid is small, and the work is an order of magnitude more. No taking.
 
-### Сравнение
+### Comparison
 
-| | Вариант 1 | Вариант 2 | Вариант 2б, гибрид | Вариант 3 |
+| | Variant 1 | Variant 2 | Variant 2b. hybrid | Variant 3 |
 |---|---|---|---|---|
-| решений/с на Ryzen | ≈2 400–3 100 (8 runner) | ≈13 000–24 000 | ≈45 000–50 000 сбором; ≈24 000–28 000 вместе с обучением на той же карте | ≈60 000, пока считывание памяти не ускорено (оценка) |
-| от нынешних ≤1 570 (HD) | 1,5–2× | 8–15× | ≈30× сбором, 15–18× вместе с обучением | ≈40× |
-| что писать | пакетный вывод, слитая память | библиотека навигации, стенд, пул потоков, GPU-вывод | как вариант 2; память на GPU уже есть (§3.6) | всё на GPU, свой контроллер движения |
-| близость к движку | тот же мир | та же коллизия и CharacterVirtual, лучи 99,97–99,996% | как вариант 2; память побитно равна движку | своё движение, лучи 99,88% |
+| decisions/s Ryzen | ≈2 400–3 100 (8 runner) | ≈13 000–24 000 | ≈45 000–50 000 collecting; ≈24 000–28 000 with the same map of learning | ≈60 000, memory reading is not accelerated (assessment) |
+| current ≤1 570 (HD) | 1,5–2× | 8–15× | ≈30×  15–18 x with training | ≈40× |
+| write | packet output, memory fused | navigation library, test bench, pool of threads, GPU output | variant 2;  GPU memory already exists (§3.6) | all on GPU, its own motion controller |
+| engine-likeness | same-world | same collision and CharacterVirtual, rays 99,97–99,996% | variant 2; memory is bitwise the engine | your movement, your rays 99,88% |
 
-## 5. Как принимать стенд
+## 5. How to take the test bench
 
-Стенд принимается тремя проверками, от простой к главной. Пороги ниже — предложение; первые две проверки сначала снимаются на эталоне, потом пороги закрепляются.
+The test bench is accepted by three checks, from simple to main. Thresholds below - proposal; the first two checks are first removed in the test environmentard, then the thresholds are fixed.
 
-1. **Тот же ввод — близкая траектория.** Берём эпизоды учителя из движка (корпус `nav-demos-v5`, отложенные 189 эпизодов из §3.5): стартовую позу и клавиши каждого решения. Стенд проигрывает клавиши без обратной связи, позиции сравниваются по шагам (так меряют разрыв у [Aljalbout 2025](https://arxiv.org/abs/2510.20808)). Приёмка:
-   - свободный шаг p90 ≤ 5 см (таблицы уже дают 4,8);
-   - окно 10 с в движении p90 ≤ 1 м (таблицы без коллизии дают 2,1);
-   - упор, прыжок, лазание и шаги без опоры — p90 хотя бы вдвое меньше, чем у таблиц (34 / 50 / 52 / 45 см), потому что именно для них в стенде есть CharacterVirtual;
-   - поворот на месте — те же 90°/с и 180°/с.
-2. **Та же поза — те же лучи и та же память.** На 24 000 обновлениях `rays.bin` (§3.2) стенд из той же позы даёт тот же `hit`, |Δdistance| < 1 см, тот же `kind` и |ΔnormalY| < 0,01 у ≥ 99,9% лучей World, StaticVob и Water (Embree уже даёт 99,97–99,996%, §3.2). Лучи по NPC и подвижным предметам считаются отдельно: в статичном дампе их нет. Память из одних и тех же лучей даёт побитно те же плоскости входа сети, это уже проверено на 39 571 считывании (§3.4).
-3. **Замкнутый цикл не хуже движка.** Одни и те же веса HD и v5, одни и те же пары мест и семена по семействам (point, approach, follow, object, water, jump). В движке и в стенде — по одинаковому числу эпизодов. По каждому семейству разница успеха и доли обходов стенда и движка не больше 2 парных SE. Дополнительно — ранги 3–5 чекпойнтов разного качества совпадают: ранговая корреляция ≥ 0,8. Это урок Habitat: до правок столкновений корреляция симулятора с реальностью была 0,18, после — 0,84 ([Kadian 2020](https://arxiv.org/abs/1912.06321)).
+1. **Same input -- close trajectory.** Take the teacher's episodes from the engine ( `nav-demos-v5` case, 189 delayed episodes from §3.5): starting position and keys of each decision. The test bench loses the keys without feedback, the positions are compared in steps this is how the gap is measured by the (distance between the two sides [Aljalbout 2025](https://arxiv.org/abs/2510.20808)). Acceptance:
+   - free pitch p90 ≤ 5 cm (tables already given 4,8);
+   - window 10 with motion p90 ≤ 1 m (the tables without collision give the 2,1);
+   - stop, jump, climb and steps without support - p90 is at least half as small as that of tables (34 / 50 / 52 / 45 cm), because it is for them that the test bench has a CharacterVirtual;
+   - turn in place - the same 90° / s and 180° / s.
+2. **The same posture, the same rays and the same memory.** On 24 000 updates `rays.bin` (§3.2), the same posture displays the same `hit`, |Δdistance| < 1 see same `kind` and |ΔnormalY| < 0,01 y ≥ 99,9% rays World, StaticVob and Water (Embree already gives you a good idea 99,97–99,996%, §3.2). Rays on NPC and moving objects are considered separately: in a static dump they are not. Memory from the same rays gives bitwise the same network input plane, this has already been tested on 39 571 reading (§3.4).
+3. **A closed cycle is no worse than an engine.** Same HD and v5 weights, same seat pairs and same seeds by family (point, approach, follow, object, water, jump). In the engine and in the test bench - by the same number of episodes. For each family, the difference in success and the share of bypasses of the test bench and engine is no more than 2 paired SE. Additionally, the 3–5 ranks of checkpoints of different quality coincide: rank correlation ≥ 0,8. This is a lesson of Habitat: before the collision edits, the simulation's correlation with reality was 0,18, after which it was a very simple game — 0,84 ([Kadian 2020](https://arxiv.org/abs/1912.06321)).
 
-Политика, обученная в стенде, принимается как сейчас: живым набором в движке после каждого раунда. Стенд её только учит, итоговый экзамен остаётся у движка.
+The policy trained in the test environment is accepted as it is now: live dial in the engine after each round. The test bench only teaches it, the final exam remains with the engine.
 
-## 6. План
+## 6. Plan
 
-Шаги — предложение; каждый заканчивается проверяемым итогом.
+Steps - proposal; each ends with a verified result.
 
-1. **Пакетный вывод и слитая запись памяти в runner.** Population-режим считает сеть пачкой по всем NPC runner (C++ GEMM или libtorch на CPU; позже — общий GPU-сервер). Память пишется прямо в плоскости входа (§3.4). SIMD-версию слитого пути больше не меряем: в стенде память уходит на GPU. Профиль `world_and_other` разбирается по частям. Итог: тот же профиль §3.1, сеть ≤ 0,6 мс и память+encode ≤ 0,8 мс на решение; паритет действий с нынешним путём на записанных входах. Это ускоряет нынешний сбор ≈1,5× на CPU и ≈1,7× с сетью на GPU ещё до стенда.
-2. **Общая библиотека навигации.** Память, кодирование, сеть, знакомые дороги и учителя уже собираются без движка (§2). Их выносят в библиотеку с интерфейсами `RayCaster`, позы тела, часов, дорог и путей. Итог: контракты `gothic-navpolicy-contract` и дорог проходят на библиотеке, поведение в игре не меняется.
-3. **Стенд v0, один агент.** Статичная коллизия из дампа (`static.bin`), глаз на Embree, CharacterVirtual с настройками NPC, поступательное движение — таблицы корневого движения §3.5, поворот — кодом, как в `npckeys.cpp`. Память — ядра §3.6 на GPU. Итог: приёмка 1 и 2 (§5).
-4. **Стенд v1, тысячи агентов.** Пул потоков C++ по образцу EnvPool: одна пачка, предвыделенные буферы. Лучи и вектор входа идут на GPU, память и сеть считаются там же, наблюдения остаются в памяти обучения. Учитель Detour — свой `dtNavMeshQuery` на поток. Итог: ≥ 40 000 решений/с сбором на Ryzen и ≥ 25 000 вместе с обучением на той же карте; приёмка 3.
-5. **Обучение в стенде.** Раунд DAgger или PPO целиком в стенде, оценка — живым набором в движке, как сейчас после каждого раунда. Итог: раунд, который в runner шёл сутки, идёт за часы, а живой набор не хуже.
+1. **Packet conclusion and memory-record runner.** Population-the regime considers the network to be a bundle of all NPC runner (C++ GEMM or libtorch on CPU; later, the general GPU server). Memory is written directly in the plane of the entrance (§3.4). SIMD-we no longer measure the merged path version: in the test bench, memory goes to the GPU.  `world_and_other` profile is broken down in parts. Bottom line: same profile §3.1, network ≤ 0,6 ms and memory + encode ≤ 0,8 ms per solution; parity of actions with the current path on recorded inputs. This accelerates the current collection of ≈1,5× on CPU and ≈1,7× with the network on GPU even before the test environment.
+2. **General Library of Navigation.** Memory, coding, networking, familiar roads and teachers are already being assembled without the engine (§2). They are taken to the library with `RayCaster` interfaces, body postures, clocks, roads and paths. The bottom line: `gothic-navpolicy-contract` contracts and roads run in the library, game behaviors remain unchanged.
+3. **Stand v0, one agent.** Static collision from the dump (`static.bin`), eyes on Embree, CharacterVirtual with NPC settings, translational movement - root motion tables §3.5, rotation - code as in `npckeys.cpp`. Memory - §3.6 cores on GPU. Bottom line: acceptance of 1 and 2 (§5).
+4. ** v1 test bench, thousands of agents.** Pool of C++ streams on the model of EnvPool: one pack, pre-dedicated buffers. The rays and input vector go to GPU, the memory and network are counted there, the observations remain in the learning memory.  Detour Teacher – Your `dtNavMeshQuery` on Stream. Bottom line: ≥ 40 000 solutions/with Ryzen collection and ≥ 25 000 together with learning on the same card; acceptance 3.
+5. **Training at the test environment.** A round of DAgger or PPO is entirely in the test bench, the score is a live set in the engine, as it is now after each round. The result: the round, which in runner was a day, goes in hours, and the live set is not worse.
 
-## 7. Риски
+## 7. Risks
 
-| Риск | Чем грозит | Что делаем |
+| Risk | What's the threat | Action |
 |---|---|---|
-| `world_and_other` (1,95 мс) не разобран по частям | выигрыш варианта 1 может оказаться меньше | первый шаг плана снимает профиль мира по частям |
-| Упор, прыжок, лазание, падение — ≈15% шагов | политика из стенда упирается или прыгает иначе, чем в движке | CharacterVirtual с настройками гильдии; проба прыжка и подъёма как в `npc.cpp`; приёмка 1 по корзинам |
-| В статичном дампе нет NPC и подвижных предметов, двери стоят в позе дампа | политика не учится обходить других и открытые двери (урок Isaac Lab, §1) | капсулы других агентов стенда в своём BVH; двери в нескольких позах; глаз по NPC — в приёмке 2 отдельно |
-| Политика находит ошибки стенда (скольжение вдоль стен, срезы) | в стенде успех растёт, в движке — нет | одна геометрия коллизии в обоих мирах; итоговая оценка только в движке; ранги чекпойнтов в приёмке 3 |
-| Учитель и дороги требуют данных мира: waynet, места, распорядки | стенд без них не повторит семейства follow и object | выгрузить граф и метки в файл (§2); дороги не трогаем, пока идёт `codex/nav-carrot` |
-| Сбор и обучение делят одну карту | обучение с несколькими проходами по каждому решению съедает сбор | GPU-часть сбора ≈16 мкс на решение; если мало — ускорить считывание памяти (§3.6, ≈5× до предела пропускной способности) или учить на второй карте |
-| Ryzen общий, очередь `gq` бывает занята часами | стенд и обучение ждут | стенд меряется в классе `quiet`; обучение — `batch` |
-| Учитель памяти читает карты на CPU | для DAgger их приходится качать с GPU, ≈5 ГБ/с при 25 000/с | карты качаются только в DAgger; если шины не хватит — учитель памяти на GPU или учитель клавиш; PPO учитель не нужен |
+| `world_and_other` (1,95 ms) not disassembled in parts | the winnings of 1 may be less | the first step of the plan takes the profile of the world piece by piece |
+| Stress, jump, climb, fall - ≈15% steps | the policy from the test bench rests or jumps differently than in the engine | CharacterVirtual guild-set; jump-and-lift `npc.cpp`; acceptance 1 basket-basket |
+| In a static dump there are no NPC and moving objects, the doors are in the dump position | politics does not learn to bypass others and open doors (lesson Isaac Lab, §1) | capsules of other agents in the test bench BVH; doorway;  NPC Eye – in 2 Acceptance Separately |
+| Politics finds test bench errors (sliding along walls, cuts) | in the test environment, success grows, in the engine, no | geometry of collision in both worlds; final evaluation only in the engine; checkpoint 3 |
+| Teacher and roads require world data: waynet, places, routines | the test bench will not repeat the follow family without them object | upload graph and tags to file (§2); we don't touch the roads while it's going `codex/nav-carrot` |
+| Collection and training share one card | learning with multiple passes on each solution eats up the collection | GPU-part of the collection ≈16 μs for the solution; if not enough, speed up the reading of memory (§3.6, ≈5× to the bandwidth limit) or learn on the second card |
+| Ryzen  `gq` is usually occupied for hours | booth and training waiting | test bench measured in class `quiet`; teaching — `batch` |
+| The memory teacher reads the cards CPU | for DAgger they have to be pumped with GPU, ≈5 GB / s at 25 000 / s | cards only swing in DAgger; if the tires are not enough – memory teacher on GPU or keyboard teacher; PPO teacher not |
 
-## Данные
+## Data
 
-| Часть | Код | Итоги в git | Сырые данные на NAS |
+| Part part | Code | Results in git | Raw data on NAS |
 |---|---|---|---|
-| Лучи движка: дамп коллизии, лучи глаза, цена глаза | `navperceptionbench.cpp`, [`scripts/navsim/formats.py`](../../../scripts/navsim/formats.py) | [`data/rays/engine.json`](data/rays/engine.json) | `/mnt/shared/gothic-ai/nav-sim-research/rays/` |
-| Отдельный бенч лучей и CharacterVirtual | [`scripts/navsim/raybench/`](../../../scripts/navsim/raybench/) | [`data/rays/standalone.json`](data/rays/standalone.json) | `/mnt/shared/gothic-ai/nav-sim-research/raybench/` |
-| Вывод и обучение сети | [`scripts/navsim/infer_bench.py`](../../../scripts/navsim/infer_bench.py) | [`data/inference/results.json`](data/inference/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/inference/` |
-| Профиль runner, память и encode | [`OpenGothic/tests/navsim_memory_bench.cpp`](../../../OpenGothic/tests/navsim_memory_bench.cpp) | [`data/memory/results.json`](data/memory/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/memory/` |
-| Таблицы движения | [`scripts/navsim/motion_table.py`](../../../scripts/navsim/motion_table.py) | [`data/motion/results.json`](data/motion/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/motion/` |
-| Память на GPU: паритет и цена | [`scripts/navsim/gpumem/`](../../../scripts/navsim/gpumem/), [`navsim_memory_ref.cpp`](../../../OpenGothic/tests/navsim_memory_ref.cpp) | [`data/gpumem/results.json`](data/gpumem/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/gpumem/` |
+| Engine rays: collision dump, eye rays, eye price | `navperceptionbench.cpp`, [`scripts/navsim/formats.py`](../../../scripts/navsim/formats.py) | [`data/rays/engine.json`](data/rays/engine.json) | `/mnt/shared/gothic-ai/nav-sim-research/rays/` |
+| Separate bench of rays and CharacterVirtual | [`scripts/navsim/raybench/`](../../../scripts/navsim/raybench/) | [`data/rays/standalone.json`](data/rays/standalone.json) | `/mnt/shared/gothic-ai/nav-sim-research/raybench/` |
+| Output and network training | [`scripts/navsim/infer_bench.py`](../../../scripts/navsim/infer_bench.py) | [`data/inference/results.json`](data/inference/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/inference/` |
+|  runner Profile, Memory and encode | [`OpenGothic/tests/navsim_memory_bench.cpp`](../../../OpenGothic/tests/navsim_memory_bench.cpp) | [`data/memory/results.json`](data/memory/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/memory/` |
+| Traffic tables | [`scripts/navsim/motion_table.py`](../../../scripts/navsim/motion_table.py) | [`data/motion/results.json`](data/motion/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/motion/` |
+| Memory on GPU: parity and price | [`scripts/navsim/gpumem/`](../../../scripts/navsim/gpumem/), [`navsim_memory_ref.cpp`](../../../OpenGothic/tests/navsim_memory_ref.cpp) | [`data/gpumem/results.json`](data/gpumem/results.json) | `/mnt/shared/gothic-ai/nav-sim-research/gpumem/` |
 
-Веб-источники раздела 1 — по ссылкам в таблицах; числа взяты из текста статей и документации, выведенные мной помечены.
+Web sources of 1 section - by links in tables; numbers taken from the text of articles and documentation, derived by me marked.

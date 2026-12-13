@@ -1,50 +1,50 @@
-# Свой контент: рабочий набор и конвейер ремастера
+# Working content set and remaster pipeline
 
-Подключение рабочего контента, исходная база, учёт ресурсов и порядок ремастера. Сводка — в разделе [«Как работает сейчас»](own-content.md#как-работает-сейчас).
+Connecting working content, source base, resource accounting and remaster order. Summary - in the section ["How it works now"](own-content.md#how-it-works-now).
 
-## Рабочий контент и исходная база
+## Work Content and Original Base
 
-- **Рабочий контент** с 2026-10-22 (решение пользователя) лежит на Mac в `~/.local/share/gothic-ai/content`, набор `working-4`:
-  - кровли `roofs-8`;
-  - дерево города `timber-7` (резьба доски конюшни восьмёрками);
-  - стены, окно и фронтон хижин порта и балка ферм `hut-10`;
-  - бочка порта с износом по модели.
+- **Working content** with 2026-10-22 (user decision) lies on Mac in `~/.local/share/gothic-ai/content`, set `working-4`:
+  - roofing `roofs-8`;
+  - tree of the city `timber-7` (carving of the board of the stables by eights);
+  - walls, window and pediment of port huts and beam of farms `hut-10`;
+  - port-barrel.
 
-  Игра и лаунчер берут его без `OPENGOTHIC_CONTENT`. Набор собирает `building_set.py compose`, ставит `building_set.py enable`, состав записан в `enabled.json`. Выключить можно двумя способами: `OPENGOTHIC_CONTENT=` или убрать из каталога `materials/` и `meshes/`. На Ryzen каталог по умолчанию не заполняется: его читают бенчи и e2e. Личная установка получает тот же набор в `~/.local/share/gothic-ai/play-content` при `scripts/ryzen-play.sh install|update`, лаунчер передаёт его игре через `OPENGOTHIC_CONTENT`.
-- Базовое содержимое игры — оригинальное: мир, наборы объектов, камеры, свет, статичные меши и текстуры читаются из обязательной базы, импортированной из `.VDF` и `_work`; персонажи, анимации, звук и скрипты — по-прежнему из архивов через ZenKit ([П8б](asset-migration.md#как-работает-сейчас)). Свои материалы и меши подключаются отдельными индексами каталога контента, описанными ниже. Логика, диалоги и предметы — скрипты Daedalus из `GOTHIC.DAT` и других `.DAT`.
-- HD-текстуры персонажей (`scripts/hd-textures.sh`, `OPENGOTHIC_TEXTURES`) подменяют текстуры по имени, но сделаны апскейлом оригиналов, то есть производные. Это переходный путь: в своей игре его не будет.
-- Оригинальные голоса актёров клонируем только для игры (решение пользователя 2026-10-27); шортсы остаются на придуманных голосах ([текущее поведение TTS](MVP.md#как-работает-сейчас)). Ванильные реплики скриптов звучат оригинальной озвучкой.
+  The game and launcher take it without it `OPENGOTHIC_CONTENT`. The set collects `building_set.py compose`, puts `building_set.py enable`, the composition is recorded in `enabled.json`. You can turn off in two ways: `OPENGOTHIC_CONTENT=` or remove from the `materials/` directory and `meshes/`. On Ryzen, the directory is not filled by default: it is read by benches and e2e. The personal setup receives the same set in `~/.local/share/gothic-ai/play-content` with `scripts/ryzen-play.sh install|update`The launcher passes it to the game through `OPENGOTHIC_CONTENT`.
+- The basic content of the game is original: the world, sets of objects, cameras, light, static mixes and textures are read from a mandatory database imported from `.VDF` and the game’s content `_work`; characters, animations, sound and scripts - still from archives through ZenKit ([P8b](asset-migration.md#how-it-works-now)). Your materials and meds are connected by separate indexes of the content catalog described below. Logic, dialogs and objects – Daedalus scripts from `GOTHIC.DAT` and others `.DAT`.
+- HD-character textures (`scripts/hd-textures.sh`, `OPENGOTHIC_TEXTURES`) replace textures by name, but are made with the originals’ upscale, that is, derivatives. This is a transitional path: it will not be in his game.
+- Original voices of actors are cloned for play (only user decision 2026-10-27); shorts remain on invented voices ([current behavior TTS](MVP.md#how-it-works-now)). Vanilla lines of scripts sound original voiceover.
 
-## Учёт и ограничения
+## Accounting and limitations
 
-- Перепись сессии: `OPENGOTHIC_CENSUS=<путь к json>` записывает открытые оригинальные файлы по видам, источникам и числу открытий, отдельно HD-подмены; JSON сохраняется при выходе и Marvin `census`, сводка — `python3 scripts/content-census.py <json...>`; для Ryzen задайте абсолютный путь внутри каталога вывода `BENCH_HOST=ryzen scripts/bench.sh smoke <out>` (без переменной учёт выключен).
+- Session Census: `OPENGOTHIC_CENSUS=<путь к json>` records open original files by type, source and number of discoveries, separately HD-substitution; JSON is stored at the output and Marvin `census`, summary — `python3 scripts/content-census.py <json...>`; for Ryzen, set the absolute path inside the `BENCH_HOST=ryzen scripts/bench.sh smoke <out>` (output directory no variable counting off).
 
-Ограничения сейчас: без установленной Gothic 2 игра не запускается.
+Restrictions Now: Without Gothic 2 installed, the game won't start.
 
-### Конвейер ремастера
+### Remaster pipeline
 
-С 2026-10-21 постройки и наборы предметов переделываются по [конвейеру ремастера](remaster-pipeline.md), скилл `remaster`:
-- лист замысла оригинала с атомарным списком сохранения;
-- концепция и концепт, текстуры как правки концепта;
-- `building_set.py`: цвет по материалам, набор поверх базового;
-- пары «оригинал | наше» в игре;
-- рецензент `remaster-reviewer` в чистом контексте, слепой и в двух порядках;
-- решения пользователя на воротах.
+With 2026-10-21, buildings and sets of items are remade according to [pipeline](remaster-pipeline.md), skill `remaster`:
+- original design sheet with atomic preservation checklist;
+- concept and Concept, Textures as Concept Editing;
+- `building_set.py`: color on materials, set on top of the basic;
+- couples "Original | Ours" in the Game;
+-  `remaster-reviewer` reviewer in pure context, blind and in two orders of magnitude;
+- user-decision.
 
-Ассеты лежат в `reports/content/remaster/<ассет>/`, их исходники `image_gen` — с C2PA и копией на dev-ubuntu. Первые ассеты:
-- дом у рынка — эталон калибровки;
-- хижина порта — набор `hut-1`.
+Assets lie in `reports/content/remaster/<ассет>/`, their source `image_gen` c C2PA and dev-ubuntu. First Assets:
+- house by market - standard of calibration;
+- port-hut - set `hut-1`.
 
-С 2026-10-21 по решению пользователя всё сделанное раньше — `city-1`…`city-4`, пилоты, `house-2`, предметы рынка — переделывается по конвейеру. Порядок и раскладка 78 текстур по ассетам — в [очереди переделки](remaster-pipeline.md#очередь-переделки). Новые наборы собираются на базе оригинала и соединяются командой `building_set.py compose`.
+With 2026-10-21, everything that was done before – `city-1`…`city-4`, pilots, `house-2`, market items – is remade along the pipeline line. Order and layout of 78 textures for assets - in [turn-up](remaster-pipeline.md#rework-queue). New sets are assembled on the basis of the original and connected by a team `building_set.py compose`.
 
-[Отклонённые дефолты](remaster-defaults.md) пополняются после каждого отказа.
+[Rejected defaults](remaster-defaults.md) renewed after each refusal.
 
-### Дом у рынка: концепция и текстуры
+### Home by the Market: Concept and Textures
 
-[Принятая концепция и текстуры](../reports/content/2026-10-market-house-concept/README.md#текстуры-дома) начинают со здания и фасада по его геометрии. Шесть альбедо получены правками принятого концепта в одном треде. `scripts/content/market_house.py prepare/build` берёт выбранные попытки из `content-sources/market-house-selection.json`: один Lanczos в 1024², узкие стыки 1/64 по U/V (у WINDOW_03 только U), затем один общий набор линейных RGB-усилений. Его цель — среднее шести `target_oklab`, переведённых в линейный RGB и взвешенных площадями треугольников этого дома из `market-house-measurement.json`. Максимальная ошибка канала после квантования — 0,0000278; индивидуальная яркость ±25% только отмечается: за пределом три каменных модуля и балка. Подгонки детали, Marigold и плеча нет, детектор света только записывается; normal/ORM получаются прежним CPU-фильтром из итогового альбедо.
+[Accepted concept and textures](../reports/content/2026-10-market-house-concept/README.md#textures-at-home) start with the building and facade by its geometry. Six albedoes obtained by editing the accepted concept in one thread. `scripts/content/market_house.py prepare/build` takes selected attempts from `content-sources/market-house-selection.json`one Lanczos in 1024², narrow junctions of 1/64 over U/V (WINDOW_03 has only U), then one common set of linear RGB amplifiers. His goal is an average of six `target_oklab`, converted to linear RGB and the square-weighted triangles of this house `market-house-measurement.json`. Maximum channel error after quantization — 0,0000278; individual brightness ±25% is only noted: beyond the limit of three stone modules and a beam. Fitting part, Marigold and shoulder no, the light detector is only recorded; normal/ORM the same CPU filter is obtained from the final albedo.
 
-Реестр `data/content/market-house.jsonl` хранит по шесть рецептов house-1 / house-2 и все девять попыток с промптами, моделью и SHA. Карты — `content-staging/market-house-sources/`, отдельный набор — `content-staging/house-1/`: 58 записей, 12 целевых замен (шесть дома и шесть прочих пилотных). Относительно `pilot-3b` изменены шесть записей; остальные 52 записи и 156 DDS сохранены побайтно. Выключение — не подключать `house-1`; рабочий content и прежние наборы сохраняются. Съёмка `QUALITY_PILOT_TASK=gothic-ai/market-house` использует одну сборку, тот же сейв, полдень и три камеры `market-house.bench`: весь передний фасад с земли, бок с каменным низом и прежнюю `facade`. `--compose-house` собирает original / iteration 3b / house-1 с панелями 768×432. Проверки — `pytest scripts/content/`, таблица, реестр с исходниками и игровая перепись всех 12 целей; границы яркости и флаги света видны в отчёте и требуют визуальной приёмки.
+Register `data/content/market-house.jsonl` keeps six recipes house-1 / house-2 and all nine attempts with the prompts, the model and SHA. Cards – `content-staging/market-house-sources/`, separate set – `content-staging/house-1/`: 58 records, 12 targeted (replacements six homes and six other pilots). Six records have been changed for `pilot-3b`; the remaining 52 records and 156 DDS are saved by byte. Shutdown - don't plug in `house-1`;  content working and previous sets are retained. The `QUALITY_PILOT_TASK=gothic-ai/market-house` shoot uses one build, the same save, noon and three `market-house.bench` cameras: the entire front facade from the ground, side with the stone bottom and the former `facade`. `--compose-house` assembling original / iteration 3b / house-1 with panels 768×432. Checks – `pytest scripts/content/`, table, source registry and game census of all 12 goals; brightness boundaries and light flags are visible in the report and require visual acceptance.
 
-Три игры original / pilot-3b / house-1 завершились с exit 0, сняты 9/9 кадров. У house-1 проверены 12/12 замен и 0 открытых целевых оригиналов, у original — 12/12 открытий. Отчёт содержит три JPEG-сравнения и лист альбедо 369 КБ; тесты контентных скриптов — 814 passed, таблица — 78 строк, реестр — 6 рецептов / 9 PNG. Резервная копия исходников на dev-ubuntu совпала в 18/18 файлах.
+Three original / pilot-3b / house-1 games have ended with exit 0,  9/9 shots.  house-1 has 12/12 replacements and 0 open target originals, original — 12/12 discoveries. The report contains three JPEG comparisons and a 369 KB albedo sheet;  814 passed, 78 strings, registry 6 recipes / 9 PNG.  dev-ubuntu source backup matched in 18/18 files.
 
-`house-2` (`market_house.py prepare/build --set house-2`) исправляет цвет по материалам: балка задаёт T_oak, три каменных модуля имеют общие усиления, WALL/WINDOW — общие усиления дуба и штукатурки. `oak_masks` использует ln Y → Gaussian σ6 с заворотом по осям стыков → общий Оцу → сигмоиду ширины 0,3; цветового условия нет. Усиления панелей совместно сохраняют площадь-взвешенный общий цвет и средний конечного дерева на маске >0,5. Все шесть яркостей и дуб обеих панелей проходят ±25%; оценка верхних пятен в маске — 0,335% / 1,925% размеченной штукатурки. Реестр содержит 12 рецептов и те же 9 PNG; прежние записи и наборы сохранены. Одна новая игра той же сборкой: exit 0, три кадра, 12/12 замен, 0 целевых оригиналов. `--compose-house-2` переиспользует original/house-1 и пишет отдельные JPEG. [Маска, таблица и снимки](../reports/content/2026-10-market-house-concept/README.md#цвет-по-материалам-house-2).
+`house-2` (`market_house.py prepare/build --set house-2`) corrects color according to materials: the beam sets T_oak, three stone modules have common reinforcements, WALL/WINDOW - general reinforcements of oak and plaster. `oak_masks` uses ln Y → Gaussian σ6 with a twist on the axes of the joints → general Otsu → sigmoid width 0,3; there is no color condition. The panel reinforcements together preserve the area-weighted overall color and the middle of the final tree on the mask >0,5. All six brightnesses and oak of both panels pass through ±25%; assessment of top spots in the mask - 0,335% / 1,925% of the marked plaster. The register contains 12 recipes and the same 9 PNG; previous records and sets retained. One new game with the same build: exit 0, three frames, 12/12 replacements, 0 target originals. `--compose-house-2` re-uses original/house-1 and writes individual JPEG. [Mask, table and pictures](../reports/content/2026-10-market-house-concept/README.md#color-by-material-house-2).

@@ -1,89 +1,89 @@
-# Замысел оригинала: Дерево города — балки и доски
+# Original idea: The city tree - beams and boards
 
-Ассет `city-timber`, общий материал. Пять текстур: `WOODBEAM_02`, `WOODBEAM_03`, `WOOD_01`, `WOOD_ORNAMENT_01`, `WOOD_ORNAMENT_02`. Они стоят на постройках разных кварталов, поэтому у них свой ассет ([очередь](../../../../docs/remaster-pipeline.md#очередь-переделки)).
+Asset `city-timber`, general material. Five Textures: `WOODBEAM_02`, `WOODBEAM_03`, `WOOD_01`, `WOOD_ORNAMENT_01`, `WOOD_ORNAMENT_02`. They are on different buildings, so they have their own asset ([turn](../../../../docs/remaster-pipeline.md#rework-queue)).
 
-Источники:
-- кадры оригинала `~/.local/share/gothic-ai/remaster/city-timber/captures/original/` по [камерам](cameras.json), сценарий `scripts/content/city-timber.bench`, лист [original.jpg](original.jpg);
-- превью оригинальных текстур `~/.local/share/gothic-ai/texture-intent/originals/` (смотрит только Claude);
-- [карточки задумки](../../2026-10-city-intent/README.md#nw_city_woodbeam_02tga), [таблица города](../../../../data/content/city-materials.csv), [перепись блоков](../../2026-10-harbour-house/census.csv);
-- вердикт рецензента о стойках хижины: [r3-hut2-front](../harbour-hut/reviews/r3-hut2-front/).
+Sources:
+-  `~/.local/share/gothic-ai/remaster/city-timber/captures/original/` original frames on [camera](cameras.json), `scripts/content/city-timber.bench` script, sheet [original.jpg](original.jpg);
+- preview of original `~/.local/share/gothic-ai/texture-intent/originals/` (textures watches only Claude);
+- [thought-card](../../2026-10-city-intent/README.md#nw_city_woodbeam_02tga), [city-file](../../../../data/content/city-materials.csv), [block-census](../../2026-10-harbour-house/census.csv);
+- reviewer's verdict on hut stands: [r3-hut2-front](../harbour-hut/reviews/r3-hut2-front/).
 
-Пиксели оригинала генератору не подаются.
+Original pixels are not supplied to the generator.
 
-## Что это за место
+## Setting
 
-Несущее дерево города старое, сырое и тёмное. Дерево не красят. Его чинят железом.
-- **`WOODBEAM_02`** — тяжёлый тёсаный брус каркасов. Стойки и обвязка хижин порта, балки фахверка домов у рынка (B048, B052, B053 — по 300–380 м² каждая), конструкции причалов и кораблей. 5 225 м² в 16 блоках. Самое тёмное дерево города.
-- **`WOODBEAM_03`** — брус кораблей: мачты, палубные балки (B005, B006, B008, B009). 1 097 м².
-- **`WOOD_ORNAMENT_02`** — простой выветренный брус и доска лёгких построек. Свесы конусных крыш башен городской стены, навесы, сооружения рыбаков, таверна нижнего города, кузница, ратуша. 6 567 м² в 31 блоке — самое частое дерево города.
-- **`WOOD_ORNAMENT_01`** — резная доска с узором. Почти только на конюшне фермы Лобарта (B064, 78 м²): единственное место, где дерево украшено.
-- **`WOOD_01`** — широкие доски. 2 144 м², из них 81% вне города (фермы); в городе — ворота и стойки фонаря маяка ([библия](../../../../docs/khorinis-art-bible.md#общие-материалы)).
+The tree of the city is old, damp and dark. No wood is painted. He's being iron-fixed.
+- **`WOODBEAM_02`** — scaffold. Stacks and tying of port huts, beams of half-timbered houses near the market (B048, B052, B053 — by 300–380 m² each,)constructions pier ships. 5 225 m² in 16 block. The darkest tree in town.
+- **`WOODBEAM_03`** — ship-bar: masts, deck beams (B005, B006, B008, B009). 1 097 m².
+- **`WOOD_ORNAMENT_02`** — plain-sweetened bar and board of light buildings. Overhangs of conical roofs of the towers of the city wall, canopies, structures of fishermen, tavern of the lower city, forge, town hall. 6 567 m² in 31 block is the most frequent tree in the city.
+- **`WOOD_ORNAMENT_01`** — patterned. Almost only on the stables of Lobart's farm (B064, 78 m²): the only place tree-line.
+- **`WOOD_01`** — board-board. 2 144 m², among 81% out-of-town (farm); in the city - the gates and racks of the lighthouse lamp ([grammar](../../../../docs/khorinis-art-bible.md#general-materials)).
 
-## Главная деталь
+## Main feature
 
-- **`WOODBEAM_02`:** поперёк бруса одна железная полоса с двумя гвоздями, у верхнего края полосы V ≈ 0,22–0,27. Вдоль бруса три длинные глубокие чёрные трещины. Брус тёмный оливково-бурый, мокрый, в рытвинах и пятнах сырости. Модуль 0,5 × 3,4 м: одна грань бруса.
-- **`WOODBEAM_03`:** одна железная полоса с двумя гвоздями внизу, V ≈ 0,71–0,76. Тёмно-красновато-бурое дерево, вытертое по волокну. Модуль 1,2 × 7,4 м.
-- **`WOOD_ORNAMENT_01`:** резной узел по середине доски — две восьмёрки друг над другом, между ними квадрат в рамке, сверху и снизу лилия. Восьмёрка — одна лента, перекрещенная в талии, как знак ∞; каждая занимает ≈ 0,2 длины доски (≈ 65 см на 3,3 м). Доска светлая, серо-белёсая, в углублениях резьбы темно. Поправка 2026-10-22: прежде здесь стояли «четыре петли» и «крест-цветок» — так читалось превью 64 × 256 ([дефолт 5c](../../../../docs/remaster-defaults.md)).
-- **`WOOD_ORNAMENT_02`:** главной детали нет. Это гладкий брус с продольным волокном и мелкими трещинами, серо-бурый. Простота — его замысел.
-- **`WOOD_01`:** три широкие доски поперёк V, по ≈ 18 см, тёмные оливково-бурые, с зелёной сыростью.
+- **`WOODBEAM_02`:** across the bar one iron strip with two nails, at the upper edge of the strip V ≈ 0,22–0,27. Along the bar are three long deep black cracks. The beam is dark olive-brown, wet, in pits and spots of dampness. Module 0,5 × 3,4 m: one face of the beam.
+- **`WOODBEAM_03`:** one iron strip with two nails below, V ≈ 0,71–0,76. Dark reddish brown tree, wiped on fiber. Module 1,2 × 7,4 m.
+- **`WOOD_ORNAMENT_01`:** a carved knot in the middle of the board - two eights above each other, between them a square in the frame, above and below the lily. Eight - one ribbon crossed at the waist, as a sign ∞; each occupies ≈ 0,2 of the length of the board (≈ 65 cm per 3,3 m). The board is light, gray-white, in the depressions of the carvings is dark.  2026-10-22 amendment: before there were "four loops" and "cross-flower" – so read the preview 64 × 256 ([default 5c](../../../../docs/remaster-defaults.md)).
+- **`WOOD_ORNAMENT_02`:** there's no major detail. It's a smooth bar with longitudinal fiber and small cracks, gray-brown. Simplicity is his design.
+- **`WOOD_01`:** three wide boards across V, ≈ 18 cm, dark olive-brown, with green dampness.
 
-С игровой дистанции читается так. Брус каркасов — почти чёрный, темнее стен, с железной полосой. Брус лёгких построек — серо-бурый и простой. Резьба видна только на ферме.
+From the game distance, it reads like this. The bar of frames is almost black, darker than the walls, with an iron stripe. The beam of light buildings - gray-brown and simple. The carvings are only visible on the farm.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-Форма — геометрия, её не трогаем. Текстура задаёт ритм:
-- полоса `WOODBEAM_02` одна на 3,4 м бруса; на короткой стойке хижины (≈2,2 м) видна одна полоса или ни одной;
-- трещины идут по всей длине бруса, не обрываются через полметра;
-- восьмёрка резьбы `WOOD_ORNAMENT_01` ≈ 0,2 длины доски, петля ≈ 0,1; узор занимает около половины ширины доски.
+Form is geometry, we don't touch it. Texture sets the rhythm:
+-  `WOODBEAM_02` strip one per 3,4 m bar; on the short rack of the hut (≈2,2 m) one lane or none is visible;
+- cracks go along the entire length of the beam, do not break through half a meter;
+- eight threads `WOOD_ORNAMENT_01` ≈ 0,2 of the length of the board, loop ≈ 0,1; the pattern takes up about half the width of the board.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| брус каркасов темнее стен | замысел | сохраняем: тон по целям оригинала, `WOODBEAM_02` самый тёмный |
-| одна железная полоса на брусе | замысел | сохраняем одну, тонкую, ржавую; железа не добавляем |
-| длинные глубокие трещины | замысел | сохраняем длину и глубину |
-| сырость и зелёные пятна на `WOODBEAM_02` | замысел | сохраняем; правило порта |
-| простой `WOOD_ORNAMENT_02` | замысел | не украшаем |
-| резьба только на `WOOD_ORNAMENT_01` | замысел | узор того же рисунка и размера |
-| размытое волокно | ограничение | рисуем чётко: волокно, тёсаные грани, трещины |
+| frame-bar | design | save: Tone by original purpose, `WOODBEAM_02` darkest |
+| iron-clad strip | design | keep one, thin, rusty; no iron |
+| long-crack | design | length and depth |
+| dampness and green spots on `WOODBEAM_02` | design | preserve; port-rule |
+| simple `WOOD_ORNAMENT_02` | design | not decorated |
+| thread-only `WOOD_ORNAMENT_01` | design | same-pattern pattern and size |
+| fibre-washed | restriction | we draw clearly: fiber, hewn faces, cracks |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Как выглядит железная полоса вблизи: ковка, шляпки гвоздей, ржавые потёки ниже полосы.
-- Следы топора на тёсаном брусе.
-- Мелкий рисунок резьбы между петлями.
+- What does an iron strip look like near: forging, nail hats, rusty streams below the strip.
+- Axe marks on a hewn timber.
+- A fine pattern of carvings between loops.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Брус старый и мокрый, но держит дом: трещины глубокие, но брус цельный, не гнилой и не крошится.
-- Железа мало: одна полоса там, где брус треснул. Город бедный, железо дорогое ([дефолт 4](../../../../docs/remaster-defaults.md)).
-- Дерево тёмное. Светлое «новое» дерево сделает город свежепостроенным.
+- The beam is old and wet, but keeps the house: cracks are deep, but the beam is solid, not rotten and does not crumble.
+- Iron is small: one strip where the bar cracked. The city is poor, iron is expensive ([default 4](../../../../docs/remaster-defaults.md)).
+- The tree is dark. A new "tree" will make the city freshly built.
 
-## Правила квартала
+## District rules
 
-- **Правило О1 библии** ([общие материалы](../../../../docs/khorinis-art-bible.md#общие-материалы)): общий материал делается по замыслу оригинала сразу для всех мест, мха не меньше и не больше, чем у оригинала. Своего, более сырого бруса для порта нет (пользователь, 2026-10-21: «оставляем»).
+- **Rule O1 grammar** ([generalization](../../../../docs/khorinis-art-bible.md#general-materials)): the general material is made according to the original design for all places at once, moss is not less and not more than that of the original. There is no more raw bar for the port (user, 2026-10-21: "Leave the port").
 
-- **Для всех построек портового квартала** (слова пользователя от 2026-10-21): «концепция портового квартала в том, что там постоянная сырость, влага, и это должно сказываться на всех строениях». `WOODBEAM_02` общий для порта и нижнего города. Его сырость — как у оригинала, уже сильная.
-- Отдельный брус для порта — отступление: без согласия пользователя его нет.
+- **For all the buildings of the port quarter** (2026-10-21)user "said: The concept of the port district is that there is constant dampness, moisture, and this should affect all buildings". `WOODBEAM_02` port-to-city. Its dampness is as good as the original, already strong.
+- Separate beam for the port - a retreat: without the consent of the user it is not.
 
-## Список сохранения
+## Preservation checklist
 
-Пункты задаются для одной текстуры на паре кадров одного места. Пункты 1–3 относятся к `WOODBEAM_02`, 4 — к `WOODBEAM_03`, 5 — к `WOOD_ORNAMENT_02`, 6 — к `WOOD_ORNAMENT_01`, 7 — к `WOOD_01`.
+Items are given for one texture on a pair of frames of one place.  1–3 refers to `WOODBEAM_02`, 4 refers to `WOODBEAM_03`, 5 - `WOOD_ORNAMENT_02`, 6 - `WOOD_ORNAMENT_01`, 7 - `WOOD_01`.
 
-1. Тяжёлые стойки и балки каркаса на 1 и 2 одинаково тёмные, темнее досок и штукатурки рядом? Если нет — где светлее.
-2. На брусе каркаса на 1 и 2 поперёк идёт одна узкая железная полоса с гвоздями, и полос на видимой длине столько же?
-3. На брусе каркаса на 1 и 2 длинные глубокие трещины вдоль волокна и пятна сырости, примерно поровну? Если нет — где меньше.
-4. Брус корабля на 1 и 2 — красновато-бурое вытертое дерево с одной железной полосой?
-5. Брус и доски лёгких построек на 1 и 2 — простое серо-бурое дерево без узоров и железа?
-6. На резной доске на 1 и 2 узор того же рисунка — петли друг над другом по середине доски — и петля того же размера в пределах ±25%?
-7. Доски `WOOD_01` на 1 и 2 той же ширины в пределах ±25% и того же тёмного оливково-бурого тона?
+1. The heavy racks and frame beams on 1 and 2 are equally dark, darker boards and plasters next to each other? If not, where is the lighter.
+2. On the frame bar on 1 and 2, one narrow iron strip with nails runs across, and the stripes on the visible length are the same?
+3. On the frame bar on 1 and 2 long deep cracks along the fiber and damp spots, approximately equally? If not, where less.
+4. The ship's horn on 1 and 2 is a reddish-brown, wiped tree with one iron strip?
+5. Bruss and boards of light buildings on 1 and 2 - a simple gray-brown tree without patterns and iron?
+6. The carved board on 1 and 2 features a pattern of the same pattern - loops over each other in the middle of the board - and a loop of the same size within the range of the same pattern ±25%?
+7.  `WOOD_01` boards on 1 and 2 of the same width within ±25% and the same dark olive brown tone?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Брус читается как тёсаное дерево — волокно, следы топора, трещины, — а не как кора, камень или шум?
-P2. Железная полоса читается как кованое железо поверх дерева, а не как нарисованная полоса краски?
+P1. The beam reads like a hewn tree—fibre, axe marks, cracks—not like bark, stone, or noise?
+P2. The iron strip reads like wrought iron on top of a tree, not like a painted strip of paint?
 
-## Отступления
+## Deviations
 
-Нет.
+None.

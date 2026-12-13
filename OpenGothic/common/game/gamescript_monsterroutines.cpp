@@ -52,9 +52,6 @@ void regenerateDragon(daedalus::INpc& actor) {
     }
   }
 constexpr size_t shrinkStage = 42; // AIV_MM_SHRINKSTATE
-constexpr int32_t shrinkSpell = 46; // SPL_SHRINK
-constexpr int32_t shrinkScrollCost = 5;
-constexpr int32_t shrinkRuneCost = 300;
 }
 
 bool GameScript::runMonsterRoutine(Npc& npc, std::string_view name, int& result) {
@@ -337,7 +334,7 @@ bool GameScript::runMonsterAttack(Npc& npc, std::string_view functionName, int& 
   npc_perceiveall(self);
   npc_getnexttarget(self);
   const auto next = other();
-  const bool closeOrPlayer = npc_isplayer(next) || distanceToTarget()<npcRuleInt("PERC_DIST_INTERMEDIAT");
+  const bool closeOrPlayer = npc_isplayer(next) || distanceToTarget()<crimePercDistInt("PERC_DIST_INTERMEDIAT");
   const bool down = isNpcDownInScript(next);
   if(next!=nullptr && next->aivar[invincible]==0 && closeOrPlayer && !down && hlp_isvalidnpc(next)) {
     ai[lastTarget] = hlp_getinstanceid(next);
@@ -376,7 +373,7 @@ bool GameScript::runMonsterThreat(Npc& npc, std::string_view functionName, int& 
     return false;
 
   const auto distance = npc_getdisttonpc(self,other);
-  if(distance>npcRuleInt("PERC_DIST_MONSTER_ACTIVE_MAX")) {
+  if(distance>crimePercDistInt("PERC_DIST_MONSTER_ACTIVE_MAX")) {
     npc_clearaiqueue(self);
     result = LOOP_END;
     return true;
@@ -789,7 +786,7 @@ bool GameScript::monsterWantsToEat(const std::shared_ptr<daedalus::INpc>& monste
 void GameScript::runMonsterAssessBody() {
   const auto self = nativeNpc("SELF");
   const auto other = nativeNpc("OTHER");
-  if(self->guild>orcGuildSeparator || npc_getheighttonpc(self,other)>npcRuleInt("PERC_DIST_HEIGHT") ||
+  if(self->guild>orcGuildSeparator || npc_getheighttonpc(self,other)>crimePercDistInt("PERC_DIST_HEIGHT") ||
      self->aivar[monsterPriority]==npcRuleInt("PRIO_ATTACK") || !monsterWantsToEat(self,other))
     return;
   if(npc_isinstate(self,int(findFunction("ZS_MM_ATTACK").ptr))) {
@@ -862,7 +859,7 @@ void GameScript::runMonsterAssessOthersDamage() {
   const auto self = nativeNpc("SELF");
   const auto other = nativeNpc("OTHER");
   const auto victim = nativeNpc("VICTIM");
-  const auto range = npcRuleInt("PERC_DIST_INTERMEDIAT");
+  const auto range = crimePercDistInt("PERC_DIST_INTERMEDIAT");
   if((npc_getdisttonpc(self,other)>range && npc_getdisttonpc(self,victim)>range) || !npc_canseenpcfreelos(self,victim))
     return;
 
@@ -946,7 +943,7 @@ void GameScript::runMonsterAssessPlayer() {
   assignDragonTalk(self);
   const bool importantInfo = npc_checkinfo(self,1);
   const auto distance = npc_getdisttonpc(self,other());
-  if(importantInfo && distance<=700 && (self->guild==GIL_DRAGON || distance<=npcRuleInt("PERC_DIST_DIALOG"))) {
+  if(importantInfo && distance<=700 && (self->guild==GIL_DRAGON || distance<=crimePercDistInt("PERC_DIST_DIALOG"))) {
     const bool diving = npcBodyStateContains(other(),BS_DIVE);
     const bool swimming = npcBodyStateContains(other(),BS_SWIM);
     const bool falling = npcBodyStateContains(other(),BS_FALL);
@@ -984,7 +981,7 @@ void GameScript::runMonsterAssessWarn() {
       attackVictim();
     return;
     }
-  if(other->guild<humanGuildSeparator || npc_getheighttonpc(self,other)>npcRuleInt("PERC_DIST_HEIGHT"))
+  if(other->guild<humanGuildSeparator || npc_getheighttonpc(self,other)>crimePercDistInt("PERC_DIST_HEIGHT"))
     return;
   if(npc_isinstate(self,attackState)) {
     const bool predator = monsterPredatorFoundPrey(self,other);
@@ -1075,13 +1072,13 @@ void GameScript::runMonsterAssessEnemy() {
   const bool swimming = npcBodyStateContains(other,BS_SWIM);
   if(self->aivar[followInWater]==0 && (diving || swimming))
     return;
-  if(npc_getheighttonpc(self,other)>npcRuleInt("PERC_DIST_HEIGHT"))
+  if(npc_getheighttonpc(self,other)>crimePercDistInt("PERC_DIST_HEIGHT"))
     return;
   if(other->guild>humanGuildSeparator && npc_isplayer(other) && wld_getguildattitude(self->guild,other->guild)!=ATT_HOSTILE)
     return;
 
   const auto distance = npc_getdisttonpc(self,other);
-  const auto activeRange = npcRuleInt("PERC_DIST_MONSTER_ACTIVE_MAX");
+  const auto activeRange = crimePercDistInt("PERC_DIST_MONSTER_ACTIVE_MAX");
   if(self->senses_range>activeRange && distance>activeRange && !npc_canseenpc(self,other))
     return;
   if(self->guild==GIL_ORC || self->guild==GIL_FRIENDLY_ORC) {
@@ -1205,25 +1202,6 @@ bool GameScript::runShrinkState(Npc& npc, std::string_view name, int& result) {
   return true;
   }
 
-bool GameScript::usesNativeShrinkSpell(const Item* item) const {
-  return item!=nullptr && item->isSpellOrRune() && item->spellId()==shrinkSpell;
-  }
-
-int GameScript::runShrinkMana(Npc& caster, int mana, bool release) {
-  const auto self=std::static_pointer_cast<daedalus::INpc>(caster.handlePtr());
-  if(release) {
-    setItemRuntimeInt("SPELL_PROCESSMANA_RELEASE.MANAINVESTED",mana);
-    setItemRuntimeInt("SPELL_PROCESSMANA_RELEASE.ACTIVESPELL",npc_getactivespell(self));
-    return SPL_SENDSTOP;
-    }
-  setItemRuntimeInt("SPELL_PROCESSMANA.MANAINVESTED",mana);
-  setItemRuntimeInt("SPELL_PROCESSMANA.ACTIVESPELL",npc_getactivespell(self));
-  setItemRuntimeInt("SPELL_LOGIC_SHRINK.MANAINVESTED",mana);
-  const auto available=self->attribute[ATR_MANA];
-  const auto scroll=npc_getactivespellisscroll(self);
-  return (scroll && available>=shrinkScrollCost) || available>=shrinkRuneCost ? SPL_SENDCAST : SPL_SENDSTOP;
-  }
-
 bool GameScript::isUndeadNpc(const std::shared_ptr<daedalus::INpc>& npc) {
   storyActorSlot("C_NPCISUNDEAD.SLF")=npc;
   if(!npc)
@@ -1243,22 +1221,6 @@ bool GameScript::isEvilNpc(const std::shared_ptr<daedalus::INpc>& npc) {
   return undead || npc->aivar[realId]==itemRuntimeInt("ID_TROLL_BLACK") ||
          guild==GIL_SUMMONED_DEMON || guild==GIL_DEMON || guild==GIL_DRACONIAN ||
          guild==GIL_ORC || guild==GIL_DRAGON || guild==GIL_DMT;
-  }
-
-void GameScript::castShrink(Npc& caster, Npc* target) {
-  const auto self=std::static_pointer_cast<daedalus::INpc>(caster.handlePtr());
-  self->attribute[ATR_MANA]-=npc_getactivespellisscroll(self) ? shrinkScrollCost : shrinkRuneCost;
-
-  const auto victim=target ? std::static_pointer_cast<daedalus::INpc>(target->handlePtr()) : nullptr;
-  // The stock predicate evaluates the undead check even for ineligible targets.
-  const auto undead = isUndeadNpc(victim);
-  if(victim && victim->aivar[shrinkStage]==0 && victim->guild>int32_t(GIL_SEPERATOR_HUM) &&
-     !undead && victim->flags!=NpcFlag::IMMORTAL) {
-    npc_clearaiqueue(victim);
-    clearPerceptions(victim);
-    ai_startstate(victim,int(findFunction("ZS_MAGICSHRINK").ptr),0,"");
-    }
-  ++self->aivar[20]; // AIV_SELECTSPELL
   }
 
 bool GameScript::runMagicHurtState(Npc& npc, std::string_view name, int& result) {
@@ -1480,6 +1442,23 @@ void GameScript::raisePaladinZombie(Npc& npc) {
   body.aivar[32] = -1; // AIV_MM_RESTSTART = ONLYROUTINE
   }
 
+bool GameScript::hasScriptedMagicState(int32_t spellId) noexcept {
+  switch(spellId) {
+    case 32: // SPL_FEAR
+    case 33: // SPL_ICECUBE
+    case 34: // SPL_CHARGEZAP
+    case 39: // SPL_ICEWAVE
+    case 42: // SPL_FIRERAIN
+    case 71: // SPL_WHIRLWIND
+    case 81: // SPL_SWARM
+    case 82: // SPL_GREENTENTACLE
+    case 86: // SPL_SUCKENERGY
+      return true;
+    default:
+      return false;
+    }
+  }
+
 void GameScript::assessMagic(Npc& npc) {
   const auto self=std::static_pointer_cast<daedalus::INpc>(npc.handlePtr());
   if(npc_getlasthitspellcat(self)==SPELL_BAD)
@@ -1487,6 +1466,8 @@ void GameScript::assessMagic(Npc& npc) {
 
   constexpr int32_t fear=32, fireRain=42; // SPL_FEAR and SPL_FIRERAIN.
   const auto spell=npc_getlasthitspellid(self);
+  if(!hasScriptedMagicState(spell))
+    return;
   std::string_view next;
   switch(spell) {
     case 71: next="ZS_WHIRLWIND"; break;

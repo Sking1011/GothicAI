@@ -1,308 +1,308 @@
-# Детализация мира: исследование и предлагаемый курс
+# Detailing the World: Research and Proposed Course
 
-Дата: 2026-11-12. Статус: исследование закончено, пользователь ответил на вопросы в тот же день ([решения](#решения-пользователя-2026-11-12)). Курс принят и ведётся в [плане ландшафта](../../../docs/landscape-plan.md); этот документ остаётся обоснованием.
+Date: 2026-11-12. Status: Study completed, user answered questions the same day ([decision](#user-decisions-2026-11-12)). Course accepted and conducted in [landscape-plan](../../../docs/landscape-plan.md); this document remains the justification.
 
-Вопрос пользователя: какими способами делают геометрию мира подробнее и как сделать всю карту реалистичнее и красивее; что из этого и в каком порядке делать нам.
+The user’s question: how to make the geometry of the world more detailed and how to make the whole map more realistic and beautiful; what of this and what order do we do.
 
-Как делалось: шесть веток по источникам (представление земли, путь «меш → SDF», плотная геометрия, растительность, материалы земли, опыт ремастеров), аудит движка по коду и перепись нынешнего Хориниса. Сырые заметки веток с источниками — в [`research/`](research/), скрипты переписи — в [`census/`](census/). Ключевые утверждения сверены с кодом и первоисточниками; что не подтверждено, помечено.
+How it was done: six branches by source (representation of the earth, the path "mesh → SDF", dense geometry, vegetation, earth materials, experience of remasters), code engine audit and census of the current Khorinis. Raw notes of branches with sources - in [`research/`](research/), census scripts - in [`census/`](census/). Key statements are verified with code and primary sources; what's not confirmed, marked.
 
-## Коротко
+## Summary
 
-1. **Хоринис — мир обрывов, а не полей.** Суши с землёй и скалой около 0,77 км². Поверхность скал — 1,20 км², земли — 0,44 км². 62 % поверхности скал круче 60° или нависает. Карта высот, на которой стоят почти все большие открытые миры, покрывает у нас только землю; скалы ей не взять.
-2. **Земля в 100 раз реже современной.** 0,082 треугольника на м², ребро 4,5 м. У Horizon шаг сетки 0,5 м, это 8 треугольников на м².
-3. **38 % треугольников мира — лесные «оболочки»**: кроны и стены леса, вылепленные мешем. Это приём 2002 года. Настоящий лес — отдельная система экземпляров.
-4. **Сплошной SDF-ландшафт как хранимый исходник не рекомендую.** Ни одна плотная RPG с ручным миром на нём не стоит; при шаге 0,25–0,5 м он скругляет формы, теряет развёртку и размывает границы материалов, а главная трудность — знак на незамкнутом меше. Предлагаю: **исходник — меш, SDF — инструмент** для местных объёмных операций (тоннель шахты, сшивка перевала, воронки). Это совпадает с уже принятым гибридом для разрушаемости. Выбор на скалах подтверждает пилот.
-5. **Детали дают не треугольники земли.** У Bluepoint (Shadow of the Colossus, Demon's Souls) старая геометрия — болванка, коллизия не тронута, а картинку делают десятки тысяч экземпляров скал, декали и крупные карты оттенка. Порядок отдачи: свет → растительность → материалы земли → скалы мешами → плотность земли.
-6. **LOD — одной иерархией кластеров** на наших мешлетах (библиотека meshoptimizer, MIT). Верх иерархии и есть дальнее кольцо, то есть HLOD из пункта 8 стриминга. Полный Nanite не нужен.
-7. **Движок сначала упрётся в загрузку, а не в кадр**: мир читается и склеивается целиком, физика — одно тело из меша отрисовки. Это чинится раньше любой плотности.
-8. **Курс — две дорожки.** «Движок» (исполнители): загрузка по кускам, отдельная коллизия, бюджет публикации, пересадка предметов и проверка проходимости, потом LOD. «Вид» (Claude): пилот на участке 4×4 куска с полным набором, приёмка по клипу, потом тираж по областям.
+1. **Khorinis is a world of cliffs, not fields.** Land with land and rock around 0,77 km². The surface of the rocks 1,20 km², land 0,44 km². 62 % surfaces of rocks steeper than 60° or hanging. The map of heights, on which almost all the great open worlds stand, covers only the earth; she can't take the rocks.
+2. **Earth in 100 is less than modern.** 0,082 triangle m², rib 4,5 m.  Horizon has a grid pitch of 0,5 m, it is 8 triangles per m².
+3. **38 % triangles of the World - Forest "Shells"**: crowns and walls of woods, sculpted with a mesh. This is the 2002 of the year. The real forest is a separate system of specimens.
+4. **I do not recommend a solid SDF landscape as a stored source.** No dense RPG with a hand-held world is worth it; at the step 0,25–0,5 m, it rounds the shape, loses the sweep and blurs the boundaries of materials, and the main difficulty is a sign on an open mix. I suggest: **source is a mesh, SDF is a tool** for local volumetric operations (shaft tunnel, crosslinking, funnels). This is consistent with the already accepted hybrid for destructibility. Choice on the rocks confirmed by pilot.
+5. **The details don't make the triangles of the earth.**  Bluepoint (Shadow of the Colossus, Demon's Souls) old geometry - dummy, collision intact a picture is made by tens of thousands of copies of rocks, decals and large maps of hue. Order of return: light → vegetation → earth materials → rocks by meds → density of the earth.
+6. **LOD — hierarchy** on our meslets (library meshoptimizer, MIT). The top of the hierarchy is the far ring, that is, HLOD from the 8 streaming point. Full Nanite is not required.
+7. **The engine will first rest in the load, not in the frame**: the world is read and glued together, physics is one body out of a mess of drawing. It repairs before any density.
+8. **Course - two tracks.** "Engine" (performers): loading pieces, separate collision, budget publication, transfer of objects and check of passability  LOD. "View" (Claude): Pilot on the 4×4 section of a full set, acceptance on the clip, then circulation on the areas.
 
-## Цель и рамки
+## Purpose and framework
 
-- Цель: «та же Готика, лучше сделана». Раскладка, ориентиры, тропы и линии видимости оригинала остаются; исполнение современное ([конвейер ремастера](../../../docs/remaster-pipeline.md)).
-- Железо: RTX 3080 10 ГБ, 1440p, 60 кадров; для Mac M1 Pro пресет ниже.
-- Команда: один разработчик и агенты. Инструменты бесплатные и локальные, всё из скриптов.
-- Дальние цели, которые курс не должен закрыть: три региона в одном мире, панорамы без урезания, разрушаемость (воронки, стены), геометрия ×4–×16.
+- The "goal: Same Gothic, better done.". The layout, landmarks, trails and lines of sight of the original remain; modern ([pipeline](../../../docs/remaster-pipeline.md)).
+- Iron: RTX 3080 10 GB 1440p, 60 staff;  Mac M1 Pro preview below.
+- Team: One developer and agents. Tools are free and local, all from scripts.
+- Long-range goals that the course should not close: three regions in one world, panoramas without cutting, destructibility (funnels, walls), geometry ×4–×16.
 
-## 1. Эталон и наш мир в числах
+## 1. The Standard and Our World in Numbers
 
-Перепись — `NEWWORLD` конвертированной базы без своего контента, скрипты в [`census/`](census/), полные таблицы в [`research/world_census.md`](research/world_census.md). Классы материалов заданы правилами по именам, это приближение.
+Census – `NEWWORLD` converted database without its content, scripts in [`census/`](census/), full tables in [`research/world_census.md`](research/world_census.md). Classes of materials are given by name rules, this is an approximation.
 
-| Что | У нас | Эталон | Источник эталона |
+| What | We have | Reference | Source of reference |
 |---|---|---|---|
-| Треугольники меша мира | 473 502 в 403 кусках | — | — |
-| Плотность земли на суше | 0,082 тр/м², ребро p50 4,5 м | шаг 0,5 м ≈ 8 тр/м² | Horizon Zero Dawn, GDC 2017 (по пересказу слайдов) |
-| Плотность скал | 0,082 тр/м², ребро p50 2,7 м | скалы — отдельные меши, сотни тысяч треугольников на скан (Coastal Cliff 01: 866 тыс. на 92 м) | Poly Haven |
-| Рукотворное в меше мира | 0,64 тр/м², ребро p50 1,0 м | — | — |
-| Плотность текстуры земли | около 100 пикс/м (512², DXT1) | до 1000 пикс/м у камеры | Far Cry 4, GDC 2015 |
-| Треугольников в кадре | 0,68 млн (гавань, Ryzen) | 2–6 млн видимых при 1440p | оценка ветки, не замер |
-| Деревья | 1 643 объекта, в среднем 150 треугольников; плюс оболочки леса в меше мира | около 40 крупных стволов на гектар в старом буковом лесу | лесоводческие работы, см. [`research/vegetation_scatter.md`](research/vegetation_scatter.md) |
-| Трава | 2 479 объектов «растения, трава, папоротник» на весь остров | сотни–тысячи побегов на м² пастбища | там же |
-| Свет под пологом леса | не задан | 1–3 % дневного под сомкнутым буком | исследование 2020 г., там же |
-| Уклон осыпи | — | 35–40°; лесной склон до 41° | геоморфология, [`research/remaster_precedents_workflows.md`](research/remaster_precedents_workflows.md) |
+| The Triangles of the World's Misery | 473 502 in 403 piece | — | — |
+| Land density on land | 0,082 triangles/m², rib p50 4,5 m | step 0,5 m ≈ 8 tr/m² | Horizon Zero Dawn, GDC 2017 (slide-retelling) |
+| Rock density | 0,082 triangles/m², rib p50 2,7 m | rocks – individual mesh, hundreds of thousands of triangles per scan (Coastal Cliff 01: 866 thousand per 92 m) | Poly Haven |
+| Man-made in the midst of world | 0,64 triangles/m², rib p50 1,0 m | — | — |
+| Density of the texture of the earth | about 100 pix/m (512², DXT1) | up to 1000 pixel/m on camera | Far Cry 4, GDC 2015 |
+| Triangles in the frame | 0,68 million (harbour, Ryzen) | 2–6 million 1440p | branch-assessment, not frozen |
+| Trees | 1 643 the average 150 of triangles; plus the sheaths of the forest in the midst of world | about 40 large trunks per hectare in an old beech forest | forestry work, see para. [`research/vegetation_scatter.md`](research/vegetation_scatter.md) |
+| grass | 2 479 plants, "grass, ferns across" the island | hundreds or thousands of shoots pasture-land | there |
+| Light under the canopy of the forest | not-as-as-a-name | 1–3 % day-time |  2020 study, ibid |
+| Sloping of the slop | — | 35–40°; hillside 41° | geomorphology, [`research/remaster_precedents_workflows.md`](research/remaster_precedents_workflows.md) |
 
-Что показала перепись:
+What the census showed:
 
-- **Площади.** Габарит 1,55 × 1,71 км. Из него вода в плане 0,94 км², морское дно 0,62 км². Суша с землёй и скалой — 0,77 км² ячеек по 1 м, с постройками — 0,81 км².
-- **Земля пологая, скала крутая.** Земля: 66 % площади положе 15°, 93 % положе 30°. Скала: 35 % в полосе 60–90°, ещё 27 % наклонена наружу или нависает.
-- **Один слой или несколько.** На сетке 1 м 91,1 % природной суши имеет один слой поверхности, 8,9 % — два и больше с зазором свыше 2 м. Из 68,5 тыс. многослойных ячеек только около 10 тыс. связаны с материалами пещер; остальное — уступы обрывов и скала над лесом. У `OLDWORLD` один слой на 93,2 %, у `ADDONWORLD` на 83,9 %.
-- **Лес наполовину нарисован.** 177 582 треугольника (38 %) несут материалы крон, коры и веток. Самый большой, `NW_NATURE_TREE_04`, — 29 тыс. треугольников по 34 м² на 1,32 км² поверхности.
-- **Куски неравны.** Медиана 120 треугольников на кусок, p90 — 3 362, максимум — 15 762.
-- **Объекты.** 23 288 vob'ов, из них 12 479 с мешем: деревья 1 643, кусты 1 652, растения 2 479, камни 708.
+- **Square.** Dimension 1,55 × 1,71 km. It's water in plan 0,94 km², seafloor 0,62 km². Land with land and rock 0,77 km² cell-wise 1 and with the buildings 0,81 km².
+- **The ground is flat, the rock is steep.** Earth: 66 % of the area is 15°, 93 % is 30°. Rock: 35 % in the 60–90° band, another 27 % tilted outward or overhanging.
+- **One layer or more.** On the 1 m grid, 91,1 % of the natural land surface has one surface layer, 8,9 % has two or more with a gap of over 2 m. Of the 68,5 thousand multilayer cells, only about 10 thousand are associated with cave materials; the rest is the ledges of cliffs and rock above the forest. U `OLDWORLD` layer-by-layer 93,2 %, y `ADDONWORLD` on 83,9 %.
+- **The forest is half-painted.** 177 582 triangle (38 %) carry materials of crowns, bark and branches. The biggest `NW_NATURE_TREE_04`, — 29 thousands of triangles in 34 m² on 1,32 km² surface.
+- **Pieces are unequal.** Median 120 triangles per piece, p90 — 3 362, maximum — 15 762.
+- **Facilities.** 23 288 vob' 12 479 with a mix: 1 643,  1 652 bushes, 2 479 plants, stones 708.
 
-Вывод для выбора представления: карта высот хороша для 0,44 км² пологой земли и не годится для 1,2 км² скал. Всё, что делает остров узнаваемым — обрывы, уступы, пещеры, — лежит вне её.
+Conclusion for the selection of the view: the elevation map is good for 0,44 sq. km. of flat land and not suitable for 1,2 cliff. Everything that makes the island recognizable - cliffs, ledges, caves - lies outside it.
 
-## 2. Как делают другие
+## 2. How other projects handle this
 
-### 2.1. Представление земли
+### 2.1. Representation of land
 
-- **Карта высот — стандарт больших миров.** Horizon Zero Dawn: 0,5 м на отсчёт, около 4 МБ на км². UE5 Landscape, Far Cry 5, Witcher 3 — то же с разными схемами LOD. Обрывы, пещеры и навесы везде делают отдельными мешами или дырами в карте высот; стык виден, его прячут.
-- **Воксели и SDF — для игр про копание.** Roblox, Teardown, Deep Rock Galactic, Enshrouded, Valheim. Они грубые, острые рукотворные формы у них слабые. Ведущий движка Roblox отказался от SDF-данных с нормалями; документация Voxel Plugin советует держать миры небольшими.
-- **Гибрид «статичный меш, а в месте удара — SDF» в вышедших играх не найден.** Valheim хранит карту высот с правками; проигрывание правок было главным источником лагов до переделки 2021 года. Helldivers 2 держит воронки, но способ не описан.
-- **Миры из мешей без карты высот** (Elden Ring, Souls, Elex) технически не документированы; надёжных источников нет.
+- **Altitude map – the standard of big worlds.** Horizon Zero Dawn: 0,5 m at countdown, about 4 MB per km². UE5 Landscape, Far Cry 5, Witcher 3 — same with different circuits LOD. Cliffs, caves and canopies everywhere make separate meds or holes in the map of heights; junction visible, hidden.
+- **Voxels and SDF - for digging games.** Roblox, Teardown, Deep Rock Galactic, Enshrouded, Valheim. They are rough, sharp man-made forms they have weak. The leading engine Roblox refused SDF data with normal;  Voxel Plugin: Keeping worlds small.
+- **Hybrid "static mesh, and at the point of impact - SDF" in the released games was not found.** Valheim elevation-mapping; revisiting was the main source of lags until the 2021 reworking of the year. Helldivers 2 it holds funnels, but the method is not described.
+- **Mixture worlds without altitude maps** (Elden Ring, Souls, Elex) technically undocumented; there are no reliable sources.
 
-Ловушки: стык карты высот и меша; у вокселей — память, швы LOD, потеря острых форм; у правок — стоимость повторного применения.
+Traps: the junction of the map of heights and mesh; voxels - memory, LOD seams, loss of sharp shapes; the cost of re-use of the application.
 
-### 2.2. Путь «наш меш → SDF → меши кусков»
+### 2.2. The path "our message → SDF → mix pieces"
 
-- **Трудность в знаке, а не в расстоянии.** OpenVDB для знаковой конвертации требует замкнутую поверхность; для открытых мешей даёт только беззнаковое поле. Число обмотки (Jacobson 2013, Barill 2018) терпит дыры, но на открытом листе земли выходит дробным. Рецепт: закрыть землю «юбкой» до дна, а щели у входов в пещеры латать руками.
-- **Постройки остаются мешами** и у воксельных игр. Тонкие стены и поверхности с прозрачностью в SDF не идут.
-- **Обратно в меш:** dual contouring сохраняет кромки, surface nets их скругляет. Офлайн-сборка — по кускам с перекрытием в воксель, затем упрощение с закреплёнными вершинами на границах.
-- **Разрешение** (оценка ветки, не замер): 1 м теряет уступы; нужно 0,5 м в целом и 0,25 м у троп и входов. Хранилище на 4 км² — 0,6 ГБ при 0,5 м, только на этапе сборки.
-- **Цена:** теряется авторская развёртка; материалы переносятся с ближайшего исходного треугольника, границы материалов становятся мягкими, тропы размываются.
-- **Без SDF:** подразбиение со смещением точно хранит развёртку и геймплей, но не даёт объёмных операций.
+- **Difficulty in sign, not distance.** OpenVDB for sign conversion requires a closed surface; for open mesh gives only an unsigned field. The number of windings (Jacobson 2013, Barill 2018) suffers holes, but on the open sheet of earth comes out fractional. Recipe: close the ground with a "skirt" to the bottom, and patch the gaps at the entrances to the caves with your hands.
+- **Buildings remain insurmountable** and voxel games. Thin walls and surfaces with transparency in SDF do not go.
+- **Back in the mix:** dual contouring it keeps the edges, surface nets rounds them. Offline assembly - on pieces with overlap in voxel, then simplification with fixed tops on the borders.
+- **Permission** (branch assessment, not measured:) 1 m loses leadges;  0,5 m in general and 0,25 m in the trails and entrances. The storage facility 4 km² — 0,6 GB 0,5 m Only at the assembly stage.
+- **Cost:** I'm losing my copy; materials are transferred from the nearest original triangle, the boundaries of materials become soft, the paths are blurred.
+- **No SDF:** displacement splitting accurately stores the sweep and gameplay, but does not give volumetric operations.
 
-### 2.3. Плотная геометрия и LOD
+### 2.3. Dense geometry and LOD
 
-- **Nanite** — иерархия кластеров по ~128 треугольников, выбор уровня по ошибке на экране, программный растеризатор для мелких треугольников, буфер видимости, стриминг страниц. 14,4 байта на треугольник на диске (документация Epic). Слабые места: листва, смещение, тонкая геометрия.
-- **Открытые части.** meshoptimizer (MIT) содержит разбиение кластеров, упрощение с закреплёнными границами и однофайловую `clusterlod.h` для непрерывного LOD. NVIDIA `vk_lod_clusters` (Apache-2.0) — готовый пример рендера на ней. В Bevy такую систему один человек делал около года неполного дня; труднее всего далось качество иерархии, стриминга там до сих пор нет.
-- **Минимальный вариант** — иерархия кластеров на аппаратных шейдерах мешей или на отсечении в вычислительном шейдере с непрямой отрисовкой, без программного растеризатора и буфера видимости.
-- **Смещение.** Тесселяция в кадре в UE5 нестабильна с 5.4, смещение Nanite на ландшафте — с открытыми ошибками в 5.8. Epic сам предлагает запекать смещение в меш заранее. Параллакс годится для рельефа мельче примерно 2 см (оценка ветки).
-- **Трассировка.** Кластерные структуры ускорения есть только у NVIDIA. Remedy в Alan Wake 2 оставил для статики обычные структуры: кластерные трассировались на 0,5 мс медленнее.
-- **Классика** — дискретные уровни на меш с плавной подменой под сглаживанием по кадрам; для предметов этого хватает.
+- **Nanite** — hierarchy of clusters by ~128 triangles, selection of level by mistake on the screen, software rasterizer for small triangles, visibility buffer, page streaming. 14,4 byte per triangle on the disk (documentation Epic). Weaknesses: foliage, displacement, fine geometry.
+- **Open parts.** meshoptimizer (MIT) contains cluster partitioning, simplification with fixed boundaries and single-file `clusterlod.h` for continuous LOD. NVIDIA `vk_lod_clusters` (Apache-2.0) — render-in-the-box. In Bevy, one person did this for about a year part-time; the most difficult thing was the quality of the hierarchy, streaming there is still no.
+- **Minimum option** — hierarchy of clusters on hardware shaders of mesh or on a cut-off in a computational shader with indirect rendering, without a software rasterizer and a visibility buffer.
+- **Displacement.** Tessellation in the frame in UE5 is unstable with 5.4, displacement of Nanite on the landscape - with open errors in the frame 5.8. Epic he himself suggests baking the displacement into the mesh in advance. Parallax is suitable for relief smaller than about 2 cm (branch estimation).
+- **Tracing.** Cluster structures of acceleration are only available NVIDIA. Remedy  Alan Wake 2 left the usual structures for statics: cluster traced at 0,5 ms slower.
+- **Classic** — discrete levels per mix with smooth substitution under smoothing by frames; for the objects.
 
-### 2.4. Материалы земли
+### 2.4. Materials of the earth
 
-Главный источник — доклад Activision о земле Call of Duty (Etienne, SIGGRAPH Advances 2023), прочитан целиком.
+The main source is the Activision Earth Report Call of Duty (Etienne, SIGGRAPH Advances 2023), read in full.
 
-- **Слои.** Вместо маски на слой — один материал на вершину (байт индекса плюс карта оттенка), до 256 слоёв; пиксель смешивает четыре соседние вершины по маскам высоты. Текстуры переходов заменяют смешиванием двух материалов в шейдере.
-- **Дороги** — декали по сплайнам.
-- **Повторы.** Случайный поворот текстуры на вершину (до 4 выборок слоя), та же текстура в крупном масштабе на расстоянии, карты оттенка. Открытая альтернатива — шестиугольная укладка Миккельсена (JCGT 2022), она у нас уже в движке.
-- **Крутые поверхности.** Проекция по двум плоскостям (Quilez) дешевле трёхплоскостной: 2 выборки вместо 3.
-- **Стыки меша с землёй.** Вершины меша притягивают к высоте земли, у контакта меш подмешивает цвет земли; нормали в мировых осях с обеих сторон, иначе шов по свету.
-- **Виртуальная текстура** (Far Cry 4, Call of Duty) решает цену шейдера и стыки, но проецируется сверху и работает только там, где поверхность смотрит вверх. Для мира в несколько км² со скалами необязательна.
+- **Layers.** Instead of a mask per layer, one material per top (byte of index plus hue map), up to 256 layers; the pixel mixes four adjacent vertices on height masks. Textures of transitions are replaced by mixing two materials in a shader.
+- **Roads** — spline.
+- **Repeats.** Random rotation of texture to the top (up to 4 of layer samples), same texture on a large scale at a distance, hue maps. The open alternative is Mikkelsen’s hexagonal laying (JCGT 2022), which is already in the engine.
+- **Cool surfaces.** Projection on two planes (Quilez) is cheaper than three-plane: 2 sample instead of 3.
+- **Mix-to-ground joints.** The tops of the mesh attract to the height of the ground, the contact mesh mixes the color of the earth; normal in the world axes on both sides, otherwise seams across the world.
+- **Virtual texture** (Far Cry 4, Call of Duty) decides the price of the shader and the joint, but is projected from above and works only where the surface looks up. For a world of a few km² scoot rock optionally.
 
-### 2.5. Растительность и рассыпка
+### 2.5. Vegetation and crumble
 
-- **Расстановка по правилам.** Horizon строит карты плотности из данных мира и превращает их в точки на GPU: результат повторяемый; слайды называют 250 мкс, но по выдержке неясно, на что именно. Far Cry 5 расставлял заранее, в Houdini, по экологическим правилам.
-- **Трава.** Ghost of Tsushima порождает отдельные травинки на GPU, с плавной сменой уровней. Точные числа доклада в открытых источниках не подтверждены.
-- **Деревья.** Лес из плоских карточек без оптимизаций закрашивает пиксель 8–15 раз; отсечение на GPU, предпроход глубины, хешированная прозрачность, составные LOD и октаэдрические импостеры снижают это до 1–2 (вторичный источник). Nanite Foliage в UE 5.7 экспериментален.
-- **Ветер и тени.** Анимация вершин сбрасывает кэш виртуальных карт теней. Обходят так: ветер выключают дальше порога, в проходе теней упрощают, низкая трава теней не отбрасывает. Для сглаживания по кадрам листва должна писать векторы движения с ветром.
-- **Тёмный лес — это сомкнутые кроны**, а не густой подлесок. Видимость для игры при этом сохраняется.
+- **Regular placement.** Horizon builds density maps from the world’s data and turns them into points on GPU: the result is repeatable; the slides are called 250 μs, but it is unclear what exactly. Far Cry 5 pre-positioned in Houdini, according to environmental regulations.
+- **grass.** Ghost of Tsushima generates separate blades of grass on GPU, with smooth level changes. The exact numbers of the report in open sources are not confirmed.
+- **Trees.** A forest of flat cards without optimizations paints out a 8–15 pixel once; cut-off on GPU, depth prepass, hashed transparency, composite LOD and octahedral imposters reduce this to 1–2 (secondary source). Nanite Foliage  UE 5.7 is experimental.
+- **Wind and shadows.** Top animation resets virtual shadow map cache. They are done as follows: the wind is turned off beyond the threshold, in the passage of shadows it is simplified, the low grass does not cast shadows. For smoothing the frames of the foliage should write vectors of movement with the wind.
+- **The dark forest is a closed crown**, not a thick undergrowth. The visibility of the game is maintained.
 
-### 2.6. Ремастеры: раскладка и коллизия
+### 2.6. Remasters: layout and collision
 
-- **Demon's Souls (Bluepoint, 2020):** раскладку и расстановку не трогали, «границы коллизии не менялись»; Houdini собирал землю и подменял модели. Команда заметно меньше 100 человек.
-- **Shadow of the Colossus (2018):** работал на исходном коде; старая геометрия — «подробная болванка». Детали — экземпляры скал, декали, крупные карты; на одном уровне больше 50 000 экземпляров.
-- **Halo Anniversary (2011) — предостережение:** новая картинка разошлась со старой коллизией.
-- **Gothic 1 Remake (2026):** карта на 10–15 % больше по словам продюсера (другие источники называют 20 % и 10–30 %), зон загрузки нет, Nanite. Как пересобирали рельеф, не опубликовано.
-- **Black Mesa:** переделка Зена в большем масштабе — одна из причин многолетней задержки.
-- **Проверка проходимости** у ремастеров не опубликована. Из смежного: боты, которые ходят по маршрутам и сообщают о застреваниях (The Division, GDC 2019), сравнение снимков с эталоном.
+- **Demon's Souls (Bluepoint, 2020):** the layout and arrangement were not touched, the "boundaries of the collision did not change"; Houdini he collected land and replaced models. Teams are significantly less than 100 people.
+- **Shadow of the Colossus (2018):** source-coded; old geometry is "a detailed dummy". Details - specimens of rocks, decals, large maps; at one level greater than 50 000 instances.
+- **Halo Anniversary (2011) — warning:** new image parted with old conflict.
+- **Gothic 1 Remake (2026):**  10–15 % higher according to the producer (other sources call 20 % and 10–30 %), no download areas, Nanite. How to reassemble the relief, not published.
+- **Black Mesa:** the reworking of Xen on a larger scale is one of the reasons for the many years of delay.
+- **Passage check** remasters not published. From related: bots that walk routes and report getting stuck (The Division, GDC 2019), comparison of images with a reference.
 
-### 2.7. Инструменты и лицензии
+### 2.7. Tools and licenses
 
-| Инструмент | Для чего | Лицензия, ограничения |
+| Tool | For what | License, restrictions |
 |---|---|---|
-| Blender 5.x, узлы объёмов (Mesh to SDF Grid, SDF Grid Boolean, Grid to Mesh) | местные объёмные операции | GPL, локально, из скриптов |
-| OpenVDB / NanoVDB | конвертация и правка полей | MPL-2.0 (по памяти ветки, проверить) |
-| meshoptimizer, `clusterlod.h` | упрощение, мешлеты, иерархия кластеров | MIT |
-| Manifold | булевы операции над мешами (нужен замкнутый вход) | Apache-2.0 |
-| A.N.T. Landscape, Hydra | эрозия с масками в Blender | в составе Blender / открытый аддон |
-| EZ-Tree | генератор деревьев с LOD | MIT |
-| Poly Haven | скалы и обрывы | CC0, можно класть в репозиторий |
-| Megascans на Fab | сканы скал и растений | бесплатны с 2026-11-05; лицензия Fab прежняя, сырые ассеты в открытый репозиторий класть нельзя — наша схема с закрытым паком остаётся |
-| Gaea, World Machine, Houdini Apprentice | эрозия | бесплатные версии не подходят: некоммерческие, с пределом 1024², без автоматизации |
+| Blender 5.x, volume nodes (Mesh to SDF Grid, SDF Grid Boolean, Grid to Mesh) | localization | GPL, locally, scripted |
+| OpenVDB / NanoVDB | field conversion | MPL-2.0 (from the memory of the branch, check) |
+| meshoptimizer, `clusterlod.h` | simplification, blocklets, hierarchy of clusters | MIT |
+| Manifold | boolean operations over mesh (needs a closed entrance) | Apache-2.0 |
+| A.N.T. Landscape, Hydra | masked Blender |  Blender /Open Addon |
+| EZ-Tree | tree-maker LOD | MIT |
+| Poly Haven | rocks | CC0, you can put it in a repository |
+| Megascans on Fab | rock-scan | free 2026-11-05;  Fab license is the same, raw assets can not be put in an open repository - our closed pack scheme remains |
+| Gaea, World Machine, Houdini Apprentice | erosion | free versions are not suitable: non-commercial, with a limit 1024², automatous |
 
-## 3. Что умеет наш движок
+## 3. Our engine's capabilities
 
-Полный аудит с файлами и строками — [`research/engine_audit.md`](research/engine_audit.md). Проверено по коду выборочно: загрузка, корзины, физика, флаги.
+Complete audit with files and lines — [`research/engine_audit.md`](research/engine_audit.md). Checked by code selectively: download, baskets, physics, flags.
 
-**Что уже есть и переиспользуется:**
-- отрисовка управляется с GPU: отсечение по пирамиде и глубине в вычислительном шейдере, непрямые вызовы, повторяющиеся меши идут экземплярами; работает и на Metal (`visibility_pass.comp`, `drawcommands.cpp`);
-- ландшафт уже разбит на мешлеты по 64 вершины, по кластеру на мешлет;
-- резидентность кусков с гистерезисом и бюджетом работ на кадр (`chunkresidency.*`);
-- текстуры по размеру на экране под бюджет видеопамяти (шаги 1–4 [текстурной работы](../2026-11-10-texture-mips/README.md));
-- шестиугольная укладка против повторов, включается на материал;
-- `world_edit.py`, слои `vobs.d`, скрипты расстановки, сравнение цены наборов `perf-content.sh`.
+**What is already there and being reused:**
+- rendering is controlled with GPU: Pyramid cut-off and depth in the computational shader, indirect calls, repetitive interferences go in instances; work-on Metal (`visibility_pass.comp`, `drawcommands.cpp`);
+- the landscape is already divided into mellets on the 64 vertex, on the cluster on the mellet;
+- residency of pieces with hysteresis and budget of works per frame (`chunkresidency.*`);
+- textures by screen size under the video memory budget (steps 1–4 [texture](../2026-11-10-texture-mips/README.md));
+- hexagonal stacking against repetitions, is included on the material;
+- `world_edit.py`,  `vobs.d` layers, layout scripts, comparison of sets price `perf-content.sh`.
 
-**Пробелы, в порядке, в котором они начнут мешать:**
+**The gaps, in the order in which they will begin to interfere:**
 
-| # | Пробел | Где | Когда мешает |
+| # | Gap | Location | When it comes |
 |---|---|---|---|
-| 1 | Мир читается и склеивается целиком; куски — glTF, разбор при каждой упаковке | `worldchunksruntime.cpp:533`, `world.cpp:141` | ×4: +2,9 с загрузки, ×16: +13,5 с |
-| 2 | Физика — одно тело Jolt из меша отрисовки; другой меш коллизии подставить нельзя | `dynamicworld.cpp:221` | ×16: 3 с тёплой сборки |
-| 3 | Упаковка ближнего кольца синхронная, публикация дальнего без бюджета | `worldview.cpp:246-290,433-446` | ×16: телепорт 1,2 с, рывок 26,6 мс |
-| 4 | Всё стоит на абсолютных высотах: точки путей (луч вниз от записанной позиции), vob'ы, слои, перепись предметов | `wayheights.cpp:304`, `harbour_life.py` | при любом сдвиге поверхности |
-| 5 | Нет LOD, затухания и дальности отсечения; дальнее кольцо — 359 из 403 кусков | `camera.cpp:168`, `vob.cpp:327` | память GPU и Mac |
-| 6 | Нет системы растительности: каждое растение — vob, ветер на процессоре, предел Jolt 65 536 тел | `visualobjects.cpp:823`, `collisionworld_internal.h:144` | густой покров невозможен |
-| 7 | Материал земли: один на треугольник, вершина 36 байт без весов; нет смешивания, макрокарт, проекции по плоскостям, параллакса | `resources.h:84`, `main.frag` | повторы и жёсткие границы |
-| 8 | Номера корзин 16-битные, молча обрезаются; поиск линейный | `drawbuckets.cpp:22` | несколько уровней на кусок, много уникальных мешей |
-| 9 | Трассировка выключает стриминг ландшафта и сливает его в две структуры ускорения | `world.cpp:149`, `rtscene.cpp:245` | когда `-rt 1` станет умолчанием на ПК |
-| 10 | Только DXT1/3/5; пределы форматов (номера float до 2^24, 65 535 позиций на свой меш) | `pixmapcodecdds.cpp:51`, `worldchunks.cpp:26` | свои материалы; ×64 |
+| 1 | The world is read and glued together; pieces - glTF, parsing at each package | `worldchunksruntime.cpp:533`, `world.cpp:141` | ×4: +2,9 from download, ×16: +13,5 with |
+| 2 | Physics is a single Jolt body out of a drawing mix; another conflicting factor cannot be substituted | `dynamicworld.cpp:221` | ×16: 3 warm-assembled |
+| 3 | Packaging of the near ring synchronous, publication of the far without budget | `worldview.cpp:246-290,433-446` | ×16: teleport 1,2 s, junction 26,6 ms |
+| 4 | Everything stands at absolute heights: path points (beam down from the recorded position), vob's, layers, census of objects | `wayheights.cpp:304`, `harbour_life.py` | squander |
+| 5 | No LOD, attenuation and cut-off range; far ring - 359 from 403 pieces | `camera.cpp:168`, `vob.cpp:327` |  GPU memory and Mac |
+| 6 | No vegetation system: each plant is vob, wind on processor, limit Jolt 65 536 tel | `visualobjects.cpp:823`, `collisionworld_internal.h:144` | thickness |
+| 7 | Material of the earth: one per triangle, top of 36 bytes without weights; no mixing, macro cards, plane projection, parallax | `resources.h:84`, `main.frag` | repetitions and hard boundaries |
+| 8 | Basket numbers 16-bit, silently cropped; linear | `drawbuckets.cpp:22` | several levels per piece, many unique mixes |
+| 9 | Trace turns off streaming landscape and merges it into two acceleration structures | `world.cpp:149`, `rtscene.cpp:245` | when `-rt 1` will become silence on PC |
+| 10 | Only DXT1/3/5; format limits (numbers float up to 2^24, 65 535 positions in your own way) | `pixmapcodecdds.cpp:51`, `worldchunks.cpp:26` | material; ×64 |
 
-Тесселяция есть только у воды и выключена на Metal (`mtdevice.mm:549`). Mac работает на собственном бэкенде Metal движка Tempest, не через MoltenVK. Шейдеры мешей включены везде, кроме macOS.
+Tessellation is only available in water and is turned off on Metal (`mtdevice.mm:549`). Mac he's working on his own backend Metal engine Tempestnot through MoltenVK. Shaders are included everywhere except macOS.
 
-Пункт аудита «текстуры второго кольца всегда полные» устарел: после шагов 1–4 уровень выбирается по размеру на экране. От текстурного пробела остались форматы BC4/5/7.
+The audit item "the textures of the second ring are always full" is outdated: after the steps of 1–4, the level is selected by the size on the screen. The texture gap left the formats BC4/5/7.
 
-## 4. Предлагаемые решения
+## 4. Proposed decisions
 
-### 4.1. Исходник — меш, SDF — инструмент
+### 4.1. Source is a mesh, SDF is a tool
 
-Хранимый мир остаётся мешами кусков. Меш оригинала — болванка раскладки, как у Bluepoint. SDF применяется местно, к замкнутым участкам скального объёма, там, где нужна объёмная операция:
-- тоннель заброшенной шахты и сшивка перевала;
-- воронки и проломы (уже принятый гибрид: меш, пока не ударили);
-- при необходимости — пересборка отдельной скалы.
+The world kept is a mess of pieces. The original bag is a dummy layout, like the Bluepoint. SDF applied locally, to closed areas of the rock volume, where a volumetric operation is needed:
+- tunnel of an abandoned mine and cross-linking;
+- funnels and breaches (already accepted hybrid: a mesh until hit);
+- if necessary, reassemble a separate rock.
 
-Результат операции возвращается в меш. Так нет общей задачи знака, развёртка цела везде, где поверхность не тронута, и работа идёт участками.
+The result of the operation returns to the meddling. So there is no common task of the sign, the sweep is intact wherever the surface is not touched, and the work goes in sections.
 
-Почему не сплошной SDF: доводы 2.1–2.2. Почему не карта высот: числа раздела 1. Земля при этом обрабатывается как «почти карта высот» внутри меша: подразбиение и смещение по высоте, воронка в земле — сдвиг вершин.
+Why not a solid SDF: the case 2.1–2.2. Why Not A Heights Map: Section Numbers 1. The earth is treated as a "almost a height map" inside the mesh: subdivision and displacement in height, a funnel in the ground – a shift of the tops.
 
-Это уже, чем «SDF-ландшафт» из решения 2026-10-31. Если пользователь имел в виду сплошной SDF, вопрос решает пилот: на одной и той же скале сравниваются уточнённый меш и SDF-пересборка 0,25 м.
+That's narrower than the "SDF landscape" of the solution 2026-10-31. If the user meant solid SDF, the pilot decides the question: on the same rock, the refined mesh and SDF reassembly 0,25 m are compared.
 
-### 4.2. Бюджет плотности
+### 4.2. Density budget
 
-Стресс-тест 10 ноября держал кадр на RTX 3080 до ×16, то есть до 7,6 млн треугольников меша мира; форматы целы до того же предела. Предлагаемое распределение для Хориниса:
+The November 10 stress test kept the frame on RTX 3080 to ×16, that is, up to 7,6 million triangles of the world meddling; formats are whole up to the same limit. Proposed allocation for Khorinis:
 
-| Класс | Сейчас | Цель | Треугольников |
+| Class class | Current | Goal | Triangles |
 |---|---|---|---|
-| Земля, 0,44 км² | ребро 4,5 м | шаг 0,5 м, 8 тр/м² | ~3,5 млн |
-| Скала, 1,20 км² | ребро 2,7 м | шаг ~1 м, 2 тр/м²; мелкая форма — экземплярами скал | ~2,4 млн |
-| Рукотворное в меше мира | 143 тыс. | ×4, объём по плану мира | ~0,6 млн |
-| Лесные оболочки | 178 тыс. | уходят в систему растительности | 0 |
-| Итого меш мира | 0,47 млн | | ~6,5 млн |
+| Earth, 0,44 km² | rib 4,5 m | step 0,5 m, 8 tr/m² | ~3,5 million |
+| Rock, 1,20 km² | rib 2,7 m | step ~1 m, 2 tr/m²; small-form - specimens of rocks | ~2,4 million |
+| Man-made in the midst of world | 143 thousand. | ×4, plan-line | ~0,6 million |
+| Forest sheaths | 178 thousand. | vegetate | 0 |
+| Totally disturbing the world | 0,47 million | | ~6,5 million |
 
-Это ориентир для пилота, а не норма: настоящую цену покажет `perf-content.sh`.
+This is a guide for the pilot, not the norm: the real price will show `perf-content.sh`.
 
-### 4.3. LOD: одна иерархия, её верх — дальнее кольцо
+### 4.3. LOD: one hierarchy, its top is a distant ring
 
-- **Ландшафт.** При конвертации базы строится иерархия кластеров по плиткам 4×4 куска (meshoptimizer). Уровень выбирается в том же проходе видимости по ошибке на экране. Грубые уровни резидентны всегда и заменяют нынешнее дальнее кольцо; мелкие приходят с ближним. Это закрывает пункт 8 плана стриминга без отдельного конвейера HLOD.
-- **Объекты.** Дискретные уровни на меш, отсечение по размеру на экране, плавная подмена. Деревьям — импостеры.
-- **Тени** берут тот же выбор с более грубой ошибкой.
-- **Mac** идёт тем же путём: отсечение в вычислительном шейдере и непрямая отрисовка у нас уже основной путь.
-- **Запасной вариант**, если иерархия на нашем негладком меше выйдет плохой: дискретные уровни на плитку с закреплёнными границами.
+- **Landscape.** When converting the base, a hierarchy of clusters is built on the 4×4 tiles of the piece (meshoptimizer). Level is selected in the same visibility pass by mistake on the screen. Rough levels are always resident and replace the current far ring; petty-small come with neighbor. This closes the 8 point of the streaming plan without a separate pipeline line HLOD.
+- **Facilities.** Discrete levels per mesh, cut-off size on the screen, smooth substitution. Trees are imposters.
+- **Shadows** they make the same choice with a more serious mistake.
+- **Mac** and it's going the same way: cutting off in the computational shader and indirect rendering is the main way.
+- **Backup option**, if the hierarchy on our smooth mesh comes out bad: discrete levels on the tile with fixed boundaries.
 
-### 4.4. Коллизия и допуск поверхности
+### 4.4. Collision and surface tolerance
 
-- Коллизия получает **свой меш**, отдельный от отрисовки: грубый уровень новой геометрии с ошибкой не больше ~5 см на проходимом.
-- Новая поверхность на проходимой земле держится в **±0,3 м** от оригинала; тропы, площадки и места квестов закреплены масками. Предел предложен, его выбирает пользователь.
-- Перед любым сдвигом поверхности — **инструмент пересадки** (точки путей, vob'ы, слои, предметы) и **проверка проходимости**: отклонение высот в точках, длины путей между парами точек на старом и новом меше, гистограмма уклонов, бот по маршрутам распорядка.
+- The collision gets a **snag** separate from the rendering: the rough level of the new geometry with an error of no more than ~5 cm on the passable.
+- The new surface on the passable ground is kept in **±0,3 m** from the original; trails, sites and places of quests are fixed with masks. The limit is proposed, it is selected by the user.
+- Before any surface shift - **transplanter** (track points, vob's, layers, objects) and **patency-check**: deviation of altitudes at points, length of paths between pairs of points on the old and new mesh, histogram of slopes, bot on routes of routine.
 
-### 4.5. Материалы земли
+### 4.5. Materials of the earth
 
-- В вершине ландшафта — до четырёх материалов с весами; смешивание по маске высоты.
-- На крутых и в пещерах — проекция по двум плоскостям.
-- Крупная карта оттенка и повтор текстуры в большом масштабе на расстоянии; шестиугольная укладка только на «сыпучих» слоях, не на брусчатке.
-- Тропы — декали по сплайнам вместо текстур переходов.
-- Скалы у земли подмешивают её материал; нормали в мировых осях.
-- Параллакс — только брусчатка и грязь, с затуханием по расстоянию; рельеф крупнее запекается в геометрию.
+- At the top of the landscape - up to four materials with weights; pitch-mask.
+- On steep and in caves - a projection on two planes.
+- Large hue map and texture repetition at large scale at a distance; hexagonal laying only on "bundle" layers, not on pavers.
+- Paths – decals on spline instead of textures of transitions.
+- Rocks near the earth mix its material; world-axis.
+- Parallax is only paving stones and dirt, with attenuation over distance; the larger relief is baked into geometry.
 
-### 4.6. Растительность
+### 4.6. Vegetation
 
-- Отдельная система экземпляров: буферы по ячейкам, отсечение и LOD на GPU, импостеры вдали, ветер в вершинном шейдере с векторами движения.
-- Деревья, кусты и крупная рассыпка **запекаются заранее** по правилам (уклон, высота, материал, близость тропы) с масками запрета: тропы, поляны, линии видимости оригинала.
-- Трава и мелкие камни порождаются в кадре вокруг камеры.
-- Лесные оболочки заменяются настоящими кронами. Темноту леса задаёт сомкнутость крон, ориентир 1–3 % света у земли. Это меняет вид леса и требует согласия пользователя.
+- Separate instance system: cell buffers, cut-off and LOD on GPU, imposters in the distance, wind in the top shader with motion vectors.
+- Trees, bushes and a large scatter **pre-baked** according to the rules (slop, height, material, proximity of the trail) with masks of prohibition: trails, clearings, lines of sight of the original.
+- Grass and small stones are generated in the frame around the camera.
+- Forest shells are replaced by real crowns. Darkness of the forest is determined by the closeness of the crowns, the reference point 1–3 % of light near the earth. This changes the type of forest and requires user consent.
 
-### 4.7. Трассировка
+### 4.7. Tracing
 
-Лучи у нас идут только от проб отражённого света. Им хватит грубого уровня: структура ускорения на плитку, из верхних уровней иерархии, со стримингом. Без этого `-rt 1` по умолчанию и стриминг несовместимы.
+We only have rays from samples of reflected light. They will have enough of a rough level: the structure of acceleration on the tile, from the upper levels of the hierarchy, with streaming. Without it, `-rt 1` default and streaming are incompatible.
 
-## 5. Курс
+## 5. Course
 
-Размеры — прикидка в привычных буквах (S — дни, M — до двух недель, L — две-четыре, XL — больше). Каждый шаг — отдельная задача со своей заметкой, если приём новый.
+Dimensions - an estimate in the usual letters (S - days, M - up to two weeks, L - two or four, XL - more). Each step is a separate task with its own note, if you take a new one.
 
-### Дорожка «Движок»
+### The Engine "track"
 
-Исполнители по обычным маршрутам; код рендера и шейдеров — Claude.
+Regular route performers; rendercode — Claude.
 
-| Шаг | Что | Размер | Готово, когда |
+| Step | What | Size | Ready when |
 |---|---|---|---|
-| Д1 | Перепись области в репозитории: треугольники, площадь, материалы, слои, vob'ы по набору кусков или полигону (из [`census/`](census/)) | S | цифры раздела 1 воспроизводятся одной командой |
-| Д2 | Пересадка и проходимость: инструмент пересадки и набор проверок из 4.4 | M | на неизменённом мире отклонения нулевые; на наборе с правкой `stairs-3` отчёт показывает отклонения только у лестницы |
-| Д3 | Куски в бинарном формате, чтение только ближнего кольца, несколько мешей на ячейку, без склейки мира | L | чтение кусков стресс-набора ×16 укладывается в нынешнее время ×1; `load_rewind`, `check_walk` зелёные; старые сохранения грузятся |
-| Д4 | Коллизия из своего меша (сначала того же), затем грубого | M | лучи и предметы на стенде совпадают; тёплая сборка на ×16 как на ×1 |
-| Д5 | Публикация в бюджет кадра, упаковка ближнего кольца вне главного потока, 32-битные номера корзин с поиском за O(1) | M | на ×16 нет кадров длиннее порога стенда облёта |
-| Д6 | LOD: иерархия кластеров ландшафта, выбор уровня, стриминг уровней, верх как дальнее кольцо; уровни и отсечение объектов | XL | пары панорам «сейчас \| LOD» приняты; клип облёта без скачков; треугольники и память GPU ниже; Mac измерен |
-| Д7 | Трассировка со стримингом: структуры ускорения по плиткам из грубого уровня | M–L | `-rt 1` и стриминг работают вместе; кадры GI в допуске |
+| D1 | Census of the area in the repository: triangles, area, materials, layers, vob's by set of pieces or polygon from the (site [`census/`](census/)) | S |  1 partition numbers are reproduced by one command |
+| D2 | Transplantation and passability: the transplant tool and a set of checks from 4.4 | M | on the unaltered world of zero deviations; on the `stairs-3` edited set, the report shows deviations only at the stairs |
+| D3 | Binary-format pieces, reading only the near ring, a few disturbances per cell, without gluing the world together | L | reading chunks of ×16 stress set fits into the present time ×1; `load_rewind`, `check_walk` green; old preservations loaded |
+| D4 | Then he will be (a snatch,)then a snag | M | the rays and objects in the test environment match; warm assembly on ×16 as on ×1 |
+| D5 | Publication in the frame budget, packaging the near ring outside the main stream, 32-bit basket numbers with search for O(1) | M | ×16 no frames longer than the threshold of the flyby test bench |
+| D6 | LOD: hierarchy of landscape clusters, level selection, level streaming, top as a far ring; leveling and cutting off | XL | the pair of panoramas "now \| LOD" adopted; skid-over; triangles and GPU memory below; Mac measured |
+| D7 | Tracing with streaming: structures of acceleration on tiles from the rough level | M–L | `-rt 1` and streaming works together;  GI footage in clearance |
 
-Д1 и Д2 нужны пилоту и идут первыми. Д3–Д5 — порядок из стресс-теста, идут параллельно пилоту. Д6 нужен до тиража, пилоту на 4×4 куска он не нужен. Д7 — до того, как `-rt 1` станет умолчанием.
+D1 j2 you need a pilot and go first. D3-D5 Stress test order parallel to the pilot. D6 I need to get to the pilot 4×4 he doesn't need a piece. D7 - before `-rt 1` silence.
 
-### Дорожка «Вид»
+### Pathway "View"
 
-Claude, по конвейеру ремастера; каждый приём начинается со своей короткой заметки.
+Claude, pipeline; each session begins with a short note.
 
-| Шаг | Что | Размер | Приёмка |
+| Step | What | Size | Acceptance |
 |---|---|---|---|
-| В1 | Пилотный участок 4×4 куска: выбор, лист замысла, эталонные фото, критерии | S | участок и критерии согласованы с пользователем |
-| В2 | Геометрия: земля подразбиением и смещением; на скале два кандидата — уточнённый меш и SDF-пересборка 0,25 м; проба одного выреза и одной воронки | L | клип двух кандидатов; проходимость по Д2; выбор представления для скал |
-| В3 | Материалы земли по 4.5: формат вершины ландшафта, шейдер, тропы декалями | L | пары «сейчас \| стало» у переходов земля–тропа–скала; цена по `perf-content.sh` |
-| В4 | Набор скал: меши из Blender и CC0, сканы — через закрытый пак; привязка к земле и стыки | M | крупный план стыка; повторы не читаются с тропы |
-| В5 | Растительность: система экземпляров, запечённая расстановка, трава, замена оболочек кронами на пилоте | XL | клип леса днём и ночью, в движении; тени и сглаживание без мерцания |
-| В6 | Приёмка пилота | — | пользователь по клипу «сейчас \| пилот»; цена; проходимость. Ворота: тираж |
+| V1 | Pilot section of the 4×4 piece: selection, design sheet, reference photos, criteria | S | site and criteria agreed with the user |
+| V2 | Geometry: the Earth by subdivision and displacement; on the rock two candidates - the refined mesh and SDF-reassembly 0,25 m; single-cut and one-crawl sample | L | clip two-person; passability2; rock-show |
+| V3 | Materials of the earth according to 4.5: the format of the top of the landscape, shader, trails by decals | L | pairs "now \| has become" at the earth-path-rock crossings; price `perf-content.sh` |
+| V4 | Rocks: mixes of Blender and CC0, scans - through a closed pack; ground-bound | M | close-up; replays are unreadable from the trail |
+| V5 | Vegetation: specimen system, baked arrangement, grass, replacement of shells with crowns on the pilot | XL | forest clip day and night in motion; shadowing and smoothing without flickering |
+| V6 | Pilot acceptance | — | the video is titled "Now \| pilot."; price; passability. Gate: circulation |
 
-После ворот — тираж по областям (лес, фермы, берег, горы, перевал), как кварталы в [плане мира](../../../docs/world-detail-plan.md): у каждой области свой пакет приёмки. Затем стыки регионов и тоннель шахты объёмными операциями, эрозия маскированным проходом (тепловая, потом лёгкая водная), разрушаемость — отдельным исследованием.
+After the gates, the circulation is in the areas (forests, farms, shore, mountains, passes), like the quarters in [world-plane](../../../docs/world-detail-plan.md): each region has its own acceptance package. Then the joints of the regions and the mine tunnel by volumetric operations, erosion by a masked passage (thermal, then light water), destruction by a separate study.
 
-Город идёт своим путём по плану мира; этот курс его не меняет.
+The city is going its own way according to the plan of world; this course doesn't change him.
 
-## 6. Приёмка
+## 6. Acceptance
 
-- **Вид** принимает пользователь по клипу, а не по стоп-кадру: проход по тропе, поворот у обрыва, вход в лес, день и ночь.
-- **Раскладка**: проверка проходимости из 4.4; пары кадров ориентиров с контрольных точек панорам.
-- **Цена**: `perf-content.sh` против предыдущего набора, порог Ц1; стенд облёта для рывков; загрузка зондом.
-- **Ограничители вида** (не цели): осыпь 35–40°, свет под пологом 1–3 %, тёмный лес без густого подлеска.
+- **Type** the user receives the clip, not the stop frame: the passage along the trail, the turn at the cliff, the entrance to the forest, day and night.
+- **Layout**: cross-check 4.4; pairs of frames of landmarks from control points panoramas.
+- **Cost**: `perf-content.sh` against the previous set, the threshold C1; fly-by; probe-loading.
+- **Species limiters** (not)targets: 35–40° sprinkle, canopy light 1–3 %, dark forest without thick undergrowth.
 
-## 7. Риски и чего не знаем
+## 7. Risks and what we don't know
 
-- **Масштаб.** Реалистичная деталь делает маленький мир ещё меньше на вид и может менять время пути. Ремейк Gothic 1 увеличил карту на 10–15 %; мы раскладку не трогаем. Проверяется на пилоте.
-- **Качество иерархии кластеров** на негладком меше Готики неизвестно; есть запасной вариант.
-- **Mac** упирается в GPU, тени 5,5 мс. Цена плотной геометрии и растительности там не измерена.
-- **Трудоёмкость тиража** скал и растительности на весь остров не оценена; оценка появится после пилота.
-- **Непроверенные числа**: бюджет видимых треугольников, сроки, объёмы SDF-хранилища, размеры вокселя у вышедших игр, числа травы Ghost of Tsushima. В курс они входят только как ориентиры.
-- **Не покрыто**: первоисточники по RDR2, Ghost of Tsushima (земля), Frostbite; как текстурируют землю воксельные игры; рабочие процессы Skywind и Skyblivion; цена трассировки сквозь листву.
+- **Scope.** Realistic detail makes a small world even smaller in appearance and can change the time of the journey.  Gothic 1 remake increases map by 10–15 %; we're not touching the layout. Checked on the pilot.
+- **Quality of cluster hierarchy** on the smooth gothic mix unknown; backup.
+- **Mac** rests on GPU, shadow 5,5 ms. The price of dense geometry and vegetation is not measured there.
+- **Labor-intensiveness of circulation** the rocks and vegetation on the entire island are not appreciated; the assessment will appear after the pilot.
+- **Unverified numbers**: budget of visible triangles, terms, volumes of SDF-storage, voxel sizes for released games, number of grass Ghost of Tsushima. They are only included in the course as guides.
+- **Not covered**:  RDR2, Ghost of Tsushima (Earth), Frostbite; how the Earth Textured Voxel Games;  Skywind workflows and Skyblivion; leaf-tracing.
 
-## Решения пользователя 2026-11-12
+## User decisions 2026-11-12
 
-1. **Представление:** «да, меш и местный sdf». Исходником остаётся меш, SDF применяется местно; выбор для скал подтверждает пилот.
-2. **Лес:** «да, деревья нужно осовременить». Лесные оболочки заменяются настоящими кронами; темнота и видимость сохраняются.
-3. **Допуск поверхности:** ±0,3 м на проходимой земле, тропы и места квестов закреплены.
-4. **Пилотный участок:** лес и дорога от города к ферме Онара. Точные куски выбирает шаг В1.
-5. **Очерёдность:** на усмотрение Claude. Выбрано: Д1 и Д2 запускаются сразу, Д3–Д5 идут следом по одному; В1–В4 начинаются сейчас, В5 (растительность) — после вердикта по шагу 2 отражённого света, потому что темнота леса судится по этому свету. Город идёт своими сессиями по плану мира.
-6. **Сканы:** пока Blender и открытые CC0; Megascans не берём.
+1. **Submission:** "yeah, a local squabble sdf". The source is the mesh, SDF is applied locally; the choice for the rocks confirms the pilot.
+2. **Forest:** "yes, trees need to be modernized". Forest shells are replaced by real crowns; darkness and visibility remain.
+3. **Surface tolerance:** ±0,3 i on the land, the trails and the places of quests are fixed.
+4. **Pilot section:** forest and road from town to Onara farm. Exact pieces choose step B1.
+5. **Order of priority:** discretionary Claude. Selected: D1 j2 they're going straight, D3-D5 follow one by one; V1-B4 it starts now, B5 (Vegetation) - after the verdict on the step 2 light, because the darkness of the forest is judged by this light. The city is going through its sessions on the world plan.
+6. **Scans:**  Blender and open-source CC0; Megascans don't take.
 
-## Вопросы пользователю
+## User questions
 
-Заданы 2026-11-12, ответы — выше.
+ 2026-11-12 is given, answers are higher.
 
-1. **Представление.** Согласны ли вы, что исходником остаётся меш, а SDF применяется местно (тоннель, перевал, воронки), и что выбор для скал делает пилот? Или нужен сплошной SDF-ландшафт?
-2. **Лес.** Заменяем ли лесные оболочки настоящими кронами при сохранении темноты и видимости?
-3. **Допуск поверхности.** ±0,3 м на проходимой земле при закреплённых тропах и местах квестов — подходит?
-4. **Пилотный участок.** Лес и дорога от города к ферме Онара или другое место? Нужны земля, тропа, обрыв с уступом и вход в пещеру в одном участке.
-5. **Очерёдность.** Д1–Д5 запускать сейчас исполнителям параллельно с остальной работой? Когда в очереди пилот относительно GI и города?
-6. **Сканы.** Megascans стали бесплатными; класть их в открытый репозиторий по-прежнему нельзя. Используем их для набора скал через закрытый пак или обходимся Blender и CC0?
+1. **Submission.** Do you agree that the source is a mesh, and SDF is applied locally (tunnel, pass, funnels), and that the choice for the rocks is made by the pilot? Or you need a solid SDF landscape?
+2. **Forest.** Are we replacing forest shells with real crowns while maintaining darkness and visibility?
+3. **Surface tolerance.** ±0,3 i on the land under the rugged paths and places of quests, suitable for?
+4. **Pilot section.** Forest and road from town to Onara farm or other place? Need a land, a trail, a cliff with a ledge and the entrance to the cave in one area.
+5. **Order of priority.** D1-D5 now run the performers in parallel with the rest of the work? When the pilot is in line for GI and the city?
+6. **Scans.** Megascans steel free; putting them in an open repository is still impossible. We use them to set rocks through a closed pack or bypass Blender and CC0?
 
-## Источники
+## Sources
 
-Полные списки со ссылками и годами — в заметках веток. Основные:
+Full lists with links and years - in the notes of branches. Mainstream:
 
 - Etienne (Activision), [Large Scale Terrain Rendering](https://advances.realtimerendering.com/s2023/), SIGGRAPH Advances 2023.
 - van Muijden, [GPU-Based Procedural Placement in Horizon Zero Dawn](https://www.guerrilla-games.com/media/News/Files/GDC2017_VanMuijden_GPUBasedProceduralPlacementInHorizonZeroDawn.pdf), GDC 2017.
 - Chen, [Adaptive Virtual Texture Rendering in Far Cry 4](https://gdcvault.com/play/1021761/Adaptive-Virtual-Texture-Rendering-in), GDC 2015.
 - Epic, [Nanite Virtualized Geometry](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine), [Landscape Technical Guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-technical-guide-in-unreal-engine).
-- [meshoptimizer](https://github.com/zeux/meshoptimizer) и [`clusterlod.h`](https://raw.githubusercontent.com/zeux/meshoptimizer/master/demo/clusterlod.h); NVIDIA [`vk_lod_clusters`](https://github.com/nvpro-samples/vk_lod_clusters).
-- Bevy, виртуальная геометрия: [0.14](https://jms55.github.io/posts/2024-06-09-virtual-geometry-bevy-0-14), [0.16](https://jms55.github.io/posts/2025-03-27-virtual-geometry-bevy-0-16).
-- OpenVDB, [MeshToVolume](https://www.openvdb.org/documentation/doxygen/MeshToVolume_8h.html); Jacobson и др., [Robust Inside-Outside Segmentation](https://users.cs.utah.edu/~ladislav/jacobson13robust/jacobson13robust.pdf), 2013; Barill и др., [Fast Winding Numbers](https://www.dgp.toronto.edu/projects/fast-winding-numbers/fast-winding-numbers-for-soups-and-clouds-siggraph-2018-barill-et-al.pdf), 2018.
-- Ju и др., [Dual Contouring of Hermite Data](https://www.cs.wustl.edu/~taoju/research/dualContour.pdf); [Transvoxel](https://transvoxel.org/).
+- [meshoptimizer](https://github.com/zeux/meshoptimizer) and [`clusterlod.h`](https://raw.githubusercontent.com/zeux/meshoptimizer/master/demo/clusterlod.h); NVIDIA [`vk_lod_clusters`](https://github.com/nvpro-samples/vk_lod_clusters).
+- Bevy, virtual geometry: [0.14](https://jms55.github.io/posts/2024-06-09-virtual-geometry-bevy-0-14), [0.16](https://jms55.github.io/posts/2025-03-27-virtual-geometry-bevy-0-16).
+- OpenVDB, [MeshToVolume](https://www.openvdb.org/documentation/doxygen/MeshToVolume_8h.html); Jacobson etc., [Robust Inside-Outside Segmentation](https://users.cs.utah.edu/~ladislav/jacobson13robust/jacobson13robust.pdf), 2013; Barill etc., [Fast Winding Numbers](https://www.dgp.toronto.edu/projects/fast-winding-numbers/fast-winding-numbers-for-soups-and-clouds-siggraph-2018-barill-et-al.pdf), 2018.
+- Ju etc., [Dual Contouring of Hermite Data](https://www.cs.wustl.edu/~taoju/research/dualContour.pdf); [Transvoxel](https://transvoxel.org/).
 - Mikkelsen, [Practical Real-Time Hex-Tiling](https://jcgt.org/published/0011/03/05/paper.pdf), JCGT 2022; Quilez, [Biplanar mapping](https://iquilezles.org/articles/biplanar).
 - 80.lv: [Demon's Souls](https://80.lv/articles/demon-s-souls-how-to-make-a-great-remake), 2020; [Shadow of the Colossus](https://80.lv/articles/shadow-of-the-colossus-remaking-the-legend/), 2018.
-- CG Channel, [Megascans бесплатны на Fab](https://www.cgchannel.com/?p=179945), 2026-11-06.
-- Наши замеры: [стресс-тест контента](../../performance/2026-11-10-content-stress/README.md), [оптимизация стриминга](../2026-11-03-streaming-optimisation/README.md), [бесшовный мир](../2026-10-seamless-world/README.md).
+- CG Channel, [Megascans free Fab](https://www.cgchannel.com/?p=179945), 2026-11-06.
+- Our measurements: [content-test](../../performance/2026-11-10-content-stress/README.md), [streaming](../2026-11-03-streaming-optimisation/README.md), [seamless](../2026-10-seamless-world/README.md).

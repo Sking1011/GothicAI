@@ -1,9 +1,9 @@
-# Проверка reader: Guard v1
+# Verification reader: Guard v1
 
-На dev-ubuntu прошли **164 теста** трёх изменённых модулей: final evaluation, combat report и final runtime report. Прогон выполнен из отдельного immutable snapshot с общим simulation lock, CPUQuota=200%, MemoryMax=6G, Nice=10, TasksMax=128 и пустым CUDA_VISIBLE_DEVICES.
+On dev-ubuntu passed **164 test** three modified modules final evaluation, combat report and final runtime report. The run is made from a separate immutable snapshot with a total simulation lock, CPUQuota=200%, MemoryMax=6G, Nice=10, TasksMax=128 empty CUDA_VISIBLE_DEVICES.
 
-Время процесса — 0.40 с; CPU user/system — 0.37/0.02 с; maximum RSS — 44,480 KiB. Все четыре защищённых сервиса сохранили active/running и те же PID. Snapshot manifest связывает 121 исходный файл и конфигурации; исполнявшиеся изменённые reader/test-файлы сохранены в `code/`.
+Process time - 0.40 s; CPU user/system — 0.37/0.02 s; maximum RSS — 44,480 KiB. All four protected services have active/running and the same PID. Snapshot manifest connects 121 to the original file and configuration; executed modified reader/test files are saved to `code/`.
 
-Отдельная read-only проверка тем же замороженным producer приняла реальные неизменённые данные Gate11 как `known_pass_eight_cohort_visibility_load_failure`. Результат в [prior-gate11.json](prior-gate11.json) сохраняет Native4 + GRU4, три настоящие потери управления, невалидные сервисные окна и partial MLP0. Этот результат подтверждает корректное сохранение провала и не даёт зачёт load или этапу 8.
+A separate read-only test by the same frozen producer took real unchanged Gate11 data as `known_pass_eight_cohort_visibility_load_failure`. The result in [prior-gate11.json](prior-gate11.json) saves Native4 + GRU4, three real control losses, non-valid service windows and a few other problems partial MLP0. This result confirms the correct preservation of the failure and does not give a score of load or a stage 8.
 
-Модели, игровые симуляции и новые service workloads не запускались. Сырые engine journals и веса остались на dev-ubuntu; здесь только результаты, хеши, исходники проверок, JUnit и ресурсные/service receipts.
+Models, game simulations and new service workloads not launched. Raw engine journals and weights remained on the dev-ubuntu; here only results, hashes, source checks, JUnit and resource/service receipts.

@@ -1,152 +1,46 @@
-# Правила для агентов
+# Instructions for agents
 
-Файл лежит в git, поэтому его видят все сессии во всех worktree. Репозиторий публичный: адреса и сервисы `dev-ubuntu` лежат вне git, в `~/.config/gothic-ai/AGENTS.local.md`. Прочитай его, прежде чем работать с GPU или `dev-ubuntu`.
+Start with the [project map](docs/README.md) and open the section that covers your task. Before working in [server/](server/AGENTS.md), [OpenGothic/ai_bridge/](OpenGothic/ai_bridge/AGENTS.md) or [mods/](mods/AGENTS.md), read the rules for each directory you touch. Codex and Claude Code share the same skills. Open the relevant [skill](.agents/skills/) and read its `SKILL.md`.
 
-**Карта проекта — [`docs/README.md`](docs/README.md).** С неё начинай: где что лежит, как связаны игра, сервер и сервисы, какой документ о чём. Подробные списки — в её частях [`docs/map/`](docs/map/): подсистемы движка, модули сервера и сервисы, машины, тесты и прогоны, документы. PR, который добавляет или убирает модуль, сервис, флаг, сценарий e2e или документ, правит и карту — строку в нужной части `docs/map/`.
+## Tests
 
-**Как система работает сейчас** — раздел «Как работает сейчас» в начале её документа: что она делает, модули, как выключить, чем проверяется, ограничения. Ниже в документе — «План и журнал». PR, который меняет поведение системы, обновляет её раздел «Как работает сейчас», а историю дописывает в журнал.
+- After editing, run `python3 scripts/check.py plan` and then `python3 scripts/check.py run` from the repository root. The script selects tests based on changes since `origin/main`, including the working tree. CI runs the full tier. Trigger `tests.yml` or the e2e regression suite manually only at the user's request.
+- If game behavior changed, run one relevant [scenario](docs/e2e.md) on an available test machine. For the `platform` layer, also run the [standalone island](docs/e2e.md#standalone-island).
+- Include the number of runs in your measurement plan and the queue time if you use a queue. Get approval before exceeding the budget.
+- Check the result against the task. If a check is unavailable, run the independent checks and explain what remains unverified and why. Agree on any change to the intended result with the user first.
 
-**Реестр фич — [`docs/features.md`](docs/features.md)**: оглавление по областям, строки — в `docs/features/<область>.md`. PR, который добавляет фичу или флаг, добавляет строку в файл своей области. **Новый номер протокола — через бронь:** сразу займи его строкой в [`docs/protocol.md`](docs/protocol.md#бронь-номера) маленьким PR в `main`.
+## Pull requests and `main`
 
-Свои короткие правила есть у [`server/`](server/AGENTS.md) и [`OpenGothic/ai_bridge/`](OpenGothic/ai_bridge/AGENTS.md): тесты после правки и частые грабли. Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
+- All changes to protected `main` go through a PR. Before committing, check `git status` and stage files by name. Use the commit identity `Kaifat <11953142+kaifaty@users.noreply.github.com>`.
+- For PR work, open [gothic-pr-review](.agents/skills/gothic-pr-review/SKILL.md). If asked only to review a PR, report your findings in chat and stop there.
+- When opening a PR and after each push, wait for Code Review on the current SHA with `python3 scripts/wait_codex_review.py <PR-number>`. Assess the findings. If the script confirms that the quota is exhausted, include its link in your own review. Leave the PR open on timeout or failure.
+- Merge your own PR only when the task includes delivery to `main`. First review the change, run the checks and confirm that `tests` is green on the same SHA. Use `--match-head-commit`. Merging someone else's PR requires explicit instructions. Repeat verification if the SHA changes. Ask the user to decide if the PR is a draft, the user asked you to wait, a finding is disputed or compatibility would break.
+- This repository is public. Keep service addresses, service settings and both original and converted game assets out of git. The file size limit is 3 MB. Documentation may include compressed JPEG or PNG files and a short clip when essential to the explanation.
+- Store full frames, test videos, montages, GLB, DDS, `.blend` files, weights, datasets and recordings in `.bench-out/` or `~/.local/share/gothic-ai/<task>/`. Use bulk storage for large data. Record the path in your notes.
 
-**Новое — сначала исследование** (решение пользователя 2026-10-31). Если в проекте такого ещё не делали и в `docs/` нет рецепта, перед первой попыткой проведи короткое исследование по размеру задачи. «Такое» — это новый тип предмета, эффекта, материала, системы, инструмента или приёма. Исследование отвечает на три вопроса:
-- как это выглядит или работает на деле — эталон с числами;
-- как это решают другие и какие у них ловушки;
-- что умеют наши движок и инструменты — по коду, с пробелами.
+## Ryzen is shared for heavy workloads
 
-Итог — заметка рядом с работой (папка ассета или `reports/`): цель, способ сделать и способ приёмки, подходящий вещи. Например, движение принимают по паре кадров или клипу, а не по стоп-кадру. Бриф исполнителю ставит цель и ссылается на заметку, а не только называет средства.
+The instructions for Ryzen, `dev-ubuntu` and the MacBook apply to the shared test setup. Before using the GPU or `dev-ubuntu`, read `~/.config/gothic-ai/AGENTS.local.md` if it exists. On Ryzen, run Linux builds, game sessions, tests with game data, simulations and training through [scripts/gq](docs/compute.md#queue-gq) in `~/gothic-ai/<task>/`. Cancel your own job with `scripts/gq cancel <id>`. Leave other people's directories and processes alone. The user manages system settings, drivers, `sudo`, apt and reboots.
 
-Если второй круг правок одного элемента не принят, третий круг подбором не начинай, куда бы ни ушла ошибка. Сначала разбери причину и доисследуй, итог покажи пользователю. Пример — дым порта М5: четыре круга подбора без замысла дыма и без знания, как движок освещает частицы. Один круг дал невидимый дым, другой — непрозрачный столб.
+## Where models run
 
-**Инструменты выбираем по задаче** (решение пользователя 2026-11-23). Для кода, визуальной работы, съёмки, замеров и ревью используй доступные инструменты и агентов, которые могут выполнить работу и подтвердить результат по критериям задачи. Визуальная работа включает замысел, концепты и промпты, модели, текстуры, материалы, сцены, свет, анимации, обработку ассетов и код конвейера.
+[Game model services](docs/compute.md) run on `dev-ubuntu`. The MacBook may run the game, AI server, lightweight clients and small engine networks. Do not run large models there, even for benchmarks. The only exception for facial animation is [LAM Audio2Expression](reports/content/2026-11-hero-head/engine-plan.md#10-face-in-full-sound-after-step-7) on the AI server CPU when Audio2Face is unavailable. Small networks (P30 and navigation) train on Ryzen and run on the engine CPU. Update weights separately.
 
-Порядок работы над постройками и наборами описан в [конвейере ремастера](docs/remaster-pipeline.md) и скилле [`remaster`](.claude/skills/remaster/SKILL.md).
+## Development and content
 
-**Дух оригинала, исполнение современное** (решение пользователя 2026-11-01): от Gothic берём стилистику, концепцию и дух, а то, что в ней сделано так из-за слабого железа 2002 года, делаем современной графикой, частицами и рендером, как в жизни. Мелкие детали оригинала не повторяем и усилий на их подгонку не тратим: переносим дух, концепцию и цветовую гамму, а саму концепцию улучшаем — живее и современнее (уточнение пользователя 2026-11-13). Подробно — [конвейер ремастера](docs/remaster-pipeline.md).
+- The architecture targets one million individual NPCs at 120 FPS, with 8.33 ms for the entire frame. Preserve visible frame and animation quality when optimizing. Report subsystem budgets and benchmark thresholds separately.
+- When introducing an item, effect, material, system, tool or technique for the first time without a recipe in `docs/`, start with a short investigation. Find a measurable reference, study existing solutions and pitfalls, and check engine capabilities in the code. Document the goal, method and acceptance criteria alongside the work. Include the goal and a link in the brief. After two rejected iterations, explain the cause before trying another revision.
+- Check movement using a pair of frames or a clip. For a character, check support and weight transfer between poses. See [movement architecture](docs/movement-architecture.md) for skeleton and layer selection, [move-principles](.agents/skills/move-principles/SKILL.md) for visual evaluation and [own-animations](.agents/skills/own-animations/SKILL.md) for refining Kimodo clips on BIP01.
+- Preserve the spirit, concept and palette of Gothic with modern graphics. Use [remaster](.agents/skills/remaster/SKILL.md) for buildings and sets, [object-design](.agents/skills/object-design/SKILL.md) for item design and [blender-3d](.agents/skills/blender-3d/SKILL.md) to model a concept. The video tool lives in the private `kaifaty/gothic-shorts` repository.
+- 3D generators are allowed only for [city furniture](reports/content/remaster/city-furniture/decisions.md), [head shape references for ICT-FaceKit](reports/content/2026-11-hero-head/README.md), [shape and 4K PBR references for SOMA-X bodies and clothing](reports/content/2026-12-07-body-pipeline-research/README.md) and [botanical source models for baking close-up meadow ground cover](reports/engine/2026-12-07-grass-carpet/README.md#pipeline-and-models-tripo-h35).
+- When delivering, replacing, removing or accepting an asset, use [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Record changes to the working installation and the user's decision on the installed version in the manifest as part of the same task.
 
-**3D-модели** строим в Blender по концепту и скиллу [`blender-3d`](.claude/skills/blender-3d/SKILL.md). Замысел предмета до концепта — по скиллу [`object-design`](.claude/skills/object-design/SKILL.md). Нейросети-генераторы 3D не используются; исключение — набор мебели города (маршрут B с TRELLIS.2, решение пользователя 2026-11-02; форма — Hunyuan3D-Omni по облаку точек оригинала, решение 2026-11-04, [`decisions.md`](reports/content/remaster/city-furniture/decisions.md)) и голова героя: генератор даёт только эталон формы по видам концепта, на него натягивается голова MPFB 2 со своей сеткой и мимикой (решение пользователя 2026-11-05, [заметка](reports/content/2026-11-hero-head/README.md)).
+## Documentation
 
-## Где считаются модели
+- When system behavior changes, update “How it works now” with the purpose, modules, disable switch, checks and limitations. Append the history to “Plan and log”.
+- When adding or removing a module, service, flag, e2e scenario or document, update the relevant row in the [map](docs/map/). Register new features and flags in the [feature registry](docs/features.md) by area.
+- First [reserve a new protocol number](docs/protocol.md#reserving-a-number) in a separate small PR to `main`.
 
-- **Большие модели на MacBook не запускаем.** Ни как сервисы, ни для экспериментов и замеров: ASR, LLM, TTS, эмбеддинги, генераторы — ничего из этого. Ресурсы макбука (CPU, GPU, память, диск под веса) остаются игре и разработке.
-- **Маленькие сети, которые мы обучаем для движка, — часть игры** (решение пользователя 2026-10-28). Это политики тел: бой P30, навигация и подобные — сотни тысяч параметров, доли миллисекунды на шаг на CPU. Они считаются в самом движке и входят в игровую сборку, а не живут отдельным сервисом. Код вывода — отдельный модуль движка, веса — отдельный файл рядом с игрой, чтобы менять их без пересборки. Файл весов P30 по умолчанию — `~/.local/share/gothic-ai/body/nets/p30.bodynet` (на Mac и Ryzen он уже лежит). Поэтому в игре на Mac они работают; обучение и большие прогоны по-прежнему идут на Ryzen.
-- **Всё, что требует GPU, живёт на `dev-ubuntu`** (RTX 3090, 24 ГБ, `ssh dev-ubuntu`). Что там уже работает и чего там трогать нельзя — в `~/.config/gothic-ai/AGENTS.local.md`.
-- **Безэкранные бенчи** (`# @headless`: lockstep без окна и видеокарты, первым — `npc-day-parity`) по умолчанию идут на `dev-ubuntu` через его `gq`; запасной хост — Ryzen (решение пользователя 2026-11-02). Профиль `dev-ubuntu`: до 6 vCPU на все заявки, без окна и `quiet`. Журнал на обоих хостах одинаков ([замер](reports/compute/2026-11-02-headless-bench/README.md)). Оконные бенчи, e2e и обучение туда не носим.
-- **Все модели, которые работают во время игры, живут на одной машине — `dev-ubuntu`** (решение пользователя 2026-10-27). P30 с 2026-10-28 считается в движке; его CPU-сервис `gothic-body` на `dev-ubuntu` остановлен и выключен, режим `--body-policy service` поднимают вручную только для опытов. Наши юниты там по-прежнему привязаны к ядрам 2–11. Цель — чтобы игрок с видеокартой от 16 ГБ запускал всё на одном компьютере одной кнопкой, поэтому новую модель на вторую машину не выносим. Карта машин, замеры и классы работы — в `docs/compute.md`.
-- **На Mac работают только лёгкие процессы:** игра вместе со своими маленькими сетями, ИИ-сервер, ASR-сервис как клиент к удалённым моделям, плюс внешние провайдеры (подписка ChatGPT, API).
-- **Исключение — LAM Audio2Expression** (решение пользователя 2026-11-05). Это запасной путь лица по звуку, около 95 млн параметров. Его можно запускать на CPU на Mac внутри ИИ-сервера, когда сервис Audio2Face на `dev-ubuntu` недоступен. Основной путь — Audio2Face на `dev-ubuntu` ([шаг 10 плана головы](reports/content/2026-11-hero-head/engine-plan.md#10-лицо-целиком-по-звуку-после-шага-7)). Другие модели это исключение на Mac не пускает.
+## Technical debt
 
-## Ryzen — общая машина для тяжёлых прогонов
-
-Ryzen 3950X: 16 ядер (32 потока), 30 ГБ, RTX 3080 10 ГБ, Ubuntu. Им может пользоваться любая сессия — Claude и Codex, в любом worktree. Доступ: `ssh ryzen`, без пароля (через Tailscale).
-
-- **Для чего:**
-  - оконные бенчи по умолчанию через `scripts/bench.sh` (безэкранные — сначала dev-ubuntu, Ryzen — запасной);
-  - игры агентов (e2e);
-  - `pytest`, которому нужны данные игры;
-  - сборки движка под Linux;
-  - симуляции и обучение тел (бои, навигация).
-
-  То есть всё, что грузит процессор или видеокарту и не требует macOS. На Mac остаются живая игра, шортсы, бенчи с `KEEP=1`, откат бенча при недоступности Ryzen и проверки, которые зависят от macOS.
-
-  Постоянные модели живут на `dev-ubuntu`; на Ryzen постоянных сервисов нет. Потоки `0,1,16,17` `gq` по-прежнему держит свободными.
-- **Тяжёлая работа — через `scripts/gq`:** сборка, игра, `pytest`, симуляции, обучение. Кто занимает машину и кто ждёт — `scripts/gq status`.
-  - `quick` — короткие проверки, `batch` — фоновое обучение, `quiet` — замеры на тихой машине; ресурсы и правила — в [`docs/compute.md`](docs/compute.md#очередь-gq).
-  - `scripts/ryzen.sh` и `scripts/bench.sh` подают `quick` сами. Скрипты `body-*`, `nav-*` и цикл PPO тоже переведены: lockstep-сбор и обучение — `batch`, realtime и замеры скорости — `quiet`, короткие pytest-фазы — `quick`. Каждый collect, update и collect оценки PPO — отдельная заявка.
-  - В копиях скриптов на Ryzen `gq-job.sh` лежит рядом со скриптом; SSH-launcher’ы передают его текст перед телом heredoc. Без `gq` остаётся прежний путь с замком. Старые worktree совместимы с очередью через `body-simulation.lock`.
-  - Очередь не обходи: дождись допуска или сделай на Mac. Ресурс окна имеет три слота: до трёх совместимых игр на Ryzen с `--display --display-shared`; старый `--display` без shared и `--display-exclusive` занимают все слоты. Серверный `pytest` может идти рядом с играми.
-- **Своя папка:** `~/gothic-ai/<задача>/`.
-  - База обязательна для мира, наборов предметов, камер диалогов, пресетов света, статичных мешей и текстур. Архивного запасного пути нет; пустой `OPENGOTHIC_BASE=` означает автоматический выбор. Импорт показывает прогресс, ошибка — причину и ненулевой выход. После импорта база публикуется в кэш, копия на хранилище идёт в фоне. База выбирается по отпечатку: `OPENGOTHIC_BASE_CACHE` (обычно `~/.cache/gothic-ai/base`) → `OPENGOTHIC_BASE_STORE/base` (обычно `/mnt/shared/gothic-ai/base`) → импорт. Для проверок задавай кэш и хранилище внутри папок своей задачи; `~/.local/share/gothic-ai/base` движок больше не читает.
-  - Чужие папки не трогай: `body*`, `nav-probe`, папки других сессий.
-  - Пути вывода передавай абсолютными: у раннеров своя рабочая папка, и относительный путь однажды забил диск журналами.
-  - Перед большим прогоном смотри `df -h ~` и убирай за собой.
-  - Тяжёлые данные — на сетевое хранилище `/mnt/shared/gothic-ai/<задача>/`: записи, датасеты, результаты замеров, веса, архивы. Локально остаются активные сборки, `.venv`/`venv`, `uv`-кэши, горячие кэши обучения и запись идущего сбора до конца фазы ([подробнее](docs/compute.md#как-работает-сейчас)). Заявка, которая пишет записи, датасеты, веса или отчёты, подаёт `--archive <папка>`: по её окончании `gq` переносит папку на хранилище со сверкой. Новая версия `gothic-janitor` проверяет место ежечасно: после 2 дней простоя удаляет пересобираемое по явному списку имён, включая вложенные сборки, и переносит остальные данные в `archive/` со сверкой. Для `e2e/` и `codex-check/` простой считается по сессии. Ниже 60 ГиБ на файловой системе задач или `/` порог сокращается до 12 ч: старые папки убираются первыми до 100 ГиБ или исчерпания кандидатов. `.keep` внутри задачи/сессии защищает её целиком, кроме маркеров внутри `.venv`, `venv`, `site-packages`, `dist-packages`, `node_modules` и вложенных папок кэша uv; занятые процессом или заявкой `gq` папки, `bin` и `lib` не трогаются, по ссылкам внутри корня уборщик не ходит. Обзор без изменений — `scripts/ryzen.sh du`, план — `scripts/ryzen-janitor.sh run --dry-run`. Эта версия ожидает установки после просмотра плана пользователем.
-  - Когда работа worktree закончена (PR влит), выполни `scripts/ryzen.sh clean`.
-- **Нельзя:** `sudo`, apt, системные настройки, драйвер NVIDIA, перезагрузка — это решает пользователь. Чужие процессы не убивай. Игры на Ryzen по имени (`pkill`/`killall Gothic2Notr`) не убивай: там идут игры других сессий. Свою заявку останавливай через `scripts/gq cancel <id>`. В `ssh ryzen 'pkill -f X'` пиши шаблон как `"[X]…"`, иначе команда убьёт свой же shell.
-- **Мелочи:**
-  - `uv` лежит в `~/.local/bin/uv`: в неинтерактивном ssh его нет в PATH;
-  - пользователь входит в систему автоматически, поэтому у игры есть экран (Wayland, Xwayland).
-- **Если `ssh ryzen` не отвечает после перезагрузки** — скажи пользователю. У сетевой карты бывает, что линк не поднимается; помогает переткнуть кабель или выключить и включить питание.
-
-## Тесты
-
-Гоняем только тесты, которые отвечают за изменённые файлы. Какие это тесты, решает `scripts/check.py`, а не агент: вычисления берегут и на своих машинах, и на GitHub.
-
-- **Python-тесты после правки:** `python3 scripts/check.py plan` печатает выбор по диффу от `origin/main` (коммиты, незакоммиченные и новые файлы) и правило для каждого файла. `python3 scripts/check.py run` запускает на этой машине прямой уровень:
-  - изменённый модуль → тесты, которые импортируют его сами или через помощников в каталоге тестов (`fake_game.py`, `conftest.py`), в том числе из соседних проектов;
-  - любой файл → ещё и тесты, в тексте которых есть его путь от корня репозитория;
-  - `conftest.py` → тесты его папки; `pyproject.toml` и `uv.lock` → весь проект и зависящие от него;
-  - документ или картинка, на которые не ссылается ни один тест, → ничего.
-- **CI на GitHub** (`.github/workflows/tests.yml`) запускает на каждом PR полный уровень: ещё и тесты модулей, которые зависят от изменённого через другие модули (локально — `run --all`). Параллельно джоба `pr-checks` проверяет адреса авторов коммитов, тяжёлые файлы и рост техдолга. Итоговая проверка `tests` учитывает обе ветки CI. PR мержится, когда она зелёная. Все группы целиком CI гоняет сам, если PR меняет `check.py` или workflow; вручную (`gh workflow run tests.yml --ref <ветка>`) — только по просьбе пользователя.
-- **Полный `pytest` перед PR не нужен:** его заменяет CI. На раннере нет данных игры, и тесты, которым они нужны, там пропускаются. Если такой тест выбран для твоей правки, прогони его там, где данные есть: `python3 scripts/check.py run` на Mac или `scripts/ryzen.sh pytest <файлы>`.
-- **E2E в CI не идёт: ему нужна игра.** После правки — один сценарий, который её проверяет, на Ryzen: `SCENARIO=<имя> scripts/ryzen.sh e2e` (один раз `scripts/ryzen.sh setup`).
-  - Код 75, «Ryzen занят» — запускаем на Mac по правилам ожидания ниже.
-  - Код 76 — сбой стенда, не попытка: задача останавливается с `blocked` и временами убийств игры.
-  - Регрессия e2e по группам `OFF` и `GIVEN` (`scripts/e2e-regression.sh`) — только по просьбе пользователя.
-- **Правка платформы — ещё и прогон острова** (решение пользователя 2026-11-14). Если PR меняет файлы слоя `platform` (по `LAYER_RULES` в `scripts/engine_layers.py`), прогони на Ryzen `scripts/island.sh <пустая папка>`. Скрипт собирает программу острова без Готики и проходит её маршрут в чистом окружении под `strace`. Коды выхода:
-  - 0 — прошло;
-  - 1 — провал;
-  - 75 — Ryzen занят, на Mac сценарий не переносится, повтори позже;
-  - 76 — сбой стенда.
-
-  [Подробно](docs/e2e.md#самостоятельный-остров).
-- **Три группы e2e** задаются в `server/src/gothic_ai/scenarios/groups.py`: `OFF` — без модели, `GIVEN` — на `off` с объявленным «дано», `LIVE` — ручные живые наборы. Один сценарий запускается без `LLM`: `SCENARIO=<имя> scripts/ryzen.sh e2e`; на Mac — `SCENARIO=<имя> scripts/e2e.sh`. [Правила и команды](docs/e2e.md).
-- **Бенчи** по умолчанию идут на Ryzen через `scripts/bench.sh`, безэкранные (`# @headless`) — сначала на dev-ubuntu; `BENCH_HOST=ryzen|dev-ubuntu|local` закрепляет хост. На Mac остаются живая игра, шортсы, бенчи с `KEEP=1`, откат бенча при недоступности Ryzen, финальная проверка и всё, что зависит от macOS (Metal/MoltenVK, окно, звук).
-- **Замеры — по бюджету** (решение пользователя 2026-11-18: «слишком много разных вариаций запускаем, мы не можем себе такого позволить»). Замер цены или вида на стенде занимает окно Ryzen, и за ним стоят остальные задачи.
-  - Бриф и план называют точное число прогонов и минут очереди. «Не меньше двух на вариант» не пишем.
-  - Вариант отвечает на вопрос, от которого зависит решение. По умолчанию — 3–5 вариантов по одному прогону; второй прогон — только там, где разница меньше известного шума.
-  - Контроль один на всех: задача берёт числа последнего общего замера, а не снимает свой.
-  - Задача с кодом цену сама не мерит: она сдаёт код, тесты и один прогон, что ничего не сломано. Цену партии мер снимает один общий прогон после слияния, меры переключаются переменными окружения.
-  - Нужно больше — сначала спроси пользователя, с числом прогонов и минут.
-- **Одна игра за раз на Mac.** На Ryzen за этим следит ресурс окна в `gq` (раздел выше).
-  - Перед e2e или стендом на Mac проверь `pgrep -fl Gothic2Notr`. Если игру уже держит другая сессия, дождись её.
-  - `pytest` и e2e на Mac не запускаем одновременно.
-- **Живые наборы** запускаются вручную через `scripts/e2e-live.sh`, вне автоматической регрессии и только когда этого требует шаг. `LLM=chatgpt` тратит квоту подписки; [случаи и команды](docs/e2e.md#живая-группа).
-- **Платный TTS Inworld в тестах не используем.** e2e озвучивает через `TTS=fake` (по умолчанию). VoxCPM2 на `dev-ubuntu` остановлен (решение пользователя 2026-10-27), поэтому `TTS=voxcpm` работает, только если поднять его снова. `TTS=inworld` `scripts/e2e.sh` отклоняет без `PAID_TTS=1`; ставь его, только когда шаг проверяет сами голоса Inworld.
-- **Платное распознавание Inworld — так же.** e2e распознаёт через `ASR=fake` (по умолчанию) или `ASR=voxtral`. `ASR=inworld` отклоняется без `PAID_ASR=1`.
-
-## Pull request'ы и `main`
-
-- **`main` защищён на GitHub.** Изменения попадают в него только через PR. Force-push и удаление запрещены, обхода нет ни у кого. Прямой `git push` в `main` GitHub отклонит.
-- **Коммиты подписывай `Kaifat <11953142+kaifaty@users.noreply.github.com>`** — так настроен git в репозитории. Адрес не подбирай: noreply без числа (`kaifat@users.noreply.github.com`) GitHub отдаёт аккаунту с таким логином, и чужой человек попадает в контрибьюторы. Шаг «Check commit addresses» (`scripts/commit_identity.py check`) ловит это в PR; как переписать коммиты, он печатает сам.
-- **Ролики, кадры и тяжёлые файлы — вне git** (пользователь 2026-11-19, после PR #1590 с 49 МБ роликов в `main`). Репозиторий публичный, а историю `main` переписать нельзя: попавший туда файл остаётся в ней навсегда.
-  - В git — код, документы и картинки к ним: сжатые JPEG или PNG к заметке, короткий клип, только если без него заметку не понять. Один файл — до 3 МБ.
-  - Вне git — ролики и полные кадры проверок, склейки «было | стало» и листы, GLB, DDS, `.blend`, веса, датасеты, записи прогонов. Локально они лежат в `.bench-out/` (папка в `.gitignore`) или в `~/.local/share/gothic-ai/<задача>/`, тяжёлое — на хранилище `/mnt/shared/gothic-ai/<задача>/`. В заметку пиши путь, а не клади файл. Файлы текстур, мешей и звука оригинала в git не попадают, даже переконвертированные.
-  - Добавляй в коммит файлы по именам. `git add -A` и `git add .` подхватывают неотслеживаемые выходы стенда; перед коммитом смотри `git status`.
-  - Шаг «Check the files the branch adds» в CI (`scripts/large_files.py`) не пускает в PR файл больше 3 МБ и любой GLB, DDS или `.blend`, даже если следующий коммит ветки его удалил.
-- **Свой PR агент мержит сам**, отдельно спрашивать пользователя не нужно. Но сначала делает короткое ревью.
-- **PR Codex, которому задачу поставил ты сам** (скилл `codex-worker`), тоже твой: ревью по правилам ниже, потом мерж.
-- **Ревью перед мержем — короткое, без придирок.** Прочитай весь дифф PR (`gh pr diff`) и ищи только явные провалы:
-  - лишнее в диффе: случайные файлы, отладочный вывод, закомментированный код, артефакты сборки, ролики и полные кадры проверок, файлы больше 3 МБ (правило выше);
-  - приватное: ключи, токены, Tailscale-адреса, почта, содержимое `AGENTS.local.md`;
-  - очевидные баги: опечатка в имени, забытый вызов или `await`, перевёрнутое условие, сломанный импорт;
-  - недоделанное: TODO вместо кода, новая функция нигде не вызывается, описание PR обещает то, чего нет в диффе, поведение системы поменялось, а её раздел «Как работает сейчас» — нет;
-  - сознательно срезанный угол без issue с меткой `долг` (раздел «Техдолг» ниже);
-  - тесты по правилам выше не прошли, итоговая проверка `tests` в CI красная, или PR конфликтует с `main`.
-  - откровенно плохой код (решение пользователя 2026-11-20). Это код, который задаче не нужен, стендовые, пробные и отладочные ветки в рабочем пути, копия существующей функции, формулы или константы формата, код не в своём слое, формат без смены версии, решение заметно сложнее задачи. Провалом считается находка, у которой названы конкретный вред и конкретная замена. Ревью исполнителя в `teamster` ищет это углом `design`: большие диффы проверяй с ним.
-- **Стиль, имена и «можно было бы лучше» — не повод держать PR.** Такое можно записать в PR и мержить.
-- **Нашёл провал — почини в той же ветке** и посмотри дифф ещё раз.
-- **Не мержи, а спроси пользователя**, если:
-  - PR чужой (другой сессии или Codex, которому задачу ставил не ты) и пользователь не просил его мержить;
-  - PR — черновик, или пользователь просил подождать или хочет посмотреть сам;
-  - не уверен, провал это или нет, или правка ломает то, чем сейчас пользуются: протокол, сохранения, сервисы на `dev-ubuntu`.
-- **Итог ревью — одна строка комментарием в PR:** что посмотрел и что поправил. Потом `gh pr merge --merge`: обычный merge-коммит, как во всей истории.
-
-## Техдолг
-
-Долг записываем в GitHub Issues с меткой `долг`. Как устроен учёт — [`docs/tech-debt.md`](docs/tech-debt.md).
-
-- **Сознательно срезал угол — заведи issue в том же PR и дай ссылку в описании.** Срезанный угол — это обход вместо починки причины, копия вместо общего кода, временный флаг или режим, принятый риск, пропущенная проверка. В теле issue:
-  - что и где;
-  - почему сделали так;
-  - **процент** — что долг стоит, пока висит: какую работу тормозит, что ломает, как часто на него натыкаются;
-  - как погасить и когда считать готовым.
-
-  Рамки фичи, например «луки остаются родному ИИ», — не долг: они остаются в «Ограничениях» её документа.
-- **Замеры раз в неделю заводит джоба `debt.yml`:** горячие файлы, разросшиеся разделы «Как работает сейчас», карта и реестр, ruff, скрипты без ссылок. Её issues несут метку `долг-авто` и скрытый ключ `<!-- debt-key: … -->`. Ключ и блок замеров не правь, остальное тело дописывай.
-  - «Не гасим» — закрой issue с причиной «not planned». Джоба вернётся к нему, только если замер вырастет в полтора раза.
-  - Если тот же долг уже записан вручную, допиши в ручной issue ключ автоматического, а автоматический закрой как дубликат.
-- **Храповик в PR** (шаг «Check debt growth» в `pr-checks`) следит, чтобы горячие файлы из замеров не росли по строкам, а раздел «Как работает сейчас» выше порога — по байтам. Новый код — в новые файлы, подробности из раздела — в отдельный документ или журнал. С 2026-11-19 рост техдолга роняет итоговую проверку `tests`.
-- **Перенос кода из горячего файла без изменения поведения** (сверка строк или AST совпала, сборка и `tests` зелёные) принимаем без паритета бенчей: шум стенда под нагрузкой его не подтвердит и не опровергнет, а ход уходит на очередь Ryzen. Если бенчи всё же нужны партии соседних переносов, контроль на `main` снимается один раз на всю партию, и задачи сравнивают с ним.
-- **Погасил — закрой issue из PR** (`Closes #N`). Автоматический issue джоба закроет сама, когда замер опустится ниже порога закрытия. Если закрыть его раньше, а замер останется выше порога открытия, она его переоткроет.
+For a deliberate workaround, temporary mode or skipped check, file an issue with the `долг` label and link it in the same PR description. Include the location, reason, cost of the debt (what it disrupts and how often), remedy and completion criteria. Document feature scope under “Limitations”. Close manually filed debt with `Closes #N`. Keep new code out of frequently changed files and move details from oversized “How it works now” sections into a dedicated document or log. See [technical debt tracking](docs/tech-debt.md) for growth thresholds, duplicates and automatic issue closure.

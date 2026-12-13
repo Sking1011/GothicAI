@@ -1,176 +1,176 @@
-# Сетка точек в тени лампы под волосами (14.11.2026)
+# Grid of dots in the shade of a lamp under the hair (14.11.2026)
 
-На кадре своей головы героя при факеле ([лист похожести и игра](../../content/2026-11-npc-pipeline/likeness.md#blender-и-игра-почему-голова-выглядит-по-разному-2026-11-14)) кожа затылка под хвостом покрыта мелкой частой сеткой тёмных и светлых точек. В карте кожи её нет, Cycles с той же картой её не рисует, при солнце на том же месте её нет. Пользователь 2026-11-14: «да, давай разберем».
+In the frame of his hero's head with a torch ([similarity sheet](../../content/2026-11-npc-pipeline/likeness.md#blender-the-game-why-the-head-looks-different-2026-11-14)), the skin of the back of the head under the tail is covered with a small frequent grid of dark and light dots. There is no skin in the map, Cycles does not draw it with the same map, and it is not in the same place in the sun.  2026-11-14"user: Yes, let's figure it out".
 
-Разбор причины и правка. Тени ламп — принятый шаг [плана графики](../../../docs/graphics-plan.md), поэтому сначала был только разбор. Пользователь по нему: «мы можем исправить?» — правка сделана тем же днём, раздел [«Правка в игре»](#правка-в-игре). Вид с правкой пользователь принял по парам 2026-11-14 («Принимаю»).
+Reason and correction. The shadows of the lamps are the accepted step of [schedule](../../../docs/graphics-plan.md), so at first it was only a parsing. User: "Can we fix it?" - edited the same day, section ["Editing in game"](#editing-in-game). The user received the view with editing by pairs 2026-11-14 ("Accepted").
 
-## Коротко
+## Summary
 
-- **Сетку рисует фильтр мягкой тени лампы.** Не карта кожи, не пряди в кадре и не сглаживание по времени: без теней ламп затылок ровный, без сглаживания сетка остаётся.
-- **Тень на затылке настоящая:** её бросают пряди хвоста. С головой без волос затылок освещён; с эталонным фильтром (32 + 64 выборки) на этом месте ровная мягкая тень.
-- **Шумит поиск заслона.** Первый шаг фильтра читает четыре выборки в 5–12 см от точки и, если они пусты, считает точку освещённой, не посмотрев прямо над ней. Заслон мельче этого круга и вплотную к поверхности — волосы над кожей — выборки то задевают, то нет.
-- **Сетка — потому что выборки повёрнуты по шуму пикселя,** и поворот от кадра к кадру не меняется. Соседние пиксели получают «освещено» и «в тени» вперемешку, и узор стоит на месте: восемь кадров за 2,4 с совпадают на 99 %.
-- **Причина подтверждена вмешательством.** Опыт `own` добавляет в первый шаг четыре текселя самой точки. Зерно на затылке падает с 0,231 до 0,034 (эталон — 0,027), а кадр совпадает с эталоном: больше чем на 8 уровней отличаются 0,0003 % пикселей со 120 см и 0,0045 % с 60 см.
-- **Правка в игре:** первый шаг поиска читает и тексели самой точки. В башне от эталона отличаются 0,001 % и 0,007 % пикселей вместо 0,039 % и 0,368 %, в доме гавани — 0,07–0,09 % вместо 0,31–0,40 %; ночная гавань не меняется. Цена — 0,05–0,14 мс видеокарты на кадр (+2–4 %) в 1440p на RTX 3080.
+- **The grid is drawn by a filter of the soft shadow of the lamp.** Not a map of the skin, not strands in the frame and not smoothing over time: without the shadows of the lamps, the back of the head is flat, without smoothing the mesh remains.
+- **The shadow on the back of the head is real:** it's thrown by tail strands. Head without hair, back of head lit up; with a reference filter (32 + 64 of the sample) in this place smooth soft shadow.
+- **The search for a barrier is noisy.** The first step of the filter reads four samples in 5–12 cm from the point and, if empty, considers the point illuminated without looking directly above it. The barrier is smaller than this circle and close to the surface - hair above the skin - samples are touched, then no.
+- **Grid — because the samples are rotated by the noise of the pixel,** and the turn from frame to frame does not change. Neighboring pixels are "lit" and "in the shade" mixed, and the pattern is in place: eight frames for 2,4 with the same as the one in the pixels 99 %.
+- **Reason confirmed by interference.**  `own` adds four Texels to the point itself. The grain on the back of the head falls from 0,231 to 0,034 (standard - 0,027), and the frame coincides with the reference more 8 level 0,0003 % pixels with 120 sm 0,0045 percentage 60 cm.
+- **Editing in game:** the first step of the search reads and texes the point itself. The tower is different from the standard 0,001 percent 0,007 % pixels instead of 0,039 percent 0,368 %, in the harbor house-- 0,07–0,09 percentage 0,31–0,40 %; night-harbour unchanged. The price -- 0,05–0,14 ms video card per frame (+2–4 per) cent 1440p on RTX 3080.
 
-## Что видно
+## What do you see
 
-Башня Ксардаса, герой в профиль со 120 см и из-за уха с 60 см, окно 3840×2160, Ryzen (Vulkan, VSM, мягкие тени ламп). Сценарий — [`tools/lamp-stipple.bench`](tools/lamp-stipple.bench).
+Xardas Tower, hero in profile with 120 cm and behind the ear with 60 cm  3840×2160, Ryzen (Vulkan, VSM, soft lamp shadows). Scenario — [`tools/lamp-stipple.bench`](tools/lamp-stipple.bench).
 
-![Затылок со 120 см: игра, ответ тени ламп цветом, без теней ламп, голова без волос, жёсткая тень, эталон](1-cause.jpg)
+![Head with 120 cm: game, response of lamp shadows with color, no lamp shadows, head without hair, hard shadow, standard](1-cause.jpg)
 
-*Один и тот же участок кадра 200×200 пикселей, увеличен втрое без сглаживания. «Ответ тени ламп» — отладочный вид `vsm study 4`: цвет грани и ответ тени (тёмное — в тени, светлое — освещено), без текстур.*
+*Same portion of the 200×200 pixel frame, tripled without smoothing. "Light shadow response" is a debugging view of `vsm study 4`: face color and shadow response (dark in the shade, light in the light), without textures.*
 
-- **Игра:** на затылке под хвостом и за ухом — частая косая сетка. Границы пятен сетки прямые: это края граней шеи головы и воротника тела под срезом.
-- **Ответ тени ламп:** та же сетка в самом ответе тени. Свет, текстуры и материал кожи ни при чём.
-- **Без теней ламп** (`OPENGOTHIC_VSM=0`): затылок ровный и светлый. Видны отдельные тёмные точки у линии волос — они стоят в карте кожи ([разбор](../../content/2026-11-npc-pipeline/likeness.md#blender-и-игра-почему-голова-выглядит-по-разному-2026-11-14)), к сетке не относятся.
-- **Голова без волос:** затылок освещён и ровный. Значит, тень на нём — от прядей.
-- **Жёсткая тень** (одна выборка): сетки нет, тень рваная, ступенями по 10 пикселей кадра. Пиксель кадра на голове — 0,74 мм, значит тексель карты теней — около 0,7 см.
-- **Эталон** (32 выборки поиска и 64 фильтра, без ранних выходов): ровная мягкая тень. Карта теней верная — шумит оценка по ней.
+- **Game:** on the back of the head under the tail and behind the ear - a frequent oblique net. The boundaries of the grid spots are straight: these are the edges of the neck of the head and the collar of the body under the cut.
+- **The shadow of lamps:** same grid in the shadow's answer. Light, textures and skin material have nothing to do with it.
+- **No lamp shadows** (`OPENGOTHIC_VSM=0`): flat-headed. You can see some dark dots near the hairline - they are in the skin map ([analysis](../../content/2026-11-npc-pipeline/likeness.md#blender-the-game-why-the-head-looks-different-2026-11-14)), do not belong to the grid.
+- **Head without hair:** occipital light and flat. So the shadow on it is from strands.
+- **Hard shadow** (one sample:)no grid, shadow torn, steps on 10 pixels of the frame. The pixel of the frame on the head is 0,74 mm, which means the shadow map texel is about 0,7 cm.
+- **Reference** (32 search and 64 filter samples, no early outputs:)smooth soft shadow. The map of shadows is correct - the rating on it makes noise.
 
-Числа — на коже затылка, прямоугольник 56×50 пикселей кадра со 120 см ([`tools/stipple.py`](tools/stipple.py)). Зерно — среднее отклонение пикселя от среднего по его клетке 3×3, в долях средней яркости; яркость линейная, 0–1.
+Numbers - on the back of the neck, rectangle 56×50 pixels of the frame with 120 cm ([`tools/stipple.py`](tools/stipple.py)). Grain - the average deviation of a pixel from the average in its cell 3×3, in fractions of average brightness; linearity, 0–1.
 
-| Вариант | Переключатель | Зерно | Яркость |
+| Variant | Switcher | Grain | Brightness |
 |---|---|---|---|
-| Игра | — | 0,231 | 0,053 |
-| Тот же узор в шейдере замера | `OPENGOTHIC_VSM_LAMP_EXP=still` | 0,231 | 0,053 |
-| Без сглаживания по времени | `OPENGOTHIC_TAA=0` | 0,207 | 0,052 |
-| Узор выборок меняется по кадрам | `OPENGOTHIC_VSM_LAMP_TAA=1` | 0,105 | 0,072 |
-| Грани ламп хранят только дальнюю сторону | `OPENGOTHIC_VSM_LAMP_SIDES=1` | 0,067 | 0,077 |
-| Жёсткая тень | `OPENGOTHIC_VSM_LAMP_SOFT=0` | 0,032 | 0,040 |
-| Эталон | `OPENGOTHIC_VSM_LAMP=truth` | 0,027 | 0,041 |
-| Опыт: своя точка в поиске | `OPENGOTHIC_VSM_LAMP_EXP=still,own` | 0,034 | 0,042 |
-| Голова без волос | контент без `groom` | 0,027 | 0,090 |
-| Без теней ламп | `OPENGOTHIC_VSM=0` | 0,025 | 0,085 |
+| Game | — | 0,231 | 0,053 |
+| Same pattern in the shader of measurement | `OPENGOTHIC_VSM_LAMP_EXP=still` | 0,231 | 0,053 |
+| No time-aliasing | `OPENGOTHIC_TAA=0` | 0,207 | 0,052 |
+| Sample pattern changes by personnel | `OPENGOTHIC_VSM_LAMP_TAA=1` | 0,105 | 0,072 |
+| The lamps only keep the far side | `OPENGOTHIC_VSM_LAMP_SIDES=1` | 0,067 | 0,077 |
+| Hard shadow | `OPENGOTHIC_VSM_LAMP_SOFT=0` | 0,032 | 0,040 |
+| Reference | `OPENGOTHIC_VSM_LAMP=truth` | 0,027 | 0,041 |
+| Experience: Your own point in search | `OPENGOTHIC_VSM_LAMP_EXP=still,own` | 0,034 | 0,042 |
+| Head without hair | content `groom` | 0,027 | 0,090 |
+| No lamp shadows | `OPENGOTHIC_VSM=0` | 0,025 | 0,085 |
 
-Что из них следует:
+What follows:
 
-- **Не сглаживание и не хешированная альфа волос.** Без TAA хеш выключен, а сетка остаётся: 0,207. С TAA зерно даже выше — вероятно, от его резкости (0,75); отдельно это не проверялось.
-- **Узор стоит.** В серии из восьми кадров через 0,3 с ([`tools/lamp-stipple-series.bench`](tools/lamp-stipple-series.bench)) зерно 0,30–0,31, кадры совпадают с первым на 0,985–0,994 (корреляция яркости на том же прямоугольнике). С замороженным мерцанием факела (`OPENGOTHIC_LIGHT_FREEZE=1`) — те же числа. В серии зерно выше, чем в таблице (0,23): голова там стоит на пиксель в стороне, и прямоугольник накрывает чуть другую кожу.
-- **Игра светлее эталона на 28 %:** 0,053 против 0,041. Сетка — это пиксели, которые фильтр ошибочно считает освещёнными.
-- **Узор по кадрам сетку не лечит.** Зерно падает вдвое, но затылок светлеет до 0,072 при 0,041 у эталона: свет протекает в тень. Тот же итог был в [разборе 5 ноября](../2026-11-04-lamp-pcss/step-2d-why.md), поэтому этот режим и выключен.
-- **С гранями «только дальняя сторона» тени прядей на затылке нет вовсе** (0,077 — почти как без теней): лента пряди повёрнута к лампе лицом, и такая грань её не хранит. Это не правка: так возвращаются протечки света сквозь односторонние поверхности, исправленные [10](../2026-11-10-lamp-one-sided/README.md) и [11 ноября](../2026-11-11-lamp-objects-two-sided/README.md).
+- **No smoothing or hashed alpha hair.** Without TAA, the hash is turned off and the grid remains: 0,207. With TAA, the grain is even higher - probably from its sharpness (0,75); it wasn't independently tested.
+- **The pattern is worth it.** In an eight-frame series via 0,3 s ([`tools/lamp-stipple-series.bench`](tools/lamp-stipple-series.bench)) a 0,30–0,31 grain, the frames match the first on 0,985–0,994 (correlation of brightness on the same rectangle). Frozen torch flicker (`OPENGOTHIC_LIGHT_FREEZE=1`) - same numbers. In the series, the grain is higher than in the table (0,23): the head there stands on a pixel to the side, and the rectangle covers a little different skin.
+- **The game is lighter than the standard 28 %:** 0,053 against 0,041. A grid is a pixel that the filter mistakenly thinks is illuminated.
+- **The pattern on the staff grid does not cure.** The grain falls by half, but the back of the head lightens to 0,072 at 0,041 at the reference: light flows into the shadow. The same result was in [ 5 parsing November](../2026-11-04-lamp-pcss/step-2d-why.md), so this mode is turned off.
+- **With the edges of "only the far side" the shadow of strands on the back of the head is not at all** (0,077 — almost as if without)shadows: the strand is turned to the lamp face, and such a face does not keep it. This is not an edit: this is how light leaks return through one-way surfaces corrected by [10](../2026-11-10-lamp-one-sided/README.md) and the stainless surfaces [11 november](../2026-11-11-lamp-objects-two-sided/README.md).
 
-## Причина
+## Reason
 
-Тень лампы считает `omniShadow` в [`light.frag`](../../../OpenGothic/shader/lighting/light.frag): поиск заслона, по нему ширина полутени, затем фильтр. Сетку дают три вещи вместе.
+The lamp shadow counts `omniShadow` in [`light.frag`](../../../OpenGothic/shader/lighting/light.frag): search for the barrier, it is the width of the penumbra, then the filter. The grid gives three things together.
 
-**1. Поиск смотрит далеко от точки и редко.** Радиус поиска — `2·S/dist` от лампы, где `S` — размер пламени. На поверхности это круг радиусом `2·S`: 12 см при пламени 6 см (умолчание), на каком бы расстоянии ни стояла лампа. Радиус рассчитан на заслон в пятой части пути от лампы. Первый шаг берёт четыре выборки из восьми, на 0,43–0,97 радиуса, то есть в 5–12 см от точки; каждая читает четыре текселя. Если все шестнадцать пусты, точка считается освещённой, и остальные выборки не читаются. Саму точку первый шаг не читает.
+**1. Search looks far away from the point and rarely.** Search radius is `2·S/dist` from the lamp, where `S` is the size of the flame. On the surface is a circle with a radius of `2·S`: 12 cm with a flame 6 cm (silence), at whatever distance the lamp stands. The radius is designed to block in the fifth part of the way from the lamp. The first step takes four samples from eight, at 0,43–0,97 radius, that is, in 5–12 cm from the point; each reads four texes. If all sixteen are empty, the dot is considered illuminated and the rest of the sample is not readable. The first step does not read the first step.
 
-**2. Заслон мелкий и лежит вплотную.** Пряди бросают тень лентами по 2 мм ([`vertex_process.glsl`](../../../OpenGothic/shader/materials/vertex_process.glsl), `strandShadowRibbon`), а тексель карты лампы у головы — около 0,7 см: грань куба не больше 512 текселей, и по разметке страниц тексель не мельче четырёх пикселей кадра. Лента тоньше текселя ложится в карту пунктиром. Хвост и волосы у края причёски у́же круга поиска, поэтому четыре выборки то попадают в них, то нет. Попали — фильтр доходит до точки и даёт тень. Не попали — «освещено».
+**2. The fence is small and lies close.** The rows cast shadows with tapes on 2 mm ([`vertex_process.glsl`](../../../OpenGothic/shader/materials/vertex_process.glsl), `strandShadowRibbon`), and the lamp card texel at the head is about 0,7 cm: the cube face is not larger than 512 texels, and the markup of the pages is not smaller than four pixels of the frame. A tape thinner than texel lies in the map with dotted. The tail and hair at the edge of the hairstyle are already searchable, so four samples either get in or out. Caught - the filter reaches the point and gives a shadow. Not hit - "lit up".
 
-**3. Выборки повёрнуты по шуму пикселя, и поворот не меняется по кадрам.** Угол берётся из `interleavedGradientNoise` по координате пикселя. У соседних пикселей углы разные, поэтому «попали» и «не попали» чередуются от пикселя к пикселю, косыми рядами этого шума. Пиксель примерно в десять раз мельче текселя тени, поэтому сетка частая. По кадрам угол тот же, и сглаживание по времени усредняет одинаковые кадры.
+**3. Samples are rotated by pixel noise, and the rotation does not change in frames.** The angle is taken from `interleavedGradientNoise` by pixel coordinate. The neighboring pixels have different angles, so "caught" and "not hit" alternate from pixel to pixel, oblique rows of this noise. A pixel is about ten times smaller than a shadow texel, so the grid is frequent. The angle is the same, and the time smoothing averages the same frames.
 
-При солнце сетки нет: у фильтра солнца нет ни поиска с ранним выходом, ни поворота выборок — 4×4 текселя вокруг точки. На Mac её быть не должно: VSM там по умолчанию выключен, а с `-vsm 1` тени ламп жёсткие, в одну выборку. На Mac не снималось.
+In the sun there is no grid: the sun filter has no search with early output, no turn of samples - 4×4 texel around the point. On Mac it should not be: VSM is turned off by default, and with `-vsm 1` the lamp shadows are rigid, in one sample.  Mac wasn't filmed.
 
-Вид путей фильтра (`OPENGOTHIC_VSM_LAMP_EXP=still,paths`) это поддерживает, но не доказывает: у тёмных пикселей сетки красный канал выше, чем у светлых (224 против 198 — они дошли до фильтра), но в кадре складываются цвета нескольких ламп, и по ним путь одной лампы не прочитать. Доказательство — опыт ниже.
+The kind of filter paths (`OPENGOTHIC_VSM_LAMP_EXP=still,paths`) that support, but it doesn't prove: dark grid pixels have a higher red channel than light (224 vs. 198 – they reached the filter), but the color of several lamps is added in the frame, and the path of one lamp cannot be read. Evidence - experience below.
 
-## Опыт: своя точка в поиске
+## Experience: Your own point in search
 
-В шейдер замера (`light_vsm_probe`) был добавлен опыт `own` к `OPENGOTHIC_VSM_LAMP_EXP`: первый шаг поиска читает ещё четыре текселя самой точки. «Освещено» значит, что пусты и они. В игре этот шейдер не работает, он включается только переменными замера. С правкой в игре опыт из кода убран: то, что он делал, стало поведением игры.
+In the shader measurement (`light_vsm_probe`) was added the `own` experience to `OPENGOTHIC_VSM_LAMP_EXP`: the first step of the search reads four more texels of the point itself. "Lighted" means that they are empty and they are not visible. In the game, this shader does not work, it is turned on only by measurement variables. With editing in-game, experience is removed from the code: what he did became the behavior of the game.
 
-![Игра, опыт и эталон: затылок со 120 см и шея за ухом с 60 см](2-own.jpg)
+![Game, experience and benchmark: the back of the head with 120 cm and the neck behind the ear with 60 cm](2-own.jpg)
 
-- **Сетки нет**, тень под хвостом и за ухом ровная и мягкая, как у эталона. Зерно 0,231 → 0,034, яркость 0,053 → 0,042 (эталон 0,027 и 0,041).
-- **Кадр совпадает с эталоном.** Кадры разных прогонов повторяются: игра и её узор в шейдере замера с 60 см совпадают до пикселя, со 120 см расходятся не больше чем на 5 уровней. Поэтому сравнение точное:
+- **No net**, the shadow under the tail and behind the ear is smooth and soft, like a standard. Grain 0,231 → 0,034brightness 0,053 → 0,042 (standard 0,027 and 0,041).
+- **The frame matches the reference.** The frames of different runs are repeated: the game and its pattern in the shader of measurement with 60 cm coincide to the pixel, with 120 cm differ no more than on 5 levels. Therefore, the comparison is accurate:
 
-| Пара | Вид | Отличаются больше чем на 8 уровней | Больше чем на 24 |
+| Pair | Type | They differ more than in 8 levels | More than that 24 |
 |---|---|---|---|
-| Игра → опыт | 120 см | 0,030 % пикселей | 0,005 % |
-| Опыт → эталон | 120 см | 0,0003 % | 0 |
-| Игра → опыт | 60 см | 0,354 % | 0,064 % |
-| Опыт → эталон | 60 см | 0,0045 % | 0 |
+| Playing | 120 cm | 0,030 % pixel | 0,005 % |
+| Experience → benchmark | 120 cm | 0,0003 % | 0 |
+| Playing | 60 cm | 0,354 % | 0,064 % |
+| Experience → benchmark | 60 cm | 0,0045 % | 0 |
 
-- **Меняется не только затылок.** Та же сетка была на спине героя под воротом и по краю тени факела на стене; у основания колонны свет протекал на камень. С опытом эти места ровные и темнее. Все изменения — в тёмную сторону, остальной кадр прежний.
-- **Остаток:** в маленьком треугольнике шеи у воротника слабая сетка видна и с опытом, и на голове без волос. Пряди тут ни при чём; откуда она, не разбиралось.
+- **It's not just the back of the head that changes.** The same grid was on the hero's back under the gate and on the edge of the torch shadow on the wall; at the base of the column, light flowed on the stone. With experience, these places are smooth and darker. All changes are in the dark side, the rest of the frame is the same.
+- **Remainder:** in the small triangle of the neck at the collar, a weak net is visible with experience and on the head without hair. It's nothing to do with this; where she came from, I didn't know.
 
-## Правка в игре
+## Editing in game
 
-Первый шаг поиска заслона в `omniShadow` ([`light.frag`](../../../OpenGothic/shader/lighting/light.frag)) читает пять выборок: четыре прежние и тексели самой точки. «Освещено» значит, что пусты все двадцать текселей, «в тени» — что все двадцать закрыты. Остальной фильтр прежний.
+The first step of searching for a screen in `omniShadow` ([`light.frag`](../../../OpenGothic/shader/lighting/light.frag)) reads five samples: four of the previous ones and the Texels of the point itself. "Lighted" means that all twenty Texels are empty, "in the shadows" - that all twenty are closed. The rest of the filter is old.
 
-- Прежний поиск возвращает команда стенда `vsm study 16`, на весь прогон — `OPENGOTHIC_VSM_STUDY=16`.
-- Жёстких теней ламп (умолчание на Metal) правка не касается: там и так одна выборка по самой точке.
-- Тени солнца считает другой шейдер, их правка не трогает.
+- Previous search returns `vsm study 16` booth command, for the entire run — `OPENGOTHIC_VSM_STUDY=16`.
+- Hard shadow lamps (silence on Metal) editing does not apply: there and so one sample at the point.
+- The shadows of the sun is considered by another shader, their editing does not touch.
 
-### Вид
+### Type
 
-Сценарий [`tools/lamp-own.bench`](tools/lamp-own.bench), окно 2560×1440, Ryzen, свет заморожен. Каждый вид снят трижды одной камерой: прежний поиск, нынешний, снова прежний. Эталон — тот же прогон с `OPENGOTHIC_VSM_LAMP=truth`.
+ [`tools/lamp-own.bench`](tools/lamp-own.bench) script, 2560×1440, Ryzen, light frozen. Each view is shot three times with one camera: former search, current, again old. The standard is the same run with `OPENGOTHIC_VSM_LAMP=truth`.
 
-Мир между снимками одного вида не стоит: пламя, дым, дыхание героя. Зато два прогона повторяют друг друга снимок в снимок, поэтому каждый снимок сравнивается с эталонным снимком того же момента ([`tools/own_pairs.py`](tools/own_pairs.py)).
+The world between the pictures of one kind is not worth it: flame, smoke, the breath of the hero. But two runs repeat each other in the picture, so each shot is compared with a reference shot of the same moment ([`tools/own_pairs.py`](tools/own_pairs.py)).
 
-![Башня: затылок со 120 см и шея за ухом с 60 см — до, после, эталон](3-own-tower.jpg)
+![Tower: head with 120 cm and neck behind ear with 60 cm - before, after, standard](3-own-tower.jpg)
 
-![Дом в гавани с игровым контентом: кадр, где прежний поиск расходится с эталоном, и самое большое такое место — до, после, эталон](4-own-views.jpg)
+![Harbor House with Game Content: A shot where the previous search diverges from the benchmark, and the largest such place is before, after, the benchmark](4-own-views.jpg)
 
-*Во второй колонке синее — игра светлее эталона, красное — темнее. Жёлтая рамка на кадре — место, увеличенное справа.*
+*In the second column, blue is the game lighter than the standard, red is darker. The yellow frame on the frame is the space enlarged on the right.*
 
-Доля пикселей кадра, которые отличаются от эталона больше чем на 8 уровней из 255:
+The proportion of pixels of a frame that differ from the reference more than on the 8 levels of the frame 255:
 
-| Вид | Контент | До | После | Снова до |
+| Type | Content | Do | After | Until again |
 |---|---|---|---|---|
-| Башня, затылок со 120 см | мир оригинала, голова 3a | 0,039 % | 0,001 % | 0,040 % |
-| Башня, из-за уха с 60 см | мир оригинала, голова 3a | 0,368 % | 0,007 % | 0,376 % |
-| Дом в гавани, вид 2 | мир оригинала, голова 3a | 0,064 % | 0,045 % | 0,063 % |
-| Дом в гавани, вид 3 | мир оригинала, голова 3a | 0,272 % | 0,085 % | 0,264 % |
-| Дом в гавани, вид 4 | мир оригинала, голова 3a | 0,340 % | 0,105 % | 0,338 % |
-| Дом в гавани, вид 3 | игровой | 0,404 % | 0,065 % | 0,404 % |
-| Дом в гавани, вид 4 | игровой | 0,312 % | 0,093 % | 0,360 % |
-| Жаровня гавани, полночь | игровой | 0,637 % | 0,688 % | 0,704 % |
-| Гавань в полночь, четыре вида | игровой | ≤ 0,001 % | 0 | 0 |
+| Tower, back of head with 120 cm | original world, head 3a | 0,039 % | 0,001 % | 0,040 % |
+| Tower, from behind the ear with 60 cm | original world, head 3a | 0,368 % | 0,007 % | 0,376 % |
+| Harbor house, view 2 | original world, head 3a | 0,064 % | 0,045 % | 0,063 % |
+| Harbor house, view 3 | original world, head 3a | 0,272 % | 0,085 % | 0,264 % |
+| Harbor house, view 4 | original world, head 3a | 0,340 % | 0,105 % | 0,338 % |
+| Harbor house, view 3 | playful | 0,404 % | 0,065 % | 0,404 % |
+| Harbor house, view 4 | playful | 0,312 % | 0,093 % | 0,360 % |
+| Harbour roast, midnight | playful | 0,637 % | 0,688 % | 0,704 % |
+| Harbour at midnight, four views | playful | ≤ 0,001 % | 0 | 0 |
 
-- **Башня:** сетки на затылке и за ухом нет, тень как у эталона.
-- **Дом в гавани:** та же сетка была на тени пера на столе, у сапога и на руке героя, по краю тени балки. С правкой тень ровная. Остаток после правки (0,05–0,1 %) — зерно по краям широких полутеней: там 12 повёрнутых выборок фильтра против 64 у эталона. Оно было и до правки, это известное ограничение фильтра ([разбор 5 ноября](../2026-11-04-lamp-pcss/step-2d-why.md)).
-- **Гавань ночью не меняется.** У жаровни все три числа одинаковы: это дым и огонь, частицы между прогонами не повторяются. В четырёх ночных видах ламп в кадре почти нет.
-- **Вид 1 дома** смотрит в тёмную стену, отличий нет ни до, ни после. **Вид 2 с игровым контентом** в таблицу не вошёл: 1,2 % во всех трёх колонках — огонь и дым очага.
-- **Остаток у воротника.** В маленьком треугольнике шеи слабая сетка видна и после правки, у эталона её нет. Это шум узкого фильтра из четырёх выборок, а не поиска; причина не разбиралась.
-- **Приёмка.** Правка сводит кадр к эталону на 64 выборках, и мелкие тени при лампах стали темнее во всей игре — как у эталона. Такой вид пользователь принял по парам 2026-11-14 («Принимаю»).
+- **Tower:** no net on the back of the head and behind the ear, a shadow like a standard.
+- **Harbor house:** the same net was on the shadow of a feather on the table, at the boot and on the hero's hand, at the edge of the shadow of the beam. With the edit, the shadow is flat. The residue after editing (0,05–0,1 %) is grain at the edges of the wide penumbra: there is 12 of the turned filter samples against 64 at the standard. It was before the edit, it is a known filter restriction ([ 5 analysis November](../2026-11-04-lamp-pcss/step-2d-why.md)).
+- **The harbor doesn't change at night.** All three numbers are the same: smoke and fire, particles between runs do not repeat. In the four night lamps in the frame almost no.
+- **View of 1 at home** looks at the dark wall, there is no difference before or after. ** 2 with game content**  1,2 % in all three columns - fire and smoke of the focus.
+- **The rest of the collar.** In a small triangle of the neck, a weak grid is visible and after editing, the standard does not have it. It's the noise of a narrow filter of four samples, not a search; reason not understood.
+- **Acceptance.** The edit reduces the frame to the benchmark on 64 samples, and the small shadows at the lamps became darker throughout the game - as the standard. This is the type of user received by pairs 2026-11-14 ("I accept").
 
-### Цена в кадре
+### Price in the frame
 
-Одна сборка, две стороны: `OPENGOTHIC_VSM_STUDY=16` — прежний поиск, `0` — нынешний. Стенд `scripts/perf.sh`, Ryzen с RTX 3080, окно 2560×1440, свет заморожен, по два повтора на сторону, места `interior` (дом в гавани) и `harbour-night`.
+One build, two sides: `OPENGOTHIC_VSM_STUDY=16` – former search, `0` – current search. Test setup `scripts/perf.sh`, Ryzen with RTX 3080window 2560×1440The lights are frozen two repetitions per side, the `interior` (harbour house) and `harbour-night`.
 
-Кадр на обоих местах ждёт процессора (8,4 мс кадр против 2,5–4,3 мс видеокарты), поэтому цена видна в собственном времени видеокарты:
+The frame in both places is waiting for the processor (8,4 ms frame vs 2,5–4,3 ms graphics card), so the price is visible in the own time of the graphics card:
 
-| Место, вид | Видеокарта, среднее: прежний → нынешний | Δ мс | Δ % | Повторы: прежний / нынешний |
+| Place, view | Video card, middle: former → current | Δ ms | Δ % | Repeats: former/current |
 |---|---|---|---|---|
-| interior, вид 1 | 2,482 → 2,531 мс | +0,049 | +2,0 % | 2,491 и 2,473 / 2,543 и 2,519 |
-| interior, вид 2 | 2,807 → 2,875 мс | +0,068 | +2,4 % | 2,797 и 2,817 / 2,873 и 2,878 |
-| interior, вид 3 | 4,145 → 4,269 мс | +0,124 | +3,0 % | 4,130 и 4,160 / 4,262 и 4,277 |
-| interior, вид 4 | 3,895 → 4,037 мс | +0,143 | +3,7 % | 3,882 и 3,907 / 4,031 и 4,044 |
-| harbour-night, вид 1 | 2,350 → 2,470 мс | +0,120 | +5,1 % | 2,373 и 2,327 / 2,533 и 2,409 |
-| harbour-night, вид 2 | 2,527 → 2,604 мс | +0,077 | +3,1 % | 2,566 и 2,489 / 2,584 и 2,623 |
-| harbour-night, вид 3 | 2,795 → 2,846 мс | +0,052 | +1,8 % | 2,770 и 2,820 / 2,866 и 2,827 |
-| harbour-night, вид 4 | 2,626 → 2,696 мс | +0,070 | +2,7 % | 2,635 и 2,617 / 2,708 и 2,685 |
+| interior, look 1 | 2,482 → 2,531 ms | +0,049 | +2,0 % | 2,491 and 2,473 / 2,543 and 2,519 |
+| interior, look 2 | 2,807 → 2,875 ms | +0,068 | +2,4 % | 2,797 and 2,817 / 2,873 and 2,878 |
+| interior, look 3 | 4,145 → 4,269 ms | +0,124 | +3,0 % | 4,130 and 4,160 / 4,262 and 4,277 |
+| interior, look 4 | 3,895 → 4,037 ms | +0,143 | +3,7 % | 3,882 and 3,907 / 4,031 and 4,044 |
+| harbour-night, look 1 | 2,350 → 2,470 ms | +0,120 | +5,1 % | 2,373 and 2,327 / 2,533 and 2,409 |
+| harbour-night, look 2 | 2,527 → 2,604 ms | +0,077 | +3,1 % | 2,566 and 2,489 / 2,584 and 2,623 |
+| harbour-night, look 3 | 2,795 → 2,846 ms | +0,052 | +1,8 % | 2,770 and 2,820 / 2,866 and 2,827 |
+| harbour-night, look 4 | 2,626 → 2,696 ms | +0,070 | +2,7 % | 2,635 and 2,617 / 2,708 and 2,685 |
 
-- **Повторы сторон не перекрываются ни в одном виде.** В среднем по месту: интерьер 3,291 → 3,386 мс (+0,095, +2,9 %), ночная гавань 2,562 → 2,644 мс (+0,082, +3,2 %).
-- **Это пятая выборка глубины** на каждую пару «лампа — пиксель», дошедшую до поиска. Дороже всего виды, где лампы освещают большую часть кадра (виды 3 и 4 дома).
-- **FPS:** интерьер 119,7 → 118,8, ночная гавань 119,4 → 116,1. В гавани это больше, чем даёт прибавка видеокарты (0,08 мс при кадре 8,4 мс — 1 %): кадр ждёт процессора, и в разнице FPS есть шум стенда.
-- Ночная гавань на стенде — с лампами оригинала: слоя света игрового контента на Ryzen нет.
-- Если цена окажется важна, можно заменить своей точкой одну из четырёх дальних выборок вместо добавления пятой. Не проверялось.
+- **Repetitions of the parties are not overlapped in any form.** Average location: interior 3,291 → 3,386 ms (+0,095, +2,9 %), night harbor 2,562 → 2,644 ms (+0,082, +3,2 %).
+- **This is the fifth depth sample** for each "lamp-pixel pair that"reached the search. The most expensive types are those where lamps illuminate most of the frame (3 and 4 types at home).
+- **FPS:**  119,7 → 118,8, Night Harbor 119,4 → 116,1. In the harbor, this is more than the increase in the graphics card (0,08 ms at a frame 8,4 ms - 1 %): the frame is waiting for the processor, and in the difference FPS there is a noise of the test bench.
+- Night Harbor in the test environment - with the original lamps: no layer of light of game content on Ryzen.
+- If the price is important, you can replace one of the four distant samples with your point instead of adding a fifth sample. Not checked.
 
-Замер снят на отдельной копии стенда. Общий стенд `perf-stand` на Ryzen делят сессии, и между загрузкой, сборкой и прогоном в нём дважды оказался движок другой сессии (долг [#1361](https://github.com/kaifaty/GothicAI/issues/1361)). Признаки своей сборки: строка `vsm: study bits = 16` в журнале стороны «прежний» (движок без правки обрезает биты до 15) и одна контрольная сумма бинарника у обеих сторон.
+Measurement taken on a separate copy of the test bench. The `perf-stand` test bench is divided into sessions on Ryzen, and between loading, assembly and running, it twice contained the engine of another session (debt [#1361](https://github.com/kaifaty/GothicAI/issues/1361)). Signs of its build: the `vsm: study bits = 16` string in the journal of the "former" side (the engine without edits trims bits to 15) and one checksum of the binary on both sides.
 
-### Что не покрыто
+### What's not covered
 
-- **Mac не снимался.** VSM там по умолчанию выключен, а с `-vsm 1` тени ламп жёсткие — правка их не касается. С мягкими тенями на Mac (`vsmLampSoft=1`) цена не снята.
-- Узор выборок по кадрам, жёсткая тень и грани «только дальняя сторона» как замена не годятся (таблица вариантов выше). Более широкие ленты прядей в картах ламп не проверялись.
+- **Mac never filmed.** VSM there is a default switched off, and with `-vsm 1`, the lamp shadows are rigid - editing them does not concern them. With soft shadows on Mac (`vsmLampSoft=1`) price not removed.
+- Pattern of samples by frames, hard shadow and facets "only the far side as a" replacement are not suitable (the table of options above). Wide strips of strands in lamp maps were not checked.
 
-## Как повторить
+## How to reproduce
 
-Разбор причины:
+Discussion of the cause:
 
 ```bash
 TEMPEST_WINDOW_SIZE=3840x2160 BENCH_HOST=ryzen OPENGOTHIC_CONTENT=<контент головы> \
   scripts/bench.sh reports/render-features/2026-11-14-lamp-stipple/tools/lamp-stipple.bench .bench/clean-base
 ```
 
-Варианты — тот же прогон с переключателем из таблицы в папку `.bench/clean-<вариант>` (`still`, `own`, `truth`, `hard`, `nohair`, `notaa`, `lamptaa`, `novsm`, `sides1`). Контент головы 3a — `~/.local/share/gothic-ai/mpfb/work/build/hero-3a/content`; «без волос» — его копия без строки `groom` в `characters.json`. Вариант `own` снимался опытом, которого в коде больше нет: с правкой это сама игра, а прежний поиск — вариант `base` с `OPENGOTHIC_VSM_STUDY=16`. Листы и числа:
+Options – the same run with a switch from table to folder `.bench/clean-<вариант>` (`still`, `own`, `truth`, `hard`, `nohair`, `notaa`, `lamptaa`, `novsm`, `sides1`). Head content 3a — `~/.local/share/gothic-ai/mpfb/work/build/hero-3a/content`; "hairless" - its copy without the string `groom` in `characters.json`. The `own` variant was shot with an experience that is no longer in the code: with editing it is the game itself, and the previous search is a variant of `base` with a new version of the game `OPENGOTHIC_VSM_STUDY=16`. Sheets and numbers:
 
 ```bash
 ~/.local/share/gothic-ai/mpfb/venv/bin/python reports/render-features/2026-11-14-lamp-stipple/tools/stipple.py .bench reports/render-features/2026-11-14-lamp-stipple
 ```
 
-Пары правки (второй прогон каждой пары — с `OPENGOTHIC_VSM_LAMP=truth`; игровой контент — `~/.local/share/gothic-ai/content`):
+The second pair (of the two the second run of each pair `OPENGOTHIC_VSM_LAMP=truth`; playful — `~/.local/share/gothic-ai/content`):
 
 ```bash
 TEMPEST_WINDOW_SIZE=2560x1440 OPENGOTHIC_LIGHT_FREEZE=1 BENCH_HOST=ryzen OPENGOTHIC_CONTENT=<контент> \
@@ -181,17 +181,17 @@ TEMPEST_WINDOW_SIZE=2560x1440 OPENGOTHIC_LIGHT_FREEZE=1 BENCH_HOST=ryzen OPENGOT
 ~/.local/share/gothic-ai/mpfb/venv/bin/python reports/render-features/2026-11-14-lamp-stipple/tools/own_pairs.py .bench/own-game .bench/own-truth reports/render-features/2026-11-14-lamp-stipple
 ```
 
-Лист интерьера — те же два прогона с игровым контентом и виды в конце команды: `own_pairs.py .bench/own-game-full .bench/own-truth-full <папка> interior-3 interior-4`.
+Interior sheet – the same two runs with game content and views at the end of the team: `own_pairs.py .bench/own-game-full .bench/own-truth-full <папка> interior-3 interior-4`.
 
-Цена (вторая сторона — `OPENGOTHIC_VSM_STUDY=0` и `NO_BUILD=1`; перед тем как верить числам, проверить строку `vsm: study bits = 16` в `game.log` первой стороны):
+Price (second side - `OPENGOTHIC_VSM_STUDY=0` and `NO_BUILD=1`; before you believe the numbers, check the `vsm: study bits = 16` string in `game.log` first-side):
 
 ```bash
 PERF_WINDOW=2560x1440 PERF_REPEAT=2 BENCH_HOST=ryzen PERF_ENV='OPENGOTHIC_VSM_STUDY=16 OPENGOTHIC_LIGHT_FREEZE=1' scripts/perf.sh interior harbour-night
 ```
 
-## Ограничения
+## Limitations
 
-- Разбор причины — одна сцена, одна голова, два вида. Правка снята в одиннадцати видах: башня, дом в гавани, ночная гавань. Город днём не снимался: тени солнца считает другой шейдер. Сетка на веке у свечи из [заметки о волосах](../../content/2026-11-npc-hair/README.md) не проверялась; по описанию она того же рода.
-- На Ryzen без игрового контента лампы гавани не горят: слой света лежит в контенте, а папки контента по умолчанию там нет. Первый прогон пар гавани вышел тёмным и переснят с `OPENGOTHIC_CONTENT` с Mac.
-- Размер пламени факелов башни взят по умолчанию (6 см); слой мира его не проверялся.
-- **Первая партия кадров была снята неверно.** Кадр команды `shot` берётся через несколько кадров после неё, а переключатель в сценарии стоял сразу за ней — кадры вышли с уже переключённым режимом и смесью с историей сглаживания. Зерно «игры» по ним было 0,107 вместо 0,23–0,31. Вся таблица пересчитана по второй партии, где после `shot` стоит `wait`.
+- The reason: one scene, one head, two kinds. Editing shot in eleven views: tower, house in the harbor, night harbor. The city was not filmed in the day: the shadows of the sun is considered by another shader. The grid on the century at the candle from [hair-mark](../../content/2026-11-npc-hair/README.md) was not checked; according to the description, it is of the same kind.
+- On Ryzen without game content, the harbour lamps don’t burn: a layer of light lies in the content, and the default content folder isn’t there. The first run of the harbor pairs came out dark and will be reshooted from `OPENGOTHIC_CONTENT` with Mac.
+- The size of the tower torch flames is taken by default (6 cm); the layer of the world was untested.
+- **The first batch of footage was taken incorrectly.** The frame of the `shot` team is taken a few frames after it, and the switch in the script was immediately behind it - the footage came out with the already switched mode and a mixture with the history of smoothing. The grain "of the" game was on them 0,107 instead 0,23–0,31. The entire table is recalculated in the second batch, where after `shot` stands `wait`.

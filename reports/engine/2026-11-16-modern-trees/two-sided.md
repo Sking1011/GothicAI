@@ -1,155 +1,165 @@
-# Двусторонние материалы: что построено
+# Bilateral materials: what is built
 
-Дата: 2026-11-17. Задача 2 [доработок движка под деревья](engine-plan.md): карточка листвы своего GLB рисуется, отбрасывает тень и видна лучам с обеих сторон, а в файле записана один раз. До этого каждый треугольник карточки писался дважды с обратным обходом: у ели А это 20 337 лишних треугольников из 47 096.
+Date: 2026-11-17.  2 [tree-engine](engine-plan.md): The foliage card of its GLB is drawn, casts shadow and is visible to the rays on both sides, and is written once in the file. Before that, each triangle of the card was written twice with a reverse bypass: A has a 20 337 extra triangles from the 47 096.
 
-## Откуда берётся флаг
+## Where does the flag come from
 
-**Поле `"two_sided"` записи `materials.json`**, а не `doubleSided` из glTF.
+** `"two_sided"` field recording `materials.json`**, not `doubleSided` from glTF.
 
-| Значение | Что делает |
+| Value | What it does |
 |---|---|
-| `"same"` | обе стороны рисуются; сторона против обхода освещается той же нормалью вершины. Так освещался двойник карточки: у пары одни вершины и одни нормали |
-| `"flip"` | обе стороны рисуются; на стороне против обхода нормаль вершины повёрнута к глазу. Так освещалась бы пара, у второй копии которой свои нормали |
-| `"off"` или поля нет | материал односторонний, как раньше |
+| `"same"` | both sides; side against bypass is illuminated by the same normal of the top. So lit the double card: the pair have one peak and one normal |
+| `"flip"` | both sides; on the side against the bypass, the normal top is turned to the eye. This would light up a couple whose second copy has its normal |
+| `"off"` or no field | material is one-sided, as before |
 
-Не строка или любое другое слово (`true`, `1`, `"Flip"`, `"both"`, `""`) — запись отвергается целиком, как при ошибке в `antitile`.
+Not a string or any other word (`true`, `1`, `"Flip"`, `"both"`, `""`) – the record is rejected in its entirety, as if it were an error in the `antitile`.
 
-Почему не `doubleSided`:
+Why not `doubleSided`:
 
-1. **Отпечаток базы.** Флаг glTF читал бы загрузчик `gltfmesh.cpp`, а он входит в отпечаток формата базы (`cmake/BaseFormat.cmake`). Правка загрузчика потребовала бы новой базы у всех. Разбор записей (`resources_textures.cpp`) в отпечаток не входит: формат базы и отпечаток не изменились.
-2. **Готовые файлы.** `rigging_set.py` уже пишет `doubleSided: true` в свои GLB, экспортёр Blender — любому материалу, у которого не включено отсечение обратных граней. Если бы движок начал его читать, готовый контент молча изменил бы вид и тени.
-3. **Место.** Свойства рендера материала уже живут в записи: `antitile`, `foliage`, `projection`. Одна запись — один материал во всех мешах.
+1. **Base prints.** The glTF flag would read the `gltfmesh.cpp` bootloader, and it is included in the imprint of the database format (`cmake/BaseFormat.cmake`). The downloader would require a new base for everyone. Record parsing (`resources_textures.cpp`) is not included in the print: the format of the database and the print have not changed.
+2. **Files ready.** `rigging_set.py` already writes `doubleSided: true` in its GLB, exporter Blender - any material that does not include cutting off the inverse edges. If the engine started reading it, the finished content would silently change the look and shadows.
+3. **Place.** The properties of the render material already live in the record: `antitile`, `foliage`, `projection`. One record, one material in all the bags.
 
-Скрипты контента пишут `doubleSided` в GLB как справку для чужих программ (Blender покажет обе стороны). Движок его не читает.
+Content scripts write `doubleSided` in GLB as a reference for other people's programs (Blender will show both sides of the story). The engine doesn't read it.
 
-**Почему значений два.** Задание требует переворачивать нормаль обратной стороны — это `"flip"`. Но карточки ели несут не нормаль своей плоскости, а нормаль от оболочки кроны, одну на обе копии: хвоя с тыла освещена так же, как с лица. С `"flip"` вид ели изменился бы, а задача — убрать двойников, не меняя вида. Поэтому ель пишет `"same"`, и её кадры совпали с прежними до шума прогона (раздел «Ель»). `"flip"` — для карточек с нормалью своей плоскости; на пробе он совпал с парой, у которой вторая копия несёт свои нормали.
+**Why do two things matter.** The task requires you to reverse the normal of the reverse side - this is the `"flip"`. But the cards of spruce carry not the normal of its plane, but the normal of the shell of the crown, one on both copies: the needle from the rear is illuminated as from the face. With `"flip"`, the species of spruce would change, and the task would be to remove the twins without changing the appearance. Therefore, spruce writes `"same"`, and her frames coincided with the previous ones before the noise of (the run section "Ele"). `"flip"` — for cards with normal plane; on the test, he matched a couple whose second copy carries its normal values.
 
-## Что построено
+## What was built
 
-- **Запись → материал → корзина.** `Resources::MaterialMapFiles` и `MaterialMaps` несут `twoSided`; `Material::twoSided` входит в сравнение материалов, поэтому односторонний, `same` и `flip` попадают в разные корзины. Корзина отдаёт шейдерам биты `BK_TWO_SIDED` и `BK_TWO_SIDED_FLIP`.
-- **Проходы.** `Shaders::materialPipeline` для такого материала собирает конвейер без отсечения граней — в основном проходе, проходе глубины, каскадах теней, страницах VSM и тенях ламп, с мешлетами и без них. Шейдеры те же. Ключ кэша конвейеров получил признак «две стороны»: у остальных материалов конвейеры прежние, у двустороннего — один лишний на проход, общий для `same` и `flip`.
-- **Мешлеты в VSM.** Там грани отсекает не конвейер, а сам меш-шейдер (`main.vert`, `gl_CullPrimitiveEXT`). Для корзины с `BK_TWO_SIDED` он оставляет обе стороны.
-- **Нормаль обратной стороны.** `main.frag`, `sideNormal()`: при `BK_TWO_SIDED_FLIP` на стороне против обхода нормаль вершины берётся с обратным знаком — и для G-буфера, и как основа карты нормалей. Просвет листвы (`foliage`, `translucency`) считается в проходе солнца по нормали из G-буфера, поэтому идёт с обеих сторон без своей правки.
-- **Лучи.** Экземпляр такого материала в сцене лучей получает `RtInstanceFlags::CullDisable`; описание геометрии — биты «две стороны» и «повернуть нормаль». Цикл альфа-проверки (`rt_common.glsl`, `rayQueryProceedAlphaTest`) больше не пропускает обратные грани такого материала. Пробы GI (`probe_trace.comp`) не считают попадание в его обратную сторону плохим и при `flip` поворачивают нормаль к лучу; то же в трассировщике путей и отладочном виде лучей.
-- **Отсечения кластеров по конусу нормалей** в движке нет: править было нечего.
+- **Recording → material → basket.** `Resources::MaterialMapFiles`  `MaterialMaps` carries `twoSided`; `Material::twoSided` it is included in the comparison of materials, so one-way, `same` and `flip` fall into different baskets. The basket gives shaders the bits `BK_TWO_SIDED` and `BK_TWO_SIDED_FLIP`.
+- **Passages.** `Shaders::materialPipeline` for such material assembles the pipeline without cutting off the faces - in the main passage, depth passage, shadow cascades, VSM pages and lamp shadows, with and without mesmerlets. Shaders are the same. The key to the pipeline cache received a sign of "two sides": the other materials have the same pipelines, the bilateral one has one extra per passage, common to `same` and the other two `flip`.
+- **Mashlets in VSM.** There the edges are cut not by the pipeline, but by the mesh shader itself (`main.vert`, `gl_CullPrimitiveEXT`). For a `BK_TWO_SIDED` basket, it leaves both sides.
+- **Normal on the flip side.** `main.frag`, `sideNormal()`: when `BK_TWO_SIDED_FLIP` on the side against the bypass, the normal vertex is taken with the reverse sign - both for the G buffer and as the basis of the normal map. The lumen of the foliage (`foliage`, `translucency`) is considered in the passage of the sun according to normal from the G buffer, so it goes on both sides without its own editing.
+- **Rays.** A copy of such material in the scene of rays receives `RtInstanceFlags::CullDisable`; geometry description – "bits two" sides "and turn normal". The alpha-test cycle (`rt_common.glsl`, `rayQueryProceedAlphaTest`) no longer misses the inverse edges of such material.  GI (`probe_trace.comp`) samples do not consider getting in its back side bad and with `flip`, the normal turns to the beam; the same is true of the paths and the rays.
+- **Cut-offs of clusters along the cone of normals** there was no engine: there was nothing to rule.
 
-Действует только на меши предметов (типы `Static` и `Movable`). Меш мира, скины, морфы и частицы рисуются как раньше, даже если запись их текстуры несёт поле.
+Only works on the mix of objects (types `Static` and `Movable`). The world's mesh, skins, morphs and particles are drawn as before, even if the recording of their texture carries a field.
 
-### Файлы
+### Files
 
-| Файл | Что в нём |
+| File | What's in it |
 |---|---|
-| `common/resources_textures.cpp`, `common/resources.h` | разбор поля, перенос в карты материала |
-| `common/graphics/material.h`, `.cpp` | `Material::TwoSided`, поле в сравнении |
-| `common/graphics/drawbuckets.h`, `.cpp`, `shader/scene.glsl` | биты корзины |
-| `common/graphics/shaders.h`, `.cpp` | конвейер без отсечения, ключ кэша |
-| `shader/materials/main.vert` | меш-шейдер страниц VSM оставляет обе стороны |
+| `common/resources_textures.cpp`, `common/resources.h` | field analysis, transfer to the maps of material |
+| `common/graphics/material.h`, `.cpp` | `Material::TwoSided`, field |
+| `common/graphics/drawbuckets.h`, `.cpp`, `shader/scene.glsl` | basket-beat |
+| `common/graphics/shaders.h`, `.cpp` | pipeline without cutting, cache key |
+| `shader/materials/main.vert` |  VSM page shadower leaves both sides |
 | `shader/materials/main.frag` | `sideNormal()` |
-| `common/graphics/rtscene.h`, `.cpp` | флаг экземпляра, биты описания |
-| `shader/lighting/rt/rt_common.glsl`, `rt/probe_trace.comp`, `pt/pathtrace_common.glsl`, `rt_dbg/rt_dbg.frag` | обратная сторона для лучей |
-| `tests/foliage_tree_test.h` | тест `twoSidedRecords` в `gothic-material-texture-test` |
-| `scripts/content/glb_cards.py` | `Mesh(pairs=False)`: карточка один раз, материал двусторонний; `pairs=True` — прежние пары |
-| `scripts/content/mesh3d/blender/fir_tree.py`, `fir.py`, `tree_glb.py`, `tree_check.py`, `test_fir_tree.py` | ель без двойников, флаг `--pairs`, проверки |
-| `scripts/content/fir_set.py` | запись лап с `"two_sided": "same"`; `probe … [--pairs \| --sides flip]` |
-| `scripts/content/own_glb_probe.py`, `scripts/bench/own-glb-probe.bench` | вторая группа пробы — стороны материала |
+| `common/graphics/rtscene.h`, `.cpp` | copy flag, bit description |
+| `shader/lighting/rt/rt_common.glsl`, `rt/probe_trace.comp`, `pt/pathtrace_common.glsl`, `rt_dbg/rt_dbg.frag` | back-side |
+| `tests/foliage_tree_test.h` |  `twoSidedRecords` test `gothic-material-texture-test` |
+| `scripts/content/glb_cards.py` | `Mesh(pairs=False)`: card once, material is bilateral; `pairs=True` — pair |
+| `scripts/content/mesh3d/blender/fir_tree.py`, `fir.py`, `tree_glb.py`, `tree_check.py`, `test_fir_tree.py` | spruce without twins, flag `--pairs`, checks |
+| `scripts/content/fir_set.py` | foot-recording `"two_sided": "same"`; `probe … [--pairs \| --sides flip]` |
+| `scripts/content/own_glb_probe.py`, `scripts/bench/own-glb-probe.bench` | second group of samples - the sides of the material |
 
-Пучки луга (`landscape_grass_tufts.py`) и грубая ель пробы ветра (`tree_wind_probe.py`) остались в режиме пар: их вид и числа эта задача не трогает.
+The beams of meadow (`landscape_grass_tufts.py`) and the coarse spruce wind sample (`tree_wind_probe.py`) remained in the steam mode: their appearance and numbers this task does not affect.
 
-### Чем вышло иначе, чем в проекте
+### What happened differently than in the project
 
-- **Флаг — поле записи, а не `doubleSided`**, и значений два. Причины — выше.
-- **Сторона в пиксельном шейдере.** Tempest считает лицевой грань по часовой стрелке, а конвейеры отсекают лицевые. Поэтому сторона, которую показывает любой материал, — «обратная» для `gl_FrontFacing`, а сторона против обхода — `gl_FrontFacing == true`.
-- **Пиксельному шейдеру не сообщают `MESH_TYPE`.** Первая проба показала, что `flip` ничего не меняет: поворот стоял под `#if (MESH_TYPE==T_OBJ)`, а пиксельные шейдеры собираются без этого определения. Условие заменено на «не частицы»; бит корзины ставится только мешам предметов. Это единственный круг правки.
-- **Односторонняя карточка отбрасывает тень солнца только обходом от солнца** — во всех путях теней, и на `main` тоже. Двойники были нужны не только глазу, но и тени. Двусторонний материал отбрасывает тень при любом обходе.
+- **Flag is a field of record, not a field of record `doubleSided`**, two-value. Causes higher.
+- **The side in the pixel shader.** Tempest he looks at the face clockwise, and the pipelines cut off the front lines. Therefore, the side that any material shows is the "reverse" for `gl_FrontFacing`, and the side is against the circumvention — `gl_FrontFacing == true`.
+- **Pixel shader not reported `MESH_TYPE`.** The first test showed that `flip` does not change anything: the turn was under `#if (MESH_TYPE==T_OBJ)`, and pixel shaders are assembled without this definition. The condition is replaced by "non-particles"; the basket bit is placed only in the intersections of objects. It's the only editing round.
+- **A one-sided card casts the shadow of the sun only by by bypassing the sun** — in all shadow paths, and on `main` too. Doubles were needed not only for the eye, but also for shadows. Bilateral material casts shadow on any roundabout.
 
-## Проба сторон
+## Sample of the sides
 
-Набор `glb-probe-2` (`own_glb_probe.py`, вне git), стенд [`own-glb-probe.bench`](../../../scripts/bench/own-glb-probe.bench) на Ryzen, 2560 × 1440, полдень. Ряд карточек 40 см наклонён к солнцу и висит над серой плитой, которая принимает тени. Ряд стоит дважды: обходом к солнцу и обходом от него.
+ `glb-probe-2` (`own_glb_probe.py`, outside git),  [`own-glb-probe.bench`](../../../scripts/bench/own-glb-probe.bench) booth on Ryzen, 2560 × 1440, noon. A series of 40 cm cards are tilted towards the sun and hang over a gray slab that takes shadows. The row is twice: bypassing the sun and bypassing it.
 
-| Карточка | Что это |
+| Card | Purpose |
 |---|---|
-| `one` | одна копия, односторонний материал |
-| `pair` | две копии с обратным обходом и общими нормалями — прежние двойники |
-| `same` | одна копия, `"two_sided": "same"` — должна совпасть с `pair` |
-| `proper` | две копии, у второй нормали своей стороны |
-| `flip` | одна копия, `"two_sided": "flip"` — должна совпасть с `proper` |
-| `proper-leaf`, `flip-leaf` | то же с листвой: `foliage` без ветра, `translucency` 0,6 |
+| `one` | one copy, one-sided material |
+| `pair` | two copies with reverse bypass and general normals - former doubles |
+| `same` | one copy, `"two_sided": "same"`, must match the `pair` |
+| `proper` | two copies, the second normal of his side |
+| `flip` | one copy, `"two_sided": "flip"`, must match the `proper` |
+| `proper-leaf`, `flip-leaf` | the same with foliage: `foliage` without wind, `translucency` 0,6 |
 
-![Проба сторон](shots/two-sided-sides.jpg)
+![Sample of the sides](shots/two-sided-sides.jpg)
 
-Кадры при настройках стенда по умолчанию (лучи, VSM, мешлеты). На подписях `p-leaf` и `f-leaf` — карточки листвы.
+Frames when settings test bench by default (rays, VSM, mellets).  `p-leaf` and `f-leaf` are signature cards.
 
-Число — медиана яркости (0–255) половины карточки с дырами; в скобках — медиана её тени на плите. Плита на солнце — 161.
+Number: median brightness (0–255) of half of a card with holes; in brackets - the median of its shadow on the plate. The stove in the sun — 161.
 
-| Кадр, обход | `one` | `pair` | `same` | `proper` | `flip` | `proper-leaf` | `flip-leaf` |
+| Footage, roundabouts | `one` | `pair` | `same` | `proper` | `flip` | `proper-leaf` | `flip-leaf` |
 |---|---|---|---|---|---|---|---|
-| `sides-sun`, к солнцу (лицо на солнце) | 136,4 (161 — тени нет) | 136,1 (75) | 136,0 (76) | 135,9 (77) | 135,9 (78) | 135,7 (76) | 134,9 (76) |
-| `sides-sun`, от солнца (видна обратная) | не видна (76) | 86,1 (74) | 85,9 (74) | 135,7 (75) | 135,8 (74) | 135,0 (85) | 134,7 (84) |
-| `sides-lee`, к солнцу (видна обратная) | не видна (161 — тени нет) | 134,9 (70) | 134,9 (70) | 84,7 (70) | 81,8 (70) | 83,1 (70) | 81,6 (70) |
-| `sides-lee`, от солнца (лицо в тени) | 85,6 (69) | 84,8 (70) | 83,9 (70) | 81,8 (70) | 79,9 (70) | 78,9 (81) | 76,9 (80) |
-| `sides-through`, к солнцу (видна обратная) | не видна | 136,7 | 136,8 | 84,0 | 82,1 | 92,6 | 89,8 |
-| `sides-through`, от солнца (лицо в тени) | 83,9 | 82,8 | 83,7 | 83,1 | 81,9 | 92,2 | 88,6 |
+| `sides-sun`, (sun-facing) | 136,4 (161 — no shadow) | 136,1 (75) | 136,0 (76) | 135,9 (77) | 135,9 (78) | 135,7 (76) | 134,9 (76) |
+| `sides-sun`, from the sun (seeing the reverse) | plain (76) | 86,1 (74) | 85,9 (74) | 135,7 (75) | 135,8 (74) | 135,0 (85) | 134,7 (84) |
+| `sides-lee`, the sun is in (the back of the sky) | not visible (161 - no shadow) | 134,9 (70) | 134,9 (70) | 84,7 (70) | 81,8 (70) | 83,1 (70) | 81,6 (70) |
+| `sides-lee`, sunshine face (in the shade) | 85,6 (69) | 84,8 (70) | 83,9 (70) | 81,8 (70) | 79,9 (70) | 78,9 (81) | 76,9 (80) |
+| `sides-through`, the sun is in (the back of the sky) | plain | 136,7 | 136,8 | 84,0 | 82,1 | 92,6 | 89,8 |
+| `sides-through`, sunshine face (in the shade) | 83,9 | 82,8 | 83,7 | 83,1 | 81,9 | 92,2 | 88,6 |
 
-- **`same` = `pair`** везде, разница до 0,9.
-- **`flip` = `proper`** на освещённой стороне до 0,3. В тени `flip` ниже соседа на 2–3. Это место в ряду, а не материал: в наборах, где `flip` и `proper`, `pair` и `same`, `proper-leaf` и `flip-leaf` поменяны местами, числа по местам повторились до 0,1.
-- **Тень** даёт любая двусторонняя карточка при обоих обходах (69–78 при плите 161). Односторонняя обходом к солнцу тени не даёт и с тыла не видна.
-- **Просвет** (`sides-through`: камера с теневой стороны снизу смотрит к солнцу): листва светлее такой же карточки без `foliage` на 8–9 и зеленее, `flip-leaf` — как `proper-leaf` на том же месте.
-- **Без мешлетов** (`OPENGOTHIC_MS=0`): все числа равны прогону по умолчанию до 0,1.
-- **Без лучей** (`OPENGOTHIC_RT=0`, тени VSM; плита 164): освещённые стороны — 138,1 у всех; сторона в тени — 35,4 у `pair` и `same`, 30,6 у `proper`, `flip` и листвы; тени всех пар и двусторонних карточек — 81–87 (у листвы до 93), у односторонней обходом к солнцу тени нет.
-- **Без лучей и без VSM** (`OPENGOTHIC_RT=0 OPENGOTHIC_VSM=0`, каскады): карточки те же, тени — 85–94; то же с `OPENGOTHIC_MS=0`.
+- **`same` = `pair`** everywhere, difference 0,9.
+- **`flip` = `proper`** light-up 0,3. In the shadow of `flip` below the neighbor on 2–3. It's a place in a row, not a material: in sets where `flip` and `proper`, `pair` and `same`, `proper-leaf` and `flip-leaf` switched places, numbers in places repeated to 0,1.
+- **Shadow** gives any two-way card for both rounds (69–78 on the plate 161). A one-sided bypass to the sun does not give shadows and from the rear is not visible.
+- **Light** (`sides-through`: the camera from the shadow side from the bottom looks to the)sun: the foliage is lighter than the same card without `foliage` on 8–9 and greener, `flip-leaf` - like `proper-leaf` in the same place.
+- **No membranes** (`OPENGOTHIC_MS=0`): all numbers are equal to the default run before 0,1.
+- **No rays** (`OPENGOTHIC_RT=0`, shadow VSM;  164): illuminated sides – 138,1 all; side of the shadow - 35,4 in `pair` and `same`, 30,6 in `proper`, `flip` and foliage; shadow of all pairs and two-sided cards - 81–87 (the foliage up to 93), in a one-sided bypass to the sun there is no shadow.
+- **No rays or no rays VSM** (`OPENGOTHIC_RT=0 OPENGOTHIC_VSM=0`, cascades:)same cards, shadows — 85–94; same `OPENGOTHIC_MS=0`.
 
-## Ель
+## el
 
-Набор `fir-probe-3` — те же места, зёрна, масштабы, повороты и текстуры, что у `fir-probe-2`, ели без двойников, запись лап с `"two_sided": "same"`. По одному прогону [`fir-probe.bench`](../../../scripts/bench/fir-probe.bench) на Ryzen на каждый набор, 2560 × 1440, полдень, лучи, VSM и мешлеты — как по умолчанию на стенде. Кадры сняты на одних и тех же тиках игры.
+ `fir-probe-3` set – the same places, grains, scales, turns and textures as the `fir-probe-2`, eating without doubles, recording paws with the `"two_sided": "same"`. One [`fir-probe.bench`](../../../scripts/bench/fir-probe.bench) run on Ryzen for each set, 2560 × 1440, noon, rays, VSM and thumps – as default in the test environment. The footage is shot on the same game tics.
 
-| | `fir-probe-2`, пары | `fir-probe-3`, двусторонний материал |
+| | `fir-probe-2`, pair | `fir-probe-3`, double-faced |
 |---|---|---|
-| Треугольники пяти елей | 232 532 | 132 106 |
-| Ель А | 47 096 | 26 759: кора 6 422, лапы 20 337 |
-| GLB ели А | 1,39 МБ | 1,27 МБ (вершины те же, короче индексы) |
+| The triangles of five oils | 232 532 | 132 106 |
+| Eel A | 47 096 | 26 759:  6 422 bark, paws 20 337 |
+| GLB eat A | 1,39 MB | 1,27 MB (tops are the same, shorter indexes) |
 
-![Пары карточек и двусторонний материал](shots/two-sided-pairs.jpg)
+![Pairs of cards and bilateral material](shots/two-sided-pairs.jpg)
 
-Слева — пары карточек, справа — двусторонний материал. Строки: `row`, `far`, `near`, `close`, `bough`.
+On the left are pairs of cards, on the right is bilateral material. Lines: `row`, `far`, `near`, `close`, `bough`.
 
-**Вид, тень и тон не изменились.** Медиана яркости и среднее светлой десятой части по одним и тем же областям (левый верхний и правый нижний угол в пикселях кадра):
+**The view, shadow and tone have not changed.** Median brightness and average of a light tenth of the same areas left upper (and right lower corner in the pixels of the frame):
 
-| Область | Медиана: пары → двусторонний | Светлые 10 %: пары → двусторонний |
+| The Domain | Median: Couples → Bilateral | Light 10 %: Pairs → Bilateral |
 |---|---|---|
-| `row`, крона (560, 120 – 1280, 960) | 21,4 → 21,4 | 87,1 → 87,1 |
-| `row`, тень на земле (960, 1040 – 1600, 1140) | 48,9 → 48,9 | 130,3 → 130,3 |
-| `far`, крона (1160, 400 – 1400, 1040) | 44,2 → 44,2 | 118,5 → 118,5 |
-| `far`, тень (560, 1110 – 1040, 1180) | 39,4 → 39,4 | 138,7 → 138,7 |
-| `near`, крона (800, 0 – 1800, 1280) | 38,2 → 38,2 | 117,9 → 117,9 |
-| `near`, тень (760, 1180 – 1960, 1340) | 61,1 → 61,1 | 172,2 → 172,2 |
-| `close`, крона (600, 0 – 2200, 1440) | 43,6 → 43,6 | 128,6 → 128,6 |
-| `bough`, крона (1000, 380 – 2560, 1400) | 33,0 → 32,9 | 157,5 → 157,5 |
-| `bough`, земля под лапой (700, 1100 – 1600, 1400) | 55,6 → 54,5 | 203,9 → 203,9 |
+| `row`, crown (560, 120 – 1280, 960) | 21,4 → 21,4 | 87,1 → 87,1 |
+| `row`, shadow (960, 1040 – 1600, 1140) | 48,9 → 48,9 | 130,3 → 130,3 |
+| `far`, crown (1160, 400 – 1400, 1040) | 44,2 → 44,2 | 118,5 → 118,5 |
+| `far`, shadow (560, 1110 – 1040, 1180) | 39,4 → 39,4 | 138,7 → 138,7 |
+| `near`, crown (800, 0 – 1800, 1280) | 38,2 → 38,2 | 117,9 → 117,9 |
+| `near`, shadow (760, 1180 – 1960, 1340) | 61,1 → 61,1 | 172,2 → 172,2 |
+| `close`, crown (600, 0 – 2200, 1440) | 43,6 → 43,6 | 128,6 → 128,6 |
+| `bough`, crown (1000, 380 – 2560, 1400) | 33,0 → 32,9 | 157,5 → 157,5 |
+| `bough`, foot-land (700, 1100 – 1600, 1400) | 55,6 → 54,5 | 203,9 → 203,9 |
 
-По целым кадрам средняя разница пикселя — 0,02 уровня из 255 в четырёх кадрах и 0,19 в `bough`; пикселей с разницей больше 8 уровней — до 0,002 % и 0,52 %. Повтор прогона `fir-probe-3` против самого себя даёт 0,01–0,02 и 0,14; до 0,0004 % и 0,29 %. То есть четыре кадра совпали до шума прогона.
+Integer frames, the average pixel difference is 0,02 level from 255 in four frames and 0,19 in four frames `bough`; pixels with a difference greater than 8 levels – up to 0,002 % and 0,52 %. Repeating `fir-probe-3` against itself gives 0,01–0,02 and 0,14; up to 0,0004 % and 0,29 %. So four frames matched up to the run noise.
 
-Остаток — пятно солнца на траве под лапой в кадре `bough`: медиана ниже на 1,1, больше 8 уровней отличаются 3,2 % пикселей области против 0,3 % в повторе. Отдельные травинки на краю тени кроны освещены или нет. Причина дальше не разбиралась; на вид кадры не отличить.
+Remainder - sunspot on the grass under the paw in the frame `bough`: the median below on 1,1, more 8 levels differ 3,2 % pixels of the area against 0,3 % in repetition. Individual blades of grass at the edge of the crown shadow are illuminated or not. The reason is no longer clear; look-alike.
 
-**Время кадра, грубо:** шаг lockstep между отметками журнала — 11,5–13,1 мс с парами и 11,3–12,3 мс с двусторонним материалом, весь прогон 3 453 шагов — 44,4 и 42,9 с. По одному прогону; это оценка, а не замер цены.
+**Frame time, rough:**  lockstep step between journal marks - 11,5–13,1 ms with pairs and 11,3–12,3 ms with double-sided material all 3 453 steps run – 44,4 and 42,9. One run at a time; it's a valuation, not a price measurement.
 
-## Проверки
+## Checks
 
-- `gothic-material-texture-test` (тест `twoSidedRecords`): поле разбирается, пять неверных значений отвергают запись; материал с полем и без — разные корзины; у предмета свой конвейер на каждый из четырёх проходов, общий для `same` и `flip`; у одностороннего, у `"off"`, у меша мира, скина и морфа конвейер прежний.
-- Шейдеры собираются `glslangValidator` при сборке движка во всех вариантах.
-- `test_fir_tree.py`: ель А — 26 500–27 000 рисуемых треугольников, плотность, развороты плоскостей и раскладка `COLOR_0` держатся; режим пар добавляет только двойников (47 096) и не меняет ни вершин, ни плотности.
-- Кадры пробы и ели — выше.
+- `gothic-material-texture-test` ( `twoSidedRecords`)test: field disassembled, five incorrect values reject entry; material with and without field - different baskets; the subject has its own pipeline for each of the four passes common to `same` and `flip`; at one-sided, at `"off"`, at a mixture of the world, skin and morph pipeline of the former.
+- Shaders are going to `glslangValidator` when assembling the engine in all variants.
+- `test_fir_tree.py`: spruce A - 26 500–27 000 drawn triangles, density, plane reversals and `COLOR_0` layout held; the pairing regime adds only doubles (47 096) and does not change either vertices or density.
+- Footage of the sample and spruce - higher.
 
-## Ограничения
+### Cards under the night lamp
 
-- Только меши предметов. Меш мира, скины, морфы и частицы поле не читают.
-- Пути волос, прядей и глаз берут нормаль без поворота: `flip` на них не действует.
-- Тени ламп на стенде не сняты: их конвейеры (`T_Shadow`, `T_Vsm`) проверяет только тест. Metal на Mac, трассировщик путей и отладочный вид лучей на стенде не проверялись.
-- В пробе тени принимает плита над лугом, а не сама земля. Тень на земле — в кадрах ели.
-- Пучки луга и грубая ель пробы ветра по-прежнему пишут двойников.
-- Односторонний материал ведёт себя как раньше, включая тень только при обходе от солнца.
-- Освободившиеся 20 337 треугольников ели заняты в тот же день: висящие лапы собраны [гроздьями мелких побегов](../../content/2026-11-trees/fir/README.md#гроздья-лап), ель А теперь весит 45 167 треугольников, а тест держит 44 900–45 400 и 83 912 в режиме пар. Числа этой заметки — ель до гроздей.
+`gothic-material-texture-test --two-sided` draws two cards with opposite bypass for each mode. It checks the coverage in the G buffer and in the shadow map and reads the bits of the sides from the basket sent to the shader. On a device with ray requests, the test also reads geometry descriptions from `RtScene`. With bindless support, it compares the receiver lighting before and after the shadow rays are turned on.
 
-## Как повторить
+![Two rows of cards with opposite round under one lamp](shots/two-sided-lamp.png)
+
+From left to right are `off`, `same` and `flip`. In the left column, only the bottom card is visible. The average lamp illuminates both. On the right, the top card turns the normal away from the lamp and looks dark. The cards of both bilateral materials cast shadows on a gray plane. The picture was taken without the sun and the light of the sky Mesa Lavapipe. Top and mesh shaders checked by one breakdown.
+
+## Limitations
+
+- Just mixing things up. Mesh of the world, skins, morphs and particles of the field do not read.
+- The paths of hair, strands and eyes take normal without turning: `flip` does not work on them.
+- The frame of the lamp above is filmed on a synthetic scene Vulkan. For the game scene, there are checks of the night lamp in NEWWORLD, Metal on Mac, the path tracer and the debugging view of the rays.
+- In the sample of shadows takes the plate over the meadow, not the earth itself. Shadow on the ground - in the frames of the tree.
+- Meadow bundles and coarse spruce wind sample still write doubles.
+- The one-sided material behaves as before, including the shadow only when circumvented from the sun.
+- The 20 337 triangles of fir trees are occupied on the same day: the hanging paws are assembled by [shoot-bundles](../../content/2026-11-trees/fir/README.md#grapes-of-paws), spruce A now weighs 45 167 triangles a the test holds 44 900–45 400 and 83 912 paired. The numbers of this note are spruce before clusters.
+
+## How to reproduce
+
+To save the frame without installing the game, pass the path to the test.  `gothic-material-texture-test --two-sided lamp.png` will indicate which shader the cards were drawn with and whether shadow rays were turned on.
 
 ```sh
 U="uv run --no-project --with numpy --with scipy --with pillow python"
@@ -161,4 +171,4 @@ OPENGOTHIC_CONTENT=$HOME/.local/share/gothic-ai/remaster/trees-fir/fir-probe-3 T
   BENCH_HOST=ryzen scripts/bench.sh fir-probe /absolute/out
 ```
 
-`fir_set.py probe … --pairs` собирает прежний набор с двойниками, `--sides flip` — ель с другим значением поля. Без мешлетов, лучей или VSM — `OPENGOTHIC_MS=0`, `OPENGOTHIC_RT=0`, `OPENGOTHIC_VSM=0` перед `scripts/bench.sh`.
+`fir_set.py probe … --pairs` collects the former set with twins, `--sides flip` - spruce with a different field value. Without smacks, rays or VSM — `OPENGOTHIC_MS=0`, `OPENGOTHIC_RT=0`, `OPENGOTHIC_VSM=0` before `scripts/bench.sh`.

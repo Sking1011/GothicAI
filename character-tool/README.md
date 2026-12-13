@@ -1,8 +1,8 @@
 # character-tool
 
-Офлайн-инструменты для головы, тела, анимаций и мимики персонажа Gothic. Для установки из корня репозитория нужен Python 3.10 или новее и активное виртуальное окружение.
+Offline tools for head, body, animations and facial expressions of the character Gothic. To install from the root of the repository, you need Python 3.10 or newer and active virtual environment.
 
-Каталог `character-tool/` можно скопировать отдельно. В нём все исходники и шаблоны — обычные файлы. Прежние пути внутри `scripts/` и `reports/` используют символьные ссылки. В checkout с `core.symlinks=false` используйте команды установленного пакета.
+The `character-tool/` directory can be copied separately. It has all the source and templates — normal files. Previous paths within `scripts/` and `reports/` use symbolic links. In checkout with `core.symlinks=false`, use the commands of the installed package.
 
 ```sh
 python -m pip install './character-tool[authoring]'
@@ -10,9 +10,9 @@ character-tool --help
 character-tool face --help
 ```
 
-Вариант `authoring` устанавливает NumPy и Pillow для головы, записи тела, движений и подготовки выражений. Для `face wav`, `face json` и `body install` достаточно `python -m pip install ./character-tool`. Те же пути принимает `uv pip install`. Для переноса соберите wheel командой `uv build --wheel ./character-tool` и установите файл `.whl` через pip или uv на другой машине.
+The `authoring` variant sets NumPy and Pillow for the head, body recording, movement and expression preparation.  `face wav`, `face json` and `body install` are sufficient `python -m pip install ./character-tool`. Same paths take `uv pip install`. To transfer, collect wheel with the `uv build --wheel ./character-tool` command and install the `.whl` file via pip or uv on another machine.
 
-## Дорожка речи
+## The Speech Path
 
 ```sh
 character-tool face wav /path/to/Gothic ./audio DIA_VINO_HALLO_05_02
@@ -20,26 +20,26 @@ a2f-weights diffusion /path/to/model.json 2 audio/DIA_VINO_HALLO_05_02.wav line.
 character-tool face json line.csv DIA_VINO_HALLO_05_02.face.json --emotion anger:0.8,disgust:0.3
 ```
 
-1. `wav` извлекает одну или несколько реплик из речевых VDF в `Gothic/Data`. При совпадении имён побеждает последний архив по сортировке имён. Нужен `ffmpeg` в `PATH`. Результат — моно WAV, PCM s16, 16 кГц.
-2. `a2f-weights` — отдельная программа для машины с Audio2Face SDK, CUDA, TensorRT и локальной моделью. Путь к исходникам и `CMakeLists.txt` установленного пакета печатает `python -c 'from importlib.resources import files; print(files("character_tool.face") / "native")'`. Подключите эту папку через `add_subdirectory(<путь> a2f-weights)` в сборке SDK с целями `audio2x` и `AudioFile::AudioFile`, затем выполните `cmake --build <сборка-SDK> --target a2f-weights`. Первый аргумент программы — `regression` или `diffusion`. Для Mark в v3.0 используется идентификатор 2. Последний аргумент задаёт эмоции на всю реплику, по умолчанию она нейтральна.
-3. `json` работает на стандартном Python. Строка входного CSV содержит номер сэмпла при 16 кГц, 52 веса кожи ARKit в порядке решателя и, при наличии, веса языка. В выходном JSON поле `shapes` задаёт порядок 52 каналов, `fps` равно 30, а `data` содержит кадры подряд в base64, по байту на канал. Веса интерполируются на моменты `i/30` с. Ключ `--emotion` сохраняет переданную метку со значениями от 0 до 1. Движок читает `<имя звука>.face.json` из каталога дорожек.
+1. `wav` extract one or more cues from VDF speech in `Gothic/Data`. When names match, the last archive wins by sorting names. Need a `ffmpeg` in `PATH`. The result is mono WAV, PCM s16, 16 kHz.
+2. `a2f-weights` — A separate program for a machine with Audio2Face SDK, CUDA, TensorRT and a local model. The path to the source and `CMakeLists.txt` of the installed packet prints `python -c 'from importlib.resources import files; print(files("character_tool.face") / "native")'`. Connect this folder via `add_subdirectory(<путь> a2f-weights)` in the SDK build with `audio2x` and `AudioFile::AudioFile` targets, then execute `cmake --build <сборка-SDK> --target a2f-weights`. The first argument of the program is `regression` or `diffusion`.  Mark uses an identifier in v3.0  2. The last argument sets emotions on the whole line, by default it is neutral.
+3. `json` standard Python. The input CSV string contains the sample number at 16 kHz, 52 skin weight ARKit in order of solver and, if present, language weight. In output JSON, the `shapes` field sets the order of the 52 channels, `fps` is equal to 30,  `data` contains frames in a row in base64, per byte per channel. Weights interpolated at `i/30` moments with. The `--emotion` key retains the transferred tag with values from 0 to 1. Engine reads `<имя звука>.face.json` from track catalog.
 
-## Данные выражений
+## Expression data
 
 ```sh
 character-tool face cues ./cue-tracks --seed 2026
 character-tool face leak-table ./weights > leaks.json
 ```
 
-Обе команды используют NumPy. `cues` записывает набор дорожек жестов, морганий и прорывов эмоций в `a/*.csv` и `b/*.csv`, их разметку в `plan.json` и ключ в `answers.txt`. Авторский набор состоит из шести реплик — `inworld_hero`, `inworld_xardas`, `orig_hero`, `orig_sylvio`, `orig_biff`, `player_mic`. Относительно `~/.local/share/gothic-ai` звук берётся из `face-sources/clips/<реплика>.wav`, нейтральные веса из `remaster/hero-head/face-shapes-2/weights/<реплика>.v3.csv`, эмоциональные из `remaster/hero-head/{emotions-1,cues-1}/weights/<реплика>.<эмоция>.csv`.
+Both teams use both NumPy. `cues` records a set of gesture tracks, blinks and breakthroughs of emotions in `a/*.csv` and `b/*.csv`, their markup in `plan.json` and the key to the key to the key `answers.txt`. The author's set consists of six lines — `inworld_hero`, `inworld_xardas`, `orig_hero`, `orig_sylvio`, `orig_biff`, `player_mic`. Relatively `~/.local/share/gothic-ai` sound `face-sources/clips/<реплика>.wav`neutral weights of `remaster/hero-head/face-shapes-2/weights/<реплика>.v3.csv`, emotionally `remaster/hero-head/{emotions-1,cues-1}/weights/<реплика>.<эмоция>.csv`.
 
-`leak-table` пишет в stdout JSON для раздела `leaks` профиля головы. В указанной папке нужны `<реплика>.<эмоция>.csv` для трёх реплик (`orig_hero`, `orig_biff`, `inworld_xardas`) и шести состояний (`neutral`, `anger`, `fear`, `disgust`, `joy`, `pain`). По умолчанию команда читает из `~/.local/share/gothic-ai/remaster/hero-head/emotions-1/weights`.
+`leak-table` writes to stdout JSON for the `leaks` section of the head profile. In the specified folder you need `<реплика>.<эмоция>.csv` for three lines (`orig_hero`, `orig_biff`, `inworld_xardas`) and six states (`neutral`, `anger`, `fear`, `disgust`, `joy`, `pain`). The command is reading from the default `~/.local/share/gothic-ai/remaster/hero-head/emotions-1/weights`.
 
-## Голова, тело и движение
+## Head, body and movement
 
-Переменная `GOTHIC_AI_DATA` задаёт корень внешних данных для сборщика головы и команд `face cues` и `face leak-table`. По умолчанию это `~/.local/share/gothic-ai`.
+The `GOTHIC_AI_DATA` variable defines the root of the external data for the head collector and `face cues` commands and `face leak-table`. By default, it's `~/.local/share/gothic-ai`.
 
-`character-tool body --help` и `character-tool anim --help` перечисляют операции. Blender запускается без окна через `BLENDER` или команду `blender` из `PATH`. Для тела ему нужен профиль с включённым расширением MPFB 2, его базовой сеткой, таргетами и ригом `game_engine`. Укажите этот профиль в `BLENDER_USER_RESOURCES`, а в `models` — каталог записей импортированной базы Gothic.
+`character-tool body --help`  `character-tool anim --help` lists the operations. Blender runs without a window via `BLENDER` or `blender` command from `PATH`. For the body, it needs a profile with the MPFB 2 extension enabled, its base grid, targets and rigs `game_engine`. Enter this profile in `BLENDER_USER_RESOURCES` and in `models`, the catalog of imported database records Gothic.
 
 ```sh
 export BLENDER_USER_RESOURCES="$HOME/.local/share/gothic-ai/mpfb/blender"
@@ -55,18 +55,49 @@ character-tool body write "$run" "$models/HUMANS.MDH.json" "$models/HUM_BODY_NAK
 character-tool body install ./staged ./test-content
 ```
 
-Для одетого героя задайте `RIG=1` при `create`. Шаг создаёт `body.blend` и сохраняет выбор рига в `landmarks.json`. В `outfit` список деталей передаётся одним аргументом в порядке сборки, по умолчанию это `trousers,boots`. Из `outfit.blend` шаг `export` пишет части в NPZ и риг в `rig.json`. Шаг `write` собирает записи MDM/MDH, таблицу ригов и материалы в `staged`. Последним аргументом можно задать цвет шеи, например `'#8a604a'`. При установке `--dry` показывает изменения, а `--models-only` использует уже подготовленные материалы целевого каталога.
+For a dressed hero, ask `RIG=1` when `create`. The step creates `body.blend` and saves the choice of riga in the `landmarks.json`. In `outfit`, the list of parts is transmitted by one argument in order of assembly, by default it is `trousers,boots`. Isa `outfit.blend` step `export` part-written NPZ ryg `rig.json`.  `write` steps collect MDM/MDH records, rig tables and materials in `staged`. The last argument is to specify the color of the neck, for example `'#8a604a'`. When installed, `--dry` shows changes, and `--models-only` uses pre-prepared materials from the target directory.
 
-| Команда | Программа и данные |
+### Pipeline of bodies of a new generation (NVIDIA SOMA-X + Tripo 3.5)
+
+For assembly of high polygon bodies and clothing on 110-bone  `HUM_RIG_SOMA` (33 twist Bones + Dual-Quaternion Skinning in OpenGothic) modules are used `character_tool.body.soma.*`. Prerequisites: Assets NVIDIA SOMA-X (`Apache 2.0`: `SOMA_neutral.npz`, `SOMA_template_rig.usda`, `SOMA_procedural_transforms.json`) in `~/.local/share/gothic-ai/soma-x/assets/`,  Tripo 3.5 (`naked/model.glb`, `outfit/model.glb`), Blender 5.x base cache (`HUMANS.MDH.json`, `HUM_BODY_NAKED0.MDM.json`).
+
+```sh
+# 1.  SOMA-X PCA fit + hand posture + application of proportion (archetype default gothic_male_hero)
+PYTHONPATH=character-tool/src uv run --with numpy --with scipy --with trimesh --with pillow \
+  python3 -m character_tool.body.soma.soma_fit \
+  --naked ~/.local/share/gothic-ai/soma-x/hero-body-tripo/naked/model.glb \
+  --outfit ~/.local/share/gothic-ai/soma-x/hero-body-tripo/outfit_v9/model.glb \
+  --out ~/.local/share/gothic-ai/soma-x/hero-run-1 --archetype gothic_male_hero
+
+# 2. Extraction of clothing by cylindrical axes of hands, retopology (~40k s.), transfer raw-weights and 4K Cycles bake
+blender -b --python character-tool/src/character_tool/body/soma/soma_blender_bake.py -- \
+  ~/.local/share/gothic-ai/soma-x/hero-run-1 --tex-size 4096 --outfit-tris 40000
+
+# 3. Smart weight transfer of clothes + auto-lock metal + hierarchical top-4 + 6-posterous DQS-Audit/flex + export MDM/MDH/DDS
+PYTHONPATH=character-tool/src uv run --with numpy --with pillow --with scipy \
+  python3 -m character_tool.body.soma.soma_export \
+  --run ~/.local/share/gothic-ai/soma-x/hero-run-1 \
+  --mdh "$OPENGOTHIC_BASE/models/HUMANS.MDH.json" \
+  --orig-mdm "$OPENGOTHIC_BASE/models/HUM_BODY_NAKED0.MDM.json" \
+  --head-skin ~/.local/share/gothic-ai/content/materials/head/skin.dds \
+  --out ~/.local/share/gothic-ai/soma-x/hero-run-1/staged --archetype gothic_male_hero
+
+# 4. Installation in isolated test content (active content is not touched)
+character-tool body install ~/.local/share/gothic-ai/soma-x/hero-run-1/staged ./test-content
+```
+
+Keys: `--archetype gothic_male_hero|gothic_male_standard|gothic_male_heavy|none`, `--skip-skin-bake`, `--reuse-outfit` (recalculates raw weight and skin cut on top of the saved grid and 4K cards), `--skip-dds`, `--no-auto-tuck`; in the `OPENGOTHIC_SKIN_DQS=0` engine, it returns LBS. Detailed description and journal - in [piple-body](../reports/content/2026-12-07-body-pipeline-research/README.md#how-it-works-now).
+
+| Team team | Programme and data |
 |---|---|
-| `character-tool head ./recipe --work ./work --content ./out` | `head --help` показывает параметры самого `head/build_head.py`. Сборщик читает `npc.json`, листы видов и плотные модели. Ему нужны Blender/MPFB, отдельные Python-окружения MPFB и MediaPipe и `texpack`. Выход включает `head.glb`, `head.face.json`, `head.frame.json`, `head.groom` и материалы. |
-| `character-tool anim retarget motion.npz ./models/HUMANS.MDH.json ./walk.MAN.json --name S_WALK` | Переносит клип SOMA на скелет Gothic и пишет запись MAN с буфером. `anim retarget --help` показывает все параметры `retarget_soma.py`, включая частоты входа и выхода, опорную позу и режим ключиц. |
-| `character-tool anim info ./clip.MAN.json` | Python с NumPy запускает `anim/gothic_anim.py` и читает запись MAN с её бинарным буфером. |
-| `character-tool anim preview ./rig.json` | Blender запускает `anim/blender/gothic_rig.py`. Конфигурация задаёт каталог `models`, имена `skeleton` и `body`, список клипов `anims` и выход `blend` или `render`. |
+| `character-tool head ./recipe --work ./work --content ./out` | `head --help` shows the parameters of the `head/build_head.py`. The collector reads `npc.json`, species sheets and dense models. He needs him Blender/MPFBindividually Python-environment MPFB and MediaPipe and `texpack`. Output includes `head.glb`, `head.face.json`, `head.frame.json`, `head.groom` and materials. |
+| `character-tool anim retarget motion.npz ./models/HUMANS.MDH.json ./walk.MAN.json --name S_WALK` | Transfers SOMA clip to Gothic skeleton and writes MAN recording with buffer. `anim retarget --help` shows all `retarget_soma.py` parameters, including entry and exit frequencies, reference posture and clavicle mode. |
+| `character-tool anim info ./clip.MAN.json` | Python  NumPy starts `anim/gothic_anim.py` and reads MAN with its binary buffer. |
+| `character-tool anim preview ./rig.json` | Blender launcher `anim/blender/gothic_rig.py`. The configuration specifies the `models` directory, the names `skeleton` and `body`, the list of `anims` clips and the output of `blend` or `render`. |
 
-### Рецепт головы
+### Head recipe
 
-Положите в `recipe/npc.json` имена двух листов (фас и левый профиль на каждом) и готовых плотных мешей. Относительные пути отсчитываются от каталога рецепта.
+Put in `recipe/npc.json` the names of two sheets (face and left profile on each) and ready-made dense mixes. Relative paths are counted from the recipe catalog.
 
 ```json
 {
@@ -83,6 +114,6 @@ character-tool head ./recipe --list --work ./work --content ./out
 character-tool head ./recipe --work ./work --content ./out
 ```
 
-Шаги сохраняют промежуточные файлы в `work` и проверяют их при следующем запуске. `--only export` повторяет экспорт из готовых промежуточных файлов. Результат записывается в `out/characters/hero/` и `out/materials/`. Для каждого рецепта используйте свой каталог вывода. Текущий экспортёр записывает индекс головы для `PC_HERO`.
+Steps save intermediate files in `work` and check them the next time you run them. `--only export` repeats export from finished intermediate files. The result is recorded in `out/characters/hero/` and `out/materials/`. For each recipe, use your output catalogue. The current exporter records the head index for the `PC_HERO`.
 
-Сборщик читает импортированную базу игры из `OPENGOTHIC_BASE_CACHE` и авторские исходники из `GOTHIC_AI_DATA`, включая `mpfb/work/probe.blend`. Пути программ и моделей можно задать через `BLENDER`, `BLENDER_USER_RESOURCES`, `MPFB_PYTHON`, `MEDIAPIPE_PYTHON`, `FACE_LANDMARKER` и `TEXPACK`. Для переноса форм Mark добавьте `"shapes": "mark"` и предоставьте внешние данные Mark. Исходники запуска Pixal3D и упаковщика DDS входят в дистрибутив. [Сборка texpack](src/character_tool/backends/texpack/BUILD.md)
+The collector reads the imported game base from `OPENGOTHIC_BASE_CACHE` and the original source from `GOTHIC_AI_DATA`, including `mpfb/work/probe.blend`. Program paths and models can be specified via `BLENDER`, `BLENDER_USER_RESOURCES`, `MPFB_PYTHON`, `MEDIAPIPE_PYTHON`, `FACE_LANDMARKER`, and `TEXPACK`. To transfer Mark forms, add `"shapes": "mark"` and provide external data Mark.  Pixal3D launch source and DDS packer are included in the distribution. [Building texpack](src/character_tool/backends/texpack/BUILD.md)

@@ -1,84 +1,84 @@
-# Изоляция эпизодов навигации — 2026-11-11
+# Isolation of navigation episodes — 2026-11-11
 
-Проверка [долга #937](https://github.com/kaifaty/GothicAI/issues/937) пройдена: **0/20 расхождений** между 6 и 12 runner после включения форков; на той же сборке со старой обёрткой — **1/20**. Отдельный эпизод побитно повторился первым, после других эпизодов и после прерывания процесса с новым runner.
+ [debt #937](https://github.com/kaifaty/GothicAI/issues/937) check passed: **0/20 divergence** between 6 and 12 runner after forks turned on; same assembly with old wrapper — **1/20**. A separate episode was repeated bitwise first, after other episodes and after interruption of the process with a new one runner.
 
-## Изменение
+## Change of change
 
-Старый reset уже перезагружал мир; между эпизодами сохранялось состояние процесса. Общий `scripts/navmesh_measure.py::Runner`, которым пользуются `nav_rl.new_runner`, `collect_nav_demos.runner_type` и соседние стенды, теперь всегда передаёт `--fork-reset --serial-workers` вместе с прежним `--stdio` и закрепляет `OPENGOTHIC_PHYSICS_THREADS=0`. Загруженный шаблон не симулирует; каждый reset исполняется в его новом форке. Код навигации, учителя, политики, награды и формат `episode.json` не менялись.
+The old reset has already rebooted the world; between episodes, the state of the process was maintained. Common `scripts/navmesh_measure.py::Runner`, user-owned `nav_rl.new_runner`, `collect_nav_demos.runner_type` and the other side of the street, it's always going to be `--fork-reset --serial-workers` together `--stdio` and anchor `OPENGOTHIC_PHYSICS_THREADS=0`. The downloaded template does not simulate; each reset is played in its new fork. The navigation code, teachers, policies, awards and `episode.json` format have not changed.
 
-После ревью runner запускается в своей группе процессов (`start_new_session=True`); при закрытии после сторожа вся группа получает TERM, затем KILL, даже если шаблон уже завершился, чтобы занятый форк не остался сиротой; проверка после ревью — 168 passed, без повторного запуска стендов.
+After the review, runner is launched in its own process group (`start_new_session=True`); when closed after the watchman, the whole group receives TERM, then KILL, even if the template has already been completed, so that the busy fork does not become an orphan; check after review – 168 passed, without re-starting the test benchs.
 
-**Навмеш выбран из файлового кэша в каждом форке:** 40/40 попаданий, файл 11 283 468 байт, медиана `navmesh-stats.load_seconds` — **0,1673 с** (0,1618–0,1798), извлечения геометрии — 0,2469 с. Это позволяет использовать готовый механизм runner без расширения аренного `--fork-prefix`. Обёртка сохраняет команду `navmesh build` начального сценария и подставляет её перед сценарием эпизода, если тот сам не строит навмеш. Реально исполненный сценарий сохраняется в каталоге эпизода как `scenario.bench`.
+**Navmesh is selected from the file cache in each fork:** 40/40 the 11 283 468 byte median `navmesh-stats.load_seconds` — **0,1673 with** (0,1618–0,1798), geometry extraction - 0,2469 s This allows you to use the ready-made runner mechanism without expanding the arena `--fork-prefix`. The wrapper saves the `navmesh build` command of the initial script and substitutes it for the episode script unless the script itself builds intrusively. The actual script is saved in the episode catalog as `scenario.bench`.
 
-## Данные и способ сравнения
+## Data and comparison method
 
-- Те же 20 ID follow из `nav-teacher-stall/diagnose/teacher-exit-on-1abd65d591b3b054f6db-09b869beba/episodes`; полные постановки и seed — `runs/routes.json` на NAS.
-- Учитель памяти, `teacher-exit on`, `follow-lost aside`, `follow-guidance trail`, `follow-run on`, CV, горизонт 240 000 мс. Каждый эпизод дал 2400 решений; четыре серии — 80 эпизодов / 192 000 решений.
-- Последовательные серии: старая обёртка с 6 и 12 runner, затем новая с 6 и 12. Старая обёртка сохранена в `tools/navmesh_measure_before.py`; бинарник один для всех серий.
-- Исходники изменения — коммит `9d41020ee`; дерево движка — `d1799fb948c2f6e9d5106ffc1929cb9138685be6`.
+- Same 20 ID follow from `nav-teacher-stall/diagnose/teacher-exit-on-1abd65d591b3b054f6db-09b869beba/episodes`; full productions and seed — `runs/routes.json` on NAS.
+- Memory teacher, `teacher-exit on`, `follow-lost aside`, `follow-guidance trail`, `follow-run on`, CV, horizon 240 000 ms. Each episode yielded 2400 solutions; four episodes – 80 episodes / 192 000 decisions.
+- Series: old wrapper with 6 and 12 runner, then new with 6 and 12. The old wrapper is preserved in `tools/navmesh_measure_before.py`; binary one for all series.
+- Origins of change - commit `9d41020ee`; enginewood — `d1799fb948c2f6e9d5106ffc1929cb9138685be6`.
 - SHA-256 runner: `c283bf8bb33daeafb1546e0402b6659202e81e6be5e472f435b38fb0b8261fbb`.
-- Готовая база: `c885037e0d829cfdaea7fc5db0b034d11eda6d678b30446ced78a39e36dfd09e`.
+- Ready base: `c885037e0d829cfdaea7fc5db0b034d11eda6d678b30446ced78a39e36dfd09e`.
 
-Из исходных байтов `episode.json` удалены только шесть числовых полей замеров: `memory_update_us`, `memory_view_us`, `record_us_mean`, `record_us_max`, `wall_seconds`, `decisions_per_second`. Результат сохранён как `episode.stable.json`, без разбора и повторной сериализации остальных полей. Симуляционные `elapsed_ms` и остальные поля сохранены. `actions.txt` и дополнительно `trajectory.txt` сравнивались как исходные байты; допусков нет.
+Only six numerical measurement fields were removed from the original `episode.json` bytes: `memory_update_us`, `memory_view_us`, `record_us_mean`, `record_us_max`, `wall_seconds`, `decisions_per_second`. The result is saved as `episode.stable.json`, without indiscriminate and re-serialization of the remaining fields.  `elapsed_ms` simulations and other fields are saved. `actions.txt`  `trajectory.txt` was compared as the original bytes; no tolerances.
 
-| Файл | Расхождения до, из 20 | После, из 20 |
+| File | The discrepancies to, from 20 | After, from 20 |
 |---|---:|---:|
-| JSON без шести полей времени | 1 | 0 |
+| JSON six-field | 1 | 0 |
 | `actions.txt` | 1 | 0 |
 | `trajectory.txt` | 1 | 0 |
 
-В старом режиме различался `follow-a1f36bb6fb95b3fa` по всем трём файлам. Исторические 4/20 из issue относятся к прежней сборке; здесь заново измерено 1/20 на текущем бинарнике и базе. В новой серии этот маршрут тоже одинаков при обоих размерах пула.
+In the old mode, `follow-a1f36bb6fb95b3fa` differed in all three files. Historical 4/20 from issue re-assembly;  1/20 measured again on the current binary and base. In the new series, this route is also the same for both pool sizes.
 
-## Первым, после истории и после прерывания
+## First, after the story and after the interruption
 
-`follow-2367ff19a82ff774`, seed **19102066**, выполнен:
+`follow-2367ff19a82ff774`, seed **19102066**, done:
 
-1. Первым после подготовки нового runner.
-2. В том же runner после `follow-05959f69a1597da6` и известного предшественника `follow-04c9a05468751d9e` (seed 19102075).
-3. После незавершённого эпизода: 600 подшагов, SIGKILL собственного активного форка и шаблона, затем новый runner и повтор целевого маршрута.
+1. First time after the preparation of a new runner.
+2.  runner after `follow-05959f69a1597da6` and its predecessor `follow-04c9a05468751d9e` (seed 19102075).
+3. After an unfinished episode: 600 steps, SIGKILL own active fork and pattern, then new runner and repeat target route.
 
-Все три результата совпали между собой и с целевым эпизодом обеих новых серий: **5/5 совпадений** по каждому файлу. У всех — 2400 решений, 5 решений без стартовой клетки, доля в полосе 0,956041716.
+All three results matched each other and the target episode of both new series: **5/5 coincidence** for each file. All have 2400 solutions, 5 solutions without a starter cell, share in the band 0,956041716.
 
-| Файл | Общий SHA-256 |
+| File | Common SHA-256 |
 |---|---|
 | `episode.stable.json` | `c3493f302d42a43f34442f6102ddd700ef7341d78b0b237441634141d3517454` |
 | `actions.txt` | `5395a126d521b0cd791567c893e28b8a641ea751b7ec6f1df1857f715a0f0b21` |
 | `trajectory.txt` | `b429024ead3bdeea97ab2d3db54284e8f4987a92f3740db065588cc96b64c937` |
 
-В данных сохранены 85 завершённых эпизодов и один намеренно прерванный, без готового `episode.json`.
+The data contains 85 of completed episodes and one intentionally interrupted episode, without a finished episode `episode.json`.
 
-## Цена
+## Cost
 
-Все серии шли последовательно в одной заявке **`gq batch`, 12 потоков, CPU quota 1200%, RAM 10G**. Время эпизода включает reset, загрузку навмеша и исполнение. Сбор 20 измерен от общего барьера готовности runner; полное время серии включает также начальную подготовку и закрытие. Очередь, сборка и перенос на NAS исключены. Это фактическая цена этих запусков на разделяемой через `gq` машине.
+All series were consecutive in one application **`gq batch`, 12 flow, CPU quota 1200%, RAM 10G**. Episode time includes reset, in-coupling and execution.  20 collection measured from common readiness barrier runner; the full time of the series also includes initial preparation and closing.  NAS queue, assembly and transfer are excluded. This is the actual price of these launches on a `gq` shared machine.
 
-| Режим | Runner | Средний эпизод, с | Медиана, с | Сбор 20, с | С подготовкой, с |
+| Mode | Runner | Middle episode, with | Mediana, with | Collection 20, with | With preparation, with |
 |---|---:|---:|---:|---:|---:|
-| Прежний reset | 6 | 123,10 | 123,88 | 477,12 | 555,40 |
+| The old one reset | 6 | 123,10 | 123,88 | 477,12 | 555,40 |
 | Fork reset | 6 | 139,19 | 139,31 | 557,03 | 622,50 |
-| Прежний reset | 12 | 196,06 | 232,27 | 376,64 | 508,14 |
+| The old one reset | 12 | 196,06 | 232,27 | 376,64 | 508,14 |
 | Fork reset | 12 | 141,87 | 147,23 | 285,85 | 399,63 |
 
-Сбор двадцатки: **+16,7%** при 6 runner и **−24,1%** при 12. Средний эпизод: +13,1% и −27,6%. Замедления свыше 20% нет. Первичная подготовка показана отдельно: у старой серии с 6 runner пришлось построить все 6 кэшей для текущей базы, с 12 — ещё 6; новые серии начинали с готовыми файлами. Поэтому цену самого сбора следует сравнивать по столбцу «Сбор 20».
+Gathering twenty: **+16,7%** at 6 runner and **−24,1%** at 12. Medium episode: +13,1% and −27,6%. No slowdown over 20%. The initial preparation is shown separately: the old 6 runner series had to build all 6 caches for the current base, with 12 still being built 6; the new series started with the finished files. Therefore, the price of the collection itself should be compared by the column "Collection 20".
 
-## Проверки
+## Checks
 
-- `python3 scripts/check.py run` — **166 passed**, 10,85 с.
-- Соседние `test_nav_drive.py`, `test_nav_demos.py`, `test_body_runner_step_profile.py` — **76 passed**, 4,94 с. Новый тест в `test_nav_rl.py` проверяет аргументы запуска, перекрытие внешнего `OPENGOTHIC_PHYSICS_THREADS=8` значением 0 и загрузку навмеша при каждом reset.
-- `bash scripts/build-engine.sh` на Mac — exit 0, игра собрана.
-- Сборка `gothic-body-runner` и `content-convert` на Ryzen — exit 0, `gq quick` **d6125709b745**.
-- Шесть арен из `body_fork_reset_check.py`, его `play` и `canonical`: полный reset, fork reset и fork reset с `--fork-prefix` — **18/18 эпизодов**, по **2888 строк наблюдений** в каждом режиме; начальные состояния, конечные состояния и все строки совпали. `gq batch` **83dec97f7f18**, exit 0.
-- Навигационная проверка порядка и прерывания — `gq batch` **6e180e20a6b4**, exit 0; **1/20 → 0/20**, три отдельных повтора совпали. Архивирование со сверкой — **918 568 041 байт**.
+- `python3 scripts/check.py run` — **166 passed**, 10,85 s
+- Neighboring `test_nav_drive.py`, `test_nav_demos.py`, `test_body_runner_step_profile.py` — **76 passed**, 4,94 s The new `test_nav_rl.py` test checks the launch arguments, overlapping the external `OPENGOTHIC_PHYSICS_THREADS=8` with the 0 value and loading in tandem with each reset.
+- `bash scripts/build-engine.sh`  Mac — exit 0, game assembled.
+- Build `gothic-body-runner` and `content-convert` on Ryzen — exit 0, `gq quick` **d6125709b745**.
+- Six arenas from `body_fork_reset_check.py`, its `play` and `canonical`: full reset, fork reset and fork reset with `--fork-prefix` — **18/18 episode**,  **2888 lineage** in each mode; initial states, final states and all lines coincide. `gq batch` **83dec97f7f18**, exit 0.
+- Navigational check of order and interruption — `gq batch` **6e180e20a6b4**, exit 0; **1/20 → 0/20**, three separate repetitions matched. Archiving with reconciliation — **918 568 041 byte**.
 
-Первый старт P30 (**b66d586fb3d0**) не дошёл до арены: база из старого прогона `032e902a…` имеет несовместимый с текущим движком формат импорта. После выбора готовой актуальной базы вся проверка прошла; эта же база использована в обоих навигационных режимах. Вне задачи: `ObserverRunner` маскирует такую ошибку инициализации сообщением `schema/ID mismatch`; его код не менялся.
+The first start of P30 (**b66d586fb3d0**) did not reach the arena: the base from the old run of `032e902a…` has an incompatible import format with the current engine. After selecting the ready current base, the entire check was completed; this same base is used in both navigation modes. Outside of the task: `ObserverRunner` masks this initialization error with a message `schema/ID mismatch`; his code hasn't changed.
 
-## Где лежат результаты
+## Where are the results
 
-Корень сырых данных — **`/mnt/shared/gothic-ai/nav-episode-isolation/`**:
+The root of raw data — **`/mnt/shared/gothic-ai/nav-episode-isolation/`**:
 
-- `runs/check.json`, `runs/comparison.json`, `runs/routes.json` — итоговые сравнения и исходные постановки.
-- `runs/{full,fork}-p{06,12}/` — все эпизоды, фактически исполненные сценарии, замеры кэша и `timing.json` с временем каждого эпизода.
-- `runs/individual/{first,history,after,partial,resume}/` — отдельная проверка порядка и прерывания.
-- `p30-equivalence/` — состояния и полные журналы трёх режимов P30.
-- `tools/verify.py`, `tools/run.sh`, `tools/p30.py`, `tools/p30.sh`, `tools/build.sh`, обе версии Python-обёртки — исполненные проверки и подготовка; `runner/gothic-body-runner` — проверенный бинарник с указанным SHA-256. Логи сборок и проверок лежат рядом в корне.
+- `runs/check.json`, `runs/comparison.json`, `runs/routes.json` — final comparisons and initial formulations.
+- `runs/{full,fork}-p{06,12}/` — all episodes, actually executed scripts, cache measurements and `timing.json` with each episode time.
+- `runs/individual/{first,history,after,partial,resume}/` — separate check of order and interruption.
+- `p30-equivalence/` — state and full journals of the three modes P30.
+- `tools/verify.py`, `tools/run.sh`, `tools/p30.py`, `tools/p30.sh`, `tools/build.sh`, both versions of Python wrappers – completed checks and preparation; `runner/gothic-body-runner` — test-case SHA-256. Logs of assemblies and inspections lie next to the root.
 
-Сравнения с прогонами до включения изоляции **невалидны**. Базовые прогоны нужно перегнать с новым режимом; это также записано в [журнале стенда](../../../docs/navigation-training.md#план-и-журнал).
+Comparisons with runs before insulation **slippery**. Basic runs need to be overtaken with the new regime; it's also written in [stand-room](../../../docs/navigation-training.md#plan-and-log).

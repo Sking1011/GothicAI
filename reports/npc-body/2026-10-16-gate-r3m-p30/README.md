@@ -1,141 +1,141 @@
-# Этапы 9.2–9.3: R3m и P30 по полной процедуре gate
+#  9.2–9.3: R3m and P30 in full procedure gate
 
-16 октября 2026 года, Ryzen 9 3950X. Веса раунда на смеси геометрий (R3m, `af012975…`) и первого
-прогона PPO (P30, `edcb77c3…`) прошли все фазы gate v16 в realtime. Они сравнены с BC-весами
-gate (`e9a605…`) и с R3u ([его прогон](../2026-10-16-r3u-gate/README.md)) на тех же сценариях.
-Для P30 сыграны и 64 + 64 отложенные дуэли в realtime (открытая арена и стена) с проверкой
+16 october 2026, Ryzen 9 3950X. Round weights on a mixture of geometries (R3m, `af012975…`) and first
+run-through PPO (P30, `edcb77c3…`) have passed all phases gate v16 in realtime. They are compared to BC weights
+gate (`e9a605…`)  R3u ([run-off](../2026-10-16-r3u-gate/README.md)) in the same scenarios.
+ P30 played and 64 + 64 delayed duels in realtime (open arena and wall) with verification
 lockstep.
 
-**Итог. Обе модели проходят все пороги gate, ни одна фаза не хуже BC.** P30 — лучшая модель
-gate: screening-дуэли 20 из 20 с HP 280 (BC — 232, R3u — 251, R3m — 254), по HP он лучше BC в 13
-дуэлях из 20 и не хуже ни в одной. Задержки на уровне BC, хотя сеть та же по размеру. Для R3m
-понадобилось одно отклонение читателя (ниже), для P30 — ни одного.
+**Outcome. Both models pass all gate thresholds, neither phase is worse BC.** P30 — best-selling
+gate: screening- 20 duels from 20 s HP 280 (BC — 232, R3u — 251, R3m — 254),  HP is better than BC in 13
+ 20 duels and no worse in any. Delays at BC level, although the network is the same in size. For R3m
+it took one reader deviation (below), for P30 - none.
 
-## Что запускалось
+## What's going on
 
-- **Прогоны `stage9-rt-eval-v3` (R3m) и `stage9-rt-eval-v4` (P30).** Как
-  [`stage9-rt-eval-v2`](../2026-10-16-r3u-gate/README.md): код и конфигурации gate те же, изменены
-  только GRU и имя прогона ([v3](../../../evals/npc-body/stage9-rt-eval-v3/),
-  [v4](../../../evals/npc-body/stage9-rt-eval-v4/)). Хэши замороженных модулей политики, MLP,
-  нормализатора и runner (`f41d2711…`) совпадают с прогоном R3u. Фазы: setup, shadow, realtime
-  (24 известных случая), realtime-reaction (6), нагрузка (4 NPC в одном мире), screening (240
-  эпизодов на 20 свежих seed 251–367).
-- **Ryzen делили с другими сессиями.** Каждая фаза ждёт общий lock `body-simulation.lock`, и пока
-  она идёт, на машине ничего больше не работает. Чтобы фазы вставали в общую очередь, а не
-  проигрывали тем, кто ждёт lock блокирующе, `body-bc-remote.sh` теперь разрешает ждать до 10 часов
-  (`GOTHIC_BODY_LOCK_WAIT_SECONDS`, было не больше 60 с).
-- **Без preregistration**, как и для R3u: сравнение, а не допуск. Пороги и читатели gate применяет
+- ** `stage9-rt-eval-v3` (R3m) runs and `stage9-rt-eval-v4` (P30).** How
+  [`stage9-rt-eval-v2`](../2026-10-16-r3u-gate/README.md):  gate code and configurations are the same, modified
+   GRU and the name of the run ([v3](../../../evals/npc-body/stage9-rt-eval-v3/),
+  [v4](../../../evals/npc-body/stage9-rt-eval-v4/)). Hashes of frozen policy modules, MLP,
+  normalizer and runner (`f41d2711…`) coincide with run R3u. Phase: setup, shadow, realtime
+  (24) realtime-reaction (6), load (4 NPC in one world), screening (240
+  episodes on 20 fresh seed 251–367).
+- **Ryzen shared with other sessions.** Each phase is waiting for a common lock `body-simulation.lock`And bye
+  it's coming, nothing else works on the machine. So that the phases are in a common queue, not
+   lock blockers, `body-bc-remote.sh` now allows you to wait up to 10 hours
+  (`GOTHIC_BODY_LOCK_WAIT_SECONDS`, no more than 60 s).
+- **No preregistration**,  R3u: Comparison, not tolerance. Thresholds and readers of gate apply
   [`body_stage9_gate_compare.py`](../../../scripts/body_stage9_gate_compare.py).
-- **Повторяемость.** Native-эпизоды всех фаз совпали с gate v16 до миллисекунды: 94 из 94 в обоих
-  прогонах. MLP совпали в 90 из 94 эпизодов (R3m) и в 91 из 94 (P30). Расходятся только повторы
-  realtime-нагрузки с четырьмя управляемыми NPC: они не повторяются даже внутри одного прогона.
+- **Repeatability.** Native-episodes of all phases coincided with gate v16 to the millisecond: 94 from 94 in both
+  run-off. MLP match 90 from 94 episodes (R3m) and 91 from 94 (P30). Only repetitions are diverted
+  realtime-loads with four NPC controlled: they do not repeat even within a single run.
 
-## Отклонение читателя для R3m
+## Rejection of the reader for R3m
 
-Читатель gate сверяет каждое наблюдение, пришедшее по проводу, с журналом движка, с допуском 2 ULP
-на круговой путь RapidJSON. В нагрузке R3m из 7416 переданных строк одно число вышло за допуск:
-`target.yaw_error_rad = -9.409990119058076e-07` в журнале, `…079e-07` на проводе, 3 ULP. Число
-одинаковое во всех четырёх повторах GRU, это ошибка печати и разбора double, а не политики.
-Сравнение для R3m посчитано с допуском 3 ULP (`--wire-max-ulps 3`), и это записано в его
-`compare.json` как `reader_deviations`. P30 прошёл с допуском gate.
+The gate reader checks each observation that came over the wire with the engine log, with a tolerance 2 ULP
+circularly RapidJSON. In the R3m load of the 7416 transmitted strings, one number is out of tolerance:
+`target.yaw_error_rad = -9.409990119058076e-07` in the journal, `…079e-07` on the wire, 3 ULP. Number
+the same in all four GRU reps, it is a double print and parse error, not a policy error.
+The comparison for R3m is calculated with the tolerance of 3 ULP (`--wire-max-ulps 3`), and this is recorded in his
+`compare.json` as `reader_deviations`. P30 passed through gate.
 
-## Пороги gate
+## Thresholds gate
 
-| | BC (gate v16) | R3u | R3m | P30 | Порог |
+| | BC (gate v16) | R3u | R3m | P30 | Threshold |
 |---|---:|---:|---:|---:|---:|
-| Обычный realtime: neural control (min) | 1,0 | 1,0 | 1,0 | 1,0 | ≥ 0,95 |
-| — model step p95, мс | 1,24 | 1,30 | 1,38 | 1,19 | ≤ 5 |
-| — collector → send p95, мс | 1,77 | 1,69 | 1,57 | 1,63 | ≤ 20 |
-| — observation → arbitration p95, мс | 3,04 | 3,03 | 9,99 | 2,88 | ≤ 100 |
-| Защитная реакция: collector → send / obs → arbitration p95, мс | 6,78 / 8,46 | 6,51 / 8,05 | 6,64 / 8,26 | 7,07 / 8,63 | ≤ 20 / ≤ 100 |
-| Блок после замаха, игровые мс (окно удара) | 66 (166) | 66 (166) | 66 (166) | 66 (166) | в окне |
-| Нагрузка 4 NPC: neural control (min) | 0,989 | 0,993 | 0,994 | 0,986 | ≥ 0,95 |
-| — model step / collector → send / obs → arbitration p95, мс | 1,14 / 3,72 / 5,98 | 1,13 / 3,66 / 5,49 | 1,09 / 3,55 / 5,41 | 1,11 / 3,71 / 5,68 | 5 / 20 / 100 |
+| Normal realtime: neural control (min) | 1,0 | 1,0 | 1,0 | 1,0 | ≥ 0,95 |
+| — model step p95, ms | 1,24 | 1,30 | 1,38 | 1,19 | ≤ 5 |
+| — collector → send p95, ms | 1,77 | 1,69 | 1,57 | 1,63 | ≤ 20 |
+| — observation → arbitration p95, ms | 3,04 | 3,03 | 9,99 | 2,88 | ≤ 100 |
+| Protective response: collector → send / obs → arbitration p95, MS | 6,78 / 8,46 | 6,51 / 8,05 | 6,64 / 8,26 | 7,07 / 8,63 | ≤ 20 / ≤ 100 |
+| Block after swing, play MS (hit window) | 66 (166) | 66 (166) | 66 (166) | 66 (166) | window-wise |
+| The load 4 NPC: neural control (min) | 0,989 | 0,993 | 0,994 | 0,986 | ≥ 0,95 |
+| — model step / collector → send / obs → arbitration p95, ms | 1,14 / 3,72 / 5,98 | 1,13 / 3,66 / 5,49 | 1,09 / 3,55 / 5,41 | 1,11 / 3,71 / 5,68 | 5 / 20 / 100 |
 | Runtime fallback | 0 | 0 | 0 | 0 | 0 |
-| Screening: успех против native, п.п. (дуэль) | +55 | +55 | +55 | +55 | ≥ −15 |
+| Screening: success against native, p.p. (duel) | +55 | +55 | +55 | +55 | ≥ −15 |
 
-Задержки — максимум p95 по GRU-эпизодам. У R3m в обычном realtime наблюдение → арбитраж p95 до
-10 мс против 3 мс у остальных, это далеко от порога в 100 мс. Фаза шла днём, когда Ryzen
-использовали и другие сессии.
+Delays – maximum p95 on GRU episodes.  R3m in ordinary realtime observation → p95 arbitrage before
+10 ms vs 3 ms in the rest, it's far from the threshold in 100 ms. The phase went on in the afternoon when Ryzen
+other sessions were also used.
 
-## Поведение на сценариях gate
+## Script behaviour gate
 
 | | BC | R3u | R3m | P30 |
 |---|---:|---:|---:|---:|
-| Realtime, известные дуэли (seed 223, обе стороны) | 2/2, HP 259, 12,6 с | 2/2, HP 300, 12,1 с | 2/2, HP 300, 10,5 с | 2/2, **HP 300, 8,7 с** |
-| Realtime, дистанция / атака / нейтральный блок | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 |
-| Realtime, подготовленная защитная реакция | 2/2 | 2/2 | 2/2 | 2/2 |
-| Screening, дистанция / атака / блок | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 |
-| Screening, дуэли | 20/20, HP 232, 13,6 с | 20/20, HP 251, 12,5 с | 20/20, HP 254, 13,0 с | 20/20, **HP 280, 10,4 с** |
-| — лучше BC по HP / хуже | | 5 / 1 | 6 / 0 | **13 / 0** |
-| Screening, дуэли у стены (251, 277, 311, 347): HP | 230 · 294 · 230 · 230 | те же | те же | **300** · 294 · **300** · 230 |
+| Realtime, famous duels (seed 223, both sides) | 2/2, HP 259, 12,6 s | 2/2, HP 300, 12,1 s | 2/2, HP 300, 10,5 s | 2/2, **HP 300, 8,7 with** |
+| Realtime, distance/Attack/Neutral Block | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 | 2/2 · 2/2 · 0/2 |
+| Realtime, pre-reaction | 2/2 | 2/2 | 2/2 | 2/2 |
+| Screening, distance/attack/block | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 | 20/20 · 20/20 · 20/20 |
+| Screening, duel | 20/20, HP 232, 13,6 s | 20/20, HP 251, 12,5 s | 20/20, HP 254, 13,0 s | 20/20, **HP 280, 10,4 with** |
+| —  BC is better than HP and worse | | 5 / 1 | 6 / 0 | **13 / 0** |
+| Screening, duels (251, 277, 311, 347): HP | 230 · 294 · 230 · 230 | same | same | **300** · 294 · **300** · 230 |
 
-Нейтральный блок, как и раньше, не решает ни одна модель. BC тянет до лимита в 5 с, остальные
-просто убивают противника: P30 за 4,5 с, противник остаётся с 0 HP.
+A neutral block, as before, does not solve any model. BC the limit is in 5, the rest
+just kill the enemy: P30 for 4,5 s, the enemy remains with the enemy 0 HP.
 
-В screening-задаче «дистанция» P30 в части случаев после сближения бьёт (`attack_right`): у
-противника в среднем 281 HP вместо 300. Задача засчитана, и BC так же бьёт в realtime-случаях
-дистанции. Но P30 учился только на дуэлях, и задачу дистанции он, видимо, отличает хуже прежних
-моделей. В задаче атаки P30 бьёт быстрее (0,17 с против 0,27 с) и сильнее (у противника 249 HP
-вместо 265).
+In the screening problem, "the distance of" P30 hits (`attack_right`) in some cases after convergence
+average 281 HP instead 300. The task is counted, and BC also beats in realtime cases
+distance. But P30 learned only duels, and the task of distance, he apparently distinguishes worse than the previous ones
+model. In the attack task, P30 strikes faster (0,17 vs. 0,27 c) and stronger (at the opponent 249 HP
+instead 265).
 
-## Дуэли в realtime: P30
+## duels in realtime: P30
 
-Те же 64 отложенные дуэли (seed 90000–90063), на открытой арене и у стены, драйвером gate в
-realtime с изолированным генератором, как для R3u и R3m. BC, R3u и R3m — из прежних серий
-([открытая](../2026-10-15-round3-film/README.md#realtime), [у стены](../2026-10-16-r3u-gate/README.md),
+Same ones 64 deferred duels (seed 90000–90063), in an open arena and at the wall, by driver gate in
+realtime with an isolated generator, such as R3u and R3m. BC, R3u  R3m from the previous series
+([open-minded](../2026-10-15-round3-film/README.md#realtime), [wall](../2026-10-16-r3u-gate/README.md),
 [R3m](../2026-10-16-mixed-geometry/README.md#realtime)).
 
 | | BC | R3u | R3m | P30 |
 |---|---:|---:|---:|---:|
-| Открытая арена: победы | 63/64 | 64/64 | 64/64 | **64/64** |
-| — HP из 300 | 226,6 | 275,3 | 271,8 | **294,0** |
-| — без урона | | | 32 | **55** |
-| — длительность побед | 14,6 с | 11,7 с | 11,9 с | **10,0 с** |
-| — отклонённые команды | 0 из 1678 | 0 из 1348 | 0 из 1361 | 0 из 1136 |
-| У стены: победы | 61/64 | 63/64 | 64/64 | **64/64** |
-| — HP из 300 | 260,7 | 271,9 | 272,3 | **282,5** |
-| — без урона | 27 | | 34 | **43** |
-| — длительность побед | 11,4 с | 11,0 с | 11,1 с | **9,9 с** |
-| — обрывы по видимости | 2 | 1 | 0 | 0 |
-| — отклонённые команды | 0 из 1285 | 1 из 1193 | 1 из 1215 | 1 из 1057 |
+| Open Arena: Winnings | 63/64 | 64/64 | 64/64 | **64/64** |
+| — HP from 300 | 226,6 | 275,3 | 271,8 | **294,0** |
+| — damageless | | | 32 | **55** |
+| — win-win | 14,6 s | 11,7 s | 11,9 s | **10,0 with** |
+| — rejected | 0 from 1678 | 0 from 1348 | 0 from 1361 | 0 from 1136 |
+| By the wall: wins | 61/64 | 63/64 | 64/64 | **64/64** |
+| — HP from 300 | 260,7 | 271,9 | 272,3 | **282,5** |
+| — damageless | 27 | | 34 | **43** |
+| — win-win | 11,4 s | 11,0 s | 11,1 s | **9,9 with** |
+| — cliff-head | 2 | 1 | 0 | 0 |
+| — rejected | 0 from 1285 | 1 from 1193 | 1 from 1215 | 1 from 1057 |
 | Fallback | 0 | 0 | 0 | 0 |
 
-Парно: R3m → P30 на открытой арене ΔHP +22,2, у стены +10,2; R3u → P30 +18,6 и +10,6 (у стены
-0 / 1 по победам); BC → P30 у стены 0 / 3, ΔHP +21,8. По победам разница незначима: на 64
-дуэлях все сильные модели почти всегда выигрывают.
+ R3m → P30 in the open arena ΔHP +22,2, at the wall +10,2; R3u → P30 +18,6 and +10,6 (against the wall
+0 / 1 win-win); BC → P30 at the wall 0 / 3, ΔHP +21,8. The difference is insignificant 64
+in duels, all strong models almost always win.
 
-Единственная отклонённая команда P30 — в дуэли у стены 90061: команда пришла после более нового
-наблюдения (`stale_observation`, известный сбой realtime). Дуэль выиграна с 294 HP, доля нейронного
-управления в ней 0,941 (16 из 17 решений), как в дуэли 90025 у R3m.
+The only P30 team rejected was dueling against the 90061 wall: the team came after a newer team
+observation (`stale_observation`, known to fail realtime). Duel won with 294 HP, share of neural
+ 0,941 (16 of 17 solutions) is the same as in the 90025 duel R3m.
 
-**Lockstep против realtime.** Коллектор на Ryzen повторил те же 128 дуэлей в lockstep с
+**Lockstep against realtime.** Collector on Ryzen repeated 128 duel lockstep with
 `--keep-journals`
-([`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py)). На открытой
-арене тик в тик совпали 64 из 64. У стены совпали 63 из 64, а дуэль 90061 разошлась после той
-отклонённой команды и пропущенных опросов realtime, с тем же исходом. Lockstep-оценка P30 в
-[отчёте PPO](../2026-10-16-ppo/README.md) переносится на realtime.
+([`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py)). Open
+arena ticks in tick matched 64 from 64.  63 matched 64 and 90061 split at the wall
+rejected team and missed realtime polls, with the same outcome. Lockstep-estimation of P30
+[report PPO](../2026-10-16-ppo/README.md) transient realtime.
 
-## Решение о весах
+## Decision on weights
 
-По процедуре gate можно продвигать и R3m, и P30: пороги пройдены, ни одна фаза не хуже BC. P30
-сильнее остальных везде, где мерили: фазы gate, 2048 свежих дуэлей в lockstep
-([отчёт PPO](../2026-10-16-ppo/README.md)), 128 дуэлей в realtime, дуэли против своих версий.
-**Решение (17 октября): пользователь сделал P30 рабочей моделью этапа 9 вместо BC gate v16.** До
-интеграции в игру (этапы 10–11) это значит только, какие веса берутся за основу дальше и для
-сравнения. Веса — `~/gothic-ai/body/models/p30` на Ryzen и dev-ubuntu, ссылка `models/working`.
+ gate can be used to promote R3m and P30: thresholds are passed, no phase is worse BC. P30
+stronger than others wherever measured: phases gate, 2048 fresh duels in the lockstep
+([report PPO](../2026-10-16-ppo/README.md)), 128  realtime duels, duels against their versions.
+**Decision (17 in)October: The user did P30 working model of the stage 9 instead BC gate v16.** Do
+integration into the game (steps 10–11) it only means what weights are taken as a basis for the next and the next steps of the game
+comparison. Weights – `~/gothic-ai/body/models/p30` on Ryzen and dev-ubuntu, reference `models/working`.
 
-Слабые места P30 остаются задачами на следующие прогоны: однообразный стиль (KL к BC 0,68, нет
-ухода вбок и блоков) и удары в задаче «дистанция».
+The P30 weaknesses remain the tasks for the following runs: monotonous style (KL to BC 0,68, no
+side- and block-leaving) and strikes in the "distance task".
 
-## Ограничения
+## Limitations
 
-- Это сравнение по процедуре gate, а не preregistered gate: зачётной силы этапа 8 у него нет.
-- В gate противник везде родной ИИ. Сила против своих версий проверена только в lockstep (отчёт PPO).
-- Gate screening идёт в lockstep-расписании gate (старт 2 тика), а не в расписании коллектора.
-- Нагрузка на Ryzen считается без трафика сервисов (`remote_host_not_measured`), как и в gate v16.
+- This is a gate comparison, not preregistered gate: it has no 8 score.
+-  gate is the enemy everywhere native AI. The force against its versions is only tested in lockstep (report PPO).
+- Gate screening it is in lockstep schedule gate (start 2 tick), not in the schedule of the collector.
+- The load on Ryzen is considered without service traffic (`remote_host_not_measured`), as well as in the gate v16.
 
-Данные на Ryzen: `~/gothic-ai/body/data/stage9-rt-eval-v3`, `stage9-rt-eval-v4` (фазы gate),
+Data on Ryzen: `~/gothic-ai/body/data/stage9-rt-eval-v3`, `stage9-rt-eval-v4` (phase gate),
 `~/gothic-ai/body/rl/gate-compare-v3/compare.json`, `gate-compare-v4/compare.json`,
 `~/gothic-ai/body/rl/rt-duels-v2` (`p30`, `p30-wall`, `compare-*-p30*.json`),
-`~/gothic-ai/body/rl/v3-p30-rtcheck-{open,near_wall}`. Сжатая сводка — [summary.json](summary.json).
+`~/gothic-ai/body/rl/v3-p30-rtcheck-{open,near_wall}`. A brief summary — [summary.json](summary.json).

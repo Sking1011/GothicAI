@@ -1,207 +1,207 @@
-# Кожа головы на солнце
+# Skin of the head in the sun
 
-2026-11-13. [Проверка второго лица в игре](../2026-11-npc-pipeline/likeness.md#в-игре-2026-11-13) показала: при факеле лицо читается, а на солнце кожа головы розово-фиолетовая и блестит, шея тела оранжевая и матовая. Пользователь: «Да, давай справлять кожу на солнце». Здесь — разбор причин и правка шага кожи [`skin_material.py`](../../../scripts/content/npc/skin_material.py). Как шаг устроен в целом — [заметка о коже](skin.md).
+2026-11-13. [Second-person check in the game](../2026-11-npc-pipeline/likeness.md#in-game-2026-11-13) showed: when the torch the face is read, and in the sun the scalp is pink-purple and shiny, the neck of the body is orange and matte. User: Yes, "let's cut our skin in the sun". Here - analysis of the causes and correction of the skin step [`skin_material.py`](../../../scripts/content/npc/skin_material.py). How the step is arranged in general — [skin-note](skin.md).
 
-![Было и стало: факел, солнце в лицо, солнце сверху-сзади](skin-sun-face2-before-after.jpg)
+![It was and is: a torch, sun in the face, sun above and behind](skin-sun-face2-before-after.jpg)
 
-*Кадры игры как есть, пересняты 2026-11-13 после [правки SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md) и без растяжки яркости стендом — см. [пересчёт](#пересчёт-при-настоящей-экспозиции).*
+*The game frames as is, reshot 2026-11-13 after [editing SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md) and without stretching the brightness of the test bench - see. [calculation](#recalculation-at-this-exhibition).*
 
-## Цель и приёмка
+## Goal and acceptance
 
-Голова и шея тела под одним светом читаются кожей одного человека; лоб на солнце не белее остального лица сверх того, что даёт свет; блик есть, но не белыми полосами. Принимает глаз пользователя по листу «было | стало» при трёх светах. Ограничители, которые меряются по кадрам:
+The head and neck of the body under the same light can be read by the skin of one person; the sun is not whiter than the other face than the light; there is a glare, but not white stripes. The user's eye receives the sheet "was | became" at three lights. Restrictions that are measured by personnel:
 
-- щёки и шея в одном свете расходятся по долям зелёного и синего к красному не больше чем на 0,07;
-- пикселей лица, где выбиты и красный, и зелёный, меньше 1 %. Этот ограничитель оказался пустым: в кадре игры лицо не выбивается вовсе, выбивала его растяжка яркости стенда ([пересчёт](#пересчёт-при-настоящей-экспозиции)).
+- the cheeks and neck in one light diverge in the proportions of green and blue to red no more than on the 0,07;
+- pixels of the face, where both red and green are knocked out, are smaller 1 %. This limiter was empty: in the frame of the game the face does not knock out at all, knocked out his stretching of the brightness of the test bench ([calculation](#recalculation-at-this-exhibition)).
 
-**Принято 2026-11-13.** По листам «было | стало» и [лесенки шероховатости](#лесенка-шероховатости-при-настоящей-экспозиции), снятым кадром игры, на вопрос «Принимаете кожу с шероховатостью 0,66?» пользователь ответил: «Да, 0,66».
+**Copy that 2026-11-13.** On the sheets "Was | become" and [ladder-ladder](#the-roughness-ladder-at-this-exposition), taken by the game frame, the user answered: "Yes, take skin with 0,66" roughness? ", 0,66".
 
-## Что видно и что измерено
+## What is seen and what is measured
 
-Сценарий [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench), Ryzen, 1920×1080. К нему добавлены кадры с солнцем в лицо на открытом месте рынка: в прежних кадрах солнце стояло сверху-сзади, лицо было в собственной тени, а шея — на свету, и сравнивать их было нельзя.
+Scenario [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench), Ryzen, 1920×1080. To it were added shots with the sun in the face in the open market: in the previous shots the sun stood from above and behind, the face was in its own shadow, and the neck was in the light, and it was impossible to compare them.
 
-Причины разделены опытом: одна и та же голова снята с копиями контента, в каждой заменена одна карта.
+The reasons are shared by experience: the same head is removed with copies of content, each replaced with one map.
 
-![По причинам: как было; без блика; оттенок тела; оттенок и слабее блик; и свет снят с карты](skin-sun-face2-causes.jpg)
+![For reasons: how it happened; glareless; shade body; shade glitter; and the lights are off the map](skin-sun-face2-causes.jpg)
 
-*Сверху солнце в лицо, в середине солнце сверху-сзади, снизу факел. Этот лист снят с растяжкой яркости стенда и до правки SSAO: различия между столбцами те же, что в игре, абсолютная яркость и пятна в среднем ряду — нет.*
+*From above the sun to the face, in the middle the sun from above, from behind, from below the torch. This sheet is taken with the stretching of the brightness of the test bench and before editing SSAO: the differences between the columns are the same as in the game, the absolute brightness and spots in the middle row - no.*
 
-| Причина | Что измерено | Что даёт её снятие |
+| Reason | What's measured | What does it do with a pull |
 |---|---|---|
-| **Оттенок карты.** Шаг сводил голову с телом одной яркостью, оттенок оставался от модели генератора | открытая кожа головы (183, 129, 104), тела — (181, 130, 93). Движок пересчитывает цвет текстуры в альбедо нелинейно (`textureAlbedo`): синего у головы выходит на 17 % больше | на прямом солнце голова из бледно-розовой становится загорелой, как шея; в тени доля синего у щёк 0,53 → 0,45 (шея 0,49) |
-| **Свет концепта в карте.** Цвет снят с модели генератора вместе со светом концепта | лоб в карте в 1,86 раза светлее щёк; после подгонки яркости он в 1,8 раза светлее кожи тела (0,49 против 0,27) | лоб на солнце был намного светлее щёк: в кадре игры (227, 185, 157) при щеках (127, 82, 68); без запечённого света — (195, 151, 113) |
-| **Блик в полную силу.** Шероховатость кожи 0,52, а движок гасит блик своего материала от 0,5 до 0,8 | на пике блик добавляет к диффузу 11 % красного, 21 % зелёного, 35 % синего: кожа белеет. Отражение неба в тени: доля синего у щёк 0,53 → 0,49 без блика | уходят белые полосы на морщинах лба под низким солнцем и белое пятно на щеке у факела |
-| **Свет движка** — не трогалось | в тени свет идёт только от неба, он синий; света, отражённого от земли, нет | — |
+| **Tint of map.** The step brought the head with the body one brightness, the shade remained from the generator model | open scalp (183, 129, 104), body — (181, 130, 93). The engine recalculates the color of the texture in the albedo nonlinearly (`textureAlbedo`): blue at the head comes out to 17 % more | in the direct sun, the head from a pale pink becomes tanned like a neck; shade of blue in the cheeks 0,53 → 0,45 (neck 0,49) |
+| **The light of the concept in the map.** Color removed from generator model along with concept light | head in the card is 1,86 times lighter cheek; after adjusting the brightness it is 1,8 times lighter than the skin of the body (0,49 vs 0,27) | the forehead in the sun was much lighter cheek: in the game frame (227, 185, 157) with the cheeks (127, 82, 68); lightless — (195, 151, 113) |
+| **Blind at full strength.**  0,52 skin roughness, and the engine extinguishes the glare of its material from 0,5 to 0,8 | at the peak, the glare adds to the diffuse 11 % red, 21 % green, 35 % blue: the skin turns white. Reflection of the sky in the shadow: the proportion of blue in the cheeks 0,53 → 0,49 without glare | white stripes on the wrinkles of the forehead under the low sun and a white spot on the cheek at the torch |
+| **Light engine** — no touch | in the shadow, the light comes only from the sky, it is blue; there is no light reflected from the earth | — |
 
-Блик оказался меньшей из причин: вариант «без блика» на прямом солнце почти не отличается от исходного. Главное — оттенок и запечённый свет.
+The glare was the lesser of the reasons: the option "no glare" in the direct sun is almost no different from the original. The main thing is the shade and baked light.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Свет в альбедо не хранят.** У сканов его снимают отдельным шагом: [De-Lighting Tool](https://github.com/Unity-Technologies/DeLightingTool) Unity убирает крупные перепады яркости и оставляет мелкий рисунок. У нас источник — не скан, а модель генератора по нарисованному концепту, но беда та же.
-- **Блик кожи слабее, чем у прочих диэлектриков.** Epic ставит коже Specular 0,35 — это 2,8 % отражения в лоб — и шероховатость [от 0,4](https://dev.epicgames.com/documentation/unreal-engine/creating-human-skin-in-unreal-engine), у цифровых людей — [два блика разной ширины](https://docs.unrealengine.com/4.26/Resources/Showcases/DigitalHumans).
-- **Отражение окружения размывают по шероховатости.** В [Filament](https://google.github.io/filament/Filament.html) уровень размытия — `r·(2 − r)`: при 0,57 это 0,82 пути до полного размытия.
+- **Albedo lights are not stored.** The scans it is removed in a separate step: [De-Lighting Tool](https://github.com/Unity-Technologies/DeLightingTool) Unity removes large brightness differences and leaves a small pattern. We have a source – not a scan, and a model of the generator on the drawn concept, but the trouble is the same.
+- **Skin glare is weaker than that of other dielectrics.** Epic puts the skin Specular 0,35 — this is 2,8 % reflection in the forehead — and roughness [from 0,4](https://dev.epicgames.com/documentation/unreal-engine/creating-human-skin-in-unreal-engine), in digital people — [two-piece](https://docs.unrealengine.com/4.26/Resources/Showcases/DigitalHumans).
+- **The reflection of the environment is blurred by roughness.**  [Filament](https://google.github.io/filament/Filament.html) blur level – `r·(2 − r)`: with 0,57 it is the 0,82 path to complete blur.
 
-## Что умеет движок
+## Engine capabilities
 
-- Свой материал: GGX, отражение 4 % в лоб для всех диэлектриков; вес блика 1 до шероховатости 0,5 и 0 от 0,8 ([`material_brdf.glsl`](../../../OpenGothic/shader/lighting/material_brdf.glsl)). Тело оригинала — без записи материала: только диффуз.
-- Отражение неба в окружающем свете — смесь резкого неба и рассеянного с весом `r²` ([`ambient_light.frag`](../../../OpenGothic/shader/lighting/ambient_light.frag)): при 0,57 резкого неба остаётся 68 %, у Filament при той же шероховатости отражение почти целиком размыто. Вертикальное лицо отражает небо у горизонта, самое светлое.
-- Отдельного признака кожи в G-буфере нет: он записан в [шаге 7 плана движка](../2026-11-hero-head/engine-plan.md#7-шейдеры-кожи-глаз-и-волос) вместе с рассеянием.
+-  GGX, reflection of 4 % in the forehead for all dielectrics;  1 glare weight to 0,5 and 0 roughness 0,8 ([`material_brdf.glsl`](../../../OpenGothic/shader/lighting/material_brdf.glsl)). Body of the original - without recording material: only diffuse.
+- The reflection of the sky in ambient light is a mixture of sharp sky and scattered with weight `r²` ([`ambient_light.frag`](../../../OpenGothic/shader/lighting/ambient_light.frag)): with 0,57 of a sharp sky, 68 % remains, with Filament with the same roughness, the reflection is almost completely blurred. Vertical face reflects the sky at the horizon, the brightest.
+- There is no separate skin sign in the G buffer: it is recorded in [step 7 of the engine plan](../2026-11-hero-head/engine-plan.md#7-shaders-of-skin-eyes-and-hair) along with scattering.
 
-Вывод: в нынешнем свете движка физически верная шероховатость кожи (0,4–0,55) даёт блик сильнее, чем у настоящей кожи, и рядом с матовым телом он читается пластиком. Пока у кожи нет своего шейдера, её шероховатость стоит внутри полосы, где движок гасит блик.
+Conclusion: in the current light of the engine, the physically true roughness of the skin (0,4–0,55) gives a more glare than that of real skin, and next to the matte body it is read with plastic. While the skin does not have its shader, its roughness is inside the strip, where the engine extinguishes the glare.
 
-## Что сделано
+## Work completed
 
-Всё — в [`skin_material.py`](../../../scripts/content/npc/skin_material.py), три правки.
+All in [`skin_material.py`](../../../scripts/content/npc/skin_material.py), three edits.
 
-1. **Свет снимается с карты.** С открытой кожи убирается 75 % перепада яркости крупнее 12 мм; оттенок не меняется. Тоньше 12 мм — линии морщин, веки, мешки под глазами — остаётся как есть. Лоб теперь светлее щёк в 1,21 раза.
-2. **Тон по каналам.** Открытое лицо получает цвет кожи тела: и яркость, и оттенок. Усиление одно на всю голову, поэтому губы, щёки и тени сохраняют своё отличие. Опорная зона шире прежней: лоб, щёки, нос вместо полосы под глазами. Нарисованная на карте щетина получает только яркость: с оттенком кожи серая щетина зеленела.
-3. **Шероховатость открытой кожи 0,66** вместо 0,52. Выбрана по лесенке 0,52 / 0,60 / 0,66 / 0,72 / 0,90: при 0,60 белые полосы на лбу ещё видны, при 0,72 лицо уже как матовое. Нос и лоб по-прежнему глаже на 0,05–0,07, губы — 0,38. С солнцем в лицо блик теперь добавляет к коже 1–5 % вместо 2–13 %, под скользящим светом — в 3–5 раз меньше прежнего. Лесенка переснята кадром игры, выбор тот же: [ниже](#лесенка-шероховатости-при-настоящей-экспозиции).
+1. **Lights off the map.** With open skin removed 75 % brightness difference larger than 12 mm; hues unchanged. Thinner 12 mm - lines of wrinkles, eyelids, bags under the eyes - remains as it is. Forehead now lighter cheek 1,21 times.
+2. **Tone through the channels.** The open face gets the color of the skin of the body: both brightness and hue. The magnification is one for the whole head, so the lips, cheeks and shadows retain their difference. The reference zone is wider than the former: forehead, cheeks, nose instead of a strip under the eyes. The bristles painted on the map receive only brightness: with a skin tone, the gray bristles are green.
+3. **Roughness of open skin 0,66** instead 0,52. Selected by the 0,52 / 0,60 / 0,66 / 0,72 / 0,90: with 0,60, the white stripes on the forehead are still visible, with 0,72, the face is already matte. Nose and forehead still smoother on 0,05–0,07, lips — 0,38. With the sun in the face, glare now adds 1–5 % to the skin instead of 2–13 %, under sliding light – 3–5 times less than before. The game is re-shot, the same choice: [below](#the-roughness-ladder-at-this-exposition).
 
-![Карта цвета лица: было и стало](skin-sun-face2-maps.jpg)
+![Character Color Map: It Was and Became](skin-sun-face2-maps.jpg)
 
-## Что получилось
+## What happened
 
-Второе лицо пересобрано сборщиком; шаг кожи считает 44 с. Числа этой таблицы сняты с кадров, растянутых стендом, — верные в разделе [«Пересчёт при настоящей экспозиции»](#пересчёт-при-настоящей-экспозиции).
+The second person reassembled by the assembler; skin step counts as 44 s The numbers of this table are taken from the frames stretched by the test bench - the correct ones in the section ["Recalculation at this exhibition"](#recalculation-at-this-exhibition).
 
-| Что | Было | Стало | У шеи тела |
+| What | It was | Stallo | The neck of the body |
 |---|---|---|---|
-| Солнце в лицо: лоб | (255, 255, 225) | (255, 228, 175) | (255, 214, 150) |
-| Солнце в лицо: выбитых пикселей лица | 2,7 % | 0,3 % | — |
-| Солнце в лицо, освещённая кожа без выбитого красного: зелёный и синий к красному | 0,44 и 0,28 | 0,45 и 0,23 | 0,43–0,45 и 0,19–0,20 |
-| Солнце сверху-сзади, щёки в тени: зелёный и синий к красному | 0,53 и 0,53 | 0,57–0,60 и 0,42–0,44 | 0,61 и 0,49 |
-| Солнце сверху-сзади: выбитых пикселей лица | 3,2 % | 0,9 % | — |
-| Факел, щёки: зелёный и синий к красному | 0,41 и 0,28–0,30 | 0,43–0,47 и 0,24–0,27 | 0,50 и 0,27 |
-| Карта: лоб к щекам по яркости | 1,86 | 1,21 | — |
-| Шероховатость открытой кожи, медиана с рельефом | 0,57 | 0,69 | 0,90 |
+| Sun to face: forehead | (255, 255, 225) | (255, 228, 175) | (255, 214, 150) |
+| Sun in the face: knocked out pixels of the face | 2,7 % | 0,3 % | — |
+| Sun to face, illuminated skin without broken red: green and blue to red | 0,44 and 0,28 | 0,45 and 0,23 | 0,43–0,45 and 0,19–0,20 |
+| Sun from top to back, cheeks in shade: green and blue to red | 0,53 and 0,53 | 0,57–0,60 and 0,42–0,44 | 0,61 and 0,49 |
+| Sun from top to back: the pixels of the face | 3,2 % | 0,9 % | — |
+| Torch, cheeks: green and blue to red | 0,41 and 0,28–0,30 | 0,43–0,47 and 0,24–0,27 | 0,50 and 0,27 |
+| Map: forehead to cheeks in brightness | 1,86 | 1,21 | — |
+| Roughness of open skin, median with relief | 0,57 | 0,69 | 0,90 |
 
-Ограничители выполнены: расхождение щёк и шеи не больше 0,07, выбитых пикселей меньше 1 %. Экспозиция движка подстраивается под кадр, поэтому сравнивать можно только отношения внутри одного кадра, а не яркости между кадрами.
+Restrictions are fulfilled: the discrepancy of the cheeks and neck is no more than 0,07, the pixels are knocked out less 1 %. The engine exposure adjusts to the frame, so you can only compare the relationship within one frame, and not the brightness between frames.
 
-Что видно:
-- на солнце голова и шея — одного загорелого тона, бледной розовой маски нет;
-- лоб светлый, но с цветом и морщинами;
-- при факеле ушло белое пятно на щеке у уха, блик на носу и лбу остался мягким;
-- под солнцем сверху-сзади лицо всё ещё темнее и холоднее шеи на свету — это свет движка, см. ниже;
-- там же по лицу идут тёмные пятна. Здесь они сначала были записаны на свет движка — это неверно: их рисовала [ошибка SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), от кожи и её карт они не зависят. Исправлена в тот же день; кадры этой заметки сняты до правки.
+What do you see:
+- in the sun head and neck - one tanned tone, pale pink mask is not;
+- brow is light, but with color and wrinkles;
+- with the torch went white spot on the cheek of the ear, the glare on the nose and forehead remained soft;
+- under the sun from above and behind, the face is still darker and colder than the neck in the light - this is the engine light, see below;
+- there are dark spots on the face. Here they were first recorded on the light of the engine — this is wrong: they were drawn by [mistake SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), they do not depend on the skin and its maps. Corrected the same day; the footage of this note is taken before editing.
 
-## Пересчёт при настоящей экспозиции
+## Recalculation at this exhibition
 
-2026-11-13, после вопроса пользователя про кадр «солнце сверху-сзади». Нашлись две ошибки съёмки, обе не в коже.
+2026-11-13, after the user's question about the frame "the sun above and behind". There were two mistakes in the shooting, both not in the skin.
 
-- **Стенд растягивал яркость.** Оверлей стенда по умолчанию тянет кадр так, чтобы ярчайшие 2 % стали почти белыми (`overlay bright`), а сценарий [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench) его не выключал. Кадры выше в этой заметке и в [проверке лица в игре](../2026-11-npc-pipeline/likeness.md#в-игре-2026-11-13) были светлее кадра игры, и «выбитые» лоб и шея — работа растяжки, а не экспозиции движка. Сценарий теперь выключает оверлей.
-- **Пятна на лице в тени** рисовала [ошибка SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), исправлена.
+- **The test bench stretched the brightness.** The overlay test bench by default pulls the frame so that the brightest 2 % becomes almost white (`overlay bright`), and the [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench) script does not turn it off. The footage above in this note and in [face-check](../2026-11-npc-pipeline/likeness.md#in-game-2026-11-13) was lighter than the game frame, and the "knocked out" forehead and neck is the work of stretching, not the engine exposure. The script now turns off overlay.
+- **Spots on the face in the shadows** draws [mistake SSAO](../../engine/2026-11-13-ssao-behind-camera/README.md), corrected.
 
-Обе головы — с картами до правки кожи и с нынешними — сняты заново тем же сценарием: кадр игры, SSAO исправлен. Медианы зон кадра 1920×1080.
+Both heads – with cards to skin editing and with current ones – are shot again in the same scenario: game frame, SSAO corrected. Median frame zones 1920×1080.
 
-| Что | Было | Стало | У шеи тела |
+| What | It was | Stallo | The neck of the body |
 |---|---|---|---|
-| Солнце в лицо: лоб | (227, 185, 157) | (195, 151, 113) | (104–125, 67–80, 49–57) |
-| Солнце в лицо: щёки | (125–130, 81–84, 67–70) | (119–123, 78–80, 56–57) | то же |
-| Солнце в лицо, щёки: зелёный и синий к красному | 0,40 и 0,27 | 0,41 и 0,21 | 0,39–0,41 и 0,20–0,22 |
-| Солнце в лицо: лоб ярче щёк | в 4,9 раза | в 3,5 раза | — |
-| Солнце сверху-сзади, щёки в тени: зелёный и синий к красному | 0,56–0,58 и 0,59–0,61 | 0,59 и 0,48 | 0,64 и 0,51 |
-| Факел, щёки: зелёный и синий к красному | 0,43–0,52 и 0,33–0,43 | 0,45–0,53 и 0,27–0,34 | 0,50 и 0,29 |
-| Выбитых пикселей лица | 0 % | 0 % | — |
+| Sun to face: forehead | (227, 185, 157) | (195, 151, 113) | (104–125, 67–80, 49–57) |
+| Sun to face: cheeks | (125–130, 81–84, 67–70) | (119–123, 78–80, 56–57) | same |
+| Sun to face, cheeks: green and blue to red | 0,40 and 0,27 | 0,41 and 0,21 | 0,39–0,41 and 0,20–0,22 |
+| Sun to face: forehead brighter cheek |  4,9 -fold |  3,5 -fold | — |
+| Sun from top to back, cheeks in shade: green and blue to red | 0,56–0,58 and 0,59–0,61 | 0,59 and 0,48 | 0,64 and 0,51 |
+| Torch, cheeks: green and blue to red | 0,43–0,52 and 0,33–0,43 | 0,45–0,53 and 0,27–0,34 | 0,50 and 0,29 |
+| The pixels of the face knocked out | 0 % | 0 % | — |
 
-Что это меняет в выводах:
+What it changes in the conclusions:
 
-- **Оттенок сведён** — вывод тот же и по чистым кадрам точнее: щёки и шея расходятся не больше чем на 0,05 при всех трёх светах, до правки синего у щёк было больше на 0,04–0,14.
-- **Лоб не выгорал.** В кадре игры он не доходил до белого ни до правки, ни после. Запечённый свет делал его в 4,9 раза ярче щёк, теперь в 3,5. Остаток — 1,21 в самой карте и свет солнца сверху, к которому лоб повёрнут сильнее щёк; по отдельности не мерялось.
-- **Числа таблицы «Что получилось»** про лоб, шею и выбитые пиксели сняты с растянутых кадров и абсолютными значениями неверны. Доли каналов там сжаты растяжкой одинаково у головы и шеи, сравнение между ними остаётся в силе.
-- **Шероховатость 0,66** выбиралась по растянутым кадрам с пятнами SSAO. Лесенка переснята кадром игры — [следующий раздел](#лесенка-шероховатости-при-настоящей-экспозиции): выбор подтвердился.
+- **Shade reduced** — the conclusion is the same and pure frames more precisely: cheeks and neck diverge no more than on 0,05 with all three lights, before the editing of blue cheeks was more on the side 0,04–0,14.
+- **The forehead didn't burn out.** In the frame of the game, he did not reach white, either before editing or after. The baked light made it 4,9 times brighter than its cheeks, now in the 3,5. The residue is 1,21 in the map itself and the sunshine from above, to which the forehead is turned more strongly by the cheeks; single-handedly.
+- **Numbers of the "table What happened"** about the forehead, neck and pixels knocked out are removed from stretched frames and absolute values are incorrect. The portions of the channels are compressed by stretching equally at the head and neck, the comparison between them remains in force.
+- **Roughness 0,66** I was drawn from the stretched frames with the spots SSAO. The ladder reshot the game – [next section](#the-roughness-ladder-at-this-exposition): the choice was confirmed.
 
-## Лесенка шероховатости при настоящей экспозиции
+## The Roughness Ladder at this Exposition
 
-2026-11-13. Пользователь на вопрос, переснять ли лесенку: «да, давай». Шероховатость 0,66 выбиралась по кадрам, которые стенд растягивал по яркости, и с пятнами SSAO на лице.
+2026-11-13. The user asked if he could re-shoot the ladder: Yes, "come on.". The roughness of 0,66 was selected from the frames that the test bench stretched in brightness, and with SSAO spots on the face.
 
-Пять копий контента второго лица. В каждой шаг кожи посчитан заново со своей шероховатостью открытой кожи: 0,52 / 0,60 / 0,66 / 0,72 / 0,90; всё остальное то же. Копия 0,66 совпала с собранной головой побайтно. Каждая снята сценарием [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench): кадр игры, SSAO исправлен, Ryzen, 1920×1080.
+Five copies of second-person content. In each step, the skin is counted again with its roughness of open skin: 0,52 / 0,60 / 0,66 / 0,72 / 0,90; everything else. A copy of 0,66 matched the collected head by byte. Each shot with [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench) script: game frame, SSAO corrected, Ryzen, 1920×1080.
 
-Два прогона одного контента дали одинаковые кадры: средняя разница пикселя лица не больше 0,11 уровня из 255, пикселей с разницей больше 4 уровней не больше 0,04 %. Поэтому шаг сравнивается с матовым прямо по пикселям. Матовый — 0,90: движок гасит блик своего материала полностью от 0,8.
+Two runs of the same content gave the same frames: the average face pixel difference is no more than 0,11 level from 255, pixels with a difference of no more than 4 levels 0,04 %. Therefore, the step is compared to matte straight on pixels. Matte – 0,90: the engine extinguishes the glare of its material completely from 0,8.
 
-![Лесенка шероховатости кожи: 0,52, 0,60, 0,66, 0,72, 0,90](skin-sun-face2-ladder.jpg)
+![Skin roughness ladder: 0,52, 0,60, 0,66, 0,72, 0,90](skin-sun-face2-ladder.jpg)
 
-*Сверху вниз: солнце в лицо; солнце сверху-сзади, висок; то же, лоб; факел, щека у уха. Кадры игры как есть.*
+*Top down: Sun in the face; sun from above, back, temple; same forehead; torch, cheek to ear. Game footage as is.*
 
-Что блик добавляет к коже — среднее зоны в линейном свете к тому же в матовом кадре, красный / зелёный / синий:
+What the glare adds to the skin is the middle zone in linear light, plus the matte frame, red/green/blue:
 
-| Что | 0,52 | 0,60 | 0,66 | 0,72 |
+| What | 0,52 | 0,60 | 0,66 | 0,72 |
 |---|---|---|---|---|
-| Солнце в лицо: лоб, нос, щёки, по всем каналам | 2–13 % | 1–8 % | 1–5 % | 0–3 % |
-| Солнце сверху-сзади: лоб | 33 / 61 / 78 % | 20 / 35 / 44 % | 10 / 18 / 22 % | 4 / 6 / 7 % |
-| Солнце сверху-сзади: щёки | 7 / 16 / 27 % | 4 / 8 / 14 % | 2 / 4 / 6 % | 0 / 1 / 2 % |
-| Факел: щёки | 10 / 23 / 34 % | 5 / 11 / 17 % | 2 / 5 / 7 % | 1 / 1 / 2 % |
-| Пикселей лица ярче матового в полтора раза и больше, худший из 11 кадров | 1,8 % | 1,0 % | 0,4 % | 0,01 % |
-| То же, ярче вдвое и больше | 1,0 % | 0,5 % | 0,02 % | 0 % |
-| Самое яркое место к матовому, худший кадр | в 6,7 раза | в 4,1 раза | в 2,4 раза | в 1,5 раза |
-| Щёки в тени: синий к красному (у шеи 0,51; матовые 0,45) | 0,51 | 0,51 | 0,48 | 0,45 |
-| Щёки у факела: синий к красному (у шеи 0,29; матовые 0,27) | 0,33 | 0,32 | 0,30 | 0,28 |
+| Sun to face: forehead, nose, cheeks, all channels | 2–13 % | 1–8 % | 1–5 % | 0–3 % |
+| Sun from top to back: forehead | 33 / 61 / 78 % | 20 / 35 / 44 % | 10 / 18 / 22 % | 4 / 6 / 7 % |
+| Sun from top to back: cheeks | 7 / 16 / 27 % | 4 / 8 / 14 % | 2 / 4 / 6 % | 0 / 1 / 2 % |
+| Torch: cheeks | 10 / 23 / 34 % | 5 / 11 / 17 % | 2 / 5 / 7 % | 1 / 1 / 2 % |
+| Pixels face brighter matte one and a half times and more, the worst of 11 frames | 1,8 % | 1,0 % | 0,4 % | 0,01 % |
+| Same thing, double brighter and bigger | 1,0 % | 0,5 % | 0,02 % | 0 % |
+| The brightest place to matt, the worst frame |  6,7 -fold |  4,1 -fold |  2,4 -fold |  1,5 -fold |
+| Cheeks in the shade: blue to (red neck 0,51; matte 0,45) | 0,51 | 0,51 | 0,48 | 0,45 |
+| The cheeks of the torch: blue to (red neck 0,29; matte 0,27) | 0,33 | 0,32 | 0,30 | 0,28 |
 
-Что видно:
+What do you see:
 
-- **Под прямым солнцем в лицо шаги почти не различаются.** Блик добавляет к зоне лица не больше 13 % и при 0,52; белых полос на лбу там нет ни при одном шаге.
-- **Белое даёт скользящий свет.** Солнце сверху-сзади задевает лоб и висок, факел — щёку у уха. При 0,52 там белые пятна и полосы по морщинам, в 4–7 раз ярче матовой кожи. При 0,60 они меньше, но ещё белые.
-- **При 0,66** на виске остаётся мягкий отсвет цвета кожи, на щеке у факела — едва заметная светлая полоска. Белого нет.
-- **При 0,72** отсвета почти нет, лицо читается матовым, как при 0,90 и как тело.
-- **Оттенок** от шага зависит слабо: щёки расходятся с шеей не больше чем на 0,06 на шагах от 0,52 до 0,72; у матового 0,90 в тени — на 0,08 по зелёному. Отражение неба добавляет щекам в тени синего, и с блеском они по синему ближе к шее.
+- **Under the direct sun in the face steps are almost not different.** Blik adds no more than 13 % to the face area and 0,52; there are no white stripes on the forehead at any step.
+- **White gives you a sliding light.** The sun from above and behind touches the forehead and temple, the torch touches the cheek at the ear. With 0,52, there are white spots and stripes on wrinkles, 4–7 times brighter than matte skin.  0,60 is smaller, but still white.
+- **Primary 0,66** there is a soft light on the temple of the skin color, on the cheek at the torch - a barely noticeable light stripe. No white.
+- **Primary 0,72** there is almost no light, the face is matte, as in 0,90 and as a body.
+- **The shade** the step varies slightly: the cheeks diverge from the neck no more than on 0,06 in steps from 0,52 to 0,72; matte 0,90 in the shade - on 0,08 in green. The reflection of the sky adds to the cheeks in the shade of blue, and with a shine they are blue closer to the neck.
 
-Вывод: **0,66 остаётся** — это первый шаг без белого, и кожа на нём ещё не матовая. Прежний выбор по растянутым кадрам совпал: растяжка меняла яркость кадра, но не порядок шагов. Контент не менялся.
+ **0,66 remains** is the first step without white, and the skin on it is not yet matte. Previous choice for stretched frames coincided: stretching changed the brightness of the frame, but not the order of steps. The content hasn't changed.
 
-## Голова героя 3a с принятой кожей
+## Head of 3a hero with accepted skin
 
-2026-11-14. После приёмки кожи на втором лице пользователь на вопрос, пересобрать ли голову героя 3a: «Да, пересобрать». Голова 3a была собрана 12 ноября — до правок кожи и до шагов формы, добавленных позже.
+2026-11-14. After the skin is taken on the second person, the user is asked whether to reassemble the head of the 3a hero: "Yes, reassemble the head of the character". The head of 3a was assembled by 12 on November - before the skin edits and before the shape steps added later.
 
-Пересобрана сборщиком как есть, одной командой, с ручными файлами 3a (`params-3a.json`, `picks-3a.json`) и готовыми моделями генератора. Прежняя сборка сохранена копией: `~/.local/share/gothic-ai/mpfb/work/build-backup/hero-3a-20261112`. Обе сняты сценарием [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench): кадр игры, SSAO исправлен, тело оригинала.
+Reassembled by the assembler as is, one team, with manual 3a (`params-3a.json`, `picks-3a.json`) and ready-made generator models. Previous assembly saved by a copy: `~/.local/share/gothic-ai/mpfb/work/build-backup/hero-3a-20261112`. Both shot with [`npc-head-look.bench`](../../../scripts/bench/npc-head-look.bench) script: game frame, SSAO corrected, body of original.
 
-![Голова 3a: было и стало при трёх светах](skin-sun-3a-before-after.jpg)
+![ 3a Head: It Was and Became in Three Lights](skin-sun-3a-before-after.jpg)
 
-*Сверху сборка 12 ноября, снизу пересборка. Кадры игры как есть.*
+*On top of the assembly 12 November, bottom of the reassembly. Game footage as is.*
 
-Шаг кожи на 3a: лоб в карте светлее щёк в 1,50 раза → 1,14; усиление по каналам 1,32 / 1,50 / 1,25; шероховатость открытой кожи 0,66, с рельефом медиана 0,67.
+Skin step on 3a: forehead in the card lighter cheek in 1,50 times → 1,14; channelization 1,32 / 1,50 / 1,25; roughness of open skin 0,66, with median relief 0,67.
 
-Зелёный и синий к красному, медианы зон кадра:
+Green and blue to red, medians of frame areas:
 
-| Что | Было | Стало | У шеи тела |
+| What | It was | Stallo | The neck of the body |
 |---|---|---|---|
-| Солнце в лицо: лоб | 0,54 и 0,36 | 0,53 и 0,27 | 0,52 и 0,24 |
-| Солнце в лицо: щёки | 0,38 и 0,23 | 0,43 и 0,22 | то же |
-| Солнце в лицо: лоб ярче щёк | в 1,74 раза | в 1,29 раза | — |
-| Солнце сверху-сзади: лоб | 0,43 и 0,41 | 0,59 и 0,49 | 0,65 и 0,49 |
-| Солнце сверху-сзади: щёки | 0,41 и 0,41 | 0,53 и 0,43 | то же |
-| Факел: лоб | 0,35 и 0,24 | 0,45 и 0,27 | 0,50 и 0,29 |
-| Факел: щёки | 0,34 и 0,25 | 0,42 и 0,26 | то же |
+| Sun to face: forehead | 0,54 and 0,36 | 0,53 and 0,27 | 0,52 and 0,24 |
+| Sun to face: cheeks | 0,38 and 0,23 | 0,43 and 0,22 | same |
+| Sun to face: forehead brighter cheek |  1,74 -fold |  1,29 -fold | — |
+| Sun from top to back: forehead | 0,43 and 0,41 | 0,59 and 0,49 | 0,65 and 0,49 |
+| Sun from top to back: cheeks | 0,41 and 0,41 | 0,53 and 0,43 | same |
+| Torch: forehead | 0,35 and 0,24 | 0,45 and 0,27 | 0,50 and 0,29 |
+| Torch: cheeks | 0,34 and 0,25 | 0,42 and 0,26 | same |
 
-Что видно и что вышло по ограничителю:
+What you see and what comes out of the limiter:
 
-- **Голова и шея на солнце — одного загорелого тона.** Бледно-розовой головы над оранжевой шеей нет, белёсый лоб ушёл.
-- **Лоб сошёлся с шеей:** расхождение не больше 0,06 при всех трёх светах, было до 0,22.
-- **Щёки краснее шеи сверх ограничителя.** По зелёному они расходятся с шеей на 0,09 на солнце, 0,12 в тени и 0,08 у факела при ограничителе 0,07; было 0,14, 0,24 и 0,15. У концепта 3a щёки румянее лба, а шаг кожи даёт одно усиление на всю голову и разницу зон сохраняет. У второго лица щёки и лоб одного тона, там расхождения нет.
+- **Head and neck in the sun - one tanned tone.** There is no pale pink head above the orange neck, the white forehead has gone.
+- **Forehead's in the neck:** the difference is not greater than 0,06 at all three lights 0,22.
+- **The cheeks are redder than the neck above the limiter.** In green, they diverge from the neck to 0,09 in the sun, 0,12 in the shade and 0,08 in the torch with the limiter 0,07; was 0,14, 0,24, and 0,15. The 3a concept has cheeks that are more rosy than the forehead, and the step of the skin gives one gain over the whole head and saves the difference of zones. The second person has the cheeks and forehead of the same tone, there is no discrepancy.
 
-Пересборка меняет не только кожу — сборщик целиком пересчитал голову нынешними шагами:
+Reassembly changes not only the skin - the assembler completely recalculated the head with current steps:
 
-![Лист похожести 3a: сборка 12 ноября и пересборка](skin-sun-3a-likeness.jpg)
+![ 3a similarity sheet: November 12 build and reassembly](skin-sun-3a-likeness.jpg)
 
-*Сверху сборка 12 ноября, снизу пересборка. Столбцы: концепт, модель генератора, наша голова в Cycles. На этом листе Cycles ещё рисует карту до шага кожи; с того же дня лист рисует [карту игры](../2026-11-npc-pipeline/likeness.md#лист-рисует-карту-кожи-игры).*
+*On top of the assembly 12 November, bottom of the reassembly. Columns: concept, model generator, our head in the Cycles. On this sheet, Cycles still draws a map to the skin step; from the same day the leaf [game-play](../2026-11-npc-pipeline/likeness.md#leaf-draws-games-skin-map).*
 
-- **Рельеф.** Складки лба и носогубные складки теперь в вершинах и в карте нормалей. Мерки формы те же или чуть лучше: точки лица к концепту — медиана 2,4 → 2,3 мм, нос 2,9 → 2,3 мм.
-- **Волосы темнее.** Шкала цвета прядей теперь снимается с концепта: её светлый край был (175, 125, 70), стал (106, 77, 55). На листе похожести волосы темнее и серее концепта.
-- **Глаза серее.** Прежняя радужка была нарисованной голубой текстурой; новая берётся с концепта и вышла серо-голубой.
-- **Борода светлее и реже.** На солнце она читается светлой щетиной, у концепта борода плотная и темнее. Редкая борода отмечена и у второго лица.
-- **Срез головы у шеи** под ухом и тёмная полоса у бровей были и остались.
+- **relief.** Forehead folds and nasolabial folds are now in the tops and in the map of normals. The shape measures are the same or slightly better: face points to the concept - median 2,4 → 2,3 mm, nose 2,9 → 2,3 mm.
+- **Hair is darker.** The strand color scale is now removed from the concept: its light edge was (175, 125, 70), became the first of its kind (106, 77, 55). On the similarity sheet, the hair is darker and grayer than the concept.
+- **Eyes greyer.** The previous iris was painted with a blue texture; the new one comes from the concept and comes out gray-blue.
+- **Beard is lighter and less frequent.** In the sun, it is read with light bristles, the concept of the beard is dense and darker. Rare beard marked in the second person.
+- **Head slice at the neck** the dark band of the eyebrows was and remained under the ear.
 
-Пробовалась подмена: пересобранная голова с прежней шкалой цвета волос. Не годится — новые пряди читают шкалу по-своему, волосы и борода выходят жёлто-рыжими.
+Trying the substitution: reassembled head with the same scale of hair color. Not good - new strands read the scale in their own way, hair and beard come out yellow-red.
 
-## Что осталось
+## Remaining work
 
-- **Свет движка.** В тени лицо освещено только синим небом, отражённого от земли света нет. Это свет всей игры: [план графики](../../../docs/graphics-plan.md).
-- **Шейдер кожи** ([шаг 7 плана движка](../2026-11-hero-head/engine-plan.md#7-шейдеры-кожи-глаз-и-волос)): признак кожи, отражение 2,8 % вместо 4 %, размытие отражения неба по шероховатости, рассеяние. С ним шероховатость можно вернуть к измеренной для кожи.
-- **Уши** розовее лица: на карте они красные, общий оттенок их не сводит.
-- **Нос** темнее и краснее щёк — это цвет концепта, он оставлен.
-- **Срез головы** у шеи виден гранью под ухом: шея — [шаг 6 переноса формы](../2026-11-npc-pipeline/shape.md#способ).
-- Проверено на двух лицах и на теле оригинала; на своём теле героя не проверялось.
-- У головы 3a щёки краснее шеи сверх ограничителя: шаг кожи сводит тон одним усилением на всю голову.
-- Лист сверки Cycles рисуется с исходной картой цвета и не изменился.
-- Лист «по причинам» при настоящей экспозиции не переснят.
-- Лесенка шероховатости снята в полдень и у факела на одном лице. Низкое солнце утра и вечера и лампы города ночью не снимались.
+- **Light engine.** In the shadows, the face is illuminated only by the blue sky, there is no light reflected from the earth. It's the light of the whole game: [schedule](../../../docs/graphics-plan.md).
+- **Skin shader** ([step 7 of the engine plan](../2026-11-hero-head/engine-plan.md#7-shaders-of-skin-eyes-and-hair)): skin sign, reflection 2,8 % instead of 4 %, blurring of the reflection of the sky in roughness, scattering. With it, roughness can be returned to measured for the skin.
+- **Ears** they are red on the map, the overall shade does not bring them down.
+- **nose** darker and redder cheek is the color of the concept, it is left behind.
+- **Slice of the head** the neck is visible under the ear: the neck — [step 6 of form transfer](../2026-11-npc-pipeline/shape.md#approach).
+- Tested on two faces and on the body of the original; hero's body was not tested.
+- The head 3a cheeks redder neck over the limiter: the step of the skin reduces the tone with one strengthening of the whole head.
+-  Cycles Reconciliation Sheet is drawn with the original color map and has not changed.
+- The "for reasons" sheet will not be re-exposed at this exhibition.
+- The roughness ladder is removed at noon and at the torch on one face. The low sun of morning and evening and the city lamps at night were not removed.
 
-## Команды
+## Commands
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work/build/face2
@@ -209,19 +209,19 @@ python scripts/content/npc/build_head.py ~/.local/share/gothic-ai/content-source
 TEMPEST_WINDOW_SIZE=1920x1080 BENCH_HOST=ryzen OPENGOTHIC_CONTENT=$W/content scripts/bench.sh npc-head-look <папка>
 ```
 
-Вариант для сравнения — копия `$W/content`, в которой заменена одна карта в `materials/head/` (упаковка — `texpack`).
+A comparison option is a copy of `$W/content`, which replaces one card in `materials/head/` (packaging — `texpack`).
 
-Лесенка шероховатости: шаг кожи запускается так, как его запускает сборщик (команда — в `$W/material/log.txt`), с другим `ROUGH` и в свою папку; его `skin_orm.png` пакуется в копию контента. Замер и лист по папкам прогонов:
+Roughness Ladder: Skin step is started as it is started by the collector (team – in `$W/material/log.txt`), with another `ROUGH` and in its folder;  `skin_orm.png` is packed into a copy of the content. Meter and sheet on run folders:
 
 ```
 python reports/content/2026-11-npc-hair/tools/skin_ladder.py <лист.jpg> --matte 0,90 0,52=<папка> 0,60=<папка> 0,66=<папка> 0,72=<папка> 0,90=<папка>
 ```
 
-## Журнал
+## Log
 
-- 2026-11-13 — разбор и правка. Семь вариантов контента сняты в игре: исходный, без блика, с оттенком тела, оба вместе, лесенка шероховатости 0,60 / 0,66 / 0,72. Причины по убыванию: оттенок карты, свет концепта в карте, блик в полную силу. Шаг кожи снимает свет с карты, сводит цвет с телом по каналам, шероховатость 0,66. Второе лицо пересобрано и снято; ждёт оценки пользователя.
-- 2026-11-13 — пользователь спросил про кадр «солнце сверху-сзади»: что за странное лицо. Тёмные пятна оказались не светом движка, а ошибкой SSAO — пробы за камерой читались с экрана. [Разбор и правка](../../engine/2026-11-13-ssao-behind-camera/README.md).
-- 2026-11-13 — пересчёт при настоящей экспозиции: сценарий проверки не выключал растяжку яркости стенда. «Было» и «стало» пересняты кадром игры с исправленным SSAO. Оттенок сведён — подтверждено; лоб в игре не выгорал, выбитые пиксели были растяжкой.
-- 2026-11-13 — лесенка шероховатости переснята кадром игры: 0,52 / 0,60 / 0,66 / 0,72 / 0,90 при трёх светах. Белый блик даёт скользящий свет — солнце сверху-сзади на лбу и виске, факел на щеке; при 0,52 и 0,60 он белый, при 0,66 остаётся отсвет цвета кожи, при 0,72 лицо матовое. 0,66 подтверждена, контент не менялся.
-- 2026-11-13 — пользователь принял кожу с шероховатостью 0,66: «Да, 0,66».
-- 2026-11-14 — голова героя 3a пересобрана сборщиком с принятой кожей и снята «было | стало». Голова и шея на солнце одного тона, лоб сошёлся с шеей; щёки краснее шеи на 0,08–0,12 по зелёному. Вместе с кожей поменялись рельеф, цвет волос и глаз, борода. Ждёт оценки пользователя.
+- 2026-11-13 — parsing and editing. Seven content options are filmed in the game: the original, no glare, with a body tint, both together, a ladder of roughness 0,60 / 0,66 / 0,72. Reasons for waning: map hue, concept light in the map, full-blown glare. Skin step removes light from the map, reduces color with the body through the channels, roughness 0,66. Second person reassembled and removed; waiting for the user's evaluation.
+- 2026-11-13 — the user asked about the frame "the sun from above and behind": what a strange face. Dark spots were not the light of the engine, and the error SSAO – the sample behind the camera read from the screen. [Discussion and editing](../../engine/2026-11-13-ssao-behind-camera/README.md).
+- 2026-11-13 — recalculation in the present exposure: the test script did not turn off the stretching of the brightness of the test bench. "Was" and "became" reshot the game frame with the corrected SSAO. Shade reduced - confirmed; the forehead in the game did not burn out, the knocked out pixels were stretching.
+- 2026-11-13 — the roughness ladder is reshot with the game frame: 0,52 / 0,60 / 0,66 / 0,72 / 0,90 at three lights. White glare gives a sliding light - the sun from above and behind on the forehead and temple, a torch on the cheek;  0,52 and 0,60 it is white, 0,66 leaves the skin color ray, 0,72 face matte. 0,66 confirmed, the content has not changed.
+- 2026-11-13 — users took skin with 0,66 roughness: "Yes, 0,66".
+- 2026-11-14 —  3a hero's head reassembled by a collector with accepted skin and filmed "was | became a". Head and neck in the sun of the same tone, forehead converged with neck; cheeks redder than neck on 0,08–0,12 green. Together with the skin, the relief, color of hair and eyes, beard changed. Waiting for user evaluations.

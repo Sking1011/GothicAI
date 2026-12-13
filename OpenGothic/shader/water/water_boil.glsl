@@ -19,7 +19,7 @@ void applyWaterBoilAndWaves(inout vec3 worldPos, inout vec3 worldNormal, vec2 uv
   worldOffset = vec3(0.0);
 
   const float waveMaxAmplitude = bucket[bucketId].waveMaxAmplitude;
-  const uint  waterId          = bucket[bucketId].waterId;
+  const uint  waterId          = bucket[bucketId].emberAuto;
 
   float amp = 0.0;
   if(waterId!=0u) {

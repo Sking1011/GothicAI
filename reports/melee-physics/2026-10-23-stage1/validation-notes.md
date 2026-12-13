@@ -1,158 +1,158 @@
-# Физическая боёвка, этап 1: клинок в тени
+# Physical Combat, Stage 1: Blade in the Shadow
 
-Проверено 25 октября 2026. **Критерии этапа 1 выполнены:** 2 316 замахов, `m5b` 14/14, 64/64 пар P30 с одинаковыми исходами и уроном, физические контракты и бюджет Mac пройдены. Решение о попадании, уроне, блоке, уклоне и комбо остаётся на старом пути.
+Verified by 25 October 2026. **The 1 stage criteria are met:** 2 316 swing `m5b` 14/14, 64/64 pair P30 with the same outcomes and damages, physical contracts and budget Mac passed. The decision to hit, damage, block, slant and combo stays on the old track.
 
-## Как работает
+## How it works
 
-`[GAME] melee_blade_shadow=1` включён по умолчанию. Отключение — `=0` или Marvin `toggle melee_blade_shadow`. При OFF не публикуются зоны тела, не выполняются теневые касты и не пишется журнал; после переключения ранее заведённые данные удаляются один раз. При удалении NPC из мира замах закрывается и его теневое состояние снимается сразу; при выходе fork-эпизода и при `close` сначала обрабатывается последняя опубликованная поза клинка без шага симуляции, затем дописывается замах. Подтверждение `close` отправляется только после записи журналов. В обоих OFF-прогонах раннера файла журнала нет.
+`[GAME] melee_blade_shadow=1` default. Disconnection - `=0` or Marvin `toggle melee_blade_shadow`. OFF does not publish body zones, perform shadow castes, and write a journal; after switching, previously entered data is deleted once. When NPC is removed from the world, the swing closes and its shadow state is removed immediately; when the fork episode is released and `close`, the last published blade pose without a simulation step is first processed, then a swing is added.  `close` confirmation is sent only after logs are recorded. In both OFF runs of the runner, there is no log file.
 
-Теневой атакующий — только `Npc::isHuman()`. Монстры, включая орков, сохраняют старые атаки и участвуют как цели. Позы `HitZones` публикуются независимо от наличия живого Jolt-рига: герой, волки и тела в headless-раннере также доступны запросу. Клинок не создаёт физических тел и не передаёт импульсов.
+The shadow attacker is just `Npc::isHuman()`. Monsters, including orcs, retain old attacks and engage as targets.  `HitZones` poses are published regardless of the presence of a live Jolt-riga: the hero, wolves and bodies in the headless-runner are also available for request. The blade does not create physical bodies and does not transmit impulses.
 
-- Для 1H/2H капсула радиусом 2 см идёт от `ZS_RIGHTHAND` вдоль локального −X до минимального X рамки действительного меша. Проверены `ITMW_1H_COMMON_01`, длина 90,25 см, и `ITMW_2H_BAU_AXE`, 67,429436 см; остальные участники используют свои меши, например кинжал 51,350983 см.
-- Кулак — капсула от кисти до пальца радиусом 6 см и от предплечья до кисти радиусом 4 см. В сегменте выбирается рука с большим пиком скорости; условные 12 см в метаданных кулака не заменяют геометрию костей.
-- На каждом имеющемся шаге физики предыдущая поза проходит к новой. Поворот вокруг рукояти делится на интервалы ≤5°. Переводящий каст средней ориентации расширен на огибающую вращения и дуги центра: тонкая цель между конечными позами не пропускается. В мире без активной симуляции выполняется запрос позы без добавления ненулевого шага Jolt.
-- Проверяются точные капсулы опубликованных `HitZones` и коллизия мира, предметов и обломков. Свой NPC исключён. Контакты сортируются по времени; повторная цель в том же замахе пропускается даже после чтения очереди. Первый контакт с миром закрывает весь замах, включая последующие кадры.
-- Старый исход наблюдается только в `commitDamage`: прежние проверки дальности/фокуса, те же предикаты защиты перед вызовом и фактическая разница HP после него. `takeDamage`, расчёт урона, RNG и `Pose::continueCombo` не изменены.
+- For 1H/2H, the capsule with a radius of 2 cm goes from `ZS_RIGHTHAND` along the local −X to the minimum X frame of the actual interference.  `ITMW_1H_COMMON_01`, length 90,25 cm, and `ITMW_2H_BAU_AXE`, 67,429436 cm; other participants use their own mixes, such as a 51,350983 cm.
+- Fist - a capsule from hand to finger with a radius of 6 cm and from the forearm to the hand with a radius of 4 cm. In the segment, a hand with a high peak speed is selected;  12 cm in fist metadata does not replace bone geometry.
+- At every step of physics, the previous posture passes to a new one. The rotation around the handle is divided into intervals ≤5°. Translating medium-orientated castes is extended to the envelope of rotations and arcs of the center: a subtle goal between the final poses is not missed. In a world without active simulation, a posture request is executed without adding a non-zero step Jolt.
+- Checked exact capsules published by `HitZones` and collision of the world, objects and debris. His NPC is ruled out. Contacts are sorted by time; repeat goal in the same swing is missed even after reading the queue. First contact with the world closes the whole swing, including the subsequent footage.
+- The old outcome is only observed in `commitDamage`: the previous range/focus checks, the same predicates of pre-call protection, and the actual difference in HP after it. `takeDamage`, damage calculation, RNG and `Pose::continueCombo` unchanged.
 
-## Активные окна
+## Active windows
 
-Профиль измеряется из MAN при первом использовании пары «анимация/длина оружия» и кэшируется у NPC. Корневое перемещение исключено: берётся скорость кончика относительно корня скелета. Соседние `OPTIMAL_FRAME` делят анимацию серединами между тегами. Порог — **max(100 см/с, 25% пика скорости сегмента)**. От optimal окно расширяется по соседним интервалам, пока скорость не опустится ниже порога; включается граничный интервал. Если optimal лежит на медленном участке, сохраняется ближайший интервал вокруг него. Конец исключающий, включая длительность последнего кадра. Окна ничего не разрешают в старом бое.
+The profile is measured from MAN when the animation/weapon length "pair is first used" and cached at the NPC. Root movement is excluded: the speed of the tip relative to the root of the skeleton is taken. Neighboring `OPTIMAL_FRAME` divide animations in the middle between tags. Threshold — **max(100 cm/s, 25% peak segment speed)**. From optimal, the window expands at adjacent intervals until the speed drops below the threshold; boundary-range. If optimal lies on a slow patch, the closest interval around it is maintained. End exclusive, including the duration of the last frame. Windows don't allow anything in an old fight.
 
-Время — от начала MAN при скорости 1; все ниже — 25 кадров/с. Для комбо это координата сегмента в общей анимации, а не задержка после предыдущего нажатия: прежний `continueCombo` переставляет начало слоя. Номера кадров отсчитываются после `frameClamp` относительно MAN. У правых человеческих атак optimal уже находится в нулевом кадре; это существующие данные.
+Time from the beginning of MAN at speed 1; all lower - 25 frames/s. For a combo, this is the segment coordinate in the overall animation, not the delay after the previous press: the previous `continueCombo` rearranges the beginning of the layer. The number of personnel is counted after `frameClamp` relative to MAN. Right-wing human attacks have optimal already in frame zero; it's the existing data.
 
-| Оружие / анимация | Сегмент | Кадры начало / optimal / последний | Начало / optimal / конец, мс | Пик / порог, см/с | Замахов героя |
+| Weapons/animation | Segment | Starting / optimal / Last | Beginning / optimal /end, MS | Peak/threshold, cm/s | Hero swing |
 |---|---:|---|---|---|---:|
-| 1H, вперёд `S_1HATTACK` | 0 | 0 / 3 / 8 | 0 / 120 / 360 | 3002,85 / 750,71 | 23 |
-| 1H, комбо `S_1HATTACK` | 1 | 32 / 35 / 37 | 1280 / 1400 / 1520 | 5670,56 / 1417,64 | 11 |
-| 1H, влево `T_1HATTACKL` | 0 | 0 / 2 / 9 | 0 / 80 / 400 | 1681,15 / 420,29 | 17 |
-| 1H, вправо `T_1HATTACKR` | 0 | 0 / 0 / 9 | 0 / 0 / 400 | 2570,64 / 642,66 | 15 |
-| 2H, вперёд `S_2HATTACK` | 0 | 0 / 4 / 5 | 0 / 160 / 240 | 2861,48 / 715,37 | 14 |
-| 2H, комбо `S_2HATTACK` | 1 | 35 / 44 / 45 | 1400 / 1760 / 1840 | 4148,65 / 1037,16 | 12 |
-| 2H, влево `T_2HATTACKL` | 0 | 0 / 4 / 11 | 0 / 160 / 480 | 2143,06 / 535,76 | 4 |
-| 2H, вправо `T_2HATTACKR` | 0 | 0 / 0 / 6 | 0 / 0 / 280 | 2372,27 / 593,07 | 14 |
-| Кулак `S_FISTATTACK` | 0 | 5 / 8 / 12 | 200 / 320 / 520 | 777,23 / 194,31 | 25 |
-| Кулак, комбо `S_FISTATTACK` | 1 | 19 / 23 / 28 | 760 / 920 / 1160 | 977,76 / 244,44 | 6 |
+| 1H, forward `S_1HATTACK` | 0 | 0 / 3 / 8 | 0 / 120 / 360 | 3002,85 / 750,71 | 23 |
+| 1H, combo `S_1HATTACK` | 1 | 32 / 35 / 37 | 1280 / 1400 / 1520 | 5670,56 / 1417,64 | 11 |
+| 1H, left `T_1HATTACKL` | 0 | 0 / 2 / 9 | 0 / 80 / 400 | 1681,15 / 420,29 | 17 |
+| 1H, right-hand `T_1HATTACKR` | 0 | 0 / 0 / 9 | 0 / 0 / 400 | 2570,64 / 642,66 | 15 |
+| 2H, forward `S_2HATTACK` | 0 | 0 / 4 / 5 | 0 / 160 / 240 | 2861,48 / 715,37 | 14 |
+| 2H, combo `S_2HATTACK` | 1 | 35 / 44 / 45 | 1400 / 1760 / 1840 | 4148,65 / 1037,16 | 12 |
+| 2H, left `T_2HATTACKL` | 0 | 0 / 4 / 11 | 0 / 160 / 480 | 2143,06 / 535,76 | 4 |
+| 2H, right-hand `T_2HATTACKR` | 0 | 0 / 0 / 6 | 0 / 0 / 280 | 2372,27 / 593,07 | 14 |
+| Kulak `S_FISTATTACK` | 0 | 5 / 8 / 12 | 200 / 320 / 520 | 777,23 / 194,31 | 25 |
+| Fist, combo `S_FISTATTACK` | 1 | 19 / 23 / 28 | 760 / 920 / 1160 | 977,76 / 244,44 | 6 |
 
-Итого герой — **141 замах: 66 1H, 44 2H, 31 кулаком**. Другие люди дали также `T_1HATTACKMOVE`, например с кинжалом: 120 / 600 / 640 мс, пик 2236,95, порог 559,24 см/с. Числа зависят от настоящего оружия и анимации, а не от фиксированной общей таблицы. Для обратных анимаций журнал различает показанный `optimal_ms` и границу доставки события `event_boundary_ms`; обычные атаки в таблице не обратные. Между двумя опубликованными позами каст обрезается пересечением их временного интервала с полуоткрытым окном. Даже если конечная поза уже за концом окна, активная часть прохода сохраняется. Перемещение точки контакта делится на время соответствующего участка поз, а не на длительность шага Jolt.
+Total hero — **141 swing: 66 1H, 44 2H, 31 with fist**. Other people also gave `T_1HATTACKMOVE`, such as with a dagger 120 / 600 / 640 ms, peak 2236,95, threshold 559,24 cm/s. Numbers depend on real weapons and animations, not a fixed common table. For reverse animations, the journal distinguishes between the `optimal_ms` shown and the event delivery boundary `event_boundary_ms`; normal attacks in the table are not reversed. Between two published poses, castes are cut by the intersection of their time interval with a half-open window. Even if the final pose is already at the end of the window, the active part of the passageway is retained. The movement of the point of contact is divided by the time of the corresponding section of the postures, not by the length of the step Jolt.
 
-## Журнал и расхождения
+## Journal and discrepancies
 
-Рядом с игровым `log.txt` находится `melee-blade-shadow.jsonl`: одна строка на замах, текущий файл ≤8 МиБ плюс `melee-blade-shadow.previous.jsonl` ≤8 МиБ. Запись и ротация защищены одним mutex. Имена NPC и оружия — ASCII-имена экземпляров скриптов; ID различает двух волков. Контакт сохраняет ID, часть и имя кости, мировую точку в см, долю клинка 0..1, скорость точки в см/с, угол 0..90° и шаг. Позиции атакующего и старой цели также записываются.
+Next to the `log.txt` game is `melee-blade-shadow.jsonl`: one line in swipes, the current file ≤8 MiB plus `melee-blade-shadow.previous.jsonl` ≤8 MiB. Recording and rotation are protected by one mutex.  NPC and weapons names – ASCII script instance names; ID distinguishes. Contact saves ID, part and name of bone, world point in cm, share of blade 0.1, point speed in cm/s, angle 0.90° and step. The positions of the attacker and the old target are also recorded.
 
-Угол — между нормалью поверхности и нормалью плоскости клинка, без знака; плоская ось оружия выбирается по меньшей из поперечных толщин рамки меша (+Y или +Z). Нулевой угол означает параллельные плоскости. Для мира записывается мировая точка; его идентификатор и нормаль в строку не включены. Идентичность цели снимком сохраняется до удаления NPC.
+Angle - between the normal surface and the normal plane of the blade, without a sign; the flat axis of the weapon is selected at least from the transverse thicknesses of the frame of the mesh (+Y or +Z). Zero angle means parallel planes. For the world, a world point is being recorded; identifier and normal are not included in the line. The identity of the target is retained until removed NPC.
 
-`comparison=null` означает два промаха, то есть расхождения нет; шестой класс расхождения не вводится. `world_before_target` имеет приоритет, если старый путь попал, но после остановки миром физика до старой цели не дошла. Мир включает землю и предметы: нельзя интерпретировать каждую такую строку как вертикальную стену.
+`comparison=null` it means two mistakes, there is no difference; the sixth class of divergence is not introduced. `world_before_target` priority if the old path has hit, but after the world stopped the physicist to the old goal did not reach. The world includes earth and objects: you cannot interpret each line as a vertical wall.
 
-| Место / набор | Оба в старую цель | Только старое | Только физика | Другая / лишняя цель | Мир раньше старой цели | Оба мимо | Всего |
+| Place/set | Both in old target | Only the old one | Only physics | Another/extra target | The world before the old goal | Both are by | Totally |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Настоящая карта, герой / два волка / бандит у стены | 72 | 114 | 146 | 364 | 96 | 92 | 884 |
-| NPC/NPC, три штатные дуэли на ферме | 2 | 16 | 1 | 0 | 16 | 15 | 50 |
-| Арена m5b, отдельная серия клинка | 8 | 1 | 1 | 0 | 3 | 7 | 20 |
-| Подготовка и переходы между записями карты | 2 | 6 | 7 | 20 | 1 | 1 | 37 |
-| Раннер: 64 native-дуэли ON | 107 | 280 | 6 | 0 | 210 | 186 | 789 |
-| Раннер: 64 дуэли P30 ON | 264 | 53 | 0 | 0 | 188 | 31 | 536 |
-| **Всего** | **455** | **470** | **161** | **384** | **514** | **332** | **2316** |
+| Real map, hero / two wolves / bandit against the wall | 72 | 114 | 146 | 364 | 96 | 92 | 884 |
+| NPC/NPC, three-staff duels on the farm | 2 | 16 | 1 | 0 | 16 | 15 | 50 |
+|  m5b Arena, a separate series of blades | 8 | 1 | 1 | 0 | 3 | 7 | 20 |
+| Preparation and transitions between map records | 2 | 6 | 7 | 20 | 1 | 1 | 37 |
+| Runner: 64 native duels ON | 107 | 280 | 6 | 0 | 210 | 186 | 789 |
+| Runner: 64 duels P30 ON | 264 | 53 | 0 | 0 | 188 | 31 | 536 |
+| **Totally** | **455** | **470** | **161** | **384** | **514** | **332** | **2316** |
 
-На карте nearby NPC естественно вступали в драку с волками. Поэтому 884 — все человеческие атакующие данной сцены, а не только герой. Сцены разделены по интервалам `rec` в `events.jsonl`; `t_game` у боевых событий подтверждает смещение игровых часов относительно `t` на 34–35 мс. Три дуэли NPC используют существующий `bodyduel` с сидами 17/29/43. Отдельная серия m5b начинается в `[23472, 1032, -10816]`; герой ставится на найденную реальную опору. В штатном e2e m5b Ксардас бьёт заклинаниями, поэтому его **14/14** — контроль совместимости, а 20 замахов на этой арене собраны отдельной серией без изменения серверного сценария.
+ nearby NPC maps naturally fight wolves.  884 is the human attacker of the scene, not just the hero. The scenes are divided by `rec` intervals in `events.jsonl`; `t_game` in combat events, the shift of the game clock relative to `t` to 34–35 ms. Three NPC duels use existing `bodyduel` with sids 17/29/43. The m5b series begins in the `[23472, 1032, -10816]`; the hero is placed on a real support found. In the e2e m5b, Xardas is spelled, so his **14/14** is compatibility control, and the 20 swings in this arena are assembled in a separate series without changing the server script.
 
-По 991 строке карты: **1474 контакта тела**, из них голова 194, корпус 613, конечности 667; **294 контакта мира**. Повторов ID цели в замахе, контактов на более позднем шаге после остановки миром, нечисловых координат/скоростей/углов и долей за пределами 0..1 — **0**. В двух ON-журналах раннера также **0** повторов цели. Monster-атакующих в теневом журнале нет; их обычный бой не отключался.
+ 991 line of map: **1474 contact**, including head 194, body 613, limbs 667; **294 contact**.  ID replays of the target in swing, contacts at a later step after stopping by the world, nonnumerical coordinates/velocities/angulars and fractions beyond 0.1 — **0**. In two ON-journals of the runner also **0** repeats of the target. Monster-no attackers in the shadow log; their usual fight didn't go off.
 
-### Причины и конкретные примеры
+### Reasons and specific examples
 
-Ниже идентификатор примера — `PC_HERO`, номер `swing` и `game_time_ms` из журнала карты. Все точки — мировые сантиметры.
+Below is the example ID, `PC_HERO`, `swing` and `game_time_ms` from the card log. All dots are world centimeters.
 
-- **Оба попали:** `swing=1`, время 2267, `T_1HATTACKL`. Старое попадание в WOLF ID 978, урон 110; физика попала в его голову в `[3617.12, -84.2152, -1044.7]`, доля клинка 0, скорость 1218,97 см/с, угол 23,07°. Геометрический проход и прежний выбор цели совпали.
-- **Только старое:** `swing=6`, время 10201, `T_1HATTACKR`. Герой `[3808.79, -93.2949, -1234.83]`, WOLF ID 979 `[3597.05, -127.613, -1453.83]`; старый урон 10, контактов клинка/мира нет. Дальность и фокус приняли цель, но анимированный объём её не пересёк. Это ожидаемый источник различий правила на одном кадре и реальной траектории.
-- **Только физика:** `swing=17`, время 27767, второй сегмент 1H. Старый путь отказал по фокусу выбранной цели ID 135; клинок задел голову бандита ID 271 в `[3623.85, 16.8472, -1267.73]`, скорость 1910,70 см/с, угол 69,60°. По всей карте 155 таких исходов: 120 отказов по дальности, 27 по фокусу, 3 уклона, 2 блока и 3 прерванных замаха без optimal. Физическое касание само по себе не отменяет защиту и не даёт урона.
-- **Другая / лишняя цель:** `swing=4`, время 6067. Старое попадание в волка ID 978, урон 10; физика сначала задела его голову `[3475.8, -90.035, -1124.83]` на шаге 371, затем ключицу дополнительного бандита ID 271 `[3603.19, -6.80435, -1231.27]` на шаге 375. Из 384 строк карты 148 содержат старую цель и дополнительные, 236 — только другие цели. Старый путь проверяет одну выбранную цель, физический запрос — все тела, включая случайных участников.
-- **Мир раньше цели:** `swing=128`, время 242367, первая 1H на арене m5b. Герой `[23472, 999.63, -10816]`, старый бандит `[23574.6, 994.131, -10918.7]` получает 6; физика не задевает тела и останавливается в `[23610.3, 1144.47, -10824.2]`, шаг 14553. Старый расчёт не учитывает этот контакт оружия с окружением; теневой замах прерван. Отдельная постановка у стены проверяет настоящий ray-контакт с вертикальной геометрией, а контракт ниже строго проверяет порядок «цель → тонкая стена → цель».
+- **Both hit:** `swing=1`, time 2267, `T_1HATTACKL`. Old hit in WOLF ID 978, damage 110; physics hit his head in `[3617.12, -84.2152, -1044.7]`, the share of the blade 0, the speed of 1218,97 cm / s, the angle 23,07°. Geometric passage and previous target selection matched.
+- **Only the old one:** `swing=6`, time 10201, `T_1HATTACKR`. Hero `[3808.79, -93.2949, -1234.83]`, WOLF ID 979 `[3597.05, -127.613, -1453.83]`; old damage to 10, no blade/world contacts. The range and focus accepted the goal, but the animated volume did not cross it. This is the expected source of the rule differences on one frame and the real trajectory.
+- **Only physics:** `swing=17`,  27767 time, second segment 1H. The old way refused to focus the chosen goal ID 135; blade touched the head of the bandit ID 271 in `[3623.85, 16.8472, -1267.73]`, speed 1910,70 cm / s, angle 69,60°. Throughout the 155 map, these outcomes are: 120 failures over range 27 on focus, 3 slope, 2 block and 3 interrupted swing without optimal. Physical touch does not in itself remove protection or damage.
+- **Another/extra target:** `swing=4`, time 6067. Old ID 978 wolf hit, damage 10; physics first hit his head `[3475.8, -90.035, -1124.83]` at step 371, then the collarbone of the additional bandit ID 271 `[3603.19, -6.80435, -1231.27]` at step 375. Isa 384 chart 148 they contain the old purpose and additional 236 - Only other goals. The old path tests one selected target, a physical request - all bodies, including random participants.
+- **Peace before purpose:** `swing=128`,  242367, the first 1H in the arena m5b.  `[23472, 999.63, -10816]` hero, old `[23574.6, 994.131, -10918.7]` bandit gets 6; physics does not touch bodies and stops at `[23610.3, 1144.47, -10824.2]`, step 14553. The old calculation doesn't take into account this contact of the weapon with the environment; shady-sweeping. A separate staging against the wall checks true ray contact with vertical geometry, and the contract below strictly checks the order "target → thin wall → target".
 
-Пять классов описывают различия путей, а не доказанные ошибки старого боя. Расширенная вращательная огибающая консервативна и способна дать раннее касание. Капсула также включает рукоять: контакт с долей 0 является допустимым наблюдением. Для этапа 2 потребуется разобрать эти случаи и защиту до передачи физике решения об уроне.
+The five classes describe the differences of paths, not the proven mistakes of the old battle. Extended rotary envelope is conservative and can give early touch. The capsule also includes the handle: contact with the 0 share is a valid observation. The 2 phase will require these cases and protection to be disassembled before the damage decision is handed over to physics.
 
-## Неизменность боя и контракты
+## Invariability of battle and contracts
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Mac `Gothic2Notr` | Сборка финального кода, exit 0 |
-| `check-physics` | PASS, включая девять постановок shadow в существующем контракте |
-| `check-ragdoll` | PASS, в том числе save-contract |
-| Ryzen `Gothic2Notr`, `gothic-body-runner` | Сборки, exit 0 |
-| `scripts/ryzen.sh e2e`, `SCENARIO=m5b LLM=fake` | **14/14**, 0 failed, 93 с, exit 0 |
-| Финальный `melee-blade-shadow` на Ryzen | **991** строка, все конечные серии завершены, abort/error 0, exit 0 |
-| 64 native OFF/ON | **64/64** полностью совпали; по **597** записей урона |
-| 64 P30 OFF/ON | **64/64** полностью совпали; по **505** записей урона, **18662** тика |
-| Полнота ON-журнала по каждому эпизоду | Native **597/597**, P30 **505/505** попаданий; по **64/64** эпизода, missing/extra **0/0** |
-| Задержка записи при `close`, fork-reset ON/OFF | **2/2 PASS**, в каждом журнале **9/9** попаданий при получении ответа |
+| Mac `Gothic2Notr` | Build the final code, exit 0 |
+| `check-physics` | PASS, including nine productions of shadow in the existing contract |
+| `check-ragdoll` | PASS, including save-contract |
+| Ryzen `Gothic2Notr`, `gothic-body-runner` | Assemblies, exit 0 |
+| `scripts/ryzen.sh e2e`, `SCENARIO=m5b LLM=fake` | **14/14**, 0 failed, 93 s, exit 0 |
+| Final `melee-blade-shadow` on Ryzen | **991** line, all final series completed, abort/error 0, exit 0 |
+| 64 native OFF/ON | **64/64** matched;  **597** damage records |
+| 64 P30 OFF/ON | **64/64** matched;  **505** damage records, **18662** tick |
+| Completeness of the ON-journal for each episode | Native **597/597**, P30 **505/505** hit;  **64/64** episode, missing/extra **0/0** |
+| Delayed recording for `close`, fork-reset ON/OFF | **2/2 PASS**, in each **9/9** journal, the responses are received |
 
-Дуэли: сиды **100000–100063**, одинаковые стороны, greedy P30, один worker/одна среда, CPU-инференс только на Ryzen. Сравниваются порядок и игровые времена записей урона, HP до/после, net/has_hit/down/dead, конечные HP/исходы и число тиков. Допусков и усреднения нет; список различий пуст у обоих наборов. У P30 в каждом режиме **64 победы, 0 поражений, 0 таймаутов, 0 fallback**, средний конечный HP 293,0625, среднее игровое время 9753,125 мс. SHA-256 неизменённого checkpoint: `edcb77c36358a2d2646e78621c529d5efb818537c9f6bcbede476d9a4d67b97a`.
+Duels: **100000–100063** seats, identical sides, greedy P30, one worker/one environment, CPU-inferensens only on Ryzen. The order and game times of damage records, HP before/after, net/has_hit/down/dead, final HP/outputs and number of ticks are compared. No tolerances and averages; the list of differences is empty for both sets.  P30 in each **64 winnings, 0 defeats, 0 timeouts, 0 fallback** mode, average HP 293,0625 endgame, average 9753,125 ms. SHA-256 unchanged checkpoint: `edcb77c36358a2d2646e78621c529d5efb818537c9f6bcbede476d9a4d67b97a`.
 
-Новые контракты в существующем `physics_contract.cpp`:
+New contracts in the existing `physics_contract.cpp`:
 
-1. Один поворот клинка на **90°** вокруг неподвижной рукояти через HitZone радиусом **0,05 см**, которой нет в конечных позах. Дубликат зоны и собственная зона атакующего не дают дополнительного попадания. После чтения очереди повторного попадания нет, новый замах снова попадает. Native-тел и шагов симуляции добавлено **0**.
-2. Проход «ближняя цель → стена толщиной **0,2 см** → дальняя цель» внутри штатного шага с активным посторонним телом. Возвращаются только ближняя цель и стена, точка стены `x=-0,1±0,02 см`; последующие кадры замаха ничего не добавляют. Число native-тел остаётся **2**, без сенсора клинка.
+1. One rotation of the blade on **90°** around a fixed handle through a HitZone radius of **0,05 cm**, which is not present in the final poses. The duplicate zone and the attacker’s own zone do not give additional hits. After reading the queue of re-hitting no, new swing hits again. Native-simulation steps and bodies added **0**.
+2. Passage "near target → wall thickness **0,2 cm** → long target" inside the standard step with an active foreign body. Only the near target and the wall, the point of the wall, return `x=-0,1±0,02 см`; the next round of slack doesn't add anything.  native body number remains **2**, without blade sensor.
 
-3. Публикации на **230 и 250 мс** пересекают закрытие окна `[0,240)`, открытие `[240,260)` либо всё окно `[235,245)`. Во всех трёх случаях принимается только тонкая цель внутри активной части; цель снаружи не принимается. Скорость после обрезки — **1000±0,1 см/с**.
-4. Траектория **0 → 0,8 → 1,7 см**, шаги **8+9 мс**, цель на **1,25 см**: контакт **100±0,01 см/с** как без native-тел, так и с одним удалённым динамическим телом. Следующие 50 мс с ограничением до двух native-шагов также дают **100±0,01 см/с** в обеих постановках.
+3. Publications in **230 and 250 ms** cross the `[0,240)` window closing, `[240,260)` opening, or the entire window `[235,245)`. In all three cases, only a subtle target within the active part is accepted; target outside is not accepted. Post-pruning speed — **1000±0,1 sm**.
+4.  **0 → 0,8 → 1,7 cm** trajectory, **8+9 ms** steps, **1,25 cm** target: contact **100±0,01 sm** with both no native bodies and one remote dynamic body. The following 50 ms with a limit of two native steps also yield **100±0,01 sm** in both productions.
 
-5. Последняя поза публикуется **после** `tick(33)`: клинок проходит **0 → 20 см**, цель на **10 см**, окно `[0,100)`. До flush контактов **0**, после — **1**, при повторе — **0**; скорость **606,06±0,01 см/с**. Проверено без native-тел и с удалённым падающим телом: flush добавляет **0** шагов симуляции, смещение тела **0**.
+5. The last pose is published **after** `tick(33)`: blade passes **0 → 20 cm**, target on **10 cm**, window `[0,100)`. Before flush contacts **0**, after **1**, when repeated — **0**; speed **606,06±0,01 sm**. Tested without native bodies and with a distant falling body: flush adds **0** simulation steps, body displacement **0**.
 
-Повтор после исправлений ревью (первая попытка исправленной механики, все проверки PASS):
+Repeat after revision corrections (first attempt of corrected mechanics, all checks PASS):
 
-- **F1/F7, F2:** окно обрезает временной интервал прохода; метрика скорости использует время опубликованных поз. Таблица расхождений и скорости примеров пересчитаны по новым журналам.
-- **F3/F6:** `suspendRagdoll` завершает теневой замах и снимает зоны до удаления из массива мира. Перенос к `deadPoint` не регистрирует их заново; возобновление возможно только при следующем живом `Npc::tick`. В повторе тот же `PAL_255_RITTER`, `swing=8`, начало **181167 мс**, завершён при удалении в **181334 мс**, вместо **260034 мс** при выгрузке мира в прежнем журнале.
-- **F5:** перед `_exit` раннер завершает замахи живых NPC. Проверка старого набора обнаруживает **534/597** native-попаданий и **441/505** попаданий P30; после исправления — **597/597** и **505/505**, без пропусков и лишних попаданий во всех 64 эпизодах каждого набора. Сверка включена в существующий `body_sim_bench.py` и завершает бенч ненулевым кодом при расхождении. Первичная выборка из 2189 строк заменена полной выборкой из **2316**.
+- **F1/F7, F2:** window cuts off the time interval of passage; speed metric uses the time of published poses. Table of discrepancies and speed of examples recalculated for new journals.
+- **F3/F6:** `suspendRagdoll` completes the shadow swing and removes the zones before removal from the massif of the world. Transfer to `deadPoint` does not register them again; resumption is possible only with the next live `Npc::tick`. In the repeat, the same `PAL_255_RITTER`, `swing=8`, the beginning of **181167 ms**, is completed when deleted in **181334 ms**, instead of **260034 ms** when unloading the world in the former journal.
+- **F5:** before `_exit`, the runner completes the swings of the living NPC. Checking the old set detects **534/597** native hits and **441/505** hits P30; after correction - **597/597** and **505/505**, without missing or unnecessary hits in all 64 episodes of each set. The reconciliation is included in the existing `body_sim_bench.py` and completes the benchmark with a non-zero code when discrepancies occur. Primary sample from 2189 the lines are replaced by a complete sample of **2316**.
 
-### Повторное ревью завершения эпизода, 25 октября
+### Episode ending re-review, 25 October
 
-- **F1 исправлено:** `CollisionWorld::flushShadowBlades` выполняет только накопившиеся запросы по последним опубликованным позам. Раннер вызывает его перед чтением контактов и снятием любого клинка; штатный шаг Jolt, анимация и игровые часы не продвигаются. Контракт выше проверяет именно физический контакт последнего интервала, независимо от полноты старых попаданий.
-- **F2 исправлено:** строка замаха и остальные журналы записываются до ответа `close` в fork- и обычном режиме. Снимок состояния для ответа делается до очистки мира, поэтому состав ответа сохраняется. В обычном режиме сохранён прежний порядок событий остановки и закрытия их журналов.
-- Проверка с задержкой записи: два native-эпизода **seed=100000**, fork-reset ON/OFF. Вместо `runner-summary.json` поставлен FIFO без читателя; процесс реально блокируется в **`wait_for_partner`**, и подтверждения нет. После разрешения записи ответ `ok=true`; непосредственно при его получении в каждом журнале **9/9** попаданий, missing/extra **0/0**. Проверки порядка и полноты **2/2 PASS**.
-- Повтор **64 native + 64 P30 OFF/ON** на `663e283cc` прошёл: по **64/64** точных совпадения, полнота **597/597** и **505/505**, дубликаты целей **0**, OFF-журналы **0**. Последний физический проход добавил **4 контакта мира** в native (три класса `legacy_only → world_before_target`) и **1 контакт тела** в P30. Пример P30 **seed=100010**, строка 93, `BDT_1003_BANDIT_M`, `swing=8`, **25961–26127 мс**: теперь есть `BIP01 HEAD` старой цели в **[65210,1; 2446,98; −12234,7] см**, доля клинка **0,831817**, скорость **2827,14 см/с**, угол **26,90°**; `legacy_only → same_target`. Таблица выше пересчитана, число замахов остаётся **2316**.
-- При ожидании естественного выхода fork-template обнаружен **SIGSEGV (−11)**: первый запуск и один повтор без изменений, а также финальная проверка — **3/3**. На чистой `origin/main` **`3d4ba699e`**, собранной из временного worktree, тот же native seed и `close(ok=true)` дают **−11, 1/1**. Обычный режим завершается **0**. Падение воспроизводится на main, не считается отказом задачи и не исправляется; временный worktree удалён.
+- **F1 corrected:** `CollisionWorld::flushShadowBlades` only performs accumulated requests for the latest published postures. Runner calls him before reading the contacts and removing any blade;  Jolt staff pitch, animation and game clocks not advancing. The contract above checks the physical contact of the last interval, regardless of the completeness of the old hits.
+- **F2 corrected:** swap string and other logs are recorded before `close` response in fork- and normal mode. A state picture for the response is taken before the world is cleansed, so the composition of the response is saved. In the normal mode, the previous order of events of the stop and close of their logs is preserved.
+- Recording Delayed Verification: Two native Episodes **seed=100000**, fork-reset ON/OFF.  `runner-summary.json` is replaced by FIFO without a reader; the process is actually blocked in **`wait_for_partner`** and there is no confirmation. After permission of the recording, reply `ok=true`; directly upon receipt in each **9/9** journal, missing/extra **0/0**. Order and completeness checks **2/2 PASS**.
+-  **64 native + 64 P30 OFF/ON** repeat to `663e283cc` passed: by **64/64** exact matches completeness of **597/597** and **505/505**, duplicates of **0** goals, OFF logs **0**. The latest physical passage added **4 contact** in native (three classes `legacy_only → world_before_target`) and **1 contact** in P30. Example P30 **seed=100010**, string 93, `BDT_1003_BANDIT_M`, `swing=8`, **25961–26127 ms**: now there is `BIP01 HEAD` of the old target in **[65210,1; 2446,98; −12234,7] cm**, the share of the blade **0,831817**, the speed **2827,14 sm**, the angle **26,90°**; `legacy_only → same_target`. The table above is recalculated, the number of strokes remains **2316**.
+- Waiting for a natural exit fork-template discovered **SIGSEGV (−11)**: First launch and one repeat unchanged, and final check — **3/3**. On pure `origin/main` **`3d4ba699e`**, assembled from temporary worktree, same native seed and `close(ok=true)` give **−11, 1/1**. Regular regime ends **0**. The drop is reproduced on main, is not considered a problem failure and is not fixed; temporary worktree removed.
 
-## Производительность Mac
+## Productivity Mac
 
-Парный замер 24 октября, бинарник обеих половин: SHA-256 `8cf89a053729a0ef65cddd7ca282e1f4eb1623613ef9068c7665ba3f1611111a`. Десять вооружённых людей рядом с героем, одинаковый существующий цикл движения/поворотов/атак, `base:kinematic:2`, без моторов и без stage-0 клинков. Измерение обычных кадров по 30 с без видео; переключается только `melee_blade_shadow`.
+Couple measurement of 24 October, binary of both halves: SHA-256 `8cf89a053729a0ef65cddd7ca282e1f4eb1623613ef9068c7665ba3f1611111a`. Ten armed men next to the hero, the same existing cycle of movement / turn / attack, `base:kinematic:2`, without motors and without stage-0 blades. Measurement of ordinary frames with 30 without video; switching `melee_blade_shadow`.
 
-| Метрика | OFF | ON |
+| Metric | OFF | ON |
 |---|---:|---:|
-| Кадров / секунд | 1632 / 30,004731 | 1669 / 30,016052 |
+| Footage/seconds | 1632 / 30,004731 | 1669 / 30,016052 |
 | FPS | **54,3914** | **55,6036** |
-| p95 полного вызова физики, мс | 0,365541 | **0,345878** |
-| p95 штатного физического шага, мс | 0,298000 | **0,290917** |
+| p95 full-time physics challenge, MS | 0,365541 | **0,345878** |
+| p95 regular physical step, ms | 0,298000 | **0,290917** |
 
-Потеря FPS **−2,2286% ≤5%** (в этой паре ON быстрее), p95 **0,3459 мс ≤2 мс**: оба бюджета пройдены. Физический таймер включает запросы клинка; подготовка снимков костей идёт в анимации и отражается в FPS. Одна пара не доказывает устойчивое ускорение: первичная приёмка до исправлений ревью дала 55,68 → 53,26 FPS и p95 0,362 мс, а предыдущая контрольная пара — 53,93 → 58,66 FPS и 0,336 мс. Таблица использует бинарник после первого ревью. Исправления 25 октября добавляют запросы только при завершении эпизода раннера; путь игрового кадра не меняется, замер FPS повторно не запускался.
+Loss of FPS **−2,2286% ≤5%** (on this pair faster), p95 **0,3459 ms ≤2 ms**: both budgets passed. Physical timer includes blade requests; the preparation of bone pictures is in animation and is reflected in the FPS. One pair does not prove sustained acceleration: initial acceptance before revision corrections yielded 55,68 → 53,26 FPS and p95 0,362 ms a previous control pair – 53,93 → 58,66 FPS and 0,336 ms. Table uses binary after first review. October 25 fixes add requests only when runner episode ends; the game frame path does not change, the FPS measurement was not restarted.
 
-## Монстры: данные для этапа 2
+## Monsters: stage data 2
 
-Прочитаны stock `Anims.vdf` с перекрытием `Anims_Addon.vdf`: `WOLF/SCAVENGER/ORC.MSB`, `.MDH` и attack MAN. Все перечисленные MAN — 25 кадров/с. Время ниже — существующий `frameClamp(OPTIMAL_FRAME) / fps`; применение происходит при пересечении границы обновлением.
+Read stock `Anims.vdf` with `Anims_Addon.vdf`: `WOLF/SCAVENGER/ORC.MSB`, `.MDH` and attack MAN. All of the above MAN — 25 frames / s. Time is lower - existing `frameClamp(OPTIMAL_FRAME) / fps`; application occurs when crossing the border with an update.
 
-| Существо / атака | `HIT_LIMB` | Исходный optimal | Старое время от начала, мс |
+| Creature/attack | `HIT_LIMB` | Original optimal | Old time from the beginning, MS |
 |---|---|---|---|
-| Волк `S_FISTATTACK`, кадры 1–20 | модельный `BIP01 PONYTAIL1` | 9 | 320 |
-| Волк `T_FISTATTACKMOVE`, 7–24 | `BIP01 HEAD` | 10 | 120 |
-| Падальщик `S_FISTATTACK`, 1–19 | `BIP01 PONYTAIL1` | 12 | 440 |
-| Падальщик `T_FISTATTACKMOVE`, 1–23 | `BIP01 PONYTAIL1` | 15 | 560 |
-| Орк `S_2HATTACK`, 0–70 | `ZS_RIGHTHAND` | 6, 45 | 240, 1800 |
-| Орк `T_2HATTACKMOVE`, 1–19 | `ZS_RIGHTHAND` | 13 | 480 |
-| Орк `T_2HATTACKL`, 0–24 | `ZS_RIGHTHAND` | 3 | 120 |
-| Орк `T_2HATTACKR`, 24–48 | `ZS_RIGHTHAND` | 3 | **0**, legacy clamp |
-| Орк `S_FISTATTACK`, 0–40 | кадр 0: `BIP01 R HEAD`; кадр 20: `BIP01 L HAND` | 8, 28 | 320, 1120 |
-| Орк `T_FISTATTACKMOVE`, 1–25 | `BIP01 R HAND` | 15 | 560 |
+| Wolf `S_FISTATTACK`, footage 1–20 | model `BIP01 PONYTAIL1` | 9 | 320 |
+| Wolf `T_FISTATTACKMOVE`, 7–24 | `BIP01 HEAD` | 10 | 120 |
+| Slaveman `S_FISTATTACK`, 1–19 | `BIP01 PONYTAIL1` | 12 | 440 |
+| Slaveman `T_FISTATTACKMOVE`, 1–23 | `BIP01 PONYTAIL1` | 15 | 560 |
+| orc `S_2HATTACK`, 0–70 | `ZS_RIGHTHAND` | 6, 45 | 240, 1800 |
+| orc `T_2HATTACKMOVE`, 1–19 | `ZS_RIGHTHAND` | 13 | 480 |
+| orc `T_2HATTACKL`, 0–24 | `ZS_RIGHTHAND` | 3 | 120 |
+| orc `T_2HATTACKR`, 24–48 | `ZS_RIGHTHAND` | 3 | **0**, legacy clamp |
+| orc `S_FISTATTACK`, 0–40 | frame 0: `BIP01 R HEAD`; frame 20: `BIP01 L HAND` | 8, 28 | 320, 1120 |
+| orc `T_FISTATTACKMOVE`, 1–25 | `BIP01 R HAND` | 15 | 560 |
 
-У волка и падальщика `PONYTAIL1` — потомок **HEAD**, то есть метаданные головного контакта, а не хвоста; геометрию пасти/клюва ещё нужно определить. У орка цепь оружия `BIP01 R FOREARM → BIP01 R HAND → ZS_RIGHTHAND`. Исходный `BIP01 R HEAD` отсутствует в `ORC.MDH`: нельзя молча подменить его кистью. У правой атаки орка optimal 3 ниже первого кадра 24 и обрезается до нуля. Эти данные не исправлялись. `HIT_DIRECTION`/`DEF_HIT_DIR` в трёх MSB нет; сейчас limb/direction/model tags игровым расчётом попадания не используются.
+The wolf and scavenger `PONYTAIL1` are the descendant of **HEAD**, meaning the metadata of the head contact, not the tail; the geometry of the mouth/beak still needs to be determined. Orc has a chain of arms `BIP01 R FOREARM → BIP01 R HAND → ZS_RIGHTHAND`.  `BIP01 R HEAD` is not available in `ORC.MDH`: you can’t silently replace it with a brush. Right-handed Orc attack optimal 3 below first frame 24 and cut to zero. This data has not been corrected. `HIT_DIRECTION`/`DEF_HIT_DIR` three-way MSB no;  limb/direction/model tags is not currently used in the game.
 
-## Данные и воспроизведение
+## Data and reproduction
 
-Сырые данные вне git: **`/mnt/shared/gothic-ai/melee-1-stage1/`** на NAS:
+Raw data outside git: **`/mnt/shared/gothic-ai/melee-1-stage1/`** on NAS:
 
-- `review-map/` — полный повтор после исправлений, `events.jsonl`, `run/melee-blade-shadow.jsonl` (991 строка / 1 257 266 байт).
-- `m5b/` — штатные 14 проверок; собственного shadow-файла нет, так как бой заклинаниями.
-- `close-p30/bench.json` — повтор 25 октября: точное OFF/ON сравнение и полнота попаданий каждого эпизода; native ON-журнал 789 строк / 700 186 байт, P30 ON 536 строк / 530 897 байт. Журналы урона сохранены по эпизодам. `review-p30/` хранит предыдущий результат без последнего физического прохода.
-- `close-review/` — FIFO-проба обоих режимов, `close-probe.json`, исходный скрипт и журналы; `close-main/` — воспроизведение SIGSEGV на чистой main. Первые два запуска сохранены в `close-review-first/` и `close-review-repeat/`.
-- `review-mac/` — финальные кадры/физика, `summary.csv`, `comparison.json`. Первичные `map/`, `p30/`, `mac-final/` и `mac/` сохранены для сравнения; таблицы выше используют исправленный код.
+- `review-map/` — complete repetition after correction, `events.jsonl`, `run/melee-blade-shadow.jsonl` (991 string / 1 257 266 byte).
+- `m5b/` — staff 14 inspections; there is no shadow file because there are spells.
+- `close-p30/bench.json` — october 25 replay: accurate OFF/ON comparison and completeness of hits of each episode; native ON-magazine 789 lines / 700 186 byte P30 ON 536 strings / 530 897 byte. Damage logs saved by episode. `review-p30/` stores the previous result without the last physical pass.
+- `close-review/` — FIFO-sample of both modes, `close-probe.json`, source script and logs; `close-main/` — reproducing SIGSEGV on a pure main. The first two launches are saved in `close-review-first/` and `close-review-repeat/`.
+- `review-mac/` — finals/physics, `summary.csv`, `comparison.json`. Primary `map/`, `p30/`, `mac-final/` and `mac/` saved for comparison; the tables above use the corrected code.
 
-Локальные копии — `.bench/melee-review-map`, `.bench/melee-stage1-m5b`, `.bench/melee-review-mac`, `.bench/melee-close-p30-bench.json`. Source checkpoint проверки завершения эпизода — `663e283cc`: повторены сборки, `check-physics`, FIFO-проба и все 64 пары native/P30. Карта и Mac ON/OFF взяты из приёмки `a6856228c`, `check-ragdoll` — из предыдущей проверки, `m5b` 14/14 — из первичной приёмки.
+Local copies — `.bench/melee-review-map`, `.bench/melee-stage1-m5b`, `.bench/melee-review-mac`, `.bench/melee-close-p30-bench.json`. Source checkpoint  `663e283cc`: Repeated builds, `check-physics`, FIFO sample and all 64 pairs native/P30. Map and Mac ON/OFF taken from `a6856228c`, `check-ragdoll` from the previous test, `m5b` 14/14 from the primary acceptance.
 
 ```sh
 cmake --build OpenGothic/build --target Gothic2Notr check-physics check-ragdoll --parallel 4
@@ -162,7 +162,7 @@ SCENARIO=m5b LLM=fake MELEE_BLADE_SHADOW=1 scripts/ryzen.sh e2e
 python3 scripts/melee_physics_bench.py "$PWD/.bench/melee-stage1-mac-new" --shadow-pair
 ```
 
-Headless-дуэли выполнялись через `gq` batch, **2 threads / 4G**, эксклюзивный ресурс окна, один раннер. Сборки — отдельные quick-заявки. Внутри допущенной заявки с удалённым `task_root=~/gothic-ai/e2e/claude-melee-1`:
+Headless-duels were performed via `gq` batch, **2 threads / 4G**, exclusive window resource, one runner. Assemblies – separate quick applications. Inside the approved application with the remote `task_root=~/gothic-ai/e2e/claude-melee-1`:
 
 ```sh
 reference="$HOME/gothic-ai/body-baseline/runs/melee-reference-stage1-v4"
@@ -180,6 +180,6 @@ OPENGOTHIC_PHYSICS_THREADS=0 "$HOME/gothic-ai/body/.venv/bin/python" \
   --variants shadow-off,shadow-on --episodes 64 --seed 100000 --timeout-ms 30000
 ```
 
-Подготовка: первый map-запуск собрал 695 строк и остановился на произвольной точке переноса цели без земли; исправлена только постановка, финальный запуск завершил все серии с 991 строкой. Первый Mac-запуск завершил 30-секундное окно, но оболочка вернула **exit 2** после изменения выполнявшегося `bench.sh`; повтор без изменений прошёл, затем финальная пара на окончательном бинарнике также прошла. Подготовка FIFO-пробы потребовала добавления отсутствовавшей секции `GAME` в частную INI и переноса FIFO с NAS (errno **95**, не поддерживается) на локальный диск Ryzen; завершённые данные скопированы на NAS. Отказов исправленной механики при корректной подготовке — **0**; отдельный SIGSEGV при выходе воспроизводится на чистой main, как указано выше. Полный pytest и полная e2e-регрессия не запускались согласно брифу.
+Preparation: The first map launch collected 695 lines and stopped at an arbitrary target transfer point without land; fixed only production, final launch completed all series with 991 line. First Mac run completes 30 second window, but shell returns **exit 2** after running change `bench.sh`; the repeat went without change, then the final pair on the final binary also passed. Preparation FIFO-Samples required the addition of the missing section `GAME` privately INI and transfer FIFO from NAS (errno **95**, not supported) to local drive Ryzen; completed data are copied to NAS. Failures of corrected mechanics during correct preparation — **0**; individual SIGSEGV output is reproduced on pure main as above. Full pytest and full e2e regression did not start according to the brief.
 
-PR не открывался и не сливался. **После слияния Claude выполняет `scripts/ryzen.sh clean`**; NAS-данные сохраняются.
+PR it didn't open or merge. **After the merger, Claude performs `scripts/ryzen.sh clean`**; NAS-data is retained.

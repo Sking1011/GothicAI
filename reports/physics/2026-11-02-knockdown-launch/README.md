@@ -1,123 +1,123 @@
-# Рождение рэгдолла и дрейф оглушённого
+# The birth of ragdoll and the drift of the stunned
 
-## Исследование
+## Study
 
-**Как это на деле.** Удар двуручником сбивает человека: верх тела уходит со скоростью удара, ноги остаются на месте, тело опрокидывается через ступни. В игре импульс удара задаёт `Ragdoll::knockOff`: 1,4–2,6 м/с верху тела, 40% тазу. За первые 300 мс свободное падение добавляет не больше 2,9 м/с (g × 0,3 с). В нашей диагностике без обвязки атакующего медианы пиков за 300 мс — 2,4/2,7/3,5 м/с (таз/спина/голова). Дефект давал 15,2/17,7/18,4 м/с, это быстрее рекорда спринтера (около 12,4 м/с). Порог приёмки — медиана ≤4 м/с и ни одного пика выше 8 м/с.
+**How is that.** A two-handed hit knocks a person: the top of the body goes away at the speed of the impact, the legs remain in place, the body overturns through the feet. In the game, the pulse of the impact is set by `Ragdoll::knockOff`: 1,4–2,6 m / from the top of the body, 40% pelvis. For the first 300 ms, free fall adds no more than 2,9 m/s (g × 0,3 s a free fall). In our diagnosis without binding the attacking median peaks for 300 ms - 2,4/2,7/3,5 m / s (pelvis / back / head). The defect gave 15,2/17,7/18,4 m / s, this is faster than the sprinter’s record (about 12,4 m / s). Acceptance threshold: median ≤4 m/s and no peak above 8 m/s.
 
-**Как решают другие.**
-- Unreal. У рэгдолла обычно отключают ответ на канал `Pawn`: живые персонажи проходят сквозь лежащих и не швыряют их ([форум Epic](https://forums.unrealengine.com/t/how-can-i-have-characters-ignore-a-ragdoll/1177214)). Ловушка: персонаж перестаёт толкать тела вовсе.
-- Unity/PhysX. Тело, рождённое внутри коллайдера, выталкивается не быстрее [`Rigidbody.maxDepenetrationVelocity`](https://docs.unity3d.com/ScriptReference/Rigidbody-maxDepenetrationVelocity.html). Этот предел ограничивает только выход из проникновения. Наш толчок другой: контакт с кинематическим телом заставляет рэгдолл двигаться вместе с поверхностью руки (6,9 м/с центра и 40 рад/с), и предел выталкивания его не снимает.
-- Urho3D/Bullet. Чтобы тела не толкали друг друга, им ставят маски столкновений или фильтруют пары в колбэке ([обсуждение](https://discourse-urho3d.github.io/t/prevent-rigidbody-from-pushing-each-other/6638)). Это тот же выбор «всё или ничего», что в Unreal.
-- Jolt ([`ContactListener`](https://jrouwe.github.io/JoltPhysics/class_contact_listener.html)). Отказ в `OnContactValidate` кэшируется для пары тел, и колбэки по ней больше не приходят. Без колбэков расхождение не увидеть и защиту не снять. `OnContactAdded/Persisted` могут менять `ContactSettings`: `mIsSensor` убирает ответ и в дискретном пути, и в CCD. При этом сенсорные manifold кэшируются, и `Persisted` приходит каждый шаг даже у неподвижных тел. Поле `mInvMassScale` у кинематического тела ничего не меняет: его обратная масса — ноль.
+**How other projects solve this.**
+- Unreal. Ragdoll usually disables the response to the `Pawn` channel: live characters pass through lying and do not throw them ([forum Epic](https://forums.unrealengine.com/t/how-can-i-have-characters-ignore-a-ragdoll/1177214)). Trap: The character stops pushing the bodies at all.
+- Unity/PhysX. The body born inside the collider is pushed out no faster [`Rigidbody.maxDepenetrationVelocity`](https://docs.unity3d.com/ScriptReference/Rigidbody-maxDepenetrationVelocity.html). This limit limits only the exit from penetration. Our push is different: contact with the kinematic body causes the ragdoll to move along with the surface of the arm (6,9 m / s center and 40 rad / s), and the limit of its ejection does not remove it.
+- Urho3D/Bullet. To prevent the bodies from pushing each other, they put collision masks or filter the pairs in the colback ([discussion](https://discourse-urho3d.github.io/t/prevent-rigidbody-from-pushing-each-other/6638)). It is the same "all-or-nothing choice"as in Unreal.
+- Jolt ([`ContactListener`](https://jrouwe.github.io/JoltPhysics/class_contact_listener.html)).  `OnContactValidate` denial is cached for a pair of bodies, and colbacks no longer come on it. Without colbacks, the discrepancy cannot be seen and the protection cannot be removed. `OnContactAdded/Persisted`  `ContactSettings`: `mIsSensor` removes the answer in both discrete path and in the CCD. In this case, the manifold sensors are cached, and `Persisted` comes every step, even in the still bodies. The `mInvMassScale` field in the kinematic body does not change anything: its reverse mass is zero.
 
-**Что умеет наш движок (по коду).**
-- У каждого `Ragdoll`, включая живые кинематические обвязки, своя группа столкновений (`CollisionWorld::registerRagdoll`). Группа не меняется при `ensureMotors`/`restore`, поэтому пару «рэгдолл — обвязка» можно опознать по двум номерам групп.
-- Слои: рэгдолл `C_Ragdoll`, живая обвязка `C_LivingBody`, обвязка в динамической реакции `C_ActiveBody`. Живые обвязки между собой не сталкиваются, поэтому в ближнем бою руки атакующего бывают внутри обвязки цели. Новый рэгдолл цели рождается там же, с проникновением до 12 см.
-- Контакты идут через `CollisionWorld::Impl::onContact` из рабочих потоков Jolt. Таблицы, которые меняет главный поток между `Update`, можно читать оттуда без блокировки.
-- Пробел: конечной массы для кинематического контакта нет. Остаётся только зажимать скорость после шага, а это изменило бы и законные толчки обвязкой предметов и лежащих тел. Их держит контракт «moving live capsules must transfer motion to a dynamic item».
+**What our engine can do (by code).**
+- Each `Ragdoll`, including live kinematic bindings, has its own collision group (`CollisionWorld::registerRagdoll`). The group does not change in `ensureMotors`/`restore`, so the pair "ragdoll - tie" can be identified by two group numbers.
+- Layers: `C_Ragdoll` Ragdoll, `C_LivingBody` live binding, dynamic reaction binding `C_ActiveBody`. Live bindings do not collide with each other, so in close combat, the hands of the attacker are inside the target binding. New ragdoll target is born there, with penetration to 12 cm.
+- Contacts go through `CollisionWorld::Impl::onContact` from workflows Jolt. Tables that change the main stream between `Update` can be read from there without locking.
+- Space: No finite mass for kinematic contact. It remains only to clamping the speed after the step, and this would change the legal tremors by tying objects and lying bodies. They're being held by a "moving live capsules must transfer motion to a dynamic item".
 
-**Выбор.** Сенсор только для обвязок, которых новое тело касалось в первом шаге, и только до расхождения. Импульс удара уже передал `knockOff`, а перекрытие — артефакт того, что обвязки проходят друг сквозь друга, поэтому второй раз удар не считается. Отвергнуты:
-- полный игнор обвязка↔рэгдолл, как в Unreal: пропали бы толчки ногами лежащих тел;
-- отказ в `OnContactValidate`: кэш пары;
-- `mInvMassScale`: не действует на кинематическое тело;
-- зажим скорости после шага: правит и законные толчки;
-- отложенное создание рэгдолла: меняет время нокдауна.
+**Choice.** Sensor only for the bandages that the new body touched in the first step, and only until the divergence. The pulse of the impact has already passed `knockOff`, and the overlap is an artifact that the bandages pass through each other, so the second time the impact is not considered to be a second blow. Rejected:
+- ragdoll, as in Unreal: would have lost the push of the legs of the lying bodies;
+-  `OnContactValidate` denial: pair's cache;
+- `mInvMassScale`: it does not affect the kinematic body;
+- speed clip after step: rules and legal tremors;
+- delayed creation of ragdoll: changes the time of knockdown.
 
-**Приёмка.** Нативные контракты на синтетическом скелете: рождение внутри обвязки на 12 м/с, снятие после расхождения, посторонняя обвязка, сон в перекрытии. Плюс парный стенд в игре: тот же опыт, что нашёл дефект, по 20 нокдаунов на каждое расстояние в ON и OFF.
+**Acceptance.** Native contracts on a synthetic skeleton: birth inside the bandage at 12 m / s, removal after separation, extraneous bandage, sleep in the overlap. Plus the double test bench in the game: the same experience that found the defect, by 20 knockdowns for every distance in ON and OFF.
 
-## Итог
+## Outcome
 
-- **Защита рождения убирает бросок.** Близко (30–40 см): медианы пиков таза/спины/головы OFF 15,8/17,9/18,7 м/с, 20 из 20 выше 8 м/с; ON 2,3/2,7/3,5 м/с, 0 из 20. Средне (50–90 см) дефект тоже был: OFF 11 из 20 выше 8 м/с, ON 0 из 20. Далеко (100–170 см) защита не включается, и ON совпадает с OFF до третьего знака.
-- **Сближение до 34 см в дуэли этим опытом не объяснено.** Оглушение на ровном месте и на склоне дуэли уводит цель от источника на 48 и 18 см, без скольжения и полёта.
-- **Найден отдельный дефект оглушения:** второй такт (`T_STUMBLE`) у людей не играет ни в одной из 10 проб. Магнит и оглушение в этой задаче не менялись.
+- **Birth defense takes away the throw.** Close (30–40 cm): medians of pelvic/back/head peaks OFF 15,8/17,9/18,7 m/s, 20 from 20 above 8 m/s; ON 2,3/2,7/3,5 m/s, 0 of 20. Average (50–90 cm) the defect was also: OFF 11 from 20 higher 8 m/s, ON 0 from 20. Far (100–170 cm) protection is not enabled and ON coincides with OFF to the third digit.
+- **The approach to 34 cm in duel is not explained by this experience.** Stunning on a flat spot and on the slope of the duel leads the target away from the source on 48 and 18 cm, without sliding and flying.
+- **Found a separate defect of stunning:** second cycle (`T_STUMBLE`) in humans does not play in any of the 10 samples. The magnet and stunning did not change in this task.
 
-## Причина
+## Reason
 
-В исходной диагностике SLD_826 с `ITMW_2H_SLD_AXE` (W2H) сбивал оглушённого SLD_815: 20 нокдаунов на ячейку. Живые обвязки проходят друг через друга, поэтому новый `C_Ragdoll` рождался внутри `C_LivingBody` атакующего. Кинематическое тело имеет бесконечную массу; при проникновении до 12 см и скорости плеча 6,9 м/с центра, 40 рад/с Jolt передавал скорость замаха повторно. `knockOff` уже передаёт импульс удара, до 2,6 м/с.
+In the initial diagnosis, SLD_826 s `ITMW_2H_SLD_AXE` (W2H) knocked a stunned SLD_815: 20 knockdown per cell. Live bands pass through each other, so the new `C_Ragdoll` was born inside the `C_LivingBody` attacker. The kinematic body has an infinite mass; when penetrating to 12 cm and shoulder speed 6,9 m / s center, 40 rad / s Jolt transmitted the swing speed again. `knockOff` it's already transmitting the impact pulse, up to 2,6 m/s.
 
-Медианы пиков COM в диагностике таза/спины/головы за 300 мс: с обвязкой в 30–40 см — **15,2/17,7/18,4 м/с**, 20/20 выше 8 м/с; с сенсорными контактами — **2,4/2,7/3,5 м/с**; с обвязкой в 100–170 см — **2,1/3,0/4,0 м/с**. Диагностический код остался в `codex/knockdown-launch`, сырьё — `/mnt/shared/gothic-ai/knockdown-launch/diagnostic-20261102/`. Его трассировки в рабочую ветку не переносились.
+Median peaks COM in the diagnosis of pelvis/back/head for 300 ms with binding in 30–40 cm - **15,2/17,7/18,4 m/s**, 20/20 above 8 m / s; touch-contact — **2,4/2,7/3,5 m/s**; strapped 100–170 cm — **2,1/3,0/4,0 m/s**. Diagnostic code remains in `codex/knockdown-launch`, raw materials — `/mnt/shared/gothic-ai/knockdown-launch/diagnostic-20261102/`. His tracing into the working branch was not transferred.
 
-## Защита
+## Protection
 
-Каждый новый некинематический рэгдолл получает фазу рождения на первый ненулевой `Update`.
-Контакты с живыми группами (`C_LivingBody`/`C_ActiveBody`) в этом шаге становятся сенсорами; группы сохраняются до шага без касаний.
-Спящий рэгдолл сохраняет защиту, пока активная часть не подтвердит расхождение; сенсорный контакт не пишет толчок или шум.
-`[GAME] ragdoll_birth_guard=0` снимает все защиты, включение действует на следующие рождения. Поздняя обвязка толкает с бесконечной массой, как раньше.
+Every new non-kinematic ragdoll gets a birth phase for the first non-zero `Update`.
+Contacts with live groups (`C_LivingBody`/`C_ActiveBody`) become sensors in this step; groups are kept to a step without touching.
+Sleeping Ragdoll retains protection until the active part confirms the discrepancy; sensory contact does not write jolt or noise.
+`[GAME] ragdoll_birth_guard=0` removes all protections, inclusion is valid for the next birth. Late strapping pushes with infinite mass, as before.
 
-## Парный опыт
+## Couples experience
 
-Место и подготовка взяты из `npc-probe.bench`: `NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02`, `corner right go 0`, точное оружие W2H, `T_2HATTACKL` на 100 мс. Перед `strike` цель переставляется без накопленной скорости корня и получает `stun ... posture`. В каждом режиме 60 свежих пар: close/medium/far чередуются по 20 раз. Близкие и дальние зёрна сохранены из диагностики, средние — 84000–84019. Пробы дрейфа в конце того же файла — те же, что в отдельном `knockdown-drift.bench` (ниже).
+Place and preparation are taken from `npc-probe.bench`: `NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02`, `corner right go 0`, W2H, `T_2HATTACKL` on 100 ms. Before `strike`, the target is rearranged without the accumulated root velocity and receives `stun ... posture`. In each 60 mode, fresh pairs: close/medium/far alternates 20 times. Near and far grains saved from diagnosis, medium — 84000–84019. The drift samples at the end of the same file are the same as in the separate `knockdown-drift.bench` (below).
 
-`ragdoll_birth_peak` снимает модуль **линейной скорости центра масс** каждой части после каждого `Update` с dt>0, на главном потоке после завершения рабочих потоков. Обычный шаг — 1/60 с, внутри него два collision step; промежуточные пики между ними не измеряются. В пути подшагов ближнего боя снимается каждый отдельный `Update`. Возраст — накопленное время физики, а не время кадра/рендера; событие одно на тело после 300 мс. Спина — максимум всех `SPINE*`. Для каждой защищённой группы записывается первый шаг снятия; `null` означает, что она ещё защищена на 300 мс. Сводное время — момент снятия последней группы; OFF и отсутствие защиты не участвуют в его медиане. Для пиков >8 м/с сохраняются соприкасавшиеся живые части из нативного кэша контактов и их признак защиты; это наблюдение контакта, а не доказательство единственной причины импульса.
+`ragdoll_birth_peak` strip **center-of-mass** each part after each `Update` with dt>0Main stream after completion of workflows. The usual step is 1/60 s, inside it two collision step; the intermediate peaks between them are not measured. In the path of close combat, each individual is removed `Update`. Age is the accumulated time of physics, not frame/render time; one-on-body event after 300 ms. Back, top of all `SPINE*`. For each protected group, the first step of withdrawal is recorded; `null` it is still protected on 300 ms. Consolidated time - the moment of the withdrawal of the last group; OFF and lack of protection are not involved in its median. For peaks >8 m/s the contacted living parts from the native cache of contacts and their sign of protection are preserved; it is the observation of contact, not the proof of the sole cause of the impulse.
 
-Прогоны: ON — `20261102T124900Z-on`, OFF — `20261102T141756Z-off`, по 60 из 60 нокдаунов. Сырьё — на NAS в `/mnt/shared/gothic-ai/knockdown-launch/<метка>/`, в git его нет. Медианы и максимумы всех частей — в [`summary.csv`](summary.csv). Оба прогона шли по `knockdown-launch.bench` из коммита `488ffb700`; нокдауны в нём совпадают с нынешним файлом, а изменился только блок дрейфа (см. ниже).
+Runs: ON – `20261102T124900Z-on`, OFF – `20261102T141756Z-off`, 60 from 60 knockdowns. Raw materials on NAS in `/mnt/shared/gothic-ai/knockdown-launch/<метка>/`, not in git. Median and maximum of all parts in [`summary.csv`](summary.csv). Both runs were on `knockdown-launch.bench` from the committ `488ffb700`; the knockdowns in it coincide with the current file, and only the drift block has changed (see below).
 
-| Режим | Расстояние | Нокдауны | Медиана таз / спина / голова, м/с | Максимум головы, м/с | Выше 8 м/с | Медиана снятия защиты, мс |
+| Mode | Distance | Knockdowns | Median pelvis / back / head, m / s | Head maximum, m/s | Above 8 m/s | Median de-protection, MS |
 |---|---|---:|---|---:|---:|---:|
-| OFF | 30–40 см | 20 | 15,77 / 17,86 / 18,70 | 28,22 | 20 | — |
-| ON | 30–40 см | 20 | 2,33 / 2,65 / 3,48 | 4,73 | 0 | 183 |
-| OFF | 50–90 см | 20 | 4,87 / 6,50 / 8,58 | 22,36 | 11 | — |
-| ON | 50–90 см | 20 | 2,06 / 2,67 / 3,95 | 5,88 | 0 | 100 |
-| OFF | 100–170 см | 20 | 2,07 / 3,00 / 4,03 | 4,37 | 0 | — |
-| ON | 100–170 см | 20 | 2,07 / 3,00 / 4,03 | 4,37 | 0 | — |
+| OFF | 30–40 cm | 20 | 15,77 / 17,86 / 18,70 | 28,22 | 20 | — |
+| ON | 30–40 cm | 20 | 2,33 / 2,65 / 3,48 | 4,73 | 0 | 183 |
+| OFF | 50–90 cm | 20 | 4,87 / 6,50 / 8,58 | 22,36 | 11 | — |
+| ON | 50–90 cm | 20 | 2,06 / 2,67 / 3,95 | 5,88 | 0 | 100 |
+| OFF | 100–170 cm | 20 | 2,07 / 3,00 / 4,03 | 4,37 | 0 | — |
+| ON | 100–170 cm | 20 | 2,07 / 3,00 / 4,03 | 4,37 | 0 | — |
 
-Приёмка пройдена:
-- OFF воспроизводит дефект;
-- ON близко держит медианы ≤4 м/с, и ни один нокдаун не выше 8 м/с;
-- далеко защита ни разу не включилась (обвязки не касались тела при рождении), и пики ON и OFF совпадают;
-- в средней ячейке защита убрала 11 бросков из 20.
+Acceptance passed:
+- OFF produces a defect;
+- ON holds the median ≤4 m/s close, and no knockdown is higher than 8 m/s;
+- the protection was never activated (the bandages did not touch the body at birth), and the peaks of ON and OFF coincide;
+- in the middle cell, the defense removed 11 throws from the 20.
 
-Медиана головы ON близко и далеко — 3,5–4,0 м/с: это падение и `knockOff`, а не толчок обвязки.
+Median head ON close and far - 3,5–4,0 m/s: this is a fall and `knockOff`, not a tying push.
 
-## Дрейф и 34 см в дуэли
+## Drift and 34 cm in duel
 
-**Сближение на склоне не воспроизведено. Второй такт у человека в этих пробах не играет: 0/10.** Самого оглушения из покоя в координатах дуэли оказалось недостаточно, чтобы объяснить 34 см. Приписать исходное сближение скольжению, падению или корню второго такта по этому опыту нельзя.
+**Convergence on the slope is not reproduced. The second bar in humans in these samples does not play: 0/10.** The stunning from the rest in the coordinates of the duel was not enough to explain 34 cm. The initial approach cannot be attributed to the slip, fall or root of the second bar from this experience.
 
-В исходном `melee-posture.jsonl` (`/mnt/shared/gothic-ai/far-fight/far-fight-run/duels-002/run/`) между `stagger` на 338894 и нокдауном на 340327 прошло **1433 мс**. Цель SLD_815 переместилась с `(65138,5; 2379,98; −12072,3)` в `(65193,8; 2295,54; −12219,6)`: **157,15 см к исходному положению атакующего**, 157,34 см по горизонтали и **84,44 см вниз**. Атакующий начинал в `(65184,6; 2315,5; −12179)`, на 64,48 см ниже цели; он переместился на 75,49 см. Дистанция корней сократилась с **116,23 до 33,93 см**. В замахах 6/7 магнит израсходовал по 40 см отхода, минимальный зазор корпусов −50,27/−40,88 см. Его целевые 18 см — зазор корпусов; предел отхода не запрещает цели продолжать сближение.
+In the original `melee-posture.jsonl` (`/mnt/shared/gothic-ai/far-fight/far-fight-run/duels-002/run/`) between `stagger` on 338894 and knockdown on 340327 passed **1433 ms**. The SLD_815 target moved from `(65138,5; 2379,98; −12072,3)` to `(65193,8; 2295,54; −12219,6)`: **157,15 cm to the initial position of the attacker**, 157,34 cm horizontally and **84,44 down**. The attacker started in `(65184,6; 2315,5; −12179)`, at 64,48 cm below the target; it moved to 75,49 cm. The distance of the roots has been reduced with **116,23 up to 33,93 cm**. In 6/7 strokes, the magnet spent on 40 cm of waste, the minimum clearance of −50,27/−40,88 cm. Its target 18 cm - the gap of the enclosures; exit limit does not prohibit the goal from continuing to converge.
 
-### Новая проба
+### New sample
 
-Отдельный `scripts/bench/knockdown-drift.bench` из того же генератора не запускает нокдауны: пять проб «ровно» и пять «склон дуэли», вперемешку, зёрна 85000–85009. В обеих группах источник `stun SLD_815_SOELDNER posture` — герой; он же второй аргумент `stun-drift ... player`. SLD_826 убран на 40 м. Цель перед оглушением освобождена от внешнего управления (`freeze ... off`), до этого её ИИ и очередь очищены. Контрольная точка «ровно» сохранена из предыдущего пробника, герой поставлен перед целью в 120 см.
+A separate `scripts/bench/knockdown-drift.bench` from the same generator does not start knockdowns: five samples "evenly" and five "slope duel", mixed, grains 85000–85009. In both groups, `stun SLD_815_SOELDNER posture` is a hero; he's a second argument `stun-drift ... player`. SLD_826 laid-back 40 m. Target before stunning is freed from external control (`freeze ... off`), before that its AI and queue cleared. The checkpoint is "evenly" saved from the previous probe, the hero is set to the target in 120 cm.
 
-`put-at <npc|player> <x> <y> <z>` ставит на землю по точным X/Z короткими лучами сверху; NPC смотрит на героя. На склоне начальные корни после привязки к земле и успокоения героя: цель `(65138,50; 2377,71; −12072,30)`, герой `(65184,75; 2315,17; −12179,72)`. X/Z цели совпадают с дуэлью, герой отличается менее чем на 1 см; цель на 62,54 см выше него. Это постановка на землю из покоя, без предшествовавшего удара и истории движения исходной дуэли.
+`put-at <npc|player> <x> <y> <z>` puts on the ground by accurate X/Z with short rays from above; NPC stare. On the slope the initial roots after being tied to the ground and calming the hero: the goal of `(65138,50; 2377,71; −12072,30)`, the hero `(65184,75; 2315,17; −12179,72)`. X/Z the goal coincides with the duel, the hero differs less than 1 cm; target 62,54 cm above it. It is a putting on the ground from rest, without the preceding blow and the history of the movement of the original duel.
 
-Срезы `stun_drift` идут **каждые 100 мс от 0 до 1600 мс**, по 17 на пробу: всего **170/170**, фактическое время совпало с запрошенным. Нулевой срез — непосредственно перед командой оглушения, остальные — в первом подходящем кадре. Сохраняются корни обоих участников, начальная горизонтальная ось «цель→герой», проекция смещения на неё, горизонтальный модуль, высота, анимация, `stunned`, `isSlide()`, `isInAir()` и исходный флаг `meleeStunBeat` через константный метод чтения. Плюс означает движение к герою. Внешнее управление выключено во всех 170 срезах; на 100–1400 мс оглушение действительно активно.
+ `stun_drift` slices go ** 100 ms from 0 to 1600 ms**, 17 to sample: total **170/170**, actual time coincided with the requested. Zero slice - directly in front of the stun command, the rest - in the first suitable frame. The roots of both participants are preserved, the initial horizontal axis "goal-to-hero", the projection of the displacement on it, the horizontal module, height, animation, `stunned`, `isSlide()`, `isInAir()` and the original flag `meleeStunBeat` through the constant reading method. Plus means moving towards the hero. External control is turned off in all 170 slices;  100–1400 ms stunning is really active.
 
-Медианы по пяти пробам, см:
+Median five samples, see:
 
-| Группа | Время, мс | К герою | Горизонталь | Высота | Анимация |
+| Group | Time, ms | To the hero | horizontal | Height | Animation |
 |---|---:|---:|---:|---:|---|
-| Ровно | 300 | −31,64 | 31,64 | −9,41 | `T_STUMBLEB` |
-| Ровно | 700 | −47,90 | 48,00 | −15,96 | `T_STUMBLEB` |
-| Ровно | 1000 | −47,90 | 48,00 | −15,96 | `S_RUN` |
-| Ровно | 1500 | −47,90 | 48,00 | −15,96 | `S_RUN` |
-| Склон дуэли | 300 | −14,78 | 15,18 | +12,63 | `T_STUMBLEB` |
-| Склон дуэли | 700 | −17,57 | 19,01 | +14,11 | `T_STUMBLEB` |
-| Склон дуэли | 1000 | −17,57 | 19,01 | +14,11 | `S_RUN` |
-| Склон дуэли | 1500 | −17,57 | 19,01 | +14,11 | `S_RUN` |
+| Exactly | 300 | −31,64 | 31,64 | −9,41 | `T_STUMBLEB` |
+| Exactly | 700 | −47,90 | 48,00 | −15,96 | `T_STUMBLEB` |
+| Exactly | 1000 | −47,90 | 48,00 | −15,96 | `S_RUN` |
+| Exactly | 1500 | −47,90 | 48,00 | −15,96 | `S_RUN` |
+| Slope of duel | 300 | −14,78 | 15,18 | +12,63 | `T_STUMBLEB` |
+| Slope of duel | 700 | −17,57 | 19,01 | +14,11 | `T_STUMBLEB` |
+| Slope of duel | 1000 | −17,57 | 19,01 | +14,11 | `S_RUN` |
+| Slope of duel | 1500 | −17,57 | 19,01 | +14,11 | `S_RUN` |
 
-| Группа | Второй клип, проб | Флаг второго такта при оглушении, проб | `slide`, срезов | `in_air`, срезов |
+| Group | Second clip, sample | Flag of the second bar when stunned, samples | `slide`, slice | `in_air`, slice |
 |---|---:|---:|---:|---:|
-| Ровно | 0/5 (0%) | 5/5 (100%) | 0/85 (0%) | 0/85 (0%) |
-| Склон дуэли | 0/5 (0%) | 5/5 (100%) | 0/85 (0%) | 0/85 (0%) |
+| Exactly | 0/5 (0%) | 5/5 (100%) | 0/85 (0%) | 0/85 (0%) |
+| Slope of duel | 0/5 (0%) | 5/5 (100%) | 0/85 (0%) | 0/85 (0%) |
 
-### Второй такт
+### Second bar
 
-Исправлено позже в тот же день: второй такт играет в 10 из 10 проб, дрейф с ним — в [отчёте о втором такте](../2026-11-02-stun-second-beat/README.md).
+Corrected later in the day: second bar plays in 10 from 10 and then he's drifting with him [second-stroke](../2026-11-02-stun-second-beat/README.md).
 
-В [AnimationSolver](../../../OpenGothic/common/graphics/mesh/animationsolver.cpp) `Anim::StumbleA` соответствует имени **`T_STUMBLE`**, а не `T_STUMBLEA`; анализатор учитывает оба имени. Ни одно не встретилось. Во всех десяти пробах на 600 мс ещё `T_STUMBLEB` и флаг false, на 700 мс тот же клип и уже true; с 800 до 1400 мс — `S_RUN`, хотя NPC всё ещё оглушён. Корень с 700 до 1500 мс не сдвинулся.
+V [AnimationSolver](../../../OpenGothic/common/graphics/mesh/animationsolver.cpp) `Anim::StumbleA` correspondently name **`T_STUMBLE`**not `T_STUMBLEA`; analyzer takes into account both names. None of them met. In all ten samples on 600 ms still `T_STUMBLEB` and the flag false, on 700 ms the same clip and already true;  800 to 1400 ms is `S_RUN`, although NPC is still stunned. The root from 700 to 1500 ms did not move.
 
-Причина пропуска видна в [Npc::tickMeleeStunLook](../../../OpenGothic/common/world/objects/npc.cpp): первая попытка начинается на 700 мс, а `T_STUMBLEB` длительностью 360 мс на скорости 0,5 заканчивается только около 720 мс. [Pose::startAnim](../../../OpenGothic/common/graphics/mesh/pose.cpp) отказывает незавершённому переходу без разрешённого прерывания. Человек после отказа всё равно получает `meleeStunBeat=true`, поэтому повторной попытки нет; повтор после `nullptr` предусмотрен только для зверя. Флаг означает выполненную попытку, а не реально сыгранный второй такт. Снятие `freeze` этот результат не изменило; обработка оглушения находится раньше ворот внешнего управления. Логика оглушения не правилась. Вывод относится к измеренному ритму обновления: исходная дуэль не содержит кадрового журнала анимаций жертвы, поэтому по ней отдельно подтвердить или исключить второй клип нельзя.
+The reason for the skip is visible in [Npc::tickMeleeStunLook](../../../OpenGothic/common/world/objects/npc.cpp): the first attempt begins at 700 ms  `T_STUMBLEB` duration 360 ms at 0,5 speed ends only around 720 ms. [Pose::startAnim](../../../OpenGothic/common/graphics/mesh/pose.cpp) refuses to complete the uncompleted transition without permissioned interruption. After a failure, the person still gets `meleeStunBeat=true`, so there is no repeat attempt;  `nullptr` is only for the animal. Flag means the attempt made, not the actual second bar played. The `freeze` withdrawal did not change this result; stunning treatment is located before the external control gate. The logic of stunning didn't work out. The conclusion refers to the measured rhythm of the update: the original duel does not contain a personnel log of the victim's animations, so it is impossible to confirm or exclude the second clip separately from it.
 
-### Вывод о 34 см
+### Conclusion 34 cm
 
-На земле в точке дуэли цель за 1500 мс ушла **на 17,57 см от героя**, а не хотя бы на 50 см к нему; поднялась на 14,11 см вместо падения на 84,44 см. Расстояние до героя выросло до 134,72 см. Ни одного среза со скольжением или `in_air` нет. Измеренное смещение приходится на первый `T_STUMBLEB` и его разрешённое движение по земле; второй такт не мог дать здесь продвижение вперёд, поскольку не запустился. **Склон из покоя не воспроизводит исходное сближение, механизм исходных 157 см этим опытом не установлен.** Предшествующий удар, скорость и состояние движения в настоящей дуэли не воспроизводились; объявлять их причиной без отдельного замера нельзя.
+On the ground at the duel point, the target for 1500 ms went ** 17,57 cm from hero**, and not at least on 50 cm to it; rise to 14,11 cm instead of fall to 84,44 cm. Distance to hero increased to 134,72 cm. There is no sliding or `in_air` cut. The measured displacement is accounted for by the first `T_STUMBLEB` and its permitted motion on the ground; the second bar could not give advance here, because it did not start. **The slope from rest does not reproduce the initial convergence, the mechanism of the initial 157 this experience has not been established.** The previous strike, speed and state of movement in the present duel were not reproduced; to declare them as a cause without separate measurement.
 
-Что остаётся проверить. Дуэль 002 шла вдали от героя: обоих бойцов вёл путь дальнего боя (`MeleeFighter`), с `CharacterVirtual` и живыми обвязками вне кольца героя. Проба же шла рядом с героем, источником оглушения. Кроме того, в дуэли цель до `stagger` сама двигалась и атаковала. Следующий опыт — повтор дуэли 002 с покадровым журналом корня, анимации и флагов движения жертвы, либо проба на склоне дуэли с героем дальше 20 м. До него причина 157 см не установлена.
+What's left to check. The 002 duel was far from the hero: both fighters led the way of ranged combat (`MeleeFighter`), with `CharacterVirtual` and live bandages outside the hero's ring. The test was next to the hero, the source of stunning. In addition, in a duel, the target before `stagger` itself moved and attacked. The next experience is a repetition of the duel 002 with a frame-by-frame log of the root, animation and flags of the victim's movement, or a test on the slope of a duel with a hero further than 20 m. The cause of 157 cm is not established.
 
-### Повтор дрейфа и сырьё
+### Repeat drift and raw materials
 
-Прогон на Ryzen: `20261102T142521Z-drift`, 10/10 проб, код 0, 23 с игрового прогона (ожидание окна `gq` — 1095 с). Сырьё: `/mnt/shared/gothic-ai/knockdown-launch/20261102T142521Z-drift/`; `events.jsonl` на NAS совпадает с локальным по SHA-256. Анализ `--drift` завершился кодом 0, строки нокдаунов в `summary.csv` не меняет. Запрошенная сборка игры на Ryzen и Mac прошла.
+Run on Ryzen: `20261102T142521Z-drift`, 10/10 samples, code 0, 23 from the game run (waiting for the `gq` — 1095 window with the game run). Raw materials: `/mnt/shared/gothic-ai/knockdown-launch/20261102T142521Z-drift/`; `events.jsonl`  NAS is the same as local SHA-256.  `--drift` analysis ended with 0 code, knockdown strings in `summary.csv` do not change. The requested Ryzen and Mac build has been completed.
 
 ```bash
 python3 reports/physics/2026-11-02-knockdown-launch/generate.py
@@ -128,14 +128,14 @@ python3 reports/physics/2026-11-02-knockdown-launch/analyze.py --drift "$drift_o
 MAC_BUILD=1 RUN_TARGETS=0 ~/.codex/checks/gothic/engine-targets.sh . Gothic2Notr
 ```
 
-## Выполненные проверки
+## Verifications carried out
 
-- `engine-targets.sh . gothic-ragdoll-contract gothic-physics-contract`: оба нативных контракта (2/2), затем сборка игры на Mac — успешно. Синтетическое рождение: ON 2,886 м/с, OFF 14,487 м/с; путь подшагов — OFF 13,034 м/с. Ошибка таза после снятия защиты — 0, ошибка траекторий постороннего контакта — 0; спящее перекрытие — пик 0.
-- Выбранные Python-проверки через `gq`: 181 тест и 128 подтестов, успешно.
-- Стенд ON и OFF: код 0, по 60 нокдаунов; `analyze.py ON OFF` — «Acceptance passed: 120 knockdowns».
-- Стенд дрейфа: 10 из 10 проб, 170 срезов.
+- `engine-targets.sh . gothic-ragdoll-contract gothic-physics-contract`: both native contracts (2/2), then build the game on Mac - successfully. Synthetic birth: ON 2,886 m/s, OFF 14,487 m/s; stepway - OFF 13,034 m/s. Pelvic error after removal of protection - 0, error of trajectories of an outside contact — 0; sleeper-overlap 0.
+- Selected Python tests via `gq`: 181 test and 128 subtests, successfully.
+- Stand ON and OFF: code 0, by 60 knockdowns; `analyze.py ON OFF` — "Acceptance passed: 120 knockdowns".
+- Drift test bench: 10 from 10 samples, 170 slices.
 
-## Как повторить
+## How to reproduce
 
 ```bash
 python3 reports/physics/2026-11-02-knockdown-launch/generate.py
@@ -145,4 +145,4 @@ python3 reports/physics/2026-11-02-knockdown-launch/analyze.py .bench/knockdown-
 ~/.codex/checks/gothic/engine-targets.sh . gothic-ragdoll-contract gothic-physics-contract
 ```
 
-Для записи на NAS оба запуска также передают `RYZEN_BENCH_ARCHIVE=/home/kaifaty/gothic-ai/knockdown-launch/<UTC>-on` или `-off`: после копирования результатов `gq` переносит эту папку на `/mnt/shared/gothic-ai/knockdown-launch/` со сверкой. В git сохраняются только генератор, сценарий, анализатор, сводка и этот отчёт.
+To write to NAS, both runs also transmit `RYZEN_BENCH_ARCHIVE=/home/kaifaty/gothic-ai/knockdown-launch/<UTC>-on` or `-off`: after copying the results, `gq` transfers this folder to `/mnt/shared/gothic-ai/knockdown-launch/` with reconciliation.  git only saves the generator, script, analyzer, summary and this report.

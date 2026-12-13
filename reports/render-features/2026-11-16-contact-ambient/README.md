@@ -1,142 +1,142 @@
-# Опора в тени: короткое затенение поверх света проб
+# Footage in the shade: short shading over the light of the samples
 
-Статус: исследование и первый круг, 2026-11-16. Вид принят пользователем по клипам 2026-11-16.
+Status: Research and First Circle, 2026-11-16. View received by user via clips 2026-11-16.
 
-Продолжение [замера контактных теней](../2026-11-15-night-interiors/README.md#шаг-3-замер-контактных-теней). Из его вывода пользователь выбрал «Опора в тени»: там, куда прямой свет не доходит, ногу с землёй ничего не связывает.
+Continuation [contact shadow measurement](../2026-11-15-night-interiors/README.md#3-step-measurement-of-contact-shadows). From its output, the user chose "Standard in the shadow": where direct light does not reach, the foot with the ground does not connect anything.
 
-## Коротко
+## Summary
 
-- **Причина.** С GI-пробами рассеянный свет не затеняется вблизи вообще. Пробы стоят сеткой с шагом 25 см у камеры и дальше вдвое реже на каждой ступени, и видят только сетку мира и неподвижные объекты. Героя, людей и предметов для них нет. SSAO с пробами выключен целиком, чтобы не затенять углы дважды.
-- **Как в жизни.** Под пасмурным небом и в тени земля у ноги темнее на 20–35 %, между ступнями — на 40–50 %, и это сходит на нет за полметра.
-- **Как у других.** Грубый рассеянный свет почти всегда дополняют коротким затенением по экрану: Lumen — «Short Range AO», DDGI — AO лучами. Отдельный приём для персонажей — тени от капсул по костям.
-- **Способ.** Тот же проход SSAO, но со сферой 25 см вместо метра, и только когда работают пробы. Метровое затенение остаётся пробам, короткое берёт то, чего они не видят.
+- **Reason.** With GI tests, scattered light does not shade near at all. Samples are grid with a step 25 cm camera and further half as often on each stage, and see only the grid of the world and fixed objects. There are no heroes, people or objects for them. SSAO with samples turned off completely so as not to shade the corners twice.
+- **Like life.** Under the cloudy sky and in the shade, the ground at the foot is darker by 20–35 %, between the feet - by 40–50 %, and this fades to nothing for half a meter.
+- **Like others.** Rough scattered light is almost always supplemented by short shading on the screen Lumen — "Short Range AO", DDGI — AO rays. Separate reception for the characters - shadows from capsules on the bones.
+- **Approach.** Same SSAO pass, but with a 25 sphere instead of a meter, and only when the samples are running. Meter shading remains the sample, short takes what they don't see.
 
-## Что видно сейчас
+## What you see now
 
-Замер 2026-11-15, RTX 3080, 2560×1440: герой в вечерней тени рынка.
+ 2026-11-15, RTX 3080, 2560×1440: Hero in the Evening Shadow of the Market.
 
-- С пробами земля у ноги той же яркости, что в метре от неё. Нога «висит».
-- С `OPENGOTHIC_GI=0` рассеянный свет берёт SSAO, и земля у ноги темнее на 5–17 %. Это мало: SSAO считает сферу 50–150 см, ступня в ней занимает малую долю.
+- The earth at the foot is the same brightness as a meter away from it. Leg "hangs".
+- With `OPENGOTHIC_GI=0`, the scattered light takes SSAO, and the ground at the foot is darker on the surface 5–17 %. This is not enough: SSAO considers the sphere 50–150 cm, the foot in it occupies a small fraction.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-Рассеянный свет приходит со всей полусферы неба. Тень у опоры — это доля полусферы, закрытая предметом, с весом по косинусу к нормали.
+Scattered light comes from all over the sky. The shadow at the support is the fraction of the hemisphere, closed by an object, with a cosine weight to normal.
 
-| Точка на земле | Что закрывает небо | Темнее на |
+| Point on the ground | That the sky is closed | Darker on |
 |---|---|---|
-| вплотную к длинной стенке | половина полусферы | 50 % |
-| на трети высоты стенки от неё | (1 − cos(atan 3))/2 | 34 % |
-| на высоте стенки от неё | (1 − cos 45°)/2 | 15 % |
-| между ступнями стоящего человека | две голени по 6 см в 10 см от точки и торс над ней | 40–50 % |
-| в 3 см от ботинка сбоку | ботинок 10 см и голень над ним | 20–35 % |
-| в полуметре от человека | тело под углом около 60° от зенита, узкое | до 5 % |
+| long-walled | half-sphere | 50 % |
+| a third of the height of the wall | (1 − cos(atan 3))/2 | 34 % |
+| wall-high | (1 − cos 45°)/2 | 15 % |
+| between the feet of a standing man | two legs on 6 cm in 10 cm from the point and the torso above it | 40–50 % |
+|  3 cm from the side of the shoe |  10 shoe cm and lower leg above it | 20–35 % |
+| half-meter | body at an angle of about 60° from the zenith, narrow | up to 5 % |
 
-Числа — расчёт по формуле доли полусферы, не измерение по фотографии. Они задают порядок: десятки процентов вплотную, почти ничего в полуметре.
+Numbers - calculation by the formula of the fraction of the hemisphere, not a measurement by photography. They set the order: tens of percent close, almost nothing in half a meter.
 
-## Как решают другие
+## How other projects solve this
 
-- **Короткое затенение по экрану поверх грубого GI.** В Lumen экранные пробы грубее пикселя, и мелкую деталь возвращает попиксельный проход «Short Range AO» с загнутой нормалью ([разбор](https://howuerenderacube.super.site/short-range-ao-with-bent-normal)). Документация DDGI от NVIDIA советует брать пробы для рассеянного света и сочетать их с AO лучами ([алгоритм](https://git.tdem.in/NVIDIAGameWorks/RTXGI-DDGI/blob/main/docs/Algorithms.md), зеркало репозитория).
-- **Ловушка — двойное затенение.** Если AO длинный, угол комнаты темнят и пробы, и AO. Работа про Contact GI отмечает и обратное: AO поверх проб гасит отражённый свет там, где рядом ярко освещённая поверхность ([статья](https://arxiv.org/pdf/2007.14394)).
-- **GTAO.** Точнее нашего SSAO на тонких предметах. XeGTAO (MIT, архив) стоит около 0,56 мс в 1080p на RTX 2060 и 1,4 мс в 4K на RTX 3070 на высоком качестве ([репозиторий](https://github.com/GameTechDev/XeGTAO)). Это новый проход; у нас есть свой, с накоплением по кадрам и половинным размером.
-- **Тени от капсул.** В Unreal персонажу дают капсулы по костям, и в местах с одним отражённым светом они бросают мягкую тень в сторону самого сильного рассеянного света ([документация](https://dev.epicgames.com/documentation/en-us/unreal-engine/capsule-shadows-overview-in-unreal-engine)). Цена растёт с числом капсул и площадью тени. Это тень шире полуметра, которую экранный AO не даст.
-- **Лучи.** AO лучами точен, но у нас в сцене лучей нет ни героя, ни людей, ни предметов. Добавлять туда скиннинг — отдельная большая работа.
+- **Short shading on the screen over the rough GI.** In Lumen, screen samples are coarser than a pixel, and a fine detail is returned by a pixel pass "Short Range AO" with a curved normal ([analysis](https://howuerenderacube.super.site/short-range-ao-with-bent-normal)).  DDGI documentation from NVIDIA advises taking samples for scattered light and combining them with AO rays ([algorithm](https://git.tdem.in/NVIDIAGameWorks/RTXGI-DDGI/blob/main/docs/Algorithms.md), mirror repository).
+- **The trap is double shading.** If AO is long, the angle of the room is darkened and the samples are taken AO. The Contact GI work notes the opposite: AO on top of samples extinguishes reflected light where there is a brightly lit surface nearby ([article](https://arxiv.org/pdf/2007.14394)).
+- **GTAO.** More accurate than our SSAO on thin objects. XeGTAO (MIT, archive) is about 0,56 ms 1080p on RTX 2060 and 1,4 ms in 4K on RTX 3070 high quality ([repository](https://github.com/GameTechDev/XeGTAO)). It's a new pass; we have our own, with a staffing accumulation and half size.
+- **Shadows from capsules.** In Unreal, the character is given capsules over the bones, and in places with one reflected light, they cast a soft shadow towards the strongest scattered light ([documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/capsule-shadows-overview-in-unreal-engine)). Price increases with the number of capsules and the area of shadow. This is a shadow wider than half a meter, which on-screen AO will not give.
+- **Rays.** AO it's accurate, but we don't have a hero, people, or objects in the ray scene. Adding skinning to it is a separate big job.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-- **Пробы** (`shader/lighting/rt/probe_*`): шаг сетки 25 см у камеры (`probeGridStep`), каждая ступень вдвое реже. Лучи пробы идут по сцене лучей — сетка мира и неподвижные объекты.
-- **SSAO** (`shader/ssao/ssao.comp`): 32 выборки по полусфере с весом по косинусу, на расстоянии 50–150 см от точки, по 8 за кадр с накоплением; половинный размер, размытие с учётом глубины. Попадание весит 2,6 промаха вблизи — так подогнан вид без проб.
-- **Выключение с пробами** (`Renderer::prepareSSAO`): проход не считался вовсе, `probe_ambient.frag` затенения не брал.
-- **Пробел:** всё, что ближе шага проб, и всё подвижное в рассеянном свете не затеняется никак.
+- **Samples** (`shader/lighting/rt/probe_*`):  25 cm grid stride at camera (`probeGridStep`), each step half as rare. Rays of the sample go on the scene of rays - the grid of the world and fixed objects.
+- **SSAO** (`shader/ssao/ssao.comp`): 32 samples on the hemispheric with cosine weight, at a distance of 50–150 cm from the point, on 8 per frame with accumulation; half size, blurring with depth in mind. The hit weighs a 2,6 miss close - so fit the view without samples.
+- **Turn off the sample** (`Renderer::prepareSSAO`): the passage was not considered at all, `probe_ambient.frag` shading did not take.
+- **Gap:** everything that is closer to the step of the samples, and everything mobile in scattered light is not obscured in any way.
 
-## Способ
+## Approach
 
-Проход SSAO с пробами считается, но со сферой 25 см: выборки на 12–37 см от точки. `probe_ambient.frag` умножает на него рассеянный свет и отражение неба.
+The SSAO pass with samples is considered, but with the sphere of 25 see: samples on 12–37 cm from the point. `probe_ambient.frag` he is the light of the sky and the light of the sky.
 
-- **Радиус 25 см** — шаг проб у камеры. Что крупнее, пробы видят сами.
-- **Попадание весит как промах.** Выборки розданы по косинусу, значит доля попавших — это доля света неба, которую предмет закрыл. Так затенение сходится с таблицей выше без подгонки.
-- **Дальний предмет не считается.** Вес попадания падает, когда преграда дальше радиуса: нога на фоне дальней стены стену не темнит.
-- **Отражение неба в глазу** затенение не берёт, как и без проб: у глаза своё затенение веками.
-- **Листья и трава затенение не берут.** У травинки своё затенение у корня (`grass.frag`), у листа — своё в кроне; по карточкам в буфере глубины оно легло бы второй раз. Землю между травинками они при этом затеняют.
-- **Без проб ничего не меняется:** сфера метровая, вес прежний.
+- **Radio 25 cm** — test-piece camera. What's bigger, the samples see for themselves.
+- **A hit weighs like a miss.** Samples are distributed along the cosine, so the share of the fallen is the fraction of light of the sky, which the object closed. So shading converges with the table above without fitting.
+- **Distant object is not considered.** The weight of the hit falls when the barrier is further than the radius: the leg against the background of the far wall does not darken the wall.
+- **The reflection of the sky in the eye** the eye is not shading, as it is without tests: the eye has its shadow for centuries.
+- **Leaves and grass do not take shading.** The blade of grass has its shading at the root (`grass.frag`), the leaf has its own in the crown; it would have been a second time on the cards in the depth buffer. The earth between the grasses is shaded.
+- **Nothing changes without trial:** meter sphere, weight of the former.
 
-Выключатель — `[INTERNAL] giContactAo=0`, `OPENGOTHIC_GI_CONTACT_AO=0|1` сильнее.
+Switch: `[INTERNAL] giContactAo=0`, `OPENGOTHIC_GI_CONTACT_AO=0|1` stronger.
 
-## Приёмка
+## Acceptance
 
-- **Глазом, по клипам «выключено | включено»:** герой идёт и стоит в тени, стол днём в доме, лес и луг в движении. Стоп-кадры — только листы с разницей.
-- **Ограждения числами:**
-  - земля у ноги в тени темнее на 15–45 %;
-  - ровная открытая земля темнее не больше чем на 2 %;
-  - ярче не становится ни один пиксель;
-  - цена прохода в 1440p на RTX 3080 — в пределах 0,5 мс.
-- **Чего смотреть в движении:** мерцание в траве и листве, след за идущим героем, ореол вокруг героя на фоне дальней стены.
+- **The eye, in the clips "turned off | on":** the hero walks and stands in the shade, the table in the house during the day, the forest and the meadow in motion. Stop frames - only sheets with a difference.
+- **Number fences:**
+  - the ground at the foot is darker in the shadow 15–45 %;
+  - the open ground is no more dark than the 2 %;
+  - no pixels are getting brighter;
+  - pass-in 1440p on RTX 3080 - within 0,5 ms.
+- **What to watch on the move:** flickering in the grass and foliage, trail behind the walking hero, halo around the hero against the background of the far wall.
 
-## Первый круг: что вышло
+## First round: what happened
 
-RTX 3080, 2560×1440, [`tools/contact-ambient.bench`](tools/contact-ambient.bench) двумя прогонами — без затенения (`OPENGOTHIC_GI_CONTACT_AO=0`) и с ним. Листы: слева без затенения, в середине с ним, справа разница ×4 ([`tools/contact_ambient_sheets.py`](tools/contact_ambient_sheets.py)).
+RTX 3080, 2560×1440, [`tools/contact-ambient.bench`](tools/contact-ambient.bench) two rounds, without shading (`OPENGOTHIC_GI_CONTACT_AO=0`) and with it. Leafs: left without shading, in the middle with it, on the right the difference ×4 ([`tools/contact_ambient_sheets.py`](tools/contact_ambient_sheets.py)).
 
-### Что видно
+### What do you see
 
-| Вид | Что добавилось |
+| Type | What's added |
 |---|---|
-| Ноги в вечерней тени рынка | мягкое тёмное пятно вокруг ступней, темнее всего вплотную к подошве |
-| Ноги утром, одна в тени | затемнение только там, где нет солнца; на освещённой мостовой ничего |
-| Стол днём, свет из окна | тень у основания кружки, под краем тарелки и подставки свечи |
-| Кубок у стены | основание кубка, чаша изнутри, стык стола со стеной |
-| Герой со спины в тени | объём: подмышки, шея под хвостом волос, складки рубахи |
-| Трава вечером | травинки не изменились; земля между ними чуть темнее |
-| Комната с кроватью | пол у ног и полоса пола вдоль кровати |
-| Игровая камера с 3 м | почти ничего: ступни малы в кадре, пятно узкое |
+| Feet in the Evening Shadow of the Market | soft dark spot around the feet, darkest closest to the sole |
+| Legs in the morning, alone in the shade | dimming only where there is no sun; nothing on the illuminated pavement |
+| Table by day, light from the window | shadow at the base of the mug, under the edge of the plate and candle stand |
+| Cup by the wall | base of the cup, the bowl from the inside, the joint of the table with the wall |
+| A hero from behind in the shadows | volume: armpits, neck under the tail of hair, folds of shirt |
+| Grass in the evening | grass-plated; the land between them is a little darker |
+| Room with bed | floor at the feet and a strip of floor along the bed |
+| Gaming camera with 3 m | almost nothing: feet are small in the frame, the spot is narrow |
 
-![Ноги в тени](contact-ambient-shade-feet.jpg)
+![Feet in the shade](contact-ambient-shade-feet.jpg)
 
-![Ноги утром](contact-ambient-morning-feet.jpg)
+![Feet in the morning](contact-ambient-morning-feet.jpg)
 
-![Стол днём](contact-ambient-table-day.jpg)
+![Daytime table](contact-ambient-table-day.jpg)
 
-![Кубок](contact-ambient-cup-day.jpg)
+![Cup](contact-ambient-cup-day.jpg)
 
-![Герой со спины](contact-ambient-shade-face.jpg)
+![A hero from the back](contact-ambient-shade-face.jpg)
 
-![Трава вечером](contact-ambient-grass-low.jpg)
+![Grass in the evening](contact-ambient-grass-low.jpg)
 
-![Комната](contact-ambient-tower-feet.jpg)
+![Room](contact-ambient-tower-feet.jpg)
 
-### Ограждения
+### Fences
 
-| Ограждение | Цель | Вышло |
+| Fence | Goal | It's out |
 |---|---|---|
-| земля у ноги в тени | темнее на 15–45 % | 12–20 % в полосе 15 см у ступни, до 28 % вплотную |
-| ровная открытая земля и стол | не больше 2 % | 0,0–0,4 % |
-| ярче не становится | ни один пиксель | до 0,02 % вырезки; в траве 2,5 % — её качает ветер между прогонами |
-| цена прохода | до 0,5 мс | 0,22–0,32 мс |
+| foot-land | darkened 15–45 % | 12–20 % in the band 15 cm at the foot, up to 28 % close |
+| flat-earth | more 2 % | 0,0–0,4 % |
+| it doesn't get brighter | no pixel | up to 0,02 % of the cutout; in the grass 2,5 % - it is pumped by the wind between runs |
+| pass-price | before 0,5 ms | 0,22–0,32 ms |
 
-### Цена
+### Cost
 
-RTX 3080, 2560×1440, четыре прогона вперемежку (с затенением, без, без, с ним), среднее двух. Проходы `SSAO-depth`, `SSAO` и `SSAO-blur` вместе:
+RTX 3080, 2560×1440, the four of them are the four (of them, and the two of them are)the one of them.  `SSAO-depth`, `SSAO` and `SSAO-blur` passes together:
 
-| Место | Проходы SSAO, мс | Вся видеокарта без → с, мс |
+| Place | Passes SSAO, ms | All the video card without a c, ms |
 |---|---|---|
-| рынок, четыре вида | 0,22–0,26 | 2,82 → 3,03; 3,31 → 3,51; 5,40 → 5,49; 3,65 → 3,86 |
-| интерьер, четыре вида | 0,25–0,28 | 3,02 → 3,26; 4,06 → 4,26; 6,06 → 6,14; 5,70 → 5,95 |
-| луг, четыре вида | 0,22–0,26 | 3,10 → 3,30; 3,50 → 3,71; 3,70 → 3,94; 4,05 → 4,31 |
-| лес, четыре вида | 0,24–0,32 | 3,35 → 3,67; 2,82 → 3,12; 3,88 → 4,13; 3,82 → 4,07 |
+| market, four kinds | 0,22–0,26 | 2,82 → 3,03; 3,31 → 3,51; 5,40 → 5,49; 3,65 → 3,86 |
+| interior, four kinds | 0,25–0,28 | 3,02 → 3,26; 4,06 → 4,26; 6,06 → 6,14; 5,70 → 5,95 |
+| grassland, four species | 0,22–0,26 | 3,10 → 3,30; 3,50 → 3,71; 3,70 → 3,94; 4,05 → 4,31 |
+| forest | 0,24–0,32 | 3,35 → 3,67; 2,82 → 3,12; 3,88 → 4,13; 3,82 → 4,07 |
 
-Кадр упирается в процессор: его время с затенением и без совпадает в пределах шума (7,1–8,9 мс).
+The frame rests on the processor: its time with shading and without coincides within the noise limits (7,1–8,9 ms).
 
-### Что нашлось по ходу
+### What's on the go
 
-- **Трава.** В первой пробе затенение ложилось и на травинки: луг вечером темнел в среднем на 17 %. У травы своё затенение у корня, и вид луга принят пользователем, поэтому листья и трава исключены. После правки тот же кадр темнее на 3 % — это земля между травинками.
-- **Двойное затенение у неподвижных вещей.** Пол вдоль кровати темнеет на полосе около 30 см, хотя кровать пробы видят. Пробы стоят через 25 см и такую узкую тень сами не дают; в кадре полоса читается как тень от кровати. Оставлено как есть.
+- **grass.** In the first sample, the shading also fell on the blades of grass: the meadow darkened on average in the evening 17 %. The grass has its own shading at the root, and the meadow view is accepted by the user, so the leaves and grass are excluded. After editing, the same frame is darker at 3 % - this is the ground between the blades of grass.
+- **Double shading in fixed things.** The floor along the bed darkens on a strip near 30 cm, although the bed sample is seen. Samples are through 25 cm and such a narrow shadow do not give; in the frame, the stripe reads like a shadow from the bed. Left as is.
 
-### Приёмка
+### Acceptance
 
-Пользователь принял вид 2026-11-16 по клипам «без затенения | с затенением»: герой стоит и идёт в тени рынка, стол днём, луг и лес в движении ([`tools/contact-ambient-clips.bench`](tools/contact-ambient-clips.bench), склейка — `../2026-11-15-night-interiors/tools/lamp_contact_clips.py --labels … --prefix contact-ambient-`). Затенение остаётся включённым по умолчанию.
+The user took the form of 2026-11-16 on the clips "without shading | with shading": the hero stands and walks in the shadow of the market, the table during the day, the meadow and the forest in motion ([`tools/contact-ambient-clips.bench`](tools/contact-ambient-clips.bench), gluing — `../2026-11-15-night-interiors/tools/lamp_contact_clips.py --labels … --prefix contact-ambient-`). Shading remains on by default.
 
-### Не сделано и не проверено
+### Not done or tested
 
-- **С игровой камеры эффект почти не виден.** Пятно у ноги узкое, как в жизни; широкую мягкую тень под человеком в рассеянном свете оно не заменяет. Её дают тени от капсул по костям — это отдельный шаг.
-- **Сила не подгонялась.** Затенение считается честной долей закрытого неба. Если нужно заметнее, это вопрос вкуса, а не ошибки.
-- **Лес снят плохо:** стоп-кадры попали в куст, в клипе тропа тёмная. Мерцания в листве на клипе не видно, но вид слабый.
-- **Mac не проверен:** пробы там выключены по умолчанию, проход не меняется.
-- **NPC крупно не сняты.**
+- **From the game camera, the effect is almost invisible.** The spot at the foot is narrow, like in life; the broad soft shadow under a person in diffuse light does not replace the. It is given by the shadows of the capsules on the bones - this is a separate step.
+- **The force didn't fit in.** Shading is considered an honest fraction of the closed sky. If you need to be more visible, it is a matter of taste, not error.
+- **Forest is poorly filmed:** stop frames hit the bush, in the clip the trail is dark. The foliage flickering in the clip is not visible, but the view is weak.
+- **Mac untested:** the samples are turned off by default, the passage does not change.
+- **NPC big-shot.**

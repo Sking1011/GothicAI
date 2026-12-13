@@ -1,246 +1,246 @@
-# Какие оптимизации шейдеров остались — исследование 2026-11-07
+# What shader optimizations remained - a study 2026-11-07
 
-Вопрос пользователя: что ещё можно ускорить со стороны шейдеров после правки раскладки (#980) и fp16 (#983).
+User question: what else can be accelerated by shaders after editing the layout (#980) and fp16 (#983).
 
-**Главный вывод после замеров.** SSAO стоит 3,7–6 мс из 14–20 мс кадра, больше всего остального, что мерили. Первый круг дал −0,67 мс на рынке, −0,53 мс в лесу и −0,12 мс в интерьере. Основная часть — перенос SSAO перед картами теней. Арифметика SSAO, которую я считал главным запасом, не дала ничего. Оценки ниже в разделах «Первый круг» и дальше — исходные, до замеров; что из них подтвердилось, сказано в итоге.
+**Main conclusion after measurements.** SSAO  3,7–6 ms of 14–20 ms of the frame, the most of all that was measured. The first round gave −0,67 ms in the market, −0,53 ms in the forest and −0,12 ms in the interior. The main part is the transfer of SSAO before shadow maps. The SSAO arithmetic, which I considered the main reserve, yielded nothing. The estimates below in the sections "First Circle" and further - initial, before measurements; what they say is confirmed, they say.
 
-**Второй круг, 2026-11-08.** Трассировка SSAO упиралась в чтения полноразмерной глубины мимо кэша. Все выборки теперь читают одну копию глубины размером с SSAO. Параллельно в `main` вошли мипы глубины [#991](../2026-11-08-ssao-depth-mips/README.md) только для дальних выборок; копия для всех выборок оказалась быстрее и заменила их. Против #991 SSAO подешевел на 0,4 мс на рынке, на 0,85 мс в лесу и на 0,8 мс в интерьере. Подробнее в разделе [«SSAO: куда уходит время»](#ssao-куда-уходит-время-2026-11-08).
+**Second round, 2026-11-08.**  SSAO Trace rested on reading full-length depth past cache. All samples now read one copy of the depth of the SSAO. In parallel, `main` includes [#991](../2026-11-08-ssao-depth-mips/README.md) depth mips only for distant samples; the copy for all samples was faster and replaced them. Against #991 SSAO cheapened 0,4 ms. Market  0,85 ms in the forest and 0,8 ms in the interior. Details in the section ["SSAO: time-lapse"](#ssao-time-lapse-2026-11-08).
 
-## SSAO: куда уходит время (2026-11-08)
+## SSAO: time-lapse (2026-11-08)
 
-Второй круг начал с разбора, а не с правок: диагностические сборки `ssao.comp` на Mac, M1 Pro, 3456×1918. Время — GPU-интервал меток `SSAO` и `SSAO-blur` из `OPENGOTHIC_GPU_PASSES`, мс.
+The second round began with analysis, not with edits: diagnostic builds of `ssao.comp` on the Internet Mac, M1 Pro, 3456×1918. Time - GPU interval of `SSAO` and `SSAO-blur` tags from `OPENGOTHIC_GPU_PASSES`, MS.
 
-| Сборка | Рынок | Лес | Интерьер |
+| Build | Market | Forest | Interior |
 |---|---:|---:|---:|
 | `main` | 4,50 | 8,01 | 5,97 |
-| Без трассировки: глубина, нормаль, запись | 1,91 | 2,39 | 1,38 |
-| То же без нормали | 1,85 | 2,30 | 1,28 |
-| Все 8 шагов, без раннего выхода | 9,57 | 9,95 | 8,63 |
-| Только размытие (`OPENGOTHIC_GPU_SKIP=SSAO`) | 1,12 | 1,25 | 0,70 |
+| No trace: depth, normal, record | 1,91 | 2,39 | 1,38 |
+| Same thing without normal | 1,85 | 2,30 | 1,28 |
+| All 8 steps without early exit | 9,57 | 9,95 | 8,63 |
+| Just blur (`OPENGOTHIC_GPU_SKIP=SSAO`) | 1,12 | 1,25 | 0,70 |
 
-Отсюда:
+From here:
 
-- **Шаг трассировки (4 выборки на тексель) стоит около 1 мс на весь экран.** Ранний выход останавливает группу на 2,7 шагах из 8 на рынке, на 5,9 в лесу и на 5,0 в интерьере. Это оценка по формуле `(main − без трассировки) / (все 8 − без трассировки) × 8`.
-- **Постоянная часть мала:** около 0,8 мс вместе с запуском. Восстановление нормали по четырём глубинам стоит 0,06 мс.
-- **Вариант без сетки попаданий ничего не дал:** с ним ранний выход срабатывает позже, и в лесу и интерьере стало хуже.
+- **The tracing step (4 sampling per texel) costs about 1 ms on the full screen.** Early release stops the band on 2,7 steps from 8 in the market, on 5,9 in the woods and on 5,0 in the interior. It's a formula score `(main − без трассировки) / (все 8 − без трассировки) × 8`.
+- **The permanent part is small:** about 0,8 ms with launch. Restoring normal at four depths costs 0,06 ms.
+- **The option without a net hits did not give anything:** with it, the early exit works later, and in the forest and interior it became worse.
 
-Во что упирается шаг, проверил на сборках, где все 8 шагов идут всегда:
+I checked the steps on the assemblies, where all 8 steps always go:
 
-| Сборка, все 8 шагов | Рынок | Лес | Интерьер |
+| Assembly, all 8 steps | Market | Forest | Interior |
 |---|---:|---:|---:|
-| Как есть | 9,57 | 9,99 | 8,63 |
-| Выборки в 3 см вместо метра: рядом с пикселем | 4,91 | 7,81 | 5,84 |
-| Без чтения глубины в выборках | 5,90 | 7,29 | 5,30 |
+| How is it | 9,57 | 9,99 | 8,63 |
+| Samples in 3 cm instead of meter: next to the pixel | 4,91 | 7,81 | 5,84 |
+| Without reading depth in the samples | 5,90 | 7,29 | 5,30 |
 
-Трассировка ждёт память. Если выборки ложатся рядом с пикселем, их цена падает почти вдвое. Без чтения глубины падает так же: значит, вычисления тут ни при чём. 32 выборки текселя разлетаются по экрану на сотни пикселей, и из полноразмерного буфера глубины Depth32F (26 МБ) каждое чтение промахивается мимо кэша.
+Tracing awaits memory. If the samples are placed next to the pixel, their price drops by almost half. Without reading the depth falls the same: then the calculations have nothing to do with it. 32 texel samples are scattered across the screen into hundreds of pixels, and from the full-size buffer depth Depth32F (26 MB) each reading misses the cache.
 
-### Что сделано
+### Work completed
 
-Проход `ssao_depth.comp` копирует глубину в R32F размером с SSAO, то есть вдвое меньше по каждой стороне (6,6 МБ). Каждый тексель берёт глубину того пикселя, из которого трассирует (`ssao.comp` уже читал верхний левый пиксель блока 2×2). Выборки трассировки читают эту копию. Начальная точка и нормаль читают полный буфер, как раньше.
+The `ssao_depth.comp` pass replicates the depth in a R32F the size of SSAO, that is, half as much on each side (6,6 MB). Each Texel takes the depth of the pixel from which it traces (`ssao.comp` has already read the top left pixel of the block 2×2). Tracing samples read this copy. The starting point and normal read the full buffer as before.
 
-Пока я мерил копию, в `main` вошли [мипы глубины #991](../2026-11-08-ssao-depth-mips/README.md): шесть уровней, но читают их только выборки дальше 20 пикселей, с выбором уровня, привязкой к сохранённому пикселю и поправкой на наклон. Я сравнил на нём три сборки:
+While I was measuring the copy, `main` included [depth-mip #991](../2026-11-08-ssao-depth-mips/README.md): six levels, but only samples beyond 20 pixels read them, with a level selection, a link to the saved pixel and an adjustment for tilt. I compared three assemblies on it:
 
-| Сборка, SSAO с проходом и размытием, мс | Рынок | Лес | Интерьер |
+| Assembly, SSAO with passage and blur, MS | Market | Forest | Interior |
 |---|---:|---:|---:|
-| `main` с #991, три прогона | 4,04–4,08 | 6,96–7,00 | 5,05–5,12 |
-| все выборки читают цепочку #991 (уровень от первого) | 4,08 | 6,99–7,02 | 5,08–5,59 |
-| все выборки читают уровень 0 без поправки | 3,61–3,62 | 6,05–6,41 | 4,27–4,52 |
+| `main` with #991three runs | 4,04–4,08 | 6,96–7,00 | 5,05–5,12 |
+| all samples read the chain #991 (level from first) | 4,08 | 6,99–7,02 | 5,08–5,59 |
+| all samples read 0 without correction | 3,61–3,62 | 6,05–6,41 | 4,27–4,52 |
 
-Цепочка для всех выборок не быстрее `main`: дальние чтения и так дешёвые, а выбор уровня, привязка и поправка в каждой выборке съедают то, что даёт меньший размер. Один уровень без этой арифметики быстрее, поэтому в правке он заменил цепочку. Моя проба мипов на старом `main` (уровень `log2(расстояние) − 3`, точечный) тоже ничего не добавила к копии, с `− 2` стало хуже. Поправка на наклон на одном уровне не нужна: выборка сдвигается не больше чем на пиксель полного размера, и #991 сам не видел разницы без поправки даже на грубых уровнях.
+The chain for all samples is no faster than `main`: long-distance reading is already cheap, and level selection, binding and correction in each sample eat up what gives a smaller size. One level without this arithmetic is faster, so in the editing it replaced the chain. My sample of MIPs on the old `main` ( `log2(расстояние) − 3` level, point) also did not add anything to the copy, with `− 2` getting worse. Adjustment for tilt at one level is not necessary: the sample is shifted no more than a full-sized pixel, and #991 I didn’t see the difference without correction, even on rough levels.
 
-### Замер
+### Measurement
 
-На старом `main`, до #991, Mac, порядок `main`, копия, копия, `main`, копия, `main`; среднее по трём прогонам. Разброс между повторами около 0,1 мс.
+The old one `main`before #991, Mac, order `main`, copy, copy, `main`, copy, `main`; three-run average. Spread between repetitions around 0,1 ms.
 
-| Место | Кадр, мс | GPU-время SSAO с размытием, мс |
+| Place | Scene, Ms | GPU- SSAO time with blur, ms |
 |---|---:|---:|
-| Рынок | 15,47 → **14,79** | 4,47 → 3,67 |
-| Лес | 19,21 → **17,88** | 7,88 → 6,21 |
-| Интерьер | 19,75 → **18,04** | 5,96 → 4,22 |
+| Market | 15,47 → **14,79** | 4,47 → 3,67 |
+| Forest | 19,21 → **17,88** | 7,88 → 6,21 |
+| Interior | 19,75 → **18,04** | 5,96 → 4,22 |
 
-На `main` с #991, порядок A B A B A B, среднее по трём прогонам. Третий прогон копии шёл на нагретой машине и вышел медленнее первых двух.
+On `main` with #991, order A B A B A B, three-run average. The third run of the copy was on a heated machine and came out slower than the first two.
 
-| Место | Кадр, мс | SSAO с проходом и размытием, мс |
+| Place | Scene, Ms | SSAO slug-and-wash, ms |
 |---|---:|---:|
-| Рынок | 15,34 → **15,05** | 4,14 → 3,73 |
-| Лес | 19,21 → **18,62** | 7,16 → 6,31 |
-| Интерьер | 15,96 → **15,31** | 5,11 → 4,30 |
+| Market | 15,34 → **15,05** | 4,14 → 3,73 |
+| Forest | 19,21 → **18,62** | 7,16 → 6,31 |
+| Interior | 15,96 → **15,31** | 5,11 → 4,30 |
 
-Vulkan, RTX 3080 на Ryzen, старый `main` и копия подряд: рынок 10,08 → 10,13 мс, лес 9,81 → 9,71, интерьер 9,90 → 9,76. Там кадр упирается в CPU.
+Vulkan, RTX 3080 on Ryzen, old `main` and a copy in a row  10,08 → 10,13 ms, 9,81 → 9,71, Interior 9,90 → 9,76. There's a shot in there CPU.
 
-### Вид
+### Type
 
-На старом `main`: кадры Ryzen `perf-*.png` с копией и без отличаются шумом выборок. Больше чем на 4 уровня из 255 изменилось 0,04 % пикселей в лесу и 0,01–0,04 % в остальных местах, максимум 22. Два прогона `main` между собой расходятся до 4 уровней в половине пикселей и больше. Разница, усиленная в 12 раз, — ровный шум без контуров. Выборка с копии сдвигается не больше чем на один пиксель полного размера от места, куда целилась.
+On the old `main`: Ryzen `perf-*.png` frames with and without copy differ in sample noise. More than that 4 level 255 changed 0,04 % of pixels in the forest and 0,01–0,04 % of the remaining places, maximum 22. Two `main` runs diverge to 4 levels in half pixels or more. The difference, enhanced by 12 times, is smooth noise without contours. The sample from the copy is moved no more than one full-size pixel from the place where it was aimed.
 
-На `main` с #991, Ryzen, сборки подряд:
+On `main` with #991, Ryzenassemblies in succession:
 
-- Кадры `perf-*.png`: больше чем на 4 уровня из 255 изменилось 0,01–0,13 % пикселей, максимум 23.
-- Снимки «только AO» (проба [`ao-view.patch`](../2026-11-08-ssao-deinterleave/probes/ao-view.patch)), среднее AO кадра (1 — открыто):
+-  `perf-*.png`: more than 4 level from 255 changed 0,01–0,13 % pixels, maximum 23.
+- Photos " AO only" ( [`ao-view.patch`](../2026-11-08-ssao-deinterleave/probes/ao-view.patch) sample), the average AO frame (1 - open):
 
-  | Снимок | `main` с #991 | Копия |
+  | Photo | `main` with #991 | Copy |
   |---|---:|---:|
-  | рынок | 0,888 | 0,887 |
-  | рынок после телепорта | 0,872 | 0,871 |
-  | гавань | 0,765 | 0,766 |
-  | лес | 0,595 | 0,591 |
-  | остров | 0,578 | 0,578 |
+  | market | 0,888 | 0,887 |
+  | post-teleport | 0,872 | 0,871 |
+  | harbor | 0,765 | 0,766 |
+  | forest | 0,595 | 0,591 |
+  | island | 0,578 | 0,578 |
 
-  Разница по пикселям, усиленная в 12 раз, — ровное зерно без контуров, блоков и полос. Больше всего её в лесу: в среднем 0,033.
-- Клипы `scripts/bench/ssao-clips.bench`, 1920×1080, `metrics.py` из [отчёта TAA](../../render-features/2026-11-03-taa/metrics.py) с маской `ssao-*.mp4`: резкость и разница соседних кадров 1,00 от `main` во всех четырёх клипах.
+  The difference in pixels, amplified by 12 times, is a smooth grain without contours, blocks and stripes. Most of them are in the forest: on average 0,033.
+- Clips `scripts/bench/ssao-clips.bench`, 1920×1080, `metrics.py` from [report TAA](../../render-features/2026-11-03-taa/metrics.py) with a `ssao-*.mp4`: sharpness and difference of 1,00 from `main` in all four clips.
 
-Вид принимает пользователь по клипу.
+View is taken by the user on the clip.
 
-### Что дальше в SSAO
+### What's next in SSAO
 
-После копии шаг трассировки стоит около 0,6 мс: это вычисления и сетка попаданий. В лесу по-прежнему почти 6 шагов из 8, размытие стоит 0,7–1,25 мс. Дальше выигрыш даст только меньше шагов: накопление по кадрам или другой критерий раннего выхода. Оба меняют вид и принимаются по клипу.
+After the copy, the trace step costs about 0,6 ms: this is the calculation and hit grid. In the forest still almost 6 steps from 8, blur costs 0,7–1,25 ms. Further, the gain will give only fewer steps: accumulation of personnel or other criteria for early exit. Both change appearance and are accepted by the clip.
 
-## Итог первого круга
+## The outcome of the first round
 
-Mac, M1 Pro, 3456×1918, средний интервал кадра, мс, порядок A B B A: исходная, оставленные правки, перенос, снова оставленные, исходная. Среднее двух прогонов.
+Mac, M1 Pro, 3456×1918, average frame interval, ms, order A B B A: original, left edits, transfer, again left, original. Mean of two runs.
 
-| Место | `main` | RCAS в тонмаппинге и пустой проход | плюс SSAO перед тенями |
+| Place | `main` | RCAS smack-mock | plus SSAO before shadows |
 |---|---:|---:|---:|
-| Рынок | 16,19 | 16,06 | **15,52** |
-| Лес | 20,02 | 19,88 | **19,49** |
-| Интерьер | 19,92 | 19,73 | **19,80** |
+| Market | 16,19 | 16,06 | **15,52** |
+| Forest | 20,02 | 19,88 | **19,49** |
+| Interior | 19,92 | 19,73 | **19,80** |
 
-Интерьер почти не изменился: карт теней там нет, и перекрывать SSAO не с чем.
+The interior has not changed much: there are no shadow maps there, and there is nothing to overlap SSAO with.
 
-### Прайс-лист
+### Price list
 
-Mac, сборка `main`, `OPENGOTHIC_GPU_SKIP`, на сколько мс падает кадр. База — среднее двух прогонов. `Stash scene` не снят: мой скрипт серии не экранировал пробел в метке.
+Mac,  `main`, `OPENGOTHIC_GPU_SKIP` build, how much ms the frame drops. Base - average of two runs. `Stash scene` not removed: my script in the series did not screen a gap in the tag.
 
-| Метка | Рынок | Лес | Интерьер | Ночная гавань |
+| Mark | Market | Forest | Interior | Night harbor |
 |---|---:|---:|---:|---:|
-| SSAO с размытием | 3,69 | 5,67 | 6,04 | 3,87 |
+| SSAO blurry | 3,69 | 5,67 | 6,04 | 3,87 |
 | Fog-LUTs | 2,01 | 1,73 | 1,21 | 1,22 |
 | Fog | 0,64 | 0,68 | 0,55 | 0,54 |
 | Reflections | 0,20 | 0,24 | 0,18 | 0,17 |
 | GWater | 0,03 | 0,32 | 0,07 | 0,02 |
 | Irradiance | 0,02 | −0,01 | 0,03 | −0,02 |
 
-Отдельно (одна база, та же сборка с правками): только трассировка SSAO — 3,1 / 5,1 / 5,5 мс на рынке, в лесу и интерьере, только размытие — 0,8 / 1,6 / 1,6 мс.
+Separately (one base, same build with edits): only SSAO — 3,1 / 5,1 / 5,5 ms on the market in the forest and interior, only blurring - 0,8 / 1,6 / 1,6 ms.
 
-Отсечение воды (пункт 1) не окупается: потолок 0,3 мс и только в лесу. Irradiance ничего не стоит, старый вопрос закрыт.
+Cutting off water (1) does not pay off: ceiling 0,3 ms and only in the forest. Irradiance nothing is worth it, the old question is closed.
 
-### Что вошло и что нет
+### What's gone in and what's not
 
-| Пункт | Правка | Итог |
+| Item | Change | Outcome |
 |---|---|---|
-| 2 | пустой проход перед Underwater | вошло: отдельно не меряется, энкодером меньше |
-| 3 | RCAS и смешивание bloom в тонмаппинге | вошло: −0,13…−0,19 мс. Сумма фрагментов RCAS и тонмаппинга не падает (0,80 → 0,78 мс), экономия только на записи и чтении кадра. Оценка была −0,5…−0,9 мс |
-| 9 | SSAO перед картами теней | вошло: −0,5 мс на рынке, −0,4 мс в лесу, в интерьере в пределах шума |
-| 4 | слить Sun&Moon, Multiply, отражения и туман в один энкодер | не вошло: нет выигрыша. Прозрачное слить нельзя вообще: `Material::Ghost` пишет глубину |
-| 5 | таблица направлений SSAO | не вошло: блок compute 4,85 → 4,82 мс, в шуме. Проекция и так разреженная (`projectiveProject`) |
-| 6 | один барьер в `isSolved` | не вошло: вместе с пунктом 5, тот же результат |
-| 7 | сетка SSAO в 8 бит | не вошло: выигрыша нет, а точность падает |
-| 8 | развернуть цикл затенения тумана | не вошло: нет выигрыша |
-| — | четыре чтения глубины SSAO пачкой | не вошло: кадр **хуже** на 0,4 / 1,4 / 1,8 мс (чистая база в этой серии одна, но разница велика) |
-| — | размытие SSAO группами 16×16 | не вошло: те же числа, что без него |
-| — | 16 выборок вместо 32 | только разведка: −0,25 / −1,4 / −1,5 мс, вид меняется |
+| 2 | doorway Underwater | it is not measured separately, the encoder is less |
+| 3 | RCAS and mixing bloom in tonmapping | included: −0,13…−0,19 ms. The sum of RCAS fragments and tonmapping does not fall (0,80 → 0,78 ms), saving only on recording and reading the frame. The score was −0,5…−0,9 ms |
+| 9 | SSAO shadow-card |  −0,5 ms in the market, −0,4 ms in the forest, in the interior within noise |
+| 4 | fuse Sun&Moon, Multiply, reflections and fog into one encoder | not included: no winnings. Transparent merge is impossible at all: `Material::Ghost` writes depth |
+| 5 | direction-sheet SSAO | not included: compute 4,85 → 4,82 ms, in noise. The projection is already sparse (`projectiveProject`) |
+| 6 | one-barrier `isSolved` | not included: together with 5, the same result |
+| 7 |  SSAO grid in 8 bit | it is not included: there is no gain, and the accuracy drops |
+| 8 | cycle fog-shading | not included: no winnings |
+| — | four readings of SSAO depth in a pack | not included: **worse** frame on 0,4 / 1,4 / 1,8 ms (net base in this series is one, but the difference is large) |
+| — |  SSAO blurring in groups 16×16 | it is not the same number as the number without it |
+| — | 16 sample-in 32 | exploration only: −0,25 / −1,4 / −1,5 ms, view changes |
 
-Вывод для следующего круга. Сокращение общей памяти и арифметики не помогло, а лишние живые значения в регистрах сделали хуже. 16 выборок сняли только четверть трассировки. Похоже, SSAO ограничен занятостью GPU из-за регистров и постоянной частью до цикла выборок. Это гипотеза: счётчиков регистров я не снимал. Мипы глубины проверяли 2026-10-30, тогда выигрыша не было, но проверка шла при 75 % и при цене SSAO 0,7 мс, поэтому её стоит повторить, а не вычёркивать.
+Conclusion for the next round. The reduction of total memory and arithmetic did not help, and extra live values in registers made it worse. 16 only a quarter of the samples were taken.  SSAO appears to be limited to GPU employment due to registers and a constant portion up to the sampling cycle. It's a hypothesis: I didn't take the register counters off. The depth meters were tested by 2026-10-30, then there was no win, but the test was at 75 % and at the price of SSAO 0,7 ms, so it should be repeated, not crossed out.
 
-### Вид
+### Type
 
-Клипы `taa-clips.bench`, исходная и новая сборка, Mac: `sharp` новая/исходная 1,00–1,01, `frame-diff` 1,01–1,02. PSNR между клипами 41–47 дБ. Вид принимает пользователь по клипу.
+ `taa-clips.bench` Clips, Original and New Build, Mac: `sharp` New/Original 1,00–1,01, `frame-diff` 1,01–1,02. PSNR between clips of 41–47 dB. View is taken by the user on the clip.
 
-Кадры на Vulkan против `main`, 480 000 пикселей: отличаются 47–99 % пикселей, но больше чем на 4 единицы — от 0 до 9 пикселей, максимум 14. Причина: кадр больше не округляется до R11G11B10 перед тонмаппингом, а bloom считается с кадра без резкости. Перенос SSAO вид не меняет.
+ Vulkan vs. `main`, 480 000 pixels: differ in 47–99 % pixels but more than a 4 unit, from 0 to 9 pixels, maximum 14. Reason: The frame is no longer rounded to R11G11B10 before tonnupping, and bloom is counted from the frame without sharpness. Transfer SSAO does not change the view.
 
-Vulkan, RTX 3080, `main` и новая сборка подряд, `PERF_REPEAT=2`, мс: рынок 9,91 → 9,94, лес 9,52 → 9,53, интерьер 9,60 → 9,65. Без изменений: там кадр упирается в CPU. Утренний `main` давал 10,7–11,1 мс, поэтому сравнивать можно только прогоны подряд.
+Vulkan, RTX 3080, `main` and new assembly in a row, `PERF_REPEAT=2`, MS: market 9,91 → 9,94, forest 9,52 → 9,53, interior 9,60 → 9,65. No change: the frame is in the CPU. The morning `main` gave 10,7–11,1 ms, so you can only compare runs in a row.
 
-При замерах на Mac шли игры и симулятор других сессий. Load average этого не показывает, поэтому мой скрипт серии ждал загрузки GPU ниже 30 % и повторял испорченный прогон. В `scripts/perf.sh` такой проверки нет.
+When measuring on Mac were games and simulator of other sessions. Load average this does not show, so my script in the series waited for GPU to load below 30 % and repeated the run. There is no such verification in `scripts/perf.sh`.
 
-Исходное исследование ниже оставлено без изменений: его оценки и цены проходов сделаны до замеров.
+The original study below is left unchanged: its estimates and pass prices are made before measurements.
 
-## Где время кадра сейчас
+## Where's the frame time now
 
-Mac, M1 Pro, 3456×1918 (6,6 Мпикс), рынок, запись счётчиков, мс. Запись сама раздувает время.
+Mac, M1 Pro, 3456×1918 (6,6 Mpix), market, meter recording, MS. The recording itself blows up time.
 
-| Проход | мс | ALU, % | выборка, % | занятость, % |
+| Passage | ms | ALU, % | sample, % | employment, % |
 |---|---:|---:|---:|---:|
-| блок compute (Irradiance, Exposure, SSAO, Fog-LUTs) | 5,84 | 59 | 17 | 28 |
-| освещение | 2,62 | 67,5 | 29 | 39 |
+| block compute (Irradiance, Exposure, SSAO, Fog-LUTs) | 5,84 | 59 | 17 | 28 |
+| lightning | 2,62 | 67,5 | 29 | 39 |
 | TAA | 2,10 | 80 | 49 | 37 |
-| GBuffer, фрагменты | 1,63 | 43,5 | 25 | 25 |
+| GBuffer, fragment | 1,63 | 43,5 | 25 | 25 |
 | «Multiply» | 1,11 | 72,5 | 38 | 66 |
 | Bloom | 0,87 | 37 | 58,5 | 59 |
 | TAA-sharpen | 0,69 | 77 | 32 | 55 |
 | Tonemapping | 0,27 | 78,5 | 20 | 85 |
 
-Строка «Multiply» — почти наверняка не Multiply. Энкодер в трассе подписан меткой, активной при его создании, а энкодер `renderer.cpp:969` создаётся под этой меткой и рисует отражения и туман. Значит, 1,11 мс — это `fog.frag` и отражения. Проверить: `OPENGOTHIC_GPU_SKIP=Fog`.
+"Multiply"line - almost certainly not Multiply. The encoder in the track is signed with a tag active in its creation, and the encoder `renderer.cpp:969` is created under this tag and draws reflections and fog.  1,11 ms is `fog.frag` and reflections. Check it out: `OPENGOTHIC_GPU_SKIP=Fog`.
 
-Разбивка блока compute устарела: туман 4–6 мс и SSAO 2,7–7,7 мс сняты 2026-10-29, до нескольких правок. Поэтому первый шаг — новый прайс-лист.
+Breakdown of compute block is outdated: fog 4–6 ms and SSAO 2,7–7,7 ms filmed 2026-10-29, to several edits. The first step is a new price list.
 
-## Шаг 0: прайс-лист
+## Step 0: Price list
 
-`OPENGOTHIC_GPU_SKIP` по меткам на рынке, в лесу, интерьере и ночной гавани, порядок A B B A: SSAO, Fog-LUTs, Irradiance, Fog, Reflections, GWater, Stash scene, TAA-sharpen, Bloom. Это закроет и старый вопрос про Irradiance из «Следующих шагов». Заодно счётчики: промахи кэша текстур в SSAO и то, перекрываются ли карты теней с compute. Нужен свободный Mac, около часа.
+`OPENGOTHIC_GPU_SKIP` on the market, forest, interior and night harbour labels, order A B B A: SSAO, Fog-LUTs, Irradiance, Fog, Reflections, GWater, Stash scene, TAA-sharpen, Bloom. This will also close the old Irradiance question "from Next Steps". At the same time counters: errors in the texture cache in SSAO and whether shadow maps overlap with the shadows compute. Need free Mac, about an hour.
 
-## Первый круг: дёшево, вид почти не меняется
+## First round: cheap, the view almost does not change
 
-| # | Что | Где | Оценка |
+| # | What | Location | Evaluation |
 |---|---|---|---|
-| 1 | Не делать работу воды в кадре без воды. Проход всегда очищает два буфера G-buffer, грузит и пишет сцену и глубину; за ним идёт полноэкранный проход отражений | `drawGWater`, `drawReflections` | 24 байта на пиксель: потолок 0,8 мс на 200 ГБ/с, реально меньше из-за сжатия; плюс цена отражений. В лесу и интерьере |
-| 2 | Убрать пустой проход: `setFramebuffer` стоит до проверки «камера в воде» и без воды ничего не рисует | `renderer.cpp:993` | до 0,27 мс, если драйвер его не убирает. Одна строка |
-| 3 | Влить RCAS и смешивание bloom в тонмаппинг. Вариант `-DBLOOM` уже есть. Уходят два полных прохода записи и чтения | `taa_sharpen.frag`, `bloom_mix.frag`, `tonemapping.frag` | −0,5…−0,9 мс везде. Bloom будет считаться с кадра без резкости: нужна пара кадров |
-| 4 | Слить энкодеры Sun&Moon/Multiply, отражения и туман, прозрачное в один. Все рисуют в `sceneLinear`, глубину не пишут (это надо проверить для солнца) | `renderer.cpp:959–978` | 24 байта на пиксель: потолок 0,8 мс. Apple прямо советует сливать такие энкодеры |
-| 5 | SSAO: таблица 32 направлений и поворот на `f0` вместо Хаммерсли, двух `sqrt`, `sin` и `cos` на каждую выборку. `sin`/`cos` стоят около 14 тактов против 1 у FMA. Проекция: `proj*pos0` и три столбца считаются один раз, на выборку остаётся 3 FMA вместо двух матриц | `ssao.comp`, `calcOcclussion` | 10–20 % прохода. Вид меняется только на округление |
-| 6 | SSAO: `isSolved` даёт 3 барьера и атомики на итерацию, 24 барьера на группу. Хватит одного барьера и `subgroupMax`/`ballot`: в группе всего две SIMD | `ssao.comp` | мало или средне, при занятости 28 % барьеры не прячутся |
-| 7 | Сетка SSAO в 8 бит: 25 ячеек в 7 слов, 3328 → 1792 байта. Продолжение упаковки, которая уже дала −0,33…−0,76 мс | `ssao.comp` | нужно проверить вид: значения 0..2 в 256 шагах |
-| 8 | Затенение тумана: снять `[[dont_unroll]]` или развернуть цикл на 4, чтобы выборки карты теней шли одновременно. Убрать деление на `w`, если матрица солнца ортогональная | `fog.frag`, `main_comp` | 10–30 % прохода, если он ждёт память. Вид тот же |
-| 9 | Считать SSAO до карт теней. Сейчас весь блок compute — один энкодер, а затенение тумана в нём зависит от карты теней. Похоже, поэтому блок не перекрывается с картами теней (2 мс, почти без ALU) | `renderer.cpp`, порядок вызовов | 0–2 мс. Гипотеза, но правка короткая |
+| 1 | Do not do the work of water in the frame without water. The passage always clears two G-buffer buffers, loads and writes the stage and depth; behind it is a full-screen passage of reflections | `drawGWater`, `drawReflections` | 24 byte per pixel: ceiling 0,8 ms at 200 GB/s, really smaller due to compression; plus-price reflections. In the woods and interiors |
+| 2 | Remove an empty passageway: `setFramebuffer` stands before the "camera in water" test and without water draws nothing | `renderer.cpp:993` |  0,27 ms if the driver does not remove it. One line |
+| 3 | Infuse RCAS and mix bloom into tonmapping. The `-DBLOOM` option is already available. Two complete passages of writing and reading go away | `taa_sharpen.frag`, `bloom_mix.frag`, `tonemapping.frag` | −0,5…−0,9 everywhere. Bloom will be considered from the frame without sharpness: you need a couple of frames |
+| 4 | Merge Sun&Moon/Multiply encoders, reflections and fog, transparent into one. All draw in `sceneLinear`, depth is not written (this must be checked for the sun) | `renderer.cpp:959–978` | 24 bytes per pixel: ceiling 0,8 ms. Apple it is recommended to drain such encoders |
+| 5 | SSAO:  32 direction table and turn to `f0` instead of Hammersley, two `sqrt`, `sin` and `cos` for each sample. `sin`/`cos` are about 14 bars against 1 bars FMA. Projection: `proj*pos0` and three columns count once, 3 FMA instead of two matrices | `ssao.comp`, `calcOcclussion` | 10–20 % passageway. The view changes only by rounding |
+| 6 | SSAO: `isSolved` gives the 3 barrier and atoms to iteration, the 24 barrier per group. One barrier and `subgroupMax`/`ballot` are enough: there are only two in the group SIMD | `ssao.comp` | low or medium, with 28 % employment barriers do not hide |
+| 7 |  SSAO grid in 8 bit 25 cells in 7 words, 3328 → 1792 bytes. Continuation of packaging, which has already given −0,33…−0,76 ms | `ssao.comp` | check the view: 0.2 values in 256 steps |
+| 8 | Shading of the fog: remove `[[dont_unroll]]` or turn the cycle on 4 so that the shadow map samples go simultaneously. Remove the division by `w` if the matrix of the sun is orthogonal | `fog.frag`, `main_comp` | 10–30 % pass, if he waits for memory. Same species |
+| 9 | Count SSAO to shadow maps. Now the entire compute block is one encoder, and the shadowing of the fog in it depends on the shadow map. It seems that this is why the block does not overlap with shadow maps (2 ms, almost without any ALU) | `renderer.cpp`, call-out | 0–2 ms. Hypothesis, but the edit is short |
 
-Пункты 1 и 2 зависят от того, отбрасывает ли драйвер пустую работу. Этого я не нашёл, поэтому нужен замер. Вода рисуется по результату отбора на GPU, значит CPU понадобится грубая проверка: есть ли вода в пирамиде камеры.
+ 1 and 2 depend on whether the driver is throwing away empty work. I didn't find that, so I need a measurement. The water is drawn from the GPU selection, which means that CPU will require a rough check: is there water in the camera pyramid.
 
-Пункт 1: перед правкой проверить, что очищенные `gbufDiffuse` и `gbufNormal` после воды никто больше не читает. `sceneDepth` убирать нельзя: его читают мягкие частицы (`drawcommands.cpp:160`, `pfxbucket.cpp:970`).
+ 1: Before editing, check that after water, no one reads purified `gbufDiffuse` and `gbufNormal`. `sceneDepth` you can’t remove it: it is read by soft particles (`drawcommands.cpp:160`, `pfxbucket.cpp:970`).
 
-## Второй круг: дни, приёмка по клипу
+## Second round: days, reception by video
 
-- **Мипы глубины для SSAO.** Журнал уже подозревал: SSAO в лесу и интерьере стоит втрое дороже рынка, потому что у близкой геометрии радиус в пикселях растёт и выборки промахиваются мимо кэша. Это та самая проблема из [Scalable Ambient Obscurance](https://research.nvidia.com/publication/2012-06_scalable-ambient-obscurance): цепочка мипов глубины, далёкие выборки читают мелкий мип. Авторы называют общий выигрыш всех приёмов 7× при 2560×1600 и снимают зависимость от радиуса. Сначала подтвердить счётчиками из шага 0. Оценка: −1…−3 мс в лесу и интерьере. Самый большой пункт.
-- **Меньше выборок и накопление по кадрам.** SSAO 32 → 16 и туман 32 → 16 шагов с шумом, который меняется от кадра к кадру; сглаживает TAA. Рецепт в движке есть: `omniShadowTaa`. Осторожно: для теней ламп такие выборки по кадрам вид не прошли (#897). Оценка: −1…−2,5 мс. Принимать только по клипу.
-- **`fog.frag` в половинном разрешении** с апскейлом по глубине. Затенение уже половинное, а сбор по битам идёт на каждый пиксель полного кадра. Риск — ореолы на силуэтах.
-- **Один проход вместо солнца и окружающего света.** Оба полноэкранные и читают одни и те же буферы. Оценка: до 0,5 мс. Вариантов шейдера много, поэтому правка шире, чем кажется.
-- **Выборки глубины в TAA через `textureGather`:** 9 → 4. После half проход упирается в ALU на 80 %, поэтому выигрыш мал.
+- **Deep-sized mikes for SSAO.** The magazine already suspected that SSAO in the woods and interiors is three times more expensive than the market, because in close geometry, the radius in pixels grows and the samples miss the cache. This is the problem with [Scalable Ambient Obscurance](https://research.nvidia.com/publication/2012-06_scalable-ambient-obscurance): the chain of depth meeps, distant samples read the small meep. The authors call the total gain of all 7× techniques at 2560×1600 and remove the dependence on radius. First, confirm with the counters from the step 0. Rating: −1…−3 ms in the woods and interior. The biggest point.
+- **Fewer samples and staffing.** SSAO 32 → 16  32 → 16 steps with noise that changes from frame to frame; smoothing TAA. There's a recipe in the engine: `omniShadowTaa`. Careful: for lamp shadows, such samples by frames did not pass the view (#897). Evaluation: −1…−2,5 ms. Take it from the clip only.
+- **`fog.frag` half-permit** deep-upscale. Shading is already half, and the collection of bits goes for each pixel of the full frame. Risk - halos on silhouettes.
+- **One passage instead of the sun and the surrounding light.** Both are full screen and read the same buffers. Assessment: up to 0,5 ms. There are many shader options, so the edit is wider than it seems.
+- **Depth sampling in TAA through `textureGather`:** 9 → 4. After half, the pass rests on ALU at 80 %, so the gain is small.
 
-## Третий круг: только если первые не хватит
+## The third round: only if the first is not enough
 
-- **Параллельные dispatch в Metal.** По умолчанию Metal исполняет их по очереди, а Irradiance и Exposure — по одной группе на весь GPU. Параллельный режим требует расставлять барьеры самим, а `MtCommandBuffer::barrier` сейчас пустой. Риск гонок. Сначала проверить пункт 9.
-- **Группировка источников света по тайлам** для интерьеров и ночной гавани: сейчас на каждый источник заново читается G-buffer. Решать по прайс-листу.
-- **RGBA16F вместо RGBA32F** для `viewLut` и `viewCldLut`: мало, ночью есть риск полос.
+- **Parallel dispatch in Metal.** By default, Metal executes them in turn, and Irradiance and Exposure – one group for the whole GPU. Parallel mode requires you to place barriers yourself, and `MtCommandBuffer::barrier` is now empty. Risk of racing. First, check out the point 9.
+- **Grouping of light sources by tiles** for interiors and night harbor: now every source is read anew G-buffer. Decide on the price list.
+- **RGBA16F instead RGBA32F**  `viewLut` and `viewCldLut`: Little at night, there is a risk of bandwidth.
 
-## Проверено и не нужно
+## Checked and not needed
 
-- **Режим математики Metal.** `MTLCompileOptions` не менялись, а значит работает быстрая математика. `invariant_float_math` выключен, `invariant` в шейдерах нет.
-- **Function constants.** Совет Apple против uber-шейдеров к нам не относится: варианты уже собираются макросами, а у ламп есть отдельные `lightsVsmHard` и `lightsVsmProbe`.
-- **Memoryless и G-buffer в памяти тайла.** Все буферы читаются позже, а между GBuffer и светом стоит SSAO. Без перестройки кадра нельзя.
-- **Сжатие целей рендера.** `attachment` не ставит `ShaderWrite`, который мешает сжатию. Открытая мелочь: `gbufNormal` как R32U получает `ShaderAtomic` (`mttexture.cpp:44`). Влияет ли это на сжатие, в документации не сказано. Проверить в Xcode.
-- **Порядок GBuffer.** Сначала сплошное, потом alpha test, как и советуют для скрытия поверхностей на Apple GPU.
-- **Регистры в compute.** Скомпилировал 100 кернелов из кэша MSL и прочитал `maxTotalThreadsPerThreadgroup`. У 91 предел 1024, включая SSAO, размытие и затенение тумана. Девять ниже — трассировка лучей, RTSM, эпиполярный туман и подобное: на Mac по умолчанию они не работают. Проверка грубая, кэш был собран до упаковки SSAO, а фрагментные шейдеры она не покрывает. На M1 регистры выделяются по пику всего шейдера, поэтому `main.frag` и `light.frag` стоит посмотреть в Xcode.
-- **fp16 на Vulkan.** Нужен `shaderFloat16` в Tempest ради одного прохода; не замерял и не предлагаю.
+- **Mathematics mode Metal.** `MTLCompileOptions` it doesn’t change, so it’s a fast math. `invariant_float_math` off, `invariant` in shaders is not.
+- **Function constants.** Council Apple against uberShaders do not apply to us: the options are already collected by macros, and the lamps have separate `lightsVsmHard` and `lightsVsmProbe`.
+- **Memoryless and G-buffer in tyle memory.** All buffers are read later, and between GBuffer and light is the time of the day SSAO. Without a frame restructuring is impossible.
+- **Compressing the render's goals.** `attachment` does not put `ShaderWrite`, which interferes with compression. Open trivia: `gbufNormal` as R32U gets `ShaderAtomic` (`mttexture.cpp:44`). Whether this affects compression, the documentation does not say. Check in Xcode.
+- **Procedure GBuffer.** First solid, then alpha test, as advised to hide surfaces on the surface of the surface Apple GPU.
+- **Registers in compute.** Compiled 100 kernels from MSL cache and read `maxTotalThreadsPerThreadgroup`.  91 has a 1024 limit, including SSAO, blurring and fog shading. Nine below are ray tracing, RTSM, epipolar fog and the like: on Mac, they don't work by default. The check is rough, the cache was collected before the SSAO packaging, and it does not cover fragmentary shaders. On M1 registers are allocated by the peak of the entire shader, so `main.frag` and `light.frag` I'll look at it Xcode.
+- **fp16 on Vulkan.**  `shaderFloat16` needs to be in Tempest for one pass; I didn't measure or suggest.
 
-## Попутно
+## Along the way
 
-`fast math` разрешает компилятору считать, что NaN нет. Тогда проверки `isnan` в `taa_resolve.frag` и `finiteOrZero` могут ничего не делать на Metal. Это вопрос корректности, а не скорости; проверить, если появятся чёрные пятна в истории TAA.
+`fast math` allows the compiler to assume that NaN does not exist.  `isnan` tests in `taa_resolve.frag` and `finiteOrZero` can do nothing at all Metal. It is a matter of correctness, not speed; check if there are black spots in history TAA.
 
-## Порядок и приёмка
+## Order and acceptance
 
-1. Шаг 0.
-2. Пункты 2, 5, 6, 8: вид почти не меняется, правки короткие.
-3. Пункты 1, 3, 4, 7, 9.
-4. Мипы глубины, если счётчики подтвердят промахи кэша.
+1. Step 0.
+2.  2, 5, 6, 8: the view is almost unchanged, edits are short.
+3. Paragraphs 1, 3, 4, 7, 9.
+4. Measured depth if the counters confirm cache errors.
 
-Каждая правка — отдельный вариант: A B B A по проходу на рынке, в лесу и интерьере, контроль Vulkan на Ryzen. Вид: кадры `shot` до и после; всё, что меняет шум, сглаживание или резкость, — по клипу `taa-clips.bench`, принимает пользователь.
+Each edit is a separate version: A B B A on the aisle in the market, in the forest and interior, Vulkan control on the ground Ryzen. View: `shot` frames before and after; anything that changes noise, smoothing or sharpness, according to the `taa-clips.bench` clip, the user accepts.
 
-Суммарно первый круг может дать примерно −1,5…−3,5 мс при полном разрешении. Оценки пересекаются и не складываются напрямую. Мипы глубины могут добавить ещё 1–3 мс в лесу и интерьере. В игре на Mac по умолчанию рендер 75 %, поэтому там выигрыш меньше.
+The first circle can give approximately −1,5…−3,5 ms at full resolution. Estimates overlap and do not add up directly. Meeps of depth can add more 1–3 ms in the woods and interior. In the game on Mac, the default render is 75 %, so there is less gain there.
 
-## Источники
+## Sources
 
-- [Apple: тонкости M3 и A17 Pro, включая выделение регистров до семейства 9](https://developer.apple.com/videos/play/tech-talks/111375/)
-- [Apple: слияние энкодеров, Metal Best Practices](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/RenderCommandEncoders.html)
-- [Apple: режим математики](https://developer.apple.com/documentation/metal/mtlmathmode)
+- [Apple:  M3 and A17 Pro, including register allocation to family 9](https://developer.apple.com/videos/play/tech-talks/111375/)
+- [Apple: fusion, Metal Best Practices](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/RenderCommandEncoders.html)
+- [Apple: maths](https://developer.apple.com/documentation/metal/mtlmathmode)
 - [Apple: `MTLDispatchType.concurrent`](https://developer.apple.com/documentation/metal/mtldispatchtype/concurrent)
-- [Apple: `shaderWrite` и сжатие](https://developer.apple.com/documentation/metal/mtltextureusage/shaderwrite)
-- [Apple, WWDC23: function constants и uber-шейдеры](https://developer.apple.com/videos/play/wwdc2023/10127/)
-- [Philip Turner: замеры инструкций Apple GPU](https://github.com/philipturner/metal-benchmarks)
-- [Alyssa Rosenzweig: регистры и занятость на M1](https://rosenzweig.io/blog/asahi-gpu-part-3.html)
-- [McGuire и др.: Scalable Ambient Obscurance, 2012](https://research.nvidia.com/publication/2012-06_scalable-ambient-obscurance)
+- [Apple: `shaderWrite` compression](https://developer.apple.com/documentation/metal/mtltextureusage/shaderwrite)
+- [Apple, WWDC23: function constants and uber shaders](https://developer.apple.com/videos/play/wwdc2023/10127/)
+- [Philip Turner: measurement Apple GPU](https://github.com/philipturner/metal-benchmarks)
+- [Alyssa Rosenzweig: registers and employment M1](https://rosenzweig.io/blog/asahi-gpu-part-3.html)
+- [McGuire etc.: Scalable Ambient Obscurance, 2012](https://research.nvidia.com/publication/2012-06_scalable-ambient-obscurance)

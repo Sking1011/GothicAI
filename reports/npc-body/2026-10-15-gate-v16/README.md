@@ -1,19 +1,19 @@
-# Gate v16: боевой допуск этапа 8 — PASS
+# Gate v16: phase-admission 8 — PASS
 
-15 октября 2026 года, Ryzen 9 3950X (без виртуализации, Ubuntu 26.04). Независимые
-known- и load-аудиты и финальный отчёт прошли без замечаний:
-`implementation_ready`, `checkpoint_ready`, `combat_gate_ready` — true. Сжатая
-сводка с хэшами полных отчётов: [summary.json](summary.json). Полные данные
-остаются на Ryzen в `~/gothic-ai/body/data/stage8-final-gate-v16`.
+15 october 2026 years Ryzen 9 3950X (without virtualization, Ubuntu 26.04). Independent
+known-  load audits and final report passed without comment:
+`implementation_ready`, `checkpoint_ready`, `combat_gate_ready` — true. Compressed
+hash-summary: [summary.json](summary.json). Full data
+remain in Ryzen in `~/gothic-ai/body/data/stage8-final-gate-v16`.
 
-Не менялись: веса GRU/MLP (`e9a605…93b3eb` / `d17752…073c9`), normalizer, 20 свежих
-seed, пороги качества (task success не хуже native на 15 п.п., neural control ≥ 0,95,
-model p95 ≤ 5 мс, collector → send ≤ 20 мс, observation → arbitration ≤ 100 мс),
-strict masks/freshness и 100-мс age guard.
+Weights of GRU/MLP (`e9a605…93b3eb` / `d17752…073c9`), normalizer, 20 fresh
+seed, (task success is not worse than native on 15 p., neural control ≥ 0,95,
+model p95 ≤ 5 ms, collector → send ≤ 20 ms observation → arbitration ≤ 100 ms),
+strict masks/freshness and 100-ms age guard.
 
-## Свежий screening: 20 новых seed, lockstep
+## Fresh screening: 20 New seed, lockstep
 
-| Задача | Native | GRU | MLP |
+| Task | Native | GRU | MLP |
 |---|---:|---:|---:|
 | distance | 20/20 | 20/20 | 20/20 |
 | attack | 20/20 | 20/20 | 20/20 |
@@ -22,32 +22,32 @@ strict masks/freshness и 100-мс age guard.
 
 ## Realtime
 
-| Прогон | Neural control (min) | Model p95, мс | Collector → send p95, мс | Observation → arbitration p95, мс |
+| Run | Neural control (min) | Model p95, ms | Collector → send p95, ms | Observation → arbitration p95, ms |
 |---|---:|---:|---:|---:|
-| Обычные сценарии (16 нейронных эпизодов) | 1,0 | 1,24 | 2,01 | 3,38 |
-| Защитная реакция (4) | 1,0 | 1,30 | 7,27 | 8,83 |
-| Нагрузка: 4 NPC в одном мире, 8 нейронных когорт | 0,989 | 1,14 | 3,72 | 5,98 |
+| Common scenarios (16 of neural episodes) | 1,0 | 1,24 | 2,01 | 3,38 |
+| Defensive response (4) | 1,0 | 1,30 | 7,27 | 8,83 |
+| Load: 4 NPC in one world, 8 neural cohorts | 0,989 | 1,14 | 3,72 | 5,98 |
 
-Блок начинается через 66 игровых мс после замаха при окне удара 166 мс; runtime fallback — 0.
+The block starts through 66 gaming MS after swinging at the 166 ms; runtime fallback — 0.
 
-## Что изменилось по сравнению с остановкой Codex
+## What has changed compared to the stoppage Codex
 
-См. [отчёт о продолжении](../2026-10-15-stage8-resume/README.md): FAI-доворот исполнителя
-при выходе цели из конуса зрения, пропущенное решение вместо release, порядок шагов
-коллектора, разнесённые heartbeat. Proof нового runner на Ryzen: `stage8-motor-v26`
-(полная native parity с эталоном, API, realtime, visibility, compact, faults) и
-`stage8-motor-v27` (очередь). Прежние отказы v1–v14 привязаны в регистрации; v13 и v15
-заморожены, но не регистрировались.
+See also. [continuation-report](../2026-10-15-stage8-resume/README.md): FAI-clerk
+when the target exits the cone of view, the missed solution instead of release, the order of steps
+collector, spaced heartbeat. Proof new runner on the Ryzen: `stage8-motor-v26`
+(complete native parity with reference API, realtime, visibility, compact, faults), and
+`stage8-motor-v27` (turn). Previous v1–v14 Failures Are Tied to Registration; v13 and v15
+frozen, but not registered.
 
-## Ограничения
+## Limitations
 
-- **Сервисы не измерялись.** Роль `remote_host_not_measured`: на Ryzen нет ASR, TTS,
-  Decider и Gemma, поэтому общего CPU с ними нет. `service_gate_ready=false`. Сервисный
-  отчёт остаётся отдельным на dev-ubuntu (последний — Gate11 native: Decider и Gemma выше
-  10%). Метка `stage8_readiness_scope` в v16 ошибочно говорит
-  `combat_runtime_and_candidate_services`, правильно — `combat_runtime`. Исправлено для
-  следующих запусков.
-- Screening идёт в lockstep: политика решает без задержки обработки. Задержки проверены
-  отдельно в realtime.
-- Это допуск этапа 8. Релизный gate на 100 парных seed с доверительными интервалами
-  (план, этапы 9–10) ещё впереди; `release_ready=false`.
+- **Services were not measured.** The role of `remote_host_not_measured`: No Ryzen  ASR, TTS,
+  Decider  Gemma is not the same as CPU. `service_gate_ready=false`. Service
+  report remains separate on dev-ubuntu (the latter Gate11 native: Decider and Gemma above
+  10%).  `stage8_readiness_scope` tag in v16 is wrongly said
+  `combat_runtime_and_candidate_services`, rightly — `combat_runtime`. Corrected for
+  next launches.
+- Screening  lockstep: Policy decides without delay. Delays checked
+  separately realtime.
+- It's a stage admission 8.  gate on 100 paired seed with confidence intervals
+  (plan, 9–10) stages are still ahead; `release_ready=false`.

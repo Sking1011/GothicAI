@@ -1,113 +1,113 @@
-# Компиляция шейдеров: оптимизатор SPIR-V и половинная точность — 2026-11-05
+# Shader compilation: SPIR-V optimizer and half accuracy — 2026-11-05
 
-Вопрос пользователя: насколько современно и правильно мы собираем шейдеры, и не теряем ли мы скорость кадра на том, как они компилируются. Заметка — исследование перед первыми опытами (правило «новое — сначала исследование» в `AGENTS.md`): в проекте ни оптимизатор SPIR-V, ни fp16 ещё не пробовали.
+The user question: how modern and correct we collect shaders, and whether we lose frame speed on how they compile. Note – research before the first (experiments "new – first research rule" in `AGENTS.md`): neither SPIR-V nor fp16 optimizer has been tried in the project.
 
-## Итог на 2026-11-07
+## Outcome 2026-11-07
 
-Главный выигрыш оказался не в оптимизаторе. Шейдеры объявляют привязки, которыми не пользуются: 280 из 406 модулей, в том числе массивы всех VBO и IBO во фрагментных шейдерах материалов (`materials_common.glsl`). Отражение Tempest брало в раскладку всё объявленное. Правка: `getBindings` читает только то, до чего доходит точка входа (`get_active_interface_variables`).
+The main gain was not in the optimizer. Shaders announce bindings that are not used: 280 from 406 modules, including arrays of all VBO and IBO in fragmentary shaders of materials (`materials_common.glsl`).  Tempest reflects all the announced.  `getBindings` reads only what the entry point reaches (`get_active_interface_variables`).
 
-Mac, M1 Pro, Metal, тихая машина (LA1 4–7), средний кадр, мс:
+Mac, M1 Pro, Metal, quiet machine (LA1 4–7), medium frame, MS:
 
-| Место | Сейчас | С правкой | Разница | `-O` вдобавок | p95 сейчас → с правкой |
+| Place | Current | With editing | Difference | `-O` further | p95 now edited |
 |---|---:|---:|---:|---:|---:|
-| рынок | 21,11 | 16,81 | −20 % | 16,64 | 23,68 → 18,62 |
-| интерьер | 25,67 | 20,94 | −18 % | 20,71 | 26,59 → 21,47 |
-| лес | 21,55 | 20,50 | −5 % | 20,37 | 24,23 → 22,36 |
+| market | 21,11 | 16,81 | −20 % | 16,64 | 23,68 → 18,62 |
+| interior | 25,67 | 20,94 | −18 % | 20,71 | 26,59 → 21,47 |
+| forest | 21,55 | 20,50 | −5 % | 20,37 | 24,23 → 22,36 |
 
-«Сейчас» — четыре прогона, порядок A B B A. «С правкой» на рынке и в лесу — два прогона `active`, в интерьере — четыре прогона `dead`: те же привязки и те же пиксели, а один из двух прогонов `active` там был сбит посторонней нагрузкой (22,39 мс при 20,90 в чистом). `-O` — два прогона.
+"Now" - four runs, order A B B A. "With editing" in the market and in the forest - two runs of `active`, in the interior - four runs of `dead`: the same bindings and the same pixels, and one of the two runs of `active` there was knocked down by an extraneous load (22,39 ms at 20,90 in net). `-O` — two-run.
 
-- **Причинность:** вариант `dead` (`spirv-opt --eliminate-dead-variables`, код шейдеров не меняется) и правка отражения дают одно и то же. Снятие `-g` само по себе скорость не меняет: рынок 21,24 → 21,23, интерьер 25,68 → 25,74.
-- **`-O` не нужен:** он добавляет 0,1–0,2 мс, зато меняет числа в шейдерах — до 5,9 % пикселей кадра, отдельные точки до 51 из 255.
-- **Вид на Mac:** правка и `dead` дают одинаковые кадры во всех семи точках. От старой сборки отличаются две: лес — 68 пикселей, не больше 2 единиц, панорама острова — 3726 пикселей, не больше 3 единиц, почти все в облаках. Остальные пять — 0 пикселей. Отличие повторяется от запуска к запуску; причина не найдена. Те же 68 пикселей в лесу уже встречались как внешнее состояние стенда ([заметка](../2026-11-03-streaming-optimisation/deterministic-shots.md)).
-- **Vulkan, Ryzen, RTX 3080:** по одному прогону, скорость без изменений: рынок 11,50 → 11,45, лес 10,82 → 10,86, интерьер 11,13 → 10,95 мс. Кадры: 0–191 пикселей, не больше 9 единиц, на панораме. Снимались с паузой 25 с: `streaming wait` на Ryzen падает по таймауту и со старым кодом, поэтому кадры здесь не детерминированы.
-- **Не выяснено, почему быстрее.** Работа проходов по счётчикам не упала, местами чуть выросла, а `GPU mean` упал на 3–5 мс на рынке и в интерьере. Предположение: Metal-бэкенд вызывает `useResources` на массив с учётом стадий, и фрагментная стадия зря получала все буферы. Это не проверено.
+- **Causality:**  `dead` (`spirv-opt --eliminate-dead-variables`, shader code does not change) and the reflection edit give the same.  `-g` removal does not change speed: 21,24 → 21,23 market, interior 25,68 → 25,74.
+- **`-O` needless:** it adds 0,1–0,2 ms, but changes the numbers in shaders to 5,9 % of the pixels of the frame, individual points to 51 from the frame 255.
+- **View Mac:**  `dead` and editing are the same at all seven locations. Two different from the old build: forest - 68 pixels, no more than 2 units, island panorama - 3726 pixels, no more than 3 units, almost all in the clouds. The other five are 0 pixels. The difference repeats from launch to launch; cause not found. The same 68 pixels in the forest have already been seen as the external state of the test bench ([note](../2026-11-03-streaming-optimisation/deterministic-shots.md)).
+- **Vulkan, Ryzen, RTX 3080:** one run, the speed is unchanged  11,50 → 11,45, 10,82 → 10,86,  11,13 → 10,95 ms. Footage: 0–191 pixels, no more than 9 units, on the panorama. Were filmed with a pause 25 s: `streaming wait` on Ryzen falls on timeout and with the old code, so the frames here are not deterministic.
+- **It's not clear why it's faster.** The work of passes on meters did not fall, in places slightly increased, and `GPU mean` fell on 3–5 ms in the market and in the interior. Assumption: Metal backend causes `useResources` to an array with regard to stages, and the fragmentary stage wasted all the buffers. It's not verified.
 
-Сравнение прогонов — [`compare.py`](compare.py).
+Comparison of runs — [`compare.py`](compare.py).
 
-## fp16 и упаковка SSAO: итог на 2026-11-07
+## fp16 and packaging SSAO: the result of 2026-11-07
 
-Счётчики GPU на рынке показали: F32 занят на 20–35 %, F16 около 2 %, а занятость compute-блока всего 28 %. Два прохода изменились:
+ GPU meters on the market showed that F32 is occupied at 20–35 %, F16 is about 2 % and the compute block is only occupied 28 %. Two passes changed:
 
-| Проход, мс | рынок | лес | интерьер |
+| Passage, Ms | market | forest | interior |
 |---|---:|---:|---:|
-| блок compute с SSAO: база → упаковка | 5,17 → 4,84 | 7,27 → 6,55 | 7,60 → 6,84 |
+|  compute block with SSAO: base → packaging | 5,17 → 4,84 | 7,27 → 6,55 | 7,60 → 6,84 |
 | TAA: float → `half` | 1,96 → 1,63 | 1,95 → 1,62 | 1,94 → 1,60 |
 
-Mac, M1 Pro, Metal, A B B A, разброс внутри варианта 0,01–0,05 мс. На рынке для TAA взят один чистый прогон: второй сбит посторонней нагрузкой (весь кадр 17,41 мс против 16,30).
+Mac, M1 Pro, Metal, A B B A, scattering within 0,01–0,05 ms. On the market for TAA taken one clean run: the second shot down by extraneous load (all frame 17,41 ms vs 16,30).
 
-- **SSAO (`ssao.comp`):** ячейки сетки лежат по две в слове через `packHalf2x16`, разделяемая память группы 6400 → 3328 Б. Работает и на Vulkan, новых возможностей устройства не требует. Почему быстрее, счётчиками не подтверждено: предположение — больше групп на ядро. Кадры от базы: 1–1653 пикселя из 480 000, у всех мест, кроме двух, не больше 3 единиц; рынок с телепортом — 87 пикселей, у одного 18 единиц.
-- **TAA (`taa_resolve.frag -DFP16`, модуль `taa_resolve_h`):** только на Mac, `#if defined(__APPLE__)` в `shaders.cpp`. В `half` — цвет, Catmull-Rom, YCoCg, обрезка. В float остаются глубина, координаты, репроекция, моменты и итоговое смешивание. На M1 скорость ALU в fp16 та же, выигрыш — от регистров.
-- **Моменты в `half` нельзя.** `E[c²] − mean²` — вычитание близких чисел: первая версия давала в кадрах до 43 единиц и переполняла сумму квадратов на ярком. Перевод `m1`, `m2` и `sigma` на float снизил разницу до 16 единиц, пикселей больше 4 единиц стало в 3,6–22 раза меньше, а проход стал ещё быстрее: 1,67 → 1,60–1,63 мс.
-- **Вид:** на стоп-кадрах разница с float — шум, 7–40 % пикселей по 1–2 единицы, полос на небе и в тёмных местах нет. Клипы `taa-clips.bench`, 1920×1080: чёткость 1,00–1,04 от прежней, разница соседних кадров 0,97–1,01. Пользователь принял вид по клипу 2026-11-07.
-- **Vulkan, Ryzen, RTX 3080:** работает упаковка SSAO, TAA остаётся float. Прогоны с `PERF_REPEAT=2`, запускали сначала новый, затем `main`, по одному разу. Числа `main` → новый: рынок 11,35 → 11,21, лес 10,85 → 10,78, интерьер 11,08 → 10,90 мс. Кадры: 15–203 пикселя из 480 000, не больше 11 единиц, почти все по 1. Без `FP16` арифметика TAA та же, что в `main`: SPIR-V отличается только умножением весов на 1,0 и пустыми приведениями типов.
-- **Итог по двум проходам на Mac:** работа проходов меньше на 0,66 мс на рынке, 1,05 в лесу и 1,10 в интерьере.
-- **Освещение не трогали.** В `light.frag` арифметика идёт по позициям и глубинам теней, а они в `half` не живут.
+- **SSAO (`ssao.comp`):** the grid cells lie two in a word via `packHalf2x16`, shared memory of 6400 → 3328 B. It also works on Vulkan, the new features of the device does not require. Why is faster, counters are not confirmed: the assumption is more groups per core. Base frames: 1–1653 pixel from 480 000, all but two places no more than 3 units; teleport market – 87 pixels, one 18 unit.
+- **TAA (`taa_resolve.frag -DFP16`, module `taa_resolve_h`):**  Mac, `#if defined(__APPLE__)` in `shaders.cpp`.  `half` – Color, Catmull-Rom, YCoCg, cropping.  float has depth, coordinates, re-projection, moments and final mixing.  M1 speed ALU in fp16 is the same, the gain from registers.
+- **Moments in `half` are not allowed.** `E[c²] − mean²` — subtracting close numbers: the first version gave in frames up to 43 units and overflowed the sum of squares on a bright. Transferring `m1`, `m2` and `sigma` to float reduced the difference to 16 units pixel-plus 4 became 3,6–22 it's a little smaller, and the passage is even faster 1,67 → 1,60–1,63 ms.
+- **Type:** on stop frames the difference from float is noise, 7–40 % pixels on 1–2 unit, there are no bands in the sky and in dark places. Clips `taa-clips.bench`, 1920×1080: clarity of 1,00–1,04 from the previous, the difference in neighboring frames 0,97–1,01. The user took a look at the clip 2026-11-07.
+- **Vulkan, Ryzen, RTX 3080:**  SSAO, TAA is still in use float. Runs with `PERF_REPEAT=2`, run first a new one, then `main`, once.  `main` numbers → new: 11,35 → 11,21,  10,85 → 10,78 interior 11,08 → 10,90 ms. Footage: 15–203 pixel from 480 000, no larger than 11 units, almost all of them 1. Without `FP16`, TAA is the same as `main`: SPIR-V is different only by multiplying the weights by 1,0 and empty type-driven.
+- **Outcome of two passes on Mac:** work aisles less on 0,66 ms on the market, 1,05 in the forest and 1,10 in the interior.
+- **The lighting was unaffected.**  `light.frag` uses the positions and depths of shadows, but they do not live in `half`.
 
-Ограничители проходов на рынке (`m2.trace`, запись сама раздувает время):
+Market pass limiters (`m2.trace`, recording itself inflates time):
 
-| Проход | мс | ALU, % | выборка, % | занятость, % |
+| Passage | ms | ALU, % | sample, % | employment, % |
 |---|---:|---:|---:|---:|
-| блок compute (Irradiance…SSAO) | 5,84 | 59 | 17 | 28 |
-| освещение | 2,62 | 67,5 | 29 | 39 |
+| block compute (Irradiance…SSAO) | 5,84 | 59 | 17 | 28 |
+| lightning | 2,62 | 67,5 | 29 | 39 |
 | TAA | 2,10 | 80 | 49 | 37 |
-| GBuffer, фрагменты | 1,63 | 43,5 | 25 | 25 |
+| GBuffer, fragment | 1,63 | 43,5 | 25 | 25 |
 | Multiply | 1,11 | 72,5 | 38 | 66 |
 | Bloom | 0,87 | 37 | 58,5 | 59 |
 | TAA-sharpen | 0,69 | 77 | 32 | 55 |
 | Tonemapping | 0,27 | 78,5 | 20 | 85 |
 
-## Цель
+## Goal
 
-Узнать, сколько GPU-времени кадра на Mac (M1 Pro, Metal) дают:
-1. `spirv-opt -O` после glslang и релиз без `-g`;
-2. половинная точность (`float16_t` → `half` в MSL) в двух-трёх самых дорогих проходах.
+Find out how much GPU frame time on Mac (M1 Pro, Metal) is given:
+1. `spirv-opt -O` after glslang and release without `-g`;
+2. half-accuracy (`float16_t` → `half` in MSL) in two or three most expensive passes.
 
-Ryzen (Vulkan, RTX 3080) — контроль: на нём ожидаем ноль.
+Ryzen (Vulkan, RTX 3080) — control: we expect zero on it.
 
-## Как устроено сейчас (по коду)
+## How it works now (by code)
 
-- GLSL → SPIR-V при сборке: `glslangValidator -V` в [`OpenGothic/shader/CMakeLists.txt`](../../../OpenGothic/shader/CMakeLists.txt), около 224 вариантов через `#define`, байткод вшит в бинарник ([`link_shaders.cmake`](../../../OpenGothic/shader/link_shaders.cmake)).
-- **Оптимизатора SPIR-V нет:** glslang сам его не вызывает, `spirv-opt` в сборке не стоит.
-- **`-g` стоит в обеих ветках** условия Debug/Release: отладочная информация идёт и в релиз.
-- Mac: SPIRV-Cross переводит SPIR-V в MSL при запуске (`gapi/metal/mtshader.cpp`), `newLibrary` с `MTL::CompileOptions` по умолчанию (быстрая математика включена), MSL ≤ 3.1. Перевод кэшируется на диске ([кэш MSL](../2026-11-03-streaming-optimisation/msl-cache.md)).
-- **fp16 нигде нет.** `mediump` не поможет: SPIRV-Cross для MSL декорацию `RelaxedPrecision` не читает (в `spirv_msl.cpp` её нет), `float` остаётся `float`. Нужны явные типы `GL_EXT_shader_explicit_arithmetic_types_float16` — они дают в MSL `half`.
-- Тот же SPIR-V идёт и в Vulkan. Для `float16_t` в арифметике Vulkan требует фичу `shaderFloat16` (Vulkan 1.2 / `VK_KHR_shader_float16_int8`); Tempest её сейчас не включает. Значит, fp16 либо за макросом с отдельными вариантами для Metal, либо с включением фичи на Vulkan.
+- GLSL → SPIR-V when assembled: `glslangValidator -V` in [`OpenGothic/shader/CMakeLists.txt`](../../../OpenGothic/shader/CMakeLists.txt), about 224 variants via `#define`, bytecode sewn into binary ([`link_shaders.cmake`](../../../OpenGothic/shader/link_shaders.cmake)).
+- **No SPIR-V optimizer:** glslang it does not cause it, `spirv-opt` in the assembly is not worth it.
+- **`-g` stand-in both branch**  Debug/Release conditions: debugging information is also available.
+- Mac: SPIRV-Cross translates SPIR-V to MSL at startup (`gapi/metal/mtshader.cpp`), `newLibrary` with `MTL::CompileOptions` by default (fast math enabled), MSL ≤ 3.1. Translation cached on disk ([cache MSL](../2026-11-03-streaming-optimisation/msl-cache.md)).
+- **fp16 nowhere.** `mediump` it won't help SPIRV-Cross for MSL decoration `RelaxedPrecision` not reading (in `spirv_msl.cpp` it's)gone `float` remains `float`. You need clear `GL_EXT_shader_explicit_arithmetic_types_float16` types – they give you a MSL `half`.
+- The same SPIR-V goes into Vulkan.  `float16_t` in arithmetic Vulkan requires a feature `shaderFloat16` (Vulkan 1.2 / `VK_KHR_shader_float16_int8`); Tempest it doesn't include it now. So fp16 is either behind a macro with separate variants for Metal, or with the inclusion of a feature on the Vulkan.
 
-## Что известно о деле
+## What we know about the case
 
-**Оптимизатор SPIR-V на настольных GPU.** Драйвер (NVIDIA, AMD, Apple) сам оптимизирует SPIR-V/MSL полностью: встраивание, мёртвый код, регистры. Опыт других: на настольных платформах `spirv-opt` заметного прироста скорости не даёт, но сильно уменьшает модули и ускоряет создание пайплайнов при промахе кэша ([Fuchsia, правила сборки GLSL](https://fuchsia.googlesource.com/fuchsia/+/main/src/graphics/lib/compute/gn/glsl_shader_rules.gni); [LunarG о `spirv-opt`](https://www.lunarg.com/simplify-spir-v-size-reduction-with-os-option/)). Ловушка: оптимизатор иногда сам вносит ошибки кодогенерации, поэтому нужна сверка кадров. Для нас интересен путь Mac: на входе SPIRV-Cross более чистый SPIR-V — значит, и MSL, который получает компилятор Apple. Ожидание — 0–2 % GPU, плюс меньше кэш MSL.
+**Optimizer SPIR-V on desktop GPU.** Driver (NVIDIA, AMD, Apple) optimizes SPIR-V/MSL completely: embedding, dead code, registers. Experience of others: on desktop platforms `spirv-opt` does not give a noticeable increase in speed, but greatly reduces modules and accelerates the creation of piplins when cache misses ([Fuchsia, assembly-book GLSL](https://fuchsia.googlesource.com/fuchsia/+/main/src/graphics/lib/compute/gn/glsl_shader_rules.gni); [LunarG oo `spirv-opt`](https://www.lunarg.com/simplify-spir-v-size-reduction-with-os-option/)). Trap: the optimizer sometimes makes coding errors, so you need to reconcile frames. We're interested in the way Mac: at the entrance SPIRV-Cross cleaner SPIR-V - So, and MSLwhich receives the compiler Apple. Waiting – 0–2 % GPU, plus less cache MSL.
 
-**fp16 на M1.** На M1 скорость ALU в fp16 и fp32 одинакова ([metal-benchmarks, Philip Turner](https://github.com/philipturner/metal-benchmarks)); удвоенная скорость fp16 появилась только в M5 (WWDC25). Выигрыш на M1 — не в арифметике, а в регистрах: 16-битное значение занимает половину регистра, а число одновременных потоков на ядре падает ступенями с ростом числа регистров — по замерам реверс-инжиниринга 896 потоков при 112 регистрах и 384 при 240–256 ([Asahi, часть III](https://rosenzweig.io/blog/asahi-gpu-part-3.html)). Ещё выигрыш — интерполянты между вершинным и фрагментным шейдером и разделяемая память compute. Отсюда правило: **fp16 даёт что-то только тому проходу, который ограничен занятостью (occupancy) или пропускной способностью регистров/памяти**. Проходу, ограниченному выборкой текстур или растеризацией, он ничего не даст. Ловушки: позиции, глубина, накопители (суммы многих выборок, экспозиция) и всё, что больше 65 504 или требует точности лучше 1/1024 относительной, в fp16 ломается — полосы, мерцание, NaN. Редукции по SIMD-группе в fp16 на M1 бывают медленнее fp32.
+**fp16 on M1.**  M1 speeds ALU in fp16 and fp32 are the same ([metal-benchmarks, Philip Turner](https://github.com/philipturner/metal-benchmarks)); the double speed of fp16 was only available in the M5 (WWDC25). The win on M1 is not in arithmetic, but in registers: the 16-bit value occupies half the register, and the number of simultaneous streams on the core falls in stages with an increase in the number of registers - according to measurements of reverse engineering 896 flows at 112 registers and 384 at 240–256 ([Asahi, part III](https://rosenzweig.io/blog/asahi-gpu-part-3.html)). Another gain is the interpolants between the vertex and fragmentary shader and shared memory compute. Hence the rule: **fp16 it only gives something to a pass that is limited by the busyness (occupancy) or throughput of registers/memory**. A passage limited to texture sampling or rasterization will yield nothing. Traps: positions, depth, drives (sums of many samples, exposure) and anything that is larger than 65 504 or requires accuracy better than 1/1024 relative, in fp16 breaks - stripes, flickering, NaN.  SIMD group reductions in fp16 on M1 are slower fp32.
 
-**Как делают другие.** Unreal на Metal и мобильных держит `half` в материалах и постобработке, кроме позиций и глубины; переходит через макросы (`half`/`float` по платформе). Тот же приём у нас — макрос в общем заголовке, который на Metal даёт `float16_t`, а на Vulkan пока `float`.
+**How other projects handle this.** Unreal  Metal and mobile holds `half` in materials and post-processing, except positions and depth; transfers via macros (`half`/`float` ). The same technique we have is the macro in the general header, which on Metal gives `float16_t`, and on Vulkan so far `float`.
 
-## Где у нас время кадра на Mac
+## Where we got frame time on Mac
 
-Из [замеров VSM на Mac](../../render-features/2026-11-05-vsm-mac-hard/README.md): `GPU mean` 20–28 мс на кадр, но освещение — только 1,2–3,5 мс, страницы VSM — 3,8–5,4, каскады — 3–4. Больше половины кадра не разобрано по проходам. Первым делом — полная разбивка по энкодерам (`OPENGOTHIC_GPU_PASSES=1`) и **ограничители** каждого прохода из счётчиков GPU (`xctrace`, инструмент `Metal GPU Counters`: загрузка ALU, F16/F32, выборка текстур, занятость). Кандидатами на fp16 будут только проходы, которые ограничены ALU или занятостью.
+From [ VSM measurements Mac](../../render-features/2026-11-05-vsm-mac-hard/README.md): `GPU mean` 20–28 ms per frame but lighting - only 1,2–3,5 ms, VSM — 3,8–5,4, cascades — 3–4. More than half of the frame is not taken apart by the aisles. The first thing is to have a complete breakdown of the encoders (`OPENGOTHIC_GPU_PASSES=1`) and **limiter** of each pass from the GPU (`xctrace`,  `Metal GPU Counters` tool: ALU, F16/F32, texture sampling, employment). Candidates for fp16 will only be passes that are restricted to ALU or employment.
 
-## Порядок опытов
+## Procedure of experiments
 
-1. **База.** Тихий Mac (без чужих игр, LA1 ≲ 8), `scripts/perf.sh` с `OPENGOTHIC_GPU_PASSES=1` на `market`, `forest`, `interior`; одна запись счётчиков GPU на рынке. Итог — таблица проходов: время и ограничитель.
-2. **`spirv-opt -O`, без `-g`.** Один флаг в CMake. Сверка кадров `streaming-shots` (`deterministic on`) с main, затем `perf.sh` A B B A на тех же местах.
-3. **fp16 в 2–3 проходах**, выбранных по шагу 1. Каждый проход — отдельный замер, вариант за макросом, на Vulkan прежний `float`.
+1. **Base.** Quiet Mac (no other people's play LA1 ≲ 8), `scripts/perf.sh` with `OPENGOTHIC_GPU_PASSES=1` on `market`, `forest`, `interior`; one record of GPU meters on the market. The result is the table of passes: time and limiter.
+2. **`spirv-opt -O`, without `-g`.** One flag in CMake. Convergence of `streaming-shots` (`deterministic on`) frames with main,  `perf.sh` A B B A in the same places.
+3. **fp16  2–3 aisles**, step-by-step 1. Each pass is a separate measurement, option behind the macro, on Vulkan the former `float`.
 
-## Приёмка
+## Acceptance
 
-- **Скорость:** разница `GPU mean` и интервала прохода, A B B A, порог выше шума (шум `GPU mean` на делёном Mac — до 2,5 мс, поэтому только на тихом Mac и только по интервалам проходов).
-- **Вид:** `spirv-opt` должен дать те же кадры (`streaming-shots`, побайтно или в пределах шума сцены). fp16 — пара кадров «до | после» на каждом месте и разница по каналам; полосы на градиентах неба, тумана и тёмных интерьерах ищем глазами на вырезках 1:1. Принимает пользователь по паре кадров.
-- **Ryzen:** `spirv-opt` — сверка кадров и `perf.sh` один раз, чтобы убедиться, что Vulkan не стал хуже.
+- **Speed:**  `GPU mean` and pass interval difference, A B B A threshold above noise ( `GPU mean` noise on divided Mac - up to 2,5 ms so only on quiet Mac and only on pass intervals).
+- **Type:** `spirv-opt` must give the same shots (`streaming-shots`, byte or within the noise of the scene). fp16 — a pair of "up to | after" frames at each location and the difference in channels; stripes on the gradients of the sky, fog and dark interiors we look for with our eyes on the cuttings 1:1. Receives the user by a couple of frames.
+- **Ryzen:** `spirv-opt` — reconciling frames and `perf.sh` once to make sure Vulkan doesn't get worse.
 
-## План и журнал
+## Plan and log
 
-- 2026-11-05 — заметка; Mac занят чужой игрой и Blender (LA1 ≈ 150), замеры ждут тихого Mac.
-- 2026-11-07 — переключатель `OPENGOTHIC_SHADER_OPT` (пусто, `strip`, `O`) в `shader/CMakeLists.txt`, по умолчанию сборка прежняя. Размер 406 модулей SPIR-V и бинарника игры:
+- 2026-11-05 — note; Mac is busy playing other people's games and Blender (LA1 ≈ 150), the measurements are waiting for a quiet Mac.
+- 2026-11-07 —  `OPENGOTHIC_SHADER_OPT` switch (empty, `strip`, `O`) in `shader/CMakeLists.txt`, default build former.  406 size of SPIR-V modules and game binary:
 
-  | Вариант | SPIR-V, байт | Бинарник, байт |
+  | Variant | SPIR-V, byte | Binary, byte |
   |---|---:|---:|
-  | как сейчас (`-g`) | 25 168 484 | 52 906 616 |
+  | like (`-g`) | 25 168 484 | 52 906 616 |
   | `--strip-debug` | 6 615 016 | 34 215 032 |
   | `-O --strip-debug` | 5 243 492 | 32 828 024 |
 
-  Отдельный `-O` без снятия отладочной информации оставляет 23,1 МБ: почти весь объём — отладочная информация, а не код. Сам `-O` убирает ещё 21 % кода. Все модули проходят `spirv-val`.
-- 2026-11-07 — A/B на тихом Mac: `none`, `strip`, `O`, затем `dead`, затем `active` (правка отражения). Выигрыш нашёлся не в проходах, а в счёте кадра целиком: первая проверка кадров показала, что ничего не пропало, вторая — что хватает убрать неиспользуемые привязки. На Ryzen в наборе Vulkan SDK нет `spirv-opt`, и это ещё один довод за правку в отражении, а не за шаг сборки. Переключатель `OPENGOTHIC_SHADER_OPT` был только для опытов и в PR не вошёл: сборка шейдеров прежняя.
-- 2026-11-07 — счётчики GPU на рынке (`Metal System Trace` + `Metal GPU Counters`, 6 с: дольше экспорт уходит в гигабайты). Упаковка SSAO и TAA в `half`: A/B, кадры, клипы. Вычитание проходов сбила чужая нагрузка (LA ≈ 265), его числа не использованы.
+  A separate `-O` without debugging information leaves 23,1 MB: almost the entire volume is debugging information, not code.  `-O` removes 21 percent of the code. All modules pass `spirv-val`.
+- 2026-11-07 — A/B quiet Mac: `none`, `strip`, `O`,  `dead`, then `active` (reflection correction). The win was not in the aisles, but in the score of the frame as a whole: the first check of the frames showed that nothing was missing, the second - that it is enough to remove unused bindings.  Ryzen Vulkan SDK does not have `spirv-opt`, and this is another reason for editing in reflection, not for the build step. The `OPENGOTHIC_SHADER_OPT` switch was only for experiments and did not enter PR: the assembly of shaders is the same.
+- 2026-11-07 —  GPU meters on the market (`Metal System Trace` + `Metal GPU Counters`, 6 s: longer exports go into gigabytes).  SSAO and TAA Packaging in `half`: A/B, frames, clips. Subtraction of passes knocked down someone else's load (LA ≈ 265), its numbers are not used.

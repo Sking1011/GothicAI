@@ -1,90 +1,90 @@
-# Импостер собственного меша
+# Imposer of his own pox
 
-## Разбор
+## Discussion
 
-### Что применяют в других движках
+### What is used in other engines
 
-- Fortnite при выключенном Nanite использует верхнюю полусферу, 12 × 12 видов и атлас 2048² (~171 тексель на ячейку до полей). Epic указывает восемь треугольников на карточку, смешивание трёх ближайших видов (один на мобильном пути) и захват от двух разрешений ячейки. Запекают базовый цвет, нормаль, маску покрытия, глубину и при необходимости дополнительные каналы материала. Глубина служит и для выборки со сдвигом, и для согласования глубины поверхности с остальной сценой. Есть однократный сдвиг и итеративная выборка глубины. [Epic Impostor Baker](https://dev.epicgames.com/documentation/unreal-engine/impostor-baker-plugin-in-unreal-engine)
-- Плагин Райана Брукса был опубликован для UE4. Сам выпуск оставил публичный репозиторий, но страница статьи сейчас отдаёт только заголовок. Количество видов Fortnite и варианты параллакса в этой заметке взяты из документации Epic. В документации Amplify подтверждается тройное смешивание на октаэдре, преимущество запекания с предыдущего LOD и необходимость полей вокруг ячеек (в примере 32 текселя). Верхняя полусфера теряет нижние ракурсы. Отдельная настройка теневого вида и смещения нужна из-за различия глубины с камеры и от света. [Репозиторий Брукса](https://github.com/ictusbrucks/ImpostorBaker), [Amplify Impostors](https://wiki.amplify.pt/index.php?title=Unity_Products:Amplify_Impostors/Manual)
-- Guerrilla описывает отдельные меши для двух каскадов Horizon Zero Dawn. Для S1 берут видимый LOD3 с альфа-тестом и анимацией. Для S2 ещё уменьшают меш и выключают альфа-тест и анимацию. Ветер деревьев состоит из наклона ствола, хода веток и движения листьев. Глобальное поле локально вокруг камеры, расчёт поля указан как ~150 мкс. Точные пороги переключения на импостер по этим материалам неизвестны. [Gilbert Sanders, GDC 2018](https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf)
-- После усреднения альфа-тест может выбросить целый лист на грубом мипе. У Yuksel распределение альфы при построении мипов сохраняет долю прошедших тест текселей. [Исследование и примеры](https://www.cemyuksel.com/research/alphadistribution/). Остальные варианты и числа собраны в [дальнем лесе](research/opt_far.md). В частности, предложение оставить стволовой ветер и рисовать карточку в VSM там было гипотезой. Для порога этой задачи неподвижный импостер и отдельный 3D-отбрасыватель проверяются ниже.
+- Fortnite with switched off Nanite it uses the upper hemisphere 12 × 12 species 2048² (~171 cell-text). Epic indicates eight triangles per card, mixing three closest species (one on the mobile path) and capturing from two cell resolutions. Burn the base color, normal, mask coating, depth and, if necessary, additional channels of material. The depth serves both for shift sampling and for matching the surface depth with the rest of the scene. There is a single shift and iterative sampling of depth. [Epic Impostor Baker](https://dev.epicgames.com/documentation/unreal-engine/impostor-baker-plugin-in-unreal-engine)
+- Ryan Brooks' plugin has been published for UE4. The issue itself left a public repository, but the article page now gives only the title. The number of Fortnite species and parallax variants in this note are taken from documentation Epic. The Amplify documentation confirms triple mixing on the octahedron, the advantage of baking with the previous LOD and the need for fields around the cells (in the example of 32 texel). The upper hemisphere is losing its lower angles. Separate adjustment of shadow view and displacement is necessary due to the difference in depth from the camera and from the light. [Brooks Repository](https://github.com/ictusbrucks/ImpostorBaker), [Amplify Impostors](https://wiki.amplify.pt/index.php?title=Unity_Products:Amplify_Impostors/Manual)
+- Guerrilla describes separate disturbances for two cascades Horizon Zero Dawn.  S1 takes visible LOD3 with alpha test and animation. For S2, the interference is reduced and the alpha test and animation are turned off. The wind of trees consists of the inclination of the trunk, the course of the branches and the movement of the leaves. Global field is locally around the camera, the field calculation is indicated as ~150 µs. The exact thresholds of switching to imposter on these materials are unknown. [Gilbert Sanders, GDC 2018](https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf)
+- After averaging, the alpha test can throw out an entire sheet on a rough mipe.  Yuksel distribution of alpha in the construction of mips retains the share of tested texels. [Study and examples](https://www.cemyuksel.com/research/alphadistribution/). The remaining options and numbers are collected in [farwood](research/opt_far.md). In particular, the proposal to leave the stem wind and draw a card in VSM there was a hypothesis. For the threshold of this task, the stationary imposter and the separate 3D caster are checked below.
 
-### Данные движка
+### Engine data
 
-- `main.frag` пишет albedo RGB и биты материала в RGBA8, код нормали в R32U, ORM в RGBA8 при включённых картах, остаток движения для TAA и глубину растеризации. Освещение солнцем, лампами, небом и пробами и туман применяются после. Базовый цвет приходит из DDS после штатной выборки. `normal` DDS — DXT5nm, его XY лежат в альфе и зелёном канале, нормаль переводится из касательного базиса поверхности.
-- `COLOR_0.a` масштабирует единичную нормаль вершины до длины `0,5 + 0,5 · A`. После интерполяции `crownOpenness` восстанавливает открытость с запасом в верхнюю десятую. Покрытие проверяется по альфе текстуры до работы с цветом вершины. Для двусторонних записей `same` сохраняет знак нормали на обороте, `flip` разворачивает. Биты кроны и листвы в albedo A передают свету закодированную тень кроны из ORM A и долю просвета из ORM B.
-- CPU измеряет высоту коробки и применяет `MeshLevels::pick` с возвратом при 110 % порога. `StaticMesh::levelMeshlets` выдаёт срез одного 3D-уровня на материал. Ray scene уже держит BLAS последнего 3D-уровня. Оставляем срез последнего GLB для теней после переключения, а в G-буфер отправляем одну карточку на объект. Для этого основной конвейер команды грубого среза можно выключить отдельно от теневого. Карточки рисуются инстансингом в том же G-буфере, без mesh shaders, bindless и правок `visibility_pass.comp` или `drawclusters.*`. На Metal уже есть обычный инстансинг и запись пиксельной глубины в других проходах.
-- Тени оставляем за L4. Это сохраняет геометрию, альфа-тест и выборку VSM и каскадов, включая свет снизу от ламп. Выигрыш по теням остаётся за шагом 1 плана.
+- `main.frag` writes albedo RGB and bits of material in RGBA8, normal code in R32U, ORM in RGBA8 with cards on, the remaining movement for TAA and the depth of rasterization. Lighting by the sun, lamps, sky and samples and fog are applied after. The base color comes from DDS after a regular sample. `normal` DDS — DXT5nm, its XY lie in the alpha and green channel, normal is translated from the tangential basis of the surface.
+- `COLOR_0.a` scals the unit normal of the vertex to a length `0,5 + 0,5 · A`. After interpolation, `crownOpenness` restores openness with a margin of the upper tenth. The coating is checked by alpha texture before working with the color of the top. For two-way entries, `same` keeps the normal sign on the back, `flip` unfolds. The crown and foliage bits in albedo A transmit to light the encoded crown shadow from ORM A and the lumen fraction from the lumen from the ORM B.
+- CPU measures the height of the box and applies `MeshLevels::pick` with a return at 110 % threshold. `StaticMesh::levelMeshlets` it gives a cut of one 3D level per material. Ray scene  BLAS is the last 3D level. Leave the cut of the last GLB for shadows after switching, and in the G buffer send one card to the object. For this purpose, the main pipeline of the rough cut command can be turned off separately from the shadow. Cards are drawn by instantiation in the same G buffer, without mesh shaders, bindless and edits `visibility_pass.comp` or `drawclusters.*`.  Metal already has the usual pixel depth and pixel in other passes.
+- We leave shadows behind L4. This preserves geometry, alpha test and VSM sampling and cascades, including light from the bottom of the lamps. Shadows win remains behind 1 plan step.
 
-### Запекание и выбор уровня
+### Burning and level selection
 
-Варианты захвата в движке — читать карты настоящего G-буфера с ортографической камерой или переоборудовать материал под отдельный проход захвата. Общий материал дал бы наибольшую точность выборки, но потребовал бы нового режима работы рендера, серийного GPU readback и отдельной сборки для запекания. Blender годится для геометрии, но его касательный базис, фильтрация и материал листвы пришлось бы настраивать отдельно. Выбран детерминированный CPU-захват из последнего GLB и тех же DDS набора. Он повторяет правила альфа-теста, стороны, касательной нормали и открытости текущего материала. Проверка против игрового кадра нужна, поскольку растеризация, фильтр и TAA остаются разными. Готовый свет ни в один слой не попадает.
+Capture options in the engine - read maps of a real G buffer with an orthographic camera or convert the material to a separate capture passage. The common material would give the greatest sample accuracy, but would require a new render mode, a GPU readback series and a separate baking assembly. Blender it is suitable for geometry, but its tangential basis, filtration and foliage material would have to be adjusted separately. Selected deterministic CPU capture from the latest GLB and the same DDS set. It repeats the rules of the alpha test, the side tangent to normality and the openness of the current material. Check against the game frame is necessary, because rasterization, filter and TAA remain different. The light does not enter any layer.
 
-Сфера нужна целиком из-за уступов острова и будущих построек. Начальный формат — 12 × 12 направлений полного октаэдра, ячейки 128² с полями, три карты 1536² с мипами. Каналы содержат цвет и покрытие, октаэдрическую нормаль и глубину, ORM и открытость. По трём соседним направлениям ищем поверхность с одним поправочным сдвигом по глубине, смешиваем с весом покрытия и пишем восстановленную глубину в G-буфер. Поля ячеек и ограниченная цепочка мипов удерживают выборку внутри её вида.
+The sphere is needed entirely because of the ledges of the island and future buildings. The initial format is 12 × 12 direction of the full octahedron, the cell 128² with fields, three cards 1536² mipa. Channels contain color and coating, octahedral normal and depth, ORM and openness. In three adjacent directions, we search for a surface with one correction shift in depth, mix with the weight of the coating and write the restored depth in a G buffer. Cell fields and a limited chain of mips hold the sample within its species.
 
-Источник ели А — существующая ступень 1/32, 1 408 треугольников. Запекание с 1/8 перенесло бы силуэт 5 639 треугольников в карточку и дало скачок после L4. Порог входа — 49 px: чуть ниже границы L4 в 50 px. Возврат при 53,9 px. Для ели высотой 18,07 м при вертикальном угле 67,5° вход соответствует примерно 298 м при 1080p и 398 м при 1440p. Вариант 100 px подходит для диагностической пары. Он оставляет до 0,78 px хода верхушки в порыв по закону затухания и обходит L4.
+Source of spruce A - the existing step 1/32, 1 408 triangles. Baking with 1/8 would carry the 5 639 triangle silhouette into a card and give a jump after L4. Entry threshold: 49 px: just below the L4 boundary 50 px. Return to the 53,9 px. For spruce height 18,07 m at vertical angle 67,5° input roughly 298 plough 1080p and 398 plough 1440p.  100 px is suitable for a diagnostic pair. It leaves up to 0,78 px of the top stroke in a rush by the law of attenuation and bypasses L4.
 
-При 53,9 px даже на ближней границе выхода верхушка имеет расчётный максимальный ход 1,62 px до затухания, лапы 1,40 px, хвоя 0,06 px. Пороги полного отключения соответственно 2,5, 3 и 0,5 px. Остаточный ход всех трёх равен нулю для обычного вида на ель А. При сравнении на 100 px ветер учитывается как известное различие источников. [Затухание ветра](tree-wind.md#4-затухание-с-расстоянием)
+With 53,9 px, even at the near exit boundary, the top has a designed maximum stroke 1,62 px before fading, paws 1,40 px, needles 0,06 px. Thresholds of total shutdown, respectively 2,5, 3 and 0,5 px. The residual stroke of all three is zero for the usual view of spruce A. When comparing 100 px, wind is considered as a known source difference. [Wind attenuation](tree-wind.md#4-distance-attenuation)
 
-Стартовый переход использует существующую жёсткую смену с гистерезисом. Для оценки нужны клип 30–400 м, кадры 3D и карточки с одинаковых камер у 100 и 50 px, площадь силуэта, IoU и разница яркости, где доступны маски сторон. Если в паре силуэт и тон сходятся, а на клипе заметен сам переход, следующим кандидатом будет комплементарный шумовой порог. Стендовый бюджет — два запуска Ryzen, около 12 минут окна, и один запуск Metal. В третьем виде стенда, с 300 м, фиксируются треугольники кадра.
+Starting transition uses existing rigid shift with hysteresis. To evaluate, you need a clip of 30–400 m, 3D frames and cards from the same cameras in 100 and 50 px, silhouette area, IoU and brightness difference where side masks are available. If the pair silhouette and tone converge, and the clip is noticeable the transition, the next candidate will be a complementary noise threshold. Stand budget – two Ryzen launches, about 12 window minutes, and one run Metal. In the third form of the test bench, with 300 m, the triangles of the frame are fixed.
 
-## Реализация
+## Implementation
 
-Запекание использует коробку основного меша и растеризует последний GLB. Каждая ячейка 128² содержит область вида 96² и по 16 текселей поля. При построении мипов покрытие усредняется, а цвет, нормаль, глубина и ORM взвешиваются по покрытию. В прозрачные тексели копируются атрибуты ближайшего покрытого текселя того же вида. На TAA порог покрытия сдвигается по кадрам, без TAA действует порог 0,5.
+Baking uses a box of the main mesh and will wipe the last GLB. Every cell 128² contain species 96² plough 16 field-text. When building mips, the coating is averaged, and color, normal, depth and ORM are weighed by the coating. Transparent Texels are copied by the attributes of the nearest coated Texel of the same kind. On TAA, the coverage threshold shifts by frame, without TAA, the threshold applies 0,5.
 
-| DDS, DXT5 | Каналы |
+| DDS, DXT5 | Channels |
 |---|---|
-| `albedo` | RGB — базовый цвет, A — покрытие |
-| `surface` | RG — октаэдрическая нормаль в пространстве меша, B — открытость, A — глубина вдоль оси вида |
-| `orm` | RGB — AO, шероховатость, металл или просвет листвы, A — класс материала |
+| `albedo` | RGB — base color, A - coating |
+| `surface` | RG — octahedral normal in the space of the mesh, B - openness, A - depth along the axis of the species |
+| `orm` | RGB — AO, roughness, metal or lumen of foliage, A - class of material |
 
-Все три карты имеют размер 1536², 144 вида и пять мипов (каждая 3 142 784 байта). Ель А использует принятые GLB и исходные DDS. Два запекания с отдельными каталогами дали побайтово одинаковые карты:
+All three cards are sized 1536², 144 five verses and five verses (each one 3 142 784 byte). Eel A uses the accepted GLB and the original DDS. Two baking with separate catalogs gave bytes the same cards:
 
-| Карта | SHA-256 |
+| Map | SHA-256 |
 |---|---|
 | `albedo` | `5c95a2fbd6766b2f4986367c49ef68a7b0ab1cd926ccb3315e43cffcf5903ee9` |
 | `surface` | `9626de1d245c863c02f09b6ea86a59bf4a3be5ee6f2d0f0fb893db6ab12c73e1` |
 | `orm` | `ea581f622defdb6bf1f14dc5342fd53bdc944aa0402995781e8e6e444ddac5c3` |
 
-После построения `fir_set.py probe --levels` или `fir_set.py forest --levels` запусти команду запекания для нового набора перед его подключением. Сборщик требует новое имя набора и пишет в него ступени GLB. При замене GLB последней ступени в готовом наборе повтори запекание для того же набора.
+After building a `fir_set.py probe --levels` or `fir_set.py forest --levels`, run a baking command for a new set before connecting it. The collector requires a new name of the set and writes steps in it GLB. When replacing the GLB last step in the finished set, repeat the baking for the same set.
 
-Пекарь атомарно обновляет последнюю ступень выбранного меша в `meshes/meshes.json`. Пути карт в ступени относительны к `meshes/`. Параллельные запуски для одного набора ждут друг друга. После публикации индекса пекарь удаляет карты предыдущего запекания, если на них больше нет ссылок.
+The baker atomically updates the last step of the selected mix in the `meshes/meshes.json`. The paths of the cards in the steps are relative to `meshes/`. Parallel launches for one set are waiting for each other. After the index is published, the baker deletes the previous baking cards if there are no more links to them.
 
 ```sh
 uv --offline run --no-project --with numpy --with scipy --with pillow python \
   scripts/content/impostor_bake.py ~/.local/share/gothic-ai/remaster/trees-fir/tree-impostor OWN_TREE_FIR_A_4 --px 49
 ```
 
-Стендовый набор лежит в `~/.local/share/gothic-ai/remaster/trees-fir/tree-impostor/`. За основу взяты 1 007 позиций леса `tree-lod-1024` и отдельная ель на восточном холме. Все эти позиции ссылаются на принятый меш `OWN_TREE_FIR_A_4` с четырьмя уровнями из `lod4/fir-probe-4`. Габарит записанного GLB по высоте 18,47 м. При стандартной проекции 1080p порог 49 px соответствует примерно 305 м для масштаба 1.
+The test bench set is in `~/.local/share/gothic-ai/remaster/trees-fir/tree-impostor/`. The basis is taken 1 007 positions of the forest `tree-lod-1024` and a separate spruce on the eastern hill. All these positions refer to the adopted `OWN_TREE_FIR_A_4` mesh with four levels of `lod4/fir-probe-4`. Dimension of recorded GLB by height 18,47 m. With standard projection 1080p threshold 49 px roughly 305 scale 1.
 
-Путь работает для статических визуалов с непрозрачными материалами и альфа-тестом, с UV и картами DDS набора. Материалы с анимацией UV, проекцией, свечением и специальной моделью освещения остаются за 3D. На устройстве без BC3 или при ошибке загрузки карты движок оставляет 3D-цепочку. Карточки проходят отсечение пирамидой на CPU и проверку глубины в G-буфере. GPU-счётчики видимости мешлетов могут включать срезы команды для теней, поскольку списки видимости ещё общие. `mesh_impostors` считает отправленные карточки и `triangles` считает треугольники проходов Vulkan, включая тени.
+The path works for static visuals with opaque materials and alpha test, with UV and DDS cards set. Materials with UV animation, projection, glow and special lighting model remain behind the 3D. On a device without BC3 or if the card loading error occurs, the engine leaves the 3D chain. Cards are cut off by a pyramid on CPU and the depth check in the G buffer. GPU-the sight counters of the medlets may include sections of the shadow command, since the visibility lists are still common. `mesh_impostors` counts the cards sent and `triangles` counts the triangles of Vulkan passes, including shadows.
 
-## Стенд
+## Test setup
 
-- Python-проверка выбрала `test_fir_set.py`, 7 тестов прошли. Повтор настоящего запекания сверял три файла по байтам. SHA-256 полного GLB ели А совпал у исходного и стендового наборов (`4e2ff42209be7ebc3359d2d841bb717a42fa132337112b0b788e47cf6b9e8eac`).
-- Два целевых теста движка на Ryzen прошли: `gothic-material-texture-test` (2 546 586 утверждений) и `gothic-mesh-gltf-test` (11 699). Тест GLTF проверяет запись с импостером и без, ошибки записи и атласа, выключатели и выбор ступени около порога.
-- Остров на Ryzen прошёл 900 кадров, четыре перехода и 835 программных утверждений. В трассе 1 481 путь, запрещённых путей 0.
-- Один запуск на Apple M1 Pro загрузил атлас и сохранил кадр Metal на принудительной ступени размером 1920 × 1080. Абсолютный путь — `~/.local/share/gothic-ai/bench-runs/tree-impostor/metal/lone-100px.png`. Стенд завершился по лимиту 360 с на ожидании ветра перед вторым кадром, CSV не сохранился. На общей области вокруг маски Vulkan (1 813 пикселей ели) корреляция яркости Metal и Vulkan составила 0,979. Три варианта шейдера также прошли локальную компиляцию через SPIRV-Cross и Metal.
-- Первый запуск на Ryzen сохранил кадры 99,6 и 49,8 px и доказал по идентификаторам G-буфера выбор ступени 5. Диагностика, включённая на весь запуск, писала полные буферы и во время пролёта. Лимит 300 с сработал после 665 кадров записи без замера с 300 м. На следующем запуске `impostor probe on/off` ограничивает диагностику четырьмя парными кадрами. `impostor off` и `impostor auto` дают два счётчика с одной точки. Пролёт проходит тот же диапазон расстояний за 9 с.
+- Python- `test_fir_set.py`, 7 tests passed. Repeat the real baking checked three files bytes. SHA-256 full GLB spruce A matched the original and bench sets (`4e2ff42209be7ebc3359d2d841bb717a42fa132337112b0b788e47cf6b9e8eac`).
+- Two target engine tests on Ryzen passed `gothic-material-texture-test` (2 546 586 statements) and `gothic-mesh-gltf-test` (11 699). The GLTF test checks the recording with and without an imposter, recording and satin errors, switches and step selection near the threshold.
+- Island on Ryzen passed 900 frames, four transitions and 835 program approvals.  1 481 track, prohibited tracks 0.
+- One launch to the ground Apple M1 Pro I uploaded the atlas and saved the frame Metal force-step 1920 × 1080. The Absolute Way — `~/.local/share/gothic-ai/bench-runs/tree-impostor/metal/lone-100px.png`. The test bench ended on the 360 limit with waiting for the wind before the second frame, CSV did not survive. On the general area around the Vulkan (1 813 pixels spruce), the correlation of brightness of Metal and Vulkan was 0,979. The three shader variants also went through local compilation via SPIRV-Cross and Metal.
+- The first launch on Ryzen saved the 99,6 and 49,8 px frames and proved the choice of the stage by the G buffer IDs 5. Diagnostics included for the entire launch, wrote full buffers and during the flight.  300 limit with triggered after 665 recording frames without measurement with 300 m. At its next launch, `impostor probe on/off` limits diagnosis to four paired frames. `impostor off`  `impostor auto` gives two counters from one point. The flight passes the same range of distances per 9 s.
 
-### Треугольники с 300 м
+### Triangles with 300 m
 
-Один вид с камеры `perf-trees.bench` при 1920 × 1080. Счётчик Vulkan `triangles` считает все проходы, включая тени. Медианы по строкам `geometry_done=1`:
+One view of the `perf-trees.bench` camera 1920 × 1080.  Vulkan `triangles` counts all passes, including shadows. Median by line `geometry_done=1`:
 
-| Режим | Кадров | Треугольников в кадре | Карточек в G-буфере | Предметов на L4 |
+| Mode | Staffing | Triangles in the frame | Cards in a G buffer | Items on L4 |
 |---|---:|---:|---:|---:|
-| Импостер выключен | 120 | 5 517 306 | 0 | 1 008 |
-| Импостер включён | 123 | 4 130 014 | 983 | 25 |
+| Imposer off | 120 | 5 517 306 | 0 | 1 008 |
+| Imposer on | 123 | 4 130 014 | 983 | 25 |
 
-Разница — 1 387 292 треугольника (−25,1 % по целому кадру). У 983 переключившихся экземпляров бюджет геометрии G-буфера меняется с 1 408 на 2 треугольника на экземпляр (в 704 раза). Расчёт по выбранным ступеням до отсечения для 1 008 елей даёт 1 419 264 → 37 166 треугольников геометрии G-буфера (в 38,2 раза). Теневые проходы продолжают использовать L4. CSV и два кадра — каталог `/Volumes/shared/gothic-ai/tree-impostor/acceptance/`.
+Difference: 1 387 292 triangle (−25,1 % in total frame).  983 switched instances have a budget of G buffer geometry changes from 1 408 to 2 triangle per instance (704 times). Calculation of the selected steps before cutoff for 1 008 firs gives 1 419 264 → 37 166 triangles geometry of G buffer (38,2 times). The shadow passages continue to be used L4. CSV and two frames -- catalogue `/Volumes/shared/gothic-ai/tree-impostor/acceptance/`.
 
-### Пролёт и пары
+### Flight and couples
 
-Второй запуск Ryzen завершился за 173 с. Клип `/Volumes/shared/gothic-ai/tree-impostor/acceptance/forest-fly.mp4` содержит 270 кадров при 30 кадрах/с, размер 1920 × 1080. Камера отходит от края леса примерно с 30 до 400 м. Первая и вторая колонки пар — обычный выбор 3D-уровня и принудительный импостер при одной камере. Изменение тона посчитано по яркости Rec.709 в каждой маске G-буфера. IoU — площадь пересечения масок, делённая на площадь объединения.
+ Ryzen 's second launch ended with 173. Clip `/Volumes/shared/gothic-ai/tree-impostor/acceptance/forest-fly.mp4` contains 270 frames at 30 frames / s, size 1920 × 1080. The camera moves from the edge of the forest from about 30 to 400 m. First and second pair columns – a common choice of 3D level and forced imposter with one camera. Change of tone calculated by the brightness of Rec.709 in each mask G buffer. IoU — mask crossing area divided by the unification area.
 
-| Высота ели в кадре | Выбранный GLB | Пиксели маски, GLB → импостер | IoU | Средняя яркость, GLB → импостер | Средняя абсолютная разница яркости на пересечении |
+| Height ate in the shot | Selected GLB | Mask pixels, GLB - imposter | IoU | Average brightness, GLB → imposter | Average absolute brightness difference at the intersection |
 |---:|---|---:|---:|---:|---:|
 | 99,6 px | L3 | 2 110 → 1 830 (−13,3 %) | 0,685 | 50,61 → 51,71 | 8,02 |
 | 49,8 px | L4 | 459 → 459 | 0,762 | 67,52 → 68,73 | 5,37 |
 
-Кадры и маски лежат в `/Volumes/shared/gothic-ai/tree-impostor/acceptance/`. Совмещённые пары 3840 × 1080 лежат на Mac в `~/gothic-ai/tree-impostor/pairs/`: `lone-100px.png`, `lone-50px.png` и `forest-300.png`. В режиме игры порог 49 px. В проверке на 99,6 px принудительная карточка из L4 сравнивается с L3. По клипу смену проверяют ведущий и пользователь.
+The frames and masks lie in `/Volumes/shared/gothic-ai/tree-impostor/acceptance/`. The pairs 3840 × 1080 lie on Mac in `~/gothic-ai/tree-impostor/pairs/`: `lone-100px.png`, `lone-50px.png` and `forest-300.png`. Play-in-the-play threshold 49 px. In the background check 99,6 px card-in-charge L4 compare L3. The video changes check the lead and user.

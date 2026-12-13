@@ -1,95 +1,95 @@
-# Замысел оригинала: Кровли города
+# Original Plan: Roofs of the City
 
-Ассет `city-roofs`, общий материал. Три текстуры: `ROOF_01`, `ROOF_04`, `ROOF_INSIDE_01`. Они стоят на постройках разных кварталов, поэтому у них свой ассет ([очередь](../../../../docs/remaster-pipeline.md#очередь-переделки)).
+Asset `city-roofs`, general material. Three textures: `ROOF_01`, `ROOF_04`, `ROOF_INSIDE_01`. They are on different buildings, so they have their own asset ([turn](../../../../docs/remaster-pipeline.md#rework-queue)).
 
-Источники:
-- кадры оригинала `~/.local/share/gothic-ai/remaster/city-roofs/captures/original/` по [камерам](cameras.json), сценарий `scripts/content/city-roofs.bench`, лист [original.jpg](original.jpg);
-- превью оригинальных текстур `~/.local/share/gothic-ai/texture-intent/originals/` (смотрит только Claude);
-- [карточки задумки](../../2026-10-city-intent/README.md#nw_city_roof_01tga) с местами и размерами, [таблица города](../../../../data/content/city-materials.csv), [перепись блоков](../../2026-10-harbour-house/census.csv);
-- кадры кварталов `~/.local/share/gothic-ai/khorinis-survey/selected/`;
-- вердикт рецензента о кровле хижины: [r3-hut2-front](../harbour-hut/reviews/r3-hut2-front/).
+Sources:
+-  `~/.local/share/gothic-ai/remaster/city-roofs/captures/original/` original frames on [camera](cameras.json), `scripts/content/city-roofs.bench` script, sheet [original.jpg](original.jpg);
+- preview of original `~/.local/share/gothic-ai/texture-intent/originals/` (textures watches only Claude);
+- [thought-card](../../2026-10-city-intent/README.md#nw_city_roof_01tga) space-size, [city-file](../../../../data/content/city-materials.csv), [block-census](../../2026-10-harbour-house/census.csv);
+- quarter-frame `~/.local/share/gothic-ai/khorinis-survey/selected/`;
+- reviewer's verdict on hut roof: [r3-hut2-front](../harbour-hut/reviews/r3-hut2-front/).
 
-Пиксели оригинала генератору не подаются.
+Original pixels are not supplied to the generator.
 
-## Что это за место
+## Setting
 
-Кровля в Хоринисе говорит, кто живёт в доме.
-- **`ROOF_01`, деревянный гонт** — у бедных и простых. Хижины рыбаков и дома порта (блоки B031, B035–B037, B032, B034), маяк (B023), фахверковые дома нижнего города у рынка (B048, B052, B053). 3 936 м².
-- **`ROOF_04`, серый сланец** — у богатых и у власти. Дома верхнего квартала, ратуша (B062), дом судьи (B066), казармы, таверна нижнего города, кузница (B044). Ещё конусные крыши 15 башен городской стены, по 75 м² сланца каждая (кадры `small-roof-uptown`, `small-roof-harbour`). 8 697 м².
-- **`ROOF_INSIDE_01`, изнанка крыши** — то, что видно изнутри домов и под навесами: доски обрешётки на стропилах. 4 977 м².
+Roof in Khorinis says who lives in the house.
+- **`ROOF_01`, horn-horn** — poor and simple. Fishermen's huts and port houses (B031, B035–B037, B032, B034), lighthouse (B023), half-timbered houses of the lower city near the market (B048, B052, B053). 3 936 m².
+- **`ROOF_04`, slate** — rich and powerful. Upper quarter houses, Town Hall (B062), Judge's House (B066), Barracks, Lower Town Tavern, Forge (B044). More cone roofs 15 city wall towers, by 75 slate (each `small-roof-uptown`, `small-roof-harbour`). 8 697 m².
+- **`ROOF_INSIDE_01`, underside** — what you can see from inside houses and under canopies: boards of crates on the rafters. 4 977 m².
 
-Город стоит на склоне. Игрок видит кровли и с улицы, по свесам, и сверху: из верхнего квартала на порт, с городской стены, с маяка. Сверху порт — сплошное серо-зелёное поле замшелого гонта с чёрными дырами (кадр `harbour-overhead`). Верхний квартал — тёмный холодный сланец, ровный и целый (`uptown-overhead`). В нижнем городе у рынка гонт и сланец стоят вперемежку (`merchant-overhead`).
+The city stands on a hillside. The player sees roofs from the street, overhangs, and from above: from the upper quarter to the port, from the city wall, from the lighthouse. On top of the port is a solid gray-green field of suede shingle with black holes (frame `harbour-overhead`). The upper quarter is a dark cold slate, smooth and whole (`uptown-overhead`). In the lower city near the market shale and shale are interspersed (`merchant-overhead`).
 
-## Главная деталь
+## Main feature
 
-- **`ROOF_01` — провалы на месте выпавших гонтин.** На квадрате текстуры (13,4 × 6,8 м) их пять. В провале темнота и видна обрешётка: вертикальный брусок и поперечная рейка.
-  - Самый большой — вверху слева: U ≈ 0,27–0,38, V ≈ 0,17–0,51, около 1,5 × 2,3 м, крестом из реек.
-  - Ещё четыре узких: U ≈ 0,41–0,44, V ≈ 0,63–0,93; U ≈ 0,67–0,70, V ≈ 0,63–0,78; U ≈ 0,68, V ≈ 0,13–0,20; U ≈ 0,86–0,88, V ≈ 0,64–0,72.
+- **`ROOF_01` — floundering.** On the square of texture (13,4 × 6,8 m) there are five. In the dip, darkness and a crate is visible: a vertical bar and a transverse rail.
+  - The largest is on the top left: U ≈ 0,27–0,38, V ≈ 0,17–0,51, about 1,5 × 2,3 m, cross of slats.
+  - Four more narrow ones: U ≈ 0,41–0,44, V ≈ 0,63–0,93; U ≈ 0,67–0,70, V ≈ 0,63–0,78; U ≈ 0,68, V ≈ 0,13–0,20; U ≈ 0,86–0,88, V ≈ 0,64–0,72.
 
-  Провалы и мох делают кровлю бедной и брошенной. Рецензент нашёл, что у кровли `city-3` на хижине провалов нет: так пропадает замысел.
-- **`ROOF_04` — сланцевая чешуя:** горизонтальные ряды мелких плоских плиток. Плитка шире своей высоты, около 41 × 37 см, и наклонена: боковые швы между соседями скошены примерно на 45° в одну сторону, нижний угол скруглён. Ряд читается как цепочка наклонных ромбиков, весь участок — как мелкая косая штриховка. 16 плиток по U и 18 рядов по V на квадрат 6,6 × 6,6 м. Тёмные потёки и чёрные пятна сырости. Поправка 2026-10-21: в первой версии листа ряды были названы «косой волной», а плитки — с вертикальным краем; это ошибка обмера, генератор рисовал по ней высокие плитки с вертикальными швами.
-- **`ROOF_INSIDE_01` — стропила и обрешётка:** три поля по U (стропило через ≈4,8 м), 20 рядов узких досок по V, обвязка по краю квадрата. На изнанке видны те же провалы, что и снаружи, тёмными пятнами с рейками. Поправка 2026-10-22 по обмеру: 32 см — шаг рядов, а сами доски уже, около 14 см. Между ними широкие тёмные щели, это редкая обрешётка.
+  The swelling and the moss make the roof poor and abandoned. The reviewer found that the roof `city-3` on the hut no failures: so loses the idea.
+- **`ROOF_04` — slate-scale:** horizontal flat-tiles. The tile is wider than its height, about 41 × 37 cm, and tilted: the side seams between the neighbors are beveled about on 45° in one direction, the lower corner is rounded. The row reads like a chain of inclined diamonds, the entire site is like a small oblique hatching. 16 tiles U and 18 row V squared 6,6 × 6,6 m. Dark streams and black spots of dampness.  2026-10-21 amendment: in the first version of the sheet, rows were called "slant wave", and tiles – with a vertical edge; this is a measurement error, the generator drew high tiles with vertical seams on it.
+- **`ROOF_INSIDE_01` — rafter:** three fields on U (tree through ≈4,8 m), 20 rows of narrow boards on V, binding on the edge of the square. On the inside you can see the same dips as on the outside, dark spots with slats.  2026-10-22 correction by measurement: 32 cm - step of rows, and the boards themselves are already, about 14 cm. Between them are wide dark slits, this is a rare crate.
 
-С игровой дистанции читается так: гонт — крупные светлые прямоугольники рядами, зелёные от мха, с чёрными дырами. Сланец — тёмная мелкая чешуя без дыр.
+From the game distance reads as follows: the shingle - large light rectangles in rows, green from moss, with black holes. Slate is a dark small scale without holes.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-Форма крыш — геометрия, её не трогаем. Текстура задаёт масштаб и ритм:
-- **`ROOF_01`:** 14 гонтин в ряду и 10 рядов на квадрат. Гонтина около 96 × 68 см, швы рядов вразбежку. Нижние кромки неровные, длина гонтин разная. По левому и правому краю квадрата идёт тёмная ветровая доска (около 3% ширины), по верхнему — светлая доска конька (около 2% высоты). Текстура в 27% мест лежит панелью на один скат, и тогда эти доски попадают на край ската.
-- **`ROOF_04`:** плитка около 41 × 37 см, шире своей высоты; ряды горизонтальные и перекрываются вниз по скату; боковые швы скошены в одну сторону.
-- **`ROOF_INSIDE_01`:** доски около 32 см, стропила тяжелее досок.
+The shape of the roof is geometry, it is not touched. Texture sets scale and rhythm:
+- **`ROOF_01`:** 14 quintine in row and 10 rows per square. Gontine about 96 × 68 cm, seams of rows unbundling. The lower edges are uneven, the length of the gontins is different. On the left and right edge of the square there is a dark wind board (about 3% width), on the upper - a light skate board (about 2% height). The texture in 27% places is a panel on one stingray, and then these boards fall on the edge of the ramp.
+- **`ROOF_04`:** tile around 41 × 37 cm, wider than its height; horizontal and overlapping down the scatter; side-stitch.
+- **`ROOF_INSIDE_01`:** board about 32 cm, rafters heavier than boards.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| провалы гонта с обрешёткой | замысел | сохраняем число, размер и места провалов |
-| мох и зеленоватый тон гонта | замысел | мха не меньше, чем в оригинале; правило порта |
-| гонт крупный, 10 рядов на квадрат | то и другое | масштаб сохраняем; рисуем чётко волокно и кромки |
-| ветровая доска и конёк по краю квадрата | замысел | сохраняем: без них панель на скате теряет край |
-| сланец тёмный, холодный, целый | замысел | сохраняем: контраст с гонтом бедных |
-| размытые плитки и гонт | ограничение | рисуем чётко |
-| тёмные потёки под каждым рядом гонта | то и другое | сохраняем как сырость; не рисуем тень от света |
+| squirrel | design | keep the number, size and places of failures |
+| moss corn-horn | design | moss is no less than in the original; port-rule |
+| large, 10 rows per square | plunder | scale; we draw the fiber and edges clearly |
+| windboard square-side | design | save: without them, the panel on the ray loses the edge |
+| slate is dark, cold, whole | design | contrast with the poor people’s selves |
+| tiles and shingles | restriction | paint clearly |
+| dark streams under each row of shingles | plunder | wet-stain; don't paint shadows by light |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Как устроен провал вблизи: обломки гонтин по краю, гвозди, сколько реек видно.
-- Мох: пятна на лицевой части гонтин, зелёная кайма по нижним кромкам, тёмные потёки.
-- Сланец: сколы, лишайник у швов, следы дождя.
-- Изнанка: щели между досками, копоть у стропил.
+- How the failure is arranged near: the fragments of gontins on the edge, nails, how many slats you can see.
+- Moss: Spots on the front of the gontins, green border on the lower edges, dark streams.
+- Slate: chipped, lichen at the seams, traces of rain.
+- Inside: gaps between the boards, soot at the rafters.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Гонт бедный и дырявый, но держит дождь: дыр немного, они не превращают крышу в решето.
-- Сланец богатый, но старый и тёмный, а не новенький и блестящий.
-- Порт сверху зелёный и серый, верхний квартал — тёмный. Если гонт станет таким же ровным и серым, как сланец, город потеряет свою социальную карту.
+- The gont is poor and leaky, but keeps the rain: there are few holes, they do not turn the roof into a sieve.
+- Slate is rich, but old and dark, not new and shiny.
+- The port on top is green and gray, the upper quarter is dark. If the shingle becomes as flat and gray as the slate, the city will lose its social map.
 
-## Правила квартала
+## District rules
 
-- **Правила библии** ([общие материалы](../../../../docs/khorinis-art-bible.md#общие-материалы)). О1: общий материал делается по замыслу оригинала сразу для всех мест, мха не меньше и не больше, чем у оригинала; своей, более сырой кровли для порта нет (пользователь, 2026-10-21: «оставляем»). Г4: гонт читается деревянным и бедным, сланец — каменным и богатым.
+- **Rules of the Bible** ([generalization](../../../../docs/khorinis-art-bible.md#general-materials)). Oh1: the general material is made according to the original plan for all places at once, moss is not less and not more than the original; there is no more wet roof for the port (user, 2026-10-21: "leave"). G4: shingle is read wooden and poor, slate is read stone and rich.
 
-- **Для всех построек портового квартала** (слова пользователя от 2026-10-21): «концепция портового квартала в том, что там постоянная сырость, влага, и это должно сказываться на всех строениях». `ROOF_01` общий для порта и нижнего города. Поэтому мох и сырость у него такие же, как у оригинала, то есть уже сильные. Кровля нижнего города при этом не становится суше: это одна текстура.
-- Отдельная кровля для порта — это отступление: другая текстура на части построек меняет UV или модели. Без согласия пользователя её нет.
+- **For all the buildings of the port quarter** (2026-10-21)user "said: The concept of the port district is that there is constant dampness, moisture, and this should affect all buildings". `ROOF_01` port-to-city. Therefore, the moss and dampness are the same as the original, that is, already strong. The roof of the lower city does not become drier: it is one texture.
+- Separate roofing for the port is a retreat: a different texture on parts of the buildings changes UV or models. Without the consent of the user, there is no.
 
-## Список сохранения
+## Preservation checklist
 
-Пункты задаются для одной текстуры на паре кадров одного места. Пункты 1–4 относятся к `ROOF_01`, 5–6 — к `ROOF_04`, 7 — к `ROOF_INSIDE_01`.
+Items are given for one texture on a pair of frames of one place. Paragraphs 1–4 pertain `ROOF_01`, 5–6 - `ROOF_04`, 7 - `ROOF_INSIDE_01`.
 
-1. Кровля из деревянного гонта на 1 и 2 — крупные прямоугольные гонтины рядами внахлёст, швы вразбежку, и рядов на скате столько же (в пределах одного)? Назови оба числа.
-2. На 1 и 2 в гонте есть провалы на месте выпавших гонтин, с темнотой и видной обрешёткой внутри, и их на скате примерно поровну (в пределах одного)? Назови оба числа.
-   2a. Самый большой провал на 1 и 2 одного размера в пределах ±25%: 1–2 гонтины в ширину и 3–4 ряда в высоту?
-3. Мха и зелёного налёта на гонте на 1 и 2 примерно поровну, и общий тон одинаково серо-зелёный? Если нет — где меньше.
-4. По краю ската на 1 и 2 одинаково видна тёмная ветровая доска, а у конька — доска конька?
-5. Сланцевая кровля на 1 и 2 — мелкая тёмно-серая чешуя горизонтальными рядами, плитки шире своей высоты с боковыми швами, скошенными в одну сторону, и плитка того же размера в пределах ±25%? (Уточнение формулировки 2026-10-21 по обмеру оригинала: прежние слова «рядами косой волной» описывали его неверно.)
-6. Сланец на 1 и 2 одинаково целый, без провалов, и одинаково тёмный и холодный по тону? Если нет — где светлее или теплее.
-7. Изнанка крыши на 1 и 2 — узкие горизонтальные доски на более тяжёлых стропилах, и стропила стоят с тем же шагом (в пределах ±25%)?
+1. Roof of wooden shingle on 1 and 2 - large rectangular gontins in rows overhead, seams unflinching, and rows on the slope as (many within one row)? Name both numbers.
+2. On 1 and 2 in the shingle there are dips in place of the fallen gontins, with darkness and a prominent crate inside, and they are approximately evenly on the (slope within one place)? Name both numbers.
+   2a. The biggest dip on 1 and 2 of the same size is within ±25%: 1–2 gontins wide and 3–4 rows high?
+3. The moss and green coating on the shingle on 1 and 2 are approximately equal, and the overall tone is equally gray-green? If not, where less.
+4. On the edge of the ramp on 1 and 2, a dark windboard is equally visible, and the skate has a skateboard?
+5. Shale roofing on 1 and 2 - small dark gray scales horizontal rows, tiles wider than their height with side seams beveled in one direction and the same size tiles within ±25%? (Clarification of 2026-10-21 by measurement of the original: the former words "near the oblique wave" described it incorrectly.)
+6. The 1 and 2 shale is equally complete, without dips, and equally dark and cold in tone? If not, where is lighter or warmer.
+7. The underside of the roof on 1 and 2 are narrow horizontal boards on heavier rafters, and the rafters stand at the same pitch within the range (of the rafters ±25%)?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Гонт читается как дерево — волокно, расколотые кромки, мох по нижним краям, — а не как шум, кора или плитка?
-P2. Сланец читается как камень — сколы, следы дождя у швов, — а не как пластик или металл?
-P3. Провалы читаются как дыры в кровле, а не как нарисованные тёмные пятна?
+P1. Ghount reads like a tree—fibre, split edges, moss at the lower edges—not like noise, bark, or tile?
+P2. Slate reads like stone — chipped, traces of rain at the seams — not like plastic or metal?
+P3. Failures read like holes in the roof, not painted dark spots?
 
-## Отступления
+## Deviations
 
-Нет.
+None.

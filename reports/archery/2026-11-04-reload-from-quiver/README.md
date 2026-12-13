@@ -1,354 +1,354 @@
-# Перезарядка лука из колчана — исследование, варианты колчана и замысел пилота
+# Recharging bow from quiver - research, options for quiver and pilot's plan
 
-Дата: 2026-11-04. Ветка `claude/bow-reload`. Код движка не менялся.
+Date: 2026-11-04. Branch `claude/bow-reload`. The engine code hasn't changed.
 
-**Цель.** После выстрела игрок должен видеть настоящую перезарядку:
-- рука уходит от уха к колчану, берёт стрелу и вынимает её;
-- кладёт стрелу на лук и накладывает на тетиву;
-- ставит её на полку, то есть на кулак лучной руки.
+**Goal.** After the shot, the player must see the real reload:
+- the hand goes from ear to quiver, takes the arrow and takes it out;
+- he puts an arrow on his bow and puts it on his bowstring;
+- he puts it on the shelf, that is, on the fist of the ray hand.
 
-Сейчас у G2 стрела просто появляется в руке, а колчана на моделях нет: рука тянется в пустоту. Поэтому сначала надо решить, где висит колчан. **Это решение пользователя**: ниже варианты и рекомендация, выбора здесь нет.
+Now G2 arrow just appears in the hand, and the quiver on the models is not: the hand reaches into the void. So first, we have to decide where the quiver hangs. **It's a user's decision**: here are the options and recommendations, there is no choice.
 
-**Что не меняется.** Линия и точность выстрела, урон, темп и длительность перезарядки.
+**What's not changing.** Line and accuracy of shot, damage, pace and duration of reloading.
 
-**Как читать.** Выводы, которые сделал я, а не источник, помечены «вывод». Пробелы в источниках помечены «не найдено». Числа анимаций G2, слотов и броней сняты по базе: скелет `HUMANS.MDH`, клипы `*-T_BOWRELOAD.MAN`, скрипты `HUMANS*.MDS`, тела `ARMOR_*.MDM`. Инструмент — [`gothic_anim.py`](../../../scripts/content/anim/gothic_anim.py), игра не запускалась. Стенд не понадобился: длительности по ловкости следуют из кода и сходятся с журналом этапа 2 (1,27 с у новичка, 0,83 с у мастера).
+**How to read.** The conclusions I made, not the source, are marked with the "conclusion". Gaps in sources marked "not found". Numbers of G2 animations, slots and armor shot on the basis: `HUMANS.MDH` skeleton, `*-T_BOWRELOAD.MAN` clips, `HUMANS*.MDS` scripts, bodies `ARMOR_*.MDM`. Tool: [`gothic_anim.py`](../../../scripts/content/anim/gothic_anim.py), the game has not been launched. No test bench is needed: the duration of dexterity follows from the code and converge with the journal of the 2 (1,27 with a beginner, 0,83 with a master).
 
-## Итог в трёх строках
+## The bottom line is three
 
-- **Исторически** в средневековой Европе колчан носили на поясе, обычно на правом бедре, или носили мешок для стрел. Колчан за спиной — штамп кино. В играх его выбирают по технической причине: на спине рука не проходит сквозь колчан (Warhorse, KCD).
-- **У G2** перезарядка на ступенях таланта 1 и 2 уже даёт стрелу в руку у правого бедра (событие `MUNITION_PLACE`). Только ступень 0 сначала тянется через плечо. Правое бедро на скелете свободно: меч висит на левом, всё остальное — на спине.
-- **Рекомендация — вариант А: колчан на поясе на правом бедре**, оперением вверх и чуть вперёд. Довод: стрела длиной 94 см выходит из такого колчана вверх-вперёд, и само вынимание приводит её к луку. Из колчана за спиной её вынимают только вытянутой вверх рукой, на пределе досягаемости. Цена: колчан раздвигается под юбки и полы броней, и нужна своя анимация перезарядки.
+- **Historically** in medieval Europe, the quiver was worn on a belt, usually on the right thigh, or carried an arrow bag. The quiver behind the back - the stamp of the movie. In games, he is chosen for a technical reason: on the back, the hand does not pass through the quiver (Warhorse, KCD).
+- **U G2** recharging on the 1 and 2 talent steps already puts an arrow in the arm at the right (thigh event `MUNITION_PLACE`). The 0 step is first extended over the shoulder. The right thigh is free on the skeleton: the sword hangs on the left, everything else is on the back.
+- **Recommendation - option A: quiver on the belt on the right thigh**, feathering up and down. Argument: a 94 cm long arrow comes out of such a quiver up and forth, and the very removal leads it to the bow. From the quiver behind her, she is removed only with her arm extended upwards, at the limit of reach. Price: the quiver spreads under the skirts and floors of armor, and you need your own animation reloading.
 
-## 1. Как это выглядит на деле
+## 1. How this works in practice
 
-### Где носили стрелы
+### Where arrows were carried
 
-| Способ | Что говорят источники | Для мира вроде Готики |
+| Approach | What do the sources say | For a world like Gothic |
 |---|---|---|
-| **Колчан на поясе, правое бедро** | В Высоком Средневековье колчаны «invariably attached to a belt, not a shoulder strap, and worn on the (usually right) hip». Стрелу наконечником вниз из колчана на правом бедре «can be pulled forward comfortably by their heads» (Jan H. Sachers, [Bow International](https://www.bow-international.com/?p=4827)). Подсчёт изображений: 39 колчанов на бедре против одного спорного на спине, у лучника из гобелена Байё ([блог](https://craparchery.blogspot.com/2016/05/quivers-on-hips-not-on-back.html), не научная работа) | правдоподобно, основной вариант |
-| **Колчан за спиной** | «Absolutely no historical evidence for its use in Europe during the Middle Ages», на изображениях «not a single back quiver in sight» (Sachers, там же). Минусы: стрелы гремят, выпадают, цепляются за ветки, тянуть приходится вслепую через плечо — «long and cumbersome motion» (там же) | штамп кино и игр |
-| **Мешок для стрел (английский лучник XV–XVI вв.)** | На «Мэри Роуз» (1545) связки стрел лежат в кожаных разделителях: 17 дисков, у каждого ровно 24 отверстия диаметром ½″. С кожаным чехлом это мешок, «worn on the archer's belt». На судне около 10 136 стрел ([Mary Rose Trust](https://maryrose.org/artefacts/arrow-bundle/), [Bow International](https://www.bow-international.com/?p=4827)) | правдоподобно для войска, плохо читается как «колчан» |
-| **Стрелы за поясом, в земле у ног** | Связку из двух дюжин носили под поясом. На изображениях эпохи стрелы заткнуты за пояс или воткнуты в землю, мешок лежит у ног. В бою у лучника было 60–72 стрелы ([Tastes of History](https://www.tastesofhistory.co.uk/post/dispelling-some-myths-archers-shooting-twelve-arrows-a-minute), [Cunnan](https://cunnan.lochac.sca.org/index.php/Arrow_bag)) | для стоящего строя; для бродяги с луком — нет |
-| **Стрелы в лучной или тянущей руке** | Kassai держит запасные стрелы в руке с луком ([Hungarikum](https://hungarikum.hu/en/node/7175)). Ларс Андерсен — в тянущей руке; его исторические утверждения оспариваются ([Wikipedia](https://en.wikipedia.org/wiki/Lars_Andersen_(archer))) | приём скоростной стрельбы, не хранение |
+| **Kick on the belt, right thigh** | In the High Middle Ages, "invariably attached to a belt, not a shoulder strap, and worn on the (usually right) hip". An arrow tipped down from a quiver on the right thigh "can be pulled forward comfortably by their heads" (Jan H. Sachers, [Bow International](https://www.bow-international.com/?p=4827)). Image count: 39 quivers on the thigh versus one controversial on the back, in Bayeux tapestry archer ([blog](https://craparchery.blogspot.com/2016/05/quivers-on-hips-not-on-back.html), not scientific work) | plausibly |
+| **A quiver behind his back** | "Absolutely no historical evidence for its use in Europe during the Middle Ages", "Not a single back quiver in sight" (Sachers, ibid.). Cons: arrows rattle, fall out, cling to branches, pull blindly over the shoulder - "long and cumbersome motion"(ibid.) | film-stamp |
+| **Arrowbag (English archer XV–XVI ct.)** | On "the Mary" Rose (1545) bundles of arrows lie in leather dividers: 17 discs, each with exactly 24 holes with a diameter ½″. With a leather case it's a bag, "worn on the archer's belt". On the ship near 10 136 arrows ([Mary Rose Trust](https://maryrose.org/artefacts/arrow-bundle/), [Bow International](https://www.bow-international.com/?p=4827)) | it is a very difficult word to read as "squinting." |
+| **Arrows behind the belt, in the ground at the feet** | A bunch of two dozen were worn under the belt. In the images of the era, arrows are plugged by the belt or stuck in the ground, the bag lies at the feet. In combat, the archer had 60–72 arrows ([Tastes of History](https://www.tastesofhistory.co.uk/post/dispelling-some-myths-archers-shooting-twelve-arrows-a-minute), [Cunnan](https://cunnan.lochac.sca.org/index.php/Arrow_bag)) | standing; for the onion-walker, no |
+| **Arrows in the ray or pulling hand** | Kassai holds the spare arrows in his hand with the bow ([Hungarikum](https://hungarikum.hu/en/node/7175)). Lars Andersen - in a pulling hand; his historical claims are disputed ([Wikipedia](https://en.wikipedia.org/wiki/Lars_Andersen_(archer))) | accepting high-speed shooting, not storing |
 
-Ранние трубы на плечевом ремне есть на гобелене из Байё (ок. 1070) и в Утрехтской псалтири (Sachers). Проверяемых материалов Mike Loades, Tod's Workshop, Clay Hayes и Armin Hirmer по этому вопросу **не найдено**. Луттрелльскую псалтирь напрямую не проверяли.
+Early tubes on the shoulder belt are on the tapestry from Bayeux (ok. 1070) and in the Utrecht psaltery (Sachers).  Mike Loades, Tod's Workshop, Clay Hayes and Armin Hirmer on this subject **foundless**. The Luttrell Psalter was not directly checked.
 
-### Стадии перезарядки, путь кисти, взгляд
+### Reloading stages, brush path, look
 
-- **Длительности стадий в мс не найдено.** Callaway и др. (2017, J. Sports Sci. 35(12)) делят цикл выстрела олимпийского лука на фазы. Подготовка там считается от касания стрелы в колчане до пальцев на тетиве ([eprints](https://eprints.bournemouth.ac.uk/24308/7/Callaway_Archery_ArchiveCopy.pdf)). Числа по традиционному луку в открытом тексте не нашлись. Покадровых разборов на 25 или 30 к/с тоже **не найдено**.
-- **Взгляд.** Тренеры советуют накладывать стрелу на ощупь, глаза держать на цели: взгляд вниз замедляет и сбивает. Приём такой: стрела сползает по руке под своим весом, пока пальцы не дойдут до оперения, ложится на рукоять, потом пальцы берут хвостовик ([Art of Manliness](https://www.artofmanliness.com/skills/outdoors/shoot-bow-arrow/)). Ведущее перо — к себе, хвостовик — под точку на тетиве ([Archer's Library](https://archerslibrary.blogspot.com/p/barebow-techniques.html)).
-- **Вывод о стадиях** (замеров нет, раскладка — моя): рука к колчану → хват за хвостовик под оперением → вынуть вдоль оси колчана, пока наконечник не выйдет → стрела ложится на кулак лучной руки → кисть скользит назад по стреле и надевает хвостовик на тетиву → пальцы берут тетиву → начало натяжения. Новичок смотрит на колчан и на хвостовик. Опытный лучник держит голову и глаза на цели.
+- **Duration of stages in ms not found.** Callaway etc. (2017, J. Sports Sci. 35(12)) divide the cycle of the shot of the Olympic bow into phases. Preparation there is counted from touching the arrow in the quiver to fingers on the bowstring ([eprints](https://eprints.bournemouth.ac.uk/24308/7/Callaway_Archery_ArchiveCopy.pdf)). Numbers on traditional onions in the plain text were not found. Square-by-size parsings on 25 or 30 k / s, too **foundless**.
+- **Looking.** Coaches advise to put an arrow on the touch, keep eyes on the target: a look down slows down and knocks down. The method is as follows: the arrow slides down the arm under its weight until the fingers reach the plumage, lies on the handle, then the fingers take the tail ([Art of Manliness](https://www.artofmanliness.com/skills/outdoors/shoot-bow-arrow/)). Leading feather - to himself, tail - under the point on the bowstring ([Archer's Library](https://archerslibrary.blogspot.com/p/barebow-techniques.html)).
+- **Conclusion of stages** (no measurements, the layout is)mine: hand to the quiver → grip on the tail under the plumage → take out along the axis of the quiver until the tip comes out → arrow lies on the fist of the ray hand → the hand slides back on the arrow and puts a tail on the bowstring → fingers take the bowstring → the beginning of tension. The beginner looks at the quiver and the tail. An experienced archer keeps his head and eyes on the target.
 
-### Темп
+### Tempo
 
-- **«10–12 стрел в минуту».** У Strickland и Hardy (*The Great Warbow*, с. 31) — «about ten a minute and more». При этом мастер Simon Stanley с самыми тяжёлыми луками «does not like to try for more than six a minute». Число 12 — среднее из двух ТВ-документалок (10 и 14), исторического источника нет. Устойчиво держится 5–6 стрел в минуту до 10 минут ([Tastes of History](https://www.tastesofhistory.co.uk/post/dispelling-some-myths-archers-shooting-twelve-arrows-a-minute)).
-- **Прицельно и быстро.** Рекорд Guinness — 10 стрел за 39,53 с, Casey Wilhelm, 2023: около 4 с на выстрел ([Guinness](https://www.guinnessworldrecords.com/world-records/fastest-time-to-shoot-10-arrows)). По движущейся цели тяжёлой стрелой — около 7 с на цикл (Soar и др. 2010 в пересказе Tastes of History).
-- **Трюк.** Андерсен — 10 стрел за 4,9 с, около 0,5 с на цикл, но стрелы уже в руке.
-- **Чем быстрый отличается** (вывод по этим источникам): стрела заранее в руке или колчан под рукой. Путь «рука — колчан — тетива» короче или исчезает, наложение и начало натяжения сливаются в одно движение. Взгляд не уходит с цели.
-- **Для нас** (вывод): у G2 перезарядка длится 0,58–1,29 с (раздел 3), полный цикл героя 2–4 с. Это быстрый, «игровой» темп, близкий к верхней границе реального. Темп не меняем, поэтому анимация должна выглядеть как у быстрого и ловкого лучника, а не как у спортсмена у мишени.
+- **"10–12 flash".**  Strickland and Hardy (*The Great Warbow*, c. 31) — "about ten a minute and more".  Simon Stanley master with the heaviest bows "does not like to try for more than six a minute".  12 is the average of two TV documentaries (10 and 14), no historical source. Steady 5–6 arrows per minute to 10 minutes ([Tastes of History](https://www.tastesofhistory.co.uk/post/dispelling-some-myths-archers-shooting-twelve-arrows-a-minute)).
+- **Aim and fast.**  Guinness — 10 arrows for 39,53 c Casey Wilhelm, 2023: Near 4 per shot ([Guinness](https://www.guinnessworldrecords.com/world-records/fastest-time-to-shoot-10-arrows)). On the moving target heavy arrow - about 7 s per cycle (Soar, etc. 2010 in the retelling of Tastes of History).
+- **The trick.** Andersen – 10 arrows per 4,9 s, around 0,5 s per cycle, but arrows are already in hand.
+- **How fast is different** (conclusion according to these)sources: arrow in advance in the hand or quiver at hand. The path of the "hand – quiver – string" is shorter or disappears, the imposition and the beginning of tension merge into one movement. The look doesn't go away.
+- **For us** () G2 recharge lasts 0,58–1,29 s (3 section), the full cycle of 2–4 hero with. It is a fast, "playing" pace, close to the upper limit of the real world. We do not change the pace, so the animation should look like a fast and agile archer, not like an athlete at the target.
 
-### Спина против бедра
+### Back vs. hip
 
-- **Измеренного сравнения пути и времени не найдено.**
-- Опыт ролевиков ([форум LARP](https://forums.profounddecisions.co.uk/t/hip-quiver-vs-back-quiver-which-do-you-find-works-better/3516)): с бедра быстрее достать стрелу и наложить её. Колчан на бедре путается в юбках и переворачивается на бегу. Со спины можно нагнуться за стрелой, не растеряв остальные.
-- **Вывод по геометрии G2** (числа — раздел 3). Стрела G2 длиной 94 см. Над устьем видно 25–30 см стрелы, внутри колчана 64–69 см. Устье колчана за правым плечом — на 160–165 см (вариант Б), кисть берёт стрелу на 3–5 см выше, на 163–170 см. Чтобы наконечник вышел, кисть идёт вверх ещё на 64–69 см, до 227–239 см. Человек ростом 180 см достаёт вверх примерно до 230–240 см. Вывод с этими числами мягче прежнего «вверх не вынуть»: вынуть можно, но только рукой, вытянутой вверх до предела, а в верхней части диапазона — уже нельзя. Поэтому стрелу из колчана на спине тянут наискось, через плечо вперёд, с закрученным плечом. Из колчана на бедре стрела выходит вверх и вперёд: от устья на 105 см кисть приходит к 166–175 см, то есть к высоте полки лука в прицеле. Вынуть стрелу и поднести её к луку — одно движение.
+- **Measured comparison of path and time is not found.**
+- Roleplayer Experience ([forum LARP](https://forums.profounddecisions.co.uk/t/hip-quiver-vs-back-quiver-which-do-you-find-works-better/3516)): Get an arrow out of your hip faster and apply it. A quiver on the hip gets tangled in skirts and flips over on the run. From the back you can bend behind the arrow without losing the rest.
+- **Conclusion on geometry G2** (number 3).  G2 arrow with length 94 cm. Above the mouth can be seen 25–30 cm arrows, inside the quiver 64–69 cm. The mouth of the quiver behind the right shoulder - on 160–165 cm (version B), the hand takes the arrow to 3–5 cm above, on 163–170 cm. To the tip came out, the brush goes up still at 64–69 cm, to 227–239 cm. A person height 180 cm reaches up to about 230–240 cm. The conclusion with these numbers is softer than the previous "you can’t take it out": you can take it out, but only with your hand stretched up to the limit, and in the upper part of the range – it is no longer possible. So the quiver arrow on the back is pulled obtusely, over the shoulder forward, with a swirling shoulder. From the quiver on the thigh, the arrow goes up and forward: from the mouth on 105 cm, the brush comes to 166–175 cm, that is, to the height of the bow shelf in the sight. Remove the arrow and hold it to the bow - one movement.
 
-## 2. Как это решают другие игры
+## 2. How other games decide
 
-| Игра | Что известно наверняка | Источник |
+| Game | What we know for sure | Source |
 |---|---|---|
-| **Kingdom Come: Deliverance 1** | Колчан на спине. Пост на официальном форуме (2014, аккаунт Hellboy; другой участник обращается к нему «Mr. Vávra», сам аккаунт это не подтверждает): «the main reason for back quivers is technical, not historical», «The quiver is big and the characters hands would be going through it». Те же беды при езде верхом, падении, сидении. Игроки просят мод «на бедро» с правкой анимаций; есть ли он, не подтверждено | [форум KCD #114](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224/114) |
-| **Kingdom Come: Deliverance 2** | **не найдено** | — |
-| **Skyrim** | Колчан на спине, стрел в нём видно меньше по мере стрельбы: мод Iron Arrow Quiver сохраняет ванильное убывание. По словам моддера, видно 6 стрел, они привязаны к узлам меша: потеряешь узлы — стрелы невидимы. Мод Belt-Fastened Quivers переносит колчан на пояс заменой скелета и **копирует анимации** доставания и выстрела; известная беда — «Quivers and bows may clip with cloaks and armor». Другие моды отодвигают колчан от спины против плащей. Автор замены скелета: убрать весь клиппинг колчанов с плащами «100% impossible» | [Iron Arrow Quiver](https://www.nexusmods.com/skyrimspecialedition/mods/82477), [форум Nexus](https://forums.nexusmods.com/topic/1351629-edited-quiverarrow-meshes-now-invisible-arrows-ingame/), [Belt-Fastened Quivers](https://file-metadata.nexusmods.com/file/nexus-readmes/110/35717/Belt-Fastened%20Quivers_readme.txt), [мод 52896](https://www.nexusmods.com/skyrim/mods/52896), [мод 1182](https://nexusmods.com/skyrimspecialedition/mods/1182) |
-| **Red Dead Redemption 2** | Видимого колчана в игре нет. Мод возвращает вырезанный колчан с пререлизных снимков, где запас стрел показан «in real time». Причина мода — «Arthur pulls arrows out the air» | [allmods](https://allmods.net/red-dead-redemption-2/player/restored-cut-content-quiver-1-1/) |
-| **The Last of Us Part II** | Статья GameSpot о луке от третьего лица: итог — «combination of the two» подходов. Подробностей нет, страница отдаёт 403 | [GameSpot](https://gamespot.com/articles/how-the-last-of-us-part-2-solved-the-tricky-problem-of-third-person-bows-and-arrows/1100-6516109/) |
-| **Horizon Zero Dawn** | Анимации Элой — захват движения с ручной доводкой ключей. О колчане **не найдено** | [Animation Mentor](https://www.animationmentor.com/?p=5065) |
-| **Ghost of Tsushima** | Броня Тадаёри ускоряет натяжение и перезарядку на 15–30 %. Место колчана и устройство анимации **не найдено**. Настоящий японский колчан эбира носили на спине или у седла | [Gamer Guides](https://gamerguides.com/ghost-of-tsushima/guide/equipment/armor/tadayori-s-armor), [Wikipedia](https://en.wikipedia.org/wiki/Yebira) |
-| **Mount & Blade II** | Каждая анимация есть в двух вариантах, под левую и правую стойку. О колчане **не найдено** | [GameBanshee](https://gamebanshee.com/k4x8w) |
-| **Chivalry 2** | У лучника 20 стрел. Анимация и место колчана — **не найдено** | [Wccftech](https://wccftech.com/chivalry-2-class-guide-how-to-be-an-ace-archer/) |
-| **Mordhau, Hunt: Showdown, Tomb Raider, AC Odyssey и Valhalla** | **не найдено** | — |
+| **Kingdom Come: Deliverance 1** | A quiver on the back. Post on the official forum (2014, account Hellboy; the other party is addressing him "Mr. Vávra", the account itself does not confirm)this "the main reason for back quivers is technical, not historical", "The quiver is big and the characters hands would be going through it". The same troubles when riding, falling, sitting. Players ask for mod "on the hip" with editing animations; is it there, not confirmed | [forum KCD #114](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224/114) |
+| **Kingdom Come: Deliverance 2** | **foundless** | — |
+| **Skyrim** | The quiver on the back, the arrows in it are visible less as you shoot: the Iron Arrow Quiver mod retains vanilla decrease. According to the modder, you can see 6 arrows, they are tied to the nodes of the mesh: you lose the nodes - the arrows are invisible.  Belt-Fastened Quivers mod transfers quiver to belt by replacement skeleton and **copy-model** pull-and-shot; "The famous misfortune ofQuivers and bows may clip with cloaks and armor". Other fashions push the quiver away from the back against the cloaks. Author of skeleton replacement: remove all clipping of quivers with cloaks "100% impossible" | [Iron Arrow Quiver](https://www.nexusmods.com/skyrimspecialedition/mods/82477), [forum Nexus](https://forums.nexusmods.com/topic/1351629-edited-quiverarrow-meshes-now-invisible-arrows-ingame/), [Belt-Fastened Quivers](https://file-metadata.nexusmods.com/file/nexus-readmes/110/35717/Belt-Fastened%20Quivers_readme.txt), [fashion 52896](https://www.nexusmods.com/skyrim/mods/52896), [fashion 1182](https://nexusmods.com/skyrimspecialedition/mods/1182) |
+| **Red Dead Redemption 2** | There's no visible quiver in the game. The mod returns the cut quiver from pre-release shots, where the stock of arrows is shown "in real time". The reason for the fashion is "Arthur pulls arrows out the air" | [allmods](https://allmods.net/red-dead-redemption-2/player/restored-cut-content-quiver-1-1/) |
+| **The Last of Us Part II** |  GameSpot article on third-person bow: the bottom line is the "combination of the two" approaches. No details, page gives 403 | [GameSpot](https://gamespot.com/articles/how-the-last-of-us-part-2-solved-the-tricky-problem-of-third-person-bows-and-arrows/1100-6516109/) |
+| **Horizon Zero Dawn** | Animations by Eloy - capture movement with manual key fine-tuning. On the quiver **foundless** | [Animation Mentor](https://www.animationmentor.com/?p=5065) |
+| **Ghost of Tsushima** | Tadayeri armor accelerates tension and reloading on 15–30 %. Place of quiver and animation device **foundless**. The real Japanese quiver Ebira was worn on the back or on the saddle | [Gamer Guides](https://gamerguides.com/ghost-of-tsushima/guide/equipment/armor/tadayori-s-armor), [Wikipedia](https://en.wikipedia.org/wiki/Yebira) |
+| **Mount & Blade II** | Each animation is in two versions, under the left and right pillars. On the quiver **foundless** | [GameBanshee](https://gamebanshee.com/k4x8w) |
+| **Chivalry 2** | The archer has 20 arrows. Animation and place of quiver — **foundless** | [Wccftech](https://wccftech.com/chivalry-2-class-guide-how-to-be-an-ace-archer/) |
+| **Mordhau, Hunt: Showdown, Tomb Raider, AC Odyssey and Valhalla** | **foundless** | — |
 
-Докладов GDC и разборов на ArtStation о перезарядке лука **не найдено**.
+ GDC Reports and ArtStation Reviews on Recharging onions **foundless**.
 
-**Ловушки и наш ответ:**
+**Traps and our answer:**
 
-| Ловушка | Где видна | Наш ответ |
+| Trap | Wherever you see | Our answer |
 |---|---|---|
-| Рука сквозь колчан | причина Warhorse повесить его на спину | колчан на бедре, устье под кистью; перила «кисть, предплечье и стрела вне колчана» |
-| Колчан сквозь плащ и броню | Skyrim, «100% impossible» | зона колчана на бедре; колчан раздвигается под броню по замеру её меша (раздел 3) |
-| Стрела из воздуха | RDR2 | стрела появляется в кадре хвата у устья колчана, и из колчана одна стрела в тот же кадр убывает |
-| Колчан перенесли, анимации старые | Belt-Fastened Quivers | своя перезарядка на все три ступени таланта вместе с колчаном |
-| Колчан переворачивается на бегу, путается в юбках | ролевики | колчан жёстко на тазу, наклон назад; перила по бегу, ходьбе и приседу |
-| Рассинхрон с натяжением | — | конец клипа — поза прицела с хвостовиком на тетиве; натяжение по-прежнему начинает `Archer` после `Nocked` |
+| Hand through quiver | the reason Warhorse hangs it on his back | quiver on the thigh estuary; handrail, "forearm and arrow outside the quiver" |
+| A quiver through a cloak and armor | Skyrim, "100% impossible" | hip-zone; the quiver is moved under the armor by measuring its mesh (section 3) |
+| The arrow from the air | RDR2 | the arrow appears in the frame of the grip at the mouth of the quiver, and from the quiver one arrow in the same frame decreases |
+| The quiver moved, the animations are old | Belt-Fastened Quivers | reloading to all three levels of talent with a quiver |
+| The quiver turns over on the run, gets tangled in skirts | role-playing | quiver hard on the pelvis, lean backwards; I'll be running, walking and squatting |
+| Rassynchrone with tension | — | end of the clip - sight pose with a tail on the bow; the tension still starts `Archer` after the `Nocked` |
 
-## 3. Что умеет наш движок — по коду
+## 3. What our engine can do is code
 
-### Что играет от выстрела до следующего натяжения
+### What Plays From Shot to Next Tension
 
-1. **Выстрел.** `Archer::tick` возвращает выпуск → `Npc::releaseArrow` читает линию стрелы, `setAnim(Attack)` → `S_BOWSHOOT`, одна поза на 40 мс. Стрела убирается из руки: `MdlVisual::dropAmmo` (`npc.cpp:10689`). `Archer::onShot` ставит стадию `Reloading`.
-2. **Перезарядка.** `AnimationSolver` на `BS_HIT` даёт `T_BOWRELOAD` (`animationsolver.cpp:165`, цепочка `S_BOWAIM → S_BOWSHOOT + T_BOWRELOAD → S_BOWAIM`). Запускает её одинаково и герой, и NPC: через `Npc::aimBow` → `setAnim(AimBow)`.
-3. **Стрела в руке** появляется по событию клипа `MUNITION_PLACE` в слот `ZS_RIGHTHAND` (`npc.cpp:6754` → `Inventory::putAmmunition`). В тот же кадр звучит `BowReload`.
-4. **Морфы тетивы** — `S_RELAX` на первом кадре (в ручном режиме вместо него `S_LOOSE`) и `S_READY` в конце.
-5. **Конец.** Клип кончается, `next` = `S_BOWAIM`. `Archer`: `Reloading → Nocked`, когда лук снова «готов» и перезарядка кончилась, но не позже 3 с (`archer.cpp:124`). Дальше натяжение по ЛКМ у героя или по `ArcherAi` у NPC. NPC ждёт ещё `Resteady = 150 мс` (`archerai.cpp:30`).
+1. **Shot.** `Archer::tick`  `Npc::releaseArrow` reads the arrow line, `setAnim(Attack)` → `S_BOWSHOOT`, one pose per 40 ms. Arrow is out of hand: `MdlVisual::dropAmmo` (`npc.cpp:10689`). `Archer::onShot` stage `Reloading`.
+2. **Recharging.** `AnimationSolver`  `BS_HIT` gives `T_BOWRELOAD` (`animationsolver.cpp:165`, chain `S_BOWAIM → S_BOWSHOOT + T_BOWRELOAD → S_BOWAIM`). It runs the same hero and NPC `Npc::aimBow` → `setAnim(AimBow)`.
+3. **Arrow in hand** appears at the event of the video `MUNITION_PLACE` in the slot `ZS_RIGHTHAND` (`npc.cpp:6754` → `Inventory::putAmmunition`). Same shot sounds like it `BowReload`.
+4. **Morphs strings** — `S_RELAX` in the first frame (in manual mode instead of `S_LOOSE`) and `S_READY` at the end of the frame.
+5. **The End.** Clip's over, `next` = `S_BOWAIM`. `Archer`: `Reloading → Nocked`, when the bow is again "ready" and the recharge is over, but not later than 3 s (`archer.cpp:124`). Next, the tension on the coatings of the hero or on `ArcherAi`  NPC. NPC wait `Resteady = 150 мс` (`archerai.cpp:30`).
 
-**Клипы G2** (`HUMANS*.MDS`, 25 к/с):
+**Clips G2** (`HUMANS*.MDS`, 25 s/):
 
-| Ступень таланта | Клип | Кадры | Длина | `MUNITION_PLACE` | `S_READY` |
+| Talent step | clip | Footage | Length | `MUNITION_PLACE` | `S_READY` |
 |---|---|---|---|---|---|
-| 0 | `Hum_BowAim.asc` 13–41 | 29 | 1160 мс | кадр 5 — 17 % | кадр 27 — 93 % |
-| 1 (`HUMANS_BOWT1`) | `Hum_BowAimT1.asc` 13–39 | 27 | 1080 мс | кадр 9 — 33 % | кадр 25 — 93 % |
-| 2 (`HUMANS_BOWT2`) | `Hum_BowAimT2.asc` 13–35 | 23 | 920 мс | кадр 7 — 30 % | кадр 21 — 91 % |
+| 0 | `Hum_BowAim.asc` 13–41 | 29 | 1160 ms | frame 5 — 17 % | frame 27 — 93 % |
+| 1 (`HUMANS_BOWT1`) | `Hum_BowAimT1.asc` 13–39 | 27 | 1080 ms | frame 9 — 33 % | frame 25 — 93 % |
+| 2 (`HUMANS_BOWT2`) | `Hum_BowAimT2.asc` 13–35 | 23 | 920 ms | frame 7 — 30 % | frame 21 — 91 % |
 
-(Прошлая заметка называла 21 % для всех: это была одна ступень на стенде.)
+(Previous articleName 21 % for everyone: it was one step in the test environment.)
 
-**Путь правой кисти в клипах G2** (`ZS_RIGHTHAND`, высота над полом в позе привязки, расстояния до узлов):
-- **Ступени 0 и 1.** Кисть уходит вверх через плечо: на кадре 4 (160 мс) она на высоте **198–205 см**, выше головы. Потом идёт вниз к бедру: кадры 8–10, высота **64–66 см**, 31–34 см от `BIP01 R THIGH`. Там стрела накладывается при опущенном луке: левая кисть спускается со 145 до 94 см. Потом лук поднимается.
-- **Ступень 2.** Через голову не тянется: максимум 137 см, затем бедро на 56 см.
-- **Где стрела попадает в руку.** У ступени 0 событие идёт сразу после пика над плечом (кадр 5, кисть на 185 см, идёт вниз). У ступеней 1 и 2 — **у правого бедра** (кадр 9: 64 см; кадр 7: 56 см, 43 см от бедра). Вывод: G2 сам не решил, где колчан. Жест к плечу есть, но стрелу на двух ступенях из трёх кисть «находит» у правого бедра.
+**Right brush path in clips G2** (`ZS_RIGHTHAND`, height above the floor in the binding position, distance to the nodes):
+- ** 0 steps and 1.** The brush goes up over the shoulder: on the frame 4 (160 ms) it is at a height of **198–205 cm**, above the head. Then goes down to the hip: frames 8–10, height **64–66 cm**, 31–34 cm from `BIP01 R THIGH`. There the arrow is applied with the bow lowered: the left hand descends from 145 to 94 cm. Then the onions rise.
+- **Step 2.** Over the head does not stretch: maximum 137 cm, then the thigh on 56 cm.
+- **Where the arrow hits the arm.** At the 0 stage, the event occurs immediately after the peak above the shoulder (5 frame, brush on 185 cm, goes down). At the steps 1 and 2 — **right-thigh** (frame 9: 64 cm;  7: 56 cm, 43 cm from the hip). Conclusion: G2 itself did not decide where the quiver. There is a gesture to the shoulder, but the arrow on two steps of three, the hand "finds" at the right thigh.
 
-**Что делает ручной режим сейчас** (`BowDraw`, `bowdraw.h:19–31`, `bowdraw.cpp:257–264`, `506–567`). Верх тела держит позу прицела (`hold`), лук не опускается. Кисть процедурно идёт от уха «вокруг головы» к точке, где клип держит кисть на доле `GrabAt = 0,12`. Это над плечом, точку снимает `Pose::animRelative`, `pose.cpp:1593`. Потом кисть идёт к тетиве к доле `NockAt = 0,75`. До колчана — не быстрее `MinReach = 0,25 с`: доля хвата равна `clamp(0,25 с / длина, 0,12, 0,4)`.
+**What is Manual Mode Doing Now** (`BowDraw`, `bowdraw.h:19–31`, `bowdraw.cpp:257–264`, `506–567`). The upper body holds the sight position (`hold`), the bow does not fall. The brush procedurally goes from the ear "around the head" to the point where the clip holds the brush on the lobe `GrabAt = 0,12`. It's over the shoulder, the dot takes off `Pose::animRelative`, `pose.cpp:1593`. Then the brush goes to the bowel to the share `NockAt = 0,75`. No faster than `MinReach = 0,25 с`: the share of the grip is equal to `clamp(0,25 с / длина, 0,12, 0,4)`.
 
-### Длительность по ловкости — одинаково у героя и NPC
+### The length of the game is the same for the hero and NPC
 
-- **Множитель скорости.** `Archery::stats`: `reload = lerp(0,85, 1,6, ловкость/150)` с ограничением по краям (`archery.cpp:31–32`, `210`). `Npc::tickManualAim` ставит его через `setAnimSpeed` на `T_BOWRELOAD` (`npc.cpp:10748`).
-- **Герой и NPC идут одним путём.** `PlayerControl` и `ArcherAi` зовут одни и те же `Archery::stats(npc, лук)` и `Npc::tickManualAim`. Значит, темп у них считается одинаково. Ступень таланта выбирает клип (оверлеи `BOWT1` и `BOWT2`) тоже у обоих.
-- **NPC на кубике** (`npcManualAim=0`) играют клип со скоростью ×1.
+- **Speed multiplier.** `Archery::stats`: `reload = lerp(0,85, 1,6, ловкость/150)` edge-bound (`archery.cpp:31–32`, `210`). `Npc::tickManualAim` puts it through `setAnimSpeed` on `T_BOWRELOAD` (`npc.cpp:10748`).
+- **Hero and NPC go the same way.** `PlayerControl`  `ArcherAi` is also known as `Archery::stats(npc, лук)` and `Npc::tickManualAim`. So the pace is considered the same. The talent step selects the clip (overlays `BOWT1` and `BOWT2`) also in both.
+- **NPC cube-wise** (`npcManualAim=0`) play clip ×1.
 
-| Лучник | ×скорость | Перезарядка | Хват по `BowDraw` | Стрела в руке по событию | У тетивы (`NockAt`) |
+| Archer | ×speed | Recharging | Grab the snatch `BowDraw` | Arrow in hand for the event | The strings (`NockAt`) |
 |---|---|---|---|---|---|
-| ступень 0, ловкость 10 | 0,90 | 1289 мс | 250 мс | **222 мс** | 967 мс |
-| ступень 0, ловкость 50 | 1,10 | 1055 мс | 250 мс | **182 мс** | 791 мс |
-| ступень 1, ловкость 60 | 1,15 | 939 мс | 250 мс | 313 мс | 704 мс |
-| ступень 1, ловкость 100 | 1,35 | 800 мс | 250 мс | 267 мс | 600 мс |
-| ступень 2, ловкость 100 | 1,35 | 681 мс | 250 мс | **207 мс** | 511 мс |
-| ступень 2, ловкость 150 | 1,60 | 575 мс | 230 мс | **175 мс** | 431 мс |
+|  0 step, agility 10 | 0,90 | 1289 ms | 250 ms | **222 ms** | 967 ms |
+|  0 step, agility 50 | 1,10 | 1055 ms | 250 ms | **182 ms** | 791 ms |
+|  1 step, agility 60 | 1,15 | 939 ms | 250 ms | 313 ms | 704 ms |
+|  1 step, agility 100 | 1,35 | 800 ms | 250 ms | 267 ms | 600 ms |
+|  2 step, agility 100 | 1,35 | 681 ms | 250 ms | **207 ms** | 511 ms |
+|  2 step, agility 150 | 1,60 | 575 ms | 230 ms | **175 ms** | 431 ms |
 
-**Найденный дефект** (вывод по коду, не стенду): на ступенях 0 и 2 стрела появляется в руке на **28–68 мс раньше**, чем кисть дошла до точки хвата (по таблице выше). Худший случай — ступень 0, ловкость 50: стрела на 182 мс, хват на 250 мс, разница 68 мс. Это и есть «стрела из воздуха» сегодня. Своя анимация должна ставить `MUNITION_PLACE` в кадр хвата.
+**Found defect** (code output, not test bench:)on the steps 0 and 2, the arrow appears in the hand on **28–68 before**, than the hand reached the grip point (in the table above). Worst case - the 0 step, the agility of 50: arrow on 182 ms, grip on 250 ms, the difference 68 ms. That is the "shot from the air" today. Your animation should put `MUNITION_PLACE` in the frame of the grab.
 
-**Бюджет своей анимации** — те же 575–1289 мс. Самый тесный случай — 575 мс у ловкого мастера.
+**Budgeting your animation** — same 575–1289 ms. The tightest case - 575 ms at a clever master.
 
-### Слоты скелета G2
+### Skeletal slots G2
 
-Узлы `ZS_*` в `HUMANS.MDH`. Позиции — в позе привязки, от оси тела; рост около 180 см, лицо по +Z, правая сторона +X:
+ `ZS_*` nodes in `HUMANS.MDH`. Positions - in the binding position, from the axis of the body; growth of about 180 cm, face on +Z, right side +X:
 
-| Слот | Родитель | Где | Кто там |
+| Slot | Parent | Location | Who's there |
 |---|---|---|---|
-| `ZS_SWORD` | `BIP01 SPINE` | левое бедро: x −17,5, y 106, z −3 | одноручник в ножнах |
-| `ZS_BOW` | `BIP01 SPINE2` | спина посередине: y 125, z −20, ось вверх и вправо на 20° | убранный лук |
-| `ZS_LONGSWORD` | `BIP01 SPINE2` | спина за правым плечом: x +18, y 158, z −14 | убранный двуручник |
-| `ZS_CROSSBOW` | `BIP01 SPINE2` | спина высоко справа: x +14,5, y 166, z −18 | убранный арбалет |
-| `ZS_SHIELD` | `BIP01 SPINE2` | спина слева: x −8,7, y 132, z −17 | щит |
-| `ZS_LEFTHAND`, `ZS_RIGHTHAND`, `ZS_LEFTARM`, `ZS_HELMET` | кисти, предплечье, голова | — | лук в бою, стрела, щит в бою, шлем |
+| `ZS_SWORD` | `BIP01 SPINE` | left-thigh: x −17,5, y 106, z −3 | sheath-hander |
+| `ZS_BOW` | `BIP01 SPINE2` | back in the middle: y 125, z −20, axis up and right on 20° | scavenged |
+| `ZS_LONGSWORD` | `BIP01 SPINE2` | back-shoulder: x +18, y 158, z −14 | double-handed |
+| `ZS_CROSSBOW` | `BIP01 SPINE2` | back-up: x +14,5, y 166, z −18 | crossbow |
+| `ZS_SHIELD` | `BIP01 SPINE2` | back: x −8,7, y 132, z −17 | shield |
+| `ZS_LEFTHAND`, `ZS_RIGHTHAND`, `ZS_LEFTARM`, `ZS_HELMET` | hands, forearm, head | — | bow in battle, arrow, shield in battle, helmet |
 
-- **Занято у лучника с мечом.** Левое бедро — меч; спина посередине — лук, когда он убран. В бою лук в `ZS_LEFTHAND` (`mdlvisual.cpp:850–862`).
-- **Свободно.** **Правое бедро** и поясница справа. Узла `ZS_QUIVER` нет.
-- **Двуручник и лук на спине** у G2 и так висят крест-накрест. Колчан за правым плечом лёг бы прямо на двуручник и арбалет.
-- **Как прицепить.** Колчан на бедре можно повесить на `BIP01 PELVIS`, смещение запечь в меш. Таз не качается с ногой, в отличие от `BIP01 R THIGH`.
+- **Busy with a sword archer.** Left thigh is a sword; the back in the middle is a bow when it is removed. In battle, bow in `ZS_LEFTHAND` (`mdlvisual.cpp:850–862`).
+- **Freely.** **Right thigh** lumbar on the right. No `ZS_QUIVER` node.
+- **Two-handed and onion on his back**  G2 already has a cross-haired cross. The quiver behind his right shoulder would lie directly on the two-hander and crossbow.
+- **How to attach.** The quiver on the hip can be hung on `BIP01 PELVIS`, the displacement of the baked in the mesh. The pelvis does not swing with the leg, unlike `BIP01 R THIGH`.
 
-### Брони и одежда: где колчан пройдёт сквозь них
+### Armor and clothing: where the quiver will pass through them
 
-Поверхность меша в позе привязки, руки отброшены. Чем дальше от тела, тем хуже:
+Imbush surface in binding position, hands thrown. The further away from the body, the worse:
 
-| Меш | Спина у лопаток, z | Позади правого плеча, z | Правое бедро наружу, x | Юбка у правого бедра наружу, x | Позади правого бедра, z | Полы сзади у колена, z |
+| Mesh | Back at the shoulder blades, z | Behind his right shoulder, z | Right thigh outside, x | The skirt at the right thigh is out, x | Behind the right thigh, z | The floors at the back of the knee, z |
 |---|---|---|---|---|---|---|
-| голое тело | −14,4 | −13,4 | 19,0 | 17,7 | −9,0 | −5,5 |
+| naked | −14,4 | −13,4 | 19,0 | 17,7 | −9,0 | −5,5 |
 | `ARMOR_LEATHER_L` | −15,1 | −12,7 | 21,6 | 18,7 | −12,0 | −9,0 |
 | `ARMOR_RANGER_ADDON` | −17,8 | −15,4 | 21,3 | 22,1 | −11,6 | −15,7 |
-| `ARMOR_BDT_H`, `_M` (бандит) | −20,7 | −18,9 | **32,0** | **29,1** | −11,6/−14,1 | −14,5 |
+| `ARMOR_BDT_H`, `_M` (bandit) | −20,7 | −18,9 | **32,0** | **29,1** | −11,6/−14,1 | −14,5 |
 | `ARMOR_RAVEN_ADDON` | −21,1 | −21,1 | **25,7** | **26,5** | −12,1 | −19,6 |
-| `ARMOR_MIL_M` (ополчение) | −23,9 | −21,3 | 24,2 | **26,8** | −12,2 | −21,2 |
-| `ARMOR_PAL_H` (паладин) | −21,1 | **−25,5** | 24,2 | 25,3 | −12,2 | −18,2 |
-| `ARMOR_SLD_H` (наёмник) | −24,7 | −23,0 | 20,5 | 20,4 | −12,1 | −8,3 |
+| `ARMOR_MIL_M` (militia) | −23,9 | −21,3 | 24,2 | **26,8** | −12,2 | −21,2 |
+| `ARMOR_PAL_H` (paladin) | −21,1 | **−25,5** | 24,2 | 25,3 | −12,2 | −18,2 |
+| `ARMOR_SLD_H` (hired-man) | −24,7 | −23,0 | 20,5 | 20,4 | −12,1 | −8,3 |
 | `ARMOR_SLD_L` | −21,1 | −20,3 | 23,9 | 24,5 | **−16,1** | −20,3 |
-| `ARMOR_DJG_H`, `_M` (охотник на драконов) | **−27,6** | −21,4 | 22,8 | 23,9 | −13,6 | −20,0 |
-| `ARMOR_KDF_H`, `_L` (маг огня, мантия) | −24,2/**−27,3** | **−24,2** | 22,7 | 23,1 | −9,9 | **−22,8**, у икры −27,2 |
-| `ARMOR_KDW_H` (маг воды, мантия) | −23,2 | −14,9 | 22,0 | 23,3 | −11,3 | −18,1 |
-| `ARMOR_NOV_L` (послушник, ряса) | −22,1 | −22,1 | 21,1 | 23,1 | −11,2 | **−23,4** |
+| `ARMOR_DJG_H`, `_M` (dragon-hunter) | **−27,6** | −21,4 | 22,8 | 23,9 | −13,6 | −20,0 |
+| `ARMOR_KDF_H`, `_L` (fire-bearer, robe) | −24,2/**−27,3** | **−24,2** | 22,7 | 23,1 | −9,9 | **−22,8**, calf −27,2 |
+| `ARMOR_KDW_H` (water-bearer, robe) | −23,2 | −14,9 | 22,0 | 23,3 | −11,3 | −18,1 |
+| `ARMOR_NOV_L` (novice, cassock) | −22,1 | −22,1 | 21,1 | 23,1 | −11,2 | **−23,4** |
 | `ARMOR_DEMENTOR` | **−26,9** | −7,5 | 21,3 | 22,9 | −14,7 | −18,0 |
 | `ARMOR_PIR_H_ADDON` | −17,7 | −13,2 | 22,7 | 25,8 | −14,3 | −15,5 |
 
-- **Самые неудобные для колчана за спиной:** `DJG_H/M` (спина на 13 см дальше голой), `KDF_L` (капюшон, 13 см), `DEMENTOR`, `PAL_H` (наплечник позади правого плеча, 12 см), `SLD_H`, `MIL_M`. Лук на спине у G2 висит на `z −20` и уже сегодня уходит в эти брони.
-- **Самые неудобные для колчана на правом бедре:**
-  - `BDT_H/M`: что-то висит на правом бедре до `x 32`, на 13 см от тела;
-  - `RAVEN`, `MIL_M`, `PIR_H`, `DIEGO` (26,2): полы у бедра до 26–27 см;
-  - мантии `KDF`, `NOV_L`, `KDW` и `SLD_L`: длинные полы сзади, до −23 см у колена.
-- **Плащей как отдельных мешей у G2 нет**, полы — часть брони и скинятся на кости тела. Колчан, раздвинутый под конкретную броню, в позе привязки с ней не встретится. В беге и приседе встретиться могут полы на бедре и сама нога: это перила приёмки. Качает ли движок полы ветром (`MeshObjects::Mesh::setWind`), для броней не проверял.
+- **The most uncomfortable for the quiver behind the back:** `DJG_H/M` (back on 13 cm further naked), `KDF_L` (hood, 13 cm) `DEMENTOR`, `PAL_H` (shoulder behind right shoulder, 12 cm), `SLD_H`, `MIL_M`. The bow on the back of G2 hangs on `z −20` and is already in these armors today.
+- **The most uncomfortable for quivering on the right thigh:**
+  - `BDT_H/M`: something hangs on the right thigh to `x 32`, at 13 cm from the body;
+  - `RAVEN`, `MIL_M`, `PIR_H`, `DIEGO` (26,2): thigh floors to 26–27 cm;
+  -  `KDF`, `NOV_L`, `KDW` and `SLD_L` mantles: long floors at the rear, up to −23 cm at the knee.
+- **There are no cloaks as separate interferences in G2 **, floors - part of the armor and will be folded on the bones of the body. A quiver, spread under a specific armor, in a binding position with it will not meet. In the run and squat, floors on the hip and the leg itself can meet: this is the acceptance railing. Whether the engine pumps the floor with the wind (`MeshObjects::Mesh::setWind`), for armor not checked.
 
-### Как показать колчан с числом стрел
+### How to show a quiver with the number of arrows
 
-- **Готовый путь для предмета в слоте есть:** `MdlVisual::setSlotItem(mesh, bone)` вешает любой меш на любой узел скелета; `Inventory::updateView` перевешивает такие предметы (`mdlSlots`) при обновлении вида. Как колчан переживёт сейв, решит пилот: проще всего не хранить его, а выводить из лука и стрел при загрузке. Стрела в руке идёт отдельным путём `putAmmunition`/`setAmmoItem`.
-- **Пробелы** (своего кода нет):
-  - **Кто решает, что колчан виден.** Нужно правило: в оружейном слоте лук (не арбалет) и в инвентаре есть его стрелы (`munition`). Проверять при экипировке, `delItem` и `addItem`, иначе — снять.
-  - **Число стрел.** У меша нет «скрыть часть»: есть `setVisible` на весь меш и морфы `setMMShape`. Проще всего — 4–5 вариантов меша по ступеням: 1, 2–4, 5–9, 10–19, 20+. Вариант меняется, когда число переходит ступень, и в кадр хвата, если ступень сменилась. Skyrim делает так же (6 видимых стрел убывают).
-  - **Раздвинуть под броню.** Смещение колчана наружу берётся из замера меша брони в полосе колчана (как в таблице выше) при загрузке. Ручной таблицы на 40 броней не нужно.
-  - **Убывание в кадр хвата.** Сейчас стрела списывается из инвентаря в момент выстрела (`invent.delItem`). Колчан показывает число, по которому `MUNITION_PLACE` уже вынул следующую.
+- **There is a ready way for the subject in the slot:** `MdlVisual::setSlotItem(mesh, bone)` he hangs any meds on any node of the skeleton; `Inventory::updateView` outweighs such items (`mdlSlots`) when updated. As the quiver survives the save, the pilot decides: it is easiest not to store it, but to remove it from the bow and arrows when loading. The arrow in the hand goes in a separate way `putAmmunition`/`setAmmoItem`.
+- **Gaps** (no code of its own):
+  - **Who decides that the quiver is visible.** You need a rule: in the weapon slot a bow (not a crossbow) and in the inventory there are its arrows (`munition`). Check for equipment, `delItem` and `addItem`, otherwise - remove.
+  - **Number of arrows.** Medge has no "hide part": there is `setVisible` on all the mesh and morphs `setMMShape`. The easiest way is to 4–5 options for the step-by-step mix: 1, 2–4, 5–9, 10–19, 20+. The option changes when the number passes the step, and in the frame of the grasp, if the step has changed. Skyrim it does the same (6 visible arrows decrease).
+  - **Push under the armour.** Shifting the quiver outward is taken from the measurement of the armor mesh in the quiver band (as in the table above) when loading. No hand tables on 40 armor are required.
+  - **Declining in frame of grip.** The arrow is now decommissioned from the inventory at the time of the shot (`invent.delItem`). The quiver shows the number by which `MUNITION_PLACE` has already taken the next one.
 
-### Как своя анимация встанет в цепочку
+### How your animation will get in the chain
 
-- **Откуда.** Поза `S_BOWSHOOT` и точка после выпуска: кисть у уха, на `1,5 + 1·k` см от щеки и `3 + 6·k` см назад вдоль шеи. `BowDraw` гасит это смещение по ходу к колчану (`releaseOffset·(1 − toQuiver²)`, `bowdraw.cpp:557`).
-- **Куда.** Первый кадр `S_BOWAIM`: поза прицела. `BowDraw` ведёт кисть к тетиве при `draw = 0`.
-- **Кто запускает.** `AnimationSolver` на `BS_HIT`, одинаково у героя и NPC, у ручного режима и кубика.
-- **Как подменить.** Своими записями `T_BOWRELOAD` для трёх оверлеев с той же длиной в кадрах. Путь загрузки своих анимаций — #691, `content_pack.py`. Тогда `setAnimSpeed` по ловкости работает без правок, длительность и темп не меняются.
-- **Что придётся поменять в `BowDraw`.** Сегодня `reload()` перекрывает руку процедурно, а `hold` держит всё дерево от `BIP01 SPINE` в позе прицела. Это затрёт руку из клипа. С собственным клипом:
-  - `hold` держит позвоночник и лучную руку;
-  - тянущая рука идёт по клипу;
-  - процедурный путь к `grabHand` выключается;
-  - остаётся только доводка хвостовика к тетиве по IK на последнем отрезке, как `toString`.
+- **Wherefore.** Post-release posture `S_BOWSHOOT` and point: hand at ear, at `1,5 + 1·k` cm from cheek and `3 + 6·k` cm back along neck. `BowDraw` quenches this displacement along the way to the quiver (`releaseOffset·(1 − toQuiver²)`, `bowdraw.cpp:557`).
+- **Where.** First frame `S_BOWAIM`: sight position. `BowDraw` brush-brush bowstring `draw = 0`.
+- **Who's launching.** `AnimationSolver`  `BS_HIT`, the same for the hero and NPC, manual mode and cube.
+- **How to replace.** His `T_BOWRELOAD` recordings for three overlays with the same length in frames. The Way to Download Your Animations — #691, `content_pack.py`. Then `setAnimSpeed` in agility works without editing, duration and pace do not change.
+- **What you have to change in `BowDraw`.** Today, `reload()` covers the hand procedurally, and `hold` holds the entire tree from `BIP01 SPINE` in the sight position. It'll wipe your hand from the clip. With his own clip:
+  - `hold` holds the spine and ray hand;
+  - pulling hand walks through the clip;
+  - the procedural path to `grabHand` is turned off;
+  - only the tailing to the string on IK in the last segment remains, as `toString`.
 
-  Это и есть основная правка движка в пилоте.
-- **Образец своего клипа руки поверх стойки** — [`layer_use.py`](../../../scripts/content/anim/layer_use.py): питьё левой рукой, слой 21, ключи кисти в осях груди (`BIP01 SPINE2`), IK по ключам, slerp между ними, проверки зазоров и скорости. Перезарядка — та же задача для правой руки и головы. Kimodo здесь нужен меньше, чем в ударах: всё тело держит поза прицела. Его можно взять на основу пути руки, но ключевые позы и IK по `layer_use` дадут точное попадание кисти в устье и на тетиву.
+  This is the main engine edit in the pilot.
+- **A sample of his clip of his hand over the rack** — [`layer_use.py`](../../../scripts/content/anim/layer_use.py): drinking with the left hand, 21 layer, brush keys in the chest axes (`BIP01 SPINE2`), IK keys, slerp between them, gap checks and speed. Reloading is the same task for the right hand and head. Kimodo you need less here than in the punches: the whole body holds the sight posture. It can be taken as the basis of the hand path, but the key poses and IK on `layer_use` will give an accurate hit of the brush in the mouth and bowstring.
 
-### Стенды и замеры, которые уже есть
+### The test benchs and measurements that already exist
 
-| Что | Где | Годится для пилота |
+| What | Location | Good for a pilot |
 |---|---|---|
-| `bow-draw.bench` | [сцена](../../../scripts/bench/bow-draw.bench) | новичок и мастер, `tempo07` и `tempo15` (`animspeed T_BOWRELOAD`), `reload_side` и `reload_back` с неподвижных камер, вид игрока. Лог: `anim event` и `anim morph` с долей перезарядки |
-| `bow-release.bench` | [сцена](../../../scripts/bench/bow-release.bench) | `slowmo 8`, `animinfo` длительностей, точка после выпуска |
-| `aim.bench`, `manual-aim.bench` | `scripts/bench/` | линия и точность до и после (сравнение 44 выстрелов, как в журнале выпуска) |
-| колонки | `testbench.cpp:2625` | `bd_hold`, `bd_nock` (0..1 — к колчану, 1..2 — к тетиве), `rh_x/y/z` (кисть от тела), `hd_hand`, `hd_fore`, `hd_arrow` (кисть, предплечье, стрела в голове), `bd_nockgap`, `bd_overgrip`, `bd_atmiddle`, `bd_bowmiss` |
+| `bow-draw.bench` | [scene](../../../scripts/bench/bow-draw.bench) | beginner and master, `tempo07` and `tempo15` (`animspeed T_BOWRELOAD`), `reload_side` and `reload_back` with still cameras, view of the player. Log: `anim event` and `anim morph` with a share of recharging |
+| `bow-release.bench` | [scene](../../../scripts/bench/bow-release.bench) | `slowmo 8`, `animinfo` duration, period after release |
+| `aim.bench`, `manual-aim.bench` | `scripts/bench/` | line and accuracy before and after (comparison of 44 shots, as in the issue log) |
+| column | `testbench.cpp:2625` | `bd_hold`, `bd_nock` (0.1 —  1.2 to the bowstring,) `rh_x/y/z` (hand of the body), `hd_hand`, `hd_fore`, `hd_arrow` (hand, forearm, arrow in the head), `bd_nockgap`, `bd_overgrip`, `bd_atmiddle`, `bd_bowmiss` |
 
-**Пробелы в замерах:**
-- нет капсулы корпуса и колчана: `hd_*` меряют только голову;
-- нет зазора стрелы до стенки колчана при вынимании;
-- нет кадра, где стрела появилась в руке относительно кадра хвата (лог событий есть, сравнения нет);
-- нет рывка на стыках: его надо считать из `rh_*` по кадрам;
-- нет проверки колчана против брони и ноги. Её можно сделать офлайн в Python по `ARMOR_*.MDM` и клипам бега и ходьбы, как `probe_eval.py`, без игры.
+**Measurement gaps:**
+- no capsule of the body and quiver: `hd_*` only measure the head;
+- no arrow gap to the wall of the quiver when removed;
+- no frame where the arrow appeared in the hand relative to the frame of the grip there (is a log of events, there is no comparison);
+- no breakthrough at the joints: it must be counted from `rh_*` by personnel;
+- no check of quiver against armour and leg. It can be done offline in Python over `ARMOR_*.MDM` and running and walking clips like `probe_eval.py` without playing.
 
-## Варианты колчана
+## Options for quiver
 
-Размер от стрелы G2: меш `ITRW_ARROW` длиной **94 см**, оперение 20 см у хвостовика, наконечник 16 см. Над устьем видно 25–30 см стрелы: только оперение и хвостовик. Колчан для такой стрелы — 65–70 см, устье 9–10 см.
+Size from G2 arrow: `ITRW_ARROW` mesh with **94 cm** length, plumage 20 cm at the tail, tip 16 cm. Above the mouth can be seen 25–30 cm arrows: only plumage and tail. The quiver for such an arrow is 65–70 cm, the mouth of 9–10 cm.
 
-### А. На поясе, правое бедро — рекомендую
+### And. On the belt, right hip - I recommend
 
-- **Где висит.** Устье на высоте ремня, около 105 см, сбоку-сзади правого бедра: `x ≈ +22…+26` от оси (броня плюс 2 см и радиус), `z ≈ −4`. Дно назад и вниз: ось колчана отклонена от вертикали на 20–25° назад и на 5–10° наружу, дно на высоте 39–46 см (105 см минус 65–70 см × cos 20–25°), позади бедра. Оперение торчит вверх и чуть вперёд. Колчан жёстко на `BIP01 PELVIS`.
-- **Путь руки и время.**
-  - **К колчану:** от уха вниз и назад к устью — около 60–70 см (вывод по позам G2, замерить в пилоте). На 1289 мс это доля 0,28, 360 мс, средняя скорость 1,8 м/с. На 575 мс — 160 мс, 4 м/с, пик около 6 м/с. Быстро, но в пределах резкого маха руки.
-  - **Вынуть:** наконечник выходит после 64–69 см хода вдоль оси колчана вверх-вперёд; кисть, взявшая стрелу на 3–5 см над устьем, приходит на 67–74 см выше устья, на высоту 166–175 см. Конец пути — над кулаком лучной руки, на высоте полки. Вынимание и поднос к луку — одно движение.
-  - **Голова:** новичок смотрит вниз на колчан, мастер — нет.
-- **Слоты и брони.**
-  - Слоты: правое бедро свободно, с мечом на левом бедре колчан симметричен, с двуручником и луком на спине не встречается.
-  - Брони: раздвигать под `BDT_H/M` до 13 см, `RAVEN`, `MIL_M`, `PIR_H` — 7–9 см. Длинные полы мантий `KDF`, `NOV_L`, `SLD_L` сзади: дно колчана отводится от них наклоном наружу. Мантии магов с луком — редкость, но герой может их носить.
-  - Риск: бедро в беге и приседе — замерить.
-- **Когда лук убран.** Лук на спине, колчан на правом бедре, меч на левом: силуэт охотника.
-- **Дух Готики.** Простой кожаный колчан на поясе — как у охотников и бандитов Хориниса: грубо, практично, без киношного блеска. У самой G2 жест уже наполовину такой: две ступени из трёх находят стрелу у правого бедра. Вывод: это ближе к G2, чем спина.
-- **Цена.**
-  - Модель колчана с 4–5 вариантами по числу стрел.
-  - Правило «виден, если лук и стрелы есть».
-  - Смещение под броню по замеру меша.
-  - Три своих клипа `T_BOWRELOAD`.
-  - Правка `BowDraw`: рука из клипа, держание только позвоночника и лучной руки.
+- **Where it hangs.** Estuary at belt height, about 105 cm, side-back of right thigh: `x ≈ +22…+26` from axis (armour plus 2 cm and radius), `z ≈ −4`. Bottom back and down: the quiver axis is deflected from the vertical at 20–25° back and at 5–10° outwards bottom at a height of 39–46 cm (105 cm minus 65–70 cm × cos 20–25°), behind the hip. The plumage sticks up and a little forward. Kicking hard on `BIP01 PELVIS`.
+- **The Way of Hand and Time.**
+  - **To the quiver:** from the ear down and back to the mouth - about 60–70 cm (output by the poses G2, measure in the pilot). At 1289 ms, this is the proportion of 0,28, 360 ms, the average speed of 1,8 m / s. At 575 ms – 160 ms, 4 m/s, peak around 6 m/s. Quickly, but within a sharp swing of the arm.
+  - **Get out:** the tip comes out after 64–69 cm stroke along the axis of the quiver up and forward; the hand, which took the arrow on 3–5 cm above the mouth, comes to 67–74 cm above the mouth, at a height of 166–175 cm. The end of the way - over the fist of the ray hand, at the height of the shelf. Removing and traying to the bow - one movement.
+  - **Head:** the beginner looks down at the quiver, the master - no.
+- **Slots and armor.**
+  - Slots: right thigh is free, with a sword on the left thigh of the quiver is symmetrical, with a two-handed and bow on the back does not occur.
+  - Armor: expand under `BDT_H/M` to 13 cm `RAVEN`, `MIL_M`, `PIR_H` — 7–9 cm. Long mantle floors `KDF`, `NOV_L`, `SLD_L` at the back: the bottom of the quiver is removed from them by an outward tilt. The robes of magicians with bows are rare, but the hero can wear them.
+  - Risk: hip in running and squat - measure.
+- **When the onions are removed.** Onion on the back, quiver on the right thigh, sword on the left: the silhouette of a hunter.
+- **The spirit of Gothic.** Simple leather quiver on the belt - like the hunters and bandits of Khorinis: rude, practical, without cinematic brilliance. The G2 gesture is already half as follows: two of the three steps find an arrow at the right thigh. Conclusion: This is closer to G2 than the back.
+- **Cost.**
+  - Model of quiver with 4–5 variants by number of arrows.
+  - The rule is "Seen if the bow and arrows are present.".
+  - Displacement under armor by measurement of the mesh.
+  - Three of my clips `T_BOWRELOAD`.
+  -  `BowDraw` editing: hand from the clip, holding only the spine and ray hand.
 
-### Б. За спиной через правое плечо
+### B. Behind you over your right shoulder
 
-- **Где висит.** Устье за правым плечом: `x ≈ +12`, высота 160–165, `z ≈ −22…−30` по броне. Наискось, дно к левому бедру.
-- **Путь руки и время.**
-  - **К колчану:** от уха к устью — 20–30 см, самый короткий путь.
-  - **Вынуть:** кисть берёт стрелу на 163–170 см и идёт вверх на 64–69 см, до 227–239 см, то есть на предел досягаемости (230–240 см). Реально — наискось через плечо вперёд, с плечом в крайнем положении. После этого стрелу надо опустить к полке лука на 70–85 см.
-  - **Всего** выходит не короче варианта А, а движение неестественнее.
-  - **Голова** уходит от руки: локоть идёт у уха.
-- **Слоты и брони.**
-  - Слоты: прямо на `ZS_LONGSWORD` (двуручник за правым плечом) и `ZS_CROSSBOW`, рядом с убранным луком `ZS_BOW`.
-  - Брони — хуже всех: `DJG_H/M`, `KDF`, `DEMENTOR`, `PAL_H` (наплечник позади правого плеча) — 12–13 см сверх голой спины. Капюшоны мантий пробивает устье.
-- **Когда лук убран.** Лук и колчан на спине вместе, с двуручником — три предмета крест-накрест.
-- **Дух Готики.** Киношный штамп, исторически не подтверждён.
-- **Цена.**
-  - Самая низкая по движку: `BowDraw` уже ведёт кисть «вокруг головы» к точке над плечом (`grabHand` на `GrabAt`). Можно оставить процедурный путь, повесить меш на `BIP01 SPINE2` и поправить кадр стрелы.
-  - Своя анимация нужна только ради вынимания — без неё стрела опять появится в руке у плеча.
+- **Where it hangs.** Mouth behind right shoulder: `x ≈ +12`, height 160–165, `z ≈ −22…−30` on armor. Bottom to left thigh, I guess.
+- **The Way of Hand and Time.**
+  - **To the quiver:** from ear to mouth - 20–30 cm, shortest path.
+  - **Get out:** the hand takes the arrow at 163–170 cm and goes up at 64–69 cm, to 227–239 cm, that is, to the limit of reach (230–240 cm). Realistically, over your shoulder forward, with your shoulder in extreme position. After that, the arrow should be lowered to the bow shelf in 70–85 cm.
+  - **Totally** it is not shorter than variant A, and the movement is more unnatural.
+  - **Head** it leaves the hand: the elbow goes to the ear.
+- **Slots and armor.**
+  - Slots: directly on `ZS_LONGSWORD` (two-handed over right shoulder) and `ZS_CROSSBOW`, next to retracted onions `ZS_BOW`.
+  - Armor – worst of all: `DJG_H/M`, `KDF`, `DEMENTOR`, `PAL_H` (shoulder behind right shoulder) – 12–13 cm above the bare back. The hoods of the mantle pierce the mouth.
+- **When the onions are removed.** Onion and quiver on the back together, with a two-handed - three objects cross-cross.
+- **The spirit of Gothic.** Movie stamp, historically unconfirmed.
+- **Cost.**
+  - Lowest in engine: `BowDraw` already leads the hand "around the head" to the point above the shoulder (`grabHand` on the head `GrabAt`). You can leave the procedural path, hang the bag on `BIP01 SPINE2` and correct the arrow frame.
+  - Your animation is needed only for the sake of taking out - without it, the arrow will again appear in the hand at the shoulder.
 
-### В. Стрелы за поясом или мешок спереди справа
+### V. Arrows behind the belt or bag in front on the right
 
-- **Где.** Связка из 6–12 стрел, заткнутых за ремень спереди справа наискось, наконечниками вниз. Либо мешок для стрел с разделителем, как на «Мэри Роуз».
-- **Путь руки и время.**
-  - **К стрелам:** от уха вниз и вперёд — 50–60 см.
-  - **Вынуть:** вверх на 65–70 см.
-  - Почти как в варианте А, на 5–10 см короче.
-- **Слоты и брони.**
-  - Слоты свободны.
-  - Брони: связка лежит на животе и бедре, где у броней пряжки, пластины и полы. Неудобные — те же, что у варианта А, плюс нагрудники `PAL`, `DJG`.
-  - Стрелы торчат вперёд в сторону бега.
-- **Когда лук убран.** Пучок стрел на животе: читается как «стрелы», а не «колчан».
-- **Дух Готики.** Исторично для войска XV–XVI веков, для одиночки-охотника странно. Мешок — снаряжение строя.
-- **Цена.** Как у варианта А, модель проще. Хуже видно число стрел.
+- **Location.** A bunch of 6–12 arrows, plugged behind the belt from the front to the right, pointing down. Or arrow bag with a divider, like on "Mary Rose".
+- **The Way of Hand and Time.**
+  - **To the arrows:** from ear down and forward, 50–60 cm.
+  - **Get out:** upward 65–70 cm.
+  - Almost like in variant A, on 5–10 cm shorter.
+- **Slots and armor.**
+  - Slots free.
+  - Armor: ligament lies on the stomach and thigh, where the armor has buckles, plates and floors. The same as option A, plus the breastplates `PAL`, `DJG`.
+  - Arrows sticking forward towards the run.
+- **When the onions are removed.** A bundle of arrows on the stomach: read as "arrows"rather than "quivers".
+- **The spirit of Gothic.** Historically for the XV–XVI centuries, for a lone hunter, strange. Bag - equipment of the formation.
+- **Cost.** Like Option A, the model is simpler. The worst is the number of arrows.
 
-**Рекомендация — вариант А, колчан на поясе на правом бедре.**
-- Он подтверждён историей средневековой Европы.
-- Слот свободен и не спорит ни с мечом, ни с двуручником, ни с убранным луком.
-- Стрела выходит из колчана прямо к луку, без подъёма руки до предела досягаемости.
-- G2 сам на двух ступенях из трёх находит стрелу у бедра.
-- Клиппинг с бронёй решается раздвиганием по замеру меша. Риск бега проверяется до игры офлайн.
+**Recommendation - option A, quiver on the belt on the right thigh.**
+- It is confirmed by the history of medieval Europe.
+- The slot is free and does not argue with a sword, or with a two-handed bow, or with a retracted bow.
+- The arrow comes out of the quiver directly to the bow, without lifting the arm to the limit of reach.
+- G2 he finds an arrow at the hip on two of the three steps.
+- Clipping with armor is solved by spreading the metering of the mesh. Risk of running is checked before offline play.
 
-Вариант Б дешевле по движку, но тащит в игру штамп, худший клиппинг и неестественное вынимание.
+Option B is cheaper on the engine, but drags into the game the stamp, the worst clipping and unnatural take-out.
 
-## Пилот анимации (для варианта А)
+## Animation pilot (for option A)
 
-### Ключевые позы
+### Key poses
 
-Ключи задаются так же, как в `layer_use.py`: кисть в осях груди (`BIP01 SPINE2`) относительно точек тела, IK по двум костям, slerp между ключами. Доля `p` — от начала перезарядки (0..1). Время дано для крайних случаев: 1289 мс (ступень 0, ловкость 10) и 575 мс (ступень 2, ловкость 150). Числа — замысел, их уточняет первый прогон.
+Keys are given in the same way as in `layer_use.py`: brush in the chest axes (`BIP01 SPINE2`) relative to the points of the body, IK on the two bones, slerp between the keys. The proportion of `p` - from the beginning of recharging (0.1). Time is given for extreme cases: 1289 ms (0 step, 10 agility) and 575 ms (2 step, agility 150). Numbers are a plan, they are specified by the first run.
 
-| Ключ | `p` | 1289 / 575 мс | Кисть | Предплечье, пальцы, стрела | Голова и взгляд |
+| Key key | `p` | 1289 / 575 ms | Brush | Forearm, fingers, arrow | Head and eye |
 |---|---|---|---|---|---|
-| **К0** | 0 | 0 / 0 | точка после выпуска: за ухом, `3 + 6·k` см назад вдоль шеи, `1,5 + k` наружу от щеки | пальцы раскрыты, локоть на линии стрелы | на цели |
-| **К1** | 0,10 | 129 / 58 | у плеча: кисть на 8–10 см снаружи от головы и плеча, идёт вниз и назад | локоть опускается за спину на 15–20°, кисть ладонью к телу | на цели |
-| **К2 — хват** | 0,28 | 361 / 161 | над устьем колчана: кончики пальцев на 3–5 см над ним, кисть позади плоскости тела на 8–12 см | большой и указательный берут стрелу под оперением, за хвостовик; локоть согнут на 90–100° | ступень 0: вниз на 15–20° к колчану на 150 мс; ступень 1: 5–10°; ступень 2: 0° |
-| **К3 — взял** | 0,34 | 438 / 196 | на 5 см выше К2 по оси колчана | кулак закрыт. **`MUNITION_PLACE` здесь**, в колчане на одну стрелу меньше. Звук `BowReload` | возвращается к цели к `p = 0,45` |
-| **К4 — вынул** | 0,58 | 748 / 334 | на 67–74 см выше устья по оси колчана (ход 64–69 см от хвата), вверх и вперёд, на высоте 166–175 см | стрела идёт строго по оси колчана (±1,5 см), пока наконечник не вышел; затем доворачивается к линии | на цели |
-| **К5 — на полке** | 0,72 | 928 / 414 | позади хвата лука на 25–30 см, на высоте полки | стрела на кулаке лучной руки (`bd_overgrip` 7–9 см), к линии прицела не больше 10° | на цели |
-| **К6 — на тетиве** | 0,84 | 1083 / 483 | скользит назад по стреле на 25–30 см к тетиве | хвостовик на середине тетивы (`bd_nockgap ≤ 1 см`), ведущее перо к лучнику | на цели |
-| **К7 — взял тетиву** | 1,0 | 1289 / 575 | поза `S_BOWAIM` при `draw = 0` | три пальца на тетиве, указательный над хвостовиком. `S_READY` на `p ≈ 0,93`, как у G2 | на цели |
+| **K0** | 0 | 0 / 0 | point after release: behind the ear, `3 + 6·k` cm back along the neck, `1,5 + k` outward from the cheek | fingers open, elbow on arrow line | target |
+| **K1** | 0,10 | 129 / 58 | shoulder: brush on 8–10 cm outside of head and shoulder, goes down and back | elbow lowers behind the back on 15–20°, hand palm to body | target |
+| **K2 - grip** | 0,28 | 361 / 161 | above the mouth of the quiver: fingertips on 3–5 cm above it, hand behind the plane of the body on 8–12 cm | a large and indexing take an arrow under the plumage, by the tail; elbow bent 90–100° |  0 step: down 15–20° to quiver at 150 ms; step 1: 5–10°; step 2: 0° |
+| **K3 - Got it** | 0,34 | 438 / 196 | on 5 cm above K2 quiver-axis | fist closed. **`MUNITION_PLACE` here**, quiver one-arrow. Sound `BowReload` | return to the target `p = 0,45` |
+| **K4 - took it out** | 0,58 | 748 / 334 | at 67–74 cm above the mouth along the quiver axis (64–69 cm walk from the grip), up and forward, at a height of 166–175 cm | the arrow runs strictly along the axis of the quiver (±1,5 cm) until the tip is out; then he gets to the line | target |
+| **K5 - on the shelf** | 0,72 | 928 / 414 | behind the grip of the onion on 25–30 cm, at the height of the shelf | arrow on the fist of the ray hand (`bd_overgrip` 7–9 cm), to the line of sight no more 10° | target |
+| **K6 - on the string** | 0,84 | 1083 / 483 | slides back on the arrow on 25–30 cm to the bowstring | tail-tail in the middle of the string (`bd_nockgap ≤ 1 см`), leading the feather to the archer | target |
+| **K7 - I got a string** | 1,0 | 1289 / 575 | pose `S_BOWAIM` with `draw = 0` | three fingers on the bowstring, index over the tail. `S_READY` on `p ≈ 0,93`, like G2 | target |
 
-### Как длительность сжимается и растягивается
+### How duration shrinks and stretches
 
-- **Длина клипов.** Три клипа — по ступеням таланта — **той же длины, что у G2**: 29, 27 и 23 кадра. Множитель ловкости ×0,85…×1,6 действует через `setAnimSpeed`, как сейчас. Темп и длительность не меняются.
-- **Разница ступеней — в пути, а не только в скорости.**
-  - Ступень 0: взгляд к колчану, путь шире: кисть ниже на 3–5 см и дальше от тела.
-  - Ступень 2: короче на 5–8 см, без взгляда. Доля наложения (К5–К7) у неё больше: 0,66–1,0 вместо 0,72–1,0.
+- **Length of clips.** Three clips - on the levels of talent - **the same length as the G2**: 29, 27 and 23 frame. The agility multiplier ×0,85…×1,6 operates via `setAnimSpeed` as it does now. The pace and duration do not change.
+- **The difference in steps is in the way, not just in speed.**
+  -  0 step: look to the quiver, the path is wider: brush lower at 3–5 cm and further from the body.
+  -  2 step: shorter in 5–8 cm, no look. Percentage of overlay (K5-K7) She has more 0,66–1,0 instead 0,72–1,0.
 
-  Поэтому у самого быстрого лучника на мелкую моторику остаётся не меньше 100 мс, а не 69.
-- **Отказаться от `MinReach` и `GrabAt` для своего клипа.** Хват задаёт сам клип.
+  Therefore, the fastest archer on fine motor skills remains at least 100 ms, and not 69.
+- **Refuse `MinReach` and `GrabAt` for your video.** The grip sets the clip.
 
-### Переход из точки после выпуска и в натяжение
+### Transition from point after release and into tension
 
-- **Вход.** К0 — средняя точка после выпуска при `k = 0,5`. Отклонение от неё по `k` `BowDraw` гасит по ходу к колчану, как сейчас (`releaseOffset·(1 − toQuiver²)`). Доля `toQuiver` для этого берётся из клипа: `p / 0,28`.
-- **Выход.** Последний кадр совпадает с первым кадром `S_BOWAIM`. Доводку хвостовика к тетиве делает `BowDraw` по IK на отрезке К6–К7. Натяжение начинается, как сейчас: `Archer` переходит в `Nocked`, когда лук «готов».
+- **Input.** K0 the average point after the release of `k = 0,5`. The deviation from it by `k` `BowDraw` extinguishes along the way to the quiver, as it is now (`releaseOffset·(1 − toQuiver²)`). The `toQuiver` share for this is taken from the clip: `p / 0,28`.
+- **Output.** The last frame coincides with the first frame `S_BOWAIM`. The scaling of the scalp makes `BowDraw` by IK k-segment6-K7. Tension starts as it is now: `Archer` moves to `Nocked` when bow "'ready'".
 
-### Что делает лучная рука
+### What does the ray hand do
 
-- **Держит лук на линии** весь путь: `hold` позвоночника и левой руки.
-- **На К4–К6** допускается наклон лука верхним плечом наружу до 8° и опускание на 3–5 см — стрела «ложится» на кулак. К `p = 0,9` возвращается.
-- **Линию выстрела это не трогает**: линия читается в кадре выпуска. Качка прицела после наложения остаётся от `Archer` (`NockDisturb`).
+- **Keeps the bow on the line** all the way: `hold` of the spine and left arm.
+- **Na Na Na K4-K6** allowed bow tilt with upper shoulder outwards to 8° and lowering to 3–5 cm - the arrow "lies" on the fist.  `p = 0,9` is back.
+- **The line of fire doesn't touch it**: line reads in the release frame. The scoring after the imposition remains from `Archer` (`NockDisturb`).
 
-### Что не меняется
+### What's not changing
 
-- Линия и точность выстрела.
-- Урон и скорость стрелы.
-- Темп по ловкости и длительности клипов.
-- Арбалет (`T_CBOWRELOAD`) и автоприцел.
-- Морфы тетивы `S_LOOSE` и `S_DRAWN`, выпуск и проводка.
+- Line and accuracy of shot.
+- Damage and arrow speed.
+- The pace of dexterity and duration of clips.
+- Crossbow (`T_CBOWRELOAD`) and autosight.
+- Morphs `S_LOOSE` and `S_DRAWN` strings, issue and wiring.
 
-## Приёмка
+## Acceptance
 
-Вид принимает пользователь по клипу. Числа — только перила.
+View is taken by the user on the clip. Numbers are just railings.
 
-**Клипы** (сценарий `bow-reload.bench` пилот положит в `scripts/bench/`, оконный, на Ryzen):
-- спереди-справа и сбоку, неподвижная камера, `slowmo 4`, по 3 перезарядки;
-- медленный стрелок (ступень 0, ловкость 10, 1289 мс) и быстрый (ступень 2, ловкость 150, 575 мс);
-- герой и NPC-лучник: охотник или бандит на ручном режиме, плюс NPC на кубике;
-- брони: `ITAR_BDT_H` (выступ на бедре), `ITAR_MIL_M` (полы у бедра), `ITAR_KDF_H` (мантия);
-- для каждой брони: стоя, бег `S_BOWRUN` и `S_RUNL`, присед с луком, лук убран и идёт ходьба;
-- двуручник за спиной вместе с луком;
-- серия до последней стрелы: колчан убывает по ступеням и исчезает на нуле.
+**Clips** (the pilot will put the `bow-reload.bench` script in the `scripts/bench/` window, on the Ryzen):
+- front-right and side, still camera, `slowmo 4`, 3 recharge;
+- slow arrow (0 step, dexterity 10, 1289 ms) and fast (2 step, agility 150, 575 ms);
+- hero and NPC Archer: Manual Hunter or Bandit, plus NPC on a Cube;
+- armor: `ITAR_BDT_H` (thigh protrusion), `ITAR_MIL_M` (thigh floors), `ITAR_KDF_H` (mantle);
+- for each armour: standing, `S_BOWRUN` and `S_RUNL` running, squatting with bow, bow removed and walking;
+- doublehander;
+- series to the last arrow: the quiver decreases down the steps and disappears at zero.
 
-**Перила** (по кадрам 60 к/с):
-- кисть, предплечье и стрела **вне головы**: `hd_hand`, `hd_fore`, `hd_arrow` не глубже 1,5 см, как у выпуска;
-- **вне корпуса и колчана** — нужна новая капсула корпуса и колчана, глубина 0 см;
-- при вынимании стрела **по оси колчана ±1,5 см**, пока наконечник внутри;
-- стрела **появляется в кадр хвата ±1 кадр** (лог `anim event` против `bd_nock = 1`); в колчане на одну меньше в тот же кадр;
-- **в конце**: `bd_nockgap ≤ 1 см`, `bd_overgrip` 7–9 см, `bd_atmiddle` 0 ± 2 см, `bd_bowmiss ≤ 1 см`;
-- **рывок на стыках** (К0, К2–К3, К7 и вход в `S_BOWAIM`) — не больше 5 см за кадр. Считается как скачок, а не как скорость: `|Δx(i) − Δx(i−1)|` по `rh_*`. Обычная скорость кисти быстрого лучника — до 7–10 см за кадр, и это не дефект;
-- **колчан против брони и ноги** в позе прицела, беге, ходьбе и приседе: 0 см проникновения офлайн по `ARMOR_*.MDM`, до игры;
-- **длительность** `T_BOWRELOAD` по `animinfo` при ×0,85 и ×1,6 — как у G2 до кадра; темп `hero-balance` ±2 %;
-- **линия и точность**: `manual-aim` до и после совпадают в пределах разброса стенда (0,032, журнал выпуска).
+**railing** (60 k/s):
+- hand, forearm and arrow **head-on**: `hd_hand`, `hd_fore`, `hd_arrow` no deeper than 1,5 see as the release;
+- **quiver-and-hull** — need a new capsule of the body and quiver, depth 0 cm;
+- when removing the **quiver axis ±1,5 cm** arrow while the tip is inside;
+-  **appears in the frame of the capture ±1 frame** arrow (log `anim event` vs `bd_nock = 1`); in the same frame one less;
+- **end-of-life**: `bd_nockgap ≤ 1 см`, `bd_overgrip` 7–9 cm `bd_atmiddle` 0 ± 2 cm, `bd_bowmiss ≤ 1 см`;
+- **joint-bump** (K0K2-K3, K7 and entrance `S_BOWAIM`) - no more 5 spot-on. Considered as a leap, not as a speed: `|Δx(i) − Δx(i−1)|`  `rh_*`. The usual speed of the fast archer's brush is up to 7–10 cm per frame, and this is not a defect;
+- **quiver armour and legs** in sight, running, walking and squat position: 0 cm offline penetration on `ARMOR_*.MDM`, before the game;
+- **duration** `T_BOWRELOAD`  `animinfo` at ×0,85 and ×1,6 – like G2 before the frame; pace `hero-balance` ±2 %;
+- **lineage**: `manual-aim` before and after coincide within the scattering of the test bench (0,032, issue journal).
 
-**Дальше** колчан как предмет проектирует и строит Claude по скиллам [`object-design`](../../../.claude/skills/object-design/SKILL.md) и [`blender-3d`](../../../.claude/skills/blender-3d/SKILL.md). Отсюда берутся размеры, место и поведение: длина 65–70 см (над устьем 25–30 см стрелы: оперение и хвостовик), устье 9–10 см, дно на высоте 39–46 см при наклоне 20–25° назад, 4–5 ступеней числа стрел, жёстко на тазу, раздвигается под броню.
+**Next steps** quiver as an object designs and builds Claude according to [`object-design`](../../../.agents/skills/object-design/SKILL.md) and [`blender-3d`](../../../.agents/skills/blender-3d/SKILL.md). From here are taken the size, place and behavior: length 65–70 cm (above the mouth 25–30 cm arrows: plumage and tail), mouth 9–10 cm bottom at a height of 39–46 cm at a tilt of 20–25° back, 4–5 steps of the number of arrows, rigidly on the pelvis, moves under the armor.
 
-Замысел колчана и три концепта на выбор — [`reports/content/2026-11-quiver`](../../content/2026-11-quiver/README.md) (2026-11-04).
+The concept of the quiver and three concepts to choose from — [`reports/content/2026-11-quiver`](../../content/2026-11-quiver/README.md) (2026-11-04).

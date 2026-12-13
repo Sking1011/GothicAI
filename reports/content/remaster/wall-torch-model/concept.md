@@ -1,100 +1,100 @@
-# Концепция: Настенный факел: модель и жар головки
+# Concept: Wall Torch: Model and Heat of the Head
 
-Ассет `wall-torch-model`. Опирается на [лист замысла](intent.md), [исследование](research.md) и библию города. Форма, главная деталь и настроение — из листа замысла. Здесь решается исполнение: как построено, из чего, как стареет и как на нём сидит огонь.
+Asset `wall-torch-model`. It is based on [plan-sheet](intent.md), [research](research.md) and the city's bible. Form, main detail and mood - from the plan sheet. Here is decided the execution: how it is built, from what, how it ages and how it sits on fire.
 
-## Что это за вещь
+## What is this thing
 
-Расхожий факел острова: смолистую сосновую дубину вставляют толстым концом вверх в кованое кольцо на штыре и поджигают. Кольца ковал городской кузнец десятками, дубины рубят и меняют слуги, послушники и стража. Украшений нет, вещь одна и та же в башне мага, в храме и над дверью «Красного фонаря». Горит каждую ночь годами: железо в окалине и саже, дерево чёрное от копоти и смолы.
+Common torch of the island: resinous pine club inserted with a thick end up in a forged ring on a pin and set on fire. Rings forged by the city blacksmith by dozens, clubs are cut and changed by servants, novices and guards. There are no decorations, the thing is the same in the tower of the magician, in the temple and above the "door of the Red Lantern". Burns every night for years: iron in the scale and soot, black tree from soot and tar.
 
-## Как построен
+## Construction
 
-| Часть | Как устроена | Размер, см | Объёмное или нарисованное |
+| Part part | Construction | Size, cm | Volume or painted |
 |---|---|---|---|
-| Дубинка | смолистая сосна, тёсана топором: круглая, с плоскими неровными гранями, чуть кривая; сужается к комлю и сама заклинивается в кольце | длина 80; толщина 7 у комля, 12 у горящего конца | объёмное: грани и кривизна; волокно и сколы — нормали |
-| Верхний пояс — кольцо держателя | кованая полоса, нижний край вырублен неровными зубцами вниз; шов внахлёст с заклёпкой | ширина 4, толщина 0,4; на 55 см от комля | объёмное, зубцы с толщиной |
-| Верхний штырь | квадратный пруток, откован заодно с кольцом; конец в стене — костыль, вбитый в брус или шов кладки | сечение 2,5; 30 от оси дубинки до стены | объёмное |
-| Нижний пояс и короткий штырь | такая же зубчатая полоса на комле: не даёт дереву колоться; от неё к стене — короткий штырь, держит наклон | ширина 3; штырь 10 до стены | объёмное |
-| Горящая часть | верхняя треть выше кольца; три варианта ниже | длина 25 | объёмное; трещины угля — нормали и маска жара |
+| Dubinka | resinous pine, hewn with an axe: round, with flat uneven edges, slightly curved; it tapers into the coll and it jams itself in the ring | length 80;  7 thickness at the com, 12 at the burning end | volumetric; fibre and chips - normal |
+| Upper belt - ring holder | forged strip, lower edge cut by uneven teeth down; suture riveted | width 4, thickness 0,4; at 55 cm from comb | voluminous, thick teeth |
+| Upper pin | square-rod, forged with a ring; end in the wall - a crutch driven into a timber or a masonry seam | cross-section 2,5; 30 club-to-wall | voluminous |
+| Lower belt and short pin | the same jagged stripe on the coll: does not allow the tree to cut; from it to the wall - a short pin, holds the slope | width 3; pin 10 wall-to-wall | voluminous |
+| Burning part | top-third; three options below | length 25 | voluminous; coal cracks - normals and heat mask |
 
-Наклон дубинки 24° от вертикали, горящий конец от стены: горящие капли падают мимо стены и штыря.
+ 24° club tilt from vertical, burning end from wall: burning drops fall past wall and pin.
 
-### Варианты горящей части
+### Options for the burning part
 
-Выбирает пользователь по концептам.
+Selects the user by concept.
 
-- **А. Смольё** — как в оригинале, без отступлений. Горит само дерево: конец расколот топором на четыре–шесть долей на глубину 12 см, доли чуть разошлись. Верхняя треть обуглена в чёрную растрескавшуюся «крокодилову кожу», вниз к поясу стекли и застыли натёки смолы. Жар — в расколе и в трещинах угля.
-- **Б. Обмотка** — отступление: у оригинала ткани нет. Верхняя треть обмотана комом пакли и тряпья в смоле, 14 × 22 см, перехвачена тремя витками проволоки; зубцы пояса не дают обмотке сползти. Жар — на обтрёпанных кромках и между витками.
-- **В. Корзина** — отступление: меняет главную деталь и добавляет железо. Верхний пояс вырастает в корзину из восьми кованых полос высотой 20 см, раскрытую до 16 см, с обручем у верха. Внутри горят смолистые щепки и пакля. Жар — слой углей за полосами.
+- **And. Mole** — as in the original, without any derogation. The tree itself burns: the end is split with an axe four to six lobes to a depth of 12 cm, the shares slightly diverged. The upper third is charred in black cracked "crocodile skin", down to the belt of glass and frozen tar sludge. Heat in the split and in the cracks of coal.
+- **B. Winding** — rejection: The original fabric does not have. The top third is wrapped in a coma of pacley and rags in resin, 14 × 22 cm, intercepted by three turns of wire; zip-belts don't let the winding slide. The heat is on the shattered edges and between the turns.
+- **V. Basket** — retreat: Changes the main detail and adds iron. The upper belt grows into a basket of eight forged stripes 20 cm high, opened to 16 cm, with a hoop at the top. Inside, tar chips and peels burn. Heat - layer of coal behind the stripes.
 
-## Из чего сделано и как стареет
+## Materials and weathering
 
-- **Сосна.** Почти чёрно-коричневая от копоти, смолы и рук: в кадре оригинала `#191614`, потёртые места `#27221D`. У комля — тёмный засаленный лоск от рук, на гранях сколы. К горящей части темнеет до угольно-чёрного. Мха и сырости нет: вещь сухая и общая для всех мест.
-- **Кованое железо.** Тёмное серо-коричневое `#3A352C`, матовое, со следами молота; в углублениях тонкая ржавчина, кромки стёрты до тусклого серого `#7C6A55`. У огня — окалина и сажа. Блеска нет.
-- **Уголь горящей части.** Чёрный, матовый, в трещинах; у кромок серый пепел. Тлеющие места в альбедо чёрные: цвет им даёт свечение, иначе лампа красит жар оранжевой краской.
+- **Pine.** Almost black-brown from soot, tar and hands: in the frame of the original `#191614`, worn seats `#27221D`. The com has a dark greasy gloss from the hands, on the edges of the chipped. The burning part darkens to coal-black. Moss and dampness are not: the thing is dry and common to all places.
+- **Wrought iron.** Dark gray-brown `#3A352C`, matte, with hammer marks; in the deepest rust, the edges are erased to a dull gray `#7C6A55`. The fire has scallop and soot. No sparkle.
+- **Coal of the burning part.** Black, matte, cracked; corneal. Smoldering places in the albedo are black: the color gives them glow, otherwise the lamp paints the heat with orange paint.
 
-Цвета сняты с кадра оригинала в полдень, это ограничители. Концепт просим тёмным, на тёмно-сером фоне ([дефолт 9f](../../../../docs/remaster-defaults.md)).
+Colors taken from the original at noon, these are limiters. We ask for the concept dark, on a dark gray background ([default 9f](../../../../docs/remaster-defaults.md)).
 
-## Текстуры
+## Textures
 
-| Текстура | Что изображает | Раскладка | Позиционные черты |
+| Texture | What it's portraying | Layout | Positional features |
 |---|---|---|---|
-| `OWN_WALL_TORCH_01`, 1024² | атлас предмета: дубинка, железо, горящая часть | развёртка по частям, волокно вдоль дубинки; около 10 текселей на сантиметр | копоть гуще к горящему концу, лоск у комля, окалина у кольца |
-| нормали | грани топора, волокно, трещины угля, следы молота | та же | — |
-| ORM | затенение, шероховатость (сухое выше 0,8), металл; в альфе — маска жара | та же | жар только на горящей части |
+| `OWN_WALL_TORCH_01`, 1024² | atlas of the object: baton, iron, burning part | scattering in parts, fibre along the baton; about 10 texks per centimeter | squirting thicker to the burning end, gloss at the com, scalp at the ring |
+| normal | axe edges, fibre, coal cracks, hammer marks | same | — |
+| ORM | shading, roughness (dry above 0,8), metal; alpha-mask | same | heat-only |
 
-Материал `OWN_WALL_TORCH_01` в `materials.json` с `"emissive"`; оригинальные `MOMEBRAZIER` и `OBJ_CITY_STREETLAMP_01` не трогаются — на них остаются жаровни и фонари.
+ `OWN_WALL_TORCH_01` material in `materials.json` with `"emissive"`; the original `MOMEBRAZIER` and `OBJ_CITY_STREETLAMP_01` are not touched – they are braziers and lights.
 
-## Пламя на головке
+## Flame on the head
 
-Сейчас карточка пламени стоит на торце, как на свече, а жар нарисован. По [исследованию](research.md#эталон-настоящий-факел):
+Now the card of the flame is on the end, like a candle, and the heat is drawn. Po Po Po [study](research.md#standard-a-real-torch):
 
-1. **Головка — тёмное ядро в основании пламени.** Основание карточек `OWN_TORCH_FLAME` опускается на бока горящей части. Перед головкой мягкие частицы сами истончают пламя, и она видна сквозь него.
-2. **Языки по головке.** Новый эмиттер: малые карточки того же атласа, 8–12 см, рождаются на поверхности головки, поднимаются на 10–20 см за 0,25–0,4 с. Они закрывают стык и дают пламя с боков.
-3. **Жар.** Маска в трещинах и на кромках обугленной части, `"emissive"` движка: тускло-красный на гранях, оранжевый в глубине. Дышит медленно (`emberBreath`); если на головке это прочитается неживым — доработка движка «жар в такт пламени».
-4. **Пульс.** `flicker` 4,5 Гц вместо 6: головка толще.
-5. **Свет, искры, капли, копоть** переставляются под новую головку; лампа освещает саму дубинку и пояс.
+1. **The head is the dark core at the base of the flame.** The base of `OWN_TORCH_FLAME` cards falls on the sides of the burning part. In front of the head, soft particles thin the flame themselves, and it is visible through it.
+2. **Tongues on the head.** New emitter: small cards of the same atlas, 8–12 cm, are born on the surface of the head, rise to 10–20 cm for 0,25–0,4 cm. They close the joint and give the flames from the sides.
+3. **Heat.** Mask in the cracks and on the edges of the charred part, `"emissive"` engine: dull red on the edges, orange in the depth. Breathe slowly (`emberBreath`); if on the head it is read inanimate - refinement of the engine heat "in the beat of flame".
+4. **Pulse.** `flicker` 4,5 Hz instead of 6: Head thicker.
+5. **Light, sparks, drops, soot** re-enter the new head; lamp illuminates the club and belt.
 
-## Концепт
+## Concept
 
-Три варианта, 14.11.2026, по два кадра `image_gen`: вещь днём и она же горящей ночью на стене (правка первого кадра). Пользователь выбрал вариант Б: «Б. Обмотка».
+Three variants, 14.11.2026, two frames of `image_gen`: the thing during the day and it is burning at night on (the wall edit the first frame). The user chose option B: "B. Winding".
 
-![Варианты горящей части: сверху вещь, снизу она же ночью](concepts.jpg)
+![The fire part: on top of the thing, below it at night](concepts.jpg)
 
-Исходники — `content-sources/wall-torch-model/concept-attempt-1…6.png` с промптами в JSON рядом: Б — 1 и 2, В — 3 и 4, А — 5 и 6. Первая формулировка варианта А не прошла фильтр генератора картинок; в повторной «расколот топором на доли» заменено на «расщеплён на щепы, как конец колотого полена».
+Sources - `content-sources/wall-torch-model/concept-attempt-1…6.png` with prompts in JSON next to B – 1 and 2, B – 3 and 4, A – 5 and 6. The first formulation of variant A did not pass the filter of the image generator; c the repeated "split with an axe into shares" is replaced by "split into chips, like the end of a crushed log".
 
-Моё чтение по [списку сохранения](intent.md#список-сохранения):
+My reading is [preserve-list](intent.md#preservation-checklist):
 
-| Пункт | А. Смольё | Б. Обмотка | В. Корзина |
+| Item | And. Mole | B. Winding | V. Basket |
 |---|---|---|---|
-| 1. Толстая дубинка, расширяется к огню | да | да | да |
-| 2. Наклон 24° ± 5° | 25° | 23° | 21° |
-| 3. Пояс на 0,69 длины | 0,47 | 0,45 | 0,43 |
-| 3a, 3b. Зубцы, пояс на комле | да | да | да |
-| 4. Два штыря: у пояса и у комля | один: у комля нет | один: у комля нет | один: у комля нет |
-| 5. Обугленная верхняя часть | да | да | да |
-| 5a. Горит само дерево | да | нет: обмотка | нет: корзина |
-| 6. Тон дубинки | светлее оригинала | светлее | светлее |
+| 1. Thick club, expanding to fire | yes | yes | yes |
+| 2. Slope 24° ± 5° | 25° | 23° | 21° |
+| 3. Belt on 0,69 length | 0,47 | 0,45 | 0,43 |
+| 3a, 3b. Teeth, belt on the collapsible | yes | yes | yes |
+| 4. Two pins: at the belt and at the com | one: no com | one: no com | one: no com |
+| 5. Carbonated top | yes | yes | yes |
+| 5a. The tree itself is burning | yes | no: winding | no: basket |
+| 6. Tone of club | lighter than the original | lighter | lighter |
 
-Что из концепта не берётся:
-- **Место пояса.** На всех трёх пояс стоит около середины, а горящая часть занимает 40 % длины. В модели пояс — на 0,69, горящая часть — верхняя треть: при споре концепта и обмера побеждает обмер.
-- **Тон.** Дерево на концептах коричневое, у оригинала почти чёрное (`#191614`). Тон задаёт атлас по замеру ([дефолт 9f](../../../../docs/remaster-defaults.md)).
-- **Второй штырь.** На концептах опора одна: лист замысла до 14.11.2026 называл одну, второй штырь у комля нашёлся в обмере. В модели штырей два, как у оригинала.
-- **Брусок на стене.** На кадрах дня это кусок бруса для показа костыля; на ночных кадрах А и В генератор оставил его на стене. В модель он не входит: штырь уходит в то, что за факелом.
+What's not a concept:
+- **Belt position.** All three belts are about the middle, and the burning part occupies 40 % of the length. In the model belt - on 0,69, the burning part - the upper third: in a dispute between the concept and the measurement wins the measurement.
+- **Tone.** The tree on the concept is brown, the original is almost black (`#191614`). The tone sets the atlas by measurement ([default 9f](../../../../docs/remaster-defaults.md)).
+- **Second pin.** On the concepts of the support one: the design sheet before 14.11.2026 called one, the second pin at the kom was in the measurement. The model has two pins, like the original.
+- **The bump on the wall.** In the day's footage, this is a piece of timber to show the crutch; in the night shots A and B, the generator left it on the wall. It does not enter the model: the pin goes into what is behind the torch.
 
-### Лист видов обмотки и рецензент
+### Types of winding sheet and reviewer
 
-Лист видов выбранного варианта (сбоку, спереди, сверху) — `concept-attempt-8.png`: правка кадра варианта Б с поясом на двух третях длины, более тёмным деревом и вторым, коротким штырём у комля (`concept-attempt-7.png` — тот же лист без него).
+List of types of the selected variant (side, front, top) - `concept-attempt-8.png`: editing the frame of the variant B with a belt on two-thirds of the length, a darker tree and a second, short pin at the koml (`concept-attempt-7.png` - the same sheet without it).
 
-Рецензент Р1 (`reviews/r1-wrap`, эталон — три кадра оригинала) лист отклонил:
+Reviewer R1 (`reviews/r1-wrap`, standard - three frames of the original) the sheet rejected:
 
-| Пункт | Ответ | Что увидел |
+| Item | Answer | I saw what I saw |
 |---|---|---|
-| 1, 1a, 3, 3a, 3b, 4, 5, 5a | да | дубинка, отношение толщин 2,2 (оригинал 1,8, допуск ±25 %), пояс на 0,63, зубцы, пояс на комле, два штыря, обугленная обмотка |
-| 2. Наклон | нет | 16,5–17° на листе против 24,4° |
-| 6. Тон | нет | дерево `#342c28` против `#1d1a15`, пояс не светлее дерева |
-| 7. Габарит | нет | вынос 40 см против 45 — следствие наклона |
-| P4. Жар | нет | на листе факел не горит |
+| 1, 1a, 3, 3a, 3b, 4, 5, 5a | yes | baton, thickness ratio 2,2 (original 1,8, tolerance ±25 %), belt on 0,63, teeth, belt on the kom, two pins, charred winding |
+| 2. Slope | no | 16,5–17° counter-sheet 24,4° |
+| 6. Tone | no |  `#342c28` vs. `#1d1a15` tree, belt no lighter than tree |
+| 7. Dimension | no |  40 cm versus 45 - a consequence of tilting |
+| P4. Heat | no | leaf-torch doesn't burn |
 
-Отклонённое берётся не с картинки: наклон и вынос модель получает из обмера оригинала (24,4°, метрика сборки `lean_deg`), тон дерева и железа — из замера текстур оригинала (цели атласа), жар — маской свечения. Лист задаёт характер обмотки, проволоки, натёков и ковки. Перегенерировать лист ради угла не стал: генератор держит числа углов плохо, а проверка формы — пара в игре (Р3).
+Rejection is not taken from the picture: the model receives the slope and removal from the measurement of the original (24,4°, `lean_deg` assembly metric), the tone of wood and iron from the measurement of the textures of the original (atlas purpose), heat - with a glow mask. The sheet sets the nature of the winding, wire, lining and forging. Regenerate the sheet for the sake of the angle did not: the generator keeps the number of corners poorly, and the check of the shape is a pair in the game (R3).
 
-Что концепт задаёт для огня: на всех трёх ночных кадрах пламя начинается на боках горящей части, она видна тёмным ядром, жар сидит в трещинах. Высота пламени на кадрах — 35–45 см, выше расчётных 25–33 см; пламя игры остаётся по расчёту.
+What the concept sets for fire: in all three night shots, the flame begins on the sides of the burning part, it is visible by a dark core, the heat sits in the cracks. The height of the flame on the frames - 35–45 cm, above the calculated 25–33 cm; the flame of the game remains as calculated.

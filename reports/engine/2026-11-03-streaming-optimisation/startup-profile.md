@@ -1,63 +1,63 @@
-# STARTUP и расстановка NPC: профиль — 2026-11-05
+# STARTUP and the NPC arrangement: profile — 2026-11-05
 
-Главная статья — **проверка позиции через физику, дважды за загрузку**: `fixNpcPosition` занимает **564,8 мс / 60,2 % script** при вставке NPC и ещё **567,3 мс / 91,2 % npc_placement** после скриптов. Следом — применение тела модели: **287,6 мс / 30,7 % script**, без загрузчиков ресурсов. Инвентарь, имена WP и интерпретатор не объясняют оставшиеся секунды. Оптимизаций в этой работе нет.
+ **position check through physics, twice per download**: `fixNpcPosition` takes **564,8 ms / 60,2 % script** when inserting NPC and **567,3 ms / 91,2 % npc_placement** after scripts. Next – the application of the body model: **287,6 ms / 30,7 % script**, without resource loaders. Inventory, WP names and interpreter do not explain the remaining seconds. There are no optimizations in this work.
 
-Из 1053 оставшихся NPC **711 (67,5 %) находятся вне кольца удержания Full** вокруг героя; на их расстановку приходится **408,1 мс / 65,6 % placement**. Это возможность для отдельного изменения Simplified, а не доказательство, что их уже безопасно не расставлять. Цель Mac ≤4 с этим измерением **не проверена**.
+ 1053 's remaining NPC **711 (67,5 %) are outside the containment ring Full** around the hero; placement **408,1 ms / 65,6 % placement**. This is an opportunity for a separate change in Simplified, not proof that it is safe to not install them.  Mac ≤4 with this measurement **untested**.
 
-## Способ измерения и ограничения
+## Measurement and limitation
 
-Исходная точка — [«STARTUP по частям»](baseline.md#startup-по-частям): 931,79 мс script и 628,97 мс placement. Измерен текущий код после кэшей census/pipelines, NEWWORLD, оригинальный контент, база `032e902aee6fef6ccc54fd01fdc4f018e0a2cb80ed470cdae2e79d5ee150b14b`. Ryzen 3950X, RTX 3080, Linux/Vulkan, GCC `RelWithDebInfo`, `-O2 -g1 -DNDEBUG`, окно 800×600. Производные кэши изолированы в папке задачи; зачётные запуски тёплые, кэш ОС не сбрасывался.
+Start point: ["STARTUP piecewise"](baseline.md#startup-piecewise): 931,79 ms script and 628,97 ms placement. Current code measured after census/pipelines, NEWWORLD, original content, database `032e902aee6fef6ccc54fd01fdc4f018e0a2cb80ed470cdae2e79d5ee150b14b`. Ryzen 3950X, RTX 3080, Linux/Vulkan, GCC `RelWithDebInfo`, `-O2 -g1 -DNDEBUG`, window 800×600. Derivative caches isolated in the task folder; the test runs are warm, the OS cache was not reset.
 
-Исследовательский вопрос: отделить стоимость VM от вызываемого ею движка и определить, какую часть финального сброса действительно тратят NPC. Приёмка — sampling обеих фаз, распределения по NPC и повторяющимся ключам, проверка сборок и `load_rewind` с выключенным зондом. [GNU gprofng](https://sourceware.org/binutils/docs/gprofng.html) выбран как пользовательский PC/stack sampler. `perf` установлен, но `perf stat -e task-clock true` отклонён при `perf_event_paranoid=4`; настройки и привилегии не менялись ([ограничения perf](https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html)).
+The research question is to separate the cost of VM from the engine it causes and determine how much of the final reset is actually spent NPC. Acceptance – sampling of both phases, distribution over NPC and repeating keys, check builds and `load_rewind` with the probe turned off. [GNU gprofng](https://sourceware.org/binutils/docs/gprofng.html) selected as a user-generated PC/stack sampler. `perf` established, but `perf stat -e task-clock true` rejected at `perf_event_paranoid=4`; the settings and privileges have not changed ([restriction perf](https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html)).
 
-Три разных величины не смешиваются:
+Three different values don't mix:
 
-- **Стенное время scopes:** медиана [min–max] трёх запусков, `gq quiet`, без sampler. «Script charge» вычитает те же категории NPC/model/skeleton/animation/texture/item, что исходный зонд. Вложенные строки нельзя складывать с родителями.
-- **Sampling CPU:** `gprofng collect app -p 1 -F off`, три окончательных запуска через `gq quick`, 4 потока. Одновременно шла чужая batch-задача на 16 потоках; LA1 19,17–21,00. Таблицы ниже — среднее CPU на загрузку и доля samples внутри выбранной фазы, **с загрузчиками ресурсов**. Это не дополнительные миллисекунды к категории script и не стенное время на тихой машине.
-- **Повторы ключа:** одинаковые аргументы вызова, а не доказательство одинакового состояния или допустимости копирования NPC.
+- **Wall time scopes:** median [min–max] three launches `gq quiet`, no sampler. "Script charge"subtracts the same NPC/model/skeleton/animation/texture/item categories as the original probe. The attached lines cannot be added with parents.
+- **Sampling CPU:** `gprofng collect app -p 1 -F off`, three final launches via `gq quick`, 4 stream. At the same time, someone else’s batch task was on 16 streams; LA1 19,17–21,00. The tables below are the average CPU per download and the proportion of samples within the selected phase, **resource-loader**. It’s not extra milliseconds to the script category, nor is wall time on a quiet machine.
+- **Key repetitions:** the same call arguments, not proof of the same state or admissibility of copying NPC.
 
-Границы фаз и Linux TID записывает зонд. На Linux clock-запись использует `CLOCK_MONOTONIC_RAW`, как timestamps collector; длительности scopes остаются на `steady_clock`. Анализ переводит границы относительно `<event kind="run">` и OS TID в номер LWP gprofng. Шов двух часов отличается на десятки микросекунд, меньше интервала sampling 1 мс. Выбрано **5085 ticks script и 2241 placement**. Используются только профили `sampling-accepted`; подготовительные профили с другими границами/бинарником в flame-таблицы не входят.
+Phase boundaries and Linux TID records probe. On Linux clock- the record uses `CLOCK_MONOTONIC_RAW`how timestamps collector; the duration of scopes remains at `steady_clock`. Analysis translates the boundaries of `<event kind="run">` and OS TID into numbers LWP gprofng. The seam of two hours differs by tens of microseconds, less than the interval sampling 1 ms. Selected **5085 ticks script and 2241 placement**. Only profiles are used `sampling-accepted`; preparatory profiles with other boundaries/binary are not included in the flame tables.
 
-`-O2` и unwinder иногда оставляют фрагменты стека без верхних родителей. Поэтому sampled inclusive — время **видимых** потомков, нижняя граница при обрыве; self привязан к текущему PC. Ноль self означает отсутствие samples, не доказанную нулевую стоимость. Например, видимый inclusive `WorldObjects::resetPositionToTA` — 58,6 % samples placement, хотя временной фильтр целиком охватывает этот метод. Полные интервалы даёт зонд. Имена части libc-функций отсутствуют; им не приписана произвольно «работа со строками». Collector пишет предупреждение `1000 -> 0` при закрытии эксперимента; в обоих интервалах есть samples, ошибок collector нет.
+`-O2`  unwinder sometimes leaves stack fragments without upper parents.  sampled inclusive is the **visible** time of the descendants, the lower limit at the cliff; self current-bound PC. Zero self means no samples, no proven zero value. For example, the visible inclusive `WorldObjects::resetPositionToTA` — 58,6 % samples placement, although the time filter covers this method entirely. Full intervals are given by the probe. The names of the libc function are not available; they are not arbitrarily assigned "to work with lines". Collector writes a `1000 -> 0` warning when the experiment is closed;  samples is present in both intervals, there are no collector errors.
 
-### Контроль накладных расходов
+### Control of overheads
 
-| Без sampler, n=3 на условие | Script, мс | Placement, мс | LA1 |
+| No sampler, n=3 conditionally | Script, ms | Placement, ms | LA1 |
 |---|---:|---:|---:|
-| Исходная сборка, старый зонд | 911,734 [896,621–915,701] | 610,044 [607,231–617,582] | 5,01–5,85 |
-| Детальные scopes | 937,632 [927,656–954,072] | 621,851 [618,085–626,931] | 6,06–7,10 |
+| Original assembly, old probe | 911,734 [896,621–915,701] | 610,044 [607,231–617,582] | 5,01–5,85 |
+| Detailed scopes | 937,632 [927,656–954,072] | 621,851 [618,085–626,931] | 6,06–7,10 |
 
-Разность медиан — +25,898 мс / 2,84 % script и +11,807 мс / 1,94 % placement. Это оценка влияния диагностической сборки, включая шум и размещение кода, не изолированный замер одного таймера. В исходной сборке sampler добавляет по медианам ещё 38,760 мс / 4,25 % script и 31,246 мс / 5,12 % placement. Окончательные sampling-запуски нагружены сильнее, поэтому их миллисекунды отдельно от quiet-чисел.
+Median difference - +25,898 ms / 2,84 % script and +11,807 ms / 1,94 % placement. This is an assessment of the impact of a diagnostic build, including noise and code placement, not isolated measurement of a single timer. In the original build, sampler adds a median of 38,760 ms/ 4,25 % script and 31,246 ms / 5,12 % placement. Final sampling runs are loaded more heavily, so their milliseconds are separate from the quiet numbers.
 
-Записи вызовов буферизуются и печатаются после остановки STARTUP clocks. Внешняя метка `scripts_startup` включает печать; её время и общий load инструментированной сборки не используются для оценки ускорения. Без `OPENGOTHIC_LOADPROBE=1` новые scopes не читают часы, не строят ключи, не меняют TLS-счётчики, не выделяют память и не печатают; остаётся быстрый отказ по существующему флагу. В `load_rewind` выключенный зонд дал 0 строк `[loadprobe...]`.
+Call records are buffered and printed after a stoppage STARTUP clocks. The external `scripts_startup` label includes printing; the time and total load of the instrumented assembly are not used to estimate acceleration. No `OPENGOTHIC_LOADPROBE=1` new scopes they don’t read the clock, build the keys, or change the keys TLS- counters, do not allocate memory and do not print; A quick refusal of the existing flag. In `load_rewind`, the shut-off probe gave 0 strings `[loadprobe...]`.
 
-## Script: куда уходят 0,94 с
+## Script: where does 0,94 go with
 
-| Вызов / группа | Count | Inclusive wall, мс | Script charge, мс | Доля script |
+| Challenge/group | Count | Inclusive wall, ms | Script charge, ms | Share script |
 |---|---:|---:|---:|---:|
-| Вся фаза скриптов, без последующей расстановки | 1 | 1404,188 | 937,630 | 100 % |
-| `Wld_InsertNpc` (включает следующие дочерние операции) | 1054 | 1395,887 | 934,049 | 99,6 % |
-| `fixNpcPosition` после вставки | 1054 | 564,773 | 564,773 | 60,2 % |
-| VM init NPC + его daily routine (включает Mdl/inventory) | 1054 | 739,832 | 368,987 | 39,4 % |
+| The entire phase of scripts, without subsequent arrangement | 1 | 1404,188 | 937,630 | 100 % |
+| `Wld_InsertNpc` (includes the following subsidiary operations) | 1054 | 1395,887 | 934,049 | 99,6 % |
+| `fixNpcPosition` post-insertion | 1054 | 564,773 | 564,773 | 60,2 % |
+| VM init NPC + his daily routine (includes Mdl/inventory) | 1054 | 739,832 | 368,987 | 39,4 % |
 | `Mdl_SetVisualBody` | 1054 | 466,269 | 287,591 | 30,7 % |
 | `Mdl_SetVisual` | 1056 | 211,156 | 47,201 | 5,0 % |
 | `Mdl_ApplyOverlayMds` | 468 | 9,184 | 0,410 | 0,04 % |
-| `CreateInvItems` / `CreateInvItem` | 1665 / 7 | 7,910 / 0,025 | 3,250 / 0,003 | 0,35 % суммарно |
+| `CreateInvItems` / `CreateInvItem` | 1665 / 7 | 7,910 / 0,025 | 3,250 / 0,003 | 0,35 % summarily |
 | `EquipItem` | 395 | 8,172 | 3,294 | 0,35 % |
-| Daily-routine script, включая `TA_Min` | 327 | 5,015 | 5,015 | 0,53 % |
-| `TA_Min`, внутри daily routine | 1775 | 2,405 | 2,405 | 0,26 % |
-| `WayMatrix::findPoint`, внутри других строк | 2632 | 1,260 | 1,260 | 0,13 % |
+| Daily-routine script, including `TA_Min` | 327 | 5,015 | 5,015 | 0,53 % |
+| `TA_Min`, inside daily routine | 1775 | 2,405 | 2,405 | 0,26 % |
+| `WayMatrix::findPoint`, lineage | 2632 | 1,260 | 1,260 | 0,13 % |
 | `B_RefreshAtInsert` | 1052 | 2,448 | 2,448 | 0,26 % |
 
-`STARTUP_NEWWORLD` занимает 1402,366 мс inclusive / 935,809 мс script charge; `INIT_NEWWORLD` — 1,863 мс, `STARTUP_GLOBAL` — 0,002 мс, `INIT_GLOBAL` — 0,001 мс. Daily routine вызывается у 327 NPC: 327 разных `RTN_*`, не одна тяжёлая общая routine. Главная повторяющаяся работа — вставка/физика и применение внешнего вида, а не глобальные INIT.
+`STARTUP_NEWWORLD` takes 1402,366 ms inclusive / 935,809 ms script charge; `INIT_NEWWORLD` — 1,863 ms, `STARTUP_GLOBAL` — 0,002 ms, `INIT_GLOBAL` — 0,001 ms. Daily routine induced 327 NPC: 327 different `RTN_*`Not one heavy common routine. The main repetitive work is the insertion/physics and application of appearance, not global INIT.
 
-В [цепочке `Wld_InsertNpc`](../../../OpenGothic/common/game/gamescript.cpp) после `world.addNpc` идёт `fixNpcPosition(..., 0, 150)`. После всех скриптов [`Npc::resetPositionToTA`](../../../OpenGothic/common/world/objects/npc.cpp) снова ставит NPC в TA/WP и вызывает `fixNpcPosition(..., 0, 100)`. Это **два прохода**, но не доказанные одинаковые запросы: исходная spawn-точка, конечная routine, смещение 150/100 см и занятость мира могут различаться. Например, `NW_CITY_ENTRANCE_01` используется при вставке 172 раз.
+ [chain `Wld_InsertNpc`](../../../OpenGothic/common/game/gamescript.cpp) is coming after `world.addNpc`  `fixNpcPosition(..., 0, 150)`. After all the scripts, [`Npc::resetPositionToTA`](../../../OpenGothic/common/world/objects/npc.cpp) puts NPC back into TA/WP and calls `fixNpcPosition(..., 0, 100)`. These are **two-way**, but unproven identical queries: the original spawn point, the final routine, the 150/100 cm offset, and the world’s employment may vary. For example, `NW_CITY_ENTRANCE_01` is used to insert 172 once.
 
 ### Flame summary script
 
-CPU на загрузку = агрегат трёх профилей / 3; знаменатель долей — **1695,0 мс CPU / 5085 samples**, включая resource loaders. Таблица объединяет верх inclusive и self; inclusive родительских строк перекрывается.
+CPU  = loading aggregate of three profiles / 3; the denominator of shares is **1695,0 ms CPU / 5085 samples**, including resource loaders. The table combines the top of inclusive and self; inclusive the parental lines overlap.
 
-| Native frame | Inclusive, мс / % | Self, мс / % |
+| Native frame | Inclusive, ms / % | Self, ms / % |
 |---|---:|---:|
 | `DaedalusVm::unsafe_call` | 1286,7 / 75,91 | 0,3 / 0,02 |
 | `DaedalusVm::exec` | 1285,3 / 75,83 | 10,7 / 0,63 |
@@ -68,60 +68,60 @@ CPU на загрузку = агрегат трёх профилей / 3; зна
 | `HitZones::fit` | 315,3 / 18,60 | 124,0 / 7,32 |
 | `JPH::QuadTree::CollideAABox` | 252,3 / 14,89 | 100,7 / 5,94 |
 | `ModelData::readAnimation` | 211,7 / 12,49 | 44,3 / 2,62 |
-| `JPH::MeshShape::CastRay` (основной clone) | 72,3 / 4,27 | 67,7 / 3,99 |
+| `JPH::MeshShape::CastRay` (basic clone) | 72,3 / 4,27 | 67,7 / 3,99 |
 | libc `@0x196ff0` | 55,3 / 3,26 | 55,3 / 3,26 |
 | libc `@0xac7c4` | 55,3 / 3,26 | 55,3 / 3,26 |
 | libc `@0xb1bdb` | 98,7 / 5,82 | 50,3 / 2,97 |
 | `segmentDist` | 45,7 / 2,69 | 45,7 / 2,69 |
 | `free` | 44,0 / 2,60 | 44,0 / 2,60 |
 
-Большой inclusive VM — её внешние вызовы. Self `exec` — 10,7 мс; сумма self всех именованных `zenkit::*`, включая decode/read helpers, — 37,3 мс / 2,20 % sampled CPU фазы. `pop_string` — 1,3 мс inclusive, `toupper` — 1,7 мс, `std::string::_M_mutate` — 7,0 мс inclusive / 4,3 self. Это не полная перепись всех строковых операций, особенно внутри нерасшифрованной libc, но оснований объявлять строки или dispatch VM главным hotspot нет.
+ inclusive VM: External challenges. Self `exec` — 10,7 ms; sum self all-named `zenkit::*`including decode/read helpers, — 37,3 m/ 2,20 % sampled CPU phase. `pop_string` — 1,3  inclusive, `toupper` — 1,7 ms, `std::string::_M_mutate` — 7,0 ms inclusive / 4,3 self. This is not a complete census of all string operations, especially within undeciphered libc, but there is no reason to declare strings or dispatch VM to be the main hotspot.
 
-У применения модели есть конкретный повтор внутри одного external: [`Npc::setVisualBody`](../../../OpenGothic/common/world/objects/npc.cpp) создаёт body view, вызывает `MdlVisual::setVisualBody`, затем `updateArmor`, который снова ставит body/armor. Оба пути идут через [`MdlVisual::implSetBody`](../../../OpenGothic/common/graphics/mdlvisual.cpp), установку skeleton/pose и `fitHitZones`. [`HitZones::fit`](../../../OpenGothic/common/graphics/mesh/hitzones.cpp) пересчитывает геометрию по точкам меша/костям; этот CPU-результат не становится общим только от наличия resource cache.
+The model application has a specific repeat within one external: [`Npc::setVisualBody`](../../../OpenGothic/common/world/objects/npc.cpp) creates body view, causes `MdlVisual::setVisualBody`, then `updateArmor`, which puts back in body/armor. Both routes go through [`MdlVisual::implSetBody`](../../../OpenGothic/common/graphics/mdlvisual.cpp), skeleton/pose installation and `fitHitZones`. [`HitZones::fit`](../../../OpenGothic/common/graphics/mesh/hitzones.cpp) recalculates geometry by points of mesh/bones; this CPU result does not become common only from the presence of resource cache.
 
-### Что повторяется
+### What's happening again
 
-Counts/unique совпали во всех трёх quiet-повторах. Ключ `Mdl_SetVisualBody` содержит body, skin/color, head, head/teeth variants и armor; `CreateInvItems` — класс и количество.
+Counts/unique they matched all three quiet repeats. The `Mdl_SetVisualBody` key contains body, skin/color, head, head/teeth variants and armor; `CreateInvItems` — class and number.
 
-| Запрос | Вызовов / уникальных ключей | Примеры точных повторов |
+| Request | Challenges/Unique Keys | Examples of accurate repetitions |
 |---|---:|---|
-| NPC instance init | 1054 / 406 | повторные monster instances; это не одинаковые полный NPC state и RNG |
-| `Mdl_SetVisual` | 1056 / 24 | `HUMANS.MDS` 351; `Gobbo.mds` 91; `Wolf.mds` 86; `Giant_Bug.mds` 76; отдельно `HumanS.mds` 25 |
+| NPC instance init | 1054 / 406 | repeat monster instances; it is not the same as the NPC state and RNG |
+| `Mdl_SetVisual` | 1056 / 24 | `HUMANS.MDS` 351; `Gobbo.mds` 91; `Wolf.mds` 86; `Giant_Bug.mds` 76; separately `HumanS.mds` 25 |
 | `Mdl_SetVisualBody` | 1054 / 354 | `Giant_Bug_Body:0:0::0:0:-1` 76; `Blo_Body:0:0::0:0:-1` 60; `Giant_Rat_Body:0:0::0:0:-1` 57; `Wol_Body:0:0::0:0:-1` 53 |
-| `CreateInvItems` | 1665 / 158 | `ITFOMUTTONRAW:1` 325; `ITFO_APPLE:1` 86; `ITPL_PLANEBERRY:1` 72; `ITFO_BEER:1` и `ITFO_CHEESE:1` по 63 |
-| `EquipItem` | 395 / 37 | `ITMW_1H_BAU_MACE` 54; `ITMW_1H_BAU_AXE` 36; `ITMW_1H_MIL_SWORD` и `ITMW_1H_VLK_DAGGER` по 33 |
-| `TA_Min`, только имя точки | 1775 / 555 | `SHIP_DECK_29` 69; `SHIP_DECK_03` 50; `NW_CITY_SMITH_ANVIL` 45; время/action этим ключом не сравнивались |
-| `Wld_InsertNpc`, только spawn name | 1054 / 516 | `NW_CITY_ENTRANCE_01` 172; `BIGFARM` 67; `NW_MONASTERY_ENTRY_01` 25 |
+| `CreateInvItems` | 1665 / 158 | `ITFOMUTTONRAW:1` 325; `ITFO_APPLE:1` 86; `ITPL_PLANEBERRY:1` 72; `ITFO_BEER:1` and `ITFO_CHEESE:1`  63 |
+| `EquipItem` | 395 / 37 | `ITMW_1H_BAU_MACE` 54; `ITMW_1H_BAU_AXE` 36; `ITMW_1H_MIL_SWORD` and `ITMW_1H_VLK_DAGGER`  33 |
+| `TA_Min`, only point | 1775 / 555 | `SHIP_DECK_29` 69; `SHIP_DECK_03` 50; `NW_CITY_SMITH_ANVIL` 45; the /action time was not compared with this key |
+| `Wld_InsertNpc`, only spawn name | 1054 / 516 | `NW_CITY_ENTRANCE_01` 172; `BIGFARM` 67; `NW_MONASTERY_ENTRY_01` 25 |
 
-Одинаковый запрос модели — кандидат на общий неизменяемый результат геометрии. Одинаковый item-класс не разрешает клонировать результаты VM: owner/SELF, callbacks, RNG, globals и изменения скрипта могут отличаться. При цене inventory около 3 мс такой риск не окупает большой механизм шаблонов NPC.
+The same model query is a candidate for the general immutable result of geometry. The same item class does not allow the following VM: owner/SELF, callbacks, RNG, globals and script changes may vary. At inventory around 3 ms, this risk does not pay off the large pattern mechanism NPC.
 
-## Placement: что делает сброс
+## Placement: drop-off
 
-Сначала `WorldObjects` возвращает/убирает invalid NPC и отсоединяет точки. Затем каждый NPC проверяет смерть/mission items, очищает slot/interaction/AI queue/state/animation, получает текущий TA, при занятой точке ищет следующую, задаёт позицию/поворот, вызывает `fixNpcPosition`, прикрепляется к точке, auto-equip и `B_RefreshAtInsert`; снаружи синхронизируется logical body. После NPC обновляются routines и интерактивные объекты.
+ `WorldObjects` returns/removes invalid NPC and disconnects the dots. Each NPC then checks for /mission items, purifies slot/interaction/AI queue/state/animation, gets the current TA, when the occupied point searches for the next, sets the position / turn, calls `fixNpcPosition`, attaches to the point, auto-equip and `B_RefreshAtInsert`; synchronize logical body.  NPC updates routines and interactive objects.
 
-| Часть placement | Count | Wall, мс | Доля 621,851 мс |
+| Part part placement | Count | Wall, ms | Share of 621,851 ms |
 |---|---:|---:|---:|
-| Вся фаза | 1 | 621,850 | 100 % |
-| Цикл NPC (включает все следующие дочерние строки) | 1055 | 621,010 | 99,9 % |
+| The whole phase | 1 | 621,850 | 100 % |
+|  NPC (cycle includes all following child lines) | 1055 | 621,010 | 99,9 % |
 | `fixNpcPosition` | 1049 | 567,274 [564,337–571,458] | 91,2 % |
 | Auto-equip | 1049 | 39,802 [39,221–40,427] | 6,4 % |
-| Следующая незанятая точка | 275 | 5,062 [4,822–5,121] | 0,81 % |
-| Текущий TA, включая поиск WP | 1051 | 0,766 [0,741–0,780] | 0,12 % |
+| Next unoccupied point | 275 | 5,062 [4,822–5,121] | 0,81 % |
+| Current TA, including search WP | 1051 | 0,766 [0,741–0,780] | 0,12 % |
 | `B_RefreshAtInsert` | 1049 | 1,936 | 0,31 % |
 | Logical-body sync | 1050 | 0,416 | 0,07 % |
-| Routines/интерактивные объекты после NPC | 1 | 0,254 [0,249–0,317] | 0,04 % |
+| Routines/interactive objects after NPC | 1 | 0,254 [0,249–0,317] | 0,04 % |
 
-1055 посещений цикла — герой + 1054 вставки; 2 NPC уходят в invalid, остаются 1053. У трёх оставшихся мёртвых срабатывает `keepBodies`, они не переставляются. Получается 1050 успешных reset/sync, из них один герой без `fixNpcPosition`; физических reset — 1049. Это объясняет различные counts, а не потерю NPC в замере.
+1055 visits to the cycle - hero + 1054 insert; 2 NPC they're leaving invalid, they're staying 1053. The three remaining dead have `keepBodies` activated, they don't change. It works 1050 successful reset/syncOne of them is a hero without `fixNpcPosition`; physical reset — 1049. That explains the different countsnot loss NPC measured.
 
-`fixNpcPosition` сначала делает `hasCollision`; если свободно — луч +100/−200 см и допуск пола 10 см. При неуспехе перебирает радиусы 0…800 см с шагом 20 и углы через 30°, делает луч +100/−1000 см, `setPosition`, снова `hasCollision` и при успехе `updateTransform`. Raycast идёт в Jolt, не берёт готовый waypoint height как окончательный ответ.
+`fixNpcPosition` first `hasCollision`; if free, beam +100/−200 cm and floor tolerance 10 cm. If you fail, you go over the radii of 0…800 cm with a step of 20 and angles through 30°, makes a +100/−1000 cm, `setPosition`, again `hasCollision` and if successful `updateTransform`. Raycast  Jolt does not take the finished waypoint height as the final answer.
 
-Это **не массовые сотни итераций на NPC**: во всех трёх quiet-запусках 953 trial rays при вставке и 957 при финальной расстановке. В первом quiet-повторе у placement 138 вызовов без trial loop, 894 с одним trial, 17 с несколькими; максимум 22, p50=1. При вставке — 135 / 896 / 23 соответственно, максимум 9. Счётчик trial не включает отдельный луч fast path. Время уходит главным образом на сами повторяемые physics queries, а не на длинный спиральный поиск.
+This is **non-massive iterations of hundreds of NPC**: in all three quiet 953 trial rays insert and 957 at the final placement. In the first quiet repeat, placement 138 calls without trial loop, 894 with one trial, 17 with several; maximum 22, p50=1. When inserted, 135 / 896 / 23 is the maximum 9. The trial counter does not include a separate beam fast path. Time is mostly spent on repeating itself physics queriesNot a long spiral search.
 
 ### Flame summary placement
 
-Знаменатель — **747,0 мс CPU на загрузку / 2241 samples**. Условия и ограничения inclusive те же, что у script.
+The denominator — **747,0 ms CPU for download / 2241 samples**. The conditions and limitations of inclusive are the same as those of script.
 
-| Native frame | Inclusive, мс / % | Self, мс / % |
+| Native frame | Inclusive, ms / % | Self, ms / % |
 |---|---:|---:|
 | `WorldObjects::resetPositionToTA` | 437,7 / 58,59 | 0,3 / 0,04 |
 | `GameScript::fixNpcPosition` | 417,3 / 55,87 | 0 / 0 |
@@ -129,78 +129,78 @@ Counts/unique совпали во всех трёх quiet-повторах. Кл
 | `JPH::QuadTree::CollideAABox` | 241,7 / 32,35 | 95,0 / 12,72 |
 | `CollideShape::MyCollector::AddHit` | 141,0 / 18,88 | 44,0 / 5,89 |
 | `CastRay::MyCollector::AddHit` | 118,3 / 15,84 | 24,0 / 3,21 |
-| `JPH::MeshShape::CastRay` (основной clone) | 59,7 / 7,99 | 55,7 / 7,45 |
+| `JPH::MeshShape::CastRay` (basic clone) | 59,7 / 7,99 | 55,7 / 7,45 |
 | `HitZones::fit` | 47,3 / 6,34 | 18,7 / 2,50 |
 | `Npc::usesSimplifiedMovement` | 31,7 / 4,24 | 30,7 / 4,11 |
 | `__popcountdi2` | 26,3 / 3,53 | 26,3 / 3,53 |
 | `JPH::MeshShape::sCollideConvexVsMesh` | 46,0 / 6,16 | 22,0 / 2,95 |
 
-### Какие поиски линейны
+### Which searches are linear
 
-- [`WayMatrix::findPoint`](../../../OpenGothic/common/world/waymatrix.cpp): короткий обратный проход start points, затем `lower_bound` по отсортированным именам. Только inexact fallback сканирует все точки. `addRoutine` и `currentTaPoint` без routine запрашивают exact; это не 1053 полных сканирования waynet по имени. В placement — 724 вызова / 0,392 мс.
-- `currentRoutine`: линейно по небольшому массиву routines **этого NPC**, при необходимости второй проход; уже содержит указатель на WP. Вся группа current TA — 0,766 мс.
-- `findNextPoint`: линейно по `indexPoints`, ищет ближайшую незанятую точку; 275 вызовов / 5,062 мс. Locks меняются в порядке вставок, поэтому простой кэш ответа по имени неверен.
-- [`NpcBodyList::hasCollision`](../../../OpenGothic/common/physics/dynamicworld.cpp): frozen-массив ограничен диапазоном X через binary search, а `body` проходится целиком; у пары сначала проверяется `usesSimplifiedMovement`. Это повторный линейный проход по телам, **реально присутствующий в профиле**, в отличие от предполагаемого линейного WP name lookup.
-- `Inventory::findByClass`, выбор лучшего оружия: линейные проходы по инвентарю. Начальный `EquipItem` дешёв, а auto-equip после TA стоит 39,8 мс и повторно обновляет представление/зоны попадания.
-- Лучи/shape queries используют дерево Jolt, не линейный обход всех треугольников. Возможный выигрыш — меньше запросов/более узкий набор кандидатов или повторное использование неизменяемой части ответа, а не «добавить первый индекс физики».
+- [`WayMatrix::findPoint`](../../../OpenGothic/common/world/waymatrix.cpp): short return pass start points, then `lower_bound` by sorted names.  inexact fallback scans all points. `addRoutine`  `currentTaPoint` without routine is requested exact; this is not a 1053 full waynet scan by name.  placement — 724 call / 0,392 ms.
+- `currentRoutine`: linearly over a small routines **this NPC** array, second pass if necessary; already contains a signpost to WP. The entire current TA — 0,766 ms.
+- `findNextPoint`: linearly on `indexPoints`, looking for the nearest unoccupied point; 275 call/ 5,062 ms. Locks change in order of insertions, so a simple cache of the answer by name is incorrect.
+- [`NpcBodyList::hasCollision`](../../../OpenGothic/common/physics/dynamicworld.cpp): frozen-the array is limited to the X range via binary search, and `body` runs entirely; couples are tested first `usesSimplifiedMovement`. This is a repeated linear passage through bodies, **profile-wise**, as opposed to the assumed linear passage WP name lookup.
+- `Inventory::findByClass`, choosing the best weapons: linear passes through inventory. The initial `EquipItem` is cheap, and the auto-equip after TA costs 39,8 ms and re-updates the view/hit zones.
+- Rays/shape queries use tree JoltNot a linear circumvention of all triangles. Possible gain: fewer queries/ narrower candidate sets or reuse of an unchanging part of the answer rather than adding "a first index of physics".
 
-## Распределение по NPC и расстоянию
+## Distribution by NPC and distance
 
-Медианы статистик трёх quiet-запусков. В первой строке — собственная категория script, включая движок из externals, но без resource loaders; во второй — весь вклад `Wld_InsertNpc` в ту же категорию. Они вложены, не складываются. В финальной строке отброшены 2 удаляемых NPC, но оставлены 3 почти бесплатных `keepBodies` и герой.
+Median statistics of three quiet-runs. The first line is the script category, including the engine from externals, but without it resource loaders; the second is all the contributions of `Wld_InsertNpc` to the same category. They're nested, they don't add up. The final line discards 2 of the NPC removables, but leaves 3 of the almost free `keepBodies` and hero.
 
-| На один NPC / вызов | n на запуск | Сумма, мс | p50, мс | p95, мс | p99, мс | Максимум среди всех трёх запусков, мс |
+| One NPC /call | n launch | Amount, Ms | p50, ms | p95, ms | p99, ms | The most of all three launches, MS |
 |---|---:|---:|---:|---:|---:|---:|
 | VM instance init + daily routine, script own | 1054 | 368,917 | 0,387 | 0,585 | 0,701 | 1,383 |
 | `Wld_InsertNpc`, script charge | 1054 | 934,049 | 0,792 | 1,640 | 2,271 | 2,918 |
-| Placement оставшихся NPC | 1053 | 620,951 | 0,486 | 1,209 | 1,897 | 2,909 |
+| Placement remaining NPC | 1053 | 620,951 | 0,486 | 1,209 | 1,897 | 2,909 |
 
-Инициализация относится к 406 script instances, вызываемым 1054 раза. Это преимущественно повторяемая работа на NPC, не один секундный outlier. Тяжёлые resource misses исключены только в соответствии с определением исходной категории script: например, первый `Mdl_*` может быть значительно дороже inclusive.
+Initialization refers to 406 script instances caused by 1054 times. This is mostly repeatable work on NPC, not one second outlier. Heavy resource misses excluded only in accordance with the definition of the original category script: for example, the first `Mdl_*` it could be much more expensive inclusive.
 
-Позиции измерены **после** reset/sync для 1050 переставленных NPC. Три `keepBodies` уже не тратят время на точную расстановку; их расстояния не записаны. Counts ниже одинаковы в трёх запусках; время — медиана. Near — геометрия относительно клетки героя 64 м, без приписывания заранее фактического tier или camera ring.
+Positions measured by **after** reset/sync for 1050 reset NPC. Three `keepBodies` they no longer spend time on accurate placement; their distances are not recorded. Counts below are the same in three launches; time-median. Near — geometry relative to the hero's 64 m cell, without attributing a pre-actual tier or camera ring.
 
-| Группа | NPC / доля всех 1053 | Placement этих NPC, мс / доля всей фазы |
+| Group | NPC / share 1053 | Placement  NPC, m/share of the entire phase |
 |---|---:|---:|
-| В пределах Near entry, Chebyshev radius ≤2 | 151 / 14,3 % | 80,576 / 13,0 % |
-| В пределах Full/Near exit, radius ≤3 | 339 / 32,2 % | 212,822 / 34,2 % |
-| Вне Near entry, radius >2 | 899 / 85,4 % | 540,375 / 86,9 % |
-| Вне Full/Near exit, radius >3 | 711 / 67,5 % | 408,129 [405,624–410,739] / 65,6 % |
+| Within Near entry, Chebyshev radius ≤2 | 151 / 14,3 % | 80,576 / 13,0 % |
+| Within Full/Near exit, radius ≤3 | 339 / 32,2 % | 212,822 / 34,2 % |
+| Out Near entry, radius >2 | 899 / 85,4 % | 540,375 / 86,9 % |
+| Out Full/Near exit, radius >3 | 711 / 67,5 % | 408,129 [405,624–410,739] / 65,6 % |
 
-Радиальное расстояние: ≤128 м — 67 NPC; 128…256 — 262; 256…512 — 605; >512 — 116. Максимальное 3D-расстояние до героя **743,146 м**, ни одного переставленного NPC дальше 1000 м. [`Camera::zFar`](../../../OpenGothic/common/camera.cpp) равен 100000 см. **Вывод (inference):** при обычной камере у героя большинство/все этих NPC уже в Far; ожидание входа именно в Far не даст ожидаемой экономии. Реальная возможность — Near/Simplified, с prewarm до Near. Число 711 — геометрическая верхняя граница консервативных кандидатов, не доказанный список разрешённых отсрочек: нужны исключения tier, native combat, scripts/read barriers и возможность немедленной материализации перед save.
+Radial distance: ≤128 m — 67 NPC; 128…256 — 262; 256…512 — 605; >512 — 116. Maximum 3D distance to **743,146 m** hero, no repositioned NPC beyond 1000 m. [`Camera::zFar`](../../../OpenGothic/common/camera.cpp) equal to 100000 cm. **Conclusion (inference):** in a normal camera, most of these characters NPC already Far; expecting to enter Far will not give the expected savings. Real Opportunity: Near/Simplified, with prewarm to Near.  711 is the geometric upper limit of conservative candidates, an unproven list of permitted deferrals  tier, native combat, scripts/read barriers and the ability to materialize immediately before the save.
 
-## Ранжирование возможных исправлений — только inference
+## Ranking of possible corrections - only inference
 
-Все числа ниже — **инженерные оценки/inference на Ryzen**, не измеренный эффект реализации и не перенос на Mac. Накладывающиеся варианты нельзя складывать.
+All numbers below are **engineering assessments of /inference  Ryzen**, unmeasured implementation effect and not transfer to Mac. Overlaid options cannot be folded.
 
-| Приоритет | Возможный следующий шаг | Оценка экономии и основание (inference) | Риски / условие принятия |
+| Priority | Possible next step | Estimation of savings and basis (inference) | Risks/condition of acceptance |
 |---|---|---|---|
-| 1 | Уменьшить повторные ground/overlap queries в обоих `fixNpcPosition`: проверяемый floor hint/cache статической части, сохранение необходимой динамической проверки; переиспользовать результат только при доказанно одинаковом входе | **340–620 мс**, если убрать 30–55 % от измеренных 1132 мс двух проходов. Это сценарий, не известный hit rate; верхний бюджет — оба fix, не вся VM | Spawn и TA часто различаются; offset 150/100 см; NPC/двери/movable vobs меняют препятствия. Нужны ключ/инвалидация и прежний порядок/результат, особенно если startup немедленно читает позицию |
-| 2 | Отложить физически точную placement для далёкого Simplified, сохранив логический TA/состояние; материализовать по read/tier/save barrier | **250–370 мс** для radius >3; измеренный потолок всех затрат этих 711 NPC — **408 мс**. Альтернатива для fresh Near radius >2: **350–490 мс**, потолок 540 мс. Пересекается с п. 1 | Нельзя откладывать сами inventory/TA/refresh, видимые скриптам; нельзя сохранять приблизительную позицию как точную. Far=1000 м сам по себе не полезный триггер. Требуются дневной паритет и проверка первого входа в Near |
-| 3 | Кэш неизменяемого результата `HitZones::fit` по skeleton/body/head/attachments и параметрам fit; объединить две установки body внутри одного `Mdl_SetVisualBody` | **80–180 мс** из 288 мс script charge применения тела, при устранении 30–60 % этой работы. Повторяется 1054 body tuples при 354 ключах; не каждый tuple даёт одинаковую геометрию | Armor/head/skeleton и настройки fit входят в инвалидацию. Нельзя делить mutable pose/владельца или незаметно менять collision/hit zones. Выигрыш кэша и coalescing пересекается |
-| 4 | Индекс/локальный набор кандидатов для unsorted `NpcBodyList::body`, вычисление неизменного tier-предиката вне прохода пар | **20–60 мс** суммарно двух фаз; sampled placement показывает 46,7 мс inclusive vector collision scan и 30,7 мс self `usesSimplifiedMovement` под иной нагрузкой | Уже внутри п. 1. Сохранить порядок и набор контактов, normals/depth и исключения Simplified; перестановка кандидатов может менять конечную позицию |
-| 5 | Не повторять auto-equip, если inventory revision, условия использования и выбранное оружие доказанно не изменились; объединить обновление представления | **15–30 мс** из 39,8 мс placement auto-equip | `B_RefreshAtInsert`, callbacks, условия экипировки, оружие/инвентарь после загрузки и save должны оставаться прежними; не путать с дешёвым начальным `EquipItem` |
-| 6 | Индекс nearest unlocked points / маленькие улучшения TA/name lookup | **1–4 мс**; measured budgets 5,1 мс next-point, 0,8 мс current TA, 1,3 мс script named lookup | Locks/alias/case и порядок tie-break. Exact name index уже есть; общий новый name cache ради секунд не обоснован |
-| 7 | Item prototype cache или улучшение VM dispatch/строк | Inventory: **0–3 мс** из ~3,3 мс script charge. VM/строки: **0–20 мс**, низкая уверенность; self `exec` не главный бюджет | Полный снимок NPC/результата скрипта опасен из-за SELF/globals/RNG/callbacks и saves; libc не полностью символизирована. Не начинать с клонирования NPC или новой VM |
-| 8 | Параллелить только чистые вычисления геометрии/fit, оставив VM и публикацию последовательными | **50–120 мс**, если распараллеливается существенная часть п. 3; после хорошего кэша выгода меньше. Для параллельного STARTUP целиком **0 мс зачтённой экономии** | Единственная VM имеет общие PC/stack/SELF/instance/globals; вставки NPC, RNG и physics/point locks зависят от порядка. Свободно распараллелить 1053 instance init нельзя |
+| 1 | Reduce repetition ground/overlap queries both `fixNpcPosition`: verifiable floor hint/cache static part, maintaining the necessary dynamic check; reuse the result only when the same input is proven | **340–620 ms**, remove 30–55 % from the measured 1132 ms of two passes. It's a script not known hit rate; top budget - both fixnot all VM | Spawn  TA is often different; offset 150/100 cm; NPC//movable vobs doors change obstacles. Key/disablement and previous order/result are needed, especially if startup reads the position immediately |
+| 2 | Delay the physically accurate placement for distant Simplified, retaining the logical TA/state; materialize read/tier/save barrier | **250–370 ms** for radius >3; the measured ceiling of all these costs 711 NPC — **408 ms**. Alternatives for fresh Near radius >2: **350–490 ms**, ceiling 540 ms. Crossing with p. 1 | You can not postpone the inventory/TA/refresh itself, visible to scripts; it is not possible to maintain an approximate position as accurate. Far=1000 I'm not a useful trigger in itself. Requires daily parity and first entry check Near |
+| 3 | Cache of the unchanging `HitZones::fit` result by skeleton/body/head/attachments and parameters fit; combine two body installations within one `Mdl_SetVisualBody` | **80–180 ms** from 288 ms script charge application of the body, while eliminating 30–60 % of this work. Repeat 1054 body tuples with 354 keys; not every tuple has the same geometry | Armor/head/skeleton  fit settings are included in the disability. You cannot share mutable pose/owner or change it discreetly collision/hit zones. Cache win and coalescing overlap |
+| 4 | Index/local candidate set for unsorted `NpcBodyList::body`, calculation of unchanging tier predicate outside pair passage | **20–60 ms** two-phase; sampled placement shows 46,7 ms inclusive vector collision scan and 30,7 ms self `usesSimplifiedMovement` under different load | Inside the p. 1. Keep order and set of contacts, normals/depth and exceptions Simplified; replacement of candidates may change the final position |
+| 5 | Do not repeat auto-equip unless inventory revision, terms of use and weapon of choice have been proven unchanged; unite presentation | **15–30 ms**  39,8 ms placement auto-equip | `B_RefreshAtInsert`, callbacks, equipment conditions, weapons/inventory after loading and save must remain the same; not to be confused with cheap initial `EquipItem` |
+| 6 |  nearest unlocked points Index / Small Improvements TA/name lookup | **1–4 ms**; measured budgets 5,1 ms next-point, 0,8 ms current TA, 1,3 ms script named lookup | Locks/alias/case order tie-break. Exact name index already; the new name cache is not justified for the sake of seconds |
+| 7 | Item prototype cache improvement of VM dispatch/strings | Inventory: **0–3 ms**  ~3,3 ms script charge. VM/ **0–20 ms**, low confidence, low confidence; self `exec` not-for-profit | The full NPC/script result is dangerous because of SELF/globals/RNG/callbacks and saves; libc not fully symbolic. Do not start with a new cloning or NPC cloning VM |
+| 8 | Parallel only pure calculations of the geometry /fit, leaving VM and publication consistent | **50–120 ms**, if a substantial portion of the p. 3; after a good cache, the benefit is less. For parallel STARTUP entirely **0 ms savings** | The only VM has a common PC/stack/SELF/instance/globals;  NPC, RNG and physics/point locks inserts depend on the order of the.  1053 instance init cannot be freely parallelized |
 
-Первый кандидат для точного сохранения поведения — физические запросы; для отдельного изменения допуска — deferred placement. Оптимистичный неперекрывающийся сценарий п. 1 + 3 + 5 даёт примерно **0,44–0,83 с Ryzen (inference)**. Достижимость **Mac ≤4 с** требует свежего Mac warm load после кэшей и замера выбранной реализации; коэффициент Ryzen→Mac здесь не вводится.
+First candidate for accurate behavior preservation: physical queries; separately — deferred placement. The Optimistic Non-Overlapping Scenario P. 1 + 3 + 5 roughly **0,44–0,83 s Ryzen (inference)**.  **Mac ≤4 with** Achievability Requires Fresh Mac warm load After Caches and Measurement of Selected Implementation;  Ryzen→Mac is not included here.
 
-### Сохранения, немедленные чтения и 6c
+### Preservations, immediate readings and 6c
 
-В этой работе форматы/содержимое saves, скрипты, порядок и результаты загрузки не менялись. Будущая отсрочка должна сохранить старые saves и корректно материализовать pending state до нового save, world switch, явного teleport/query и перехода в tier, которому нужна точная физика. `Npc_GetDistToNpc`, ближайший WP/FP, detection/availability, чтения equipped/inventory сразу после startup — причины не удалять работу без read barrier. Это перечень рисков, не утверждение, что все такие startup-чтения уже переписаны и проверены.
+In this work, the saves formats/contents, scripts, order and download results did not change. The future postponement should preserve the old saves and materialize pending state correctly to the new save, world switch, explicit teleport/query and transition to tier, which needs precise physics. `Npc_GetDistToNpc`,  WP/FP, detection/availability, equipped/inventory readings immediately after startup – reasons not to delete work without read barrier. This is a list of risks, not a claim that all such startup readings have already been rewritten and verified.
 
-Минимальный будущий gate — [допуски 6c](../../../scripts/bench/npc-day-parity.tolerances-6c.json) и [строгий контроль](../../../scripts/bench/npc-day-parity.tolerances.json): TA ≥99,5 %, ZS ≥99 %, stationary-both position p95 ≤1 м, raw/scheduled ZS starts ≥99 %, mutual-nearest start shift p95 ≤8 игровых секунд, смерти/HP/missing идентичны. До 3 отличающихся inventory NPC допустимы **только с доказанной разрешённой script random/iteration причиной**, не как бюджет на произвольные ошибки. Full и выключенный Simplified-switch сохраняют строгий идентичный gameplay journal. Здесь сутки не запускались: диагностические scopes не меняют механику; требуемая проверка — `load_rewind` с probe off.
+The minimum future gate — [tolerance 6c](../../../scripts/bench/npc-day-parity.tolerances-6c.json) and [strict control](../../../scripts/bench/npc-day-parity.tolerances.json): TA ≥99,5 %, ZS ≥99 %, stationary-both position p95 ≤1 m raw/scheduled ZS starts ≥99 %, mutual-nearest start shift p95 ≤8 game seconds /HP/missing is identical to death. Do 3 differing inventory NPC permissible **proven script random/iteration -permissible cause only**Not as a budget for arbitrary errors. Full and off Simplified-switch maintain strict identical gameplay journal. Here the day did not start: diagnostic scopes does not change the mechanics;  `load_rewind` with probe off.
 
-## Проверки
+## Checks
 
-- `python3 scripts/check.py run`: exit 0, **0 выбранных Python-тестов** для C++/документов; новые тесты не добавлялись.
-- Mac: `CMAKE_BUILD_PARALLEL_LEVEL=2 scripts/build-engine.sh`, финальные scopes/clock — exit 0. Игрового Mac-бенча не было; тяжёлые игровые измерения шли только на Ryzen.
-- Linux: `Gothic2Notr`/storygraph через `gq`, финальная пересборка с raw-clock scopes — exit 0, подготовка 293 с; завершающий target build — exit 0. Дополнительных системных пакетов/изменений настроек нет.
-- `SCENARIO=load_rewind scripts/ryzen.sh e2e`, финальный код, probe off: **4 checks, 0 failed, exit 0, 48 с**, **0 loadprobe lines**. Предыдущий проход до уточнения Linux clock также 4/0, 48 с; регрессия не запускалась.
-- Перечитан diff: только зонд и его точки измерения, этот отчёт, ссылки в baseline/карте; оптимизаций и изменений load order нет.
+- `python3 scripts/check.py run`: exit 0, **0 selected Python tests** for C++/documents; no new tests were added.
+- Mac: `CMAKE_BUILD_PARALLEL_LEVEL=2 scripts/build-engine.sh`, final scopes/clock — exit 0. There was no Mac bench game; the heavy game measurements were only Ryzen.
+- Linux: `Gothic2Notr`/storygraph via `gq`, the final reassembly from raw-clock scopes — exit 0, preparation of 293 s; final target build — exit 0. No additional system packages/setting changes.
+- `SCENARIO=load_rewind scripts/ryzen.sh e2e`, final code, probe off: **4 checks, 0 failed, exit 0, 48 with**, **0 loadprobe lines**. Previous pass to Linux clock also 4/0, 48 s; regression failed.
+-  diff: only the probe and its measuring points, this report, links in the baseline/map; no load order optimizations or changes.
 
-## Сырые данные на NAS
+## Raw data on NAS
 
-Пути — текст, не ссылки на общедоступное хранилище. `gq --archive` переносил результаты со сверкой. Профили `.er` содержат архивы соответствующих бинарников; исходники оригинальных игровых данных в git не добавлены.
+Paths – text, not links to public storage. `gq --archive` transpose the results.  `.er` profiles contain archives of relevant binary; original game data source not added to git.
 
 ```text
 /mnt/shared/gothic-ai/startup-profile/reference/plain-{1,2,3}/game.log
@@ -219,30 +219,30 @@ Counts/unique совпали во всех трёх quiet-повторах. Кл
 /mnt/shared/gothic-ai/startup-profile/checks/
 ```
 
-Объёмы архивированных наборов: reference **1 407 658 806 байт**, detailed **1 456 486 311 байт**, окончательный sampling **1 416 456 193 байт**. Вне зачётных таблиц оставлены подготовительные профили; окончательные flame summaries лежат **только в `flames-accepted/`**.
+Archived sets: reference **1 407 658 806 byte**, detailed **1 456 486 311 byte**, final sampling **1 416 456 193 byte**. Preparatory profiles left outside the scorecards; final flame summaries lay **only `flames-accepted/`**.
 
-## Итог: одна проверка пола при старте (#963)
+## Bottom line: one floor check at start (#963)
 
-2026-11-11, решение пользователя: **режим loose по умолчанию**. `Wld_InsertNpc` в окне `STARTUP_*`/`INIT_*` нового мира не вызывает `fixNpcPosition`; NPC стоит там, куда его поставила вставка, а финальная расстановка делает свою проверку от точки TA. Отложенная проверка выполняется (точным повтором: более новые тела скрыты через `DynamicWorld::setNpcReplaySeq`) перед externals, которые читают или меняют NPC (классы none/args/all по имени, неизвестные — all), для более новых соседей аргумента, тело которого может измениться (`npc_changeattribute` при трёх смертях на старте), и в конце окна. Код — `common/game/gamescript_startupfloor.*`.
+2026-11-11, user-generated: **regime loose default**. `Wld_InsertNpc`  `STARTUP_*`/`INIT_*` window does not cause a new world `fixNpcPosition`; NPC it stands where the insert put it, and the final arrangement makes its check from the point TA. Delayed inspection is performed (by exact repetition: newer bodies are hidden through the `DynamicWorld::setNpcReplaySeq`) before externalswho read or change NPC (classes none/args/all by name unknowns - all), for newer neighbors of the argument, whose body can change (`npc_changeattribute` with three deaths at the start), and at the end of the window. Code — `common/game/gamescript_startupfloor.*`.
 
-Ответ на вопросы 1–2 ниже. Скрипты читают в окне только 3 вставленных NPC; главный читатель — сама расстановка: финальная проверка каждого NPC сталкивается с ещё не переставленными соседями в их позициях после вставки. Поэтому точный режим (`OPENGOTHIC_STARTUP_FLOOR_DEFER=exact`, барьеры и в расстановке) побайтно совпадает с прежним путём по всем 1053 NPC, но всё равно выполняет 1020 из 1054 отложенных проверок и не быстрее. Офлайн-симуляция Codex: даже точный повтор с барьерами на каждый запрос требует 930–1020 проверок — радиус проверки 950 см и плотность точек TA делают зависимость плотной.
+Answer to 1–2 questions below. Scripts read in the 3 window only inserted NPC; the main reader is the layout itself: the final test of each NPC faces the still-unreplaced neighbors in their positions after insertion. Therefore, the exact mode (`OPENGOTHIC_STARTUP_FLOOR_DEFER=exact`, barriers and in the arrangement) is byte the same as the previous path for all 1053 NPC, but still performs 1020 from 1054 deferred checks and no faster. Offline Codex simulation: Even accurate repetition with barriers to each request requires 930–1020 checks – 950 cm verification radius and TA point density make the relationship dense.
 
-Loose пропускает барьеры расстановки: 1030 из 1054 проверок не выполняются, 24 выполняются (3 — externals, 21 — соседи). Цена — 21 из 1053 NPC стартуют на 0,5–2 м в стороне (крысы, жуки, кабаны, снапперы, луркер, овца, крестьянин BAU_962, бандит BDT_10311); результат детерминирован (5 прогонов на Ryzen и прогон на dev-ubuntu дали одинаковые позиции).
+Loose omits the placement barriers: 1030 from 1054 checks are not performed 24 is executed (3 — externals, 21 – neighbors). Price - 21 from 1053 NPC start at 0,5–2 m sideways (rats, beetles, boars, snappers, harker, sheep, BAU_962 peasant, bandit BDT_10311); the result is determined (5 runs on Ryzen and run on dev-ubuntu gave the same position).
 
-| Проверка, свежий NEWWORLD, безэкранный lockstep | `=0` (прежний путь) | loose (по умолчанию) |
+| Check, fresh NEWWORLD, screenless lockstep | `=0` (past) | loose (default) |
 |---|---:|---:|
-| `scripts_startup` (скрипты + расстановка), Ryzen `quiet`, n=5, мс | 4136 [4002–4220] | **2845 [2817–2907]** |
-| То же, dev-ubuntu, n=1, мс | 3509 | 2382 |
-| NPC с другой позицией после старта | — | 21 из 1053 |
-| `npc-day-parity` 30 мин против `=0`, tolerances-6c | — | pass (ZS/TA/HP/инвентарь 100 %, p95 стоящих 0 м) |
+| `scripts_startup` (scripts + arrangement) Ryzen `quiet`, n=5Ms | 4136 [4002–4220] | **2845 [2817–2907]** |
+| Same dev-ubuntu, n=1Ms | 3509 | 2382 |
+| NPC post-launch | — | 21 from 1053 |
+| `npc-day-parity` 30 mine `=0`, tolerances-6c | — | pass (ZS/TA/HP/inventory 100 %, p95 standing 0 m) |
 
-Полные сутки с tolerances-6c прошли в PR до слияния с main (Codex, 2026-11-05). После слияния: сборки Linux (GCC) и Mac, e2e `load_rewind` на Ryzen — 4 проверки, 0 провалов. Загрузка сохранения через этот путь не идёт.
+Full day with tolerances-6c passed PR before merging main (Codex, 2026-11-05). After the merger: Linux (GCC) and Mac, e2e `load_rewind` on Ryzen — 4 checks, 0 failures. Downloading the save through this path does not go.
 
-## Открытые вопросы следующего шага
+## Open questions of the next step
 
-Вопросы 1–2 закрыты [итогом #963](#итог-одна-проверка-пола-при-старте-963).
+ 1–2 issues closed [summarily #963](#bottom-line-one-floor-check-at-start-963).
 
-1. У какой доли initial/TA fix совпадут не только NPC/WP, но входная позиция, shape и collision generation? Сейчас измерены два дорогих прохода, а не доказанный процент переиспользуемых ответов.
-2. Какие startup-чтения потребуют точной материализации далёкого NPC, и достаточна ли уже существующая logical-body/read-barrier обвязка для нового вида отсрочки?
-3. Какой минимальный неизменяемый ключ `HitZones::fit` сохраняет результат при смене body/head/armor/skeleton? Повторные Mdl tuples — свидетельство возможности, не готовая спецификация кэша.
-4. Каков текущий warm load на Mac после census/pipeline/MSL-кэшей и какой из предложенных вариантов действительно нужен для ≤4 с? Этот PR не измеряет Mac runtime и не обещает достижение цели.
+1. What share initial/TA fix not only coincide NPC/WPbut the entry position shape and collision generation? Two expensive passes are measured, not the proven percentage of overused answers.
+2. Which startup readings will require accurate materialization of distant NPC, and whether the existing logical-body/read-barrier binding is sufficient for a new kind of deferral?
+3. What is the minimum `HitZones::fit` unchangeable key that saves the result when you change body/head/armor/skeleton?  Mdl tuples repeats – evidence of capability, not ready cache specification.
+4. What's the current one warm load on Mac after census/pipeline/MSL-Caches and which of the proposed options is really needed for ≤4 with? This PR does not measure Mac runtime and does not promise to achieve the goal.

@@ -1,93 +1,93 @@
-# Пряди в игре лентами
+# Ribbon in the game
 
-2026-11-11. Шаг 2 пути из [разбора](quality.md#что-предлагаю). Пользователь принял вид [причёски](groom.md) и [бороды](beard.md) в Cycles и сказал: «Да, пряди в игру». Здесь — как пряди попадают в движок и чем рисуются.
+2026-11-11. Step 2 path from [parsing](quality.md#what-do-i-suggest). The user took the form of [hairstyle](groom.md) and [beard](beard.md) in Cycles and said, Yes, "put it in the game.". Here - how strands get into the engine and what are drawn.
 
-## Цель
+## Goal
 
-Причёска и борода героя в игре — те же волоски, что в эталоне Cycles: каждый волос — лента, повёрнутая к камере, в общем G-буфере, со светом ламп, бликом волос и запечённым самозатенением. Приёмка — глаз пользователя по кадрам и клипам при трёх светах рядом с рендером Cycles. Ограничитель — цена кадра (`scripts/perf.sh face`), шаг 3.
+The hairstyle and beard of the hero in the game are the same hairs as in the Cycles standard: each hair is a tape turned to the camera, in a general G buffer, with lamp light, hair glare and baked self-shading. Reception – the user’s eye on frames and clips at three lights next to the render Cycles. Limiter – frame price (`scripts/perf.sh face`), step 3.
 
-## Что взято у других
+## What's taken from others
 
-Числа и источники — в [разборе](quality.md#как-сделано-в-играх-и-в-unreal). Для лент важно:
-- **Лента не тоньше пикселя, покрытие — доля волоса в ней.** Волос 0,08 мм с полуметра — шестая часть пикселя. Frostbite и idTech растеризуют такие пряди своим compute-проходом; мы рисуем ленту шириной в пиксель и режем её покрытие хешированной альфой под TAA.
-- **Уровни детализации — счётом прядей** (idTech): пряди лежат в случайном порядке, берётся начало списка, оставшиеся пряди толще.
-- **Самозатенение запекается** в вершины (idTech): «без хорошего самозатенения волосы не читаются».
+Numbers and sources in [parsing](quality.md#as-done-in-games-and-in-unreal). It's important to tapes:
+- **The tape is not thinner than a pixel, the coating is the share of hair in it.**  0,08 mm hair from half a meter is the sixth part of the pixel. Frostbite and idTech will strip such strands with its compute pass; we draw a pixel-wide tape and cut it with hashed alpha under it TAA.
+- **Levels of detail - by strand count** (idTech): the strands are randomly placed, the beginning of the list is taken, the remaining strands are thicker.
+- **Self-shading baked** (idTech): "Without good self-shading, hair cannot be read".
 
-## Как сделано
+## Implementation
 
-**Экспорт** — [`groom_export.py`](../../../scripts/content/npc/hair/groom_export.py), numpy. Вход — пряди `groom.py` и `beard.py` и рамка головы, которую пишет экспорт головы (`head.frame.json`). Движок только рисует, поэтому всё считается здесь:
-- **Счёт.** Длинные волосы перемешаны, взяты первые 40 тысяч из 80, каждый вдвое шире. Волос — 16 точек, короткий — 6, борода — 8, щетина — 3.
-- **Нормаль поверхности причёски** в каждой точке: против градиента размытой плотности волос и головы. По ней свет считает волосы как поверхность причёски.
-- **Самозатенение**: сколько света доходит до точки сквозь волосы над ней. Из точки идут пять лучей — по нормали и на 40° в стороны — и считают волосы на пути. Сетка плотности для этого не годится: миллиметр зачёсанных волос уже задерживает половину света.
-- **Цвет** — полоска-рампа волос (`hair_ramp.png`): игра берёт цвет пряди по её оттенку.
+**Exports** — [`groom_export.py`](../../../scripts/content/npc/hair/groom_export.py), numpy. Entrance - strands `groom.py` and `beard.py` and the head frame, which writes the export of the head (`head.frame.json`). The engine only draws, so everything counts here:
+- **Account.** Long hair mixed, first 40 thousand taken from 80, each twice as wide. Hair – 16 points, short – 6, beard – 8, bristles — 3.
+- **Normal hairstyle surface** at each point: against the gradient of blurred density of hair and head. The light considers hair as the surface of a hairstyle.
+- **Self-shading**: how much light reaches the point through the hair above it. Five rays come from the point - normal and 40° to the side - and count the hair on the way. The grid density is not suitable for this: a millimeter of combed hair already delays half of the light.
+- **Colour** — hair Ramp (`hair_ramp.png`): The game takes the color of the strand by its shade.
 
-Файл `head.groom`: группы прядей с одним числом точек; на точку 32 байта — место, направление пряди, полуширина, нормаль, свет и оттенок.
+ `head.groom` file: Groups of strands with one number of dots; on the 32 point of the byte - place, direction of the strand, half-width, normal, light and shade.
 
-**Движок.**
-- `characters.json` получает `"groom": "hero/head.groom"`. Загрузчик ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp)) делает из каждой точки две вершины на одном месте и кладёт целые пряди в мешлеты по 64 вершины. Сетка головы для этого не годится: у неё предел 65 тысяч вершин.
-- Пряди — отдельный объект на кости головы (`MdlVisual::groom`), без физики и без структур трассировки.
-- Материал — запись `materials.json` с `"strand": true` (флаг корзины `BK_STRAND`), `albedo` — рампа.
-- **Вершинный шейдер** (`strandRibbon`, [`vertex_process.glsl`](../../../OpenGothic/shader/materials/vertex_process.glsl)) разводит две вершины поперёк пряди под прямым углом к направлению на глаз. Ширина — не меньше пикселя на этой глубине, покрытие — доля волоса в ней.
-- **Фрагментный шейдер** ([`main.frag`](../../../OpenGothic/shader/materials/main.frag)) берёт цвет из рампы, покрытие режет хешированной альфой. В G-буфер идут нормаль поверхности причёски, бит волос, угол пряди и запечённый свет (`orm.r`). Направление пряди берётся по производным: вдоль ленты координата «край» не меняется.
-- **Свет**: блик волос прежний ([шаги 3–4](README.md#шаги-34-как-сделано)); запечённый свет умножает солнце, лампы и небо (`hairShade`).
-- **Тени.** Волос тоньше текселя карты теней, поэтому тень бросает доля прядей, выбранная по случайному числу пряди, лентами шириной 2 мм, повёрнутыми к свету. В проход заслонов (HiZ) пряди не идут.
-- `OPENGOTHIC_GROOM_SHARE=0.25` — четверть прядей вчетверо шире: для замера цены и дальних голов.
+**Engine.**
+- `characters.json` receiver `"groom": "hero/head.groom"`. The loader ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp)) makes two vertices from each point in one place and puts whole strands into the 64 vertices. The head grid is not suitable for this: it has a limit of 65 thousand vertices.
+- A ridge is a separate object on the head bone (`MdlVisual::groom`), without physics and without tracing structures.
+- Material – `materials.json` recording with `"strand": true` ( `BK_STRAND`), `albedo` – ramp.
+- **Top shader** (`strandRibbon`, [`vertex_process.glsl`](../../../OpenGothic/shader/materials/vertex_process.glsl)) he draws two vertices across the strand at right angles to the eye. Width is not less than a pixel at this depth, the coating is the fraction of the hair in it.
+- **Fragmented shader** ([`main.frag`](../../../OpenGothic/shader/materials/main.frag)) it takes color from the ramp, it cuts with hashed alpha. In the G buffer are normal hairstyle surface, bit hair, angle of strand and baked light (`orm.r`). The direction of the strand is taken by derivatives: along the tape, the coordinate "edge" does not change.
+- **Light**: hair-flare ([stepping-step 3–4](README.md#34-steps-how-to-do-it)); baked light multiplies the sun, lamps and sky (`hairShade`).
+- **Shadows.** The hair is thinner than the texel of the shadow map, so the shadow casts the fraction of strands selected by a random number of strands, tapes with a width of 2 mm, turned to light. The gateway (HiZ) is not covered by any strands.
+- `OPENGOTHIC_GROOM_SHARE=0.25` — a quarter of strands four times wider: for measuring the price and distant heads.
 
-Выключить: убрать `groom` из `characters.json`.
+Turn off: Remove `groom` from `characters.json`.
 
-## Проба 1
+## Testing 1
 
-Голова героя 3a без карточек и без оболочки бороды, с картой кожи без нарисованной бороды; контент вне git: `~/.local/share/gothic-ai/content-tests/hero-head-3a-strands1`. Стенд [`hair-light.bench`](../../../scripts/bench/hair-light.bench), Ryzen, 1920×1080, VSM. Клипы вне git: `~/.local/share/gothic-ai/remaster/npc-hair/strands/r1/`, рядом с карточками — `strands/compare/*-cards-vs-strands.mp4`.
+Head of 3a hero without cards and without beard shell, with a map of skin without a drawn beard; content git: `~/.local/share/gothic-ai/content-tests/hero-head-3a-strands1`. Test setup [`hair-light.bench`](../../../scripts/bench/hair-light.bench), Ryzen, 1920×1080, VSM. Clips outside git: `~/.local/share/gothic-ai/remaster/npc-hair/strands/r1/`, next to cards — `strands/compare/*-cards-vs-strands.mp4`.
 
-![Факел, солнце, свеча: три четверти, крупно, со спины](strands-3a-ingame.jpg)
+![Torch, sun, candle: three-quarters, large, from the back](strands-3a-ingame.jpg)
 
-![Эталон Cycles и игра на солнце: три четверти и со спины](strands-3a-vs-cycles.jpg)
+![ Cycles benchmark and sun game: three-quarters and from the back](strands-3a-vs-cycles.jpg)
 
-58 898 прядей: 40 000 длинных волос (из 80 597, вдвое шире), 6 453 коротких, 6 194 бороды и усов, 6 251 щетины. 747 тысяч точек, 1,38 млн треугольников, 23 466 мешлетов, файл 24 МБ. Экспорт считает самозатенение 3,5 минуты.
+58 898  40 000 long hair (from 80 597, twice as wide) 6 453 short 6 194 beard and mustache, 6 251 bristles. 747  1,38 million triangles, 23 466 meshlets, 24 MB. Exports count self-shading 3,5 minutes.
 
-Что видно:
-- причёска, хвост, борода, усы и щетина в игре — волоски, как в эталоне: зачёс, золотистые пряди, тёмные просветы между локонами;
-- свет ламп и солнца ложится на волосы, блик идёт вдоль прядей; у свечи со спины волосы светятся по краю;
-- в игре волосы темнее и контрастнее эталона: в Cycles свет рассеивается внутри причёски, у нас это одно число (`hairShade`);
-- швов и «налепленности» карточек нет: сравнение — в клипах `compare/`.
+What do you see:
+- hairstyle, tail, beard, mustache and bristles in the game - hairs, as in the standard: comb, golden strands, dark gaps between curls;
+- the light of lamps and the sun falls on the hair, the glare goes along the strands; the candle from the back of the hair glows at the edge;
+- in the game, hair is darker and contrasting than the standard: in Cycles, the light is scattered inside the hairstyle, we have this one number (`hairShade`);
+- there are no seams and "sweeping" of cards: comparison - in clips `compare/`.
 
-Что нашлось:
-- **Знак направления пряди.** Первая проба писала направление от кончика к корню; отладочный вид (`OPENGOTHIC_HAIR_DEBUG=1`) показал это сразу: хвост и борода, которые смотрят вниз, были зелёными. После правки цвет течёт верно и без перевёрнутых пятен, которые были у карточек.
+Findings:
+- **Line direction sign.** The first sample wrote the direction from the tip to the root; the debugging appearance (`OPENGOTHIC_HAIR_DEBUG=1`) showed this immediately: the tail and beard that look down were green. After editing, the color flows correctly and without the inverted spots that the cards had.
 
-![Направление прядей цветом: вниз — пурпурный, вверх — зелёный, назад — голубой](strands-3a-direction.jpg)
+![Direction of strands in color: down - purple, up - green, back - blue](strands-3a-direction.jpg)
 
-- **Сетка плотности не годится для самозатенения.** При ячейке 2,5 мм все волосы, кроме выбившихся, выходили чёрными: зачёсанные волосы плотнее, чем разрешает сетка. Счёт волос над точкой дал верхний слой светлым, глубину — тёмной.
-- **Цвет рампы — не цвет Cycles.** В Cycles три числа — пигмент волоса, свет внутри причёски делает её светлее. В игре рампа — видимый цвет, поэтому она светлее и желтее.
-- **Тень причёски на лбу** при солнце сверху крупными ступенями: это разрешение карты теней на лице, лента в карте теней шириной 2 мм.
-- **Оранжевые искры на лице у свечи** были и с карточками: это тени лампы на сетке головы, не пряди.
+- **A density grid is not suitable for self-shading.** At the 2,5 mm cell, all hair, except for the knocked out, came out black: the combed hair is denser than the grid allows. Counting the hair above the point gave the upper layer light, the depth – dark.
+- **The color of the ramp is not the color Cycles.** In Cycles, three numbers are the pigment of the hair, the light inside the hairstyle makes it lighter. In the game, the ramp is a visible color, so it is lighter and yellower.
+- **Haircut shadow on the forehead** when the sun is from above large steps: this is the resolution of the shadow map on the face, the tape in the shadow map with a width of 2 mm.
+- **Orange sparks on the face at the candle** and there were cards: these are the shadows of the lamp on the head grid, don't strand.
 
-## Почему лицо в игре хуже рендера
+## Why the face in the game is worse than the render
 
-Вопрос пользователя по паре «рендер Cycles | кадр игры на солнце». Разбор по кадрам пробы 1 и одной досъёмке (`strands/face1`, герой повёрнут к солнцу командой `turn 180`).
+User question on the pair " Cycles | frame game in the sun". Analysis of the 1 sample and one reshoot (`strands/face1`, the hero is turned to the sun by the team `turn 180`).
 
-![Cycles; игра, солнце в лицо; игра, солнце за спиной](face-light-3a.jpg)
+![Cycles; play face-to-face; play, sun behind](face-light-3a.jpg)
 
-Яркость в линейных долях (0 — чёрный, 1 — белый), примерно по одним местам лица:
+Brightness in linear lobes (0 – black, 1 – white), approximately in one place of the face:
 
-| Место | Cycles | Игра, солнце в лицо | Игра, солнце за спиной |
+| Place | Cycles | Game, sunshine in the face | Game, sun behind you |
 |---|---|---|---|
-| Лоб | 0,33 | 0,10 | 0,005–0,02 |
-| Щека | 0,10 | 0,04 | 0,015 |
-| Глазница | светлая | 0,008 | 0,005 |
+| lob | 0,33 | 0,10 | 0,005–0,02 |
+| Cheek | 0,10 | 0,04 | 0,015 |
+| Eyeglass | bright | 0,008 | 0,005 |
 
-Причины, от главной:
-- **Свет разный.** В Cycles — студия: три лампы с трёх сторон и ровное серое небо, теневой стороны нет. В кадрах стенда солнце стояло за спиной героя, лицо было в собственной тени. Торговец рядом в той же тени такой же тёмный (0,019). Это ошибка стенда: лицо на солнце он не снимал ни разу.
-- **Тень в игре почти чёрная.** В тени работает только свет неба (`ambient_light.frag`: `scene.ambient + sky*0.8`), отражённого от земли света нет. Тень в 10–20 раз темнее солнечной стороны; на улице в ясный день разница в 5–10 раз, и землёй снизу подсвечены глазницы и подбородок. Поэтому и на солнце глазницы — чёрные провалы.
-- **Кадр в целом тёмный.** Освещённый солнцем лоб в игре — 0,4 от цвета карты кожи, в Cycles — 1,3. Это общая экспозиция игры, не голова.
-- **У кожи нет материала.** В `materials.json` у головы одна карта цвета: движок считает её матовой (Lambert) — без блика, без карты нормалей с порами. В Cycles у кожи блик (`Specular 0.3`, `Roughness 0.6`) и мягкое солнце шириной 14°: тени с размытым краем. В игре край тени жёсткий и ступенями.
-- **Голова темнее тела.** На солнце шея головы отражает 0,56 от шеи тела: (145, 106, 81) против (189, 139, 96). Отсюда тёмная голова на светлой шее и рваный стык. Исправлено: [кожа и стык](skin.md).
-- **Пятна на лбу и щеке** — не пряди: без прядей они те же. Разбор — в [заметке кожи](skin.md#что-нашлось).
+Reasons, from the main:
+- **Different lights.**  Cycles is a studio: three lamps on three sides and a flat gray sky, no shadow side. In the frames of the test bench, the sun stood behind the hero, his face was in his own shadow. The merchant next to him in the same shadow is just as dark (0,019). It's a test bench error: he never took his face off in the sun.
+- **The shadow in the game is almost black.** In the shadow only the light of the sky (`ambient_light.frag`: `scene.ambient + sky*0.8`) works, there is no light reflected from the earth. Shadow 10–20 times darker than the sun; outside on a clear day, the difference is 5–10 times, and the ground below illuminates the eye sockets and chin. Therefore, in the sun, the sockets are black dips.
+- **The shot is generally dark.** Sunlit forehead in the game - 0,4 from the color of the skin map, in Cycles — 1,3. It's the general exposure of the game, not the head.
+- **Skin has no material.** In `materials.json`, the head has one color map: the engine considers it matte (Lambert) - no glare, no map of normals with pores. In Cycles, skin has glare (`Specular 0.3`, `Roughness 0.6`) and soft sun with a width of 14°: shadows with a blurred edge. In the game the edge of the shadow is hard and steps.
+- **Head darker than body.** In the sun, the neck of the head reflects 0,56 from the neck of the body: (145, 106, 81) vs (189, 139, 96). Hence a dark head on a light neck and a ragged joint. Corrected: [skin](skin.md).
+- **Spots on the forehead and cheek** — no strands: without strands they are the same. Discussion is in [skinmark](skin.md#findings).
 
-Подповерхностного рассеяния нет ни в Cycles, ни в игре: разница не в нём.
+There is no subsurface scattering in Cycles or the game: it is not the difference.
 
-## Что не сделано
+## Outstanding work
 
-- **Борода не следует мимике**: пряди жёстко сидят на кости головы. Когда герой говорит, бородка и усы не двигаются с губами и челюстью.
-- Хвост не качается; шнурка на хвосте в игре нет (в Cycles он отдельной сеткой).
-- Пряди целиком стоили [1,5–2,6 мс видеокарты 3080 на голову](cost.md) при любом расстоянии. Теперь их число идёт по размеру головы на экране, а тень берёт восьмую часть: 0,55–0,75 мс у лица, 0,2 мс с 1,2 м, ноль вдали ([уровни](lod.md)). Пользователь принял вид уровней по умолчанию.
-- На Mac пряди рисуются верно, но одна голова забирает больше половины частоты кадров ([замер](cost.md#числа-mac)); клипы на Mac не снимались.
+- **Beard doesn't mimic**: strands sit rigidly on the bones of the head. When the hero speaks, the beard and mustache do not move with the lips and jaw.
+- Tail doesn't swing; there is no tail lace in the game (in Cycles it is a separate grid).
+- The whole rows were worth [1,5–2,6 ms 3080 video card on the head](cost.md) at any distance. Now their number is the size of the head on the screen, and the shadow takes the eighth part: 0,55–0,75 ms at the face, 0,2 ms at 1,2 m, zero at a distance ([level](lod.md)). The user has adopted the default level view.
+- On Mac, strands are drawn correctly, but one head takes more than half of the frame rate ([measurement](cost.md#figures-mac)); no video clips on Mac were filmed.

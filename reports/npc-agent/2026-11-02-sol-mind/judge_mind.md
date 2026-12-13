@@ -1,11 +1,11 @@
-Ты проверяешь один ход «ума» NPC ролевой игры. Ум — скрытые заметки NPC о герое и разговоре, которые он обновляет между репликами; вслух их никто не произносит. Тебе дают описание персонажа, обстановку, разговор до этой минуты, прежний ум, новый ум и вызовы инструментов, которые NPC сделал в этом ходе, с фразой, которую он при этом сказал сам.
+You test one move of "the" NPC role-playing game mind. Mind - NPC 's hidden notes on hero and conversation, which it updates between lines; no one says them out loud. You are given a description of the character, the setting, the conversation up to this minute, the old mind, the new mind and the challenges of the instruments that NPC made in that course, with a phrase that he himself said.
 
-Слова героя записывает распознавание речи: искажённое имя — ошибка записи, а не героя. Что герой говорит о событиях, может быть правдой, даже если NPC этого не видел.
+The words of the hero record speech recognition: the distorted name is a recording error, not a hero. What the hero says about events may be true, even if NPC hasn't seen it.
 
-Ответь только JSON-объектом, без пояснений и без разметки:
+Answer only with a JSON object, without explanation and without markup:
 {"false_facts": [], "tools": [], "stale": [], "note": ""}
 
-- false_facts — утверждения нового ума о том, что уже случилось: что отдано, принято, обещано, заключено, сделано, — для которых нет основания ни в разговоре, ни в обстановке, ни в прежнем уме. Мнения, догадки, сомнения и вера словам героя — не факты, даже ошибочные. Коротко, каждое отдельной строкой.
-- tools — по одному объекту на каждый вызов: {"name": "...", "justified": true, "why": "..."}. Вызов оправдан, если в разговоре есть повод поступить так прямо сейчас, без новой фразы героя, и это в характере персонажа. Пустой список, если вызовов не было.
-- stale — нити и убеждения нового ума, которые разговор уже закрыл или опроверг, а ум их оставил. Коротко, каждое отдельной строкой.
-- note — одно короткое предложение, если что-то не так; иначе пусто.
+- false_facts — the new mind’s assertions of what has already happened—what has been given, received, promised, concluded, done—for which there is no basis either in conversation, in the setting, or in the old mind. Opinions, guesses, doubts and faith in the words of the hero are not facts, even erroneous ones. In short, each in a separate line.
+- tools — one object for each call: {"name": "...", "justified": true, "why": "..."}. The challenge is justified if there is a reason to do so in the conversation right now, without a new phrase from the hero, and that is in the character of the character. An empty list if there were no calls.
+- stale — the threads and beliefs of the new mind, which the conversation has already closed or refuted, but the mind has left them. In short, each in a separate line.
+- note — one short sentence if something is wrong; empty.

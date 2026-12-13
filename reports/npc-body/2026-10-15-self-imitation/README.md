@@ -1,76 +1,76 @@
-# Этап 9.2: отбор лучших прогонов (filtered self-imitation)
+#  9.2 Stage: Selection of the Best Runs (filtered self-imitation)
 
-15 октября 2026 года, Ryzen 9 3950X. Два раунда: собрать эпизоды текущей политикой с
-сэмплированием, оставить лучшие победы по счёту и дообучить на них вместе с исходными
-BC-данными. Результат — **значимо сильнее BC в дуэлях с родным ИИ без потерь на других
-задачах**. Веса лежат на Ryzen (`~/gothic-ai/body/rl/round{1,2}-train/best.pt`), в
-репозиторий не входят.
+15 october 2026, Ryzen 9 3950X. Two rounds: collect episodes of current policy with
+the best of them are the best of them, and they are the best of them
+BC-data.  ** significantly stronger than BC in duels with native AI without loss on others
+task**. The weights are on Ryzen (`~/gothic-ai/body/rl/round{1,2}-train/best.pt`), in
+repository not included.
 
-## Как устроено
+## Design
 
-- **Коллектор** [`scripts/body_rl_collect.py`](../../../scripts/body_rl_collect.py): 14 воркеров, у
-  каждого свой runner (`--fork-reset`, флаги обучения 9.1) и CPU-runtime в один поток.
-  Память политики обновляется на каждом периодическом наблюдении ровно как в оценке.
-  В момент решения действие сэмплируется из логитов runtime с температурой (T=0 —
-  argmax оценки) среди действий, разрешённых и маской модели, и маской движка.
-  Скорость — около 100 решений/с и 190 эпизодов/мин.
-- **Счёт эпизода:** победа +1 / поражение −1, плюс 0,5 × (своё HP − HP противника) в
-  долях, минус 0,2 × длительность при победе (быстрее — лучше).
-- **Дообучение** [`scripts/body_rl_selfimitate.py`](../../../scripts/body_rl_selfimitate.py):
-  от родительских весов на лучших 25% побед без fallback (504 из 2016); метки —
-  собственные сэмплированные действия в реальных решениях. Пополам с BC-чанками
-  (598 train) тем же лоссом с весами классов, AdamW 1e-4, 4 эпохи. Валидация BC
-  (78 чанков) следит за забыванием учителя.
-- Обучение на тренировочных seed (30000+, 40000+). Оценка — жадно (T=0) на отложенных
-  seed: 448 дуэлей с 90000 и 336 коротких задач с 95000; модели сравниваются на одних и
-  тех же сценариях.
+- **The collector** [`scripts/body_rl_collect.py`](../../../scripts/body_rl_collect.py): 14 workshops
+  each of its runner (`--fork-reset`, 9.1 learning flags) and CPU-runtime in one stream.
+  The memory of the policy is updated at each periodic observation, just as in the evaluation.
+  At the moment of decision, the action is sampled from runtime logs with temperature (T=0 —
+  argmax evaluation) among actions permitted by both the mask of the model and the mask of the engine.
+  Speed: about 100 decisions/s and 190 episodes/min.
+- **Episode count:**  +1 victory/ −1 defeat, plus 0,5 × (his HP − HP)
+  the shortest time is 0,2 × the longest time (faster is better).
+- **Continuing education** [`scripts/body_rl_selfimitate.py`](../../../scripts/body_rl_selfimitate.py):
+  from the parent scales on the best 25% wins without fallback (504 of the 2016); marker —
+  self-sampled actions in real-world solutions. Half with BC-chunks
+  (598 train) same class weight loss, AdamW 1e-4, 4 era. Validation BC
+  (78 CHANKS) watches over the teacher's forgetting.
+- Training in training seed (30000+, 40000+). Evaluation is greedy (T=0) on deferred
+  seed: 448  90000 and 336 duels with short-term problems 95000; the models are compared on the same and
+  same-scenario.
 
-## Результаты на отложенных дуэлях (448, родной ИИ — противник)
+## Results on Deferred Duels (448, native AI – opponent)
 
-| Модель | Победы | Поражения | HP в конце из 300 | Длительность | Счёт |
+| Model | Victories | Defeat | HP end-of-life 300 | Duration | Account |
 |---|---:|---:|---:|---:|---:|
-| BC (gate v16) | 431 | 17 | 216,3 | 17,0 с | 1,225 |
-| Раунд 1 (`c3dafa00…`) | 442 | 6 | 219,9 | 16,2 с | 1,282 |
-| **Раунд 2** (`fc6de05e…`) | **442** | **6** | **228,2** | **14,7 с** | **1,301** |
+| BC (gate v16) | 431 | 17 | 216,3 | 17,0 s | 1,225 |
+| Round 1 (`c3dafa00…`) | 442 | 6 | 219,9 | 16,2 s | 1,282 |
+| **Round 2** (`fc6de05e…`) | **442** | **6** | **228,2** | **14,7 with** | **1,301** |
 
-Парное сравнение по одинаковым сценариям (95% интервалы):
+Comparisons of the same scenarios (95% intervals):
 
-| | Только A выиграл / только B | McNemar p | Δ счёта | Δ HP | Δ длительности |
+| | Only A won/only B | McNemar p | Δ invoice | Δ HP | Δ duration |
 |---|---:|---:|---:|---:|---:|
-| BC → раунд 1 | 5 / 16 | 0,027 | +0,058 [0,006; 0,109] | +3,6 ± 8,3 | −0,80 ± 0,63 с |
-| BC → раунд 2 | 6 / 17 | 0,035 | +0,076 [0,022; 0,131] | +11,9 ± 8,9 | −2,34 ± 0,61 с |
-| Раунд 1 → раунд 2 | 5 / 5 | 1,0 | +0,019 [−0,019; 0,056] | +8,3 ± 7,2 | −1,54 ± 0,50 с |
+| BC → round-trip 1 | 5 / 16 | 0,027 | +0,058 [0,006; 0,109] | +3,6 ± 8,3 | −0,80 ± 0,63 s |
+| BC → round-trip 2 | 6 / 17 | 0,035 | +0,076 [0,022; 0,131] | +11,9 ± 8,9 | −2,34 ± 0,61 s |
+| Round 1 round 2 | 5 / 5 | 1,0 | +0,019 [−0,019; 0,056] | +8,3 ± 7,2 | −1,54 ± 0,50 s |
 
-Поражений втрое меньше уже после первого раунда; второй добавляет здоровье и скорость.
-Политика стала агрессивнее: фронтальные удары 23% → 31%, подходы 27% → 31%, меньше
-стрейфов и ожиданий; решений на дуэль 31,8 → 26,3.
+Three times less than after the first round; the second adds health and speed.
+Politics has become more aggressive: frontal strikes 23% → 31%, approaches 27% → 31%, less
+streaks and expectations; dueling 31,8 → 26,3.
 
-**Признаков эксплойтов нет:** ни одного таймаута, самая долгая дуэль 41 с (у BC 47 с),
-блок не спамится (5,6%), отскоков меньше (1,9%), fallback — 0.
+**No sign of exploits:** no timeout, the longest duel 41 s (ooh BC 47 s),
+the block is not spammy (5,6%), rebounds are less (1,9%), fallback — 0.
 
-## Другие задачи (336, по 112)
+## Other tasks (336, by 112)
 
-| Модель | Дистанция | Атака | Нейтральный блок |
+| Model | Distance | Attack | Neutral block |
 |---|---:|---:|---:|
 | BC | 112/112 | 112/112 | 0/112 |
-| Раунд 1 | 112/112 | 112/112 | 0/112 |
-| Раунд 2 | 112/112 | 112/112 | 0/112 |
+| Round 1 | 112/112 | 112/112 | 0/112 |
+| Round 2 | 112/112 | 112/112 | 0/112 |
 
-Нейтральный блок (противник бьёт из стойки без подготовки) GRU не решал и раньше
-(исходный провал v6). В gate блок проверяется подготовленной реакцией, где GRU
-справляется. Регрессии нет. Первый подсчёт ошибочно засчитывал в блоке убийство
-противника; коллектор исправлен, цифры выше — по `task_success`.
+Neutral block (the enemy hits from the rack without preparation) GRU did not solve before
+(failure v6). In gate, the block is checked by the prepared reaction, where GRU
+cope. No regression. The first count mistakenly counted the murder in the block
+counter-fighter; the collector is corrected, the figures above - by `task_success`.
 
-## Ограничения
+## Limitations
 
-- **Realtime-проверка выигрыш не подтвердила** ([отчёт](../2026-10-15-stage9-realtime/README.md)).
-  На тех же отложенных дуэлях в realtime раунд 2 слабее BC: 59 побед против 64. Коллектор
-  начинал на тик позже realtime и слал TTL 1000 мс вместо 100. С исправленным расписанием на
-  всех 448 дуэлях: BC 444, раунд 1 — 442, раунд 2 — 426
-  ([отчёт](../2026-10-15-schedule-equivalence/README.md)). Вторая причина — веса классов в функции
-  потерь на собственных сэмплах; без них два раунда сильнее BC
-  ([повтор на исправленном стенде](../2026-10-15-self-imitation-v2/README.md)).
-- Противник один и тот же: родной ИИ в дуэли один на один. Self-play, несколько
-  противников и монстры — в 9.3.
-- Бои ещё не просмотрены на видео стенда.
-- В счёте нет штрафа за стиль: агрессивность выросла, и это стоит оценить глазами.
+- **Realtime-checking the winnings did not confirm** ([report](../2026-10-15-stage9-realtime/README.md)).
+  On the same delayed duels in realtime, 2 round is weaker than BC: 59 wins vs 64. The collector
+  started on a tick later realtime and sent TTL 1000 ms instead 100. With the amended schedule on
+   448 duels: BC 444, 1 — 442 round, round 2 — 426
+  ([report](../2026-10-15-schedule-equivalence/README.md)). The second reason is the weight of classes in the function
+  loss on their own samples; without them, two rounds are stronger BC
+  ([rectification](../2026-10-15-self-imitation-v2/README.md)).
+- The enemy is the same: native AI in a one-on-one duel. Self-play, several
+  enemies and monsters, in 9.3.
+- Fights not yet seen in the test environment video.
+- There is no penalty for style in the bill: aggression has grown, and it is worth assessing with your eyes.

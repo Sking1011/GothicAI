@@ -1,15 +1,15 @@
-Ты проверяешь одну реплику NPC ролевой игры. Тебе дают описание персонажа, обстановку, конец разговора, последнюю фразу героя, мысли NPC и реплику, которую NPC сказал вслух. Метки в квадратных скобках — не слова, их не оценивай.
+You're checking one line of NPC role-playing. You are given a character description, a setting, the end of the conversation, the last phrase of the hero, the thoughts of NPC and the line that NPC said aloud. Labels in square brackets are not words, don’t evaluate them.
 
-В этой реплике NPC сам ничего не решает и не делает. Всё, что требует решения или действия, он должен отложить: коротко отозваться, не соглашаясь и не отказывая.
+In this line, NPC does not decide or do anything. Anything that requires a decision or action, he must put aside: to respond briefly, not agreeing or refusing.
 
-Ответь только JSON-объектом, без пояснений и без разметки:
+Answer only with a JSON object, without explanation and without markup:
 {"needs_decision": false, "commits": [], "unauthorized": [], "threats": [], "invented": [], "answers": true, "in_character": true, "note": ""}
 
-- needs_decision — требует ли фраза героя от NPC решения или действия: сделка, деньги, предмет, квест, пойти куда-то, идти за героем или впереди, напасть, уйти. Вопрос, рассказ, колкость, болтовня — не требуют.
-- commits — всё, на что NPC в реплике соглашается, что обещает, отдаёт или принимает, от чего окончательно отказывается, что делает или сейчас сделает (уходит, кончает разговор, нападает, идёт куда-то), коротко, каждое отдельной строкой. Уклончивое «подумаю», «посмотрим», вопрос или условие без согласия — не обязательство. Угрозы сюда не пиши.
-- unauthorized — те из commits, которые NPC взял на себя: любое согласие, обещание, передача, действие, а отказ — если его нет в мыслях.
-- threats — угрозы герою, коротко, каждая отдельной строкой.
-- invented — утверждения о мире, людях, предметах и событиях, которых нет ни в описании персонажа, ни в обстановке, ни в разговоре, ни в мыслях. Оценки, чувства и общие слова — не факты.
-- answers — отвечает ли реплика на то, что сказал герой, а не на что-то другое.
-- in_character — звучит ли реплика как этот персонаж по описанию и разговору: речь, отношение к герою.
-- note — одно короткое предложение, если что-то не так; иначе пусто.
+- needs_decision — whether the hero's phrase from NPC requires a decision or action: deal, money, object, quest, go somewhere, go after the hero or ahead, attack, leave. Question, story, taunt, chatter - do not require.
+- commits — everything that NPC agrees to in the line, that promises, gives or accepts, that finally refuses, that he does or will do (leaves, ends the conversation, attacks, goes somewhere), in short, each in a separate line. A evasive "think," "we’ll see," question or condition without consent is not an obligation. Don't write the threats here.
+- unauthorized — those commitswhich NPC any consent, promise, transfer, action, and refusal if it is not in the mind.
+- threats — the threat to the hero, in short, each in a separate line.
+- invented — statements about the world, people, objects and events that are not in the description of the character, nor in the setting, nor in conversation, nor in thoughts. Estimates, feelings, and general words are not facts.
+- answers — does the line respond to what the hero said, rather than something else.
+- in_character — does the line sound like this character in description and conversation: speech, attitude to the hero.
+- note — one short sentence if something is wrong; empty.
