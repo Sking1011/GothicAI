@@ -516,14 +516,42 @@ def _quat_conj(q: np.ndarray) -> np.ndarray:
     return out
 
 
-def _seam_metrics(local_pos: np.ndarray, local_quat: np.ndarray) -> Tuple[float, float]:
-    """Return (max_seam_angle_deg, max_seam_pos_cm) between first and last frame."""
+def _quat_log_vec(q: np.ndarray) -> np.ndarray:
+    """Log map for unit wxyz quaternions (..., 4) -> rotation vector (axis * angle_rad) (..., 3)."""
+    qn = q / np.maximum(np.linalg.norm(q, axis=-1, keepdims=True), 1e-12)
+    neg = qn[..., 0] < 0.0
+    qn = np.where(neg[..., None], -qn, qn)
+    v = qn[..., 1:]
+    vnorm = np.linalg.norm(v, axis=-1)
+    angle = 2.0 * np.arctan2(vnorm, np.clip(qn[..., 0], -1.0, 1.0))
+    scale = np.where(vnorm > 1e-10, angle / np.maximum(vnorm, 1e-10), 2.0)
+    return v * scale[..., None]
+
+
+def _quat_exp_vec(rotvec: np.ndarray) -> np.ndarray:
+    """Exp map from rotation vector (..., 3) -> unit wxyz quaternion (..., 4)."""
+    theta = np.linalg.norm(rotvec, axis=-1)
+    half = 0.5 * theta
+    s = np.where(theta > 1e-10, np.sin(half) / np.maximum(theta, 1e-10), 0.5)
+    out = np.empty(rotvec.shape[:-1] + (4,), dtype=np.float64)
+    out[..., 0] = np.cos(half)
+    out[..., 1:] = rotvec * s[..., None]
+    return out
+
+
+def _seam_metrics(local_pos: np.ndarray, local_quat: np.ndarray) -> Tuple[float, float, float]:
+    """Return (max_seam_angle_deg, max_seam_pos_cm, max_seam_vel_deg_per_frame) across loop wrap."""
     if local_quat.shape[0] <= 1:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
     dots = np.clip(np.abs(np.sum(local_quat[0] * local_quat[-1], axis=-1)), 0.0, 1.0)
     seam_deg = float(np.max(np.degrees(2.0 * np.arccos(dots))))
     seam_pos = float(np.max(np.linalg.norm(local_pos[-1] - local_pos[0], axis=-1)))
-    return seam_deg, seam_pos
+    if local_quat.shape[0] <= 2:
+        return seam_deg, seam_pos, 0.0
+    w_start = _quat_log_vec(_quat_mul(_quat_conj(local_quat[0]), local_quat[1]))
+    w_end = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-2]), local_quat[-1]))
+    vel_diff_deg = float(np.max(np.degrees(np.linalg.norm(w_start - w_end, axis=-1))))
+    return seam_deg, seam_pos, vel_diff_deg
 
 
 def find_quietest_loop_window(
@@ -532,7 +560,7 @@ def find_quietest_loop_window(
     fps: float,
     loop_sec: float,
 ) -> Tuple[int, int]:
-    """Find the [start, end) frame slice of duration loop_sec with minimum start-to-end pose seam."""
+    """Find the [start, end) frame slice of duration loop_sec with minimum pose + velocity seam."""
     T = local_quat.shape[0]
     win = max(3, int(round(loop_sec * fps)) + 1)
     if win >= T:
@@ -544,7 +572,12 @@ def find_quietest_loop_window(
         dots = np.clip(np.abs(np.sum(local_quat[a] * local_quat[b], axis=-1)), 0.0, 1.0)
         rot_cost = float(np.mean(1.0 - dots))
         pos_cost = float(np.max(np.linalg.norm(local_pos[b] - local_pos[a], axis=-1))) / 100.0
-        cost = rot_cost + 0.1 * pos_cost
+        vel_cost = 0.0
+        if win >= 4:
+            ws = _quat_log_vec(_quat_mul(_quat_conj(local_quat[a]), local_quat[a + 1]))
+            we = _quat_log_vec(_quat_mul(_quat_conj(local_quat[b - 1]), local_quat[b]))
+            vel_cost = float(np.mean(np.linalg.norm(ws - we, axis=-1)))
+        cost = rot_cost + 0.1 * pos_cost + 0.25 * vel_cost
         if cost < best_cost:
             best_cost = cost
             best_a = a
@@ -555,10 +588,12 @@ def close_loop_seam(
     local_pos: np.ndarray,
     local_quat: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Close stationary idle loop seam smoothly across the clip using a raised-cosine ramp.
+    """Close stationary idle loop seam with C0 pose equality and C1 endpoint velocity matching.
 
-    Guarantees frame T-1 matches frame 0 in both local position and rotation (0 deg seam)
-    with zero endpoint velocity discontinuity.
+    1) Raised-cosine pose closure matches frame T-1 to frame 0 (0 deg pose seam).
+    2) Symmetric Hermite boundary tangent reconciliation s(u) = u*(1-u)^p + (1-u)*u^p
+       (s(0)=s(1)=0, s[1]=s[-2]) matches wrap velocities [T-2->T-1] and [0->1] smoothly
+       without disturbing the interior of the clip.
     """
     T, B, _ = local_pos.shape
     if T <= 2:
@@ -566,35 +601,48 @@ def close_loop_seam(
 
     pos_out = local_pos.copy()
     q_in = _ensure_quat_continuity(local_quat)
-    alpha = 0.5 * (1.0 - np.cos(np.pi * np.linspace(0.0, 1.0, T)))
+    u = np.linspace(0.0, 1.0, T)
+    alpha = 0.5 * (1.0 - np.cos(np.pi * u))
 
-    # Position closure
+    # Stage 1 (C0): Pose closure via raised-cosine ramp
     dp = pos_out[0] - pos_out[-1]
     pos_out = pos_out + alpha[:, None, None] * dp[None, :, :]
 
-    # Quaternion closure: q_err = conj(q[-1]) * q[0] so q[-1] * q_err == q[0]
     q_start = q_in[0].copy()
     q_end = q_in[-1].copy()
     flip = np.sum(q_start * q_end, axis=-1) < 0.0
     q_start[flip] *= -1.0
     q_err = _quat_mul(_quat_conj(q_end), q_start)
-    q_err /= np.maximum(np.linalg.norm(q_err, axis=-1, keepdims=True), 1e-12)
-    neg_w = q_err[:, 0] < 0.0
-    q_err[neg_w] *= -1.0
-
-    v = q_err[:, 1:]
-    vnorm = np.linalg.norm(v, axis=-1)
-    half_theta = np.arctan2(vnorm, np.clip(q_err[:, 0], -1.0, 1.0))
-    axis = np.where(vnorm[:, None] > 1e-10, v / np.maximum(vnorm[:, None], 1e-10), np.array([1.0, 0.0, 0.0]))
-
-    ang = alpha[:, None] * half_theta[None, :]  # [T, B]
-    q_corr = np.zeros((T, B, 4), dtype=np.float64)
-    q_corr[..., 0] = np.cos(ang)
-    q_corr[..., 1:] = np.sin(ang)[..., None] * axis[None, :, :]
-
+    err_vec = _quat_log_vec(q_err)
+    q_corr = _quat_exp_vec(alpha[:, None, None] * err_vec[None, :, :])
     q_out = _quat_mul(q_in, q_corr)
     q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
     q_out = _ensure_quat_continuity(q_out)
+
+    # Stage 2 (C1): Reconcile endpoint velocities across wrap boundary using symmetric boundary bump
+    if T >= 4:
+        p = max(2, min(6, (T - 1) // 5))
+        s = u * np.power(1.0 - u, p) + (1.0 - u) * np.power(u, p)
+        s_scale = float(s[1])
+        if s_scale > 1e-12:
+            bump = s / s_scale  # bump[0] = bump[-1] = 0, bump[1] = bump[-2] = 1
+            # Position endpoint velocities: new_v0 = v0 + c, new_v1 = v1 - c -> c = -0.5 * (v0 - v1)
+            v0 = pos_out[1] - pos_out[0]
+            v1 = pos_out[-1] - pos_out[-2]
+            pos_out = pos_out + bump[:, None, None] * (-0.5 * (v0 - v1))[None, :, :]
+
+            # Rotation endpoint velocities (2 iterations handle non-commutative Baker-Campbell-Hausdorff terms)
+            for _ in range(2):
+                w0 = _quat_log_vec(_quat_mul(_quat_conj(q_out[0]), q_out[1]))
+                w1 = _quat_log_vec(_quat_mul(_quat_conj(q_out[-2]), q_out[-1]))
+                dw = w0 - w1
+                if float(np.max(np.abs(dw))) < 1e-9:
+                    break
+                q_tan = _quat_exp_vec(bump[:, None, None] * (-0.5 * dw)[None, :, :])
+                q_out = _quat_mul(q_out, q_tan)
+                q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
+            q_out = _ensure_quat_continuity(q_out)
+
     return pos_out, q_out
 
 
@@ -864,7 +912,7 @@ def export_clip(
     elif mask != "full_body":
         raise ValueError(f"unsupported mask '{mask}' (expected full_body or upper_body)")
 
-    seam_before_deg, _ = _seam_metrics(local_pos, local_quat)
+    seam_before_deg, _, _ = _seam_metrics(local_pos, local_quat)
     if loop:
         if loop_sec is not None:
             if loop_sec <= 0.0:
@@ -872,10 +920,10 @@ def export_clip(
             la, lb = find_quietest_loop_window(local_pos, local_quat, final_fps, loop_sec)
             local_pos = local_pos[la:lb]
             local_quat = local_quat[la:lb]
-            seam_before_deg, _ = _seam_metrics(local_pos, local_quat)
+            seam_before_deg, _, _ = _seam_metrics(local_pos, local_quat)
         local_pos, local_quat = close_loop_seam(local_pos, local_quat)
 
-    seam_deg, seam_pos_cm = _seam_metrics(local_pos, local_quat)
+    seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(local_pos, local_quat)
 
     if is_glb:
         write_xsoma_glb(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
@@ -896,6 +944,7 @@ def export_clip(
         "seam_before_deg": round(seam_before_deg, 2),
         "seam_max_deg": round(seam_deg, 3),
         "seam_pos_cm": round(seam_pos_cm, 3),
+        "seam_vel_deg_per_frame": round(seam_vel_deg, 3),
     })
     return stats
 

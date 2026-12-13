@@ -526,11 +526,34 @@ Frame Time: 0.0333333
     assert loop_stats["frames"] == 19  # round(0.6 * 30) + 1
     assert loop_stats["seam_max_deg"] < 1e-3
     assert loop_stats["seam_pos_cm"] < 1e-3
+    assert loop_stats["seam_vel_deg_per_frame"] < 1e-3
     loop_doc = json.loads(out_loop.read_text(encoding="utf-8"))
     for tr in loop_doc["clips"][0]["tracks"]:
         q0 = np.array(tr["rotation"][0], dtype=np.float64)
         q1 = np.array(tr["rotation"][-1], dtype=np.float64)
         assert np.allclose(q0, q1, atol=1e-6) or np.allclose(q0, -q1, atol=1e-6)
+
+    # 9) C1 velocity continuity across wrap for half-sine 30*sin(pi*t) (0 deg pose seam, opposite endpoint velocities)
+    T_sin = 31
+    u_sin = np.linspace(0.0, 1.0, T_sin)
+    ang_rad = np.radians(30.0 * np.sin(np.pi * u_sin))
+    pos_sin = np.zeros((T_sin, 2, 3), dtype=np.float64)
+    pos_sin[:, 0, 1] = 100.0 + 5.0 * np.sin(np.pi * u_sin)
+    q_sin = np.zeros((T_sin, 2, 4), dtype=np.float64)
+    q_sin[:, :, 0] = 1.0
+    q_sin[:, 1, 0] = np.cos(0.5 * ang_rad)
+    q_sin[:, 1, 3] = np.sin(0.5 * ang_rad)
+    _, _, vel_before = xe._seam_metrics(pos_sin, q_sin)
+    assert vel_before > 5.0  # ~6.27 deg/frame wrap kink before closure
+    pos_closed, q_closed = xe.close_loop_seam(pos_sin, q_sin)
+    deg_after, pos_after, vel_after = xe._seam_metrics(pos_closed, q_closed)
+    assert deg_after < 1e-6
+    assert pos_after < 1e-6
+    assert vel_after < 1e-4
+    # Position wrap velocity also matches
+    v0_pos = pos_closed[1, 0, 1] - pos_closed[0, 0, 1]
+    v1_pos = pos_closed[-1, 0, 1] - pos_closed[-2, 0, 1]
+    assert abs(v0_pos - v1_pos) < 1e-6
 
 
 def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
