@@ -76,7 +76,9 @@ Offline tools of step 6 battle port: the basis of movement from Kimodo, transfer
 - `run_style.py` — posture of the runner layer over the clip, posture after posture: pelvis below (knees bend to the same feet), pelvic tilt of the body with a straight back and a flat head, elbows open. Root and foot paths don't change. The proportion of the layer by frames (`--w`, `--wdrop`) and the "bell" of the slope (`--bump`) lead to the start in the posture of the loop and stop from it; the same numbers give one pose from the same pose, so the ends of the transitions converge with a stylized loop ([note](../../../reports/content/2026-11-hero-locomotion/README.md), "Running rejected: posture and acceleration").
 - `knee_floor.py` — knee does not bend backward: the smallest bend of the chain "hip → knee → node of the foot" `BIP01`, passing through the finished clip. When the body leg is straight, the chain is bent to 13,5° (binding posture); the Kimodo transfer pulled her into a line and the knee arched back at 10° a quarter of the walking cycle. The fold smoothly rises to the binding posture, the foot moves to the hip no more than at 0,6 cm. Put it before `run_style.py` ([note](../../../reports/content/2026-11-hero-locomotion/README.md#knee-back-and-heel-support)).
 - `retime_clip.py` — finished clip is played in places faster or slower: `--keys 0:0,6:3,13:10` (clipshot: new frame) compresses the first six frames twice. The postures of the ends and the path of the root remain, standing feet are fixed again. So removed the sluggish start of the run: the sample Kimodo first 0,2 with carries weight, the root is almost worth it.
-- `content_pack.py` — puts the finished entries in the folder of the game content: `models/models.json`, `MAN` and `script-overlay` records to the script of the model with new names.
+- `content_pack.py` — puts the finished `BIP01` entries in the folder of the game content: `models/models.json`, `MAN` and `script-overlay` records to the script of the model with new names.
+- `xsoma_export.py` — direct native X-SOMA exporter (Stage M1, zero `BIP01` retargeting): solves Kimodo `somaskel77`/`somaskel30` `.npz` or 100STYLE/LAFAN1 `.bvh` directly onto `HUM_RIG_SOMA.MDH.json` with 2-bone ankle IK, monotone cubic `--warp`, `--trim`, `--fps`, `--mirror`, `--root-motion keep|zero`, and `--mask full_body|upper_body --mask-root Spine1`. Writes format-1 `.json` (preserving arbitrary fps) or glTF 2.0 `.glb` using the exact inverse of `gltfTrsToSample`.
+- `xsoma_pack.py` — validates and packs native X-SOMA clips into `<content>/animations/xsoma/` (`gothic-xsoma-animations` v1 `manifest.json`): blocks path traversal and `BIP01*` tracks, checks bone names against `HUM_RIG_SOMA.MDH.json`, validates `STEM:ANI` keys against `--base-models <base>/content/models` (`--strict-keys`), deterministically merges manifests, and supports `--remove` rollback. Coverage telemetry analysis and before/after diffs: `scripts/xsoma_anim_coverage.py`.
 - `blender/gothic_rig.py` — gothic rig in Blender: skeleton, body and animation as actions. Rendering footage from the side, front, back and three-quarters. The camera goes behind the root, on the floor a meter grid.
 - `blender/soma_view.py` —  Kimodo sample as it is generated, on Kimodo (SOMA, its own skinning), without transferring to Gothic skeleton: the same views, size and camera as `gothic_rig.py`'s to put frames next to each other. Need a `kimodo/assets/skeletons/somaskel77/skin_standard.npz` body file with `dev-ubuntu`. With `"seq"`, he draws a ready-made body sequence in the same scene (a new body from the `hero_body/rig_direct.py`). Numbers to this comparison - `transfer_cues.py` Skill `own-animations`.
 - `test_anim_tools.py` —  `MAN` recording circle and retarget. Retarget is checked by the direction of the bones, by the circle of the rack through SOMA with and without IK feet and by the hit of the ankles in the ankles SOMA.
@@ -117,6 +119,16 @@ ssh dev-ubuntu 'bash ~/gothic-ai/kimodo/run_kimodo.sh ~/gothic-ai/kimodo/probe'
 # sample
 python3 scripts/content/anim/retarget_soma.py out_00.npz $B/HUMANS.MDH.json /abs/HUMANS-T_X.MAN.json \
   --name T_X --ref $B/HUMANS_1HST1-S_1H.MAN.json
+# native X-SOMA sidecar export & pack (zero BIP01 retargeting)
+python3 scripts/content/anim/xsoma_export.py out_00.npz ~/.local/share/gothic-ai/content/models/HUM_RIG_SOMA.MDH.json \
+  /abs/T_DIALOGGESTURE_01.json --name T_DIALOGGESTURE_01 --fps 30 --mask upper_body --mask-root Spine1
+python3 scripts/content/anim/xsoma_pack.py ~/.local/share/gothic-ai/content \
+  --base-models $B --strict-keys \
+  --key HUMANS:T_DIALOGGESTURE_01 --file /abs/T_DIALOGGESTURE_01.json \
+  --layer-mask upper_body --mask-root Spine1 --fps 30 --blend-in-ms 80 --blend-out-ms 100
+# coverage analysis / diff
+python3 scripts/xsoma_anim_coverage.py /abs/before/anim_coverage.json --humans-only --top 40
+python3 scripts/xsoma_anim_coverage.py --humans-only --compare /abs/before/anim_coverage.json /abs/after/anim_coverage.json
 # view
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
   -P scripts/content/anim/blender/gothic_rig.py -- /abs/rig.json
