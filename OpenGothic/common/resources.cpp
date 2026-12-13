@@ -942,8 +942,9 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name) {
       if(AnimRetarget::enabled()) {
         ResourcesInternal::applyGltfMeshAnimations(
             loaded, key, it->second.animations, it->second.useDefaultAnimations,
+            it->second.preferUe65Animations,
             [this](const std::filesystem::path& p) { return implLoadAnimationLibrary(p); },
-            [this]() { return defaultHumanoidAnimLibrary(); });
+            [this](bool preferUe65) { return defaultHumanoidAnimLibrary(preferUe65); });
         }
       auto [proto, anim] = buildGltfSkinnedProtoMesh(std::move(loaded), name, key);
       animCache[name] = std::move(anim);

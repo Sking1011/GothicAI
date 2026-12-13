@@ -808,9 +808,10 @@ class Resources final {
       std::vector<std::pair<std::filesystem::path,float>> levels;
       MeshImpostor impostor;
       std::filesystem::path hierarchy;
-      // Optional "animations" from meshes.json: relative .json/.glb library paths, or useDefaultAnimations=false.
+      // Optional "animations" from meshes.json: relative .json/.glb library paths, "ue65"/"base" preset, or false.
       std::vector<std::filesystem::path> animations;
       bool useDefaultAnimations = true;
+      std::optional<bool> preferUe65Animations;
       };
     // A level of detail of an own static mesh, its submeshes in the order of the mesh's (PackedMesh::addLevel)
     struct MeshLevel {
@@ -852,7 +853,7 @@ class Resources final {
     const Skeleton*                                                       implLoadXsomaSkeleton(std::string_view name);
     void                                                                  indexXsomaSidecars();
     void                                                                  attachXsomaSidecars(std::string_view animName, Animation& anim);
-    std::filesystem::path                                                 defaultHumanoidAnimLibrary() const;
+    std::filesystem::path                                                 defaultHumanoidAnimLibrary(bool preferUe65 = false) const;
     std::unordered_map<BindK,std::unique_ptr<AttachBinder>,Hash>      bindCache;
     std::unordered_map<std::string,std::unique_ptr<PfxEmitterMesh>>   emiMeshCache;
     std::unordered_map<std::string,std::unique_ptr<VobTree>>          zenCache;

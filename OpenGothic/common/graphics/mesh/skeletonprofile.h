@@ -65,6 +65,28 @@ enum class BoneRole : uint8_t {
   HelmetSocket,
   ShieldSocket,
 
+  // UE/MPFB 65-bone optional detailed finger phalanges (30 bones: 5 fingers x 3 phalanges x 2 hands).
+  LeftThumb01,  LeftThumb02,  LeftThumb03,
+  LeftIndex01,  LeftIndex02,  LeftIndex03,
+  LeftMiddle01, LeftMiddle02, LeftMiddle03,
+  LeftRing01,   LeftRing02,   LeftRing03,
+  LeftPinky01,  LeftPinky02,  LeftPinky03,
+
+  RightThumb01,  RightThumb02,  RightThumb03,
+  RightIndex01,  RightIndex02,  RightIndex03,
+  RightMiddle01, RightMiddle02, RightMiddle03,
+  RightRing01,   RightRing02,   RightRing03,
+  RightPinky01,  RightPinky02,  RightPinky03,
+
+  // UE/MPFB 12 analytical twist bones (character-tool/src/character_tool/body/rig_parts.py TWISTS).
+  LeftUpperArmTwist01,  LeftUpperArmTwist02,
+  LeftLowerArmTwist01,  LeftLowerArmTwist02,
+  LeftThighTwist01,     LeftThighTwist02,
+
+  RightUpperArmTwist01, RightUpperArmTwist02,
+  RightLowerArmTwist01, RightLowerArmTwist02,
+  RightThighTwist01,    RightThighTwist02,
+
   Count
   };
 
@@ -87,6 +109,9 @@ class SkeletonProfile final {
     bool   hasHumanoidLegs() const;
     bool   hasFrontLegs() const;
     bool   isHumanoid() const;
+    bool   hasDetailedFingers() const;
+    bool   hasTwistBones() const;
+    bool   isUe65Rig() const;
 
     static std::string_view        roleName(BoneRole role);
     static std::optional<BoneRole> roleFromName(std::string_view name);
