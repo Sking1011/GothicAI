@@ -95,29 +95,38 @@ def _int(d: dict, *keys: str, default: int = 0) -> int:
 
 
 def load_coverage(paths: Sequence[Path], *, humans_only: bool = False) -> dict:
-    """Load and merge one or more gothic-anim-coverage JSON files (camelCase or snake_case)."""
-    merged_paths = {p: {"visible_time_sec": 0.0, "active_time_sec": 0.0, "visible_frames": 0} for p in PATHS}
+    """Load and merge one or more gothic-anim-coverage JSON files (camelCase or snake_case).
+
+    Preserves actor-frame backend totals from `doc["paths"]` whenever no non-human entries are
+    filtered out (including all-human dumps with simultaneous upper_body overlays). When
+    `humans_only=True` filters out monster entries from a mixed world dump, per-clip human
+    layer totals are computed separately and tagged with `metric_scope = "human-clip-layers"`.
+    """
+    actor_paths = {p: {"visible_time_sec": 0.0, "active_time_sec": 0.0, "visible_frames": 0} for p in PATHS}
+    clip_paths = {p: {"visible_time_sec": 0.0, "active_time_sec": 0.0, "visible_frames": 0} for p in PATHS}
     merged_entries: Dict[Tuple[str, str], dict] = {}
-    total_vis = 0.0
+    actor_total_vis = 0.0
+    clip_total_vis = 0.0
+    filtered_non_human = False
 
     for path in paths:
         doc = json.loads(path.read_text(encoding="utf-8"))
         if doc.get("format") != "gothic-anim-coverage":
             raise ValueError(f"unsupported coverage format in {path}: {doc.get('format')}")
-        if not humans_only:
-            total_vis += _num(doc, "totalVisibleSec", "total_visible_sec")
-            p_map = doc.get("paths", {})
-            for p in PATHS:
-                info = p_map.get(p, {})
-                merged_paths[p]["visible_time_sec"] += _num(info, "visibleTimeSec", "visible_time_sec")
-                merged_paths[p]["active_time_sec"] += _num(info, "activeTimeSec", "active_time_sec")
-                merged_paths[p]["visible_frames"] += _int(info, "visibleFrames", "visible_frames")
+        actor_total_vis += _num(doc, "totalVisibleSec", "total_visible_sec")
+        p_map = doc.get("paths", {})
+        for p in PATHS:
+            info = p_map.get(p, {})
+            actor_paths[p]["visible_time_sec"] += _num(info, "visibleTimeSec", "visible_time_sec")
+            actor_paths[p]["active_time_sec"] += _num(info, "activeTimeSec", "active_time_sec")
+            actor_paths[p]["visible_frames"] += _int(info, "visibleFrames", "visible_frames")
         for e in doc.get("entries", []):
             key = str(e.get("key", ""))
             if humans_only and not is_human_key(key):
+                filtered_non_human = True
                 continue
             epath = str(e.get("path", "legacy-bip01"))
-            if epath not in merged_paths:
+            if epath not in clip_paths:
                 epath = "legacy-bip01"
             eval_c = _int(e, "evalCount", "eval_count")
             vis_f = _int(e, "visibleFrames", "visible_frames")
@@ -131,19 +140,22 @@ def load_coverage(paths: Sequence[Path], *, humans_only: bool = False) -> dict:
             cur["visible_frames"] += vis_f
             cur["active_time_sec"] += act_s
             cur["visible_time_sec"] += vis_s
-            if humans_only:
-                merged_paths[epath]["visible_time_sec"] += vis_s
-                merged_paths[epath]["active_time_sec"] += act_s
-                merged_paths[epath]["visible_frames"] += vis_f
-                total_vis += vis_s
+            clip_paths[epath]["visible_time_sec"] += vis_s
+            clip_paths[epath]["active_time_sec"] += act_s
+            clip_paths[epath]["visible_frames"] += vis_f
+            clip_total_vis += vis_s
 
     entries = sorted(
         merged_entries.values(),
         key=lambda x: (-x["visible_time_sec"], -x["active_time_sec"], x["key"]),
     )
+    use_clip_layers = humans_only and filtered_non_human
     return {
-        "total_visible_sec": total_vis,
-        "paths": merged_paths,
+        "metric_scope": "human-clip-layers" if use_clip_layers else "actor-frames",
+        "total_visible_sec": clip_total_vis if use_clip_layers else actor_total_vis,
+        "paths": clip_paths if use_clip_layers else actor_paths,
+        "all_actors_total_visible_sec": actor_total_vis,
+        "all_actors_paths": actor_paths,
         "entries": entries,
     }
 
@@ -214,6 +226,7 @@ def summarize_coverage(cov: dict, top_n: int = 30) -> dict:
     ][:top_n]
 
     return {
+        "metric_scope": cov.get("metric_scope", "actor-frames"),
         "total_visible_sec": round(float(cov["total_visible_sec"]), 4),
         "xsoma_total_pct": round(xsoma_total_pct, 2),
         "unique_clips": len(cov["entries"]),
@@ -246,8 +259,13 @@ def compare_coverage(before: dict, after: dict) -> dict:
 
 def format_markdown(summary: dict) -> str:
     lines: List[str] = []
+    scope_label = (
+        "Итого времени клип-слоёв (люди)"
+        if summary.get("metric_scope") == "human-clip-layers"
+        else "Итого видимого времени"
+    )
     lines.append(
-        f"**Итого видимого времени:** `{summary['total_visible_sec']:.2f} s` | "
+        f"**{scope_label}:** `{summary['total_visible_sec']:.2f} s` | "
         f"**X-SOMA (2A + 2B):** `{summary['xsoma_total_pct']:.2f}%` | "
         f"**Уникальных клипов:** `{summary['unique_clips']}` (legacy: `{summary['legacy_unique_clips']}`)"
     )

@@ -275,6 +275,12 @@ def pack_xsoma_clips(
         except ValueError as exc:
             raise ValueError(f"destination '{dst}' escapes {xsoma_root_canon}") from exc
 
+        if dst_canon == manifest_path.resolve() or dest_rel.lower() == manifest_name.lower():
+            raise ValueError(
+                f"destination '{dest_rel}' for '{key}' collides with manifest '{manifest_name}'; "
+                f"specify an explicit distinct --dest"
+            )
+
         # Prevent silently overwriting a destination file owned by another manifest key
         # unless both keys intentionally reference the exact same source bundle.
         other_owners = dest_owners.get(dest_rel, set()) - {key}

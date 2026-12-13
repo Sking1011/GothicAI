@@ -386,6 +386,135 @@ Frame Time: 0.0166667
     assert bvh_stats["bones"] == 66
     assert bvh_stats["root_path_cm"] > 20.0
 
+    # 7) LAFAN1-layout .bvh input end-to-end export
+    lafan_path = tmp_path / "walk_lafan1.bvh"
+    lafan_text = """HIERARCHY
+ROOT Hips
+{
+  OFFSET 0.0 100.0 0.0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Spine
+  {
+    OFFSET 0.0 10.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT Spine1
+    {
+      OFFSET 0.0 12.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT Spine2
+      {
+        OFFSET 0.0 14.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT Neck
+        {
+          OFFSET 0.0 18.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT Head
+          {
+            OFFSET 0.0 14.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            End Site { OFFSET 0.0 12.0 0.0 }
+          }
+        }
+        JOINT LeftShoulder
+        {
+          OFFSET 6.0 12.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT LeftArm
+          {
+            OFFSET 14.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT LeftForeArm
+            {
+              OFFSET 28.0 0.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              JOINT LeftHand
+              {
+                OFFSET 26.0 0.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site { OFFSET 10.0 0.0 0.0 }
+              }
+            }
+          }
+        }
+        JOINT RightShoulder
+        {
+          OFFSET -6.0 12.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT RightArm
+          {
+            OFFSET -14.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT RightForeArm
+            {
+              OFFSET -28.0 0.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              JOINT RightHand
+              {
+                OFFSET -26.0 0.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site { OFFSET -10.0 0.0 0.0 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  JOINT LeftUpLeg
+  {
+    OFFSET 10.0 -6.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT LeftLeg
+    {
+      OFFSET 0.0 -44.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT LeftFoot
+      {
+        OFFSET 0.0 -42.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT LeftToeBase
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site { OFFSET 0.0 0.0 6.0 }
+        }
+      }
+    }
+  }
+  JOINT RightUpLeg
+  {
+    OFFSET -10.0 -6.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT RightLeg
+    {
+      OFFSET 0.0 -44.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT RightFoot
+      {
+        OFFSET 0.0 -42.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT RightToeBase
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site { OFFSET 0.0 0.0 6.0 }
+        }
+      }
+    }
+  }
+}
+MOTION
+Frames: 10
+Frame Time: 0.0333333
+"""
+    lafan_path.write_text(lafan_text + "\n".join(bvh_frames) + "\n", encoding="utf-8")
+    out_lafan = tmp_path / "S_LAFANWALK.json"
+    lafan_stats = xe.export_clip(lafan_path, rig_path, out_lafan, "S_LAFANWALK", dst_fps=30.0)
+    assert out_lafan.is_file()
+    assert lafan_stats["bones"] == 66
+    assert lafan_stats["root_path_cm"] > 30.0
+
 
 def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
     rig_path = tmp_path / "content" / "models" / "HUM_RIG_SOMA.MDH.json"
@@ -505,6 +634,20 @@ def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
     assert (content_dir / "animations" / "xsoma" / "HUMANS__T_1HATTACKL.json").is_file()
     assert (content_dir / "animations" / "xsoma" / "T_1HATTACKL.json").read_bytes() == orig_bytes
 
+    # Clip destination colliding with manifest.json is rejected before touching files
+    manifest_named_clip = tmp_path / "src" / "manifest.json"
+    xe.export_clip(npz_path, rig_path, manifest_named_clip, "T_1HATTACKL", dst_fps=30.0)
+    with pytest.raises(ValueError, match="collides with manifest"):
+        xp.pack_xsoma_clips(
+            content_dir,
+            [{"key": "HUMANS:T_GESTURE", "file": str(manifest_named_clip), "clip": "T_1HATTACKL"}],
+        )
+    with pytest.raises(ValueError, match="collides with manifest"):
+        xp.pack_xsoma_clips(
+            content_dir,
+            [{"key": "HUMANS:T_GESTURE", "file": str(clip_json), "dest": "manifest.json", "clip": "T_1HATTACKL"}],
+        )
+
     # Rollback via remove_xsoma_keys
     rem = xp.remove_xsoma_keys(content_dir, ["HUMANS:T_GESTURE"])
     assert rem["removed"] == 1 and rem["total_clips"] == 1
@@ -594,3 +737,26 @@ def test_xsoma_anim_coverage_merge_classify_and_diff(tmp_path: Path):
     )
     assert self_diff["delta_xsoma_pct"] == 0.0
     assert self_diff["newly_native_clips"] == []
+
+    # All-human dump with simultaneous native upper_body overlay over legacy base:
+    # --humans-only filters nothing out, so actor-frame totals (10 s total, 0% base native) must stay intact.
+    cov_overlay = tmp_path / "overlay_only_humans.json"
+    cov_overlay.write_text(json.dumps({
+        "format": "gothic-anim-coverage",
+        "version": 1,
+        "totalVisibleSec": 10.0,
+        "paths": {
+            "motionmatch": {"visibleTimeSec": 0.0, "activeTimeSec": 0.0, "visibleFrames": 0},
+            "xsoma-native": {"visibleTimeSec": 0.0, "activeTimeSec": 0.0, "visibleFrames": 0},
+            "legacy-bip01": {"visibleTimeSec": 10.0, "activeTimeSec": 10.0, "visibleFrames": 300},
+        },
+        "entries": [
+            {"key": "HUMANS:S_RUN", "path": "legacy-bip01", "evalCount": 300, "visibleFrames": 300, "activeTimeSec": 10.0, "visibleTimeSec": 10.0},
+            {"key": "HUMANS:T_DIALOGGESTURE_01", "path": "xsoma-native", "evalCount": 300, "visibleFrames": 300, "activeTimeSec": 10.0, "visibleTimeSec": 10.0},
+        ],
+    }), encoding="utf-8")
+    ov_sum = xcov.summarize_coverage(xcov.load_coverage([cov_overlay], humans_only=True))
+    assert ov_sum["metric_scope"] == "actor-frames"
+    assert ov_sum["total_visible_sec"] == 10.0
+    assert ov_sum["paths"]["xsoma-native"]["visible_pct"] == 0.0
+    assert ov_sum["paths"]["legacy-bip01"]["visible_pct"] == 100.0

@@ -42,6 +42,17 @@ F_MIRROR_X = np.diag([-1.0, 1.0, 1.0])
 R_CANON_LEFT_ARM = np.column_stack([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
 R_CANON_RIGHT_ARM = np.column_stack([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
 
+# LAFAN1 BVH joint name -> SOMA30 joint name (same mapping as scripts/locomatch_db.py).
+LAFAN1_TO_SOMA30: Dict[str, str] = {
+    "Hips": "Hips",
+    "Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Chest",
+    "Neck": "Neck1", "Head": "Head",
+    "LeftShoulder": "LeftShoulder", "LeftArm": "LeftArm", "LeftForeArm": "LeftForeArm", "LeftHand": "LeftHand",
+    "RightShoulder": "RightShoulder", "RightArm": "RightArm", "RightForeArm": "RightForeArm", "RightHand": "RightHand",
+    "LeftUpLeg": "LeftLeg", "LeftLeg": "LeftShin", "LeftFoot": "LeftFoot", "LeftToeBase": "LeftToeBase",
+    "RightUpLeg": "RightLeg", "RightLeg": "RightShin", "RightFoot": "RightFoot", "RightToeBase": "RightToeBase",
+}
+
 # Exact 65 articulated X-SOMA joints (excluding Root and *Twist* helper nodes).
 BONE_NAMES_65: List[str] = (
     ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head", "HeadEnd", "Jaw"]
@@ -165,20 +176,79 @@ def _compute_soma_tpose_bases(
     return R_tpose
 
 
+def _convert_lafan1_bvh(
+    bvh: dict, a: int = 0, b: Optional[int] = None, straighten_sec: float = 0.0
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Convert LAFAN1-layout BVH (LeftUpLeg/LeftLeg/LeftFoot/Spine/Spine1/Spine2/...) to SOMA30."""
+    ni = {n: i for i, n in enumerate(bvh["names"])}
+    missing = sorted(k for k in LAFAN1_TO_SOMA30 if k not in ni)
+    if missing:
+        raise ValueError(
+            f"unsupported BVH skeleton (neither 100STYLE nor LAFAN1); missing LAFAN1 joints: {missing}"
+        )
+    R, P = bvh_mod.fk(bvh, a, b)
+    rest = np.zeros((len(bvh["names"]), 3), dtype=np.float64)
+    for j, p in enumerate(bvh["parents"]):
+        rest[j] = bvh["offsets"][j] + (rest[p] if p >= 0 else 0.0)
+    left = rest[ni["LeftUpLeg"]] - rest[ni["RightUpLeg"]]
+    B = bvh_mod.yaw(float(np.degrees(np.arctan2(left[2], left[0]))))
+    R = R @ B.T
+
+    if straighten_sec > 0.0:
+        c, head, gone = bvh_mod.path_of(bvh, straighten_sec)
+        c, head, gone = c[a:b], head[a:b], gone[a:b]
+        H = bvh_mod.axis_rot("Y", -np.degrees(head))[:, None]
+        R = H @ R
+        P = P.copy()
+        P[:, :, 0] -= c[:, None, 0]
+        P[:, :, 2] -= c[:, None, 1]
+        P = np.einsum("tij,tkj->tki", H[:, 0], P)
+        P[:, :, 0] -= P[:, 0, 0].mean()
+        P[:, :, 2] += (gone - gone[0])[:, None]
+    else:
+        way = P[-1, 0] - P[0, 0]
+        H = bvh_mod.yaw(float(-np.degrees(np.arctan2(way[0], way[2])))) if np.hypot(way[0], way[2]) > 1e-6 else np.eye(3)
+        R = H @ R
+        P = (P - P[0, 0] * np.array([1.0, 0.0, 1.0])) @ H.T
+
+    if float(np.median(P[:, 0, 1])) > 10.0:
+        P = P * 0.01
+
+    T = P.shape[0]
+    pos30 = np.zeros((T, 30, 3), dtype=np.float64)
+    rot30 = np.zeros((T, 30, 3, 3), dtype=np.float64)
+    rev_map = {v: k for k, v in LAFAN1_TO_SOMA30.items()}
+    for k, s_name in enumerate(rs.SOMA30):
+        b_name = rev_map.get(s_name)
+        if b_name is None:
+            p_name = rs.SOMA30_PARENT.get(s_name)
+            while p_name and p_name not in rev_map:
+                p_name = rs.SOMA30_PARENT.get(p_name)
+            b_name = rev_map.get(p_name, "Hips")
+        j = ni[b_name]
+        pos30[:, k] = P[:, j]
+        rot30[:, k] = R[:, j]
+    return pos30, rot30
+
+
 def _load_soma_input(
     path: Path,
     src_fps: float,
     straighten_sec: float = 0.0,
     trim: Optional[Tuple[int, int]] = None,
 ) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], float]:
-    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
+    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE/LAFAN1 .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
     suf = path.suffix.lower()
     if suf == ".bvh":
         bvh = bvh_mod.read_bvh(path)
         a, b = (trim[0], trim[1]) if trim is not None else (0, None)
-        conv = bvh_mod.convert(bvh, a=a, b=b, straighten=straighten_sec)
-        pos = np.asarray(conv["posed_joints"], dtype=np.float64)
-        rot = np.asarray(conv["global_rot_mats"], dtype=np.float64)
+        ni = {n: i for i, n in enumerate(bvh["names"])}
+        if all(v in ni for v in bvh_mod.JOINTS.values()):
+            conv = bvh_mod.convert(bvh, a=a, b=b, straighten=straighten_sec)
+            pos = np.asarray(conv["posed_joints"], dtype=np.float64)
+            rot = np.asarray(conv["global_rot_mats"], dtype=np.float64)
+        else:
+            pos, rot = _convert_lafan1_bvh(bvh, a=a, b=b, straighten_sec=straighten_sec)
         if pos.shape[0] < 2:
             raise ValueError(f"BVH trim range {a}:{b} yields fewer than 2 frames")
         bvh_fps = 1.0 / float(bvh["dt"]) if float(bvh["dt"]) > 0.0 else float(src_fps)
