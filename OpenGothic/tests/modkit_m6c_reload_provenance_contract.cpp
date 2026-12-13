@@ -523,14 +523,21 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
       { "domain": "items", "target": "reload_game:blade", "op": "merge", "set": { "damage": { "edge": 999 } } }
     ]
   })");
-  writeFile(modsDir / "addon_a/scripts/main.luau", "this is invalid luau syntax ((((");
+  // Test transactional rollback when staged script writes ModState before raising a runtime error:
+  writeFile(modsDir / "addon_a/scripts/main.luau", R"(
+    state.set("progress", 999)
+    error("boom during init")
+  )");
   structReport.clear();
   requiresFull = false;
   CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
   CHECK(structReport.find("rolled back") != std::string::npos);
-  // Both live registry AND live scripts must remain completely unchanged (no mixed state!).
+  // Live registry, live scripts, AND ModState must all remain completely unchanged!
   CHECK(reg.findItem("reload_game:blade")->record.damage[2] == 88);
   CHECK(host.evaluateTradeQuote(world, heroEnt, traderEnt, ItemUid{1}, 100, true) == 300);
+  const auto rolledBackVal = host.stateStore().get("addon_a", "progress");
+  CHECK(rolledBackVal.has_value() && std::holds_alternative<int64_t>(*rolledBackVal) &&
+        std::get<int64_t>(*rolledBackVal) == 42);
 
   // Restore valid script, then test state_schema change rejection (must not relabel preserved state without migration):
   writeFile(modsDir / "addon_a/scripts/main.luau", R"(

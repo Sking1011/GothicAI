@@ -835,7 +835,7 @@ bool GameSession::reloadModData(std::string& report) {
     wireModAdapter(adapter, vm, wrld.get());
     modRuntime.syncStatusDefs(adapter);
     }
-  Gothic::inst().reloadGlobalDataDefinitions();
+  Gothic::inst().reloadGlobalDataDefinitions(/*retainLiveDefs=*/true);
   Gothic::inst().onModCatalogChanged();
   return true;
   }

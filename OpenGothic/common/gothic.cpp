@@ -394,7 +394,24 @@ void Gothic::refreshModStackDirs(bool includeContentLayers) {
     Resources::setExtraContentDirs(std::move(layers));
   }
 
-void Gothic::reloadGlobalDataDefinitions() {
+void Gothic::reloadGlobalDataDefinitions(bool retainLiveDefs) {
+  if(retainLiveDefs) {
+    // Keep previously owned definitions alive for any active PfxBucket/Effect/Music/Sound consumers
+    // until the active session is torn down.
+    if(fight)       retiredFight.push_back(std::move(fight));
+    if(camDef)      retiredCamDef.push_back(std::move(camDef));
+    if(soundDef)    retiredSoundDef.push_back(std::move(soundDef));
+    if(particleDef) retiredParticleDef.push_back(std::move(particleDef));
+    if(vfxDef)      retiredVfxDef.push_back(std::move(vfxDef));
+    if(music)       retiredMusic.push_back(std::move(music));
+    } else {
+    retiredFight.clear();
+    retiredCamDef.clear();
+    retiredSoundDef.clear();
+    retiredParticleDef.clear();
+    retiredVfxDef.clear();
+    retiredMusic.clear();
+    }
   setupGlobalScripts();
   refreshFrontendUi();
   }

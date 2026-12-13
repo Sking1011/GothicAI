@@ -757,3 +757,57 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert sg_inv.patches.conflicts[0].previous_mod_id == "my_game"
     assert sg_inv.patches.conflicts[0].mod_id == "my_addon"
     assert sg_inv.patches.conflicts[0].target_id == "my_game:sword"
+
+    # Regression 1: Same-mod child edit before parent `set` still detects earlier cross-mod child conflict.
+    pc_mods = tmp_path / "pc_mods"
+    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0")
+    pc_b = _write_mod(pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"])
+    (pc_a / "patches").mkdir()
+    (pc_b / "patches").mkdir()
+    (pc_a / "patches" / "a.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"edge": 50}}}]}),
+        encoding="utf-8",
+    )
+    (pc_b / "patches" / "b.json").write_text(
+        json.dumps({
+            "patches": [
+                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"blunt": 10}}},
+                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "set", "field": "damage", "value": {"edge": 90, "blunt": 20}},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    pc_inv = inspect_mods(pc_mods)
+    assert pc_inv.patches.conflict_count == 1
+    assert pc_inv.patches.conflicts[0].field == "damage"
+    assert pc_inv.patches.conflicts[0].previous_field == "damage.edge"
+    assert pc_inv.patches.conflicts[0].previous_mod_id == "pc_a"
+    assert pc_inv.patches.conflicts[0].mod_id == "pc_b"
+
+    # Regression 2: Domain inference reads manifest-declared custom filenames (e.g. data/weapons.json).
+    inf_mods = tmp_path / "inf_mods"
+    inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^3.0", data=["data/weapons.json"])
+    inf_p1 = _write_mod(inf_mods, "inf_p1", version="1.0.0", sdk_api="^3.0", load_after=["inf_base"])
+    inf_p2 = _write_mod(inf_mods, "inf_p2", version="1.0.0", sdk_api="^3.0", load_after=["inf_p1"])
+    (inf_base / "data").mkdir()
+    (inf_base / "data" / "weapons.json").write_text(
+        json.dumps({"items": [{"id": "inf_base:claymore", "name": "Claymore"}]}),
+        encoding="utf-8",
+    )
+    (inf_p1 / "patches").mkdir()
+    (inf_p2 / "patches").mkdir()
+    # p1 omits `domain`; p2 specifies `domain: "items"` -> must infer "items" and detect conflict.
+    (inf_p1 / "patches" / "p1.json").write_text(
+        json.dumps({"patches": [{"target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 300}]}),
+        encoding="utf-8",
+    )
+    (inf_p2 / "patches" / "p2.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 450}]}),
+        encoding="utf-8",
+    )
+    inf_inv = inspect_mods(inf_mods)
+    assert inf_inv.patches.conflict_count == 1
+    assert inf_inv.patches.conflicts[0].domain == "items"
+    assert inf_inv.patches.conflicts[0].target_id == "inf_base:claymore"
+    assert inf_inv.patches.conflicts[0].previous_mod_id == "inf_p1"
+    assert inf_inv.patches.conflicts[0].mod_id == "inf_p2"

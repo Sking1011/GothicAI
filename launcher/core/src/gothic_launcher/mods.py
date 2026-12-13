@@ -469,69 +469,99 @@ def _collect_patch_files(mod_dir: Path, manifest_data: dict[str, Any] | None) ->
     return sorted(p for p in patches_dir.iterdir() if p.is_file() and p.suffix == ".json")
 
 
+def _collect_manifest_json_files(
+    mod_dir: Path,
+    manifest_data: dict[str, Any] | None,
+    manifest_key: str,
+    fallback_subdir: str,
+) -> list[Path]:
+    declared = manifest_data.get(manifest_key) if isinstance(manifest_data, dict) else None
+    if isinstance(declared, list):
+        files: list[Path] = []
+        root_resolved = mod_dir.resolve()
+        for rel in declared:
+            if isinstance(rel, str) and rel.strip():
+                p = (mod_dir / rel).resolve()
+                try:
+                    p.relative_to(root_resolved)
+                except ValueError:
+                    continue
+                if p.is_file():
+                    files.append(p)
+        return files
+    sub_dir = mod_dir / fallback_subdir
+    if not sub_dir.is_dir():
+        return []
+    return sorted(p for p in sub_dir.iterdir() if p.is_file() and p.suffix == ".json")
+
+
 def _infer_target_domains(mod_dirs: Iterable[Path]) -> dict[str, str]:
-    """Scan `data/*.json` and `ui/*.json` in active packages to infer domain when a patch omits `domain`."""
+    """Scan manifest-declared `data` and `ui` files in active packages to infer domain when a patch omits `domain`."""
     id_to_domain: dict[str, str] = {}
-    file_to_domain = {
-        "items.json": ("items", "items"),
-        "recipes.json": ("recipes", "recipes"),
-        "quests.json": ("quests", "quests"),
-        "dialogs.json": ("dialogs", "dialogs"),
-        "factions.json": ("factions", "factions"),
-        "worlds.json": ("worlds", "worlds"),
-        "npcs.json": ("npcs", "npcs"),
-        "mobs.json": ("mobs", "mobs"),
-        "spells.json": ("spells", "spells"),
-        "statuses.json": ("statuses", "statuses"),
-        "trades.json": ("trades", "trades"),
-        "trophies.json": ("trophies", "trophies"),
-        "placements.json": ("placements", "placements"),
-        "routines.json": ("routines", "routines"),
-        "activities.json": ("activities", "activities"),
-        "strings.json": ("strings", "strings"),
-        "chapters.json": ("chapters", "chapters"),
-        "triggers.json": ("triggers", "triggers"),
-    }
+    collection_domains = (
+        ("items", "items"),
+        ("recipes", "recipes"),
+        ("quests", "quests"),
+        ("dialogs", "dialogs"),
+        ("factions", "factions"),
+        ("worlds", "worlds"),
+        ("npcs", "npcs"),
+        ("mobs", "mobs"),
+        ("spells", "spells"),
+        ("statuses", "statuses"),
+        ("trades", "trades"),
+        ("trophies", "trophies"),
+        ("placements", "placements"),
+        ("routines", "routines"),
+        ("activities", "activities"),
+        ("strings", "strings"),
+        ("chapters", "chapters"),
+        ("triggers", "triggers"),
+    )
+    ui_collections = (
+        ("ui_screens", "ui_screens"),
+        ("screens", "ui_screens"),
+        ("ui_themes", "ui_themes"),
+        ("themes", "ui_themes"),
+    )
+
+    def register_collection(raw: Any, key: str, domain: str) -> None:
+        if not isinstance(raw, dict):
+            return
+        entries = raw.get(key)
+        if isinstance(entries, list):
+            for item in entries:
+                if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
+                    id_to_domain[canonical_alias_id(item["id"])] = domain
+        elif isinstance(entries, dict):
+            for k in entries:
+                if isinstance(k, str) and k:
+                    id_to_domain[canonical_alias_id(k)] = domain
+
     for mod_dir in mod_dirs:
-        data_dir = mod_dir / "data"
-        if data_dir.is_dir():
-            for fname, (domain, key) in file_to_domain.items():
-                fpath = data_dir / fname
-                if not fpath.is_file():
-                    continue
-                try:
-                    raw = json.loads(fpath.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                entries = raw.get(key) if isinstance(raw, dict) else (raw if isinstance(raw, list) else None)
-                if isinstance(entries, list):
-                    for item in entries:
-                        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
-                            id_to_domain[canonical_alias_id(item["id"])] = domain
-                elif isinstance(entries, dict):
-                    for k in entries:
-                        if isinstance(k, str) and k:
-                            id_to_domain[canonical_alias_id(k)] = domain
-        ui_dir = mod_dir / "ui"
-        if ui_dir.is_dir():
-            for fpath in sorted(ui_dir.glob("*.json")):
-                try:
-                    raw = json.loads(fpath.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                if not isinstance(raw, dict):
-                    continue
-                for list_key, dom in (
-                    ("ui_screens", "ui_screens"),
-                    ("screens", "ui_screens"),
-                    ("ui_themes", "ui_themes"),
-                    ("themes", "ui_themes"),
-                ):
-                    arr = raw.get(list_key)
-                    if isinstance(arr, list):
-                        for item in arr:
-                            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
-                                id_to_domain[canonical_alias_id(item["id"])] = dom
+        manifest_data: dict[str, Any] | None = None
+        manifest_path = mod_dir / "mod.json"
+        if manifest_path.is_file():
+            try:
+                loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    manifest_data = loaded
+            except (OSError, ValueError):
+                manifest_data = None
+        for fpath in _collect_manifest_json_files(mod_dir, manifest_data, "data", "data"):
+            try:
+                raw = json.loads(fpath.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for key, domain in collection_domains:
+                register_collection(raw, key, domain)
+        for fpath in _collect_manifest_json_files(mod_dir, manifest_data, "ui", "ui"):
+            try:
+                raw = json.loads(fpath.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for key, domain in ui_collections:
+                register_collection(raw, key, domain)
     return id_to_domain
 
 
@@ -676,10 +706,18 @@ def scan_patch_provenance(
                     prev_field = ""
                     overwrote = False
                     for existing_field, existing_mod, _ in reversed(prior_list):
-                        if fields_conflict(existing_field, field_path):
+                        if not fields_conflict(existing_field, field_path):
+                            continue
+                        if existing_mod != mod_id:
                             prev_mod = existing_mod
                             prev_field = existing_field
                             overwrote = True
+                            break
+                        if (
+                            existing_field == field_path
+                            or existing_field == "*"
+                            or is_field_prefix_conflict(existing_field, field_path)
+                        ):
                             break
                     provenance.append(
                         PatchProvenanceEntry(

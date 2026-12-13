@@ -1182,8 +1182,9 @@ bool ModHost::reloadData(ContentRegistry& registry,
   for(const auto& m : mods)
     prevState[m->manifest.id] = {m->enabled, m->faultCount};
 
-  // Transactionally compile & load all next scripts against `staged` before mutating live `registry` or `mods`.
+  // Transactionally compile & load all next scripts against `staged` before mutating live `registry`, `mods`, or `state`.
   ContentRegistry* const prevActiveRegistry = activeRegistry;
+  const ModStateStore    savedState         = state;
   activeRegistry = &staged;
 
   std::vector<std::unique_ptr<ModRuntime>> nextMods;
@@ -1219,6 +1220,7 @@ bool ModHost::reloadData(ContentRegistry& registry,
     for(auto& rt : nextMods)
       closeModLua(*rt);
     activeRegistry = prevActiveRegistry;
+    state          = savedState;
     report = "Reload data rolled back due to " + std::to_string(scriptFailed) +
              " script error(s); live data & scripts unchanged.\n" + scriptErrs.str();
     return false;
