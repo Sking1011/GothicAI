@@ -39,6 +39,7 @@ MAX_ARCHIVE_DOWNLOAD_BYTES = 256 * 1024 * 1024
 MAX_PATCH_PROVENANCE_EDITS = 4096
 MAX_PATCH_FIELD_LEN = 256
 MAX_PATCH_FIELD_DEPTH = 16
+MAX_PATCH_FILE_BYTES = 2 * 1024 * 1024
 MAX_INFER_JSON_BYTES = 4 * 1024 * 1024
 _DOWNLOAD_CHUNK_BYTES = 64 * 1024
 
@@ -616,8 +617,16 @@ def _infer_target_domains_and_rules_id(
     return id_to_domain, active_rules_id
 
 
-def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tuple[str, str]]:
+def _expand_patch_fields(
+    domain: str,
+    op: str,
+    entry: dict[str, Any],
+    *,
+    max_fields: int | None = None,
+) -> list[tuple[str, str]]:
     """Expand a single JSON patch entry into `(field_path, op)` tuples matching C++ `ContentRegistry`."""
+    if max_fields is not None and max_fields <= 0:
+        return []
     if op == "remove":
         return [("*", op)]
     if op == "disable":
@@ -642,8 +651,12 @@ def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tu
     out: list[tuple[str, str]] = []
 
     def emit(field_path: str, val: Any) -> None:
+        if max_fields is not None and len(out) >= max_fields:
+            return
         if op == "merge" and _should_expand_merge_sub_object(field_path, val):
             for sub_key, sub_val in val.items():
+                if max_fields is not None and len(out) >= max_fields:
+                    break
                 emit(f"{field_path}.{sub_key}", sub_val)
             return
         if domain == "strings" and field_path == "text" and isinstance(val, str):
@@ -665,6 +678,8 @@ def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tu
         return [(fp, op)]
     if isinstance(set_obj, dict):
         for k, v in set_obj.items():
+            if max_fields is not None and len(out) >= max_fields:
+                break
             if isinstance(k, str) and k:
                 emit(k, v)
     return out
@@ -748,6 +763,8 @@ def scan_patch_provenance(
             if estimated_edits >= max_edits:
                 break
             try:
+                if pfile.stat().st_size > MAX_PATCH_FILE_BYTES:
+                    continue
                 doc = json.loads(pfile.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
@@ -810,7 +827,7 @@ def scan_patch_provenance(
             else:
                 domain = "unknown"
 
-        expanded = _expand_patch_fields(domain, op, entry)
+        expanded = _expand_patch_fields(domain, op, entry, max_fields=max_edits - order)
         key = (domain, target_id)
         exact_map = target_exact.setdefault(key, {})
         child_map = target_children.setdefault(key, {})

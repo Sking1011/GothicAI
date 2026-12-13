@@ -147,7 +147,7 @@ Every file below is validated against its Draft 2020-12 JSON Schema in `sdk/v3/s
     "rules": {
       "id": "crimson_dawn:rules",
       "trade_multiplier": 0.45,
-      "combat_formula": { "mode": "gothic", "min_damage": 5, "non_crit_divisor": 10 },
+      "combat_formula": { "mode": "gothic2", "min_damage": 5, "non_crit_divisor": 10 },
       "progression": { "xp_per_victory": 10, "lp_per_level": 10, "hp_per_level": 12 },
       "trade": { "buy_multiplier": 1.0, "sell_multiplier": 0.45, "currency_item": "gothic:itmi_gold" },
       "crime": { "crime_expire_days": 3 }
@@ -263,7 +263,7 @@ And to restyle and customize the rendered system HUD (`gothic:hud`, or `<game_id
   ]
 }
 ```
-For standalone `kind: "game"` packs, declare your game's own system screens in `ui/*.json` (`"<game_id>:hud"`, `"<game_id>:main_menu"`, etc.); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
+For standalone `kind: "game"` packs, the rendered engine HUD is also addressed as `"gothic:hud"` (patch it via `patches/*.json` as above); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
 And for localized strings (`data/strings.json`, `sdk/v3/schemas/data/strings.schema.json`):
 ```json
 {

@@ -1,10 +1,5 @@
 #include "particlecontent.h"
 
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-#include "definitiontypes.h"
-#include "programdata.h"
-#endif
-
 #include "basestore.h"
 #include "gothicglb.h"
 #include "utils/ascii.h"
@@ -212,30 +207,8 @@ std::string canonicalName(std::string_view name) {
   return result;
   }
 
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-namespace {
-bool hasBase(const daedalus::DaedalusScript& script, std::string_view name) {
-  const auto* symbol=script.find_symbol_by_name(canonicalName(name));
-  const auto* cls=script.find_symbol_by_name("C_PARTICLEFX");
-  if(symbol==nullptr || cls==nullptr || symbol->type()!=daedalus::DaedalusDataType::INSTANCE)
-    return false;
-  auto* parent=symbol;
-  while(parent!=nullptr && parent!=cls) parent=script.find_symbol_by_index(parent->parent());
-  return parent==cls;
+Catalog::Catalog(Provider custom) : provider(std::move(custom)) {
   }
-
-std::shared_ptr<Def::ParticleEffect> base(daedalus::DaedalusVm& vm, std::string_view name) {
-  if(!hasBase(vm,name)) return nullptr;
-  auto result=std::make_shared<VmDef::ParticleEffect>();
-  result->vis_tex_is_quadpoly=1;
-  vm.init_instance(result,canonicalName(name));
-  return std::make_shared<Def::ParticleEffect>(result->copy());
-  }
-}
-
-Catalog::Catalog(std::unique_ptr<daedalus::DaedalusVm> vm) : program(std::move(vm)) {
-  }
-#endif
 
 Catalog::Catalog(EffectDefinitionData::Particles rows) {
   for(auto& row:rows)
@@ -243,21 +216,14 @@ Catalog::Catalog(EffectDefinitionData::Particles rows) {
   }
 
 bool Catalog::contains(std::string_view name) const {
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-  if(program!=nullptr)
-    return hasBase(*program,name);
-#endif
+  if(provider.has_value() && provider->contains)
+    return provider->contains(name);
   return records.contains(canonicalName(name));
   }
 
 bool Catalog::hasField(std::string_view name) const {
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-  if(program!=nullptr) {
-    const auto* cls=program->find_symbol_by_name("C_PARTICLEFX");
-    const auto* symbol=program->find_symbol_by_name("C_PARTICLEFX."+std::string(name));
-    return symbol!=nullptr && symbol->is_member() && cls!=nullptr && symbol->parent()==cls->index();
-    }
-#endif
+  if(provider.has_value() && provider->hasField)
+    return provider->hasField(name);
 #define PARTICLE_FIELD_NAME(type, field, extent, symbol) symbol,
   static constexpr std::string_view fields[]={DEF_PARTICLE_EFFECT_FIELDS(PARTICLE_FIELD_NAME)};
 #undef PARTICLE_FIELD_NAME
@@ -265,10 +231,8 @@ bool Catalog::hasField(std::string_view name) const {
   }
 
 std::shared_ptr<Def::ParticleEffect> Catalog::materialize(std::string_view name) const {
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-  if(program!=nullptr)
-    return base(*program,name);
-#endif
+  if(provider.has_value() && provider->materialize)
+    return provider->materialize(name);
   const auto it=records.find(canonicalName(name));
   if(it==records.end())
     return nullptr;
@@ -290,24 +254,6 @@ std::optional<Catalog> openStockCatalog(const fs::path& base) {
 
 namespace {
 Catalog openCatalog(const fs::path& baseRoot) {
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-  const auto programs=baseRoot/"programs";
-  if(fs::exists(programs/"programs.json")) {
-    const auto index=ProgramData::readIndex(programs);
-    const auto* source=ProgramData::particleFxProgram(index);
-    require(source!=nullptr,"ParticleFx.dat missing from program base index");
-    if(source->recordSha256==EffectDefinitionData::stockParticleProgram)
-      if(auto stock=openStockCatalog(baseRoot))
-        return std::move(*stock);
-    std::string sha256;
-    auto program=ProgramData::readProgram(index.path(*source),&sha256);
-    require(sha256==source->recordSha256,"particle program identity differs from base index");
-    auto script=daedalus::DaedalusScript::from_program(std::move(program));
-    VmDef::ParticleEffect::register_(script);
-    return Catalog(std::make_unique<daedalus::DaedalusVm>(std::move(script),
-        daedalus::DaedalusVmExecutionFlag::ALLOW_NULL_INSTANCE_ACCESS));
-    }
-#endif
   if(auto stock=openStockCatalog(baseRoot))
     return std::move(*stock);
   throw BaseStore::Error("native game requires a prepared particle catalog");
@@ -656,12 +602,6 @@ Result load(const Catalog& catalog, const std::vector<fs::path>& contentRoots,
     }
   return result;
   }
-
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-Result check(const fs::path& baseRoot, const fs::path& contentRoot) {
-  return load(openCatalog(baseRoot),contentRoot);
-  }
-#endif
 
 GameHost::ParticleNameCheck nameChecker(std::vector<fs::path> extraContentRoots) {
   struct State {

@@ -307,12 +307,13 @@ void addDefaultGltfAliases(asset::ModelScript& script) {
   tryAlias("T_1HDASHF", "T_FISTDASHF",       false, asset::AnimationFlags::MOVE);
 
   // Bow / Crossbow aiming & shooting aliases (bridges T_BOW_AIM/T_BOW_SHOOT <-> AnimationSolver's S_BOWAIM/S_BOWSHOOT).
-  tryAlias("T_BOW_AIM",   "S_BOWAIM",    true,  asset::AnimationFlags::IDLE);
-  tryAlias("T_BOW_AIM",   "S_CBOWAIM",   true,  asset::AnimationFlags::IDLE);
-  tryAlias("T_BOW_SHOOT", "S_BOWSHOOT",  false, asset::AnimationFlags::NONE, "S_BOWAIM");
-  tryAlias("T_BOW_SHOOT", "S_CBOWSHOOT", false, asset::AnimationFlags::NONE, "S_CBOWAIM");
-  tryAlias("S_BOWAIM",    "T_BOW_AIM",   true,  asset::AnimationFlags::IDLE);
-  tryAlias("S_BOWSHOOT",  "T_BOW_SHOOT", false, asset::AnimationFlags::NONE);
+  tryAlias("T_BOW_AIM",    "S_BOWAIM",     true,  asset::AnimationFlags::IDLE);
+  tryAlias("T_BOW_AIM",    "S_CBOWAIM",    true,  asset::AnimationFlags::IDLE);
+  tryAlias("T_BOW_SHOOT",  "S_BOWSHOOT",   false, asset::AnimationFlags::NONE, "S_BOWAIM");
+  tryAlias("T_BOW_SHOOT",  "S_CBOWSHOOT",  false, asset::AnimationFlags::NONE, "S_CBOWAIM");
+  tryAlias("T_BOWRELOAD",  "T_CBOWRELOAD", false, asset::AnimationFlags::NONE, "S_CBOWAIM");
+  tryAlias("S_BOWAIM",     "T_BOW_AIM",    true,  asset::AnimationFlags::IDLE);
+  tryAlias("S_BOWSHOOT",   "T_BOW_SHOOT",  false, asset::AnimationFlags::NONE);
   tryAlias("S_RUN",       "S_BOWRUN",    true,  asset::AnimationFlags::IDLE);
   tryAlias("S_RUN",       "S_CBOWRUN",   true,  asset::AnimationFlags::IDLE);
   tryAlias("S_RUN",       "S_MAGRUN",    true,  asset::AnimationFlags::IDLE);

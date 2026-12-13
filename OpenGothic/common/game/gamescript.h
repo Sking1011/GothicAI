@@ -1,8 +1,7 @@
 #pragma once
 
 #include "game/definitions/nativeworldplacement.h"
-#include "daedalus/vm.h"
-#include "daedalus/classes.h"
+#include "world/records/liveinstances.h"
 
 #include <array>
 #include <memory>
@@ -379,17 +378,11 @@ class GameScript final : public GameRules, public IStoryScriptHost {
     struct BennetOreDialog;
     bool invokeActivity(Npc& npc, uint32_t function, NpcActivityProbe::Phase& probe);
     bool invokeNativeRoutine(Npc& npc, uint32_t function, std::string_view name, NpcActivityProbe::Phase& probe);
-    bool invokeNativeRoutine(Npc& npc, const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& probe) {
-      return invokeNativeRoutine(npc, symbol.index(), symbol.name(), probe);
-      }
     bool runMovementRoutine(Npc& npc, std::string_view name, int& result);
     bool runFearOrSleepSpell(Npc& npc, std::string_view name, int& result);
     bool runFreezeOrWhirlwindSpell(Npc& npc, std::string_view name, int& result);
     void stopInterruptedSpell(Npc& npc, bool resumeRoutine = false);
     bool invokeNativeStatusPerception(Npc& npc, std::string_view name, NpcActivityProbe::Phase& phase);
-    bool invokeNativeStatusPerception(Npc& npc, const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& phase) {
-      return invokeNativeStatusPerception(npc, symbol.name(), phase);
-      }
     void stopMagicFear(Npc& npc);
     void stopMagicSleep(Npc& npc);
     void sayMagicReaction(Npc& npc, std::string_view line, bool overlay);
@@ -401,9 +394,6 @@ class GameScript final : public GameRules, public IStoryScriptHost {
     bool runBanditCamp(Npc& npc, std::string_view name, int& result);
     bool runDormantGolem(Npc& npc, std::string_view name, int& result);
     bool invokeNativeRoutineReaction(Npc& npc, std::string_view name, NpcActivityProbe::Phase& phase);
-    bool invokeNativeRoutineReaction(Npc& npc, const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& phase) {
-      return invokeNativeRoutineReaction(npc, symbol.name(), phase);
-      }
     void wakeDormantGolem(Npc& npc);
     void assessSleepTalk(Npc& npc);
     void runPortalEarthquake(Npc& npc);
@@ -447,9 +437,6 @@ class GameScript final : public GameRules, public IStoryScriptHost {
     void approachWispItem();
     bool nativeMonsterPerceptionsEnabled();
     bool invokeNativeMonsterPerception(std::string_view name, NpcActivityProbe::Phase& probe);
-    bool invokeNativeMonsterPerception(const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& probe) {
-      return invokeNativeMonsterPerception(symbol.name(), probe);
-      }
     void runMonsterAssessBody();
     void runMonsterAssessDamage();
     void runMonsterAssessEnemy();
@@ -611,9 +598,6 @@ class GameScript final : public GameRules, public IStoryScriptHost {
       };
     bool nativeRoomReactionsEnabled() const;
     bool invokeNativeRoomPerception(std::string_view name, NpcActivityProbe::Phase& phase);
-    bool invokeNativeRoomPerception(const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& phase) {
-      return invokeNativeRoomPerception(symbol.name(), phase);
-      }
     void loadNativeRoomReaction();
     void loadNativeHumanPerceptions();
     void bindCrimeGlobals();
@@ -678,9 +662,6 @@ class GameScript final : public GameRules, public IStoryScriptHost {
     void decrementPickpocketVictimCount();
     bool canRunNativeTalkReaction();
     bool invokeNativeTalkPerception(std::string_view name, NpcActivityProbe::Phase& phase);
-    bool invokeNativeTalkPerception(const daedalus::DaedalusSymbol& symbol, NpcActivityProbe::Phase& phase) {
-      return invokeNativeTalkPerception(symbol.name(), phase);
-      }
     void runAssessTalk();
     bool refusesTalk(const std::shared_ptr<daedalus::INpc>& self, const std::shared_ptr<daedalus::INpc>& other);
     void readySpell(const std::shared_ptr<daedalus::INpc>& self, int32_t spell, int32_t mana);

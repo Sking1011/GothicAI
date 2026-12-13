@@ -174,6 +174,8 @@ struct ItemEquipEffectDef final {
   std::optional<int32_t> minValue;            // optional floor clamp on unequip
   std::string            flagName;
   int32_t                flagValue   = 0;
+
+  bool operator==(const ItemEquipEffectDef&) const = default;
   };
 
 struct ItemSetDef final {
@@ -206,6 +208,8 @@ struct ItemSetDef final {
   int32_t                         amuletSetBonus    = 0;
   std::vector<ItemEquipEffectDef> baseEffects;
   std::vector<ItemEquipEffectDef> bonusEffects;
+
+  bool operator==(const ItemSetDef&) const = default;
   };
 
 using ItemDocumentArg = std::variant<int32_t, std::string>;

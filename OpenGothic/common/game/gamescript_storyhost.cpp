@@ -3,6 +3,7 @@
 #include <Tempest/Log>
 
 #include "game/definitions/basescripts.h"
+#include "game/definitions/menurecord.h"
 #include "game/definitions/nativebasecatalog.h"
 #include "gothic.h"
 #include "outputunits.h"
@@ -21,7 +22,7 @@ using namespace storygraph;
 
 namespace {
 
-#include "storyrecordfields.h"
+#include "world/records/storyrecordfields.h"
 
 template<auto Member, class Record>
 decltype(auto) recordElement(Record& record, size_t index) {

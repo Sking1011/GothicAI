@@ -912,3 +912,17 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert r_inv.patches.conflicts[0].target_id == "demo:rules"
     assert r_inv.patches.conflicts[0].previous_mod_id == "r_a"
     assert r_inv.patches.conflicts[0].mod_id == "r_b"
+
+    # Regression 8 (#2191): _expand_patch_fields respects remaining max_edits budget and oversized patch files are skipped.
+    huge_set = {f"k{i}": i for i in range(500)}
+    bounded_fields = mods._expand_patch_fields(
+        "items", "merge", {"target": "base_gothic:itmi_gold", "set": huge_set}, max_fields=7
+    )
+    assert len(bounded_fields) == 7
+
+    big_dir = tmp_path / "big_patch_mod"
+    (big_dir / "patches").mkdir(parents=True)
+    big_file = big_dir / "patches" / "huge.json"
+    big_file.write_bytes(b" " * (mods.MAX_PATCH_FILE_BYTES + 16))
+    big_diag = scan_patch_provenance([("big_patch_mod", big_dir)])
+    assert big_diag.total_edits == 0

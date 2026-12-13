@@ -964,7 +964,6 @@ def _build_core_humanoid_clips() -> list[dict[str, Any]]:
             "next": "S_RUN",
             "blend_in": 0.04,
             "blend_out": 0.10,
-            "events": {"opt_frame": [3]},
             "tracks": [
                 tr_rot("spine_02", bow_shoot_t, [(0.05, -0.62, 0.0), (0.02, -0.55, 0.0), (0.02, -0.30, 0.0), (0.0, 0.0, 0.0)]),
                 tr_rot("head", bow_shoot_t, [(0.0, 0.60, 0.0), (0.0, 0.54, 0.0), (0.0, 0.28, 0.0), (0.0, 0.0, 0.0)]),
@@ -972,6 +971,21 @@ def _build_core_humanoid_clips() -> list[dict[str, Any]]:
                 tr_rot("lowerarm_l", bow_shoot_t, [(-0.12, 0.0, 0.0), (-0.16, 0.0, 0.0), (-0.22, 0.0, 0.0), (-0.18, 0.0, 0.0)]),
                 tr_rot("upperarm_r", bow_shoot_t, [(-1.28, -0.62, 0.46), (-1.12, -0.82, 0.58), (-0.52, -0.32, 0.28), (0.06, 0.0, 0.10)]),
                 tr_rot("lowerarm_r", bow_shoot_t, [(-1.68, 0.0, 0.0), (-1.22, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.20, 0.0, 0.0)]),
+            ],
+        },
+        # 29b. Bow reload / nock arrow (emits MUNITION_PLACE so manual ranged combat can exit Raising)
+        {
+            "name": "T_BOWRELOAD",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_BOWAIM",
+            "blend_in": 0.06,
+            "blend_out": 0.08,
+            "events": {"munition_place": [4]},
+            "tracks": [
+                tr_rot("upperarm_r", [0.0, 0.18, 0.36], [(-0.45, -0.25, 0.20), (-1.75, -0.40, 0.35), (-1.25, -0.58, 0.42)]),
+                tr_rot("lowerarm_r", [0.0, 0.18, 0.36], [(-0.55, 0.0, 0.0), (-1.45, 0.0, 0.0), (-1.62, 0.0, 0.0)]),
             ],
         },
         # 30. Offensive magic spell cast
@@ -983,7 +997,6 @@ def _build_core_humanoid_clips() -> list[dict[str, Any]]:
             "next": "S_RUN",
             "blend_in": 0.08,
             "blend_out": 0.12,
-            "events": {"opt_frame": [11]},
             "tracks": [
                 tr_pos("pelvis", cast_t, [(0.0, 0.88, 0.0), (0.0, 0.85, -0.04), (0.0, 0.84, 0.08), (0.0, 0.86, 0.04), (0.0, 0.88, 0.0)]),
                 tr_rot("spine_02", cast_t, [(0.0, 0.0, 0.0), (-0.10, -0.12, 0.0), (0.14, 0.12, 0.0), (0.06, 0.04, 0.0), (0.0, 0.0, 0.0)]),
@@ -1002,7 +1015,6 @@ def _build_core_humanoid_clips() -> list[dict[str, Any]]:
             "next": "S_RUN",
             "blend_in": 0.10,
             "blend_out": 0.14,
-            "events": {"opt_frame": [16]},
             "tracks": [
                 tr_rot("spine_02", heal_t, [(0.0, 0.0, 0.0), (0.08, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.06, 0.0, 0.0), (0.0, 0.0, 0.0)]),
                 tr_rot("head", heal_t, [(0.0, 0.0, 0.0), (0.14, 0.0, 0.0), (-0.18, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.0, 0.0, 0.0)]),

@@ -498,3 +498,20 @@ def test_engine_supported_variant_representations() -> None:
         "media/music.schema.json",
         label="music_num.json",
     ) == []
+
+    # Issue #2189 legacy aliases: trade grant item/count, routine row state, scalar fight_ai move
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"trades": [{"id": "m:tr", "batches": [{"grants": [{"item": "m:sword", "count": 2}]}]}]},
+        "data/trades.schema.json",
+        label="trades_alias.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"routines": [{"id": "m:rt", "rows": [{"start_hour": 6, "end_hour": 18, "state": "ZS_STAND_AROUND"}]}]},
+        "data/routines.schema.json",
+        label="routines_alias.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"tactics": {"42": {"slots": {"my_w_focus": "ATTACK"}, "moves": {"enemy_prehit": 3}}}},
+        "media/fight_ai.schema.json",
+        label="fight_ai_scalar.json",
+    ) == []

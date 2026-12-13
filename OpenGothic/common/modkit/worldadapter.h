@@ -79,6 +79,7 @@ class RealWorldAdapter final : public IWorldAdapter {
     bool     playSound(std::string_view soundName, std::optional<Vec3f> pos) override;
 
     bool             registerStatusDef(const StatusSpec& spec) override;
+    void             pruneStatusDefs(const std::unordered_set<std::string>& keepIds) override;
     uint8_t          applyStatus(EntityId target, std::string_view statusId,
                                  EntityId source = EntityId{},
                                  uint64_t durationOverrideMs = 0,
@@ -264,6 +265,7 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     bool     playSound(std::string_view soundName, std::optional<Vec3f> pos) override;
 
     bool             registerStatusDef(const StatusSpec& spec) override;
+    void             pruneStatusDefs(const std::unordered_set<std::string>& keepIds) override;
     uint8_t          applyStatus(EntityId target, std::string_view statusId,
                                  EntityId source = EntityId{},
                                  uint64_t durationOverrideMs = 0,

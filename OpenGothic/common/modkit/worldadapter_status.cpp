@@ -54,6 +54,10 @@ bool RealWorldAdapter::registerStatusDef(const StatusSpec& spec) {
   return wrld.statuses().registerDef(toStatusDef(spec));
   }
 
+void RealWorldAdapter::pruneStatusDefs(const std::unordered_set<std::string>& keepIds) {
+  wrld.statuses().pruneDefs(keepIds);
+  }
+
 uint8_t RealWorldAdapter::applyStatus(EntityId target, std::string_view statusId,
                                       EntityId source, uint64_t durationOverrideMs,
                                       float magnitudeOverride) {
@@ -165,6 +169,10 @@ EntityId HeadlessWorldAdapter::entityIdFor(const Npc* handle) const noexcept {
 
 bool HeadlessWorldAdapter::registerStatusDef(const StatusSpec& spec) {
   return statusSystem.registerDef(toStatusDef(spec));
+  }
+
+void HeadlessWorldAdapter::pruneStatusDefs(const std::unordered_set<std::string>& keepIds) {
+  statusSystem.pruneDefs(keepIds);
   }
 
 uint8_t HeadlessWorldAdapter::applyStatus(EntityId target, std::string_view statusId,

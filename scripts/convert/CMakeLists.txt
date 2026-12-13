@@ -68,8 +68,8 @@ target_include_directories(content-convert SYSTEM PRIVATE ../../OpenGothic/lib/r
 if(NOT MSVC)
   target_compile_options(content-convert PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wconversion>)
 endif()
-# Offline particle checks (check-particles) use the game's particlecontent loader and VM without writing base data.
-target_compile_definitions(content-convert PRIVATE CONTENT_CONVERT_PARTICLE_PROGRAMS=1)
+# Offline particle checks (check-particles) use the game's particlecontent loader and VM adapter without writing base data.
+target_sources(content-convert PRIVATE ../../OpenGothic/common/import/particlecontent_vm.cpp)
 # Definitions import executes item constructors through the shared snapshot library.
 target_link_libraries(content-convert PRIVATE gothic-base-import gothic-video-import gothic-daedalus gothic-offline-bindings)
 target_link_libraries(content-convert PRIVATE gothic-cluster-lod meshoptimizer)
@@ -79,7 +79,10 @@ set(native_definition_readers
   ../../OpenGothic/common/game/itemdefinitionruntime.cpp
   ../../OpenGothic/common/game/npcdefinitionruntime.cpp
   ../../OpenGothic/common/game/npchelperruntime.cpp
-  ../../OpenGothic/common/game/routinedefinitionruntime.cpp)
+  ../../OpenGothic/common/game/routinedefinitionruntime.cpp
+  ../../OpenGothic/common/import/npcdefinitionruntime_vm.cpp
+  ../../OpenGothic/common/import/npchelperruntime_vm.cpp
+  ../../OpenGothic/common/import/routinedefinitionruntime_vm.cpp)
 target_sources(content-convert PRIVATE ${native_definition_readers}
   ../../OpenGothic/common/game/definitions/nativeworldplacement.cpp)
 target_include_directories(content-convert PRIVATE "${NPC_SNAPSHOT_GENERATED_DIR}")

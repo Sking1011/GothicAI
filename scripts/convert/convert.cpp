@@ -104,9 +104,9 @@
 #include "game/definitions/nativebasecatalog.h"
 #include "game/definitions/nativeworldplacement.h"
 #include "game/itemdefinitionruntime.h"
-#include "game/npcdefinitionruntime.h"
-#include "game/routinedefinitionruntime.h"
-#include "game/definitions/particlecontent.h"
+#include "import/npcdefinitionruntime_vm.h"
+#include "import/routinedefinitionruntime_vm.h"
+#include "import/particlecontent_vm.h"
 #include "game/definitions/sfxdefinitiondata.h"
 #include "game/definitions/stockstoryprograms.h"
 #include "game/definitions/runtimebindings.h"
@@ -1467,7 +1467,7 @@ int main(int argc, char** argv) {
       return 0;
       }
     if(args.size()==3 && args[0]=="check-particles") {
-      const auto result=ParticleContent::check(path(1),path(2));
+      const auto result=ParticleContentVm::check(path(1),path(2));
       for(const auto& error:result.errors)
         std::cerr << error << '\n';
       if(!result.errors.empty()) return 1;
@@ -1477,8 +1477,8 @@ int main(int argc, char** argv) {
     if((args.size()==3 || args.size()==4) && (args[0]=="check-vob-layer" || args[0]=="check-vob-tree")) {
       std::vector<std::shared_ptr<asset::VirtualObject>> tree;
       const auto content=args.size()==4 ? path(3) : fs::path();
-      const auto result=args[0]=="check-vob-tree" ? VobLayer::readTree(tree,path(1),path(2),ParticleContent::nameChecker(),content)
-                                                  : VobLayer::check(path(1),path(2),ParticleContent::nameChecker(),content);
+      const auto result=args[0]=="check-vob-tree" ? VobLayer::readTree(tree,path(1),path(2),ParticleContentVm::nameChecker(),content)
+                                                  : VobLayer::check(path(1),path(2),ParticleContentVm::nameChecker(),content);
       for(const auto& error:result.errors)
         std::cerr << error << '\n';
       if(!result.errors.empty()) return 1;

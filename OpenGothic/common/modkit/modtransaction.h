@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace modkit {
@@ -131,6 +132,7 @@ class IWorldAdapter {
 
     // Event-driven status effect system queries & mutations (backed by WorldScheduler + SimEventBus).
     virtual bool             registerStatusDef(const StatusSpec& spec) { (void)spec; return false; }
+    virtual void             pruneStatusDefs(const std::unordered_set<std::string>& keepIds) { (void)keepIds; }
     virtual uint8_t          applyStatus(EntityId target, std::string_view statusId,
                                          EntityId source = EntityId{},
                                          uint64_t durationOverrideMs = 0,

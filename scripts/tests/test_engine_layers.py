@@ -30,7 +30,8 @@ def repo(tmp_path):
     git(tmp_path, "config", "user.email", "agent@example.invalid")
     git(tmp_path, "config", "user.name", "agent")
     write(tmp_path, "common/daedalus/vm.h", "#pragma once\n")
-    write(tmp_path, "common/game/gamescript.h", '#pragma once\n#include "daedalus/vm.h"\n')
+    write(tmp_path, "common/import/loader.h", '#pragma once\n#include "daedalus/vm.h"\n')
+    write(tmp_path, "common/game/gamescript.h", "#pragma once\n")
     write(tmp_path, "common/graphics/mesh.h", "#pragma once\n")
     write(tmp_path, "common/graphics/mesh.cpp", '#include "mesh.h"\n')
     write(tmp_path, "common/world/world.h", '#pragma once\n#include "graphics/mesh.h"\n#include "game/gamescript.h"\n')
@@ -50,10 +51,11 @@ def test_layers_follow_rules():
 
 
 def test_census_counts_violations_and_vm_reach(repo):
+    write(repo, "common/world/world.h", '#pragma once\n#include "graphics/mesh.h"\n#include "import/loader.h"\n')
     write(repo, "common/graphics/mesh.cpp", '#include "mesh.h"\n#include "world/world.h"\n')
     c = layers.census(repo / "OpenGothic")
     assert c["violation_edges"] == [["common/graphics/mesh.cpp", "common/world/world.h"],
-                                    ["common/world/world.h", "common/game/gamescript.h"]]
+                                    ["common/world/world.h", "common/import/loader.h"]]
     assert c["per_layer"]["platform"]["vm_transitive"] == 1
     assert c["per_layer"]["platform"]["vm_direct"] == 0
 
@@ -62,17 +64,17 @@ def test_check_warns_only_about_added_edges(repo, monkeypatch, capsys):
     monkeypatch.chdir(repo)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     git(repo, "checkout", "-qb", "pr")
-    write(repo, "common/graphics/mesh.cpp", '#include "mesh.h"\n#include "world/world.h"\n')
+    write(repo, "common/graphics/mesh.cpp", '#include "mesh.h"\n#include "world/world.h"\n#include "import/loader.h"\n')
     git(repo, "commit", "-qam", "cross the boundary")
     base = git(repo, "rev-parse", "HEAD~1").strip()
 
     assert layers.check(repo, base) == 0
     out = capsys.readouterr().out
     warnings = [line for line in out.splitlines() if line.startswith("::warning")]
-    assert len(warnings) == 1
-    assert "file=OpenGothic/common/graphics/mesh.cpp" in warnings[0]
-    assert "common/world/world.h" in warnings[0]
-    assert "1 → 2 (новых 1, убранных 0)" in out
+    assert len(warnings) == 2
+    assert any("common/world/world.h" in w for w in warnings)
+    assert any("common/import/loader.h" in w for w in warnings)
+    assert "1 → 3 (новых 2, убранных 0)" in out
     assert "до VM скриптов: 0 → 1" in out
 
 
@@ -171,7 +173,8 @@ def test_bridge_storygraph_program_h_vs_program_cpp_and_stock(repo):
     write(repo, "common/game/definitions/stockstoryprograms.h", "#pragma once\n")
     write(repo, "ai_bridge/bridge_ok.cpp", '#include "storygraph/program.h"\n')
     assert layers.layer_of("ai_bridge/storygraph/program.h") == "rpg"
-    assert layers.layer_of("ai_bridge/storygraph/program.cpp") == "gothic"
+    assert layers.layer_of("ai_bridge/storygraph/program.cpp") == "import"
+    assert layers.layer_of("common/daedalus/vm.h") == "import"
     assert layers.layer_of("common/game/definitions/stockstoryprograms.h") == "gothic"
     c_ok = layers.census(repo / "OpenGothic")
     assert all(edge[0] != "ai_bridge/bridge_ok.cpp" for edge in c_ok["violation_edges"])

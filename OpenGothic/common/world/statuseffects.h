@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class Npc;
@@ -118,6 +119,7 @@ class StatusEffectSystem final {
     void setVisualSink(VisualSink sink) { visualSink = std::move(sink); }
 
     bool             registerDef(StatusDef def);
+    void             pruneDefs(const std::unordered_set<std::string>& keepIds);
     const StatusDef* findDef(std::string_view id) const;
 
     ApplyResult apply(Npc* target, std::string_view id, uint64_t nowSimMs,
@@ -198,6 +200,7 @@ class StatusEffectSystem final {
 
     // Stable pointer storage for registered defs via std::unordered_map<std::string, StatusDef>.
     std::unordered_map<std::string, StatusDef> defs;
+    std::unordered_set<std::string>            retiredDefs; // removed on reload while active instances still reference defs
     std::unordered_map<Npc*, ActorState>       actors;
     uint64_t                                   nextInstanceId = 1;
     size_t                                     totalInstances = 0;
