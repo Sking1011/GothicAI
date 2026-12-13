@@ -248,7 +248,7 @@ MEDIA_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ("media/vfx.schema.json", {"format": 1, "effects": {"VFX_A": {"visName_S": "PFX_A", "visAlpha": 0.8}}}, {"effects": {"VFX_A": {"visAlpha": "half"}}}),
     ("media/particles.schema.json", {"format": 1, "effects": [{"name": "PFX_SPARK", "set": {"ppsValue": 10.0}}]}, {"format": 1}),
     ("media/cameras.schema.json", {"CAMMODDIALOG": {"bestRange": 3.0}}, {"CAMMODDIALOG": {"bestRange": "close"}}),
-    ("media/fight_ai.schema.json", {"tactics": {"42": {"my_w_focus": ["ATTACK"]}}}, {"tactics": {"42": {"my_w_focus": [123]}}}),
+    ("media/fight_ai.schema.json", {"tactics": {"42": {"my_w_focus": ["ATTACK"]}}}, {"tactics": {"42": {"my_w_focus": [True]}}}),
     ("media/meshes.schema.json", {"OWN_SWORD": {"glb": "sword.glb", "scale": 1.0}}, {"format": 1}),
     ("media/materials.schema.json", {"format": 1, "materials": {"MAT_A": {"roughness": 0.5}}}, {"version": "one"}),
     ("media/fonts.schema.json", {"image": "font.png", "height": 16, "glyphs": {}}, {"height": 0}),
@@ -409,3 +409,68 @@ def test_engine_supported_variant_representations() -> None:
         "media/sfx.schema.json",
         label="sfx_bad.json",
     )
+
+    # Media music: top-level array and wrapped themes / music collections
+    assert gothic_mod_schemas.validate_with_schema_file(
+        [{"name": "MUS_TEST", "file": "test.ogg"}],
+        "media/music.schema.json",
+        label="music_arr.json",
+    ) == []
+    for wrapper in ("themes", "music"):
+        assert gothic_mod_schemas.validate_with_schema_file(
+            {wrapper: [{"name": "MUS_TEST", "file": "test.ogg"}]},
+            "media/music.schema.json",
+            label=f"music_{wrapper}.json",
+        ) == []
+
+    # Media VisualFX: array-valued effects and top-level array
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"effects": [{"name": "OWN_TEST", "set": {"visName_S": "PFX_TEST"}}]},
+        "media/vfx.schema.json",
+        label="vfx_list.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        [{"name": "OWN_TEST", "visName_S": "PFX_TEST"}],
+        "media/vfx.schema.json",
+        label="vfx_arr.json",
+    ) == []
+
+    # Media particles: top-level array allowed for data/particles.json
+    assert gothic_mod_schemas.validate_with_schema_file(
+        [{"name": "OWN_TEST", "set": {"ppsValue": 10}}],
+        "media/particles.schema.json",
+        label="particles_arr.json",
+    ) == []
+
+    # Dialog speaker alias 'player'
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"dialogs": [{"id": "m:d2", "lines": [{"speaker": "player", "text": "Hello"}]}]},
+        "data/dialogs.schema.json",
+        label="dialogs.json",
+    ) == []
+
+    # Item integer callback IDs
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"items": [{"id": "m:cb_item", "on_equip": 123, "on_unequip": 124, "on_state": [125, None]}]},
+        "data/items.schema.json",
+        label="items.json",
+    ) == []
+
+    # Media cameras: top-level array and wrapped cameras / presets collections
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"cameras": [{"name": "CAMMODDIALOG", "bestRange": 2.5}]},
+        "media/cameras.schema.json",
+        label="cameras_list.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        [{"name": "CAMMODDIALOG", "bestRange": 2.5}],
+        "media/cameras.schema.json",
+        label="cameras_arr.json",
+    ) == []
+
+    # Media fight_ai: nested slots / moves maps
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"tactics": {"42": {"slots": {"my_w_focus": ["ATTACK"]}, "moves": {"enemy_prehit": ["PARRY"]}}}},
+        "media/fight_ai.schema.json",
+        label="fight_ai_nested.json",
+    ) == []

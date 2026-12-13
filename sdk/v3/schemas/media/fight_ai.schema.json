@@ -2,31 +2,88 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gothicai.dev/sdk/v3/schemas/media/fight_ai.schema.json",
   "title": "GothicAI Media: Fight AI tactics (data/fight_ai.json)",
-  "type": "object",
-  "required": [
-    "tactics"
-  ],
-  "properties": {
-    "format": {
-      "type": [
-        "integer",
-        "string"
-      ]
+  "$defs": {
+    "SlotMoves": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "integer"
+        ]
+      }
     },
-    "version": {
-      "type": "integer"
-    },
-    "tactics": {
+    "SlotMap": {
       "type": "object",
       "additionalProperties": {
-        "type": "object",
-        "additionalProperties": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+        "$ref": "#/$defs/SlotMoves"
+      }
+    },
+    "TacticEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "tactic": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "slots": {
+          "$ref": "#/$defs/SlotMap"
+        },
+        "moves": {
+          "$ref": "#/$defs/SlotMap"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/SlotMoves"
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TacticEntry"
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "tactics"
+      ],
+      "properties": {
+        "format": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "tactics": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TacticEntry"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/TacticEntry"
+              }
+            }
+          ]
         }
       }
     }
-  }
+  ]
 }

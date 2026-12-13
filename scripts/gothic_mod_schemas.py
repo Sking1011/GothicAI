@@ -496,6 +496,8 @@ def validate_mod_schemas(
             errors.extend(
                 validate_with_schema_file(payload, str(schema_rel), label=str(target), schemas_dir=schemas_dir)
             )
+            if rel_posix.startswith("content/particles.d/") and not isinstance(payload, dict):
+                errors.append(f"{target}: $: content/particles.d files must have a JSON object root with 'effects'")
 
     # 5. WorldPack ai/*.json (honors game.ai_pack if specified, defaults to ai/)
     ai_rel = "ai"

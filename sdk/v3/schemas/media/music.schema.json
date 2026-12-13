@@ -2,68 +2,121 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gothicai.dev/sdk/v3/schemas/media/music.schema.json",
   "title": "GothicAI Media: Music definitions (data/music.json, content/music.d/*.json)",
-  "type": "object",
-  "properties": {
-    "format": {
-      "type": [
-        "string",
-        "integer"
+  "$defs": {
+    "MusicDef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "vol": {
+          "type": "number"
+        },
+        "loop": {
+          "type": [
+            "boolean",
+            "integer"
+          ]
+        },
+        "reverbMix": {
+          "type": "number"
+        },
+        "reverbTime": {
+          "type": "number"
+        },
+        "transType": {
+          "type": "string"
+        },
+        "transSubType": {
+          "type": "string"
+        },
+        "loopStartMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loopEndMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MusicNamedEntry": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/MusicDef"
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
       ]
     },
-    "version": {
-      "type": "integer"
-    },
-    "archives": {
-      "type": "array"
-    },
-    "loose_files": {
-      "type": [
-        "array",
-        "object"
-      ]
-    },
-    "tracks": {
-      "type": [
-        "array",
-        "object"
+    "MusicCollection": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MusicNamedEntry"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/MusicDef"
+          }
+        }
       ]
     }
   },
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "file": {
-        "type": "string"
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MusicNamedEntry"
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "archives": {
+          "type": "array"
+        },
+        "loose_files": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "tracks": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "themes": {
+          "$ref": "#/$defs/MusicCollection"
+        },
+        "music": {
+          "$ref": "#/$defs/MusicCollection"
+        }
       },
-      "vol": {
-        "type": "number"
-      },
-      "loop": {
-        "type": [
-          "boolean",
-          "integer"
-        ]
-      },
-      "reverbMix": {
-        "type": "number"
-      },
-      "reverbTime": {
-        "type": "number"
-      },
-      "transType": {
-        "type": "string"
-      },
-      "transSubType": {
-        "type": "string"
-      },
-      "loopStartMs": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "loopEndMs": {
-        "type": "integer",
-        "minimum": 0
+      "additionalProperties": {
+        "$ref": "#/$defs/MusicDef"
       }
     }
-  }
+  ]
 }

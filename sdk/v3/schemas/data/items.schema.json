@@ -142,16 +142,23 @@
             "type": "string"
           },
           "on_equip": {
-            "type": "string"
+            "type": [
+              "string",
+              "integer"
+            ]
           },
           "on_unequip": {
-            "type": "string"
+            "type": [
+              "string",
+              "integer"
+            ]
           },
           "on_state": {
             "type": "array",
             "items": {
               "type": [
                 "string",
+                "integer",
                 "null"
               ]
             }

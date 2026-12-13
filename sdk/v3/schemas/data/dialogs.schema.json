@@ -71,6 +71,7 @@
                   "type": "string",
                   "enum": [
                     "hero",
+                    "player",
                     "npc"
                   ]
                 },
