@@ -285,11 +285,11 @@ And for localized strings (`data/strings.json`, `sdk/v3/schemas/data/strings.sch
   ```json
   {
     "sfx": [
-      { "name": "CRIMSON_CHIME", "file": "crimson_chime.wav", "vol": 0.85, "pitchVar": 0.05 }
+      { "name": "CRIMSON_CHIME", "file": "crimson_chime.wav", "vol": 100, "pitchVar": 2 }
     ]
   }
   ```
-  Place the audio file at `content/sounds/crimson_chime.wav` (`.wav` or `.ogg`). Play from Luau with `tx:play_sound("CRIMSON_CHIME")`.
+  `vol` (0–127, default `127`) and `pitchVar` / `pitchOff` are engine **integers** (`IsInt()`). Place the audio file at `content/sounds/crimson_chime.wav` (`.wav` or `.ogg`). Play from Luau with `tx:play_sound("CRIMSON_CHIME")`.
 - **Music (`content/music.d/*.json`), VFX (`content/vfx.d/*.json`), Particles (`content/particles.d/*.json`), Cameras (`data/cameras.json`), Fight AI (`data/fight_ai.json`)** — all validated by `sdk/v3/schemas/media/*.schema.json` and hot-reloadable via `mod reload --data`.
 - **Skinned glTF 2.0 characters & shared CC0 animations (`content/meshes/meshes.json`, `media/meshes.schema.json`):**
   - Default engine-core libraries (`assets/engine-core/animations/`, CC0 1.0, 37 Action-RPG clips: idle, walk/walk-back, run, jump, fall, 1H/2H/fist attacks & parries, bow aim/shoot with `S_BOWAIM`/`S_BOWSHOOT` aliases, `T_CAST`/`T_HEA_CAST`, sneak, sit/standup, directional dodges, hit staggers, death, and 4 layer-2 dialog gestures):
@@ -302,9 +302,9 @@ And for localized strings (`data/strings.json`, `sdk/v3/schemas/data/strings.sch
 
 The AI server (`WorldPack`) reads up to 13 declarative JSON files from `<mod>/ai/` (validated by `sdk/v3/schemas/ai/*.schema.json`). Mods overlay base world/lore data without touching Python:
 - `ai/world.json`: `id`, `title`, `setting_en`, `setting_ru`, `hero_intro_en`, `hero_intro_ru`, `resident_fallback_en/ru`, `world_boundary_en/ru`, `is_gothic_default`.
-- `ai/places.json`: `{ "version": 1, "world": "...", "places": [{ "id": "...", "name": "...", "label": "..." }], "points": { ... } }`.
+- `ai/places.json`: `{ "version": 2, "world": "WORLD.ZEN", "places": [{ "id": "square", "ru": "площадь", "where_ru": "на площади", "en": "square", "where_en": "at the square", "kind": "street" }], "points": { "WP_SQUARE_01": 0 } }` (each place requires `id`, `ru`, `where_ru`, `en`, `where_en`; `points` maps waypoint names to 0-based indices into `places`).
 - `ai/characters.json`: `{ "version": 1, "cards": { "<NPC_SYMBOL>": { "name": "...", "role": "...", "personality": "...", "speech_style": "..." } } }`.
-- `ai/lore.json`: `{ "version": 1, "world": "...", "names": {...}, "names_en": {...}, "world_facts": [{ "text": "..." }] }` (`npcs` values and `world_facts` entries are objects with `"text"` and optional `"dialog"`).
+- `ai/lore.json`: `{ "version": 1, "world": "...", "names": {...}, "names_en": {...}, "npcs": { "<NPC_SYMBOL>": [{ "text": "..." }] }, "world_facts": [{ "text": "..." }] }` (each `npcs[sym]` value is an **array** of fact objects `{ "text": "...", "dialog"?: "" }` — or `{ "_op": "remove" }` to drop base lore — and each `world_facts` element is also a fact object).
 - Also supported: `communities.json`, `gates.json`, `bandit_bounty.json`, `stash.json`, `quest_rewards.json`, `far_fight.json`, `svm_events.json`, `voices.json`, `prompts.json`.
 - Note: `mod reload --data` reloads engine data/UI/scripts live; changes to `ai/*.json` require reconnecting the AI server session or running `mod reload --full`.
 
