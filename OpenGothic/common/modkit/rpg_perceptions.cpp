@@ -15,7 +15,7 @@
 namespace modkit {
 namespace {
 
-constexpr std::array<std::string_view, 46> kPerceptionFunctions = {
+constexpr std::array<std::string_view, 49> kPerceptionFunctions = {
   "B_ASSESSPLAYER",
   "B_ASSESSENEMY",
   "B_ASSESSMAGIC",
@@ -63,6 +63,9 @@ constexpr std::array<std::string_view, 46> kPerceptionFunctions = {
   "B_STOPZAPPED",
   "B_RESTARTBURN",
   "B_RESTARTBURNSHORT",
+  "B_GOLEMRISE",
+  "B_PAL_ZOMBIE_RISE",
+  "B_MM_ASSESSQUIETSOUND_SLEEP",
   };
 
 std::string toUpperAscii(std::string_view s) {
@@ -392,6 +395,56 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
     return true;
     }
 
+  if(up == "B_GOLEMRISE") {
+    if(other == nullptr || !other->isPlayer() || self.isDown())
+      return true;
+    const size_t questItem = world.rules().findSymbolIndex("ITSE_GOLEMCHEST_MIS");
+    const size_t remains   = (questItem != size_t(-1)) ? world.hasItems("NW_GOLEMCHEST", questItem) : 0;
+    if(remains != 0 || distBetween(self, *other) > 700.f)
+      return true;
+    self.aiPush(AiQueue::aiPlayAnim("T_RISE"));
+    auto& body = self.handle();
+    body.no_focus = 0;
+    if(cb.bridge != nullptr) {
+      if(auto label = cb.bridge->getText("AWAKENED_STONE_GOLEM_NAME"); label && !label->empty())
+        body.name[0] = *label;
+      }
+    body.flags = NpcFlag::NONE;
+    if(const ScriptFn atk = world.rules().findFunction("ZS_MM_ATTACK"); atk.isValid())
+      self.aiPush(AiQueue::aiStartState(atk, 0, other, nullptr, ""));
+    body.bodystate_interruptable_override = 0;
+    if(const ScriptFn sched = world.rules().findFunction("ZS_MM_ALLSCHEDULER"); sched.isValid())
+      body.start_aistate = int32_t(sched.ptr);
+    body.aivar[32] = -1; // AIV_MM_RESTSTART = ONLYROUTINE
+    return true;
+    }
+
+  if(up == "B_PAL_ZOMBIE_RISE") {
+    if(other == nullptr || !other->isPlayer() || self.isDown())
+      return true;
+    if(distBetween(self, *other) > 1400.f)
+      return true;
+    self.aiPush(AiQueue::aiPlayAnim("T_RISE"));
+    if(const ScriptFn atk = world.rules().findFunction("ZS_MM_ATTACK"); atk.isValid())
+      self.aiPush(AiQueue::aiStartState(atk, 0, other, nullptr, ""));
+    auto& body = self.handle();
+    body.bodystate_interruptable_override = 0;
+    if(const ScriptFn sched = world.rules().findFunction("ZS_MM_ALLSCHEDULER"); sched.isValid())
+      body.start_aistate = int32_t(sched.ptr);
+    body.aivar[32] = -1; // AIV_MM_RESTSTART = ONLYROUTINE
+    return true;
+    }
+
+  if(up == "B_MM_ASSESSQUIETSOUND_SLEEP") {
+    if(other == nullptr || self.isDown() || other->isDown())
+      return true;
+    if(distBetween(self, *other) <= 800.f) {
+      if(const ScriptFn sched = world.rules().findFunction("ZS_MM_ALLSCHEDULER"); sched.isValid())
+        self.aiPush(AiQueue::aiStartState(sched, 1, nullptr, nullptr, ""));
+      }
+    return true;
+    }
+
   if(up == "B_ASSESSDAMAGE" || up == "B_MM_ASSESSDAMAGE") {
     if(other == nullptr || other == &self || self.isDown())
       return true;
@@ -427,8 +480,20 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
     const Attitude att = world.rules().personAttitude(self, *other);
     if(att == ATT_HOSTILE || (!isHuman && isMonsterPrey(self.guild(), other->guild()))) {
       const float maxRange = float(percRangeOr(cb.rules, "assessenemy", 1500));
-      if(distBetween(self, *other) <= maxRange)
+      const float d = distBetween(self, *other);
+      if(d <= maxRange) {
+        if(!isHuman && self.handle().aivar[15 /* AIV_PARTYMEMBER */] == 0 &&
+           self.handle().aivar[26 /* AIV_MM_ThreatenBeforeAttack */] != 0 &&
+           !isMonsterPrey(self.guild(), other->guild())) {
+          if(const ScriptFn threat = world.rules().findFunction("ZS_MM_THREATENENEMY"); threat.isValid()) {
+            self.clearAiQueue();
+            clearPerceptions(self);
+            self.aiPush(AiQueue::aiStartState(threat, 0, other, nullptr, ""));
+            return true;
+            }
+          }
         triggerAttack(*other, isHuman ? 14 /* AR_GuildEnemy */ : 4 /* AR_MonsterVsHuman */, 0);
+        }
       }
     return true;
     }

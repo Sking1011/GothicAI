@@ -1,6 +1,8 @@
 #pragma once
 
 #include "game/definitions/nativebasecatalog.h"
+#include "game/definitions/nativeworldplacement.h"
+#include "game/definitions/npcworlddata.h"
 #include "game/definitions/scriptvars.h"
 #include "game/definitions/stockstoryprograms.h"
 #include "game/gamescript_nativecall.h"
@@ -143,6 +145,11 @@ class RpgStoryProgramRunner final {
     const std::vector<AmbientDialogSelector>& ambientDialogSelectors() const noexcept { return ambientSelectors; }
     static std::vector<AmbientDialogSelector> defaultG2AmbientSelectors();
 
+    // Named NPC global aliases (`B_INITNPCGLOBALS`) and world-startup / world-entry story transitions.
+    void initNpcGlobals();
+    void runWorldStartup(std::string_view worldStem);
+    void runWorldEntry(std::string_view worldStem);
+
     // v59 save/load helpers.
     void saveRuntimeState(Serialize& fout) const;
     void loadRuntimeState(Serialize& fin);
@@ -150,6 +157,8 @@ class RpgStoryProgramRunner final {
     void loadKnownDialogs(Serialize& fin);
     void saveDirectorSymbols(Serialize& fout) const;
     bool loadDirectorSymbols(Serialize& fin);
+    void saveBennetProgress(Serialize& fout) const;
+    void loadBennetProgress(Serialize& fin);
     void resetVarPointers();
 
     // Internal helpers exposed to `rpg_story_externals.cpp`.
@@ -183,6 +192,10 @@ class RpgStoryProgramRunner final {
     std::unordered_map<uint32_t, DialogInstance*> dialogsById;
     std::set<std::pair<uint32_t, uint32_t>>       dlgKnownInfos;
     std::vector<AmbientDialogSelector>            ambientSelectors;
+    std::optional<NpcWorldData::Globals>          npcGlobals;
+    std::optional<NativeWorldPlacement::Definitions> worldPlacement;
+    int32_t                                       bennetOreMission  = 0;
+    int32_t                                       bennetOreTeaching = 0;
     int                                           aiOutOrderId = 0;
   };
 
