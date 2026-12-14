@@ -1036,3 +1036,98 @@ def test_stabilize_stance_feet_and_hips_root_motion(tmp_path: Path):
     hips_dz = float(np.max(np.abs(hips_t[:, 2] - hips_t[0, 2])))
     assert 0.025 < hips_dx < 0.065
     assert hips_dz < 0.015
+
+
+def test_match_root_xz_ref_resolves_bip01_by_name_and_weapon_ref_uses_src_fps(tmp_path: Path):
+    """Verify match_root_xz_ref selects BIP01 (not node 1 pelvis) and match_weapon_socket_ref honors src_fps."""
+    rig_path = tmp_path / "HUM_RIG_SOMA.MDH.json"
+    _write_synthetic_soma_mdh(rig_path)
+    skel = xe.ga.read_skeleton(rig_path)
+
+    # Skeleton with BIP01 at index 0 and BIP01 PELVIS at index 1 (extra +80 cm pelvis sway that must be ignored)
+    ref_mdh = tmp_path / "HUMANS_BIP0.MDH.json"
+    ref_mdh.write_text(json.dumps({
+        "version": 1,
+        "data": {
+            "nodes": [
+                {"name": "BIP01", "parent_index": -1, "transform": np.eye(4).T.flatten().tolist()},
+                {"name": "BIP01 PELVIS", "parent_index": 0, "transform": np.eye(4).T.flatten().tolist()},
+                {"name": "ZS_RIGHTHAND", "parent_index": 0, "transform": np.eye(4).T.flatten().tolist()},
+            ],
+            "root_translation": [0.0, 0.0, 0.0],
+        },
+    }), encoding="utf-8")
+
+    # 10-second reference at 10 fps (100 frames): BIP01 moves -100 cm in Z, BIP01 PELVIS adds +80 cm sway in X,
+    # and ZS_RIGHTHAND rotates 0 -> 90 deg around Y linearly over 10 seconds.
+    K = 100
+    idx_bytes = struct.pack("<3I", 0, 1, 2)
+    rows = []
+    for k in range(K):
+        u = k / float(K - 1)
+        # node 0: BIP01 moves -100 cm in Z
+        rows.append(struct.pack("<7f", 0.0, 0.0, -100.0 * u, 1.0, 0.0, 0.0, 0.0))
+        # node 1: BIP01 PELVIS adds +80 cm lateral sway
+        rows.append(struct.pack("<7f", 80.0 * u, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+        # node 2: ZS_RIGHTHAND rotates 0..90 deg around Y
+        q_y = xe._mat_to_asset_quat(xe._rot_axis("Y", 90.0 * u))
+        rows.append(struct.pack("<7f", 0.0, 0.0, 0.0, float(q_y[0]), float(q_y[1]), float(q_y[2]), float(q_y[3])))
+    bin_bytes = idx_bytes + b"".join(rows)
+    (tmp_path / "REF.MAN.bin").write_bytes(bin_bytes)
+    ref_man = tmp_path / "REF.MAN.json"
+    ref_man.write_text(json.dumps({
+        "version": 1,
+        "buffer": "REF.MAN.bin",
+        "byte_length": len(bin_bytes),
+        "data": {
+            "name": "T_TEST",
+            "next": "",
+            "layer": 1,
+            "fps": 10.0,
+            "frame_count": K,
+            "node_count": 3,
+            "node_indices": {"offset": 0, "count": 3},
+            "samples": {"encoding": "float32", "offset": 12, "count": K * 3},
+            "events": [],
+        },
+    }), encoding="utf-8")
+
+    # 1) match_root_xz_ref must copy BIP01 (-100 cm Z, 0 cm X), NOT node 1 pelvis (+80 cm X)
+    bone_names = ["Root", "Hips"]
+    local_pos = np.zeros((10, 2, 3), dtype=np.float64)
+    matched = xe.match_root_xz_ref(bone_names, local_pos, ref_man, ref_mdh)
+    assert abs(matched[-1, 0, 2] - (-100.0)) < 1e-3
+    assert abs(matched[-1, 0, 0]) < 1e-3
+
+    # 2) match_weapon_socket_ref on a 5-second, 60-fps clip (300 frames) matched against a 10-second reference
+    # must sample at t = 5 s (45 deg Y), NOT t = 10 s (90 deg Y, which hardcoded 30 fps would produce).
+    npz60 = tmp_path / "clip60.npz"
+    _write_synthetic_soma77_npz(npz60, frames=300, fps=60.0)
+    render_rigs = tmp_path / "render-rigs.json"
+    render_rigs.write_text(json.dumps({
+        "rigs": {
+            "HUM_RIG_SOMA": {
+                "sockets": {"ZS_RIGHTHAND": {"bone": "RightHand", "offset": np.eye(4).flatten().tolist()}}
+            }
+        }
+    }), encoding="utf-8")
+    out60 = tmp_path / "out60.json"
+    xe.export_clip(
+        npz60, rig_path, out60, "T_TEST",
+        match_weapon_ref=ref_man, ref_mdh=ref_mdh, render_rigs=render_rigs,
+    )
+    doc = json.loads(out60.read_text(encoding="utf-8"))
+    tr_map = {t["bone"]: t for t in doc["clips"][0]["tracks"]}
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    # Evaluate last frame (frame 299 = ~4.983 s at 60 fps -> expected ~45 deg around Y)
+    W = np.zeros((len(skel.nodes), 4, 4), dtype=np.float64)
+    for i, node in enumerate(skel.nodes):
+        M = node.rest.copy()
+        if node.name in tr_map:
+            qx, qy, qz, qw = tr_map[node.name]["rotation"][-1]
+            M[:3, :3] = xe._asset_quat_to_mat(np.array([qw, -qx, qy, qz], dtype=np.float64))
+        W[i] = (W[node.parent] @ M) if node.parent >= 0 else M
+    R_got = W[ni["RightHand"], :3, :3]
+    R_45 = xe._rot_axis("Y", 45.0)
+    ang_45 = math.degrees(math.acos(min(1.0, max(-1.0, (np.trace(R_got.T @ R_45) - 1.0) / 2.0))))
+    assert ang_45 < 1.5

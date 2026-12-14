@@ -508,31 +508,38 @@ void XsomaPose::evaluateXsomaClip(const Animation::Sequence& seq,
     return s;
     };
 
+  // Keep stripped root samples alive through blend.apply(): AnimBlend::drive() stores pointers.
+  asset::AnimationSample strippedA{}, strippedB{}, strippedBefore{}, strippedAfter{};
+
   for(size_t i = 0; i < idSize; ++i) {
     const size_t idx = clip.xsomaNodeIndex[i];
     if(idx >= numBones)
       continue;
     keyed[idx] = 1;
-    const bool strip = (idx == cancelBoneIdx);
-    const asset::AnimationSample sA = strip ? stripConsumedRoot(sampleA[i]) : sampleA[i];
-    const asset::AnimationSample sB = strip ? stripConsumedRoot(sampleB[i]) : sampleB[i];
-    asset::AnimationSample sBefore{}, sAfter{};
-    const asset::AnimationSample* pBefore = nullptr;
-    const asset::AnimationSample* pAfter  = nullptr;
-    if(before != nullptr) {
-      sBefore = strip ? stripConsumedRoot(before[i]) : before[i];
-      pBefore = &sBefore;
-      }
-    if(after != nullptr) {
-      sAfter = strip ? stripConsumedRoot(after[i]) : after[i];
-      pAfter = &sAfter;
+    const asset::AnimationSample* pA = &sampleA[i];
+    const asset::AnimationSample* pB = &sampleB[i];
+    const asset::AnimationSample* pBefore = (before != nullptr) ? (before + i) : nullptr;
+    const asset::AnimationSample* pAfter  = (after  != nullptr) ? (after  + i) : nullptr;
+    if(idx == cancelBoneIdx) {
+      strippedA = stripConsumedRoot(sampleA[i]);
+      strippedB = stripConsumedRoot(sampleB[i]);
+      pA = &strippedA;
+      pB = &strippedB;
+      if(before != nullptr) {
+        strippedBefore = stripConsumedRoot(before[i]);
+        pBefore = &strippedBefore;
+        }
+      if(after != nullptr) {
+        strippedAfter = stripConsumedRoot(after[i]);
+        pAfter = &strippedAfter;
+        }
       }
     if(smooth) {
-      raw[idx] = AnimSample::mixWeighted(pBefore, sA, sB, pAfter, w);
+      raw[idx] = AnimSample::mixWeighted(pBefore, *pA, *pB, pAfter, w);
       } else {
-      raw[idx] = mix(sA, sB, k.t);
+      raw[idx] = mix(*pA, *pB, k.t);
       }
-    blend.drive(idx, seq, effectiveOrigin, sA, sB, fpsRate,
+    blend.drive(idx, seq, effectiveOrigin, *pA, *pB, fpsRate,
                 pBefore, pAfter,
                 k.t, smooth, clip.blendInMs, clip.blendOutMs);
     }

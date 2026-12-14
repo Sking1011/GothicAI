@@ -468,6 +468,7 @@ def match_weapon_socket_ref(
     socket_name: str = "ZS_RIGHTHAND",
     rig_name: str = "HUM_RIG_SOMA",
     forearm_twist_share: float = 0.65,
+    src_fps: float = 30.0,
 ) -> np.ndarray:
     """Align RightHand (+ pronation twist split onto RightForeArm) to exact Gothic weapon socket orientation.
 
@@ -513,8 +514,9 @@ def match_weapon_socket_ref(
 
     # If the reference .MAN is much longer than the captured clip (e.g. a 10 s prefix of 30 s T_1HSFREE),
     # sample in real time rather than time-compressing the entire .MAN.
+    fps_in = max(float(src_fps), 1e-3)
     ref_dur = K / max(float(ref_anim.fps), 1e-3)
-    clip_dur = T / 30.0
+    clip_dur = T / fps_in
     use_realtime = (ref_dur > clip_dur * 1.25) and (K > 1)
 
     # Precompute chain from root to RightArm for fast FK
@@ -527,7 +529,7 @@ def match_weapon_socket_ref(
 
     for f in range(T):
         if use_realtime:
-            u = min(float(K - 1), (f / 30.0) * float(ref_anim.fps))
+            u = min(float(K - 1), (f / fps_in) * float(ref_anim.fps))
         else:
             u = (f / max(T - 1, 1)) * max(K - 1, 0)
         k0 = min(K - 1, int(math.floor(u)))
@@ -591,8 +593,12 @@ def match_root_xz_ref(
     ref_skel = ga.read_skeleton(ref_mdh_path)
     ref_anim = ga.read_animation(ref_man_path)
     K = max(1, int(ref_anim.frame_count))
-    # BIP01 is node 1 (fallback to node 0 if single-node skeleton)
-    bip_idx = 1 if len(ref_skel.nodes) > 1 else 0
+    # Resolve BIP01 by name (matching Gothic HUMANS.MDH and Animation::AnimData::setupMoveTr),
+    # falling back to node 0 when no BIP01 node exists.
+    bip_idx = next(
+        (i for i, n in enumerate(ref_skel.nodes) if n.name.strip().upper() == "BIP01"),
+        0,
+    )
     xz_ref = np.zeros((K, 2), dtype=np.float64)
     for k in range(K):
         W_ref = ga.world_pose(ref_skel, ref_anim, k)
@@ -1342,6 +1348,7 @@ def export_clip(
         local_quat = match_weapon_socket_ref(
             skel, bone_names, local_pos, local_quat,
             match_weapon_ref, ref_mdh, render_rigs,
+            src_fps=detected_fps,
         )
         if match_root_ref and effective_root == "keep":
             local_pos = match_root_xz_ref(bone_names, local_pos, match_weapon_ref, ref_mdh)
