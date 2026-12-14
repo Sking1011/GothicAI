@@ -384,6 +384,40 @@ void TxPlan::addPlayDialogLine(EntityId player, EntityId npc, DialogLineDef line
   ops.push_back(std::move(op));
   }
 
+void TxPlan::addSpawnItemAtPoint(std::string itemId, std::string waypoint, uint32_t count) {
+  Op op;
+  op.kind  = OpKind::SpawnItemAtPoint;
+  op.strA  = std::move(itemId);
+  op.strB  = std::move(waypoint);
+  op.count = count;
+  ops.push_back(std::move(op));
+  }
+
+void TxPlan::addPlayVideo(std::string videoName, bool skippable) {
+  Op op;
+  op.kind  = OpKind::PlayVideo;
+  op.strA  = std::move(videoName);
+  op.boolA = skippable;
+  ops.push_back(std::move(op));
+  }
+
+void TxPlan::addCallStoryIr(std::string fnName, EntityId self, EntityId other, std::vector<int32_t> intArgs) {
+  Op op;
+  op.kind         = OpKind::CallStoryIr;
+  op.strA         = std::move(fnName);
+  op.sourceEntity = self;
+  op.entity       = other;
+  op.intArgs      = std::move(intArgs);
+  ops.push_back(std::move(op));
+  }
+
+void TxPlan::addKillNpc(EntityId entity) {
+  Op op;
+  op.kind   = OpKind::KillNpc;
+  op.entity = entity;
+  ops.push_back(std::move(op));
+  }
+
 bool TxPlan::hasPendingOnceKey(std::string_view key) const {
   for(const auto& op : ops) {
     if(op.kind == OpKind::MarkOnce && op.strA == key)
@@ -799,6 +833,34 @@ bool TxPlan::validate(const IWorldAdapter& world, const ContentRegistry& registr
           }
         break;
         }
+      case OpKind::SpawnItemAtPoint: {
+        if(op.strA.empty() || op.strB.empty() || op.count == 0) {
+          error = "spawn_item_at: item, waypoint, and positive count required";
+          return false;
+          }
+        break;
+        }
+      case OpKind::PlayVideo: {
+        if(op.strA.empty()) {
+          error = "play_video: video name cannot be empty";
+          return false;
+          }
+        break;
+        }
+      case OpKind::CallStoryIr: {
+        if(op.strA.empty()) {
+          error = "call_story_ir: function name cannot be empty";
+          return false;
+          }
+        break;
+        }
+      case OpKind::KillNpc: {
+        if(!op.entity.valid() || !world.entityExists(op.entity)) {
+          error = "kill_npc: invalid target entity";
+          return false;
+          }
+        break;
+        }
       }
     }
   return true;
@@ -1050,10 +1112,15 @@ bool TxPlan::commit(IWorldAdapter& world, const ContentRegistry& registry, ModSt
         break;
       case OpKind::SetStoryFlag:
         RpgStoryRuntime::setFlag(state, op.strA, op.intA);
+        if(auto* sb = world.symbolBridge())
+          sb->setInt(op.strA, op.intA);
         break;
-      case OpKind::AddStoryFlag:
-        RpgStoryRuntime::addFlag(state, op.strA, op.intA);
+      case OpKind::AddStoryFlag: {
+        const int32_t next = RpgStoryRuntime::addFlag(state, op.strA, op.intA);
+        if(auto* sb = world.symbolBridge())
+          sb->setInt(op.strA, next);
         break;
+        }
       case OpKind::SetChapter: {
         bool advanced = false;
         if(storyHooks.advanceChapter) {
@@ -1084,6 +1151,21 @@ bool TxPlan::commit(IWorldAdapter& world, const ContentRegistry& registry, ModSt
         world.playDialogLines(op.sourceEntity, op.entity, one);
         break;
         }
+      case OpKind::SpawnItemAtPoint: {
+        const ItemUid uid = world.spawnItemAtPoint(op.strA, op.strB, op.count);
+        if(uid.valid())
+          outGivenUids.push_back(uid);
+        break;
+        }
+      case OpKind::PlayVideo:
+        world.playVideo(op.strA, op.boolA);
+        break;
+      case OpKind::CallStoryIr:
+        world.callStoryIr(op.strA, op.sourceEntity, op.entity, op.intArgs);
+        break;
+      case OpKind::KillNpc:
+        world.killNpc(op.entity);
+        break;
       }
     }
   return true;

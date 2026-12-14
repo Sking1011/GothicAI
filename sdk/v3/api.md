@@ -74,6 +74,10 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:mark_dialog_known(npc_symbol, dialog_id) -> boolean` — records a dialog as known for `npc_symbol`
 - `tx:fire_trigger(trigger_fn) -> boolean` — dispatches a declarative world trigger and `trigger.fire` hooks
 - `tx:play_dialog_line(player, npc, text [, hero [, audio [, anim]]]) -> boolean` — queues a spoken/subtitled dialog line between `player` and `npc`
+- `tx:spawn_item_at(item_id, waypoint [, count]) -> boolean` — spawns a ground item stack at a named waypoint
+- `tx:play_video(video_name) -> boolean` — plays a named cutscene video
+- `tx:call_story_ir(steps_json [, npc_symbol]) -> boolean` — executes a declarative StoryIR JSON step array against the unified `ModStateStore` story state
+- `tx:kill_npc(entity) -> boolean` — kills a non-hero NPC cleanly through the world adapter
 
 ### `events.on(event_name, handler)`
 Subscribes to engine events:
@@ -95,6 +99,13 @@ Subscribes to engine events:
 - `"dialog.exec"`: `fn(ctx: DialogExecCtx) -> boolean | DialogExecResult?` — executes transactional dialog logic (`handled?`, `open_trade?`, `end_dialog?`).
 - `"chapter.enter"`: `fn(ctx: ChapterEnterCtx) -> boolean | ChapterEnterResult?` — runs when entering a story chapter (supports `chapter_id` or chapter number filter; return `false` or `{ cancel = true }` to cancel).
 - `"trigger.fire"`: `fn(ctx: TriggerFireCtx) -> boolean | TriggerFireResult?` — runs when a world trigger fires (supports `trigger_id` or `vob_function` filter; return `false` or `{ cancel = true }` to cancel).
+- `"world.enter"`: `fn(ctx: WorldEnterCtx) -> boolean | WorldEnterResult?` — transactional hook invoked when entering a world (supports `world` filter; replaces hardcoded world-transition logic).
+- `"world.leave"`: `fn(ctx: WorldLeaveCtx) -> ()` — transactional hook invoked before leaving a world (supports `world` filter).
+- `"perception.assess"` *(read-only, <=0.25 ms)*: `fn(ctx: PerceptionAssessCtx) -> boolean | PerceptionAssessResult?` — fast-flag gated perception intercept (supports `perception` or `npc_symbol` filter).
+- `"ai_state.enter"` / `"ai_state.exit"`: `fn(ctx: AiStateCtx) -> boolean | AiStateResult?` — fast-flag gated AI state lifecycle hooks (supports `state_name` or `npc_symbol` filter).
+- `"crime.report"` *(read-only, <=0.25 ms)*: `fn(ctx: CrimeReportCtx) -> boolean | CrimeReportResult?` — fast-flag gated crime witness intercept (return `false`/`{ cancel = true }` or `{ crime = N }`).
+- `"combat.dodge"` *(read-only, <=0.25 ms)*: `fn(ctx: CombatDodgeCtx) -> boolean | CombatDodgeResult?` — fast-flag gated dodge intercept (return `false`/`{ cancel = true }`, `{ stamina_cost = N }`, or `{ iframe_end_ms = N }`).
+- `"ai.tool_call"`: `fn(ctx: AiToolCallCtx) -> boolean | string | AiToolCallResult?` — handles active AI-NPC tool calls declared in `ai/tools.json` (`ModDesk v2`, supports `tool` or `npc_symbol` filter).
 - `"routine.enter"`: `fn(ctx: RoutineLifecycleCtx) -> boolean | RoutineLifecycleResult?` — runs when an NPC enters a routine state (supports `state_id` filter; return `false` / `{ cancel = true }` or `{ next_state = "..." }`).
 - `"routine.exit"`: `fn(ctx: RoutineLifecycleCtx) -> RoutineLifecycleResult?` — runs when an NPC exits a routine state (supports `state_id` filter; optional `{ next_state = "..." }`).
 - `"damage.calculate"` *(read-only, <=0.25 ms)*: `fn(ctx: DamageHookCtx) -> number | { damage: number?, critical: boolean? }?` — adjusts synchronous combat hit damage (clamped `>= 0`).
@@ -120,7 +131,7 @@ Runtime status-effect API (backed by `StatusEffectSystem` and declarative `data/
 Reads/writes persistent scalar mod state saved under `mods/state/<mod_id>.json` in v58 saves.
 
 ### `query.*`
-Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`.
+Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`, `query.story_const(name)`, `query.npc_alive(symbol)`.
 
 ### `bridge.*` (Optional G2 Coexistence Bridge)
 `bridge.get_int(symbol)`, `bridge.set_int(symbol, value)`, and `bridge.get_text(symbol)` read/write G2 legacy symbol state when running with `base_gothic` (no-op / `nil` in standalone games).

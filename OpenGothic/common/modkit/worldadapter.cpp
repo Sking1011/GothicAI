@@ -6,6 +6,7 @@
 #include "game/rpgvocabulary.h"
 #include "gameservices.h"
 #include "modkit/modgamerules.h"
+#include "modkit/rpg_story_programs.h"
 #include "sound/soundfx.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
@@ -453,6 +454,79 @@ ItemUid RealWorldAdapter::spawnItem(std::string_view canonicalItemId, Vec3f pos,
   if(count > 1)
     item->setCount(count);
   return item->uid();
+  }
+
+ItemUid RealWorldAdapter::spawnItemAtPoint(std::string_view canonicalItemId, std::string_view waypoint, uint32_t count) {
+  if(waypoint.empty() || count == 0)
+    return ItemUid{};
+  const auto* arch = wrld.contentRegistry().findItem(canonicalItemId);
+  size_t sym = size_t(-1);
+  if(arch != nullptr) {
+    if(arch->disabled)
+      return ItemUid{};
+    sym = size_t(arch->runtimeId);
+    } else {
+    sym = wrld.rules().findSymbolIndex(canonicalItemId);
+    }
+  if(sym == size_t(-1))
+    return ItemUid{};
+  auto* item = wrld.addItem(sym, waypoint);
+  if(item == nullptr)
+    return ItemUid{};
+  if(count > 1)
+    item->setCount(count);
+  return item->uid();
+  }
+
+bool RealWorldAdapter::playVideo(std::string_view videoName, bool skippable) {
+  if(videoName.empty())
+    return false;
+  GameHost::inst().emitVideo(videoName, skippable);
+  return true;
+  }
+
+bool RealWorldAdapter::callStoryIr(std::string_view fnName, EntityId self, EntityId other,
+                                   const std::vector<int32_t>& intArgs) {
+  if(fnName.empty())
+    return false;
+  auto* mr = dynamic_cast<ModGameRules*>(&wrld.rules());
+  if(mr == nullptr)
+    return false;
+  auto* sp = mr->storyPrograms();
+  if(sp == nullptr || !sp->isLoaded())
+    return false;
+  Npc* selfNpc  = self.valid() ? wrld.findNpcByEntityId(self) : wrld.player();
+  Npc* otherNpc = other.valid() ? wrld.findNpcByEntityId(other) : nullptr;
+  std::vector<storygraph::StoryArgument> args;
+  args.reserve(intArgs.size());
+  for(int32_t v : intArgs)
+    args.push_back(v);
+  return sp->callStoryFunction(fnName, selfNpc, otherNpc, args).ok;
+  }
+
+bool RealWorldAdapter::killNpc(EntityId entity) {
+  auto* npc = wrld.findNpcByEntityId(entity);
+  if(npc == nullptr || npc->isDead())
+    return false;
+  npc->handle().flags = NpcFlag(0);
+  const int32_t hp = npc->attribute(ATR_HITPOINTS);
+  if(hp > 0)
+    npc->changeAttribute(ATR_HITPOINTS, -hp, false);
+  if(const ScriptFn deadFn = wrld.rules().findFunction("ZS_DEAD"); deadFn.isValid())
+    npc->startState(deadFn, {});
+  return true;
+  }
+
+std::optional<int32_t> RealWorldAdapter::storyConst(std::string_view name) const {
+  if(name.empty())
+    return std::nullopt;
+  if(const auto c = wrld.rules().intConstant(name))
+    return c;
+  if(const auto* mr = dynamic_cast<const ModGameRules*>(&wrld.rules())) {
+    if(const auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded())
+      return sp->symbolIndex(name);
+    }
+  return std::nullopt;
   }
 
 bool RealWorldAdapter::teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
@@ -1129,6 +1203,47 @@ ItemUid HeadlessWorldAdapter::spawnItem(std::string_view canonicalItemId, Vec3f 
   const ItemUid uid = ids.allocItem();
   spawnedItems.push_back(GroundItem{uid, std::string(canonicalItemId), pos, count});
   return uid;
+  }
+
+ItemUid HeadlessWorldAdapter::spawnItemAtPoint(std::string_view canonicalItemId, std::string_view waypoint, uint32_t count) {
+  if(waypoint.empty() || count == 0)
+    return ItemUid{};
+  Vec3f p{};
+  if(auto it = waypoints.find(std::string(waypoint)); it != waypoints.end())
+    p = it->second;
+  const ItemUid uid = ids.allocItem();
+  spawnedItems.push_back(GroundItem{uid, std::string(canonicalItemId), p, count});
+  return uid;
+  }
+
+bool HeadlessWorldAdapter::playVideo(std::string_view videoName, bool) {
+  if(videoName.empty())
+    return false;
+  playedVideos.emplace_back(videoName);
+  return true;
+  }
+
+bool HeadlessWorldAdapter::callStoryIr(std::string_view fnName, EntityId, EntityId,
+                                       const std::vector<int32_t>&) {
+  if(fnName.empty())
+    return false;
+  storyIrCalls.emplace_back(fnName);
+  return true;
+  }
+
+bool HeadlessWorldAdapter::killNpc(EntityId entity) {
+  auto* a = findActor(entity);
+  if(a == nullptr || a->dead)
+    return false;
+  a->dead = true;
+  a->attrs["hp"] = 0;
+  return true;
+  }
+
+std::optional<int32_t> HeadlessWorldAdapter::storyConst(std::string_view name) const {
+  if(auto it = storyConsts.find(std::string(name)); it != storyConsts.end())
+    return it->second;
+  return std::nullopt;
   }
 
 bool HeadlessWorldAdapter::teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,

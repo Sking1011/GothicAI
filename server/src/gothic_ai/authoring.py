@@ -45,6 +45,8 @@ if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
     from .director import Director
 
+from .worldpack import default_story_policy
+
 log = logging.getLogger(__name__)
 
 PROPOSE = "propose_quest"
@@ -52,46 +54,8 @@ CACHE_KEY = (
     "author"  # its requests' own connection (openai_responses.py): the prompt cache of its instructions
 )
 ATTEMPTS = 2
-# Ordinary supplies and small valuables; the brief also excludes anything named by a script dialog.
-ITEMS = (
-    "ITMI_SAW",
-    "ITMI_HAMMER",
-    "ITMI_BROOM",
-    "ITMI_RAKE",
-    "ITMI_SCOOP",
-    "ITMI_BRUSH",
-    "ITMI_PLIERS",
-    "ITMI_STOMPER",
-    "ITMI_LUTE",
-    "ITMI_SILVERRING",
-    "ITMI_GOLDRING",
-    "ITFO_ADDON_SHELLFLESH",
-    "ITFO_SMELLYFISH",
-    "ITFO_CORAGONSBEER",
-    "ITPL_BLUEPLANT",
-    "ITPL_FORESTBERRY",
-    "ITPL_PLANEBERRY",
-    "ITPL_WEED",
-    "ITAT_MEATBUGFLESH",
-    "ITAT_BUGMANDIBLES",
-    "ITAT_CRAWLERMANDIBLES",
-    "ITAT_TEETH",
-    "ITAT_CLAW",
-    "ITAT_LURKERCLAW",
-    "ITAT_LURKERSKIN",
-    "ITAT_SHARKSKIN",
-    "ITMI_ADDON_SHELL_01",
-    "ITMI_ADDON_SHELL_02",
-    "ITMI_ADDON_WHITEPEARL",
-    "ITMI_GOLDCANDLEHOLDER",
-    "ITMI_GOLDCHALICE",
-    "ITMI_GOLDPLATE",
-    "ITMI_GOLDNECKLACE",
-    "ITMI_SILVERCANDLEHOLDER",
-    "ITMI_SILVERNECKLACE",
-    "ITMI_SKULL",
-    "ITMI_POCKET",
-)
+# Ordinary supplies and small valuables loaded from the active WorldPack story policy.
+ITEMS: tuple[str, ...] = tuple(str(x) for x in (default_story_policy().get("authoring_items") or ()))
 NEAR_CM = 4000  # places around the giver's own, where the thing may lie
 MAX_PLACES = 6
 XP_FALLBACK = 50  # when the game does not say XP_AMBIENT

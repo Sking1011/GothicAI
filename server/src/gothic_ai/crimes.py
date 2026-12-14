@@ -24,7 +24,7 @@ from .people_knowledge import rumor_subject
 from .promise_breach import silence_facts
 from .protocol import DeedItem, DeedSnapshot, GameMessage, HeroDeed, NpcRoster, NpcViews, Session, Snapshot
 from .worldpack import Community as Community
-from .worldpack import LawRules, default_law_rules
+from .worldpack import LawRules, default_law_rules, default_story_policy
 
 if TYPE_CHECKING:
     from .blame import Blame
@@ -51,9 +51,10 @@ class CrimeKnowledge:
     excuse_by_name: str = ""
 
 
+_POLICY = default_story_policy()
 HERO = {"PLAYER", "HERO", "PC_HERO"}
-PUBLIC_GUILDS = {-1, 0, 15}  # absent, GIL_NONE, GIL_PUBLIC
-TOUGH_GUILDS = {6, 7, 9, 13}  # GIL_DJG, GIL_SLD, GIL_BDT, GIL_PIR (C_NpcIsToughGuy)
+PUBLIC_GUILDS: set[int] = {int(g) for g in (_POLICY.get("public_guilds") or (-1, 0, 15))}
+TOUGH_GUILDS: set[int] = {int(g) for g in (_POLICY.get("tough_guilds") or (6, 7, 9, 13))}
 
 
 COMMUNITIES = default_law_rules().communities

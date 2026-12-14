@@ -71,6 +71,12 @@ class RealWorldAdapter final : public IWorldAdapter {
     EntityId spawnNpc(std::string_view archetypeId, std::optional<Vec3f> pos, std::string_view waypoint) override;
     bool     despawnNpc(EntityId entity) override;
     ItemUid  spawnItem(std::string_view canonicalItemId, Vec3f pos, uint32_t count) override;
+    ItemUid  spawnItemAtPoint(std::string_view canonicalItemId, std::string_view waypoint, uint32_t count) override;
+    bool     playVideo(std::string_view videoName, bool skippable) override;
+    bool     callStoryIr(std::string_view fnName, EntityId self, EntityId other,
+                         const std::vector<int32_t>& intArgs) override;
+    bool     killNpc(EntityId entity) override;
+    std::optional<int32_t> storyConst(std::string_view name) const override;
     bool     teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                             std::optional<float> yaw) override;
     bool     setTime(int32_t hour, int32_t minute) override;
@@ -211,6 +217,9 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     const std::vector<DocumentOpenSpec>& documentLog() const noexcept { return openedDocuments; }
     const std::vector<int32_t>&       chapterChangeLog() const noexcept { return chapterChanges; }
     const std::vector<std::string>&   firedTriggerLog() const noexcept { return firedTriggers; }
+    const std::vector<std::string>&   videoLog() const noexcept { return playedVideos; }
+    const std::vector<std::string>&   storyIrCallLog() const noexcept { return storyIrCalls; }
+    void                              setStoryConst(std::string name, int32_t val) { storyConsts[std::move(name)] = val; }
 
     EntityId heroId() const override { return heroEnt; }
     bool     entityExists(EntityId id) const override;
@@ -257,6 +266,12 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     EntityId spawnNpc(std::string_view archetypeId, std::optional<Vec3f> pos, std::string_view waypoint) override;
     bool     despawnNpc(EntityId entity) override;
     ItemUid  spawnItem(std::string_view canonicalItemId, Vec3f pos, uint32_t count) override;
+    ItemUid  spawnItemAtPoint(std::string_view canonicalItemId, std::string_view waypoint, uint32_t count) override;
+    bool     playVideo(std::string_view videoName, bool skippable) override;
+    bool     callStoryIr(std::string_view fnName, EntityId self, EntityId other,
+                         const std::vector<int32_t>& intArgs) override;
+    bool     killNpc(EntityId entity) override;
+    std::optional<int32_t> storyConst(std::string_view name) const override;
     bool     teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                             std::optional<float> yaw) override;
     bool     setTime(int32_t hour, int32_t minute) override;
@@ -344,6 +359,9 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     std::vector<DocumentOpenSpec>        openedDocuments;
     std::vector<int32_t>                 chapterChanges;
     std::vector<std::string>             firedTriggers;
+    std::vector<std::string>             playedVideos;
+    std::vector<std::string>             storyIrCalls;
+    std::map<std::string, int32_t>       storyConsts;
     mutable std::string                  lastResolvedString;
     ReloadDataHandler                    reloadDataHandler;
     IScriptSymbolBridge*                 symBridge = nullptr;

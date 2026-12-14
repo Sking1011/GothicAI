@@ -7,7 +7,12 @@
 #include "rpg_story_programs.h"
 #include "world/records/liveinstances.h"
 
+#include "game/archery.h"
 #include "game/gamehost.h"
+#include "game/meleedodge.h"
+#include "graphics/clothvisual.h"
+#include "physics/fracture.h"
+#include "world/movablevobs.h"
 #include "game/healing.h"
 #include "game/serialize.h"
 #include "game/storyscripthost.h"
@@ -338,6 +343,82 @@ void ModGameRules::setContentRegistry(const ContentRegistry* reg) {
 
   if(registry != nullptr) {
     const auto& r = registry->rules();
+    if(r.combatMelee.hasConfig) {
+      MeleeDodge::Tuning mt;
+      mt.dashCost        = r.combatMelee.dashCost;
+      mt.rollCost        = r.combatMelee.rollCost;
+      mt.heavyRollCost   = r.combatMelee.heavyRollCost;
+      mt.dashWindow      = {r.combatMelee.dashIFrameBeginMs, r.combatMelee.dashIFrameEndMs};
+      mt.rollWindow      = {r.combatMelee.rollIFrameBeginMs, r.combatMelee.rollIFrameEndMs};
+      mt.heavyRollWindow = {r.combatMelee.heavyRollIFrameBeginMs, r.combatMelee.heavyRollIFrameEndMs};
+      MeleeDodge::setTuning(mt);
+      } else {
+      MeleeDodge::resetTuning();
+      }
+    if(r.combatArchery.hasConfig) {
+      Archery::Tuning at;
+      at.swayNovice   = r.combatArchery.swayNovice;
+      at.swayMaster   = r.combatArchery.swayMaster;
+      at.settleNovice = r.combatArchery.settleNovice;
+      at.settleMaster = r.combatArchery.settleMaster;
+      at.breathNovice = r.combatArchery.breathNovice;
+      at.breathMaster = r.combatArchery.breathMaster;
+      at.drawSlow     = r.combatArchery.drawSlow;
+      at.drawFast     = r.combatArchery.drawFast;
+      at.reloadSlow   = r.combatArchery.reloadSlow;
+      at.reloadFast   = r.combatArchery.reloadFast;
+      at.speedLight   = r.combatArchery.speedLight;
+      at.speedHeavy   = r.combatArchery.speedHeavy;
+      at.coneNovice   = r.combatArchery.coneNovice;
+      at.coneMaster   = r.combatArchery.coneMaster;
+      at.headDamage   = r.combatArchery.headDamage;
+      at.limbDamage   = r.combatArchery.limbDamage;
+      Archery::setTuning(at);
+      } else {
+      Archery::resetTuning();
+      }
+    const auto& vp = registry->vobPhysics();
+    if(vp.hasConfig) {
+      const bool append = !vp.replaceBuiltins;
+      if(!vp.movable.empty() || vp.replaceBuiltins) {
+        std::vector<MovableVobs::Rule> mRules;
+        mRules.reserve(vp.movable.size());
+        for(const auto& m : vp.movable)
+          mRules.push_back({m.visualPattern, m.className, m.massMultiplier, m.blocksWalking});
+        MovableVobs::setRuntimeRules(std::move(mRules), append);
+        }
+      if(!vp.destructible.empty() || vp.replaceBuiltins) {
+        std::vector<FractureRule> dRules;
+        dRules.reserve(vp.destructible.size());
+        for(const auto& d : vp.destructible) {
+          FractureRule fr;
+          fr.visualPattern = d.visualPattern;
+          fr.className     = d.className;
+          fr.health        = d.health;
+          fr.threshold     = d.threshold;
+          fr.impactDamage  = d.impactDamage;
+          fr.arrowDamage   = d.arrowDamage;
+          fr.meleeWeapon   = d.meleeWeapon;
+          fr.meleeStrength = d.meleeStrength;
+          fr.fist          = d.fist;
+          fr.oneHand       = d.oneHand;
+          fr.twoHand       = d.twoHand;
+          dRules.push_back(std::move(fr));
+          }
+        FractureRule::setRuntimeRules(std::move(dRules), append);
+        }
+      if(!vp.cloth.empty() || vp.replaceBuiltins) {
+        std::vector<ClothVisual::Rule> cRules;
+        cRules.reserve(vp.cloth.size());
+        for(const auto& c : vp.cloth)
+          cRules.push_back({c.visual, c.pins, c.stiffness, c.material, c.capsule});
+        ClothVisual::setRuntimeRules(cRules, append);
+        }
+      } else {
+      MovableVobs::clearRuntimeRules();
+      FractureRule::clearRuntimeRules();
+      ClothVisual::clearRuntimeRules();
+      }
     if(r.focusNormal.valid) fNorm  = toFocusRecord(r.focusNormal);
     if(r.focusMelee.valid)  fMelee = toFocusRecord(r.focusMelee);
     if(r.focusRanged.valid) fRange = toFocusRecord(r.focusRanged);
@@ -789,7 +870,8 @@ size_t ModGameRules::goldItemId() const {
       if(auto id = registry->runtimeIdOfItem(registry->rules().trade.currencyItem))
         return size_t(*id);
       }
-    if(auto id = registry->runtimeIdOfItem("base_gothic:itmi_gold"))
+    const std::string fallback = std::string(registry->activeGameNamespace()) + ":itmi_gold";
+    if(auto id = registry->runtimeIdOfItem(fallback))
       return size_t(*id);
     }
   return size_t(-1);
@@ -2023,7 +2105,8 @@ void ModGameRules::playerHotLamePotion(Npc& player) {
   if(Settings::exists() && Settings::has("GAME", "usePotionKeys") && Settings::getI("GAME", "usePotionKeys") == 0)
     return;
   const bool animated = Settings::physicsFlags().meleeHealInterrupt &&
-                        registry != nullptr && registry->rules().combatFormula.mode == "gothic2" &&
+                        registry != nullptr &&
+                        (registry->rules().combatFormula.useLegacyHitScaling || registry->rules().combatFormula.mode == "gothic2") &&
                         !player.bodyVisual().empty();
   if(animated && startHotkeyPotion(player, true))
     return;
@@ -2047,7 +2130,8 @@ void ModGameRules::playerHotLameHeal(Npc& player) {
   if(Settings::exists() && Settings::has("GAME", "usePotionKeys") && Settings::getI("GAME", "usePotionKeys") == 0)
     return;
   const bool animated = Settings::physicsFlags().meleeHealInterrupt &&
-                        registry != nullptr && registry->rules().combatFormula.mode == "gothic2" &&
+                        registry != nullptr &&
+                        (registry->rules().combatFormula.useLegacyHitScaling || registry->rules().combatFormula.mode == "gothic2") &&
                         !player.bodyVisual().empty();
   if(animated && startHotkeyPotion(player, false))
     return;

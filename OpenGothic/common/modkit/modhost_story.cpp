@@ -55,7 +55,51 @@ void ModHost::bindStoryQueryGlobals(ModRuntime& mod, lua_State* L) {
   addQueryFn("flag", [](lua_State* ls) -> int {
     auto* r = runtimeFromUpvalue(ls);
     const auto name = checkedText(ls, 1);
-    lua_pushinteger(ls, RpgStoryRuntime::flag(r->host->state, name));
+    std::string storyKey(RpgStoryRuntime::FlagPrefix);
+    storyKey.append(name);
+    if(r->host->state.get(RpgStoryRuntime::StoryNamespace, storyKey).has_value()) {
+      lua_pushinteger(ls, RpgStoryRuntime::flag(r->host->state, name));
+      return 1;
+      }
+    if(r->host->currentWorld != nullptr) {
+      if(auto* sb = r->host->currentWorld->symbolBridge()) {
+        if(const auto v = sb->getInt(name); v.has_value()) {
+          lua_pushinteger(ls, *v);
+          return 1;
+          }
+        }
+      if(const auto c = r->host->currentWorld->storyConst(name); c.has_value()) {
+        lua_pushinteger(ls, *c);
+        return 1;
+        }
+      }
+    lua_pushinteger(ls, 0);
+    return 1;
+    });
+
+  addQueryFn("story_const", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    const auto name = checkedText(ls, 1);
+    if(r->host->currentWorld != nullptr) {
+      if(const auto c = r->host->currentWorld->storyConst(name); c.has_value()) {
+        lua_pushinteger(ls, *c);
+        return 1;
+        }
+      }
+    lua_pushinteger(ls, 0);
+    return 1;
+    });
+
+  addQueryFn("npc_alive", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    const auto sym = checkedText(ls, 1);
+    bool alive = false;
+    if(r->host->currentWorld != nullptr) {
+      const EntityId id = r->host->currentWorld->npcBySymbol(sym);
+      if(id.valid() && r->host->currentWorld->entityExists(id))
+        alive = !r->host->currentWorld->isDead(id);
+      }
+    lua_pushboolean(ls, alive ? 1 : 0);
     return 1;
     });
 
@@ -178,6 +222,68 @@ void ModHost::bindStoryTxMethods(ModRuntime& mod, lua_State* L) {
     if(lua_gettop(ls) >= 7 && lua_type(ls, 7) == LUA_TSTRING)
       line.anim = std::string(checkedText(ls, 7));
     r->host->currentTx->addPlayDialogLine(player, npc, std::move(line));
+    lua_pushboolean(ls, 1);
+    return 1;
+    });
+
+  addTxMethod("spawn_item_at", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    if(r->host->currentTx == nullptr)
+      luaL_error(ls, "tx:spawn_item_at called outside world.transaction");
+    const auto itemId   = checkedText(ls, 2);
+    const auto waypoint = checkedText(ls, 3);
+    const uint32_t cnt  = (lua_gettop(ls) >= 4 && !lua_isnil(ls, 4))
+                            ? uint32_t(std::max<int32_t>(1, readLuaInt(ls, 4)))
+                            : 1u;
+    r->host->currentTx->addSpawnItemAtPoint(std::string(itemId), std::string(waypoint), cnt);
+    lua_pushboolean(ls, 1);
+    return 1;
+    });
+
+  addTxMethod("play_video", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    if(r->host->currentTx == nullptr)
+      luaL_error(ls, "tx:play_video called outside world.transaction");
+    const auto videoName = checkedText(ls, 2);
+    const bool skippable = (lua_gettop(ls) >= 3 && !lua_isnil(ls, 3)) ? (lua_toboolean(ls, 3) != 0) : false;
+    r->host->currentTx->addPlayVideo(std::string(videoName), skippable);
+    lua_pushboolean(ls, 1);
+    return 1;
+    });
+
+  addTxMethod("call_story_ir", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    if(r->host->currentTx == nullptr)
+      luaL_error(ls, "tx:call_story_ir called outside world.transaction");
+    const auto fnName = checkedText(ls, 2);
+    EntityId selfEnt{};
+    EntityId otherEnt{};
+    std::vector<int32_t> intArgs;
+    if(lua_gettop(ls) >= 3 && lua_isnumber(ls, 3))
+      selfEnt = EntityId{uint64_t(std::max(0.0, lua_tonumber(ls, 3)))};
+    if(lua_gettop(ls) >= 4 && lua_isnumber(ls, 4))
+      otherEnt = EntityId{uint64_t(std::max(0.0, lua_tonumber(ls, 4)))};
+    if(lua_gettop(ls) >= 5 && lua_istable(ls, 5)) {
+      const int n = lua_objlen(ls, 5);
+      intArgs.reserve(size_t(n));
+      for(int i = 1; i <= n; ++i) {
+        lua_rawgeti(ls, 5, i);
+        if(lua_isnumber(ls, -1))
+          intArgs.push_back(readLuaInt(ls, -1));
+        lua_pop(ls, 1);
+        }
+      }
+    r->host->currentTx->addCallStoryIr(std::string(fnName), selfEnt, otherEnt, std::move(intArgs));
+    lua_pushboolean(ls, 1);
+    return 1;
+    });
+
+  addTxMethod("kill_npc", [](lua_State* ls) -> int {
+    auto* r = runtimeFromUpvalue(ls);
+    if(r->host->currentTx == nullptr)
+      luaL_error(ls, "tx:kill_npc called outside world.transaction");
+    const EntityId target{uint64_t(std::max(0.0, luaL_checknumber(ls, 2)))};
+    r->host->currentTx->addKillNpc(target);
     lua_pushboolean(ls, 1);
     return 1;
     });
@@ -480,6 +586,435 @@ TriggerFireHookResult ModHost::evaluateTriggerFire(IWorldAdapter& world, const T
   return res;
   }
 
+WorldEnterHookResult ModHost::evaluateWorldEnter(IWorldAdapter& world, const WorldEnterHookInput& in) {
+  WorldEnterHookResult res;
+  if(!hasWorldEnterHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("world.enter", {in.worldId, in.worldStem}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  struct Ctx final {
+    const WorldEnterHookInput* in = nullptr;
+    WorldEnterHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.initBudgetUs,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->in->hero.raw));                             lua_rawsetfield(s, -2, "hero");
+        lua_pushlstring(s, c->in->worldId.data(), c->in->worldId.size());       lua_rawsetfield(s, -2, "world_id");
+        lua_pushlstring(s, c->in->worldStem.data(), c->in->worldStem.size());   lua_rawsetfield(s, -2, "world_stem");
+        lua_pushlstring(s, c->in->prevWorld.data(), c->in->prevWorld.size());   lua_rawsetfield(s, -2, "prev_world");
+        lua_pushboolean(s, c->in->firstTime ? 1 : 0);                           lua_rawsetfield(s, -2, "first_time");
+        lua_pushinteger(s, c->in->chapter);                                     lua_rawsetfield(s, -2, "chapter");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN && lua_toboolean(s, baseIdx) == 0) {
+          c->out.cancel = true;
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          bool v = false;
+          if(rawFieldBool(s, baseIdx, "handled", v))
+            c->out.handled = v;
+          if(rawFieldBool(s, baseIdx, "cancel", v))
+            c->out.cancel = v;
+          }
+        },
+      &ctx);
+    if(ok) {
+      res.handled |= ctx.out.handled;
+      res.cancel  |= ctx.out.cancel;
+      if(res.cancel)
+        return res;
+      }
+    }
+  return res;
+  }
+
+void ModHost::evaluateWorldLeave(IWorldAdapter& world, const WorldLeaveHookInput& in) {
+  if(!hasWorldLeaveHook())
+    return;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("world.leave", {in.worldId, in.worldStem}, targets);
+  if(targets.empty())
+    return;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    invokeProtected(
+      *entry.mod, entry.fnRef, 0, config.cpuBudgetUs,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<const WorldLeaveHookInput*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->hero.raw));                           lua_rawsetfield(s, -2, "hero");
+        lua_pushlstring(s, c->worldId.data(), c->worldId.size());         lua_rawsetfield(s, -2, "world_id");
+        lua_pushlstring(s, c->worldStem.data(), c->worldStem.size());     lua_rawsetfield(s, -2, "world_stem");
+        lua_pushlstring(s, c->nextWorld.data(), c->nextWorld.size());     lua_rawsetfield(s, -2, "next_world");
+        return 1;
+        },
+      nullptr,
+      const_cast<WorldLeaveHookInput*>(&in));
+    }
+  }
+
+PerceptionAssessHookResult ModHost::evaluatePerceptionAssess(IWorldAdapter& world, const PerceptionAssessHookInput& in) {
+  PerceptionAssessHookResult res;
+  if(!hasPerceptionAssessHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("perception.assess", {in.perceptionName, in.npcSymbol}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  struct Ctx final {
+    const PerceptionAssessHookInput* in = nullptr;
+    PerceptionAssessHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.syncHookBudgetUs * 2u,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->in->npc.raw));                                 lua_rawsetfield(s, -2, "npc");
+        lua_pushlstring(s, c->in->npcSymbol.data(), c->in->npcSymbol.size());      lua_rawsetfield(s, -2, "npc_symbol");
+        lua_pushnumber(s, double(c->in->other.raw));                               lua_rawsetfield(s, -2, "other");
+        lua_pushlstring(s, c->in->otherSymbol.data(), c->in->otherSymbol.size());  lua_rawsetfield(s, -2, "other_symbol");
+        lua_pushnumber(s, double(c->in->victim.raw));                              lua_rawsetfield(s, -2, "victim");
+        lua_pushlstring(s, c->in->perceptionName.data(), c->in->perceptionName.size()); lua_rawsetfield(s, -2, "perception");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN && lua_toboolean(s, baseIdx) == 0) {
+          c->out.cancel = true;
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          bool v = false;
+          if(rawFieldBool(s, baseIdx, "handled", v))
+            c->out.handled = v;
+          if(rawFieldBool(s, baseIdx, "cancel", v))
+            c->out.cancel = v;
+          }
+        },
+      &ctx);
+    if(ok) {
+      res.handled |= ctx.out.handled;
+      res.cancel  |= ctx.out.cancel;
+      if(res.handled || res.cancel)
+        return res;
+      }
+    }
+  return res;
+  }
+
+AiStateHookResult ModHost::evaluateAiStateEnter(IWorldAdapter& world, const AiStateHookInput& in) {
+  AiStateHookResult res;
+  if(!hasAiStateEnterHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("ai_state.enter", {in.stateName, in.npcSymbol}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  struct Ctx final {
+    const AiStateHookInput* in = nullptr;
+    AiStateHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.syncHookBudgetUs * 2u,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->in->npc.raw));                            lua_rawsetfield(s, -2, "npc");
+        lua_pushlstring(s, c->in->npcSymbol.data(), c->in->npcSymbol.size()); lua_rawsetfield(s, -2, "npc_symbol");
+        lua_pushnumber(s, double(c->in->other.raw));                          lua_rawsetfield(s, -2, "other");
+        lua_pushlstring(s, c->in->stateName.data(), c->in->stateName.size()); lua_rawsetfield(s, -2, "state");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN && lua_toboolean(s, baseIdx) == 0) {
+          c->out.cancel = true;
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          bool v = false;
+          if(rawFieldBool(s, baseIdx, "handled", v))
+            c->out.handled = v;
+          if(rawFieldBool(s, baseIdx, "cancel", v))
+            c->out.cancel = v;
+          }
+        },
+      &ctx);
+    if(ok) {
+      res.handled |= ctx.out.handled;
+      res.cancel  |= ctx.out.cancel;
+      if(res.handled || res.cancel)
+        return res;
+      }
+    }
+  return res;
+  }
+
+void ModHost::evaluateAiStateExit(IWorldAdapter& world, const AiStateHookInput& in) {
+  if(!hasAiStateExitHook())
+    return;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("ai_state.exit", {in.stateName, in.npcSymbol}, targets);
+  if(targets.empty())
+    return;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    invokeProtected(
+      *entry.mod, entry.fnRef, 0, config.syncHookBudgetUs * 2u,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<const AiStateHookInput*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->npc.raw));                          lua_rawsetfield(s, -2, "npc");
+        lua_pushlstring(s, c->npcSymbol.data(), c->npcSymbol.size());   lua_rawsetfield(s, -2, "npc_symbol");
+        lua_pushnumber(s, double(c->other.raw));                        lua_rawsetfield(s, -2, "other");
+        lua_pushlstring(s, c->stateName.data(), c->stateName.size());   lua_rawsetfield(s, -2, "state");
+        return 1;
+        },
+      nullptr,
+      const_cast<AiStateHookInput*>(&in));
+    }
+  }
+
+CrimeReportHookResult ModHost::evaluateCrimeReport(IWorldAdapter& world, const CrimeReportHookInput& in) {
+  CrimeReportHookResult res;
+  if(!hasCrimeReportHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("crime.report", {in.witnessSymbol}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  struct Ctx final {
+    const CrimeReportHookInput* in = nullptr;
+    CrimeReportHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.syncHookBudgetUs * 2u,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->in->witness.raw));                                lua_rawsetfield(s, -2, "witness");
+        lua_pushlstring(s, c->in->witnessSymbol.data(), c->in->witnessSymbol.size()); lua_rawsetfield(s, -2, "witness_symbol");
+        lua_pushnumber(s, double(c->in->offender.raw));                               lua_rawsetfield(s, -2, "offender");
+        lua_pushinteger(s, c->in->crime);                                             lua_rawsetfield(s, -2, "crime");
+        lua_pushinteger(s, c->in->day);                                               lua_rawsetfield(s, -2, "day");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN && lua_toboolean(s, baseIdx) == 0) {
+          c->out.cancel = true;
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          bool v = false;
+          if(rawFieldBool(s, baseIdx, "cancel", v))
+            c->out.cancel = v;
+          double ov = 0.0;
+          if(rawFieldNumber(s, baseIdx, "crime", ov) && std::isfinite(ov))
+            c->out.crimeOverride = int32_t(std::llround(ov));
+          }
+        },
+      &ctx);
+    if(ok) {
+      res.cancel |= ctx.out.cancel;
+      if(ctx.out.crimeOverride.has_value())
+        res.crimeOverride = ctx.out.crimeOverride;
+      if(res.cancel)
+        return res;
+      }
+    }
+  return res;
+  }
+
+CombatDodgeHookResult ModHost::evaluateCombatDodge(IWorldAdapter& world, const CombatDodgeHookInput& in) {
+  CombatDodgeHookResult res;
+  if(!hasCombatDodgeHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("combat.dodge", {in.kind, in.actorSymbol}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+  ScopeValue<bool>           roScope(inReadOnlyHook, true);
+
+  struct Ctx final {
+    const CombatDodgeHookInput* in = nullptr;
+    CombatDodgeHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.syncHookBudgetUs,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushnumber(s, double(c->in->actor.raw));                              lua_rawsetfield(s, -2, "actor");
+        lua_pushlstring(s, c->in->actorSymbol.data(), c->in->actorSymbol.size()); lua_rawsetfield(s, -2, "actor_symbol");
+        lua_pushlstring(s, c->in->kind.data(), c->in->kind.size());               lua_rawsetfield(s, -2, "kind");
+        lua_pushlstring(s, c->in->direction.data(), c->in->direction.size());     lua_rawsetfield(s, -2, "direction");
+        lua_pushnumber(s, double(c->in->staminaCost));                            lua_rawsetfield(s, -2, "stamina_cost");
+        lua_pushnumber(s, double(c->in->iFrameEndMs));                            lua_rawsetfield(s, -2, "iframe_end_ms");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN && lua_toboolean(s, baseIdx) == 0) {
+          c->out.cancel = true;
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          bool v = false;
+          if(rawFieldBool(s, baseIdx, "cancel", v))
+            c->out.cancel = v;
+          double num = 0.0;
+          if(rawFieldNumber(s, baseIdx, "stamina_cost", num) && std::isfinite(num) && num >= 0.0)
+            c->out.staminaCostOverride = float(num);
+          if(rawFieldNumber(s, baseIdx, "iframe_end_ms", num) && std::isfinite(num) && num >= 0.0)
+            c->out.iFrameEndMsOverride = uint64_t(std::llround(num));
+          }
+        },
+      &ctx);
+    if(ok) {
+      res.cancel |= ctx.out.cancel;
+      if(ctx.out.staminaCostOverride.has_value())
+        res.staminaCostOverride = ctx.out.staminaCostOverride;
+      if(ctx.out.iFrameEndMsOverride.has_value())
+        res.iFrameEndMsOverride = ctx.out.iFrameEndMsOverride;
+      if(res.cancel)
+        return res;
+      }
+    }
+  return res;
+  }
+
+AiToolCallHookResult ModHost::evaluateAiToolCall(IWorldAdapter& world, const AiToolCallHookInput& in) {
+  AiToolCallHookResult res;
+  if(!hasAiToolCallHook())
+    return res;
+
+  std::vector<IndexedHookRef> targets;
+  collectHooksForKeys("ai.tool_call", {in.toolName, in.npcSymbol}, targets);
+  if(targets.empty())
+    return res;
+
+  ScopeValue<IWorldAdapter*> worldScope(currentWorld, &world);
+
+  struct Ctx final {
+    const AiToolCallHookInput* in = nullptr;
+    AiToolCallHookResult       out{};
+    };
+
+  for(const auto& entry : targets) {
+    if(entry.mod == nullptr || !entry.mod->enabled || entry.mod->L == nullptr)
+      continue;
+    Ctx ctx{&in, {}};
+    const bool ok = invokeProtected(
+      *entry.mod, entry.fnRef, 1, config.cpuBudgetUs,
+      [](lua_State* s, void* ud) -> int {
+        auto* c = static_cast<Ctx*>(ud);
+        lua_newtable(s);
+        lua_pushlstring(s, c->in->toolName.data(), c->in->toolName.size());   lua_rawsetfield(s, -2, "tool");
+        lua_pushlstring(s, c->in->npcSymbol.data(), c->in->npcSymbol.size()); lua_rawsetfield(s, -2, "npc_symbol");
+        lua_pushnumber(s, double(c->in->npc.raw));                            lua_rawsetfield(s, -2, "npc");
+        lua_pushnumber(s, double(c->in->player.raw));                         lua_rawsetfield(s, -2, "player");
+        lua_pushlstring(s, c->in->argsJson.data(), c->in->argsJson.size());   lua_rawsetfield(s, -2, "args_json");
+        return 1;
+        },
+      [](lua_State* s, void* ud, int baseIdx) {
+        auto* c = static_cast<Ctx*>(ud);
+        if(lua_type(s, baseIdx) == LUA_TBOOLEAN) {
+          c->out.handled = true;
+          c->out.ok      = (lua_toboolean(s, baseIdx) != 0);
+          return;
+          }
+        if(lua_type(s, baseIdx) == LUA_TSTRING) {
+          size_t len = 0;
+          const char* str = lua_tolstring(s, baseIdx, &len);
+          c->out.handled = true;
+          c->out.ok      = true;
+          if(str != nullptr)
+            c->out.message.assign(str, len);
+          return;
+          }
+        if(lua_istable(s, baseIdx)) {
+          c->out.handled = true;
+          bool b = true;
+          if(rawFieldBool(s, baseIdx, "handled", b))
+            c->out.handled = b;
+          if(rawFieldBool(s, baseIdx, "ok", b))
+            c->out.ok = b;
+          rawFieldString(s, baseIdx, "message", c->out.message);
+          }
+        },
+      &ctx);
+    if(ok && ctx.out.handled) {
+      res = std::move(ctx.out);
+      return res;
+      }
+    }
+  return res;
+  }
+
 void ModHost::dispatchQuestChanged(IWorldAdapter& world, const QuestRuntimeState& quest, std::string_view newEntry) {
   if(!hasQuestChangedListener())
     return;
@@ -519,6 +1054,9 @@ void ModHost::collectDialogChoices(IWorldAdapter& world, EntityId npc, std::stri
       continue;
     if(!RpgStoryRuntime::checkDialogConditions(*dlg, state, npcSymbol, important, curChapter, stockKnown))
       continue;
+    if(!dlg->conditionIrJson.empty() &&
+       !RpgStoryRuntime::evaluateConditionIr(dlg->conditionIrJson, state, &world, playerId, npc, npcSymbol))
+      continue;
 
     if(hasDialogCanShowHook()) {
       DialogCanShowHookInput in;
@@ -552,7 +1090,7 @@ void ModHost::collectDialogSubChoices(IWorldAdapter& world, std::string_view dia
     return; // Sub-choices are leaves unless a hook supplies further branches.
 
   if(const auto* dlg = activeRegistry->findDialog(baseId); dlg != nullptr && !dlg->disabled) {
-    auto decl = RpgStoryRuntime::collectSubChoices(*dlg, state);
+    auto decl = RpgStoryRuntime::collectSubChoices(*dlg, state, &world, player, npc, npcSymbol);
     for(auto& c : decl)
       out.push_back(std::move(c));
     }
@@ -658,14 +1196,36 @@ DialogExecHookResult ModHost::execDialogChoice(IWorldAdapter& world, std::string
     if(choiceId.empty()) {
       if(!dlg->permanent)
         RpgStoryRuntime::markDialogKnown(state, npcSymbol, dlg->id, dlg->ownerMod);
-      if(!dlg->lines.empty())
-        world.playDialogLines(player, npc, dlg->lines);
-      if(!dlg->actions.empty()) {
-        const auto ar = RpgStoryRuntime::executeActions(
-          dlg->actions, activeRegistry, state, world, player, npc, dlg->ownerMod,
+      if(!dlg->prependStepsIrJson.empty()) {
+        const auto irRes = RpgStoryRuntime::executeStepsIr(
+          dlg->prependStepsIrJson, activeRegistry, state, world, player, npc, dlg->ownerMod,
           onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
-        out.openTrade |= ar.openTrade;
-        out.endDialog |= ar.endDialog;
+        out.openTrade |= irRes.openTrade;
+        out.endDialog |= irRes.endDialog;
+        }
+      if(!dlg->stepsIrJson.empty()) {
+        const auto irRes = RpgStoryRuntime::executeStepsIr(
+          dlg->stepsIrJson, activeRegistry, state, world, player, npc, dlg->ownerMod,
+          onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
+        out.openTrade |= irRes.openTrade;
+        out.endDialog |= irRes.endDialog;
+        } else {
+        if(!dlg->lines.empty())
+          world.playDialogLines(player, npc, dlg->lines);
+        if(!dlg->actions.empty()) {
+          const auto ar = RpgStoryRuntime::executeActions(
+            dlg->actions, activeRegistry, state, world, player, npc, dlg->ownerMod,
+            onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
+          out.openTrade |= ar.openTrade;
+          out.endDialog |= ar.endDialog;
+          }
+        }
+      if(!dlg->appendStepsIrJson.empty()) {
+        const auto irRes = RpgStoryRuntime::executeStepsIr(
+          dlg->appendStepsIrJson, activeRegistry, state, world, player, npc, dlg->ownerMod,
+          onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
+        out.openTrade |= irRes.openTrade;
+        out.endDialog |= irRes.endDialog;
         }
       if(dlg->trade)
         out.openTrade = true;
@@ -673,14 +1233,22 @@ DialogExecHookResult ModHost::execDialogChoice(IWorldAdapter& world, std::string
       for(const auto& ch : dlg->choices) {
         if(ch.id != choiceId)
           continue;
-        if(!ch.lines.empty())
-          world.playDialogLines(player, npc, ch.lines);
-        if(!ch.actions.empty()) {
-          const auto ar = RpgStoryRuntime::executeActions(
-            ch.actions, activeRegistry, state, world, player, npc, dlg->ownerMod,
+        if(!ch.stepsIrJson.empty()) {
+          const auto irRes = RpgStoryRuntime::executeStepsIr(
+            ch.stepsIrJson, activeRegistry, state, world, player, npc, dlg->ownerMod,
             onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
-          out.openTrade |= ar.openTrade;
-          out.endDialog |= ar.endDialog;
+          out.openTrade |= irRes.openTrade;
+          out.endDialog |= irRes.endDialog;
+          } else {
+          if(!ch.lines.empty())
+            world.playDialogLines(player, npc, ch.lines);
+          if(!ch.actions.empty()) {
+            const auto ar = RpgStoryRuntime::executeActions(
+              ch.actions, activeRegistry, state, world, player, npc, dlg->ownerMod,
+              onChapterAdvance, onTriggerFire, onQuestChanged, onXpAdded);
+            out.openTrade |= ar.openTrade;
+            out.endDialog |= ar.endDialog;
+            }
           }
         if(ch.endDialog)
           out.endDialog = true;

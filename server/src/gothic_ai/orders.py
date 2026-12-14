@@ -91,7 +91,7 @@ MEET_CM = 500.0  # sent ahead, a companion goes on with the hero once he comes t
 MEET_EVERY_S = 1.0
 PARTY_PROTOCOL = 30  # the bridge's `party` effect
 RETREAT_S = 15.0  # after "Отступай!" a companion fights no one this long, unless struck itself
-MONSTER_GUILD = 16  # GIL_SEPERATOR_HUM: the guilds above it are animals and monsters
+MONSTER_GUILD = 16  # human guild separator: guilds above this value are animals and monsters
 WEAPONS = frozenset({"draw", "sheathe"})
 # orders that, said looking at someone who just struck the hero, are words to him ("Стой!")
 TO_FOE = frozenset({"halt", "wait", "dismiss"})

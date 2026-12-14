@@ -8,7 +8,7 @@ DROP = "drop_quest"
 _QUEST_ARG = {
     "type": "object",
     "properties": {
-        "quest": {"type": "string", "description": "Quest ID from the situation, e.g. MIS_LOBART_RUEBEN"}
+        "quest": {"type": "string", "description": "Quest ID from the situation"}
     },
     "required": ["quest"],
     "additionalProperties": False,

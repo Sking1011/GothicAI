@@ -38,6 +38,7 @@ from .journal import Journal
 from .npc_cheat import breach, hearers, keeps
 from .protocol import ChatStatusCmd, DealTerm, GameMessage, HeroKill, NpcDied, RosterEntry, Session, Snapshot
 from .talk_text import notice
+from .worldpack import default_story_policy
 
 if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GOLD = "ITMI_GOLD"
+GOLD: str = str(default_story_policy().get("currency_item", "GOLD"))
 STASH_FILE = Path(__file__).parent / "gamedata" / "stash.json"
 MAX_COUNT = 100_000  # a sanity bound, not a price limit: what is fair is the npc's to judge
 MAX_TERMS = 6  # lines on one side

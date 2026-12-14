@@ -1,8 +1,12 @@
 #include "rpg_crime.h"
 
 #include "game/rpgvocabulary.h"
+#include "modkit/modhost.h"
+#include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
+#include "world/world.h"
 
+#include <algorithm>
 #include <bit>
 
 namespace modkit {
@@ -137,6 +141,22 @@ void RpgCrimeRuntime::memorizePlayerCrime(Npc& witness, const Npc& offender, int
   if(!offender.isPlayer() || exempt)
     return;
 
+  if(auto* mh = witness.world().modHost(); mh != nullptr && mh->hasCrimeReportHook()) {
+    RealWorldAdapter adapter(witness.world());
+    adapter.setSymbolBridge(bridge);
+    CrimeReportHookInput in;
+    in.witness       = witness.entityId();
+    in.witnessSymbol = std::string(witness.world().npcSymbolName(&witness));
+    in.offender      = offender.entityId();
+    in.crime         = crime;
+    in.day           = currentDay;
+    const auto hr = mh->evaluateCrimeReport(adapter, in);
+    if(hr.cancel)
+      return;
+    if(hr.crimeOverride.has_value())
+      crime = *hr.crimeOverride;
+    }
+
   const int32_t existing = playerCrime(witness, rules, currentDay, bridge);
   if(crime > existing) {
     adjustPetzCrime(witness, std::nullopt, rules, currentDay, bridge);
@@ -187,7 +207,14 @@ void RpgCrimeRuntime::callGuards(Npc& self, Npc* other, const RpgGuildTable& gui
     };
   auto callForHelp = [&] {
     const uint32_t guild = uint32_t(self.handle().guild);
-    if(guild == kGilSld || guild == kGilPal || guild == kGilMil)
+    bool isAlarmGuild = (guild == kGilSld || guild == kGilPal || guild == kGilMil);
+    if(const auto* mh = self.world().modHost(); mh != nullptr) {
+      if(const auto* reg = mh->registry(); reg != nullptr && reg->rules().guildEcology.hasConfig) {
+        const auto& ga = reg->rules().guildEcology.guardAlarmGuilds;
+        isAlarmGuild = std::find(ga.begin(), ga.end(), int32_t(guild)) != ga.end();
+        }
+      }
+    if(isAlarmGuild)
       cb.shout(self, other, "$ALARM", true);
     else if(!isToughGuy(self, guilds))
       cb.shout(self, other, "$GUARDS", true);

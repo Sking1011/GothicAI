@@ -61,14 +61,17 @@ if TYPE_CHECKING:
     from .places import Place, PlaceBook
     from .social import Social
 
+from .worldpack import default_story_policy
+
 log = logging.getLogger(__name__)
 
+_POLICY = default_story_policy()
 FRESH_S = 3.0  # a pushed view older than this is not used
 RECENT_S = 60.0  # someone seen this long ago may still be its intent's target (out of sight for a moment)
 HEARD_CM = 1500  # the hero unseen but this close: it hears him
 AT_FEET_CM = 150  # a thing this close to the hero lies at his feet
 PEOPLE_MAX, EN_OTHERS_MAX = 8, 3
-BEASTS = 16  # GIL_SEPERATOR_HUM: the guilds from it up are animals and monsters, dead or alive
+BEASTS = int(_POLICY.get("human_guild_separator", 16))
 # guilds whose members know each other wherever they meet: an order, a garrison, a band of mercenaries
 ORDERS = {1, 2, 4, 5, 6, 7, 14}
 
@@ -89,22 +92,11 @@ LOOK_TOOL = Tool(
     },
 )
 
-# what someone looks like by his armor (the scripts' own table, C_PlayerHasFakeGuild): Russian, English
-ARMOR_LOOKS = {
-    "ITAR_MIL": ("ополченец", "a militiaman"),
-    "ITAR_PAL": ("паладин", "a paladin"),
-    "ITAR_SLD": ("наёмник", "a mercenary"),
-    "ITAR_DJG": ("охотник на драконов", "a dragon hunter"),
-    "ITAR_BAU": ("крестьянин", "a farmer"),
-    "ITAR_VLK": ("горожанин", "a townsman"),
-    "ITAR_KDF": ("маг Огня", "a Fire Mage"),
-    "ITAR_KDW": ("маг Воды", "a Water Mage"),
-    "ITAR_NOV": ("послушник", "a novice"),
-    "ITAR_BDT": ("бандит", "a bandit"),
-    "ITAR_THORUS": ("бандит", "a bandit"),
-    "ITAR_PIR": ("пират", "a pirate"),
-    "ITAR_PRISONER": ("каторжник", "a convict"),
-    "ITAR_DEMENTOR": ("человек в чёрном балахоне", "a man in a black robe"),
+# what someone looks like by his armor prefix (loaded from WorldPack story_policy): Russian, English
+ARMOR_LOOKS: dict[str, tuple[str, str]] = {
+    str(k): (str(v[0]), str(v[1]))
+    for k, v in (_POLICY.get("armor_looks") or {}).items()
+    if isinstance(v, (list, tuple)) and len(v) >= 2
 }
 
 # what someone does, by script state: of others (3rd person), of the npc itself (2nd person)

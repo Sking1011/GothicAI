@@ -3,6 +3,7 @@
 #include "game/gamehost.h"
 #include "game/gamerules.h"
 #include "game/npcactivityhost.h"
+#include "modkit/modhost.h"
 #include "world/aiqueue.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -52,7 +53,11 @@ std::optional<size_t> lookupItem(World& world, std::string_view sym, const RpgRo
   const size_t id = world.rules().findSymbolIndex(sym);
   if(id != size_t(-1))
     return id;
-  std::string cid = "base_gothic:";
+  std::string_view ns = "base_gothic";
+  if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr)
+    ns = mh->registry()->activeGameNamespace();
+  std::string cid(ns);
+  cid.push_back(':');
   cid.reserve(cid.size() + sym.size());
   for(char c : sym)
     cid.push_back(char(std::tolower(static_cast<unsigned char>(c))));
@@ -262,15 +267,28 @@ bool RpgRoutineRuntime::runItemBehavior(World& world, Npc& npc, std::string_view
       }
     }
 
-  if(a.kind == ItemKind::Hammer &&
-     NpcEngineCalls::distanceToWaypoint(world, npc, "NW_MONASTERY_SANCTUM_01") <= kApproachDistance) {
-    if(const auto hammer = lookupItem(world, "HOLY_HAMMER_MIS", cb)) {
-      if(npc.itemCount(*hammer) == 1) {
-        npc.delItem(*hammer, 1);
-        if(cb.insertItem)
-          cb.insertItem(int32_t(*hammer), "FP_HAMMER");
-        else
-          world.addItem(*hammer, "FP_HAMMER");
+  if(a.kind == ItemKind::Hammer) {
+    std::string_view sanctumWp   = "NW_MONASTERY_SANCTUM_01";
+    std::string_view sanctumItem = "HOLY_HAMMER_MIS";
+    std::string_view sanctumFp   = "FP_HAMMER";
+    if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr) {
+      const auto& rb = mh->registry()->rules().routineBehavior;
+      if(!rb.sanctumWaypoint.empty() || !rb.sanctumItem.empty() || mh->registry()->activeGameNamespace() != "base_gothic") {
+        sanctumWp   = rb.sanctumWaypoint;
+        sanctumItem = rb.sanctumItem;
+        sanctumFp   = rb.sanctumFreepoint;
+        }
+      }
+    if(!sanctumWp.empty() && !sanctumItem.empty() && !sanctumFp.empty() &&
+       NpcEngineCalls::distanceToWaypoint(world, npc, sanctumWp) <= kApproachDistance) {
+      if(const auto hammer = lookupItem(world, sanctumItem, cb)) {
+        if(npc.itemCount(*hammer) == 1) {
+          npc.delItem(*hammer, 1);
+          if(cb.insertItem)
+            cb.insertItem(int32_t(*hammer), sanctumFp);
+          else
+            world.addItem(*hammer, sanctumFp);
+          }
         }
       }
     }

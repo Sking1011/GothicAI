@@ -204,7 +204,7 @@ std::string canonicalNpcOf(const StockContext& ctx, std::string_view sym) {
   return sanitizeLocalId(sym, "npc");
   }
 
-void writeManifest(const fs::path& out, bool includeEffectScripts, bool includeStoryHooks) {
+void writeManifest(const fs::path& out, bool includeEffectScripts, bool includeStoryHooks, bool includeWorldTransitions) {
   rapidjson::Document doc(rapidjson::kObjectType);
   auto& a = doc.GetAllocator();
   addStr(doc, "id", "base_gothic", a);
@@ -238,7 +238,7 @@ void writeManifest(const fs::path& out, bool includeEffectScripts, bool includeS
     data.PushBack(Json(file, a), a);
     }
   doc.AddMember("data", std::move(data), a);
-  if(includeEffectScripts || includeStoryHooks) {
+  if(includeEffectScripts || includeStoryHooks || includeWorldTransitions) {
     Json scripts(rapidjson::kArrayType);
     if(includeEffectScripts) {
       scripts.PushBack(Json("scripts/items.luau", a), a);
@@ -246,6 +246,8 @@ void writeManifest(const fs::path& out, bool includeEffectScripts, bool includeS
       }
     if(includeStoryHooks)
       scripts.PushBack(Json("scripts/story_hooks.luau", a), a);
+    if(includeWorldTransitions)
+      scripts.PushBack(Json("scripts/world_transitions.luau", a), a);
     doc.AddMember("scripts", std::move(scripts), a);
     }
   doc.AddMember("patches", Json(rapidjson::kArrayType), a);
@@ -356,6 +358,9 @@ void exportWorlds(const fs::path& out, const StockContext& ctx) {
         for(const auto& dn : deadNpcs)
           addStrRaw(dnArr, dn, a);
         wObj.AddMember("initial_dead_npcs", std::move(dnArr), a);
+        Json bonusArr(rapidjson::kArrayType);
+        addStrRaw(bonusArr, "base_gothic:itmi_oldcoin", a);
+        wObj.AddMember("initial_dead_bonus_items", std::move(bonusArr), a);
         }
       }
 
@@ -1262,14 +1267,16 @@ void write(const fs::path& out) {
   storyCtx.profile     = ctx.profile;
   storyCtx.sha         = ctx.sha;
   storyCtx.npcByIdx    = &ctx.npcByIdx;
+  storyCtx.itemByIdx   = &ctx.itemByIdx;
   storyCtx.dialogByIdx = &ctx.dialogByIdx;
   BaseGothicStory::exportQuests(storyCtx);
   BaseGothicStory::exportDialogs(storyCtx);
   BaseGothicStory::exportAmbientDialogs(storyCtx);
   BaseGothicStory::exportChapters(storyCtx);
   BaseGothicStory::exportTriggers(storyCtx);
-  const bool hasStoryHooks = BaseGothicStory::exportStoryHooks(storyCtx);
-  writeManifest(out, hasEffectScripts, hasStoryHooks);
+  const bool hasStoryHooks       = BaseGothicStory::exportStoryHooks(storyCtx);
+  const bool hasWorldTransitions = BaseGothicStory::exportWorldTransitions(storyCtx);
+  writeManifest(out, hasEffectScripts, hasStoryHooks, hasWorldTransitions);
 
   exportTrades(out, ctx);
   exportTrophies(out, ctx);

@@ -67,7 +67,7 @@ bool matches(std::string_view pattern, std::string_view value) {
   return p==pattern.size();
   }
 
-const Definition* definition(std::string_view visual) {
+const std::vector<Definition>& builtinDefinitions() {
   static const auto definitions = [] {
     std::vector<Definition> out;
     std::istringstream input(ClothVobData);
@@ -105,6 +105,22 @@ const Definition* definition(std::string_view visual) {
       }
     return out;
     }();
+  return definitions;
+  }
+
+struct ClothRuntimeRules {
+  bool                    active = false;
+  std::vector<Definition> defs;
+  };
+
+ClothRuntimeRules& runtimeClothRules() {
+  static ClothRuntimeRules st;
+  return st;
+  }
+
+const Definition* definition(std::string_view visual) {
+  const auto& st = runtimeClothRules();
+  const auto& definitions = st.active ? st.defs : builtinDefinitions();
   const auto name = canonical(visual);
   for(const auto& def:definitions)
     if(matches(def.visual,name))
@@ -722,6 +738,43 @@ std::unique_ptr<ClothVisual> ClothVisual::createSurface(ClothWorld& world, const
     Log::e("cloth surface unavailable: ",visual,": ",error.what());
     return nullptr;
     }
+  }
+
+void ClothVisual::setRuntimeRules(const std::vector<Rule>& rules, bool appendToBuiltins) {
+  auto& st = runtimeClothRules();
+  st.defs.clear();
+  for(const auto& r : rules) {
+    if(r.visual.empty() || r.pins.empty())
+      continue;
+    Definition def;
+    def.visual    = canonical(r.visual);
+    def.pins      = r.pins;
+    def.stiffness = std::clamp(r.stiffness, 0.f, 1.f);
+    def.material  = r.material.empty() ? "*" : r.material;
+    if(!r.capsule.empty()) {
+      std::string attachment = r.capsule;
+      for(auto& c : attachment)
+        if(c == ':' || c == ';') c = ' ';
+      std::istringstream capsule(attachment);
+      if(!(capsule >> def.attachmentFrom.x >> def.attachmentFrom.y >> def.attachmentFrom.z >>
+                      def.attachmentTo.x >> def.attachmentTo.y >> def.attachmentTo.z >> def.attachmentRadius) ||
+         !std::isfinite(def.attachmentRadius) || def.attachmentRadius <= 0.f) {
+        def.attachmentRadius = 0.f;
+        }
+      }
+    st.defs.push_back(std::move(def));
+    }
+  if(appendToBuiltins) {
+    const auto& base = builtinDefinitions();
+    st.defs.insert(st.defs.end(), base.begin(), base.end());
+    }
+  st.active = true;
+  }
+
+void ClothVisual::clearRuntimeRules() {
+  auto& st = runtimeClothRules();
+  st.active = false;
+  st.defs.clear();
   }
 
 void ClothVisual::setView(MeshObjects::Mesh& view) {

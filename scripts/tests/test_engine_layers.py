@@ -181,13 +181,18 @@ def test_bridge_storygraph_program_h_vs_program_cpp_and_gothic(repo):
     assert layers.layer_of("ai_bridge/storygraph/program.cpp") == "import"
     assert layers.layer_of("common/daedalus/vm.h") == "import"
     assert layers.layer_of("common/game/definitions/stockstoryprograms.h") == "rpg"
-    assert layers.layer_of("common/gothic.h") == "gothic"
+    assert layers.layer_of("common/gothic.h") == "rpg"
     c_ok = layers.census(repo / "OpenGothic")
     assert all(edge[0] != "ai_bridge/bridge_ok.cpp" for edge in c_ok["violation_edges"])
 
-    write(repo, "ai_bridge/bridge_bad.cpp", '#include "gothic.h"\n')
+    write(repo, "common/game/gamescript_legacy.h", "#pragma once\n")
+    write(repo, "ai_bridge/bridge_bad.cpp", '#include "game/gamescript_legacy.h"\n')
     c_bad = layers.census(repo / "OpenGothic")
-    assert ["ai_bridge/bridge_bad.cpp", "common/gothic.h"] in c_bad["violation_edges"]
+    assert ["ai_bridge/bridge_bad.cpp", "common/game/gamescript_legacy.h"] in c_bad["violation_edges"]
+
+    # M8d invariant: working tree has zero residual files in the retired `gothic` layer.
+    real = layers.census(ROOT / "OpenGothic")
+    assert real["per_layer"]["gothic"]["files"] == 0, f"expected 0 files in gothic layer, got {real['per_layer']['gothic']['files']}"
 
 
 def test_check_strict_fails_on_violations_and_foreign_definitions(repo, monkeypatch):

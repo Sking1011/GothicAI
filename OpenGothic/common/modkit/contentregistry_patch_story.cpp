@@ -1,6 +1,8 @@
 #include "contentregistry.h"
 
 #include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <algorithm>
 #include <cctype>
@@ -109,7 +111,78 @@ bool parseChoiceValue(const rapidjson::Value& obj, DialogChoiceDef& out, std::st
       out.actions.push_back(std::move(act));
       }
     }
+  if(auto it = obj.FindMember("condition_ir"); it != obj.MemberEnd()) {
+    if(it->value.IsArray()) {
+      rapidjson::StringBuffer buf;
+      rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+      it->value.Accept(w);
+      out.conditionIrJson.assign(buf.GetString(), buf.GetSize());
+      } else if(it->value.IsString()) {
+      out.conditionIrJson.assign(it->value.GetString(), it->value.GetStringLength());
+      }
+    }
+  if(auto it = obj.FindMember("steps_ir"); it != obj.MemberEnd()) {
+    if(it->value.IsArray()) {
+      rapidjson::StringBuffer buf;
+      rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+      it->value.Accept(w);
+      out.stepsIrJson.assign(buf.GetString(), buf.GetSize());
+      } else if(it->value.IsString()) {
+      out.stepsIrJson.assign(it->value.GetString(), it->value.GetStringLength());
+      }
+    }
   return true;
+  }
+
+bool applyIrFieldPatch(std::string& targetJson, std::string_view op, const rapidjson::Value& val,
+                       std::string_view fieldName, bool allowAppend, std::string& error) {
+  auto encodeVal = [](const rapidjson::Value& v) {
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+    v.Accept(w);
+    return std::string(buf.GetString(), buf.GetSize());
+    };
+  if(op == "array_add" && allowAppend) {
+    rapidjson::Document merged;
+    if(!targetJson.empty()) {
+      merged.Parse(targetJson.data(), targetJson.size());
+      if(merged.HasParseError() || !merged.IsArray())
+        merged.SetArray();
+      } else {
+      merged.SetArray();
+      }
+    auto& a = merged.GetAllocator();
+    if(val.IsObject()) {
+      rapidjson::Value copy(val, a);
+      merged.PushBack(copy, a);
+      targetJson = encodeVal(merged);
+      return true;
+      }
+    if(val.IsArray()) {
+      for(const auto& el : val.GetArray()) {
+        rapidjson::Value copy(el, a);
+        merged.PushBack(copy, a);
+        }
+      targetJson = encodeVal(merged);
+      return true;
+      }
+    error = "Story patch '" + std::string(fieldName) + "' array_add expects step object or array";
+    return false;
+    }
+  if(val.IsNull()) {
+    targetJson.clear();
+    return true;
+    }
+  if(val.IsString()) {
+    targetJson.assign(val.GetString(), val.GetStringLength());
+    return true;
+    }
+  if(val.IsArray()) {
+    targetJson = encodeVal(val);
+    return true;
+    }
+  error = "Story patch '" + std::string(fieldName) + "' expects JSON array or null";
+  return false;
   }
 
 bool applyStringListPatch(std::vector<std::string>& vec, std::string_view op,
@@ -271,6 +344,14 @@ bool applyTriggerField(TriggerDef& tr, std::string_view k, std::string_view op,
     tr.onTriggerHook.assign(val.GetString(), val.GetStringLength());
     return true;
     }
+  if(k == "condition_ir")
+    return applyIrFieldPatch(tr.conditionIrJson, op, val, k, false, error);
+  if(k == "steps_ir")
+    return applyIrFieldPatch(tr.stepsIrJson, op, val, k, true, error);
+  if(k == "prepend_steps_ir")
+    return applyIrFieldPatch(tr.prependStepsIrJson, op, val, k, true, error);
+  if(k == "append_steps_ir")
+    return applyIrFieldPatch(tr.appendStepsIrJson, op, val, k, true, error);
   if(k == "disabled") {
     if(!val.IsBool()) { error = "Trigger patch 'disabled' expects bool"; return false; }
     tr.disabled = val.GetBool();
@@ -440,6 +521,14 @@ bool applyDialogExtendedField(DialogDef& d, std::string_view k, std::string_view
     }
   if(k == "actions")
     return applyActionsPatch(d.actions, op, val, error);
+  if(k == "condition_ir")
+    return applyIrFieldPatch(d.conditionIrJson, op, val, k, false, error);
+  if(k == "steps_ir")
+    return applyIrFieldPatch(d.stepsIrJson, op, val, k, true, error);
+  if(k == "prepend_steps_ir")
+    return applyIrFieldPatch(d.prependStepsIrJson, op, val, k, true, error);
+  if(k == "append_steps_ir")
+    return applyIrFieldPatch(d.appendStepsIrJson, op, val, k, true, error);
   if(k == "choices") {
     if(op == "array_add") {
       if(val.IsObject()) {

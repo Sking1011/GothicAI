@@ -1115,8 +1115,6 @@ std::string_view Marvin::completeInstanceName(std::string_view inp, bool& fullwo
   for(const auto& state:catalog->states) consider(state.name);
   for(const auto& value:catalog->initialState) consider(value.name);
   for(const auto& constant:catalog->constants) consider(constant.first);
-  consider("MIS_BENNET_BRINGORE");
-  consider("BENNET_TEACHSMITH");
   if(const auto* own = world->rules().ownSymbols())
     for(const auto& entry:own->entries()) consider(entry.name);
   return match;

@@ -34,7 +34,7 @@ bool matches(std::string_view pattern, std::string_view text) {
   return p==pattern.size();
   }
 
-const std::vector<MovableVobs::Rule>& rules() {
+const std::vector<MovableVobs::Rule>& builtinRules() {
   static const auto value = [] {
     std::vector<MovableVobs::Rule> result;
     std::istringstream csv(movableVobsCsv);
@@ -57,7 +57,44 @@ const std::vector<MovableVobs::Rule>& rules() {
   return value;
   }
 
+struct RuntimeRuleState {
+  bool                           active = false;
+  std::vector<MovableVobs::Rule> rules;
+  };
+
+RuntimeRuleState& runtimeRuleState() {
+  static RuntimeRuleState st;
+  return st;
+  }
+
+const std::vector<MovableVobs::Rule>& rules() {
+  const auto& st = runtimeRuleState();
+  return st.active ? st.rules : builtinRules();
+  }
+
 }
+
+void MovableVobs::setRuntimeRules(std::vector<Rule> custom, bool appendToBuiltins) {
+  auto& st = runtimeRuleState();
+  st.rules.clear();
+  for(auto& r : custom) {
+    std::transform(r.visualPattern.begin(), r.visualPattern.end(), r.visualPattern.begin(),
+                   [](unsigned char c) { return char(std::toupper(c)); });
+    if(r.massMultiplier > 0.f && !r.visualPattern.empty())
+      st.rules.push_back(std::move(r));
+    }
+  if(appendToBuiltins) {
+    const auto& base = builtinRules();
+    st.rules.insert(st.rules.end(), base.begin(), base.end());
+    }
+  st.active = true;
+  }
+
+void MovableVobs::clearRuntimeRules() {
+  auto& st = runtimeRuleState();
+  st.active = false;
+  st.rules.clear();
+  }
 
 const MovableVobs::Rule* MovableVobs::classify(const asset::VirtualObject& vob) {
   // Layer meshes request either static mesh collision or no collision.

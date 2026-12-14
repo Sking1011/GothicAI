@@ -1,14 +1,22 @@
-"""Modkit Phase 3 projection on the AI server: catalog, facts, quests and save-branched context.
+"""Modkit Phase 3 + M8e ModDesk v2 projection on the AI server.
 
 Listens to `mod_catalog`, `mod_fact`, `session` and `saved` from the game bridge (protocol v66)
-and exposes a `TurnExtension` so AI-NPCs know about modded items, quests, reputations and facts.
+and exposes an active `TurnExtension`:
+- projects modded items, quests, reputations and facts into NPC context;
+- loads mod-declared conversational tools from `WorldPack.mod_tools` (`<game|mod>/ai/tools.json`),
+  offers them to matching NPCs via `tools(npc)` and executes declarative effects (facts, quests,
+  reputation deltas, intent updates, memory notes, item transfers) or custom callbacks via `handle(...)`
+  with full save-branch checkpoint/rewind support.
 """
 
 from __future__ import annotations
 
+import copy
+import inspect
 import logging
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .llm import Tool, ToolCall
 from .protocol import (
@@ -31,10 +39,73 @@ from .turn import ToolOutcome
 if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
     from .game import GameLink
+    from .journal import Journal
+    from .worldpack import WorldPack
 
 log = logging.getLogger("gothic_ai.modkit")
 
 _MAX_FACTS = 256
+
+
+class _SafeFormatDict(dict[str, Any]):
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"
+
+
+def _render_template(template: str, ctx: Mapping[str, Any]) -> str:
+    if not template or "{" not in template:
+        return template
+    return template.format_map(_SafeFormatDict(ctx))
+
+
+@dataclass(frozen=True)
+class ModToolSpec:
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    npcs: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    effects: tuple[dict[str, Any], ...] = ()
+    response: str = "Done."
+    once: bool = False
+    mod: str = ""
+
+    def to_tool(self) -> Tool:
+        return Tool(self.name, self.description, copy.deepcopy(self.parameters))
+
+
+def parse_mod_tools(raw_tools: Sequence[Mapping[str, Any]] | None) -> dict[str, ModToolSpec]:
+    if not raw_tools:
+        return {}
+    out: dict[str, ModToolSpec] = {}
+    for raw in raw_tools:
+        if not isinstance(raw, Mapping):
+            continue
+        name = str(raw.get("name", "")).strip()
+        if not name:
+            continue
+        desc = str(raw.get("description", "")).strip() or f"Mod action {name}"
+        params_raw = raw.get("parameters")
+        if isinstance(params_raw, Mapping):
+            params = copy.deepcopy(dict(params_raw))
+        else:
+            params = {"type": "object", "properties": {}, "additionalProperties": False}
+        npcs = tuple(str(n).upper() for n in (raw.get("npcs") or ()) if str(n).strip())
+        tags = tuple(str(t) for t in (raw.get("tags") or ()) if str(t).strip())
+        effects_raw = raw.get("effects") or ()
+        effects = tuple(copy.deepcopy(dict(e)) for e in effects_raw if isinstance(e, Mapping))
+        out[name] = ModToolSpec(
+            name=name,
+            description=desc,
+            parameters=params,
+            npcs=npcs,
+            tags=tags,
+            effects=effects,
+            response=str(raw.get("response") or "Done."),
+            once=bool(raw.get("once", False)),
+            mod=str(raw.get("mod", "")),
+        )
+    return out
 
 
 @dataclass
@@ -42,6 +113,7 @@ class _BranchSnapshot:
     quests: dict[str, ModQuestSnap] = field(default_factory=dict)
     factions: dict[str, ModFactionSnap] = field(default_factory=dict)
     facts: list[ModFactEntry] = field(default_factory=list)
+    used_once: set[tuple[str, str]] = field(default_factory=set)
 
 
 def _format_item_props(item: InventoryItem) -> str:
@@ -58,20 +130,41 @@ def _format_item_props(item: InventoryItem) -> str:
     return ", ".join(parts)
 
 
+ToolCallCallback = Callable[
+    [ModToolSpec, "DialogueManager", "Conversation", ToolCall, Snapshot | None],
+    ToolOutcome | None | Awaitable[ToolOutcome | None],
+]
+
+
 class ModDesk:
-    """TurnExtension projecting active Modkit catalog, quests, reputation and facts into NPC context."""
+    """TurnExtension projecting active Modkit catalog, quests, reputation, facts, and mod tools."""
 
-    all_tools: tuple[Tool, ...] = ()
-
-    def __init__(self, link: GameLink) -> None:
+    def __init__(
+        self,
+        link: GameLink,
+        *,
+        world_pack: WorldPack | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        journal: Journal | None = None,
+        on_tool_call: ToolCallCallback | None = None,
+    ) -> None:
         self.link = link
+        self.journal = journal
+        self.on_tool_call = on_tool_call
         self.mods: dict[str, ModInfoSnap] = {}
         self.items: dict[str, ModItemDefSnap] = {}
         self.recipes: dict[str, ModRecipeDefSnap] = {}
         self.quests: dict[str, ModQuestSnap] = {}
         self.factions: dict[str, ModFactionSnap] = {}
         self.facts: list[ModFactEntry] = []
+        self._used_once: set[tuple[str, str]] = set()
         self._checkpoints: dict[tuple[str, int], _BranchSnapshot] = {}
+
+        raw_tools: Sequence[Mapping[str, Any]] = (
+            tools if tools is not None else (world_pack.mod_tools if world_pack is not None else ())
+        )
+        self._tool_specs: dict[str, ModToolSpec] = parse_mod_tools(raw_tools)
+        self.all_tools: tuple[Tool, ...] = tuple(spec.to_tool() for spec in self._tool_specs.values())
         link.listeners.append(self.on_message)
 
     def on_message(self, msg: GameMessage) -> None:
@@ -92,25 +185,29 @@ class ModDesk:
                 )
             case Saved():
                 self._checkpoints[(msg.branch, msg.seq)] = _BranchSnapshot(
-                    quests=dict(self.quests),
-                    factions=dict(self.factions),
+                    quests=copy.deepcopy(self.quests),
+                    factions=copy.deepcopy(self.factions),
                     facts=list(self.facts),
+                    used_once=set(self._used_once),
                 )
             case Session():
                 if msg.parent is not None:
                     snap = self._checkpoints.get((msg.parent, msg.parent_seq))
                     if snap is not None:
-                        self.quests = dict(snap.quests)
-                        self.factions = dict(snap.factions)
+                        self.quests = copy.deepcopy(snap.quests)
+                        self.factions = copy.deepcopy(snap.factions)
                         self.facts = list(snap.facts)
+                        self._used_once = set(snap.used_once)
                     else:
                         self.quests.clear()
                         self.factions.clear()
                         self.facts.clear()
+                        self._used_once.clear()
                 elif msg.reason != "connect":
                     self.quests.clear()
                     self.factions.clear()
                     self.facts.clear()
+                    self._used_once.clear()
 
     def _apply_catalog(self, cat: ModCatalog) -> None:
         self.mods = {m.id: m for m in cat.mods}
@@ -138,7 +235,7 @@ class ModDesk:
             del self.facts[: len(self.facts) - _MAX_FACTS]
 
     def has_data(self) -> bool:
-        return bool(self.mods or self.quests or self.facts or self.factions)
+        return bool(self.mods or self.quests or self.facts or self.factions or self._tool_specs)
 
     def facts_for_npc(self, npc: str) -> list[ModFactEntry]:
         npc_upper = npc.upper()
@@ -155,7 +252,17 @@ class ModDesk:
         return None
 
     def tools(self, npc: str) -> list[Tool]:
-        return []
+        if not self._tool_specs:
+            return []
+        npc_upper = npc.upper()
+        offered: list[Tool] = []
+        for spec in self._tool_specs.values():
+            if spec.npcs and npc_upper not in spec.npcs:
+                continue
+            if spec.once and (npc_upper, spec.name) in self._used_once:
+                continue
+            offered.append(spec.to_tool())
+        return offered
 
     async def handle(
         self,
@@ -164,7 +271,121 @@ class ModDesk:
         call: ToolCall,
         snap: Snapshot | None,
     ) -> ToolOutcome | None:
-        return None
+        spec = self._tool_specs.get(call.name)
+        if spec is None:
+            return None
+        npc_upper = conv.npc.upper()
+        if spec.npcs and npc_upper not in spec.npcs:
+            return ToolOutcome("This action is not available to you.", "rejected")
+        if spec.once and (npc_upper, spec.name) in self._used_once:
+            return ToolOutcome("You already did that.", "ignored")
+
+        if self.on_tool_call is not None:
+            result = self.on_tool_call(spec, dialogue, conv, call, snap)
+            if inspect.isawaitable(result):
+                result = await result
+            if result is not None:
+                if spec.once and result.status == "accepted":
+                    self._used_once.add((npc_upper, spec.name))
+                return result
+
+        ctx: dict[str, Any] = {
+            "npc": conv.npc,
+            "name": conv.persona.name,
+            **{str(k): v for k, v in (call.arguments or {}).items()},
+        }
+        await self._apply_effects(spec, dialogue, conv, ctx, snap)
+        if spec.once:
+            self._used_once.add((npc_upper, spec.name))
+        if self.journal is not None:
+            self.journal.add(
+                "mod_tool",
+                tool=spec.name,
+                npc=conv.npc,
+                name=conv.persona.name,
+                args=dict(call.arguments or {}),
+            )
+        return ToolOutcome(_render_template(spec.response, ctx), "accepted")
+
+    async def _apply_effects(
+        self,
+        spec: ModToolSpec,
+        dialogue: DialogueManager,
+        conv: Conversation,
+        ctx: Mapping[str, Any],
+        snap: Snapshot | None,
+    ) -> None:
+        now_t = snap.t if snap is not None else 0
+        for eff in spec.effects:
+            op = str(eff.get("do", "")).lower()
+            if op == "fact":
+                text = _render_template(str(eff.get("text", "")), ctx).strip()
+                if not text:
+                    continue
+                fact_id = _render_template(str(eff.get("fact_id", f"{spec.name}:{conv.npc}")), ctx)
+                scope = str(eff.get("scope", "global")).lower()
+                subject = _render_template(str(eff.get("subject", conv.npc if scope == "npc" else "")), ctx)
+                tags = [_render_template(str(t), ctx) for t in (eff.get("tags") or ())]
+                self._record_fact(
+                    ModFactEntry(
+                        fact_id=fact_id,
+                        mod=spec.mod or "modkit",
+                        scope=scope,
+                        subject=subject,
+                        text=text,
+                        tags=tags,
+                        t=now_t,
+                    )
+                )
+            elif op == "quest":
+                qid = _render_template(str(eff.get("id", "")), ctx).strip()
+                if not qid:
+                    continue
+                existing = self.quests.get(qid)
+                title = _render_template(str(eff.get("title", existing.title if existing else qid)), ctx)
+                status = str(eff.get("status", existing.status if existing else "running"))
+                summary = _render_template(str(eff.get("summary", existing.summary if existing else "")), ctx)
+                entries = list(existing.entries) if existing is not None else []
+                entry = _render_template(str(eff.get("entry", "")), ctx).strip()
+                if entry:
+                    entries.append(entry)
+                self.quests[qid] = ModQuestSnap(
+                    id=qid, title=title, status=status, summary=summary, entries=entries
+                )
+            elif op == "reputation":
+                fid = _render_template(str(eff.get("faction", "")), ctx).strip()
+                if not fid:
+                    continue
+                delta = int(eff.get("delta", 0))
+                existing_f = self.factions.get(fid)
+                if existing_f is not None:
+                    self.factions[fid] = ModFactionSnap(
+                        id=existing_f.id,
+                        name=existing_f.name,
+                        reputation=existing_f.reputation + delta,
+                    )
+                else:
+                    fname = _render_template(str(eff.get("name", fid)), ctx)
+                    self.factions[fid] = ModFactionSnap(id=fid, name=fname, reputation=delta)
+            elif op == "intent":
+                dialogue.change_intent(
+                    conv.npc,
+                    conv.persona.name,
+                    attitude=eff.get("attitude"),
+                    agenda=_render_template(str(eff.get("agenda", "")), ctx) if eff.get("agenda") else None,
+                )
+            elif op == "remember":
+                note = _render_template(str(eff.get("text", "")), ctx).strip()
+                if note:
+                    dialogue.remember(conv.npc, conv.persona.name, note)
+            elif op == "give_item":
+                item = _render_template(str(eff.get("item", "")), ctx).strip()
+                count = max(1, int(eff.get("count", 1)))
+                give_fn = getattr(self.link, "give_item", None)
+                if item and callable(give_fn):
+                    res = give_fn(conv.npc, item, count)
+                    if inspect.isawaitable(res):
+                        await res
 
     def situation(self, npc: str) -> str | None:
         lines: list[str] = []

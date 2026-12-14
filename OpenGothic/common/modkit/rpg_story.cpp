@@ -1,6 +1,10 @@
 #include "rpg_story.h"
 
+#include "storygraph/exprjson.h"
+#include "storygraph/nativeexec.h"
 #include "utils/ascii.h"
+
+#include <rapidjson/document.h>
 
 #include <algorithm>
 #include <tuple>
@@ -73,6 +77,380 @@ std::string stripAudioExtLower(std::string_view s) {
   if(out.ends_with(".wav") || out.ends_with(".ogg"))
     out.resize(out.size() - 4);
   return out;
+  }
+
+// Lightweight unified StoryIR NativeExecutionHost backed directly by ModStateStore + IWorldAdapter.
+// Runs declarative `condition_ir` / `steps_ir` identically for standalone games, mods, and stock patches.
+class ModStoryIrHost final : public storygraph::NativeExecutionHost {
+  public:
+    ModStoryIrHost(const ContentRegistry* reg,
+                   ModStateStore* writableStore,
+                   const ModStateStore& readStore,
+                   IWorldAdapter* world,
+                   EntityId player,
+                   EntityId npc,
+                   std::string_view ownerMod,
+                   std::string_view npcSymbol,
+                   bool allowEffects,
+                   const RpgStoryRuntime::ChapterAdvanceHook* onChapterAdvance = nullptr,
+                   const RpgStoryRuntime::TriggerFireHook* onTriggerFire = nullptr,
+                   const RpgStoryRuntime::QuestChangedSink* onQuestChanged = nullptr,
+                   const RpgStoryRuntime::XpAddedSink* onXpAdded = nullptr)
+      : reg(reg), writableStore(writableStore), readStore(readStore), world(world),
+        player(player), npc(npc), ownerMod(ownerMod), npcSymbol(npcSymbol), effects(allowEffects),
+        onChapterAdvance(onChapterAdvance), onTriggerFire(onTriggerFire),
+        onQuestChanged(onQuestChanged), onXpAdded(onXpAdded) {}
+
+    bool hasVariable(std::string_view name, bool instanceOnly) const override {
+      if(name.empty())
+        return false;
+      const std::string up = upperAscii(name);
+      if(up == "SELF" || up == "OTHER" || up == "HERO")
+        return true;
+      return !instanceOnly;
+      }
+
+    bool hasMember(std::string_view, uint16_t) const override { return false; }
+
+    bool acceptsCall(std::string_view name, bool external) const override {
+      if(!external)
+        return false;
+      return findFunction(name).has_value();
+      }
+
+    std::optional<int32_t> symbolIndex(std::string_view name) const override {
+      const std::string key = upperAscii(name);
+      for(size_t i = 0; i < symTable.size(); ++i) {
+        if(symTable[i] == key)
+          return int32_t(i + 1);
+        }
+      symTable.push_back(key);
+      return int32_t(symTable.size());
+      }
+
+    void resolveOutputKey(std::string&, bool) const override {}
+
+    std::string instanceName(storygraph::NativeInstance id) const override {
+      if(id == kHeroInst)
+        return "HERO";
+      if(id == kNpcInst)
+        return std::string(npcSymbol);
+      return {};
+      }
+
+    std::optional<storygraph::NativeValue> read(const storygraph::NativeSlot& slot, std::string&) override {
+      using storygraph::NativeValue;
+      const std::string up = upperAscii(slot.name);
+      if(slot.kind == storygraph::NativeSlot::Instance) {
+        if(up == "SELF")
+          return NativeValue::instance(kNpcInst);
+        if(up == "OTHER" || up == "HERO")
+          return NativeValue::instance(kHeroInst);
+        return NativeValue::instance(0);
+        }
+      if(up == "KAPITEL" || up == "CHAPTER") {
+        if(world != nullptr) {
+          if(const auto ch = world->currentChapter(); ch.has_value())
+            return NativeValue::integer(*ch);
+          }
+        return NativeValue::integer(RpgStoryRuntime::chapter(readStore));
+        }
+      if(up == "TRUE")
+        return NativeValue::integer(1);
+      if(up == "FALSE")
+        return NativeValue::integer(0);
+      std::string storyKey(RpgStoryRuntime::FlagPrefix);
+      storyKey.append(slot.name);
+      if(readStore.get(RpgStoryRuntime::StoryNamespace, storyKey).has_value())
+        return NativeValue::integer(RpgStoryRuntime::flag(readStore, slot.name));
+      std::string upperKey(RpgStoryRuntime::FlagPrefix);
+      upperKey.append(up);
+      if(readStore.get(RpgStoryRuntime::StoryNamespace, upperKey).has_value())
+        return NativeValue::integer(RpgStoryRuntime::flag(readStore, up));
+      if(world != nullptr) {
+        if(auto* sb = world->symbolBridge()) {
+          if(const auto v = sb->getInt(slot.name); v.has_value())
+            return NativeValue::integer(*v);
+          }
+        if(const auto c = world->storyConst(slot.name); c.has_value())
+          return NativeValue::integer(*c);
+        }
+      return NativeValue::integer(0);
+      }
+
+    bool write(const storygraph::NativeSlot& slot, const storygraph::NativeValue& value, std::string& error) override {
+      if(!effects || writableStore == nullptr) {
+        error = "StoryIR write not allowed in read-only context";
+        return false;
+        }
+      if(slot.kind != storygraph::NativeSlot::Variable || value.type != storygraph::NativeValue::Int) {
+        error = "StoryIR unsupported write target " + std::string(slot.name);
+        return false;
+        }
+      const std::string up = upperAscii(slot.name);
+      if(up == "KAPITEL" || up == "CHAPTER") {
+        if(onChapterAdvance != nullptr && *onChapterAdvance)
+          (*onChapterAdvance)(value.i);
+        else
+          RpgStoryRuntime::setChapter(*writableStore, value.i);
+        if(world != nullptr) {
+          if(auto* sb = world->symbolBridge())
+            sb->setInt("KAPITEL", value.i);
+          }
+        return true;
+        }
+      RpgStoryRuntime::setFlag(*writableStore, slot.name, value.i);
+      if(world != nullptr) {
+        if(auto* sb = world->symbolBridge())
+          sb->setInt(slot.name, value.i);
+        }
+      return true;
+      }
+
+    std::optional<storygraph::NativeFunction> findFunction(std::string_view name) const override {
+      using storygraph::NativeFunction;
+      using storygraph::NativeValue;
+      const std::string up = upperAscii(name);
+      if(up == "NPC_KNOWSINFO" || up == "KNOWS_DIALOG")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Int}, NativeValue::Int, nullptr};
+      if(up == "NPC_HASITEMS")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Int}, NativeValue::Int, nullptr};
+      if(up == "GET_FLAG" || up == "STORY_FLAG")
+        return NativeFunction{{NativeValue::Str}, NativeValue::Int, nullptr};
+      if(!effects)
+        return std::nullopt;
+      if(up == "SET_FLAG" || up == "ADD_FLAG")
+        return NativeFunction{{NativeValue::Str, NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "B_GIVEPLAYERXP" || up == "GIVE_XP")
+        return NativeFunction{{NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "AI_OUTPUT")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Inst, NativeValue::Str}, std::nullopt, nullptr};
+      if(up == "CREATEINVITEMS" || up == "GIVE_ITEM")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Str, NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "TAKE_ITEM")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Str, NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "NPC_EXCHANGEROUTINE" || up == "SET_ROUTINE")
+        return NativeFunction{{NativeValue::Inst, NativeValue::Str}, std::nullopt, nullptr};
+      if(up == "LOG_CREATETOPIC")
+        return NativeFunction{{NativeValue::Str, NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "LOG_SETTOPICSTATUS")
+        return NativeFunction{{NativeValue::Str, NativeValue::Int}, std::nullopt, nullptr};
+      if(up == "B_LOGENTRY" || up == "LOG_ADDENTRY")
+        return NativeFunction{{NativeValue::Str, NativeValue::Str}, std::nullopt, nullptr};
+      if(up == "FIRE_TRIGGER")
+        return NativeFunction{{NativeValue::Str}, std::nullopt, nullptr};
+      if(up == "OPEN_TRADE" || up == "END_DIALOG")
+        return NativeFunction{{}, std::nullopt, nullptr};
+      return std::nullopt;
+      }
+
+    std::optional<storygraph::NativeValue> invoke(std::string_view name,
+                                                  const std::vector<storygraph::NativeValue>& args,
+                                                  std::string& error) override {
+      auto call = invokeBound(name, args, error);
+      if(!call)
+        return std::nullopt;
+      return std::move(call->value);
+      }
+
+    std::optional<storygraph::NativeCall> invokeBound(std::string_view name,
+                                                      const std::vector<storygraph::NativeValue>& args,
+                                                      std::string& error) override {
+      using storygraph::NativeCall;
+      using storygraph::NativeValue;
+      const std::string up = upperAscii(name);
+      auto entityFor = [&](storygraph::NativeInstance inst) -> EntityId {
+        return inst == kHeroInst ? player : (inst == kNpcInst ? npc : EntityId{});
+        };
+      if((up == "NPC_KNOWSINFO" || up == "KNOWS_DIALOG") && args.size() == 2) {
+        const std::string_view sym = symbolById(args[1].i);
+        bool known = RpgStoryRuntime::knowsDialog(readStore, npcSymbol, sym) ||
+                     RpgStoryRuntime::knowsDialogAny(readStore, sym);
+        if(!known && world != nullptr)
+          known = world->knowsStockDialog(sym);
+        return NativeCall{NativeValue::integer(known ? 1 : 0), std::nullopt};
+        }
+      if(up == "NPC_HASITEMS" && args.size() == 2) {
+        const EntityId ent = entityFor(args[0].inst);
+        const std::string_view itemSym = symbolById(args[1].i);
+        int32_t cnt = 0;
+        if(world != nullptr && ent.valid() && !itemSym.empty())
+          cnt = int32_t(world->itemCount(ent, itemSym));
+        return NativeCall{NativeValue::integer(cnt), std::nullopt};
+        }
+      if((up == "GET_FLAG" || up == "STORY_FLAG") && args.size() == 1) {
+        return NativeCall{NativeValue::integer(RpgStoryRuntime::flag(readStore, args[0].s)), std::nullopt};
+        }
+      if(!effects || writableStore == nullptr) {
+        error = "StoryIR effect call not allowed in read-only context: " + std::string(name);
+        return std::nullopt;
+        }
+      if(up == "SET_FLAG" && args.size() == 2) {
+        RpgStoryRuntime::setFlag(*writableStore, args[0].s, args[1].i);
+        if(world != nullptr)
+          if(auto* sb = world->symbolBridge())
+            sb->setInt(args[0].s, args[1].i);
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "ADD_FLAG" && args.size() == 2) {
+        const int32_t next = RpgStoryRuntime::addFlag(*writableStore, args[0].s, args[1].i);
+        if(world != nullptr)
+          if(auto* sb = world->symbolBridge())
+            sb->setInt(args[0].s, next);
+        return NativeCall{NativeValue::integer(next), std::nullopt};
+        }
+      if((up == "B_GIVEPLAYERXP" || up == "GIVE_XP") && args.size() == 1) {
+        if(world != nullptr && player.valid() && args[0].i > 0 && world->addXp(player, args[0].i)) {
+          if(onXpAdded != nullptr && *onXpAdded)
+            (*onXpAdded)(player, args[0].i);
+          }
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "AI_OUTPUT" && args.size() == 3) {
+        if(world != nullptr) {
+          DialogLineDef line;
+          line.hero = (args[0].inst == kHeroInst);
+          line.text = args[2].s;
+          if(reg != nullptr) {
+            if(const auto txt = reg->findStringText(args[2].s, "default"); !txt.empty())
+              line.text = std::string(txt);
+            }
+          world->playDialogLines(player, npc, {line});
+          }
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if((up == "CREATEINVITEMS" || up == "GIVE_ITEM") && args.size() == 3) {
+        const EntityId ent = entityFor(args[0].inst);
+        if(world != nullptr && ent.valid() && !args[1].s.empty() && args[2].i > 0)
+          world->giveItem(ent, args[1].s, uint32_t(args[2].i), std::nullopt);
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "TAKE_ITEM" && args.size() == 3) {
+        const EntityId ent = entityFor(args[0].inst);
+        if(world != nullptr && ent.valid() && !args[1].s.empty() && args[2].i > 0)
+          world->consumeItem(ent, args[1].s, uint32_t(args[2].i), std::nullopt, std::nullopt);
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if((up == "NPC_EXCHANGEROUTINE" || up == "SET_ROUTINE") && args.size() == 2) {
+        const EntityId ent = entityFor(args[0].inst);
+        if(world != nullptr && ent.valid() && !args[1].s.empty())
+          world->setRoutine(ent, args[1].s);
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "LOG_CREATETOPIC" && args.size() == 2) {
+        const QuestSection sec = args[1].i == 2 ? QuestSection::Note : QuestSection::Mission;
+        const uint64_t nowMs = world != nullptr ? world->gameTimeMs() : 0;
+        auto& qs = writableStore->startQuest(args[0].s, args[0].s, sec, std::string(ownerMod), nowMs);
+        if(world != nullptr)
+          world->syncQuest(qs, {});
+        if(onQuestChanged != nullptr && *onQuestChanged)
+          (*onQuestChanged)(qs, {});
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "LOG_SETTOPICSTATUS" && args.size() == 2) {
+        const uint64_t nowMs = world != nullptr ? world->gameTimeMs() : 0;
+        QuestStatus st = QuestStatus::Running;
+        switch(args[1].i) {
+          case 2: st = QuestStatus::Success; break;
+          case 3: st = QuestStatus::Failed; break;
+          case 4: st = QuestStatus::Obsolete; break;
+          default: st = QuestStatus::Running; break;
+          }
+        if(writableStore->setQuestStatus(args[0].s, st, nowMs)) {
+          if(const auto* qs = writableStore->questState(args[0].s)) {
+            if(world != nullptr)
+              world->syncQuest(*qs, {});
+            if(onQuestChanged != nullptr && *onQuestChanged)
+              (*onQuestChanged)(*qs, {});
+            }
+          }
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if((up == "B_LOGENTRY" || up == "LOG_ADDENTRY") && args.size() == 2) {
+        const uint64_t nowMs = world != nullptr ? world->gameTimeMs() : 0;
+        if(writableStore->questState(args[0].s) == nullptr)
+          writableStore->startQuest(args[0].s, args[0].s, QuestSection::Mission, std::string(ownerMod), nowMs);
+        if(writableStore->addQuestEntry(args[0].s, args[1].s, nowMs)) {
+          if(const auto* qs = writableStore->questState(args[0].s)) {
+            if(world != nullptr)
+              world->syncQuest(*qs, args[1].s);
+            if(onQuestChanged != nullptr && *onQuestChanged)
+              (*onQuestChanged)(*qs, args[1].s);
+            }
+          }
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "FIRE_TRIGGER" && args.size() == 1) {
+        if(!args[0].s.empty() && onTriggerFire != nullptr && *onTriggerFire)
+          (*onTriggerFire)(args[0].s);
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "OPEN_TRADE" && args.empty()) {
+        openTrade = true;
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      if(up == "END_DIALOG" && args.empty()) {
+        endDialog = true;
+        return NativeCall{NativeValue::integer(0), std::nullopt};
+        }
+      error = "Unsupported StoryIR function " + std::string(name);
+      return std::nullopt;
+      }
+
+    bool openTrade = false;
+    bool endDialog = false;
+
+  private:
+    static constexpr storygraph::NativeInstance kNpcInst  = 1;
+    static constexpr storygraph::NativeInstance kHeroInst = 2;
+
+    std::string_view symbolById(int32_t id) const {
+      if(id <= 0 || size_t(id) > symTable.size())
+        return {};
+      return symTable[size_t(id - 1)];
+      }
+
+    const ContentRegistry*                      reg = nullptr;
+    ModStateStore*                              writableStore = nullptr;
+    const ModStateStore&                        readStore;
+    IWorldAdapter*                              world = nullptr;
+    EntityId                                    player;
+    EntityId                                    npc;
+    std::string_view                            ownerMod;
+    std::string_view                            npcSymbol;
+    bool                                        effects = false;
+    const RpgStoryRuntime::ChapterAdvanceHook*  onChapterAdvance = nullptr;
+    const RpgStoryRuntime::TriggerFireHook*     onTriggerFire = nullptr;
+    const RpgStoryRuntime::QuestChangedSink*    onQuestChanged = nullptr;
+    const RpgStoryRuntime::XpAddedSink*         onXpAdded = nullptr;
+    mutable std::vector<std::string>            symTable;
+  };
+
+storygraph::Program parseStoryIrProgram(std::string_view jsonText, bool isCondition) {
+  storygraph::Program prog;
+  if(jsonText.empty())
+    return prog;
+  rapidjson::Document doc;
+  doc.Parse(jsonText.data(), jsonText.size());
+  if(doc.HasParseError() || !doc.IsArray()) {
+    prog.error = "malformed StoryIR JSON";
+    return prog;
+    }
+  if(isCondition && !doc.Empty() && doc[0].IsString()) {
+    std::string err;
+    auto expr = storygraph::readExpr(doc, err);
+    if(!expr) {
+      prog.error = err;
+      return prog;
+      }
+    prog.returns = true;
+    storygraph::Step st;
+    st.kind  = storygraph::Step::Return;
+    st.value = std::move(expr);
+    prog.steps.push_back(std::move(st));
+    return prog;
+    }
+  return storygraph::readProgram(doc, isCondition);
   }
 
 } // namespace
@@ -311,7 +689,11 @@ bool RpgStoryRuntime::checkDialogConditions(const DialogDef& dlg,
   }
 
 std::vector<ModDialogChoice> RpgStoryRuntime::collectSubChoices(const DialogDef& dlg,
-                                                                const ModStateStore& state) {
+                                                                const ModStateStore& state,
+                                                                IWorldAdapter* world,
+                                                                EntityId player,
+                                                                EntityId npc,
+                                                                std::string_view npcSymbol) {
   std::vector<ModDialogChoice> out;
   out.reserve(dlg.choices.size());
   for(const auto& ch : dlg.choices) {
@@ -322,6 +704,8 @@ std::vector<ModDialogChoice> RpgStoryRuntime::collectSubChoices(const DialogDef&
         break;
         }
       }
+    if(ok && !ch.conditionIrJson.empty())
+      ok = evaluateConditionIr(ch.conditionIrJson, state, world, player, npc, npcSymbol);
     if(!ok)
       continue;
     ModDialogChoice mc;
@@ -340,6 +724,54 @@ std::vector<ModDialogChoice> RpgStoryRuntime::collectSubChoices(const DialogDef&
   std::stable_sort(out.begin(), out.end(), [](const ModDialogChoice& a, const ModDialogChoice& b) {
     return a.nr < b.nr;
     });
+  return out;
+  }
+
+bool RpgStoryRuntime::evaluateConditionIr(std::string_view conditionIrJson,
+                                          const ModStateStore& state,
+                                          IWorldAdapter* world,
+                                          EntityId player,
+                                          EntityId npc,
+                                          std::string_view npcSymbol) {
+  if(conditionIrJson.empty())
+    return true;
+  const auto prog = parseStoryIrProgram(conditionIrJson, true);
+  if(!prog.error.empty() || prog.steps.empty())
+    return false;
+  ModStoryIrHost host(nullptr, nullptr, state, world, player, npc, {}, npcSymbol, false);
+  storygraph::NativeInterpreter interp(host);
+  const auto res = interp.run(prog);
+  if(!res.ok)
+    return false;
+  return res.returned.type == storygraph::NativeValue::Int && res.returned.i != 0;
+  }
+
+StoryActionResult RpgStoryRuntime::executeStepsIr(std::string_view stepsIrJson,
+                                                  const ContentRegistry* registry,
+                                                  ModStateStore& state,
+                                                  IWorldAdapter& world,
+                                                  EntityId player,
+                                                  EntityId npc,
+                                                  std::string_view ownerMod,
+                                                  const ChapterAdvanceHook& onChapterAdvance,
+                                                  const TriggerFireHook& onTriggerFire,
+                                                  const QuestChangedSink& onQuestChanged,
+                                                  const XpAddedSink& onXpAdded) {
+  StoryActionResult out;
+  if(stepsIrJson.empty())
+    return out;
+  const auto prog = parseStoryIrProgram(stepsIrJson, false);
+  if(!prog.error.empty() || prog.steps.empty())
+    return out;
+  ModStoryIrHost host(registry, &state, state, &world, player, npc, ownerMod, {}, true,
+                      &onChapterAdvance, &onTriggerFire, &onQuestChanged, &onXpAdded);
+  storygraph::NativeInterpreter interp(host);
+  interp.ownLine = [&](const std::string&, const std::string& text) {
+    return text;
+    };
+  (void)interp.run(prog);
+  out.openTrade = host.openTrade;
+  out.endDialog = host.endDialog;
   return out;
   }
 
@@ -629,6 +1061,8 @@ bool RpgStoryRuntime::fireWorldTrigger(std::string_view fnName,
       }
     if(!flagsOk)
       continue;
+    if(!trig->conditionIrJson.empty() && !evaluateConditionIr(trig->conditionIrJson, store, &world, hero, EntityId{}))
+      continue;
     if(beforeTrigger && !beforeTrigger(*trig))
       continue;
 
@@ -636,21 +1070,33 @@ bool RpgStoryRuntime::fireWorldTrigger(std::string_view fnName,
       markTriggerFired(store, trig->id);
     firedAny = true;
 
-    if(!trig->actions.empty()) {
+    auto onChAdv = [&](int32_t nextCh) {
+      advanceChapter(nextCh, heroGuild, world, bannerSink, onQuestChanged, beforeEnter);
+      };
+    auto onTrigFire = [&](std::string_view nestedFn) {
+      if(nestedTriggerDispatch) {
+        nestedTriggerDispatch(nestedFn);
+        } else if(!world.fireTrigger(nestedFn)) {
+        fireWorldTrigger(nestedFn, currentWorld, world, heroGuild, bannerSink, onQuestChanged,
+                         effectiveDepth, beforeEnter, nestedTriggerDispatch, onXpAdded, beforeTrigger);
+        }
+      };
+
+    if(!trig->prependStepsIrJson.empty()) {
+      executeStepsIr(trig->prependStepsIrJson, registry, store, world, hero, EntityId{}, trig->ownerMod,
+                     onChAdv, onTrigFire, onQuestChanged, onXpAdded);
+      }
+    if(!trig->stepsIrJson.empty()) {
+      executeStepsIr(trig->stepsIrJson, registry, store, world, hero, EntityId{}, trig->ownerMod,
+                     onChAdv, onTrigFire, onQuestChanged, onXpAdded);
+      } else if(!trig->actions.empty()) {
       executeActions(
         trig->actions, registry, store, world, hero, EntityId{}, trig->ownerMod,
-        [&](int32_t nextCh) {
-          advanceChapter(nextCh, heroGuild, world, bannerSink, onQuestChanged, beforeEnter);
-          },
-        [&](std::string_view nestedFn) {
-          if(nestedTriggerDispatch) {
-            nestedTriggerDispatch(nestedFn);
-            } else if(!world.fireTrigger(nestedFn)) {
-            fireWorldTrigger(nestedFn, currentWorld, world, heroGuild, bannerSink, onQuestChanged,
-                             effectiveDepth, beforeEnter, nestedTriggerDispatch, onXpAdded, beforeTrigger);
-            }
-          },
-        onQuestChanged, onXpAdded);
+        onChAdv, onTrigFire, onQuestChanged, onXpAdded);
+      }
+    if(!trig->appendStepsIrJson.empty()) {
+      executeStepsIr(trig->appendStepsIrJson, registry, store, world, hero, EntityId{}, trig->ownerMod,
+                     onChAdv, onTrigFire, onQuestChanged, onXpAdded);
       }
     }
   return firedAny;

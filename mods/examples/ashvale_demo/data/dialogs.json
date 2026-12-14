@@ -97,6 +97,29 @@
           "text": "Отличная работа, странник! Теперь караваны снова пройдут через долину Эшвейл."
         }
       ]
+    },
+    {
+      "id": "ashvale_demo:bran_anvil_lore",
+      "npc": "ASH_BRAN",
+      "title": "Расскажи про пепельную сталь.",
+      "nr": 20,
+      "important": false,
+      "permanent": false,
+      "condition_ir": ["==", ["var", "ASHVALE_HEARD_STEEL_LORE"], ["int", 0]],
+      "steps_ir": [
+        { "do": "set", "target": ["var", "ASHVALE_HEARD_STEEL_LORE"], "value": ["int", 1] },
+        { "do": "call", "call": ["call", "B_GIVEPLAYERXP", ["int", 25]] }
+      ],
+      "lines": [
+        {
+          "speaker": "hero",
+          "text": "Почему здешняя сталь держит жар лучше обычной?"
+        },
+        {
+          "speaker": "npc",
+          "text": "Секрет в пепельном угле с перевала: он закаляет клинок так, что искра не гаснет до самого рассвета."
+        }
+      ]
     }
   ]
 }

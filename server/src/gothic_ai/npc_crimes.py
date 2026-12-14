@@ -23,7 +23,7 @@ from .storyguard import StoryGuard, asleep
 
 log = logging.getLogger(__name__)
 ACTION_SECONDS = 5.0
-HUMAN_GUILD_LIMIT = 16  # Npc::isHuman(): guild < GIL_SEPERATOR_HUM
+HUMAN_GUILD_LIMIT = 16  # Npc::isHuman(): guild < human_guild_separator
 
 
 class NpcCrimes:

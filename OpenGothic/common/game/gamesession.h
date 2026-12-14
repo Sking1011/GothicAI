@@ -137,6 +137,7 @@ class GameSession final {
     std::vector<WorldStateStorage> visitedWorlds;
 
     ChWorld                        chWorld;
+    std::string                    prevWorldName;
     bool                           exitSessionFlg=false;
 
     static const uint64_t          multTime;

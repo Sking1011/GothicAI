@@ -31,6 +31,7 @@ from typing import Any
 from . import programs
 from .gamedata import script_symbol
 from .gamedata.storygraph import Expr, StoryGraph, render, walk
+from .worldpack import default_world_meta
 
 LOG_RUNNING, LOG_SUCCESS, LOG_FAILED, LOG_OBSOLETE = 1, 2, 3, 4
 ENDINGS = {LOG_SUCCESS: "success", LOG_FAILED: "failed", LOG_OBSOLETE: "obsolete"}
@@ -44,27 +45,8 @@ MAX_TEXT = 300
 MAX_DESCRIPTION = 80
 TRIGGER_EVENTS = ("state", "death", "dialog")
 
-# The plot's npc's (instance prefixes): the director does not touch their dialogs. With the owners of the
-# dialogs that change the chapter, from the graph.
-PLOT_NPCS = (
-    "NONE_100_XARDAS",
-    "PC_",  # the hero's friends: Lester, Diego, Milten, Gorn
-    "PAL_200_HAGEN",
-    "PAL_250_GAROND",
-    "KDF_500_PYROKAR",
-    "KDF_501_SERPENTES",
-    "KDF_502_ULTHAR",
-    "KDF_505_MARDUK",
-    "VLK_439_VATRAS",
-    "VLK_449_LARES",
-    "SLD_800_LEE",
-    "SLD_809_BENNET",
-    "DJG_705_ANGAR",
-    "KDW_1400_ADDON_SATURAS",
-    "KDW_14000_ADDON_SATURAS",
-    "BDT_1090_ADDON_RAVEN",
-    "DRAGON_",
-)
+# The plot's npc's (instance prefixes): loaded from gamedata/world.json for the default pack.
+PLOT_NPCS: tuple[str, ...] = default_world_meta().plot_npcs
 
 Vals = frozenset[int] | None  # the values an expression can still take; None: any
 MAX_VALUES = 64

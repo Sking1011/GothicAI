@@ -32,6 +32,7 @@ from .bodies import Bodies
 from .brain.planner import TAKES_BODY, NpcPlanner, NpcRecord
 from .chronicle import Chronicle, Fact
 from .concerns import RANK, Concern
+from .contracts import GOLD
 from .game import GameError, GameLink
 from .gamedata.storygraph import StoryGraph, walk
 from .guide import Guide
@@ -60,7 +61,7 @@ GIVE_S = 120.0  # a give near: the walk up and the hand-over, real seconds
 TELL_TRIES = 10  # a telling the bodies are busy for (a scene, a talk): asked again...
 TELL_EVERY_S = 1.5  # ...so often
 WAIT_STATE = "ZS_STAND_WP"  # how it stands there while it looks for the other
-FREE_ITEMS = {"ITMI_GOLD"}  # money: the graph checks the gold of 74 dialogs' npc's, no plot thing in it
+FREE_ITEMS = {GOLD}  # currency: excluded from plot-item transfer guards
 OPEN = ("agreed", "leaving", "going", "away", "there")
 
 State = Literal["agreed", "leaving", "going", "away", "there", "done", "failed"]

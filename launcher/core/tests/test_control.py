@@ -794,10 +794,10 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     polish_home.mkdir(parents=True)
     quicksave = game_home / "save_slot_0.sav"
     with zipfile.ZipFile(quicksave, "w") as save:
-        save.writestr("header", commands.SAVE_TAG + (59).to_bytes(2, "little"))
+        save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
     original = quicksave.read_bytes()
     with zipfile.ZipFile(polish_home / "save_slot_7.sav", "w") as save:
-        save.writestr("header", commands.SAVE_TAG + (59).to_bytes(2, "little"))
+        save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
         save.writestr("game/stock-program.sha256", profile.game_record)
     if cached_russian:
         monkeypatch.setenv("OPENGOTHIC_BASE_CACHE", str(old_cache / "cache"))

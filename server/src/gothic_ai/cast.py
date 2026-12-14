@@ -29,13 +29,21 @@ from .chronicle import Chronicle
 from .game import GameError, GameLink
 from .protocol import NpcSpec
 from .story import StoryPatches
+from .worldpack import default_story_policy
 
 log = logging.getLogger(__name__)
 
+_POLICY = default_story_policy()
+CURRENCY_ITEM: str = str(_POLICY.get("currency_item", "GOLD"))
 ID = re.compile(r"DIR_NPC_[A-Z0-9_]+")
-# nameless npc's of the scripts, of the kinds a stranger may be; what the scripts tie to them stays theirs
-TEMPLATES = re.compile(r"BAU_\d+_BAUER|VLK_\d+_BUERGER(IN)?|SLD_\d+_SOELDNER|BDT_\d+_BANDIT_[LMH]")
-GUILDS = frozenset({"GIL_BAU", "GIL_VLK", "GIL_OUT", "GIL_SLD", "GIL_BDT"})
+# Nameless stranger NPC templates and guilds loaded from WorldPack story_policy.
+_KIND_PATTERNS = [
+    str(spec["pattern"])
+    for spec in (_POLICY.get("casting_kinds") or {}).values()
+    if isinstance(spec, dict) and spec.get("pattern")
+]
+TEMPLATES = re.compile("|".join(_KIND_PATTERNS)) if _KIND_PATTERNS else re.compile(r"$^")
+GUILDS = frozenset(str(g) for g in (_POLICY.get("cast_guilds") or ()))
 # the scripts' heads and faces that are nobody's: no face of a person the hero knows
 MALE_HEADS = ("BALD", "FATBALD", "FIGHTER", "THIEF", "PONY", "PSIONIC")
 HEADS = {
@@ -231,7 +239,7 @@ def problems(spec: NpcSpec, symbols: Mapping[str, str], taken: Collection[str]) 
             out.append(f"кожа — одна из {', '.join(sorted(SKINS))}, а не {look.skin}")
     for thing in spec.items:
         kind(thing.item, "item", "предмета")
-        top = MAX_GOLD if thing.item == "ITMI_GOLD" else MAX_COUNT
+        top = MAX_GOLD if thing.item == CURRENCY_ITEM else MAX_COUNT
         if not 1 <= thing.count <= top:
             out.append(f"{thing.item}: от 1 до {top}")
     if spec.routine:

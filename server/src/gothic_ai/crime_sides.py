@@ -10,6 +10,9 @@ from typing import TYPE_CHECKING, Literal
 from .chronicle import Fact
 from .game import GameError
 from .protocol import GameMessage, HeroDeed, Loading, NpcEvent, NpcViews, Perception, Session
+from .worldpack import default_story_policy
+
+_GUILD_MAX_SYMBOL: str = str(default_story_policy().get("guild_max_symbol", "GUILD_MAX"))
 
 if TYPE_CHECKING:
     from .crimes import Crimes
@@ -85,7 +88,9 @@ class CrimeSides:
         if self._prepared:
             return
         generation = self._generation
-        values = await self.crimes.link.story_eval("PC_HERO", [["var", "GIL_MAX"], ["var", "ATT_HOSTILE"]])
+        values = await self.crimes.link.story_eval(
+            "PC_HERO", [["var", _GUILD_MAX_SYMBOL], ["var", "ATT_HOSTILE"]]
+        )
         if generation != self._generation:
             return
         if len(values) != 2 or not all(isinstance(value, int) for value in values) or values[0] <= 0:

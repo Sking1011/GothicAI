@@ -132,6 +132,24 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "aivar_slots": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "guild_ecology": {
+          "type": "object"
+        },
+        "routine_behavior": {
+          "type": "object"
+        },
+        "combat_melee": {
+          "type": "object"
+        },
+        "combat_archery": {
+          "type": "object"
         }
       }
     }

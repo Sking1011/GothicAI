@@ -13,6 +13,11 @@ from .chronicle import Chronicle, Fact
 from .llm import Tool, ToolCall
 from .protocol import Snapshot
 from .turn import ToolOutcome
+from .worldpack import default_bounty
+
+_DEFAULT_BOUNTY_CLIENT = default_bounty().get("client") or {}
+_BOUNTY_CLIENT_NPC: str = str(_DEFAULT_BOUNTY_CLIENT.get("npc", ""))
+_BOUNTY_CLIENT_NAME: str = str(_DEFAULT_BOUNTY_CLIENT.get("name", ""))
 
 if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
@@ -109,7 +114,7 @@ SOURCES = {
         text="{subject_name} сдал Декстера герою",
         warning_direct="{subject_name} при тебе сдал Декстера герою",
         warning_heard="ты слышал, что {subject_name} сдал Декстера герою; со слов: {source_name}",
-        about="BDT_1060_DEXTER", about_name="Декстер", direct_context="ты слышал это сам",
+        about=_BOUNTY_CLIENT_NPC, about_name=_BOUNTY_CLIENT_NAME, direct_context="ты слышал это сам",
     ),
     "blamed": Source(
         kind="blamed", subject="culprit", observer="npc", key="id", context="",

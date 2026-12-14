@@ -85,8 +85,14 @@ WorldStartupResult RpgWorldStartup::run(World& world,
     if(npc.isDead())
       return;
     npc.handle().flags = NpcFlag(0);
-    if(const size_t oldCoin = world.rules().findSymbolIndex("ITMI_OLDCOIN"); oldCoin != size_t(-1))
-      npc.addItem(oldCoin, 1);
+    if(wdef != nullptr) {
+      for(const auto& bonusItem : wdef->initialDeadBonusItems) {
+        const auto* itemArch = reg.findItem(bonusItem);
+        const size_t itemSym = itemArch ? size_t(itemArch->runtimeId) : world.rules().findSymbolIndex(bonusItem);
+        if(itemSym != size_t(-1))
+          npc.addItem(itemSym, 1);
+        }
+      }
     const int32_t hp = npc.attribute(ATR_HITPOINTSMAX);
     if(hp > 0)
       npc.changeAttribute(ATR_HITPOINTS, -hp, false);

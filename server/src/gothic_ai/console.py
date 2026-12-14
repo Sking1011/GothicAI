@@ -62,7 +62,7 @@ HELP = """commands (npc defaults to the last attached one):
   triggers          the director's triggers in the game: counts and conditions (stage 3, -devmode)
   character <place> the director makes up a character for the place (places.py id), and a quest he gives
   deal              offers open to the hero, and what the game's deal window shows (needs -devmode)
-  deal <npc gives> / <hero gives>   the npc offers a deal, e.g. deal ITPO_HEALTH_01:2 / ITMI_GOLD:30
+  deal <npc gives> / <hero gives>   the npc offers a deal, e.g. deal ITEM_POTION:2 / CURRENCY:30
   deal accept       press Y on the deal window as the player does (game needs -devmode)
   dialogs           what the npc offers in the dialog menu now (game needs -devmode)
   choose <node>     play a dialog of the npc as if chosen in the menu (game needs -devmode)

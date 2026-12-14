@@ -401,7 +401,7 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             hints=state.talk.asr_hints,
         )
     if not getattr(args, "no_mods", False):
-        state.mod_desk = ModDesk(link)
+        state.mod_desk = ModDesk(link, world_pack=pack, journal=journal)
         state.dialogue.extensions.append(state.mod_desk)
     if graph is not None and not args.no_knowledge:
         # what each npc knows of the world as far as the story has got: its dialogs, quests, talk (M6)
@@ -601,9 +601,9 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         state.dialogue.extensions.append(state.chests)
         state.deals.in_chests = state.chests.in_chests
     talk.on_talk_end.append(state.deals.end)
-    if pack.is_gothic_default and (args.wrath or args.scenario == "wrath"):
-        # insult Xardas enough and he raises you as a skeleton (on by default, --no-wrath turns it off)
-        state.wrath = Wrath(link, state.dialogue, journal=journal)
+    if pack.wraths and (args.wrath or args.scenario == "wrath"):
+        # Patron wrath from WorldPack (`ai/wraths.json`), on by default, --no-wrath turns it off
+        state.wrath = Wrath(link, state.dialogue, journal=journal, world_pack=pack)
         state.dialogue.extensions.append(state.wrath)
     debts = asyncio.create_task(state.deals.run())  # a debt not paid back by its day is a broken word
     parley_clock = asyncio.create_task(state.parley.run()) if state.parley is not None else None

@@ -94,7 +94,7 @@ TRIPS = ("chat", "pray", "tavern")  # the kinds of the day options the desk walk
 DRINK_STATE = "ZS_STAND_DRINKING"
 PRAY_STATES = ("ZS_PRAY_INNOS_FP", "ZS_PRAY_INNOS")
 CHAT_STATES = ("ZS_STAND_WP", "ZS_STAND_ARMSCROSSED")  # the second for one already standing at its place
-PEOPLE_GUILDS = 16  # GIL_SEPERATOR_HUM: a body of a guild below it is a person's
+PEOPLE_GUILDS = 16  # human guild separator: guilds below this value are humanoids
 # what the hero cost the npc, by the fact of it (the tavern's text)
 LOSSES = {"found_out": "the reward the hero cheated you of", "broken": "the money the hero did not pay back"}
 

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ai/tools.schema.json",
+  "title": "GothicAI WorldPack: ai/tools.json (ModDesk v2)",
+  "type": "object",
+  "properties": {
+    "_op": {
+      "type": "string",
+      "enum": ["merge", "remove", "disable"]
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "_op": {
+            "type": "string",
+            "enum": ["merge", "remove", "disable"]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "mod": {
+            "type": "string"
+          },
+          "npcs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "once": {
+            "type": "boolean"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

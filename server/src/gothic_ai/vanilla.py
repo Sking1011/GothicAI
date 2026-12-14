@@ -38,7 +38,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from .chronicle import Chronicle, Fact
-from .contracts import gold_text
+from .contracts import GOLD, gold_text
 from .director import topic_titles
 from .game import GameError, GameLink
 from .gamedata.storygraph import Expr, Node, StoryGraph, walk
@@ -460,7 +460,7 @@ class VanillaQuests:
         items = {i for n in [*endings, *(n for _, n in begins)] for i in _items(n)}
         items.update(i for q in quests for i in self.quest_rewards.get(q, {}))
         state = await self.link.story_state(
-            vars=quests, items=sorted(items | {"ITMI_GOLD"}), knows=sorted({n.id for _, n in begins})
+            vars=quests, items=sorted(items | {GOLD}), knows=sorted({n.id for _, n in begins})
         )
         names = state.get("items", {})
         offers: dict[str, Offer] = {}
@@ -1686,7 +1686,7 @@ def _pays(effects: list[dict[str, Any]]) -> bool:
 def _reward(effects: list[dict[str, Any]], names: dict[str, str]) -> str:
     parts = [
         gold_text(e["count"], "en")
-        if e["item"] == "ITMI_GOLD"
+        if e["item"] == GOLD
         else f"{names.get(e['item'], e['item'])} ×{e['count']}"
         for e in effects
         if e["do"] == "give" and not e.get("take")

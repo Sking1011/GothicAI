@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from .chronicle import Chronicle, Fact
+from .contracts import GOLD as CURRENCY_ITEM
 from .game import GameDisconnected, GameError, GameLink
 from .gamedata import script_symbol
 from .gamedata.storygraph import Expr, Node, StoryGraph
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 RUNNING = ["int", 1, "LOG_RUNNING"]  # what the quest reads as in the giver's dialogs
-GOLD = ["sym", "ITMI_GOLD"]
+GOLD = ["sym", CURRENCY_ITEM]
 SKIP = ("PICKPOCKET", "EXIT", "PETZ", "PMSCHULDEN")  # the scripts' own crime and pickpocket dialogs
 ATTEMPTS = 3  # a change the game was too busy to take is tried again
 RETRY_S = 10.0

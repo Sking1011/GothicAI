@@ -34,8 +34,8 @@ def test_schema_index_and_files_are_complete_draft_2020_12() -> None:
     referenced.update(str(v) for v in index["media_globs"].values())
     referenced.update(str(v) for v in index["ai_files"].values())
 
-    assert len(index["data_files"]) == 21
-    assert len(index["ai_files"]) == 13
+    assert len(index["data_files"]) == 22
+    assert len(index["ai_files"]) == 16
     assert len(set(index["media_globs"].values())) == 9
 
     for rel in sorted(referenced):

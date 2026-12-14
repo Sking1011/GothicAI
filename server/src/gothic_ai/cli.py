@@ -73,7 +73,9 @@ from .voice import (
     VoiceError,
     WavSource,
 )
-from .worldpack import WorldPack
+from .worldpack import WorldPack, default_story_policy
+
+_DEFAULT_CLI_NPC: str = str(default_story_policy().get("default_cli_npc", ""))
 
 log = logging.getLogger("gothic_ai")
 
@@ -963,7 +965,7 @@ def _add_llm_args(p: argparse.ArgumentParser) -> None:
         "on the ChatGPT plan, first text ~1 s later)",
     )
     p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
-    p.add_argument("--npc", default="NONE_100_XARDAS", help="default npc for commands and scenarios")
+    p.add_argument("--npc", default=_DEFAULT_CLI_NPC, help="default npc for commands and scenarios")
 
 
 def main() -> None:
@@ -1451,7 +1453,7 @@ def main() -> None:
 
     p = sub.add_parser("speech-test", help="say a line in an npc's voice through the TTS service, aloud")
     p.add_argument("--text", default="Я ждал тебя. Нам нужно поговорить.")
-    p.add_argument("--npc", default="NONE_100_XARDAS")
+    p.add_argument("--npc", default=_DEFAULT_CLI_NPC)
     p.add_argument("--name", default="Ксардас", help="npc display name for the persona")
     p.add_argument("--mood", choices=MOODS, help="say it in this mood (as a line with the model's tag)")
     p.add_argument("--tts-url", default=os.environ.get("GOTHIC_TTS_URL", DEFAULT_TTS_URL))
@@ -1460,7 +1462,7 @@ def main() -> None:
 
     p = sub.add_parser("memory", help="list save branches, or show what an npc remembers in one")
     p.add_argument("branch", nargs="?")
-    p.add_argument("--npc", default="NONE_100_XARDAS")
+    p.add_argument("--npc", default=_DEFAULT_CLI_NPC)
     p.add_argument("--memory-db", default=str(DEFAULT_MEMORY_DB))
 
     p = sub.add_parser("lines", help="print an npc's original dialog lines")

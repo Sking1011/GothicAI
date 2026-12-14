@@ -196,6 +196,42 @@
               "type": "string"
             }
           },
+          "initial_dead_bonus_items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "item"
+              ],
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "nav_tolerances": {
+            "type": "object",
+            "properties": {
+              "step_height_cm": {
+                "type": "number"
+              },
+              "drop_height_cm": {
+                "type": "number"
+              },
+              "water_avoid_depth_cm": {
+                "type": "number"
+              },
+              "door_clearance_cm": {
+                "type": "number"
+              }
+            }
+          },
           "mob_routines": {
             "type": "array",
             "items": {

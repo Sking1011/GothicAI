@@ -114,6 +114,10 @@ class ContentRegistry final {
     static std::string_view namespaceOf(std::string_view id) noexcept;
     static std::string canonicalAliasId(std::string_view id);
     std::string resolveCanonicalId(std::string_view id) const;
+    void setActiveGameId(std::string id) { activeGameIdStr = std::move(id); }
+    std::string_view activeGameNamespace() const noexcept {
+      return activeGameIdStr.empty() ? std::string_view("base_gothic") : std::string_view(activeGameIdStr);
+      }
 
     // Deterministic topological load-order resolution:
     // base_gothic first -> explicit dependencies -> loadAfter -> lexicographical by mod id.
@@ -215,8 +219,9 @@ class ContentRegistry final {
     const SpellDef*        findSpellByRuntimeId(int32_t runtimeId) const;
     const SpellDef*        findSpellBySymbolOrId(std::string_view idOrSymbol) const;
     const StatusEffectDef* findStatusEffect(std::string_view canonicalId) const;
-    const RulesDef&        rules() const noexcept { return activeRulesDef; }
-    bool                   hasCustomRules() const noexcept { return hasRulesDef; }
+    const RulesDef&           rules() const noexcept { return activeRulesDef; }
+    const VobPhysicsRulesDef& vobPhysics() const noexcept { return vobPhysicsRules; }
+    bool                      hasCustomRules() const noexcept { return hasRulesDef; }
     bool                   rulesPatched() const noexcept { return rulesWasPatched; }
     bool                   rulesProgressionPatched() const noexcept { return rulesProgWasPatched; }
     const GuildRulesConfig& guildRules() const noexcept { return activeGuildRules; }
@@ -362,7 +367,9 @@ class ContentRegistry final {
     std::unordered_map<int32_t, std::string>            spellIdByRuntime;
     std::map<std::string, StatusEffectDef, std::less<>> statusesById;
     RulesDef                                            activeRulesDef{};
+    VobPhysicsRulesDef                                  vobPhysicsRules{};
     bool                                                hasRulesDef = false;
+    std::string                                         activeGameIdStr;
     bool                                                rulesWasPatched = false;
     bool                                                rulesProgWasPatched = false;
     GuildRulesConfig                                    activeGuildRules{};

@@ -1685,7 +1685,13 @@ async def test_standalone_ashvale_demo_disables_gates_bounty_and_zero_leak(tmp_p
         assert state.world_pack is not None
         assert state.gates is None
         assert state.bounty is None
-        assert state.wrath is None
+        # M8e: Ashvale defines its own ai/wraths.json (ASH_VARD) and ai/tools.json (ashvale_bless_hearth)
+        # with zero Khorinis/Xardas fallback.
+        assert state.wrath is not None
+        assert "ASH_VARD" in state.wrath.tempers
+        assert "NONE_100_XARDAS" not in state.wrath.tempers
+        assert state.mod_desk is not None
+        assert [t.name for t in state.mod_desk.tools("ASH_MIRA")] == ["ashvale_bless_hearth"]
         assert state.story is not None and state.story.static == []
         assert state.guard is not None and state.guard.plot("NONE_100_XARDAS") is False
         assert state.dialogue is not None

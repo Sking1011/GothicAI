@@ -165,12 +165,33 @@ std::optional<size_t> lookupItem(World& world, std::string_view sym, const RpgCo
     return cb.findItemId(sym);
   if(const size_t id = world.rules().findSymbolIndex(sym); id != size_t(-1))
     return id;
-  std::string cid = "base_gothic:";
+  std::string_view ns = "base_gothic";
+  if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr)
+    ns = mh->registry()->activeGameNamespace();
+  std::string cid(ns);
+  cid.push_back(':');
   cid.reserve(cid.size() + sym.size());
   for(char c : sym)
     cid.push_back(char(std::tolower(static_cast<unsigned char>(c))));
   const size_t id = world.rules().findSymbolIndex(cid);
   return id != size_t(-1) ? std::optional<size_t>(id) : std::nullopt;
+  }
+
+int32_t humanGuildSeparator(const World& world, const RpgCombatFsmRuntime::Callbacks& cb) {
+  if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr &&
+     mh->registry()->rules().guildEcology.hasConfig)
+    return mh->registry()->rules().guildEcology.humanSeparator;
+  return getIntRule(cb, "GIL_SEPERATOR_HUM", kGilSepHum);
+  }
+
+bool hasEcologyGuild(const World& world, int32_t guild,
+                     const std::vector<int32_t> GuildEcologyDef::*member, int32_t fallbackGuild) {
+  if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr &&
+     mh->registry()->rules().guildEcology.hasConfig) {
+    const auto& vec = mh->registry()->rules().guildEcology.*member;
+    return std::find(vec.begin(), vec.end(), guild) != vec.end();
+    }
+  return guild == fallbackGuild;
   }
 
 void sayLine(Npc& self, Npc* listener, std::string_view line, bool overlay, const RpgCombatFsmRuntime::Callbacks& cb) {
@@ -237,6 +258,11 @@ bool isEvilTarget(const World& world, const Npc* target, const RpgCombatFsmRunti
     return true;
   if(const auto th = target->handlePtr(); th != nullptr && th->aivar[43] == getIntRule(cb, "ID_TROLL_BLACK", 43))
     return true;
+  if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr &&
+     mh->registry()->rules().guildEcology.hasConfig) {
+    const auto& evil = mh->registry()->rules().guildEcology.evilGuilds;
+    return std::find(evil.begin(), evil.end(), gil) != evil.end();
+    }
   auto gilEq = [&](std::string_view key, int32_t fallback) {
     return gil == getIntRule(cb, key, fallback);
     };
@@ -556,6 +582,34 @@ bool RpgCombatFsmRuntime::dispatch(World& world, Npc& npc, Npc* other, Npc* vict
   if(local.heroActor == nullptr)
     local.heroActor = world.player();
 
+  if(auto* mh = world.modHost(); mh != nullptr) {
+    const bool isLoop = name.ends_with("_LOOP");
+    const bool isEnd  = name.ends_with("_END");
+    if(!isLoop && !isEnd && mh->hasAiStateEnterHook()) {
+      RealWorldAdapter adapter(world);
+      adapter.setSymbolBridge(local.bridge);
+      AiStateHookInput in;
+      in.npc       = npc.entityId();
+      in.npcSymbol = std::string(world.npcSymbolName(&npc));
+      in.other     = local.otherActor != nullptr ? local.otherActor->entityId() : EntityId{};
+      in.stateName = std::string(name);
+      const auto hr = mh->evaluateAiStateEnter(adapter, in);
+      if(hr.handled || hr.cancel) {
+        result = kLoopContinue;
+        return true;
+        }
+      } else if(isEnd && mh->hasAiStateExitHook()) {
+      RealWorldAdapter adapter(world);
+      adapter.setSymbolBridge(local.bridge);
+      AiStateHookInput in;
+      in.npc       = npc.entityId();
+      in.npcSymbol = std::string(world.npcSymbolName(&npc));
+      in.other     = local.otherActor != nullptr ? local.otherActor->entityId() : EntityId{};
+      in.stateName = std::string(name.substr(0, name.size() - 4));
+      mh->evaluateAiStateExit(adapter, in);
+      }
+    }
+
   return runFearOrSleepSpell(world, npc, name, result, local) ||
          runFreezeOrWhirlwindSpell(world, npc, name, result, local) ||
          runControlSpell(world, npc, name, result, local) ||
@@ -570,8 +624,13 @@ bool RpgCombatFsmRuntime::dispatch(World& world, Npc& npc, Npc* other, Npc* vict
   }
 
 void RpgCombatFsmRuntime::assessSleepTalk(World& world, Npc& npc, const Callbacks& cb) {
-  if(hasBodyState(npc, BS_LIE))
-    npc.aiPush(AiQueue::aiUseMob(kBedScheme, -1));
+  if(hasBodyState(npc, BS_LIE)) {
+    std::string_view bed = kBedScheme;
+    if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr &&
+       !mh->registry()->rules().routineBehavior.bedScheme.empty())
+      bed = mh->registry()->rules().routineBehavior.bedScheme;
+    npc.aiPush(AiQueue::aiUseMob(bed, -1));
+    }
   if(const ScriptFn obs = findStateFn(world, "ZS_OBSERVEPLAYER"); obs.isValid())
     npc.aiPush(AiQueue::aiStartState(obs, 0, cb.otherActor, nullptr, ""));
   }
@@ -645,7 +704,7 @@ bool RpgCombatFsmRuntime::runFearOrSleepSpell(World& world, Npc& npc, std::strin
 
     if(!fear) {
       npc.aiPush(AiQueue::aiPlayAnimBs("T_STAND_2_VICTIM_SLE", BS_LIE));
-      } else if(npc.handle().guild < kGilSepHum) {
+      } else if(npc.handle().guild < humanGuildSeparator(world, cb)) {
       static constexpr std::string_view kGestures[] = {
         "T_STAND_2_FEAR_VICTIM1", "T_STAND_2_FEAR_VICTIM2", "T_STAND_2_FEAR_VICTIM3",
         };
@@ -704,9 +763,11 @@ bool RpgCombatFsmRuntime::runFreezeOrWhirlwindSpell(World& world, Npc& npc, std:
       constexpr int32_t kFreezeDamage = 2, kFireDragon = 38, kFireLizard = 12, kIceDragon = 39;
       const int32_t species = npc.handle().aivar[43]; // AIV_MM_REAL_ID
       const int32_t guild   = npc.handle().guild;
-      if(species == kFireDragon || species == kFireLizard || guild == kGilFireGolem)
+      if(species == kFireDragon || species == kFireLizard ||
+         hasEcologyGuild(world, guild, &GuildEcologyDef::fireImmuneGuilds, kGilFireGolem))
         damage = kFreezeDamage * 2;
-      else if(species == kIceDragon || guild == kGilIceGolem)
+      else if(species == kIceDragon ||
+              hasEcologyGuild(world, guild, &GuildEcologyDef::iceImmuneGuilds, kGilIceGolem))
         damage = kFreezeDamage / 2;
       else
         damage = kFreezeDamage;

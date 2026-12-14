@@ -23,7 +23,7 @@ The video tool lives in the private `kaifaty/gothic-shorts` repository.
 | Server perception and knowledge | [server-knowledge.md](features/server-knowledge.md) | 7 | Perception, knowledge and rumors. |
 | Server facts, crimes and lies | [server-truth.md](features/server-truth.md) | 23 | Facts, crimes, evidence and deception. |
 | Server trades and tasks | [server-deals.md](features/server-deals.md) | 7 | Trades, assignments and rewards. |
-| Server story | [server-story.md](features/server-story.md) | 18 | Story, director and event progression. |
+| Server story | [server-story.md](features/server-story.md) | 19 | Story, director, WorldPack policy, ModDesk v2 and event progression. |
 | Engine bridge | [engine-bridge.md](features/engine-bridge.md) | 3 | Communication between the engine and AI server. |
 | Engine memory | [engine-memory.md](features/engine-memory.md) | 11 | World memory, perception and navigation. |
 | Engine physics | [engine-physics.md](features/engine-physics.md) | 66 | Jolt physics, bodies, objects and melee combat. |
@@ -34,9 +34,9 @@ The video tool lives in the private `kaifaty/gothic-shorts` repository.
 | Engine materials, trees and grass | [engine-foliage.md](features/engine-foliage.md) | 42 | Custom PBR materials, hex tiling, animated foliage, wind, canopy LOD (`OPENGOTHIC_TREE_COVERAGE_LOD=0`) and grass. |
 | Engine characters, heads and hair | [engine-characters.md](features/engine-characters.md) | 20 | Rendering skeleton, custom glTF head, expressions, eyes, skin and hair. |
 | Engine asset base and streaming | [engine-streaming.md](features/engine-streaming.md) | 48 | Required base (P6–P19), world chunks, cluster LOD, textures, caches and custom GLB files. |
-| Engine native Night of the Raven rules | [engine-rules.md](features/engine-rules.md) | 60 | Native definitions, placement, activities, combat, perceptions, magic and routines. |
+| Engine native Night of the Raven rules | [engine-rules.md](features/engine-rules.md) | 62 | Native definitions, placement, activities, combat, perceptions, magic, routines and M8 modkit decoupling. |
 | Engine archery | [engine-archery.md](features/engine-archery.md) | 3 | Shooting, aiming and projectiles. |
 | Engine input | [engine-input.md](features/engine-input.md) | 4 | Text input, player controls, hand movement and the Joy-Con bridge. |
 | Disabled by default | [off-by-default.md](features/off-by-default.md) | 28 | Experimental and opt-in features. |
 | Coverage gaps | [coverage-gaps.md](features/coverage-gaps.md) | 0 | Features without e2e tests or benchmarks and features with special test requirements. |
-| Development tools | [dev-tools.md](features/dev-tools.md) | 61 | Builds, test environments, checks and developer tools. |
+| Development tools | [dev-tools.md](features/dev-tools.md) | 62 | Builds, test environments, worktree freshness, checks and developer tools. |

@@ -31,6 +31,11 @@ from .protocol import (
 )
 from .storyguard import asleep
 from .turn import ToolOutcome
+from .worldpack import default_story_policy
+
+_POLICY = default_story_policy()
+_BANDIT_GUILD: int = int(_POLICY.get("bandit_guild", 9))
+_HERO_ELITE_ARMORS: tuple[str, ...] = tuple(str(p) for p in (_POLICY.get("hero_elite_armor_prefixes") or ()))
 
 if TYPE_CHECKING:
     from .bodies import Bodies
@@ -196,7 +201,7 @@ class Parley:
 
     async def _held(self, message: PerceptionHeld, generation: int) -> None:
         npc = (message.other if message.kind == "party_enemy" else message.npc).upper()
-        self._guilds[npc] = 9  # these signals are emitted only for human GIL_BDT
+        self._guilds[npc] = _BANDIT_GUILD  # these signals are emitted only for human bandit guilds
         if not self.negotiable(npc):
             await self.link.send(HoldVerdictCmd(hold=message.hold, to="scripts"))
             return
@@ -662,7 +667,7 @@ class Parley:
         health = hero.hp / max(1, hero.hp_max) if hero.hp is not None and hero.hp_max else 1
         armor = (
             1.5
-            if hero.armor and hero.armor.startswith(("ITAR_PAL", "ITAR_DJG"))
+            if hero.armor and _HERO_ELITE_ARMORS and hero.armor.startswith(_HERO_ELITE_ARMORS)
             else (0.5 if hero.armor else 0)
         )
         armed = 0.5 if hero.melee or hero.ranged else 0

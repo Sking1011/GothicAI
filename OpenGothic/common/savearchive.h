@@ -24,9 +24,10 @@
 class SaveArchive {
   public:
     enum Version : uint16_t {
-      Utf8Text   = 59,
-      Current    = Utf8Text, // keep the launcher's SAVE_VERSION in sync
-      MinVersion = 57,
+      UnifiedStory = 60,
+      Utf8Text     = 59,
+      Current      = UnifiedStory, // keep the launcher's SAVE_VERSION in sync
+      MinVersion   = UnifiedStory,
 
       Last_2025  = 53,
       Last_2024  = 49,

@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from .chronicle import Chronicle, Fact
+from .contracts import GOLD
 from .game import GameError, GameLink
 from .gamedata import speech_instruction
 from .gamedata.storygraph import Node, StoryGraph
@@ -625,7 +626,7 @@ class Amends:
             values = await self.link.story_eval(
                 case.victim,
                 [
-                    ["int", 1] if item["item"] == "ITMI_GOLD" else ["field", ["inst", item["item"]], "VALUE"]
+                    ["int", 1] if item["item"] == GOLD else ["field", ["inst", item["item"]], "VALUE"]
                     for item in items
                 ],
             )
@@ -676,11 +677,11 @@ class Amends:
         }
         pay_effects: list[dict[str, Any]] = []
         if p.gold > 0:
-            pay_effects.append({"do": "give", "item": "ITMI_GOLD", "count": p.gold, "to": "self"})
+            pay_effects.append({"do": "give", "item": GOLD, "count": p.gold, "to": "self"})
         pay_effects.append(
             {"do": "journal", "topic": p.title, "text": p.journal_done, "status": "LOG_SUCCESS"}
         )
-        has_gold = [">=", ["call", "NPC_HASITEMS", ["inst", "OTHER"], ["sym", "ITMI_GOLD"]], ["int", p.gold]]
+        has_gold = [">=", ["call", "NPC_HASITEMS", ["inst", "OTHER"], ["sym", GOLD]], ["int", p.gold]]
         pay = {
             "id": f"{base}_PAY",
             "npc": to,
@@ -836,7 +837,7 @@ class Amends:
                     s.gold = sum(
                         int(item.get("count", 0))
                         for item in f.get("hero_gives", [])
-                        if item.get("item") == "ITMI_GOLD"
+                        if item.get("item") == GOLD
                     )
                 await self._settle(s, world=world)
 

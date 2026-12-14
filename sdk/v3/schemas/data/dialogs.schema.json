@@ -102,6 +102,27 @@
               "type": "object"
             }
           },
+          "condition_ir": {
+            "type": ["array", "object", "number", "boolean", "string", "null"]
+          },
+          "steps_ir": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "prepend_steps_ir": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "append_steps_ir": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "disabled": {
             "type": "boolean"
           }

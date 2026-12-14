@@ -89,6 +89,82 @@ struct WorldRoomGuildDef final {
   int32_t     otherwiseGuild = 0;
   };
 
+struct NavTolerancesDef final {
+  float stepHeightOverride = 0.f;
+  float slideAngleOverride = 0.f;
+  float ledgeTolerance     = 0.f;
+  };
+
+struct MovableVobRuleDef final {
+  std::string visualPattern;
+  std::string className;
+  float       massMultiplier = 1.f;
+  bool        blocksWalking  = false;
+  };
+
+struct DestructibleVobRuleDef final {
+  std::string visualPattern;
+  std::string className;
+  float       health        = 100.f;
+  float       threshold     = 5.f;
+  float       impactDamage  = 250.f;
+  float       arrowDamage   = 8.333334f;
+  float       meleeWeapon   = 0.5f;
+  float       meleeStrength = 0.5f;
+  float       fist          = 0.35f;
+  float       oneHand       = 1.f;
+  float       twoHand       = 1.3f;
+  };
+
+struct ClothVobRuleDef final {
+  std::string visual;
+  std::string pins;
+  float       stiffness = 0.85f;
+  std::string material  = "*";
+  std::string capsule;
+  };
+
+struct VobPhysicsRulesDef final {
+  bool                                hasConfig       = false;
+  bool                                replaceBuiltins = false;
+  std::vector<MovableVobRuleDef>      movable;
+  std::vector<DestructibleVobRuleDef> destructible;
+  std::vector<ClothVobRuleDef>        cloth;
+  };
+
+struct CombatMeleeTuningDef final {
+  bool     hasConfig              = false;
+  float    dashCost               = 15.f;
+  float    rollCost               = 20.f;
+  float    heavyRollCost          = 30.f;
+  uint64_t dashIFrameBeginMs      = 40;
+  uint64_t dashIFrameEndMs        = 360;
+  uint64_t rollIFrameBeginMs      = 40;
+  uint64_t rollIFrameEndMs        = 470;
+  uint64_t heavyRollIFrameBeginMs = 40;
+  uint64_t heavyRollIFrameEndMs   = 390;
+  };
+
+struct CombatArcheryTuningDef final {
+  bool  hasConfig    = false;
+  float swayNovice   = 0.9f;
+  float swayMaster   = 0.25f;
+  float settleNovice = 0.6f;
+  float settleMaster = 0.2f;
+  float breathNovice = 2.f;
+  float breathMaster = 5.f;
+  float drawSlow     = 1.2f;
+  float drawFast     = 0.5f;
+  float reloadSlow   = 0.85f;
+  float reloadFast   = 1.6f;
+  float speedLight   = 5.0f;
+  float speedHeavy   = 7.5f;
+  float coneNovice   = 0.6f;
+  float coneMaster   = 0.1f;
+  float headDamage   = 2.f;
+  float limbDamage   = 0.6f;
+  };
+
 struct WorldDef final {
   std::string                       id;           // canonical "ns:world"
   std::string                       worldFile;    // e.g. "meadow.zen"
@@ -104,6 +180,8 @@ struct WorldDef final {
   std::vector<WorldSpawnDef>        spawns;
   std::vector<WorldMobPlacementDef> mobs;
   std::vector<std::string>          initialDeadNpcs;
+  std::vector<std::string>          initialDeadBonusItems;
+  NavTolerancesDef                  navTolerances{};
   std::vector<WorldMobRoutineDef>   mobRoutines;
   std::vector<WorldRoomGuildDef>    roomGuilds;
   bool                              disabled = false;
@@ -507,6 +585,7 @@ struct LearnBracket final {
 
 struct CombatFormulaRulesDef final {
   std::string mode                = "action_rpg"; // "gothic2" | "action_rpg"
+  bool        useLegacyHitScaling = false;        // true when mode == "gothic2" or explicitly enabled
   int32_t     minDamage           = 5;
   int32_t     nonCritDivisor      = 10;
   bool        monstersAlwaysCrit  = true;
@@ -551,8 +630,12 @@ struct CrimePerceptionDistancesDef final {
   };
 
 struct JurisdictionRulesDef final {
-  std::vector<int32_t>     guilds;
-  std::vector<std::string> npcTypes;
+  std::vector<int32_t>       guilds;
+  std::vector<std::string>   npcTypes;
+  std::string                checkSymbol;
+  std::string                absolutionSymbol;
+  std::array<std::string, 4> counterSymbols;
+  bool                       isCity = false;
   };
 
 struct DisguiseRulesDef final {
@@ -636,6 +719,43 @@ struct PicklockSoundsDef final {
   std::string unlock  = "PICKLOCK_UNLOCK";
   };
 
+struct AivarSlotsDef final {
+  int32_t crimeType        = 4;
+  int32_t crimeDay         = 5;
+  int32_t pickedPocket     = 6;
+  int32_t attackReason     = 9;
+  int32_t absolutionLevel  = 16;
+  int32_t foodChoice       = 18;
+  int32_t positionStage    = 19;
+  int32_t selectSpell      = 20;
+  int32_t waitBeforeAttack = 23;
+  int32_t partyMember      = 36;
+  int32_t speciesId        = 43;
+  int32_t invChapter       = 49;
+  int32_t magicUser        = 51;
+  int32_t toughGuy         = 71;
+  };
+
+struct GuildEcologyDef final {
+  int32_t              humanSeparator = 16;
+  std::vector<int32_t> fireImmuneGuilds;
+  std::vector<int32_t> iceImmuneGuilds;
+  std::vector<int32_t> evilGuilds;
+  std::vector<int32_t> guardAlarmGuilds;
+  std::vector<int32_t> predatorGuilds;
+  std::vector<int32_t> preyGuilds;
+  std::vector<int32_t> fleeOnlyGuilds;
+  bool                 hasConfig = false;
+  };
+
+struct RoutineBehaviorRulesDef final {
+  std::string bedScheme = "BEDHIGH";
+  std::string fleeOverlay = "HUMANS_FLEE.MDS";
+  std::string sanctumWaypoint;
+  std::string sanctumItem;
+  std::string sanctumFreepoint;
+  };
+
 struct RulesDef final {
   std::string                    id;               // optional canonical "ns:rules"
   std::map<std::string, int32_t> startAttrs{
@@ -670,6 +790,11 @@ struct RulesDef final {
   std::array<int32_t, 3>         storyNpcTypes{0, 2, 3};
   PicklockSoundsDef              picklockSounds{};
   AmbientInvTableDef             ambientInv{};
+  AivarSlotsDef                  aivarSlots{};
+  GuildEcologyDef                guildEcology{};
+  RoutineBehaviorRulesDef        routineBehavior{};
+  CombatMeleeTuningDef           combatMelee{};
+  CombatArcheryTuningDef         combatArchery{};
   std::map<std::string, std::string> heroFeedbackSvm;
   std::string                    combatFormulaHook;
   std::string                    levelUpHook;

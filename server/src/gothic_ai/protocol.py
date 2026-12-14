@@ -227,7 +227,7 @@ class ItemPropsSnap(_GameMessage):
 
 
 class InventoryItem(_GameMessage):
-    item: str  # script symbol, e.g. ITMW_1H_BAU_MACE
+    item: str  # script symbol or canonical item id
     name: str
     count: int
     value: int | None = None  # v67: base item value in gold per unit
@@ -2131,7 +2131,7 @@ class StoryEffectCmd(_Command):
     answers `result`.
 
     `check` (v10): the gives are checked first, and nothing happens unless each giver has all it gives
-    (`error`: what is missing, "missing: hero ITMI_GOLD 30 (has 12)").
+    (`error`: what is missing, e.g. "missing: hero <currency> 30 (has 12)").
 
     v39: `give` with `to: "npc"` and `npc` (an instance symbol): the npc gives it to that other npc (an
     errand far from the hero, errands.py); a mission item never (`error`: "a mission item: …").
@@ -2175,10 +2175,9 @@ class EndCard(BaseModel):
 
 
 class RaiseDeadCmd(_Command):
-    """The necromancer's answer (v13, docs/xardas-wrath.md), an ending: `npc` casts
-    `spell` (an SPL_* symbol, SPL_SKULL by default) at the hero until he falls, raises him where he fell as a
-    skeleton, the screen goes black and `card` comes up; a key takes the player to the main menu. The game
-    answers `result` at once (ok: it began)."""
+    """A patron's wrath ending (v13, docs/xardas-wrath.md): `npc` casts `spell` (from `ai/wraths.json`)
+    at the hero until he falls, raises him where he fell as a skeleton, the screen goes black and `card`
+    comes up; a key takes the player to the main menu. The game answers `result` at once (ok: it began)."""
 
     type: Literal["raise_dead"] = "raise_dead"
     req: str

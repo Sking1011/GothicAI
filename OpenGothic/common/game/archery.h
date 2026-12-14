@@ -39,6 +39,29 @@ namespace Archery {
   static constexpr float DrawT1  = 1.25f; // seconds to full draw with strength equal to draw weight (hero-balance tempo, #814)
   static constexpr float DrawEpsilon = 0.05f; // minimum draw-speed fraction at the burst limit
 
+  struct Tuning final {
+    float swayNovice   = 0.9f;
+    float swayMaster   = 0.25f;
+    float settleNovice = 0.6f;
+    float settleMaster = 0.2f;
+    float breathNovice = 2.f;
+    float breathMaster = 5.f;
+    float drawSlow     = 1.2f;
+    float drawFast     = 0.5f;
+    float reloadSlow   = 0.85f;
+    float reloadFast   = 1.6f;
+    float speedLight   = 5.0f;
+    float speedHeavy   = 7.5f;
+    float coneNovice   = 0.6f;
+    float coneMaster   = 0.1f;
+    float headDamage   = 2.f;
+    float limbDamage   = 0.6f;
+    };
+
+  void          setTuning(const Tuning& t);
+  const Tuning& tuning();
+  void          resetTuning();
+
   bool  isBowStrengthEnabled();
   void  setBowStrengthEnabled(bool e);
 

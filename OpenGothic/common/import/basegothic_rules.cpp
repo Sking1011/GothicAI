@@ -172,6 +172,7 @@ void exportRules(const ExportContext& ctx) {
   {
     Json cf(rapidjson::kObjectType);
     addStr(cf, "mode", "gothic2", a);
+    cf.AddMember("use_legacy_hit_scaling", true, a);
     cf.AddMember("min_damage", std::max(0, scriptInt(ctx.script, "NPC_MINIMAL_DAMAGE", 5)), a);
     cf.AddMember("non_crit_divisor", 10, a);
     cf.AddMember("monsters_always_crit", true, a);
@@ -277,6 +278,54 @@ void exportRules(const ExportContext& ctx) {
       addJurisdiction("farm",      {7, 8},    {});
       addJurisdiction("bl",        {},        {"NPCTYPE_BL_AMBIENT", "NPCTYPE_BL_MAIN"});
       cr.AddMember("jurisdictions", std::move(jurs), a);
+    }
+
+    {
+      Json ge(rapidjson::kObjectType);
+      ge.AddMember("human_separator", scriptInt(ctx.script, "GIL_SEPERATOR_HUM", 16), a);
+      addIntArray(ge, "fire_immune_guilds", {scriptInt(ctx.script, "GIL_FIREGOLEM", 40)}, a);
+      addIntArray(ge, "ice_immune_guilds",  {scriptInt(ctx.script, "GIL_ICEGOLEM", 41)}, a);
+      addIntArray(ge, "evil_guilds", {
+        scriptInt(ctx.script, "GIL_DMT", 11),
+        scriptInt(ctx.script, "GIL_DEMON", 43),
+        scriptInt(ctx.script, "GIL_SUMMONED_DEMON", 44),
+        scriptInt(ctx.script, "GIL_DRAGON", 47),
+        scriptInt(ctx.script, "GIL_ORC", 59),
+        scriptInt(ctx.script, "GIL_DRACONIAN", 62),
+        }, a);
+      addIntArray(ge, "guard_alarm_guilds", {
+        scriptInt(ctx.script, "GIL_PAL", 1),
+        scriptInt(ctx.script, "GIL_MIL", 2),
+        scriptInt(ctx.script, "GIL_SLD", 7),
+        }, a);
+      addIntArray(ge, "predator_guilds", {
+        scriptInt(ctx.script, "GIL_WARAN", 26),
+        scriptInt(ctx.script, "GIL_WOLF", 27),
+        scriptInt(ctx.script, "GIL_LURKER", 30),
+        scriptInt(ctx.script, "GIL_SNAPPER", 35),
+        scriptInt(ctx.script, "GIL_SHADOWBEAST", 36),
+        }, a);
+      addIntArray(ge, "prey_guilds", {
+        scriptInt(ctx.script, "GIL_MEATBUG", 17),
+        scriptInt(ctx.script, "GIL_SHEEP", 18),
+        scriptInt(ctx.script, "GIL_SCAVENGER", 22),
+        scriptInt(ctx.script, "GIL_MOLERAT", 48),
+        }, a);
+      addIntArray(ge, "flee_only_guilds", {
+        scriptInt(ctx.script, "GIL_MEATBUG", 17),
+        scriptInt(ctx.script, "GIL_SHEEP", 18),
+        }, a);
+      rules.AddMember("guild_ecology", std::move(ge), a);
+    }
+
+    {
+      Json rb(rapidjson::kObjectType);
+      addStr(rb, "bed_scheme", "BEDHIGH", a);
+      addStr(rb, "flee_overlay", "HUMANS_FLEE.MDS", a);
+      addStr(rb, "sanctum_waypoint", "NW_MONASTERY_SANCTUM_01", a);
+      addStr(rb, "sanctum_item", "HOLY_HAMMER_MIS", a);
+      addStr(rb, "sanctum_freepoint", "FP_HAMMER", a);
+      rules.AddMember("routine_behavior", std::move(rb), a);
     }
 
     {

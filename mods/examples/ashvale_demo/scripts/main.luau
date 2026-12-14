@@ -228,6 +228,16 @@ end)
 -- ---------------------------------------------------------------------------
 -- World & Gameplay Events
 -- ---------------------------------------------------------------------------
+hooks.register("world.enter", "ASHVALE.ZEN", function(ctx)
+  world.transaction(function(tx)
+    tx:set_flag("ASHVALE_ENTER_COUNT", (query.flag("ASHVALE_ENTER_COUNT") or 0) + 1)
+    if ctx.first_enter then
+      tx:set_state("entered_via_hook", true)
+    end
+  end)
+  return { handled = true }
+end)
+
 events.on("modkit:world_loaded", function(ev)
   world.transaction(function(tx)
     tx:set_state("loaded_world", ev.world_id or "ASHVALE.ZEN")

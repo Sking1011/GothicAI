@@ -14,9 +14,8 @@ of the chronicle.
 The terms are what the code can carry out and check (step 2: deals in the story):
 - gold and items, either way. The npc gives only what it has. What the hero has, the npc does not see (his
   purse is his): the window marks what he lacks. It asks for his things by the scripts' ids, and it can
-  only guess them: a guessed id that is no item («ITWR_CAVALORNLETTER») is the thing of its own story
-  (the story graph) of that kind the hero carries, when he carries just one: Cavalorn's letter is
-  ITWR_SATURASFIRSTMESSAGE_ADDON_SEALED. Else it is told the things of its story;
+  only guess them: a guessed id that is no item is matched against items of the same kind from the NPC's
+  story graph that the hero carries (when unique). Else it is told the things of its story;
 - the npc forgives a lie of the hero's it knows of (`forgive`): trust.py no longer counts it against his
   word with it, and a storylet of amends for it at it (amends.py) is settled;
 - the npc keeps silent about it (`silence`): it no longer passes the rumor on (social.py); whom it told
@@ -169,8 +168,9 @@ PROPOSE_TOOL = Tool(
     "Before bargaining, check unit prices. Use appraise_deal to price the hero's goods and total "
     "both sides. Account for quantities and give an in-character reason for a discount or gift. "
     "Offer items from your inventory or stash (see the situation) in npc_gives. Ask for the hero's "
-    "items by script ID, using ITMI_GOLD for gold. If unsure of an ID, guess the same kind "
-    "(ITWR_… for letters and books, ITMI_… for miscellaneous items). The game can substitute a "
+    f"items by script ID, using {GOLD} for gold. If unsure of an ID, guess the same kind "
+    "(letter/document IDs for letters and books, misc IDs for miscellaneous items). "
+    "The game can substitute a "
     "matching item from your quests that the hero carries. You do not know how much the hero has. "
     "Acceptance checks the goods, so you need not inspect them first. "
     "You can forgive a known lie or a deed against you (forgive), or promise silence about a lie "
@@ -188,8 +188,8 @@ PROPOSE_TOOL = Tool(
     "For circle, count is the magic circle (1–6). Use SPL_… for rune, POTION_… for alchemy, "
     "WEAPON_… for smith and TROPHY_… for trophy. The deal requires sufficient learning points. "
     "For a task, specify whom to kill by script symbol or name, or a species or group by guild "
-    "(e.g. GIL_WOLF, GIL_ORC, GIL_DRAGON, GIL_SKELETON, GIL_ZOMBIE, GIL_BDT for bandits, "
-    "GIL_GOBBO for goblins, GIL_TROLL or GIL_DEMON). Specify any items to bring and a deadline "
+    "Use a guild ID from the active world's guild list (for monsters or hostile factions). "
+    "Specify any items to bring and a deadline "
     "in days (0 for none). Promise only a reward you can give: the game grants it when the hero "
     "next speaks to you after completing the task. "
     "You can guide the hero (lead), even for free. Once the hero accepts, you lead and the hero "
@@ -241,7 +241,7 @@ PROPOSE_TOOL = Tool(
                     "properties": {
                         "item": {
                             "type": "string",
-                            "description": "Item script ID, ITMI_GOLD for gold",
+                            "description": f"Item script ID, {GOLD} for gold",
                         },
                         "count": {"type": "integer", "description": "Quantity, at least 1"},
                         "days": {"type": "integer", "description": f"Days until due, 1–{MAX_DAYS}"},

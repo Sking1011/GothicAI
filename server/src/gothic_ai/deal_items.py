@@ -15,7 +15,7 @@ ITEM_LIST = {
     "items": {
         "type": "object",
         "properties": {
-            "item": {"type": "string", "description": "Item script ID, ITMI_GOLD for gold"},
+            "item": {"type": "string", "description": f"Item script ID, {GOLD} for gold"},
             "count": {"type": "integer", "description": "Quantity, at least 1"},
         },
         "required": ["item", "count"],
