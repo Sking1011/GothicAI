@@ -1361,6 +1361,61 @@ int selfTest() {
   require(!fs::exists(emptyOut/"ai"),"BaseGothicAi::exportAi must be a no-op when source dir is missing");
   }
 
+  {
+  // Regression test: Gothic II Speech_Addon.vdf contains CP1252 0xDF ('ß') in
+  // DIA_ADDON_SATURAS_HALLO_WEI\xdfTDU_*.WAV, which is invalid UTF-8 and must
+  // not be passed to std::filesystem::path on Windows (utf8.manifest).
+  const fs::path gothicDir = dir/"non_utf8_vfs";
+  fs::create_directories(gothicDir/"Data");
+  const std::string rawSpeechName = std::string("DIA_ADDON_SATURAS_HALLO_WEI") + char(0xDF) + "TDU_14_00.WAV";
+  const std::string wavPayload(
+      "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+      "\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00",44);
+  std::vector<uint8_t> vdf;
+  auto putU32 = [&](uint32_t v) {
+    for(int i=0; i<4; ++i) vdf.push_back(uint8_t((v>>(i*8))&0xFFu));
+    };
+  auto putEntry = [&](std::string_view name, uint32_t offset, uint32_t size, uint32_t type) {
+    require(name.size()<=64,"synthetic VDF entry name too long");
+    vdf.insert(vdf.end(),name.begin(),name.end());
+    vdf.insert(vdf.end(),64-name.size(),uint8_t(' '));
+    putU32(offset);
+    putU32(size);
+    putU32(type);
+    putU32(0);
+    };
+  constexpr uint32_t catalogOffset = 296;
+  constexpr uint32_t entryCount    = 2;
+  const uint32_t payloadOffset     = catalogOffset + entryCount*80;
+  const uint32_t archiveSize       = payloadOffset + uint32_t(wavPayload.size());
+  vdf.insert(vdf.end(),256,uint8_t(0x1A));
+  const std::string_view sig("PSVDSC_V2.00\n\r\n\r",16);
+  vdf.insert(vdf.end(),sig.begin(),sig.end());
+  putU32(entryCount);
+  putU32(1);
+  putU32(0);
+  putU32(archiveSize);
+  putU32(catalogOffset);
+  putU32(0x50);
+  putEntry("SPEECH",1,0,0x80000000u|0x40000000u);
+  putEntry(rawSpeechName,payloadOffset,uint32_t(wavPayload.size()),0x40000000u);
+  vdf.insert(vdf.end(),wavPayload.begin(),wavPayload.end());
+  gothicglb::writeFile(gothicDir/"Data"/"Speech_Addon.vdf",vdf.data(),vdf.size());
+
+  const fs::path modelsOut = dir/"non_utf8_models";
+  require(BaseImport::convertModels(gothicDir,modelsOut,false)==0,
+          "convertModels must ignore non-UTF8 non-model VFS entries");
+  const fs::path audioOut = dir/"non_utf8_audio";
+  require(BaseImport::convertAudio(gothicDir,audioOut,false)==0,
+          "convertAudio must import non-UTF8 speech VFS entries");
+  const auto audioIndex = AudioData::readIndex(audioOut);
+  const auto* speechEntry = audioIndex.find(rawSpeechName);
+  require(speechEntry!=nullptr && speechEntry->cls=="speech",
+          "non-UTF8 VFS WAV must round-trip in audio.json as speech");
+  const auto videoId = VideoData::identify(gothicDir);
+  require(!videoId.fingerprint.empty(),"VideoData::identify must tolerate non-UTF8 VFS entries");
+  }
+
   fs::remove_all(dir);
   std::cout << "self-test passed\n";
   return 0;

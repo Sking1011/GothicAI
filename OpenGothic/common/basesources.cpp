@@ -1649,6 +1649,35 @@ std::string OutputUnitsImport::json() const {
   return s;
   }
 
+bool hasNormalizedPathSegment(std::string_view path, std::string_view targetUpper) {
+  std::vector<std::string_view> parts;
+  size_t pos = 0;
+  while(pos<path.size()) {
+    while(pos<path.size() && (path[pos]=='/' || path[pos]=='\\'))
+      ++pos;
+    const size_t start = pos;
+    while(pos<path.size() && path[pos]!='/' && path[pos]!='\\')
+      ++pos;
+    if(pos==start)
+      continue;
+    const auto seg = path.substr(start,pos-start);
+    if(seg==".")
+      continue;
+    if(seg=="..") {
+      if(!parts.empty() && parts.back()!="..")
+        parts.pop_back();
+      else
+        parts.push_back(seg);
+      continue;
+      }
+    parts.push_back(seg);
+    }
+  for(const auto& part:parts)
+    if(upperAscii(std::string(part))==targetUpper)
+      return true;
+  return false;
+  }
+
 // P15: every sound request of the runtime VFS (P10's selection: each distinct .WAV/.OGG basename and its
 // Vfs::find winner), copied byte for byte into the base (common/audiodata.h).
 class AudioImport {
@@ -1721,10 +1750,7 @@ std::string AudioImport::run(const fs::path& out, bool verifyOnly) {
       e.path    = paths.at(winner);
       e.archive = upper(opened);
       }
-    e.cls = "sound";
-    for(const auto& part:fs::path(e.path).lexically_normal())
-      if(upperAscii(part.generic_string())=="SPEECH")
-        e.cls = "speech";
+    e.cls = hasNormalizedPathSegment(e.path,"SPEECH") ? "speech" : "sound";
     speech += e.cls=="speech" ? 1 : 0;
     totalBytes += d.size;
 

@@ -54,7 +54,7 @@ Identity identifyFromBase(const fs::path& base,const std::atomic_bool* cancelled
   for(const auto& file:files.GetArray()) {
     checkCancelled(cancelled);
     const auto name=str(file,"request");
-    if(upper(fs::path(name).extension().string())!=".BIK") continue;
+    if(upper(extension(name))!=".BIK") continue;
     Source source{name,str(file,"path"),number(file,"size"),str(file,"sha256")};
     require(name==upper(name) && selected.emplace(name,std::move(source)).second,"invalid or repeated native video source");
     }

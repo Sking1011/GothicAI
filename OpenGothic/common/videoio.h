@@ -20,6 +20,16 @@ inline void checkCancelled(const std::atomic_bool* cancelled) {
   }
 inline uint32_t aligned(uint32_t n) { return ((n+15)/16)*16; }
 inline std::string upper(std::string name) { for(auto& c:name) if(c>='a' && c<='z') c=char(c-'a'+'A'); return name; }
+inline std::string extension(std::string_view name) {
+  const auto slash=name.find_last_of("/\\");
+  const auto base=slash==std::string_view::npos ? name : name.substr(slash+1);
+  if(base=="." || base=="..")
+    return {};
+  const auto dot=base.find_last_of('.');
+  if(dot==std::string_view::npos || dot==0)
+    return {};
+  return std::string(base.substr(dot));
+  }
 inline std::string quoted(const std::string& value) {
   rapidjson::StringBuffer b; rapidjson::Writer<rapidjson::StringBuffer> w(b); w.String(value.c_str(),rapidjson::SizeType(value.size())); return b.GetString();
   }

@@ -176,8 +176,19 @@ bool endsWith(const std::string& s, const std::string& tail) {
   return s.size()>=tail.size() && s.compare(s.size()-tail.size(),tail.size(),tail)==0;
   }
 
-bool modelSource(const fs::path& path) {
-  const auto ext=upper(path.extension().string());
+std::string extension(std::string_view name) {
+  const auto slash=name.find_last_of("/\\");
+  const auto base=slash==std::string_view::npos ? name : name.substr(slash+1);
+  if(base=="." || base=="..")
+    return {};
+  const auto dot=base.find_last_of('.');
+  if(dot==std::string_view::npos || dot==0)
+    return {};
+  return std::string(base.substr(dot));
+  }
+
+bool modelSource(std::string_view name) {
+  const auto ext=upper(extension(name));
   return ext==".MDH" || ext==".MDM" || ext==".MDL" || ext==".MAN" ||
          ext==".MSB" || ext==".MDS" || ext==".MMB";
   }
@@ -558,7 +569,7 @@ int convertModels(const fs::path& gothic, const fs::path& out, bool verifyOnly) 
   for(const auto& [name,node]:models) {
     const auto file=name+".json";
     const auto path=out/file;
-    const auto ext=fs::path(name).extension().string();
+    const auto ext=upper(extension(name));
     try {
       ImportErrors errors;
       auto input=node->open_read();

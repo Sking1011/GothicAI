@@ -29,7 +29,7 @@ void collect(const zenkit::VfsNode& node,const std::string& parent,std::map<cons
     checkCancelled(cancelled);
     const auto path=parent+child.name();
     if(child.type()==zenkit::VfsNodeType::DIRECTORY) collect(child,path+"/",paths,names,cancelled);
-    else if(upper(fs::path(child.name()).extension().string())==".BIK") { paths[&child]=path; names.insert(upper(child.name())); }
+    else if(upper(extension(child.name()))==".BIK") { paths[&child]=path; names.insert(upper(child.name())); }
     }
   }
 std::vector<uint8_t> bytes(const zenkit::VfsNode& node,const std::atomic_bool* cancelled=nullptr) {
