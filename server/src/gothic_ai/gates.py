@@ -10,6 +10,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from .chronicle import Chronicle, Fact
+from .contracts import GOLD
 from .crime_law import DAY_MINUTES, game_minutes
 from .crime_law_graph import (
     city_entry_blocked,
@@ -657,7 +658,7 @@ class Gates:
         amount = sum(
             e.get("count", 0)
             for e in effects
-            if e.get("do") == "give" and e.get("item") == "ITMI_GOLD" and e.get("to") == "self"
+            if e.get("do") == "give" and e.get("item") == GOLD and e.get("to") == "self"
         )
         if reason := await self.bribe_error(npc, amount):
             raise GameError(reason)

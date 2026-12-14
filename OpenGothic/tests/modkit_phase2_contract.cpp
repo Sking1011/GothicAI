@@ -595,8 +595,8 @@ void testLiveWorldPhase2(const std::filesystem::path& caseDir) {
     }
   require(anvil != nullptr, "NEWWORLD.ZEN must contain at least one BSANVIL interactive");
 
-  const auto xardasSym = world->script().storyNpcId("NONE_100_XARDAS");
-  auto* xardas = xardasSym ? world->findNpcByInstance(*xardasSym) : nullptr;
+  const auto xardasSym = world->rules().findSymbolIndex("NONE_100_XARDAS");
+  auto* xardas = xardasSym != size_t(-1) ? world->findNpcByInstance(xardasSym) : nullptr;
   require(xardas != nullptr, "Xardas must exist in NEWWORLD.ZEN");
 
   // Give hero raw steel + gold + strength 40

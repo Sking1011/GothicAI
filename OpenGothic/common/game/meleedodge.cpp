@@ -37,6 +37,23 @@ namespace {
     text.remove_prefix(head.size());
     return true;
     }
+
+  MeleeDodge::Tuning& activeTuning() {
+    static MeleeDodge::Tuning t{};
+    return t;
+    }
+  }
+
+void MeleeDodge::setTuning(const Tuning& t) {
+  activeTuning() = t;
+  }
+
+const MeleeDodge::Tuning& MeleeDodge::tuning() {
+  return activeTuning();
+  }
+
+void MeleeDodge::resetTuning() {
+  activeTuning() = Tuning{};
   }
 
 MeleeDodge::Direction MeleeDodge::direction(float forwardAxis, float strafeAxis, float turnAxis) {
@@ -133,14 +150,13 @@ bool MeleeDodge::cutsParade(std::string_view name, bool defenceWindow) {
   }
 
 MeleeDodge::Window MeleeDodge::invulnerability(Kind kind) {
-  // Starting numbers (reports/Свои анимации для боя.md, «Цель»): from the second frame on; the kinds differ by
-  // their recovery, the end of a roll and the rise of a heavy one stay open. Balance is a later task.
+  const auto& t = activeTuning();
   switch(kind) {
-    case Kind::Dash:      return {40,360};
-    case Kind::Roll:      return {40,470};
-    case Kind::HeavyRoll: return {40,390};
+    case Kind::Dash:      return t.dashWindow;
+    case Kind::Roll:      return t.rollWindow;
+    case Kind::HeavyRoll: return t.heavyRollWindow;
     }
-  return {40,360};
+  return t.dashWindow;
   }
 
 bool MeleeDodge::invulnerable(Kind kind, uint64_t elapsedMs) {
@@ -149,12 +165,13 @@ bool MeleeDodge::invulnerable(Kind kind, uint64_t elapsedMs) {
   }
 
 float MeleeDodge::cost(Kind kind) {
+  const auto& t = activeTuning();
   switch(kind) {
-    case Kind::Dash:      return DashCost;
-    case Kind::Roll:      return RollCost;
-    case Kind::HeavyRoll: return HeavyRollCost;
+    case Kind::Dash:      return t.dashCost;
+    case Kind::Roll:      return t.rollCost;
+    case Kind::HeavyRoll: return t.heavyRollCost;
     }
-  return DashCost;
+  return t.dashCost;
   }
 
 bool MeleeDodge::staminaAllows(const MeleeStamina::State& state, Kind kind, bool fullCost, bool staminaEnabled) {

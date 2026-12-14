@@ -12,6 +12,8 @@
 #include "game/bodycontroller.h"
 #include "game/inventory.h"
 #include "game/storyscripthost.h"
+#include "modkit/modhost.h"
+#include "modkit/worldadapter.h"
 #include "physics/dynamicworld.h"
 #include "utils/ascii.h"
 #include "world/objects/interactive.h"
@@ -355,6 +357,28 @@ bool StoryWorld::effects(World& world, const rapidjson::Value& msg, std::string&
         result.String(outcome.dropped.data(),rapidjson::SizeType(outcome.dropped.size()));
       result.EndObject();
       value.assign(buf.GetString(),buf.GetSize());
+      continue;
+      }
+    if(e.kind=="mod_tool") {
+      modkit::AiToolCallHookResult hookRes;
+      if(auto* mh = world.modHost(); mh != nullptr && mh->hasAiToolCallHook()) {
+        modkit::RealWorldAdapter adapter(world);
+        modkit::AiToolCallHookInput in;
+        in.toolName  = e.tool;
+        in.npcSymbol = who;
+        in.npc       = npc->entityId();
+        in.player    = pl->entityId();
+        in.argsJson  = e.argsJson;
+        hookRes      = mh->evaluateAiToolCall(adapter, in);
+        }
+      rapidjson::StringBuffer buf;
+      rapidjson::Writer<rapidjson::StringBuffer> result(buf);
+      result.StartObject();
+      result.Key("handled");  result.Bool(hookRes.handled);
+      result.Key("ok");       result.Bool(hookRes.ok);
+      result.Key("response"); result.String(hookRes.message.data(), rapidjson::SizeType(hookRes.message.size()));
+      result.EndObject();
+      value.assign(buf.GetString(), buf.GetSize());
       continue;
       }
     if(e.kind=="attack" || e.kind=="refuse_talk" || e.kind=="calm")

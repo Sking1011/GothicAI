@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "asset/worldtypes.h"
 
@@ -13,6 +14,9 @@ struct Rule {
   float       massMultiplier = 1.f;
   bool        blocksWalking  = false;
   };
+
+void setRuntimeRules(std::vector<Rule> rules, bool appendToBuiltins = true);
+void clearRuntimeRules();
 
 // Only ordinary, visible mesh vobs are eligible. Interactive objects and other
 // vob types retain their original physics regardless of their visual name.

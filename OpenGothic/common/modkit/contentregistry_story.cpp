@@ -1,6 +1,10 @@
 #include "contentregistry.h"
 
+#include "storygraph/exprjson.h"
+
 #include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <algorithm>
 #include <cctype>
@@ -23,6 +27,61 @@ bool isValidActionKind(std::string_view kind) noexcept {
          kind == "give_item" || kind == "take_item" || kind == "give_xp" ||
          kind == "set_chapter" || kind == "trigger" || kind == "set_routine" ||
          kind == "open_trade" || kind == "end_dialog" || kind == "emit_fact";
+  }
+
+std::string serializeJsonValue(const rapidjson::Value& val) {
+  rapidjson::StringBuffer buf;
+  rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+  val.Accept(writer);
+  return std::string(buf.GetString(), buf.GetSize());
+  }
+
+bool parseIrField(const rapidjson::Value& obj, const char* key, std::string& out,
+                  bool isCondition, std::string& error) {
+  auto it = obj.FindMember(key);
+  if(it == obj.MemberEnd())
+    return true;
+  if(it->value.IsNull()) {
+    out.clear();
+    return true;
+    }
+  if(it->value.IsString()) {
+    out.assign(it->value.GetString(), it->value.GetStringLength());
+    return true;
+    }
+  if(!it->value.IsArray()) {
+    error = std::string("Story IR field '") + key + "' must be a JSON array" +
+            (isCondition ? " (expression or steps)" : " of steps");
+    return false;
+    }
+  out = serializeJsonValue(it->value);
+  return true;
+  }
+
+bool validateIrJson(std::string_view jsonText, bool isCondition,
+                    std::string_view ownerId, std::string_view fieldName, std::string& error) {
+  if(jsonText.empty())
+    return true;
+  rapidjson::Document doc;
+  doc.Parse(jsonText.data(), jsonText.size());
+  if(doc.HasParseError() || !doc.IsArray()) {
+    error = "Story entry '" + std::string(ownerId) + "' has malformed " + std::string(fieldName) + " JSON";
+    return false;
+    }
+  if(isCondition && !doc.Empty() && doc[0].IsString()) {
+    std::string exprErr;
+    if(!storygraph::readExpr(doc, exprErr)) {
+      error = "Story entry '" + std::string(ownerId) + "' invalid " + std::string(fieldName) + ": " + exprErr;
+      return false;
+      }
+    return true;
+    }
+  const auto prog = storygraph::readProgram(doc, isCondition);
+  if(!prog.error.empty()) {
+    error = "Story entry '" + std::string(ownerId) + "' invalid " + std::string(fieldName) + ": " + prog.error;
+    return false;
+    }
+  return true;
   }
 
 bool parseLineObj(const rapidjson::Value& obj, DialogLineDef& out, std::string& error) {
@@ -108,6 +167,10 @@ bool parseChoiceObj(const rapidjson::Value& obj, DialogChoiceDef& out, std::stri
       out.actions.push_back(std::move(act));
       }
     }
+  if(!parseIrField(obj, "condition_ir", out.conditionIrJson, true, error))
+    return false;
+  if(!parseIrField(obj, "steps_ir", out.stepsIrJson, false, error))
+    return false;
   return true;
   }
 
@@ -318,6 +381,14 @@ bool ContentRegistry::loadStoryJson(const std::string& modId, std::string_view j
         }
       if(auto it = v.FindMember("on_trigger_hook"); it != v.MemberEnd() && it->value.IsString())
         def.onTriggerHook.assign(it->value.GetString(), it->value.GetStringLength());
+      if(!parseIrField(v, "condition_ir", def.conditionIrJson, true, error))
+        return false;
+      if(!parseIrField(v, "steps_ir", def.stepsIrJson, false, error))
+        return false;
+      if(!parseIrField(v, "prepend_steps_ir", def.prependStepsIrJson, false, error))
+        return false;
+      if(!parseIrField(v, "append_steps_ir", def.appendStepsIrJson, false, error))
+        return false;
       if(auto it = v.FindMember("disabled"); it != v.MemberEnd() && it->value.IsBool())
         def.disabled = it->value.GetBool();
       if(!registerTrigger(std::move(def), error))
@@ -375,6 +446,11 @@ bool ContentRegistry::validateStoryFreeze(std::string& error) const {
       }
     if(!validateActions(d.actions, id, error))
       return false;
+    if(!validateIrJson(d.conditionIrJson, true, id, "condition_ir", error) ||
+       !validateIrJson(d.stepsIrJson, false, id, "steps_ir", error) ||
+       !validateIrJson(d.prependStepsIrJson, false, id, "prepend_steps_ir", error) ||
+       !validateIrJson(d.appendStepsIrJson, false, id, "append_steps_ir", error))
+      return false;
     std::unordered_set<std::string_view> seenChoiceIds;
     for(const auto& ch : d.choices) {
       if(ch.id.empty()) {
@@ -386,6 +462,9 @@ bool ContentRegistry::validateStoryFreeze(std::string& error) const {
         return false;
         }
       if(!validateActions(ch.actions, id + "#" + ch.id, error))
+        return false;
+      if(!validateIrJson(ch.conditionIrJson, true, id + "#" + ch.id, "condition_ir", error) ||
+         !validateIrJson(ch.stepsIrJson, false, id + "#" + ch.id, "steps_ir", error))
         return false;
       }
     }
@@ -409,6 +488,11 @@ bool ContentRegistry::validateStoryFreeze(std::string& error) const {
       return false;
       }
     if(!validateActions(tr.actions, id, error))
+      return false;
+    if(!validateIrJson(tr.conditionIrJson, true, id, "condition_ir", error) ||
+       !validateIrJson(tr.stepsIrJson, false, id, "steps_ir", error) ||
+       !validateIrJson(tr.prependStepsIrJson, false, id, "prepend_steps_ir", error) ||
+       !validateIrJson(tr.appendStepsIrJson, false, id, "append_steps_ir", error))
       return false;
     }
   return true;
@@ -509,6 +593,14 @@ bool parseDialogExtendedFields(DialogDef& d, const void* jsonObjPtr, std::string
       d.actions.push_back(std::move(act));
       }
     }
+  if(!parseIrField(v, "condition_ir", d.conditionIrJson, true, error))
+    return false;
+  if(!parseIrField(v, "steps_ir", d.stepsIrJson, false, error))
+    return false;
+  if(!parseIrField(v, "prepend_steps_ir", d.prependStepsIrJson, false, error))
+    return false;
+  if(!parseIrField(v, "append_steps_ir", d.appendStepsIrJson, false, error))
+    return false;
   return true;
   }
 

@@ -1,0 +1,38 @@
+{
+  "tools": [
+    {
+      "name": "ashvale_bless_hearth",
+      "description": "Offer the hero a warm blessing of the Ashvale hearth, improving village standing.",
+      "mod": "ashvale_demo",
+      "npcs": ["ASH_MIRA"],
+      "once": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "blessing_note": {
+            "type": "string",
+            "description": "Short in-character note for the blessing"
+          }
+        },
+        "required": ["blessing_note"],
+        "additionalProperties": false
+      },
+      "effects": [
+        {
+          "do": "fact",
+          "fact_id": "ashvale_demo:hearth_blessing",
+          "scope": "global",
+          "text": "{name} благословила странника у Пепельного очага: {blessing_note}",
+          "tags": ["ashvale", "blessing"]
+        },
+        {
+          "do": "reputation",
+          "faction": "ashvale_demo:villagers",
+          "name": "Жители Эшвейла",
+          "delta": 5
+        }
+      ],
+      "response": "Благословение Пепельного очага даровано."
+    }
+  ]
+}

@@ -98,14 +98,14 @@ def test_bridge_reaching_gothic_fails_with_the_chain(tmp_path):
 
 def test_bridge_transitive_rpg_to_gothic_without_vm_fails(tmp_path):
     tree = dict(TREE)
-    tree["common/game/constants.h"] = "#pragma once\n"
-    tree["common/world/helper.h"] = '#pragma once\n#include "game/constants.h"\n'
+    tree["common/game/gamescript_legacy.h"] = "#pragma once\n"
+    tree["common/world/helper.h"] = '#pragma once\n#include "game/gamescript_legacy.h"\n'
     tree["ai_bridge/bridge.cpp"] = '#include "world/helper.h"\n'
     result = guard(tmp_path, tree)
     assert result.returncode != 0
     message = " ".join(result.stderr.split())
     assert "1 of 1 bridge files reach gothic files through includes" in message
-    assert "[bridge] ai_bridge/bridge.cpp:1 -> common/world/helper.h:2 -> common/game/constants.h" in message
+    assert "[bridge] ai_bridge/bridge.cpp:1 -> common/world/helper.h:2 -> common/game/gamescript_legacy.h" in message
 
 
 def test_bridge_allows_program_h_and_stock_programs_but_forbids_gothic(tmp_path):
@@ -120,11 +120,11 @@ def test_bridge_allows_program_h_and_stock_programs_but_forbids_gothic(tmp_path)
     assert ok_result.returncode == 0, ok_result.stderr
 
     bad_tree = dict(tree)
-    bad_tree["common/gothic.h"] = "#pragma once\n"
-    bad_tree["ai_bridge/bridge.cpp"] = '#include "gothic.h"\n'
+    bad_tree["common/game/gamescript_legacy.h"] = "#pragma once\n"
+    bad_tree["ai_bridge/bridge.cpp"] = '#include "game/gamescript_legacy.h"\n'
     bad_result = guard(tmp_path, bad_tree)
     assert bad_result.returncode != 0
-    assert "[bridge] ai_bridge/bridge.cpp:1 -> common/gothic.h" in " ".join(
+    assert "[bridge] ai_bridge/bridge.cpp:1 -> common/game/gamescript_legacy.h" in " ".join(
         bad_result.stderr.split()
     )
 

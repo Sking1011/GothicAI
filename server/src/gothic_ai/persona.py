@@ -22,7 +22,13 @@ from .characters import Card
 from .gamedata import speech_instruction
 from .gamedata.ou import game_lines, npc_dialog_key, npc_lines, voice_index
 from .protocol import Mood
-from .worldpack import NEUTRAL_DEFAULT_VOICE, NEUTRAL_FEMALE_VOICE, WorldMeta
+from .worldpack import (
+    NEUTRAL_DEFAULT_VOICE,
+    NEUTRAL_FEMALE_VOICE,
+    WorldMeta,
+    default_prompts,
+    default_voices_raw,
+)
 
 if TYPE_CHECKING:
     from .cast import Person
@@ -34,18 +40,14 @@ SAMPLE_LINES = 24
 BRIEF_SAMPLES = 3  # an npc in another's prompt (a scene of two): a taste of its manner
 MIN_SAMPLE_LEN, MAX_SAMPLE_LEN = 30, 220
 
-# Hand-written background for npc's we work with: who they are and their past, no plot. What they know of
-# the story as it stands comes from the scripts' dialogs, by chapter (knowledge.py).
-BIOGRAPHIES = {
-    "NONE_100_XARDAS": (
-        "You are Xardas, a powerful necromancer. Once a Fire Mage, you left the Circle to study dark magic. "
-        "Your tower stands close to Khorinis. You pulled the hero, weakened after weeks beneath the ruins, "
-        "from the Sleeper's temple. The Sleeper was banished, but its last cry summoned dragons and orcs. "
-        "Reserved, arrogant and terse, you speak with gravity and mystery. You value knowledge and power. "
-        "The hero is your pupil. You dislike repeating yourself. You carry little. The hero may take useful "
-        "things from your tower. Never volunteer gold or support him. If asked, you may give a little. "
-        "Larger sums are loans due on time. He must grow strong himself. You will not fight for him."
-    ),
+_DEFAULT_PROMPTS = default_prompts()
+_DEFAULT_VOICES_RAW = default_voices_raw()
+
+# Hand-written background loaded from gamedata/prompts.json for the default pack.
+BIOGRAPHIES: dict[str, str] = {
+    str(k).upper(): str(v)
+    for k, v in (_DEFAULT_PROMPTS.get("biographies") or {}).items()
+    if isinstance(v, str)
 }
 
 RULES = """Stay in character as {name}. Speak naturally in the first person, in 1–3 sentences (40 words max).
@@ -75,31 +77,11 @@ If a tool rejects a call, correct yourself briefly without apologizing. Its outc
 Promise only what you can do. Do not promise magic or conjure items."""
 
 
-# Descriptions for designed TTS voices: used in shorts and when no original snapshot or cloning
-# provider is available. In the game, tts-service uses Inworld clones of original story NPC recordings
-# when a snapshot exists (user decision 2026-10-27). Lobart, Hilda, Maleth, Vino and Andre have distinct
-# designed voices for their scenes (gossip.py), even where the original shared an actor.
-VOICES = {
-    "NONE_100_XARDAS": "An old man with a deep, low, calm and wise voice, speaking slowly and gravely",
-    "BAU_950_LOBART": (
-        "A gruff farmer in his fifties with a low, weathered, slightly hoarse male voice, speaking curtly "
-        "and bluntly"
-    ),
-    "BAU_951_HILDA": (
-        "A middle-aged farm wife with a firm, clear, slightly husky woman's voice, speaking briskly and "
-        "sharply, like a strict housewife"
-    ),
-    "BAU_954_MALETH": (
-        "A wiry shepherd of about forty with a dry, wary, slightly nasal male voice, speaking warily and to "
-        "the point"
-    ),
-    "BAU_952_VINO": (
-        "A young farmhand with a lazy, slightly slurred, mocking male voice, speaking loosely with a sneer"
-    ),
-    "MIL_311_ANDRE": (
-        "A militia commander in his forties with a firm, clear, commanding baritone, speaking evenly and "
-        "with authority"
-    ),
+# Descriptions for designed TTS voices loaded from gamedata/voices.json for the default pack.
+VOICES: dict[str, str] = {
+    str(k).upper(): str(v)
+    for k, v in (_DEFAULT_VOICES_RAW.get("npc_profiles") or {}).items()
+    if isinstance(v, str)
 }
 DEFAULT_VOICE = "A middle-aged man with an ordinary, slightly rough voice, speaking calmly"
 # voices 16 and 17 of the original are women (the line names, gamedata/ou.py): without a voice of her own,
@@ -118,12 +100,15 @@ MOOD_DELIVERY: dict[Mood, str] = {
     "pain": "say through pain, strained and breathless, as if wounded",
 }
 
-# What an npc likes to do besides its routine, for the behavioral model's day plans (brain/day.py): a
-# routine state, at a waypoint (None: where its routine has it now). English.
+# Habits and traits loaded from gamedata/prompts.json for the default pack.
 HABITS: dict[str, list[Habit]] = {
-    "NONE_100_XARDAS": [
-        Habit("stand and brood over the coming dragons, arms crossed", "ZS_STAND_ARMSCROSSED"),
-    ],
+    str(k).upper(): [
+        Habit(str(item["text"]), str(item["state"]), item.get("waypoint"))
+        for item in items
+        if isinstance(item, Mapping) and item.get("text") and item.get("state")
+    ]
+    for k, items in (_DEFAULT_PROMPTS.get("habits") or {}).items()
+    if isinstance(items, list)
 }
 
 
@@ -132,11 +117,10 @@ def habits_of(npc: str) -> list[Habit]:
 
 
 # One English line of character for the behavioral model (it reads English best).
-TRAITS = {
-    "NONE_100_XARDAS": (
-        "A powerful necromancer who once was a Fire Mage. Aloof, proud and wise; the hero's mentor. "
-        "He does not fight the hero's battles, but he is no coward."
-    ),
+TRAITS: dict[str, str] = {
+    str(k).upper(): str(v)
+    for k, v in (_DEFAULT_PROMPTS.get("traits") or {}).items()
+    if isinstance(v, str)
 }
 
 

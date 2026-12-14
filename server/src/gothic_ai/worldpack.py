@@ -13,6 +13,7 @@ import copy
 import json
 import logging
 from collections.abc import Mapping, Sequence
+from contextvars import ContextVar, Token
 from dataclasses import dataclass, field, fields
 from functools import cache
 from pathlib import Path
@@ -194,6 +195,9 @@ class WorldPack:
     story_patches: tuple[dict[str, Any], ...] = ()
     has_data_ou: bool = False
     ou_removed: frozenset[str] = frozenset()
+    wraths: dict[str, dict[str, Any]] = field(default_factory=dict)
+    story_policy: dict[str, Any] = field(default_factory=dict)
+    mod_tools: tuple[dict[str, Any], ...] = ()
 
     @property
     def is_gothic_default(self) -> bool:
@@ -235,6 +239,9 @@ class WorldPack:
                     "characters.json",
                     "voices.json",
                     "communities.json",
+                    "wraths.json",
+                    "tools.json",
+                    "story_policy.json",
                 )
             ):
                 candidate = candidate / "ai"
@@ -266,6 +273,9 @@ class WorldPack:
         has_data_ou = self.has_data_ou
         story_data = copy.deepcopy(self.story_data)
         story_patches = list(self.story_patches)
+        wraths = copy.deepcopy(self.wraths)
+        story_policy = copy.deepcopy(self.story_policy)
+        mod_tools = tuple(copy.deepcopy(list(self.mod_tools)))
 
         for overlay in valid:
             world_raw = _read_json(overlay / "world.json")
@@ -289,6 +299,9 @@ class WorldPack:
             voices_config, voices = _merge_voices(
                 voices_config, _read_json(overlay / "voices.json"), voices, biographies, traits, habits
             )
+            wraths = _merge_wraths(wraths, _read_json(overlay / "wraths.json"))
+            story_policy = _merge_dict_ops(story_policy, _read_json(overlay / "story_policy.json"))
+            mod_tools = _merge_mod_tools(mod_tools, _read_json_any(overlay / "tools.json"))
             _merge_ou_dir(ou_lines, overlay, removed=ou_removed)
 
             if (candidate := overlay / "story.json").is_file():
@@ -337,6 +350,9 @@ class WorldPack:
             story_patches=tuple(story_patches),
             has_data_ou=has_data_ou,
             ou_removed=frozenset(ou_removed),
+            wraths=wraths,
+            story_policy=story_policy,
+            mod_tools=mod_tools,
         )
 
     @classmethod
@@ -357,12 +373,15 @@ class WorldPack:
         if (root / "ai").is_dir() and not any(
             (root / marker).is_file()
             for marker in (
-                    "world.json",
-                    "places.json",
-                    "characters.json",
-                    "voices.json",
-                    "communities.json",
-                )
+                "world.json",
+                "places.json",
+                "characters.json",
+                "voices.json",
+                "communities.json",
+                "wraths.json",
+                "tools.json",
+                "story_policy.json",
+            )
         ):
             root = root / "ai"
         inferred_id = game_id.strip() or root.parent.name or root.name or "custom"
@@ -432,6 +451,9 @@ class WorldPack:
         ou_lines: dict[str, dict[str, str]] = {}
         ou_removed: set[str] = set()
         has_data_ou = _merge_ou_dir(ou_lines, root, removed=ou_removed)
+        wraths = _merge_wraths({}, _read_json(root / "wraths.json"))
+        story_policy = _merge_dict_ops({}, _read_json(root / "story_policy.json"))
+        mod_tools = _merge_mod_tools((), _read_json_any(root / "tools.json"))
 
         story_path = root / "story.json"
         story_data = _read_json(story_path) if story_path.is_file() else None
@@ -463,6 +485,9 @@ class WorldPack:
             story_data=story_data,
             has_data_ou=has_data_ou,
             ou_removed=frozenset(ou_removed),
+            wraths=wraths,
+            story_policy=story_policy,
+            mod_tools=mod_tools,
         )
         return pack.with_overlays(overlays)
 
@@ -528,6 +553,81 @@ def _default_world_meta() -> WorldMeta:
     return _merge_world_meta(base, GAMEDATA_DIR / "world.json")
 
 
+def default_world_meta() -> WorldMeta:
+    return _default_world_meta()
+
+
+@cache
+def default_wraths() -> dict[str, dict[str, Any]]:
+    return _merge_wraths({}, _read_json(GAMEDATA_DIR / "wraths.json"))
+
+
+@cache
+def default_story_policy() -> dict[str, Any]:
+    return _merge_dict_ops({}, _read_json(GAMEDATA_DIR / "story_policy.json"))
+
+
+_ACTIVE_STORY_POLICY: ContextVar[Mapping[str, Any] | None] = ContextVar(
+    "gothic_ai_active_story_policy", default=None
+)
+
+
+def set_active_story_policy(
+    policy: Mapping[str, Any] | WorldPack | None,
+) -> Token[Mapping[str, Any] | None]:
+    """Bind the active session's `WorldPack.story_policy` for the current async/thread context."""
+    resolved: Mapping[str, Any] | None
+    if isinstance(policy, WorldPack):
+        resolved = policy.story_policy
+    else:
+        resolved = policy
+    return _ACTIVE_STORY_POLICY.set(resolved)
+
+
+def reset_active_story_policy(token: Token[Mapping[str, Any] | None]) -> None:
+    _ACTIVE_STORY_POLICY.reset(token)
+
+
+def active_story_policy(
+    override: Mapping[str, Any] | WorldPack | None = None,
+) -> Mapping[str, Any]:
+    """Return the active WorldPack's story policy, falling back to Gothic II defaults only when unset."""
+    if isinstance(override, WorldPack):
+        return override.story_policy
+    if override is not None:
+        return override
+    bound = _ACTIVE_STORY_POLICY.get()
+    if bound is not None:
+        return bound
+    return default_story_policy()
+
+
+def active_currency_item(
+    override: Mapping[str, Any] | WorldPack | None = None,
+) -> str:
+    return str(active_story_policy(override).get("currency_item", "GOLD"))
+
+
+@cache
+def default_gates() -> dict[str, Any]:
+    return _merge_gates({}, _read_json(GAMEDATA_DIR / "gates.json"))
+
+
+@cache
+def default_prompts() -> dict[str, Any]:
+    return _merge_prompts({}, _read_json(GAMEDATA_DIR / "prompts.json"))
+
+
+@cache
+def default_voices_raw() -> dict[str, Any]:
+    return _read_json(GAMEDATA_DIR / "voices.json") or {}
+
+
+@cache
+def default_bounty() -> dict[str, Any]:
+    return _merge_bounty({}, _read_json(GAMEDATA_DIR / "bandit_bounty.json"))
+
+
 @cache
 def _default_world_pack() -> WorldPack:
     from . import characters
@@ -582,6 +682,9 @@ def _default_world_pack() -> WorldPack:
         voices_config=voices_config,
         ou_lines={},
         story_data=None,
+        wraths=copy.deepcopy(default_wraths()),
+        story_policy=copy.deepcopy(default_story_policy()),
+        mod_tools=_merge_mod_tools((), _read_json_any(GAMEDATA_DIR / "tools.json")),
     )
 
 
@@ -599,6 +702,9 @@ _PACK_JSON_FILES = (
     "svm_events.json",
     "voices.json",
     "prompts.json",
+    "wraths.json",
+    "story_policy.json",
+    "tools.json",
     "ou.json",
     "story.json",
 )
@@ -714,6 +820,74 @@ def _read_json(path: Path) -> dict[str, Any] | None:
         log.warning("worldpack: failed reading %s: %s", path, err)
         return None
     return data if isinstance(data, dict) else None
+
+
+def _read_json_any(path: Path) -> dict[str, Any] | list[Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        log.warning("worldpack: failed reading %s: %s", path, err)
+        return None
+    return data if isinstance(data, (dict, list)) else None
+
+
+def _merge_wraths(
+    base: dict[str, dict[str, Any]],
+    overlay: Mapping[str, Any] | None,
+) -> dict[str, dict[str, Any]]:
+    if overlay is None:
+        return copy.deepcopy(base)
+    if overlay.get("_op") in ("remove", "disable"):
+        return {}
+    out = copy.deepcopy(base)
+    for npc, raw in overlay.items():
+        if npc == "_op":
+            continue
+        key = str(npc).upper()
+        if raw is None or (isinstance(raw, Mapping) and raw.get("_op") in ("remove", "disable")):
+            out.pop(key, None)
+            continue
+        if isinstance(raw, Mapping):
+            if raw.get("_op") == "merge" and key in out:
+                out[key] = _merge_dict_ops(out[key], raw)
+            else:
+                out[key] = _strip_op(raw)
+    return out
+
+
+def _merge_mod_tools(
+    base: tuple[dict[str, Any], ...],
+    overlay: Mapping[str, Any] | list[Any] | None,
+) -> tuple[dict[str, Any], ...]:
+    if overlay is None:
+        return tuple(copy.deepcopy(list(base)))
+    if isinstance(overlay, Mapping):
+        if overlay.get("_op") in ("remove", "disable"):
+            return ()
+        items = overlay.get("tools", ())
+    else:
+        items = overlay
+    by_name: dict[str, dict[str, Any]] = {
+        str(t["name"]): copy.deepcopy(t)
+        for t in base
+        if isinstance(t, Mapping) and t.get("name")
+    }
+    for raw in items:
+        if not isinstance(raw, Mapping) or not raw.get("name"):
+            continue
+        name = str(raw["name"])
+        op = raw.get("_op")
+        if op in ("remove", "disable"):
+            by_name.pop(name, None)
+            continue
+        cleaned = _strip_op(raw)
+        if op == "merge" and name in by_name:
+            by_name[name] = _merge_dict_ops(by_name[name], cleaned)
+        else:
+            by_name[name] = cleaned
+    return tuple(by_name.values())
 
 
 def _patch_str_tuple(base: tuple[str, ...], raw: Any) -> tuple[str, ...]:

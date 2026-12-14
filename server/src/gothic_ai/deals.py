@@ -14,9 +14,8 @@ of the chronicle.
 The terms are what the code can carry out and check (step 2: deals in the story):
 - gold and items, either way. The npc gives only what it has. What the hero has, the npc does not see (his
   purse is his): the window marks what he lacks. It asks for his things by the scripts' ids, and it can
-  only guess them: a guessed id that is no item («ITWR_CAVALORNLETTER») is the thing of its own story
-  (the story graph) of that kind the hero carries, when he carries just one: Cavalorn's letter is
-  ITWR_SATURASFIRSTMESSAGE_ADDON_SEALED. Else it is told the things of its story;
+  only guess them: a guessed id that is no item is matched against items of the same kind from the NPC's
+  story graph that the hero carries (when unique). Else it is told the things of its story;
 - the npc forgives a lie of the hero's it knows of (`forgive`): trust.py no longer counts it against his
   word with it, and a storylet of amends for it at it (amends.py) is settled;
 - the npc keeps silent about it (`silence`): it no longer passes the rumor on (social.py); whom it told
@@ -90,6 +89,7 @@ from .protocol import (
 from .purse import Purse, meeting_words
 from .talk_text import notice
 from .turn import ToolOutcome
+from .worldpack import active_currency_item
 
 if TYPE_CHECKING:
     from .bounty import Bounty
@@ -169,8 +169,9 @@ PROPOSE_TOOL = Tool(
     "Before bargaining, check unit prices. Use appraise_deal to price the hero's goods and total "
     "both sides. Account for quantities and give an in-character reason for a discount or gift. "
     "Offer items from your inventory or stash (see the situation) in npc_gives. Ask for the hero's "
-    "items by script ID, using ITMI_GOLD for gold. If unsure of an ID, guess the same kind "
-    "(ITWR_… for letters and books, ITMI_… for miscellaneous items). The game can substitute a "
+    f"items by script ID, using {GOLD} for gold. If unsure of an ID, guess the same kind "
+    "(letter/document IDs for letters and books, misc IDs for miscellaneous items). "
+    "The game can substitute a "
     "matching item from your quests that the hero carries. You do not know how much the hero has. "
     "Acceptance checks the goods, so you need not inspect them first. "
     "You can forgive a known lie or a deed against you (forgive), or promise silence about a lie "
@@ -188,8 +189,8 @@ PROPOSE_TOOL = Tool(
     "For circle, count is the magic circle (1–6). Use SPL_… for rune, POTION_… for alchemy, "
     "WEAPON_… for smith and TROPHY_… for trophy. The deal requires sufficient learning points. "
     "For a task, specify whom to kill by script symbol or name, or a species or group by guild "
-    "(e.g. GIL_WOLF, GIL_ORC, GIL_DRAGON, GIL_SKELETON, GIL_ZOMBIE, GIL_BDT for bandits, "
-    "GIL_GOBBO for goblins, GIL_TROLL or GIL_DEMON). Specify any items to bring and a deadline "
+    "Use a guild ID from the active world's guild list (for monsters or hostile factions). "
+    "Specify any items to bring and a deadline "
     "in days (0 for none). Promise only a reward you can give: the game grants it when the hero "
     "next speaks to you after completing the task. "
     "You can guide the hero (lead), even for free. Once the hero accepts, you lead and the hero "
@@ -241,7 +242,7 @@ PROPOSE_TOOL = Tool(
                     "properties": {
                         "item": {
                             "type": "string",
-                            "description": "Item script ID, ITMI_GOLD for gold",
+                            "description": f"Item script ID, {GOLD} for gold",
                         },
                         "count": {"type": "integer", "description": "Quantity, at least 1"},
                         "days": {"type": "integer", "description": f"Days until due, 1–{MAX_DAYS}"},
@@ -553,7 +554,8 @@ class Deal:
 
     def gold(self) -> int:
         """What the hero pays in gold now."""
-        return sum(g.count for g in (*self.hero_gives, *(d.give for d in self.repay)) if g.item == GOLD)
+        currency = active_currency_item()
+        return sum(g.count for g in (*self.hero_gives, *(d.give for d in self.repay)) if g.item == currency)
 
     def terms(self) -> str:
         """In the npc's words: what it gives and what the hero gives."""
@@ -609,6 +611,22 @@ class Deal:
         if self.xp:
             out.append({"do": "xp", "amount": self.xp})
         return out
+
+
+def _tool_for_currency(tool: Tool, currency: str) -> Tool:
+    if currency == GOLD:
+        return tool
+    params = deepcopy(tool.parameters)
+    try:
+        item_prop = params["properties"]["hero_later"]["items"]["properties"]["item"]
+        item_prop["description"] = f"Item script ID, {currency} for gold"
+    except (KeyError, TypeError):
+        pass
+    return Tool(
+        tool.name,
+        tool.description.replace(f"using {GOLD} for gold", f"using {currency} for gold"),
+        params,
+    )
 
 
 class Deals:
@@ -810,6 +828,7 @@ class Deals:
             tool = _NO_TRUCE_TOOLS[tool.description]
         if self.bounty is None:
             tool = _NO_SECRET_TOOLS[tool.description]
+        tool = _tool_for_currency(tool, active_currency_item())
         return [tool, APPRAISE_TOOL, WITHDRAW_TOOL] if npc.upper() in self.open else [tool, APPRAISE_TOOL]
 
     async def handle(
@@ -974,7 +993,8 @@ class Deals:
                     "Rejected: gate passage can only be sold for gold now, with no other terms.",
                     "rejected",
                 )
-            if not hero_gives or any(g.item != GOLD for g in hero_gives):
+            currency = active_currency_item()
+            if not hero_gives or any(g.item != currency for g in hero_gives):
                 return ToolOutcome("Rejected: the hero must pay gold now for passage.", "rejected")
             try:
                 why = await self.gates.bribe_error(npc, sum(g.count for g in hero_gives))
@@ -1013,7 +1033,7 @@ class Deals:
             secret=secret,
             item_labels=self.item_labels,
         )
-        if (price_items | wanted.keys()) - {GOLD}:
+        if (price_items | wanted.keys()) - {active_currency_item()}:
             payment = wanted.copy()
             for debt in repay:
                 give = debt.give
@@ -1277,7 +1297,7 @@ class Deals:
         if not refs:
             return ""
         paid = {give.item: give.count for give in gives}
-        if paid.get(GOLD, 0) > 0:
+        if paid.get(active_currency_item(), 0) > 0:
             return ""  # the victim agreed this price; the normal atomic transfer must still succeed
         wanted: dict[str, int] = {}
         for ref in refs:
@@ -1716,7 +1736,11 @@ class Deals:
             case "npc_later_paid" if f.get("deal") in self.npc_later:
                 self.npc_later[f["deal"]].paid = True
             case "debt":
-                give = Give(f.get("item", GOLD), int(f.get("count", 1)), f.get("name") or f.get("item", ""))
+                give = Give(
+                    f.get("item", active_currency_item()),
+                    int(f.get("count", 1)),
+                    f.get("name") or f.get("item", ""),
+                )
                 npc = f.get("npc", "")
                 self.debts[f["id"]] = Debt(f["id"], npc, f.get("npc_name") or npc, give, int(f["due"]))
             case "debt_paid" if f.get("id") in self.debts:

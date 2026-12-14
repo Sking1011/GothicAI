@@ -355,6 +355,22 @@ void ModHost::rebuildFastFlags() {
       mask |= FlagTriggerFireHook;
     if(mod->eventRefs.find("quest.changed") != mod->eventRefs.end())
       mask |= FlagQuestChangedListener;
+    if(mod->hookRefs.find("world.enter") != mod->hookRefs.end())
+      mask |= FlagWorldEnterHook;
+    if(mod->hookRefs.find("world.leave") != mod->hookRefs.end())
+      mask |= FlagWorldLeaveHook;
+    if(mod->hookRefs.find("perception.assess") != mod->hookRefs.end())
+      mask |= FlagPerceptionAssessHook;
+    if(mod->hookRefs.find("ai_state.enter") != mod->hookRefs.end())
+      mask |= FlagAiStateEnterHook;
+    if(mod->hookRefs.find("ai_state.exit") != mod->hookRefs.end())
+      mask |= FlagAiStateExitHook;
+    if(mod->hookRefs.find("crime.report") != mod->hookRefs.end())
+      mask |= FlagCrimeReportHook;
+    if(mod->hookRefs.find("combat.dodge") != mod->hookRefs.end())
+      mask |= FlagCombatDodgeHook;
+    if(mod->hookRefs.find("ai.tool_call") != mod->hookRefs.end())
+      mask |= FlagAiToolCallHook;
     }
   if(hasActiveIndexedHook(effectsIndex, "damage.calculate"))
     mask |= FlagDamageHook;
@@ -384,6 +400,22 @@ void ModHost::rebuildFastFlags() {
     mask |= FlagChapterEnterHook;
   if(hasActiveIndexedHook(effectsIndex, "trigger.fire"))
     mask |= FlagTriggerFireHook;
+  if(hasActiveIndexedHook(effectsIndex, "world.enter"))
+    mask |= FlagWorldEnterHook;
+  if(hasActiveIndexedHook(effectsIndex, "world.leave"))
+    mask |= FlagWorldLeaveHook;
+  if(hasActiveIndexedHook(effectsIndex, "perception.assess"))
+    mask |= FlagPerceptionAssessHook;
+  if(hasActiveIndexedHook(effectsIndex, "ai_state.enter"))
+    mask |= FlagAiStateEnterHook;
+  if(hasActiveIndexedHook(effectsIndex, "ai_state.exit"))
+    mask |= FlagAiStateExitHook;
+  if(hasActiveIndexedHook(effectsIndex, "crime.report"))
+    mask |= FlagCrimeReportHook;
+  if(hasActiveIndexedHook(effectsIndex, "combat.dodge"))
+    mask |= FlagCombatDodgeHook;
+  if(hasActiveIndexedHook(effectsIndex, "ai.tool_call"))
+    mask |= FlagAiToolCallHook;
   fastFlags = mask;
   ++bindingsVersion;
   }

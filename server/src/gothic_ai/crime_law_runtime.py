@@ -10,6 +10,7 @@ from typing import Any
 from .chronicle import Fact
 from .crime_law import CrimeLaw, game_minutes
 from .crime_law_graph import (
+    ABSOLUTION_DIALOGS,
     AMBIENT,
     absolution_program,
     ambient_ops,
@@ -91,7 +92,7 @@ class CrimeLawRuntime:
             community = self._paynow.get(message.node)
             if community is not None:
                 self._events.append((message, [f["id"] for f in self.law.unpaid(community)]))
-            elif message.node == "DIA_PARLAN_WELCOME":
+            elif message.node in ABSOLUTION_DIALOGS:
                 self._events.append((message, [f["id"] for f in self.crimes.facts()]))
             self._wake.set()
 
@@ -124,8 +125,9 @@ class CrimeLawRuntime:
             keys += [(node, "information") for node in gated if node.endswith("_PETZMASTER")]
             keys += [(node, "information") for node in sorted(entries)]
             keys += [(node, "information") for node in self._paynow]
-            if "DIA_PARLAN_WELCOME" in self.graph.nodes:
-                keys.append(("DIA_PARLAN_WELCOME", "information"))
+            for dialog in sorted(ABSOLUTION_DIALOGS):
+                if dialog in self.graph.nodes:
+                    keys.append((dialog, "information"))
             if AMBIENT in self.graph.nodes:
                 keys.append((AMBIENT, "information"))
             own = await asyncio.gather(
@@ -140,7 +142,7 @@ class CrimeLawRuntime:
                 if node == AMBIENT:
                     self._ambient = steps
                     continue
-                if node in self._paynow or node == "DIA_PARLAN_WELCOME":
+                if node in self._paynow or node in ABSOLUTION_DIALOGS:
                     steps = absolution_program(steps, law_rules=self.crimes.law_rules)
                 elif node in entries:
                     steps = city_entry_program(
@@ -245,7 +247,7 @@ class CrimeLawRuntime:
             # Payments cover exactly the cases known when the native choice ran. A report that
             # arrives during this server tick belongs to the next bill.
             for message, cases in events:
-                if message.node == "DIA_PARLAN_WELCOME":
+                if message.node in ABSOLUTION_DIALOGS:
                     self.law.absolve(None, crimes=cases, how="LOC_ALL")
                 else:
                     prefix = message.node.removeprefix("DIA_").removesuffix("_PETZMASTER_PAYNOW")

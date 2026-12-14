@@ -5,6 +5,7 @@
 #include "game/gamesession.h"
 #include "game/definitions/scriptvars.h"
 #include "game/inventory.h"
+#include "game/questlog.h"
 #include "game/savegameheader.h"
 #include "game/serialize.h"
 #include "gamemusic.h"
@@ -377,8 +378,8 @@ void testDataStageAndSaveRemap() {
   }
 
 void testSaveHeaderCompatibility() {
-  require(SaveArchive::Current==59 && SaveArchive::MinVersion==57,
-          "SaveArchive must target v59 and accept v57 and v58");
+  require(SaveArchive::Current==60 && SaveArchive::MinVersion==60,
+          "SaveArchive must target v60 and reject legacy saves < v60");
 
   using NativeBaseCatalog::Profile;
   std::vector<uint8_t> bytes;
@@ -414,32 +415,31 @@ void testSaveHeaderCompatibility() {
     };
 
   require(!roundTrip(56,"").isCompatible(),"v56 must be rejected");
-  require(roundTrip(57,"\xa8").name=="Ё","v57 Gothic slot label must decode from CP1251");
-  require(roundTrip(58,"Дорога 雪").name=="Дорога 雪","v58 standalone slot label must keep its UTF-8");
-  require(roundTrip(59,"Ёж — 雪").name=="Ёж — 雪","v59 UTF-8 slot label must round-trip");
-  require(!roundTrip(60,"").isCompatible(),"future save must be rejected");
+  require(!roundTrip(57,"\xa8").isCompatible(),"v57 legacy save must be rejected");
+  require(!roundTrip(58,"Дорога 雪").isCompatible(),"v58 legacy save must be rejected");
+  require(!roundTrip(59,"Ёж — 雪").isCompatible(),"v59 legacy save must be rejected");
+  require(roundTrip(60,"Ёж — 雪").name=="Ёж — 雪","v60 UTF-8 slot label must round-trip");
+  require(!roundTrip(61,"").isCompatible(),"future save must be rejected");
   const auto& ru=NativeBaseCatalog::russian;
   const auto& pl=NativeBaseCatalog::polish;
   for(const auto* profile:{&ru,&pl}) {
     const auto* other=profile==&ru ? &pl : &ru;
-    require(roundTrip(59,"",profile->gameSha256,profile).isCompatible(),"same stock program must load");
-    const auto foreign=roundTrip(59,"",profile->gameSha256,other);
+    require(roundTrip(60,"",profile->gameSha256,profile).isCompatible(),"same stock program must load");
+    const auto foreign=roundTrip(60,"",profile->gameSha256,other);
     require(!foreign.isCompatible() && foreign.incompatibility().find("Gothic II edition")!=std::string::npos,
             "a foreign stock program must be diagnosed before loading");
     }
-  for(uint16_t version=57;version<=59;++version) {
-    require(roundTrip(version,"",{},&ru).isCompatible(),"unmarked stock saves must load in Russian");
-    require(!roundTrip(version,"",{},&pl).isCompatible(),"unmarked stock saves cannot bind Polish symbol IDs");
-    }
-  require(!roundTrip(59,"",std::string(65,'0'),&ru).isCompatible(),"malformed stock markers must be refused");
-  require(roundTrip(59,"",pl.gameSha256).isCompatible(),"standalone compatibility remains independent of stock IDs");
+  require(roundTrip(60,"",{},&ru).isCompatible(),"unmarked v60 stock saves must load in Russian");
+  require(!roundTrip(60,"",{},&pl).isCompatible(),"unmarked v60 stock saves cannot bind Polish symbol IDs");
+  require(!roundTrip(60,"",std::string(65,'0'),&ru).isCompatible(),"malformed stock markers must be refused");
+  require(roundTrip(60,"",pl.gameSha256).isCompatible(),"standalone compatibility remains independent of stock IDs");
 
   const auto path=std::filesystem::temp_directory_path()/
                   ("gothic-slot-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".sav");
   const auto encoded=path.u8string();
   const std::string slot(encoded.begin(),encoded.end());
   SaveGameHeader::requireWritable(slot,&ru);
-  roundTrip(59,"Polish slot",pl.gameSha256);
+  roundTrip(60,"Polish slot",pl.gameSha256);
   {
     std::ofstream out(path,std::ios::binary);
     out.write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
@@ -570,8 +570,8 @@ void testLiveWorldPhase1(const std::filesystem::path& caseDir) {
   require(world!=nullptr && world->player()!=nullptr,"NEWWORLD.ZEN must load with hero");
 
   auto* hero = world->player();
-  const auto xardasSym = world->script().storyNpcId("NONE_100_XARDAS");
-  auto* xardas = xardasSym ? world->findNpcByInstance(*xardasSym) : nullptr;
+  const auto xardasSym = world->rules().findSymbolIndex("NONE_100_XARDAS");
+  auto* xardas = xardasSym != size_t(-1) ? world->findNpcByInstance(xardasSym) : nullptr;
   require(xardas!=nullptr,"Xardas must exist in NEWWORLD.ZEN");
 
   // A normal torch use consumes exactly one item from the selected stack.

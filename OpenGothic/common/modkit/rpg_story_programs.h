@@ -1,7 +1,6 @@
 #pragma once
 
 #include "game/definitions/nativebasecatalog.h"
-#include "game/definitions/nativeworldplacement.h"
 #include "game/definitions/npcworlddata.h"
 #include "game/definitions/scriptvars.h"
 #include "game/definitions/stockstoryprograms.h"
@@ -155,20 +154,16 @@ class RpgStoryProgramRunner final {
     bool applyPatchedTradesForTrader(const std::shared_ptr<RecordInstance>& actor, std::string_view functionName);
     bool applyModAddedTrades(const std::shared_ptr<RecordInstance>& actor);
 
-    // Named NPC global aliases (`B_INITNPCGLOBALS`) and world-startup / world-entry story transitions.
+    // Named NPC global aliases (`B_INITNPCGLOBALS`).
     void initNpcGlobals();
-    void runWorldStartup(std::string_view worldStem);
-    void runWorldEntry(std::string_view worldStem);
 
-    // v59 save/load helpers.
+    // v60 save/load helpers.
     void saveRuntimeState(Serialize& fout) const;
     void loadRuntimeState(Serialize& fin);
     void saveKnownDialogs(Serialize& fout) const;
     void loadKnownDialogs(Serialize& fin);
     void saveDirectorSymbols(Serialize& fout) const;
     bool loadDirectorSymbols(Serialize& fin);
-    void saveBennetProgress(Serialize& fout) const;
-    void loadBennetProgress(Serialize& fin);
     void resetVarPointers();
 
     // Internal helpers exposed to `rpg_story_externals.cpp`.
@@ -209,9 +204,6 @@ class RpgStoryProgramRunner final {
     std::set<std::pair<uint32_t, uint32_t>>       dlgKnownInfos;
     std::vector<AmbientDialogSelector>            ambientSelectors;
     std::optional<NpcWorldData::Globals>          npcGlobals;
-    std::optional<NativeWorldPlacement::Definitions> worldPlacement;
-    int32_t                                       bennetOreMission  = 0;
-    int32_t                                       bennetOreTeaching = 0;
     int                                           aiOutOrderId = 0;
   };
 

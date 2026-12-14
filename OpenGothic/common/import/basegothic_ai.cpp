@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 namespace BaseGothicAi {
 namespace {
 
-constexpr std::array<std::string_view, 13> kAiPackFiles = {
+constexpr std::array<std::string_view, 15> kAiPackFiles = {
   "places.json",
   "characters.json",
   "lore.json",
@@ -27,6 +27,8 @@ constexpr std::array<std::string_view, 13> kAiPackFiles = {
   "voices.json",
   "prompts.json",
   "world.json",
+  "wraths.json",
+  "story_policy.json",
 };
 
 fs::path& overrideGamedataDir() {

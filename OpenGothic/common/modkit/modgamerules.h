@@ -39,6 +39,7 @@ class ModGameRules final : public GameRules {
     ~ModGameRules() override;
 
     void setContentRegistry(const ContentRegistry* reg);
+    void applyWorldNavTolerances(std::string_view worldName);
     void setRemapCallback(std::function<uint32_t(uint32_t)> fn)    { config.remapSavedItemId = std::move(fn); }
     void setNpcRemapCallback(std::function<uint32_t(uint32_t)> fn) { config.remapSavedNpcId = std::move(fn); }
     void setCombatFormulaCallback(std::function<CombatFormulaResult(const CombatFormulaInput&)> fn) {
@@ -333,6 +334,7 @@ class ModGameRules final : public GameRules {
     std::unordered_set<uint32_t>                disabledItemRuntimeIds;
     std::unordered_set<uint32_t>                disabledNpcRuntimeIds;
     std::unordered_set<std::string>             npcInventoryReplacedIds;
+    std::string                                 activeWorldName;
   };
 
 std::unique_ptr<IStoryScriptHost> makeStandaloneStoryHost(ModGameRules& rules);

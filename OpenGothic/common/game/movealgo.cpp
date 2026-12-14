@@ -1200,20 +1200,52 @@ bool MoveAlgo::testSlide(const Tempest::Vec3& pos, const Tempest::Vec3& norm, Dy
   return true;
   }
 
+namespace {
+
+MoveAlgo::NavTolerances& activeNavTolerances() {
+  static MoveAlgo::NavTolerances t{};
+  return t;
+  }
+
+uint64_t& navTolerancesGen() {
+  static uint64_t gen = 1;
+  return gen;
+  }
+
+} // namespace
+
+void MoveAlgo::setNavTolerances(const NavTolerances& t) {
+  activeNavTolerances() = t;
+  ++navTolerancesGen();
+  }
+
+void MoveAlgo::resetNavTolerances() {
+  activeNavTolerances() = NavTolerances{};
+  ++navTolerancesGen();
+  }
+
+const MoveAlgo::NavTolerances& MoveAlgo::navTolerances() {
+  return activeNavTolerances();
+  }
+
 const MoveAlgo::GuildCache& MoveAlgo::guildMetrics() const {
-  const auto gl = npc.guild();
-  if(guildCache.guild!=gl) {
+  const auto gl  = npc.guild();
+  const auto gen = navTolerancesGen();
+  if(guildCache.guild!=gl || guildCache.navGen!=gen) {
     const auto& g = npc.world().rules().guildVal();
+    const auto& nt = activeNavTolerances();
     constexpr float k = float(M_PI)/180.f;
-    const float stp = float(g.step_height[gl]);
+    const float stp = nt.maxStepHeightCm>0.f ? nt.maxStepHeightCm : float(g.step_height[gl]);
+    const float slideDeg = nt.maxSlideAngleDeg>0.f ? nt.maxSlideAngleDeg : float(g.slide_angle[gl]);
     guildCache.guild          = gl;
+    guildCache.navGen         = gen;
     guildCache.stepHeight     = stp>0.f ? stp : 50.f;
-    guildCache.slideAngle     = std::sin((90.f-float(g.slide_angle[gl]))*k);
+    guildCache.slideAngle     = std::sin((90.f-slideDeg)*k);
     guildCache.slideAngle2    = std::sin(float(g.slide_angle2[gl])*k);
     guildCache.maxSlope       = std::acos(std::clamp(guildCache.slideAngle,0.f,1.f));
     guildCache.waterKnee      = float(g.water_depth_knee[gl]);
     guildCache.waterChest     = float(g.water_depth_chest[gl]);
-    guildCache.falldownHeight = float(g.falldown_height[gl]);
+    guildCache.falldownHeight = nt.ledgeDropCm>0.f ? nt.ledgeDropCm : float(g.falldown_height[gl]);
     guildCache.flyOverWater   = g.water_depth_chest[gl]==flyOverWaterHint &&
                                 g.water_depth_knee [gl]==flyOverWaterHint;
     }

@@ -25,7 +25,8 @@
     "data/mobs.json",
     "data/spells.json",
     "data/rules.json",
-    "data/worlds.json"
+    "data/worlds.json",
+    "data/vob_physics.json"
   ],
   "patches": []
 }

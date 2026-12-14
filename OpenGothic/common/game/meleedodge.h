@@ -83,6 +83,19 @@ namespace MeleeDodge {
   constexpr float RollCost      = 20.f;
   constexpr float HeavyRollCost = 30.f;
 
+  struct Tuning final {
+    float  dashCost        = DashCost;
+    float  rollCost        = RollCost;
+    float  heavyRollCost   = HeavyRollCost;
+    Window dashWindow      = {40, 360};
+    Window rollWindow      = {40, 470};
+    Window heavyRollWindow = {40, 390};
+    };
+
+  void          setTuning(const Tuning& t);
+  const Tuning& tuning();
+  void          resetTuning();
+
   // forwardAxis > 0: forward held, < 0: back; strafeAxis > 0: right, < 0: left; turnAxis the same for the keys that
   // turn the hero in the key preset (the arrows), taken when no strafe key is held. Forward/back wins over a side;
   // nothing held: back.

@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import triggers
 from .chronicle import Chronicle, Fact
+from .contracts import GOLD
 from .game import GameError, GameLink
 from .gamedata import script_symbol
 from .gamedata.storygraph import QUEST_STATES, Expr, StoryGraph
@@ -85,7 +86,6 @@ BLAME = "blame"
 KINDS = (BRING, TALK, REACH, HAVE, KILL, WAIT, VANILLA, BLAME)
 VANILLA_STATES = {name: value for value, name in QUEST_STATES.items() if value != LOG_OBSOLETE}
 TALKS = (BRING, TALK)  # the goals that are dialogs
-GOLD = "ITMI_GOLD"
 OWN_NPC = f"{DIRECTOR_PREFIX}NPC_"  # the director's characters (cast.py): the only ones a quest kills
 MAX_STAGES = 5
 MAX_GOALS = 4

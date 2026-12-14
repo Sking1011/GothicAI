@@ -245,6 +245,10 @@ export type TxContext = {
   mark_dialog_known: (self: TxContext, npc_symbol: string, dialog_id: string) -> boolean,
   fire_trigger: (self: TxContext, trigger_fn: string) -> boolean,
   play_dialog_line: (self: TxContext, player: EntityId, npc: EntityId, text: string, hero: boolean?, audio: string?, anim: string?) -> boolean,
+  spawn_item_at: (self: TxContext, item_id: string, waypoint: string, count: number?) -> boolean,
+  play_video: (self: TxContext, video_name: string) -> boolean,
+  call_story_ir: (self: TxContext, steps_json_or_fn: string, npc_symbol_or_self: (string | EntityId)?, other: EntityId?, int_args: { number }?) -> boolean,
+  kill_npc: (self: TxContext, entity: EntityId) -> boolean,
 }
 
 -- Read-only synchronous hook (<= 0.25 ms CPU budget; world.transaction / state.set forbidden).
@@ -475,12 +479,109 @@ export type TriggerFireResult = {
   cancel: boolean?,
 }
 
+export type WorldEnterCtx = {
+  world: string,
+  world_id: string,
+  world_stem: string,
+  prev_world: string,
+  waypoint: string,
+  hero: EntityId,
+  chapter: number,
+  hero_guild: number,
+  first_enter: boolean,
+  first_time: boolean,
+}
+
+export type WorldEnterResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
+export type WorldLeaveCtx = {
+  world: string,
+  world_id: string,
+  world_stem: string,
+  next_world: string,
+  waypoint: string,
+  hero: EntityId,
+}
+
+export type PerceptionAssessCtx = {
+  npc: EntityId,
+  npc_symbol: string,
+  other: EntityId,
+  other_symbol: string,
+  perception: string,
+  guild: number,
+  other_guild: number,
+}
+
+export type PerceptionAssessResult = {
+  handled: boolean?,
+  cancel: boolean?,
+  next_state: string?,
+}
+
+export type AiStateCtx = {
+  npc: EntityId,
+  npc_symbol: string,
+  other: EntityId,
+  state_name: string,
+}
+
+export type AiStateResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
+export type CrimeReportCtx = {
+  witness: EntityId,
+  witness_symbol: string,
+  offender: EntityId,
+  crime: number,
+  day: number,
+}
+
+export type CrimeReportResult = {
+  cancel: boolean?,
+  crime: number?,
+}
+
+export type CombatDodgeCtx = {
+  actor: EntityId,
+  actor_symbol: string,
+  kind: "dash" | "roll" | "heavy_roll" | string,
+  direction: "back" | "left" | "right" | "forward" | string,
+  stamina_cost: number,
+  iframe_end_ms: number,
+}
+
+export type CombatDodgeResult = {
+  cancel: boolean?,
+  stamina_cost: number?,
+  iframe_end_ms: number?,
+}
+
+export type AiToolCallCtx = {
+  tool: string,
+  npc_symbol: string,
+  npc: EntityId,
+  player: EntityId,
+  args_json: string,
+}
+
+export type AiToolCallResult = {
+  handled: boolean?,
+  ok: boolean?,
+  message: string?,
+}
+
 declare events: {
   on: (event_name: string, handler: (payload: { [string]: PropScalar }) -> ()) -> (),
 }
 
 declare hooks: {
-  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
+  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
 }
 
 declare timers: {
@@ -541,6 +642,8 @@ declare query: {
   flag: (flag_name: string) -> number,
   knows_dialog: ((dialog_id: string) -> boolean) & ((npc_symbol: string, dialog_id: string) -> boolean),
   string: (id: string) -> string,
+  story_const: (name: string) -> number?,
+  npc_alive: (symbol: string) -> boolean,
 }
 
 declare bridge: {

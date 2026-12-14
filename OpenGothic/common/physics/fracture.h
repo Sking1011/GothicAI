@@ -106,5 +106,7 @@ struct FractureRule {
   float meleeWeapon = .5f, meleeStrength = .5f;
   float fist = .35f, oneHand = 1.f, twoHand = 1.3f;
   float meleeDamage(Melee kind, float weaponDamage, float strength) const;
+  static void setRuntimeRules(std::vector<FractureRule> rules, bool appendToBuiltins = true);
+  static void clearRuntimeRules();
   static const FractureRule* classify(std::string_view visual);
   };

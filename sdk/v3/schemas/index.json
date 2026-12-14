@@ -33,7 +33,8 @@
     "perception_ranges": "data/activities.schema.json",
     "strings": "data/strings.schema.json",
     "ou": "data/ou.schema.json",
-    "svm": "data/svm.schema.json"
+    "svm": "data/svm.schema.json",
+    "vob_physics": "data/vob_physics.schema.json"
   },
   "data_files": {
     "data/items.json": "data/items.schema.json",
@@ -56,7 +57,8 @@
     "data/activities.json": "data/activities.schema.json",
     "data/strings.json": "data/strings.schema.json",
     "data/ou.json": "data/ou.schema.json",
-    "data/svm.json": "data/svm.schema.json"
+    "data/svm.json": "data/svm.schema.json",
+    "data/vob_physics.json": "data/vob_physics.schema.json"
   },
   "media_globs": {
     "data/sfx.json": "media/sfx.schema.json",
@@ -87,7 +89,10 @@
     "far_fight.json": "ai/far_fight.schema.json",
     "svm_events.json": "ai/svm_events.schema.json",
     "voices.json": "ai/voices.schema.json",
-    "prompts.json": "ai/prompts.schema.json"
+    "prompts.json": "ai/prompts.schema.json",
+    "wraths.json": "ai/wraths.schema.json",
+    "tools.json": "ai/tools.schema.json",
+    "story_policy.json": "ai/story_policy.schema.json"
   },
   "base_cache_ignore_files": [
     "base.json",

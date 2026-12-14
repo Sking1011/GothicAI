@@ -648,6 +648,21 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
             def.initialDeadNpcs.emplace_back(dn.GetString(), dn.GetStringLength());
           }
         }
+      if(auto it = wVal.FindMember("initial_dead_bonus_items"); it != wVal.MemberEnd() && it->value.IsArray()) {
+        for(const auto& bi : it->value.GetArray()) {
+          if(bi.IsString() && bi.GetStringLength() > 0)
+            def.initialDeadBonusItems.emplace_back(bi.GetString(), bi.GetStringLength());
+          }
+        }
+      if(auto it = wVal.FindMember("nav_tolerances"); it != wVal.MemberEnd() && it->value.IsObject()) {
+        const auto& nt = it->value;
+        if(auto x = nt.FindMember("step_height_override"); x != nt.MemberEnd() && x->value.IsNumber())
+          def.navTolerances.stepHeightOverride = float(x->value.GetDouble());
+        if(auto x = nt.FindMember("slide_angle_override"); x != nt.MemberEnd() && x->value.IsNumber())
+          def.navTolerances.slideAngleOverride = float(x->value.GetDouble());
+        if(auto x = nt.FindMember("ledge_tolerance"); x != nt.MemberEnd() && x->value.IsNumber())
+          def.navTolerances.ledgeTolerance = float(x->value.GetDouble());
+        }
       if(auto it = wVal.FindMember("mob_routines"); it != wVal.MemberEnd() && it->value.IsArray()) {
         for(const auto& mrVal : it->value.GetArray()) {
           if(!mrVal.IsObject()) continue;
@@ -1282,7 +1297,13 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
       def.hudPreset.assign(it->value.GetString(), it->value.GetStringLength());
     if(auto it = rVal.FindMember("combat_formula"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& cf = it->value;
-      if(auto v = cf.FindMember("mode");                   v != cf.MemberEnd() && v->value.IsString()) def.combatFormula.mode.assign(v->value.GetString(), v->value.GetStringLength());
+      if(auto v = cf.FindMember("mode");                   v != cf.MemberEnd() && v->value.IsString()) {
+        def.combatFormula.mode.assign(v->value.GetString(), v->value.GetStringLength());
+        if(def.combatFormula.mode == "gothic2")
+          def.combatFormula.useLegacyHitScaling = true;
+        }
+      if(auto v = cf.FindMember("use_legacy_hit_scaling"); v != cf.MemberEnd() && v->value.IsBool())
+        def.combatFormula.useLegacyHitScaling = v->value.GetBool();
       if(auto v = cf.FindMember("min_damage");             v != cf.MemberEnd() && v->value.IsInt())    def.combatFormula.minDamage = std::max(0, v->value.GetInt());
       if(auto v = cf.FindMember("non_crit_divisor");       v != cf.MemberEnd() && v->value.IsInt())    def.combatFormula.nonCritDivisor = std::max(1, v->value.GetInt());
       if(auto v = cf.FindMember("monsters_always_crit");   v != cf.MemberEnd() && v->value.IsBool())   def.combatFormula.monstersAlwaysCrit = v->value.GetBool();
@@ -1409,6 +1430,17 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
                 jr.npcTypes.emplace_back(item.GetString(), item.GetStringLength());
               }
             }
+          if(auto s = m->value.FindMember("check_symbol"); s != m->value.MemberEnd() && s->value.IsString())
+            jr.checkSymbol.assign(s->value.GetString(), s->value.GetStringLength());
+          if(auto s = m->value.FindMember("absolution_symbol"); s != m->value.MemberEnd() && s->value.IsString())
+            jr.absolutionSymbol.assign(s->value.GetString(), s->value.GetStringLength());
+          if(auto cs = m->value.FindMember("counter_symbols"); cs != m->value.MemberEnd() && cs->value.IsArray()) {
+            for(rapidjson::SizeType ci = 0; ci < cs->value.Size() && ci < 4; ++ci)
+              if(cs->value[ci].IsString())
+                jr.counterSymbols[ci].assign(cs->value[ci].GetString(), cs->value[ci].GetStringLength());
+            }
+          if(auto ic = m->value.FindMember("is_city"); ic != m->value.MemberEnd() && ic->value.IsBool())
+            jr.isCity = ic->value.GetBool();
           def.crime.jurisdictions[std::string(m->name.GetString(), m->name.GetStringLength())] = std::move(jr);
           }
         }
@@ -1554,6 +1586,98 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
           }
         }
       }
+    if(auto it = rVal.FindMember("aivar_slots"); it != rVal.MemberEnd() && it->value.IsObject()) {
+      const auto& av = it->value;
+      auto readSlot = [&](const char* k, int32_t& dst) {
+        if(auto x = av.FindMember(k); x != av.MemberEnd() && x->value.IsInt() && x->value.GetInt() >= 0 && x->value.GetInt() < 100)
+          dst = x->value.GetInt();
+        };
+      readSlot("crime_type",         def.aivarSlots.crimeType);
+      readSlot("crime_day",          def.aivarSlots.crimeDay);
+      readSlot("picked_pocket",      def.aivarSlots.pickedPocket);
+      readSlot("attack_reason",      def.aivarSlots.attackReason);
+      readSlot("absolution_level",   def.aivarSlots.absolutionLevel);
+      readSlot("food_choice",        def.aivarSlots.foodChoice);
+      readSlot("position_stage",     def.aivarSlots.positionStage);
+      readSlot("select_spell",       def.aivarSlots.selectSpell);
+      readSlot("wait_before_attack", def.aivarSlots.waitBeforeAttack);
+      readSlot("party_member",       def.aivarSlots.partyMember);
+      readSlot("species_id",         def.aivarSlots.speciesId);
+      readSlot("inv_chapter",        def.aivarSlots.invChapter);
+      readSlot("magic_user",         def.aivarSlots.magicUser);
+      readSlot("tough_guy",          def.aivarSlots.toughGuy);
+      }
+    if(auto it = rVal.FindMember("guild_ecology"); it != rVal.MemberEnd() && it->value.IsObject()) {
+      const auto& ge = it->value;
+      def.guildEcology.hasConfig = true;
+      if(auto x = ge.FindMember("human_separator"); x != ge.MemberEnd() && x->value.IsInt())
+        def.guildEcology.humanSeparator = x->value.GetInt();
+      auto readIntVec = [&](const char* k, std::vector<int32_t>& dst) {
+        if(auto x = ge.FindMember(k); x != ge.MemberEnd() && x->value.IsArray()) {
+          dst.clear();
+          for(const auto& el : x->value.GetArray())
+            if(el.IsInt())
+              dst.push_back(el.GetInt());
+          }
+        };
+      readIntVec("fire_immune_guilds", def.guildEcology.fireImmuneGuilds);
+      readIntVec("ice_immune_guilds",  def.guildEcology.iceImmuneGuilds);
+      readIntVec("evil_guilds",        def.guildEcology.evilGuilds);
+      readIntVec("guard_alarm_guilds", def.guildEcology.guardAlarmGuilds);
+      readIntVec("predator_guilds",    def.guildEcology.predatorGuilds);
+      readIntVec("prey_guilds",        def.guildEcology.preyGuilds);
+      readIntVec("flee_only_guilds",   def.guildEcology.fleeOnlyGuilds);
+      }
+    if(auto it = rVal.FindMember("routine_behavior"); it != rVal.MemberEnd() && it->value.IsObject()) {
+      const auto& rb = it->value;
+      if(auto x = rb.FindMember("bed_scheme");       x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.bedScheme.assign(x->value.GetString(), x->value.GetStringLength());
+      if(auto x = rb.FindMember("flee_overlay");     x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.fleeOverlay.assign(x->value.GetString(), x->value.GetStringLength());
+      if(auto x = rb.FindMember("sanctum_waypoint"); x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.sanctumWaypoint.assign(x->value.GetString(), x->value.GetStringLength());
+      if(auto x = rb.FindMember("sanctum_item");     x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.sanctumItem.assign(x->value.GetString(), x->value.GetStringLength());
+      if(auto x = rb.FindMember("sanctum_freepoint"); x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.sanctumFreepoint.assign(x->value.GetString(), x->value.GetStringLength());
+      }
+    if(auto it = rVal.FindMember("combat_melee"); it != rVal.MemberEnd() && it->value.IsObject()) {
+      const auto& cm = it->value;
+      def.combatMelee.hasConfig = true;
+      auto f = [&](const char* k, float& dst) {
+        if(auto x = cm.FindMember(k); x != cm.MemberEnd() && x->value.IsNumber()) dst = float(x->value.GetDouble());
+        };
+      auto u = [&](const char* k, uint64_t& dst) {
+        if(auto x = cm.FindMember(k); x != cm.MemberEnd() && x->value.IsUint64()) dst = x->value.GetUint64();
+        };
+      f("dash_cost", def.combatMelee.dashCost);
+      f("roll_cost", def.combatMelee.rollCost);
+      f("heavy_roll_cost", def.combatMelee.heavyRollCost);
+      u("dash_iframe_begin_ms", def.combatMelee.dashIFrameBeginMs);
+      u("dash_iframe_end_ms", def.combatMelee.dashIFrameEndMs);
+      u("roll_iframe_begin_ms", def.combatMelee.rollIFrameBeginMs);
+      u("roll_iframe_end_ms", def.combatMelee.rollIFrameEndMs);
+      u("heavy_roll_iframe_begin_ms", def.combatMelee.heavyRollIFrameBeginMs);
+      u("heavy_roll_iframe_end_ms", def.combatMelee.heavyRollIFrameEndMs);
+      }
+    if(auto it = rVal.FindMember("combat_archery"); it != rVal.MemberEnd() && it->value.IsObject()) {
+      const auto& ca = it->value;
+      def.combatArchery.hasConfig = true;
+      auto f = [&](const char* k, float& dst) {
+        if(auto x = ca.FindMember(k); x != ca.MemberEnd() && x->value.IsNumber()) dst = float(x->value.GetDouble());
+        };
+      f("sway_novice", def.combatArchery.swayNovice);
+      f("sway_master", def.combatArchery.swayMaster);
+      f("settle_novice", def.combatArchery.settleNovice);
+      f("settle_master", def.combatArchery.settleMaster);
+      f("breath_novice", def.combatArchery.breathNovice);
+      f("breath_master", def.combatArchery.breathMaster);
+      f("draw_slow", def.combatArchery.drawSlow);
+      f("draw_fast", def.combatArchery.drawFast);
+      f("reload_slow", def.combatArchery.reloadSlow);
+      f("reload_fast", def.combatArchery.reloadFast);
+      f("speed_light", def.combatArchery.speedLight);
+      f("speed_heavy", def.combatArchery.speedHeavy);
+      f("cone_novice", def.combatArchery.coneNovice);
+      f("cone_master", def.combatArchery.coneMaster);
+      f("head_damage", def.combatArchery.headDamage);
+      f("limb_damage", def.combatArchery.limbDamage);
+      }
     if(auto it = rVal.FindMember("hero_feedback_svm"); it != rVal.MemberEnd() && it->value.IsObject()) {
       for(auto m = it->value.MemberBegin(); m != it->value.MemberEnd(); ++m) {
         if(m->value.IsString())
@@ -1573,6 +1697,63 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
          rVal.HasMember("hp_per_level") || rVal.HasMember("xp_base") ||
          rVal.HasMember("xp_step") || rVal.HasMember("xp_thresholds"))
         rulesProgWasPatched = true;
+      }
+    }
+
+  if(auto vpIt = doc.FindMember("vob_physics"); vpIt != doc.MemberEnd() && vpIt->value.IsObject()) {
+    const auto& vp = vpIt->value;
+    vobPhysicsRules.hasConfig = true;
+    if(auto rb = vp.FindMember("replace_builtins"); rb != vp.MemberEnd() && rb->value.IsBool())
+      vobPhysicsRules.replaceBuiltins = rb->value.GetBool();
+    if(auto mv = vp.FindMember("movable"); mv != vp.MemberEnd() && mv->value.IsArray()) {
+      for(const auto& e : mv->value.GetArray()) {
+        if(!e.IsObject())
+          continue;
+        MovableVobRuleDef r;
+        if(auto x = e.FindMember("visual_pattern");  x != e.MemberEnd() && x->value.IsString()) r.visualPattern.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("class");           x != e.MemberEnd() && x->value.IsString()) r.className.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("mass_multiplier"); x != e.MemberEnd() && x->value.IsNumber()) r.massMultiplier = float(x->value.GetDouble());
+        if(auto x = e.FindMember("blocks_walking");  x != e.MemberEnd() && x->value.IsBool())   r.blocksWalking = x->value.GetBool();
+        if(!r.visualPattern.empty() && r.massMultiplier > 0.f)
+          vobPhysicsRules.movable.push_back(std::move(r));
+        }
+      }
+    if(auto ds = vp.FindMember("destructible"); ds != vp.MemberEnd() && ds->value.IsArray()) {
+      for(const auto& e : ds->value.GetArray()) {
+        if(!e.IsObject())
+          continue;
+        DestructibleVobRuleDef r;
+        if(auto x = e.FindMember("visual_pattern"); x != e.MemberEnd() && x->value.IsString()) r.visualPattern.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("class");          x != e.MemberEnd() && x->value.IsString()) r.className.assign(x->value.GetString(), x->value.GetStringLength());
+        auto f = [&](const char* k, float& dst) {
+          if(auto x = e.FindMember(k); x != e.MemberEnd() && x->value.IsNumber()) dst = float(x->value.GetDouble());
+          };
+        f("health", r.health);
+        f("threshold", r.threshold);
+        f("impact_damage", r.impactDamage);
+        f("arrow_damage", r.arrowDamage);
+        f("melee_weapon", r.meleeWeapon);
+        f("melee_strength", r.meleeStrength);
+        f("fist", r.fist);
+        f("one_hand", r.oneHand);
+        f("two_hand", r.twoHand);
+        if(!r.visualPattern.empty() && r.health > 0.f)
+          vobPhysicsRules.destructible.push_back(std::move(r));
+        }
+      }
+    if(auto cl = vp.FindMember("cloth"); cl != vp.MemberEnd() && cl->value.IsArray()) {
+      for(const auto& e : cl->value.GetArray()) {
+        if(!e.IsObject())
+          continue;
+        ClothVobRuleDef r;
+        if(auto x = e.FindMember("visual");    x != e.MemberEnd() && x->value.IsString()) r.visual.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("pins");      x != e.MemberEnd() && x->value.IsString()) r.pins.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("stiffness"); x != e.MemberEnd() && x->value.IsNumber()) r.stiffness = float(x->value.GetDouble());
+        if(auto x = e.FindMember("material");  x != e.MemberEnd() && x->value.IsString()) r.material.assign(x->value.GetString(), x->value.GetStringLength());
+        if(auto x = e.FindMember("capsule");   x != e.MemberEnd() && x->value.IsString()) r.capsule.assign(x->value.GetString(), x->value.GetStringLength());
+        if(!r.visual.empty() && !r.pins.empty())
+          vobPhysicsRules.cloth.push_back(std::move(r));
+        }
       }
     }
 

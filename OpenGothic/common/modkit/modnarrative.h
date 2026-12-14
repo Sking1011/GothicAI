@@ -94,6 +94,8 @@ struct DialogChoiceDef final {
   std::vector<std::string>     requiresFlags; // all listed story flags must be non-zero
   std::vector<DialogLineDef>   lines;
   std::vector<DialogActionDef> actions;
+  std::string                  conditionIrJson;
+  std::string                  stepsIrJson;
   bool                         endDialog = false;
   };
 
@@ -119,6 +121,11 @@ struct DialogDef final {
   std::vector<DialogLineDef>   lines;
   std::vector<DialogChoiceDef> choices;
   std::vector<DialogActionDef> actions;
+  // M8a unified StoryIR (Option C): declarative AST programs shared by base_gothic, mods & AI Director.
+  std::string                  conditionIrJson;
+  std::string                  stepsIrJson;
+  std::string                  prependStepsIrJson;
+  std::string                  appendStepsIrJson;
   bool                         disabled = false;
   std::string                  ownerMod;
   };
@@ -145,6 +152,10 @@ struct TriggerDef final {
   int32_t                      requiresChapterMin = 0;
   std::vector<std::string>     requiresFlags;
   std::vector<DialogActionDef> actions;
+  std::string                  conditionIrJson;
+  std::string                  stepsIrJson;
+  std::string                  prependStepsIrJson;
+  std::string                  appendStepsIrJson;
   std::string                  onTriggerHook;
   bool                         disabled = false;
   std::string                  ownerMod;

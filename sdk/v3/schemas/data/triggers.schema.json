@@ -40,6 +40,15 @@
               "type": "object"
             }
           },
+          "condition_ir": {
+            "type": ["array", "object", "number", "boolean", "string", "null"]
+          },
+          "steps_ir": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "disabled": {
             "type": "boolean"
           }

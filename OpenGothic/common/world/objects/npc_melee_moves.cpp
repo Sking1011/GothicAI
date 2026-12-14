@@ -9,6 +9,8 @@
 #include "game/meleeparry.h"
 #include "game/meleecharge.h"
 #include "graphics/mesh/skeleton.h"
+#include "modkit/modhost.h"
+#include "modkit/worldadapter.h"
 #include "physics/ragdoll.h"
 #include "world/objects/item.h"
 #include "world/world.h"
@@ -482,7 +484,14 @@ bool Npc::isMeleeDodgeRoll() const {
 bool Npc::isMeleeDodgeInvulnerable() const {
   const auto layer = meleeDodgeLayer();
   const auto now   = owner.tickCount();
-  return layer && now>=layer->origin && MeleeDodge::invulnerable(layer->move.kind,now-layer->origin);
+  if(!layer || now<layer->origin)
+    return false;
+  const uint64_t elapsed = now-layer->origin;
+  if(meleeDodgeIFrameEndOverride.has_value() && layer->origin==meleeDodgeOverrideOrigin) {
+    const auto window = MeleeDodge::invulnerability(layer->move.kind);
+    return elapsed>=window.beginMs && elapsed<=*meleeDodgeIFrameEndOverride;
+    }
+  return MeleeDodge::invulnerable(layer->move.kind,elapsed);
   }
 
 MeleeDodge::Guard Npc::meleeGuard(const Npc& attacker) const {
@@ -905,17 +914,42 @@ bool Npc::meleeDodge(MeleeDodge::Direction direction) {
 
   const auto kind      = chosen->kind;
   const bool fallback  = kind!=wanted;
-  const auto window    = MeleeDodge::invulnerability(kind);
+  auto       window    = MeleeDodge::invulnerability(kind);
   const bool fullCost  = !isPlayer();
+  float      baseCost  = MeleeDodge::cost(kind);
+  std::optional<uint64_t> iFrameOverride;
+  if(auto* mh = owner.modHost(); mh!=nullptr && mh->hasCombatDodgeHook()) {
+    modkit::RealWorldAdapter adapter(owner);
+    modkit::CombatDodgeHookInput hookIn;
+    hookIn.actor       = entityId();
+    hookIn.kind        = std::string(MeleeDodge::name(kind));
+    hookIn.direction   = dir;
+    hookIn.staminaCost = baseCost;
+    hookIn.iFrameEndMs = window.endMs;
+    const auto hookRes = mh->evaluateCombatDodge(adapter,hookIn);
+    if(hookRes.cancel) {
+      meleeDodgeNote(dir+", armour "+armour+": refused by modkit combat.dodge hook",
+                     "dodge_refused",head+",\"reason\":\"modkit\"");
+      return false;
+      }
+    if(hookRes.staminaCostOverride.has_value())
+      baseCost = *hookRes.staminaCostOverride;
+    if(hookRes.iFrameEndMsOverride.has_value()) {
+      window.endMs   = *hookRes.iFrameEndMsOverride;
+      iFrameOverride = hookRes.iFrameEndMsOverride;
+      }
+    }
   const auto moveText  = std::string(MeleeDodge::name(wanted))+(fallback ? " -> "+std::string(MeleeDodge::name(kind)) : "")+" "+
                          chosen->name+(fallback ? " (no "+missing+")" : "");
   tickMeleeStamina();
-  if(!MeleeDodge::staminaAllows(meleeStamina,kind,fullCost,hasStamina())) {
+  const bool staminaOk = fullCost ? MeleeStamina::canAfford(meleeStamina,baseCost,hasStamina()) :
+                                    MeleeStamina::canAct(meleeStamina,hasStamina());
+  if(!staminaOk) {
     if(Bench::bodyTracing())
       Bench::bodyEvent(*this,currentTarget,"stamina_refused",owner.tickCount(),
                           "\"action\":\"dodge\",\"after\":"+std::to_string(stamina()));
     meleeDodgeNote(dir+", armour "+armour+", "+moveText+": refused, stamina "+std::to_string(int(std::lround(stamina())))+
-                   (isStaminaExhausted() ? " (spent)" : "")+" for "+std::to_string(int(MeleeDodge::cost(kind))),
+                   (isStaminaExhausted() ? " (spent)" : "")+" for "+std::to_string(int(baseCost)),
                    "dodge_refused",head+",\"reason\":\"stamina\",\"stamina\":"+std::to_string(stamina()));
     return false;
     }
@@ -936,11 +970,19 @@ bool Npc::meleeDodge(MeleeDodge::Direction direction) {
                    "dodge_refused",head+",\"reason\":\"pose\"");
     return false;
     }
+  if(iFrameOverride.has_value()) {
+    const auto activeLayer      = meleeDodgeLayer();
+    meleeDodgeOverrideOrigin    = activeLayer ? activeLayer->origin : now;
+    meleeDodgeIFrameEndOverride = iFrameOverride;
+    } else {
+    meleeDodgeOverrideOrigin    = 0;
+    meleeDodgeIFrameEndOverride = std::nullopt;
+    }
   if(isUsingItemInHand())
     interruptItemUse("dodge");
   cancelMeleeCharge("dodge");
   const float staminaBefore = stamina();
-  const float cost          = MeleeDodge::charged(kind,hasStamina());
+  const float cost          = hasStamina() ? baseCost : 0.f;
   spendStamina("dodge",cost);
   meleeDodgeNote(dir+", armour "+armour+", "+moveText+", cost "+std::to_string(int(cost))+
                  (hasStamina() ? "" : " (melee_stamina off)")+", window "+

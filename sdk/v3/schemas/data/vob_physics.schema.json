@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/vob_physics.schema.json",
+  "title": "GothicAI Data Domain: vob_physics",
+  "type": "object",
+  "required": [
+    "vob_physics"
+  ],
+  "properties": {
+    "vob_physics": {
+      "type": "object",
+      "properties": {
+        "replace_builtins": {
+          "type": "boolean"
+        },
+        "movable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "visual_match"
+            ],
+            "properties": {
+              "visual_match": {
+                "type": "string",
+                "minLength": 1
+              },
+              "mass_kg": {
+                "type": "number",
+                "minimum": 0.01
+              },
+              "friction": {
+                "type": "number",
+                "minimum": 0.0
+              },
+              "restitution": {
+                "type": "number",
+                "minimum": 0.0
+              },
+              "pushable": {
+                "type": "boolean"
+              },
+              "knockable": {
+                "type": "boolean"
+              },
+              "min_push_strength": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "destructible": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "visual_match"
+            ],
+            "properties": {
+              "visual_match": {
+                "type": "string",
+                "minLength": 1
+              },
+              "material": {
+                "type": "string"
+              },
+              "break_hp": {
+                "type": "number",
+                "minimum": 1.0
+              },
+              "shard_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "shard_lifetime_ms": {
+                "type": "integer",
+                "minimum": 100
+              }
+            }
+          }
+        },
+        "cloth": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "visual_match"
+            ],
+            "properties": {
+              "visual_match": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wind_scale": {
+                "type": "number"
+              },
+              "damping": {
+                "type": "number"
+              },
+              "stiffness": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

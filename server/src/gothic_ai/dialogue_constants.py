@@ -5,10 +5,12 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from .worldpack import default_story_policy
+
 CHAT_TEXT_EVERY = 0.06  # seconds between chat_text updates while a reply streams in
 TTS_PAUSE = 30.0  # after a failure, lines go out silent for a while instead of each waiting to fail
 PREPARE_S = 3.0  # what an extension asks the game before a turn
-KILLERS = frozenset({9})  # GIL_BDT: bandits attack the hero to kill, as their scripts do
+KILLERS = frozenset({int(default_story_policy().get("bandit_guild", 9))})  # lethal bandit guilds
 # an intent's attitude -> the scripts' attitude to the hero of one that called off its fight (effect calm)
 CALM_ATTITUDES = {
     "devoted": "ATT_FRIENDLY",

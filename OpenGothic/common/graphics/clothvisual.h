@@ -18,6 +18,16 @@ class MeshObjects;
 // mesh and its uninterrupted morph/wind animation remain the distant fallback.
 class ClothVisual final {
   public:
+    struct Rule final {
+      std::string visual;
+      std::string pins;
+      float       stiffness = 0.85f;
+      std::string material  = "*";
+      std::string capsule;
+      };
+
+    static void setRuntimeRules(const std::vector<Rule>& rules, bool appendToBuiltins = true);
+    static void clearRuntimeRules();
     static bool supports(std::string_view visual);
     static std::unique_ptr<ClothVisual> create(MeshObjects::Mesh& view, ClothWorld& world,
                                                const asset::VirtualObject& vob, bool enableCollision,

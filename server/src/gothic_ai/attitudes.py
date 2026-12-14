@@ -3,6 +3,9 @@
 from collections.abc import Iterable
 
 from .game import GameLink
+from .worldpack import default_story_policy
+
+_BANDIT_GUILD_SYMBOL: str = str(default_story_policy().get("bandit_guild_symbol", ""))
 
 
 async def non_hostile(link: GameLink, npcs: Iterable[str], *, context: str) -> set[str]:
@@ -26,8 +29,8 @@ async def non_hostile(link: GameLink, npcs: Iterable[str], *, context: str) -> s
                 ["var", "ATT_HOSTILE"],
             ],
         ]
-        if npc.startswith("DIR_NPC_"):
-            checks.append(["!=", guild, ["var", "GIL_BDT"]])
+        if npc.startswith("DIR_NPC_") and _BANDIT_GUILD_SYMBOL:
+            checks.append(["!=", guild, ["var", _BANDIT_GUILD_SYMBOL]])
         exprs.append(["&&", *checks])
     values = await link.story_eval(context, exprs)
     return {npc for npc, value in zip(names, values, strict=True) if value == 1}

@@ -117,8 +117,33 @@ class RpgStoryRuntime final {
                                       int32_t chapterOverride = 0,
                                       const StockDialogKnownFn& stockKnown = {});
     static std::vector<ModDialogChoice> collectSubChoices(const DialogDef& dlg,
-                                                          const ModStateStore& state);
+                                                          const ModStateStore& state,
+                                                          IWorldAdapter* world = nullptr,
+                                                          EntityId player = {},
+                                                          EntityId npc = {},
+                                                          std::string_view npcSymbol = {});
     static std::pair<std::string_view, std::string_view> splitDialogAndChoice(std::string_view externalTail);
+
+    // Unified StoryIR condition and step execution over ModStateStore + IWorldAdapter
+    // (works identically for standalone games, mods, and base_gothic without Daedalus or story-programs.json).
+    static bool evaluateConditionIr(std::string_view conditionIrJson,
+                                    const ModStateStore& state,
+                                    IWorldAdapter* world = nullptr,
+                                    EntityId player = {},
+                                    EntityId npc = {},
+                                    std::string_view npcSymbol = {});
+
+    static StoryActionResult executeStepsIr(std::string_view stepsIrJson,
+                                            const ContentRegistry* registry,
+                                            ModStateStore& state,
+                                            IWorldAdapter& world,
+                                            EntityId player,
+                                            EntityId npc,
+                                            std::string_view ownerMod,
+                                            const ChapterAdvanceHook& onChapterAdvance = {},
+                                            const TriggerFireHook& onTriggerFire = {},
+                                            const QuestChangedSink& onQuestChanged = {},
+                                            const XpAddedSink& onXpAdded = {});
 
     static StoryActionResult executeActions(const std::vector<DialogActionDef>& actions,
                                             const ContentRegistry* registry,

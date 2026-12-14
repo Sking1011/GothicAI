@@ -858,6 +858,12 @@ bool ModHost::populateRegistryFromManifests(const std::vector<ModManifest>& mani
                                             std::string& error) const {
   if(registerGothicStockBase)
     registry.registerStockBase();
+  for(const auto& m : manifests) {
+    if(m.kind == ModKind::Game && !m.id.empty()) {
+      registry.setActiveGameId(m.id);
+      break;
+      }
+    }
 
   // Layer 0: open assets/engine-core UI defaults before game/mod Pass 1 definitions.
   const std::string_view cliCoreDir = CommandLine::hasInstance()

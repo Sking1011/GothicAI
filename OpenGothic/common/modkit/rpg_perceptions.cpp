@@ -1,6 +1,8 @@
 #include "rpg_perceptions.h"
 
 #include "game/npcactivityhost.h"
+#include "modkit/modhost.h"
+#include "modkit/worldadapter.h"
 #include "world/aiqueue.h"
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
@@ -236,9 +238,15 @@ void RpgPerceptionRuntime::applyPresetByName(World& world, Npc& npc, std::string
     applyPreset(world, npc, PerceptionPreset::Normal, rules, fastPoll);
   }
 
-bool RpgPerceptionRuntime::isMonsterPrey(uint32_t predatorGuild, uint32_t preyGuild) noexcept {
-  // Stock G2 monster guild IDs (Wolf=27, Snapper=35, Shadowbeast=36, Waran=26, Lurker=30;
-  // Meatbug=17, Sheep=18, Scavenger=22, Molerat=48).
+bool RpgPerceptionRuntime::isMonsterPrey(uint32_t predatorGuild, uint32_t preyGuild, const RulesDef* rules) noexcept {
+  if(rules != nullptr && rules->guildEcology.hasConfig) {
+    const auto& ge = rules->guildEcology;
+    const bool isPred = std::find(ge.predatorGuilds.begin(), ge.predatorGuilds.end(), int32_t(predatorGuild)) != ge.predatorGuilds.end();
+    if(!isPred)
+      return false;
+    return std::find(ge.preyGuilds.begin(), ge.preyGuilds.end(), int32_t(preyGuild)) != ge.preyGuilds.end();
+    }
+  // Fallback defaults when running without RulesDef::guildEcology.
   constexpr uint32_t kGilMeatbug = 17, kGilSheep = 18, kGilScavenger = 22, kGilWaran = 26;
   constexpr uint32_t kGilWolf = 27, kGilLurker = 30, kGilSnapper = 35, kGilShadowbeast = 36, kGilMolerat = 48;
   if(predatorGuild == kGilWolf || predatorGuild == kGilSnapper || predatorGuild == kGilShadowbeast ||
@@ -248,7 +256,11 @@ bool RpgPerceptionRuntime::isMonsterPrey(uint32_t predatorGuild, uint32_t preyGu
   return false;
   }
 
-bool RpgPerceptionRuntime::isMonsterFleeOnly(uint32_t guild) noexcept {
+bool RpgPerceptionRuntime::isMonsterFleeOnly(uint32_t guild, const RulesDef* rules) noexcept {
+  if(rules != nullptr && rules->guildEcology.hasConfig) {
+    const auto& fl = rules->guildEcology.fleeOnlyGuilds;
+    return std::find(fl.begin(), fl.end(), int32_t(guild)) != fl.end();
+    }
   constexpr uint32_t kGilMeatbug = 17, kGilSheep = 18;
   return guild == kGilSheep || guild == kGilMeatbug;
   }
@@ -269,15 +281,34 @@ bool RpgPerceptionRuntime::isRoomIntrusion(World& world, const Npc& witness, Npc
 bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* victim,
                                     std::string_view fnName, const Callbacks& cb) {
   const std::string up = toUpperAscii(fnName);
+  if(auto* mh = world.modHost(); mh != nullptr && mh->hasPerceptionAssessHook()) {
+    RealWorldAdapter adapter(world);
+    adapter.setSymbolBridge(cb.bridge);
+    PerceptionAssessHookInput in;
+    in.npc            = self.entityId();
+    in.npcSymbol      = std::string(world.npcSymbolName(&self));
+    in.other          = other != nullptr ? other->entityId() : EntityId{};
+    in.otherSymbol    = other != nullptr ? std::string(world.npcSymbolName(other)) : std::string{};
+    in.victim         = victim != nullptr ? victim->entityId() : EntityId{};
+    in.perceptionName = up;
+    const auto hr = mh->evaluatePerceptionAssess(adapter, in);
+    if(hr.handled || hr.cancel)
+      return true;
+    }
   const bool isHuman   = world.guildTraits().has(self.guild(), GuildTraits::Human);
+
+  const auto& aivarSlots = (cb.rules != nullptr) ? cb.rules->aivarSlots : world.contentRegistry().rules().aivarSlots;
+  const size_t sAttackReason = AivarSlotsDef::clampSlot(aivarSlots.attackReason, 9);
+  const size_t sWaitBefore   = AivarSlotsDef::clampSlot(aivarSlots.waitBeforeAttack, 23);
+  const size_t sPartyMember  = AivarSlotsDef::clampSlot(aivarSlots.partyMember, 15);
 
   auto triggerAttack = [&](Npc& target, int32_t reason, int32_t waitSec) {
     if(cb.startAttack) {
       cb.startAttack(self, target, reason, waitSec);
       return;
       }
-    self.handle().aivar[9]  = reason;  // AIV_AttackReason
-    self.handle().aivar[23] = waitSec; // AIV_WaitBeforeAttack
+    self.handle().aivar[sAttackReason] = reason;  // AIV_AttackReason
+    self.handle().aivar[sWaitBefore]   = waitSec; // AIV_WaitBeforeAttack
     self.setTarget(&target);
     const ScriptFn atk = world.rules().findFunction(isHuman ? "ZS_ATTACK" : "ZS_MM_ATTACK");
     if(atk.isValid())
@@ -448,7 +479,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
   if(up == "B_ASSESSDAMAGE" || up == "B_MM_ASSESSDAMAGE") {
     if(other == nullptr || other == &self || self.isDown())
       return true;
-    if(isMonsterFleeOnly(self.guild())) {
+    if(isMonsterFleeOnly(self.guild(), cb.rules)) {
       self.setTarget(other);
       if(const ScriptFn flee = world.rules().findFunction("ZS_MM_FLEE"); flee.isValid())
         self.aiPush(AiQueue::aiStartState(flee, 0, other, nullptr, ""));
@@ -469,7 +500,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
   if(up == "B_ASSESSENEMY" || up == "B_MM_ASSESSENEMY") {
     if(other == nullptr || other == &self || self.isDown() || other->isDown())
       return true;
-    if(isMonsterFleeOnly(self.guild())) {
+    if(isMonsterFleeOnly(self.guild(), cb.rules)) {
       if(distBetween(self, *other) <= 800.f) {
         self.setTarget(other);
         if(const ScriptFn flee = world.rules().findFunction("ZS_MM_FLEE"); flee.isValid())
@@ -478,13 +509,13 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
       return true;
       }
     const Attitude att = world.rules().personAttitude(self, *other);
-    if(att == ATT_HOSTILE || (!isHuman && isMonsterPrey(self.guild(), other->guild()))) {
+    if(att == ATT_HOSTILE || (!isHuman && isMonsterPrey(self.guild(), other->guild(), cb.rules))) {
       const float maxRange = float(percRangeOr(cb.rules, "assessenemy", 1500));
       const float d = distBetween(self, *other);
       if(d <= maxRange) {
-        if(!isHuman && self.handle().aivar[15 /* AIV_PARTYMEMBER */] == 0 &&
+        if(!isHuman && self.handle().aivar[sPartyMember] == 0 &&
            self.handle().aivar[26 /* AIV_MM_ThreatenBeforeAttack */] != 0 &&
-           !isMonsterPrey(self.guild(), other->guild())) {
+           !isMonsterPrey(self.guild(), other->guild(), cb.rules)) {
           if(const ScriptFn threat = world.rules().findFunction("ZS_MM_THREATENENEMY"); threat.isValid()) {
             self.clearAiQueue();
             clearPerceptions(self);
@@ -599,7 +630,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
   if(up == "B_ASSESSFIGHTSOUND" || up == "B_ASSESSFOLLOWFIGHTSOUND" || up == "B_ASSESSGUIDEFIGHTSOUND") {
     if(other == nullptr || victim == nullptr || self.isDown() || !isHuman)
       return true;
-    if(self.handle().aivar[15] == 1 && (other->isPlayer() || victim->isPlayer())) { // party member defends hero
+    if(self.handle().aivar[sPartyMember] == 1 && (other->isPlayer() || victim->isPlayer())) { // party member defends hero
       Npc* foe = other->isPlayer() ? victim : other;
       if(foe != nullptr && !foe->isDown())
         triggerAttack(*foe, 14, 0);
@@ -643,7 +674,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
     }
 
   if(up == "B_MM_ASSESSBODY") {
-    if(other != nullptr && other->isDead() && !self.isDown() && isMonsterPrey(self.guild(), other->guild())) {
+    if(other != nullptr && other->isDead() && !self.isDown() && isMonsterPrey(self.guild(), other->guild(), cb.rules)) {
       if(const ScriptFn eat = world.rules().findFunction("ZS_MM_EATBODY"); eat.isValid())
         self.aiPush(AiQueue::aiStartState(eat, 0, other, nullptr, ""));
       }

@@ -18,26 +18,11 @@ namespace {
 
 constexpr float Deg = float(M_PI)/180.f;
 
-// the table to balance: a novice (skill 0) and a master (skill 1)
-constexpr float SwayNovice     = 0.9f;  // degrees, RMS at full draw (each way)
-constexpr float SwayMaster     = 0.25f;
-constexpr float SettleNovice   = 0.6f;  // seconds
-constexpr float SettleMaster   = 0.2f;
-constexpr float BreathNovice   = 2.f;   // seconds
-constexpr float BreathMaster   = 5.f;
-constexpr float DrawSlow       = 1.2f;  // seconds: dexterity 0..DexFull
-constexpr float DrawFast       = 0.5f;
 constexpr float DexFull        = 150.f;
-constexpr float ReloadSlow     = 0.85f; // the reload's tempo: dexterity 0..DexFull
-constexpr float ReloadFast     = 1.6f;
 constexpr float HoldWeak       = 1.5f;  // seconds: strength just half of what the bow needs...
 constexpr float HoldStrong     = 6.f;   // ...and twice
-constexpr float SpeedLight     = 5.0f;  // cm/ms: a bow of DamageLight...
-constexpr float SpeedHeavy     = 7.5f;  // ...and of DamageHeavy
 constexpr float DamageLight    = 30.f;
 constexpr float DamageHeavy    = 150.f;
-constexpr float ConeNovice     = 0.6f;  // degrees
-constexpr float ConeMaster     = 0.1f;
 constexpr float NeedPerDamage  = 0.6f;  // legacy bows and crossbows: strength per point of damage
 constexpr float NeedMin        = 10.f;
 constexpr float SlowSpeed      = 0.4f;  // of the speed at no draw (MinDraw shoots a bit faster)
@@ -53,8 +38,6 @@ constexpr float CantDraw       = 0.6f;  // the bow canted (a quick shot): drawn 
 constexpr float CantSettle     = 0.6f;  // ...settles after a turn that much faster...
 constexpr float CantSway       = 1.3f;  // ...but sways more (no anchor, no sight over the arrow)...
 constexpr float CantCone       = 0.3f;  // ...and the release throws it off by that many degrees more
-constexpr float HeadDamage     = 2.f;
-constexpr float LimbDamage     = 0.6f;
 
 int bowStrength = -1;
 
@@ -62,7 +45,24 @@ float lerp(float a, float b, float t) {
   return a + (b-a)*std::clamp(t,0.f,1.f);
   }
 
+Archery::Tuning& activeArcheryTuning() {
+  static Archery::Tuning t{};
+  return t;
+  }
+
 }
+
+void Archery::setTuning(const Tuning& t) {
+  activeArcheryTuning() = t;
+  }
+
+const Archery::Tuning& Archery::tuning() {
+  return activeArcheryTuning();
+  }
+
+void Archery::resetTuning() {
+  activeArcheryTuning() = Tuning{};
+  }
 
 bool Archery::isBowStrengthEnabled() {
   if(bowStrength<0) {
@@ -178,18 +178,19 @@ Archery::Stats Archery::stats(float str, float dex, float skill, float dmg, floa
   s.need     = need;
   s.strength = str/need;
 
+  const auto& t = activeArcheryTuning();
   const float weak = std::max(0.f,1.f-s.strength);
   const float dexK = dex/DexFull;
-  s.sway      = lerp(SwayNovice,SwayMaster,s.skill)*(s.bowStrength ? 1.f : 1.f+weak)*Deg;
+  s.sway      = lerp(t.swayNovice,t.swayMaster,s.skill)*(s.bowStrength ? 1.f : 1.f+weak)*Deg;
   if(s.crossbow)
     s.sway *= CbowSteady*lerp(CbowLight,CbowHeavy,(need-NeedLight)/(NeedHeavy-NeedLight));
-  s.settle    = lerp(SettleNovice,SettleMaster,s.skill)*lerp(1.2f,0.8f,dexK);
-  s.breath    = lerp(BreathNovice,BreathMaster,s.skill);
-  s.drawTime  = s.crossbow ? 0.f : lerp(DrawSlow,DrawFast,dexK)*std::clamp(1.f/std::sqrt(std::max(s.strength,0.01f)),0.8f,2.f);
+  s.settle    = lerp(t.settleNovice,t.settleMaster,s.skill)*lerp(1.2f,0.8f,dexK);
+  s.breath    = lerp(t.breathNovice,t.breathMaster,s.skill);
+  s.drawTime  = s.crossbow ? 0.f : lerp(t.drawSlow,t.drawFast,dexK)*std::clamp(1.f/std::sqrt(std::max(s.strength,0.01f)),0.8f,2.f);
   s.holdLimit = s.crossbow ? 1e6f : lerp(HoldWeak,HoldStrong,(s.strength-0.5f)/1.5f);
-  s.speed     = lerp(SpeedLight,SpeedHeavy,(dmg-DamageLight)/(DamageHeavy-DamageLight))*(s.crossbow ? CbowSpeed : 1.f);
-  s.cone      = lerp(ConeNovice,ConeMaster,s.skill)*Deg;
-  s.reload    = s.crossbow ? lerp(CReloadSlow,CReloadFast,(s.strength-0.5f)/1.5f) : lerp(ReloadSlow,ReloadFast,dexK);
+  s.speed     = lerp(t.speedLight,t.speedHeavy,(dmg-DamageLight)/(DamageHeavy-DamageLight))*(s.crossbow ? CbowSpeed : 1.f);
+  s.cone      = lerp(t.coneNovice,t.coneMaster,s.skill)*Deg;
+  s.reload    = s.crossbow ? lerp(CReloadSlow,CReloadFast,(s.strength-0.5f)/1.5f) : lerp(t.reloadSlow,t.reloadFast,dexK);
   if(s.bowStrength) {
     s.steadyDraw = steadyDraw(s.strength);
     s.burstDraw  = burstDraw(s.strength);
@@ -248,9 +249,10 @@ float Archery::damageAt(float draw) {
   }
 
 float Archery::zoneDamage(HitZones::Zone z) {
+  const auto& t = activeArcheryTuning();
   switch(z) {
-    case HitZones::Head: return HeadDamage;
-    case HitZones::Limb: return LimbDamage;
+    case HitZones::Head: return t.headDamage;
+    case HitZones::Limb: return t.limbDamage;
     case HitZones::Body:
     case HitZones::None: return 1.f;
     }

@@ -1843,34 +1843,35 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
     std::cout << "PASS: Reloaded " << label << " save cleanly\n";
     };
 
-  checkReload(saveV59Bytes, true,  "v59 (base_gothic:*, npc_registry_map)");
-  checkReload(saveV58Bytes, true,  "v58 (gothic:* -> base_gothic:* migration)");
-  checkReload(saveV57Bytes, false, "v57 (no mods/manifest.json)");
+  checkReload(saveV59Bytes, true, "v60 (base_gothic:*, npc_registry_map)");
+
+  auto checkRejectLegacy = [&](const std::vector<uint8_t>& bytes, const char* label) {
+    bool threw = false;
+    try {
+      Tempest::MemReader r(bytes);
+      Serialize fin(r);
+      auto reloaded = std::make_unique<GameSession>(fin);
+      (void)reloaded;
+      }
+    catch(const std::exception&) {
+      threw = true;
+      }
+    CHECK(threw);
+    std::cout << "PASS: Rejected legacy " << label << " save as expected (MinVersion=60)\n";
+    };
+  checkRejectLegacy(saveV58Bytes, "v58");
+  checkRejectLegacy(saveV57Bytes, "v57");
+  checkRejectLegacy(saveV58NoNpcMapBytes, "v58 (no npc_registry_map)");
+  checkRejectLegacy(saveV59NoNpcMapBytes, "v59 (no npc_registry_map)");
 
   {
-    Tempest::MemReader r58(saveV58NoNpcMapBytes);
-    Serialize fin58(r58);
-    auto rel58 = std::make_unique<GameSession>(fin58);
-    CHECK(!rel58->modHost().hasSavedNpcRemap());
-    CHECK(rel58->remapSavedNpcId(*scoutRtOpt) == *scoutRtOpt);
-    CHECK(rel58->world() != nullptr && rel58->world()->findNpcByInstance(*scoutRtOpt) != nullptr);
+    Tempest::MemReader r60(saveV59Bytes);
+    Serialize fin60(r60);
+    auto rel60 = std::make_unique<GameSession>(fin60);
+    CHECK(rel60->modHost().hasSavedNpcRemap());
+    CHECK(rel60->remapSavedNpcId(modkit::ContentRegistry::ModNpcIdBase + 9999u) == uint32_t(-1));
   }
-  {
-    Tempest::MemReader r59No(saveV59NoNpcMapBytes);
-    Serialize fin59No(r59No);
-    auto rel59No = std::make_unique<GameSession>(fin59No);
-    CHECK(!rel59No->modHost().hasSavedNpcRemap());
-    CHECK(rel59No->remapSavedNpcId(*scoutRtOpt) == *scoutRtOpt);
-    CHECK(rel59No->world() != nullptr && rel59No->world()->findNpcByInstance(*scoutRtOpt) != nullptr);
-  }
-  {
-    Tempest::MemReader r59(saveV59Bytes);
-    Serialize fin59(r59);
-    auto rel59 = std::make_unique<GameSession>(fin59);
-    CHECK(rel59->modHost().hasSavedNpcRemap());
-    CHECK(rel59->remapSavedNpcId(modkit::ContentRegistry::ModNpcIdBase + 9999u) == uint32_t(-1));
-  }
-  std::cout << "PASS: Live G2 base_gothic + patches/*.json runtime hooks & v57-v59 saves\n";
+  std::cout << "PASS: Live G2 base_gothic + patches/*.json runtime hooks & v60 saves\n";
   }
 
 } // namespace

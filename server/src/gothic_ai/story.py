@@ -24,6 +24,7 @@ from typing import Any
 from .game import GameError, GameLink
 from .memory import MemoryStore
 from .protocol import DialogChosen, GameMessage, MemoryCmd, NpcSpec, Session
+from .worldpack import default_world_meta
 
 log = logging.getLogger(__name__)
 
@@ -37,27 +38,8 @@ NPC = "npc"
 QUEST = "quest"
 RECORDS = (NPC, QUEST)  # in the log, not changes of the graph
 
-# the bandits below the steps to Xardas's tower (user, 2026-10-13): the lure's "Where are you going?" that
-# ends in his attack or leads the hero into the cave, the cave's ambush, Brago's and his mate's attack, and
-# Cavalorn's "let's deal with them", which sets them on the hero at sight
-FREED = (
-    "DIA_BDT_1013_BANDIT_WHERE",
-    "DIA_1013_BANDIT_AMBUSH",
-    "DIA_BDT_1014_BANDIT_KILLER",
-    "DIA_1015_BANDIT_AMBUSH",
-    "DIA_ADDON_CAVALORN_LETSKILLBANDITS",
-    # Akil's farm: the warnings, Alvares's choices and the follow-up attacks. The farm's post-fight
-    # dialogs need only both bandits dead, not AKILS_SLDSTILLTHERE or its journal topic.
-    "DIA_ALVARES_HAUAB",
-    "DIA_ALVARES_ATTACK",
-    "DIA_ALVARES_ATTACK_KERLE",
-    "DIA_ALVARES_ATTACK_SOELDNER",
-    "DIA_ALVARES_ATTACK_WITZ",
-    "DIA_ALVARES_ATTACK_AERGER",
-    "DIA_ALVARES_ATTACK_LIEFERUNG",
-    "DIA_ALVARES_SCHLUSS",
-    "DIA_ENGARDO_HALLO",
-)
+# Dialogs disabled statically for the default pack (loaded from gamedata/world.json).
+FREED: tuple[str, ...] = default_world_meta().freed_dialogs
 
 
 def freed(

@@ -12,7 +12,7 @@ struct SdkSchema final {
   static constexpr std::string_view ApiVersion = "3.0.0";
 
   static std::string generateLuauDefinitions() {
-    return R"(--!strict
+    std::string out = R"(--!strict
 -- GothicAI Modkit SDK v3.0.0 (auto-generated from OpenGothic/common/modkit/sdkschema.h)
 
 export type EntityId = number
@@ -259,6 +259,10 @@ export type TxContext = {
   mark_dialog_known: (self: TxContext, npc_symbol: string, dialog_id: string) -> boolean,
   fire_trigger: (self: TxContext, trigger_fn: string) -> boolean,
   play_dialog_line: (self: TxContext, player: EntityId, npc: EntityId, text: string, hero: boolean?, audio: string?, anim: string?) -> boolean,
+  spawn_item_at: (self: TxContext, item_id: string, waypoint: string, count: number?) -> boolean,
+  play_video: (self: TxContext, video_name: string) -> boolean,
+  call_story_ir: (self: TxContext, steps_json_or_fn: string, npc_symbol_or_self: (string | EntityId)?, other: EntityId?, int_args: { number }?) -> boolean,
+  kill_npc: (self: TxContext, entity: EntityId) -> boolean,
 }
 
 -- Read-only synchronous hook (<= 0.25 ms CPU budget; world.transaction / state.set forbidden).
@@ -312,7 +316,8 @@ export type DialogHookCtx = {
   npc_symbol: string,
   player: EntityId,
 }
-
+)";
+    out += R"(
 export type DamageHookCtx = {
   attacker: EntityId,
   attacker_symbol: string,
@@ -489,12 +494,109 @@ export type TriggerFireResult = {
   cancel: boolean?,
 }
 
+export type WorldEnterCtx = {
+  world: string,
+  world_id: string,
+  world_stem: string,
+  prev_world: string,
+  waypoint: string,
+  hero: EntityId,
+  chapter: number,
+  hero_guild: number,
+  first_enter: boolean,
+  first_time: boolean,
+}
+
+export type WorldEnterResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
+export type WorldLeaveCtx = {
+  world: string,
+  world_id: string,
+  world_stem: string,
+  next_world: string,
+  waypoint: string,
+  hero: EntityId,
+}
+
+export type PerceptionAssessCtx = {
+  npc: EntityId,
+  npc_symbol: string,
+  other: EntityId,
+  other_symbol: string,
+  perception: string,
+  guild: number,
+  other_guild: number,
+}
+
+export type PerceptionAssessResult = {
+  handled: boolean?,
+  cancel: boolean?,
+  next_state: string?,
+}
+
+export type AiStateCtx = {
+  npc: EntityId,
+  npc_symbol: string,
+  other: EntityId,
+  state_name: string,
+}
+
+export type AiStateResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
+export type CrimeReportCtx = {
+  witness: EntityId,
+  witness_symbol: string,
+  offender: EntityId,
+  crime: number,
+  day: number,
+}
+
+export type CrimeReportResult = {
+  cancel: boolean?,
+  crime: number?,
+}
+
+export type CombatDodgeCtx = {
+  actor: EntityId,
+  actor_symbol: string,
+  kind: "dash" | "roll" | "heavy_roll" | string,
+  direction: "back" | "left" | "right" | "forward" | string,
+  stamina_cost: number,
+  iframe_end_ms: number,
+}
+
+export type CombatDodgeResult = {
+  cancel: boolean?,
+  stamina_cost: number?,
+  iframe_end_ms: number?,
+}
+
+export type AiToolCallCtx = {
+  tool: string,
+  npc_symbol: string,
+  npc: EntityId,
+  player: EntityId,
+  args_json: string,
+}
+
+export type AiToolCallResult = {
+  handled: boolean?,
+  ok: boolean?,
+  message: string?,
+}
+
 declare events: {
   on: (event_name: string, handler: (payload: { [string]: PropScalar }) -> ()) -> (),
 }
 
 declare hooks: {
-  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
+  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
 }
 
 declare timers: {
@@ -555,6 +657,8 @@ declare query: {
   flag: (flag_name: string) -> number,
   knows_dialog: ((dialog_id: string) -> boolean) & ((npc_symbol: string, dialog_id: string) -> boolean),
   string: (id: string) -> string,
+  story_const: (name: string) -> number?,
+  npc_alive: (symbol: string) -> boolean,
 }
 
 declare bridge: {
@@ -575,10 +679,11 @@ declare ui: {
   register_hotkey: (spec: RegisteredHotkeySpec) -> boolean,
 }
 )";
+    return out;
     }
 
   static std::string generateMarkdownReference() {
-    return R"(# GothicAI Modkit SDK v3.0.0
+    std::string out = R"(# GothicAI Modkit SDK v3.0.0
 
 Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
@@ -634,7 +739,8 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:teleport(entity, pos_or_waypoint [, yaw]) -> boolean` — moves an entity to `{ x, y, z }` or a named waypoint
 - `tx:set_time(hour [, minute]) -> boolean` — sets world time of day (`0..23`, `0..59`)
 - `tx:set_weather(weather) -> boolean` — sets weather preset (`"clear"`, `"rain"`, `"snow"`)
-- `tx:set_camera_mode(mode) -> boolean` — sets camera mode (`"normal"`, `"first_person"`, `"dialog"`, `"free"`)
+)";
+    out += R"(- `tx:set_camera_mode(mode) -> boolean` — sets camera mode (`"normal"`, `"first_person"`, `"dialog"`, `"free"`)
 - `tx:play_sound(sound_name [, pos]) -> boolean` — plays a global or positional sound effect
 - `tx:apply_status(entity, status_id [, opts]) -> boolean` — applies a declarative status effect to `entity` (`opts?: { source?, duration_ms?, magnitude? }`)
 - `tx:remove_status(entity, status_id) -> boolean` — removes a status effect from `entity`
@@ -654,6 +760,10 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:mark_dialog_known(npc_symbol, dialog_id) -> boolean` — records a dialog as known for `npc_symbol`
 - `tx:fire_trigger(trigger_fn) -> boolean` — dispatches a declarative world trigger and `trigger.fire` hooks
 - `tx:play_dialog_line(player, npc, text [, hero [, audio [, anim]]]) -> boolean` — queues a spoken/subtitled dialog line between `player` and `npc`
+- `tx:spawn_item_at(item_id, waypoint [, count]) -> boolean` — spawns a ground item stack at a named waypoint
+- `tx:play_video(video_name) -> boolean` — plays a named cutscene video
+- `tx:call_story_ir(steps_json [, npc_symbol]) -> boolean` — executes a declarative StoryIR JSON step array against the unified `ModStateStore` story state
+- `tx:kill_npc(entity) -> boolean` — kills a non-hero NPC cleanly through the world adapter
 
 ### `events.on(event_name, handler)`
 Subscribes to engine events:
@@ -675,6 +785,13 @@ Subscribes to engine events:
 - `"dialog.exec"`: `fn(ctx: DialogExecCtx) -> boolean | DialogExecResult?` — executes transactional dialog logic (`handled?`, `open_trade?`, `end_dialog?`).
 - `"chapter.enter"`: `fn(ctx: ChapterEnterCtx) -> boolean | ChapterEnterResult?` — runs when entering a story chapter (supports `chapter_id` or chapter number filter; return `false` or `{ cancel = true }` to cancel).
 - `"trigger.fire"`: `fn(ctx: TriggerFireCtx) -> boolean | TriggerFireResult?` — runs when a world trigger fires (supports `trigger_id` or `vob_function` filter; return `false` or `{ cancel = true }` to cancel).
+- `"world.enter"`: `fn(ctx: WorldEnterCtx) -> boolean | WorldEnterResult?` — transactional hook invoked when entering a world (supports `world` filter; replaces hardcoded world-transition logic).
+- `"world.leave"`: `fn(ctx: WorldLeaveCtx) -> ()` — transactional hook invoked before leaving a world (supports `world` filter).
+- `"perception.assess"` *(read-only, <=0.25 ms)*: `fn(ctx: PerceptionAssessCtx) -> boolean | PerceptionAssessResult?` — fast-flag gated perception intercept (supports `perception` or `npc_symbol` filter).
+- `"ai_state.enter"` / `"ai_state.exit"`: `fn(ctx: AiStateCtx) -> boolean | AiStateResult?` — fast-flag gated AI state lifecycle hooks (supports `state_name` or `npc_symbol` filter).
+- `"crime.report"` *(read-only, <=0.25 ms)*: `fn(ctx: CrimeReportCtx) -> boolean | CrimeReportResult?` — fast-flag gated crime witness intercept (return `false`/`{ cancel = true }` or `{ crime = N }`).
+- `"combat.dodge"` *(read-only, <=0.25 ms)*: `fn(ctx: CombatDodgeCtx) -> boolean | CombatDodgeResult?` — fast-flag gated dodge intercept (return `false`/`{ cancel = true }`, `{ stamina_cost = N }`, or `{ iframe_end_ms = N }`).
+- `"ai.tool_call"`: `fn(ctx: AiToolCallCtx) -> boolean | string | AiToolCallResult?` — handles active AI-NPC tool calls declared in `ai/tools.json` (`ModDesk v2`, supports `tool` or `npc_symbol` filter).
 - `"routine.enter"`: `fn(ctx: RoutineLifecycleCtx) -> boolean | RoutineLifecycleResult?` — runs when an NPC enters a routine state (supports `state_id` filter; return `false` / `{ cancel = true }` or `{ next_state = "..." }`).
 - `"routine.exit"`: `fn(ctx: RoutineLifecycleCtx) -> RoutineLifecycleResult?` — runs when an NPC exits a routine state (supports `state_id` filter; optional `{ next_state = "..." }`).
 - `"damage.calculate"` *(read-only, <=0.25 ms)*: `fn(ctx: DamageHookCtx) -> number | { damage: number?, critical: boolean? }?` — adjusts synchronous combat hit damage (clamped `>= 0`).
@@ -700,7 +817,7 @@ Runtime status-effect API (backed by `StatusEffectSystem` and declarative `data/
 Reads/writes persistent scalar mod state saved under `mods/state/<mod_id>.json` in v58 saves.
 
 ### `query.*`
-Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`.
+Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`, `query.story_const(name)`, `query.npc_alive(symbol)`.
 
 ### `bridge.*` (Optional G2 Coexistence Bridge)
 `bridge.get_int(symbol)`, `bridge.set_int(symbol, value)`, and `bridge.get_text(symbol)` read/write G2 legacy symbol state when running with `base_gothic` (no-op / `nil` in standalone games).
@@ -728,6 +845,7 @@ When loading a save whose `state_schema` is lower than the active mod's `mod.jso
 - In-game Marvin console: `mod list`, `mod reload`, `mod disable <id>`, `mod enable <id>`, `mod craft <recipe_id>`, `mod panel <panel_id>`, `mod hub`.
 - CLI: `python3 scripts/gothic_mod.py new|validate|check|test|build-world|sdk-export|pack|pack-catalog`.
 )";
+    return out;
     }
   };
 

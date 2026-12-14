@@ -278,12 +278,12 @@ def test_latest_save(tmp_path):
     russian = checks.STOCK_LANGUAGES["gothic2-notr-ru"].game_record
     polish = checks.STOCK_LANGUAGES["gothic2-notr-pl"].game_record
     slots = [
-        ("1", 57, None),
-        ("0", 58, polish),
-        ("11", 59, russian),
-        ("12", 59, polish + "\n"),
-        ("13", 56, polish),
-        ("14", 60, polish),
+        ("1", 60, None),
+        ("0", 60, polish),
+        ("11", 60, russian),
+        ("12", 60, polish + "\n"),
+        ("13", 59, polish),
+        ("14", 61, polish),
     ]
     for i, (slot, version, program) in enumerate(slots):
         p = tmp_path / f"save_slot_{slot}.sav"
@@ -300,10 +300,10 @@ def test_latest_save(tmp_path):
     assert latest_save(tmp_path, russian) == "11"
     assert latest_save(tmp_path, polish) == "0"
     # Unmarked saves predate the Polish program. Standalone games still use only the version.
-    v57 = tmp_path / "save_slot_7.sav"
-    with ZipFile(v57, "w") as archive:
-        archive.writestr("header", b"OpenGothic/Save\0" + (57).to_bytes(2, "little"))
-    os.utime(v57, (time.time() + 20, time.time() + 20))
+    v60 = tmp_path / "save_slot_7.sav"
+    with ZipFile(v60, "w") as archive:
+        archive.writestr("header", b"OpenGothic/Save\0" + (60).to_bytes(2, "little"))
+    os.utime(v60, (time.time() + 20, time.time() + 20))
     assert latest_save(tmp_path) == "7"
     assert latest_save(tmp_path, russian) == "7"
     assert latest_save(tmp_path, polish) == "0"

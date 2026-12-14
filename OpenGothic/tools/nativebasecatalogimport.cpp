@@ -106,7 +106,7 @@ std::vector<NativeBaseCatalog::InitialRow> NativeBaseCatalog::prepareInitialStat
   std::vector<InitialRow> rows;
   for(const auto& symbol : program.symbols()) {
     const auto& name=symbol.name();
-    if(symbol.is_member() || symbol.is_const() || name=="MIS_BENNET_BRINGORE" || name=="BENNET_TEACHSMITH" ||
+    if(symbol.is_member() || symbol.is_const() ||
        name=="$PHOENIX_FAKE_STRINGS" || name=="$INSTANCE_HELP")
       continue;
     const auto type=symbol.type();

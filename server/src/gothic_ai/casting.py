@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -26,8 +26,14 @@ from .journal import Journal
 from .llm import LLMBackend, LLMError, Message, Tool, ToolCall, open_ahead
 from .places import PlaceBook
 from .protocol import NpcLook, NpcSpec, NpcThing, RoutineEntry
+from .worldpack import active_currency_item, active_story_policy, default_story_policy
 
 log = logging.getLogger(__name__)
+
+_POLICY = default_story_policy()
+CURRENCY_ITEM: str = str(_POLICY.get("currency_item", "GOLD"))
+DEFAULT_BANDIT_GUILD: str = str(_POLICY.get("default_bandit_guild_symbol", ""))
+DEFAULT_BANDIT_ARMOR: str = str(_POLICY.get("default_bandit_armor", ""))
 
 PROPOSE = "propose_character"
 CACHE_KEY = "casting"  # its requests' own connection: the prompt cache of its instructions
@@ -37,31 +43,39 @@ MAX_POINTS = 10
 MAX_PEOPLE = 8
 MAX_GOLD = 100
 
-# what a stranger may be: the template's kind (cast.TEMPLATES), its guild, a man or a woman, its clothes
-KINDS = {
-    "farmer": ("крестьянин", re.compile(r"BAU_\d+_BAUER"), "GIL_BAU", "MALE", ("ITAR_BAU_L", "ITAR_BAU_M")),
-    "townsman": (
-        "горожанин",
-        re.compile(r"VLK_\d+_BUERGER"),
-        "GIL_VLK",
-        "MALE",
-        ("ITAR_VLK_L", "ITAR_VLK_M"),
-    ),
-    "townswoman": (
-        "горожанка",
-        re.compile(r"VLK_\d+_BUERGERIN"),
-        "GIL_VLK",
-        "FEMALE",
-        ("ITAR_VLKBABE_L", "ITAR_VLKBABE_M"),
-    ),
-    "mercenary": ("наёмник", re.compile(r"SLD_\d+_SOELDNER"), "GIL_SLD", "MALE", ("ITAR_SLD_L",)),
-    "bandit": (
-        "бандит",
-        re.compile(r"BDT_\d+_BANDIT_[LMH]"),
-        "GIL_BDT",
-        "MALE",
-        ("ITAR_BDT_M",),
-    ),
+def _policy_kinds(
+    policy: Mapping[str, Any] | None = None,
+) -> dict[str, tuple[str, re.Pattern[str], str, str, tuple[str, ...]]]:
+    pol = active_story_policy(policy)
+    return {
+        str(kind): (
+            str(spec["label"]),
+            re.compile(str(spec["pattern"])),
+            str(spec["guild"]),
+            str(spec["gender"]),
+            tuple(str(a) for a in (spec.get("armors") or ())),
+        )
+        for kind, spec in (pol.get("casting_kinds") or {}).items()
+        if isinstance(spec, dict)
+    }
+
+
+def _policy_things(policy: Mapping[str, Any] | None = None) -> tuple[str, ...]:
+    pol = active_story_policy(policy)
+    return tuple(str(x) for x in (pol.get("casting_things") or ()))
+
+
+# Stranger archetype templates loaded from WorldPack story_policy.
+KINDS: dict[str, tuple[str, re.Pattern[str], str, str, tuple[str, ...]]] = {
+    str(kind): (
+        str(spec["label"]),
+        re.compile(str(spec["pattern"])),
+        str(spec["guild"]),
+        str(spec["gender"]),
+        tuple(str(a) for a in (spec.get("armors") or ())),
+    )
+    for kind, spec in (_POLICY.get("casting_kinds") or {}).items()
+    if isinstance(spec, dict)
 }
 STATES = {
     "ZS_STAND_ARMSCROSSED": "стоит, скрестив руки",
@@ -70,8 +84,8 @@ STATES = {
     "ZS_STAND_EATING": "стоит и ест",
     "ZS_STAND_DRINKING": "стоит и пьёт",
 }
-# what one carries besides gold: food and drink, nothing a quest of the scripts asks for
-THINGS = ("ITFO_APPLE", "ITFO_BREAD", "ITFO_CHEESE", "ITFO_SAUSAGE", "ITFO_FISH", "ITFO_BEER", "ITFO_WINE")
+# Ordinary pocket items loaded from WorldPack story_policy.
+THINGS: tuple[str, ...] = tuple(str(x) for x in (_POLICY.get("casting_things") or ()))
 MALE_FACE_LIST = tuple(
     [f"FACE_N_NORMAL0{i}" for i in range(1, 9)]
     + [f"FACE_N_NORMALBART0{i}" for i in range(1, 7)]
@@ -204,8 +218,9 @@ class Brief:
             )
         out.append("Точки этого места, для его дня и ночи:")
         out += [f"- {p}" for p in self.points]
+        kinds = _policy_kinds()
         out.append("Кем он может быть (kind — кто; одежда):")
-        out += [f"- {k} — {KINDS[k][0]}; {', '.join(KINDS[k][4])}" for k in self.templates]
+        out += [f"- {k} — {kinds[k][0]}; {', '.join(kinds[k][4])}" for k in self.templates if k in kinds]
         out.append(f"Головы мужчин: {', '.join(sorted(HEADS['MALE']))}.")
         out.append(f"Головы женщин: {', '.join(sorted(HEADS['FEMALE']))}.")
         out.append(f"Лица мужчин: {', '.join(MALE_FACE_LIST)}.")
@@ -288,7 +303,8 @@ def build(p: Proposal, brief: Brief, npc: str) -> tuple[NpcSpec, Person] | list[
     """The character from a proposal: its description for the game and who it is; or what is wrong with it
     against the brief (Cast checks the rest)."""
     errors: list[str] = []
-    kind = KINDS.get(p.kind.strip().lower())
+    kinds = _policy_kinds()
+    kind = kinds.get(p.kind.strip().lower())
     if kind is None or p.kind.strip().lower() not in brief.templates:
         errors.append(f"вида {p.kind!r} нет в сводке")
     if brief.kind and p.kind.strip().lower() != brief.kind:
@@ -327,7 +343,7 @@ def build(p: Proposal, brief: Brief, npc: str) -> tuple[NpcSpec, Person] | list[
         return errors
     face = p.face.strip().upper()
     if p.gold:
-        things.insert(0, NpcThing(item="ITMI_GOLD", count=p.gold))
+        things.insert(0, NpcThing(item=active_currency_item(), count=p.gold))
     day_point, night_point = p.day_point.strip().upper(), p.night_point.strip().upper()
     spec = NpcSpec(
         npc=npc,
@@ -470,13 +486,13 @@ class Casting:
                 like=brief.templates["bandit"],
                 at=point,
                 name="Бандит",
-                guild="GIL_BDT",
+                guild=str(active_story_policy().get("default_bandit_guild_symbol", DEFAULT_BANDIT_GUILD)),
                 look=NpcLook(
                     gender="MALE",
                     head="HUM_HEAD_FIGHTER",
                     face=face,
                     skin=f"BODYTEX_{face.split('_')[1]}",
-                    armor="ITAR_BDT_M",
+                    armor=str(active_story_policy().get("default_bandit_armor", DEFAULT_BANDIT_ARMOR)),
                 ),
                 routine=[
                     RoutineEntry(start=DAY[0], end=DAY[1], state="ZS_STAND_GUARDING", waypoint=point),
@@ -497,12 +513,12 @@ class Casting:
             return None
         people = await self.link.story_people()
         templates: dict[str, str] = {}
-        for kind, (_, pattern, *_rest) in KINDS.items():
+        for kind, (_, pattern, *_rest) in _policy_kinds().items():
             like = sorted(
                 p["npc"]
                 for p in people
                 if pattern.fullmatch(p["npc"])
-                # BDT_1014_BANDIT_L is Brago: his script symbol is no nameless template.
+                # Exclude named story bandits whose script symbol matches the generic pattern.
                 and (kind != "bandit" or str(p.get("name") or "").lower() in {"", "бандит", "bandit"})
             )
             if like:
@@ -512,9 +528,12 @@ class Casting:
             for p in people
             if any(self.places.of(e.get("waypoint")) is place for e in p.get("routine", []))
         }
-        state = await self.link.story_state(vars=["KAPITEL"], symbols=list(THINGS), items=list(THINGS))
+        policy_things = _policy_things()
+        state = await self.link.story_state(
+            vars=["KAPITEL"], symbols=list(policy_things), items=list(policy_things)
+        )
         symbols, names = state.get("symbols") or {}, state.get("items") or {}
-        things = {i: str(names.get(i) or i) for i in THINGS if symbols.get(i) == "item"}
+        things = {i: str(names.get(i) or i) for i in policy_things if symbols.get(i) == "item"}
         if not templates:
             log.info("casting: no template in the world")
             return None

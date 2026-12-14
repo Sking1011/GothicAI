@@ -12,6 +12,7 @@
 #include "game/gamehost.h"
 #include "game/serialize.h"
 #include "resources.h"
+#include "storygraph/exprjson.h"
 #include "storygraph/vocab.h"
 #include "utils/ascii.h"
 #include "utils/codepage.h"
@@ -20,6 +21,7 @@
 #include "world/objects/npc.h"
 #include "world/world.h"
 
+#include <rapidjson/document.h>
 #include <Tempest/Log>
 
 #include <algorithm>
@@ -242,6 +244,52 @@ void sortChoices(std::vector<DlgChoice>& choices) {
     });
   }
 
+bool hasModStoryFlag(const ModStateStore* store, std::string_view name, std::string& resolvedName) {
+  if(store == nullptr || name.empty())
+    return false;
+  std::string exact(RpgStoryRuntime::FlagPrefix);
+  exact.append(name);
+  if(store->get(RpgStoryRuntime::StoryNamespace, exact).has_value()) {
+    resolvedName = std::string(name);
+    return true;
+    }
+  const std::string up = upperAscii(name);
+  std::string upperKey(RpgStoryRuntime::FlagPrefix);
+  upperKey.append(up);
+  if(store->get(RpgStoryRuntime::StoryNamespace, upperKey).has_value()) {
+    resolvedName = up;
+    return true;
+    }
+  return false;
+  }
+
+Program parsePatchedStoryIr(std::string_view jsonText, bool isCondition) {
+  Program prog;
+  if(jsonText.empty())
+    return prog;
+  rapidjson::Document doc;
+  doc.Parse(jsonText.data(), jsonText.size());
+  if(doc.HasParseError() || !doc.IsArray()) {
+    prog.error = "malformed StoryIR JSON";
+    return prog;
+    }
+  if(isCondition && !doc.Empty() && doc[0].IsString()) {
+    std::string err;
+    auto expr = storygraph::readExpr(doc, err);
+    if(!expr) {
+      prog.error = err;
+      return prog;
+      }
+    prog.returns = true;
+    Step st;
+    st.kind  = Step::Return;
+    st.value = std::move(expr);
+    prog.steps.push_back(std::move(st));
+    return prog;
+    }
+  return storygraph::readProgram(doc, isCondition);
+  }
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -272,11 +320,12 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
     bool hasVariable(std::string_view name, bool instanceOnly) const override {
       if(name == "$INSTANCE_HELP")
         return true;
-      if(!instanceOnly && (upperAscii(name) == "MIS_BENNET_BRINGORE" || upperAscii(name) == "BENNET_TEACHSMITH"))
-        return true;
       if(const auto* slot = owner.state.find(name))
         return !instanceOnly || std::holds_alternative<ScriptVars::Object>(*slot);
       if(!instanceOnly) {
+        std::string resolved;
+        if(hasModStoryFlag(owner.rules.modStateStore(), name, resolved))
+          return true;
         if(NativeBaseCatalog::findConstant(owner.catalog, name) != nullptr)
           return true;
         if(owner.prepared.integers.contains(name) || owner.prepared.strings.contains(name))
@@ -331,13 +380,6 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
       try {
         if(slot.index == 0 && slot.name == "$INSTANCE_HELP")
           return NativeValue::instance(0);
-        if(slot.index == 0 && slot.kind != NativeSlot::Instance) {
-          const std::string up = upperAscii(slot.name);
-          if(up == "MIS_BENNET_BRINGORE")
-            return NativeValue::integer(owner.bennetOreMission);
-          if(up == "BENNET_TEACHSMITH")
-            return NativeValue::integer(owner.bennetOreTeaching);
-          }
         if(const auto* st = owner.state.find(slot.name)) {
           if(const auto* object = std::get_if<ScriptVars::Object>(st)) {
             if(slot.index != 0)
@@ -347,6 +389,11 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
           if(slot.kind == NativeSlot::Instance)
             throw std::runtime_error("Invalid runtime instance reference");
           return readState(*st, slot.index);
+          }
+        if(slot.index == 0 && slot.kind != NativeSlot::Instance) {
+          std::string resolved;
+          if(hasModStoryFlag(owner.rules.modStateStore(), slot.name, resolved))
+            return NativeValue::integer(RpgStoryRuntime::flag(*owner.rules.modStateStore(), resolved));
           }
         if(const auto* constant = NativeBaseCatalog::findConstant(owner.catalog, slot.name)) {
           if(slot.kind == NativeSlot::Instance)
@@ -397,32 +444,33 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
             }
           }
         }
-      if(slot.kind == NativeSlot::Variable && slot.index == 0 && value.type == NativeValue::Int) {
-        const std::string up = upperAscii(slot.name);
-        if(up == "MIS_BENNET_BRINGORE") {
-          owner.bennetOreMission = value.i;
-          return true;
-          }
-        if(up == "BENNET_TEACHSMITH") {
-          owner.bennetOreTeaching = value.i;
-          return true;
-          }
-        }
       if(auto* st = owner.state.find(slot.name)) {
         if(writeState(*st, slot, value)) {
           // Keep RpgStoryRuntime chapter & flags mirrored when KAPITEL or story vars are written.
           if(slot.index == 0 && value.type == NativeValue::Int) {
-            if(upperAscii(slot.name) == "KAPITEL") {
-              if(auto* store = owner.rules.modStateStore())
+            if(auto* store = owner.rules.modStateStore()) {
+              if(upperAscii(slot.name) == "KAPITEL")
                 RpgStoryRuntime::setChapter(*store, value.i);
-              else
-                owner.rules.story().setStoryFlag("__chapter_shadow", value.i);
+              std::string resolved;
+              if(hasModStoryFlag(store, slot.name, resolved))
+                RpgStoryRuntime::setFlag(*store, resolved, value.i);
+              } else if(upperAscii(slot.name) == "KAPITEL") {
+              owner.rules.story().setStoryFlag("__chapter_shadow", value.i);
               }
             }
           return true;
           }
         error = "Invalid value for runtime field " + ident(slot.name);
         return false;
+        }
+      if(slot.kind == NativeSlot::Variable && slot.index == 0 && value.type == NativeValue::Int) {
+        if(auto* store = owner.rules.modStateStore()) {
+          std::string resolved;
+          if(hasModStoryFlag(store, slot.name, resolved)) {
+            RpgStoryRuntime::setFlag(*store, resolved, value.i);
+            return true;
+            }
+          }
         }
       error = "Cannot write native story slot " + ident(slot.name);
       return false;
@@ -745,8 +793,6 @@ bool RpgStoryProgramRunner::initFromBase(const std::filesystem::path& baseDir,
       }
 
     npcGlobals = NpcWorldData::loadGlobals(baseDir, sha);
-    if(std::filesystem::is_regular_file(NativeWorldPlacement::Definitions::section(baseDir, sha)))
-      worldPlacement = NativeWorldPlacement::Definitions::load(baseDir, sha, nativeCatalog);
     initFromCatalog(std::move(programCatalog), nativeCatalog, std::move(loadedDialogs), std::move(ambient));
     return true;
     }
@@ -924,10 +970,10 @@ std::optional<StorySymbolKind> RpgStoryProgramRunner::symbolKind(std::string_vie
   }
 
 bool RpgStoryProgramRunner::slotWritable(std::string_view name) const {
-  const std::string up = upperAscii(name);
-  if(up == "MIS_BENNET_BRINGORE" || up == "BENNET_TEACHSMITH")
+  if(state.find(name) != nullptr && nativeStoryIdentity(catalog, name).first == nullptr)
     return true;
-  return state.find(name) != nullptr && nativeStoryIdentity(catalog, name).first == nullptr;
+  std::string resolved;
+  return hasModStoryFlag(rules.modStateStore(), name, resolved);
   }
 
 std::vector<std::string_view> RpgStoryProgramRunner::routineVariants(int32_t npcId) const {
@@ -1024,37 +1070,40 @@ Npc* RpgStoryProgramRunner::directorNpc(std::string_view name) {
   }
 
 std::optional<int32_t> RpgStoryProgramRunner::globalInt(std::string_view name) const {
-  const std::string up = upperAscii(name);
-  if(up == "MIS_BENNET_BRINGORE")
-    return bennetOreMission;
-  if(up == "BENNET_TEACHSMITH")
-    return bennetOreTeaching;
   if(const auto v = own.intValue(name))
     return v;
   if(const auto* slot = state.find(name)) {
     if(const auto* arr = std::get_if<ScriptVars::Array<int32_t>>(slot); arr != nullptr && !arr->values.empty())
       return arr->values.front();
     }
+  std::string resolved;
+  if(hasModStoryFlag(rules.modStateStore(), name, resolved))
+    return RpgStoryRuntime::flag(*rules.modStateStore(), resolved);
   if(const auto c = intConstant(name))
     return c;
   return std::nullopt;
   }
 
 bool RpgStoryProgramRunner::setGlobalInt(std::string_view name, int32_t value) {
-  const std::string up = upperAscii(name);
-  if(up == "MIS_BENNET_BRINGORE") {
-    bennetOreMission = value;
-    return true;
-    }
-  if(up == "BENNET_TEACHSMITH") {
-    bennetOreTeaching = value;
-    return true;
-    }
   if(own.setInt(name, value))
     return true;
   if(auto* slot = state.find(name)) {
     if(auto* arr = std::get_if<ScriptVars::Array<int32_t>>(slot); arr != nullptr && !arr->values.empty()) {
       arr->values.front() = value;
+      if(auto* store = rules.modStateStore()) {
+        if(upperAscii(name) == "KAPITEL")
+          RpgStoryRuntime::setChapter(*store, value);
+        std::string resolved;
+        if(hasModStoryFlag(store, name, resolved))
+          RpgStoryRuntime::setFlag(*store, resolved, value);
+        }
+      return true;
+      }
+    }
+  if(auto* store = rules.modStateStore()) {
+    std::string resolved;
+    if(hasModStoryFlag(store, name, resolved)) {
+      RpgStoryRuntime::setFlag(*store, resolved, value);
       return true;
       }
     }
@@ -1310,8 +1359,26 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       }
 
     bool valid = true;
-    if(info.condition > 0)
+    const DialogDef* patchedDlg = nullptr;
+    std::string canonicalId;
+    if(reg != nullptr || (mh != nullptr && mh->hasMods())) {
+      const std::string_view symName = dialogName(info.symbol_index());
+      canonicalId = "base_gothic:" + lowerAscii(symName);
+      if(reg != nullptr)
+        patchedDlg = reg->findDialog(canonicalId);
+      }
+    if(patchedDlg != nullptr && !patchedDlg->conditionIrJson.empty()) {
+      const auto condProg = parsePatchedStoryIr(patchedDlg->conditionIrJson, true);
+      if(condProg.error.empty() && !condProg.steps.empty()) {
+        Npc* playerObj = resolveNpc(player.get());
+        const auto cr = runStoryProgram(condProg, npcObj, playerObj, false);
+        valid = cr.ok && cr.returned.type == NativeValue::Int && cr.returned.i != 0;
+        } else {
+        valid = false;
+        }
+      } else if(info.condition > 0) {
       valid = (runDialogFunction(uint32_t(info.condition)) != 0);
+      }
 
     if(GameHost::inst().dialogFilterFn) {
       const DialogNodeRef ref{
@@ -1324,21 +1391,17 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       }
 
     if(valid && (reg != nullptr || (mh != nullptr && mh->hasMods()))) {
-      const std::string_view symName = dialogName(info.symbol_index());
-      std::string canonicalId = "base_gothic:" + lowerAscii(symName);
       const std::string_view npcSymName = (wrld != nullptr && npcObj != nullptr)
                                             ? wrld->npcSymbolName(npcObj)
                                             : symbolName(npcSym);
-      if(reg != nullptr) {
-        if(const auto* dlg = reg->findDialog(canonicalId)) {
-          if(dlg->disabled) {
+      if(patchedDlg != nullptr) {
+        if(patchedDlg->disabled) {
+          valid = false;
+          } else if(auto* store = rules.modStateStore()) {
+          const auto stockKnown = [this](std::string_view reqDlg) { return rules.hasKnownDialog(reqDlg); };
+          if(!RpgStoryRuntime::checkDeclarativePrerequisites(
+                *patchedDlg, *store, npcSymName, rules.storyChapterValue(), stockKnown))
             valid = false;
-            } else if(auto* store = rules.modStateStore()) {
-            const auto stockKnown = [this](std::string_view reqDlg) { return rules.hasKnownDialog(reqDlg); };
-            if(!RpgStoryRuntime::checkDeclarativePrerequisites(
-                  *dlg, *store, npcSymName, rules.storyChapterValue(), stockKnown))
-              valid = false;
-            }
           }
         }
       if(valid && mh != nullptr && mh->hasDialogCanShowHook() && wrld != nullptr && npcObj != nullptr) {
@@ -1506,15 +1569,40 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
     }
 
   resetAiOutOrderId();
-  if(dlg.scriptFn > 0)
+  const DialogDef* patchedDlgDef = nullptr;
+  if(dlg.scriptFn == uint32_t(info.information) && rules.contentRegistry() != nullptr) {
+    const std::string canonicalId = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
+    if(const auto* d = rules.contentRegistry()->findDialog(canonicalId); d != nullptr && !d->disabled)
+      patchedDlgDef = d;
+    }
+
+  auto runPatchedIr = [&](std::string_view irJson) {
+    if(irJson.empty())
+      return;
+    const auto prog = parsePatchedStoryIr(irJson, false);
+    if(!prog.error.empty() || prog.steps.empty())
+      return;
+    const auto irRes = runStoryProgram(prog, &npc, &player, true);
+    if(!irRes.ok)
+      Tempest::Log::e("[story] patched StoryIR on ", dialogName(info.symbol_index()), ": ", irRes.error);
+    };
+
+  if(patchedDlgDef != nullptr && !patchedDlgDef->prependStepsIrJson.empty())
+    runPatchedIr(patchedDlgDef->prependStepsIrJson);
+
+  if(patchedDlgDef != nullptr && !patchedDlgDef->stepsIrJson.empty())
+    runPatchedIr(patchedDlgDef->stepsIrJson);
+  else if(dlg.scriptFn > 0)
     (void)runDialogFunction(dlg.scriptFn);
+
+  if(patchedDlgDef != nullptr && !patchedDlgDef->appendStepsIrJson.empty())
+    runPatchedIr(patchedDlgDef->appendStepsIrJson);
+
   execOut.openTrade = dlg.isTrade;
 
   // Execute any declarative top-level `actions` patched onto this stock dialog (`#2212`).
-  if(dlg.scriptFn == uint32_t(info.information) && wrld != nullptr && rules.contentRegistry() != nullptr) {
-    const std::string canonicalId = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
-    if(const auto* dlgDef = rules.contentRegistry()->findDialog(canonicalId);
-       dlgDef != nullptr && !dlgDef->disabled && !dlgDef->actions.empty()) {
+  if(patchedDlgDef != nullptr && wrld != nullptr && !patchedDlgDef->actions.empty()) {
+      const auto* dlgDef = patchedDlgDef;
       ModStateStore localState;
       ModStateStore* store = rules.modStateStore() != nullptr ? rules.modStateStore() : &localState;
       RealWorldAdapter adapter(*wrld);
@@ -1550,7 +1638,6 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
         execOut.openTrade = true;
       if(actRes.endDialog)
         execOut.endDialog = true;
-      }
     }
   return execOut;
   }
@@ -1726,215 +1813,6 @@ void RpgStoryProgramRunner::initNpcGlobals() {
         alias->reset();
       }
     }
-  }
-
-void RpgStoryProgramRunner::runWorldStartup(std::string_view worldStem) {
-  if(!loaded)
-    return;
-  World* wrld = activeWorld();
-  if(wrld == nullptr)
-    return;
-
-  std::string key;
-  key.reserve(worldStem.size());
-  for(char ch : worldStem)
-    key.push_back(GothicText::asciiUpper(ch));
-
-  if(key != "DRAGONISLAND")
-    return;
-
-  const auto readNum = [this](std::string_view name) -> int32_t {
-    if(const auto v = globalInt(name))
-      return *v;
-    if(const auto c = intConstant(name))
-      return *c;
-    return 0;
-    };
-  const int32_t yes     = readNum("TRUE") != 0 ? readNum("TRUE") : 1;
-  const int32_t success = readNum("LOG_SUCCESS");
-
-  struct ShipCompanion {
-    std::string_view flag;
-    std::string_view npc;
-    std::string_view partner = {};
-    };
-  static constexpr ShipCompanion kCaptains[] = {
-    {"JORGENISCAPTAIN", "VLK_4250_JORGEN_DI"},
-    {"TORLOFISCAPTAIN", "SLD_801_TORLOF_DI"},
-    {"JACKISCAPTAIN",   "VLK_444_JACK_DI"},
-    };
-  static constexpr ShipCompanion kCrew[] = {
-    {"LEE_ISONBOARD",      "SLD_800_LEE_DI"},
-    {"MILTENNW_ISONBOARD", "PC_MAGE_DI",       "LESTER_ISONBOARD"},
-    {"LESTER_ISONBOARD",   "PC_PSIONIC_DI",    "MILTENNW_ISONBOARD"},
-    {"MARIO_ISONBOARD",    "NONE_101_MARIO_DI"},
-    {"WOLF_ISONBOARD",     "SLD_811_WOLF_DI"},
-    {"VATRAS_ISONBOARD",   "VLK_439_VATRAS_DI"},
-    {"BENNET_ISONBOARD",   "SLD_809_BENNET_DI"},
-    {"DIEGO_ISONBOARD",    "PC_THIEF_DI",      "LARES_ISONBOARD"},
-    {"GORN_ISONBOARD",     "PC_FIGHTER_DI"},
-    {"LARES_ISONBOARD",    "VLK_449_LARES_DI", "DIEGO_ISONBOARD"},
-    {"BIFF_ISONBOARD",     "DJG_713_BIFF_DI"},
-    {"ANGAR_ISONBOARD",    "DJG_705_ANGAR_DI"},
-    {"GIRION_ISONBOARD",   "PAL_207_GIRION_DI"},
-    };
-
-  const auto aboard = [this, wrld](std::string_view npcSym) -> Npc* {
-    const auto id = symbolIndex(npcSym);
-    if(!id || *id <= 0)
-      return nullptr;
-    return wrld->addNpc(size_t(*id), "SHIP_DECK_01");
-    };
-
-  for(const auto& row : kCaptains) {
-    if(readNum(row.flag) == yes)
-      aboard(row.npc);
-    }
-  for(const auto& row : kCrew) {
-    if(readNum(row.flag) != success)
-      continue;
-    Npc* companion = aboard(row.npc);
-    if(!row.partner.empty() && readNum(row.partner) != success && companion != nullptr)
-      rules.exchangeNpcRoutine(*companion, "SittingShipDI");
-    }
-  aboard("NOV_600_PEDRO_DI");
-  if(const auto flaskId = symbolIndex("ITMI_FLASK"); flaskId && *flaskId > 0) {
-    for(const char* pt : {"FP_ITEM_SHIP_03", "FP_ITEM_SHIP_07"})
-      wrld->addItem(size_t(*flaskId), pt);
-    }
-
-  GameHost::inst().emitVideo("SHIP.BIK", false);
-  const std::string_view topicTitle = stringSymbol("TOPIC_HALLENVONIRDORATH");
-  if(!topicTitle.empty() && worldPlacement.has_value() && !worldPlacement->dragonArrival.empty()) {
-    auto& qlog = rules.story().questLog();
-    qlog.add(topicTitle, QuestLog::Section::Mission);
-    qlog.setStatus(topicTitle, QuestLog::Status::Running);
-    qlog.addEntry(topicTitle, worldPlacement->dragonArrival);
-    }
-  (void)callStoryFunction("B_KAPITELWECHSEL", wrld->player(), nullptr, {6, readNum("DRAGONISLAND_ZEN")});
-  }
-
-void RpgStoryProgramRunner::runWorldEntry(std::string_view worldStem) {
-  if(!loaded)
-    return;
-  World* wrld = activeWorld();
-  if(wrld == nullptr)
-    return;
-
-  std::string key;
-  key.reserve(worldStem.size());
-  for(char ch : worldStem)
-    key.push_back(GothicText::asciiUpper(ch));
-
-  const auto readNum = [this](std::string_view name) -> int32_t {
-    if(const auto v = globalInt(name))
-      return *v;
-    if(const auto c = intConstant(name))
-      return *c;
-    return 0;
-    };
-  const int32_t yes = readNum("TRUE") != 0 ? readNum("TRUE") : 1;
-  const int32_t no  = readNum("FALSE");
-
-  initNpcGlobals();
-
-  if(key == "ADDONWORLD") {
-    const int32_t chapter = readNum("KAPITEL");
-    const auto removeActor = [this, wrld](std::string_view actor) {
-      if(const auto id = symbolIndex(actor); id && *id > 0)
-        (void)callStoryFunction("B_REMOVENPC", wrld->player(), nullptr, {int32_t(*id)});
-      };
-    if(chapter >= 1) {
-      if(readNum("RAVENISDEAD") == yes)
-        removeActor("KDW_14030_ADDON_MYXIR_ADW");
-      if(readNum("REMOVESKLAVEN") == no && readNum("SKLAVEN_WEG") == yes) {
-        for(const char* actor : {"STRF_1118_ADDON_PATRICK", "STRF_1119_ADDON_MONTY", "STRF_1120_ADDON_TONAK",
-                                 "STRF_1121_ADDON_TELBOR", "STRF_1122_ADDON_PARDOS"})
-          removeActor(actor);
-        setGlobalInt("REMOVESKLAVEN", yes);
-        }
-      }
-    static constexpr std::array<const char*, 5> kChapters = {
-      "ENTERADW_KAPITEL2", "ENTERADW_KAPITEL3", "ENTERADW_KAPITEL4",
-      "ENTERADW_KAPITEL5", "ENTERADW_KAPITEL6"
-      };
-    for(size_t i = 0; i < kChapters.size(); ++i) {
-      const int32_t ch = int32_t(i) + 2;
-      if(chapter < ch || readNum(kChapters[i]) != no)
-        continue;
-      if(ch == 4 && worldPlacement.has_value()) {
-        for(const auto& row : worldPlacement->addonChapter4) {
-          if(row.npc)
-            wrld->addNpc(row.instance, row.point);
-          else
-            wrld->addItem(row.instance, row.point);
-          }
-        }
-      setGlobalInt(kChapters[i], yes);
-      }
-    setGlobalInt("CURRENTLEVEL", readNum("ADDONWORLD_ZEN"));
-    initNpcGlobals();
-    return;
-    }
-
-  if(key == "DRAGONISLAND") {
-    setGlobalInt("CURRENTLEVEL", readNum("DRAGONISLAND_ZEN"));
-    if(auto* hero = wrld->player()) {
-      if(const auto keyId = symbolIndex("ITKE_SHIP_LEVELCHANGE_MIS"); keyId && *keyId > 0) {
-        if(hero->itemCount(size_t(*keyId)) > 0)
-          hero->delItem(size_t(*keyId), 1);
-        }
-      }
-    initNpcGlobals();
-    return;
-    }
-
-  const auto advanceChapter = [this, wrld, &readNum, yes, no](int32_t chapter, std::string_view latch,
-                                                              std::string_view ready, std::string_view zenSym) {
-    if(readNum(latch) == no && readNum(ready) == yes) {
-      (void)callStoryFunction("B_KAPITELWECHSEL", wrld->player(), nullptr, {chapter, readNum(zenSym)});
-      setGlobalInt(latch, yes);
-      }
-    };
-
-  if(key == "OLDWORLD") {
-    int32_t unused = 0;
-    runProgramByName("B_ENTER_OLDWORLD", wrld->player(), nullptr, unused);
-    advanceChapter(4, "B_CHAPTER4_ONETIME", "MIS_READYFORCHAPTER4", "OLDWORLD_ZEN");
-    return;
-    }
-
-  if(key == "NEWWORLD") {
-    int32_t unused = 0;
-    runProgramByName("B_ENTER_NEWWORLD", wrld->player(), nullptr, unused);
-    constexpr std::string_view kThievesCleared = "ANDRE_DIEBESGILDE_AUFGERAEUMT";
-    if(readNum(kThievesCleared) != yes && readNum("DIEBESGILDE_VERRATEN") != 0) {
-      const auto alive = [this](std::string_view alias) {
-        const auto* slot = storyOwnedInstance(alias);
-        if(slot == nullptr || *slot == nullptr)
-          return false;
-        const auto* npc = resolveNpc(*slot);
-        return npc != nullptr && !npc->isDead();
-        };
-      if(alive("RAMIREZ") || alive("JESPER") || alive("CASSIA")) {
-        for(const char* actor : {"VLK_447_CASSIA", "VLK_446_JESPER", "VLK_445_RAMIREZ"}) {
-          if(const auto id = symbolIndex(actor); id && *id > 0)
-            (void)callStoryFunction("B_KILLNPC", wrld->player(), nullptr, {int32_t(*id)});
-          }
-        setGlobalInt(kThievesCleared, yes);
-        }
-      }
-    advanceChapter(3, "B_CHAPTER3_ONETIME", "MIS_READYFORCHAPTER3", "NEWWORLD_ZEN");
-    advanceChapter(5, "B_CHAPTER5_ONETIME", "MIS_ALLDRAGONSDEAD", "NEWWORLD_ZEN");
-    }
-  }
-
-void RpgStoryProgramRunner::saveBennetProgress(Serialize& fout) const {
-  fout.write(bennetOreMission, bennetOreTeaching);
-  }
-
-void RpgStoryProgramRunner::loadBennetProgress(Serialize& fin) {
-  fin.read(bennetOreMission, bennetOreTeaching);
   }
 
 void RpgStoryProgramRunner::saveDirectorSymbols(Serialize& fout) const {

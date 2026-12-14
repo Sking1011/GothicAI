@@ -17,21 +17,26 @@ from .crimes import COMMUNITIES
 from .gamedata.storygraph import StoryGraph, walk
 from .programs import Step
 from .validator import Rules, Story, validate
+from .worldpack import default_gates, default_story_policy
 
 if TYPE_CHECKING:
     from .worldpack import LawRules
+
+_DEFAULT_GATES = default_gates()
+_POLICY = default_story_policy()
 
 LAWFUL = tuple(key for key, community in COMMUNITIES.items() if community.lawkeepers)
 SUFFIXES = {"sheep": "SHEEPKILLER", "attack": "ATTACK", "theft": "THEFT", "murder": "MURDER"}
 CRIME_LEVELS = {"sheep": 1, "attack": 2, "theft": 3, "murder": 4}
 LOCATIONS = {1: "oldcamp", 2: "city", 3: "monastery", 4: "farm"}
-AMBIENT = "DIA_AMBIENT_NEWS"
+AMBIENT: str = str(_POLICY.get("ambient_news_dialog", ""))
+ABSOLUTION_DIALOGS: frozenset[str] = frozenset(str(x) for x in (_POLICY.get("absolution_dialogs") or ()))
 NEWS_CRIME = "DIR_NEWS_CRIME"
-CITY_GATE_NPCS = {"MIL_310_STADTWACHE", "MIL_333_STADTWACHE"}
-UPPER_GATE_NPCS = {"MIL_305_TORWACHE", "PAL_205_TORWACHE"}
-CITY_ENTRY_SUFFIXES = {
-    "FIRSTWARN", "BRIBE", "PASSIERSCHEIN", "ZUMSCHMIED", "CONSTANTINO", "PERM",
-    "PASSASCITIZEN", "PASSASMIL", "PASSASMAGE", "PASSASSLD",
+CITY_GATE_NPCS: set[str] = {str(n).upper() for n in (_DEFAULT_GATES.get("city_gate_npcs") or ())}
+UPPER_GATE_NPCS: set[str] = {str(n).upper() for n in (_DEFAULT_GATES.get("upper_gate_npcs") or ())}
+CITY_ENTRY_SUFFIXES: set[str] = {str(s).upper() for s in (_DEFAULT_GATES.get("city_entry_suffixes") or ())}
+DEFAULT_GATE_GUARDS: dict[str, str] = {
+    str(k).upper(): str(v) for k, v in (_DEFAULT_GATES.get("guards") or {}).items()
 }
 
 
@@ -78,12 +83,7 @@ def _city_entry_suffixes(gates_config: Mapping[str, Any] | None = None) -> set[s
 def _gate_guards(gates_config: Mapping[str, Any] | None = None) -> dict[str, str]:
     if gates_config is not None:
         return {str(k).upper(): str(v) for k, v in gates_config.get("guards", {}).items()}
-    return {
-        "MIL_305_TORWACHE": "city",
-        "PAL_205_TORWACHE": "city",
-        "MIL_310_STADTWACHE": "city",
-        "MIL_333_STADTWACHE": "city",
-    }
+    return dict(DEFAULT_GATE_GUARDS)
 
 
 def _gate_community(gates_config: Mapping[str, Any] | None = None) -> str:
@@ -376,7 +376,7 @@ def validate_ops(
         *(str(node) for node in nodes),
         *entries,
         *(str(node) + "_PAYNOW" for node in nodes if node.endswith("_PETZMASTER")),
-        "DIA_PARLAN_WELCOME",
+        *ABSOLUTION_DIALOGS,
         AMBIENT,
     }
     for op in ops:

@@ -21,13 +21,16 @@ from .protocol import (
     Snapshot,
 )
 from .turn import ToolOutcome
+from .worldpack import default_bounty
 
 if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
     from .perception import PerceptionDesk
 
-LURE = "BDT_1013_BANDIT_L"
-BRAGO = "BDT_1014_BANDIT_L"
+_DEFAULT_BOUNTY = default_bounty()
+_DEFAULT_NPCS = list((_DEFAULT_BOUNTY.get("npcs") or {}).keys())
+LURE: str = str(_DEFAULT_BOUNTY.get("lure_npc", ""))
+BRAGO: str = str(_DEFAULT_NPCS[1]) if len(_DEFAULT_NPCS) > 1 else ""
 SECRETS = ("client_name", "client_place")
 TELL_SECRET = Tool(
     "tell_secret",
@@ -68,10 +71,10 @@ class Bounty:
             return default if val is None else str(val)
 
         self.lure_npc: str = _str_opt("lure_npc", LURE).upper()
-        self.world: str = _str_opt("world", "NEWWORLD.ZEN").upper()
-        self.friend_var: str = _str_opt("friend_var", "BDT13_FRIEND")
-        self.betray_var: str = _str_opt("betray_var", "BDT13_DEXTER_VERRATEN")
-        self.quest_var: str = _str_opt("quest_var", "MIS_STECKBRIEFE")
+        self.world: str = _str_opt("world", str(_DEFAULT_BOUNTY.get("world", ""))).upper()
+        self.friend_var: str = _str_opt("friend_var", str(_DEFAULT_BOUNTY.get("friend_var", "")))
+        self.betray_var: str = _str_opt("betray_var", str(_DEFAULT_BOUNTY.get("betray_var", "")))
+        self.quest_var: str = _str_opt("quest_var", str(_DEFAULT_BOUNTY.get("quest_var", "")))
         client = self.data.get("client") or {}
         self.hideout_place: str = str(self.data.get("hideout_place") or client.get("place") or "")
         self.bandit_guilds: frozenset[int] = frozenset(

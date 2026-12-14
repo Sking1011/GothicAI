@@ -179,6 +179,98 @@ struct TriggerFireHookResult final {
   bool cancel  = false;
   };
 
+struct WorldEnterHookInput final {
+  EntityId    hero{};
+  std::string worldId;
+  std::string worldStem;
+  std::string prevWorld;
+  std::string waypoint;
+  bool        firstTime = false;
+  int32_t     chapter   = 1;
+  int32_t     heroGuild = 0;
+  };
+
+struct WorldEnterHookResult final {
+  bool handled = false;
+  bool cancel  = false;
+  };
+
+struct WorldLeaveHookInput final {
+  EntityId    hero{};
+  std::string worldId;
+  std::string worldStem;
+  std::string nextWorld;
+  std::string waypoint;
+  };
+
+struct PerceptionAssessHookInput final {
+  EntityId    npc{};
+  std::string npcSymbol;
+  EntityId    other{};
+  std::string otherSymbol;
+  EntityId    victim{};
+  std::string perceptionName;
+  };
+
+struct PerceptionAssessHookResult final {
+  bool handled = false;
+  bool cancel  = false;
+  };
+
+struct AiStateHookInput final {
+  EntityId    npc{};
+  std::string npcSymbol;
+  EntityId    other{};
+  std::string stateName;
+  };
+
+struct AiStateHookResult final {
+  bool handled = false;
+  bool cancel  = false;
+  };
+
+struct CrimeReportHookInput final {
+  EntityId    witness{};
+  std::string witnessSymbol;
+  EntityId    offender{};
+  int32_t     crime = 0;
+  int32_t     day   = 0;
+  };
+
+struct CrimeReportHookResult final {
+  bool                   cancel = false;
+  std::optional<int32_t> crimeOverride;
+  };
+
+struct CombatDodgeHookInput final {
+  EntityId    actor{};
+  std::string actorSymbol;
+  std::string kind;      // "dash" | "roll" | "heavy_roll"
+  std::string direction; // "back" | "left" | "right" | "forward"
+  float       staminaCost = 15.f;
+  uint64_t    iFrameEndMs = 360;
+  };
+
+struct CombatDodgeHookResult final {
+  bool                    cancel = false;
+  std::optional<float>    staminaCostOverride;
+  std::optional<uint64_t> iFrameEndMsOverride;
+  };
+
+struct AiToolCallHookInput final {
+  std::string toolName;
+  std::string npcSymbol;
+  EntityId    npc{};
+  EntityId    player{};
+  std::string argsJson;
+  };
+
+struct AiToolCallHookResult final {
+  bool        handled = false;
+  bool        ok      = true;
+  std::string message;
+  };
+
 // Sandboxed Luau mod runtime (1 isolated lua_State per mod, external watchdog CPU budget,
 // bounded allocator, atomic world.transaction, persistent ModState + schema migrations, hot reload).
 class ModHost final {
@@ -246,6 +338,14 @@ class ModHost final {
     bool hasChapterEnterHook()     const noexcept { return (fastFlags & FlagChapterEnterHook)     != 0; }
     bool hasTriggerFireHook()      const noexcept { return (fastFlags & FlagTriggerFireHook)      != 0; }
     bool hasQuestChangedListener() const noexcept { return (fastFlags & FlagQuestChangedListener) != 0; }
+    bool hasWorldEnterHook()       const noexcept { return (fastFlags & FlagWorldEnterHook)       != 0; }
+    bool hasWorldLeaveHook()       const noexcept { return (fastFlags & FlagWorldLeaveHook)       != 0; }
+    bool hasPerceptionAssessHook() const noexcept { return (fastFlags & FlagPerceptionAssessHook) != 0; }
+    bool hasAiStateEnterHook()     const noexcept { return (fastFlags & FlagAiStateEnterHook)     != 0; }
+    bool hasAiStateExitHook()      const noexcept { return (fastFlags & FlagAiStateExitHook)      != 0; }
+    bool hasCrimeReportHook()      const noexcept { return (fastFlags & FlagCrimeReportHook)      != 0; }
+    bool hasCombatDodgeHook()      const noexcept { return (fastFlags & FlagCombatDodgeHook)      != 0; }
+    bool hasAiToolCallHook()       const noexcept { return (fastFlags & FlagAiToolCallHook)       != 0; }
     bool hasRoutineEnterHookFor(std::string_view stateId) const;
     bool hasRoutineExitHookFor(std::string_view stateId) const;
     RoutineLifecycleHookResult evaluateRoutineEnter(IWorldAdapter& world, const RoutineLifecycleHookInput& in);
@@ -257,6 +357,14 @@ class ModHost final {
     DialogExecHookResult         evaluateDialogExec(IWorldAdapter& world, const DialogExecHookInput& in);
     ChapterEnterHookResult       evaluateChapterEnter(IWorldAdapter& world, const ChapterEnterHookInput& in);
     TriggerFireHookResult        evaluateTriggerFire(IWorldAdapter& world, const TriggerFireHookInput& in);
+    WorldEnterHookResult         evaluateWorldEnter(IWorldAdapter& world, const WorldEnterHookInput& in);
+    void                         evaluateWorldLeave(IWorldAdapter& world, const WorldLeaveHookInput& in);
+    PerceptionAssessHookResult   evaluatePerceptionAssess(IWorldAdapter& world, const PerceptionAssessHookInput& in);
+    AiStateHookResult            evaluateAiStateEnter(IWorldAdapter& world, const AiStateHookInput& in);
+    void                         evaluateAiStateExit(IWorldAdapter& world, const AiStateHookInput& in);
+    CrimeReportHookResult        evaluateCrimeReport(IWorldAdapter& world, const CrimeReportHookInput& in);
+    CombatDodgeHookResult        evaluateCombatDodge(IWorldAdapter& world, const CombatDodgeHookInput& in);
+    AiToolCallHookResult         evaluateAiToolCall(IWorldAdapter& world, const AiToolCallHookInput& in);
     void                         dispatchQuestChanged(IWorldAdapter& world, const QuestRuntimeState& quest,
                                                       std::string_view newEntry = {});
     uint64_t bindingsRevision()    const noexcept { return bindingsVersion; }
@@ -502,6 +610,14 @@ class ModHost final {
       FlagChapterEnterHook      = 1u << 17,
       FlagTriggerFireHook       = 1u << 18,
       FlagQuestChangedListener  = 1u << 19,
+      FlagWorldEnterHook        = 1u << 20,
+      FlagWorldLeaveHook        = 1u << 21,
+      FlagPerceptionAssessHook  = 1u << 22,
+      FlagAiStateEnterHook      = 1u << 23,
+      FlagAiStateExitHook       = 1u << 24,
+      FlagCrimeReportHook       = 1u << 25,
+      FlagCombatDodgeHook       = 1u << 26,
+      FlagAiToolCallHook        = 1u << 27,
       };
 
     EffectsHookIndex                          effectsIndex;

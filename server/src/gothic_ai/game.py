@@ -9,7 +9,7 @@ import logging
 import re
 import secrets
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any, Literal
@@ -950,6 +950,22 @@ class GameLink:
         for e in effects:
             if e.get("do") == "party":
                 self.party[npc.upper()] = (next(self._party_writes), 1 if e.get("value") else 0)
+
+    async def mod_tool_call(
+        self,
+        npc: str,
+        tool: str,
+        args: Mapping[str, Any] | None = None,
+        timeout: float = 5.0,
+    ) -> dict[str, Any] | None:
+        """Invoke a mod's Luau `ai.tool_call` hook through `story_effect` `mod_tool`."""
+        cmd = StoryEffectCmd(
+            req=self._next_id("s"),
+            npc=npc.upper(),
+            effects=[{"do": "mod_tool", "tool": tool, "args": dict(args or {})}],
+        )
+        res = await self._request(cmd, timeout)
+        return res.value if isinstance(res.value, dict) else None
 
     async def beast(
         self, npc: str, do: BeastDo, *, ms: int | None = None, sit: bool | None = None, timeout: float = 5.0

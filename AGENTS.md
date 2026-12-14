@@ -11,6 +11,7 @@ Start with the [project map](docs/README.md) and open the section that covers yo
 
 ## Pull requests and `main`
 
+- Every new worktree must start from the latest `origin/main` (use `scripts/new-worktree.sh <path> <branch>` or verify with `scripts/check-worktree-freshness.sh --sync` before starting work).
 - All changes to protected `main` go through a PR. Before committing, check `git status` and stage files by name. Use the commit identity `Kaifat <11953142+kaifaty@users.noreply.github.com>`.
 - For PR work, open [gothic-pr-review](.agents/skills/gothic-pr-review/SKILL.md). If asked only to review a PR, report your findings in chat and stop there.
 - When opening a PR and after each push, wait for Code Review on the current SHA with `python3 scripts/wait_codex_review.py <PR-number>`. Assess the findings. If the script confirms that the quota is exhausted, include its link in your own review. Leave the PR open on timeout or failure.

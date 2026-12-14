@@ -119,6 +119,22 @@ class IWorldAdapter {
     virtual ItemUid  spawnItem(std::string_view canonicalItemId, Vec3f pos, uint32_t count) {
       (void)canonicalItemId; (void)pos; (void)count; return ItemUid{};
       }
+    virtual ItemUid  spawnItemAtPoint(std::string_view canonicalItemId, std::string_view waypoint, uint32_t count) {
+      (void)canonicalItemId; (void)waypoint; (void)count; return ItemUid{};
+      }
+    virtual bool     playVideo(std::string_view videoName, bool skippable) {
+      (void)videoName; (void)skippable; return false;
+      }
+    virtual bool     callStoryIr(std::string_view fnName, EntityId self, EntityId other,
+                                 const std::vector<int32_t>& intArgs) {
+      (void)fnName; (void)self; (void)other; (void)intArgs; return false;
+      }
+    virtual bool     killNpc(EntityId entity) {
+      (void)entity; return false;
+      }
+    virtual std::optional<int32_t> storyConst(std::string_view name) const {
+      (void)name; return std::nullopt;
+      }
     virtual bool     teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                                     std::optional<float> yaw) {
       (void)entity; (void)pos; (void)waypoint; (void)yaw; return false;
@@ -288,13 +304,18 @@ class TxPlan final {
     void addTransformNpc(EntityId entity, std::string npcSymbol);
     void addTransformBack(EntityId entity);
 
-    // M5d story transactional operations.
+    // M5d/M8a story & world-transition transactional operations.
     void addSetStoryFlag(std::string flagName, int32_t value);
     void addAddStoryFlag(std::string flagName, int32_t delta);
     void addSetChapter(int32_t chapter);
     void addMarkDialogKnown(std::string npcSymbol, std::string dialogId);
     void addFireTrigger(std::string triggerFn);
     void addPlayDialogLine(EntityId player, EntityId npc, DialogLineDef line);
+    void addSpawnItemAtPoint(std::string itemId, std::string waypoint, uint32_t count = 1);
+    void addPlayVideo(std::string videoName, bool skippable = false);
+    void addCallStoryIr(std::string fnOrStepsJson, EntityId self = EntityId{}, EntityId other = EntityId{},
+                        std::vector<int32_t> intArgs = {}, std::string npcSymbol = {});
+    void addKillNpc(EntityId entity);
 
     bool hasPendingOnceKey(std::string_view key) const;
     std::vector<EntityId> xpTargets() const;
@@ -358,6 +379,10 @@ class TxPlan final {
       MarkDialogKnown,
       FireTrigger,
       PlayDialogLine,
+      SpawnItemAtPoint,
+      PlayVideo,
+      CallStoryIr,
+      KillNpc,
       };
 
     struct Op final {
@@ -390,6 +415,7 @@ class TxPlan final {
       std::optional<DialogLineDef>     dialogLine;
       ItemPropValue                    stateVal;
       std::map<std::string, ItemPropValue> payload;
+      std::vector<int32_t>             intArgs;
       };
 
     std::string     ownerMod;

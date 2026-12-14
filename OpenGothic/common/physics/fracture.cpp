@@ -332,7 +332,9 @@ FractureHit FractureRule::hit(Melee kind) {
   return FractureHit::OneHand;
   }
 
-const FractureRule* FractureRule::classify(std::string_view visual) {
+namespace {
+
+const std::vector<FractureRule>& builtinFractureRules() {
   static const auto rules=[] {
     std::vector<FractureRule> value;
     std::istringstream csv(destructibleVobsCsv);
@@ -350,6 +352,46 @@ const FractureRule* FractureRule::classify(std::string_view visual) {
       }
     return value;
     }();
+  return rules;
+  }
+
+struct FractureRuntimeRules {
+  bool                      active = false;
+  std::vector<FractureRule> rules;
+  };
+
+FractureRuntimeRules& runtimeFractureRules() {
+  static FractureRuntimeRules st;
+  return st;
+  }
+
+}
+
+void FractureRule::setRuntimeRules(std::vector<FractureRule> custom, bool appendToBuiltins) {
+  auto& st = runtimeFractureRules();
+  st.rules.clear();
+  for(auto& r : custom) {
+    for(char& c : r.visualPattern)
+      c = char(std::toupper(static_cast<unsigned char>(c)));
+    if(!r.visualPattern.empty() && r.health > 0.f)
+      st.rules.push_back(std::move(r));
+    }
+  if(appendToBuiltins) {
+    const auto& base = builtinFractureRules();
+    st.rules.insert(st.rules.end(), base.begin(), base.end());
+    }
+  st.active = true;
+  }
+
+void FractureRule::clearRuntimeRules() {
+  auto& st = runtimeFractureRules();
+  st.active = false;
+  st.rules.clear();
+  }
+
+const FractureRule* FractureRule::classify(std::string_view visual) {
+  const auto& st = runtimeFractureRules();
+  const auto& rules = st.active ? st.rules : builtinFractureRules();
   const auto name=basename(visual);
   for(const auto& rule:rules)
     if(matches(rule.visualPattern,name)) return &rule;

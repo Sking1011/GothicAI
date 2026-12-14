@@ -1,7 +1,15 @@
 """Deal terms in model context (English) and the player’s deal window."""
 
+from .worldpack import active_story_policy, default_story_policy
+
+_GUILD_LABELS: dict[str, tuple[str, str, str]] = {
+    str(k): (str(v[0]), str(v[1]), str(v[2]))
+    for k, v in (default_story_policy().get("guild_labels") or {}).items()
+    if isinstance(v, (list, tuple)) and len(v) >= 3
+}
+
 # English, Russian and Polish. Named placeholders are filled after selecting the template.
-_TERMS = {
+_TERMS: dict[str, tuple[str, str, str]] = {
     "property": ("someone else's property", "чужую вещь", "cudzą rzecz"),
     "pickpocket_attempt": ("tried to pick a pocket", "пытался обчистить карман", "próbował okraść kieszeń"),
     "stole": ("took {value}", "взял {value}", "zabrał {value}"),
@@ -93,48 +101,29 @@ _TERMS = {
     "NPC_TALENT_SNEAK": ("sneaking", "умение красться", "skradanie się"),
     "NPC_TALENT_PICKPOCKET": ("pickpocketing", "карманная кража", "kradzież kieszonkowa"),
     "NPC_TALENT_ACROBAT": ("acrobatics", "акробатика", "akrobatyka"),
-    "GIL_WOLF": ("wolves", "волки", "wilki"),
-    "GIL_ORC": ("orcs", "орки", "orkowie"),
-    "GIL_UNDEADORC": ("undead orcs", "орки-нежить", "nieumarli orkowie"),
-    "GIL_DRAGON": ("dragons", "драконы", "smoki"),
-    "GIL_DRACONIAN": ("lizard men", "ящеролюди", "jaszczuroludzie"),
-    "GIL_SKELETON": ("skeletons", "скелеты", "szkielety"),
-    "GIL_ZOMBIE": ("zombies", "зомби", "zombie"),
-    "GIL_GOBBO": ("goblins", "гоблины", "gobliny"),
-    "GIL_LURKER": ("lurkers", "луркеры", "topielce"),
-    "GIL_SNAPPER": ("snappers", "снепперы", "zębacze"),
-    "GIL_SHADOWBEAST": ("shadowbeasts", "мракорисы", "cieniostwory"),
-    "GIL_TROLL": ("trolls", "тролли", "trolle"),
-    "GIL_DEMON": ("demons", "демоны", "demony"),
-    "GIL_HARPY": ("harpies", "гарпии", "harpie"),
-    "GIL_WARAN": ("lizards", "вараны", "warany"),
-    "GIL_SCAVENGER": ("scavengers", "падальщики", "ścierwojady"),
-    "GIL_MOLERAT": ("molerats", "кротокрысы", "kretoszczury"),
-    "GIL_GIANT_RAT": ("rats", "крысы", "szczury"),
-    "GIL_GIANT_BUG": ("field raiders", "полевые жуки", "polne bestie"),
-    "GIL_BLOODFLY": ("bloodflies", "кровавые мухи", "krwiopijcy"),
-    "GIL_MINECRAWLER": ("minecrawlers", "ползуны", "pełzacze"),
-    "GIL_SWAMPSHARK": ("swampsharks", "болотные акулы", "błotne węże"),
-    "GIL_ALLIGATOR": ("alligators", "аллигаторы", "aligatory"),
-    "GIL_STONEGOLEM": ("stone golems", "каменные големы", "kamienne golemy"),
-    "GIL_FIREGOLEM": ("fire golems", "огненные големы", "ogniste golemy"),
-    "GIL_ICEGOLEM": ("ice golems", "ледяные големы", "lodowe golemy"),
-    "GIL_SWAMPGOLEM": ("swamp golems", "болотные големы", "bagienne golemy"),
-    "GIL_SHEEP": ("sheep", "овцы", "owce"),
-    "GIL_BDT": ("bandits", "бандиты", "bandyci"),
-    "GIL_PIR": ("pirates", "пираты", "piraci"),
-    "GIL_DMT": ("seekers", "ищущие", "poszukiwacze"),
-    "GIL_MIL": ("militia", "ополченцы", "strażnicy"),
-    "GIL_PAL": ("paladins", "паладины", "paladyni"),
-    "GIL_SLD": ("mercenaries", "наёмники", "najemnicy"),
-    "GIL_BAU": ("farmers", "крестьяне", "rolnicy"),
-    "GIL_VLK": ("townsfolk", "горожане", "mieszkańcy miasta"),
+    **_GUILD_LABELS,
 }
 
 
-GUILDS = {symbol: names[1] for symbol, names in _TERMS.items() if symbol.startswith("GIL_")}
+GUILDS = {symbol: names[1] for symbol, names in _GUILD_LABELS.items()}
+
+
+def active_guilds() -> dict[str, str]:
+    raw = active_story_policy().get("guild_labels")
+    if isinstance(raw, dict):
+        return {
+            str(k): str(v[1])
+            for k, v in raw.items()
+            if isinstance(v, (list, tuple)) and len(v) >= 3
+        }
+    return dict(GUILDS)
 
 
 def term(key: str, lang: str, value: object = "") -> str:
     index = {"en": 0, "pl": 2}.get(lang, 1)
+    guild_labels = active_story_policy().get("guild_labels")
+    if isinstance(guild_labels, dict) and key in guild_labels:
+        entry = guild_labels[key]
+        if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+            return str(entry[index]).format(value=value)
     return _TERMS[key][index].format(value=value)

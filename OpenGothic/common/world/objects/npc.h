@@ -1482,6 +1482,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool                          tickMeleePosture(uint64_t dt);
     MeleeImpact::Posture           meleePosture;
     MeleeStamina::State            meleeStamina;
+    uint64_t                       meleeDodgeOverrideOrigin = 0;
+    std::optional<uint64_t>        meleeDodgeIFrameEndOverride;
     struct ItemUse final {
       size_t item = 0;
       uint64_t started = 0;

@@ -426,8 +426,6 @@ GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules)
       if(!fin.setEntry(ScriptVars::StateEntry))
         throw std::runtime_error("Missing runtime state in save");
       sp->loadRuntimeState(fin);
-      if(fin.setEntry("game/bennet"))
-        sp->loadBennetProgress(fin);
       if(modRuntime.hasMods())
         modkit::RpgStoryRuntime::setChapter(modRuntime.stateStore(), mr->storyChapterValue());
       }
@@ -525,9 +523,6 @@ void GameSession::save(Serialize &fout, std::string_view name, const Pixmap& scr
 
       fout.setEntry(ScriptVars::StateEntry);
       sp->saveRuntimeState(fout);
-
-      fout.setEntry("game/bennet");
-      sp->saveBennetProgress(fout);
       }
     fout.setEntry("game/mod-effect-flags");
     mr->saveEffectState(fout);
@@ -552,21 +547,22 @@ void GameSession::initMods() {
   std::vector<std::string> warnings;
   std::string err;
   bool ok = false;
+  std::filesystem::path gamePkgDir;
   if(Gothic::inst().isStandaloneGame()) {
-    ok = modRuntime.loadStandaloneGame(Gothic::inst().standaloneGameDir(), root, modRegistry, warnings, err);
-    if(!ok)
-      Log::e("Modkit standalone game load failed (", Gothic::inst().standaloneGameDir().string(), "): ", err);
+    gamePkgDir = Gothic::inst().standaloneGameDir();
     } else {
     std::error_code ec;
-    if(std::filesystem::is_regular_file(Resources::baseDir() / "mod.json", ec)) {
-      ok = modRuntime.loadGamePackage(Resources::baseDir(), root, modRegistry, false, warnings, err);
-      if(!ok)
-        Log::e("Modkit game package load failed (", Resources::baseDir().string(), "): ", err);
-      } else {
-      ok = modRuntime.loadFromDirectory(root, modRegistry, warnings, err);
-      if(!ok)
-        Log::e("Modkit load failed (", root.string(), "): ", err);
-      }
+    if(std::filesystem::is_regular_file(Resources::baseDir() / "mod.json", ec))
+      gamePkgDir = Resources::baseDir();
+    }
+  if(!gamePkgDir.empty()) {
+    ok = modRuntime.loadGamePackage(gamePkgDir, root, modRegistry, false, warnings, err);
+    if(!ok)
+      Log::e("Modkit game package load failed (", gamePkgDir.string(), "): ", err);
+    } else {
+    ok = modRuntime.loadFromDirectory(root, modRegistry, warnings, err);
+    if(!ok)
+      Log::e("Modkit load failed (", root.string(), "): ", err);
     }
   if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
     mr->setContentRegistry(&modRegistry);
@@ -987,6 +983,23 @@ auto GameSession::implChangeWorld(std::unique_ptr<GameSession>&& game,
   if(LoadProbe::enabled())
     LoadProbe::mark("change_begin",-1,"to="+std::string(w));
   auto probeT = LoadProbe::now();
+  if(wrld != nullptr) {
+    prevWorldName = std::string(wrld->name());
+    if(modRuntime.hasWorldLeaveHook()) {
+      modkit::RealWorldAdapter adapter(*wrld);
+      wireModAdapter(adapter, wrld.get(), &modRuntime.stateStore());
+      modkit::WorldLeaveHookInput leaveIn;
+      leaveIn.hero    = adapter.heroId();
+      leaveIn.worldId = std::string(wrld->name());
+      const auto dotPos = leaveIn.worldId.rfind('.');
+      leaveIn.worldStem = (dotPos == std::string::npos) ? leaveIn.worldId : leaveIn.worldId.substr(0, dotPos);
+      for(char& c : leaveIn.worldStem)
+        c = GothicText::asciiUpper(c);
+      leaveIn.nextWorld = std::string(w);
+      leaveIn.waypoint  = std::string(wayPoint);
+      modRuntime.evaluateWorldLeave(adapter, leaveIn);
+      }
+    }
   HeroStorage hdata;
   if(auto hero = wrld->player())
     hdata.save(*hero);
@@ -1032,7 +1045,7 @@ auto GameSession::implChangeWorld(std::unique_ptr<GameSession>&& game,
     activeRules->setInstanceNPC("HERO",*hero);
 
   probeT = LoadProbe::now();
-  initScripts(wss.isEmpty());
+  initScripts(wss.isEmpty(), wayPoint);
   if(LoadProbe::enabled())
     LoadProbe::mark("scripts_startup",LoadProbe::msSince(probeT),
                     "first="+std::to_string(wss.isEmpty())+" npcs="+std::to_string(wrld->npcCount()));
@@ -1169,7 +1182,7 @@ bool GameSession::isWorldKnown(std::string_view name) const {
   return false;
   }
 
-void GameSession::initScripts(bool firstTime) {
+void GameSession::initScripts(bool firstTime, std::string_view entryWaypoint) {
   LoadProbe::Startup::Scope probe(LoadProbe::Startup::Script,true);
   LoadProbe::Startup::Detail::Scope script("script_phase");
   auto wname = wrld->name();
@@ -1177,6 +1190,7 @@ void GameSession::initScripts(bool firstTime) {
   auto name  = (dot==std::string::npos ? wname : wname.substr(0,dot));
 
   if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
+    mr->applyWorldNavTolerances(wname);
     if(firstTime)
       mr->startupFloor().begin(wrld.get());
     const int32_t chapter   = mr->storyChapterValue();
@@ -1196,10 +1210,29 @@ void GameSession::initScripts(bool firstTime) {
       };
     auto res = modkit::RpgWorldStartup::run(
       *wrld, modRegistry, wrld->name(), firstTime, &mr->startupFloor(), flagReader, chapter, heroGuild);
-    if(auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded()) {
-      if(firstTime)
-        sp->runWorldStartup(name);
-      sp->runWorldEntry(name);
+    auto* sp = mr->storyPrograms();
+    if(sp != nullptr && sp->isLoaded())
+      sp->initNpcGlobals();
+    if(modRuntime.hasWorldEnterHook()) {
+      modkit::RealWorldAdapter adapter(*wrld);
+      wireModAdapter(adapter, wrld.get(), &modRuntime.stateStore());
+      modkit::WorldEnterHookInput enterIn;
+      enterIn.hero      = adapter.heroId();
+      enterIn.worldId   = std::string(wname);
+      enterIn.worldStem = std::string(name);
+      for(char& c : enterIn.worldStem)
+        c = GothicText::asciiUpper(c);
+      enterIn.prevWorld = prevWorldName;
+      if(!entryWaypoint.empty())
+        enterIn.waypoint = std::string(entryWaypoint);
+      else
+        enterIn.waypoint = wrld->startPoint().name;
+      enterIn.firstTime = firstTime;
+      enterIn.chapter   = mr->storyChapterValue();
+      enterIn.heroGuild = heroGuild;
+      (void)modRuntime.evaluateWorldEnter(adapter, enterIn);
+      if(sp != nullptr && sp->isLoaded())
+        sp->initNpcGlobals();
       }
     script.stop();
     LoadProbe::Startup::Scope placementProbe(LoadProbe::Startup::NpcPlacement);

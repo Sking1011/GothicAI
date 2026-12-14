@@ -53,9 +53,9 @@ class RpgPerceptionRuntime final {
     static void applyPresetByName(World& world, Npc& npc, std::string_view presetName,
                                   const RulesDef* rules = nullptr, bool fastPoll = false);
 
-    // Table-driven monster ecology predicates (G2/RPG defaults, zero VM).
-    static bool isMonsterPrey(uint32_t predatorGuild, uint32_t preyGuild) noexcept;
-    static bool isMonsterFleeOnly(uint32_t guild) noexcept;
+    // Data-driven monster ecology predicates (reads RulesDef::guildEcology when provided).
+    static bool isMonsterPrey(uint32_t predatorGuild, uint32_t preyGuild, const RulesDef* rules = nullptr) noexcept;
+    static bool isMonsterFleeOnly(uint32_t guild, const RulesDef* rules = nullptr) noexcept;
 
     // Returns true if `intruder` is currently inside a non-public room owned by `witness`'s guild (or an allied guild).
     static bool isRoomIntrusion(World& world, const Npc& witness, Npc& intruder,
