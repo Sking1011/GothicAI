@@ -720,20 +720,24 @@ struct PicklockSoundsDef final {
   };
 
 struct AivarSlotsDef final {
-  int32_t crimeType        = 4;
-  int32_t crimeDay         = 5;
-  int32_t pickedPocket     = 6;
-  int32_t attackReason     = 9;
-  int32_t absolutionLevel  = 16;
-  int32_t foodChoice       = 18;
-  int32_t positionStage    = 19;
-  int32_t selectSpell      = 20;
-  int32_t waitBeforeAttack = 23;
-  int32_t partyMember      = 36;
-  int32_t speciesId        = 43;
-  int32_t invChapter       = 49;
-  int32_t magicUser        = 51;
-  int32_t toughGuy         = 71;
+  int32_t crimeType        = 1;  // AIV_LastPlayerAR / AIV_NpcSawPlayerCommit
+  int32_t crimeDay         = 2;  // AIV_CrimeDay / AIV_NpcSawPlayerCommitDay
+  int32_t pickedPocket     = 6;  // AIV_PlayerHasPickedMyPocket
+  int32_t attackReason     = 9;  // AIV_AttackReason
+  int32_t partyMember      = 15; // AIV_PARTYMEMBER
+  int32_t foodChoice       = 18; // AIV_Food
+  int32_t positionStage    = 19; // AIV_TAPosition
+  int32_t selectSpell      = 20; // AIV_SelectSpell
+  int32_t waitBeforeAttack = 23; // AIV_WaitBeforeAttack
+  int32_t speciesId        = 43; // AIV_MM_Real_ID
+  int32_t absolutionLevel  = 46; // AIV_LastAbsolutionLevel / AIV_CrimeAbsolutionLevel
+  int32_t invChapter       = 49; // AIV_ChapterInv
+  int32_t magicUser        = 51; // AIV_MagicUser
+  int32_t toughGuy         = 57; // AIV_ToughGuy
+
+  static constexpr size_t clampSlot(int32_t slot, size_t fallback) noexcept {
+    return (slot >= 0 && size_t(slot) < 100u) ? size_t(slot) : fallback;
+    }
   };
 
 struct GuildEcologyDef final {

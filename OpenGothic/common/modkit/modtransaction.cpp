@@ -401,10 +401,12 @@ void TxPlan::addPlayVideo(std::string videoName, bool skippable) {
   ops.push_back(std::move(op));
   }
 
-void TxPlan::addCallStoryIr(std::string fnName, EntityId self, EntityId other, std::vector<int32_t> intArgs) {
+void TxPlan::addCallStoryIr(std::string fnOrStepsJson, EntityId self, EntityId other,
+                            std::vector<int32_t> intArgs, std::string npcSymbol) {
   Op op;
   op.kind         = OpKind::CallStoryIr;
-  op.strA         = std::move(fnName);
+  op.strA         = std::move(fnOrStepsJson);
+  op.strB         = std::move(npcSymbol);
   op.sourceEntity = self;
   op.entity       = other;
   op.intArgs      = std::move(intArgs);
@@ -1160,9 +1162,26 @@ bool TxPlan::commit(IWorldAdapter& world, const ContentRegistry& registry, ModSt
       case OpKind::PlayVideo:
         world.playVideo(op.strA, op.boolA);
         break;
-      case OpKind::CallStoryIr:
-        world.callStoryIr(op.strA, op.sourceEntity, op.entity, op.intArgs);
+      case OpKind::CallStoryIr: {
+        std::string_view trimmed = op.strA;
+        while(!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t' ||
+                                   trimmed.front() == '\r' || trimmed.front() == '\n'))
+          trimmed.remove_prefix(1);
+        if(!trimmed.empty() && (trimmed.front() == '[' || trimmed.front() == '{')) {
+          const EntityId npcEnt = op.sourceEntity.valid()
+                                    ? op.sourceEntity
+                                    : (!op.strB.empty() ? world.npcBySymbol(op.strB) : EntityId{});
+          const EntityId heroEnt = op.entity.valid() ? op.entity : world.heroId();
+          RpgStoryRuntime::ChapterAdvanceHook chAdv;
+          if(storyHooks.advanceChapter)
+            chAdv = storyHooks.advanceChapter;
+          (void)RpgStoryRuntime::executeStepsIr(
+            trimmed, &registry, state, world, heroEnt, npcEnt, ownerMod, chAdv);
+          } else {
+          world.callStoryIr(op.strA, op.sourceEntity, op.entity, op.intArgs);
+          }
         break;
+        }
       case OpKind::KillNpc:
         world.killNpc(op.entity);
         break;

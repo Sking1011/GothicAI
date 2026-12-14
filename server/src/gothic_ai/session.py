@@ -69,7 +69,7 @@ from .llm import LLMBackend
 from .meetings import Meetings
 from .memory import MemoryStore
 from .mercy import Mercy
-from .modkit import ModDesk
+from .modkit import ModDesk, make_engine_tool_dispatcher
 from .npc_crime_law import NpcCrimeLaw
 from .npc_crimes import NpcCrimes
 from .npc_will import NpcWill
@@ -108,7 +108,7 @@ from .vanilla import VanillaQuests
 from .voice import AsrClient, AudioSource, VoiceInput
 from .whereabouts import Whereabouts
 from .witnesses import Witnesses
-from .worldpack import WorldPack, build_session_resources
+from .worldpack import WorldPack, build_session_resources, set_active_story_policy
 from .wrath import Wrath
 
 log = logging.getLogger("gothic_ai")
@@ -308,6 +308,7 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         default_personas=env.personas,
     )
     state.world_pack = pack
+    set_active_story_policy(pack)
     journal = env.journal
     trace = env.trace
     done = env.done
@@ -400,9 +401,6 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             player_face=not args.no_player_face,
             hints=state.talk.asr_hints,
         )
-    if not getattr(args, "no_mods", False):
-        state.mod_desk = ModDesk(link, world_pack=pack, journal=journal)
-        state.dialogue.extensions.append(state.mod_desk)
     if graph is not None and not args.no_knowledge:
         # what each npc knows of the world as far as the story has got: its dialogs, quests, talk (M6)
         state.knowledge = Knowledge(link, graph, state.story)
@@ -433,6 +431,15 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     state.talk.view_of = state.incidents.view_of = perception.english
     # what really happened, the director's quests and the hero's lies about them (story graph, stage 4)
     state.chronicle = Chronicle(link, memory)
+    if not getattr(args, "no_mods", False):
+        state.mod_desk = ModDesk(
+            link,
+            world_pack=pack,
+            journal=journal,
+            chronicle=state.chronicle,
+            on_tool_call=make_engine_tool_dispatcher(link),
+        )
+        state.dialogue.extensions.append(state.mod_desk)
     feat_image_root = None
     if not args.no_feats and (
         args.scenario in {None, "feats", "live_director"}

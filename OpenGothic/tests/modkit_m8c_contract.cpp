@@ -1,5 +1,6 @@
 #include "common/game/archery.h"
 #include "common/game/meleedodge.h"
+#include "common/game/movealgo.h"
 #include "common/graphics/clothvisual.h"
 #include "common/modkit/contentregistry.h"
 #include "common/modkit/modgamerules.h"
@@ -154,6 +155,12 @@ end)
     CHECK(std::fabs(arena->navTolerances.slideAngleOverride - 52.0f) < 1e-4f);
     CHECK(std::fabs(arena->navTolerances.ledgeTolerance - 18.0f) < 1e-4f);
     }
+  rules.applyWorldNavTolerances("ARENA.ZEN");
+  CHECK(std::fabs(MoveAlgo::navTolerances().maxStepHeightCm - 65.0f) < 1e-4f);
+  CHECK(std::fabs(MoveAlgo::navTolerances().maxSlideAngleDeg - 52.0f) < 1e-4f);
+  CHECK(std::fabs(MoveAlgo::navTolerances().ledgeDropCm - 18.0f) < 1e-4f);
+  rules.applyWorldNavTolerances("UNKNOWN.ZEN");
+  CHECK(std::fabs(MoveAlgo::navTolerances().maxStepHeightCm) < 1e-4f);
 
   // 4. VOB physics runtime rules (replace_builtins = true -> G2 barrels excluded, Ashvale props included)
   const auto* mvAsh = MovableVobs::classifyVisual("ASH_KEG_01.3DS");
@@ -194,9 +201,33 @@ end)
     CHECK(res.cancel);
   }
 
+  // 6. Data reload clearing a single physics category (movable removed while cloth stays with replace_builtins=false)
+  {
+    modkit::ContentRegistry reloadReg;
+    writeTextFile(gameDir / "data" / "vob_physics.json", R"({
+      "vob_physics": {
+        "replace_builtins": false,
+        "cloth": [
+          {"visual": "ASH_BANNER_01", "pins": "y:max:2.0", "stiffness": 0.75, "material": "*"}
+        ]
+      }
+    })");
+    modkit::ModHost reloadHost;
+    std::vector<std::string> reloadWarn;
+    std::string reloadErr;
+    CHECK(reloadHost.loadStandaloneGame(gameDir, modsDir, reloadReg, reloadWarn, reloadErr));
+    rules.setContentRegistry(&reloadReg);
+    CHECK(MovableVobs::classifyVisual("ASH_KEG_01.3DS") == nullptr);
+    CHECK(MovableVobs::classifyVisual("NW_HARBOUR_BARREL_01.3DS") != nullptr);
+    CHECK(FractureRule::classify("ASH_CRATE_BIG.3DS") == nullptr);
+    CHECK(ClothVisual::supports("ASH_BANNER_01.3DS"));
+    CHECK(ClothVisual::supports("OC_LOB_FLAG_SMALL.3DS"));
+  }
+
   // Restore global tuning/rules cleanly
   MeleeDodge::resetTuning();
   Archery::resetTuning();
+  MoveAlgo::resetNavTolerances();
   MovableVobs::clearRuntimeRules();
   FractureRule::clearRuntimeRules();
   ClothVisual::clearRuntimeRules();

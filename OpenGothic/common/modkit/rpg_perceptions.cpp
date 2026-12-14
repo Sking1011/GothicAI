@@ -297,13 +297,18 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
     }
   const bool isHuman   = world.guildTraits().has(self.guild(), GuildTraits::Human);
 
+  const auto& aivarSlots = (cb.rules != nullptr) ? cb.rules->aivarSlots : world.contentRegistry().rules().aivarSlots;
+  const size_t sAttackReason = AivarSlotsDef::clampSlot(aivarSlots.attackReason, 9);
+  const size_t sWaitBefore   = AivarSlotsDef::clampSlot(aivarSlots.waitBeforeAttack, 23);
+  const size_t sPartyMember  = AivarSlotsDef::clampSlot(aivarSlots.partyMember, 15);
+
   auto triggerAttack = [&](Npc& target, int32_t reason, int32_t waitSec) {
     if(cb.startAttack) {
       cb.startAttack(self, target, reason, waitSec);
       return;
       }
-    self.handle().aivar[9]  = reason;  // AIV_AttackReason
-    self.handle().aivar[23] = waitSec; // AIV_WaitBeforeAttack
+    self.handle().aivar[sAttackReason] = reason;  // AIV_AttackReason
+    self.handle().aivar[sWaitBefore]   = waitSec; // AIV_WaitBeforeAttack
     self.setTarget(&target);
     const ScriptFn atk = world.rules().findFunction(isHuman ? "ZS_ATTACK" : "ZS_MM_ATTACK");
     if(atk.isValid())
@@ -508,7 +513,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
       const float maxRange = float(percRangeOr(cb.rules, "assessenemy", 1500));
       const float d = distBetween(self, *other);
       if(d <= maxRange) {
-        if(!isHuman && self.handle().aivar[15 /* AIV_PARTYMEMBER */] == 0 &&
+        if(!isHuman && self.handle().aivar[sPartyMember] == 0 &&
            self.handle().aivar[26 /* AIV_MM_ThreatenBeforeAttack */] != 0 &&
            !isMonsterPrey(self.guild(), other->guild(), cb.rules)) {
           if(const ScriptFn threat = world.rules().findFunction("ZS_MM_THREATENENEMY"); threat.isValid()) {
@@ -625,7 +630,7 @@ bool RpgPerceptionRuntime::dispatch(World& world, Npc& self, Npc* other, Npc* vi
   if(up == "B_ASSESSFIGHTSOUND" || up == "B_ASSESSFOLLOWFIGHTSOUND" || up == "B_ASSESSGUIDEFIGHTSOUND") {
     if(other == nullptr || victim == nullptr || self.isDown() || !isHuman)
       return true;
-    if(self.handle().aivar[15] == 1 && (other->isPlayer() || victim->isPlayer())) { // party member defends hero
+    if(self.handle().aivar[sPartyMember] == 1 && (other->isPlayer() || victim->isPlayer())) { // party member defends hero
       Npc* foe = other->isPlayer() ? victim : other;
       if(foe != nullptr && !foe->isDown())
         triggerAttack(*foe, 14, 0);

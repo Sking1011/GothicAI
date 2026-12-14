@@ -28,6 +28,12 @@ if [[ -n "$MAIN_WORKTREE" && -d "$MAIN_WORKTREE" ]]; then
 fi
 
 if git -C "$ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+  if ! git -C "$ROOT" merge-base --is-ancestor origin/main "refs/heads/$BRANCH"; then
+    BEHIND="$(git -C "$ROOT" rev-list --count "refs/heads/$BRANCH..origin/main")"
+    echo "ERROR: local branch '$BRANCH' is $BEHIND commit(s) behind origin/main." >&2
+    echo "Refusing to create a stale worktree. Rebase/update '$BRANCH' onto origin/main or choose a new branch name." >&2
+    exit 1
+  fi
   exec git -C "$ROOT" worktree add "$DEST" "$BRANCH"
 fi
 

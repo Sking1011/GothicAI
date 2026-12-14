@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from .game import GameError
 from .llm import Tool, ToolCall
 from .protocol import (
     GameMessage,
@@ -37,6 +38,7 @@ from .protocol import (
 from .turn import ToolOutcome
 
 if TYPE_CHECKING:
+    from .chronicle import Chronicle
     from .dialogue import Conversation, DialogueManager
     from .game import GameLink
     from .journal import Journal
@@ -136,6 +138,43 @@ ToolCallCallback = Callable[
 ]
 
 
+def make_engine_tool_dispatcher(link: GameLink) -> ToolCallCallback:
+    """Create a `ModDesk` callback that dispatches `ai.tool_call` to the engine via `story_effect`."""
+
+    async def _dispatch(
+        spec: ModToolSpec,
+        dialogue: DialogueManager,
+        conv: Conversation,
+        call: ToolCall,
+        snap: Snapshot | None,
+    ) -> ToolOutcome | None:
+        del dialogue, snap
+        fn = getattr(link, "mod_tool_call", None)
+        if not callable(fn):
+            return None
+        try:
+            res = fn(conv.npc, spec.name, call.arguments or {})
+            if inspect.isawaitable(res):
+                res = await res
+        except (GameError, TimeoutError, OSError) as err:
+            log.warning("modkit: ai.tool_call %s for %s failed: %s", spec.name, conv.npc, err)
+            return ToolOutcome(f"Mod tool {spec.name} failed: {err}", "rejected")
+        if not isinstance(res, Mapping) or not res.get("handled"):
+            return None
+        ok = bool(res.get("ok", True))
+        msg = str(res.get("response") or "").strip()
+        if not msg:
+            ctx: dict[str, Any] = {
+                "npc": conv.npc,
+                "name": conv.persona.name,
+                **{str(k): v for k, v in (call.arguments or {}).items()},
+            }
+            msg = _render_template(spec.response, ctx) if ok else "Action declined."
+        return ToolOutcome(msg, "accepted" if ok else "rejected")
+
+    return _dispatch
+
+
 class ModDesk:
     """TurnExtension projecting active Modkit catalog, quests, reputation, facts, and mod tools."""
 
@@ -146,10 +185,12 @@ class ModDesk:
         world_pack: WorldPack | None = None,
         tools: Sequence[Mapping[str, Any]] | None = None,
         journal: Journal | None = None,
+        chronicle: Chronicle | None = None,
         on_tool_call: ToolCallCallback | None = None,
     ) -> None:
         self.link = link
         self.journal = journal
+        self.chronicle = chronicle
         self.on_tool_call = on_tool_call
         self.mods: dict[str, ModInfoSnap] = {}
         self.items: dict[str, ModItemDefSnap] = {}
@@ -157,8 +198,13 @@ class ModDesk:
         self.quests: dict[str, ModQuestSnap] = {}
         self.factions: dict[str, ModFactionSnap] = {}
         self.facts: list[ModFactEntry] = []
+        self._base_quests: dict[str, ModQuestSnap] = {}
+        self._base_factions: dict[str, ModFactionSnap] = {}
+        self._base_facts: list[ModFactEntry] = []
         self._used_once: set[tuple[str, str]] = set()
         self._checkpoints: dict[tuple[str, int], _BranchSnapshot] = {}
+        self._synced_branch: str | None = None
+        self._synced_fact_count: int = 0
 
         raw_tools: Sequence[Mapping[str, Any]] = (
             tools if tools is not None else (world_pack.mod_tools if world_pack is not None else ())
@@ -167,55 +213,157 @@ class ModDesk:
         self.all_tools: tuple[Tool, ...] = tuple(spec.to_tool() for spec in self._tool_specs.values())
         link.listeners.append(self.on_message)
 
+    def _sync_from_chronicle(self, *, force: bool = False) -> None:
+        """Rehydrate branch-backed ModDesk v2 state from Chronicle/MemoryStore (survives restarts)."""
+        if self.chronicle is None:
+            return
+        branch = self.chronicle.branch
+        if branch is None:
+            return
+        entries = self.chronicle.facts()
+        if not force and branch == self._synced_branch and len(entries) == self._synced_fact_count:
+            return
+        self._synced_branch = branch
+        self._synced_fact_count = len(entries)
+        self.quests = copy.deepcopy(self._base_quests)
+        self.factions = copy.deepcopy(self._base_factions)
+        self.facts = list(self._base_facts)
+        self._used_once.clear()
+        for fact in entries:
+            kind = fact.get("fact")
+            if kind == "mod_tool_once":
+                npc = str(fact.get("npc", "")).upper()
+                tool = str(fact.get("tool", ""))
+                if npc and tool:
+                    self._used_once.add((npc, tool))
+            elif kind == "mod_desk_effect":
+                self._replay_persisted_effect(fact)
+
+    def _replay_persisted_effect(self, rec: Mapping[str, Any]) -> None:
+        op = str(rec.get("op", "")).lower()
+        if op == "fact":
+            text = str(rec.get("text", "")).strip()
+            if not text:
+                return
+            self._record_fact(
+                ModFactEntry(
+                    fact_id=str(rec.get("fact_id", "")),
+                    mod=str(rec.get("mod", "modkit")),
+                    scope=str(rec.get("scope", "global")),
+                    subject=str(rec.get("subject", "")),
+                    text=text,
+                    tags=[str(t) for t in (rec.get("tags") or ())],
+                    t=int(rec.get("t", 0)),
+                )
+            )
+        elif op == "quest":
+            qid = str(rec.get("id", "")).strip()
+            if not qid:
+                return
+            existing = self.quests.get(qid)
+            entries = list(existing.entries) if existing is not None else []
+            entry = str(rec.get("entry", "")).strip()
+            if entry:
+                entries.append(entry)
+            self.quests[qid] = ModQuestSnap(
+                id=qid,
+                title=str(rec.get("title", existing.title if existing else qid)),
+                status=str(rec.get("status", existing.status if existing else "running")),
+                summary=str(rec.get("summary", existing.summary if existing else "")),
+                entries=entries,
+            )
+        elif op == "reputation":
+            fid = str(rec.get("faction", "")).strip()
+            if not fid:
+                return
+            delta = int(rec.get("delta", 0))
+            existing_f = self.factions.get(fid)
+            if existing_f is not None:
+                self.factions[fid] = ModFactionSnap(
+                    id=existing_f.id,
+                    name=existing_f.name,
+                    reputation=existing_f.reputation + delta,
+                )
+            else:
+                self.factions[fid] = ModFactionSnap(
+                    id=fid,
+                    name=str(rec.get("name", fid)),
+                    reputation=delta,
+                )
+
+    def _mark_used_once(self, npc_upper: str, tool_name: str) -> None:
+        self._used_once.add((npc_upper, tool_name))
+        if self.chronicle is not None and self.chronicle.branch is not None:
+            self.chronicle.record({"fact": "mod_tool_once", "npc": npc_upper, "tool": tool_name})
+            self._synced_fact_count = len(self.chronicle.facts())
+
     def on_message(self, msg: GameMessage) -> None:
         match msg:
             case ModCatalog():
                 self._apply_catalog(msg)
             case ModFact():
-                self._record_fact(
-                    ModFactEntry(
-                        fact_id=msg.fact_id,
-                        mod=msg.mod,
-                        scope=msg.scope,
-                        subject=msg.subject,
-                        text=msg.text,
-                        tags=list(msg.tags),
-                        t=msg.t,
-                    )
+                entry = ModFactEntry(
+                    fact_id=msg.fact_id,
+                    mod=msg.mod,
+                    scope=msg.scope,
+                    subject=msg.subject,
+                    text=msg.text,
+                    tags=list(msg.tags),
+                    t=msg.t,
                 )
+                self._record_fact(entry)
+                self._record_fact(entry, target=self._base_facts)
             case Saved():
                 self._checkpoints[(msg.branch, msg.seq)] = _BranchSnapshot(
-                    quests=copy.deepcopy(self.quests),
-                    factions=copy.deepcopy(self.factions),
-                    facts=list(self.facts),
+                    quests=copy.deepcopy(self._base_quests if self.chronicle is not None else self.quests),
+                    factions=copy.deepcopy(self._base_factions if self.chronicle is not None else self.factions),
+                    facts=list(self._base_facts if self.chronicle is not None else self.facts),
                     used_once=set(self._used_once),
                 )
             case Session():
                 if msg.parent is not None:
                     snap = self._checkpoints.get((msg.parent, msg.parent_seq))
                     if snap is not None:
+                        self._base_quests = copy.deepcopy(snap.quests)
+                        self._base_factions = copy.deepcopy(snap.factions)
+                        self._base_facts = list(snap.facts)
                         self.quests = copy.deepcopy(snap.quests)
                         self.factions = copy.deepcopy(snap.factions)
                         self.facts = list(snap.facts)
                         self._used_once = set(snap.used_once)
                     else:
+                        self._base_quests.clear()
+                        self._base_factions.clear()
+                        self._base_facts.clear()
                         self.quests.clear()
                         self.factions.clear()
                         self.facts.clear()
                         self._used_once.clear()
                 elif msg.reason != "connect":
+                    self._base_quests.clear()
+                    self._base_factions.clear()
+                    self._base_facts.clear()
                     self.quests.clear()
                     self.factions.clear()
                     self.facts.clear()
                     self._used_once.clear()
+                if self.chronicle is not None:
+                    self._synced_branch = None
+                    self._synced_fact_count = 0
+                    self._sync_from_chronicle(force=True)
 
     def _apply_catalog(self, cat: ModCatalog) -> None:
         self.mods = {m.id: m for m in cat.mods}
         self.items = {it.id: it for it in cat.items}
         self.recipes = {r.id: r for r in cat.recipes}
-        self.quests = {q.id: q for q in cat.quests}
-        self.factions = {f.id: f for f in cat.factions}
-        self.facts = list(cat.facts[-_MAX_FACTS:])
+        self._base_quests = {q.id: q for q in cat.quests}
+        self._base_factions = {f.id: f for f in cat.factions}
+        self._base_facts = list(cat.facts[-_MAX_FACTS:])
+        self.quests = copy.deepcopy(self._base_quests)
+        self.factions = copy.deepcopy(self._base_factions)
+        self.facts = list(self._base_facts)
+        if self.chronicle is not None:
+            self._sync_from_chronicle(force=True)
         log.info(
             "mod_catalog: %d mod(s), %d item(s), %d recipe(s), %d quest(s), %d fact(s)",
             len(self.mods),
@@ -225,14 +373,20 @@ class ModDesk:
             len(self.facts),
         )
 
-    def _record_fact(self, entry: ModFactEntry) -> None:
-        for i, existing in enumerate(self.facts):
+    def _record_fact(
+        self,
+        entry: ModFactEntry,
+        *,
+        target: list[ModFactEntry] | None = None,
+    ) -> None:
+        buf = self.facts if target is None else target
+        for i, existing in enumerate(buf):
             if entry.fact_id and existing.fact_id == entry.fact_id:
-                self.facts[i] = entry
+                buf[i] = entry
                 return
-        self.facts.append(entry)
-        if len(self.facts) > _MAX_FACTS:
-            del self.facts[: len(self.facts) - _MAX_FACTS]
+        buf.append(entry)
+        if len(buf) > _MAX_FACTS:
+            del buf[: len(buf) - _MAX_FACTS]
 
     def has_data(self) -> bool:
         return bool(self.mods or self.quests or self.facts or self.factions or self._tool_specs)
@@ -252,6 +406,7 @@ class ModDesk:
         return None
 
     def tools(self, npc: str) -> list[Tool]:
+        self._sync_from_chronicle()
         if not self._tool_specs:
             return []
         npc_upper = npc.upper()
@@ -271,6 +426,7 @@ class ModDesk:
         call: ToolCall,
         snap: Snapshot | None,
     ) -> ToolOutcome | None:
+        self._sync_from_chronicle()
         spec = self._tool_specs.get(call.name)
         if spec is None:
             return None
@@ -286,7 +442,7 @@ class ModDesk:
                 result = await result
             if result is not None:
                 if spec.once and result.status == "accepted":
-                    self._used_once.add((npc_upper, spec.name))
+                    self._mark_used_once(npc_upper, spec.name)
                 return result
 
         ctx: dict[str, Any] = {
@@ -294,9 +450,11 @@ class ModDesk:
             "name": conv.persona.name,
             **{str(k): v for k, v in (call.arguments or {}).items()},
         }
-        await self._apply_effects(spec, dialogue, conv, ctx, snap)
+        err = await self._apply_effects(spec, dialogue, conv, ctx, snap)
+        if err is not None:
+            return ToolOutcome(err, "rejected")
         if spec.once:
-            self._used_once.add((npc_upper, spec.name))
+            self._mark_used_once(npc_upper, spec.name)
         if self.journal is not None:
             self.journal.add(
                 "mod_tool",
@@ -314,8 +472,32 @@ class ModDesk:
         conv: Conversation,
         ctx: Mapping[str, Any],
         snap: Snapshot | None,
-    ) -> None:
+    ) -> str | None:
         now_t = snap.t if snap is not None else 0
+        for eff in spec.effects:
+            if str(eff.get("do", "")).lower() != "give_item":
+                continue
+            item = _render_template(str(eff.get("item", "")), ctx).strip()
+            count = min(100, max(1, int(eff.get("count", 1))))
+            if not item:
+                continue
+            story_effect_fn = getattr(self.link, "story_effect", None)
+            if not callable(story_effect_fn):
+                return f"Cannot give {item}: game link does not support story_effect."
+            try:
+                res = story_effect_fn(
+                    conv.npc,
+                    [
+                        {"do": "create", "item": item, "count": count},
+                        {"do": "give", "item": item, "count": count, "to": "hero"},
+                    ],
+                )
+                if inspect.isawaitable(res):
+                    await res
+            except (GameError, TimeoutError, OSError) as err:
+                log.warning("modkit: give_item %s x%d for %s failed: %s", item, count, conv.npc, err)
+                return f"Could not transfer {item}: {err}"
+
         for eff in spec.effects:
             op = str(eff.get("do", "")).lower()
             if op == "fact":
@@ -326,17 +508,21 @@ class ModDesk:
                 scope = str(eff.get("scope", "global")).lower()
                 subject = _render_template(str(eff.get("subject", conv.npc if scope == "npc" else "")), ctx)
                 tags = [_render_template(str(t), ctx) for t in (eff.get("tags") or ())]
-                self._record_fact(
-                    ModFactEntry(
-                        fact_id=fact_id,
-                        mod=spec.mod or "modkit",
-                        scope=scope,
-                        subject=subject,
-                        text=text,
-                        tags=tags,
-                        t=now_t,
-                    )
-                )
+                rec = {
+                    "fact": "mod_desk_effect",
+                    "op": "fact",
+                    "fact_id": fact_id,
+                    "mod": spec.mod or "modkit",
+                    "scope": scope,
+                    "subject": subject,
+                    "text": text,
+                    "tags": tags,
+                    "t": now_t,
+                }
+                self._replay_persisted_effect(rec)
+                if self.chronicle is not None and self.chronicle.branch is not None:
+                    self.chronicle.record(rec)
+                    self._synced_fact_count = len(self.chronicle.facts())
             elif op == "quest":
                 qid = _render_template(str(eff.get("id", "")), ctx).strip()
                 if not qid:
@@ -345,28 +531,37 @@ class ModDesk:
                 title = _render_template(str(eff.get("title", existing.title if existing else qid)), ctx)
                 status = str(eff.get("status", existing.status if existing else "running"))
                 summary = _render_template(str(eff.get("summary", existing.summary if existing else "")), ctx)
-                entries = list(existing.entries) if existing is not None else []
                 entry = _render_template(str(eff.get("entry", "")), ctx).strip()
-                if entry:
-                    entries.append(entry)
-                self.quests[qid] = ModQuestSnap(
-                    id=qid, title=title, status=status, summary=summary, entries=entries
-                )
+                rec = {
+                    "fact": "mod_desk_effect",
+                    "op": "quest",
+                    "id": qid,
+                    "title": title,
+                    "status": status,
+                    "summary": summary,
+                    "entry": entry,
+                }
+                self._replay_persisted_effect(rec)
+                if self.chronicle is not None and self.chronicle.branch is not None:
+                    self.chronicle.record(rec)
+                    self._synced_fact_count = len(self.chronicle.facts())
             elif op == "reputation":
                 fid = _render_template(str(eff.get("faction", "")), ctx).strip()
                 if not fid:
                     continue
                 delta = int(eff.get("delta", 0))
-                existing_f = self.factions.get(fid)
-                if existing_f is not None:
-                    self.factions[fid] = ModFactionSnap(
-                        id=existing_f.id,
-                        name=existing_f.name,
-                        reputation=existing_f.reputation + delta,
-                    )
-                else:
-                    fname = _render_template(str(eff.get("name", fid)), ctx)
-                    self.factions[fid] = ModFactionSnap(id=fid, name=fname, reputation=delta)
+                fname = _render_template(str(eff.get("name", fid)), ctx)
+                rec = {
+                    "fact": "mod_desk_effect",
+                    "op": "reputation",
+                    "faction": fid,
+                    "name": fname,
+                    "delta": delta,
+                }
+                self._replay_persisted_effect(rec)
+                if self.chronicle is not None and self.chronicle.branch is not None:
+                    self.chronicle.record(rec)
+                    self._synced_fact_count = len(self.chronicle.facts())
             elif op == "intent":
                 dialogue.change_intent(
                     conv.npc,
@@ -378,16 +573,10 @@ class ModDesk:
                 note = _render_template(str(eff.get("text", "")), ctx).strip()
                 if note:
                     dialogue.remember(conv.npc, conv.persona.name, note)
-            elif op == "give_item":
-                item = _render_template(str(eff.get("item", "")), ctx).strip()
-                count = max(1, int(eff.get("count", 1)))
-                give_fn = getattr(self.link, "give_item", None)
-                if item and callable(give_fn):
-                    res = give_fn(conv.npc, item, count)
-                    if inspect.isawaitable(res):
-                        await res
+        return None
 
     def situation(self, npc: str) -> str | None:
+        self._sync_from_chronicle()
         lines: list[str] = []
 
         # 1. Hero's modded / custom-property gear visible in the latest snapshot

@@ -6,6 +6,7 @@
 #include "game/definitions/nativebasecatalog.h"
 #include "game/definitions/questclosuredata.h"
 #include "game/definitions/stockstoryprograms.h"
+#include "placementdefinitions.h"
 #include "stocklanguage.h"
 #include "utils/ascii.h"
 #include "utils/codepage.h"
@@ -16,6 +17,7 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -652,6 +654,62 @@ std::string generateWorldTransitionsLuau(const ExportContext& ctx) {
               }
             if(!symName.empty() && !point.empty())
               addonCh4.push_back({isNpc, sanitizeLocalId(symName, isNpc ? "npc" : "item"), point});
+            }
+          }
+        }
+      catch(...) {}
+      } else if(ctx.script != nullptr) {
+      // On a fresh BaseImport::write, world-placement.json is not yet written (it is generated later
+      // during native-base-v3 projection). Extract the exact same inputs directly from placement.json
+      // and the already-loaded DaedalusScript so shipped scripts/world_transitions.luau is complete.
+      try {
+        const auto placement = PlacementDefinitions::read(*ctx.outDir, ctx.sha);
+        for(const auto& row : placement.addonChapter4) {
+          const auto* extSym = ctx.script->find_symbol_by_index(row.external);
+          const auto* ptSym  = ctx.script->find_symbol_by_index(row.point);
+          if(extSym == nullptr || ptSym == nullptr || !extSym->is_external() ||
+             ptSym->type() != daedalus::DaedalusDataType::STRING || !ptSym->is_const())
+            continue;
+          const bool isNpc = (extSym->name() == "WLD_INSERTNPC");
+          if(!isNpc && extSym->name() != "WLD_INSERTITEM")
+            continue;
+          std::string symName;
+          if(isNpc && ctx.npcByIdx != nullptr) {
+            if(auto it = ctx.npcByIdx->find(row.instance); it != ctx.npcByIdx->end())
+              symName = it->second;
+            } else if(!isNpc && ctx.itemByIdx != nullptr) {
+            if(auto it = ctx.itemByIdx->find(row.instance); it != ctx.itemByIdx->end())
+              symName = it->second;
+            }
+          const std::string point = ptSym->get_string();
+          if(!symName.empty() && !point.empty())
+            addonCh4.push_back({isNpc, sanitizeLocalId(symName, isNpc ? "npc" : "item"), point});
+          }
+        }
+      catch(...) {}
+
+      try {
+        const auto* fnSym     = ctx.script->find_symbol_by_name("STARTUP_DRAGONISLAND");
+        const auto* calleeSym = ctx.script->find_symbol_by_name("LOG_ADDENTRY");
+        if(fnSym != nullptr && calleeSym != nullptr) {
+          std::array<daedalus::DaedalusInstruction, 2> args{};
+          for(auto pc = fnSym->address(); pc < ctx.script->size(); ) {
+            const auto op = ctx.script->instruction_at(pc);
+            pc += op.size;
+            if(op.op == daedalus::DaedalusOpcode::RSR)
+              break;
+            if(op.op == daedalus::DaedalusOpcode::BE && op.symbol == calleeSym->index() &&
+               args[0].op == daedalus::DaedalusOpcode::PUSHV && args[1].op == daedalus::DaedalusOpcode::PUSHV) {
+              const auto* lit = ctx.script->find_symbol_by_index(args[1].symbol);
+              if(lit != nullptr && lit->is_const() && lit->type() == daedalus::DaedalusDataType::STRING) {
+                dragonArrival = ctx.profile != nullptr
+                                  ? GothicText::fromLegacy(ctx.profile->textEncoding, lit->get_string())
+                                  : lit->get_string();
+                break;
+                }
+              }
+            args[0] = args[1];
+            args[1] = op;
             }
           }
         }

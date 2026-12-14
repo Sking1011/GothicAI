@@ -89,6 +89,7 @@ from .protocol import (
 from .purse import Purse, meeting_words
 from .talk_text import notice
 from .turn import ToolOutcome
+from .worldpack import active_currency_item
 
 if TYPE_CHECKING:
     from .bounty import Bounty
@@ -553,7 +554,8 @@ class Deal:
 
     def gold(self) -> int:
         """What the hero pays in gold now."""
-        return sum(g.count for g in (*self.hero_gives, *(d.give for d in self.repay)) if g.item == GOLD)
+        currency = active_currency_item()
+        return sum(g.count for g in (*self.hero_gives, *(d.give for d in self.repay)) if g.item == currency)
 
     def terms(self) -> str:
         """In the npc's words: what it gives and what the hero gives."""
@@ -609,6 +611,22 @@ class Deal:
         if self.xp:
             out.append({"do": "xp", "amount": self.xp})
         return out
+
+
+def _tool_for_currency(tool: Tool, currency: str) -> Tool:
+    if currency == GOLD:
+        return tool
+    params = deepcopy(tool.parameters)
+    try:
+        item_prop = params["properties"]["hero_later"]["items"]["properties"]["item"]
+        item_prop["description"] = f"Item script ID, {currency} for gold"
+    except (KeyError, TypeError):
+        pass
+    return Tool(
+        tool.name,
+        tool.description.replace(f"using {GOLD} for gold", f"using {currency} for gold"),
+        params,
+    )
 
 
 class Deals:
@@ -810,6 +828,7 @@ class Deals:
             tool = _NO_TRUCE_TOOLS[tool.description]
         if self.bounty is None:
             tool = _NO_SECRET_TOOLS[tool.description]
+        tool = _tool_for_currency(tool, active_currency_item())
         return [tool, APPRAISE_TOOL, WITHDRAW_TOOL] if npc.upper() in self.open else [tool, APPRAISE_TOOL]
 
     async def handle(
@@ -974,7 +993,8 @@ class Deals:
                     "Rejected: gate passage can only be sold for gold now, with no other terms.",
                     "rejected",
                 )
-            if not hero_gives or any(g.item != GOLD for g in hero_gives):
+            currency = active_currency_item()
+            if not hero_gives or any(g.item != currency for g in hero_gives):
                 return ToolOutcome("Rejected: the hero must pay gold now for passage.", "rejected")
             try:
                 why = await self.gates.bribe_error(npc, sum(g.count for g in hero_gives))
@@ -1013,7 +1033,7 @@ class Deals:
             secret=secret,
             item_labels=self.item_labels,
         )
-        if (price_items | wanted.keys()) - {GOLD}:
+        if (price_items | wanted.keys()) - {active_currency_item()}:
             payment = wanted.copy()
             for debt in repay:
                 give = debt.give
@@ -1277,7 +1297,7 @@ class Deals:
         if not refs:
             return ""
         paid = {give.item: give.count for give in gives}
-        if paid.get(GOLD, 0) > 0:
+        if paid.get(active_currency_item(), 0) > 0:
             return ""  # the victim agreed this price; the normal atomic transfer must still succeed
         wanted: dict[str, int] = {}
         for ref in refs:
@@ -1716,7 +1736,11 @@ class Deals:
             case "npc_later_paid" if f.get("deal") in self.npc_later:
                 self.npc_later[f["deal"]].paid = True
             case "debt":
-                give = Give(f.get("item", GOLD), int(f.get("count", 1)), f.get("name") or f.get("item", ""))
+                give = Give(
+                    f.get("item", active_currency_item()),
+                    int(f.get("count", 1)),
+                    f.get("name") or f.get("item", ""),
+                )
                 npc = f.get("npc", "")
                 self.debts[f["id"]] = Debt(f["id"], npc, f.get("npc_name") or npc, give, int(f["due"]))
             case "debt_paid" if f.get("id") in self.debts:

@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+import stat
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from .game import GameError, GameLink
@@ -45,27 +46,86 @@ class Temper:
     last_word: str = LAST_WORD
 
 
-def _resolve_card_image(raw_image: str, asset_root: Path | None) -> str:
-    if not raw_image:
-        return ""
-    p = Path(raw_image)
-    if p.is_absolute():
-        return str(p)
+def _is_unsafe_card_image_path(raw: str) -> bool:
+    if not raw or "\x00" in raw:
+        return True
+    if raw.startswith(("/", "\\")):
+        return True
+    if len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha():
+        return True
+    normalized = raw.replace("\\", "/")
+    posix = PurePosixPath(normalized)
+    if posix.is_absolute():
+        return True
+    return any(part in ("", ".", "..") for part in posix.parts)
+
+
+def _approved_asset_roots(
+    asset_root: Path | None,
+    extra_roots: Sequence[Path] = (),
+) -> list[Path]:
+    roots: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add(root: Path) -> None:
+        try:
+            resolved = root.resolve(strict=False)
+        except OSError:
+            return
+        if resolved not in seen and resolved.is_dir():
+            seen.add(resolved)
+            roots.append(resolved)
+
+    def _add_pack_root(base: Path) -> None:
+        _add(base)
+        _add(base / "assets")
+        if base.name == "ai":
+            _add(base.parent / "assets")
+
+    for overlay in reversed(extra_roots):
+        _add_pack_root(overlay)
     if asset_root is not None:
-        for base in (asset_root, asset_root / "assets", asset_root.parent / "assets"):
-            candidate = base / p
-            if candidate.is_file():
-                return str(candidate)
-    builtin = ASSETS / p
-    if builtin.is_file():
-        return str(builtin)
-    return str((asset_root / p) if asset_root is not None else builtin)
+        _add_pack_root(asset_root)
+    _add(ASSETS)
+    return roots
+
+
+def _resolve_card_image(
+    raw_image: str,
+    asset_root: Path | None,
+    *,
+    extra_roots: Sequence[Path] = (),
+) -> str:
+    raw = raw_image.strip()
+    if not raw:
+        return ""
+    if _is_unsafe_card_image_path(raw):
+        log.warning("wrath: rejecting unsafe card image path %r", raw_image)
+        return ""
+    rel = PurePosixPath(raw.replace("\\", "/"))
+    for root in _approved_asset_roots(asset_root, extra_roots):
+        try:
+            candidate = root.joinpath(*rel.parts).resolve(strict=True)
+        except OSError:
+            continue
+        if not candidate.is_relative_to(root):
+            log.warning("wrath: rejecting card image escaping root %s: %r", root, raw_image)
+            continue
+        try:
+            st = candidate.stat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            return str(candidate)
+    log.warning("wrath: card image %r not found inside approved asset roots", raw_image)
+    return ""
 
 
 def parse_tempers(
     raw: Mapping[str, Mapping[str, Any]] | None,
     *,
     asset_root: Path | None = None,
+    extra_roots: Sequence[Path] = (),
 ) -> dict[str, Temper]:
     if not raw:
         return {}
@@ -77,7 +137,11 @@ def parse_tempers(
         if not isinstance(card_raw, Mapping):
             card_raw = {}
         card = EndCard(
-            image=_resolve_card_image(str(card_raw.get("image", "")), asset_root),
+            image=_resolve_card_image(
+                str(card_raw.get("image", "")),
+                asset_root,
+                extra_roots=extra_roots,
+            ),
             title=str(card_raw.get("title", "")),
             text=str(card_raw.get("text", "")),
         )
@@ -140,7 +204,11 @@ class Wrath:
         if tempers is not None:
             self.tempers: dict[str, Temper] = {k.upper(): v for k, v in tempers.items()}
         elif world_pack is not None:
-            self.tempers = parse_tempers(world_pack.wraths, asset_root=world_pack.root)
+            self.tempers = parse_tempers(
+                world_pack.wraths,
+                asset_root=world_pack.root,
+                extra_roots=world_pack.overlays,
+            )
         else:
             self.tempers = dict(TEMPERS)
         self.scales: dict[tuple[str | None, str], Scales] = {}

@@ -261,7 +261,7 @@ export type TxContext = {
   play_dialog_line: (self: TxContext, player: EntityId, npc: EntityId, text: string, hero: boolean?, audio: string?, anim: string?) -> boolean,
   spawn_item_at: (self: TxContext, item_id: string, waypoint: string, count: number?) -> boolean,
   play_video: (self: TxContext, video_name: string) -> boolean,
-  call_story_ir: (self: TxContext, steps_json: string, npc_symbol: string?) -> boolean,
+  call_story_ir: (self: TxContext, steps_json_or_fn: string, npc_symbol_or_self: (string | EntityId)?, other: EntityId?, int_args: { number }?) -> boolean,
   kill_npc: (self: TxContext, entity: EntityId) -> boolean,
 }
 
@@ -496,12 +496,15 @@ export type TriggerFireResult = {
 
 export type WorldEnterCtx = {
   world: string,
+  world_id: string,
+  world_stem: string,
   prev_world: string,
   waypoint: string,
   hero: EntityId,
   chapter: number,
   hero_guild: number,
   first_enter: boolean,
+  first_time: boolean,
 }
 
 export type WorldEnterResult = {
@@ -511,6 +514,8 @@ export type WorldEnterResult = {
 
 export type WorldLeaveCtx = {
   world: string,
+  world_id: string,
+  world_stem: string,
   next_world: string,
   waypoint: string,
   hero: EntityId,

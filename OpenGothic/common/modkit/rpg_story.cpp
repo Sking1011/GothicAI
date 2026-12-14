@@ -119,7 +119,9 @@ class ModStoryIrHost final : public storygraph::NativeExecutionHost {
       }
 
     std::optional<int32_t> symbolIndex(std::string_view name) const override {
-      const std::string key = upperAscii(name);
+      // Preserve canonical namespaced IDs (e.g. "demo:key") verbatim so case-sensitive
+      // inventory/dialog lookups match; normalize legacy unnamespaced Daedalus symbols to uppercase.
+      const std::string key = (name.find(':') != std::string_view::npos) ? std::string(name) : upperAscii(name);
       for(size_t i = 0; i < symTable.size(); ++i) {
         if(symTable[i] == key)
           return int32_t(i + 1);

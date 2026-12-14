@@ -111,7 +111,7 @@ class GameSession final {
     bool         isWorldKnown(std::string_view name) const;
     void         initMods();
     void         syncModRuleCallbacks();
-    void         initScripts(bool firstTime);
+    void         initScripts(bool firstTime, std::string_view entryWaypoint = {});
     auto         implChangeWorld(std::unique_ptr<GameSession> &&game, std::string_view world, std::string_view wayPoint) -> std::unique_ptr<GameSession>;
     auto         findStorage(std::string_view name) -> const WorldStateStorage&;
 

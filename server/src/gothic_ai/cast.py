@@ -29,7 +29,7 @@ from .chronicle import Chronicle
 from .game import GameError, GameLink
 from .protocol import NpcSpec
 from .story import StoryPatches
-from .worldpack import default_story_policy
+from .worldpack import active_currency_item, active_story_policy, default_story_policy
 
 log = logging.getLogger(__name__)
 
@@ -202,11 +202,21 @@ def problems(spec: NpcSpec, symbols: Mapping[str, str], taken: Collection[str]) 
         if symbols.get(name) != want:
             out.append(f"{what} {name} нет в игре")
 
+    pol = active_story_policy()
+    kind_patterns = [
+        str(spec["pattern"])
+        for spec in (pol.get("casting_kinds") or {}).values()
+        if isinstance(spec, dict) and spec.get("pattern")
+    ]
+    templates_re = re.compile("|".join(kind_patterns)) if kind_patterns else TEMPLATES
+    guilds = frozenset(str(g) for g in (pol.get("cast_guilds") or ())) or GUILDS
+    currency = active_currency_item(pol)
+
     if not ID.fullmatch(spec.npc):
         out.append(f"персонаж режиссёра называется DIR_NPC_…: {spec.npc}")
     if spec.npc in taken:
         out.append(f"персонаж {spec.npc} уже есть")
-    if not TEMPLATES.fullmatch(spec.like):
+    if not templates_re.fullmatch(spec.like):
         out.append(
             f"шаблон — безымянный крестьянин, горожанин, наёмник или бандит скриптов, а не {spec.like}"
         )
@@ -215,8 +225,8 @@ def problems(spec: NpcSpec, symbols: Mapping[str, str], taken: Collection[str]) 
     if not spec.name.strip() or len(spec.name) > NAME_MAX:
         out.append(f"имя — от 1 до {NAME_MAX} знаков")
     if spec.guild is not None:
-        if spec.guild not in GUILDS:
-            out.append(f"гильдия — одна из {', '.join(sorted(GUILDS))}, а не {spec.guild}")
+        if spec.guild not in guilds:
+            out.append(f"гильдия — одна из {', '.join(sorted(guilds))}, а не {spec.guild}")
         else:
             kind(spec.guild, "const", "гильдии")
     if (look := spec.look) is not None:
@@ -239,7 +249,7 @@ def problems(spec: NpcSpec, symbols: Mapping[str, str], taken: Collection[str]) 
             out.append(f"кожа — одна из {', '.join(sorted(SKINS))}, а не {look.skin}")
     for thing in spec.items:
         kind(thing.item, "item", "предмета")
-        top = MAX_GOLD if thing.item == CURRENCY_ITEM else MAX_COUNT
+        top = MAX_GOLD if thing.item == currency else MAX_COUNT
         if not 1 <= thing.count <= top:
             out.append(f"{thing.item}: от 1 до {top}")
     if spec.routine:

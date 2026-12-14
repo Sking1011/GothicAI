@@ -255,12 +255,18 @@ void ModHost::bindStoryTxMethods(ModRuntime& mod, lua_State* L) {
     auto* r = runtimeFromUpvalue(ls);
     if(r->host->currentTx == nullptr)
       luaL_error(ls, "tx:call_story_ir called outside world.transaction");
-    const auto fnName = checkedText(ls, 2);
+    const auto fnOrJson = checkedText(ls, 2);
     EntityId selfEnt{};
     EntityId otherEnt{};
+    std::string npcSymbol;
     std::vector<int32_t> intArgs;
-    if(lua_gettop(ls) >= 3 && lua_isnumber(ls, 3))
-      selfEnt = EntityId{uint64_t(std::max(0.0, lua_tonumber(ls, 3)))};
+    if(lua_gettop(ls) >= 3) {
+      if(lua_type(ls, 3) == LUA_TSTRING) {
+        npcSymbol = std::string(checkedText(ls, 3));
+        } else if(lua_isnumber(ls, 3)) {
+        selfEnt = EntityId{uint64_t(std::max(0.0, lua_tonumber(ls, 3)))};
+        }
+      }
     if(lua_gettop(ls) >= 4 && lua_isnumber(ls, 4))
       otherEnt = EntityId{uint64_t(std::max(0.0, lua_tonumber(ls, 4)))};
     if(lua_gettop(ls) >= 5 && lua_istable(ls, 5)) {
@@ -273,7 +279,7 @@ void ModHost::bindStoryTxMethods(ModRuntime& mod, lua_State* L) {
         lua_pop(ls, 1);
         }
       }
-    r->host->currentTx->addCallStoryIr(std::string(fnName), selfEnt, otherEnt, std::move(intArgs));
+    r->host->currentTx->addCallStoryIr(std::string(fnOrJson), selfEnt, otherEnt, std::move(intArgs), std::move(npcSymbol));
     lua_pushboolean(ls, 1);
     return 1;
     });
@@ -613,11 +619,15 @@ WorldEnterHookResult ModHost::evaluateWorldEnter(IWorldAdapter& world, const Wor
         auto* c = static_cast<Ctx*>(ud);
         lua_newtable(s);
         lua_pushnumber(s, double(c->in->hero.raw));                             lua_rawsetfield(s, -2, "hero");
+        lua_pushlstring(s, c->in->worldId.data(), c->in->worldId.size());       lua_rawsetfield(s, -2, "world");
         lua_pushlstring(s, c->in->worldId.data(), c->in->worldId.size());       lua_rawsetfield(s, -2, "world_id");
         lua_pushlstring(s, c->in->worldStem.data(), c->in->worldStem.size());   lua_rawsetfield(s, -2, "world_stem");
         lua_pushlstring(s, c->in->prevWorld.data(), c->in->prevWorld.size());   lua_rawsetfield(s, -2, "prev_world");
+        lua_pushlstring(s, c->in->waypoint.data(), c->in->waypoint.size());     lua_rawsetfield(s, -2, "waypoint");
+        lua_pushboolean(s, c->in->firstTime ? 1 : 0);                           lua_rawsetfield(s, -2, "first_enter");
         lua_pushboolean(s, c->in->firstTime ? 1 : 0);                           lua_rawsetfield(s, -2, "first_time");
         lua_pushinteger(s, c->in->chapter);                                     lua_rawsetfield(s, -2, "chapter");
+        lua_pushinteger(s, c->in->heroGuild);                                   lua_rawsetfield(s, -2, "hero_guild");
         return 1;
         },
       [](lua_State* s, void* ud, int baseIdx) {
@@ -665,9 +675,11 @@ void ModHost::evaluateWorldLeave(IWorldAdapter& world, const WorldLeaveHookInput
         auto* c = static_cast<const WorldLeaveHookInput*>(ud);
         lua_newtable(s);
         lua_pushnumber(s, double(c->hero.raw));                           lua_rawsetfield(s, -2, "hero");
+        lua_pushlstring(s, c->worldId.data(), c->worldId.size());         lua_rawsetfield(s, -2, "world");
         lua_pushlstring(s, c->worldId.data(), c->worldId.size());         lua_rawsetfield(s, -2, "world_id");
         lua_pushlstring(s, c->worldStem.data(), c->worldStem.size());     lua_rawsetfield(s, -2, "world_stem");
         lua_pushlstring(s, c->nextWorld.data(), c->nextWorld.size());     lua_rawsetfield(s, -2, "next_world");
+        lua_pushlstring(s, c->waypoint.data(), c->waypoint.size());       lua_rawsetfield(s, -2, "waypoint");
         return 1;
         },
       nullptr,

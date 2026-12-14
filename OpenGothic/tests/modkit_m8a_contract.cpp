@@ -405,9 +405,80 @@ end)
     out.worldId   = "ADDONWORLD.ZEN";
     out.worldStem = "ADDONWORLD";
     out.nextWorld = "NEWWORLD.ZEN";
+    out.waypoint  = "NW_CITY_ENTRANCE";
     host.evaluateWorldLeave(world, out);
   }
   CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "LEFT_ADDONWORLD") == 1);
+
+  // 5. Codex review regressions:
+  //    (a) StoryIR NPC_HASITEMS preserves canonical namespaced item IDs ("demo:key" != "DEMO:KEY")
+  //    (b) WorldEnterCtx exposes SDK fields (world, first_enter, waypoint, hero_guild)
+  //    (c) tx:call_story_ir executes standalone JSON StoryIR steps directly without stock program runner
+  {
+    modkit::ContentRegistry demoReg;
+    std::string regErr;
+    modkit::ItemArchetype keyItem;
+    keyItem.id = "demo:key";
+    keyItem.runtimeId = modkit::ContentRegistry::ModItemIdBase + 1;
+    keyItem.ownerMod = "demo";
+    CHECK(demoReg.registerItem(keyItem, regErr));
+    CHECK(demoReg.freeze(regErr));
+
+    modkit::HeadlessWorldAdapter demoWorld(demoReg);
+    const auto demoHero = demoWorld.addActor("PC_HERO", true);
+    const auto demoNpc  = demoWorld.addActor("DEMO_GUARD", false);
+    demoWorld.giveItem(demoHero, "demo:key", 1, std::nullopt);
+
+    modkit::ModStateStore demoState;
+    const bool hasKey = modkit::RpgStoryRuntime::evaluateConditionIr(
+      R"([">=", ["call", "NPC_HASITEMS", ["inst", "OTHER"], ["sym", "demo:key"]], ["int", 1]])",
+      demoState, &demoWorld, demoHero, demoNpc, "DEMO_GUARD");
+    CHECK(hasKey);
+
+    const fs::path demoDir = tmpRoot / "demo_sdk_contract";
+    const fs::path emptyMods = tmpRoot / "demo_empty_mods";
+    fs::create_directories(emptyMods);
+    writeTextFile(demoDir / "mod.json", R"({
+      "id": "demo",
+      "title": "Demo",
+      "version": "1.0.0",
+      "kind": "game",
+      "sdk_api": "^3.0",
+      "scripts": ["scripts/main.luau"],
+      "game": {
+        "title": "Demo",
+        "entry_world": "DEMO.ZEN",
+        "start_waypoint": "WP_START"
+      }
+    })");
+    writeTextFile(demoDir / "scripts" / "main.luau", R"(
+hooks.register("world.enter", function(ctx)
+  if ctx.first_enter and ctx.world == "DEMO.ZEN" and ctx.waypoint == "WP_START" and ctx.hero_guild == 5 then
+    world.transaction(function(tx)
+      tx:call_story_ir('[{"do":"set","target":["var","IR_FROM_LUAU"],"value":["int",42]}]', "DEMO_GUARD")
+    end)
+    return { handled = true }
+  end
+  return { handled = false }
+end)
+)");
+    modkit::ContentRegistry demoHostReg;
+    modkit::ModHost demoHost;
+    std::vector<std::string> demoWarn;
+    std::string demoErr;
+    CHECK(demoHost.loadStandaloneGame(demoDir, emptyMods, demoHostReg, demoWarn, demoErr));
+    modkit::WorldEnterHookInput win;
+    win.hero      = demoHero;
+    win.worldId   = "DEMO.ZEN";
+    win.worldStem = "DEMO";
+    win.waypoint  = "WP_START";
+    win.firstTime = true;
+    win.chapter   = 1;
+    win.heroGuild = 5;
+    const auto wres = demoHost.evaluateWorldEnter(demoWorld, win);
+    CHECK(wres.handled);
+    CHECK(modkit::RpgStoryRuntime::flag(demoHost.stateStore(), "IR_FROM_LUAU") == 42);
+  }
 
   fs::remove_all(tmpRoot, ec);
   }

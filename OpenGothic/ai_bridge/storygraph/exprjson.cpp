@@ -129,6 +129,13 @@ struct Reader final {
     if(tag=="inst" || tag=="sym") {
       if(n<2)
         return fail(tag + ": no name");
+      if(tag=="sym" && v[1].IsString() &&
+         std::string_view(v[1].GetString(), v[1].GetStringLength()).find(':') != std::string_view::npos) {
+        auto nm = resourceName(std::string_view(v[1].GetString(), v[1].GetStringLength()));
+        if(nm.empty())
+          return fail("bad symbol");
+        return ex::sym(nm);
+        }
       auto nm = name(v[1], tag=="inst" ? "instance" : "symbol");
       if(nm.empty())
         return nullptr;

@@ -74,6 +74,15 @@ class MoveAlgo final {
       Dive,
       };
 
+    struct NavTolerances {
+      float maxStepHeightCm  = 0.f; // 0 = use guild STEP_HEIGHT
+      float maxSlideAngleDeg = 0.f; // 0 = use guild SLIDE_ANGLE
+      float ledgeDropCm      = 0.f; // 0 = use guild FALLDOWN_HEIGHT
+      };
+    static void                 setNavTolerances(const NavTolerances& t);
+    static void                 resetNavTolerances();
+    static const NavTolerances& navTolerances();
+
     static bool isClose(const Npc& npc, const Npc& p, float dist);
     static bool isClose(const Npc& npc, const WayPoint& p);
     static bool isClose(const Npc& npc, const WayPoint& p, float dist);
@@ -234,6 +243,7 @@ class MoveAlgo final {
       };
     struct GuildCache {
       uint32_t guild          = uint32_t(-1);
+      uint64_t navGen         = 0;
       float    stepHeight     = 50.f;
       float    slideAngle     = 0.f;
       float    slideAngle2    = 0.f;

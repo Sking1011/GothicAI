@@ -161,9 +161,10 @@ bool RpgRoutineRuntime::runItemBehavior(World& world, Npc& npc, std::string_view
   if(it == std::end(kItemRoutines))
     return false;
 
-  const auto& a = *it;
-  auto& stage      = npc.handle().aivar[kPositionStageAivar];
-  auto& foodChoice = npc.handle().aivar[18]; // AIV_Food (saved in NPC record)
+  const auto& a     = *it;
+  const auto& slots = world.contentRegistry().rules().aivarSlots;
+  auto& stage       = npc.handle().aivar[AivarSlotsDef::clampSlot(slots.positionStage, size_t(kPositionStageAivar))];
+  auto& foodChoice  = npc.handle().aivar[AivarSlotsDef::clampSlot(slots.foodChoice, 18)]; // AIV_Food (saved in NPC record)
   constexpr int32_t held = 0, enter = 1, walking = 2;
 
   const auto itemName = [&]() -> std::string_view {
@@ -337,7 +338,8 @@ bool RpgRoutineRuntime::runPointBehavior(World& world, Npc& npc, std::string_vie
     return false;
 
   result = kLoopContinue;
-  auto& stage = npc.handle().aivar[kPositionStageAivar];
+  const auto& slots = world.contentRegistry().rules().aivarSlots;
+  auto& stage = npc.handle().aivar[AivarSlotsDef::clampSlot(slots.positionStage, size_t(kPositionStageAivar))];
   const auto gotoWaypoint = [&] {
     NpcEngineCalls::gotoWaypoint(world, npc, npc.handle().wp);
     };
@@ -752,7 +754,8 @@ bool RpgRoutineRuntime::runMovementBehavior(World& world, Npc& npc, std::string_
       if(!hasBodyState(npc, BS_SWIM))
         npc.aiPush(AiQueue::aiSetWalkMode(WalkBit::WM_Run));
       npc.aiPush(AiQueue::aiGoToNpc(hero));
-      properties.aivar[kPositionStageAivar] = 0;
+      const auto& slots = world.contentRegistry().rules().aivarSlots;
+      properties.aivar[AivarSlotsDef::clampSlot(slots.positionStage, size_t(kPositionStageAivar))] = 0;
       }
     result = kLoopContinue;
     return true;
@@ -793,7 +796,8 @@ bool RpgRoutineRuntime::runRoamBehavior(World& world, Npc& npc, std::string_view
   constexpr int32_t inPosition = 0, outOfPosition = 1;
   constexpr std::array<std::string_view, 3> roamGestures = {"R_ROAM1", "R_ROAM2", "R_ROAM3"};
 
-  auto& stage = npc.handle().aivar[kPositionStageAivar];
+  const auto& slots = world.contentRegistry().rules().aivarSlots;
+  auto& stage = npc.handle().aivar[AivarSlotsDef::clampSlot(slots.positionStage, size_t(kPositionStageAivar))];
   const auto goToPoint = [&](std::string_view pt) {
     if(const auto* point = world.findFreePoint(npc, pt))
       npc.aiPush(AiQueue::aiGoToPoint(*point));

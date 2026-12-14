@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
     from .director import Director
 
-from .worldpack import default_story_policy
+from .worldpack import active_story_policy, default_story_policy
 
 log = logging.getLogger(__name__)
 
@@ -289,7 +289,8 @@ class Author:
         self.link = link
         self.graph = graph
         script_things = graph.things()
-        self._items = tuple(i for i in ITEMS if i not in script_things)
+        policy_items = tuple(str(x) for x in (active_story_policy().get("authoring_items") or ()))
+        self._items = tuple(i for i in policy_items if i not in script_things)
         self.patches = patches
         self.chronicle = chronicle
         self.director = director

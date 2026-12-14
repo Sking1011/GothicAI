@@ -13,8 +13,10 @@ class IStoryScriptHost;
 // in a dialog of its own, or as the consequence of a lie found out.
 struct StoryEffect final {
   std::string kind;     // give, xp, set, journal, end, attack, refuse_talk, routine, create, teach, calm, party,
-                        // knows, crime_memory, chest_take, knockout, wound
+                        // knows, crime_memory, chest_take, knockout, wound, mod_tool
   std::string item;     // give, create, chest_take: item instance
+  std::string tool;     // mod_tool: conversational AI tool name
+  std::string argsJson; // mod_tool: serialized JSON arguments object
   std::string chest;    // chest_take (v48): source chest's NpcChests id
   std::string by;       // knockout/wound (v59): other participant's npc instance
   int64_t     loss = 0; // knockout: winner's HP loss; wound: self's HP loss

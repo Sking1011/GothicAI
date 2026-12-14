@@ -10,6 +10,7 @@
 #include "game/archery.h"
 #include "game/gamehost.h"
 #include "game/meleedodge.h"
+#include "game/movealgo.h"
 #include "graphics/clothvisual.h"
 #include "physics/fracture.h"
 #include "world/movablevobs.h"
@@ -378,47 +379,49 @@ void ModGameRules::setContentRegistry(const ContentRegistry* reg) {
       Archery::resetTuning();
       }
     const auto& vp = registry->vobPhysics();
-    if(vp.hasConfig) {
-      const bool append = !vp.replaceBuiltins;
-      if(!vp.movable.empty() || vp.replaceBuiltins) {
-        std::vector<MovableVobs::Rule> mRules;
-        mRules.reserve(vp.movable.size());
-        for(const auto& m : vp.movable)
-          mRules.push_back({m.visualPattern, m.className, m.massMultiplier, m.blocksWalking});
-        MovableVobs::setRuntimeRules(std::move(mRules), append);
-        }
-      if(!vp.destructible.empty() || vp.replaceBuiltins) {
-        std::vector<FractureRule> dRules;
-        dRules.reserve(vp.destructible.size());
-        for(const auto& d : vp.destructible) {
-          FractureRule fr;
-          fr.visualPattern = d.visualPattern;
-          fr.className     = d.className;
-          fr.health        = d.health;
-          fr.threshold     = d.threshold;
-          fr.impactDamage  = d.impactDamage;
-          fr.arrowDamage   = d.arrowDamage;
-          fr.meleeWeapon   = d.meleeWeapon;
-          fr.meleeStrength = d.meleeStrength;
-          fr.fist          = d.fist;
-          fr.oneHand       = d.oneHand;
-          fr.twoHand       = d.twoHand;
-          dRules.push_back(std::move(fr));
-          }
-        FractureRule::setRuntimeRules(std::move(dRules), append);
-        }
-      if(!vp.cloth.empty() || vp.replaceBuiltins) {
-        std::vector<ClothVisual::Rule> cRules;
-        cRules.reserve(vp.cloth.size());
-        for(const auto& c : vp.cloth)
-          cRules.push_back({c.visual, c.pins, c.stiffness, c.material, c.capsule});
-        ClothVisual::setRuntimeRules(cRules, append);
-        }
+    const bool append = !vp.replaceBuiltins;
+    if(vp.hasConfig && (!vp.movable.empty() || vp.replaceBuiltins)) {
+      std::vector<MovableVobs::Rule> mRules;
+      mRules.reserve(vp.movable.size());
+      for(const auto& m : vp.movable)
+        mRules.push_back({m.visualPattern, m.className, m.massMultiplier, m.blocksWalking});
+      MovableVobs::setRuntimeRules(std::move(mRules), append);
       } else {
       MovableVobs::clearRuntimeRules();
+      }
+    if(vp.hasConfig && (!vp.destructible.empty() || vp.replaceBuiltins)) {
+      std::vector<FractureRule> dRules;
+      dRules.reserve(vp.destructible.size());
+      for(const auto& d : vp.destructible) {
+        FractureRule fr;
+        fr.visualPattern = d.visualPattern;
+        fr.className     = d.className;
+        fr.health        = d.health;
+        fr.threshold     = d.threshold;
+        fr.impactDamage  = d.impactDamage;
+        fr.arrowDamage   = d.arrowDamage;
+        fr.meleeWeapon   = d.meleeWeapon;
+        fr.meleeStrength = d.meleeStrength;
+        fr.fist          = d.fist;
+        fr.oneHand       = d.oneHand;
+        fr.twoHand       = d.twoHand;
+        dRules.push_back(std::move(fr));
+        }
+      FractureRule::setRuntimeRules(std::move(dRules), append);
+      } else {
       FractureRule::clearRuntimeRules();
+      }
+    if(vp.hasConfig && (!vp.cloth.empty() || vp.replaceBuiltins)) {
+      std::vector<ClothVisual::Rule> cRules;
+      cRules.reserve(vp.cloth.size());
+      for(const auto& c : vp.cloth)
+        cRules.push_back({c.visual, c.pins, c.stiffness, c.material, c.capsule});
+      ClothVisual::setRuntimeRules(cRules, append);
+      } else {
       ClothVisual::clearRuntimeRules();
       }
+    if(!activeWorldName.empty())
+      applyWorldNavTolerances(activeWorldName);
     if(r.focusNormal.valid) fNorm  = toFocusRecord(r.focusNormal);
     if(r.focusMelee.valid)  fMelee = toFocusRecord(r.focusMelee);
     if(r.focusRanged.valid) fRange = toFocusRecord(r.focusRanged);
@@ -444,6 +447,50 @@ void ModGameRules::setContentRegistry(const ContentRegistry* reg) {
     applyPercMap(registry->perceptionRanges());
     }
   syncPatchCaches();
+  }
+
+void ModGameRules::applyWorldNavTolerances(std::string_view worldName) {
+  activeWorldName.assign(worldName);
+  if(registry == nullptr || worldName.empty()) {
+    MoveAlgo::resetNavTolerances();
+    return;
+    }
+  auto upper = [](std::string_view sv) {
+    std::string out(sv);
+    for(char& c : out)
+      c = GothicText::asciiUpper(c);
+    return out;
+    };
+  auto stemOf = [](std::string_view sv) {
+    const auto slash = sv.find_last_of("/\\");
+    if(slash != std::string_view::npos)
+      sv.remove_prefix(slash + 1);
+    const auto dot = sv.rfind('.');
+    if(dot != std::string_view::npos)
+      sv = sv.substr(0, dot);
+    return sv;
+    };
+  const std::string wantFull = upper(worldName);
+  const std::string wantStem = upper(stemOf(worldName));
+  for(const auto& [id, wdef] : registry->worlds()) {
+    const auto& src = wdef.navTolerances;
+    if(wdef.disabled || (src.stepHeightOverride <= 0.f && src.slideAngleOverride <= 0.f && src.ledgeTolerance <= 0.f))
+      continue;
+    const std::string idUp   = upper(id);
+    const std::string fileUp = upper(wdef.worldFile);
+    const std::string fStem  = upper(stemOf(wdef.worldFile));
+    const auto colon = idUp.find(':');
+    const std::string localId = colon != std::string::npos ? idUp.substr(colon + 1) : idUp;
+    if(idUp == wantFull || localId == wantStem || fileUp == wantFull || fStem == wantStem) {
+      MoveAlgo::NavTolerances nt;
+      nt.maxStepHeightCm  = src.stepHeightOverride;
+      nt.maxSlideAngleDeg = src.slideAngleOverride;
+      nt.ledgeDropCm      = src.ledgeTolerance;
+      MoveAlgo::setNavTolerances(nt);
+      return;
+      }
+    }
+  MoveAlgo::resetNavTolerances();
   }
 
 void ModGameRules::syncPatchCaches() {

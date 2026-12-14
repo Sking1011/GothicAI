@@ -38,7 +38,7 @@ from .journal import Journal
 from .npc_cheat import breach, hearers, keeps
 from .protocol import ChatStatusCmd, DealTerm, GameMessage, HeroKill, NpcDied, RosterEntry, Session, Snapshot
 from .talk_text import notice
-from .worldpack import default_story_policy
+from .worldpack import active_currency_item, default_story_policy
 
 if TYPE_CHECKING:
     from .dialogue import Conversation, DialogueManager
@@ -71,7 +71,7 @@ class Give:
     stash: int = 0  # of the count, what the npc takes from its stash (created into its hands first)
 
     def text(self, lang: str = "en", labels: Mapping[str, str] | None = None) -> str:
-        if self.item == GOLD:
+        if self.item == active_currency_item():
             return gold_text(self.count, lang)
         name = labels.get(script_symbol(self.item), self.name) if labels and lang == "en" else self.name
         return f"{name} ×{self.count}" if self.count > 1 else name
@@ -448,8 +448,10 @@ class Stash:
 
     def text(self, npc: str) -> str:
         left = self.left(npc)
+        currency = active_currency_item()
         return "; ".join(
-            f"{gold_text(c, 'en') if i == GOLD else self.model_name(i)} ({i}) ×{c}" for i, c in left.items()
+            f"{gold_text(c, 'en') if i == currency else self.model_name(i)} ({i}) ×{c}"
+            for i, c in left.items()
         )
 
 

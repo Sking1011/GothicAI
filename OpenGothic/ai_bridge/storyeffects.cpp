@@ -6,6 +6,9 @@
 #include <utility>
 #include <vector>
 
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
 #include "game/inventory.h"
 #include "game/storyscripthost.h"
 #include "utils/ascii.h"
@@ -64,7 +67,8 @@ const Teaching* teaching(std::string_view kind) {
 std::string StoryEffect::read(const rapidjson::Value& x, IStoryScriptHost* script, StoryEffect& e) {
   using SymbolKind = IStoryScriptHost::SymbolKind;
   e.kind   = std::string(JsonRead::str(x,"do"));
-  e.item   = upper(JsonRead::str(x,"item"));
+  const auto rawItem = JsonRead::str(x,"item");
+  e.item   = (rawItem.find(':') != std::string_view::npos) ? std::string(rawItem) : upper(rawItem);
   e.chest  = upper(JsonRead::str(x,"chest"));
   e.teach  = std::string(JsonRead::str(x,"teach"));
   e.arg    = upper(JsonRead::str(x,"arg"));
@@ -180,6 +184,24 @@ std::string StoryEffect::read(const rapidjson::Value& x, IStoryScriptHost* scrip
   if(e.kind=="party") {
     if(script!=nullptr && !script->intConstant("AIV_PARTYMEMBER"))
       return "party: no AIV_PARTYMEMBER constant";
+    return {};
+    }
+  if(e.kind=="mod_tool") {
+    e.tool = std::string(JsonRead::str(x,"tool"));
+    if(e.tool.empty())
+      return "mod_tool: needs tool";
+    if(auto it = x.FindMember("args"); it!=x.MemberEnd()) {
+      if(it->value.IsString()) {
+        e.argsJson.assign(it->value.GetString(), it->value.GetStringLength());
+        } else {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+        it->value.Accept(w);
+        e.argsJson.assign(buf.GetString(), buf.GetSize());
+        }
+      } else {
+      e.argsJson = "{}";
+      }
     return {};
     }
   if(e.kind=="xp" || e.kind=="end")

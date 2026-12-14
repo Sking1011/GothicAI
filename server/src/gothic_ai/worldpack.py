@@ -13,6 +13,7 @@ import copy
 import json
 import logging
 from collections.abc import Mapping, Sequence
+from contextvars import ContextVar, Token
 from dataclasses import dataclass, field, fields
 from functools import cache
 from pathlib import Path
@@ -564,6 +565,47 @@ def default_wraths() -> dict[str, dict[str, Any]]:
 @cache
 def default_story_policy() -> dict[str, Any]:
     return _merge_dict_ops({}, _read_json(GAMEDATA_DIR / "story_policy.json"))
+
+
+_ACTIVE_STORY_POLICY: ContextVar[Mapping[str, Any] | None] = ContextVar(
+    "gothic_ai_active_story_policy", default=None
+)
+
+
+def set_active_story_policy(
+    policy: Mapping[str, Any] | WorldPack | None,
+) -> Token[Mapping[str, Any] | None]:
+    """Bind the active session's `WorldPack.story_policy` for the current async/thread context."""
+    resolved: Mapping[str, Any] | None
+    if isinstance(policy, WorldPack):
+        resolved = policy.story_policy
+    else:
+        resolved = policy
+    return _ACTIVE_STORY_POLICY.set(resolved)
+
+
+def reset_active_story_policy(token: Token[Mapping[str, Any] | None]) -> None:
+    _ACTIVE_STORY_POLICY.reset(token)
+
+
+def active_story_policy(
+    override: Mapping[str, Any] | WorldPack | None = None,
+) -> Mapping[str, Any]:
+    """Return the active WorldPack's story policy, falling back to Gothic II defaults only when unset."""
+    if isinstance(override, WorldPack):
+        return override.story_policy
+    if override is not None:
+        return override
+    bound = _ACTIVE_STORY_POLICY.get()
+    if bound is not None:
+        return bound
+    return default_story_policy()
+
+
+def active_currency_item(
+    override: Mapping[str, Any] | WorldPack | None = None,
+) -> str:
+    return str(active_story_policy(override).get("currency_item", "GOLD"))
 
 
 @cache

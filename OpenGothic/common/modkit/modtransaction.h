@@ -313,8 +313,8 @@ class TxPlan final {
     void addPlayDialogLine(EntityId player, EntityId npc, DialogLineDef line);
     void addSpawnItemAtPoint(std::string itemId, std::string waypoint, uint32_t count = 1);
     void addPlayVideo(std::string videoName, bool skippable = false);
-    void addCallStoryIr(std::string fnName, EntityId self = EntityId{}, EntityId other = EntityId{},
-                        std::vector<int32_t> intArgs = {});
+    void addCallStoryIr(std::string fnOrStepsJson, EntityId self = EntityId{}, EntityId other = EntityId{},
+                        std::vector<int32_t> intArgs = {}, std::string npcSymbol = {});
     void addKillNpc(EntityId entity);
 
     bool hasPendingOnceKey(std::string_view key) const;

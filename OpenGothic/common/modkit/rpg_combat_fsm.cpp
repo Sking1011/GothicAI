@@ -236,12 +236,16 @@ bool checkToughGuy(const Npc& npc, const RpgCombatFsmRuntime::Callbacks& cb) {
     return cb.isToughGuy(npc);
   if(cb.guilds != nullptr)
     return RpgCrimeRuntime::isToughGuy(npc, *cb.guilds);
-  return npc.handlePtr() && npc.handlePtr()->aivar[RpgCrimeRuntime::kToughGuyAivar] == 1;
+  const auto& slots = npc.world().contentRegistry().rules().aivarSlots;
+  const size_t sTough = AivarSlotsDef::clampSlot(slots.toughGuy, RpgCrimeRuntime::kToughGuyAivar);
+  return npc.handlePtr() && npc.handlePtr()->aivar[sTough] == 1;
   }
 
 bool hasAttackReasonToKill(const Npc& npc, const RpgCombatFsmRuntime::Callbacks& cb) {
   const auto h = npc.handlePtr();
-  const int32_t reason = h != nullptr ? h->aivar[9] : 0; // AIV_ATTACKREASON
+  const auto& slots = npc.world().contentRegistry().rules().aivarSlots;
+  const size_t sAr  = AivarSlotsDef::clampSlot(slots.attackReason, 9);
+  const int32_t reason = h != nullptr ? h->aivar[sAr] : 0; // AIV_ATTACKREASON
   auto ruleEq = [&](std::string_view key, int32_t fallback) {
     return reason == getIntRule(cb, key, fallback);
     };
@@ -256,7 +260,9 @@ bool isEvilTarget(const World& world, const Npc* target, const RpgCombatFsmRunti
   const int32_t gil = int32_t(target->guild());
   if(world.guildTraits().has(uint32_t(gil), GuildTraits::Undead))
     return true;
-  if(const auto th = target->handlePtr(); th != nullptr && th->aivar[43] == getIntRule(cb, "ID_TROLL_BLACK", 43))
+  const auto& slots = world.contentRegistry().rules().aivarSlots;
+  const size_t sSpecies = AivarSlotsDef::clampSlot(slots.speciesId, 43);
+  if(const auto th = target->handlePtr(); th != nullptr && th->aivar[sSpecies] == getIntRule(cb, "ID_TROLL_BLACK", 43))
     return true;
   if(const auto* mh = world.modHost(); mh != nullptr && mh->registry() != nullptr &&
      mh->registry()->rules().guildEcology.hasConfig) {
@@ -297,9 +303,10 @@ bool readyCombatSpell(Npc& npc, int32_t spell, int32_t mana) {
   }
 
 bool chooseCombatSpell(World& world, Npc& npc, Npc* target, const RpgCombatFsmRuntime::Callbacks& cb) {
-  constexpr size_t kSelectionAivar = 20; // AIV_SELECTSPELL
-  constexpr size_t kSpeciesAivar   = 43; // AIV_MM_REAL_ID
-  constexpr size_t kMagicUserAivar = 51; // AIV_MAGICUSER
+  const auto& slots              = world.contentRegistry().rules().aivarSlots;
+  const size_t kSelectionAivar   = AivarSlotsDef::clampSlot(slots.selectSpell, 20); // AIV_SELECTSPELL
+  const size_t kSpeciesAivar     = AivarSlotsDef::clampSlot(slots.speciesId, 43);   // AIV_MM_REAL_ID
+  const size_t kMagicUserAivar   = AivarSlotsDef::clampSlot(slots.magicUser, 51);   // AIV_MAGICUSER
 
   auto ruleInt = [&](std::string_view key, int32_t def = 0) {
     return getIntRule(cb, key, def);
@@ -761,7 +768,8 @@ bool RpgCombatFsmRuntime::runFreezeOrWhirlwindSpell(World& world, Npc& npc, std:
     int32_t damage = 0;
     if(freeze) {
       constexpr int32_t kFreezeDamage = 2, kFireDragon = 38, kFireLizard = 12, kIceDragon = 39;
-      const int32_t species = npc.handle().aivar[43]; // AIV_MM_REAL_ID
+      const auto& slots = world.contentRegistry().rules().aivarSlots;
+      const int32_t species = npc.handle().aivar[AivarSlotsDef::clampSlot(slots.speciesId, 43)]; // AIV_MM_REAL_ID
       const int32_t guild   = npc.handle().guild;
       if(species == kFireDragon || species == kFireLizard ||
          hasEcologyGuild(world, guild, &GuildEcologyDef::fireImmuneGuilds, kGilFireGolem))
@@ -1058,7 +1066,8 @@ bool RpgCombatFsmRuntime::runWatchFight(World& world, Npc& npc, std::string_view
   if(name != "ZS_WATCHFIGHT" && name != "ZS_WATCHFIGHT_LOOP" && name != "ZS_WATCHFIGHT_END")
     return false;
 
-  constexpr size_t kInPositionAivar = 19; // AIV_TAPOSITION
+  const auto& slots = world.contentRegistry().rules().aivarSlots;
+  const size_t kInPositionAivar = AivarSlotsDef::clampSlot(slots.positionStage, 19); // AIV_TAPOSITION
   constexpr size_t kLastTurnAivar   = 68; // AIV_STATETIME
   Npc* other  = cb.otherActor;
   Npc* victim = cb.victimActor;
@@ -1150,7 +1159,8 @@ bool RpgCombatFsmRuntime::runHumanLifecycleAndCombat(World& world, Npc& npc, std
   result = 0;
 
   auto awardVictoryXpOnce = [&]() {
-    constexpr size_t kPartyMemberAivar    = 15;
+    const auto& slots = world.contentRegistry().rules().aivarSlots;
+    const size_t kPartyMemberAivar        = AivarSlotsDef::clampSlot(slots.partyMember, 15);
     constexpr size_t kVictoryXpGivenAivar = 16;
     auto& aivar = npc.handle().aivar;
     if(aivar[kVictoryXpGivenAivar] != 0 || cb.otherActor == nullptr)

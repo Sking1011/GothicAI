@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from .places import Place, PlaceBook
     from .social import Social
 
-from .worldpack import default_story_policy
+from .worldpack import active_story_policy, default_story_policy
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +202,17 @@ class Sight:
 def armor_look(armor: str | None) -> tuple[str, str] | None:
     if not armor:
         return None
-    for prefix, look in ARMOR_LOOKS.items():
+    raw_looks = active_story_policy().get("armor_looks")
+    looks: dict[str, tuple[str, str]] = (
+        {
+            str(k): (str(v[0]), str(v[1]))
+            for k, v in raw_looks.items()
+            if isinstance(v, (list, tuple)) and len(v) >= 2
+        }
+        if isinstance(raw_looks, dict)
+        else ARMOR_LOOKS
+    )
+    for prefix, look in looks.items():
         if armor.upper().startswith(prefix):
             return look
     return None
@@ -637,7 +647,8 @@ _EN_ROOMS = {
 
 def _beast(o: Look) -> bool:
     """An animal or a monster, dead or alive: told by its kind, not by a name one has to know."""
-    return o.kind == "monster" or o.guild >= BEASTS
+    sep = int(active_story_policy().get("human_guild_separator", BEASTS))
+    return o.kind == "monster" or o.guild >= sep
 
 
 def _side(o: Look) -> str:

@@ -184,8 +184,10 @@ struct WorldEnterHookInput final {
   std::string worldId;
   std::string worldStem;
   std::string prevWorld;
+  std::string waypoint;
   bool        firstTime = false;
   int32_t     chapter   = 1;
+  int32_t     heroGuild = 0;
   };
 
 struct WorldEnterHookResult final {
@@ -198,6 +200,7 @@ struct WorldLeaveHookInput final {
   std::string worldId;
   std::string worldStem;
   std::string nextWorld;
+  std::string waypoint;
   };
 
 struct PerceptionAssessHookInput final {

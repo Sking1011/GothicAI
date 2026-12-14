@@ -996,6 +996,7 @@ auto GameSession::implChangeWorld(std::unique_ptr<GameSession>&& game,
       for(char& c : leaveIn.worldStem)
         c = GothicText::asciiUpper(c);
       leaveIn.nextWorld = std::string(w);
+      leaveIn.waypoint  = std::string(wayPoint);
       modRuntime.evaluateWorldLeave(adapter, leaveIn);
       }
     }
@@ -1044,7 +1045,7 @@ auto GameSession::implChangeWorld(std::unique_ptr<GameSession>&& game,
     activeRules->setInstanceNPC("HERO",*hero);
 
   probeT = LoadProbe::now();
-  initScripts(wss.isEmpty());
+  initScripts(wss.isEmpty(), wayPoint);
   if(LoadProbe::enabled())
     LoadProbe::mark("scripts_startup",LoadProbe::msSince(probeT),
                     "first="+std::to_string(wss.isEmpty())+" npcs="+std::to_string(wrld->npcCount()));
@@ -1181,7 +1182,7 @@ bool GameSession::isWorldKnown(std::string_view name) const {
   return false;
   }
 
-void GameSession::initScripts(bool firstTime) {
+void GameSession::initScripts(bool firstTime, std::string_view entryWaypoint) {
   LoadProbe::Startup::Scope probe(LoadProbe::Startup::Script,true);
   LoadProbe::Startup::Detail::Scope script("script_phase");
   auto wname = wrld->name();
@@ -1189,6 +1190,7 @@ void GameSession::initScripts(bool firstTime) {
   auto name  = (dot==std::string::npos ? wname : wname.substr(0,dot));
 
   if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
+    mr->applyWorldNavTolerances(wname);
     if(firstTime)
       mr->startupFloor().begin(wrld.get());
     const int32_t chapter   = mr->storyChapterValue();
@@ -1221,8 +1223,13 @@ void GameSession::initScripts(bool firstTime) {
       for(char& c : enterIn.worldStem)
         c = GothicText::asciiUpper(c);
       enterIn.prevWorld = prevWorldName;
+      if(!entryWaypoint.empty())
+        enterIn.waypoint = std::string(entryWaypoint);
+      else
+        enterIn.waypoint = wrld->startPoint().name;
       enterIn.firstTime = firstTime;
       enterIn.chapter   = mr->storyChapterValue();
+      enterIn.heroGuild = heroGuild;
       (void)modRuntime.evaluateWorldEnter(adapter, enterIn);
       if(sp != nullptr && sp->isLoaded())
         sp->initNpcGlobals();

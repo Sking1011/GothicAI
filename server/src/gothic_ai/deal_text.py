@@ -1,6 +1,6 @@
 """Deal terms in model context (English) and the player’s deal window."""
 
-from .worldpack import default_story_policy
+from .worldpack import active_story_policy, default_story_policy
 
 _GUILD_LABELS: dict[str, tuple[str, str, str]] = {
     str(k): (str(v[0]), str(v[1]), str(v[2]))
@@ -108,6 +108,22 @@ _TERMS: dict[str, tuple[str, str, str]] = {
 GUILDS = {symbol: names[1] for symbol, names in _GUILD_LABELS.items()}
 
 
+def active_guilds() -> dict[str, str]:
+    raw = active_story_policy().get("guild_labels")
+    if isinstance(raw, dict):
+        return {
+            str(k): str(v[1])
+            for k, v in raw.items()
+            if isinstance(v, (list, tuple)) and len(v) >= 3
+        }
+    return dict(GUILDS)
+
+
 def term(key: str, lang: str, value: object = "") -> str:
     index = {"en": 0, "pl": 2}.get(lang, 1)
+    guild_labels = active_story_policy().get("guild_labels")
+    if isinstance(guild_labels, dict) and key in guild_labels:
+        entry = guild_labels[key]
+        if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+            return str(entry[index]).format(value=value)
     return _TERMS[key][index].format(value=value)
