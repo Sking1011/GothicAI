@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-13",
+  "date": "2026-12-14",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
@@ -12,9 +12,9 @@
       "sha256",
       "bytes"
     ],
-    "files": 913,
-    "bytes": 1107281757,
-    "unique_objects": 877,
+    "files": 948,
+    "bytes": 1114308468,
+    "unique_objects": 912,
     "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
@@ -30,7 +30,7 @@
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 340,
+      "additional_installed_files_outside_staged_runtime_paths": 375,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
@@ -3686,6 +3686,10 @@
       ],
       "note": "Merged runtime indexes and installed-set receipt. Pin these bytes to reproduce the full installation.",
       "files": {
+        "animations/xsoma/manifest.json": [
+          "016e09c4b29314f2e7ad652c1e0b93c3e6f2a97e656a3679c8b4aae5a04eaf0b",
+          14917
+        ],
         "characters/characters.json": [
           "f9bb607c55758e71da33891e4d6923d763d7c3228d870b9b1819303b49ae1798",
           612
@@ -4439,10 +4443,6 @@
         "animations/xsoma/T_YES.json": [
           "7283912dca88ec5ef3fdd70c7d2bc96caa95961e945f8620bdf3853f916723a1",
           139484
-        ],
-        "animations/xsoma/manifest.json": [
-          "e7be866477c8e8c8575043fd141b9940fb6c27afd45e8363405f4d90ee779e0f",
-          7930
         ]
       },
       "entries": [
@@ -4624,6 +4624,193 @@
         "worlds/NEWWORLD/wet-zones.d/xardas_waterfall.json": [
           "fd8caddc90da98b3483e1e94ee74f7a1645cf81a98cd5a6e3efb5b24a8e2b276",
           2133
+        ]
+      }
+    },
+    "xsoma-animations-wave-m3": {
+      "decision": "accepted",
+      "evidence": [
+        "reports/content/2026-12-13-xsoma-m3-combat-1h/README.md",
+        "User acceptance 2026-12-14: 35 native HUM_RIG_SOMA 1H melee combat sidecars (GEM-X v5 video-reference pipeline across Novice/Fighter/Master + full-body 30.07 s T_1HSFREE + all 3 tiers of strafes/parries/slashes/combos/jump-backs), paired showcase v5 anim pop 0.0 / 0.0 cm, IK on 100%, Worst events: none"
+      ],
+      "note": "Wave M3 native X-SOMA 1H melee combat sidecars on HUM_RIG_SOMA.MDH via video-reference GEM-X -> SOMA-77 pipeline (3 looping S_1HRUN stances, full-body 30.07 s layer-2 T_1HSFREE sword drill, 6 T_1HATTACKL/R slashes, 3 S_1HATTACK forward combos, 1 T_1HATTACKMOVE upper-body slash, 9 T_1HPARADE_0* parries, 6 airborne T_1HJUMPB/T_1HPARADEJUMPB jump-backs, 6 T_1HRUNSTRAFEL/R strafes). Zero BIP01 retargeting; stance-stabilized stationary clips with root_motion.enabled=false and exact ZS_RIGHTHAND weapon alignment.",
+      "entries": [
+        "HUMANS:S_1HATTACK",
+        "HUMANS:S_1HRUN",
+        "HUMANS:T_1HATTACKL",
+        "HUMANS:T_1HATTACKMOVE",
+        "HUMANS:T_1HATTACKR",
+        "HUMANS:T_1HJUMPB",
+        "HUMANS:T_1HPARADEJUMPB",
+        "HUMANS:T_1HPARADE_0",
+        "HUMANS:T_1HPARADE_0_A2",
+        "HUMANS:T_1HPARADE_0_A3",
+        "HUMANS:T_1HRUNSTRAFEL",
+        "HUMANS:T_1HRUNSTRAFER",
+        "HUMANS:T_1HSFREE",
+        "HUMANS_1HST1:S_1HATTACK",
+        "HUMANS_1HST1:S_1HRUN",
+        "HUMANS_1HST1:T_1HATTACKL",
+        "HUMANS_1HST1:T_1HATTACKR",
+        "HUMANS_1HST1:T_1HJUMPB",
+        "HUMANS_1HST1:T_1HPARADEJUMPB",
+        "HUMANS_1HST1:T_1HPARADE_0",
+        "HUMANS_1HST1:T_1HPARADE_0_A2",
+        "HUMANS_1HST1:T_1HPARADE_0_A3",
+        "HUMANS_1HST1:T_1HRUNSTRAFEL",
+        "HUMANS_1HST1:T_1HRUNSTRAFER",
+        "HUMANS_1HST2:S_1HATTACK",
+        "HUMANS_1HST2:S_1HRUN",
+        "HUMANS_1HST2:T_1HATTACKL",
+        "HUMANS_1HST2:T_1HATTACKR",
+        "HUMANS_1HST2:T_1HJUMPB",
+        "HUMANS_1HST2:T_1HPARADEJUMPB",
+        "HUMANS_1HST2:T_1HPARADE_0",
+        "HUMANS_1HST2:T_1HPARADE_0_A2",
+        "HUMANS_1HST2:T_1HPARADE_0_A3",
+        "HUMANS_1HST2:T_1HRUNSTRAFEL",
+        "HUMANS_1HST2:T_1HRUNSTRAFER"
+      ],
+      "files": {
+        "animations/xsoma/HUMANS_1HST1__S_1HATTACK.json": [
+          "2abc0c59c8eef73e7866447e390176d181486032dd6affbaf13ba8ebb30577e9",
+          531699
+        ],
+        "animations/xsoma/HUMANS_1HST1__S_1HRUN.json": [
+          "29c9cabe910765980e906e2adcdc03e0e58b5ec0d49a5b8861c9a45ef93367e2",
+          428680
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HATTACKL.json": [
+          "fe84763f6107b38c5675d14aa95f1d1611911ff71b4433b087d72911bd228abb",
+          100914
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HATTACKR.json": [
+          "a924b85eb2c83097e0951f684869794e0c6e2ce3d0e0a0b3e002baa81e62b3c1",
+          104288
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HJUMPB.json": [
+          "099ee7c2a2c424ee4d8a93b3f06daa6659e44ce6cc8a6333b5c28380fa40bde7",
+          67183
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HPARADEJUMPB.json": [
+          "852045eaf5b48c37a821dae508f235a76d846e11367e60eb0b9c37b111074607",
+          67189
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HPARADE_0.json": [
+          "12994164fab87dc5d9add73823b376e288722f35073c8a19e7453c588751fa15",
+          67081
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HPARADE_0_A2.json": [
+          "d5e764bf030ae93ccfe6d86520bb79f6cec59dd4153b3164b8c0ba3d7d7b528d",
+          67151
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HPARADE_0_A3.json": [
+          "3a9890bb092b58240fa5b76a12210bb0395dbe6b8629bb6cb4433790b3e3bb1f",
+          67100
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HRUNSTRAFEL.json": [
+          "0d940d2a85f625c06be8eb4e4a51e879d23d7c94b5f60a103ed15a879c2f8529",
+          82485
+        ],
+        "animations/xsoma/HUMANS_1HST1__T_1HRUNSTRAFER.json": [
+          "fde47b075906e4680022e18c32bac863eb089338e58e3da9408f5163cdb30a14",
+          82399
+        ],
+        "animations/xsoma/HUMANS_1HST2__S_1HATTACK.json": [
+          "98f8bf1a2133b5ba9b5ae7e3964c8fd898625aed92ffeee07ac2b4cab0e601f1",
+          435918
+        ],
+        "animations/xsoma/HUMANS_1HST2__S_1HRUN.json": [
+          "5df9f9b069c3f94d14d2adad7e8ab0a5939678a2d8fda91f4401b47a1759f15d",
+          202902
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HATTACKL.json": [
+          "e169d3993eb208d15290b684cd8a13f91f555bff2f40398798a652c383fb43fb",
+          82275
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HATTACKR.json": [
+          "767071cb89f4aaf95f35808f76d973aee848a11736decf1e49cbcc28d2f178e1",
+          85638
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HJUMPB.json": [
+          "137bc283b0341b3e3a6c2ee630b9828a889f881bd14d1abb85248e08e1921e49",
+          67226
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HPARADEJUMPB.json": [
+          "0563ba77870c360b0e059e533242d491dbbc12e719245c7d6f2c794e538f567b",
+          67232
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HPARADE_0.json": [
+          "2f4f24a40f177bac29691ff2ace61c76403e079d6e7eaed00e1ecb70ff85c83a",
+          67060
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HPARADE_0_A2.json": [
+          "27506e40c74b5ee79d2f562ce55ba914f385125c4be36f58045510166370bec9",
+          67035
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HPARADE_0_A3.json": [
+          "a6103dfc22b2da9aafb4a608e677f2aef115185733aaf30d6b79f4078890eebc",
+          67078
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HRUNSTRAFEL.json": [
+          "988ed8465e5fdeff420c52515a3724db80d9582c46c4726d05487d6b3ea9f917",
+          82392
+        ],
+        "animations/xsoma/HUMANS_1HST2__T_1HRUNSTRAFER.json": [
+          "5234f86b0084fc588690da9be0069d5d4332c463a8ab196653e5b091a4f8eec7",
+          82406
+        ],
+        "animations/xsoma/HUMANS__S_1HATTACK.json": [
+          "9e343cb083e14e4db3d7fa47af0137e69ccf36b276f47f31e89f5f967b605fe6",
+          160097
+        ],
+        "animations/xsoma/HUMANS__S_1HRUN.json": [
+          "bde3538c0c38727fc4ab86866185011fabfbe2ed2cf5a7880720886b48bff9de",
+          193516
+        ],
+        "animations/xsoma/HUMANS__T_1HATTACKL.json": [
+          "96105b203914ea52783b0d01d5a2cbb667ce46949cf24a5adeabade6da9e2532",
+          122824
+        ],
+        "animations/xsoma/HUMANS__T_1HATTACKMOVE.json": [
+          "0293e936b9d2230064ecfb30e1e09c6d61720f57499b85fa9b95ee1e5a9de757",
+          97152
+        ],
+        "animations/xsoma/HUMANS__T_1HATTACKR.json": [
+          "62aa055d2f8959be1d638be93869daa24c5535007f91806cdabc14d683c6703a",
+          122670
+        ],
+        "animations/xsoma/HUMANS__T_1HJUMPB.json": [
+          "7dd90737b9c0b90994a5728d4ed54e69dd9747ec4b5a13bda1661d5a3703250c",
+          67205
+        ],
+        "animations/xsoma/HUMANS__T_1HPARADEJUMPB.json": [
+          "4b3465fdaa87e314195d91899de90952adb52115123dcf4fc54738d4688be20f",
+          67211
+        ],
+        "animations/xsoma/HUMANS__T_1HPARADE_0.json": [
+          "51c4a915ab0a7c7cd41bbf3e6746974d5dd30d7b4b0c1b52490613e486dc0a84",
+          67092
+        ],
+        "animations/xsoma/HUMANS__T_1HPARADE_0_A2.json": [
+          "a86938791c79cd4fdeed324982591a1a909bdc0c86ed2a8045ad8f6d90a730d5",
+          67112
+        ],
+        "animations/xsoma/HUMANS__T_1HPARADE_0_A3.json": [
+          "a477afbc4cba0163f5bc7bfb19319c43659000e6355367c2b2a09d8ec3627cc4",
+          67124
+        ],
+        "animations/xsoma/HUMANS__T_1HRUNSTRAFEL.json": [
+          "a0a1e9bcd0834c8c82066e8b6ed83fb4c686ff31d61898985c629f004843defd",
+          82414
+        ],
+        "animations/xsoma/HUMANS__T_1HRUNSTRAFER.json": [
+          "71ec3277c9e4f245fbec6058e90b6b23d38f6d831042fea72a9345ef61b19185",
+          82417
+        ],
+        "animations/xsoma/HUMANS__T_1HSFREE.json": [
+          "10d492ad81d8ee7fd28b3895981a4db939a7ce7603c279cb0695ec539a9a8955",
+          2849559
         ]
       }
     }

@@ -2063,6 +2063,45 @@ void testV4V5V6V7WithPilotWorld(const fs::path& repoRoot, const fs::path& tmpRoo
           CHECK(maxMatrixDiff(xpMid.shadowBone(zsRight), midRel) < 1e-2f);
         }
 
+        // Regression: transitioning from a hasMoveTr X-SOMA clip (e.g. T_1HJUMPB, -127 cm) back into
+        // a stationary X-SOMA clip (hasMoveTr == false, e.g. S_1HRUN) must NOT replay the accumulated
+        // root offset through blend.apply() as a backwards teleport + forward slide.
+        {
+          Animation::XsomaClipData idleClip = *atkSeq->xsoma;
+          idleClip.timing.hasMoveTr = false;
+          idleClip.timing.tr.clear();
+          idleClip.timing.moveTr = {};
+          const size_t rigRootIdx = somaRig->skeleton().findNode("Root");
+          size_t rootCol = size_t(-1);
+          for(size_t c = 0; c < idleClip.xsomaNodeIndex.size(); ++c)
+            if(idleClip.xsomaNodeIndex[c] == rigRootIdx)
+              rootCol = c;
+          CHECK(rootCol != size_t(-1));
+          const size_t stride = idleClip.xsomaNodeIndex.size();
+          for(uint32_t f = 0; f < idleClip.timing.numFrames; ++f)
+            idleClip.xsomaSamples[size_t(f) * stride + rootCol].position = {0.f, 0.f, 0.f};
+
+          Animation::Sequence idleSeq = *atkSeq;
+          idleSeq.name = "S_1HRUN_SYNTH";
+          idleSeq.xsoma = std::make_shared<Animation::XsomaClipData>(idleClip);
+
+          XsomaPose xpTrans;
+          xpTrans.bind(somaRig, humSkel);
+          // Drive hasMoveTr clip near its end (accumulated root Z > 100 cm)
+          xpTrans.evaluateXsomaClip(*atkSeq, *atkSeq->xsoma, 800, true,  100, makeIdentityMat(), 200);
+          xpTrans.evaluateXsomaClip(*atkSeq, *atkSeq->xsoma, 800, false, 400, makeIdentityMat(), 200);
+          xpTrans.flushSkeleton();
+          const float zBefore = xpTrans.shadowBone(humRoot).at(3, 2);
+          // Switch to stationary clip and step through its blend-in window (420..620 ms)
+          for(uint64_t step = 0; step < 10; ++step) {
+            const uint64_t tick = 420 + step * 20;
+            xpTrans.evaluateXsomaClip(idleSeq, *idleSeq.xsoma, step * 20, step == 0, tick, makeIdentityMat(), 201);
+            xpTrans.flushSkeleton();
+            const float zCur = xpTrans.shadowBone(humRoot).at(3, 2);
+            CHECK(std::fabs(zCur - zBefore) < 5.f);
+            }
+        }
+
         // Codex round 5 P2 regression: BS_CLIMB vertical root travel cancellation prevents double-rising
         {
           Animation::XsomaClipData climbClip = *atkSeq->xsoma;
@@ -2868,7 +2907,8 @@ void testV4V5V6V7WithPilotWorld(const fs::path& repoRoot, const fs::path& tmpRoo
           CHECK(sawNonZeroShift);
         }
 
-        // Bug 1: Mixed-layer BIP01 base + FullBody X-SOMA layer 2 falls back cleanly so layer 2 is NOT silently dropped
+        // Bug 1 / M3 layer > 1 FullBody support: layer 2 FullBody X-SOMA sidecar (e.g. HUMANS:T_1HSFREE)
+        // overrides the lower base layer natively on XsomaPose so full-body footwork is NOT silently dropped or truncated.
         {
           MeshObjects ownerB1, ownerBase;
           MdlVisual visB1, visBase;
@@ -2889,8 +2929,8 @@ void testV4V5V6V7WithPilotWorld(const fs::path& repoRoot, const fs::path& tmpRoo
             visBase.updateAnimation(nullptr, nullptr, *world, 20, i == 0, false);
             visB1.updateAnimation(nullptr, nullptr, *world, 20, i == 0, false);
             }
-          CHECK(!visB1.pose().usesXsomaSidecars());
-          CHECK(!visB1.xsomaPose()->isActive());
+          CHECK(visB1.pose().usesXsomaSidecars());
+          CHECK(visB1.xsomaPose()->isActive());
           CHECK(posDistance(visB1.pose().bone(lHandIdx), visBase.pose().bone(lHandIdx)) > 5.f);
           size_t c1 = 0, c0 = 0;
           const auto* p1 = visB1.skinPalette(c1);

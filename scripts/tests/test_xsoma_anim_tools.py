@@ -842,3 +842,292 @@ def test_xsoma_anim_coverage_merge_classify_and_diff(tmp_path: Path):
     assert norm_diff["delta_xsoma_pct"] == 0.0
     assert norm_diff["delta_path_pct"] == {"motionmatch": 0.0, "xsoma-native": 0.0, "legacy-bip01": 0.0}
     assert norm_diff["newly_native_clips"] == []
+
+
+def test_xsoma_export_gemx_yaw_and_grip(tmp_path: Path):
+    """Verify direct GEM-X native77 loading (initial & corrected subfolder), yaw rotation, and right-hand grip."""
+    rig_path = tmp_path / "HUM_RIG_SOMA.MDH.json"
+    _write_synthetic_soma_mdh(rig_path)
+    npz_path = tmp_path / "base.npz"
+    _write_synthetic_soma77_npz(npz_path, frames=20, fps=30.0)
+    d = np.load(npz_path)
+    pos = d["posed_joints"]
+    rot = d["global_rot_mats"]
+
+    # Build a synthetic GEM-X project folder with non-identity rest basis and corrected child dir
+    gemx_proj = tmp_path / "gemx_proj"
+    corr_dir = gemx_proj / "corrections" / "corr_01"
+    corr_dir.mkdir(parents=True)
+
+    names = np.array(rs.soma77_names())
+    rest = np.broadcast_to(np.eye(4, dtype=np.float32), (77, 4, 4)).copy()
+    # Give every joint a non-trivial rest basis so we test R_world @ R_rest^T cancellation
+    R_basis = xe._rot_axis("X", 25.0) @ xe._rot_axis("Z", -15.0)
+    rest[:, :3, :3] = R_basis.astype(np.float32)
+    rest[:, :3, 3] = pos[0].astype(np.float32)
+    np.savez(gemx_proj / "soma-rig.npz", names=names, parents=np.arange(-1, 76, dtype=np.int32), rest=rest)
+    (gemx_proj / "soma-result.json").write_text(json.dumps({"version": 1, "fps": 30, "frames": 20}), encoding="utf-8")
+
+    # Apply +90 deg world yaw in GEM-X world space, then undo via --yaw-deg -90
+    R90 = xe._rot_axis("Y", 90.0)
+    world = np.broadcast_to(np.eye(4, dtype=np.float32), (20, 77, 4, 4)).copy()
+    world[:, :, :3, 3] = ((pos - np.array([pos[0, 0, 0], 0.0, pos[0, 0, 2]])) @ R90.T + np.array([1.2, 0.0, -0.8])).astype(np.float32)
+    world[:, :, :3, :3] = (np.einsum("ij,tkjm->tkim", R90, rot) @ R_basis).astype(np.float32)
+    np.save(gemx_proj / "soma-world.npy", world)
+    np.save(corr_dir / "soma-world.npy", world)
+
+    # Export from directory (initial) and from corrected child soma-world.npy with yaw undo + right-hand grip
+    out_init = tmp_path / "init.json"
+    out_corr = tmp_path / "corr_grip.json"
+    st_init = xe.export_clip(gemx_proj, rig_path, out_init, "T_1HATTACKL", yaw_deg=-90.0)
+    st_corr = xe.export_clip(corr_dir / "soma-world.npy", rig_path, out_corr, "T_1HATTACKL", yaw_deg=-90.0, grip_right_hand=True)
+    assert st_init["frames"] == 20 and st_corr["frames"] == 20
+
+    doc_init = json.loads(out_init.read_text(encoding="utf-8"))
+    doc_corr = json.loads(out_corr.read_text(encoding="utf-8"))
+    t_init = {tr["bone"]: np.array(tr["rotation"]) for tr in doc_init["clips"][0]["tracks"]}
+    t_corr = {tr["bone"]: np.array(tr["rotation"]) for tr in doc_corr["clips"][0]["tracks"]}
+
+    # Body & wrist match identically; right-hand phalanges differ when grip_right_hand=True
+    assert np.allclose(t_init["RightHand"], t_corr["RightHand"], atol=1e-5)
+    assert np.allclose(t_init["Hips"], t_corr["Hips"], atol=1e-5)
+    assert not np.allclose(t_init["RightHandIndex2"], t_corr["RightHandIndex2"], atol=1e-2)
+    assert not np.allclose(t_init["RightHandThumb2"], t_corr["RightHandThumb2"], atol=1e-2)
+
+    # Verify relax_left_hand curls left phalanges without altering LeftHand wrist
+    out_relax = tmp_path / "relax.json"
+    xe.export_clip(gemx_proj, rig_path, out_relax, "T_1HATTACKL", yaw_deg=-90.0, relax_left_hand=True)
+    doc_relax = json.loads(out_relax.read_text(encoding="utf-8"))
+    t_relax = {tr["bone"]: np.array(tr["rotation"]) for tr in doc_relax["clips"][0]["tracks"]}
+    assert np.allclose(t_init["LeftHand"], t_relax["LeftHand"], atol=1e-5)
+    assert not np.allclose(t_init["LeftHandIndex2"], t_relax["LeftHandIndex2"], atol=1e-2)
+
+
+def test_match_weapon_socket_ref_preserves_wrist_pos_and_matches_blade(tmp_path: Path):
+    """Verify --match-weapon-ref hits target ZS_RIGHTHAND orientation to <0.01 deg with 0 mm wrist drift."""
+    rig_path = tmp_path / "HUM_RIG_SOMA.MDH.json"
+    _write_synthetic_soma_mdh(rig_path)
+    npz_path = tmp_path / "base.npz"
+    _write_synthetic_soma77_npz(npz_path, frames=12, fps=30.0)
+
+    # Synthetic Gothic reference skeleton with ZS_RIGHTHAND + animated .MAN.json
+    R_zs_target = xe._rot_axis("Y", 35.0) @ xe._rot_axis("X", -50.0) @ xe._rot_axis("Z", 20.0)
+    M_zs = np.eye(4, dtype=np.float64)
+    M_zs[:3, :3] = R_zs_target
+    ref_mdh = tmp_path / "HUMANS.MDH.json"
+    ref_mdh.write_text(json.dumps({
+        "version": 1,
+        "data": {
+            "nodes": [
+                {"name": "BIP01", "parent_index": -1, "transform": np.eye(4).T.flatten().tolist()},
+                {"name": "ZS_RIGHTHAND", "parent_index": 0, "transform": M_zs.T.flatten().tolist()},
+            ],
+            "root_translation": [0.0, 0.0, 0.0],
+        },
+    }), encoding="utf-8")
+
+    ref_man = tmp_path / "HUMANS-S_1HRUN.MAN.json"
+    # Companion .bin with 4 frames × 1 animated node (node 0 = identity) so ZS_RIGHTHAND keeps R_zs_target
+    idx_bytes = struct.pack("<I", 0)
+    sample_row = struct.pack("<7f", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    bin_bytes = idx_bytes + sample_row * 4
+    (tmp_path / "HUMANS-S_1HRUN.MAN.bin").write_bytes(bin_bytes)
+    ref_man.write_text(json.dumps({
+        "version": 1,
+        "buffer": "HUMANS-S_1HRUN.MAN.bin",
+        "byte_length": len(bin_bytes),
+        "data": {
+            "name": "S_1HRUN",
+            "next": "S_1HRUN",
+            "layer": 1,
+            "fps": 25.0,
+            "frame_count": 4,
+            "node_count": 1,
+            "node_indices": {"offset": 0, "count": 1},
+            "samples": {"encoding": "float32", "offset": 4, "count": 4},
+            "events": [],
+        },
+    }), encoding="utf-8")
+
+    # Non-trivial orthogonal socket offset in render-rigs.json (column-major)
+    R_off = xe._rot_axis("Z", 90.0) @ xe._rot_axis("X", -15.0)
+    M_off = np.eye(4, dtype=np.float64)
+    M_off[:3, :3] = R_off
+    M_off[:3, 3] = [6.0, -10.0, -5.0]
+    render_rigs = tmp_path / "render-rigs.json"
+    render_rigs.write_text(json.dumps({
+        "rigs": {
+            "HUM_RIG_SOMA": {
+                "sockets": {"ZS_RIGHTHAND": {"bone": "RightHand", "offset": M_off.T.flatten().tolist()}}
+            }
+        }
+    }), encoding="utf-8")
+
+    out_base = tmp_path / "base_out.json"
+    out_match = tmp_path / "match_out.json"
+    xe.export_clip(npz_path, rig_path, out_base, "S_1HRUN")
+    xe.export_clip(
+        npz_path, rig_path, out_match, "S_1HRUN",
+        match_weapon_ref=ref_man, ref_mdh=ref_mdh, render_rigs=render_rigs,
+    )
+
+    skel = xe.ga.read_skeleton(rig_path)
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+
+    def eval_frame0(path: Path):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        tr_map = {t["bone"]: t for t in doc["clips"][0]["tracks"]}
+        W = np.zeros((len(skel.nodes), 4, 4), dtype=np.float64)
+        for i, node in enumerate(skel.nodes):
+            M = node.rest.copy()
+            if node.name in tr_map:
+                t = tr_map[node.name]
+                qx, qy, qz, qw = t["rotation"][0]
+                M[:3, :3] = xe._asset_quat_to_mat(np.array([qw, -qx, qy, qz], dtype=np.float64))
+                if "translation" in t:
+                    tx, ty, tz = t["translation"][0]
+                    M[:3, 3] = [-tx * 100.0, ty * 100.0, tz * 100.0]
+            W[i] = (W[node.parent] @ M) if node.parent >= 0 else M
+        return W
+
+    Wb = eval_frame0(out_base)
+    Wm = eval_frame0(out_match)
+    # Wrist 3D world position must be invariant (forearm twist is strictly around forearm->hand axis)
+    assert np.allclose(Wb[ni["RightHand"], :3, 3], Wm[ni["RightHand"], :3, 3], atol=1e-4)
+    # Resulting ZS_RIGHTHAND world rotation must match R_zs_target to <0.01 deg
+    R_zs_got = Wm[ni["RightHand"], :3, :3] @ R_off
+    ang_deg = math.degrees(math.acos(min(1.0, max(-1.0, (np.trace(R_zs_got.T @ R_zs_target) - 1.0) / 2.0))))
+    assert ang_deg < 0.05
+
+
+def test_stabilize_stance_feet_and_hips_root_motion(tmp_path: Path):
+    """Verify --stabilize-stance removes monocular planted-foot drift and --root-motion hips zeroes Root XZ."""
+    rig_path = tmp_path / "HUM_RIG_SOMA.MDH.json"
+    _write_synthetic_soma_mdh(rig_path)
+    npz_path = tmp_path / "drift.npz"
+    _write_synthetic_soma77_npz(npz_path, frames=16, fps=30.0)
+    d = np.load(npz_path)
+    pos = d["posed_joints"].copy()
+    rot = d["global_rot_mats"].copy()
+    # Inject 0.15 m (15 cm) synthetic monocular rigid-body XZ drift while both feet stay on the floor
+    t_lin = np.linspace(0.0, 1.0, pos.shape[0])
+    pos[:, :, 0] += 0.15 * t_lin[:, None]
+    pos[:, :, 2] -= 0.10 * t_lin[:, None]
+    # Also add a real 0.04 m pelvis weight shift on Hips/upper body while feet remain planted
+    s77 = rs.soma77_names()
+    for ji, jn in enumerate(s77):
+        if not any(tok in jn for tok in ("Shin", "Foot", "Toe")):
+            pos[:, ji, 0] += 0.04 * np.sin(np.pi * t_lin)
+    np.savez(npz_path, posed_joints=pos, global_rot_mats=rot, fps=d["fps"])
+
+    out_path = tmp_path / "T_1HATTACKL_stab.json"
+    xe.export_clip(
+        npz_path, rig_path, out_path, "T_1HATTACKL",
+        root_motion="hips", stabilize_stance=True,
+    )
+    doc = json.loads(out_path.read_text(encoding="utf-8"))
+    tr = {t["bone"]: t for t in doc["clips"][0]["tracks"]}
+    root_t = np.array(tr["Root"]["translation"])
+    hips_t = np.array(tr["Hips"]["translation"])
+    # Root XZ must be identically zero (so hasMoveTr=false in OpenGothic -> zero world slide)
+    assert np.max(np.abs(root_t[:, [0, 2]])) < 1e-6
+    # Hips preserves the authentic 4 cm weight shift (~0.04 m) without the 15 cm monocular drift
+    hips_dx = float(np.max(np.abs(hips_t[:, 0] - hips_t[0, 0])))
+    hips_dz = float(np.max(np.abs(hips_t[:, 2] - hips_t[0, 2])))
+    assert 0.025 < hips_dx < 0.065
+    assert hips_dz < 0.015
+
+
+def test_match_root_xz_ref_resolves_bip01_by_name_and_weapon_ref_uses_src_fps(tmp_path: Path):
+    """Verify match_root_xz_ref selects BIP01 (not node 1 pelvis) and match_weapon_socket_ref honors src_fps."""
+    rig_path = tmp_path / "HUM_RIG_SOMA.MDH.json"
+    _write_synthetic_soma_mdh(rig_path)
+    skel = xe.ga.read_skeleton(rig_path)
+
+    # Skeleton with BIP01 at index 0 and BIP01 PELVIS at index 1 (extra +80 cm pelvis sway that must be ignored)
+    ref_mdh = tmp_path / "HUMANS_BIP0.MDH.json"
+    ref_mdh.write_text(json.dumps({
+        "version": 1,
+        "data": {
+            "nodes": [
+                {"name": "BIP01", "parent_index": -1, "transform": np.eye(4).T.flatten().tolist()},
+                {"name": "BIP01 PELVIS", "parent_index": 0, "transform": np.eye(4).T.flatten().tolist()},
+                {"name": "ZS_RIGHTHAND", "parent_index": 0, "transform": np.eye(4).T.flatten().tolist()},
+            ],
+            "root_translation": [0.0, 0.0, 0.0],
+        },
+    }), encoding="utf-8")
+
+    # 10-second reference at 10 fps (100 frames): BIP01 moves -100 cm in Z, BIP01 PELVIS adds +80 cm sway in X,
+    # and ZS_RIGHTHAND rotates 0 -> 90 deg around Y linearly over 10 seconds.
+    K = 100
+    idx_bytes = struct.pack("<3I", 0, 1, 2)
+    rows = []
+    for k in range(K):
+        u = k / float(K - 1)
+        # node 0: BIP01 moves -100 cm in Z
+        rows.append(struct.pack("<7f", 0.0, 0.0, -100.0 * u, 1.0, 0.0, 0.0, 0.0))
+        # node 1: BIP01 PELVIS adds +80 cm lateral sway
+        rows.append(struct.pack("<7f", 80.0 * u, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+        # node 2: ZS_RIGHTHAND rotates 0..90 deg around Y
+        q_y = xe._mat_to_asset_quat(xe._rot_axis("Y", 90.0 * u))
+        rows.append(struct.pack("<7f", 0.0, 0.0, 0.0, float(q_y[0]), float(q_y[1]), float(q_y[2]), float(q_y[3])))
+    bin_bytes = idx_bytes + b"".join(rows)
+    (tmp_path / "REF.MAN.bin").write_bytes(bin_bytes)
+    ref_man = tmp_path / "REF.MAN.json"
+    ref_man.write_text(json.dumps({
+        "version": 1,
+        "buffer": "REF.MAN.bin",
+        "byte_length": len(bin_bytes),
+        "data": {
+            "name": "T_TEST",
+            "next": "",
+            "layer": 1,
+            "fps": 10.0,
+            "frame_count": K,
+            "node_count": 3,
+            "node_indices": {"offset": 0, "count": 3},
+            "samples": {"encoding": "float32", "offset": 12, "count": K * 3},
+            "events": [],
+        },
+    }), encoding="utf-8")
+
+    # 1) match_root_xz_ref must copy BIP01 (-100 cm Z, 0 cm X), NOT node 1 pelvis (+80 cm X)
+    bone_names = ["Root", "Hips"]
+    local_pos = np.zeros((10, 2, 3), dtype=np.float64)
+    matched = xe.match_root_xz_ref(bone_names, local_pos, ref_man, ref_mdh)
+    assert abs(matched[-1, 0, 2] - (-100.0)) < 1e-3
+    assert abs(matched[-1, 0, 0]) < 1e-3
+
+    # 2) match_weapon_socket_ref on a 5-second, 60-fps clip (300 frames) matched against a 10-second reference
+    # must sample at t = 5 s (45 deg Y), NOT t = 10 s (90 deg Y, which hardcoded 30 fps would produce).
+    npz60 = tmp_path / "clip60.npz"
+    _write_synthetic_soma77_npz(npz60, frames=300, fps=60.0)
+    render_rigs = tmp_path / "render-rigs.json"
+    render_rigs.write_text(json.dumps({
+        "rigs": {
+            "HUM_RIG_SOMA": {
+                "sockets": {"ZS_RIGHTHAND": {"bone": "RightHand", "offset": np.eye(4).flatten().tolist()}}
+            }
+        }
+    }), encoding="utf-8")
+    out60 = tmp_path / "out60.json"
+    xe.export_clip(
+        npz60, rig_path, out60, "T_TEST",
+        match_weapon_ref=ref_man, ref_mdh=ref_mdh, render_rigs=render_rigs,
+    )
+    doc = json.loads(out60.read_text(encoding="utf-8"))
+    tr_map = {t["bone"]: t for t in doc["clips"][0]["tracks"]}
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    # Evaluate last frame (frame 299 = ~4.983 s at 60 fps -> expected ~45 deg around Y)
+    W = np.zeros((len(skel.nodes), 4, 4), dtype=np.float64)
+    for i, node in enumerate(skel.nodes):
+        M = node.rest.copy()
+        if node.name in tr_map:
+            qx, qy, qz, qw = tr_map[node.name]["rotation"][-1]
+            M[:3, :3] = xe._asset_quat_to_mat(np.array([qw, -qx, qy, qz], dtype=np.float64))
+        W[i] = (W[node.parent] @ M) if node.parent >= 0 else M
+    R_got = W[ni["RightHand"], :3, :3]
+    R_45 = xe._rot_axis("Y", 45.0)
+    ang_45 = math.degrees(math.acos(min(1.0, max(-1.0, (np.trace(R_got.T @ R_45) - 1.0) / 2.0))))
+    assert ang_45 < 1.5

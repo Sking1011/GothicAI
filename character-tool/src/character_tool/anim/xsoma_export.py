@@ -231,13 +231,399 @@ def _convert_lafan1_bvh(
     return pos30, rot30
 
 
+def _rot_axis(axis: str, deg: float) -> np.ndarray:
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    if axis == "X":
+        return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]], dtype=np.float64)
+    if axis == "Y":
+        return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]], dtype=np.float64)
+    if axis == "Z":
+        return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    raise ValueError(f"unsupported axis '{axis}'")
+
+
+def _load_gemx_soma(
+    path: Path,
+    src_fps: float,
+    trim: Optional[Tuple[int, int]] = None,
+) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], float]:
+    """Load RGB MoCap GEM-X native77 output (directory or soma-world.npy) into canonical somaskel77."""
+    if path.is_dir():
+        world_path = path / "soma-world.npy"
+        rig_path = path / "soma-rig.npz"
+        result_path = path / "soma-result.json"
+    else:
+        world_path = path
+        rig_path = path.parent / "soma-rig.npz"
+        result_path = path.parent / "soma-result.json"
+        # Corrected GEM-X takes live in a child folder while soma-rig.npz stays in the project dir.
+        if not rig_path.is_file():
+            for anc in path.parents:
+                cand = anc / "soma-rig.npz"
+                if cand.is_file():
+                    rig_path = cand
+                    if not result_path.is_file() and (anc / "soma-result.json").is_file():
+                        result_path = anc / "soma-result.json"
+                    break
+    if not world_path.is_file() or not rig_path.is_file():
+        raise FileNotFoundError(f"GEM-X SOMA input requires soma-world.npy and soma-rig.npz near {path}")
+
+    with np.load(rig_path, allow_pickle=False) as rig:
+        names = [str(n) for n in rig["names"].tolist()]
+        basis = np.asarray(rig["rest"][:, :3, :3], dtype=np.float64)
+    world = np.asarray(np.load(world_path, allow_pickle=False), dtype=np.float64)
+    if world.ndim != 4 or world.shape[1:] != (77, 4, 4):
+        raise ValueError(f"expected GEM-X soma-world.npy shape (T, 77, 4, 4), got {world.shape}")
+    if trim is not None:
+        a, b = trim
+        world = world[a:b]
+        if world.shape[0] < 2:
+            raise ValueError(f"GEM-X trim range {a}:{b} yields fewer than 2 frames")
+
+    pos = world[:, :, :3, 3].copy()
+    rot = world[:, :, :3, :3] @ basis.transpose(0, 2, 1)
+
+    canonical = rs.soma77_names()
+    if names != canonical:
+        idx_map = {n: i for i, n in enumerate(names)}
+        missing = [n for n in canonical if n not in idx_map]
+        if missing:
+            raise ValueError(f"GEM-X rig missing SOMA77 joints: {missing[:5]}")
+        order = [idx_map[n] for n in canonical]
+        pos = pos[:, order]
+        rot = rot[:, order]
+        names = canonical
+
+    # Center starting horizontal root at (0, 0) while preserving world height and travel.
+    pos -= np.array([pos[0, 0, 0], 0.0, pos[0, 0, 2]], dtype=np.float64)
+
+    fps = float(src_fps)
+    if result_path.is_file():
+        try:
+            meta = json.loads(result_path.read_text(encoding="utf-8"))
+            if "fps" in meta and float(meta["fps"]) > 0.0:
+                fps = float(meta["fps"])
+        except Exception:
+            pass
+    return pos, rot, names, None, fps
+
+
+def stabilize_stance_feet(pos: np.ndarray, soma_names: List[str]) -> np.ndarray:
+    """Remove monocular rigid-body XZ drift while preserving planted-foot ground contact.
+
+    On every frame step where one or both feet are within 4.5 cm of the floor at both
+    endpoints, subtracts the contact-weighted planted-foot XZ displacement from all joints
+    so support feet stay anchored on the ground without pops when a foot lifts or plants.
+    """
+    if pos.shape[0] < 2 or "LeftFoot" not in soma_names or "RightFoot" not in soma_names:
+        return pos
+    out = pos.copy()
+    lf_i = soma_names.index("LeftFoot")
+    rf_i = soma_names.index("RightFoot")
+    floor_y = float(np.percentile(np.minimum(out[:, lf_i, 1], out[:, rf_i, 1]), 10))
+    w_l = np.clip((floor_y + 0.045 - out[:, lf_i, 1]) / 0.035, 0.0, 1.0)
+    w_r = np.clip((floor_y + 0.045 - out[:, rf_i, 1]) / 0.035, 0.0, 1.0)
+    wl = np.minimum(w_l[:-1], w_l[1:])
+    wr = np.minimum(w_r[:-1], w_r[1:])
+    wsum = wl + wr
+    dv_l = np.diff(out[:, lf_i, [0, 2]], axis=0)
+    dv_r = np.diff(out[:, rf_i, [0, 2]], axis=0)
+    v_drift = np.zeros_like(dv_l)
+    mask = wsum > 1e-3
+    v_drift[mask] = (wl[mask, None] * dv_l[mask] + wr[mask, None] * dv_r[mask]) / wsum[mask, None]
+    drift = np.vstack([np.zeros((1, 2), dtype=np.float64), np.cumsum(v_drift, axis=0)])
+    out[:, :, 0] -= drift[:, None, 0]
+    out[:, :, 2] -= drift[:, None, 1]
+    return out
+
+
+def _rotate_soma_yaw(pos: np.ndarray, rot: np.ndarray, yaw_deg: float) -> Tuple[np.ndarray, np.ndarray]:
+    """Rotate SOMA sequence around global +Y around frame-0 hips XZ."""
+    if abs(yaw_deg) < 1e-6:
+        return pos, rot
+    R_yaw = _rot_axis("Y", yaw_deg)
+    origin = np.array([pos[0, 0, 0], 0.0, pos[0, 0, 2]], dtype=np.float64)
+    pos_out = (pos - origin) @ R_yaw.T + origin
+    rot_out = np.einsum("ij,tkjm->tkim", R_yaw, rot)
+    return pos_out, rot_out
+
+
+def apply_right_hand_grip(
+    skel: ga.Skeleton,
+    bone_names: List[str],
+    local_quat_wxyz: np.ndarray,
+) -> np.ndarray:
+    """Close right-hand phalanges into a natural sword-hilt grip directly on HUM_RIG_SOMA."""
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    bi = {b: i for i, b in enumerate(bone_names)}
+    deltas: Dict[str, np.ndarray] = {
+        "RightHandThumb1": _rot_axis("Y", 12.0) @ _rot_axis("Z", -10.0),
+        "RightHandThumb2": _rot_axis("Y", 22.0) @ _rot_axis("Z", 10.0),
+        "RightHandThumb3": _rot_axis("Y", 25.0) @ _rot_axis("Z", 15.0),
+    }
+    for finger, (d2, d3, d4) in (
+        ("Index", (70.0, 80.0, 45.0)),
+        ("Middle", (75.0, 85.0, 45.0)),
+        ("Ring", (78.0, 85.0, 45.0)),
+        ("Pinky", (80.0, 80.0, 40.0)),
+    ):
+        deltas[f"RightHand{finger}2"] = _rot_axis("Y", d2)
+        deltas[f"RightHand{finger}3"] = _rot_axis("Y", d3)
+        deltas[f"RightHand{finger}4"] = _rot_axis("Y", d4)
+
+    out = local_quat_wxyz.copy()
+    for name, R_delta in deltas.items():
+        if name not in bi or name not in ni:
+            continue
+        R_grip = skel.nodes[ni[name]].rest[:3, :3] @ R_delta
+        q_grip = _mat_to_asset_quat(R_grip)
+        out[:, bi[name], :] = q_grip
+    return out
+
+
+def _axis_angle_mat(axis: np.ndarray, rad: float) -> np.ndarray:
+    u = np.asarray(axis, dtype=np.float64)
+    n = float(np.linalg.norm(u))
+    if n < 1e-12 or abs(rad) < 1e-12:
+        return np.eye(3, dtype=np.float64)
+    x, y, z = u / n
+    c, s = math.cos(rad), math.sin(rad)
+    C = 1.0 - c
+    return np.array([
+        [c + x * x * C,     x * y * C - z * s, x * z * C + y * s],
+        [y * x * C + z * s, c + y * y * C,     y * z * C - x * s],
+        [z * x * C - y * s, z * y * C + x * s, c + z * z * C],
+    ], dtype=np.float64)
+
+
+def _asset_quat_to_mat(q_wxyz: np.ndarray) -> np.ndarray:
+    """Inverse of _mat_to_asset_quat: OpenGothic conjugate asset::Quat (w, x, y, z) -> column-vector 3x3 R."""
+    w, x, y, z = [float(v) for v in q_wxyz]
+    R_conj = np.array([
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z),       2.0 * (x * z + w * y)],
+        [2.0 * (x * y + w * z),       1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)],
+        [2.0 * (x * z - w * y),       2.0 * (y * z + w * x),       1.0 - 2.0 * (x * x + y * y)],
+    ], dtype=np.float64)
+    return R_conj.T
+
+
+def _slerp_quat(q0: np.ndarray, q1: np.ndarray, alpha: float) -> np.ndarray:
+    q0 = q0 / max(float(np.linalg.norm(q0)), 1e-12)
+    q1 = q1 / max(float(np.linalg.norm(q1)), 1e-12)
+    dot = float(np.dot(q0, q1))
+    if dot < 0.0:
+        q1 = -q1
+        dot = -dot
+    if dot > 0.9995:
+        out = (1.0 - alpha) * q0 + alpha * q1
+        return out / max(float(np.linalg.norm(out)), 1e-12)
+    theta = math.acos(min(1.0, max(-1.0, dot)))
+    s = math.sin(theta)
+    out = (math.sin((1.0 - alpha) * theta) / s) * q0 + (math.sin(alpha * theta) / s) * q1
+    return out / max(float(np.linalg.norm(out)), 1e-12)
+
+
+def apply_left_hand_relax(
+    skel: ga.Skeleton,
+    bone_names: List[str],
+    local_quat_wxyz: np.ndarray,
+) -> np.ndarray:
+    """Curl left-hand phalanges into a natural relaxed combat semi-fist on HUM_RIG_SOMA."""
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    bi = {b: i for i, b in enumerate(bone_names)}
+    deltas: Dict[str, np.ndarray] = {
+        "LeftHandThumb1": _rot_axis("Y", 8.0) @ _rot_axis("Z", 8.0),
+        "LeftHandThumb2": _rot_axis("Y", 16.0) @ _rot_axis("Z", -8.0),
+        "LeftHandThumb3": _rot_axis("Y", 20.0) @ _rot_axis("Z", -10.0),
+    }
+    for finger, (d2, d3, d4) in (
+        ("Index", (38.0, 48.0, 28.0)),
+        ("Middle", (44.0, 54.0, 32.0)),
+        ("Ring", (50.0, 58.0, 34.0)),
+        ("Pinky", (54.0, 60.0, 34.0)),
+    ):
+        deltas[f"LeftHand{finger}2"] = _rot_axis("Y", d2)
+        deltas[f"LeftHand{finger}3"] = _rot_axis("Y", d3)
+        deltas[f"LeftHand{finger}4"] = _rot_axis("Y", d4)
+
+    out = local_quat_wxyz.copy()
+    for name, R_delta in deltas.items():
+        if name not in bi or name not in ni:
+            continue
+        R_grip = skel.nodes[ni[name]].rest[:3, :3] @ R_delta
+        out[:, bi[name], :] = _mat_to_asset_quat(R_grip)
+    return out
+
+
+def match_weapon_socket_ref(
+    skel: ga.Skeleton,
+    bone_names: List[str],
+    local_pos_cm: np.ndarray,
+    local_quat_wxyz: np.ndarray,
+    ref_man_path: Path,
+    ref_mdh_path: Path,
+    render_rigs_path: Path,
+    *,
+    socket_name: str = "ZS_RIGHTHAND",
+    rig_name: str = "HUM_RIG_SOMA",
+    forearm_twist_share: float = 0.65,
+    src_fps: float = 30.0,
+) -> np.ndarray:
+    """Align RightHand (+ pronation twist split onto RightForeArm) to exact Gothic weapon socket orientation.
+
+    Preserves 100% of the SOMA body, elbow, and wrist positions while locking the sword blade orientation
+    (ZS_RIGHTHAND) to the reference Gothic .MAN.json clip at offline export time (zero BIP01 at runtime).
+    """
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    bi = {b: i for i, b in enumerate(bone_names)}
+    if "RightForeArm" not in bi or "RightHand" not in bi:
+        return local_quat_wxyz
+
+    rr = json.loads(render_rigs_path.read_text(encoding="utf-8"))
+    sock_entry = rr["rigs"][rig_name]["sockets"][socket_name]
+    M_off = np.array(sock_entry["offset"], dtype=np.float64).reshape(4, 4).T
+    R_off = M_off[:3, :3]
+
+    ref_skel = ga.read_skeleton(ref_mdh_path)
+    ref_ni = {n.name: i for i, n in enumerate(ref_skel.nodes)}
+    if socket_name not in ref_ni:
+        raise ValueError(f"socket '{socket_name}' not found in reference skeleton {ref_mdh_path}")
+    ref_anim = ga.read_animation(ref_man_path)
+    K = max(1, int(ref_anim.frame_count))
+    zs_idx = ref_ni[socket_name]
+
+    q_ref = np.zeros((K, 4), dtype=np.float64)
+    for k in range(K):
+        W_ref = ga.world_pose(ref_skel, ref_anim, k)
+        q_ref[k] = _mat_to_asset_quat(W_ref[zs_idx, :3, :3])
+    q_ref = _ensure_quat_continuity(q_ref)
+
+    T = local_quat_wxyz.shape[0]
+    out = local_quat_wxyz.copy()
+    fa_b = bi["RightForeArm"]
+    rh_b = bi["RightHand"]
+    fa_n = ni["RightForeArm"]
+    rh_n = ni["RightHand"]
+    arm_n = skel.nodes[fa_n].parent
+
+    R_rest_rh = skel.nodes[rh_n].rest[:3, :3]
+    u_fa = skel.nodes[rh_n].rest[:3, 3].astype(np.float64)
+    u_fa_norm = float(np.linalg.norm(u_fa))
+    u_fa = u_fa / u_fa_norm if u_fa_norm > 1e-9 else np.array([1.0, 0.0, 0.0])
+
+    # If the reference .MAN is much longer than the captured clip (e.g. a 10 s prefix of 30 s T_1HSFREE),
+    # sample in real time rather than time-compressing the entire .MAN.
+    fps_in = max(float(src_fps), 1e-3)
+    ref_dur = K / max(float(ref_anim.fps), 1e-3)
+    clip_dur = T / fps_in
+    use_realtime = (ref_dur > clip_dur * 1.25) and (K > 1)
+
+    # Precompute chain from root to RightArm for fast FK
+    chain_to_arm: List[int] = []
+    cur = arm_n
+    while cur >= 0:
+        chain_to_arm.append(cur)
+        cur = skel.nodes[cur].parent
+    chain_to_arm.reverse()
+
+    for f in range(T):
+        if use_realtime:
+            u = min(float(K - 1), (f / fps_in) * float(ref_anim.fps))
+        else:
+            u = (f / max(T - 1, 1)) * max(K - 1, 0)
+        k0 = min(K - 1, int(math.floor(u)))
+        k1 = min(K - 1, k0 + 1)
+        alpha = u - k0
+        q_zs = _slerp_quat(q_ref[k0], q_ref[k1], alpha)
+        R_zs_tgt = _asset_quat_to_mat(q_zs)
+        R_rh_tgt = R_zs_tgt @ R_off.T
+
+        R_arm_world = np.eye(3, dtype=np.float64)
+        for nid in chain_to_arm:
+            nm = skel.nodes[nid].name
+            if nm in bi:
+                R_loc = _asset_quat_to_mat(out[f, bi[nm]])
+            else:
+                R_loc = skel.nodes[nid].rest[:3, :3]
+            R_arm_world = R_arm_world @ R_loc
+
+        R_fa_loc = _asset_quat_to_mat(out[f, fa_b])
+        R_fa_world = R_arm_world @ R_fa_loc
+        R_rh_loc_tgt = R_fa_world.T @ R_rh_tgt
+        R_delta = R_rh_loc_tgt @ R_rest_rh.T
+
+        # Twist angle of R_delta around forearm axis u_fa (leaves wrist 3D position invariant).
+        q_d = rs.mat_to_quat(R_delta)
+        if q_d[0] < 0.0:
+            q_d = -q_d
+        twist_rad = 2.0 * math.atan2(float(np.dot(q_d[1:], u_fa)), float(q_d[0]))
+        if twist_rad > math.pi:
+            twist_rad -= 2.0 * math.pi
+        elif twist_rad < -math.pi:
+            twist_rad += 2.0 * math.pi
+
+        R_twist = _axis_angle_mat(u_fa, forearm_twist_share * twist_rad)
+        R_fa_loc_new = R_fa_loc @ R_twist
+        R_fa_world_new = R_arm_world @ R_fa_loc_new
+        R_rh_loc_new = R_fa_world_new.T @ R_rh_tgt
+
+        out[f, fa_b] = _mat_to_asset_quat(R_fa_loc_new)
+        out[f, rh_b] = _mat_to_asset_quat(R_rh_loc_new)
+
+    out[:, fa_b] = _ensure_quat_continuity(out[:, fa_b])
+    out[:, rh_b] = _ensure_quat_continuity(out[:, rh_b])
+    return out
+
+
+def match_root_xz_ref(
+    bone_names: List[str],
+    local_pos_cm: np.ndarray,
+    ref_man_path: Path,
+    ref_mdh_path: Path,
+) -> np.ndarray:
+    """Align Root horizontal XZ travel to the reference Gothic .MAN.json BIP01 trajectory.
+
+    Preserves 100% of SOMA body kinematics and vertical bounce while guaranteeing exact Gothic
+    combat reach and dodge spacing (e.g. T_1HJUMPB -125 cm, T_1HRUNSTRAFE +-265 cm, S_1HATTACK).
+    """
+    if "Root" not in bone_names:
+        return local_pos_cm
+    root_bi = bone_names.index("Root")
+    ref_skel = ga.read_skeleton(ref_mdh_path)
+    ref_anim = ga.read_animation(ref_man_path)
+    K = max(1, int(ref_anim.frame_count))
+    # Resolve BIP01 by name (matching Gothic HUMANS.MDH and Animation::AnimData::setupMoveTr),
+    # falling back to node 0 when no BIP01 node exists.
+    bip_idx = next(
+        (i for i, n in enumerate(ref_skel.nodes) if n.name.strip().upper() == "BIP01"),
+        0,
+    )
+    xz_ref = np.zeros((K, 2), dtype=np.float64)
+    for k in range(K):
+        W_ref = ga.world_pose(ref_skel, ref_anim, k)
+        xz_ref[k, 0] = W_ref[bip_idx, 0, 3]
+        xz_ref[k, 1] = W_ref[bip_idx, 2, 3]
+    xz_ref -= xz_ref[0]
+
+    T = local_pos_cm.shape[0]
+    out = local_pos_cm.copy()
+    src_t = np.linspace(0.0, 1.0, K)
+    dst_t = np.linspace(0.0, 1.0, T)
+    out[:, root_bi, 0] = np.interp(dst_t, src_t, xz_ref[:, 0])
+    out[:, root_bi, 2] = np.interp(dst_t, src_t, xz_ref[:, 1])
+    return out
+
+
 def _load_soma_input(
     path: Path,
     src_fps: float,
     straighten_sec: float = 0.0,
     trim: Optional[Tuple[int, int]] = None,
 ) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], float]:
-    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE/LAFAN1 .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
+    """Load Kimodo somaskel77/somaskel30 .npz, GEM-X native77 dir/.npy, or 100STYLE/LAFAN1 .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
+    if path.is_dir() or path.suffix.lower() == ".npy":
+        return _load_gemx_soma(path, src_fps, trim=trim)
     suf = path.suffix.lower()
     if suf == ".bvh":
         bvh = bvh_mod.read_bvh(path)
@@ -418,9 +804,14 @@ def solve_soma_to_xsoma(
             local_quat[:, bi] = np.array([1.0, 0.0, 0.0, 0.0])
         else:
             if bname == "Hips":
-                local_pos[:, bi, 0] = rest_t[0]
-                local_pos[:, bi, 1] = hips_local_y
-                local_pos[:, bi, 2] = rest_t[2]
+                if root_motion == "hips":
+                    local_pos[:, bi, 0] = rest_t[0] + root_delta_xz[:, 0]
+                    local_pos[:, bi, 1] = hips_local_y
+                    local_pos[:, bi, 2] = rest_t[2] + root_delta_xz[:, 1]
+                else:
+                    local_pos[:, bi, 0] = rest_t[0]
+                    local_pos[:, bi, 1] = hips_local_y
+                    local_pos[:, bi, 2] = rest_t[2]
             for t in range(T):
                 R_loc = W_rot[t, si_node] if pi_node < 0 else W_rot[t, pi_node].T @ W_rot[t, si_node]
                 local_quat[t, bi] = _mat_to_asset_quat(R_loc)
@@ -921,16 +1312,53 @@ def export_clip(
     straighten_sec: float = 0.0,
     loop: bool = False,
     loop_sec: Optional[float] = None,
+    yaw_deg: float = 0.0,
+    grip_right_hand: bool = False,
+    relax_left_hand: bool = False,
+    match_weapon_ref: Optional[Path] = None,
+    match_root_ref: bool = False,
+    ref_mdh: Optional[Path] = None,
+    render_rigs: Optional[Path] = None,
+    stabilize_stance: bool = False,
 ) -> dict:
     pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(
         src_path, src_fps, straighten_sec=straighten_sec, trim=trim,
     )
+    if abs(yaw_deg) >= 1e-6:
+        pos, rot = _rotate_soma_yaw(pos, rot, yaw_deg)
+    if stabilize_stance:
+        names_for_stab = soma_names if soma_names is not None else (
+            rs.soma77_names() if pos.shape[1] == 77 else list(rs.SOMA30)
+        )
+        pos = stabilize_stance_feet(pos, names_for_stab)
 
-    effective_root = "zero" if (mask == "upper_body" or loop) else root_motion
+    if mask == "upper_body":
+        effective_root = "zero"
+    elif loop:
+        effective_root = "hips" if root_motion == "hips" else "zero"
+    else:
+        effective_root = root_motion
     skel, bone_names, local_pos, local_quat, stats = solve_soma_to_xsoma(
         rig_mdh_path, pos, rot, detected_fps,
         soma_names=soma_names, mirror_x=mirror_x, foot_ik=foot_ik, root_motion=effective_root,
     )
+    if match_weapon_ref is not None:
+        if ref_mdh is None or render_rigs is None:
+            raise ValueError("--match-weapon-ref requires --ref-mdh and --render-rigs")
+        local_quat = match_weapon_socket_ref(
+            skel, bone_names, local_pos, local_quat,
+            match_weapon_ref, ref_mdh, render_rigs,
+            src_fps=detected_fps,
+        )
+        if match_root_ref and effective_root == "keep":
+            local_pos = match_root_xz_ref(bone_names, local_pos, match_weapon_ref, ref_mdh)
+            if "Root" in bone_names:
+                ri = bone_names.index("Root")
+                stats["root_path_cm"] = round(float(np.linalg.norm(local_pos[-1, ri, [0, 2]] - local_pos[0, ri, [0, 2]])), 2)
+    if grip_right_hand:
+        local_quat = apply_right_hand_grip(skel, bone_names, local_quat)
+    if relax_left_hand:
+        local_quat = apply_left_hand_relax(skel, bone_names, local_quat)
 
     is_glb = out_path.suffix.lower() == ".glb"
     target_fps = float(dst_fps) if dst_fps is not None else (30.0 if is_glb else detected_fps)
@@ -1002,10 +1430,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--no-foot-ik", action="store_true", help="Disable 2-bone ankle IK")
     ap.add_argument("--mask", choices=("full_body", "upper_body"), default="full_body")
     ap.add_argument("--mask-root", default="Spine1", help="Root bone for upper_body mask (default: Spine1)")
-    ap.add_argument("--root-motion", choices=("keep", "zero"), default="keep")
+    ap.add_argument("--root-motion", choices=("keep", "zero", "hips"), default="keep")
+    ap.add_argument("--stabilize-stance", action="store_true", help="Remove monocular planted-foot XZ drift before solving onto HUM_RIG_SOMA")
     ap.add_argument("--straighten", type=float, default=0.0, help="BVH path straightening window in seconds")
     ap.add_argument("--loop", action="store_true", help="Close loop seam smoothly (zeroes root XZ and matches end to start)")
     ap.add_argument("--loop-sec", type=float, default=None, help="With --loop, auto-pick quietest-seam window of this duration (s)")
+    ap.add_argument("--yaw-deg", type=float, default=0.0, help="Global Y rotation (deg) before solving onto HUM_RIG_SOMA (e.g. fixed-camera GEM-X azimuth)")
+    ap.add_argument("--grip-right-hand", action="store_true", help="Close right-hand fingers into a 1H sword grip on HUM_RIG_SOMA")
+    ap.add_argument("--relax-left-hand", action="store_true", help="Curl left-hand fingers into a natural combat semi-fist on HUM_RIG_SOMA")
+    ap.add_argument("--match-weapon-ref", type=Path, default=None, help="Reference Gothic .MAN.json to match ZS_RIGHTHAND blade orientation on RightHand/RightForeArm")
+    ap.add_argument("--match-root-ref", action="store_true", help="With --match-weapon-ref, also match Root horizontal XZ travel to the reference .MAN.json")
+    ap.add_argument("--ref-mdh", type=Path, default=None, help="Reference Gothic HUMANS.MDH.json for --match-weapon-ref")
+    ap.add_argument("--render-rigs", type=Path, default=None, help="render-rigs.json containing HUM_RIG_SOMA ZS_RIGHTHAND socket offset")
     args = ap.parse_args(argv)
 
     trim = None
@@ -1037,6 +1473,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         straighten_sec=args.straighten,
         loop=args.loop,
         loop_sec=args.loop_sec,
+        yaw_deg=args.yaw_deg,
+        grip_right_hand=args.grip_right_hand,
+        relax_left_hand=args.relax_left_hand,
+        match_weapon_ref=args.match_weapon_ref,
+        match_root_ref=args.match_root_ref,
+        ref_mdh=args.ref_mdh,
+        render_rigs=args.render_rigs,
+        stabilize_stance=args.stabilize_stance,
     )
     print(json.dumps(stats, ensure_ascii=False))
     return 0

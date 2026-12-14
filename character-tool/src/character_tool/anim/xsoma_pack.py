@@ -174,6 +174,8 @@ def _load_msb_keys(base_models_dir: Optional[Path]) -> Optional[Set[str]]:
         return None
     keys: Set[str] = set()
     for p in base_models_dir.glob("*.MSB.json"):
+        if p.name.startswith("._"):
+            continue
         stem = p.name[:-len(".MSB.json")].upper()
         doc = json.loads(p.read_text(encoding="utf-8"))
         data = doc.get("data", {})

@@ -1,0 +1,154 @@
+# Stage M3 1H combat A/B showcase & live duel verification bench on HUM_RIG_SOMA hero.
+# Exercises Novice (talent 0) -> Fighter (talent 1) -> Master (talent 2) in ascending tier order
+# with an equipped 1H sword (ZS_RIGHTHAND blade visible), plus a live 1H melee skirmish.
+# Usage:
+#   TIMEOUT=480 TEMPEST_WINDOW_SIZE=1280x720 BENCH_HOST=local WORLD=NEWWORLD.ZEN MOTION_MATCHING=0 \
+#     OPENGOTHIC_CONTENT=<content> OPENGOTHIC_ANIM_COVERAGE=/abs/out/anim_coverage.json \
+#     scripts/bench.sh scripts/bench/xsoma-m3-combat-1h.bench /abs/out
+# @world NEWWORLD.ZEN
+# @timeout 360
+seed 73533
+cheat god
+set time 12 0
+overlay off
+ui off
+view full
+cam lift off
+living on
+ragdoll on
+
+goto NW_CITY_MERCHANT_TRADE_04
+clear 3000
+wait 800
+watch player
+give ItMw_1h_SLD_Sword
+equip ItMw_1h_SLD_Sword
+stats hp 1000000 hpmax 1000000 str 80 1h 10 talent 0
+walkmode run
+cam look 105
+cam follow 290 120 35
+wait 600
+tap weapon
+wait 1200
+
+# 1. Novice (HUMANS, talent 0): stance -> L/R slashes -> parry -> jumpb
+label m3-1h-novice
+rec m3_1h_novice
+wait 2000
+ani player T_1HATTACKL
+wait 1500
+ani player T_1HATTACKR
+wait 1500
+ani player T_1HPARADE_0
+wait 1000
+ani player T_1HJUMPB
+wait 1200
+stop
+
+# 2. Fighter (HUMANS_1HST1, talent 1): stance -> L/R slashes -> parries -> jumpb -> strafes
+label m3-1h-fighter
+goto NW_CITY_MERCHANT_TRADE_04
+wait 500
+stats 1h 45 talent 1
+wait 800
+rec m3_1h_fighter
+wait 2000
+ani player T_1HATTACKL
+wait 1300
+ani player T_1HATTACKR
+wait 1300
+ani player T_1HPARADE_0
+wait 1000
+ani player T_1HPARADE_0_A2
+wait 1000
+ani player T_1HJUMPB
+wait 1200
+press left
+wait 800
+release all
+wait 400
+press right
+wait 800
+release all
+wait 400
+stop
+
+# 3. Master (HUMANS_1HST2, talent 2): stance -> fast L/R slashes -> parries -> jumpb
+label m3-1h-master
+goto NW_CITY_MERCHANT_TRADE_04
+wait 500
+stats 1h 90 talent 2
+wait 800
+rec m3_1h_master
+wait 2000
+ani player T_1HATTACKL
+wait 1100
+ani player T_1HATTACKR
+wait 1100
+ani player T_1HPARADE_0
+wait 900
+ani player T_1HPARADE_0_A3
+wait 900
+ani player T_1HPARADEJUMPB
+wait 1200
+stop
+
+# 4. Full-body sword training drill (HUMANS:T_1HSFREE, layer 2 full_body, dedicated segment)
+label m3-1h-sfree
+goto NW_CITY_MERCHANT_TRADE_04
+wait 500
+stats 1h 10 talent 0
+wait 800
+cam follow 340 125 35
+wait 400
+rec m3_1h_sfree
+wait 600
+ani player T_1HSFREE
+wait 11000
+stop
+
+# 5. Live 1H duel vs bandit (verify real combat hits, blade tracking & hitboxes)
+label m3-1h-duel
+tap weapon
+wait 800
+tap weapon
+wait 800
+goto NW_CITY_MERCHANT_TRADE_04
+clear 3000
+wait 500
+insert BDT_1013_BANDIT_L
+wait 300
+immortal player on
+immortal BDT_1013_BANDIT_L on
+put BDT_1013_BANDIT_L 210 0
+face npc BDT_1013_BANDIT_L
+cam follow 340 135 55
+wait 500
+rec m3_1h_duel
+fight BDT_1013_BANDIT_L player
+wait 800
+press forward
+wait 300
+press action
+wait 150
+release all
+wait 1000
+press action
+wait 150
+release all
+wait 1000
+press back
+wait 250
+release all
+wait 1000
+press forward
+wait 250
+press action
+wait 150
+release all
+wait 1200
+press action
+wait 150
+release all
+wait 1500
+stop
