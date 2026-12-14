@@ -746,7 +746,7 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
     const auto& d = s.xsoma->timing;
     if(d.numFrames==0)
       return false;
-    if(s.xsoma->layerMask==Animation::XsomaClipData::LayerMask::FullBody && s.layer<=1) {
+    if(s.xsoma->layerMask==Animation::XsomaClipData::LayerMask::FullBody) {
       const uint64_t localMs = now-sTime;
       const bool     loop    = s.xsoma->loop;
       const auto     k       = AnimSample::keys(localMs,d.fpsRate,loop ? d.loopFrames() : d.numFrames,loop,s.reverse);

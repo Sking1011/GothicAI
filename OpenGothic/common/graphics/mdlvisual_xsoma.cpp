@@ -128,7 +128,7 @@ bool MdlVisual::usesXsomaTimingFor(const Animation::Sequence* sq) const {
       if(layerSeq->xsoma != nullptr && !hasValid)
         return false;
       } else {
-      if(!hasValid || layerSeq->xsoma->layerMask != Animation::XsomaClipData::LayerMask::UpperBody)
+      if(!hasValid)
         return false;
       }
     }
@@ -181,7 +181,7 @@ void MdlVisual::prepareXsomaPose(Npc* npc, bool pausePose) {
           hasIncompatibleBaseXsoma = true;
         }
       } else {
-      if(!hasValidXsoma || seq->xsoma->layerMask != Animation::XsomaClipData::LayerMask::UpperBody)
+      if(!hasValidXsoma)
         hasUnmigratedOverlay = true;
       }
     }
@@ -231,9 +231,15 @@ bool MdlVisual::updateXsomaAnimation(Npc* npc, uint64_t dt, bool force, bool pau
     const auto* seq = resolveEffectiveSeq(l);
     if(seq == nullptr)
       continue;
-    if(seq->layer <= 1) {
-      baseLayer = &l;
-      baseSeq   = seq;
+    const bool isFullBodyOverride =
+        sidecars && seq->layer > 1 && seq->xsoma != nullptr &&
+        seq->xsoma->layerMask == Animation::XsomaClipData::LayerMask::FullBody &&
+        clipMatchesBoundSkeleton(*seq->xsoma, xp->skeleton(), defaultSoma);
+    if(seq->layer <= 1 || isFullBodyOverride) {
+      if(baseSeq == nullptr || seq->layer >= baseSeq->layer) {
+        baseLayer = &l;
+        baseSeq   = seq;
+        }
       } else {
       const bool validOv = sidecars &&
                            seq->xsoma != nullptr &&
@@ -250,8 +256,10 @@ bool MdlVisual::updateXsomaAnimation(Npc* npc, uint64_t dt, bool force, bool pau
       }
     }
 
+  const bool hasFullBodyLayerOverride = (baseSeq != nullptr && baseSeq->layer > 1);
+
   // Path A: MotionMatcher (Layer 2A) or Parkour (Layer 2C)
-  if(npc != nullptr && !pausePose && npc->updateMotionMatchVisual(dt, force)) {
+  if(npc != nullptr && !pausePose && !hasFullBodyLayerOverride && npc->updateMotionMatchVisual(dt, force)) {
     gr.hybridOverlayActive = false;
     gr.lastXsomaBaseSeq    = nullptr;
     gr.lastXsomaBaseOrigin = 0;

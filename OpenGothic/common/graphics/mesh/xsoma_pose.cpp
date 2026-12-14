@@ -460,21 +460,80 @@ void XsomaPose::evaluateXsomaClip(const Animation::Sequence& seq,
   for(size_t b = 0; b < numBones; ++b)
     raw[b] = bindSamples[b];
 
+  // Determine which bone carries root motion already consumed by worldPos/Pose so we can
+  // strip that travel BEFORE driving blend. Otherwise blend retains the accumulated root
+  // offset (-127 cm on T_1HJUMPB, 200 cm on strafes, etc.) and replays it as a backwards
+  // teleport + forward slide when transitioning to a stationary clip (hasMoveTr == false).
+  size_t     cancelBoneIdx = size_t(-1);
+  asset::Vec3 cancelOrig{};
+  const bool cancelXZ = d.hasMoveTr;
+  const bool cancelY  = cancelVerticalRootMotion;
+  if(cancelXZ || cancelY) {
+    size_t rootCol = size_t(-1);
+    size_t hipsCol = size_t(-1);
+    for(size_t i = 0; i < idSize; ++i) {
+      const size_t idx = clip.xsomaNodeIndex[i];
+      if(idx == rootBoneIdx)
+        rootCol = i;
+      if(idx == hipsBoneIdx)
+        hipsCol = i;
+      }
+    bool rootMoves = false;
+    if(rootCol != size_t(-1) && rootBoneIdx < numBones) {
+      const auto& p0 = clip.xsomaSamples[rootCol].position;
+      for(size_t f = 1; f < numFrames; ++f) {
+        const auto& pf = clip.xsomaSamples[f * idSize + rootCol].position;
+        if(std::fabs(pf.x - p0.x) > 1e-4f || std::fabs(pf.y - p0.y) > 1e-4f || std::fabs(pf.z - p0.z) > 1e-4f) {
+          rootMoves = true;
+          break;
+          }
+        }
+      }
+    if(rootMoves) {
+      cancelBoneIdx = rootBoneIdx;
+      cancelOrig    = bindSamples[rootBoneIdx].position;
+      } else if(hipsCol != size_t(-1) && hipsBoneIdx < numBones) {
+      cancelBoneIdx = hipsBoneIdx;
+      cancelOrig    = clip.xsomaSamples[hipsCol].position;
+      }
+    }
+
+  auto stripConsumedRoot = [&](asset::AnimationSample s) {
+    if(cancelXZ) {
+      s.position.x = cancelOrig.x;
+      s.position.z = cancelOrig.z;
+      }
+    if(cancelY)
+      s.position.y = cancelOrig.y;
+    return s;
+    };
+
   for(size_t i = 0; i < idSize; ++i) {
     const size_t idx = clip.xsomaNodeIndex[i];
     if(idx >= numBones)
       continue;
     keyed[idx] = 1;
-    if(smooth) {
-      raw[idx] = AnimSample::mixWeighted(before != nullptr ? before + i : nullptr,
-                                         sampleA[i], sampleB[i],
-                                         after != nullptr ? after + i : nullptr, w);
-      } else {
-      raw[idx] = mix(sampleA[i], sampleB[i], k.t);
+    const bool strip = (idx == cancelBoneIdx);
+    const asset::AnimationSample sA = strip ? stripConsumedRoot(sampleA[i]) : sampleA[i];
+    const asset::AnimationSample sB = strip ? stripConsumedRoot(sampleB[i]) : sampleB[i];
+    asset::AnimationSample sBefore{}, sAfter{};
+    const asset::AnimationSample* pBefore = nullptr;
+    const asset::AnimationSample* pAfter  = nullptr;
+    if(before != nullptr) {
+      sBefore = strip ? stripConsumedRoot(before[i]) : before[i];
+      pBefore = &sBefore;
       }
-    blend.drive(idx, seq, effectiveOrigin, sampleA[i], sampleB[i], fpsRate,
-                before != nullptr ? before + i : nullptr,
-                after != nullptr ? after + i : nullptr,
+    if(after != nullptr) {
+      sAfter = strip ? stripConsumedRoot(after[i]) : after[i];
+      pAfter = &sAfter;
+      }
+    if(smooth) {
+      raw[idx] = AnimSample::mixWeighted(pBefore, sA, sB, pAfter, w);
+      } else {
+      raw[idx] = mix(sA, sB, k.t);
+      }
+    blend.drive(idx, seq, effectiveOrigin, sA, sB, fpsRate,
+                pBefore, pAfter,
                 k.t, smooth, clip.blendInMs, clip.blendOutMs);
     }
 
@@ -507,59 +566,11 @@ void XsomaPose::evaluateXsomaClip(const Animation::Sequence& seq,
       }
     }
 
+  // Root motion was already stripped prior to blend.drive/blend.apply above.
   clipRootCancelActive = false;
   clipRootCancelXZ     = false;
   clipRootCancelY      = false;
   clipMotionBoneIdx    = size_t(-1);
-  if(d.hasMoveTr || cancelVerticalRootMotion) {
-    bool rootMoves = false;
-    if(rootBoneIdx < numBones && keyed[rootBoneIdx]) {
-      size_t rootCol = size_t(-1);
-      for(size_t i = 0; i < idSize; ++i) {
-        if(clip.xsomaNodeIndex[i] == rootBoneIdx) {
-          rootCol = i;
-          break;
-          }
-        }
-      if(rootCol != size_t(-1)) {
-        const auto& p0 = clip.xsomaSamples[rootCol].position;
-        for(size_t f = 1; f < numFrames; ++f) {
-          const auto& pf = clip.xsomaSamples[f * idSize + rootCol].position;
-          if(std::fabs(pf.x - p0.x) > 1e-4f || std::fabs(pf.y - p0.y) > 1e-4f || std::fabs(pf.z - p0.z) > 1e-4f) {
-            rootMoves = true;
-            break;
-            }
-          }
-        }
-      }
-    if(rootMoves) {
-      clipMotionBoneIdx    = rootBoneIdx;
-      clipMotionOrigX      = bindSamples[rootBoneIdx].position.x;
-      clipMotionOrigY      = bindSamples[rootBoneIdx].position.y;
-      clipMotionOrigZ      = bindSamples[rootBoneIdx].position.z;
-      clipRootCancelXZ     = d.hasMoveTr;
-      clipRootCancelY      = cancelVerticalRootMotion;
-      clipRootCancelActive = clipRootCancelXZ || clipRootCancelY;
-      } else if(hipsBoneIdx < numBones && keyed[hipsBoneIdx]) {
-      size_t hipsCol = size_t(-1);
-      for(size_t i = 0; i < idSize; ++i) {
-        if(clip.xsomaNodeIndex[i] == hipsBoneIdx) {
-          hipsCol = i;
-          break;
-          }
-        }
-      const auto& p0 = (hipsCol != size_t(-1))
-          ? clip.xsomaSamples[hipsCol].position
-          : bindSamples[hipsBoneIdx].position;
-      clipMotionBoneIdx    = hipsBoneIdx;
-      clipMotionOrigX      = p0.x;
-      clipMotionOrigY      = p0.y;
-      clipMotionOrigZ      = p0.z;
-      clipRootCancelXZ     = d.hasMoveTr;
-      clipRootCancelY      = cancelVerticalRootMotion;
-      clipRootCancelActive = clipRootCancelXZ || clipRootCancelY;
-      }
-    }
 
   lastTick      = now;
   hasShownFrame = true;
