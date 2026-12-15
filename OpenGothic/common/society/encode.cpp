@@ -106,10 +106,11 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
                      : act!=nullptr && OptionType(act->type)==o.type && act->kind==o.kind &&
                        act->point==o.point && act->object==o.object;
   const bool farBack = o.back==FarBack;
-  const uint32_t capacity = routine ? 0 : kinds.capacity[o.kind];
+  const uint32_t capacity = (routine || o.kind==NoKind) ? 0 : kinds.capacity[o.kind];
   const uint32_t free = capacity>o.use ? capacity-o.use : 0;
   const float duration = routine ? minutes(routineLeft)
                        : current && act->begin>=0 ? minutes(std::max(Time(0),act->end-s.now))
+                       : o.kind==NoKind ? 20.0f
                        : float(kinds.minutes[o.kind]);
   const std::array fixed = {
     float(routine), float(o.type==OptionType::Object), float(o.type==OptionType::Point),

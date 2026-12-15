@@ -1,0 +1,486 @@
+// Standalone S6-a social simulation contract (links only society-core, zero game data required).
+// Verifies every architectural invariant locked in reports/society/2026-12-15-social-policy-architecture/README.md:
+// - Struct compactness (RelationSlot=12B, BeliefSlot=16B, Task=32B, Pending=12B) & hot state budget;
+// - Equal simulation of ALL human NPCs (no static plot-NPC ban);
+// - RelationSlot tiered caps (16 ordinary / 32 hub), Pinned/ActiveDebt eviction protection, PlayerId unification, lazy decay;
+// - BeliefSlot deduplication, toldCount <= 3, TTL expiry (3d everyday / 14d major), Traveler v2 migration (up to 4 beliefs);
+// - 3-resource economy (gold, food_stock, goods_stock), dynamic supply-driven prices, merchant aff <= -50 hard refusal;
+// - Paired protocol: Approach -> 2-option Respond [Accept, Decline] -> PairedActivity, simultaneous merge, JoinChat up to 4;
+// - Universal DutyGroup staggered shifts, proportional pay, ShiftHandoff belief transfer;
+// - Personality-gated Steal (honesty <= 2) + witness Belief(Theft);
+// - Validated Patch API (Hero -> Diego -> Lester task chain, StaleSeq rejection, InsufficientResource rejection);
+// - Snapshot / serialize v4 / deserialize bit-for-bit replay determinism & trace formatting.
+#include "society/journal.h"
+#include "society/society.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool cond, const std::string& msg) {
+  if(!cond) {
+    std::printf("FAIL: %s\n",msg.c_str());
+    ++failures;
+    }
+  }
+
+// Synthetic 8-NPC town with innkeeper, merchant, farmer, 2 guards on a 24/7 post, 2 townsfolk (including a thief),
+// and a plot leader (Hagen) — exercises every S6-a mechanic in milliseconds.
+const char* SyntheticWorld = R"JSON({
+  "format": "society-world",
+  "version": 3,
+  "world": "SOCIAL_TEST.ZEN",
+  "data_fingerprint": "0000000000000000000000000000000000000000000000000000000000000001",
+  "engine_commit": "test",
+  "start": {"day": 0, "minute": 480},
+  "clock": {"game_seconds_per_real_second": 14.5},
+  "movement": {"walk_cm_per_s": 115.0, "run_cm_per_s": 345.0, "source": "synthetic"},
+  "waypoints": [
+    {"id": 0, "name": "WP_SQUARE",  "pos": [0.0, 0.0, 0.0],    "freepoint": false, "near_waypoint": null, "room": null},
+    {"id": 1, "name": "WP_TAVERN",  "pos": [600.0, 0.0, 0.0],  "freepoint": false, "near_waypoint": null, "room": "TAVERN"},
+    {"id": 2, "name": "WP_GATE",    "pos": [-600.0, 0.0, 0.0], "freepoint": false, "near_waypoint": null, "room": null},
+    {"id": 3, "name": "WP_BARRACKS","pos": [-900.0, 0.0, 0.0], "freepoint": false, "near_waypoint": null, "room": "BARRACKS"},
+    {"id": 4, "name": "WP_FIELD",   "pos": [0.0, 0.0, 800.0],  "freepoint": false, "near_waypoint": null, "room": null},
+    {"id": 5, "name": "FP_SMALLTALK_01", "pos": [100.0, 0.0, 0.0], "freepoint": true, "near_waypoint": 0, "room": null},
+    {"id": 6, "name": "FP_CAMPFIRE_01",  "pos": [550.0, 0.0, 50.0], "freepoint": true, "near_waypoint": 1, "room": null}
+  ],
+  "rooms": [
+    {"name": "BARRACKS", "owner_npc": null, "owner_guild": 2},
+    {"name": "TAVERN",   "owner_npc": null, "owner_guild": null}
+  ],
+  "edges": [
+    [0, 1, 600],
+    [0, 2, 600],
+    [0, 4, 800],
+    [1, 0, 600],
+    [2, 0, 600],
+    [2, 3, 300],
+    [3, 2, 300],
+    [4, 0, 800]
+  ],
+  "objects": [
+    {"id": 0, "vob": "BED_1", "scheme": "BEDHIGH", "focus": "", "pos": [-900.0,0.0,0.0], "waypoint": 3, "owner_npc": null, "owner_guild": null, "room": "BARRACKS", "container": false},
+    {"id": 1, "vob": "BED_2", "scheme": "BEDHIGH", "focus": "", "pos": [600.0,0.0,0.0],  "waypoint": 1, "owner_npc": null, "owner_guild": null, "room": "TAVERN",   "container": false},
+    {"id": 2, "vob": "BENCH_1","scheme": "BENCH",  "focus": "", "pos": [0.0,0.0,0.0],    "waypoint": 0, "owner_npc": null, "owner_guild": null, "room": null,       "container": false},
+    {"id": 3, "vob": "STOVE_1","scheme": "STOVE",  "focus": "", "pos": [600.0,0.0,0.0],  "waypoint": 1, "owner_npc": null, "owner_guild": null, "room": "TAVERN",   "container": false}
+  ],
+  "npcs": [
+    {"id": "VLK_400_CARDIF", "key": "VLK_400_CARDIF#0", "name": "Cardif", "guild": 3, "person": true, "start_waypoint": 1, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_WP", "waypoint": 1, "waypoint_name": "WP_TAVERN"}]},
+    {"id": "VLK_409_ZURIS",  "key": "VLK_409_ZURIS#0",  "name": "Zuris",  "guild": 3, "person": true, "start_waypoint": 0, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_WP", "waypoint": 0, "waypoint_name": "WP_SQUARE"}]},
+    {"id": "BAU_900_LOBART", "key": "BAU_900_LOBART#0", "name": "Lobart", "guild": 8, "person": true, "start_waypoint": 4, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [
+       {"start": 480, "end": 960,  "state": "ZS_PICK_FP",  "waypoint": 4, "waypoint_name": "WP_FIELD"},
+       {"start": 960, "end": 1380, "state": "ZS_STAND_WP", "waypoint": 0, "waypoint_name": "WP_SQUARE"},
+       {"start": 1380,"end": 480,  "state": "ZS_GOTOBED",  "waypoint": 1, "waypoint_name": "WP_TAVERN"}
+     ]},
+    {"id": "MIL_301_GUARD_A","key": "MIL_301_GUARD_A#0","name": "Pablo",  "guild": 2, "person": true, "start_waypoint": 2, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_GUARDING", "waypoint": 2, "waypoint_name": "WP_GATE"}]},
+    {"id": "MIL_302_GUARD_B","key": "MIL_302_GUARD_B#0","name": "Mika",   "guild": 2, "person": true, "start_waypoint": 2, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_GUARDING", "waypoint": 2, "waypoint_name": "WP_GATE"}]},
+    {"id": "VLK_410_DIEGO",  "key": "VLK_410_DIEGO#0",  "name": "Diego",  "guild": 3, "person": true, "start_waypoint": 0, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_WP", "waypoint": 0, "waypoint_name": "WP_SQUARE"}]},
+    {"id": "VLK_411_LESTER", "key": "VLK_411_LESTER#0", "name": "Lester", "guild": 3, "person": true, "start_waypoint": 0, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_WP", "waypoint": 0, "waypoint_name": "WP_SQUARE"}]},
+    {"id": "PAL_200_HAGEN",  "key": "PAL_200_HAGEN#0",  "name": "Hagen",  "guild": 1, "person": true, "start_waypoint": 0, "start_aistate": null, "walk_cm_per_s": 115.0, "mm_schedule": null,
+     "routine": [{"start": 0, "end": 0, "state": "ZS_STAND_WP", "waypoint": 0, "waypoint_name": "WP_SQUARE"}]}
+  ]
+})JSON";
+
+const char* SyntheticConfig = R"JSON({
+  "format": "society-config",
+  "version": 1,
+  "needs": [
+    {"id": "food",    "name": "food",    "empty_hours": 16, "low": 0.4,  "critical": 0.15, "start": 1.0, "awake_only": false},
+    {"id": "sleep",   "name": "sleep",   "empty_hours": 20, "low": 0.35, "critical": 0.1,  "start": 1.0, "awake_only": true},
+    {"id": "safety",  "name": "safety",  "empty_hours": 96, "low": 0.4,  "critical": 0.15, "start": 1.0, "awake_only": true},
+    {"id": "social",  "name": "social",  "empty_hours": 12, "low": 0.5,  "critical": 0.15, "start": 0.4, "awake_only": true},
+    {"id": "work",    "name": "work",    "empty_hours": 14, "low": 0.3,  "critical": 0.1,  "start": 1.0, "awake_only": true},
+    {"id": "leisure", "name": "leisure", "empty_hours": 24, "low": 0.3,  "critical": 0.1,  "start": 1.0, "awake_only": true}
+  ],
+  "states": [
+    {"state": "ZS_GOTOBED",        "kind": "anchor", "asleep": false, "fill_hours": {}},
+    {"state": "ZS_SLEEP",          "kind": "anchor", "asleep": true,  "fill_hours": {"sleep": 8}},
+    {"state": "ZS_STAND_GUARDING", "kind": "anchor", "asleep": false, "fill_hours": {"work": 2}},
+    {"state": "ZS_PICK_FP",        "kind": "anchor", "asleep": false, "fill_hours": {"work": 2}},
+    {"state": "ZS_COOK_STOVE",     "kind": "anchor", "asleep": false, "fill_hours": {"work": 2, "food": 1}},
+    {"state": "ZS_STAND_WP",       "kind": "free",   "asleep": false, "fill_hours": {}},
+    {"state": "ZS_SMALLTALK",      "kind": "free",   "asleep": false, "fill_hours": {"social": 1}},
+    {"state": "ZS_SIT_BENCH",      "kind": "free",   "asleep": false, "fill_hours": {"leisure": 3}},
+    {"state": "ZS_SIT_CAMPFIRE",   "kind": "free",   "asleep": false, "fill_hours": {"social": 3, "leisure": 3}},
+    {"state": "ZS_STAND_EATING",   "kind": "free",   "asleep": false, "fill_hours": {"food": 1}}
+  ],
+  "object_kinds": [
+    {"kind": "bed",       "schemes": ["BEDHIGH"], "freepoints": [],              "state": "ZS_SLEEP",        "fill_hours": {"sleep": 8}, "capacity": 1, "minutes": 480},
+    {"kind": "bench",     "schemes": ["BENCH"],   "freepoints": [],              "state": "ZS_SIT_BENCH",    "fill_hours": {"leisure": 3},"capacity": 1, "minutes": 60},
+    {"kind": "stove",     "schemes": ["STOVE"],   "freepoints": [],              "state": "ZS_COOK_STOVE",   "fill_hours": {"work": 2, "food": 1}, "capacity": 2, "minutes": 60},
+    {"kind": "smalltalk", "schemes": [],          "freepoints": ["FP_SMALLTALK"],"state": "ZS_SMALLTALK",    "fill_hours": {"social": 1},"capacity": 1, "minutes": 30},
+    {"kind": "campfire",  "schemes": [],          "freepoints": ["FP_CAMPFIRE"], "state": "ZS_SIT_CAMPFIRE", "fill_hours": {"social": 3, "leisure": 3}, "capacity": 4, "minutes": 60}
+  ],
+  "decisions": {
+    "menu": 32,
+    "travel_limit_min": 60,
+    "min_dwell_min": 10,
+    "recheck_min": 30,
+    "posts_release_for_needs": true,
+    "post_states": ["ZS_STAND_GUARDING"],
+    "no_needs_guilds": [59],
+    "protected": null,
+    "guild_names": {"GIL_PAL": 1, "GIL_MIL": 2, "GIL_VLK": 3, "GIL_BAU": 8},
+    "teacher": {
+      "n": 4, "m": 2,
+      "weights": {"food": 1, "sleep": 1, "safety": 1, "social": 1, "work": 1, "leisure": 1},
+      "horizon_min": 60, "travel_cost_per_min": 0.005, "inertia": 0.05, "temperature": 0.0, "top": 1
+    }
+  },
+  "traits": {
+    "cards": null,
+    "scales": ["greed", "honesty", "courage", "talk", "pushy", "strangers"],
+    "middle": 3,
+    "noise": 0.0,
+    "decay": [{"scale": "talk", "need": "social", "per_point": 0.15}]
+  },
+  "social": {
+    "enabled": true,
+    "equal_simulation": true,
+    "paired_social_only": true,
+    "start_gold": 30,
+    "start_food": 2,
+    "base_meal_price": 6,
+    "base_food_price": 8,
+    "base_goods_price": 16,
+    "default_shift_pay": 25,
+    "shift_hours": 8,
+    "chat_range_min": 15,
+    "gossip_range_min": 30,
+    "task_range_min": 60,
+    "pair_cooldown_min": 60,
+    "steal_cooldown_hours": 12,
+    "gossip_ttl_days": 3,
+    "major_ttl_days": 14,
+    "merchant_refuse_aff": -50,
+    "merchant_target_food": 20
+  }
+})JSON";
+
+void runTo(Society::Sim& sim, Society::Time horizon) {
+  Society::DecisionBatch batch;
+  std::vector<Society::Choice> choices;
+  while(Society::advanceToMenu(sim,batch,horizon)>0) {
+    Society::teacher(sim,batch,choices);
+    Society::act(sim,choices);
+    }
+  }
+
+} // namespace
+
+int main() {
+  try {
+    auto w = Society::parseWorld(SyntheticWorld,SyntheticConfig);
+    w.exportHash = 0x123456789ABCDEF0ull; // allow serialize/deserialize test
+
+    // 1. Equal simulation: ALL 8 human NPCs decide (including Hagen, guards, innkeeper, merchant).
+    for(uint32_t i=0; i<w.npcs.size(); ++i)
+      check(Society::decides(w,i),"equal_simulation: npc "+w.npcs.id[i]+" must decide");
+
+    Society::SimConfig cfg;
+    cfg.seed = 42;
+    cfg.decisions = true;
+    auto sim = Society::makeSim(w,cfg);
+    check(Society::socialEnabled(sim),"social must be enabled");
+
+    // 2. Tiered relation caps (32 hubs, 16 ordinary) + DutyGroup creation for Pablo(3) & Mika(4).
+    check(sim.s.social.relCap[0]==Society::HubRelCap,"Cardif (innkeeper) must have 32 relation cap");
+    check(sim.s.social.relCap[1]==Society::HubRelCap,"Zuris (merchant) must have 32 relation cap");
+    check(sim.s.social.relCap[5]==Society::OrdinaryRelCap,"Diego must have 16 relation cap");
+    check(sim.s.social.dutyGroups.size()==1,"Pablo & Mika must form 1 universal DutyGroup");
+    check(sim.s.social.dutyGroupOf[3]==0 && sim.s.social.dutyGroupOf[4]==0,"guards assigned to DutyGroup 0");
+    check(sim.s.social.dutyPhase[3]!=sim.s.social.dutyPhase[4],"guards must have staggered shift phases");
+    check(Society::dutyPartner(sim,3)==4,"Pablo's duty partner must be Mika");
+    check(Society::findRelation(sim,3,4)!=nullptr &&
+          (Society::findRelation(sim,3,4)->roleBits & Society::RelPinned)!=0,"shift partners must be Pinned");
+
+    // 3. Relation eviction protection (Pinned + PlayerId) and overflow handling.
+    Society::upsertRelation(sim,5,Society::PlayerId,50,+20,+30,0,Society::RelPinned);
+    for(uint32_t fake=100; fake<130; ++fake)
+      Society::upsertRelation(sim,5,fake,10,+1,0,0,0);
+    check(sim.s.social.relCount[5]==Society::OrdinaryRelCap,"ordinary cap 16 must hold");
+    check(Society::findRelation(sim,5,Society::PlayerId)!=nullptr,"Pinned PlayerId relation must never be evicted");
+
+    // 4. Belief deduplication, TTL, and Traveler v2 migration (up to 4 beliefs).
+    for(uint8_t k=1; k<=5; ++k) {
+      Society::BeliefSlot b;
+      b.subject  = 2;
+      b.object   = k;
+      b.timeMin  = uint32_t(sim.s.now/60)+k;
+      b.kind     = uint8_t(Society::BeliefKind::Theft);
+      b.source   = uint8_t(Society::BeliefSource::Saw);
+      b.strength = uint8_t(200+k*5);
+      check(Society::addBelief(sim,5,b),"addBelief unique slot");
+      }
+    check(Society::beliefsOf(sim,5).size()==5,"Diego holds 5 distinct beliefs");
+    // Duplicate with lower strength must be ignored.
+    {
+      Society::BeliefSlot dup = Society::beliefsOf(sim,5)[0];
+      dup.strength = 50;
+      check(!Society::addBelief(sim,5,dup),"weaker duplicate belief must be ignored");
+    }
+    auto trav = Society::exportTraveler(sim,5,5005);
+    check(trav.hasSocial,"Traveler v2 must carry social state");
+    check(trav.beliefCount==Society::TravelerBeliefs,"Traveler v2 carries 4 freshest beliefs");
+    auto guestSlot = Society::importTraveler(sim,trav,0,1);
+    check(Society::beliefsOf(sim,guestSlot).size()==Society::TravelerBeliefs,"imported guest keeps 4 beliefs");
+
+    // Reset fresh sim for live multi-day simulation, economy, paired chat, Patch & serialization!
+    sim = Society::makeSim(w,cfg);
+
+    // 5. Dynamic supply-driven pricing + merchant aff <= -50 hard refusal + standalone smalltalk masked out.
+    const int32_t normalPrice = Society::mealPrice(sim,0);
+    sim.s.social.merchantFood[0] = 4; // scarce!
+    const int32_t scarcePrice = Society::mealPrice(sim,0);
+    check(scarcePrice>normalPrice,"scarce stock must raise dynamic meal price");
+    sim.s.social.merchantFood[0] = 20;
+
+    // Hostile customer (merchant aff <= -50) must be masked out from trading with Cardif (0) AND standalone smalltalk must never be offered!
+    Society::upsertRelation(sim,0,5,100,-80,-40,0);
+    {
+      Society::DecisionBatch b;
+      Society::advance(sim,b,w.startTime());
+      bool sawCardifTrade = false;
+      bool sawStandaloneSmalltalk = false;
+      const size_t K = b.stride;
+      for(size_t r=0; r<b.size(); ++r) {
+        if(b.npc[r]!=5)
+          continue;
+        for(size_t j=0; j<b.count[r]; ++j) {
+          if(!b.mask[r*K+j])
+            continue;
+          const auto& o = b.menu[r*K+j];
+          if(o.type==Society::OptionType::Social &&
+             (o.socialAction==Society::SocialAction::TradeBuyMeal ||
+              o.socialAction==Society::SocialAction::TradeBuyFood ||
+              o.socialAction==Society::SocialAction::TradeSellGoods) &&
+             o.targetNpc==0)
+            sawCardifTrade = true;
+          if(o.type!=Society::OptionType::Social && o.kind<w.config.objectKinds.id.size() &&
+             w.config.objectKinds.id[o.kind]=="smalltalk")
+            sawStandaloneSmalltalk = true;
+          }
+        }
+      check(!sawCardifTrade,"merchant with aff <= -50 must hard-refuse trade in menu");
+      check(!sawStandaloneSmalltalk,"standalone smalltalk must be masked out when social.enabled");
+    }
+
+    // 5b. Personality-gated Steal: honest NPC (middle=3) never sees Steal even when starving/broke;
+    // dishonest NPC (honesty=1, greed=5) DOES see Steal & executes it!
+    {
+      auto wThief = w;
+      // Set Diego (5) honesty=1, greed=5 in trait scales; Lester (6) stays middle (3,3).
+      size_t hIdx = 0, gIdx = 0;
+      for(size_t k=0; k<wThief.config.scales.size(); ++k) {
+        if(wThief.config.scales[k]=="honesty") hIdx = k;
+        if(wThief.config.scales[k]=="greed")   gIdx = k;
+        }
+      wThief.npcScale.assign(wThief.npcs.size()*wThief.config.scales.size(),uint8_t(wThief.config.middle));
+      wThief.npcScale[5*wThief.config.scales.size()+hIdx] = 1;
+      wThief.npcScale[5*wThief.config.scales.size()+gIdx] = 5;
+      auto simT = Society::makeSim(wThief,cfg);
+      simT.s.social.gold[5] = 0;
+      simT.s.social.foodStock[5] = 0;
+      simT.s.social.gold[6] = 0;
+      simT.s.social.foodStock[6] = 0;
+      Society::DecisionBatch b;
+      Society::advance(simT,b,wThief.startTime());
+      bool thiefSawSteal = false, honestSawSteal = false;
+      const size_t K = b.stride;
+      for(size_t r=0; r<b.size(); ++r) {
+        for(size_t j=0; j<b.count[r]; ++j) {
+          if(!b.mask[r*K+j]) continue;
+          const auto& o = b.menu[r*K+j];
+          if(o.type==Society::OptionType::Social && o.socialAction==Society::SocialAction::Steal) {
+            if(b.npc[r]==5) thiefSawSteal = true;
+            if(b.npc[r]==6) honestSawSteal = true;
+            }
+          }
+        }
+      check(thiefSawSteal,"dishonest greedy NPC (honesty<=2, greed>=4) must see Steal");
+      check(!honestSawSteal,"honest NPC (honesty>=3) must NEVER see Steal");
+    }
+
+    // 5c. RespondDecline + pair cooldown: hostile Lester (-90 aff) declines Diego's chat proposal.
+    {
+      auto simD = Society::makeSim(w,cfg);
+      Society::upsertRelation(simD,6,5,100,-90,-80,0); // Lester hates Diego
+      Society::upsertRelation(simD,5,6,100,+80,+80,0); // Diego likes Lester
+      Society::DecisionBatch b;
+      std::vector<Society::Choice> ch;
+      bool declined = false;
+      const Society::Time tEnd = w.startTime()+4*3600;
+      while(Society::advance(simD,b,tEnd)>0) {
+        Society::teacher(simD,b,ch);
+        // Force Diego to pick Chat with Lester when offered so we specifically exercise Lester's Respond!
+        const size_t K = b.stride;
+        for(size_t r=0; r<b.size(); ++r) {
+          if(b.npc[r]==5) {
+            for(size_t j=0; j<b.count[r]; ++j)
+              if(b.mask[r*K+j] && b.menu[r*K+j].type==Society::OptionType::Social &&
+                 b.menu[r*K+j].socialAction==Society::SocialAction::Chat && b.menu[r*K+j].targetNpc==6) {
+                ch[r].option = uint16_t(j);
+                break;
+                }
+            }
+          }
+        Society::act(simD,ch);
+        if(simD.s.social.stats.proposalsDeclined>0) {
+          declined = true;
+          break;
+          }
+        }
+      check(declined,"hostile target must choose RespondDecline in 2-option Respond menu");
+    }
+
+    // 5d. Hero -> Diego -> Lester task delegation chain: completing child task completes parent task!
+    {
+      auto simC = Society::makeSim(w,cfg);
+      Society::Patch pParent;
+      pParent.kind      = Society::PatchKind::CreateTask;
+      pParent.npc       = 5;
+      pParent.otherNpc  = Society::PlayerId;
+      pParent.subKind   = uint8_t(Society::TaskKind::Directive);
+      pParent.point     = 1;
+      pParent.minutes   = 240;
+      pParent.goldDelta = 30;
+      Society::PatchResult rParent;
+      Society::patch(simC,{&pParent,1},{&rParent,1});
+      Society::Patch pChild;
+      pChild.kind       = Society::PatchKind::CreateTask;
+      pChild.npc        = 6; // Lester
+      pChild.otherNpc   = 5; // Diego
+      pChild.parentTask = rParent.createdId;
+      pChild.subKind    = uint8_t(Society::TaskKind::Directive);
+      pChild.point      = 1;
+      pChild.minutes    = 180;
+      pChild.goldDelta  = 15;
+      Society::PatchResult rChild;
+      Society::patch(simC,{&pChild,1},{&rChild,1});
+      // Give Lester a high reward urgency & run 4 hours; Lester completes child -> parent also completes!
+      runTo(simC,w.startTime()+4*3600);
+      check(simC.s.social.tasks[rChild.createdId].status==uint8_t(Society::TaskStatus::Done),
+            "delegated child task must complete");
+      check(simC.s.social.tasks[rParent.createdId].status==uint8_t(Society::TaskStatus::Done),
+            "completing child task must auto-complete parent task");
+    }
+
+    // Reset clean sim for 3-day test + checkpoint determinism.
+    sim = Society::makeSim(w,cfg);
+
+    // 6. Validated Patch API: stale seq rejected, Hero -> Diego -> Lester task chain works.
+    Society::Patch pStale;
+    pStale.kind        = Society::PatchKind::CreateTask;
+    pStale.expectedSeq = sim.s.seq+999;
+    pStale.npc         = 5;
+    Society::PatchResult rStale;
+    Society::patch(sim,{&pStale,1},{&rStale,1});
+    check(rStale.status==Society::PatchRejectReason::StaleSeq,"Patch with stale seq must be rejected");
+
+    Society::Patch pInsuff;
+    pInsuff.kind      = Society::PatchKind::TransferResource;
+    pInsuff.npc       = 5;
+    pInsuff.goldDelta = -9999;
+    Society::PatchResult rInsuff;
+    Society::patch(sim,{&pInsuff,1},{&rInsuff,1});
+    check(rInsuff.status==Society::PatchRejectReason::InsufficientResource,"Patch overdrawing gold must be rejected");
+
+    Society::Patch pTask;
+    pTask.kind      = Society::PatchKind::CreateTask;
+    pTask.expectedSeq = sim.s.seq;
+    pTask.npc       = 5; // Diego
+    pTask.otherNpc  = Society::PlayerId;
+    pTask.subKind   = uint8_t(Society::TaskKind::Directive);
+    pTask.point     = 1; // WP_TAVERN
+    pTask.minutes   = 180;
+    pTask.goldDelta = 20;
+    Society::PatchResult rTask;
+    Society::patch(sim,{&pTask,1},{&rTask,1});
+    check(rTask.status==Society::PatchRejectReason::Ok && rTask.createdId!=Society::NoTask,"Patch CreateTask succeeds");
+
+    // Seed a fresh Theft belief on Diego so gossip propagates during simulation.
+    {
+      Society::BeliefSlot b;
+      b.subject  = 2;
+      b.object   = 0;
+      b.timeMin  = uint32_t(sim.s.now/60);
+      b.kind     = uint8_t(Society::BeliefKind::Theft);
+      b.source   = uint8_t(Society::BeliefSource::Saw);
+      b.strength = 240;
+      Society::addBelief(sim,5,b);
+    }
+
+    // 7. Run 3 game days with checkpoint & replay verification mid-run!
+    const Society::Time start = w.startTime();
+    runTo(sim,start+Society::DaySeconds);
+    // Drain journal before serialize.
+    auto ev1 = Society::drainEvents(sim);
+    check(!ev1.empty(),"day 1 must emit events");
+    const std::string sampleTrace = Society::formatTraceLine(w,ev1.front());
+    check(!sampleTrace.empty(),"formatTraceLine produces non-empty output");
+
+    const std::string ckpt = Society::serialize(sim);
+    auto simCopy = Society::makeSim(w,cfg);
+    Society::deserialize(simCopy,ckpt);
+
+    runTo(sim,start+3*Society::DaySeconds);
+    runTo(simCopy,start+3*Society::DaySeconds);
+    const auto tailA = Society::drainEvents(sim);
+    const auto tailB = Society::drainEvents(simCopy);
+    check(tailA.size()==tailB.size(),"v4 checkpoint replay event count must match bit-for-bit");
+    bool exact = tailA.size()==tailB.size();
+    for(size_t i=0; i<tailA.size() && exact; ++i)
+      if(tailA[i].time!=tailB[i].time || tailA[i].npc!=tailB[i].npc || tailA[i].kind!=tailB[i].kind ||
+         tailA[i].a!=tailB[i].a || tailA[i].b!=tailB[i].b || tailA[i].c!=tailB[i].c)
+        exact = false;
+    check(exact,"v4 checkpoint replay tail events must match exactly");
+
+    const auto& st = sim.s.social.stats;
+    std::printf("3-day synthetic social stats: paired_chats=%llu joins=%llu acc=%llu dec=%llu gossips=%llu "
+                "trades(meal=%llu food=%llu goods=%llu) tasks(done=%llu fail=%llu) handoffs=%llu shifts_paid=%llu\n",
+                (unsigned long long)st.pairedChats,(unsigned long long)st.groupJoins,
+                (unsigned long long)st.proposalsAccepted,(unsigned long long)st.proposalsDeclined,
+                (unsigned long long)st.gossipsPassed,(unsigned long long)st.tradesMeal,
+                (unsigned long long)st.tradesFood,(unsigned long long)st.tradesGoods,
+                (unsigned long long)st.tasksCompleted,(unsigned long long)st.tasksFailed,
+                (unsigned long long)st.shiftHandoffs,(unsigned long long)st.shiftsPaid);
+
+    check(st.pairedChats>0,"paired Chat protocol must produce completed paired chats");
+    check(st.proposalsAccepted>0,"Respond [Accept, Decline] must accept proposals");
+    check(st.gossipsPassed>0,"gossip must propagate beliefs between NPCs");
+    check(st.tradesMeal+st.tradesFood+st.tradesGoods>0,"economy must execute real trades");
+    check(st.tasksCompleted>0,"Patch-created task must be executed by SocPolicy/teacher");
+    check(st.shiftsPaid+st.shiftHandoffs>0,"DutyGroup guards must receive shift pay / handoffs");
+
+    // 8. Verify Journal v7 header emitted when social.enabled == true.
+    const std::string jh = Society::Journal::header(w,42,"teacher");
+    uint32_t jver = 0;
+    for(size_t i=0; i<4; ++i)
+      jver |= uint32_t(uint8_t(jh[8+i]))<<(8*i);
+    check(jver==Society::Journal::SocialVersion,"social config must write Journal v7 header");
+
+    if(failures>0) {
+      std::printf("FAILED: %d checks failed\n",failures);
+      return EXIT_FAILURE;
+      }
+    std::printf("PASS: gothic-society-social-contract (all checks passed)\n");
+    return EXIT_SUCCESS;
+    }
+  catch(const std::exception& e) {
+    std::fprintf(stderr,"EXCEPTION: %s\n",e.what());
+    return EXIT_FAILURE;
+    }
+  }

@@ -48,7 +48,9 @@ std::string header(const World& w, uint64_t seed, std::string_view policy) {
   if(!policy.empty() && needs==0)
     throw std::invalid_argument("society journal: decisions need needs");
   std::string out(Magic,sizeof(Magic));
-  put(out,!policy.empty() ? DecisionsVersion : needs>0 ? NeedsVersion : Version);
+  const uint32_t ver = !policy.empty() ? (w.config.social.enabled ? SocialVersion : DecisionsVersion)
+                     : needs>0 ? NeedsVersion : Version;
+  put(out,ver);
   put(out,RecordBytes);
   put(out,w.exportHash);
   put(out,seed);
@@ -160,16 +162,21 @@ void append(std::string& out, Sim& sim) {
         out += ",routine,-";
         } else {
         const auto* act = chosenActivity(s,i);
-        out += ",need,";
-        out += w.config.objectKinds.id[act->kind];
-        out += ':';
-        if(OptionType(act->type)==OptionType::Object) {
-          const auto& vob = w.objects.vob[act->object];
-          if(vob.empty())
-            out += "#"+std::to_string(act->object); else
-            clean(out,vob);
+        if(act!=nullptr && OptionType(act->type)==OptionType::Social) {
+          out += ",social,action:";
+          out += std::to_string(unsigned(act->kind));
           } else {
-          clean(out,w.points.name[act->point]);
+          out += ",need,";
+          out += w.config.objectKinds.id[act->kind];
+          out += ':';
+          if(OptionType(act->type)==OptionType::Object) {
+            const auto& vob = w.objects.vob[act->object];
+            if(vob.empty())
+              out += "#"+std::to_string(act->object); else
+              clean(out,vob);
+            } else {
+            clean(out,w.points.name[act->point]);
+            }
           }
         }
       }

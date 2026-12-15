@@ -14,6 +14,7 @@ constexpr std::string_view Magic = "GSOCCKPT";
 constexpr uint32_t VersionV1 = 1;
 constexpr uint32_t VersionV2 = 2;
 constexpr uint32_t Version   = 3;
+constexpr uint32_t VersionV4 = 4; // v3 + S6-a SocialState
 constexpr size_t QueueRecordBytesV1 = sizeof(Time)+sizeof(uint64_t)+sizeof(uint32_t)+sizeof(uint8_t);
 constexpr size_t QueueRecordBytesV2 = sizeof(SimTime)+sizeof(Seq)+sizeof(uint32_t)+sizeof(uint8_t);
 constexpr Time MaxTime = NeverSimTime-1;
@@ -96,7 +97,7 @@ struct Reader {
       scalar(seq);
       scalar(npc);
       scalar(kind);
-      require(kind<=Pending::Recheck && npc<=Pending::MaxNpc,"unknown event kind");
+      require(kind<=Pending::Social && npc<=Pending::MaxNpc,"unknown event kind");
       p = Pending::make(time,seq,npc,Pending::Kind(kind));
       }
     }
@@ -133,7 +134,8 @@ void packChosenActivities(State& s, size_t choosing,
   s.chosenActs.clear();
   s.freeActSlots.clear();
   for(size_t i=0; i<choosing; ++i) {
-    require(actType[i]<=uint8_t(OptionType::Point) && actFinish[i]<=uint8_t(FinishReason::AboveLow),
+    require(actType[i]<=uint8_t(OptionType::Social) &&
+            (actType[i]==uint8_t(OptionType::Social) || actFinish[i]<=uint8_t(FinishReason::AboveLow)),
             "invalid or unsettled decision state");
     require((actBegin[i]==NoSimTime || (validTime(actBegin[i]) && actBegin[i]<=s.now)) &&
             (actMin[i]==NeverSimTime || validTime(actMin[i])) &&
@@ -402,6 +404,9 @@ void validateQueue(const State& s, const World& w, bool decisions) {
       }
     else if(kind==Pending::RoutineChange)
       require(i<w.npcs.size() && w.entryCount(i)!=0,"unexpected routine event");
+    else if(kind==Pending::Social) {
+      require(!s.social.empty() && i<s.social.socialSeq.size(),"unexpected social event");
+      }
     }
   std::sort(serial.begin(),serial.end());
   require(std::adjacent_find(serial.begin(),serial.end())==serial.end(),"duplicate event sequence");
@@ -478,6 +483,10 @@ void validateActors(const State& s, const World& w, bool decisions) {
       }
     require(s.actSlot[i]<s.chosenActs.size(),"invalid chosen activity slot");
     const auto& act = s.chosenActs[s.actSlot[i]];
+    if(act.type==uint8_t(OptionType::Social)) {
+      require(!s.social.empty() && slotDecides(s,w,i) && act.point<points.size(),"invalid social activity");
+      continue;
+      }
     require(act.type<=uint8_t(OptionType::Point) && act.finish<=uint8_t(FinishReason::AboveLow) &&
             (act.begin==NoSimTime || (validTime(act.begin) && act.begin<=s.now)) &&
             (act.minEnd==NeverSimTime || validTime(act.minEnd)) &&
@@ -500,6 +509,139 @@ void validateActors(const State& s, const World& w, bool decisions) {
     require(s.needLevel[i]>=0 && s.needLevel[i]<=1,"invalid need state");
   }
 
+template<class Codec, class SS>
+void transferSocial(Codec& io, SS& ss, size_t total) {
+  io.array(ss.gold,total);
+  io.array(ss.foodStock,total);
+  io.array(ss.goodsStock,total);
+  io.array(ss.mood,total);
+  io.array(ss.safety,total);
+  if constexpr(std::is_same_v<Codec,Writer>) {
+    require(ss.lastActions.size()==total,"social state size mismatch");
+    for(const auto& la:ss.lastActions) {
+      io.scalar(la[0]); io.scalar(la[1]); io.scalar(la[2]);
+      }
+    } else {
+    ss.lastActions.resize(total);
+    for(auto& la:ss.lastActions) {
+      io.scalar(la[0]); io.scalar(la[1]); io.scalar(la[2]);
+      }
+    }
+  io.array(ss.dutyFlags,total);
+  io.array(ss.activeTask,total);
+  io.array(ss.socialRole,total);
+  io.array(ss.socialSeq,total);
+  io.array(ss.pairOf,total);
+  io.array(ss.dutyGroupOf,total);
+  io.array(ss.dutyPhase,total);
+  io.array(ss.dutyWorkSec,total);
+  io.array(ss.dutyLastTick,total);
+  io.array(ss.workLastTick,total);
+  io.array(ss.relOffset,total);
+  io.array(ss.relCount,total);
+  io.array(ss.relCap,total);
+  uint32_t relPoolSz = uint32_t(ss.relPool.size());
+  io.scalar(relPoolSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.relPool.resize(relPoolSz);
+  for(auto& r:ss.relPool) {
+    io.scalar(r.otherId); io.scalar(r.fam); io.scalar(r.aff);
+    io.scalar(r.trust);   io.scalar(r.roleBits); io.scalar(r.debt); io.scalar(r.lastDay);
+    }
+  io.array(ss.beliefBucket,total);
+  uint32_t bucketSz = uint32_t(ss.beliefBuckets.size());
+  io.scalar(bucketSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.beliefBuckets.resize(bucketSz);
+  for(auto& b:ss.beliefBuckets) {
+    io.scalar(b.count);
+    for(auto& sl:b.slots) {
+      io.scalar(sl.subject); io.scalar(sl.object); io.scalar(sl.timeMin);
+      io.scalar(sl.kind); io.scalar(sl.source); io.scalar(sl.strength); io.scalar(sl.flags);
+      }
+    }
+  uint32_t taskSz = uint32_t(ss.tasks.size());
+  io.scalar(taskSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.tasks.resize(taskSz);
+  for(auto& t:ss.tasks) {
+    io.scalar(t.id); io.scalar(t.parentId); io.scalar(t.giver); io.scalar(t.executor);
+    io.scalar(t.targetNpc); io.scalar(t.targetObj); io.scalar(t.deadline);
+    io.scalar(t.reward); io.scalar(t.kind); io.scalar(t.status);
+    }
+  uint32_t pairSz = uint32_t(ss.pairs.size());
+  io.scalar(pairSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.pairs.resize(pairSz);
+  for(auto& p:ss.pairs) {
+    io.scalar(p.id);
+    uint8_t act = uint8_t(p.action), ph = uint8_t(p.phase);
+    io.scalar(act); io.scalar(ph); io.scalar(p.count);
+    if constexpr(!std::is_same_v<Codec,Writer>) {
+      p.action = SocialAction(act);
+      p.phase  = PairedPhase(ph);
+      }
+    io.scalar(p.initiator);
+    for(auto& m:p.participants)
+      io.scalar(m);
+    io.scalar(p.point); io.scalar(p.begin); io.scalar(p.deadline);
+    io.scalar(p.taskId); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
+    }
+  uint32_t fpSz = uint32_t(ss.freePairs.size());
+  io.scalar(fpSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.freePairs.resize(fpSz);
+  for(auto& x:ss.freePairs)
+    io.scalar(x);
+  uint32_t dgSz = uint32_t(ss.dutyGroups.size());
+  io.scalar(dgSz);
+  if constexpr(!std::is_same_v<Codec,Writer>)
+    ss.dutyGroups.resize(dgSz);
+  for(auto& dg:ss.dutyGroups) {
+    io.scalar(dg.roleKind); io.scalar(dg.minActive); io.scalar(dg.shiftHours);
+    io.scalar(dg.handoffBeliefs); io.scalar(dg.payPerShift); io.scalar(dg.postCount); io.scalar(dg.memberCount);
+    for(auto& wp:dg.workPoints) io.scalar(wp);
+    for(auto& mb:dg.members)    io.scalar(mb);
+    }
+  io.scalar(ss.treasuryGold);
+  io.scalar(ss.nextDailyAt);
+  if constexpr(std::is_same_v<Codec,Writer>) {
+    io.scalar(uint32_t(ss.merchantFood.size()));
+    for(const auto& [k,v]:ss.merchantFood) { io.scalar(k); io.scalar(v); }
+    io.scalar(uint32_t(ss.pairCooldowns.size()));
+    for(const auto& [k,v]:ss.pairCooldowns) { io.scalar(k); io.scalar(v); }
+    io.scalar(uint32_t(ss.stealCooldown.size()));
+    for(const auto& [k,v]:ss.stealCooldown) { io.scalar(k); io.scalar(v); }
+    io.scalar(uint32_t(ss.proposals.size()));
+    for(const auto& [k,p]:ss.proposals) {
+      io.scalar(k); io.scalar(p.pairId); io.scalar(p.fromNpc);
+      uint8_t act = uint8_t(p.action);
+      io.scalar(act); io.scalar(p.point); io.scalar(p.taskId);
+      io.scalar(p.expiresAt); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
+      }
+    } else {
+    ss.merchantFood.clear();
+    ss.pairCooldowns.clear();
+    ss.stealCooldown.clear();
+    ss.proposals.clear();
+    uint32_t mfSz = 0; io.scalar(mfSz);
+    for(uint32_t i=0; i<mfSz; ++i) { uint32_t k = 0; int32_t v = 0; io.scalar(k); io.scalar(v); ss.merchantFood.emplace(k,v); }
+    uint32_t cdSz = 0; io.scalar(cdSz);
+    for(uint32_t i=0; i<cdSz; ++i) { uint64_t k = 0; SimTime v = 0; io.scalar(k); io.scalar(v); ss.pairCooldowns.emplace(k,v); }
+    uint32_t scSz = 0; io.scalar(scSz);
+    for(uint32_t i=0; i<scSz; ++i) { uint32_t k = 0; SimTime v = 0; io.scalar(k); io.scalar(v); ss.stealCooldown.emplace(k,v); }
+    uint32_t prSz = 0; io.scalar(prSz);
+    for(uint32_t i=0; i<prSz; ++i) {
+      uint32_t k = 0; SocialProposal p; uint8_t act = 0;
+      io.scalar(k); io.scalar(p.pairId); io.scalar(p.fromNpc);
+      io.scalar(act); p.action = SocialAction(act);
+      io.scalar(p.point); io.scalar(p.taskId);
+      io.scalar(p.expiresAt); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
+      ss.proposals.emplace(k,p);
+      }
+    }
+  }
+
 }
 
 std::string serialize(const Sim& sim) {
@@ -510,8 +652,9 @@ std::string serialize(const Sim& sim) {
           std::none_of(s.want.begin(),s.want.end(),[](uint8_t want) { return want!=0; }),"settle decisions before saving");
   require(sim.drained==s.events.size(),"drain the journal before saving");
 
+  const bool hasSocial = !s.social.empty();
   Writer writer{std::string(Magic)};
-  writer.scalar(Version);
+  writer.scalar(hasSocial ? VersionV4 : Version);
   writer.scalar(w.exportHash);
   writer.scalar(w.config.resolvedHash);
   writer.scalar(uint8_t(sim.config.decisions));
@@ -538,6 +681,8 @@ std::string serialize(const Sim& sim) {
     writer.scalar(pt);
     }
   transferV2(writer,s,w,sim.config.decisions,w.npcs.size()+s.guests.size());
+  if(hasSocial)
+    transferSocial(writer,s.social,w.npcs.size()+s.guests.size());
   writer.scalar(detail::fnv1a64(writer.bytes));
   return std::move(writer.bytes);
   }
@@ -557,7 +702,7 @@ void deserialize(Sim& sim, std::string_view bytes) {
   uint64_t world = 0, config = 0, seed = 0;
   uint8_t decisions = 0;
   reader.scalar(version);
-  require(version==VersionV1 || version==VersionV2 || version==Version,"unsupported version");
+  require(version==VersionV1 || version==VersionV2 || version==Version || version==VersionV4,"unsupported version");
   reader.scalar(world);
   reader.scalar(config);
   reader.scalar(decisions);
@@ -602,12 +747,15 @@ void deserialize(Sim& sim, std::string_view bytes) {
       state.travelGoals.emplace(slot,pt);
       }
     transferV2(reader,state,w,sim.config.decisions,w.npcs.size()+state.guests.size());
+    if(version==VersionV4)
+      transferSocial(reader,state.social,w.npcs.size()+state.guests.size());
     }
   require(reader.bytes.empty(),"trailing data");
   validateActors(state,w,sim.config.decisions);
   validateQueue(state,w,sim.config.decisions);
   sim.s = std::move(state);
   detail::rebuildPlaces(sim);
+  detail::rebuildSocialIndex(sim);
   sim.sameSecCache.clear();
   sim.seed = seed;
   sim.drained = 0;
