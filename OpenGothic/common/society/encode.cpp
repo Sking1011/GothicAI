@@ -64,11 +64,14 @@ void encodeOwn(const Sim& sim, uint32_t npc, Time routineLeft, bool routineLimit
   const auto* act = chosen ? chosenActivity(s,npc) : nullptr;
   const bool moving = detail::moving(s,npc);
   const bool activityStarted = act!=nullptr && act->begin>=0;
-  const uint16_t kind = act!=nullptr ? act->kind : s.routineKind[npc];
+  const bool socialAct = act!=nullptr && OptionType(act->type)==OptionType::Social;
+  const uint16_t kind = act!=nullptr ? (socialAct ? NoKind : act->kind) : s.routineKind[npc];
   const Time elapsed = activityStarted ? s.now-act->begin
                      : mode==Mode::Routine && s.state[npc]!=NoState ? s.now-s.stateStart[npc] : 0;
   const Time left = activityStarted ? std::max(Time(0),act->end-s.now)
-                  : chosen ? Time(c.objectKinds.minutes[kind])*60 : 0;
+                  : (chosen && !socialAct && kind!=NoKind && kind<c.objectKinds.size())
+                    ? Time(c.objectKinds.minutes[kind])*60
+                  : socialAct ? Time(15*60) : 0;
   const uint32_t point = moving ? NoPoint : s.place[npc];
   const bool atObject = activityStarted ? act->object!=NoObject
                       : s.routineTarget[npc]!=NoObject && !targetIsPoint(s.routineTarget[npc]);
@@ -91,7 +94,7 @@ void encodeOwn(const Sim& sim, uint32_t npc, Time routineLeft, bool routineLimit
   const size_t traits = c.scales.size();
   for(size_t k=0; k<traits; ++k)
     *out++ = float(int(w.npcScale[size_t(npc)*traits+k])-c.middle)*0.5f;
-  if(kind!=NoKind)
+  if(kind!=NoKind && kind<c.objectKinds.size())
     out[kind] = 1.0f;
   }
 
@@ -103,14 +106,16 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
   const bool chosen = Mode(s.mode[npc])==Mode::Chosen;
   const auto* act = chosen ? chosenActivity(s,npc) : nullptr;
   const bool current = routine ? !chosen
-                     : act!=nullptr && OptionType(act->type)==o.type && act->kind==o.kind &&
-                       act->point==o.point && act->object==o.object;
+                     : act!=nullptr && OptionType(act->type)==o.type &&
+                       (o.type==OptionType::Social
+                        ? (act->kind==uint16_t(o.socialAction) && act->object==o.targetNpc)
+                        : (act->kind==o.kind && act->point==o.point && act->object==o.object));
   const bool farBack = o.back==FarBack;
-  const uint32_t capacity = (routine || o.kind==NoKind) ? 0 : kinds.capacity[o.kind];
+  const uint32_t capacity = (routine || o.kind==NoKind || o.kind>=kinds.size()) ? 0 : kinds.capacity[o.kind];
   const uint32_t free = capacity>o.use ? capacity-o.use : 0;
   const float duration = routine ? minutes(routineLeft)
                        : current && act->begin>=0 ? minutes(std::max(Time(0),act->end-s.now))
-                       : o.kind==NoKind ? 20.0f
+                       : (o.kind==NoKind || o.kind>=kinds.size()) ? 20.0f
                        : float(kinds.minutes[o.kind]);
   const std::array fixed = {
     float(routine), float(o.type==OptionType::Object), float(o.type==OptionType::Point),
@@ -129,7 +134,7 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
   const size_t needs = needCount(w);
   for(size_t k=0; k<needs; ++k)
     *out++ = stateRow==NoState ? 0.0f : perHour(w.config.states.fill[size_t(stateRow)*needs+k]);
-  if(o.kind!=NoKind)
+  if(o.kind!=NoKind && o.kind<kinds.size())
     out[o.kind] = 1.0f;
   }
 

@@ -42,8 +42,9 @@ def test_read_journal_v7_and_social_metrics(tmp_path: Path) -> None:
         (t0 + 1320, 1, rpt.TRADE_DONE, rpt.ACT_TRADE_FOOD, 0, 3, 8, 2),
         (t0 + 1340, 2, rpt.TRADE_DONE, rpt.ACT_TRADE_GOODS, 0, 3, 16, 1),
         (t0 + 1360, 0, rpt.HELP_GIVEN, 9, 0, 2, 1, 0),
-        (t0 + 1380, 0, rpt.TASK_CHANGED, 0, 0, 1, 1, 1),
-        (t0 + 1400, 0, rpt.TASK_CHANGED, 1, 0, 1, 1, 1),
+        (t0 + 1380, 0, rpt.TASK_CHANGED, rpt.TASK_STATUS_ACTIVE, 0, 1, 1, 1),
+        (t0 + 1400, 0, rpt.TASK_CHANGED, rpt.TASK_STATUS_DONE, 0, 1, 1, 1),
+        (t0 + 1410, 1, rpt.TASK_CHANGED, rpt.TASK_STATUS_FAILED, 0, 2, 1, 0),
         (t0 + 1420, 2, rpt.CONFLICT_HAPPENED, 11, 0, 1, 0, 0),
         (t0 + 1440, 2, rpt.CONFLICT_HAPPENED, rpt.ACT_CONFLICT_AMENDS, 0, 1, 5, 0),
         (t0 + 1460, 3, rpt.SHIFT_HANDOFF, 2, 0, 0, 0, 25),
@@ -74,6 +75,7 @@ def test_read_journal_v7_and_social_metrics(tmp_path: Path) -> None:
     assert sm["helps"] == 1
     assert sm["tasks_created"] == 1
     assert sm["tasks_done"] == 1
+    assert sm["tasks_failed"] == 1
     assert sm["conflicts"] == 1
     assert sm["amends"] == 1
     assert sm["shift_handoffs"] == 1

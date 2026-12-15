@@ -1249,7 +1249,8 @@ void syncActor(Sim& sim, uint32_t npc, const ActorSync& sync) {
   const uint32_t prevPlace = s.place[npc];
   const SimTime  prevEnd   = s.stateEnd[npc];
   s.place[npc]   = sync.point;
-  socialOnPlaceChange(sim,npc,prevPlace,sync.point);
+  s.flags[npc]   = sync.dead ? uint8_t(s.flags[npc] | Dead) : uint8_t(s.flags[npc] & ~Dead);
+  socialOnPlaceChange(sim,npc,prevPlace,sync.dead ? NoPoint : sync.point);
   s.dest[npc]    = NoPoint;
   s.depart[npc]  = 0;
   s.arrive[npc]  = 0;

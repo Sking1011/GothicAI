@@ -435,6 +435,9 @@ int main() {
     const std::string ckpt = Society::serialize(sim);
     auto simCopy = Society::makeSim(w,cfg);
     Society::deserialize(simCopy,ckpt);
+    check(simCopy.s.social.stats.pairedChats==sim.s.social.stats.pairedChats &&
+          simCopy.s.social.stats.tradesMeal==sim.s.social.stats.tradesMeal,
+          "v4 checkpoint must preserve SocialStats counters");
 
     runTo(sim,start+3*Society::DaySeconds);
     runTo(simCopy,start+3*Society::DaySeconds);
@@ -447,6 +450,161 @@ int main() {
          tailA[i].a!=tailB[i].a || tailA[i].b!=tailB[i].b || tailA[i].c!=tailB[i].c)
         exact = false;
     check(exact,"v4 checkpoint replay tail events must match exactly");
+    check(simCopy.s.social.stats.pairedChats==sim.s.social.stats.pairedChats &&
+          simCopy.s.social.stats.tradesMeal==sim.s.social.stats.tradesMeal &&
+          simCopy.s.social.stats.shiftsPaid==sim.s.social.stats.shiftsPaid,
+          "v4 checkpoint replay final SocialStats must match exactly");
+
+    // 9. Codex review regression tests (P1/P2 edge cases).
+    {
+      // 9a. encode() must handle active OptionType::Social without indexing objectKinds by SocialAction ID (e.g. Steal=18).
+      auto simEnc = Society::makeSim(w,cfg);
+      simEnc.s.social.gold[7] = 0;
+      simEnc.s.social.foodStock[7] = 0;
+      simEnc.s.mode[7] = uint8_t(Society::Mode::Chosen);
+      auto& act = Society::allocChosenActivity(simEnc.s,7);
+      act.type   = uint8_t(Society::OptionType::Social);
+      act.kind   = uint16_t(Society::SocialAction::Steal); // 18 > 5 objectKinds
+      act.point  = 0;
+      act.object = 5;
+      Society::DecisionBatch eb;
+      eb.stride = w.config.decisions.menu;
+      eb.npc.push_back(7);
+      eb.cause.push_back(Society::CauseFreeEntry);
+      eb.count.push_back(1);
+      eb.menu.resize(eb.stride);
+      eb.mask.resize(eb.stride,0);
+      eb.mask[0] = 1;
+      Society::encode(simEnc,eb);
+      check(!eb.own.empty(),"encode() with active SocialAction Steal(18) must not crash or overflow");
+
+      // 9b. Dead resident (syncActor dead=true) must be excluded from social options & proposals.
+      auto simDead = Society::makeSim(w,cfg);
+      Society::syncActor(simDead,6,{0,true}); // kill Lester (6)
+      Society::DecisionBatch db;
+      Society::advanceToMenu(simDead,db,w.startTime()+60);
+      bool offersDead = false;
+      for(size_t r=0; r<db.size(); ++r) {
+        for(size_t j=0; j<db.count[r]; ++j) {
+          const auto& opt = db.menu[r*db.stride+j];
+          if(db.mask[r*db.stride+j] && opt.type==Society::OptionType::Social && opt.targetNpc==6)
+            offersDead = true;
+          }
+        }
+      check(!offersDead,"dead resident must never be offered as a social target");
+
+      // 9c. FetchFood must not complete when executor holds 0 foodStock (and no food is available).
+      auto simFF = Society::makeSim(w,cfg);
+      for(auto& fs:simFF.s.social.foodStock) fs = 0;
+      for(auto& g:simFF.s.social.gold) g = 0;
+      Society::Patch pf;
+      pf.kind      = Society::PatchKind::CreateTask;
+      pf.npc       = 6; // Lester
+      pf.otherNpc  = 5; // Diego
+      pf.subKind   = uint8_t(Society::TaskKind::FetchFood);
+      pf.point     = 0;
+      pf.minutes   = 120;
+      pf.goldDelta = 10;
+      Society::PatchResult rpf;
+      Society::patch(simFF,{&pf,1},{&rpf,1});
+      runTo(simFF,w.startTime()+30*60);
+      check(simFF.s.social.tasks[rpf.createdId].status!=uint8_t(Society::TaskStatus::Done) &&
+            simFF.s.social.foodStock[5]==0,
+            "FetchFood must not complete Done while executor has 0 foodStock");
+
+      // 9d. Duty shift boundary fires at 14:00 (06:00 + 8h), paying out 06:00-14:00 guard at 14:00 not 16:00.
+      auto simDuty = Society::makeSim(w,cfg);
+      uint32_t morningGuard = Society::NoNpc;
+      for(uint32_t g: {3u, 4u}) // Pablo (3) & Mika (4)
+        if(simDuty.s.social.dutyGroupOf[g]!=Society::NoDutyGroup && simDuty.s.social.dutyPhase[g]==0)
+          morningGuard = g;
+      check(morningGuard!=Society::NoNpc,"duty group must have phase-0 (06:00-14:00) guard");
+      if(morningGuard!=Society::NoNpc) {
+        const int32_t goldBefore = simDuty.s.social.gold[morningGuard];
+        runTo(simDuty,14*3600+60); // 14:01 — right after 14:00 shift end!
+        check(simDuty.s.social.gold[morningGuard]>goldBefore,
+              "06:00-14:00 duty guard must receive shift payout at 14:00 boundary");
+        }
+
+      // 9e. Recycled guest slot must reset previous guest's beliefs and relations.
+      auto simG = Society::makeSim(w,cfg);
+      auto t1 = Society::exportTraveler(simG,5,5001);
+      t1.beliefCount = 1;
+      t1.beliefs[0] = Society::BeliefSlot{2,0,500,uint8_t(Society::BeliefKind::Theft),uint8_t(Society::BeliefSource::Saw),250,0};
+      const uint32_t gSlot1 = Society::importTraveler(simG,t1,0,0);
+      Society::upsertRelation(simG,gSlot1,5,100,+30,+20,0);
+      check(!Society::beliefsOf(simG,gSlot1).empty() && Society::findRelation(simG,gSlot1,5)!=nullptr,
+            "first guest has belief and relation");
+      Society::syncActor(simG,gSlot1,{0,true}); // frees gSlot1 into freeGuests
+      auto t2 = Society::exportTraveler(simG,6,5002);
+      t2.beliefCount = 0;
+      const uint32_t gSlot2 = Society::importTraveler(simG,t2,0,0);
+      check(gSlot2==gSlot1,"freeGuests slot should be recycled");
+      check(Society::beliefsOf(simG,gSlot2).empty() && Society::findRelation(simG,gSlot2,5)==nullptr,
+            "recycled guest slot must not inherit previous guest's beliefs or relations");
+
+      // 9f. Cancelling approaching A must not disrupt B's unrelated active session with C.
+      auto simCancel = Society::makeSim(w,cfg);
+      // Put B(6) and C(4) into an active paired session, and A(5) approaching B(6).
+      const uint32_t bcPid = 0;
+      simCancel.s.social.pairs.resize(2);
+      auto& bc = simCancel.s.social.pairs[bcPid];
+      bc.id = bcPid; bc.action = Society::SocialAction::Chat; bc.phase = Society::PairedPhase::Active;
+      bc.initiator = 6; bc.participants[0] = 6; bc.participants[1] = 4; bc.count = 2;
+      bc.point = 0; bc.deadline = Society::SimTime(w.startTime()+1200);
+      simCancel.s.social.pairOf[6] = bcPid;
+      simCancel.s.social.pairOf[4] = bcPid;
+      simCancel.s.mode[6] = uint8_t(Society::Mode::Chosen);
+      auto& actB = Society::allocChosenActivity(simCancel.s,6);
+      actB.type = uint8_t(Society::OptionType::Social); actB.kind = uint16_t(Society::SocialAction::Chat);
+      const uint32_t abPid = 1;
+      auto& ab = simCancel.s.social.pairs[abPid];
+      ab.id = abPid; ab.action = Society::SocialAction::Chat; ab.phase = Society::PairedPhase::Approaching;
+      ab.initiator = 5; ab.participants[0] = 5; ab.participants[1] = 6; ab.count = 2;
+      ab.point = 0; ab.deadline = Society::SimTime(w.startTime()+600);
+      simCancel.s.social.pairOf[5] = abPid;
+      Society::syncActor(simCancel,5,{0,false}); // cancels A's approach
+      check(simCancel.s.social.pairOf[6]==bcPid && simCancel.s.mode[6]==uint8_t(Society::Mode::Chosen),
+            "cancelling approaching A must leave B's active B-C session intact");
+
+      // 9g. Merchant becoming hostile or moving away before arrival must cancel trade execution.
+      auto simMerch = Society::makeSim(w,cfg);
+      Society::syncActor(simMerch,5,{0,false}); // Diego at WP_SQUARE (0)
+      Society::syncActor(simMerch,0,{1,false}); // Cardif (0) at WP_TAVERN (1)
+      simMerch.s.social.gold[5] = 40;
+      const int32_t diegoGold0 = simMerch.s.social.gold[5];
+      const int32_t cardifStock0 = simMerch.s.social.merchantFood[0];
+      Society::DecisionBatch mb;
+      Society::advanceToMenu(simMerch,mb,w.startTime()+30);
+      size_t diegoRow = mb.size();
+      uint16_t mealOpt = 0xFFFF;
+      for(size_t r=0; r<mb.size(); ++r) {
+        if(mb.npc[r]==5) {
+          diegoRow = r;
+          for(size_t j=0; j<mb.count[r]; ++j) {
+            const auto& opt = mb.menu[r*mb.stride+j];
+            if(mb.mask[r*mb.stride+j] && opt.type==Society::OptionType::Social &&
+               opt.socialAction==Society::SocialAction::TradeBuyMeal && opt.targetNpc==0) {
+              mealOpt = uint16_t(j);
+              break;
+              }
+            }
+          }
+        }
+      check(diegoRow<mb.size() && mealOpt!=0xFFFF,"Diego must see TradeBuyMeal option for Cardif");
+      if(diegoRow<mb.size() && mealOpt!=0xFFFF) {
+        std::vector<Society::Choice> ch;
+        Society::teacher(simMerch,mb,ch);
+        ch[diegoRow].option = mealOpt;
+        Society::act(simMerch,ch);
+        // Make Cardif hostile and move him away while Diego walks to WP_TAVERN!
+        Society::upsertRelation(simMerch,0,5,80,-80,-60,0);
+        Society::syncActor(simMerch,0,{3,false});
+        runTo(simMerch,w.startTime()+120);
+        check(simMerch.s.social.gold[5]==diegoGold0 && simMerch.s.social.merchantFood[0]==cardifStock0,
+              "trade must not execute if merchant moved away or became hostile before arrival");
+        }
+    }
 
     const auto& st = sim.s.social.stats;
     std::printf("3-day synthetic social stats: paired_chats=%llu joins=%llu acc=%llu dec=%llu gossips=%llu "

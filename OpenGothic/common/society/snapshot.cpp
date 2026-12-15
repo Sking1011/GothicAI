@@ -605,6 +605,28 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     }
   io.scalar(ss.treasuryGold);
   io.scalar(ss.nextDailyAt);
+  io.scalar(ss.stats.pairedChats);
+  io.scalar(ss.stats.groupJoins);
+  io.scalar(ss.stats.proposalsAccepted);
+  io.scalar(ss.stats.proposalsDeclined);
+  io.scalar(ss.stats.gossipsPassed);
+  io.scalar(ss.stats.tradesMeal);
+  io.scalar(ss.stats.tradesFood);
+  io.scalar(ss.stats.tradesGoods);
+  io.scalar(ss.stats.helpsGiven);
+  io.scalar(ss.stats.tasksCreated);
+  io.scalar(ss.stats.tasksCompleted);
+  io.scalar(ss.stats.tasksFailed);
+  io.scalar(ss.stats.tasksDelegated);
+  io.scalar(ss.stats.conflicts);
+  io.scalar(ss.stats.amends);
+  io.scalar(ss.stats.alerts);
+  io.scalar(ss.stats.shiftHandoffs);
+  io.scalar(ss.stats.shiftsPaid);
+  io.scalar(ss.stats.stealsAttempted);
+  io.scalar(ss.stats.stealsCaught);
+  io.scalar(ss.stats.patchesApplied);
+  io.scalar(ss.stats.patchesRejected);
   if constexpr(std::is_same_v<Codec,Writer>) {
     io.scalar(uint32_t(ss.merchantFood.size()));
     for(const auto& [k,v]:ss.merchantFood) { io.scalar(k); io.scalar(v); }

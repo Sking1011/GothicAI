@@ -613,6 +613,7 @@ enum NpcFlag : uint8_t {
   PendingStart = 4,  // a routine entry's state waits for the decision asked at its start
   NeedMoving   = 8,  // moving flag of the currently open needs segment
   NeedInactive = 16, // before the first needs segment opens (rate is 0)
+  Dead         = 32, // marked dead via syncActor(dead=true)
   };
 
 // What a decider does: its routine, a chosen activity (walking to it or at it), or a chosen activity just over,

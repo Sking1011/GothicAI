@@ -57,6 +57,7 @@ TRADE_DONE, HELP_GIVEN, TASK_CHANGED, CONFLICT_HAPPENED = 17, 18, 19, 20
 SHIFT_HANDOFF, STEAL_HAPPENED, PATCH_APPLIED, PATCH_REJECTED = 21, 22, 23, 24
 ACT_TRADE_MEAL, ACT_TRADE_FOOD, ACT_TRADE_GOODS = 4, 5, 6
 ACT_CONFLICT_AMENDS = 13
+TASK_STATUS_ACTIVE, TASK_STATUS_DONE, TASK_STATUS_FAILED = 1, 2, 3
 DOWN = 0
 LOW, CRITICAL = 1, 2
 CHOSEN, FOLLOW_ON, START_STATE = 3, 2, 1
@@ -733,11 +734,11 @@ def social_metrics(journal: dict, days: int) -> dict:
         elif kind == HELP_GIVEN:
             counts["helps"] += 1
         elif kind == TASK_CHANGED:
-            if reason == 0:
+            if reason == TASK_STATUS_ACTIVE:
                 counts["tasks_created"] += 1
-            elif reason == 1:
+            elif reason == TASK_STATUS_DONE:
                 counts["tasks_done"] += 1
-            elif reason == 2:
+            elif reason == TASK_STATUS_FAILED:
                 counts["tasks_failed"] += 1
         elif kind == CONFLICT_HAPPENED:
             if reason == ACT_CONFLICT_AMENDS:
