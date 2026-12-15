@@ -1076,7 +1076,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   frameGraph.recordPass("StashScene", ResSceneLinear | ResDepth, ResSceneOpaque);
   if(surfaceRefl.activeThisFrame) {
     drawSurfaceReflections(cmd, wview);
-    frameGraph.recordPass("SurfaceRefl", ResSceneOpaque | ResGBuffer | ResDepth | ResSky, ResSurfaceRefl | ResSceneLinear);
+    frameGraph.recordPass("SurfaceRefl", ResSceneLinear | ResSceneOpaque | ResGBuffer | ResDepth | ResSky, ResSurfaceRefl | ResSceneLinear);
     }
   // Wetness G-Buffer outputs are never read after SurfaceRefl: release early so WaterRefl/HairOit/DoF/MotionBlur alias their heap bytes.
   wet.diffuse.release();
@@ -1111,7 +1111,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   // drawReflections opens its own transient passes and finishes on sceneLinear for drawFog.
   if(waterVisible) {
     drawReflections(cmd, wview);
-    frameGraph.recordPass("WaterRefl", ResSceneOpaque | ResWater | ResGBuffer | ResDepth | ResSky, ResWaterRefl | ResSceneLinear);
+    frameGraph.recordPass("WaterRefl", ResSceneLinear | ResSceneOpaque | ResWater | ResGBuffer | ResDepth | ResSky, ResWaterRefl | ResSceneLinear);
     } else {
     waterRefl.valid = false;
     if(!prepInWater)

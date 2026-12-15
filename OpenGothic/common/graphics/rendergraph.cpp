@@ -497,7 +497,7 @@ FrameGraph::CompiledPlan FrameGraph::compile(uint32_t sinkMask) const {
     const uint32_t i = rev - 1u;
     if((passes[i].writes & needed) != 0u) {
       live[i] = 1u;
-      needed |= passes[i].reads;
+      needed  = (needed & ~passes[i].writes) | passes[i].reads;
       }
     }
   for(uint32_t i = 0; i < n; ++i) {
@@ -515,6 +515,7 @@ FrameGraph::CompiledPlan FrameGraph::compile(uint32_t sinkMask) const {
   uint32_t firstUse[32];
   uint32_t lastUse[32];
   uint32_t lastWriter[32];
+  std::vector<uint32_t> activeReaders[32];
   for(uint32_t b = 0; b < 32u; ++b) {
     firstUse[b]   = Invalid;
     lastUse[b]    = 0u;
@@ -525,7 +526,7 @@ FrameGraph::CompiledPlan FrameGraph::compile(uint32_t sinkMask) const {
     const auto& p = passes[idx];
     const uint32_t touched = p.reads | p.writes;
 
-    // Coalesce dependencies from each distinct producer pass into one barrier edge.
+    // Coalesce dependencies from each distinct predecessor pass into one barrier edge.
     auto addEdge = [&](uint32_t src, uint32_t bit) {
       if(src == Invalid || src == idx)
         return;
@@ -548,12 +549,19 @@ FrameGraph::CompiledPlan FrameGraph::compile(uint32_t sinkMask) const {
       if(firstUse[b] == Invalid)
         firstUse[b] = idx;
       lastUse[b] = idx;
-      if((p.reads & bit) != 0u && lastWriter[b] != Invalid)
+      const bool isRead  = (p.reads  & bit) != 0u;
+      const bool isWrite = (p.writes & bit) != 0u;
+      if(isRead && lastWriter[b] != Invalid)
         addEdge(lastWriter[b], bit);
-      if((p.writes & bit) != 0u) {
+      if(isWrite) {
         if(lastWriter[b] != Invalid)
           addEdge(lastWriter[b], bit);
+        for(uint32_t reader : activeReaders[b])
+          addEdge(reader, bit);
+        activeReaders[b].clear();
         lastWriter[b] = idx;
+        } else if(isRead) {
+        activeReaders[b].push_back(idx);
         }
       }
     }

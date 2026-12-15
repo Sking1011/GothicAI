@@ -1998,6 +1998,45 @@ void renderGraphMath() {
       }
     require(gbufToSsaoEdges == 1u, "exactly one coalesced barrier edge between GBuffer and SSAO");
   }
+
+  // 9. Overwritten producer culling vs read-modify-write retention in FrameGraph::compile().
+  {
+    FrameGraph ow;
+    ow.beginFrame(ResNone);
+    ow.recordPass("OldProducer", ResNone,        ResSceneLinear, QueueKind::Graphics); // overwritten -> dead
+    ow.recordPass("Overwrite",   ResNone,        ResSceneLinear, QueueKind::Graphics); // satisfies ResSceneLinear
+    ow.recordPass("BlendRMW",    ResSceneLinear, ResSceneLinear, QueueKind::Graphics); // read-modify-write -> keeps Overwrite
+    ow.recordPass("Tonemapping", ResSceneLinear, ResFinal,       QueueKind::Graphics);
+
+    const auto plan = ow.compile(ResFinal);
+    require(plan.livePasses.size() == 3u, "Overwrite, BlendRMW and Tonemapping stay live");
+    require(plan.culledPasses.size() == 1u && plan.culledPasses[0] == 0u,
+            "overwritten OldProducer is culled once Overwrite satisfies ResSceneLinear");
+  }
+
+  // 10. Write-after-Read (WaR) dependencies across queues in FrameGraph::compile().
+  {
+    FrameGraph war;
+    war.beginFrame(ResNone);
+    war.recordPass("DepthPrepass",   ResNone,              ResDepth,       QueueKind::Graphics);
+    war.recordPass("AsyncSSAO",      ResDepth,             ResSSAO,        QueueKind::AsyncCompute);
+    war.recordPass("DepthOverwrite", ResDepth,             ResDepth,       QueueKind::Graphics);
+    war.recordPass("Final",          ResDepth | ResSSAO,   ResFinal,       QueueKind::Graphics);
+
+    const auto plan = war.compile(ResFinal);
+    require(plan.livePasses.size() == 4u && plan.culledPasses.empty(), "all 4 passes live");
+    bool sawWarEdge = false;
+    for(const auto& e : plan.barriers) {
+      if(e.srcPass == 1u && e.dstPass == 2u) {
+        sawWarEdge = true;
+        require(e.resourceMask == ResDepth && e.crossQueue,
+                "AsyncSSAO -> DepthOverwrite WaR edge on ResDepth marked crossQueue");
+        }
+      }
+    require(sawWarEdge, "WaR barrier emitted from async depth reader to subsequent depth writer");
+    // Cross-queue edges: DepthPrepass->AsyncSSAO (RaW), AsyncSSAO->DepthOverwrite (WaR), AsyncSSAO->Final (RaW).
+    require(plan.crossQueueSyncs == 3u, "all 3 cross-queue syncs counted including WaR");
+  }
   }
 
 void aquaticFloraMath() {
