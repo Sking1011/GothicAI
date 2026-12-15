@@ -604,6 +604,124 @@ int main() {
         check(simMerch.s.social.gold[5]==diegoGold0 && simMerch.s.social.merchantFood[0]==cardifStock0,
               "trade must not execute if merchant moved away or became hostile before arrival");
         }
+
+      // 9h. Exported native resident must be excluded from social options until returnHome().
+      auto simExp = Society::makeSim(w,cfg);
+      const auto expT = Society::exportTraveler(simExp,6,6006); // export Lester (6)
+      Society::DecisionBatch expB;
+      Society::advanceToMenu(simExp,expB,w.startTime()+60);
+      bool offersAbsent = false;
+      for(size_t r=0; r<expB.size(); ++r)
+        for(size_t j=0; j<expB.count[r]; ++j)
+          if(expB.mask[r*expB.stride+j] && expB.menu[r*expB.stride+j].type==Society::OptionType::Social &&
+             expB.menu[r*expB.stride+j].targetNpc==6)
+            offersAbsent = true;
+      check(!offersAbsent,"exported native resident must not be offered as a social target");
+      Society::returnHome(simExp,6,expT,0);
+      check((simExp.s.flags[6] & Society::Absent)==0,"returnHome must clear Absent flag");
+
+      // 9i. Assigning a second CreateTask to the same executor must terminate the displaced first task.
+      auto simTwo = Society::makeSim(w,cfg);
+      Society::Patch pt1{}, pt2{};
+      pt1.kind = pt2.kind = Society::PatchKind::CreateTask;
+      pt1.npc  = pt2.npc  = 5;
+      pt1.otherNpc = pt2.otherNpc = Society::PlayerId;
+      pt1.subKind  = pt2.subKind  = uint8_t(Society::TaskKind::Directive);
+      pt1.point    = pt2.point    = 0;
+      pt1.minutes  = pt2.minutes  = 15;
+      Society::PatchResult rt1{}, rt2{};
+      Society::patch(simTwo,{&pt1,1},{&rt1,1});
+      Society::patch(simTwo,{&pt2,1},{&rt2,1});
+      check(simTwo.s.social.tasks[rt1.createdId].status==uint8_t(Society::TaskStatus::Failed) &&
+            simTwo.s.social.tasks[rt2.createdId].status==uint8_t(Society::TaskStatus::Active),
+            "second CreateTask must mark displaced first task Failed instead of stranding it Active");
+
+      // 9j. Switching state right after a shift-boundary payout must not double-count dutyWorkSec.
+      auto simDbl = Society::makeSim(w,cfg);
+      runTo(simDbl,14*3600+1); // 06:00-14:00 guard (3) paid at 14:00
+      const uint32_t workAfterPay = simDbl.s.social.dutyWorkSec[3];
+      const int32_t  goldAt14     = simDbl.s.social.gold[3];
+      runTo(simDbl,22*3600+60); // guard (3) is off-shift 14:00-22:00 -> must NOT be paid again at 22:00!
+      check(workAfterPay==0 && simDbl.s.social.gold[3]<=goldAt14,
+            "off-shift guard must not receive duplicate duty payout from pre-boundary work");
+
+      // 9k + 9l. Mutually selected Chat while 600 cm apart (Diego at WP_SQUARE, Cardif at WP_TAVERN)
+      // must stay Approaching until arrival, then activate with ZS_SMALLTALK.
+      auto simMut = Society::makeSim(w,cfg);
+      Society::DecisionBatch mutB;
+      Society::advanceToMenu(simMut,mutB,w.startTime()+30);
+      size_t r5 = mutB.size(), r0 = mutB.size();
+      uint16_t o5 = 0xFFFF, o0 = 0xFFFF;
+      for(size_t r=0; r<mutB.size(); ++r) {
+        if(mutB.npc[r]==5) {
+          r5 = r;
+          for(size_t j=0; j<mutB.count[r]; ++j)
+            if(mutB.mask[r*mutB.stride+j] && mutB.menu[r*mutB.stride+j].type==Society::OptionType::Social &&
+               mutB.menu[r*mutB.stride+j].socialAction==Society::SocialAction::Chat &&
+               mutB.menu[r*mutB.stride+j].targetNpc==0) { o5 = uint16_t(j); break; }
+          }
+        if(mutB.npc[r]==0) {
+          r0 = r;
+          for(size_t j=0; j<mutB.count[r]; ++j)
+            if(mutB.mask[r*mutB.stride+j] && mutB.menu[r*mutB.stride+j].type==Society::OptionType::Social &&
+               mutB.menu[r*mutB.stride+j].socialAction==Society::SocialAction::Chat &&
+               mutB.menu[r*mutB.stride+j].targetNpc==5) { o0 = uint16_t(j); break; }
+          }
+        }
+      check(r5<mutB.size() && r0<mutB.size() && o5!=0xFFFF && o0!=0xFFFF,
+            "separated Diego and Cardif must see mutual Chat options");
+      if(r5<mutB.size() && r0<mutB.size() && o5!=0xFFFF && o0!=0xFFFF) {
+        const auto& chatOpt = mutB.menu[r5*mutB.stride+o5];
+        check(chatOpt.state<w.stateNames.size() && w.stateNames[chatOpt.state]=="ZS_SMALLTALK",
+              "Chat option must resolve ZS_SMALLTALK even when stateNames is not globally sorted");
+        std::vector<Society::Choice> ch;
+        Society::teacher(simMut,mutB,ch);
+        ch[r5].option = o5;
+        ch[r0].option = o0;
+        Society::act(simMut,ch);
+        const uint32_t pid = simMut.s.social.pairOf[5];
+        check(pid!=Society::NoPair && simMut.s.social.pairOf[0]==pid &&
+              simMut.s.social.pairs[pid].phase==Society::PairedPhase::Approaching,
+              "mutually selected Chat while 600 cm apart must remain Approaching until rendezvous");
+        runTo(simMut,simMut.s.now+300);
+        check(simMut.s.social.pairs[pid].phase==Society::PairedPhase::Active &&
+              w.stateNames[simMut.s.state[5]]=="ZS_SMALLTALK",
+              "mutual Chat must become Active with ZS_SMALLTALK once participants meet");
+        }
+
+      // 9m. Instantaneous need jump from critical (0.125) to normal (0.875) via meal must emit NeedThreshold Up events.
+      auto simThr = Society::makeSim(w,cfg);
+      simThr.s.social.gold[5] = 40;
+      const size_t nN = Society::needCount(w);
+      simThr.s.needLevel[5*nN+0] = 0.125; // food critical (zone 2)
+      simThr.s.needZones[5*((nN+3)/4)] = uint8_t((simThr.s.needZones[5*((nN+3)/4)] & ~3u) | 2u);
+      Society::drainEvents(simThr);
+      Society::DecisionBatch tb;
+      Society::advanceToMenu(simThr,tb,w.startTime()+30);
+      size_t tr5 = tb.size(); uint16_t mealJ = 0xFFFF;
+      for(size_t r=0; r<tb.size(); ++r)
+        if(tb.npc[r]==5) {
+          tr5 = r;
+          for(size_t j=0; j<tb.count[r]; ++j)
+            if(tb.mask[r*tb.stride+j] && tb.menu[r*tb.stride+j].type==Society::OptionType::Social &&
+               tb.menu[r*tb.stride+j].socialAction==Society::SocialAction::TradeBuyMeal) { mealJ = uint16_t(j); break; }
+          }
+      check(tr5<tb.size() && mealJ!=0xFFFF,"hungry Diego must see TradeBuyMeal");
+      if(tr5<tb.size() && mealJ!=0xFFFF) {
+        std::vector<Society::Choice> ch;
+        Society::teacher(simThr,tb,ch);
+        ch[tr5].option = mealJ;
+        Society::act(simThr,ch);
+        runTo(simThr,simThr.s.now+200); // Diego walks 600 cm to Cardif and eats meal
+        const auto evs = Society::drainEvents(simThr);
+        int up2 = 0, up1 = 0;
+        for(const auto& e:evs)
+          if(e.npc==5 && e.kind==Society::EventKind::NeedThreshold && e.reason==uint8_t(Society::NeedDirection::Up) && e.a==0) {
+            if(e.b==2) ++up2;
+            if(e.b==1) ++up1;
+            }
+        check(up2==1 && up1==1,"instantaneous meal food jump (0.125 -> 0.875) must emit Up(2) and Up(1) NeedThreshold events");
+        }
     }
 
     const auto& st = sim.s.social.stats;

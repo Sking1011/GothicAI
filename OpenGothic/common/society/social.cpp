@@ -34,7 +34,7 @@ inline uint32_t residentIdOf(const Sim& sim, uint32_t npc) noexcept {
   }
 
 inline bool isHumanActive(const Sim& sim, uint32_t npc) noexcept {
-  if(npc>=sim.s.place.size() || (sim.s.flags[npc] & Dead)!=0)
+  if(npc>=sim.s.place.size() || (sim.s.flags[npc] & (Dead | Absent))!=0)
     return false;
   if(npc<sim.world->npcs.size())
     return sim.world->npcs.person[npc]!=0 && sim.world->npcNeeds[npc]!=0;
@@ -220,9 +220,9 @@ void setCooldown(Sim& sim, uint32_t a, uint32_t b, Time dur) {
   }
 
 uint16_t stateOrDefault(const World& w, std::string_view name, uint16_t fallback) {
-  auto it = std::lower_bound(w.stateNames.begin(),w.stateNames.end(),name);
-  if(it!=w.stateNames.end() && *it==name)
-    return uint16_t(it-w.stateNames.begin());
+  for(size_t i=0; i<w.stateNames.size(); ++i)
+    if(w.stateNames[i]==name)
+      return uint16_t(i);
   return fallback;
   }
 
@@ -294,10 +294,14 @@ void addToPoint(SocialState& ss, uint32_t g, uint32_t npc) {
     v.insert(it,npc);
   }
 
+void completeTask(Sim& sim, uint32_t taskId, bool success);
+
 uint32_t createTaskInternal(Sim& sim, TaskKind kind, uint32_t giver, uint32_t executor,
                             uint32_t targetNpc, uint32_t targetObj, Time deadline,
                             uint16_t reward, uint32_t parentId) {
   auto& ss = sim.s.social;
+  if(executor<ss.activeTask.size() && ss.activeTask[executor]!=NoTask)
+    completeTask(sim,ss.activeTask[executor],false);
   const uint32_t id = uint32_t(ss.tasks.size());
   Task t;
   t.id        = id;
@@ -1392,7 +1396,7 @@ void rebuildSocialIndex(Sim& sim) {
   auto& ss = sim.s.social;
   ss.atPoint.assign(sim.world->points.size(),{});
   for(uint32_t i=0; i<sim.s.place.size(); ++i) {
-    if((sim.s.flags[i] & Dead)!=0 || (i>=sim.world->npcs.size() && !isGuestActive(sim,i)))
+    if((sim.s.flags[i] & (Dead | Absent))!=0 || (i>=sim.world->npcs.size() && !isGuestActive(sim,i)))
       continue;
     if(sim.s.place[i]<sim.world->points.size())
       addToPoint(ss,sim.world->points.graph[sim.s.place[i]],i);
@@ -1435,9 +1439,11 @@ void socialOnNeedFilled(Sim& sim, uint32_t npc, uint16_t state, Time durationSec
       --ss.foodStock[npc];
     }
   if(workNeed<needCount(w) && state!=NoState && fills(w,state,workNeed)) {
-    // Accumulate duty shift seconds for proportional wage (check second prior to state end for exact shift boundaries).
+    // Accumulate only duty shift seconds not already accounted by dutyLastTick (prevents double-pay at boundaries).
     if(ss.dutyGroupOf[npc]!=NoDutyGroup && isOnDutyShift(sim,npc,std::max<Time>(0,sim.s.now-1))) {
-      ss.dutyWorkSec[npc] += uint32_t(durationSec);
+      const Time segStart = std::max<Time>(sim.s.now-durationSec,Time(ss.dutyLastTick[npc]));
+      if(sim.s.now>segStart)
+        ss.dutyWorkSec[npc] += uint32_t(sim.s.now-segStart);
       ss.dutyLastTick[npc] = toSimTime(sim.s.now);
       }
     // Produce goods/income on meaningful work blocks (>= 30 min).
@@ -1477,12 +1483,21 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
         finishPairedSession(sim,pid);
         } else if((ps.phase==PairedPhase::Approaching || ps.phase==PairedPhase::WaitingResponse) &&
                   sim.s.now>=ps.deadline) {
-        const uint32_t init = ps.initiator;
+        uint32_t owned[MaxGroupChat];
+        uint8_t  ownedN = 0;
+        for(uint8_t i=0; i<ps.count; ++i) {
+          const uint32_t p = ps.participants[i];
+          if(p<ss.pairOf.size() && ss.pairOf[p]==pid)
+            owned[ownedN++] = p;
+          }
         releasePair(sim,pid);
-        if(init<sim.s.mode.size() && sim.s.mode[init]==uint8_t(Mode::Chosen)) {
-          const auto* act = chosenActivity(sim.s,init);
-          if(!act || OptionType(act->type)==OptionType::Social)
-            finishSocialSlot(sim,init);
+        for(uint8_t i=0; i<ownedN; ++i) {
+          const uint32_t p = owned[i];
+          if(p<sim.s.mode.size() && sim.s.mode[p]==uint8_t(Mode::Chosen)) {
+            const auto* act = chosenActivity(sim.s,p);
+            if(!act || OptionType(act->type)==OptionType::Social)
+              finishSocialSlot(sim,p);
+            }
           }
         }
       }
@@ -1802,7 +1817,7 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
     const auto role = SocialRole(ss.socialRole[other]);
     if(role!=SocialRole::Merchant && role!=SocialRole::Innkeeper)
       continue;
-    if(isAsleep(sim,other))
+    if(isAsleep(sim,other) || moving(sim.s,other) || onCooldown(sim,npc,other))
       continue;
     // Hard mask: merchant refuses hostile customers (aff <= -50)!
     const int8_t mAff = relationAffinity(sim,other,residentIdOf(sim,npc));
@@ -2060,13 +2075,32 @@ bool applySocialChoice(Sim& sim, uint32_t npc, const Option& o, uint8_t /*cause*
                          o.socialAction==SocialAction::TaskDelegate || o.socialAction==SocialAction::ShiftHandoff ||
                          o.socialAction==SocialAction::ConflictAmends;
 
-  // Simultaneous mutual merge: if target is already approaching npc for Chat, merge immediately!
+  // Simultaneous mutual merge: if target is already approaching npc for Chat, merge toward rendezvous!
   if(o.socialAction==SocialAction::Chat && target<ss.pairOf.size() && ss.pairOf[target]!=NoPair) {
     auto& ps = ss.pairs[ss.pairOf[target]];
     if(ps.action==SocialAction::Chat && ps.phase==PairedPhase::Approaching &&
        ps.count>=2 && ps.participants[1]==npc) {
       ss.pairOf[npc] = ps.id;
-      startActivePaired(sim,ps.id);
+      const bool together = !moving(s,target) && !moving(s,npc) &&
+                            (s.place[npc]==s.place[target] || near(*sim.world,s.place[npc],s.place[target]));
+      if(together) {
+        startActivePaired(sim,ps.id);
+        return true;
+        }
+      ps.deadline = std::max(ps.deadline,toSimTime(s.now+o.travel+5*60));
+      s.mode[npc] = uint8_t(Mode::Chosen);
+      auto& act = allocChosenActivity(s,npc);
+      act.type   = uint8_t(OptionType::Social);
+      act.kind   = uint16_t(SocialAction::Chat);
+      act.point  = ps.point;
+      act.object = target;
+      act.begin  = NoSimTime;
+      act.end    = NeverSimTime;
+      act.minEnd = NeverSimTime;
+      const uint16_t st = o.state<sim.world->stateNames.size() ? o.state : s.state[npc];
+      setState(sim,npc,st,ActivityReason::Chosen,moving(s,npc) ? NoPoint : s.place[npc]);
+      if(!moving(s,npc))
+        follow(sim,npc);
       return true;
       }
     }
@@ -2136,6 +2170,14 @@ bool arrivedSocial(Sim& sim, uint32_t npc) {
     auto& ps = ss.pairs[pid];
     if(ps.phase==PairedPhase::Active)
       return true;
+    // Mutual approach rendezvous: activate only once both participants are together!
+    if(ps.phase==PairedPhase::Approaching && tgt<ss.pairOf.size() && ss.pairOf[tgt]==pid) {
+      if(!moving(s,tgt) && (s.place[tgt]==s.place[npc] || near(*sim.world,s.place[tgt],s.place[npc]))) {
+        ps.point = s.place[npc];
+        startActivePaired(sim,pid);
+        }
+      return true;
+      }
     // JoinChat into existing active group (< 4).
     if(action==SocialAction::JoinChat && tgt<ss.pairOf.size() && ss.pairOf[tgt]!=NoPair) {
       const uint32_t grpId = ss.pairOf[tgt];

@@ -896,7 +896,22 @@ void adjustNeedLevel(Sim& sim, uint32_t npc, size_t need, double delta) {
     decay[k] = needDecay(sim,npc,k);
   crossingsWith(sim,npc,decay,levels);
   levels[need] = std::clamp(levels[need]+delta,0.0,1.0);
-  setNeedZone(s,n,npc,need,needZone(w,need,levels[need]));
+  const uint8_t newZone = needZone(w,need,levels[need]);
+  uint8_t cur = getNeedZone(s,n,npc,need);
+  const uint32_t st = s.state[npc]==NoState ? NoObject : s.state[npc];
+  const bool asks = deciding(sim) && decides(sim,npc);
+  while(cur<newZone) {
+    ++cur;
+    setNeedZone(s,n,npc,need,cur);
+    record(sim,EventKind::NeedThreshold,npc,uint8_t(NeedDirection::Down),uint32_t(need),cur,st);
+    if(asks)
+      onDown(sim,npc,cur);
+    }
+  while(cur>newZone) {
+    record(sim,EventKind::NeedThreshold,npc,uint8_t(NeedDirection::Up),uint32_t(need),cur,st);
+    --cur;
+    setNeedZone(s,n,npc,need,cur);
+    }
   segmentWith(sim,npc,decay,levels);
   }
 
@@ -1247,10 +1262,11 @@ void syncActor(Sim& sim, uint32_t npc, const ActorSync& sync) {
     clearDecisionsForSync(sim,npc);
   socialClearForSync(sim,npc,sync.dead);
   const uint32_t prevPlace = s.place[npc];
+  const bool     wasOff    = (s.flags[npc] & (Dead | Absent))!=0;
   const SimTime  prevEnd   = s.stateEnd[npc];
   s.place[npc]   = sync.point;
-  s.flags[npc]   = sync.dead ? uint8_t(s.flags[npc] | Dead) : uint8_t(s.flags[npc] & ~Dead);
-  socialOnPlaceChange(sim,npc,prevPlace,sync.dead ? NoPoint : sync.point);
+  s.flags[npc]   = sync.dead ? uint8_t((s.flags[npc] | Dead) & ~Absent) : uint8_t(s.flags[npc] & ~(Dead | Absent));
+  socialOnPlaceChange(sim,npc,wasOff ? NoPoint : prevPlace,sync.dead ? NoPoint : sync.point);
   s.dest[npc]    = NoPoint;
   s.depart[npc]  = 0;
   s.arrive[npc]  = 0;
@@ -1392,7 +1408,8 @@ Traveler exportTraveler(Sim& sim, uint32_t npc, uint32_t residentId) {
   s.stateEntry[npc] = NoEntry;
   s.stateEnd[npc]   = NeverSimTime;
   s.stateStart[npc] = toSimTime(s.now);
-  s.flags[npc]      = uint8_t(s.needSince.empty() ? 0 : NeedInactive);
+  s.flags[npc]      = uint8_t((s.needSince.empty() ? 0 : NeedInactive) | (npc<w.npcs.size() ? Absent : 0));
+  socialOnPlaceChange(sim,npc,prevPlace,NoPoint);
   if(!s.needSince.empty()) {
     s.needSeq[npc]   = 0;
     s.needAt[npc]    = 0;

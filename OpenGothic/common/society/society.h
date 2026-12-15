@@ -614,6 +614,7 @@ enum NpcFlag : uint8_t {
   NeedMoving   = 8,  // moving flag of the currently open needs segment
   NeedInactive = 16, // before the first needs segment opens (rate is 0)
   Dead         = 32, // marked dead via syncActor(dead=true)
+  Absent       = 64, // native resident exported to another region via exportTraveler()
   };
 
 // What a decider does: its routine, a chosen activity (walking to it or at it), or a chosen activity just over,
