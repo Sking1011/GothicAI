@@ -405,6 +405,121 @@ VTexture VAllocator::alloc(const uint32_t w, const uint32_t h, const uint32_t d,
   return ret;
   }
 
+VTransientHeap::VTransientHeap(VAllocator& alloc, VkDeviceMemory mem, size_t size, uint32_t typeId)
+  : alloc(&alloc), memory(mem), size(size), typeId(typeId) {
+  }
+
+VTransientHeap::~VTransientHeap() {
+  if(alloc!=nullptr && memory!=VK_NULL_HANDLE)
+    alloc->freeTransientMemory(memory, size, typeId);
+  }
+
+static VkImageCreateInfo makeAliasedAttachmentInfo(const VDevice& device, uint32_t w, uint32_t h, TextureFormat frm) {
+  VkImageCreateInfo imageInfo = {};
+  imageInfo.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+  imageInfo.flags         = VK_IMAGE_CREATE_ALIAS_BIT;
+  imageInfo.imageType     = VK_IMAGE_TYPE_2D;
+  imageInfo.extent.width  = w;
+  imageInfo.extent.height = h;
+  imageInfo.extent.depth  = 1;
+  imageInfo.mipLevels     = 1;
+  imageInfo.arrayLayers   = 1;
+  imageInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
+  imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  imageInfo.usage         = 0;
+  imageInfo.samples       = VK_SAMPLE_COUNT_1_BIT;
+  imageInfo.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
+  imageInfo.format        = nativeFormat(frm);
+
+  VkFormatProperties formatProps = {};
+  vkGetPhysicalDeviceFormatProperties(device.physicalDevice, imageInfo.format, &formatProps);
+  if((formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)!=0) {
+    imageInfo.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    imageInfo.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    }
+  if(device.props.hasAttachFormat(frm))
+    imageInfo.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+  if(device.props.hasDepthFormat(frm))
+    imageInfo.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+  return imageInfo;
+  }
+
+AbstractGraphicsApi::AttachmentMemReq VAllocator::attachmentMemReq(TextureFormat frm, uint32_t w, uint32_t h) const {
+  const VkImageCreateInfo imageInfo = makeAliasedAttachmentInfo(*provider.device, w, h, frm);
+  VkImage tmp = VK_NULL_HANDLE;
+  vkAssert(vkCreateImage(dev, &imageInfo, nullptr, &tmp));
+  VkMemoryRequirements memRq = {};
+  vkGetImageMemoryRequirements(dev, tmp, &memRq);
+  vkDestroyImage(dev, tmp, nullptr);
+  AbstractGraphicsApi::AttachmentMemReq req;
+  req.size           = size_t(memRq.size);
+  req.alignment      = std::max<size_t>(size_t(memRq.alignment), 1u);
+  req.memoryTypeBits = memRq.memoryTypeBits;
+  return req;
+  }
+
+AbstractGraphicsApi::PTransientHeap VAllocator::allocTransientHeap(size_t byteSize, uint32_t memoryTypeBits) {
+  if(byteSize==0)
+    return {};
+  const uint32_t typeMask = (memoryTypeBits==0u) ? ~0u : memoryTypeBits;
+  VDevice::MemIndex memId = provider.device->memoryTypeIndex(typeMask, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_IMAGE_TILING_OPTIMAL);
+  if(memId.typeId==uint32_t(-1))
+    memId = provider.device->memoryTypeIndex(typeMask, VkMemoryPropertyFlagBits(0), VK_IMAGE_TILING_OPTIMAL);
+  if(memId.typeId==uint32_t(-1))
+    throw std::system_error(Tempest::GraphicsErrc::OutOfVideoMemory);
+
+  VkMemoryAllocateInfo allocInfo = {};
+  allocInfo.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+  allocInfo.allocationSize  = byteSize;
+  allocInfo.memoryTypeIndex = memId.typeId;
+
+  VkDeviceMemory memory = VK_NULL_HANDLE;
+  if(vkAllocateMemory(dev, &allocInfo, nullptr, &memory)!=VK_SUCCESS || memory==VK_NULL_HANDLE)
+    throw std::system_error(Tempest::GraphicsErrc::OutOfVideoMemory);
+
+  provider.count(memId.typeId, byteSize, true);
+  if(tempestLoadProbeEnabled())
+    probeBytes.fetch_add(byteSize, std::memory_order_relaxed);
+  return AbstractGraphicsApi::PTransientHeap(new VTransientHeap(*this, memory, byteSize, memId.typeId));
+  }
+
+void VAllocator::freeTransientMemory(VkDeviceMemory mem, size_t size, uint32_t typeId) {
+  vkFreeMemory(dev, mem, nullptr);
+  provider.count(typeId, size, false);
+  if(tempestLoadProbeEnabled())
+    probeBytes.fetch_sub(size, std::memory_order_relaxed);
+  }
+
+VTexture VAllocator::allocAliased(VTransientHeap& heap, size_t offset, uint32_t w, uint32_t h, TextureFormat frm) {
+  VTexture ret;
+  ret.alloc     = this;
+  ret.nonUniqId = nextId();
+  ret.heapOwner = AbstractGraphicsApi::PTransientHeap(&heap);
+
+  const VkImageCreateInfo imageInfo = makeAliasedAttachmentInfo(*provider.device, w, h, frm);
+  vkAssert(vkCreateImage(dev, &imageInfo, nullptr, &ret.impl));
+
+  VkResult code = VK_SUCCESS;
+  {
+    std::lock_guard<std::mutex> guard(heap.bindSync);
+    code = vkBindImageMemory(dev, ret.impl, heap.memory, VkDeviceSize(offset));
+  }
+  if(code!=VK_SUCCESS) {
+    vkDestroyImage(dev, ret.impl, nullptr);
+    ret.impl  = VK_NULL_HANDLE;
+    ret.alloc = nullptr;
+    throw std::system_error(Tempest::GraphicsErrc::OutOfVideoMemory);
+    }
+
+  ret.format         = imageInfo.format;
+  ret.mipCnt         = 1;
+  ret.isStorageImage = false;
+  ret.is3D           = false;
+  ret.isFilterable   = provider.device->props.hasFilteredFormat(frm);
+  ret.createViews(dev);
+  return ret;
+  }
+
 void VAllocator::free(VAllocator::Allocation &page) {
   if(page.page!=nullptr)
     allocator.free(page);

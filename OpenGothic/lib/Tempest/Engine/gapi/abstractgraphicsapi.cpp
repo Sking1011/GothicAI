@@ -88,6 +88,9 @@ void AbstractGraphicsApi::CommandBuffer::setDebugMarker(std::string_view tag) {
   (void)tag;
   }
 
+void AbstractGraphicsApi::CommandBuffer::aliasBarrier() {
+  }
+
 void AbstractGraphicsApi::CommandBuffer::upscale(Texture& /*src*/, Texture& /*dst*/) {
   throw std::system_error(Tempest::GraphicsErrc::UnsupportedExtension);
   }
@@ -104,6 +107,22 @@ void AbstractGraphicsApi::CommandBuffer::dispatchMesh(size_t x, size_t y, size_t
 
 void AbstractGraphicsApi::CommandBuffer::dispatchMeshIndirect(const Buffer& indirect, size_t offset) {
   throw std::system_error(Tempest::GraphicsErrc::UnsupportedExtension);
+  }
+
+AbstractGraphicsApi::AttachmentMemReq AbstractGraphicsApi::attachmentMemReq(Device* /*d*/, TextureFormat /*frm*/,
+                                                                            uint32_t /*w*/, uint32_t /*h*/) const {
+  return {};
+  }
+
+AbstractGraphicsApi::PTransientHeap AbstractGraphicsApi::createTransientHeap(Device* /*d*/, size_t /*byteSize*/,
+                                                                             uint32_t /*memoryTypeBits*/) {
+  return {};
+  }
+
+AbstractGraphicsApi::PTexture AbstractGraphicsApi::createAliasedTexture(Device* /*d*/, TransientHeap& /*heap*/,
+                                                                        size_t /*offset*/, TextureFormat /*frm*/,
+                                                                        uint32_t /*w*/, uint32_t /*h*/) {
+  return {};
   }
 
 AbstractGraphicsApi::PRtAs AbstractGraphicsApi::createBottomAccelerationStruct(Device* d, const RtGeometry* geom, size_t geomSize) {

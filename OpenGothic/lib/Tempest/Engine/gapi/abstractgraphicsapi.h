@@ -492,6 +492,7 @@ namespace Tempest {
           bool     memoryModel       = false;
           bool     spatialUpscale    = false;
           bool     temporalUpscale   = false;
+          bool     transientHeapAliasing = false;
 
           bool     hasSamplerFormat(TextureFormat f) const;
           bool     hasAttachFormat (TextureFormat f) const;
@@ -560,6 +561,17 @@ namespace Tempest {
         virtual uint32_t      w() const=0;
         virtual uint32_t      h() const=0;
         };
+      struct AttachmentMemReq {
+        size_t   size           = 0;
+        size_t   alignment      = 1;
+        uint32_t memoryTypeBits = 0;
+        };
+
+      struct TransientHeap:Shared {
+        virtual size_t   byteSize() const = 0;
+        virtual uint32_t memoryTypeBit() const { return 1u; }
+        };
+
       struct Texture:Shared  {
         virtual uint32_t      mipCount() const = 0;
         virtual bool          uploadReady() { return true; }
@@ -624,6 +636,7 @@ namespace Tempest {
         virtual void endRendering() = 0;
 
         virtual void barrier(const SyncDesc& sync, const BarrierDesc* desc, size_t cnt) = 0;
+        virtual void aliasBarrier();
 
         virtual void generateMipmap(Texture& image, uint32_t texWidth, uint32_t texHeight, uint32_t mipLevels) = 0;
         virtual void copy(Buffer& dest, size_t offset, Texture& src, uint32_t width, uint32_t height, uint32_t mip) = 0;
@@ -677,8 +690,9 @@ namespace Tempest {
       using PRtAs         = Detail::DSharedPtr<AccelerationStructure*>;
 
       using PPipeline     = Detail::DSharedPtr<Pipeline*>;
-      using PCompPipeline = Detail::DSharedPtr<CompPipeline*>;
-      using PShader       = Detail::DSharedPtr<Shader*>;
+      using PCompPipeline  = Detail::DSharedPtr<CompPipeline*>;
+      using PShader        = Detail::DSharedPtr<Shader*>;
+      using PTransientHeap = Detail::DSharedPtr<TransientHeap*>;
 
       virtual std::vector<Props> devices() const = 0;
 
@@ -705,6 +719,11 @@ namespace Tempest {
       virtual PTexture   createTexture(Device* d, const uint32_t w, const uint32_t h, uint32_t mips, TextureFormat frm) = 0;
       virtual PTexture   createStorage(Device* d, const uint32_t w, const uint32_t h, uint32_t mips, TextureFormat frm) = 0;
       virtual PTexture   createStorage(Device* d, const uint32_t w, const uint32_t h, const uint32_t depth, uint32_t mips, TextureFormat frm) = 0;
+
+      virtual AttachmentMemReq attachmentMemReq(Device* d, TextureFormat frm, uint32_t w, uint32_t h) const;
+      virtual PTransientHeap   createTransientHeap(Device* d, size_t byteSize, uint32_t memoryTypeBits);
+      virtual PTexture         createAliasedTexture(Device* d, TransientHeap& heap, size_t offset,
+                                                    TextureFormat frm, uint32_t w, uint32_t h);
 
       virtual PRtAs      createBottomAccelerationStruct(Device* d, const RtGeometry* geom, size_t geomSize);
       virtual PRtAs      createTopAccelerationStruct(Device* d, const RtInstance* geom, AccelerationStructure*const* as, size_t geomSize);

@@ -41,8 +41,9 @@ class VTexture : public AbstractGraphicsApi::Texture {
     NonUniqResId           nonUniqId = NonUniqResId::I_None;
 
     uint32_t               mipCnt         = 1;
-    VAllocator*            alloc          = nullptr;
-    VAllocator::Allocation page           = {};
+    VAllocator*                         alloc          = nullptr;
+    VAllocator::Allocation              page           = {};
+    AbstractGraphicsApi::PTransientHeap heapOwner;
     bool                   isStorageImage = false;
     bool                   is3D           = false;
     bool                   isFilterable   = false;

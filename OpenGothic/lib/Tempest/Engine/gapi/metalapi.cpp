@@ -167,6 +167,25 @@ AbstractGraphicsApi::PTexture MetalApi::createStorage(Device* d,
   return PTexture(new MtTexture(dev,w,h,depth,mips,frm,true));
   }
 
+AbstractGraphicsApi::AttachmentMemReq MetalApi::attachmentMemReq(Device* d, TextureFormat frm,
+                                                                 uint32_t w, uint32_t h) const {
+  auto& dev = *reinterpret_cast<MtDevice*>(d);
+  return MtTexture::attachmentMemReq(dev, frm, w, h);
+  }
+
+AbstractGraphicsApi::PTransientHeap MetalApi::createTransientHeap(Device* d, size_t byteSize,
+                                                                  uint32_t /*memoryTypeBits*/) {
+  auto& dev = *reinterpret_cast<MtDevice*>(d);
+  return PTransientHeap(new MtTransientHeap(dev, byteSize));
+  }
+
+AbstractGraphicsApi::PTexture MetalApi::createAliasedTexture(Device* d, TransientHeap& heap, size_t offset,
+                                                             TextureFormat frm, uint32_t w, uint32_t h) {
+  auto& dev    = *reinterpret_cast<MtDevice*>(d);
+  auto& mtHeap = reinterpret_cast<MtTransientHeap&>(heap);
+  return PTexture(new MtTexture(dev, mtHeap, offset, w, h, frm));
+  }
+
 AbstractGraphicsApi::PRtAs MetalApi::createBottomAccelerationStruct(Device* d, const RtGeometry* geom, size_t size) {
   auto& dev = *reinterpret_cast<MtDevice*>(d);
   return PRtAs(new MtAccelerationStructure(dev, geom, size));

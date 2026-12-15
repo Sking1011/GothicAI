@@ -239,13 +239,16 @@ class Renderer final {
     void setupRiverFlowSettings();
     void prepareRivers    (Tempest::Encoder<Tempest::CommandBuffer>& cmd, WorldView& wview, uint64_t tickCount);
     const Tempest::Attachment& activeGbufDiffuse() const {
-      return wet.activeThisFrame ? wet.diffuse : (worldDecals.activeThisFrame() ? worldDecals.outDiffuse() : gbufDiffuse);
+      return (wet.activeThisFrame && wet.diffuse.valid()) ? wet.diffuse.attachment()
+                                                          : (worldDecals.activeThisFrame() ? worldDecals.outDiffuse() : gbufDiffuse);
       }
     const Tempest::Attachment& activeGbufNormal()  const {
-      return wet.activeThisFrame ? wet.normal  : (worldDecals.activeThisFrame() ? worldDecals.outNormal()  : gbufNormal);
+      return (wet.activeThisFrame && wet.normal.valid())  ? wet.normal.attachment()
+                                                          : (worldDecals.activeThisFrame() ? worldDecals.outNormal()  : gbufNormal);
       }
     const Tempest::Attachment& activeGbufOrm()     const {
-      return wet.activeThisFrame ? wet.orm     : (worldDecals.activeThisFrame() ? worldDecals.outOrm()     : gbufOrm);
+      return (wet.activeThisFrame && wet.orm.valid())     ? wet.orm.attachment()
+                                                          : (worldDecals.activeThisFrame() ? worldDecals.outOrm()     : gbufOrm);
       }
     bool                       hasActiveOrm()      const {
       return Shaders::options().doMaterialMaps || wet.activeThisFrame || worldDecals.activeThisFrame();
@@ -725,7 +728,7 @@ class Renderer final {
       } hairOit;
 
     struct {
-      Tempest::Attachment       diffuse, normal, orm; // lazy-allocated only when wet (0 VRAM when dry)
+      RenderGraph::TransientPool::ScopedAttachment diffuse, normal, orm; // physically aliased via TransientPool
       Wetness::State            state;
       uint64_t                  lastTick        = 0;
       uint64_t                  timeMs          = 0;

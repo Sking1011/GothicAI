@@ -762,8 +762,9 @@ void VDevice::deviceProps(VkInstance instance, const bool hasDeviceFeatures2, Vk
     props.push.maxRange = size_t(devP.limits.maxPushConstantsSize);
     }
 
-  props.anisotropy        = supportedFeatures.samplerAnisotropy;
-  props.maxAnisotropy     = devP.limits.maxSamplerAnisotropy;
+  props.anisotropy            = supportedFeatures.samplerAnisotropy;
+  props.maxAnisotropy         = devP.limits.maxSamplerAnisotropy;
+  props.transientHeapAliasing = true;
   props.tesselationShader = supportedFeatures.tessellationShader;
   props.geometryShader    = supportedFeatures.geometryShader;
   if(props.vendorID==0x5143) {

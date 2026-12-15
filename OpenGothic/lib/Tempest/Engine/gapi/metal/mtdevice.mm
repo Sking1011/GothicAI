@@ -91,6 +91,22 @@ size_t tempestProbeMetalGpuBytes() {
   return probeDevice ? probeDevice->currentAllocatedSize() : 0;
   }
 
+MtTransientHeap::MtTransientHeap(MtDevice& d, size_t byteSz) : size(byteSz) {
+  auto pool = NsPtr<NS::AutoreleasePool>::init();
+  auto desc = NsPtr<MTL::HeapDescriptor>::init();
+  if(desc==nullptr)
+    throw std::system_error(GraphicsErrc::OutOfHostMemory);
+  desc->setType(MTL::HeapTypePlacement);
+  desc->setStorageMode(MTL::StorageModePrivate);
+  desc->setCpuCacheMode(MTL::CPUCacheModeDefaultCache);
+  desc->setHazardTrackingMode(MTL::HazardTrackingModeTracked);
+  desc->setSize(byteSz);
+  impl = NsPtr<MTL::Heap>(d.impl->newHeap(desc.get()));
+  if(impl==nullptr)
+    throw std::system_error(GraphicsErrc::OutOfVideoMemory);
+  size = size_t(impl->size());
+  }
+
 MtDevice::MtDevice(std::string_view name, bool validation)
   : impl(mkDevice(name)), samplers(*impl), validation(validation) {
   const auto* syncUploads = std::getenv("OPENGOTHIC_METAL_SYNC_UPLOAD");
@@ -105,6 +121,7 @@ MtDevice::MtDevice(std::string_view name, bool validation)
 
   queue = NsPtr<MTL::CommandQueue>(impl->newCommandQueue());
   uploadQueue = NsPtr<MTL::CommandQueue>(impl->newCommandQueue());
+  aliasEvent  = NsPtr<MTL::Event>(impl->newEvent());
   if(queue.get()==nullptr || uploadQueue.get()==nullptr)
     throw std::system_error(Tempest::GraphicsErrc::NoDevice);
 
@@ -559,8 +576,9 @@ void MtDevice::deductProps(AbstractGraphicsApi::Props& prop, MTL::Device& dev) {
   prop.anisotropy    = true;
   prop.maxAnisotropy = 16;
 
-  prop.spatialUpscale  = MTLFX::SpatialScalerDescriptor::supportsDevice(&dev);
-  prop.temporalUpscale = MTLFX::TemporalScalerDescriptor::supportsDevice(&dev);
+  prop.spatialUpscale        = MTLFX::SpatialScalerDescriptor::supportsDevice(&dev);
+  prop.temporalUpscale       = MTLFX::TemporalScalerDescriptor::supportsDevice(&dev);
+  prop.transientHeapAliasing = true;
 
   if(dev.supportsFeatureSet(MTL::FeatureSet_macOS_GPUFamily1_v2))
     prop.tesselationShader = false;//true;

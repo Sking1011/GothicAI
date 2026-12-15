@@ -368,6 +368,15 @@ void Encoder<CommandBuffer>::upscaleTemporal(const Attachment& color, const ZBuf
   state.stage       = None;
   }
 
+void Encoder<CommandBuffer>::aliasBarrier() {
+  if(state.stage==Rendering)
+    throw std::system_error(Tempest::GraphicsErrc::ComputeCallInRenderPass);
+  impl->aliasBarrier();
+  state.curPipeline = nullptr;
+  state.curCompute  = nullptr;
+  state.stage       = None;
+  }
+
 void Encoder<CommandBuffer>::buildTlas(AccelerationStructure& tlas, const StorageBuffer& instances, size_t count) {
   if(state.stage==Rendering)
     throw std::system_error(Tempest::GraphicsErrc::ComputeCallInRenderPass);
