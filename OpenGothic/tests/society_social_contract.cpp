@@ -871,6 +871,9 @@ int main() {
         Society::PatchResult rcs{};
         Society::patch(simF,{&pcs,1},{&rcs,1});
         check(rcs.status==Society::PatchRejectReason::InvalidArgs,"CoverShift task must be rejected until supported");
+        pcs.subKind = 255;
+        Society::patch(simF,{&pcs,1},{&rcs,1});
+        check(rcs.status==Society::PatchRejectReason::InvalidArgs,"undefined TaskKind 255 must be rejected");
 
         auto simSrc2 = Society::makeSim(w,cfg);
         auto tr2 = Society::exportTraveler(simSrc2,6,8888);

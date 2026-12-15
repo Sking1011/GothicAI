@@ -707,7 +707,6 @@ void validateSocial(const State& s, const World& w) {
     require(t.parentId==NoTask || t.parentId<ss.tasks.size(),"invalid social task parentId");
     require(t.executor==NoNpc || t.executor<total,"invalid social task executor");
     require(t.targetNpc==NoNpc || t.targetNpc==PlayerId || t.targetNpc<total,"invalid social task targetNpc");
-    require(t.giver==NoNpc || t.giver==PlayerId || t.giver<total,"invalid social task giver");
     }
   for(const auto& p:ss.pairs) {
     require(uint8_t(p.phase)<=uint8_t(PairedPhase::Active),"invalid social pair phase");

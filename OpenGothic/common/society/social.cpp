@@ -583,9 +583,11 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
     setCooldown(sim,a,b,sim.world->config.social.pairCooldownSec);
     } else if(ps.action==SocialAction::TaskDelegate && b!=NoNpc && ps.taskId!=NoTask && ps.taskId<ss.tasks.size()) {
     const auto parent = ss.tasks[ps.taskId];
-    createTaskInternal(sim,TaskKind(parent.kind),residentIdOf(sim,a),b,parent.targetNpc,parent.targetObj,
-                       parent.deadline,uint16_t(parent.reward/2),parent.id);
-    ++ss.stats.tasksDelegated;
+    if(parent.status==uint8_t(TaskStatus::Active) && parent.deadline>sim.s.now) {
+      createTaskInternal(sim,TaskKind(parent.kind),residentIdOf(sim,a),b,parent.targetNpc,parent.targetObj,
+                         parent.deadline,uint16_t(parent.reward/2),parent.id);
+      ++ss.stats.tasksDelegated;
+      }
     setCooldown(sim,a,b,sim.world->config.social.pairCooldownSec);
     } else if(ps.action==SocialAction::ShiftHandoff && b!=NoNpc) {
     // Transfer up to 2 freshest shift beliefs between DutyGroup partners + pay outgoing wage!
@@ -839,8 +841,8 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
           rm->roleBits = uint8_t(rm->roleBits & ~RelActiveDebt);
         if(auto* ro = findRelationMut(sim,t.targetNpc,residentIdOf(sim,npc)); ro && ro->debt==0)
           ro->roleBits = uint8_t(ro->roleBits & ~RelActiveDebt);
-        } else if(t.kind==uint8_t(TaskKind::CoverShift)) {
-        return false; // CoverShift requires a shift-coverage duration task (Stage 1.5+)
+        } else if(t.kind!=uint8_t(TaskKind::Directive)) {
+        return false; // defensively reject unsupported or undefined TaskKind
         }
       recordLastAction(ss,npc,o.socialAction);
       completeTask(sim,tid,true);
@@ -1121,7 +1123,9 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
     if(p.npc>=sim.s.place.size())                    { reject(PatchRejectReason::InvalidNpc); continue; }
     switch(p.kind) {
       case PatchKind::CreateTask: {
-        if(TaskKind(p.subKind)==TaskKind::CoverShift)
+        const auto tk = TaskKind(p.subKind);
+        if(tk!=TaskKind::DeliverNews && tk!=TaskKind::FetchFood &&
+           tk!=TaskKind::SettleDebt  && tk!=TaskKind::Directive)
           { reject(PatchRejectReason::InvalidArgs); continue; }
         const Time dl = sim.s.now + Time(std::max<uint16_t>(15,p.minutes))*60;
         const uint32_t giver = p.otherNpc==NoNpc ? PlayerId : p.otherNpc;
@@ -1563,7 +1567,7 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
     const Time span = Time(std::max<uint8_t>(1u,dg.shiftHours))*3600;
     if(isShiftBoundary(sim.s.now,span) && sim.s.now>ss.dutyLastTick[npc]) {
       const size_t workNeed = findNeedIndex(*sim.world,"work");
-      if(workNeed<needCount(*sim.world) && sim.s.state[npc]!=NoState &&
+      if(workNeed<needCount(*sim.world) && sim.s.state[npc]!=NoState && !moving(sim.s,npc) &&
          fills(*sim.world,sim.s.state[npc],workNeed) &&
          isOnDutyShift(sim,npc,std::max<Time>(0,sim.s.now-1))) {
         const Time since = std::max<Time>(Time(sim.s.stateStart[npc]),Time(ss.dutyLastTick[npc]));
