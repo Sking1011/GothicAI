@@ -110,7 +110,7 @@ struct MeshGltfTest {
     visual.mesh.proto=proto;
     visual.mesh.worldItem=worldItem;
     if(worldItem)
-      visual.mesh.item=std::make_unique<ItemView>(proto,material,MeshObjects::Mesh());
+      visual.mesh.item=std::unique_ptr<ItemView>(new ItemView(proto,material,MeshObjects::Mesh()));
     if(!worldItem) {
       visual.mesh.windMode=asset::AnimationType::WIND;
       visual.mesh.windStrength=.5f;
@@ -3252,12 +3252,12 @@ daedalus::DaedalusScript readEffectOracle(const ProgramData::Index& index, std::
 
 // Run original class initializers through the offline oracle to select the receipt cases.
 template<class T>
-std::vector<std::pair<std::string,std::shared_ptr<T>>> originalRecords(Gothic& gothic, const ProgramData::Index& index,
+std::vector<std::pair<std::string,std::shared_ptr<T>>> originalRecords(const ProgramData::Index& index,
                                                                        std::string_view dat, std::string_view cls) {
   auto script = readEffectOracle(index,dat);
   T::register_(script);
   daedalus::DaedalusVm vm(std::move(script),daedalus::DaedalusVmExecutionFlag::ALLOW_NULL_INSTANCE_ACCESS);
-  gothic.setupVmCommonApi(vm);
+  vm.register_default_external([](std::string_view) {});
   std::vector<daedalus::DaedalusSymbol*> symbols;
   vm.enumerate_instances_by_class_name(cls,[&symbols](daedalus::DaedalusSymbol& sym) { symbols.push_back(&sym); });
   std::vector<std::pair<std::string,std::shared_ptr<T>>> records;
@@ -3293,7 +3293,7 @@ void effectCases(const std::string& game, const std::string& base) {
 
     // Cases: the first original record (symbol order) with each property.
     std::string looping, mesh, keyed, linked;
-    for(const auto& [name,pfx]:originalRecords<daedalus::IParticleEffect>(gothic,oracle,"ParticleFx.dat","C_PARTICLEFX")) {
+    for(const auto& [name,pfx]:originalRecords<daedalus::IParticleEffect>(oracle,"ParticleFx.dat","C_PARTICLEFX")) {
       if(looping.empty() && pfx->pps_is_looping!=0)
         looping = name;
       if(mesh.empty() && pfx->shp_type_s=="MESH" && !pfx->shp_mesh_s.empty())
@@ -3302,7 +3302,7 @@ void effectCases(const std::string& game, const std::string& base) {
     auto vfxScript = readEffectOracle(oracle,"VisualFx.dat");
     const auto has = [&vfxScript](const std::string& sym) { return vfxScript.find_symbol_by_name(sym)!=nullptr; };
     std::string anyKey;
-    for(const auto& [name,fx]:originalRecords<daedalus::IEffectBase>(gothic,oracle,"VisualFx.dat","CFX_BASE")) {
+    for(const auto& [name,fx]:originalRecords<daedalus::IEffectBase>(oracle,"VisualFx.dat","CFX_BASE")) {
       const bool key = has(name+"_KEY_OPEN") || has(name+"_KEY_INIT") || has(name+"_KEY_CAST") ||
                        has(name+"_KEY_INVEST") || has(name+"_KEY_COLLIDE");
       if(anyKey.empty() && key)
@@ -3408,9 +3408,8 @@ void heroHeadGameCases(const std::string& game, const std::string& base) {
     visual.updateMouth(*hero,16);
 
     auto& world=*gothic.world();
-    const auto* npcSymbol=world.script().findSymbol("PC_ROCKEFELLER");
-    require(npcSymbol!=nullptr,"original game scripts must provide the control NPC");
-    const auto npcId=npcSymbol->index();
+    const auto npcId=world.rules().findSymbolIndex("PC_ROCKEFELLER");
+    require(npcId!=size_t(-1),"original game scripts must provide the control NPC");
     auto* npc=world.addNpc(npcId,hero->position());
     require(npc!=nullptr,"control NPC must spawn");
     npc->setVisualBody(0,0,0,0,"HUM_BODY_NAKED0","Hum_Head_Pony");
@@ -3420,9 +3419,8 @@ void heroHeadGameCases(const std::string& game, const std::string& base) {
             MeshGltfTest::visual(*npc).headMesh()==nullptr,"NPC Hum_Head_Pony must remain HUM_HEAD_PONY.MMB");
 
     // an npc listed in characters.json: its own head and face profile, the same contract as the hero's
-    const auto* mageSymbol=world.script().findSymbol("NONE_100_XARDAS");
-    require(mageSymbol!=nullptr,"original game scripts must provide the listed NPC");
-    const auto mageId=mageSymbol->index();
+    const auto mageId=world.rules().findSymbolIndex("NONE_100_XARDAS");
+    require(mageId!=size_t(-1),"original game scripts must provide the listed NPC");
     auto* mage=world.addNpc(mageId,hero->position());
     require(mage!=nullptr,"listed NPC must spawn");
     mage->setVisualBody(0,0,0,0,"HUM_BODY_NAKED0","Hum_Head_Pony");
@@ -3438,9 +3436,8 @@ void heroHeadGameCases(const std::string& game, const std::string& base) {
     require(mage->startCue("flash",0) && mage->cueWeight("flash")>=0 && !hero->startCue("flash",0),
             "a gesture of the profile must start on the NPC's head, and not on a head without cues");
 
-    const auto* armorSymbol=world.script().findSymbol("ITAR_MIL_L");
-    require(armorSymbol!=nullptr,"original game scripts must provide the test armor");
-    const auto armorId=armorSymbol->index();
+    const auto armorId=world.rules().findSymbolIndex("ITAR_MIL_L");
+    require(armorId!=size_t(-1),"original game scripts must provide the test armor");
     auto* armor=hero->addItem(armorId,1);
     require(armor!=nullptr,"test armor must enter the hero's inventory");
     hero->useItem(armorId,Item::NSLOT,true);

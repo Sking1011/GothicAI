@@ -629,7 +629,7 @@ namespace Tempest {
         virtual void copy(Buffer& dest, size_t offset, Texture& src, uint32_t width, uint32_t height, uint32_t mip) = 0;
         virtual void upscale(Texture& src, Texture& dst);
         virtual void upscaleTemporal(Texture& color, Texture& depth, Texture& motion, Texture& dst,
-                                     const TemporalUpscaleDesc& desc);
+                                     const TemporalUpscaleDesc& desc, Texture* reactive = nullptr);
 
         virtual bool isRecording() const = 0;
         virtual void begin(Detail::SyncHint hint);

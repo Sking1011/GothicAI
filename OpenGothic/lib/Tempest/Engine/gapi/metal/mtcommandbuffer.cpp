@@ -1122,7 +1122,7 @@ void MtCommandBuffer::upscale(AbstractGraphicsApi::Texture& src, AbstractGraphic
 
 void MtCommandBuffer::upscaleTemporal(AbstractGraphicsApi::Texture& color, AbstractGraphicsApi::Texture& depth,
                                       AbstractGraphicsApi::Texture& motion, AbstractGraphicsApi::Texture& dst,
-                                      const TemporalUpscaleDesc& desc) {
+                                      const TemporalUpscaleDesc& desc, AbstractGraphicsApi::Texture* reactive) {
   T_SKIP_PASS();
   // MetalFX encodes its own passes: no encoder may be open on the command buffer
   setEncoder(E_None,nullptr);
@@ -1131,13 +1131,16 @@ void MtCommandBuffer::upscaleTemporal(AbstractGraphicsApi::Texture& color, Abstr
   auto& z      = reinterpret_cast<MtTexture&>(depth);
   auto& m      = reinterpret_cast<MtTexture&>(motion);
   auto& d      = reinterpret_cast<MtTexture&>(dst);
-  auto& scaler = device.temporalScaler(*c.impl, *z.impl, *m.impl, *d.impl);
+  MTL::Texture* r = (reactive!=nullptr) ? reinterpret_cast<MtTexture&>(*reactive).impl.get() : nullptr;
+  auto& scaler = device.temporalScaler(*c.impl, *z.impl, *m.impl, *d.impl, r);
   scaler.setInputContentWidth (desc.inputW>0 ? desc.inputW : c.impl->width());
   scaler.setInputContentHeight(desc.inputH>0 ? desc.inputH : c.impl->height());
   scaler.setColorTexture (c.impl.get());
   scaler.setDepthTexture (z.impl.get());
   scaler.setMotionTexture(m.impl.get());
   scaler.setOutputTexture(d.impl.get());
+  if(r!=nullptr && device.supportsTemporalReactive())
+    scaler.setReactiveMaskTexture(r);
   scaler.setJitterOffsetX(desc.jitterX);
   scaler.setJitterOffsetY(desc.jitterY);
   scaler.setMotionVectorScaleX(desc.motionScaleX);

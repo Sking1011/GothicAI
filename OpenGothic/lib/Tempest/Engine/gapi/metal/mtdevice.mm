@@ -334,15 +334,27 @@ MTLFX::SpatialScaler& MtDevice::spatialScaler(MTL::Texture& src, MTL::Texture& d
   return *scalers.back();
   }
 
+bool MtDevice::supportsTemporalReactive() const {
+#ifdef __OSX__
+  if(@available(macOS 15.0, *))
+    return true;
+#endif
+  return false;
+  }
+
 MTLFX::TemporalScaler& MtDevice::temporalScaler(MTL::Texture& color, MTL::Texture& depth, MTL::Texture& motion,
-                                                MTL::Texture& dst) {
+                                                MTL::Texture& dst, MTL::Texture* reactive) {
   std::lock_guard<std::mutex> guard(scalerSync);
+  const bool useReactive = (reactive!=nullptr) && supportsTemporalReactive();
+  const MTL::PixelFormat reactiveFmt = useReactive ? reactive->pixelFormat() : MTL::PixelFormatInvalid;
   // the scaler keeps the history: a new one only for new sizes or formats
-  for(auto& s:temporalScalers) {
+  for(auto& e:temporalScalers) {
+    auto& s = e.scaler;
     if(s->inputWidth()==color.width() && s->inputHeight()==color.height() &&
        s->outputWidth()==dst.width() && s->outputHeight()==dst.height() &&
        s->colorTextureFormat()==color.pixelFormat() && s->depthTextureFormat()==depth.pixelFormat() &&
-       s->motionTextureFormat()==motion.pixelFormat() && s->outputTextureFormat()==dst.pixelFormat())
+       s->motionTextureFormat()==motion.pixelFormat() && s->outputTextureFormat()==dst.pixelFormat() &&
+       e.reactiveFormat==reactiveFmt)
       return *s;
     }
 
@@ -356,6 +368,10 @@ MTLFX::TemporalScaler& MtDevice::temporalScaler(MTL::Texture& color, MTL::Textur
   desc->setDepthTextureFormat (depth.pixelFormat());
   desc->setMotionTextureFormat(motion.pixelFormat());
   desc->setOutputTextureFormat(dst.pixelFormat());
+  if(useReactive) {
+    desc->setReactiveMaskTextureEnabled(true);
+    desc->setReactiveMaskTextureFormat(reactiveFmt);
+    }
   // input is linear HDR, already multiplied by the exposure: preExposure 1, no exposure texture
   desc->setAutoExposureEnabled(false);
   // the final upscaler from the first frame: without it MetalFX starts with a slower one and compiles the fast one
@@ -369,18 +385,19 @@ MTLFX::TemporalScaler& MtDevice::temporalScaler(MTL::Texture& color, MTL::Textur
     throw std::system_error(Tempest::GraphicsErrc::UnsupportedExtension);
   const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
   Log::i("metalfx: temporal scaler ", color.width(), "x", color.height(), " -> ", dst.width(), "x", dst.height(),
-         " made in ", int64_t(ms), " ms");
+         useReactive ? " (reactive)" : "", " made in ", int64_t(ms), " ms");
   if((color .usage() & scaler->colorTextureUsage()) !=scaler->colorTextureUsage()  ||
      (depth .usage() & scaler->depthTextureUsage()) !=scaler->depthTextureUsage()  ||
      (motion.usage() & scaler->motionTextureUsage())!=scaler->motionTextureUsage() ||
-     (dst   .usage() & scaler->outputTextureUsage())!=scaler->outputTextureUsage())
+     (dst   .usage() & scaler->outputTextureUsage())!=scaler->outputTextureUsage() ||
+     (useReactive && (reactive->usage() & scaler->reactiveTextureUsage())!=scaler->reactiveTextureUsage()))
     throw std::system_error(Tempest::GraphicsErrc::InvalidTexture);
 
   // as with the spatial scalers: frames in flight may still use the older ones
   if(temporalScalers.size()>=2)
     temporalScalers.erase(temporalScalers.begin());
-  temporalScalers.emplace_back(std::move(scaler));
-  return *temporalScalers.back();
+  temporalScalers.push_back(TemporalScalerEntry{std::move(scaler), reactiveFmt});
+  return *temporalScalers.back().scaler;
   }
 
 void MtDevice::deductProps(AbstractGraphicsApi::Props& prop, MTL::Device& dev) {

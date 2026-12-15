@@ -64,7 +64,7 @@ void vsmPairCapRecords(Tempest::Device& device) {
     return (16u << 1) | (16u << 9) | (mip << 17) | (1u << 24) | (1u << 28);
     };
   std::vector<uint32_t> entries = {sunEntry(0), sunEntry(1), 0x1u | (5u << 1) | (1u << 24) | (1u << 28), sunEntry(2)};
-  const Light light = {{32.f, 32.f, 500.f}, 1000.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, {0.f, 0.f}};
+  const Light light = {{32.f, 32.f, 500.f}, 1000.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, {0.f, 0.f, 0.f}};
 
   // cluster 0: an object of seven meshlets at the instance's origin, the instance scaled by 2. Its cluster's sphere (400)
   // is 10 over its mesh's (bboxRadius 390): the room of the wind and the wave, so each meshlet's sphere grows by 10 in the
@@ -639,7 +639,7 @@ void vsmLayoutRecords(Tempest::Device& device) {
   const Cluster cluster = {{0.f, 0.f, 0.6f, 1024.f}, 0u, 0u, 0, int32_t(Meshlets), 0xFFFFFFFFu, {}};
   std::vector<uint32_t> bucket(44, 0);     // Bucket of scene.glsl, std140 (176 B = 44 u32): meshletSpheres at 32
   bucket[32] = 0xFFFFFFFFu;
-  const Light light = {{0.f, 0.f, 0.f}, 1.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, {0.f, 0.f}};
+  const Light light = {{0.f, 0.f, 0.f}, 1.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, {0.f, 0.f, 0.f}};
   std::vector<float> instance(16, 0.f), spheres(4, 0.f);
   auto clusterBuf  = device.ssbo(&cluster, sizeof(cluster));
   auto bucketBuf   = device.ssbo(bucket.data(), bucket.size()*sizeof(uint32_t));

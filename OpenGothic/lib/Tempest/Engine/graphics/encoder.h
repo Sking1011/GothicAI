@@ -135,7 +135,7 @@ class Encoder<Tempest::CommandBuffer> {
     // Temporal upscale (MetalFX Temporal) of a jittered linear frame into dst, which keeps no history of its own:
     // the backend holds it until the sizes or formats change. Requires Device::properties().temporalUpscale.
     void upscaleTemporal(const Attachment& color, const ZBuffer& depth, const Attachment& motion, StorageImage& dst,
-                         const TemporalUpscaleDesc& desc);
+                         const TemporalUpscaleDesc& desc, const Attachment* reactive = nullptr);
 
   private:
     explicit Encoder(CommandBuffer* ow);
