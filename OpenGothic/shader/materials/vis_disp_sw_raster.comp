@@ -282,6 +282,87 @@ void rasterizeTriangleLarge(const ivec2 q0, const ivec2 q1, const ivec2 q2,
     zRow  += dzDy;
     }
   }
+#else
+#include "materials/vis_i64.glsl"
+
+void rasterizeTriangleLarge(const ivec2 q0, const ivec2 q1, const ivec2 q2,
+                            const float z0, const float z1, const float z2,
+                            const uint payload) {
+  const int   SUB    = 256;
+  const int   HALF   = 128;
+  const float invSub = 1.0 / 256.0;
+
+  const int e01x = q1.x - q0.x;
+  const int e01y = q1.y - q0.y;
+  const int e12x = q2.x - q1.x;
+  const int e12y = q2.y - q1.y;
+  const int e20x = q0.x - q2.x;
+  const int e20y = q0.y - q2.y;
+
+  const VisI64 areaSub = visI64Sub(visI64Mul(e01x, q2.y - q0.y), visI64Mul(e01y, q2.x - q0.x));
+  if(areaSub.hi >= 0)
+    return;
+
+  const int minQx = min(q0.x, min(q1.x, q2.x));
+  const int maxQx = max(q0.x, max(q1.x, q2.x));
+  const int minQy = min(q0.y, min(q1.y, q2.y));
+  const int maxQy = max(q0.y, max(q1.y, q2.y));
+
+  const int minX = max(int(ceil(float(minQx - HALF) * invSub)), 0);
+  const int maxX = min(int(floor(float(maxQx - HALF) * invSub)), int(push.screenW) - 1);
+  const int minY = max(int(ceil(float(minQy - HALF) * invSub)), 0);
+  const int maxY = min(int(floor(float(maxQy - HALF) * invSub)), int(push.screenH) - 1);
+  if(minX > maxX || minY > maxY)
+    return;
+
+  const int bias01 = ((e01y > 0) || (e01y == 0 && e01x < 0)) ? 0 : -1;
+  const int bias12 = ((e12y > 0) || (e12y == 0 && e12x < 0)) ? 0 : -1;
+  const int bias20 = ((e20y > 0) || (e20y == 0 && e20x < 0)) ? 0 : -1;
+
+  const int pStartX = minX * SUB + HALF;
+  const int pStartY = minY * SUB + HALF;
+  VisI64 row01 = visI64Sub(visI64Mul(e01y, pStartX - q0.x), visI64Mul(e01x, pStartY - q0.y));
+  VisI64 row12 = visI64Sub(visI64Mul(e12y, pStartX - q1.x), visI64Mul(e12x, pStartY - q1.y));
+  VisI64 row20 = visI64Sub(visI64Mul(e20y, pStartX - q2.x), visI64Mul(e20x, pStartY - q2.y));
+
+  const VisI64 stepX01 = visI64Mul(e01y, SUB);
+  const VisI64 stepX12 = visI64Mul(e12y, SUB);
+  const VisI64 stepX20 = visI64Mul(e20y, SUB);
+  const VisI64 stepY01 = visI64Mul(-e01x, SUB);
+  const VisI64 stepY12 = visI64Mul(-e12x, SUB);
+  const VisI64 stepY20 = visI64Mul(-e20x, SUB);
+
+  const float invArea = -1.0 / visI64ToFloat(areaSub);
+  const float dz10 = z1 - z0;
+  const float dz20 = z2 - z0;
+  float zRow = z0 + (visI64ToFloat(row20) * dz10 + visI64ToFloat(row01) * dz20) * invArea;
+  const float dzDx = (visI64ToFloat(stepX20) * dz10 + visI64ToFloat(stepX01) * dz20) * invArea;
+  const float dzDy = (visI64ToFloat(stepY20) * dz10 + visI64ToFloat(stepY01) * dz20) * invArea;
+
+  row01 = visI64Add(row01, visI64FromInt(bias01));
+  row12 = visI64Add(row12, visI64FromInt(bias12));
+  row20 = visI64Add(row20, visI64FromInt(bias20));
+
+  for(int py = minY; py <= maxY; ++py) {
+    VisI64 c01 = row01;
+    VisI64 c12 = row12;
+    VisI64 c20 = row20;
+    float z = zRow;
+    const uint rowBase = uint(py) * push.screenW;
+    for(int px = minX; px <= maxX; ++px) {
+      if((c01.hi | c12.hi | c20.hi) >= 0)
+        writeVisPixel(px, py, rowBase, z, payload);
+      c01 = visI64Add(c01, stepX01);
+      c12 = visI64Add(c12, stepX12);
+      c20 = visI64Add(c20, stepX20);
+      z  += dzDx;
+      }
+    row01 = visI64Add(row01, stepY01);
+    row12 = visI64Add(row12, stepY12);
+    row20 = visI64Add(row20, stepY20);
+    zRow += dzDy;
+    }
+  }
 #endif
 
 void main() {
@@ -429,10 +510,8 @@ void main() {
                                  : (VIS_ID_DISPLACED_BIT | ((sPatchIdx + 1u) << 7u) | (lane & 0x3Fu));
           if(span <= 64.0)
             rasterizeTriangleSmall(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, payload);
-#if defined(VISBUF_64)
           else
             rasterizeTriangleLarge(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, payload);
-#endif
           }
         }
       }

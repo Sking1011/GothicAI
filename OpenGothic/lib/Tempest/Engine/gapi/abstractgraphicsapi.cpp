@@ -93,7 +93,8 @@ void AbstractGraphicsApi::CommandBuffer::upscale(Texture& /*src*/, Texture& /*ds
   }
 
 void AbstractGraphicsApi::CommandBuffer::upscaleTemporal(Texture& /*color*/, Texture& /*depth*/, Texture& /*motion*/,
-                                                         Texture& /*dst*/, const TemporalUpscaleDesc& /*desc*/) {
+                                                         Texture& /*dst*/, const TemporalUpscaleDesc& /*desc*/,
+                                                         Texture* /*reactive*/) {
   throw std::system_error(Tempest::GraphicsErrc::UnsupportedExtension);
   }
 

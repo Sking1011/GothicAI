@@ -78,7 +78,7 @@ void dispatch(size_t grain, bool serial) {
     }
 
   // Stress rapid back-to-back lock-free epochs, caller participation in parallelTasks, and large captures.
-  const uint64_t pad0 = 11, pad1 = 22, pad2 = 33, pad3 = 44, pad4 = 55, pad5 = 66, pad6 = 77, pad7 = 88;
+  uint64_t pad0 = 11, pad1 = 22, pad2 = 33, pad3 = 44, pad4 = 55, pad5 = 66, pad6 = 77, pad7 = 88;
   for(uint32_t round=0; round<64; ++round) {
     const size_t tcount = (round%5==0) ? 1 : (round%5==1 ? 2 : (round%5==2 ? 8 : 64));
     std::vector<std::atomic<uint32_t>> hit(tcount);

@@ -1058,7 +1058,8 @@ void Renderer::drawTemporalUpscale(Tempest::Encoder<Tempest::CommandBuffer>& cmd
   desc.depthReversed = false;
   cmd.setFramebuffer({});
   cmd.setDebugMarker("Upscale-temporal");
-  cmd.upscaleTemporal(sceneLinear, zbuffer, temporal.motion, temporal.output, desc);
+  const Attachment* reactive = (settings.taaReactive && !taa.reactive.isEmpty()) ? &taa.reactive : nullptr;
+  cmd.upscaleTemporal(sceneLinear, zbuffer, temporal.motion, temporal.output, desc, reactive);
   taa.valid = true;
   }
 

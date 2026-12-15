@@ -31,6 +31,7 @@
 #include "graphics/grass/grassplace.h"
 #include "graphics/grass/grassplots.h"
 #include "graphics/grass/grasswaste.h"
+#include "resources.h"
 #include "worldchunkmanifest.h"
 
 class SceneGlobals;
@@ -247,8 +248,8 @@ class GrassField final {
     const Tempest::IndexBuffer<uint32_t>* drawFloraMeshIbo = nullptr;
     const Tempest::StorageBuffer*        drawIndirect = nullptr;
     std::vector<uint32_t>               spanCpu;
-    Tempest::StorageBuffer              spanGpu[2];      // by the frame in flight (Resources::MaxFramesInFlight)
-    Tempest::StorageBuffer              indirectGpu[2];
+    Tempest::StorageBuffer              spanGpu[Resources::MaxFramesInFlight];
+    Tempest::StorageBuffer              indirectGpu[Resources::MaxFramesInFlight];
     const Tempest::Texture2d*           bladeAlbedo = nullptr;
     const Tempest::Texture2d*           bladeNormal = nullptr;
     const Tempest::Texture2d*           bladeOrm    = nullptr;
@@ -270,7 +271,7 @@ class GrassField final {
       Tempest::DescriptorArray cells;
       Tempest::StorageBuffer   draws, blocks, compact, windows, stats;
       uint32_t                 candidates = 0; // of the dispatch whose stats this slot holds
-      } cullGpu[2];
+      } cullGpu[Resources::MaxFramesInFlight];
     uint32_t                            wasteFrame = 0;
     uint64_t                            prepareNs  = 0;
     uint64_t                            drawNs     = 0;

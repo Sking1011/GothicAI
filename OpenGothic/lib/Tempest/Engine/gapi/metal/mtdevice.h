@@ -300,8 +300,9 @@ class MtDevice : public AbstractGraphicsApi::Device {
     static void handleError(NS::Error* err);
 
     MTLFX::SpatialScaler&      spatialScaler(MTL::Texture& src, MTL::Texture& dst);
+    bool                       supportsTemporalReactive() const;
     MTLFX::TemporalScaler&     temporalScaler(MTL::Texture& color, MTL::Texture& depth, MTL::Texture& motion,
-                                              MTL::Texture& dst);
+                                              MTL::Texture& dst, MTL::Texture* reactive = nullptr);
 
     NsPtr<MTL::Device>         impl;
     NsPtr<MTL::CommandQueue>   queue;
@@ -323,7 +324,11 @@ class MtDevice : public AbstractGraphicsApi::Device {
 
     std::mutex                 scalerSync;
     std::vector<NsPtr<MTLFX::SpatialScaler>> scalers;
-    std::vector<NsPtr<MTLFX::TemporalScaler>> temporalScalers;
+    struct TemporalScalerEntry {
+      NsPtr<MTLFX::TemporalScaler> scaler;
+      MTL::PixelFormat             reactiveFormat = MTL::PixelFormatInvalid;
+      };
+    std::vector<TemporalScalerEntry> temporalScalers;
 
     static void deductProps(AbstractGraphicsApi::Props& prop, MTL::Device& dev);
 

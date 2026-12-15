@@ -460,6 +460,130 @@ void rasterizeTriangleLarge(ivec2 q0, ivec2 q1, ivec2 q2,
 #endif
     }
   }
+#else
+#include "materials/vis_i64.glsl"
+
+// Bit-exact 64-bit emulated edge evaluator for 32-bit VisBuffer backends (Metal / non-int64)
+// so > 64 px SW triangles are never silently dropped on VISBUF_32_*.
+void rasterizeTriangleLarge(ivec2 q0, ivec2 q1, ivec2 q2,
+                            float z0, float z1, float z2,
+#if defined(ATEST)
+                            vec4 c0, vec4 c1, vec4 c2,
+                            vec2 uv0, vec2 uv1, vec2 uv2,
+#endif
+                            uint payload, const bool twoSided) {
+  const int   SUB    = 256;
+  const int   HALF   = 128;
+  const float invSub = 1.0 / 256.0;
+
+  int e01x = q1.x - q0.x;
+  int e01y = q1.y - q0.y;
+  int e12x = q2.x - q1.x;
+  int e12y = q2.y - q1.y;
+  int e20x = q0.x - q2.x;
+  int e20y = q0.y - q2.y;
+
+  VisI64 areaSub = visI64Sub(visI64Mul(e01x, q2.y - q0.y), visI64Mul(e01y, q2.x - q0.x));
+  if(areaSub.hi >= 0) {
+    if(!twoSided || (areaSub.hi == 0 && areaSub.lo == 0u))
+      return;
+    const ivec2 qt = q1; q1 = q2; q2 = qt;
+    const float zt = z1; z1 = z2; z2 = zt;
+#if defined(ATEST)
+    const vec4 ct  = c1; c1 = c2; c2 = ct;
+    const vec2 uvt = uv1; uv1 = uv2; uv2 = uvt;
+#endif
+    e01x = q1.x - q0.x;
+    e01y = q1.y - q0.y;
+    e12x = q2.x - q1.x;
+    e12y = q2.y - q1.y;
+    e20x = q0.x - q2.x;
+    e20y = q0.y - q2.y;
+    areaSub = visI64Neg(areaSub);
+    payload |= 64u;
+    }
+
+  const int minQx = min(q0.x, min(q1.x, q2.x));
+  const int maxQx = max(q0.x, max(q1.x, q2.x));
+  const int minQy = min(q0.y, min(q1.y, q2.y));
+  const int maxQy = max(q0.y, max(q1.y, q2.y));
+
+  const int minX = max(int(ceil(float(minQx - HALF) * invSub)), 0);
+  const int maxX = min(int(floor(float(maxQx - HALF) * invSub)), int(push.screenW) - 1);
+  const int minY = max(int(ceil(float(minQy - HALF) * invSub)), 0);
+  const int maxY = min(int(floor(float(maxQy - HALF) * invSub)), int(push.screenH) - 1);
+  if(minX > maxX || minY > maxY)
+    return;
+
+  const int bias01 = ((e01y > 0) || (e01y == 0 && e01x < 0)) ? 0 : -1;
+  const int bias12 = ((e12y > 0) || (e12y == 0 && e12x < 0)) ? 0 : -1;
+  const int bias20 = ((e20y > 0) || (e20y == 0 && e20x < 0)) ? 0 : -1;
+
+  const int pStartX = minX * SUB + HALF;
+  const int pStartY = minY * SUB + HALF;
+  VisI64 row01 = visI64Sub(visI64Mul(e01y, pStartX - q0.x), visI64Mul(e01x, pStartY - q0.y));
+  VisI64 row12 = visI64Sub(visI64Mul(e12y, pStartX - q1.x), visI64Mul(e12x, pStartY - q1.y));
+  VisI64 row20 = visI64Sub(visI64Mul(e20y, pStartX - q2.x), visI64Mul(e20x, pStartY - q2.y));
+
+  const VisI64 stepX01 = visI64Mul(e01y, SUB);
+  const VisI64 stepX12 = visI64Mul(e12y, SUB);
+  const VisI64 stepX20 = visI64Mul(e20y, SUB);
+  const VisI64 stepY01 = visI64Mul(-e01x, SUB);
+  const VisI64 stepY12 = visI64Mul(-e12x, SUB);
+  const VisI64 stepY20 = visI64Mul(-e20x, SUB);
+
+  const float invArea = -1.0 / visI64ToFloat(areaSub);
+  const float dz10 = z1 - z0;
+  const float dz20 = z2 - z0;
+  float zRow = z0 + (visI64ToFloat(row20) * dz10 + visI64ToFloat(row01) * dz20) * invArea;
+  const float dzDx = (visI64ToFloat(stepX20) * dz10 + visI64ToFloat(stepX01) * dz20) * invArea;
+  const float dzDy = (visI64ToFloat(stepY20) * dz10 + visI64ToFloat(stepY01) * dz20) * invArea;
+
+#if defined(ATEST)
+  const vec2      viewport = vec2(float(push.screenW), float(push.screenH));
+  const VisInterp interp   = visInterpolation(c0, c1, c2, vec2(float(minX) + 0.5, float(minY) + 0.5), viewport);
+  const mat3x2    uvMat    = mat3x2(uv0, uv1, uv2);
+  vec3 qRow = interp.q;
+#endif
+
+  row01 = visI64Add(row01, visI64FromInt(bias01));
+  row12 = visI64Add(row12, visI64FromInt(bias12));
+  row20 = visI64Add(row20, visI64FromInt(bias20));
+
+  for(int py = minY; py <= maxY; ++py) {
+    VisI64 c01 = row01;
+    VisI64 c12 = row12;
+    VisI64 c20 = row20;
+    float z = zRow;
+#if defined(ATEST)
+    vec3 q = qRow;
+#endif
+    const uint rowBase = uint(py) * push.screenW;
+    for(int px = minX; px <= maxX; ++px) {
+      if((c01.hi | c12.hi | c20.hi) >= 0) {
+#if defined(ATEST)
+        writeVisPixel(px, py, rowBase, z, payload, q, interp.dqDx, interp.dqDy, uvMat);
+#else
+        writeVisPixel(px, py, rowBase, z, payload);
+#endif
+        }
+      c01 = visI64Add(c01, stepX01);
+      c12 = visI64Add(c12, stepX12);
+      c20 = visI64Add(c20, stepX20);
+      z  += dzDx;
+#if defined(ATEST)
+      q  += interp.dqDx;
+#endif
+      }
+    row01 = visI64Add(row01, stepY01);
+    row12 = visI64Add(row12, stepY12);
+    row20 = visI64Add(row20, stepY20);
+    zRow += dzDy;
+#if defined(ATEST)
+    qRow += interp.dqDy;
+#endif
+    }
+  }
 #endif
 
 void main() {
@@ -592,17 +716,13 @@ void main() {
           const vec2 uv2 = sUv[tri.z];
           if(span <= 64.0)
             rasterizeTriangleSmall(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, c0, c1, c2, uv0, uv1, uv2, payload, twoSided);
-#if defined(VISBUF_64)
           else
             rasterizeTriangleLarge(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, c0, c1, c2, uv0, uv1, uv2, payload, twoSided);
-#endif
 #else
           if(span <= 64.0)
             rasterizeTriangleSmall(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, payload, twoSided);
-#if defined(VISBUF_64)
           else
             rasterizeTriangleLarge(q0, q1, q2, ndc0.z, ndc1.z, ndc2.z, payload, twoSided);
-#endif
 #endif
           }
         }

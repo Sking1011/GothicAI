@@ -71,7 +71,7 @@ class MtCommandBuffer : public AbstractGraphicsApi::CommandBuffer {
     void upscale       (AbstractGraphicsApi::Texture& src, AbstractGraphicsApi::Texture& dst) override;
     void upscaleTemporal(AbstractGraphicsApi::Texture& color, AbstractGraphicsApi::Texture& depth,
                          AbstractGraphicsApi::Texture& motion, AbstractGraphicsApi::Texture& dst,
-                         const TemporalUpscaleDesc& desc) override;
+                         const TemporalUpscaleDesc& desc, AbstractGraphicsApi::Texture* reactive = nullptr) override;
     void buildTlas     (AbstractGraphicsApi::AccelerationStructure& tlas, const AbstractGraphicsApi::Buffer* instances,
                         size_t count) override;
 

@@ -27,7 +27,11 @@
 #include <Tempest/Device>
 #include <Tempest/Fence>
 #include <Tempest/MemReader>
+#ifdef __APPLE__
+#include <Tempest/MetalApi>
+#else
 #include <Tempest/VulkanApi>
+#endif
 #include <rapidjson/document.h>
 
 #include <algorithm>
@@ -3285,7 +3289,11 @@ int main(int argc, char** argv) {
       }
     Fixture fixture;
     CommandLine commandLine(0,nullptr);
+#ifdef __APPLE__
+    Tempest::MetalApi api;
+#else
     Tempest::VulkanApi api;
+#endif
     Tempest::Device device(api);
     if(d5BucketsOnly) {
       drawBuckets32BitO1(device);

@@ -348,13 +348,20 @@ void Encoder<CommandBuffer>::upscale(const Attachment& src, StorageImage& dst) {
   }
 
 void Encoder<CommandBuffer>::upscaleTemporal(const Attachment& color, const ZBuffer& depth, const Attachment& motion,
-                                             StorageImage& dst, const TemporalUpscaleDesc& desc) {
+                                             StorageImage& dst, const TemporalUpscaleDesc& desc,
+                                             const Attachment* reactive) {
   if(state.stage==Rendering)
     throw std::system_error(Tempest::GraphicsErrc::ComputeCallInRenderPass);
   if(!color.tImpl.impl.handler || !depth.tImpl.impl.handler || !motion.tImpl.impl.handler || !dst.tImpl.impl.handler)
     throw std::system_error(Tempest::GraphicsErrc::InvalidTexture);
+  AbstractGraphicsApi::Texture* reactiveTex = nullptr;
+  if(reactive!=nullptr) {
+    if(!reactive->tImpl.impl.handler)
+      throw std::system_error(Tempest::GraphicsErrc::InvalidTexture);
+    reactiveTex = reactive->tImpl.impl.handler;
+    }
   impl->upscaleTemporal(*color.tImpl.impl.handler, *depth.tImpl.impl.handler, *motion.tImpl.impl.handler,
-                        *dst.tImpl.impl.handler, desc);
+                        *dst.tImpl.impl.handler, desc, reactiveTex);
   // MetalFX closes whatever encoder was open
   state.curPipeline = nullptr;
   state.curCompute  = nullptr;
