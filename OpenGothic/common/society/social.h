@@ -20,7 +20,7 @@ using Seq     = uint32_t;
 constexpr uint32_t PlayerId       = 0xFFFFFFFDu; // distinct from NoNpc (0xFFFFFFFF) and AbsentNpc (0xFFFFFFFE)
 constexpr uint32_t NoTask         = 0xFFFFFFFFu;
 constexpr uint32_t NoPair        = 0xFFFFFFFFu;
-constexpr uint16_t NoDutyGroup   = 0xFFFFu;
+constexpr uint32_t NoDutyGroup    = 0xFFFFFFFFu;
 constexpr uint32_t NoBeliefBucket = 0xFFFFFFFFu;
 
 constexpr size_t OrdinaryRelCap  = 16;
@@ -345,7 +345,7 @@ struct SocialState {
   // --- Scheduling & duty bookkeeping (cold, touched only on social/shift events) ---
   std::vector<Seq>                    socialSeq;   // Pending::Social guard per NPC
   std::vector<uint32_t>               pairOf;      // active PairedSession index or NoPair
-  std::vector<uint16_t>               dutyGroupOf; // DutyGroup index or NoDutyGroup
+  std::vector<uint32_t>               dutyGroupOf; // DutyGroup index or NoDutyGroup
   std::vector<uint8_t>                dutyPhase;   // staggered shift phase 0..2
   std::vector<uint32_t>               dutyWorkSec; // seconds worked in current shift
   std::vector<SimTime>                dutyLastTick;// last timestamp accounted into dutyWorkSec

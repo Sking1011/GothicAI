@@ -912,7 +912,7 @@ void readSocial(Config& c, const Value& doc) {
   if(v.HasMember("base_goods_price"))  { optInt("base_goods_price",tmp,1,1000); s.baseGoodsPrice = int32_t(tmp); }
   if(v.HasMember("default_shift_pay")) { optInt("default_shift_pay",tmp,1,10000); s.defaultShiftPay = int32_t(tmp); }
   if(v.HasMember("outlaw_daily_pay"))  { optInt("outlaw_daily_pay",tmp,0,10000); s.outlawDailyPay = int32_t(tmp); }
-  if(v.HasMember("shift_hours"))       { optInt("shift_hours",tmp,1,24); s.shiftHours = uint8_t(tmp); }
+  if(v.HasMember("shift_hours"))       { optInt("shift_hours",tmp,1,24); need(24%tmp==0,"social.shift_hours must divide 24"); s.shiftHours = uint8_t(tmp); }
   if(v.HasMember("chat_range_min"))    { optInt("chat_range_min",tmp,1,240); s.chatRangeSec = tmp*60; }
   if(v.HasMember("gossip_range_min"))  { optInt("gossip_range_min",tmp,1,240); s.gossipRangeSec = tmp*60; }
   if(v.HasMember("task_range_min"))    { optInt("task_range_min",tmp,1,480); s.taskRangeSec = tmp*60; }

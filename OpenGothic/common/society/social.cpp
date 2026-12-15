@@ -315,6 +315,11 @@ uint32_t createTaskInternal(Sim& sim, TaskKind kind, uint32_t giver, uint32_t ex
   t.kind      = uint8_t(kind);
   t.status    = uint8_t(TaskStatus::Active);
   ss.tasks.push_back(t);
+  if(parentId!=NoTask && parentId<ss.tasks.size()) {
+    const uint32_t pe = ss.tasks[parentId].executor;
+    if(pe<ss.activeTask.size() && ss.activeTask[pe]==parentId)
+      ss.activeTask[pe] = NoTask;
+    }
   if(executor<ss.activeTask.size()) {
     ss.activeTask[executor] = id;
     pushSocial(sim,deadline,executor);
@@ -372,6 +377,17 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
       b.strength = 220;
       addBelief(sim,t.giver,b);
       }
+    // If a delegated child task failed, resume parent task on its original executor (or fail if expired).
+    if(t.parentId!=NoTask && t.parentId<ss.tasks.size() &&
+       ss.tasks[t.parentId].status==uint8_t(TaskStatus::Active)) {
+      const auto& parent = ss.tasks[t.parentId];
+      if(parent.executor<ss.activeTask.size() && ss.activeTask[parent.executor]==NoTask && sim.s.now<parent.deadline) {
+        ss.activeTask[parent.executor] = t.parentId;
+        pushSocial(sim,parent.deadline,parent.executor);
+        } else {
+        completeTask(sim,t.parentId,false);
+        }
+      }
     }
   detail::emit(sim,EventKind::TaskChanged,exec,t.status,t.id,t.kind,t.targetNpc);
   }
@@ -419,7 +435,7 @@ bool passGossipBelief(Sim& sim, uint32_t fromNpc, uint32_t toNpc, uint8_t slotId
 
 void payDutyShift(Sim& sim, uint32_t npc) {
   auto& ss = sim.s.social;
-  const uint16_t dgIdx = ss.dutyGroupOf[npc];
+  const uint32_t dgIdx = ss.dutyGroupOf[npc];
   if(dgIdx==NoDutyGroup || dgIdx>=ss.dutyGroups.size())
     return;
   const auto& dg = ss.dutyGroups[dgIdx];
@@ -574,7 +590,7 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
     } else if(ps.action==SocialAction::ShiftHandoff && b!=NoNpc) {
     // Transfer up to 2 freshest shift beliefs between DutyGroup partners + pay outgoing wage!
     uint8_t transferred = 0;
-    const uint16_t dgIdx = ss.dutyGroupOf[a];
+    const uint32_t dgIdx = ss.dutyGroupOf[a];
     if(dgIdx!=NoDutyGroup && dgIdx<ss.dutyGroups.size() && ss.dutyGroups[dgIdx].handoffBeliefs) {
       if(a<ss.beliefBucket.size() && ss.beliefBucket[a]!=NoBeliefBucket) {
         const uint8_t cnt = ss.beliefBuckets[ss.beliefBucket[a]].count;
@@ -721,7 +737,8 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       return true;
       }
     case SocialAction::Gossip: {
-      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target))
+      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target) ||
+         !(sim.s.place[target]==sim.s.place[npc] || detail::near(w,sim.s.place[target],sim.s.place[npc])))
         return false;
       recordLastAction(ss,npc,o.socialAction);
       passGossipBelief(sim,npc,target,o.payloadSlot);
@@ -732,7 +749,8 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       }
     case SocialAction::ConflictArgue:
     case SocialAction::ConflictAccuse: {
-      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target))
+      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target) ||
+         !(sim.s.place[target]==sim.s.place[npc] || detail::near(w,sim.s.place[target],sim.s.place[npc])))
         return false;
       recordLastAction(ss,npc,o.socialAction);
       upsertRelation(sim,npc,residentIdOf(sim,target),4,-14,-12,0);
@@ -762,7 +780,8 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       return true;
       }
     case SocialAction::SafetyAlertGuard: {
-      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target))
+      if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target) ||
+         !(sim.s.place[target]==sim.s.place[npc] || detail::near(w,sim.s.place[target],sim.s.place[npc])))
         return false;
       recordLastAction(ss,npc,o.socialAction);
       passGossipBelief(sim,npc,target,o.payloadSlot);
@@ -1276,21 +1295,21 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
       cands.push_back({i,postPt,w.npcs.guild[i]});
     }
   // Index non-full DutyGroups by (guild, 45m spatial cell) for O(N) grouping at 1M scale.
-  std::unordered_map<uint64_t,uint16_t> openDutyByGuildCell;
+  std::unordered_map<uint64_t,uint32_t> openDutyByGuildCell;
   for(const auto& c:cands) {
     const auto& cp = w.points.pos[c.postPt];
     const int64_t cx = int64_t(std::floor(double(cp[0])/4500.0)) & 0xFFFFF;
     const int64_t cz = int64_t(std::floor(double(cp[2])/4500.0)) & 0xFFFFF;
     const uint64_t cellKey = (uint64_t(c.guild & 0xFFFFFFu)<<40) | (uint64_t(cx)<<20) | uint64_t(cz);
-    uint16_t found = NoDutyGroup;
+    uint32_t found = NoDutyGroup;
     if(auto it = openDutyByGuildCell.find(cellKey); it!=openDutyByGuildCell.end()) {
-      const uint16_t gi = it->second;
+      const uint32_t gi = it->second;
       auto& dg = ss.dutyGroups[gi];
       if(dg.memberCount<8 && dg.postCount>0 && distCm3(w.points.pos[dg.workPoints[0]],cp)<=4500.0)
         found = gi;
       }
     if(found==NoDutyGroup) {
-      found = uint16_t(ss.dutyGroups.size());
+      found = uint32_t(ss.dutyGroups.size());
       DutyGroup dg;
       dg.roleKind       = uint8_t(dutyRoleOf(w,c.npc,SocialRole(ss.socialRole[c.npc])));
       dg.shiftHours     = cfg.shiftHours;

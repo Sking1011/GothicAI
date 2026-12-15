@@ -846,16 +846,24 @@ int main() {
         fb.mask.resize(fb.stride,0);
         fb.menu[0].type = Society::OptionType::Social;
         fb.menu[0].socialAction = Society::SocialAction::RespondAccept;
+        fb.menu[0].targetNpc = 6;
         fb.menu[1].type = Society::OptionType::Social;
         fb.menu[1].socialAction = Society::SocialAction::RespondDecline;
+        fb.menu[1].targetNpc = 6;
         fb.mask[0] = fb.mask[1] = 1;
+        Society::upsertRelation(simF,5,6,100,+100,+50,0);
         Society::encode(simF,fb);
         const auto lay = Society::featureLayout(w);
         const size_t C = lay.options.size();
         bool diff = false;
         for(size_t k=0; k<C; ++k)
           if(fb.options[k]!=fb.options[C+k]) diff = true;
-        check(diff,"encode() must distinguish RespondAccept vs RespondDecline option vectors");
+        const float affPos = fb.options[C-2];
+        Society::upsertRelation(simF,5,6,0,-200,0,0); // aff -> -100
+        Society::encode(simF,fb);
+        const float affNeg = fb.options[C-2];
+        check(diff && affPos>0.5f && affNeg<-0.5f,
+              "encode() must distinguish RespondAccept vs RespondDecline and encode target affinity");
 
         Society::Patch pcs{};
         pcs.kind = Society::PatchKind::CreateTask; pcs.npc = 5;

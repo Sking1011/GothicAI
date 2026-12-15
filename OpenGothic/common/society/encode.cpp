@@ -37,9 +37,11 @@ size_t ownWidth(const World& w) {
   }
 
 constexpr size_t SocialActionSlots = 21; // SocialAction::None (0) .. RespondDecline (20)
+constexpr size_t SocialRelSlots    = 3;  // fam, aff, trust toward Option::targetNpc
 
 size_t optionWidth(const World& w) {
-  return OptionNames.size()+needCount(w)+w.config.objectKinds.size()+(w.config.social.enabled ? SocialActionSlots : 0);
+  return OptionNames.size()+needCount(w)+w.config.objectKinds.size()+
+         (w.config.social.enabled ? SocialActionSlots+SocialRelSlots : 0);
   }
 
 Time routineRemaining(const Sim& sim, uint32_t npc, bool& limited) {
@@ -138,8 +140,21 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
     *out++ = stateRow==NoState ? 0.0f : perHour(w.config.states.fill[size_t(stateRow)*needs+k]);
   if(o.kind!=NoKind && o.kind<kinds.size())
     out[o.kind] = 1.0f;
-  if(w.config.social.enabled && o.type==OptionType::Social && size_t(o.socialAction)<SocialActionSlots)
-    out[kinds.size()+size_t(o.socialAction)] = 1.0f;
+  if(w.config.social.enabled && o.type==OptionType::Social) {
+    if(size_t(o.socialAction)<SocialActionSlots)
+      out[kinds.size()+size_t(o.socialAction)] = 1.0f;
+    const size_t relBase = kinds.size()+SocialActionSlots;
+    const uint32_t tgt = o.targetNpc;
+    if(tgt<s.place.size()) {
+      const uint32_t otherId = tgt<w.npcs.size() ? tgt : s.guests[tgt-w.npcs.size()].residentId;
+      const auto* rel = findRelation(sim,npc,otherId);
+      out[relBase+0] = rel ? float(rel->fam)/255.0f : 0.0f;
+      out[relBase+1] = rel ? float(rel->aff)/127.0f : 0.0f;
+      out[relBase+2] = rel ? float(rel->trust)/255.0f : 0.5f;
+      } else {
+      out[relBase+2] = 0.5f;
+      }
+    }
   }
 
 }
@@ -165,6 +180,9 @@ FeatureLayout featureLayout(const World& w) {
   if(w.config.social.enabled) {
     for(size_t k=0; k<SocialActionSlots; ++k)
       layout.options.push_back("social.action."+std::to_string(k));
+    layout.options.push_back("social.rel.fam");
+    layout.options.push_back("social.rel.aff");
+    layout.options.push_back("social.rel.trust");
     }
   return layout;
   }
