@@ -65,6 +65,7 @@ TAKEN, INTERRUPTED, EVICTED = 1, 2, 3
 RECHECK = 128  # a cause bit of decision_requested (v6): a need in want not filled by what the NPC does
 FINISHED = ["setpoint", "max time", "switched", "anchor", "evicted", "above low"]
 NO_KIND = 0xFFFF
+SOCIAL_KIND = 0xFFFE
 NO_OBJECT = 0xFFFFFFFF
 DAY = 24 * 3600
 HOUR = 3600
@@ -445,7 +446,10 @@ def check_choices(journal: dict, rules: Rules) -> dict:
             remove(npc, target_of(b, c))
         elif kind == ACTION_CHOSEN:
             if a == NO_KIND:
-                chosen["social" if b != NO_OBJECT else "routine"] += 1
+                chosen["routine"] += 1
+                continue
+            if a == SOCIAL_KIND:
+                chosen["social"] += 1
                 continue
             k = rules.kinds[a]
             chosen[k["kind"]] += 1

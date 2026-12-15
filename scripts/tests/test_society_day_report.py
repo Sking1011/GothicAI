@@ -123,6 +123,7 @@ def test_rules_equal_simulation_and_social_choice_mask(tmp_path: Path) -> None:
         "states": ["ZS_STAND_WP"],
         "needs": ["food"],
         "records": [
+            (8 * 3600, 0, rpt.ACTION_CHOSEN, 1, 0, rpt.SOCIAL_KIND, 0, 1),
             (8 * 3600, 0, rpt.ACTION_CHOSEN, 1, 0, rpt.NO_KIND, 0, rpt.NO_OBJECT),
             (8 * 3600, 0, rpt.ACTION_CHOSEN, 0, 0, rpt.NO_KIND, rpt.NO_OBJECT, rpt.NO_OBJECT),
         ],
@@ -131,4 +132,4 @@ def test_rules_equal_simulation_and_social_choice_mask(tmp_path: Path) -> None:
     assert ch["out_of_mask"] == 0
     assert ch["over_capacity"] == 0
     assert ch["choices"]["social"] == 1
-    assert ch["choices"]["routine"] == 1
+    assert ch["choices"]["routine"] == 2

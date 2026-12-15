@@ -614,6 +614,13 @@ void startActivePaired(Sim& sim, uint32_t pairId) {
   for(uint8_t i=0; i<ps.count; ++i) {
     const uint32_t p = ps.participants[i];
     detail::releaseForSocial(sim,p);
+    if(detail::moving(sim.s,p)) {
+      sim.s.dest[p]    = NoPoint;
+      sim.s.depart[p]  = 0;
+      sim.s.arrive[p]  = 0;
+      sim.s.bodySeq[p] = 0;
+      sim.s.flags[p]   = uint8_t(sim.s.flags[p] & ~Moving);
+      }
     ss.pairOf[p] = pairId;
     sim.s.mode[p] = uint8_t(Mode::Chosen);
     auto& act = allocChosenActivity(sim.s,p);
@@ -783,15 +790,34 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       if(tid==NoTask || tid>=ss.tasks.size())
         return false;
       const auto& t = ss.tasks[tid];
+      const auto nearTarget = [&](uint32_t u) {
+        return u<ss.gold.size() && isHumanActive(sim,u) &&
+               (sim.s.place[u]==sim.s.place[npc] || detail::near(w,sim.s.place[u],sim.s.place[npc]));
+        };
       if(t.kind==uint8_t(TaskKind::DeliverNews)) {
-        if(t.targetNpc>=ss.gold.size() || !isHumanActive(sim,t.targetNpc) ||
-           !passGossipBelief(sim,npc,t.targetNpc,uint8_t(t.targetObj)))
+        if(!nearTarget(t.targetNpc) || !passGossipBelief(sim,npc,t.targetNpc,uint8_t(t.targetObj)))
           return false;
         } else if(t.kind==uint8_t(TaskKind::FetchFood)) {
-        if(t.targetNpc>=ss.gold.size() || !isHumanActive(sim,t.targetNpc) || ss.foodStock[npc]==0)
+        if(!nearTarget(t.targetNpc) || ss.foodStock[npc]==0)
           return false;
         --ss.foodStock[npc];
         ss.foodStock[t.targetNpc] = uint8_t(std::min<int>(16,int(ss.foodStock[t.targetNpc])+1));
+        } else if(t.kind==uint8_t(TaskKind::SettleDebt)) {
+        if(!nearTarget(t.targetNpc))
+          return false;
+        const uint32_t otherRes = residentIdOf(sim,t.targetNpc);
+        const auto* r = findRelation(sim,npc,otherRes);
+        const int32_t owed = (r && r->debt<0) ? -int32_t(r->debt) : 0;
+        if(owed<=0 || ss.gold[npc]<owed)
+          return false;
+        ss.gold[npc]         -= owed;
+        ss.gold[t.targetNpc] += owed;
+        upsertRelation(sim,npc,otherRes,6,+8,+12,+owed);
+        upsertRelation(sim,t.targetNpc,residentIdOf(sim,npc),6,+10,+14,-owed);
+        if(auto* rm = findRelationMut(sim,npc,otherRes); rm && rm->debt==0)
+          rm->roleBits = uint8_t(rm->roleBits & ~RelActiveDebt);
+        if(auto* ro = findRelationMut(sim,t.targetNpc,residentIdOf(sim,npc)); ro && ro->debt==0)
+          ro->roleBits = uint8_t(ro->roleBits & ~RelActiveDebt);
         }
       recordLastAction(ss,npc,o.socialAction);
       completeTask(sim,tid,true);
@@ -1658,9 +1684,37 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
   scanG(originG);
   for(uint32_t e=w.edgeBegin[originG]; e<w.edgeBegin[originG+1] && candNpcs.size()<48; ++e)
     scanG(w.edgeTo[e]);
-  // 3. Also consider known merchants/innkeepers so economy always works (sorted below for determinism).
-  for(const auto& [mNpc,stock]:ss.merchantFood)
-    addCand(mNpc);
+  // 3. O(1) bounded local BFS (<= 24 graph nodes, <= 4 hubs) for nearby merchants/innkeepers — never O(M^2)!
+  size_t merchFound = 0;
+  for(uint32_t c:candNpcs) {
+    const auto role = SocialRole(ss.socialRole[c]);
+    if(role==SocialRole::Merchant || role==SocialRole::Innkeeper) ++merchFound;
+    }
+  if(merchFound<4 && originG<ss.atPoint.size()) {
+    uint32_t q[24]; size_t qh = 0, qt = 0;
+    q[qt++] = originG;
+    while(qh<qt && merchFound<4) {
+      const uint32_t g = q[qh++];
+      for(uint32_t e=w.edgeBegin[g]; e<w.edgeBegin[g+1] && qt<24; ++e) {
+        const uint32_t nb = w.edgeTo[e];
+        bool seen = false;
+        for(size_t k=0; k<qt; ++k) if(q[k]==nb) { seen = true; break; }
+        if(!seen) {
+          q[qt++] = nb;
+          if(nb<ss.atPoint.size()) {
+            for(uint32_t p:ss.atPoint[nb]) {
+              const auto role = SocialRole(ss.socialRole[p]);
+              if((role==SocialRole::Merchant || role==SocialRole::Innkeeper) && merchFound<4) {
+                const size_t before = candNpcs.size();
+                addCand(p);
+                if(candNpcs.size()>before) ++merchFound;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   std::sort(candNpcs.begin(),candNpcs.end());
 
   const uint16_t talkState = stateOrDefault(w,"ZS_SMALLTALK",sim.s.state[npc]);
@@ -1879,8 +1933,14 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
       const bool newsReady  = t.kind!=uint8_t(TaskKind::DeliverNews) ||
                               (t.targetNpc<ss.gold.size() && isHumanActive(sim,t.targetNpc) &&
                                t.targetObj<beliefsOf(sim,npc).size());
+      bool debtReady = true;
+      if(t.kind==uint8_t(TaskKind::SettleDebt)) {
+        const auto* r = t.targetNpc<ss.gold.size() ? findRelation(sim,npc,residentIdOf(sim,t.targetNpc)) : nullptr;
+        const int32_t owed = (r && r->debt<0) ? -int32_t(r->debt) : 0;
+        debtReady = t.targetNpc<ss.gold.size() && isHumanActive(sim,t.targetNpc) && owed>0 && ss.gold[npc]>=owed;
+        }
       const bool targetAlive = t.targetNpc>=ss.gold.size() || isHumanActive(sim,t.targetNpc);
-      const Time tr = (fetchReady && newsReady && targetAlive) ? walkTimeBetween(sim,npc,origin,destPt) : -1;
+      const Time tr = (fetchReady && newsReady && debtReady && targetAlive) ? walkTimeBetween(sim,npc,origin,destPt) : -1;
       if(tr>=0 && ahead+tr<=cfg.taskRangeSec) {
         Option o;
         o.type         = OptionType::Social;
@@ -2191,9 +2251,9 @@ bool arrivedSocial(Sim& sim, uint32_t npc) {
         return true;
         }
       }
-    // Target must be alive, reachable (same point or within NearPointCm), awake, and free.
+    // Target must be alive, stationary, reachable (same point or within NearPointCm), awake, and free.
     const bool tgtFree = tgt<ss.gold.size() && isHumanActive(sim,tgt) && !isAsleep(sim,tgt) &&
-                         ss.pairOf[tgt]==NoPair && !ss.proposals.count(tgt) &&
+                         !moving(s,tgt) && ss.pairOf[tgt]==NoPair && !ss.proposals.count(tgt) &&
                          (s.place[tgt]==s.place[npc] || near(*sim.world,s.place[tgt],s.place[npc]));
     if(!tgtFree) {
       if(tgt<ss.gold.size())
@@ -2268,131 +2328,6 @@ void cancelSocialActivity(Sim& sim, uint32_t npc) {
       }
     }
   ss.proposals.erase(npc);
-  }
-
-double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const double* levels, size_t nNeeds) {
-  const auto& w   = *sim.world;
-  const auto& ss  = sim.s.social;
-  const auto& d   = w.config.decisions;
-  const int greed     = traitScale(w,npc,"greed")     - w.config.middle; // -2..+2
-  const int honesty   = traitScale(w,npc,"honesty")   - w.config.middle;
-  const int courage   = traitScale(w,npc,"courage")   - w.config.middle;
-  const int talk      = traitScale(w,npc,"talk")      - w.config.middle;
-  const int pushy     = traitScale(w,npc,"pushy")     - w.config.middle;
-  const int strangers = traitScale(w,npc,"strangers") - w.config.middle;
-
-  const size_t foodIdx    = findNeedIndex(w,"food");
-  const size_t socialIdx  = findNeedIndex(w,"social");
-  const size_t leisureIdx = findNeedIndex(w,"leisure");
-  const size_t safetyIdx  = findNeedIndex(w,"safety");
-  const double curFood    = foodIdx<nNeeds ? levels[foodIdx] : 1.0;
-  const double curSocial  = socialIdx<nNeeds ? levels[socialIdx] : 1.0;
-  const double curLeisure = leisureIdx<nNeeds ? levels[leisureIdx] : 1.0;
-  const double curSafety  = safetyIdx<nNeeds ? levels[safetyIdx] : double(ss.safety[npc])/double(SafetyMax);
-
-  const uint32_t target = o.targetNpc;
-  const auto* rel = target<ss.gold.size() ? findRelation(sim,npc,residentIdOf(sim,target)) : nullptr;
-  const double fam = rel ? double(rel->fam)/255.0 : 0.0;
-  const double aff = rel ? double(rel->aff)/127.0 : 0.0;
-  const double tr  = rel ? double(rel->trust)/255.0 : 0.5;
-  const double walkPen = d.travelCost*double(o.travel);
-
-  // 2-option Respond [Accept, Decline] scoring.
-  if(o.socialAction==SocialAction::RespondAccept) {
-    double s = 0.08 + 0.65*aff + 0.10*fam + 0.08*double(talk) + 0.08*double(strangers)*(1.0-fam);
-    s += 0.40*(1.0-curSocial);
-    if(curFood<0.25) s -= 0.45;
-    return s;
-    }
-  if(o.socialAction==SocialAction::RespondDecline) {
-    double s = 0.22 - 0.45*aff + 0.20*curSocial;
-    if(curFood<0.25) s += 0.25;
-    return s;
-    }
-
-  const uint8_t prevAct = ss.lastActions[npc][0];
-  const double repPen = prevAct==uint8_t(o.socialAction) ? 0.20 : 0.0;
-
-  switch(o.socialAction) {
-    case SocialAction::Chat:
-    case SocialAction::JoinChat: {
-      const bool prevChat = prevAct==uint8_t(SocialAction::Chat) || prevAct==uint8_t(SocialAction::JoinChat);
-      const double needGain = std::pow(1.0-curSocial,2.0)*1.05 + (1.0-curLeisure)*0.10 - 0.14;
-      const double groupBonus = o.socialAction==SocialAction::JoinChat ? 0.06 : 0.0;
-      const double personBonus = 0.16*aff + 0.06*fam + 0.05*double(talk) + 0.06*double(strangers)*(1.0-fam);
-      return needGain + groupBonus + personBonus - (prevChat ? 0.18 : 0.0) - walkPen;
-      }
-    case SocialAction::Gossip: {
-      double freshBonus = 0.0;
-      const auto bls = beliefsOf(sim,npc);
-      if(o.payloadSlot<bls.size()) {
-        const auto& bl = bls[o.payloadSlot];
-        const uint32_t nowM = currentMinute(sim);
-        const uint32_t ageM = nowM>=bl.timeMin ? nowM-bl.timeMin : 0;
-        if(beliefIsMajor(BeliefKind(bl.kind)) && ageM<6*60)
-          freshBonus = 0.18;
-        else if(ageM<4*60)
-          freshBonus = 0.08;
-        }
-      const double base = -0.06 + freshBonus + 0.06*double(talk) + 0.04*double(pushy) + 0.08*aff + 0.30*(1.0-curSocial);
-      return base - repPen - walkPen;
-      }
-    case SocialAction::TradeBuyMeal: {
-      const double hunger = std::pow(1.0-curFood,2.0)*1.35 + (1.0-curLeisure)*0.12 - 0.06;
-      const double priceRatio = double(-o.goldDelta)/double(std::max<int32_t>(1,ss.gold[npc]));
-      const double greedPen = (0.08+0.04*double(greed))*priceRatio;
-      return hunger - greedPen - repPen - walkPen;
-      }
-    case SocialAction::TradeBuyFood: {
-      const double lowStock = ss.foodStock[npc]==0 ? 0.42 : ss.foodStock[npc]==1 ? 0.14 : -0.10;
-      return lowStock + (1.0-curFood)*0.25 - 0.03*double(greed) - repPen - walkPen;
-      }
-    case SocialAction::TradeSellGoods: {
-      const double needGold = ss.gold[npc]<20 ? 0.45 : ss.goodsStock[npc]>=2 ? 0.24 : 0.02;
-      return needGold + 0.05*double(greed) + 0.04*double(ss.goodsStock[npc]) - repPen - walkPen;
-      }
-    case SocialAction::HelpShareFood:
-    case SocialAction::HelpGiveCoin: {
-      const double altruism = 0.02 + 0.35*aff + 0.15*tr - 0.12*double(greed) + 0.06*double(honesty);
-      return altruism - repPen - walkPen;
-      }
-    case SocialAction::TaskWork: {
-      return 0.55 + 0.06*double(honesty) + 0.04*double(greed) - walkPen*0.5;
-      }
-    case SocialAction::TaskDelegate: {
-      return 0.18 + 0.08*double(pushy) + 0.15*tr - 0.06*double(honesty) - walkPen;
-      }
-    case SocialAction::ConflictAmends: {
-      return 0.18 + 0.12*double(honesty) - 0.08*double(greed) + 0.10*aff - repPen - walkPen;
-      }
-    case SocialAction::ConflictArgue:
-    case SocialAction::ConflictAccuse: {
-      const bool prevConf = prevAct==uint8_t(SocialAction::ConflictArgue) || prevAct==uint8_t(SocialAction::ConflictAccuse);
-      return -0.10 - 0.30*aff + 0.07*double(courage) + 0.07*double(pushy) - (prevConf ? 0.25 : 0.0) - walkPen;
-      }
-    case SocialAction::SafetyShelter: {
-      return std::pow(1.0-curSafety,2.0)*1.40 - 0.10*double(courage) - walkPen;
-      }
-    case SocialAction::SafetyAlertGuard: {
-      return std::pow(1.0-curSafety,2.0)*1.10 + 0.08*double(honesty) - 0.05*double(courage) - walkPen;
-      }
-    case SocialAction::SafetyIntervene: {
-      return std::pow(1.0-curSafety,2.0)*0.95 + 0.16*double(courage) - walkPen;
-      }
-    case SocialAction::ShiftHandoff: {
-      const bool offSoon = !isOnDutyShift(sim,npc,sim.s.now+15*60);
-      return (offSoon ? 0.65 : 0.15) + 0.06*double(honesty) - walkPen;
-      }
-    case SocialAction::Steal: {
-      const uint32_t g = w.points.graph[o.point];
-      const size_t witnesses = g<ss.atPoint.size() ? ss.atPoint[g].size() : 0;
-      const double riskPen = witnesses>1 ? 0.60 : 0.0;
-      const double motive  = (curFood<0.2 && ss.gold[npc]==0 ? 0.85 : 0.20) + 0.12*double(greed) - 0.18*double(honesty);
-      return motive - riskPen - walkPen;
-      }
-    default:
-      return -1.0;
-    }
   }
 
 void socialExportTraveler(Sim& sim, uint32_t npc, Traveler& t) {

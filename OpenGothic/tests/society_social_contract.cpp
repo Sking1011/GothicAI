@@ -813,6 +813,25 @@ int main() {
         check(importedTid!=Society::NoTask && simDst.s.social.tasks[importedTid].parentId==Society::NoTask,
               "imported traveler task must not alias foreign parentId into destination task pool");
       }
+
+      // 9s. P2: SettleDebt must transfer owed gold and zero debt before completing Done.
+      {
+        auto simDebt = Society::makeSim(w,cfg);
+        Society::upsertRelation(simDebt,6,5,100,+10,+10,-10,Society::RelActiveDebt); // Lester owes Diego 10g
+        Society::upsertRelation(simDebt,5,6,100,+10,+10,+10,Society::RelActiveDebt);
+        simDebt.s.social.gold[6] = 25;
+        const int32_t diegoGold0 = simDebt.s.social.gold[5];
+        Society::Patch pd{};
+        pd.kind = Society::PatchKind::CreateTask; pd.npc = 6; pd.otherNpc = 5;
+        pd.subKind = uint8_t(Society::TaskKind::SettleDebt); pd.point = 0; pd.minutes = 120; pd.goldDelta = 0;
+        Society::PatchResult rpd{};
+        Society::patch(simDebt,{&pd,1},{&rpd,1});
+        runTo(simDebt,w.startTime()+30*60);
+        const auto* r65 = Society::findRelation(simDebt,6,5);
+        check(simDebt.s.social.tasks[rpd.createdId].status==uint8_t(Society::TaskStatus::Done) &&
+              r65!=nullptr && r65->debt==0 && simDebt.s.social.gold[5]>=diegoGold0+10,
+              "SettleDebt must settle debt to 0 and transfer owed gold to creditor");
+      }
     }
 
     const auto& st = sim.s.social.stats;

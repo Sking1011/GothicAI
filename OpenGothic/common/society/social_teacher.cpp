@@ -1,0 +1,152 @@
+// C++ Social Teacher scoring for S6-a social options (all 6 character scales + anti-repetition).
+#include "core.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Society {
+namespace detail {
+
+namespace {
+
+constexpr uint16_t SafetyMax = 10000;
+
+inline uint32_t currentMinute(const Sim& sim) noexcept {
+  return sim.s.now<=0 ? 0u : uint32_t(sim.s.now/60);
+  }
+
+inline uint32_t residentIdOf(const Sim& sim, uint32_t npc) noexcept {
+  if(npc<sim.world->npcs.size())
+    return npc;
+  return sim.s.guests[npc-sim.world->npcs.size()].residentId;
+  }
+
+} // namespace
+
+double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const double* levels, size_t nNeeds) {
+  const auto& w   = *sim.world;
+  const auto& ss  = sim.s.social;
+  const auto& d   = w.config.decisions;
+  const int greed     = traitScale(w,npc,"greed")     - w.config.middle; // -2..+2
+  const int honesty   = traitScale(w,npc,"honesty")   - w.config.middle;
+  const int courage   = traitScale(w,npc,"courage")   - w.config.middle;
+  const int talk      = traitScale(w,npc,"talk")      - w.config.middle;
+  const int pushy     = traitScale(w,npc,"pushy")     - w.config.middle;
+  const int strangers = traitScale(w,npc,"strangers") - w.config.middle;
+
+  const size_t foodIdx    = findNeedIndex(w,"food");
+  const size_t socialIdx  = findNeedIndex(w,"social");
+  const size_t leisureIdx = findNeedIndex(w,"leisure");
+  const size_t safetyIdx  = findNeedIndex(w,"safety");
+  const double curFood    = foodIdx<nNeeds ? levels[foodIdx] : 1.0;
+  const double curSocial  = socialIdx<nNeeds ? levels[socialIdx] : 1.0;
+  const double curLeisure = leisureIdx<nNeeds ? levels[leisureIdx] : 1.0;
+  const double curSafety  = safetyIdx<nNeeds ? levels[safetyIdx] : double(ss.safety[npc])/double(SafetyMax);
+
+  const uint32_t target = o.targetNpc;
+  const auto* rel = target<ss.gold.size() ? findRelation(sim,npc,residentIdOf(sim,target)) : nullptr;
+  const double fam = rel ? double(rel->fam)/255.0 : 0.0;
+  const double aff = rel ? double(rel->aff)/127.0 : 0.0;
+  const double tr  = rel ? double(rel->trust)/255.0 : 0.5;
+  const double walkPen = d.travelCost*double(o.travel);
+
+  // 2-option Respond [Accept, Decline] scoring.
+  if(o.socialAction==SocialAction::RespondAccept) {
+    double s = 0.08 + 0.65*aff + 0.10*fam + 0.08*double(talk) + 0.08*double(strangers)*(1.0-fam);
+    s += 0.40*(1.0-curSocial);
+    if(curFood<0.25) s -= 0.45;
+    return s;
+    }
+  if(o.socialAction==SocialAction::RespondDecline) {
+    double s = 0.22 - 0.45*aff + 0.20*curSocial;
+    if(curFood<0.25) s += 0.25;
+    return s;
+    }
+
+  const uint8_t prevAct = ss.lastActions[npc][0];
+  const double repPen = prevAct==uint8_t(o.socialAction) ? 0.20 : 0.0;
+
+  switch(o.socialAction) {
+    case SocialAction::Chat:
+    case SocialAction::JoinChat: {
+      const bool prevChat = prevAct==uint8_t(SocialAction::Chat) || prevAct==uint8_t(SocialAction::JoinChat);
+      const double needGain = std::pow(1.0-curSocial,2.0)*1.05 + (1.0-curLeisure)*0.10 - 0.14;
+      const double groupBonus = o.socialAction==SocialAction::JoinChat ? 0.06 : 0.0;
+      const double personBonus = 0.16*aff + 0.06*fam + 0.05*double(talk) + 0.06*double(strangers)*(1.0-fam);
+      return needGain + groupBonus + personBonus - (prevChat ? 0.18 : 0.0) - walkPen;
+      }
+    case SocialAction::Gossip: {
+      double freshBonus = 0.0;
+      const auto bls = beliefsOf(sim,npc);
+      if(o.payloadSlot<bls.size()) {
+        const auto& bl = bls[o.payloadSlot];
+        const uint32_t nowM = currentMinute(sim);
+        const uint32_t ageM = nowM>=bl.timeMin ? nowM-bl.timeMin : 0;
+        if(beliefIsMajor(BeliefKind(bl.kind)) && ageM<6*60)
+          freshBonus = 0.18;
+        else if(ageM<4*60)
+          freshBonus = 0.08;
+        }
+      const double base = -0.06 + freshBonus + 0.06*double(talk) + 0.04*double(pushy) + 0.08*aff + 0.30*(1.0-curSocial);
+      return base - repPen - walkPen;
+      }
+    case SocialAction::TradeBuyMeal: {
+      const double hunger = std::pow(1.0-curFood,2.0)*1.35 + (1.0-curLeisure)*0.12 - 0.06;
+      const double priceRatio = double(-o.goldDelta)/double(std::max<int32_t>(1,ss.gold[npc]));
+      const double greedPen = (0.08+0.04*double(greed))*priceRatio;
+      return hunger - greedPen - repPen - walkPen;
+      }
+    case SocialAction::TradeBuyFood: {
+      const double lowStock = ss.foodStock[npc]==0 ? 0.42 : ss.foodStock[npc]==1 ? 0.14 : -0.10;
+      return lowStock + (1.0-curFood)*0.25 - 0.03*double(greed) - repPen - walkPen;
+      }
+    case SocialAction::TradeSellGoods: {
+      const double needGold = ss.gold[npc]<20 ? 0.45 : ss.goodsStock[npc]>=2 ? 0.24 : 0.02;
+      return needGold + 0.05*double(greed) + 0.04*double(ss.goodsStock[npc]) - repPen - walkPen;
+      }
+    case SocialAction::HelpShareFood:
+    case SocialAction::HelpGiveCoin: {
+      const double altruism = 0.02 + 0.35*aff + 0.15*tr - 0.12*double(greed) + 0.06*double(honesty);
+      return altruism - repPen - walkPen;
+      }
+    case SocialAction::TaskWork: {
+      return 0.55 + 0.06*double(honesty) + 0.04*double(greed) - walkPen*0.5;
+      }
+    case SocialAction::TaskDelegate: {
+      return 0.18 + 0.08*double(pushy) + 0.15*tr - 0.06*double(honesty) - walkPen;
+      }
+    case SocialAction::ConflictAmends: {
+      return 0.18 + 0.12*double(honesty) - 0.08*double(greed) + 0.10*aff - repPen - walkPen;
+      }
+    case SocialAction::ConflictArgue:
+    case SocialAction::ConflictAccuse: {
+      const bool prevConf = prevAct==uint8_t(SocialAction::ConflictArgue) || prevAct==uint8_t(SocialAction::ConflictAccuse);
+      return -0.10 - 0.30*aff + 0.07*double(courage) + 0.07*double(pushy) - (prevConf ? 0.25 : 0.0) - walkPen;
+      }
+    case SocialAction::SafetyShelter: {
+      return std::pow(1.0-curSafety,2.0)*1.40 - 0.10*double(courage) - walkPen;
+      }
+    case SocialAction::SafetyAlertGuard: {
+      return std::pow(1.0-curSafety,2.0)*1.10 + 0.08*double(honesty) - 0.05*double(courage) - walkPen;
+      }
+    case SocialAction::SafetyIntervene: {
+      return std::pow(1.0-curSafety,2.0)*0.95 + 0.16*double(courage) - walkPen;
+      }
+    case SocialAction::ShiftHandoff: {
+      const bool offSoon = !isOnDutyShift(sim,npc,sim.s.now+15*60);
+      return (offSoon ? 0.65 : 0.15) + 0.06*double(honesty) - walkPen;
+      }
+    case SocialAction::Steal: {
+      const uint32_t g = w.points.graph[o.point];
+      const size_t witnesses = g<ss.atPoint.size() ? ss.atPoint[g].size() : 0;
+      const double riskPen = witnesses>1 ? 0.60 : 0.0;
+      const double motive  = (curFood<0.2 && ss.gold[npc]==0 ? 0.85 : 0.20) + 0.12*double(greed) - 0.18*double(honesty);
+      return motive - riskPen - walkPen;
+      }
+    default:
+      return -1.0;
+    }
+  }
+
+} // namespace detail
+} // namespace Society

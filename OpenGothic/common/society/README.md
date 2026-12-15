@@ -21,7 +21,7 @@ folder and rapidjson, and the engine’s general source list (`OpenGothic`) skip
 - `decide.cpp` — solutions: decision points, menus and masks, places around the point (`Nearby`), armor, place of order
   (`routinePlace`) and eviction of selected classes, selected classes and their end, teacher (`teacherScores`,
   `teacher`) and `randomPolicy`;
-- `social.h`, `social.cpp` — S6-a social simulation core (disabled unless `config.social.enabled == true`): compact
+- `social.h`, `social.cpp`, `social_teacher.cpp` — S6-a social simulation core (disabled unless `config.social.enabled == true`): compact
   social memory (`RelationSlot` 12 B, `BeliefSlot` 16 B, `Task` 32 B), universal `DutyGroup` shifts with proportional
   pay and `ShiftHandoff`, 3-resource economy (`gold`, `food_stock`, `goods_stock`) with dynamic prices and merchant
   refusal (`aff <= -50`), Class I/II paired protocol (`Approach -> 2-option Respond [Accept, Decline] -> PairedActivity`,

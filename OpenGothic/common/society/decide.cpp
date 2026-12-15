@@ -1575,7 +1575,9 @@ void applyChoices(Sim& sim, std::span<const Choice> choices) {
   const auto apply = [&](size_t r) {
     const uint32_t npc = rows.npc[r];
     const auto& o = rows.menu[r*K+choices[r].option];
-    emit(sim,EventKind::ActionChosen,npc,uint8_t(choices[r].by),o.kind,o.point,o.object);
+    const uint32_t evA = o.type==OptionType::Social ? uint32_t(NoKind)-1u : uint32_t(o.kind);
+    const uint32_t evC = o.type==OptionType::Social ? uint32_t(o.socialAction) : o.object;
+    emit(sim,EventKind::ActionChosen,npc,uint8_t(choices[r].by),evA,o.point,evC);
     if(o.type==OptionType::Routine) {
       sim.sameSecCache.invalidate(npc);
       routine(sim,npc);
