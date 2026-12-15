@@ -32,12 +32,14 @@ float perHour(double perSecond) {
   return float(perSecond*3600.0);
   }
 
-size_t ownWidth(const World& w) {
-  return OwnNames.size()+needCount(w)*NeedNames.size()+w.config.scales.size()+w.config.objectKinds.size();
-  }
-
+constexpr size_t SocialOwnSlots    = 5;  // log1p(gold), food_stock, goods_stock, mood, safety
 constexpr size_t SocialActionSlots = 21; // SocialAction::None (0) .. RespondDecline (20)
-constexpr size_t SocialRelSlots    = 3;  // fam, aff, trust toward Option::targetNpc
+constexpr size_t SocialRelSlots    = 5;  // fam, aff, trust, gold_delta, food_delta
+
+size_t ownWidth(const World& w) {
+  return OwnNames.size()+needCount(w)*NeedNames.size()+w.config.scales.size()+w.config.objectKinds.size()+
+         (w.config.social.enabled ? SocialOwnSlots : 0);
+  }
 
 size_t optionWidth(const World& w) {
   return OptionNames.size()+needCount(w)+w.config.objectKinds.size()+
@@ -100,6 +102,19 @@ void encodeOwn(const Sim& sim, uint32_t npc, Time routineLeft, bool routineLimit
     *out++ = float(int(w.npcScale[size_t(npc)*traits+k])-c.middle)*0.5f;
   if(kind!=NoKind && kind<c.objectKinds.size())
     out[kind] = 1.0f;
+  if(w.config.social.enabled) {
+    float* so = out+c.objectKinds.size();
+    const auto& ss = s.social;
+    if(npc<ss.gold.size()) {
+      so[0] = std::log1p(float(std::max<int32_t>(0,ss.gold[npc])));
+      so[1] = float(ss.foodStock[npc])*0.25f;
+      so[2] = float(ss.goodsStock[npc])*0.25f;
+      so[3] = float(ss.mood[npc])/10000.0f;
+      so[4] = float(ss.safety[npc])/10000.0f;
+      } else {
+      so[4] = 1.0f;
+      }
+    }
   }
 
 void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLeft, float* out) {
@@ -109,10 +124,12 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
   const bool routine = o.type==OptionType::Routine;
   const bool chosen = Mode(s.mode[npc])==Mode::Chosen;
   const auto* act = chosen ? chosenActivity(s,npc) : nullptr;
+  const uint32_t pendTgt = (o.type==OptionType::Social && s.social.pendingTarget.count(npc))
+                           ? s.social.pendingTarget.at(npc) : NoNpc;
   const bool current = routine ? !chosen
                      : act!=nullptr && OptionType(act->type)==o.type &&
                        (o.type==OptionType::Social
-                        ? (act->kind==uint16_t(o.socialAction) && act->object==o.targetNpc)
+                        ? (act->kind==uint16_t(o.socialAction) && pendTgt==o.targetNpc)
                         : (act->kind==o.kind && act->point==o.point && act->object==o.object));
   const bool farBack = o.back==FarBack;
   const uint32_t capacity = (routine || o.kind==NoKind || o.kind>=kinds.size()) ? 0 : kinds.capacity[o.kind];
@@ -149,11 +166,13 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
       const uint32_t otherId = tgt<w.npcs.size() ? tgt : s.guests[tgt-w.npcs.size()].residentId;
       const auto* rel = findRelation(sim,npc,otherId);
       out[relBase+0] = rel ? float(rel->fam)/255.0f : 0.0f;
-      out[relBase+1] = rel ? float(rel->aff)/127.0f : 0.0f;
+      out[relBase+1] = float(relationAffinity(sim,npc,otherId))/127.0f;
       out[relBase+2] = rel ? float(rel->trust)/255.0f : 0.5f;
       } else {
       out[relBase+2] = 0.5f;
       }
+    out[relBase+3] = float(o.goldDelta)/50.0f;
+    out[relBase+4] = float(o.foodDelta)*0.25f;
     }
   }
 
@@ -178,11 +197,18 @@ FeatureLayout featureLayout(const World& w) {
     layout.options.push_back("kind."+id);
     }
   if(w.config.social.enabled) {
+    layout.own.push_back("social.gold");
+    layout.own.push_back("social.food_stock");
+    layout.own.push_back("social.goods_stock");
+    layout.own.push_back("social.mood");
+    layout.own.push_back("social.safety");
     for(size_t k=0; k<SocialActionSlots; ++k)
       layout.options.push_back("social.action."+std::to_string(k));
     layout.options.push_back("social.rel.fam");
     layout.options.push_back("social.rel.aff");
     layout.options.push_back("social.rel.trust");
+    layout.options.push_back("social.gold_delta");
+    layout.options.push_back("social.food_delta");
     }
   return layout;
   }

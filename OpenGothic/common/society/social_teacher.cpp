@@ -44,9 +44,10 @@ double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const do
   const double curSafety  = safetyIdx<nNeeds ? levels[safetyIdx] : double(ss.safety[npc])/double(SafetyMax);
 
   const uint32_t target = o.targetNpc;
-  const auto* rel = target<ss.gold.size() ? findRelation(sim,npc,residentIdOf(sim,target)) : nullptr;
+  const uint32_t tgtRes = target<ss.gold.size() ? residentIdOf(sim,target) : NoNpc;
+  const auto* rel = tgtRes!=NoNpc ? findRelation(sim,npc,tgtRes) : nullptr;
   const double fam = rel ? double(rel->fam)/255.0 : 0.0;
-  const double aff = rel ? double(rel->aff)/127.0 : 0.0;
+  const double aff = tgtRes!=NoNpc ? double(relationAffinity(sim,npc,tgtRes))/127.0 : 0.0;
   const double tr  = rel ? double(rel->trust)/255.0 : 0.5;
   const double walkPen = d.travelCost*double(o.travel);
 
@@ -149,4 +150,64 @@ double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const do
   }
 
 } // namespace detail
+
+int32_t mealPrice(const Sim& sim, uint32_t merchantNpc) {
+  const auto& cfg = sim.world->config.social;
+  auto it = sim.s.social.merchantFood.find(merchantNpc);
+  const int32_t stock = it==sim.s.social.merchantFood.end() ? cfg.merchantTargetFood : it->second;
+  const double ratio = cfg.merchantTargetFood>0 ? double(stock)/double(cfg.merchantTargetFood) : 1.0;
+  const double mult = ratio<0.5 ? 1.5 : ratio>1.5 ? 0.8 : 1.0 + (1.0-ratio)*0.4;
+  return std::max<int32_t>(1,int32_t(std::lround(double(cfg.baseMealPrice)*mult)));
+  }
+
+int32_t foodPrice(const Sim& sim, uint32_t merchantNpc) {
+  const auto& cfg = sim.world->config.social;
+  auto it = sim.s.social.merchantFood.find(merchantNpc);
+  const int32_t stock = it==sim.s.social.merchantFood.end() ? cfg.merchantTargetFood : it->second;
+  const double ratio = cfg.merchantTargetFood>0 ? double(stock)/double(cfg.merchantTargetFood) : 1.0;
+  const double mult = ratio<0.5 ? 1.5 : ratio>1.5 ? 0.8 : 1.0 + (1.0-ratio)*0.4;
+  return std::max<int32_t>(1,int32_t(std::lround(double(cfg.baseFoodPrice)*mult)));
+  }
+
+int32_t goodsPrice(const Sim& sim, uint32_t merchantNpc) {
+  const auto& cfg = sim.world->config.social;
+  auto it = sim.s.social.merchantFood.find(merchantNpc);
+  const int32_t stock = it==sim.s.social.merchantFood.end() ? cfg.merchantTargetFood : it->second;
+  const double ratio = cfg.merchantTargetFood>0 ? double(stock)/double(cfg.merchantTargetFood) : 1.0;
+  const double mult = ratio<0.5 ? 1.25 : ratio>1.5 ? 0.85 : 1.0;
+  return std::max<int32_t>(1,int32_t(std::lround(double(cfg.baseGoodsPrice)*mult)));
+  }
+
+bool isOnDutyShift(const Sim& sim, uint32_t npc, Time t) {
+  const auto& ss = sim.s.social;
+  if(npc>=ss.dutyGroupOf.size() || ss.dutyGroupOf[npc]==NoDutyGroup)
+    return false;
+  const auto& dg = ss.dutyGroups[ss.dutyGroupOf[npc]];
+  if(dg.shiftHours==0 || dg.shiftHours>=24)
+    return true;
+  const uint32_t hour = uint32_t((((t%DaySeconds)+DaySeconds)%DaySeconds)/3600);
+  const uint32_t start = (6u + uint32_t(ss.dutyPhase[npc])*uint32_t(dg.shiftHours)) % 24u;
+  const uint32_t end   = (start + uint32_t(dg.shiftHours)) % 24u;
+  return start<end ? (hour>=start && hour<end) : (hour>=start || hour<end);
+  }
+
+uint32_t dutyPartner(const Sim& sim, uint32_t npc) {
+  const auto& ss = sim.s.social;
+  if(npc>=ss.dutyGroupOf.size() || ss.dutyGroupOf[npc]==NoDutyGroup)
+    return NoNpc;
+  const auto& dg = ss.dutyGroups[ss.dutyGroupOf[npc]];
+  const uint8_t nextPhase = uint8_t((ss.dutyPhase[npc]+1u) % std::max<uint8_t>(1u,uint8_t(24u/std::max<uint8_t>(1u,dg.shiftHours))));
+  uint32_t fallback = NoNpc;
+  for(uint8_t i=0; i<dg.memberCount; ++i) {
+    const uint32_t m = dg.members[i];
+    if(m==npc || m>=ss.dutyPhase.size())
+      continue;
+    if(ss.dutyPhase[m]==nextPhase)
+      return m;
+    if(fallback==NoNpc)
+      fallback = m;
+    }
+  return fallback;
+  }
+
 } // namespace Society

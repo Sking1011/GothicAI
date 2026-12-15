@@ -858,12 +858,15 @@ int main() {
         bool diff = false;
         for(size_t k=0; k<C; ++k)
           if(fb.options[k]!=fb.options[C+k]) diff = true;
-        const float affPos = fb.options[C-2];
+        const float affPos = fb.options[C-4];
+        const float food2  = fb.own[lay.own.size()-4];
         Society::upsertRelation(simF,5,6,0,-200,0,0); // aff -> -100
+        simF.s.social.foodStock[5] = 0;
         Society::encode(simF,fb);
-        const float affNeg = fb.options[C-2];
-        check(diff && affPos>0.5f && affNeg<-0.5f,
-              "encode() must distinguish RespondAccept vs RespondDecline and encode target affinity");
+        const float affNeg = fb.options[C-4];
+        const float food0  = fb.own[lay.own.size()-4];
+        check(diff && affPos>0.5f && affNeg<-0.5f && food2>food0,
+              "encode() must distinguish RespondAccept vs RespondDecline and encode target affinity & foodStock");
 
         Society::Patch pcs{};
         pcs.kind = Society::PatchKind::CreateTask; pcs.npc = 5;

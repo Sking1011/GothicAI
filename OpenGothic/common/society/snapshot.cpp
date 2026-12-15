@@ -653,11 +653,14 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
       io.scalar(act); io.scalar(p.point); io.scalar(p.taskId);
       io.scalar(p.expiresAt); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
       }
+    io.scalar(uint32_t(ss.pendingTarget.size()));
+    for(const auto& [k,v]:ss.pendingTarget) { io.scalar(k); io.scalar(v); }
     } else {
     ss.merchantFood.clear();
     ss.pairCooldowns.clear();
     ss.stealCooldown.clear();
     ss.proposals.clear();
+    ss.pendingTarget.clear();
     uint32_t mfSz = 0; io.scalar(mfSz);
     require(size_t(mfSz)<=io.bytes.size()/8,"invalid social merchantFood size");
     for(uint32_t i=0; i<mfSz; ++i) { uint32_t k = 0; int32_t v = 0; io.scalar(k); io.scalar(v); ss.merchantFood.emplace(k,v); }
@@ -677,6 +680,9 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
       io.scalar(p.expiresAt); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
       ss.proposals.emplace(k,p);
       }
+    uint32_t ptSz = 0; io.scalar(ptSz);
+    require(size_t(ptSz)<=io.bytes.size()/8,"invalid social pendingTarget size");
+    for(uint32_t i=0; i<ptSz; ++i) { uint32_t k = 0, v = 0; io.scalar(k); io.scalar(v); ss.pendingTarget.emplace(k,v); }
     }
   }
 
@@ -741,6 +747,8 @@ void validateSocial(const State& s, const World& w) {
     require(p.point==NoPoint || p.point<w.points.size(),"invalid social proposal point");
     require(p.taskId==NoTask || p.taskId<ss.tasks.size(),"invalid social proposal taskId");
     }
+  for(const auto& [k,v]:ss.pendingTarget)
+    require(k<total && (v==NoNpc || v==PlayerId || v<total),"invalid social pendingTarget");
   }
 
 }
