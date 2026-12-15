@@ -184,6 +184,12 @@ vec3 rtLocalLight(vec3 at, vec3 norm) {
   for(int k=0; k<2; ++k) {
     if(bestLum[k]<=0.0)
       continue;
+    // Skip shadow rays only for visually negligible tail contributions (< 0.5% linear luminance);
+    // all significant lamps retain exact RT occlusion at every reflection distance.
+    if(bestLum[k] < 0.005) {
+      sumLight += bestCol[k];
+      continue;
+      }
     const vec3  toL     = bestPos[k] - at;
     const float dist    = length(toL);
     const float rayDist = dist - bestRange[k]*0.0375;
