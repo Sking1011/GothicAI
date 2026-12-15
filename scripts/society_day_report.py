@@ -720,10 +720,10 @@ def social_metrics(journal: dict, days: int) -> dict:
         elif kind == SOCIAL_PAIRED:
             if reason == 0:
                 counts["paired_started"] += 1
+            elif reason == 1:
+                counts["paired_finished"] += 1
             elif reason == 2:
                 counts["group_joins"] += 1
-            else:
-                counts["paired_finished"] += 1
         elif kind == GOSSIP_PASSED:
             counts["gossips"] += 1
         elif kind == TRADE_DONE:

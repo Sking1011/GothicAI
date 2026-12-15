@@ -37,6 +37,8 @@ def test_read_journal_v7_and_social_metrics(tmp_path: Path) -> None:
         (t0 + 60, 0, rpt.SOCIAL_PAIRED, 0, 0, 1, 1, 0),
         (t0 + 120, 2, rpt.SOCIAL_PAIRED, 2, 0, 2, 0, 0),
         (t0 + 1260, 0, rpt.SOCIAL_PAIRED, 1, 0, 1, 1, 0),
+        (t0 + 1260, 1, rpt.SOCIAL_PAIRED, 3, 0, 1, 0, 0),
+        (t0 + 1260, 2, rpt.SOCIAL_PAIRED, 3, 0, 1, 0, 0),
         (t0 + 1260, 0, rpt.GOSSIP_PASSED, 2, 0, 1, 3, 200),
         (t0 + 1300, 1, rpt.TRADE_DONE, rpt.ACT_TRADE_MEAL, 0, 3, 6, 1),
         (t0 + 1320, 1, rpt.TRADE_DONE, rpt.ACT_TRADE_FOOD, 0, 3, 8, 2),

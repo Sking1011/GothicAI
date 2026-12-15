@@ -512,7 +512,9 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
         if(q<ss.beliefBucket.size() && ss.beliefBucket[q]!=NoBeliefBucket)
           passGossipBelief(sim,q,p,0);
         }
-      detail::emit(sim,EventKind::SocialPaired,p,1,uint32_t(ps.action),i==0 ? b : a,ps.point);
+      // reason=1 once per session (participant 0) so journal paired_finished matches paired_started & stats.pairedChats;
+      // reason=3 for additional participants so per-NPC --trace still records completion for every member.
+      detail::emit(sim,EventKind::SocialPaired,p,i==0 ? 1 : 3,uint32_t(ps.action),i==0 ? b : a,ps.point);
       }
     } else if(ps.action==SocialAction::HelpShareFood && b!=NoNpc) {
     if(ss.foodStock[a]>0) {
@@ -1273,19 +1275,19 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
     if(isDutyCandidate(w,i,postPt))
       cands.push_back({i,postPt,w.npcs.guild[i]});
     }
+  // Index non-full DutyGroups by (guild, 45m spatial cell) for O(N) grouping at 1M scale.
+  std::unordered_map<uint64_t,uint16_t> openDutyByGuildCell;
   for(const auto& c:cands) {
+    const auto& cp = w.points.pos[c.postPt];
+    const int64_t cx = int64_t(std::floor(double(cp[0])/4500.0)) & 0xFFFFF;
+    const int64_t cz = int64_t(std::floor(double(cp[2])/4500.0)) & 0xFFFFF;
+    const uint64_t cellKey = (uint64_t(c.guild & 0xFFFFFFu)<<40) | (uint64_t(cx)<<20) | uint64_t(cz);
     uint16_t found = NoDutyGroup;
-    for(uint16_t gi=0; gi<ss.dutyGroups.size(); ++gi) {
+    if(auto it = openDutyByGuildCell.find(cellKey); it!=openDutyByGuildCell.end()) {
+      const uint16_t gi = it->second;
       auto& dg = ss.dutyGroups[gi];
-      if(dg.memberCount>=8)
-        continue;
-      const uint32_t rep = dg.members[0];
-      if(w.npcs.guild[rep]!=c.guild)
-        continue;
-      if(dg.postCount>0 && distCm3(w.points.pos[dg.workPoints[0]],w.points.pos[c.postPt])<=4500.0) {
+      if(dg.memberCount<8 && dg.postCount>0 && distCm3(w.points.pos[dg.workPoints[0]],cp)<=4500.0)
         found = gi;
-        break;
-        }
       }
     if(found==NoDutyGroup) {
       found = uint16_t(ss.dutyGroups.size());
@@ -1296,6 +1298,7 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
       dg.handoffBeliefs = 1;
       dg.minActive      = 1;
       ss.dutyGroups.push_back(dg);
+      openDutyByGuildCell[cellKey] = found;
       }
     auto& dg = ss.dutyGroups[found];
     const uint8_t idx = dg.memberCount++;
@@ -1306,6 +1309,8 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
         hasPt = true;
     if(!hasPt && dg.postCount<4)
       dg.workPoints[dg.postCount++] = c.postPt;
+    if(dg.memberCount>=8)
+      openDutyByGuildCell.erase(cellKey);
     ss.dutyGroupOf[c.npc] = found;
     const uint8_t phases = std::max<uint8_t>(1u,uint8_t(24u/std::max<uint8_t>(1u,dg.shiftHours)));
     ss.dutyPhase[c.npc]   = uint8_t(idx % phases);
@@ -2429,6 +2434,25 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
   ss.safety[nativeSlot]     = t.safety;
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
     addBelief(sim,nativeSlot,t.beliefs[i]);
+  // Reconcile source task if the traveler completed/expired it while abroad (avoid double execution & reward).
+  if(ss.activeTask[nativeSlot]!=NoTask && t.activeTask.id==NoTask) {
+    const uint32_t tid = ss.activeTask[nativeSlot];
+    ss.activeTask[nativeSlot] = NoTask;
+    if(tid<ss.tasks.size() && ss.tasks[tid].status==uint8_t(TaskStatus::Active)) {
+      auto& task = ss.tasks[tid];
+      const bool done = sim.s.now<task.deadline;
+      task.status = uint8_t(done ? TaskStatus::Done : TaskStatus::Failed);
+      if(done) {
+        ++ss.stats.tasksCompleted;
+        if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
+           ss.tasks[task.parentId].status==uint8_t(TaskStatus::Active))
+          completeTask(sim,task.parentId,true);
+        } else {
+        ++ss.stats.tasksFailed;
+        }
+      detail::emit(sim,EventKind::TaskChanged,nativeSlot,task.status,task.id,task.kind,task.targetNpc);
+      }
+    }
   }
 
 } // namespace detail

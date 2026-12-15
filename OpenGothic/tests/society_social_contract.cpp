@@ -871,6 +871,23 @@ int main() {
         const uint32_t gs2 = Society::importTraveler(simF,tr2,0,0);
         check(simF.s.social.tasks[simF.s.social.activeTask[gs2]].giver==Society::NoNpc,
               "imported traveler task must not alias foreign giver into destination NPC slot");
+
+        // 9u. Completing an exported task abroad and returning home must reconcile source task without double payout.
+        auto simHome = Society::makeSim(w,cfg);
+        auto simAbroad = Society::makeSim(w,cfg);
+        Society::Patch ph{};
+        ph.kind = Society::PatchKind::CreateTask; ph.npc = 5; ph.otherNpc = Society::PlayerId;
+        ph.subKind = uint8_t(Society::TaskKind::Directive); ph.point = 0; ph.minutes = 180; ph.goldDelta = 5;
+        Society::PatchResult rph{};
+        Society::patch(simHome,{&ph,1},{&rph,1});
+        auto tOut = Society::exportTraveler(simHome,5,9001);
+        const uint32_t gAb = Society::importTraveler(simAbroad,tOut,0,0);
+        runTo(simAbroad,w.startTime()+60*60); // completes Directive abroad (+5g)
+        auto tBack = Society::exportTraveler(simAbroad,gAb,9001);
+        Society::returnHome(simHome,5,tBack,0);
+        check(simHome.s.social.activeTask[5]==Society::NoTask &&
+              simHome.s.social.tasks[rph.createdId].status==uint8_t(Society::TaskStatus::Done),
+              "returning traveler who completed task abroad must reconcile source task Done without re-executing");
       }
     }
 
