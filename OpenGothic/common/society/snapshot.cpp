@@ -681,8 +681,8 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
       ss.proposals.emplace(k,p);
       }
     uint32_t ptSz = 0; io.scalar(ptSz);
-    require(size_t(ptSz)<=io.bytes.size()/8,"invalid social pendingTarget size");
-    for(uint32_t i=0; i<ptSz; ++i) { uint32_t k = 0, v = 0; io.scalar(k); io.scalar(v); ss.pendingTarget.emplace(k,v); }
+    require(size_t(ptSz)<=io.bytes.size()/12,"invalid social pendingTarget size");
+    for(uint32_t i=0; i<ptSz; ++i) { uint32_t k = 0; uint64_t v = 0; io.scalar(k); io.scalar(v); ss.pendingTarget.emplace(k,v); }
     }
   }
 
@@ -747,8 +747,10 @@ void validateSocial(const State& s, const World& w) {
     require(p.point==NoPoint || p.point<w.points.size(),"invalid social proposal point");
     require(p.taskId==NoTask || p.taskId<ss.tasks.size(),"invalid social proposal taskId");
     }
-  for(const auto& [k,v]:ss.pendingTarget)
-    require(k<total && (v==NoNpc || v==PlayerId || v<total),"invalid social pendingTarget");
+  for(const auto& [k,v]:ss.pendingTarget) {
+    const uint32_t slot = uint32_t(v & 0xFFFFFFFFu);
+    require(k<total && (slot==NoNpc || slot==PlayerId || slot<total),"invalid social pendingTarget");
+    }
   }
 
 }

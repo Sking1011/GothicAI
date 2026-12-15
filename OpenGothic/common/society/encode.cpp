@@ -125,7 +125,7 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
   const bool chosen = Mode(s.mode[npc])==Mode::Chosen;
   const auto* act = chosen ? chosenActivity(s,npc) : nullptr;
   const uint32_t pendTgt = (o.type==OptionType::Social && s.social.pendingTarget.count(npc))
-                           ? s.social.pendingTarget.at(npc) : NoNpc;
+                           ? uint32_t(s.social.pendingTarget.at(npc) & 0xFFFFFFFFu) : NoNpc;
   const bool current = routine ? !chosen
                      : act!=nullptr && OptionType(act->type)==o.type &&
                        (o.type==OptionType::Social

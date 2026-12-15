@@ -151,6 +151,37 @@ double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const do
 
 } // namespace detail
 
+const RelationSlot* findRelation(const Sim& sim, uint32_t npc, uint32_t otherId) {
+  const auto& ss = sim.s.social;
+  if(npc>=ss.relOffset.size())
+    return nullptr;
+  const uint32_t off = ss.relOffset[npc];
+  const uint8_t  cnt = ss.relCount[npc];
+  for(uint8_t i=0; i<cnt; ++i)
+    if(ss.relPool[off+i].otherId==otherId)
+      return &ss.relPool[off+i];
+  return nullptr;
+  }
+
+int8_t relationAffinity(const Sim& sim, uint32_t npc, uint32_t otherId) {
+  const auto* r = findRelation(sim,npc,otherId);
+  if(!r)
+    return 0;
+  RelationSlot copy = *r;
+  const uint16_t today = sim.s.now<=0 ? uint16_t(0) : uint16_t(sim.s.now/DaySeconds);
+  if((copy.roleBits & RelPinned)==0 && today>copy.lastDay+7) {
+    const int step = std::min(std::abs(int(copy.aff)),(int(today-copy.lastDay)-7)*2);
+    if(copy.aff>0)      copy.aff = int8_t(copy.aff-step);
+    else if(copy.aff<0) copy.aff = int8_t(copy.aff+step);
+    }
+  return copy.aff;
+  }
+
+uint8_t relationTrust(const Sim& sim, uint32_t npc, uint32_t otherId) {
+  const auto* r = findRelation(sim,npc,otherId);
+  return r ? r->trust : uint8_t(128);
+  }
+
 int32_t mealPrice(const Sim& sim, uint32_t merchantNpc) {
   const auto& cfg = sim.world->config.social;
   auto it = sim.s.social.merchantFood.find(merchantNpc);
