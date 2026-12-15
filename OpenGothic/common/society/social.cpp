@@ -818,6 +818,8 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
           rm->roleBits = uint8_t(rm->roleBits & ~RelActiveDebt);
         if(auto* ro = findRelationMut(sim,t.targetNpc,residentIdOf(sim,npc)); ro && ro->debt==0)
           ro->roleBits = uint8_t(ro->roleBits & ~RelActiveDebt);
+        } else if(t.kind==uint8_t(TaskKind::CoverShift)) {
+        return false; // CoverShift requires a shift-coverage duration task (Stage 1.5+)
         }
       recordLastAction(ss,npc,o.socialAction);
       completeTask(sim,tid,true);
@@ -1098,6 +1100,8 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
     if(p.npc>=sim.s.place.size())                    { reject(PatchRejectReason::InvalidNpc); continue; }
     switch(p.kind) {
       case PatchKind::CreateTask: {
+        if(TaskKind(p.subKind)==TaskKind::CoverShift)
+          { reject(PatchRejectReason::InvalidArgs); continue; }
         const Time dl = sim.s.now + Time(std::max<uint16_t>(15,p.minutes))*60;
         const uint32_t giver = p.otherNpc==NoNpc ? PlayerId : p.otherNpc;
         const uint16_t rew = uint16_t(std::clamp(p.goldDelta,0,65000));
@@ -1334,18 +1338,32 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
         upsertRelation(sim,members[j],members[i],200,+45,+52,0,RelPinned | RelHousehold);
         }
     }
+  // O(N) spatial-hashed GuildPeer seeding (30 m cells, cap 16 per cell, <= 4 peers each — safe at 1M NPCs).
+  std::unordered_map<uint64_t,std::vector<uint32_t>> byGuildCell;
   for(uint32_t i=0; i<n; ++i) {
     if(!w.npcs.person[i] || !w.npcNeeds[i])
       continue;
-    uint8_t seeded = 0;
     const auto& pi = w.points.pos[w.npcs.startPoint[i]];
-    for(uint32_t j=i+1; j<n && seeded<4; ++j) {
-      if(!w.npcs.person[j] || !w.npcNeeds[j] || w.npcs.guild[i]!=w.npcs.guild[j])
-        continue;
-      if(distCm3(pi,w.points.pos[w.npcs.startPoint[j]])<=3000.0) {
-        upsertRelation(sim,i,j,110,+15,+12,0,RelGuildPeer);
-        upsertRelation(sim,j,i,110,+15,+12,0,RelGuildPeer);
-        ++seeded;
+    const int64_t cx = int64_t(std::floor(double(pi[0])/3000.0)) & 0xFFFFF;
+    const int64_t cz = int64_t(std::floor(double(pi[2])/3000.0)) & 0xFFFFF;
+    const uint64_t key = (uint64_t(w.npcs.guild[i] & 0xFFFFFFu)<<40) | (uint64_t(cx)<<20) | uint64_t(cz);
+    auto& cell = byGuildCell[key];
+    if(cell.size()<16)
+      cell.push_back(i);
+    }
+  for(const auto& [cellKey,peers]:byGuildCell) {
+    (void)cellKey;
+    for(size_t a=0; a<peers.size(); ++a) {
+      const uint32_t i = peers[a];
+      const auto& pi = w.points.pos[w.npcs.startPoint[i]];
+      uint8_t seeded = 0;
+      for(size_t b=a+1; b<peers.size() && seeded<4; ++b) {
+        const uint32_t j = peers[b];
+        if(distCm3(pi,w.points.pos[w.npcs.startPoint[j]])<=3000.0) {
+          upsertRelation(sim,i,j,110,+15,+12,0,RelGuildPeer);
+          upsertRelation(sim,j,i,110,+15,+12,0,RelGuildPeer);
+          ++seeded;
+          }
         }
       }
     }
@@ -2389,10 +2407,12 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
     addBelief(sim,slot,t.beliefs[i]);
   if(t.activeTask.id!=NoTask && t.activeTask.status==uint8_t(TaskStatus::Active)) {
-    // Do not alias source-region task/NPC pool indices in the destination region.
+    // Do not alias source-region giver/target/parent pool indices in the destination region.
+    const uint32_t destGiver  = (t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc)
+                                ? t.activeTask.giver : NoNpc;
     const uint32_t destTarget = (t.activeTask.targetNpc==PlayerId || t.activeTask.targetNpc==NoNpc)
                                 ? t.activeTask.targetNpc : NoNpc;
-    createTaskInternal(sim,TaskKind(t.activeTask.kind),t.activeTask.giver,slot,
+    createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
                        destTarget,t.activeTask.targetObj,
                        t.activeTask.deadline,t.activeTask.reward,NoTask);
     }

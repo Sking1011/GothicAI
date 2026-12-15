@@ -832,6 +832,46 @@ int main() {
               r65!=nullptr && r65->debt==0 && simDebt.s.social.gold[5]>=diegoGold0+10,
               "SettleDebt must settle debt to 0 and transfer owed gold to creditor");
       }
+
+      // 9t. P2: RespondAccept vs RespondDecline must produce distinct encoded option feature vectors;
+      // CoverShift rejected; imported traveler task giver does not alias destination NPC slots.
+      {
+        auto simF = Society::makeSim(w,cfg);
+        Society::DecisionBatch fb;
+        fb.stride = w.config.decisions.menu;
+        fb.npc.push_back(5);
+        fb.cause.push_back(Society::CauseFreeEntry);
+        fb.count.push_back(2);
+        fb.menu.resize(fb.stride);
+        fb.mask.resize(fb.stride,0);
+        fb.menu[0].type = Society::OptionType::Social;
+        fb.menu[0].socialAction = Society::SocialAction::RespondAccept;
+        fb.menu[1].type = Society::OptionType::Social;
+        fb.menu[1].socialAction = Society::SocialAction::RespondDecline;
+        fb.mask[0] = fb.mask[1] = 1;
+        Society::encode(simF,fb);
+        const auto lay = Society::featureLayout(w);
+        const size_t C = lay.options.size();
+        bool diff = false;
+        for(size_t k=0; k<C; ++k)
+          if(fb.options[k]!=fb.options[C+k]) diff = true;
+        check(diff,"encode() must distinguish RespondAccept vs RespondDecline option vectors");
+
+        Society::Patch pcs{};
+        pcs.kind = Society::PatchKind::CreateTask; pcs.npc = 5;
+        pcs.subKind = uint8_t(Society::TaskKind::CoverShift); pcs.point = 2; pcs.minutes = 60;
+        Society::PatchResult rcs{};
+        Society::patch(simF,{&pcs,1},{&rcs,1});
+        check(rcs.status==Society::PatchRejectReason::InvalidArgs,"CoverShift task must be rejected until supported");
+
+        auto simSrc2 = Society::makeSim(w,cfg);
+        auto tr2 = Society::exportTraveler(simSrc2,6,8888);
+        tr2.activeTask.id = 0; tr2.activeTask.giver = 5; tr2.activeTask.status = uint8_t(Society::TaskStatus::Active);
+        tr2.activeTask.kind = uint8_t(Society::TaskKind::Directive); tr2.activeTask.deadline = Society::SimTime(w.startTime()+7200);
+        const uint32_t gs2 = Society::importTraveler(simF,tr2,0,0);
+        check(simF.s.social.tasks[simF.s.social.activeTask[gs2]].giver==Society::NoNpc,
+              "imported traveler task must not alias foreign giver into destination NPC slot");
+      }
     }
 
     const auto& st = sim.s.social.stats;

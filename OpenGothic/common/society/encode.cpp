@@ -36,8 +36,10 @@ size_t ownWidth(const World& w) {
   return OwnNames.size()+needCount(w)*NeedNames.size()+w.config.scales.size()+w.config.objectKinds.size();
   }
 
+constexpr size_t SocialActionSlots = 21; // SocialAction::None (0) .. RespondDecline (20)
+
 size_t optionWidth(const World& w) {
-  return OptionNames.size()+needCount(w)+w.config.objectKinds.size();
+  return OptionNames.size()+needCount(w)+w.config.objectKinds.size()+(w.config.social.enabled ? SocialActionSlots : 0);
   }
 
 Time routineRemaining(const Sim& sim, uint32_t npc, bool& limited) {
@@ -136,6 +138,8 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
     *out++ = stateRow==NoState ? 0.0f : perHour(w.config.states.fill[size_t(stateRow)*needs+k]);
   if(o.kind!=NoKind && o.kind<kinds.size())
     out[o.kind] = 1.0f;
+  if(w.config.social.enabled && o.type==OptionType::Social && size_t(o.socialAction)<SocialActionSlots)
+    out[kinds.size()+size_t(o.socialAction)] = 1.0f;
   }
 
 }
@@ -157,6 +161,10 @@ FeatureLayout featureLayout(const World& w) {
   for(const auto& id:w.config.objectKinds.id) {
     layout.own.push_back("activity.kind."+id);
     layout.options.push_back("kind."+id);
+    }
+  if(w.config.social.enabled) {
+    for(size_t k=0; k<SocialActionSlots; ++k)
+      layout.options.push_back("social.action."+std::to_string(k));
     }
   return layout;
   }
