@@ -1075,8 +1075,9 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
     switch(p.kind) {
       case PatchKind::CreateTask: {
         const auto tk = TaskKind(p.subKind);
-        if(tk!=TaskKind::DeliverNews && tk!=TaskKind::FetchFood &&
-           tk!=TaskKind::SettleDebt  && tk!=TaskKind::Directive)
+        if((tk!=TaskKind::DeliverNews && tk!=TaskKind::FetchFood &&
+            tk!=TaskKind::SettleDebt  && tk!=TaskKind::Directive) ||
+           (p.parentTask!=NoTask && p.parentTask>=ss.tasks.size()))
           { reject(PatchRejectReason::InvalidArgs); continue; }
         const Time dl = sim.s.now + Time(std::max<uint16_t>(15,p.minutes))*60;
         const uint32_t giver = p.otherNpc==NoNpc ? PlayerId : p.otherNpc;
@@ -1442,8 +1443,10 @@ void socialOnNeedFilled(Sim& sim, uint32_t npc, uint16_t state, Time durationSec
   const auto& w = *sim.world;
   const size_t workNeed = findNeedIndex(w,"work");
   const size_t foodNeed = findNeedIndex(w,"food");
-  // Consume home food stock if eating via non-trade stand_eating and stock available.
-  if(foodNeed<needCount(w) && state!=NoState && fills(w,state,foodNeed) && durationSec>=20*60) {
+  // Consume home/campfire food stock for any non-trade eating segment >= 1 min (not TradeBuyMeal).
+  const auto* curAct = sim.s.mode[npc]==uint8_t(Mode::Chosen) ? chosenActivity(sim.s,npc) : nullptr;
+  const bool isSocialAct = curAct!=nullptr && OptionType(curAct->type)==OptionType::Social;
+  if(foodNeed<needCount(w) && state!=NoState && fills(w,state,foodNeed) && durationSec>=60 && !isSocialAct) {
     if(ss.foodStock[npc]>0 && ss.pairOf[npc]==NoPair)
       --ss.foodStock[npc];
     }
@@ -1534,7 +1537,7 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
           ss.dutyWorkSec[npc] += uint32_t(sim.s.now-since);
         }
       ss.dutyLastTick[npc] = toSimTime(sim.s.now);
-      if(!isOnDutyShift(sim,npc,sim.s.now)) {
+      if(!isOnDutyShift(sim,npc,sim.s.now) || dg.shiftHours>=24) {
         if(ss.dutyWorkSec[npc]>0)
           payDutyShift(sim,npc);
         askSocial(sim,npc,CauseFreeEntry);
@@ -1568,6 +1571,17 @@ bool buildSocialProposalRow(Sim& sim, uint32_t npc, DecisionBatch& b) {
   b.menu.resize(at+K);
   b.mask.resize(at+K,0);
 
+  const auto& w = *sim.world;
+  const uint16_t eSt  = detail::entryState(sim,npc,sim.s.entry[npc]);
+  const uint16_t eRow = eSt==NoState ? NoState : w.stateRow[eSt];
+  const bool anchored = isOnDutyShift(sim,npc,sim.s.now) ||
+                        (eRow!=NoState && w.config.states.kind[eRow]==uint8_t(StateKind::Anchor) &&
+                         ss.dutyGroupOf[npc]==NoDutyGroup);
+  const size_t socIdx = findNeedIndex(w,"social");
+  const bool socCrit  = socIdx<needCount(w) && needLevel(sim,npc,socIdx)<=w.config.needs.critical[socIdx];
+  const bool mayAccept = !anchored || prop.action==SocialAction::ShiftHandoff ||
+                         (prop.action==SocialAction::Chat && socCrit);
+
   Option acc;
   acc.type         = OptionType::Social;
   acc.socialAction = SocialAction::RespondAccept;
@@ -1577,7 +1591,7 @@ bool buildSocialProposalRow(Sim& sim, uint32_t npc, DecisionBatch& b) {
   acc.goldDelta    = prop.goldAmount;
   acc.foodDelta    = prop.foodAmount;
   b.menu[at+0] = acc;
-  b.mask[at+0] = 1;
+  b.mask[at+0] = mayAccept ? 1 : 0;
 
   Option dec;
   dec.type         = OptionType::Social;
