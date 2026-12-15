@@ -440,7 +440,7 @@ void validateActors(const State& s, const World& w, bool decisions) {
   std::vector<uint32_t> objects(s.objectUse.size()), points(s.pointUse.size());
   for(uint32_t i=0; i<total; ++i) {
     const bool guest = i>=w.npcs.size();
-    require(s.place[i]<w.points.size() && !(s.flags[i] & ~(Moving | AtStart | NeedMoving | NeedInactive)),
+    require(s.place[i]<w.points.size() && !(s.flags[i] & ~(Moving | AtStart | NeedMoving | NeedInactive | Dead | Absent)),
             "invalid actor placement or flags");
     if(s.flags[i] & Moving) {
       require(s.dest[i]<w.points.size() && s.bodySeq[i]!=0 && validTime(s.depart[i]) && validTime(s.arrive[i]) &&

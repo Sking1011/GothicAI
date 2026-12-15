@@ -740,6 +740,79 @@ int main() {
           }
         check(rejected,"v4 checkpoint with out-of-bounds relOffset must be rejected");
       }
+
+      // 9o. P1: Checkpoints containing Dead and Absent flags must serialize and deserialize cleanly.
+      {
+        auto simDA = Society::makeSim(w,cfg);
+        runTo(simDA,w.startTime()+60);
+        Society::syncActor(simDA,6,{0,true});          // Dead
+        (void)Society::exportTraveler(simDA,5,5555);   // Absent
+        Society::drainEvents(simDA);
+        const std::string daCkpt = Society::serialize(simDA);
+        auto simDA2 = Society::makeSim(w,cfg);
+        Society::deserialize(simDA2,daCkpt);
+        check((simDA2.s.flags[6] & Society::Dead)!=0 && (simDA2.s.flags[5] & Society::Absent)!=0,
+              "checkpoint with Dead and Absent flags must restore cleanly");
+      }
+
+      // 9p. P2: Dead duty guard must not be woken by shift boundary at 14:00.
+      {
+        auto simDeadDuty = Society::makeSim(w,cfg);
+        Society::syncActor(simDeadDuty,3,{2,true}); // kill Pablo (guard 3)
+        Society::DecisionBatch ddb;
+        Society::advanceToMenu(simDeadDuty,ddb,14*3600+60);
+        bool deadAsked = false;
+        for(uint32_t id:ddb.npc)
+          if(id==3) deadAsked = true;
+        check(!deadAsked,"dead DutyGroup guard must not be woken at 14:00 shift boundary");
+      }
+
+      // 9q. P2: DeliverNews without a belief must not complete Done; OverrideActivity(NoPoint) & food overflow rejected.
+      {
+        auto simMisc = Society::makeSim(w,cfg);
+        Society::Patch dn{};
+        dn.kind = Society::PatchKind::CreateTask; dn.npc = 6; dn.otherNpc = 5;
+        dn.subKind = uint8_t(Society::TaskKind::DeliverNews); dn.point = 0; dn.minutes = 60; dn.goldDelta = 5;
+        Society::PatchResult rdn{};
+        Society::patch(simMisc,{&dn,1},{&rdn,1});
+        runTo(simMisc,w.startTime()+30*60);
+        check(simMisc.s.social.tasks[rdn.createdId].status!=uint8_t(Society::TaskStatus::Done),
+              "DeliverNews without a valid belief must not complete Done");
+
+        Society::Patch ov{};
+        ov.kind = Society::PatchKind::OverrideActivity; ov.npc = 5; ov.point = Society::NoPoint;
+        Society::PatchResult rov{};
+        Society::patch(simMisc,{&ov,1},{&rov,1});
+        check(rov.status==Society::PatchRejectReason::InvalidArgs,"OverrideActivity without waypoint must be rejected");
+
+        simMisc.s.social.foodStock[5] = 16;
+        simMisc.s.social.foodStock[6] = 2;
+        Society::Patch tr{};
+        tr.kind = Society::PatchKind::TransferResource; tr.npc = 5; tr.otherNpc = 6; tr.foodDelta = 2;
+        Society::PatchResult rtr{};
+        Society::patch(simMisc,{&tr,1},{&rtr,1});
+        check(rtr.status==Society::PatchRejectReason::InvalidArgs &&
+              simMisc.s.social.foodStock[5]==16 && simMisc.s.social.foodStock[6]==2,
+              "food transfer exceeding recipient capacity 16 must be rejected without destroying food");
+      }
+
+      // 9r. P2: Importing traveler with foreign parentId must not alias destination task 0.
+      {
+        auto simSrc = Society::makeSim(w,cfg);
+        auto simDst = Society::makeSim(w,cfg);
+        Society::Patch pDst{};
+        pDst.kind = Society::PatchKind::CreateTask; pDst.npc = 5; pDst.otherNpc = Society::PlayerId;
+        pDst.subKind = uint8_t(Society::TaskKind::Directive); pDst.point = 0; pDst.minutes = 120;
+        Society::PatchResult rDst{};
+        Society::patch(simDst,{&pDst,1},{&rDst,1}); // destination task id 0
+        auto trav = Society::exportTraveler(simSrc,6,7777);
+        trav.activeTask.id = 0; trav.activeTask.parentId = 0; trav.activeTask.status = uint8_t(Society::TaskStatus::Active);
+        trav.activeTask.kind = uint8_t(Society::TaskKind::Directive); trav.activeTask.deadline = Society::SimTime(w.startTime()+7200);
+        const uint32_t gs = Society::importTraveler(simDst,trav,0,0);
+        const uint32_t importedTid = simDst.s.social.activeTask[gs];
+        check(importedTid!=Society::NoTask && simDst.s.social.tasks[importedTid].parentId==Society::NoTask,
+              "imported traveler task must not alias foreign parentId into destination task pool");
+      }
     }
 
     const auto& st = sim.s.social.stats;
