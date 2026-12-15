@@ -542,8 +542,10 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
   io.array(ss.relCap,total);
   uint32_t relPoolSz = uint32_t(ss.relPool.size());
   io.scalar(relPoolSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(relPoolSz)<=io.bytes.size()/12,"invalid social relPool size");
     ss.relPool.resize(relPoolSz);
+    }
   for(auto& r:ss.relPool) {
     io.scalar(r.otherId); io.scalar(r.fam); io.scalar(r.aff);
     io.scalar(r.trust);   io.scalar(r.roleBits); io.scalar(r.debt); io.scalar(r.lastDay);
@@ -551,8 +553,10 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
   io.array(ss.beliefBucket,total);
   uint32_t bucketSz = uint32_t(ss.beliefBuckets.size());
   io.scalar(bucketSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(bucketSz)<=io.bytes.size()/(1+BeliefCap*16),"invalid social beliefBuckets size");
     ss.beliefBuckets.resize(bucketSz);
+    }
   for(auto& b:ss.beliefBuckets) {
     io.scalar(b.count);
     for(auto& sl:b.slots) {
@@ -562,8 +566,10 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     }
   uint32_t taskSz = uint32_t(ss.tasks.size());
   io.scalar(taskSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(taskSz)<=io.bytes.size()/32,"invalid social tasks size");
     ss.tasks.resize(taskSz);
+    }
   for(auto& t:ss.tasks) {
     io.scalar(t.id); io.scalar(t.parentId); io.scalar(t.giver); io.scalar(t.executor);
     io.scalar(t.targetNpc); io.scalar(t.targetObj); io.scalar(t.deadline);
@@ -571,8 +577,10 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     }
   uint32_t pairSz = uint32_t(ss.pairs.size());
   io.scalar(pairSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(pairSz)<=io.bytes.size()/46,"invalid social pairs size");
     ss.pairs.resize(pairSz);
+    }
   for(auto& p:ss.pairs) {
     io.scalar(p.id);
     uint8_t act = uint8_t(p.action), ph = uint8_t(p.phase);
@@ -589,14 +597,18 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     }
   uint32_t fpSz = uint32_t(ss.freePairs.size());
   io.scalar(fpSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(fpSz)<=io.bytes.size()/4,"invalid social freePairs size");
     ss.freePairs.resize(fpSz);
+    }
   for(auto& x:ss.freePairs)
     io.scalar(x);
   uint32_t dgSz = uint32_t(ss.dutyGroups.size());
   io.scalar(dgSz);
-  if constexpr(!std::is_same_v<Codec,Writer>)
+  if constexpr(!std::is_same_v<Codec,Writer>) {
+    require(size_t(dgSz)<=io.bytes.size()/56,"invalid social dutyGroups size");
     ss.dutyGroups.resize(dgSz);
+    }
   for(auto& dg:ss.dutyGroups) {
     io.scalar(dg.roleKind); io.scalar(dg.minActive); io.scalar(dg.shiftHours);
     io.scalar(dg.handoffBeliefs); io.scalar(dg.payPerShift); io.scalar(dg.postCount); io.scalar(dg.memberCount);
@@ -647,12 +659,16 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     ss.stealCooldown.clear();
     ss.proposals.clear();
     uint32_t mfSz = 0; io.scalar(mfSz);
+    require(size_t(mfSz)<=io.bytes.size()/8,"invalid social merchantFood size");
     for(uint32_t i=0; i<mfSz; ++i) { uint32_t k = 0; int32_t v = 0; io.scalar(k); io.scalar(v); ss.merchantFood.emplace(k,v); }
     uint32_t cdSz = 0; io.scalar(cdSz);
+    require(size_t(cdSz)<=io.bytes.size()/12,"invalid social pairCooldowns size");
     for(uint32_t i=0; i<cdSz; ++i) { uint64_t k = 0; SimTime v = 0; io.scalar(k); io.scalar(v); ss.pairCooldowns.emplace(k,v); }
     uint32_t scSz = 0; io.scalar(scSz);
+    require(size_t(scSz)<=io.bytes.size()/8,"invalid social stealCooldown size");
     for(uint32_t i=0; i<scSz; ++i) { uint32_t k = 0; SimTime v = 0; io.scalar(k); io.scalar(v); ss.stealCooldown.emplace(k,v); }
     uint32_t prSz = 0; io.scalar(prSz);
+    require(size_t(prSz)<=io.bytes.size()/29,"invalid social proposals size");
     for(uint32_t i=0; i<prSz; ++i) {
       uint32_t k = 0; SocialProposal p; uint8_t act = 0;
       io.scalar(k); io.scalar(p.pairId); io.scalar(p.fromNpc);
@@ -661,6 +677,70 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
       io.scalar(p.expiresAt); io.scalar(p.payloadSlot); io.scalar(p.goldAmount); io.scalar(p.foodAmount);
       ss.proposals.emplace(k,p);
       }
+    }
+  }
+
+void validateSocial(const State& s, const World& w) {
+  const auto& ss = s.social;
+  if(ss.empty())
+    return;
+  const size_t total = s.place.size();
+  require(ss.gold.size()==total && ss.foodStock.size()==total && ss.goodsStock.size()==total &&
+          ss.mood.size()==total && ss.safety.size()==total && ss.lastActions.size()==total &&
+          ss.dutyFlags.size()==total && ss.activeTask.size()==total && ss.socialRole.size()==total &&
+          ss.socialSeq.size()==total && ss.pairOf.size()==total && ss.dutyGroupOf.size()==total &&
+          ss.dutyPhase.size()==total && ss.dutyWorkSec.size()==total && ss.dutyLastTick.size()==total &&
+          ss.workLastTick.size()==total && ss.relOffset.size()==total && ss.relCount.size()==total &&
+          ss.relCap.size()==total && ss.beliefBucket.size()==total,
+          "social state array length mismatch");
+  for(size_t i=0; i<total; ++i) {
+    require(ss.relCap[i]<=HubRelCap && ss.relCount[i]<=ss.relCap[i],"invalid social relation cap");
+    require(size_t(ss.relOffset[i])+size_t(ss.relCap[i])<=ss.relPool.size(),"invalid social relation offset");
+    require(ss.beliefBucket[i]==NoBeliefBucket || ss.beliefBucket[i]<ss.beliefBuckets.size(),"invalid social belief bucket");
+    require(ss.activeTask[i]==NoTask || ss.activeTask[i]<ss.tasks.size(),"invalid social activeTask");
+    require(ss.pairOf[i]==NoPair || ss.pairOf[i]<ss.pairs.size(),"invalid social pairOf");
+    require(ss.dutyGroupOf[i]==NoDutyGroup || ss.dutyGroupOf[i]<ss.dutyGroups.size(),"invalid social dutyGroupOf");
+    }
+  for(const auto& b:ss.beliefBuckets)
+    require(b.count<=BeliefCap,"invalid social belief bucket count");
+  for(const auto& t:ss.tasks) {
+    require(t.parentId==NoTask || t.parentId<ss.tasks.size(),"invalid social task parentId");
+    require(t.executor==NoNpc || t.executor<total,"invalid social task executor");
+    require(t.targetNpc==NoNpc || t.targetNpc==PlayerId || t.targetNpc<total,"invalid social task targetNpc");
+    require(t.giver==NoNpc || t.giver==PlayerId || t.giver<total,"invalid social task giver");
+    }
+  for(const auto& p:ss.pairs) {
+    require(uint8_t(p.phase)<=uint8_t(PairedPhase::Active),"invalid social pair phase");
+    require(p.count<=MaxGroupChat,"invalid social pair count");
+    require(p.point==NoPoint || p.point<w.points.size(),"invalid social pair point");
+    require(p.taskId==NoTask || p.taskId<ss.tasks.size(),"invalid social pair taskId");
+    if(p.phase!=PairedPhase::None) {
+      require(p.initiator<total,"invalid social pair initiator");
+      for(uint8_t k=0; k<p.count; ++k)
+        require(p.participants[k]<total,"invalid social pair participant");
+      }
+    }
+  for(uint32_t x:ss.freePairs)
+    require(x<ss.pairs.size(),"invalid social freePair index");
+  for(const auto& dg:ss.dutyGroups) {
+    require(dg.postCount<=4 && dg.memberCount<=8,"invalid social dutyGroup counts");
+    for(uint8_t k=0; k<dg.postCount; ++k)
+      require(dg.workPoints[k]<w.points.size(),"invalid social dutyGroup workPoint");
+    for(uint8_t k=0; k<dg.memberCount; ++k)
+      require(dg.members[k]<total,"invalid social dutyGroup member");
+    }
+  for(const auto& [k,v]:ss.merchantFood) {
+    (void)v;
+    require(k<total,"invalid social merchantFood npc");
+    }
+  for(const auto& [k,v]:ss.stealCooldown) {
+    (void)v;
+    require(k<total,"invalid social stealCooldown npc");
+    }
+  for(const auto& [k,p]:ss.proposals) {
+    require(k<total && p.pairId<ss.pairs.size() && p.fromNpc<total,"invalid social proposal npc or pair");
+    require(p.point==NoPoint || p.point<w.points.size(),"invalid social proposal point");
+    require(p.taskId==NoTask || p.taskId<ss.tasks.size(),"invalid social proposal taskId");
     }
   }
 
@@ -769,12 +849,18 @@ void deserialize(Sim& sim, std::string_view bytes) {
       state.travelGoals.emplace(slot,pt);
       }
     transferV2(reader,state,w,sim.config.decisions,w.npcs.size()+state.guests.size());
-    if(version==VersionV4)
+    if(version==VersionV4) {
+      require(w.config.social.enabled && sim.config.decisions,"social checkpoint requires social config");
       transferSocial(reader,state.social,w.npcs.size()+state.guests.size());
+      } else {
+      require(!(w.config.social.enabled && sim.config.decisions && (w.npcs.size()+state.guests.size())>0),
+              "missing social state for social config");
+      }
     }
   require(reader.bytes.empty(),"trailing data");
   validateActors(state,w,sim.config.decisions);
   validateQueue(state,w,sim.config.decisions);
+  validateSocial(state,w);
   sim.s = std::move(state);
   detail::rebuildPlaces(sim);
   detail::rebuildSocialIndex(sim);

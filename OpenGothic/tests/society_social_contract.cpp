@@ -722,6 +722,24 @@ int main() {
             }
         check(up2==1 && up1==1,"instantaneous meal food jump (0.125 -> 0.875) must emit Up(2) and Up(1) NeedThreshold events");
         }
+
+      // 9n. Security: corrupted v4 checkpoint with out-of-bounds relOffset must be rejected before modifying sim.
+      {
+        auto simBad = Society::makeSim(w,cfg);
+        runTo(simBad,w.startTime()+60);
+        Society::drainEvents(simBad);
+        simBad.s.social.relOffset[0] = uint32_t(simBad.s.social.relPool.size()) + 100u;
+        const std::string badCkpt = Society::serialize(simBad); // validly checksummed, corrupted cross-ref!
+        auto simTarget = Society::makeSim(w,cfg);
+        bool rejected = false;
+        try {
+          Society::deserialize(simTarget,badCkpt);
+          }
+        catch(const std::invalid_argument&) {
+          rejected = true;
+          }
+        check(rejected,"v4 checkpoint with out-of-bounds relOffset must be rejected");
+      }
     }
 
     const auto& st = sim.s.social.stats;
