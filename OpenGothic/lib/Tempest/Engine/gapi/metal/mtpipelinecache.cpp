@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 // Bump when the way pipelines are put into the archive changes.
 // Invariant position shaders now use preserveInvariance when the library is compiled.
-static constexpr const char* MetalArchiveFormat = "tempest-metal-archive-2";
+static constexpr const char* MetalArchiveFormat = "tempest-metal-archive-3";
 // Safety net: a larger file is dropped and the archive starts over. Writes rebuild a fresh archive
 // (see save()), which keeps the file at the size of the pipelines actually used.
 static constexpr uintmax_t   MaxArchiveSize     = 64u*1024u*1024u;
@@ -149,6 +149,11 @@ void MtPipelineCache::remember(MTL::RenderPipelineDescriptor& desc) {
   renderDesc.emplace_back(desc.copy());
   }
 
+void MtPipelineCache::remember(MTL::MeshRenderPipelineDescriptor& desc) {
+  std::lock_guard<std::mutex> guard(descSync);
+  meshDesc.emplace_back(desc.copy());
+  }
+
 void MtPipelineCache::remember(MTL::ComputePipelineDescriptor& desc) {
   std::lock_guard<std::mutex> guard(descSync);
   computeDesc.emplace_back(desc.copy());
@@ -158,6 +163,12 @@ MTL::RenderPipelineState* MtPipelineCache::render(MTL::Device& dev, MTL::RenderP
   return create<MTL::RenderPipelineDescriptor,MTL::RenderPipelineState>(desc,err,
     [&](MTL::PipelineOption opt, NS::Error** e) { return dev.newRenderPipelineState(&desc,opt,nullptr,e); },
     [&](NS::Error** e) { return archive->addRenderPipelineFunctions(&desc,e); });
+  }
+
+MTL::RenderPipelineState* MtPipelineCache::meshRender(MTL::Device& dev, MTL::MeshRenderPipelineDescriptor& desc, NS::Error** err) {
+  return create<MTL::MeshRenderPipelineDescriptor,MTL::RenderPipelineState>(desc,err,
+    [&](MTL::PipelineOption opt, NS::Error** e) { return dev.newRenderPipelineState(&desc,opt,nullptr,e); },
+    [&](NS::Error** e) { return archive->addMeshRenderPipelineFunctions(&desc,e); });
   }
 
 MTL::ComputePipelineState* MtPipelineCache::compute(MTL::Device& dev, MTL::ComputePipelineDescriptor& desc, NS::Error** err) {
@@ -182,11 +193,13 @@ void MtPipelineCache::save(const char* reason) {
   // one new pipeline) and then failed outright ("expecting 'fragment' stage in pipeline no. N").
   // So every write builds a fresh archive from this session's pipelines; their binaries come from the
   // loaded archive. Pipelines that this session did not create drop out of the file.
-  std::vector<MTL::RenderPipelineDescriptor*>  render;
-  std::vector<MTL::ComputePipelineDescriptor*> compute;
+  std::vector<MTL::RenderPipelineDescriptor*>     render;
+  std::vector<MTL::MeshRenderPipelineDescriptor*> mesh;
+  std::vector<MTL::ComputePipelineDescriptor*>    compute;
   {
     std::lock_guard<std::mutex> g(descSync);
     for(auto& d:renderDesc)  { d->retain(); render.push_back(d.get());  }
+    for(auto& d:meshDesc)    { d->retain(); mesh.push_back(d.get());    }
     for(auto& d:computeDesc) { d->retain(); compute.push_back(d.get()); }
   }
   auto       fdesc  = NsPtr<MTL::BinaryArchiveDescriptor>::init();
@@ -198,6 +211,15 @@ void MtPipelineCache::save(const char* reason) {
       NS::Error* e = nullptr;
       d->setBinaryArchives(list.get());
       (fresh->addRenderPipelineFunctions(d,&e) ? copied : lost)++;
+      d->setBinaryArchives(nullptr);
+      }
+    d->release();
+    }
+  for(auto* d:mesh) {
+    if(fresh!=nullptr) {
+      NS::Error* e = nullptr;
+      d->setBinaryArchives(list.get());
+      (fresh->addMeshRenderPipelineFunctions(d,&e) ? copied : lost)++;
       d->setBinaryArchives(nullptr);
       }
     d->release();

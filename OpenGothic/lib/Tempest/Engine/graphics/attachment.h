@@ -10,6 +10,25 @@ namespace Tempest {
 template<class T> T textureCast(Attachment& s);
 template<class T> T textureCast(const Attachment& s);
 
+class TransientHeap final {
+  public:
+    TransientHeap()=default;
+    TransientHeap(TransientHeap&&)=default;
+    ~TransientHeap()=default;
+    TransientHeap& operator=(TransientHeap&&)=default;
+
+    bool     isEmpty()       const { return impl.handler==nullptr; }
+    size_t   byteSize()      const { return impl.handler ? impl.handler->byteSize() : 0; }
+    uint32_t memoryTypeBit() const { return impl.handler ? impl.handler->memoryTypeBit() : 0; }
+
+  private:
+    explicit TransientHeap(AbstractGraphicsApi::PTransientHeap&& h):impl(std::move(h)) {}
+
+    AbstractGraphicsApi::PTransientHeap impl;
+
+  friend class Tempest::Device;
+  };
+
 class Attachment final {
   public:
     Attachment()=default;

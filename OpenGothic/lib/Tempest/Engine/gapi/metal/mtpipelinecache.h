@@ -28,13 +28,15 @@ class MtPipelineCache {
     // Serializes on a background thread; the destructor joins it and writes the final state.
     void saveAsync();
 
-    MTL::RenderPipelineState*  render (MTL::Device& dev, MTL::RenderPipelineDescriptor& desc, NS::Error** err);
-    MTL::ComputePipelineState* compute(MTL::Device& dev, MTL::ComputePipelineDescriptor& desc, NS::Error** err);
+    MTL::RenderPipelineState*  render    (MTL::Device& dev, MTL::RenderPipelineDescriptor& desc, NS::Error** err);
+    MTL::RenderPipelineState*  meshRender(MTL::Device& dev, MTL::MeshRenderPipelineDescriptor& desc, NS::Error** err);
+    MTL::ComputePipelineState* compute   (MTL::Device& dev, MTL::ComputePipelineDescriptor& desc, NS::Error** err);
 
   private:
     template<class Desc, class State, class Make, class Add>
     State* create(Desc& desc, NS::Error** err, Make make, Add add);
     void   remember(MTL::RenderPipelineDescriptor& desc);
+    void   remember(MTL::MeshRenderPipelineDescriptor& desc);
     void   remember(MTL::ComputePipelineDescriptor& desc);
 
     std::shared_mutex          sync;
@@ -48,8 +50,9 @@ class MtPipelineCache {
     MTL::Device*               device = nullptr;
     // Copies of every pipeline descriptor created this session: a write rebuilds the archive from them.
     std::mutex                 descSync;
-    std::vector<NsPtr<MTL::RenderPipelineDescriptor>>  renderDesc;
-    std::vector<NsPtr<MTL::ComputePipelineDescriptor>> computeDesc;
+    std::vector<NsPtr<MTL::RenderPipelineDescriptor>>     renderDesc;
+    std::vector<NsPtr<MTL::MeshRenderPipelineDescriptor>> meshDesc;
+    std::vector<NsPtr<MTL::ComputePipelineDescriptor>>    computeDesc;
   };
 
 }

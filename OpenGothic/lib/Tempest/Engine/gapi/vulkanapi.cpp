@@ -418,6 +418,27 @@ AbstractGraphicsApi::PTexture VulkanApi::createStorage(Device* d,
   return PTexture(ptex.handler);
   }
 
+AbstractGraphicsApi::AttachmentMemReq VulkanApi::attachmentMemReq(Device* d, TextureFormat frm,
+                                                                  uint32_t w, uint32_t h) const {
+  auto& dx = *reinterpret_cast<Detail::VDevice*>(d);
+  return dx.allocator.attachmentMemReq(frm, w, h);
+  }
+
+AbstractGraphicsApi::PTransientHeap VulkanApi::createTransientHeap(Device* d, size_t byteSize,
+                                                                   uint32_t memoryTypeBits) {
+  auto& dx = *reinterpret_cast<Detail::VDevice*>(d);
+  return dx.allocator.allocTransientHeap(byteSize, memoryTypeBits);
+  }
+
+AbstractGraphicsApi::PTexture VulkanApi::createAliasedTexture(Device* d, TransientHeap& heap, size_t offset,
+                                                              TextureFormat frm, uint32_t w, uint32_t h) {
+  auto& dx    = *reinterpret_cast<Detail::VDevice*>(d);
+  auto& vHeap = reinterpret_cast<Detail::VTransientHeap&>(heap);
+  Detail::VTexture buf = dx.allocator.allocAliased(vHeap, offset, w, h, frm);
+  Detail::DSharedPtr<Detail::VTexture*> pbuf(new Detail::VTextureWithFbo(std::move(buf)));
+  return PTexture(pbuf.handler);
+  }
+
 AbstractGraphicsApi::PRtAs VulkanApi::createBottomAccelerationStruct(Device* d, const RtGeometry* geom, size_t size) {
   auto& dx = *reinterpret_cast<VDevice*>(d);
 

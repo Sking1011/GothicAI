@@ -136,6 +136,8 @@ class Encoder<Tempest::CommandBuffer> {
     // the backend holds it until the sizes or formats change. Requires Device::properties().temporalUpscale.
     void upscaleTemporal(const Attachment& color, const ZBuffer& depth, const Attachment& motion, StorageImage& dst,
                          const TemporalUpscaleDesc& desc, const Attachment* reactive = nullptr);
+    // Synchronizes reuse of physically aliased transient heap memory between distinct passes. Outside of a render pass.
+    void aliasBarrier();
 
   private:
     explicit Encoder(CommandBuffer* ow);

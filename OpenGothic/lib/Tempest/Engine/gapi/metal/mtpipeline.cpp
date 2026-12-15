@@ -119,7 +119,7 @@ MTL::RenderPipelineState& MtPipeline::inst(const MtFboLayout& lay, size_t stride
 
     NS::Error* error = nullptr;
     TempestLoadProbe::PipelineScope pipelineProbe(TempestLoadProbe::Graphics);
-    ix.pso = NsPtr<MTL::RenderPipelineState>(device.impl->newRenderPipelineState(mdesc.get(),MTL::PipelineOptionNone,nullptr,&error));
+    ix.pso = NsPtr<MTL::RenderPipelineState>(device.psoCache.meshRender(*device.impl,*mdesc,&error));
     pipelineProbe.stop();
     mtAssert(ix.pso.get(),error);
     } else {

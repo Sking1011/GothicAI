@@ -261,6 +261,17 @@ inline MTL::RenderStages nativeFormat(ShaderReflection::Stage st) {
   return MTL::RenderStages(stageFlags);
   }
 
+class MtTransientHeap : public AbstractGraphicsApi::TransientHeap {
+  public:
+    MtTransientHeap(MtDevice& d, size_t size);
+    ~MtTransientHeap() override = default;
+
+    size_t byteSize() const override { return size; }
+
+    NsPtr<MTL::Heap> impl;
+    size_t           size = 0;
+  };
+
 class MtDevice : public AbstractGraphicsApi::Device {
   public:
     MtDevice(std::string_view name, bool validation);
@@ -307,6 +318,8 @@ class MtDevice : public AbstractGraphicsApi::Device {
     NsPtr<MTL::Device>         impl;
     NsPtr<MTL::CommandQueue>   queue;
     NsPtr<MTL::CommandQueue>   uploadQueue;
+    NsPtr<MTL::Event>          aliasEvent;
+    std::atomic_uint64_t       aliasEventValue{0};
 
     std::condition_variable    devIdleCv;
     std::mutex                 devIdleSync;

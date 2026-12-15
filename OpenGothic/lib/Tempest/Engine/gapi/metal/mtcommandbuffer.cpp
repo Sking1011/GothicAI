@@ -316,6 +316,16 @@ void MtCommandBuffer::barrier(const AbstractGraphicsApi::SyncDesc&, const Abstra
   // nop
   }
 
+void MtCommandBuffer::aliasBarrier() {
+  T_SKIP_PASS();
+  setEncoder(E_None, nullptr);
+  if(device.aliasEvent==nullptr)
+    return;
+  const uint64_t val = device.aliasEventValue.fetch_add(1u, std::memory_order_relaxed) + 1u;
+  impl->encodeSignalEvent(device.aliasEvent.get(), val);
+  impl->encodeWait(device.aliasEvent.get(), val);
+  }
+
 void MtCommandBuffer::setEncoder(MtCommandBuffer::EncType e, MTL::RenderPassDescriptor* desc) {
   if(encDraw!=nullptr && e!=E_Draw) {
     if(isDbgRegion) {

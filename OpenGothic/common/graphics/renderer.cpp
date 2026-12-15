@@ -467,9 +467,9 @@ void Renderer::resetViewport(Tempest::Size res, Tempest::Size fullRes) {
   gbufNormal    = device.attachment(TextureFormat::R32U, w,h);
   if(Shaders::options().doMaterialMaps)
     gbufOrm = device.attachment(TextureFormat::RGBA8, w,h);
-  wet.diffuse = Attachment();
-  wet.normal  = Attachment();
-  wet.orm     = Attachment();
+  wet.diffuse.release();
+  wet.normal.release();
+  wet.orm.release();
   worldDecals.resetAttachments();
   dof.output.release();
   motionBlur.output.release();
@@ -860,11 +860,14 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   FrameProfile::Scope recTiming(FrameProfile::Zone::EncodeRecord);
   const bool markersOn = EncodeBatchOpt::isProfileMarkersEnabled(settings.encodeProfileMarkers);
   using namespace RenderGraph;
-  transientPool.beginFrame();
+  transientPool.beginFrame(&cmd);
   frameGraph.beginFrame(ResNone);
   struct FrameScope final {
     Renderer& self;
     ~FrameScope() {
+      self.wet.diffuse.release();
+      self.wet.normal.release();
+      self.wet.orm.release();
       self.dof.output.release();
       self.motionBlur.output.release();
       self.transientPool.endFrame();
@@ -1021,14 +1024,14 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
   // SSAO needs only the depth: ahead of the shadow maps its compute runs under their vertex work on Metal
   prepareSSAO(cmd, wview);
-  frameGraph.recordPass("SSAO", ResDepth | ResGBuffer, ResSSAO);
+  frameGraph.recordPass("SSAO", ResDepth | ResGBuffer, ResSSAO, QueueKind::AsyncCompute);
   preShadowTiming.finish();
 
   drawShadowMap(cmd, fId, wview);
   prepareEpipolar(cmd, wview);
 
   drawVsm(cmd, fId, wview);
-  frameGraph.recordPass("Shadows", ResDepth | ResGBuffer, ResShadows);
+  frameGraph.recordPass("Shadows", ResDepth | ResGBuffer, ResShadows, QueueKind::AsyncCompute);
 
   { FrameProfile::Scope timing(FrameProfile::Zone::EncodeMain), inner(FrameProfile::Zone::EncodeLightingInner, markersOn); prepareIrradiance(cmd, wview); }
   prepareExposure(cmd, wview);
@@ -1042,7 +1045,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   prepareGiAmbientHalf(cmd, wview);
   prepareSurfels(cmd, wview);
     }
-  frameGraph.recordPass("LightingPrep", ResGBuffer | ResSky | ResDepth | ResShadows, ResClouds | ResGI);
+  frameGraph.recordPass("LightingPrep", ResGBuffer | ResSky | ResDepth | ResShadows, ResClouds | ResGI, QueueKind::AsyncCompute);
 
   if(grassStudy!=GrassContact::None) {
     // Capture the shader's classes directly, before any exposure, fog or antialiasing.
@@ -1075,6 +1078,10 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     drawSurfaceReflections(cmd, wview);
     frameGraph.recordPass("SurfaceRefl", ResSceneOpaque | ResGBuffer | ResDepth | ResSky, ResSurfaceRefl | ResSceneLinear);
     }
+  // Wetness G-Buffer outputs are never read after SurfaceRefl: release early so WaterRefl/HairOit/DoF/MotionBlur alias their heap bytes.
+  wet.diffuse.release();
+  wet.normal.release();
+  wet.orm.release();
   lightingInnerTiming.finish();
   lightingTiming.finish();
 

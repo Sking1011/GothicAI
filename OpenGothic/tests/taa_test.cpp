@@ -1906,6 +1906,98 @@ void renderGraphMath() {
   fg.beginFrame(ResNone);
   fg.recordPass("Fog", ResSceneLinear | ResDepth, ResFog);
   require(fg.missingDependencyCount() == 1u, "unproduced read increments missingDependencyCount");
+
+  // 7. Physical heap aliasing (PoolModel::acquireAliased): cross-format/cross-size packing, alignment & barriers.
+  {
+    PoolModel ap;
+    ap.beginFrame();
+    bool alloc = false, barrier = false;
+    const RenderGraph::AttachmentDesc fullRgba8{TextureFormat::RGBA8, 2560u, 1440u};
+    const RenderGraph::AttachmentDesc fullR32u {TextureFormat::R32U,  2560u, 1440u};
+    const uint64_t align64k = 65536u;
+    const uint64_t szRgba8  = fullRgba8.estimatedBytes();   // 14.7 MiB
+    const uint64_t szRgba16 = fullRgba16f.estimatedBytes(); // 29.5 MiB
+    const uint64_t szHalf16 = halfRgba16f.estimatedBytes(); // 7.37 MiB
+
+    // WetSurfaces holds 3 full-res targets concurrently.
+    const uint32_t w0 = ap.acquireAliased(fullRgba8, szRgba8, align64k, "wet.diffuse", alloc, barrier);
+    const uint32_t w1 = ap.acquireAliased(fullR32u,  szRgba8, align64k, "wet.normal",  alloc, barrier);
+    const uint32_t w2 = ap.acquireAliased(fullRgba8, szRgba8, align64k, "wet.orm",     alloc, barrier);
+    require(alloc && !barrier, "initial wet allocations need no alias barrier");
+    require(ap.slots()[w0].heapOffset == 0u, "first aliased slot placed at offset 0");
+    require((ap.slots()[w1].heapOffset % align64k) == 0u && ap.slots()[w1].heapOffset >= szRgba8,
+            "second live slot respects alignment and does not overlap first");
+    require((ap.slots()[w2].heapOffset % align64k) == 0u && ap.slots()[w2].heapOffset >= ap.slots()[w1].heapOffset + szRgba8,
+            "third live slot does not overlap second");
+    ap.release(w0);
+    ap.release(w1);
+    ap.release(w2);
+
+    // MotionBlur requests a COMPLETELY DIFFERENT format (RGBA16F full-res) after WetSurfaces released:
+    // must physically alias starting at offset 0 and request an alias barrier!
+    const uint32_t mbOut = ap.acquireAliased(fullRgba16f, szRgba16, align64k, "motionBlur.output", alloc, barrier);
+    require(alloc && barrier, "cross-format reuse of freed physical heap range emits alias barrier");
+    require(ap.slots()[mbOut].heapOffset == 0u, "RGBA16F motionBlur.output physically aliases offset 0 freed by wet.*");
+    const uint32_t dofHalf = ap.acquireAliased(halfRgba16f, szHalf16, align64k, "dof.halfColor", alloc, barrier);
+    require(ap.slots()[dofHalf].heapOffset >= szRgba16 && (ap.slots()[dofHalf].heapOffset % align64k) == 0u,
+            "concurrent half-res slot packs right after live motionBlur.output");
+    ap.release(dofHalf);
+    ap.release(mbOut);
+
+    const PoolStats ast = ap.stats();
+    require(ast.activeCount == 0u, "aliased pool has zero active slots at frame end");
+    require(ast.physicalAliasReuses >= 2u, "cross-format physical heap overlaps counted");
+    require(ast.aliasBarriers >= 2u, "alias barriers recorded for overlapping physical reuse");
+    require(ast.heapHighWater < ast.requestedBytes, "physical heap high-water strictly smaller than requested sum");
+
+    // Steady-state Frame 2: zero GPU re-allocations, first acquire signals cross-frame alias barrier.
+    ap.beginFrame();
+    const uint32_t w0f2 = ap.acquireAliased(fullRgba8, szRgba8, align64k, "wet.diffuse", alloc, barrier);
+    require(!alloc && w0f2 == w0 && barrier, "Frame 2 reuses slot without alloc and emits cross-frame alias barrier");
+    ap.release(w0f2);
+
+    // Heap generation growth retires old generation slots cleanly without leaking active slots.
+    ap.beginFrame();
+    const uint32_t liveOld = ap.acquireAliased(fullRgba8, szRgba8, align64k, "old.live", alloc, barrier);
+    ap.advanceHeapGeneration(128ull * 1024ull * 1024ull);
+    const uint32_t liveNew = ap.acquireAliased(fullRgba16f, szRgba16, align64k, "new.live", alloc, barrier);
+    require(alloc && ap.slots()[liveNew].heapOffset == 0u && ap.slots()[liveNew].heapGeneration == 1u,
+            "new generation places cleanly at offset 0");
+    ap.release(liveOld);
+    ap.release(liveNew);
+    std::vector<uint32_t> oldSlots;
+    ap.collectOldGenerationSlots(oldSlots);
+    require(!oldSlots.empty(), "old generation slots collected for recycling");
+  }
+
+  // 8. Compiling FrameGraph DAG: dead-pass culling, lifetimes, coalesced barriers & AsyncCompute cross-queue syncs.
+  {
+    FrameGraph cfg;
+    cfg.beginFrame(ResNone);
+    cfg.recordPass("SkyPrepare",       ResNone,                     ResSky,                        QueueKind::Graphics);
+    cfg.recordPass("GBuffer",          ResNone,                     ResGBuffer | ResDepth,         QueueKind::Graphics);
+    cfg.recordPass("SSAO",             ResGBuffer | ResDepth,       ResSSAO,                       QueueKind::AsyncCompute);
+    cfg.recordPass("DeadDebugPass",    ResGBuffer,                  ResFog,                        QueueKind::Graphics);
+    cfg.recordPass("DirectAndAmbient", ResGBuffer | ResDepth | ResSSAO | ResSky, ResSceneLinear,   QueueKind::Graphics);
+    cfg.recordPass("Tonemapping",      ResSceneLinear,              ResFinal,                      QueueKind::Graphics);
+
+    const auto plan = cfg.compile(ResFinal);
+    require(plan.livePasses.size() == 5u, "5 passes reachable from ResFinal");
+    require(plan.culledPasses.size() == 1u && plan.culledPasses[0] == 3u, "unreachable DeadDebugPass culled");
+    require(plan.asyncComputePasses == 1u, "1 live AsyncCompute pass identified");
+    require(plan.crossQueueSyncs == 2u, "2 cross-queue syncs (GBuffer->SSAO and SSAO->DirectAndAmbient)");
+    require(!plan.lifetimes.empty() && !plan.barriers.empty(), "lifetimes and coalesced barriers populated");
+    // Verify GBuffer -> SSAO coalesces ResGBuffer | ResDepth into a SINGLE barrier edge.
+    uint32_t gbufToSsaoEdges = 0;
+    for(const auto& e : plan.barriers) {
+      if(e.srcPass == 1u && e.dstPass == 2u) {
+        ++gbufToSsaoEdges;
+        require(e.resourceMask == (ResGBuffer | ResDepth) && e.crossQueue,
+                "GBuffer->SSAO edge coalesces ResGBuffer|ResDepth and marks crossQueue");
+        }
+      }
+    require(gbufToSsaoEdges == 1u, "exactly one coalesced barrier edge between GBuffer and SSAO");
+  }
   }
 
 void aquaticFloraMath() {

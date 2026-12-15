@@ -183,9 +183,12 @@ void Renderer::drawWetSurfaces(Tempest::Encoder<Tempest::CommandBuffer>& cmd, co
   if(sz.w<=0 || sz.h<=0 || (wet.state.wetness<=0.001f && !shoreOn && !sprayOn && !envOn))
     return;
 
-  auto& outDiff = usesAttachment(wet.diffuse, TextureFormat::RGBA8, sz);
-  auto& outNorm = usesAttachment(wet.normal,  TextureFormat::R32U,  sz);
-  auto& outOrm  = usesAttachment(wet.orm,     TextureFormat::RGBA8, sz);
+  wet.diffuse = transientPool.acquire(TextureFormat::RGBA8, sz, "wet.diffuse");
+  wet.normal  = transientPool.acquire(TextureFormat::R32U,  sz, "wet.normal");
+  wet.orm     = transientPool.acquire(TextureFormat::RGBA8, sz, "wet.orm");
+  auto& outDiff = wet.diffuse.attachment();
+  auto& outNorm = wet.normal.attachment();
+  auto& outOrm  = wet.orm.attachment();
 
   const auto& scene    = wview.sceneGlobals();
   const bool  decOn    = worldDecals.activeThisFrame();

@@ -144,6 +144,11 @@ class Device {
     // Use the texture after uploadReady() returns true.
     Texture2d             textureAsync(const Pixmap& pm, const bool mips = true);
     Attachment            attachment (TextureFormat frm, const uint32_t w, const uint32_t h, const bool mips = false);
+    AbstractGraphicsApi::AttachmentMemReq
+                          attachmentMemReq(TextureFormat frm, const uint32_t w, const uint32_t h) const;
+    TransientHeap         transientHeap(size_t byteSize, uint32_t memoryTypeBits = ~0u);
+    Attachment            attachment (const TransientHeap& heap, size_t offset,
+                                      TextureFormat frm, const uint32_t w, const uint32_t h);
     ZBuffer               zbuffer    (TextureFormat frm, const uint32_t w, const uint32_t h);
     StorageImage          image2d    (TextureFormat frm, const uint32_t w, const uint32_t h, const bool mips = false);
     StorageImage          image3d    (TextureFormat frm, const uint32_t w, const uint32_t h, const uint32_t d, const bool mips = false);

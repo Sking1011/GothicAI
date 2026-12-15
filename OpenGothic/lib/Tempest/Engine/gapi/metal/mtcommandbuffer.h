@@ -65,6 +65,7 @@ class MtCommandBuffer : public AbstractGraphicsApi::CommandBuffer {
     void dispatchIndirect(const AbstractGraphicsApi::Buffer& indirect, size_t offset) override;
 
     void barrier       (const AbstractGraphicsApi::SyncDesc& sd, const AbstractGraphicsApi::BarrierDesc* desc, size_t cnt) override;
+    void aliasBarrier  () override;
     void generateMipmap(AbstractGraphicsApi::Texture& image, uint32_t texWidth, uint32_t texHeight, uint32_t mipLevels) override;
     void copy          (AbstractGraphicsApi::Buffer& dst, size_t offset,
                         AbstractGraphicsApi::Texture& src, uint32_t width, uint32_t height, uint32_t mip) override;

@@ -1609,6 +1609,23 @@ void VCommandBuffer::barrier(const AbstractGraphicsApi::SyncDesc& s, const Abstr
                        memCount, &memBarrier, 0, nullptr, imgCount, imgBarrier);
   }
 
+void VCommandBuffer::aliasBarrier() {
+  if(state==NoRecording || impl==nullptr)
+    return;
+  if(state==RenderPass)
+    endRendering();
+  resState.flush(*this);
+  VkMemoryBarrier mb = {};
+  mb.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+  mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+  mb.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+  vkCmdPipelineBarrier(impl,
+                       VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                       VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                       VkDependencyFlags(0),
+                       1, &mb, 0, nullptr, 0, nullptr);
+  }
+
 void VCommandBuffer::vkCmdBeginRenderingKHR(VkCommandBuffer impl, const VkRenderingInfo* info) {
   if(device.props.hasDynRendering) {
     device.vkCmdBeginRenderingKHR(impl,info);

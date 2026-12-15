@@ -121,6 +121,7 @@ class VCommandBuffer:public AbstractGraphicsApi::CommandBuffer {
 
     void bless(AbstractGraphicsApi::Texture& tex, ResourceLayout layout);
     void barrier(const AbstractGraphicsApi::SyncDesc& s, const AbstractGraphicsApi::BarrierDesc* desc, size_t cnt) override;
+    void aliasBarrier() override;
 
     void generateMipmap(AbstractGraphicsApi::Texture& image, uint32_t texWidth, uint32_t texHeight, uint32_t mipLevels) override;
 

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <atomic>
+#include <mutex>
 
 namespace Tempest {
 namespace Detail {
@@ -13,6 +14,22 @@ namespace Detail {
 class VDevice;
 class VBuffer;
 class VTexture;
+class VAllocator;
+
+class VTransientHeap : public AbstractGraphicsApi::TransientHeap {
+  public:
+    VTransientHeap(VAllocator& alloc, VkDeviceMemory mem, size_t size, uint32_t typeId);
+    ~VTransientHeap() override;
+
+    size_t   byteSize()      const override { return size; }
+    uint32_t memoryTypeBit() const override { return typeId < 32u ? (uint32_t(1u) << typeId) : 0u; }
+
+    VAllocator*    alloc  = nullptr;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    size_t         size   = 0;
+    uint32_t       typeId = 0;
+    std::mutex     bindSync;
+  };
 
 class VAllocator {
   private:
@@ -69,6 +86,12 @@ class VAllocator {
     VBuffer  alloc(const void *mem, size_t size, MemUsage usage, BufferHeap bufHeap);
     VTexture alloc(const Pixmap &pm, uint32_t mip, VkFormat format);
     VTexture alloc(const uint32_t w, const uint32_t h, const uint32_t d, const uint32_t mip, TextureFormat frm, bool imageStore);
+    AbstractGraphicsApi::AttachmentMemReq
+             attachmentMemReq(TextureFormat frm, uint32_t w, uint32_t h) const;
+    AbstractGraphicsApi::PTransientHeap
+             allocTransientHeap(size_t byteSize, uint32_t memoryTypeBits);
+    VTexture allocAliased(VTransientHeap& heap, size_t offset, uint32_t w, uint32_t h, TextureFormat frm);
+    void     freeTransientMemory(VkDeviceMemory mem, size_t size, uint32_t typeId);
     void     free(Allocation& page);
     void     free(VTexture& buf);
 

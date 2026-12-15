@@ -46,6 +46,57 @@ MtTexture::MtTexture(MtDevice& d, const uint32_t w, const uint32_t h, const uint
   impl = alloc(frm,w,h,depth,mipCnt,MTL::StorageModePrivate,usage);
   }
 
+static NsPtr<MTL::TextureDescriptor> makeAttachmentDescriptor(TextureFormat frm, uint32_t w, uint32_t h,
+                                                              MTL::TextureUsage usage) {
+  auto desc = NsPtr<MTL::TextureDescriptor>::init();
+  if(desc==nullptr)
+    throw std::system_error(GraphicsErrc::OutOfHostMemory);
+  desc->setTextureType(MTL::TextureType2D);
+  desc->setPixelFormat(nativeFormat(frm));
+  desc->setWidth(w);
+  desc->setHeight(h);
+  desc->setDepth(1);
+  desc->setMipmapLevelCount(1);
+  desc->setCpuCacheMode(MTL::CPUCacheModeDefaultCache);
+  desc->setStorageMode(MTL::StorageModePrivate);
+  desc->setHazardTrackingMode(MTL::HazardTrackingModeTracked);
+  desc->setUsage(usage);
+  desc->setAllowGPUOptimizedContents(true);
+  MTL::TextureSwizzleChannels sw;
+  sw.red   = MTL::TextureSwizzleRed;
+  sw.green = MTL::TextureSwizzleGreen;
+  sw.blue  = MTL::TextureSwizzleBlue;
+  sw.alpha = MTL::TextureSwizzleAlpha;
+  desc->setSwizzle(sw);
+  return desc;
+  }
+
+AbstractGraphicsApi::AttachmentMemReq MtTexture::attachmentMemReq(MtDevice& d, TextureFormat frm,
+                                                                  uint32_t w, uint32_t h) {
+  MTL::TextureUsage usage = MTL::TextureUsageRenderTarget | MTL::TextureUsageShaderRead;
+  if(d.prop.hasAtomicFormat(frm) && d.useNativeImageAtomic())
+    usage |= MTL::TextureUsageShaderAtomic;
+  auto desc = makeAttachmentDescriptor(frm, w, h, usage);
+  const MTL::SizeAndAlign sa = d.impl->heapTextureSizeAndAlign(desc.get());
+  AbstractGraphicsApi::AttachmentMemReq req;
+  req.size           = size_t(sa.size);
+  req.alignment      = std::max<size_t>(size_t(sa.align), 1u);
+  req.memoryTypeBits = 1u;
+  return req;
+  }
+
+MtTexture::MtTexture(MtDevice& d, MtTransientHeap& heap, size_t offset,
+                     const uint32_t w, const uint32_t h, TextureFormat frm)
+  :dev(d), heapOwner(&heap), mipCnt(1) {
+  MTL::TextureUsage usage = MTL::TextureUsageRenderTarget | MTL::TextureUsageShaderRead;
+  if(d.prop.hasAtomicFormat(frm) && d.useNativeImageAtomic())
+    usage |= MTL::TextureUsageShaderAtomic;
+  auto desc = makeAttachmentDescriptor(frm, w, h, usage);
+  impl = NsPtr<MTL::Texture>(heap.impl->newTexture(desc.get(), NS::UInteger(offset)));
+  if(impl==nullptr)
+    throw std::system_error(GraphicsErrc::OutOfVideoMemory);
+  }
+
 MtTexture::MtTexture(MtDevice& dev, const Pixmap& pm, uint32_t mipCnt, TextureFormat frm, bool wait)
   :dev(dev), mipCnt(mipCnt) {
   const uint32_t         smip  = (isCompressedFormat(frm) ? mipCnt : 1);

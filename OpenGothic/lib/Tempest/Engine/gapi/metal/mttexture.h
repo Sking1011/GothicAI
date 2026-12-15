@@ -10,14 +10,20 @@ namespace Tempest {
 namespace Detail {
 
 class MtDevice;
+class MtTransientHeap;
 struct MtFence;
 
 class MtTexture : public Tempest::AbstractGraphicsApi::Texture {
   public:
     MtTexture(MtDevice &d,
               const uint32_t w, const uint32_t h, const uint32_t depth, uint32_t mips, TextureFormat frm, bool storageTex);
+    MtTexture(MtDevice &d, MtTransientHeap& heap, size_t offset,
+              const uint32_t w, const uint32_t h, TextureFormat frm);
     MtTexture(MtDevice &d, const Pixmap& pm, uint32_t mips, TextureFormat frm, bool wait = true);
     ~MtTexture();
+
+    static AbstractGraphicsApi::AttachmentMemReq attachmentMemReq(MtDevice& d, TextureFormat frm,
+                                                                  uint32_t w, uint32_t h);
 
     NonUniqResId syncId() const override { return NonUniqResId::I_None; }
     uint32_t     mipCount() const override;
@@ -29,9 +35,10 @@ class MtTexture : public Tempest::AbstractGraphicsApi::Texture {
 
     MTL::Texture&       view(ComponentMapping m, uint32_t mipLevel);
 
-    MtDevice&           dev;
-    NsPtr<MTL::Buffer>  linearMem;
-    NsPtr<MTL::Texture> impl;
+    MtDevice&                             dev;
+    AbstractGraphicsApi::PTransientHeap   heapOwner;
+    NsPtr<MTL::Buffer>                    linearMem;
+    NsPtr<MTL::Texture>                   impl;
     const uint32_t      mipCnt = 0;
 
   private:

@@ -123,7 +123,7 @@ void MtDescriptorArray::fillBuffer(MtDevice& dev, AbstractGraphicsApi::Buffer** 
     uint32_t len;
     // 4 bytes of padding
     };
-  argsBuf = MtBuffer(dev, nullptr, cnt*sizeof(spvBufferDescriptor), MTL::ResourceStorageModePrivate);
+  argsBuf = MtBuffer(dev, nullptr, cnt*sizeof(spvBufferDescriptor), MTL::ResourceStorageModeShared);
 
   std::unique_ptr<spvBufferDescriptor[]> addr(new spvBufferDescriptor[cnt]);
   args.reserve(cnt);

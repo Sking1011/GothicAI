@@ -249,6 +249,35 @@ Attachment Device::attachment(TextureFormat frm, const uint32_t w, const uint32_
   return Attachment(std::move(t));
   }
 
+AbstractGraphicsApi::AttachmentMemReq Device::attachmentMemReq(TextureFormat frm, const uint32_t w, const uint32_t h) const {
+  if(!devProps.hasSamplerFormat(frm) && !devProps.hasAttachFormat(frm))
+    throw std::system_error(Tempest::GraphicsErrc::UnsupportedTextureFormat, formatName(frm));
+  if(w>devProps.tex2d.maxSize || h>devProps.tex2d.maxSize)
+    throw std::system_error(Tempest::GraphicsErrc::TooLargeTexture, std::to_string(std::max(w,h)));
+  return api.attachmentMemReq(dev, frm, w, h);
+  }
+
+TransientHeap Device::transientHeap(size_t byteSize, uint32_t memoryTypeBits) {
+  if(byteSize==0)
+    return TransientHeap();
+  return TransientHeap(api.createTransientHeap(dev, byteSize, memoryTypeBits));
+  }
+
+Attachment Device::attachment(const TransientHeap& heap, size_t offset,
+                              TextureFormat frm, const uint32_t w, const uint32_t h) {
+  if(!devProps.hasSamplerFormat(frm) && !devProps.hasAttachFormat(frm))
+    throw std::system_error(Tempest::GraphicsErrc::UnsupportedTextureFormat, formatName(frm));
+  if(w>devProps.tex2d.maxSize || h>devProps.tex2d.maxSize)
+    throw std::system_error(Tempest::GraphicsErrc::TooLargeTexture, std::to_string(std::max(w,h)));
+  if(heap.isEmpty())
+    return attachment(frm, w, h, false);
+  auto ptex = api.createAliasedTexture(dev, *heap.impl.handler, offset, frm, w, h);
+  if(ptex.handler==nullptr)
+    return attachment(frm, w, h, false);
+  Texture2d t(*this, std::move(ptex), w, h, 1, frm, false);
+  return Attachment(std::move(t));
+  }
+
 ZBuffer Device::zbuffer(TextureFormat frm, const uint32_t w, const uint32_t h) {
   if(!devProps.hasDepthFormat(frm))
     throw std::system_error(Tempest::GraphicsErrc::UnsupportedTextureFormat, formatName(frm));
