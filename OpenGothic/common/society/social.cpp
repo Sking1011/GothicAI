@@ -592,9 +592,30 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
     } else if(ps.action==SocialAction::TaskDelegate && b!=NoNpc && ps.taskId!=NoTask && ps.taskId<ss.tasks.size()) {
     const auto parent = ss.tasks[ps.taskId];
     if(parent.status==uint8_t(TaskStatus::Active) && parent.deadline>sim.s.now) {
-      createTaskInternal(sim,TaskKind(parent.kind),residentIdOf(sim,a),b,parent.targetNpc,parent.targetObj,
-                         parent.deadline,uint16_t(parent.reward/2),parent.id);
-      ++ss.stats.tasksDelegated;
+      uint32_t childObj = parent.targetObj;
+      bool canDelegate = true;
+      if(parent.kind==uint8_t(TaskKind::DeliverNews)) {
+        const auto srcB = beliefsOf(sim,a);
+        if(parent.targetObj<srcB.size()) {
+          const BeliefSlot wanted = srcB[parent.targetObj];
+          passGossipBelief(sim,a,b,uint8_t(parent.targetObj));
+          const auto dstB = beliefsOf(sim,b);
+          canDelegate = false;
+          for(size_t k=0; k<dstB.size(); ++k)
+            if(dstB[k].kind==wanted.kind && dstB[k].subject==wanted.subject && dstB[k].object==wanted.object) {
+              childObj = uint32_t(k);
+              canDelegate = true;
+              break;
+              }
+          } else {
+          canDelegate = false;
+          }
+        }
+      if(canDelegate) {
+        createTaskInternal(sim,TaskKind(parent.kind),residentIdOf(sim,a),b,parent.targetNpc,childObj,
+                           parent.deadline,uint16_t(parent.reward/2),parent.id);
+        ++ss.stats.tasksDelegated;
+        }
       }
     setCooldown(sim,a,b,sim.world->config.social.pairCooldownSec);
     } else if(ps.action==SocialAction::ShiftHandoff && b!=NoNpc) {
@@ -1153,8 +1174,9 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
         act.end    = detail::toSimTime(sim.s.now+Time(std::max<uint16_t>(5,p.minutes))*60);
         act.minEnd = act.end;
         const uint16_t st = p.state<sim.world->stateNames.size() ? p.state : sim.s.state[p.npc];
-        detail::setState(sim,p.npc,st,ActivityReason::Chosen,sim.s.place[p.npc]);
-        detail::follow(sim,p.npc);
+        detail::setState(sim,p.npc,st,ActivityReason::Chosen,detail::moving(sim.s,p.npc) ? NoPoint : sim.s.place[p.npc]);
+        if(!detail::moving(sim.s,p.npc))
+          detail::follow(sim,p.npc);
         ++ss.stats.patchesApplied;
         detail::emit(sim,EventKind::PatchApplied,p.npc,uint8_t(p.kind),p.point,p.minutes,0);
         break;
@@ -1710,11 +1732,11 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
     if(role==SocialRole::Merchant || role==SocialRole::Innkeeper) ++merchFound;
     }
   if(merchFound<4 && originG<ss.atPoint.size()) {
-    uint32_t q[24]; size_t qh = 0, qt = 0;
+    uint32_t q[24]; size_t qh = 0, qt = 0, visited = 0;
     q[qt++] = originG;
-    while(qh<qt && merchFound<4) {
+    while(qh<qt && merchFound<4 && visited<64) {
       const uint32_t g = q[qh++];
-      for(uint32_t e=w.edgeBegin[g]; e<w.edgeBegin[g+1] && qt<24; ++e) {
+      for(uint32_t e=w.edgeBegin[g]; e<w.edgeBegin[g+1] && qt<24 && merchFound<4 && visited<64; ++e) {
         const uint32_t nb = w.edgeTo[e];
         bool seen = false;
         for(size_t k=0; k<qt; ++k) if(q[k]==nb) { seen = true; break; }
@@ -1722,8 +1744,9 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
           q[qt++] = nb;
           if(nb<ss.atPoint.size()) {
             for(uint32_t p:ss.atPoint[nb]) {
+              if(++visited>64 || merchFound>=4) break;
               const auto role = SocialRole(ss.socialRole[p]);
-              if((role==SocialRole::Merchant || role==SocialRole::Innkeeper) && merchFound<4) {
+              if(role==SocialRole::Merchant || role==SocialRole::Innkeeper) {
                 const size_t before = candNpcs.size();
                 addCand(p);
                 if(candNpcs.size()>before) ++merchFound;
