@@ -1,4 +1,5 @@
 #include "clustervoxels.h"
+#include "foliageprojection.h"
 
 #include <algorithm>
 #include <bit>
@@ -40,6 +41,39 @@ ClusterLod::Point normalize3(const ClusterLod::Point& v, const ClusterLod::Point
     return fallback;
   const double inv = 1.0 / std::sqrt(len2);
   return {float(double(v[0]) * inv), float(double(v[1]) * inv), float(double(v[2]) * inv)};
+  }
+
+void transformBough(const FoliageInstance& instance, std::vector<ClusterLod::Vertex>& vertices) {
+  const auto& m = instance.transform;
+  // Cofactor rows give the inverse transpose up to the signed determinant.
+  std::array<ClusterLod::Point, 3> normal;
+  for(size_t i = 0; i < 3; ++i) {
+    const auto* a = &m[4 * ((i + 1) % 3)];
+    const auto* b = &m[4 * ((i + 2) % 3)];
+    normal[i] = {a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
+    }
+  const float det = m[0]*normal[0][0] + m[1]*normal[0][1] + m[2]*normal[0][2];
+  if(!std::isfinite(det) || det == 0.f)
+    throw std::invalid_argument("Invalid bough transform");
+  for(auto& row : normal)
+    for(float& x : row)
+      x /= det;
+
+  vertices.resize(instance.vertices.size());
+  for(size_t k = 0; k < vertices.size(); ++k) {
+    const auto& src = instance.vertices[k];
+    const auto& p = src.position;
+    const auto& n = src.normal;
+    auto& dst = vertices[k];
+    for(size_t i = 0; i < 3; ++i) {
+      dst.position[i] = m[4*i]*p[0] + m[4*i+1]*p[1] + m[4*i+2]*p[2] + m[4*i+3];
+      dst.normal[i] = normal[i][0]*n[0] + normal[i][1]*n[1] + normal[i][2]*n[2];
+      }
+    dst.normal = normalize3(dst.normal);
+    dst.uv = src.uv;
+    const uint32_t open = ((src.color >> 24u) * instance.openness + 127u) / 255u;
+    dst.color = (src.color & 0xFFFFFFu) | (open << 24u);
+    }
   }
 
 ClusterLod::Sphere mergeSpheres(const ClusterLod::Sphere& a, const ClusterLod::Sphere& b) {
@@ -87,6 +121,48 @@ uint32_t morton3D(const ClusterLod::Point& p, const ClusterLod::Point& bmin, con
          (expandBits10(norm(p[2], bmin[2], bmax[2])) << 2u);
   }
 
+// A balanced k-d tree over the original transition group centers. The groups
+// themselves stay in Morton order because their indices are part of the DAG.
+struct GroupCenter {
+  ClusterLod::Point point;
+  uint32_t          index;
+  };
+
+void partitionCenters(std::span<GroupCenter> nodes, size_t axis = 0) {
+  if(nodes.size() < 2)
+    return;
+  const size_t mid = nodes.size() / 2;
+  std::nth_element(nodes.begin(), nodes.begin() + ptrdiff_t(mid), nodes.end(), [axis](const auto& a, const auto& b) {
+    return a.point[axis] < b.point[axis];
+    });
+  partitionCenters(nodes.first(mid), (axis + 1) % 3);
+  partitionCenters(nodes.subspan(mid + 1), (axis + 1) % 3);
+  }
+
+using GroupDistance = std::pair<double, uint32_t>;
+
+GroupDistance nearestGroup(std::span<const GroupCenter> nodes, const ClusterLod::Point& p,
+                           size_t axis = 0, GroupDistance best = {Infinity, 0u}) {
+  if(nodes.empty())
+    return best;
+  const size_t mid = nodes.size() / 2;
+  const auto& c = nodes[mid].point;
+  const double dx = double(p[0]) - double(c[0]);
+  const double dy = double(p[1]) - double(c[1]);
+  const double dz = double(p[2]) - double(c[2]);
+  best = std::min(best, GroupDistance{dx * dx + dy * dy + dz * dz, nodes[mid].index});
+  const double split = double(p[axis]) - double(c[axis]);
+  auto first = nodes.first(mid);
+  auto second = nodes.subspan(mid + 1);
+  if(split > 0.)
+    std::swap(first, second);
+  best = nearestGroup(first, p, (axis + 1) % 3, best);
+  // Search through equal distances to preserve the original lowest-index tie break.
+  if(split * split <= best.first)
+    best = nearestGroup(second, p, (axis + 1) % 3, best);
+  return best;
+  }
+
 std::array<float, 3> sampleTextureLinear(const TextureSample& tex, float u, float v) {
   if(tex.width == 0u || tex.height == 0u || tex.rgba8.size() < size_t(tex.width) * size_t(tex.height) * 4u)
     return {1.f, 1.f, 1.f};
@@ -127,7 +203,9 @@ std::array<float, 3> sampleTextureLinear(const TextureSample& tex, float u, floa
 
 struct Int3 {
   int32_t x = 0, y = 0, z = 0;
+  uint32_t region = 0; // independent source set within a crown level
   bool operator<(const Int3& o) const {
+    if(region != o.region) return region < o.region;
     if(x != o.x) return x < o.x;
     if(y != o.y) return y < o.y;
     return z < o.z;
@@ -145,6 +223,7 @@ int32_t floorDiv2(int32_t v) {
 
 struct VoxelAccum {
   double areaSum      = 0.0;
+  double moment[3]    = {};
   double projX        = 0.0;
   double projY        = 0.0;
   double projZ        = 0.0;
@@ -238,7 +317,7 @@ PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGr
     }
 
   double maxDiff = 0.0;
-  for(int a = 0; a < 3; ++a) {
+  for(size_t a = 0; a < 3; ++a) {
     if(contTrans[a].empty())
       continue;
     double contCovSum = 0.0;
@@ -260,9 +339,110 @@ PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGr
   return res;
   }
 
+// Preserve the mean visible albedo of the six orthographic views. Interior
+// voxels keep their original shade. Only the existing 4-bit luma field changes.
+PorosityEval fitVisibleTone(std::span<BuiltBrickEntry> bricks, const FoliageProjection::Reference& ref,
+                            double faceArea) {
+  struct Surface {
+    int32_t depth = 0;
+    uint16_t* attr = nullptr;
+    double base = 0, step = 0;
+    double luma() const {
+      uint8_t normal, openness;
+      int delta;
+      unpackVoxelAttr(*attr,normal,delta,openness);
+      return std::clamp(base + step*delta,0.,1.);
+      }
+    };
+  using Ends = std::array<Surface,2>;
+  std::map<std::pair<int32_t,int32_t>,Ends> columns[3];
+  for(auto& entry : bricks) {
+    auto& b = entry.brick;
+    const auto& p = entry.brickCoord;
+    std::array<float,3> rgb;
+    for(size_t k=0; k<3; ++k)
+      rgb[k] = srgbToLinear(float(b.baseAlbedo[k])/255.f);
+    const double base = linearLuma(rgb);
+    // Flat bricks otherwise round the entire delta range to zero. One unit
+    // gives them the smallest representable adjustment without changing RGB.
+    if(b.albedoSpread==0 && base>0.)
+      b.albedoSpread = 1;
+    size_t rank = 0;
+    for(uint64_t mask=b.occMask; mask; mask&=mask-1) {
+      const int i = std::countr_zero(mask);
+      const int32_t pos[] = {4*p.x+(i&3),4*p.y+((i>>2)&3),4*p.z+(i>>4)};
+      for(size_t d=0; d<3; ++d) {
+        const auto u = (d+1)%3, v = (d+2)%3;
+        if(!b.surfaces.empty()) {
+          // One deterministic subpixel ray per column. All depth layers
+          // must sample the same position when fitting the visible tone.
+          const uint32_t key = uint32_t(pos[u])*0x9e3779b1u + uint32_t(pos[v])*0x85ebca77u;
+          const uint32_t sample = (key^(key>>16))*0x7feb352du;
+          const uint32_t code = b.surfaces[rank];
+          const double x = double((code>>(4*u))&15u)+0.5-(double(sample&255u)+0.5)/16.;
+          const double y = double((code>>(4*v))&15u)+0.5-(double((sample>>8)&255u)+0.5)/16.;
+          const double radius = double((code>>12)+1u)*(16./24.);
+          if(x*x+y*y>radius*radius)
+            continue;
+          }
+        auto& ends = columns[d][{pos[u],pos[v]}];
+        const Surface sample {pos[d],&b.voxelAttrs[rank],base,double(b.albedoSpread)/(255.*7.)};
+        if(!ends[0].attr || pos[d]<ends[0].depth)
+          ends[0] = sample;
+        if(!ends[1].attr || pos[d]>ends[1].depth)
+          ends[1] = sample;
+        }
+      ++rank;
+      }
+    }
+
+  PorosityEval result;
+  // Alternate the constraints since a corner can be visible in several views.
+  // Diffuse rounding residuals along each view instead of brightening all tips.
+  for(size_t pass=0; pass<=6; ++pass) {
+    for(size_t view=0; view<6; ++view) {
+      const size_t d = view/2, side = view%2;
+      const auto& cols = columns[d];
+      const double size = double(cols.size());
+      const double goal = ref.tone[view];
+      if(cols.empty()) {
+        result.maxAxisDiffPp = std::max(result.maxAxisDiffPp,float(100*ref.area[d]/ref.box[d]));
+        continue;
+        }
+      double sum = 0;
+      for(const auto& [key,ends] : cols)
+        sum += ends[side].luma();
+      if(pass==6) {
+        const double diff = std::fabs(size*faceArea-ref.area[d])/ref.box[d];
+        result.maxAxisDiffPp = std::max(result.maxAxisDiffPp,float(100*diff));
+        if(goal>1e-6)
+          result.linearToneDiffPct = std::max(result.linearToneDiffPct,float(100*std::fabs(sum/size-goal)/goal));
+        continue;
+        }
+      const double change = goal-sum/size;
+      double carry = 0;
+      for(const auto& [key,ends] : cols) {
+        const auto& s = ends[side];
+        if(s.step==0)
+          continue;
+        const double desired = std::clamp(s.luma()+change+carry,0.,1.);
+        const int delta = int(std::clamp(std::round((desired-s.base)/s.step),-8.,7.));
+        uint8_t normal, openness;
+        int old;
+        unpackVoxelAttr(*s.attr,normal,old,openness);
+        *s.attr = packVoxelAttr(normal,delta,openness);
+        carry = std::clamp(desired-s.luma(),-s.step,s.step);
+        }
+      }
+    }
+  return result;
+  }
+
 // Independent bricks round in the same direction on thin shoots. Reconcile overlapping
 // projections across the whole crown before packing, starting with the least certain cells.
-void balanceCoverage(const std::map<Int3, VoxelAccum>& grid, std::map<Int3, uint64_t>& masks) {
+void balanceCoverage(const std::map<Int3, VoxelAccum>& grid, std::map<Int3, uint64_t>& masks,
+                     const FoliageProjection::Reference* ref, const FoliageProjection& projection,
+                     const ClusterLod::Point& origin, double edge) {
   struct Column {
     double trans = 1.;
     int hits = 0;
@@ -277,7 +457,7 @@ void balanceCoverage(const std::map<Int3, VoxelAccum>& grid, std::map<Int3, uint
   std::vector<Cell> cells;
   cells.reserve(grid.size());
   for(const auto& [p,v] : grid) {
-    const Int3 b = {floorDiv4(p.x), floorDiv4(p.y), floorDiv4(p.z)};
+    const Int3 b = {floorDiv4(p.x), floorDiv4(p.y), floorDiv4(p.z), p.region};
     const auto bit = 1ull << ((p.x & 3) + 4*(p.y & 3) + 16*(p.z & 3));
     auto& mask = masks.at(b);
     const bool occupied = (mask & bit)!=0;
@@ -291,9 +471,26 @@ void balanceCoverage(const std::map<Int3, VoxelAccum>& grid, std::map<Int3, uint
     cells.push_back(c);
     }
   double excess[3] = {};
-  for(int a=0; a<3; ++a)
+  for(size_t a=0; a<3; ++a) {
+    if(ref) {
+      excess[a] = -ref->area[a]/(edge*edge);
+      for(auto& [key,col] : columns[a]) {
+        const auto [u,v] = key;
+        col.trans = 1.-projection.coverage(a,a==1 ? v : u,a==1 ? u : v,origin,edge);
+        }
+      }
     for(const auto& [key,col] : columns[a])
-      excess[a] += double(col.hits>0) - (1.-col.trans);
+      excess[a] += double(col.hits>0) - (ref ? 0. : 1.-col.trans);
+    }
+  if(ref) {
+    // Prefer opening columns that are truly empty in the original silhouette.
+    for(auto& c : cells) {
+      const bool occupied = (*c.mask & c.bit)!=0;
+      for(const auto* col : c.col)
+        if(col->hits==int(occupied))
+          c.cost += occupied ? 1.-col->trans : col->trans;
+      }
+    }
   std::stable_sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.cost<b.cost; });
   for(const auto& c : cells) {
     const bool occupied = (*c.mask & c.bit)!=0;
@@ -535,7 +732,7 @@ std::map<Int3, VoxelAccum> downsampleGrid2x(const std::map<Int3, VoxelAccum>& fi
     };
   std::map<Int3, ParentCell> grouped;
   for(const auto& [c, acc] : fine) {
-    const Int3 p {floorDiv2(c.x), floorDiv2(c.y), floorDiv2(c.z)};
+    const Int3 p {floorDiv2(c.x), floorDiv2(c.y), floorDiv2(c.z), c.region};
     const uint32_t dx = uint32_t(c.x - p.x * 2);
     const uint32_t dy = uint32_t(c.y - p.y * 2);
     const uint32_t dz = uint32_t(c.z - p.z * 2);
@@ -568,6 +765,8 @@ std::map<Int3, VoxelAccum> downsampleGrid2x(const std::map<Int3, VoxelAccum>& fi
     for(const VoxelAccum* a : pc.ch) {
       if(!a) continue;
       out.areaSum     += a->areaSum;
+      for(size_t i=0; i<3; ++i)
+        out.moment[i] += a->moment[i];
       out.projX       += a->projX;
       out.projY       += a->projY;
       out.projZ       += a->projZ;
@@ -578,6 +777,10 @@ std::map<Int3, VoxelAccum> downsampleGrid2x(const std::map<Int3, VoxelAccum>& fi
       out.normalSum[1]+= a->normalSum[1];
       out.normalSum[2]+= a->normalSum[2];
       out.opennessSum += a->opennessSum;
+      if(a->areaSum > out.ownerWeight) {
+        out.ownerHint = a->ownerHint;
+        out.ownerWeight = a->areaSum;
+        }
       if(a->boneId != NoBone)
         boneW[a->boneId] += a->boneWeight;
       }
@@ -702,6 +905,8 @@ void packBricksIntoClusters(std::vector<BuiltBrickEntry>& entries,
     }
   }
 
+#include "crownbake.inl"
+
 } // namespace
 
 uint8_t encodeOctNormal4x2(const ClusterLod::Point& n) {
@@ -755,34 +960,55 @@ uint32_t voxelRank(uint64_t occMask, uint32_t voxelIdx) {
   return uint32_t(std::popcount(occMask & belowMask));
   }
 
-BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOptions& options) {
+BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOptions& config) {
   BuildResult result;
   result.graph = graph;
 
-  if(graph.clusters.empty() || options.materialIsFoliage.empty() || options.levelCount == 0u)
+  if(graph.clusters.empty() || config.materialIsFoliage.empty() || config.levelCount == 0u)
     return result;
 
-  const uint32_t levelCount = std::min<uint32_t>(options.levelCount, MaxVoxelLevels);
-  const float posStep       = (options.positionStep > 0.f && std::isfinite(options.positionStep))
-                                ? options.positionStep
+  const uint32_t levelCount = std::min<uint32_t>(config.levelCount, MaxVoxelLevels);
+  const float posStep       = (config.positionStep > 0.f && std::isfinite(config.positionStep))
+                                ? config.positionStep
                                 : ClusterPages::MinObjectPositionStep;
   // Snap base voxel size to a positive multiple of posStep so brick corners stay lattice-exact.
-  const float baseVoxelCm   = std::max(posStep, std::floor(options.baseVoxelSizeCm / posStep + 0.5f) * posStep);
-  const float errMult       = (options.transitionErrorMult > 0.f && std::isfinite(options.transitionErrorMult))
-                                ? options.transitionErrorMult
+  const float crownStep = std::max(posStep, std::round(config.baseVoxelSizeCm/posStep)*posStep);
+  // The last fine level meets the first coarse level. A 4 cm crown therefore
+  // starts a near shoot at 5 mm, preserving sub-centimetre gaps at the first cut.
+  const bool split = config.closedFoliage && !config.instances.empty();
+  const float nearStep = split ? std::max(posStep,std::round(crownStep/posStep/float(1u<<(levelCount-1u)))*posStep)
+                               : crownStep;
+  const float errMult       = (config.transitionErrorMult > 0.f && std::isfinite(config.transitionErrorMult))
+                                ? config.transitionErrorMult
                                 : 1.0f;
-  const float v0CutErrCm    = baseVoxelCm * errMult;
-  const uint32_t maxTriPerGrp = std::max<uint32_t>(1u, options.maxTriClustersPerGroup);
+  const bool contours = config.sectorMaterial != ClusterLod::NoGroup;
+  if(contours && (!split || config.sectorMaterial >= config.materialIsFoliage.size() ||
+                  !config.materialIsFoliage[config.sectorMaterial]))
+    throw std::invalid_argument("Missing solid sector or remaining boughs");
+  const uint32_t maxTriPerGrp = std::max<uint32_t>(1u, config.maxTriClustersPerGroup);
+  if(!config.shootIds.empty() && (config.shootIds.size()!=graph.clusters.size() ||
+     std::ranges::any_of(graph.clusters, [](const auto& c) { return c.level!=0 || c.refinedGroup!=ClusterLod::NoGroup; })))
+    throw std::invalid_argument("Expected one shoot ID per leaf of an unsimplified contour mesh");
+
+  const bool crownBake = !config.crownSkin.empty();
+  const float crownLevelMult = config.crownLevelMult==0.f ? errMult : config.crownLevelMult;
+  // The first parent doubles the cell size. Equal errors remove V0 from every cut.
+  if(config.crownLevelMult!=0.f && (!crownBake || !std::isfinite(crownLevelMult) || crownLevelMult<=errMult*0.5f))
+    throw std::invalid_argument("Separate crown thresholds require a reachable first voxel level");
+  if(crownBake && (config.crownSkin.size()!=config.instances.size() || config.shootIds.empty() ||
+                   config.rigBones.empty() || split || levelCount!=MaxVoxelLevels))
+    throw std::invalid_argument("Crown hierarchy needs a rig, contour IDs and one binding per shoot");
 
   // Prune coarse foliage triangle clusters whose ownError >= v0CutErrCm so V0 voxels replace them
   // cleanly right at errorCm = v0CutErrCm (exact watertight cut: ownErr < v0CutErrCm <= parErr).
   result.graph.clusters.clear();
   result.graph.clusters.reserve(graph.clusters.size());
   for(const auto& c : graph.clusters) {
-    const bool isFol = (c.material < options.materialIsFoliage.size() && options.materialIsFoliage[c.material] != 0u);
+    const bool isFol = (c.material < config.materialIsFoliage.size() && config.materialIsFoliage[c.material] != 0u);
     if(isFol) {
       const float ownErr = (c.refinedGroup == ClusterLod::NoGroup) ? 0.f : graph.groups[c.refinedGroup].errorCm;
-      if(ownErr >= v0CutErrCm)
+      const bool fine = !contours || c.material == config.sectorMaterial;
+      if(ownErr >= (fine ? nearStep : crownStep) * errMult)
         continue;
       }
     result.graph.clusters.push_back(c);
@@ -790,30 +1016,36 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
 
   // Find max surviving triangle cluster level so voxel levels cleanly sit above triangles.
   uint32_t maxTriLevel = 0u;
-  ClusterLod::Point meshBMin = {Infinity, Infinity, Infinity};
-  ClusterLod::Point meshBMax = {-Infinity, -Infinity, -Infinity};
+  ClusterLod::Point triMin = {Infinity, Infinity, Infinity};
+  ClusterLod::Point triMax = {-Infinity, -Infinity, -Infinity};
   for(const auto& c : result.graph.clusters) {
     maxTriLevel = std::max(maxTriLevel, c.level);
     for(size_t a = 0; a < 3u; ++a) {
-      meshBMin[a] = std::min(meshBMin[a], c.bounds.center[a]);
-      meshBMax[a] = std::max(meshBMax[a], c.bounds.center[a]);
+      triMin[a] = std::min(triMin[a], c.bounds.center[a]);
+      triMax[a] = std::max(triMax[a], c.bounds.center[a]);
       }
     }
 
-  result.levelMetrics.resize(levelCount);
-  for(uint32_t lvl = 0; lvl < levelCount; ++lvl)
-    result.levelMetrics[lvl].voxelSizeCm = baseVoxelCm * float(1u << lvl);
-
-  // Process each foliage material independently (strict isolation from bark/trunk!).
-  for(uint32_t mat = 0; mat < options.materialIsFoliage.size(); ++mat) {
-    if(options.materialIsFoliage[mat] == 0u)
-      continue;
+  const auto bakeMaterial = [&](uint32_t mat, const BuildOptions& options) {
+    const bool voxelOnly = options.closedFoliage && !options.instances.empty();
+    const bool fine = split && options.instances.empty();
+    const float baseVoxelCm = crownBake ? std::max(posStep,std::round(crownStep*0.5f/posStep)*posStep)
+                                        : fine ? nearStep : crownStep;
+    const float v0CutErrCm = baseVoxelCm * errMult;
+    auto& metrics = fine ? result.sectorMetrics : result.levelMetrics;
+    const uint32_t levels = crownBake ? CrownLevels : levelCount;
+    metrics.resize(levels);
+    for(uint32_t lvl=0; lvl<levels; ++lvl)
+      metrics[lvl].voxelSizeCm = baseVoxelCm*float(1u<<lvl);
+    auto meshBMin = triMin;
+    auto meshBMax = triMax;
 
     // 1. Collect frontier foliage triangle clusters (ownErr < v0CutErrCm <= parErr) and L0 clusters.
     std::vector<uint32_t> terminalClusters;
     std::vector<uint32_t> l0Clusters;
-    ClusterLod::Point matMin = {Infinity, Infinity, Infinity};
-    for(uint32_t ci = 0; ci < result.graph.clusters.size(); ++ci) {
+    // The remainder uses a tree-local lattice independent of the sector's position.
+    ClusterLod::Point matMin = voxelOnly ? ClusterLod::Point{} : ClusterLod::Point{Infinity, Infinity, Infinity};
+    for(uint32_t ci = 0; !voxelOnly && ci < result.graph.clusters.size(); ++ci) {
       const auto& c = result.graph.clusters[ci];
       if(c.material != mat)
         continue;
@@ -829,8 +1061,8 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
       if(parErr >= v0CutErrCm)
         terminalClusters.push_back(ci);
       }
-    if(terminalClusters.empty() || l0Clusters.empty())
-      continue;
+    if(!voxelOnly && (terminalClusters.empty() || l0Clusters.empty()))
+      return;
 
     // Snap global grid origin to posStep so all voxel coordinates are exact on the position lattice.
     const ClusterLod::Point gridOrigin = {
@@ -841,50 +1073,51 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
 
     // 2. Partition frontier foliage triangle clusters into Morton-ordered spatial transition groups G_v0_k.
     std::sort(terminalClusters.begin(), terminalClusters.end(), [&](uint32_t a, uint32_t b) {
+      if(crownBake) {
+        const auto ka = crownBranch(config,a), kb = crownBranch(config,b);
+        if(ka!=kb) return ka<kb;
+        }
       const uint32_t ma = morton3D(result.graph.clusters[a].bounds.center, meshBMin, meshBMax);
       const uint32_t mb = morton3D(result.graph.clusters[b].bounds.center, meshBMin, meshBMax);
       if(ma != mb) return ma < mb;
+      if(!config.shootIds.empty() && config.shootIds[a]!=config.shootIds[b])
+        return config.shootIds[a]<config.shootIds[b];
       return a < b;
       });
 
-    struct TransGroupInfo {
-      uint32_t              groupId = 0u;
-      std::vector<uint32_t> triClusters;
-      ClusterLod::Sphere    bounds {{0.f, 0.f, 0.f}, -1.f};
-      };
-    std::vector<TransGroupInfo> v0Groups;
-    for(size_t start = 0; start < terminalClusters.size(); start += maxTriPerGrp) {
-      const size_t end = std::min(terminalClusters.size(), start + maxTriPerGrp);
-      TransGroupInfo tg {};
-      tg.groupId = uint32_t(result.graph.groups.size());
-      for(size_t k = start; k < end; ++k) {
-        const uint32_t ci = terminalClusters[k];
-        auto& c = result.graph.clusters[ci];
-        tg.triClusters.push_back(ci);
-        tg.bounds = mergeSpheres(tg.bounds, c.bounds);
-        c.parentGroup = tg.groupId;
+    const uint32_t firstV0Group = uint32_t(result.graph.groups.size());
+    std::vector<GroupCenter> v0Centers;
+    std::vector<uint32_t> shootRegion(config.crownSkin.size(),ClusterLod::NoGroup);
+    for(size_t start = 0; start < terminalClusters.size();) {
+      size_t end = std::min(terminalClusters.size(), start + maxTriPerGrp);
+      if(crownBake)
+        while(end>start+1 && crownBranch(config,terminalClusters[start])!=crownBranch(config,terminalClusters[end-1]))
+          --end;
+      // Equal shoot IDs have a common sphere and stay adjacent in Morton order.
+      // Never split an attachment between independently streamed transitions.
+      if(!config.shootIds.empty() && end<terminalClusters.size()) {
+        while(end>start && config.shootIds[terminalClusters[end-1]]==config.shootIds[terminalClusters[end]])
+          --end;
+        if(end==start)
+          throw std::invalid_argument("A shoot exceeds the transition group budget");
         }
-      result.graph.groups.push_back(ClusterLod::Group{tg.bounds, v0CutErrCm});
-      v0Groups.push_back(std::move(tg));
-      }
-
-    // Helper: assign a world position to its closest spatial transition group G_v0_k.
-    auto nearestV0Group = [&](const ClusterLod::Point& p) -> uint32_t {
-      uint32_t bestIdx = 0u;
-      double   bestD2  = Infinity;
-      for(uint32_t gi = 0; gi < v0Groups.size(); ++gi) {
-        const auto& c = v0Groups[gi].bounds.center;
-        const double dx = double(p[0]) - double(c[0]);
-        const double dy = double(p[1]) - double(c[1]);
-        const double dz = double(p[2]) - double(c[2]);
-        const double d2 = dx * dx + dy * dy + dz * dz;
-        if(d2 < bestD2) {
-          bestD2  = d2;
-          bestIdx = gi;
+      ClusterLod::Sphere bounds {{0.f, 0.f, 0.f}, -1.f};
+      for(size_t k = start; k < end; ++k) {
+        auto& c = result.graph.clusters[terminalClusters[k]];
+        bounds = mergeSpheres(bounds, c.bounds);
+        c.parentGroup = uint32_t(result.graph.groups.size());
+        if(crownBake) {
+          auto& node = shootRegion.at(config.shootIds[terminalClusters[k]]-1u);
+          if(node!=ClusterLod::NoGroup && node!=c.parentGroup-firstV0Group)
+            throw std::runtime_error("Split shoot transition");
+          node = c.parentGroup-firstV0Group;
           }
         }
-      return bestIdx;
-      };
+      result.graph.groups.push_back(ClusterLod::Group{bounds, v0CutErrCm});
+      v0Centers.push_back({bounds.center, uint32_t(v0Centers.size())});
+      start = end;
+      }
+    partitionCenters(v0Centers);
 
     // 3. Surface-voxelize all L0 foliage triangles into V0 grid (area-weighted + 3-axis Beer-Lambert).
     const TextureSample* matTex = (mat < options.materialTextures.size() && !options.materialTextures[mat].rgba8.empty())
@@ -894,16 +1127,34 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
     double l0AreaSum = 0.0;
     double l0LumaAreaSum = 0.0;
 
-    for(uint32_t ci : l0Clusters) {
-      const auto& c = result.graph.clusters[ci];
-      for(uint32_t ti = 0; ti < c.triangleCount; ++ti) {
-        const uint32_t i0 = result.graph.vertexIndices[c.vertexOffset + result.graph.indices[c.indexOffset + ti * 3u + 0u]];
-        const uint32_t i1 = result.graph.vertexIndices[c.vertexOffset + result.graph.indices[c.indexOffset + ti * 3u + 1u]];
-        const uint32_t i2 = result.graph.vertexIndices[c.vertexOffset + result.graph.indices[c.indexOffset + ti * 3u + 2u]];
-        const auto& v0 = result.graph.vertices[i0];
-        const auto& v1 = result.graph.vertices[i1];
-        const auto& v2 = result.graph.vertices[i2];
+    const bool closed = options.closedFoliage || !options.instances.empty();
+    FoliageProjection projection;
+    if(closed) {
+      if(options.instances.empty()) {
+        for(uint32_t ci : l0Clusters) {
+          const auto& c = result.graph.clusters[ci];
+          for(uint32_t j=0; j<c.vertexCount; ++j)
+            projection.include(graph.vertices[graph.vertexIndices[c.vertexOffset+j]].position);
+          }
+        } else {
+        std::vector<ClusterLod::Vertex> bough;
+        for(const auto& instance : options.instances) {
+          transformBough(instance,bough);
+          for(const auto& v : bough)
+            projection.include(v.position);
+          }
+        }
+      projection.prepare();
+      }
 
+    // Neighboring faces on one needle often share both a voxel and a palette texel.
+    uint32_t sourceIndex = 0, region = 0;
+    Int3 lastCell {};
+    VoxelAccum* lastAccum = nullptr;
+    std::array<float, 2> lastUv {Infinity, Infinity};
+    std::array<float, 3> lastRgb {};
+    const auto accumulate = [&](const ClusterLod::Vertex& v0, const ClusterLod::Vertex& v1,
+                                const ClusterLod::Vertex& v2, uint16_t triBone) {
         const double e1x = double(v1.position[0]) - double(v0.position[0]);
         const double e1y = double(v1.position[1]) - double(v0.position[1]);
         const double e1z = double(v1.position[2]) - double(v0.position[2]);
@@ -919,7 +1170,7 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         const double cz = e1x * e2y - e1y * e2x;
         const double area = 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
         if(!(area > 1e-12))
-          continue;
+          return;
 
         const double maxEdge = std::max({
           std::sqrt(e1x * e1x + e1y * e1y + e1z * e1z),
@@ -930,10 +1181,14 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         const uint32_t sampleCount = subN * subN;
         const double   sampleArea  = area / double(sampleCount);
 
-        auto unpackColor = [](uint32_t rgba, std::array<float, 3>& linRgb, float& alpha) {
-          linRgb[0] = srgbToLinear(float(rgba & 0xFFu) / 255.f);
-          linRgb[1] = srgbToLinear(float((rgba >> 8u) & 0xFFu) / 255.f);
-          linRgb[2] = srgbToLinear(float((rgba >> 16u) & 0xFFu) / 255.f);
+        auto unpackColor = [&](uint32_t rgba, std::array<float, 3>& linRgb, float& alpha) {
+          if(matTex && matTex->vertexRgbIsWind) {
+            linRgb = {1.f, 1.f, 1.f};
+            } else {
+            linRgb[0] = srgbToLinear(float(rgba & 0xFFu) / 255.f);
+            linRgb[1] = srgbToLinear(float((rgba >> 8u) & 0xFFu) / 255.f);
+            linRgb[2] = srgbToLinear(float((rgba >> 16u) & 0xFFu) / 255.f);
+            }
           alpha     = float((rgba >> 24u) & 0xFFu) / 255.f;
           };
         std::array<float, 3> c0Lin {}, c1Lin {}, c2Lin {};
@@ -941,20 +1196,13 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         unpackColor(v0.color, c0Lin, a0);
         unpackColor(v1.color, c1Lin, a1);
         unpackColor(v2.color, c2Lin, a2);
-        // With a spruce atlas, RGB holds wind weights. Alpha still carries baked openness.
-        if(matTex && matTex->vertexRgbIsWind)
-          c0Lin = c1Lin = c2Lin = {1.f, 1.f, 1.f};
-
-        const uint16_t triBone = (!graph.skin.empty() && i0 < graph.skin.size())
-                                   ? ((graph.skin[i0].weight >= 128u) ? graph.skin[i0].first : graph.skin[i0].second)
-                                   : uint16_t(NoBone);
 
         const ClusterLod::Point centroid = {
           float((double(v0.position[0]) + double(v1.position[0]) + double(v2.position[0])) / 3.0),
           float((double(v0.position[1]) + double(v1.position[1]) + double(v2.position[1])) / 3.0),
           float((double(v0.position[2]) + double(v1.position[2]) + double(v2.position[2])) / 3.0),
           };
-        const uint32_t triOwnerV0 = nearestV0Group(centroid);
+        uint32_t triOwnerV0 = crownBake ? sourceIndex : voxelOnly ? 0u : ClusterLod::NoGroup;
 
         // Stratified regular sub-triangle barycentric grid (exact area partition into subN^2 sub-triangles).
         for(uint32_t r = 0; r < subN; ++r) {
@@ -990,20 +1238,32 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
               float(w0 * double(c0Lin[2]) + w1 * double(c1Lin[2]) + w2 * double(c2Lin[2])),
               };
             if(matTex) {
-              const auto texLin = sampleTextureLinear(*matTex, u, v);
-              linRgb[0] *= texLin[0];
-              linRgb[1] *= texLin[1];
-              linRgb[2] *= texLin[2];
+              if(lastUv[0]!=u || lastUv[1]!=v) {
+                lastUv = {u, v};
+                lastRgb = sampleTextureLinear(*matTex, u, v);
+                }
+              linRgb[0] *= lastRgb[0];
+              linRgb[1] *= lastRgb[1];
+              linRgb[2] *= lastRgb[2];
               }
+            if(closed && r==0 && col==0)
+              projection.add(v0.position,v1.position,v2.position,linearLuma(linRgb));
             const float open = float(w0 * double(a0) + w1 * double(a1) + w2 * double(a2));
 
             const Int3 gc {
               int32_t(std::floor((double(pos[0]) - double(gridOrigin[0])) / double(baseVoxelCm))),
               int32_t(std::floor((double(pos[1]) - double(gridOrigin[1])) / double(baseVoxelCm))),
-              int32_t(std::floor((double(pos[2]) - double(gridOrigin[2])) / double(baseVoxelCm))),
+              int32_t(std::floor((double(pos[2]) - double(gridOrigin[2])) / double(baseVoxelCm))), region,
               };
-            VoxelAccum& acc = v0Grid[gc];
+            if(!lastAccum || lastCell != gc) {
+              lastCell = gc;
+              lastAccum = &v0Grid[gc];
+              }
+            VoxelAccum& acc = *lastAccum;
             acc.areaSum      += sampleArea;
+            if(crownBake)
+              for(size_t axis=0; axis<3; ++axis)
+                acc.moment[axis] += double(pos[axis])*sampleArea;
             // Coverage follows geometric area, independent of artist-authored shading normals.
             acc.projX        += 0.5 * std::fabs(cx) / sampleCount;
             acc.projY        += 0.5 * std::fabs(cy) / sampleCount;
@@ -1016,6 +1276,8 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
             acc.normalSum[2] += sampleArea * double(nrm[2]);
             acc.opennessSum  += sampleArea * double(open);
             if(sampleArea > acc.ownerWeight) {
+              if(triOwnerV0 == ClusterLod::NoGroup)
+                triOwnerV0 = nearestGroup(v0Centers, centroid).second;
               acc.ownerWeight = sampleArea;
               acc.ownerHint   = triOwnerV0;
               }
@@ -1027,14 +1289,67 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
             l0LumaAreaSum += sampleArea * double(linearLuma(linRgb));
             }
           }
+        };
+
+    if(options.instances.empty()) {
+      for(uint32_t ci : l0Clusters) {
+        const auto& c = result.graph.clusters[ci];
+        for(uint32_t ti = 0; ti < c.triangleCount; ++ti) {
+          const auto vertex = [&](uint32_t k) {
+            return graph.vertexIndices[c.vertexOffset + graph.indices[c.indexOffset + ti * 3u + k]];
+            };
+          const uint32_t i0 = vertex(0u);
+          const uint16_t bone = i0 < graph.skin.size()
+                                  ? (graph.skin[i0].weight >= 128u ? graph.skin[i0].first : graph.skin[i0].second)
+                                  : uint16_t(NoBone);
+          accumulate(graph.vertices[i0], graph.vertices[vertex(1u)], graph.vertices[vertex(2u)], bone);
+          }
+        }
+      } else {
+      // Only one posed bough is live at a time.
+      std::vector<ClusterLod::Vertex> vertices;
+      for(const auto& instance : options.instances) {
+        if(crownBake) {
+          region = shootRegion.at(sourceIndex);
+          if(region==ClusterLod::NoGroup)
+            throw std::runtime_error("Crown source without a contour");
+          }
+        transformBough(instance, vertices);
+        for(const auto& t : instance.triangles) {
+          const auto [a,b,c] = t.vertices;
+          if(t.material != mat || a >= vertices.size() || b >= vertices.size() || c >= vertices.size())
+            throw std::invalid_argument("Invalid bough triangle");
+          accumulate(vertices[a], vertices[b], vertices[c], instance.bone);
+          }
+        ++sourceIndex;
         }
       }
 
-    if(v0Grid.empty())
-      continue;
+    if(v0Grid.empty()) {
+      if(voxelOnly)
+        throw std::runtime_error("Empty voxel-only crown");
+      return;
+      }
+    if(voxelOnly) {
+      // Sort bricks by the occupied extent of the transformed instances, which
+      // can be entirely outside the triangle mesh bounds.
+      meshBMin = {Infinity, Infinity, Infinity};
+      meshBMax = {-Infinity, -Infinity, -Infinity};
+      for(const auto& [gc, acc] : v0Grid) {
+        const int32_t cell[] = {gc.x, gc.y, gc.z};
+        for(size_t a = 0; a < 3; ++a) {
+          meshBMin[a] = std::min(meshBMin[a], float(cell[a]) * baseVoxelCm);
+          meshBMax[a] = std::max(meshBMax[a], (float(cell[a]) + 1.f) * baseVoxelCm);
+          }
+        }
+      }
 
     // Finalize V0 optical coverage via Beer-Lambert law per voxel.
-    const double v0FaceArea = double(baseVoxelCm) * double(baseVoxelCm);
+    // An axis ray through a closed needle crosses an entry and an exit face.
+    // Halve only the projected optical depth, retaining both faces for shading.
+    const auto reference = closed ? projection.finish() : FoliageProjection::Reference{};
+    const auto* ref = closed ? &reference : nullptr;
+    const double v0FaceArea = double(baseVoxelCm) * double(baseVoxelCm) * (closed ? 2.0 : 1.0);
     for(auto& [gc, acc] : v0Grid) {
       acc.covX = 1.0 - std::exp(-acc.projX / v0FaceArea);
       acc.covY = 1.0 - std::exp(-acc.projY / v0FaceArea);
@@ -1047,14 +1362,19 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
     std::map<Int3, VoxelAccum> curGrid = std::move(v0Grid);
     std::vector<uint32_t> prevLevelClusterIndices;
 
-    for(uint32_t lvl = 0; lvl < levelCount; ++lvl) {
+    if(crownBake)
+      result.motionErrors = crownMotionBounds(config,baseVoxelCm);
+    std::vector<CrownNode> nodes;
+    if(crownBake)
+      nodes = crownLeaves(config,shootRegion,firstV0Group,uint32_t(v0Centers.size()));
+    for(uint32_t lvl = 0; lvl < levels; ++lvl) {
       const float voxelSizeCm = baseVoxelCm * float(1u << lvl);
       const uint32_t clusterLevel = maxTriLevel + 1u + lvl;
 
       // Group voxels into 4x4x4 bricks.
       std::map<Int3, std::array<const VoxelAccum*, 64>> brickCells;
       for(const auto& [gc, acc] : curGrid) {
-        const Int3 bc {floorDiv4(gc.x), floorDiv4(gc.y), floorDiv4(gc.z)};
+        const Int3 bc {floorDiv4(gc.x), floorDiv4(gc.y), floorDiv4(gc.z), gc.region};
         const uint32_t lx = uint32_t(gc.x - bc.x * 4);
         const uint32_t ly = uint32_t(gc.y - bc.y * 4);
         const uint32_t lz = uint32_t(gc.z - bc.z * 4);
@@ -1067,68 +1387,49 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
       std::map<Int3, uint64_t> binaryMasks;
       for(const auto& [bc, cells] : brickCells)
         binaryMasks.emplace(bc, chooseMask(cells));
-      balanceCoverage(curGrid, binaryMasks);
+      const double faceArea = double(voxelSizeCm)*voxelSizeCm;
+      balanceCoverage(curGrid, binaryMasks, ref, projection, gridOrigin, voxelSizeCm);
       uint32_t occupiedSum = 0u;
       for(const auto& [bc, cells] : brickCells) {
-        const auto mask = binaryMasks.at(bc);
+        auto mask = binaryMasks.at(bc);
+        // The binary projection can discard the entire front layer of a
+        // shoot. Keep additional samples where a partial surface is visible.
+        if(crownBake)
+          for(size_t i=0; i<cells.size(); ++i)
+            if(cells[i] && isotropicCov(*cells[i])>=0.45)
+              mask |= uint64_t(1)<<i;
         occupiedSum += uint32_t(std::popcount(mask));
-        buildBrickFromCellMap(bc, cells, mask, options.baseRoughness, levelBricks.emplace_back());
+        if(crownBake)
+          crownBricks(config,bc,cells,mask,result.motionErrors,levelBricks,gridOrigin,voxelSizeCm);
+        else
+          buildBrickFromCellMap(bc, cells, mask, options.baseRoughness, levelBricks.emplace_back());
         }
-      const auto q = evaluateLevelQuality(curGrid, levelBricks, refLinearLuma);
-      result.levelMetrics[lvl].brickCount        += uint32_t(levelBricks.size());
-      result.levelMetrics[lvl].occupiedVoxels    += occupiedSum;
-      result.levelMetrics[lvl].porosityDiffPp     = std::max(result.levelMetrics[lvl].porosityDiffPp, q.maxAxisDiffPp);
-      result.levelMetrics[lvl].linearToneDiffPct  = std::max(result.levelMetrics[lvl].linearToneDiffPct, q.linearToneDiffPct);
+      const auto q = ref ? fitVisibleTone(levelBricks, *ref, faceArea)
+                         : evaluateLevelQuality(curGrid, levelBricks, refLinearLuma);
+      metrics[lvl].brickCount        += uint32_t(levelBricks.size());
+      metrics[lvl].occupiedVoxels    += occupiedSum;
+      metrics[lvl].porosityDiffPp     = std::max(metrics[lvl].porosityDiffPp, q.maxAxisDiffPp);
+      metrics[lvl].linearToneDiffPct  = std::max(metrics[lvl].linearToneDiffPct, q.linearToneDiffPct);
 
-      // Partition into spatial refinedGroups:
-      //   lvl == 0: use v0Groups (whose children are terminal triangle clusters).
-      //   lvl >  0: create new groups from prevLevelClusterIndices (<= 8 voxel clusters per group).
-      std::vector<uint32_t> curLevelClusterIndices;
-      if(lvl == 0u) {
-        std::vector<std::vector<BuiltBrickEntry>> byV0Group(v0Groups.size());
-        for(auto& be : levelBricks) {
-          const uint32_t gi = (be.ownerGroup < v0Groups.size()) ? be.ownerGroup : 0u;
-          byV0Group[gi].push_back(std::move(be));
-          }
-        // Guarantee no v0Group is left without a V0 voxel parent (prevents holes on ultra-sparse groups).
-        for(uint32_t gi = 0; gi < v0Groups.size(); ++gi) {
-          if(byV0Group[gi].empty()) {
-            // Synthesize a 1-voxel representative brick at the group's centroid.
-            const auto& cPos = v0Groups[gi].bounds.center;
-            const Int3 gc {
-              int32_t(std::floor((double(cPos[0]) - double(gridOrigin[0])) / double(voxelSizeCm))),
-              int32_t(std::floor((double(cPos[1]) - double(gridOrigin[1])) / double(voxelSizeCm))),
-              int32_t(std::floor((double(cPos[2]) - double(gridOrigin[2])) / double(voxelSizeCm))),
-              };
-            const Int3 bc {floorDiv4(gc.x), floorDiv4(gc.y), floorDiv4(gc.z)};
-            const uint32_t lx = uint32_t(gc.x - bc.x * 4);
-            const uint32_t ly = uint32_t(gc.y - bc.y * 4);
-            const uint32_t lz = uint32_t(gc.z - bc.z * 4);
-            const uint32_t vIdx = lx | (ly << 2u) | (lz << 4u);
-            BuiltBrickEntry syn {};
-            syn.brickCoord = bc;
-            syn.ownerGroup = gi;
-            syn.brick.occMask = 1ull << vIdx;
-            syn.brick.baseNormalOct = uint16_t(ClusterPages::encodeOctNormal8x2({0.f, 1.f, 0.f}));
-            syn.brick.roughnessToksvig = floatToUnorm8(options.baseRoughness);
-            syn.brick.voxelAttrs.push_back(packVoxelAttr(encodeOctNormal4x2({0.f, 1.f, 0.f}), 0, 15u));
-            byV0Group[gi].push_back(std::move(syn));
-            }
-          const size_t before = result.voxelClusters.size();
-          packBricksIntoClusters(byV0Group[gi], gridOrigin, voxelSizeCm, posStep,
-                                 mat, clusterLevel, v0Groups[gi].groupId,
-                                 meshBMin, meshBMax, result.voxelClusters);
-          for(size_t ci = before; ci < result.voxelClusters.size(); ++ci) {
-            // Expand G_v0_k bounds to enclose both triangle children and V0 voxel parents.
-            result.graph.groups[v0Groups[gi].groupId].bounds =
-              mergeSpheres(result.graph.groups[v0Groups[gi].groupId].bounds, result.voxelClusters[ci].bounds);
-            curLevelClusterIndices.push_back(uint32_t(ci));
-            }
-          }
+      if(crownBake) {
+        packCrownLevel(result,nodes,curGrid,levelBricks,gridOrigin,voxelSizeCm,posStep,mat,clusterLevel,
+                       meshBMin,meshBMax,lvl,crownLevelMult,config.rigBones);
+        continue;
+        }
+
+      // A transition owns one set of bricks and its finer children. Empty sets are
+      // merged below, before encoding the links in either direction.
+      const uint32_t firstGroup = lvl == 0 ? firstV0Group : uint32_t(result.graph.groups.size());
+      std::vector<std::vector<BuiltBrickEntry>> byGroup;
+      const bool noChildren = voxelOnly && lvl == 0u;
+      if(noChildren) {
+        byGroup.push_back(std::move(levelBricks));
+        } else if(lvl == 0u) {
+        byGroup.resize(v0Centers.size());
+        for(auto& be : levelBricks)
+          byGroup[be.ownerGroup].push_back(std::move(be));
         } else {
-        // Group previous level's voxel clusters into spatial parent groups (<= 8 voxel clusters per group,
-        // guarantees each streaming group stays well under 64 KiB!).
-        constexpr size_t MaxVoxelClustersPerGroup = 8u;
+        constexpr size_t stride = 8u;
         std::sort(prevLevelClusterIndices.begin(), prevLevelClusterIndices.end(), [&](uint32_t a, uint32_t b) {
           const uint32_t ma = morton3D(result.voxelClusters[a].bounds.center, meshBMin, meshBMax);
           const uint32_t mb = morton3D(result.voxelClusters[b].bounds.center, meshBMin, meshBMax);
@@ -1136,12 +1437,7 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
           return a < b;
           });
 
-        std::vector<uint32_t> parentGroupIds;
-        std::vector<ClusterLod::Point> parentGroupCenters;
-        // On the final level (lvl == levelCount - 1), collapse into a single root group if small enough.
-        const size_t stride = (lvl + 1u == levelCount && prevLevelClusterIndices.size() <= MaxVoxelClustersPerGroup)
-                                ? std::max<size_t>(1u, prevLevelClusterIndices.size())
-                                : MaxVoxelClustersPerGroup;
+        std::vector<GroupCenter> parentGroupCenters;
         for(size_t start = 0; start < prevLevelClusterIndices.size(); start += stride) {
           const size_t end = std::min(prevLevelClusterIndices.size(), start + stride);
           const uint32_t gid = uint32_t(result.graph.groups.size());
@@ -1156,66 +1452,79 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
             }
           const float errCm = std::max(voxelSizeCm * errMult, maxChildOwnErr + 0.01f);
           result.graph.groups.push_back(ClusterLod::Group{gBounds, errCm});
-          parentGroupIds.push_back(gid);
-          parentGroupCenters.push_back(gBounds.center);
+          parentGroupCenters.push_back({gBounds.center, uint32_t(parentGroupCenters.size())});
           }
 
         // Assign each brick at this level to its closest parent group.
-        std::vector<std::vector<BuiltBrickEntry>> byParent(parentGroupIds.size());
+        partitionCenters(parentGroupCenters);
+        byGroup.resize(parentGroupCenters.size());
         for(auto& be : levelBricks) {
           const ClusterLod::Point bcPos = {
             gridOrigin[0] + (float(be.brickCoord.x) * 4.f + 2.f) * voxelSizeCm,
             gridOrigin[1] + (float(be.brickCoord.y) * 4.f + 2.f) * voxelSizeCm,
             gridOrigin[2] + (float(be.brickCoord.z) * 4.f + 2.f) * voxelSizeCm,
             };
-          uint32_t bestGi = 0u;
-          double   bestD2 = Infinity;
-          for(uint32_t gi = 0; gi < parentGroupCenters.size(); ++gi) {
-            const double dx = double(bcPos[0]) - double(parentGroupCenters[gi][0]);
-            const double dy = double(bcPos[1]) - double(parentGroupCenters[gi][1]);
-            const double dz = double(bcPos[2]) - double(parentGroupCenters[gi][2]);
-            const double d2 = dx * dx + dy * dy + dz * dz;
-            if(d2 < bestD2) {
-              bestD2 = d2;
-              bestGi = gi;
-              }
-            }
-          byParent[bestGi].push_back(std::move(be));
-          }
-
-        for(uint32_t gi = 0; gi < parentGroupIds.size(); ++gi) {
-          if(byParent[gi].empty()) {
-            const auto& cPos = parentGroupCenters[gi];
-            const Int3 gc {
-              int32_t(std::floor((double(cPos[0]) - double(gridOrigin[0])) / double(voxelSizeCm))),
-              int32_t(std::floor((double(cPos[1]) - double(gridOrigin[1])) / double(voxelSizeCm))),
-              int32_t(std::floor((double(cPos[2]) - double(gridOrigin[2])) / double(voxelSizeCm))),
-              };
-            const Int3 bc {floorDiv4(gc.x), floorDiv4(gc.y), floorDiv4(gc.z)};
-            const uint32_t lx = uint32_t(gc.x - bc.x * 4);
-            const uint32_t ly = uint32_t(gc.y - bc.y * 4);
-            const uint32_t lz = uint32_t(gc.z - bc.z * 4);
-            BuiltBrickEntry syn {};
-            syn.brickCoord = bc;
-            syn.brick.occMask = 1ull << (lx | (ly << 2u) | (lz << 4u));
-            syn.brick.baseNormalOct = uint16_t(ClusterPages::encodeOctNormal8x2({0.f, 1.f, 0.f}));
-            syn.brick.roughnessToksvig = floatToUnorm8(options.baseRoughness);
-            syn.brick.voxelAttrs.push_back(packVoxelAttr(encodeOctNormal4x2({0.f, 1.f, 0.f}), 0, 15u));
-            byParent[gi].push_back(std::move(syn));
-            }
-          const size_t before = result.voxelClusters.size();
-          packBricksIntoClusters(byParent[gi], gridOrigin, voxelSizeCm, posStep,
-                                 mat, clusterLevel, parentGroupIds[gi],
-                                 meshBMin, meshBMax, result.voxelClusters);
-          for(size_t ci = before; ci < result.voxelClusters.size(); ++ci) {
-            result.graph.groups[parentGroupIds[gi]].bounds =
-              mergeSpheres(result.graph.groups[parentGroupIds[gi]].bounds, result.voxelClusters[ci].bounds);
-            curLevelClusterIndices.push_back(uint32_t(ci));
-            }
+          const uint32_t bestGi = nearestGroup(parentGroupCenters, bcPos).second;
+          byGroup[bestGi].push_back(std::move(be));
           }
         }
 
-      result.levelMetrics[lvl].clusterCount += uint32_t(curLevelClusterIndices.size());
+      // A small shoot may fit into fewer bricks than it has transition groups.
+      // Link those children to real neighbours instead of adding white, unrigged voxels.
+      auto& groups = result.graph.groups;
+      if(std::ranges::any_of(byGroup, [](const auto& b) { return b.empty(); })) {
+        std::vector<GroupCenter> occupied;
+        std::vector<uint32_t> parent(byGroup.size());
+        for(uint32_t i = 0; i < byGroup.size(); ++i)
+          if(!byGroup[i].empty()) {
+            parent[i] = firstGroup + uint32_t(occupied.size());
+            occupied.push_back({groups[firstGroup + i].bounds.center, i});
+            }
+        if(occupied.empty())
+          throw std::runtime_error("empty voxel level");
+        partitionCenters(occupied);
+        for(uint32_t i = 0; i < byGroup.size(); ++i)
+          if(byGroup[i].empty()) {
+            const auto& src = groups[firstGroup + i];
+            const uint32_t dst = nearestGroup(occupied, src.bounds.center).second;
+            auto& target = groups[firstGroup + dst];
+            target.bounds = mergeSpheres(target.bounds, src.bounds);
+            target.errorCm = std::max(target.errorCm, src.errorCm);
+            parent[i] = parent[dst];
+            }
+        auto reparent = [&](auto& clusters, const auto& children) {
+          for(uint32_t ci : children) {
+            auto& id = clusters[ci].parentGroup;
+            id = parent.at(id - firstGroup);
+            }
+          };
+        if(lvl == 0u)
+          reparent(result.graph.clusters, terminalClusters);
+        else
+          reparent(result.voxelClusters, prevLevelClusterIndices);
+        for(uint32_t i = 0; i < byGroup.size(); ++i)
+          if(!byGroup[i].empty())
+            groups[parent[i]] = groups[firstGroup + i];
+        groups.resize(firstGroup + occupied.size());
+        std::erase_if(byGroup, [](const auto& b) { return b.empty(); });
+        }
+
+      std::vector<uint32_t> curLevelClusterIndices;
+      for(uint32_t i = 0; i < byGroup.size(); ++i) {
+        const size_t before = result.voxelClusters.size();
+        const uint32_t refined = noChildren ? ClusterLod::NoGroup : firstGroup + i;
+        packBricksIntoClusters(byGroup[i], gridOrigin, voxelSizeCm, posStep, mat, clusterLevel,
+                               refined, meshBMin, meshBMax, result.voxelClusters);
+        for(size_t ci = before; ci < result.voxelClusters.size(); ++ci) {
+          if(!noChildren) {
+            auto& bounds = groups[refined].bounds;
+            bounds = mergeSpheres(bounds, result.voxelClusters[ci].bounds);
+            }
+          curLevelClusterIndices.push_back(uint32_t(ci));
+          }
+        }
+
+      metrics[lvl].clusterCount += uint32_t(curLevelClusterIndices.size());
       prevLevelClusterIndices = std::move(curLevelClusterIndices);
 
       if(lvl + 1u < levelCount) {
@@ -1225,6 +1534,11 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         curGrid = std::move(nextGrid);
         }
       }
+
+    // Both controls must have identical masks and brick partitions. Disable
+    // the transition only after computing that partition in the fixed cook.
+    if(crownBake && !config.adaptiveMotion)
+      std::fill(result.motionErrors.begin(),result.motionErrors.end(),KeepBothBones);
 
     // 5. Assign terminal group (errorCm = +Infinity) to the coarsest voxel level so it lands in Root Page!
     if(!prevLevelClusterIndices.empty()) {
@@ -1236,6 +1550,24 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         }
       result.graph.groups.push_back(ClusterLod::Group{termBounds, Infinity});
       }
+    };
+
+  // A closed sector and the remaining crown share a rig and material but never
+  // replace each other. Each bake appends its own groups to the same graph.
+  for(uint32_t mat = 0; mat < config.materialIsFoliage.size(); ++mat) {
+    if(config.materialIsFoliage[mat] == 0u)
+      continue;
+    if(split && (!contours || mat == config.sectorMaterial)) {
+      auto sector = config;
+      sector.instances = {};
+      bakeMaterial(mat, sector);
+      if(contours)
+        continue;
+      }
+    auto crown = config;
+    if(contours)
+      crown.closedFoliage = false;
+    bakeMaterial(mat, crown);
     }
 
   return result;
@@ -1263,23 +1595,41 @@ void encodeVoxelClusterToWords(const VoxelCluster& vc,
     };
 
   brickWordsOut.clear();
-  brickWordsOut.reserve(vc.bricks.size() * BrickHeaderWords);
-  std::vector<uint16_t> flatAttrs;
+  const bool skinned = vc.bricks.front().secondBone!=NoBone;
+  const bool surface = !vc.bricks.front().surfaces.empty();
+  const uint32_t format = surface ? VoxelFormatSurface : (skinned ? VoxelFormatSkinned : VoxelFormatCompact);
+  brickWordsOut.reserve(vc.bricks.size() * (BrickHeaderWords+uint32_t(skinned)));
+  attrWordsOut.clear();
+  uint32_t totalCells = 0;
 
   ClusterLod::Sphere bounds {{0.f, 0.f, 0.f}, -1.f};
   bool anyBone = false;
 
   for(const auto& b : vc.bricks) {
+    if((b.secondBone!=NoBone)!=skinned || (skinned && (b.secondBone>=NoBone || b.boneId>=NoBone ||
+       b.motionError>KeepBothBones || b.boneId>=rigBones.size() || b.secondBone>=rigBones.size())))
+      throw std::runtime_error("Invalid skinned voxel binding");
     if(b.occMask == 0u || b.bx > MaxGridCoord || b.by > MaxGridCoord || b.bz > MaxGridCoord)
       throw std::runtime_error("ClusterVoxels::encodeVoxelClusterToWords: invalid brick mask or coordinates");
     const uint32_t occCount = uint32_t(std::popcount(b.occMask));
     if(b.voxelAttrs.size() != occCount)
       throw std::runtime_error("ClusterVoxels::encodeVoxelClusterToWords: voxelAttrs size mismatch");
-    if(flatAttrs.size() + occCount > 0xFFFFu)
+    if((surface && !skinned) || b.surfaces.size()!=(surface ? occCount : 0u))
+      throw std::runtime_error("Invalid voxel surface table");
+    if(totalCells + occCount > 0xFFFFu)
       throw std::runtime_error("ClusterVoxels::encodeVoxelClusterToWords: total occupied voxels exceed uint16");
 
-    const uint16_t attrStart = uint16_t(flatAttrs.size());
-    flatAttrs.insert(flatAttrs.end(), b.voxelAttrs.begin(), b.voxelAttrs.end());
+    const uint32_t attrStart = totalCells;
+    for(size_t k=0; k<occCount; ++k) {
+      const auto attr = uint32_t(b.voxelAttrs[k]);
+      if(surface)
+        attrWordsOut.push_back(attr | (uint32_t(b.surfaces[k])<<16));
+      else if((totalCells&1u)==0)
+        attrWordsOut.push_back(attr);
+      else
+        attrWordsOut.back() |= attr<<16;
+      ++totalCells;
+      }
 
     const uint16_t boneId = (b.boneId < ClusterPages::MaxTreeBones) ? b.boneId : uint16_t(NoBone);
     if(boneId != NoBone)
@@ -1300,7 +1650,7 @@ void encodeVoxelClusterToWords(const VoxelCluster& vc,
                         (uint32_t(b.roughnessToksvig) << 16u) |
                         (uint32_t(b.albedoSpread) << 24u);
     const uint32_t w5 = uint32_t(attrStart) |
-                        (uint32_t(b.meanCoverage) << 16u);
+                        (uint32_t(b.meanCoverage) << 16u) | (uint32_t(skinned)<<31u);
     brickWordsOut.push_back(w0);
     brickWordsOut.push_back(w1);
     brickWordsOut.push_back(w2);
@@ -1316,7 +1666,7 @@ void encodeVoxelClusterToWords(const VoxelCluster& vc,
       const float y0 = qOriginCm[1] + float(b.by) * vc.voxelSizeCm;
       const float z0 = qOriginCm[2] + float(b.bz) * vc.voxelSizeCm;
       const float span = 4.0f * vc.voxelSizeCm;
-      const ClusterLod::Skin sk {boneId, boneId, 255u};
+      const ClusterLod::Skin sk {boneId, skinned ? b.secondBone : boneId, skinned ? b.weight : uint8_t(255)};
       for(uint32_t cm = 0; cm < 8u; ++cm) {
         const ClusterLod::Point corner = {
           x0 + ((cm & 1u) ? span : 0.f),
@@ -1330,13 +1680,9 @@ void encodeVoxelClusterToWords(const VoxelCluster& vc,
     bounds = mergeSpheres(bounds, bSphere);
     }
 
-  // Pack 16-bit voxel attributes into 32-bit words (2 attrs per word).
-  attrWordsOut.clear();
-  attrWordsOut.resize((flatAttrs.size() + 1u) / 2u, 0u);
-  for(size_t i = 0; i < flatAttrs.size(); ++i) {
-    const uint32_t shift = (i & 1u) ? 16u : 0u;
-    attrWordsOut[i >> 1u] |= (uint32_t(flatAttrs[i]) << shift);
-    }
+  if(skinned)
+    for(const auto& b : vc.bricks)
+      brickWordsOut.push_back(b.secondBone | (uint32_t(b.weight)<<12) | (uint32_t(b.motionError)<<20));
 
   const uint32_t cFlags = ClusterPages::ClusterFlagVoxel |
                           (anyBone ? ClusterPages::ClusterFlagTreeSkin : 0u);
@@ -1348,12 +1694,12 @@ void encodeVoxelClusterToWords(const VoxelCluster& vc,
   headerOut.qOrigin[2]         = qz;
   headerOut.materialAndCounts  = (vc.material & 0xFFFFu) |
                                  ((uint32_t(vc.bricks.size()) & 0xFFu) << 16u) |
-                                 ((VoxelFormatCompact & 0xFFu) << 24u);
+                                 (format << 24u);
   headerOut.bitCounts          = (vc.level & 0x7Fu) << 25u;
   headerOut.colorBitsAndStride = ((BrickHeaderWords & 0xFFu) << 16u) | ((cFlags & 0xFu) << 28u);
   headerOut.baseColor          = vc.baseColor;
   headerOut.qUvOrigin[0]       = int32_t(brickWordsOut.size() + attrWordsOut.size());
-  headerOut.qUvOrigin[1]       = int32_t(flatAttrs.size());
+  headerOut.qUvOrigin[1]       = int32_t(totalCells);
   headerOut.uvStep             = vc.voxelSizeCm;
   }
 
@@ -1365,7 +1711,9 @@ bool validInPageVoxelCluster(const ClusterPages::InPageCluster& cl,
     return false;
   const uint32_t brickCount  = cl.vertexCount();
   const uint32_t voxelFormat = cl.triangleCount();
-  if(brickCount == 0u || brickCount > MaxBricksPerCluster || voxelFormat != VoxelFormatCompact)
+  const bool surface = voxelFormat==VoxelFormatSurface;
+  const bool skinned = voxelFormat==VoxelFormatSkinned || surface;
+  if(brickCount == 0u || brickCount > MaxBricksPerCluster || (!skinned && voxelFormat != VoxelFormatCompact))
     return false;
   const uint32_t lRef = cl.localRefined();
   const uint32_t lPar = cl.localParent();
@@ -1380,18 +1728,26 @@ bool validInPageVoxelCluster(const ClusterPages::InPageCluster& cl,
   const uint32_t totalOccVoxels = uint32_t(cl.qUvOrigin[1]);
   const uint32_t brickWordOff   = cl.vertexWordOffset();
   const uint32_t attrWordOff    = cl.indexWordOffset();
-  const uint32_t brickWordsNeed = brickCount * BrickHeaderWords;
-  const uint32_t attrWordsNeed  = (totalOccVoxels + 1u) / 2u;
+  const uint32_t brickWordsNeed = brickCount * (BrickHeaderWords+uint32_t(skinned));
+  const uint32_t attrWordsNeed  = surface ? totalOccVoxels : (totalOccVoxels + 1u) / 2u;
+  if(surface && (totalOccVoxels>brickCount*VoxelsPerBrick ||
+                 uint32_t(cl.qUvOrigin[0])!=brickWordsNeed+attrWordsNeed))
+    return false;
   if(brickWordOff > totalWords || brickWordsNeed > totalWords - brickWordOff ||
      attrWordOff > totalWords  || attrWordsNeed  > totalWords - attrWordOff)
     return false;
-  if(pageWords.size() < totalWords)
+  if(pageWords.size() < totalWords || (skinned && attrWordOff!=brickWordOff+brickWordsNeed))
     return false;
 
   for(uint32_t bi = 0; bi < brickCount; ++bi) {
     const uint32_t base = brickWordOff + bi * BrickHeaderWords;
     const uint64_t mask = uint64_t(pageWords[base + 0u]) | (uint64_t(pageWords[base + 1u]) << 32u);
     if(mask == 0u)
+      return false;
+    if((pageWords[base+5u]>>31u)!=uint32_t(skinned))
+      return false;
+    if(skinned && (((pageWords[base+2u]>>18u)&4095u)==NoBone ||
+                   (pageWords[attrWordOff-brickCount+bi]&4095u)==NoBone))
       return false;
     const uint32_t attrStart = pageWords[base + 5u] & 0xFFFFu;
     const uint32_t occCount  = uint32_t(std::popcount(mask));
@@ -1482,14 +1838,24 @@ bool decodeVoxelCluster(std::span<const uint8_t> pageBytes,
     b.roughnessToksvig = uint8_t((w4 >> 16u) & 0xFFu);
     b.albedoSpread     = uint8_t((w4 >> 24u) & 0xFFu);
     b.meanCoverage     = uint8_t((w5 >> 16u) & 0xFFu);
+    const bool surface = cl.triangleCount()==VoxelFormatSurface;
+    if(cl.triangleCount()==VoxelFormatSkinned || surface) {
+      const auto skin = words[attrWordOff-brickCount+bi];
+      b.secondBone = uint16_t(skin&4095u);
+      b.weight = uint8_t((skin>>12u)&255u);
+      b.motionError = uint16_t(skin>>20u);
+      }
 
     const uint32_t attrStart = w5 & 0xFFFFu;
     const uint32_t occCount  = uint32_t(std::popcount(b.occMask));
     b.voxelAttrs.resize(occCount);
+    b.surfaces.resize(surface ? occCount : 0u);
     for(uint32_t k = 0; k < occCount; ++k) {
       const uint32_t idx   = attrStart + k;
-      const uint32_t word  = words[attrWordOff + (idx >> 1u)];
-      const uint32_t shift = (idx & 1u) ? 16u : 0u;
+      const uint32_t word  = words[attrWordOff + (surface ? idx : (idx >> 1u))];
+      const uint32_t shift = !surface && (idx & 1u) ? 16u : 0u;
+      if(surface)
+        b.surfaces[k] = uint16_t(word>>16);
       b.voxelAttrs[k] = uint16_t((word >> shift) & 0xFFFFu);
       }
     }

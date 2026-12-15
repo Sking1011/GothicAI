@@ -9,6 +9,9 @@
 const int VSM_PAGE_SIZE     = 128;
 const int VSM_PAGE_TBL_SIZE = 32;  // small for testing, 64 can be better
 const int VSM_PAGE_MIPS     = 16;
+const int VSM_CROWN_DIRTY   = 1 << 30; // cacheTags.z, outside the physical slot index
+const uint VsmSkinnedCrown = 1u << 14u;
+const uint VsmRestedCrown  = 1u << 15u;
 // Receiver depth is written with its low 16 bits clear. On the fog caster mips the low bit is
 // set for fog-only marks and remains clear where the GBuffer marked a receiver before fog.
 const uint VSM_FOG_ONLY_DEPTH_BIT = 1u;

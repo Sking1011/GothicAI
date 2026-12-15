@@ -19,12 +19,20 @@ constexpr uint32_t NoBone              = 0xFFFu;  // 12-bit sentinel (matches Ma
 constexpr uint32_t MaxVoxelLevels      = 4u;      // V0..V3 (1x, 2x, 4x, 8x baseVoxelSizeCm)
 constexpr uint32_t VoxelFormatCompact  = 0u;      // 4x4x4 uint64 mask + 16-bit per occupied voxel
 
+constexpr uint32_t VoxelFormatSkinned  = 1u;      // additional binding table between bricks and attributes
+constexpr uint32_t VoxelFormatSurface  = 2u;      // skinned, 16-bit material + 16-bit local surface per cell
+constexpr uint16_t KeepBothBones       = 4095u;
+constexpr uint32_t CrownLevels         = 5u;
+
 struct Brick {
   uint64_t              occMask          = 0u;          // bit (x | (y<<2) | (z<<4))
   uint8_t               bx               = 0u;          // 0..63 in voxelSizeCm steps from cluster origin
   uint8_t               by               = 0u;
   uint8_t               bz               = 0u;
   uint16_t              boneId           = NoBone;      // 0..4094 or NoBone (0xFFF)
+  uint16_t              secondBone       = NoBone;
+  uint16_t              motionError      = KeepBothBones; // ceiling in 1/32 cm, saturated = retain full motion
+  uint8_t               weight           = 255u;
   uint8_t               flags            = 0u;          // 2-bit flags
   uint8_t               baseAlbedo[3]    = {255, 255, 255}; // sRGB8 average albedo
   uint8_t               baseOpenness     = 255u;        // UNORM8 Crown Openness / AO
@@ -33,6 +41,7 @@ struct Brick {
   uint8_t               albedoSpread     = 0u;          // UNORM8 max luma delta scale
   uint8_t               meanCoverage     = 255u;        // UNORM8 optical coverage
   std::vector<uint16_t> voxelAttrs;                     // size == popcount(occMask)
+  std::vector<uint16_t> surfaces;                       // empty for compact and unprofiled bricks
   };
 
 struct VoxelCluster {
@@ -55,6 +64,15 @@ struct TextureSample {
   bool                 vertexRgbIsWind = false;
   };
 
+// Shared, closed bough meshes used only for the offline voxel bake.
+struct FoliageInstance {
+  std::span<const ClusterLod::Vertex>   vertices;
+  std::span<const ClusterLod::Triangle> triangles;
+  std::array<float, 12>                transform; // row-major affine transform, in cm
+  uint16_t                             bone;
+  uint8_t                              openness;
+  };
+
 struct BuildOptions {
   float                                   baseVoxelSizeCm     = 4.0f;
   uint32_t                                levelCount          = 4u;
@@ -65,6 +83,19 @@ struct BuildOptions {
   std::span<const uint8_t>                materialIsFoliage   = {};
   std::span<const TextureSample>          materialTextures    = {};
   std::span<const ClusterPages::TreeBone> rigBones            = {};
+  bool                                    closedFoliage       = false;
+  // For a sheet mesh these replace the voxel source. For a closed sector they
+  // describe the rest of the crown, disjoint from the sector and starting at V0.
+  std::span<const FoliageInstance>        instances           = {};
+  // Separate cook-only slot for the solid sector when the rest has near contours.
+  uint32_t                                sectorMaterial      = ClusterLod::NoGroup;
+  // Optional one-based shoot IDs for an unsimplified contour mesh, parallel to graph.clusters.
+  std::span<const uint32_t>               shootIds            = {};
+  // A nonempty table enables the unified crown cook, indexed by one-based shoot ID minus one.
+  std::span<const ClusterLod::Skin>       crownSkin           = {};
+  bool                                    adaptiveMotion      = false;
+  // Between voxel levels only. Zero inherits the triangle-to-voxel multiplier.
+  float                                   crownLevelMult      = 0.f;
   };
 
 struct LevelMetrics {
@@ -79,7 +110,9 @@ struct LevelMetrics {
 struct BuildResult {
   ClusterLod::Graph         graph;         // bark intact + foliage triangles pruned at V0 error + extended groups
   std::vector<VoxelCluster> voxelClusters; // V0..V_{L-1} voxel clusters
+  std::vector<LevelMetrics> sectorMetrics; // fine levels for the explicit near sector
   std::vector<LevelMetrics> levelMetrics;  // per-level offline quality telemetry
+  std::vector<uint16_t>     motionErrors;  // shared by the placement and every coarser sample
   };
 
 // 4x2-bit octahedral normal encoding/decoding (8 bits: low 4 = x, high 4 = y).

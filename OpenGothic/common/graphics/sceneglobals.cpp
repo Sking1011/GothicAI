@@ -455,6 +455,7 @@ void SceneGlobals::setTime(uint64_t time) {
   // the front of the gust: its two phases at z=0 of this frame and of the previous one
   const auto front = FoliageFront::make(tickCount, windPeriod, zWindEnabled, windScale, legacyWind);
   const bool ran   = next && uboGlobalCpu.foliageFrontK.w>0.f;
+  treeFrontKPrev   = next ? uboGlobalCpu.foliageFrontK : front.k;
   uboGlobalCpu.foliageFront  = Tempest::Vec4(front.phase.x, front.phase.y,
                                              ran ? uboGlobalCpu.foliageFront.x : front.phase.x,
                                              ran ? uboGlobalCpu.foliageFront.y : front.phase.y);
@@ -490,6 +491,17 @@ void SceneGlobals::commitUbo(uint8_t fId) {
   // the tree's wind fades by its size in the main view's pixels, in the shadow views as well (graphics/treewindfade.h)
   uboGlobalCpu.foliageFade = Tempest::Vec4(TreeWindFade::enabled() ? FoliageTree::fadeScale(proj.at(1,1), uboGlobalCpu.screenRes.y) : 0.f,
                                            0.f, 0.f, 0.f);
+  treeViewPrev = treeView;
+  const auto eye = uboGlobalCpu.camPos;
+  treeView.eyeFade = {eye.x, eye.y, eye.z, uboGlobalCpu.foliageFade.x};
+  // TAA jitter changes the projection offset only. The sun uses orthogonal rows (VsmSunGrid).
+  const auto res = uboGlobalCpu.screenRes;
+  treeView.focalPx = std::max(FoliageTree::fadeScale(proj.at(0,0), res.x), FoliageTree::fadeScale(proj.at(1,1), res.y));
+  const auto& sun = uboGlobalCpu.viewVirtualShadow;
+  treeView.sunX = {sun.at(0,0),sun.at(1,0),sun.at(2,0),sun.at(3,0)};
+  treeView.sunY = {sun.at(0,1),sun.at(1,1),sun.at(2,1),sun.at(3,1)};
+  treeView.sunScale = std::max(std::hypot(sun.at(0,0), sun.at(1,0), sun.at(2,0)),
+                               std::hypot(sun.at(0,1), sun.at(1,1), sun.at(2,1)));
   uboGlobalCpu.viewFlags = (uboGlobalCpu.viewFlags & ~Grass::PartViewMask) | (Grass::benchPartsOff() & Grass::PartViewMask);
   uboGlobalCpu.grassGroundParts = Grass::benchGroundPartsOff();
   for(size_t i=0; i<V_Count; ++i) {

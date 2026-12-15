@@ -88,6 +88,8 @@ class VisBuffer final {
     bool hasDepthForHiZ() const;
 
     const Tempest::StorageBuffer& depthSsbo() const;
+    // Separate owner keys after the second raster pass on 32-bit backends.
+    const Tempest::StorageBuffer& idSsbo32() const { return visSwId32_; }
     Tempest::StorageImage&        ensurePrevHiZ(uint32_t hw, uint32_t hh);
 
     void resize(uint32_t w, uint32_t h);
@@ -139,6 +141,7 @@ class VisBuffer final {
       const Tempest::StorageBuffer* visIndexLists        = nullptr;
       const Tempest::StorageBuffer* treePoseMeta         = nullptr;
       const Tempest::StorageBuffer* treePoses            = nullptr;
+      const Tempest::StorageBuffer* shootData            = nullptr;
       uint32_t                      visPayloadCapacity   = 0u;
       bool                          visQueueReady        = false;
       bool                          valid                = false;

@@ -3,6 +3,7 @@
 #include <Tempest/Application>
 #include <Tempest/Log>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -39,6 +40,12 @@ struct VsmGeometryRow {
   uint32_t pairs, triangles, affectedPairs, affectedTriangles;
   };
 using VsmGeometryCpu = VsmGeometryRow[VsmMips+1][3];
+
+// vsm_page_prepare.comp, VSM_PAGE_STATS: deduplicated 128x128 sun tiles per pass.
+struct VsmSunPages {
+  uint32_t tiles, backed, submitted, changed;
+  };
+using VsmSunPageCounts = VsmSunPages[VsmMips];
 
 void logVsmGeometry(uint64_t frame, uint32_t drawn, const VsmGeometryCpu& geometry) {
   uint32_t pairs = 0, triangles = 0, affectedPairs = 0, affectedTriangles = 0;
@@ -261,18 +268,37 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
   auto* geometryStats = settings.vsmStatsFrames ? &usesSsbo(vsm.geometryStats, sizeof(VsmGeometryCpu)) : nullptr;
   // Static and dynamic visibility share the queue. Snapshot it before the next reset.
   vsm.voxelPasses[fId] = 0;
-  auto copyVoxelStats = [&] {
-    if(!settings.vsmStatsFrames || !VisBuffer::naniteVoxelsEnabled() || shaders.vsmVoxelRaster.isEmpty())
+  auto copyPassStats = [&](const StorageBuffer& pages, DrawCommands::VsmPassMode mode) {
+    if(!settings.vsmStatsFrames)
       return;
-    const auto& pool = ClusterPagePool::inst();
-    if(!pool.hasVsmVoxelQueue() || !pool.hasActiveInstances(&wview.visualObjects()))
+    const auto pool = ClusterPagePool::inst().cullBindingsSnapshot(&wview.visualObjects());
+    const bool vox = pool.hasActiveInstances && pool.hasVsmVoxelQueue &&
+                     VisBuffer::naniteVoxelsEnabled() && !shaders.vsmVoxelRaster.isEmpty();
+    const bool disp = pool.hasActiveInstances && pool.hasVsmDispQueue &&
+                      Displacement::enabled() && Shaders::options().doMaterialMaps && !shaders.vsmDispSplit.isEmpty();
+    const uint32_t push[8] = {uint32_t(mode),uint32_t(disp),pool.vsmDispCapacity,uint32_t(vox),pool.vsmVoxelCapacity};
+    vsm.sunCached[fId] = mode!=DrawCommands::VsmPassMode::All;
+    auto& counts = vsm.sunPagesRead[fId][mode==DrawCommands::VsmPassMode::StaticDirty ? 0 : 1];
+    if(counts.isEmpty())
+      counts = Resources::device().ssbo(BufferHeap::Readback, Uninitialized, sizeof(VsmSunPageCounts));
+    cmd.setFramebuffer({});
+    cmd.setBinding(0, pages);
+    cmd.setBinding(1, vsm.sunCached[fId] ? vsm.frameTileStatic : pages);
+    cmd.setBinding(2, counts);
+    cmd.setBinding(7, *pool.vsmDispClusters);
+    cmd.setBinding(8, *pool.vsmDispInd);
+    cmd.setBinding(9, *pool.vsmVoxelClusters);
+    cmd.setBinding(10, *pool.vsmVoxelInd);
+    cmd.setPushData(push, sizeof(push));
+    cmd.setPipeline(shaders.vsmPageStats);
+    cmd.dispatch(1u);
+    if(!vox)
       return;
     auto& dst = vsm.voxelRead[fId][vsm.voxelPasses[fId]++];
     if(dst.isEmpty())
       dst = Resources::device().ssbo(BufferHeap::Readback, Uninitialized, ClusterPagePool::VsmVoxelWords * sizeof(uint32_t));
-    cmd.setFramebuffer({});
     cmd.setBinding(0, dst);
-    cmd.setBinding(1, pool.vsmVoxelIndSsbo());
+    cmd.setBinding(1, *pool.vsmVoxelInd);
     cmd.setPipeline(shaders.copyBuf);
     cmd.dispatchThreads(ClusterPagePool::VsmVoxelWords);
     };
@@ -423,6 +449,29 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       }
 
     if(sunActive) {
+      if(ClusterPagePool::bvhEnabled() && !shaders.vsmCacheCrowns.isEmpty()) {
+        if(sunInvalidated)
+          vsm.crownCount = 0;
+        // The grid absorbs snapped XY translation. A depth snap changes the
+        // cache epoch. Bound the remaining motion of a unit vector in cm/cm
+        // and accumulate it even when individual frames move less than a texel.
+        const auto& sun = scene.vsmView();
+        if(vsm.crownCount==0)
+          vsm.crownSunTravel = 0;
+        const double from = vsm.crownSunTravel;
+        if(vsm.crownCount!=0) {
+          double step = 0;
+          for(int i=0; i<3; ++i) {
+            const auto diff = [&](int j) { return double(sun.at(j,i))-vsm.crownSun.at(j,i); };
+            const double scale = i==2 ? VsmSunGrid::SmDepth : VsmSunGrid::SmWidth;
+            step = std::max(step,scale*std::hypot(diff(0),diff(1),diff(2)));
+            }
+          vsm.crownSunTravel += step;
+          }
+        ClusterPagePool::inst().syncCrownShadows(cmd,scene,wview.visualObjects(),cacheTags,
+                                                 vsm.crownHistory,vsm.crownCount,float(from),float(vsm.crownSunTravel));
+        vsm.crownSun = sun;
+        }
       cmd.setBinding(0, sceneUbo);
       cmd.setBinding(1, pageTbl);
       cmd.setBinding(2, cacheTags);
@@ -487,7 +536,6 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setDebugMarker("VSM-static-dirty");
     const auto* dirtyInd = VsmCache::isEmptySkipEnabled(settings.vsmEmptySkip) ? &cacheDraw : nullptr;
     wview.visibilityVsm(cmd, nullptr, &dirtyPageList, DrawCommands::VsmPassMode::StaticDirty, dirtyInd);
-    copyVoxelStats();
     if(!vsm.staticPageInit) {
       cmd.setFramebuffer({}, {staticPageData, 0.f, Tempest::Preserve});
       vsm.staticPageInit = true;
@@ -498,11 +546,11 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.drawIndirect(cacheDraw, 0u);
       }
     wview.drawVsm(cmd, &dirtyPageList);
+    copyPassStats(dirtyPageList, DrawCommands::VsmPassMode::StaticDirty);
 
     cmd.setDebugMarker("VSM-dynamic-overlay");
     cmd.setFramebuffer({});
     wview.visibilityVsm(cmd, geometryStats, &pageList, DrawCommands::VsmPassMode::DynamicOverlay);
-    copyVoxelStats();
     if(settings.vsmStatsFrames)
       copyVsmFrame(cmd, fId);
     if(settings.vsmStatsFrames)
@@ -593,11 +641,11 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setPipeline(shaders.vsmCacheCopy);
     cmd.drawIndirect(pagePrepDraw, 16u);
     wview.drawVsm(cmd, &pageList);
+    copyPassStats(pageList, DrawCommands::VsmPassMode::DynamicOverlay);
     } else {
     vsm.pageDataInit = false;
     cmd.setDebugMarker("VSM-visibility");
     wview.visibilityVsm(cmd, geometryStats);
-    copyVoxelStats();
     if(settings.vsmStatsFrames)
       copyVsmFrame(cmd, fId);
     if(settings.vsmStatsFrames)
@@ -606,6 +654,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setDebugMarker("VSM-rendering");
     cmd.setFramebuffer({}, {pageData, 0.f, Tempest::Preserve});
     wview.drawVsm(cmd);
+    copyPassStats(pageList, DrawCommands::VsmPassMode::All);
     }
   }
 
@@ -783,6 +832,22 @@ void Renderer::logVsmFrame(uint8_t fId) {
   VsmGeometryCpu geometry = {};
   Resources::device().readBytes(vsm.geometryRead[fId], &geometry, sizeof(geometry));
   logVsmGeometry(no, h.meshletCount, geometry);
+  VsmSunPageCounts dirty = {}, active = {};
+  if(vsm.sunCached[fId])
+    Resources::device().readBytes(vsm.sunPagesRead[fId][0], &dirty, sizeof(dirty));
+  Resources::device().readBytes(vsm.sunPagesRead[fId][1], &active, sizeof(active));
+  for(uint32_t mip=0; mip<VsmMips; ++mip) {
+    const auto& s = dirty[mip];
+    const auto& a = active[mip];
+    if(a.tiles==0 && s.tiles==0)
+      continue;
+    // A static miss clears a tile even if there is no replacement caster.
+    // An overlay can submit work on top of either a cache hit or a miss.
+    Log::i("vsm sun pages ", no, " mip=", mip, " active=", a.tiles, " cached=", int(a.backed)-int(s.tiles),
+           " dirty=", s.tiles, " changed=", s.changed, " uncached=", int(a.tiles)-int(a.backed),
+           " staticDraw=", s.submitted, " dynamicDraw=", vsm.sunCached[fId] ? a.submitted : 0u,
+           " uncachedDraw=", vsm.sunCached[fId] ? 0u : a.submitted);
+    }
   for(uint8_t i=0; i<vsm.voxelPasses[fId]; ++i) {
     uint32_t ind[ClusterPagePool::VsmVoxelWords] = {};
     Resources::device().readBytes(vsm.voxelRead[fId][i], ind, sizeof(ind));
@@ -794,7 +859,7 @@ void Renderer::logVsmFrame(uint8_t fId) {
       return counts;
       };
     Log::i("vsm voxels ", no, " pass=", pass, " pairs=", ind[8], " dropped=", ind[9],
-           " vox=", bands(10), " tri=", bands(17));
+           " vox=", bands(10), " tri=", bands(17), " dual=", ind[27]);
     }
   vsm.frameLoggedNo[no%4] = no;
   std::copy(std::begin(h.admitBits),     std::end(h.admitBits),     std::begin(vsm.frameLoggedAdmit[no%4]));

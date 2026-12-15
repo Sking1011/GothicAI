@@ -6,6 +6,7 @@
 #include "common.glsl"
 #include "scene.glsl"
 #include "materials/foliage_tree.glsl"
+#include "virtual_shadow/vsm_common.glsl"
 
 // Nanite Phase 4.1 — Unified GPU Tree Wind Pose Solver for ClusterPagePool + VisBuffer + VSM.
 // 1 workgroup (64 lanes) per rigged tree instance:
@@ -35,22 +36,25 @@ struct TreePose {
 layout(binding = 0, std140) uniform           UboScene        { SceneDesc scene;          };
 layout(binding = 1, std430) readonly  buffer  Mem             { uint      instanceMem[];  };
 layout(binding = 2, std430) readonly  buffer  TreeRigBoneBuf  { TreeBone  rigBones[];     };
-// Each job: x=instanceId, y=boneOffset, z=boneCount|(active<<16), w=floatBitsToUint(rigHeightCm)
+// Each job: x=instanceId, y=boneOffset, z=boneCount|(active<<16)|(radiusCm<<17), w=floatBitsToUint(rigHeightCm)
 layout(binding = 3, std430) readonly  buffer  TreePoseJobBuf  { uvec4     jobs[];         };
-// Per rig-instance output: x=curPoseBase, y=prevPoseBase, z=boneCount, w=flags
+// Per rig-instance output: x=curPoseBase, y=prevPoseBase, z=boneCount, w=half2(curCm,prevCm)
 layout(binding = 4, std430) writeonly buffer  TreePoseMetaBuf { uvec4     treePoseMeta[]; };
 layout(binding = 5, std430) writeonly buffer  TreePoseBuf     { TreePose  treePoses[];    };
 layout(binding = 6, std430) buffer            TreePoseAlloc   { uint      poseAlloc[];    };
+layout(binding = 7, std430) readonly  buffer  MemPrev         { uint      instancePrev[]; };
 
 layout(push_constant, std430) uniform UboPush {
   uint jobCount;
   uint maxPoseBones;
   uint jobOffset;
   uint pad0;
+  vec4 prevEyeFade;
+  vec4 prevFrontK;
+  vec4 projection; // (max focal pixels, sun clip units per cm), current then previous
+  vec4 sunX, sunY, prevSunX, prevSunY;
   } push;
 
-shared mat4x3 sMat;
-shared float  sHeight;
 shared uint   sBoneOff;
 shared uint   sBoneCnt;
 shared uint   sCurBase;
@@ -60,24 +64,49 @@ shared uint   sLastTrunk;
 shared vec4   sWindCur;
 shared vec4   sWindPrev;
 shared vec4   sFade;
+shared vec4   sFadePrev;
 shared TreePose sPose[MAX_SHARED_BONES];
 
-mat4x3 pullInstanceMat(uint i) {
-  i *= 16u;
+mat4x3 pullInstanceMat(uint i, bool previous) {
   mat4x3 m;
-  m[0][0] = uintBitsToFloat(instanceMem[i + 0u]);
-  m[0][1] = uintBitsToFloat(instanceMem[i + 1u]);
-  m[0][2] = uintBitsToFloat(instanceMem[i + 2u]);
-  m[1][0] = uintBitsToFloat(instanceMem[i + 3u]);
-  m[1][1] = uintBitsToFloat(instanceMem[i + 4u]);
-  m[1][2] = uintBitsToFloat(instanceMem[i + 5u]);
-  m[2][0] = uintBitsToFloat(instanceMem[i + 6u]);
-  m[2][1] = uintBitsToFloat(instanceMem[i + 7u]);
-  m[2][2] = uintBitsToFloat(instanceMem[i + 8u]);
-  m[3][0] = uintBitsToFloat(instanceMem[i + 9u]);
-  m[3][1] = uintBitsToFloat(instanceMem[i + 10u]);
-  m[3][2] = uintBitsToFloat(instanceMem[i + 11u]);
+  for(uint c=0u; c<4u; ++c)
+    for(uint r=0u; r<3u; ++r) {
+      const uint at = i*16u+c*3u+r;
+      m[c][r] = uintBitsToFloat(previous ? instancePrev[at] : instanceMem[at]);
+      }
   return m;
+  }
+
+// Bound the screen-space displacement of *any* point of the moving crown, including
+// off-axis tips. For perspective projection the Jacobian norm is <= f * |p| / z^2.
+// Both poses and the segment between them lie inside the wind-padded sphere.
+float motionLimit(mat4x3 mat, float radius, vec3 eye, mat4 vp, vec2 projection, vec4 sunX, vec4 sunY) {
+  if(!(radius>0.0 && projection.x>0.0 && projection.y>0.0))
+    return 0.0;
+  // Largest absolute row sum of M^T M bounds the squared stretch, including shear.
+  const mat3 gram = transpose(mat3(mat))*mat3(mat);
+  const vec3 rows = abs(gram[0])+abs(gram[1])+abs(gram[2]);
+  const float scale = sqrt(max(rows.x,max(rows.y,rows.z)));
+  const vec3 offset = mat[3]-eye;
+  const float d = length(offset);
+  const float reach = radius*scale;
+  const vec3 axis = vec3(vp[0].w,vp[1].w,vp[2].w);
+  const float z = dot(axis,offset)-reach;
+  if(!(scale>0.0 && abs(dot(axis,axis)-1.0)<0.0001 && d-reach>160.0 && z>0.0))
+    return 0.0;
+  const float cameraCm = z*z/(projection.x*(d+reach));
+  // A shadow page at mip m can intersect the padded crown only if
+  // distance <= 2^m * (1 + 1/N). The extra half-page covers the world-grid
+  // snap in vsmMipPageBias. Use this continuous lower bound instead of
+  // jumping to the next mip when the crown leaves a finer projection.
+  const vec4 center = vec4(mat[3],1.0);
+  const vec2 clip = abs(vec2(dot(sunX,center),dot(sunY,center)));
+  const float distanceToCrown = max(clip.x,clip.y)-reach*projection.y;
+  const float band = max(1.0,distanceToCrown/(1.0+1.0/float(VSM_PAGE_TBL_SIZE)));
+  const float sunCm = 2.0*band/(float(VSM_CLIPMAP_SIZE)*projection.y);
+  // The 1% margin dominates binary16 rounding for normal values. Skip subnormals.
+  const float limit = 0.99*min(cameraCm,sunCm)/scale;
+  return (limit>=0.00006103515625 && limit<=65504.0) ? limit : 0.0;
   }
 
 TreePose identityPose() {
@@ -158,16 +187,16 @@ TreePose evalLocalPose(const TreeBone bone, const vec4 wind, const vec4 fade) {
   return rotateAtPose(bone.pivot, axis * inversesqrt(len2), angle * min(sqrt(len2), 1.0));
   }
 
-vec4 buildInstanceWind(const mat4x3 mat, const vec4 fWind, const vec4 fSwing, const vec2 frontPh, const float placeHash) {
+vec4 buildInstanceWind(const mat4x3 mat, const vec4 fWind, const vec4 fSwing, const vec2 frontPh, const vec4 frontK) {
   if(fWind.w <= 0.0)
     return vec4(0.0);
   const vec3 al = vec3(length(mat[0]), length(mat[1]), length(mat[2]));
   const vec3 w = vec3(fWind.x, 0.0, fWind.y);
   const float wx = al.x > 1e-6 ? dot(w, mat[0]) / al.x : 0.0;
   const float wz = al.z > 1e-6 ? dot(w, mat[2]) / al.z : 0.0;
-  const vec3 front = foliageFrontAt(mat[3].z, frontPh, scene.foliageFrontK, fWind, fSwing);
+  const vec3 front = foliageFrontAt(mat[3].z, frontPh, frontK, fWind, fSwing);
   const float pressure = clamp(front.x, 0.0, 1.0);
-  const float timeSec = (fSwing.x + placeHash) * 60.0;
+  const float timeSec = (fSwing.x + foliagePlaceHash(mat[3])) * 60.0;
   return vec4(timeSec, pressure, wx, wz);
   }
 
@@ -254,24 +283,35 @@ void main() {
 
     sBoneOff  = bOff;
     sBoneCnt  = bCnt;
-    sHeight   = height;
+    const float radius = float(job.z>>17u);
+    vec2 limits = vec2(0.0);
     sCurBase  = INVALID_POSE;
     sPrevBase = INVALID_POSE;
 
     if(isActive && instId != INVALID_POSE && bCnt > 0u) {
-      const mat4x3 mat = pullInstanceMat(instId);
-      sMat = mat;
+      mat4x3 mat = pullInstanceMat(instId,false);
       // Packed bits: AnchorTree (1<<24), wind=1.0, flutter=1.0
       const uint treeBits = (FoliageAnchorTree << 24u) | 0x00004040u;
       const vec3 fade3 = foliageTreeFade(treeBits, height, mat, scene.camPos, scene.foliageFade.x);
       const float scaleY = max(length(mat[1]), 1e-3);
       sFade = vec4(fade3, height * scaleY);
-      const float placeHash = foliagePlaceHash(mat[3]);
-      sWindCur  = buildInstanceWind(mat, scene.foliageWind,     scene.foliageSwing,     scene.foliageFront.xy, placeHash);
-      sWindPrev = buildInstanceWind(mat, scene.foliageWindPrev, scene.foliageSwingPrev, scene.foliageFront.zw, placeHash);
+      sWindCur = buildInstanceWind(mat, scene.foliageWind, scene.foliageSwing, scene.foliageFront.xy, scene.foliageFrontK);
+      const uint defPtr = instanceMem[instId*16u+14u];
+      const uint defCnt = instanceMem[instId*16u+15u];
+      applyWorldWind(mat,defPtr,defCnt,scene.worldWind);
+      limits.x = motionLimit(mat,radius,scene.camPos,scene.viewProject,push.projection.xy,push.sunX,push.sunY);
+      bool needPrev = false;
+      if(scene.motionVectors!=0u) {
+        mat4x3 prev = pullInstanceMat(instId,true);
+        const vec3 fade = foliageTreeFade(treeBits,height,prev,push.prevEyeFade.xyz,push.prevEyeFade.w);
+        sFadePrev = vec4(fade,height*max(length(prev[1]),1e-3));
+        sWindPrev = buildInstanceWind(prev,scene.foliageWindPrev,scene.foliageSwingPrev,scene.foliageFront.zw,push.prevFrontK);
+        needPrev = fade.x>0.0 && sWindPrev.y>0.0;
+        applyWorldWind(prev,defPtr,defCnt,scene.worldWindPrev);
+        limits.y = motionLimit(prev,radius,push.prevEyeFade.xyz,scene.viewProjectPrev,push.projection.zw,push.prevSunX,push.prevSunY);
+        }
 
       const bool needCur  = (fade3.x > 0.0 && sWindCur.y > 0.0);
-      const bool needPrev = (scene.motionVectors != 0u && fade3.x > 0.0 && sWindPrev.y > 0.0);
       const uint needed   = (needCur ? bCnt : 0u) + (needPrev ? bCnt : 0u);
       if(needed > 0u) {
         const uint base = atomicAdd(poseAlloc[0], needed);
@@ -290,12 +330,12 @@ void main() {
           }
         }
       }
-    treePoseMeta[jobIdx] = uvec4(sCurBase, sPrevBase, bCnt, 0u);
+    treePoseMeta[jobIdx] = uvec4(sCurBase, sPrevBase, bCnt, packHalf2x16(limits));
     }
   barrier();
 
   if(sCurBase != INVALID_POSE)
     solvePass(sCurBase, sWindCur, sFade, lane);
   if(sPrevBase != INVALID_POSE)
-    solvePass(sPrevBase, sWindPrev, sFade, lane);
+    solvePass(sPrevBase, sWindPrev, sFadePrev, lane);
   }

@@ -1,18 +1,33 @@
 #ifndef VSM_CULL_GLSL
 #define VSM_CULL_GLSL
 
-// A camera cut may only get coarser for sun pages. Keep the camera cut for lamps
-// and mips 0/1. For mips 2, 3, 4, 5+ allow two shadow texels (cap at mip 5).
-const uint VsmAllLods = 31u;
+// Bits 16..30 of the cut record. Keep a separate lamp bit and use the
+// finer cut for mips 13..15, beyond the largest supported crown cell.
+const uint VsmOmniLod = 1u << 14u;
+const uint VsmAllLods = (VsmOmniLod << 1u)-1u;
+
+uint vsmSunLodBit(int mip) {
+  return 1u << uint(clamp(mip, 0, 13));
+  }
+
+// Orthographic projection, 2048 cm across at mip 0 (see vsmProjectSphere).
+// Use exactly the same comparison on both sides of a replacement, even
+// when a cluster straddles two pages. Lamps keep the camera cut.
+uint vsmCrownMask(float errorCm, bool refineLamps) {
+  const float texels = errorCm * (float(VSM_CLIPMAP_SIZE) / 2048.0);
+  // Number of powers of two strictly below texels. Taking the exponent
+  // of its predecessor keeps an exact power of two on the coarse side.
+  const uint prev = floatBitsToUint(max(1.0,texels))-1u;
+  const uint count = min(14u,(prev >> 23u)-126u);
+  return (refineLamps ? VsmOmniLod : 0u) | ((1u << count)-1u);
+  }
+
+// Legacy geometry only coarsens the camera cut. Keep 0/1 and lamps.
 
 uint vsmRefineMask(float errorCm) {
   const float twoTexels = 2.0 * 2048.0 / float(VSM_CLIPMAP_SIZE);
-  return 1u | (errorCm > 4.0 * twoTexels ? 2u : 0u) | (errorCm > 8.0 * twoTexels ? 4u : 0u)
-            | (errorCm > 16.0 * twoTexels ? 8u : 0u) | (errorCm > 32.0 * twoTexels ? 16u : 0u);
-  }
-
-uint vsmSunLodBit(int mip) {
-  return 1u << uint(clamp(mip - 1, 0, 4));
+  return VsmOmniLod | 3u | (errorCm > 4.0 * twoTexels ? 4u : 0u) | (errorCm > 8.0 * twoTexels ? 8u : 0u)
+                         | (errorCm > 16.0 * twoTexels ? 16u : 0u) | (errorCm > 32.0 * twoTexels ? VsmOmniLod-32u : 0u);
   }
 
 uint vsmPairBand(int mip) {

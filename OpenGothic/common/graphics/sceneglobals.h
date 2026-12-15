@@ -188,6 +188,15 @@ class SceneGlobals final {
     Tempest::Vec3                     originLwc;
     float                             znear = 0;
 
+    // Per-frame constants for tree_pose.comp. A paused game clock can still have a moving camera.
+    struct TreePoseView {
+      Tempest::Vec4 eyeFade = {}; // xyz: main camera, w: wind fade scale
+      float focalPx = 0.f;
+      float sunScale = 0.f;       // mip-zero clip units per world cm
+      Tempest::Vec4 sunX = {}, sunY = {};
+      } treeView, treeViewPrev;
+    Tempest::Vec4                     treeFrontKPrev = {};
+
     const Tempest::Texture2d*         sceneColor   = &Resources::fallbackBlack();
     const Tempest::Texture2d*         sceneDepth   = &Resources::fallbackBlack();
     const Tempest::Texture2d*         sceneHaze    = &Resources::fallbackBlack(); // the frame before the haze pass
@@ -350,4 +359,3 @@ class SceneGlobals final {
     UboGlobal                         makeViewUbo(VisCamera v) const;
     Tempest::Matrix4x4                jittered(const Tempest::Matrix4x4& proj) const;
   };
-

@@ -83,7 +83,9 @@ void main() {
     return;
 
   uint staticSlot = 0xFFFFFFFFu;
-  if(tag.w == curEpoch && tag.x == wx && tag.y == wy && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {
+  const bool changed = tag.w == curEpoch && tag.x == wx && tag.y == wy && (tag.z & VSM_CROWN_DIRTY)!=0;
+  tag.z &= ~VSM_CROWN_DIRTY;
+  if(!changed && tag.w == curEpoch && tag.x == wx && tag.y == wy && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {
     staticSlot = uint(tag.z);
     atomicAdd(cacheDraw[10], 1u);
     } else {
@@ -100,6 +102,10 @@ void main() {
       return;
       }
     cacheTags[tIdx] = ivec4(wx, wy, int(staticSlot), curEpoch);
+#ifdef VSM_PAGE_STATS
+    if(changed)
+      atomicAdd(dirtyVsm.header.pagePerMip[at.z], 1u);
+#endif
     dirtyVsm.pageList[staticSlot] = packVsmPageInfo(at, ivec2(1, 1));
     atomicOr(dirtyVsm.header.cachedBits[staticSlot >> 5u], 1u << (staticSlot & 31u));
     atomicMax(dirtyVsm.header.pageCount, staticSlot + 1u);

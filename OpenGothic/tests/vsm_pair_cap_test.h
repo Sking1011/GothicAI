@@ -53,6 +53,54 @@ void vsmPairCapRecords(Tempest::Device& device) {
   require(sizeof(Light)==shaders.vsmCullMeshlets.sizeofBuffer(6, 1), "the test's LightSource follows scene.glsl");
   require(shaders.vsmCullMeshlets.sizeofBuffer(3, 1)==176, "Bucket of scene.glsl is DrawBuckets::BucketGpu's 176 bytes");
 
+  // Replacing contours in two near rings must not evict another caster in a later ring.
+  // Only the previous decision persists. On return to detail the spare eighth is mandatory.
+  const auto sunBudget = [&](uint32_t other, bool wasFallback, bool fallback, uint32_t jobs = 1) {
+    Header header = {};
+    std::fill_n(header.admitPrevBits, 9, ~0u);
+    header.pairDemand[Sun0] = 3;
+    header.pairDemand[Sun1] = 1;
+    header.pairDemand[Sun2] = other;
+    uint32_t budget[34] = {uint32_t(wasFallback)};
+    budget[1] = uint32_t(-2);
+    budget[17] = 6;
+    auto pages = device.ssbo(&header, sizeof(header));
+    auto deltas = device.ssbo(budget, sizeof(budget));
+    // Room for exactly one job with 64 lane masks. Two jobs must be rebuilt.
+    uint32_t control[8] = {jobs,1,1,jobs,0,0,0,123};
+    auto queue = device.ssbo(Tempest::BufferHeap::Device, Tempest::Uninitialized, 65u*16u);
+    auto indirect = device.ssbo(control, sizeof(control));
+    auto command = device.commandBuffer();
+    {
+    auto enc = command.startEncoding(device);
+    uint32_t push[20] = {};
+    push[7] = Slots; // UboPush.pairCap
+    enc.setBinding(11, pages);
+    enc.setBinding(24, queue);
+    enc.setBinding(25, indirect);
+    enc.setBinding(26, deltas);
+    enc.setPushData(push, sizeof(push));
+    enc.setPipeline(shaders.shootSunBudget);
+    enc.dispatch(1);
+    }
+    device.submit(command).wait();
+    device.readBytes(pages, &header, sizeof(header));
+    device.readBytes(deltas, budget, sizeof(budget));
+    device.readBytes(indirect, control, sizeof(control));
+    const bool reuse = !fallback && jobs==1;
+    require(budget[33]==(reuse ? 1u+7u+other : 0u), "replay must bound both queues by the total admitted demand");
+    require(control[0]==(reuse ? jobs : 0u) && control[1]==1 && control[2]==1 &&
+            control[3]==control[0] && control[7]==(reuse ? 123u : 0u), "only a complete admitted queue survives for emission");
+    require(budget[0]==uint32_t(fallback) && budget[1]==0 && budget[17]==0 &&
+            header.pairDemand[Sun0]==(fallback ? 3u : 1u) && header.pairDemand[Sun1]==(fallback ? 1u : 7u) &&
+            header.pairDemand[Sun2]==other, "sun detail must fit all rings and reset both pair deltas");
+    };
+  sunBudget(57, false, true);
+  sunBudget(56, false, false);
+  sunBudget(49, true, true);
+  sunBudget(48, true, false);
+  sunBudget(48, true, false, 2);
+
   // the sun's view scales x and y by 1/1024 per cm, as the game's does: vsm_cull.glsl takes a sphere's centre through the
   // view and its radius by that scale (smWidthInv). Mip 0's page (16,16) is then x and y of 0..64, mip 1's of 0..128,
   // mip 2's of 0..256; a lamp hangs 5 m over them and its face 5 looks down on them
@@ -64,7 +112,7 @@ void vsmPairCapRecords(Tempest::Device& device) {
     return (16u << 1) | (16u << 9) | (mip << 17) | (1u << 24) | (1u << 28);
     };
   std::vector<uint32_t> entries = {sunEntry(0), sunEntry(1), 0x1u | (5u << 1) | (1u << 24) | (1u << 28), sunEntry(2)};
-  const Light light = {{32.f, 32.f, 500.f}, 1000.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, {0.f, 0.f}};
+  const Light light = {{32.f, 32.f, 500.f}, 1000.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, {}};
 
   // cluster 0: an object of seven meshlets at the instance's origin, the instance scaled by 2. Its cluster's sphere (400)
   // is 10 over its mesh's (bboxRadius 390): the room of the wind and the wave, so each meshlet's sphere grows by 10 in the
@@ -639,7 +687,7 @@ void vsmLayoutRecords(Tempest::Device& device) {
   const Cluster cluster = {{0.f, 0.f, 0.6f, 1024.f}, 0u, 0u, 0, int32_t(Meshlets), 0xFFFFFFFFu, {}};
   std::vector<uint32_t> bucket(44, 0);     // Bucket of scene.glsl, std140 (176 B = 44 u32): meshletSpheres at 32
   bucket[32] = 0xFFFFFFFFu;
-  const Light light = {{0.f, 0.f, 0.f}, 1.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, {0.f, 0.f}};
+  const Light light = {{0.f, 0.f, 0.f}, 1.f, {1.f, 1.f, 1.f}, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, {}};
   std::vector<float> instance(16, 0.f), spheres(4, 0.f);
   auto clusterBuf  = device.ssbo(&cluster, sizeof(cluster));
   auto bucketBuf   = device.ssbo(bucket.data(), bucket.size()*sizeof(uint32_t));

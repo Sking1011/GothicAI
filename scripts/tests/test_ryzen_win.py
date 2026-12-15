@@ -133,20 +133,20 @@ def test_island_remote_ps1_is_ascii_for_powershell_51():
     assert all(b < 128 for b in raw), "scripts/windows/island-remote.ps1 must stay ASCII for PowerShell 5.1"
 
 
-def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
-    """Changed files with old mtimes must be stamped with sync time so Ninja rebuilds them."""
-    import io
+def test_sync_source_stamps_uploaded_files_with_remote_time(tmp_path):
+    """Extract changed files on the build clock even when the sender is ahead of it."""
     import os
     import subprocess
-    import tarfile
-    import time
+    import shlex
 
     src = tmp_path / "src.cpp"
     src.write_text("int v = 2;\n")
     old_mtime = 1577836800  # 2020-01-01
     os.utime(src, (old_mtime, old_mtime))
 
-    captured_payloads: list[bytes] = []
+    destination = tmp_path / "remote"
+    destination.mkdir()
+    run = subprocess.run
 
     def fake_run_ps(host, script, **kwargs):
         if ".sync-manifest.json" in script:
@@ -154,20 +154,20 @@ def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
         return subprocess.CompletedProcess([], 0, stdout="", stderr="")
 
     def fake_subproc_run(cmd, **kwargs):
-        captured_payloads.append(kwargs["input"])
-        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+        extract = shlex.split(cmd[-1])
+        assert extract[0] == "tar" and extract[-2] == "-C"
+        return run([*extract[:-1], destination], **kwargs)
 
-    before = int(time.time())
+    before = int(destination.stat().st_mtime)
     with (
         mock.patch.object(ryzen_win, "run_ps", side_effect=fake_run_ps),
         mock.patch.object(ryzen_win.subprocess, "run", side_effect=fake_subproc_run),
     ):
         uploaded, deleted = ryzen_win.sync_source("ryzen-win", tmp_path, r"D:\gothic-ai\e2e\wt\island")
     assert (uploaded, deleted) == (1, 0)
-    assert len(captured_payloads) == 1
-    with tarfile.open(fileobj=io.BytesIO(captured_payloads[0]), mode="r:gz") as tf:
-        member = tf.getmember("source/src.cpp")
-        assert member.mtime >= before, f"expected stamped mtime >= {before}, got {member.mtime}"
+    copy = destination / "source/src.cpp"
+    assert copy.read_bytes() == src.read_bytes()
+    assert copy.stat().st_mtime >= before
 
 
 def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys):

@@ -289,25 +289,18 @@ foreach ($rel in $delList) {{
         raise RuntimeError(f"Failed to prepare remote source dir: {prep.stderr.strip()}")
 
     if to_upload or not remote_manifest:
-        sync_mtime = int(time.time())
-
-        def stamp_mtime(info: tarfile.TarInfo) -> tarfile.TarInfo:
-            # Stamp changed files with the sync time (like rsync --no-times on Linux) so Ninja
-            # rebuilds sources edited before the previous build while unchanged files keep old mtimes.
-            info.mtime = sync_mtime
-            return info
-
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=3) as tf:
             for rel in to_upload:
-                tf.add(root / rel, arcname="source/" + rel, recursive=False, filter=stamp_mtime)
+                tf.add(root / rel, arcname="source/" + rel, recursive=False)
             manifest_bytes = (json.dumps(local_manifest, sort_keys=True) + "\n").encode("utf-8")
             info = tarfile.TarInfo(name=".sync-manifest.json")
             info.size = len(manifest_bytes)
-            info.mtime = sync_mtime
             tf.addfile(info, io.BytesIO(manifest_bytes))
         payload = buf.getvalue()
-        tar_cmd = ssh_base(host) + [f'tar -xzf - -C "{state_dir}"']
+        # Use the build host's clock for changed files. Future input timestamps
+        # make Ninja regenerate build.ninja on every pass after a dual boot.
+        tar_cmd = ssh_base(host) + [f'tar -xmzf - -C "{state_dir}"']
         upload = subprocess.run(tar_cmd, input=payload, capture_output=True, check=False)
         if upload.returncode != 0:
             raise RuntimeError(f"Remote tar extract failed: {upload.stderr.decode(errors='replace').strip()}")

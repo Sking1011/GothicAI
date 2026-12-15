@@ -285,6 +285,7 @@ void DrawCommands::setBindingsImpl(Tempest::Encoder<CommandBuffer>& cmd, const B
       cmd.setBinding(L_CmdOffsets, views[v].indirectCmd);
       cmd.setBinding(L_VsmPages,   vsmPageListOverride ? *vsmPageListOverride : *scene.vsmPageList);
       cmd.setBinding(L_Lights,     *scene.lights);
+      cmd.setBinding(L_GDepth,     ClusterPagePool::inst().shootDataSsbo()); // Main depth slot is free in VSM.
       }
     st.commonBound = true;
     }
@@ -1128,6 +1129,7 @@ void DrawCommands::visibilityVsm(Encoder<CommandBuffer>& cmd, const StorageBuffe
     cmd.setBinding(7, buckets.primitiveOffsetTable());
     cmd.setBinding(8, buckets.primitiveCountTable());
     cmd.setBinding(9, batchOpt ? *poolSnap.pool : ClusterPagePool::inst().poolSsbo());
+    cmd.setBinding(10, batchOpt ? *poolSnap.shootData : ClusterPagePool::inst().shootDataSsbo());
     }
   cmd.setPipeline(geometryStats!=nullptr ? shaders.vsmPackDraw1Stats : shaders.vsmPackDraw1);
   cmd.dispatchIndirect(vsmIndirectCmd, 0u);
@@ -1320,10 +1322,24 @@ void DrawCommands::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
       cmd.setBinding(6, *scene.lights);
       cmd.setBinding(7, *treePoseMeta);
       cmd.setBinding(8, *treePoses);
+      cmd.setBinding(10, ClusterPagePool::inst().shootDataSsbo());
+      if(Shaders::options().voxelStats)
+        cmd.setBinding(11, ClusterPagePool::inst().voxelStatsSsbo());
       if(Shaders::options().doMeshShading && !shaders.vsmVoxelRasterMesh.isEmpty()) {
         cmd.setBinding(9, *voxInd);
         cmd.setPipeline(shaders.vsmVoxelRasterMesh);
         cmd.dispatchMeshIndirect(*voxInd, 16u);
+        auto& pool = ClusterPagePool::inst();
+        if(!shaders.shootSunDual.isEmpty() && pool.hasShoots()) {
+          cmd.setBinding(L_VsmPages, activePageList);
+          cmd.setBinding(L_TreePoseInstMap, pool.treePoseInstMapSsbo());
+          cmd.setBinding(L_TreePoseMeta, *treePoseMeta);
+          cmd.setBinding(L_TreePoses, *treePoses);
+          cmd.setBinding(L_GDepth, pool.shootDataSsbo());
+          cmd.setBinding(L_Orm, *voxInd);
+          cmd.setPipeline(shaders.shootSunDual);
+          cmd.dispatchMeshIndirect(*voxInd, 24u*sizeof(uint32_t));
+          }
         } else {
         cmd.setPipeline(shaders.vsmVoxelRaster);
         cmd.drawIndirect(*voxInd, 0u);

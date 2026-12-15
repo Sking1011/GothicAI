@@ -15,6 +15,7 @@
 #include "graphics/mesh/clusterpages.h"
 #include "graphics/mesh/clustervoxels.h"
 #include "graphics/mesh/protomesh.h"
+#include "graphics/mesh/shootdata.h"
 #include "graphics/renderer.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
@@ -36,6 +37,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -45,6 +47,7 @@
 #include <fstream>
 #include <iostream>
 #include <numeric>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -395,7 +398,7 @@ ClusterPages::Asset cookVoxelTreeClod(const std::filesystem::path& glbPath,
                                       uint8_t needleR, uint8_t needleG, uint8_t needleB,
                                       float baseVoxelSizeCm,
                                       float transitionErrorMult,
-                                      bool rigged) {
+                                      bool rigged, bool skinned = false) {
   std::vector<uint8_t> bytes;
   const auto mesh = loadGltfMesh(glbPath, &bytes);
   const auto crc  = uint32_t(mz_crc32(0, bytes.data(), bytes.size()));
@@ -470,7 +473,15 @@ ClusterPages::Asset cookVoxelTreeClod(const std::filesystem::path& glbPath,
   vOpts.materialTextures    = textures;
   vOpts.rigBones            = rig;
 
-  const auto voxRes = ClusterVoxels::buildFoliageVoxels(triGraph, vOpts);
+  auto voxRes = ClusterVoxels::buildFoliageVoxels(triGraph, vOpts);
+  if(skinned) {
+    for(auto& cluster : voxRes.voxelClusters)
+      for(auto& brick : cluster.bricks) {
+        require(brick.boneId<rig.size(), "missing primary voxel bone");
+        brick.secondBone = uint16_t((brick.boneId+1u)%rig.size());
+        brick.weight = 190;
+        }
+    }
   require(!voxRes.voxelClusters.empty(), "buildFoliageVoxels must produce voxel clusters for " + glbPath.string());
   if(!rigged && baseVoxelSizeCm == 6.0f && needleG > needleR) {
     for(size_t li = 0; li < voxRes.levelMetrics.size(); ++li) {
@@ -507,6 +518,126 @@ ClusterPages::Asset cookVoxelTreeClod(const std::filesystem::path& glbPath,
   require(rd && rd->hasVoxels(),
           "written .clod v5 must roundtrip hasVoxels()");
   return built;
+  }
+
+// One visible contour, split into a fan of independently addressable needle groups.
+// Their identical conservative boxes touch the same sun pages. More than 2 mips
+// x 4 pages x 2 tiny meshlets makes an unexpanded tree distinguishable in VSM.
+constexpr uint32_t ShootGroups = 17;
+
+void writeShootFixture(const std::filesystem::path& glb, uint32_t version = ShootData::Version) {
+  PrimData leaf {"OWN_VOX_GREEN", {-0.1f,-0.1f,0, 0.1f,-0.1f,0, 0,0.1f,0},
+                 {0,0,1, 0,0,1, 0,0,1}, {0,0, 1,0, 0.5f,1}, {0,1,2}};
+  auto bark = leaf;
+  bark.matName = "OWN_VOX_BARK";
+  for(size_t i=0; i<bark.pos.size(); i+=3)
+    bark.pos[i] += 4.f; // outside the camera and the leaf's shadow pages
+  writeMultiPrimGlb(glb, {bark,leaf});
+  const auto tree = cookVoxelTreeClod(glb, 46,152,54, 6.f,1.f,true);
+  using namespace ShootData;
+  const bool thinned = version==ThinnedVersion;
+  const bool field = version>=SparseVersion && !thinned;
+  const bool parts = field && version>=PartsVersion;
+  const bool surface = version>=SurfaceVersion;
+  const bool detail = version>=DetailVersion;
+  const bool masked = version>=MaskVersion;
+  const uint32_t p = HeaderWords+tree.clusterCount, g = p+PlacementWords+(field || thinned ? 2u : 0u);
+  const uint32_t fallback = g+ShootGroups*GroupWords;
+  std::vector<uint32_t> w {Magic,version,0,tree.clusterCount,1,p,ShootGroups,g};
+  w.resize(fallback+1);
+  for(const auto& page : tree.pages) {
+    const std::span<const uint8_t> data(tree.pageBlob.data()+page.blobOffset,page.byteSize);
+    for(uint32_t i=0; i<page.clusterCount; ++i) {
+      ClusterPages::DecodedCluster cl;
+      require(ClusterPages::decodeCluster(data,i,cl), "cannot decode shoot fixture");
+      if(cl.isVoxel || cl.meta.material!=1)
+        continue;
+      w[HeaderWords+cl.globalClusterIndex] = Leader|1u;
+      w[fallback] = i;
+      }
+    }
+  auto bits = [](float v) { return std::bit_cast<uint32_t>(v); };
+  w[p] = w[p+5] = w[p+10] = bits(1.f); // identity on the root bone
+  w[p+13] = 255;
+  w[p+15] = ShootGroups;
+  w[p+19] = 1;
+  w[p+20] = w[p+21] = bits(10.f);
+  w[p+22] = bits(16.f); // Loose placement box, with all group boxes on z=0.
+  w[p+23] = fallback;
+  w[p+27] = bits(15.f);
+  if(thinned) {
+    w[g-2] = 6u | (10u<<16);
+    w[g-1] = 13u | (15u<<16);
+    }
+  for(uint32_t i=0; i<ShootGroups; ++i) {
+    const auto at = g+i*GroupWords;
+    w[at+3] = uint32_t(w.size());
+    w[at+4] = w[at+5] = bits(10.f);
+    w[at+7] = 3u | (1u<<8);
+    if(parts)
+      w[at+7] |= (i==0 ? 1u : Parts)<<16;
+    auto vertex = [&](float x, float y) { w.insert(w.end(), {bits(x),bits(y),0,0,0,0xffffffffu}); };
+    vertex(-10.f+20.f*float(i)/ShootGroups,-10.f);
+    vertex(-10.f+20.f*float(i+1)/ShootGroups,-10.f);
+    vertex(0.f,10.f);
+    w.push_back(0x020100u);
+    }
+  if(field) {
+    // One box contains two strips separated by a slit across the old triangle.
+    // Rays must traverse the empty front brick before reaching either strip.
+    const auto start = uint32_t(w.size());
+    w[g-2] = start;
+    w.resize(start+3);
+    if(surface) {
+      w.insert(w.end(),15,0xff36982eu);
+      w.push_back(0xff1824efu); // Red identifies the residual twig.
+      w.insert(w.end(),256,0xffffffffu);
+      }
+    for(uint32_t level=0; level<3; ++level) {
+      w[start+level] = uint32_t(w.size())-start;
+      const uint32_t n = 4u>>level;
+      const uint32_t shape = n | (n<<10) | ((3u*n)<<20);
+      w.insert(w.end(), {bits(-10.f),bits(-10.f),bits(-30.f),bits(5.f*float(1u<<level)),
+                         shape|(detail && level==0 ? 0xc0000000u : 0x80000000u),1,0xff36982eu,0,shape});
+      if(level==0) {
+        w.insert(w.end(),{0,3,0});
+        w.insert(w.end(),16,0xff0101ffu);
+        if(parts) {
+          // All intermediate states own just the first group. The residual
+          // must have lost the left strip, never drawing it behind the fan.
+          // Leave row 1 neutral. The second half starts at a different
+          // rank because the first also contains a profile on the left.
+          constexpr uint64_t mask = 0x8808880888088809ull;
+          const uint32_t profiles = 3+16+Parts-1+(surface ? WoodWords : 0);
+          const uint32_t extra = masked ? MaskWords+std::popcount(mask) : detail ? DetailWords : 0;
+          w.insert(w.end(),Parts-1,profiles+extra);
+          if(surface)
+            w.insert(w.end(),WoodWords,0);
+          if(masked)
+            w.insert(w.end(),{uint32_t(mask),uint32_t(mask>>32),profiles+MaskWords});
+          if(detail) {
+            for(uint32_t i=0; i<64; ++i) {
+              const bool changed = ((mask>>i)&1u)!=0;
+              if(changed || !masked)
+                w.push_back(!changed ? 0x44444444u : (i&8u) ? 0x44004400u : 0x00440044u);
+              }
+            }
+          w.insert(w.end(),16,0xff010101u);
+          if(surface)
+            w.insert(w.end(),WoodWords,0xffffffffu);
+          }
+        } else {
+        if(level==1)
+          w.insert(w.end(),{0,2});
+        else
+          w.push_back(1);
+        w.insert(w.end(),16,0xffffffffu);
+        if(surface)
+          w.insert(w.end(),WoodWords,0);
+        }
+      }
+    }
+  ShootData::write(std::filesystem::path(glb).replace_extension(".clod"),w,tree.clusterCount,uint32_t(tree.rigBones.size()));
   }
 
 struct Fixture {
@@ -548,7 +679,14 @@ struct Fixture {
     // Large voxel bricks (4*14 = 56 cm) with early transition error (3.5 cm) so at z=11 m bricks
     // project > 64 px^2 and exercise the cooperative 64-lane sBigBricks[] rasterizer path.
     (void)cookVoxelTreeClod(bigGlb,    46, 152, 54, 14.0f, 0.25f, false);
-    (void)cookVoxelTreeClod(rigGlb,    46, 152, 54,  6.0f, 1.0f, true);
+    (void)cookVoxelTreeClod(rigGlb,    46, 152, 54,  6.0f, 1.0f, true, true);
+    writeShootFixture(content / "meshes/prop/vox-shoot.glb");
+    writeShootFixture(content / "meshes/prop/vox-field.glb",ShootData::SparseVersion);
+    writeShootFixture(content / "meshes/prop/vox-parts.glb",ShootData::PartsVersion);
+    writeShootFixture(content / "meshes/prop/vox-surface.glb",ShootData::SurfaceVersion);
+    writeShootFixture(content / "meshes/prop/vox-detail.glb",ShootData::DetailVersion);
+    writeShootFixture(content / "meshes/prop/vox-masked.glb",ShootData::MaskVersion);
+    writeShootFixture(content / "meshes/prop/vox-thinned.glb",ShootData::ThinnedVersion);
 
     textFile(content / "materials/materials.json",
              R"({"OWN_VOX_BARK.TGA":{"albedo":"vox-bark.dds","orm":"vox-orm.dds"},)"
@@ -566,6 +704,13 @@ struct Fixture {
              R"("OWN_VOX_RED":{"glb":"prop/vox-red.glb"},)"
              R"("OWN_VOX_BIG":{"glb":"prop/vox-big.glb"},)"
              R"("OWN_VOX_RIG":{"glb":"prop/vox-rig.glb"},)"
+             R"("OWN_VOX_SHOOT":{"glb":"prop/vox-shoot.glb"},)"
+             R"("OWN_VOX_FIELD":{"glb":"prop/vox-field.glb"},)"
+             R"("OWN_VOX_PARTS":{"glb":"prop/vox-parts.glb"},)"
+             R"("OWN_VOX_SURFACE":{"glb":"prop/vox-surface.glb"},)"
+             R"("OWN_VOX_DETAIL":{"glb":"prop/vox-detail.glb"},)"
+             R"("OWN_VOX_MASKED":{"glb":"prop/vox-masked.glb"},)"
+             R"("OWN_VOX_THINNED":{"glb":"prop/vox-thinned.glb"},)"
              R"("OWN_VOX_WALL":{"glb":"prop/vox-wall.glb"},)"
              R"("OWN_VOX_GROUND":{"glb":"prop/vox-ground.glb"}})");
     }
@@ -636,11 +781,63 @@ struct DrawOutput {
   uint32_t        voxelCount    = 0u;
   uint32_t        vsmVoxelPairs = 0u;
   uint32_t        vsmVoxelDropped = 0u;
+  uint32_t        nearSunTriangles = 0u;
+  uint32_t        dualGroups = 0u;
+  std::vector<std::array<uint32_t,4>> shootPayload;
   };
+
+// Deliberately cross the scatter workgroup boundary, leave empty bins
+// and retain the immutable payload IDs (camera) or complete page pairs (sun).
+void checkFieldOrder(Tempest::Device& device, bool sun) {
+  constexpr uint32_t count = 259u;
+  const uint32_t stride = sun ? 4u : 1u;
+  const uint32_t offset = sun ? 0u : 7u*count;
+  std::vector<uint32_t> control(320u+(1u+stride)*count);
+  std::vector<uint32_t> counts(56u);
+  std::vector<uint32_t> queue(sun ? 4u*(count+1u) : 8u*count,0xfeedfaceu);
+  auto expected = queue;
+  counts[sun ? 8 : 55] = count;
+  counts[52] = 128u;
+  counts[53] = 1u;
+  for(uint32_t i=0; i<count; ++i) {
+    const uint32_t key = i==0u ? 0u : (i<129u ? 1u : 255u);
+    const uint32_t src = 320u + (1u+stride)*(count-1u-i);
+    control[src] = (control[32u+key]++ << 8u) | key;
+    for(uint32_t k=0; k<stride; ++k)
+      expected[offset+stride*i+k] = control[src+1u+k] = 4u*i+k;
+    }
+  control[8] = count-1u;
+  auto work = device.ssbo(control);
+  auto args = device.ssbo(counts);
+  auto list = device.ssbo(queue);
+  Tempest::CommandBuffer cmd;
+  {
+    auto enc = cmd.startEncoding(device);
+    enc.setBinding(0,work);
+    enc.setBinding(1,args);
+    enc.setBinding(2,list);
+    enc.setPipeline(Shaders::inst().shootOrder);
+    enc.setPushData(std::array<uint32_t,2>{uint32_t(sun),0u});
+    enc.dispatch(1u);
+    enc.setPushData(std::array<uint32_t,2>{uint32_t(sun),1u});
+    enc.dispatchIndirect(work,13u*sizeof(uint32_t));
+  }
+  device.submit(cmd).wait();
+  device.readBytes(list,queue.data(),queue.size()*sizeof(uint32_t));
+  device.readBytes(args,counts.data(),counts.size()*sizeof(uint32_t));
+  require(queue==expected,"field order must preserve every ID, page and neighbouring record");
+  require(counts[53]==(sun ? 1u : 3u),"camera must schedule consecutive rows without changing sun dispatch");
+  }
 
 void runGpuContract(const Fixture& fx, const std::string& mode) {
   fx.mount();
   setEnvVar("OPENGOTHIC_VISBUFFER", "1");
+#if !defined(__APPLE__)
+  // On Vulkan the default admission budget equals the 524288-entry voxel
+  // queue. Admit the full stress scene so test 5 reaches the queue limit.
+  if(mode=="default")
+    setEnvVar("OPENGOTHIC_VSM_PAIRS", "1048576");
+#endif
   if(mode == "voxels-off")
     setEnvVar("OPENGOTHIC_NANITE_VOXELS", "0");
   else
@@ -678,11 +875,16 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
   }
 
   Renderer renderer;
+  if(mode=="default" && !Shaders::inst().shootOrder.isEmpty()) {
+    checkFieldOrder(device,false);
+    checkFieldOrder(device,true);
+    }
   bool vsmCurrentlyOn = Shaders::options().doVirtualShadow;
 
   auto makeRendererRun = [&](auto&& populateScene, Tempest::Vec3 camPos, float pitchDeg,
                              uint32_t w, uint32_t h, int frames, uint64_t tickStep,
-                             bool enableVsm = false, bool checkCenter = true) -> DrawOutput {
+                             bool enableVsm = false, bool checkCenter = true, bool readShoots = false,
+                             bool compareProfile = false) -> DrawOutput {
     WorldView view(std::pair{Tempest::Vec3{-5000, -500, -5000}, Tempest::Vec3{5000, 1500, 5000}}, "VOXEL.ZEN");
     auto items = populateScene(view);
     (void)items;
@@ -715,6 +917,10 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
       Resources::resetRecycled(fId);
       Resources::updateTextures(nullptr);
       services.game.ticks += tickStep;
+      // The two profile fixtures load different pages asynchronously. Compare
+      // one settled sample without accumulating different streaming histories.
+      if(compareProfile && i+1==frames)
+        renderer.resetTemporal();
       Tempest::CommandBuffer cmd;
       {
         auto enc = cmd.startEncoding(device);
@@ -737,6 +943,11 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
       device.readBytes(pool.visDrawIndirectSsbo(), ind.data(), ind.size() * sizeof(uint32_t));
       out.voxelGroupsX = ind[52];
       out.voxelCount   = ind[55];
+      if(readShoots && ind[12]>0u) {
+        require(ind[12]<=pool.visPayloadCapacity(), "shoot payload overflow");
+        out.shootPayload.resize(ind[12]);
+        device.readBytes(pool.visPayloadSsbo(),out.shootPayload.data(),ind[12]*sizeof(out.shootPayload.front()));
+        }
       const auto st = pool.stats();
       std::cout << "  [frame-end w=" << w << " z=" << camPos.z
                 << "] hwTri=" << ind[1] << " hwMesh=" << ind[4] << " swTri=" << ind[11]
@@ -747,6 +958,8 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
       device.readBytes(pool.vsmVoxelIndSsbo(), vInd.data(), vInd.size() * sizeof(uint32_t));
       out.vsmVoxelPairs = vInd[8];
       out.vsmVoxelDropped = vInd[9];
+      out.nearSunTriangles = vInd[17]+vInd[18];
+      out.dualGroups = vInd[27];
       if(MeshLevels::vsmFrameStatsEnabled())
         require(std::accumulate(vInd.begin()+10, vInd.begin()+17, 0u)==out.vsmVoxelPairs,
                 "voxel shadow mip counters disagree with the queue");
@@ -1057,6 +1270,159 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
             "VSM-Voxel rigged wind tree must cache coarse mips in staticPageData and emit only near dynamic voxel pairs");
     require(rigShadPx >= 60 && rigRatio < 0.90,
             "VSM-Voxel rigged wind tree must cast a real sun shadow through VsmCache dynamic overlay");
+    }
+
+  if(mode=="default") {
+    const auto* proto = Resources::loadMesh("own_vox_shoot.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "shoot tree must load as paged geometry");
+    const auto slot = proto->attach[0].pagedAsset->shootSlot;
+    bool enabled = true;
+    if(const auto* value = std::getenv("OPENGOTHIC_TREE_SHOOTS"))
+      VsmCache::parseSwitch(value,enabled);
+    enabled = enabled && ClusterPagePool::bvhEnabled();
+    require((slot!=0)==enabled, "shoot slot must follow the shoot and BVH switches");
+    const bool shadow = Shaders::isVsmSupported() && MeshLevels::vsmFrameStatsEnabled();
+    if(shadow)
+      VsmCache::setEnabled(true);
+    auto shoot = [&](float z, bool compareProfile = false) {
+      return makeRendererRun([&](WorldView& v) {
+        std::vector<MeshObjects::Mesh> items;
+        items.push_back(v.addStaticView(proto,true));
+        items.back().setObjMatrix(Tempest::Matrix4x4::mkIdentity());
+        return items;
+        }, {0.f,0.f,z}, 0.f, 512u,512u, 20,16u, shadow,false,true,compareProfile);
+      };
+    // The radius still exceeds 20 cm with the default 341p internal TAAU view.
+    const auto nearShot = shoot(20.f);
+    const auto emptyEdge = shoot(37.f);
+    const auto farShot = shoot(120.f);
+    if(shadow)
+      VsmCache::setEnabled(std::nullopt);
+    std::cout << "GPU Test 6 (shoots): camera=" << nearShot.shootPayload.size() << "/" << farShot.shootPayload.size()
+              << " dual=" << nearShot.dualGroups << "/" << farShot.dualGroups << "/" << emptyEdge.dualGroups
+              << " sun=" << nearShot.nearSunTriangles << "/" << farShot.nearSunTriangles
+              << (shadow ? "\n" : " (sun counters require VSM and OPENGOTHIC_VSM_STATS=frames)\n");
+    auto contour = [](const DrawOutput& out) {
+      return out.shootPayload.size()==1 && (out.shootPayload[0][1]&0xc0000000u)==0x80000000u &&
+             out.voxelCount==0;
+      };
+    require(farShot.dualGroups==0 && emptyEdge.dualGroups==0,
+            "contours must not enter the two-page shoot draw");
+    require(contour(farShot), "far shoot must restore the paged contour");
+    require(contour(emptyEdge), "empty space inside the shoot box must retain the contour");
+    if(!enabled) {
+      require(contour(nearShot), "disabled shoots must keep the paged contour up close");
+      return;
+      }
+    require(nearShot.shootPayload.size()==ShootGroups && nearShot.voxelCount==0,
+            "near shoot must replace the whole contour");
+    const auto shootId = 0xc0000000u | ((slot-1u)<<25);
+    uint32_t groups = 0;
+    for(const auto& entry : nearShot.shootPayload) {
+      const auto group = entry[1]&4095u;
+      require((entry[1]&~4095u)==shootId && group<ShootGroups && (entry[3]>>8)!=0,
+              "expected rigged shoot group from placement zero");
+      groups |= 1u<<group;
+      }
+    require(groups==(1u<<ShootGroups)-1u, "missing or duplicated shoot group");
+    require(analyzeRegion(nearShot.pix,128,128,384,384).greenPx>1000, "shoot groups must render green foliage");
+    if(shadow) {
+      if(!Shaders::inst().shootSunDual.isEmpty())
+        require(nearShot.dualGroups>=ShootGroups && nearShot.dualGroups*2<=nearShot.nearSunTriangles,
+                "the two sun levels must share a group decode and keep both page hits");
+      require(nearShot.nearSunTriangles>0 && nearShot.nearSunTriangles%ShootGroups==0,
+              "each near dynamic sun page must receive every shoot group without the contour");
+      require(emptyEdge.nearSunTriangles>0 && emptyEdge.nearSunTriangles<ShootGroups,
+              "dynamic sun pages must keep the contour outside the group boxes");
+      require(farShot.nearSunTriangles>0 && farShot.nearSunTriangles<ShootGroups,
+              "distant dynamic sun pages must retain the contour");
+      }
+    proto = Resources::loadMesh("own_vox_thinned.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "thinned shoot must load");
+    const auto full = shoot(20.f);
+    const auto thin = shoot(55.f);
+    require(full.shootPayload.size()==6 && full.voxelCount==0, "expected only the first needle range");
+    uint32_t thinGroups = 0;
+    for(const auto& e : thin.shootPayload) {
+      require((e[1]&0xc0000000u)==0xc0000000u && (e[1]&4095u)<ShootGroups, "invalid needle range ID");
+      thinGroups |= 1u<<(e[1]&4095u);
+      }
+    require((thinGroups==(15u<<6) || thinGroups==(7u<<10) || thinGroups==(3u<<13) || thinGroups==(3u<<15)) &&
+            size_t(std::popcount(thinGroups))==thin.shootPayload.size() && thin.voxelCount==0,
+            "select one complete thinned range without a density field");
+    if(shadow)
+      require(full.nearSunTriangles!=0 && full.nearSunTriangles%2==0 &&
+              thin.nearSunTriangles!=0 && thin.nearSunTriangles%2==0,
+              "both fine sun levels must emit whole two-group ranges");
+    proto = Resources::loadMesh("own_vox_field.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "density tree must load");
+    const auto strips = shoot(37.f);
+    require(strips.shootPayload.size()==1 && strips.voxelCount==1, "field must replace its entire contour");
+    require(analyzeRegion(strips.pix,0,128,240,384).greenPx>500 &&
+            analyzeRegion(strips.pix,272,128,512,384).greenPx>500 &&
+            analyzeRegion(strips.pix,248,248,264,264).greenPx==0, "field must preserve the central gap");
+    if(shadow)
+      require(strips.vsmVoxelPairs>0 && strips.nearSunTriangles==0, "sun must use the field without its contour");
+    proto = Resources::loadMesh("own_vox_parts.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "partitioned shoot must load");
+    const auto mixed = shoot(37.f);
+    require(mixed.shootPayload.size()==2 && mixed.voxelCount==1 &&
+            (mixed.shootPayload[0][1]&4095u)==0u && (mixed.shootPayload[1][1]&4095u)>=4u,
+            "transition needs one triangle group and one complementary field");
+    const auto left = analyzeRegion(mixed.pix,0,128,240,384).greenPx;
+    const auto right = analyzeRegion(mixed.pix,272,128,512,384).greenPx;
+    const auto strip = analyzeRegion(strips.pix,0,128,240,384).greenPx;
+    std::cout << "GPU shoot transition: left=" << left << " right=" << right << " full strip=" << strip << "\n";
+    require(std::min(left,right)<strip/2 && std::max(left,right)>strip*9/10,
+            "residual field must remove the switched strip only");
+    if(shadow)
+      require(mixed.vsmVoxelPairs>0 && mixed.nearSunTriangles>0, "both complementary parts must cast shadows");
+    const auto complete = shoot(20.f);
+    require(complete.shootPayload.size()==ShootGroups && complete.voxelCount==0, "full detail must drop the field");
+
+    proto = Resources::loadMesh("own_vox_surface.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "surface field must load");
+    const auto surface = shoot(37.f);
+    const auto painted = analyzeRegion(surface.pix,0,128,512,384);
+    require(surface.shootPayload.size()==2 && surface.voxelCount==1 &&
+            painted.redPx>strip/2 && painted.greenPx>500, "shade the residual twig and keep the green triangle");
+    proto = Resources::loadMesh("own_vox_detail.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "subcell field must load");
+    // Compare depth and ownership before lighting, including both Metal passes.
+    auto readVisibility = [&]() {
+      const auto& v = renderer.visibility();
+      const auto& z = v.depthSsbo();
+      const auto& ids = v.idSsbo32();
+      const size_t bytes = z.byteSize();
+      const bool split = !VisBuffer::uses64BitAtomics();
+      require(bytes>=256u*256u*4u && (!split || ids.byteSize()==bytes), "invalid visibility buffers");
+      std::vector<uint32_t> result((split ? 2 : 1)*bytes/4);
+      device.readBytes(z,result.data(),bytes);
+      if(split)
+        device.readBytes(ids,result.data()+bytes/4,bytes);
+      return result;
+      };
+    const auto startTicks = services.game.ticks;
+    const auto detail = shoot(37.f,true);
+    const auto detailVisibility = readVisibility();
+    const auto split = analyzeRegion(detail.pix,0,128,512,384);
+    require(detail.shootPayload.size()==2 && detail.voxelCount==1 && split.greenPx>500 &&
+            split.redPx>0 && split.redPx<painted.redPx, "subcell gaps must survive the residual lookup");
+    proto = Resources::loadMesh("own_vox_masked.3ds");
+    require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "masked field must load");
+    services.game.ticks = startTicks;
+    const auto masked = shoot(37.f,true);
+    const auto maskedVisibility = readVisibility();
+    const auto packed = analyzeRegion(masked.pix,0,128,512,384);
+    std::cout << "GPU shoot profiles: v6=" << split.redPx << "/" << split.greenPx
+              << " v7=" << packed.redPx << "/" << packed.greenPx << " voxels=" << detail.voxelCount
+              << "/" << masked.voxelCount << " pairs=" << detail.vsmVoxelPairs << "/" << masked.vsmVoxelPairs << std::endl;
+    require(detailVisibility==maskedVisibility, "profile masks changed visibility depth or ownership");
+    require(masked.voxelCount==detail.voxelCount && packed.redPx==split.redPx && packed.greenPx==split.greenPx,
+            "profile masks must preserve twig gaps and needle coverage");
+    if(shadow)
+      require(masked.vsmVoxelPairs>0 && masked.vsmVoxelPairs==detail.vsmVoxelPairs,
+              "profile masks must preserve sun page coverage");
     }
   }
 

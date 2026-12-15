@@ -900,7 +900,8 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
 
   { FrameProfile::Scope z(FrameProfile::Zone::VisibilityCpu);
     ClusterPagePool::inst().prepareFrame(cmd, fId);
-    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo());
+    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo(),
+                                           wview.visualObjects().instanceSsboPrev(), camHistory.continuous);
     if(GlobalsOpt::isProfileMarkersEnabled())
       cmd.setDebugMarker("Globals-visibility0");
     wview.visibilityPass(cmd, 0, false, false, visTwoPass);
@@ -1027,6 +1028,8 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   prepareEpipolar(cmd, wview);
 
   drawVsm(cmd, fId, wview);
+  if(Shaders::options().voxelStats)
+    ClusterPagePool::inst().recordVoxelStats(cmd, fId);
   frameGraph.recordPass("Shadows", ResDepth | ResGBuffer, ResShadows);
 
   { FrameProfile::Scope timing(FrameProfile::Zone::EncodeMain), inner(FrameProfile::Zone::EncodeLightingInner, markersOn); prepareIrradiance(cmd, wview); }

@@ -603,6 +603,8 @@ SAVE=/Volumes/DevSSD/Dev/projects/gothic/save_slot_1.sav SUITE=live_deals RUNS=1
 
 ### Журнал острова
 
+2026-12-13. На Windows `scripts/ryzen_win.py` при распаковке изменённых исходников ставит время машины сборки. После смены ОС часы отправителя могли опережать часы стенда и Ninja заново генерировал проект при каждом проходе. Для целей с проверкой карты линковки отключена инкрементальная линковка MSVC, чтобы в журнал попадали и неизменённые объекты архивов. На Linux `scripts/ryzen.sh` исключает из синхронизации локальные кадры и сборки в `.bench-out/`.
+
 2026-12-08: добавлена поддержка Windows `ryzen-win` с автоматическим фолбэком при недоступном Linux `ryzen` (`scripts/ryzen_win.py`, `scripts/windows/island-remote.ps1`, формат `win-etw-v1` в `scripts/island_check.py`, `gothic-island-program-test` включён на MSVC в `OpenGothic/cmake/Island.cmake`). Живой прогон на RTX 3080: `passed: true`, 448 с total (430,6 с прогон + <1 с нативный C# разбор ETW), 835 проверок капсулы, 900 кадров (медиана 463 мс, p95 476 мс), 4 границы, 14 `Far→Near` / 5 `Near→Far`, 1 прыжок/приземление, 9 текстур, 1080 путей в ETW (41 GLB, 25 DDS), 0 запрещённых. Живой негативный перехват `D:\Games\Gothic II\system\Gothic.ini` и несуществующего `C:\Users\andry\nonexistent_gothic_leak.vdf` отклонён с кодом 1; конкурентный замок дал 75; `scripts/ryzen.sh du` и `clean` на `ryzen-win` проверены. [Отчёт](../reports/compute/2026-12-08-windows-island/README.md).
 
 2026-12-06 — исправлены оконные снимки `shot` на Metal ([#2064](https://github.com/kaifaty/GothicAI/issues/2064)). В кадре со снимком остров рисует сцену в текстуру размера окна. Эту текстуру он сохраняет в PNG и копирует в окно.

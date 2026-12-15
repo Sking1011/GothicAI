@@ -5,6 +5,8 @@
 #include <Tempest/Device>
 #include <Tempest/Log>
 #include <cassert>
+#include <cstdlib>
+#include <string_view>
 
 #include "commandline.h"
 #include "resources.h"
@@ -108,6 +110,12 @@ void Shaders::setupOptions() {
   opts.doMeshShading    = gpu.meshlets.meshShader && CommandLine::inst().isMeshShading();
   opts.doVirtualShadow  = Shaders::isVsmSupported()  && CommandLine::inst().isVirtualShadow();
   opts.doMaterialMaps   = Resources::materialMapsEnabled();
+  if(const char* v = std::getenv("OPENGOTHIC_VOXEL_STATS"); v && std::string_view(v)=="1") {
+    opts.voxelStats = activeBackend()==RayTracingRule::Backend::Vulkan &&
+                      gpu.bufferInt64Atomics && gpu.storeAndAtomicVs && gpu.storeAndAtomicFs;
+    if(!opts.voxelStats)
+      Log::e("OPENGOTHIC_VOXEL_STATS requires Vulkan with 64-bit buffer and graphics pipeline atomics");
+    }
   }
 
 void Shaders::compileKeyShaders() {
@@ -142,6 +150,17 @@ void Shaders::compileShaders() noexcept {
   clusterBvhTraverse    = computeShader("cluster_bvh_traverse.comp.sprv");
   clusterBvhTraverseHiZ = computeShader("cluster_bvh_traverse_hiz.comp.sprv");
   clusterBvhTraverseVsm = computeShader("cluster_bvh_traverse_vsm.comp.sprv");
+  if(activeBackend()==RayTracingRule::Backend::Vulkan)
+    shootOrder = computeShader("shoot_order.comp.sprv");
+  shootEval             = computeShader("shoot_eval.comp.sprv");
+  shootEvalHiZ          = computeShader("shoot_eval_hiz.comp.sprv");
+  shootEvalHiZ2         = computeShader("shoot_eval_hiz2.comp.sprv");
+  shootEvalVsm          = computeShader("shoot_eval_vsm.comp.sprv");
+  shootEvalVsmEmit      = computeShader("shoot_eval_vsm_emit.comp.sprv");
+  shootCamera           = computeShader("shoot_camera.comp.sprv");
+  shootSun              = computeShader("shoot_sun.comp.sprv");
+  shootSunEmit          = computeShader("shoot_sun_emit.comp.sprv");
+  shootSunBudget        = computeShader("shoot_sun_budget.comp.sprv");
   clusterBvhEval        = computeShader("cluster_bvh_eval.comp.sprv");
   clusterBvhEvalHiZ     = computeShader("cluster_bvh_eval_hiz.comp.sprv");
   clusterBvhEvalHiZ2    = computeShader("cluster_bvh_eval_hiz2.comp.sprv");
@@ -592,12 +611,14 @@ void Shaders::compileShaders() noexcept {
       vsmPackDraw0Stats    = computeShader("vsm_pack_draws0_stats.comp.sprv");
       vsmPackDraw1Stats    = computeShader("vsm_pack_draws1_stats.comp.sprv");
       vsmCountPrimitives   = computeShader("vsm_count_primitives.comp.sprv");
+      vsmPageStats         = computeShader("vsm_page_stats.comp.sprv");
       }
     vsmFogPages        = computeShader("vsm_fog_mark_pages.comp.sprv");
     vsmFogShadow       = computeShader("vsm_fog_shadow.comp.sprv");
 
     vsmCacheReset      = computeShader("vsm_cache_reset.comp.sprv");
-    vsmCacheSync       = computeShader("vsm_cache_sync.comp.sprv");
+    vsmCacheSync       = computeShader(MeshLevels::vsmFrameStatsEnabled() ? "vsm_cache_sync_stats.comp.sprv" : "vsm_cache_sync.comp.sprv");
+    vsmCacheCrowns     = computeShader("vsm_cache_crowns.comp.sprv");
     vsmOmniCacheSync   = computeShader("vsm_omni_cache_sync.comp.sprv");
     vsmPagePrepare     = computeShader("vsm_page_prepare.comp.sprv");
     vsmDispSplit       = computeShader("vsm_disp_split.comp.sprv");
@@ -643,15 +664,20 @@ void Shaders::compileShaders() noexcept {
       vstate.setCullFaceMode(RenderState::CullMode::NoCull);
       vstate.setZTestMode(RenderState::ZTestMode::Greater);
       vstate.setZWriteEnabled(true);
-      auto sh = GothicShader::get("vsm_voxel_raster.frag.sprv");
+      auto sh = GothicShader::get(opts.voxelStats ? "vsm_voxel_stats.frag.sprv" : "vsm_voxel_raster.frag.sprv");
       auto fs = device.shader(sh.data, sh.len);
-      sh      = GothicShader::get("vsm_voxel_raster.vert.sprv");
+      sh      = GothicShader::get(opts.voxelStats ? "vsm_voxel_stats.vert.sprv" : "vsm_voxel_raster.vert.sprv");
       auto vs = device.shader(sh.data, sh.len);
       vsmVoxelRaster = device.pipeline(Triangles, vstate, vs, fs);
       if(opts.doMeshShading) {
-        sh      = GothicShader::get("vsm_voxel_raster.mesh.sprv");
+        sh      = GothicShader::get(opts.voxelStats ? "vsm_voxel_stats.mesh.sprv" : "vsm_voxel_raster.mesh.sprv");
         auto ms = device.shader(sh.data, sh.len);
         vsmVoxelRasterMesh = device.pipeline(vstate, Shader(), ms, fs);
+        if(activeBackend()==RayTracingRule::Backend::Vulkan) {
+          const auto dual = GothicShader::get("shoot_sun_dual.mesh.sprv");
+          const auto depth = GothicShader::get("main_obj_v_slot.frag.sprv");
+          shootSunDual = device.pipeline(vstate, Shader(), device.shader(dual.data,dual.len), device.shader(depth.data,depth.len));
+          }
         }
     }
 
@@ -1032,7 +1058,7 @@ void Shaders::compileVisBufferShaders(bool historySupported) {
   if(use64) {
     visSwRaster    = computeShader("vis_sw_raster64.comp.sprv");
     visSwRasterAt  = computeShader("vis_sw_raster_at64.comp.sprv");
-    visVoxelRaster = computeShader("vis_voxel_raster64.comp.sprv");
+    visVoxelRaster = computeShader(opts.voxelStats ? "vis_voxel_stats.comp.sprv" : "vis_voxel_raster64.comp.sprv");
     } else {
     visSwRaster32Depth    = computeShader("vis_sw_raster32_depth.comp.sprv");
     visSwRaster32Id       = computeShader("vis_sw_raster32_id.comp.sprv");

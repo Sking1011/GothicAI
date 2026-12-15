@@ -34,6 +34,7 @@ class Shaders {
       bool     doRayQuery        = false;
       bool     doMeshShading     = false;
       bool     doVirtualShadow   = false;
+      bool     voxelStats        = false;
       bool     doMaterialMaps    = false;
       };
 
@@ -150,6 +151,8 @@ class Shaders {
     Tempest::ComputePipeline clusterInit, clusterPatch, clusterLodCut;
     Tempest::ComputePipeline clusterPageUpload, clusterPageCull, clusterPageCullHiZ, clusterPageCullHiZ2, clusterPageCullVsm;
     Tempest::ComputePipeline clusterBvhTraverse, clusterBvhTraverseHiZ, clusterBvhTraverseVsm;
+    Tempest::ComputePipeline shootEval, shootEvalHiZ, shootEvalHiZ2, shootEvalVsm, shootEvalVsmEmit;
+    Tempest::ComputePipeline shootCamera, shootSun, shootSunEmit, shootSunBudget, shootOrder;
     Tempest::ComputePipeline clusterBvhEval, clusterBvhEvalHiZ, clusterBvhEvalHiZ2, clusterBvhEvalVsm, clusterBvhEvalVsmEmit;
     Tempest::ComputePipeline treePose;
     // Visibility Buffer (Nanite Phase 2.1-2.3, 5.4, 6.1)
@@ -209,10 +212,10 @@ class Shaders {
     Tempest::ComputePipeline vsmPackDraw0, vsmPackDraw1;
     Tempest::ComputePipeline vsmCullMeshletsStats, vsmPackDraw0Stats, vsmPackDraw1Stats, vsmCountPrimitives;
     Tempest::ComputePipeline vsmFogPages, vsmFogShadow;
-    Tempest::ComputePipeline vsmCacheReset, vsmCacheSync, vsmOmniCacheSync, vsmPagePrepare, vsmDispSplit;
+    Tempest::ComputePipeline vsmCacheReset, vsmCacheSync, vsmCacheCrowns, vsmOmniCacheSync, vsmPagePrepare, vsmPageStats, vsmDispSplit;
     Tempest::RenderPipeline  vsmCacheClear, vsmCacheCopy;
     Tempest::RenderPipeline  vsmDispRaster, vsmDispRasterMesh, vsmDispRasterMeshMp4;
-    Tempest::RenderPipeline  vsmVoxelRaster, vsmVoxelRasterMesh;
+    Tempest::RenderPipeline  vsmVoxelRaster, vsmVoxelRasterMesh, shootSunDual;
     Tempest::RenderPipeline  vsmDirectLight;
     Tempest::RenderPipeline  vsmDbg;
 

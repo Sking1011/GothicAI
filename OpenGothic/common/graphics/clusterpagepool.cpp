@@ -1,5 +1,6 @@
 #include "clusterpagepool.h"
 #include "mesh/clustervoxels.h"
+#include "mesh/shootdata.h"
 #include "displacement.h"
 
 #include <Tempest/Device>
@@ -18,6 +19,7 @@
 #include "graphics/meshlevels.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
+#include "graphics/visualobjects.h"
 #include "graphics/vsmcache.h"
 #include "resources.h"
 #include "settings.h"
@@ -216,6 +218,7 @@ void ClusterPagePool::resetDevice() {
            " (root=", uint64_t(lru_.rootResidentCount()), "), uploads=", totalUploads_,
            ", evictions=", lru_.evictionCount(), ", tasks=", uint64_t(lastTaskCount_));
     }
+  shoots_.resetDevice();
   dummySsbo_         = {};
   poolGpu_           = {};
   pageTableGpu_      = {};
@@ -225,6 +228,9 @@ void ClusterPagePool::resetDevice() {
   matLutGpu_         = {};
   pageTasksGpu_      = {};
   ownerInstIdsGpu_   = {};
+  crownJobsOwner_    = nullptr;
+  crownJobCount_     = 0;
+  crownJobsGpu_      = {};
   rigBonesGpu_       = {};
   rigJobsGpu_        = {};
   rigInstMapGpu_     = {};
@@ -416,6 +422,11 @@ const StorageBuffer& ClusterPagePool::visIndexListsSsbo() const {
   return !visIndexListsGpu_.isEmpty() ? visIndexListsGpu_ : dummySsbo_;
   }
 
+const StorageBuffer& ClusterPagePool::shootDataSsbo() const {
+  ensureDummyBuffers();
+  return shoots_.active() ? shoots_.buffer() : dummySsbo_;
+  }
+
 const StorageBuffer& ClusterPagePool::treePoseInstMapSsbo() const {
   ensureDummyBuffers();
   return !rigInstMapGpu_.isEmpty() ? rigInstMapGpu_ : dummySsbo_;
@@ -458,6 +469,10 @@ const StorageBuffer& ClusterPagePool::instancesSsbo() const {
 
 std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClusterLod::PagedMetadata&& meta,
                                                                        std::vector<uint32_t> submeshMaxClusters) {
+  std::vector<uint32_t> shootData;
+  if(meta.hasTreeRig() && meta.hasVoxels() && bvhEnabled() &&
+     envOrIniEnabled("OPENGOTHIC_TREE_SHOOTS", "treeShoots", true))
+    shootData = ShootData::load(meta.filePath, meta.clusterCount, uint32_t(meta.rigBones.size()));
   std::lock_guard<std::mutex> lk(mutex_);
   if(!lru_.canReserveRoots(meta.rootPageCount)) {
     Log::i("[cluster-pool] root budget exhausted (", uint64_t(lru_.reservedRoots()), "+",
@@ -470,6 +485,9 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
   const uint32_t pageTableOffset = lru_.pageTableSize();
   const uint32_t groupOffset     = uint32_t(groupChildPageCpu_.size());
   const uint32_t bvhNodeOffset   = uint32_t(bvhNodesCpu_.size());
+
+  const bool skinnedCrown = !shootData.empty() && (shootData[shootData[5]+13u]&0xfff00000u)==ShootData::CrownTag;
+  const uint32_t shootSlot = shoots_.add(std::move(shootData));
 
   // Register every page in ClusterPageLru with global dependency IDs.
   for(uint32_t pid=0; pid<meta.pages.size(); ++pid) {
@@ -512,6 +530,7 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
         ++bvhLeafCount;
 
   AssetRecord rec;
+  rec.shootSlot          = shootSlot;
   rec.alive              = true;
   rec.filePath           = std::move(meta.filePath);
   rec.pageBlobFileOffset = meta.pageBlobFileOffset;
@@ -542,6 +561,7 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
     }
 
   auto handle = std::make_shared<Asset>();
+  handle->shootSlot          = shootSlot;
   handle->assetId            = assetId;
   handle->pageTableOffset    = pageTableOffset;
   handle->groupOffset        = groupOffset;
@@ -555,6 +575,21 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
   handle->rigBoneCount       = rigBoneCount;
   handle->rigHeightCm        = rigHeightCm;
   handle->rigMaxWindTravelCm = rigMaxWindTravel;
+  handle->skinnedCrown = skinnedCrown;
+  if(skinnedCrown && offlineWindBounds) {
+    // Cover every streamed cut, not just the terminal geometry. No bound means exact skinning.
+    double radius = 0.0;
+    for(const auto& page : assets_.back().pages) {
+      const auto& s = page.bounds;
+      const double outer = std::hypot(double(s.center[0]),double(s.center[1]),double(s.center[2])) + s.radius;
+      if(!(outer>0.0 && outer<=32767.0)) {
+        radius = 0.0;
+        break;
+        }
+      radius = std::max(radius,outer);
+      }
+    handle->crownRadiusCm = uint32_t(std::ceil(radius));
+    }
   handle->hasVoxels          = meta.hasVoxels();
   handle->submeshMaxClusters = std::move(submeshMaxClusters);
   return handle;
@@ -605,6 +640,7 @@ void ClusterPagePool::unregisterAsset(uint32_t assetId) {
     if(gid < pageInFlight_.size())
       pageInFlight_[gid] = 0u;
     }
+  shoots_.remove(rec.shootSlot);
   rec.alive = false;
   rec.pages.clear();
   rec.pageDeps.clear();
@@ -700,7 +736,11 @@ uint32_t ClusterPagePool::addInstance(const void* ownerTag, const Asset& asset, 
   gi.pageCount       = asset.pageCount;
   gi.rootPageCount   = asset.rootPageCount;
   gi.flags           = 1u | (isLandscape ? 2u : 0u) | (visBufferEligible ? 8u : 0u) |
-                       (asset.offlineWindBounds ? 32u : 0u) | (asset.hasVoxels ? 128u : 0u);
+                       (asset.offlineWindBounds ? 32u : 0u) | (asset.hasVoxels ? 128u : 0u) |
+                       (materialIndex==1u ? (asset.shootSlot << 8u) : 0u);
+  // The VSM prepass opts only fully rested crowns into the static sun layer.
+  if(materialIndex==1u && asset.skinnedCrown)
+    gi.flags |= 1u << 14u;
   gi.rigPoseRef      = 0u;
   if(asset.hasTreeRig && instanceId != ClusterPages::InvalidIndex) {
     uint32_t jobIdx = ClusterPages::InvalidIndex;
@@ -723,7 +763,7 @@ uint32_t ClusterPagePool::addInstance(const void* ownerTag, const Asset& asset, 
       TreeRigJob job;
       job.instanceId         = instanceId;
       job.boneOffset         = asset.rigBoneOffset;
-      job.boneCountAndActive = (asset.rigBoneCount & 0xFFFFu) | 0x10000u;
+      job.boneCountAndActive = (asset.rigBoneCount & 0xFFFFu) | 0x10000u | (asset.crownRadiusCm<<17u);
       std::memcpy(&job.heightBits, &asset.rigHeightCm, sizeof(float));
       rigJobsCpu_[jobIdx]         = job;
       rigJobRefCounts_[jobIdx]    = 1u;
@@ -822,7 +862,7 @@ void ClusterPagePool::setInstanceActive(uint32_t pagedInstanceId, bool active) {
       if(rigJobActiveCounts_[jobIdx] > 0u)
         rigJobsCpu_[jobIdx].boneCountAndActive |= 0x10000u;
       else
-        rigJobsCpu_[jobIdx].boneCountAndActive &= 0xFFFFu;
+        rigJobsCpu_[jobIdx].boneCountAndActive &= ~0x10000u;
       rigJobsDirty_ = true;
       }
     instancesDirty_ = true;
@@ -907,7 +947,9 @@ void ClusterPagePool::resetVsmVoxelQueue(Encoder<CommandBuffer>& cmd) {
     // [0..3] VkDrawIndirectCommand {384 verts (64 bricks x 6), instanceCount=0, 0, 0}
     // [4..7] VkDrawMeshTasksIndirectCommandEXT {groupsX=0, groupsY=1, groupsZ=1, 0}
     // [8..9] pair count and drops. [10..16] voxels, [17..23] triangles by sun mip 0..4, 5+ and lamps.
-    const uint32_t initInd[VsmVoxelWords] = {384u, 0u, 0u, 0u, 0u, 1u, 1u};
+    // [24..26] dual sun mesh dispatch, [27] number of groups drawn on two pages.
+    uint32_t initInd[VsmVoxelWords] = {384u, 0u, 0u, 0u, 0u, 1u, 1u};
+    initInd[25] = initInd[26] = 1u;
     vsmVoxelCap_         = Cap;
     vsmVoxelClustersGpu_ = device.ssbo(BufferHeap::Device, Uninitialized, size_t(Cap) * 16u);
     vsmVoxelIndGpu_      = device.ssbo(BufferHeap::Device, Uninitialized, sizeof(initInd));
@@ -985,7 +1027,7 @@ void ClusterPagePool::removeInstance(uint32_t pagedInstanceId) {
       rigJobActiveCounts_[jobIdx] = 0u;
       freeRigJobs_.push_back(jobIdx);
       } else if(rigJobActiveCounts_[jobIdx] == 0u) {
-      rigJobsCpu_[jobIdx].boneCountAndActive &= 0xFFFFu;
+      rigJobsCpu_[jobIdx].boneCountAndActive &= ~0x10000u;
       }
     rigJobsDirty_ = true;
     }
@@ -1050,6 +1092,7 @@ ClusterPagePool::CullBindingsSnapshot ClusterPagePool::cullBindingsSnapshot(cons
   snap.visDrawIndirectPass2  = !visDrawIndirectPass2Gpu_.isEmpty() ? &visDrawIndirectPass2Gpu_ : &dummySsbo_;
   snap.visPayload            = !visPayloadGpu_.isEmpty() ? &visPayloadGpu_ : &dummySsbo_;
   snap.visIndexLists         = !visIndexListsGpu_.isEmpty() ? &visIndexListsGpu_ : &dummySsbo_;
+  snap.shootData             = &shootDataSsbo();
   snap.treePoseInstMap       = !rigInstMapGpu_.isEmpty() ? &rigInstMapGpu_ : &dummySsbo_;
   snap.treePoseMeta          = !treePoseMetaGpu_.isEmpty() ? &treePoseMetaGpu_ : &dummySsbo_;
   snap.treePoses             = !treePosesGpu_.isEmpty() ? &treePosesGpu_ : &dummySsbo_;
@@ -1163,19 +1206,19 @@ void ClusterPagePool::ioWorkerLoop() {
     }
   }
 
-const ClusterPagePool::AssetRecord* ClusterPagePool::findAssetForGlobal(uint32_t gid, uint32_t& outLocal) const {
+ClusterPagePool::AssetRecord* ClusterPagePool::findAssetForGlobal(uint32_t gid, uint32_t& outLocal) {
   if(EncodeBatchOpt::isBatchEnabled()) {
     const auto it = std::upper_bound(assetPageRanges_.begin(), assetPageRanges_.end(), gid,
                                      [](uint32_t val, const AssetPageRange& r) { return val < r.globalEnd; });
     if(it == assetPageRanges_.end())
       return nullptr;
-    const auto& a = assets_[it->assetId];
+    auto& a = assets_[it->assetId];
     if(!a.alive || gid < a.pageTableOffset)
       return nullptr;
     outLocal = gid - a.pageTableOffset;
     return &a;
     }
-  for(const auto& a : assets_) {
+  for(auto& a : assets_) {
     if(!a.alive) continue;
     if(gid >= a.pageTableOffset && gid < a.pageTableOffset + a.pageCount) {
       outLocal = gid - a.pageTableOffset;
@@ -1248,11 +1291,14 @@ size_t ClusterPagePool::groupActiveInstances(bool withLeafStats) {
 void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   std::lock_guard<std::mutex> lk(mutex_);
   visQueueReady_ = false;
+  if(Shaders::options().voxelStats)
+    shoots_.beginVoxelStats(cmd, fId);
   if(pageTableCpu_.empty())
     return;
   if(GlobalsOpt::isProfileMarkersEnabled())
     cmd.setDebugMarker("Globals-clusterpool");
   ++frameIndex_;
+  shoots_.prepare(fId, frameIndex_);
   const uint32_t totalGlobalPages = uint32_t(pageTableCpu_.size());
 
   // 1. Read back GPU feedback from FramesInFlight frames ago (zero GPU stall!).
@@ -1377,6 +1423,15 @@ void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     return a.globalPageId < b.globalPageId;
     });
 
+  const auto changedResidency = [&](uint32_t gid) {
+    if(!shoots_.active())
+      return;
+    uint32_t localPid = 0;
+    if(auto* asset = findAssetForGlobal(gid,localPid); asset && asset->shootSlot!=0) {
+      asset->residencyFrame = frameIndex_;
+      crownJobsOwner_ = nullptr;
+      }
+    };
   for(auto& cp : scratchReady_) {
     if(cp.globalPageId >= pageTableCpu_.size())
       continue;
@@ -1395,9 +1450,12 @@ void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
       scratchDeferred_.push_back(std::move(cp));
       continue;
       }
-    if(evictedGid != ClusterPages::InvalidIndex && evictedGid < pageTableCpu_.size())
+    if(evictedGid != ClusterPages::InvalidIndex && evictedGid < pageTableCpu_.size()) {
       pageTableCpu_[evictedGid] = ClusterPages::InvalidIndex;
+      changedResidency(evictedGid);
+      }
     pageTableCpu_[cp.globalPageId] = slot;
+    changedResidency(cp.globalPageId);
     if(cp.globalPageId < pageInFlight_.size())
       pageInFlight_[cp.globalPageId] = 0u;
     pageTableDirty_ = true;
@@ -1465,6 +1523,8 @@ void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     }
 
   // 3. Upload side tables if dirty & rebuild compact resident-page task list.
+  if(ownerInstDirty_)
+    crownJobsOwner_ = nullptr;
   if(pageTableDirty_) {
     cmd.setFramebuffer({});
     uploadBuffer(cmd, pageTableGpu_, pageTableCpu_.data(), pageTableCpu_.size() * sizeof(uint32_t));
@@ -1578,7 +1638,8 @@ void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
 
 void ClusterPagePool::updateTreePoses(Encoder<CommandBuffer>& cmd,
                                       const SceneGlobals& scene,
-                                      const StorageBuffer& instanceSsbo) {
+                                      const StorageBuffer& instanceSsbo,
+                                      const StorageBuffer& instancePrev, bool continuous) {
   std::lock_guard<std::mutex> lk(mutex_);
   if(rigJobsCpu_.empty() || rigBonesCpu_.empty() || Shaders::inst().treePose.isEmpty())
     return;
@@ -1639,7 +1700,14 @@ void ClusterPagePool::updateTreePoses(Encoder<CommandBuffer>& cmd,
     uint32_t maxPoseBones;
     uint32_t jobOffset;
     uint32_t pad0;
+    Vec4     prevEyeFade;
+    Vec4     prevFrontK;
+    Vec4     projection;
+    Vec4     sunX, sunY, prevSunX, prevSunY;
     };
+  static_assert(sizeof(PosePush)==128);
+  const auto& cur = scene.treeView;
+  const auto& prev = continuous ? scene.treeViewPrev : cur;
   cmd.setBinding(0, scene.uboGlobal[SceneGlobals::V_Main]);
   cmd.setBinding(1, instanceSsbo);
   cmd.setBinding(2, rigBonesGpu_);
@@ -1647,13 +1715,80 @@ void ClusterPagePool::updateTreePoses(Encoder<CommandBuffer>& cmd,
   cmd.setBinding(4, treePoseMetaGpu_);
   cmd.setBinding(5, treePosesGpu_);
   cmd.setBinding(6, treePoseAllocGpu_);
+  cmd.setBinding(7, instancePrev);
   cmd.setPipeline(Shaders::inst().treePose);
   for(uint32_t off = 0u; off < totalJobs; off += maxGroupsX) {
     const uint32_t chunk = std::min(maxGroupsX, totalJobs - off);
-    const PosePush push  = {chunk, treePoseCapacityBones_, off, 0u};
+    const PosePush push  = {chunk, treePoseCapacityBones_, off, 0u, prev.eyeFade, scene.treeFrontKPrev,
+                            {cur.focalPx, cur.sunScale, prev.focalPx, prev.sunScale},
+                            cur.sunX, cur.sunY, prev.sunX, prev.sunY};
     cmd.setPushData(push);
     cmd.dispatch(chunk, 1u, 1u);
     }
+  }
+
+void ClusterPagePool::syncCrownShadows(Encoder<CommandBuffer>& cmd, const SceneGlobals& scene,
+                                       const VisualObjects& owner, const StorageBuffer& cacheTags,
+                                       StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo) {
+  std::lock_guard<std::mutex> lk(mutex_);
+  if(crownJobsOwner_!=&owner) {
+    struct Job { uint32_t inst, radiusCm, frameLo, frameHi; };
+    std::vector<Job> jobs;
+    const auto it = ownerInstRanges_.find(&owner);
+    if(it!=ownerInstRanges_.end() && shoots_.active()) {
+      const auto& range = it->second;
+      for(uint32_t i=0; i<range.count; ++i) {
+        const uint32_t idx = ownerInstIdsCpu_[range.first+i];
+        const auto& inst = instancesCpu_[idx];
+        if((inst.flags & (1u<<14u))==0 || inst.rigPoseRef==0)
+          continue;
+        const auto radius = rigJobsCpu_[inst.rigPoseRef-1].boneCountAndActive>>17u;
+        const auto frame = assets_[inst.assetId].residencyFrame;
+        jobs.push_back({idx,radius,uint32_t(frame),uint32_t(frame>>32u)});
+        }
+      }
+    if(!jobs.empty())
+      uploadBuffer(cmd,crownJobsGpu_,jobs.data(),jobs.size()*sizeof(Job));
+    crownJobCount_ = uint32_t(jobs.size());
+    crownJobsOwner_ = &owner;
+    }
+  const uint32_t count = std::max(previousCount,crownJobCount_);
+  if(count==0)
+    return;
+
+  // Keep the old bounds across growth and removal so hidden cache entries
+  // can be dirtied even after the corresponding instance has disappeared.
+  constexpr size_t stride = 5u*16u; // CrownState in vsm_cache_crowns.comp
+  if(history.byteSize()<count*stride) {
+    auto next = Resources::device().ssbo(Uninitialized,count*stride);
+    if(previousCount!=0) {
+      cmd.setBinding(0,next);
+      cmd.setBinding(1,history);
+      cmd.setPipeline(Shaders::inst().copyBuf);
+      cmd.dispatchThreads(previousCount*stride/sizeof(uint32_t));
+      }
+    Resources::recycle(std::move(history));
+    history = std::move(next);
+    }
+  ensureDummyBuffers();
+  const auto& mem = owner.instanceSsbo();
+  const auto& buckets = owner.drawBuckets().ssbo();
+  const bool visible = ((DrawCommands::hiddenTypes>>DrawCommands::Static)&1u)==0u &&
+                       !treePoseMetaGpu_.isEmpty() && !mem.isEmpty() && !buckets.isEmpty();
+  const struct { uint32_t count, previous, visible; float sunFrom, sunTo; } push =
+    {crownJobCount_,previousCount,uint32_t(visible),sunFrom,sunTo};
+  cmd.setBinding(0,scene.uboGlobal[SceneGlobals::V_Vsm]);
+  cmd.setBinding(1,mem.isEmpty() ? dummySsbo_ : mem);
+  cmd.setBinding(2,buckets.isEmpty() ? dummySsbo_ : buckets);
+  cmd.setBinding(3,instancesGpu_.isEmpty() ? dummySsbo_ : instancesGpu_);
+  cmd.setBinding(4,treePoseMetaGpu_.isEmpty() ? dummySsbo_ : treePoseMetaGpu_);
+  cmd.setBinding(5,crownJobsGpu_.isEmpty() ? dummySsbo_ : crownJobsGpu_);
+  cmd.setBinding(6,history);
+  cmd.setBinding(7,cacheTags);
+  cmd.setPushData(&push,sizeof(push));
+  cmd.setPipeline(Shaders::inst().vsmCacheCrowns);
+  cmd.dispatchThreads(count);
+  previousCount = crownJobCount_;
   }
 
 void ClusterPagePool::cullView(const void* ownerTag,
@@ -1784,6 +1919,9 @@ void ClusterPagePool::cullView(const void* ownerTag,
         };
     static_assert(sizeof(BvhPush) == 80);
 
+    // Jobs contain absolute instance and page IDs. Retain all batches until
+    // the end of the pass so expansion and its counters cover the entire view.
+    const bool selectShoots = routeVoxels && shoots_.active();
     auto runBatch = [&](uint32_t batchFirst, uint32_t batchCount) {
       // Reset indirect dispatch counters in 1 workgroup (<1 us).
       cmd.setFramebuffer({});
@@ -1822,6 +1960,8 @@ void ClusterPagePool::cullView(const void* ownerTag,
         }
 
       // Pass 2: load-balanced leaf cluster evaluation across all GPU SMs via dispatchIndirect.
+      if(selectShoots && batchFirst==range.first)
+        shoots_.begin(cmd, visPayloadCap_, false);
       push.instCount  = batchCount;
       push.instOffset = batchFirst;
       cmd.setBinding(0,  scene.uboGlobal[viewId]);
@@ -1849,9 +1989,12 @@ void ClusterPagePool::cullView(const void* ownerTag,
       ensureDummyBuffers();
       cmd.setBinding(19, matLutGpu_.isEmpty() ? dummySsbo_ : matLutGpu_);
       cmd.setPushData(push);
-      cmd.setPipeline(usePrevHiZ ? Shaders::inst().clusterBvhEvalHiZ2
-                                 : ((withHiZ && hiZ != nullptr) ? Shaders::inst().clusterBvhEvalHiZ
-                                                                : Shaders::inst().clusterBvhEval));
+      if(selectShoots)
+        shoots_.bind(cmd, treePoseMetaSsbo(), treePosesSsbo());
+      const auto& eval = selectShoots ? shaders.shootEval : shaders.clusterBvhEval;
+      const auto& hiz  = selectShoots ? shaders.shootEvalHiZ : shaders.clusterBvhEvalHiZ;
+      const auto& hiz2 = selectShoots ? shaders.shootEvalHiZ2 : shaders.clusterBvhEvalHiZ2;
+      cmd.setPipeline(usePrevHiZ ? hiz2 : (withHiZ && hiZ!=nullptr ? hiz : eval));
       if(ordered)
         cmd.dispatch(1u, 1u, 1u);
       else
@@ -1878,6 +2021,10 @@ void ClusterPagePool::cullView(const void* ownerTag,
         }
       if(batchStart < rangeEnd)
         runBatch(batchStart, rangeEnd - batchStart);
+      }
+    if(selectShoots) {
+      shoots_.expand(cmd, false, false);
+      shoots_.order(cmd, false, visIndBuf, visIdxBuf);
       }
     return;
     }
@@ -2110,6 +2257,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
     }();
   const uint32_t baseFlags = (emit ? 1u : 0u) | (vsmDispOn ? 2048u : 0u) | (vsmVoxelOn ? 65536u : 0u) |
                              (vsmVoxelOn && voxelLod ? 131072u : 0u) |
+                             (vsmVoxelOn && !Shaders::inst().shootSunDual.isEmpty() ? 524288u : 0u) |
                              (vsmVoxelOn && MeshLevels::vsmFrameStatsEnabled() ? 262144u : 0u) |
                              ((casterMask & 3u) << 12u) |
                              (hideStatic ? 16384u : 0u) | (hideLandscape ? 32768u : 0u);
@@ -2214,7 +2362,17 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       };
 
-    auto bindVsmEval = [&]() {
+    // Shoot LOD is camera-dependent even in still air. Its two finest
+    // sun levels are always part of the dynamic overlay when caching.
+    const bool selectShoots = casterMask!=1u && vsmVoxelOn && shoots_.active();
+    // A scaled crown can still select a density field at mip >= 2.
+    // Preserve that field on dirty pages without running the near budget.
+    const bool cacheFields = casterMask==1u && vsmVoxelOn && crownJobsOwner_==ownerTag && crownJobCount_!=0u;
+    if((selectShoots || cacheFields) && !emit) {
+      cmd.setFramebuffer({});
+      shoots_.begin(cmd, vsmVoxelCap_, true);
+      }
+    auto runVsmEval = [&](size_t offset) {
       cmd.setBinding(0,  scene.uboGlobal[SceneGlobals::V_Vsm]);
       cmd.setBinding(1,  vsmClusters);
       cmd.setBinding(2,  instanceSsbo);
@@ -2239,6 +2397,15 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       ensureDummyBuffers();
       cmd.setBinding(18, matLutGpu_.isEmpty() ? dummySsbo_ : matLutGpu_);
+      cmd.setPushData(push);
+      auto& sh = Shaders::inst();
+      if(selectShoots || cacheFields) {
+        shoots_.bind(cmd, treePoseMetaSsbo(), treePosesSsbo());
+        cmd.setPipeline(emit ? sh.shootEvalVsmEmit : sh.shootEvalVsm);
+        } else {
+        cmd.setPipeline(emit ? sh.clusterBvhEvalVsmEmit : sh.clusterBvhEvalVsm);
+        }
+      cmd.dispatchIndirect(bvhIndirectGpu_, offset);
       };
 
     if(range.maxLeaves <= leafCap) {
@@ -2247,16 +2414,10 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         runVsmTraverse(range.first, range.count, vsmStaticDirtyInd != nullptr && range.count <= maxGroupsX);
         push.instCount  = range.count;
         push.instOffset = range.first;
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(Shaders::inst().clusterBvhEvalVsm);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 0u);
+        runVsmEval(0u);
         } else {
         // Direct indirect dispatch over compact hitting cut clusters (with automatic overflow fallback to visibleLeaves[]).
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(Shaders::inst().clusterBvhEvalVsmEmit);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 16u);
+        runVsmEval(16u);
         }
       } else {
       // Multi-batch overflow-free path when an owner's possible leaf count exceeds leafCap.
@@ -2269,10 +2430,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         runVsmTraverse(bf, bc, false);
         push.instCount  = bc;
         push.instOffset = bf;
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(emit ? Shaders::inst().clusterBvhEvalVsmEmit : Shaders::inst().clusterBvhEvalVsm);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 0u);
+        runVsmEval(0u);
         };
       for(uint32_t i = range.first; i < rangeEnd; ++i) {
         const uint32_t instIdx = ownerInstIdsCpu_[i];
@@ -2287,6 +2445,11 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       if(batchStart < rangeEnd)
         flushVsmBatch(batchStart, rangeEnd - batchStart);
+      }
+    if(selectShoots) {
+      shoots_.expand(cmd, true, emit);
+      if(emit)
+        shoots_.order(cmd, true, voxIndBuf, voxClBuf);
       }
     return;
     }

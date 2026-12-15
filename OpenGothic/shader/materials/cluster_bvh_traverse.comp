@@ -166,7 +166,7 @@ bool sphereVisible(const vec4 sphere) {
 bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
-  if((inst.flags & 16u) != 0u)
+  if((inst.flags & 16u)!=0u || (inst.flags & (VsmSkinnedCrown|VsmRestedCrown))==VsmSkinnedCrown)
     return true;
   const uint bFlags = bucket[inst.bucketId].flags;
   if((bFlags & (BK_SKIN | BK_MORPH | BK_STRAND | BK_WATER)) != 0u)
@@ -179,7 +179,8 @@ bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
 bool isWindDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
-  if(inst.rigPoseRef != 0u && scene.foliageWind.w > 0.0)
+  // At rest, close-up shoot geometry can still change as the camera moves.
+  if(inst.rigPoseRef != 0u && (scene.foliageWind.w > 0.0 || ((inst.flags >> 8u)&63u)!=0u))
     return true;
   const uint bFlags = bucket[inst.bucketId].flags;
   if((bFlags & BK_FOLIAGE) != 0u && scene.foliageWind.w > 0.0)
@@ -217,13 +218,14 @@ bool vsmPagedOmniAllowed(const uint casterMask, const bool isAlwaysDyn, const bo
 
 bool vsmTestEntry(const vec4 sphere, const bool sunOk, const vec4 sunAabb, const uint entry,
                   const bool skipSun, const bool skipOmni,
-                  const uint casterMask, const bool isAlwaysDyn, const bool isWindDyn) {
+                  const uint casterMask, const bool isAlwaysDyn, const bool isWindDyn, const uint lodMask, const uint flags) {
   const uint data = vsm.pageList[entry];
   if(data == 0u)
     return false;
   if(vsmPageIsOmni(data)) {
     const ivec2 sz = unpackVsmPageSize(data);
-    if(skipOmni || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
+    const bool omniDynamic = isAlwaysDyn || (flags & VsmSkinnedCrown)!=0u;
+    if(skipOmni || (lodMask & VsmOmniLod)==0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, isWindDyn, sz.x, entry))
       return false;
     const uvec2       light  = unpackLightId(data);
     const LightSource lx     = lights[light.x];
@@ -233,7 +235,7 @@ bool vsmTestEntry(const vec4 sphere, const bool sunOk, const vec4 sunAabb, const
   if(skipSun || !sunOk)
     return false;
   const ivec3 page = unpackVsmPageInfo(data);
-  if(!vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
+  if((lodMask & vsmSunLodBit(page.z))==0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
     return false;
   const ivec2 sz = unpackVsmPageSize(data);
   if(sz == ivec2(0))
@@ -243,20 +245,20 @@ bool vsmTestEntry(const vec4 sphere, const bool sunOk, const vec4 sunAabb, const
 
 bool vsmAnyOverlapLocal(const vec4 sphere, const uint instPagesCount,
                         const bool skipSun, const bool skipOmni,
-                        const uint casterMask, const bool isAlwaysDyn, const bool isWindDyn) {
+                        const uint casterMask, const bool isAlwaysDyn, const bool isWindDyn, const uint lodMask, const uint flags) {
   vec4 sunAabb = vec4(0.0);
   float sunDepthMax = 0.0;
   const bool sunOk = !skipSun && vsmProjectSphere(scene.viewProject, sphere, sunAabb, sunDepthMax);
   if(instPagesCount <= INST_PAGE_CAP) {
     for(uint i = 0u; i < instPagesCount; ++i) {
-      if(vsmTestEntry(sphere, sunOk, sunAabb, sInstPages[i], skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn))
+      if(vsmTestEntry(sphere, sunOk, sunAabb, sInstPages[i], skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn, lodMask, flags))
         return true;
       }
     return false;
     }
   const uint pageCount = vsm.header.pageCount;
   for(uint entry = 0u; entry < pageCount; ++entry) {
-    if(vsmTestEntry(sphere, sunOk, sunAabb, entry, skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn))
+    if(vsmTestEntry(sphere, sunOk, sunAabb, entry, skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn, lodMask, flags))
       return true;
     }
   return false;
@@ -275,7 +277,8 @@ bool childMaySurvive(const BvhChild ch,
                      const bool skipOmni,
                      const uint casterMask,
                      const bool isAlwaysDyn,
-                     const bool isWindDyn) {
+                     const bool isWindDyn,
+                     const uint instanceFlags) {
   if(ch.flagsAndCount == 0u)
     return false;
 
@@ -291,9 +294,19 @@ bool childMaySurvive(const BvhChild ch,
     maxParErrCm *= objScale;
     }
 
-  if(!forceL0 && !forceTop && !maxParInf && !pagedClipsFar(lodBnd)) {
-    const float upperParentErr = pagedProjectError(lodBnd, maxParErrCm);
-    if(upperParentErr * 1.0001 < push.lodPx)
+#if defined(VSM)
+  uint lodMask = VsmAllLods;
+#endif
+  if(!forceL0 && !forceTop && !maxParInf) {
+    const bool camera = pagedClipsFar(lodBnd) || pagedProjectError(lodBnd, maxParErrCm) * 1.0001 >= push.lodPx;
+#if defined(VSM)
+    if((instanceFlags & VsmSkinnedCrown)!=0u) {
+      lodMask = vsmCrownMask(maxParErrCm * 1.0001, camera && !skipOmni);
+      if(lodMask==0u)
+        return false;
+      } else
+#endif
+    if(!camera)
       return false;
     }
 
@@ -304,7 +317,7 @@ bool childMaySurvive(const BvhChild ch,
     visBnd.w += fatnessPad;
 
 #if defined(VSM)
-  return vsmAnyOverlapLocal(visBnd, instPagesCount, skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn);
+  return vsmAnyOverlapLocal(visBnd, instPagesCount, skipSun, skipOmni, casterMask, isAlwaysDyn, isWindDyn, lodMask, instanceFlags);
 #else
   if(sphereVisible(visBnd))
     return true;
@@ -419,7 +432,7 @@ void runInstanceOrdered(const uint pagedInstIdx, const bool forceL0, const bool 
       const BvhChild ch = node.children[k];
       if((ch.flagsAndCount & BVH_LEAF_BIT) == 0u)
         continue;
-      if(!childMaySurvive(ch, hasTransform, mat, objScale, fatnessPad, forceL0, forceTop, 0u, false, false, 0u, false, false))
+      if(!childMaySurvive(ch, hasTransform, mat, objScale, fatnessPad, forceL0, forceTop, 0u, false, false, 0u, false, false, inst.flags))
         continue;
       const uint localPage = ch.childIndex >> 10u;
       const uint globalPage = inst.pageTableOffset + localPage;
@@ -437,7 +450,7 @@ void runInstanceOrdered(const uint pagedInstIdx, const bool forceL0, const bool 
       const BvhChild ch = node.children[k];
       if(ch.flagsAndCount == 0u || (ch.flagsAndCount & BVH_LEAF_BIT) != 0u)
         continue;
-      if(!childMaySurvive(ch, hasTransform, mat, objScale, fatnessPad, forceL0, forceTop, 0u, false, false, 0u, false, false))
+      if(!childMaySurvive(ch, hasTransform, mat, objScale, fatnessPad, forceL0, forceTop, 0u, false, false, 0u, false, false, inst.flags))
         continue;
       if(sp < STACK_CAP)
         sStack[sp++] = inst.bvhRootNode + ch.childIndex;
@@ -484,7 +497,7 @@ void main() {
   vsmCasterMask = (push.flags >> 12u) & 3u;
   vsmAlwaysDyn  = isAlwaysDynamicPagedInst(inst);
   vsmWindDyn    = isWindDynamicPagedInst(inst);
-  skipOmni = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || vsm.header.pageOmniCount == 0u)) ||
+  skipOmni = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u || vsm.header.pageOmniCount == 0u)) ||
              ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedOmniCount == 0u);
   skipSun  = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
              ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedSunCount == 0u);
@@ -523,7 +536,7 @@ void main() {
         const uint bit   = uint(findLSB(mask));
         mask            &= (mask - 1u);
         const uint entry = (w << 5u) | bit;
-        if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn)) {
+        if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn, VsmAllLods, inst.flags)) {
           const uint idx = atomicAdd(sInstPageCount, 1u);
           if(idx < INST_PAGE_CAP)
             sInstPages[idx] = entry;
@@ -544,7 +557,7 @@ void main() {
         const uint bit   = uint(findLSB(mask));
         mask            &= (mask - 1u);
         const uint entry = (w << 5u) | bit;
-        if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn)) {
+        if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn, VsmAllLods, inst.flags)) {
           const uint idx = atomicAdd(sInstPageCount, 1u);
           if(idx < INST_PAGE_CAP)
             sInstPages[idx] = entry;
@@ -553,7 +566,7 @@ void main() {
       }
     } else {
     for(uint entry = tid; entry < totalVsmPages; entry += 64u) {
-      if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn)) {
+      if(vsmTestEntry(instBounds, rootSunOk, rootSunAabb, entry, skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn, VsmAllLods, inst.flags)) {
         const uint idx = atomicAdd(sInstPageCount, 1u);
         if(idx < INST_PAGE_CAP)
           sInstPages[idx] = entry;
@@ -617,7 +630,7 @@ void main() {
     if(nodeSlot < batch) {
       const BvhChild ch = bvhNodes[nodeIdx].children[childSlot];
       if(childMaySurvive(ch, hasTransform, mat, objScale, fatnessPad, forceL0, forceTop, instPagesCount,
-                         skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn)) {
+                         skipSun, skipOmni, vsmCasterMask, vsmAlwaysDyn, vsmWindDyn, inst.flags)) {
         if((ch.flagsAndCount & BVH_LEAF_BIT) != 0u) {
           const uint localPage = ch.childIndex >> 10u;
           const uint globalPage = inst.pageTableOffset + localPage;

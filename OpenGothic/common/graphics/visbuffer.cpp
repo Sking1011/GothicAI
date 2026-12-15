@@ -348,6 +348,7 @@ VisBuffer::PoolBindings VisBuffer::resolvePoolBindings(const ClusterPagePool& po
     pb.visIndexLists        = snap.visIndexLists;
     pb.treePoseMeta         = snap.treePoseMeta;
     pb.treePoses            = snap.treePoses;
+    pb.shootData            = snap.shootData;
     pb.visPayloadCapacity   = snap.visPayloadCapacity;
     pb.visQueueReady        = snap.visQueueReady;
     } else {
@@ -358,6 +359,7 @@ VisBuffer::PoolBindings VisBuffer::resolvePoolBindings(const ClusterPagePool& po
     pb.visIndexLists        = &pool.visIndexListsSsbo();
     pb.treePoseMeta         = &pool.treePoseMetaSsbo();
     pb.treePoses            = &pool.treePosesSsbo();
+    pb.shootData            = &pool.shootDataSsbo();
     pb.visPayloadCapacity   = pool.visPayloadCapacity();
     pb.visQueueReady        = pool.visQueueReady();
     }
@@ -376,6 +378,7 @@ void VisBuffer::beginPoolSnapshot(const ClusterPagePool& pool) {
   poolSnap_.visIndexLists        = snap.visIndexLists;
   poolSnap_.treePoseMeta         = snap.treePoseMeta;
   poolSnap_.treePoses            = snap.treePoses;
+  poolSnap_.shootData            = snap.shootData;
   poolSnap_.visPayloadCapacity   = snap.visPayloadCapacity;
   poolSnap_.visQueueReady        = snap.visQueueReady;
   poolSnap_.valid                = true;
@@ -608,6 +611,9 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
       cmd.setBinding(10, *pb.treePoseMeta);
       cmd.setBinding(11, *pb.treePoses);
       cmd.setPushData(swPush);
+      cmd.setBinding(12, *pb.shootData);
+      if(Shaders::options().voxelStats)
+        cmd.setBinding(13, pool.voxelStatsSsbo());
       cmd.setPipeline(shaders.visVoxelRaster);
       cmd.dispatchIndirect(indBuf, 208u);
       }
@@ -624,6 +630,7 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
     cmd.setBinding(6, *pb.visIndexLists);
     cmd.setBinding(7, *pb.treePoseMeta);
     cmd.setBinding(8, *pb.treePoses);
+    cmd.setBinding(13, *pb.shootData);
     if(useMesh)
       cmd.setBinding(9, indBuf);
     cmd.setPushData(push);
@@ -691,6 +698,7 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
   cmd.setBinding(6, *pb.visIndexLists);
   cmd.setBinding(7, *pb.treePoseMeta);
   cmd.setBinding(8, *pb.treePoses);
+  cmd.setBinding(13, *pb.shootData);
   if(useMesh)
     cmd.setBinding(9, indBuf);
   cmd.setPushData(push);
@@ -767,6 +775,7 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
       cmd.dispatchIndirect(indBuf, 32u);
       }
     if(runVoxel32) {
+      cmd.setBinding(12, *pb.shootData);
       cmd.setPipeline(shaders.visVoxelRaster32Depth);
       cmd.dispatchIndirect(indBuf, 208u);
       }
@@ -811,6 +820,7 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
       cmd.dispatchIndirect(indBuf, 32u);
       }
     if(runVoxel32) {
+      cmd.setBinding(12, *pb.shootData);
       cmd.setPipeline(shaders.visVoxelRaster32Id);
       cmd.dispatchIndirect(indBuf, 208u);
       }
@@ -883,6 +893,7 @@ void VisBuffer::rasterizeAlphaTest(Encoder<CommandBuffer>& cmd,
   cmd.setBinding(6, *pb.visIndexLists);
   cmd.setBinding(7, *pb.treePoseMeta);
   cmd.setBinding(8, *pb.treePoses);
+  cmd.setBinding(13, *pb.shootData);
   if(useMesh)
     cmd.setBinding(9, indBuf);
   cmd.setBinding(10, buckets.textures());
@@ -1124,6 +1135,7 @@ void VisBuffer::resolve(Encoder<CommandBuffer>& cmd,
   cmd.setBinding(3, buckets.ssbo());
   cmd.setBinding(4, instancePrevSsbo);
   cmd.setBinding(5, *pb.pool);
+  cmd.setBinding(19, *pb.shootData);
   cmd.setBinding(6, buckets.textures());
   cmd.setBinding(7, Sampler::anisotrophy());
   if(Shaders::options().doMaterialMaps) {

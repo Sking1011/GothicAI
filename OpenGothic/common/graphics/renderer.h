@@ -108,6 +108,8 @@ class Renderer final {
 
     void dbgDraw(Tempest::Painter& painter);
 
+    const VisBuffer& visibility() const { return visBuffer; }
+
     // reuse: an image of an earlier call to draw into again, if its size still fits (a video frame every step)
     Tempest::Attachment screenshoot(uint8_t frameId, Tempest::Attachment&& reuse = Tempest::Attachment(),
                                     bool benchShot = false, Tempest::Pixmap* landscapeCoverage = nullptr);
@@ -652,6 +654,10 @@ class Renderer final {
       Tempest::StorageBuffer    pageListTmp;
       Tempest::StorageBuffer    dirtyPageList;
       Tempest::StorageBuffer    cacheTags;
+      Tempest::StorageBuffer    crownHistory;
+      uint32_t                  crownCount = 0;
+      Tempest::Matrix4x4        crownSun;
+      double                    crownSunTravel = 0;
       Tempest::StorageBuffer    cacheAlloc;
       Tempest::StorageBuffer    cacheAllocZero;
       Tempest::StorageBuffer    cacheDraw;
@@ -684,6 +690,8 @@ class Renderer final {
       Tempest::StorageBuffer    frameStats[Resources::MaxFramesInFlight];
       Tempest::StorageBuffer    geometryStats;
       Tempest::StorageBuffer    geometryRead[Resources::MaxFramesInFlight];
+      Tempest::StorageBuffer    sunPagesRead[Resources::MaxFramesInFlight][2];
+      bool                      sunCached[Resources::MaxFramesInFlight] = {};
       Tempest::StorageBuffer    voxelRead[Resources::MaxFramesInFlight][2];
       uint8_t                   voxelPasses[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameStatsNo[Resources::MaxFramesInFlight] = {};

@@ -265,7 +265,7 @@ bool prevHiZOccluded(const vec4 sphere) {
 bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
-  if((inst.flags & 16u) != 0u)
+  if((inst.flags & (16u | VsmSkinnedCrown)) != 0u)
     return true;
   if((inst.flags & 64u) == 0u) {
     const Bucket bx = bucket[inst.bucketId];
@@ -423,6 +423,7 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
     const uint parErrBits = pageWords[parWord + 4u];
     const bool parTerminal = (parErrBits == INFINITY_BITS);
 #if defined(VSM)
+    const bool crownLod = (inst.flags & VsmSkinnedCrown) != 0u;
     const bool shadowLod = (push.flags & 131072u) != 0u && (inst.flags & 128u) != 0u;
     uint lodMask = VsmAllLods;
     uint refineMask = VsmAllLods;
@@ -444,8 +445,12 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
         const bool farClip = pagedClipsFar(parSphere);
         parentActive = farClip || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
 #if defined(VSM)
-        if(shadowLod && !farClip)
+        if(crownLod) {
+          lodMask = vsmCrownMask(parErrCm, parentActive && vsm.header.pageOmniCount!=0u);
+          parentActive = lodMask!=0u;
+          } else if(shadowLod && !farClip) {
           lodMask = vsmRefineMask(parErrCm);
+          }
 #endif
         }
       }
@@ -476,8 +481,12 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
         errPx = farClip ? 4096.0 : pagedProjectError(refSphere, refErrCm);
         wantsRefine = farClip || (errPx > push.lodPx);
 #if defined(VSM)
-        if(shadowLod && !farClip)
+        if(crownLod) {
+          refineMask = vsmCrownMask(refErrCm, wantsRefine && vsm.header.pageOmniCount!=0u);
+          wantsRefine = refineMask!=0u;
+          } else if(shadowLod && !farClip) {
           refineMask = vsmRefineMask(refErrCm);
+          }
 #endif
         }
       if(wantsRefine) {
@@ -620,7 +629,7 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
       int  sunMip = 16;
       if(vsmPageIsOmni(data)) {
         const ivec2 sz = unpackVsmPageSize(data);
-        if(skipOmni || (lodMask & 1u) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
+        if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
           continue;
         const uvec2       light  = unpackLightId(data);
         const LightSource lx     = lights[light.x];

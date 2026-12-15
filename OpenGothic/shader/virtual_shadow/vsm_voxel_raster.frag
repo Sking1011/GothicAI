@@ -3,6 +3,10 @@
 #extension GL_ARB_separate_shader_objects : enable
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : enable
+#ifdef VOXEL_STATS
+#extension GL_ARB_gpu_shader_int64 : require
+#extension GL_EXT_shader_atomic_int64 : require
+#endif
 
 #include "common.glsl"
 #include "scene.glsl"
@@ -44,6 +48,8 @@ struct Vertex {
 #define VIS_TREE_HAS_POSE_BUFFERS 1
 #include "materials/vis_tree_deform.glsl"
 #include "materials/cluster_voxel_decode.glsl"
+#define SHOOT_BINDING 10
+#include "materials/shoot_density.glsl"
 
 Instance pullInstance(uint i) {
   i *= 16u;
@@ -79,7 +85,7 @@ vec3 vsmFaceToDir(const vec3 f, const uint face) {
     }
   }
 
-bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, out float tHit) {
+bool ddaBrickHit(uint surfaceStart, const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, out float tHit) {
   tHit = 0.0;
   const bvec3 nearZero = lessThan(abs(rayDirB), vec3(1e-7));
   const vec3 safeDir   = vec3(
@@ -112,7 +118,12 @@ bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, o
     if(any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(4))))
       break;
     const uint vIdx = uint(cell.x) | (uint(cell.y) << 2u) | (uint(cell.z) << 4u);
-    if(voxelBitOccupied(occMask, vIdx)) {
+#ifdef VOXEL_STATS
+    ++rasterSteps;
+#endif
+    if(voxelBitOccupied(occMask, vIdx) &&
+       voxelSurfaceHit(surfaceStart,occMask,vIdx,cell,rayOrigB,rayDirB,
+                       min(tExit,min(tMax.x,min(tMax.y,tMax.z))),tCur)) {
       tHit = tCur;
       return true;
       }
@@ -134,8 +145,16 @@ bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, o
   }
 
 void main() {
+#ifdef VOXEL_STATS
+  rasterSteps = 0u;
+#endif
   // Fast path for distant <= 2.2 texel bricks: 0 SSBO fetches, 0 DDA.
   if((vBrickInfo & 64u) != 0u) {
+#ifdef VOXEL_STATS
+    const uvec4 fastPair = vsmVoxelClusters[vPairIdx];
+    if(!vsmPageIsOmni(vsm.pageList[fastPair.w&0x1fffu]))
+      atomicAdd(rasterCounts[rasterBase(fastPair.y)+8u],1ul);
+#endif
     gl_FragDepth = min(vFastDepth, vMaxZ);
     return;
     }
@@ -157,18 +176,14 @@ void main() {
     instMat = obj.mat;
     }
 
-  const VoxelClusterHeader hdr = pagedPullVoxelCluster(cl.y);
+  const VoxelClusterHeader hdr = rasterHeader(cl.y);
   const uint brickIdx          = min(vBrickInfo & 0x3Fu, max(hdr.brickCount, 1u) - 1u);
-  const VoxelBrick         b   = pagedPullVoxelBrick(hdr, brickIdx);
-  if(b.occMask == uvec2(0u))
+  vec3 brickOrigin, size;
+  mat3 basis;
+  uvec2 mask;
+  const uint surfaceStart = rasterBox(cl.y,hdr,brickIdx,instMat,hasInst,rigPoseRef,brickOrigin,basis,size,mask);
+  if(mask==uvec2(0u))
     discard;
-
-  const mat4x3 curWMat     = voxelComposeWorldMat(instMat, hasInst, rigPoseRef, b.boneId, false);
-  const vec3   localCorner = hdr.originCm + b.offsetVox * hdr.voxelSizeCm;
-  const vec3   brickOrigin = curWMat * vec4(localCorner, 1.0);
-  const mat3   basis       = mat3(curWMat[0] * hdr.voxelSizeCm,
-                                  curWMat[1] * hdr.voxelSizeCm,
-                                  curWMat[2] * hdr.voxelSizeCm);
 
   const vec2 pageId       = vec2(unpackVsmPageId(shadowPageId));
   const vec2 localPagePos = gl_FragCoord.xy / float(VSM_PAGE_SIZE) - pageId;
@@ -188,7 +203,7 @@ void main() {
     const vec3        rayOrigB  = invBasis * (rayStartW - brickOrigin);
     const vec3        rayDirB   = invBasis * rayDirW;
     float tHit;
-    if(!ddaBrickHit(b.occMask, rayOrigB, rayDirB, tHit))
+    if(!(isShootId(cl.y) ? traceField(mask,rayOrigB,rayDirB,1.0,tHit) : ddaBrickHit(surfaceStart,mask,rayOrigB,rayDirB,tHit)))
       discard;
     const vec3  hitW    = rayStartW + rayDirW * tHit;
     const vec3  facePos = vsmMapDirToFace((hitW - lx.pos) / sRange, light.y);
@@ -214,10 +229,17 @@ void main() {
   const vec3 rayDirB       = -invBrickToSun[2];
 
   float tHit;
-  if(!ddaBrickHit(b.occMask, rayOrigB, rayDirB, tHit))
+  if(!(isShootId(cl.y) ? traceField(mask,rayOrigB,rayDirB,1.0,tHit) : ddaBrickHit(surfaceStart,mask,rayOrigB,rayDirB,tHit))) {
+#ifdef VOXEL_STATS
+    rasterRay(cl.y,false);
+#endif
     discard;
+    }
+#ifdef VOXEL_STATS
+  rasterRay(cl.y,true);
+#endif
   const float hitZ = 1.0 - tHit;
   if(hitZ <= 0.0 || hitZ > 1.0)
     discard;
-  gl_FragDepth = min(hitZ, vMaxZ);
+  gl_FragDepth = min(hitZ, min(vMaxZ, gl_FragCoord.z));
   }
