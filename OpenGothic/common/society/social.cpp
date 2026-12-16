@@ -218,16 +218,16 @@ void purgeExpiredBeliefs(Sim& sim, uint32_t npc) {
   if(npc>=ss.beliefBucket.size() || ss.beliefBucket[npc]==NoBeliefBucket)
     return;
   auto& bucket = ss.beliefBuckets[ss.beliefBucket[npc]];
-  Task* newsTask = nullptr;
-  if(npc<ss.activeTask.size() && ss.activeTask[npc]!=NoTask && ss.activeTask[npc]<ss.tasks.size() &&
-     ss.tasks[ss.activeTask[npc]].kind==uint8_t(TaskKind::DeliverNews))
-    newsTask = &ss.tasks[ss.activeTask[npc]];
   uint8_t w = 0;
   for(uint8_t i=0; i<bucket.count; ++i) {
     if((bucket.slots[i].flags & BeliefTaskPinned)!=0 || !beliefExpired(sim,bucket.slots[i])) {
       if(w!=i) {
         bucket.slots[w] = bucket.slots[i];
-        if(newsTask && newsTask->targetObj==i) newsTask->targetObj = w;
+        if((bucket.slots[w].flags & BeliefTaskPinned)!=0)
+          for(auto& t:ss.tasks)
+            if(t.executor==npc && t.status==uint8_t(TaskStatus::Active) &&
+               t.kind==uint8_t(TaskKind::DeliverNews) && t.targetObj==i)
+              t.targetObj = w;
         }
       ++w;
       }
@@ -612,7 +612,8 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
     setCooldown(sim,a,b,sim.world->config.social.pairCooldownSec);
     } else if(ps.action==SocialAction::TaskDelegate && b!=NoNpc && ps.taskId!=NoTask && ps.taskId<ss.tasks.size()) {
     const auto parent = ss.tasks[ps.taskId];
-    if(parent.status==uint8_t(TaskStatus::Active) && parent.deadline>sim.s.now) {
+    if(parent.status==uint8_t(TaskStatus::Active) && parent.deadline>sim.s.now &&
+       parent.kind!=uint8_t(TaskKind::SettleDebt)) {
       uint32_t childObj = parent.targetObj;
       bool canDelegate = true;
       if(parent.kind==uint8_t(TaskKind::DeliverNews)) {
@@ -1930,8 +1931,8 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
         o.goldDelta    = int16_t(t.reward);
         pushOpt(o,true,taskUsed,4);
         }
-      // Option to delegate active task to a trusted nearby acquaintance (if not already delegated).
-      if(!anchored && t.parentId==NoTask) {
+      // Option to delegate active task to a trusted nearby acquaintance (exclude personal SettleDebt).
+      if(!anchored && t.parentId==NoTask && t.kind!=uint8_t(TaskKind::SettleDebt)) {
         for(uint32_t other:candNpcs) {
           if(taskUsed>=3)
             break;

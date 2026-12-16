@@ -1491,6 +1491,56 @@ int main() {
         Society::restore(simMem2,savedMem);
         check(simMem.s.social.atPoint[0]==simMem2.s.social.atPoint[0],
               "in-memory save()/restore() must preserve exact atPoint occupancy order");
+
+        // 9ay. P2: SettleDebt must not offer TaskDelegate (personal debt cannot be discharged by proxy).
+        auto simSd = Society::makeSim(w,cfg);
+        Society::upsertRelation(simSd,5,6,120,+40,+120,-10,Society::RelActiveDebt); // Diego owes Lester 10g
+        Society::upsertRelation(simSd,5,7,120,+40,+120,0); // Diego trusts Hagen
+        Society::Patch pSd{};
+        pSd.kind = Society::PatchKind::CreateTask; pSd.npc = 5; pSd.otherNpc = 6;
+        pSd.subKind = uint8_t(Society::TaskKind::SettleDebt); pSd.point = 0; pSd.minutes = 120;
+        Society::PatchResult rSd{};
+        Society::patch(simSd,{&pSd,1},{&rSd,1});
+        Society::DecisionBatch sdb;
+        Society::advanceToMenu(simSd,sdb,w.startTime());
+        bool offeredSdDel = false;
+        for(size_t r=0; r<sdb.size(); ++r)
+          if(sdb.npc[r]==5)
+            for(size_t j=0; j<sdb.count[r]; ++j)
+              if(sdb.mask[r*sdb.stride+j] && sdb.menu[r*sdb.stride+j].type==Society::OptionType::Social &&
+                 sdb.menu[r*sdb.stride+j].socialAction==Society::SocialAction::TaskDelegate)
+                offeredSdDel = true;
+        check(!offeredSdDel,"SettleDebt must not offer TaskDelegate to avoid proxy debt discharge");
+
+        // 9az. P2: Compacting expired beliefs must also remap targetObj on suspended delegated DeliverNews parents.
+        auto simCmp = Society::makeSim(w,cfg);
+        Society::BeliefSlot oldB{}, pinB{};
+        oldB.subject = 1; oldB.object = 2; oldB.timeMin = 0; // expires after 3 days
+        oldB.kind = uint8_t(Society::BeliefKind::Helped); oldB.source = uint8_t(Society::BeliefSource::Heard); oldB.strength = 100;
+        pinB.subject = 5; pinB.object = 6; pinB.timeMin = uint32_t(w.startTime()/60);
+        pinB.kind = uint8_t(Society::BeliefKind::Helped); pinB.source = uint8_t(Society::BeliefSource::Saw); pinB.strength = 210;
+        Society::addBelief(simCmp,5,oldB); // slot 0
+        Society::addBelief(simCmp,5,pinB); // slot 1
+        Society::Patch pParC{};
+        pParC.kind = Society::PatchKind::CreateTask; pParC.npc = 5; pParC.otherNpc = 7;
+        pParC.subKind = uint8_t(Society::TaskKind::DeliverNews); pParC.point = 1; pParC.minutes = 10000;
+        Society::PatchResult rParC{};
+        Society::patch(simCmp,{&pParC,1},{&rParC,1});
+        // Delegate to NPC 6 (clears activeTask[5] while parent stays Active with targetObj == 1).
+        Society::addBelief(simCmp,6,pinB);
+        Society::Patch pChC{};
+        pChC.kind = Society::PatchKind::CreateTask; pChC.npc = 6; pChC.otherNpc = 7;
+        pChC.subKind = uint8_t(Society::TaskKind::DeliverNews); pChC.point = 0; pChC.minutes = 10000;
+        pChC.parentTask = rParC.createdId;
+        Society::PatchResult rChC{};
+        Society::patch(simCmp,{&pChC,1},{&rChC,1});
+        // Advance clock past gossip TTL and trigger compaction via addBelief on NPC 5.
+        simCmp.s.now += 5*Society::DaySeconds;
+        Society::BeliefSlot freshB = pinB;
+        freshB.subject = 3; freshB.timeMin = uint32_t(simCmp.s.now/60);
+        Society::addBelief(simCmp,5,freshB);
+        check(simCmp.s.social.tasks[rParC.createdId].targetObj==0,
+              "belief compaction must remap targetObj on suspended delegated DeliverNews parent task");
       }
     }
 
