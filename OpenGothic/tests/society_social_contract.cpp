@@ -807,7 +807,8 @@ int main() {
         Society::patch(simDst,{&pDst,1},{&rDst,1}); // destination task id 0
         auto trav = Society::exportTraveler(simSrc,6,7777);
         trav.activeTask.id = 0; trav.activeTask.parentId = 0; trav.activeTask.status = uint8_t(Society::TaskStatus::Active);
-        trav.activeTask.kind = uint8_t(Society::TaskKind::Directive); trav.activeTask.deadline = Society::SimTime(w.startTime()+7200);
+        trav.activeTask.kind = uint8_t(Society::TaskKind::Directive); trav.activeTask.targetObj = 0;
+        trav.activeTask.deadline = Society::SimTime(w.startTime()+7200);
         const uint32_t gs = Society::importTraveler(simDst,trav,0,0);
         const uint32_t importedTid = simDst.s.social.activeTask[gs];
         check(importedTid!=Society::NoTask && simDst.s.social.tasks[importedTid].parentId==Society::NoTask,
@@ -881,7 +882,8 @@ int main() {
         auto simSrc2 = Society::makeSim(w,cfg);
         auto tr2 = Society::exportTraveler(simSrc2,6,8888);
         tr2.activeTask.id = 0; tr2.activeTask.giver = 5; tr2.activeTask.status = uint8_t(Society::TaskStatus::Active);
-        tr2.activeTask.kind = uint8_t(Society::TaskKind::Directive); tr2.activeTask.deadline = Society::SimTime(w.startTime()+7200);
+        tr2.activeTask.kind = uint8_t(Society::TaskKind::Directive); tr2.activeTask.targetObj = 0;
+        tr2.activeTask.deadline = Society::SimTime(w.startTime()+7200);
         const uint32_t gs2 = Society::importTraveler(simF,tr2,0,0);
         check(simF.s.social.tasks[simF.s.social.activeTask[gs2]].giver==Society::NoNpc,
               "imported traveler task must not alias foreign giver into destination NPC slot");
@@ -1116,6 +1118,59 @@ int main() {
         check(simHomeF.s.social.tasks[rOrig.createdId].status==uint8_t(Society::TaskStatus::Failed) &&
               simHomeF.s.social.activeTask[5]==Society::NoTask,
               "returning traveler whose exported task was replaced/failed abroad must mark source task Failed, not Done");
+
+        // 9ae. P2: Purchased TradeBuyMeal must NOT consume the customer's personal foodStock when eating finishes.
+        auto simMeal = Society::makeSim(w,cfg);
+        simMeal.s.place[5] = 1; // put Diego right at Cardif (WP_TAVERN)
+        simMeal.s.social.foodStock[5] = 2;
+        simMeal.s.social.gold[5] = 40;
+        // Find ZS_STAND_EATING state index if present.
+        uint16_t eatSt = 0;
+        for(uint16_t st=0; st<w.stateNames.size(); ++st)
+          if(w.stateNames[st]=="ZS_STAND_EATING") { eatSt = st; break; }
+        Society::Option bmOpt{};
+        bmOpt.type = Society::OptionType::Social;
+        bmOpt.socialAction = Society::SocialAction::TradeBuyMeal;
+        bmOpt.targetNpc = 0; bmOpt.point = 1; bmOpt.state = eatSt;
+        Society::DecisionBatch bmb;
+        bmb.stride = w.config.decisions.menu;
+        bmb.npc.push_back(5); bmb.cause.push_back(Society::CauseFreeEntry); bmb.count.push_back(1);
+        bmb.menu.resize(bmb.stride); bmb.mask.resize(bmb.stride,0);
+        bmb.menu[0] = bmOpt; bmb.mask[0] = 1;
+        simMeal.s.batch = bmb;
+        Society::Choice bmc{5,0,Society::Chooser::Teacher};
+        Society::act(simMeal,{&bmc,1});
+        // Advance past the 15-min meal so it returns to routine and calls setState/socialOnNeedFilled!
+        runTo(simMeal,w.startTime()+20*60);
+        check(simMeal.s.social.stats.tradesMeal>=1 && simMeal.s.social.foodStock[5]>=2,
+              "purchased TradeBuyMeal must not consume customer's personal foodStock upon returning to routine");
+
+        // 9af. P2: NPC-targeted Directive carried abroad must be suspended (not turned into targetless free gold).
+        auto simSuspHome = Society::makeSim(w,cfg);
+        auto simSuspAbr  = Society::makeSim(w,cfg);
+        Society::Patch pNpcDir{};
+        pNpcDir.kind = Society::PatchKind::CreateTask; pNpcDir.npc = 5; pNpcDir.otherNpc = 7; // targetNpc = Hagen (7)
+        pNpcDir.subKind = uint8_t(Society::TaskKind::Directive); pNpcDir.point = Society::NoPoint;
+        pNpcDir.minutes = 180; pNpcDir.goldDelta = 10;
+        Society::PatchResult rNpcDir{};
+        Society::patch(simSuspHome,{&pNpcDir,1},{&rNpcDir,1});
+        auto tSuspOut = Society::exportTraveler(simSuspHome,5,9003);
+        const uint32_t gSusp = Society::importTraveler(simSuspAbr,tSuspOut,4,4);
+        runTo(simSuspAbr,w.startTime()+15*60);
+        check(simSuspAbr.s.social.activeTask[gSusp]==Society::NoTask && simSuspAbr.s.social.stats.tasksCompleted==0,
+              "NPC-targeted Directive carried abroad must stay suspended rather than completing targetless");
+
+        // 9ag. P2: OverrideActivity targeting a non-deciding resident (excluded guild) must be rejected.
+        Society::World wEx = w;
+        wEx.npcs.guild[6] = 59;
+        wEx.npcDecider[6] = 0; // excluded guild non-deciding resident
+        auto simEx = Society::makeSim(wEx,cfg);
+        Society::Patch pEx{};
+        pEx.kind = Society::PatchKind::OverrideActivity; pEx.npc = 6; pEx.point = 1; pEx.minutes = 30;
+        Society::PatchResult rEx{};
+        Society::patch(simEx,{&pEx,1},{&rEx,1});
+        check(rEx.status==Society::PatchRejectReason::InvalidArgs,
+              "OverrideActivity on a non-deciding resident must be rejected");
       }
     }
 

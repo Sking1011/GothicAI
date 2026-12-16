@@ -749,6 +749,7 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       ss.gold[npc]    -= price;
       ss.gold[target] += price;
       --ss.merchantFood[target];
+      ss.dutyFlags[npc] = uint8_t(ss.dutyFlags[npc] | DutyPaidMeal);
       if(foodNeed<needCount(w))
         detail::adjustNeedLevel(sim,npc,foodNeed,+0.75);
       if(leisureNeed<needCount(w))
@@ -1157,7 +1158,7 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
         break;
         }
       case PatchKind::OverrideActivity: {
-        if(p.point==NoPoint || p.point>=sim.world->points.size())
+        if(p.point==NoPoint || p.point>=sim.world->points.size() || !canRespondSocial(sim,p.npc))
           { reject(PatchRejectReason::InvalidArgs); continue; }
         detail::cancelSocialActivity(sim,p.npc);
         detail::releaseForSocial(sim,p.npc);
@@ -1404,11 +1405,13 @@ void socialOnNeedFilled(Sim& sim, uint32_t npc, uint16_t state, Time durationSec
   const auto& w = *sim.world;
   const size_t workNeed = findNeedIndex(w,"work");
   const size_t foodNeed = findNeedIndex(w,"food");
-  // Consume home/campfire food stock for any non-trade eating segment >= 1 min (not TradeBuyMeal).
-  const auto* curAct = sim.s.mode[npc]==uint8_t(Mode::Chosen) ? chosenActivity(sim.s,npc) : nullptr;
-  const bool isSocialAct = curAct!=nullptr && OptionType(curAct->type)==OptionType::Social;
-  if(foodNeed<needCount(w) && state!=NoState && fills(w,state,foodNeed) && durationSec>=60 && !isSocialAct) {
-    if(ss.foodStock[npc]>0 && ss.pairOf[npc]==NoPair)
+  // Consume home/campfire food stock for non-trade eating segments >= 1 min (never charge paid TradeBuyMeal).
+  if(foodNeed<needCount(w) && state!=NoState && fills(w,state,foodNeed)) {
+    const bool paidMeal = (ss.dutyFlags[npc] & DutyPaidMeal)!=0;
+    ss.dutyFlags[npc] = uint8_t(ss.dutyFlags[npc] & ~DutyPaidMeal);
+    const auto* curAct = sim.s.mode[npc]==uint8_t(Mode::Chosen) ? chosenActivity(sim.s,npc) : nullptr;
+    const bool isSocialAct = curAct!=nullptr && OptionType(curAct->type)==OptionType::Social;
+    if(durationSec>=60 && !paidMeal && !isSocialAct && ss.foodStock[npc]>0 && ss.pairOf[npc]==NoPair)
       --ss.foodStock[npc];
     }
   if(workNeed<needCount(w) && state!=NoState && fills(w,state,workNeed)) {
@@ -2400,15 +2403,18 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
     addBelief(sim,slot,t.beliefs[i]);
   if(t.activeTask.id!=NoTask && t.activeTask.status==uint8_t(TaskStatus::Active) && t.activeTask.deadline>sim.s.now) {
-    // Do not alias source-region giver/target/parent pool indices in the destination region.
-    const uint32_t destGiver  = (t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc)
-                                ? t.activeTask.giver : NoNpc;
-    const uint32_t destTarget = (t.activeTask.targetNpc==PlayerId || t.activeTask.targetNpc==NoNpc)
-                                ? t.activeTask.targetNpc : NoNpc;
-    const uint32_t localTid = createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
-                                                 destTarget,t.activeTask.targetObj,
-                                                 t.activeTask.deadline,t.activeTask.reward,NoTask);
-    ss.guestOriginTask[slot] = (uint64_t(t.activeTask.id)<<32) | localTid;
+    // Only activate imported tasks with a valid local destination (suspend NPC-targeted tasks while abroad).
+    const bool hasNpcTarget = t.activeTask.targetNpc!=NoNpc && t.activeTask.targetNpc!=PlayerId;
+    const bool hasValidDest = t.activeTask.kind==uint8_t(TaskKind::Directive) && !hasNpcTarget &&
+                              t.activeTask.targetObj<sim.world->points.size();
+    if(hasValidDest) {
+      const uint32_t destGiver = (t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc)
+                                 ? t.activeTask.giver : NoNpc;
+      const uint32_t localTid = createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
+                                                   t.activeTask.targetNpc,t.activeTask.targetObj,
+                                                   t.activeTask.deadline,t.activeTask.reward,NoTask);
+      ss.guestOriginTask[slot] = (uint64_t(t.activeTask.id)<<32) | localTid;
+      }
     }
   }
 
