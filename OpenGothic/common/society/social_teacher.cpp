@@ -241,7 +241,46 @@ uint32_t dutyPartner(const Sim& sim, uint32_t npc) {
   return fallback;
   }
 
+std::span<const BeliefSlot> beliefsOf(const Sim& sim, uint32_t npc) {
+  const auto& ss = sim.s.social;
+  if(npc>=ss.beliefBucket.size() || ss.beliefBucket[npc]==NoBeliefBucket)
+    return {};
+  const auto& bucket = ss.beliefBuckets[ss.beliefBucket[npc]];
+  return {bucket.slots.data(),bucket.count};
+  }
+
 namespace detail {
+
+void sizeSocialGuest(Sim& sim, uint32_t slot) {
+  if(!socialEnabled(sim))
+    return;
+  auto& ss = sim.s.social;
+  if(slot<ss.gold.size())
+    return;
+  const size_t newN = slot+1;
+  ss.gold.resize(newN,sim.world->config.social.startGold);
+  ss.foodStock.resize(newN,sim.world->config.social.startFood);
+  ss.goodsStock.resize(newN,0);
+  ss.mood.resize(newN,0);
+  ss.safety.resize(newN,SafetyMax);
+  ss.lastActions.resize(newN,{0,0,0});
+  ss.dutyFlags.resize(newN,0);
+  ss.activeTask.resize(newN,NoTask);
+  ss.socialRole.resize(newN,uint8_t(SocialRole::Citizen));
+  ss.socialSeq.resize(newN,0);
+  ss.pairOf.resize(newN,NoPair);
+  ss.dutyGroupOf.resize(newN,NoDutyGroup);
+  ss.dutyPhase.resize(newN,0);
+  ss.dutyWorkSec.resize(newN,0);
+  ss.dutyLastTick.resize(newN,toSimTime(sim.s.now));
+  ss.workLastTick.resize(newN,toSimTime(sim.s.now));
+  const uint32_t off = uint32_t(ss.relPool.size());
+  ss.relOffset.resize(newN,off);
+  ss.relCount.resize(newN,0);
+  ss.relCap.resize(newN,uint8_t(OrdinaryRelCap));
+  ss.relPool.resize(off+OrdinaryRelCap,RelationSlot{});
+  ss.beliefBucket.resize(newN,NoBeliefBucket);
+  }
 
 bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
   if(!socialEnabled(sim) || o.kind==NoKind)

@@ -963,6 +963,119 @@ int main() {
         check(sawDeclineEv && simAnc.s.social.stats.proposalsDeclined==1 &&
               simAnc.s.social.proposals.find(3)==simAnc.s.social.proposals.end(),
               "sole allowed RespondDecline for anchored guard must execute decline immediately instead of routine");
+
+        // 9y. P2: Delegated DeliverNews completion must also unpin the parent executor's belief slot.
+        auto simDel = Society::makeSim(w,cfg);
+        Society::BeliefSlot db{};
+        db.subject = 5; db.object = 6; db.timeMin = uint32_t(w.startTime()/60);
+        db.kind = uint8_t(Society::BeliefKind::Helped); db.source = uint8_t(Society::BeliefSource::Saw); db.strength = 210;
+        Society::addBelief(simDel,5,db);
+        Society::Patch pPar{};
+        pPar.kind = Society::PatchKind::CreateTask; pPar.npc = 5; pPar.otherNpc = 7;
+        pPar.subKind = uint8_t(Society::TaskKind::DeliverNews); pPar.point = 0; pPar.minutes = 120;
+        Society::PatchResult rPar{};
+        Society::patch(simDel,{&pPar,1},{&rPar,1});
+        // Delegate child task to NPC 6 (simulating finishPairedSession delegation).
+        Society::addBelief(simDel,6,db);
+        Society::Patch pCh{};
+        pCh.kind = Society::PatchKind::CreateTask; pCh.npc = 6; pCh.otherNpc = 7;
+        pCh.subKind = uint8_t(Society::TaskKind::DeliverNews); pCh.point = 0; pCh.minutes = 120; pCh.parentTask = rPar.createdId;
+        Society::PatchResult rCh{};
+        Society::patch(simDel,{&pCh,1},{&rCh,1});
+        runTo(simDel,w.startTime()+45*60);
+        const auto parBl = Society::beliefsOf(simDel,5);
+        check(simDel.s.social.tasks[rPar.createdId].status==uint8_t(Society::TaskStatus::Done) &&
+              !parBl.empty() && (parBl[0].flags & Society::BeliefTaskPinned)==0,
+              "delegated DeliverNews resolution must release BeliefTaskPinned on parent executor");
+
+        // 9z. P2: Replacing active task mid-TaskWork must not complete the new task at the old destination.
+        auto simSwap = Society::makeSim(w,cfg);
+        Society::Patch pT1{};
+        pT1.kind = Society::PatchKind::CreateTask; pT1.npc = 5; pT1.otherNpc = Society::PlayerId;
+        pT1.subKind = uint8_t(Society::TaskKind::Directive); pT1.point = 4; pT1.minutes = 120; pT1.goldDelta = 0;
+        Society::PatchResult rT1{};
+        Society::patch(simSwap,{&pT1,1},{&rT1,1});
+        runTo(simSwap,w.startTime()+2); // starts walking toward wp 4
+        const int32_t gBefore = simSwap.s.social.gold[5];
+        Society::Patch pT2{};
+        pT2.kind = Society::PatchKind::CreateTask; pT2.npc = 5; pT2.otherNpc = Society::PlayerId;
+        pT2.subKind = uint8_t(Society::TaskKind::Directive); pT2.point = 1; pT2.minutes = 120; pT2.goldDelta = 10;
+        Society::PatchResult rT2{};
+        Society::patch(simSwap,{&pT2,1},{&rT2,1});
+        // Run until either T2 completes or 30m passes; verify when T2 completes, NPC is at wp 1 (not wp 4!).
+        bool completedAtWrongWp = false;
+        Society::DecisionBatch swb;
+        const Society::Time swEnd = w.startTime()+30*60;
+        while(simSwap.s.now<swEnd) {
+          if(Society::advanceToMenu(simSwap,swb,swEnd)==0) break;
+          std::vector<Society::Choice> ch;
+          Society::teacher(simSwap,swb,ch);
+          Society::act(simSwap,ch);
+          if(simSwap.s.social.tasks[rT2.createdId].status==uint8_t(Society::TaskStatus::Done)) {
+            if(simSwap.s.place[5]!=1) completedAtWrongWp = true;
+            break;
+            }
+          }
+        check(!completedAtWrongWp && simSwap.s.social.tasks[rT2.createdId].status==uint8_t(Society::TaskStatus::Done) &&
+              simSwap.s.social.gold[5]>=gBefore+10,
+              "replacing Directive mid-approach must complete at new target waypoint, not old destination");
+
+        // 9aa. P1: Steal failed approach against a moving victim must honor pair cooldown (no zero-time loop).
+        auto simSt = Society::makeSim(w,cfg);
+        // Make Diego (5) desperate & dishonest/greedy, Lester (6) walking toward Diego's point (wp 0) from afar.
+        simSt.s.place[5] = 0;
+        simSt.s.place[6] = 4;
+        simSt.s.dest[6]  = 0;
+        simSt.s.depart[6] = Society::SimTime(w.startTime());
+        simSt.s.arrive[6] = Society::SimTime(w.startTime()+600);
+        simSt.s.flags[6] |= Society::Moving;
+        simSt.s.social.gold[5] = 0; simSt.s.social.foodStock[5] = 0;
+        simSt.s.social.gold[6] = 50;
+        const size_t nCnt = w.config.needs.id.size();
+        simSt.s.needLevel[5*nCnt + 0] = 0.05; // critical hunger
+        // Run 5 minutes with teacher: must complete without throwing zero-time decision loop!
+        bool stOk = true;
+        try { runTo(simSt,w.startTime()+300); } catch(...) { stOk = false; }
+        check(stOk,"Steal against moving victim must honor failed-approach cooldown without zero-time loop");
+
+        // 9ab. P2: Moving bystander already far from departure point must not witness theft there.
+        auto simWit = Society::makeSim(w,cfg);
+        simWit.s.place[5] = 0; // thief at wp 0
+        simWit.s.place[6] = 0; // sleeping victim at wp 0
+        // Put victim 6 asleep and witness 7 moving far away from wp 0 (70% of 1000cm+ road to wp 4).
+        for(uint16_t st=0; st<w.stateRow.size(); ++st)
+          if(w.stateRow[st]!=Society::NoState && w.config.states.asleep[w.stateRow[st]]) {
+            simWit.s.state[6] = st;
+            break;
+            }
+        simWit.s.place[7] = 0;
+        simWit.s.dest[7]  = 4;
+        simWit.s.depart[7] = Society::SimTime(w.startTime()-800);
+        simWit.s.arrive[7] = Society::SimTime(w.startTime()+200);
+        simWit.s.flags[7] |= Society::Moving;
+        simWit.s.social.gold[5] = 0; simWit.s.social.foodStock[5] = 0;
+        simWit.s.social.gold[6] = 40;
+        // Ensure no other awake witnesses at wp 0 using public syncActor API.
+        for(uint32_t u=0; u<8; ++u)
+          if(u!=5 && u!=6 && u!=7 && simWit.s.place[u]==0)
+            Society::syncActor(simWit,u,{2,false});
+        // Trigger Steal directly at wp 0.
+        Society::Option stealOpt{};
+        stealOpt.type = Society::OptionType::Social;
+        stealOpt.socialAction = Society::SocialAction::Steal;
+        stealOpt.targetNpc = 6;
+        stealOpt.point = 0;
+        Society::DecisionBatch wb;
+        wb.stride = w.config.decisions.menu;
+        wb.npc.push_back(5); wb.cause.push_back(Society::CauseFreeEntry); wb.count.push_back(1);
+        wb.menu.resize(wb.stride); wb.mask.resize(wb.stride,0);
+        wb.menu[0] = stealOpt; wb.mask[0] = 1;
+        simWit.s.batch = wb;
+        Society::Choice sc{5,0,Society::Chooser::Teacher};
+        Society::act(simWit,{&sc,1});
+        check(simWit.s.social.stats.stealsAttempted==1 && simWit.s.social.stats.stealsCaught==0 &&
+              Society::beliefsOf(simWit,7).empty(),
+              "moving bystander already far from departure point must not witness theft at departure point");
       }
     }
 
