@@ -1299,6 +1299,57 @@ int main() {
             }
           }
         check(pickedSafety,"teacher must respond to perceived danger (ss.safety drop) with a safety action");
+
+        // 9an. P2: Travel time while retaining a work-filling state must not be credited as work/production.
+        std::string longRoadJson = SyntheticWorld;
+        auto replAll = [](std::string& s, const std::string& from, const std::string& to) {
+          for(size_t p=0; (p=s.find(from,p))!=std::string::npos; p+=to.size())
+            s.replace(p,from.size(),to);
+          };
+        replAll(longRoadJson,"[0, 4, 800]","[0, 4, 250000]");
+        replAll(longRoadJson,"[4, 0, 800]","[4, 0, 250000]");
+        const auto wLong = Society::parseWorld(longRoadJson,SyntheticConfig);
+        auto simTrv = Society::makeSim(wLong,cfg);
+        simTrv.s.social.goodsStock[2] = 1; // Lobart starts at wp 4, move him to wp 0 so he walks 2500m to wp 4
+        Society::syncActor(simTrv,2,{0,false});
+        // Run until Lobart arrives at wp 4 after walking > 30 min game time.
+        const Society::Time trvLim = wLong.startTime()+8*3600;
+        while(simTrv.s.now<trvLim && simTrv.s.place[2]!=4) {
+          Society::DecisionBatch tb;
+          if(Society::advanceToMenu(simTrv,tb,simTrv.s.now+60)>0) {
+            std::vector<Society::Choice> tc;
+            Society::teacher(simTrv,tb,tc);
+            Society::act(simTrv,tc);
+            }
+          }
+        // Immediately syncActor right after arrival (0 stationary work time elapsed at wp 4).
+        Society::syncActor(simTrv,2,{4,false});
+        check(simTrv.s.place[2]==4 && simTrv.s.social.goodsStock[2]==1,
+              "travel duration while retaining work state must not credit producer goodsStock upon arrival");
+
+        // 9ao. P2: Resident with no stove/eat_home objects but reachable merchants must still have active food need.
+        std::string noStoveJson = SyntheticWorld;
+        replAll(noStoveJson,"\"scheme\": \"STOVE\"","\"scheme\": \"BENCH\"");
+        const auto wNoStove = Society::parseWorld(noStoveJson,SyntheticConfig);
+        const size_t fIdx = 0; // food is need 0 in social_config.json
+        check(!wNoStove.needActive.empty() && wNoStove.needActive[5*wNoStove.config.needs.id.size()+fIdx]!=0,
+              "merchant-dependent resident without stove objects must still have active food need");
+
+        // 9ap. P2: Successive TransferResource patches with the same expectedSeq must reject the second as StaleSeq.
+        auto simRev = Society::makeSim(w,cfg);
+        simRev.s.social.gold[5] = 30;
+        simRev.s.social.gold[6] = 30;
+        const uint64_t rev0 = Society::socialRevision(simRev);
+        Society::Patch pRev{};
+        pRev.kind = Society::PatchKind::TransferResource; pRev.expectedSeq = rev0;
+        pRev.npc = 5; pRev.otherNpc = 6; pRev.goldDelta = 10;
+        Society::PatchResult rRev1{}, rRev2{};
+        Society::patch(simRev,{&pRev,1},{&rRev1,1});
+        Society::patch(simRev,{&pRev,1},{&rRev2,1});
+        check(rRev1.status==Society::PatchRejectReason::Ok &&
+              rRev2.status==Society::PatchRejectReason::StaleSeq &&
+              simRev.s.social.gold[5]==40 && simRev.s.social.gold[6]==20,
+              "second patch reusing the same expectedSeq after a resource write must be rejected as StaleSeq");
       }
     }
 

@@ -245,7 +245,7 @@ enum class PatchRejectReason : uint8_t {
 
 struct Patch {
   PatchKind  kind        = PatchKind::CreateTask;
-  uint64_t   expectedSeq = 0;           // 0 = skip seq check; otherwise must match State::seq
+  uint64_t   expectedSeq = 0;           // 0 = skip revision check; otherwise must match socialRevision(sim)
   uint32_t   npc         = 0xFFFFFFFFu; // primary actor (executor / giver / receiver)
   uint32_t   otherNpc    = 0xFFFFFFFFu; // secondary actor or PlayerId
   uint32_t   point       = 0xFFFFFFFFu; // waypoint or target object
@@ -386,6 +386,7 @@ struct World;
 struct Event;
 
 // Public S6-a query and mutation API.
+uint64_t                      socialRevision(const Sim& sim) noexcept;
 void                          patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> results);
 const RelationSlot*           findRelation(const Sim& sim, uint32_t npc, uint32_t otherId);
 int8_t                        relationAffinity(const Sim& sim, uint32_t npc, uint32_t otherId);

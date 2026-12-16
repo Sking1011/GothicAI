@@ -90,6 +90,7 @@ size_t findNeedIndex(const World& w, std::string_view id);
 int    traitScale(const World& w, uint32_t npc, std::string_view scaleName);
 
 // social.cpp (S6-a: zero-cost no-op unless world.config.social.enabled == true)
+SocialRole inferSocialRole(const World& w, uint32_t npc);
 void   initSocial(Sim& sim);
 void   resetSocial(Sim& sim, uint64_t seed);
 void   sizeSocialGuest(Sim& sim, uint32_t slot);

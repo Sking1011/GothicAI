@@ -250,6 +250,10 @@ std::span<const BeliefSlot> beliefsOf(const Sim& sim, uint32_t npc) {
   return {bucket.slots.data(),bucket.count};
   }
 
+uint64_t socialRevision(const Sim& sim) noexcept {
+  return sim.s.seq + sim.s.social.stats.patchesApplied;
+  }
+
 namespace detail {
 
 void sizeSocialGuest(Sim& sim, uint32_t slot) {

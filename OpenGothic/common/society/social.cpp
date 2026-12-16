@@ -1088,7 +1088,7 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
       ++ss.stats.patchesRejected;
       detail::emit(sim,EventKind::PatchRejected,p.npc<sim.s.place.size() ? p.npc : 0u,uint8_t(r),uint32_t(p.kind),0,0);
       };
-    if(p.expectedSeq!=0 && p.expectedSeq!=sim.s.seq) { reject(PatchRejectReason::StaleSeq); continue; }
+    if(p.expectedSeq!=0 && p.expectedSeq!=socialRevision(sim)) { reject(PatchRejectReason::StaleSeq); continue; }
     if(p.npc>=sim.s.place.size())                    { reject(PatchRejectReason::InvalidNpc); continue; }
     switch(p.kind) {
       case PatchKind::CreateTask: {
@@ -1186,6 +1186,10 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
 // --- Internal S6-a Hooks (namespace Society::detail) ---------------------------------------------------------
 
 namespace detail {
+
+SocialRole inferSocialRole(const World& w, uint32_t npc) {
+  return inferRole(w,npc);
+  }
 
 void initSocial(Sim& sim) {
   const auto& w = *sim.world;
@@ -1496,7 +1500,8 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
       if(workNeed<needCount(*sim.world) && sim.s.state[npc]!=NoState && !moving(sim.s,npc) &&
          fills(*sim.world,sim.s.state[npc],workNeed) &&
          isOnDutyShift(sim,npc,std::max<Time>(0,sim.s.now-1))) {
-        const Time since = std::max<Time>(Time(sim.s.stateStart[npc]),Time(ss.dutyLastTick[npc]));
+        const Time since = std::max<Time>(std::max<Time>(Time(sim.s.stateStart[npc]),Time(ss.dutyLastTick[npc])),
+                                          Time(ss.workLastTick[npc]));
         if(sim.s.now>since)
           ss.dutyWorkSec[npc] += uint32_t(sim.s.now-since);
         }

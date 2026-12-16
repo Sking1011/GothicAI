@@ -706,6 +706,8 @@ void onArrival(Sim& sim, uint32_t npc) {
   s.arrive[npc]  = 0;
   s.flags[npc]   = uint8_t(s.flags[npc] & ~Moving);
   s.bodySeq[npc] = 0;
+  if(socialEnabled(sim) && npc<s.social.workLastTick.size())
+    s.social.workLastTick[npc] = toSimTime(s.now);
   socialOnPlaceChange(sim,npc,from,s.place[npc]);
   emit(sim,EventKind::Arrived,npc,0,s.place[npc],from);
   follow(sim,npc);
@@ -937,11 +939,15 @@ int traitScale(const World& w, uint32_t npc, std::string_view scaleName) {
 void setState(Sim& sim, uint32_t npc, uint16_t state, ActivityReason reason, uint32_t at) {
   auto& s = sim.s;
   const uint16_t prevState = s.state[npc];
-  const Time prevStart     = s.stateStart[npc];
+  const Time prevStart     = (socialEnabled(sim) && npc<s.social.workLastTick.size())
+                             ? std::max<Time>(Time(s.stateStart[npc]),Time(s.social.workLastTick[npc]))
+                             : Time(s.stateStart[npc]);
   if(socialEnabled(sim) && prevState!=NoState && !moving(s,npc) && s.now>prevStart)
     socialOnNeedFilled(sim,npc,prevState,s.now-prevStart);
   s.state[npc]      = state;
   s.stateStart[npc] = toSimTime(s.now);
+  if(socialEnabled(sim) && npc<s.social.workLastTick.size())
+    s.social.workLastTick[npc] = toSimTime(s.now);
   if(state!=NoState)
     emit(sim,EventKind::ActivityStarted,npc,uint8_t(reason),state,at);
   else if(hasNeeds(sim,npc)) {
