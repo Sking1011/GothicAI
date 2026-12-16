@@ -902,6 +902,67 @@ int main() {
         check(simHome.s.social.activeTask[5]==Society::NoTask &&
               simHome.s.social.tasks[rph.createdId].status==uint8_t(Society::TaskStatus::Done),
               "returning traveler who completed task abroad must reconcile source task Done without re-executing");
+
+        // 9v. P2: DeliverNews must clear BeliefTaskPinned on the listener's copy so it expires after TTL.
+        auto simPin = Society::makeSim(w,cfg);
+        Society::BeliefSlot hb{};
+        hb.subject = 5; hb.object = 6; hb.timeMin = uint32_t(w.startTime()/60);
+        hb.kind = uint8_t(Society::BeliefKind::Helped); hb.source = uint8_t(Society::BeliefSource::Saw); hb.strength = 200;
+        Society::addBelief(simPin,6,hb);
+        Society::Patch pdn{};
+        pdn.kind = Society::PatchKind::CreateTask; pdn.npc = 6; pdn.otherNpc = 5;
+        pdn.subKind = uint8_t(Society::TaskKind::DeliverNews); pdn.point = 0; pdn.minutes = 60; pdn.goldDelta = 0;
+        Society::PatchResult rpdn{};
+        Society::patch(simPin,{&pdn,1},{&rpdn,1});
+        runTo(simPin,w.startTime()+30*60);
+        const auto dstBl = Society::beliefsOf(simPin,5);
+        check(!dstBl.empty() && (dstBl[0].flags & Society::BeliefTaskPinned)==0,
+              "DeliverNews must not copy BeliefTaskPinned onto the listener's belief");
+
+        // 9w. P2: Task given by guest (residentId 5005) must resolve residentId to guest slot and debit reward.
+        auto simGst = Society::makeSim(w,cfg);
+        auto simGstSrc = Society::makeSim(w,cfg);
+        auto trG = Society::exportTraveler(simGstSrc,6,5005);
+        trG.gold = 30;
+        const uint32_t gSlot = Society::importTraveler(simGst,trG,0,0);
+        const int32_t execGold0 = simGst.s.social.gold[5];
+        Society::Patch pg{};
+        pg.kind = Society::PatchKind::CreateTask; pg.npc = 5; pg.otherNpc = gSlot;
+        pg.subKind = uint8_t(Society::TaskKind::Directive); pg.point = 0; pg.minutes = 120; pg.goldDelta = 10;
+        Society::PatchResult rpg{};
+        Society::patch(simGst,{&pg,1},{&rpg,1});
+        runTo(simGst,w.startTime()+30*60);
+        check(simGst.s.social.tasks[rpg.createdId].status==uint8_t(Society::TaskStatus::Done) &&
+              simGst.s.social.gold[gSlot]==20 && simGst.s.social.gold[5]>=execGold0+10,
+              "guest-funded task reward must debit guest slot resolved via residentId");
+
+        // 9x. P2: Anchored on-duty recipient with only RespondDecline allowed must decline immediately (not routine).
+        auto simAnc = Society::makeSim(w,cfg);
+        // Put Diego (5) at Pablo's gate post (wp 2) and send a Chat proposal directly to on-duty Pablo (3).
+        simAnc.s.place[5] = 2;
+        simAnc.s.place[3] = 2;
+        Society::SocialProposal prop{};
+        prop.fromNpc = 5; prop.action = Society::SocialAction::Chat; prop.point = 2; prop.pairId = 0;
+        prop.expiresAt = Society::SimTime(w.startTime()+600);
+        Society::PairedSession ps{};
+        ps.id = 0; ps.action = Society::SocialAction::Chat; ps.phase = Society::PairedPhase::WaitingResponse;
+        ps.initiator = 5; ps.participants[0] = 5; ps.participants[1] = 3; ps.count = 2; ps.point = 2;
+        ps.deadline = prop.expiresAt;
+        simAnc.s.social.pairs.push_back(ps);
+        simAnc.s.social.pairOf[5] = 0;
+        simAnc.s.social.proposals[3] = prop;
+        simAnc.s.want[3] = Society::CauseFreeEntry;
+        simAnc.s.asked.push_back(3);
+        Society::drainEvents(simAnc);
+        Society::DecisionBatch ab;
+        Society::advanceToMenu(simAnc,ab,w.startTime());
+        bool sawDeclineEv = false;
+        for(const auto& ev:Society::drainEvents(simAnc))
+          if(ev.kind==Society::EventKind::SocialResponded && ev.npc==3 && ev.reason==0)
+            sawDeclineEv = true;
+        check(sawDeclineEv && simAnc.s.social.stats.proposalsDeclined==1 &&
+              simAnc.s.social.proposals.find(3)==simAnc.s.social.proposals.end(),
+              "sole allowed RespondDecline for anchored guard must execute decline immediately instead of routine");
       }
     }
 

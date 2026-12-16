@@ -1526,19 +1526,33 @@ size_t buildBatchInPlace(Sim& sim) {
       s.forecastFor[npc] = toSimTime(memo.forecastRun);
     const size_t row = b.npc.size()-1, K = b.stride;
     uint32_t allowed = 0;
+    size_t soleIdx = 0;
     for(size_t j=0; j<b.count[row]; ++j)
-      allowed += b.mask[row*K+j];
+      if(b.mask[row*K+j]) {
+        ++allowed;
+        soleIdx = j;
+        }
     emit(sim,EventKind::DecisionRequested,npc,cause,b.count[row],allowed);
     ++s.decisions;
     if(allowed>1)
       continue;
-    // Only the routine is allowed: the core answers itself.
+    const Option sole = allowed==1 ? b.menu[row*K+soleIdx] : Option{};
+    // Only one option is allowed: the core answers itself.
     b.npc.pop_back();
     b.cause.pop_back();
     b.count.pop_back();
     b.menu.resize(row*K);
     b.mask.resize(row*K);
     cache.invalidate(npc);
+    if(allowed==1 && sole.type==OptionType::Social) {
+      emit(sim,EventKind::ActionChosen,npc,uint8_t(Chooser::Routine),uint32_t(NoKind)-1u,sole.point,uint32_t(sole.socialAction));
+      if(sole.socialAction!=SocialAction::RespondAccept && sole.socialAction!=SocialAction::RespondDecline &&
+         modeOf(s,npc)==Mode::Chosen)
+        stopChosen(sim,npc,FinishReason::Switched);
+      applySocialChoice(sim,npc,sole,cause);
+      decided(sim,npc);
+      continue;
+      }
     emit(sim,EventKind::ActionChosen,npc,uint8_t(Chooser::Routine),NoKind,NoPoint,NoObject);
     routine(sim,npc);
     decided(sim,npc);

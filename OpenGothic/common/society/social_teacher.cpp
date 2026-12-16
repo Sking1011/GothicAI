@@ -241,4 +241,26 @@ uint32_t dutyPartner(const Sim& sim, uint32_t npc) {
   return fallback;
   }
 
+namespace detail {
+
+bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
+  if(!socialEnabled(sim) || o.kind==NoKind)
+    return true;
+  const auto& w = *sim.world;
+  const auto& ss = sim.s.social;
+  const auto& kindId = w.config.objectKinds.id[o.kind];
+  // Paired social only: block empty-point standalone smalltalk so NPCs socialize with people!
+  if(w.config.social.pairedSocialOnly && kindId=="smalltalk")
+    return false;
+  // Eating at home consumes food_stock: mask out if empty so NPCs buy food / work / ask help!
+  if((kindId=="eat_home" || kindId=="eat_campfire") && npc<ss.foodStock.size() && ss.foodStock[npc]==0)
+    return false;
+  // Eating at tavern via raw object masked if a live Innkeeper/Merchant trade is available (use TradeBuyMeal).
+  if(kindId=="eat_tavern" && !ss.merchantFood.empty())
+    return false;
+  return true;
+  }
+
+} // namespace detail
+
 } // namespace Society

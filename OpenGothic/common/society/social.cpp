@@ -33,6 +33,18 @@ inline uint32_t residentIdOf(const Sim& sim, uint32_t npc) noexcept {
   return sim.s.guests[npc-sim.world->npcs.size()].residentId;
   }
 
+inline uint32_t slotOfResidentId(const Sim& sim, uint32_t resId) noexcept {
+  if(resId==NoNpc || resId==PlayerId)
+    return NoNpc;
+  const uint32_t base = uint32_t(sim.world->npcs.size());
+  if(resId<base)
+    return (sim.s.flags[resId] & Absent)!=0 ? NoNpc : resId;
+  for(size_t i=0; i<sim.s.guests.size(); ++i)
+    if((sim.s.guests[i].flags & Guest::Active)!=0 && sim.s.guests[i].residentId==resId)
+      return base+uint32_t(i);
+  return NoNpc;
+  }
+
 inline bool isHumanActive(const Sim& sim, uint32_t npc) noexcept {
   if(npc>=sim.s.place.size() || (sim.s.flags[npc] & (Dead | Absent))!=0)
     return false;
@@ -363,23 +375,24 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
       if(t.targetObj<bk.count) bk.slots[t.targetObj].flags = uint8_t(bk.slots[t.targetObj].flags & ~BeliefTaskPinned);
       }
     }
+  const uint32_t giverSlot = slotOfResidentId(sim,t.giver);
   if(success) {
     ++ss.stats.tasksCompleted;
     if(t.reward>0 && exec<ss.gold.size()) {
-      if(t.giver<ss.gold.size()) {
-        const int32_t pay = std::min<int32_t>(ss.gold[t.giver],int32_t(t.reward));
-        ss.gold[t.giver] -= pay;
-        ss.gold[exec]    += pay;
-        } else {
-        ss.gold[exec]    += int32_t(t.reward);
+      if(t.giver==PlayerId || t.giver==NoNpc) {
+        ss.gold[exec] += int32_t(t.reward);
+        } else if(giverSlot<ss.gold.size()) {
+        const int32_t pay = std::min<int32_t>(ss.gold[giverSlot],int32_t(t.reward));
+        ss.gold[giverSlot] -= pay;
+        ss.gold[exec]      += pay;
         }
       }
     if(exec<ss.mood.size())
       clampMood(ss.mood[exec],+600);
     if(t.giver!=NoNpc) {
       upsertRelation(sim,exec,t.giver,12,+12,+14,0);
-      if(t.giver<sim.s.place.size())
-        upsertRelation(sim,t.giver,residentIdOf(sim,exec),12,+14,+16,0);
+      if(giverSlot<sim.s.place.size())
+        upsertRelation(sim,giverSlot,residentIdOf(sim,exec),12,+14,+16,0);
       }
     // Propagate completion up parent chain if giver also held a parent task.
     if(t.parentId!=NoTask && t.parentId<ss.tasks.size() &&
@@ -389,8 +402,8 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
     ++ss.stats.tasksFailed;
     if(exec<ss.mood.size())
       clampMood(ss.mood[exec],-500);
-    if(t.giver<sim.s.place.size()) {
-      upsertRelation(sim,t.giver,residentIdOf(sim,exec),4,-14,-20,0);
+    if(giverSlot<sim.s.place.size()) {
+      upsertRelation(sim,giverSlot,residentIdOf(sim,exec),4,-14,-20,0);
       BeliefSlot b;
       b.subject  = residentIdOf(sim,exec);
       b.object   = t.giver;
@@ -398,7 +411,7 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
       b.kind     = uint8_t(BeliefKind::DebtBroken);
       b.source   = uint8_t(BeliefSource::Saw);
       b.strength = 220;
-      addBelief(sim,t.giver,b);
+      addBelief(sim,giverSlot,b);
       }
     // If a delegated child task failed, resume parent task on its original executor (or fail if expired).
     if(t.parentId!=NoTask && t.parentId<ss.tasks.size() &&
@@ -431,7 +444,7 @@ bool passGossipBelief(Sim& sim, uint32_t fromNpc, uint32_t toNpc, uint8_t slotId
   BeliefSlot copy = src;
   copy.source   = uint8_t(BeliefSource::Heard);
   copy.strength = uint8_t(newStrength);
-  copy.flags    = uint8_t(src.flags & ~(BeliefToldMask)); // reset toldCount for listener
+  copy.flags    = uint8_t(src.flags & ~(BeliefToldMask | BeliefTaskPinned)); // reset toldCount & task-local pin
   if(!addBelief(sim,toNpc,copy))
     return false;
   // Re-index after addBelief: ss.beliefBuckets may have reallocated when allocating toNpc's bucket!
@@ -1088,7 +1101,8 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
            (p.parentTask!=NoTask && p.parentTask>=ss.tasks.size()))
           { reject(PatchRejectReason::InvalidArgs); continue; }
         const Time dl = sim.s.now + Time(std::max<uint16_t>(15,p.minutes))*60;
-        const uint32_t giver = p.otherNpc==NoNpc ? PlayerId : p.otherNpc;
+        const uint32_t giver = p.otherNpc==NoNpc ? PlayerId :
+                               (p.otherNpc<sim.s.place.size() ? residentIdOf(sim,p.otherNpc) : p.otherNpc);
         const uint16_t rew = uint16_t(std::clamp(p.goldDelta,0,65000));
         res.createdId = createTaskInternal(sim,TaskKind(p.subKind),giver,p.npc,
                                            p.otherNpc<sim.s.place.size() ? p.otherNpc : NoNpc,
@@ -1611,24 +1625,6 @@ bool buildSocialProposalRow(Sim& sim, uint32_t npc, DecisionBatch& b) {
   b.mask[at+1] = 1;
 
   b.count.push_back(2);
-  return true;
-  }
-
-bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
-  if(!socialEnabled(sim) || o.kind==NoKind)
-    return true;
-  const auto& w = *sim.world;
-  const auto& ss = sim.s.social;
-  const auto& kindId = w.config.objectKinds.id[o.kind];
-  // Paired social only: block empty-point standalone smalltalk so NPCs socialize with people!
-  if(w.config.social.pairedSocialOnly && kindId=="smalltalk")
-    return false;
-  // Eating at home consumes food_stock: mask out if empty so NPCs buy food / work / ask help!
-  if((kindId=="eat_home" || kindId=="eat_campfire") && npc<ss.foodStock.size() && ss.foodStock[npc]==0)
-    return false;
-  // Eating at tavern via raw object masked if a live Innkeeper/Merchant trade is available (use TradeBuyMeal).
-  if(kindId=="eat_tavern" && !ss.merchantFood.empty())
-    return false;
   return true;
   }
 
@@ -2397,8 +2393,11 @@ void socialExportTraveler(Sim& sim, uint32_t npc, Traveler& t) {
   std::sort(sorted.begin(),sorted.end(),[](const BeliefSlot& a, const BeliefSlot& b) {
     return a.timeMin!=b.timeMin ? a.timeMin>b.timeMin : a.strength>b.strength;
     });
-  for(size_t i=0; i<sorted.size() && i<TravelerBeliefs; ++i)
-    t.beliefs[t.beliefCount++] = sorted[i];
+  for(size_t i=0; i<sorted.size() && i<TravelerBeliefs; ++i) {
+    t.beliefs[t.beliefCount] = sorted[i];
+    t.beliefs[t.beliefCount].flags = uint8_t(t.beliefs[t.beliefCount].flags & ~BeliefTaskPinned);
+    ++t.beliefCount;
+    }
   if(ss.activeTask[npc]!=NoTask && ss.activeTask[npc]<ss.tasks.size())
     t.activeTask = ss.tasks[ss.activeTask[npc]];
   else
@@ -2469,6 +2468,10 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
       auto& task = ss.tasks[tid];
       const bool done = sim.s.now<task.deadline;
       task.status = uint8_t(done ? TaskStatus::Done : TaskStatus::Failed);
+      if(task.kind==uint8_t(TaskKind::DeliverNews) && ss.beliefBucket[nativeSlot]!=NoBeliefBucket) {
+        auto& bk = ss.beliefBuckets[ss.beliefBucket[nativeSlot]];
+        if(task.targetObj<bk.count) bk.slots[task.targetObj].flags = uint8_t(bk.slots[task.targetObj].flags & ~BeliefTaskPinned);
+        }
       if(done) {
         ++ss.stats.tasksCompleted;
         if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
