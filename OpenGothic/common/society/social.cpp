@@ -115,41 +115,7 @@ bool containsStr(std::string_view hay, std::string_view needle) noexcept {
   return hay.find(needle)!=std::string_view::npos;
   }
 
-SocialRole inferRole(const World& w, uint32_t npc) {
-  const uint32_t g = w.npcs.guild[npc];
-  if(g==9 || g==10 || g==11 || g==13)
-    return SocialRole::Outlaw;
-  const auto& id = w.npcs.id[npc];
-  if(containsStr(id,"WIRT") || containsStr(id,"CARDIF") || containsStr(id,"CORAGON") ||
-     containsStr(id,"ORLAN") || containsStr(id,"THEKLA"))
-    return SocialRole::Innkeeper;
-  if(containsStr(id,"HAENDLER") || containsStr(id,"HALT") || containsStr(id,"ZURIS") ||
-     containsStr(id,"HAAKON") || containsStr(id,"JORGEN") || containsStr(id,"MATTEO") ||
-     containsStr(id,"BOSPER") || containsStr(id,"CONSTANTINO") || containsStr(id,"HARAD") ||
-     containsStr(id,"BRAHIM") || containsStr(id,"BALTRAM") || containsStr(id,"CANTHAR") ||
-     containsStr(id,"SARAH") || containsStr(id,"JORA") || containsStr(id,"SALANDRIL") ||
-     containsStr(id,"GORAX") || containsStr(id,"ELENA") || containsStr(id,"KHALED"))
-    return SocialRole::Merchant;
-
-  bool hasGuard = false, hasWork = false, hasCook = false;
-  for(uint32_t k=w.npcs.routineBegin[npc]; k<w.npcs.routineBegin[npc+1]; ++k) {
-    const auto st = w.routines.state[k];
-    if(st<w.statePost.size() && w.statePost[st])
-      hasGuard = true;
-    const auto& sname = w.stateNames[st];
-    if(containsStr(sname,"COOK") || containsStr(sname,"ROAST"))
-      hasCook = true;
-    if(containsStr(sname,"SMITH") || containsStr(sname,"PICK") || containsStr(sname,"RAKE") ||
-       containsStr(sname,"SAW") || containsStr(sname,"HERB") || containsStr(sname,"ALCHEMY") ||
-       containsStr(sname,"REPAIR") || containsStr(sname,"SWEEP"))
-      hasWork = true;
-    }
-  if(hasGuard || g==1 || g==2 || g==4 || g==5 || g==7 || g==14)
-    return SocialRole::Salaried;
-  if(hasWork || hasCook || g==8)
-    return SocialRole::Producer;
-  return SocialRole::Citizen;
-  }
+// inferSocialRole lives in social_teacher.cpp.
 
 DutyRole dutyRoleOf(const World& w, uint32_t npc, SocialRole sr) {
   const uint32_t g = w.npcs.guild[npc];
@@ -223,11 +189,13 @@ void purgeExpiredBeliefs(Sim& sim, uint32_t npc) {
     if((bucket.slots[i].flags & BeliefTaskPinned)!=0 || !beliefExpired(sim,bucket.slots[i])) {
       if(w!=i) {
         bucket.slots[w] = bucket.slots[i];
-        if((bucket.slots[w].flags & BeliefTaskPinned)!=0)
+        if((bucket.slots[w].flags & BeliefTaskPinned)!=0) {
+          const uint32_t npcRes = residentIdOf(sim,npc);
           for(auto& t:ss.tasks)
-            if(t.executor==npc && t.status==uint8_t(TaskStatus::Active) &&
+            if(t.executor==npcRes && t.status==uint8_t(TaskStatus::Active) &&
                t.kind==uint8_t(TaskKind::DeliverNews) && t.targetObj==i)
               t.targetObj = w;
+          }
         }
       ++w;
       }
@@ -315,7 +283,7 @@ uint32_t createTaskInternal(Sim& sim, TaskKind kind, uint32_t giver, uint32_t ex
   t.id        = id;
   t.parentId  = parentId;
   t.giver     = giver;
-  t.executor  = executor;
+  t.executor  = executor<sim.s.place.size() ? residentIdOf(sim,executor) : executor;
   t.targetNpc = targetNpc;
   t.targetObj = targetObj;
   t.deadline  = detail::toSimTime(deadline);
@@ -324,7 +292,7 @@ uint32_t createTaskInternal(Sim& sim, TaskKind kind, uint32_t giver, uint32_t ex
   t.status    = uint8_t(TaskStatus::Active);
   ss.tasks.push_back(t);
   if(parentId!=NoTask && parentId<ss.tasks.size()) {
-    const uint32_t pe = ss.tasks[parentId].executor;
+    const uint32_t pe = slotOfResidentId(sim,ss.tasks[parentId].executor);
     if(pe<ss.activeTask.size() && ss.activeTask[pe]==parentId)
       ss.activeTask[pe] = NoTask;
     }
@@ -356,7 +324,7 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
   if(t.status!=uint8_t(TaskStatus::Active) && t.status!=uint8_t(TaskStatus::Open))
     return;
   t.status = uint8_t(success ? TaskStatus::Done : TaskStatus::Failed);
-  const uint32_t exec = t.executor;
+  const uint32_t exec = slotOfResidentId(sim,t.executor);
   if(exec<ss.activeTask.size() && ss.activeTask[exec]==taskId)
     ss.activeTask[exec] = NoTask;
   if(t.kind==uint8_t(TaskKind::DeliverNews) && exec<ss.beliefBucket.size() && ss.beliefBucket[exec]!=NoBeliefBucket) {
@@ -386,10 +354,10 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
       }
     if(exec<ss.mood.size())
       clampMood(ss.mood[exec],+600);
-    if(t.giver!=NoNpc) {
+    if(t.giver!=NoNpc && exec<sim.s.place.size()) {
       upsertRelation(sim,exec,t.giver,12,+12,+14,0);
       if(giverSlot<sim.s.place.size())
-        upsertRelation(sim,giverSlot,residentIdOf(sim,exec),12,+14,+16,0);
+        upsertRelation(sim,giverSlot,t.executor,12,+14,+16,0);
       }
     // Propagate completion up parent chain if giver also held a parent task.
     if(t.parentId!=NoTask && t.parentId<ss.tasks.size() &&
@@ -400,9 +368,9 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
     if(exec<ss.mood.size())
       clampMood(ss.mood[exec],-500);
     if(giverSlot<sim.s.place.size()) {
-      upsertRelation(sim,giverSlot,residentIdOf(sim,exec),4,-14,-20,0);
+      upsertRelation(sim,giverSlot,t.executor,4,-14,-20,0);
       BeliefSlot b;
-      b.subject  = residentIdOf(sim,exec);
+      b.subject  = t.executor;
       b.object   = t.giver;
       b.timeMin  = currentMinute(sim);
       b.kind     = uint8_t(BeliefKind::DebtBroken);
@@ -414,15 +382,16 @@ void completeTask(Sim& sim, uint32_t taskId, bool success) {
     if(t.parentId!=NoTask && t.parentId<ss.tasks.size() &&
        ss.tasks[t.parentId].status==uint8_t(TaskStatus::Active)) {
       const auto& parent = ss.tasks[t.parentId];
-      if(parent.executor<ss.activeTask.size() && ss.activeTask[parent.executor]==NoTask && sim.s.now<parent.deadline) {
-        ss.activeTask[parent.executor] = t.parentId;
-        pushSocial(sim,parent.deadline,parent.executor);
+      const uint32_t pe = slotOfResidentId(sim,parent.executor);
+      if(pe<ss.activeTask.size() && ss.activeTask[pe]==NoTask && sim.s.now<parent.deadline) {
+        ss.activeTask[pe] = t.parentId;
+        pushSocial(sim,parent.deadline,pe);
         } else {
         completeTask(sim,t.parentId,false);
         }
       }
     }
-  detail::emit(sim,EventKind::TaskChanged,exec,t.status,t.id,t.kind,t.targetNpc);
+  detail::emit(sim,EventKind::TaskChanged,exec<sim.s.place.size() ? exec : 0u,t.status,t.id,t.kind,t.targetNpc);
   }
 
 bool passGossipBelief(Sim& sim, uint32_t fromNpc, uint32_t toNpc, uint8_t slotIdx) {
@@ -1191,10 +1160,6 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
 
 namespace detail {
 
-SocialRole inferSocialRole(const World& w, uint32_t npc) {
-  return inferRole(w,npc);
-  }
-
 void initSocial(Sim& sim) {
   const auto& w = *sim.world;
   if(!w.config.social.enabled || !sim.config.decisions)
@@ -1229,7 +1194,7 @@ void initSocial(Sim& sim) {
   for(uint32_t i=0; i<n; ++i) {
     if(!w.npcs.person[i] || !w.npcNeeds[i])
       continue;
-    const auto role = inferRole(w,i);
+    const auto role = inferSocialRole(w,i);
     ss.socialRole[i] = uint8_t(role);
     const bool isHub = role==SocialRole::Merchant || role==SocialRole::Innkeeper;
     if(isHub)
@@ -2077,7 +2042,10 @@ bool applySocialChoice(Sim& sim, uint32_t npc, const Option& o, uint8_t /*cause*
 
   // Handle RespondAccept / RespondDecline immediately!
   if(o.socialAction==SocialAction::RespondAccept || o.socialAction==SocialAction::RespondDecline) {
-    const auto resume = [&]() { if(s.mode[npc]==uint8_t(Mode::Finished)) askSocial(sim,npc,CauseFinished); };
+    const auto resume = [&]() {
+      if(s.mode[npc]==uint8_t(Mode::Finished)) askSocial(sim,npc,CauseFinished);
+      else if(s.mode[npc]==uint8_t(Mode::Routine) && (s.flags[npc] & PendingStart)!=0) askSocial(sim,npc,CauseFreeEntry);
+      };
     auto it = ss.proposals.find(npc);
     if(it==ss.proposals.end()) { resume(); return true; }
     const auto prop = it->second;
@@ -2477,9 +2445,10 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
         if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
            ss.tasks[task.parentId].status==uint8_t(TaskStatus::Active)) {
           const auto& parent = ss.tasks[task.parentId];
-          if(parent.executor<ss.activeTask.size() && ss.activeTask[parent.executor]==NoTask && sim.s.now<parent.deadline) {
-            ss.activeTask[parent.executor] = task.parentId;
-            pushSocial(sim,parent.deadline,parent.executor);
+          const uint32_t pe = slotOfResidentId(sim,parent.executor);
+          if(pe<ss.activeTask.size() && ss.activeTask[pe]==NoTask && sim.s.now<parent.deadline) {
+            ss.activeTask[pe] = task.parentId;
+            pushSocial(sim,parent.deadline,pe);
             } else {
             completeTask(sim,task.parentId,false);
             }

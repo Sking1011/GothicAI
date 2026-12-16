@@ -127,7 +127,7 @@ struct Task {
   uint32_t id        = NoTask;
   uint32_t parentId  = NoTask;      // chain link: Hero -> Diego -> Lester
   uint32_t giver     = 0xFFFFFFFFu; // residentId or PlayerId
-  uint32_t executor  = 0xFFFFFFFFu; // npc slot index
+  uint32_t executor  = 0xFFFFFFFFu; // residentId or NoNpc
   uint32_t targetNpc = 0xFFFFFFFFu; // residentId, PlayerId, or NoNpc
   uint32_t targetObj = 0xFFFFFFFFu; // waypoint or belief index
   SimTime  deadline  = 0;           // game seconds

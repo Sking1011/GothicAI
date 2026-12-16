@@ -742,7 +742,6 @@ void validateSocial(const State& s, const World& w) {
     require(b.count<=BeliefCap,"invalid social belief bucket count");
   for(const auto& t:ss.tasks) {
     require(t.parentId==NoTask || t.parentId<ss.tasks.size(),"invalid social task parentId");
-    require(t.executor==NoNpc || t.executor<total,"invalid social task executor");
     }
   for(const auto& p:ss.pairs) {
     require(uint8_t(p.phase)<=uint8_t(PairedPhase::Active),"invalid social pair phase");

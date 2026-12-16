@@ -52,16 +52,30 @@ double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const do
   const double tr  = rel ? double(rel->trust)/255.0 : 0.5;
   const double walkPen = d.travelCost*double(o.travel);
 
-  // 2-option Respond [Accept, Decline] scoring.
-  if(o.socialAction==SocialAction::RespondAccept) {
-    double s = 0.08 + 0.65*aff + 0.10*fam + 0.08*double(talk) + 0.08*double(strangers)*(1.0-fam);
-    s += 0.40*(1.0-curSocial);
-    if(curFood<0.25) s -= 0.45;
-    return s;
-    }
-  if(o.socialAction==SocialAction::RespondDecline) {
+  // 2-option Respond [Accept, Decline] scoring (proposal-aware: never refuse food when starving!).
+  if(o.socialAction==SocialAction::RespondAccept || o.socialAction==SocialAction::RespondDecline) {
+    SocialAction pAct = SocialAction::Chat;
+    if(auto it = ss.proposals.find(npc); it!=ss.proposals.end())
+      pAct = it->second.action;
+    const bool helpsFood = pAct==SocialAction::HelpShareFood;
+    const bool helpsCoin = pAct==SocialAction::HelpGiveCoin || pAct==SocialAction::ConflictAmends;
+    const bool isHandoff = pAct==SocialAction::ShiftHandoff;
+    if(o.socialAction==SocialAction::RespondAccept) {
+      double s = 0.08 + 0.65*aff + 0.10*fam + 0.08*double(talk) + 0.08*double(strangers)*(1.0-fam);
+      if(helpsFood)      s += 0.90*(1.0-curFood) + (ss.foodStock[npc]==0 ? 0.35 : 0.0);
+      else if(helpsCoin) s += 0.45 + (ss.gold[npc]<15 ? 0.35 : 0.0);
+      else if(isHandoff) s += 0.55;
+      else {
+        s += 0.40*(1.0-curSocial);
+        if(curFood<0.25) s -= 0.45;
+        }
+      return s;
+      }
     double s = 0.22 - 0.45*aff + 0.20*curSocial;
-    if(curFood<0.25) s += 0.25;
+    if(helpsFood)      s -= 0.70*(1.0-curFood);
+    else if(helpsCoin) s -= 0.35;
+    else if(isHandoff) s -= 0.40;
+    else if(curFood<0.25) s += 0.25;
     return s;
     }
 
@@ -255,6 +269,46 @@ uint64_t socialRevision(const Sim& sim) noexcept {
   }
 
 namespace detail {
+
+static bool hasSubstr(std::string_view hay, std::string_view needle) noexcept {
+  return hay.find(needle)!=std::string_view::npos;
+  }
+
+SocialRole inferSocialRole(const World& w, uint32_t npc) {
+  const uint32_t g = w.npcs.guild[npc];
+  if(g==9 || g==10 || g==11 || g==13)
+    return SocialRole::Outlaw;
+  const auto& id = w.npcs.id[npc];
+  if(hasSubstr(id,"WIRT") || hasSubstr(id,"CARDIF") || hasSubstr(id,"CORAGON") ||
+     hasSubstr(id,"ORLAN") || hasSubstr(id,"THEKLA"))
+    return SocialRole::Innkeeper;
+  if(hasSubstr(id,"HAENDLER") || hasSubstr(id,"HALT") || hasSubstr(id,"ZURIS") ||
+     hasSubstr(id,"HAAKON") || hasSubstr(id,"JORGEN") || hasSubstr(id,"MATTEO") ||
+     hasSubstr(id,"BOSPER") || hasSubstr(id,"CONSTANTINO") || hasSubstr(id,"HARAD") ||
+     hasSubstr(id,"BRAHIM") || hasSubstr(id,"BALTRAM") || hasSubstr(id,"CANTHAR") ||
+     hasSubstr(id,"SARAH") || hasSubstr(id,"JORA") || hasSubstr(id,"SALANDRIL") ||
+     hasSubstr(id,"GORAX") || hasSubstr(id,"ELENA") || hasSubstr(id,"KHALED"))
+    return SocialRole::Merchant;
+
+  bool hasGuard = false, hasWork = false, hasCook = false;
+  for(uint32_t k=w.npcs.routineBegin[npc]; k<w.npcs.routineBegin[npc+1]; ++k) {
+    const auto st = w.routines.state[k];
+    if(st<w.statePost.size() && w.statePost[st])
+      hasGuard = true;
+    const auto& sname = w.stateNames[st];
+    if(hasSubstr(sname,"COOK") || hasSubstr(sname,"ROAST"))
+      hasCook = true;
+    if(hasSubstr(sname,"SMITH") || hasSubstr(sname,"PICK") || hasSubstr(sname,"RAKE") ||
+       hasSubstr(sname,"SAW") || hasSubstr(sname,"HERB") || hasSubstr(sname,"ALCHEMY") ||
+       hasSubstr(sname,"REPAIR") || hasSubstr(sname,"SWEEP"))
+      hasWork = true;
+    }
+  if(hasGuard || g==1 || g==2 || g==4 || g==5 || g==7 || g==14)
+    return SocialRole::Salaried;
+  if(hasWork || hasCook || g==8)
+    return SocialRole::Producer;
+  return SocialRole::Citizen;
+  }
 
 void sizeSocialGuest(Sim& sim, uint32_t slot) {
   if(!socialEnabled(sim))

@@ -1541,6 +1541,94 @@ int main() {
         Society::addBelief(simCmp,5,freshB);
         check(simCmp.s.social.tasks[rParC.createdId].targetObj==0,
               "belief compaction must remap targetObj on suspended delegated DeliverNews parent task");
+
+        // 9ba. P2: Delegated parent task must not reward a replacement guest reusing departed executor's slot.
+        auto simPEx = Society::makeSim(w,cfg);
+        auto simPExSrc = Society::makeSim(w,cfg);
+        auto tP10 = Society::exportTraveler(simPExSrc,6,10000);
+        tP10.gold = 30;
+        const uint32_t gP10 = Society::importTraveler(simPEx,tP10,0,0);
+        Society::Patch pGP{};
+        pGP.kind = Society::PatchKind::CreateTask; pGP.npc = gP10; pGP.otherNpc = Society::PlayerId;
+        pGP.subKind = uint8_t(Society::TaskKind::Directive); pGP.point = 0; pGP.minutes = 180; pGP.goldDelta = 10;
+        Society::PatchResult rGP{};
+        Society::patch(simPEx,{&pGP,1},{&rGP,1});
+        Society::Patch pGC{};
+        pGC.kind = Society::PatchKind::CreateTask; pGC.npc = 5; pGC.otherNpc = gP10;
+        pGC.subKind = uint8_t(Society::TaskKind::Directive); pGC.point = 0; pGC.minutes = 180;
+        pGC.parentTask = rGP.createdId;
+        Society::PatchResult rGC{};
+        Society::patch(simPEx,{&pGC,1},{&rGC,1});
+        simPEx.s.social.tasks[rGC.createdId].targetNpc = Society::NoNpc;
+        // Resident 10000 leaves; resident 20000 reuses the exact same guest slot!
+        Society::exportTraveler(simPEx,gP10,10000);
+        auto tP20 = Society::exportTraveler(simPExSrc,6,20000);
+        tP20.gold = 30;
+        const uint32_t gP20 = Society::importTraveler(simPEx,tP20,0,0);
+        runTo(simPEx,w.startTime()+15*60);
+        check(gP20==gP10 && simPEx.s.social.gold[gP20]==30,
+              "suspended delegated parent must not pay reward to replacement guest reusing departed executor's slot");
+
+        // 9bb. P2: Declining a proposal while PendingStart is set must re-ask and clear PendingStart (valid checkpoint).
+        auto simPS = Society::makeSim(w,cfg);
+        simPS.s.mode[6] = uint8_t(Society::Mode::Routine);
+        simPS.s.flags[6] |= Society::PendingStart;
+        Society::PairedSession psPS{};
+        psPS.id = 0; psPS.action = Society::SocialAction::Chat; psPS.phase = Society::PairedPhase::WaitingResponse;
+        psPS.initiator = 5; psPS.participants[0] = 5; psPS.participants[1] = 6; psPS.count = 2; psPS.point = 0;
+        psPS.deadline = Society::SimTime(w.startTime()+600);
+        simPS.s.social.pairs.push_back(psPS);
+        simPS.s.social.pairOf[5] = 0;
+        Society::SocialProposal propPS{};
+        propPS.pairId = 0; propPS.fromNpc = 5; propPS.action = Society::SocialAction::Chat; propPS.point = 0;
+        propPS.expiresAt = psPS.deadline;
+        simPS.s.social.proposals[6] = propPS;
+        simPS.s.want[6] = Society::CauseFreeEntry;
+        simPS.s.asked.push_back(6);
+        // Decline explicitly then settle decisions and verify checkpoint round-trips without throwing!
+        Society::DecisionBatch psB;
+        Society::advanceToMenu(simPS,psB,w.startTime());
+        std::vector<Society::Choice> psCh;
+        Society::teacher(simPS,psB,psCh);
+        for(size_t r=0; r<psB.size(); ++r)
+          if(psB.npc[r]==6)
+            psCh[r] = {6,1,Society::Chooser::Teacher}; // force RespondDecline
+        Society::act(simPS,psCh);
+        runTo(simPS,w.startTime()+5);
+        Society::drainEvents(simPS);
+        const std::string psCk = Society::serialize(simPS);
+        auto simPS2 = Society::makeSim(w,cfg);
+        bool psOk = true;
+        try { Society::deserialize(simPS2,psCk); } catch(...) { psOk = false; }
+        check(psOk && (simPS.s.flags[6] & Society::PendingStart)==0,
+              "declining proposal with PendingStart set must resume routine decision so checkpoint stays valid");
+
+        // 9bc. P2: Starving NPC with 0 gold/food must accept HelpShareFood from a friendly acquaintance.
+        auto simHF = Society::makeSim(w,cfg);
+        Society::upsertRelation(simHF,6,5,100,+45,+30,0);
+        simHF.s.social.gold[6] = 0; simHF.s.social.foodStock[6] = 0;
+        simHF.s.needLevel[6*w.config.needs.id.size()+0] = 0.01; // starving!
+        Society::PairedSession psHF{};
+        psHF.id = 0; psHF.action = Society::SocialAction::HelpShareFood; psHF.phase = Society::PairedPhase::WaitingResponse;
+        psHF.initiator = 5; psHF.participants[0] = 5; psHF.participants[1] = 6; psHF.count = 2; psHF.point = 0;
+        psHF.foodAmount = 1; psHF.deadline = Society::SimTime(w.startTime()+600);
+        simHF.s.social.pairs.push_back(psHF);
+        simHF.s.social.pairOf[5] = 0;
+        Society::SocialProposal propHF{};
+        propHF.pairId = 0; propHF.fromNpc = 5; propHF.action = Society::SocialAction::HelpShareFood;
+        propHF.point = 0; propHF.foodAmount = 1; propHF.expiresAt = psHF.deadline;
+        simHF.s.social.proposals[6] = propHF;
+        simHF.s.want[6] = Society::CauseFreeEntry;
+        simHF.s.asked.push_back(6);
+        Society::DecisionBatch hfB;
+        Society::advanceToMenu(simHF,hfB,w.startTime());
+        std::vector<Society::Choice> hfCh;
+        Society::teacher(simHF,hfB,hfCh);
+        bool acceptedFood = false;
+        for(size_t r=0; r<hfB.size(); ++r)
+          if(hfB.npc[r]==6 && hfB.menu[r*hfB.stride+hfCh[r].option].socialAction==Society::SocialAction::RespondAccept)
+            acceptedFood = true;
+        check(acceptedFood,"starving NPC must accept HelpShareFood proposal from friendly acquaintance");
       }
     }
 
