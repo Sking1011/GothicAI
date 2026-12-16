@@ -510,7 +510,7 @@ void validateActors(const State& s, const World& w, bool decisions) {
   }
 
 template<class Codec, class SS>
-void transferSocial(Codec& io, SS& ss, size_t total) {
+void transferSocial(Codec& io, SS& ss, size_t total, size_t pointCount) {
   io.array(ss.gold,total);
   io.array(ss.foodStock,total);
   io.array(ss.goodsStock,total);
@@ -657,6 +657,15 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     for(const auto& [k,v]:ss.pendingTarget) { io.scalar(k); io.scalar(v); }
     io.scalar(uint32_t(ss.guestOriginTask.size()));
     for(const auto& [k,v]:ss.guestOriginTask) { io.scalar(k); io.scalar(v); }
+    uint32_t nonEmpty = 0;
+    for(const auto& v:ss.atPoint) if(!v.empty()) ++nonEmpty;
+    io.scalar(nonEmpty);
+    for(uint32_t g=0; g<ss.atPoint.size(); ++g) {
+      if(ss.atPoint[g].empty()) continue;
+      io.scalar(g);
+      io.scalar(uint32_t(ss.atPoint[g].size()));
+      for(uint32_t p:ss.atPoint[g]) io.scalar(p);
+      }
     } else {
     ss.merchantFood.clear();
     ss.pairCooldowns.clear();
@@ -689,6 +698,22 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     uint32_t gtSz = 0; io.scalar(gtSz);
     require(size_t(gtSz)<=io.bytes.size()/12,"invalid social guestOriginTask size");
     for(uint32_t i=0; i<gtSz; ++i) { uint32_t k = 0; uint64_t v = 0; io.scalar(k); io.scalar(v); ss.guestOriginTask.emplace(k,v); }
+    ss.atPoint.assign(pointCount,{});
+    ss.atPointPos.assign(total,NoNpc);
+    uint32_t nonEmpty = 0; io.scalar(nonEmpty);
+    require(size_t(nonEmpty)<=pointCount && size_t(nonEmpty)<=io.bytes.size()/8,"invalid social atPoint count");
+    for(uint32_t b=0; b<nonEmpty; ++b) {
+      uint32_t g = 0, cnt = 0; io.scalar(g); io.scalar(cnt);
+      require(g<pointCount && ss.atPoint[g].empty() && cnt<=total && size_t(cnt)<=io.bytes.size()/4,
+              "invalid social atPoint bucket");
+      ss.atPoint[g].reserve(cnt);
+      for(uint32_t j=0; j<cnt; ++j) {
+        uint32_t p = 0; io.scalar(p);
+        require(p<total && ss.atPointPos[p]==NoNpc,"invalid social atPoint resident");
+        ss.atPointPos[p] = j;
+        ss.atPoint[g].push_back(p);
+        }
+      }
     }
   }
 
@@ -768,6 +793,18 @@ void validateSocial(const State& s, const World& w) {
     const uint32_t localTid = uint32_t(v & 0xFFFFFFFFu);
     require(k<total && localTid<ss.tasks.size(),"invalid social guestOriginTask");
     }
+  require(ss.atPoint.size()==w.points.size() && ss.atPointPos.size()==total,"invalid social atPoint dimensions");
+  for(size_t i=0; i<total; ++i) {
+    const bool active = (s.flags[i] & (Dead | Absent))==0 &&
+                        (i<w.npcs.size() || (s.guests[i-w.npcs.size()].flags & Guest::Active)!=0);
+    if(active && s.place[i]<w.points.size()) {
+      const uint32_t g = w.points.graph[s.place[i]];
+      const uint32_t pos = ss.atPointPos[i];
+      require(pos<ss.atPoint[g].size() && ss.atPoint[g][pos]==i,"invalid social atPoint membership");
+      } else {
+      require(ss.atPointPos[i]==NoNpc,"inactive resident in social atPoint");
+      }
+    }
   }
 
 }
@@ -810,7 +847,7 @@ std::string serialize(const Sim& sim) {
     }
   transferV2(writer,s,w,sim.config.decisions,w.npcs.size()+s.guests.size());
   if(hasSocial)
-    transferSocial(writer,s.social,w.npcs.size()+s.guests.size());
+    transferSocial(writer,s.social,w.npcs.size()+s.guests.size(),w.points.size());
   writer.scalar(detail::fnv1a64(writer.bytes));
   return std::move(writer.bytes);
   }
@@ -877,7 +914,7 @@ void deserialize(Sim& sim, std::string_view bytes) {
     transferV2(reader,state,w,sim.config.decisions,w.npcs.size()+state.guests.size());
     if(version==VersionV4) {
       require(w.config.social.enabled && sim.config.decisions,"social checkpoint requires social config");
-      transferSocial(reader,state.social,w.npcs.size()+state.guests.size());
+      transferSocial(reader,state.social,w.npcs.size()+state.guests.size(),w.points.size());
       } else {
       require(!(w.config.social.enabled && sim.config.decisions && (w.npcs.size()+state.guests.size())>0),
               "missing social state for social config");
@@ -889,7 +926,8 @@ void deserialize(Sim& sim, std::string_view bytes) {
   validateSocial(state,w);
   sim.s = std::move(state);
   detail::rebuildPlaces(sim);
-  detail::rebuildSocialIndex(sim);
+  if(version!=VersionV4)
+    detail::rebuildSocialIndex(sim);
   sim.sameSecCache.clear();
   sim.seed = seed;
   sim.drained = 0;

@@ -1345,7 +1345,8 @@ void setTravelGoal(Sim& sim, uint32_t npc, uint32_t goalPoint) {
   if(npc>=s.place.size() || goalPoint>=w.points.size())
     throw std::out_of_range("society core: setTravelGoal npc or point out of range");
   sim.sameSecCache.clear();
-  const uint32_t curPoint = moving(s,npc) ? location(sim,npc).from : s.place[npc];
+  const uint32_t oldPlace = s.place[npc];
+  const uint32_t curPoint = moving(s,npc) ? location(sim,npc).from : oldPlace;
   if(npc>=w.npcs.size())
     s.guests[npc-w.npcs.size()].goalPoint = goalPoint; else
     s.travelGoals[npc] = goalPoint;
@@ -1357,6 +1358,11 @@ void setTravelGoal(Sim& sim, uint32_t npc, uint32_t goalPoint) {
   s.arrive[npc]  = 0;
   s.bodySeq[npc] = 0;
   s.flags[npc]   = uint8_t(s.flags[npc] & ~(Moving | AtStart | PendingStart));
+  if(socialEnabled(sim)) {
+    socialOnPlaceChange(sim,npc,oldPlace,curPoint);
+    if(npc<s.social.workLastTick.size())
+      s.social.workLastTick[npc] = toSimTime(s.now);
+    }
   if(s.state[npc]==NoState && !w.stateNames.empty())
     s.state[npc] = 0;
   emit(sim,EventKind::Teleported,npc,uint8_t(TeleportReason::None),curPoint,curPoint);

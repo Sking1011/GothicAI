@@ -1385,6 +1385,76 @@ int main() {
         Society::returnHome(simConHome,6,tConBack,0);
         check(simConHome.s.social.gold[5]==35 && simConHome.s.social.gold[6]==35,
               "delegated NPC-funded task completed abroad must debit giver on returnHome and conserve gold");
+
+        // 9as. P2: Crowded point (>48 residents) must preserve identical candidate menus across checkpoint restore.
+        auto simCrd = Society::makeSim(w,cfg);
+        auto simCrdSrc = Society::makeSim(w,cfg);
+        for(uint32_t k=0; k<60; ++k) {
+          auto tg = Society::exportTraveler(simCrdSrc,6,6000+k);
+          Society::importTraveler(simCrd,tg,0,0);
+          }
+        // Trigger swap-and-pop reordering at wp 0 by moving early guests away.
+        for(uint32_t k=0; k<16; ++k)
+          Society::syncActor(simCrd,8+k,{4,false});
+        runTo(simCrd,w.startTime()+10);
+        Society::drainEvents(simCrd);
+        const std::string crdCk = Society::serialize(simCrd);
+        auto simCrd2 = Society::makeSim(w,cfg);
+        Society::deserialize(simCrd2,crdCk);
+        check(simCrd.s.social.atPoint[0]==simCrd2.s.social.atPoint[0],
+              "crowded-point occupancy order must be preserved bit-for-bit across checkpoint restore");
+
+        // 9at. P2: Relation to a guest with residentId >= slot count must resolve to guest slot in candidate search.
+        auto simRelG = Society::makeSim(w,cfg);
+        auto simRelSrc = Society::makeSim(w,cfg);
+        auto tRelG = Society::exportTraveler(simRelSrc,6,5005);
+        const uint32_t gRel = Society::importTraveler(simRelG,tRelG,3,3); // WP_BARRACKS (2 hops from WP_SQUARE)
+        Society::upsertRelation(simRelG,5,5005,120,+40,+40,0);
+        simRelG.s.needLevel[5*w.config.needs.id.size()+2] = 0.2; // low social
+        Society::DecisionBatch rgb;
+        Society::advanceToMenu(simRelG,rgb,w.startTime()+10);
+        bool sawGuestChat = false;
+        for(size_t r=0; r<rgb.size(); ++r)
+          if(rgb.npc[r]==5)
+            for(size_t j=0; j<rgb.count[r]; ++j)
+              if(rgb.mask[r*rgb.stride+j] && rgb.menu[r*rgb.stride+j].type==Society::OptionType::Social &&
+                 rgb.menu[r*rgb.stride+j].targetNpc==gRel)
+                sawGuestChat = true;
+        check(sawGuestChat,"known guest acquaintance (residentId 5005) must resolve to local slot in social menu");
+
+        // 9au. P2: Outgoing guard paid at shift boundary must retain ShiftHandoff eligibility (DutyHandoffDue).
+        auto simHo = Society::makeSim(w,cfg);
+        // Run routine-only until 14:00 shift boundary (guard 3 works 08:00..14:00 = 6h, gets paid, DutyHandoffDue set).
+        const Society::Time hoEnd = 14*3600+5;
+        bool sawHandoffOpt = false;
+        while(simHo.s.now<hoEnd) {
+          Society::DecisionBatch hb;
+          if(Society::advanceToMenu(simHo,hb,hoEnd)==0) break;
+          std::vector<Society::Choice> hc(hb.size());
+          for(size_t r=0; r<hb.size(); ++r) {
+            if(hb.npc[r]==3)
+              for(size_t j=0; j<hb.count[r]; ++j)
+                if(hb.mask[r*hb.stride+j] && hb.menu[r*hb.stride+j].type==Society::OptionType::Social &&
+                   hb.menu[r*hb.stride+j].socialAction==Society::SocialAction::ShiftHandoff)
+                  sawHandoffOpt = true;
+            hc[r] = {hb.npc[r],0,Society::Chooser::Routine}; // keep everyone on routine
+            }
+          Society::act(simHo,hc);
+          }
+        check(sawHandoffOpt,"outgoing guard paid at shift boundary must still be offered ShiftHandoff");
+
+        // 9av. P2: setTravelGoal mid-walk must reindex social occupancy so arrival indexes destination correctly.
+        auto simRedir = Society::makeSim(w,cfg);
+        Society::syncActor(simRedir,2,{4,false}); // Lobart at wp 4
+        Society::setTravelGoal(simRedir,2,3);     // walk 4 -> 0 -> 2 -> 3 (1700 cm = ~214 game sec)
+        runTo(simRedir,w.startTime()+130);        // past wp 0 on way to wp 3 (rebased curPoint == 0 != 4)
+        Society::setTravelGoal(simRedir,2,1);     // redirect mid-walk toward wp 1
+        runTo(simRedir,w.startTime()+400);        // arrives at wp 1
+        const uint32_t g1 = w.points.graph[1];
+        const bool atDest = simRedir.s.place[2]==1 &&
+                            simRedir.s.social.atPointPos[2]<simRedir.s.social.atPoint[g1].size() &&
+                            simRedir.s.social.atPoint[g1][simRedir.s.social.atPointPos[2]]==2;
+        check(atDest,"setTravelGoal mid-walk must keep social occupancy synchronized at final destination");
       }
     }
 

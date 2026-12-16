@@ -269,11 +269,12 @@ struct PatchResult {
   };
 
 enum DutyFlag : uint8_t {
-  DutyNone     = 0,
-  DutyOnShift  = 1u << 0,
-  DutyIsHub    = 1u << 1,
-  DutyWorking  = 1u << 2,
-  DutyPaidMeal = 1u << 3,
+  DutyNone       = 0,
+  DutyOnShift    = 1u << 0,
+  DutyIsHub      = 1u << 1,
+  DutyWorking    = 1u << 2,
+  DutyPaidMeal   = 1u << 3,
+  DutyHandoffDue = 1u << 4,
   };
 
 // Configuration block parsed from optional `"social"` JSON section in config.json.

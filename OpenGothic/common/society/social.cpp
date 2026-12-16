@@ -654,6 +654,7 @@ void finishPairedSession(Sim& sim, uint32_t pairId) {
       }
     const int32_t beforeGold = ss.gold[a];
     payDutyShift(sim,a);
+    ss.dutyFlags[a] = uint8_t(ss.dutyFlags[a] & ~DutyHandoffDue);
     const int32_t paid = std::max<int32_t>(0,ss.gold[a]-beforeGold);
     upsertRelation(sim,a,residentIdOf(sim,b),6,+4,+5,0);
     upsertRelation(sim,b,residentIdOf(sim,a),6,+4,+5,0);
@@ -1509,10 +1510,11 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
         }
       ss.dutyLastTick[npc] = toSimTime(sim.s.now);
       if(!isOnDutyShift(sim,npc,sim.s.now) || dg.shiftHours>=24) {
-        if(ss.dutyWorkSec[npc]>0)
-          payDutyShift(sim,npc);
+        if(ss.dutyWorkSec[npc]>=30*60) ss.dutyFlags[npc] = uint8_t(ss.dutyFlags[npc] | DutyHandoffDue);
+        if(ss.dutyWorkSec[npc]>0) payDutyShift(sim,npc);
         askSocial(sim,npc,CauseFreeEntry);
         } else {
+        ss.dutyFlags[npc] = uint8_t(ss.dutyFlags[npc] & ~DutyHandoffDue);
         askSocial(sim,npc,CauseFreeEntry);
         }
       pushSocial(sim,nextShiftBoundary(sim.s.now,span),npc);
@@ -1638,7 +1640,7 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
   // 1. Own relations first (always find friends/household/partners even in a crowd!).
   const uint32_t rOff = ss.relOffset[npc];
   for(uint8_t i=0; i<ss.relCount[npc]; ++i) {
-    const uint32_t oid = ss.relPool[rOff+i].otherId;
+    const uint32_t oid = slotOfResidentId(sim,ss.relPool[rOff+i].otherId);
     if(oid<ss.gold.size())
       addCand(oid);
     }
@@ -1958,7 +1960,7 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
   if(ss.dutyGroupOf[npc]!=NoDutyGroup) {
     const uint32_t partner = dutyPartner(sim,npc);
     if(partner<ss.gold.size() && canRespondSocial(sim,partner) && !isAsleep(sim,partner) && ss.pairOf[partner]==NoPair &&
-       !onCooldown(sim,npc,partner) && ss.dutyWorkSec[npc]>=30*60) {
+       !onCooldown(sim,npc,partner) && (ss.dutyWorkSec[npc]>=30*60 || (ss.dutyFlags[npc] & DutyHandoffDue)!=0)) {
       const uint32_t pt = predictedPoint(sim,partner);
       const Time tr = walkTimeBetween(sim,npc,origin,pt);
       if(tr>=0 && ahead+tr<=cfg.gossipRangeSec) {
@@ -2074,15 +2076,14 @@ bool applySocialChoice(Sim& sim, uint32_t npc, const Option& o, uint8_t /*cause*
 
   // Handle RespondAccept / RespondDecline immediately!
   if(o.socialAction==SocialAction::RespondAccept || o.socialAction==SocialAction::RespondDecline) {
+    const auto resume = [&]() { if(s.mode[npc]==uint8_t(Mode::Finished)) askSocial(sim,npc,CauseFinished); };
     auto it = ss.proposals.find(npc);
-    if(it==ss.proposals.end())
-      return true;
+    if(it==ss.proposals.end()) { resume(); return true; }
     const auto prop = it->second;
     ss.proposals.erase(it);
     const bool accepted = o.socialAction==SocialAction::RespondAccept;
     emit(sim,EventKind::SocialResponded,npc,accepted ? 1 : 0,uint32_t(prop.action),prop.fromNpc,prop.pairId);
-    if(prop.pairId>=ss.pairs.size() || ss.pairs[prop.pairId].phase!=PairedPhase::WaitingResponse)
-      return true;
+    if(prop.pairId>=ss.pairs.size() || ss.pairs[prop.pairId].phase!=PairedPhase::WaitingResponse) { resume(); return true; }
     if(accepted) {
       ++ss.stats.proposalsAccepted;
       startActivePaired(sim,prop.pairId);
@@ -2094,9 +2095,9 @@ bool applySocialChoice(Sim& sim, uint32_t npc, const Option& o, uint8_t /*cause*
       releasePair(sim,prop.pairId);
       if(init<s.mode.size() && s.mode[init]==uint8_t(Mode::Chosen)) {
         const auto* act = chosenActivity(s,init);
-        if(!act || OptionType(act->type)==OptionType::Social)
-          finishSocialSlot(sim,init);
+        if(!act || OptionType(act->type)==OptionType::Social) finishSocialSlot(sim,init);
         }
+      resume();
       }
     return true;
     }
