@@ -512,18 +512,18 @@ int main() {
             simFF.s.social.foodStock[5]==0,
             "FetchFood must not complete Done while executor has 0 foodStock");
 
-      // 9d. Duty shift boundary fires at 14:00 (06:00 + 8h), paying out 06:00-14:00 guard at 14:00 not 16:00.
+      // 9d. Duty shift boundary fires at 18:00 (06:00 + 12h for 2-guard DutyGroup), paying out phase-0 guard at 18:00.
       auto simDuty = Society::makeSim(w,cfg);
       uint32_t morningGuard = Society::NoNpc;
       for(uint32_t g: {3u, 4u}) // Pablo (3) & Mika (4)
         if(simDuty.s.social.dutyGroupOf[g]!=Society::NoDutyGroup && simDuty.s.social.dutyPhase[g]==0)
           morningGuard = g;
-      check(morningGuard!=Society::NoNpc,"duty group must have phase-0 (06:00-14:00) guard");
+      check(morningGuard!=Society::NoNpc,"duty group must have phase-0 (06:00-18:00) guard");
       if(morningGuard!=Society::NoNpc) {
         const int32_t goldBefore = simDuty.s.social.gold[morningGuard];
-        runTo(simDuty,14*3600+60); // 14:01 — right after 14:00 shift end!
+        runTo(simDuty,18*3600+60); // 18:01 — right after 18:00 shift end!
         check(simDuty.s.social.gold[morningGuard]>goldBefore,
-              "06:00-14:00 duty guard must receive shift payout at 14:00 boundary");
+              "06:00-18:00 duty guard must receive shift payout at 18:00 boundary");
         }
 
       // 9e. Recycled guest slot must reset previous guest's beliefs and relations.
@@ -638,11 +638,11 @@ int main() {
 
       // 9j. Switching state right after a shift-boundary payout must not double-count dutyWorkSec.
       auto simDbl = Society::makeSim(w,cfg);
-      runTo(simDbl,14*3600+1); // 06:00-14:00 guard (3) paid at 14:00
+      runTo(simDbl,18*3600+1); // 06:00-18:00 guard (3) paid at 18:00
       const uint32_t workAfterPay = simDbl.s.social.dutyWorkSec[3];
-      const int32_t  goldAt14     = simDbl.s.social.gold[3];
-      runTo(simDbl,22*3600+60); // guard (3) is off-shift 14:00-22:00 -> must NOT be paid again at 22:00!
-      check(workAfterPay==0 && simDbl.s.social.gold[3]<=goldAt14,
+      const int32_t  goldAt18     = simDbl.s.social.gold[3];
+      runTo(simDbl,30*3600+60); // guard (3) is off-shift 18:00-06:00 -> must NOT be paid again at 06:00!
+      check(workAfterPay==0 && simDbl.s.social.gold[3]<=goldAt18,
             "off-shift guard must not receive duplicate duty payout from pre-boundary work");
 
       // 9k + 9l. Mutually selected Chat while 600 cm apart (Diego at WP_SQUARE, Cardif at WP_TAVERN)
@@ -755,12 +755,12 @@ int main() {
               "checkpoint with Dead and Absent flags must restore cleanly");
       }
 
-      // 9p. P2: Dead duty guard must not be woken by shift boundary at 14:00.
+        // 9p. P2: Dead duty guard must not be woken by shift boundary at 18:00.
       {
         auto simDeadDuty = Society::makeSim(w,cfg);
         Society::syncActor(simDeadDuty,3,{2,true}); // kill Pablo (guard 3)
         Society::DecisionBatch ddb;
-        Society::advanceToMenu(simDeadDuty,ddb,14*3600+60);
+        Society::advanceToMenu(simDeadDuty,ddb,18*3600+60);
         bool deadAsked = false;
         for(uint32_t id:ddb.npc)
           if(id==3) deadAsked = true;
@@ -1424,8 +1424,8 @@ int main() {
 
         // 9au. P2: Outgoing guard paid at shift boundary must retain ShiftHandoff eligibility (DutyHandoffDue).
         auto simHo = Society::makeSim(w,cfg);
-        // Run routine-only until 14:00 shift boundary (guard 3 works 08:00..14:00 = 6h, gets paid, DutyHandoffDue set).
-        const Society::Time hoEnd = 14*3600+5;
+        // Run routine-only until 18:00 shift boundary (2 guards -> 12h shifts: 06-18 & 18-06; guard 3 gets paid, DutyHandoffDue set).
+        const Society::Time hoEnd = 18*3600+5;
         bool sawHandoffOpt = false;
         while(simHo.s.now<hoEnd) {
           Society::DecisionBatch hb;
@@ -1629,6 +1629,16 @@ int main() {
           if(hfB.npc[r]==6 && hfB.menu[r*hfB.stride+hfCh[r].option].socialAction==Society::SocialAction::RespondAccept)
             acceptedFood = true;
         check(acceptedFood,"starving NPC must accept HelpShareFood proposal from friendly acquaintance");
+
+        // 9bd. P2: 2-guard DutyGroup must cover all 24 hours with zero unstaffed shift gaps.
+        bool allHoursCovered = true;
+        for(int h=0; h<24; ++h) {
+          const Society::Time t = Society::Time(h)*3600+60;
+          if(!Society::isOnDutyShift(sim,3,t) && !Society::isOnDutyShift(sim,4,t))
+            allHoursCovered = false;
+          }
+        check(allHoursCovered && sim.s.social.dutyGroups[0].shiftHours==12,
+              "2-guard DutyGroup must adapt shiftHours to 12h so all 24 hours have an on-duty guard");
       }
     }
 

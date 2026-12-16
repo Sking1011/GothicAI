@@ -1280,8 +1280,17 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
     if(dg.memberCount>=8)
       openDutyByGuildCell.erase(cellKey);
     ss.dutyGroupOf[c.npc] = found;
-    const uint8_t phases = std::max<uint8_t>(1u,uint8_t(24u/std::max<uint8_t>(1u,dg.shiftHours)));
-    ss.dutyPhase[c.npc]   = uint8_t(idx % phases);
+    }
+
+  // Fit shiftHours to a divisor of 24 with (24 / shiftHours) <= memberCount so no shift phase is left unstaffed.
+  for(auto& dg:ss.dutyGroups) {
+    uint8_t h = std::max<uint8_t>(1u,dg.shiftHours);
+    while(h<24 && (24u%h!=0 || (24u/h)>dg.memberCount))
+      ++h;
+    dg.shiftHours = h;
+    const uint8_t phases = std::max<uint8_t>(1u,uint8_t(24u/h));
+    for(uint8_t i=0; i<dg.memberCount; ++i)
+      ss.dutyPhase[dg.members[i]] = uint8_t(i % phases);
     }
 
   // Seed mutual ShiftPartner relations (Pinned).
