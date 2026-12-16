@@ -655,12 +655,15 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
       }
     io.scalar(uint32_t(ss.pendingTarget.size()));
     for(const auto& [k,v]:ss.pendingTarget) { io.scalar(k); io.scalar(v); }
+    io.scalar(uint32_t(ss.guestOriginTask.size()));
+    for(const auto& [k,v]:ss.guestOriginTask) { io.scalar(k); io.scalar(v); }
     } else {
     ss.merchantFood.clear();
     ss.pairCooldowns.clear();
     ss.stealCooldown.clear();
     ss.proposals.clear();
     ss.pendingTarget.clear();
+    ss.guestOriginTask.clear();
     uint32_t mfSz = 0; io.scalar(mfSz);
     require(size_t(mfSz)<=io.bytes.size()/8,"invalid social merchantFood size");
     for(uint32_t i=0; i<mfSz; ++i) { uint32_t k = 0; int32_t v = 0; io.scalar(k); io.scalar(v); ss.merchantFood.emplace(k,v); }
@@ -683,6 +686,9 @@ void transferSocial(Codec& io, SS& ss, size_t total) {
     uint32_t ptSz = 0; io.scalar(ptSz);
     require(size_t(ptSz)<=io.bytes.size()/12,"invalid social pendingTarget size");
     for(uint32_t i=0; i<ptSz; ++i) { uint32_t k = 0; uint64_t v = 0; io.scalar(k); io.scalar(v); ss.pendingTarget.emplace(k,v); }
+    uint32_t gtSz = 0; io.scalar(gtSz);
+    require(size_t(gtSz)<=io.bytes.size()/12,"invalid social guestOriginTask size");
+    for(uint32_t i=0; i<gtSz; ++i) { uint32_t k = 0; uint64_t v = 0; io.scalar(k); io.scalar(v); ss.guestOriginTask.emplace(k,v); }
     }
   }
 
@@ -748,8 +754,19 @@ void validateSocial(const State& s, const World& w) {
     require(p.taskId==NoTask || p.taskId<ss.tasks.size(),"invalid social proposal taskId");
     }
   for(const auto& [k,v]:ss.pendingTarget) {
+    require(k<total,"invalid social pendingTarget");
     const uint32_t slot = uint32_t(v & 0xFFFFFFFFu);
-    require(k<total && (slot==NoNpc || slot==PlayerId || slot<total),"invalid social pendingTarget");
+    const auto* act = chosenActivity(s,k);
+    if(act && OptionType(act->type)==OptionType::Social && act->kind==uint16_t(SocialAction::TaskWork)) {
+      const uint32_t tid = uint32_t(v >> 32);
+      require(tid==slot && (tid==NoTask || tid<ss.tasks.size()),"invalid social pendingTarget task");
+      } else {
+      require(slot==NoNpc || slot==PlayerId || slot<total,"invalid social pendingTarget");
+      }
+    }
+  for(const auto& [k,v]:ss.guestOriginTask) {
+    const uint32_t localTid = uint32_t(v & 0xFFFFFFFFu);
+    require(k<total && localTid<ss.tasks.size(),"invalid social guestOriginTask");
     }
   }
 

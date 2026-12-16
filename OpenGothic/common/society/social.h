@@ -363,7 +363,8 @@ struct SocialState {
   std::vector<PairedSession>          pairs;
   std::vector<uint32_t>               freePairs;
   std::unordered_map<uint32_t,SocialProposal> proposals;     // targetNpc -> incoming proposal
-  std::unordered_map<uint32_t,uint64_t>       pendingTarget; // npc -> (resId<<32)|targetSlot while approaching social action
+  std::unordered_map<uint32_t,uint64_t>       pendingTarget; // npc -> (resId<<32)|targetSlot (or (taskId<<32)|taskId for TaskWork)
+  std::unordered_map<uint32_t,uint64_t>       guestOriginTask; // guestSlot -> (srcTaskId<<32)|localTaskId
   std::unordered_map<uint64_t,SimTime>        pairCooldowns; // (min<<32)|max -> expiry
   std::unordered_map<uint32_t,SimTime>        stealCooldown; // npc -> expiry
   std::unordered_map<uint32_t,int32_t>        merchantFood;  // merchant npc -> stock

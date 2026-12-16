@@ -1076,6 +1076,46 @@ int main() {
         check(simWit.s.social.stats.stealsAttempted==1 && simWit.s.social.stats.stealsCaught==0 &&
               Society::beliefsOf(simWit,7).empty(),
               "moving bystander already far from departure point must not witness theft at departure point");
+
+        // 9ac. P2: Checkpoint with pending TaskWork whose taskId >= total NPC slots must deserialize cleanly.
+        auto simCkT = Society::makeSim(w,cfg);
+        Society::Patch pFill{};
+        pFill.kind = Society::PatchKind::CreateTask; pFill.npc = 5; pFill.otherNpc = Society::PlayerId;
+        pFill.subKind = uint8_t(Society::TaskKind::Directive); pFill.point = 4; pFill.minutes = 120;
+        Society::PatchResult rFill{};
+        for(int k=0; k<10; ++k)
+          Society::patch(simCkT,{&pFill,1},{&rFill,1}); // creates taskId 9 (>= 8 NPC slots)
+        runTo(simCkT,w.startTime()+2); // starts approaching wp 4 for TaskWork taskId 9
+        Society::drainEvents(simCkT);
+        const std::string ckT = Society::serialize(simCkT);
+        auto simCkT2 = Society::makeSim(w,cfg);
+        bool ckTOk = true;
+        try { Society::deserialize(simCkT2,ckT); } catch(...) { ckTOk = false; }
+        check(ckTOk && simCkT2.s.social.activeTask[5]==9,
+              "checkpoint with pending TaskWork taskId >= resident count must deserialize cleanly");
+
+        // 9ad. P2: Replacing an exported task abroad and completing the replacement must return Failed for original task.
+        auto simHomeF = Society::makeSim(w,cfg);
+        auto simAbrF  = Society::makeSim(w,cfg);
+        Society::Patch pOrig{};
+        pOrig.kind = Society::PatchKind::CreateTask; pOrig.npc = 5; pOrig.otherNpc = Society::PlayerId;
+        pOrig.subKind = uint8_t(Society::TaskKind::Directive); pOrig.point = 4; pOrig.minutes = 180; pOrig.goldDelta = 10;
+        Society::PatchResult rOrig{};
+        Society::patch(simHomeF,{&pOrig,1},{&rOrig,1});
+        auto tOutF = Society::exportTraveler(simHomeF,5,9002);
+        const uint32_t gAbrF = Society::importTraveler(simAbrF,tOutF,0,0);
+        // Replace abroad with a Directive at wp 0 and complete it before original deadline.
+        Society::Patch pRep{};
+        pRep.kind = Society::PatchKind::CreateTask; pRep.npc = gAbrF; pRep.otherNpc = Society::PlayerId;
+        pRep.subKind = uint8_t(Society::TaskKind::Directive); pRep.point = 0; pRep.minutes = 60;
+        Society::PatchResult rRep{};
+        Society::patch(simAbrF,{&pRep,1},{&rRep,1});
+        runTo(simAbrF,w.startTime()+15*60);
+        auto tBackF = Society::exportTraveler(simAbrF,gAbrF,9002);
+        Society::returnHome(simHomeF,5,tBackF,0);
+        check(simHomeF.s.social.tasks[rOrig.createdId].status==uint8_t(Society::TaskStatus::Failed) &&
+              simHomeF.s.social.activeTask[5]==Society::NoTask,
+              "returning traveler whose exported task was replaced/failed abroad must mark source task Failed, not Done");
       }
     }
 

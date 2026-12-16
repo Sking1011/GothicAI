@@ -302,24 +302,6 @@ void releasePair(Sim& sim, uint32_t pairId) {
   ss.freePairs.push_back(pairId);
   }
 
-void removeFromPoint(SocialState& ss, uint32_t g, uint32_t npc) {
-  if(g>=ss.atPoint.size())
-    return;
-  auto& v = ss.atPoint[g];
-  auto it = std::lower_bound(v.begin(),v.end(),npc);
-  if(it!=v.end() && *it==npc)
-    v.erase(it);
-  }
-
-void addToPoint(SocialState& ss, uint32_t g, uint32_t npc) {
-  if(g>=ss.atPoint.size())
-    return;
-  auto& v = ss.atPoint[g];
-  auto it = std::lower_bound(v.begin(),v.end(),npc);
-  if(it==v.end() || *it!=npc)
-    v.insert(it,npc);
-  }
-
 void completeTask(Sim& sim, uint32_t taskId, bool success);
 
 uint32_t createTaskInternal(Sim& sim, TaskKind kind, uint32_t giver, uint32_t executor,
@@ -1258,11 +1240,10 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
   const auto& cfg = w.config.social;
   const size_t n = w.npcs.size();
 
-  // Initialize resources and spatial index.
+  // Initialize resources and spatial index (s.place is populated right after resetSocial).
   for(uint32_t i=0; i<n; ++i) {
-    const uint32_t pt = w.npcs.startPoint[i];
-    if(pt<w.points.size())
-      addToPoint(ss,w.points.graph[pt],i);
+    if(w.npcs.startPoint[i]<w.points.size())
+      socialOnPlaceChange(sim,i,NoPoint,w.npcs.startPoint[i]);
     if(!w.npcs.person[i] || !w.npcNeeds[i])
       continue;
     const auto role = SocialRole(ss.socialRole[i]);
@@ -1398,35 +1379,7 @@ void resetSocial(Sim& sim, uint64_t /*seed*/) {
     }
   }
 
-// sizeSocialGuest lives in social_teacher.cpp.
-
-void rebuildSocialIndex(Sim& sim) {
-  if(!socialEnabled(sim))
-    return;
-  auto& ss = sim.s.social;
-  ss.atPoint.assign(sim.world->points.size(),{});
-  for(uint32_t i=0; i<sim.s.place.size(); ++i) {
-    if((sim.s.flags[i] & (Dead | Absent))!=0 || (i>=sim.world->npcs.size() && !isGuestActive(sim,i)))
-      continue;
-    if(sim.s.place[i]<sim.world->points.size())
-      addToPoint(ss,sim.world->points.graph[sim.s.place[i]],i);
-    }
-  }
-
-void socialOnPlaceChange(Sim& sim, uint32_t npc, uint32_t oldPoint, uint32_t newPoint) {
-  if(!socialEnabled(sim))
-    return;
-  auto& ss = sim.s.social;
-  const auto& w = *sim.world;
-  const uint32_t oldG = oldPoint<w.points.size() ? w.points.graph[oldPoint] : NoPoint;
-  const uint32_t newG = newPoint<w.points.size() ? w.points.graph[newPoint] : NoPoint;
-  if(oldG==newG)
-    return;
-  if(oldG!=NoPoint)
-    removeFromPoint(ss,oldG,npc);
-  if(newG!=NoPoint)
-    addToPoint(ss,newG,npc);
-  }
+// sizeSocialGuest / rebuildSocialIndex / socialOnPlaceChange live in social_teacher.cpp.
 
 void socialClearForSync(Sim& sim, uint32_t npc, bool dead) {
   if(!socialEnabled(sim))
@@ -2396,10 +2349,20 @@ void socialExportTraveler(Sim& sim, uint32_t npc, Traveler& t) {
     t.beliefs[t.beliefCount].flags = uint8_t(t.beliefs[t.beliefCount].flags & ~BeliefTaskPinned);
     ++t.beliefCount;
     }
-  if(ss.activeTask[npc]!=NoTask && ss.activeTask[npc]<ss.tasks.size())
+  if(auto it = ss.guestOriginTask.find(npc); it!=ss.guestOriginTask.end()) {
+    const uint32_t srcTid   = uint32_t(it->second >> 32);
+    const uint32_t localTid = uint32_t(it->second & 0xFFFFFFFFu);
+    if(localTid<ss.tasks.size()) {
+      t.activeTask    = ss.tasks[localTid];
+      t.activeTask.id = srcTid;
+      } else {
+      t.activeTask = Task{};
+      }
+    } else if(ss.activeTask[npc]!=NoTask && ss.activeTask[npc]<ss.tasks.size()) {
     t.activeTask = ss.tasks[ss.activeTask[npc]];
-  else
+    } else {
     t.activeTask = Task{};
+    }
   }
 
 void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
@@ -2421,6 +2384,7 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   ss.socialRole[slot]   = uint8_t(SocialRole::Citizen);
   ss.proposals.erase(slot);
   ss.pendingTarget.erase(slot);
+  ss.guestOriginTask.erase(slot);
   ss.stealCooldown.erase(slot);
   if(!t.hasSocial) {
     ss.gold[slot] = sim.world->config.social.startGold;
@@ -2441,9 +2405,10 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
                                 ? t.activeTask.giver : NoNpc;
     const uint32_t destTarget = (t.activeTask.targetNpc==PlayerId || t.activeTask.targetNpc==NoNpc)
                                 ? t.activeTask.targetNpc : NoNpc;
-    createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
-                       destTarget,t.activeTask.targetObj,
-                       t.activeTask.deadline,t.activeTask.reward,NoTask);
+    const uint32_t localTid = createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
+                                                 destTarget,t.activeTask.targetObj,
+                                                 t.activeTask.deadline,t.activeTask.reward,NoTask);
+    ss.guestOriginTask[slot] = (uint64_t(t.activeTask.id)<<32) | localTid;
     }
   }
 
@@ -2458,25 +2423,39 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
   ss.safety[nativeSlot]     = t.safety;
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
     addBelief(sim,nativeSlot,t.beliefs[i]);
-  // Reconcile source task if the traveler completed/expired it while abroad (avoid double execution & reward).
-  if(ss.activeTask[nativeSlot]!=NoTask && t.activeTask.id==NoTask) {
+  // Reconcile source task using preserved task identity and terminal outcome (never infer Done from absence).
+  if(ss.activeTask[nativeSlot]!=NoTask && ss.activeTask[nativeSlot]<ss.tasks.size()) {
     const uint32_t tid = ss.activeTask[nativeSlot];
-    ss.activeTask[nativeSlot] = NoTask;
-    if(tid<ss.tasks.size() && ss.tasks[tid].status==uint8_t(TaskStatus::Active)) {
+    const bool matchedDone   = t.activeTask.id==tid && t.activeTask.status==uint8_t(TaskStatus::Done);
+    const bool matchedFailed = t.activeTask.id==tid &&
+                               (t.activeTask.status==uint8_t(TaskStatus::Failed) ||
+                                t.activeTask.status==uint8_t(TaskStatus::Cancelled));
+    const bool expired = sim.s.now>=ss.tasks[tid].deadline;
+    if((matchedDone || matchedFailed || expired) && ss.tasks[tid].status==uint8_t(TaskStatus::Active)) {
+      ss.activeTask[nativeSlot] = NoTask;
       auto& task = ss.tasks[tid];
-      const bool done = sim.s.now<task.deadline;
-      task.status = uint8_t(done ? TaskStatus::Done : TaskStatus::Failed);
+      task.status = uint8_t(matchedDone ? TaskStatus::Done : TaskStatus::Failed);
       if(task.kind==uint8_t(TaskKind::DeliverNews) && ss.beliefBucket[nativeSlot]!=NoBeliefBucket) {
         auto& bk = ss.beliefBuckets[ss.beliefBucket[nativeSlot]];
         if(task.targetObj<bk.count) bk.slots[task.targetObj].flags = uint8_t(bk.slots[task.targetObj].flags & ~BeliefTaskPinned);
         }
-      if(done) {
+      if(matchedDone) {
         ++ss.stats.tasksCompleted;
         if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
            ss.tasks[task.parentId].status==uint8_t(TaskStatus::Active))
           completeTask(sim,task.parentId,true);
         } else {
         ++ss.stats.tasksFailed;
+        if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
+           ss.tasks[task.parentId].status==uint8_t(TaskStatus::Active)) {
+          const auto& parent = ss.tasks[task.parentId];
+          if(parent.executor<ss.activeTask.size() && ss.activeTask[parent.executor]==NoTask && sim.s.now<parent.deadline) {
+            ss.activeTask[parent.executor] = task.parentId;
+            pushSocial(sim,parent.deadline,parent.executor);
+            } else {
+            completeTask(sim,task.parentId,false);
+            }
+          }
         }
       detail::emit(sim,EventKind::TaskChanged,nativeSlot,task.status,task.id,task.kind,task.targetNpc);
       }

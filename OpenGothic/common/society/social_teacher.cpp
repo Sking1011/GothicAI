@@ -282,6 +282,52 @@ void sizeSocialGuest(Sim& sim, uint32_t slot) {
   ss.beliefBucket.resize(newN,NoBeliefBucket);
   }
 
+static void removeFromPoint(SocialState& ss, uint32_t g, uint32_t npc) {
+  if(g>=ss.atPoint.size())
+    return;
+  auto& v = ss.atPoint[g];
+  auto it = std::lower_bound(v.begin(),v.end(),npc);
+  if(it!=v.end() && *it==npc)
+    v.erase(it);
+  }
+
+static void addToPoint(SocialState& ss, uint32_t g, uint32_t npc) {
+  if(g>=ss.atPoint.size())
+    return;
+  auto& v = ss.atPoint[g];
+  auto it = std::lower_bound(v.begin(),v.end(),npc);
+  if(it==v.end() || *it!=npc)
+    v.insert(it,npc);
+  }
+
+void rebuildSocialIndex(Sim& sim) {
+  if(!socialEnabled(sim))
+    return;
+  auto& ss = sim.s.social;
+  ss.atPoint.assign(sim.world->points.size(),{});
+  for(uint32_t i=0; i<sim.s.place.size(); ++i) {
+    if((sim.s.flags[i] & (Dead | Absent))!=0 || (i>=sim.world->npcs.size() && !isGuestActive(sim,i)))
+      continue;
+    if(sim.s.place[i]<sim.world->points.size())
+      addToPoint(ss,sim.world->points.graph[sim.s.place[i]],i);
+    }
+  }
+
+void socialOnPlaceChange(Sim& sim, uint32_t npc, uint32_t oldPoint, uint32_t newPoint) {
+  if(!socialEnabled(sim))
+    return;
+  auto& ss = sim.s.social;
+  const auto& w = *sim.world;
+  const uint32_t oldG = oldPoint<w.points.size() ? w.points.graph[oldPoint] : NoPoint;
+  const uint32_t newG = newPoint<w.points.size() ? w.points.graph[newPoint] : NoPoint;
+  if(oldG==newG)
+    return;
+  if(oldG!=NoPoint)
+    removeFromPoint(ss,oldG,npc);
+  if(newG!=NoPoint)
+    addToPoint(ss,newG,npc);
+  }
+
 bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
   if(!socialEnabled(sim) || o.kind==NoKind)
     return true;
