@@ -711,7 +711,7 @@ void startActivePaired(Sim& sim, uint32_t pairId) {
 
 bool merchantAvailable(const Sim& sim, uint32_t npc, uint32_t target) {
   const auto& ss = sim.s.social;
-  if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target))
+  if(target>=ss.gold.size() || !isHumanActive(sim,target) || isAsleep(sim,target) || detail::moving(sim.s,target))
     return false;
   const auto role = SocialRole(ss.socialRole[target]);
   if(role!=SocialRole::Merchant && role!=SocialRole::Innkeeper)

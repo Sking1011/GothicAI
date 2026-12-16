@@ -41,7 +41,8 @@ double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const do
   const double curFood    = foodIdx<nNeeds ? levels[foodIdx] : 1.0;
   const double curSocial  = socialIdx<nNeeds ? levels[socialIdx] : 1.0;
   const double curLeisure = leisureIdx<nNeeds ? levels[leisureIdx] : 1.0;
-  const double curSafety  = safetyIdx<nNeeds ? levels[safetyIdx] : double(ss.safety[npc])/double(SafetyMax);
+  const double percSafe   = double(ss.safety[npc])/double(SafetyMax);
+  const double curSafety  = safetyIdx<nNeeds ? std::min(levels[safetyIdx],percSafe) : percSafe;
 
   const uint32_t target = o.targetNpc;
   const uint32_t tgtRes = target<ss.gold.size() ? residentIdOf(sim,target) : NoNpc;

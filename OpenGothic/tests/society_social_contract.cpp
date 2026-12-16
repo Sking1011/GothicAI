@@ -1252,6 +1252,53 @@ int main() {
         runTo(simNoRt,w.startTime()+4*3600+30);
         check(simNoRt.s.state[7]==sleepSt,
               "4-hour start_aistate restart must not overwrite an active chosen activity state");
+
+        // 9al. P2: merchantAvailable must reject a moving merchant at arrival (no remote trades).
+        auto simMovM = Society::makeSim(w,cfg);
+        simMovM.s.place[5] = 0; // Diego at WP_SQUARE
+        simMovM.s.place[1] = 0; // Zuris departed WP_SQUARE
+        simMovM.s.dest[1]  = 4;
+        simMovM.s.depart[1] = Society::SimTime(w.startTime()-500);
+        simMovM.s.arrive[1] = Society::SimTime(w.startTime()+500);
+        simMovM.s.flags[1] |= Society::Moving;
+        Society::Option tmOpt{};
+        tmOpt.type = Society::OptionType::Social; tmOpt.socialAction = Society::SocialAction::TradeBuyMeal;
+        tmOpt.targetNpc = 1; tmOpt.point = 0;
+        Society::DecisionBatch tmb;
+        tmb.stride = w.config.decisions.menu;
+        tmb.npc.push_back(5); tmb.cause.push_back(Society::CauseFreeEntry); tmb.count.push_back(1);
+        tmb.menu.resize(tmb.stride); tmb.mask.resize(tmb.stride,0);
+        tmb.menu[0] = tmOpt; tmb.mask[0] = 1;
+        simMovM.s.batch = tmb;
+        Society::Choice tmc{5,0,Society::Chooser::Teacher};
+        Society::act(simMovM,{&tmc,1});
+        check(simMovM.s.social.stats.tradesMeal==0,
+              "TradeBuyMeal must reject a moving merchant upon arrival");
+
+        // 9am. P2: Perceived danger (ss.safety drop from crime beliefs) must elevate teacher safety action scores.
+        auto simDan = Society::makeSim(w,cfg);
+        Society::Patch pMur{};
+        pMur.kind = Society::PatchKind::InjectBelief; pMur.npc = 5; pMur.otherNpc = 6;
+        pMur.subKind = uint8_t(Society::BeliefKind::Murder); pMur.point = 0; pMur.strength = 250;
+        Society::PatchResult rMur{};
+        Society::patch(simDan,{&pMur,1},{&rMur,1});
+        Society::patch(simDan,{&pMur,1},{&rMur,1}); // safety -> 5000 while safety need is still 1.0
+        Society::DecisionBatch danB;
+        Society::advanceToMenu(simDan,danB,w.startTime());
+        std::vector<Society::Choice> danCh;
+        Society::teacher(simDan,danB,danCh);
+        bool pickedSafety = false;
+        for(size_t r=0; r<danB.size(); ++r) {
+          if(danB.npc[r]==5) {
+            const auto& chosen = danB.menu[r*danB.stride + danCh[r].option];
+            if(chosen.type==Society::OptionType::Social &&
+               (chosen.socialAction==Society::SocialAction::SafetyShelter ||
+                chosen.socialAction==Society::SocialAction::SafetyAlertGuard ||
+                chosen.socialAction==Society::SocialAction::SafetyIntervene))
+              pickedSafety = true;
+            }
+          }
+        check(pickedSafety,"teacher must respond to perceived danger (ss.safety drop) with a safety action");
       }
     }
 
