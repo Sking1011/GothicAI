@@ -1455,6 +1455,42 @@ int main() {
                             simRedir.s.social.atPointPos[2]<simRedir.s.social.atPoint[g1].size() &&
                             simRedir.s.social.atPoint[g1][simRedir.s.social.atPointPos[2]]==2;
         check(atDest,"setTravelGoal mid-walk must keep social occupancy synchronized at final destination");
+
+        // 9aw. P2: FetchFood targeting guest residentId 10000 must NOT deliver to replacement resident 20000 reusing slot.
+        auto simSlot = Society::makeSim(w,cfg);
+        auto simSlotSrc = Society::makeSim(w,cfg);
+        auto t10k = Society::exportTraveler(simSlotSrc,6,10000);
+        const uint32_t g10k = Society::importTraveler(simSlot,t10k,0,0);
+        simSlot.s.social.foodStock[5] = 4;
+        Society::Patch pFF{};
+        pFF.kind = Society::PatchKind::CreateTask; pFF.npc = 5; pFF.otherNpc = g10k;
+        pFF.subKind = uint8_t(Society::TaskKind::FetchFood); pFF.point = 0; pFF.minutes = 120;
+        Society::PatchResult rFF{};
+        Society::patch(simSlot,{&pFF,1},{&rFF,1});
+        // Resident 10000 leaves, resident 20000 takes the exact same recycled guest slot!
+        Society::exportTraveler(simSlot,g10k,10000);
+        auto t20k = Society::exportTraveler(simSlotSrc,6,20000);
+        t20k.gold = 0; t20k.foodStock = 0;
+        const uint32_t g20k = Society::importTraveler(simSlot,t20k,0,0);
+        runTo(simSlot,w.startTime()+15*60);
+        check(g20k==g10k && simSlot.s.social.tasks[rFF.createdId].status==uint8_t(Society::TaskStatus::Active) &&
+              simSlot.s.social.foodStock[g20k]==0,
+              "FetchFood targeting departed guest 10000 must not deliver to replacement guest 20000 in recycled slot");
+
+        // 9ax. P2: In-memory save()/restore() must preserve exact atPoint occupancy order on crowded points.
+        auto simMem = Society::makeSim(w,cfg);
+        auto simMemSrc = Society::makeSim(w,cfg);
+        for(uint32_t k=0; k<55; ++k) {
+          auto tg = Society::exportTraveler(simMemSrc,6,7000+k);
+          Society::importTraveler(simMem,tg,0,0);
+          }
+        for(uint32_t k=0; k<12; ++k)
+          Society::syncActor(simMem,8+k,{4,false});
+        const auto savedMem = Society::save(simMem);
+        auto simMem2 = Society::makeSim(w,cfg);
+        Society::restore(simMem2,savedMem);
+        check(simMem.s.social.atPoint[0]==simMem2.s.social.atPoint[0],
+              "in-memory save()/restore() must preserve exact atPoint occupancy order");
       }
     }
 

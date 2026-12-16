@@ -1244,7 +1244,9 @@ void restore(Sim& sim, const Snapshot& snapshot) {
     throw std::invalid_argument("society core: the snapshot is of a run with other needs or decisions");
   sim.s       = snapshot.state;
   rebuildPlaces(sim);
-  rebuildSocialIndex(sim);
+  if(socialEnabled(sim) && (sim.s.social.atPoint.size()!=sim.world->points.size() ||
+                            sim.s.social.atPointPos.size()!=sim.s.place.size()))
+    rebuildSocialIndex(sim);
   sim.sameSecCache.clear();
   sim.seed    = snapshot.seed;
   sim.drained = 0;

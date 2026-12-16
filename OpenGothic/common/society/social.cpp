@@ -870,29 +870,30 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       if(tid==NoTask || tid>=ss.tasks.size())
         return false;
       const auto& t = ss.tasks[tid];
+      const uint32_t tSlot = slotOfResidentId(sim,t.targetNpc);
       if(t.kind==uint8_t(TaskKind::DeliverNews)) {
-        if(!isNearNow(t.targetNpc) || !passGossipBelief(sim,npc,t.targetNpc,uint8_t(t.targetObj)))
+        if(tSlot>=ss.gold.size() || !isNearNow(tSlot) || !passGossipBelief(sim,npc,tSlot,uint8_t(t.targetObj)))
           return false;
         } else if(t.kind==uint8_t(TaskKind::FetchFood)) {
-        if(!isNearNow(t.targetNpc) || ss.foodStock[npc]==0)
+        if(tSlot>=ss.gold.size() || !isNearNow(tSlot) || ss.foodStock[npc]==0)
           return false;
         --ss.foodStock[npc];
-        ss.foodStock[t.targetNpc] = uint8_t(std::min<int>(16,int(ss.foodStock[t.targetNpc])+1));
+        ss.foodStock[tSlot] = uint8_t(std::min<int>(16,int(ss.foodStock[tSlot])+1));
         } else if(t.kind==uint8_t(TaskKind::SettleDebt)) {
-        if(!isNearNow(t.targetNpc))
+        if(tSlot>=ss.gold.size() || !isNearNow(tSlot))
           return false;
-        const uint32_t otherRes = residentIdOf(sim,t.targetNpc);
+        const uint32_t otherRes = t.targetNpc;
         const auto* r = findRelation(sim,npc,otherRes);
         const int32_t owed = (r && r->debt<0) ? -int32_t(r->debt) : 0;
         if(owed<=0 || ss.gold[npc]<owed)
           return false;
-        ss.gold[npc]         -= owed;
-        ss.gold[t.targetNpc] += owed;
+        ss.gold[npc]   -= owed;
+        ss.gold[tSlot] += owed;
         upsertRelation(sim,npc,otherRes,6,+8,+12,+owed);
-        upsertRelation(sim,t.targetNpc,residentIdOf(sim,npc),6,+10,+14,-owed);
+        upsertRelation(sim,tSlot,residentIdOf(sim,npc),6,+10,+14,-owed);
         } else if(t.kind==uint8_t(TaskKind::Directive)) {
-        if(t.targetNpc<ss.gold.size()) {
-          if(!isNearNow(t.targetNpc))
+        if(t.targetNpc!=NoNpc && t.targetNpc!=PlayerId) {
+          if(tSlot>=ss.gold.size() || !isNearNow(tSlot))
             return false;
           } else if(t.targetObj<w.points.size() &&
                     sim.s.place[npc]!=t.targetObj && !detail::near(w,sim.s.place[npc],t.targetObj)) {
@@ -1102,10 +1103,10 @@ void patch(Sim& sim, std::span<const Patch> patches, std::span<PatchResult> resu
         const Time dl = sim.s.now + Time(std::max<uint16_t>(15,p.minutes))*60;
         const uint32_t giver = p.otherNpc==NoNpc ? PlayerId :
                                (p.otherNpc<sim.s.place.size() ? residentIdOf(sim,p.otherNpc) : p.otherNpc);
+        const uint32_t targetRes = (p.otherNpc==NoNpc || p.otherNpc==PlayerId) ? NoNpc : giver;
         const uint16_t rew = uint16_t(std::clamp(p.goldDelta,0,65000));
         res.createdId = createTaskInternal(sim,TaskKind(p.subKind),giver,p.npc,
-                                           p.otherNpc<sim.s.place.size() ? p.otherNpc : NoNpc,
-                                           p.point,dl,rew,p.parentTask);
+                                           targetRes,p.point,dl,rew,p.parentTask);
         ++ss.stats.patchesApplied;
         detail::emit(sim,EventKind::PatchApplied,p.npc,uint8_t(p.kind),giver,res.createdId,0);
         detail::askSocial(sim,p.npc,CauseFreeEntry);
@@ -1900,30 +1901,29 @@ void appendSocialOptions(Sim& sim, uint32_t npc, DecisionBatch& b, size_t rowAt,
   if(ss.activeTask[npc]!=NoTask && ss.activeTask[npc]<ss.tasks.size()) {
     const auto& t = ss.tasks[ss.activeTask[npc]];
     if(t.status==uint8_t(TaskStatus::Active)) {
+      const bool hasNpcTgt = t.targetNpc!=NoNpc && t.targetNpc!=PlayerId;
+      const uint32_t tSlot = hasNpcTgt ? slotOfResidentId(sim,t.targetNpc) : NoNpc;
       uint32_t destPt = t.targetObj<w.points.size() ? t.targetObj : NoPoint;
-      if(t.targetNpc<ss.gold.size())
-        destPt = predictedPoint(sim,t.targetNpc);
-      if(destPt==NoPoint)
-        destPt = origin;
+      if(tSlot<ss.gold.size()) destPt = predictedPoint(sim,tSlot);
+      if(destPt==NoPoint) destPt = origin;
       const bool fetchReady = t.kind!=uint8_t(TaskKind::FetchFood) ||
-                              (ss.foodStock[npc]>0 && t.targetNpc<ss.gold.size() && isHumanActive(sim,t.targetNpc));
+                              (ss.foodStock[npc]>0 && tSlot<ss.gold.size() && isHumanActive(sim,tSlot));
       const bool newsReady  = t.kind!=uint8_t(TaskKind::DeliverNews) ||
-                              (t.targetNpc<ss.gold.size() && isHumanActive(sim,t.targetNpc) &&
+                              (tSlot<ss.gold.size() && isHumanActive(sim,tSlot) &&
                                t.targetObj<beliefsOf(sim,npc).size());
       bool debtReady = true;
       if(t.kind==uint8_t(TaskKind::SettleDebt)) {
-        const auto* r = t.targetNpc<ss.gold.size() ? findRelation(sim,npc,residentIdOf(sim,t.targetNpc)) : nullptr;
+        const auto* r = tSlot<ss.gold.size() ? findRelation(sim,npc,t.targetNpc) : nullptr;
         const int32_t owed = (r && r->debt<0) ? -int32_t(r->debt) : 0;
-        debtReady = t.targetNpc<ss.gold.size() && isHumanActive(sim,t.targetNpc) && owed>0 && ss.gold[npc]>=owed;
+        debtReady = tSlot<ss.gold.size() && isHumanActive(sim,tSlot) && owed>0 && ss.gold[npc]>=owed;
         }
-      const bool targetAlive = t.targetNpc>=ss.gold.size() ||
-                               (isHumanActive(sim,t.targetNpc) && !onCooldown(sim,npc,t.targetNpc));
+      const bool targetAlive = !hasNpcTgt || (tSlot<ss.gold.size() && isHumanActive(sim,tSlot) && !onCooldown(sim,npc,tSlot));
       const Time tr = (fetchReady && newsReady && debtReady && targetAlive) ? walkTimeBetween(sim,npc,origin,destPt) : -1;
       if(tr>=0 && ahead+tr<=cfg.taskRangeSec) {
         Option o;
         o.type         = OptionType::Social;
         o.socialAction = SocialAction::TaskWork;
-        o.targetNpc    = t.targetNpc;
+        o.targetNpc    = tSlot;
         o.point        = destPt;
         o.state        = talkState;
         o.travel       = ahead+tr;
@@ -2219,7 +2219,7 @@ bool arrivedSocial(Sim& sim, uint32_t npc) {
       finishSocialSlot(sim,npc);
       return true;
       }
-    tgt = expectedRes<ss.tasks.size() ? ss.tasks[expectedRes].targetNpc : NoNpc;
+    tgt = expectedRes<ss.tasks.size() ? slotOfResidentId(sim,ss.tasks[expectedRes].targetNpc) : NoNpc;
     } else if(tgt<s.place.size() && residentIdOf(sim,tgt)!=expectedRes) {
     tgt = NoNpc;
     }
