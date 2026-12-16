@@ -917,6 +917,7 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
         for(uint32_t p:ss.atPoint[g])
           if(p!=npc && p!=target && !isAsleep(sim,p) && isNearNow(p))
             witnesses.push_back(p);
+        std::sort(witnesses.begin(),witnesses.end());
         }
       const bool caught = !witnesses.empty() || (target<ss.gold.size() && !isAsleep(sim,target) && isNearNow(target));
       int32_t stolenGold = 0;
@@ -1219,6 +1220,7 @@ void initSocial(Sim& sim) {
   ss.relCap.assign(n,0);
   ss.beliefBucket.assign(n,NoBeliefBucket);
   ss.atPoint.assign(w.points.size(),{});
+  ss.atPointPos.assign(n,NoNpc);
 
   uint32_t totalRelSlots = 0;
   for(uint32_t i=0; i<n; ++i) {
@@ -1435,7 +1437,7 @@ void socialOnNeedFilled(Sim& sim, uint32_t npc, uint16_t state, Time durationSec
         const auto& sname = w.stateNames[state];
         if((containsStr(sname,"COOK") || containsStr(sname,"PICK_FP") || containsStr(sname,"RAKE")) && ss.foodStock[npc]<16)
           ++ss.foodStock[npc];
-        } else if(role==SocialRole::Citizen) {
+        } else if(role==SocialRole::Citizen || (role==SocialRole::Salaried && ss.dutyGroupOf[npc]==NoDutyGroup)) {
         const int32_t earn = std::max<int32_t>(4,int32_t(durationSec/600));
         ss.gold[npc] += earn;
         }
@@ -2416,11 +2418,13 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
     const bool hasValidDest = sameWorld && t.activeTask.kind==uint8_t(TaskKind::Directive) && !hasNpcTarget &&
                               t.activeTask.targetObj<sim.world->points.size();
     if(hasValidDest) {
-      const uint32_t destGiver = (t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc)
-                                 ? t.activeTask.giver : NoNpc;
+      const bool extFunded = t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc;
+      const uint32_t destGiver = extFunded ? t.activeTask.giver : NoNpc;
+      // Only externally funded tasks pay abroad; NPC-funded rewards settle against the original giver on returnHome.
+      const uint16_t destReward = extFunded ? t.activeTask.reward : uint16_t(0);
       const uint32_t localTid = createTaskInternal(sim,TaskKind(t.activeTask.kind),destGiver,slot,
                                                    t.activeTask.targetNpc,t.activeTask.targetObj,
-                                                   t.activeTask.deadline,t.activeTask.reward,NoTask);
+                                                   t.activeTask.deadline,destReward,NoTask);
       ss.guestOriginTask[slot] = (uint64_t(t.activeTask.id)<<32) | localTid;
       }
     }
@@ -2455,6 +2459,14 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
         }
       if(matchedDone) {
         ++ss.stats.tasksCompleted;
+        if(task.reward>0 && task.giver!=PlayerId && task.giver!=NoNpc) {
+          const uint32_t giverSlot = slotOfResidentId(sim,task.giver);
+          if(giverSlot<ss.gold.size()) {
+            const int32_t pay = std::min<int32_t>(ss.gold[giverSlot],int32_t(task.reward));
+            ss.gold[giverSlot]  -= pay;
+            ss.gold[nativeSlot] += pay;
+            }
+          }
         if(task.parentId!=NoTask && task.parentId<ss.tasks.size() &&
            ss.tasks[task.parentId].status==uint8_t(TaskStatus::Active))
           completeTask(sim,task.parentId,true);

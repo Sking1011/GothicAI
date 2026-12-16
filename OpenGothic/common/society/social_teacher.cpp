@@ -285,24 +285,33 @@ void sizeSocialGuest(Sim& sim, uint32_t slot) {
   ss.relCap.resize(newN,uint8_t(OrdinaryRelCap));
   ss.relPool.resize(off+OrdinaryRelCap,RelationSlot{});
   ss.beliefBucket.resize(newN,NoBeliefBucket);
+  ss.atPointPos.resize(newN,NoNpc);
   }
 
 static void removeFromPoint(SocialState& ss, uint32_t g, uint32_t npc) {
-  if(g>=ss.atPoint.size())
+  if(g>=ss.atPoint.size() || npc>=ss.atPointPos.size())
     return;
+  const uint32_t pos = ss.atPointPos[npc];
   auto& v = ss.atPoint[g];
-  auto it = std::lower_bound(v.begin(),v.end(),npc);
-  if(it!=v.end() && *it==npc)
-    v.erase(it);
+  if(pos>=v.size() || v[pos]!=npc)
+    return;
+  const uint32_t last = v.back();
+  v[pos] = last;
+  ss.atPointPos[last] = pos;
+  v.pop_back();
+  ss.atPointPos[npc] = NoNpc;
   }
 
 static void addToPoint(SocialState& ss, uint32_t g, uint32_t npc) {
   if(g>=ss.atPoint.size())
     return;
+  if(npc>=ss.atPointPos.size())
+    ss.atPointPos.resize(npc+1,NoNpc);
+  if(ss.atPointPos[npc]!=NoNpc)
+    return;
   auto& v = ss.atPoint[g];
-  auto it = std::lower_bound(v.begin(),v.end(),npc);
-  if(it==v.end() || *it!=npc)
-    v.insert(it,npc);
+  ss.atPointPos[npc] = uint32_t(v.size());
+  v.push_back(npc);
   }
 
 void rebuildSocialIndex(Sim& sim) {
@@ -310,6 +319,7 @@ void rebuildSocialIndex(Sim& sim) {
     return;
   auto& ss = sim.s.social;
   ss.atPoint.assign(sim.world->points.size(),{});
+  ss.atPointPos.assign(sim.s.place.size(),NoNpc);
   for(uint32_t i=0; i<sim.s.place.size(); ++i) {
     if((sim.s.flags[i] & (Dead | Absent))!=0 || (i>=sim.world->npcs.size() && !isGuestActive(sim,i)))
       continue;

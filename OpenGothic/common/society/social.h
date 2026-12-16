@@ -374,8 +374,9 @@ struct SocialState {
   SimTime                             nextDailyAt  = 0;
   SocialStats                         stats;
 
-  // --- Spatial occupancy index by graph point (rebuilt on restore; O(1) NearbyPeople) ---
+  // --- Spatial occupancy index by graph point (rebuilt on restore; O(1) insert/remove & NearbyPeople) ---
   std::vector<std::vector<uint32_t>>  atPoint;
+  std::vector<uint32_t>               atPointPos; // resident -> index inside atPoint[g], or NoNpc
 
   bool empty() const noexcept { return gold.empty(); }
   void clear() { *this = SocialState{}; }

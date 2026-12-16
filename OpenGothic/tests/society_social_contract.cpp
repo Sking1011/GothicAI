@@ -1350,6 +1350,41 @@ int main() {
               rRev2.status==Society::PatchRejectReason::StaleSeq &&
               simRev.s.social.gold[5]==40 && simRev.s.social.gold[6]==20,
               "second patch reusing the same expectedSeq after a resource write must be rejected as StaleSeq");
+
+        // 9aq. P2: Salaried non-guard resident (e.g. mage/novice guild 4 without guard post) must earn work wages.
+        Society::World wMage = w;
+        wMage.npcs.guild[2] = 4; // Lobart as guild-4 mage/novice with work-filling farming routine (not in DutyGroup)
+        auto simMage = Society::makeSim(wMage,cfg);
+        const int32_t mageGold0 = simMage.s.social.gold[2];
+        runTo(simMage,wMage.startTime()+12*3600);
+        check(simMage.s.social.dutyGroupOf[2]==Society::NoDutyGroup && simMage.s.social.gold[2]>mageGold0,
+              "salaried non-guard resident performing work-filling routine must earn wages");
+
+        // 9ar. P2: Delegated NPC-funded Directive completed abroad must conserve gold (debit giver on returnHome).
+        auto simConHome = Society::makeSim(w,cfg);
+        auto simConAbr  = Society::makeSim(w,cfg);
+        simConHome.s.social.gold[5] = 30; // delegator
+        simConHome.s.social.gold[6] = 30; // executor
+        Society::Patch pCP{};
+        pCP.kind = Society::PatchKind::CreateTask; pCP.npc = 5; pCP.otherNpc = Society::PlayerId;
+        pCP.subKind = uint8_t(Society::TaskKind::Directive); pCP.point = 0; pCP.minutes = 180; pCP.goldDelta = 10;
+        Society::PatchResult rCP{};
+        Society::patch(simConHome,{&pCP,1},{&rCP,1});
+        Society::Patch pCC{};
+        pCC.kind = Society::PatchKind::CreateTask; pCC.npc = 6; pCC.otherNpc = 5;
+        pCC.subKind = uint8_t(Society::TaskKind::Directive); pCC.point = 0; pCC.minutes = 180; pCC.goldDelta = 5;
+        pCC.parentTask = rCP.createdId;
+        Society::PatchResult rCC{};
+        Society::patch(simConHome,{&pCC,1},{&rCC,1});
+        // Match real TaskDelegate on a point-targeted Directive: giver=5 (NPC), targetNpc=NoNpc, targetObj=0.
+        simConHome.s.social.tasks[rCC.createdId].targetNpc = Society::NoNpc;
+        auto tConOut = Society::exportTraveler(simConHome,6,9006);
+        const uint32_t gCon = Society::importTraveler(simConAbr,tConOut,0,0);
+        runTo(simConAbr,w.startTime()+15*60);
+        auto tConBack = Society::exportTraveler(simConAbr,gCon,9006);
+        Society::returnHome(simConHome,6,tConBack,0);
+        check(simConHome.s.social.gold[5]==35 && simConHome.s.social.gold[6]==35,
+              "delegated NPC-funded task completed abroad must debit giver on returnHome and conserve gold");
       }
     }
 
