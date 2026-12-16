@@ -35,6 +35,7 @@ def test_read_journal_v7_and_social_metrics(tmp_path: Path) -> None:
         (t0 + 60, 0, rpt.SOCIAL_PROPOSED, 0, 0, 1, 1, 0),
         (t0 + 60, 1, rpt.SOCIAL_RESPONDED, 1, 0, 1, 0, 0),
         (t0 + 60, 0, rpt.SOCIAL_PAIRED, 0, 0, 1, 1, 0),
+        (t0 + 65, 0, rpt.SOCIAL_PAIRED, 0, 0, 7, 1, 0),  # HelpShareFood start — must not inflate paired_started chats
         (t0 + 120, 2, rpt.SOCIAL_PAIRED, 2, 0, 2, 0, 0),
         (t0 + 1260, 0, rpt.SOCIAL_PAIRED, 1, 0, 1, 1, 0),
         (t0 + 1260, 1, rpt.SOCIAL_PAIRED, 3, 0, 1, 0, 0),

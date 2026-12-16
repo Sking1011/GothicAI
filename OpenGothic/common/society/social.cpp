@@ -2387,21 +2387,13 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   sizeSocialGuest(sim,slot);
   auto& ss = sim.s.social;
   // Reset any resident-specific social memory before applying incoming payload (recycled freeGuests slot safety).
-  ss.relCount[slot]     = 0;
-  if(ss.beliefBucket[slot]!=NoBeliefBucket)
-    ss.beliefBuckets[ss.beliefBucket[slot]].count = 0;
-  ss.activeTask[slot]   = NoTask;
-  ss.pairOf[slot]       = NoPair;
-  ss.lastActions[slot]  = {0,0,0};
-  ss.dutyFlags[slot]    = 0;
-  ss.dutyGroupOf[slot]  = NoDutyGroup;
-  ss.dutyPhase[slot]    = 0;
-  ss.dutyWorkSec[slot]  = 0;
-  ss.socialRole[slot]   = uint8_t(SocialRole::Citizen);
-  ss.proposals.erase(slot);
-  ss.pendingTarget.erase(slot);
-  ss.guestOriginTask.erase(slot);
-  ss.stealCooldown.erase(slot);
+  ss.relCount[slot] = 0;
+  if(ss.beliefBucket[slot]!=NoBeliefBucket) ss.beliefBuckets[ss.beliefBucket[slot]].count = 0;
+  ss.activeTask[slot] = NoTask; ss.pairOf[slot] = NoPair; ss.lastActions[slot] = {0,0,0};
+  ss.dutyFlags[slot] = 0; ss.dutyGroupOf[slot] = NoDutyGroup; ss.dutyPhase[slot] = 0;
+  ss.dutyWorkSec[slot] = 0; ss.socialRole[slot] = uint8_t(SocialRole::Citizen);
+  ss.proposals.erase(slot); ss.pendingTarget.erase(slot);
+  ss.guestOriginTask.erase(slot); ss.stealCooldown.erase(slot);
   if(!t.hasSocial) {
     ss.gold[slot] = sim.world->config.social.startGold;
     ss.foodStock[slot] = sim.world->config.social.startFood;
@@ -2413,11 +2405,12 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   ss.goodsStock[slot] = t.goodsStock;
   ss.mood[slot]       = t.mood;
   ss.safety[slot]     = t.safety;
+  const bool sameWorld = t.taskWorldHash!=0 && t.taskWorldHash==sim.world->exportHash;
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
-    addBelief(sim,slot,t.beliefs[i]);
+    if(sameWorld || t.beliefs[i].subject==PlayerId || t.beliefs[i].subject==NoNpc)
+      addBelief(sim,slot,t.beliefs[i]);
   if(t.activeTask.id!=NoTask && t.activeTask.status==uint8_t(TaskStatus::Active) && t.activeTask.deadline>sim.s.now) {
     // Only activate imported tasks whose destination belongs to this exported world (suspend cross-world/NPC tasks).
-    const bool sameWorld    = t.taskWorldHash!=0 && t.taskWorldHash==sim.world->exportHash;
     const bool hasNpcTarget = t.activeTask.targetNpc!=NoNpc && t.activeTask.targetNpc!=PlayerId;
     const bool hasValidDest = sameWorld && t.activeTask.kind==uint8_t(TaskKind::Directive) && !hasNpcTarget &&
                               t.activeTask.targetObj<sim.world->points.size();

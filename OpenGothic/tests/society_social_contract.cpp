@@ -1720,6 +1720,39 @@ int main() {
                 sawNewGuest = true;
         check(gCd2==gCd1 && sawNewGuest,
               "replacement guest reusing slot must not inherit previous guest's pair cooldowns");
+
+        // 9bh. P2: Routine-less human decider must resume decisions after syncActor() even when needs are already critical.
+        Society::World wNoRtSync = w;
+        wNoRtSync.npcs.routineBegin[8] = wNoRtSync.npcs.routineBegin[7];
+        wNoRtSync.npcs.startState[7] = 0;
+        auto simNRS = Society::makeSim(wNoRtSync,cfg);
+        simNRS.s.needLevel[7*wNoRtSync.config.needs.id.size()+0] = 0.05; // already critical hunger
+        runTo(simNRS,wNoRtSync.startTime()+10);
+        Society::syncActor(simNRS,7,{0,false});
+        Society::DecisionBatch nrsB;
+        Society::advanceToMenu(simNRS,nrsB,wNoRtSync.startTime()+3600);
+        bool askedNrs = false;
+        for(uint32_t id:nrsB.npc)
+          if(id==7) askedNrs = true;
+        check(askedNrs,"routine-less decider must resume decisions after syncActor() with critical needs");
+
+        // 9bi. P2: Cross-world imported beliefs about source-local NPC slots must not incriminate unrelated destination NPCs.
+        Society::World wAlienB = w;
+        wAlienB.exportHash ^= 0x0F0F0F0F0F0F0F0FULL;
+        auto simSrcB = Society::makeSim(w,cfg);
+        auto simDstB = Society::makeSim(wAlienB,cfg);
+        Society::BeliefSlot locMur{}, plyFame{};
+        locMur.subject = 5; locMur.object = 0; locMur.timeMin = uint32_t(w.startTime()/60);
+        locMur.kind = uint8_t(Society::BeliefKind::Murder); locMur.source = uint8_t(Society::BeliefSource::Saw); locMur.strength = 250;
+        plyFame.subject = Society::PlayerId; plyFame.object = 0; plyFame.timeMin = uint32_t(w.startTime()/60);
+        plyFame.kind = uint8_t(Society::BeliefKind::Fame); plyFame.source = uint8_t(Society::BeliefSource::Saw); plyFame.strength = 200;
+        Society::addBelief(simSrcB,6,locMur);
+        Society::addBelief(simSrcB,6,plyFame);
+        auto tCrossB = Society::exportTraveler(simSrcB,6,9010);
+        const uint32_t gCrossB = Society::importTraveler(simDstB,tCrossB,0,0);
+        const auto impB = Society::beliefsOf(simDstB,gCrossB);
+        check(impB.size()==1 && impB[0].subject==Society::PlayerId,
+              "cross-world belief import must drop source-local NPC slot subjects while keeping PlayerId beliefs");
       }
     }
 

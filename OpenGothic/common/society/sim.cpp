@@ -1327,6 +1327,8 @@ void syncActor(Sim& sim, uint32_t npc, const ActorSync& sync) {
       if(prevEnd!=s.stateEnd[npc])
         push(s,Time(s.stateEnd[npc])+StartDelay,npc,Pending::Begin);
       }
+    if(deciding(sim) && decides(sim,npc))
+      startDecisions(sim,npc);
     return;
     }
   const auto e = entryAt(w,npc,s.now);
