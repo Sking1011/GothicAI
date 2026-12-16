@@ -1639,6 +1639,87 @@ int main() {
           }
         check(allHoursCovered && sim.s.social.dutyGroups[0].shiftHours==12,
               "2-guard DutyGroup must adapt shiftHours to 12h so all 24 hours have an on-duty guard");
+
+        // 9be. P2: Pending Gossip belief slot must be protected & remapped during approach compaction.
+        auto simGsp = Society::makeSim(w,cfg);
+        Society::BeliefSlot expB{}, chosenB{}, newB{};
+        expB.subject = 10; expB.object = 0; expB.timeMin = 0;
+        expB.kind = uint8_t(Society::BeliefKind::Helped); expB.source = uint8_t(Society::BeliefSource::Heard); expB.strength = 80;
+        chosenB.subject = 11; chosenB.object = 0; chosenB.timeMin = uint32_t(w.startTime()/60);
+        chosenB.kind = uint8_t(Society::BeliefKind::Helped); chosenB.source = uint8_t(Society::BeliefSource::Saw); chosenB.strength = 200;
+        Society::addBelief(simGsp,5,expB);    // slot 0
+        Society::addBelief(simGsp,5,chosenB); // slot 1
+        // Put Diego (5) approaching Cardif (0) at WP_TAVERN (1) with Gossip payloadSlot = 1.
+        Society::Option gOpt{};
+        gOpt.type = Society::OptionType::Social; gOpt.socialAction = Society::SocialAction::Gossip;
+        gOpt.targetNpc = 0; gOpt.point = 1; gOpt.payloadSlot = 1;
+        Society::DecisionBatch gspB;
+        gspB.stride = w.config.decisions.menu;
+        gspB.npc.push_back(5); gspB.cause.push_back(Society::CauseFreeEntry); gspB.count.push_back(1);
+        gspB.menu.resize(gspB.stride); gspB.mask.resize(gspB.stride,0);
+        gspB.menu[0] = gOpt; gspB.mask[0] = 1;
+        simGsp.s.batch = gspB;
+        Society::Choice gCh{5,0,Society::Chooser::Teacher};
+        Society::act(simGsp,{&gCh,1});
+        // Expire slot 0 and add unrelated belief subject 12 while Diego is mid-approach!
+        simGsp.s.now += 4*Society::DaySeconds;
+        chosenB.timeMin = uint32_t(simGsp.s.now/60); // keep chosenB fresh
+        simGsp.s.social.beliefBuckets[simGsp.s.social.beliefBucket[5]].slots[1].timeMin = chosenB.timeMin;
+        newB = chosenB; newB.subject = 12;
+        Society::addBelief(simGsp,5,newB);
+        const auto* gAct = Society::chosenActivity(simGsp.s,5);
+        check(gAct!=nullptr && gAct->finish==0 && Society::beliefsOf(simGsp,5)[0].subject==11,
+              "pending Gossip payloadSlot must remap to chosen belief (subject 11) across compaction");
+
+        // 9bf. P2: Theft witness within NearPointCm at an adjacent graph waypoint must still detect theft.
+        std::string adjWitJson = SyntheticWorld;
+        replAll(adjWitJson,"[-600.0, 0.0, 0.0]","[-300.0, 0.0, 0.0]");
+        const auto wAdj = Society::parseWorld(adjWitJson,SyntheticConfig);
+        auto simAdj = Society::makeSim(wAdj,cfg);
+        // Diego (5) & sleeping Lester (6) at WP_SQUARE (0,0,0); Pablo (3) stationary at WP_GATE (-300,0,0) (300cm <= NearPointCm!).
+        for(uint16_t st=0; st<wAdj.stateRow.size(); ++st)
+          if(wAdj.stateRow[st]!=Society::NoState && wAdj.config.states.asleep[wAdj.stateRow[st]]) {
+            simAdj.s.state[6] = st; break;
+            }
+        for(uint32_t u=0; u<8; ++u)
+          if(u!=5 && u!=6 && u!=3 && (simAdj.s.place[u]==0 || simAdj.s.place[u]==2))
+            Society::syncActor(simAdj,u,{1,false});
+        Society::Option stAdj{};
+        stAdj.type = Society::OptionType::Social; stAdj.socialAction = Society::SocialAction::Steal;
+        stAdj.targetNpc = 6; stAdj.point = 0;
+        Society::DecisionBatch adjB;
+        adjB.stride = wAdj.config.decisions.menu;
+        adjB.npc.push_back(5); adjB.cause.push_back(Society::CauseFreeEntry); adjB.count.push_back(1);
+        adjB.menu.resize(adjB.stride); adjB.mask.resize(adjB.stride,0);
+        adjB.menu[0] = stAdj; adjB.mask[0] = 1;
+        simAdj.s.batch = adjB;
+        Society::Choice adjC{5,0,Society::Chooser::Teacher};
+        Society::act(simAdj,{&adjC,1});
+        check(simAdj.s.social.stats.stealsCaught==1 && !Society::beliefsOf(simAdj,3).empty(),
+              "awake witness within NearPointCm at adjacent waypoint must detect theft");
+
+        // 9bg. P2: Recycled guest slot must not inherit previous guest's pairCooldowns.
+        auto simCd = Society::makeSim(w,cfg);
+        auto simCdSrc = Society::makeSim(w,cfg);
+        auto tCd1 = Society::exportTraveler(simCdSrc,6,10000);
+        const uint32_t gCd1 = Society::importTraveler(simCd,tCd1,0,0);
+        // Put resident 10000 on pair cooldown with Diego (5), then recycle slot with resident 20000.
+        simCd.s.social.pairCooldowns[(uint64_t(5)<<32) | 10000u] = Society::SimTime(w.startTime()+3600);
+        Society::exportTraveler(simCd,gCd1,10000);
+        auto tCd2 = Society::exportTraveler(simCdSrc,6,20000);
+        const uint32_t gCd2 = Society::importTraveler(simCd,tCd2,0,0);
+        simCd.s.needLevel[5*w.config.needs.id.size()+2] = 0.2;
+        Society::DecisionBatch cdB;
+        Society::advanceToMenu(simCd,cdB,w.startTime());
+        bool sawNewGuest = false;
+        for(size_t r=0; r<cdB.size(); ++r)
+          if(cdB.npc[r]==5)
+            for(size_t j=0; j<cdB.count[r]; ++j)
+              if(cdB.mask[r*cdB.stride+j] && cdB.menu[r*cdB.stride+j].type==Society::OptionType::Social &&
+                 cdB.menu[r*cdB.stride+j].targetNpc==gCd2)
+                sawNewGuest = true;
+        check(gCd2==gCd1 && sawNewGuest,
+              "replacement guest reusing slot must not inherit previous guest's pair cooldowns");
       }
     }
 

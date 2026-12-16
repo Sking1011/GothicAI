@@ -179,16 +179,30 @@ bool beliefExpired(const Sim& sim, const BeliefSlot& b) noexcept {
   return nowMin>b.timeMin && (nowMin-b.timeMin)>ttlMin;
   }
 
+inline ChosenActivity* pendingBeliefAct(Sim& sim, uint32_t npc) noexcept {
+  if(npc>=sim.s.mode.size() || sim.s.mode[npc]!=uint8_t(Mode::Chosen)) return nullptr;
+  const auto slot = sim.s.actSlot[npc];
+  if(slot>=sim.s.chosenActs.size()) return nullptr;
+  auto& act = sim.s.chosenActs[slot];
+  if(OptionType(act.type)==OptionType::Social && act.begin==NoSimTime &&
+     (act.kind==uint16_t(SocialAction::Gossip) || act.kind==uint16_t(SocialAction::SafetyAlertGuard)))
+    return &act;
+  return nullptr;
+  }
+
 void purgeExpiredBeliefs(Sim& sim, uint32_t npc) {
   auto& ss = sim.s.social;
   if(npc>=ss.beliefBucket.size() || ss.beliefBucket[npc]==NoBeliefBucket)
     return;
   auto& bucket = ss.beliefBuckets[ss.beliefBucket[npc]];
+  auto* pend = pendingBeliefAct(sim,npc);
   uint8_t w = 0;
   for(uint8_t i=0; i<bucket.count; ++i) {
-    if((bucket.slots[i].flags & BeliefTaskPinned)!=0 || !beliefExpired(sim,bucket.slots[i])) {
+    const bool keepPend = pend && pend->finish==i;
+    if((bucket.slots[i].flags & BeliefTaskPinned)!=0 || keepPend || !beliefExpired(sim,bucket.slots[i])) {
       if(w!=i) {
         bucket.slots[w] = bucket.slots[i];
+        if(keepPend) pend->finish = w;
         if((bucket.slots[w].flags & BeliefTaskPinned)!=0) {
           const uint32_t npcRes = residentIdOf(sim,npc);
           for(auto& t:ss.tasks)
@@ -204,13 +218,17 @@ void purgeExpiredBeliefs(Sim& sim, uint32_t npc) {
   }
 
 bool onCooldown(const Sim& sim, uint32_t a, uint32_t b) noexcept {
+  const uint32_t ra = a<sim.s.place.size() ? residentIdOf(sim,a) : a;
+  const uint32_t rb = b<sim.s.place.size() ? residentIdOf(sim,b) : b;
   const auto& cd = sim.s.social.pairCooldowns;
-  auto it = cd.find(pairKey(a,b));
+  auto it = cd.find(pairKey(ra,rb));
   return it!=cd.end() && sim.s.now<it->second;
   }
 
 void setCooldown(Sim& sim, uint32_t a, uint32_t b, Time dur) {
-  sim.s.social.pairCooldowns[pairKey(a,b)] = detail::toSimTime(sim.s.now+dur);
+  const uint32_t ra = a<sim.s.place.size() ? residentIdOf(sim,a) : a;
+  const uint32_t rb = b<sim.s.place.size() ? residentIdOf(sim,b) : b;
+  sim.s.social.pairCooldowns[pairKey(ra,rb)] = detail::toSimTime(sim.s.now+dur);
   }
 
 uint16_t stateOrDefault(const World& w, std::string_view name, uint16_t fallback) {
@@ -883,14 +901,20 @@ bool executeUnilateralSocial(Sim& sim, uint32_t npc, const Option& o) {
       ++ss.stats.stealsAttempted;
       ss.stealCooldown[npc] = detail::toSimTime(sim.s.now+w.config.social.stealCooldownSec);
       const uint32_t g = w.points.graph[sim.s.place[npc]];
-      // Check awake witnesses currently present at this point (exclude NPCs who already walked away).
+      // Check awake witnesses at this point and 1-hop adjacent points within NearPointCm.
       std::vector<uint32_t> witnesses;
-      if(g<ss.atPoint.size()) {
-        for(uint32_t p:ss.atPoint[g])
+      auto scanWit = [&](uint32_t gp) {
+        if(gp>=ss.atPoint.size()) return;
+        for(uint32_t p:ss.atPoint[gp])
           if(p!=npc && p!=target && !isAsleep(sim,p) && isNearNow(p))
             witnesses.push_back(p);
-        std::sort(witnesses.begin(),witnesses.end());
-        }
+        };
+      scanWit(g);
+      if(g+1<w.edgeBegin.size())
+        for(uint32_t e=w.edgeBegin[g]; e<w.edgeBegin[g+1]; ++e)
+          scanWit(w.edgeTo[e]);
+      std::sort(witnesses.begin(),witnesses.end());
+      witnesses.erase(std::unique(witnesses.begin(),witnesses.end()),witnesses.end());
       const bool caught = !witnesses.empty() || (target<ss.gold.size() && !isAsleep(sim,target) && isNearNow(target));
       int32_t stolenGold = 0;
       uint8_t stolenFood = 0;
@@ -1022,12 +1046,13 @@ bool addBelief(Sim& sim, uint32_t npc, const BeliefSlot& b) {
     bucket.slots[bucket.count++] = b;
     return true;
     }
-  // Evict lowest-priority unpinned slot (never evict BeliefTaskPinned!).
+  // Evict lowest-priority unpinned slot (never evict BeliefTaskPinned or pending Gossip/AlertGuard payload!).
+  auto* pend = pendingBeliefAct(sim,npc);
   uint8_t victim = BeliefCap;
   int lowest = std::numeric_limits<int>::max();
   for(uint8_t i=0; i<BeliefCap; ++i) {
     const auto& e = bucket.slots[i];
-    if((e.flags & BeliefTaskPinned)!=0)
+    if((e.flags & BeliefTaskPinned)!=0 || (pend && pend->finish==i))
       continue;
     const int score = int(e.strength)+(beliefIsMajor(BeliefKind(e.kind)) ? 80 : 0);
     if(score<lowest) {
