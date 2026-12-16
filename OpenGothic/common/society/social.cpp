@@ -1479,8 +1479,8 @@ void onSocialEvent(Sim& sim, uint32_t npc) {
       }
     }
 
-  // 3. Active task deadline expiry.
-  if(npc<ss.activeTask.size() && ss.activeTask[npc]!=NoTask) {
+  // 3. Active task deadline expiry (skip absent travelers — reconciled on returnHome!).
+  if(npc<ss.activeTask.size() && ss.activeTask[npc]!=NoTask && (sim.s.flags[npc] & Absent)==0) {
     const uint32_t tid = ss.activeTask[npc];
     if(tid<ss.tasks.size() && ss.tasks[tid].status==uint8_t(TaskStatus::Active) &&
        sim.s.now>=ss.tasks[tid].deadline)
@@ -2232,12 +2232,13 @@ bool arrivedSocial(Sim& sim, uint32_t npc) {
         }
       return true;
       }
-    // JoinChat into existing active group (< 4).
+    // JoinChat into existing active group (< 4) only when actually near the group's current point.
     if(action==SocialAction::JoinChat && tgt<ss.pairOf.size() && ss.pairOf[tgt]!=NoPair) {
       const uint32_t grpId = ss.pairOf[tgt];
       auto& grp = ss.pairs[grpId];
       if(grp.phase==PairedPhase::Active && grp.count<MaxGroupChat &&
-         (grp.action==SocialAction::Chat || grp.action==SocialAction::JoinChat)) {
+         (grp.action==SocialAction::Chat || grp.action==SocialAction::JoinChat) &&
+         (grp.point==s.place[npc] || near(*sim.world,grp.point,s.place[npc]))) {
         releasePair(sim,pid);
         grp.participants[grp.count++] = npc;
         ss.pairOf[npc] = grpId;
@@ -2352,6 +2353,7 @@ void socialExportTraveler(Sim& sim, uint32_t npc, Traveler& t) {
     t.beliefs[t.beliefCount].flags = uint8_t(t.beliefs[t.beliefCount].flags & ~BeliefTaskPinned);
     ++t.beliefCount;
     }
+  t.taskWorldHash = sim.world->exportHash;
   if(auto it = ss.guestOriginTask.find(npc); it!=ss.guestOriginTask.end()) {
     const uint32_t srcTid   = uint32_t(it->second >> 32);
     const uint32_t localTid = uint32_t(it->second & 0xFFFFFFFFu);
@@ -2403,9 +2405,10 @@ void socialImportTraveler(Sim& sim, uint32_t slot, const Traveler& t) {
   for(uint8_t i=0; i<t.beliefCount && i<TravelerBeliefs; ++i)
     addBelief(sim,slot,t.beliefs[i]);
   if(t.activeTask.id!=NoTask && t.activeTask.status==uint8_t(TaskStatus::Active) && t.activeTask.deadline>sim.s.now) {
-    // Only activate imported tasks with a valid local destination (suspend NPC-targeted tasks while abroad).
+    // Only activate imported tasks whose destination belongs to this exported world (suspend cross-world/NPC tasks).
+    const bool sameWorld    = t.taskWorldHash!=0 && t.taskWorldHash==sim.world->exportHash;
     const bool hasNpcTarget = t.activeTask.targetNpc!=NoNpc && t.activeTask.targetNpc!=PlayerId;
-    const bool hasValidDest = t.activeTask.kind==uint8_t(TaskKind::Directive) && !hasNpcTarget &&
+    const bool hasValidDest = sameWorld && t.activeTask.kind==uint8_t(TaskKind::Directive) && !hasNpcTarget &&
                               t.activeTask.targetObj<sim.world->points.size();
     if(hasValidDest) {
       const uint32_t destGiver = (t.activeTask.giver==PlayerId || t.activeTask.giver==NoNpc)
@@ -2464,6 +2467,8 @@ void socialReturnHome(Sim& sim, uint32_t nativeSlot, const Traveler& t) {
           }
         }
       detail::emit(sim,EventKind::TaskChanged,nativeSlot,task.status,task.id,task.kind,task.targetNpc);
+      } else if(ss.tasks[tid].status==uint8_t(TaskStatus::Active)) {
+      pushSocial(sim,ss.tasks[tid].deadline,nativeSlot);
       }
     }
   }

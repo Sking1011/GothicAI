@@ -1171,6 +1171,87 @@ int main() {
         Society::patch(simEx,{&pEx,1},{&rEx,1});
         check(rEx.status==Society::PatchRejectReason::InvalidArgs,
               "OverrideActivity on a non-deciding resident must be rejected");
+
+        // 9ah. P2: Importing a Directive into a different exported world (different exportHash) must suspend it.
+        Society::World wAlien = w;
+        wAlien.exportHash ^= 0x123456789ABCDEF0ULL;
+        auto simAlienHome = Society::makeSim(w,cfg);
+        auto simAlienDst  = Society::makeSim(wAlien,cfg);
+        Society::Patch pAl{};
+        pAl.kind = Society::PatchKind::CreateTask; pAl.npc = 5; pAl.otherNpc = Society::PlayerId;
+        pAl.subKind = uint8_t(Society::TaskKind::Directive); pAl.point = 4; pAl.minutes = 120; pAl.goldDelta = 10;
+        Society::PatchResult rAl{};
+        Society::patch(simAlienHome,{&pAl,1},{&rAl,1});
+        auto tAl = Society::exportTraveler(simAlienHome,5,9004);
+        const uint32_t gAl = Society::importTraveler(simAlienDst,tAl,4,4);
+        runTo(simAlienDst,w.startTime()+15*60);
+        check(simAlienDst.s.social.activeTask[gAl]==Society::NoTask && simAlienDst.s.social.stats.tasksCompleted==0,
+              "Directive imported into a different world must stay suspended rather than matching alien waypoint index");
+
+        // 9ai. P2: Traveler who completed task abroad before deadline but returns after source deadline must reconcile Done.
+        auto simLateHome = Society::makeSim(w,cfg);
+        auto simLateAbr  = Society::makeSim(w,cfg);
+        Society::Patch pLt{};
+        pLt.kind = Society::PatchKind::CreateTask; pLt.npc = 5; pLt.otherNpc = Society::PlayerId;
+        pLt.subKind = uint8_t(Society::TaskKind::Directive); pLt.point = 0; pLt.minutes = 60; pLt.goldDelta = 5;
+        Society::PatchResult rLt{};
+        Society::patch(simLateHome,{&pLt,1},{&rLt,1});
+        auto tLtOut = Society::exportTraveler(simLateHome,5,9005);
+        const uint32_t gLt = Society::importTraveler(simLateAbr,tLtOut,0,0);
+        runTo(simLateAbr,w.startTime()+15*60); // completes before 60-min deadline
+        auto tLtBack = Society::exportTraveler(simLateAbr,gLt,9005);
+        runTo(simLateHome,w.startTime()+90*60); // home advances PAST the 60-min deadline while traveler is away!
+        Society::returnHome(simLateHome,5,tLtBack,0);
+        check(simLateHome.s.social.tasks[rLt.createdId].status==uint8_t(Society::TaskStatus::Done) &&
+              simLateHome.s.social.activeTask[5]==Society::NoTask,
+              "returning traveler who completed task abroad must reconcile Done even after home deadline fired");
+
+        // 9aj. P2: JoinChat must check proximity to the active group's current point (reject moved group).
+        auto simJoin = Society::makeSim(w,cfg);
+        // Active chat group at WP_TAVERN (1) with Diego (5) & Cardif (0).
+        Society::PairedSession grp{};
+        grp.id = 0; grp.action = Society::SocialAction::Chat; grp.phase = Society::PairedPhase::Active;
+        grp.initiator = 5; grp.participants[0] = 5; grp.participants[1] = 0; grp.count = 2;
+        grp.point = 1; grp.deadline = Society::SimTime(w.startTime()+600);
+        simJoin.s.social.pairs.push_back(grp);
+        simJoin.s.social.pairOf[5] = 0;
+        simJoin.s.social.pairOf[0] = 0;
+        // Hagen (7) is at WP_SQUARE (0, 600cm away > NearPointCm) attempting JoinChat with target 5 at point 0.
+        simJoin.s.place[7] = 0;
+        Society::Option jOpt{};
+        jOpt.type = Society::OptionType::Social; jOpt.socialAction = Society::SocialAction::JoinChat;
+        jOpt.targetNpc = 5; jOpt.point = 0;
+        Society::DecisionBatch jb;
+        jb.stride = w.config.decisions.menu;
+        jb.npc.push_back(7); jb.cause.push_back(Society::CauseFreeEntry); jb.count.push_back(1);
+        jb.menu.resize(jb.stride); jb.mask.resize(jb.stride,0);
+        jb.menu[0] = jOpt; jb.mask[0] = 1;
+        simJoin.s.batch = jb;
+        Society::Choice jc{7,0,Society::Chooser::Teacher};
+        Society::act(simJoin,{&jc,1});
+        check(simJoin.s.social.pairs[0].count==2 && simJoin.s.social.pairOf[7]==Society::NoPair,
+              "JoinChat must reject joining an active group located beyond NearPointCm");
+
+        // 9ak. P2: 4-hour start_aistate restart for a no-routine decider must not clobber an active chosen activity.
+        Society::World wNoRt = w;
+        wNoRt.npcs.routineBegin[8] = wNoRt.npcs.routineBegin[7]; // remove NPC 7's routine
+        wNoRt.npcs.startState[7] = 0; // ZS_STAND_WP
+        auto simNoRt = Society::makeSim(wNoRt,cfg);
+        runTo(simNoRt,w.startTime()+4*3600-60);
+        uint16_t sleepSt = 0;
+        for(uint16_t st=0; st<wNoRt.stateRow.size(); ++st)
+          if(wNoRt.stateRow[st]!=Society::NoState && wNoRt.config.states.asleep[wNoRt.stateRow[st]]) {
+            sleepSt = st; break;
+            }
+        simNoRt.s.mode[7] = uint8_t(Society::Mode::Chosen);
+        auto& actS = Society::allocChosenActivity(simNoRt.s,7);
+        actS.type = uint8_t(Society::OptionType::Object); actS.kind = 0; actS.point = 1; actS.object = 1;
+        actS.begin = Society::SimTime(simNoRt.s.now); actS.end = Society::SimTime(simNoRt.s.now+1800);
+        actS.minEnd = actS.end;
+        simNoRt.s.state[7] = sleepSt;
+        runTo(simNoRt,w.startTime()+4*3600+30);
+        check(simNoRt.s.state[7]==sleepSt,
+              "4-hour start_aistate restart must not overwrite an active chosen activity state");
       }
     }
 

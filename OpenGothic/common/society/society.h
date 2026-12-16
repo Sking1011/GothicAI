@@ -659,9 +659,10 @@ struct Traveler {
   uint8_t                                goodsStock  = 0;
   int16_t                                mood        = 0;
   uint16_t                               safety      = 10000;
-  uint8_t                                beliefCount = 0;
-  std::array<BeliefSlot,TravelerBeliefs> beliefs     = {};
-  Task                                   activeTask  = {};
+  uint8_t                                beliefCount   = 0;
+  std::array<BeliefSlot,TravelerBeliefs> beliefs       = {};
+  uint64_t                               taskWorldHash = 0; // source world exportHash for activeTask destination validation
+  Task                                   activeTask    = {};
   };
 
 // The changing state: arrays by field (SoA), indices only, no pointers; capacities fixed by makeSim.

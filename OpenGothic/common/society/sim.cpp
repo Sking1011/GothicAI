@@ -653,8 +653,11 @@ void onBegin(Sim& sim, uint32_t npc) {
     return;
   const auto& w = *sim.world;
   if(w.entryCount(npc)==0) {
-    // The engine restarts it even when the dispatcher picks the same state (zs_end, zs_start in its journal).
-    setState(sim,npc,startStateAt(w,npc,s.now),ActivityReason::StartState,s.place[npc]);
+    // Do not clobber an active chosen activity with a 4-hour start_aistate restart.
+    if(!deciding(sim) || s.mode[npc]!=uint8_t(Mode::Chosen)) {
+      // The engine restarts it even when the dispatcher picks the same state (zs_end, zs_start in its journal).
+      setState(sim,npc,startStateAt(w,npc,s.now),ActivityReason::StartState,s.place[npc]);
+      }
     s.stateEnd[npc] = toSimTime(s.now+StartStateSeconds);
     push(s,Time(s.stateEnd[npc])+StartDelay,npc,Pending::Begin);
     return;
