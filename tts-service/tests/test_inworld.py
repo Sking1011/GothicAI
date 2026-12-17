@@ -1392,3 +1392,27 @@ def test_env_file_from_a_parent_directory(tmp_path, monkeypatch) -> None:
     assert os.environ["GOTHIC_TEST_KEY"] == "from file"
     assert os.environ["GOTHIC_TEST_SET"] == "shell"  # the shell's value wins
     monkeypatch.delenv("GOTHIC_TEST_KEY")
+
+
+def test_env_file_handles_utf8_bom_and_non_ascii(tmp_path, monkeypatch) -> None:
+    env_path = tmp_path / ".env"
+    env_content = (
+        'GOTHIC_TTS_BOM_KEY="привет"\n'
+        "export GOTHIC_TTS_UTF8_KEY='Ксардас — Хоринис'\n"
+        "export GOTHIC_TTS_EXISTING=from-file\n"
+    )
+    env_path.write_bytes(b"\xef\xbb\xbf" + env_content.encode("utf-8"))
+    nested = tmp_path / "tts-service" / "src"
+    nested.mkdir(parents=True)
+
+    for key in ("GOTHIC_TTS_BOM_KEY", "GOTHIC_TTS_UTF8_KEY", "GOTHIC_TTS_EXISTING"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("GOTHIC_TTS_EXISTING", "from-shell")
+    try:
+        assert load_env_file(nested) == env_path
+        assert os.environ["GOTHIC_TTS_BOM_KEY"] == "привет"
+        assert os.environ["GOTHIC_TTS_UTF8_KEY"] == "Ксардас — Хоринис"
+        assert os.environ["GOTHIC_TTS_EXISTING"] == "from-shell"
+    finally:
+        for key in ("GOTHIC_TTS_BOM_KEY", "GOTHIC_TTS_UTF8_KEY"):
+            os.environ.pop(key, None)

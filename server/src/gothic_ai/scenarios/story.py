@@ -436,7 +436,9 @@ async def graph_programs(
         ],
     }
     await story.apply({"op": "add_node", "node": attitude_node})
-    chosen = asyncio.ensure_future(wait_message(link, DialogChosen, lambda m: m.node == attitude_node["id"], 10))
+    chosen = asyncio.ensure_future(
+        wait_message(link, DialogChosen, lambda m: m.node == attitude_node["id"], 10)
+    )
     await link.choose_dialog(npc, attitude_node["id"])
     await chosen
     [written_attitude] = await link.story_eval(npc, [attitude])
@@ -505,11 +507,17 @@ async def graph_programs(
         and gates_after[:2] == [1, 0] and gates_after[2] >= 3,
         f"{gates_before} -> {gates_after}, offered={visible}",
     )
-    chosen = asyncio.ensure_future(wait_message(link, DialogChosen, lambda m: m.node == refuse_node["id"], 10))
+    chosen = asyncio.ensure_future(
+        wait_message(link, DialogChosen, lambda m: m.node == refuse_node["id"], 10)
+    )
     await link.choose_dialog(npc, refuse_node["id"])
     await chosen
     after = await link.story_eval(npc, [refusal, attitude])
-    check("refuse_talk", len(before) == 2 and before[0] == 0 and after == [1, before[1]], f"{before} -> {after}")
+    check(
+        "refuse_talk",
+        len(before) == 2 and before[0] == 0 and after == [1, before[1]],
+        f"{before} -> {after}",
+    )
 
     for name, outcome in results.items():
         log.info("%-18s %s", name, outcome)

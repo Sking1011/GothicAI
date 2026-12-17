@@ -290,7 +290,14 @@ async def _native_combat_available(link: GameLink, pilot: BodyPilot | None, npc:
         await asyncio.sleep(0.05)
 
 
-async def run_session(env: SessionEnv, link: GameLink) -> None:
+def _init_conversation_and_perception(
+    env: SessionEnv,
+    link: GameLink,
+    pack: WorldPack,
+    graph: storygraph.StoryGraph | None,
+    place_book: places.PlaceBook | None,
+    personas: PersonaProvider,
+) -> tuple[GroupTalk, Callable[[str], bool]]:
     args = env.args
     state = env.state
     llm = env.llm
@@ -299,23 +306,12 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     tts = env.tts
     decider = env.decider
     quick = env.quick
-    pack, graph, place_book, personas = build_session_resources(
-        env.world_pack,
-        link.hello,
-        game_dir=env.personas.game_dir,
-        default_graph=env.graph,
-        default_place_book=env.place_book,
-        default_personas=env.personas,
-    )
-    state.world_pack = pack
-    set_active_story_policy(pack)
     journal = env.journal
     trace = env.trace
-    done = env.done
     budget = env.budget
     tone_quick = env.tone_quick
     source = env.source
-    link.listeners.append(print_event)
+
     state.dialogue = DialogueManager(
         link,
         llm,
@@ -349,7 +345,11 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     state.incidents = IncidentDesk(link, state.dialogue, reflexes, budget, trace)
     # the hero talks to the world: whom he speaks to, the conversation, the body meanwhile (M5e)
     state.talk = TalkDesk(
-        link, state.dialogue, reflexes, journal=journal, trace=trace,
+        link,
+        state.dialogue,
+        reflexes,
+        journal=journal,
+        trace=trace,
         known_names={npc: card.name for npc, card in personas.cards.items()},
         name_fix=not args.no_name_fix,
     )
@@ -429,8 +429,23 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     state.talk.orders.view_of = perception.fresh  # a companion sent somewhere looks around there
     state.dialogue.sight = perception.sight
     state.talk.view_of = state.incidents.view_of = perception.english
+    return group, knows_hero
+
+
+def _init_chronicle_and_feats(
+    env: SessionEnv,
+    link: GameLink,
+    pack: WorldPack,
+    place_book: places.PlaceBook | None,
+) -> TemporaryDirectory[str] | None:
+    args = env.args
+    state = env.state
+    llm = env.llm
+    journal = env.journal
+    assert state.dialogue is not None and state.talk is not None
+
     # what really happened, the director's quests and the hero's lies about them (story graph, stage 4)
-    state.chronicle = Chronicle(link, memory)
+    state.chronicle = Chronicle(link, env.memory)
     if not getattr(args, "no_mods", False):
         state.mod_desk = ModDesk(
             link,
@@ -440,7 +455,7 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             on_tool_call=make_engine_tool_dispatcher(link),
         )
         state.dialogue.extensions.append(state.mod_desk)
-    feat_image_root = None
+    feat_image_root: TemporaryDirectory[str] | None = None
     if not args.no_feats and (
         args.scenario in {None, "feats", "live_director"}
         or (args.scenario == "lie" and args.llm == "off")
@@ -454,7 +469,11 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             else:
                 artist = Artist()
         state.feats = Feats(
-            link, state.chronicle, llm, journal=journal, places=place_book,
+            link,
+            state.chronicle,
+            llm,
+            journal=journal,
+            places=place_book,
             gather_s=1 if args.scenario in {"feats", "live_director"} else 20,
             artist=artist,
             fame=not args.no_feat_fame,
@@ -465,14 +484,41 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         )
         state.talk.on_phrase.append(lambda to, text: state.feats.hero_talk(to.id) if to else None)
     state.fates = Fates(
-        link, state.chronicle, enabled=not args.no_feats,
-        art_root=state.feats.artist.root if state.feats is not None
-        and state.feats.artist is not None else DEFAULT_ROOT,
+        link,
+        state.chronicle,
+        enabled=not args.no_feats,
+        art_root=(
+            state.feats.artist.root
+            if state.feats is not None and state.feats.artist is not None
+            else DEFAULT_ROOT
+        ),
     )
     state.fate_cards = FateCards(
-        link, state.chronicle, llm, enabled=state.feats is not None and not args.no_fate_card,
+        link,
+        state.chronicle,
+        llm,
+        enabled=state.feats is not None and not args.no_fate_card,
         art_root=state.fates.art_root,
     )
+    return feat_image_root
+
+
+def _init_crimes_and_sightings(
+    env: SessionEnv,
+    link: GameLink,
+    pack: WorldPack,
+    graph: storygraph.StoryGraph | None,
+    place_book: places.PlaceBook | None,
+    personas: PersonaProvider,
+    knows_hero: Callable[[str], bool],
+) -> None:
+    args = env.args
+    state = env.state
+    journal = env.journal
+    assert state.dialogue is not None and state.chronicle is not None and state.story is not None
+    assert state.perception is not None and state.talk is not None and state.talk.orders is not None
+    perception = state.perception
+
     if not args.no_crimes:
         state.crimes = Crimes(
             link,
@@ -505,11 +551,10 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         )
     # the director's triggers fire in the game, with or without the server: the chronicle hears of them
     state.triggers = Triggers(link, state.chronicle)
-    talk = state.talk
     # what each npc saw itself: where and how it saw the hero and the people it knows (wave 1 step 6)
     state.sightings = Sightings(
         link,
-        memory,
+        env.memory,
         perception,
         state.chronicle,
         knows_hero=knows_hero,
@@ -543,14 +588,45 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     state.dialogue.extensions.append(state.people_knowledge)
     state.dialogue.extensions.append(trust)
     state.bodies = Bodies(link)
+
+
+def _init_social_and_deals(
+    env: SessionEnv,
+    link: GameLink,
+    pack: WorldPack,
+    graph: storygraph.StoryGraph | None,
+    place_book: places.PlaceBook | None,
+    personas: PersonaProvider,
+    group: GroupTalk,
+) -> list[asyncio.Task[None]]:
+    args = env.args
+    state = env.state
+    journal = env.journal
+    budget = env.budget
+    assert state.dialogue is not None and state.chronicle is not None and state.talk is not None
+    assert state.talk.orders is not None and state.perception is not None and state.bodies is not None
+    assert state.sightings is not None and state.whereabouts is not None and state.trust is not None
+    talk = state.talk
+    orders = talk.orders
+    perception = state.perception
+    trust = state.trust
+
     if not args.no_parley:
         state.parley = Parley(
-            link, state.dialogue, state.chronicle,
-            perception=perception, companion=orders.companion, places=place_book, lead=state.talk.lead,
-            bodies=state.bodies, talk=state.talk, graph=graph, patches=state.story,
-            hail=args.llm != "off" or args.scenario is None or args.scenario in {
-                "bandit_parley", "bandit_bounty", "road_bandits", "companion",
-            },
+            link,
+            state.dialogue,
+            state.chronicle,
+            perception=perception,
+            companion=orders.companion,
+            places=place_book,
+            lead=talk.lead,
+            bodies=state.bodies,
+            talk=talk,
+            graph=graph,
+            patches=state.story,
+            hail=args.llm != "off"
+            or args.scenario is None
+            or args.scenario in {"bandit_parley", "bandit_bounty", "road_bandits", "companion"},
             killer_guilds=pack.meta.killer_guilds,
         )
         orders.parley_quiet = state.parley.quiet
@@ -562,9 +638,13 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         state.dialogue.extensions.append(state.bounty)
     if not args.no_mercy:
         state.mercy = Mercy(
-            state.dialogue, state.chronicle, orders, state.parley,
+            state.dialogue,
+            state.chronicle,
+            orders,
+            state.parley,
             law=state.crime_law.law if state.crime_law else None,
-            barks=state.combat_barks, places=place_book,
+            barks=state.combat_barks,
+            places=place_book,
         )
         state.dialogue.extensions.append(state.mercy)
         if state.combat_barks is not None:
@@ -602,7 +682,11 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     if args.chests:
         # what lies in its chest, as it knows, and it goes to take it out (docs/npc-tools.md «Сундуки»)
         state.chests = ChestDesk(
-            link, memory, places=place_book, journal=journal, crimes=state.crimes,
+            link,
+            env.memory,
+            places=place_book,
+            journal=journal,
+            crimes=state.crimes,
             item_labels=item_labels,
         )
         state.dialogue.extensions.append(state.chests)
@@ -620,13 +704,16 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         state.concerns.extra.append(state.crimes.concerns)
     state.guard = StoryGuard(graph, plot_npcs=pack.meta.plot_npcs)
     state.npc_crimes = NpcCrimes(
-        link, state.chronicle, crimes=state.crimes, cards=personas.cards, guard=state.guard,
+        link,
+        state.chronicle,
+        crimes=state.crimes,
+        cards=personas.cards,
+        guard=state.guard,
         enabled=not args.no_crimes and not args.no_npc_crimes,
     )
     link.npc_crime_check = state.npc_crimes.check_command
     if not args.no_found_traces:
         # a body or blood first seen is a find: a stimulus, and suspicion by evidence (stage 8, 4б and 4в)
-        assert state.sightings is not None
         state.found_traces = FoundTraces(
             state.sightings, crimes=state.crimes, npc_crimes=state.npc_crimes, journal=journal,
         )
@@ -647,7 +734,7 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             state.guard,
             state.chronicle,
             whereabouts=state.whereabouts,
-            companion=state.talk.orders.companion,
+            companion=orders.companion,
             journal=journal,
             special_guides=pack.meta.special_guides,
         )
@@ -729,6 +816,30 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         trust=trust,
     )
     lies = asyncio.create_task(state.quests.run())
+    return [t for t in (lies, debts, parley_clock, asks, meets, errand_clock) if t is not None]
+
+
+def _init_director_and_world_state(
+    env: SessionEnv,
+    link: GameLink,
+    pack: WorldPack,
+    graph: storygraph.StoryGraph | None,
+    place_book: places.PlaceBook | None,
+    personas: PersonaProvider,
+) -> list[asyncio.Task[None]]:
+    args = env.args
+    state = env.state
+    llm = env.llm
+    journal = env.journal
+    assert state.dialogue is not None and state.chronicle is not None and state.story is not None
+    assert state.talk is not None and state.perception is not None and state.trust is not None
+    assert state.deals is not None and state.witnesses is not None and state.guard is not None
+    assert state.bodies is not None and state.npc_crimes is not None
+    talk = state.talk
+    perception = state.perception
+    trust = state.trust
+    witnesses = state.witnesses
+
     directing: list[asyncio.Task[None]] = []
     if state.gates is not None:
         directing.append(asyncio.create_task(state.gates.run()))
@@ -740,7 +851,10 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         directing.append(asyncio.create_task(state.crime_react.run()))
     if place_book is not None and not args.no_occasions:
         state.occasions = Occasions(
-            link, state.chronicle, place_book, crimes=not args.no_crimes,
+            link,
+            state.chronicle,
+            place_book,
+            crimes=not args.no_crimes,
             npc_crimes=not args.no_crimes and not args.no_npc_crimes,
         )
         directing.append(asyncio.create_task(state.occasions.run()))
@@ -824,7 +938,9 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         )
         if state.casting is not None:
             state.chains = ChainAuthor(
-                state.author, state.casting, crimes=state.crimes,
+                state.author,
+                state.casting,
+                crimes=state.crimes,
                 npc_crimes=not args.no_crimes and not args.no_npc_crimes,
             )
             if state.occasions is not None:
@@ -858,9 +974,9 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             directing.append(asyncio.create_task(state.director.run()))
         directing.append(asyncio.create_task(state.vanilla.run()))
         if args.scenario not in {"live_npc", "live_director"} and (
-            args.llm != "off" or args.scenario is None or args.scenario in {
-                "amends", "amends_deal", "crime_director",
-            }
+            args.llm != "off"
+            or args.scenario is None
+            or args.scenario in {"amends", "amends_deal", "crime_director"}
         ):
             directing.append(asyncio.create_task(state.amends.run()))
     elif graph is not None and state.crimes is not None:
@@ -870,8 +986,15 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             link, graph, state.story, state.chronicle, llm, plot_npcs=pack.meta.plot_npcs,
         )
         state.amends = Amends(
-            link, graph, state.story, state.chronicle, amends_director, llm,
-            dialogue=state.dialogue, journal=journal, crimes=state.crimes,
+            link,
+            graph,
+            state.story,
+            state.chronicle,
+            amends_director,
+            llm,
+            dialogue=state.dialogue,
+            journal=journal,
+            crimes=state.crimes,
             plot_npcs=pack.meta.plot_npcs,
         )
     # rumors of the hero's lies go round the people that know each other (story graph, stage 5)
@@ -885,7 +1008,8 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     )
     if state.book is not None and not args.no_feats and not args.no_feat_challenges:
         state.feat_challenges = Challenges(
-            state.chronicle, state.book,
+            state.chronicle,
+            state.book,
             social=state.rumors.prepare_social if state.rumors is not None else None,
         )
     if state.cast is not None:
@@ -898,12 +1022,12 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         talk,
         state.rumors,
         perception,
-        budget,
+        env.budget,
         state.chronicle,
         trust,
         state.guard,
         state.bodies,
-        trace=trace,
+        trace=env.trace,
         journal=journal,
         world_pack=pack,
     )
@@ -921,8 +1045,14 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         journal=journal,
     )
     state.npc_will = NpcWill(
-        link, state.chronicle, state.npc_crimes, cards=personas.cards, guard=state.guard,
-        people=state.people_knowledge, rumors=state.rumors, memory=memory,
+        link,
+        state.chronicle,
+        state.npc_crimes,
+        cards=personas.cards,
+        guard=state.guard,
+        people=state.people_knowledge,
+        rumors=state.rumors,
+        memory=env.memory,
         blame=state.blame,
         busy=lambda npc: npc in talk.attached or state.dialogue.speaking(npc),
         far_fight_data=pack.far_fight,
@@ -930,8 +1060,28 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
     state.npc_crime_law = NpcCrimeLaw(
         link, state.chronicle, state.npc_crimes, will=state.npc_will,
     )
-    brain = None
-    bodypilot: BodyPilot | None = None
+    return directing
+
+
+def _init_planner_and_crime_sides(
+    env: SessionEnv,
+    link: GameLink,
+    place_book: places.PlaceBook | None,
+    personas: PersonaProvider,
+    directing: list[asyncio.Task[None]],
+    *,
+    get_bodypilot: Callable[[], BodyPilot | None],
+) -> asyncio.Task[None] | None:
+    args = env.args
+    state = env.state
+    memory = env.memory
+    decider = env.decider
+    assert state.dialogue is not None and state.talk is not None and state.perception is not None
+    assert state.concerns is not None and state.incidents is not None
+    assert state.gossip is not None and state.day is not None
+    assert state.guard is not None and state.chronicle is not None
+
+    brain: asyncio.Task[None] | None = None
     if decider is not None:
         # npc's outside conversations: the bridge reports them (npc_roster, npc_event, protocol v5)
         concerns = state.concerns
@@ -944,16 +1094,16 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
 
         planner = state.brain = NpcPlanner(
             decider,
-            GameApplier(link, native_body=lambda npc: _native_combat_available(link, bodypilot, npc)),
+            GameApplier(link, native_body=lambda npc: _native_combat_available(link, get_bodypilot(), npc)),
             agenda_of=agenda_of,
             routine_of=link.routine,
             habits_of=personas.habits_of,
-            view_of=perception.english,
+            view_of=state.perception.english,
             # each npc's character, from its card (characters.py)
             builder=SituationBuilder(traits=Traits(personas.cards), places=place_book),
             # the new day menu applied, or still asked in shadow beside the old one
             config=PlannerConfig(apply_day=args.apply_day),
-            trace=trace,  # its decisions: data for fine-tuning (M5d)
+            trace=env.trace,  # its decisions: data for fine-tuning (M5d)
         )
         planner.crime_rooms = state.crimes is not None
         state.incidents.follow(planner)  # free npc's speak when the moment calls for it
@@ -961,6 +1111,7 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             state.found_traces.follow(planner)  # a free npc decides what to do about a body it found
         state.talk.planner = planner  # npc's in a conversation are left to it; others overhear
         link.listeners.append(planner.on_message)
+
         # what the npc wants from the hero, from the conversation, steers it afterwards
         def on_intent(npc: str, intent: Intent) -> None:
             if intent.goal not in {"fight", "flee", "seek_help"}:
@@ -977,11 +1128,11 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             planner,
             concerns,
             state.guard,
-            budget,
+            env.budget,
             state.chronicle,
             bodies=state.bodies,
-            perception=perception,
-            journal=journal,
+            perception=state.perception,
+            journal=env.journal,
         )
         # two talking near the hero: their veto before the initiative's, whose first words wait for them
         state.gossip.follow(planner, state.initiative)
@@ -1009,7 +1160,88 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
         state.talk.orders.on_fight = sides.note_fight
     if (crime_meet_task := _start_crime_meet(state, link, personas.cards)) is not None:
         directing.append(crime_meet_task)
-    await link.send(_perception_control(args, planner=decider is not None))
+    return brain
+
+
+async def _cleanup_session(
+    state: ServerState,
+    *,
+    bodypilot: BodyPilot | None,
+    body_task: asyncio.Task[None] | None,
+    tasks: list[asyncio.Task[None]],
+    feat_image_root: TemporaryDirectory[str] | None,
+    brain: asyncio.Task[None] | None,
+) -> None:
+    if bodypilot is not None:
+        await bodypilot.aclose()
+    if body_task is not None:
+        await asyncio.gather(body_task, return_exceptions=True)
+    for task in tasks:
+        task.cancel()
+    if state.feats is not None:
+        await state.feats.close()
+    if state.fates is not None:
+        await state.fates.close()
+    if state.fate_cards is not None:
+        await state.fate_cards.close()
+    if state.feat_challenges is not None:
+        state.feat_challenges.close()
+    if feat_image_root is not None:
+        feat_image_root.cleanup()
+    if state.questlog is not None:
+        await state.questlog.close()
+    if state.book is not None:
+        await state.book.close()
+    if state.crime_react is not None:
+        await state.crime_react.close()
+    if state.npc_crime_law is not None:
+        await state.npc_crime_law.close()
+    if state.npc_will is not None:
+        await state.npc_will.close()
+    if state.npc_crimes is not None:
+        await state.npc_crimes.close()
+    if state.blame is not None:
+        await state.blame.close()
+    if state.crime_meet is not None:
+        await state.crime_meet.close()
+    if state.crime_memory is not None:
+        await state.crime_memory.close()
+    if state.crimes is not None:
+        await state.crimes.close()
+    if state.crime_law is not None:
+        await state.crime_law.close()
+    if brain is not None:
+        brain.cancel()
+
+
+async def run_session(env: SessionEnv, link: GameLink) -> None:
+    args = env.args
+    state = env.state
+    pack, graph, place_book, personas = build_session_resources(
+        env.world_pack,
+        link.hello,
+        game_dir=env.personas.game_dir,
+        default_graph=env.graph,
+        default_place_book=env.place_book,
+        default_personas=env.personas,
+    )
+    state.world_pack = pack
+    set_active_story_policy(pack)
+    link.listeners.append(print_event)
+
+    group, knows_hero = _init_conversation_and_perception(
+        env, link, pack, graph, place_book, personas,
+    )
+    feat_image_root = _init_chronicle_and_feats(env, link, pack, place_book)
+    _init_crimes_and_sightings(env, link, pack, graph, place_book, personas, knows_hero)
+    social_tasks = _init_social_and_deals(env, link, pack, graph, place_book, personas, group)
+    directing = _init_director_and_world_state(env, link, pack, graph, place_book, personas)
+
+    bodypilot: BodyPilot | None = None
+    brain = _init_planner_and_crime_sides(
+        env, link, place_book, personas, directing, get_bodypilot=lambda: bodypilot,
+    )
+    await link.send(_perception_control(args, planner=env.decider is not None))
     bodypilot = _start_bodypilot(args, link, state.talk)
     body_task = asyncio.create_task(bodypilot.run()) if bodypilot is not None else None
     try:
@@ -1017,10 +1249,10 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             args=args,
             state=state,
             place_book=place_book,
-            journal=journal,
-            trace=trace,
-            llm=llm,
-            done=done,
+            journal=env.journal,
+            trace=env.trace,
+            llm=env.llm,
+            done=env.done,
             native_combat_available=_native_combat_available,
         )
         scenario_exit_code = await run_scenario(ctx, link, bodypilot)
@@ -1028,52 +1260,11 @@ async def run_session(env: SessionEnv, link: GameLink) -> None:
             env.set_exit_code(scenario_exit_code)
         await link.closed.wait()  # the session lives while the game is connected
     finally:
-        if bodypilot is not None:
-            await bodypilot.aclose()
-        if body_task is not None:
-            await asyncio.gather(body_task, return_exceptions=True)
-        lies.cancel()
-        debts.cancel()
-        if parley_clock is not None:
-            parley_clock.cancel()
-        asks.cancel()
-        if meets is not None:
-            meets.cancel()
-        if errand_clock is not None:
-            errand_clock.cancel()
-        for task in directing:
-            task.cancel()
-        if state.feats is not None:
-            await state.feats.close()
-        if state.fates is not None:
-            await state.fates.close()
-        if state.fate_cards is not None:
-            await state.fate_cards.close()
-        if state.feat_challenges is not None:
-            state.feat_challenges.close()
-        if feat_image_root is not None:
-            feat_image_root.cleanup()
-        if state.questlog is not None:
-            await state.questlog.close()
-        if state.book is not None:
-            await state.book.close()
-        if state.crime_react is not None:
-            await state.crime_react.close()
-        if state.npc_crime_law is not None:
-            await state.npc_crime_law.close()
-        if state.npc_will is not None:
-            await state.npc_will.close()
-        if state.npc_crimes is not None:
-            await state.npc_crimes.close()
-        if state.blame is not None:
-            await state.blame.close()
-        if state.crime_meet is not None:
-            await state.crime_meet.close()
-        if state.crime_memory is not None:
-            await state.crime_memory.close()
-        if state.crimes is not None:
-            await state.crimes.close()
-        if state.crime_law is not None:
-            await state.crime_law.close()
-        if brain is not None:
-            brain.cancel()
+        await _cleanup_session(
+            state,
+            bodypilot=bodypilot,
+            body_task=body_task,
+            tasks=[*social_tasks, *directing],
+            feat_image_root=feat_image_root,
+            brain=brain,
+        )

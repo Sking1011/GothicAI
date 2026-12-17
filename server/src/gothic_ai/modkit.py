@@ -316,7 +316,9 @@ class ModDesk:
             case Saved():
                 self._checkpoints[(msg.branch, msg.seq)] = _BranchSnapshot(
                     quests=copy.deepcopy(self._base_quests if self.chronicle is not None else self.quests),
-                    factions=copy.deepcopy(self._base_factions if self.chronicle is not None else self.factions),
+                    factions=copy.deepcopy(
+                        self._base_factions if self.chronicle is not None else self.factions
+                    ),
                     facts=list(self._base_facts if self.chronicle is not None else self.facts),
                     used_once=set(self._used_once),
                 )

@@ -327,7 +327,9 @@ async def test_live_cave_normalizes_the_call_and_waits_for_actual_arrival(
             "Nearby places: Bandits' cave: cave, ahead relative to the hero; entrance: on the steps"
         ),
     ))
-    whereabouts = SimpleNamespace(book=book, where=lambda *_: "XARDAS_BANDITS — entrance: on the steps. Nearby:")
+    whereabouts = SimpleNamespace(
+        book=book, where=lambda *_: "XARDAS_BANDITS — entrance: on the steps. Nearby:",
+    )
     with suite.case("cave_unnamed") as case:
         results = await scenario.cave_scenario(link, dialogue, talk, whereabouts, live=case)
     assert all(value.startswith("done") for value in results.values())

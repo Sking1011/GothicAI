@@ -2,6 +2,8 @@ import ast
 import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
 import zipfile
 from dataclasses import replace
@@ -9,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from gothic_launcher import checks, cli, mods
+from gothic_launcher import checks, cli, mod_archives, mod_patches, mods
 from gothic_launcher.commands import Layout, Ports, child_env, game, services
 from gothic_launcher.control import Control
 from gothic_launcher.mods import (
@@ -1069,3 +1071,91 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     big_file.write_bytes(b" " * (mods.MAX_PATCH_FILE_BYTES + 16))
     big_diag = scan_patch_provenance([("big_patch_mod", big_dir)])
     assert big_diag.total_edits == 0
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        ("gothic_launcher.mod_patches", "gothic_launcher.mod_archives"),
+        ("gothic_launcher.mod_archives", "gothic_launcher.mod_patches"),
+    ],
+)
+def test_mods_split_imports_reexports_and_all(order: tuple[str, str]) -> None:
+    src_dir = str(Path(__file__).resolve().parents[1] / "src")
+    existing_py_path = os.environ.get("PYTHONPATH")
+    py_path = os.pathsep.join([src_dir, existing_py_path]) if existing_py_path else src_dir
+    script = (
+        "import importlib, sys; "
+        f"first, second = {order!r}; "
+        "importlib.import_module(first); "
+        "assert 'gothic_launcher.mods' not in sys.modules; "
+        "importlib.import_module(second); "
+        "assert 'gothic_launcher.mods' not in sys.modules; "
+        "mods_mod = importlib.import_module('gothic_launcher.mods'); "
+        "assert hasattr(mods_mod, 'inspect_mods')"
+    )
+    subprocess.run(
+        [sys.executable, "-c", script],
+        check=True,
+        env={**os.environ, "PYTHONPATH": py_path},
+        capture_output=True,
+        text=True,
+    )
+
+    patch_public = (
+        "MAX_INFER_JSON_BYTES",
+        "MAX_PATCH_FIELD_DEPTH",
+        "MAX_PATCH_FIELD_LEN",
+        "MAX_PATCH_FILE_BYTES",
+        "MAX_PATCH_PROVENANCE_EDITS",
+        "PatchConflictEntry",
+        "PatchDiagnostics",
+        "PatchProvenanceEntry",
+        "canonical_alias_id",
+        "fields_conflict",
+        "is_field_prefix_conflict",
+        "scan_patch_provenance",
+    )
+    archive_public = (
+        "ArchiveMeta",
+        "DETERMINISTIC_ZIP_TIME",
+        "ExportResult",
+        "FORBIDDEN_PACK_EXTS",
+        "MAX_ARCHIVE_DOWNLOAD_BYTES",
+        "MAX_ARCHIVE_UNCOMPRESSED_BYTES",
+        "SHA256_RE",
+        "export_mod",
+        "install_archive",
+        "install_from_url",
+        "normalize_sha256",
+        "remove_mod",
+        "sha256_file",
+        "verify_archive",
+    )
+    retained_public = (
+        "MODS_DIR",
+        "MOD_ID_RE",
+        "SDK_API_RE",
+        "ModError",
+        "ModInfo",
+        "ModInventory",
+        "effective_mods_dir",
+        "ensure_mods_dir",
+        "has_installed_mods",
+        "installed_games",
+        "resolve_game_profile",
+        "inspect_mods",
+        "toggle_mod",
+    )
+
+    for name in (*patch_public, "_expand_patch_fields"):
+        assert getattr(mods, name) is getattr(mod_patches, name)
+    for name in (*archive_public, "urllib"):
+        assert getattr(mods, name) is getattr(mod_archives, name)
+    assert mods.urllib.request is mod_archives.urllib.request
+
+    expected_all = set(retained_public) | set(patch_public) | set(archive_public)
+    assert set(mods.__all__) == expected_all
+    assert all(hasattr(mods, name) for name in mods.__all__)
+    assert "_expand_patch_fields" not in mods.__all__
+    assert "urllib" not in mods.__all__
