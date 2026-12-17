@@ -1,13 +1,48 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { describe, expect, inject, test } from "vitest";
-import { ContentError, load, loadPost } from "../lib/content";
+import { ContentError, LANGS, load, loadPost, type Lang, type Site } from "../lib/content";
+import { feed, routes } from "../modules/site";
 
 const SITE = join(import.meta.dirname, "..");
 const out = inject("out");
 const read = (rel: string) => readFileSync(join(out, rel), "utf8");
+const langPrefix = (lang: Lang) => (lang === "en" ? "" : `${lang}/`);
+const feedItems = (xml: string): Array<{ link: string; pubDate: string }> => {
+  const raw = new XMLParser().parse(xml).rss.channel.item;
+  if (!raw) return [];
+  return Array.isArray(raw) ? raw : [raw];
+};
+const expectedFeedLinks = (site: Site, lang: Lang): string[] => {
+  const baseUrl = String(site.settings.url ?? "").replace(/\/+$/, "");
+  const prefix = langPrefix(lang);
+  return site.posts.filter((post) => Boolean(post.versions[lang])).map((post) => `${baseUrl}/${prefix}posts/${post.slug}/`);
+};
+const assertPostPages = (site: Site, hasPage: (route: string) => boolean) => {
+  for (const lang of LANGS) {
+    const prefix = langPrefix(lang);
+    for (const post of site.posts) {
+      const route = `/${prefix}posts/${post.slug}/`;
+      expect(hasPage(route), `${lang}/${post.slug}`).toBe(Boolean(post.versions[lang]));
+    }
+  }
+};
+const assertFeeds = (site: Site, readFeed: (lang: Lang) => string) => {
+  for (const lang of LANGS) {
+    const prefix = langPrefix(lang);
+    const xml = readFeed(lang);
+    expect(XMLValidator.validate(xml), `${lang}/feed.xml`).toBe(true);
+    const items = feedItems(xml);
+    expect(items.map((item) => item.link), `${lang}/feed.xml`).toEqual(expectedFeedLinks(site, lang));
+    const pattern = new RegExp(`^https://kaifaty\\.github\\.io/GothicAI/${prefix}posts/[^/]+/$`);
+    for (const item of items) {
+      expect(item.link).toMatch(pattern);
+      expect(item.pubDate).toBeTruthy();
+    }
+  }
+};
 const pages = (dir = out): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -18,12 +53,13 @@ const pages = (dir = out): string[] =>
 describe("the generated site", () => {
   const site = load(SITE);
 
-  test("every page of both languages is there", () => {
-    for (const prefix of ["", "ru/"]) {
+  test("every page of available translations is there", () => {
+    for (const lang of LANGS) {
+      const prefix = langPrefix(lang);
       expect(existsSync(join(out, prefix, "index.html"))).toBe(true);
       expect(existsSync(join(out, prefix, "posts/index.html"))).toBe(true);
-      for (const post of site.posts) expect(existsSync(join(out, prefix, `posts/${post.slug}/index.html`))).toBe(true);
     }
+    assertPostPages(site, (route) => existsSync(join(out, route.slice(1), "index.html")));
     expect(existsSync(join(out, "404.html")) && existsSync(join(out, ".nojekyll"))).toBe(true);
     expect(existsSync(join(out, "200.html"))).toBe(false);
     for (const post of site.posts) {
@@ -41,16 +77,10 @@ describe("the generated site", () => {
     expect(html).toMatch(/<html\s+lang="ru">/);
   });
 
-  test("the feeds are valid RSS with absolute links", () => {
-    for (const prefix of ["", "ru/"]) {
-      const xml = read(`${prefix}feed.xml`);
-      expect(XMLValidator.validate(xml)).toBe(true);
-      const items = new XMLParser().parse(xml).rss.channel.item;
-      expect(items.length).toBeGreaterThan(0);
-      for (const item of items) {
-        expect(item.link).toMatch(/^https:\/\/kaifaty\.github\.io\/GothicAI\//);
-        expect(item.pubDate).toBeTruthy();
-      }
+  test("the feeds are valid RSS with absolute links for each language's posts", () => {
+    assertFeeds(site, (lang) => read(`${langPrefix(lang)}feed.xml`));
+    for (const lang of LANGS) {
+      expect(feedItems(read(`${langPrefix(lang)}feed.xml`)).length).toBeGreaterThan(0);
     }
   });
 
@@ -146,5 +176,56 @@ describe("the content", () => {
     expect(loadPost(post).slug).toBe("oops");
     writeFileSync(join(post, "en.md"), '+++\ntitle = "x"\nsummary = "y"\ndate = 2026-10-13T10:00:00+03:00\ncover = "c.jpg"\n+++\n');
     expect(() => loadPost(post)).toThrow(/no cover c\.jpg/);
+  });
+
+  test("a post with only en.md gets only English page and RSS entry until ru.md is added", () => {
+    const root = mkdtempSync(join(tmpdir(), "site-translations-"));
+    try {
+      const postDir = join(root, "content", "posts", "2026-12-17-en-only");
+      mkdirSync(postDir, { recursive: true });
+      writeFileSync(join(root, "content", "home.toml"), readFileSync(join(SITE, "content", "home.toml"), "utf8"));
+      writeFileSync(
+        join(postDir, "en.md"),
+        '+++\ntitle = "English only"\nsummary = "Published in English first."\ndate = 2026-12-17T12:00:00+03:00\n+++\nHello.',
+      );
+
+      const enOnly = load(root);
+      expect(enOnly.posts.map((p) => p.slug)).toEqual(["en-only"]);
+      expect(enOnly.posts[0]!.versions.en).toBeDefined();
+      expect(enOnly.posts[0]!.versions.ru).toBeUndefined();
+
+      const enOnlyRoutes = new Set(routes(enOnly));
+      expect(enOnlyRoutes.has("/posts/en-only/")).toBe(true);
+      expect(enOnlyRoutes.has("/ru/posts/en-only/")).toBe(false);
+      assertPostPages(enOnly, (route) => enOnlyRoutes.has(route));
+      assertFeeds(enOnly, (lang) => feed(enOnly, lang));
+      expect(feedItems(feed(enOnly, "en")).map((item) => item.link)).toEqual([
+        "https://kaifaty.github.io/GothicAI/posts/en-only/",
+      ]);
+      expect(feedItems(feed(enOnly, "ru"))).toEqual([]);
+
+      writeFileSync(
+        join(postDir, "ru.md"),
+        '+++\ntitle = "С переводом"\nsummary = "Перевод добавлен позже."\ndate = 2026-12-17T12:00:00+03:00\n+++\nПривет.',
+      );
+
+      const translated = load(root);
+      expect(translated.posts[0]!.versions.en).toBeDefined();
+      expect(translated.posts[0]!.versions.ru).toBeDefined();
+
+      const translatedRoutes = new Set(routes(translated));
+      expect(translatedRoutes.has("/posts/en-only/")).toBe(true);
+      expect(translatedRoutes.has("/ru/posts/en-only/")).toBe(true);
+      assertPostPages(translated, (route) => translatedRoutes.has(route));
+      assertFeeds(translated, (lang) => feed(translated, lang));
+      expect(feedItems(feed(translated, "en")).map((item) => item.link)).toEqual([
+        "https://kaifaty.github.io/GothicAI/posts/en-only/",
+      ]);
+      expect(feedItems(feed(translated, "ru")).map((item) => item.link)).toEqual([
+        "https://kaifaty.github.io/GothicAI/ru/posts/en-only/",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
