@@ -5,6 +5,7 @@ import asyncio
 import importlib.util
 import json
 import pkgutil
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -12,6 +13,7 @@ import pytest
 
 from gothic_ai import cli, scenarios, session
 from gothic_ai.llm.off import ModelOff, OffBackend
+from gothic_ai.scenarios import dispatch
 
 
 @pytest.mark.parametrize(("scenario", "llm", "expected"), [
@@ -887,3 +889,318 @@ def test_player_face_is_enabled_unless_explicitly_disabled():
     cli._add_voice_args(parser)
     assert parser.parse_args([]).no_player_face is False
     assert parser.parse_args(["--no-player-face"]).no_player_face is True
+
+
+def test_dispatch_evaluate_checks_logs_and_returns_exit_code(caplog):
+    caplog.set_level("INFO", logger="gothic_ai")
+    assert dispatch._evaluate_checks("demo", {"a": "done", "b": "done (2)"}) == 0
+    assert dispatch._evaluate_checks("demo", {"a": "done", "b": "failed"}) == 1
+    assert dispatch._evaluate_checks(
+        "m4",
+        {"unknown_npc": "rejected (ok)", "other": "done"},
+        expected_prefixes={"unknown_npc": "rejected"},
+    ) == 0
+    assert dispatch._evaluate_checks(
+        "m4",
+        {"unknown_npc": "done", "other": "done"},
+        expected_prefixes={"unknown_npc": "rejected"},
+    ) == 1
+    assert "scenario demo: 2 checks, 0 failed" in caplog.text
+    assert "scenario demo: 2 checks, 1 failed" in caplog.text
+
+
+def _scenario_ctx(tmp_path: Path, scenario: str | None, *, llm=None, exit_after: bool = False):
+    args = SimpleNamespace(
+        scenario=scenario,
+        npc="NONE_100_XARDAS",
+        trace_dir=str(tmp_path / "traces" / "t.jsonl"),
+        memory_db=str(tmp_path / "memory.db"),
+        body_url=None,
+        exit_after=exit_after,
+        no_hold_threats=False,
+    )
+    return dispatch.ScenarioContext(
+        args=args,
+        state=session.ServerState(),
+        place_book=None,
+        journal=SimpleNamespace(),
+        trace=None,
+        llm=llm if llm is not None else SimpleNamespace(),
+        done=asyncio.Event(),
+        native_combat_available=AsyncMock(return_value=True),
+    )
+
+
+async def test_run_scenario_dispatch_special_cases_and_fallbacks(tmp_path, monkeypatch, caplog):
+    from gothic_ai import places, scenario_fight_reactions
+
+    caplog.set_level("INFO", logger="gothic_ai")
+    link = SimpleNamespace(wait_world=AsyncMock())
+
+    # scenario=None returns early without waiting for world or setting done.
+    ctx_none = _scenario_ctx(tmp_path, None, exit_after=True)
+    assert await dispatch.run_scenario(ctx_none, link, None) is None
+    link.wait_world.assert_not_awaited()
+    assert not ctx_none.done.is_set()
+
+    # m0 step status handling.
+    monkeypatch.setattr(
+        scenarios,
+        "m0_smoke",
+        AsyncMock(return_value=[SimpleNamespace(result=SimpleNamespace(status="done"))]),
+    )
+    assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "m0"), link, None) == 0
+    for bad_status in ("failed", "timeout"):
+        monkeypatch.setattr(
+            scenarios,
+            "m0_smoke",
+            AsyncMock(return_value=[
+                SimpleNamespace(result=SimpleNamespace(status="done")),
+                SimpleNamespace(result=SimpleNamespace(status=bad_status)),
+            ]),
+        )
+        assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "m0"), link, None) == 1
+
+    # m1 logs lines and returns None.
+    monkeypatch.setattr(scenarios, "m1_chat", AsyncMock(return_value=["one", "two"]))
+    assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "m1"), link, None) is None
+    assert "scenario m1: line_delivery: done (2 lines)" in caplog.text
+
+    # m4 uses expected_prefixes={"unknown_npc": "rejected", "attached_soft_act": "rejected"}.
+    monkeypatch.setattr(
+        scenarios,
+        "m4_planner_bridge",
+        AsyncMock(return_value={
+            "unknown_npc": "rejected (ok)",
+            "attached_soft_act": "rejected (ok)",
+            "bridge": "done",
+        }),
+    )
+    assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "m4"), link, None) == 0
+    monkeypatch.setattr(
+        scenarios,
+        "m4_planner_bridge",
+        AsyncMock(return_value={"unknown_npc": "done", "attached_soft_act": "rejected (ok)"}),
+    )
+    assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "m4"), link, None) == 1
+
+    # fight_reactions_* prefix dispatch.
+    captured_fr = {}
+
+    async def fake_fight_reactions(
+        actual_link, dialogue, talk, incidents, brain, variant, log_dir, *, native_body,
+    ):
+        captured_fr["variant"] = variant
+        captured_fr["log_dir"] = log_dir
+        captured_fr["native"] = await native_body("NPC")
+        return {"cavalorn": "done"}
+
+    monkeypatch.setattr(scenario_fight_reactions, "fight_reactions", fake_fight_reactions)
+    ctx_fr = _scenario_ctx(tmp_path, "fight_reactions_wolf")
+    ctx_fr.state.dialogue = object()
+    ctx_fr.state.talk = object()
+    ctx_fr.state.incidents = object()
+    assert await dispatch.run_scenario(ctx_fr, link, None) == 0
+    assert captured_fr == {"variant": "wolf", "log_dir": str(tmp_path), "native": True}
+
+    # places dumps world_points.json under trace_dir parent.
+    dumped_paths = []
+
+    async def fake_dump(actual_link, path):
+        dumped_paths.append(path)
+        return {"points": [1, 2], "people": [3]}
+
+    monkeypatch.setattr(places, "dump", fake_dump)
+    assert await dispatch.run_scenario(_scenario_ctx(tmp_path, "places"), link, None) == 0
+    assert dumped_paths == [tmp_path / "traces" / "world_points.json"]
+
+    # Unknown scenario falls through to None while honoring OffBackend checks and exit_after.
+    clean_off = OffBackend()
+    ctx_unknown = _scenario_ctx(tmp_path, "unknown_scenario", llm=clean_off, exit_after=True)
+    assert await dispatch.run_scenario(ctx_unknown, link, None) is None
+    assert ctx_unknown.done.is_set()
+
+    unused_off = OffBackend()
+    unused_off.silent("unused given", who="XARDAS")
+    ctx_unused = _scenario_ctx(tmp_path, "unknown_scenario", llm=unused_off, exit_after=True)
+    assert await dispatch.run_scenario(ctx_unused, link, None) == 1
+    assert ctx_unused.done.is_set()
+
+
+def test_cli_validate_args_and_dispatch_command(monkeypatch, capsys):
+    parser = cli._build_parser()
+    assert parser.prog == "gothic-ai"
+
+    args_auto = parser.parse_args(["serve", "--scenario", "m0", "--llm", "auto"])
+    cli._validate_args(parser, args_auto)
+    assert args_auto.llm == "off"
+
+    for argv, msg in (
+        (["serve", "--llm", "auto"], "--llm auto requires --scenario"),
+        (["serve", "--scenario", "haggle", "--llm", "auto"], "scenario haggle is live"),
+        (["serve", "--scenario", "m0", "--llm", "chatgpt"], "scenario m0 requires --llm off"),
+        (["cards", "--llm", "off"], "cards requires --llm chatgpt|openai|local"),
+    ):
+        parsed = parser.parse_args(argv)
+        with pytest.raises(SystemExit) as exc:
+            cli._validate_args(parser, parsed)
+        assert exc.value.code == 2
+        assert msg in capsys.readouterr().err
+
+    monkeypatch.setattr(cli, "OFF", cli.OFF - {"m0"})
+    missing_group = parser.parse_args(["serve", "--scenario", "m0", "--llm", "auto"])
+    with pytest.raises(SystemExit) as exc:
+        cli._validate_args(parser, missing_group)
+    assert exc.value.code == 2
+    assert "scenario m0 has no model group" in capsys.readouterr().err
+
+    async_handlers = (
+        ("serve", "serve", 11),
+        ("llm-test", "llm_test", 12),
+        ("replay", "replay", 13),
+        ("replay-first-words", "replay_first_words", 14),
+        ("replay-svm-lines", "replay_svm_lines", 15),
+        ("places", "places_cmd", 16),
+        ("lore", "lore_cmd", 17),
+        ("cards", "cards_cmd", 18),
+        ("voice-test", "voice_test", 19),
+        ("speech-test", "speech_test", 20),
+    )
+    for command, attr, code in async_handlers:
+        stub = AsyncMock(return_value=code)
+        monkeypatch.setattr(cli, attr, stub)
+        ns = SimpleNamespace(command=command)
+        assert cli._dispatch_command(ns) == code
+        stub.assert_awaited_once_with(ns)
+
+    login_stub = AsyncMock(return_value=21)
+    monkeypatch.setattr(cli, "login_chatgpt", login_stub)
+    assert cli._dispatch_command(SimpleNamespace(command="login")) == 21
+    login_stub.assert_awaited_once_with()
+
+    delete_stub = Mock()
+    monkeypatch.setattr(cli, "TokenStore", lambda: SimpleNamespace(delete=delete_stub))
+    assert cli._dispatch_command(SimpleNamespace(command="logout")) == 0
+    delete_stub.assert_called_once_with()
+    assert "ChatGPT credentials removed" in capsys.readouterr().out
+
+    for command, attr, code in (
+        ("lines", "lines", 22),
+        ("voices", "voices", 23),
+        ("mics", "mics", 24),
+        ("memory", "show_memory", 25),
+    ):
+        stub = Mock(return_value=code)
+        monkeypatch.setattr(cli, attr, stub)
+        ns = SimpleNamespace(command=command)
+        assert cli._dispatch_command(ns) == code
+        stub.assert_called_once_with(ns)
+
+    assert cli._dispatch_command(SimpleNamespace(command="unknown")) == 2
+
+
+async def test_run_session_late_binds_bodypilot_for_game_applier(monkeypatch):
+    state = session.ServerState()
+    state.dialogue = SimpleNamespace(on_intent=None)
+    state.talk = SimpleNamespace(planner=None, attached=set(), partner=None, orders=SimpleNamespace())
+    state.perception = SimpleNamespace(english=Mock())
+    state.concerns = SimpleNamespace(
+        current=Mock(return_value=None), agenda=Mock(return_value=None), on_change=[],
+    )
+    state.incidents = SimpleNamespace(follow=Mock())
+    state.gossip = SimpleNamespace(follow=Mock())
+    state.day = SimpleNamespace(follow=Mock())
+    state.guard = object()
+    state.chronicle = object()
+
+    args = SimpleNamespace(
+        world_pack=None,
+        apply_day=False,
+        no_hold_threats=False,
+        no_crimes=True,
+        no_parley=True,
+        scenario=None,
+        neural_body=True,
+        body_policy="engine",
+        body_url=None,
+        neural_body_max=4,
+    )
+    personas = SimpleNamespace(game_dir=None, cards={}, habits_of=Mock())
+    env = session.SessionEnv(
+        args=args,
+        state=state,
+        llm=SimpleNamespace(),
+        memory=SimpleNamespace(intent=Mock(return_value=None)),
+        asr=None,
+        tts=None,
+        face=None,
+        decider=object(),
+        quick=None,
+        graph=None,
+        place_book=None,
+        journal=SimpleNamespace(),
+        trace=None,
+        done=asyncio.Event(),
+        personas=personas,
+        budget=SimpleNamespace(),
+        tone_quick=None,
+        source=None,
+        set_exit_code=Mock(),
+    )
+
+    captured_applier = []
+    observations = {}
+    pilot = SimpleNamespace(
+        people={},
+        _claimed_fights={"BANDIT"},
+        handles=Mock(return_value=True),
+        run=AsyncMock(),
+        aclose=AsyncMock(),
+    )
+
+    class FakePlanner:
+        def __init__(self, decider, applier, **_kwargs):
+            captured_applier.append(applier)
+            self.crime_rooms = False
+
+        on_message = Mock()
+        clear_body_intent = Mock()
+        set_agenda = Mock()
+        run = AsyncMock()
+
+    async def fake_send(_cmd):
+        observations["before_pilot"] = await captured_applier[0].native_body("BANDIT")
+
+    link = SimpleNamespace(
+        hello=None,
+        listeners=[],
+        routine=Mock(),
+        send=AsyncMock(side_effect=fake_send),
+        body_owned=Mock(return_value=False),
+        closed=asyncio.Event(),
+    )
+
+    async def fake_run_scenario(ctx, actual_link, actual_bodypilot):
+        assert actual_link is link
+        assert actual_bodypilot is pilot
+        observations["after_pilot"] = await captured_applier[0].native_body("BANDIT")
+        link.closed.set()
+        return None
+
+    monkeypatch.setattr(session, "build_session_resources", lambda *a, **kw: (object(), None, None, personas))
+    monkeypatch.setattr(session, "set_active_story_policy", Mock())
+    monkeypatch.setattr(session, "_init_conversation_and_perception", lambda *a, **kw: (object(), Mock()))
+    monkeypatch.setattr(session, "_init_chronicle_and_feats", lambda *a, **kw: None)
+    monkeypatch.setattr(session, "_init_crimes_and_sightings", Mock())
+    monkeypatch.setattr(session, "_init_social_and_deals", lambda *a, **kw: [])
+    monkeypatch.setattr(session, "_init_director_and_world_state", lambda *a, **kw: [])
+    monkeypatch.setattr(session, "SituationBuilder", Mock())
+    monkeypatch.setattr(session, "Traits", Mock())
+    monkeypatch.setattr(session, "InitiativeDesk", Mock())
+    monkeypatch.setattr(session, "NpcPlanner", FakePlanner)
+    monkeypatch.setattr(session, "_start_bodypilot", Mock(return_value=pilot))
+    monkeypatch.setattr(session, "run_scenario", fake_run_scenario)
+
+    await session.run_session(env, link)
+    assert observations == {"before_pilot": True, "after_pilot": False}
+    pilot.aclose.assert_awaited_once_with()
