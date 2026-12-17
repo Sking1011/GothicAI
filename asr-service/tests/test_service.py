@@ -673,3 +673,30 @@ def test_laughter_cli_scores_each_wav(monkeypatch, capsys, explicit, environment
     assert capsys.readouterr().out.splitlines() == [
         "first.wav: laughing=0.987", "second.wav: laughing=0.987"
     ]
+
+
+def test_load_env_file_parent_discovery_utf8_bom_and_precedence(tmp_path, monkeypatch) -> None:
+    env_path = tmp_path / ".env"
+    env_content = (
+        "GOTHIC_ASR_BOM_KEY=\"привет-мир\"\n"
+        "# comment\n"
+        "export GOTHIC_ASR_UTF8_KEY='Ксардас — Башня'\n"
+        "export GOTHIC_ASR_EXISTING=from-file\n"
+    )
+    env_path.write_bytes(b"\xef\xbb\xbf" + env_content.encode("utf-8"))
+    nested = tmp_path / "asr-service" / "src"
+    nested.mkdir(parents=True)
+
+    keys = ("GOTHIC_ASR_BOM_KEY", "GOTHIC_ASR_UTF8_KEY", "GOTHIC_ASR_EXISTING")
+    for key in keys:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("GOTHIC_ASR_EXISTING", "from-shell")
+    monkeypatch.chdir(nested)
+    try:
+        assert cli.load_env_file() == env_path
+        assert os.environ["GOTHIC_ASR_BOM_KEY"] == "привет-мир"
+        assert os.environ["GOTHIC_ASR_UTF8_KEY"] == "Ксардас — Башня"
+        assert os.environ["GOTHIC_ASR_EXISTING"] == "from-shell"
+    finally:
+        for key in ("GOTHIC_ASR_BOM_KEY", "GOTHIC_ASR_UTF8_KEY"):
+            os.environ.pop(key, None)

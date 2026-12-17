@@ -30,7 +30,7 @@ def load_env_file(start: Path | None = None) -> Path | None:
     for d in (here, *here.parents):
         path = d / ".env"
         if path.is_file():
-            for line in path.read_text().splitlines():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
                 key, sep, value = line.strip().removeprefix("export ").partition("=")
                 if sep and key and not key.startswith("#"):
                     os.environ.setdefault(key.strip(), value.strip().strip("'\""))
