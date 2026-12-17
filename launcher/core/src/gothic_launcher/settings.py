@@ -364,7 +364,7 @@ class Config:
 def read_env_file(path: Path) -> dict[str, str]:
     """`KEY=value` lines as the services read them (cli.load_env_file)."""
     out: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         key, sep, value = line.strip().removeprefix("export ").partition("=")
         if sep and key and not key.startswith("#"):
             out[key.strip()] = value.strip().strip("'\"")
