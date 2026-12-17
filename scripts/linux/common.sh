@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by Setup-GothicAI.sh and Start-GothicAI.sh in the repository root (the Linux counterpart of
+# Shared by Setup-GothicAI.sh, Start-GothicAI.sh and Check-Microphone.sh in the repository root (the Linux counterpart of
 # scripts/windows/common.ps1). The caller sets GOTHIC_ROOT, the folder the entry points are in.
 
 # the launcher's Linux log folder (gothic_launcher.commands.default_log_root), for the entry points' messages

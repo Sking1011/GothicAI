@@ -16,6 +16,8 @@ import pytest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "linux" / "package.sh"
+MIC_SCRIPT = Path(__file__).resolve().parents[1] / "linux" / "microphone_check.py"
+MIC_ENTRYPOINT = Path(__file__).resolve().parents[2] / "Check-Microphone.sh"
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("tar") is None,
                                 reason="package.sh needs bash and tar")
 
@@ -61,10 +63,11 @@ def write(root: Path, relative: str, text: str = "x\n") -> None:
 @pytest.fixture
 def tree(tmp_path):
     root = tmp_path / "repo"
-    for relative in ("Setup-GothicAI.sh", "Start-GothicAI.sh"):
+    for relative in ("Setup-GothicAI.sh", "Start-GothicAI.sh", "Check-Microphone.sh"):
         write(root, relative, "#!/usr/bin/env bash\n")
         (root / relative).chmod(0o755)
-    for relative in ("START_HERE.linux.ru.md", "START_HERE.linux.en.md", "LICENSE", "scripts/linux/common.sh", "OpenGothic/LICENSE",
+    for relative in ("START_HERE.linux.ru.md", "START_HERE.linux.en.md", "LICENSE", "scripts/linux/common.sh",
+                     "scripts/linux/microphone_check.py", "OpenGothic/LICENSE",
                      "OpenGothic/lib/VENDORED.md", "OpenGothic/lib/ZenKit/LICENSE", "assets/engine-core/fonts/OFL.txt",
                      "OpenGothic/common/utils/Unicode-LICENSE.txt", "OpenGothic/build/_deps/ixwebsocket-src/LICENSE.txt"):
         write(root, relative)
@@ -119,6 +122,8 @@ def test_packs_the_game_with_its_manifest_and_checksums(tree):
     }
     assert members[engine + "Gothic2Notr"].mode & 0o111
     assert members["GothicAI-test/tools/uv/uv"].mode & 0o111
+    assert members["GothicAI-test/Check-Microphone.sh"].mode & 0o111
+    assert "GothicAI-test/scripts/linux/microphone_check.py" in members
     assert "GothicAI-test/licenses/ixwebsocket/LICENSE.txt" in members
     assert "GothicAI-test/licenses/ptserif/OFL.txt" in members
     assert "GothicAI-test/licenses/unicode/Unicode-LICENSE.txt" in members
@@ -184,3 +189,130 @@ def test_setup_finds_a_library_in_a_long_ldconfig_cache(tmp_path):
                             env={**os.environ, "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"})
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["found", "missing"]
+
+
+def _run_mic_check(tmp_path: Path, fake_sounddevice: str) -> subprocess.CompletedProcess[str]:
+    fake_pkg = tmp_path / "fake_sd"
+    fake_pkg.mkdir(exist_ok=True)
+    (fake_pkg / "sounddevice.py").write_text(fake_sounddevice, encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": str(fake_pkg), "PYTHONUTF8": "1"}
+    return subprocess.run(
+        [sys.executable, str(MIC_SCRIPT)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=30,
+    )
+
+
+def test_microphone_check_reports_supported_format_without_recording(tmp_path):
+    checked = tmp_path / "checked.json"
+    result = _run_mic_check(
+        tmp_path,
+        "import json\n"
+        "from pathlib import Path\n"
+        "def query_devices(kind=None):\n"
+        "    assert kind == 'input'\n"
+        "    return {'index': 3, 'name': 'USB Headset Mic', 'max_input_channels': 1}\n"
+        "def check_input_settings(device=None, samplerate=None, channels=None, dtype=None):\n"
+        f"    Path({str(checked)!r}).write_text(json.dumps(\n"
+        "        {'device': device, 'samplerate': samplerate, 'channels': channels, 'dtype': dtype}\n"
+        "    ), encoding='utf-8')\n"
+        "class RawInputStream:\n"
+        "    def __init__(self, *args, **kwargs):\n"
+        "        raise AssertionError('must not open an audio stream')\n"
+        "def rec(*args, **kwargs):\n"
+        "    raise AssertionError('must not record audio')\n",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(checked.read_text(encoding="utf-8")) == {
+        "device": 3,
+        "samplerate": 16000,
+        "channels": 1,
+        "dtype": "int16",
+    }
+    assert "USB Headset Mic" in result.stdout
+    assert "16 кГц, 1 канал, int16" in result.stdout
+    assert "не проверяет громкость" in result.stdout
+
+
+@pytest.mark.parametrize("fake_sounddevice, expected", [
+    (
+        "raise OSError('PortAudio library not found')\n",
+        ("PortAudio", "sudo apt install libportaudio2"),
+    ),
+    (
+        "def query_devices(kind=None):\n"
+        "    raise RuntimeError('Error querying device -1')\n",
+        ("устройство ввода по умолчанию", "настройках звука"),
+    ),
+    (
+        "def query_devices(kind=None):\n"
+        "    return {'index': 0, 'name': 'Studio DAC', 'max_input_channels': 2}\n"
+        "def check_input_settings(**kwargs):\n"
+        "    raise RuntimeError('Invalid sample rate')\n",
+        ("Studio DAC", "16 кГц, 1 канал, int16", "Invalid sample rate"),
+    ),
+], ids=["missing-portaudio", "no-default-input", "unsupported-format"])
+def test_microphone_check_handles_failures_with_russian_hints(tmp_path, fake_sounddevice, expected):
+    result = _run_mic_check(tmp_path, fake_sounddevice)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    for fragment in expected:
+        assert fragment in result.stderr
+
+
+def test_check_microphone_entrypoint_runs_helper_through_uv(tmp_path):
+    stage = tmp_path / "GothicAI-linux"
+    (stage / "scripts" / "linux").mkdir(parents=True)
+    (stage / "tools" / "uv").mkdir(parents=True)
+    shutil.copy2(MIC_ENTRYPOINT, stage / "Check-Microphone.sh")
+    shutil.copy2(SCRIPT.parent / "common.sh", stage / "scripts" / "linux" / "common.sh")
+    shutil.copy2(MIC_SCRIPT, stage / "scripts" / "linux" / "microphone_check.py")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    ldconfig = fake_bin / "ldconfig"
+    ldconfig.write_text('#!/bin/sh\necho "\tlibportaudio.so.2 (libc6,x86-64) => /usr/lib/libportaudio.so.2"\n')
+    ldconfig.chmod(0o755)
+
+    uv_args = tmp_path / "uv-args.json"
+    fake_sd = tmp_path / "fake_sd"
+    fake_sd.mkdir()
+    (fake_sd / "sounddevice.py").write_text(
+        "def query_devices(kind=None):\n"
+        "    return {'index': 1, 'name': 'PipeWire Default', 'max_input_channels': 1}\n"
+        "def check_input_settings(device=None, samplerate=None, channels=None, dtype=None):\n"
+        "    assert (device, samplerate, channels, dtype) == (1, 16000, 1, 'int16')\n",
+        encoding="utf-8",
+    )
+    fake_uv = stage / "tools" / "uv" / "uv"
+    fake_uv.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, subprocess, sys\n"
+        "from pathlib import Path\n"
+        f"Path({str(uv_args)!r}).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+        "idx = sys.argv.index('python')\n"
+        f"env = {{**os.environ, 'PYTHONPATH': {str(fake_sd)!r}, 'PYTHONUTF8': '1'}}\n"
+        "raise SystemExit(subprocess.run([sys.executable, *sys.argv[idx + 1:]], env=env).returncode)\n",
+        encoding="utf-8",
+    )
+    fake_uv.chmod(0o755)
+
+    env = {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(
+        ["bash", str(stage / "Check-Microphone.sh")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "PipeWire Default" in result.stdout
+    assert json.loads(uv_args.read_text(encoding="utf-8")) == [
+        "run", "--locked", "--project", str(stage / "server"),
+        "python", str(stage / "scripts" / "linux" / "microphone_check.py"),
+    ]

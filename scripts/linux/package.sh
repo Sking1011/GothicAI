@@ -3,7 +3,8 @@
 # counterpart of scripts/windows/package.ps1. Runs after scripts/linux/build.sh and reads that build's
 # outputs. The archive holds what a player runs, copied by whitelist into the repository's own layout, so
 # the launcher finds everything where it looks:
-#   Setup-GothicAI.sh, Start-GothicAI.sh, START_HERE.linux.ru.md, START_HERE.linux.en.md, LICENSE, scripts/linux/common.sh
+#   Setup-GothicAI.sh, Start-GothicAI.sh, Check-Microphone.sh, START_HERE.linux.ru.md, START_HERE.linux.en.md,
+#   LICENSE, scripts/linux/common.sh, scripts/linux/microphone_check.py
 #   launcher/core, server, asr-service, tts-service, libs/chatgpt-auth
 #                                          sources, pyproject.toml, uv.lock, .python-version (no tests)
 #   OpenGothic/build/opengothic/           Gothic2Notr
@@ -97,7 +98,7 @@ copy_into() {  # <source file> <relative target>
 copy_from_repo() { copy_into "$ROOT/$1" "$1"; }
 
 # the entry points and the player's guide
-for file in Setup-GothicAI.sh Start-GothicAI.sh START_HERE.linux.ru.md START_HERE.linux.en.md LICENSE scripts/linux/common.sh; do
+for file in Setup-GothicAI.sh Start-GothicAI.sh Check-Microphone.sh START_HERE.linux.ru.md START_HERE.linux.en.md LICENSE scripts/linux/common.sh scripts/linux/microphone_check.py; do
   copy_from_repo "$file"
 done
 
@@ -251,10 +252,10 @@ pack_stage() {
     grep -Eq "^-rwx.* $name/$needed\$" <<< "$listing" || fail "the archive lacks an executable $name/$needed"
   done
   if [[ "$name" == "$NAME" ]]; then
-    for needed in Setup-GothicAI.sh Start-GothicAI.sh; do
+    for needed in Setup-GothicAI.sh Start-GothicAI.sh Check-Microphone.sh; do
       grep -Eq "^-rwx.* $name/$needed\$" <<< "$listing" || fail "the archive lacks an executable $name/$needed"
     done
-    for needed in server/uv.lock launcher/core/uv.lock START_HERE.linux.ru.md START_HERE.linux.en.md scripts/linux/common.sh; do
+    for needed in server/uv.lock launcher/core/uv.lock START_HERE.linux.ru.md START_HERE.linux.en.md scripts/linux/common.sh scripts/linux/microphone_check.py; do
       grep -Eq " $name/$needed\$" <<< "$listing" || fail "the archive lacks $name/$needed"
     done
   fi
