@@ -689,11 +689,17 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     conflict_keys = {(c.domain, c.target_id, c.field, c.previous_mod_id, c.mod_id) for c in diag.conflicts}
     assert ("items", "base_gothic:itmw_1h_sld_sword", "damage.edge", "patch_a", "patch_b") in conflict_keys
     assert ("items", "base_gothic:itmi_apple", "damage.edge", "patch_a", "patch_b") in conflict_keys
-    assert ("recipes", "base_gothic:rec_sword", "ingredients[base_gothic:itmi_ore]", "patch_a", "patch_b") in conflict_keys
+    assert (
+        "recipes",
+        "base_gothic:rec_sword",
+        "ingredients[base_gothic:itmi_ore]",
+        "patch_a",
+        "patch_b",
+    ) in conflict_keys
     assert ("rules", "base_gothic:rules", "progression.lp_per_level", "patch_a", "patch_b") in conflict_keys
     assert ("guilds", "guild_config", "max_guilds", "patch_a", "patch_b") in conflict_keys
 
-    # strings default text normalization (`ou` -> `strings`, `text` -> `text.default`) and `disable` (`disabled`)
+    # strings default text normalization (`ou` -> `strings`, `text` -> `text.default`) and `disable`
     str_entries = [p for p in diag.provenance if p.target_id == "base_gothic:str_greet"]
     assert [(p.domain, p.field, p.op) for p in str_entries] == [
         ("strings", "text.default", "merge"),
@@ -717,7 +723,15 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (rem_a / "patches").mkdir(parents=True)
     (rem_b / "patches").mkdir(parents=True)
     (rem_a / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 2}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 2,
+            }]
+        }),
         encoding="utf-8",
     )
     (rem_b / "patches" / "p.json").write_text(
@@ -752,11 +766,27 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (game_dir / "patches").mkdir()
     (addon_dir / "patches").mkdir()
     (game_dir / "patches" / "game_balance.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 100}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "my_game:sword",
+                "op": "set",
+                "field": "value",
+                "value": 100,
+            }]
+        }),
         encoding="utf-8",
     )
     (addon_dir / "patches" / "addon_balance.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 250}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "my_game:sword",
+                "op": "set",
+                "field": "value",
+                "value": 250,
+            }]
+        }),
         encoding="utf-8",
     )
     sg_inv = inspect_mods(sg_mods, active_game_dir=game_dir)
@@ -769,18 +799,38 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     # Regression 1: Same-mod child edit before parent `set` still detects earlier cross-mod child conflict.
     pc_mods = tmp_path / "pc_mods"
     pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    pc_b = _write_mod(pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"], patches=["patches/b.json"])
+    pc_b = _write_mod(
+        pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"], patches=["patches/b.json"]
+    )
     (pc_a / "patches").mkdir()
     (pc_b / "patches").mkdir()
     (pc_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"edge": 50}}}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmw_1h_sld_sword",
+                "op": "merge",
+                "set": {"damage": {"edge": 50}},
+            }]
+        }),
         encoding="utf-8",
     )
     (pc_b / "patches" / "b.json").write_text(
         json.dumps({
             "patches": [
-                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"blunt": 10}}},
-                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "set", "field": "damage", "value": {"edge": 90, "blunt": 20}},
+                {
+                    "domain": "items",
+                    "target": "base_gothic:itmw_1h_sld_sword",
+                    "op": "merge",
+                    "set": {"damage": {"blunt": 10}},
+                },
+                {
+                    "domain": "items",
+                    "target": "base_gothic:itmw_1h_sld_sword",
+                    "op": "set",
+                    "field": "damage",
+                    "value": {"edge": 90, "blunt": 20},
+                },
             ]
         }),
         encoding="utf-8",
@@ -795,8 +845,22 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     # Regression 2: Domain inference reads manifest-declared custom filenames (e.g. data/weapons.json).
     inf_mods = tmp_path / "inf_mods"
     inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^3.0", data=["data/weapons.json"])
-    inf_p1 = _write_mod(inf_mods, "inf_p1", version="1.0.0", sdk_api="^3.0", load_after=["inf_base"], patches=["patches/p1.json"])
-    inf_p2 = _write_mod(inf_mods, "inf_p2", version="1.0.0", sdk_api="^3.0", load_after=["inf_p1"], patches=["patches/p2.json"])
+    inf_p1 = _write_mod(
+        inf_mods,
+        "inf_p1",
+        version="1.0.0",
+        sdk_api="^3.0",
+        load_after=["inf_base"],
+        patches=["patches/p1.json"],
+    )
+    inf_p2 = _write_mod(
+        inf_mods,
+        "inf_p2",
+        version="1.0.0",
+        sdk_api="^3.0",
+        load_after=["inf_p1"],
+        patches=["patches/p2.json"],
+    )
     (inf_base / "data").mkdir()
     (inf_base / "data" / "weapons.json").write_text(
         json.dumps({"items": [{"id": "inf_base:claymore", "name": "Claymore"}]}),
@@ -806,11 +870,26 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (inf_p2 / "patches").mkdir()
     # p1 omits `domain`; p2 specifies `domain: "items"` -> must infer "items" and detect conflict.
     (inf_p1 / "patches" / "p1.json").write_text(
-        json.dumps({"patches": [{"target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 300}]}),
+        json.dumps({
+            "patches": [{
+                "target": "inf_base:claymore",
+                "op": "set",
+                "field": "base_value",
+                "value": 300,
+            }]
+        }),
         encoding="utf-8",
     )
     (inf_p2 / "patches" / "p2.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 450}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "inf_base:claymore",
+                "op": "set",
+                "field": "base_value",
+                "value": 450,
+            }]
+        }),
         encoding="utf-8",
     )
     inf_inv = inspect_mods(inf_mods)
@@ -826,11 +905,26 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (ing_a / "patches").mkdir(parents=True)
     (ing_b / "patches").mkdir(parents=True)
     (ing_a / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "add_ingredient", "item": "gothic:itmi_gold", "count": 1}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "recipes",
+                "target": "base_gothic:rec_x",
+                "op": "add_ingredient",
+                "item": "gothic:itmi_gold",
+                "count": 1,
+            }]
+        }),
         encoding="utf-8",
     )
     (ing_b / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "remove_ingredient", "item": "base_gothic:itmi_gold"}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "recipes",
+                "target": "base_gothic:rec_x",
+                "op": "remove_ingredient",
+                "item": "base_gothic:itmi_gold",
+            }]
+        }),
         encoding="utf-8",
     )
     ing_diag = scan_patch_provenance([("ing_a", ing_a), ("ing_b", ing_b)])
@@ -842,7 +936,14 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (huge_dir / "patches").mkdir(parents=True)
     huge_set = {f"k_{i}": i for i in range(8000)}
     (huge_dir / "patches" / "huge.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "merge", "set": huge_set}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "merge",
+                "set": huge_set,
+            }]
+        }),
         encoding="utf-8",
     )
     huge_diag = scan_patch_provenance([("huge_mod", huge_dir)])
@@ -856,11 +957,27 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (un_a / "patches").mkdir()
     (un_b / "patches").mkdir()
     (un_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 5}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 5,
+            }]
+        }),
         encoding="utf-8",
     )
     (un_b / "patches" / "scratch.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 99}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 99,
+            }]
+        }),
         encoding="utf-8",
     )
     un_inv = inspect_mods(un_mods)
@@ -872,7 +989,15 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (deep_dir / "patches").mkdir(parents=True)
     deep_field = ".".join(["a"] * 8000)
     (deep_dir / "patches" / "deep.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": deep_field, "value": 1}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": deep_field,
+                "value": 1,
+            }]
+        }),
         encoding="utf-8",
     )
     deep_diag = scan_patch_provenance([("deep_mod", deep_dir)], max_edits=1)
@@ -896,15 +1021,32 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    r_b = _write_mod(rules_mods, "r_b", version="1.0.0", sdk_api="^3.0", load_after=["r_a"], patches=["patches/b.json"])
+    r_b = _write_mod(
+        rules_mods, "r_b", version="1.0.0", sdk_api="^3.0", load_after=["r_a"], patches=["patches/b.json"]
+    )
     (r_a / "patches").mkdir()
     (r_b / "patches").mkdir()
     (r_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "rules", "target": "rules", "op": "merge", "set": {"lp_per_level": 12}}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "rules",
+                "target": "rules",
+                "op": "merge",
+                "set": {"lp_per_level": 12},
+            }]
+        }),
         encoding="utf-8",
     )
     (r_b / "patches" / "b.json").write_text(
-        json.dumps({"patches": [{"domain": "rules", "target": "demo:rules", "op": "set", "field": "lp_per_level", "value": 15}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "rules",
+                "target": "demo:rules",
+                "op": "set",
+                "field": "lp_per_level",
+                "value": 15,
+            }]
+        }),
         encoding="utf-8",
     )
     r_inv = inspect_mods(rules_mods, active_game_dir=r_game)
@@ -913,7 +1055,8 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert r_inv.patches.conflicts[0].previous_mod_id == "r_a"
     assert r_inv.patches.conflicts[0].mod_id == "r_b"
 
-    # Regression 8 (#2191): _expand_patch_fields respects remaining max_edits budget and oversized patch files are skipped.
+    # Regression 8 (#2191): _expand_patch_fields respects remaining max_edits budget,
+    # and oversized patch files are skipped.
     huge_set = {f"k{i}": i for i in range(500)}
     bounded_fields = mods._expand_patch_fields(
         "items", "merge", {"target": "base_gothic:itmi_gold", "set": huge_set}, max_fields=7

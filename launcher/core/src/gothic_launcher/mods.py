@@ -517,7 +517,10 @@ def _infer_target_domains_and_rules_id(
     *,
     max_bytes: int = MAX_INFER_JSON_BYTES,
 ) -> tuple[dict[str, str], str]:
-    """Bounded scan of manifest-declared `data`/`ui` files, retaining only requested targets and active `rules.id`."""
+    """Bounded scan of manifest-declared `data`/`ui` files.
+
+    Retains only requested targets and active `rules.id`.
+    """
     id_to_domain: dict[str, str] = {}
     active_rules_id = "base_gothic:rules"
     if not needed_targets and not need_rules_id:
@@ -594,7 +597,11 @@ def _infer_target_domains_and_rules_id(
                 continue
             if need_rules_id and isinstance(raw, dict):
                 rules_val = raw.get("rules")
-                if isinstance(rules_val, dict) and isinstance(rules_val.get("id"), str) and rules_val["id"].strip():
+                if (
+                    isinstance(rules_val, dict)
+                    and isinstance(rules_val.get("id"), str)
+                    and rules_val["id"].strip()
+                ):
                     active_rules_id = canonical_alias_id(rules_val["id"].strip())
             if needed_targets:
                 for key, domain in collection_domains:
