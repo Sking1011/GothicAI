@@ -37,7 +37,7 @@ Gothic AI itself needs no administrator privileges and installs nothing system-w
 
 - **Missing `libvulkan.so.1` during setup or no game window.** Install your distribution's Vulkan driver for your GPU. Check it with `vulkaninfo --summary` from the `vulkan-tools` package.
 - **A `GLIBC_2.3x` error.** Your distribution is too old. Use glibc 2.35 or later.
-- **NPCs cannot hear you.** Install PortAudio as described above and select your microphone as the default input device in sound settings.
+- **NPCs cannot hear you.** Run `./Check-Microphone.sh` from the Gothic AI directory. It checks PortAudio, the default input device and support for the game's audio format (16 kHz, 1 channel, `int16`); it records nothing, changes no settings and does not check volume, signal level or speech recognition. Normal launch without a microphone continues to work.
 - **Mods installed in Gothic II.** If there are extra `.vdf` archives under `Data`, point setup to a clean copy with `./Setup-GothicAI.sh --game-dir "path to Gothic II"`. Linux has no separate command for creating a mod-free profile yet.
 - **Changing your Inworld key.** Run `./Setup-GothicAI.sh --change-key`.
 - **Other problems.** Each run writes logs to `~/.local/state/gothic-ai/logs`. Describe the problem in a [GitHub issue](https://github.com/kaifaty/GothicAI/issues) and attach the terminal output and logs from the last run.
