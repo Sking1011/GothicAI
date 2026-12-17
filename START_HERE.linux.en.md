@@ -6,7 +6,7 @@
 
 - 64-bit Linux on x86-64 with glibc 2.35 or later. This includes Ubuntu 22.04+, Debian 12+, Fedora 36+, SteamOS 3 and similar distributions. Check your glibc version with `ldd --version`.
 - A graphics driver with Vulkan support (`libvulkan.so.1`). Use Mesa for AMD or Intel, or the NVIDIA driver for NVIDIA cards.
-- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text and original voices. AI dialogue currently targets Russian. A Proton installation works too. Gothic AI uses only the game files and never launches the original Gothic II.
+- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text, original voices and, in builds from current `main` (not older release archives), the default AI dialogue language — speech recognition, NPC replies, subtitles and Inworld synthesis. You can override the spoken language with `game.language` or `GAME_LANG` (`ru` or `pl`), while voice samples still come from the installed dub. Full in-game Polish voice verification is tracked in [#2077](https://github.com/kaifaty/GothicAI/issues/2077). A Proton installation works too. Gothic AI uses only the game files and never launches the original Gothic II.
 - A ChatGPT subscription and an Inworld API key. Inworld recognizes player speech and voices NPCs.
 - Internet access to download Python and libraries during setup and to get NPC responses and voices during play.
 - A microphone and PortAudio. Install it with `sudo apt install libportaudio2` (Ubuntu or Debian), `sudo dnf install portaudio` (Fedora) or `sudo pacman -S portaudio` (Arch). Without PortAudio the game runs, but NPCs cannot hear you.
