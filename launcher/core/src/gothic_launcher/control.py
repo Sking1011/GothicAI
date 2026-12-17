@@ -90,6 +90,7 @@ from .mods import (
     install_from_url,
     installed_games,
     remove_mod,
+    resolve_game_profile,
     toggle_mod,
 )
 from .settings import CONFIG_DIR, Config, Secrets, Settings
