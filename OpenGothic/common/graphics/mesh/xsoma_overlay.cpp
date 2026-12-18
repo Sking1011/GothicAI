@@ -290,12 +290,20 @@ void XsomaPose::composeOverlays(uint64_t now) {
   if(activeCount == 0)
     return;
 
-  std::sort(order.begin(), order.begin() + std::ptrdiff_t(activeCount),
-            [&](size_t a, size_t b) {
-              if(overlaySlots[a].layer != overlaySlots[b].layer)
-                return overlaySlots[a].layer < overlaySlots[b].layer;
-              return overlaySlots[a].startTick < overlaySlots[b].startTick;
-              });
+  auto before = [&](size_t a, size_t b) {
+    if(overlaySlots[a].layer != overlaySlots[b].layer)
+      return overlaySlots[a].layer < overlaySlots[b].layer;
+    return overlaySlots[a].startTick < overlaySlots[b].startTick;
+  };
+  for(size_t i = 1; i < activeCount; ++i) {
+    const size_t key = order[i];
+    size_t j = i;
+    while(j > 0 && before(key, order[j - 1])) {
+      order[j] = order[j - 1];
+      --j;
+      }
+    order[j] = key;
+    }
 
   for(size_t oi = 0; oi < activeCount; ++oi) {
     OverlaySlot& s = overlaySlots[order[oi]];
