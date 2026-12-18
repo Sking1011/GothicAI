@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+from gothic_common.env import load_env_file
+
 from . import base, originals
 from .audio import to_wav
 from .loudness import TARGET_LUFS, Leveler
@@ -19,23 +21,6 @@ from .service import DEFAULT_ORIGINAL_VOICES, ORIGINAL_SAMPLES, TtsService, dub_
 from .synthesizer import Synthesizer
 
 log = logging.getLogger("gothic_tts")
-
-
-def load_env_file(start: Path | None = None) -> Path | None:
-    """Reads the nearest `.env` at or above `start`.
-
-    API keys and local settings live in the repository root's `.env`;
-    variables already set in the environment win."""
-    here = start or Path.cwd()
-    for d in (here, *here.parents):
-        path = d / ".env"
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8-sig").splitlines():
-                key, sep, value = line.strip().removeprefix("export ").partition("=")
-                if sep and key and not key.startswith("#"):
-                    os.environ.setdefault(key.strip(), value.strip().strip("'\""))
-            return path
-    return None
 
 
 def _synthesizer(args: argparse.Namespace) -> Synthesizer:

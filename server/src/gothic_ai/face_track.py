@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
+from gothic_common.constants import A2F_DEFAULT_EMOTIONS, A2F_EMOTIONS, check_a2f_emotion
 
 from .protocol import Mood, SayFaceCmd
 
@@ -53,19 +54,10 @@ ARKIT_SHAPES = (
 ).split()
 
 # emotions of Audio2Face v3.0
-EMOTIONS = frozenset(
-    ("amazement", "anger", "cheekiness", "disgust", "fear", "grief", "joy", "outofbreath", "pain", "sadness")
-)
+EMOTIONS = A2F_EMOTIONS
 
 # the line's mood -> the label the track is made with; empty: neutral (no label)
-DEFAULT_EMOTIONS: dict[str, str] = {
-    "neutral": "",
-    "friendly": "joy:0.6",
-    "angry": "anger:0.8",
-    "hostile": "anger:0.8,disgust:0.4",
-    "afraid": "fear:0.8",
-    "pain": "pain:0.8",
-}
+DEFAULT_EMOTIONS: dict[str, str] = dict(A2F_DEFAULT_EMOTIONS)
 
 FAKE_FULL_RMS = 8000.0  # fake: this loudness of a frame opens the jaw fully
 
@@ -82,18 +74,7 @@ def a2f_url(url: str | None, decider_url: str | None) -> str | None:
     return f"http://{host}:{A2F_PORT}" if host else None
 
 
-def check_emotion(label: str) -> str:
-    """`anger:0.8,disgust:0.3` as the service takes it; empty: neutral. ValueError for anything else."""
-    label = label.strip()
-    if not label:
-        return ""
-    for item in label.split(","):
-        name, sep, value = item.strip().partition(":")
-        if not sep or name not in EMOTIONS:
-            raise ValueError(f"unknown emotion {item.strip()!r} (one of {', '.join(sorted(EMOTIONS))})")
-        if not 0.0 <= float(value) <= 1.0:
-            raise ValueError(f"emotion strength out of 0..1: {item.strip()!r}")
-    return ",".join(item.strip() for item in label.split(","))
+check_emotion = check_a2f_emotion
 
 
 def emotion_table(overrides: Iterable[str] = ()) -> dict[str, str]:

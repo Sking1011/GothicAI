@@ -278,10 +278,24 @@ wheels = [
 ]
 
 [[package]]
+name = "gothic-common"
+version = "0.1.0"
+source = { editable = "../libs/gothic-common" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "ruff", specifier = ">=0.17.0" },
+]
+
+[[package]]
 name = "gothic-tts"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "gothic-common" },
     { name = "httpx" },
     { name = "numpy" },
     { name = "websockets" },
@@ -302,6 +316,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiortc", marker = "extra == 'codex'", specifier = ">=1.15.0" },
+    { name = "gothic-common", editable = "../libs/gothic-common" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "numpy", specifier = ">=2.5.4" },
     { name = "websockets", specifier = ">=17.2" },

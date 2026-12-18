@@ -10,6 +10,8 @@ import sys
 import time
 from pathlib import Path
 
+from gothic_common.env import load_env_file
+
 from .audio import RATE, read_wav, resample
 from .laughter import DEFAULT_URL, RemoteLaughter
 from .providers import PROVIDERS, AsrError, make_provider
@@ -22,21 +24,6 @@ log = logging.getLogger("gothic_asr")
 DEFAULT_PROVIDER = "inworld"
 DEFAULT_FALLBACK = "chatgpt"
 CHUNK_S = 0.1
-
-
-def load_env_file(start: Path | None = None) -> Path | None:
-    """Reads the nearest `.env` at or above `start` (local settings live in the repository root's `.env`).
-    Variables already set in the environment win."""
-    here = start or Path.cwd()
-    for d in (here, *here.parents):
-        path = d / ".env"
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8-sig").splitlines():
-                key, sep, value = line.strip().removeprefix("export ").partition("=")
-                if sep and key and not key.startswith("#"):
-                    os.environ.setdefault(key.strip(), value.strip().strip("'\""))
-            return path
-    return None
 
 
 def _recognizer(args: argparse.Namespace) -> Recognizer:
