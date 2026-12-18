@@ -932,8 +932,10 @@ void testJsonBuilderAndLineLibraryHelpers() {
      .boolean("fp",false)
    .end()
    .endArray();
-  const auto doc = parseJson(b.finish());
-  CHECK(doc.IsArray() && doc.Size()==1);
+  const auto encoded = b.finish();
+  rapidjson::Document doc;
+  doc.Parse(encoded.data(),encoded.size());
+  CHECK(!doc.HasParseError() && doc.IsArray() && doc.Size()==1);
   CHECK(std::string_view(doc[0]["name"].GetString())=="WP_\"QUOTE\"\\SLASH");
   CHECK(std::string_view(doc[0]["room"].GetString())=="SECTOR\nLINE");
   CHECK(doc[0]["x"].GetInt()==42);
