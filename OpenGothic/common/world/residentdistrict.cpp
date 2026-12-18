@@ -1598,6 +1598,8 @@ void ResidentDistrict::tick(World& owner) {
         continue;
       toReturn.push_back(id);
       }
+    std::sort(toReturn.begin(),toReturn.end());
+    toReturn.erase(std::unique(toReturn.begin(),toReturn.end()),toReturn.end());
     for(uint32_t id:toReturn)
       dematerializeResident(owner,id);
     }

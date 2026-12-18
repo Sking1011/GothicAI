@@ -433,7 +433,7 @@ class VisualObjects final {
       bool               joint = false;
       };
     std::vector<ImpostorPub>      impostorPub[Resources::MaxFramesInFlight];
-    std::unordered_set<size_t> objectsFree;
+    std::vector<size_t>        objectsFree;
     mutable std::recursive_mutex textureSync;
     ChunkResidency*            textureResidency = nullptr;
     uint64_t                   textureSubscription = 0;

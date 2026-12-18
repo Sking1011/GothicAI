@@ -216,6 +216,7 @@ class Ragdoll final {
     void finishKinematicStep();
     void sampleBirth(float deltaSeconds);
     size_t boneForBodyId(uint32_t id) const;
+    uint32_t partBodyIdRaw(size_t partIndex) const;
     std::vector<uint32_t> diagnosticBodyIds() const;
     void recordImpactSpeed(float speed);
     Npc* noiseNpc() const;

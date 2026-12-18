@@ -874,10 +874,11 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
   }
 
 size_t VisualObjects::implAlloc() {
-  if(!objectsFree.empty()) {
-    auto id = *objectsFree.begin();
-    objectsFree.erase(objectsFree.begin());
-    return id;
+  while(!objectsFree.empty()) {
+    const size_t id = objectsFree.back();
+    objectsFree.pop_back();
+    if(id<objects.size() && objects[id].isEmpty())
+      return id;
     }
 
   objects.resize(objects.size()+1);
@@ -943,14 +944,12 @@ void VisualObjects::free(size_t id) {
     }
 
   obj = Object();
-  while(objects.size()>0) {
-    if(!objects.back().isEmpty())
-      break;
+  while(!objects.empty() && objects.back().isEmpty())
     objects.pop_back();
-    objectsFree.erase(objects.size());
-    }
-  if(id<objects.size())
-    objectsFree.insert(id);
+  if(objects.empty())
+    objectsFree.clear();
+  else if(id<objects.size())
+    objectsFree.push_back(id);
   }
 
 InstanceStorage::Id VisualObjects::alloc(size_t size) {

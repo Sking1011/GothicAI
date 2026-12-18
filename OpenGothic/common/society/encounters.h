@@ -1,9 +1,12 @@
 #pragma once
 
 #include "combat.h"
+#include "../utils/deadlineheap.h"
 
-#include <map>
-#include <set>
+#include <optional>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace Society::Combat {
 
@@ -25,10 +28,19 @@ class Encounters {
     Encounter take(uint32_t id);
 
   private:
-    Millis now_;
-    std::map<uint32_t,Encounter> encounters_;
-    std::map<uint32_t,uint32_t> owners_;
-    std::set<std::pair<Millis,uint32_t>> pending_;
+    using DeadlineHeap = IndexedDeadlineHeap<Millis,uint32_t,uint32_t>;
+    struct Slot {
+      uint32_t                 id         = 0;
+      uint32_t                 heapHandle = DeadlineHeap::InvalidHandle;
+      std::optional<Encounter> encounter;
+      };
+
+    Millis                                 now_;
+    std::vector<Slot>                      slots_;
+    std::vector<uint32_t>                  freeSlots_;
+    std::unordered_map<uint32_t,uint32_t>  slotById_;
+    std::unordered_map<uint32_t,uint32_t>  owners_;
+    DeadlineHeap                           pending_;
 };
 
 }
