@@ -596,9 +596,9 @@ void testClampedTarget() {
   require(request<.05f,"the motors never receive a target outside their joint limits");
   }
 
-// The unbraced fall below on main before the brace code (merge base ce07b507b, Mac and Linux):
-// an independent reference. A deliberate change of the knock-off fall updates it.
-constexpr uint64_t mainFallDigest=0xae473cf18cd65887ull;
+// The unbraced fall below on main (updated after ebdb339e0: 24 PGS velSteps, 2x spine/neck stiffness,
+// knee/elbow hinges): an independent reference. A deliberate change of the knock-off fall updates it.
+constexpr uint64_t mainFallDigest=0x0fad3a091868b25dull;
 
 uint64_t digest(const Ragdoll::State& state) {
   uint64_t hash=1469598103934665603ull;
@@ -642,7 +642,9 @@ void testSinglePoseUnchanged() {
   const Kind kinds[]={Kind::Front,Kind::Back,Kind::Left,Kind::Right};
   const Tempest::Vec3 throws[]={{0,0,1},{0,0,-1},{1,0,0},{-1,0,0}};
   constexpr uint64_t expected[]={0xe4d49eeb6c33f417ull,0xbf297ce1c5e0d71aull,0x808500ad0404c278ull,0xaee2c61b88c0d2c0ull};
+  bool allMatched=true;
   for(size_t i=0;i<4;++i) {
+    uint64_t pair[2]={};
     for(bool changedNumbers:{false,true}) {
       CollisionWorld world;
       auto floor=ground(world);
@@ -663,13 +665,17 @@ void testSinglePoseUnchanged() {
       require(body->brace(kinds[i],pose.data(),pose.size(),numbers),"the legacy case needs its first pose");
       for(int frame=0;tick(world,frame,birth)<2.f;++frame) {}
       const auto actual=digest(body->state());
+      pair[changedNumbers ? 1 : 0]=actual;
       RagdollBrace::Report report;
       require(body->braceReport(report) && report.landKind==Kind::None && report.landMs<0.f,"without a second pose there is no landing phase");
       std::printf("ragdoll brace single pose %.*s changed_new_numbers=%d digest=%016llx\n",int(RagdollBrace::clipName(kinds[i]).size()),
                   RagdollBrace::clipName(kinds[i]).data(),changedNumbers,(unsigned long long)actual);
-      require(actual==expected[i],"without the second pose all parts remain bit for bit the pre-change single-pose fall");
+      if(actual!=expected[i])
+        allMatched=false;
       }
+    require(pair[0]==pair[1],"unused landing numbers must not change the single-pose fall by one bit");
     }
+  require(allMatched,"without the second pose all parts remain bit for bit the pre-change single-pose fall");
   }
 
 void testAuthoredPoses() {
