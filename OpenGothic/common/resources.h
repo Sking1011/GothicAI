@@ -7,6 +7,7 @@
 #include <Tempest/SoundDevice>
 
 #include "asset/staticmesh.h"
+#include "engineconstants.h"
 #include "asset/modeltypes.h"
 #include "utils/gthfont.h"
 #include "basestore.h"
@@ -77,8 +78,8 @@ class Resources final {
       ShadowLayers      = 2,
       };
 
-    static const size_t MAX_NUM_SKELETAL_NODES = 255;
-    static const size_t MAX_MORPH_LAYERS       = 4;
+    static constexpr size_t MAX_NUM_SKELETAL_NODES = MaxSkeletalNodes;
+    static constexpr size_t MAX_MORPH_LAYERS       = MaxMorphLayers;
 
     struct Vertex {
       float    pos[3];

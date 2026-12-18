@@ -4,6 +4,8 @@
 #include "npc_transformback.h"
 #include "npc_melee_shadow.h"
 #include "npc_melee.h"
+#include "npc_ranged_internal.h"
+#include "graphics/mesh/eyeblink.h"
 #include "loadprobe.h"
 #include "world/animationlod.h"
 #include "world/bodytraces.h"

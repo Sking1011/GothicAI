@@ -12,6 +12,8 @@
 #include <Tempest/Painter>
 #include "game/rpgvocabulary.h"
 #include "graphics/mesh/submesh/packedmesh.h"
+#include "graphics/worldview.h"
+#include "modkit/contentregistry.h"
 #include "graphics/landscapestart.h"
 #include "graphics/shaders.h"
 #include "commandline.h"
@@ -352,6 +354,10 @@ World::~World() {
   if(societyProjection)
     societyProjection->wakeAll(*this);
   wobj.wakeAllFarIdle();
+  }
+
+bool World::landscapeReady() const {
+  return !wview || wview->landscapeReady();
   }
 
 void World::updateLandscape(const Camera& camera) {
@@ -1291,13 +1297,17 @@ void World::observeItemUid(modkit::ItemUid uid) {
 modkit::ContentRegistry& World::contentRegistry() {
   if(auto* reg = GameHost::inst().sessionContentRegistry(game))
     return *reg;
-  return fallbackRegistry;
+  if(!fallbackRegistry)
+    fallbackRegistry = std::make_unique<modkit::ContentRegistry>();
+  return *fallbackRegistry;
   }
 
 const modkit::ContentRegistry& World::contentRegistry() const {
   if(const auto* reg = GameHost::inst().sessionContentRegistry(game))
     return *reg;
-  return fallbackRegistry;
+  if(!fallbackRegistry)
+    fallbackRegistry = std::make_unique<modkit::ContentRegistry>();
+  return *fallbackRegistry;
   }
 
 modkit::ModHost* World::modHost() {

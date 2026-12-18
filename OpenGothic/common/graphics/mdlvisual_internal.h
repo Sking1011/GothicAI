@@ -4,6 +4,14 @@
 #include <Tempest/Vec>
 
 #include "mdlvisual.h"
+#include "graphics/hair/hairrenderer.h"
+#include "graphics/mesh/eyeblink.h"
+#include "graphics/mesh/eyes.h"
+#include "graphics/mesh/facerig.h"
+#include "graphics/mesh/gaze.h"
+#include "graphics/mesh/listenface.h"
+#include "graphics/mesh/renderrig.h"
+#include "graphics/mesh/speechbrows.h"
 #include "graphics/mesh/xsoma_pose.h"
 
 struct MdlVisual::QuiverState final {

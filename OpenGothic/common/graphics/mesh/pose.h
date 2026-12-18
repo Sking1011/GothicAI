@@ -17,7 +17,6 @@
 #include "quiverhand.h"
 #include "flinch.h"
 #include "reach.h"
-#include "resources.h"
 
 class Skeleton;
 class SaveArchive;
@@ -204,7 +203,7 @@ class Pose final {
       bool            valid    = false;
       const Skeleton* skeleton = nullptr;
       size_t          numBones = 0;
-      Tempest::Vec3   joint[Resources::MAX_NUM_SKELETAL_NODES] = {};
+      Tempest::Vec3   joint[MaxSkeletalNodes] = {};
       std::string     layers;  // the playing animations, 'name:blendIn/blendOut' (ms), '+' between layers
       AnimBlend::Probe blend;
       };
@@ -417,10 +416,10 @@ class Pose final {
     uint64_t                       physicalCurrentTime = 0;
 
     size_t                          numBones = 0;
-    SampleStatus                    hasSamples[Resources::MAX_NUM_SKELETAL_NODES] = {};
-    asset::AnimationSample         base      [Resources::MAX_NUM_SKELETAL_NODES] = {};  // shown: raw blended by AnimBlend
-    asset::AnimationSample         raw       [Resources::MAX_NUM_SKELETAL_NODES] = {};  // what the animations give
-    Tempest::Matrix4x4              tr        [Resources::MAX_NUM_SKELETAL_NODES] = {};
+    SampleStatus                    hasSamples[MaxSkeletalNodes] = {};
+    asset::AnimationSample         base      [MaxSkeletalNodes] = {};  // shown: raw blended by AnimBlend
+    asset::AnimationSample         raw       [MaxSkeletalNodes] = {};  // what the animations give
+    Tempest::Matrix4x4              tr        [MaxSkeletalNodes] = {};
     uint64_t                        trRevision = 0;
     Tempest::Matrix4x4              pos;
   };

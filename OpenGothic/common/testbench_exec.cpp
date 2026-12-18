@@ -9,6 +9,7 @@
 #include "navbench.h"
 #include "navdemos.h"
 #include "game/gamerules.h"
+#include "modkit/contentregistry.h"
 #include "game/definitions/sounddefinitions.h"
 #include "game/archerai.h"
 #include "game/playercontrol.h"

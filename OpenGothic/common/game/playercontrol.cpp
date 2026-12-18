@@ -5,6 +5,7 @@
 #include "world/objects/item.h"
 #include "world/objects/interactive.h"
 #include "world/world.h"
+#include "modkit/contentregistry.h"
 #include "physics/dynamicworld.h"
 #include "game/meleecharge.h"
 #include "camera.h"

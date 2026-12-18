@@ -14,13 +14,11 @@
 #include "blooddecalsource.h"
 #include "physics/physicshost.h"
 
-#include "graphics/worldview.h"
 #include "graphics/lightgroup.h"
 #include "graphics/meshobjects.h"
 #include "graphics/itemview.h"
 #include "game/gamerules.h"
 #include "game/rpgvocabulary.h"
-#include "modkit/contentregistry.h"
 #include "modkit/entityid.h"
 #include "physics/dynamicworld.h"
 #include "worldobjects.h"
@@ -40,6 +38,7 @@ class GlobalEffects;
 class ParticleFx;
 class Interactive;
 class GlobalFx;
+class WorldView;
 class ClothVisual;
 class MdlVisual;
 class SocietyProjection;
@@ -50,6 +49,7 @@ struct HeroDeed;
 struct ItemRecord;
 struct FocusRecord;
 namespace modkit {
+class ContentRegistry;
 class ModHost;
 struct QuestRuntimeState;
 }
@@ -160,7 +160,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     const NpcSimTiers::Stats& npcSimTierStats() const { return wobj.simTierStats(); }
     void noteGraphFpLoadResolution() { wobj.noteGraphFpLoadResolution(); }
     void noteNpcGraphFallback(bool ground) { wobj.noteNpcGraphFallback(ground); }
-    bool                 landscapeReady() const { return !wview || wview->landscapeReady(); }
+    bool                 landscapeReady() const;
 
     void                 load(Serialize& fin );
     void                 save(Serialize& fout);
@@ -519,7 +519,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     std::vector<SpellField>               spellFields;
     std::unique_ptr<Npc>                  lvlInspector;
     modkit::IdGenerator                   fallbackModIds;
-    modkit::ContentRegistry               fallbackRegistry;
+    mutable std::unique_ptr<modkit::ContentRegistry> fallbackRegistry;
 
     auto         roomAt(const asset::BspNode &node) -> std::string_view;
     auto         portalAt(std::string_view tag) -> BspSector*;

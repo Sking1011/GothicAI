@@ -1,6 +1,7 @@
 #include "loadprobe.h"
 #include "appcadence.h"
 #include "mainwindow.h"
+#include "graphics/worldview.h"
 #include "gamemusic.h"
 #include "ui/standalonemenu.h"
 

@@ -307,6 +307,10 @@ bool MdlVisual::updateFootIk(Npc& npc, World& world, uint64_t dt, bool alignedTo
   return changed;
   }
 
+bool MdlVisual::hasGaze() const {
+  return Gaze::isEnabled() && gazeValid;
+  }
+
 bool MdlVisual::updateGaze(Npc& npc, uint64_t dt) {
   auto* xp = xsomaPose();
   const bool xpActive = (xp!=nullptr && xp->isActive());

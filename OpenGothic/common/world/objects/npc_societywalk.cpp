@@ -1,5 +1,7 @@
 #include "npc.h"
+#include "npc_ranged_internal.h"
 
+#include "graphics/mesh/eyeblink.h"
 #include "game/bodycontroller.h"
 #include "game/npckeys.h"
 #include "world/world.h"

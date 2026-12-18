@@ -1,4 +1,5 @@
 #include "world.h"
+#include "graphics/worldview.h"
 #include "physics/terrainwindow.h"
 #include "game/rpgvocabulary.h"
 #include "objects/item.h"
