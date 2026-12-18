@@ -1,7 +1,10 @@
+import ast
+import importlib
 import json
 import shutil
 import subprocess
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
@@ -952,3 +955,38 @@ def test_v40_broken_trace_has_age_and_no_culprit(age):
         "id", "kind", "name", "waypoint", "distance", "hero_cm", "from_hero", "age", "npc",
     }
     assert trace.npc is None  # v58's field is a dead body's id, absent from debris
+
+
+def test_protocol_package_enforces_two_layer_dag_and_complete_reexports():
+    import gothic_ai.protocol as proto
+
+    pkg_dir = Path(proto.__file__).resolve().parent
+    submodules = ("core", "dialogue", "story", "crime", "body", "modkit")
+    loaded = {}
+    for name in submodules:
+        source = (pkg_dir / f"{name}.py").read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=f"{name}.py")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level > 0:
+                assert name != "core", "protocol.core must not import sibling protocol modules"
+                assert node.level == 1 and node.module == "core", (
+                    f"protocol.{name} may only import from .core, got level={node.level} mod={node.module}"
+                )
+        loaded[name] = importlib.import_module(f"gothic_ai.protocol.{name}")
+
+    # Every symbol in protocol.__all__ resolves and matches its defining submodule.
+    assert proto.__all__
+    for sym in proto.__all__:
+        obj = getattr(proto, sym)
+        if sym in {"GameMessage", "parse_game_message"}:
+            continue
+        owners = [m for m in loaded.values() if hasattr(m, sym) and getattr(m, sym) is obj]
+        assert owners, f"{sym} in protocol.__all__ does not match any protocol submodule"
+
+    # Every union member of GameMessage is exported in protocol.__all__.
+    union_type = get_args(proto.GameMessage)[0]
+    members = get_args(union_type)
+    assert len(members) >= 40
+    for member in members:
+        assert member.__name__ in proto.__all__
+        assert getattr(proto, member.__name__) is member
