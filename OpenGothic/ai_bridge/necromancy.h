@@ -9,6 +9,8 @@
 #include <string>
 #include <string_view>
 
+#include "modkit/entityid.h"
+
 class Npc;
 class World;
 
@@ -59,9 +61,9 @@ class Necromancy final {
     Stage       stage     = Stage::Idle;
     uint64_t    since     = 0;  // world ms the stage began
     uint64_t    nextCast  = 0;
-    uint64_t    castFrom  = 0;  // the first cast (after the npc's last words), 0: not yet
-    Npc*        caster    = nullptr;
-    int32_t     heroHp    = 0;  // when the cast began: a hit shows as less
+    uint64_t         castFrom  = 0;  // the first cast (after the npc's last words), 0: not yet
+    modkit::EntityId casterId;
+    int32_t          heroHp    = 0;  // when the cast began: a hit shows as less
     std::string spell;
     Card        card;
 

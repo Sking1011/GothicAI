@@ -13,6 +13,7 @@
 
 #include "game/rpgvocabulary.h"
 #include "game/scripttypes.h"
+#include "modkit/entityid.h"
 
 class Npc;
 class World;
@@ -74,13 +75,13 @@ class NpcController final {
       size_t          count    = 0;
       ScriptFn        state;            // fight/flee: the script state that runs it
       uint64_t        stateStart = 0;   // fight/flee: startup clock after queued speech
-      const Npc*      targetNpc = nullptr; // fight/flee: exactly whom (symbols of monsters are shared)
+      modkit::EntityId targetNpcId;     // fight/flee: exactly whom (symbols of monsters are shared)
       std::string     animation;
       uint64_t        holdMs = 0;
       uint64_t        heldAt = 0;
       bool            entered  = false; // the npc is in that state already
       // use_chest (v28): the chest, what to take out and put in (item, count), how far it got
-      Interactive*    chest    = nullptr;
+      modkit::EntityId chestId;
       std::vector<std::pair<size_t,size_t>> take, put;
       bool            opened   = false; // the items have moved, it closes the chest now
       bool            relock   = false; // its lock was opened for its owner: locked again after
@@ -101,7 +102,7 @@ class NpcController final {
     struct Controlled final {
       size_t                instance = 0;
       std::string           symbol;
-      Npc*                  npc      = nullptr;
+      modkit::EntityId      npcId;
       std::optional<Action> act;
       std::optional<Follow> follow;
       uint64_t              nextSnapshot = 0;
@@ -111,25 +112,25 @@ class NpcController final {
     Controlled* find(std::string_view symbol);
     const Controlled* find(std::string_view symbol) const;
 
-    bool startAction(World& world, Controlled& c, Action& a, const rapidjson::Value& args, std::string& err);
-    void planNpcWalk(World& world, Controlled& c, Action& a, Npc& target, bool byWay);
-    void updateAction(World& world, Controlled& c, uint64_t now);
-    void updateStateAction(World& world, Controlled& c, uint64_t now);
-    bool startScriptState(World& world, Controlled& c, Action& a, std::string_view state, const rapidjson::Value& args,
+    bool startAction(World& world, Controlled& c, Npc& npc, Action& a, const rapidjson::Value& args, std::string& err);
+    void planNpcWalk(World& world, Controlled& c, Npc& npc, Action& a, Npc& target, bool byWay);
+    void updateAction(World& world, Controlled& c, Npc& npc, uint64_t now);
+    void updateStateAction(World& world, Controlled& c, Npc& npc, uint64_t now);
+    bool startScriptState(World& world, Controlled& c, Npc& npc, Action& a, std::string_view state, const rapidjson::Value& args,
                           std::string& err);
-    void regainControl(Controlled& c);
+    void regainControl(Npc* npc, Controlled& c);
     void keepHeroPace(World& world, Npc& npc);
-    void updateFollow(World& world, Controlled& c, uint64_t now);
-    void stopFollow(Controlled& c, std::string_view reason);
-    bool giveItem(World& world, Controlled& c, const Action& a, std::string& err);
-    void finishAction(Controlled& c, std::string_view status, std::string_view detail, double distance = -1);
-    void useChest(World& world, Controlled& c, Action& a);
-    void release(Controlled& c, bool resumeRoutine);
+    void updateFollow(World& world, Controlled& c, Npc& npc, uint64_t now);
+    void stopFollow(Npc* npc, Controlled& c, std::string_view reason);
+    bool giveItem(World& world, Npc& npc, const Action& a, std::string& err);
+    void finishAction(World* world, Controlled& c, std::string_view status, std::string_view detail, double distance = -1);
+    void useChest(World& world, Controlled& c, Npc& npc, Action& a);
+    void release(Npc* npc, Controlled& c, bool resumeRoutine);
 
     void emitDetached(std::string_view symbol, std::string_view reason);
     void emitActionResult(std::string_view id, std::string_view npc, std::string_view status,
                           std::string_view detail, double distance);
-    void emitSnapshot(World& world, Controlled& c);
+    void emitSnapshot(World& world, Controlled& c, Npc& npc);
     void emitSnapshot(World& world, Npc& npc, std::string_view symbol, std::string_view action, bool following);
 
     Emit                                   emit;

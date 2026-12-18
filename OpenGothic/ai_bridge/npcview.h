@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
+
+#include "modkit/entityid.h"
 
 class Npc;
 class World;
@@ -30,8 +33,11 @@ class NpcView final {
     std::string views(World& world, const rapidjson::Value& npcs);
 
   private:
-    Emit     emit;
-    uint64_t next = 0;
+    Emit                          emit;
+    uint64_t                      next = 0;
+    std::vector<modkit::EntityId> pendingViewers;
+    size_t                        pendingCursor = 0;
+    std::string                   batchViews;
   };
 
 // whether `self` sees `other` now: the engine's own sight, never further than npc_view looks

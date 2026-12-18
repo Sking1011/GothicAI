@@ -183,8 +183,8 @@ bool Necromancy::start(World& world, Npc& npc, Card c, std::string spl, std::str
     error = "no skeleton in the scripts";
     return false;
     }
-  caster = &npc;
-  card   = std::move(c);
+  casterId = npc.entityId();
+  card     = std::move(c);
   spell  = std::move(spl);
   // the hero can die now (the bench and the scripts may keep him alive)
   auto& h = hero->handle();
@@ -261,7 +261,8 @@ void Necromancy::rise(World& world, Npc& hero) {
 void Necromancy::tick(World& world) {
   if(stage==Stage::Idle)
     return;
-  Npc* hero = world.player();
+  Npc* hero   = world.player();
+  Npc* caster = world.findNpcByEntityId(casterId);
   if(hero==nullptr || caster==nullptr) {
     clear();
     return;
@@ -346,8 +347,8 @@ void Necromancy::tick(World& world) {
 void Necromancy::clear() {
   if(stage!=Stage::Idle)
     GameHost::inst().setHudHidden(false);
-  stage  = Stage::Idle;
-  caster = nullptr;
+  stage    = Stage::Idle;
+  casterId = {};
   if(screen!=nullptr)
     screen->set(0.f,0.f);
   }

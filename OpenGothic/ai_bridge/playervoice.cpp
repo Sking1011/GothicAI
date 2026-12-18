@@ -79,10 +79,10 @@ void PlayerVoice::audio(World& world, const rapidjson::Value& msg, uint64_t now)
   // the voice of an npc near the hero is in the microphone too (the speakers): it does not open his mouth
   Npc* const pl = world.player();
   bool npcVoice = false;
-  for(uint32_t i=0; i<world.npcCount() && !npcVoice; ++i) {
-    const Npc* npc = world.npcById(i);
-    npcVoice = npc!=nullptr && ducks(npc==pl,npc->qDistTo(pl->position()),npc->isVoiceSounding());
-    }
+  world.detectNpc(pl->position(),DuckCm,[&](Npc& npc) {
+    if(!npcVoice && ducks(&npc==pl,npc.qDistTo(pl->position()),npc.isVoiceSounding()))
+      npcVoice = true;
+    });
   const auto     before  = chunks;
   const uint64_t startMs = durationMs();  // where the chunk lies in the utterance
   const bool     first   = append(uint32_t(rate),pcm.data(),pcm.size(),now,npcVoice);

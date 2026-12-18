@@ -117,7 +117,7 @@ int StoryWorld::spawn(World& world, const rapidjson::Value& msg, std::string& er
     int made = 0;
     for(int64_t i=0; i<count; ++i)
       if(Npc* n = world.addNpc(*id,name)) {
-        tags[tag].push_back(n);
+        tags[tag].push_back(n->entityId());
         made++;
         }
     Log::i("[story] spawned ",made," ",inst," at ",name," as ",tag);
@@ -144,7 +144,7 @@ int StoryWorld::spawn(World& world, const rapidjson::Value& msg, std::string& er
     pos.x += dist*dx - side*dz;
     pos.z += dist*dz + side*dx;
     if(Npc* n = world.addNpc(*id,pos)) {
-      tags[tag].push_back(n);
+      tags[tag].push_back(n->entityId());
       made++;
       }
     }
@@ -162,8 +162,9 @@ int StoryWorld::tag(World& world, const rapidjson::Value& msg) {
   auto& list = tags[t];
   eachString(msg,"npcs",[&](const std::string& name) {
     if(Npc* n = bySymbol(world,name)) {
-      if(std::find(list.begin(),list.end(),n)==list.end())
-        list.push_back(n);
+      const auto eid = n->entityId();
+      if(std::find(list.begin(),list.end(),eid)==list.end())
+        list.push_back(eid);
       found++;
       }
     });
@@ -396,22 +397,21 @@ std::string StoryWorld::nearby(World& world, const rapidjson::Value& msg) {
   rapidjson::StringBuffer                    buf;
   rapidjson::Writer<rapidjson::StringBuffer> w(buf);
   w.StartArray();
-  for(uint32_t i=0; i<world.npcCount(); ++i) {
-    Npc* n = world.npcById(i);
-    if(n==nullptr || n==at || n->isPlayer() || n->isDead() || n->isMonster())
-      continue;
-    const float d = distance(*at,*n);
+  world.detectNpc(at->position(),radius,[&](Npc& n) {
+    if(&n==at || n.isPlayer() || n.isDead() || n.isMonster())
+      return;
+    const float d = distance(*at,n);
     if(d>radius)
-      continue;
-    auto sym  = symbolOf(world,*n);
-    auto name = n->displayName();
+      return;
+    auto sym  = symbolOf(world,n);
+    auto name = n.displayName();
     w.StartObject();
     w.Key("npc");      w.String(sym.data(),rapidjson::SizeType(sym.size()));
     w.Key("name");     w.String(name.data(),rapidjson::SizeType(name.size()));
     w.Key("distance"); w.Int(int(d));
-    w.Key("guild");    w.Uint(n->guild());
+    w.Key("guild");    w.Uint(n.guild());
     w.EndObject();
-    }
+    });
   w.EndArray();
   return std::string(buf.GetString(),buf.GetSize());
   }
@@ -581,43 +581,55 @@ std::string StoryWorld::people(World& world) {
   return std::string(buf.GetString(),buf.GetSize());
   }
 
-void StoryWorld::tick(World& world) {
-  const uint64_t now = world.tickCount();
-  if(now>=nextScan || nextScan>now+ScanMs) {
-    nextScan = now+ScanMs;
-    // deaths: of people (a quest giver, a witness) and of the director's creatures
-    std::unordered_set<const Npc*> tagged;
-    for(auto& [tag,list] : tags)
-      for(auto* n : list)
-        tagged.insert(n);
-    for(auto& death : deaths.look(world)) {
-      Npc* n  = death.npc;
-      Npc* by = death.killer;
-      auto* sh = world.rules().storyHost();
-      if(by!=nullptr && (by->isPlayer() || (sh!=nullptr && sh->isPartyMember(*by)))) {
-        // whoever the hero killed, person or creature (v17): an npc's contract may count it. One of his
-        // companions killed counts too (v30), as the scripts give him the experience for it (ZS_Dead)
-        JsonWriter k("hero_kill");
-        k.str("npc",symbolOf(world,*n)).str("name",n->displayName())
-         .integer("guild",int64_t(n->guild())).boolean("monster",n->isMonster());
-        send(k.finish());
-        }
-      if(n->isMonster() && !tagged.count(n))
-        continue;
-      std::string tag;
-      for(auto& [t,list] : tags)
-        if(std::find(list.begin(),list.end(),n)!=list.end())
-          tag = t;
-      JsonWriter j("npc_died");
-      j.str("npc",symbolOf(world,*n)).str("name",n->displayName());
-      if(!tag.empty())
-        j.str("tag",tag);
-      j.str("killer",by==nullptr ? std::string() : by->isPlayer() ? std::string("PLAYER") : symbolOf(world,*by));
-      send(j.finish());
+void StoryWorld::onDeaths(World& world, std::span<const DeathScan::Death> list) {
+  if(list.empty())
+    return;
+  // deaths: of people (a quest giver, a witness) and of the director's creatures
+  std::unordered_set<modkit::EntityId> tagged;
+  for(const auto& [tag,ids] : tags)
+    for(const auto eid : ids)
+      tagged.insert(eid);
+  for(const auto& death : list) {
+    Npc* n  = death.npc;
+    Npc* by = death.killer;
+    if(n==nullptr)
+      continue;
+    auto* sh = world.rules().storyHost();
+    if(by!=nullptr && (by->isPlayer() || (sh!=nullptr && sh->isPartyMember(*by)))) {
+      // whoever the hero killed, person or creature (v17): an npc's contract may count it. One of his
+      // companions killed counts too (v30), as the scripts give him the experience for it (ZS_Dead)
+      JsonWriter k("hero_kill");
+      k.str("npc",symbolOf(world,*n)).str("name",n->displayName())
+       .integer("guild",int64_t(n->guild())).boolean("monster",n->isMonster());
+      send(k.finish());
       }
+    const auto eid = n->entityId();
+    if(n->isMonster() && !tagged.count(eid))
+      continue;
+    std::string tag;
+    for(const auto& [t,ids] : tags)
+      if(std::find(ids.begin(),ids.end(),eid)!=ids.end())
+        tag = t;
+    JsonWriter j("npc_died");
+    j.str("npc",symbolOf(world,*n)).str("name",n->displayName());
+    if(!tag.empty())
+      j.str("tag",tag);
+    j.str("killer",by==nullptr ? std::string() : by->isPlayer() ? std::string("PLAYER") : symbolOf(world,*by));
+    send(j.finish());
+    }
+  }
+
+void StoryWorld::tick(World& world, bool scanDeaths) {
+  const uint64_t now = world.tickCount();
+  if(scanDeaths && (now>=nextScan || nextScan>now+ScanMs)) {
+    nextScan = now+ScanMs;
+    const auto found = deaths.look(world);
+    onDeaths(world,found);
     }
   if(!tags.empty() && (now>=nextReport || nextReport>now+ReportMs)) {
-    nextReport = now+ReportMs;
+    // Stagger story_world reports +250 ms after initial tick so they don't align with roster/views.
+    const bool first = nextReport==0;
+    nextReport = now+ReportMs+(first ? 250u : 0u);
     report(world);
     }
   }
@@ -627,12 +639,14 @@ void StoryWorld::report(World& world) {
   j.array("tags");
   for(auto& [tag,list] : tags) {
     int alive = 0;
-    for(auto* n : list)
-      alive += !n->isDead();
+    for(const auto eid : list) {
+      Npc* n = world.findNpcByEntityId(eid);
+      alive += (n!=nullptr && !n->isDead());
+      }
     j.object().str("tag",tag).integer("alive",alive).integer("dead",int64_t(list.size())-alive);
     std::set<std::string> all;
-    for(auto& [owner,list] : watchers)
-      all.insert(list.begin(),list.end());
+    for(auto& [owner,wlist] : watchers)
+      all.insert(wlist.begin(),wlist.end());
     j.array("near");
     for(auto& w : all) {
       Npc* who = bySymbol(world,w);
@@ -640,13 +654,15 @@ void StoryWorld::report(World& world) {
         continue;
       // the nearest living one, and the nearest it sees (v12)
       float best = std::numeric_limits<float>::max(), seen = best;
-      for(auto* n : list)
-        if(!n->isDead()) {
+      for(const auto eid : list) {
+        Npc* n = world.findNpcByEntityId(eid);
+        if(n!=nullptr && !n->isDead()) {
           const float d = distance(*who,*n);
           best = std::min(best,d);
           if(d<seen && npcSees(*who,*n))
             seen = d;
           }
+        }
       if(best<std::numeric_limits<float>::max()) {
         j.object().str("npc",w).integer("distance",int64_t(best));
         if(seen<std::numeric_limits<float>::max())

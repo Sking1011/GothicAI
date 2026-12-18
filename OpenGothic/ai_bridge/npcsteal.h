@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <string>
 
+#include "modkit/entityid.h"
+
 class Npc;
 class World;
 class Item;
@@ -13,17 +15,22 @@ class Interactive;
 // shared by storyguard preflight and execution so ownership cannot drift silently.
 namespace NpcSteal {
 struct Target final {
-  Interactive* chest = nullptr;
-  Item* item = nullptr;
-  size_t instance = size_t(-1), count = 0;
-  std::string owner;
-  bool mission = false;
+  Interactive*     chest = nullptr;
+  Item*            item  = nullptr;
+  modkit::EntityId chestId;
+  modkit::EntityId itemId;
+  size_t           instance = size_t(-1), count = 0;
+  std::string      owner;
+  bool             mission = false;
   };
 struct Active final {
-  bool active = false, opened = false, relock = false;
-  Target target;
-  size_t before = 0;
-  std::string expectedOwner;
+  bool             active = false, opened = false, relock = false, fromChest = false;
+  modkit::EntityId chestId;
+  modkit::EntityId itemId;
+  size_t           instance = size_t(-1), count = 0;
+  size_t           before = 0;
+  std::string      expectedOwner;
+  bool             isTheft() const { return instance!=size_t(-1); }
   };
 enum class Progress { Running, Done, Failed };
 

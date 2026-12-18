@@ -3,6 +3,7 @@
 #include <Tempest/SoundEffect>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -40,11 +41,17 @@ class VoiceBuffer final {
     static std::unique_ptr<Tempest::SoundProducer> producer(std::shared_ptr<VoiceBuffer> buf);
 
   private:
+    struct Chunk final {
+      std::vector<int16_t> samples;
+      size_t               offset = 0;
+      };
+
     mutable std::mutex   sync;
-    std::vector<int16_t> pcm;
-    size_t               pos   = 0;
-    bool                 ended = false;
-    uint32_t             freq  = 0;
+    std::deque<Chunk>    chunks;
+    size_t               totalSamples  = 0;
+    size_t               playedSamples = 0;
+    bool                 ended         = false;
+    uint32_t             freq          = 0;
     std::shared_ptr<LipSync::Track> lips;
     std::function<void(const int16_t*,size_t)> recording;
   };

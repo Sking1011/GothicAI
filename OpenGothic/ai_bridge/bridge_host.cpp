@@ -204,6 +204,8 @@ void AiBridge::Impl::onStartLoading() {
   triggers.clearWorld();
   runtime.clear();
   story.clear();
+  deathScan.clear();
+  nextDeathScan = 0;
   necro.clear();
   fate.clear();
   if(auto world = GameHost::inst().activeWorld()) {

@@ -50,8 +50,23 @@ constexpr int         ProtocolVersion = 68;
 AiBridge*             activeBridge = nullptr;
 constexpr const char* DefaultUrl      = "ws://127.0.0.1:47817";
 
-constexpr uint32_t    AddressedTail   = 3000;  // a voice may last this much longer than its subtitle time
-constexpr uint32_t    MoodHoldMs      = 2000;  // the face of a line stays this long after it, then fades (a second)
+constexpr uint32_t    AddressedTail             = 3000;   // a voice may last this much longer than its subtitle time
+constexpr uint32_t    MoodHoldMs                = 2000;   // the face of a line stays this long after it, then fades (a second)
+constexpr size_t      MaxInboundQueue           = 4096;   // cap WS->main-thread queue against stalled/flooded peers
+constexpr size_t      MaxTelemetryBufferedBytes = 262144; // drop periodic telemetry when TX buffer exceeds 256 KiB
+constexpr uint64_t    DeathScanPeriodMs         = 500;    // shared DeathScan cadence for StoryTriggers + StoryWorld
+
+bool isDroppableTelemetry(std::string_view text) {
+  constexpr std::string_view kPrefix = "{\"type\":\"";
+  if(!text.starts_with(kPrefix))
+    return false;
+  const auto rest = text.substr(kPrefix.size());
+  return rest.starts_with("npc_roster\"") ||
+         rest.starts_with("npc_views\"")  ||
+         rest.starts_with("snapshot\"")   ||
+         rest.starts_with("beasts\"")     ||
+         rest.starts_with("story_world\"");
+  }
 
 // the face of the game's heads for a mood of a line (v9)
 std::string_view moodFace(std::string_view mood) {
@@ -128,6 +143,13 @@ AiBridge::Impl::Impl() {
         return;
       }
     std::lock_guard<std::mutex> guard(sync);
+    if(inbound.size()>=MaxInboundQueue) {
+      inboundOverflowLogged = true;
+      if(in.kind==Inbound::Message)
+        return;
+      if(!inbound.empty() && inbound.back().kind==Inbound::Message)
+        inbound.pop_back();
+      }
     inbound.push_back(std::move(in));
     });
   ws.start();
@@ -135,6 +157,7 @@ AiBridge::Impl::Impl() {
   }
 
 AiBridge::Impl::~Impl() {
+  debugTimer.stop();
   bodyTimer.stop();
   unbindHost();
   BodyObservations::disable();
@@ -145,32 +168,50 @@ AiBridge::Impl::~Impl() {
   }
 
 void AiBridge::Impl::onTick(uint64_t /*dt*/) {
+  FrameProfile::Scope timing(FrameProfile::Zone::AiBridge);
   BodyController::pause(GameHost::inst().isPaused());
   BodyController::pumpWatchdogs();
   finishBodyReset(GameHost::inst().activeWorld());
   std::vector<Inbound> queue;
-  World* world = nullptr;
+  bool overflowed = false;
   {
-    FrameProfile::Scope timing(FrameProfile::Zone::AiBridge);
-    {
-      std::lock_guard<std::mutex> guard(sync);
-      queue.swap(inbound);
-      }
-    world = GameHost::inst().activeWorld();
-    for(auto& in:queue)
-      processInbound(world,in);
+    std::lock_guard<std::mutex> guard(sync);
+    queue.swap(inbound);
+    overflowed = std::exchange(inboundOverflowLogged,false);
     }
+  if(overflowed)
+    Log::e("[ai] inbound queue reached cap (",MaxInboundQueue,"); excess messages dropped");
+  World* world = GameHost::inst().activeWorld();
+  while(!deferredInbound.empty()) {
+    Inbound in = std::move(deferredInbound.front());
+    deferredInbound.pop_front();
+    processInbound(world,in);
+    }
+  for(auto& in:queue)
+    processInbound(world,in);
 
   if(world!=nullptr) {
     const bool hasScript = world->rules().storyHost()!=nullptr;
+    const uint64_t now = world->tickCount();
+    if(now>=nextDeathScan || nextDeathScan>now+DeathScanPeriodMs) {
+      const bool first = !deathScan.isPrimed();
+      nextDeathScan = now+DeathScanPeriodMs+(first ? 150u : 0u);
+      const auto newlyDead = deathScan.look(*world);
+      if(!newlyDead.empty()) {
+        if(hasScript)
+          triggers.onDeaths(*world,newlyDead);
+        if(connected)
+          story.onDeaths(*world,newlyDead);
+        }
+      }
     ctrl.tick(*world);
     beasts.tick(*world);  // its reports go nowhere without the server; the console drives it then
     if(hasScript)
-      triggers.tick(*world);  // the director's story goes on without the server too
+      triggers.tick(*world,false);  // the director's story goes on without the server too
     if(connected) {
       observer.tick(*world);
       view.tick(*world);
-      story.tick(*world);
+      story.tick(*world,false);
       // Samples are taken by SimulationStep after world/player/animation updates. This bridge
       // callback precedes those updates, so transport sends the previous completed sample here.
       // A slow socket leaves rows in the bounded builder queue: its counters expose overflow.
@@ -237,6 +278,7 @@ void AiBridge::Impl::processInbound(World* world, Inbound& in) {
       break;
     case Inbound::Close:
     case Inbound::Error:
+      deferredInbound.clear();
       playerVoice.finish();
       replaceSvm = false;
       BodyController::disconnect("");
@@ -577,28 +619,33 @@ void AiBridge::Impl::pumpBodyControl() {
   finishBodyReset(GameHost::inst().activeWorld());
   if(!GameHost::inst().isPaused())
     return;
-  std::vector<Inbound> queue;
+  std::vector<Inbound> fresh;
+  bool overflowed = false;
   {
     std::lock_guard<std::mutex> guard(sync);
-    for(auto it=inbound.begin();it!=inbound.end();) {
-      bool body = false;
-      if(it->kind==Inbound::Message) {
-        rapidjson::Document msg;
-        msg.Parse(it->text.c_str(),it->text.size());
-        body = !msg.HasParseError() && msg.IsObject() && JsonRead::str(msg,"type").starts_with("body_");
-        }
-      if(it->kind!=Inbound::Message || body) {
-        queue.push_back(std::move(*it));
-        it = inbound.erase(it);
-        } else {
-        ++it;
-        }
+    fresh.swap(inbound);
+    overflowed = std::exchange(inboundOverflowLogged,false);
+    }
+  if(overflowed)
+    Log::e("[ai] inbound queue reached cap (",MaxInboundQueue,"); excess messages dropped");
+  std::vector<Inbound> bodyQueue;
+  for(auto& item : fresh) {
+    bool isBody = false;
+    if(item.kind==Inbound::Message) {
+      rapidjson::Document msg;
+      msg.Parse(item.text.c_str(),item.text.size());
+      isBody = !msg.HasParseError() && msg.IsObject() && JsonRead::str(msg,"type").starts_with("body_");
       }
-  }
+    if(item.kind!=Inbound::Message || isBody) {
+      bodyQueue.push_back(std::move(item));
+      } else if(deferredInbound.size()<MaxInboundQueue) {
+      deferredInbound.push_back(std::move(item));
+      }
+    }
   // Reply to body requests and close the transport during pause; legacy gameplay commands keep
   // their existing behavior of waiting for the next world tick.
   auto world = GameHost::inst().activeWorld();
-  for(auto& in:queue)
+  for(auto& in:bodyQueue)
     processInbound(world,in);
   }
 
@@ -693,6 +740,8 @@ void AiBridge::Impl::onBodyWatch(World& world, const rapidjson::Value& msg) {
 
 void AiBridge::Impl::send(std::string&& text) {
   if(!connected)
+    return;
+  if(ws.bufferedAmount()>=MaxTelemetryBufferedBytes && isDroppableTelemetry(text))
     return;
   ws.sendText(text);
   }

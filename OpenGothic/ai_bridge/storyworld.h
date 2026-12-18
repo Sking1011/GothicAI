@@ -6,11 +6,13 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <vector>
 
 #include "deathscan.h"
+#include "modkit/entityid.h"
 
 class Npc;
 class World;
@@ -49,17 +51,18 @@ class StoryWorld final {
     // "pos": [x, y, z] (if the world has the point)}]}]: who meets whom, for the rumors
     std::string people(World& world);
     // deaths of people and of tagged creatures (npc_died) and, once a second, the tags (story_world)
-    void tick(World& world);
+    void onDeaths(World& world, std::span<const DeathScan::Death> list);
+    void tick(World& world, bool scanDeaths = true);
     // a load or a new world: what was tracked belongs to the old one
     void clear();
 
   private:
     void report(World& world);
 
-    std::function<void(std::string&&)>     send;
-    std::function<void(World&,Npc&)>       release;
-    std::map<std::string,std::vector<Npc*>> tags;
-    std::map<std::string,std::vector<std::string>> watchers;  // owner -> npc symbols
-    DeathScan                              deaths;
-    uint64_t                               nextScan = 0, nextReport = 0;
+    std::function<void(std::string&&)>               send;
+    std::function<void(World&,Npc&)>                 release;
+    std::map<std::string,std::vector<modkit::EntityId>> tags;
+    std::map<std::string,std::vector<std::string>>   watchers;  // owner -> npc symbols
+    DeathScan                                        deaths;
+    uint64_t                                         nextScan = 0, nextReport = 0;
   };
