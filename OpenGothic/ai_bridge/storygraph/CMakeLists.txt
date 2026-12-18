@@ -72,7 +72,8 @@ endif()
 option(STORYGRAPH_TOOL "build the storygraph command line tool" ${PROJECT_IS_TOP_LEVEL})
 add_executable(storygraph main.cpp oumessages.cpp scan.cpp check.cpp check.h fuzz.cpp saveworld.cpp saveworld.h
                             effects.cpp effects.h execcheck.cpp execcheck.h snapshot.h
-                            ../../common/basestore.cpp)
+                            ../../common/basestore.cpp
+                            ../../common/game/definitions/nativebasecatalog.cpp)
 target_link_libraries(storygraph PRIVATE StoryGraph gothic-base-import gothic-video-import gothic-daedalus
   gothic-offline-bindings)
 if(NOT STORYGRAPH_TOOL)
