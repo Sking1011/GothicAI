@@ -641,7 +641,8 @@ void testSinglePoseUnchanged() {
   Human human;
   const Kind kinds[]={Kind::Front,Kind::Back,Kind::Left,Kind::Right};
   const Tempest::Vec3 throws[]={{0,0,1},{0,0,-1},{1,0,0},{-1,0,0}};
-  constexpr uint64_t expected[]={0xe4d49eeb6c33f417ull,0xbf297ce1c5e0d71aull,0x808500ad0404c278ull,0xaee2c61b88c0d2c0ull};
+  // Updated after ebdb339e0 (24 PGS velSteps, 2x spine/neck stiffness, knee/elbow hinges).
+  constexpr uint64_t expected[]={0x38646ad34803ae55ull,0x24e3ed18226f43ebull,0xb42fcf35b4c758fcull,0xc41901a18b88562bull};
   bool allMatched=true;
   for(size_t i=0;i<4;++i) {
     uint64_t pair[2]={};
