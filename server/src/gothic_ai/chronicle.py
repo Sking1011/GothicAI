@@ -17,17 +17,37 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
 
+from .chronicle_types import (
+    BaseFact,
+    BrokenFact,
+    CaughtFact,
+    ClaimFact,
+    CrimeFact,
+    DeathSummary,
+    DefeatedFact,
+    DiedFact,
+    Fact,
+    FateEndFact,
+    FeatEpilogueFact,
+    FeatEpilogueShownFact,
+    FeatFact,
+    KnownFact,
+    PaidFact,
+    QuestFact,
+    RumorFact,
+    SpawnedFact,
+    died_fact,
+)
 from .game import GameError, GameLink
 from .memory import MemoryStore
 from .protocol import GameMessage, HeroKill, MemoryCmd, NpcDied, Session, StoryWorld
 
 log = logging.getLogger(__name__)
-
-Fact = dict[str, Any]
 
 
 @dataclass
@@ -50,28 +70,98 @@ class Chronicle:
         self.on_entry: list[Callable[[int, Fact], None]] = []
         self._hero_kills: dict[str, HeroKill] = {}  # hero_kill precedes npc_died
         self._background: set[asyncio.Task[Any]] = set()
-        # the branch's facts as read so far: each read takes only the newer rows (by seq), since trust,
-        # deals and the rumors read them on every turn
+        # The branch's facts and incremental projections as read so far: each read fetches only newer
+        # rows (by seq), since trust, deals and rumors query the chronicle on every turn.
         self._cached: str | None = None
         self._seq = 0
         self._all: list[tuple[int, Fact]] = []
         self._by_kind: dict[str | None, list[tuple[int, Fact]]] = {}
+        self._killed_total: Counter[str] = Counter()
+        self._killed_by: Counter[tuple[str, str]] = Counter()
+        self._defeated_latest: dict[tuple[Any, Any], int] = {}
+        self._defeated_projected: list[tuple[int, Fact]] = []
+        self._all_projected: list[tuple[int, Fact]] = []
+        self._defeated_dirty = False
         link.listeners.append(self._on_message)
         if link.session is not None:
             self._on_session(link.session)
 
-    def record(self, fact: Fact) -> int | None:
+    def _reset_cache(self, branch: str) -> None:
+        self._cached = branch
+        self._seq = 0
+        self._all = []
+        self._by_kind = {}
+        self._killed_total = Counter()
+        self._killed_by = Counter()
+        self._defeated_latest = {}
+        self._defeated_projected = []
+        self._all_projected = []
+        self._defeated_dirty = False
+
+    def _ingest(self, seq: int, fact: Fact) -> None:
+        entry = (seq, fact)
+        kind = fact.get("fact")
+        self._all.append(entry)
+        self._by_kind.setdefault(kind, []).append(entry)
+        if kind == "died":
+            tag = fact.get("tag")
+            if isinstance(tag, str):
+                self._killed_total[tag] += 1
+                killer = fact.get("killer")
+                if isinstance(killer, str):
+                    self._killed_by[(tag, killer)] += 1
+        if kind == "defeated":
+            key = (fact["npc"], fact["day"])
+            prev = self._defeated_latest.get(key)
+            self._defeated_latest[key] = seq
+            if prev is None and not self._defeated_dirty:
+                self._defeated_projected.append(entry)
+                self._all_projected.append(entry)
+            else:
+                self._defeated_dirty = True
+        elif not self._defeated_dirty:
+            self._all_projected.append(entry)
+        self._seq = seq
+
+    def _sync(self) -> bool:
+        if self.branch is None:
+            return False
+        if self._cached != self.branch:
+            self._reset_cache(self.branch)
+        # Facts written straight into the store (tests, another chronicle) are seen too.
+        for seq, content in self.memory.facts_since(self.branch, self._seq):
+            self._ingest(seq, json.loads(content))
+        return True
+
+    def _refresh_defeated(self) -> None:
+        if not self._defeated_dirty:
+            return
+        latest = self._defeated_latest
+        self._defeated_projected = [
+            (seq, f)
+            for seq, f in self._by_kind.get("defeated", ())
+            if latest[(f["npc"], f["day"])] == seq
+        ]
+        self._all_projected = [
+            (seq, f)
+            for seq, f in self._all
+            if f.get("fact") != "defeated" or latest[(f["npc"], f["day"])] == seq
+        ]
+        self._defeated_dirty = False
+
+    def record(self, fact: KnownFact) -> int | None:
         if self.branch is None:
             log.warning("no session: fact not kept %s", fact)
-            return
-        seq = self.memory.add_fact(self.branch, json.dumps(fact, ensure_ascii=False))
-        log.info("fact: %s", fact)
+            return None
+        payload: Fact = fact if isinstance(fact, dict) else dict(fact)
+        seq = self.memory.add_fact(self.branch, json.dumps(payload, ensure_ascii=False))
+        log.info("fact: %s", payload)
         # the head goes into the next save, so a load brings this fact back
         self._spawn(self.link.send(MemoryCmd(branch=self.branch, seq=seq)))
         for listener in self.on_fact:
-            listener(fact)
+            listener(payload)
         for listener in self.on_entry:
-            listener(seq, fact)
+            listener(seq, payload)
         return seq
 
     def facts(self, kind: str | None = None) -> list[Fact]:
@@ -85,28 +175,34 @@ class Chronicle:
         Defeat counts are daily snapshots: keep their history in the log for save rollback, but expose
         only the latest count for each victim and day.
         """
-        if self.branch is None:
+        if not self._sync():
             return []
-        if self._cached != self.branch:
-            self._cached, self._seq, self._all, self._by_kind = self.branch, 0, [], {}
-        # facts written straight into the store (tests, another chronicle) are seen too
-        for seq, content in self.memory.facts_since(self.branch, self._seq):
-            f = json.loads(content)
-            self._all.append((seq, f))
-            self._by_kind.setdefault(f.get("fact"), []).append((seq, f))
-            self._seq = seq
-        entries = list(self._all) if kind is None else list(self._by_kind.get(kind, ()))
-        if kind in {None, "defeated"}:
-            latest = {(f["npc"], f["day"]): seq for seq, f in self._by_kind.get("defeated", ())}
-            entries = [(seq, f) for seq, f in entries
-                       if f.get("fact") != "defeated" or latest[f["npc"], f["day"]] == seq]
-        return entries
+        if kind is None:
+            self._refresh_defeated()
+            return list(self._all_projected)
+        if kind == "defeated":
+            self._refresh_defeated()
+            return list(self._defeated_projected)
+        return list(self._by_kind.get(kind, ()))
 
     def killed(self, tag: str, by: str | None = None) -> int:
         """How many of the tag died (by `by`, e.g. PLAYER), as written down."""
-        return sum(
-            1 for f in self.facts("died") if f.get("tag") == tag and (by is None or f.get("killer") == by)
-        )
+        if not self._sync():
+            return 0
+        if by is None:
+            return self._killed_total[tag]
+        return self._killed_by[(tag, by)]
+
+    def death_summary(self, tag: str) -> DeathSummary:
+        """Aggregate recorded deaths for `tag` broken down by killer."""
+        if not self._sync():
+            return DeathSummary(tag=tag, total=0, by_killer={})
+        by_killer = {
+            killer: count
+            for (t, killer), count in self._killed_by.items()
+            if t == tag and count
+        }
+        return DeathSummary(tag=tag, total=self._killed_total[tag], by_killer=by_killer)
 
     def near(self, tag: str, npc: str) -> float | None:
         """cm from the npc to the nearest living creature of the tag; None: none lives, or not watched."""
@@ -130,14 +226,14 @@ class Chronicle:
             case NpcDied():
                 kill = self._hero_kills.pop(msg.npc, None)
                 self.record(
-                    {
-                        "fact": "died",
-                        "npc": msg.npc,
-                        "name": msg.name,
-                        "tag": msg.tag,
-                        "killer": msg.killer,
-                        **({"monster": kill.monster, "guild": kill.guild} if kill is not None else {}),
-                    }
+                    died_fact(
+                        msg.npc,
+                        name=msg.name,
+                        tag=msg.tag,
+                        killer=msg.killer,
+                        monster=kill.monster if kill is not None else None,
+                        guild=kill.guild if kill is not None else None,
+                    )
                 )
             case StoryWorld():
                 self.tags = {
@@ -166,3 +262,28 @@ class Chronicle:
         task = asyncio.create_task(run())
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+
+
+__all__ = [
+    "BaseFact",
+    "BrokenFact",
+    "CaughtFact",
+    "Chronicle",
+    "ClaimFact",
+    "CrimeFact",
+    "DeathSummary",
+    "DefeatedFact",
+    "DiedFact",
+    "Fact",
+    "FateEndFact",
+    "FeatEpilogueFact",
+    "FeatEpilogueShownFact",
+    "FeatFact",
+    "KnownFact",
+    "PaidFact",
+    "QuestFact",
+    "RumorFact",
+    "SpawnedFact",
+    "Tag",
+    "died_fact",
+]
