@@ -810,10 +810,11 @@ void NpcObserver::act(World& world, const rapidjson::Value& msg) {
           }
         // Match B_Attack's combat bookkeeping without B_MemorizePlayerCrime:
         // the server already owns the witness memory and community counters.
+        const int32_t reasonValue = reason.value_or(0);
         auto& aiv = npc->handlePtr()->aivar;
-        aiv[size_t(attack)] = *reason;
+        aiv[size_t(attack)] = reasonValue;
         if(target->isPlayer())
-          aiv[size_t(last)] = *reason;
+          aiv[size_t(last)] = reasonValue;
         aiv[size_t(fight)] = HeroDeed::constant(*npc,"FIGHT_CANCEL",0);
         aiv[size_t(comment)] = 0;
         }

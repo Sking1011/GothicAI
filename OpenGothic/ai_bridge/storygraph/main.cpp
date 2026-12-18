@@ -253,10 +253,19 @@ static int run(int argc, char** argv) {
   const auto index = ProgramData::readIndex(base.path/"programs");
   if(index.archives!=archives)
     throw std::runtime_error("program index archives differ from the selected base");
-  const auto stock = directory || ouMessages ? ProgramData::stockSelection(index,ouIndex) : std::nullopt;
+  bool hasStock = false;
+  const ProgramData::Source* stockGame = nullptr;
+  const OutputUnits::Source* stockOutput = nullptr;
+  if(directory || ouMessages) {
+    if(const auto stock = ProgramData::stockSelection(index,ouIndex)) {
+      hasStock    = true;
+      stockGame   = stock->game;
+      stockOutput = stock->output;
+      }
+    }
   if(ouMessages)
-    return printOuMessages(ouIndex,stock ? stock->output : ouIndex.serverOuPy());
-  const auto* source = directory ? (stock ? stock->game : index.server())
+    return printOuMessages(ouIndex,hasStock ? stockOutput : ouIndex.serverOuPy());
+  const auto* source = directory ? (hasStock ? stockGame : index.server())
                                  : index.findHost(fs::absolute(input).lexically_relative(gothic).generic_string());
   if(source==nullptr)
     throw std::runtime_error("selected program is missing from the base");
@@ -314,7 +323,7 @@ static int run(int argc, char** argv) {
     lines = loadLines(OutputUnits::readLibrary(ou,&ouNativeSha));
     } else {
     const auto relative = fs::path(source->path).parent_path().parent_path()/"CONTENT"/"CUTSCENE"/"OU.BIN";
-    if(const auto* ouSource = stock ? stock->output : ouIndex.findHost(relative.generic_string())) {
+    if(const auto* ouSource = hasStock ? stockOutput : ouIndex.findHost(relative.generic_string())) {
       lines = loadLines(readOuLibrary(ouIndex,*ouSource,ouNativeSha));
       ouSourceSha = ouSource->sha256;
       }

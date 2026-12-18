@@ -153,7 +153,11 @@ list(REMOVE_ITEM OPENGOTHIC_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/common/game/def
   "${CMAKE_CURRENT_SOURCE_DIR}/common/game/definitions/definitiontypes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/common/game/placementdefinitionruntime.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/common/import/stockstoryprograms.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/storygraph.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/storygraph.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/npcdefinitionruntime_vm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/npchelperruntime_vm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/particlecontent_vm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/import/routinedefinitionruntime_vm.cpp")
 list(REMOVE_ITEM OPENGOTHIC_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/common/meshclusterlod.cpp")
 if(NOT OPENGOTHIC_ENABLE_FRAME_PROFILE)
   list(REMOVE_ITEM OPENGOTHIC_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/common/frameprofile.cpp")
@@ -468,9 +472,8 @@ if(UNIX)
   target_include_directories(gothic-scheduler-contract PRIVATE common)
   target_compile_options(gothic-scheduler-contract PRIVATE -Wall -Wconversion -Werror)
   # SimEventBus + sparse StatusEffectSystem contract & 100k-NPC scale test; no game data.
-  add_executable(gothic-mechanics-contract EXCLUDE_FROM_ALL tests/mechanics_contract.cpp
-    common/world/simscheduler.cpp common/world/simeventbus.cpp common/world/statuseffects.cpp)
-  target_include_directories(gothic-mechanics-contract PRIVATE common)
+  add_executable(gothic-mechanics-contract EXCLUDE_FROM_ALL tests/mechanics_contract.cpp)
+  target_link_libraries(gothic-mechanics-contract PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-mechanics-contract PRIVATE -Wall -Wconversion -Werror)
   # Flat Society::PlaceIndex parity fuzz & farm-chair stress benchmark; no game data.
   add_executable(gothic-placeindex-contract EXCLUDE_FROM_ALL tests/placeindex_contract.cpp)
