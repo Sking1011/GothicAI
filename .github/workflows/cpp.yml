@@ -33,8 +33,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
-      CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: "true"
       CCACHE_COMPRESS: "true"
       CCACHE_COMPRESSLEVEL: "6"
@@ -61,6 +59,10 @@ jobs:
           g++ --version | head -1
           ninja --version
           ccache --version | head -1
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          } >> "$GITHUB_ENV"
 
       - name: Cache minimal Vulkan SDK
         id: vulkan-cache
