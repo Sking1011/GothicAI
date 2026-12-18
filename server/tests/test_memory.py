@@ -289,3 +289,182 @@ async def test_long_messages_keep_full_hash_and_cached_recall_needs_one_request(
     finally:
         store.close()
         await client.close()
+
+
+def test_cow_branches_avoid_event_copies_and_isolate_future_writes(caplog):
+    store = MemoryStore(":memory:")
+    try:
+        store.ensure_branch("A")
+        store.append("A", "X", "user", "Первая башня.")
+        store.add_seen("A", "X", '{"seen": 1}')
+        store.add_chest("A", "X", '{"chest": 1}')
+        store.add_patch("A", '{"op": "p1"}')
+        store.set_intent("A", "X", '{"goal": "wait"}')
+        saved = store.add_fact("A", '{"fact": "chapter", "value": 2, "day": 3}')
+        store.append("A", "LESTER", "user", "После сохранения.")
+        store.add_fact("A", '{"fact": "visited", "day": 9}')
+
+        assert store.ensure_branch("B", "A", saved) == saved
+        assert store._db.execute("SELECT COUNT(*) FROM events WHERE branch='B'").fetchone() == (0,)
+        assert store.seen("B", "X") == ['{"seen": 1}']
+        assert store.chests("B", "X") == ['{"chest": 1}']
+        assert store.patches("B") == ['{"op": "p1"}']
+        assert store.intent("B", "X") == '{"goal": "wait"}'
+        assert store.fact_clock("B", saved) == (2, 3)
+
+        # Branching off an empty CoW branch inherits through it without unknown-parent warnings.
+        caplog.clear()
+        assert store.ensure_branch("B_COPY", "B", saved) == saved
+        assert not [r for r in caplog.records if "unknown" in r.message]
+        assert store._db.execute("SELECT COUNT(*) FROM events WHERE branch='B_COPY'").fetchone() == (0,)
+        assert [e.content for e in store.load("B_COPY", "X").entries] == ["Первая башня."]
+
+        # Own writes on B override intent and summary without affecting A.
+        b_msg = store.append("B", "X", "assistant", "Ответ в ветке B.")
+        assert b_msg == saved + 1
+        store.set_intent("B", "X", '{"goal": "trade"}')
+        assert store.intent("B", "X") == '{"goal": "trade"}'
+        assert store.intent("A", "X") == '{"goal": "wait"}'
+        store.add_summary("B", "X", "Кратко о B.", covers=saved)
+        mem_b = store.load("B", "X")
+        assert mem_b.summary == "Кратко о B." and [e.seq for e in mem_b.entries] == [b_msg]
+        assert store.load("A", "X").summary == ""
+
+        # Rewinding past a parent's fork skips the parent slice cleanly.
+        assert store.ensure_branch("REWIND", "B", 1) == 1
+        assert [e.seq for e in store.load("REWIND", "X").entries] == [1]
+        assert store.intent("REWIND", "X") is None
+
+        # A parent_seq ahead of the parent's current head clamps at creation time so later parent
+        # writes never leak into the child or collide with the child's own sequence numbers.
+        head_a = store.head("A")
+        assert store.ensure_branch("CLAMPED", "A", head_a + 100) == head_a
+        store.append("A", "X", "user", "Поздняя запись в A.")
+        child_seq = store.append("CLAMPED", "X", "user", "Своя запись в CLAMPED.")
+        assert child_seq == head_a + 1
+        assert [e.content for e in store.load("CLAMPED", "X").entries] == [
+            "Первая башня.", "Своя запись в CLAMPED.",
+        ]
+        assert "Своя запись в CLAMPED." not in [e.content for e in store.load("A", "X").entries]
+    finally:
+        store.close()
+
+
+def test_legacy_eager_database_upgrades_and_interoperates_with_cow(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE branches (
+                id TEXT PRIMARY KEY, parent TEXT, parent_seq INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL
+            );
+            CREATE TABLE events (
+                branch TEXT NOT NULL, seq INTEGER NOT NULL, npc TEXT NOT NULL, kind TEXT NOT NULL,
+                role TEXT, content TEXT NOT NULL, covers INTEGER, game_time TEXT, created REAL NOT NULL,
+                PRIMARY KEY (branch, seq)
+            );
+            INSERT INTO branches (id, parent, parent_seq, created) VALUES ('A', NULL, 0, 1.0);
+            INSERT INTO branches (id, parent, parent_seq, created) VALUES ('B', 'A', 2, 2.0);
+            INSERT INTO events VALUES ('A', 1, 'X', 'message', 'user', 'Раз', NULL, NULL, 1.0);
+            INSERT INTO events VALUES ('A', 2, 'X', 'message', 'assistant', 'Два', NULL, NULL, 1.1);
+            INSERT INTO events VALUES ('A', 3, 'Y', 'message', 'user', 'Три', NULL, NULL, 1.2);
+            INSERT INTO events VALUES ('B', 1, 'X', 'message', 'user', 'Раз', NULL, NULL, 1.0);
+            INSERT INTO events VALUES ('B', 2, 'X', 'message', 'assistant', 'Два', NULL, NULL, 1.1);
+        """)
+    store = MemoryStore(path)
+    try:
+        cols = {row[1] for row in store._db.execute("PRAGMA table_info(branches)").fetchall()}
+        assert {"cow", "cow_seq"} <= cols
+        assert store._db.execute("SELECT cow FROM branches WHERE id='B'").fetchone() == (0,)
+        assert [e.content for e in store.load("B", "X").entries] == ["Раз", "Два"]
+
+        assert store.ensure_branch("C", "B", 2) == 2
+        assert store._db.execute("SELECT cow, cow_seq FROM branches WHERE id='C'").fetchone() == (1, 2)
+        assert store._db.execute("SELECT COUNT(*) FROM events WHERE branch='C'").fetchone() == (0,)
+        assert store.append("C", "Z", "user", "Новое") == 3
+        assert [e.content for e in store.load("C", "X").entries] == ["Раз", "Два"]
+        assert [e.content for e in store.load("C", "Z").entries] == ["Новое"]
+        assert {b.id: (b.head, b.npcs) for b in store.branches()} == {
+            "A": (3, 2), "B": (2, 1), "C": (3, 2),
+        }
+    finally:
+        store.close()
+
+
+async def test_semantic_search_caches_vectors_and_matrix_and_invalidates_on_append():
+    store = MemoryStore(":memory:")
+    client = _Embeddings()
+    try:
+        store.ensure_branch("A")
+        first = store.append("A", "X", "assistant", "Маг в башне.")
+        second = store.append("A", "X", "assistant", "Река у фермы.")
+        third = store.append("A", "X", "assistant", "Маг в башне.")  # duplicate text + tie with first
+        fourth = store.append("A", "X", "assistant", "Другая башня.")  # tie with first & third
+        store.embeddings = client
+
+        found = await store.semantic_search("A", "X", "башня", before_seq=10, limit=2)
+        assert [r.seq for r in found] == [third, fourth]
+        assert second not in [r.seq for r in found]
+
+        queries: list[str] = []
+        store._db.set_trace_callback(queries.append)
+        try:
+            again = await store.semantic_search("A", "X", "башня", before_seq=10, limit=2)
+            assert [r.seq for r in again] == [third, fourth]
+            assert queries == []  # served from cached matrix & vectors without SQLite reads
+        finally:
+            store._db.set_trace_callback(None)
+
+        # Appending inside the searched before_seq window invalidates the cached matrix.
+        fifth = store.append("A", "X", "assistant", "Новая башня на скале.")
+        if store._embedding_task is not None:
+            await store._embedding_task
+        assert first < fifth <= 10
+        after = await store.semantic_search("A", "X", "башня", before_seq=10, limit=2)
+        assert [r.seq for r in after] == [fourth, fifth]
+    finally:
+        store.close()
+
+
+async def test_async_file_db_methods_and_non_blocking_semantic_search(tmp_path):
+    path = tmp_path / "async_memory.sqlite3"
+    client = _Embeddings()
+    store = MemoryStore(path, embeddings=client)
+    try:
+        assert await store.aensure_branch("A") == 0
+        s1 = await store.aappend("A", "X", "assistant", "Маг в башне.")
+        s2 = await store.aappend("A", "X", "user", "Тихий лес.")
+        if store._embedding_task is not None:
+            await store._embedding_task
+        assert s1 == 1 and s2 == 2
+        assert store._db.execute("SELECT COUNT(*) FROM vectors").fetchone() == (2,)
+
+        mem = await store.aload("A", "X")
+        assert [e.content for e in mem.entries] == ["Маг в башне.", "Тихий лес."]
+
+        assert await store.aensure_branch("B", "A", s2) == s2
+        fact_seq = store.add_fact(
+            "B",
+            json.dumps({
+                "fact": "feat", "id": "f1", "title": "T", "text": "X",
+                "category": "gold", "chapter": 1, "day": 1,
+            }),
+        )
+        assert await store.afacts_since("B", 0) == [(fact_seq, store.facts("B")[0])]
+        assert [seq for seq, _, _ in await store.afeat_facts("B")] == [fact_seq]
+
+        ticks = 0
+
+        async def ticker() -> None:
+            nonlocal ticks
+            for _ in range(3):
+                ticks += 1
+                await asyncio.sleep(0)
+
+        found, _ = await asyncio.gather(
+            store.semantic_search("B", "X", "башня", before_seq=s2, limit=1),
+            ticker(),
+        )
+        assert [r.seq for r in found] == [s1]
+        assert ticks == 3
+    finally:
+        store.close()
