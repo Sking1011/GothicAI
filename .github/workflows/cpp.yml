@@ -151,6 +151,10 @@ jobs:
             content-convert \
             gothic-body-runner \
             gothic-ai-bridge-contract \
+            gothic-ai-chesttake-contract \
+            gothic-ai-chronicle-contract \
+            gothic-ai-knockout-contract \
+            gothic-ai-stuckprogress-contract \
             gothic-body-resolver-test \
             gothic-workers-test \
             gothic-anim-tail-test \
@@ -163,10 +167,21 @@ jobs:
             gothic-bump-contract \
             gothic-reach-contract \
             gothic-traversal-contract \
+            gothic-ragdoll-contract \
+            gothic-ragdoll-v2-contract \
             gothic-ragdoll-save-contract \
             gothic-fade-interval-test \
             gothic-cluster-lod-test \
             gothic-cluster-voxels-test \
+            gothic-modkit-phase1-contract \
+            gothic-modkit-phase2-contract \
+            gothic-modkit-phase3-contract \
+            gothic-modkit-phase4-contract \
+            gothic-modkit-phase5-contract \
+            gothic-modkit-v2-contract \
+            gothic-modkit-status-contract \
+            gothic-modkit-assets-contract \
+            gothic-modkit-patches-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -198,6 +213,10 @@ jobs:
           out="OpenGothic/build/opengothic"
           tests=(
             gothic-ai-bridge-contract
+            gothic-ai-chesttake-contract
+            gothic-ai-chronicle-contract
+            gothic-ai-knockout-contract
+            gothic-ai-stuckprogress-contract
             gothic-body-resolver-test
             gothic-workers-test
             gothic-anim-tail-test
@@ -210,10 +229,21 @@ jobs:
             gothic-bump-contract
             gothic-reach-contract
             gothic-traversal-contract
+            gothic-ragdoll-contract
+            gothic-ragdoll-v2-contract
             gothic-ragdoll-save-contract
             gothic-fade-interval-test
             gothic-cluster-lod-test
             gothic-cluster-voxels-test
+            gothic-modkit-phase1-contract
+            gothic-modkit-phase2-contract
+            gothic-modkit-phase3-contract
+            gothic-modkit-phase4-contract
+            gothic-modkit-phase5-contract
+            gothic-modkit-v2-contract
+            gothic-modkit-status-contract
+            gothic-modkit-assets-contract
+            gothic-modkit-patches-contract
           )
           for t in "${tests[@]}"; do
             echo "=== Running $t ==="
