@@ -80,17 +80,14 @@ std::string_view tailAfterTokens(std::string_view cmd, size_t skipTokens) {
   return cmd.substr(i, end - i);
   }
 
-struct HandlerEntry final {
-  bool needsWorld = true;
-  void (*fn)(AiBridge::Impl&, World*, const rapidjson::Value&, std::string_view) = nullptr;
-  };
+} // namespace
 
-const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
+const std::unordered_map<std::string_view,AiBridge::Impl::HandlerEntry>& AiBridge::Impl::messageHandlers() {
   static const std::unordered_map<std::string_view,HandlerEntry> kHandlers = {
-    {"ping", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value&, std::string_view req) {
+    {"ping", {false, [](Impl& self, World*, const rapidjson::Value&, std::string_view req) {
       self.send(JsonWriter("pong").str("req",req).finish());
       }}},
-    {"chronicle", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
+    {"chronicle", {false, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
       const auto found = self.chronicleCallbacks.find(req);
       if(found!=self.chronicleCallbacks.end()) {
         auto callback = std::move(found->second);
@@ -98,7 +95,7 @@ const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
         callback(parseChronicle(doc));
         }
       }}},
-    {"fate_card", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
+    {"fate_card", {false, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
       const auto found = self.fateCardCallbacks.find(req);
       if(found!=self.fateCardCallbacks.end()) {
         auto callback = std::move(found->second);
@@ -106,27 +103,27 @@ const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
         callback(parseFateCard(doc));
         }
       }}},
-    {"player_pose", {false, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"player_pose", {false, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       auto* pl = world!=nullptr ? world->player() : nullptr;
       const auto pose = JsonRead::str(doc,"pose");
       const bool valid = pose=="kneel" || pose=="none";
       const bool ok = pl!=nullptr && valid && pl->setPlayerPose(pose=="kneel","server none");
       self.sendResult(req,ok,"player_pose requires an available hero and pose kneel or none");
       }}},
-    {"svm_mode", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"svm_mode", {false, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.replaceSvm = JsonRead::boolean(doc,"replace",false);
       }}},
-    {"memory", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"memory", {false, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.session.onMemory(JsonRead::str(doc,"branch"),JsonRead::integer(doc,"seq",self.session.seq()));
       }}},
-    {"debug", {false, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"debug", {false, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       const auto cmd = JsonRead::str(doc,"cmd");
       if(cmd=="dialogs" || cmd=="choices" || cmd=="choose" || cmd=="eval" || cmd=="check" || cmd=="talk" ||
          cmd=="menu" || cmd=="menu_pick" || cmd=="triggers")
         self.onDialogDebug(world,doc); else
         self.onDebug(doc);
       }}},
-    {"graph_patch", {false, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
+    {"graph_patch", {false, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
       // patches don't need a world: names are checked when there is one
       auto errors = self.applyPatch(doc);
       std::string all;
@@ -135,7 +132,7 @@ const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
       if(!req.empty())
         self.sendResult(req,errors.empty(),all);
       }}},
-    {"threat_control", {false, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"threat_control", {false, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       // the server's behavioral model decides threats to free npc's first (held from the scripts)
       if(doc.HasMember("hold"))
         self.observer.setHoldThreats(JsonRead::boolean(doc,"hold",false));
@@ -145,108 +142,108 @@ const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
         self.observer.setHoldBandits(world,JsonRead::boolean(doc,"bandits",false));
       }}},
 
-    {"attach", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"attach", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       std::string err;
       const bool  ok = self.ctrl.attach(*world,JsonRead::str(doc,"npc"),err);
       self.sendResult(req,ok,err);
       }}},
-    {"body_watch", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_watch", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onWatch(*world,doc,[&self](std::string_view r, bool ok, std::string_view err, std::string_view val) {
         self.sendResult(r,ok,err,val);
         });
       }}},
-    {"body_acquire", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_acquire", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,
         [&self](const Npc&, std::string_view sym) { return self.ctrl.isAttached(sym) || self.observer.isActing(sym); },
         [&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_goal", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_goal", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_action", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_action", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_heartbeat", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_heartbeat", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_release", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_release", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_disconnect", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_disconnect", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_control_status", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_control_status", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"body_events", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"body_events", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.body.onControl(*world,doc,{},[&self](std::string&& s) { self.send(std::move(s)); },
         [&self](std::string_view r, bool ok, std::string_view err, std::string_view val) { self.sendResult(r,ok,err,val); });
       }}},
-    {"detach", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"detach", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       std::string err;
       const bool  ok = self.ctrl.detach(*world,JsonRead::str(doc,"npc"),"server",err);
       self.sendResult(req,ok,err);
       }}},
-    {"action", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"action", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.ctrl.action(*world,doc);
       }}},
-    {"snapshot", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"snapshot", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       // any npc since v7: attached ones on the next tick, free ones at once
       if(!self.ctrl.requestSnapshot(*world,JsonRead::str(doc,"npc")))
         Log::e("[ai] snapshot of unknown npc: ",JsonRead::str(doc,"npc"));
       }}},
-    {"story_spawn", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_spawn", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       std::string err;
       const int   made = self.story.spawn(*world,doc,err);
       self.sendResult(req,made>0,err,std::to_string(made));
       }}},
-    {"story_watch", {true, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"story_watch", {true, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.story.watch(doc);
       }}},
-    {"story_nearby", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_nearby", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       auto list = self.story.nearby(*world,doc);
       self.sendResult(req,!list.empty(),"no npc " + std::string(JsonRead::str(doc,"npc")),list);
       }}},
-    {"story_state", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_state", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       self.sendResult(req,true,"",self.story.state(*world,doc));
       }}},
-    {"npc_chests", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"npc_chests", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       // v28: the npc's chests and what lies in them
       if(Npc* npc = npcBySymbol(*world,JsonRead::str(doc,"npc")))
         self.sendResult(req,true,"",NpcChests::of(*world,*npc)); else
         self.sendResult(req,false,"no npc " + std::string(JsonRead::str(doc,"npc")));
       }}},
-    {"story_people", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value&, std::string_view req) {
+    {"story_people", {true, [](Impl& self, World* world, const rapidjson::Value&, std::string_view req) {
       self.sendResult(req,true,"",self.story.people(*world));
       }}},
-    {"story_tag", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_tag", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       const int found = self.story.tag(*world,doc);
       self.sendResult(req,true,"",std::to_string(found));
       }}},
-    {"story_eval", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"story_eval", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.onStoryEval(*world,doc);
       }}},
-    {"story_program", {true, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
+    {"story_program", {true, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view req) {
       // the program a dialog's function runs now (v23), or the scripts' own (`own`, v25), for the director to edit
       std::string err;
       auto json = self.graph.program(JsonRead::str(doc,"node"),JsonRead::str(doc,"part"),
                                      JsonRead::boolean(doc,"own",false),err);
       self.sendResult(req,!json.empty(),err,json);
       }}},
-    {"story_npc", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_npc", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       // v34: a character of the director's, made once (docs/director.md, stage 2, layer 2)
       std::string err;
       auto        value = StoryCast::npc(*world,doc,err);
       self.sendResult(req,!value.empty(),err,value);
       }}},
-    {"story_effect", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"story_effect", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       bool farFight = false;
       if(auto effects = doc.FindMember("effects"); effects!=doc.MemberEnd() && effects->value.IsArray())
         for(const auto& effect:effects->value.GetArray())
@@ -263,73 +260,71 @@ const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers() {
       const bool  ok = self.story.effects(*world,doc,err,value);
       self.sendResult(req,ok,err,value);
       }}},
-    {"raise_dead", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"raise_dead", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       std::string err;
       const bool  ok = self.onRaiseDead(*world,doc,err);
       self.sendResult(req,ok,err);
       }}},
-    {"npc_act", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"npc_act", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.observer.act(*world,doc);
       }}},
-    {"npc_view", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"npc_view", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       auto it = doc.FindMember("npcs");
       if(it==doc.MemberEnd())
         self.sendResult(req,false,"no npcs"); else
         self.sendResult(req,true,"",self.view.views(*world,it->value));
       }}},
-    {"routine", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"routine", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.observer.routine(*world,doc);
       }}},
-    {"hold_verdict", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"hold_verdict", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.observer.verdict(*world,doc);
       }}},
-    {"beast", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
+    {"beast", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view req) {
       std::string err;
       const bool  ok = self.beasts.command(*world,doc,err);
       self.sendResult(req,ok,err);
       }}},
-    {"say", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"say", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       const auto sym = JsonRead::str(doc,"npc");
       self.speech.onSay(*world,doc,self.ctrl.find(*world,sym));
       }}},
-    {"chat_text", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"chat_text", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onChatText(*world,doc);
       }}},
-    {"ptt_audio", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"ptt_audio", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onPttAudio(*world,doc,Application::tickCount());
       }}},
-    {"say_audio", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"say_audio", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onSayAudio(*world,doc);
       }}},
-    {"say_end", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"say_end", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onSayAudio(*world,doc);
       }}},
-    {"say_face", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"say_face", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onSayFace(*world,doc);
       }}},
-    {"chat_status", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"chat_status", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onChatStatus(*world,doc);
       }}},
-    {"feat_toast", {true, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"feat_toast", {true, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.speech.onFeatToast(doc);
       }}},
-    {"transcript", {true, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"transcript", {true, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.speech.onTranscript(doc);
       }}},
-    {"hush", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"hush", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onHush(*world,doc);
       }}},
-    {"deal_show", {true, [](AiBridge::Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
+    {"deal_show", {true, [](Impl& self, World* world, const rapidjson::Value& doc, std::string_view) {
       self.speech.onDealShow(*world,doc);
       }}},
-    {"deal_hide", {true, [](AiBridge::Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
+    {"deal_hide", {true, [](Impl& self, World*, const rapidjson::Value& doc, std::string_view) {
       self.speech.onDealHide(JsonRead::str(doc,"deal"));
       }}},
     };
   return kHandlers;
   }
-
-} // namespace
 
 AiBridge::Impl::Impl() {
   const char* envUrl = std::getenv("GOTHIC_AI_URL");

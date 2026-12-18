@@ -117,6 +117,11 @@ struct AiBridge::Impl final {
   bool onConsoleCommand(std::string_view cmd, std::string& reply);
 
   void handle(World* world, const std::string& text);
+  struct HandlerEntry final {
+    bool needsWorld = true;
+    void (*fn)(Impl&, World*, const rapidjson::Value&, std::string_view) = nullptr;
+    };
+  static const std::unordered_map<std::string_view,HandlerEntry>& messageHandlers();
   void pumpBodyControl();
   // a graph_patch message: the operations in order, the triggers' to the triggers; the ones not applied
   std::vector<std::string> applyPatch(const rapidjson::Value& msg);
