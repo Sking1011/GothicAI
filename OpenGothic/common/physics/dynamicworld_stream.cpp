@@ -1,0 +1,199 @@
+#include "dynamicworld_internal.h"
+
+#include <stdexcept>
+
+namespace {
+template<class Fn>
+void visitBodies(auto& obj,Fn visit) {
+  if(obj.body) visit(*obj.body);
+  for(auto& part:obj.query) visit(*part);
+  for(auto& part:obj.fragments)
+    if(part) visit(*part);
+  }
+
+template<class Fn>
+void visitCells(ChunkId lo,ChunkId hi,Fn visit) {
+  for(int64_t x=lo.x;x<=hi.x;++x)
+    for(int64_t z=lo.z;z<=hi.z;++z)
+      visit(std::pair{int32_t(x),int32_t(z)});
+  }
+
+bool intersects(ChunkId a,ChunkId b,ChunkId lo,ChunkId hi) {
+  return a.x<=hi.x && a.z<=hi.z && b.x>=lo.x && b.z>=lo.z;
+  }
+}
+
+void DynamicWorld::enableStreaming() {
+  stream=std::make_unique<Stream>(*this);
+  }
+
+void DynamicWorld::publishDynamics(ChunkId lo,ChunkId hi,const std::function<void()>& commit) {
+  stream->publish(lo,hi,commit);
+  }
+
+void DynamicWorld::resetDynamics() {
+  stream->reset();
+  }
+
+DynamicWorld::Stream::~Stream() {
+  for(auto& [key,entries]:cells)
+    for(auto* entry:entries)
+      entry->owner=nullptr;
+  }
+
+DynamicWorld::Stream::Entry::~Entry() {
+  if(!owner || !indexed) return;
+  unlink();
+  owner->active.erase(this);
+  owner->dirty=true;
+  }
+
+void DynamicWorld::Stream::Entry::unlink() {
+  if(!indexed) return;
+  visitCells(lo,hi,[&](auto key) {
+    auto it=owner->cells.find(key);
+    if(it!=owner->cells.end() && it->second.erase(this) && it->second.empty())
+      owner->cells.erase(it);
+    });
+  indexed=false;
+  }
+
+// One placement owns the hull, exact queries and every surviving bond group.
+// Bounds include the contact margin so a stack straddling a seam stays together.
+bool DynamicWorld::Stream::Entry::update() {
+  JPH::AABox box;
+  visitBodies(obj,[&](auto& body) {
+    JPH::Vec3 min,max;
+    body.getAabb(min,max);
+    box.Encapsulate(min);
+    box.Encapsulate(max);
+    });
+  if(!box.IsValid()) {
+    unlink();
+    return true;
+    }
+  box.ExpandBy(JPH::Vec3::sReplicate(.01f));
+  if(indexed && bounds.mMin==box.mMin && bounds.mMax==box.mMax)
+    return false;
+  const auto outside=[this](ChunkId a,ChunkId b) {
+    return a.x<owner->lo.x || a.z<owner->lo.z || b.x>owner->hi.x || b.z>owner->hi.z;
+    };
+  // Motion wholly inside the published area never changes its membership.
+  const bool wasOutside=!indexed || outside(lo,hi);
+  bounds=box;
+  const auto cell=[](JPH::Vec3Arg p) {
+    if(!(std::abs(p.GetX())<=1.e6f && std::abs(p.GetZ())<=1.e6f))
+      throw std::invalid_argument("invalid streamed dynamic bounds");
+    return ChunkId::fromPosition(p.GetX()*100.f,p.GetZ()*100.f);
+    };
+  const auto first=cell(box.mMin),last=cell(box.mMax);
+  if(!indexed || first!=lo || last!=hi) {
+    unlink();
+    lo=first;
+    hi=last;
+    indexed=true;
+    visitCells(lo,hi,[&](auto key) { owner->cells[key].insert(this); });
+    }
+  return wasOutside || outside(lo,hi);
+  }
+
+void DynamicWorld::Stream::Entry::suspend() {
+  if(obj.movableOwner) obj.movableOwner->untrack(obj);
+  visitBodies(obj,[](auto& body) { body.suspend(); });
+  }
+
+void DynamicWorld::Stream::Entry::resume() {
+  visitBodies(obj,[](auto& body) { body.resume(); });
+  if(obj.movableOwner && (obj.pose->broken || obj.pendingBreak || (obj.body && !obj.body->isSleeping())))
+    obj.movableOwner->track(obj);
+  }
+
+void DynamicWorld::Stream::changed(BodyData& obj) {
+  if(!obj.streamed)
+    obj.streamed.reset(new Entry{this,obj,nextOrder++,{},{},{}});
+  auto& entry=*obj.streamed;
+  entry.update();
+  dirty=true;
+  if(!entry.indexed) {
+    active.erase(&entry);
+    if(obj.movableOwner) obj.movableOwner->untrack(obj);
+    return;
+    }
+  if(installed && intersects(entry.lo,entry.hi,lo,hi)) {
+    if(obj.pose->broken)
+      scene.cleanupFragments(obj);
+    entry.resume();
+    active.insert(&entry);
+    if(obj.pose->broken)
+      scene.syncFragments(obj);
+    }
+  else {
+    entry.suspend();
+    active.erase(&entry);
+    }
+  }
+
+// Called after impact delivery, fracture and rider motion. No pass over the
+// distant world. Reindex moving groups even when the terrain window stands still.
+void DynamicWorld::Stream::refresh() {
+  if(!installed) return;
+  for(auto* entry:active)
+    dirty|=entry->update();
+  if(dirty)
+    publish(lo,hi,[] {});
+  }
+
+void DynamicWorld::Stream::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {
+  Entries next;
+  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it)
+    if(it->first.second>=first.z && it->first.second<=last.z)
+      next.insert(it->second.begin(),it->second.end());
+  // Only groups at the perimeter can carry a neighbour outside the window.
+  std::vector<Entry*> edge;
+  for(auto* e:next)
+    if(e->lo.x<first.x || e->lo.z<first.z || e->hi.x>last.x || e->hi.z>last.z)
+      edge.push_back(e);
+  while(!edge.empty()) {
+    auto* entry=edge.back();
+    edge.pop_back();
+    visitCells(entry->lo,entry->hi,[&](auto key) {
+      for(auto* other:cells.at(key))
+        if(entry->bounds.Overlaps(other->bounds) && next.insert(other).second)
+          edge.push_back(other);
+      });
+    }
+  try {
+    for(auto* entry:next)
+      if(!active.count(entry))
+        entry->resume();
+    commit();
+    }
+  catch(...) {
+    for(auto* entry:next)
+      if(!active.count(entry))
+        entry->suspend();
+    throw;
+    }
+  for(auto* entry:active)
+    if(!next.count(entry))
+      entry->suspend();
+  // Retire expired debris before the first ray, without applying distance
+  // culling against the observer of the preceding window.
+  for(auto* entry:next)
+    if(!active.count(entry) && entry->obj.pose->broken) {
+      scene.cleanupFragments(entry->obj);
+      scene.syncFragments(entry->obj);
+      }
+  active.swap(next);
+  lo=first;
+  hi=last;
+  installed=true;
+  dirty=false;
+  }
+
+void DynamicWorld::Stream::reset() {
+  for(auto* entry:active)
+    entry->suspend();
+  active.clear();
+  installed=false;
+  }

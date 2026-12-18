@@ -2,12 +2,22 @@
 # appendItemVertices is already covered by the source vertices in the input key.
 set(PLACED_CENSUS_BUILDER_INPUTS
   common/physics/dynamicworld_items.cpp
+  common/physics/dynamicworld_stream.cpp
   common/physics/dynamicworld.cpp
   common/physics/dynamicworld.h
   common/physics/dynamicworld_internal.h
   common/physics/collisionworld.cpp
   common/physics/collisionworld.h
   common/physics/collisionworld_internal.h
+  common/physics/terrainqueries.cpp
+  common/physics/terrainqueries.h
+  common/physics/terrainwindow.cpp
+  common/physics/terrainwindow.h
+  common/physics/terrainobjects.cpp
+  common/physics/terrainobjects.h
+  common/physics/watergrid.h
+  common/physics/worldcollisionpages.cpp
+  common/physics/worldcollisionpages.h
   common/physics/physics.h
   # Census ray queries refine native hits using the original support triangles.
   common/physics/physicvbo.cpp

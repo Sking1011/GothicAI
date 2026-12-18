@@ -103,9 +103,11 @@ CookedWorldStats cookWorldChunks(const std::filesystem::path& dir, const std::fi
 // Writes bytes to path through a temporary name unique to the process and the
 // call, then renames it over path; leaves a file that already holds these bytes
 // untouched. True when it wrote. beforeWrite, when given, runs once a write is
-// needed and before the temporary is created. Throws std::runtime_error.
+// needed and before the temporary is created. A failed check of the closed
+// temporary file leaves the published file intact. Throws std::runtime_error.
 bool writeCookedFile(const std::filesystem::path& path, std::span<const uint8_t> bytes,
-                     const std::function<void()>& beforeWrite = {});
+                     const std::function<void()>& beforeWrite = {},
+                     const std::function<void(const std::filesystem::path&)>& checkTemporary = {});
 // The temporary name writeCookedFile uses: path.<process id>-<call number>.tmp.
 std::filesystem::path cookedTemporaryPath(const std::filesystem::path& path);
 

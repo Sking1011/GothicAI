@@ -272,6 +272,20 @@ struct CollisionCacheMesh {
     }
   };
 
+CollisionCache::Key CollisionCache::forPages(Key key, std::span<const uint8_t,32> catalogue,
+                                            std::span<const uint32_t> owners, bool split) {
+  if(key.world.empty() || key.content.empty())
+    return key;
+  Sha256 hash;
+  hash.update(catalogue.data(),catalogue.size());
+  if(!owners.empty())
+    hash.update(owners.data(),owners.size_bytes());
+  const uint8_t splitFlag=split ? 1 : 0;
+  hash.update(&splitFlag,1);
+  key.world+=".pages-"+hash.finish();
+  return key;
+  }
+
 CollisionCache::CollisionCache(const fs::path& cacheRoot, const Key& key) {
   const auto* enabled=std::getenv("OPENGOTHIC_COLLISION_CACHE");
   if((enabled && std::string_view(enabled)=="0") || cacheRoot.empty() || key.base.empty() || key.content.empty())

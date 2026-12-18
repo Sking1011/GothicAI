@@ -152,7 +152,7 @@ struct ObjVisual::FractureView {
     const bool changed = broken!=value;
     broken = value;
     if(changed)
-      owner->setObjMatrix(owner->renderMatrix);
+      owner->setRenderMatrix(owner->renderMatrix);
     for(size_t i=0;i<views.size();++i) {
       const size_t piece = geometry->batches[i].piece;
       const bool visible=broken && piece<matrices.size();
@@ -471,6 +471,21 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
   }
 
 void ObjVisual::setObjMatrix(const Tempest::Matrix4x4& obj) {
+  setRenderMatrix(obj);
+  setCollisionMatrix(obj);
+  }
+
+void ObjVisual::setCollisionMatrix(const Tempest::Matrix4x4& obj) {
+  if(type==M_Mdl)
+    mdl.physic.setObjMatrix(obj);
+  if(type==M_Mesh) {
+    mesh.physic.setObjMatrix(obj);
+    if(cloth)
+      cloth->setMatrix(obj);
+    }
+  }
+
+void ObjVisual::setRenderMatrix(const Tempest::Matrix4x4& obj) {
   renderMatrix = obj;
   if(streamView) {
     const auto cell=ChunkId::fromPosition(obj[3][0],obj[3][2]);
@@ -484,7 +499,6 @@ void ObjVisual::setObjMatrix(const Tempest::Matrix4x4& obj) {
       if(streamView)
         mdl.view->setTextureOwner({obj[3][0],obj[3][1],obj[3][2]},true);
       mdl.view->setObjMatrix(obj,true);
-      mdl.physic.setObjMatrix(obj);
       break;
     case M_Mesh:
       if(mesh.worldItem && mesh.item) {
@@ -498,9 +512,6 @@ void ObjVisual::setObjMatrix(const Tempest::Matrix4x4& obj) {
       if(fracture && !fracture->broken)
         for(auto& view:fracture->views)
           view.setTexturePosition(Tempest::Vec3(obj[3][0],obj[3][1],obj[3][2]));
-      mesh.physic.setObjMatrix(obj);
-      if(cloth)
-        cloth->setMatrix(obj);
       break;
     case M_Pfx:
       if(pfx)

@@ -13,10 +13,12 @@ target_include_directories(gothic-base-runtime PRIVATE "${CMAKE_CURRENT_BINARY_D
 target_sources(gothic-base-runtime PRIVATE "${BASE_ROOT}/common/physics/worldcloth.cpp"
   "${BASE_ROOT}/common/physics/worldclothbundle.cpp" "${BASE_ROOT}/common/physics/worldcollisionmesh.cpp"
   "${BASE_ROOT}/common/physics/worldcollisionbundle.cpp" "${BASE_ROOT}/common/physics/worldcollisionbuild.cpp"
+  "${BASE_ROOT}/common/physics/worldcollisionpages.cpp"
   "${BASE_ROOT}/common/worldfartilebuild.cpp")
 target_link_libraries(gothic-base-runtime PRIVATE meshoptimizer)
 # The island search, collision and far-tile simplification keep deterministic floating point across x86 and ARM.
 set_source_files_properties("${BASE_ROOT}/common/physics/worldcloth.cpp"
   "${BASE_ROOT}/common/physics/worldcollisionbuild.cpp"
+  "${BASE_ROOT}/common/physics/worldcollisionpages.cpp"
   "${BASE_ROOT}/common/worldfartilebuild.cpp"
   PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")

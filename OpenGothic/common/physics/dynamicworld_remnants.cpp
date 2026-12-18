@@ -16,7 +16,7 @@ DynamicWorld::BodyData* DynamicWorld::fragmentOf(uintptr_t fragment, uint32_t& g
   const auto* body=reinterpret_cast<const CollisionWorld::CollisionBody*>(fragment);
   for(auto* obj:movableVobs->bodies)
     for(uint32_t g=0;g<obj->fragments.size();++g) {
-      if(obj->fragments[g].get()!=body)
+      if(obj->fragments[g].get()!=body || !body->resident())
         continue;
       if(g>=obj->fragmentRemnant.size() || obj->fractureRule==nullptr || obj->movableShape->fracture==nullptr)
         return nullptr;
@@ -214,7 +214,7 @@ size_t DynamicWorld::spellRemnants(BodyData& obj, const Tempest::Vec3& center, f
   size_t count=0;
   for(uint32_t g=0;g<obj.fragments.size() && g<members.size();++g) {
     auto* body=obj.fragments[g].get();
-    if(body==nullptr || members[g].size()<2)
+    if(body==nullptr || !body->resident() || members[g].size()<2)
       continue;
     const auto target=body->centerOfMass();
     if((target-center).quadLength()>radius*radius)

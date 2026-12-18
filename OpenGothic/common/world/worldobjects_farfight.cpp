@@ -6,6 +6,8 @@
 #include "game/gamerules.h"
 #include "game/npckeys.h"
 #include "game/serialize.h"
+#include "graphics/mesh/skeleton.h"
+#include "physics/terrainqueries.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/societyprojection.h"
@@ -260,6 +262,21 @@ void WorldObjects::strikeFar(Npc& npc, uint64_t due) {
   const bool missile=bow(w) || w==WeaponState::Mage;
   const auto delta=target->position()-npc.position();
   const float dist2=delta.quadLength();
+  const auto* terrain=owner.physic()->collision().terrainQueries();
+  if(terrain && !terrain->complete() && dist2<=MaxEngageDistance*MaxEngageDistance) {
+    const auto eye=npc.mapHeadBone();
+    const auto* skeleton=target->visual.visualSkeleton();
+    auto mid=target->physic.center();
+    if(!skeleton && mid==Tempest::Vec3())
+      mid=target->position()+Tempest::Vec3(0,100,0);
+    if(!terrain->ready(eye,mid) ||
+       (skeleton && skeleton->BIP01_HEAD!=size_t(-1) && !terrain->ready(eye,target->mapHeadBone())) ||
+       (!missile && !terrain->ready(npc.position(),target->position()))) {
+      // Keep this strike pending. Do not spend ammo, roll damage or wake either actor.
+      farStrikes.update(npc.farStrikeHandle,owner.tickCount()+1,farStrikeSeq++);
+      return;
+      }
+    }
   if(dist2>MaxEngageDistance*MaxEngageDistance || !npc.canSeeNpc(*target,true)) {
     stopFarFight(npc);
     return;

@@ -1,4 +1,5 @@
 #include "dynamicworld_internal.h"
+#include "terrainqueries.h"
 
 #include "physicmeshshape.h"
 #include "cloth.h"
@@ -135,6 +136,7 @@ DynamicWorld::Item DynamicWorld::addMovableVob(const ProtoMesh& proto, std::stri
   obj->movableOwner = movableVobs.get();
   obj->movableOrderIndex = movableVobs->nextOrderIndex++;
   movableVobs->bodies.push_back(obj.get());
+  if(stream) stream->changed(*obj);
   return Item(this,obj.release());
   }
 
@@ -195,12 +197,12 @@ void DynamicWorld::rebuildMovableVob(BodyData& obj) {
     if(fence)
       // The authored mesh remains the exact static obstacle. This sensor hull
       // only owns destruction identity and the mass used by its future pieces.
-      obj.body=world->addCollisionBody(shape.hull,obj.origin,shape.friction,C_MovableVob,false,true);
+      obj.body=world->addCollisionBody(shape.hull,obj.origin,shape.friction,C_MovableVob,false,true,nullptr,stream!=nullptr);
     else {
       const bool compound = (obj.className=="table" || obj.className=="cupboard") && movableVobs->furniturePartsEnabled &&
                             shape.convexParts!=nullptr && shape.convexParts->partCount>1;
       const auto& collision = compound ? shape.convexParts->shape : shape.hull;
-      obj.body = world->addDynamicBody(collision,obj.origin,shape.friction,obj.movableMass,C_MovableVob,true);
+      obj.body = world->addDynamicBody(collision,obj.origin,shape.friction,obj.movableMass,C_MovableVob,true,stream!=nullptr);
       if(compound)
         obj.body->setBuoyancyShape(new JPH::OffsetCenterOfMassShape(shape.hull,
           collision->GetCenterOfMass()-shape.hull->GetCenterOfMass()));
@@ -220,7 +222,7 @@ void DynamicWorld::rebuildMovableVob(BodyData& obj) {
       auto matrix = obj.origin;
       matrix.mul(part.local);
       obj.query.push_back(world->addCollisionBody(part.source->mesh.shape(),matrix,part.source->friction(),category,
-                                                 enabled && !fence,enabled && !fence,&part.source->mesh));
+                                                 enabled && !fence,enabled && !fence,&part.source->mesh,stream!=nullptr));
       obj.query.back()->setPayload(&obj,P_MovableVob);
       obj.query.back()->setLabel(obj.visual);
       }
@@ -229,6 +231,7 @@ void DynamicWorld::rebuildMovableVob(BodyData& obj) {
   if(obj.transformCallback)
     obj.transformCallback(obj.current);
   if(obj.fractureCallback) obj.fractureCallback(false,{});
+  if(obj.streamed) stream->changed(obj);
   }
 
 void DynamicWorld::syncMovableVob(BodyData& obj) {
@@ -241,11 +244,11 @@ void DynamicWorld::syncMovableVob(BodyData& obj) {
   obj.current = obj.body->matrix();
   obj.pose->transform = obj.current;
   const bool trace = noticeableMovableTrace(obj.origin,obj.current,obj.tilted);
-  if(trace && !obj.trace) {
+  if(trace && !obj.trace && !obj.pendingBreak) {
     obj.traceTime = traceTime;
     obj.traceCulprit = obj.body->traceCulprit();
     }
-  else if(!trace) {
+  else if(!trace && !obj.pendingBreak) {
     obj.traceTime = -1;
     obj.traceCulprit.clear();
     }
@@ -284,9 +287,10 @@ void DynamicWorld::setFurniturePartsEnabled(bool enabled) {
     const auto matrix = obj->body->matrix();
     const auto velocity = obj->body->velocity();
     const auto angular = obj->body->angularVelocity();
+    const auto history = obj->body->history();
     const bool sleeping = obj->body->isSleeping();
     obj->body.reset();
-    obj->body = world->addDynamicBody(collision,matrix,shape.friction,obj->movableMass,C_MovableVob,sleeping);
+    obj->body = world->addDynamicBody(collision,matrix,shape.friction,obj->movableMass,C_MovableVob,sleeping,stream!=nullptr);
     obj->body->setPayload(obj,P_MovableVob);
     obj->body->setLabel(obj->visual);
     obj->body->setNoiseProfile(impactMaterial(shape.material),shape.material,obj->visual);
@@ -296,6 +300,8 @@ void DynamicWorld::setFurniturePartsEnabled(bool enabled) {
         collision->GetCenterOfMass()-shape.hull->GetCenterOfMass()));
     if(!sleeping)
       obj->body->setVelocity(velocity,angular);
+    obj->body->restoreHistory(history);
+    if(stream) stream->changed(*obj);
     }
   }
 
@@ -343,6 +349,12 @@ double DynamicWorld::movableVobValidationMilliseconds() const {
 
 void DynamicWorld::validateMovableVobs() {
   const auto start = std::chrono::steady_clock::now();
+  if(auto* terrain=world->terrainQueries()) {
+    for(const auto* obj:movableVobs->bodies)
+      if(obj->body && obj->className!="fence")
+        terrain->requestBounds(*obj->body,1.f);
+    terrain->preparePending();
+    }
   // All candidates still have their hulls at ZEN poses here. Decide the entire
   // set before replacing any hull with its original mesh: order cannot affect it.
   auto census = movableVobContacts(1.f);
@@ -419,7 +431,7 @@ std::shared_ptr<const DynamicWorld::MovableVobPose> DynamicWorld::rayMovableVob(
   }
 
 bool DynamicWorld::meleeEligible(const BodyData& obj) const {
-  return obj.body!=nullptr && !obj.pose->broken && !obj.pendingBreak && obj.fractureRule!=nullptr &&
+  return obj.body!=nullptr && obj.body->resident() && !obj.pose->broken && !obj.pendingBreak && obj.fractureRule!=nullptr &&
          obj.movableShape->fracture!=nullptr && (movableVobs->enabled || obj.className=="fence");
   }
 
@@ -510,18 +522,32 @@ void DynamicWorld::saveMovableVobs(SaveArchive& fout) const {
   std::vector<const BodyData*> moved;
   for(const auto* obj:movableVobs->bodies)
     if(obj->pose->zenId!=uint32_t(-1) && obj->body!=nullptr &&
-       !PhysicsSave::sameTransform(obj->origin,obj->body->matrix()))
+       (!obj->body->isSleeping() || !PhysicsSave::sameTransform(obj->origin,obj->body->matrix()) ||
+        !obj->body->traceCulprit().empty()))
       moved.push_back(obj);
   if(moved.empty())
     return;
   fout.setEntry("worlds/",fout.worldName(),"/movable-vobs");
-  fout.write(uint32_t(0x31564f4d),uint16_t(2),fout.worldName(),uint32_t(moved.size()));
-  for(const auto* obj:moved)
+  fout.write(uint32_t(0x31564f4d),uint16_t(3),fout.worldName(),uint32_t(moved.size()));
+  for(const auto* obj:moved) {
     fout.write(obj->pose->zenId,obj->visual,obj->origin,obj->body->matrix(),obj->body->isSleeping(),
                obj->trace,uint64_t(obj->traceTime)+1,obj->traceCulprit);
+    fout.write(obj->body->velocity(),obj->body->angularVelocity());
+    PhysicsSave::writeHistory(fout,obj->body->history());
+    }
   }
 
 void DynamicWorld::loadMovableVobs(SaveArchive& fin) {
+  // The entries are deltas from the authored world. A second load can have
+  // fewer changes, including no entry at all for a previously broken prop.
+  for(auto* obj:movableVobs->bodies)
+    if(obj->pose->zenId!=uint32_t(-1) && (obj->pose->broken || obj->pendingBreak || obj->frostBrittle>0 ||
+       (obj->fractureRule && obj->health<obj->fractureRule->health) ||
+       (obj->body && (!obj->body->isSleeping() || !obj->body->traceCulprit().empty() ||
+                      !PhysicsSave::sameTransform(obj->origin,obj->body->matrix()))))) {
+      movableVobs->untrack(*obj);
+      rebuildMovableVob(*obj);
+      }
   loadDestructionVobs(fin);
   if(!movableVobs->enabled || !fin.setEntry("worlds/",fin.worldName(),"/movable-vobs"))
     return;
@@ -530,7 +556,7 @@ void DynamicWorld::loadMovableVobs(SaveArchive& fin) {
     uint16_t schema=0;
     std::string worldName;
     fin.read(magic,schema,worldName,count);
-    if(magic!=0x31564f4d || (schema!=1 && schema!=2) || worldName!=fin.worldName() || count>100000)
+    if(magic!=0x31564f4d || schema<1 || schema>3 || worldName!=fin.worldName() || count>100000)
       return;
     for(uint32_t i=0;i<count;++i) {
       uint32_t id=uint32_t(-1);
@@ -543,6 +569,14 @@ void DynamicWorld::loadMovableVobs(SaveArchive& fin) {
       std::string traceCulprit;
       if(schema>=2)
         fin.read(trace,traceTimeEncoded,traceCulprit);
+      Tempest::Vec3 linear{},angular{};
+      CollisionWorld::CollisionBody::History history;
+      if(schema>=3) {
+        fin.read(linear,angular);
+        if(!PhysicsSave::readHistory(fin,history) || !PhysicsSave::validVelocity(linear) ||
+           !PhysicsSave::validVelocity(angular))
+          continue;
+        }
       if(!PhysicsSave::validTransform(matrix) || !PhysicsSave::sameScale(matrix,origin))
         continue;
       for(auto* obj:movableVobs->bodies) {
@@ -555,18 +589,23 @@ void DynamicWorld::loadMovableVobs(SaveArchive& fin) {
           break;
           }
         obj->body->restoreTransform(matrix,sleeping);
+        if(!sleeping) obj->body->setVelocity(linear,angular);
+        obj->body->restoreHistory(history);
         // Legacy poses have no recorded appearance time. Mark an existing
         // trace before synchronizing so loading cannot invent a new timestamp.
         obj->trace = schema==1 ? noticeableMovableTrace(origin,matrix,obj->tilted) : trace;
-        obj->traceTime = traceTimeEncoded>0 && traceTimeEncoded-1<=uint64_t(std::numeric_limits<int64_t>::max())
+        if(!obj->pendingBreak) {
+          obj->traceTime = traceTimeEncoded>0 && traceTimeEncoded-1<=uint64_t(std::numeric_limits<int64_t>::max())
                            ? int64_t(traceTimeEncoded-1) : -1;
-        obj->traceCulprit = std::move(traceCulprit);
+          obj->traceCulprit = std::move(traceCulprit);
+          }
         // Force query meshes, render callback and attachment pose to synchronize
         // even when the restored body is asleep and will never take a step.
         obj->wasSleeping = false;
         syncMovableVob(*obj);
         if(!obj->wasSleeping)
           movableVobs->track(*obj);
+        if(stream) stream->changed(*obj);
         break;
         }
       }
@@ -596,6 +635,7 @@ bool DynamicWorld::setMovableVobTransform(uint32_t zenId, const Tempest::Matrix4
     obj->body->restoreTransform(matrix,true);
     obj->wasSleeping = false;
     syncMovableVob(*obj);
+    if(stream) stream->changed(*obj);
     return true;
     }
   return false;
@@ -607,7 +647,7 @@ std::vector<DynamicWorld::MovableVobContacts> DynamicWorld::movableVobContacts(f
     for(auto& entry:result)
       for(const auto* obj:movableVobs->bodies)
         if(obj->pose->zenId==entry.zenId) {
-          entry.enabled = obj->body!=nullptr;
+          entry.enabled = obj->body!=nullptr && obj->body->resident();
           break;
           }
     return result;
@@ -616,7 +656,7 @@ std::vector<DynamicWorld::MovableVobContacts> DynamicWorld::movableVobContacts(f
   constexpr uint32_t mask = (1u<<C_Landscape)|(1u<<C_Object)|(1u<<C_MovableVob);
   std::vector<MovableVobContacts> result;
   for(const auto* obj:movableVobs->bodies) {
-    if(obj->body==nullptr || obj->className=="fence")
+    if(obj->body==nullptr || !obj->body->resident() || obj->className=="fence")
       continue;
     MovableVobContacts entry;
     entry.zenId = obj->pose->zenId;
@@ -683,7 +723,7 @@ std::vector<DynamicWorld::MovableVobContacts> DynamicWorld::movableVobContacts(f
 size_t DynamicWorld::wakeMovableVobs() {
   size_t count = 0;
   for(auto* obj:movableVobs->bodies)
-    if(obj->body!=nullptr) {
+    if(obj->body!=nullptr && obj->body->resident()) {
       obj->body->restoreTransform(obj->body->matrix(),false);
       ++count;
       }
@@ -703,7 +743,7 @@ std::vector<DynamicWorld::MovableVobSnapshot> DynamicWorld::movableVobSnapshot()
     entry.blocksWalking = obj->blocksWalking;
     entry.disposition = obj->disposition;
     entry.legacyCollision = obj->legacyCollision;
-    entry.enabled = obj->body!=nullptr;
+    entry.enabled = obj->body!=nullptr && obj->body->resident();
     entry.collisionParts = movableVobs->furniturePartsEnabled && (obj->className=="table" || obj->className=="cupboard") &&
       obj->movableShape->convexParts!=nullptr ? obj->movableShape->convexParts->partCount : 1;
     entry.mass = obj->movableMass;
@@ -739,7 +779,7 @@ std::vector<DynamicWorld::FragmentSnapshot> DynamicWorld::fragmentSnapshot() con
   for(const auto* obj:movableVobs->bodies)
     for(size_t i=0;i<obj->fragmentGroup.size();++i) {
       const auto group=obj->fragmentGroup[i];
-      if(obj->fragments[group]==nullptr)
+      if(obj->fragments[group]==nullptr || !obj->fragments[group]->resident())
         continue;
       const auto& body=*obj->fragments[group];
       result.push_back({reinterpret_cast<uintptr_t>(obj),obj->pose->zenId,i,body.isSleeping(),
@@ -753,7 +793,7 @@ std::vector<DynamicWorld::FragmentSnapshot> DynamicWorld::fragmentSnapshot() con
 float DynamicWorld::fragmentGroundPenetration(uintptr_t parentId, size_t piece) const {
   for(const auto* obj:movableVobs->bodies) {
     if(reinterpret_cast<uintptr_t>(obj)!=parentId || piece>=obj->fragmentGroup.size() ||
-       obj->fragments[obj->fragmentGroup[piece]]==nullptr)
+       obj->fragments[obj->fragmentGroup[piece]]==nullptr || !obj->fragments[obj->fragmentGroup[piece]]->resident())
       continue;
     float depth=0;
     for(const auto& contact:world->overlaps(*obj->fragments[obj->fragmentGroup[piece]],0.f,(1u<<C_Landscape)|(1u<<C_Object)))
@@ -791,6 +831,7 @@ size_t DynamicWorld::applyMovableVobImpulse(const Tempest::Vec3& center, float r
                                            Npc* culprit, const Tempest::Vec3* pointCm) {
   if(!std::isfinite(radius) || radius<=0.f || !impulse)
     return 0;
+  PhysicsDemand::Query query(demand(),"area",center,center,radius);
   size_t count = 0;
   for(auto* obj:movableVobs->bodies) {
     if(obj->body==nullptr) {
@@ -798,7 +839,7 @@ size_t DynamicWorld::applyMovableVobImpulse(const Tempest::Vec3& center, float r
       count+=spellRemnants(*obj,center,radius,impulse,culprit,pointCm);
       continue;
       }
-    if(!movableVobs->enabled && obj->className!="fence")
+    if(!obj->body->resident() || (!movableVobs->enabled && obj->className!="fence"))
       continue;
     const auto target = obj->body->centerOfMass();
     if((target-center).quadLength()>radius*radius)

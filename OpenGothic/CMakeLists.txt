@@ -118,6 +118,7 @@ foreach(source zenkitlog daedalus/vm daedalus/vm_bytecode daedalus/script daedal
   list(REMOVE_ITEM OPENGOTHIC_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/common/${source}.cpp")
 endforeach()
 list(REMOVE_ITEM OPENGOTHIC_SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/physics/worldcollisionpages.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/common/graphics/mesh/clusterlod.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/common/graphics/mesh/clusterpages.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/common/graphics/mesh/clustervoxels.cpp")

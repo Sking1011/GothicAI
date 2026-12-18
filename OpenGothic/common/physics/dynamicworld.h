@@ -27,6 +27,9 @@ class Ragdoll;
 class ProtoMesh;
 
 class PhysicsHost;
+class TerrainQueries;
+class TerrainWindow;
+struct ChunkId;
 struct NpcWalkCursor;
 class Npc;
 class Item;
@@ -89,6 +92,7 @@ class DynamicWorld final {
     struct BulletsList;
     struct BBoxList;
     struct MovableVobs;
+    struct Stream;
     struct ItemHulls;
     struct ItemTrace;
 
@@ -109,6 +113,11 @@ class DynamicWorld final {
     // The native world of these bodies: a program's own walking character (CollisionWorld::createVirtualCharacter)
     // moves among them. The game's characters go through NpcItem instead.
     CollisionWorld& collision() { return *world; }
+    TerrainWindow& terrainWindow();
+    uint64_t streamedGeometryEpoch() const;
+    // Missing coverage requests preparation. A caller that cannot defer must
+    // prepare it before invoking the synchronous physics API.
+    bool terrainReady(const Tempest::Vec3& from,const Tempest::Vec3& to,float marginCm=0) const;
 
     enum Category {
       C_Null      = 1,
@@ -183,7 +192,7 @@ class DynamicWorld final {
         bool  hasBody() const;
         bool  bodySuspended() const;
         void  suspendBody();
-        void  resumeBody();
+        void  resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
 
         void  setRotation(float a);
 
@@ -297,6 +306,8 @@ class DynamicWorld final {
         bool isSleeping() const;
         void retainForItemWake();
         bool touchedByNpc() const;
+        CollisionWorld::CollisionBody::History history() const;
+        void restoreHistory(const CollisionWorld::CollisionBody::History& state);
         // World-space newton seconds (kg * metres/second), with native wake.
         bool addImpulse(const Tempest::Vec3& impulseNs, Npc* culprit = nullptr);
         void setTransformCallback(std::function<void(const Tempest::Matrix4x4&)> callback);
@@ -458,22 +469,24 @@ class DynamicWorld final {
       friend class DynamicWorld;
       };
 
-    RayLandResult  landRay      (const Tempest::Vec3& from, float maxDy=0) const;
+    PhysicsDemand& demand() const { return world->demand; }
+    using QuerySite = PhysicsDemand::Site;
+    RayLandResult  landRay      (const Tempest::Vec3& from, float maxDy=0, QuerySite site=QuerySite::current()) const;
     // Down through props, furniture and items to the world mesh, the only geometry with room sector materials.
-    RayLandResult  floorRay     (const Tempest::Vec3& from, float maxDy) const;
-    RayLandResult  landSweep    (const Tempest::Vec3& from, float R, float maxDy) const;
-    RayWaterResult waterRay     (const Tempest::Vec3& from, float stepHeight) const;
+    RayLandResult  floorRay     (const Tempest::Vec3& from, float maxDy, QuerySite site=QuerySite::current()) const;
+    RayLandResult  landSweep    (const Tempest::Vec3& from, float R, float maxDy, QuerySite site=QuerySite::current()) const;
+    RayWaterResult waterRay     (const Tempest::Vec3& from, float stepHeight, QuerySite site=QuerySite::current()) const;
     RayCamResult   cameraRay    (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
 
-    RayLandResult  ray          (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
+    RayLandResult  ray          (const Tempest::Vec3& from, const Tempest::Vec3& to, QuerySite site=QuerySite::current()) const;
     // Landscape and static objects only, with the surface normal for both (blood decals, physics stage 8 step 4c).
-    RayLandResult  rayStatic    (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
+    RayLandResult  rayStatic    (const Tempest::Vec3& from, const Tempest::Vec3& to, QuerySite site=QuerySite::current()) const;
     // Bench camera only: retain world occlusion while looking past the selected
     // cloth object's own rigid attachments. Does not alter collision filters.
     RayLandResult  rayClothCamera(const Tempest::Vec3& from, const Tempest::Vec3& to,
                                  std::string_view ownVisual, const Tempest::Vec3* clothBounds,
                                  size_t& selfHits, std::string* blockedLabel = nullptr) const;
-    RayLandResult  sweep        (const Tempest::Vec3& from, const Tempest::Vec3& to, float R) const;
+    RayLandResult  sweep        (const Tempest::Vec3& from, const Tempest::Vec3& to, float R, QuerySite site=QuerySite::current()) const;
     RayQueryResult rayNpc       (const Tempest::Vec3& from, const Tempest::Vec3& to, const Npc* except) const;
     // Physical Jolt hulls used by bodies, plus water and NPC rigs; no duplicate visual meshes.
     NavigationRayResult navigationRay(const Tempest::Vec3& from, const Tempest::Vec3& to, const Ragdoll* ownRig) const;
@@ -848,6 +861,11 @@ class DynamicWorld final {
   private:
     friend struct WayHeightsContract;
     friend struct StaticCollisionProbe;
+    friend class TerrainQueries;
+    void enableStreaming();
+    void publishDynamics(ChunkId lo,ChunkId hi,const std::function<void()>& commit);
+    void resetDynamics();
+    void refreshTerrainObstacles();
     friend class ClothBulletBenchDriver;
     void           moveBullet(BulletBody& b, const Tempest::Vec3& dir, uint64_t dt);
     RayWaterResult implWaterRay(const Tempest::Vec3& from, const Tempest::Vec3& to, float stepHeight,
@@ -902,6 +920,7 @@ class DynamicWorld final {
     std::unique_ptr<BBoxList>          bboxList;
     struct ElementalState;
     std::unique_ptr<MovableVobs>       movableVobs;
+    std::unique_ptr<Stream>            stream;
     std::unique_ptr<ElementalState>    elemental;
     std::unique_ptr<ItemHulls>         itemHulls;
     int64_t                           traceTime = -1;

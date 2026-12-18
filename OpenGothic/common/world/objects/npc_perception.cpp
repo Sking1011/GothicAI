@@ -484,7 +484,7 @@ bool Npc::canSeeNpcOverEdge(const Npc& oth) const {
   const Vec3  dir = Vec3::normalize(Vec3(d.x,0,d.z)*(1.f/std::max(h,1.f)) + Vec3(std::cos(a),0,std::sin(a))*0.25f);
   const float k   = lean/(Aim::NpcLeanMax*float(M_PI)/180.f);
   const Vec3  eye = head + dir*(reach*k) - Vec3(0,drop*k,0);
-  if(owner.physic()->ray(head,eye).hasCol)
+  if(!owner.physic()->terrainReady(head,eye) || owner.physic()->ray(head,eye).hasCol)
     return false; // no room to lean
   return canRayHitPoint(eye,tg,180.f) || canRayHitPoint(eye,oth.mapHeadBone(),180.f);
   }
@@ -521,7 +521,7 @@ bool Npc::canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, floa
   const DynamicWorld* w   = owner.physic();
   bool freeLos = angOverride>=180.f;
   if(freeLos) {
-    return !w->ray(self, pos).hasCol;
+    return w->terrainReady(self,pos) && !w->ray(self, pos).hasCol;
     }
 
   float dx  = self.x-pos.x, dz=self.z-pos.z;
@@ -530,7 +530,7 @@ bool Npc::canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, floa
   float da  = float(M_PI)*(visual.viewDirection()-dir)/180.f;
   auto  ca  = angOverride > 0 ? std::cos(angOverride*M_PI/180.0) : ref;
   if(double(std::cos(da))<=ca) {
-    if(!w->ray(self, pos).hasCol)
+    if(w->terrainReady(self,pos) && !w->ray(self, pos).hasCol)
       return true;
     }
   return false;
@@ -591,10 +591,14 @@ bool Npc::canSeeItem(const Item& it, bool freeLos) const {
     auto  dir    = (at - cen)/tMax;
     float tHit   = DynamicWorld::rayBox(cen, dir, tMax, it.transform(), bbox[0], bbox[1]);
 
+    if(!owner.physic()->terrainReady(cen,cen+dir*tHit))
+      return false;
     const auto r = owner.physic()->ray(cen, cen+dir*tHit);
     if(r.hasCol)
       return false;
     } else {
+    if(!owner.physic()->terrainReady(cen,itMid))
+      return false;
     const auto r = owner.physic()->ray(cen, itMid);
     if(r.hasCol)
       return false;

@@ -906,6 +906,8 @@ void GameSession::setTime(gtime t) {
   }
 
 void GameSession::tick(uint64_t dt) {
+  if(wrld->physic()->demand().enabled() && wrld->player()!=nullptr)
+    wrld->physic()->demand().observe(wrld->player()->position());
   wrld->scaleTime(dt);
 
   // apply ztime multiplyer

@@ -4,6 +4,11 @@
 #include "physics/collisionworld.h"
 #include "physics/dynamicworld.h"
 #include "physics/fracture.h"
+#include "physics/terrainqueries.h"
+#include "graphics/bounds.h"
+#include "physics_contract_common.h"
+#include "worldchunkcookedsource.h"
+#include "loadprobe.h"
 #include "graphics/mesh/protomesh.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "game/serialize.h"
@@ -31,6 +36,7 @@
 #include <functional>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,7 +155,8 @@ bool blowOnProp(DynamicWorld& world, const Tempest::Vec3& point, FractureRule::M
   return world.meleeStoppedMovableVob(contact,40,1000,kind,nullptr,struck);
   }
 
-void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, uint32_t zenId) {
+void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, uint32_t zenId,
+                          const ProtoMesh& proto,const std::filesystem::path& root) {
   using Melee=FractureRule::Melee;
   // The nailed row of eight boards; the one-handed side blow leaves boards 0..2 loose and the
   // remnant 3..7 (x -10..40 cm). Its reserve: 100 health x 5/8 of the volume x remnant 0.5 = 31.25;
@@ -238,6 +245,142 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
   require(arrowContact.hits==1 && groupsOf(archery)==second && bodiesOf(archery,zenId).size()==6,
           "an arrow must stop at the remnant and break the bonds near it");
   require(arrowContact.pinned==0,"an arrow stopped by debris must not be pinned to the static world");
+
+  // Repeat the shot in the first tick of a restored window. The crate uses
+  // the same eight nailed boards, but its intact parent can also move.
+  {
+    CookedSet set{};
+    set.index=root/"chunks.wci";
+    CollisionPages::cook(set,PhysicsContract::movableFloor(),{});
+    auto pages=std::make_shared<CollisionPages>(CollisionPages::open(set));
+    auto scene=TerrainQueries::createMoving(pages,{128,1024*1024});
+    auto& w=*scene;
+    auto& window=w.terrainWindow();
+    const auto visit=[&](int cell) {
+      const ChunkId lo{cell-1,-1},hi{cell,0};
+      const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+      while(window.update({lo,hi,lo,hi})==TerrainWindow::State::Loading) {
+        require(std::chrono::steady_clock::now()<deadline,"dynamic window timed out");
+        std::this_thread::yield();
+        }
+      require(window.error().empty(),"dynamic window publication failed");
+      };
+    const auto missing=uint32_t(-1);
+    const auto emptyEpoch=w.streamedGeometryEpoch();
+    auto crate=w.addMovableVob(proto,"NW_HARBOUR_CRATE_01.MRM",at(0,1000,0),.04f,true,"crate",true,zenId);
+    auto table=w.addMovableVob(proto,"CONTRACT_TABLE.MRM",at(400,50,100),.04f,true,"table",true,42);
+    auto moving=w.addMovableVob(proto,"CONTRACT_TABLE.MRM",at(700,300,100),.04f,true,"table",true,43);
+    Bounds bounds;
+    bounds.assign(std::pair{Tempest::Vec3(-15,-15,-15),Tempest::Vec3(15,15,15)});
+    auto item=w.addDynamicObj(at(6425,115,100),bounds,asset::MaterialGroup::WOOD);
+    item.restorePhysics(item.matrix(),true);
+    require(w.collision().bodyCount()==0 && emptyEpoch==w.streamedGeometryEpoch(),
+            "unpublished window must not even allocate temporary native bodies");
+    visit(0);
+    require(item.nativeId()==missing && table.nativeId()!=missing,"unsupported distant item entered too early");
+    w.setTraceTime(400);
+    const auto moved=at(6405,50,100);
+    require(w.setMovableVobTransform(42,moved),"table could not move across a cell boundary");
+    moving.restorePhysics(at(800,300,100),false,{24,30,0},{0,1,0});
+    moving.restoreHistory({"PLAYER",0,15,12,true});
+    std::vector<uintptr_t> first;
+    firstBreak(w,first);
+    require(item.nativeId()!=missing && item.isSleeping(),"the table must retain its sleeping load outside the cell");
+    const auto before=w.fragmentSnapshot();
+    const auto initialGroups=groupsOf(w);
+    const auto count=w.collision().bodyCount();
+    size_t warm=0;
+    for(int lap=0;lap<12;++lap) {
+      visit(4);
+      require(!w.collision().bodyCount() && w.fragmentSnapshot().empty() && table.nativeId()==missing &&
+              item.nativeId()==missing && crate.isBroken(),"distant bodies or lost destruction state");
+      if(lap==0) {
+        const auto epoch=w.streamedGeometryEpoch();
+        const auto archive=saveArchive([&](Serialize& out) { w.saveMovableVobs(out); });
+        loadMovables(w,archive);
+        loadMovables(w,archive);
+        require(!w.collision().bodyCount() && crate.isBroken() && epoch==w.streamedGeometryEpoch(),
+                "reloading a distant save published native bodies");
+        }
+      if(lap==6) item={}; // Same handle release as WorldObjects::takeItem.
+      visit(0);
+      require(w.collision().bodyCount()==count-(lap>=6) && sameMatrix(table.matrix(),moved,.001f) &&
+              table.isSleeping() && groupsOf(w)==initialGroups,"route changed body count, pose or groups");
+      if(lap==7) warm=LoadProbe::mallocBytes().inUse;
+      }
+    if(warm) std::printf("Dynamic streaming: heap bytes after laps 8 and 12: %zu %zu\n",warm,LoadProbe::mallocBytes().inUse);
+    const auto after=w.fragmentSnapshot();
+    for(size_t i=0;i<before.size();++i)
+      require(sameMatrix(before[i].transform,after[i].transform,.001f) && before[i].sleeping==after[i].sleeping &&
+              before[i].permanent==after[i].permanent && before[i].asleepSince==after[i].asleepSince &&
+              (before[i].velocity-after[i].velocity).length()<.01f &&
+              (before[i].angularVelocity-after[i].angularVelocity).length()<.001f,"debris motion changed before the first step");
+    require((moving.velocity()-Tempest::Vec3(24,30,0)).length()<.001f && moving.angularVelocity().y==1 &&
+            moving.history().cause=="PLAYER" && moving.touchedByNpc() && moving.history().noise==15 &&
+            moving.history().splash==12,"moving furniture lost momentum, attribution or cooldowns");
+    Arrow shot;
+    auto* bolt=w.bulletObj(&shot);
+    bolt->setPosition(project(after[3].transform,{-35,0,0}));
+    bolt->setDirection({4,0,0});
+    w.tick(17);
+    w.deleteObj(bolt);
+    require(shot.hits==1 && !shot.pinned && groupsOf(w)==second && moving.position().x>800 &&
+            moving.history().noise<15,"first step after return changed the arrow hit or furniture motion");
+    // Load a legacy, sleeping broken crate into the same, already changed
+    // world. Group 2 has one game minute left. A return must not reset it.
+    visit(4);
+    const auto legacyDebris=saveArchive([&](Serialize& out) {
+      out.setEntry("worlds/",out.worldName(),"/destruction-vobs");
+      out.write(uint32_t(0x31534544),uint16_t(3),out.worldName(),uint32_t(1));
+      out.write(zenId,std::string_view("NW_HARBOUR_CRATE_01.MRM"),at(0,1000,0),at(0,1000,0),0.f,true,
+                uint32_t(8),uint64_t(361),std::string_view("PLAYER"),false);
+      for(auto group:initialGroups) out.write(group);
+      out.write(uint32_t(4));
+      for(int i=0;i<4;++i)
+        out.write(true,i!=2,uint64_t(372),at(0,1000,0),Tempest::Vec3{},Tempest::Vec3{},true);
+      });
+    loadMovables(w,legacyDebris);
+    visit(0);
+    require(w.fragmentSnapshot().size()==8 && w.fragmentSnapshot()[2].asleepSince==371 &&
+            w.movableVobSnapshot()[0].traceCulprit=="PLAYER","legacy load lost the author or sleep deadline");
+    visit(4);
+    w.setTraceTime(401);
+    visit(0);
+    require(w.fragmentSnapshot().size()==7 && !w.fragmentRay({-15,1000,-100},{-15,1000,100}),
+            "expired group survived until the first step");
+    // A hit accepted just before departure is owed once, even if a different
+    // archive was previously loaded and several distant ticks have passed.
+    const auto intact=saveArchive([&](Serialize& out) {out.setEntry("worlds/_/version");out.write(uint16_t(60));});
+    loadMovables(w,intact);
+    std::vector<uintptr_t> hit;
+    require(!crate.isBroken() && blowOnProp(w,{-50,1000,0},Melee::OneHand,hit),"missing pending break");
+    visit(4);
+    const auto pending=saveArchive([&](Serialize& out) {w.saveMovableVobs(out);});
+    loadMovables(w,pending);
+    w.tick(17);
+    require(!crate.isBroken() && !w.collision().bodyCount(),"a distant contact ran in the solver");
+    visit(0);
+    w.tick(0);
+    const auto brokenCount=w.collision().bodyCount();
+    w.tick(0);
+    require(crate.isBroken() && groupsOf(w)==initialGroups && w.collision().bodyCount()==brokenCount,
+            "pending break lost or replayed");
+    // The window stands still. Only the thrown item changes its cell.
+    auto thrown=w.addDynamicObj(at(6370,500,300),bounds,asset::MaterialGroup::WOOD);
+    thrown.restorePhysics(thrown.matrix(),false,{2500,0,0},{0,2,0});
+    w.tick(34);
+    require(thrown.nativeId()==missing && thrown.position().x>6416 && !thrown.isSleeping(),
+            "a thrown item left the window without updating its index");
+    const auto release=thrown.matrix();
+    const auto velocity=thrown.velocity();
+    visit(2);
+    require(thrown.nativeId()!=missing && sameMatrix(thrown.matrix(),release,.001f) &&
+            (thrown.velocity()-velocity).length()<.01f && std::abs(thrown.angularVelocity().y-2)<.001f,
+            "return lost a thrown item's pose or motion");
+    window.reset();
+    require(!w.collision().bodyCount(),"reset retained dynamic bodies");
+    std::puts("Dynamic streaming: table support, pickup, two loads, 12 laps, first-step arrow, expiry and pending hit passed");
+    }
 
   // The force of a spell breaks every bond of the remnant; the loose boards stay as they are.
   DynamicWorld blast(nullptr,asset::WorldMesh{});
@@ -545,7 +688,7 @@ void testFractureBonds() {
   constexpr const char* visual="NW_NATURE_FENCE_01.MRM";
   constexpr uint32_t zenId=6404;
   writeBaseMesh(parentMesh(),"NW_NATURE_FENCE_01",root/"meshes/model.glb");
-  std::ofstream(root/"meshes/meshes.json")<<R"({"NW_NATURE_FENCE_01":{"glb":"model.glb"}})";
+  std::ofstream(root/"meshes/meshes.json")<<R"({"NW_NATURE_FENCE_01":{"glb":"model.glb"},"NW_HARBOUR_CRATE_01":{"glb":"model.glb"}})";
   {
     Resources resources;
     bool replaced=false;
@@ -698,7 +841,8 @@ void testFractureBonds() {
       require(ringObject.isBroken() && groupsOf(ring)==ringCase.groups,ringCase.what);
       }
 
-    testFractureRemnants(write,make,zenId);
+    Resources::loadVisualMesh("NW_HARBOUR_CRATE_01.MRM",&replaced);
+    testFractureRemnants(write,make,zenId,proto,root);
     testCharacterDebris();
 
     // A wrong block does not load, with one line in the log that names the fault.

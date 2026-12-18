@@ -1,6 +1,7 @@
 #include "dynamicworld_internal.h"
 
 #include "loadprobe.h"
+#include "terrainqueries.h"
 #include "sha256.h"
 #include "graphics/mesh/protomesh.h"
 
@@ -179,6 +180,11 @@ std::vector<DynamicWorld::PlacedItemCensusEntry> DynamicWorld::placedItemCensus(
     if(handle!=nullptr && handle->obj!=nullptr && handle->obj->body!=nullptr)
       identities.emplace(handle->obj->body.get(),i);
     }
+  // The 2 cm penetration test depends on Jolt's per-mesh quantization.
+  // A subset repartitions the BVH and changes marginal contacts. Use the
+  // canonical query shape for the entire census, including cross-cell stacks.
+  if(auto* terrain=world->terrainQueries())
+    terrain->prepareAll();
   for(size_t i=0;i<candidates.size();++i) {
     const auto* handle = candidates[i].body;
     if(handle==nullptr || handle->obj==nullptr || handle->obj->body==nullptr)
@@ -295,6 +301,11 @@ class DigestStream final : public JPH::StreamOut {
 
 std::string DynamicWorld::placedItemCensusInputs(const std::vector<PlacedItemCandidate>& candidates) const {
   DigestStream out;
+  if(const auto* terrain=world->terrainQueries()) {
+    out.text("terrain-pages");
+    const auto& id=terrain->identity();
+    out.raw(id.data(),id.size());
+    }
   JPH::Shape::ShapeToIDMap shapes;
   JPH::Shape::MaterialToIDMap materials;
   const auto body=[&](const CollisionWorld::CollisionBody* body) {

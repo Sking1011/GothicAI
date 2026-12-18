@@ -30,6 +30,8 @@ class ObjVisual : public StreamedVisual {
     void setWorldItem(const ItemRecord& item, World& world, const Tempest::Matrix4x4& matrix);
     void setVisual(const asset::VirtualObject& visual, World& world, bool staticDraw, bool enablePhysics = true);
     void setObjMatrix(const Tempest::Matrix4x4& obj);
+    void setRenderMatrix(const Tempest::Matrix4x4& obj);
+    void setCollisionMatrix(const Tempest::Matrix4x4& obj);
     // MeshObjects::Mesh::setTextureOwner of its view: how far it may move before a call can change its demand
     float setTextureOwner(const Tempest::Vec3& position, bool spatial);
     // Preload the cached cut surfaces and their draw instances before impacts.

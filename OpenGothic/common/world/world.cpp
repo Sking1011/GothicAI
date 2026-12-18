@@ -47,6 +47,7 @@
 #include "physics/cloth.h"
 #include "physics/worldcloth.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/terrainqueries.h"
 #include "world/movablevobs.h"
 #include "modkit/worldadapter.h"
 #include "world/bullet.h"
@@ -170,8 +171,14 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
       Workers::setThreadName("Loading: BVH thread");
       const auto t = LoadProbe::now();
       WorldCollisionSource collision(chunks,clothBundle,worldMesh); // read and built only if the collision cache misses
-      auto ret = std::unique_ptr<DynamicWorld>(new DynamicWorld(this,std::ref(collision),&worldCloth.original,nullptr));
-      probeInput = collision.probe();
+      std::unique_ptr<DynamicWorld> ret;
+      const auto* cell=std::getenv("OPENGOTHIC_TERRAIN_QUERY_CELL");
+      if(cell && *cell) {
+        ret=TerrainQueries::createBench(*this,chunks,clothBundle,worldCloth.original,cell,probeInput);
+        } else {
+        ret=std::make_unique<DynamicWorld>(this,std::ref(collision),&worldCloth.original,nullptr);
+        probeInput=collision.probe();
+        }
       ret->setBulletTrace(ArrowTrace::hook());
       probePhysicsMs = LoadProbe::msSince(t);
       return ret;
@@ -241,6 +248,7 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
 
     probeT = LoadProbe::now();
     wdynamic = wdynamicFut.get();
+    wdynamic->demand().begin(startup ? PhysicsDemand::Phase::Startup : PhysicsDemand::Phase::Restore);
     wdynamic->setFurniturePartsEnabled(Settings::physicsFlags().furnitureParts);
     if(LoadProbe::enabled()) {
       const auto& collision=wdynamic->staticCollisionLoadStats();
@@ -324,6 +332,8 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
 
     probeT = LoadProbe::now();
     wmatrix->buildIndex();
+    if(auto* terrain=wdynamic->collision().terrainQueries())
+      terrain->finishBench();
     if(LoadProbe::enabled())
       LoadProbe::mark("waynet_index",LoadProbe::msSince(probeT));
     loadProgress(100);
@@ -2490,6 +2500,13 @@ int32_t World::guildOfRoom(std::string_view portalName) {
 
 void World::probeMemory(std::string_view stage) const {
   if(!LoadProbe::enabled()) return;
+  if(wdynamic && wdynamic->demand().enabled()) {
+    const auto stats=wdynamic->demand().stats();
+    const auto shape=wdynamic->staticCollisionStats();
+    Tempest::Log::i("[loadprobe-demand] stage=",stage," queries=",stats.queries," cells=",stats.cells,
+                    " outside=",stats.outside," wakes=",stats.wakes," shape_bytes=",shape.shapeBytes,
+                    " triangles=",shape.triangles);
+    }
   Resources::probeMemory(stage);
   if(wview) wview->probeMemory(stage);
   Tempest::Log::i("[loadprobe-owner] stage=",stage," name=waynet_cpu bytes=",wmatrix->probeCpuBytes());
