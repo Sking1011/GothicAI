@@ -121,4 +121,67 @@ void loop(std::vector<std::unique_ptr<T>>& items, const std::vector<uint8_t>& pl
     }
   }
 
+// Sparse fast path when only a sorted subset of indices (`activeIndices`, e.g. nativePoseIndices)
+// participated in the animation pass. Visits only `activeIndices` while the plan holds; falls back
+// seamlessly to pointer-following full iteration if any step mutates `items` or marks the plan stale.
+template<class T, class Run, class Skipped>
+void loopSparse(std::vector<std::unique_ptr<T>>& items, const std::vector<size_t>& activeIndices,
+                const std::vector<uint8_t>& plan, uint8_t step,
+                Run&& run, Skipped&& skipped, uint8_t anyStep = All) {
+  const bool check = checking();
+  if(check || stale() || items.size()!=plan.size()) {
+    loop(items,plan,step,std::forward<Run>(run),std::forward<Skipped>(skipped),anyStep);
+    return;
+    }
+  if((anyStep&step)==0)
+    return;
+  for(size_t k=0; k<activeIndices.size(); ++k) {
+    const size_t i = activeIndices[k];
+    if(i>=items.size())
+      break;
+    if((plan[i]&step)==0)
+      continue;
+    T* item = items[i].get();
+    const size_t count = items.size();
+    if constexpr(std::is_invocable_v<Run,T&,bool,size_t>)
+      run(*item,true,i);
+    else
+      run(*item,true);
+    if(items.size()!=count || i>=items.size() || items[i].get()!=item || stale()) {
+      touch();
+      size_t next = i;
+      if(i<items.size() && items[i].get()==item) {
+        next = i+1;
+        } else {
+        for(size_t at=0; at<items.size(); ++at)
+          if(items[at].get()==item) {
+            next = at+1;
+            break;
+            }
+        }
+      for(size_t j=next; j<items.size();) {
+        T* cur = items[j].get();
+        const size_t cnt = items.size();
+        if constexpr(std::is_invocable_v<Run,T&,bool,size_t>)
+          run(*cur,false,j);
+        else
+          run(*cur,false);
+        if(items.size()!=cnt)
+          touch();
+        if(j<items.size() && items[j].get()==cur) {
+          ++j;
+          continue;
+          }
+        touch();
+        for(size_t at=0; at<items.size(); ++at)
+          if(items[at].get()==cur) {
+            j = at+1;
+            break;
+            }
+        }
+      return;
+      }
+    }
+  }
+
 }

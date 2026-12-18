@@ -93,6 +93,40 @@ void dispatch(size_t grain, bool serial) {
                                  uint64_t(tcount)*(pad0+pad1+pad2+pad3+pad4+pad5+pad6+pad7);
     require(checksum.load()==expectedSum,"stress parallelTasks checksum mismatch");
     }
+
+  // Explicit grainOverride (< 128 elements) must wake workers when OPENGOTHIC_WORKERS_GRAIN is unset.
+  if(!serial && std::getenv("OPENGOTHIC_WORKERS_GRAIN")==nullptr && Workers::maxThreads()>=2) {
+    std::vector<uint32_t> small(64);
+    std::iota(small.begin(),small.end(),0u);
+    std::vector<std::atomic<uint32_t>> seenSmall(small.size());
+    Workers::parallelFor(small,[&](uint32_t& item) {
+      seenSmall[item].fetch_add(1,std::memory_order_relaxed);
+      },24,4);
+    for(size_t i=0; i<small.size(); ++i)
+      require(seenSmall[i].load()==1,"explicit grainOverride handled every item once");
+    require(Workers::lastPoolTasks()>=2,"explicit grainOverride(24) on 64 elements wakes pool tasks");
+    }
+
+  // Concurrent external dispatchers must serialize cleanly via dispatchSync without data races.
+  if(!serial) {
+    std::atomic<uint64_t> total{0};
+    auto runner = [&](uint64_t base) {
+      std::vector<uint64_t> data(200);
+      std::iota(data.begin(),data.end(),base);
+      for(int r=0; r<8; ++r) {
+        Workers::parallelFor(data,[&](uint64_t& v) {
+          total.fetch_add(v,std::memory_order_relaxed);
+          },24,4);
+        }
+      };
+    std::thread t1(runner,1);
+    std::thread t2(runner,1000);
+    t1.join();
+    t2.join();
+    const uint64_t sum1 = 8ull * (200ull * (1ull + 200ull) / 2ull);
+    const uint64_t sum2 = 8ull * (200ull * (1000ull + 1199ull) / 2ull);
+    require(total.load()==sum1+sum2,"concurrent Workers::parallelFor callers produced exact sum");
+    }
   }
 
 int child(const char* grain, size_t expected, bool serial) {

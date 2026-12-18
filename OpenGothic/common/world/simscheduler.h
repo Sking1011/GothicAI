@@ -27,11 +27,14 @@ class WorldScheduler final {
       bool operator==(const Handle& other) const noexcept = default;
       };
 
-    using Callback = std::function<void()>;
+    using Callback     = std::function<void()>;
+    using FastCallback = void (*)(void* ctx, void* arg0, uint64_t arg1);
 
     Handle scheduleAt(uint64_t dueSimMs, Callback cb, uint64_t repeatMs = 0);
+    Handle scheduleAtFast(uint64_t dueSimMs, FastCallback fn, void* ctx, void* arg0, uint64_t arg1, uint64_t repeatMs = 0);
     Handle scheduleAfter(uint64_t nowSimMs, uint64_t delayMs, Callback cb, uint64_t repeatMs = 0);
     Handle scheduleAtGameTime(int64_t dueGameTime, Callback cb, int64_t repeatGameTime = 0);
+    Handle scheduleAtGameTimeFast(int64_t dueGameTime, FastCallback fn, void* ctx, void* arg0, uint64_t arg1, int64_t repeatGameTime = 0);
 
     bool   reschedule(Handle handle, uint64_t newDueSimMs);
     bool   rescheduleGameTime(Handle handle, int64_t newDueGameTime);
@@ -50,19 +53,27 @@ class WorldScheduler final {
     static constexpr uint32_t InvalidSlot = IndexedDeadlineHeap<uint64_t,uint32_t>::InvalidHandle;
 
     struct SimTask final {
-      uint32_t generation = 0;
-      uint32_t heapHandle = InvalidSlot;
-      uint64_t repeatMs   = 0;
-      bool     live       = false;
-      Callback cb;
+      uint32_t     generation = 0;
+      uint32_t     heapHandle = InvalidSlot;
+      uint64_t     repeatMs   = 0;
+      bool         live       = false;
+      FastCallback fastFn     = nullptr;
+      void*        fastCtx    = nullptr;
+      void*        fastArg0   = nullptr;
+      uint64_t     fastArg1   = 0;
+      Callback     cb;
       };
 
     struct GameTask final {
-      uint32_t generation     = 0;
-      uint32_t heapHandle     = InvalidSlot;
-      int64_t  repeatGameTime = 0;
-      bool     live           = false;
-      Callback cb;
+      uint32_t     generation     = 0;
+      uint32_t     heapHandle     = InvalidSlot;
+      int64_t      repeatGameTime = 0;
+      bool         live           = false;
+      FastCallback fastFn         = nullptr;
+      void*        fastCtx        = nullptr;
+      void*        fastArg0       = nullptr;
+      uint64_t     fastArg1       = 0;
+      Callback     cb;
       };
 
     IndexedDeadlineHeap<uint64_t,uint32_t,uint64_t> simHeap;

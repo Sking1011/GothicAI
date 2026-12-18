@@ -21,7 +21,7 @@ bool WorldObjects::animationTailKeepsShadow() {
   return Bench::bodyTracing() || NpcMeleeShadow::checking();
   }
 
-void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen) {
+void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen, bool sparse) {
   using namespace AnimationTail;
   struct Watch final {
     Watch()  { begin(); }
@@ -30,16 +30,22 @@ void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skip
   // A damage script can invalidate the plan. Even a full tail pass must leave
   // the actors owned by the far fight alone, including in check mode.
   const auto nativeStep = [&](Step step, auto run, auto check) {
-    loop(npcArr,tailPlan,step,[&](Npc& npc,bool planned,size_t idx) {
+    auto runWrapped = [&](Npc& npc,bool planned,size_t idx) {
       if(!npc.farOpponent) {
         if constexpr(std::is_invocable_v<decltype(run),Npc&,bool,size_t>)
           run(npc,planned,idx);
         else
           run(npc,planned);
         }
-      },[&](Npc& npc) {
+      };
+    auto checkWrapped = [&](Npc& npc) {
       if(!npc.farOpponent) check(npc);
-      },tailAnyStep.load(std::memory_order_relaxed));
+      };
+    const uint8_t any = tailAnyStep.load(std::memory_order_relaxed);
+    if(sparse)
+      loopSparse(npcArr,nativePoseIndices,tailPlan,step,runWrapped,checkWrapped,any);
+    else
+      loop(npcArr,tailPlan,step,runWrapped,checkWrapped,any);
     };
   uint64_t shadows = 0, logical = 0;
 

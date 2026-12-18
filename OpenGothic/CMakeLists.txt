@@ -476,6 +476,10 @@ if(UNIX)
   add_executable(gothic-mechanics-contract EXCLUDE_FROM_ALL tests/mechanics_contract.cpp)
   target_link_libraries(gothic-mechanics-contract PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-mechanics-contract PRIVATE -Wall -Wconversion -Werror)
+  # Lazy ring-buffer AiQueue contract; no game data.
+  add_executable(gothic-aiqueue-contract EXCLUDE_FROM_ALL tests/aiqueue_contract.cpp)
+  target_link_libraries(gothic-aiqueue-contract PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-aiqueue-contract PRIVATE -Wall -Wconversion -Werror)
   # Flat Society::PlaceIndex parity fuzz & farm-chair stress benchmark; no game data.
   add_executable(gothic-placeindex-contract EXCLUDE_FROM_ALL tests/placeindex_contract.cpp)
   target_link_libraries(gothic-placeindex-contract PRIVATE society-core)

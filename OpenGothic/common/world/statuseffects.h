@@ -182,6 +182,8 @@ class StatusEffectSystem final {
       uint32_t                    controlFlags = 0;
       };
 
+    static void dispatchTick(void* ctx, void* arg0, uint64_t arg1);
+    static void dispatchExpire(void* ctx, void* arg0, uint64_t arg1);
     void scheduleInstanceTimers(Npc* target, ActiveInstance& inst, uint64_t nowSimMs,
                                 uint64_t durationMs, uint64_t firstTickDelayMs = 0);
     void cancelInstanceTimers(ActiveInstance& inst);
@@ -198,9 +200,24 @@ class StatusEffectSystem final {
     TickSink        tickSink;
     VisualSink      visualSink;
 
-    // Stable pointer storage for registered defs via std::unordered_map<std::string, StatusDef>.
-    std::unordered_map<std::string, StatusDef> defs;
-    std::unordered_set<std::string>            retiredDefs; // removed on reload while active instances still reference defs
+    struct TransparentStringHash final {
+      using is_transparent = void;
+      size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+      size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+      };
+
+    struct TransparentStringEqual final {
+      using is_transparent = void;
+      bool operator()(std::string_view a, std::string_view b) const noexcept { return a==b; }
+      };
+
+    struct DefSlot final {
+      StatusDef def;
+      bool      retired = false; // removed on reload while active instances still reference def
+      };
+
+    // Stable pointer storage for registered defs via node-based unordered_map with transparent lookup.
+    std::unordered_map<std::string, DefSlot, TransparentStringHash, TransparentStringEqual> defs;
     std::unordered_map<Npc*, ActorState>       actors;
     uint64_t                                   nextInstanceId = 1;
     size_t                                     totalInstances = 0;

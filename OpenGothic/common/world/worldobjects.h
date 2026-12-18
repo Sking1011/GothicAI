@@ -352,7 +352,7 @@ class WorldObjects final {
     bool           mustUpdateAnimation(const Npc& npc, const AnimationLod::View& view, bool allowSettledFurniture=false) const;
     // worldobjects_animtail.cpp: the main-thread steps after the animation pass (world/animationtail.h)
     static bool    animationTailKeepsShadow();
-    void           updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen);
+    void           updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen, bool sparse = false);
     uint32_t       animationLodFrame = 0;
     uint64_t       animationLodDeferred = 0;
     std::vector<uint8_t> tailPlan; // per npcArr slot, AnimationTail::Step bits

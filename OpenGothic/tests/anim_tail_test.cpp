@@ -286,6 +286,52 @@ void wrongPlan() {
           " first="+std::string(AnimationTail::firstMismatchNpc())+" step="+std::string(AnimationTail::firstMismatchStep()));
   }
 
+void sparseLoopCase() {
+  // Sparse subset visits only activeIndices without scanning the rest, and falls back to full loop on mutation.
+  Items items;
+  for(int i=0; i<20; ++i) {
+    auto it = std::make_unique<Item>();
+    it->id = i;
+    it->logicWork = (i==3 || i==11 || i==17);
+    items.push_back(std::move(it));
+    }
+  std::vector<uint8_t> plan(items.size(), 0);
+  std::vector<size_t> active = {3, 7, 11, 17};
+  plan[3] = Logic;
+  plan[11] = Logic;
+  plan[17] = Logic;
+
+  std::vector<int> visited;
+  AnimationTail::begin();
+  AnimationTail::loopSparse(items, active, plan, Logic,
+    [&](Item& it, bool planned, size_t) {
+      require(planned, "unmutated sparse pass stays planned");
+      visited.push_back(it.id);
+      },
+    [&](Item&) {},
+    Logic);
+  AnimationTail::end();
+  require(visited==std::vector<int>({3, 11, 17}), "loopSparse visits exact planned subset");
+
+  // Mutation during sparse pass: item 11 removes itself and enables work on item 14 -> fallback catches 14 and 17.
+  visited.clear();
+  items[14]->logicWork = true;
+  AnimationTail::begin();
+  AnimationTail::loopSparse(items, active, plan, Logic,
+    [&](Item& it, bool planned, size_t idx) {
+      if(it.logicWork)
+        visited.push_back(it.id);
+      if(it.id==11) {
+        require(planned, "item 11 runs before mutation");
+        items.erase(items.begin()+ptrdiff_t(idx));
+        }
+      },
+    [&](Item&) {},
+    Logic);
+  AnimationTail::end();
+  require(visited==std::vector<int>({3, 11, 14, 17}), "loopSparse falls back to full pointer-following loop after erase");
+  }
+
 int child(bool check) {
   try {
     if(check)
@@ -293,6 +339,8 @@ int child(bool check) {
       unsetenv("OPENGOTHIC_ANIM_TAIL_CHECK");
     require(AnimationTail::checking()==check,"OPENGOTHIC_ANIM_TAIL_CHECK is not read");
     cases();
+    if(!check)
+      sparseLoopCase();
     if(check) {
       require(AnimationTail::checkedCount()>0 && AnimationTail::mismatchedCount()==0,"the check counted nothing");
       wrongPlan();
