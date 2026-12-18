@@ -1339,6 +1339,29 @@ add_custom_target(check-ai-bridge
   COMMAND $<TARGET_FILE:gothic-ai-bridge-contract>
   DEPENDS gothic-ai-bridge-contract USES_TERMINAL)
 
+# Standalone pure-C++ ai_bridge logic contracts (no game data, no GPU).
+add_executable(gothic-ai-chesttake-contract EXCLUDE_FROM_ALL ai_bridge/tests/chesttake_contract.cpp)
+target_include_directories(gothic-ai-chesttake-contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ai_bridge)
+add_executable(gothic-ai-knockout-contract EXCLUDE_FROM_ALL ai_bridge/tests/knockout_contract.cpp)
+target_include_directories(gothic-ai-knockout-contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ai_bridge)
+add_executable(gothic-ai-stuckprogress-contract EXCLUDE_FROM_ALL ai_bridge/tests/stuckprogress_contract.cpp)
+add_executable(gothic-ai-chronicle-contract EXCLUDE_FROM_ALL
+  ai_bridge/tests/chronicle_contract.cpp
+  ai_bridge/chronicledata.cpp)
+target_include_directories(gothic-ai-chronicle-contract PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/ai_bridge
+  ${CMAKE_CURRENT_SOURCE_DIR}/common)
+target_include_directories(gothic-ai-chronicle-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+if(NOT MSVC)
+  foreach(ai_unit_target
+      gothic-ai-chesttake-contract
+      gothic-ai-knockout-contract
+      gothic-ai-stuckprogress-contract
+      gothic-ai-chronicle-contract)
+    target_compile_options(${ai_unit_target} PRIVATE -Wall -Wconversion -Werror)
+  endforeach()
+endif()
+
 # installation
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ModkitM5aTests.cmake")
   include(cmake/ModkitM5aTests.cmake)
