@@ -1,6 +1,13 @@
 name: C++ CI
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "OpenGothic/**"
+      - "society-sim/**"
+      - "scripts/engine_link_census.py"
+      - ".github/workflows/cpp.yml"
   pull_request:
     paths:
       - "OpenGothic/**"
@@ -14,7 +21,7 @@ permissions:
 
 concurrency:
   group: cpp-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VULKAN_SDK_VERSION: "1.4.357.0"
@@ -25,6 +32,15 @@ jobs:
     name: Linux C++ build & contract tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPRESSLEVEL: "6"
+      CCACHE_MAXSIZE: "2G"
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+      CCACHE_SLOPPINESS: "include_file_mtime,include_file_ctime"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -39,28 +55,41 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config \
+            ccache ninja-build pkg-config \
             libx11-dev libxcursor-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
           cmake --version | head -1
           g++ --version | head -1
           ninja --version
+          ccache --version | head -1
 
-      - name: Install Vulkan SDK
+      - name: Cache minimal Vulkan SDK
+        id: vulkan-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/VulkanSDK-min/${{ env.VULKAN_SDK_VERSION }}
+          key: vulkan-sdk-min-linux-x86_64-${{ env.VULKAN_SDK_VERSION }}-${{ env.VULKAN_SDK_LINUX_SHA256 }}
+
+      - name: Install minimal Vulkan SDK
         run: |
-          tarball="$RUNNER_TEMP/vulkansdk.tar.xz"
-          name="vulkansdk-linux-x86_64-$VULKAN_SDK_VERSION.tar.xz"
-          curl -fsSL --retry 3 -o "$tarball" \
-            "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/linux/$name"
-          actual=$(sha256sum "$tarball" | awk '{print $1}')
-          echo "Vulkan SDK SHA-256: $actual (pinned $VULKAN_SDK_LINUX_SHA256)"
-          if [[ "$actual" != "$VULKAN_SDK_LINUX_SHA256" ]]; then
-            echo "Vulkan SDK tarball checksum mismatch" >&2
-            exit 1
+          if [[ "${{ steps.vulkan-cache.outputs.cache-hit }}" != "true" ]]; then
+            tarball="$RUNNER_TEMP/vulkansdk.tar.xz"
+            name="vulkansdk-linux-x86_64-$VULKAN_SDK_VERSION.tar.xz"
+            curl -fsSL --retry 3 -o "$tarball" \
+              "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/linux/$name"
+            actual=$(sha256sum "$tarball" | awk '{print $1}')
+            echo "Vulkan SDK SHA-256: $actual (pinned $VULKAN_SDK_LINUX_SHA256)"
+            if [[ "$actual" != "$VULKAN_SDK_LINUX_SHA256" ]]; then
+              echo "Vulkan SDK tarball checksum mismatch" >&2
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/VulkanSDK-min"
+            tar -xJf "$tarball" -C "$RUNNER_TEMP/VulkanSDK-min" \
+              "$VULKAN_SDK_VERSION/x86_64/include" \
+              "$VULKAN_SDK_VERSION/x86_64/lib/VulkanLoader" \
+              "$VULKAN_SDK_VERSION/x86_64/bin/glslangValidator"
+            rm -f "$tarball"
           fi
-          mkdir -p "$RUNNER_TEMP/VulkanSDK"
-          tar -xJf "$tarball" -C "$RUNNER_TEMP/VulkanSDK"
-          rm -f "$tarball"
-          root="$RUNNER_TEMP/VulkanSDK/$VULKAN_SDK_VERSION/x86_64"
+          root="$RUNNER_TEMP/VulkanSDK-min/$VULKAN_SDK_VERSION/x86_64"
           loader="$root/lib/VulkanLoader/lib"
           test -f "$root/include/vulkan/vulkan.h"
           test -e "$loader/libvulkan.so"
@@ -72,16 +101,45 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "$root/bin" >> "$GITHUB_PATH"
 
+      - name: Cache IXWebSocket FetchContent source
+        id: ixwebsocket-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fetchcontent/ixwebsocket-src
+          key: ixwebsocket-src-v1-${{ hashFiles('OpenGothic/ai_bridge/CMakeLists.txt') }}
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-gcc13-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-gcc13-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}-
+            ccache-linux-gcc13-v1-main-
+            ccache-linux-gcc13-v1-
+
       - name: Configure and build engine, tools, and C++ unit tests
         run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --zero-stats
           flags=(
             -G Ninja
             -DCMAKE_BUILD_TYPE=Release
             '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG'
             '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG'
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
             -DOPENGOTHIC_ENABLE_LTO=OFF
           )
-          cmake -S OpenGothic -B OpenGothic/build "${flags[@]}"
+          opengothic_flags=("${flags[@]}")
+          if [[ "${{ steps.ixwebsocket-cache.outputs.cache-hit }}" == "true" ]]; then
+            opengothic_flags+=("-DFETCHCONTENT_SOURCE_DIR_IXWEBSOCKET=$RUNNER_TEMP/fetchcontent/ixwebsocket-src")
+          else
+            opengothic_flags+=("-DFETCHCONTENT_BASE_DIR=$RUNNER_TEMP/fetchcontent")
+          fi
+
+          cmake -S OpenGothic -B OpenGothic/build "${opengothic_flags[@]}"
           cmake --build OpenGothic/build --target \
             Gothic2Notr \
             content-convert \
@@ -108,6 +166,13 @@ jobs:
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
           cmake --build OpenGothic/ai_bridge/storygraph/build \
             --target storygraph storygraph-ou -- -k 0
+
+      - name: Show ccache statistics
+        if: always()
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+          fi
 
       - name: Verify AI bridge, native-v3 link census, and converter self-test
         run: |
