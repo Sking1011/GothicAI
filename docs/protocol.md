@@ -2,7 +2,7 @@
 
 ## Versions
 
-The game and server share a protocol version. Keep `PROTOCOL_VERSION` in [protocol.py](../server/src/gothic_ai/protocol.py) and `ProtocolVersion` in [aibridge.cpp](../OpenGothic/ai_bridge/aibridge.cpp) in sync. Update this document's heading and the version table at the same time.
+The game and server share a protocol version. Keep `PROTOCOL_VERSION` in [protocol/core.py](../server/src/gothic_ai/protocol/core.py) and `ProtocolVersion` in [aibridge.cpp](../OpenGothic/ai_bridge/aibridge.cpp) in sync. Update this document's heading and the version table at the same time.
 
 ### Reserving a number
 
@@ -96,7 +96,7 @@ None.
 
 WebSocket, one JSON message per frame, encoding UTF-8. Game (`OpenGothic/ai_bridge`) – client, AI server (`server/`) – server, by default `ws://127.0.0.1:47817`.
 
-Models: [server/src/gothic_ai/protocol.py](../server/src/gothic_ai/protocol.py).
+Models: [server/src/gothic_ai/protocol/](../server/src/gothic_ai/protocol/__init__.py) (`core`, `dialogue`, `story`, `crime`, `body`, `modkit`).
 
 Headless runner uses a separate stdio RPC with a field `cmd`; his arena teams don't go out on that WebSocket. [Arena contract](npc-body-arena.md#separate-check-of-response-to-the-attack) describes bench-only `reset.arena.reaction_hold:true` and `arena_reaction_activate`. Preparation is permitted only for `block` or `reset_stress` in lockstep:both NPC common lease, opponent starts the real `AttackFront`, and the first team of the defender waits for a natural periodic snapshot of the actual windup after the first quarter animation update. `reset_stress`  collector allows you to wait until the actual end of the protective animation after the blocked hit; terminal normal `block` is maintained.
 

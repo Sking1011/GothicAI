@@ -376,8 +376,10 @@ import re
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-server = int(re.search(r'^PROTOCOL_VERSION\s*=\s*(\d+)',
-                      (root / 'server/src/gothic_ai/protocol.py').read_text(), re.M)[1])
+proto = root / 'server/src/gothic_ai/protocol/core.py'
+if not proto.is_file():
+    proto = root / 'server/src/gothic_ai/protocol.py'
+server = int(re.search(r'^PROTOCOL_VERSION\s*=\s*(\d+)', proto.read_text(), re.M)[1])
 engine = int(re.search(r'\bProtocolVersion\s*=\s*(\d+)\s*;',
                       (root / 'OpenGothic/ai_bridge/aibridge.cpp').read_text())[1])
 if server != engine:
