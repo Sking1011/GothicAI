@@ -647,6 +647,10 @@ bool Npc::implSimpleGoTo(uint64_t dt, float destDist) {
       groundOk=simpleMovement.ground!=nullptr;
       }
     if(!groundOk) {
+      if(!owner.physic()->terrainReady(position(),go2.wp ? target : position())) {
+        simpleMovement.edgeTo=nullptr;
+        return true; // Retry this segment without advancing or restoring a body.
+        }
       fallbackSimpleMovement(groundError,true);
       return implGoTo(dt,destDist);
       }

@@ -13,6 +13,7 @@
 #include "asset/worldmesh.h"
 #include "worldchunkmanifest.h"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -76,9 +77,12 @@ struct CookedCollisionStats {
   uint64_t outputVertices  = 0;
   float    maxErrorCm      = 0.0f;
   double   ms              = 0.0;
+  bool     pagesWritten    = false;
+  uint64_t pagesBytes      = 0;
+  std::array<uint8_t,32> sourceSha256 {};
   };
 
-// Cooks collision.wcol beside chunks.wci and cloth.wcl for an already-cooked world.
+// Cooks collision.wcol and its independently readable collision.wcp beside chunks.wci.
 CookedCollisionStats cookCollisionBundle(const std::filesystem::path& dir,
                                          const std::filesystem::path& overrideDir = {},
                                          const std::filesystem::path& outDir = {},

@@ -32,7 +32,8 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
                                                              const Tempest::Matrix4x4& matrix, float parentMass,
                                                              asset::MaterialGroup parentMaterial, float parentFriction,
                                                              const std::string& visual, const JPH::GroupFilter* filter,
-                                                             uint32_t breakGroup, uint32_t group, void* parent) {
+                                                             uint32_t breakGroup, uint32_t group, void* parent,
+                                                             bool suspended) {
   float mass=0;
   std::vector<std::pair<asset::MaterialGroup,double>> volumes;
   for(const auto i:members) {
@@ -66,7 +67,7 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
     largest=std::max(largest,size[JPH::uint(axis)]*scale);
     }
   const int category=largest>=CollisionWorld::fragmentBlockSize ? DynamicWorld::C_Fragment : DynamicWorld::C_FragmentSmall;
-  auto body=world.addDynamicBody(shape,matrix,friction,mass,category);
+  auto body=world.addDynamicBody(shape,matrix,friction,mass,category,false,suspended);
   if(filter!=nullptr) body->setFracturePiece(filter,breakGroup,group);
   // Blades, arrows and spells find the prop of a remnant by this payload.
   body->setPayload(parent,DynamicWorld::P_Fragment);
@@ -252,8 +253,8 @@ void DynamicWorld::cleanupFragments(BodyData& obj) {
     if(traceTime>=0 && (since<0 || traceTime<since))
       since=traceTime;
     const bool expired=since>=0 && traceTime>=since && traceTime-since>=30;
-    const bool distant=hasFragmentObserver && (body->centerOfMass()-fragmentObserver).quadLength()>3000.f*3000.f;
-    if(!obj.fragmentPermanent[i] && (expired || distant)) {
+    const bool distant=!stream && hasFragmentObserver && (body->centerOfMass()-fragmentObserver).quadLength()>3000.f*3000.f;
+    if(!obj.fragmentPermanent[i] && !obj.fragmentRemnant[i].pending && (expired || distant)) {
       // A group retires whole: every piece of it.
       if(auto* probe=BenchProbe::get(); probe!=nullptr && probe->active())
         for(size_t piece=0;piece<obj.fragmentGroup.size();++piece)
@@ -274,7 +275,7 @@ void DynamicWorld::saveDestructionVobs(SaveArchive& fout) const {
   std::vector<const BodyData*> changed;
   for(const auto* obj:movableVobs->bodies)
     if(obj->pose->zenId!=uint32_t(-1) && obj->fractureRule!=nullptr && obj->movableShape->fracture!=nullptr &&
-       (obj->pose->broken || obj->health<obj->fractureRule->health))
+       (obj->pose->broken || obj->health<obj->fractureRule->health || obj->frostBrittle>0))
       changed.push_back(obj);
   if(changed.empty())
     return;
@@ -283,22 +284,26 @@ void DynamicWorld::saveDestructionVobs(SaveArchive& fout) const {
   fout.setEntry("worlds/",fout.worldName(),"/destruction-vobs");
   // Schema 3: a pending break keeps its blow, each piece its bond group, and the
   // native state is per group (reports/physics/2026-11-destruction-bonds). Schema 4
-  // adds the fate of every bond and, per group, a remnant's damage and pending blow.
-  fout.write(uint32_t(0x31534544),uint16_t(4),fout.worldName(),uint32_t(changed.size()));
+  // adds each bond's fate and remnant damage. Schema 5 also preserves elemental
+  // break parameters, attribution and the remaining native cooldowns.
+  fout.write(uint32_t(0x31534544),uint16_t(5),fout.worldName(),uint32_t(changed.size()));
   for(const auto* obj:changed) {
     fout.write(obj->pose->zenId,obj->visual,obj->origin,obj->current,obj->health,obj->pose->broken,
                uint32_t(obj->fragmentGroup.size()),uint64_t(obj->traceTime)+1,obj->traceCulprit);
     fout.write(obj->pendingBreak);
     if(obj->pendingBreak)
       fout.write(uint8_t(obj->breakHit),obj->breakPoint,obj->breakDirection,obj->breakImpulse);
+    fout.write(obj->burnBreak,obj->frostBrittle);
     for(const auto group:obj->fragmentGroup)
       fout.write(group);
     fout.write(uint32_t(obj->fragments.size()));
     for(size_t i=0;i<obj->fragments.size();++i) {
       const auto& body=obj->fragments[i];
       fout.write(body!=nullptr,obj->fragmentPermanent[i],uint64_t(obj->fragmentSleepTime[i])+1);
-      if(body!=nullptr)
+      if(body!=nullptr) {
         fout.write(body->matrix(),body->velocity(),body->angularVelocity(),body->isSleeping());
+        PhysicsSave::writeHistory(fout,body->history());
+        }
       }
     fout.write(uint32_t(obj->fragmentBondBroken.size()));
     for(const bool broken:obj->fragmentBondBroken)
@@ -320,17 +325,16 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
     uint16_t schema=0;
     std::string worldName;
     fin.read(magic,schema,worldName,count);
-    if(magic!=0x31534544 || schema<1 || schema>4 || worldName!=fin.worldName() || count>100000)
+    if(magic!=0x31534544 || schema<1 || schema>5 || worldName!=fin.worldName() || count>100000)
       return;
     struct Piece {
       bool present=false,permanent=false,sleeping=true;
       uint64_t sleepTime=0;
       Tempest::Matrix4x4 matrix;
       Tempest::Vec3 velocity,omega;
+      CollisionWorld::CollisionBody::History history;
       };
-    const auto finiteVelocity=[](const Tempest::Vec3& v) {
-      return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) && v.quadLength()<1.e14f;
-      };
+    const auto finiteVelocity=PhysicsSave::validVelocity;
     for(uint32_t record=0;record<count;++record) {
       uint32_t id=uint32_t(-1),pieceCount=0;
       std::string visual;
@@ -351,7 +355,10 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
         if(pending)
           fin.read(pendingHit,pendingPoint,pendingDirection,pendingImpulse);
         }
-      if(pieceCount>64)
+      bool burn=false;
+      float frost=0;
+      if(schema>=5) fin.read(burn,frost);
+      if(pieceCount>64 || !(frost>=0 && frost<=1))
         return;
       // Older schemas have no bond groups: each piece is its own group.
       std::vector<uint32_t> pieceGroup(pieceCount);
@@ -383,6 +390,7 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
         valid &= !piece.permanent || piece.present;
         if(piece.present) {
           fin.read(piece.matrix,piece.velocity,piece.omega,piece.sleeping);
+          if(schema>=5) valid &= PhysicsSave::readHistory(fin,piece.history);
           valid &= PhysicsSave::validTransform(piece.matrix) && PhysicsSave::sameScale(piece.matrix,origin) &&
                    finiteVelocity(piece.velocity) && finiteVelocity(piece.omega);
           }
@@ -422,6 +430,8 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
           continue;
         if(!broken) {
           obj->health=health;
+          obj->frostBrittle=frost;
+          obj->burnBreak=burn && pending;
           // A break struck just before saving happens on the next tick, with its blow.
           if(pending && obj->body!=nullptr) {
             obj->pendingBreak=true;
@@ -433,6 +443,7 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
             obj->traceTime=traceTimeEncoded>0 && traceTimeEncoded-1<=uint64_t(std::numeric_limits<int64_t>::max())
                              ? int64_t(traceTimeEncoded-1) : -1;
             obj->traceCulprit=traceCulprit;
+            if(stream) stream->changed(*obj);
             }
           break;
           }
@@ -456,9 +467,10 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
           if(!piece.present)
             continue;
           auto body=addFragmentBody(*world,mesh,members[i],piece.matrix,obj->movableMass,obj->movableShape->material,
-                                    obj->movableShape->friction,obj->visual,breakFilter.GetPtr(),breakGroup,i,obj);
+                                    obj->movableShape->friction,obj->visual,breakFilter.GetPtr(),breakGroup,i,obj,stream!=nullptr);
           body->restoreTransform(piece.matrix,piece.sleeping);
-          world->passCharacterOverlaps(*body);
+          body->restoreHistory(piece.history);
+          if(!stream) world->passCharacterOverlaps(*body);
           if(!piece.sleeping)
             body->setVelocity(piece.velocity,piece.omega);
           fragments[i]=std::move(body);
@@ -501,6 +513,7 @@ void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
           }
         obj->fragmentsWereSleeping=false;
         syncFragments(*obj);
+        if(stream) stream->changed(*obj);
         break;
         }
       }

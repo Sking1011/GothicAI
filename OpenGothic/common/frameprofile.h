@@ -96,6 +96,7 @@ enum class Amount : size_t { PaletteCalls, PaletteBytes, IdenticalCalls, Identic
   ObjectsLevelsN, ObjectsTreeN, TreeFadeComputed, TreeFadeSkipped, LevelsComputed, LevelsSkipped,
   LodCacheMismatch, StorageGrowths, LevelsVerified,
   BucketsTotal, BucketsRefreshed,
+  PhysicsDemandQueries, PhysicsDemandOutside, PhysicsDemandWakes, PhysicsDemandNs,
   Count };
 enum class Outcome : uint8_t { Unfinished, Submitted, FenceBusy, Capture, Error, Simulation };
 enum class Flag : uint32_t { SubmitCompleted=1, PresentCompleted=2,

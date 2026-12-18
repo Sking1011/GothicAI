@@ -114,6 +114,11 @@ int buildCollision(const Options& o) {
               double(stats.maxErrorCm),
               static_cast<unsigned long long>(stats.bytes),
               stats.ms);
+  std::printf("collision pages %s (%llu bytes), source SHA-256 ",
+              stats.pagesWritten ? "written" : "left unchanged",static_cast<unsigned long long>(stats.pagesBytes));
+  for(auto byte:stats.sourceSha256)
+    std::printf("%02x",unsigned(byte));
+  std::puts("");
   return 0;
   }
 

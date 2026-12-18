@@ -31,6 +31,39 @@
 using namespace PhysicsContract;
 
 namespace {
+  void testPhysicsDemand() {
+    using Query = PhysicsDemand::Query;
+    PhysicsDemand off(false);
+    Query(off,"ray",{},{19201,0,0});
+    require(off.stats().queries==0,"disabled observation recorded a query");
+
+    PhysicsDemand probe(true);
+    probe.begin(PhysicsDemand::Phase::Restore);
+    Query(probe,"ray",{},{19201,0,0});
+    require(probe.stats().cells==4 && probe.stats().outside==0,"restore has no hero reference");
+    probe.observe({});
+    Query(probe,"ray",{},{12800,0,0});
+    auto s=probe.stats();
+    require(s.queries==1 && s.outside==0 && s.cells==3,"range boundary or load handover changed");
+    Query(probe,"ray",{},{19201,0,0});
+    Query(probe,"ray",{},{19201,0,0});
+    s=probe.stats();
+    require(s.cells==4 && s.outsideCells==1 && s.outside==2,"count distinct cells but every distant request");
+    probe.observe({19201,0,0});
+    Query(probe,"ray",{19201,0,0},{19201,0,0});
+    require(probe.stats().outside==2,"hero position did not advance");
+
+    PhysicsDemand path(true);
+    path.observe({});
+    Query(path,"sweep",{-1,0,-1},{-12801,0,-12801});
+    require(path.stats().cells==7,"diagonal sweep must clip its rectangle in negative grid space");
+    Query(path,"move",{12799,0,1},{12799,0,1},2);
+    require(path.stats().outside==2,"the radius must contribute to reach");
+    Query(path,"wake-items",{-1,0,-1},{1,0,1},0,PhysicsDemand::Site::current(),true).woke(2);
+    Query(path,"ray",{},{1.e9f,0,1.e9f});
+    require(path.stats().wakes==2 && path.stats().invalid==1,"wake accounting or diagnostic work limit");
+    }
+
   void testBloodStains() {
     using namespace BloodStains;
     using Tempest::Vec3;
@@ -876,6 +909,7 @@ void testFractureBonds(); // physics_bonds_contract.cpp
 
 int main() {
   try {
+    testPhysicsDemand();
     testShadowBodySlots();
     testCompoundChunkSeams();
     if(const auto* only=std::getenv("OPENGOTHIC_COMPOUND_SEAMS_ONLY"); only && std::string_view(only)=="1")

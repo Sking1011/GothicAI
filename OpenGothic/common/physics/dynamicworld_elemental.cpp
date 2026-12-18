@@ -32,6 +32,8 @@ constexpr float    kFrostThreshold    = 0.35f;
 void DynamicWorld::tickElemental(ElementalField& field, float dtSec,
                                  const Tempest::Vec3& observerPos, bool hasObserver) {
   const bool fieldEmpty = field.empty();
+  if(fieldEmpty && elemental)
+    elemental->frozen.clear();
   if(!ElementalCfg::enabled()) {
     if(elemental != nullptr && (!elemental->iceSlabs.empty() || elemental->burningProps != 0u || elemental->frozenProps != 0u))
       clearElemental();
@@ -51,20 +53,104 @@ void DynamicWorld::tickElemental(ElementalField& field, float dtSec,
     elemental = std::make_unique<ElementalState>();
 
   const float dt = std::clamp(dtSec, 0.f, 0.1f);
-  const float maxDistSq = kObserverRadiusCm * kObserverRadiusCm;
-
-  // ---------------------------------------------------------------------------
-  // 1. Temporary Jolt ice-crust colliders over frozen water cells
-  // ---------------------------------------------------------------------------
-  std::vector<ElementalField::FrozenCell> frozenCells;
+  const float maxDistSq=kObserverRadiusCm*kObserverRadiusCm;
+  elemental->observer=observerPos;
+  elemental->hasObserver=hasObserver;
+  elemental->frozen.clear();
   if(!fieldEmpty)
-    field.collectFrozenCells(frozenCells, kIceKeepFrost);
+    field.collectFrozenCells(elemental->frozen,kIceKeepFrost);
+  refreshTerrainObstacles();
 
+  // ---------------------------------------------------------------------------
+  // 2. Elemental destruction & frost embrittlement of FractureMesh v3 props
+  // ---------------------------------------------------------------------------
+  uint32_t burningProps = 0u;
+  uint32_t frozenProps  = 0u;
+  if(movableVobs != nullptr && movableVobs->destructionEnabled) {
+    for(auto* obj : movableVobs->bodies) {
+      if(obj == nullptr || obj->body == nullptr || !obj->body->resident() || obj->fractureRule == nullptr ||
+         obj->movableShape == nullptr || obj->movableShape->fracture == nullptr ||
+         obj->pose->broken || obj->pendingBreak)
+        continue;
+
+      if(fieldEmpty) {
+        obj->frostBrittle = 0.f;
+        continue;
+        }
+
+      const Tempest::Vec3 pos = obj->body->centerOfMass();
+      if(hasObserver) {
+        const float dx = pos.x - observerPos.x;
+        const float dz = pos.z - observerPos.z;
+        if(dx * dx + dz * dz > maxDistSq) {
+          obj->frostBrittle = 0.f;
+          continue;
+          }
+        }
+
+      const auto s = field.sample(pos);
+      if(s.frost >= kFrostThreshold) {
+        obj->frostBrittle = std::clamp(s.frost, 0.f, 1.f);
+        ++frozenProps;
+        } else {
+        obj->frostBrittle = 0.f;
+        }
+
+      if(s.temp > kFireBurnThreshold &&
+         fracturePropFlammable(obj->fractureRule->className, obj->movableShape->material)) {
+        ++burningProps;
+        if(dt > 0.f) {
+          const float heat01 = std::clamp((s.temp - kFireBurnThreshold) / (1.f - kFireBurnThreshold), 0.f, 1.f);
+          const float burnDmg = kFireBurnDps * heat01 * dt;
+          obj->health = std::max(0.f, obj->health - burnDmg);
+          if(obj->health <= 0.001f) {
+            obj->pendingBreak   = true;
+            obj->burnBreak      = true;
+            movableVobs->track(*obj);
+            obj->traceTime      = traceTime;
+            obj->traceCulprit   = "fire";
+            obj->breakHit       = FractureHit::Spell;
+            obj->breakPoint     = pos;
+            obj->breakDirection = Tempest::Vec3(0.f, 1.f, 0.f);
+            obj->breakImpulse   = 65.f;
+            ++elemental->burnedBreaks;
+            }
+          }
+        }
+      }
+    }
+
+  if(clothWorld != nullptr) {
+    if(!fieldEmpty)
+      clothWorld->applyElementalField(field);
+    else
+      clothWorld->clearElementalField();
+    }
+
+  elemental->burningProps = burningProps;
+  elemental->frozenProps  = frozenProps;
+  elemental->lastTickUs   = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - t0).count());
+  }
+
+// Reconcile the last logical frost snapshot after publication without
+// advancing the elemental simulation or applying a second damage tick.
+void DynamicWorld::refreshTerrainObstacles() {
+  if(!elemental)
+    return;
+  if(!ElementalCfg::enabled())
+    elemental->frozen.clear();
+  const auto& frozenCells=elemental->frozen;
+  const auto& observerPos=elemental->observer;
+  const bool hasObserver=elemental->hasObserver;
+  const float maxDistSq=kObserverRadiusCm*kObserverRadiusCm;
   std::unordered_set<uint64_t> desiredKeys;
   desiredKeys.reserve(frozenCells.size());
   for(const auto& fc : frozenCells) {
     const float cx = (float(fc.ix) + 0.5f) * ElementalCfg::CellSizeCm;
     const float cz = (float(fc.iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    if(!terrainReady({cx,fc.groundY,cz},{cx,fc.groundY,cz}))
+      continue;
     if(hasObserver) {
       const float dx = cx - observerPos.x;
       const float dz = cz - observerPos.z;
@@ -136,77 +222,6 @@ void DynamicWorld::tickElemental(ElementalField& field, float dtSec,
 
   if(slabsChanged)
     world->bumpGeometryEpoch();
-
-  // ---------------------------------------------------------------------------
-  // 2. Elemental destruction & frost embrittlement of FractureMesh v3 props
-  // ---------------------------------------------------------------------------
-  uint32_t burningProps = 0u;
-  uint32_t frozenProps  = 0u;
-  if(movableVobs != nullptr && movableVobs->destructionEnabled) {
-    for(auto* obj : movableVobs->bodies) {
-      if(obj == nullptr || obj->body == nullptr || obj->fractureRule == nullptr ||
-         obj->movableShape == nullptr || obj->movableShape->fracture == nullptr ||
-         obj->pose->broken || obj->pendingBreak)
-        continue;
-
-      if(fieldEmpty) {
-        obj->frostBrittle = 0.f;
-        continue;
-        }
-
-      const Tempest::Vec3 pos = obj->body->centerOfMass();
-      if(hasObserver) {
-        const float dx = pos.x - observerPos.x;
-        const float dz = pos.z - observerPos.z;
-        if(dx * dx + dz * dz > maxDistSq) {
-          obj->frostBrittle = 0.f;
-          continue;
-          }
-        }
-
-      const auto s = field.sample(pos);
-      if(s.frost >= kFrostThreshold) {
-        obj->frostBrittle = std::clamp(s.frost, 0.f, 1.f);
-        ++frozenProps;
-        } else {
-        obj->frostBrittle = 0.f;
-        }
-
-      if(s.temp > kFireBurnThreshold &&
-         fracturePropFlammable(obj->fractureRule->className, obj->movableShape->material)) {
-        ++burningProps;
-        if(dt > 0.f) {
-          const float heat01 = std::clamp((s.temp - kFireBurnThreshold) / (1.f - kFireBurnThreshold), 0.f, 1.f);
-          const float burnDmg = kFireBurnDps * heat01 * dt;
-          obj->health = std::max(0.f, obj->health - burnDmg);
-          if(obj->health <= 0.001f) {
-            obj->pendingBreak   = true;
-            obj->burnBreak      = true;
-            movableVobs->track(*obj);
-            obj->traceTime      = traceTime;
-            obj->traceCulprit   = "fire";
-            obj->breakHit       = FractureHit::Spell;
-            obj->breakPoint     = pos;
-            obj->breakDirection = Tempest::Vec3(0.f, 1.f, 0.f);
-            obj->breakImpulse   = 65.f;
-            ++elemental->burnedBreaks;
-            }
-          }
-        }
-      }
-    }
-
-  if(clothWorld != nullptr) {
-    if(!fieldEmpty)
-      clothWorld->applyElementalField(field);
-    else
-      clothWorld->clearElementalField();
-    }
-
-  elemental->burningProps = burningProps;
-  elemental->frozenProps  = frozenProps;
-  elemental->lastTickUs   = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
-      std::chrono::steady_clock::now() - t0).count());
   }
 
 void DynamicWorld::clearElemental() {
@@ -214,6 +229,7 @@ void DynamicWorld::clearElemental() {
     clothWorld->clearElementalField();
   if(elemental != nullptr) {
     const bool hadSlabs = !elemental->iceSlabs.empty();
+    elemental->frozen.clear();
     elemental->iceSlabs.clear();
     elemental->burningProps = 0u;
     elemental->frozenProps  = 0u;
@@ -223,7 +239,7 @@ void DynamicWorld::clearElemental() {
     }
   if(movableVobs != nullptr) {
     for(auto* obj : movableVobs->bodies) {
-      if(obj != nullptr) {
+      if(obj != nullptr && !obj->pendingBreak) {
         obj->frostBrittle = 0.f;
         obj->burnBreak    = false;
         }

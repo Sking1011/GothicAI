@@ -10,7 +10,8 @@ class AttachBinder;
 class PhysicMesh final {
   public:
     PhysicMesh()=default;
-    PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable);
+    PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable,
+               const Tempest::Matrix4x4& initial=Tempest::Matrix4x4::mkIdentity());
 
     size_t probeCpuBytes() const { return sub.capacity()*sizeof(sub[0]); }
     bool   isEmpty() const;

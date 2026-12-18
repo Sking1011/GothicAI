@@ -25,6 +25,7 @@ void DynamicWorld::moveBullet(BulletBody &b, const Tempest::Vec3& dir, uint64_t 
 
   auto  pos = b.pos;
   auto  to  = pos + dir*dtF - Tempest::Vec3(0,(isSpell ? 0 : 0.5f*gravity*dtF*dtF),0);
+  PhysicsDemand::Query query(demand(),isSpell ? "spell" : "projectile",pos,to,b.targetRange());
 
   if(auto ptr = bboxList->rayTest(pos,to)) {
     if(ptr->cb!=nullptr)

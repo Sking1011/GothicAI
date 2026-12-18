@@ -101,6 +101,9 @@ class MoveAlgo final {
     void    carryCharacterVirtual(uint64_t dt);
     void    takeRagdollControl();
     void    enterWaterSwim(float waterY);
+    static bool chestUnderWater(float feetY,float chest,float waterY) {
+      return feetY+chest<=waterY+.01f;
+      }
     bool    accessDamFly(float dx, float dz, char hitType);
     bool    addSpellImpulse(const Tempest::Vec3& impulseNs, float massKg, bool reaction);
     Tempest::Vec3 spellVelocity() const { return fallSpeed*1000.f; } // cm/s
@@ -240,6 +243,7 @@ class MoveAlgo final {
       };
     struct CacheWater : DynamicWorld::RayWaterResult {
       float x=0, y=0, z=std::numeric_limits<float>::infinity();
+      uint64_t streamedEpoch=0;
       };
     struct GuildCache {
       uint32_t guild          = uint32_t(-1);

@@ -2,6 +2,8 @@
 #include "loadprobe.h"
 #include "wayheights.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/terrainqueries.h"
+#include "sha256.h"
 #include "basestore.h"
 
 #include <Tempest/Log>
@@ -78,12 +80,34 @@ void WayMatrix::buildIndex() {
       }
     inputs = Resources::wayHeightInputs(world.name());
     }
+  auto* terrain=world.physic()->collision().terrainQueries();
+  if(terrain && !inputs.contentFingerprint.empty()) {
+    // Both height caches follow the catalogue generation, never the active cell.
+    const auto& id=terrain->identity();
+    Sha256 digest;
+    digest.update(inputs.contentFingerprint.data(),inputs.contentFingerprint.size());
+    digest.update(id.data(),id.size());
+    inputs.contentFingerprint=digest.finish();
+    }
   const auto& flags = Settings::physicsFlags();
-  WayHeights heights(cacheRoot,{inputs.baseFingerprint,std::filesystem::path(world.name()).stem().string(),
-                               inputs.contentFingerprint,
-                               uint32_t(flags.cloth) | (uint32_t(flags.movableVobs)<<1) |
-                               (uint32_t(!collisionMeshEnabled())<<3)});
+  auto initial=std::make_unique<WayHeights>(cacheRoot,WayHeights::Key{inputs.baseFingerprint,
+      std::filesystem::path(world.name()).stem().string(),inputs.contentFingerprint,
+      uint32_t(flags.cloth) | (uint32_t(flags.movableVobs)<<1) | (uint32_t(!collisionMeshEnabled())<<3)});
+  auto& heights=*initial;
   const auto keyed = std::chrono::steady_clock::now();
+  if(terrain) {
+    const auto request=[&](const auto& points) {
+      for(const auto& point:points)
+        if(!heights.cached(point))
+          terrain->ready(point.position(),point.position());
+      };
+    request(wayPoints);
+    request(freePoints);
+    request(startPoints);
+    terrain->preparePending();
+    heights.readProfiles();
+    heightCache=std::move(initial);
+    }
   indexPoints.clear();
   adjustWaypoints(wayPoints,heights);
   adjustWaypoints(freePoints,heights);

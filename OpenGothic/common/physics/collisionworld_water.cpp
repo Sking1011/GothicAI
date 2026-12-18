@@ -1,4 +1,5 @@
 #include "collisionworld_internal.h"
+#include "terrainqueries.h"
 #include "frameprofile.h"
 
 #include <Jolt/Geometry/Plane.h>
@@ -144,6 +145,7 @@ void CollisionWorld::setBuoyancyEnabled(bool enabled) {
       min=bounds.mMin;
       center=toCentimeters(native.GetCenterOfMassPosition());
       }
+    if(terrain && terrain->window() && !terrain->ready(center,center)) return;
     const bool wet=waterSurface && waterSurface(center,min.GetY()*100.f,surface) &&
                    surface>min.GetY()*100.f;
     {
@@ -185,6 +187,12 @@ void CollisionWorld::prepareBuoyancy(std::vector<PhysicsNoise>& splashes) {
       const auto bounds=shape->GetWorldSpaceBounds(body.GetCenterOfMassTransform(),JPH::Vec3::sOne());
       bottom=bounds.mMin.GetY()*100.f;
       center=toCentimeters(body.GetCenterOfMassPosition());
+      }
+    // A group retained across a seam can have its COM beyond the prepared
+    // water grid. Defer the sample, preserving its last wet state.
+    if(terrain && terrain->window() && !terrain->ready(center,center)) {
+      wetAny |= target.inWater;
+      return;
       }
     float surface=0;
     const bool hasWater=waterSurface(center,bottom,surface);
@@ -369,7 +377,8 @@ std::vector<CollisionWorld::WaterBodySnapshot> CollisionWorld::waterBodySnapshot
       entry.velocity=toCentimeters(body.GetLinearVelocity());
       center=toCentimeters(body.GetCenterOfMassPosition());
       }
-    if(waterSurface && waterSurface(center,entry.worldBounds[0].y,entry.waterY)) {
+    if(waterSurface && (!terrain || !terrain->window() || terrain->ready(center,center)) &&
+       waterSurface(center,entry.worldBounds[0].y,entry.waterY)) {
       JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),target.id);
       if(lock.Succeeded()) {
         const auto& body=lock.GetBody();

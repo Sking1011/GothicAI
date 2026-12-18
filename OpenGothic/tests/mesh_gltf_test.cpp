@@ -22,6 +22,7 @@
 #include "world/chunkresidency.h"
 #include "graphics/landscapestart.h"
 #include "physics/worldcloth.h"
+#include "physics/terrainqueries.h"
 #include "worldchunkcatalogue.h"
 #include "worldchunkcook.h"
 #include "loadprobe.h"
@@ -52,6 +53,7 @@
 #include <Tempest/VulkanApi>
 #ifdef __APPLE__
 #include <Tempest/MetalApi>
+#include <mach-o/dyld.h>
 #endif
 #include <zenkit/Stream.hh>
 #include <zenkit/Font.hh>
@@ -125,6 +127,9 @@ struct MeshGltfTest {
     return (visual.mesh.worldItem && visual.mesh.item) ? visual.mesh.item->view() : visual.mesh.view;
     }
   static bool drawable(const ObjVisual& visual) { return !meshView(visual).isEmpty(); }
+  static void attachCollision(ObjVisual& visual, DynamicWorld& scene) {
+    visual.mesh.physic=PhysicMesh(*visual.mesh.proto,scene,false,visual.renderMatrix);
+    }
   static Tempest::Matrix4x4 matrix(const ObjVisual& visual) { return meshView(visual).node(0).position(); }
   static const Material& material(const ObjVisual& visual) { return meshView(visual).node(0).material(); }
 
@@ -533,8 +538,9 @@ struct Fixture {
     }
   void mount() const {
     const auto base=root/"base";
+    const auto content=base/"content";
     for(const auto* kind:{"meshes","textures","zen","models"})
-      std::filesystem::create_directories(base/kind);
+      std::filesystem::create_directories(content/kind);
     const auto archives="[{\"name\":\"FIXTURE.VDF\",\"size\":"+
                         std::to_string(std::filesystem::file_size(root/"Data/FIXTURE.VDF"))+"}]";
     std::string meshes="{\"format\":\"gothic-meshes\",\"version\":1,\"archives\":"+archives+",\"meshes\":{";
@@ -547,25 +553,37 @@ struct Fixture {
       source.load(reader.get());
       auto name=file.path().stem().string();
       for(auto& c:name) c=char(std::toupper(static_cast<unsigned char>(c)));
-      writeBaseMesh(asset::fromZenKit(source),name,base/"meshes"/(name+".glb"));
+      writeBaseMesh(asset::fromZenKit(source),name,content/"meshes"/(name+".glb"));
       meshes+=std::string(first ? "" : ",")+"\""+name+"\":\""+name+".glb\"";
       first=false;
       }
-    textFile(base/"meshes/meshes.json",meshes+"}}");
+    textFile(content/"meshes/meshes.json",meshes+"}}");
     std::string textures="{}";
     if(std::filesystem::is_regular_file(root/"_work/ORIGINAL.FNT")) {
-      std::filesystem::copy_file(root/"materials/transparent-bc1.dds",base/"textures/FONT_ATLAS.dds",
+      std::filesystem::copy_file(root/"materials/transparent-bc1.dds",content/"textures/FONT_ATLAS.dds",
                                  std::filesystem::copy_options::overwrite_existing);
       textures=R"({"ORIGINAL":"FONT_ATLAS.dds","ORIGINAL_HI":"FONT_ATLAS.dds","VOB_DECAL":"FONT_ATLAS.dds"})";
       }
-    textFile(base/"textures/textures.json","{\"format\":\"gothic-textures\",\"version\":1,\"archives\":"+archives+",\"textures\":"+textures+"}");
-    textFile(base/"zen/zen.json","{\"format\":1,\"archives\":"+archives+",\"loose_files\":[],\"files\":{}}");
-    require(BaseImport::convertModels(root,base/"models",false)==0,"synthetic models must import into their own base");
-    require(BaseImport::convertFonts(root,base/"fonts",false)==0,"synthetic fonts must import into their own base");
+    textFile(content/"textures/textures.json","{\"format\":\"gothic-textures\",\"version\":1,\"archives\":"+archives+",\"textures\":"+textures+"}");
+    textFile(content/"zen/zen.json","{\"format\":1,\"archives\":"+archives+",\"loose_files\":[],\"files\":{}}");
+    require(BaseImport::convertModels(root,content/"models",false)==0,"synthetic models must import into their own base");
+    require(BaseImport::convertFonts(root,content/"fonts",false)==0,"synthetic fonts must import into their own base");
     require(BaseImport::convertPrograms(root,base/"programs",false)==0,"synthetic program index must import into its own base");
     require(BaseImport::convertOutputUnits(root,base/"outputunits",false)==0,"synthetic output unit index must import into its own base");
-    require(BaseImport::convertAudio(root,base/"audio",false)==0,"synthetic audio index must import into its own base");
-    require(BaseImport::convertMusic(root,base/"music",false)==0,"synthetic music index must import into its own base");
+    require(BaseImport::convertAudio(root,content/"audio",false)==0,"synthetic audio index must import into its own base");
+    require(BaseImport::convertMusic(root,content/"music",false)==0,"synthetic music index must import into its own base");
+    // This graphics fixture has no dialogue library. Use the supported catalog
+    // layout without a selected output-unit digest.
+    std::filesystem::create_directories(base/"definitions");
+    textFile(base/"definitions/native-catalog.json",R"({
+      "format":"gothic-native-base-catalog","version":9,"language":-1,"director_first_id":100,
+      "fight_catalog":"0000000000000000000000000000000000000000000000000000000000000000",
+      "npc_states":[[1,"ZS_IDLE",null,null]],"initial_session_state":[[2,"FLAG","int",[0]]],
+      "npc_archetypes":[[3,"NPC"]],"item_archetypes":[[4,"ITEM"]],"dialog_infos":[[5,"INFO"]],
+      "named_constants":[[6,"ZERO","int",[0]]],"routines":[[7,"RTN_IDLE"]],
+      "item_callbacks":[[8,"USE"]],"npc_callbacks":[[9,"START"]],
+      "npc_constructor":{"members":[["C_NPC.ID",10,1,"int"]],"calls":[["INIT",11,false,[]]]}
+    })");
     // Synthetic installation without remaining-family inputs: a labelled empty manifest.
     std::filesystem::create_directories(base/"sources");
     textFile(base/"sources/sources.json","{\"format\":\"gothic-sources\",\"version\":1,\"synthetic\":\"mesh-gltf fixture without remaining-family inputs\"}\n");
@@ -1596,9 +1614,17 @@ int levelSwitchChild(std::string_view mode) {
 
 // Runs levelSwitchChild in this test's binary anew; fork and exec only, so a thread of this process cannot hold a lock
 void levelSwitchCase(std::string_view mode) {
+#ifdef __APPLE__
+  uint32_t size=0;
+  _NSGetExecutablePath(nullptr,&size);
+  std::vector<char> binary(size);
+  require(_NSGetExecutablePath(binary.data(),&size)==0,"cannot locate the mesh test binary");
+  const std::filesystem::path self(binary.data());
+#else
   std::error_code error;
   const auto self = std::filesystem::read_symlink("/proc/self/exe",error);
   require(!error,"the switch's case needs this test's binary (/proc/self/exe)");
+#endif
   std::vector<std::string> env;
   for(char** e=environ; *e!=nullptr; ++e) {
     const std::string_view v(*e);
@@ -2628,16 +2654,28 @@ void staticVobLifetime(Tempest::Device& device) {
   const std::array textures={proto->attach[0].sub[0].material.tex,decalProto->attach[0].sub[0].material.tex};
   require(std::all_of(textures.begin(),textures.end(),[](auto* texture) { return texture!=nullptr && texture->w()==4; }),
           "static vob lifetime must use resident mesh and decal textures");
+  // Keep the physics cell fixed while graphics moves between Near, Far and Outside.
+  auto physics=TerrainQueries::createMoving(std::make_shared<CollisionPages>(),{1,1});
+  const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+  while(!physics->terrainWindow().canAdvance({{0,0},{0,0},{0,0},{0,0}})) {
+    require(std::chrono::steady_clock::now()<until,"missing VOB-only physics cell");
+    std::this_thread::yield();
+    }
   ObjVisual meshVisual,decalVisual;
   MeshGltfTest::attach(meshVisual,view,proto,{100,100,100});
+  MeshGltfTest::attachCollision(meshVisual,*physics);
   MeshGltfTest::attach(decalVisual,view,decalProto,{200,100,100});
   require(!MeshGltfTest::drawable(meshVisual) && !MeshGltfTest::drawable(decalVisual),
           "Outside registration must retain prototypes without creating draw instances");
+  require(physics->collision().bodyCount()==1,"an unpublished mesh must retain its collision");
   const auto update=[&](const Tempest::Vec3& position, float range=1000) {
+    const auto epoch=physics->geometryEpoch();
     view.prepareLandscapeWork();
     residency.update(position,position,range);
     view.finishLandscapeUpdate();
     Resources::updateTextures(&residency);
+    require(physics->geometryEpoch()==epoch && physics->collision().bodyCount()==1,
+            "render residency changed the static collision");
     };
   const auto textureWidth=[&](const Tempest::Vec3& position, int width, float range=1000) {
     const auto matches=[&] {
@@ -2685,6 +2723,12 @@ void staticVobLifetime(Tempest::Device& device) {
   require(close(matrix[3][0],301) && close(matrix[3][1],200) && close(matrix[3][2],100) &&
           view.clusters().size()==clusters && residency.stats().vobNearMissing==0,
           "returning Near must restore the latest deferred transform without accumulating instances");
+  const auto epoch=physics->geometryEpoch();
+  auto hidden=matrix;
+  hidden.set(3,1,-1.e6f);
+  meshVisual.setRenderMatrix(hidden);
+  meshVisual.setRenderMatrix(matrix);
+  require(physics->geometryEpoch()==epoch,"hiding a mesh moved its collision");
   // A vob-only cell has no Far landscape, but its published draw instances
   // must keep texture demand until the vob cell itself leaves Far.
   table.entries[0].triangleCount=0;

@@ -1,9 +1,30 @@
 #include "world.h"
+#include "physics/terrainwindow.h"
 #include "game/rpgvocabulary.h"
 #include "objects/item.h"
 #include "objects/npc.h"
 
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+TerrainDemand World::terrainDemand(const Tempest::Vec3& position,float reachCm,float speedCmSec,
+                                   float leadSeconds,float maxStepCm) {
+  if(!(reachCm>=0 && speedCmSec>=0 && leadSeconds>=0 && maxStepCm>=0))
+    throw std::invalid_argument("invalid terrain demand");
+  const auto cell=[](double value) {
+    const auto index=std::floor(value/ChunkId::Size);
+    if(!(index>=INT32_MIN && index<=INT32_MAX))
+      throw std::invalid_argument("terrain demand out of bounds");
+    return int32_t(index);
+    };
+  const auto corner=[&](double radius) {
+    return ChunkId{cell(position.x+radius),cell(position.z+radius)};
+    };
+  // Keep the reserve behind the player too. Turning around needs no new read.
+  const double reserve=std::max(double(ChunkId::Size),double(speedCmSec)*leadSeconds+maxStepCm);
+  return {corner(-reachCm),corner(reachCm),corner(-reachCm-reserve),corner(reachCm+reserve)};
+  }
 
 void World::setOriginalClothVisible(bool visible) {
   if(view()!=nullptr)

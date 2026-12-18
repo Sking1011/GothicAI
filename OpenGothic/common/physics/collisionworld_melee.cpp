@@ -510,6 +510,8 @@ void CollisionWorld::stepMeleeBlades(float seconds, float fraction) {
       const auto q=blade.rotation.SLERP(rotation,(t0+t1)*.5f);
       JPH::RShapeCast cast(&sweep,JPH::Vec3::sOne(),JPH::RMat44::sRotationTranslation(q,from),JPH::Vec3(to-from));
       JPH::AllHitCollisionCollector<JPH::CastShapeCollector> hits;
+      PhysicsDemand::Query query(demand,"blade",toCentimeters(JPH::Vec3(from)),toCentimeters(JPH::Vec3(to)),
+                                 (radius+blade.shape->GetHalfHeightOfCylinder())*100.f);
       impl->system.GetNarrowPhaseQuery().CastShape(cast,settings,JPH::RVec3::sZero(),hits,broad,layers,filter);
       ++sample.casts;
       for(const auto& hit:hits.mHits) {
@@ -572,11 +574,14 @@ void CollisionWorld::sampleMeleeBench() {
   impl->meleeDiagnosticMs+=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-started).count();
   }
 
-void CollisionWorld::wakeItemsInBounds(const Tempest::Vec3& min, const Tempest::Vec3& max) {
+void CollisionWorld::wakeItemsInBounds(const Tempest::Vec3& min, const Tempest::Vec3& max, PhysicsDemand::Site site) {
   if(!itemWake || !itemWakeCallback || itemWakeQueries>=32 || itemWakeCreated>=8)
     return;
   ++itemWakeQueries;
-  itemWakeCreated+=itemWakeCallback(min,max,8-itemWakeCreated);
+  PhysicsDemand::Query query(demand,"wake-items",min,max,0,site,true);
+  const auto created=itemWakeCallback(min,max,8-itemWakeCreated);
+  query.woke(created);
+  itemWakeCreated+=created;
   }
 
 void CollisionWorld::wakeShadowItems() {
