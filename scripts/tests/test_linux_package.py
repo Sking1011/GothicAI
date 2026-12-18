@@ -71,7 +71,7 @@ def tree(tmp_path):
                      "OpenGothic/lib/VENDORED.md", "OpenGothic/lib/ZenKit/LICENSE", "assets/engine-core/fonts/OFL.txt",
                      "OpenGothic/common/utils/Unicode-LICENSE.txt", "OpenGothic/build/_deps/ixwebsocket-src/LICENSE.txt"):
         write(root, relative)
-    for project in ("launcher/core", "server", "asr-service", "tts-service", "libs/chatgpt-auth"):
+    for project in ("launcher/core", "server", "asr-service", "tts-service", "libs/chatgpt-auth", "libs/gothic-common"):
         for relative in ("pyproject.toml", "uv.lock", ".python-version", "src/pkg/__init__.py"):
             write(root, f"{project}/{relative}")
         write(root, f"{project}/tests/test_x.py")  # not packed
