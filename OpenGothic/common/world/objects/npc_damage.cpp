@@ -5,6 +5,7 @@
 #include "graphics/visualfx.h"
 #include "graphics/effect.h"
 #include "game/gamerules.h"
+#include "modkit/contentregistry.h"
 #include "game/bodyimpact.h"
 #include "game/herodeed.h"
 #include "game/bodyobservations.h"

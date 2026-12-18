@@ -13,6 +13,7 @@
 #include "graphics/mesh/speechcues.h"
 #include "graphics/mesh/speechface.h"
 #include "graphics/mesh/quiver.h"
+#include "graphics/mesh/anim_coverage.h"
 #include "game/rpgvocabulary.h"
 #include "meshobjects.h"
 #include "effect.h"

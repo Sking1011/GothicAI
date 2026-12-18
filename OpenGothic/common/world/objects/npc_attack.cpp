@@ -2,6 +2,7 @@
 #include "npc_melee.h"
 #include "npc_melee_shadow.h"
 
+#include "game/archerai.h"
 #include "game/bodyobservations.h"
 #include "game/bodycontroller.h"
 #include "world/simhooks.h"

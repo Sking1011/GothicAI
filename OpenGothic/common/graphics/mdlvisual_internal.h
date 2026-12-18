@@ -5,7 +5,6 @@
 
 #include "mdlvisual.h"
 #include "graphics/hair/hairrenderer.h"
-#include "graphics/mesh/anim_coverage.h"
 #include "graphics/mesh/eyeblink.h"
 #include "graphics/mesh/eyes.h"
 #include "graphics/mesh/facerig.h"
