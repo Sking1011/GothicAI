@@ -2315,6 +2315,33 @@ void testPoseActualDriverSave() {
     output<<"{\"format\":\"gothic-sources\",\"version\":1,\"synthetic\":\"pose driver fixture without remaining-family inputs\"}\n";
     require(bool(output),"pose driver source manifest must be written");
   }
+  {
+    // Minimal native-v3 catalog (v9 skips v10 stock OU SHA check for synthetic fixtures).
+    std::filesystem::create_directories(base/"definitions");
+    std::ofstream output(base/"definitions/native-catalog.json",std::ios::binary);
+    output<<R"({
+  "format": "gothic-native-base-catalog",
+  "version": 9,
+  "fight_catalog": "0000000000000000000000000000000000000000000000000000000000000000",
+  "language": -1,
+  "director_first_id": 100,
+  "npc_states": [[1, "ZS_STAND", null, null]],
+  "initial_session_state": [[2, "HERO_STATE", "int", [0]]],
+  "npc_archetypes": [[3, "NPC_FIXTURE"]],
+  "item_archetypes": [[4, "ITEM_FIXTURE"]],
+  "dialog_infos": [[5, "DIA_FIXTURE"]],
+  "named_constants": [[6, "CONST_FIXTURE", "int", [1]]],
+  "routines": [[7, "RTN_FIXTURE"]],
+  "item_callbacks": [[8, "USE_FIXTURE"]],
+  "npc_callbacks": [[9, "B_FIXTURE"]],
+  "npc_constructor": {
+    "members": [["C_NPC.ID", 10, 1, "int"]],
+    "calls": [["Mdl_SetVisual", 11, false, ["string"]]]
+  }
+}
+)";
+    require(bool(output),"pose driver native catalog fixture must be written");
+  }
   BaseImport::writeBaseMetadata(base,BaseImport::identify(root));
   const auto* oldBase=std::getenv("OPENGOTHIC_BASE");
   const bool hadBase=oldBase!=nullptr;
