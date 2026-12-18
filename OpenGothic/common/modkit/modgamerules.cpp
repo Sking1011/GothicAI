@@ -537,6 +537,23 @@ void ModGameRules::applyWorldNavTolerances(std::string_view worldName) {
   MoveAlgo::resetNavTolerances();
   }
 
+static bool asciiContainsLower(std::string_view haystack, std::string_view needle) {
+  if(needle.empty() || haystack.size() < needle.size())
+    return false;
+  for(size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
+    bool match = true;
+    for(size_t j = 0; j < needle.size(); ++j) {
+      if(GothicText::asciiLower(haystack[i + j]) != GothicText::asciiLower(needle[j])) {
+        match = false;
+        break;
+        }
+      }
+    if(match)
+      return true;
+    }
+  return false;
+  }
+
 void ModGameRules::syncPatchCaches() {
   patchedUiStringKeys.clear();
   patchedOuStringKeys.clear();
@@ -569,30 +586,14 @@ void ModGameRules::syncPatchCaches() {
   cachedPlayerRuntimeId = registry->runtimeIdOfNpc(config.playerArchetype);
   cachedHasNpcAtPlayerFallbackId = (registry->findNpcByRuntimeId(kPlayerSymbolId) != nullptr);
 
-  auto containsLower = [](std::string_view haystack, std::string_view needle) {
-    if(needle.empty() || haystack.size() < needle.size())
-      return false;
-    for(size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
-      bool match = true;
-      for(size_t j = 0; j < needle.size(); ++j) {
-        if(GothicText::asciiLower(haystack[i + j]) != GothicText::asciiLower(needle[j])) {
-          match = false;
-          break;
-          }
-        }
-      if(match)
-        return true;
-      }
-    return false;
-    };
   for(const auto& [id, arch] : registry->npcs()) {
     (void)id;
     if(arch.disabled || arch.guild >= GuildRecord::count)
       continue;
-    if(containsLower(arch.id, "wolf") || containsLower(arch.faction, "wolf"))
+    if(asciiContainsLower(arch.id, "wolf") || asciiContainsLower(arch.faction, "wolf"))
       wolfGuildMask.set(arch.guild);
-    if(containsLower(arch.faction, "bandit") || containsLower(arch.faction, "raider") ||
-       containsLower(arch.id, "bandit") || containsLower(arch.id, "raider"))
+    if(asciiContainsLower(arch.faction, "bandit") || asciiContainsLower(arch.faction, "raider") ||
+       asciiContainsLower(arch.id, "bandit") || asciiContainsLower(arch.id, "raider"))
       banditGuildMask.set(arch.guild);
     }
 
