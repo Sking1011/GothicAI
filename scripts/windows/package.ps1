@@ -8,7 +8,7 @@ copied by whitelist into the repository's own layout, so the launcher finds ever
   Start-GothicAI.cmd, Setup-GothicAI.cmd, Diagnostics-GothicAI.cmd, Prepare-GothicAI-Game.cmd,
   Check-Microphone.cmd, START_HERE.ru.md, START_HERE.en.md, LICENSE
   scripts\windows\                       the entry points' PowerShell and Python helpers, Russian messages
-  launcher\core, server, asr-service, tts-service, libs\chatgpt-auth
+  launcher\core, server, asr-service, tts-service, libs\chatgpt-auth, libs\gothic-common
                                          sources, pyproject.toml, uv.lock, .python-version (no tests)
   OpenGothic\build\opengothic\           Gothic2Notr.exe and its app-local DLLs
   OpenGothic\ai_bridge\storygraph\build\ storygraph.exe (native OU reader)
@@ -43,7 +43,7 @@ param(
 . (Join-Path $PSScriptRoot 'common.ps1')
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
-$PythonProjects = @('launcher\core', 'server', 'asr-service', 'tts-service', 'libs\chatgpt-auth')
+$PythonProjects = @('launcher\core', 'server', 'asr-service', 'tts-service', 'libs\chatgpt-auth', 'libs\gothic-common')
 $Game = 'OpenGothic\build\opengothic'
 $Storygraph = 'OpenGothic\ai_bridge\storygraph\build'
 $LicenseName = '^(licen[cs]e|copying|notice|unlicense)([.\-_].*)?$|\.license$'

@@ -30,7 +30,7 @@ case "$ACTION" in
 prepare)
   remote_script "$REMOTE" <<'REMOTE'
 set -euo pipefail
-mkdir -p "$HOME/$1/source/server" "$HOME/$1/source/libs/chatgpt-auth" "$HOME/$1/source/scripts"
+mkdir -p "$HOME/$1/source/server" "$HOME/$1/source/libs/chatgpt-auth" "$HOME/$1/source/libs/gothic-common" "$HOME/$1/source/scripts"
 REMOTE
   rsync -a --exclude=.venv/ --exclude=__pycache__/ --exclude=.pytest_cache/ --exclude=.ruff_cache/ \
     --exclude='.env*' --exclude='*.sqlite*' --exclude='*.log' \
@@ -38,6 +38,8 @@ REMOTE
     "$HOST:$REMOTE/source/server/"
   rsync -a --exclude=__pycache__/ "$ROOT/libs/chatgpt-auth/pyproject.toml" \
     "$ROOT/libs/chatgpt-auth/src" "$HOST:$REMOTE/source/libs/chatgpt-auth/"
+  rsync -a --exclude=__pycache__/ "$ROOT/libs/gothic-common/pyproject.toml" \
+    "$ROOT/libs/gothic-common/src" "$HOST:$REMOTE/source/libs/gothic-common/"
   rsync -a "$ROOT/scripts/e2e.sh" "$ROOT/scripts/base-ensure.sh" "$HOST:$REMOTE/source/scripts/"
   remote_script "$REMOTE" <<'REMOTE'
 set -euo pipefail
@@ -227,6 +229,7 @@ source, out, baseline = map(Path, sys.argv[1:4])
 files = [source / "scripts/e2e.sh"]
 files += sorted((source / "server/src").rglob("*"))
 files += sorted((source / "libs/chatgpt-auth/src").rglob("*"))
+files += sorted((source / "libs/gothic-common/src").rglob("*"))
 digest = hashlib.sha256()
 count = 0
 for path in files:

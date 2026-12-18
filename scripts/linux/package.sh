@@ -5,7 +5,7 @@
 # the launcher finds everything where it looks:
 #   Setup-GothicAI.sh, Start-GothicAI.sh, Check-Microphone.sh, START_HERE.linux.ru.md, START_HERE.linux.en.md,
 #   LICENSE, scripts/linux/common.sh, scripts/linux/microphone_check.py
-#   launcher/core, server, asr-service, tts-service, libs/chatgpt-auth
+#   launcher/core, server, asr-service, tts-service, libs/chatgpt-auth, libs/gothic-common
 #                                          sources, pyproject.toml, uv.lock, .python-version (no tests)
 #   OpenGothic/build/opengothic/           Gothic2Notr
 #   OpenGothic/ai_bridge/storygraph/build/ storygraph (native OU reader)
@@ -55,7 +55,7 @@ done
 [[ -n "$UV_TAR" && -n "$UV_LICENSES" && -n "$OUT_DIR" && -n "$NAME" ]] ||
   fail 'needs --uv-tar, --uv-licenses, --out-dir and --name'
 
-PYTHON_PROJECTS=(launcher/core server asr-service tts-service libs/chatgpt-auth)
+PYTHON_PROJECTS=(launcher/core server asr-service tts-service libs/chatgpt-auth libs/gothic-common)
 GAME=OpenGothic/build/opengothic
 STORYGRAPH=OpenGothic/ai_bridge/storygraph/build
 LICENSE_NAME='^(licen[cs]e|copying|notice|unlicense)([._-].*)?$|\.license$'

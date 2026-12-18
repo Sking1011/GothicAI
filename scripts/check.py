@@ -33,7 +33,7 @@ class Group:
 
 LOCKED_PROJECTS = (
     "server", "asr-service", "tts-service", "launcher/core",
-    "libs/chatgpt-auth", "decider-service", "embed-service", "laughter-service",
+    "libs/chatgpt-auth", "libs/gothic-common", "decider-service", "embed-service", "laughter-service",
     "likeness-service", "a2f-service",
 )
 PYTEST = ("pytest", "-q", "-rs", "--timeout=120", "--timeout-method=signal")

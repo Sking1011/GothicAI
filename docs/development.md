@@ -12,6 +12,7 @@ This guide explains how to build, run and test the game and services. See the [p
 | `asr-service/` | Speech recognition service with interchangeable providers Voxtral Realtime on a GPU server (audio.cpp),  ChatGPT, OpenAI-compatible subscriptions API. `deploy/voxtral/` — deploying Voxtral on a GPU server |
 | `tts-service/` | Speech synthesis service for NPC voices with interchangeable providers: Inworld TTS-2 (default) OpenAI-compatible API key-and VoxCPM2 on GPU-server (audio.cppoff with 2026-10-27). `deploy/voxcpm/` — deployment on a GPU server |
 | `libs/chatgpt-auth/` | Entry via ChatGPT (OAuth PKCE) and shared token storage for server and ASR service |
+| `libs/gothic-common/` | Shared stdlib helpers (`.env` reader, ready-base resolver `base.py`, Audio2Face emotion constants) for server, launcher and services |
 | `launcher/core/` |  `gothic-launcher` Launcher Core: Upgrades Services and Game with One Team, Stores Settings and Keys |
 | `launcher/app/` | Launcher window (Tauri, Svelte): wizard, launch, log, settings, icon in the menu bar |
 | `docs/protocol.md` | Protocol game   server |
