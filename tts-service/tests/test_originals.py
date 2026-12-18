@@ -222,10 +222,11 @@ def test_native_speech_reads_manifest_verified_wav(tmp_path, export_version):
 
 
 def test_base_helper_matches_server_contract():
-    root = Path(__file__).resolve().parents[2]
-    assert (root / "server/src/gothic_ai/gamedata/base.py").read_bytes() == (
-        root / "tts-service/src/gothic_tts/base.py"
-    ).read_bytes()
+    import gothic_common.base as common_base
+    import gothic_tts.base as tts_base
+
+    assert tts_base.Base is common_base.Base
+    assert tts_base.resolve is common_base.resolve
 
 
 def test_pinned_lines_keep_reference_order_and_fail_explicitly(tmp_path, monkeypatch):

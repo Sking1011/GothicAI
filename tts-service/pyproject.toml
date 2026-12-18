@@ -7,6 +7,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "gothic-common",
     "httpx>=0.28.1",
     "numpy>=2.5.4",
     "websockets>=17.2",
@@ -19,6 +20,9 @@ gothic-tts = "gothic_tts.cli:main"
 codex = [
     "aiortc>=1.15.0",
 ]
+
+[tool.uv.sources]
+gothic-common = { path = "../libs/gothic-common", editable = true }
 
 [tool.uv.build-backend]
 module-name = "gothic_tts"

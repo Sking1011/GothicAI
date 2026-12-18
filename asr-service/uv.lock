@@ -319,6 +319,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "chatgpt-auth" },
+    { name = "gothic-common" },
     { name = "httpx" },
     { name = "numpy" },
     { name = "websockets" },
@@ -335,6 +336,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "chatgpt-auth", editable = "../libs/chatgpt-auth" },
+    { name = "gothic-common", editable = "../libs/gothic-common" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "websockets", specifier = ">=17.2" },
@@ -345,6 +347,19 @@ dev = [
     { name = "aiohttp", specifier = ">=3.13.3" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
+    { name = "ruff", specifier = ">=0.17.0" },
+]
+
+[[package]]
+name = "gothic-common"
+version = "0.1.0"
+source = { editable = "../libs/gothic-common" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.17.0" },
 ]
 

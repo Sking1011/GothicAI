@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "chatgpt-auth",
+    "gothic-common",
     "httpx>=0.28.1",
     "numpy>=2.0",
     "websockets>=17.2",
@@ -18,6 +19,7 @@ gothic-asr = "gothic_asr.cli:main"
 
 [tool.uv.sources]
 chatgpt-auth = { path = "../libs/chatgpt-auth", editable = true }
+gothic-common = { path = "../libs/gothic-common", editable = true }
 
 [tool.uv.build-backend]
 module-name = "gothic_asr"

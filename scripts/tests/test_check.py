@@ -516,9 +516,6 @@ def test_real_docs_select_nothing():
     (("character-tool", "src", "character_tool", "head", "build_head.py"), {
         "/".join(("scripts/content/npc", "test_build_head_shapes.py"))
     }),
-    (("server", "src", "gothic_ai", "gamedata", "base.py"), {
-        "launcher/core/tests/test_checks.py"
-    }),
     (("scripts", "ryzen_game.py"), {
         "launcher/core/tests/test_commands.py"
     }),
@@ -532,6 +529,17 @@ def test_real_full_path_references_cross_group_boundaries(parts, expected):
     assert expected <= files
     if parts[0] == "docs":
         assert files == expected
+
+
+def test_real_gothic_common_change_selects_importers():
+    changed = "/".join(("libs", "gothic-common", "src", "gothic_common", "base.py"))
+    files = selected_files(check.select_groups(ROOT, [changed]))
+    assert {
+        "libs/gothic-common/tests/test_base.py",
+        "launcher/core/tests/test_checks.py",
+        "tts-service/tests/test_originals.py",
+        "server/tests/test_storygraph.py",
+    } <= files
 
 
 @pytest.mark.parametrize("filename", ["game.py", "voice.py"])

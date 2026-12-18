@@ -51,13 +51,13 @@ GROUPS = tuple(Group(p, p, ("uv", "run", "--locked", "--with", "pytest-timeout",
     Group("scripts", "scripts", (
         "uv", "run", "--no-project", "--with", "pytest-timeout", "--with", "pytest",
         "--with", "numpy", "--with", "pillow", "--with", "matplotlib", "--with", "websockets",
-        "--with", "../launcher/core", "--with-editable", "../server", *PYTEST,
+        "--with", "../libs/gothic-common", "--with", "../launcher/core", "--with-editable", "../server", *PYTEST,
     ), dependencies=("launcher/core", "server", "body-service")),
     Group("scripts-torch", "scripts", (
         "bash", "-c", 'uv venv --allow-existing .venv && '
         'uv pip install --python .venv/bin/python --torch-backend cpu '
         '--default-index https://pypi.org/simple "torch>=2.5,<3" pytest numpy pillow '
-        'matplotlib websockets --editable ../body-service ../launcher/core && '
+        'matplotlib websockets --editable ../body-service ../libs/gothic-common ../launcher/core && '
         'exec uv run --no-project --python .venv/bin/python --with pytest-timeout '
         'pytest -q -rs --timeout=120 --timeout-method=signal '
         '--ignore=content --ignore=meshes --ignore=fracture --ignore=convex-parts "$@"', "pytest",
