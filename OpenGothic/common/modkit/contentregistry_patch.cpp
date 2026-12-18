@@ -2387,64 +2387,84 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
     if(storyHandled)
       continue;
 
-    // Resolve target across all 17 domains (16 map-keyed + singleton rules).
+    // Resolve target across all 17 domains with short-circuiting so the first matching domain skips remaining maps.
     std::string resolvedDomain;
     std::string resolvedTargetId;
 
-    auto itemIt      = allowDomain("items")      ? findMutableWithAlias(itemsById, target)      : itemsById.end();
-    auto recipeIt    = allowDomain("recipes")    ? findMutableWithAlias(recipesById, target)    : recipesById.end();
-    auto questIt     = allowDomain("quests")     ? findMutableWithAlias(questsById, target)     : questsById.end();
-    auto dialogIt    = allowDomain("dialogs")    ? findMutableWithAlias(dialogsById, target)    : dialogsById.end();
-    auto factionIt   = allowDomain("factions")   ? findMutableWithAlias(factionsById, target)   : factionsById.end();
-    auto worldIt     = allowDomain("worlds")     ? findMutableWithAlias(worldsById, target)     : worldsById.end();
-    auto npcIt       = allowDomain("npcs")       ? findMutableWithAlias(npcsById, target)       : npcsById.end();
-    auto mobIt       = allowDomain("mobs")       ? findMutableWithAlias(mobsById, target)       : mobsById.end();
-    auto spellIt     = allowDomain("spells")     ? findMutableWithAlias(spellsById, target)     : spellsById.end();
-    auto statusIt    = allowDomain("statuses")   ? findMutableWithAlias(statusesById, target)   : statusesById.end();
-    auto tradeIt     = allowDomain("trades")     ? findMutableWithAlias(tradesById, target)     : tradesById.end();
-    auto trophyIt    = allowDomain("trophies")   ? findMutableWithAlias(trophiesById, target)   : trophiesById.end();
-    auto placementIt = allowDomain("placements") ? findMutableWithAlias(placementsById, target) : placementsById.end();
-    auto routineIt   = allowDomain("routines")   ? findMutableWithAlias(routinesById, target)   : routinesById.end();
-    auto activityIt  = allowDomain("activities") ? findMutableWithAlias(activitiesById, target) : activitiesById.end();
-    auto stringIt    = allowDomain("strings")    ? findMutableWithAlias(stringsById, target)    : stringsById.end();
-
-    const bool isRulesTarget = allowDomain("rules") &&
-      (target == "rules" || target == "base_gothic:rules" || target == "gothic:rules" ||
-       (hasRulesDef && !activeRulesDef.id.empty() &&
-        (target == activeRulesDef.id || canonicalAliasId(target) == activeRulesDef.id)));
+    auto itemIt      = itemsById.end();
+    auto recipeIt    = recipesById.end();
+    auto questIt     = questsById.end();
+    auto dialogIt    = dialogsById.end();
+    auto factionIt   = factionsById.end();
+    auto worldIt     = worldsById.end();
+    auto npcIt       = npcsById.end();
+    auto mobIt       = mobsById.end();
+    auto spellIt     = spellsById.end();
+    auto statusIt    = statusesById.end();
+    auto tradeIt     = tradesById.end();
+    auto trophyIt    = trophiesById.end();
+    auto placementIt = placementsById.end();
+    auto routineIt   = routinesById.end();
+    auto activityIt  = activitiesById.end();
+    auto stringIt    = stringsById.end();
 
     GuildDef* guildTargetPtr = nullptr;
     bool      isGuildConfigTarget = false;
     bool      isGuildAttitudesTarget = false;
     bool      isMonsterAttitudesTarget = false;
-    if(allowDomain("guilds") && (hasGuildRulesConfig || domainHint == "guilds")) {
-      if(target == "guild_config" || target == "base_gothic:guild_config")
-        isGuildConfigTarget = true;
-      else if(target == "attitudes" || target == "base_gothic:attitudes")
-        isGuildAttitudesTarget = true;
-      else if(target == "monster_attitudes" || target == "base_gothic:monster_attitudes")
-        isMonsterAttitudesTarget = true;
-      else
-        guildTargetPtr = findMutableGuildByTarget(activeGuildRules, target);
-      }
 
-    if(itemIt != itemsById.end())           { resolvedDomain = "items";      resolvedTargetId = itemIt->first; }
-    else if(recipeIt != recipesById.end())  { resolvedDomain = "recipes";    resolvedTargetId = recipeIt->first; }
-    else if(questIt != questsById.end())    { resolvedDomain = "quests";     resolvedTargetId = questIt->first; }
-    else if(dialogIt != dialogsById.end())  { resolvedDomain = "dialogs";    resolvedTargetId = dialogIt->first; }
-    else if(factionIt != factionsById.end()){ resolvedDomain = "factions";   resolvedTargetId = factionIt->first; }
-    else if(worldIt != worldsById.end())    { resolvedDomain = "worlds";     resolvedTargetId = worldIt->first; }
-    else if(npcIt != npcsById.end())        { resolvedDomain = "npcs";       resolvedTargetId = npcIt->first; }
-    else if(mobIt != mobsById.end())        { resolvedDomain = "mobs";       resolvedTargetId = mobIt->first; }
-    else if(spellIt != spellsById.end())    { resolvedDomain = "spells";     resolvedTargetId = spellIt->first; }
-    else if(statusIt != statusesById.end()) { resolvedDomain = "statuses";   resolvedTargetId = statusIt->first; }
-    else if(tradeIt != tradesById.end())    { resolvedDomain = "trades";     resolvedTargetId = tradeIt->first; }
-    else if(trophyIt != trophiesById.end()) { resolvedDomain = "trophies";   resolvedTargetId = trophyIt->first; }
-    else if(placementIt != placementsById.end()) { resolvedDomain = "placements"; resolvedTargetId = placementIt->first; }
-    else if(routineIt != routinesById.end()) { resolvedDomain = "routines";   resolvedTargetId = routineIt->first; }
-    else if(activityIt != activitiesById.end()) { resolvedDomain = "activities"; resolvedTargetId = activityIt->first; }
-    else if(stringIt != stringsById.end())  { resolvedDomain = "strings";    resolvedTargetId = stringIt->first; }
-    else if(isRulesTarget) {
+    if(allowDomain("items") && (itemIt = findMutableWithAlias(itemsById, target)) != itemsById.end()) {
+      resolvedDomain = "items"; resolvedTargetId = itemIt->first;
+      }
+    else if(allowDomain("recipes") && (recipeIt = findMutableWithAlias(recipesById, target)) != recipesById.end()) {
+      resolvedDomain = "recipes"; resolvedTargetId = recipeIt->first;
+      }
+    else if(allowDomain("quests") && (questIt = findMutableWithAlias(questsById, target)) != questsById.end()) {
+      resolvedDomain = "quests"; resolvedTargetId = questIt->first;
+      }
+    else if(allowDomain("dialogs") && (dialogIt = findMutableWithAlias(dialogsById, target)) != dialogsById.end()) {
+      resolvedDomain = "dialogs"; resolvedTargetId = dialogIt->first;
+      }
+    else if(allowDomain("factions") && (factionIt = findMutableWithAlias(factionsById, target)) != factionsById.end()) {
+      resolvedDomain = "factions"; resolvedTargetId = factionIt->first;
+      }
+    else if(allowDomain("worlds") && (worldIt = findMutableWithAlias(worldsById, target)) != worldsById.end()) {
+      resolvedDomain = "worlds"; resolvedTargetId = worldIt->first;
+      }
+    else if(allowDomain("npcs") && (npcIt = findMutableWithAlias(npcsById, target)) != npcsById.end()) {
+      resolvedDomain = "npcs"; resolvedTargetId = npcIt->first;
+      }
+    else if(allowDomain("mobs") && (mobIt = findMutableWithAlias(mobsById, target)) != mobsById.end()) {
+      resolvedDomain = "mobs"; resolvedTargetId = mobIt->first;
+      }
+    else if(allowDomain("spells") && (spellIt = findMutableWithAlias(spellsById, target)) != spellsById.end()) {
+      resolvedDomain = "spells"; resolvedTargetId = spellIt->first;
+      }
+    else if(allowDomain("statuses") && (statusIt = findMutableWithAlias(statusesById, target)) != statusesById.end()) {
+      resolvedDomain = "statuses"; resolvedTargetId = statusIt->first;
+      }
+    else if(allowDomain("trades") && (tradeIt = findMutableWithAlias(tradesById, target)) != tradesById.end()) {
+      resolvedDomain = "trades"; resolvedTargetId = tradeIt->first;
+      }
+    else if(allowDomain("trophies") && (trophyIt = findMutableWithAlias(trophiesById, target)) != trophiesById.end()) {
+      resolvedDomain = "trophies"; resolvedTargetId = trophyIt->first;
+      }
+    else if(allowDomain("placements") && (placementIt = findMutableWithAlias(placementsById, target)) != placementsById.end()) {
+      resolvedDomain = "placements"; resolvedTargetId = placementIt->first;
+      }
+    else if(allowDomain("routines") && (routineIt = findMutableWithAlias(routinesById, target)) != routinesById.end()) {
+      resolvedDomain = "routines"; resolvedTargetId = routineIt->first;
+      }
+    else if(allowDomain("activities") && (activityIt = findMutableWithAlias(activitiesById, target)) != activitiesById.end()) {
+      resolvedDomain = "activities"; resolvedTargetId = activityIt->first;
+      }
+    else if(allowDomain("strings") && (stringIt = findMutableWithAlias(stringsById, target)) != stringsById.end()) {
+      resolvedDomain = "strings"; resolvedTargetId = stringIt->first;
+      }
+    else if(allowDomain("rules") &&
+            (target == "rules" || target == "base_gothic:rules" || target == "gothic:rules" ||
+             (hasRulesDef && !activeRulesDef.id.empty() &&
+              (target == activeRulesDef.id || canonicalAliasId(target) == activeRulesDef.id)))) {
       if(op == "remove" && !hasRulesDef) {
         error = "Patch target '" + target + "' not found in registry";
         return false;
@@ -2457,30 +2477,41 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       resolvedDomain   = "rules";
       resolvedTargetId = activeRulesDef.id.empty() ? std::string("base_gothic:rules") : activeRulesDef.id;
       }
-    else if(isGuildConfigTarget || isGuildAttitudesTarget || isMonsterAttitudesTarget || guildTargetPtr != nullptr) {
-      if(op == "remove" || op == "disable") {
-        error = "Patch op '" + op + "' is not supported for domain 'guilds'";
+    else {
+      if(allowDomain("guilds") && (hasGuildRulesConfig || domainHint == "guilds")) {
+        if(target == "guild_config" || target == "base_gothic:guild_config")
+          isGuildConfigTarget = true;
+        else if(target == "attitudes" || target == "base_gothic:attitudes")
+          isGuildAttitudesTarget = true;
+        else if(target == "monster_attitudes" || target == "base_gothic:monster_attitudes")
+          isMonsterAttitudesTarget = true;
+        else
+          guildTargetPtr = findMutableGuildByTarget(activeGuildRules, target);
+        }
+      if(isGuildConfigTarget || isGuildAttitudesTarget || isMonsterAttitudesTarget || guildTargetPtr != nullptr) {
+        if(op == "remove" || op == "disable") {
+          error = "Patch op '" + op + "' is not supported for domain 'guilds'";
+          return false;
+          }
+        hasGuildRulesConfig = true;
+        resolvedDomain      = "guilds";
+        if(isGuildConfigTarget)
+          resolvedTargetId = "guild_config";
+        else if(isGuildAttitudesTarget)
+          resolvedTargetId = "attitudes";
+        else if(isMonsterAttitudesTarget)
+          resolvedTargetId = "monster_attitudes";
+        else
+          resolvedTargetId = !guildTargetPtr->symbol.empty() ? guildTargetPtr->symbol : std::to_string(guildTargetPtr->id);
+        } else {
+        error = "Patch target '" + target + "' not found in registry";
         return false;
         }
-      hasGuildRulesConfig = true;
-      resolvedDomain      = "guilds";
-      if(isGuildConfigTarget)
-        resolvedTargetId = "guild_config";
-      else if(isGuildAttitudesTarget)
-        resolvedTargetId = "attitudes";
-      else if(isMonsterAttitudesTarget)
-        resolvedTargetId = "monster_attitudes";
-      else
-        resolvedTargetId = !guildTargetPtr->symbol.empty() ? guildTargetPtr->symbol : std::to_string(guildTargetPtr->id);
-      }
-    else {
-      error = "Patch target '" + target + "' not found in registry";
-      return false;
       }
 
     if(op == "remove") {
       if(resolvedDomain == "items") {
-        itemIdByRuntime.erase(itemIt->second.runtimeId);
+        itemByRuntime.erase(itemIt->second.runtimeId);
         itemsById.erase(itemIt);
         }
       else if(resolvedDomain == "recipes")    recipesById.erase(recipeIt);
@@ -2489,12 +2520,12 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       else if(resolvedDomain == "factions")   factionsById.erase(factionIt);
       else if(resolvedDomain == "worlds")     worldsById.erase(worldIt);
       else if(resolvedDomain == "npcs") {
-        npcIdByRuntime.erase(npcIt->second.runtimeId);
+        npcByRuntime.erase(npcIt->second.runtimeId);
         npcsById.erase(npcIt);
         }
       else if(resolvedDomain == "mobs")       mobsById.erase(mobIt);
       else if(resolvedDomain == "spells") {
-        spellIdByRuntime.erase(spellIt->second.runtimeId);
+        spellByRuntime.erase(spellIt->second.runtimeId);
         spellsById.erase(spellIt);
         }
       else if(resolvedDomain == "statuses")   statusesById.erase(statusIt);

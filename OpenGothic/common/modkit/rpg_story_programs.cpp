@@ -637,6 +637,15 @@ void RpgStoryProgramRunner::indexDialogs() {
     if(auto* slot = ownedInstance(dlg->symbol_index()))
       *slot = dlg;
     }
+  rebuildDialogsByNpc();
+  }
+
+void RpgStoryProgramRunner::rebuildDialogsByNpc() {
+  dialogsByNpc.clear();
+  for(const auto& dlg : dialogsInfo) {
+    if(dlg != nullptr)
+      dialogsByNpc[dlg->npc].push_back(dlg.get());
+    }
   }
 
 std::vector<AmbientDialogSelector> RpgStoryProgramRunner::defaultG2AmbientSelectors() {
@@ -1293,8 +1302,11 @@ void RpgStoryProgramRunner::setNpcInfoKnown(uint32_t npcSym, uint32_t infoId) {
 void RpgStoryProgramRunner::skipImportantInfos(Npc& npc, Npc& player) {
   const uint32_t npcSym = uint32_t(npc.instanceSymbol());
   const uint32_t plSym  = uint32_t(player.instanceSymbol());
-  for(const auto& info : dialogsInfo) {
-    if(info != nullptr && info->npc == int32_t(npcSym) && info->important != 0 && info->permanent == 0)
+  const auto it = dialogsByNpc.find(int32_t(npcSym));
+  if(it == dialogsByNpc.end())
+    return;
+  for(DialogInstance* info : it->second) {
+    if(info != nullptr && info->important != 0 && info->permanent == 0)
       setNpcInfoKnown(plSym, info->symbol_index());
     }
   }
@@ -1336,15 +1348,22 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
   World* wrld    = activeWorld();
   Npc*   npcObj  = resolveNpc(npc.get());
   auto*  mh      = wrld != nullptr ? wrld->modHost() : nullptr;
-  const auto* reg = rules.contentRegistry();
 
-  for(const auto& infoPtr : dialogsInfo) {
-    if(!infoPtr)
+  const auto npcDlgIt = dialogsByNpc.find(int32_t(npcSym));
+  if(npcDlgIt == dialogsByNpc.end()) {
+    if(GameHost::inst().dialogExtraFn)
+      GameHost::inst().dialogExtraFn(npcSym, important, choice);
+    sortChoices(choice);
+    return choice;
+    }
+
+  const bool hasCanShowHook = (mh != nullptr && mh->hasDialogCanShowHook() && wrld != nullptr && npcObj != nullptr);
+
+  for(DialogInstance* infoPtr : npcDlgIt->second) {
+    if(infoPtr == nullptr)
       continue;
     DialogInstance& info = *infoPtr;
     if(disabledDialogInfoIds.contains(info.symbol_index()))
-      continue;
-    if(info.npc != int32_t(npcSym))
       continue;
     if((info.important != 0) != important)
       continue;
@@ -1359,16 +1378,12 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       }
 
     bool valid = true;
-    const DialogDef* patchedDlg = nullptr;
-    std::string canonicalId;
-    if(reg != nullptr || (mh != nullptr && mh->hasMods())) {
-      const std::string_view symName = dialogName(info.symbol_index());
-      canonicalId = "base_gothic:" + lowerAscii(symName);
-      if(reg != nullptr)
-        patchedDlg = reg->findDialog(canonicalId);
-      }
-    if(patchedDlg != nullptr && !patchedDlg->conditionIrJson.empty()) {
-      const auto condProg = parsePatchedStoryIr(patchedDlg->conditionIrJson, true);
+    const CompiledDialogPatch* compiledPatch = nullptr;
+    if(auto pIt = compiledDialogPatches.find(info.symbol_index()); pIt != compiledDialogPatches.end())
+      compiledPatch = &pIt->second;
+    const DialogDef* patchedDlg = compiledPatch != nullptr ? compiledPatch->def : nullptr;
+    if(compiledPatch != nullptr && compiledPatch->condition.has_value()) {
+      const auto& condProg = *compiledPatch->condition;
       if(condProg.error.empty() && !condProg.steps.empty()) {
         Npc* playerObj = resolveNpc(player.get());
         const auto cr = runStoryProgram(condProg, npcObj, playerObj, false);
@@ -1390,7 +1405,7 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       GameHost::inst().dialogFilterFn(ref, valid);
       }
 
-    if(valid && (reg != nullptr || (mh != nullptr && mh->hasMods()))) {
+    if(valid && (patchedDlg != nullptr || hasCanShowHook)) {
       const std::string_view npcSymName = (wrld != nullptr && npcObj != nullptr)
                                             ? wrld->npcSymbolName(npcObj)
                                             : symbolName(npcSym);
@@ -1404,7 +1419,7 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
             valid = false;
           }
         }
-      if(valid && mh != nullptr && mh->hasDialogCanShowHook() && wrld != nullptr && npcObj != nullptr) {
+      if(valid && hasCanShowHook) {
         RealWorldAdapter adapter(*wrld);
         adapter.setSymbolBridge(rules.symbolBridge());
         DialogCanShowHookInput in;
@@ -1412,7 +1427,9 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
         in.npc       = npcObj->entityId();
         in.npcSymbol = std::string(npcSymName);
         in.important = important;
-        in.dialogId  = canonicalId;
+        in.dialogId  = compiledPatch != nullptr
+                         ? compiledPatch->canonicalId
+                         : ("base_gothic:" + lowerAscii(dialogName(info.symbol_index())));
         const auto hr = mh->evaluateDialogCanShow(adapter, in);
         if(hr.decided && !hr.visible)
           valid = false;
@@ -1569,17 +1586,20 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
     }
 
   resetAiOutOrderId();
+  const CompiledDialogPatch* compiledPatch = nullptr;
   const DialogDef* patchedDlgDef = nullptr;
-  if(dlg.scriptFn == uint32_t(info.information) && rules.contentRegistry() != nullptr) {
-    const std::string canonicalId = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
-    if(const auto* d = rules.contentRegistry()->findDialog(canonicalId); d != nullptr && !d->disabled)
-      patchedDlgDef = d;
+  if(dlg.scriptFn == uint32_t(info.information)) {
+    if(auto pIt = compiledDialogPatches.find(info.symbol_index()); pIt != compiledDialogPatches.end()) {
+      compiledPatch = &pIt->second;
+      if(compiledPatch->def != nullptr && !compiledPatch->def->disabled)
+        patchedDlgDef = compiledPatch->def;
+      }
     }
 
-  auto runPatchedIr = [&](std::string_view irJson) {
-    if(irJson.empty())
+  auto runCompiledIr = [&](const std::optional<storygraph::Program>& progOpt) {
+    if(!progOpt.has_value())
       return;
-    const auto prog = parsePatchedStoryIr(irJson, false);
+    const auto& prog = *progOpt;
     if(!prog.error.empty() || prog.steps.empty())
       return;
     const auto irRes = runStoryProgram(prog, &npc, &player, true);
@@ -1587,16 +1607,16 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
       Tempest::Log::e("[story] patched StoryIR on ", dialogName(info.symbol_index()), ": ", irRes.error);
     };
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->prependStepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->prependStepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->prepend.has_value())
+    runCompiledIr(compiledPatch->prepend);
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->stepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->stepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->steps.has_value())
+    runCompiledIr(compiledPatch->steps);
   else if(dlg.scriptFn > 0)
     (void)runDialogFunction(dlg.scriptFn);
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->appendStepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->appendStepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->append.has_value())
+    runCompiledIr(compiledPatch->append);
 
   execOut.openTrade = dlg.isTrade;
 
@@ -1847,6 +1867,7 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
       *info = it->second;
     }
   disabledDialogInfoIds.clear();
+  compiledDialogPatches.clear();
 
   // Clear previously registered dynamic trade & progression overrides.
   for(const auto& [upperFn, tradeId] : patchedTradeFns) {
@@ -1860,8 +1881,10 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
   nativeExternals.erase(storygraph::nativeOperationName("B_GETLEARNCOSTATTRIBUTE"));
   nativeExternals.erase(storygraph::nativeOperationName("B_GETLEARNCOSTTALENT"));
 
-  if(reg == nullptr)
+  if(reg == nullptr) {
+    rebuildDialogsByNpc();
     return;
+    }
 
   auto toUpperSuffix = [](std::string_view canonicalId) {
     const size_t colon = canonicalId.find(':');
@@ -1985,6 +2008,33 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
         }
       }
     }
+
+  // Precompile StoryIR patches and cache registry DialogDef bindings once per registry sync,
+  // avoiding RapidJSON parsing and canonical ID string allocations on every dialog open/choice.
+  for(const auto& [id, dlg] : reg->dialogs()) {
+    if(dlg.disabled)
+      continue;
+    const std::string_view ns = ContentRegistry::namespaceOf(id);
+    if(ns != "base_gothic" && ns != "gothic")
+      continue;
+    const auto* ident = NativeBaseCatalog::findIdentity(catalog.identities.dialogs, toUpperSuffix(id));
+    if(ident == nullptr)
+      continue;
+    CompiledDialogPatch compiled;
+    compiled.def         = &dlg;
+    compiled.canonicalId = "base_gothic:" + lowerAscii(ident->name);
+    if(!dlg.conditionIrJson.empty())
+      compiled.condition = parsePatchedStoryIr(dlg.conditionIrJson, true);
+    if(!dlg.prependStepsIrJson.empty())
+      compiled.prepend = parsePatchedStoryIr(dlg.prependStepsIrJson, false);
+    if(!dlg.stepsIrJson.empty())
+      compiled.steps = parsePatchedStoryIr(dlg.stepsIrJson, false);
+    if(!dlg.appendStepsIrJson.empty())
+      compiled.append = parsePatchedStoryIr(dlg.appendStepsIrJson, false);
+    compiledDialogPatches.emplace(ident->id, std::move(compiled));
+    }
+
+  rebuildDialogsByNpc();
 
   // 3. Patched / removed / relocated / mod-added trades.
   for(const auto& [id, trade] : reg->trades()) {
@@ -2156,8 +2206,10 @@ bool RpgStoryProgramRunner::applyModAddedTrades(const std::shared_ptr<RecordInst
 
 void RpgStoryProgramRunner::giveDeathTrophies(Npc& npc) {
   const auto* reg = rules.contentRegistry();
-  if(reg == nullptr)
+  if(reg == nullptr) {
+    rebuildDialogsByNpc();
     return;
+    }
   const int32_t yes = intConstant("TRUE").value_or(1);
   RpgTrophyRuntime::MatchContext tctx;
   tctx.selfActor = &npc;

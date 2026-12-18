@@ -32,6 +32,7 @@ class World;
 namespace modkit {
 
 class ModGameRules;
+struct DialogDef;
 struct TradeDef;
 
 struct AmbientDialogSelector final {
@@ -180,8 +181,18 @@ class RpgStoryProgramRunner final {
   private:
     class Host;
 
+    struct CompiledDialogPatch final {
+      const DialogDef*                    def = nullptr;
+      std::string                         canonicalId;
+      std::optional<storygraph::Program>  condition;
+      std::optional<storygraph::Program>  prepend;
+      std::optional<storygraph::Program>  steps;
+      std::optional<storygraph::Program>  append;
+      };
+
     void registerBuiltinExternals();
     void indexDialogs();
+    void rebuildDialogsByNpc();
     void syncAmbientFromRegistry();
     ScriptVars::Value serializeSlotValue(const ScriptVars::Slot& slot) const;
 
@@ -195,8 +206,10 @@ class RpgStoryProgramRunner final {
     storygraph::NativeExternals                   nativeExternals;
     std::vector<std::shared_ptr<DialogInstance>>  dialogsInfo;
     std::unordered_map<uint32_t, DialogInstance*> dialogsById;
+    std::unordered_map<int32_t, std::vector<DialogInstance*>> dialogsByNpc;
     std::unordered_map<uint32_t, DialogInstance>  baselineDialogs;
     std::unordered_set<uint32_t>                  disabledDialogInfoIds;
+    std::unordered_map<uint32_t, CompiledDialogPatch> compiledDialogPatches;
     std::unordered_map<std::string, std::string>  patchedTradeFns;
     std::unordered_set<std::string>               relocatedTradeIds;
     bool                                          hasModAddedTrades = false;

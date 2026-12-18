@@ -513,12 +513,16 @@ class ModHost final {
 
     struct Watchdog final {
       std::thread             worker;
-      std::mutex              mtx;
-      std::condition_variable cv;
-      bool                    stop     = false;
-      bool                    armed    = false;
-      lua_State*              targetL  = nullptr;
-      std::chrono::steady_clock::time_point deadline{};
+      std::mutex              wakeMtx;
+      std::condition_variable wakeCv;
+      std::atomic<bool>       stop{false};
+      std::atomic<bool>       sleeping{false};
+      std::atomic<bool>       firing{false};
+      std::atomic<uint64_t>   activeEpoch{0};
+      std::atomic<lua_State*> targetL{nullptr};
+      std::atomic<int64_t>    deadlineNs{0};
+      uint64_t                nextEpoch  = 0;
+      uint64_t                armedEpoch = 0;
 
       void start();
       void shutdown();

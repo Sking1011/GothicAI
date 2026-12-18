@@ -108,6 +108,12 @@ class ContentRegistry final {
     static constexpr int32_t  ModSpellIdBase = 1000;
     static constexpr int      ManifestFormat = 1;
 
+    ContentRegistry() = default;
+    ContentRegistry(const ContentRegistry&)            = delete;
+    ContentRegistry& operator=(const ContentRegistry&) = delete;
+    ContentRegistry(ContentRegistry&&) noexcept = default;
+    ContentRegistry& operator=(ContentRegistry&&) noexcept = default;
+
     static bool isValidNamespace(std::string_view ns) noexcept;
     static bool isValidCanonicalId(std::string_view id) noexcept;
     static bool isCompatibleSdkApi(std::string_view sdkApi) noexcept;
@@ -321,17 +327,26 @@ class ContentRegistry final {
                         std::string& error) const;
 
   private:
-    bool loadV2DataJson(const std::string& modId, std::string_view jsonText, std::string& error);
+    struct TransparentStringHash final {
+      using is_transparent = void;
+      size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+      size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+      size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+      };
+
+    bool loadV2DataDoc(const std::string& modId, const void* docPtr, std::string& error);
     bool validateV2Freeze(std::string& error) const;
     void clearV2();
 
-    bool loadDomainsJson(const std::string& modId, std::string_view jsonText, std::string& error);
+    bool loadDomainsDoc(const std::string& modId, const void* docPtr, std::string& error);
     bool validateDomainsFreeze(std::string& error) const;
     void clearDomains();
 
-    bool loadStoryJson(const std::string& modId, std::string_view jsonText, std::string& error);
+    bool loadStoryDoc(const std::string& modId, const void* docPtr, std::string& error);
     bool validateStoryFreeze(std::string& error) const;
     void clearStory();
+    void buildFrozenIndices();
+    void clearFrozenIndices();
     bool tryApplyStoryPatchEntry(const std::string& modId, std::string_view domainHint,
                                  std::string_view target, std::string_view op,
                                  const void* patchObjPtr,
@@ -353,7 +368,7 @@ class ContentRegistry final {
     int32_t  nextModSpellId = ModSpellIdBase;
 
     std::map<std::string, ItemArchetype,   std::less<>> itemsById;
-    std::unordered_map<uint32_t, std::string>           itemIdByRuntime;
+    std::unordered_map<uint32_t, const ItemArchetype*>  itemByRuntime;
     std::unordered_set<std::string>                     removedItemIds;
     std::map<std::string, RecipeDef,       std::less<>> recipesById;
     std::map<std::string, QuestDef,        std::less<>> questsById;
@@ -361,10 +376,10 @@ class ContentRegistry final {
     std::map<std::string, FactionDef,      std::less<>> factionsById;
     std::map<std::string, WorldDef,        std::less<>> worldsById;
     std::map<std::string, NpcArchetypeDef, std::less<>> npcsById;
-    std::unordered_map<uint32_t, std::string>           npcIdByRuntime;
+    std::unordered_map<uint32_t, const NpcArchetypeDef*> npcByRuntime;
     std::map<std::string, MobDef,          std::less<>> mobsById;
     std::map<std::string, SpellDef,        std::less<>> spellsById;
-    std::unordered_map<int32_t, std::string>            spellIdByRuntime;
+    std::unordered_map<int32_t, const SpellDef*>        spellByRuntime;
     std::map<std::string, StatusEffectDef, std::less<>> statusesById;
     RulesDef                                            activeRulesDef{};
     VobPhysicsRulesDef                                  vobPhysicsRules{};
@@ -392,6 +407,19 @@ class ContentRegistry final {
     // Tracks last modifier per (targetId, field) to emit deterministic multi-mod conflict warnings.
     std::map<std::pair<std::string, std::string>, std::string> patchProvenance;
     std::vector<PatchProvenanceRecord>                         patchHistoryLog;
+    std::unordered_map<std::string, std::vector<size_t>, TransparentStringHash, std::equal_to<>> patchHistoryByTarget;
+
+    // Immutable post-freeze query indices (populated in freeze(), cleared in clear()).
+    template<typename T>
+    using FrozenIndex = std::unordered_map<std::string, std::vector<const T*>, TransparentStringHash, std::equal_to<>>;
+    FrozenIndex<ItemArchetype>        frozenHotkeyItems;
+    std::vector<const ItemArchetype*> frozenMapPresetItems;
+    FrozenIndex<RecipeDef>            frozenRecipesByStation;
+    FrozenIndex<DialogDef>            frozenDialogsByNpc;
+    FrozenIndex<TradeDef>             frozenTradesByTrader;
+    FrozenIndex<TrophyDef>            frozenTrophiesByTarget;
+    FrozenIndex<PlacementDef>         frozenPlacementsByWorld;
+    FrozenIndex<RoutineDef>           frozenRoutinesByNpc;
   };
 
 namespace detail {
