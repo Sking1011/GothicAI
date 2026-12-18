@@ -1,5 +1,6 @@
 #include "aiqueue.h"
 #include <algorithm>
+#include <cassert>
 #include "npcactivityprobe.h"
 
 #include <limits>
@@ -9,12 +10,25 @@
 #include "world/world.h"
 #include "world/waypoint.h"
 
-AiQueue::AiQueue() {
+AiQueue::AiQueue() = default;
+
+void AiQueue::ensureCapacity(size_t needed) {
+  if(needed<=buf.size())
+    return;
+  size_t cap = std::max<size_t>(4,buf.size());
+  while(cap<needed)
+    cap *= 2;
+  std::vector<AiAction> next(cap);
+  for(uint32_t i=0; i<count; ++i)
+    next[i] = std::move(at(i));
+  buf  = std::move(next);
+  head = 0;
   }
 
 void AiQueue::save(Serialize& fout, const World& world) const {
-  fout.write(uint32_t(aiActions.size()));
-  for(auto& i:aiActions){
+  fout.write(count);
+  for(uint32_t idx=0; idx<count; ++idx){
+    const auto& i = at(idx);
     fout.write(uint32_t(i.act));
     fout.write(i.target,i.victim);
     int i1=i.i1;
@@ -36,10 +50,15 @@ void AiQueue::save(Serialize& fout, const World& world) const {
   }
 
 void AiQueue::load(Serialize& fin, const World& world) {
-  uint32_t size = 0;
-  fin.read(size);
-  aiActions.resize(size);
-  for(auto& i:aiActions){
+  clear();
+  uint32_t sz = 0;
+  fin.read(sz);
+  if(sz==0)
+    return;
+  ensureCapacity(sz);
+  count = sz;
+  for(uint32_t idx=0; idx<sz; ++idx){
+    auto& i = buf[idx];
     i.nativeCombatTarget = nullptr;
     i.physicsNoiseState = false;
     fin.read(reinterpret_cast<uint32_t&>(i.act));
@@ -69,18 +88,23 @@ void AiQueue::load(Serialize& fin, const World& world) {
   }
 
 void AiQueue::clear() {
-  aiActions.clear();
+  buf.clear();
+  head  = 0;
+  count = 0;
   }
 
 void AiQueue::pushBack(AiAction&& a, const Npc* actor) {
   if(auto* probe=NpcActivityProbe::instance; probe && actor) probe->queued(actor,a);
-  if(aiActions.size()>0) {
-    if(aiActions.back().act==AI_LookAtNpc && a.act==AI_LookAtNpc) {
-      aiActions.back() = a;
+  if(count>0) {
+    auto& back = at(count-1);
+    if(back.act==AI_LookAtNpc && a.act==AI_LookAtNpc) {
+      back = std::move(a);
       return;
       }
     }
-  aiActions.push_back(a);
+  ensureCapacity(size_t(count)+1);
+  buf[(head + count) & uint32_t(buf.size()-1)] = std::move(a);
+  ++count;
   }
 
 void AiQueue::pushFront(AiQueue::AiAction&& a) {
@@ -88,26 +112,52 @@ void AiQueue::pushFront(AiQueue::AiAction&& a) {
     assert(a.i2==0);
     assert(a.s1.empty());
     }
-  aiActions.push_front(a);
+  ensureCapacity(size_t(count)+1);
+  const uint32_t mask = uint32_t(buf.size()-1);
+  head = (head - 1u) & mask;
+  buf[head] = std::move(a);
+  ++count;
   }
 
 AiQueue::AiAction AiQueue::pop() {
-  auto act = std::move(aiActions.front());
-  aiActions.pop_front();
+  assert(count>0);
+  const uint32_t mask = uint32_t(buf.size()-1);
+  auto act = std::move(buf[head]);
+  buf[head] = {};
+  head = (head + 1u) & mask;
+  --count;
+  if(count==0)
+    head = 0;
   return act;
   }
 
 void AiQueue::removeActivity() {
-  aiActions.erase(std::remove_if(aiActions.begin(),aiActions.end(),[](const AiAction& a) { return a.activity; }),
-                  aiActions.end());
+  uint32_t write = 0;
+  for(uint32_t i=0; i<count; ++i) {
+    if(!at(i).activity) {
+      if(write!=i)
+        at(write) = std::move(at(i));
+      ++write;
+      }
+    }
+  for(uint32_t i=write; i<count; ++i)
+    at(i) = {};
+  count = write;
+  if(count==0)
+    head = 0;
   }
 
 AiQueue::AiAction AiQueue::popPhysicsNoiseState() {
-  for(auto i=aiActions.begin(); i!=aiActions.end(); ++i) {
-    if(i->act!=AI_StartState || !i->physicsNoiseState)
+  for(uint32_t i=0; i<count; ++i) {
+    if(at(i).act!=AI_StartState || !at(i).physicsNoiseState)
       continue;
-    auto act = std::move(*i);
-    aiActions.erase(i);
+    auto act = std::move(at(i));
+    for(uint32_t j=i+1; j<count; ++j)
+      at(j-1) = std::move(at(j));
+    at(count-1) = {};
+    --count;
+    if(count==0)
+      head = 0;
     return act;
     }
   return {};
@@ -115,29 +165,35 @@ AiQueue::AiAction AiQueue::popPhysicsNoiseState() {
 
 int AiQueue::aiOutputOrderId() const {
   int v = std::numeric_limits<int>::max();
-  for(auto& i:aiActions)
+  for(uint32_t idx=0; idx<count; ++idx) {
+    const auto& i = at(idx);
     if(i.i0<v && (i.act==AI_Output || i.act==AI_OutputSvm || i.act==AI_OutputSvmOverlay || i.act==AI_StopProcessInfo))
       v = i.i0;
+    }
   return v;
   }
 
 bool AiQueue::hasItemUse() const {
-  for(const auto& action:aiActions)
-    if(action.act==AI_UseItem)
+  for(uint32_t idx=0; idx<count; ++idx)
+    if(at(idx).act==AI_UseItem)
       return true;
   return false;
   }
 
 bool AiQueue::hasMovement() const {
-  return std::any_of(aiActions.begin(),aiActions.end(),[](const AiAction& a) {
-    return a.act==AI_GoToPoint || a.act==AI_GoToNextFp || a.act==AI_GoToNpc || a.act==AI_GotoItem || a.act==AI_Teleport;
-    });
+  for(uint32_t idx=0; idx<count; ++idx) {
+    const auto act = at(idx).act;
+    if(act==AI_GoToPoint || act==AI_GoToNextFp || act==AI_GoToNpc || act==AI_GotoItem || act==AI_Teleport)
+      return true;
+    }
+  return false;
   }
 
 bool AiQueue::nativeCombatOnly(const Npc* target) const {
   if(target==nullptr)
     return false;
-  for(const auto& action:aiActions) {
+  for(uint32_t idx=0; idx<count; ++idx) {
+    const auto& action = at(idx);
     if(action.nativeCombatTarget!=target)
       return false;
     switch(action.act) {
@@ -157,9 +213,9 @@ bool AiQueue::nativeCombatOnly(const Npc* target) const {
   }
 
 void AiQueue::onWldItemRemoved(const Item& itm) {
-  for(auto& i:aiActions)
-    if(i.item==&itm)
-      i.item = nullptr;
+  for(uint32_t idx=0; idx<count; ++idx)
+    if(at(idx).item==&itm)
+      at(idx).item = nullptr;
   }
 
 AiQueue::AiAction AiQueue::aiLookAt(const WayPoint* to) {

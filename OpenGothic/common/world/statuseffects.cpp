@@ -77,8 +77,7 @@ bool StatusEffectSystem::registerDef(StatusDef def) {
   if(def.controlFlagBit==0u && !def.controlFlag.empty())
     def.controlFlagBit = parseStatusControlFlag(def.controlFlag);
   const std::string key = def.id;
-  retiredDefs.erase(key);
-  defs.insert_or_assign(key,std::move(def));
+  defs.insert_or_assign(key,DefSlot{std::move(def),false});
   return true;
   }
 
@@ -92,27 +91,22 @@ void StatusEffectSystem::pruneDefs(const std::unordered_set<std::string>& keepId
     }
   for(auto it = defs.begin(); it != defs.end(); ) {
     if(keepIds.count(it->first) != 0) {
-      retiredDefs.erase(it->first);
+      it->second.retired = false;
       ++it;
       continue;
       }
-    if(liveDefs.count(&it->second) != 0) {
-      retiredDefs.insert(it->first);
+    if(liveDefs.count(&it->second.def) != 0) {
+      it->second.retired = true;
       ++it;
       } else {
-      retiredDefs.erase(it->first);
       it = defs.erase(it);
       }
     }
   }
 
 const StatusDef* StatusEffectSystem::findDef(std::string_view id) const {
-  // std::unordered_map<std::string,...> lookup; status registration & apply are cold vs per-frame tick.
-  const std::string key(id);
-  if(retiredDefs.count(key) != 0)
-    return nullptr;
-  auto it = defs.find(key);
-  return it!=defs.end() ? &it->second : nullptr;
+  auto it = defs.find(id);
+  return (it!=defs.end() && !it->second.retired) ? &it->second.def : nullptr;
   }
 
 void StatusEffectSystem::cancelInstanceTimers(ActiveInstance& inst) {
@@ -126,15 +120,21 @@ void StatusEffectSystem::cancelInstanceTimers(ActiveInstance& inst) {
     }
   }
 
+void StatusEffectSystem::dispatchTick(void* ctx, void* arg0, uint64_t arg1) {
+  static_cast<StatusEffectSystem*>(ctx)->handleTick(static_cast<Npc*>(arg0),arg1);
+  }
+
+void StatusEffectSystem::dispatchExpire(void* ctx, void* arg0, uint64_t arg1) {
+  static_cast<StatusEffectSystem*>(ctx)->handleExpire(static_cast<Npc*>(arg0),arg1);
+  }
+
 void StatusEffectSystem::scheduleInstanceTimers(Npc* target, ActiveInstance& inst, uint64_t nowSimMs,
                                                 uint64_t durationMs, uint64_t firstTickDelayMs) {
   cancelInstanceTimers(inst);
   const uint64_t id = inst.instanceId;
   if(durationMs>0) {
     inst.expiresAtMs  = nowSimMs + durationMs;
-    inst.expireHandle = scheduler.scheduleAt(inst.expiresAtMs,[this,target,id] {
-      handleExpire(target,id);
-      });
+    inst.expireHandle = scheduler.scheduleAtFast(inst.expiresAtMs,&StatusEffectSystem::dispatchExpire,this,target,id);
     } else {
     inst.expiresAtMs = 0;
     }
@@ -142,9 +142,7 @@ void StatusEffectSystem::scheduleInstanceTimers(Npc* target, ActiveInstance& ins
     const uint64_t interval   = inst.def->tickIntervalMs;
     const uint64_t firstDelay = firstTickDelayMs>0 ? firstTickDelayMs : interval;
     inst.nextTickAtMs = nowSimMs + firstDelay;
-    inst.tickHandle = scheduler.scheduleAt(inst.nextTickAtMs,[this,target,id] {
-      handleTick(target,id);
-      },interval);
+    inst.tickHandle = scheduler.scheduleAtFast(inst.nextTickAtMs,&StatusEffectSystem::dispatchTick,this,target,id,interval);
     } else {
     inst.nextTickAtMs = 0;
     }
@@ -368,9 +366,12 @@ void StatusEffectSystem::clear() {
       flagSink(target,false);
     }
   actors.clear();
-  for(const auto& rid : retiredDefs)
-    defs.erase(rid);
-  retiredDefs.clear();
+  for(auto it = defs.begin(); it != defs.end(); ) {
+    if(it->second.retired)
+      it = defs.erase(it);
+    else
+      ++it;
+    }
   totalInstances = 0;
   }
 

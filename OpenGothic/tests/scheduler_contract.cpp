@@ -350,6 +350,56 @@ void testForEachDue() {
   require(limited == std::min<size_t>(16, expectedDue.size()), "limited forEachDue count mismatch");
   }
 
+void testFastAndZeroCopyRepeating() {
+  WorldScheduler sched;
+  struct State {
+    WorldScheduler* sched = nullptr;
+    WorldScheduler::Handle h{};
+    int ticks = 0;
+    uint64_t sum = 0;
+    } st{&sched};
+
+  auto onFast = [](void* ctx, void* arg0, uint64_t arg1) {
+    auto* s = static_cast<State*>(ctx);
+    ++s->ticks;
+    s->sum += arg1 + reinterpret_cast<uintptr_t>(arg0);
+    if(s->ticks==5)
+      s->sched->cancel(s->h);
+    };
+
+  st.h = sched.scheduleAtFast(100, onFast, &st, reinterpret_cast<void*>(uintptr_t(10)), 7, 100);
+  require(sched.active(st.h), "fast handle is active");
+  for(uint64_t t=100; t<=800; t+=100)
+    sched.advanceSim(t);
+  require(st.ticks==5 && !sched.active(st.h), "fast repeating task fired 5 times then self-cancelled");
+  require(st.sum==5*(10+7), "fast callback arguments preserved");
+
+  // Large-capture (>32 B) repeating std::function moves out and restores without losing state.
+  uint64_t a=1, b=2, c=3, d=4, e=5;
+  int fnTicks = 0;
+  WorldScheduler::Handle fh{};
+  fh = sched.scheduleAt(1000, [&, a, b, c, d, e]() {
+    ++fnTicks;
+    require(a+b+c+d+e==15, "large capture preserved across move-out/restore");
+    if(fnTicks==4)
+      sched.cancel(fh);
+    }, 50);
+  for(uint64_t t=1000; t<=1300; t+=50)
+    sched.advanceSim(t);
+  require(fnTicks==4 && !sched.active(fh), "move-out/restore repeating std::function fired 4 times");
+
+  // Game-time fast callback.
+  int gtTicks = 0;
+  auto onGt = [](void* ctx, void*, uint64_t arg1) {
+    *static_cast<int*>(ctx) += int(arg1);
+    };
+  auto gh = sched.scheduleAtGameTimeFast(500, onGt, &gtTicks, nullptr, 3, 250);
+  sched.advanceGameTime(1000);
+  require(gtTicks==9 && sched.active(gh), "game-time fast repeating callback fired 3 times (500,750,1000)");
+  sched.cancel(gh);
+  require(!sched.active(gh), "game-time fast callback cancelled");
+  }
+
 } // namespace
 
 int main() {
@@ -358,6 +408,7 @@ int main() {
     testParityVsMultimap();
     testForEachDue();
     testWorldScheduler();
+    testFastAndZeroCopyRepeating();
     benchmarkScale(100000, 100000);
     benchmarkScale(1000000, 100000);
     std::printf("Scheduler contracts passed\n");

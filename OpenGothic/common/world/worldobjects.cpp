@@ -1375,10 +1375,18 @@ void WorldObjects::updateAnimation(uint64_t dt) {
   const bool keepShadow = animationTailKeepsShadow();
   // What the steps after the pass have to do for each NPC (world/animationtail.h); the pass
   // decides it at the end of its work on that NPC, the skipped ones included.
-  tailPlan.assign(npcArr.size(),0);
+  const bool sparseTail = persistent && !AnimationTail::checking();
+  if(persistent)
+    refreshSocietyPoseDispatch();
+  if(sparseTail) {
+    if(tailPlan.size()!=npcArr.size())
+      tailPlan.assign(npcArr.size(),0);
+    } else {
+    tailPlan.assign(npcArr.size(),0);
+    }
   tailAnyStep.store(0,std::memory_order_relaxed);
-  std::atomic<uint64_t> deferred{0};
-  std::atomic<uint64_t> societyDeferred{0};
+  alignas(64) std::atomic<uint64_t> deferred{0};
+  alignas(64) std::atomic<uint64_t> societyDeferred{0};
   FrameProfile::Scope npcPass(FrameProfile::Zone::AnimationNpcPass);
   AnimationLod::beginPass();
   const auto recordPlan = [&](uint8_t& slot, uint8_t value) {
@@ -1387,9 +1395,10 @@ void WorldObjects::updateAnimation(uint64_t dt) {
       tailAnyStep.fetch_or(value,std::memory_order_relaxed);
     };
   const auto updateNpc = [&](std::unique_ptr<Npc>& i){
+    auto& plan = tailPlan[size_t(&i-npcArr.data())];
+    plan = 0;
     if(i->farOpponent)
       return;
-    auto& plan = tailPlan[size_t(&i-npcArr.data())];
     if(animationPassSkips(*i,pl,skipFar,frozen)) {
       recordPlan(plan,i->animationTailPlan(true,keepShadow));
       return;
@@ -1455,7 +1464,6 @@ void WorldObjects::updateAnimation(uint64_t dt) {
     // heterogeneous cost (heavy full visible rigs vs fast deferred NPCs).
     DynamicWorld::ReadOnlyQueryScope readOnly(meleeBenchActive ? nullptr : owner.physic());
     if(persistent) {
-      refreshSocietyPoseDispatch();
       Workers::parallelFor(nativePoseIndices,[&](size_t i) { updateNpc(npcArr[i]); },24,4);
       } else {
       Workers::parallelFor(npcArr,updateNpc,24,4);
@@ -1493,7 +1501,7 @@ void WorldObjects::updateAnimation(uint64_t dt) {
   FrameProfile::add(FrameProfile::Amount::NpcAnimDeferred,animationLodDeferred);
   if(deferredBySociety!=0)
     FrameProfile::add(FrameProfile::Amount::SocietyAnimDeferred,deferredBySociety);
-  updateAnimationTail(dt,pl,skipFar,frozen);
+  updateAnimationTail(dt,pl,skipFar,frozen,sparseTail);
   }
 
 void WorldObjects::catchUpAnimation() {
@@ -1590,14 +1598,19 @@ void WorldObjects::catchUpAnimation() {
   if(latePoses.empty())
     return;
   latePosesDirty = true;
-  std::atomic<uint64_t> caught{0};
+  static const bool meleeBenchActive = [] {
+    const char* v = std::getenv("OPENGOTHIC_MELEE_BENCH");
+    return v!=nullptr && v[0]!=0 && std::string_view(v)!="0";
+    }();
   AnimationLod::beginPass();
   inAnimPass = true;
   anyPassCellChanges.store(false,std::memory_order_relaxed);
-  Workers::parallelTasks(latePoses,[&](Npc* npc) {
-    npc->updateAnimation(0);
-    caught.fetch_add(1,std::memory_order_relaxed);
-    });
+  {
+    DynamicWorld::ReadOnlyQueryScope readOnly(meleeBenchActive ? nullptr : owner.physic());
+    Workers::parallelTasks(latePoses,[&](Npc* npc) {
+      npc->updateAnimation(0);
+      });
+    }
   inAnimPass = false;
   if(anyPassCellChanges.load(std::memory_order_relaxed)) {
     for(auto* npc:latePoses) {
@@ -1608,7 +1621,7 @@ void WorldObjects::catchUpAnimation() {
       }
     }
   AnimationLod::endPass();
-  FrameProfile::add(FrameProfile::Amount::NpcAnimCatchUp,caught.load(std::memory_order_relaxed));
+  FrameProfile::add(FrameProfile::Amount::NpcAnimCatchUp,latePoses.size());
   }
 
 void WorldObjects::syncDeferredAnimation() {

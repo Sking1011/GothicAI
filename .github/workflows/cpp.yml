@@ -160,6 +160,7 @@ jobs:
             gothic-anim-tail-test \
             gothic-scheduler-contract \
             gothic-mechanics-contract \
+            gothic-aiqueue-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-instance-storage-contract \
@@ -222,6 +223,7 @@ jobs:
             gothic-anim-tail-test
             gothic-scheduler-contract
             gothic-mechanics-contract
+            gothic-aiqueue-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-instance-storage-contract

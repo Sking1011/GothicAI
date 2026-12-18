@@ -1,7 +1,8 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
+#include <string>
+#include <vector>
 
 #include "game/scripttypes.h"
 #include "game/rpgvocabulary.h"
@@ -46,8 +47,9 @@ class AiQueue {
     void     save(Serialize& fout, const World& world) const;
     void     load(Serialize& fin, const World& world);
 
-    size_t   size() const { return aiActions.size(); }
-    const AiAction* front() const { return aiActions.empty() ? nullptr : &aiActions.front(); }
+    size_t   size() const { return count; }
+    size_t   capacity() const noexcept { return buf.capacity(); }
+    const AiAction* front() const { return count==0 ? nullptr : &buf[head]; }
     void     clear();
     void     pushBack (AiAction&& a, const Npc* actor);
     void     pushFront(AiAction&& a);
@@ -115,6 +117,12 @@ class AiQueue {
     static AiAction aiPrintScreen(int time, std::string_view font, int x,int y, std::string_view msg);
 
   private:
-    std::deque<AiAction> aiActions;
+    void            ensureCapacity(size_t needed);
+    AiAction&       at(uint32_t index) noexcept { return buf[(head + index) & uint32_t(buf.size() - 1)]; }
+    const AiAction& at(uint32_t index) const noexcept { return buf[(head + index) & uint32_t(buf.size() - 1)]; }
+
+    std::vector<AiAction> buf;
+    uint32_t              head  = 0;
+    uint32_t              count = 0;
   };
 
