@@ -32,8 +32,8 @@ struct HeroDeed;
 class NpcObserver final {
   public:
     using Emit = std::function<void(std::string&&)>;
-    // "attached" / "dialog" for npc's somebody else drives, empty otherwise
-    using Owner = std::function<std::string_view(std::string_view symbol)>;
+    // "attached" / "body" / "dialog" for npc's somebody else drives, empty otherwise
+    using Owner = std::function<std::string_view(const Npc& npc, std::string_view symbol)>;
 
     NpcObserver(Emit emit, Owner owner);
 
@@ -83,6 +83,50 @@ class NpcObserver final {
       bool          nonlethal = false;
       };
 
+    struct TransparentHash final {
+      using is_transparent = void;
+      size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+      size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+      size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+      };
+    struct ThrottleKey final {
+      std::string npc;
+      std::string kind;
+      std::string extra;
+      };
+    struct ThrottleKeyView final {
+      std::string_view npc;
+      std::string_view kind;
+      std::string_view extra;
+      };
+    struct ThrottleHash final {
+      using is_transparent = void;
+      static size_t combine(std::string_view a, std::string_view b, std::string_view c) noexcept {
+        size_t h = std::hash<std::string_view>{}(a);
+        h ^= std::hash<std::string_view>{}(b) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2);
+        h ^= std::hash<std::string_view>{}(c) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2);
+        return h;
+        }
+      size_t operator()(const ThrottleKey& k) const noexcept { return combine(k.npc,k.kind,k.extra); }
+      size_t operator()(const ThrottleKeyView& k) const noexcept { return combine(k.npc,k.kind,k.extra); }
+      };
+    struct ThrottleEqual final {
+      using is_transparent = void;
+      bool operator()(const ThrottleKey& a, const ThrottleKey& b) const noexcept {
+        return a.npc==b.npc && a.kind==b.kind && a.extra==b.extra;
+        }
+      bool operator()(const ThrottleKey& a, const ThrottleKeyView& b) const noexcept {
+        return a.npc==b.npc && a.kind==b.kind && a.extra==b.extra;
+        }
+      bool operator()(const ThrottleKeyView& a, const ThrottleKey& b) const noexcept {
+        return a.npc==b.npc && a.kind==b.kind && a.extra==b.extra;
+        }
+      };
+    struct ThrottleEntry final {
+      uint64_t at    = 0;
+      uint64_t until = 0;
+      };
+
     void emitRoster(World& world);
     void armedApproach(World& world, Npc& self, std::string_view symbol);
     // true when the player just came close: the caller emits player_near after the roster
@@ -91,15 +135,19 @@ class NpcObserver final {
     void emitEvent(std::string_view npc, std::string_view kind, std::string_view other,
                    double distance, std::string_view detail, std::string_view otherName,
                    std::string_view victim = {});
-    bool throttled(std::string_view npc, std::string_view kind, uint64_t now, uint64_t periodMs);
+    bool throttled(std::string_view npc, std::string_view kind, std::string_view extra,
+                   uint64_t now, uint64_t periodMs);
+    bool throttled(std::string_view npc, std::string_view kind, uint64_t now, uint64_t periodMs) {
+      return throttled(npc,kind,{},now,periodMs);
+      }
     void reply(std::string_view id, std::string_view npc, std::string_view status, std::string_view detail,
                std::string_view action = {});
 
     Emit                                  emit;
     Owner                                 owner;
     uint64_t                              nextRoster = 0;
-    std::unordered_map<std::string,bool>          close;      // npc -> the player is within reach
-    std::unordered_map<std::string,uint64_t>      lastEvent;  // "npc/kind" -> time
+    std::unordered_map<std::string,bool,TransparentHash,std::equal_to<>> close; // npc -> the player is within reach
+    std::unordered_map<ThrottleKey,ThrottleEntry,ThrottleHash,ThrottleEqual> lastEvent;
     std::unordered_map<modkit::EntityId,Tempest::Vec3> previousPositions;
     std::vector<Running>                          running;
 
@@ -129,5 +177,5 @@ class NpcObserver final {
     bool                                     holdBandits = false;
     uint64_t                                 nextHold    = 1;
     std::vector<Held>                        held;
-    std::unordered_map<std::string,Verdict>  verdicts;
+    std::unordered_map<std::string,Verdict,TransparentHash,std::equal_to<>> verdicts;
   };

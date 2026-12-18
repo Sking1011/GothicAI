@@ -26,12 +26,7 @@ namespace {
 constexpr uint64_t StateMs  = 250;  // how often the conditions of state triggers are computed
 constexpr uint64_t DeathsMs = 500;  // how often deaths are looked for
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 std::string symbolOf(World& world, const Npc* npc) {
   return npc!=nullptr ? AiNpc::npcSymbol(world,*npc) : std::string();

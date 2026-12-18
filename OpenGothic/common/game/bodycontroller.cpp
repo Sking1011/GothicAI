@@ -605,6 +605,10 @@ std::string BodyController::statusJson(const Npc* actor,bool boundaryDiagnostics
   return encode(d);
   }
 
+bool BodyController::hasPendingEvents() {
+  return !state().events.empty();
+  }
+
 std::string BodyController::drainJson() {
   Json d=object(); str(d,"type","body_control_events"); u(d,"session_epoch",BodyObservations::sessionEpoch());
   u(d,"world_epoch",BodyObservations::worldEpoch()); u(d,"dropped_total",state().dropped);

@@ -39,12 +39,7 @@ namespace {
 constexpr uint64_t ScanMs   = 500;   // how often deaths are looked for
 constexpr uint64_t ReportMs = 1000;  // how often tags are reported
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 std::string symbolOf(World& world, const Npc& npc) {
   return AiNpc::npcSymbol(world,npc);

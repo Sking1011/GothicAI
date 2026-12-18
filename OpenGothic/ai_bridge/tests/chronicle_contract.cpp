@@ -97,5 +97,23 @@ int main() {
           card.feats[0].icon=="/tmp/летопись/icon.png","best feat paths retain UTF-8");
   require(card.feats[1].engraving.empty() && card.feats[1].icon.empty() && card.feats[1].epilogue.empty(),
           "empty best feat fields remain empty");
+
+  // Direct rapidjson::Value overloads avoid re-parsing already-parsed protocol envelopes.
+  {
+    rapidjson::Document chronDoc;
+    chronDoc.Parse(R"({"type":"chronicle","fate":[{"id":"v1","title":"Direct","text":"No reparse","category":"mercy","chapter":2,"day":4}],"others":[]})");
+    require(!chronDoc.HasParseError(),"direct chronicle doc parses");
+    const auto direct = parseChronicle(chronDoc);
+    require(direct.fate.size()==1 && direct.fate[0].id=="v1" && direct.fate[0].title=="Direct",
+            "parseChronicle(rapidjson::Value) parses without re-parsing");
+
+    rapidjson::Document cardDoc;
+    cardDoc.Parse(R"({"type":"fate_card","off":false,"title":"Card","text":"Body","chapter":3,"day":9,"count":2,"feats":[]})");
+    require(!cardDoc.HasParseError(),"direct fate card doc parses");
+    const auto directCard = parseFateCard(cardDoc);
+    require(!directCard.off && directCard.title=="Card" && directCard.chapter==3 && directCard.count==2,
+            "parseFateCard(rapidjson::Value) parses without re-parsing");
+    }
+
   std::printf("Chronicle contract: %d checks passed\n",checks);
   }

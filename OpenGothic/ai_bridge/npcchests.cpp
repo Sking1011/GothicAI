@@ -24,12 +24,7 @@ namespace {
 
 constexpr float HomeRange = 1500;  // cm: a chest nobody owns this close to a point of its routine is the npc's
 
-std::string upper(std::string_view s) {
-  std::string out(s);
-  for(auto& c:out)
-    c = GothicText::asciiUpper(c);
-  return out;
-  }
+using AiNpc::upper;
 
 std::string npcSymbol(World& world, const Npc& npc) {
   return AiNpc::npcSymbol(world,npc);

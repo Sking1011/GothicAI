@@ -59,27 +59,15 @@ constexpr uint64_t ActivityMaxMs  = 10*60*1000;
 constexpr uint64_t HoldMs         = 600;    // a held threat goes to the scripts if the server has not decided
 constexpr uint64_t VerdictMs      = 5000;   // a verdict covers repeats of the same pair this long
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 std::string npcId(World& world, Npc& npc) {
   return AiNpc::npcId(world,npc);
   }
 
 bool inView(Npc& player, Npc& npc, float dist) {
-  if(dist>ViewRadius)
-    return false;
-  const auto  d   = npc.position()-player.position();
-  const float len = std::sqrt(d.x*d.x+d.z*d.z);
-  if(len<1)
-    return true;
-  const float rot = player.rotationRad();
-  const float cos = (d.x*std::cos(rot)+d.z*std::sin(rot))/len;
-  return cos>=std::cos(ViewHalfAngle*float(M_PI)/180.f);
+  static const float kViewHalfCos = std::cos(ViewHalfAngle*float(M_PI)/180.f);
+  return dist<=ViewRadius && AiNpc::isFacing(player,npc,kViewHalfCos);
   }
 
 // rock or a wall between two heads: no straight line from one to the other, nor a hand's breadth to either
@@ -278,6 +266,12 @@ void NpcObserver::tick(World& world) {
       it = verdicts.erase(it); else
       ++it;
     }
+  // Prune expired throttle entries so long sessions don't accumulate dead keys.
+  for(auto it=lastEvent.begin(); it!=lastEvent.end();) {
+    if(now>=it->second.until || now<it->second.at)
+      it = lastEvent.erase(it); else
+      ++it;
+    }
   emitRoster(world);
   }
 
@@ -331,7 +325,7 @@ void NpcObserver::emitRoster(World& world) {
        .num("distance",double(dist))
        .boolean("in_view",inView(*pl,npc,dist))
        .num("heard",double(heard(npc,dist)))
-       .str("activity",activity(npc,owner(symbol)))
+       .str("activity",activity(npc,owner(npc,symbol)))
        .str("state",AiNpc::stateName(world,npc.currentState()))
        .boolean("moving",AiNpc::isMoving(npc))
      .end();
@@ -346,7 +340,7 @@ void NpcObserver::emitRoster(World& world) {
   }
 
 void NpcObserver::armedApproach(World& world, Npc& self, std::string_view symbol) {
-  const auto who = owner(symbol);
+  const auto who = owner(self,symbol);
   if((!who.empty() && who!="attached") || self.isDown() || self.isTalk() || self.isAttack())
     return;
   world.detectNpc(self.position(),ArmedThreatRange,[&](Npc& other) {
@@ -364,20 +358,25 @@ void NpcObserver::armedApproach(World& world, Npc& self, std::string_view symbol
        !self.canSeeNpc(other,true))
       return;
     const auto otherId = npcId(world,other);
-    if(otherId.empty() || throttled(symbol,"npc_threat/"+otherId,world.tickCount(),ArmedThreatPeriodMs))
+    if(otherId.empty() || throttled(symbol,"npc_threat",otherId,world.tickCount(),ArmedThreatPeriodMs))
       return;
     emitEvent(symbol,"npc_threat",otherId,dist,"you",other.displayName());
     });
   }
 
 bool NpcObserver::trackProximity(World& world, Npc& npc, std::string_view symbol, float dist) {
-  auto& near = close[std::string(symbol)];
-  if(near && dist>NearLeave)
-    near = false;
+  auto it = close.find(symbol);
+  bool near = (it!=close.end() && it->second);
+  if(near && dist>NearLeave) {
+    it->second = false;
+    return false;
+    }
   if(near || dist>NearEnter)
     return false;
-  near = true;
-  if(!owner(symbol).empty() || npc.isDead() || npc.isDown())
+  if(it!=close.end())
+    it->second = true; else
+    close.emplace(std::string(symbol),true);
+  if(!owner(npc,symbol).empty() || npc.isDead() || npc.isDown())
     return false;
   return !throttled(symbol,"player_near",world.tickCount(),NearPeriodMs);
   }
@@ -394,10 +393,10 @@ void NpcObserver::perception(World& world, Npc& self, Npc& other, Npc* victim, P
   if(std::sqrt(self.qDistTo(*pl))>EventRadius)
     return;
   const auto symbol = npcId(world,self);
-  if(symbol.empty() || !owner(symbol).empty())
+  if(symbol.empty() || !owner(self,symbol).empty())
     return;
   const auto otherId = npcId(world,other);
-  if(otherId.empty() || throttled(symbol,std::string(seen.kind)+"/"+otherId,world.tickCount(),seen.periodMs))
+  if(otherId.empty() || throttled(symbol,seen.kind,otherId,world.tickCount(),seen.periodMs))
     return;
   std::string detail;
   if(seen.about==&self)
@@ -420,7 +419,7 @@ void NpcObserver::physicsNoise(World& world, Npc& self, const PhysicsNoise& nois
   if(pl==nullptr || self.qDistTo(*pl)>EventRadius*EventRadius)
     return;
   const auto symbol = npcId(world,self);
-  if(symbol.empty() || !owner(symbol).empty() || throttled(symbol,"noise",world.tickCount(),NoisePeriodMs))
+  if(symbol.empty() || !owner(self,symbol).empty() || throttled(symbol,"noise",world.tickCount(),NoisePeriodMs))
     return;
   JsonWriter j("npc_event");
   const auto now = world.time();
@@ -491,7 +490,7 @@ bool NpcObserver::intercept(World& world, Npc& self, Npc& other, Npc* victim, Pe
     return false;
   const auto symbol  = npcId(world,self);
   const auto otherId = npcId(world,other);
-  if(symbol.empty() || otherId.empty() || !owner(symbol).empty())
+  if(symbol.empty() || otherId.empty() || !owner(self,symbol).empty())
     return false;
 
   const uint64_t now = world.tickCount();
@@ -597,7 +596,7 @@ void NpcObserver::releaseAll(World& world) {
   for(auto& r:running)
     if(auto* npc = r.npcId.valid() ? world.findNpcByEntityId(r.npcId) : world.findNpcByInstance(r.instance)) {
       if(r.investigate)
-        npc->stopPhysicsInvestigation(owner(r.symbol).empty() && npc->canHearPhysicsNoise());
+        npc->stopPhysicsInvestigation(owner(*npc,r.symbol).empty() && npc->canHearPhysicsNoise());
       }
   running.erase(std::remove_if(running.begin(),running.end(),[](const Running& r){ return r.investigate; }),running.end());
   }
@@ -623,7 +622,7 @@ void NpcObserver::releaseHeld(World& world, Held& h) {
     return;
   if(auto v = verdicts.find(h.key); v!=verdicts.end())
     v->second = Verdict{HoldTo::Scripts,world.tickCount()+(h.room ? 0 : VerdictMs),h.bandit};
-  if(h.bandit && (self->isAttack() || self->isTalk() || !owner(npcId(world,*self)).empty() ||
+  if(h.bandit && (self->isAttack() || self->isTalk() || !owner(*self,npcId(world,*self)).empty() ||
                  BodyController::owns(*self)))
     return;  // an explicit fight or a newer owner takes precedence over a late sight signal
   if(!h.item.empty())
@@ -648,7 +647,7 @@ void NpcObserver::act(World& world, const rapidjson::Value& msg) {
     reply(id,symbol,"rejected","npc body is owned by a combat provider");
     return;
     }
-  if(!owner(symbol).empty() || npc->isTalk()) {
+  if(!owner(*npc,symbol).empty() || npc->isTalk()) {
     result("rejected","npc is busy (attached or in a dialog)");
     return;
     }
@@ -986,7 +985,7 @@ void NpcObserver::checkRunning(World& world, uint64_t now) {
   for(size_t i=0; i<running.size();) {
     auto& r   = running[i];
     Npc*  npc = r.npcId.valid() ? world.findNpcByEntityId(r.npcId) : world.findNpcByInstance(r.instance);
-    const bool  gone   = npc==nullptr || npc->isDead() || npc->isDown() || !owner(r.symbol).empty();
+    const bool  gone   = npc==nullptr || npc->isDead() || npc->isDown() || !owner(*npc,r.symbol).empty();
     bool        done   = false;
     std::string reason = "done";
     std::string detail;
@@ -1051,7 +1050,7 @@ void NpcObserver::checkRunning(World& world, uint64_t now) {
         });
       if(!otherRun && !fightTarget->isDown() && !fightTarget->isLie() &&
          !BodyController::owns(*fightTarget) && !fightTarget->isExternalControl() &&
-         owner(npcId(world,*fightTarget)).empty() && !fightTarget->isTalk() &&
+         owner(*fightTarget,npcId(world,*fightTarget)).empty() && !fightTarget->isTalk() &&
          !GameHost::inst().isNpcInDialog(*fightTarget) && fightTarget->isInState(r.state) &&
          fightTarget->target()==npc) {
         fightTarget->clearAiQueue();
@@ -1104,14 +1103,16 @@ void NpcObserver::emitEvent(std::string_view npc, std::string_view kind, std::st
   emit(j.finish());
   }
 
-bool NpcObserver::throttled(std::string_view npc, std::string_view kind, uint64_t now, uint64_t periodMs) {
-  std::string key(npc);
-  key += '/';
-  key += kind;
-  auto it = lastEvent.find(key);
-  if(it!=lastEvent.end() && it->second<=now && now<it->second+periodMs)
+bool NpcObserver::throttled(std::string_view npc, std::string_view kind, std::string_view extra,
+                            uint64_t now, uint64_t periodMs) {
+  const ThrottleKeyView view{npc,kind,extra};
+  auto it = lastEvent.find(view);
+  if(it!=lastEvent.end() && it->second.at<=now && now<it->second.until)
     return true;
-  lastEvent[key] = now;
+  const ThrottleEntry entry{now,now+periodMs};
+  if(it!=lastEvent.end())
+    it->second = entry; else
+    lastEvent.emplace(ThrottleKey{std::string(npc),std::string(kind),std::string(extra)},entry);
   return false;
   }
 

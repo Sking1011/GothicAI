@@ -52,12 +52,7 @@ constexpr float    TakeRange        = 2000;  // cm: take_item picks up the neare
 constexpr float    ChestNear        = 300;   // cm: use_chest walks to the chest's waypoint from farther
 constexpr uint64_t StateStartMs     = 3000;  // fight/flee: the script state must begin within this
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 using JsonRead::str;
 using JsonRead::integer;

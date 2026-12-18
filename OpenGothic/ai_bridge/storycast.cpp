@@ -17,17 +17,13 @@
 
 #include "exprjson.h"
 #include "jsonread.h"
+#include "npcfind.h"
 
 using namespace Tempest;
 
 namespace {
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 struct Entry final {
   gtime       start, end;
