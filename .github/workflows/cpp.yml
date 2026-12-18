@@ -1,0 +1,152 @@
+name: C++ CI
+
+on:
+  pull_request:
+    paths:
+      - "OpenGothic/**"
+      - "society-sim/**"
+      - "scripts/engine_link_census.py"
+      - ".github/workflows/cpp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  VULKAN_SDK_VERSION: "1.4.357.0"
+  VULKAN_SDK_LINUX_SHA256: "0f09bf6a0625e346bf004be70b92907e934a4c76606b323441b2baf3a5a0e66d"
+
+jobs:
+  build-and-test:
+    name: Linux C++ build & contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config \
+            libx11-dev libxcursor-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
+          cmake --version | head -1
+          g++ --version | head -1
+          ninja --version
+
+      - name: Install Vulkan SDK
+        run: |
+          tarball="$RUNNER_TEMP/vulkansdk.tar.xz"
+          name="vulkansdk-linux-x86_64-$VULKAN_SDK_VERSION.tar.xz"
+          curl -fsSL --retry 3 -o "$tarball" \
+            "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/linux/$name"
+          actual=$(sha256sum "$tarball" | awk '{print $1}')
+          echo "Vulkan SDK SHA-256: $actual (pinned $VULKAN_SDK_LINUX_SHA256)"
+          if [[ "$actual" != "$VULKAN_SDK_LINUX_SHA256" ]]; then
+            echo "Vulkan SDK tarball checksum mismatch" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/VulkanSDK"
+          tar -xJf "$tarball" -C "$RUNNER_TEMP/VulkanSDK"
+          rm -f "$tarball"
+          root="$RUNNER_TEMP/VulkanSDK/$VULKAN_SDK_VERSION/x86_64"
+          loader="$root/lib/VulkanLoader/lib"
+          test -f "$root/include/vulkan/vulkan.h"
+          test -e "$loader/libvulkan.so"
+          "$root/bin/glslangValidator" --version
+          {
+            echo "VULKAN_SDK=$root"
+            echo "LIBRARY_PATH=$loader${LIBRARY_PATH:+:$LIBRARY_PATH}"
+          } >> "$GITHUB_ENV"
+          echo "$root/bin" >> "$GITHUB_PATH"
+
+      - name: Configure and build engine, tools, and C++ unit tests
+        run: |
+          flags=(
+            -G Ninja
+            -DCMAKE_BUILD_TYPE=Release
+            '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG'
+            '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG'
+            -DOPENGOTHIC_ENABLE_LTO=OFF
+          )
+          cmake -S OpenGothic -B OpenGothic/build "${flags[@]}"
+          cmake --build OpenGothic/build --target \
+            Gothic2Notr \
+            content-convert \
+            gothic-body-runner \
+            gothic-ai-bridge-contract \
+            gothic-body-resolver-test \
+            gothic-workers-test \
+            gothic-anim-tail-test \
+            gothic-scheduler-contract \
+            gothic-mechanics-contract \
+            gothic-placeindex-contract \
+            gothic-npc-deeds-contract \
+            gothic-instance-storage-contract \
+            gothic-settings-test \
+            gothic-bump-contract \
+            gothic-reach-contract \
+            gothic-traversal-contract \
+            gothic-ragdoll-save-contract \
+            gothic-fade-interval-test \
+            gothic-cluster-lod-test \
+            gothic-cluster-voxels-test \
+            -- -k 0
+
+          cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
+          cmake --build OpenGothic/ai_bridge/storygraph/build \
+            --target storygraph storygraph-ou -- -k 0
+
+      - name: Verify AI bridge, native-v3 link census, and converter self-test
+        run: |
+          out="OpenGothic/build/opengothic"
+          for bin in "$out/Gothic2Notr" "$out/content-convert" "$out/gothic-body-runner" \
+                     OpenGothic/ai_bridge/storygraph/build/storygraph \
+                     OpenGothic/ai_bridge/storygraph/build/storygraph-ou; do
+            test -x "$bin"
+          done
+          grep -q GOTHIC_AI_URL "$out/Gothic2Notr"
+          python3 scripts/engine_link_census.py OpenGothic/build --target Gothic2Notr --check-native-v3 --json
+          python3 scripts/engine_link_census.py OpenGothic/build --target gothic-body-runner --check-native-v3 --json
+          "$out/content-convert" --self-test
+
+      - name: Run headless C++ unit and contract tests
+        run: |
+          out="OpenGothic/build/opengothic"
+          tests=(
+            gothic-ai-bridge-contract
+            gothic-body-resolver-test
+            gothic-workers-test
+            gothic-anim-tail-test
+            gothic-scheduler-contract
+            gothic-mechanics-contract
+            gothic-placeindex-contract
+            gothic-npc-deeds-contract
+            gothic-instance-storage-contract
+            gothic-settings-test
+            gothic-bump-contract
+            gothic-reach-contract
+            gothic-traversal-contract
+            gothic-ragdoll-save-contract
+            gothic-fade-interval-test
+            gothic-cluster-lod-test
+            gothic-cluster-voxels-test
+          )
+          for t in "${tests[@]}"; do
+            echo "=== Running $t ==="
+            start=$(date +%s)
+            "$out/$t"
+            elapsed=$(( $(date +%s) - start ))
+            echo "PASS $t (${elapsed}s)"
+          done
