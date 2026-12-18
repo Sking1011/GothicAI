@@ -866,7 +866,7 @@ public:
         throw std::runtime_error("fixture NPC instance identity is missing");
       const auto emit = [&](std::string&& row) { legacyReplies.push_back(std::move(row)); };
       if(kind=="soft_action") {
-        NpcObserver observer(emit,[](std::string_view) { return std::string_view{}; });
+        NpcObserver observer(emit,[](const Npc&, std::string_view) { return std::string_view{}; });
         Json message(rapidjson::kObjectType);
         string(message,"id","fixture-soft-action");
         string(message,"npc",symbol);

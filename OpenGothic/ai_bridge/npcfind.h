@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +24,44 @@ inline std::string upper(std::string_view s) {
   for(auto& c:r)
     c = GothicText::asciiUpper(c);
   return r;
+  }
+
+inline std::string lower(std::string_view s) {
+  std::string r(s);
+  for(auto& c:r)
+    c = GothicText::asciiLower(c);
+  return r;
+  }
+
+struct StringHash final {
+  using is_transparent = void;
+  size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+  size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+  size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+  };
+
+using StringEqual = std::equal_to<>;
+
+inline std::string_view weaponName(const Npc& npc) {
+  switch(npc.weaponState()) {
+    case WeaponState::NoWeapon: return "none";
+    case WeaponState::Fist:     return "fists";
+    case WeaponState::W1H:
+    case WeaponState::W2H:      return "melee";
+    case WeaponState::Bow:
+    case WeaponState::CBow:     return "ranged";
+    case WeaponState::Mage:     return "magic";
+    }
+  return "none";
+  }
+
+inline bool isFacing(const Npc& from, const Npc& to, float minCos) {
+  const auto  d   = to.position()-from.position();
+  const float len = std::sqrt(d.x*d.x+d.z*d.z);
+  if(len<1.f)
+    return true;
+  const float rot = from.rotationRad();
+  return (d.x*std::cos(rot)+d.z*std::sin(rot))/len>=minCos;
   }
 
 inline bool iequals(std::string_view a, std::string_view b) {
@@ -96,6 +136,20 @@ inline std::optional<size_t> npcInstanceId(World& world, std::string_view symbol
       return pl->instanceSymbol();
     }
   return std::nullopt;
+  }
+
+// An NPC of the world by its instance/persona symbol (case-insensitive fallback scan).
+inline Npc* npcBySymbol(World& world, std::string_view symbol) {
+  if(const auto id = npcInstanceId(world,symbol)) {
+    if(Npc* n = world.findNpcByInstance(*id))
+      return n;
+    }
+  for(uint32_t i = 0; i < world.npcCount(); ++i) {
+    Npc* n = world.npcById(i);
+    if(n!=nullptr && iequals(npcSymbol(world,*n),symbol))
+      return n;
+    }
+  return nullptr;
   }
 
 inline std::string itemSymbol(World& world, size_t cls) {

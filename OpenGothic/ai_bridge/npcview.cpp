@@ -64,16 +64,7 @@ std::string mobName(World& world, std::string_view focus) {
   }
 
 std::string_view weapon(const Npc& npc) {
-  switch(npc.weaponState()) {
-    case WeaponState::NoWeapon: return "none";
-    case WeaponState::Fist:     return "fists";
-    case WeaponState::W1H:
-    case WeaponState::W2H:      return "melee";
-    case WeaponState::Bow:
-    case WeaponState::CBow:     return "ranged";
-    case WeaponState::Mage:     return "magic";
-    }
-  return "none";
+  return AiNpc::weaponName(npc);
   }
 
 std::string_view body(const Npc& npc) {
@@ -99,12 +90,7 @@ std::string_view body(const Npc& npc) {
 
 // `other` faces `self`: its body turned towards it
 bool faces(const Npc& other, const Npc& self) {
-  const auto  d   = self.position()-other.position();
-  const float len = std::sqrt(d.x*d.x+d.z*d.z);
-  if(len<1)
-    return true;
-  const float rot = other.rotationRad();
-  return (d.x*std::cos(rot)+d.z*std::sin(rot))/len>=FacingCos;
+  return AiNpc::isFacing(other,self,FacingCos);
   }
 
 std::string_view attitude(Attitude a) {

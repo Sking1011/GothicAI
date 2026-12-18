@@ -19,16 +19,11 @@
 
 #include "jsonread.h"
 #include "npcchests.h"
+#include "npcfind.h"
 
 using namespace Tempest;
 using storygraph::StoryArgument;
-
-static std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 namespace {
 

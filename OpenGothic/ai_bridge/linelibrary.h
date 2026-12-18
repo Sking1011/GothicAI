@@ -45,7 +45,7 @@ class LineLibrary final {
     // length of a 16-bit PCM WAV file in ms, 0 if it is not one
     static uint32_t wavDuration(const std::vector<uint8_t>& wav);
 
-    void        add(std::string id, std::string npc, std::string text, std::vector<uint8_t> wav = {},
+    Line&       add(std::string id, std::string npc, std::string text, std::vector<uint8_t> wav = {},
                     std::shared_ptr<VoiceBuffer> voice = nullptr, std::string reply = {});
     Line*       find(std::string_view id);
     bool        lookup(std::string_view id, std::string_view& text, uint32_t& time);

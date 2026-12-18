@@ -15,6 +15,7 @@
 
 #include "aibridge.h"
 #include "commandline.h"
+#include "game/bodycontroller.h"
 #include "game/chronicle.h"
 #include "game/gamehost.h"
 #include "game/gamerules.h"
@@ -26,6 +27,7 @@
 #include "gothic.h"
 #include "gothicglb.h"
 #include "jsonwriter.h"
+#include "linelibrary.h"
 #include "modbridge.h"
 #include "modkit/contentregistry.h"
 #include "modkit/modgamerules.h"
@@ -919,6 +921,44 @@ void testVoiceBufferConcurrency() {
   std::cout << "PASS: VoiceBuffer chunked PCM & multithreaded concurrency verified\n";
   }
 
+void testJsonBuilderAndLineLibraryHelpers() {
+  // JsonBuilder escapes quotes, backslashes, and control characters in arrays/objects.
+  JsonBuilder b;
+  b.startArray()
+   .object()
+     .str("name","WP_\"QUOTE\"\\SLASH")
+     .str("room","SECTOR\nLINE")
+     .integer("x",42)
+     .boolean("fp",false)
+   .end()
+   .endArray();
+  const auto encoded = b.finish();
+  rapidjson::Document doc;
+  doc.Parse(encoded.data(),encoded.size());
+  CHECK(!doc.HasParseError() && doc.IsArray() && doc.Size()==1);
+  CHECK(std::string_view(doc[0]["name"].GetString())=="WP_\"QUOTE\"\\SLASH");
+  CHECK(std::string_view(doc[0]["room"].GetString())=="SECTOR\nLINE");
+  CHECK(doc[0]["x"].GetInt()==42);
+  CHECK(!doc[0]["fp"].GetBool());
+
+  // LineLibrary::add() returns Line& directly without requiring follow-up find() scans.
+  LineLibrary lib;
+  auto& added = lib.add("AIB_TEST_1","ASH_MIRA","Hello world");
+  added.mood   = "friendly";
+  added.filler = true;
+  added.to     = "ASH_BRAN";
+  auto* found = lib.find("AIB_TEST_1");
+  CHECK(found==&added);
+  CHECK(found->mood=="friendly" && found->filler && found->to=="ASH_BRAN");
+
+  // BodyController::hasPendingEvents() reports empty cleanly without serializing JSON.
+  BodyController::reset("contract_test");
+  BodyController::drainJson();
+  CHECK(!BodyController::hasPendingEvents());
+
+  std::cout << "PASS: JsonBuilder escaping, LineLibrary::add() ref, BodyController::hasPendingEvents()\n";
+  }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -936,6 +976,7 @@ int main(int argc, char** argv) {
   try {
     const fs::path repoRoot(MODKIT_REPO_ROOT);
     testVoiceBufferConcurrency();
+    testJsonBuilderAndLineLibraryHelpers();
     testRpgContractsAndBaseGothicHello(repoRoot, tmpRoot);
     testStandaloneSessionAndAiBridgeLifecycle(repoRoot, tmpRoot);
     if(!g2Path.empty())

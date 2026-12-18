@@ -55,6 +55,7 @@ class BodyController final {
     static std::string handleJson(const rapidjson::Value& request,bool sentObservations=false);
     // Extra boundary diagnostics are opt-in for CPU fixtures, outside the strict wire schema.
     static std::string statusJson(const Npc* actor=nullptr,bool boundaryDiagnostics=false);
+    static bool hasPendingEvents();
     static std::string drainJson();
     static std::vector<std::string> drainPolicyJson();
     // The exact post-animation row, after its observation clock has been published.

@@ -42,26 +42,12 @@ constexpr uint64_t WarnEveryMs  = 2500;
 constexpr float    FaceCos      = 0.9f;   // ~25 degrees: it turns to keep facing him
 
 std::string_view weaponOf(const Npc& npc) {
-  switch(npc.weaponState()) {
-    case WeaponState::NoWeapon: return "none";
-    case WeaponState::Fist:     return "fists";
-    case WeaponState::W1H:
-    case WeaponState::W2H:      return "melee";
-    case WeaponState::Bow:
-    case WeaponState::CBow:     return "ranged";
-    case WeaponState::Mage:     return "magic";
-    }
-  return "none";
+  return AiNpc::weaponName(npc);
   }
 
 // `npc` faces `other`: its body turned towards it
 bool faces(const Npc& npc, const Npc& other) {
-  const auto  d   = other.position()-npc.position();
-  const float len = std::sqrt(d.x*d.x+d.z*d.z);
-  if(len<1)
-    return true;
-  const float rot = npc.rotationRad();
-  return (d.x*std::cos(rot)+d.z*std::sin(rot))/len>=FaceCos;
+  return AiNpc::isFacing(npc,other,FaceCos);
   }
 
 std::string_view modeName(uint8_t m) {

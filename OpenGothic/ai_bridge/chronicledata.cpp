@@ -49,10 +49,8 @@ std::vector<ChronicleEnd> ends(const rapidjson::Value& object) {
   }
 }
 
-ChronicleData parseChronicle(std::string_view json) {
-  rapidjson::Document doc;
-  doc.Parse<rapidjson::kParseValidateEncodingFlag>(json.data(),json.size());
-  if(doc.HasParseError() || !doc.IsObject())
+ChronicleData parseChronicle(const rapidjson::Value& doc) {
+  if(!doc.IsObject())
     return {};
   ChronicleData result;
   result.fate = feats(doc,"fate");
@@ -72,10 +70,16 @@ ChronicleData parseChronicle(std::string_view json) {
   return result;
   }
 
-FateCard parseFateCard(std::string_view json) {
+ChronicleData parseChronicle(std::string_view json) {
   rapidjson::Document doc;
   doc.Parse<rapidjson::kParseValidateEncodingFlag>(json.data(),json.size());
-  if(doc.HasParseError() || !doc.IsObject())
+  if(doc.HasParseError())
+    return {};
+  return parseChronicle(doc);
+  }
+
+FateCard parseFateCard(const rapidjson::Value& doc) {
+  if(!doc.IsObject())
     return {};
   FateCard result;
   result.off     = JsonRead::boolean(doc,"off",false);
@@ -86,4 +90,12 @@ FateCard parseFateCard(std::string_view json) {
   result.day     = JsonRead::integer(doc,"day",0);
   result.count   = JsonRead::integer(doc,"count",0);
   return result;
+  }
+
+FateCard parseFateCard(std::string_view json) {
+  rapidjson::Document doc;
+  doc.Parse<rapidjson::kParseValidateEncodingFlag>(json.data(),json.size());
+  if(doc.HasParseError())
+    return {};
+  return parseFateCard(doc);
   }

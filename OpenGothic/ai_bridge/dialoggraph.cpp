@@ -29,12 +29,7 @@ using storygraph::Expr;
 
 namespace {
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 std::string str(const rapidjson::Value& v, const char* key) {
   return std::string(JsonRead::str(v,key));
