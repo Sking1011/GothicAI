@@ -20,13 +20,13 @@
 
 #include "jsonwriter.h"
 #include "npcfind.h"
-#include "npcfind.h"
 
 namespace {
 
-constexpr uint64_t PushPeriodMs = 1000;
-constexpr float    PushRadius   = 2000;  // cm from the player: npc's whose view is pushed
-constexpr size_t   PushLimit    = 12;
+constexpr uint64_t PushPeriodMs   = 1000;
+constexpr float    PushRadius     = 2000;  // cm from the player: npc's whose view is pushed
+constexpr size_t   PushLimit      = 12;
+constexpr size_t   ViewersPerTick = 2;     // time-slice raycast/sight work across frames
 constexpr size_t   SeenLimit    = 12;    // people and creatures in one view
 constexpr float    SightMax     = 3000;  // cm: never further, whatever the senses range says
 constexpr float    MonsterSight = 4000;  // cm: companions spot hostile creatures further than people
@@ -383,39 +383,70 @@ NpcView::NpcView(Emit emit):emit(std::move(emit)) {
 
 void NpcView::clear() {
   next = 0;
+  pendingViewers.clear();
+  pendingCursor = 0;
+  batchViews.clear();
   }
 
 void NpcView::tick(World& world) {
   const uint64_t now = world.tickCount();
-  if(now<next && next<=now+PushPeriodMs)
-    return;
-  next = now+PushPeriodMs;
-  Npc* pl = world.player();
-  if(pl==nullptr)
-    return;
-  struct Near { Npc* npc; float dist; };
-  std::vector<Near> near;
-  world.detectNpc(pl->position(),PushRadius,[&](Npc& npc) {
-    if(npc.isPlayer() || npc.isDead() || !world.rules().isHumanGuild(npc.guild()))
-      return;  // people: monsters keep their own AI
-    near.push_back({&npc,std::sqrt(npc.qDistTo(*pl))});
-    });
-  if(near.empty())
-    return;
-  std::sort(near.begin(),near.end(),[](const Near& a, const Near& b){ return a.dist<b.dist; });
-  if(near.size()>PushLimit)
-    near.resize(PushLimit);
+  if(pendingViewers.empty()) {
+    if(now<next && next<=now+PushPeriodMs)
+      return;
+    // Stagger npc_views +350 ms after initial tick so periodic bursts don't align with roster/story_world.
+    const bool first = next==0;
+    next = now+PushPeriodMs+(first ? 350u : 0u);
+    Npc* pl = world.player();
+    if(pl==nullptr)
+      return;
+    struct Near { Npc* npc; float dist; };
+    std::vector<Near> near;
+    world.detectNpc(pl->position(),PushRadius,[&](Npc& npc) {
+      if(npc.isPlayer() || npc.isDead() || !world.rules().isHumanGuild(npc.guild()))
+        return;  // people: monsters keep their own AI
+      near.push_back({&npc,std::sqrt(npc.qDistTo(*pl))});
+      });
+    if(near.empty())
+      return;
+    std::sort(near.begin(),near.end(),[](const Near& a, const Near& b){ return a.dist<b.dist; });
+    if(near.size()>PushLimit)
+      near.resize(PushLimit);
+    pendingViewers.reserve(near.size());
+    for(const auto& n:near)
+      pendingViewers.push_back(n.npc->entityId());
+    pendingCursor = 0;
+    batchViews.clear();
+    }
 
-  rapidjson::StringBuffer buf;
-  Writer                  w(buf);
-  w.StartArray();
-  for(auto& n:near)
-    writeView(w,world,*n.npc);
-  w.EndArray();
-  JsonWriter j("npc_views");
-  j.integer("t",int64_t(now))
-   .raw("views",std::string_view(buf.GetString(),buf.GetSize()));
-  emit(j.finish());
+  const size_t end = std::min(pendingCursor+ViewersPerTick,pendingViewers.size());
+  for(; pendingCursor<end; ++pendingCursor) {
+    Npc* npc = world.findNpcByEntityId(pendingViewers[pendingCursor]);
+    if(npc==nullptr || npc->isPlayer() || npc->isDead())
+      continue;
+    rapidjson::StringBuffer buf;
+    Writer                  w(buf);
+    writeView(w,world,*npc);
+    if(!batchViews.empty())
+      batchViews.push_back(',');
+    batchViews.append(buf.GetString(),buf.GetSize());
+    }
+
+  if(pendingCursor>=pendingViewers.size()) {
+    if(!batchViews.empty()) {
+      std::string arr;
+      arr.reserve(batchViews.size()+2);
+      arr.push_back('[');
+      arr.append(batchViews);
+      arr.push_back(']');
+      JsonWriter j("npc_views");
+      j.integer("t",int64_t(now))
+       .raw("views",arr);
+      emit(j.finish());
+      }
+    pendingViewers.clear();
+    pendingCursor = 0;
+    batchViews.clear();
+    }
   }
 
 std::string NpcView::views(World& world, const rapidjson::Value& npcs) {

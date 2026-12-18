@@ -23,16 +23,24 @@ class Producer final : public Tempest::SoundProducer {
 }
 
 void VoiceBuffer::append(const uint8_t* pcm16, size_t bytes) {
+  const size_t count = bytes/2;
+  if(count==0)
+    return;
+  // Allocate, copy, and run lip-sync DSP completely outside `sync` so the real-time
+  // audio render thread is never stalled on heap reallocation or YIN pitch analysis.
+  std::vector<int16_t> block(count);
+  std::memcpy(block.data(), pcm16, count*sizeof(int16_t));
+  lips->append(block.data(), count);
   std::lock_guard<std::mutex> guard(sync);
-  const size_t at = pcm.size();
-  pcm.resize(at + bytes/2);
-  std::memcpy(pcm.data()+at, pcm16, (bytes/2)*2);
-  lips->append(pcm.data()+at, bytes/2);
+  chunks.push_back(Chunk{std::move(block), 0});
+  totalSamples += count;
   }
 
 void VoiceBuffer::finish() {
-  std::lock_guard<std::mutex> guard(sync);
-  ended = true;
+  {
+    std::lock_guard<std::mutex> guard(sync);
+    ended = true;
+    }
   lips->finish();
   }
 
@@ -43,23 +51,42 @@ bool VoiceBuffer::isFinished() const {
 
 bool VoiceBuffer::isDrained() const {
   std::lock_guard<std::mutex> guard(sync);
-  return ended && pos>=pcm.size();
+  return ended && playedSamples>=totalSamples;
   }
 
 uint64_t VoiceBuffer::durationMs() const {
   std::lock_guard<std::mutex> guard(sync);
-  return freq>0 ? uint64_t(pcm.size())*1000/freq : 0;
+  return freq>0 ? uint64_t(totalSamples)*1000/freq : 0;
   }
 
 void VoiceBuffer::render(int16_t* out, size_t n) {
-  std::lock_guard<std::mutex> guard(sync);
-  const size_t have = std::min(n, pcm.size()-pos);
-  std::memcpy(out, pcm.data()+pos, have*sizeof(int16_t));
-  std::memset(out+have, 0, (n-have)*sizeof(int16_t));
-  if(recording)
-    recording(out,ended ? have : n);
-  pos += have;
-  lips->setPlayed(freq>0 ? uint64_t(pos)*1000/freq : 0);
+  std::vector<std::vector<int16_t>> retired;
+  retired.reserve(4);
+  uint64_t playedMs = 0;
+  {
+    std::lock_guard<std::mutex> guard(sync);
+    size_t have = 0;
+    while(have<n && !chunks.empty()) {
+      auto& front = chunks.front();
+      const size_t avail = front.samples.size() - front.offset;
+      const size_t take  = std::min(n - have, avail);
+      std::memcpy(out + have, front.samples.data() + front.offset, take*sizeof(int16_t));
+      front.offset += take;
+      have += take;
+      if(front.offset>=front.samples.size()) {
+        retired.push_back(std::move(front.samples));
+        chunks.pop_front();
+        }
+      }
+    if(have<n)
+      std::memset(out + have, 0, (n - have)*sizeof(int16_t));
+    if(recording)
+      recording(out, ended ? have : n);
+    playedSamples += have;
+    playedMs = freq>0 ? uint64_t(playedSamples)*1000/freq : 0;
+    }
+  lips->setPlayed(playedMs);
+  // `retired` frees consumed chunk buffers here, outside `sync`.
   }
 
 void VoiceBuffer::record(std::function<void(const int16_t*,size_t)> sink) {

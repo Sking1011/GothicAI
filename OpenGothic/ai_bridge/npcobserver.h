@@ -12,6 +12,7 @@
 
 #include "game/rpgvocabulary.h"
 #include "game/scripttypes.h"
+#include "modkit/entityid.h"
 #include "npcsteal.h"
 
 class Npc;
@@ -59,9 +60,10 @@ class NpcObserver final {
 
   private:
     struct Running final {
-      std::string id;
-      std::string symbol;
-      size_t      instance = 0;
+      std::string      id;
+      std::string      symbol;
+      modkit::EntityId npcId;
+      size_t           instance = 0;
       uint64_t    start    = 0;
       ScriptFn    state;            // fight/flee: done when the npc leaves this script state
       bool        entered  = false;
@@ -96,23 +98,23 @@ class NpcObserver final {
     Emit                                  emit;
     Owner                                 owner;
     uint64_t                              nextRoster = 0;
-    std::unordered_map<std::string,bool>  close;      // npc -> the player is within reach
-    std::unordered_map<std::string,uint64_t> lastEvent;  // "npc/kind" -> time
-    std::unordered_map<const Npc*,Tempest::Vec3> previousPositions;
-    std::vector<Running>                  running;
+    std::unordered_map<std::string,bool>          close;      // npc -> the player is within reach
+    std::unordered_map<std::string,uint64_t>      lastEvent;  // "npc/kind" -> time
+    std::unordered_map<modkit::EntityId,Tempest::Vec3> previousPositions;
+    std::vector<Running>                          running;
 
     struct Held final {
-      std::string id;
-      std::string key;     // actor pair, with separate deed/room keys for the hero
-      std::string item;    // restore the theft's ITEM before a late script delivery
-      std::string deed;    // hero_deed id: rules may consume it without taking the body
-      bool        room   = false;  // entry rules may warn or grant time to leave without taking the body
-      bool        bandit = false;  // sight of a hostile bandit or its prospective party target
-      const Npc*  self   = nullptr;
-      const Npc*  other  = nullptr;
-      const Npc*  victim = nullptr;
-      PercType    perc   = PERC_None;
-      uint64_t    at     = 0;
+      std::string      id;
+      std::string      key;     // actor pair, with separate deed/room keys for the hero
+      std::string      item;    // restore the theft's ITEM before a late script delivery
+      std::string      deed;    // hero_deed id: rules may consume it without taking the body
+      bool             room   = false;  // entry rules may warn or grant time to leave without taking the body
+      bool             bandit = false;  // sight of a hostile bandit or its prospective party target
+      modkit::EntityId selfId;
+      modkit::EntityId otherId;
+      modkit::EntityId victimId;
+      PercType         perc   = PERC_None;
+      uint64_t         at     = 0;
       };
     enum class HoldTo : uint8_t { Scripts, Server, Parley };
     struct Verdict final {

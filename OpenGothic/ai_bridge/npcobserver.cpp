@@ -295,7 +295,7 @@ void NpcObserver::emitRoster(World& world) {
   struct Near { std::string symbol; float dist; };
   std::vector<Near> cameClose;  // reported after the roster, so the server already knows these npc's
   std::vector<std::pair<Npc*,std::string>> people;
-  std::unordered_map<const Npc*,Tempest::Vec3> positions;
+  std::unordered_map<modkit::EntityId,Tempest::Vec3> positions;
   const Tempest::Vec3 head = pl->mapHeadBone();
   const WayPoint*     way  = nullptr;  // the player's, once someone is behind a wall
   bool                wayFound = false;
@@ -319,7 +319,7 @@ void NpcObserver::emitRoster(World& world) {
     if(symbol.empty())
       return;
     const float dist = std::sqrt(npc.qDistTo(*pl));
-    positions[&npc] = npc.position();
+    positions[npc.entityId()] = npc.position();
     if(dist<=EventRadius)
       people.emplace_back(&npc,symbol);
     if(trackProximity(world,npc,symbol,dist))
@@ -356,7 +356,7 @@ void NpcObserver::armedApproach(World& world, Npc& self, std::string_view symbol
       return;
     if(!(other.isAttack() && other.target()==&self) && world.rules().personAttitude(other,self)!=ATT_HOSTILE)
       return;
-    const auto previous = previousPositions.find(&other);
+    const auto previous = previousPositions.find(other.entityId());
     const float dist = std::sqrt(self.qDistTo(other));
     // Compare the attacker's actual movement to the victim's current position: the victim walking
     // towards a stationary armed npc is not an approaching attacker.
@@ -509,13 +509,13 @@ bool NpcObserver::intercept(World& world, Npc& self, Npc& other, Npc* victim, Pe
     h.item = deed->item;
     h.deed = deedId;
     }
-  h.room   = room;
-  h.bandit = bandit;
-  h.self   = &self;
-  h.other  = &other;
-  h.victim = victim;
-  h.perc   = perc;
-  h.at     = now;
+  h.room     = room;
+  h.bandit   = bandit;
+  h.selfId   = self.entityId();
+  h.otherId  = other.entityId();
+  h.victimId = victim!=nullptr ? victim->entityId() : modkit::EntityId{};
+  h.perc     = perc;
+  h.at       = now;
   JsonWriter j("perception_held");
   j.str("hold",h.id).str("npc",symbol).str("kind",seen.kind).str("other",otherId)
    .str("other_name",other.displayName())
@@ -552,13 +552,8 @@ void NpcObserver::verdict(World& world, const rapidjson::Value& msg) {
   if(server && it->deed.empty() && !it->room) {
     // A decision is not ownership: a busy attachment or a rejected command may leave no body acting
     // on the verdict. Accept an actual combat provider, or the requested native fight/flee.
-    Npc* self = nullptr;
-    Npc* other = nullptr;
-    if(auto* pl = world.player())
-      world.detectNpc(pl->position(),RosterRadius,[&](Npc& npc) {
-        if(&npc==it->self)  self = &npc;
-        if(&npc==it->other) other = &npc;
-        });
+    Npc* self  = world.findNpcByEntityId(it->selfId);
+    Npc* other = world.findNpcByEntityId(it->otherId);
     const auto flee = AiNpc::scriptState(world,"ZS_FLEE");
     server = self!=nullptr && other!=nullptr && !self->isDown() && self->target()==other &&
              (BodyController::owns(*self) ||
@@ -600,7 +595,7 @@ void NpcObserver::releaseAll(World& world) {
   held.clear();
   verdicts.clear();
   for(auto& r:running)
-    if(auto* npc = world.findNpcByInstance(r.instance)) {
+    if(auto* npc = r.npcId.valid() ? world.findNpcByEntityId(r.npcId) : world.findNpcByInstance(r.instance)) {
       if(r.investigate)
         npc->stopPhysicsInvestigation(owner(r.symbol).empty() && npc->canHearPhysicsNoise());
       }
@@ -609,26 +604,21 @@ void NpcObserver::releaseAll(World& world) {
 
 void NpcObserver::cancelDeeds(World& world) {
   for(auto& r:running)
-    if(auto* npc = world.findNpcByInstance(r.instance)) {
+    if(auto* npc = r.npcId.valid() ? world.findNpcByEntityId(r.npcId) : world.findNpcByInstance(r.instance)) {
       if(r.theft.active)
         NpcSteal::finish(*npc,r.theft);
       if(r.deed)
         npc->clearServerDeed();
       }
   running.erase(std::remove_if(running.begin(),running.end(),[](const Running& r){
-    return r.theft.target.item!=nullptr || r.deed;
+    return r.theft.isTheft() || r.deed;
     }),running.end());
   }
 
 void NpcObserver::releaseHeld(World& world, Held& h) {
-  // the npc's pointers are only trusted if they still belong to the world
-  Npc *self = nullptr, *other = nullptr, *victim = nullptr;
-  if(Npc* pl = world.player())
-    world.detectNpc(pl->position(),RosterRadius,[&](Npc& n) {
-      if(&n==h.self)   self   = &n;
-      if(&n==h.other)  other  = &n;
-      if(&n==h.victim) victim = &n;
-      });
+  Npc* self   = world.findNpcByEntityId(h.selfId);
+  Npc* other  = world.findNpcByEntityId(h.otherId);
+  Npc* victim = h.victimId.valid() ? world.findNpcByEntityId(h.victimId) : nullptr;
   if(self==nullptr || other==nullptr || self->isDead() || self->isDown() || other->isDead())
     return;
   if(auto v = verdicts.find(h.key); v!=verdicts.end())
@@ -639,7 +629,7 @@ void NpcObserver::releaseHeld(World& world, Held& h) {
   if(!h.item.empty())
     if(const auto item = AiNpc::findItemInstance(world,h.item))
       world.rules().setInstanceItem(*other,*item);
-  self->passPerception(*other,h.victim!=nullptr ? victim : nullptr,h.perc);
+  self->passPerception(*other,victim,h.perc);
   }
 
 void NpcObserver::act(World& world, const rapidjson::Value& msg) {
@@ -947,6 +937,7 @@ void NpcObserver::act(World& world, const rapidjson::Value& msg) {
                 running.end());
   run.id       = std::string(id);
   run.symbol   = symbol;
+  run.npcId    = npc->entityId();
   run.instance = npc->instanceSymbol();
   run.start    = world.tickCount();
   run.state    = state;
@@ -994,7 +985,7 @@ void NpcObserver::routine(World& world, const rapidjson::Value& msg) {
 void NpcObserver::checkRunning(World& world, uint64_t now) {
   for(size_t i=0; i<running.size();) {
     auto& r   = running[i];
-    Npc*  npc = world.findNpcByInstance(r.instance);
+    Npc*  npc = r.npcId.valid() ? world.findNpcByEntityId(r.npcId) : world.findNpcByInstance(r.instance);
     const bool  gone   = npc==nullptr || npc->isDead() || npc->isDown() || !owner(r.symbol).empty();
     bool        done   = false;
     std::string reason = "done";

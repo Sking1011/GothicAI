@@ -6,6 +6,7 @@
 #include <Tempest/Timer>
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -123,6 +124,9 @@ struct AiBridge::Impl final {
       observer.cancelDeeds(*world);
       }
     observer.clear();
+    view.clear();
+    deathScan.clear();
+    nextDeathScan = 0;
     voices.clear();
     resetBodyObservations();
     }
@@ -210,6 +214,12 @@ struct AiBridge::Impl final {
 
   std::mutex           sync;
   std::vector<Inbound> inbound;
+  bool                 inboundOverflowLogged = false;
+  // Main-thread-only queue for non-body messages received while paused (never re-parsed under `sync`).
+  std::deque<Inbound>  deferredInbound;
+  // Shared DeathScan pass for both StoryTriggers and StoryWorld (eliminates duplicate O(N) scans).
+  DeathScan            deathScan;
+  uint64_t             nextDeathScan = 0;
 
   bool                 connected = false;
   uint64_t             chronicleRequests = 0;

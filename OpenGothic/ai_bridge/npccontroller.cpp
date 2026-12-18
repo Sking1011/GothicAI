@@ -168,9 +168,9 @@ bool NpcController::isAttached(std::string_view symbol) const {
 
 Npc* NpcController::find(World& world, std::string_view symbol) {
   auto c = find(symbol);
-  if(c==nullptr || world.findNpcByInstance(c->instance)!=c->npc)
+  if(c==nullptr)
     return nullptr;
-  return c->npc;
+  return world.findNpcByEntityId(c->npcId);
   }
 
 bool NpcController::attach(World& world, std::string_view symbolName, std::string& err) {
@@ -206,16 +206,18 @@ bool NpcController::attach(World& world, std::string_view symbolName, std::strin
   npc->setExternalControl(true);
 
   Controlled c;
-  c.instance = npc->instanceSymbol();
-  c.symbol   = symbol;
-  c.npc      = npc;
+  c.instance     = npc->instanceSymbol();
+  c.symbol       = symbol;
+  c.npcId        = npc->entityId();
+  // Stagger periodic snapshots away from roster/view ticks (attach still emits immediately below).
+  c.nextSnapshot = world.tickCount() + SnapshotPeriodMs + uint64_t((npcs.size() % 5) * 60 + 80);
   npcs.push_back(std::move(c));
 
   emit(JsonWriter("attached")
          .str("npc",symbol)
          .str("name",npc->displayName())
          .finish());
-  emitSnapshot(world,npcs.back());
+  emitSnapshot(world,npcs.back(),*npc);
   return true;
   }
 
@@ -226,10 +228,9 @@ bool NpcController::detach(World& world, std::string_view symbol, std::string_vi
     return false;
     }
   if(c->act)
-    finishAction(*c,"cancelled","npc detached");
-  // pointer may be stale if the npc was removed in between
-  if(world.findNpcByInstance(c->instance)==c->npc)
-    release(*c,true);
+    finishAction(&world,*c,"cancelled","npc detached");
+  if(Npc* npc = world.findNpcByEntityId(c->npcId))
+    release(npc,*c,true);
   emitDetached(c->symbol,reason);
   npcs.erase(npcs.begin()+(c-npcs.data()));
   return true;
@@ -246,23 +247,23 @@ void NpcController::detachAll(World& world, std::string_view reason) {
 
 void NpcController::dropAll(std::string_view reason) {
   for(auto& c:npcs) {
-    c.npc = nullptr;  // the world is gone already: the pointer dangles
+    c.npcId = {};  // the world is gone already
     if(c.act)
-      finishAction(c,"cancelled","world unloaded");
+      finishAction(nullptr,c,"cancelled","world unloaded");
     emitDetached(c.symbol,reason);
     }
   npcs.clear();
   percThrottle.clear();
   }
 
-void NpcController::release(Controlled& c, bool resumeRoutine) {
-  if(c.npc==nullptr)
+void NpcController::release(Npc* npc, Controlled& c, bool resumeRoutine) {
+  if(npc==nullptr)
     return;
   c.scripted = false;
-  c.npc->setExternalControl(false);
+  npc->setExternalControl(false);
   if(resumeRoutine) {
-    c.npc->clearAiQueue();
-    c.npc->resumeAiRoutine();
+    npc->clearAiQueue();
+    npc->resumeAiRoutine();
     }
   }
 
@@ -276,8 +277,20 @@ void NpcController::action(World& world, const rapidjson::Value& msg) {
     emitActionResult(id,symbol,"rejected","npc is not attached",-1);
     return;
     }
-  if(c->npc!=nullptr && BodyController::owns(*c->npc)) {
-    BodyController::legacyRejected(*c->npc,"legacy_action_rejected");
+  Npc* npc = world.findNpcByEntityId(c->npcId);
+  if(npc==nullptr || npc->isDown()) {
+    const std::string_view detail = npc==nullptr ? "npc is gone" : "npc is down";
+    if(c->act)
+      finishAction(&world,*c,"cancelled",detail);
+    if(npc!=nullptr)
+      release(npc,*c,false);
+    emitDetached(c->symbol,npc==nullptr ? "lost" : "down");
+    npcs.erase(npcs.begin()+(c-npcs.data()));
+    emitActionResult(id,symbol,"rejected",detail,-1);
+    return;
+    }
+  if(BodyController::owns(*npc)) {
+    BodyController::legacyRejected(*npc,"legacy_action_rejected");
     emitActionResult(id,symbol,"rejected","npc body is owned by a combat provider",-1);
     return;
     }
@@ -288,14 +301,14 @@ void NpcController::action(World& world, const rapidjson::Value& msg) {
 
   if(c->act) {
     // queued speech survives: actions sent with a reply run after the npc has said it
-    if(!c->npc->haveOutput())
-      c->npc->clearAiQueue();
-    finishAction(*c,"cancelled","preempted by " + id);
+    if(!npc->haveOutput())
+      npc->clearAiQueue();
+    finishAction(&world,*c,"cancelled","preempted by " + id);
     }
 
   if(type=="follow") {
     Npc* target = findNpc(world,str(args,"npc").empty() ? "PLAYER" : str(args,"npc"));
-    if(target==nullptr || target==c->npc) {
+    if(target==nullptr || target==npc) {
       emitActionResult(id,symbol,"rejected","unknown target npc",-1);
       return;
       }
@@ -319,28 +332,28 @@ void NpcController::action(World& world, const rapidjson::Value& msg) {
       emitActionResult(id,symbol,"rejected",!cls ? "unknown item" : "needs -devmode",-1);
       return;
       }
-    c->npc->addItem(*cls,size_t(std::max<int64_t>(1,integer(args,"count",1))));
+    npc->addItem(*cls,size_t(std::max<int64_t>(1,integer(args,"count",1))));
     c->nextSnapshot = 0;
     emitActionResult(id,symbol,"done","",-1);
     return;
     }
 
   if(type=="stop") {
-    stopFollow(*c,"stopped");
-    if(!c->npc->haveOutput())
-      c->npc->clearAiQueue();
+    stopFollow(npc,*c,"stopped");
+    if(!npc->haveOutput())
+      npc->clearAiQueue();
     emitActionResult(id,symbol,"done","",-1);
     return;
     }
 
   if(c->follow && type!="give_item" && type!="play_ani" && type!="turn_to" && type!="say_svm" &&
      type!="draw_weapon" && type!="remove_weapon")
-    stopFollow(*c,"replaced");
-  if(c->follow && (type=="draw_weapon" || type=="remove_weapon") && !c->npc->haveOutput()) {
+    stopFollow(npc,*c,"replaced");
+  if(c->follow && (type=="draw_weapon" || type=="remove_weapon") && !npc->haveOutput()) {
     // an order in a fight ("К оружию!"): at once, not after the step towards the leader (which may be
     // stuck on the way); following pushes the next step once the weapon is out
-    c->npc->clearAiQueue();
-    c->npc->clearGoTo();
+    npc->clearAiQueue();
+    npc->clearGoTo();
     }
 
   if(type=="return_to_routine") {
@@ -356,7 +369,7 @@ void NpcController::action(World& world, const rapidjson::Value& msg) {
   a.start = world.tickCount();
 
   std::string err;
-  if(!startAction(world,*c,a,args,err)) {
+  if(!startAction(world,*c,*npc,a,args,err)) {
     emitActionResult(id,symbol,"rejected",err,-1);
     return;
     }
@@ -365,8 +378,7 @@ void NpcController::action(World& world, const rapidjson::Value& msg) {
   c->act = std::move(a);
   }
 
-bool NpcController::startAction(World& world, Controlled& c, Action& a, const rapidjson::Value& args, std::string& err) {
-  Npc& npc = *c.npc;
+bool NpcController::startAction(World& world, Controlled& c, Npc& npc, Action& a, const rapidjson::Value& args, std::string& err) {
 
   // a.deadline temporarily holds the default timeout, ms
   if(a.type=="go_to_waypoint") {
@@ -406,7 +418,7 @@ bool NpcController::startAction(World& world, Controlled& c, Action& a, const ra
       a.closeApproach = JsonRead::boolean(args,"close",false);
       a.deadline  = 60000;
       a.updatedAt = a.start;
-      planNpcWalk(world,c,a,*target,!npc.canSeeNpc(*target,true));
+      planNpcWalk(world,c,npc,a,*target,!npc.canSeeNpc(*target,true));
       } else {
       a.deadline = 5000;
       npc.aiPush(AiQueue::aiTurnToNpc(target));
@@ -529,7 +541,7 @@ bool NpcController::startAction(World& world, Controlled& c, Action& a, const ra
         err = "npc has no item " + itemSymbol(world,cls);
         return false;
         }
-    a.chest    = chest;
+    a.chestId  = chest->entityId();
     a.deadline = 60000;
     // its owner opens it as if it had the key (the lock stays for the hero)
     if(chest->needToLockpick(npc)) {
@@ -545,9 +557,9 @@ bool NpcController::startAction(World& world, Controlled& c, Action& a, const ra
     }
 
   if(a.type=="fight")
-    return startScriptState(world,c,a,"ZS_ATTACK",args,err);
+    return startScriptState(world,c,npc,a,"ZS_ATTACK",args,err);
   if(a.type=="flee")
-    return startScriptState(world,c,a,"ZS_FLEE",args,err);
+    return startScriptState(world,c,npc,a,"ZS_FLEE",args,err);
 
   if(a.type=="draw_weapon") {
     const auto kind = str(args,"kind");
@@ -587,11 +599,10 @@ bool NpcController::startAction(World& world, Controlled& c, Action& a, const ra
   return false;
   }
 
-bool NpcController::startScriptState(World& world, Controlled& c, Action& a, std::string_view state,
+bool NpcController::startScriptState(World& world, Controlled& c, Npc& npc, Action& a, std::string_view state,
                                      const rapidjson::Value& args, std::string& err) {
   // the game's own fight/flee behaviour: the npc is handed to the script state for as long as it runs
   // (states do not run under external control), then taken back
-  Npc&       npc    = *c.npc;
   const auto fn     = AiNpc::scriptState(world,state);
   Npc*       target = findNpc(world,str(args,"npc"),&npc);
   if(!fn.isValid()) {
@@ -602,12 +613,12 @@ bool NpcController::startScriptState(World& world, Controlled& c, Action& a, std
     err = "unknown target npc: " + std::string(str(args,"npc"));
     return false;
     }
-  a.state     = fn;
-  a.stateStart = a.start;
-  a.toPlayer  = target->isPlayer();
-  a.target    = target->instanceSymbol();
-  a.targetNpc = target;
-  a.deadline = a.type=="fight" ? 60000 : 20000;
+  a.state       = fn;
+  a.stateStart  = a.start;
+  a.toPlayer    = target->isPlayer();
+  a.target      = target->instanceSymbol();
+  a.targetNpcId = target->entityId();
+  a.deadline    = a.type=="fight" ? 60000 : 20000;
   // Keep perceptions external while queued speech and weapon removal finish.
   // Release script control only once the queue has installed the requested state.
   npc.setTarget(target);
@@ -616,9 +627,8 @@ bool NpcController::startScriptState(World& world, Controlled& c, Action& a, std
   return true;
   }
 
-void NpcController::updateStateAction(World& world, Controlled& c, uint64_t now) {
+void NpcController::updateStateAction(World& world, Controlled& c, Npc& npc, uint64_t now) {
   auto& a  = *c.act;
-  Npc&  npc = *c.npc;
   const bool in = npc.isInState(a.state);
   if(in && npc.isExternalControl())
     npc.setExternalControl(false);
@@ -632,27 +642,22 @@ void NpcController::updateStateAction(World& world, Controlled& c, uint64_t now)
         a.deadline = now + a.timeout;
         }
       if(now>a.stateStart+StateStartMs)
-        finishAction(c,"failed","the npc did not start to " + a.type);
+        finishAction(&world,c,"failed","the npc did not start to " + a.type);
       return;
       }
     }
   if(in) {
     if(now>=a.deadline)
-      finishAction(c,"timeout","");
+      finishAction(&world,c,"timeout","");
     return;
     }
-  // the very npc it fought (the pointer is only compared, never followed, unless still in the world)
-  Npc* target = nullptr;
-  world.detectNpc(npc.position(),6000,[&](Npc& n) {
-    if(&n==a.targetNpc)
-      target = &n;
-    });
+  Npc* target = world.findNpcByEntityId(a.targetNpcId);
   std::string_view detail;
   if(target==nullptr)
     detail = "target is gone"; else
   if(target->isDead() || target->isDown())
     detail = "target is down";
-  finishAction(c,"done",detail);
+  finishAction(&world,c,"done",detail);
   }
 
 void NpcController::keepHeroPace(World& world, Npc& npc) {
@@ -665,20 +670,19 @@ void NpcController::keepHeroPace(World& world, Npc& npc) {
     npc.setWalkMode(pace);
   }
 
-void NpcController::regainControl(Controlled& c) {
-  if(!c.scripted || c.npc==nullptr)
+void NpcController::regainControl(Npc* npc, Controlled& c) {
+  if(!c.scripted || npc==nullptr)
     return;
   c.scripted = false;
-  Npc& npc = *c.npc;
-  npc.clearAiQueue();     // the state's fight moves too
-  npc.clearState(true);
-  npc.setTarget(nullptr);
-  npc.setExternalControl(true);
-  if(npc.weaponState()!=WeaponState::NoWeapon)
-    npc.aiPush(AiQueue::aiRemoveWeapon());
+  npc->clearAiQueue();     // the state's fight moves too
+  npc->clearState(true);
+  npc->setTarget(nullptr);
+  npc->setExternalControl(true);
+  if(npc->weaponState()!=WeaponState::NoWeapon)
+    npc->aiPush(AiQueue::aiRemoveWeapon());
   }
 
-void NpcController::planNpcWalk(World& world, Controlled& c, Action& a, Npc& target, bool byWay) {
+void NpcController::planNpcWalk(World& world, Controlled& c, Npc& npc, Action& a, Npc& target, bool byWay) {
   const WayPoint* wp = nullptr;
   if(byWay) {
     wp = world.findWayPoint(target.position(),[&](const WayPoint& w) {
@@ -687,7 +691,6 @@ void NpcController::planNpcWalk(World& world, Controlled& c, Action& a, Npc& tar
     if(wp==nullptr)
       wp = world.findWayPoint(target.position());
     }
-  Npc& npc = *c.npc;
   a.byWay     = wp!=nullptr;
   a.movedFrom = npc.position();
   a.plannedFrom = a.movedFrom;
@@ -719,53 +722,53 @@ void NpcController::planNpcWalk(World& world, Controlled& c, Action& a, Npc& tar
     npc.aiPush(AiQueue::aiGoToNpc(&target));
   }
 
-void NpcController::updateAction(World& world, Controlled& c, uint64_t now) {
+void NpcController::updateAction(World& world, Controlled& c, Npc& npc, uint64_t now) {
   auto& a = *c.act;
   a.updatedAt = now;
   if(a.holdMs==0 && now<a.start+GraceMs)
     return;
   if(a.state.isValid()) {
-    updateStateAction(world,c,now);
+    updateStateAction(world,c,npc,now);
     return;
     }
 
-  if(c.npc->haveOutput())
+  if(npc.haveOutput())
     a.deadline = now + a.timeout; // queued speech goes first, the clock starts after it
   if(a.holdMs>0) {
-    if(c.npc->animProgress(a.animation)>=0.f) {
+    if(npc.animProgress(a.animation)>=0.f) {
       if(a.heldAt==0)
         a.heldAt = now;
       if(now>=a.heldAt+a.holdMs) {
-        c.npc->clearAiQueue();
-        finishAction(c,"done","");
+        npc.clearAiQueue();
+        finishAction(&world,c,"done","");
         }
       }
     else if(a.heldAt!=0) {
-      finishAction(c,"failed","held animation was interrupted");
+      finishAction(&world,c,"failed","held animation was interrupted");
       }
     else if(now>=a.deadline) {
-      c.npc->clearAiQueue();
-      finishAction(c,"timeout","animation did not start");
+      npc.clearAiQueue();
+      finishAction(&world,c,"timeout","animation did not start");
       }
     return;
     }
   if(a.pace=="hero")
-    keepHeroPace(world,*c.npc);
+    keepHeroPace(world,npc);
   if(a.type=="go_to_npc") {
     Npc* target = a.toPlayer ? world.player() : world.findNpcByInstance(a.target);
     if(target!=nullptr) {
-      a.distance = std::sqrt(double(c.npc->qDistTo(*target)));
-      const auto pos = c.npc->position();
-      const bool seen = c.npc->canSeeNpc(*target,true);
+      a.distance = std::sqrt(double(npc.qDistTo(*target)));
+      const auto pos = npc.position();
+      const bool seen = npc.canSeeNpc(*target,true);
       if(now>=a.nextProgress) {
-        const auto wp = c.npc->currentGoToPoint();
+        const auto wp = npc.currentGoToPoint();
         char progress[128];
         std::snprintf(progress,sizeof(progress)," progress t=%.1fs pos=[%.0f,%.0f,%.0f] d=%.1fm moved=%.0fcm idle=%.1fs",
                       double(now-a.start)/1000.,double(pos.x),double(pos.y),double(pos.z),a.distance/100.,
                       double((pos-a.movedFrom).length()),double(now-a.movedAt)/1000.);
         Tempest::Log::i("[ai] ",c.symbol," go_to_npc ",a.id,progress," point=",wp!=nullptr ? wp->name : "-",
-                        " walk=",uint32_t(c.npc->walkMode())," body=",uint32_t(c.npc->bodyStateMasked()),
-                        " busy=",int(c.npc->isAiBusy())," queue=",c.npc->aiQueueSize(),
+                        " walk=",uint32_t(npc.walkMode())," body=",uint32_t(npc.bodyStateMasked()),
+                        " busy=",int(npc.isAiBusy())," queue=",npc.aiQueueSize(),
                         " los=",int(seen));
         a.nextProgress = now + WalkProgressMs;
         }
@@ -775,88 +778,88 @@ void NpcController::updateAction(World& world, Controlled& c, uint64_t now) {
                               (moved.x*moved.x+moved.z*moved.z>1.f || now>=a.start+WalkStartMs);
       if(startClock)
         a.walkStarted = true;
-      if(c.npc->haveOutput() || startClock || a.movedAt==0 || moved.quadLength()>=FollowMovedCm*FollowMovedCm) {
+      if(npc.haveOutput() || startClock || a.movedAt==0 || moved.quadLength()>=FollowMovedCm*FollowMovedCm) {
         a.movedFrom = pos;
         a.movedAt   = now;
         }
-      if(c.npc->isAiBusy() && !c.npc->haveOutput()) {
+      if(npc.isAiBusy() && !npc.haveOutput()) {
         // Stop close enough to see the target, never on the other side of a wall.
         if(a.distance<=a.radius && seen) {
-          c.npc->clearAiQueue();
-          c.npc->clearGoTo();
+          npc.clearAiQueue();
+          npc.clearGoTo();
           } else if(a.walkStarted && now>=a.movedAt+FollowStuckMs) {
           const bool repeated = a.byWay && a.replans>0 &&
                                 (pos-a.plannedFrom).quadLength()<=WalkSameSpotCm*WalkSameSpotCm;
-          c.npc->clearAiQueue();
-          c.npc->clearGoTo();
+          npc.clearAiQueue();
+          npc.clearGoTo();
           ++a.replans;
-          planNpcWalk(world,c,a,*target,!seen && !repeated);
+          planNpcWalk(world,c,npc,a,*target,!seen && !repeated);
           }
         }
       }
     }
-  if(c.npc->isAiBusy()) {
+  if(npc.isAiBusy()) {
     if(now>=a.deadline) {
-      c.npc->clearAiQueue();
-      finishAction(c,"timeout","");
+      npc.clearAiQueue();
+      finishAction(&world,c,"timeout","");
       }
     return;
     }
 
   if(a.point!=nullptr) {
-    const double d = std::sqrt(double(c.npc->qDistTo(a.point)));
+    const double d = std::sqrt(double(npc.qDistTo(a.point)));
     if(d<=a.radius)
-      finishAction(c,"done","",d); else
-      finishAction(c,"failed","stopped away from waypoint",d);
+      finishAction(&world,c,"done","",d); else
+      finishAction(&world,c,"failed","stopped away from waypoint",d);
     return;
     }
 
   if(a.type=="use_chest") {
-    useChest(world,c,a);
+    useChest(world,c,npc,a);
     return;
     }
 
   if(a.type=="take_item") {
-    if(c.npc->inventory().itemCount(a.item)>a.count)
-      finishAction(c,"done",""); else
-      finishAction(c,"failed","it is not in its hands: gone, or out of reach");
+    if(npc.inventory().itemCount(a.item)>a.count)
+      finishAction(&world,c,"done",""); else
+      finishAction(&world,c,"failed","it is not in its hands: gone, or out of reach");
     return;
     }
 
   if(a.type=="give_item") {
     std::string err;
-    if(giveItem(world,c,a,err))
-      finishAction(c,"done",""); else
-      finishAction(c,"failed",err);
+    if(giveItem(world,npc,a,err))
+      finishAction(&world,c,"done",""); else
+      finishAction(&world,c,"failed",err);
     return;
     }
 
   if(a.type=="go_to_npc") {
     Npc* target = a.toPlayer ? world.player() : world.findNpcByInstance(a.target);
     if(target==nullptr) {
-      finishAction(c,"failed","target npc is gone");
+      finishAction(&world,c,"failed","target npc is gone");
       return;
       }
-    const double d = std::sqrt(double(c.npc->qDistTo(*target)));
-    if(d<=a.radius && (!a.closeApproach || c.npc->canSeeNpc(*target,true)))
-      finishAction(c,"done","",d); else
-      finishAction(c,"failed","stopped away from target",d);
+    const double d = std::sqrt(double(npc.qDistTo(*target)));
+    if(d<=a.radius && (!a.closeApproach || npc.canSeeNpc(*target,true)))
+      finishAction(&world,c,"done","",d); else
+      finishAction(&world,c,"failed","stopped away from target",d);
     return;
     }
 
-  finishAction(c,"done","");
+  finishAction(&world,c,"done","");
   }
 
-bool NpcController::giveItem(World& world, Controlled& c, const Action& a, std::string& err) {
+bool NpcController::giveItem(World& world, Npc& npc, const Action& a, std::string& err) {
   Npc* target = a.toPlayer ? world.player() : world.findNpcByInstance(a.target);
   if(target==nullptr) {
     err = "target npc is gone";
     return false;
     }
   // what it gives, read before it is gone from the giver's inventory
-  const size_t count = std::min(c.npc->inventory().itemCount(a.item),a.count);
-  const auto   name  = itemName(c.npc->inventory(),a.item);
-  if(!AiNpc::giveItem(*c.npc,*target,a.item,a.count,err))
+  const size_t count = std::min(npc.inventory().itemCount(a.item),a.count);
+  const auto   name  = itemName(npc.inventory(),a.item);
+  if(!AiNpc::giveItem(npc,*target,a.item,a.count,err))
     return false;
 
   if(target->isPlayer()) {
@@ -868,41 +871,41 @@ bool NpcController::giveItem(World& world, Controlled& c, const Action& a, std::
   return true;
   }
 
-void NpcController::updateFollow(World& world, Controlled& c, uint64_t now) {
+void NpcController::updateFollow(World& world, Controlled& c, Npc& npc, uint64_t now) {
   auto& f      = *c.follow;
   Npc*  target = f.toPlayer ? world.player() : world.findNpcByInstance(f.target);
   if(target==nullptr || target->isDead()) {
-    stopFollow(c,"target_gone");
+    stopFollow(&npc,c,"target_gone");
     return;
     }
   if(target->isDown())
     return;  // knocked out, he gets up again: it stays by him (a companion fights whoever beat him, server)
-  const float d = std::sqrt(c.npc->qDistTo(*target));
+  const float d = std::sqrt(npc.qDistTo(*target));
   if(d>FollowLost) {
-    stopFollow(c,"target_too_far");
+    stopFollow(&npc,c,"target_too_far");
     return;
     }
   if(f.until!=0 && now>=f.until) {
-    stopFollow(c,"timeout");
+    stopFollow(&npc,c,"timeout");
     return;
     }
   // keeps the leader's pace on the way, not only when it sets off: walks while he walks, runs while he
   // runs, sneaks after him; left behind, it runs to catch up
   const auto pace = d>FollowCatchUp ? WalkBit::WM_Run
                                     : target->walkMode() & (WalkBit::WM_Walk | WalkBit::WM_Sneak);
-  if((c.npc->walkMode() & (WalkBit::WM_Walk | WalkBit::WM_Sneak))!=pace)
-    c.npc->setWalkMode(pace);
+  if((npc.walkMode() & (WalkBit::WM_Walk | WalkBit::WM_Sneak))!=pace)
+    npc.setWalkMode(pace);
   // a walk to an npc goes straight at him: past a cave's bend or a tower's wall it runs into the rock and
   // stays there. Got nowhere for a while: by the waynet, to the point nearest him that he can see from where
   // he is (as the engine's own fights do), then straight at him again
-  const auto pos = c.npc->position();
+  const auto pos = npc.position();
   if(f.movedAt==0 || (pos-f.movedFrom).quadLength()>=FollowMovedCm*FollowMovedCm) {
     f.movedFrom = pos;
     f.movedAt   = now;
     }
-  if(c.npc->isAiBusy() && !c.npc->haveOutput() && d>FollowNear && now>=f.movedAt+FollowStuckMs) {
-    c.npc->clearAiQueue();
-    c.npc->clearGoTo();
+  if(npc.isAiBusy() && !npc.haveOutput() && d>FollowNear && now>=f.movedAt+FollowStuckMs) {
+    npc.clearAiQueue();
+    npc.clearGoTo();
     f.movedAt = now;
     if(!f.byWay) {
       auto wp = world.findWayPoint(target->position(),[&](const WayPoint& w) {
@@ -910,39 +913,45 @@ void NpcController::updateFollow(World& world, Controlled& c, uint64_t now) {
         });
       if(wp!=nullptr) {
         f.byWay = true;
-        c.npc->aiPush(AiQueue::aiGoToPoint(*wp));
+        npc.aiPush(AiQueue::aiGoToPoint(*wp));
         return;
         }
       }
     f.byWay = false;  // stuck on the waynet too: straight again
     }
-  if(d<=FollowNear || (now<f.nextStep && f.nextStep<=now+FollowStepMs) || c.npc->isAiBusy())
+  if(d<=FollowNear || (now<f.nextStep && f.nextStep<=now+FollowStepMs) || npc.isAiBusy())
     return;
   f.nextStep = now + FollowStepMs;
   f.byWay    = false;
-  c.npc->aiPush(AiQueue::aiGoToNpc(target));
+  npc.aiPush(AiQueue::aiGoToNpc(target));
   }
 
-void NpcController::stopFollow(Controlled& c, std::string_view reason) {
+void NpcController::stopFollow(Npc* npc, Controlled& c, std::string_view reason) {
   if(!c.follow)
     return;
   c.follow.reset();
-  if(!c.npc->haveOutput())
-    c.npc->clearAiQueue();
-  c.npc->setWalkMode(WalkBit::WM_Run);
+  if(npc!=nullptr) {
+    if(!npc->haveOutput())
+      npc->clearAiQueue();
+    npc->setWalkMode(WalkBit::WM_Run);
+    }
   emit(JsonWriter("follow_ended").str("npc",c.symbol).str("reason",reason).finish());
   if(reason!="replaced" && reason!="stopped" && onFollowEnded)
     onFollowEnded(c.symbol,reason);
   }
 
-void NpcController::useChest(World& world, Controlled& c, Action& a) {
-  Npc& npc = *c.npc;
+void NpcController::useChest(World& world, Controlled& c, Npc& npc, Action& a) {
   if(a.opened) {  // closed again
-    finishAction(c,"done",a.moved);
+    finishAction(&world,c,"done",a.moved);
     return;
     }
-  if(npc.interactive()!=a.chest) {
-    finishAction(c,"failed",npc.interactive()!=nullptr ? "opened another chest" : "could not open the chest");
+  Interactive* chest = world.findInteractiveByEntityId(a.chestId);
+  if(chest==nullptr) {
+    finishAction(&world,c,"failed","chest is gone");
+    return;
+    }
+  if(npc.interactive()!=chest) {
+    finishAction(&world,c,"failed",npc.interactive()!=nullptr ? "opened another chest" : "could not open the chest");
     return;
     }
   auto list = [&](const std::vector<std::pair<size_t,size_t>>& moved) {
@@ -954,26 +963,26 @@ void NpcController::useChest(World& world, Controlled& c, Action& a) {
   std::vector<std::pair<size_t,size_t>> took, put;
   auto& inv = const_cast<Inventory&>(npc.inventory());  // as the scripts' own transfers do
   for(auto& [cls,want]:a.take) {
-    const size_t n = std::min(want,a.chest->inventory().itemCount(cls));
+    const size_t n = std::min(want,chest->inventory().itemCount(cls));
     if(n>0) {
-      Inventory::transfer(inv,a.chest->inventory(),nullptr,cls,n,world);
+      Inventory::transfer(inv,chest->inventory(),nullptr,cls,n,world);
       took.emplace_back(cls,n);
       }
     }
   for(auto& [cls,want]:a.put) {
     const size_t n = std::min(want,npc.inventory().itemCount(cls));
     if(n>0) {
-      Inventory::transfer(a.chest->inventory(),inv,&npc,cls,n,world);
+      Inventory::transfer(chest->inventory(),inv,&npc,cls,n,world);
       put.emplace_back(cls,n);
       }
     }
   a.moved  = "took=" + list(took) + ";put=" + list(put);
   a.opened = true;
-  Tempest::Log::i("[ai] ",c.symbol," chest ",NpcChests::id(*a.chest),": ",a.moved);
-  npc.aiPush(AiQueue::aiUseMob(a.chest->schemeName(),-1));
+  Tempest::Log::i("[ai] ",c.symbol," chest ",NpcChests::id(*chest),": ",a.moved);
+  npc.aiPush(AiQueue::aiUseMob(chest->schemeName(),-1));
   }
 
-void NpcController::finishAction(Controlled& c, std::string_view status, std::string_view detail, double distance) {
+void NpcController::finishAction(World* world, Controlled& c, std::string_view status, std::string_view detail, double distance) {
   if(!c.act)
     return;
   if(c.act->type=="go_to_npc") {
@@ -982,13 +991,16 @@ void NpcController::finishAction(Controlled& c, std::string_view status, std::st
     Tempest::Log::i("[ai] ",c.symbol," go_to_npc ",a.id," finish status=",status," detail=",detail,
                     " distance=",d/100.," m elapsed=",double(a.updatedAt-a.start)/1000.," s replans=",a.replans);
     }
-  if(c.act->type=="use_chest" && c.act->chest!=nullptr) {
-    if(c.npc!=nullptr && c.npc->interactive()==c.act->chest && status!="done")
-      c.npc->setInteraction(nullptr,true);  // cut off at the open chest: it lets go of it
-    if(c.act->relock)
-      c.act->chest->setAsCracked(false);
+  Npc* npc = world!=nullptr ? world->findNpcByEntityId(c.npcId) : nullptr;
+  if(c.act->type=="use_chest" && world!=nullptr && c.act->chestId.valid()) {
+    if(Interactive* chest = world->findInteractiveByEntityId(c.act->chestId)) {
+      if(npc!=nullptr && npc->interactive()==chest && status!="done")
+        npc->setInteraction(nullptr,true);  // cut off at the open chest: it lets go of it
+      if(c.act->relock)
+        chest->setAsCracked(false);
+      }
     }
-  regainControl(c);
+  regainControl(npc,c);
   emitActionResult(c.act->id,c.symbol,status,detail,distance);
   c.act.reset();
   c.nextSnapshot = 0;
@@ -1010,10 +1022,10 @@ void NpcController::tick(World& world) {
   const uint64_t now = world.tickCount();
   for(size_t i=0; i<npcs.size();) {
     auto& c   = npcs[i];
-    Npc*  npc = world.findNpcByInstance(c.instance);
-    if(npc==nullptr || npc!=c.npc) {
+    Npc*  npc = world.findNpcByEntityId(c.npcId);
+    if(npc==nullptr) {
       if(c.act)
-        finishAction(c,"cancelled","npc is gone");
+        finishAction(&world,c,"cancelled","npc is gone");
       emitDetached(c.symbol,"lost");
       npcs.erase(npcs.begin()+ptrdiff_t(i));
       continue;
@@ -1021,19 +1033,19 @@ void NpcController::tick(World& world) {
     if(npc->isDown()) {
       // death/unconscious states are script-driven: hand the npc back without resuming routine
       if(c.act)
-        finishAction(c,"failed","npc is down");
-      release(c,false);
+        finishAction(&world,c,"failed","npc is down");
+      release(npc,c,false);
       emitDetached(c.symbol,"down");
       npcs.erase(npcs.begin()+ptrdiff_t(i));
       continue;
       }
 
     if(c.act)
-      updateAction(world,c,now);
+      updateAction(world,c,*npc,now);
     else if(c.follow)
-      updateFollow(world,c,now);
+      updateFollow(world,c,*npc,now);
     if(now>=c.nextSnapshot || c.nextSnapshot>now+SnapshotPeriodMs) {
-      emitSnapshot(world,c);
+      emitSnapshot(world,c,*npc);
       c.nextSnapshot = now + SnapshotPeriodMs;
       }
     ++i;
@@ -1043,14 +1055,15 @@ void NpcController::tick(World& world) {
 void NpcController::perception(World& world, Npc& self, Npc& other, Npc* victim, PercType perc) {
   if(&other==&self)
     return; // e.g. MOVEMOB caused by the npc's own interaction
-  auto it = std::find_if(npcs.begin(),npcs.end(),[&](const Controlled& c){ return c.npc==&self; });
+  const auto selfId = self.entityId();
+  auto it = std::find_if(npcs.begin(),npcs.end(),[&](const Controlled& c){ return c.npcId==selfId; });
   if(it==npcs.end())
     return;
 
   if(perc==PERC_ASSESSTALK && other.isPlayer() && self.hasPerc(perc) &&
      !self.haveOutput() && !self.isVoiceSounding() && !it->act && !it->follow && !it->scripted) {
     // Let the native talk state start before the routine can take over again.
-    release(*it,false);
+    release(&self,*it,false);
     emitDetached(it->symbol,"native_dialog");
     npcs.erase(it);
     return;
@@ -1084,9 +1097,11 @@ std::string NpcController::status(World* world) const {
     if(c.act)
       s += " [" + c.act->type + " " + c.act->id + "]"; else
       s += " [idle]";
-    if(world!=nullptr && c.npc!=nullptr && world->findNpcByInstance(c.instance)==c.npc) {
-      if(auto wp = c.npc->currentWayPoint())
-        s += " at " + wp->name;
+    if(world!=nullptr) {
+      if(Npc* npc = world->findNpcByEntityId(c.npcId)) {
+        if(auto wp = npc->currentWayPoint())
+          s += " at " + wp->name;
+        }
       }
     }
   return s;
@@ -1109,8 +1124,8 @@ void NpcController::emitActionResult(std::string_view id, std::string_view npc, 
   emit(j.finish());
   }
 
-void NpcController::emitSnapshot(World& world, Controlled& c) {
-  emitSnapshot(world,*c.npc,c.symbol,c.act ? std::string_view(c.act->type) : std::string_view(),c.follow.has_value());
+void NpcController::emitSnapshot(World& world, Controlled& c, Npc& npc) {
+  emitSnapshot(world,npc,c.symbol,c.act ? std::string_view(c.act->type) : std::string_view(),c.follow.has_value());
   }
 
 void NpcController::emitSnapshot(World& world, Npc& npc, std::string_view symbol, std::string_view action,
@@ -1274,20 +1289,29 @@ void NpcController::emitSnapshot(World& world, Npc& npc, std::string_view symbol
     }
   j.endArray();
 
-  std::vector<const WayPoint*> nearby;
+  struct NearWp { const WayPoint* wp = nullptr; float qDist = 0; };
+  std::vector<NearWp> nearby;
+  nearby.reserve(NearbyCount+1);
+  const float maxQDist = NearbyRadius*NearbyRadius;
+  world.forEachWayPoint([&](const WayPoint& w) {
+    if(w.isFreePoint())
+      return;
+    const float qd = (w.position()-pos).quadLength();
+    if(qd>=maxQDist)
+      return;
+    auto it = std::lower_bound(nearby.begin(),nearby.end(),qd,
+                               [](const NearWp& a, float d){ return a.qDist<d; });
+    if(nearby.size()<NearbyCount || it!=nearby.end()) {
+      nearby.insert(it,NearWp{&w,qd});
+      if(nearby.size()>NearbyCount)
+        nearby.pop_back();
+      }
+    });
   j.array("nearby_waypoints");
-  for(size_t i=0; i<NearbyCount; ++i) {
-    auto wp = world.findWayPoint(pos,[&](const WayPoint& w) {
-      if(std::find(nearby.begin(),nearby.end(),&w)!=nearby.end())
-        return false;
-      return (w.position()-pos).quadLength() < NearbyRadius*NearbyRadius;
-      });
-    if(wp==nullptr)
-      break;
-    nearby.push_back(wp);
+  for(const auto& entry : nearby) {
     j.object()
-       .str("name",wp->name)
-       .num("distance",std::sqrt(double((wp->position()-pos).quadLength())))
+       .str("name",entry.wp->name)
+       .num("distance",std::sqrt(double(entry.qDist)))
      .end();
     }
   j.endArray();

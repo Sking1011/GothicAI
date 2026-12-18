@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,7 +44,8 @@ class StoryTriggers final {
     void        clearWorld();
 
     // the state triggers, four times a second, and the deaths
-    void        tick(World& world);
+    void        onDeaths(World& world, std::span<const DeathScan::Death> list);
+    void        tick(World& world, bool scanDeaths = true);
     // a dialog or a choice ran (DialogGraph::chosen)
     void        onDialog(World& world, Npc& npc, const std::string& node);
 
