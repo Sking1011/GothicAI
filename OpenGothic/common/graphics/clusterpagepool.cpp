@@ -488,7 +488,7 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
     globalDeps.reserve(ph.depCount);
     for(uint32_t d=0; d<ph.depCount; ++d)
       globalDeps.push_back(pageTableOffset + meta.pageDeps[ph.depOffset + d]);
-    lru_.registerPage(pid < meta.rootPageCount, std::move(globalDeps));
+    lru_.appendPage(pid < meta.rootPageCount, std::move(globalDeps));
     pageTableCpu_.push_back(ClusterPages::InvalidIndex);
     pageInFlight_.push_back(0u);
     }
@@ -609,7 +609,7 @@ void ClusterPagePool::unregisterAsset(uint32_t assetId) {
   // Unregister streaming leaves before ancestors so child counts cleanly reach zero.
   for(uint32_t i=rec.pageCount; i>0; --i) {
     const uint32_t gid = rec.pageTableOffset + (i - 1u);
-    lru_.unregisterPage(gid);
+    lru_.unregisterPage(gid, false);
     if(gid < pageTableCpu_.size())
       pageTableCpu_[gid] = ClusterPages::InvalidIndex;
     if(gid < pageInFlight_.size())
@@ -1168,12 +1168,10 @@ void ClusterPagePool::ioWorkerLoop() {
       ioCv_.wait(lk, [&] { return ioStop_ || !ioPending_.empty(); });
       if(ioStop_)
         return;
-      // Pop highest-priority pending request in O(1) swap-and-pop.
-      auto best = std::max_element(ioPending_.begin(), ioPending_.end(),
-                                   [](const IoRequest& a, const IoRequest& b) { return a.priority < b.priority; });
-      req = std::move(*best);
-      if(best + 1 != ioPending_.end())
-        *best = std::move(ioPending_.back());
+      // Pop highest-priority pending request in O(log N) via binary max-heap.
+      std::pop_heap(ioPending_.begin(), ioPending_.end(),
+                    [](const IoRequest& a, const IoRequest& b) { return a.priority < b.priority; });
+      req = std::move(ioPending_.back());
       ioPending_.pop_back();
     }
 
@@ -1388,8 +1386,11 @@ void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
         if(!scratchToQueue_.empty()) {
           std::lock_guard<std::mutex> ioLk(ioMutex_);
           if(ioPending_.size() < 512u) {
-            for(auto& r : scratchToQueue_)
+            auto prioLess = [](const IoRequest& a, const IoRequest& b) { return a.priority < b.priority; };
+            for(auto& r : scratchToQueue_) {
               ioPending_.push_back(std::move(r));
+              std::push_heap(ioPending_.begin(), ioPending_.end(), prioLess);
+              }
             ioCv_.notify_one();
             } else {
             for(const auto& r : scratchToQueue_)

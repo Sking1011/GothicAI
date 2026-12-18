@@ -761,6 +761,7 @@ void CollisionWorld::addBody(CollisionBody& body, const Tempest::Matrix4x4& matr
   body.lastRotation = transform.rotation;
   interface.AddBody(body.id,type==JPH::EMotionType::Dynamic && !startSleeping ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
   impl->broadphaseNeedsMaintenance = true;
+  body.bodiesSlot = bodies.size();
   bodies.push_back(&body);
   if(Impl::isLandscapeCategory(body.categoryId))
     impl->bumpLandscapeStaticEpoch();
@@ -805,14 +806,18 @@ std::unique_ptr<CollisionWorld::DynamicBody> CollisionWorld::addDynamicBody(JPH:
   }
 
 void CollisionWorld::registerDynamic(DynamicBody& body) {
+  body.rigidSlot = rigid.size();
   rigid.push_back(&body);
   if(body.categoryId==DynamicWorld::C_Item) {
+    body.subRigidSlot = rigidItems.size();
     rigidItems.push_back(&body);
     itemsRecoveryDirty = true;
     rigidItemsSyncDirty = true;
     }
-  else if(DynamicWorld::isFragment(body.categoryId))
+  else if(DynamicWorld::isFragment(body.categoryId)) {
+    body.subRigidSlot = rigidFragments.size();
     rigidFragments.push_back(&body);
+    }
   }
 
 // Keep the game handle, payload, shape and attribution. Native IDs, broadphase
@@ -967,14 +972,26 @@ void CollisionWorld::removeBody(CollisionBody& body) {
   interface.DestroyBody(body.id);
   impl->broadphaseNeedsMaintenance = true;
   body.id = JPH::BodyID();
-  bodies.erase(std::remove(bodies.begin(),bodies.end(),&body),bodies.end());
-  rigid.erase(std::remove(rigid.begin(),rigid.end(),&body),rigid.end());
+  auto swapPop = [](auto& vec, size_t CollisionBody::* slotField, CollisionBody& target) {
+    const size_t slot = target.*slotField;
+    if(slot>=vec.size() || vec[slot]!=&target)
+      return;
+    const size_t last = vec.size()-1;
+    if(slot!=last) {
+      vec[slot] = vec[last];
+      vec[slot]->*slotField = slot;
+      }
+    vec.pop_back();
+    target.*slotField = size_t(-1);
+    };
+  swapPop(bodies,&CollisionBody::bodiesSlot,body);
+  swapPop(rigid,&CollisionBody::rigidSlot,body);
   if(body.categoryId==DynamicWorld::C_Item) {
-    rigidItems.erase(std::remove(rigidItems.begin(),rigidItems.end(),&body),rigidItems.end());
+    swapPop(rigidItems,&CollisionBody::subRigidSlot,body);
     rigidItemsSyncDirty = true;
     }
   else if(DynamicWorld::isFragment(body.categoryId))
-    rigidFragments.erase(std::remove(rigidFragments.begin(),rigidFragments.end(),&body),rigidFragments.end());
+    swapPop(rigidFragments,&CollisionBody::subRigidSlot,body);
   if(Impl::isLandscapeCategory(body.categoryId))
     impl->bumpLandscapeStaticEpoch();
   if(Impl::isCharacterCategory(body.categoryId))
@@ -1068,14 +1085,12 @@ void CollisionWorld::fillMaterial(QueryResult& result, const JPH::Shape& shape, 
   }
 
 void CollisionWorld::fillRagdoll(QueryResult& result, JPH::BodyID native) const {
-  // Metadata for this selected native hit only: never cast another ray or keep
-  // a stale BodyID table across corpse restores and native rig replacements.
-  for(auto* body:ragdolls) {
-    const size_t bone=body->boneForBodyId(native.GetIndexAndSequenceNumber());
-    if(bone==size_t(-1)) continue;
-    result.ragdoll=body;
-    result.bone=bone;
-    return;
+  // O(1) lookup by BodyID index validated with Jolt's 8-bit sequence number.
+  // Maintained across creation, ensureMotors replacement, restore, and detach.
+  const auto slot = findRagdollBody(native);
+  if(slot.rig!=nullptr) {
+    result.ragdoll = slot.rig;
+    result.bone    = slot.bone;
     }
   }
 
@@ -1141,12 +1156,23 @@ CollisionWorld::QueryResult CollisionWorld::rayCast(const Tempest::Vec3& from, c
   QueryBroadPhaseFilter broadFilter(mask);
   struct RayBodyFilter final : JPH::IgnoreMultipleBodiesFilter {
     const Ragdoll* rig = nullptr;
+    const std::vector<RagdollBodySlot>* lookup = nullptr;
     bool ShouldCollide(const JPH::BodyID& id) const override {
-      return JPH::IgnoreMultipleBodiesFilter::ShouldCollide(id) &&
-             (rig==nullptr || rig->boneForBodyId(id.GetIndexAndSequenceNumber())==size_t(-1));
+      if(!JPH::IgnoreMultipleBodiesFilter::ShouldCollide(id))
+        return false;
+      if(rig==nullptr)
+        return true;
+      const uint32_t idx = id.GetIndex();
+      if(idx<lookup->size()) {
+        const auto& slot = (*lookup)[idx];
+        if(slot.rig==rig && slot.sequence==id.GetSequenceNumber())
+          return false;
+        }
+      return true;
       }
     } bodyFilter;
   bodyFilter.rig = excludedRig;
+  bodyFilter.lookup = &ragdollBodyLookup;
   if(terrain)
     terrain->exclude(bodyFilter);
   if(excluded!=nullptr)
@@ -1703,7 +1729,7 @@ void CollisionWorld::wakeItems() {
     ++visited;
     Tempest::Vec3 min,max;
     {
-      JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),id);
+      JPH::BodyLockRead lock(impl->system.GetBodyLockInterfaceNoLock(),id);
       if(!lock.Succeeded() || !lock.GetBody().IsDynamic())
         continue;
       const auto& native=lock.GetBody();
@@ -1731,7 +1757,7 @@ void CollisionWorld::prepareItemSweeps() {
     const bool traced=itemTraceTarget!=nullptr && body->ptrType()==DynamicWorld::P_Item && body->payload()==itemTraceTarget;
     if(!itemWake && !traced)
       continue;
-    JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),body->id);
+    JPH::BodyLockRead lock(impl->system.GetBodyLockInterfaceNoLock(),body->id);
     if(lock.Succeeded() && lock.GetBody().IsDynamic()) {
       const auto from=toCentimeters(lock.GetBody().GetCenterOfMassPosition());
       if(itemWake)
@@ -1866,7 +1892,7 @@ void CollisionWorld::recoverItems() {
     bool sleeping=false;
     Tempest::Vec3 failedPosition;
     {
-      JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),body->id);
+      JPH::BodyLockRead lock(impl->system.GetBodyLockInterfaceNoLock(),body->id);
       if(!lock.Succeeded())
         continue;
       const auto& native=lock.GetBody();
@@ -1985,10 +2011,10 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       constexpr int fragmentSteps=4;
       bool activeFragments=false;
       if(!rigidFragments.empty()) {
-        auto& nativeBodies=impl->system.GetBodyInterface();
+        auto& nativeBodies=impl->system.GetBodyInterfaceNoLock();
         const float contactDistance=impl->system.GetPhysicsSettings().mSpeculativeContactDistance;
         for(const auto* body:rigidFragments) {
-          if(body->isSleeping())
+          if(!nativeBodies.IsActive(body->id))
             continue;
           activeFragments=true;
           const auto* shape=body->shape();
@@ -2148,19 +2174,20 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
     return result.ragdoll;
     };
   for(const auto& impact:impl->bodyImpacts) {
-    auto* rig=rigFor(impact.body);
-    if(rig!=nullptr && rig->impactBone(rig->boneForBodyId(impact.body.GetIndexAndSequenceNumber())))
-      rig->recordImpactSpeed(impact.speed);
+    const auto slot = findRagdollBody(impact.body);
+    if(slot.rig!=nullptr && slot.rig->impactBone(slot.bone))
+      slot.rig->recordImpactSpeed(impact.speed);
     }
   impl->bodyImpacts.clear();
   // Resolve identities only after all Jolt workers finish. The native sequence
   // number rejects a removed/reused body; NPC handles are weak and user_ptr is
   // cleared by NPC destruction even while the script retains the instance.
+  const auto& locksNoLock = impl->system.GetBodyLockInterfaceNoLock();
   for(const auto& impact:noises) {
     Npc* culprit=nullptr;
     bool knownCulprit=false;
     {
-      JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),impact.other);
+      JPH::BodyLockRead lock(locksNoLock,impact.other);
       if(lock.Succeeded()) {
         const auto layer=lock.GetBody().GetObjectLayer();
         if(layer==DynamicWorld::C_LivingBody || layer==DynamicWorld::C_ActiveBody || layer==DynamicWorld::C_Ragdoll)
@@ -2174,7 +2201,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
         }
       }
     if(culprit==nullptr) continue;
-    JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),impact.body);
+    JPH::BodyLockRead lock(locksNoLock,impact.body);
     if(!lock.Succeeded()) continue;
     const auto layer=lock.GetBody().GetObjectLayer();
     // A body thrown by a known actor keeps that cause when it happens to
@@ -2215,7 +2242,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       CollisionBody* body=nullptr;
       std::string otherCulprit;
       {
-        JPH::BodyLockRead other(impl->system.GetBodyLockInterface(),impact.other);
+        JPH::BodyLockRead other(locksNoLock,impact.other);
         if(!other.Succeeded()) continue;
         const auto category=other.GetBody().GetObjectLayer();
         if(category==DynamicWorld::C_LivingBody || category==DynamicWorld::C_ActiveBody) continue;
@@ -2227,7 +2254,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
             otherCulprit=source->traceCulprit();
         }
       {
-        JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),impact.body);
+        JPH::BodyLockRead lock(locksNoLock,impact.body);
         if(!lock.Succeeded() || lock.GetBody().GetObjectLayer()!=DynamicWorld::C_MovableVob) continue;
         body=reinterpret_cast<CollisionBody*>(lock.GetBody().GetUserData());
         }
@@ -2241,7 +2268,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       if(impact.impulse<.08f) continue;
       PhysicsNoise noise;
       {
-        JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),impact.body);
+        JPH::BodyLockRead lock(locksNoLock,impact.body);
         if(!lock.Succeeded()) continue;
         const auto layer=lock.GetBody().GetObjectLayer();
         if(layer==DynamicWorld::C_Ragdoll || layer==DynamicWorld::C_ActiveBody || layer==DynamicWorld::C_LivingBody) {
@@ -2282,7 +2309,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
     for(const auto& impact:impacts) {
       Item* item = nullptr;
       {
-        JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),impact.item);
+        JPH::BodyLockRead lock(locksNoLock,impact.item);
         if(lock.Succeeded()) {
           auto* body = reinterpret_cast<CollisionBody*>(lock.GetBody().GetUserData());
           if(body!=nullptr && body->pointerType==DynamicWorld::P_Item)
@@ -2310,7 +2337,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       bool syncMatrix = false;
       bool disable = false;
       {
-        JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),id);
+        JPH::BodyLockRead lock(locksNoLock,id);
         if(!lock.Succeeded())
           continue;
         const auto& native = lock.GetBody();
@@ -2422,6 +2449,47 @@ void CollisionWorld::unregisterRagdoll(Ragdoll& body) {
     impl->bumpCharacterStaticEpoch();
   impl->broadphaseNeedsMaintenance = true;
   bumpGeometryEpoch();
+  }
+
+void CollisionWorld::registerRagdollBodies(Ragdoll& body) {
+  const auto& bones = body.boneIndices();
+  const size_t count = std::min(body.partCount(),bones.size());
+  for(size_t i=0;i<count;++i) {
+    const JPH::BodyID bid(body.partBodyIdRaw(i));
+    if(bid.IsInvalid())
+      continue;
+    const uint32_t idx = bid.GetIndex();
+    if(idx>=ragdollBodyLookup.size())
+      ragdollBodyLookup.resize(size_t(idx)+1u);
+    ragdollBodyLookup[idx] = RagdollBodySlot{&body,uint32_t(bones[i]),bid.GetSequenceNumber()};
+    }
+  }
+
+void CollisionWorld::unregisterRagdollBodies(const Ragdoll& body) {
+  const size_t count = body.partCount();
+  for(size_t i=0;i<count;++i) {
+    const JPH::BodyID bid(body.partBodyIdRaw(i));
+    if(bid.IsInvalid())
+      continue;
+    const uint32_t idx = bid.GetIndex();
+    if(idx<ragdollBodyLookup.size() &&
+       ragdollBodyLookup[idx].rig==&body &&
+       ragdollBodyLookup[idx].sequence==bid.GetSequenceNumber()) {
+      ragdollBodyLookup[idx] = {};
+      }
+    }
+  }
+
+CollisionWorld::RagdollBodySlot CollisionWorld::findRagdollBody(JPH::BodyID id) const {
+  if(id.IsInvalid())
+    return {};
+  const uint32_t idx = id.GetIndex();
+  if(idx<ragdollBodyLookup.size()) {
+    const auto& slot = ragdollBodyLookup[idx];
+    if(slot.rig!=nullptr && slot.sequence==id.GetSequenceNumber())
+      return slot;
+    }
+  return {};
   }
 
 std::vector<uint32_t> CollisionWorld::ragdollBirthGuardGroups(const Ragdoll& body) const {

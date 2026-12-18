@@ -157,6 +157,9 @@ class CollisionWorld final {
         JPH::Quat           lastRotation = JPH::Quat::sIdentity();
         size_t              movedLandscapeSlot = size_t(-1);
         size_t              movedCharacterSlot = size_t(-1);
+        size_t              bodiesSlot = size_t(-1);
+        size_t              rigidSlot = size_t(-1);
+        size_t              subRigidSlot = size_t(-1);
 
       friend class CollisionWorld;
       friend class DynamicBody;
@@ -462,8 +465,15 @@ class CollisionWorld final {
     // A braced rig's touches (collisionworld_brace.cpp); null stops them. Main thread, outside Update.
     void trackBraceContacts(uint32_t group, RagdollBrace::Contacts* contacts);
     uint32_t registerRagdoll(Ragdoll& body);
-
     void unregisterRagdoll(Ragdoll& body);
+    struct RagdollBodySlot {
+      Ragdoll* rig = nullptr;
+      uint32_t bone = 0;
+      uint8_t  sequence = 0;
+      };
+    void registerRagdollBodies(Ragdoll& body);
+    void unregisterRagdollBodies(const Ragdoll& body);
+    RagdollBodySlot findRagdollBody(JPH::BodyID id) const;
     std::vector<uint32_t> ragdollBirthGuardGroups(const Ragdoll& body) const;
     PhysicsHost* host = nullptr;
     std::unique_ptr<Impl> impl;
@@ -478,6 +488,7 @@ class CollisionWorld final {
     bool rigidItemsSyncDirty = true;
     bool anyBuoyancyWet = false;
     std::vector<Ragdoll*> ragdolls;
+    std::vector<RagdollBodySlot> ragdollBodyLookup;
     uint32_t nextRagdollGroup = 1;
     // Disjoint from ragdoll groups: a ragdoll's filter table drops equal IDs with another filter.
     uint32_t nextFractureGroup = 0x80000000u;

@@ -45,6 +45,7 @@ class ClusterPageLru {
     void reset(uint32_t maxSlots) {
       maxSlots_ = std::max<uint32_t>(1u, maxSlots);
       pages_.clear();
+      freePageIds_.clear();
       slots_.clear();
       freeSlots_.clear();
       lruHead_ = InvalidSlot;
@@ -65,6 +66,27 @@ class ClusterPageLru {
     uint32_t pageTableSize()     const { return uint32_t(pages_.size()); }
 
     uint32_t registerPage(bool isRoot, std::vector<uint32_t> deps) {
+      uint32_t id = InvalidSlot;
+      if(!freePageIds_.empty()) {
+        id = freePageIds_.back();
+        freePageIds_.pop_back();
+        pages_[id] = PageMeta{};
+        } else {
+        id = uint32_t(pages_.size());
+        pages_.emplace_back();
+        }
+      auto& pm = pages_[id];
+      pm.active = true;
+      pm.isRoot = isRoot;
+      pm.deps   = std::move(deps);
+      if(isRoot)
+        ++reservedRoots_;
+      return id;
+      }
+
+    // Appends a new page ID at the end of the table without recycling freePageIds_.
+    // Used by ClusterPagePool where GPU page-table entries for an asset must stay contiguous.
+    uint32_t appendPage(bool isRoot, std::vector<uint32_t> deps) {
       const uint32_t id = uint32_t(pages_.size());
       PageMeta pm;
       pm.active = true;
@@ -76,7 +98,7 @@ class ClusterPageLru {
       return id;
       }
 
-    void unregisterPage(uint32_t globalPageId) {
+    void unregisterPage(uint32_t globalPageId, bool recycleId = true) {
       if(globalPageId >= pages_.size())
         return;
       auto& p = pages_[globalPageId];
@@ -88,8 +110,13 @@ class ClusterPageLru {
         lruUnlink(globalPageId);
         const uint32_t s = p.slot;
         for(uint32_t dep : p.deps) {
-          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u)
+          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u) {
             --pages_[dep].residentChildCount;
+            if(pages_[dep].residentChildCount == 0u && !pages_[dep].isRoot &&
+               pages_[dep].active && pages_[dep].slot != InvalidSlot) {
+              lruInsertSorted(dep);
+              }
+            }
           }
         slots_[s].globalPageId = InvalidSlot;
         freeSlots_.push_back(s);
@@ -97,8 +124,13 @@ class ClusterPageLru {
         if(residentCount_ > 0u) --residentCount_;
         if(p.isRoot && rootResidentCount_ > 0u) --rootResidentCount_;
         }
-      p.active = false;
+      p.active             = false;
+      p.isRoot             = false;
+      p.residentChildCount = 0u;
+      p.lastUsedFrame      = 0u;
       p.deps.clear();
+      if(recycleId)
+        freePageIds_.push_back(globalPageId);
       }
 
     bool isResident(uint32_t globalPageId) const {
@@ -126,7 +158,7 @@ class ClusterPageLru {
         return;
       p.lastUsedFrame = frame;
       slots_[p.slot].lastUsedFrame = frame;
-      if(!p.isRoot)
+      if(!p.isRoot && p.residentChildCount == 0u)
         lruInsertSorted(globalPageId);
       for(uint32_t dep : p.deps)
         touch(dep, frame);
@@ -158,14 +190,13 @@ class ClusterPageLru {
         slots_.push_back({InvalidSlot, 0u});
         }
       else {
-        // Leaf-first fence-safe LRU eviction via intrusive list sorted ascending by lastUsedFrame.
+        // Leaf-only fence-safe LRU eviction: only non-root resident leaves (residentChildCount == 0)
+        // live in the intrusive list, so eviction is O(1) without scanning internal parent nodes.
         uint32_t victimPage = InvalidSlot;
         for(uint32_t gid = lruHead_; gid != InvalidSlot; gid = pages_[gid].lruNext) {
           const auto& cand = pages_[gid];
           if(cand.lastUsedFrame + fenceLag_ >= frame)
             break;
-          if(cand.residentChildCount != 0u)
-            continue;
           if(std::find(p.deps.begin(), p.deps.end(), gid) != p.deps.end())
             continue;
           victimPage = gid;
@@ -177,8 +208,13 @@ class ClusterPageLru {
         const uint32_t victimSlot = vp.slot;
         lruUnlink(victimPage);
         for(uint32_t dep : vp.deps) {
-          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u)
+          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u) {
             --pages_[dep].residentChildCount;
+            if(pages_[dep].residentChildCount == 0u && !pages_[dep].isRoot &&
+               pages_[dep].active && pages_[dep].slot != InvalidSlot) {
+              lruInsertSorted(dep);
+              }
+            }
           }
         vp.slot = InvalidSlot;
         if(residentCount_ > 0u) --residentCount_;
@@ -190,36 +226,68 @@ class ClusterPageLru {
 
       p.slot = slot;
       p.lastUsedFrame = frame;
+      p.residentChildCount = 0u;
       slots_[slot].globalPageId = globalPageId;
       slots_[slot].lastUsedFrame = frame;
       if(!p.isRoot)
         lruInsertSorted(globalPageId);
-      for(uint32_t dep : p.deps)
-        ++pages_[dep].residentChildCount;
+      for(uint32_t dep : p.deps) {
+        auto& dp = pages_[dep];
+        if(dp.residentChildCount == 0u && dp.inLru)
+          lruUnlink(dep);
+        ++dp.residentChildCount;
+        }
       ++residentCount_;
       if(p.isRoot)
         ++rootResidentCount_;
       return slot;
       }
 
-    // Verify DAG prefix invariant across all active pages (for contracts/debug).
+    // Verify DAG prefix and leaf-only LRU invariants across all active pages (for contracts/debug).
     bool checkInvariants() const {
       if(slots_.size() > maxSlots_ || residentCount_ > maxSlots_)
+        return false;
+      std::vector<uint32_t> expectedChildren(pages_.size(), 0u);
+      uint32_t countedResident = 0u;
+      uint32_t countedRoots    = 0u;
+      uint32_t expectedLru     = 0u;
+      for(uint32_t gid = 0; gid < pages_.size(); ++gid) {
+        const auto& p = pages_[gid];
+        if(!p.active || p.slot == InvalidSlot) {
+          if(p.inLru)
+            return false;
+          continue;
+          }
+        ++countedResident;
+        if(p.isRoot)
+          ++countedRoots;
+        if(p.slot >= slots_.size() || slots_[p.slot].globalPageId != gid)
+          return false;
+        for(uint32_t dep : p.deps) {
+          if(!isResident(dep))
+            return false;
+          ++expectedChildren[dep];
+          }
+        }
+      if(countedResident != residentCount_ || countedRoots != rootResidentCount_)
         return false;
       for(uint32_t gid = 0; gid < pages_.size(); ++gid) {
         const auto& p = pages_[gid];
         if(!p.active || p.slot == InvalidSlot)
           continue;
-        if(p.slot >= slots_.size() || slots_[p.slot].globalPageId != gid)
+        if(p.residentChildCount != expectedChildren[gid])
           return false;
-        for(uint32_t dep : p.deps)
-          if(!isResident(dep))
-            return false;
+        const bool shouldBeInLru = !p.isRoot && p.residentChildCount == 0u;
+        if(p.inLru != shouldBeInLru)
+          return false;
+        if(shouldBeInLru)
+          ++expectedLru;
         }
       uint32_t lruCount = 0u;
       uint64_t prevFrame = 0u;
       for(uint32_t gid = lruHead_; gid != InvalidSlot; gid = pages_[gid].lruNext) {
-        if(gid >= pages_.size() || !pages_[gid].active || pages_[gid].isRoot || pages_[gid].slot == InvalidSlot || !pages_[gid].inLru)
+        if(gid >= pages_.size() || !pages_[gid].active || pages_[gid].isRoot ||
+           pages_[gid].slot == InvalidSlot || pages_[gid].residentChildCount != 0u || !pages_[gid].inLru)
           return false;
         if(lruCount > 0u && pages_[gid].lastUsedFrame < prevFrame)
           return false;
@@ -227,7 +295,7 @@ class ClusterPageLru {
         if(++lruCount > maxSlots_)
           return false;
         }
-      if(lruCount + rootResidentCount_ != residentCount_)
+      if(lruCount != expectedLru)
         return false;
       return true;
       }
@@ -277,6 +345,7 @@ class ClusterPageLru {
     uint32_t              maxSlots_          = 6144u;
     uint64_t              fenceLag_          = 3u;
     std::vector<PageMeta> pages_;
+    std::vector<uint32_t> freePageIds_;
     std::vector<SlotMeta> slots_;
     std::vector<uint32_t> freeSlots_;
     uint32_t              lruHead_           = InvalidSlot;
