@@ -654,6 +654,7 @@ void placedItemsSnapshot(World& world,std::string_view label,uint64_t initialDt)
     const float shift=hasOrigin?(item->position()-movablePosition(source->second->origin)).length():0.f;
     if(hasOrigin) {shifted+=shift>.01f;unchanged+=shift<=.01f;}
     file<<"{\"world\":"+jsonStr(world.name())+",\"index\":"+std::to_string(i)+",\"instance\":"+std::to_string(item->clsId())+
+      ",\"uid\":"+std::to_string(item->uid().raw)+",\"velocity\":"+ragdollVector(item->physicsVelocity())+
       ",\"visual\":"+jsonStr(item->handle().visual)+",\"zen_id\":"+(item->isPlacedItem()?std::to_string(item->placedItemZenId()):"null")+
       ",\"placed\":"+(item->isPlacedItem()?"true":"false")+
       ",\"shift_from_origin_cm\":"+(hasOrigin?ragdollNumber(shift):"null")+
@@ -740,6 +741,34 @@ void placedItemsPickupReport(PlacedItems& state,World& world,Npc& player) {
     "],\"pass\":"+(pass?"true":"false"));
 }
 
+// The hero has left the arrow target for the tavern. Exercise the normal
+// inventory transfer while the floor item's native body is absent.
+void placedItemsNpcTake(PlacedItems& state,World& world,Npc& player) {
+  if(state.target==size_t(-1)) {arenaAbort("NPC pickup requires the floor fixture");return;}
+  const auto& row=world.placedItemCensus()[state.target];
+  if(!row.item || row.item->isDynamic() || (row.item->position()-player.position()).length()<2200.f) {
+    arenaAbort("NPC pickup requires a retired distant floor item");return;
+  }
+  const auto symbol=row.item->clsId(),count=row.item->count();
+  const auto uid=row.item->uid().raw;
+  for(uint32_t i=0;i<world.npcCount();++i) {
+    auto* npc=world.npcById(i);
+    if(!npc || npc==&player || !npc->isHuman() || npc->isDead() || npc->interactive())continue;
+    const auto before=npc->itemCount(symbol);
+    if(!npc->takeItem(*row.item)) {
+      if(!row.item) {arenaAbort("NPC pickup lost the floor item");return;}
+      continue;
+    }
+    const auto after=npc->itemCount(symbol);
+    if(row.item || after!=before+count) {arenaAbort("NPC pickup changed the wrong inventory");return;}
+    event("placed_items_npc_take","\"npc\":"+std::to_string(i)+",\"symbol\":"+std::to_string(symbol)+
+          ",\"uid\":"+std::to_string(uid)+",\"zen_id\":"+std::to_string(row.zenId)+
+          ",\"before\":"+std::to_string(before)+",\"after\":"+std::to_string(after));
+    return;
+  }
+  arenaAbort("No NPC accepted the retired floor item");
+}
+
 bool placedItemsCommand(PlacedItems& state,const std::vector<std::string>& a,World& w,Npc& pl,PlayerControl& ctrl) {
   const std::string& c = a[0];
   if(c=="placed-items" && a.size()==2 && a[1]=="floor")placedItemsFloor(state,w,pl);
@@ -758,6 +787,12 @@ bool placedItemsCommand(PlacedItems& state,const std::vector<std::string>& a,Wor
   else if(c=="placed-items" && a.size()==2 && a[1]=="pickup-ready")placedItemsPickupReady(state,w,pl);
   else if(c=="placed-items" && a.size()==2 && a[1]=="pickup")placedItemsPickup(state,w,pl,ctrl);
   else if(c=="placed-items" && a.size()==2 && a[1]=="pickup-report")placedItemsPickupReport(state,w,pl);
+  else if(c=="placed-items" && a.size()==2 && a[1]=="npc-take")placedItemsNpcTake(state,w,pl);
+  else if(c=="placed-items" && a.size()==5 && a[1]=="npc-count") {
+    auto* npc=w.npcById(uint32_t(std::stoul(a[2])));
+    if(!npc || npc->itemCount(std::stoul(a[3]))!=std::stoul(a[4]))arenaAbort("NPC inventory changed on load");
+    else event("placed_items_npc_count","\"pass\":true");
+  }
   else if(c=="placed-items" && a.size()==2 && a[1]=="census")placedItemsCensus(w);
   else if(c=="placed-items" && a.size()==2 && a[1]=="probe")placedItemsProbe(state,w,pl);
   else if(c=="placed-items" && (a.size()==3 || (a.size()==4 && a[3]=="control")) && a[1]=="diagnose")

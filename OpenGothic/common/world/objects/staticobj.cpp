@@ -39,7 +39,7 @@ StaticObj::StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob,
      scheme.find("FIRE")==0) {
     world.view()->houseLamps().adoptFlame(this, position(), [this](bool show) {
       flameOut = !show;
-      visual.setObjMatrix(visualMatrix());
+      visual.setRenderMatrix(visualMatrix());
       });
     }
   // Compound aquatic flora vobs are replaced by world-space deconflicted single-species instances (graphics/aquaticfield.h).
@@ -49,13 +49,13 @@ StaticObj::StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob,
     if(AquaticField::classifyHabitat(scheme)!=AquaticField::HabitatKind::None) {
       af.adoptHabitat(this, scheme, transform(), [this](bool show) {
         aquaticSuppressed = !show;
-        visual.setObjMatrix(visualMatrix());
+        visual.setRenderMatrix(visualMatrix());
         });
       } else if(AquaticField::isDuckweedVisual(scheme)) {
       af.adoptDuckweed(this, scheme, position(), [this](bool overrideY, float worldY) {
         duckweedSeatValid = overrideY;
         duckweedSeatY     = worldY;
-        visual.setObjMatrix(visualMatrix());
+        visual.setRenderMatrix(visualMatrix());
         });
       } else if(AquaticField::classifyObstacleRadius(scheme)>0.f) {
       af.addObstacle(this, scheme, position());
@@ -64,7 +64,7 @@ StaticObj::StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob,
     if(!vob.cd_static && ForestField::classifyHabitat(scheme)!=ForestField::HabitatKind::None) {
       ff.adoptHabitat(this, scheme, transform(), [this](bool show) {
         forestSuppressed = !show;
-        visual.setObjMatrix(visualMatrix());
+        visual.setRenderMatrix(visualMatrix());
         });
       } else if(ForestField::classifyObstacleRadius(scheme)>0.f) {
       ff.addObstacle(this, scheme, position());
@@ -95,13 +95,15 @@ Matrix4x4 StaticObj::visualMatrix() const {
 
 void StaticObj::moveEvent() {
   Vob::moveEvent();
-  visual.setObjMatrix(visualMatrix());
+  visual.setCollisionMatrix(transform());
+  visual.setRenderMatrix(visualMatrix());
   if(!movable.isEmpty())
     movable.setObjMatrix(transform());
   }
 
 void StaticObj::physicsMoveEvent() {
-  visual.setObjMatrix(visualMatrix());
+  visual.setCollisionMatrix(transform());
+  visual.setRenderMatrix(visualMatrix());
   // Clamped or disabled child props keep their source collision as they follow
   // a parent; an independent dynamic body is excluded by Vob's propagation.
   movable.setAttachmentMatrix(transform());

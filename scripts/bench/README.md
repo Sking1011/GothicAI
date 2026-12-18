@@ -2472,9 +2472,18 @@ python3 scripts/placed_items_report.py --save-chain \
 ```
 
 The reader checks saved poses within 0.01 cm, ZEN linkage, instance, owner,
-flags and count; linked native bodies must enter asleep and excluded Items must
+flags, count, UID, linear velocity and the saved sleep state. Excluded Items must
 have no body. Also load an actual main save with no `placed-items` entry through
 `placed-items-reload`: only unchanged instance/pose matches acquire a link.
+
+For the [streaming pickup check](../../reports/engine/2026-12-18-physics-streaming/stage-6.md),
+run the floor, arrow and tavern steps through `placed-items table-report`, then
+`placed-items npc-take` and `placed-items save`. The hero is already at the
+tavern and the original floor target must have retired. The command calls
+`Npc::takeItem` directly and records the recipient, item and counts in
+`placed_items_npc_take`. In each reload, follow `placed-items initial` with
+`placed-items npc-count <npc> <symbol> <after>` using that event. This checks
+inventory transfer and persistence independently of local theft witnesses.
 
 `placed-items-performance` selects the densest source-Item 20 m neighbourhood from
 the census, measures entry frames and ten steady seconds after two seconds of

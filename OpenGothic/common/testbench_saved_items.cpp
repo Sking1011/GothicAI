@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "game/gamerules.h"
+#include "game/physicssave.h"
 #include "game/serialize.h"
 #include "world/objects/npc.h"
 #include "world/objects/item.h"
@@ -62,7 +63,7 @@ void savedItemInitial(World& world,Npc& player,uint64_t initialDt) {
   uint16_t schema=0;
   std::string worldName;
   in.read(magic,schema,worldName,total,count);
-  if(magic!=0x31505449 || schema!=1 || worldName!=world.name() || count>total || count>100000)
+  if(magic!=0x31505449 || (schema!=1 && schema!=2) || worldName!=world.name() || count>total || count>100000)
     throw std::runtime_error("loaded item physics entry has unexpected identity");
   const auto symbol=world.rules().findSymbolIndex("ITFO_BEER");
   bench.savedItemProbes.clear();
@@ -73,18 +74,27 @@ void savedItemInitial(World& world,Npc& player,uint64_t initialDt) {
     Matrix4x4 matrix;
     Vec3 velocity,angular;
     bool sleeping=false;
-    in.read(index,instance,visual,matrix,velocity,angular,sleeping);
+    uint64_t uid=0;
+    uint32_t zenId=uint32_t(-1);
+    if(schema==1)in.read(index);
+    else in.read(uid,zenId);
+    in.read(instance,visual,matrix,velocity,angular,sleeping);
+    CollisionWorld::CollisionBody::History history;
+    if(schema==2 && !PhysicsSave::readHistory(in,history))
+      throw std::runtime_error("invalid saved item history");
     const Vec3 point(matrix.at(3,0),matrix.at(3,1),matrix.at(3,2));
     if(instance!=symbol || (point-player.position()).length()>400.f)continue;
     if(!sleeping)throw std::runtime_error("item save fixture contains an awake dropped Item");
     Item* found=nullptr;
     world.detectItem(point,1.f,[&](Item& item) {
       if(item.clsId()!=instance || item.handle().visual!=visual)return;
+      if(schema==2 && (item.uid().raw!=uid || item.placedItemZenId()!=zenId))return;
       if(found!=nullptr)throw std::runtime_error("item save fixture has ambiguous loaded Item positions");
       found=&item;
     });
     if(found==nullptr || !found->isDynamic() || !found->physicsSleeping())
       throw std::runtime_error("saved sleeping dropped Item was not restored with its native body");
+    if(schema==2)index=world.itmId(found);
     if(std::any_of(bench.savedItemProbes.begin(),bench.savedItemProbes.end(),[&](const auto& probe){return probe.item==found;}))
       throw std::runtime_error("saved item records resolved to the same loaded Item");
     Bench::SavedItemProbe probe;probe.item=found;probe.saved=matrix;

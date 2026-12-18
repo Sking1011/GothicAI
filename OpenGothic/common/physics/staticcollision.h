@@ -14,11 +14,14 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 class PhysicVbo;
 class PhysicsHost;
+class CollisionPages;
+struct ChunkId;
 
 class StaticCollision final {
   public:
@@ -39,6 +42,8 @@ class StaticCollision final {
     // WorldCloth::rulesSha256 in hex and WorldCloth::Algorithm, for Key::clothRules.
     static std::string clothRules();
 
+    // Explicit, synchronous preparation. The game still uses the resident input.
+    static StaticCollision fromPages(const CollisionPages& pages, std::span<const ChunkId> cells, Cache cache, bool split);
     StaticCollision(const Input& input, const Cache& cache, bool split);
     StaticCollision(const StaticCollision&) = delete;
     StaticCollision& operator=(const StaticCollision&) = delete;

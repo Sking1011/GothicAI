@@ -36,9 +36,11 @@ void DynamicWorld::NpcItem::suspendBody() {
   obj->suspended = true;
   }
 
-void DynamicWorld::NpcItem::resumeBody() {
+void DynamicWorld::NpcItem::resumeBody(PhysicsDemand::Site site) {
   if(!bodySuspended())
     return;
+  PhysicsDemand::Query query(owner->demand(),"resume-npc",obj->pos,obj->pos,obj->radius,site);
+  query.woke(1);
   obj->createShape();
   owner->npcList->add(obj);
   owner->npcList->onMove(*obj);
@@ -344,6 +346,7 @@ DynamicWorld::NpcItem::VirtualMoveResult DynamicWorld::NpcItem::implMoveVirtual(
     }
 
   const auto initial = obj->pos;
+  PhysicsDemand::Query query(owner->demand(),carry ? "carry" : "move",initial,initial+displacement,obj->radius);
   auto* npcDiagnostic = carry ? nullptr : obj->virtualDiagnosticMove.get();
   if(npcDiagnostic!=nullptr) {
     const auto sequence = npcDiagnostic->sequence+1;
@@ -462,6 +465,9 @@ DynamicWorld::NpcItem::VirtualMoveResult DynamicWorld::NpcItem::implMoveVirtual(
                        obj->virtualCharacter->move(requested,dt,stepHeight,maxSlope,mass,culprit,limitStairAdvance,standing);
   if(carry && !moved.supportMoved)
     return result;
+  // A platform can transport the character even with zero requested velocity.
+  if(carry && owner->demand().enabled())
+    PhysicsDemand::Query(owner->demand(),"support-path",initial,moved.position,obj->radius);
   bool resolvedClipped = false;
   clipNpc(moved.position,resolvedClipped,npcDiagnostic!=nullptr ? &npcDiagnostic->resolvedCollision : nullptr);
   // Jolt may have slid around a wall or stepped up: an interpolated point on
@@ -555,6 +561,7 @@ DynamicWorld::MoveCode DynamicWorld::NpcItem::implTryMove(const Tempest::Vec3& t
                                                           bool groupWorldQueries, int* blockedStep, bool stopOnFirstHit,
                                                           const MoveWorldPrefetch* prefetch) {
   const auto initial = pos0; // avoid self-reference
+  PhysicsDemand::Query query(owner->demand(),"try-move",initial,to,obj->radius);
 
   auto r       = obj->stepSz;
   int  count   = 1;

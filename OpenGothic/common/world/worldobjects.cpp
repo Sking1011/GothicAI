@@ -272,12 +272,13 @@ void WorldObjects::saveItemPhysics(Serialize& fout) const {
   // World items only; inventory serialization and the legacy /items stream
   // retain their exact layout. Old saves simply have no optional entry.
   fout.setEntry("worlds/",fout.worldName(),"/item-physics");
-  fout.write(uint32_t(0x31505449),uint16_t(1),fout.worldName(),uint32_t(itemArr.size()),count);
+  fout.write(uint32_t(0x31505449),uint16_t(2),fout.worldName(),uint32_t(itemArr.size()),count);
   for(size_t i=0;i<itemArr.size();++i) {
     if(!itemArr[i]->isDynamic())
       continue;
-    fout.write(uint32_t(i));
+    fout.write(itemArr[i]->uid().raw,itemArr[i]->placedItemZenId());
     itemArr[i]->savePhysics(fout);
+    PhysicsSave::writeHistory(fout,itemArr[i]->physic.history());
     }
   }
 
@@ -289,7 +290,7 @@ void WorldObjects::loadItemPhysics(Serialize& fin) {
     uint16_t schema=0;
     std::string worldName;
     fin.read(magic,schema,worldName,total,count);
-    if(magic!=0x31505449 || schema!=1 || worldName!=fin.worldName() ||
+    if(magic!=0x31505449 || (schema!=1 && schema!=2) || worldName!=fin.worldName() ||
        total!=itemArr.size() || count>total || count>100000)
       return;
     struct State {
@@ -298,33 +299,49 @@ void WorldObjects::loadItemPhysics(Serialize& fin) {
       Tempest::Matrix4x4 matrix;
       Tempest::Vec3 velocity,angular;
       bool sleeping=false;
+      CollisionWorld::CollisionBody::History history;
       };
-    const auto finiteVelocity=[](const Tempest::Vec3& velocity) {
-      return std::isfinite(velocity.x) && std::isfinite(velocity.y) &&
-             std::isfinite(velocity.z) && velocity.quadLength()<1.e14f;
-      };
+    std::unordered_map<uint64_t,uint32_t> byUid;
+    if(schema==2)
+      for(uint32_t i=0;i<total;++i)
+        if(!byUid.emplace(itemArr[i]->uid().raw,i).second)
+          return;
     std::vector<State> states(count);
-    // Validate the complete entry before activating any world item. Indices
-    // refer exclusively to itemArr, never to an NPC or container inventory.
+    // Resolve only the saved world roster. Taking an item removes it from
+    // that roster and clears its ZEN link, even while the body is suspended.
     for(size_t i=0;i<states.size();++i) {
       auto& state=states[i];
-      fin.read(state.index,state.symbol,state.visual,state.matrix,state.velocity,state.angular,state.sleeping);
-      if(state.index>=total || (i>0 && state.index<=states[i-1].index))
+      if(schema==1) {
+        fin.read(state.index);
+        if(state.index>=total || (i>0 && state.index<=states[i-1].index))
+          return;
+        }
+      else {
+        uint64_t uid=0;
+        uint32_t zenId=0;
+        fin.read(uid,zenId);
+        const auto it=byUid.find(uid);
+        if(uid==0 || it==byUid.end() || itemArr[it->second]->placedItemZenId()!=zenId)
+          return;
+        state.index=it->second;
+        byUid.erase(it);
+        }
+      fin.read(state.symbol,state.visual,state.matrix,state.velocity,state.angular,state.sleeping);
+      if(schema==2 && !PhysicsSave::readHistory(fin,state.history))
         return;
       const auto& item=*itemArr[state.index];
       if(state.symbol!=item.clsId() || state.visual!=item.handle().visual ||
          !PhysicsSave::validTransform(state.matrix) ||
          !PhysicsSave::sameTransform(state.matrix,item.localTransform()) ||
-         !finiteVelocity(state.velocity) || !finiteVelocity(state.angular))
+         !PhysicsSave::validVelocity(state.velocity) || !PhysicsSave::validVelocity(state.angular))
         return;
       }
     for(const auto& state:states) {
       auto& item=*itemArr[state.index];
-      // Linked placements use their saved matrix, but always enter the new
-      // proximity set asleep. Their original ZEN census has already run.
-      if(Settings::physicsFlags().placedItems && item.isPlacedItem())
+      if(Settings::physicsFlags().placedItems && item.isPlacedItem() && !item.placedAllowed)
         continue;
       item.restorePhysics(state.matrix,state.velocity,state.angular,state.sleeping);
+      item.physic.restoreHistory(state.history);
       }
     }
   catch(const std::exception& e) {
@@ -584,7 +601,9 @@ void WorldObjects::tickPlacedItems() {
       continue;
       }
     const float distance=(item->position()-heroPos).quadLength();
-    if(distance>leaveSquared && item->physicsSleeping())
+    // The proximity pass retires native sleepers. A suspended placement
+    // already has no native body and still owns the state for its return.
+    if(distance>leaveSquared && item->physicsBodyId()!=uint32_t(-1) && item->physicsSleeping())
       item->setPhysicsDisable();
     }
   if(placedItemCellsDirty)

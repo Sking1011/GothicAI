@@ -5,6 +5,8 @@
 #include "convexparts.h"
 #include "npccontactgrid.h"
 #include "npcwalkcursor.h"
+#include "terrainobjects.h"
+#include "elementalfield.h"
 
 #include <Tempest/Log>
 
@@ -84,7 +86,8 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
                                                              const Tempest::Matrix4x4& matrix, float parentMass,
                                                              asset::MaterialGroup parentMaterial, float parentFriction,
                                                              const std::string& visual, const JPH::GroupFilter* filter,
-                                                             uint32_t breakGroup, uint32_t group, void* parent);
+                                                             uint32_t breakGroup, uint32_t group, void* parent,
+                                                             bool suspended=false);
 // The motion of a new body of a break: the old body's motion at its centre of mass (`center` is the
 // old one's), and the blow by point 6 of the bonds note: a single piece also gets the spin and,
 // with `outward`, the push from the centre; a joined group only the decaying blow by its own centre
@@ -135,6 +138,38 @@ struct DynamicWorld::MovableVobs {
   void untrack(BodyData& obj);
   };
 
+struct DynamicWorld::Stream {
+  struct Entry {
+    Stream* owner;
+    BodyData& obj;
+    uint64_t order;
+    ChunkId lo{},hi{};
+    JPH::AABox bounds;
+    bool indexed=false;
+    ~Entry();
+    bool update();
+    void unlink();
+    void suspend();
+    void resume();
+    };
+  struct ByOrder {
+    bool operator()(const Entry* a,const Entry* b) const {return a->order<b->order;}
+    };
+  using Entries=std::set<Entry*,ByOrder>;
+  explicit Stream(DynamicWorld& scene):scene(scene) {}
+  ~Stream();
+  void changed(BodyData& obj);
+  void refresh();
+  void publish(ChunkId first,ChunkId last,const std::function<void()>& commit);
+  void reset();
+  DynamicWorld& scene;
+  std::map<std::pair<int32_t,int32_t>,Entries> cells;
+  Entries active;
+  uint64_t nextOrder=0;
+  ChunkId lo{},hi{};
+  bool installed=false,dirty=false;
+  };
+
 struct DynamicWorld::BodyData {
   ~BodyData() {
     if(movableOwner!=nullptr) {
@@ -144,6 +179,8 @@ struct DynamicWorld::BodyData {
       }
     }
   std::unique_ptr<CollisionWorld::CollisionBody> body;
+  std::unique_ptr<TerrainObjects::Entry> placement;
+  std::unique_ptr<Stream::Entry> streamed;
   MovableVobs* movableOwner = nullptr;
   uint64_t movableOrderIndex = 0;
   bool inTracked = false;
@@ -208,6 +245,9 @@ struct DynamicWorld::BBoxShape {
   };
 
 struct DynamicWorld::ElementalState {
+  std::vector<ElementalField::FrozenCell> frozen;
+  Tempest::Vec3 observer;
+  bool hasObserver=false;
   struct IceSlab {
     std::unique_ptr<CollisionWorld::CollisionBody> body;
     float waterY = 0.f;

@@ -52,10 +52,12 @@ def verify_saves(runs):
             maximum = max(maximum, distance)
             if not math.isfinite(distance) or distance > .01 or matrix_error > .01:
                 raise ValueError(f"{after}/{old['index']}: saved pose error exceeds .01 cm")
+            if old.get("uid") != new.get("uid") or old["dynamic"] != new["dynamic"] or old["sleeping"] != new["sleeping"]:
+                raise ValueError(f"{after}/{old['index']}: item identity, body or sleep state changed")
+            if "velocity" in old and not math.dist(old["velocity"], new["velocity"]) <= .01:
+                raise ValueError(f"{after}/{old['index']}: item velocity changed")
             if new["placed"]:
                 linked += 1
-                if new["dynamic"] and not new["sleeping"]:
-                    raise ValueError(f"{after}/{old['index']}: linked item entered awake")
                 source = census[new["zen_id"]]
                 moved += math.dist(old["position_cm"], source["origin_cm"]) > .01
                 if not source["enabled"] and new["dynamic"]:

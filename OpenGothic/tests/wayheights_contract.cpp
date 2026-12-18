@@ -1,5 +1,7 @@
 #include "commandline.h"
 #include "game/gamesession.h"
+#include "game/movealgo.h"
+#include "game/serialize.h"
 #include "gamemusic.h"
 #include "gothic.h"
 #include "physics/collisioncache.h"
@@ -14,6 +16,8 @@
 #include "world/world.h"
 
 #include <Tempest/Log>
+#include <Tempest/MemReader>
+#include <Tempest/MemWriter>
 
 #include <algorithm>
 #include <array>
@@ -30,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace {
 namespace fs=std::filesystem;
@@ -306,15 +311,63 @@ struct WayHeightsContract {
   struct Snapshot {
     WayMatrix::BuildStats stats;
     std::vector<Ground> points;
+    std::vector<std::tuple<uint32_t,std::string,bool>> furniture,items;
     };
 
-  static Snapshot load(Gothic& gothic, const char* mode) {
+  struct Portals {
+    std::string current,former;
+    std::vector<uint8_t> saved;
+    };
+
+  static void checkPortals(World& world,const Snapshot& snap,Portals& portals) {
+    if(portals.saved.empty()) {
+      for(const auto& point:snap.points) {
+        const auto& p=point.ground;
+        const auto hit=world.physic()->landRay({std::bit_cast<float>(p[0]),std::bit_cast<float>(p[1])+50,
+                                                 std::bit_cast<float>(p[2])},100);
+        if(!hit.sector || !*hit.sector || portals.current==hit.sector)
+          continue;
+        portals.former=std::move(portals.current);
+        portals.current=hit.sector;
+        if(!portals.former.empty())
+          break;
+        }
+      require(!portals.former.empty(),"two distinct terrain sectors required");
+      Tempest::MemWriter writer(portals.saved);
+      Serialize out(writer);
+      out.setEntry("movement");
+      out.write(uint32_t(0),1.f,Tempest::Vec3{},0.f,uint64_t(0),Tempest::Vec3{},0.f,uint8_t(0),
+                std::string_view(portals.current),std::string_view(portals.former),uint64_t(0));
+      }
+    MoveAlgo movement(*world.player());
+    {
+      Tempest::MemReader reader(portals.saved);
+      Serialize in(reader);
+      require(in.setEntry("movement"),"missing saved movement");
+      movement.load(in);
+      }
+    require(movement.portalName()==portals.current && movement.formerPortalName()==portals.former,
+            "portal pair did not survive a change of active terrain");
+    portals.saved.clear();
+    Tempest::MemWriter writer(portals.saved);
+    Serialize out(writer);
+    out.setEntry("movement");
+    movement.save(out);
+    }
+
+  static Snapshot load(Gothic& gothic, const char* mode,Portals* portals=nullptr) {
     gothic.setGame(std::make_unique<GameSession>("NEWWORLD.ZEN"));
     const auto& matrix=*gothic.world()->wmatrix;
-    Snapshot result{matrix.stats,{}};
+    Snapshot result{matrix.stats,{},{},{}};
+    for(const auto& row:gothic.world()->physic()->movableVobSnapshot())
+      result.furniture.emplace_back(row.zenId,row.disposition,row.enabled);
+    for(const auto& row:gothic.world()->placedItemCensus())
+      result.items.emplace_back(row.zenId,row.validation.disposition,row.validation.enabled);
     for(const auto* list:{&matrix.wayPoints,&matrix.freePoints,&matrix.startPoints})
       for(const auto& point:*list)
         result.points.push_back({point.name,bits(point.pos),bits(point.groundPos)});
+    if(portals)
+      checkPortals(*gothic.world(),result,*portals);
     const auto& s=result.stats;
     std::printf("NEWWORLD %s: %zu points (%zu waypoints, %zu freepoints, %zu startpoints), %zu hits, %zu rays; key %.3f ms, adjust %.3f ms, index %.3f ms, ladders %.3f ms, write %.3f ms, total %.3f ms\n",
                 mode,result.points.size(),matrix.wayPoints.size(),matrix.freePoints.size(),matrix.startPoints.size(),
@@ -591,6 +644,33 @@ struct WayHeightsContract {
             "D4 parity: cold D4 load must read collision.wcol (got mark: "+meshCold.mark+")");
     }
 
+  static void terrainRun(Gothic& gothic,const fs::path& root) {
+    Portals portals;
+    const auto start=[&](const char* cell,const char* cache,const char* label) {
+      Environment cacheRoot("OPENGOTHIC_BASE_CACHE",(root/cache).string());
+      Environment window("OPENGOTHIC_TERRAIN_QUERY_CELL",cell);
+      return load(gothic,label,&portals);
+      };
+    const auto reference=start("","resident","resident");
+    const auto cold=start("3,-2","partial","terrain cold");
+    const auto warm=start("4,-3","partial","terrain warm");
+    require(!reference.items.empty() && !reference.furniture.empty(),"missing placement census");
+    require(cold.stats.misses==5249 && warm.stats.hits==5249,"terrain height cache was not exercised");
+    for(const auto* snapshot:{&cold,&warm}) {
+      require(reference.furniture==snapshot->furniture,"terrain changed furniture decisions");
+      compare(reference,*snapshot,snapshot==&cold ? "terrain cold" : "terrain warm");
+      require(reference.items.size()==snapshot->items.size(),"placed item count changed");
+      for(size_t i=0;i<reference.items.size();++i)
+        if(reference.items[i]!=snapshot->items[i])
+          std::fprintf(stderr,"Item %u: %s vs %s\n",std::get<0>(reference.items[i]),
+                       std::get<1>(reference.items[i]).c_str(),std::get<1>(snapshot->items[i]).c_str());
+      require(reference.items==snapshot->items,"terrain changed placed item decisions");
+      }
+    std::printf("Terrain: %zu furniture and %zu placed item decisions identical\n",
+                reference.furniture.size(),reference.items.size());
+    std::printf("Terrain: restored portal pair %s / %s\n",portals.current.c_str(),portals.former.c_str());
+    }
+
   static void run(Gothic& gothic, const fs::path& root) {
     Environment cacheRoot("OPENGOTHIC_BASE_CACHE",(root/"base-cache").string());
     Snapshot rays;
@@ -622,8 +702,9 @@ struct WayHeightsContract {
 int main(int argc, char* argv[]) {
   try {
     if(argc>2 || (argc==2 && std::string_view(argv[1])!="--baseline" && std::string_view(argv[1])!="--collision" &&
-                  std::string_view(argv[1])!="--d4-parity"))
-      throw std::runtime_error("usage: gothic-wayheights-contract [--baseline|--collision|--d4-parity]");
+                  std::string_view(argv[1])!="--d4-parity" && std::string_view(argv[1])!="--terrain"))
+      throw std::runtime_error("usage: gothic-wayheights-contract [--baseline|--collision|--d4-parity|--terrain]");
+    const bool terrain=argc==2 && std::string_view(argv[1])=="--terrain";
     const auto* collisionOnly=std::getenv("OPENGOTHIC_COLLISION_CONTRACT_ONLY");
     const bool d4ParityMode=(argc==2 && std::string_view(argv[1])=="--d4-parity");
     const bool collision=(argc==2 && std::string_view(argv[1])=="--collision") ||
@@ -637,13 +718,17 @@ int main(int argc, char* argv[]) {
     const char* args[]={"gothic-wayheights-contract","-g",game};
     CommandLine commandLine(3,args);
     std::optional<Environment> ownContent;
-    if(!collision)ownContent.emplace("OPENGOTHIC_CONTENT","");
+    if(!collision && !terrain)ownContent.emplace("OPENGOTHIC_CONTENT","");
     Resources resources;
     Gothic gothic;
     gothic.isNpcInDialogFn=[](const Npc*) { return false; };
     gothic.setupGlobalScripts();
     GameMusic music;
-    if(d4ParityMode) {
+    if(terrain) {
+      TemporaryDirectory temporary;
+      WayHeightsContract::terrainRun(gothic,temporary.path);
+      }
+    else if(d4ParityMode) {
       TemporaryDirectory temporary;
       WayHeightsContract::d4Parity(gothic,temporary.path);
       std::puts("D4 parity check passed");

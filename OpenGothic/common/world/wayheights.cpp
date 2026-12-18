@@ -140,6 +140,12 @@ const WayHeights::Profile* WayHeights::tryProfile(const Tempest::Vec3& from,cons
                         std::bit_cast<uint32_t>(stepHeight),std::bit_cast<uint32_t>(slopeCos)};
   if(const auto found=profiles.find(key);found!=profiles.end())
     return &found->second;
+  // A page miss is neither an impassable edge nor an absent floor.
+  if(!physics.terrainReady(from,to)) {
+    if(error)
+      *error="Ground profile awaiting terrain";
+    return nullptr;
+    }
   if(const auto failed=failedProfiles.find(key);failed!=failedProfiles.end()) {
     if(error!=nullptr)
       *error=failed->second;
@@ -229,6 +235,8 @@ const WayHeights::Profile& WayHeights::profile(const Tempest::Vec3& from,const T
   }
 
 void WayHeights::readProfiles() {
+  if(profilesRead)
+    return;
   profilesRead=true;
   if(file.empty())
     return;
@@ -389,6 +397,8 @@ void WayHeights::adjust(WayPoint& point, const DynamicWorld& physics) {
     ++hitCount;
     return;
     }
+  if(!physics.terrainReady(point.position(),point.position()))
+    throw std::runtime_error("waypoint height requested before terrain preparation");
   const auto ray=physics.landRay(point.position());
   point.groundPos=ray.hasCol ? ray.v : point.pos;
   ++missCount;

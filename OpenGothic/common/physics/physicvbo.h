@@ -52,6 +52,7 @@ class PhysicVbo final {
 
   private:
     friend class DynamicWorld;
+    friend class TerrainQueries;
     friend class CollisionCache;
     friend class StaticCollision;
     friend struct BaseContentContract;

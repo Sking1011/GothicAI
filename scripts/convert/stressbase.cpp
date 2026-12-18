@@ -10,6 +10,7 @@
 #include "physics/worldclothbundle.h"
 #include "physics/worldcollisionbuild.h"
 #include "physics/worldcollisionbundle.h"
+#include "physics/worldcollisionpages.h"
 #include "worldchunkcook.h"
 #include "worldchunksruntime.h"
 #include "worldfartilebuild.h"
@@ -129,7 +130,8 @@ bool writtenWorldFile(const fs::path& relative, const fs::path& prefix, const st
      ++it==relative.end())
     return false;
   return *it=="chunks" || *it=="world.json" || *it=="unreferenced.bin" ||
-         *it==wci::FileName || *it==wcl::FileName || *it==wcol::FileName || *it==wft::FileName;
+         *it==wci::FileName || *it==wcl::FileName || *it==wcol::FileName ||
+         *it==CollisionPages::FileName || *it==wft::FileName;
   }
 
 // writeWorldChunks leaves out the archive index the import adds after it (baseimport.cpp,

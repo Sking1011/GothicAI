@@ -217,7 +217,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool       bodySuspended() const { return physic.bodySuspended(); }
     bool       restingBodySuspended() const { return restingBody && bodySuspended(); }
     bool       suspendDistantBody(bool resting);
-    void       resumeBody();
+    void       resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
 
     void       tick(uint64_t dt);
     const NpcLogicalState& logicalBodyState() const { return logicalBody; }

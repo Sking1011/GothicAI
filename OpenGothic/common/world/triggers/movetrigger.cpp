@@ -25,7 +25,7 @@ MoveTrigger::MoveTrigger(Vob* parent, World& world, const asset::VMover& mover, 
 
   if(mover.cd_dynamic || mover.cd_static) {
     if(auto mesh = Resources::loadMesh(mover.visual->name))
-      physic = PhysicMesh(*mesh,*world.physic(),true);
+      physic = PhysicMesh(*mesh,*world.physic(),true,transform());
     }
 
   const float speed = mover.speed;
@@ -78,6 +78,7 @@ void MoveTrigger::load(Serialize& fin) {
   fin.read(pos0,reinterpret_cast<uint8_t&>(state),frameTime,frame);
   if(fin.version()>49)
     fin.read(targetFrame);
+  physic.setObjMatrix(transform());
   if(state!=Idle) {
     invalidateView();
     enableTicks();
@@ -144,8 +145,8 @@ void MoveTrigger::invalidateView() {
 
 void MoveTrigger::moveEvent() {
   AbstractTrigger::moveEvent();
-  view  .setObjMatrix(transform());
   physic.setObjMatrix(transform());
+  view.setObjMatrix(transform());
   }
 
 void MoveTrigger::onTrigger(const TriggerEvent& e) {

@@ -44,6 +44,7 @@ class MdlVisual;
 class SocietyProjection;
 class ResidentDistrict;
 struct PhysicsNoise;
+struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
 struct FocusRecord;
@@ -55,6 +56,8 @@ struct QuestRuntimeState;
 
 class World final : public ClothWorld, public BloodDecalSource, public PhysicsHost {
   public:
+    static TerrainDemand terrainDemand(const Tempest::Vec3& position,float reachCm,float speedCmSec,
+                                       float leadSeconds,float maxStepCm);
     void setOriginalClothVisible(bool visible) override;
     PhysicsHost::PhysicalSpell physicalSpell(int32_t spellId) const override;
     std::weak_ptr<void> npcHandle(const Npc& npc) const override;

@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "worldcloth.h"
 #include "worldcollisionmesh.h"
+#include "worldcollisionpages.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 
 #include <chrono>
@@ -46,6 +47,17 @@ std::string StaticCollision::clothRules() {
     out+=digits[byte&15];
     }
   return out+"/"+std::to_string(WorldCloth::Algorithm);
+  }
+
+StaticCollision StaticCollision::fromPages(const CollisionPages& pages, std::span<const ChunkId> cells,
+                                           Cache cache, bool split) {
+  const auto owners=pages.select(cells);
+  cache.key=CollisionCache::forPages(std::move(cache.key),pages.identity(),owners,split);
+  CollisionPages::Region region;
+  return StaticCollision([&]() -> const asset::WorldMesh& {
+    region=pages.read(owners);
+    return region.mesh;
+    },cache,split);
   }
 
 StaticCollision::StaticCollision(const Input& input, const Cache& cache, bool split) {

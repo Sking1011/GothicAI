@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -49,6 +50,8 @@ class CollisionCache final {
 
     // No path (nothing is read or written) with OPENGOTHIC_COLLISION_CACHE=0, no root, or an incomplete key.
     CollisionCache(const std::filesystem::path& cacheRoot, const Key& key);
+    // A cached shape and its queries belong to this exact ordered set of blocks.
+    static Key forPages(Key key, std::span<const uint8_t,32> catalogue, std::span<const uint32_t> owners, bool split);
     // Fills out's sectors, vertices, land and water meshes (their triangle data prepared) and shapes and returns
     // true. A missing file is a miss without a log line, unless leftover temporary files of an interrupted write
     // lie beside it (counted, not removed); out is left as it was on any miss.

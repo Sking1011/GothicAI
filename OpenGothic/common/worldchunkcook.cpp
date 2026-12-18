@@ -615,7 +615,8 @@ void retryFileStep(Step&& step, std::error_code& error) {
 
 }
 
-bool writeCookedFile(const fs::path& path, std::span<const uint8_t> bytes, const std::function<void()>& beforeWrite) {
+bool writeCookedFile(const fs::path& path, std::span<const uint8_t> bytes, const std::function<void()>& beforeWrite,
+                     const std::function<void(const fs::path&)>& checkTemporary) {
   std::error_code error;
   const auto size = fs::file_size(path,error);
   if(!error && size==bytes.size()) {
@@ -643,6 +644,15 @@ bool writeCookedFile(const fs::path& path, std::span<const uint8_t> bytes, const
     fail("cannot write "+temporary.string());
     }
   }
+  if(checkTemporary) {
+    try {
+      checkTemporary(temporary);
+      }
+    catch(...) {
+      fs::remove(temporary,error);
+      throw;
+      }
+    }
   retryFileStep([&](std::error_code& e) { fs::rename(temporary,path,e); },error);
   if(error) {
     std::error_code ignored;

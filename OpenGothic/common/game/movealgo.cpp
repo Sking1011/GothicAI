@@ -411,7 +411,8 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
     if(std::fabs(pos1.x-physPos.x)<skipEps && std::fabs(pos1.y-physPos.y)<skipEps && std::fabs(pos1.z-physPos.z)<skipEps &&
        std::fabs(cache.x-pos1.x)<=eps && std::fabs(cache.y-pos1.y)<=eps && std::fabs(cache.z-pos1.z)<=eps &&
        std::fabs(cacheW.x-pos1.x)<=eps && std::fabs(cacheW.y-pos1.y)<=eps && std::fabs(cacheW.z-pos1.z)<=eps &&
-       cache.hasCol && !std::isfinite(cacheW.wdepth) && !canFlyOverWater()) {
+       cache.hasCol && !std::isfinite(cacheW.wdepth) && !canFlyOverWater() &&
+       cacheW.streamedEpoch==npc.world().physic()->streamedGeometryEpoch()) {
       const float ground = cache.v.y;
       if(dp==Tempest::Vec3() && pos0.y==ground)
         return false;
@@ -584,7 +585,7 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
       // underwater walk bug-like case: can switch to dive here
       // setState(Dive);
       }
-    else if(gpos + chest <= water+0.01f && npc.hasSwimAnimations()) {
+    else if(chestUnderWater(gpos,chest,water) && npc.hasSwimAnimations()) {
       if(npc.recoverSpellThrow())
         return true;
       if(state!=Swim && state!=Dive) {
@@ -907,7 +908,7 @@ bool MoveAlgo::tickCharacterVirtual(uint64_t dt, const Tempest::Vec3& displaceme
     }
 
   if(std::isfinite(water) && ground<water) {
-    if(pos.y+chest<=water+0.01f && npc.hasSwimAnimations()) {
+    if(chestUnderWater(pos.y,chest,water) && npc.hasSwimAnimations()) {
       const bool splash = !moved.grounded || moved.velocity.y<-30.f;
       setState(Swim);
       if(splash)
@@ -1783,7 +1784,8 @@ void MoveAlgo::onGravityFailed(const DynamicWorld::CollisionTest& info, uint64_t
   }
 
 float MoveAlgo::waterRay(const Tempest::Vec3& pos) const {
-  if(std::fabs(cacheW.x-pos.x)>eps || std::fabs(cacheW.y-pos.y)>eps || std::fabs(cacheW.z-pos.z)>eps) {
+  const auto epoch=npc.world().physic()->streamedGeometryEpoch();
+  if(cacheW.streamedEpoch!=epoch || std::fabs(cacheW.x-pos.x)>eps || std::fabs(cacheW.y-pos.y)>eps || std::fabs(cacheW.z-pos.z)>eps) {
     const float stp = stepHeight();
     if(movePrefetch!=nullptr && movePrefetch->hasWater &&
        movePrefetch->epoch==npc.world().physic()->geometryEpoch() &&
@@ -1795,6 +1797,7 @@ float MoveAlgo::waterRay(const Tempest::Vec3& pos) const {
     cacheW.x = pos.x;
     cacheW.y = pos.y;
     cacheW.z = pos.z;
+    cacheW.streamedEpoch=epoch;
     }
   return cacheW.wdepth;
   }
@@ -1919,7 +1922,8 @@ bool MoveAlgo::prefetchMoveQueries(uint64_t dt, MovePrefetch& out) const {
 
   const auto pos1 = pos0 + dp;
   const bool needLand = std::fabs(cache.x-pos1.x)>eps || std::fabs(cache.y-pos1.y)>eps || std::fabs(cache.z-pos1.z)>eps;
-  const bool needWater = std::fabs(cacheW.x-pos1.x)>eps || std::fabs(cacheW.y-pos1.y)>eps || std::fabs(cacheW.z-pos1.z)>eps;
+  const bool needWater = cacheW.streamedEpoch!=physic->streamedGeometryEpoch() ||
+                         std::fabs(cacheW.x-pos1.x)>eps || std::fabs(cacheW.y-pos1.y)>eps || std::fabs(cacheW.z-pos1.z)>eps;
   if(dp==Tempest::Vec3() && !needLand && !needWater)
     return false;
   const auto physPos = npc.physic.position();

@@ -6,11 +6,9 @@
 #include "graphics/mesh/pose.h"
 #include "graphics/mesh/protomesh.h"
 
-PhysicMesh::PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable)
+PhysicMesh::PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable,const Tempest::Matrix4x4& pos)
   :ani(&proto) {
   LoadProbe::Vobs::Scope probe("physics_mesh");
-  Tempest::Matrix4x4 pos;
-  pos.identity();
 
   for(auto& i:proto.attach) {
     DynamicWorld::Item physic;

@@ -106,14 +106,14 @@ bool Npc::suspendDistantBody(bool resting) {
   return bodySuspended();
   }
 
-void Npc::resumeBody() {
+void Npc::resumeBody(PhysicsDemand::Site site) {
   if(farOpponent) {
     owner.stopFarFight(*this);
     return;
     }
   if(!bodySuspended() && !restingBody)
     return;
-  physic.resumeBody();
+  physic.resumeBody(site);
   if(restingBody) {
     restingBody = false;
     syncDeferredAnimation();

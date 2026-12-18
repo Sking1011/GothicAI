@@ -27,6 +27,8 @@ class WayHeights final {
     WayHeights(const std::filesystem::path& cacheRoot, const Key& key);
     ~WayHeights();
     void adjust(WayPoint& point, const DynamicWorld& physics);
+    bool cached(const WayPoint& point) const { return points.contains(pointKey(point)); }
+    void readProfiles();
     void save();
     size_t hits() const { return hitCount; }
     size_t misses() const { return missCount; }
@@ -53,7 +55,6 @@ class WayHeights final {
     using PointKey = std::tuple<std::string,std::array<uint32_t,3>>;
     static PointKey pointKey(const WayPoint& point);
     void read();
-    void readProfiles();
     void saveProfiles();
     using ProfileKey = std::array<uint32_t,8>;
 
