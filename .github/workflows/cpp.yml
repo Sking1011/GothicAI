@@ -245,10 +245,20 @@ jobs:
             gothic-modkit-assets-contract
             gothic-modkit-patches-contract
           )
+          failed=0
           for t in "${tests[@]}"; do
             echo "=== Running $t ==="
             start=$(date +%s)
-            "$out/$t"
-            elapsed=$(( $(date +%s) - start ))
-            echo "PASS $t (${elapsed}s)"
+            if "$out/$t"; then
+              elapsed=$(( $(date +%s) - start ))
+              echo "PASS $t (${elapsed}s)"
+            else
+              elapsed=$(( $(date +%s) - start ))
+              echo "FAIL $t (${elapsed}s)" >&2
+              failed=$((failed + 1))
+            fi
           done
+          if (( failed > 0 )); then
+            echo "$failed C++ test(s) failed" >&2
+            exit 1
+          fi

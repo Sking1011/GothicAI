@@ -2297,15 +2297,17 @@ void testPoseActualDriverSave() {
     ani.first_frame=0; ani.last_frame=31; ani.fps=60;
     script.animations.push_back(std::move(ani));
     }
-  require(BaseImport::convertModels(root,base/"models",false)==0,"pose driver models must import into the base");
-  require(BaseImport::convertTextures(root,base/"textures",false)==0,"pose driver texture index must import");
-  require(BaseImport::convertMeshes(root,base/"meshes",false)==0,"pose driver mesh index must import");
-  require(BaseImport::convertZen(root,base/"zen",false)==0,"pose driver ZEN index must import");
-  require(BaseImport::convertFonts(root,base/"fonts",false)==0,"pose driver font index must import");
+  const auto content=base/"content";
+  std::filesystem::create_directories(content);
+  require(BaseImport::convertModels(root,content/"models",false)==0,"pose driver models must import into the base");
+  require(BaseImport::convertTextures(root,content/"textures",false)==0,"pose driver texture index must import");
+  require(BaseImport::convertMeshes(root,content/"meshes",false)==0,"pose driver mesh index must import");
+  require(BaseImport::convertZen(root,content/"zen",false)==0,"pose driver ZEN index must import");
+  require(BaseImport::convertFonts(root,content/"fonts",false)==0,"pose driver font index must import");
   require(BaseImport::convertPrograms(root,base/"programs",false)==0,"pose driver program index must import");
   require(BaseImport::convertOutputUnits(root,base/"outputunits",false)==0,"pose driver output unit index must import");
-  require(BaseImport::convertAudio(root,base/"audio",false)==0,"pose driver audio index must import");
-  require(BaseImport::convertMusic(root,base/"music",false)==0,"pose driver music index must import");
+  require(BaseImport::convertAudio(root,content/"audio",false)==0,"pose driver audio index must import");
+  require(BaseImport::convertMusic(root,content/"music",false)==0,"pose driver music index must import");
   {
     // Synthetic installation without remaining-family inputs: a labelled empty manifest.
     std::filesystem::create_directories(base/"sources");
