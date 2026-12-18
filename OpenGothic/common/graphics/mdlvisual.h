@@ -10,20 +10,11 @@
 #include "graphics/mesh/flinch.h"
 #include "graphics/mesh/lipsync.h"
 #include "graphics/mesh/talkgestures.h"
-#include "graphics/mesh/eyeblink.h"
-#include "graphics/mesh/facerig.h"
-#include "graphics/mesh/eyes.h"
-#include "graphics/mesh/gaze.h"
-#include "graphics/mesh/listenface.h"
-#include "graphics/mesh/speechbrows.h"
 #include "graphics/mesh/speechcues.h"
 #include "graphics/mesh/speechface.h"
 #include "graphics/mesh/quiver.h"
-#include "graphics/mesh/renderrig.h"
-#include "graphics/mesh/anim_coverage.h"
 #include "game/rpgvocabulary.h"
 #include "meshobjects.h"
-#include "hair/hairrenderer.h"
 #include "effect.h"
 #include "itemview.h"
 
@@ -35,6 +26,8 @@ struct NpcLogicalState;
 class Item;
 class WorldView;
 struct GltfHeadMesh;
+struct FaceProfile;
+class RenderRig;
 enum class NpcFlag : uint32_t;
 namespace TestBench { bool ragdollBodyDrawable(const Npc& npc); }
 
@@ -188,7 +181,7 @@ class MdlVisual final {
                                                     bool pausePose=false);
     bool                           updateFootIk(Npc& npc, World& world, uint64_t dt, bool alignedToGround);
     bool                           hasQuadrupedIk() const;
-    bool                           hasGaze() const { return Gaze::isEnabled() && gazeValid; }
+    bool                           hasGaze() const;
     bool                           updateLean(Npc& npc, uint64_t dt);
     bool                           updateAim(Npc& npc, uint64_t dt);
     bool                           updateFlinch(Npc& npc, uint64_t dt);

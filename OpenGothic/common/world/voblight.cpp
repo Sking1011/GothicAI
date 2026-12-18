@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "world.h"
+#include "graphics/worldview.h"
 #include "graphics/voblight.h"
 
 VobLight::VobLight(Vob* parent, World& world, const asset::VLight& vob, Flags flags)

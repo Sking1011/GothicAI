@@ -164,9 +164,9 @@ Pose::Pose(const Pose& source, OriginReplayTag)
    numBones(source.numBones), pos(source.pos) {
   // Preserve the full bank: ordered hierarchy construction may read a parent
   // below MAX_NUM_SKELETAL_NODES even when it is outside the current bone count.
-  std::copy_n(source.hasSamples,Resources::MAX_NUM_SKELETAL_NODES,hasSamples);
-  std::copy_n(source.base,Resources::MAX_NUM_SKELETAL_NODES,base);
-  std::copy_n(source.tr,Resources::MAX_NUM_SKELETAL_NODES,tr);
+  std::copy_n(source.hasSamples,MaxSkeletalNodes,hasSamples);
+  std::copy_n(source.base,MaxSkeletalNodes,base);
+  std::copy_n(source.tr,MaxSkeletalNodes,tr);
   }
 
 uint8_t Pose::calcAniComb(const Vec3& dpos, float rotation) {
@@ -1117,7 +1117,7 @@ void Pose::applyRagdollPose() {
   object.set(3,1,0.f);
   object.set(3,2,0.f);
   local.mkSkeleton(object,pos.at(3,1));
-  bool done[Resources::MAX_NUM_SKELETAL_NODES] = {};
+  bool done[MaxSkeletalNodes] = {};
   for(size_t i=0; i<numBones; ++i)
     applyRagdollPose(i,local.tr,done);
   if(physicalCurrentWorld.size()==numBones && lastUpdate>physicalCurrentTime) {
@@ -1143,7 +1143,7 @@ void Pose::applyRagdollPose(size_t i, const Matrix4x4* animated, bool* done) {
   }
 
 void Pose::applyRagdollReturn() {
-  Matrix4x4 animated[Resources::MAX_NUM_SKELETAL_NODES];
+  Matrix4x4 animated[MaxSkeletalNodes];
   std::copy_n(tr,numBones,animated);
   for(size_t i=0; i<numBones; ++i) {
     const auto parent = skeleton->nodes[i].parent;
@@ -1172,7 +1172,7 @@ void Pose::applyRagdollReturn() {
     }
   physicalReturning = physicalBlend.apply(physicalRaw.data(),physicalShown.data(),numBones,lastUpdate);
   const float affineWeight=physicalBlend.externalWeight(lastUpdate);
-  bool done[Resources::MAX_NUM_SKELETAL_NODES] = {};
+  bool done[MaxSkeletalNodes] = {};
   auto bone = [&](auto&& self, size_t i) -> void {
     if(done[i])
       return;
@@ -1379,7 +1379,7 @@ void Pose::implMkSkeleton(const Matrix4x4 &mt) {
   if(affine) {
     for(size_t i=0; i<nNodes; ++i) {
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<Resources::MAX_NUM_SKELETAL_NODES ? tr[parent] : mt;
+      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : mt;
       if(hasSamples[i])
         mulSampleDirect(tr[i],parentMat,base[i]); else
         mulAffineDirect(tr[i],parentMat,nodes[i].tr);
@@ -1392,7 +1392,7 @@ void Pose::implMkSkeleton(const Matrix4x4 &mt) {
     } else {
     for(size_t i=0; i<nNodes; ++i) {
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<Resources::MAX_NUM_SKELETAL_NODES ? tr[parent] : mt;
+      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : mt;
       if(hasSamples[i])
         mulSample(tr[i],parentMat,base[i]); else
         mulAffine(tr[i],parentMat,nodes[i].tr);
@@ -1442,7 +1442,7 @@ void Pose::prepareFootIkCapture() {
       if(i>=nodes.size())
         break;
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<Resources::MAX_NUM_SKELETAL_NODES ? tr[parent] : m;
+      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : m;
       if(hasSamples[i])
         mulSampleDirect(tr[i],parentMat,base[i]); else
         mulAffineDirect(tr[i],parentMat,nodes[i].tr);
@@ -1459,7 +1459,7 @@ void Pose::prepareFootIkCapture() {
       if(i>=nodes.size())
         break;
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<Resources::MAX_NUM_SKELETAL_NODES ? tr[parent] : m;
+      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : m;
       if(hasSamples[i])
         mulSample(tr[i],parentMat,base[i]); else
         mulAffine(tr[i],parentMat,nodes[i].tr);
@@ -2371,15 +2371,15 @@ void Pose::probe(Probe& p) {
   // the bones as the animation has them, without the object matrix, the root moved to x=z=0
   // like mkSkeleton does
   auto&     nodes = skeleton->nodes;
-  Matrix4x4 m[Resources::MAX_NUM_SKELETAL_NODES];
-  bool      done[Resources::MAX_NUM_SKELETAL_NODES] = {};
+  Matrix4x4 m[MaxSkeletalNodes];
+  bool      done[MaxSkeletalNodes] = {};
   const Matrix4x4 root = rootNode();
   Matrix4x4 org = Matrix4x4::mkIdentity();
   org.translate(Vec3(rootShift.x-root.at(3,0),0,rootShift.z-root.at(3,2)));
 
   for(size_t i=0; i<p.numBones; ++i) {
     // parents first, whatever the order of the nodes
-    size_t chain[Resources::MAX_NUM_SKELETAL_NODES];
+    size_t chain[MaxSkeletalNodes];
     size_t n = 0;
     for(size_t b=i; b<p.numBones && !done[b] && n<p.numBones; b=nodes[b].parent)
       chain[n++] = b;

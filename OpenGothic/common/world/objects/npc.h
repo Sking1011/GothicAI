@@ -14,7 +14,6 @@
 #include "game/inventory.h"
 #include "modkit/entityid.h"
 #include "game/fightalgo.h"
-#include "game/archerai.h"
 #include "game/gamerules.h"
 #include "game/rpgvocabulary.h"
 #include "game/guildtraits.h"
@@ -50,6 +49,7 @@ struct PhysicsHandoffState;
 #include "world/records/npcrecord.h"
 
 class Interactive;
+class ArcherAi;
 class Bullet;
 class WayPoint;
 struct PhysicsNoise;
@@ -525,28 +525,22 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      isBowLoaded() const;
 
     // the bow aimed by hand (game/archery): the hero's input drives it (PlayerControl)
-    Archer&        archer() { return ensureRanged().arch; }
-    const Archer*  archerPtr() const { return ranged ? &ranged->arch : nullptr; }
-    Archer::Stage  archerStage() const { return ranged ? ranged->arch.stage() : Archer::Lowered; }
-    bool           archerAiIdle() const { return !ranged || ranged->archAi.idle(); }
+    Archer&        archer();
+    const Archer*  archerPtr() const;
+    Archer::Stage  archerStage() const;
+    bool           archerAiIdle() const;
     void           setManualAim(bool on, const Tempest::Vec3& point = {}, const Tempest::Vec2& sway = {},
                                 const Tempest::Vec2& tremor = {}, const Tempest::Vec3& shake = {});
-    bool           hasManualAim() const { return ranged && ranged->manualAim; }
+    bool           hasManualAim() const;
     // the stance aiming by hand: crouched 0..1, leaning out sideways -1 (left)..1 (right), the bow canted
     // for a quick shot 0..1, as smooth as whoever drives it makes it (PlayerControl); stepping -1 (back)..1
     // (forward)
-    void           setAimStance(float crouch, float peek, float cant = 0, float walk = 0, bool stopWalk = false) {
-      if(!ranged && crouch==0.f && peek==0.f && cant==0.f && walk==0.f && !stopWalk)
-        return;
-      auto& r = ensureRanged();
-      r.stanceCrouch = crouch; r.stancePeek = peek; r.stanceCant = cant; r.stanceWalk = walk;
-      r.stanceWalkStopped = stopWalk;
-      }
-    float          aimCrouch() const { return ranged ? ranged->stanceCrouch : 0.f; }
-    float          aimPeek()   const { return ranged ? ranged->stancePeek : 0.f; }
-    float          aimCant()   const { return ranged ? ranged->stanceCant : 0.f; }
-    float          aimWalk()   const { return ranged ? ranged->stanceWalk : 0.f; }
-    bool           isAimWalkStopped() const { return ranged && ranged->stanceWalkStopped; }
+    void           setAimStance(float crouch, float peek, float cant = 0, float walk = 0, bool stopWalk = false);
+    float          aimCrouch() const;
+    float          aimPeek()   const;
+    float          aimCant()   const;
+    float          aimWalk()   const;
+    bool           isAimWalkStopped() const;
     bool           isEdgeMoveBlocked(const Tempest::Vec3& modelDirection) const {
       return mvAlgo.isEdgeMoveBlocked(modelDirection);
       }
@@ -556,20 +550,16 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       }
     // The manual stance looks from the hero's shoulder toward the crosshair, independently of the camera.
     auto           aimLookAt(const Tempest::Vec3& target) const -> Tempest::Vec3;
-    void           setAimLook(const Tempest::Vec3& dir) {
-      if(!ranged && dir==Tempest::Vec3())
-        return;
-      ensureRanged().stanceLook = dir;
-      }
-    auto           aimLook()   const -> Tempest::Vec3 { return ranged ? ranged->stanceLook : Tempest::Vec3{}; }
+    void           setAimLook(const Tempest::Vec3& dir);
+    auto           aimLook()   const -> Tempest::Vec3;
     // the animation of that name plays k times as fast from its next start (the reload by dexterity)
     void           setAnimSpeed(std::string_view name, float k) { if(walkInterval) wakeSociety(); visual.setAnimSpeed(name,k); }
     // how far the animation of that name has played, 0..1; -1: it does not play
     float          animProgress(std::string_view name) const;
-    auto           manualAimPoint() const -> Tempest::Vec3 { return ranged ? ranged->manualPoint : Tempest::Vec3{}; }
-    auto           manualAimSway() const -> Tempest::Vec2 { return ranged ? ranged->manualSway : Tempest::Vec2{}; }
-    auto           manualAimTremor() const -> Tempest::Vec2 { return ranged ? ranged->manualTremor : Tempest::Vec2{}; }
-    auto           manualAimShake() const -> Tempest::Vec3 { return ranged ? ranged->manualShake : Tempest::Vec3{}; }
+    auto           manualAimPoint() const -> Tempest::Vec3;
+    auto           manualAimSway() const -> Tempest::Vec2;
+    auto           manualAimTremor() const -> Tempest::Vec2;
+    auto           manualAimShake() const -> Tempest::Vec3;
     bool           isAimSteady() const;
     float          aimTrackError() const { return visual.aimTrackError(); }
     // the arrow on the string as posed: its nock, where it points (the crosshair, the shot)
@@ -585,7 +575,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool           tickManualAim(const Tempest::Vec3& at, Archer::Input in, const Archery::Stats& st);
     // the upper body can aim by hand (Aim on, the bones there): else an npc shoots by the dice
     bool           canAimByHand() const { return visual.isAimValid(); }
-    ArcherAi&      archerAi() { return ensureRanged().archAi; }
+    ArcherAi&      archerAi();
     // the bow aimed by hand no more: the reload's tempo back, the string let down, no aim point; idle: back
     // to standing with the bow (the hero; an npc's fight plays its own animation)
     void      endManualAim(bool idle);
@@ -1697,23 +1687,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     std::optional<Tempest::Vec2>    headInput; // transient yaw/pitch for this tick, no AI ownership
     Tempest::Vec3                  lookPoint;
     uint64_t                       lookPointUntil  =0;
-    struct RangedState final {
-      Archer        arch;
-      ArcherAi      archAi;
-      Tempest::Vec3 aimDirPrev  = {};  // the manual aim's last direction (a turn shakes it)
-      float         reloadTempo = 1;   // how fast the reload plays (set on the model)
-      bool          manualAim   = false;
-      Tempest::Vec3 manualPoint = {};
-      Tempest::Vec2 manualSway  = {};
-      Tempest::Vec2 manualTremor = {};
-      Tempest::Vec3 manualShake  = {};
-      float         stanceCrouch = 0;
-      float         stancePeek   = 0;
-      float         stanceCant   = 0;
-      float         stanceWalk   = 0;
-      bool          stanceWalkStopped = false;
-      Tempest::Vec3 stanceLook   = {};
-      };
+    struct RangedState;
     RangedState&                   ensureRanged();
     std::unique_ptr<RangedState>   ranged;
     bool                           benchStill   = false;

@@ -3,6 +3,7 @@
 
 #include <Tempest/Log>
 
+#include "graphics/worldview.h"
 #include "graphics/pfx/pfxobjects.h"
 #include "graphics/pfx/particlefx.h"
 

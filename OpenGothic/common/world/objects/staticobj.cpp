@@ -2,6 +2,7 @@
 
 #include <Tempest/Log>
 
+#include "graphics/worldview.h"
 #include "world/world.h"
 #include "world/movablevobs.h"
 #include "settings.h"
