@@ -1113,6 +1113,15 @@ endif()
     COMMAND $<TARGET_FILE:gothic-ragdoll-contract>
     COMMAND $<TARGET_FILE:gothic-ragdoll-save-contract>
     DEPENDS gothic-ragdoll-contract gothic-ragdoll-save-contract USES_TERMINAL)
+  # Lazy BowDraw matrix buffer contract, copy/rebind parity & paired bind/hold/reload CI benchmark; no game data.
+  add_executable(gothic-bowdraw-contract EXCLUDE_FROM_ALL tests/bowdraw_contract.cpp)
+  target_link_libraries(gothic-bowdraw-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-bowdraw-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-bowdraw
+    COMMAND $<TARGET_FILE:gothic-bowdraw-contract>
+    DEPENDS gothic-bowdraw-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

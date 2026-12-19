@@ -73,6 +73,76 @@ class PoseOriginReplayContract final {
         pose.bones.growPreserve(bone+1);
       pose.bones.tr[bone]=value;
       }
+    static size_t bowHeldCap(const Pose& pose) { return pose.bowDraw.heldRel.capacity(); }
+    static size_t bowOwnCap(const Pose& pose) { return pose.bowDraw.ownRel.capacity(); }
+    static bool bowOwnHeld(const Pose& pose) { return pose.bowDraw.ownHeld; }
+    static bool bowOwnStarted(const Pose& pose) { return pose.bowDraw.ownStarted; }
+    static bool bowLeadFrozen(const Pose& pose) { return pose.bowDraw.leadFrozen; }
+    static const BowDraw::Probe& bowRq(const Pose& pose) { return pose.bowDraw.rq; }
+
+    static void verifyBowDrawReplay(const Pose& source, Pose& scratchPose, bool expectPopulated,
+                                      bool scratchWasDirty) {
+      const auto expected=legacy(source);
+      auto checkCopy=[&](Pose& scratch, const char* label, bool checkZeroCapWhenEmpty) {
+        const bool sameData=
+          (scratch.bowDraw.heldRel.size()==source.bowDraw.heldRel.size()) &&
+          (scratch.bowDraw.ownRel.size()==source.bowDraw.ownRel.size()) &&
+          (scratch.bowDraw.held==source.bowDraw.held) &&
+          (scratch.bowDraw.ownHeld==source.bowDraw.ownHeld) &&
+          (scratch.bowDraw.ownStarted==source.bowDraw.ownStarted) &&
+          (scratch.bowDraw.leadFrozen==source.bowDraw.leadFrozen) &&
+          (std::memcmp(&scratch.bowDraw.clavHeld,&source.bowDraw.clavHeld,sizeof(Tempest::Matrix4x4))==0) &&
+          (std::memcmp(&scratch.bowDraw.quiverOfNeck,&source.bowDraw.quiverOfNeck,sizeof(Tempest::Matrix4x4))==0);
+        if(!sameData) {
+          std::fprintf(stderr,"FAIL: %s did not preserve BowDraw state\n",label);
+          std::exit(EXIT_FAILURE);
+          }
+        for(size_t i=0;i<source.bowDraw.heldRel.size();++i)
+          if(std::memcmp(scratch.bowDraw.heldRel[i].data(),source.bowDraw.heldRel[i].data(),16*sizeof(float))!=0) {
+            std::fprintf(stderr,"FAIL: %s did not preserve heldRel contents\n",label);
+            std::exit(EXIT_FAILURE);
+            }
+        for(size_t i=0;i<source.bowDraw.ownRel.size();++i)
+          if(std::memcmp(scratch.bowDraw.ownRel[i].data(),source.bowDraw.ownRel[i].data(),16*sizeof(float))!=0) {
+            std::fprintf(stderr,"FAIL: %s did not preserve ownRel contents\n",label);
+            std::exit(EXIT_FAILURE);
+            }
+        if(!expectPopulated) {
+          if(!scratch.bowDraw.heldRel.empty() || !scratch.bowDraw.ownRel.empty()) {
+            std::fprintf(stderr,"FAIL: %s left non-empty BowDraw buffers before first use\n",label);
+            std::exit(EXIT_FAILURE);
+            }
+          if(checkZeroCapWhenEmpty &&
+             (scratch.bowDraw.heldRel.capacity()!=0 || scratch.bowDraw.ownRel.capacity()!=0)) {
+            std::fprintf(stderr,"FAIL: %s allocated BowDraw buffers before first use\n",label);
+            std::exit(EXIT_FAILURE);
+            }
+          } else {
+          if(scratch.bowDraw.heldRel.capacity()==0 || scratch.bowDraw.ownRel.capacity()==0 ||
+             scratch.bowDraw.heldRel.data()==source.bowDraw.heldRel.data() ||
+             scratch.bowDraw.ownRel.data()==source.bowDraw.ownRel.data()) {
+            std::fprintf(stderr,"FAIL: %s did not maintain independent populated BowDraw buffers\n",label);
+            std::exit(EXIT_FAILURE);
+            }
+          }
+        const auto actual=replay(scratch,source);
+        if(actual.size()!=expected.size()) {
+          std::fprintf(stderr,"FAIL: %s replay bone count mismatch\n",label);
+          std::exit(EXIT_FAILURE);
+          }
+        for(size_t b=0;b<actual.size();++b)
+          for(size_t i=0;i<16;++i)
+            if(std::memcmp(&actual[b].data()[i],&expected[b].data()[i],sizeof(float))!=0) {
+              std::fprintf(stderr,"FAIL: %s replay diverged from legacy oracle at bone=%zu comp=%zu\n",label,b,i);
+              std::exit(EXIT_FAILURE);
+              }
+        };
+
+      Pose tagScratch(source,Pose::OriginReplayTag{});
+      checkCopy(tagScratch,"OriginReplayTag",true);
+      scratchPose.copyOriginReplayFrom(source);
+      checkCopy(scratchPose,"copyOriginReplayFrom",!scratchWasDirty);
+      }
   private:
     static std::vector<Tempest::Matrix4x4> replay(Pose& scratch, const Pose& source) {
       auto object=source.pos;
@@ -2695,6 +2765,151 @@ void testOriginReplayHierarchySeed() {
     }
   }
 
+void testOriginReplayBowDrawVariants() {
+  auto source=hierarchy();
+  auto add=[&](const char* name, int16_t parent, Tempest::Matrix4x4 local) {
+    zenkit::ModelHierarchyNode node; node.name=name; node.parent_index=parent;
+    std::memcpy(&node.transform,&local,sizeof(local)); source.nodes.push_back(node);
+    return source.nodes.size()-1;
+    };
+  const auto spine2=add("BIP01 SPINE2",3,at(0,8,0));
+  for(const size_t bone:{size_t(4),size_t(6)}) source.nodes[bone].parent_index=int16_t(spine2);
+  const auto rClav=add("BIP01 R CLAVICLE",4,at(-6,0,0));
+  source.nodes[9].parent_index=int16_t(rClav);
+  auto arrow=at(0,2,0); arrow.rotateOY(180);
+  const auto rightSlot=add("ZS_RIGHTHAND",11,arrow);
+  const auto leftSlot=add("ZS_LEFTHAND",8,at(0,1,0));
+  Skeleton skeleton(asset::fromZenKit(source),nullptr,"BOW_ORIGIN_REPLAY.MDS");
+
+  AnimationSolver solver;
+  solver.setSkeleton(&skeleton);
+  Animation::Sequence reloadSeq;
+  reloadSeq.name=BowDraw::ReloadAnim;
+  reloadSeq.layer=1;
+  reloadSeq.animCls=Animation::Loop;
+  reloadSeq.ownReload=true;
+  reloadSeq.reloadAnim=true;
+  reloadSeq.data=std::make_shared<Animation::AnimData>();
+  {
+    auto& data=*reloadSeq.data;
+    data.numFrames=32;
+    data.fpsRate=30.f;
+    for(size_t b=0;b<skeleton.nodes.size();++b)
+      data.nodeIndex.push_back(uint32_t(b));
+    for(size_t f=0;f<data.numFrames;++f) {
+      const float s=float(f)/float(data.numFrames-1);
+      for(auto b:data.nodeIndex) {
+        auto local=skeleton.nodes[b].tr;
+        if(b==spine2) local.rotateOY(10.f*s);
+        if(b==5) local.rotateOY(-6.f*s);
+        if(b==11) local.translate(0.f,-2.f*s,-3.f*s);
+        asset::AnimationSample sample;
+        const auto q=IkMath::toQuat(IkMath::transpose(IkMath::rotationOf(local)));
+        sample.rotation={q.w,q.x,q.y,q.z};
+        sample.position={local.at(3,0),local.at(3,1),local.at(3,2)};
+        data.samples.push_back(sample);
+        }
+      }
+    data.setupMoveTr();
+  }
+
+  auto object=at(24023.61328125f,1122.7470703125f,-10364.30859375f);
+  object.rotateOY(74); object.scale(.9f,1.f,1.f);
+
+  std::vector<size_t> mapped;
+  for(size_t b=0;b<skeleton.nodes.size();++b)
+    if(b!=20 && b!=rightSlot && b!=leftSlot) mapped.push_back(b);
+  std::vector<Tempest::Matrix4x4> physical;
+  auto native=at(24020,1200,-10360); native.rotateOX(49); native.rotateOY(-33); native.scale(.9f,1.f,1.f);
+  for(const auto& bone:skeleton.tr) physical.push_back(native*bone);
+
+  auto makeDirtyScratch=[&](Pose& scratch) {
+    scratch.setSkeleton(&skeleton);
+    scratch.setObjectMatrix(at(10,0,10),true);
+    scratch.update(500,true);
+    BowDraw::Input drawIn;
+    drawIn.active=true; drawIn.ready=true; drawIn.draw=.6f; drawIn.span=40.f; drawIn.arrow=true;
+    drawIn.hasString=true; drawIn.stringRest={0,0,0}; drawIn.stringPull={-40,0,0};
+    drawIn.stringHigh={0,2,0}; drawIn.bowAxis={0,1,0}; drawIn.dt=200;
+    scratch.updateBowDraw(drawIn);
+    scratch.update(516,true);
+    require(PoseOriginReplayContract::bowHeldCap(scratch)>0,"dirty scratch fixture must allocate heldRel");
+    };
+
+  // 1) Before first use: valid BowDraw, never drawn -> empty buffers preserved across replay copies
+  {
+    Pose pose;
+    pose.setSkeleton(&skeleton);
+    pose.setObjectMatrix(object,true);
+    require(pose.bowDrawIk().isValid(),"bow origin-replay fixture must have valid BowDraw");
+    require(pose.startAnim(solver,&reloadSeq,0,BS_UNCONSCIOUS,Pose::Force,1000),"own-reload clip must start");
+    pose.update(1000,true);
+    require(PoseOriginReplayContract::bowHeldCap(pose)==0 && PoseOriginReplayContract::bowOwnCap(pose)==0,
+            "before first use, BowDraw must keep zero matrix heap capacity");
+    require(pose.setRagdollPose(&skeleton,physical,mapped),"far-world physical overlay must set before BowDraw use");
+    pose.update(1016,true);
+
+    testOriginReplayCopy(pose);
+    Pose freshScratch;
+    PoseOriginReplayContract::verifyBowDrawReplay(pose,freshScratch,false,false);
+    Pose dirtyScratch;
+    makeDirtyScratch(dirtyScratch);
+    PoseOriginReplayContract::verifyBowDrawReplay(pose,dirtyScratch,false,true);
+    }
+
+  // 2) Mid own-clip reload: capture -> Frame 1 (reload=0.15) -> Frame 2 (reload=0.50)
+  {
+    Pose pose;
+    pose.setSkeleton(&skeleton);
+    pose.setObjectMatrix(object,true);
+    require(pose.startAnim(solver,&reloadSeq,0,BS_UNCONSCIOUS,Pose::Force,1000),"own-reload clip must start");
+    pose.update(1000,true);
+
+    BowDraw::Input drawIn;
+    drawIn.active=true; drawIn.ready=true; drawIn.draw=.75f; drawIn.span=40.f; drawIn.arrow=true;
+    drawIn.hasString=true; drawIn.stringRest={0,0,0}; drawIn.stringPull={-40,0,0};
+    drawIn.stringHigh={0,2,0}; drawIn.bowAxis={0,1,0}; drawIn.dt=200;
+    pose.updateBowDraw(drawIn);
+    pose.update(1016,true);
+
+    BowDraw::Input reloadIn;
+    reloadIn.active=true; reloadIn.ready=false; reloadIn.draw=0.f; reloadIn.span=40.f;
+    reloadIn.reload=0.15f; reloadIn.reloadTime=1.f; reloadIn.arrow=true;
+    reloadIn.hasString=true; reloadIn.stringRest={0,0,0}; reloadIn.stringPull={-40,0,0};
+    reloadIn.stringHigh={0,2,0}; reloadIn.bowAxis={0,1,0};
+    reloadIn.quiverKnown=true;
+    reloadIn.quiverNow=at(-20.f,-40.f,-15.f);
+    reloadIn.quiverClip=at(-18.f,-35.f,-12.f);
+    reloadIn.dt=16;
+    pose.updateBowDraw(reloadIn);
+    pose.update(1032,true);
+    require(PoseOriginReplayContract::bowOwnHeld(pose) && PoseOriginReplayContract::bowOwnStarted(pose),
+            "own-clip reload frame 1 must latch ownHeld and ownStarted");
+    require(PoseOriginReplayContract::bowRq(pose).own && PoseOriginReplayContract::bowRq(pose).tipIn<=0.f,
+            "own-clip reload frame 1 must populate rq.own=true and rq.tipIn<=0");
+
+    reloadIn.reload=0.50f;
+    pose.updateBowDraw(reloadIn);
+    pose.update(1048,true);
+    require(PoseOriginReplayContract::bowOwnHeld(pose) && PoseOriginReplayContract::bowOwnStarted(pose) &&
+            PoseOriginReplayContract::bowLeadFrozen(pose),
+            "own-clip reload frame 2 must retain ownHeld/ownStarted and latch leadFrozen");
+    require(PoseOriginReplayContract::bowHeldCap(pose)>0 && PoseOriginReplayContract::bowOwnCap(pose)>0,
+            "mid own-clip reload must have both heldRel and ownRel allocated");
+
+    require(pose.setRagdollPose(&skeleton,physical,mapped),"far-world physical overlay must set mid own-clip reload");
+    pose.update(1064,true);
+    require(PoseOriginReplayContract::bowOwnHeld(pose) && PoseOriginReplayContract::bowOwnStarted(pose) &&
+            PoseOriginReplayContract::bowLeadFrozen(pose),
+            "active physical overlay must retain latched own-clip reload state");
+
+    testOriginReplayCopy(pose);
+    Pose dirtyScratch;
+    makeDirtyScratch(dirtyScratch);
+    PoseOriginReplayContract::verifyBowDrawReplay(pose,dirtyScratch,true,true);
+    }
+  }
+
 void testPoseFarWorldAttachments() {
   // Independent column-wise Gaussian solve of P * local = child; no homogeneous inverse.
   auto relative=[](const Tempest::Matrix4x4& parent, const Tempest::Matrix4x4& child) {
@@ -3195,6 +3410,7 @@ int main(int argc, const char** argv) {
     testPhysicalVelocityHandoff();
     testPoseFarWorldAttachments();
     testOriginReplayHierarchySeed();
+    testOriginReplayBowDrawVariants();
     testFiniteRecoveryHierarchy();
     testBenchmarkSleepPolicy();
     testDropSleepWake();

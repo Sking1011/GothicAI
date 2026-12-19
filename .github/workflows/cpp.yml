@@ -166,6 +166,7 @@ jobs:
             gothic-mechanics-contract \
             gothic-aiqueue-contract \
             gothic-pose-contract \
+            gothic-bowdraw-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-npc-server-deed-contract \
@@ -252,6 +253,7 @@ jobs:
             gothic-mechanics-contract
             gothic-aiqueue-contract
             gothic-pose-contract
+            gothic-bowdraw-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-npc-server-deed-contract
