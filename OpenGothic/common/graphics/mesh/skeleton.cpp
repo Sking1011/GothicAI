@@ -131,5 +131,5 @@ void Skeleton::mkSkeleton(const Tempest::Matrix4x4 &mt, size_t parent) {
 
 size_t Skeleton::probeCpuBytes() const {
   return sizeof(*this)+nodes.capacity()*sizeof(Node)+rootNodes.capacity()*sizeof(size_t)+
-         tr.capacity()*sizeof(tr[0])+reachRigSlot.cachedBytes();
+         tr.capacity()*sizeof(tr[0])+reachRigSlot.cachedBytes()+footIkRigSlot.cachedBytes();
   }

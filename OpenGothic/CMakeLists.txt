@@ -488,6 +488,10 @@ if(UNIX)
   add_executable(gothic-reach-rig-contract EXCLUDE_FROM_ALL tests/reach_rig_contract.cpp)
   target_link_libraries(gothic-reach-rig-contract PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-reach-rig-contract PRIVATE -Wall -Wconversion -Werror)
+  # Shared immutable FootIk::Rig on Skeleton: footprint, zero-alloc warm bind/copy, concurrency, mask/capture/apply parity & paired latency; no game data.
+  add_executable(gothic-footik-rig-contract EXCLUDE_FROM_ALL tests/footik_rig_contract.cpp)
+  target_link_libraries(gothic-footik-rig-contract PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-footik-rig-contract PRIVATE -Wall -Wconversion -Werror)
   # Flat Society::PlaceIndex parity fuzz & farm-chair stress benchmark; no game data.
   add_executable(gothic-placeindex-contract EXCLUDE_FROM_ALL tests/placeindex_contract.cpp)
   target_link_libraries(gothic-placeindex-contract PRIVATE society-core)
