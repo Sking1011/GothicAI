@@ -1187,19 +1187,19 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
     const size_t herbSym  = resolveSymbol(*world, "empty_game:meadow_herb");
     const size_t torchSym = resolveSymbol(*world, "ItLsTorchburning");
 
-    Item* p0  = world->addItem(makeVItem(100u, "empty_game:traveler_blade", 10.f, 50.f, 10.f));
-    Item* p1  = world->addItem(makeVItem(101u, "empty_game:meadow_herb",    20.f, 50.f, 10.f));
-    Item* np0 = world->addItem(bladeSym, Tempest::Vec3{30.f, 50.f, 10.f});
+    Item* np0 = world->addItem(bladeSym, Tempest::Vec3{10.f, 50.f, 10.f});
+    Item* np1 = world->addItem(herbSym,  Tempest::Vec3{20.f, 50.f, 10.f});
+    Item* np2 = world->addItem(bladeSym, Tempest::Vec3{30.f, 50.f, 10.f});
     Item* d0  = world->addItemDyn(herbSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
     Item* t0  = world->addItemDyn(torchSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
-    CHECK(p0 && p1 && np0 && d0 && t0);
-    if(!p0 || !p1 || !np0 || !d0 || !t0)
+    CHECK(np0 && np1 && np2 && d0 && t0);
+    if(!np0 || !np1 || !np2 || !d0 || !t0)
       return;
     CHECK(t0->isTorchBurn());
 
-    // Pre-take p0 before saving so save contains a mix of placed, non-placed, dynamic, torch, and unlinked slot.
-    auto preTaken = world->takeItem(*p0);
-    CHECK(preTaken.get() == p0);
+    // Pre-take np0 before saving so save contains non-placed, dynamic, and ItemTorchBurning items.
+    auto preTaken = world->takeItem(*np0);
+    CHECK(preTaken.get() == np0);
     assertItemArrBijection(wobj);
     expectedCount = wobj.itmCount();
     CHECK(expectedCount == 4);
@@ -1230,7 +1230,7 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
       if(rwo.itm(i).isPlacedItem())
         ++placedCount;
       }
-    CHECK(placedCount == 1);
+    CHECK(placedCount == 0);
 
     // Take first, middle, and last loaded items.
     while(rwo.itmCount() > 0) {
@@ -1244,7 +1244,7 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
       }
   }
 
-  // 6b. Reload via World::load(fin), verify callback ordering + re-entrancy, and test setWorld/reset teardown.
+  // 6b. Reload via World::load(fin), verify callback ordering + re-entrancy, and 6c same-world placed-item reload + teardown.
   {
     auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
     auto* world = session->world();
@@ -1268,16 +1268,12 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
       CHECK(wobj.itmCount() == expectedCount);
       assertItemArrBijection(wobj);
 
-      size_t torchCount  = 0;
-      size_t placedCount = 0;
+      size_t torchCount = 0;
       for(size_t i = 0; i < wobj.itmCount(); ++i) {
         if(wobj.itm(i).isTorchBurn())
           ++torchCount;
-        if(wobj.itm(i).isPlacedItem())
-          ++placedCount;
         }
       CHECK(torchCount == 1);
-      CHECK(placedCount == 1);
 
       // Callback pre-consistency & re-entrancy inside SpyGameRules::onWldItemRemoved.
       if(wobj.itmCount() >= 2) {
@@ -1319,6 +1315,62 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
         assertItemArrBijection(wobj);
         }
     }
+
+    // 6c. Same-world World::load(fin) placed-item round-trip (placedItems lives on this World instance).
+    session->setWorld(std::make_unique<World>(*session, *session->rules(), "meadow.zen", true, [](int) {}));
+    CHECK(session->world() != nullptr);
+    if(session->world() != nullptr) {
+      World* placedWorld = session->world();
+      auto&  placedWobj  = WorldTakeItemContract::wobj(*placedWorld);
+      Item* p0 = placedWorld->addItem(makeVItem(100u, "empty_game:traveler_blade", 10.f, 50.f, 10.f));
+      Item* p1 = placedWorld->addItem(makeVItem(101u, "empty_game:meadow_herb",    20.f, 50.f, 10.f));
+      CHECK(p0 != nullptr && p1 != nullptr);
+      if(p0 != nullptr && p1 != nullptr) {
+        auto takenP0 = placedWorld->takeItem(*p0);
+        CHECK(takenP0.get() == p0);
+        CHECK(WorldTakeItemContract::placedItems(placedWobj).size() == 2);
+        CHECK(WorldTakeItemContract::placedItems(placedWobj)[0].item == nullptr);
+        CHECK(placedWobj.itmCount() == 1);
+        assertItemArrBijection(placedWobj);
+
+        std::vector<uint8_t> placedSaveBytes;
+        {
+          Tempest::MemWriter writer(placedSaveBytes);
+          Serialize          fout(writer);
+          Tempest::Pixmap    emptyThumb;
+          session->save(fout, "TakeItem Placed SaveLoad", emptyThumb);
+        }
+        CHECK(!placedSaveBytes.empty());
+
+        {
+          Tempest::MemReader reader(placedSaveBytes);
+          Serialize          fin(reader);
+          const auto         hdr = SaveGameHeader::load(fin, nullptr);
+          CHECK(hdr.isCompatible());
+          fin.setGlobalVersion(hdr.version);
+          placedWorld->load(fin);
+        }
+
+        CHECK(placedWobj.itmCount() == 1);
+        assertItemArrBijection(placedWobj);
+        if(placedWobj.itmCount() == 1) {
+          Item* reloadedPlaced = &placedWobj.itm(0);
+          CHECK(reloadedPlaced->isPlacedItem());
+          CHECK(WorldTakeItemContract::placedItems(placedWobj).size() == 2);
+          if(WorldTakeItemContract::placedItems(placedWobj).size() == 2) {
+            CHECK(WorldTakeItemContract::placedItems(placedWobj)[0].item == nullptr);
+            CHECK(WorldTakeItemContract::placedItems(placedWobj)[1].item == reloadedPlaced);
+            }
+          const modkit::EntityId p1Eid = reloadedPlaced->entityId();
+          auto takenP1 = placedWorld->takeItem(*reloadedPlaced);
+          CHECK(takenP1.get() == reloadedPlaced);
+          assertItemTakenState(*placedWorld, *takenP1, p1Eid);
+          if(WorldTakeItemContract::placedItems(placedWobj).size() == 2)
+            CHECK(WorldTakeItemContract::placedItems(placedWobj)[1].item == nullptr);
+          CHECK(placedWobj.itmCount() == 0);
+          }
+        }
+      }
 
     // Teardown via GameSession::setWorld with populated itemArr (including ItemTorchBurning).
     session->setWorld(std::make_unique<World>(*session, *session->rules(), "meadow.zen", true, [](int) {}));
