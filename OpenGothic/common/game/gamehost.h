@@ -179,7 +179,8 @@ class GameHost {
       static const std::vector<ItmFlags> empty;
       return empty;
       }
-    virtual void tick(uint64_t) {}
+    // False means no simulation time elapsed. Skip movement and animation.
+    virtual bool tick(uint64_t) { return true; }
     virtual void updateAnimation(uint64_t) {}
 
     // A loading session need not be the current session. Keep its identity;

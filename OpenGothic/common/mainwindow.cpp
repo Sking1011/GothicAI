@@ -1025,7 +1025,7 @@ void MainWindow::onMarvinKey() {
     }
   }
 
-uint64_t MainWindow::tick() {
+std::optional<uint64_t> MainWindow::tick() {
   // before every early return: the socket is read in menus, loading, video and pause too
   handMotion.tick();
   auto time = Application::tickCount();
@@ -1088,11 +1088,14 @@ uint64_t MainWindow::tick() {
   inventory.tick(dt);
   crafting.tick(dt);
   modPanel.tick(dt);
-  SimulationStep::worldPlayerStep(dt,player,[&] {
+  if(!SimulationStep::worldPlayerStep(dt,player,[&] {
     if(document.isActive() || crafting.isActive() || modPanel.isActive())
       clearInput();
     tickMouse(dt);
-    });
+    })) {
+    update();
+    return std::nullopt;
+    }
 
   // aiming by hand in a window: the mouse is caught as in full screen
   const bool catchMouse = aimCatchesMouse() && !SystemApi::isFullscreen(hwnd());
@@ -1566,9 +1569,10 @@ void MainWindow::render(){
       once player position is updated, animation bones(cameraBone in particular) can be updated
       lastly - camera position
       */
-    const uint64_t dt = [&] { FrameProfile::Scope timing(FrameProfile::Zone::Tick); return tick(); }();
+    const auto step = [&] { FrameProfile::Scope timing(FrameProfile::Zone::Tick); return tick(); }();
+    const uint64_t dt = step.value_or(0);
     profile.simulation(dt);
-    const bool capture=[&] {
+    const bool capture=step && [&] {
       FrameProfile::Scope timing(FrameProfile::Zone::FinishStep);
       return SimulationStep::finishStep(dt,player,[&] { FrameProfile::Scope cameraTiming(FrameProfile::Zone::Camera); tickCamera(dt); });
       }();

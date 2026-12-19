@@ -106,7 +106,7 @@ class MainWindow : public Tempest::Window {
     uint32_t             frameW() const;
     uint32_t             frameH() const;
 
-    uint64_t tick();
+    std::optional<uint64_t> tick();
     void     tickCamera(uint64_t dt);
     void     isDialogClosed(bool& ret);
 

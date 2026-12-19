@@ -992,7 +992,7 @@ void Gothic::cancelLoading() {
     }
   }
 
-void Gothic::tick(uint64_t dt) {
+bool Gothic::tick(uint64_t dt) {
   if(pendingChapter){
     if(!isInDialog()) {
       onIntroChapter(chapter);
@@ -1003,8 +1003,7 @@ void Gothic::tick(uint64_t dt) {
   // before world tick: queued external AI commands apply in the same frame
   onTick(dt);
   settings.refreshPhysicsFlags();
-  if(game)
-    game->tick(dt);
+  return !game || game->tick(dt);
   }
 
 void Gothic::updateAnimation(uint64_t dt) {

@@ -1559,8 +1559,8 @@ void World::scaleTime(uint64_t& dt) {
   globFx->scaleTime(dt);
   }
 
-void World::tick(uint64_t dt) {
-  uint64_t installed=0;
+bool World::preparePhysicsStep(uint64_t dt,uint64_t& installed) {
+  installed=0;
   if(npcPlayer && wdynamic->movingTerrain() && transfer.phase==Transfer::Idle) {
     auto& window=wdynamic->terrainWindow();
     const auto started=LoadProbe::now();
@@ -1570,7 +1570,7 @@ void World::tick(uint64_t dt) {
     if(wdynamic->collision().terrainQueries()->starting())
       window.prime(area);
     else if(!window.canAdvance(area))
-      return;
+      return false;
     if(LoadProbe::enabled() && before!=window.installs())
       installed=window.installs();
     if(LoadProbe::enabled() && tickCount()%500<dt) {
@@ -1580,6 +1580,10 @@ void World::tick(uint64_t dt) {
                       " peak_pair=",s.peakSurfaceBytes," peak_pages=",s.peakBytes);
       }
     }
+  return true;
+  }
+
+void World::tick(uint64_t dt,uint64_t installed) {
   if(LoadProbe::enabled() && tickCount()%500<dt) {
     double rss=0,footprint=0;
     LoadProbe::processMb(rss,footprint);

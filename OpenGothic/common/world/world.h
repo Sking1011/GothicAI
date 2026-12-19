@@ -323,7 +323,8 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     auto                 bspBounds() const -> std::pair<Tempest::Vec3,Tempest::Vec3>;
 
     void                 scaleTime(uint64_t& dt);
-    void                 tick(uint64_t dt);
+    bool                 preparePhysicsStep(uint64_t dt, uint64_t& installed);
+    void                 tick(uint64_t dt, uint64_t installed=0);
     uint64_t             tickCount() const override { return tickCountPtr!=nullptr ? *tickCountPtr : implTickCount(); }
     void                 setDayTime(int32_t h,int32_t min);
     gtime                time() const;

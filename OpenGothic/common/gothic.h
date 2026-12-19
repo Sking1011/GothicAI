@@ -190,7 +190,7 @@ class Gothic final : public GameServices, public GameHost {
     void         startSave(Tempest::Texture2d&& tex, const std::function<std::unique_ptr<GameSession>(std::unique_ptr<GameSession>&&)> f);
     void         cancelLoading();
 
-    void         tick(uint64_t dt) override;
+    bool         tick(uint64_t dt) override;
 
     void         updateAnimation(uint64_t dt) override;
     void         quickSave();

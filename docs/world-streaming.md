@@ -14,7 +14,7 @@ Status: step 1 (streaming one `NEWWORLD` over pieces 64 m) started 2026-10-30. [
 
 - **Buildings, doors, platforms and water.** [TerrainObjects](../OpenGothic/common/physics/terrainobjects.h) selects collision by transformed bounds. A platform keeps its body while it overlaps the window. [WaterGrid](../OpenGothic/common/physics/watergrid.h), water sensors and the rigid cloth fallback follow the same publication as land. Ice uses the latest frost cells. Check with `gothic-physics-contract` and `gothic-worldcollision-chunks-contract`. Shared model shapes remain cached. See [stage 5](../reports/engine/2026-12-18-physics-streaming/stage-5.md).
 
-- **Moving physics window.** `World::terrainDemand` selects mandatory cells and a reserve around the hero. [TerrainWindow](../OpenGothic/common/physics/terrainwindow.h) reads missing WCP blocks on two workers. Queries and the solver switch together at a step boundary. The last valid pose stays supported when the next area is late. See the [stage 4 checks and limits](../reports/engine/2026-12-18-physics-streaming/stage-4.md).
+- **Moving physics window.** `World::terrainDemand` selects mandatory cells and a reserve around the hero. [TerrainWindow](../OpenGothic/common/physics/terrainwindow.h) reads missing WCP blocks on two workers. Queries and the solver switch together at a step boundary. If mandatory terrain is late during movement, the session clock, rules, movement and animation wait together. Rendering continues and the next frame retries. See the [stage 4 checks and limits](../reports/engine/2026-12-18-physics-streaming/stage-4.md).
 
 - **Queries beyond the active terrain.** The headless D4 bench accepts `OPENGOTHIC_TERRAIN_QUERY_CELL=3,-2` for a fixed window in NEWWORLD. Leave it unset when using the moving window. [TerrainQueries](../OpenGothic/common/physics/terrainqueries.h) combines detached terrain shapes with live objects. Missing coverage queues a request. Synchronous actions require preparation. The bench keeps a full CPU query snapshot for gameplay and registers a subset of landscape collision with the solver. Check with `gothic-worldcollision-chunks-contract --d4` and `gothic-wayheights-contract --terrain`. See [results and limitations](../reports/engine/2026-12-18-physics-streaming/stage-3.md).
 
@@ -60,6 +60,8 @@ Answers to research questions, 2026-10-30. The user accepted the proposed option
 Irdorat remains a separate world, there they sail on a ship. Degradability in the future – hybrid: the original mesh until the place was hit, local SDF for funnels, pre-cut buildings. Streaming solutions should not close this path: a piece of 64 m remains a unit that can be rebuilt.
 
 ## Plan and log
+
+2026-12-19 — [Physics streaming in Khorinis](../reports/engine/2026-12-18-physics-streaming/stage-9.md). Check terrain readiness before the session advances time. Both the windowed client and headless runner skip the rest of a stalled step. Teleportation keeps ticking during transit.
 
 2026-12-18 — [Khorinis on Windows](../reports/engine/2026-12-18-physics-streaming/stage-9.md#повторный-замер-на-windows). Batched placement removal, reduced mesh scratch allocations and shared the coverage camera across the NPC pass. With `OPENGOTHIC_LOADPROBE=1`, match `[physics-install]` to `[physics-after-install]` by ID for ordinary movement. The latter reports the whole following step.
 

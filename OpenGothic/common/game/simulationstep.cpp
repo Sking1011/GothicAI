@@ -11,16 +11,21 @@
 #include "world/objects/npc.h"
 #include "world/world.h"
 
-void SimulationStep::worldPlayerStep(uint64_t dt, PlayerControl& player,
+bool SimulationStep::worldPlayerStep(uint64_t dt, PlayerControl& player,
                                       const std::function<void()>& afterFocus) {
   BodyController::pumpWatchdogs();
-  BodyObservations::beginStep(BodyObservations::currentStep()+1);
+  const auto previous=BodyObservations::currentStep();
+  BodyObservations::beginStep(previous+1);
   Bench::beforeWorldTick(dt);
-  GameHost::inst().tick(dt);
+  if(!GameHost::inst().tick(dt)) {
+    BodyObservations::beginStep(previous);
+    return false;
+    }
   player.tickFocus();
   if(afterFocus)
     afterFocus();
   player.tickMove(dt);
+  return true;
   }
 
 bool SimulationStep::finishStep(uint64_t dt, PlayerControl& player,
