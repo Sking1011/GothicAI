@@ -107,6 +107,7 @@ class Skeleton final {
 
     const RigCacheSlot&             reachRigCache() const { return reachRigSlot; }
     const RigCacheSlot&             footIkRigCache() const { return footIkRigSlot; }
+    const RigCacheSlot&             aimWalkRigCache() const { return aimWalkRigSlot; }
 
     void                            debug() const;
 
@@ -116,6 +117,7 @@ class Skeleton final {
     SkeletonProfile  profile;
     RigCacheSlot     reachRigSlot;
     RigCacheSlot     footIkRigSlot;
+    RigCacheSlot     aimWalkRigSlot;
 
     void mkSkeleton();
     void mkSkeleton(const Tempest::Matrix4x4& mt,size_t parent);

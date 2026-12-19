@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "animation.h"
@@ -51,13 +53,13 @@ class AimWalk final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
-    bool           isActive() const { return (weight>0.f || stopping) && seq!=nullptr; }
-    bool           isStopping() const { return stopping; }
-    bool           needsApply() const { return armed; }
-    float          blendWeight() const { return weight; }
+    bool           isValid() const { return rig != nullptr; }
+    bool           isActive() const { return rig != nullptr && (weight>0.f || stopping) && seq!=nullptr; }
+    bool           isStopping() const { return rig != nullptr && stopping; }
+    bool           needsApply() const { return rig != nullptr && armed; }
+    float          blendWeight() const { return rig != nullptr ? weight : 0.f; }
     // cm the steps lower the pelvis from the stance (the last pose)
-    float          lowered() const { return std::max(drop,0.f); }
+    float          lowered() const { return rig != nullptr ? std::max(drop,0.f) : 0.f; }
 
     // Moves the steps on; true if the pose has to be rebuilt
     bool           update(const Input& in);
@@ -77,19 +79,17 @@ class AimWalk final {
     static Probe   playerProbe;   // filled every frame for the hero
 
   private:
+    friend struct AimWalkRigContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
     float          cycle() const;                 // ms
     float          rate() const;                  // the cycle's time per real time
     bool           sample(float at, size_t node, asset::AnimationSample& out) const;
     float          hipsYaw(const Tempest::Matrix4x4* tr) const;
     float          chestYaw(const Tempest::Matrix4x4* tr) const;
 
-    const Skeleton*            skeleton = nullptr;
-    bool                       valid    = false;
-    size_t                     root = size_t(-1), pelvis = size_t(-1), spine = size_t(-1), spine1 = size_t(-1), spine2 = size_t(-1);
-    size_t                     lThigh = size_t(-1), rThigh = size_t(-1), lArm = size_t(-1), rArm = size_t(-1);
-    size_t                     lFoot = size_t(-1), rFoot = size_t(-1);
-    std::vector<size_t>        legsTree;              // the thighs and down, parents first
-    std::vector<size_t>        spineTree, spine1Tree, spine2Tree;
+    std::shared_ptr<const Rig> rig;
     std::vector<int>           seqNode;               // node -> its index in the steps' animation, -1
 
     const Animation::Sequence* seq    = nullptr;
@@ -104,8 +104,6 @@ class AimWalk final {
     float                      resumeWeight = 0, resumePhase = 0;
     size_t                     support = 0;
     struct Leg final {
-      size_t thigh = size_t(-1), calf = size_t(-1), foot = size_t(-1), toe = size_t(-1);
-      std::vector<size_t> thighTree, calfTree, footTree;
       Tempest::Matrix4x4 raw, final, previousRaw, previousFinal, from, anchor;
       Tempest::Vec3 goal;
       Tempest::Vec3 correction;

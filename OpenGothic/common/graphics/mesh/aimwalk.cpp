@@ -3,9 +3,14 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include "animmath.h"
 #include "ikmath.h"
@@ -60,77 +65,216 @@ void AimWalk::setEnabled(bool e) {
   Log::i("aimwalk: ", e ? "on" : "off");
   }
 
-void AimWalk::setSkeleton(const Skeleton* sk) {
-  *this = AimWalk();
-  skeleton = sk;
-  if(sk==nullptr)
-    return;
+struct AimWalk::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
 
-  auto& nodes = sk->nodes;
-  auto  find  = [&](std::string_view name) {
+  struct LegRig final {
+    size_t thigh = size_t(-1), calf = size_t(-1), foot = size_t(-1), toe = size_t(-1);
+    Span   thighTree, calfTree, footTree;
+    };
+
+  size_t                numBones = 0;
+  size_t                root = size_t(-1), pelvis = size_t(-1), spine = size_t(-1), spine1 = size_t(-1), spine2 = size_t(-1);
+  size_t                lThigh = size_t(-1), rThigh = size_t(-1), lArm = size_t(-1), rArm = size_t(-1);
+  size_t                lFoot = size_t(-1), rFoot = size_t(-1);
+  std::array<LegRig, 2> feet;
+  Span                  parents;
+  Span                  legsTree, spineTree, spine1Tree, spine2Tree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t parentOf(size_t bone) const noexcept {
+    if(bone >= parents.count)
+      return size_t(-1);
+    const uint16_t p = treeData[parents.offset + bone];
+    return p == uint16_t(-1) ? size_t(-1) : size_t(p);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const AimWalk::Rig> AimWalk::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
+
+  const auto& nodes = sk->nodes;
+  auto find = [&](std::string_view name) {
     for(size_t i=0; i<nodes.size(); ++i)
       if(nodes[i].name==name)
         return i;
     return size_t(-1);
     };
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  depth = [&](size_t id) {
-    size_t d = 0;
-    for(size_t i=nodes[id].parent; i<nodes.size(); i=nodes[i].parent)
+  auto depth = [&](size_t id) -> uint16_t {
+    uint16_t d = 0;
+    for(size_t i=nodes[id].parent, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       ++d;
     return d;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
-    std::stable_sort(out.begin(),out.end(),[&](size_t a, size_t b){ return depth(a)<depth(b); });
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
 
-  root   = find("BIP01");
-  pelvis = find("BIP01 PELVIS");
-  spine  = find("BIP01 SPINE");
-  spine1 = find("BIP01 SPINE1");
-  spine2 = find("BIP01 SPINE2");
-  lThigh = find("BIP01 L THIGH");
-  rThigh = find("BIP01 R THIGH");
-  lArm   = find("BIP01 L UPPERARM");
-  rArm   = find("BIP01 R UPPERARM");
-  lFoot  = find("BIP01 L FOOT");
-  rFoot  = find("BIP01 R FOOT");
+  const size_t root   = find("BIP01");
+  const size_t pelvis = find("BIP01 PELVIS");
+  const size_t spine  = find("BIP01 SPINE");
+  const size_t spine1 = find("BIP01 SPINE1");
+  const size_t spine2 = find("BIP01 SPINE2");
+  const size_t lThigh = find("BIP01 L THIGH");
+  const size_t rThigh = find("BIP01 R THIGH");
+  const size_t lArm   = find("BIP01 L UPPERARM");
+  const size_t rArm   = find("BIP01 R UPPERARM");
+  const size_t lFoot  = find("BIP01 L FOOT");
+  const size_t rFoot  = find("BIP01 R FOOT");
   for(auto i:{root,pelvis,spine,spine1,spine2,lThigh,rThigh,lArm,rArm,lFoot,rFoot})
     if(i>=nodes.size())
-      return;
+      return nullptr;
   if(nodes[pelvis].parent!=root || nodes[spine].parent!=pelvis || nodes[spine1].parent!=spine ||
      nodes[spine2].parent!=spine1 || nodes[lThigh].parent!=pelvis || nodes[rThigh].parent!=pelvis ||
-     !isUnder(lFoot,lThigh) || !isUnder(rFoot,rThigh))
-    return;
+     !hasRootPath(root) || !isUnder(lFoot,lThigh) || !isUnder(rFoot,rThigh))
+    return nullptr;
+
   const char* calfNames[] = {"BIP01 L CALF", "BIP01 R CALF"};
   const char* toeNames [] = {"BIP01 L TOE0", "BIP01 R TOE0"};
-  for(size_t i=0; i<feet.size(); ++i) {
-    auto& f = feet[i];
+  std::array<Rig::LegRig, 2> legRigs{};
+  for(size_t i=0; i<legRigs.size(); ++i) {
+    auto& f = legRigs[i];
     f.thigh = i==0 ? lThigh : rThigh;
     f.foot  = i==0 ? lFoot  : rFoot;
     f.calf  = find(calfNames[i]);
     f.toe   = find(toeNames[i]);
     if(f.calf>=nodes.size() || !isUnder(f.calf,f.thigh) || !isUnder(f.foot,f.calf))
-      return;
-    tree(f.thigh,f.thighTree);
-    tree(f.calf, f.calfTree);
-    tree(f.foot, f.footTree);
+      return nullptr;
     }
-  tree(lThigh,legsTree);
-  tree(rThigh,legsTree);
-  std::stable_sort(legsTree.begin(),legsTree.end(),[&](size_t a, size_t b){ return depth(a)<depth(b); });
-  tree(spine, spineTree);
-  tree(spine1,spine1Tree);
-  tree(spine2,spine2Tree);
-  valid = true;
+
+  std::array<uint16_t, 256> stackDepths{};
+  std::vector<uint16_t>     heapDepths;
+  uint16_t*                 depths = stackDepths.data();
+  if(nodes.size()>stackDepths.size()) {
+    heapDepths.resize(nodes.size());
+    depths = heapDepths.data();
+    }
+  for(size_t i=0; i<nodes.size(); ++i)
+    depths[i] = depth(i);
+
+  size_t totalElems = nodes.size();
+  for(size_t i=0; i<nodes.size(); ++i) {
+    for(const auto& f:legRigs) {
+      if(isUnder(i,f.thigh))
+        totalElems += 2; // thighTree + legsTree
+      if(isUnder(i,f.calf))
+        ++totalElems;
+      if(isUnder(i,f.foot))
+        ++totalElems;
+      }
+    if(isUnder(i,spine))
+      ++totalElems;
+    if(isUnder(i,spine1))
+      ++totalElems;
+    if(isUnder(i,spine2))
+      ++totalElems;
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->numBones = nodes.size();
+  built->root     = root;
+  built->pelvis   = pelvis;
+  built->spine    = spine;
+  built->spine1   = spine1;
+  built->spine2   = spine2;
+  built->lThigh   = lThigh;
+  built->rThigh   = rThigh;
+  built->lArm     = lArm;
+  built->rArm     = rArm;
+  built->lFoot    = lFoot;
+  built->rFoot    = rFoot;
+  built->feet     = legRigs;
+  built->treeData.reserve(totalElems);
+
+  const uint32_t parentsOffset = uint32_t(built->treeData.size());
+  for(size_t i=0; i<nodes.size(); ++i)
+    built->treeData.push_back(nodes[i].parent<nodes.size() ? uint16_t(nodes[i].parent) : uint16_t(-1));
+  built->parents = {parentsOffset, uint32_t(nodes.size())};
+
+  auto appendTree = [&](size_t treeRoot) -> Rig::Span {
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,treeRoot))
+        built->treeData.push_back(uint16_t(i));
+    const uint32_t count = uint32_t(built->treeData.size()) - offset;
+    auto begin = built->treeData.begin() + std::ptrdiff_t(offset);
+    std::sort(begin, begin + std::ptrdiff_t(count), [&](uint16_t a, uint16_t b) {
+      if(depths[a]!=depths[b])
+        return depths[a]<depths[b];
+      return a<b;
+      });
+    return {offset, count};
+    };
+
+  for(auto& f:built->feet) {
+    f.thighTree = appendTree(f.thigh);
+    f.calfTree  = appendTree(f.calf);
+    f.footTree  = appendTree(f.foot);
+    }
+
+  const uint32_t legsOffset = uint32_t(built->treeData.size());
+  const auto     lSpan      = built->feet[0].thighTree;
+  const auto     rSpan      = built->feet[1].thighTree;
+  uint32_t       li         = 0;
+  uint32_t       ri         = 0;
+  while(li<lSpan.count && ri<rSpan.count) {
+    const uint16_t lVal = built->treeData[lSpan.offset + li];
+    const uint16_t rVal = built->treeData[rSpan.offset + ri];
+    if(depths[lVal]<=depths[rVal]) {
+      built->treeData.push_back(lVal);
+      ++li;
+      } else {
+      built->treeData.push_back(rVal);
+      ++ri;
+      }
+    }
+  while(li<lSpan.count) {
+    built->treeData.push_back(built->treeData[lSpan.offset + li]);
+    ++li;
+    }
+  while(ri<rSpan.count) {
+    built->treeData.push_back(built->treeData[rSpan.offset + ri]);
+    ++ri;
+    }
+  built->legsTree   = {legsOffset, uint32_t(built->treeData.size()) - legsOffset};
+  built->spineTree  = appendTree(spine);
+  built->spine1Tree = appendTree(spine1);
+  built->spine2Tree = appendTree(spine2);
+  return built;
+  }
+
+void AimWalk::setSkeleton(const Skeleton* sk) {
+  *this = AimWalk();
+  if(sk==nullptr)
+    return;
+
+  rig = sk->aimWalkRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
   }
 
 float AimWalk::cycle() const {
@@ -165,27 +309,28 @@ bool AimWalk::sample(float at, size_t node, asset::AnimationSample& out) const {
   }
 
 float AimWalk::hipsYaw(const Matrix4x4* tr) const {
-  const Vec3 d = position(tr[lThigh]) - position(tr[rThigh]);
+  const Vec3 d = position(tr[rig->lThigh]) - position(tr[rig->rThigh]);
   return std::atan2(d.z,d.x);
   }
 
 float AimWalk::chestYaw(const Matrix4x4* tr) const {
-  const Vec3 d = position(tr[lArm]) - position(tr[rArm]);
+  const Vec3 d = position(tr[rig->lArm]) - position(tr[rig->rArm]);
   return std::atan2(d.z,d.x);
   }
 
 bool AimWalk::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
+  const auto& r = *rig;
   if(in.legs!=seq) {
     seq = in.legs;
-    seqNode.assign(skeleton->nodes.size(),-1);
+    seqNode.assign(r.numBones,-1);
     if(seq!=nullptr && seq->data!=nullptr) {
       auto& d = *seq->data;
       for(size_t i=0; i<d.nodeIndex.size(); ++i)
         if(d.nodeIndex[i]<seqNode.size())
           seqNode[d.nodeIndex[i]] = int(i);
-      if(d.numFrames<2 || d.samples.size()<size_t(d.numFrames)*d.nodeIndex.size() || seqNode[root]<0 || seqNode[pelvis]<0)
+      if(d.numFrames<2 || d.samples.size()<size_t(d.numFrames)*d.nodeIndex.size() || seqNode[r.root]<0 || seqNode[r.pelvis]<0)
         seq = nullptr;
       }
     }
@@ -294,25 +439,25 @@ Vec3 AimWalk::move(uint64_t dt) const {
 
 void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample* base, const Matrix4x4& m) {
   twist = chest = drop = 0;
-  if(!valid || base==nullptr || numBones!=skeleton->nodes.size())
+  if(rig==nullptr || base==nullptr || numBones!=rig->numBones)
     return;
+  const auto& r = *rig;
   model = m;
   for(size_t i=0; i<feet.size(); ++i)
-    stancePoints[i] = position(tr[feet[i].foot]);
+    stancePoints[i] = position(tr[r.feet[i].foot]);
   if(!isActive() && !finishPose) {
     if(standing.size()==numBones) {
       // The landed stance is ordinary local skeletal data: a turn moves the feet with the
       // hero, and FootIk is free to adapt it to the ground. No contact constraint survives.
-      for(auto i:legsTree) {
-        const size_t p = skeleton->nodes[i].parent;
+      for(const uint16_t i:r.view(r.legsTree)) {
+        const size_t p = r.parentOf(i);
         tr[i] = (p<numBones ? tr[p] : m)*standing[i];
         }
       }
-    for(auto& f:feet)
-      f.raw = tr[f.foot];
+    for(size_t i=0; i<feet.size(); ++i)
+      feet[i].raw = tr[r.feet[i].foot];
     return;
     }
-  auto& nodes = skeleton->nodes;
 
   // the stance as the aim holds it
   stance.assign(tr,tr+numBones);
@@ -326,17 +471,17 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
     asset::AnimationSample s;
     if(!sample(phase,i,s))
       return Matrix4x4();
-    if(standing.size()==numBones && !stopping && !finishPose && i!=root && i!=pelvis)
+    if(standing.size()==numBones && !stopping && !finishPose && i!=r.root && i!=r.pelvis)
       return blend(standing[i],mkMatrix(s),weight);
     s = mix(base[i],s,weight);
-    if(i==root) {
+    if(i==r.root) {
       s.position.x = base[i].position.x;
       s.position.z = base[i].position.z;
       }
     return mkMatrix(s);
     };
   auto set = [&](size_t i) {
-    const size_t p = nodes[i].parent;
+    const size_t p = r.parentOf(i);
     if(i<seqNode.size() && seqNode[i]>=0) {
       tr[i] = (p<numBones ? tr[p] : m)*local(i);
       } else {
@@ -350,9 +495,9 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
       }
     };
   auto build = [&]() {
-    set(root);
-    set(pelvis);
-    for(auto i:legsTree)
+    set(r.root);
+    set(r.pelvis);
+    for(const uint16_t i:r.view(r.legsTree))
       set(i);
     };
   build();
@@ -364,9 +509,10 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
       const Vec3 forward = normalize(Vec3(m.at(2,0),0,m.at(2,2)))*dir;
       for(size_t i=0; i<feet.size(); ++i) {
         auto& f = feet[i];
+        const auto& fr = r.feet[i];
         f.from = f.previousRaw;
         f.anchor = f.previousFinal;
-        f.goal = position(stance[f.foot]);
+        f.goal = position(stance[fr.foot]);
         if(i==support) {
           f.goal = position(f.from);
           continue;
@@ -379,7 +525,7 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
           }
         // Land behind the stopped body's plane, including the toes: no new placement over the edge.
         if(blocked) {
-          const Vec3 toe = f.toe<numBones ? position(stance[f.toe])-position(stance[f.foot]) : Vec3();
+          const Vec3 toe = fr.toe<numBones ? position(stance[fr.toe])-position(stance[fr.foot]) : Vec3();
           const float ahead = dot(f.goal-position(m),forward)+std::max(0.f,dot(toe,forward));
           if(ahead>0.f)
             f.goal -= forward*ahead;
@@ -391,24 +537,25 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
     const float k = smooth(t);
     for(size_t i=0; i<feet.size(); ++i) {
       auto& f = feet[i];
+      const auto& fr = r.feet[i];
       Vec3 target = position(f.from)+(f.goal-position(f.from))*k;
       if(i!=support)
         target.y += StopLift*std::pow(std::sin(float(M_PI)*t),2.f);
-      const Mat3 orientation = i==support ? rotationOf(f.from) : rotationOf(blend(f.from,stance[f.foot],k));
-      Vec3 bend = position(tr[f.calf])-position(tr[f.thigh]);
-      const Vec3 toe = f.toe<numBones ? position(tr[f.toe])-position(tr[f.foot]) : Vec3();
+      const Mat3 orientation = i==support ? rotationOf(f.from) : rotationOf(blend(f.from,stance[fr.foot],k));
+      Vec3 bend = position(tr[fr.calf])-position(tr[fr.thigh]);
+      const Vec3 toe = fr.toe<numBones ? position(tr[fr.toe])-position(tr[fr.foot]) : Vec3();
       bend += normalize(Vec3(toe.x,0,toe.z))*2.f;
       TwoBone solved;
-      if(twoBone(tr,f.thigh,f.calf,f.foot,f.thighTree,f.calfTree,target,bend,0.999f,0.f,solved))
-        rotateAbout(tr,f.footTree,mul(orientation,transpose(rotationOf(tr[f.foot]))),position(tr[f.foot]));
+      if(twoBone(tr,fr.thigh,fr.calf,fr.foot,r.view(fr.thighTree),r.view(fr.calfTree),target,bend,0.999f,0.f,solved))
+        rotateAbout(tr,r.view(fr.footTree),mul(orientation,transpose(rotationOf(tr[fr.foot]))),position(tr[fr.foot]));
       }
     }
-  for(auto& f:feet)
-    f.raw = tr[f.foot];
+  for(size_t i=0; i<feet.size(); ++i)
+    feet[i].raw = tr[r.feet[i].foot];
   if(finishPose) {
     standing.resize(numBones);
-    for(auto i:legsTree) {
-      const size_t p = nodes[i].parent;
+    for(const uint16_t i:r.view(r.legsTree)) {
+      const size_t p = r.parentOf(i);
       Matrix4x4 inv = p<numBones ? tr[p] : m;
       inv.inverse();
       standing[i] = inv*tr[i];
@@ -417,16 +564,16 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
 
   // the upper body goes with the hips, its turn kept: the hips' turn is spread over the spine (the lower
   // spine takes most of it, the chest none)
-  const Vec3 shift = position(tr[pelvis]) - position(stance[pelvis]);
-  for(auto i:spineTree) {
+  const Vec3 shift = position(tr[r.pelvis]) - position(stance[r.pelvis]);
+  for(const uint16_t i:r.view(r.spineTree)) {
     tr[i].set(3,0,tr[i].at(3,0)+shift.x);
     tr[i].set(3,1,tr[i].at(3,1)+shift.y);
     tr[i].set(3,2,tr[i].at(3,2)+shift.z);
     }
   const float d = wrapAngle(hipsYaw(tr)-hipsA);
-  rotateAbout(tr,spineTree, turnY( d*2.f/3.f),position(tr[spine]));
-  rotateAbout(tr,spine1Tree,turnY(-d/3.f),    position(tr[spine1]));
-  rotateAbout(tr,spine2Tree,turnY(-d/3.f),    position(tr[spine2]));
+  rotateAbout(tr,r.view(r.spineTree), turnY( d*2.f/3.f),position(tr[r.spine]));
+  rotateAbout(tr,r.view(r.spine1Tree),turnY(-d/3.f),    position(tr[r.spine1]));
+  rotateAbout(tr,r.view(r.spine2Tree),turnY(-d/3.f),    position(tr[r.spine2]));
 
   twist = d*180.f/float(M_PI);
   chest = wrapAngle(chestYaw(tr)-chestA)*180.f/float(M_PI);
@@ -434,15 +581,16 @@ void AimWalk::apply(Matrix4x4* tr, size_t numBones, const asset::AnimationSample
   }
 
 void AimWalk::captureFeet(const Matrix4x4* tr, size_t numBones) {
-  if(!valid || numBones!=skeleton->nodes.size())
+  if(rig==nullptr || numBones!=rig->numBones)
     return;
-  for(auto& f:feet)
-    f.final = tr[f.foot];
+  const auto& r = *rig;
+  for(size_t i=0; i<feet.size(); ++i)
+    feet[i].final = tr[r.feet[i].foot];
   haveFeet = true;
   }
 
 void AimWalk::constrainFoot(size_t leg, Vec3& target) const {
-  if(leg>=feet.size())
+  if(rig==nullptr || leg>=feet.size())
     return;
   const auto& f = feet[leg];
   if(!stopping && !finishPose) {
@@ -464,7 +612,7 @@ void AimWalk::constrainFoot(size_t leg, Vec3& target) const {
   }
 
 void AimWalk::captureFootTarget(size_t leg, const Vec3& normal, const Vec3& shown) {
-  if(!finishPose || leg>=feet.size())
+  if(rig==nullptr || !finishPose || leg>=feet.size())
     return;
   // The raw leg may be short of the contact until FootIk moves the hips for the lean/ground.
   // Hand that final correction over in model coordinates, so it follows subsequent turns.
@@ -474,14 +622,18 @@ void AimWalk::captureFootTarget(size_t leg, const Vec3& normal, const Vec3& show
   }
 
 bool AimWalk::stanceFoot(size_t leg, Vec3& point) const {
-  if(leg>=feet.size() || (!stopping && !finishPose && (standing.empty() || isActive())))
+  if(rig==nullptr || leg>=feet.size() || (!stopping && !finishPose && (standing.empty() || isActive())))
     return false;
   point = stancePoints[leg];
   return true;
   }
 
 void AimWalk::probe(Probe& p) const {
-  p.valid  = valid;
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
+  p.valid  = true;
   p.weight = weight;
   p.walk   = walk;
   const float c = cycle();
