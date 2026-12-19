@@ -3,11 +3,14 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
 
 class Skeleton;
+class BowDrawContract;
+class PoseOriginReplayContract;
 
 // BowDraw: the string drawn by hand (the manual aim, game/archery). The aim animations of G2 hold the bow
 // drawn fully, the arrow's nock at the face; here the right hand goes forward to the string as it rests
@@ -190,6 +193,9 @@ class BowDraw final {
     static Probe   playerProbe;   // filled every frame for the hero
 
   private:
+    friend class BowDrawContract;
+    friend class PoseOriginReplayContract;
+
     void                implApply(Tempest::Matrix4x4* tr, size_t numBones);
     void                reload(Tempest::Matrix4x4* tr, size_t numBones, const Tempest::Vec3& nock,
                                const Tempest::Vec3& axis);
@@ -269,6 +275,7 @@ class BowDraw final {
 
     // the upper body held in the reload: the bones from the spine up, relative to the body's facing at the
     // pelvis (bodyRoot): the reload turns the hips, the upper body holds the aim
+    size_t                          nodeCount = 0;
     size_t                          bodyRoot = size_t(-1);
     std::vector<size_t>             bodyTree;
     std::vector<Tempest::Matrix4x4> heldRel;

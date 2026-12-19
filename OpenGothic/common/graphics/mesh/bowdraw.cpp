@@ -242,14 +242,13 @@ void BowDraw::setSkeleton(const Skeleton* sk) {
   if(bodyRoot>=nodes.size())
     return;
   tree(spine,bodyTree);
-  heldRel.resize(nodes.size());
+  nodeCount = nodes.size();
   spine0 = spine;
   // the own reload's clip moves the drawing arm (from its clavicle on the neck) and the head
   if(neck!=size_t(-1) && clav!=size_t(-1) && pelvis!=size_t(-1) && nodes[clav].parent==neck &&
      isUnder(upper,clav) && isUnder(head,neck)) {
     tree(clav,armTree);
     tree(head,headTree);
-    ownRel.resize(nodes.size());
     }
   }
 
@@ -379,8 +378,14 @@ void BowDraw::hold(Matrix4x4* tr, size_t numBones, const Matrix4x4& object) {
     // the own clip: its drawing arm and head relative to its neck, and the quiver it takes the arrow from, before
     // the upper body is held
     ownHeld = false;
-    if(own && !armTree.empty() && armTree.back()<numBones && headTree.back()<numBones && neck<numBones &&
-       pelvis<numBones) {
+    if(!held || heldRel.size()<nodeCount || bodyTree.back()>=heldRel.size())
+      return;
+    if(own && !armTree.empty() && !headTree.empty() &&
+       armTree.back()<numBones && headTree.back()<numBones && neck<numBones &&
+       pelvis<numBones && clav<numBones && nodeCount>0 &&
+       armTree.back()<nodeCount && headTree.back()<nodeCount) {
+      if(ownRel.size()<nodeCount)
+        ownRel.resize(nodeCount);
       Matrix4x4 inv = tr[neck];
       inv.inverse();
       for(auto i:armTree)
@@ -400,6 +405,10 @@ void BowDraw::hold(Matrix4x4* tr, size_t numBones, const Matrix4x4& object) {
     return;
     }
   if(capture) {
+    if(nodeCount==0 || bodyTree.back()>=nodeCount)
+      return;
+    if(heldRel.size()<nodeCount)
+      heldRel.resize(nodeCount);
     // the aim pose as animated
     Matrix4x4 inv = frame;
     inv.inverse();
@@ -842,6 +851,10 @@ void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const 
   // the held aim. The hand starts where the aim and the follow through had it, is led to the quiver as it hangs
   // round the grab and the draw out of it, and to the string as the aim has it at the end
   if(chest>=numBones || head>=numBones || neck>=numBones || clav>=numBones || pelvis>=numBones)
+    return;
+  if(!ownHeld || armTree.empty() || headTree.empty() ||
+     armTree.back()>=numBones || armTree.back()>=ownRel.size() ||
+     head>=ownRel.size() || headTree.back()>=numBones)
     return;
   const float     p   = std::clamp(reloadP,0.f,1.f);
   const Vec3      hA  = position(tr[hand]);
