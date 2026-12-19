@@ -187,6 +187,7 @@ jobs:
             gothic-world-item-removed-contract \
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
+            gothic-world-spaceindex-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -276,6 +277,7 @@ jobs:
             gothic-world-item-removed-contract
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract
+            gothic-world-spaceindex-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
