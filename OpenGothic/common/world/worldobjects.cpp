@@ -125,6 +125,17 @@ WorldObjects::WorldObjects(World& owner):owner(owner){
   }
 
 WorldObjects::~WorldObjects() {
+  for(auto& i:npcArr) {
+    if(i) {
+      i->inNpcArr = false;
+      i->deferredAnimIdx = uint32_t(-1);
+      i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
+      }
+    }
+  deferredAnimations.clear();
+  deferredAnimChanges.clear();
+  deferredSyncScratch.clear();
+  deferredSyncOrderProbe = nullptr;
   statusEffects.clear();
   simScheduler.clear();
   eventBus.clear();
@@ -165,9 +176,24 @@ void WorldObjects::load(Serialize &fin) {
 
   uint32_t sz = fin.directorySize("worlds/",fin.worldName(),"/npc/");
   invalidateNpcOrder();
+  for(auto& i:npcArr) {
+    if(i) {
+      i->inNpcArr = false;
+      i->deferredAnimIdx = uint32_t(-1);
+      i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
+      }
+    }
+  deferredAnimations.clear();
+  deferredAnimChanges.clear();
+  deferredSyncScratch.clear();
+  nextNpcOrderSeq = 0;
   npcArr.resize(sz);
-  for(size_t i=0; i<sz; ++i)
+  for(size_t i=0; i<sz; ++i) {
     npcArr[i] = std::make_unique<Npc>(owner,size_t(-1),"");
+    npcArr[i]->inNpcArr = true;
+    npcArr[i]->npcOrderSeq = uint64_t(i);
+    }
+  nextNpcOrderSeq = uint64_t(sz);
   for(size_t i=0; i<npcArr.size(); ++i) {
     npcArr[i]->load(fin,i,"/npc/");
     }
@@ -225,8 +251,11 @@ void WorldObjects::load(Serialize &fin) {
 
   for(auto& i:interactiveObj)
     i->postValidate();
-  for(auto& i:npcArr)
+  for(auto& i:npcArr) {
     i->postValidate();
+    if(i->hasDeferredAnimation())
+      applyDeferredAnimationState(*i);
+    }
   loadFarFights(fin);
   if(fin.setEntry("worlds/",fin.worldName(),"/projectiles")) {
     uint16_t version=0;
@@ -1114,7 +1143,11 @@ Npc* WorldObjects::addNpc(size_t npcInstance, std::string_view at) {
     npc->updateTransform();
     owner.rules().invokeRefreshAtInsert(*npc);
     invalidateNpcOrder();
+    npc->inNpcArr = true;
+    npc->npcOrderSeq = nextNpcOrderSeq++;
     npcArr.emplace_back(npc);
+    if(npc->hasDeferredAnimation())
+      applyDeferredAnimationState(*npc);
     } else {
     const auto sym = owner.rules().symbolName(npcInstance);
     Log::e("addNpc: ", npcInstance, " (", (sym.empty() ? std::string_view("nullptr") : sym ), ") has invalid spawnpoint (", at, ")");
@@ -1145,7 +1178,11 @@ Npc* WorldObjects::addNpc(size_t npcInstance, const Vec3& pos) {
   owner.rules().invokeRefreshAtInsert(*npc);
 
   invalidateNpcOrder();
+  npc->inNpcArr = true;
+  npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(npc);
+  if(npc->hasDeferredAnimation())
+    applyDeferredAnimationState(*npc);
   registerNpcEntity(*npc);
   return npc;
   }
@@ -1168,9 +1205,14 @@ Npc* WorldObjects::insertPlayer(std::unique_ptr<Npc> &&npc, std::string_view at)
   npc->attachToPoint(pos);
   npc->updateTransform();
   invalidateNpcOrder();
+  npc->inNpcArr = true;
+  npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(std::move(npc));
-  registerNpcEntity(*npcArr.back());
-  return npcArr.back().get();
+  Npc* raw = npcArr.back().get();
+  if(raw->hasDeferredAnimation())
+    applyDeferredAnimationState(*raw);
+  registerNpcEntity(*raw);
+  return raw;
   }
 
 std::unique_ptr<Npc> WorldObjects::takeNpc(const Npc* ptr) {
@@ -1200,6 +1242,8 @@ std::unique_ptr<Npc> WorldObjects::takeNpc(const Npc* ptr) {
       noteNpcMeleeWindow(npc,false);
       if(heroCache==&npc)
         heroCache = nullptr;
+      npc.inNpcArr = false;
+      removeDeferredAnimation(npc);
       invalidateNpcOrder();
       auto ret=std::move(npcArr[i]);
       npcArr.erase(npcArr.begin() + int32_t(i));
@@ -1506,6 +1550,7 @@ void WorldObjects::updateAnimation(uint64_t dt) {
       }
     }
   inAnimPass = false;
+  drainDeferredAnimations();
   if(anyPassCellChanges.load(std::memory_order_relaxed)) {
     const auto drainPassCellChange = [&](size_t idx) {
       if(tailPlan[idx]&AnimationTail::CellChange) {
@@ -1648,6 +1693,7 @@ void WorldObjects::catchUpAnimation() {
       });
     }
   inAnimPass = false;
+  drainDeferredAnimations();
   if(anyPassCellChanges.load(std::memory_order_relaxed)) {
     for(auto* npc:latePoses) {
       if(npc->npcPassCellChange) {
@@ -1660,10 +1706,83 @@ void WorldObjects::catchUpAnimation() {
   FrameProfile::add(FrameProfile::Amount::NpcAnimCatchUp,latePoses.size());
   }
 
+void WorldObjects::noteNpcDeferredAnimation(Npc& npc) {
+  if(inAnimPass) {
+    if(!npc.deferredAnimPendingChange.exchange(true,std::memory_order_acq_rel)) {
+      std::lock_guard guard(deferredAnimLock);
+      deferredAnimChanges.push_back(&npc);
+      }
+    return;
+    }
+  applyDeferredAnimationState(npc);
+  }
+
+void WorldObjects::applyDeferredAnimationState(Npc& npc) {
+  const bool want = npc.inNpcArr && npc.hasDeferredAnimation();
+  const bool have = npc.deferredAnimIdx!=uint32_t(-1);
+  if(want==have)
+    return;
+  if(want) {
+    npc.deferredAnimIdx = uint32_t(deferredAnimations.size());
+    deferredAnimations.push_back(&npc);
+    } else {
+    const uint32_t idx = npc.deferredAnimIdx;
+    Npc* moved = deferredAnimations.back();
+    deferredAnimations[idx] = moved;
+    moved->deferredAnimIdx = idx;
+    deferredAnimations.pop_back();
+    npc.deferredAnimIdx = uint32_t(-1);
+    }
+  }
+
+void WorldObjects::removeDeferredAnimation(Npc& npc) {
+  if(npc.deferredAnimPendingChange.exchange(false,std::memory_order_acq_rel))
+    std::erase(deferredAnimChanges,&npc);
+  if(npc.deferredAnimIdx!=uint32_t(-1)) {
+    const uint32_t idx = npc.deferredAnimIdx;
+    Npc* moved = deferredAnimations.back();
+    deferredAnimations[idx] = moved;
+    moved->deferredAnimIdx = idx;
+    deferredAnimations.pop_back();
+    npc.deferredAnimIdx = uint32_t(-1);
+    }
+  }
+
+void WorldObjects::drainDeferredAnimations() {
+  if(deferredAnimChanges.empty())
+    return;
+  for(Npc* npc:deferredAnimChanges) {
+    npc->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
+    applyDeferredAnimationState(*npc);
+    }
+  deferredAnimChanges.clear();
+  }
+
 void WorldObjects::syncDeferredAnimation() {
-  for(auto& npc:npcArr)
-    if(npc->hasDeferredAnimation())
-      npc->updateAnimation(0);
+  lastDeferredSyncVisitedCount = 0;
+  drainDeferredAnimations();
+  if(deferredAnimations.empty())
+    return;
+  if(deferredAnimations.size()>1) {
+    std::sort(deferredAnimations.begin(),deferredAnimations.end(),[](const Npc* a,const Npc* b) {
+      return a->npcOrderSeq<b->npcOrderSeq;
+      });
+    }
+  deferredSyncScratch.clear();
+  deferredSyncScratch.swap(deferredAnimations);
+  for(Npc* npc:deferredSyncScratch)
+    npc->deferredAnimIdx = uint32_t(-1);
+  for(Npc* npc:deferredSyncScratch) {
+    if(!npc->inNpcArr || !npc->hasDeferredAnimation())
+      continue;
+    ++lastDeferredSyncVisitedCount;
+    if(deferredSyncOrderProbe!=nullptr)
+      deferredSyncOrderProbe->push_back(npc->npcOrderSeq);
+    npc->updateAnimation(0);
+    if(npc->inNpcArr && npc->hasDeferredAnimation())
+      applyDeferredAnimationState(*npc);
+    }
+  deferredSyncScratch.clear();
   }
 
 bool WorldObjects::isTargeted(Npc& dst) {
@@ -2420,8 +2539,14 @@ void WorldObjects::resetPositionToTA() {
       }
     else if(keepBodies && i->isDead())
       retired.push_back(std::move(i)); // retired earlier: it would only be retired again
-    else
+    else {
+      Npc* raw = i.get();
+      raw->inNpcArr = true;
+      raw->npcOrderSeq = nextNpcOrderSeq++;
       npcArr.push_back(std::move(i));
+      if(raw->hasDeferredAnimation())
+        applyDeferredAnimationState(*raw);
+      }
     }
   npcInvalid = std::move(retired);
 
@@ -2450,6 +2575,8 @@ void WorldObjects::resetPositionToTA() {
         }
       ++i;
       } else {
+      npcArr[i]->inNpcArr = false;
+      removeDeferredAnimation(*npcArr[i]);
       npcInvalid.emplace_back(std::move(npcArr[i]));
       npcArr.erase(npcArr.begin()+int(i));
 

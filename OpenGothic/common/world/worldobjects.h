@@ -133,6 +133,7 @@ class WorldObjects final {
     // camera tick, before drawing); before a save every deferred NPC does.
     void           catchUpAnimation();
     void           syncDeferredAnimation();
+    size_t         lastDeferredSyncVisited() const { return lastDeferredSyncVisitedCount; }
 
     bool           isTargeted(Npc& npc);
     Npc*           findHero();
@@ -275,6 +276,10 @@ class WorldObjects final {
     void invalidateNpcOrder();
     void refreshSocietyDispatch();
     void noteNpcCellChange(Npc& npc);
+    void noteNpcDeferredAnimation(Npc& npc);
+    void applyDeferredAnimationState(Npc& npc);
+    void removeDeferredAnimation(Npc& npc);
+    void drainDeferredAnimations();
     void noteNpcRagdoll(Npc& npc, bool active);
     void noteNpcMeleeWindow(Npc& npc, bool active);
     void noteNpcInstanceChange(Npc& npc);
@@ -393,6 +398,7 @@ class WorldObjects final {
     void           untrackUnenabledNonPlacedItem(Item& item);
     friend struct WorldDataContract;
     friend struct NpcDefinitionContract;
+    friend struct WorldDeferredAnimContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
@@ -474,6 +480,14 @@ class WorldObjects final {
     std::vector<Npc*>                  activeRagdolls;
     std::vector<Npc*>                  activeMeleeWindows;
     Npc*                               heroCache = nullptr;
+
+    std::mutex                         deferredAnimLock;
+    std::vector<Npc*>                  deferredAnimations;
+    std::vector<Npc*>                  deferredAnimChanges;
+    std::vector<Npc*>                  deferredSyncScratch;
+    uint64_t                           nextNpcOrderSeq = 0;
+    size_t                             lastDeferredSyncVisitedCount = 0;
+    std::vector<uint64_t>*             deferredSyncOrderProbe = nullptr;
 
     std::vector<std::unique_ptr<Npc>>  npcArr;
     std::vector<std::unique_ptr<Npc>>  npcInvalid; // dead or invalid TA
