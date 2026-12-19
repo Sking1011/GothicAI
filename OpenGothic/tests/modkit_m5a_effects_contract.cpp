@@ -1036,6 +1036,8 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
         "cost_mana": 10,
         "effect_kind": "teleport",
         "teleport_waypoint": "WP_BLINK",
+        "target_mode": "self",
+        "apply_status": "rpg_game:frost_aura",
         "cast_anim": "HEA"
       },
       {
@@ -1294,8 +1296,11 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
   Item* blinkIt = prepRune("rpg_game:rune_blink", blinkDef->runtimeId);
   CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDCAST);
   const auto paidMana = player->attribute(ATR_MANA);
+  CHECK(!world->statuses().hasStatus(player, "rpg_game:frost_aura"));
   rules->invokeSpell(*player, nullptr, *blinkIt);
   CHECK(world->teleporting() && player->bodySuspended());
+  CHECK(world->statuses().hasStatus(player, "rpg_game:frost_aura"));
+  world->statuses().remove(player, "rpg_game:frost_aura", world->tickCount());
   CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDSTOP);
   {
     modkit::RealWorldAdapter adapter(*world);
@@ -1340,6 +1345,16 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
     CHECK(!world->teleporting() && std::abs((player->position()-here).length()-100.f)<10.f);
     session->tick(50);
     CHECK(player->itemCount(scroll)==1);
+    // The destination is blocked and the departure platform is gone.
+    // All five samples at the saved height miss the floor five metres below.
+    targetNpc->setPosition(start->position());
+    CHECK(player->setPosition(here+Tempest::Vec3(0,500,0)));
+    CHECK(world->teleportPlayer(*start));
+    session->tick(50);
+    CHECK(world->teleporting());
+    session->tick(50);
+    CHECK(!world->teleporting() && !player->bodySuspended());
+    CHECK((player->position()-here).length()<10.f);
     targetNpc->setPosition(before);
   }
 

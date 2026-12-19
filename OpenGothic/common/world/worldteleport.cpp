@@ -5,6 +5,7 @@
 #include "gameservices.h"
 #include "game/gamehost.h"
 #include "game/serialize.h"
+#include "graphics/worldview.h"
 #include "objects/npc.h"
 #include "physics/terrainwindow.h"
 #include "resources.h"
@@ -198,8 +199,28 @@ void World::tickTeleport() {
           break;
           }
         }
-      // A crowd or a moving platform may temporarily block the whole spot.
-      // Stay detached and repeat the safety check on the next step.
+      // The departure platform may have moved away permanently. Try the
+      // floor below it, then the nearest safe waypoint in the prepared area.
+      if(failure) {
+        const auto below=wdynamic->landRay(transfer.source+Vec3(0,65,0));
+        if(below.hasCol) {
+          dest=below.v;
+          if(landingPosition(dest))
+            failure=nullptr;
+          }
+        }
+      if(failure) {
+        const auto* safe=findWayPoint(transfer.source,[&](const WayPoint& wp) {
+          auto at=wp.groundPos;
+          return !wp.underWater && !wp.isLocked() &&
+                 (at-transfer.source).quadLength()<=float(ChunkId::Size)*ChunkId::Size && landingPosition(at);
+          });
+        if(safe) {
+          dest=safe->groundPos;
+          if(landingPosition(dest))
+            failure=nullptr;
+          }
+        }
       if(failure)
         return;
       }

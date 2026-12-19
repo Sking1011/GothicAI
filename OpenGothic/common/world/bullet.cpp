@@ -70,6 +70,12 @@ Bullet::Bullet(World& owner,Serialize& in)
      !std::isfinite(aimPosition.quadLength()) || !std::isfinite(aimContact.quadLength()) ||
      aimZone>HitZones::Limb || length<0 || length>10000 || elapsed<0 || elapsed>flightMs)
     throw std::runtime_error("Invalid projectile flight");
+  // A removed shooter has no NPC index. Consume the entire record above,
+  // then discard it before either a launch or an impact can use that NPC.
+  if(!source) {
+    flg=Stopped;
+    return;
+    }
   setOrigin(source);
   intended.reset();
   if(target)

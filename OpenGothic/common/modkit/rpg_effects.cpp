@@ -1644,16 +1644,18 @@ void SpellRuntime::executeCast(Npc& npc, Npc* target, Item& item, const RpgEffec
         GameHost::inst().emitPrint(msg);
       return;
       }
-    if(const WayPoint* wp = wrld.findPoint(def->teleportWaypoint, true)) {
-      if(npc.isPlayer()) {
-        wrld.teleportPlayer(*wp,true);
+    const auto* wp = wrld.findPoint(def->teleportWaypoint, true);
+    if(npc.isPlayer() && wp) {
+      if(!wrld.teleportPlayer(*wp,true))
         return;
+      } else {
+      if(wp) {
+        npc.setPosition(wp->position());
+        npc.clearAiQueue();
         }
-      npc.setPosition(wp->position());
-      npc.clearAiQueue();
+      if(!npc.bodyVisual().empty())
+        npc.aiPush(AiQueue::aiPlayAnim("T_HEASHOOT_2_STAND"));
       }
-    if(!npc.bodyVisual().empty())
-      npc.aiPush(AiQueue::aiPlayAnim("T_HEASHOOT_2_STAND"));
     }
   else if(def->effectKind == "light") {
     const std::string& preset = !def->lightPreset.empty() ? def->lightPreset : def->vfx;

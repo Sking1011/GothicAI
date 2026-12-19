@@ -234,8 +234,10 @@ void WorldObjects::load(Serialize &fin) {
     fin.read(version,count);
     if(version!=1 || count>65536)
       throw std::runtime_error("Invalid projectile header");
-    for(uint32_t i=0;i<count;++i)
-      bullets.emplace_back(owner,fin);
+    for(uint32_t i=0;i<count;++i) {
+      if(bullets.emplace_back(owner,fin).isFinished())
+        bullets.pop_back();
+      }
     }
   loadStatusEffects(fin);
   }
