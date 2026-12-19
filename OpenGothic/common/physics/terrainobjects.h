@@ -27,7 +27,7 @@ class TerrainObjects final {
         friend class TerrainObjects;
         Entry(TerrainObjects& index,std::unique_ptr<Body>& body,JPH::ShapeRefC shape,const PhysicVbo& mesh,
               float friction,bool kinematic,std::string_view label,asset::MaterialGroup material);
-        void create();
+        void create(std::vector<JPH::BodyID>* batch=nullptr);
         JPH::TransformedShape transformed(const Tempest::Matrix4x4& matrix) const;
 
         TerrainObjects* index;
@@ -52,6 +52,11 @@ class TerrainObjects final {
     // Gather live poses only at publication. Keep the old set until every
     // entrant and the rest of the terrain transaction have succeeded.
     void publish(ChunkId lo,ChunkId hi,const std::function<void()>& commit);
+    struct PublishStats {
+      size_t entering=0,leaving=0;
+      double selectMs=0,createMs=0,addMs=0,removeMs=0,commitMs=0;
+      };
+    const PublishStats& lastPublish() const { return publishStats; }
     void reset();
     std::set<const Body*> exportShapes(const std::function<void(const JPH::TransformedShape&,uint8_t)>& visit,bool movers) const;
 
@@ -62,6 +67,7 @@ class TerrainObjects final {
     using Entries=std::set<Entry*,ById>;
     void unlink(Entry& entry);
     CollisionWorld& world;
+    PublishStats publishStats;
     uint64_t nextId=0;
     std::map<std::pair<int32_t,int32_t>,Entries> cells;
     Entries entries;

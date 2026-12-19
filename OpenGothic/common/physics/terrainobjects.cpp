@@ -1,6 +1,7 @@
 #include "terrainobjects.h"
 
 #include "dynamicworld_internal.h"
+#include "loadprobe.h"
 
 #include <algorithm>
 #include <cmath>
@@ -69,8 +70,15 @@ void TerrainObjects::Entry::setPayload(void* value,int type) {
     body->setPayload(value,type);
   }
 
-void TerrainObjects::Entry::create() {
-  body=index->world.addCollisionBody(shape,pose,friction,DynamicWorld::C_Object,kinematic,false,&mesh);
+void TerrainObjects::Entry::create(std::vector<JPH::BodyID>* batch) {
+  if(batch) {
+    body.reset(new Body(index->world,shape,DynamicWorld::C_Object));
+    body->mesh=&mesh;
+    index->world.createBody(*body,pose,friction,kinematic,false,0.f,false,false,false);
+    batch->push_back(body->id);
+    }
+  else
+    body=index->world.addCollisionBody(shape,pose,friction,DynamicWorld::C_Object,kinematic,false,&mesh);
   body->setLabel(label);
   body->setNoiseProfile(DynamicWorldInternal::impactMaterial(material),material,"vob");
   if(payloadType)
@@ -101,6 +109,7 @@ void TerrainObjects::Entry::move(const Tempest::Matrix4x4& transform) {
   }
 
 void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {
+  const auto started=LoadProbe::now();
   // Visit only populated cells on either side of the change, including the
   // unbounded bootstrap window. Keep stable creation and removal order.
   std::vector<Entry*> entering,leaving;
@@ -125,21 +134,44 @@ void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void
   collect(first,last,lo,hi,true);
   if(installed)
     collect(lo,hi,first,last,false);
+  // Reserve both phases before committing. Retirement reuses the ID buffer.
+  std::vector<Body*> retiring;
+  retiring.reserve(leaving.size());
+  for(auto* entry:leaving)
+    if(entry->body)
+      retiring.push_back(entry->body.get());
+  std::vector<JPH::BodyID> ids;
+  ids.reserve(std::max(entering.size(),retiring.size()));
+  PublishStats stats{entering.size(),retiring.size()};
+  stats.selectMs=LoadProbe::msSince(started);
   try {
+    const auto selected=LoadProbe::now();
     for(auto* entry:entering)
-      entry->create();
+      entry->create(&ids);
+    stats.createMs=LoadProbe::msSince(selected);
+    const auto created=LoadProbe::now();
+    world.addPlacements(ids);
+    for(auto* entry:entering)
+      world.registerBody(*entry->body);
+    stats.addMs=LoadProbe::msSince(created);
+    const auto added=LoadProbe::now();
     commit();
+    stats.commitMs=LoadProbe::msSince(added);
     }
   catch(...) {
     for(auto* entry:entering)
       entry->body.reset();
     throw;
     }
+  const auto committed=LoadProbe::now();
+  world.removePlacements(retiring,ids);
   for(auto* entry:leaving)
     entry->body.reset();
   lo=first;
   hi=last;
   installed=true;
+  stats.removeMs=LoadProbe::msSince(committed);
+  publishStats=stats;
   }
 
 void TerrainObjects::reset() {

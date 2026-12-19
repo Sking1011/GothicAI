@@ -9,12 +9,24 @@
 
 #include "physics/physics.h"
 #include "resources.h"
+#include <Jolt/Core/UnorderedMap.h>
+#include <Jolt/Geometry/IndexedTriangle.h>
 
 class PackedMesh;
 
 class PhysicVbo final {
   public:
     using Vertex = Resources::Vertex;
+
+    struct SplitBuffers {
+      struct Triangle {
+        JPH::IndexedTriangle triangle;
+        size_t               order;
+        };
+      std::vector<Triangle> triangles;
+      std::vector<JPH::Vec3> vertices;
+      JPH::UnorderedMap<uint64_t,uint32_t> midpoints;
+      };
 
     PhysicVbo(PackedMesh&& packed);
     PhysicVbo(const std::vector<JPH::Vec3>* v);
@@ -38,6 +50,7 @@ class PhysicVbo final {
                                               bool backfaces=false) const;
     bool                    isEmpty() const;
     JPH::ShapeRefC          shape(bool splitLargeTriangles = false) const;
+    JPH::ShapeRefC          shape(SplitBuffers& buffers) const;
     // Exact source geometry, before Jolt's triangle BVH quantization.
     void                    appendVertices(std::vector<JPH::Vec3>& points, const Tempest::Matrix4x4& transform) const;
     size_t                  vertexCount() const { return vert.size(); }
@@ -61,6 +74,7 @@ class PhysicVbo final {
     friend struct AssetDigest;
     PhysicVbo(const std::vector<Vertex>& v);
 
+    JPH::ShapeRefC buildShape(bool splitLargeTriangles, SplitBuffers& buffers) const;
     void addSegment(size_t indexSize,size_t offset, asset::MaterialGroup material, const char* sector);
     void prepareTriangleData() const;
     // The collision cache's data (collisioncache.h): the index list and segments as addIndex left them and the ray

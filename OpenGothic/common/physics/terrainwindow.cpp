@@ -116,7 +116,8 @@ void gather(Surface& result,const CollisionPages& pages,const Batch& batch) {
     }
   }
 
-std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch,const PhysicVbo* originalCloth) {
+std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch,const PhysicVbo* originalCloth,
+                                  PhysicVbo::SplitBuffers& buffers) {
   auto result=std::make_unique<Surface>();
   gather(*result,pages,batch);
   // Cloth faces are absent from WCP. Build their rigid fallback from the
@@ -139,7 +140,7 @@ std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch
     if(!result->cloth.isEmpty() && !result->cloth.shape())
       throw std::runtime_error("failed to build cloth fallback");
     }
-  result->shape=result->mesh.shape(true);
+  result->shape=result->mesh.shape(buffers);
   result->waterShape=result->water.shape();
   if(result->waterShape)
     result->waterGrid.build(result->water);
@@ -169,6 +170,9 @@ struct TerrainWindow::Impl {
   std::mutex mutex;
   std::condition_variable changed;
   bool stopping=false,building=false;
+  // Only the worker holding the building slot may use these buffers. All
+  // mesh jobs join before publication and no surface borrows their storage.
+  PhysicVbo::SplitBuffers splitBuffers;
   Stats counters;
   std::string failure;
   std::shared_ptr<Batch> active,pending;
@@ -340,7 +344,7 @@ struct TerrainWindow::Impl {
           lock.unlock();
           std::unique_ptr<Surface> surface;
           std::string error;
-          try { surface=assemble(*pages,*batch,originalCloth); }
+          try { surface=assemble(*pages,*batch,originalCloth,splitBuffers); }
           catch(const std::exception& e) { error=e.what(); }
           lock.lock();
           building=false;
@@ -435,11 +439,17 @@ TerrainWindow::State TerrainWindow::update(const TerrainDemand& target) {
   ++s.counters.installs;
   if(LoadProbe::enabled()) {
     const auto totalMs=LoadProbe::msSince(started);
+    const auto& objects=s.owner.objects()->lastPublish();
     Tempest::Log::i("[physics-install] id=",s.counters.installs," ms=",totalMs,
                     " objects_ms=",publishMs-meshMs," mesh_ms=",meshMs,
                     " retire_ms=",retiredMs-publishMs," obstacles_ms=",totalMs-retiredMs,
                     " active=",s.counters.active," read=",s.counters.bytesRead," evicted=",s.counters.evictions,
                     " decoded=",s.counters.decodedBytes," surface=",s.counters.surfaceBytes);
+    // Keep each record below the logger's 255-byte limit.
+    Tempest::Log::i("[physics-placements] id=",s.counters.installs," enter=",objects.entering,
+                    " leave=",objects.leaving," select_ms=",objects.selectMs,
+                    " create_ms=",objects.createMs," add_ms=",objects.addMs," remove_ms=",objects.removeMs,
+                    " dynamic_ms=",std::max(0.,objects.commitMs-meshMs));
     }
   s.changed.notify_all();
   return State::Ready;

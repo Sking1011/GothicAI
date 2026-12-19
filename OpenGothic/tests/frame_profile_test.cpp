@@ -78,6 +78,8 @@ void check(size_t attempts, size_t expectedRows, size_t overflow) {
       return size_t(found-names.begin());
       };
     const auto gpu=column("gpu_ns"), done=column("gpu_done"), tick=column("tick_calls");
+    const auto tickNs=column("tick_ns"), firstTick=column("tick_first_ns"), lastTick=column("tick_last_ns");
+    const auto firstUi=column("ui_first_ns"), lastUi=column("ui_last_ns");
     const auto draws=column("draw_calls"), triangles=column("triangles"), geometryDone=column("geometry_done");
     const auto meshLevel4=column("mesh_level4");
     const auto outside=column("physics_demand_outside");
@@ -91,6 +93,9 @@ void check(size_t attempts, size_t expectedRows, size_t overflow) {
       require(number(8)==unsigned(FrameProfile::Outcome::Submitted),"wrong attempt outcome");
       require(number(10)==overflow,"wrong overflow count");
       require(number(tick)==1 && number(draws)==rows,"scope recorded in wrong attempt");
+      require(number(5)<=number(firstTick) && number(lastTick)<=number(7) &&
+              number(lastTick)-number(firstTick)==number(tickNs),"incorrect absolute scope times");
+      require(number(firstUi)==0 && number(lastUi)==0,"unused scope has timestamps");
       require(number(meshLevel4)==rows+1,"mesh level 4 count recorded in wrong attempt or column");
       require(number(outside)==rows+2,"physics demand recorded in wrong attempt or column");
       require(number(done)==1 && number(gpu)==(rows==0 ? 123456789 : 100+rows),"GPU callback recorded in wrong attempt");

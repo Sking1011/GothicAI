@@ -12,10 +12,21 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <numeric>
 #include <stdexcept>
 
 namespace {
+// A moving window has few active bodies compared with the resident world.
+// Bound dispatch overhead once at setup, before any simulation or cloth jobs.
+void configureWindowJobs(JPH::JobSystemThreadPool& jobs) {
+  if(const auto* threads=std::getenv("OPENGOTHIC_PHYSICS_THREADS"); threads && *threads)
+    return;
+  constexpr int workers=4;
+  if(jobs.GetMaxConcurrency()-1>workers)
+    jobs.SetNumThreads(workers);
+  }
+
 JPH::TransformedShape detached(const JPH::Shape* shape) {
   return {shape->GetCenterOfMass(),JPH::Quat::sIdentity(),shape,JPH::BodyID()};
   }
@@ -84,6 +95,7 @@ void TerrainQueries::startGame(DynamicWorld& scene,const ChunkTable& chunks,bool
     if(segment.sector)
       segment.sector=q->sectors.emplace(segment.sector).first->c_str();
   scene.enableStreaming();
+  configureWindowJobs(world.impl->jobs);
   q->placements=std::make_unique<TerrainObjects>(world);
   q->publishObjects({INT32_MIN,INT32_MIN},{INT32_MAX,INT32_MAX},[] {});
   if(scene.originalClothMesh)
@@ -164,6 +176,7 @@ std::unique_ptr<DynamicWorld> TerrainQueries::createMoving(std::shared_ptr<const
                                                           const asset::WorldMesh* cloth,PhysicsHost* host) {
   auto result=create(host,pages,{},cloth);
   result->enableStreaming();
+  configureWindowJobs(result->collision().impl->jobs);
   auto& q=*result->collision().terrainQueries();
   q.scene=result.get();
   q.placements=std::make_unique<TerrainObjects>(q.owner);

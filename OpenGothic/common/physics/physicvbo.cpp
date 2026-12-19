@@ -21,11 +21,7 @@ namespace {
   // the diagonal below 256 m so the vertex rounding error is below 0.0611 mm.
   constexpr float maxMeshDiagonal = 256.f;
 
-  struct MeshTriangle {
-    JPH::IndexedTriangle triangle;
-    size_t               order;
-    };
-
+  using MeshTriangle = PhysicVbo::SplitBuffers::Triangle;
   using MeshTriangles = std::vector<MeshTriangle>;
 
   constexpr float maxTriangleEdge = 4.f;
@@ -37,8 +33,11 @@ namespace {
                      (vertices[index[0]]-vertices[index[2]]).LengthSq()});
     }
 
-  void splitTriangles(std::vector<JPH::Vec3>& vertices, MeshTriangles& triangles) {
-    std::unordered_map<uint64_t,uint32_t> midpoints;
+  void splitTriangles(PhysicVbo::SplitBuffers& buffers) {
+    auto& vertices=buffers.vertices;
+    auto& triangles=buffers.triangles;
+    auto& midpoints=buffers.midpoints;
+    midpoints.ClearAndKeepMemory();
     for(size_t i=0;i<triangles.size();) {
       const auto source=triangles[i];
       const auto* index=source.triangle.mIdx;
@@ -487,6 +486,15 @@ bool PhysicVbo::isEmpty() const {
   }
 
 JPH::ShapeRefC PhysicVbo::shape(bool splitLargeTriangles) const {
+  SplitBuffers buffers;
+  return buildShape(splitLargeTriangles,buffers);
+  }
+
+JPH::ShapeRefC PhysicVbo::shape(SplitBuffers& buffers) const {
+  return buildShape(true,buffers);
+  }
+
+JPH::ShapeRefC PhysicVbo::buildShape(bool splitLargeTriangles, SplitBuffers& buffers) const {
   auto& cached=splitLargeTriangles ? splitMeshShape : meshShape;
   if(cached!=nullptr || isEmpty())
     return cached;
@@ -499,7 +507,8 @@ JPH::ShapeRefC PhysicVbo::shape(bool splitLargeTriangles) const {
   for(auto& segment:segments)
     triangleCount += segment.size;
 
-  MeshTriangles triangles;
+  auto& triangles=buffers.triangles;
+  triangles.clear();
   triangles.reserve(triangleCount);
   bool hasLongTriangles=false;
   for(size_t s=0;s<segments.size();++s) {
@@ -513,14 +522,13 @@ JPH::ShapeRefC PhysicVbo::shape(bool splitLargeTriangles) const {
       }
     }
 
-  std::vector<JPH::Vec3> splitVertices;
   const auto* vertices=&vert;
   if(splitLargeTriangles && hasLongTriangles) {
     // Subdivide only the native mesh. Source vertices, planes, material and
     // sector IDs remain exact for gameplay rays and legacy movement queries.
-    splitVertices=vert;
-    splitTriangles(splitVertices,triangles);
-    vertices=&splitVertices;
+    buffers.vertices.assign(vert.begin(),vert.end());
+    splitTriangles(buffers);
+    vertices=&buffers.vertices;
     }
 
   if(meshBounds(*vertices,triangles,0,triangles.size()).GetSize().LengthSq()<=maxMeshDiagonal*maxMeshDiagonal) {

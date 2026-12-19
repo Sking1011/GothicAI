@@ -149,26 +149,39 @@ void DynamicWorld::Stream::publish(ChunkId first,ChunkId last,const std::functio
   ++selection;
   Entries entering;
   std::vector<Entry*> edge;
-  auto select=[&](Entry* entry) {
-    if(entry->selection==selection)
-      return;
+  auto mark=[&](Entry* entry) {
     entry->selection=selection;
-    if(!active.count(entry))
-      entering.insert(entry);
     if(entry->lo.x<first.x || entry->lo.z<first.z || entry->hi.x>last.x || entry->hi.z>last.z)
       edge.push_back(entry);
     };
-  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it)
-    if(it->first.second>=first.z && it->first.second<=last.z)
-      for(auto* entry:it->second)
-        select(entry);
+  // Retained groups are already unique and ordered. Seed the boundary walk
+  // from them too, even when their cells did not change.
+  for(auto* entry:active)
+    if(entry->indexed && intersects(entry->lo,entry->hi,first,last))
+      mark(entry);
+  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it) {
+    const auto [x,z]=it->first;
+    if(z<first.z || z>last.z)
+      continue;
+    if(installed && !dirty && x>=lo.x && x<=hi.x && z>=lo.z && z<=hi.z)
+      continue;
+    for(auto* entry:it->second)
+      if(entry->selection!=selection) {
+        mark(entry);
+        entering.insert(entry);
+        }
+    }
   while(!edge.empty()) {
     auto* entry=edge.back();
     edge.pop_back();
     visitCells(entry->lo,entry->hi,[&](auto key) {
       for(auto* other:cells.at(key))
-        if(other->selection!=selection && entry->bounds.Overlaps(other->bounds))
-          select(other);
+        if(other->selection!=selection && entry->bounds.Overlaps(other->bounds)) {
+          mark(other);
+          // A connected part outside both windows may already be resident.
+          if(!active.count(other))
+            entering.insert(other);
+          }
       });
     }
   try {

@@ -520,12 +520,7 @@ Tempest::Vec3 CollisionWorld::CollisionBody::centerOfMass() const {
   return toCentimeters(owner->impl->system.GetBodyInterface().GetCenterOfMassPosition(id));
   }
 
-Tempest::Matrix4x4 CollisionWorld::CollisionBody::matrix() const {
-  if(stored)
-    return stored->pose;
-  if(id.IsInvalid())
-    return Tempest::Matrix4x4::mkIdentity();
-  auto transform = owner->impl->system.GetBodyInterface().GetWorldTransform(id);
+static Tempest::Matrix4x4 bodyMatrix(const JPH::RMat44& transform,JPH::Vec3Arg scale) {
   Tempest::Matrix4x4 result;
   float m[16];
   for(JPH::uint c=0;c<4;++c) {
@@ -541,6 +536,14 @@ Tempest::Matrix4x4 CollisionWorld::CollisionBody::matrix() const {
   m[14] *= 100.f;
   result.setData(m);
   return result;
+  }
+
+Tempest::Matrix4x4 CollisionWorld::CollisionBody::matrix() const {
+  if(stored)
+    return stored->pose;
+  if(id.IsInvalid())
+    return Tempest::Matrix4x4::mkIdentity();
+  return bodyMatrix(owner->impl->system.GetBodyInterface().GetWorldTransform(id),scale);
   }
 
 void CollisionWorld::CollisionBody::getAabb(JPH::Vec3& min, JPH::Vec3& max) const {
@@ -706,6 +709,16 @@ void CollisionWorld::CollisionBody::setVelocity(const Tempest::Vec3& linear, con
 
 void CollisionWorld::addBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
                              bool movable, bool sensor, float mass, bool startSleeping, bool removeInternalEdges, bool suspended) {
+  createBody(body,matrix,friction,movable,sensor,mass,startSleeping,removeInternalEdges,suspended);
+  if(suspended)
+    return;
+  const auto activation=mass>0 && !startSleeping ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
+  impl->system.GetBodyInterface().AddBody(body.id,activation);
+  registerBody(body);
+  }
+
+void CollisionWorld::createBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
+                                bool movable, bool sensor, float mass, bool startSleeping, bool removeInternalEdges, bool suspended) {
   const auto transform = toTransform(matrix);
   body.scale = transform.scale;
   body.itemRestTransform = matrix;
@@ -759,7 +772,21 @@ void CollisionWorld::addBody(CollisionBody& body, const Tempest::Matrix4x4& matr
   body.hasLastTransform = (type!=JPH::EMotionType::Dynamic);
   body.lastPosition = transform.position;
   body.lastRotation = transform.rotation;
-  interface.AddBody(body.id,type==JPH::EMotionType::Dynamic && !startSleeping ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+  }
+
+void CollisionWorld::addPlacements(std::vector<JPH::BodyID>& ids) {
+  if(ids.empty())
+    return;
+  // Jolt may reorder this scratch array. Keep creation, registration and
+  // later destruction in placement order, independent of broadphase order.
+  bodies.reserve(bodies.size()+ids.size());
+  auto& interface=impl->system.GetBodyInterface();
+  const auto count=int(ids.size());
+  auto state=interface.AddBodiesPrepare(ids.data(),count);
+  interface.AddBodiesFinalize(ids.data(),count,state,JPH::EActivation::DontActivate);
+  }
+
+void CollisionWorld::registerBody(CollisionBody& body) {
   impl->broadphaseNeedsMaintenance = true;
   body.bodiesSlot = bodies.size();
   bodies.push_back(&body);
@@ -825,20 +852,23 @@ void CollisionWorld::registerDynamic(DynamicBody& body) {
 void CollisionWorld::CollisionBody::suspend() {
   if(stored) return;
   auto state=std::make_unique<Stored>();
-  state->pose=matrix();
-  state->linear=velocity();
-  state->angular=angularVelocity();
-  state->sleeping=isSleeping();
   {
+    // Sample all parts of the stored state under the same read lock.
     JPH::BodyLockRead lock(owner->impl->system.GetBodyLockInterface(),id);
     const auto& native=lock.GetBody();
+    state->pose=bodyMatrix(native.GetWorldTransform(),scale);
+    state->sleeping=!native.IsDynamic() || !native.IsActive();
     state->kinematic=native.IsKinematic();
     state->sensor=native.IsSensor();
     state->friction=native.GetFriction();
     state->group=native.GetCollisionGroup();
     state->reduce=native.GetUseManifoldReduction();
-    if(native.IsDynamic())
+    if(native.IsDynamic()) {
+      state->linear=toCentimeters(native.GetLinearVelocity());
+      const auto angular=native.GetAngularVelocity();
+      state->angular={angular.GetX(),angular.GetY(),angular.GetZ()};
       state->mass=static_cast<DynamicBody*>(this)->bodyMass;
+      }
     }
   owner->removeBody(*this);
   stored=std::move(state);
@@ -968,8 +998,36 @@ void CollisionWorld::removeBody(CollisionBody& body) {
   if(body.id.IsInvalid())
     return;
   auto& interface = impl->system.GetBodyInterface();
+  // A placement can fail during creation, before its batch is published.
+  if(body.bodiesSlot==size_t(-1)) {
+    interface.DestroyBody(body.id);
+    body.id=JPH::BodyID();
+    return;
+    }
   interface.RemoveBody(body.id);
   interface.DestroyBody(body.id);
+  unregisterBody(body);
+  }
+
+void CollisionWorld::removePlacements(const std::vector<CollisionBody*>& leaving, std::vector<JPH::BodyID>& scratch) {
+  if(leaving.empty())
+    return;
+  scratch.clear();
+  for(auto* body:leaving)
+    scratch.push_back(body->id);
+  auto& interface=impl->system.GetBodyInterface();
+  const auto count=int(leaving.size());
+  interface.RemoveBodies(scratch.data(),count);
+  // RemoveBodies sorts by broadphase layer. Destroy in the original order
+  // so Jolt's free list and the IDs assigned on the next visit stay stable.
+  for(size_t i=0;i<leaving.size();++i)
+    scratch[i]=leaving[i]->id;
+  interface.DestroyBodies(scratch.data(),count);
+  for(auto* body:leaving)
+    unregisterBody(*body);
+  }
+
+void CollisionWorld::unregisterBody(CollisionBody& body) {
   impl->broadphaseNeedsMaintenance = true;
   body.id = JPH::BodyID();
   auto swapPop = [](auto& vec, size_t CollisionBody::* slotField, CollisionBody& target) {
@@ -1955,6 +2013,30 @@ void CollisionWorld::recoverItem(CollisionBody& body, const Tempest::Vec3& faile
 
 void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
   const auto started=std::chrono::steady_clock::now();
+  // The installation frame can be shorter than a fixed step. Measure its
+  // maintenance separately from the first update that advances simulation.
+  const auto* window=terrain ? terrain->window() : nullptr;
+  const auto install=LoadProbe::enabled() && window ? window->installs() : 0;
+  const bool first=install!=0 && install!=impl->probedInstall;
+  if(first) {
+    impl->probedInstall=install;
+    impl->probeFixedStep=true;
+    }
+  const bool probe=first || impl->probeFixedStep;
+  double joltMs=0;
+  int updates=0;
+  uint32_t peakActive=0;
+  auto update=[&](float seconds,int steps) {
+    const auto begin=probe ? LoadProbe::now() : std::chrono::steady_clock::time_point{};
+    if(probe)
+      peakActive=std::max(peakActive,activeRigidBodyCount());
+    impl->system.Update(seconds,steps,&impl->allocator,&impl->jobs);
+    impl->broadphaseNeedsMaintenance=false;
+    if(probe) {
+      joltMs+=LoadProbe::msSince(begin);
+      ++updates;
+      }
+    };
   // Bad coordinates must never reach Jolt's integration or water queries.
   recoverItems();
   if(impl->meleeSubsteps!=0) { impl->meleeSample={};impl->meleeDiagnosticMs=0; }
@@ -1987,8 +2069,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
           stepMeleeBlades(seconds,1.f/float(impl->meleeSubsteps-sub));
           if(impl->hasShadowBlades.load(std::memory_order_acquire))
             stepShadowBlades(1.f/float((count-i)*impl->meleeSubsteps-sub));
-          impl->system.Update(seconds,1,&impl->allocator,&impl->jobs);
-          impl->broadphaseNeedsMaintenance=false;
+          update(seconds,1);
           finishBuoyancy(seconds);
           for(auto* body:ragdolls) body->finishKinematicStep();
           impl->finishRagdollBirthStep();
@@ -2090,8 +2171,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       impl->waterSteps=waterSteps;
       const bool listener=waterSteps || bool(impl->shadowStep);
       if(listener) impl->system.AddStepListener(impl.get());
-      impl->system.Update(float(step),collisionSteps,&impl->allocator,&impl->jobs);
-      impl->broadphaseNeedsMaintenance=false;
+      update(step,collisionSteps);
       if(listener) impl->system.RemoveStepListener(impl.get());
       impl->shadowStep={};
       impl->waterSteps=false;
@@ -2140,10 +2220,8 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
     // its tree. Static worlds and frames below the fixed-step threshold need
     // this maintenance when bodies were added, removed or reshaped; untouched
     // sub-step frames keep their balanced trees without re-entering Update(0).
-    if(impl->broadphaseNeedsMaintenance) {
-      impl->system.Update(0.f,1,&impl->allocator,&impl->jobs);
-      impl->broadphaseNeedsMaintenance = false;
-      }
+    if(impl->broadphaseNeedsMaintenance)
+      update(0.f,1);
     // Headless worlds may have only static geometry and posed HitZones. Query
     // their animation frame without adding a native simulation update.
     if(impl->hasShadowBlades.load(std::memory_order_acquire)) stepShadowBlades(1.f);
@@ -2384,6 +2462,13 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
     rigidItemsSyncDirty = anyNeedFutureSync;
     }
   impl->stepMilliseconds=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-started).count()+impl->characterMilliseconds-impl->meleeDiagnosticMs;
+  if(first || (probe && advanced)) {
+    Tempest::Log::i("[physics-jolt] id=",install," first=",int(first)," advanced=",int(advanced),
+                    " updates=",updates," workers=",impl->jobs.GetMaxConcurrency()-1," active=",peakActive,
+                    " jolt_ms=",joltMs," character_ms=",impl->characterMilliseconds,
+                    " step_ms=",impl->stepMilliseconds);
+    impl->probeFixedStep=!advanced;
+    }
   if(!impl->meleeOutput.empty()) {
     auto& sample=impl->meleeSample;
     sample.step=impl->simulationStep;sample.milliseconds=impl->stepMilliseconds;
