@@ -285,13 +285,14 @@ void testRebindCopyMoveAndLifetime() {
   rAssigned.setSkeleton(&skelAssigned);
   require(rAssigned.isValid() && rAssigned.foreTwistBone(0) < 65,
           "re-binding after Skeleton copy assignment must build Rig for the new skeleton");
-  const void* assigned65Ptr = ReachRigContract::rigPtr(rAssigned);
+  const Reach kept65 = rAssigned;
+  const void* assigned65Ptr = ReachRigContract::rigPtr(kept65);
   skelAssigned = skel45;
   require(skelAssigned.reachRigCache().cachedBytes() == 0,
           "copy assignment over a valid cached Rig must invalidate it");
   rAssigned.setSkeleton(&skelAssigned);
   require(rAssigned.isValid() && ReachRigContract::rigPtr(rAssigned) != assigned65Ptr &&
-          rAssigned.foreTwistBone(0) == size_t(-1),
+          rAssigned.foreTwistBone(0) == size_t(-1) && kept65.foreTwistBone(0) < 65,
           "re-binding after overwriting valid Skeleton must reflect the assigned 45-bone skeleton");
   }
 
