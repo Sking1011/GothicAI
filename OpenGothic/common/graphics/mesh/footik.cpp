@@ -8,6 +8,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <span>
+#include <vector>
 
 #include "engineconstants.h"
 #include "physics/dynamicworld.h"
@@ -186,22 +189,45 @@ bool FootIk::isDebugLogging() {
   return logLevel>0;
   }
 
-void FootIk::setSkeleton(const Skeleton* sk) {
-  skeleton  = sk;
-  valid     = false;
-  quadruped = false;
-  numLegs   = 0;
-  legMask   = {{0, 0}};
-  legMaskSingleWord = false;
-  scale     = 1;
-  spread    = MaxSpread;
-  pelvis    = 0;
-  chest     = 0;
-  weight    = 0;
-  for(auto& c:legs)
-    c = Chain();
-  if(sk==nullptr)
-    return;
+struct FootIk::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
+
+  struct ChainRig final {
+    size_t thigh    = size_t(-1);
+    size_t calf     = size_t(-1);
+    size_t foot     = size_t(-1);
+    size_t toe      = size_t(-1);
+    Span   thighTree;
+    Span   calfTree;
+    Span   footTree;
+    bool   front    = false;
+    float  bendSign = 1.f;
+    };
+
+  std::array<ChainRig, MaxLegs> legs;
+  size_t                        numLegs           = 0;
+  bool                          quadruped         = false;
+  float                         scale             = 1.f;
+  float                         footSpread        = 0.f;
+  std::array<uint64_t, 2>       legMask           = {{0, 0}};
+  bool                          legMaskSingleWord = false;
+  std::vector<uint16_t>         treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const FootIk::Rig> FootIk::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
 
   static constexpr BoneRole roles[MaxLegs][4] = {
     {BoneRole::LeftThigh,       BoneRole::LeftCalf,       BoneRole::LeftFoot,     BoneRole::LeftToe      },
@@ -210,16 +236,18 @@ void FootIk::setSkeleton(const Skeleton* sk) {
     {BoneRole::FrontRightUpper, BoneRole::FrontRightLower,BoneRole::FrontRightPaw,BoneRole::FrontRightToe},
     };
 
-  auto& nodes = sk->nodes;
-  auto  isUnder = [&](size_t id, size_t root) {
+  const auto& nodes = sk->nodes;
+  auto isUnder = [&](size_t id, size_t root) {
     for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
       if(i==root)
         return true;
     return false;
     };
+
+  std::array<Rig::ChainRig, MaxLegs> legs{};
   // a leg: the joint between the two bones can have more bones under it (horselink of a hind paw)
-  auto  mkChain = [&](size_t l) {
-    Chain& c = legs[l];
+  auto mkChain = [&](size_t l) {
+    auto& c    = legs[l];
     c.front    = l>=FrontLeft;
     c.bendSign = c.front ? -1.f : 1.f;
     c.thigh    = sk->findRole(roles[l][0]);
@@ -232,22 +260,14 @@ void FootIk::setSkeleton(const Skeleton* sk) {
       return false;
     if(c.toe!=size_t(-1) && !isUnder(c.toe,c.foot))
       c.toe = size_t(-1);
-    for(size_t i=0; i<nodes.size(); ++i) {
-      if(isUnder(i,c.thigh))
-        c.thighTree.push_back(i);
-      if(isUnder(i,c.calf))
-        c.calfTree.push_back(i);
-      if(isUnder(i,c.foot))
-        c.footTree.push_back(i);
-      }
     return true;
     };
 
   if(!mkChain(Left) || !mkChain(Right))
-    return;
-  numLegs = 2;
-  valid   = true;
+    return nullptr;
 
+  size_t numLegs   = 2;
+  bool   quadruped = false;
   // Four legs: the front paws are as low as the hind feet in the bind pose, humanoids hold the hands high
   if(mkChain(FrontLeft) && mkChain(FrontRight) && sk->tr.size()==nodes.size()) {
     const float foot = sk->tr[legs[Left].foot].at(3,1);
@@ -259,18 +279,51 @@ void FootIk::setSkeleton(const Skeleton* sk) {
       }
     }
   if(!quadruped) {
-    legs[FrontLeft]  = Chain();
-    legs[FrontRight] = Chain();
+    legs[FrontLeft]  = Rig::ChainRig{};
+    legs[FrontRight] = Rig::ChainRig{};
+    }
+
+  size_t totalElems = 0;
+  for(size_t l=0; l<numLegs; ++l) {
+    const auto& c = legs[l];
+    for(size_t i=0; i<nodes.size(); ++i) {
+      if(isUnder(i,c.thigh))
+        ++totalElems;
+      if(isUnder(i,c.calf))
+        ++totalElems;
+      if(isUnder(i,c.foot))
+        ++totalElems;
+      }
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->legs      = legs;
+  built->numLegs   = numLegs;
+  built->quadruped = quadruped;
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+  for(size_t l=0; l<numLegs; ++l) {
+    auto& c = built->legs[l];
+    c.thighTree = appendTree(c.thigh);
+    c.calfTree  = appendTree(c.calf);
+    c.footTree  = appendTree(c.foot);
     }
 
   // creatures of other sizes: a molerat steps lower than a human, a shadowbeast's paws are far apart
   if(sk->tr.size()==nodes.size()) {
-    const float leg = sk->tr[legs[Left].thigh].at(3,1) - sk->tr[legs[Left].foot].at(3,1);
+    const float leg = sk->tr[built->legs[Left].thigh].at(3,1) - sk->tr[built->legs[Left].foot].at(3,1);
     if(leg>Eps)
-      scale = std::clamp(leg/HumanLeg, 0.3f, 3.f);
-    for(size_t i=0; i<numLegs; ++i) {
-      const auto& t = sk->tr[legs[i].foot];
-      spread = std::max(spread, 2.f*std::sqrt(t.at(3,0)*t.at(3,0) + t.at(3,2)*t.at(3,2)));
+      built->scale = std::clamp(leg/HumanLeg, 0.3f, 3.f);
+    for(size_t i=0; i<built->numLegs; ++i) {
+      const auto& t = sk->tr[built->legs[i].foot];
+      built->footSpread = std::max(built->footSpread, 2.f*std::sqrt(t.at(3,0)*t.at(3,0) + t.at(3,2)*t.at(3,2)));
       }
     }
 
@@ -286,24 +339,79 @@ void FootIk::setSkeleton(const Skeleton* sk) {
         b = nodes[b].parent;
         }
       };
-    for(size_t i=0; i<numLegs; ++i) {
-      markAncestors(legs[i].thigh);
-      markAncestors(legs[i].calf);
-      markAncestors(legs[i].foot);
-      if(legs[i].toe!=size_t(-1))
-        markAncestors(legs[i].toe);
+    for(size_t i=0; i<built->numLegs; ++i) {
+      markAncestors(built->legs[i].thigh);
+      markAncestors(built->legs[i].calf);
+      markAncestors(built->legs[i].foot);
+      if(built->legs[i].toe!=size_t(-1))
+        markAncestors(built->legs[i].toe);
       }
-    legMask = mask;
-    legMaskSingleWord = (nodes.size()<=64);
+    built->legMask = mask;
+    built->legMaskSingleWord = (nodes.size()<=64);
     }
+
+  return built;
+  }
+
+void FootIk::setSkeleton(const Skeleton* sk) {
+  rig.reset();
+  skeleton     = sk;
+  for(auto& c:legs)
+    c = LegState();
+  forward      = {};
+  pelvis       = 0;
+  crouch       = 0;
+  chest        = 0;
+  roll         = 0;
+  pairWidth[0] = 0;
+  pairWidth[1] = 0;
+  lastFloor    = 0;
+  lastDFloor   = 0;
+  dbgTarget    = 0;
+  dbgBad       = 0;
+  dbgLimit     = 0;
+  weight       = 0;
+  logTimer     = 0;
+  logTime      = 0;
+  if(sk==nullptr)
+    return;
+
+  rig = sk->footIkRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
+  }
+
+bool FootIk::isQuadruped() const {
+  return rig!=nullptr && rig->quadruped;
+  }
+
+uint64_t FootIk::legAncestorMask() const {
+  return (rig!=nullptr && rig->legMaskSingleWord) ? rig->legMask[0] : 0;
+  }
+
+std::array<uint64_t, 2> FootIk::legAncestorMask128() const {
+  return rig!=nullptr ? rig->legMask : std::array<uint64_t, 2>{{0, 0}};
+  }
+
+bool FootIk::hasLegAncestor(size_t bone) const {
+  return rig!=nullptr && bone<128 && ((rig->legMask[bone >> 6] & (uint64_t(1) << (bone & 63)))!=0);
+  }
+
+float FootIk::legScale() const {
+  return rig!=nullptr ? rig->scale : 1.f;
   }
 
 FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const Matrix4x4& obj,
                                     bool alignedToGround, const AimWalk* walk) const {
-  const Vec3 pos = position(obj);
+  const size_t numLegs     = rig ? rig->numLegs : 0;
+  const bool   quadruped   = rig && rig->quadruped;
+  const float  spreadLimit = std::max(MaxSpread, rig ? rig->footSpread : 0.f);
+  const Vec3   pos         = position(obj);
   for(size_t i=0; i<numLegs; ++i) {
     const Vec3 ankle = legs[i].animAnkle;
-    if(std::abs(ankle.x-pos.x)>spread || std::abs(ankle.z-pos.z)>spread)
+    if(std::abs(ankle.x-pos.x)>spreadLimit || std::abs(ankle.z-pos.z)>spreadLimit)
       return in;
     }
 
@@ -321,7 +429,7 @@ FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const
     // FootIk::update only blends toeY with weight (1 - plant[i]) when hasCol is true;
     // when ankle.y <= partner.animAnkle.y, plant[i] == 1 so the toe ray has zero effect.
     const bool needToe = probing || (in.ground[i].hasCol && ankle.y > legs[i^1].animAnkle.y);
-    if(legs[i].toe!=size_t(-1) && needToe) {
+    if(rig->legs[i].toe!=size_t(-1) && needToe) {
       const Vec3 toe = legs[i].animToe;
       auto t = physics.ray({toe.x, top, toe.z}, {toe.x, bottom, toe.z});
       in.ground[i].toeCol = t.hasCol && !isWall(t.n);
@@ -351,7 +459,7 @@ FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const
   return in;
   }
 
-float FootIk::offset(const Chain& c, float floor) const {
+float FootIk::offset(const LegState& c, float floor) const {
   return std::clamp(c.groundY - floor, -MaxDrop-c.reach, MaxRaise+c.reach);
   }
 
@@ -359,7 +467,8 @@ float FootIk::offset(const Chain& c, float floor) const {
 // above the ground (by the height of the standing ankle): following the whole ground under it lifts
 // a foot kicked back over a downhill slope far too high. A foot near the ground follows the ground:
 // short steps (walking backwards) would shuffle along the ground instead.
-float FootIk::swingOffset(const Chain& c, float floor, float lowAnkle, float body) const {
+float FootIk::swingOffset(const LegState& c, float floor, float lowAnkle, float body) const {
+  const float scale  = legScale();
   const float o      = offset(c,floor);
   const float h      = c.animAnkle.y-lowAnkle;
   const float lift   = std::max(body, o - h);
@@ -368,12 +477,16 @@ float FootIk::swingOffset(const Chain& c, float floor, float lowAnkle, float bod
   }
 
 bool FootIk::update(const Input& in) {
-  if(!valid)
+  if(!rig)
     return false;
 
-  const float  dt    = float(in.dt)/1000.f;
-  const size_t pairs = numLegs/2;
-  bool         on    = in.enable;
+  const Rig&   r         = *rig;
+  const size_t numLegs   = r.numLegs;
+  const bool   quadruped = r.quadruped;
+  const float  scale     = r.scale;
+  const float  dt        = float(in.dt)/1000.f;
+  const size_t pairs     = numLegs/2;
+  bool         on        = in.enable;
 
   // of each pair, the lower animated ankle stands on the ground, a raised one swings
   float plant[MaxLegs] = {};
@@ -587,37 +700,42 @@ bool FootIk::update(const Input& in) {
   }
 
 void FootIk::capture(const Matrix4x4* tr, size_t numBones) {
-  if(!valid)
+  if(!rig)
     return;
+  const Rig&   r         = *rig;
+  const size_t numLegs   = r.numLegs;
+  const bool   quadruped = r.quadruped;
+  const float  scale     = r.scale;
   for(size_t i=0; i<numLegs; ++i) {
-    auto& c = legs[i];
-    if(c.thighTree.empty() || c.thighTree.back()>=numBones)
+    const auto thighTree = r.view(r.legs[i].thighTree);
+    if(thighTree.empty() || thighTree.back()>=numBones)
       return;
     }
   // without toes: the paw points where the body goes
   Vec3 middle = {};
   if(quadruped) {
-    const Vec3 v = (position(tr[legs[FrontLeft].thigh]) + position(tr[legs[FrontRight].thigh]) -
-                    position(tr[legs[Left].thigh]) - position(tr[legs[Right].thigh]));
+    const Vec3 v = (position(tr[r.legs[FrontLeft].thigh]) + position(tr[r.legs[FrontRight].thigh]) -
+                    position(tr[r.legs[Left].thigh]) - position(tr[r.legs[Right].thigh]));
     forward = normalize(Vec3(v.x,0,v.z));
     for(size_t i=0; i<numLegs; ++i)
-      middle += position(tr[legs[i].thigh])*(1.f/float(numLegs));
+      middle += position(tr[r.legs[i].thigh])*(1.f/float(numLegs));
     }
   for(size_t i=0; i<numLegs; ++i) {
-    auto& c = legs[i];
-    c.animAnkle  = position(tr[c.foot]);
-    c.animHip    = position(tr[c.thigh]);
+    auto&       c  = legs[i];
+    const auto& rc = r.legs[i];
+    c.animAnkle  = position(tr[rc.foot]);
+    c.animHip    = position(tr[rc.thigh]);
     c.finalAnkle = c.animAnkle;
 
     // how much lower the ankle could go if the leg straightened (to LegReach)
-    const Vec3  hip  = position(tr[c.thigh]);
-    const float lmax = (length(position(tr[c.calf])-hip) + length(c.animAnkle-position(tr[c.calf])))*LegReach;
+    const Vec3  hip  = position(tr[rc.thigh]);
+    const float lmax = (length(position(tr[rc.calf])-hip) + length(c.animAnkle-position(tr[rc.calf])))*LegReach;
     const float h    = hip.y - c.animAnkle.y;
     const float x2   = (hip.x-c.animAnkle.x)*(hip.x-c.animAnkle.x) + (hip.z-c.animAnkle.z)*(hip.z-c.animAnkle.z);
     c.slack = std::max(0.f, std::sqrt(std::max(0.f, lmax*lmax - x2)) - h);
 
-    if(c.toe!=size_t(-1)) {
-      c.animToe = position(tr[c.toe]);
+    if(rc.toe!=size_t(-1)) {
+      c.animToe = position(tr[rc.toe]);
       const Vec3 toe = c.animToe - c.animAnkle;
       const Vec3 hd  = Vec3(toe.x,0,toe.z);
       if(length(hd)>1.f)
@@ -634,7 +752,7 @@ void FootIk::capture(const Matrix4x4* tr, size_t numBones) {
                          hip.y-c.animAnkle.y + std::max(0.f, c.slack));
     }
   for(size_t l=0; l<numLegs; l+=2) {
-    const Vec3 hips = position(tr[legs[l].thigh]) - position(tr[legs[l+1].thigh]);
+    const Vec3 hips = position(tr[r.legs[l].thigh]) - position(tr[r.legs[l+1].thigh]);
     const Vec3 side = normalize(Vec3(hips.x,0,hips.z));
     legs[l  ].outDir = side;
     legs[l+1].outDir = side*-1.f;
@@ -643,13 +761,16 @@ void FootIk::capture(const Matrix4x4* tr, size_t numBones) {
   }
 
 void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& bodyOffset, AimWalk* walk) {
-  if(!valid)
+  if(!rig)
     return;
   if(!captureAnkles && weight<=0.f && length(bodyOffset)<=0.f && !probing && logLevel<2)
     return;
+  const Rig&   r         = *rig;
+  const size_t numLegs   = r.numLegs;
+  const bool   quadruped = r.quadruped;
   for(size_t i=0; i<numLegs; ++i) {
-    auto& c = legs[i];
-    if(c.thighTree.empty() || c.thighTree.back()>=numBones)
+    const auto thighTree = r.view(r.legs[i].thighTree);
+    if(thighTree.empty() || thighTree.back()>=numBones)
       return;
     }
   capture(tr, numBones);
@@ -657,7 +778,8 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
   if(dbg) {
     for(size_t i=0; i<numLegs; ++i) {
       auto&        c     = legs[i];
-      const size_t id[4] = {c.thigh, c.calf, c.foot, c.toe!=size_t(-1) ? c.toe : c.foot};
+      const auto&  rc    = r.legs[i];
+      const size_t id[4] = {rc.thigh, rc.calf, rc.foot, rc.toe!=size_t(-1) ? rc.toe : rc.foot};
       for(size_t k=0; k<4; ++k)
         c.dbgAnim[k] = c.dbgFinal[k] = position(tr[id[k]]);
       }
@@ -679,32 +801,33 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
     }
   if(quadruped) {
     // the body pitches around the hips: the shoulders go down to the front paws' ground
-    const Vec3  hips      = (position(tr[legs[Left].thigh]) + position(tr[legs[Right].thigh]))*0.5f;
-    const Vec3  shoulders = (position(tr[legs[FrontLeft].thigh]) + position(tr[legs[FrontRight].thigh]))*0.5f;
+    const Vec3  hips      = (position(tr[r.legs[Left].thigh]) + position(tr[r.legs[Right].thigh]))*0.5f;
+    const Vec3  shoulders = (position(tr[r.legs[FrontLeft].thigh]) + position(tr[r.legs[FrontRight].thigh]))*0.5f;
     const Vec3  v         = shoulders - hips;
     const float d         = (chest-pelvis)*weight;
     if(std::abs(d)>Snap && length(v)>1.f)
       rotateAll(tr,numBones,rotationBetween(normalize(v),normalize(v+Up*d)),hips);
 
     // and leans sideways around its middle, across a slope
-    const float r = roll*weight;
-    if(std::abs(r)>1e-3f) {
-      const Vec3 left  = (position(tr[legs[Left ].thigh]) + position(tr[legs[FrontLeft ].thigh]))*0.5f;
-      const Vec3 right = (position(tr[legs[Right].thigh]) + position(tr[legs[FrontRight].thigh]))*0.5f;
+    const float rRoll = roll*weight;
+    if(std::abs(rRoll)>1e-3f) {
+      const Vec3 left  = (position(tr[r.legs[Left ].thigh]) + position(tr[r.legs[FrontLeft ].thigh]))*0.5f;
+      const Vec3 right = (position(tr[r.legs[Right].thigh]) + position(tr[r.legs[FrontRight].thigh]))*0.5f;
       const Vec3 sd    = Vec3(left.x-right.x, 0, left.z-right.z);
       if(length(sd)>1.f) {
         const Vec3 sn = normalize(sd);
-        rotateAll(tr,numBones,rotationBetween(sn,normalize(sn+Up*std::tan(r))),(left+right)*0.5f);
+        rotateAll(tr,numBones,rotationBetween(sn,normalize(sn+Up*std::tan(rRoll))),(left+right)*0.5f);
         }
       }
     }
 
   for(size_t i=0; i<numLegs; ++i) {
-    auto&       c    = legs[i];
-    const float low  = std::min(c.animAnkle.y, legs[i^1].animAnkle.y);
+    auto&       c   = legs[i];
+    const auto& rc  = r.legs[i];
+    const float low = std::min(c.animAnkle.y, legs[i^1].animAnkle.y);
     Vec3 target = c.animAnkle;
     // the body end this leg hangs from; a body leaning sideways is higher on one side
-    float body = c.front ? chest : pelvis;
+    float body = rc.front ? chest : pelvis;
     if(quadruped)
       body += std::tan(roll)*pairWidth[i/2]*0.5f*(i%2==0 ? 1.f : -1.f);
     target.y += swingOffset(c,floor,low,body)*weight;
@@ -715,24 +838,24 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
     const Vec3 n = normalize(Up*(1.f-weight) + footTilt(c.normal,c.heading)*weight);
     Vec3      animBend;
     if(dbg)
-      animBend = kneeBend(tr,c.thigh,c.calf,c.foot);
-    solve(tr,c,target,n,c.outward*weight,c.plant*c.behind*weight);
-    c.finalAnkle = position(tr[c.foot]);
+      animBend = kneeBend(tr,rc.thigh,rc.calf,rc.foot);
+    solve(tr,i,target,n,c.outward*weight,c.plant*c.behind*weight);
+    c.finalAnkle = position(tr[rc.foot]);
     if(walk!=nullptr && !quadruped)
       walk->captureFootTarget(i,normalTarget,c.finalAnkle);
     if(dbg) {
-      const size_t id[4] = {c.thigh, c.calf, c.foot, c.toe!=size_t(-1) ? c.toe : c.foot};
+      const size_t id[4] = {rc.thigh, rc.calf, rc.foot, rc.toe!=size_t(-1) ? rc.toe : rc.foot};
       for(size_t k=0; k<4; ++k)
         c.dbgFinal[k] = position(tr[id[k]]);
-      const Vec3 bend = kneeBend(tr,c.thigh,c.calf,c.foot);
+      const Vec3 bend = kneeBend(tr,rc.thigh,rc.calf,rc.foot);
       c.kneeDev = length(animBend)>2.f && length(bend)>2.f ?
                     std::acos(std::clamp(dot(normalize(animBend),normalize(bend)),-1.f,1.f))*180.f/float(M_PI) : 0.f;
       c.tilt    = std::acos(std::clamp(n.y,-1.f,1.f))*180.f/float(M_PI);
       c.roll    = std::atan2(dot(n,cross(Up,c.heading)),n.y)*180.f/float(M_PI);
-      if(c.toe!=size_t(-1)) {
+      if(rc.toe!=size_t(-1)) {
         // horizontal turn of the toes from the animated direction, + is outward
         const Vec3  ha = normalize(Vec3(c.animToe.x-c.animAnkle.x, 0, c.animToe.z-c.animAnkle.z));
-        const Vec3  tf = position(tr[c.toe]) - c.finalAnkle;
+        const Vec3  tf = position(tr[rc.toe]) - c.finalAnkle;
         const Vec3  hf = normalize(Vec3(tf.x,0,tf.z));
         const float a  = std::acos(std::clamp(dot(ha,hf),-1.f,1.f))*180.f/float(M_PI);
         c.yaw = dot(hf-ha,c.outDir)>=0.f ? a : -a;
@@ -750,11 +873,16 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
     }
   }
 
-void FootIk::solve(Matrix4x4* tr, const Chain& c, const Vec3& target, const Vec3& normal, float outward, float toeOff) const {
-  const Vec3  a   = position(tr[c.thigh]);
-  const Vec3  b   = position(tr[c.calf]);
-  const Vec3  f   = position(tr[c.foot]);
-  const float lab = length(b-a);
+void FootIk::solve(Matrix4x4* tr, size_t legIdx, const Vec3& target, const Vec3& normal, float outward, float toeOff) const {
+  if(!rig || legIdx>=rig->numLegs)
+    return;
+  const Rig&           r   = *rig;
+  const Rig::ChainRig& rc  = r.legs[legIdx];
+  const LegState&      c   = legs[legIdx];
+  const Vec3           a   = position(tr[rc.thigh]);
+  const Vec3           b   = position(tr[rc.calf]);
+  const Vec3           f   = position(tr[rc.foot]);
+  const float          lab = length(b-a);
 
   // The knee bends in the plane of the animated leg, turned toward the target.
   // A nearly straight animated leg bends toward the toes (an elbow away from them).
@@ -764,14 +892,17 @@ void FootIk::solve(Matrix4x4* tr, const Chain& c, const Vec3& target, const Vec3
   // or beyond the animation if it is straighter already (standing). A paw folded up to the body
   // looks broken (a zigzag): it had better go into the ground
   Vec3 bend = b-a;
-  if(c.toe!=size_t(-1)) {
-    const Vec3  toe     = position(tr[c.toe]) - f;
+  if(rc.toe!=size_t(-1)) {
+    const Vec3  toe     = position(tr[rc.toe]) - f;
     const float footLen = length(toe);
     if(footLen>Eps)
-      bend += Vec3(toe.x,0,toe.z)*(0.05f*lab/footLen*c.bendSign);
+      bend += Vec3(toe.x,0,toe.z)*(0.05f*lab/footLen*rc.bendSign);
     }
+  const auto thighTree = r.view(rc.thighTree);
+  const auto calfTree  = r.view(rc.calfTree);
+  const auto footTree  = r.view(rc.footTree);
   TwoBone tb;
-  if(!twoBone(tr,c.thigh,c.calf,c.foot,c.thighTree,c.calfTree,target,bend,LegReach,quadruped ? MinPawFold : 0.f,tb))
+  if(!twoBone(tr,rc.thigh,rc.calf,rc.foot,thighTree,calfTree,target,bend,LegReach,r.quadruped ? MinPawFold : 0.f,tb))
     return;
   const Vec3 ankle = tb.end;
 
@@ -784,7 +915,7 @@ void FootIk::solve(Matrix4x4* tr, const Chain& c, const Vec3& target, const Vec3
     const Vec3 move = cross(axis,c.heading);
     if(length(axis)>Eps && std::abs(dot(move,c.outDir))>Eps) {
       const Mat3 twist = axisAngle(axis, dot(move,c.outDir)>0 ? outward : -outward);
-      rotateAbout(tr,c.thighTree,twist,a);
+      rotateAbout(tr,thighTree,twist,a);
       legRot = mul(twist,legRot);
       }
     out = c.outDir;
@@ -798,18 +929,18 @@ void FootIk::solve(Matrix4x4* tr, const Chain& c, const Vec3& target, const Vec3
   const Mat3 to  = fromColumns(fd, normal, cross(fd,normal));
   const Mat3 frm = fromColumns(h0, Up,     cross(h0,Up));
   const Mat3 fix = mul(mul(to,transpose(frm)), transpose(legRot));
-  rotateAbout(tr,c.footTree,fix,position(tr[c.foot]));
+  rotateAbout(tr,footTree,fix,position(tr[rc.foot]));
 
   // A leg too short to reach: the foot stands on its toes, they go down by what the ankle misses
   const float gap = (ankle.y - target.y)*toeOff;
-  if(gap>0.5f && c.toe!=size_t(-1)) {
-    const Vec3  t  = position(tr[c.toe]) - ankle;
+  if(gap>0.5f && rc.toe!=size_t(-1)) {
+    const Vec3  t  = position(tr[rc.toe]) - ankle;
     const float l  = length(t);
     const float ty = std::max(t.y - gap, -0.9f*l);
     const float hl = std::sqrt(std::max(0.f, l*l - ty*ty));
     const Vec3  th = normalize(Vec3(t.x,0,t.z));
     if(l>Eps && length(th)>Eps)
-      rotateAbout(tr,c.footTree,rotationBetween(t*(1.f/l), normalize(th*hl + Up*ty)),ankle);
+      rotateAbout(tr,footTree,rotationBetween(t*(1.f/l), normalize(th*hl + Up*ty)),ankle);
     }
   }
 
@@ -817,11 +948,12 @@ void FootIk::probe(Probe& p, const Input& in) const {
   if(!probing)
     return;
   p.skeleton = skeleton;
-  p.valid   = valid;
-  p.numLegs = uint8_t(numLegs);
+  p.valid    = isValid();
+  p.numLegs  = uint8_t(rig ? rig->numLegs : 0);
   p.badBones = dbgBad;
-  if(!valid)
+  if(!rig)
     return;
+  const Rig& r = *rig;
   p.chest   = chest;
   p.enable  = in.enable;
   p.hardOff = in.hardOff;
@@ -831,7 +963,7 @@ void FootIk::probe(Probe& p, const Input& in) const {
   p.crouch  = crouch;
   p.limit   = dbgLimit;
   p.floorY  = in.floorY;
-  for(size_t i=0; i<numLegs; ++i) {
+  for(size_t i=0; i<r.numLegs; ++i) {
     auto&       l   = p.leg[i];
     auto&       c   = legs[i];
     const auto& g   = in.ground[i];
@@ -846,7 +978,7 @@ void FootIk::probe(Probe& p, const Input& in) const {
     l.toeCol  = g.toeCol;
     l.toeY    = g.toeY;
     l.smoothY = c.groundY;
-    l.plant   = std::clamp(1.f - (c.animAnkle.y-std::min(c.animAnkle.y,legs[i^1].animAnkle.y))/(PlantLift*scale), 0.f, 1.f);
+    l.plant   = std::clamp(1.f - (c.animAnkle.y-std::min(c.animAnkle.y,legs[i^1].animAnkle.y))/(PlantLift*r.scale), 0.f, 1.f);
     l.slack   = c.slack;
     l.err     = (c.finalAnkle.y - (in.floorY + off)) - (c.animAnkle.y - in.floorY);
     l.kneeDev = c.kneeDev;

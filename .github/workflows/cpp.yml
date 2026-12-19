@@ -167,6 +167,7 @@ jobs:
             gothic-aiqueue-contract \
             gothic-pose-contract \
             gothic-reach-rig-contract \
+            gothic-footik-rig-contract \
             gothic-bowdraw-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
@@ -257,6 +258,7 @@ jobs:
             gothic-aiqueue-contract
             gothic-pose-contract
             gothic-reach-rig-contract
+            gothic-footik-rig-contract
             gothic-bowdraw-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
