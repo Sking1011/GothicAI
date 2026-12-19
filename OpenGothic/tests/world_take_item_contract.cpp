@@ -798,8 +798,10 @@ void testFirstMiddleLastSlotTakeItem(Gothic& gothic) {
     assertItemTakenState(*world, *taken, eid0);
     CHECK(placed[0].item == nullptr);
     CHECK(wobj.itmCount() == 6);
-    CHECK(&wobj.itm(0) == it6);
-    CHECK(WorldTakeItemContract::itemArrIdx(*it6) == 0u);
+    if(wobj.itmCount() == 6) {
+      CHECK(&wobj.itm(0) == it6);
+      CHECK(WorldTakeItemContract::itemArrIdx(*it6) == 0u);
+      }
     CHECK(placed[2].item == it6);
     assertItemArrBijection(wobj);
   }
@@ -812,22 +814,28 @@ void testFirstMiddleLastSlotTakeItem(Gothic& gothic) {
     assertItemTakenState(*world, *taken, eid3);
     CHECK(placed[1].item == nullptr);
     CHECK(wobj.itmCount() == 5);
-    CHECK(&wobj.itm(3) == it5);
-    CHECK(WorldTakeItemContract::itemArrIdx(*it5) == 3u);
+    if(wobj.itmCount() == 5) {
+      CHECK(&wobj.itm(3) == it5);
+      CHECK(WorldTakeItemContract::itemArrIdx(*it5) == 3u);
+      }
     assertItemArrBijection(wobj);
   }
 
   // Take LAST slot (4, ItemTorchBurning): no other item moves.
   {
     const modkit::EntityId eid4 = it4->entityId();
-    const std::vector<Item*> beforePrefix = {&wobj.itm(0), &wobj.itm(1), &wobj.itm(2), &wobj.itm(3)};
+    std::vector<Item*> beforePrefix;
+    if(wobj.itmCount() == 5)
+      beforePrefix = {&wobj.itm(0), &wobj.itm(1), &wobj.itm(2), &wobj.itm(3)};
     auto taken = world->takeItem(*it4);
     CHECK(taken.get() == it4);
     CHECK(taken->isTorchBurn());
     assertItemTakenState(*world, *taken, eid4);
     CHECK(wobj.itmCount() == 4);
-    for(size_t i = 0; i < 4; ++i)
-      CHECK(&wobj.itm(i) == beforePrefix[i]);
+    if(wobj.itmCount() == 4 && beforePrefix.size() == 4) {
+      for(size_t i = 0; i < 4; ++i)
+        CHECK(&wobj.itm(i) == beforePrefix[i]);
+      }
     assertItemArrBijection(wobj);
   }
 
@@ -838,7 +846,8 @@ void testFirstMiddleLastSlotTakeItem(Gothic& gothic) {
     CHECK(taken2.get() == it2);
     assertItemTakenState(*world, *taken2, eid2);
     CHECK(wobj.itmCount() == 3);
-    CHECK(&wobj.itm(2) == it5);
+    if(wobj.itmCount() == 3)
+      CHECK(&wobj.itm(2) == it5);
     assertItemArrBijection(wobj);
   }
   }
@@ -965,13 +974,18 @@ void testRepeatedUnregisteredAndForeignItems(Gothic& gothic) {
     CHECK(spyA.spy.removedCalls == 1);
     CHECK(wobjA.itmCount() == 3);
 
-    const std::vector<Item*> orderBefore = {&wobjA.itm(0), &wobjA.itm(1), &wobjA.itm(2)};
-    auto secondTry = worldA->takeItem(*taken);
-    CHECK(secondTry == nullptr);
-    CHECK(spyA.spy.removedCalls == 1);
     CHECK(wobjA.itmCount() == 3);
-    for(size_t i = 0; i < 3; ++i)
-      CHECK(&wobjA.itm(i) == orderBefore[i]);
+    if(wobjA.itmCount() == 3) {
+      const std::vector<Item*> orderBefore = {&wobjA.itm(0), &wobjA.itm(1), &wobjA.itm(2)};
+      auto secondTry = worldA->takeItem(*taken);
+      CHECK(secondTry == nullptr);
+      CHECK(spyA.spy.removedCalls == 1);
+      CHECK(wobjA.itmCount() == 3);
+      if(wobjA.itmCount() == 3) {
+        for(size_t i = 0; i < 3; ++i)
+          CHECK(&wobjA.itm(i) == orderBefore[i]);
+        }
+      }
     assertItemArrBijection(wobjA);
   }
 
@@ -1015,45 +1029,51 @@ void testRepeatedUnregisteredAndForeignItems(Gothic& gothic) {
   {
     CHECK(wobjA.itmCount() == 3);
     CHECK(wobjB.itmCount() == 7);
-    Item* foreignCollision = itemsB[1]; // itemArrIdx == 1 < wobjA.itmCount() (3)
-    Item* foreignOob       = itemsB[6]; // itemArrIdx == 6 >= wobjA.itmCount() (3)
-    CHECK(WorldTakeItemContract::itemArrIdx(*foreignCollision) == 1u);
-    CHECK(WorldTakeItemContract::itemArrIdx(*foreignOob) == 6u);
+    if(wobjA.itmCount() == 3 && wobjB.itmCount() == 7) {
+      Item* foreignCollision = itemsB[1]; // itemArrIdx == 1 < wobjA.itmCount() (3)
+      Item* foreignOob       = itemsB[6]; // itemArrIdx == 6 >= wobjA.itmCount() (3)
+      CHECK(WorldTakeItemContract::itemArrIdx(*foreignCollision) == 1u);
+      CHECK(WorldTakeItemContract::itemArrIdx(*foreignOob) == 6u);
 
-    const std::vector<Item*> orderA = {&wobjA.itm(0), &wobjA.itm(1), &wobjA.itm(2)};
-    const std::vector<Item*> orderB = {&wobjB.itm(0), &wobjB.itm(1), &wobjB.itm(2),
-                                       &wobjB.itm(3), &wobjB.itm(4), &wobjB.itm(5), &wobjB.itm(6)};
-    const size_t callsA = spyA.spy.removedCalls;
-    const size_t callsB = spyB.spy.removedCalls;
+      const std::vector<Item*> orderA = {&wobjA.itm(0), &wobjA.itm(1), &wobjA.itm(2)};
+      const std::vector<Item*> orderB = {&wobjB.itm(0), &wobjB.itm(1), &wobjB.itm(2),
+                                         &wobjB.itm(3), &wobjB.itm(4), &wobjB.itm(5), &wobjB.itm(6)};
+      const size_t callsA = spyA.spy.removedCalls;
+      const size_t callsB = spyB.spy.removedCalls;
 
-    CHECK(worldA->takeItem(*foreignCollision) == nullptr);
-    CHECK(worldA->takeItem(*foreignOob) == nullptr);
-    CHECK(spyA.spy.removedCalls == callsA);
-    CHECK(spyB.spy.removedCalls == callsB);
-    CHECK(wobjA.itmCount() == 3);
-    CHECK(wobjB.itmCount() == 7);
-    for(size_t i = 0; i < 3; ++i)
-      CHECK(&wobjA.itm(i) == orderA[i]);
-    for(size_t i = 0; i < 7; ++i)
-      CHECK(&wobjB.itm(i) == orderB[i]);
-    CHECK(WorldTakeItemContract::itemArrIdx(*foreignCollision) == 1u);
-    CHECK(WorldTakeItemContract::itemArrIdx(*foreignOob) == 6u);
-    assertItemArrBijection(wobjA);
-    assertItemArrBijection(wobjB);
+      CHECK(worldA->takeItem(*foreignCollision) == nullptr);
+      CHECK(worldA->takeItem(*foreignOob) == nullptr);
+      CHECK(spyA.spy.removedCalls == callsA);
+      CHECK(spyB.spy.removedCalls == callsB);
+      CHECK(wobjA.itmCount() == 3);
+      CHECK(wobjB.itmCount() == 7);
+      if(wobjA.itmCount() == 3) {
+        for(size_t i = 0; i < 3; ++i)
+          CHECK(&wobjA.itm(i) == orderA[i]);
+        }
+      if(wobjB.itmCount() == 7) {
+        for(size_t i = 0; i < 7; ++i)
+          CHECK(&wobjB.itm(i) == orderB[i]);
+        }
+      CHECK(WorldTakeItemContract::itemArrIdx(*foreignCollision) == 1u);
+      CHECK(WorldTakeItemContract::itemArrIdx(*foreignOob) == 6u);
+      assertItemArrBijection(wobjA);
+      assertItemArrBijection(wobjB);
 
-    // Foreign items still belong to worldB and can be taken cleanly from worldB.
-    const modkit::EntityId eidB1 = foreignCollision->entityId();
-    auto takenB1 = worldB->takeItem(*foreignCollision);
-    CHECK(takenB1.get() == foreignCollision);
-    assertItemTakenState(*worldB, *takenB1, eidB1);
+      // Foreign items still belong to worldB and can be taken cleanly from worldB.
+      const modkit::EntityId eidB1 = foreignCollision->entityId();
+      auto takenB1 = worldB->takeItem(*foreignCollision);
+      CHECK(takenB1.get() == foreignCollision);
+      assertItemTakenState(*worldB, *takenB1, eidB1);
 
-    const modkit::EntityId eidB6 = foreignOob->entityId();
-    auto takenB6 = worldB->takeItem(*foreignOob);
-    CHECK(takenB6.get() == foreignOob);
-    assertItemTakenState(*worldB, *takenB6, eidB6);
-    CHECK(spyB.spy.removedCalls == callsB + 2);
-    CHECK(wobjB.itmCount() == 5);
-    assertItemArrBijection(wobjB);
+      const modkit::EntityId eidB6 = foreignOob->entityId();
+      auto takenB6 = worldB->takeItem(*foreignOob);
+      CHECK(takenB6.get() == foreignOob);
+      assertItemTakenState(*worldB, *takenB6, eidB6);
+      CHECK(spyB.spy.removedCalls == callsB + 2);
+      CHECK(wobjB.itmCount() == 5);
+      assertItemArrBijection(wobjB);
+      }
   }
   }
 
@@ -1083,18 +1103,27 @@ void testTransferReinsertAndMoveSemantics(Gothic& gothic) {
       CHECK(invBlade != nullptr);
       CHECK(wobj.itmCount() == 0);
 
+      // Advance simulation past S_IGET (4 frames @ 25 fps = 160 ms) so dropItem can start S_IDROP.
+      for(int step = 0; step < 6; ++step) {
+        session->tick(50);
+        session->updateAnimation(50);
+        }
+      CHECK(hero->setAnim(Npc::Anim::Idle));
+
       hero->dropItem(bladeSym, 1);
       CHECK(wobj.itmCount() == 1);
-      assertItemArrBijection(wobj);
-      Item* dropped = &wobj.itm(0);
-      CHECK(dropped->clsId() == bladeSym);
-      CHECK(WorldTakeItemContract::itemArrIdx(*dropped) == 0u);
+      if(wobj.itmCount() == 1) {
+        assertItemArrBijection(wobj);
+        Item* dropped = &wobj.itm(0);
+        CHECK(dropped->clsId() == bladeSym);
+        CHECK(WorldTakeItemContract::itemArrIdx(*dropped) == 0u);
 
-      const modkit::EntityId dropEid = dropped->entityId();
-      auto takenDrop = world->takeItem(*dropped);
-      CHECK(takenDrop.get() == dropped);
-      assertItemTakenState(*world, *takenDrop, dropEid);
-      CHECK(wobj.itmCount() == 0);
+        const modkit::EntityId dropEid = dropped->entityId();
+        auto takenDrop = world->takeItem(*dropped);
+        CHECK(takenDrop.get() == dropped);
+        assertItemTakenState(*world, *takenDrop, dropEid);
+        CHECK(wobj.itmCount() == 0);
+        }
       }
     hero->setVisual(static_cast<const Skeleton*>(nullptr));
   }
@@ -1246,7 +1275,7 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
     assertItemArrBijection(wobj);
 
     // Callback pre-consistency & re-entrancy inside SpyGameRules::onWldItemRemoved.
-    {
+    if(wobj.itmCount() >= 2) {
       SpyRulesGuard spyGuard(*world, true);
       Item* firstItem     = &wobj.itm(0);
       Item* relocatedItem = &wobj.itm(wobj.itmCount() - 1);
@@ -1259,8 +1288,10 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
           CHECK(WorldTakeItemContract::itemArrIdx(removed) == uint32_t(-1));
           CHECK(!WorldTakeItemContract::inWorldItems(removed));
           assertItemArrBijection(wobj);
-          CHECK(&wobj.itm(0) == relocatedItem);
-          CHECK(WorldTakeItemContract::itemArrIdx(*relocatedItem) == 0u);
+          if(wobj.itmCount() >= 1) {
+            CHECK(&wobj.itm(0) == relocatedItem);
+            CHECK(WorldTakeItemContract::itemArrIdx(*relocatedItem) == 0u);
+            }
 
           // Re-entrant take of the already-removed item must return nullptr.
           CHECK(world->takeItem(const_cast<Item&>(removed)) == nullptr);
@@ -1421,8 +1452,11 @@ void runTakeItemBench(const char* sizeLabel,
   constexpr size_t kRounds = 100;
   const size_t     n       = items.size();
   const auto&      placed  = WorldTakeItemContract::placedItems(wobj);
+  CHECK(wobj.itmCount() == n);
   if(isPlaced)
     CHECK(placed.size() == n);
+  if(n == 0 || wobj.itmCount() != n || (isPlaced && placed.size() != n))
+    return;
 
   struct SlotCase final {
     const char* name;
@@ -1547,6 +1581,8 @@ void runAddAndLoadBench(Gothic& gothic, const char* sizeLabel, size_t n, size_t 
   {
     auto& wobj = WorldTakeItemContract::wobj(*session->world());
     CHECK(wobj.itmCount() == n);
+    if(n == 0 || wobj.itmCount() != n)
+      return;
     for(size_t w = 0; w < 20; ++w) {
       std::atomic_signal_fence(std::memory_order_acq_rel);
       WorldTakeItemContract::touchItemArrIdx(wobj);
