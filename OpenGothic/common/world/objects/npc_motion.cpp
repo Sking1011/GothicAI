@@ -103,12 +103,12 @@ bool Npc::implSetPosition(const Tempest::Vec3& pos, bool keepBodySuspended) {
     }
   if(syncMovedBody)
     syncRagdoll();
-  // Scripted relocation and a targeted shot may share one command batch.
-  // A normal route step is covered by the interest pass before physics.
-  if(!keepBodySuspended && physic.isLogical() && !inTransit()) {
-    const auto* hero=owner.player();
-    if(hero && NpcSimTiers::inPhysicsRange(owner.physicsFocus(),pos))
-      setLogicalPhysics(false);
+  // AI_Teleport can run after tier selection but before a shot or ragdoll
+  // support query. Both directions must take effect in that same step.
+  const auto* hero=owner.player();
+  if(!keepBodySuspended && hero && hero!=this && !isPlayer() && owner.npcPhysicsStreaming()) {
+    const bool nearHero=NpcSimTiers::inPhysicsRange(owner.physicsFocus(),pos);
+    setLogicalPhysics(!nearHero && !SimHooks::navDemosFullSimulation(*this) && !SimHooks::arenaIsActor(*this));
     }
   return true;
   }

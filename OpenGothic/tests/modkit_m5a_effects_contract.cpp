@@ -40,6 +40,7 @@
 #include "modkit/modhost.h"
 #include "modkit/rpg_effects.h"
 #include "modkit/worldadapter.h"
+#include "physics/dynamicworld.h"
 #include "resources.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -47,6 +48,7 @@
 #include "world/world.h"
 #include "worldchunks.h"
 
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
 #include <Tempest/Pixmap>
@@ -1324,6 +1326,15 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
     const auto* start=world->findPoint("START",false);
     CHECK(start!=nullptr);
     const auto here=player->position();
+    {
+      const auto at=start->position();
+      auto pose=Tempest::Matrix4x4::mkIdentity();
+      pose.translate(at.x,at.y+15.f,at.z);
+      auto platform=world->physic()->collision().addCollisionBody(
+        new JPH::BoxShape(JPH::Vec3(1,.1f,1)),pose,.5f,DynamicWorld::C_Object,true);
+      CHECK(world->physic()->landRay(at+Tempest::Vec3(0,65,0),185.f).n.y==0);
+      CHECK(world->canTeleportImmediately(at));
+    }
     world->prepareTeleport(*start,0);
     world->cancelTeleport();
     session->tick(50);

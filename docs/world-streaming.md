@@ -61,7 +61,7 @@ Irdorat remains a separate world, there they sail on a ship. Degradability in th
 
 ## Plan and log
 
-2026-12-19 — [Physics streaming in Khorinis](../reports/engine/2026-12-18-physics-streaming/stage-9.md). Check terrain readiness before the session advances time. Both the windowed client and headless runner skip the rest of a stalled step. Teleportation keeps ticking during transit.
+2026-12-19 — [Physics streaming in Khorinis](../reports/engine/2026-12-18-physics-streaming/stage-9.md). Check terrain readiness before the session advances time. Both the windowed client and headless runner skip the rest of a stalled step. Teleportation keeps ticking during transit. Test the actual slope of static objects and platforms at arrival. Scripted NPC relocations switch collision in both directions before the next support query.
 
 2026-12-18 — [Khorinis on Windows](../reports/engine/2026-12-18-physics-streaming/stage-9.md#повторный-замер-на-windows). Batched placement removal, reduced mesh scratch allocations and shared the coverage camera across the NPC pass. With `OPENGOTHIC_LOADPROBE=1`, match `[physics-install]` to `[physics-after-install]` by ID for ordinary movement. The latter reports the whole following step.
 

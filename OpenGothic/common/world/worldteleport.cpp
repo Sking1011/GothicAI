@@ -114,7 +114,9 @@ void World::detachTraveller() {
 bool World::landingPosition(Vec3& at) {
   if(!validPosition(at) || !wdynamic->terrainReady(at,at,100.f))
     return false;
-  const auto floor=wdynamic->landRay(at+Vec3(0,65,0),185.f);
+  // Movement's landRay deliberately discards object normals for sliding.
+  // A fixed VOB or a kinematic platform can also support the traveller.
+  const auto floor=wdynamic->rayStatic(at+Vec3(0,65,0),at-Vec3(0,120,0));
   if(!floor.hasCol || floor.n.y<0.6f)
     return false;
   at.y=floor.v.y;
