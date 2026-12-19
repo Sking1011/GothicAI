@@ -701,6 +701,206 @@ void WorldObjects::savePlacedItems(Serialize& fout) const {
       fout.write(uint32_t(i),itemArr[i]->placedZenId);
   }
 
+namespace {
+constexpr uint32_t PlacedItemEmptySlot = uint32_t(-1);
+constexpr uint32_t PlacedItemLinkedBit = uint32_t(1u) << 31;
+
+struct PlacedItemLoadEntry final {
+  uint32_t zenId = 0;
+  uint32_t slot  = PlacedItemEmptySlot;
+  };
+static_assert(sizeof(PlacedItemLoadEntry) == 8);
+}
+
+static uint32_t hashPlacedZenId(uint32_t x) noexcept {
+  x ^= x >> 16;
+  x *= 0x7feb352du;
+  x ^= x >> 15;
+  x *= 0x846ca68bu;
+  x ^= x >> 16;
+  return x;
+  }
+
+void WorldObjects::loadPlacedItemsSlow(Serialize& fin) {
+  if(placedItemsLoadProbe==nullptr) {
+    uint32_t magic=0,total=0,count=0;
+    uint16_t schema=0;
+    std::string worldName;
+    fin.read(magic,schema,worldName,total,count);
+    if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
+      throw std::runtime_error("Invalid placed item save header");
+    std::unordered_set<uint32_t> linked;
+    uint32_t previous=0;
+    for(uint32_t i=0;i<count;++i) {
+      uint32_t index=0,zenId=0;
+      fin.read(index,zenId);
+      if(index>=total || (i>0 && index<=previous) || !linked.insert(zenId).second)
+        throw std::runtime_error("Invalid placed item save identity");
+      previous=index;
+      auto source=std::find_if(placedItems.begin(),placedItems.end(),[&](const PlacedItem& source) {
+        return source.zenId==zenId;
+        });
+      if(source==placedItems.end() || source->instance!=itemArr[index]->clsId())
+        throw std::runtime_error("Unknown placed item save identity");
+      linkPlacedItem(*source,*itemArr[index]);
+      }
+    placedItemCellsDirty=true;
+    return;
+    }
+
+  struct ProbeGuard final {
+    PlacedItemsLoadProbe& probe;
+    std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    uint64_t buildSteps    = 0;
+    uint64_t lookupSteps   = 0;
+    uint64_t linearVisits  = 0;
+    uint64_t indexBuilds   = 0;
+    uint64_t indexBytes    = 0;
+    uint64_t indexCap      = 0;
+    uint64_t linkedBuckets = 0;
+    uint64_t linkedNodes   = 0;
+    uint64_t linkedBytes   = 0;
+    uint64_t buildNs       = 0;
+    bool     indexed       = false;
+
+    ~ProbeGuard() {
+      const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now() - t0).count();
+      probe.buildSteps    += buildSteps;
+      probe.lookupSteps   += lookupSteps;
+      probe.searchSteps   += indexed ? (buildSteps + lookupSteps) : linearVisits;
+      probe.indexBuilds   += indexBuilds;
+      probe.indexBytes     = std::max(probe.indexBytes, indexBytes);
+      probe.indexCap       = std::max(probe.indexCap, indexCap);
+      probe.linkedBuckets  = std::max(probe.linkedBuckets, linkedBuckets);
+      probe.linkedNodes    = std::max(probe.linkedNodes, linkedNodes);
+      probe.linkedBytes    = std::max(probe.linkedBytes, linkedBytes);
+      probe.buildNs       += buildNs;
+      if(ns>0)
+        probe.elapsedNs   += static_cast<uint64_t>(ns);
+      }
+    } guard{*placedItemsLoadProbe};
+
+  uint32_t magic=0,total=0,count=0;
+  uint16_t schema=0;
+  std::string worldName;
+  fin.read(magic,schema,worldName,total,count);
+  if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
+    throw std::runtime_error("Invalid placed item save header");
+
+  if(placedItemsLoadBypass) {
+    std::unordered_set<uint32_t> linked;
+    struct LinkedGuard final {
+      const std::unordered_set<uint32_t>& set;
+      ProbeGuard& out;
+      ~LinkedGuard() {
+        const uint64_t buckets = static_cast<uint64_t>(set.bucket_count());
+        const uint64_t nodes   = static_cast<uint64_t>(set.size());
+        out.linkedBuckets = std::max(out.linkedBuckets, buckets);
+        out.linkedNodes   = std::max(out.linkedNodes, nodes);
+        out.linkedBytes   = std::max(
+            out.linkedBytes,
+            buckets * uint64_t(sizeof(void*)) +
+            nodes * (uint64_t(sizeof(void*)) + uint64_t(sizeof(uint32_t)) + uint64_t(4)));
+        }
+      } linkedGuard{linked, guard};
+
+    uint32_t previous=0;
+    for(uint32_t i=0;i<count;++i) {
+      uint32_t index=0,zenId=0;
+      fin.read(index,zenId);
+      if(index>=total || (i>0 && index<=previous) || !linked.insert(zenId).second)
+        throw std::runtime_error("Invalid placed item save identity");
+      previous=index;
+      auto source=placedItems.end();
+      for(auto it=placedItems.begin(); it!=placedItems.end(); ++it) {
+        ++guard.linearVisits;
+        if(it->zenId==zenId) {
+          source=it;
+          break;
+          }
+        }
+      if(source==placedItems.end() || source->instance!=itemArr[index]->clsId())
+        throw std::runtime_error("Unknown placed item save identity");
+      linkPlacedItem(*source,*itemArr[index]);
+      }
+    placedItemCellsDirty=true;
+    return;
+    }
+
+  guard.indexed = true;
+  if(count==0) {
+    placedItemCellsDirty=true;
+    return;
+    }
+  if(placedItems.size()>=size_t(PlacedItemLinkedBit))
+    throw std::runtime_error("Too many placed items");
+
+  std::vector<PlacedItemLoadEntry> entries;
+  size_t mask = 0;
+  if(!placedItems.empty()) {
+    const auto buildT0 = std::chrono::steady_clock::now();
+    const size_t minCap = std::max<size_t>(16, (placedItems.size() * 3 + 1) / 2);
+    const size_t cap    = size_t(1) << std::bit_width(minCap - 1);
+    mask = cap - 1;
+    entries.resize(cap);
+    guard.indexBuilds = 1;
+    guard.indexCap    = static_cast<uint64_t>(cap);
+    guard.indexBytes  = static_cast<uint64_t>(entries.capacity() * sizeof(PlacedItemLoadEntry));
+
+    for(size_t slot=0; slot<placedItems.size(); ++slot) {
+      const uint32_t zenId = placedItems[slot].zenId;
+      size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
+      for(;;) {
+        ++guard.buildSteps;
+        auto& e = entries[pos];
+        if(e.slot==PlacedItemEmptySlot) {
+          e = PlacedItemLoadEntry{zenId, static_cast<uint32_t>(slot)};
+          break;
+          }
+        if(e.zenId==zenId)
+          break;
+        pos = (pos + 1) & mask;
+        }
+      }
+    const auto buildEndNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now() - buildT0).count();
+    if(buildEndNs>0)
+      guard.buildNs = static_cast<uint64_t>(buildEndNs);
+    }
+
+  uint32_t previous=0;
+  for(uint32_t i=0; i<count; ++i) {
+    uint32_t index=0, zenId=0;
+    fin.read(index, zenId);
+    if(index>=total || (i>0 && index<=previous))
+      throw std::runtime_error("Invalid placed item save identity");
+    previous = index;
+    if(entries.empty())
+      throw std::runtime_error("Unknown placed item save identity");
+    size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
+    for(;;) {
+      ++guard.lookupSteps;
+      auto& e = entries[pos];
+      if(e.slot==PlacedItemEmptySlot)
+        throw std::runtime_error("Unknown placed item save identity");
+      if(e.zenId==zenId) {
+        if((e.slot & PlacedItemLinkedBit)!=0)
+          throw std::runtime_error("Invalid placed item save identity");
+        e.slot |= PlacedItemLinkedBit;
+        const uint32_t slot = e.slot & ~PlacedItemLinkedBit;
+        auto& source = placedItems[slot];
+        if(source.instance!=itemArr[index]->clsId())
+          throw std::runtime_error("Unknown placed item save identity");
+        linkPlacedItem(source, *itemArr[index]);
+        break;
+        }
+      pos = (pos + 1) & mask;
+      }
+    }
+  placedItemCellsDirty=true;
+  }
+
 void WorldObjects::loadPlacedItems(Serialize& fin) {
   if(!fin.setEntry("worlds/",fin.worldName(),"/placed-items")) {
     // Legacy saves have no identity. Only an unchanged instance at its exact
@@ -736,26 +936,73 @@ void WorldObjects::loadPlacedItems(Serialize& fin) {
           }
     return;
     }
+  if(placedItemsLoadProbe!=nullptr || placedItemsLoadBypass) {
+    loadPlacedItemsSlow(fin);
+    return;
+    }
   uint32_t magic=0,total=0,count=0;
   uint16_t schema=0;
   std::string worldName;
   fin.read(magic,schema,worldName,total,count);
   if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
     throw std::runtime_error("Invalid placed item save header");
-  std::unordered_set<uint32_t> linked;
+  if(count==0) {
+    placedItemCellsDirty=true;
+    return;
+    }
+  if(placedItems.size()>=size_t(PlacedItemLinkedBit))
+    throw std::runtime_error("Too many placed items");
+
+  std::vector<PlacedItemLoadEntry> entries;
+  size_t mask = 0;
+  if(!placedItems.empty()) {
+    const size_t minCap = std::max<size_t>(16, (placedItems.size() * 3 + 1) / 2);
+    const size_t cap    = size_t(1) << std::bit_width(minCap - 1);
+    mask = cap - 1;
+    entries.resize(cap);
+    for(size_t slot=0; slot<placedItems.size(); ++slot) {
+      const uint32_t zenId = placedItems[slot].zenId;
+      size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
+      for(;;) {
+        auto& e = entries[pos];
+        if(e.slot==PlacedItemEmptySlot) {
+          e = PlacedItemLoadEntry{zenId, static_cast<uint32_t>(slot)};
+          break;
+          }
+        if(e.zenId==zenId)
+          break;
+        pos = (pos + 1) & mask;
+        }
+      }
+    }
+
   uint32_t previous=0;
   for(uint32_t i=0;i<count;++i) {
     uint32_t index=0,zenId=0;
     fin.read(index,zenId);
-    if(index>=total || (i>0 && index<=previous) || !linked.insert(zenId).second)
+    if(index>=total || (i>0 && index<=previous))
       throw std::runtime_error("Invalid placed item save identity");
     previous=index;
-    auto source=std::find_if(placedItems.begin(),placedItems.end(),[&](const PlacedItem& source) {
-      return source.zenId==zenId;
-      });
-    if(source==placedItems.end() || source->instance!=itemArr[index]->clsId())
+    if(entries.empty())
       throw std::runtime_error("Unknown placed item save identity");
-    linkPlacedItem(*source,*itemArr[index]);
+    size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
+    for(;;) {
+      auto& e = entries[pos];
+      if(e.slot==PlacedItemEmptySlot)
+        throw std::runtime_error("Unknown placed item save identity");
+      if(e.zenId==zenId) {
+        if((e.slot & PlacedItemLinkedBit)!=0)
+          throw std::runtime_error("Invalid placed item save identity");
+        e.slot |= PlacedItemLinkedBit;
+        const uint32_t slot = e.slot & ~PlacedItemLinkedBit;
+        auto& source = placedItems[slot];
+        if(source.instance!=itemArr[index]->clsId())
+          throw std::runtime_error("Unknown placed item save identity");
+        linkPlacedItem(source,*itemArr[index]);
+        break;
+        }
+      pos = (pos + 1) & mask;
+      }
     }
   placedItemCellsDirty=true;
   }

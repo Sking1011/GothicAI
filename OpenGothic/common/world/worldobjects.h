@@ -46,6 +46,7 @@ class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
+struct WorldPlacedItemsLoadContract;
 
 class WorldObjects final {
   public:
@@ -439,10 +440,12 @@ class WorldObjects final {
     friend struct NpcDefinitionContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
+    friend struct WorldPlacedItemsLoadContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
     void           loadPlacedItems(Serialize& fin);
+    void           loadPlacedItemsSlow(Serialize& fin);
     void           tickPlacedItems();
     void           linkPlacedItem(PlacedItem& source, Item& item);
 
@@ -541,6 +544,21 @@ class WorldObjects final {
     mutable NpcIdProbe*                npcIdProbe         = nullptr;
     mutable SaveNpcIndex*              activeSaveNpcIndex = nullptr;
     mutable bool                       saveNpcIndexBypass = false;
+    struct PlacedItemsLoadProbe final {
+      uint64_t searchSteps   = 0; // linear scan visits (bypassed) or buildSteps + lookupSteps (indexed)
+      uint64_t buildSteps    = 0; // placedItems elements inserted / probed during build
+      uint64_t lookupSteps   = 0; // hash table probe steps during linking
+      uint64_t indexBuilds   = 0;
+      uint64_t indexBytes    = 0; // temporary flat index buffer capacity * sizeof(Entry)
+      uint64_t indexCap      = 0; // temporary flat index slot capacity
+      uint64_t linkedBuckets = 0; // bypassed std::unordered_set<uint32_t>::bucket_count()
+      uint64_t linkedNodes   = 0; // bypassed std::unordered_set<uint32_t>::size()
+      uint64_t linkedBytes   = 0; // bypassed deterministic lower bound: bucket_count*sizeof(void*) + size*(sizeof(void*)+sizeof(uint32_t)+4)
+      uint64_t buildNs       = 0;
+      uint64_t elapsedNs     = 0;
+      };
+    mutable PlacedItemsLoadProbe*      placedItemsLoadProbe  = nullptr;
+    mutable bool                       placedItemsLoadBypass = false;
 
     std::vector<std::unique_ptr<Npc>>  npcArr;
     std::vector<std::unique_ptr<Npc>>  npcInvalid; // dead or invalid TA
