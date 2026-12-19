@@ -703,6 +703,7 @@ void World::save(Serialize &fout) {
   wobj.wakeAllFarIdle();
   wobj.syncDeferredAnimation();
   fout.setContext(this);
+  SaveNpcIndexScope saveNpcIndex(*this);
   fout.setEntry("worlds/",wname,"/world");
 
   fout.write(uint32_t(bsp.sectorsData.size()));
