@@ -49,6 +49,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.10.4"
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -186,6 +190,20 @@ jobs:
             gothic-modkit-status-contract \
             gothic-modkit-assets-contract \
             gothic-modkit-patches-contract \
+            gothic-bodyimpact-contract \
+            gothic-healing-contract \
+            gothic-meleestamina-contract \
+            gothic-meleefighter-contract \
+            gothic-meleeparry-contract \
+            gothic-meleeai-contract \
+            gothic-meleedodge-contract \
+            gothic-meleecharge-contract \
+            gothic-motionmatch-contract \
+            gothic-physics-handoff-contract \
+            gothic-xsoma-anim-migration-test \
+            gothic-stopfoot-contract \
+            gothic-animsample-contract \
+            gothic-leanaccel-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -215,6 +233,9 @@ jobs:
       - name: Run headless C++ unit and contract tests
         run: |
           out="OpenGothic/build/opengothic"
+          locomatch_fixture="OpenGothic/build/motionmatch-fixture/locomatch.parkourclips"
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+            uv run --no-project --with numpy python -I scripts/locomatch_db.py fixture "$locomatch_fixture"
           tests=(
             gothic-ai-bridge-contract
             gothic-ai-chesttake-contract
@@ -252,12 +273,36 @@ jobs:
             gothic-modkit-status-contract
             gothic-modkit-assets-contract
             gothic-modkit-patches-contract
+            gothic-bodyimpact-contract
+            gothic-healing-contract
+            gothic-meleestamina-contract
+            gothic-meleefighter-contract
+            gothic-meleeparry-contract
+            gothic-meleeai-contract
+            gothic-meleedodge-contract
+            gothic-meleecharge-contract
+            gothic-xsoma-anim-migration-test
+            gothic-stopfoot-contract
+            gothic-animsample-contract
+            gothic-leanaccel-contract
           )
           failed=0
           for t in "${tests[@]}"; do
             echo "=== Running $t ==="
             start=$(date +%s)
             if "$out/$t"; then
+              elapsed=$(( $(date +%s) - start ))
+              echo "PASS $t (${elapsed}s)"
+            else
+              elapsed=$(( $(date +%s) - start ))
+              echo "FAIL $t (${elapsed}s)" >&2
+              failed=$((failed + 1))
+            fi
+          done
+          for t in gothic-motionmatch-contract gothic-physics-handoff-contract; do
+            echo "=== Running $t ==="
+            start=$(date +%s)
+            if "$out/$t" "$locomatch_fixture"; then
               elapsed=$(( $(date +%s) - start ))
               echo "PASS $t (${elapsed}s)"
             else
