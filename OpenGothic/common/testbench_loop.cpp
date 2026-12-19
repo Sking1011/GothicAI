@@ -206,6 +206,12 @@ bool waitingForAi() {
 bool streamingWaitTick(World& w) {
   if(bench.time<bench.waitUntil)
     return true;
+  if(w.teleporting()) {
+    // A transfer publishes at a solver boundary, so its ticks must not freeze.
+    if(std::chrono::steady_clock::now()>=bench.world.streamingDeadline)
+      arenaAbort("streaming wait timed out before arrival");
+    return true;
+    }
   if(!w.landscapeReady()) {
     if(std::chrono::steady_clock::now()<bench.world.streamingDeadline) {
       bench.frozen=bench.world.deterministic;

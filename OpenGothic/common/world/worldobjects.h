@@ -323,6 +323,7 @@ class WorldObjects final {
     const Npc* npcTierHero = nullptr;
     const Npc* npcPolicyHero = nullptr;
     std::optional<std::pair<ChunkId,ChunkId>> npcTierFocus;
+    std::optional<Tempest::Vec3> npcPhysicsFocus;
     std::optional<Tempest::Vec3> npcPolicyPosition;
     std::vector<Npc*> npcTierChanges, npcPolicyChanges;
     std::unordered_set<Npc*> npcNearMembers, npcCombat, npcBodyCandidates;

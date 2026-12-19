@@ -529,6 +529,25 @@ std::optional<int32_t> RealWorldAdapter::storyConst(std::string_view name) const
   return std::nullopt;
   }
 
+bool RealWorldAdapter::canTeleport(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint) const {
+  auto* npc=wrld.findNpcByEntityId(entity);
+  if(!npc)
+    return false;
+  Tempest::Vec3 dst;
+  if(pos) {
+    dst={pos->x,pos->y,pos->z};
+    if(!std::isfinite(dst.x) || !std::isfinite(dst.y) || !std::isfinite(dst.z))
+      return false;
+    }
+  else {
+    auto* point=wrld.findPoint(waypoint,true);
+    if(!point)
+      return false;
+    dst=point->groundPos;
+    }
+  return !npc->isPlayer() || wrld.canTeleportImmediately(dst);
+  }
+
 bool RealWorldAdapter::teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                                       std::optional<float> yaw) {
   auto* npc = wrld.findNpcByEntityId(entity);

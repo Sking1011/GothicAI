@@ -19,6 +19,7 @@
 #include "world/aiqueue.h"
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
+#include "world/objects/item.h"
 #include "world/world.h"
 #include "world/chunkresidency.h"
 
@@ -144,7 +145,58 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
                   World& w,Npc& pl,PlayerControl& ctrl) {
   auto& state=context.world;
   const auto& c=a[0];
-  if(c=="physics" && a.size()>1 && a[1]=="dump") {
+  if(c=="teleport") {
+    if(a.size()==3 && a[1]=="gate" && (a[2]=="open" || a[2]=="physics" || a[2]=="view" || a[2]=="failure"))
+      state.teleportGate=a[2];
+    else if(a.size()==3 && a[1]=="ai") {
+      const auto* wp=w.findPoint(a[2],false);
+      if(!wp) {arenaAbort("missing teleport waypoint");return true;}
+      pl.aiPush(AiQueue::aiTeleport(*wp));
+      }
+    else if(a.size()==3 && a[1]=="portal")
+      w.triggerChangeWorld(w.name(),a[2]);
+    else if(a.size()==3 && a[1]=="equip") {
+      const auto id=w.rules().findItemInstance(a[2]);
+      auto* item=id ? pl.addItem(*id,1) : nullptr;
+      if(!item) {arenaAbort("missing teleport rune or scroll");return true;}
+      pl.changeAttribute(ATR_MANAMAX,400-pl.attribute(ATR_MANAMAX),false);
+      pl.changeAttribute(ATR_MANA,400-pl.attribute(ATR_MANA),false);
+      pl.setTalentSkill(TALENT_MAGE,6);
+      const auto spell=item->spellId();
+      pl.useItem(*id,Item::NSLOT,true);
+      if(!pl.drawSpell(spell)) {
+        auto& pending=movablesContext().movables;
+        pending.spellEquipPending=spell;
+        pending.spellEquipUntil=w.tickCount()+3000;
+        }
+      }
+    else if(a.size()==2 && a[1]=="cast") {
+      const auto result=pl.beginCastSpell();
+      if(result!=Npc::BC_Cast && result!=Npc::BC_Invest) {arenaAbort("cannot cast teleport spell");return true;}
+      }
+    else if(a.size()==3 && a[1]=="mana") {
+      if(pl.attribute(ATR_MANA)!=int32_t(num(a,2,-1))) arenaAbort("wrong mana balance after teleport");
+      }
+    else if((a.size()==3 || a.size()==4) && a[1]=="check") {
+      bool found=false;
+      w.detectNpc(pl.position(),200,[&](Npc& actor) {found|=&actor==&pl;});
+      const bool away=a[2]=="away";
+      const auto hp=pl.attribute(ATR_HITPOINTS);
+      if(away && w.teleporting())
+        pl.changeAttribute(ATR_HITPOINTS,-1,false);
+      const auto* to=a.size()>3 ? w.findPoint(a[3],true) : nullptr;
+      const bool pass=(away || a[2]=="here") && w.teleporting()==away && pl.bodySuspended()==away &&
+                      found!=away && hp==pl.attribute(ATR_HITPOINTS) &&
+                      (a.size()==3 || (to && (to->position()-pl.position()).length()<150.f));
+      event("teleport_check","\"tick\":"+std::to_string(w.tickCount())+",\"away\":"+(w.teleporting()?"true":"false")+
+            ",\"body\":"+(pl.bodySuspended()?"false":"true")+",\"found\":"+(found?"true":"false")+
+            ",\"hp\":"+std::to_string(hp)+",\"mana\":"+std::to_string(pl.attribute(ATR_MANA))+
+            ",\"at\":"+ragdollVector(pl.position())+",\"pass\":"+(pass?"true":"false"));
+      if(!pass) arenaAbort("teleport invariant failed");
+      }
+    else arenaAbort("invalid teleport command");
+    }
+  else if(c=="physics" && a.size()>1 && a[1]=="dump") {
     physicsDump(w,pl,size_t(std::clamp(num(a,2,100000),1.f,1000000.f)),uint32_t(num(a,3,73013)),a.size()>4 ? a[4] : "");
     }
   else if(c=="physics" && a.size()==2 && a[1]=="flags-check") {

@@ -15,6 +15,7 @@
 #include "graphics/mesh/skeleton.h"
 #include "graphics/bounds.h"
 
+#include <Jolt/Core/UnorderedSet.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
@@ -299,6 +300,54 @@ DynamicWorld::DynamicWorld(PhysicsHost* owner, const StaticCollision::Input& inp
     }
   }
 
+size_t TerrainQueries::rayBytes(const PhysicVbo& mesh) {
+  size_t bytes=(mesh.id.capacity()+mesh.triangleSegments.capacity())*sizeof(uint32_t)
+               +mesh.segments.capacity()*sizeof(PhysicVbo::Segment)
+               +mesh.vStorage.capacity()*sizeof(JPH::Vec3)
+               +mesh.rayDuplicates.capacity()*sizeof(std::vector<uint32_t>)
+               +mesh.duplicateGroup.size()*sizeof(std::pair<uint32_t,uint32_t>);
+  for(const auto& group:mesh.rayDuplicates)
+    bytes+=group.capacity()*sizeof(uint32_t);
+  return bytes;
+  }
+
+void TerrainQueries::reportStartup(DynamicWorld& scene) {
+  // Shared VOB shapes still own their storage after their bodies leave Jolt.
+  // Count each once, before the first window changes the native body set.
+  JPH::Shape::VisitedShapes visited;
+  std::unordered_set<const PhysicVbo*> meshes;
+  size_t objects=0;
+  for(const auto* body:scene.world->bodies) {
+    if(body->category()!=DynamicWorld::C_Object)
+      continue;
+    if(const auto* shape=body->shape())
+      objects+=shape->GetStatsRecursive(visited).mSizeBytes;
+    if(body->mesh && meshes.insert(body->mesh).second)
+      objects+=rayBytes(*body->mesh);
+    }
+  const auto& data=*scene.statics;
+  size_t bytes=data.vertices.capacity()*sizeof(JPH::Vec3)+rayBytes(*data.land)+rayBytes(*data.water)
+               +scene.bodies->waterGrid.maxY.capacity()*sizeof(float);
+  if(data.landShape)  bytes+=data.landShape->GetStatsRecursive(visited).mSizeBytes;
+  if(data.waterShape) bytes+=data.waterShape->GetStatsRecursive(visited).mSizeBytes;
+  Tempest::Log::i("[physics-memory] objects=",objects," resident_surface=",bytes," bodies=",scene.world->bodyCount());
+  }
+
+void TerrainQueries::releaseStartup() {
+  auto& bodies=*scene->bodies;
+  bodies.landscape.reset();
+  bodies.water.reset();
+  bodies.waterGrid={};
+  auto& data=*scene->statics;
+  data.landShape=nullptr;
+  data.waterShape=nullptr;
+  data.land.reset();
+  data.water.reset();
+  std::vector<JPH::Vec3>().swap(data.vertices);
+  std::vector<std::string>().swap(data.sectors);
+  bootstrap=false;
+  }
+
 DynamicWorld::~DynamicWorld(){
   // The terrain worker borrows the immutable cloth input owned by this scene.
   if(auto* terrain=world->terrainQueries(); terrain && terrain->window())
@@ -369,7 +418,7 @@ DynamicWorld::RayWaterResult DynamicWorld::implWaterRay(const Tempest::Vec3& fro
   if(const auto* terrain=world->terrainQueries()) {
     terrain->requireReady(sFrom,to);
     if(auto* window=terrain->window()) {
-      if(from.x==to.x && from.z==to.z && !window->mayHitWater(from.x,from.z,std::min(sFrom.y,to.y)))
+      if(!terrain->starting() && from.x==to.x && from.z==to.z && !window->mayHitWater(from.x,from.z,std::min(sFrom.y,to.y)))
         return ret;
       }
     else if(!terrain->water().body)
@@ -473,6 +522,9 @@ DynamicWorld::RayQueryResult DynamicWorld::rayArrow(const Tempest::Vec3& from, c
   }
 
 float DynamicWorld::soundOclusion(const Tempest::Vec3& from, const Tempest::Vec3& to) const {
+  // Do not hear through unloaded buildings. Looping sounds retry next tick.
+  if(!terrainReady(from,to))
+    return 1.f;
   std::vector<CollisionWorld::QueryResult> hits;
   world->rayCast(from,to,visualMask | waterMask,true,&hits);
   const size_t count = hits.size();
@@ -489,7 +541,7 @@ float DynamicWorld::soundOclusion(const Tempest::Vec3& from, const Tempest::Vec3
   return std::clamp(1.f-tr, 0.f, 1.f);
   }
 
-DynamicWorld::NpcItem DynamicWorld::addGhostObj(const Skeleton* src) {
+DynamicWorld::NpcItem DynamicWorld::addGhostObj(const Skeleton* src,bool logical) {
   Tempest::Vec3 min={-35.f,0.f,-35.f}, max={35.f,180.f,35.f};
   if(src != nullptr) {
     min = src->bboxCol[0];
@@ -498,7 +550,7 @@ DynamicWorld::NpcItem DynamicWorld::addGhostObj(const Skeleton* src) {
     min.y += src->rootTr.y;
     max.y += src->rootTr.y;
     }
-  auto obj = npcList->create(min,max);
+  auto obj = npcList->create(min,max,logical);
   return NpcItem(this,obj);
   }
 

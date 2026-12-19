@@ -486,6 +486,9 @@ void loadScenario() {
     if(b<line.size())
       bench.prog.push_back(line.substr(b));
     }
+  // A restored transfer can complete on the very first world tick, before exec().
+  if(!bench.prog.empty() && bench.prog.front().starts_with("teleport gate "))
+    bench.world.teleportGate=bench.prog.front().substr(sizeof("teleport gate ")-1);
   say("scenario " + std::string(scenarioPath) + ", " + std::to_string(bench.prog.size()) + " lines");
   }
 
@@ -1070,6 +1073,7 @@ bool TestBench::filming() {
 
 bool TestBench::deterministic() { return bench.started && !bench.done && bench.world.deterministic; }
 
+std::string_view TestBench::teleportGate() { return bench.world.teleportGate; }
 bool TestBench::simulationFrozen() { return bench.started && !bench.done && bench.frozen; }
 
 bool TestBench::orderedVisibility() { return bench.ordered; }

@@ -58,6 +58,8 @@ void Npc::startDialog(Npc& pl) {
   }
 
 bool Npc::perceptionProcess(Npc &pl) {
+  if(inTransit() || pl.inTransit())
+    return false;
   static bool dbg = false;
   static int  kId = -1;
   if(dbg && hnpc->id!=kId)
@@ -127,6 +129,8 @@ bool Npc::passPerception(Npc& other, Npc* victim, PercType perc) {
   }
 
 bool Npc::perceptionProcess(Npc &pl, Npc* victim, float quadDist, PercType perc, const std::shared_ptr<HeroDeed>& deed) {
+  if(inTransit() || pl.inTransit() || (victim && victim->inTransit()))
+    return false;
   const auto trace = [&](std::string_view gate, bool result, bool dispatched) {
     if(!Bench::bodyTracing() || currentTarget==nullptr)
       return;
@@ -450,6 +454,8 @@ uint64_t Npc::percNextTime() const {
   }
 
 bool Npc::canSeeNpc(const Npc &oth, bool freeLos) const {
+  if(inTransit() || oth.inTransit())
+    return false;
   auto mid = oth.physic.center();
   if(oth.visual.visualSkeleton()==nullptr && mid==Vec3())
     mid = oth.position() + Vec3(0, 100.f, 0);
@@ -468,6 +474,8 @@ bool Npc::canSeeNpc(const Npc &oth, bool freeLos) const {
   }
 
 bool Npc::canSeeNpcOverEdge(const Npc& oth) const {
+  if(inTransit() || oth.inTransit())
+    return false;
   const auto ws = weaponState();
   if(!Aim::isEnabled() || (ws!=WeaponState::Bow && ws!=WeaponState::CBow && ws!=WeaponState::Mage))
     return false;
@@ -537,6 +545,8 @@ bool Npc::canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, floa
   }
 
 SensesBit Npc::canSenseNpc(const Npc &oth, bool freeLos, float extRange) const {
+  if(inTransit() || oth.inTransit())
+    return SensesBit::SENSE_NONE;
   // NOTE1: https://github.com/Try/OpenGothic/pull/589#issuecomment-2045897394
   // NOTE2: interacting with chest(lockpicking) or some MOBSI should not produce 'noise'
   // NOTE3: seem npc can't hear player in general case, and hearing relevant only for sendImmediatePerc cases

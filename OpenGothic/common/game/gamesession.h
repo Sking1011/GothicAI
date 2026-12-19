@@ -75,7 +75,7 @@ class GameSession final {
 
     gtime        time() const { return  wrldTime; }
     void         setTime(gtime t);
-    void         tick(uint64_t dt);
+    bool         tick(uint64_t dt);
     uint64_t     tickCount() const { return ticks; }
     const uint64_t* tickCountPtr() const { return &ticks; }
 

@@ -871,7 +871,19 @@ namespace PhysicsContract {
     require(building.nativeId()==id && world.bodyCount()==1,"crossing duplicated or replaced a building");
 
     scene.setClothEnabled(true);
-    require(window.update(strip(4,4))==TerrainWindow::State::Loading,"door test needs a pending batch");
+    const auto prepareDoor=[&] {
+      const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+      window.prepare(strip(4,4));
+      while(!window.stats().prepared) {
+        require(window.error().empty() && std::chrono::steady_clock::now()<deadline,"portal read failed");
+        std::this_thread::yield();
+        }
+      require(building.nativeId()==id && door.nativeId()==UINT32_MAX,"preparation replaced the departure zone");
+      };
+    prepareDoor();
+    window.cancelPreparation();
+    require(!window.stats().prepared && building.nativeId()==id,"cancelled portal published a surface");
+    prepareDoor();
     int token=0;
     door.setPayloadPtr(&token);
     door.setObjMatrix(open);

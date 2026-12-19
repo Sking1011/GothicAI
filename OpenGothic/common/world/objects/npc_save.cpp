@@ -1,5 +1,6 @@
 #include "npc.h"
 #include "npc_transformback.h"
+#include "npc_melee_shadow.h"
 
 #include <Tempest/Log>
 #include <climits>
@@ -110,6 +111,10 @@ void Npc::save(Serialize &fout, size_t id, std::string_view directory) {
   if(itemUse.item!=0) {
     fout.setEntry("worlds/",fout.worldName(),directory,id,"/item-use");
     fout.write(uint32_t(itemUse.item),itemUse.started,itemUse.food);
+    }
+  if(meleeShadow && meleeShadow->detached && isAttackAnim()) {
+    fout.setEntry("worlds/",fout.worldName(),directory,id,"/logical-swing");
+    fout.write(meleeShadow->contactConsumed);
     }
   }
 
@@ -228,8 +233,23 @@ void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
 
   fin.setEntry("worlds/",fin.worldName(),directory,id,"/visual");
   visual.load(fin,*this);
+  if(isAttackAnim() && fin.setEntry("worlds/",fin.worldName(),directory,id,"/logical-swing")) {
+    // The animation's clock is already restored. No blade or physical
+    // contacts are replayed for the remaining part of this swing.
+    const auto& pose=visual.pose();
+    for(size_t i=0;i<pose.logicalLayerCount();++i) {
+      const auto layer=pose.logicalLayer(i);
+      if(!layer.sequence->isAttackAnim())
+        continue;
+      meleeShadow=std::make_unique<MeleeShadow>();
+      meleeShadow->detached=true;
+      meleeShadow->origin=layer.origin;
+      fin.read(meleeShadow->contactConsumed);
+      break;
+      }
+    }
   if(visual.visualSkeleton()==nullptr && !physic.hasBody() && owner.physic()!=nullptr)
-    setPhysic(owner.physic()->addGhostObj(nullptr));
+    setPhysic(owner.physic()->addGhostObj(nullptr,createLogicalBody()));
   physic.setPosition(phyPos);
 
   setVisualBody(vHead,vTeeth,vColor,bdColor,body,head);

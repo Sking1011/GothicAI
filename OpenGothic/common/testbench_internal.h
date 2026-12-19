@@ -318,6 +318,7 @@ struct RagdollContext {
 };
 
 struct WorldBench {
+  std::string teleportGate;
   std::string perfSegment;
   uint64_t    perfFrame = 0;
   bool        perfArmed = false;
@@ -1501,6 +1502,7 @@ struct NpcCombatHandoff {
     size_t ammunition = 0, initialAmmo = 0, ammo = 0;
     int32_t initialHp = 0, hp = 0, observedDamage = 0;
     int32_t initialMana = 0, mana = 0;
+    bool awaitingProjectile = false;
     uint32_t nativeShots = 0, nativeHits = 0, shotsAtResume = 0, hitsAtResume = 0, pendingShot = 0;
     uint32_t swings = 0, activeSwing = 0, lastHitSwing = 0;
     };

@@ -113,6 +113,7 @@ class DynamicWorld final {
     // The native world of these bodies: a program's own walking character (CollisionWorld::createVirtualCharacter)
     // moves among them. The game's characters go through NpcItem instead.
     CollisionWorld& collision() { return *world; }
+    bool           movingTerrain() const { return stream!=nullptr; }
     TerrainWindow& terrainWindow();
     uint64_t streamedGeometryEpoch() const;
     // Missing coverage requests preparation. A caller that cannot defer must
@@ -191,6 +192,10 @@ class DynamicWorld final {
         void  setWalkCursor(const NpcWalkCursor* cursor);
         bool  hasBody() const;
         bool  bodySuspended() const;
+        // Unlike a sleeping actor, a logical actor cannot be woken by a query.
+        void  setLogical(bool logical);
+        bool  isLogical() const;
+        bool  collisionRequested() const;
         void  suspendBody();
         void  resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
 
@@ -496,7 +501,7 @@ class DynamicWorld final {
                                  const std::function<bool(Npc&,const Tempest::Vec3&,const Tempest::Vec3&,float&)>& hit) const;
     float          soundOclusion(const Tempest::Vec3& from, const Tempest::Vec3& to) const;
 
-    NpcItem        addGhostObj  (const Skeleton* src);
+    NpcItem        addGhostObj  (const Skeleton* src, bool logical=false);
     // Fresh-start floor replay (game/gamescript_startupfloor.h): NPC bodies created after this sequence number do not collide.
     // 0: all bodies collide.
     void           setNpcReplaySeq(uint32_t seq);

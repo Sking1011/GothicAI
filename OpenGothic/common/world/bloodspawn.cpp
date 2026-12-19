@@ -109,6 +109,8 @@ void BloodSpawn::onHit(World& world, Npc& victim, const Vec3& wound, const Vec3&
   s.blood    = gb.blood;
   s.radiusCm = splashRadius(damage, gb.amount);
 
+  if(!phys->terrainReady(wound,wound+d*reach))
+    return;
   auto wall = phys->rayStatic(wound, wound+d*reach);
   if(wall.hasCol && std::abs(wall.n.y)<0.7f) {
     Vec3 n = Vec3::normalize(wall.n);
@@ -163,6 +165,9 @@ void BloodSpawn::onDead(World& world, Npc& body) {
   const float sign  = Vec3::dotProduct(rel,side)<0 ? -1.f : 1.f;
   const float r0    = poolRadius(body.physicsMass(), BloodStains::Surface::Hard);
   const Vec3  c     = trunk + axis*along + side*(sign*(25.f+0.65f*r0));
+  // The player can leave before the corpse has settled.
+  if(!phys->terrainReady(c,c))
+    return;
   auto ground = phys->rayStatic(c+Vec3(0,50,0), c-Vec3(0,250,0));
   if(!ground.hasCol)
     return;

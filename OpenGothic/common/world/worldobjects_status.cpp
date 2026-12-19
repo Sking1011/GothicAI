@@ -1,6 +1,7 @@
 #include "worldobjects.h"
 #include "world.h"
 #include "game/serialize.h"
+#include "graphics/effect.h"
 #include "gameservices.h"
 #include "modkit/contentregistry.h"
 #include "modkit/modhost.h"
@@ -95,8 +96,15 @@ void WorldObjects::syncModBindings() {
     if(apply) {
       if(!def.vfx.empty()) {
         if(auto* gs = GameServices::tryInst()) {
-          if(const VisualFx* vfx = gs->loadVisualFx(def.vfx))
-            target->startEffect(source != nullptr ? *source : *target, *vfx);
+          if(const VisualFx* vfx = gs->loadVisualFx(def.vfx)) {
+            // The status owns damage and its timer. Reattaching its visual
+            // must not install a second, ownerless spell collision zone.
+            Effect effect(*vfx,target->world(),*target,SpellFxKey::Cast);
+            effect.setPhysicsDisable();
+            effect.setTarget(source ? source : target);
+            effect.setActive(true);
+            target->runEffect(std::move(effect));
+            }
           }
         }
       if(!def.sfx.empty())

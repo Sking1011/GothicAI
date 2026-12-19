@@ -71,7 +71,7 @@ void Npc::changeAttribute(Attribute a, int32_t val, bool allowUnconscious, bool 
     }
 
   if(val<0 && a==ATR_HITPOINTS) {
-    if(isPlayer() && GameHost::inst().isGodMode())
+    if(inTransit() || (isPlayer() && GameHost::inst().isGodMode()))
       return;
     if(isPlayer() && owner.currentCs()!=nullptr)
       return;

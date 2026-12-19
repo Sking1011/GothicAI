@@ -21,6 +21,8 @@ class BenchHooks : public BenchProbe {
     // Both interfaces share the sole process pointer, always installed as BenchHooks.
     static BenchHooks* get() { return static_cast<BenchHooks*>(BenchProbe::get()); }
 
+    enum class ArrivalGate { Open, Physics, View, Failure };
+    virtual ArrivalGate arrivalGate() const { return ArrivalGate::Open; }
     virtual bool strictGraphMovement(const Npc& npc) = 0;
     virtual void npcDuelSwingStart(const Npc& npc) = 0;
     virtual void npcDuelSwingEnd(const Npc& npc, std::string_view outcome) = 0;

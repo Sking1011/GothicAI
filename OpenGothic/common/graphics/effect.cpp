@@ -306,6 +306,8 @@ void Effect::setKey(World& owner, SpellFxKey k, int32_t keyLvl) {
   if(vfx!=nullptr && !(next!=nullptr && next->is(*vfx))) {
     Vec3 pos3 = {pos.at(3,0),pos.at(3,1),pos.at(3,2)};
     auto ex   = Effect(*vfx,owner,pos3,k);
+    if(noPhysics)
+      ex.setPhysicsDisable();
     ex.setActive(active);
     ex.setLooped(looped);
     if(pose!=nullptr && skeleton!=nullptr)
@@ -366,6 +368,8 @@ bool Effect::isAlive() const {
 void Effect::setPhysicsDisable() {
   noPhysics = true;
   pfx.setPhysicsDisable();
+  if(next)
+    next->setPhysicsDisable();
   }
 
 void Effect::bindAttaches(const Pose& p, const Skeleton& to) {

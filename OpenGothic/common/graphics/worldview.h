@@ -61,9 +61,11 @@ class WorldView {
     // every owner's distance demand due now, before the first frame's synchronous texture loading
     void flushTextureDemand() { visuals.updateTextureView(true); }
     void dumpTextureOwners(const std::filesystem::path& file) const { visuals.dumpTextureOwners(file); }
-    void prepareLandscapeWork();
+    void prepareLandscapeWork(bool preparingArrival=false);
     void finishLandscapeUpdate();
     bool landscapeReady() const;
+    enum class Arrival { Pending, Ready, Failed };
+    Arrival arrivalView(const Tempest::Vec3& at) const;
     // the grass round the camera (graphics/grass/grassfield.h); nullptr: no streamed landscape, or switched off
     GrassField* grassField() const { return grass.get(); }
     std::string landscapeWaitState() const;

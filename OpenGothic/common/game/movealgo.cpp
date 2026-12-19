@@ -135,7 +135,7 @@ void MoveAlgo::tickMobsi(uint64_t dt) {
     dp = Tempest::Vec3(ret.x, 0, ret.z);
     }
 
-  if(npc.interactive()->isTrueDoor(npc)) {
+  if(!npc.logicalPhysics() && npc.interactive()->isTrueDoor(npc)) {
     // some tight-door require collision-detection
     npc.tryMove(dp);
     } else {
@@ -244,9 +244,35 @@ void MoveAlgo::tick(uint64_t dt, MvFlags moveFlg) {
     if(npc.interactive()==nullptr)
       npcVirtualMobTransition=false;
     takeRagdollControl();
-    // Mobsi attachment transitions remain native until their executor in 6d.
     if(npc.interactive()!=nullptr)
       tickMobsi(dt);
+    else if(npc.logicalPhysics() && !npc.usesGraphMovement() && !npc.isDown()) {
+      // Preserve the clip's clock, displacement and target clamp. An actor
+      // with no collision cannot run a slide, step or floor query.
+      auto delta=npcMoveSpeed(dt,moveFlg);
+      delta.y=0.f;
+      if(delta.quadLength()>0.f) {
+        const auto pos=npc.position();
+        if(const auto* opponent=npc.target();opponent && npc.isAttackAnim()) {
+          // A lunge loses its controller on departure. Keep the two actors
+          // apart so the attacker cannot cross the target before contact.
+          auto to=opponent->position()-pos;
+          to.y=0.f;
+          const float distance=to.length();
+          if(Tempest::Vec3::dotProduct(delta,to)>0.f) {
+            const float gap=distance-.75f*npc.fghAlgo.baseDistance(npc,*opponent,npc.world().rules());
+            delta*=std::clamp(gap/delta.length(),0.f,1.f);
+            }
+          }
+        if(npc.go2.wp && moveFlg!=WaitMove) {
+          const auto to=npc.go2.wp->groundPos-pos;
+          const float length=std::hypot(to.x,to.z);
+          if(length>0.f)
+            delta.y=to.y*std::min(1.f,delta.length()/length);
+          }
+        npc.implSetPosition(pos+delta,true);
+        }
+      }
     return;
     }
   ++movementTraceSerial;

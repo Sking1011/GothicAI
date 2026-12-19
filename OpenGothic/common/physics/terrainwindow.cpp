@@ -1,15 +1,18 @@
 #include "terrainwindow.h"
 
 #include "physicvbo.h"
+#include "loadprobe.h"
 #include "terrainqueries.h"
 #include "watergrid.h"
 
+#include <Jolt/Core/UnorderedMap.h>
+#include <Jolt/Core/UnorderedSet.h>
+#include <Tempest/Log>
 #include <algorithm>
 #include <condition_variable>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
-#include <unordered_map>
 
 namespace {
 bool contains(ChunkId lo,ChunkId hi,ChunkId a,ChunkId b) {
@@ -24,11 +27,12 @@ struct Block {
     if(account) {
       --account->reserved;
       account->reservedBytes-=bytes;
+      account->decodedBytes-=decoded;
       }
     }
   uint32_t id;
   TerrainWindow::Stats* account=nullptr;
-  uint64_t bytes=0;
+  uint64_t bytes=0,decoded=0;
   std::unique_ptr<CollisionPages::Region> data;
   };
 
@@ -38,6 +42,7 @@ struct Surface {
   std::vector<uint32_t> faces,waterFaces;
   JPH::ShapeRefC shape,waterShape;
   WaterGrid waterGrid;
+  uint64_t bytes=0;
   };
 
 struct Batch {
@@ -54,13 +59,30 @@ struct Batch {
     }
   };
 
-// Selection order, never completion order, determines the native triangle
-// numbering. Weld shared WCOL vertices before splitting long edges in Jolt.
-std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch,const PhysicVbo* originalCloth) {
-  auto result=std::make_unique<Surface>();
-  std::unordered_map<uint32_t,uint32_t> welded;
-  std::vector<uint32_t> indices;
+// Weld in selection order and release scratch memory before building Jolt's BVH.
+void gather(Surface& result,const CollisionPages& pages,const Batch& batch) {
   const auto materials=pages.sectorMaterials();
+  size_t vertices=0,land=0,water=0;
+  for(const auto& block:batch.blocks) {
+    vertices+=block->data->vertices.size();
+    for(const auto mid:block->data->mesh.polygons.material_indices) {
+      const auto& material=materials[mid];
+      if(material.disable_collision)
+        continue;
+      if(material.group==asset::MaterialGroup::WATER)
+        ++water;
+      else
+        ++land;
+      }
+    }
+  result.vertices.reserve(vertices);
+  result.faces.reserve(land);
+  result.waterFaces.reserve(water);
+  result.mesh.reserveTriangles(land);
+  result.water.reserveTriangles(water);
+  JPH::UnorderedMap<uint32_t,uint32_t> welded;
+  std::vector<uint32_t> indices;
+  welded.reserve(uint32_t(vertices));
   for(const auto& block:batch.blocks) {
     const auto& region=*block->data;
     const auto& p=region.mesh.polygons;
@@ -77,21 +99,26 @@ std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch
       indices.clear();
       for(size_t i=start*3;i<t*3;++i) {
         const auto v=p.vertex_indices[i];
-        const auto [it,inserted]=welded.try_emplace(region.vertices[v],uint32_t(result->vertices.size()));
+        const auto [it,inserted]=welded.try_emplace(region.vertices[v],uint32_t(result.vertices.size()));
         const auto& point=region.mesh.vertices[v];
         const auto position=CollisionWorld::toMeters({point.x,point.y,point.z});
         if(inserted)
-          result->vertices.push_back(position);
-        else if(result->vertices[it->second]!=position)
+          result.vertices.push_back(position);
+        else if(result.vertices[it->second]!=position)
           throw std::runtime_error("inconsistent shared terrain vertex");
         indices.push_back(it->second);
         }
-      auto& mesh=wet ? result->water : result->mesh;
-      auto& faces=wet ? result->waterFaces : result->faces;
+      auto& mesh=wet ? result.water : result.mesh;
+      auto& faces=wet ? result.waterFaces : result.faces;
       mesh.addIndex(indices,0,indices.size(),material.group,wet ? nullptr : material.name.c_str());
       faces.insert(faces.end(),region.triangles.data()+start,region.triangles.data()+t);
       }
     }
+  }
+
+std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch,const PhysicVbo* originalCloth) {
+  auto result=std::make_unique<Surface>();
+  gather(*result,pages,batch);
   // Cloth faces are absent from WCP. Build their rigid fallback from the
   // original extraction, even if cloth is enabled while the job runs.
   if(originalCloth) {
@@ -118,6 +145,17 @@ std::unique_ptr<Surface> assemble(const CollisionPages& pages,const Batch& batch
     result->waterGrid.build(result->water);
   if((!result->shape && !result->faces.empty()) || (!result->waterShape && !result->waterFaces.empty()))
     throw std::runtime_error("failed to build streamed collision surface");
+  if(LoadProbe::enabled()) {
+    JPH::Shape::VisitedShapes visited;
+    result->bytes=result->vertices.capacity()*sizeof(JPH::Vec3)
+                 +(result->faces.capacity()+result->waterFaces.capacity())*sizeof(uint32_t)
+                 +result->waterGrid.maxY.capacity()*sizeof(float)
+                 +TerrainQueries::rayBytes(result->mesh)+TerrainQueries::rayBytes(result->water)
+                 +TerrainQueries::rayBytes(result->cloth);
+    if(result->shape) result->bytes+=result->shape->GetStatsRecursive(visited).mSizeBytes;
+    if(result->waterShape) result->bytes+=result->waterShape->GetStatsRecursive(visited).mSizeBytes;
+    if(!result->cloth.isEmpty()) result->bytes+=result->cloth.shape()->GetStatsRecursive(visited).mSizeBytes;
+    }
   return result;
   }
 }
@@ -223,6 +261,7 @@ struct TerrainWindow::Impl {
       next->blocks.push_back(slot ? slot : std::make_shared<Block>(id));
       next->bytes+=pages->blocks()[id].bytes;
       }
+    counters.pendingMax=std::max(counters.pendingMax,next->blocks.size());
     for(bool mandatory:{true,false})
       for(size_t i=0;i<ids.size();++i)
         if(std::binary_search(required.begin(),required.end(),ids[i])==mandatory)
@@ -280,8 +319,17 @@ struct TerrainWindow::Impl {
             ++counters.discarded;
           else if(!data)
             failure=error.empty() ? "terrain read failed" : error;
-          else
+          else {
+            const auto& mesh=data->mesh;
+            const auto& faces=mesh.polygons;
+            job->decoded=mesh.vertices.capacity()*sizeof(mesh.vertices[0])
+                         +faces.vertex_indices.capacity()*sizeof(faces.vertex_indices[0])
+                         +faces.material_indices.capacity()*sizeof(faces.material_indices[0])
+                         +(data->vertices.capacity()+data->triangles.capacity())*sizeof(uint32_t);
+            counters.decodedBytes+=job->decoded;
+            counters.bytesRead+=data->bytesRead;
             job->data=std::move(data);
+            }
           job.reset();
           changed.notify_all();
           continue;
@@ -326,6 +374,19 @@ void TerrainWindow::stop() {
   impl->stop();
   }
 
+void TerrainWindow::prepare(const TerrainDemand& target) {
+  auto& s=*impl;
+  std::lock_guard lock(s.mutex);
+  if(!s.pending || s.pending->demand!=target)
+    s.request(target);
+  }
+
+void TerrainWindow::cancelPreparation() {
+  auto& s=*impl;
+  std::lock_guard lock(s.mutex);
+  s.cancel();
+  }
+
 TerrainWindow::State TerrainWindow::update(const TerrainDemand& target) {
   auto& s=*impl;
   std::lock_guard lock(s.mutex);
@@ -333,22 +394,29 @@ TerrainWindow::State TerrainWindow::update(const TerrainDemand& target) {
     return State::Ready;
   if(!s.pending || s.pending->demand!=target)
     s.request(target);
+  if(s.stopping)
+    return State::Failed;
   if(!s.pending)
     return State::Ready;
   if(!s.failure.empty())
     return State::Failed;
   if(!s.pending->surface || !s.owner.publishingAllowed())
     return State::Loading;
+  const auto started=LoadProbe::now();
   auto& next=*s.pending->surface;
+  double meshMs=0;
   try {
     s.owner.publishObjects(s.pending->lo,s.pending->hi,[&] {
+      const auto meshStart=LoadProbe::now();
       s.owner.replaceSurfaces(next.shape,&next.mesh,next.waterShape,&next.water,&next.cloth);
+      meshMs=LoadProbe::msSince(meshStart);
       });
     }
   catch(const std::exception& e) {
     s.failure=e.what();
     return State::Failed;
     }
+  const auto publishMs=LoadProbe::msSince(started);
   if(s.active) {
     for(const auto& block:s.active->blocks)
       if(!s.pending->find(block->id))
@@ -356,20 +424,50 @@ TerrainWindow::State TerrainWindow::update(const TerrainDemand& target) {
     s.retired.push_back(std::move(s.active->surface));
     }
   s.active=std::move(s.pending);
+  s.counters.peakSurfaceBytes=std::max(s.counters.peakSurfaceBytes,s.counters.surfaceBytes+next.bytes);
+  s.counters.surfaceBytes=next.bytes;
   s.counters.active=s.active->blocks.size();
   s.counters.triangles=next.faces.size();
   s.counters.waterTriangles=next.waterFaces.size();
   s.counters.pageBytes=s.active->bytes;
+  const auto retiredMs=LoadProbe::msSince(started);
   s.owner.refreshObstacles();
   ++s.counters.installs;
+  if(LoadProbe::enabled()) {
+    const auto totalMs=LoadProbe::msSince(started);
+    Tempest::Log::i("[physics-install] id=",s.counters.installs," ms=",totalMs,
+                    " objects_ms=",publishMs-meshMs," mesh_ms=",meshMs,
+                    " retire_ms=",retiredMs-publishMs," obstacles_ms=",totalMs-retiredMs,
+                    " active=",s.counters.active," read=",s.counters.bytesRead," evicted=",s.counters.evictions,
+                    " decoded=",s.counters.decodedBytes," surface=",s.counters.surfaceBytes);
+    }
   s.changed.notify_all();
   return State::Ready;
+  }
+
+void TerrainWindow::prime(const TerrainDemand& target) {
+  auto& s=*impl;
+  prepare(target);
+  {
+    std::unique_lock lock(s.mutex);
+    s.changed.wait(lock,[&] { return s.stopping || !s.pending || s.pending->surface || !s.failure.empty(); });
+  }
+  if(update(target)!=State::Ready)
+    throw std::runtime_error("cannot install initial physics window: "+error());
   }
 
 bool TerrainWindow::canAdvance(const TerrainDemand& target) {
   if(update(target)==State::Failed)
     throw std::runtime_error(error());
-  return covers(target.requiredLo,target.requiredHi);
+  if(covers(target.requiredLo,target.requiredHi))
+    return true;
+  std::lock_guard lock(impl->mutex);
+  ++impl->counters.stalls;
+  return false;
+  }
+
+uint64_t TerrainWindow::installs() const {
+  return impl->counters.installs;
   }
 
 bool TerrainWindow::covers(ChunkId lo,ChunkId hi) const {
@@ -405,6 +503,7 @@ void TerrainWindow::reset() {
     s.counters.active=0;
     s.counters.triangles=0;
     s.counters.waterTriangles=0;
+    s.counters.surfaceBytes=0;
     s.counters.pageBytes=0;
     s.owner.refreshObstacles(true);
     s.changed.notify_all();

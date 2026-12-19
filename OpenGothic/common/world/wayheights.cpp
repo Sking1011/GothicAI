@@ -132,7 +132,7 @@ Tempest::Vec3 WayHeights::advanceEdge(const Tempest::Vec3& at,const Tempest::Vec
 
 const WayHeights::Profile* WayHeights::tryProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
                                                   float stepHeight,float slopeCos,const DynamicWorld& physics,
-                                                  std::string* error) {
+                                                  std::string* error,bool cachedOnly) {
   if(!profilesRead)
     readProfiles();
   const ProfileKey key={std::bit_cast<uint32_t>(from.x),std::bit_cast<uint32_t>(from.y),std::bit_cast<uint32_t>(from.z),
@@ -140,6 +140,8 @@ const WayHeights::Profile* WayHeights::tryProfile(const Tempest::Vec3& from,cons
                         std::bit_cast<uint32_t>(stepHeight),std::bit_cast<uint32_t>(slopeCos)};
   if(const auto found=profiles.find(key);found!=profiles.end())
     return &found->second;
+  if(cachedOnly)
+    return nullptr;
   // A page miss is neither an impassable edge nor an absent floor.
   if(!physics.terrainReady(from,to)) {
     if(error)

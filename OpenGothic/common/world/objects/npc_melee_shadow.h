@@ -59,6 +59,7 @@ struct Npc::MeleeShadow final {
   size_t consumed = 0, targetsHit = 0;
   std::vector<uintptr_t> struckVobs; // movable vobs this swing already struck
   bool stopped = false, physicsHits = false;
+  bool detached = false, contactConsumed = false;
   float heroDistanceCm = 0;
   struct Magnet final {
     const Npc* target = nullptr;

@@ -2,6 +2,7 @@
 
 #include "dynamicworld_internal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -38,7 +39,6 @@ TerrainObjects::Entry::~Entry() {
   if(index) {
     index->unlink(*this);
     index->entries.erase(this);
-    index->active.erase(this);
     }
   }
 
@@ -92,48 +92,59 @@ void TerrainObjects::Entry::move(const Tempest::Matrix4x4& transform) {
   // Never drop a platform merely because its origin or one corner left a cell.
   const bool wanted=index->installed && lo.x<=index->hi.x && lo.z<=index->hi.z &&
                     hi.x>=index->lo.x && hi.z>=index->lo.z;
-  if(wanted && !body) {
+  if(wanted && !body)
     create();
-    index->active.insert(this);
-    }
   else if(wanted)
     body->setObjMatrix(pose);
-  else if(body) {
-    index->active.erase(this);
+  else
     body.reset();
-    }
   }
 
 void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {
-  Entries next;
-  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it)
-    if(it->first.second>=first.z && it->first.second<=last.z)
-      next.insert(it->second.begin(),it->second.end());
+  // Visit only populated cells on either side of the change, including the
+  // unbounded bootstrap window. Keep stable creation and removal order.
+  std::vector<Entry*> entering,leaving;
+  auto collect=[&](ChunkId a,ChunkId b,ChunkId skipLo,ChunkId skipHi,bool enteringWindow) {
+    auto& out=enteringWindow ? entering : leaving;
+    for(auto it=cells.lower_bound({a.x,a.z});it!=cells.end() && it->first.first<=b.x;++it) {
+      const auto [x,z]=it->first;
+      if(z<a.z || z>b.z || (installed && x>=skipLo.x && x<=skipHi.x && z>=skipLo.z && z<=skipHi.z))
+        continue;
+      for(auto* entry:it->second) {
+        // A wide placement may touch several changed cells. Only its first
+        // overlap owns the transition, and a retained corner keeps it alive.
+        if(x!=std::max(a.x,entry->lo.x) || z!=std::max(a.z,entry->lo.z))
+          continue;
+        if(enteringWindow ? !entry->body :
+           entry->hi.x<first.x || entry->lo.x>last.x || entry->hi.z<first.z || entry->lo.z>last.z)
+          out.push_back(entry);
+        }
+      }
+    std::sort(out.begin(),out.end(),ById{});
+    };
+  collect(first,last,lo,hi,true);
+  if(installed)
+    collect(lo,hi,first,last,false);
   try {
-    for(auto* entry:next)
-      if(!entry->body)
-        entry->create();
+    for(auto* entry:entering)
+      entry->create();
     commit();
     }
   catch(...) {
-    for(auto* entry:next)
-      if(!active.count(entry))
-        entry->body.reset();
+    for(auto* entry:entering)
+      entry->body.reset();
     throw;
     }
-  for(auto* entry:active)
-    if(!next.count(entry))
-      entry->body.reset();
-  active.swap(next);
+  for(auto* entry:leaving)
+    entry->body.reset();
   lo=first;
   hi=last;
   installed=true;
   }
 
 void TerrainObjects::reset() {
-  for(auto* entry:active)
+  for(auto* entry:entries)
     entry->body.reset();
-  active.clear();
   installed=false;
   }
 

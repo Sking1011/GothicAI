@@ -107,6 +107,8 @@ bool Npc::suspendDistantBody(bool resting) {
   }
 
 void Npc::resumeBody(PhysicsDemand::Site site) {
+  if(physic.isLogical())
+    return;
   if(farOpponent) {
     owner.stopFarFight(*this);
     return;

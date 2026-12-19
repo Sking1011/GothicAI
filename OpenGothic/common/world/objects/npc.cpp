@@ -290,7 +290,7 @@ Npc::Npc(World &owner, size_t instance, std::string_view waypoint, NpcProcessPol
   setTrueGuild(hnpc->guild); // https://worldofplayers.ru/threads/12446/post-878087
   setPerceptionTime(5000);   // https://github.com/Try/OpenGothic/pull/720#issuecomment-2602908614
   if(visual.visualSkeleton()==nullptr && !physic.hasBody() && owner.physic()!=nullptr)
-    setPhysic(owner.physic()->addGhostObj(nullptr));
+    setPhysic(owner.physic()->addGhostObj(nullptr,createLogicalBody()));
   }
 
 Npc::~Npc(){
@@ -531,6 +531,10 @@ WalkBit Npc::walkMode() const {
   else if(mvAlgo.isInWater())
     wlk = WalkBit::WM_Water;
   return wlk;
+  }
+
+bool Npc::inTransit() const {
+  return isPlayer() && owner.teleporting();
   }
 
 bool Npc::isPlayer() const {
@@ -790,7 +794,7 @@ Vec3 Npc::centerPosition() const {
 
 Vec3 Npc::collosionCenter() const {
   auto p = position();
-  if(physic.hasBody())
+  if(physic.hasBody() || physic.isLogical())
     p += physic.centerAsym();
   else
     p.y += visual.pose().translateY();
@@ -1055,7 +1059,7 @@ void Npc::tickRegen(int32_t& v, const int32_t max, const int32_t chg, const uint
 
 void Npc::tickAnimationTags() {
   const auto ws = weaponState();
-  if((meleeShadow && meleeShadow->window) || meleeDownStrike ||
+  if((meleeShadow && (meleeShadow->window || meleeShadow->detached)) || meleeDownStrike ||
      (!meleeShadowSuspended && isHuman() && !isDown() && !isLiveRagdollFall() &&
       (ws==WeaponState::Fist || ws==WeaponState::W1H || ws==WeaponState::W2H) &&
       visual.pose().isAttackAnim() &&
@@ -1127,6 +1131,8 @@ bool Npc::tickBenchOverride(uint64_t dt) {
   }
 
 void Npc::tick(uint64_t dt) {
+  if(inTransit())
+    return;
   if(tickBenchOverride(dt))
     return;
   updateQuiver();
@@ -1152,7 +1158,7 @@ void Npc::tick(uint64_t dt) {
     tickMeleeAiSpecial();
   // Only NPCs inserted in the live world are ticked. A restored NPC starts
   // with fresh shadow geometry, never a sweep from its former holding point.
-  meleeShadowSuspended = false;
+  meleeShadowSuspended = physic.isLogical();
   headInput.reset();
   if((meleeKnockdown || meleePosture.value!=0.f || meleePosture.lastHitMs!=0) && tickMeleePosture(dt))
     return;
@@ -1278,7 +1284,7 @@ void Npc::tick(uint64_t dt) {
     }
 
   const bool physicalMovement = ragdoll ||
-      (Settings::physicsFlags().ragdoll && isDown() && !ragdollLegacyDown && !ragdollRecovering);
+      (!physic.isLogical() && Settings::physicsFlags().ragdoll && isDown() && !ragdollLegacyDown && !ragdollRecovering);
 
   // A nearby impact briefly interrupts idle work, including an AI_Wait. Combat,
   // conversation and sleep immediately regain control if they begin meanwhile.
@@ -1349,13 +1355,13 @@ void Npc::tick(uint64_t dt) {
           }
         if(currentTarget != nullptr) {
           if(currentInteract != nullptr && !setInteraction(nullptr)) {
-            if(!bodySuspended())
+            if(!bodySuspended() || logicalPhysics())
               mvAlgo.tick(dt);
             return;
             }
           attachToPoint(nullptr);
           implAiFlee(dt);
-          if(!bodySuspended())
+          if(!bodySuspended() || logicalPhysics())
             mvAlgo.tick(dt);
           return;
           }
@@ -1377,13 +1383,13 @@ void Npc::tick(uint64_t dt) {
       }
     }
 
-  if(!bodySuspended())
+  if(!bodySuspended() || logicalPhysics())
     mvAlgo.tick(dt);
   implAiTick(dt);
   }
 
 bool Npc::prepareTurn() {
-  if(usesSimplifiedMovement()) {
+  if(usesGraphMovement()) {
     // A dialogue can queue a heading before its next line. Turn only the
     // angle; its native body layers retain ownership between voiced lines.
     if(nativeBodyAction())
@@ -1420,6 +1426,8 @@ bool Npc::hasQueuedPhysicalSpellState(const AiQueue& queue) const {
   }
 
 void Npc::setTarget(Npc *t) {
+  if(t && (t->inTransit() || inTransit()))
+    t=nullptr;
   if(!BodyController::owns(*this) && currentTarget!=t)
     BodyController::takeover(*this,"target_changed");
   if(BodyController::owns(*this) && currentTarget!=t) {
@@ -1799,6 +1807,8 @@ bool Npc::checkGoToNpcdistance(const Npc &other) {
   }
 
 bool Npc::isEnemy(const Npc &other) const {
+  if(inTransit() || other.inTransit())
+    return false;
   return owner.rules().personAttitude(*this,other)==ATT_HOSTILE;
   }
 

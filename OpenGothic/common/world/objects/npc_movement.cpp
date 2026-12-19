@@ -80,7 +80,7 @@ bool Npc::canDeferIdleMonsterBody() const {
   }
 
 auto Npc::simplifiedBodyState() const -> std::optional<BodyState> {
-  if(!simpleMovement.body || !usesSimplifiedMovement() || nativeBodyAction())
+  if(!simpleMovement.body || !usesGraphMovement() || nativeBodyAction())
     return std::nullopt;
   const auto& pose=visual.pose();
   if(pose.logicalLayerCount()==0)
@@ -146,7 +146,7 @@ float Npc::simplifiedMoveSpeed(WalkBit mode) const {
   }
 
 void Npc::updateSimpleMovement() {
-  const bool simple = usesSimplifiedMovement();
+  const bool simple = usesGraphMovement();
   simpleMovement.body.reset();
   if(simple)
     mvAlgo.takeRagdollControl();
@@ -156,20 +156,23 @@ void Npc::updateSimpleMovement() {
   simpleMovement.edgeTo = nullptr;
   simpleMovement.ground = nullptr;
   if(simple) {
-    const bool sensorEnabled = physic.isEnabled();
-    suspendRagdoll();
-    // The ghost remains a combat/perception sensor. Pair collision filtering
-    // excludes graph actors; it must not become invisible to targeting rays.
-    physic.setEnable(sensorEnabled);
+    if(!physic.isLogical()) {
+      const bool sensorEnabled = physic.isEnabled();
+      suspendRagdoll();
+      // Ordinary graph movement retains its combat and perception sensor.
+      physic.setEnable(sensorEnabled);
+      }
     if(!nativeBodyAction())
       setAnimRotate(0);
     resetCharacterVisualHeight();
     } else {
     // Only the returning Full body needs a ground ray. The path and queue
     // survive the handoff; do not call resetPositionToTA/fixNpcPosition here.
-    const auto ground = owner.physic()->landRay(position()+Vec3(0,30,0));
-    if(ground.hasCol)
-      setPosition(Vec3(x,ground.v.y,z));
+    if(!physic.isLogical() && (!owner.npcPhysicsStreaming() || (!isDown() && !hasRagdollDormant()))) {
+      const auto ground = owner.physic()->landRay(position()+Vec3(0,30,0));
+      if(ground.hasCol)
+        setPosition(Vec3(x,ground.v.y,z));
+      }
     mvAlgo.takeRagdollControl();
     }
   }
@@ -341,7 +344,7 @@ void Npc::refreshSimpleGoTo() {
     action.point=anchor;
     wayPath=std::move(suffix);
     aiQueue.pushFront(std::move(action));
-    } else if(usesSimplifiedMovement() && !MoveAlgo::isClose(*this,*anchor)) {
+    } else if(usesGraphMovement() && !MoveAlgo::isClose(*this,*anchor)) {
     auto action=aiQueue.pop();
     action.point=anchor;
     beginSimpleGoTo(std::move(action),*anchor);
@@ -389,7 +392,7 @@ bool Npc::finishSimpleGoTo(uint64_t dt) {
   if(!go2.isClose(*this,distance))
     return implGoTo(dt,distance);
   if(go2.flag==GT_NextFp) {
-    if(usesSimplifiedMovement())
+    if(usesGraphMovement())
       prepareTurn();
     if(implTurnTo(go2.wp,AnimationSolver::TurnType::Std,dt))
       return true;
@@ -434,7 +437,7 @@ const WayPoint* Npc::societyRouteDestination() const {
   if(go2.flag!=GT_Way || !go2.activity || go2.wp==nullptr || currentFp!=go2.wp || currentFpLock.point()!=go2.wp ||
      !aiState.started || std::string_view(aiState.hint)!="ZS_STAND_WP" || aiState.eTime<=owner.time() ||
      activityEvents.stage!=ActivityEvents::Stage::Approach || activityEvents.restart || activityEvents.retry ||
-     isExternalControl() || isInAir() || !usesSimplifiedMovement() || nativeBodyAction() || pendingSimpleGoTo()!=nullptr)
+     isExternalControl() || isInAir() || !usesGraphMovement() || nativeBodyAction() || pendingSimpleGoTo()!=nullptr)
     return nullptr;
 
   const auto ordinary = [](const WayPoint* point) {
@@ -456,7 +459,7 @@ bool Npc::stepSocietyWaypoint(uint64_t dt, float destDist) {
 bool Npc::implGoTo(uint64_t dt, float destDist) {
   // Native admission owns item/mobsi exits and other body transitions until
   // they release the body. The graph resumes the same path afterward.
-  if(usesSimplifiedMovement() && !nativeBodyAction())
+  if(usesGraphMovement() && !nativeBodyAction())
     return implSimpleGoTo(dt,destDist);
   if(go2.flag==GT_No)
     return false;
@@ -636,15 +639,21 @@ bool Npc::implSimpleGoTo(uint64_t dt, float destDist) {
       // between these endpoints; its target-anchored grid survives save/load.
       const float distance=std::hypot(target.x-x,target.z-z);
       if(distance>0.f) {
-        simpleMovement.ground=owner.tryGroundProfile(position(),target,guild(),&groundError);
+        simpleMovement.ground=owner.tryGroundProfile(position(),target,guild(),&groundError,physic.isLogical());
         groundOk=simpleMovement.ground!=nullptr;
         } else {
         simpleMovement.ground=nullptr;
         }
       }
     else if(simpleMovement.ground==nullptr) {
-      simpleMovement.ground=owner.tryGroundProfile(position(),position(),guild(),&groundError);
+      simpleMovement.ground=owner.tryGroundProfile(position(),position(),guild(),&groundError,physic.isLogical());
       groundOk=simpleMovement.ground!=nullptr;
+      }
+    if(!groundOk && physic.isLogical()) {
+      // The graph edge still has two authored ground endpoints. It never
+      // needs a native fallback or a request for remote terrain.
+      simpleMovement.ground=nullptr;
+      return advanceSimpleEdge(dt,target);
       }
     if(!groundOk) {
       if(!owner.physic()->terrainReady(position(),go2.wp ? target : position())) {
@@ -846,7 +855,7 @@ void Npc::clearGoTo() {
   if(pendingSimpleGoTo()!=nullptr)
     aiQueue.pop();
   simpleMovement.nativeItem=nullptr;
-  if(usesSimplifiedMovement())
+  if(usesGraphMovement())
     simpleMovement.edgeTo = nullptr;
   if(!go2.empty()) {
     stopWalking();

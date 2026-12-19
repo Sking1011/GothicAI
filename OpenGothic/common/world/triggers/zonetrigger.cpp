@@ -12,6 +12,6 @@ ZoneTrigger::ZoneTrigger(Vob* parent, World &world, const asset::VTriggerChangeL
   }
 
 void ZoneTrigger::onIntersect(Npc &n) {
-  if(n.isPlayer())
+  if(n.isPlayer() && !n.inTransit())
     world.triggerChangeWorld(levelName, startVobName);
   }

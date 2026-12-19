@@ -27,6 +27,8 @@ class TerrainWindow final {
       size_t waterTriangles=0;
       uint64_t pageBytes=0, reservedBytes=0, peakBytes=0;
       uint64_t reads=0, installs=0, evictions=0, cancelled=0, discarded=0;
+      uint64_t bytesRead=0, decodedBytes=0, surfaceBytes=0, peakSurfaceBytes=0;
+      size_t   stalls=0, pendingMax=0;
       bool prepared=false;
       };
     enum class State { Loading, Ready, Failed };
@@ -35,9 +37,15 @@ class TerrainWindow final {
     TerrainWindow(TerrainQueries& owner,std::shared_ptr<const CollisionPages> pages,Limits limits,Read read,
                   const PhysicVbo* originalCloth);
     ~TerrainWindow();
+    // Start the same read without replacing the active surface during a cast.
+    void prepare(const TerrainDemand& demand);
+    void cancelPreparation();
     State update(const TerrainDemand& demand);
+    // Initial placement and explicit benchmark jumps, never a walking step.
+    void prime(const TerrainDemand& demand);
     // At a step boundary, keep the previous pose if this returns false.
     bool canAdvance(const TerrainDemand& demand);
+    uint64_t installs() const; // Published on the game thread only.
     bool covers(ChunkId lo,ChunkId hi) const;
     uint32_t sourceTriangle(uint32_t local,bool water) const;
     bool mayHitWater(float x,float z,float minY) const;

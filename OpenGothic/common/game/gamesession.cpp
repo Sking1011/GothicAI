@@ -905,7 +905,12 @@ void GameSession::setTime(gtime t) {
   wrldTime = t;
   }
 
-void GameSession::tick(uint64_t dt) {
+bool GameSession::tick(uint64_t dt) {
+  // A missed terrain deadline pauses the whole step, including fractional
+  // time and script deadlines. Retry on the next frame without catching up.
+  uint64_t installed=0;
+  if(!wrld->preparePhysicsStep(dt,installed))
+    return false;
   if(wrld->physic()->demand().enabled() && wrld->player()!=nullptr)
     wrld->physic()->demand().observe(wrld->player()->position());
   wrld->scaleTime(dt);
@@ -923,7 +928,7 @@ void GameSession::tick(uint64_t dt) {
 
   if(activeRules)
     activeRules->tick(dt);
-  wrld->tick(dt);
+  wrld->tick(dt,installed);
   if(modRuntime.hasMods() && wrld!=nullptr) {
     wrld->syncModBindingsIfNeeded();
     modkit::RealWorldAdapter adapter(*wrld);
@@ -936,7 +941,7 @@ void GameSession::tick(uint64_t dt) {
     exitSessionFlg = false;
     Gothic::inst().clearGame();
     Gothic::inst().onSessionExit();
-    return;
+    return true;
     }
 
   if(!chWorld.zen.empty()) {
@@ -964,6 +969,7 @@ void GameSession::tick(uint64_t dt) {
         });
       }
     }
+  return true;
   }
 
 void GameSession::setTimeMultiplyer(float t) {

@@ -1825,13 +1825,24 @@ int32_t ModGameRules::directRuneManaCost(int32_t spellId) {
   return SpellRuntime::directRuneManaCost(spellId, registry, modHostPtr);
   }
 int ModGameRules::invokeMana(Npc& npc, Npc* target, int mana) {
-  return SpellRuntime::evaluateMana(npc, target, mana, false, makeEffectEnv(npc.world()));
+  if(npc.inTransit())
+    return SPL_SENDSTOP;
+  const int32_t before=npc.attribute(ATR_MANA);
+  const auto status=SpellRuntime::evaluateMana(npc, target, mana, false, makeEffectEnv(npc.world()));
+  if(npc.isPlayer() && status==SPL_SENDCAST && registry && npc.activeWeapon()) {
+    const auto* def=registry->findSpellByRuntimeId(npc.activeWeapon()->spellId());
+    if(def && def->effectKind=="teleport" && !def->teleportWaypoint.empty())
+      if(const auto* to=npc.world().findPoint(def->teleportWaypoint,true))
+        npc.world().prepareTeleport(*to,before-npc.attribute(ATR_MANA));
+    }
+  return status;
   }
 int ModGameRules::invokeManaRelease(Npc& npc, Npc* target, int mana) {
   return SpellRuntime::evaluateMana(npc, target, mana, true, makeEffectEnv(npc.world()));
   }
 void ModGameRules::invokeSpell(Npc& npc, Npc* target, Item& item) {
-  SpellRuntime::executeCast(npc, target, item, makeEffectEnv(npc.world()));
+  if(!npc.inTransit())
+    SpellRuntime::executeCast(npc, target, item, makeEffectEnv(npc.world()));
   }
 CollideMask ModGameRules::canNpcCollideWithSpell(Npc& npc, Npc* shooter, int32_t spellId) {
   return SpellRuntime::canNpcCollideWithSpell(npc, shooter, spellId, registry, symbolBridge());

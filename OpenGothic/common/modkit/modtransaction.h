@@ -135,6 +135,7 @@ class IWorldAdapter {
     virtual std::optional<int32_t> storyConst(std::string_view name) const {
       (void)name; return std::nullopt;
       }
+    virtual bool     canTeleport(EntityId, std::optional<Vec3f>, std::string_view) const { return true; }
     virtual bool     teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                                     std::optional<float> yaw) {
       (void)entity; (void)pos; (void)waypoint; (void)yaw; return false;

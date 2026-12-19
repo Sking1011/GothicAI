@@ -318,28 +318,25 @@ void PhysicVbo::prepareTriangleData() const {
   size_t triangleCount = 0;
   for(auto& segment:segments)
     triangleCount += segment.size;
-  // Retain only an original triangle ID in the temporary hash table. Hash
-  // collisions are checked against the original vertices, never quantized data.
-  std::unordered_multimap<uint64_t,uint32_t> firstTriangles;
-  firstTriangles.reserve(triangleCount);
+  // Chain source IDs in flat storage. Hash collisions still require an
+  // exact cyclic vertex comparison. Packed meshes may have gaps in id.
+  constexpr auto none=std::numeric_limits<uint32_t>::max();
+  std::vector<uint32_t> heads(2*triangleCount,none),previous(triangleSegments.size());
   for(size_t s=0;s<segments.size();++s) {
     const auto& segment = segments[s];
     for(size_t t=0;t<segment.size;++t) {
       const auto triangle = uint32_t(segment.off/3+t);
       triangleSegments[triangle] = uint32_t(s);
       const auto hash = triangleHash(vert,id,triangle);
-      const auto [first,last] = firstTriangles.equal_range(hash);
-      auto duplicate = last;
-      for(auto i=first;i!=last;++i)
-        if(cyclicDuplicate(vert,id,triangle,i->second)) {
-          duplicate = i;
-          break;
-          }
-      if(duplicate==last) {
-        firstTriangles.emplace(hash,triangle);
+      auto& head=heads[(hash^(hash>>32))%heads.size()];
+      auto original=head;
+      while(original!=none && !cyclicDuplicate(vert,id,triangle,original))
+        original=previous[original];
+      if(original==none) {
+        previous[triangle]=head;
+        head=triangle;
         continue;
         }
-      const auto original = duplicate->second;
       auto [group,inserted] = duplicateGroup.emplace(original,uint32_t(rayDuplicates.size()));
       if(inserted)
         rayDuplicates.push_back({original});

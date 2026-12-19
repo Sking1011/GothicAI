@@ -64,7 +64,7 @@ class TerrainObjects final {
     CollisionWorld& world;
     uint64_t nextId=0;
     std::map<std::pair<int32_t,int32_t>,Entries> cells;
-    Entries entries,active;
+    Entries entries;
     ChunkId lo{},hi{};
     bool installed=false;
   };

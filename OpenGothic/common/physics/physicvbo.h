@@ -22,6 +22,8 @@ class PhysicVbo final {
     PhysicVbo(const PhysicVbo&)=delete;
     PhysicVbo(PhysicVbo&&)=delete;
 
+    void reserveTriangles(size_t count) { id.reserve(3*count); }
+
     void                    addIndex(const std::vector<uint32_t>& index, size_t iboOff, size_t iboLen, asset::MaterialGroup material);
     void                    addIndex(const std::vector<uint32_t>& index, size_t iboOff, size_t iboLen, asset::MaterialGroup material, const char* sector);
     asset::MaterialGroup   materialId(size_t triangle) const;

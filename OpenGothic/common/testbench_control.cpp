@@ -6,6 +6,7 @@
 #include "game/gamerules.h"
 #include "game/playercontrol.h"
 #include "marvin.h"
+#include "physics/terrainwindow.h"
 #include "world/aiqueue.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
@@ -106,6 +107,13 @@ bool controlCommand(const ControlContext& ctx,const std::string& line,const std:
     }
   else if(c=="goto") {
     // goto <waypoint> | goto pos <x> <y> <z> (a roof, a rock: where no waypoint is)
+    if(w.physic()->movingTerrain()) {
+      const auto* wp=a.size()>1 && a[1]!="pos" ? w.findPoint(rest(line)) : nullptr;
+      if(wp || (a.size()>=5 && a[1]=="pos")) {
+        const auto dest=wp ? wp->position() : Vec3(num(a,2,0),num(a,3,0),num(a,4,0));
+        w.physic()->terrainWindow().prime(World::terrainDemand(dest,NpcSimTiers::PhysicsRadius,0,0,0));
+        }
+      }
     const bool ok = marvin().exec(a.size()>1 && a[1]=="pos" ? line : "goto waypoint " + rest(line));
     ctx.hasPrev = false;
     say(std::string(ok ? "goto " : "goto failed: ") + rest(line));

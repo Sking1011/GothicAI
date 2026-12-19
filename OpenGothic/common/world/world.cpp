@@ -175,11 +175,19 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
       WorldCollisionSource collision(chunks,clothBundle,worldMesh); // read and built only if the collision cache misses
       std::unique_ptr<DynamicWorld> ret;
       const auto* cell=std::getenv("OPENGOTHIC_TERRAIN_QUERY_CELL");
+      const auto* flag=std::getenv("OPENGOTHIC_PHYSICS_STREAMING");
+      const bool streamPhysics=ChunkResidency::enabled() && flag && std::string_view(flag)=="1";
+      if(streamPhysics && NpcSimTiers::mode()!=NpcSimTiers::Mode::Auto && NpcSimTiers::mode()!=NpcSimTiers::Mode::Physics)
+        throw std::runtime_error("physics streaming requires NPC simulation tier auto or physics");
+      if(streamPhysics && cell && *cell)
+        throw std::runtime_error("cannot combine fixed terrain query bench and physics streaming");
       if(cell && *cell) {
         ret=TerrainQueries::createBench(*this,chunks,clothBundle,worldCloth.original,cell,probeInput);
         } else {
         ret=std::make_unique<DynamicWorld>(this,std::ref(collision),&worldCloth.original,nullptr);
         probeInput=collision.probe();
+        if(streamPhysics)
+          TerrainQueries::startGame(*ret,chunks,clothBundle,probeInput);
         }
       ret->setBulletTrace(ArrowTrace::hook());
       probePhysicsMs = LoadProbe::msSince(t);
@@ -337,6 +345,8 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     if(auto* terrain=wdynamic->collision().terrainQueries())
       terrain->finishBench();
     if(LoadProbe::enabled())
+      TerrainQueries::reportStartup(*wdynamic);
+    if(LoadProbe::enabled())
       LoadProbe::mark("waynet_index",LoadProbe::msSince(probeT));
     loadProgress(100);
     }
@@ -405,9 +415,11 @@ void World::updateLandscape(const Camera& camera) {
     return;
     }
   if(wview)
-    wview->prepareLandscapeWork();
+    wview->prepareLandscapeWork(transfer.phase!=Transfer::Idle);
   residency->setLookAhead(Resources::textureLookAhead());
-  residency->update(npcPlayer->position(),camera.originLwc(),camera.zFar());
+  // While casting, keep the old camera cell and preload the destination as Near.
+  const auto focus=transfer.phase==Transfer::Idle ? npcPlayer->position() : transfer.goal();
+  residency->update(focus,teleporting() ? focus : camera.originLwc(),camera.zFar());
   if(wview)
     wview->finishLandscapeUpdate();
   if(textureLoadingPending) {
@@ -417,13 +429,18 @@ void World::updateLandscape(const Camera& camera) {
     Resources::finishTextureLoading();
     textureLoadingPending=false;
     }
-  else if(residency->viewJumped() && Resources::textureScreenMips()) {
+  else if(transfer.phase==Transfer::Idle && residency->viewJumped() && Resources::textureScreenMips()) {
     // A teleport: every owner due is evaluated now and the textures left far short complete before the frame.
     if(wview)
       wview->flushTextureDemand();
     Resources::completeTextureJump();
     }
   Resources::updateTextures(residency.get());
+  }
+
+bool World::npcPhysicsStreaming() const {
+  const auto mode=NpcSimTiers::mode();
+  return mode==NpcSimTiers::Mode::Physics || (mode==NpcSimTiers::Mode::Auto && wdynamic && wdynamic->movingTerrain());
   }
 
 void World::createPlayer(std::string_view cls) {
@@ -459,6 +476,8 @@ void World::setPlayer(Npc* npc) {
     npc->setPerceptionDisable(PercType(i));
   
   npcPlayer = npc;
+  if(npcPhysicsStreaming())
+    wobj.updateSimTiers();
   }
 
 void World::postInit() {
@@ -647,8 +666,11 @@ void World::load(Serialize &fin) {
       p->guild = guild;
     }
 
+  loadTeleport(fin);
   wobj.load(fin);
   npcPlayer = wobj.findHero();
+  if(teleporting())
+    detachTraveller();
   bodySweepMinute = -1;
   loadBodyTraces(fin);
   wdynamic->setTraceTime(traceTime(*this));
@@ -658,6 +680,8 @@ void World::load(Serialize &fin) {
   loadStuckArrows(fin);
   loadBloodStains(fin);
   residents=ResidentDistrict::load(fin,*this);
+  if(npcPhysicsStreaming())
+    wobj.updateSimTiers();
   if(const char* env=std::getenv("OPENGOTHIC_PLACED_CENSUS_DIGEST"); env!=nullptr && std::string_view(env)=="1") {
     // Same moment for every run: the save is restored, no tick has run.
     // Two lines: Tempest truncates a log line at 255 bytes.
@@ -687,6 +711,7 @@ void World::save(Serialize &fout) {
     }
 
   wobj.save(fout);
+  saveTeleport(fout);
   wdynamic->saveMovableVobs(fout);
   saveElementalField(fout);
   saveStuckArrows(fout);
@@ -1534,7 +1559,38 @@ void World::scaleTime(uint64_t& dt) {
   globFx->scaleTime(dt);
   }
 
-void World::tick(uint64_t dt) {
+bool World::preparePhysicsStep(uint64_t dt,uint64_t& installed) {
+  installed=0;
+  if(npcPlayer && wdynamic->movingTerrain() && transfer.phase==Transfer::Idle) {
+    auto& window=wdynamic->terrainWindow();
+    const auto started=LoadProbe::now();
+    const auto area=terrainDemand(npcPlayer->position(),NpcSimTiers::PhysicsRadius,0,0,0);
+    const auto demandMs=LoadProbe::msSince(started);
+    const auto before=LoadProbe::enabled() ? window.installs() : 0;
+    if(wdynamic->collision().terrainQueries()->starting())
+      window.prime(area);
+    else if(!window.canAdvance(area))
+      return false;
+    if(LoadProbe::enabled() && before!=window.installs())
+      installed=window.installs();
+    if(LoadProbe::enabled() && tickCount()%500<dt) {
+      const auto s=window.stats();
+      Tempest::Log::i("[physics-window] tick=",tickCount()," demand_ms=",demandMs," installs=",s.installs,
+                      " pending_max=",s.pendingMax," stalls=",s.stalls," cancelled=",s.cancelled,
+                      " peak_pair=",s.peakSurfaceBytes," peak_pages=",s.peakBytes);
+      }
+    }
+  return true;
+  }
+
+void World::tick(uint64_t dt,uint64_t installed) {
+  if(LoadProbe::enabled() && tickCount()%500<dt) {
+    double rss=0,footprint=0;
+    LoadProbe::processMb(rss,footprint);
+    const auto p=wdynamic->physicsStats();
+    Tempest::Log::i("[physics-sample] tick=",tickCount()," rss_mb=",rss," footprint_mb=",footprint,
+                    " bodies=",p.bodies," step_ms=",p.stepMilliseconds);
+    }
   wdynamic->setTraceTime(traceTime(*this));
   wdynamic->setFurniturePartsEnabled(Settings::physicsFlags().furnitureParts);
   wdynamic->setMovableVobsEnabled(Settings::physicsFlags().movableVobs);
@@ -1566,6 +1622,9 @@ void World::tick(uint64_t dt) {
     wdynamic->setFragmentObserver(pl->position());
   tickElemental(dt);
   { FrameProfile::Scope timing(FrameProfile::Zone::Physics); wdynamic->tick(dt,true); }
+  if(installed)
+    Tempest::Log::i("[physics-after-install] id=",installed," tick=",tickCount(),
+                    " step_ms=",wdynamic->physicsStats().stepMilliseconds);
   updateStuckArrows(dt);
   { FrameProfile::Scope timing(FrameProfile::Zone::Sync); wobj.syncRagdolls(); }
   tickClothGpu(dt);
@@ -1576,6 +1635,7 @@ void World::tick(uint64_t dt) {
   if(auto pl = player(); pl!=nullptr && !SimHooks::arenaFrozenWorld())
     wsound.tick(*pl);
   globFx->tick(dt);
+  tickTeleport();
   }
 
 uint64_t World::implTickCount() const {
@@ -1760,6 +1820,19 @@ void World::disableCollizionZone(CollisionZone& z) {
   }
 
 void World::triggerChangeWorld(std::string_view world, std::string_view wayPoint) {
+  if(teleporting())
+    return;
+  auto stem=[](std::string_view s) {
+    s.remove_prefix(s.find_last_of("/\\")+1);
+    return s.substr(0,s.find_last_of('.'));
+    };
+  if(!world.empty() && std::ranges::equal(stem(world),stem(wname),{},GothicText::asciiLower,GothicText::asciiLower)) {
+    if(const auto* to=findPoint(wayPoint,true))
+      teleportPlayer(*to);
+    else
+      Tempest::Log::e("Unknown portal destination: ",wayPoint);
+    return;
+    }
   GameHost::inst().changeWorld(game,world,wayPoint);
   }
 
@@ -2408,13 +2481,13 @@ WayPath World::wayTo(const WayPoint& begin, const WayPoint& end) const {
   }
 
 const WayHeights::Profile* World::tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                   uint32_t guild,std::string* error) const {
+                                                   uint32_t guild,std::string* error,bool cachedOnly) const {
   const auto& values=rules().guildVal();
   if(guild>=GuildRecord::count)
     throw std::out_of_range("invalid ground profile guild");
   const float step=values.step_height[guild]>0 ? float(values.step_height[guild]) : 50.f;
   const float slope=std::clamp(std::sin((90.f-float(values.slide_angle[guild]))*(float(M_PI)/180.f)),0.f,1.f);
-  return wmatrix->tryGroundProfile(from,to,step,slope,error);
+  return wmatrix->tryGroundProfile(from,to,step,slope,error,cachedOnly);
   }
 
 const WayHeights::Profile& World::groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,

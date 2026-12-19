@@ -23,6 +23,8 @@ void TouchDamage::onTrigger(const TriggerEvent&/*evt*/) {
   }
 
 void TouchDamage::onIntersect(Npc& n) {
+  if(n.inTransit())
+    return;
   AbstractTrigger::onIntersect(n);
   enableTicks();
   }

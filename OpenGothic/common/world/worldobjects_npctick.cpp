@@ -438,7 +438,7 @@ void WorldObjects::tickNpcs(uint64_t dt, uint64_t dtPlayer, const Npc* pl, bool 
     if(npc.simTick().idleParked)
       unparkIdleNpc(npc,previous);
     uint64_t d = (pl==&npc ? dtPlayer : dt);
-    if(freeCam && pl==&npc)
+    if((freeCam || owner.teleporting()) && pl==&npc)
       continue;
     // The frozen world of body training: the same NPCs the animation pass passes over.
     if(!npc.societyWalkOwned() && animationPassSkips(npc,pl,false,frozen))

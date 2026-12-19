@@ -483,8 +483,14 @@ public:
     schedulingEvent("tick_begin",Clock::now(),tickDue);
     const uint64_t dt = TestBench::frameDt(opts.stepMs==0 ? 33 : opts.stepMs,opts.stepMs!=0);
     FrameProfile::Attempt frame(0);
+    if(!SimulationStep::worldPlayerStep(dt,*player)) {
+      frame.simulation(0);
+      frame.outcome(FrameProfile::Outcome::Simulation);
+      schedulingEvent("tick_end",Clock::now(),tickDue);
+      std::this_thread::yield();
+      return;
+    }
     frame.simulation(dt);
-    SimulationStep::worldPlayerStep(dt,*player);
     SimulationStep::finishStep(dt,*player);
     FrameProfile::sample("headless",gothic.world()->tickCount());
     frame.outcome(FrameProfile::Outcome::Simulation);
