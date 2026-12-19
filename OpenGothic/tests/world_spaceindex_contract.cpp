@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -929,8 +930,7 @@ void testEquivalenceMatrix(World& world) {
   for(size_t cnt : {size_t(0), size_t(1), size_t(2), size_t(3), size_t(4), size_t(5), size_t(7), size_t(8),
                     size_t(15), size_t(16), size_t(31), size_t(32)}) {
     for(int mode = 0; mode < 3; ++mode) { // 0=static-only, 1=dynamic-only, 2=mixed
-      std::vector<TestVob> storage;
-      storage.reserve(cnt);
+      std::deque<TestVob> storage;
       std::mt19937 rng(uint32_t(1000u + cnt * 13u + size_t(mode)));
       std::uniform_real_distribution<float> dist(-2500.f, 2500.f);
       for(size_t i = 0; i < cnt; ++i) {
@@ -959,8 +959,7 @@ void testEquivalenceMatrix(World& world) {
 
   // 2b. Identical coordinates (all 24 static elements at same (x, y, z)) and shared single-axis coordinates.
   {
-    std::vector<TestVob> storage;
-    storage.reserve(24);
+    std::deque<TestVob> storage;
     for(size_t i = 0; i < 24; ++i)
       storage.emplace_back(world, 123.f, 45.f, -67.f, false);
 
@@ -975,8 +974,7 @@ void testEquivalenceMatrix(World& world) {
   }
 
   for(int sharedAxis = 0; sharedAxis < 3; ++sharedAxis) {
-    std::vector<TestVob> storage;
-    storage.reserve(31);
+    std::deque<TestVob> storage;
     for(size_t i = 0; i < 31; ++i) {
       const float a = float((int(i) - 15) * 90);
       const float b = float(((int(i) * 7) % 13 - 6) * 110);
@@ -1029,8 +1027,7 @@ void testEquivalenceMatrix(World& world) {
   // 2d. Exact radius boundaries (`qR = double(R) + 675.0`, `quadLength <= qR*qR`, `pos.axis == p.axis +- qR`).
   {
     const Tempest::Vec3 qPos{100.f, 200.f, 300.f};
-    std::vector<TestVob> storage;
-    storage.reserve(40);
+    std::deque<TestVob> storage;
     // R = 0.0f -> qR = 675.0, qR^2 = 455625.0 (exact in float & double).
     // Include median and subtree points right on +-qR across X/Y/Z and +/- 1 cm outside.
     storage.emplace_back(world, qPos.x, qPos.y, qPos.z, false);                    // exact center
@@ -1065,8 +1062,7 @@ void testEquivalenceMatrix(World& world) {
       checkBothModesEqual(baseIdx, optIdx, qPos, R, "radius_boundaries");
 
     // On strictly distinct coordinates, R = -700.0f (qR < 0) produces identical tree & empty result.
-    std::vector<TestVob> distinct;
-    distinct.reserve(25);
+    std::deque<TestVob> distinct;
     for(int i = 0; i < 25; ++i)
       distinct.emplace_back(world, float(i * 17 - 200), float((i * 29) % 199 - 99), float((i * 43) % 251 - 125), false);
     TestSpaceIndex baseDist, optDist;
@@ -1080,8 +1076,7 @@ void testEquivalenceMatrix(World& world) {
 
   // 2e. Interleaved add / del / invalidate / dynamic<->static transitions across repeated queries.
   {
-    std::vector<TestVob> pool;
-    pool.reserve(128);
+    std::deque<TestVob> pool;
     std::mt19937 rng(0xBADC0FFE);
     std::uniform_real_distribution<float> dist(-2000.f, 2000.f);
     for(size_t i = 0; i < 128; ++i) {
@@ -1509,8 +1504,7 @@ void runPairedDatasetBench(World& world,
                            bool mixed,
                            size_t warmup,
                            size_t rounds) {
-  std::vector<TestVob> vobs;
-  vobs.reserve(n);
+  std::deque<TestVob> vobs;
   std::mt19937 rng(0x53504143u + uint32_t(n) + uint32_t(mixed ? 1u : 0u));
   std::uniform_real_distribution<float> xzDist(-5000.f, 5000.f);
   std::uniform_real_distribution<float> yJitter(-200.f, 200.f);
