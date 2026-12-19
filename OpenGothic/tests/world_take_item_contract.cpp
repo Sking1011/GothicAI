@@ -376,9 +376,6 @@ class SpyGameRules final : public GameRules {
     explicit SpyGameRules(GameRules& innerRules, bool aliasTorchFlag = false)
       : inner(innerRules), aliasTorch(aliasTorchFlag) {}
 
-    explicit SpyGameRules(std::unique_ptr<GameRules> ownedInner, bool aliasTorchFlag = false)
-      : owned(std::move(ownedInner)), inner(*owned), aliasTorch(aliasTorchFlag) {}
-
     size_t                             removedCalls = 0;
     const Item*                        lastRemoved  = nullptr;
     std::function<void(const Item&)>   onRemovedHook;
@@ -581,9 +578,8 @@ class SpyGameRules final : public GameRules {
       }
 
   private:
-    std::unique_ptr<GameRules> owned;
-    GameRules&                 inner;
-    bool                       aliasTorch = false;
+    GameRules& inner;
+    bool       aliasTorch = false;
   };
 
 struct SpyRulesGuard final {
@@ -1179,14 +1175,14 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
   std::vector<uint8_t> saveBytes;
   size_t expectedCount = 0;
   {
-    auto sessionSrc = std::make_unique<GameSession>("meadow.zen",
-      std::make_unique<SpyGameRules>(gothic.createStandaloneRules(), true));
+    auto sessionSrc = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
     auto* world = sessionSrc->world();
     CHECK(world != nullptr);
     if(world == nullptr)
       return;
 
     auto& wobj = WorldTakeItemContract::wobj(*world);
+    SpyRulesGuard spySrc(*world, true);
     const size_t bladeSym = resolveSymbol(*world, "empty_game:traveler_blade");
     const size_t herbSym  = resolveSymbol(*world, "empty_game:meadow_herb");
     const size_t torchSym = resolveSymbol(*world, "ItLsTorchburning");
@@ -1199,6 +1195,7 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
     CHECK(p0 && p1 && np0 && d0 && t0);
     if(!p0 || !p1 || !np0 || !d0 || !t0)
       return;
+    CHECK(t0->isTorchBurn());
 
     // Pre-take p0 before saving so save contains a mix of placed, non-placed, dynamic, torch, and unlinked slot.
     auto preTaken = world->takeItem(*p0);
@@ -1218,8 +1215,7 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
   {
     Tempest::MemReader reader(saveBytes);
     Serialize          fin(reader);
-    auto reloaded = std::make_unique<GameSession>(fin,
-      std::make_unique<SpyGameRules>(gothic.createStandaloneRules(), true));
+    auto reloaded = std::make_unique<GameSession>(fin, gothic.createStandaloneRules());
     auto* rw = reloaded->world();
     CHECK(rw != nullptr);
     if(rw == nullptr)
@@ -1229,15 +1225,11 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
     CHECK(rwo.itmCount() == expectedCount);
     assertItemArrBijection(rwo);
 
-    size_t torchCount = 0;
     size_t placedCount = 0;
     for(size_t i = 0; i < rwo.itmCount(); ++i) {
-      if(rwo.itm(i).isTorchBurn())
-        ++torchCount;
       if(rwo.itm(i).isPlacedItem())
         ++placedCount;
       }
-    CHECK(torchCount == 1);
     CHECK(placedCount == 1);
 
     // Take first, middle, and last loaded items.
@@ -1254,65 +1246,78 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
 
   // 6b. Reload via World::load(fin), verify callback ordering + re-entrancy, and test setWorld/reset teardown.
   {
-    auto session = std::make_unique<GameSession>("meadow.zen",
-      std::make_unique<SpyGameRules>(gothic.createStandaloneRules(), true));
+    auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
     auto* world = session->world();
     CHECK(world != nullptr);
     if(world == nullptr)
       return;
 
-    {
-      Tempest::MemReader reader(saveBytes);
-      Serialize          fin(reader);
-      const auto         hdr = SaveGameHeader::load(fin, nullptr);
-      CHECK(hdr.isCompatible());
-      fin.setGlobalVersion(hdr.version);
-      world->load(fin);
-    }
-
     auto& wobj = WorldTakeItemContract::wobj(*world);
-    CHECK(wobj.itmCount() == expectedCount);
-    assertItemArrBijection(wobj);
-
-    // Callback pre-consistency & re-entrancy inside SpyGameRules::onWldItemRemoved.
-    if(wobj.itmCount() >= 2) {
+    {
       SpyRulesGuard spyGuard(*world, true);
-      Item* firstItem     = &wobj.itm(0);
-      Item* relocatedItem = &wobj.itm(wobj.itmCount() - 1);
-      bool  reentered     = false;
 
-      spyGuard.spy.onRemovedHook = [&](const Item& removed) {
-        if(!reentered) {
-          reentered = true;
-          CHECK(&removed == firstItem);
-          CHECK(WorldTakeItemContract::itemArrIdx(removed) == uint32_t(-1));
-          CHECK(!WorldTakeItemContract::inWorldItems(removed));
-          assertItemArrBijection(wobj);
-          if(wobj.itmCount() >= 1) {
-            CHECK(&wobj.itm(0) == relocatedItem);
-            CHECK(WorldTakeItemContract::itemArrIdx(*relocatedItem) == 0u);
-            }
+      {
+        Tempest::MemReader reader(saveBytes);
+        Serialize          fin(reader);
+        const auto         hdr = SaveGameHeader::load(fin, nullptr);
+        CHECK(hdr.isCompatible());
+        fin.setGlobalVersion(hdr.version);
+        world->load(fin);
+      }
 
-          // Re-entrant take of the already-removed item must return nullptr.
-          CHECK(world->takeItem(const_cast<Item&>(removed)) == nullptr);
-
-          // Re-entrant take of the swap-popped item now at slot 0 must succeed cleanly.
-          const modkit::EntityId relocEid = relocatedItem->entityId();
-          auto nested = world->takeItem(*relocatedItem);
-          CHECK(nested.get() == relocatedItem);
-          assertItemTakenState(*world, *nested, relocEid);
-          assertItemArrBijection(wobj);
-          }
-        };
-
-      const modkit::EntityId firstEid = firstItem->entityId();
-      auto outerTaken = world->takeItem(*firstItem);
-      CHECK(outerTaken.get() == firstItem);
-      assertItemTakenState(*world, *outerTaken, firstEid);
-      CHECK(reentered);
-      CHECK(spyGuard.spy.removedCalls == 2);
-      CHECK(wobj.itmCount() == expectedCount - 2);
+      CHECK(wobj.itmCount() == expectedCount);
       assertItemArrBijection(wobj);
+
+      size_t torchCount  = 0;
+      size_t placedCount = 0;
+      for(size_t i = 0; i < wobj.itmCount(); ++i) {
+        if(wobj.itm(i).isTorchBurn())
+          ++torchCount;
+        if(wobj.itm(i).isPlacedItem())
+          ++placedCount;
+        }
+      CHECK(torchCount == 1);
+      CHECK(placedCount == 1);
+
+      // Callback pre-consistency & re-entrancy inside SpyGameRules::onWldItemRemoved.
+      if(wobj.itmCount() >= 2) {
+        Item* firstItem     = &wobj.itm(0);
+        Item* relocatedItem = &wobj.itm(wobj.itmCount() - 1);
+        bool  reentered     = false;
+
+        spyGuard.spy.onRemovedHook = [&](const Item& removed) {
+          if(!reentered) {
+            reentered = true;
+            CHECK(&removed == firstItem);
+            CHECK(WorldTakeItemContract::itemArrIdx(removed) == uint32_t(-1));
+            CHECK(!WorldTakeItemContract::inWorldItems(removed));
+            assertItemArrBijection(wobj);
+            if(wobj.itmCount() >= 1) {
+              CHECK(&wobj.itm(0) == relocatedItem);
+              CHECK(WorldTakeItemContract::itemArrIdx(*relocatedItem) == 0u);
+              }
+
+            // Re-entrant take of the already-removed item must return nullptr.
+            CHECK(world->takeItem(const_cast<Item&>(removed)) == nullptr);
+
+            // Re-entrant take of the swap-popped item now at slot 0 must succeed cleanly.
+            const modkit::EntityId relocEid = relocatedItem->entityId();
+            auto nested = world->takeItem(*relocatedItem);
+            CHECK(nested.get() == relocatedItem);
+            assertItemTakenState(*world, *nested, relocEid);
+            assertItemArrBijection(wobj);
+            }
+          };
+
+        const modkit::EntityId firstEid = firstItem->entityId();
+        auto outerTaken = world->takeItem(*firstItem);
+        CHECK(outerTaken.get() == firstItem);
+        assertItemTakenState(*world, *outerTaken, firstEid);
+        CHECK(reentered);
+        CHECK(spyGuard.spy.removedCalls == 2);
+        CHECK(wobj.itmCount() == expectedCount - 2);
+        assertItemArrBijection(wobj);
+        }
     }
 
     // Teardown via GameSession::setWorld with populated itemArr (including ItemTorchBurning).
@@ -1322,10 +1327,14 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
       auto* newWorld = session->world();
       auto& newWobj  = WorldTakeItemContract::wobj(*newWorld);
       CHECK(newWobj.itmCount() == 0);
+      SpyRulesGuard newSpy(*newWorld, true);
       const size_t bladeSym = resolveSymbol(*newWorld, "empty_game:traveler_blade");
       const size_t torchSym = resolveSymbol(*newWorld, "ItLsTorchburning");
       CHECK(newWorld->addItem(bladeSym, Tempest::Vec3{10.f, 50.f, 10.f}) != nullptr);
-      CHECK(newWorld->addItemDyn(torchSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1)) != nullptr);
+      Item* newTorch = newWorld->addItemDyn(torchSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
+      CHECK(newTorch != nullptr);
+      if(newTorch != nullptr)
+        CHECK(newTorch->isTorchBurn());
       assertItemArrBijection(newWobj);
       }
     session.reset();
