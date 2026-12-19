@@ -164,6 +164,7 @@ jobs:
             gothic-pose-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
+            gothic-npc-server-deed-contract \
             gothic-instance-storage-contract \
             gothic-settings-test \
             gothic-bump-contract \
@@ -228,6 +229,7 @@ jobs:
             gothic-pose-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
+            gothic-npc-server-deed-contract
             gothic-instance-storage-contract
             gothic-settings-test
             gothic-bump-contract
