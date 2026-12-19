@@ -70,8 +70,9 @@ Skeleton makeSkeleton(size_t boneCount, std::string_view name) {
       node.name = "BONE_" + std::to_string(i);
 
     auto local = makeTransform(float(i % 5) * 4.f, float(i + 1) * 3.f, float(i % 3) * 2.f, float(i) * 5.f);
-    static_assert(sizeof(node.transform) == sizeof(local));
-    std::memcpy(&node.transform, &local, sizeof(local));
+    const float* d = local.data();
+    for(unsigned col = 0; col < 4; ++col)
+      node.transform.columns[col] = {d[col * 4 + 0], d[col * 4 + 1], d[col * 4 + 2], d[col * 4 + 3]};
     src.nodes.push_back(std::move(node));
     }
   src.bbox.min = {-30.f, 0.f, -30.f};
