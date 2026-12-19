@@ -148,7 +148,10 @@ void MdlVisual::setVisual(const Skeleton *v) {
   skInst->setSkeleton(v);
   gazeValid = skInst->gazeIk().isValid();
 
-  skeleton = v;
+  skeleton        = v;
+  rightHandBoneId = v!=nullptr ? v->findNode("ZS_RIGHTHAND") : size_t(-1);
+  leftHandBoneId  = v!=nullptr ? v->findNode("ZS_LEFTHAND")  : size_t(-1);
+  rootBoneId      = v!=nullptr ? v->findRole(BoneRole::Root) : size_t(-1);
   const bool rigChanged = bindBodyRig();
   hitZones.setSkeleton(v);
   setObjMatrix(pos); // invalidate obj matrix
@@ -944,7 +947,7 @@ void MdlVisual::setTorch(bool t, World& owner) {
   torch.view.reset(new ObjVisual());
   torch.view->setVisual(*hitem,owner,false);
   addTextureOwner(*torch.view);
-  torch.boneId = (skeleton==nullptr ? size_t(-1) : skeleton->findNode("ZS_LEFTHAND"));
+  torch.boneId = leftHandBoneId;
 
   auto& pose = *skInst;
   auto  p    = pos;
@@ -1140,7 +1143,7 @@ Vec3 MdlVisual::mapWeaponBone() const {
   if(fgtMode==WeaponState::Bow || fgtMode==WeaponState::CBow)
     return mapBone(ammunition.boneId);
   if(fgtMode==WeaponState::Mage && skeleton!=nullptr)
-    return mapBone(skeleton->findNode("ZS_RIGHTHAND"));
+    return mapBone(rightHandBoneId);
   return {pos.at(3,0), pos.at(3,1), pos.at(3,2)};
   }
 
@@ -1451,11 +1454,8 @@ Tempest::Vec3 MdlVisual::displayPosition() const {
 
 float MdlVisual::viewDirection() const {
   auto p = pos;
-  if(nullptr!=skeleton) {
-    size_t nodeId = skeleton->findRole(BoneRole::Root);
-    if(nodeId!=size_t(-1))
-      p = pose().bone(nodeId);
-    }
+  if(nullptr!=skeleton && rootBoneId!=size_t(-1))
+    p = pose().bone(rootBoneId);
   float rx = p.at(2,0);
   float rz = p.at(2,2);
   return float(std::atan2(rz,rx)) * 180.f / float(M_PI) - 90.f;

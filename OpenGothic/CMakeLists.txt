@@ -480,6 +480,10 @@ if(UNIX)
   add_executable(gothic-aiqueue-contract EXCLUDE_FROM_ALL tests/aiqueue_contract.cpp)
   target_link_libraries(gothic-aiqueue-contract PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-aiqueue-contract PRIVATE -Wall -Wconversion -Werror)
+  # Contiguous bone-slab Pose footprint, copy/move, lazy RagdollState & archive contract; no game data.
+  add_executable(gothic-pose-contract EXCLUDE_FROM_ALL tests/pose_contract.cpp)
+  target_link_libraries(gothic-pose-contract PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-pose-contract PRIVATE -Wall -Wconversion -Werror)
   # Flat Society::PlaceIndex parity fuzz & farm-chair stress benchmark; no game data.
   add_executable(gothic-placeindex-contract EXCLUDE_FROM_ALL tests/placeindex_contract.cpp)
   target_link_libraries(gothic-placeindex-contract PRIVATE society-core)

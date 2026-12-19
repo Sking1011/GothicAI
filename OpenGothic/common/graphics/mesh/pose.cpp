@@ -14,8 +14,12 @@
 
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
+#include <memory>
+#include <new>
 #include <stdexcept>
+#include <type_traits>
 
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -147,11 +151,284 @@ Matrix4x4 relativeAffine(const Matrix4x4& parent, const Matrix4x4& child) {
   return result;
   }
 
+constexpr size_t alignUp(size_t value, size_t alignment) noexcept {
+  return (value + (alignment - 1)) & ~(alignment - 1);
+  }
+
 }
+
+struct Pose::RagdollState final {
+  std::vector<Tempest::Matrix4x4>     physical;
+  std::vector<uint8_t>                physicalMask;
+  float                               physicalWeight = 1.f;
+  AnimBlend                           physicalBlend;
+  std::vector<asset::AnimationSample> physicalRaw;
+  std::vector<asset::AnimationSample> physicalShown;
+  std::vector<asset::AnimationSample> physicalTargetNext;
+  std::vector<Tempest::Matrix4x4>     physicalStretchFrom;
+  std::vector<Tempest::Matrix4x4>     physicalStretchTarget;
+  bool                                physicalReturning = false;
+  std::vector<Tempest::Matrix4x4>     physicalPreviousWorld;
+  std::vector<Tempest::Matrix4x4>     physicalCurrentWorld;
+  uint64_t                            physicalPreviousTime = 0;
+  uint64_t                            physicalCurrentTime = 0;
+
+  // Reusable scratch storage for ragdoll blending (intentionally excluded from value copies).
+  std::unique_ptr<Pose>               originScratch;
+  std::unique_ptr<Pose>               futureScratch;
+  std::vector<Tempest::Matrix4x4>     animatedScratch;
+  std::vector<uint8_t>                doneScratch;
+
+  RagdollState() = default;
+  RagdollState(const RagdollState& other)
+    :physical(other.physical), physicalMask(other.physicalMask), physicalWeight(other.physicalWeight),
+     physicalBlend(other.physicalBlend), physicalRaw(other.physicalRaw), physicalShown(other.physicalShown),
+     physicalTargetNext(other.physicalTargetNext), physicalStretchFrom(other.physicalStretchFrom),
+     physicalStretchTarget(other.physicalStretchTarget), physicalReturning(other.physicalReturning),
+     physicalPreviousWorld(other.physicalPreviousWorld), physicalCurrentWorld(other.physicalCurrentWorld),
+     physicalPreviousTime(other.physicalPreviousTime), physicalCurrentTime(other.physicalCurrentTime) {
+    }
+  RagdollState& operator=(const RagdollState& other) {
+    if(this==&other)
+      return *this;
+    physical              = other.physical;
+    physicalMask          = other.physicalMask;
+    physicalWeight        = other.physicalWeight;
+    physicalBlend         = other.physicalBlend;
+    physicalRaw           = other.physicalRaw;
+    physicalShown         = other.physicalShown;
+    physicalTargetNext    = other.physicalTargetNext;
+    physicalStretchFrom   = other.physicalStretchFrom;
+    physicalStretchTarget = other.physicalStretchTarget;
+    physicalReturning     = other.physicalReturning;
+    physicalPreviousWorld = other.physicalPreviousWorld;
+    physicalCurrentWorld  = other.physicalCurrentWorld;
+    physicalPreviousTime  = other.physicalPreviousTime;
+    physicalCurrentTime   = other.physicalCurrentTime;
+    return *this;
+    }
+  RagdollState(RagdollState&&) noexcept = default;
+  RagdollState& operator=(RagdollState&&) noexcept = default;
+  ~RagdollState() = default;
+  };
+
+Pose::RagdollPtr::~RagdollPtr() = default;
+
+Pose::RagdollPtr::RagdollPtr(const RagdollPtr& other)
+  :ptr(other.ptr ? std::make_unique<RagdollState>(*other.ptr) : nullptr) {
+  }
+
+Pose::RagdollPtr& Pose::RagdollPtr::operator=(const RagdollPtr& other) {
+  if(this==&other)
+    return *this;
+  if(!other.ptr) {
+    ptr.reset();
+    } else if(ptr) {
+    *ptr = *other.ptr;
+    } else {
+    ptr = std::make_unique<RagdollState>(*other.ptr);
+    }
+  return *this;
+  }
+
+Pose::RagdollPtr::RagdollPtr(RagdollPtr&&) noexcept = default;
+Pose::RagdollPtr& Pose::RagdollPtr::operator=(RagdollPtr&&) noexcept = default;
+
+void Pose::RagdollPtr::reset() noexcept {
+  ptr.reset();
+  }
+
+Pose::RagdollState& Pose::RagdollPtr::ensure() {
+  if(!ptr)
+    ptr = std::make_unique<RagdollState>();
+  return *ptr;
+  }
+
+Pose::BoneSlab::~BoneSlab() {
+  clear();
+  }
+
+Pose::BoneSlab::BoneSlab(const BoneSlab& other) {
+  if(other.count==0)
+    return;
+  allocate(other.count);
+  count = other.count;
+  std::copy_n(other.tr,         count, tr);
+  std::copy_n(other.base,       count, base);
+  std::copy_n(other.raw,        count, raw);
+  std::copy_n(other.hasSamples, count, hasSamples);
+  }
+
+Pose::BoneSlab& Pose::BoneSlab::operator=(const BoneSlab& other) {
+  if(this==&other)
+    return *this;
+  if(other.count==0) {
+    clear();
+    return *this;
+    }
+  if(capacity<other.count)
+    allocate(other.count);
+  count = other.count;
+  std::copy_n(other.tr,         count, tr);
+  std::copy_n(other.base,       count, base);
+  std::copy_n(other.raw,        count, raw);
+  std::copy_n(other.hasSamples, count, hasSamples);
+  return *this;
+  }
+
+Pose::BoneSlab::BoneSlab(BoneSlab&& other) noexcept
+  :count(other.count), capacity(other.capacity), bytes(other.bytes), storage(other.storage),
+   tr(other.tr), base(other.base), raw(other.raw), hasSamples(other.hasSamples) {
+  other.count      = 0;
+  other.capacity   = 0;
+  other.bytes      = 0;
+  other.storage    = nullptr;
+  other.tr         = nullptr;
+  other.base       = nullptr;
+  other.raw        = nullptr;
+  other.hasSamples = nullptr;
+  }
+
+Pose::BoneSlab& Pose::BoneSlab::operator=(BoneSlab&& other) noexcept {
+  if(this==&other)
+    return *this;
+  clear();
+  count      = other.count;
+  capacity   = other.capacity;
+  bytes      = other.bytes;
+  storage    = other.storage;
+  tr         = other.tr;
+  base       = other.base;
+  raw        = other.raw;
+  hasSamples = other.hasSamples;
+  other.count      = 0;
+  other.capacity   = 0;
+  other.bytes      = 0;
+  other.storage    = nullptr;
+  other.tr         = nullptr;
+  other.base       = nullptr;
+  other.raw        = nullptr;
+  other.hasSamples = nullptr;
+  return *this;
+  }
+
+void Pose::BoneSlab::allocate(size_t cap) {
+  clear();
+  if(cap==0)
+    return;
+  static_assert(std::is_trivially_copyable_v<Tempest::Matrix4x4>);
+  static_assert(std::is_trivially_destructible_v<Tempest::Matrix4x4>);
+  static_assert(std::is_trivially_copyable_v<asset::AnimationSample>);
+  static_assert(std::is_trivially_destructible_v<asset::AnimationSample>);
+  static_assert(std::is_trivially_copyable_v<SampleStatus>);
+  static_assert(std::is_trivially_destructible_v<SampleStatus>);
+
+  const size_t offTr   = 0;
+  const size_t offBase = alignUp(offTr   + cap*sizeof(Tempest::Matrix4x4),     alignof(asset::AnimationSample));
+  const size_t offRaw  = alignUp(offBase + cap*sizeof(asset::AnimationSample), alignof(asset::AnimationSample));
+  const size_t offHas  = offRaw + cap*sizeof(asset::AnimationSample);
+  const size_t total   = alignUp(offHas  + cap*sizeof(SampleStatus),           Align);
+
+  void* mem     = ::operator new(total, std::align_val_t{Align});
+  auto* bytePtr = static_cast<std::byte*>(mem);
+  storage    = mem;
+  capacity   = cap;
+  bytes      = total;
+  tr         = reinterpret_cast<Tempest::Matrix4x4*>(bytePtr + offTr);
+  base       = reinterpret_cast<asset::AnimationSample*>(bytePtr + offBase);
+  raw        = reinterpret_cast<asset::AnimationSample*>(bytePtr + offRaw);
+  hasSamples = reinterpret_cast<SampleStatus*>(bytePtr + offHas);
+  std::uninitialized_value_construct_n(tr,         cap);
+  std::uninitialized_value_construct_n(base,       cap);
+  std::uninitialized_value_construct_n(raw,        cap);
+  std::uninitialized_value_construct_n(hasSamples, cap);
+  }
+
+void Pose::BoneSlab::clear() noexcept {
+  if(storage!=nullptr) {
+    ::operator delete(storage, std::align_val_t{Align});
+    storage    = nullptr;
+    tr         = nullptr;
+    base       = nullptr;
+    raw        = nullptr;
+    hasSamples = nullptr;
+    count      = 0;
+    capacity   = 0;
+    bytes      = 0;
+    } else {
+    count = 0;
+    }
+  }
+
+void Pose::BoneSlab::reset(size_t newCount) {
+  if(newCount==0) {
+    clear();
+    return;
+    }
+  if(capacity!=newCount)
+    allocate(newCount);
+  count = newCount;
+  for(size_t i=0; i<count; ++i) {
+    tr[i].identity();
+    base[i]       = {};
+    raw[i]        = {};
+    hasSamples[i] = S_None;
+    }
+  }
+
+void Pose::BoneSlab::growPreserve(size_t newCount) {
+  if(newCount<=count)
+    return;
+  if(newCount<=capacity) {
+    for(size_t i=count; i<newCount; ++i) {
+      tr[i].identity();
+      base[i]       = {};
+      raw[i]        = {};
+      hasSamples[i] = S_None;
+      }
+    count = newCount;
+    return;
+    }
+  BoneSlab grown;
+  grown.allocate(newCount);
+  grown.count = newCount;
+  if(count>0) {
+    std::copy_n(tr,         count, grown.tr);
+    std::copy_n(base,       count, grown.base);
+    std::copy_n(raw,        count, grown.raw);
+    std::copy_n(hasSamples, count, grown.hasSamples);
+    }
+  for(size_t i=count; i<newCount; ++i) {
+    grown.tr[i].identity();
+    grown.base[i]       = {};
+    grown.raw[i]        = {};
+    grown.hasSamples[i] = S_None;
+    }
+  *this = std::move(grown);
+  }
+
+void Pose::BoneSlab::copyOriginReplayFrom(const BoneSlab& other) {
+  if(other.count==0) {
+    count = 0;
+    return;
+    }
+  if(capacity<other.count)
+    allocate(other.count);
+  count = other.count;
+  std::copy_n(other.hasSamples, count, hasSamples);
+  std::copy_n(other.base,       count, base);
+  std::copy_n(other.tr,         count, tr);
+  }
 
 Pose::Pose() {
   lay.reserve(4);
   }
+
+Pose::~Pose() = default;
+Pose::Pose(const Pose&) = default;
+Pose& Pose::operator=(const Pose&) = default;
+Pose::Pose(Pose&&) noexcept = default;
+Pose& Pose::operator=(Pose&&) noexcept = default;
 
 // Origin replay starts from the already sampled, blended pose. It needs the
 // retained procedural state, but never reads animation layers, blend drivers,
@@ -162,11 +439,35 @@ Pose::Pose(const Pose& source, OriginReplayTag)
    ik(source.ik), gaze(source.gaze), lean(source.lean), aim(source.aim),
    walk(source.walk), bowDraw(source.bowDraw), flinch(source.flinch),
    numBones(source.numBones), pos(source.pos) {
-  // Preserve the full bank: ordered hierarchy construction may read a parent
-  // below MAX_NUM_SKELETAL_NODES even when it is outside the current bone count.
-  std::copy_n(source.hasSamples,MaxSkeletalNodes,hasSamples);
-  std::copy_n(source.base,MaxSkeletalNodes,base);
-  std::copy_n(source.tr,MaxSkeletalNodes,tr);
+  bones.copyOriginReplayFrom(source.bones);
+  }
+
+void Pose::copyOriginReplayFrom(const Pose& source) {
+  skeleton   = source.skeleton;
+  trY        = source.trY;
+  flag       = source.flag;
+  lastUpdate = source.lastUpdate;
+  headRotX   = source.headRotX;
+  headRotY   = source.headRotY;
+  rootShift  = source.rootShift;
+  ik         = source.ik;
+  gaze       = source.gaze;
+  lean       = source.lean;
+  aim        = source.aim;
+  walk       = source.walk;
+  bowDraw    = source.bowDraw;
+  flinch     = source.flinch;
+  numBones   = source.numBones;
+  pos        = source.pos;
+  bones.copyOriginReplayFrom(source.bones);
+  }
+
+bool Pose::hasRagdollPose() const {
+  return ragdoll && !ragdoll->physical.empty();
+  }
+
+bool Pose::isRagdollBlending() const {
+  return ragdoll && ragdoll->physicalReturning;
   }
 
 uint8_t Pose::calcAniComb(const Vec3& dpos, float rotation) {
@@ -218,14 +519,28 @@ void Pose::save(SaveArchive &fout) {
   fout.write(itemUseSt,itemUseDestSt);
   fout.write(headRotX,headRotY);
 
-  for(auto& i:hasSamples)
-    fout.write(uint8_t(i));
-  for(auto& i:base)
-    fout.write(i);
-  for(auto& i:raw)
-    fout.write(i);
-  for(auto& i:tr)
-    fout.write(i);
+  const size_t n = std::min<size_t>(bones.count, MaxSkeletalNodes);
+  for(size_t i=0; i<n; ++i)
+    fout.write(uint8_t(bones.hasSamples[i]));
+  for(size_t i=n; i<MaxSkeletalNodes; ++i)
+    fout.write(uint8_t(S_None));
+
+  const asset::AnimationSample zeroSample{};
+  for(size_t i=0; i<n; ++i)
+    fout.write(bones.base[i]);
+  for(size_t i=n; i<MaxSkeletalNodes; ++i)
+    fout.write(zeroSample);
+
+  for(size_t i=0; i<n; ++i)
+    fout.write(bones.raw[i]);
+  for(size_t i=n; i<MaxSkeletalNodes; ++i)
+    fout.write(zeroSample);
+
+  const Matrix4x4 padMat = skeleton!=nullptr ? Matrix4x4::mkIdentity() : Matrix4x4{};
+  for(size_t i=0; i<n; ++i)
+    fout.write(bones.tr[i]);
+  for(size_t i=n; i<MaxSkeletalNodes; ++i)
+    fout.write(padMat);
   }
 
 void Pose::load(SaveArchive &fin, const AnimationSolver& solver) {
@@ -267,14 +582,31 @@ void Pose::load(SaveArchive &fin, const AnimationSolver& solver) {
   needToUpdate = true;
 
   numBones = skeleton==nullptr ? 0 : skeleton->nodes.size();
-  for(auto& i:hasSamples)
-    fin.read(reinterpret_cast<uint8_t&>(i));
-  for(auto& i:base)
-    fin.read(i);
-  for(auto& i:raw)
-    fin.read(i);
-  for(auto& i:tr)
-    fin.read(i);
+  bones.reset(numBones);
+  const size_t n = std::min<size_t>(numBones, MaxSkeletalNodes);
+  uint8_t dummySampleStatus = 0;
+  for(size_t i=0; i<MaxSkeletalNodes; ++i) {
+    if(i<n)
+      fin.read(reinterpret_cast<uint8_t&>(bones.hasSamples[i])); else
+      fin.read(dummySampleStatus);
+    }
+  asset::AnimationSample dummySample{};
+  for(size_t i=0; i<MaxSkeletalNodes; ++i) {
+    if(i<n)
+      fin.read(bones.base[i]); else
+      fin.read(dummySample);
+    }
+  for(size_t i=0; i<MaxSkeletalNodes; ++i) {
+    if(i<n)
+      fin.read(bones.raw[i]); else
+      fin.read(dummySample);
+    }
+  Matrix4x4 dummyMat{};
+  for(size_t i=0; i<MaxSkeletalNodes; ++i) {
+    if(i<n)
+      fin.read(bones.tr[i]); else
+      fin.read(dummyMat);
+    }
   ++trRevision;
   blend.reset(numBones);
   }
@@ -378,31 +710,28 @@ void Pose::setXsomaShadowRig(const RenderRig* rig, const Skeleton* xsomaSkel) {
   }
 
 void Pose::applyShadowTransforms(const Tempest::Matrix4x4* shadowTr, size_t count) {
-  if(skeleton==nullptr || shadowTr==nullptr || count<numBones || numBones==0)
+  if(skeleton==nullptr || shadowTr==nullptr || count<numBones || numBones==0 || bones.count<numBones)
     return;
-  std::copy_n(shadowTr,numBones,tr);
+  std::copy_n(shadowTr,numBones,bones.tr);
   ++trRevision;
   skeletonDirty = false;
   }
 
 void Pose::setSkeleton(const Skeleton* sk) {
-  if(skeleton==sk)
+  if(skeleton==sk && (sk==nullptr || bones.count>=sk->tr.size()))
     return;
   clearRagdollPose();
   skeleton = sk;
   // another body: nothing is left of the last one's root on its curve
   rootNow   = rootShown = RootDriver();
   rootShift = rootCarry = Vec3();
-  for(auto& i:tr)
-    i.identity();
-  ++trRevision;
   if(skeleton!=nullptr) {
     numBones = skeleton->tr.size();
     } else {
     numBones = 0;
     }
-  for(auto& i:hasSamples)
-    i = S_None;
+  bones.reset(numBones);
+  ++trRevision;
   blend.reset(numBones);
   blend.setWeaponBody(skeleton!=nullptr && skeleton->findNode("ZS_RIGHTHAND")<skeleton->nodes.size());
   ik.setSkeleton(skeleton);
@@ -655,13 +984,15 @@ void Pose::endSkeletonBatch() {
 bool Pose::update(uint64_t tickCount, bool force) {
   if(stopUntil!=0 && tickCount>=stopUntil)
     endHitStop();
+  const bool physActive = hasRagdollPose();
+  const bool physRet    = isRagdollBlending();
   if(lay.size()==0) {
-    const bool ret = needToUpdate || !physical.empty() || physicalReturning;
+    const bool ret = needToUpdate || physActive || physRet;
     const bool make = ret || skeletonDirty || lastUpdate==0;
-    if(physicalReturning)
+    if(physRet)
       lastUpdate = tickCount;
     if(make) {
-      if(deferSkeleton && physical.empty() && !physicalReturning) {
+      if(deferSkeleton && !physActive && !physRet) {
         skeletonDirty = true;
         } else {
         skeletonDirty = false;
@@ -679,7 +1010,7 @@ bool Pose::update(uint64_t tickCount, bool force) {
   if(lastUpdate!=tickCount || force) {
     bool hasDynamicFrame = false;
     rootNow = RootDriver();
-    const bool singleLayer = lay.size()==1 && !physicalReturning;
+    const bool singleLayer = lay.size()==1 && !physRet;
     if(!singleLayer)
       blend.clearSteadySingleLayer();
     const Animation::Sequence* singleSeq    = nullptr;
@@ -714,10 +1045,12 @@ bool Pose::update(uint64_t tickCount, bool force) {
     // The physical return already owns the transition from the shown pose. A second ordinary
     // offset underneath it would change its target, and is not part of the legacy pose save.
     blendingLayerPose = false;
-    if(physicalReturning)
-      std::copy_n(raw,numBones,base);
-    else
-      blendingLayerPose = blend.apply(raw,base,numBones,tickCount);
+    if(physRet) {
+      if(numBones>0)
+        std::copy_n(bones.raw,numBones,bones.base);
+      } else {
+      blendingLayerPose = blend.apply(bones.raw,bones.base,numBones,tickCount);
+      }
     if(singleSampled && !blendingLayerPose)
       blend.markSteadySingleLayer(singleSeq,singleOrigin);
     needMkSkeleton |= blendingLayerPose;
@@ -728,8 +1061,8 @@ bool Pose::update(uint64_t tickCount, bool force) {
     pendingLayerPose = false;
     }
 
-  if(needMkSkeleton || skeletonDirty || force || !physical.empty() || physicalReturning) {
-    if(deferSkeleton && physical.empty() && !physicalReturning) {
+  if(needMkSkeleton || skeletonDirty || force || physActive || physRet) {
+    if(deferSkeleton && !physActive && !physRet) {
       skeletonDirty = true;
       return true;
       }
@@ -830,8 +1163,8 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
       auto smp = smooth ? AnimSample::mixWeighted(before,sampleA[0],sampleB[0],after,w)
                         : mix(sampleA[0],sampleB[0],k.t);
       applyRoot(0, idx0, smp);
-      hasSamples[idx0] = S_Valid;
-      raw       [idx0] = smp;
+      bones.hasSamples[idx0] = S_Valid;
+      bones.raw       [idx0] = smp;
       if(!skipBlendDrive)
         blend.drive(idx0,s,sOrigin,sampleA[0],sampleB[0],fpsRate,before,after,k.t,smooth);
       }
@@ -850,8 +1183,8 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
           rootNow.origin = sOrigin;
           rootNow.shift  = Vec3();
           }
-        hasSamples[idx] = S_Valid;
-        raw       [idx] = smp;
+        bones.hasSamples[idx] = S_Valid;
+        bones.raw       [idx] = smp;
         }
       } else {
       for(size_t i=1; i<idSize; ++i) {
@@ -864,8 +1197,8 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
           rootNow.origin = sOrigin;
           rootNow.shift  = Vec3();
           }
-        hasSamples[idx] = S_Valid;
-        raw       [idx] = smp;
+        bones.hasSamples[idx] = S_Valid;
+        bones.raw       [idx] = smp;
         blend.drive(idx,s,sOrigin,sampleA[i],sampleB[i],fpsRate,
                     before!=nullptr ? before+i : nullptr,after!=nullptr ? after+i : nullptr,k.t,smooth);
         }
@@ -943,34 +1276,36 @@ void Pose::mkSkeleton(const Tempest::Matrix4x4& mt, float ikFloorY) {
     implMkSkeleton(m); else
     implMkSkeleton(m,size_t(-1));
   if(walk.needsApply())
-    walk.apply(tr,numBones,base,m);
+    walk.apply(bones.tr,numBones,bones.base,m);
   if(lean.hasOffset())
-    lean.apply(tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)));
+    lean.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)));
   if(ik.isValid())
-    ik.apply(tr,numBones,ikFloorY,aim.pelvisOffset(),&walk);
+    ik.apply(bones.tr,numBones,ikFloorY,aim.pelvisOffset(),&walk);
   if(walk.needsApply())
-    walk.captureFeet(tr,numBones);
+    walk.captureFeet(bones.tr,numBones);
   if(bowDraw.needsHold())
-    bowDraw.hold(tr,numBones,mt);
+    bowDraw.hold(bones.tr,numBones,mt);
   if(aim.needsApply())
-    aim.apply(tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
+    aim.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
               Vec3(mt.at(2,0),0,mt.at(2,2)));
   if(bowDraw.needsApply())
-    bowDraw.apply(tr,numBones);
+    bowDraw.apply(bones.tr,numBones);
   if(qhand.weight()>0.f)
-    qhand.apply(tr,numBones);
+    qhand.apply(bones.tr,numBones);
   if(!gaze.isIdle())
-    gaze.apply(tr,numBones);
+    gaze.apply(bones.tr,numBones);
   if(flinch.isActive())
-    flinch.apply(tr,numBones);
+    flinch.apply(bones.tr,numBones);
   if(reach.needsApply())
-    reach.apply(tr,numBones);
-  if(!physical.empty())
-    applyRagdollPose();
-  else if(physicalReturning)
-    applyRagdollReturn();
+    reach.apply(bones.tr,numBones);
+  if(ragdoll) {
+    if(!ragdoll->physical.empty())
+      applyRagdollPose();
+    else if(ragdoll->physicalReturning)
+      applyRagdollReturn();
+    }
   if(aim.needsFinish())
-    aim.finish(tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
+    aim.finish(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
                Vec3(mt.at(2,0),0,mt.at(2,2)),bowDraw.seenOnly());
   }
 
@@ -990,82 +1325,80 @@ bool Pose::setRagdollPose(const Skeleton* expected, const std::vector<Matrix4x4>
     clearRagdollPose();
     return true;
     }
-  physical = worldBones;
-  physicalMask.assign(numBones,0);
+  auto& rd = ragdoll.ensure();
+  rd.physical.assign(worldBones.begin(),worldBones.end());
+  rd.physicalMask.assign(numBones,0);
   for(const auto i:physicalBones)
-    physicalMask[i] = 1;
-  physicalWeight = std::min(weight,1.f);
-  physicalReturning = false;
-  physicalRaw.clear();
-  physicalShown.clear();
-  physicalTargetNext.clear();
-  physicalStretchFrom.clear();
-  physicalStretchTarget.clear();
+    rd.physicalMask[i] = 1;
+  rd.physicalWeight = std::min(weight,1.f);
+  rd.physicalReturning = false;
+  rd.physicalRaw.clear();
+  rd.physicalShown.clear();
+  rd.physicalTargetNext.clear();
+  rd.physicalStretchFrom.clear();
+  rd.physicalStretchTarget.clear();
   needToUpdate = true;
   return true;
   }
 
 void Pose::clearRagdollPose(bool blendFromPhysical, uint64_t tickCount) {
-  if(blendFromPhysical && !physical.empty() && skeleton!=nullptr && numBones>0) {
-    physicalShown.resize(numBones);
-    physicalRaw.resize(numBones);
-    physicalStretchFrom.resize(numBones);
-    physicalStretchTarget.resize(numBones);
+  if(blendFromPhysical && ragdoll && !ragdoll->physical.empty() && skeleton!=nullptr && numBones>0) {
+    auto& rd = *ragdoll;
+    rd.physicalShown.resize(numBones);
+    rd.physicalRaw.resize(numBones);
+    rd.physicalStretchFrom.resize(numBones);
+    rd.physicalStretchTarget.resize(numBones);
     for(size_t i=0; i<numBones; ++i) {
       const auto parent = skeleton->nodes[i].parent;
-      Matrix4x4 inv = parent<numBones ? tr[parent] : pos;
+      Matrix4x4 inv = parent<numBones ? bones.tr[parent] : pos;
       inv.inverse();
-      const auto local=inv*tr[i];
-      physicalShown[i] = physicalSample(local);
-      physicalStretchFrom[i] = physicalStretch(local,physicalShown[i]);
+      const auto local=inv*bones.tr[i];
+      rd.physicalShown[i] = physicalSample(local);
+      rd.physicalStretchFrom[i] = physicalStretch(local,rd.physicalShown[i]);
       }
-    physicalBlend.reset(numBones);
+    rd.physicalBlend.reset(numBones);
     std::vector<asset::AnimationSample> previous;
     uint64_t previousTime=0;
-    if(physicalPreviousWorld.size()==numBones && physicalCurrentTime>physicalPreviousTime &&
-       physicalCurrentTime-physicalPreviousTime<=250 && tickCount>=physicalCurrentTime-physicalPreviousTime) {
+    if(rd.physicalPreviousWorld.size()==numBones && rd.physicalCurrentTime>rd.physicalPreviousTime &&
+       rd.physicalCurrentTime-rd.physicalPreviousTime<=250 && tickCount>=rd.physicalCurrentTime-rd.physicalPreviousTime) {
       previous.resize(numBones);
       for(size_t i=0;i<numBones;++i) {
         const auto parent=skeleton->nodes[i].parent;
         // Both root samples use the new object frame: rebasing the NPC must not inject velocity.
-        Matrix4x4 inv=parent<numBones ? physicalPreviousWorld[parent] : pos;
+        Matrix4x4 inv=parent<numBones ? rd.physicalPreviousWorld[parent] : pos;
         inv.inverse();
-        previous[i]=physicalSample(inv*physicalPreviousWorld[i]);
+        previous[i]=physicalSample(inv*rd.physicalPreviousWorld[i]);
         }
-      previousTime=tickCount-(physicalCurrentTime-physicalPreviousTime);
+      previousTime=tickCount-(rd.physicalCurrentTime-rd.physicalPreviousTime);
       }
-    physicalBlend.transitionFrom(physicalShown.data(),numBones,tickCount,
-                                 previous.empty() ? nullptr : previous.data(),previousTime);
+    rd.physicalBlend.transitionFrom(rd.physicalShown.data(),numBones,tickCount,
+                                    previous.empty() ? nullptr : previous.data(),previousTime);
     blend.reset(numBones);
-    physicalReturning = true;
+    rd.physicalReturning = true;
+    rd.physical.clear();
+    rd.physicalMask.clear();
+    rd.physicalPreviousWorld.clear();
+    rd.physicalCurrentWorld.clear();
+    rd.physicalPreviousTime=0;
+    rd.physicalCurrentTime=0;
     } else {
-    physicalBlend.reset(0);
-    physicalReturning = false;
-    physicalRaw.clear();
-    physicalShown.clear();
-    physicalTargetNext.clear();
-    physicalStretchFrom.clear();
-    physicalStretchTarget.clear();
+    ragdoll.reset();
     }
-  physical.clear();
-  physicalMask.clear();
-  physicalPreviousWorld.clear();
-  physicalCurrentWorld.clear();
-  physicalPreviousTime=0;
-  physicalCurrentTime=0;
   needToUpdate = true;
   }
 
 void Pose::saveRagdollRecovery(SaveArchive& fout) const {
-  fout.write(physicalReturning);
-  if(!physicalReturning)
+  const bool returning = isRagdollBlending();
+  fout.write(returning);
+  if(!returning)
     return;
+  const auto& rd = *ragdoll;
   fout.write(uint16_t(3),skeleton->name(),uint32_t(numBones));
-  for(const auto& i:physicalShown)
+  for(const auto& i:rd.physicalShown)
     fout.write(i);
-  for(const auto& i:physicalStretchFrom)
+  for(const auto& i:rd.physicalStretchFrom)
     fout.write(i);
-  physicalBlend.saveExternal(fout);
+  rd.physicalBlend.saveExternal(fout);
   }
 
 void Pose::loadRagdollRecovery(SaveArchive& fin) {
@@ -1086,23 +1419,25 @@ void Pose::loadRagdollRecovery(SaveArchive& fin) {
   fin.read(count);
   if(skeleton==nullptr || name!=skeleton->name() || count!=numBones || count==0)
     throw std::runtime_error("Ragdoll return skeleton mismatch");
-  physicalShown.resize(count);
-  physicalRaw.resize(count);
-  physicalStretchFrom.resize(count);
-  physicalStretchTarget.resize(count);
-  for(auto& i:physicalShown) {
+  auto state = std::make_unique<RagdollState>();
+  state->physicalShown.resize(count);
+  state->physicalRaw.resize(count);
+  state->physicalStretchFrom.resize(count);
+  state->physicalStretchTarget.resize(count);
+  for(auto& i:state->physicalShown) {
     fin.read(i);
     if(!validPhysicalFrame(mkMatrix(i)))
       throw std::runtime_error("Invalid ragdoll return pose");
     }
-  for(auto& m:physicalStretchFrom) {
+  for(auto& m:state->physicalStretchFrom) {
     fin.read(m);
     if(!validStretch(m))
       throw std::runtime_error("Invalid ragdoll return stretch");
     }
-  physicalBlend.loadExternal(fin,numBones,version>=3);
+  state->physicalBlend.loadExternal(fin,numBones,version>=3);
+  state->physicalReturning = true;
+  ragdoll.ptr = std::move(state);
   blend.reset(numBones);
-  physicalReturning = true;
   needToUpdate = true;
   }
 
@@ -1111,70 +1446,89 @@ void Pose::applyRagdollPose() {
   // parent/child matrices have already rounded their attachment positions by that point: even a
   // double inverse cannot recover them. Replay the same procedural state on a private pose at the
   // origin, retaining the object's complete basis and the IK's original absolute ground offset.
-  Pose local(*this,OriginReplayTag{});
+  auto& rd = *ragdoll;
+  if(!rd.originScratch)
+    rd.originScratch = std::make_unique<Pose>();
+  Pose& local = *rd.originScratch;
+  local.copyOriginReplayFrom(*this);
   auto object=pos;
   object.set(3,0,0.f);
   object.set(3,1,0.f);
   object.set(3,2,0.f);
   local.mkSkeleton(object,pos.at(3,1));
-  bool done[MaxSkeletalNodes] = {};
+  rd.doneScratch.assign(numBones,0);
   for(size_t i=0; i<numBones; ++i)
-    applyRagdollPose(i,local.tr,done);
-  if(physicalCurrentWorld.size()==numBones && lastUpdate>physicalCurrentTime) {
-    physicalPreviousWorld=physicalCurrentWorld;
-    physicalPreviousTime=physicalCurrentTime;
+    applyRagdollPose(i,local.bones.tr,rd.doneScratch.data());
+  if(rd.physicalCurrentWorld.size()==numBones && lastUpdate>rd.physicalCurrentTime) {
+    rd.physicalPreviousWorld.swap(rd.physicalCurrentWorld);
+    rd.physicalPreviousTime=rd.physicalCurrentTime;
     }
-  physicalCurrentWorld.assign(tr,tr+numBones);
-  physicalCurrentTime=lastUpdate;
+  if(numBones>0)
+    rd.physicalCurrentWorld.assign(bones.tr,bones.tr+numBones); else
+    rd.physicalCurrentWorld.clear();
+  rd.physicalCurrentTime=lastUpdate;
   }
 
-void Pose::applyRagdollPose(size_t i, const Matrix4x4* animated, bool* done) {
+void Pose::applyRagdollPose(size_t i, const Matrix4x4* animated, uint8_t* done) {
   if(done[i])
     return;
   const size_t parent = skeleton->nodes[i].parent;
   if(parent<numBones)
     applyRagdollPose(parent,animated,done);
-  if(physicalMask[i]) {
-    tr[i] = physicalWeight>=1.f ? physical[i] : IkMath::blend(tr[i],physical[i],physicalWeight);
+  const auto& rd = *ragdoll;
+  if(rd.physicalMask[i]) {
+    bones.tr[i] = rd.physicalWeight>=1.f ? rd.physical[i] : IkMath::blend(bones.tr[i],rd.physical[i],rd.physicalWeight);
     } else if(parent<numBones) {
-    tr[i] = tr[parent]*relativeAffine(animated[parent],animated[i]);
+    bones.tr[i] = bones.tr[parent]*relativeAffine(animated[parent],animated[i]);
     }
-  done[i] = true;
+  done[i] = 1;
   }
 
 void Pose::applyRagdollReturn() {
-  Matrix4x4 animated[MaxSkeletalNodes];
-  std::copy_n(tr,numBones,animated);
+  auto& rd = *ragdoll;
+  if(numBones>0)
+    rd.animatedScratch.assign(bones.tr,bones.tr+numBones); else
+    rd.animatedScratch.clear();
   for(size_t i=0; i<numBones; ++i) {
     const auto parent = skeleton->nodes[i].parent;
-    Matrix4x4 inv = parent<numBones ? tr[parent] : pos;
+    Matrix4x4 inv = parent<numBones ? bones.tr[parent] : pos;
     inv.inverse();
-    const auto local=inv*tr[i];
-    physicalRaw[i] = physicalSample(local);
-    physicalStretchTarget[i] = physicalStretch(local,physicalRaw[i]);
+    const auto local=inv*bones.tr[i];
+    rd.physicalRaw[i] = physicalSample(local);
+    rd.physicalStretchTarget[i] = physicalStretch(local,rd.physicalRaw[i]);
     }
-  if(physicalBlend.hasExternalSeed()) {
+  if(rd.physicalBlend.hasExternalSeed()) {
     // Sample the same finished animation slightly ahead on a private value copy. This includes
     // root-motion cancellation and post-passes without advancing game state or firing events.
-    Pose future=*this;
+    if(!rd.futureScratch)
+      rd.futureScratch = std::make_unique<Pose>();
+    Pose& future = *rd.futureScratch;
+    {
+      struct RestoreRagdoll final {
+        RagdollPtr& dst;
+        RagdollPtr  saved;
+        ~RestoreRagdoll() { dst = std::move(saved); }
+        } guard{ragdoll, std::move(ragdoll)};
+      future = *this;
+    }
     future.deferSkeleton = false;
-    future.clearRagdollPose();
+    future.needToUpdate  = true;
     future.blend.reset(numBones);
     future.update(lastUpdate+1,true);
-    physicalTargetNext.resize(numBones);
+    rd.physicalTargetNext.resize(numBones);
     for(size_t i=0;i<numBones;++i) {
       const auto parent=skeleton->nodes[i].parent;
-      Matrix4x4 inv=parent<numBones ? future.tr[parent] : future.pos;
+      Matrix4x4 inv=parent<numBones ? future.bones.tr[parent] : future.pos;
       inv.inverse();
-      physicalTargetNext[i]=physicalSample(inv*future.tr[i]);
+      rd.physicalTargetNext[i]=physicalSample(inv*future.bones.tr[i]);
       }
-    physicalBlend.setExternalTarget(physicalRaw.data(),physicalTargetNext.data(),numBones,1000.f);
+    rd.physicalBlend.setExternalTarget(rd.physicalRaw.data(),rd.physicalTargetNext.data(),numBones,1000.f);
     }
-  physicalReturning = physicalBlend.apply(physicalRaw.data(),physicalShown.data(),numBones,lastUpdate);
-  const float affineWeight=physicalBlend.externalWeight(lastUpdate);
-  bool done[MaxSkeletalNodes] = {};
+  rd.physicalReturning = rd.physicalBlend.apply(rd.physicalRaw.data(),rd.physicalShown.data(),numBones,lastUpdate);
+  const float affineWeight=rd.physicalBlend.externalWeight(lastUpdate);
+  rd.doneScratch.assign(numBones,0);
   auto bone = [&](auto&& self, size_t i) -> void {
-    if(done[i])
+    if(rd.doneScratch[i])
       return;
     const auto parent = skeleton->nodes[i].parent;
     if(parent<numBones)
@@ -1182,35 +1536,31 @@ void Pose::applyRagdollReturn() {
     auto stretch=Matrix4x4::mkIdentity();
     for(int c=0;c<3;++c)
       for(int r=0;r<3;++r)
-        stretch.set(c,r,physicalStretchTarget[i].at(c,r)*(1.f-affineWeight)+physicalStretchFrom[i].at(c,r)*affineWeight);
-    tr[i] = (parent<numBones ? tr[parent] : pos)*(mkMatrix(physicalShown[i])*stretch);
-    done[i] = true;
+        stretch.set(c,r,rd.physicalStretchTarget[i].at(c,r)*(1.f-affineWeight)+rd.physicalStretchFrom[i].at(c,r)*affineWeight);
+    bones.tr[i] = (parent<numBones ? bones.tr[parent] : pos)*(mkMatrix(rd.physicalShown[i])*stretch);
+    rd.doneScratch[i] = 1;
     };
-  if(physicalReturning)
+  if(rd.physicalReturning)
     for(size_t i=0; i<numBones; ++i)
       bone(bone,i);
-  if(physicalReturning) {
+  if(rd.physicalReturning) {
     bool finite=true;
     for(size_t b=0;b<numBones;++b)
       for(size_t i=0;i<16;++i)
-        finite &= std::isfinite(tr[b].data()[i]);
+        finite &= std::isfinite(bones.tr[b].data()[i]);
     if(!finite) {
       // Individually finite affine locals in a damaged archive can still overflow their hierarchy.
       // Restore the whole finished animation transactionally before any bone reaches rendering.
-      std::copy_n(animated,numBones,tr);
-      physicalReturning=false;
+      if(numBones>0)
+        std::copy_n(rd.animatedScratch.data(),numBones,bones.tr);
+      rd.physicalReturning=false;
       }
     }
-  if(!physicalReturning) {
+  if(!rd.physicalReturning) {
     // Record the current animation as the ordinary driver's starting point, so a later switch
     // gets its usual transition without resurrecting an offset from before the body fell.
-    blend.apply(raw,base,numBones,lastUpdate);
-    physicalBlend.reset(0);
-    physicalRaw.clear();
-    physicalShown.clear();
-    physicalTargetNext.clear();
-    physicalStretchFrom.clear();
-    physicalStretchTarget.clear();
+    blend.apply(bones.raw,bones.base,numBones,lastUpdate);
+    ragdoll.reset();
     }
   }
 
@@ -1376,15 +1726,16 @@ void Pose::implMkSkeleton(const Matrix4x4 &mt) {
   const bool hasHeadRot = (headRotX!=0 || headRotY!=0);
   const bool affine     = skeleton->nodesAffine && isAffineMat(mt);
   const size_t nNodes   = nodes.size();
+  const size_t trLimit  = bones.count;
   if(affine) {
     for(size_t i=0; i<nNodes; ++i) {
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : mt;
-      if(hasSamples[i])
-        mulSampleDirect(tr[i],parentMat,base[i]); else
-        mulAffineDirect(tr[i],parentMat,nodes[i].tr);
+      const Matrix4x4& parentMat = parent<trLimit ? bones.tr[parent] : mt;
+      if(bones.hasSamples[i])
+        mulSampleDirect(bones.tr[i],parentMat,bones.base[i]); else
+        mulAffineDirect(bones.tr[i],parentMat,nodes[i].tr);
       if(hasHeadRot && i==BIP01_HEAD) {
-        Matrix4x4& m = tr[i];
+        Matrix4x4& m = bones.tr[i];
         m.rotateOY(headRotY);
         m.rotateOX(headRotX);
         }
@@ -1392,12 +1743,12 @@ void Pose::implMkSkeleton(const Matrix4x4 &mt) {
     } else {
     for(size_t i=0; i<nNodes; ++i) {
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : mt;
-      if(hasSamples[i])
-        mulSample(tr[i],parentMat,base[i]); else
-        mulAffine(tr[i],parentMat,nodes[i].tr);
+      const Matrix4x4& parentMat = parent<trLimit ? bones.tr[parent] : mt;
+      if(bones.hasSamples[i])
+        mulSample(bones.tr[i],parentMat,bones.base[i]); else
+        mulAffine(bones.tr[i],parentMat,nodes[i].tr);
       if(hasHeadRot && i==BIP01_HEAD) {
-        Matrix4x4& m = tr[i];
+        Matrix4x4& m = bones.tr[i];
         m.rotateOY(headRotY);
         m.rotateOX(headRotX);
         }
@@ -1412,10 +1763,10 @@ void Pose::implMkSkeleton(const Tempest::Matrix4x4 &mt, size_t parent) {
   for(size_t i=0;i<nodes.size();++i){
     if(nodes[i].parent!=parent)
       continue;
-    if(hasSamples[i])
-      mulSample(tr[i],mt,base[i]); else
-      mulAffine(tr[i],mt,nodes[i].tr);
-    implMkSkeleton(tr[i],i);
+    if(bones.hasSamples[i])
+      mulSample(bones.tr[i],mt,bones.base[i]); else
+      mulAffine(bones.tr[i],mt,nodes[i].tr);
+    implMkSkeleton(bones.tr[i],i);
     }
   }
 
@@ -1424,7 +1775,7 @@ void Pose::prepareFootIkCapture() {
     return;
   const uint64_t mask = ik.legAncestorMask();
   if(mask==0 || numBones>64 || !skeleton->ordered ||
-     walk.needsApply() || lean.hasOffset() || !physical.empty() || physicalReturning) {
+     walk.needsApply() || lean.hasOffset() || hasRagdollPose() || isRagdollBlending()) {
     flushSkeleton();
     return;
     }
@@ -1434,6 +1785,7 @@ void Pose::prepareFootIkCapture() {
   const auto  BIP01_HEAD = skeleton->BIP01_HEAD;
   const bool  hasHeadRot = (headRotX!=0 || headRotY!=0);
   const bool  affine     = skeleton->nodesAffine && isAffineMat(m);
+  const size_t trLimit   = bones.count;
   uint64_t    bits       = mask;
   if(affine) {
     while(bits!=0) {
@@ -1442,12 +1794,12 @@ void Pose::prepareFootIkCapture() {
       if(i>=nodes.size())
         break;
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : m;
-      if(hasSamples[i])
-        mulSampleDirect(tr[i],parentMat,base[i]); else
-        mulAffineDirect(tr[i],parentMat,nodes[i].tr);
+      const Matrix4x4& parentMat = parent<trLimit ? bones.tr[parent] : m;
+      if(bones.hasSamples[i])
+        mulSampleDirect(bones.tr[i],parentMat,bones.base[i]); else
+        mulAffineDirect(bones.tr[i],parentMat,nodes[i].tr);
       if(hasHeadRot && i==BIP01_HEAD) {
-        Matrix4x4& hm = tr[i];
+        Matrix4x4& hm = bones.tr[i];
         hm.rotateOY(headRotY);
         hm.rotateOX(headRotX);
         }
@@ -1459,18 +1811,18 @@ void Pose::prepareFootIkCapture() {
       if(i>=nodes.size())
         break;
       const size_t     parent    = nodes[i].parent;
-      const Matrix4x4& parentMat = parent<MaxSkeletalNodes ? tr[parent] : m;
-      if(hasSamples[i])
-        mulSample(tr[i],parentMat,base[i]); else
-        mulAffine(tr[i],parentMat,nodes[i].tr);
+      const Matrix4x4& parentMat = parent<trLimit ? bones.tr[parent] : m;
+      if(bones.hasSamples[i])
+        mulSample(bones.tr[i],parentMat,bones.base[i]); else
+        mulAffine(bones.tr[i],parentMat,nodes[i].tr);
       if(hasHeadRot && i==BIP01_HEAD) {
-        Matrix4x4& hm = tr[i];
+        Matrix4x4& hm = bones.tr[i];
         hm.rotateOY(headRotY);
         hm.rotateOX(headRotX);
         }
       }
     }
-  ik.capture(tr, numBones);
+  ik.capture(bones.tr, numBones);
   }
 
 const Animation::Sequence* Pose::solveNext(const AnimationSolver &solver, const Layer& lay) {
@@ -1780,7 +2132,7 @@ bool Pose::isPrehit(uint64_t now) const {
 
 bool Pose::isSettledStatic() const {
   if(lastUpdate==0 || trRevision==0 || needToUpdate || pendingLayerPose || blendingLayerPose ||
-     !physical.empty() || physicalReturning || stopUntil!=0 || hasLayerTickWork() ||
+     hasRagdollPose() || isRagdollBlending() || stopUntil!=0 || hasLayerTickWork() ||
      haltSeq!=nullptr || rootCarry!=Vec3())
     return false;
   for(const auto& i:lay) {
@@ -1914,6 +2266,8 @@ uint16_t Pose::comboLength() const {
   }
 
 const Tempest::Matrix4x4 Pose::rootNode() const {
+  if(skeleton==nullptr)
+    return Matrix4x4::mkIdentity();
   size_t id = 0;
   if(skeleton->rootNodes.size())
     id = skeleton->rootNodes[0];
@@ -1922,23 +2276,31 @@ const Tempest::Matrix4x4 Pose::rootNode() const {
   if(id>=nodes.size())
     return Matrix4x4::mkIdentity();
 
-  auto ret = hasSamples[id] ? mkMatrix(base[id]) : nodes[id].tr;
+  auto ret = (id<bones.count && bones.hasSamples[id]) ? mkMatrix(bones.base[id]) : nodes[id].tr;
   return ret;
   }
 
 const Matrix4x4 Pose::rootBone() const {
+  if(skeleton==nullptr)
+    return Matrix4x4::mkIdentity();
   size_t id = 0;
   if(skeleton->rootNodes.size())
     id = skeleton->rootNodes[0];
-  return tr[id];
+  if(id>=bones.count)
+    return Matrix4x4::mkIdentity();
+  return bones.tr[id];
   }
 
 const Tempest::Matrix4x4& Pose::bone(size_t id) const {
-  return tr[id];
+  if(id>=bones.count) {
+    static const Matrix4x4 identity = Matrix4x4::mkIdentity();
+    return identity;
+    }
+  return bones.tr[id];
   }
 
 size_t Pose::boneCount() const {
-  return numBones;
+  return std::min(numBones,bones.count);
   }
 
 size_t Pose::findNode(std::string_view b) const {
@@ -1956,7 +2318,7 @@ bool Pose::updateGaze(const Gaze::Input& in) {
   if(gaze.isIdle()) {
     if(skeletonDirty)
       flushSkeleton();
-    gaze.syncFromSkeleton(tr,numBones);
+    gaze.syncFromSkeleton(bones.tr,numBones);
     }
   if(!gaze.update(in))
     return false;
@@ -1994,9 +2356,9 @@ bool Pose::applyHalt(uint64_t now) {
   const float w    = haltK*haltK*(3.f-2.f*haltK);
   for(size_t i=0; i<idSize; ++i) {
     const size_t idx = d.nodeIndex[i];
-    if(idx>=numBones || hasSamples[idx]!=S_Valid)
+    if(idx>=numBones || idx>=bones.count || bones.hasSamples[idx]!=S_Valid)
       continue;
-    base[idx] = mix(base[idx],mix(a[i],b[i],k.t),w);
+    bones.base[idx] = mix(bones.base[idx],mix(a[i],b[i],k.t),w);
     }
   return true;
   }
@@ -2346,7 +2708,7 @@ void Pose::interruptItemUse() {
   }
 
 const Matrix4x4* Pose::transform() const {
-  return tr;
+  return bones.tr;
   }
 
 Pose::Probe Pose::playerProbe;
@@ -2386,7 +2748,7 @@ void Pose::probe(Probe& p) {
     while(n>0) {
       const size_t b      = chain[--n];
       const size_t parent = nodes[b].parent;
-      const auto   mat    = hasSamples[b] ? mkMatrix(base[b]) : nodes[b].tr;
+      const auto   mat    = (b<bones.count && bones.hasSamples[b]) ? mkMatrix(bones.base[b]) : nodes[b].tr;
       m[b]    = (parent<p.numBones ? m[parent] : org)*mat;
       done[b] = true;
       }
@@ -2405,10 +2767,10 @@ Vec3 Pose::mkBaseTranslation() {
   float bx = 0.f, by = 0.f, bz = 0.f;
   const auto& nodes = skeleton->nodes;
   if(id<nodes.size()) {
-    if(hasSamples[id]) {
-      bx = base[id].position.x;
-      by = base[id].position.y;
-      bz = base[id].position.z;
+    if(id<bones.count && bones.hasSamples[id]) {
+      bx = bones.base[id].position.x;
+      by = bones.base[id].position.y;
+      bz = bones.base[id].position.z;
       } else {
       bx = nodes[id].tr.at(3,0);
       by = nodes[id].tr.at(3,1);

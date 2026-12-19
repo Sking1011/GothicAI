@@ -467,6 +467,9 @@ class MdlVisual final {
     std::unique_ptr<Effect>        hnpcVisual;
 
     const Skeleton*                skeleton=nullptr;
+    size_t                         rightHandBoneId = size_t(-1);
+    size_t                         leftHandBoneId  = size_t(-1);
+    size_t                         rootBoneId      = size_t(-1);
     HitZones                       hitZones;
     bool                           stringByHand = false; // the bow's string was set by the hand last frame
     uint64_t                       looseAt      = 0;     // when the hand let the string go (a shot)
