@@ -112,6 +112,15 @@ struct WorldItemRemovedContract final {
   static void clearAiQueuesForBodyControl(Npc& n, bool clearOverlay) {
     n.clearAiQueuesForBodyControl(clearOverlay);
     }
+  static void pushPhysicsNoiseState(Npc& n, AiQueue::AiAction&& act) {
+    struct Guard final {
+      Npc& npc;
+      bool prev;
+      ~Guard() { npc.physicsNoiseCallback = prev; }
+      } guard{n, n.physicsNoiseCallback};
+    n.physicsNoiseCallback = true;
+    n.aiPush(std::move(act));
+    }
   static AiQueue::AiAction popPhysicsNoiseState(Npc& n) {
     auto act = n.aiQueue.popPhysicsNoiseState();
     n.syncWorldItemRefTracking();
@@ -1113,9 +1122,8 @@ void testMutationClearAndReentrantPaths(Gothic& gothic) {
 
     // Physics noise state with non-null item.
     auto noiseState = AiQueue::aiStartState(ScriptFn{}, 0, m, nullptr, "");
-    noiseState.physicsNoiseState = true;
-    noiseState.item              = it;
-    n->aiPush(std::move(noiseState));
+    noiseState.item = it;
+    WorldItemRemovedContract::pushPhysicsNoiseState(*n, std::move(noiseState));
     CHECK(WorldItemRemovedContract::worldItemRefNpcs(wobj).size() == 1);
     const auto popped = WorldItemRemovedContract::popPhysicsNoiseState(*n);
     CHECK(popped.act == AI_StartState && popped.item == it);
