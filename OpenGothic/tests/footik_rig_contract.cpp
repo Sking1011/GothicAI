@@ -1446,7 +1446,8 @@ void testRigEdgeCasesAndIsolation() {
     Skeleton sk65536 = makeHumanoidSkeleton(45, "FOOTIK_65536.MDS");
     sk65536.nodes.resize(65536);
 
-    for(const Skeleton* sk : {&sk0, &sk1, &sk65536}) {
+    const Skeleton* const rejected[] = {&sk0, &sk1, &sk65536};
+    for(const Skeleton* sk : rejected) {
       FootIk f;
       uint64_t allocs = 0, bytes = 0;
       {
