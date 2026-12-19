@@ -133,10 +133,12 @@ WorldObjects::~WorldObjects() {
   for(auto& i:npcArr) {
     if(i) {
       i->inNpcArr = false;
+      i->worldItemRefIdx = uint32_t(-1);
       i->deferredAnimIdx = uint32_t(-1);
       i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
       }
     }
+  worldItemRefNpcs.clear();
   deferredAnimations.clear();
   deferredAnimChanges.clear();
   deferredSyncScratch.clear();
@@ -184,10 +186,13 @@ void WorldObjects::load(Serialize &fin) {
   for(auto& i:npcArr) {
     if(i) {
       i->inNpcArr = false;
+      i->worldItemRefIdx = uint32_t(-1);
       i->deferredAnimIdx = uint32_t(-1);
       i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
       }
     }
+  worldItemRefNpcs.clear();
+  lastItemRemovedVisitedCount = 0;
   deferredAnimations.clear();
   deferredAnimChanges.clear();
   deferredSyncScratch.clear();
@@ -1542,6 +1547,7 @@ Npc* WorldObjects::addNpc(size_t npcInstance, std::string_view at) {
     npc->inNpcArr = true;
     npc->npcOrderSeq = nextNpcOrderSeq++;
     npcArr.emplace_back(npc);
+    npc->syncWorldItemRefTracking();
     if(npc->hasDeferredAnimation())
       applyDeferredAnimationState(*npc);
     } else {
@@ -1577,6 +1583,7 @@ Npc* WorldObjects::addNpc(size_t npcInstance, const Vec3& pos) {
   npc->inNpcArr = true;
   npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(npc);
+  npc->syncWorldItemRefTracking();
   if(npc->hasDeferredAnimation())
     applyDeferredAnimationState(*npc);
   registerNpcEntity(*npc);
@@ -1605,6 +1612,7 @@ Npc* WorldObjects::insertPlayer(std::unique_ptr<Npc> &&npc, std::string_view at)
   npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(std::move(npc));
   Npc* raw = npcArr.back().get();
+  raw->syncWorldItemRefTracking();
   if(raw->hasDeferredAnimation())
     applyDeferredAnimationState(*raw);
   registerNpcEntity(*raw);
@@ -1639,6 +1647,7 @@ std::unique_ptr<Npc> WorldObjects::takeNpc(const Npc* ptr) {
       if(heroCache==&npc)
         heroCache = nullptr;
       npc.inNpcArr = false;
+      npc.syncWorldItemRefTracking();
       removeDeferredAnimation(npc);
       invalidateNpcOrder();
       auto ret=std::move(npcArr[i]);
@@ -2131,6 +2140,23 @@ void WorldObjects::applyDeferredAnimationState(Npc& npc) {
     }
   }
 
+void WorldObjects::applyWorldItemRefState(Npc& npc, bool want) {
+  const bool have = npc.worldItemRefIdx!=uint32_t(-1);
+  if(want==have)
+    return;
+  if(want) {
+    npc.worldItemRefIdx = uint32_t(worldItemRefNpcs.size());
+    worldItemRefNpcs.push_back(&npc);
+    } else {
+    const uint32_t idx = npc.worldItemRefIdx;
+    Npc* moved = worldItemRefNpcs.back();
+    worldItemRefNpcs[idx] = moved;
+    moved->worldItemRefIdx = idx;
+    worldItemRefNpcs.pop_back();
+    npc.worldItemRefIdx = uint32_t(-1);
+    }
+  }
+
 void WorldObjects::removeDeferredAnimation(Npc& npc) {
   if(npc.deferredAnimPendingChange.exchange(false,std::memory_order_acq_rel))
     std::erase(deferredAnimChanges,&npc);
@@ -2439,8 +2465,14 @@ size_t WorldObjects::hasItems(std::string_view tag, size_t itemCls) {
   }
 
 void WorldObjects::onItemRemoved(const Item& itm) {
-  for(auto& i:npcArr)
-    i->onWldItemRemoved(itm);
+  lastItemRemovedVisitedCount = 0;
+  for(size_t i = worldItemRefNpcs.size(); i > 0; ) {
+    --i;
+    if(i>=worldItemRefNpcs.size())
+      continue;
+    ++lastItemRemovedVisitedCount;
+    worldItemRefNpcs[i]->onWldItemRemoved(itm);
+    }
   owner.rules().onWldItemRemoved(itm);
   }
 
@@ -2940,6 +2972,7 @@ void WorldObjects::resetPositionToTA() {
       raw->inNpcArr = true;
       raw->npcOrderSeq = nextNpcOrderSeq++;
       npcArr.push_back(std::move(i));
+      raw->syncWorldItemRefTracking();
       if(raw->hasDeferredAnimation())
         applyDeferredAnimationState(*raw);
       }
@@ -2972,6 +3005,7 @@ void WorldObjects::resetPositionToTA() {
       ++i;
       } else {
       npcArr[i]->inNpcArr = false;
+      npcArr[i]->syncWorldItemRefTracking();
       removeDeferredAnimation(*npcArr[i]);
       npcInvalid.emplace_back(std::move(npcArr[i]));
       npcArr.erase(npcArr.begin()+int(i));

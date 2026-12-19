@@ -49,6 +49,8 @@ class AiQueue {
 
     size_t   size() const { return count; }
     size_t   capacity() const noexcept { return buf.capacity(); }
+    bool     hasItemRefs() const noexcept { return itemRefs != 0; }
+    uint32_t itemRefCount() const noexcept { return itemRefs; }
     const AiAction* front() const { return count==0 ? nullptr : &buf[head]; }
     void     clear();
     void     pushBack (AiAction&& a, const Npc* actor);
@@ -122,7 +124,8 @@ class AiQueue {
     const AiAction& at(uint32_t index) const noexcept { return buf[(head + index) & uint32_t(buf.size() - 1)]; }
 
     std::vector<AiAction> buf;
-    uint32_t              head  = 0;
-    uint32_t              count = 0;
+    uint32_t              head     = 0;
+    uint32_t              count    = 0;
+    uint32_t              itemRefs = 0;
   };
 

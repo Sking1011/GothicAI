@@ -119,8 +119,13 @@ void Npc::save(Serialize &fout, size_t id, std::string_view directory) {
   }
 
 void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
+  struct SyncGuard final {
+    Npc& self;
+    ~SyncGuard() { self.syncWorldItemRefTracking(); }
+    } syncGuard{*this};
   stopActivityEvents(0);
   simpleMovement = {};
+  syncWorldItemRefTracking();
   endMeleeAiSpecial();
   meleeAiSpecialSlot = {};
   meleeAiSpecialEnded.reset();
@@ -355,6 +360,7 @@ void Npc::postValidate() {
     aiQueue.pushFront(std::move(action));
     }
   syncLogicalBodyState(true);
+  syncWorldItemRefTracking();
   }
 
 void Npc::saveAiState(Serialize& fout) const {

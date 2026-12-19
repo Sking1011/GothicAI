@@ -27,6 +27,7 @@ void Npc::aiPush(AiQueue::AiAction&& a) {
   if(a.act==AI_OutputSvmOverlay)
     aiQueueOverlay.pushBack(std::move(a),this); else
     aiQueue.pushBack(std::move(a),this);
+  syncWorldItemRefTracking();
   }
 
 bool Npc::setInteraction(Interactive *id, bool quick) {

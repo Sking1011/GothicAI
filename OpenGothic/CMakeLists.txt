@@ -1269,6 +1269,17 @@ add_custom_target(check-world-npcid
   COMMAND $<TARGET_FILE:gothic-world-npcid-contract>
   DEPENDS gothic-world-npcid-contract USES_TERMINAL)
 
+# WorldObjects::onItemRemoved O(K)/O(1)-empty tracked-NPC contract & small/10k+ CI benchmark (zero Gothic II files).
+add_executable(gothic-world-item-removed-contract EXCLUDE_FROM_ALL tests/world_item_removed_contract.cpp)
+target_link_libraries(gothic-world-item-removed-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-item-removed-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-item-removed-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-item-removed
+  COMMAND $<TARGET_FILE:gothic-world-item-removed-contract>
+  DEPENDS gothic-world-item-removed-contract USES_TERMINAL)
+
 # WorldObjects::loadPlacedItems temporary index contract, error-preservation & paired benchmarks (zero Gothic II files).
 add_executable(gothic-world-placed-items-load-contract EXCLUDE_FROM_ALL tests/world_placed_items_load_contract.cpp)
 target_link_libraries(gothic-world-placed-items-load-contract PRIVATE OpenGothic AiBridge)
