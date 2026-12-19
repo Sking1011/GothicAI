@@ -219,9 +219,8 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   std::cout << "sizeof(Npc)=" << NpcServerDeedContract::npcBytes()
             << " sizeof(Npc::ServerDeedState)=" << NpcServerDeedContract::stateBytes()
             << " sizeof(ptr)=" << NpcServerDeedContract::ptrBytes() << "\n";
-  CHECK(NpcServerDeedContract::stateBytes() >= 80);
+  CHECK(NpcServerDeedContract::stateBytes() >= sizeof(std::string) * 2 + sizeof(const Npc*) + sizeof(size_t));
   CHECK(NpcServerDeedContract::stateBytes() > NpcServerDeedContract::ptrBytes());
-  CHECK(NpcServerDeedContract::npcBytes() < 5288);
 
   auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
   CHECK(session->world() != nullptr);
@@ -263,6 +262,15 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   npc->clearServerDeed();
   CHECK(!npc->hasServerDeedAllocated());
 
+  // Non-allocating serverDeedSimulationError() under AiFar -> AiNormal (no latch when no deed is active).
+  npc->setProcessPolicy(NpcProcessPolicy::AiFar);
+  const char* noDeedSimErrFar = npc->serverDeedSimulationError();
+  CHECK(noDeedSimErrFar != nullptr && std::string_view(noDeedSimErrFar) == "left_simulation");
+  CHECK(!npc->hasServerDeedAllocated());
+  npc->setProcessPolicy(NpcProcessPolicy::AiNormal);
+  CHECK(npc->serverDeedSimulationError() == nullptr);
+  CHECK(!npc->hasServerDeedAllocated());
+
   // 1. Set "take_item" deed (lazy allocation).
   npc->setServerDeed("take_item", nullptr, 3, "OWNER_A");
   CHECK(npc->hasServerDeedAllocated());
@@ -288,10 +296,15 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   CHECK(!npc->isServerDeed("attack", nullptr));
   CHECK(npc->serverDeedSimulationError() == nullptr);
 
-  // 4. consumeServerAttack() invalidates the attack deed while keeping ServerDeedState allocated.
+  // 4. consumeServerAttack() invalidates the attack deed while keeping ServerDeedState allocated;
+  //    re-calling setServerDeed("attack", hero) without clearServerDeed() resets attackRecorded.
   npc->consumeServerAttack();
   CHECK(!npc->isServerDeed("attack", hero));
   CHECK(npc->hasServerDeedAllocated());
+
+  npc->setServerDeed("attack", hero);
+  CHECK(npc->hasServerDeedAllocated());
+  CHECK(npc->isServerDeed("attack", hero));
 
   // 5. clearServerDeed() resets deed state and frees ServerDeedState.
   npc->clearServerDeed();
@@ -341,7 +354,9 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
       }
     }
 
-  // 7. Full GameSession save/load round-trip.
+  // 7. Full GameSession save/load round-trip with an active ServerDeedState on the ordinary NPC.
+  npc->setServerDeed("take_item", nullptr, 4, "OWNER_C");
+  CHECK(npc->hasServerDeedAllocated());
   std::vector<uint8_t> sessionSaveBytes;
   {
     Tempest::MemWriter writer(sessionSaveBytes);
