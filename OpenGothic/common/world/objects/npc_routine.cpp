@@ -257,7 +257,7 @@ std::string_view Npc::societyRoutineBlocker(std::string_view state, bool groupPi
     return "native_pose_pinned";
   if(furniture) {
     const auto* anchor = routinePoint!=nullptr ? routinePoint : societyWaitingPoint();
-    if(!usesSimplifiedMovement() || anchor==nullptr ||
+    if(!usesGraphMovement() || anchor==nullptr ||
        qDistTo(*currentInteract)>MAX_AI_USE_DISTANCE*MAX_AI_USE_DISTANCE)
       return "native_furniture_anchor";
     } else if(wide && waiting) {
@@ -299,7 +299,7 @@ bool Npc::trySocietyEarlyTick(bool standalone) {
 
   // Let the native tick finish any work that precedes an otherwise idle routine.
   if(waitTime>=now || BodyController::owns(*this) || NpcKeys::enabled(*this) ||
-     simpleMovement.active!=usesSimplifiedMovement() || mvAlgo.state()!=MoveAlgo::Run ||
+     simpleMovement.active!=usesGraphMovement() || mvAlgo.state()!=MoveAlgo::Run ||
      needsLayerPoseUpdate() || visual.pose().hasLayerTickWork() ||
      currentLookAt!=nullptr || currentLookAtNpc!=nullptr ||
      itemUse.item!=0 || foodPool.remaining!=0 || castLevel!=CS_NoCast || peeStream ||
@@ -420,7 +420,7 @@ bool Npc::tryFarNativeIdle(uint64_t& nextActionMs) {
 
   if(waitTime>=now || aniWaitTime>=now || outWaitTime>now || nonlethalTarget!=size_t(-1) ||
      BodyController::owns(*this) || NpcKeys::enabled(*this) ||
-     simpleMovement.active!=usesSimplifiedMovement() || mvAlgo.state()!=MoveAlgo::Run ||
+     simpleMovement.active!=usesGraphMovement() || mvAlgo.state()!=MoveAlgo::Run ||
      !visual.pose().hasAnim() || needsLayerPoseUpdate() || visual.pose().hasLayerTickWork() ||
      currentLookAt!=nullptr || currentLookAtNpc!=nullptr ||
      itemUse.item!=0 || foodPool.remaining!=0 || castLevel!=CS_NoCast || peeStream ||

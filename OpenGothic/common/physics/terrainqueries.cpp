@@ -66,7 +66,37 @@ std::unique_ptr<DynamicWorld> TerrainQueries::createBench(PhysicsHost& host,cons
   return result;
   }
 
+void TerrainQueries::startGame(DynamicWorld& scene,const ChunkTable& chunks,bool clothBundle,std::string& probeInput) {
+  const auto* set=chunks.source ? chunks.source->cooked().cookedSet() : nullptr;
+  if(!set || !clothBundle || !collisionMeshEnabled())
+    throw std::runtime_error("physics streaming needs cooked D4 collision and cloth");
+  auto pages=std::make_shared<CollisionPages>(CollisionPages::open(*set));
+  const auto count=pages->blocks().size();
+  if(!count)
+    throw std::runtime_error("empty collision page catalogue");
+  auto& world=scene.collision();
+  auto& q=world.terrain;
+  q.reset(new TerrainQueries(world,pages,scene.staticCollisionSplit(),{}));
+  q->scene=&scene;
+  q->bootstrap=true;
+  // Sector names can be held by MoveAlgo across the first publication.
+  for(auto& segment:scene.statics->land->segments)
+    if(segment.sector)
+      segment.sector=q->sectors.emplace(segment.sector).first->c_str();
+  scene.enableStreaming();
+  q->placements=std::make_unique<TerrainObjects>(world);
+  q->publishObjects({INT32_MIN,INT32_MIN},{INT32_MAX,INT32_MAX},[] {});
+  if(scene.originalClothMesh)
+    scene.originalClothMesh->prepareTriangleData();
+  const TerrainWindow::Limits budget{count,16ull*1024*1024};
+  q->moving=std::make_unique<TerrainWindow>(*q,std::move(pages),budget,TerrainWindow::Read{},scene.originalClothMesh.get());
+  probeInput+=" physics_streaming=1 blocks="+std::to_string(count);
+  Tempest::Log::i("[physics-stream] catalogue blocks=",count," metadata_bytes=",q->pages->catalogueBytes());
+  }
+
 void TerrainQueries::finishBench() {
+  if(moving)
+    return;
   // Synchronous script, movement and placement queries cover the whole map.
   // The solver only needs intersecting leaves. Reuse them without requantizing
   // their vertices: CharacterVirtual reads the native shape directly.
@@ -145,6 +175,8 @@ std::unique_ptr<DynamicWorld> TerrainQueries::createMoving(std::shared_ptr<const
 
 void TerrainQueries::publishObjects(ChunkId lo,ChunkId hi,const std::function<void()>& commit) {
   placements->publish(lo,hi,[&] { scene->publishDynamics(lo,hi,commit); });
+  if(bootstrap && moving)
+    releaseStartup();
   }
 
 TerrainWindow& DynamicWorld::terrainWindow() {
@@ -226,7 +258,7 @@ bool DynamicWorld::terrainReady(const Tempest::Vec3& a,const Tempest::Vec3& b,fl
   }
 
 bool TerrainQueries::ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin) const {
-  if(!moving && complete())
+  if(bootstrap || (!moving && complete()))
     return true;
   const auto coord=[](double v) {
     const auto cell=std::floor(v/ChunkId::Size);
@@ -277,6 +309,8 @@ std::vector<uint32_t> TerrainQueries::pending() const {
   }
 
 void TerrainQueries::preparePending() {
+  if(bootstrap)
+    return;
   if(moving)
     throw std::logic_error("moving terrain requires a window update");
   if(job.valid())
@@ -289,6 +323,8 @@ void TerrainQueries::preparePending() {
   }
 
 void TerrainQueries::prepareAll() {
+  if(bootstrap)
+    return;
   if(moving)
     throw std::logic_error("cannot retain full geometry in a moving window");
   if(job.valid())

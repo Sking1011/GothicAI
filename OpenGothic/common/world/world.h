@@ -157,6 +157,14 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     // NPC simulation tiers (world/npcsimtier.h): recomputed every world tick;
     // loading calls updateNpcSimTiers() after the first residency update.
     void                 updateNpcSimTiers() { wobj.updateSimTiers(); }
+    bool                 npcPhysicsStreaming() const;
+    void                 prepareTeleport(const WayPoint& to, int32_t mana);
+    void                 cancelTeleport();
+    bool                 teleportPlayer(const WayPoint& to, bool spell=false);
+    void                 spentTeleportScroll(std::string_view symbol);
+    bool                 teleporting() const { return transfer.travelling(); }
+    bool                 canTeleportImmediately(const Tempest::Vec3& at);
+    Tempest::Vec3        physicsFocus() const;
     const NpcSimTiers::Stats& npcSimTierStats() const { return wobj.simTierStats(); }
     void noteGraphFpLoadResolution() { wobj.noteGraphFpLoadResolution(); }
     void noteNpcGraphFallback(bool ground) { wobj.noteNpcGraphFallback(ground); }
@@ -270,7 +278,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     const WayHeights::Profile& groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
                                              uint32_t guild) const;
     const WayHeights::Profile* tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                uint32_t guild,std::string* error=nullptr) const;
+                                                   uint32_t guild,std::string* error=nullptr,bool cachedOnly=false) const;
 
     WorldView*           view()     const { return wview.get();    }
     WorldSound*          sound()          { return &wsound;        }
@@ -464,6 +472,26 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     PortalRooms::Volumes                  windRooms;
 
     Npc*                                  npcPlayer=nullptr;
+
+    // One world in this session owns both the transition and the streaming queues.
+    struct Transfer {
+      enum Phase : uint8_t { Idle, Preparing, Travelling, Returning };
+      Phase         phase=Idle;
+      uint64_t      id=0;
+      Tempest::Vec3 source={},destination={};
+      float         yaw=0,sourceYaw=0;
+      int32_t       mana=0;
+      std::string   scroll;
+      bool          spell=false;
+      bool          travelling() const { return phase==Travelling || phase==Returning; }
+      Tempest::Vec3 goal() const { return phase==Returning ? source : destination; }
+      } transfer;
+    uint64_t nextTransfer=1;
+    void detachTraveller();
+    void tickTeleport();
+    void saveTeleport(Serialize& out);
+    void loadTeleport(Serialize& in);
+    bool landingPosition(Tempest::Vec3& point);
 
     std::unique_ptr<DynamicWorld>         wdynamic;
     std::unique_ptr<WorldView>            wview;

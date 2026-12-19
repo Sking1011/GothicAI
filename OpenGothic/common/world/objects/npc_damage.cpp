@@ -210,9 +210,14 @@ bool Npc::meleeDestructionBlow(MeleeDestructionBlow& blow) const {
 void Npc::commitDamage() {
   if(isLiveRagdollFall())
     return;
+  if(meleeShadow && meleeShadow->detached) {
+    if(meleeShadow->contactConsumed)
+      return;
+    meleeShadow->contactConsumed=true;
+    }
   auto* shadow = meleeShadow && meleeShadow->window ? meleeShadow.get() : nullptr;
   MeleeDestructionBlow blow;
-  if(owner.physic()->destructionEnabled() && meleeDestructionBlow(blow)) {
+  if(!logicalPhysics() && owner.physic()->destructionEnabled() && meleeDestructionBlow(blow)) {
     const float angle=rotationRad();
     // A body this swing's blade already struck when it stopped is not struck again.
     const size_t affected=owner.physic()->meleeMovableVobs(collosionCenter(),{std::cos(angle),0,std::sin(angle)},
@@ -221,7 +226,9 @@ void Npc::commitDamage() {
     if(Bench::isActive())
       Bench::destructionMeleeHit(*this,affected,blow.weaponDamage+blow.strength);
     }
-  const bool physicsHits = isHuman() && (shadow!=nullptr ? shadow->physicsHits :
+  const bool physicsHits = isHuman() && !(meleeShadow && meleeShadow->detached) &&
+      (!currentTarget || !currentTarget->logicalPhysics() || (shadow && (shadow->contactConsumed || shadow->stopped))) &&
+      (shadow!=nullptr ? shadow->physicsHits :
       MeleeFighter::physicsHits(Settings::physicsFlags().meleePhysicsHits,isPlayer(),
                                !isPlayer() && mvAlgo.characterVirtualReady()));
   const auto hitTrace = [&](const char* result) {
@@ -247,6 +254,10 @@ void Npc::commitDamage() {
     }
   if(!fghAlgo.isInFocusAngle(*this,*currentTarget)) {
     hitTrace("out_of_focus");
+    return;
+    }
+  if((logicalPhysics() || currentTarget->logicalPhysics()) && !canSeeNpc(*currentTarget,true)) {
+    hitTrace("occluded");
     return;
     }
   hitTrace("applied");
@@ -503,6 +514,8 @@ bool Npc::tickMeleePosture(uint64_t dt) {
   }
 
 void Npc::takeDamage(Npc &other, const Bullet* b, bool ignoreDefence, float meleeScale, const MeleeBladeContact* contact) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(isDown())
@@ -553,6 +566,8 @@ void Npc::takeDamage(Npc &other, const Bullet* b, bool ignoreDefence, float mele
   }
 
 void Npc::takeDamage(Npc& other, const Bullet* b, const VisualFx* vfx, int32_t splId) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(isDown())
@@ -606,6 +621,8 @@ void Npc::takeDamage(Npc& other, const Bullet* b, const VisualFx* vfx, int32_t s
   }
 
 void Npc::takeDamage(Npc& other, const Bullet* b, const CollideMask bMask, int32_t splId, bool isSpell, float meleeScale, const MeleeBladeContact* contact) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(other.walkInterval)

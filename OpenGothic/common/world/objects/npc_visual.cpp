@@ -2,6 +2,7 @@
 #include "npc_melee.h"
 #include "npc_melee_shadow.h"
 #include "graphics/mesh/skeleton.h"
+#include "graphics/mesh/anim_coverage.h"
 #include "graphics/effect.h"
 #include "game/bodycontroller.h"
 #include "game/bodyobservations.h"
@@ -44,10 +45,23 @@ void Npc::stopDlgAnim(bool atEase) {
   visual.stopDlgAnim(*this,atEase);
   }
 
+bool Npc::createLogicalBody() const {
+  if(inTransit() || physic.isLogical())
+    return true;
+  if(hasSimTier() || isPlayer() || !owner.npcPhysicsStreaming())
+    return false;
+  // Both modes place the fresh roster against the same startup geometry
+  // and neighbouring actors. A restored roster is already placed.
+  return owner.tickCount()!=0;
+  }
+
 void Npc::setVisual(std::string_view visual) {
   auto skelet = Resources::loadSkeleton(visual);
   setVisual(skelet);
-  setPhysic(owner.physic()->addGhostObj(skelet));
+  const bool enabled=!physic.isLogical() || physic.collisionRequested();
+  setPhysic(owner.physic()->addGhostObj(skelet,createLogicalBody()));
+  if(!enabled)
+    physic.setEnable(false);
   }
 
 bool Npc::hasOverlay(std::string_view sk) const {
@@ -351,6 +365,8 @@ void Npc::updateWeaponSkeleton() {
 
 void Npc::setPhysic(DynamicWorld::NpcItem &&item) {
   physic = std::move(item);
+  if(physic.isLogical())
+    meleeShadowSuspended=true;
   physic.setUserPointer(this);
   physic.setPosition(Vec3{x,y,z});
   physic.setRotation(angle);
@@ -985,7 +1001,9 @@ void Npc::updateCharacterVisualHeight() {
     durtyTranform |= TR_Pos;
   }
 
-void Npc::updateAnimation(uint64_t dt, bool force) {
+void Npc::updateAnimation(uint64_t dt, bool force, const AnimationLod::View* coverageView) {
+  if(inTransit())
+    return;
   FrameProfile::Scope timing(FrameProfile::Zone::ActorAnimationCpu,FrameProfile::watchedActor(this));
   // After the animation pass: the steps it planned may no longer hold for this NPC.
   AnimationTail::noteAnimationUpdate();
@@ -1051,7 +1069,7 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
   if(!frozen && !ragdoll)
     syncAtt |= visual.updateLean(*this,dt);
   syncAtt |= visual.updateAnimation(this,nullptr,owner,dt,force,frozen);
-  if(!frozen) {
+  if(!frozen && AnimCoverage::enabled()) {
     std::string_view parkourKind;
     if(isInParkourTraversal())
       parkourKind = mvAlgo.isTraversalActive() ? TraversalSignal::kindName(mvAlgo.traversalPlan().kind) : "climb";
@@ -1060,7 +1078,9 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
         visual.recordAnimCoverage(deferredDt+effectiveFrameDt,false,parkourKind);
       } else if(effectiveFrameDt>0) {
       bool visibleOnScreen = true;
-      if(auto* gs = GameServices::tryInst(); gs!=nullptr && gs->camera()!=nullptr) {
+      if(coverageView!=nullptr) {
+        visibleOnScreen = coverageView->probeVisible(*this);
+        } else if(auto* gs = GameServices::tryInst(); gs!=nullptr && gs->camera()!=nullptr) {
         AnimationLod::View lodView;
         lodView.make(gs->camera()->viewProj(),gs->camera()->originLwc(),nullptr);
         visibleOnScreen = lodView.probeVisible(*this);
@@ -1100,7 +1120,7 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
     const char* v = std::getenv("OPENGOTHIC_FOOTIK_WATCHED_ONLY");
     return v!=nullptr && v[0]=='1';
     }();
-  if(!footIkWatchedOnly || BodyObservations::watched(*this))
+  if(!usesSimplifiedMovement() && (!footIkWatchedOnly || BodyObservations::watched(*this)))
     syncAtt |= visual.updateFootIk(*this,owner,dt,isAlignedToGround());
   syncAtt |= visual.updateAim(*this,dt);
   syncAtt |= visual.updateGaze(*this,dt);

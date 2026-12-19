@@ -74,7 +74,7 @@ bool NpcSimTick::qualifies(const Npc& npc, Scope scope) {
      (BodyObservations::watchedCount()!=0 && BodyObservations::watched(npc)))
     return false;
   if(scope==Scope::Graph) {
-    if(npc.usesSimplifiedMovement())
+    if(npc.usesGraphMovement())
       return true;
     if(!npc.canDeferIdleMonsterTick())
       return false;

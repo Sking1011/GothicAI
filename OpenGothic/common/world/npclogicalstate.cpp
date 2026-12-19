@@ -577,7 +577,7 @@ void NpcLogicalState::auditTick(Npc& npc, bool bodyInput, bool weaponInput) {
     ++totals.bodyInteractiveSamples;
     } else if(!bodyInput) {
     ++totals.bodySamples;
-    const bool simplified=npc.usesSimplifiedMovement();
+    const bool simplified=npc.usesGraphMovement();
     if(simplified) ++totals.simplifiedBodySamples;
     // Executor roles must be checked against the puppet, not the same role
     // returned by Npc::bodyState. Mobsi and script overrides are counted above.

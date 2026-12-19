@@ -427,12 +427,17 @@ void tickNpcCombatHandoff(World& world) {
         const auto* rune = actor.npc->activeWeapon();
         needHandoff(&actor==fight.actors.data() && (fight.phase==Phase::Native || fight.phase==Phase::Returned) && mana>=0 &&
                     actor.mana-mana==fight.manaCost && rune!=nullptr && rune->clsId()==fight.rune &&
-                    rune->isRune() && rune->isSpellShoot() && world.hasActiveProjectileFrom(*actor.npc),
-                    "mana changed without the selected native projectile release");
+                    rune->isRune() && rune->isSpellShoot() && !actor.awaitingProjectile,
+                    "unexpected mana debit during spell investment");
         if(fight.spell<0)
           fight.spell = rune->spellId();
         needHandoff(fight.spell==rune->spellId(),"native spell changed");
         actor.mana = mana;
+        // The script charges mana at investment. The cast animation emits the projectile later.
+        actor.awaitingProjectile = true;
+        }
+      if(actor.awaitingProjectile && actor.nativeShots==actor.nativeHits && world.hasActiveProjectileFrom(*actor.npc)) {
+        actor.awaitingProjectile = false;
         ++actor.nativeShots;
         event("npc_combat_handoff_native_release","\"actor\":"+std::to_string(actor.id)+
               ",\"mana_delta\":"+std::to_string(-fight.manaCost)+",\"spell\":"+std::to_string(fight.spell)+","+fightLedger(fight));
@@ -456,7 +461,7 @@ void tickNpcCombatHandoff(World& world) {
       fields = "\"draining_actor\":"+std::to_string(a->id)+",\"draining_swing\":"+std::to_string(a->activeSwing)+",";
       } else if(fight.mode==Mode::Magic) {
       const auto* a = pendingMagicProjectile(fight);
-      needHandoff(a!=nullptr,"departure requires one caster with an active projectile");
+      needHandoff(a!=nullptr && !a->awaitingProjectile,"departure requires one caster with an active projectile");
       fight.drainingActor = a->id;
       fields = "\"draining_actor\":"+std::to_string(a->id)+",\"spell\":"+std::to_string(fight.spell)+",";
       }
@@ -531,7 +536,8 @@ bool npcCombatHandoffWaiting(uint64_t tick) {
       break;
     case Wait::ReturnedHit:
       ready = fight.phase==Phase::Returned && std::ranges::any_of(fight.actors,[&](const Combat::Actor& a) {
-        return a.nativeHits>a.hitsAtResume && (fight.mode==Mode::Melee || a.nativeShots>a.shotsAtResume);
+        return !a.awaitingProjectile && a.nativeHits>a.hitsAtResume &&
+               (fight.mode==Mode::Melee || a.nativeShots>a.shotsAtResume);
         });
       break;
     case Wait::None:
@@ -607,6 +613,7 @@ void npcCombatHandoffCommand(const std::vector<std::string>& a, World& world, Np
     return;
     }
   needHandoff(a.size()==2 && a[1]=="end" && fight.phase==Phase::Returned && fight.releases==fight.impacts &&
+              !fight.actors[0].awaitingProjectile &&
               (fight.mode==Mode::Melee || fight.pendingAtReturn>0) && (fight.mode==Mode::Ranged || fight.nativeDrainHits==1),
               "expected a complete round trip");
   event("npc_combat_handoff_end",fightLedger(fight));

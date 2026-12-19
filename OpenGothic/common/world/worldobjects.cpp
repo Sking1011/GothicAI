@@ -29,6 +29,7 @@
 #include "utils/dbgpainter.h"
 #include "settings.h"
 #include "gameservices.h"
+#include "graphics/mesh/anim_coverage.h"
 #include "game/gamehost.h"
 #include "frameprofile.h"
 #include "camera.h"
@@ -138,6 +139,7 @@ WorldObjects::~WorldObjects() {
   }
 
 void WorldObjects::load(Serialize &fin) {
+  bullets.clear();
   statusEffects.clear();
   simScheduler.clear();
   wakeAllFarIdle();
@@ -226,11 +228,28 @@ void WorldObjects::load(Serialize &fin) {
   for(auto& i:npcArr)
     i->postValidate();
   loadFarFights(fin);
+  if(fin.setEntry("worlds/",fin.worldName(),"/projectiles")) {
+    uint16_t version=0;
+    uint32_t count=0;
+    fin.read(version,count);
+    if(version!=1 || count>65536)
+      throw std::runtime_error("Invalid projectile header");
+    for(uint32_t i=0;i<count;++i)
+      bullets.emplace_back(owner,fin);
+    }
   loadStatusEffects(fin);
   }
 
 void WorldObjects::save(Serialize &fout) {
   saveFarFights(fout);
+  if(owner.npcPhysicsStreaming() && !bullets.empty()) {
+    fout.setEntry("worlds/",fout.worldName(),"/projectiles");
+    const auto count=std::count_if(bullets.begin(),bullets.end(),[](const Bullet& b){return !b.isFinished();});
+    fout.write(uint16_t(1),uint32_t(count));
+    for(auto& bullet:bullets)
+      if(!bullet.isFinished())
+        bullet.save(fout);
+    }
   fout.setEntry("worlds/",fout.worldName(),"/version");
   fout.write(Serialize::Version::Current);
 
@@ -588,7 +607,7 @@ void WorldObjects::tickPlacedItems() {
   constexpr float cellSize=2200.f;
   constexpr float enterSquared=2000.f*2000.f, leaveSquared=2200.f*2200.f;
   constexpr size_t creationBudget=4;
-  const auto heroPos=hero->position();
+  const auto heroPos=owner.physicsFocus();
   for(size_t i=placedDynamicItems.size(); i-->0;) {
     auto* item=placedDynamicItems[i];
     if(!item->isDynamic()) {
@@ -821,6 +840,10 @@ void WorldObjects::tick(uint64_t dt, uint64_t dtPlayer) {
   tickTriggers(dt);
   }
 
+  if(npcPhysicsFocus && !frozen)
+    for(auto& b:bullets)
+      if(!b.isFinished())
+        b.updateStreaming(*npcPhysicsFocus,dt);
   bullets.remove_if([](Bullet& b){
     return b.isFinished();
     });
@@ -1361,6 +1384,16 @@ void WorldObjects::updateAnimation(uint64_t dt) {
   const bool societyAnim = owner.societyAnimationEnabled() && !frozen && !skipFar;
   AnimationLod::View view;
   const bool hasView = (lodCfg.enabled || animationProbe || societyAnim) && makeAnimationLodView(view);
+  // Coverage uses the active camera, which can differ from the session's.
+  // Keep the projection shared, but sample each actor after its pose update.
+  AnimationLod::View coverage;
+  const AnimationLod::View* coverageView=nullptr;
+  if(AnimCoverage::enabled()) {
+    if(auto* gs=GameServices::tryInst(); gs && gs->camera()) {
+      coverage.make(gs->camera()->viewProj(),gs->camera()->originLwc(),nullptr);
+      coverageView=&coverage;
+      }
+    }
   const bool lod     = lodCfg.enabled && hasView && !frozen;
   const bool societyLod = societyAnim && hasView;
   const uint32_t rate  = lodCfg.rate;
@@ -1415,10 +1448,11 @@ void WorldObjects::updateAnimation(uint64_t dt) {
     const bool nativeLod = lod && i.get()!=pl && !i->hasSocietyAnimationDebt();
     const bool deferNative = nativeLod && (frame+AnimationLod::phase(*i))%rate!=0;
     const bool farLod = nativeLod && i->processPolicy()==NpcProcessPolicy::AiFar2;
+    const bool outside = (society || deferNative || farLod) && !view.visible(*i);
     const bool furniture = i->interactive()!=nullptr;
-    const bool pauseFurniture = farLod && furniture && i->settledFurniturePose() && i->canPauseDistantPose(gestureLead);
-    const bool pauseFar = pauseFurniture || (farLod && !deferNative && !furniture && i->canPauseDistantPose(gestureLead));
-    if((society || deferNative || pauseFar) && !view.visible(*i) && !mustUpdateAnimation(*i,view,pauseFurniture)) {
+    const bool pauseFurniture = outside && farLod && furniture && i->settledFurniturePose() && i->canPauseDistantPose(gestureLead);
+    const bool pauseFar = pauseFurniture || (outside && farLod && !deferNative && !furniture && i->canPauseDistantPose(gestureLead));
+    if(outside && (society || deferNative || pauseFar) && !mustUpdateAnimation(*i,view,pauseFurniture)) {
       // Outside the frustum and its shadow: the next update applies this dt.
       if(society) {
         i->deferSocietyAnimation(dt);
@@ -1441,11 +1475,11 @@ void WorldObjects::updateAnimation(uint64_t dt) {
       // Conservative body sphere in world coordinates; no occlusion test.
       const bool visible=view.probeVisible(*i);
       const auto started=std::chrono::steady_clock::now();
-      i->updateAnimation(dt);
+      i->updateAnimation(dt,false,coverageView);
       const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-started).count();
       FrameProfile::npcAnimation(size_t(i->simTier()),size_t(i->processPolicy()),visible,uint64_t(ns));
       } else {
-      i->updateAnimation(dt);
+      i->updateAnimation(dt,false,coverageView);
       }
     // The melee shadow loop below publishes this body unless its bones move first.
     i->prepareMeleeShadowBody();
@@ -1694,7 +1728,8 @@ Item* WorldObjects::findItemByInstance(size_t instance, size_t n) {
 
 void WorldObjects::detectNpcNear(const std::function<void(Npc&)>& f) {
   for(auto& i:npcNear)
-    f(*i);
+    if(!i->inTransit())
+      f(*i);
   }
 
 void WorldObjects::detectItem(const float x, const float y, const float z,

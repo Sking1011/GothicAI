@@ -21,6 +21,8 @@ Mode NpcSimTiers::parseMode(const char* tier, const char* streaming, bool* valid
     ret=Mode::Full;
   else if(std::strcmp(tier,"simplified")==0)
     ret=Mode::Simplified;
+  else if(std::strcmp(tier,"physics")==0)
+    ret=Mode::Physics;
   else if(valid!=nullptr)
     *valid=false;
   if(streaming!=nullptr && std::strcmp(streaming,"0")==0)
@@ -35,7 +37,7 @@ Mode NpcSimTiers::mode() {
     bool valid=true;
     const Mode ret=parseMode(tier,streaming,&valid);
     if(!valid)
-      Tempest::Log::e("OPENGOTHIC_NPC_SIM_TIER=",tier," is not auto, full or simplified: using auto");
+      Tempest::Log::e("OPENGOTHIC_NPC_SIM_TIER=",tier," is not auto, full, simplified or physics: using auto");
     if(tier!=nullptr && tier[0]!='\0')
       Tempest::Log::i("NPC simulation tier: ",name(ret),(ret==Mode::Full && streaming!=nullptr &&
                       std::strcmp(streaming,"0")==0 ? " (OPENGOTHIC_STREAMING=0)" : ""));
@@ -49,6 +51,7 @@ const char* NpcSimTiers::name(Mode mode) {
     case Mode::Auto:       return "auto";
     case Mode::Full:       return "full";
     case Mode::Simplified: return "simplified";
+    case Mode::Physics:    return "physics";
     }
   return "?";
   }
@@ -57,12 +60,18 @@ const char* NpcSimTiers::name(NpcSimTier tier) {
   return tier==NpcSimTier::Full ? "full" : "simplified";
   }
 
+bool NpcSimTiers::inPhysicsRange(const Tempest::Vec3& focus,const Tempest::Vec3& actor) {
+  const float dx=actor.x-focus.x, dz=actor.z-focus.z;
+  return dx*dx+dz*dz<=PhysicsRadius*PhysicsRadius;
+  }
+
 NpcSimTier NpcSimTiers::desired(Mode mode, bool hero, bool alwaysFull, const ChunkResidency* residency,
                                 ChunkId cell, NpcSimTier previous) {
   if(hero || alwaysFull)
     return NpcSimTier::Full;
   switch(mode) {
     case Mode::Full:
+    case Mode::Physics: // WorldObjects refines this per actor from the live player position.
       return NpcSimTier::Full;
     case Mode::Simplified:
       return NpcSimTier::Simplified;

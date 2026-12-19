@@ -2,6 +2,8 @@
 
 ## How it works now
 
+[teleport-streaming](teleport-streaming.bench) exercises a NEWWORLD portal, player AI transfer and seaport rune. `teleport gate physics` and `teleport gate view` hold independent readiness checks. Use `failure` for a failed read or `open` to release. Put the gate first when restoring an in-flight save. `teleport check away` and `teleport check here [waypoint]` assert body, spatial visibility and health. See [stage 8](../../reports/engine/2026-12-18-physics-streaming/stage-8.md) for the save cycle.
+
 Bench families are extracted into `common/testbench_<family>.cpp`, with shared state types and helpers in `testbench_internal.h`.
 The dispatcher calls `bool <family>Command(...)` wrappers for the extracted command groups:
 `npc_sim`, `water`, `character`, `monster`, `furniture_parts`, `placed_items`, `item_hulls`, `fracture_pieces`, `destruction`, `body_impact`, `body`, `movable`, `noise`, `spell`, `item_wake`, `living`, `melee`, `routine`, `aim_spots`, `npc_commands`, `world`, `camera` and `overlay`.
@@ -401,6 +403,7 @@ and its landscape BLAS is freed) run as a copy named `streaming-flythrough` for 
 
 ## Plan and log
 
+- 2026-12-18 — Added `teleport-streaming`, arrival gates and `teleport_check` events for the shared player transfer.
 - 2026-11-30: isolated the remaining Ryzen ±1-level `streaming-shots` shifts (0–68 px, `max Δ = 1`) to
   NVIDIA driver `615.71.09` background shader recompilation (`libnvidia-eglcore → libnvidia-glvkspirv`)
   toggling FMA contraction mid-run across `fog_epipolar_occlusion.comp`, `probe_ambient.frag` and
@@ -1029,7 +1032,7 @@ game when it is done (`KEEP=1` keeps it open). Anything not listed is passed to 
 | `overlay trail [off] [keep ms] [line]` | the arrows' ways in gold (with the zones of `showzones`), no legs, no text; turns the overlay on. A way stays `keep` ms (1500) after its arrow stops; `line`: also the straight line the arrow left along (where the bow pointed), dashed white, as far as the arrow has flown: the drop is the gap between them |
 | `rec <name> [novideo]`, `stop [shadow]` | record a segment (video and metrics, or metrics only); `stop shadow` also copies both rolling melee shadow journals into segment files (filter cumulative rows by fight game-time interval) |
 | `shot <name>` | one PNG |
-| `streaming wait [timeout_ms]` | Wait for all desired Near/Far chunks and the publication queue; timeout defaults to 60000 real ms. |
+| `streaming wait [timeout_ms]` | Wait for any active teleport to finish, then for all desired Near/Far chunks and the publication queue. The shared timeout defaults to 60000 real ms. |
 | `deterministic on\|off` | Bench-only deterministic frame (off by default): every frame is a step (no skip under 5 ms); while `streaming wait` waits the world takes no step; when it is ready the world stands four frames more, the renderer resets TAA, SSAO and active probe GI, then 16 fixed steps run before the next command, and visibility appends clusters in a canonical order (sorted on the CPU by sphere and meshlets; one GPU invocation, `visibility_pass*_ordered`) until the next `shot`. Readiness also waits for empty texture demotion queues and no reload in flight; texture residency then stands still until the shot. `streaming-shots` uses it. |
 | `npctier <npc> full\|simplified\|auto` | Override one NPC tier until reset or reload. Hero, training and arena actors stay Full. |
 | `npctier-test <npc> <start waypoint> <end waypoint>` | Verify 20 switches in each direction during movement and turns, unchanged remaining path/destination and every arrival. `npc-tier-transitions` runs the fixture on a fresh NEWWORLD. |
@@ -1408,6 +1411,10 @@ actors within the trace even if two have the same instance. Hits involving a par
 `npc_fight_record_error`. The trace captures the chosen window. An oracle for a combat model also needs scenarios
 with verified starting conditions and an episode-level outcome rule.
 
+With `OPENGOTHIC_NPC_SIM_TIER=physics`, `npcscale stats` reports `logical` actors outside the player disk,
+`logical_bodies` with unexpected capsule, living or ragdoll bodies, and `other_suspended` actors.
+Expect zero `logical_bodies` even with the camera on a distant fight.
+
 [`far-fight.bench`](far-fight.bench) starts a regular duel with `fight`, moves the hero away, saves during the
 exchange, then returns. Run with `OPENGOTHIC_FAR_FIGHT=1 WORLD=NEWWORLD.ZEN scripts/bench.sh far-fight`.
 In `npc-scale-{distant,before_return,returned}.json`, expect two far fighters, more attempts before the return,
@@ -1432,9 +1439,11 @@ The native swing number is logged at start, contact and end. `OPENGOTHIC_BODY_TR
 contact in `melee-blade-shadow.jsonl`.
 
 `npcfight-handoff arm_magic <caster> <target> <rune symbol> <mana cost symbol>` exercises a single caster with a
-reusable projectile rune. Start the native fight, then use `wait native_hit` and `wait native_projectile` before moving
-the hero away. `wait far_release` and `wait returned_hit` check the round trip. The handoff journal records mana at
-release, HP at impact, and the inherited state of both NPCs. `OPENGOTHIC_ARROW_TRACE=<absolute CSV path>` records native
+reusable projectile rune. Keep the recipient passive with `freeze` so only the caster invests mana. The script may
+charge mana before the cast animation launches the projectile. The bench requires one matching debit per release.
+Use `wait native_hit` and `wait native_projectile` before moving the hero away. `wait far_release` and
+`wait returned_hit` check the round trip. The handoff journal records mana at release, HP at impact, and the
+inherited state of both NPCs. `OPENGOTHIC_ARROW_TRACE=<absolute CSV path>` records native
 spell projectile IDs and contacts.
 
 `npcduel <attacker instance> <defender instance> <seed> [timeout_ms]` creates two fresh

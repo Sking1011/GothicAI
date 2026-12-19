@@ -698,8 +698,14 @@ void chunkContract(const fs::path& root) {
   bool valid=false;
   require(NpcSimTiers::parseMode(nullptr,nullptr,&valid)==Mode::Auto && valid &&
           NpcSimTiers::parseMode("auto",nullptr)==Mode::Auto && NpcSimTiers::parseMode("full",nullptr)==Mode::Full &&
-          NpcSimTiers::parseMode("simplified","1")==Mode::Simplified,
-          "OPENGOTHIC_NPC_SIM_TIER must parse auto, full and simplified");
+          NpcSimTiers::parseMode("simplified","1")==Mode::Simplified &&
+          NpcSimTiers::parseMode("physics","1")==Mode::Physics,
+          "OPENGOTHIC_NPC_SIM_TIER must parse auto, full, simplified and physics");
+  require(NpcSimTiers::parseMode("physics","0")==Mode::Full &&
+          NpcSimTiers::inPhysicsRange({-6400,0,-1},{6400,900,-1}) &&
+          !NpcSimTiers::inPhysicsRange({-6400,0,-1},{6401,0,-1}) &&
+          !NpcSimTiers::inPhysicsRange({0,0,0},{10000,0,10000}),
+          "physics follows the inclusive player disk and the streaming override");
   require(NpcSimTiers::parseMode("bogus",nullptr,&valid)==Mode::Auto && !valid,
           "an unknown NPC tier must fall back to auto and be reported");
   require(NpcSimTiers::parseMode("simplified","0")==Mode::Full && NpcSimTiers::parseMode(nullptr,"0")==Mode::Full,

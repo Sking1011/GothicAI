@@ -114,6 +114,69 @@ namespace PhysicsContract {
     std::printf("Frozen NPC replacement: moved body records %d (expected 1)\n",hits);
     require(hits==1,"replacing a frozen NPC body must not duplicate another moving NPC record");
 
+    auto distant=world.addGhostObj(&shape,true);
+    require(distant.isLogical() && !distant.hasBody(),"initially distant NPC must not allocate a capsule");
+    const auto fire=[&](float z) {
+      struct Probe final : DynamicWorld::BulletCallback {
+        explicit Probe(DynamicWorld& world):world(world) {}
+        DynamicWorld& world;
+        int hits=0;
+        bool isPrecise() const override { return true; }
+        bool onCollidePrecise(Npc& actor,const Tempest::Vec3& a,const Tempest::Vec3& b) override {
+          // The broad phase deliberately includes near misses. Use the
+          // fixture's collision volume in place of a rendered bone rig.
+          if(world.rayNpc(a,b,nullptr).npcHit!=&actor)
+            return false;
+          ++hits;
+          return true;
+          }
+        } probe(world);
+      auto* shot=world.bulletObj(&probe);
+      shot->setPosition({0,1090,z});
+      shot->setDirection({10000,0,0});
+      world.tick(1);
+      world.deleteObj(shot);
+      return probe.hits;
+      };
+    std::unique_ptr<PhysicMeshShape> blocker(PhysicMeshShape::load(PackedMesh(movableCollisionBox({20,300,200}),PackedMesh::PK_Visual)));
+    for(int pass=0;pass<12;++pass) {
+      const float x=pass%2==0 ? 8000.f : 10000.f;
+      const Tempest::Vec3 remote{x,1000,0};
+      const Tempest::Vec3 from{0,1090,0},to{x+150,1090,0};
+      last.setPosition(remote);
+      const auto baseline=fire(0);
+      require(baseline==1 && fire(200)==0,"control shot must find exactly one target and miss off axis");
+      last.setLogical(true);
+      last.setPosition(remote);
+      last.setEnable(false);
+      last.resumeBody();
+      last.setEnable(true);
+      DynamicWorld::CollisionTest probe;
+      require(!last.testMove(to,probe) && last.tryMove(to,probe)==DynamicWorld::MoveCode::MC_Fail,
+              "a movement probe cannot reactivate distant collision");
+      last.moveVirtual({1,0,0},16,50.f,float(M_PI_4),80.f);
+      require(!last.hasBody() && last.position()==remote && world.rayNpc(from,to,nullptr).npcHit==nullptr,
+              "logical movement must preserve placement without a ray target");
+      last.setLogical(false);
+      require(last.isEnabled() && world.rayNpc(from,to,nullptr).npcHit==npc &&
+              world.rayNpc(from+Tempest::Vec3(0,0,100),to+Tempest::Vec3(0,0,100),nullptr).npcHit==nullptr,
+              "return must restore hit and miss before the first physics tick");
+      require(fire(0)==baseline && fire(200)==0,"restoration must preserve the projectile target list");
+      {
+      auto shield=world.addStaticObj(blocker.get(),at(4000,1090,0));
+      require(fire(0)==0,"a wall must shield a restored target");
+      }
+      world.tick(0);
+      world.tick(0);
+      }
+    std::puts("NPC physics streaming: 12 returns at 80/100 m, projectile hits, misses and wall occlusion passed");
+    last.setLogical(true);
+    last.setEnable(false);
+    last.setPosition({1000,0,0});
+    last.setLogical(false);
+    require(last.hasBody() && !last.isEnabled(),"return must respect disabled collision");
+    last.setEnable(true);
+
     // A duplicate would survive this deletion and become a dangling rider in
     // DynamicWorld::tick when that body had a CharacterVirtual controller.
     last=DynamicWorld::NpcItem();

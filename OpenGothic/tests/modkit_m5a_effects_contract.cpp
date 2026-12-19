@@ -965,6 +965,7 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
       { "id": "rpg_game:rune_call_wolf", "name": "Rune Call Wolf", "category": "rune", "base_value": 50, "spell": 1003 },
       { "id": "rpg_game:rune_morph",     "name": "Rune Morph",     "category": "rune", "base_value": 50, "spell": 1004 },
       { "id": "rpg_game:rune_blink",     "name": "Rune Blink",     "category": "rune", "base_value": 50, "spell": 1005 },
+      { "id": "rpg_game:scroll_blink",   "name": "Scroll Blink",   "category": "rune", "base_value": 20, "spell": 1005, "flags": 2097152 },
       { "id": "rpg_game:rune_lantern",   "name": "Rune Lantern",   "category": "rune", "base_value": 50, "spell": 1006 },
       { "id": "rpg_game:rune_dread",     "name": "Rune Dread",     "category": "rune", "base_value": 50, "spell": 1007 },
       { "id": "rpg_game:rune_curse",     "name": "Rune Curse",     "category": "rune", "base_value": 50, "spell": 1008 },
@@ -1292,8 +1293,55 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
   // teleport
   Item* blinkIt = prepRune("rpg_game:rune_blink", blinkDef->runtimeId);
   CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDCAST);
+  const auto paidMana = player->attribute(ATR_MANA);
   rules->invokeSpell(*player, nullptr, *blinkIt);
+  CHECK(world->teleporting() && player->bodySuspended());
+  CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDSTOP);
+  {
+    modkit::RealWorldAdapter adapter(*world);
+    modkit::TxPlan plan("rpg_game");
+    const auto count=player->itemCount(idOf("rpg_game:rune_blink"));
+    plan.addConsumeItem(player->entityId(),"rpg_game:rune_blink",1);
+    plan.addTeleport(player->entityId(),std::nullopt,"START");
+    plan.addXp(player->entityId(),1);
+    std::vector<modkit::ModEvent> events;
+    std::vector<modkit::ItemUid> uids;
+    std::string error;
+    CHECK(!plan.commit(adapter,reg,session->modHost().stateStore(),events,uids,error));
+    CHECK(error.starts_with("teleport:") && events.empty() && uids.empty());
+    CHECK(player->itemCount(idOf("rpg_game:rune_blink"))==count);
+  }
+  session->tick(50);
+  CHECK(!world->teleporting() && !player->bodySuspended());
+  CHECK(player->attribute(ATR_MANA) == paidMana);
   CHECK(std::hypot(player->position().x - 600.f, player->position().z - 400.f) < 25.f);
+  {
+    const auto* start=world->findPoint("START",false);
+    CHECK(start!=nullptr);
+    const auto here=player->position();
+    world->prepareTeleport(*start,0);
+    world->cancelTeleport();
+    session->tick(50);
+    CHECK(!world->teleporting() && !player->bodySuspended());
+    CHECK((player->position()-here).length()<10.f);
+    const auto before=targetNpc->position();
+    const auto scroll=idOf("rpg_game:scroll_blink");
+    auto* item=player->addItem(scroll,1);
+    CHECK(item && item->isSpell());
+    CHECK(world->teleportPlayer(*start,true));
+    world->spentTeleportScroll(rules->symbolName(scroll));
+    player->delItem(scroll,1);
+    targetNpc->setPosition(start->position());
+    session->tick(50);
+    CHECK(world->teleporting() && player->itemCount(scroll)==0);
+    // The target has blocked the destination and now occupies the return point.
+    targetNpc->setPosition(here);
+    session->tick(50);
+    CHECK(!world->teleporting() && std::abs((player->position()-here).length()-100.f)<10.f);
+    session->tick(50);
+    CHECK(player->itemCount(scroll)==1);
+    targetNpc->setPosition(before);
+  }
 
   // light
   const auto* lanternDef = reg.findSpell("rpg_game:lantern");

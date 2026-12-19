@@ -52,7 +52,7 @@ class WayMatrix final {
     const WayHeights::Profile& groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
                                              float stepHeight,float slopeCos);
     const WayHeights::Profile* tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                float stepHeight,float slopeCos,std::string* error=nullptr);
+                                                float stepHeight,float slopeCos,std::string* error=nullptr,bool cachedOnly=false);
 
   private:
     friend struct WorldDataContract;

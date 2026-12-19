@@ -3,6 +3,7 @@
 #include "contentregistry.h"
 #include "rpg_story.h"
 
+#include <cmath>
 #include <map>
 #include <set>
 #include <tuple>
@@ -671,6 +672,10 @@ bool TxPlan::validate(const IWorldAdapter& world, const ContentRegistry& registr
           }
         if(!op.pos.has_value() && op.strA.empty()) {
           error = "teleport: requires position or waypoint";
+          return false;
+          }
+        if((op.yaw && !std::isfinite(*op.yaw)) || !world.canTeleport(op.entity,op.pos,op.strA)) {
+          error = "teleport: destination unavailable for synchronous transaction";
           return false;
           }
         break;

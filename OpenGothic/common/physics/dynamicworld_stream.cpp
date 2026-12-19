@@ -144,47 +144,59 @@ void DynamicWorld::Stream::refresh() {
   }
 
 void DynamicWorld::Stream::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {
-  Entries next;
+  // Mark the connected component for this attempt. A failed commit leaves
+  // active intact and a retry gets a fresh mark, including for edge groups.
+  ++selection;
+  Entries entering;
+  std::vector<Entry*> edge;
+  auto select=[&](Entry* entry) {
+    if(entry->selection==selection)
+      return;
+    entry->selection=selection;
+    if(!active.count(entry))
+      entering.insert(entry);
+    if(entry->lo.x<first.x || entry->lo.z<first.z || entry->hi.x>last.x || entry->hi.z>last.z)
+      edge.push_back(entry);
+    };
   for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it)
     if(it->first.second>=first.z && it->first.second<=last.z)
-      next.insert(it->second.begin(),it->second.end());
-  // Only groups at the perimeter can carry a neighbour outside the window.
-  std::vector<Entry*> edge;
-  for(auto* e:next)
-    if(e->lo.x<first.x || e->lo.z<first.z || e->hi.x>last.x || e->hi.z>last.z)
-      edge.push_back(e);
+      for(auto* entry:it->second)
+        select(entry);
   while(!edge.empty()) {
     auto* entry=edge.back();
     edge.pop_back();
     visitCells(entry->lo,entry->hi,[&](auto key) {
       for(auto* other:cells.at(key))
-        if(entry->bounds.Overlaps(other->bounds) && next.insert(other).second)
-          edge.push_back(other);
+        if(other->selection!=selection && entry->bounds.Overlaps(other->bounds))
+          select(other);
       });
     }
   try {
-    for(auto* entry:next)
-      if(!active.count(entry))
-        entry->resume();
+    for(auto* entry:entering)
+      entry->resume();
     commit();
     }
   catch(...) {
-    for(auto* entry:next)
-      if(!active.count(entry))
-        entry->suspend();
+    for(auto* entry:entering)
+      entry->suspend();
     throw;
     }
-  for(auto* entry:active)
-    if(!next.count(entry))
-      entry->suspend();
+  for(auto it=active.begin();it!=active.end();) {
+    if((*it)->selection==selection) {
+      ++it;
+      continue;
+      }
+    (*it)->suspend();
+    it=active.erase(it);
+    }
   // Retire expired debris before the first ray, without applying distance
   // culling against the observer of the preceding window.
-  for(auto* entry:next)
-    if(!active.count(entry) && entry->obj.pose->broken) {
+  for(auto* entry:entering)
+    if(entry->obj.pose->broken) {
       scene.cleanupFragments(entry->obj);
       scene.syncFragments(entry->obj);
       }
-  active.swap(next);
+  active.merge(entering);
   lo=first;
   hi=last;
   installed=true;

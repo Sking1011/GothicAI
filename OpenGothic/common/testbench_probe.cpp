@@ -64,6 +64,13 @@ class Probe final : public BenchHooks {
     bool deterministic() override {
       return TestBench::deterministic();
       }
+    ArrivalGate arrivalGate() const override {
+      const auto gate=TestBench::teleportGate();
+      if(gate=="physics") return ArrivalGate::Physics;
+      if(gate=="view") return ArrivalGate::View;
+      if(gate=="failure") return ArrivalGate::Failure;
+      return ArrivalGate::Open;
+      }
     bool simulationFrozen() override {
       return TestBench::simulationFrozen();
       }

@@ -77,6 +77,7 @@ class RealWorldAdapter final : public IWorldAdapter {
                          const std::vector<int32_t>& intArgs) override;
     bool     killNpc(EntityId entity) override;
     std::optional<int32_t> storyConst(std::string_view name) const override;
+    bool     canTeleport(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint) const override;
     bool     teleportEntity(EntityId entity, std::optional<Vec3f> pos, std::string_view waypoint,
                             std::optional<float> yaw) override;
     bool     setTime(int32_t hour, int32_t minute) override;

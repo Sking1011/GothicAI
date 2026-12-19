@@ -103,6 +103,13 @@ bool Npc::implSetPosition(const Tempest::Vec3& pos, bool keepBodySuspended) {
     }
   if(syncMovedBody)
     syncRagdoll();
+  // Scripted relocation and a targeted shot may share one command batch.
+  // A normal route step is covered by the interest pass before physics.
+  if(!keepBodySuspended && physic.isLogical() && !inTransit()) {
+    const auto* hero=owner.player();
+    if(hero && NpcSimTiers::inPhysicsRange(owner.physicsFocus(),pos))
+      setLogicalPhysics(false);
+    }
   return true;
   }
 
@@ -119,6 +126,8 @@ void Npc::setViewPosition(const Tempest::Vec3& pos) {
     }
   // Routine legacy alignment must not move the frozen physical pose. Explicit
   // teleports use setPosition and translate the dormant state there.
+  if(moved && physic.isLogical() && !hasRagdollDormant())
+    physic.setPosition(pos,true);
   x = pos.x;
   y = pos.y;
   z = pos.z;
@@ -355,7 +364,7 @@ bool Npc::rotateTo(float dx, float dz, float step, AnimationSolver::TurnType ani
   step *= (float(dt)/1000.f);
 
   if(dx==0.f && dz==0.f) {
-    if(!usesSimplifiedMovement() || !nativeBodyAction())
+    if(!usesGraphMovement() || !nativeBodyAction())
       setAnimRotate(0);
     return false;
     }
@@ -363,7 +372,7 @@ bool Npc::rotateTo(float dx, float dz, float step, AnimationSolver::TurnType ani
   if(!isRotationAllowed())
     return false;
 
-  if(usesSimplifiedMovement()) {
+  if(usesGraphMovement()) {
     const float target = angleDir(dx,dz);
     const float delta = std::remainder(target-angle,360.f);
     if(!nativeBodyAction())

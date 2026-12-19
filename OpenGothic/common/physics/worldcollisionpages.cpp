@@ -402,6 +402,14 @@ CollisionPages::Region CollisionPages::decode(std::span<const uint32_t> selectio
     const auto nv=in.u32(),nt=in.u32();
     check(nv>0 && nv<=vertexCount && nt<=triangleCount &&
           uint64_t(nv)*VertexBytes+uint64_t(nt)*TriangleBytes==in.bytes.size(),"invalid block counts");
+    if(selection.size()==1) {
+      // The window retains many single blocks. Keep their source ID arrays
+      // at the measured size, and avoid rehashing while decoding each block.
+      result.vertices.reserve(nv);
+      result.mesh.vertices.reserve(nv);
+      local.reserve(nv);
+      faces.reserve(nt);
+      }
     std::vector<uint32_t> source(nv);
     for(auto& v:source) {
       v=in.u32();

@@ -78,6 +78,8 @@ void Npc::commitSpell() {
       modkit::RealWorldAdapter adapter(owner);
       spellModRes = modHost->evaluateSpellCast(adapter, in);
       if(spellModRes.cancelled) {
+        if(isPlayer())
+          owner.cancelTeleport();
         if(modHost->hasSpellCastListener())
           modHost->dispatchSpellCast(adapter, in, true);
         visual.setMagicWeaponKey(owner, SpellFxKey::Init);
@@ -88,6 +90,8 @@ void Npc::commitSpell() {
     }
 
   owner.rules().invokeSpell(*this,currentTarget,*active);
+  if(isPlayer() && !inTransit())
+    owner.cancelTeleport();
 
   if(active->isSpellShoot()) {
     const int lvl = (castLevel-CS_Emit_0)+1;
@@ -120,6 +124,8 @@ void Npc::commitSpell() {
 
   if(active->isSpell()) {
     size_t cnt = active->count();
+    if(inTransit())
+      owner.spentTeleportScroll(owner.rules().symbolName(active->clsId()));
     invent.delItem(active->clsId(),1,*this);
     if(cnt<=1) {
       Item* spl = nullptr;
@@ -175,7 +181,7 @@ std::optional<Damage> Npc::commitFarSpellCast(Npc* target, Item& rune, int32_t m
   }
 
 Npc::BeginCastResult Npc::beginCastSpell() {
-  if(castLevel!=CS_NoCast)
+  if(inTransit() || castLevel!=CS_NoCast)
     return BeginCastResult::BC_No;
 
   auto bs = bodyStateMasked();
@@ -272,7 +278,7 @@ bool Npc::tickCast(uint64_t dt) {
     currentSpellCast = size_t(-1);
     castNextTime     = 0;
     spellInfo        = 0;
-    return false;
+    return inTransit();
     }
 
   if(active==nullptr)

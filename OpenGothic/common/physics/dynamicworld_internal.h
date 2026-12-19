@@ -146,6 +146,7 @@ struct DynamicWorld::Stream {
     ChunkId lo{},hi{};
     JPH::AABox bounds;
     bool indexed=false;
+    uint64_t selection=0;
     ~Entry();
     bool update();
     void unlink();
@@ -165,7 +166,7 @@ struct DynamicWorld::Stream {
   DynamicWorld& scene;
   std::map<std::pair<int32_t,int32_t>,Entries> cells;
   Entries active;
-  uint64_t nextOrder=0;
+  uint64_t nextOrder=0,selection=0;
   ChunkId lo{},hi{};
   bool installed=false,dirty=false;
   };
@@ -262,8 +263,9 @@ struct DynamicWorld::ElementalState {
   };
 
 struct DynamicWorld::NpcBody {
-  NpcBody(float radius, float height):radius(radius),cylinderHeight(height) {
-    createShape();
+  NpcBody(float radius, float height, bool logical):radius(radius),cylinderHeight(height),suspended(logical),logical(logical) {
+    if(!logical)
+      createShape();
     }
 
   void createShape() {
@@ -312,6 +314,7 @@ struct DynamicWorld::NpcBody {
   float         stepSz   = 0.f;
   bool          enable   = true;
   bool          suspended = false;
+  bool          logical   = false;
   size_t        frozen   = size_t(-1);
   size_t        activeSlot = size_t(-1);
   uint64_t      lastMove = 0;
@@ -375,7 +378,7 @@ struct DynamicWorld::NpcBodyList final {
     frozen.reserve(1024);
     }
 
-  NpcBody* create(const Tempest::Vec3 &min, const Tempest::Vec3 &max) {
+  NpcBody* create(const Tempest::Vec3 &min, const Tempest::Vec3 &max, bool logical) {
     auto  size    = max - min;
     float radius  = std::min(size.y*0.5f, std::min(size.x, size.z))*0.5f; // npc-to-landscape collision size
     float height  = size.y;
@@ -385,7 +388,7 @@ struct DynamicWorld::NpcBodyList final {
     float cHeight      = std::max(height-2.f*radius-ghostPadding, 0.f);
 
     // The custom movement controller queries this capsule without registering a simulated body.
-    NpcBody* obj = new NpcBody(radius, cHeight);
+    NpcBody* obj = new NpcBody(radius, cHeight, logical);
 
     obj->h      = height;
     obj->gPadd  = ghostPadding;
@@ -413,7 +416,8 @@ struct DynamicWorld::NpcBodyList final {
 
     obj->maxR = std::max(obj->maxRXZ, obj->maxRY);
 
-    add(obj);
+    if(!logical)
+      add(obj);
     return obj;
     }
 

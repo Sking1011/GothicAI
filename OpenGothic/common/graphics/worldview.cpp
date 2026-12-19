@@ -48,6 +48,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
   std::vector<Key> pending;
   uint64_t subscription = 0;
   bool enabled = true, workQueued = false, started = false, firstUpdate = true;
+  bool preparingArrival=false;
   ChunkResidency::Clock::time_point firstUpdateTime, previousUpdate;
 
   explicit VobStreaming(ChunkResidency& residency):residency(residency) {
@@ -105,7 +106,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     chunk.state=next;
     if(!enabled)
       return;
-    const bool immediate = firstUpdate || residency.viewJumped();
+    const bool immediate = !preparingArrival && (firstUpdate || residency.viewJumped());
     if(next==ChunkResidency::State::Near) {
       if(immediate) {
         for(auto* visual:chunk.visuals)
@@ -281,7 +282,7 @@ struct WorldView::LandscapeStreaming {
   size_t activePackers=0;
   size_t releasedSourceBytes=0;
   bool stopping=false;
-  bool firstUpdate=true;
+  bool firstUpdate=true, preparingArrival=false;
   bool wasPending=true;
   double preloadMs=0;
   double initialPackMs=0;
@@ -314,7 +315,7 @@ struct WorldView::LandscapeStreaming {
       if(i==size_t(-1) || cellManagedByFarTile(i))
         return;
       auto& chunk=chunks[i];
-      const bool immediate=firstUpdate || this->residency.viewJumped();
+      const bool immediate=!preparingArrival && (firstUpdate || this->residency.viewJumped());
       if(next==ChunkResidency::State::Outside) {
         {
         std::lock_guard guard(mutex);
@@ -501,7 +502,7 @@ struct WorldView::LandscapeStreaming {
     }
 
   void reconcileFarTiles() {
-    const bool immediate = firstUpdate || residency.viewJumped();
+    const bool immediate = !preparingArrival && (firstUpdate || residency.viewJumped());
     for(size_t ti=0; ti<farTiles->tileCount(); ++ti) {
       auto& tile = farTiles->tile(ti);
       const auto nextMode = farTiles->evaluate(ti,residency);
@@ -1440,11 +1441,15 @@ void WorldView::replaceVob(StreamedVisual& previous, StreamedVisual& next) {
   previous.streamView=nullptr;
   }
 
-void WorldView::prepareLandscapeWork() {
-  if(streaming)
+void WorldView::prepareLandscapeWork(bool preparingArrival) {
+  if(streaming) {
+    streaming->preparingArrival=preparingArrival;
     streaming->prepare();
-  if(vobStreaming)
+    }
+  if(vobStreaming) {
+    vobStreaming->preparingArrival=preparingArrival;
     vobStreaming->prepare();
+    }
   }
 
 void WorldView::finishLandscapeUpdate() {
@@ -1452,6 +1457,43 @@ void WorldView::finishLandscapeUpdate() {
     streaming->finish();
   if(vobStreaming)
     vobStreaming->finish();
+  }
+
+WorldView::Arrival WorldView::arrivalView(const Tempest::Vec3& at) const {
+  if(!streaming && !vobStreaming)
+    return Arrival::Ready;
+  auto& cells=streaming ? streaming->residency : vobStreaming->residency;
+  const auto center=ChunkId::fromPosition(at.x,at.z);
+  const auto nearby=[&](ChunkId id) {
+    return std::abs(int64_t(id.x)-center.x)<=ChunkResidency::NearRadius &&
+           std::abs(int64_t(id.z)-center.z)<=ChunkResidency::NearRadius;
+    };
+  if(!cells.viewKnown() || ChunkId::fromPosition(cells.viewHero().x,cells.viewHero().z)!=center)
+    return Arrival::Pending;
+  if(streaming) {
+    std::lock_guard guard(streaming->mutex);
+    for(size_t i=0;i<streaming->chunks.size();++i) {
+      const auto& cell=cells.table().entries[i];
+      if(cell.triangleCount==0 || !nearby(cell.id))
+        continue;
+      const auto& chunk=streaming->chunks[i];
+      if(chunk.nearFailed)
+        return Arrival::Failed;
+      if(!chunk.gpu || chunk.hiddenForSwap)
+        return Arrival::Pending;
+      }
+    }
+  if(vobStreaming && vobStreaming->enabled) {
+    for(auto& [key,chunk]:vobStreaming->chunks) {
+      if(!nearby({key.first,key.second}))
+        continue;
+      if(chunk.queued)
+        return Arrival::Pending;
+      if(chunk.unpublished || chunk.missing)
+        return Arrival::Failed;
+      }
+    }
+  return Resources::texturesReady() ? Arrival::Ready : Arrival::Pending;
   }
 
 bool WorldView::landscapeReady() const {

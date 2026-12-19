@@ -1642,8 +1642,13 @@ void SpellRuntime::executeCast(Npc& npc, Npc* target, Item& item, const RpgEffec
         env.printScreenHandler(msg, -1, 15, "FONT_OLD_10_WHITE.TGA", 2);
       else
         GameHost::inst().emitPrint(msg);
+      return;
       }
     if(const WayPoint* wp = wrld.findPoint(def->teleportWaypoint, true)) {
+      if(npc.isPlayer()) {
+        wrld.teleportPlayer(*wp,true);
+        return;
+        }
       npc.setPosition(wp->position());
       npc.clearAiQueue();
       }

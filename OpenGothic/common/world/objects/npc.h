@@ -57,6 +57,7 @@ struct PhysicsNoise;
 struct HeroDeed;
 
 namespace modkit { class RpgRoutineRuntime; }
+namespace AnimationLod { class View; }
 
 class Npc final : public AnimationGroundSound, public ParticleTarget, public CameraTarget {
   public:
@@ -195,9 +196,15 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void       setHasStatusEffects(bool hasAny) noexcept { hasStatusEffectsFlag = hasAny; }
     bool       isFleeing() const noexcept { return go2.flag == GT_Flee || statusFleeActive; }
     bool       isPlayer() const;
+    bool       inTransit() const;
     void       setWalkMode(WalkBit m);
     WalkBit    walkMode() const;
     bool       usesSimplifiedMovement() const {
+      return physic.isLogical() || usesGraphMovement();
+      }
+    // A logical actor can still be timed by the action's animation, e.g.
+    // turning into a chair or finishing a swing. Only routes use graph speed.
+    bool       usesGraphMovement() const {
       return simTierValue==NpcSimTier::Simplified && !simpleMovement.nativeFallback &&
              aiPolicy!=NpcProcessPolicy::Player && implUsesSimplifiedMovement();
       }
@@ -215,6 +222,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool       hasRestingBodyActivity() const;
     bool       canSuspendRestingBody() const;
     bool       bodySuspended() const { return physic.bodySuspended(); }
+    bool       logicalPhysics() const { return physic.isLogical(); }
     bool       restingBodySuspended() const { return restingBody && bodySuspended(); }
     bool       suspendDistantBody(bool resting);
     void       resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
@@ -261,7 +269,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float      qDistTo(const Item& p) const;
     auto       fightDistanceTo(const Npc& npc) const -> Tempest::Vec3;
 
-    void       updateAnimation(uint64_t dt, bool force = false);
+    void       updateAnimation(uint64_t dt, bool force = false, const AnimationLod::View* coverageView = nullptr);
     // the own head's face and eyes, after the pose of the frame (main thread: it uploads the deformation)
     void       updateFace() { visual.updateFace(*this); }
     void       updateTransform();
@@ -778,6 +786,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void      holdSocietyWalk();
     void      releaseSocietyWalk();
     void      applySimTier(NpcSimTier t);
+    void      setLogicalPhysics(bool logical);
+    bool      createLogicalBody() const;
     bool      canDeferIdleMonsterBody() const;
     bool      canSleepMonsterRest() const;
     void      wakeSociety();

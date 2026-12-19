@@ -1109,7 +1109,7 @@ uint64_t MainWindow::tick() {
 void MainWindow::tickCamera(uint64_t dt) {
   auto pcamera = Gothic::inst().camera();
   auto pl      = Gothic::inst().player();
-  if(pcamera==nullptr)
+  if(pcamera==nullptr || (pl && pl->inTransit()))
     return;
 
   auto&      camera       = *pcamera;

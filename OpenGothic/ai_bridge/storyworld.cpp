@@ -557,11 +557,14 @@ std::string StoryWorld::people(World& world) {
       if(auto* wp = world.findPoint(r.point,false)) {
         auto p = wp->position();
         if(state=="ZS_GOTOBED" || state=="ZS_SLEEP") {
-          // TA_Sleep schedules ZS_GotoBed. Use the same ground sector as the
-          // actor's portalName; a bed can hide it, so retain the BSP room then.
-          const auto ground = world.physic()->landRay(p+Tempest::Vec3(0,50,0),500);
-          homeRoom = ground.hasCol && ground.sector!=nullptr && ground.sector[0]!='\0' ?
-                     std::string_view(ground.sector) : world.roomAt(p);
+          // The roster includes distant beds. The BSP room remains available
+          // when the floor is outside the physics window or hidden by a bed.
+          homeRoom = world.roomAt(p);
+          if(world.physic()->terrainReady(p,p)) {
+            const auto ground = world.physic()->landRay(p+Tempest::Vec3(0,50,0),500);
+            if(ground.hasCol && ground.sector!=nullptr && ground.sector[0]!='\0')
+              homeRoom = ground.sector;
+            }
           }
         w.Key("pos");
         w.StartArray(); w.Int(int(p.x)); w.Int(int(p.y)); w.Int(int(p.z)); w.EndArray();

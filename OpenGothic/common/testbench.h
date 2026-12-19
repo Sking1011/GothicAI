@@ -55,6 +55,7 @@ namespace TestBench {
   bool     deterministic();
   // ... and while `streaming wait` waits, the world takes no step at all
   bool     simulationFrozen();
+  std::string_view teleportGate();
   // The renderer drops its temporal state (TAA history, jitter phase) before this frame's picture; once per request
   bool     takeRenderReset();
   // The visibility pass appends clusters in their order (one GPU invocation): from the end of a deterministic

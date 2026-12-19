@@ -170,8 +170,10 @@ struct ThreadShardGuard final {
         *it = std::move(reg.shards.back());
         reg.shards.pop_back();
       }
-      shard.reset();
     }
+    // Removing the registry reference can leave this thread as the only
+    // owner. Release the mutex before destroying the shard that owns it.
+    shard.reset();
     destroyed = true;
   }
 };

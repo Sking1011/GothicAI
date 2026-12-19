@@ -19,6 +19,11 @@ struct ChunkTable;
 // for a query. Only preparation and explicit navigation export may read pages.
 class TerrainQueries final {
   public:
+    // Keep the canonical surface through placement, way heights and save restore.
+    static void startGame(DynamicWorld& world,const ChunkTable& chunks,bool clothBundle,std::string& probeInput);
+    bool starting() const { return bootstrap; }
+    static size_t rayBytes(const PhysicVbo& mesh);
+    static void reportStartup(DynamicWorld& scene);
     static std::unique_ptr<DynamicWorld> createMoving(std::shared_ptr<const CollisionPages> pages,
                                                       TerrainWindow::Limits limits,TerrainWindow::Read read={},
                                                       const asset::WorldMesh* cloth=nullptr,PhysicsHost* host=nullptr);
@@ -72,6 +77,8 @@ class TerrainQueries final {
     CollisionWorld& owner;
     std::shared_ptr<const CollisionPages> pages;
     StaticCollision::Cache cache;
+    void releaseStartup();
+    bool bootstrap=false;
     bool split;
     std::set<std::string,std::less<>> sectors;
     ChunkId benchCenter{};

@@ -145,6 +145,8 @@ bool AbstractTrigger::hasTicksEnabled() const {
   }
 
 void AbstractTrigger::onIntersect(Npc& n) {
+  if(n.inTransit())
+    return;
   if(vobType==asset::VirtualObjectType::zCMover || vobType==asset::VirtualObjectType::zCCSCamera)
     return;
   if((n.isPlayer() ? !respondToPlayer : !respondToNpc) || !reactToOnTouch)

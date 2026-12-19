@@ -263,8 +263,6 @@ void MdlVisual::pushBodyPose() {
   }
 
 bool MdlVisual::updateFootIk(Npc& npc, World& world, uint64_t dt, bool alignedToGround) {
-  if(npc.usesSimplifiedMovement())
-    return false;
   if(auto* xp = xsomaPose(); xp!=nullptr && xp->isActive()) {
     auto& ik = xp->footIk();
     if(!ik.isValid()) {
@@ -716,6 +714,8 @@ void MdlVisual::bump(const Npc& npc, const Flinch::Bump& hit) {
   }
 
 bool MdlVisual::updateReach(Npc& npc, uint64_t dt) {
+  if(!npc.world().physic()->terrainReady(npc.position(),npc.position(),300.f))
+    return false;
   auto* xp = xsomaPose();
   const bool xpActive = (xp!=nullptr && xp->isActive());
   Pose& pose = *skInst;

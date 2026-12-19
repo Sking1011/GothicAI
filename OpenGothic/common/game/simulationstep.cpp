@@ -49,7 +49,7 @@ bool SimulationStep::finishStep(uint64_t dt, PlayerControl& player,
 void SimulationStep::observerCamera(uint64_t dt) {
   auto camera = GameServices::inst().camera();
   auto player = GameServices::inst().player();
-  if(camera==nullptr)
+  if(camera==nullptr || (player && player->inTransit()))
     return;
 
   if(player!=nullptr && !camera->isCutscene() && !camera->isFree()) {
