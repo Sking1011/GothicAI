@@ -1491,8 +1491,16 @@ void testSubtreeAndFunctionalParity() {
       out.setEntry("pose");
       pActive.save(out);
     }
-    require(activeBytes.size() == idleBytes.size(),
-            "AimWalk must have zero impact on Pose::save serialized byte length");
+    {
+      Tempest::MemReader idleReader(idleBytes);
+      Serialize          idleIn(idleReader);
+      Tempest::MemReader activeReader(activeBytes);
+      Serialize          activeIn(activeReader);
+      const auto idleSize   = idleIn.entrySize("pose");
+      const auto activeSize = activeIn.entrySize("pose");
+      require(idleSize.has_value() && activeSize.has_value() && *idleSize == *activeSize,
+              "AimWalk must have zero impact on uncompressed Pose::save entry size");
+    }
 
     Pose pLoaded;
     pLoaded.setSkeleton(&fx.skeleton);
