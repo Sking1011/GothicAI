@@ -69,14 +69,16 @@ class PoseOriginReplayContract final {
       return replay(scratch,source);
       }
     static void seed(Pose& pose, size_t bone, const Tempest::Matrix4x4& value) {
-      pose.tr[bone]=value;
+      if(bone>=pose.bones.count)
+        pose.bones.growPreserve(bone+1);
+      pose.bones.tr[bone]=value;
       }
   private:
     static std::vector<Tempest::Matrix4x4> replay(Pose& scratch, const Pose& source) {
       auto object=source.pos;
       object.set(3,0,0.f); object.set(3,1,0.f); object.set(3,2,0.f);
       scratch.mkSkeleton(object,source.pos.at(3,1));
-      return std::vector<Tempest::Matrix4x4>(scratch.tr,scratch.tr+source.numBones);
+      return std::vector<Tempest::Matrix4x4>(scratch.bones.tr,scratch.bones.tr+source.numBones);
       }
   };
 

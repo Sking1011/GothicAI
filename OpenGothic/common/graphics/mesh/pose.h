@@ -1,6 +1,9 @@
 #pragma once
 
 #include <Tempest/Matrix4x4>
+#include <algorithm>
+#include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -26,6 +29,11 @@ class RenderRig;
 class Pose final {
   public:
     Pose();
+    ~Pose();
+    Pose(const Pose&);
+    Pose& operator=(const Pose&);
+    Pose(Pose&&) noexcept;
+    Pose& operator=(Pose&&) noexcept;
 
     struct LogicEventObserver final {
       void* context = nullptr;
@@ -183,8 +191,10 @@ class Pose final {
     bool               setRagdollPose(const Skeleton* expected, const std::vector<Tempest::Matrix4x4>& worldBones,
                                      const std::vector<size_t>& physicalBones, float weight=1.f);
     void               clearRagdollPose(bool blendFromPhysical=false, uint64_t tickCount=0);
-    bool               hasRagdollPose() const { return !physical.empty(); }
-    bool               isRagdollBlending() const { return physicalReturning; }
+    bool               hasRagdollPose() const;
+    bool               isRagdollBlending() const;
+    bool               hasRagdollStateAllocated() const { return bool(ragdoll); }
+    size_t             boneSlabBytes() const { return bones.byteSize(); }
     void               saveRagdollRecovery(SaveArchive& fout) const;
     void               loadRagdollRecovery(SaveArchive& fin);
     void               setAnimRotate(const AnimationSolver &solver, WalkBit walkMode, uint64_t tickCount, WeaponState fightMode, AnimationSolver::TurnType turn, int dir);
@@ -263,6 +273,7 @@ class Pose final {
     // still copies the complete animation/recovery state.
     struct OriginReplayTag {};
     Pose(const Pose& source, OriginReplayTag);
+    void copyOriginReplayFrom(const Pose& source);
 
     // S_Old is only in old saves: AnimBlend does the blending now
     enum SampleStatus : uint8_t {
@@ -309,7 +320,7 @@ class Pose final {
     void implMkSkeleton(const Tempest::Matrix4x4 &mt);
     void implMkSkeleton(const Tempest::Matrix4x4 &mt, size_t parent);
     void applyRagdollPose();
-    void applyRagdollPose(size_t bone, const Tempest::Matrix4x4* animated, bool* done);
+    void applyRagdollPose(size_t bone, const Tempest::Matrix4x4* animated, uint8_t* done);
     void applyRagdollReturn();
 
     // sOrigin names the play for AnimBlend: a speed change moves sTime, it is no switch
@@ -400,26 +411,58 @@ class Pose final {
     const Animation::Sequence*      haltSeq = nullptr;
     float                           haltK   = 0;
 
-    std::vector<Tempest::Matrix4x4> physical;
-    std::vector<uint8_t>            physicalMask;
-    float                          physicalWeight = 1.f;
-    AnimBlend                      physicalBlend;
-    std::vector<asset::AnimationSample> physicalRaw;
-    std::vector<asset::AnimationSample> physicalShown;
-    std::vector<asset::AnimationSample> physicalTargetNext;
-    std::vector<Tempest::Matrix4x4> physicalStretchFrom;
-    std::vector<Tempest::Matrix4x4> physicalStretchTarget;
-    bool                           physicalReturning = false;
-    std::vector<Tempest::Matrix4x4> physicalPreviousWorld;
-    std::vector<Tempest::Matrix4x4> physicalCurrentWorld;
-    uint64_t                       physicalPreviousTime = 0;
-    uint64_t                       physicalCurrentTime = 0;
+    struct RagdollState;
+    struct RagdollPtr final {
+      std::unique_ptr<RagdollState> ptr;
+
+      RagdollPtr() = default;
+      ~RagdollPtr();
+      RagdollPtr(const RagdollPtr& other);
+      RagdollPtr& operator=(const RagdollPtr& other);
+      RagdollPtr(RagdollPtr&& other) noexcept;
+      RagdollPtr& operator=(RagdollPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      RagdollState* get() const noexcept { return ptr.get(); }
+      RagdollState* operator->() const noexcept { return ptr.get(); }
+      RagdollState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      RagdollState& ensure();
+      };
+
+    struct BoneSlab final {
+      static constexpr size_t Align = std::max<size_t>(size_t(16), alignof(Tempest::Matrix4x4));
+
+      BoneSlab() = default;
+      ~BoneSlab();
+      BoneSlab(const BoneSlab& other);
+      BoneSlab& operator=(const BoneSlab& other);
+      BoneSlab(BoneSlab&& other) noexcept;
+      BoneSlab& operator=(BoneSlab&& other) noexcept;
+
+      void   clear() noexcept;
+      void   reset(size_t newCount);
+      void   growPreserve(size_t newCount);
+      void   copyOriginReplayFrom(const BoneSlab& other);
+      size_t byteSize() const noexcept { return bytes; }
+
+      size_t                  count      = 0;
+      size_t                  capacity   = 0;
+      size_t                  bytes      = 0;
+      void*                   storage    = nullptr;
+      Tempest::Matrix4x4*     tr         = nullptr;
+      asset::AnimationSample* base       = nullptr;
+      asset::AnimationSample* raw        = nullptr;
+      SampleStatus*           hasSamples = nullptr;
+
+    private:
+      void allocate(size_t cap);
+      };
+
+    RagdollPtr                      ragdoll;
 
     size_t                          numBones = 0;
-    SampleStatus                    hasSamples[MaxSkeletalNodes] = {};
-    asset::AnimationSample         base      [MaxSkeletalNodes] = {};  // shown: raw blended by AnimBlend
-    asset::AnimationSample         raw       [MaxSkeletalNodes] = {};  // what the animations give
-    Tempest::Matrix4x4              tr        [MaxSkeletalNodes] = {};
+    BoneSlab                        bones;
     uint64_t                        trRevision = 0;
     Tempest::Matrix4x4              pos;
   };

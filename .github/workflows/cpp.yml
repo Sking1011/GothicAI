@@ -161,6 +161,7 @@ jobs:
             gothic-scheduler-contract \
             gothic-mechanics-contract \
             gothic-aiqueue-contract \
+            gothic-pose-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-instance-storage-contract \
@@ -224,6 +225,7 @@ jobs:
             gothic-scheduler-contract
             gothic-mechanics-contract
             gothic-aiqueue-contract
+            gothic-pose-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-instance-storage-contract
