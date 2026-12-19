@@ -791,6 +791,10 @@ std::shared_ptr<asset::VInteractiveObject> makeVMob(uint32_t zenId, std::string_
   vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
   vob->show_visual = true;
   vob->state_count = 1;
+  auto vis         = std::make_shared<asset::Visual>();
+  vis->type        = asset::VisualType::UNKNOWN;
+  vis->name        = "";
+  vob->visual      = std::move(vis);
   return vob;
   }
 
@@ -1183,7 +1187,7 @@ void testConsumersNonTied(Gothic& gothic) {
       CHECK(world->availableMob(*hero, "BSANVIL") == mobs[0]);
 
       // Reserve mobs[0] via another NPC -> availableMob must pick mobs[1].
-      Npc* other = world->addNpc(resolveSymbol(*world, "PC_HERO"), Tempest::Vec3{0.f, 100.f, -200.f});
+      Npc* other = world->addNpc(size_t(hero->instanceSymbol()), Tempest::Vec3{0.f, 100.f, -200.f});
       CHECK(other != nullptr);
       if(other != nullptr) {
         world->mobReservations().reserve(*other, *mobs[0]);
@@ -1346,7 +1350,7 @@ void testConsumersTiedAudit(Gothic& gothic) {
       }
     CHECK(liveDetectWinner != nullptr);
 
-    const auto baseOrder = baselineOrderInRadius(tiedItems, hero->position(), 350.f);
+    const auto baseOrder = baselineOrderInRadius(tiedItems, hero->position(), 300.f);
     CHECK(baseOrder.size() == 24);
     Item* baselineFirst = baseOrder.empty() ? nullptr : baseOrder.front();
     const bool focusDiffers  = (baselineFirst != liveFocus);
