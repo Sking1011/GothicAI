@@ -1,4 +1,5 @@
 #include "asset/modeltypes.h"
+#include "engineconstants.h"
 #include "game/serialize.h"
 #include "graphics/mesh/aimwalk.h"
 #include "graphics/mesh/animation.h"
@@ -854,7 +855,8 @@ Skeleton makeHumanoidSkeleton(size_t totalBones, std::string_view name,
     addLeg("R", -1.f);
     }
 
-  while(src.nodes.size() < totalBones) {
+  const size_t initialBones = std::min(totalBones, MaxSkeletalNodes);
+  while(src.nodes.size() < initialBones) {
     asset::ModelHierarchyNode extra{};
     extra.parent_index = spine2;
     extra.name         = "EXTRA_BONE_" + std::to_string(src.nodes.size());
@@ -865,7 +867,22 @@ Skeleton makeHumanoidSkeleton(size_t totalBones, std::string_view name,
   src.bbox.min       = {-40.f, 0.f, -40.f};
   src.bbox.max       = { 40.f, 160.f, 40.f};
   src.collision_bbox = src.bbox;
-  return Skeleton(src, nullptr, name);
+  Skeleton sk(src, nullptr, name);
+
+  if(totalBones > sk.nodes.size()) {
+    const size_t spine2Idx = size_t(spine2);
+    sk.nodes.reserve(totalBones);
+    sk.tr.reserve(totalBones);
+    while(sk.nodes.size() < totalBones) {
+      Skeleton::Node extra{};
+      extra.parent = spine2Idx;
+      extra.tr     = makeOffset(0.f, 1.f, 0.f);
+      extra.name   = "EXTRA_BONE_" + std::to_string(sk.nodes.size());
+      sk.tr.push_back(sk.tr[spine2Idx] * extra.tr);
+      sk.nodes.push_back(std::move(extra));
+      }
+    }
+  return sk;
   }
 
 // Valid humanoid skeleton where children precede parents (ordered == false) and right-leg indices precede left-leg indices.
@@ -1316,7 +1333,7 @@ void runPairedAimWalkScenario(const WalkFixture& fx, const char* label) {
         stepBoth(dir, false, true, obj0, (f % 7 == 0) ? 2 : 1);
       // Stop phase
       for(int f = 0; f < 24; ++f)
-        stepBoth(isBlocked ? dir : 0.f, isBlocked, true, obj0, 1);
+        stepBoth(blocked ? dir : 0.f, blocked, true, obj0, 1);
       // Settled stance turn
       const auto objTurned = objectAt({120.f, 15.f, -80.f}, 0.45f + kPi * 0.5f);
       for(int f = 0; f < 6; ++f)
@@ -1856,6 +1873,7 @@ void testLifecycleEdgeCasesAndConcurrency() {
       extra.name   = "EXTRA_MAX_BONE";
       sk65535.nodes.push_back(std::move(extra));
       }
+    sk65535.tr.resize(65535, Tempest::Matrix4x4::mkIdentity());
     {
       AimWalk wMax;
       wMax.setSkeleton(&sk65535);
