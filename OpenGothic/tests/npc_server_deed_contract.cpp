@@ -32,6 +32,12 @@
 
 namespace fs = std::filesystem;
 
+struct NpcServerDeedContract final {
+  static constexpr size_t npcBytes() noexcept { return sizeof(Npc); }
+  static constexpr size_t stateBytes() noexcept { return sizeof(Npc::ServerDeedState); }
+  static constexpr size_t ptrBytes() noexcept { return sizeof(std::unique_ptr<Npc::ServerDeedState>); }
+  };
+
 namespace {
 
 int failCount = 0;
@@ -210,7 +216,12 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   gothic.setupGlobalScripts();
   CHECK(gothic.isStandaloneGame());
 
-  std::cout << "BASELINE sizeof(Npc)=" << sizeof(Npc) << "\n";
+  std::cout << "sizeof(Npc)=" << NpcServerDeedContract::npcBytes()
+            << " sizeof(Npc::ServerDeedState)=" << NpcServerDeedContract::stateBytes()
+            << " sizeof(ptr)=" << NpcServerDeedContract::ptrBytes() << "\n";
+  CHECK(NpcServerDeedContract::stateBytes() >= 80);
+  CHECK(NpcServerDeedContract::stateBytes() > NpcServerDeedContract::ptrBytes());
+  CHECK(NpcServerDeedContract::npcBytes() < 5288);
 
   auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
   CHECK(session->world() != nullptr);
@@ -221,6 +232,7 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   if(world == nullptr || hero == nullptr)
     return;
   CHECK(hero->isPlayer());
+  CHECK(!hero->hasServerDeedAllocated());
 
   auto* npc = world->addNpc(hero->instanceSymbol(), hero->position() + Tempest::Vec3{200.f, 0.f, 0.f});
   CHECK(npc != nullptr);
@@ -228,23 +240,32 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   if(npc == nullptr)
     return;
   CHECK(!npc->isPlayer());
+  CHECK(!npc->hasServerDeedAllocated());
 
   for(int i = 0; i < 4; ++i)
     session->tick(16);
 
   CHECK(npc->processPolicy() == NpcProcessPolicy::AiNormal);
+  CHECK(!hero->hasServerDeedAllocated());
+  CHECK(!npc->hasServerDeedAllocated());
 
-  // Initial state: no server deed active on hero or ordinary NPC.
+  // Initial state & non-allocating queries on hero and ordinary NPC.
   CHECK(!hero->isServerDeed("take_item"));
   CHECK(!hero->isServerDeed("attack", npc));
   CHECK(hero->isServerDeed(""));
+  CHECK(!hero->hasServerDeedAllocated());
+
   CHECK(!npc->isServerDeed("take_item"));
   CHECK(!npc->isServerDeed("attack", hero));
   CHECK(npc->isServerDeed(""));
+  npc->consumeServerAttack();
   CHECK(npc->serverDeedSimulationError() == nullptr);
+  npc->clearServerDeed();
+  CHECK(!npc->hasServerDeedAllocated());
 
-  // 1. Set "take_item" deed.
+  // 1. Set "take_item" deed (lazy allocation).
   npc->setServerDeed("take_item", nullptr, 3, "OWNER_A");
+  CHECK(npc->hasServerDeedAllocated());
   CHECK(npc->isServerDeed("take_item"));
   CHECK(!npc->isServerDeed("attack", hero));
   CHECK(!npc->isServerDeed(""));
@@ -258,25 +279,30 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
   npc->setProcessPolicy(NpcProcessPolicy::AiNormal);
   const char* simErrLatched = npc->serverDeedSimulationError();
   CHECK(simErrLatched != nullptr && std::string_view(simErrLatched) == "left_simulation");
+  CHECK(npc->hasServerDeedAllocated());
 
   // 3. New "attack" deed clears simulation-loss latch and checks victim pointer.
   npc->setServerDeed("attack", hero);
+  CHECK(npc->hasServerDeedAllocated());
   CHECK(npc->isServerDeed("attack", hero));
   CHECK(!npc->isServerDeed("attack", nullptr));
   CHECK(npc->serverDeedSimulationError() == nullptr);
 
-  // 4. consumeServerAttack() invalidates the attack deed.
+  // 4. consumeServerAttack() invalidates the attack deed while keeping ServerDeedState allocated.
   npc->consumeServerAttack();
   CHECK(!npc->isServerDeed("attack", hero));
+  CHECK(npc->hasServerDeedAllocated());
 
-  // 5. clearServerDeed() resets deed state.
+  // 5. clearServerDeed() resets deed state and frees ServerDeedState.
   npc->clearServerDeed();
+  CHECK(!npc->hasServerDeedAllocated());
   CHECK(!npc->isServerDeed("take_item"));
   CHECK(!npc->isServerDeed("attack", hero));
   CHECK(npc->isServerDeed(""));
 
   // 6. Save invariance: compare sorted ZIP entry names and decompressed payloads
   //    across all non-directory /npc/0/* entries before vs after setServerDeed.
+  CHECK(!npc->hasServerDeedAllocated());
   std::vector<uint8_t> beforeBytes;
   {
     Tempest::MemWriter writer(beforeBytes);
@@ -284,8 +310,10 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
     out.setContext(world);
     npc->save(out, 0, "/npc/");
   }
+  CHECK(!npc->hasServerDeedAllocated());
 
   npc->setServerDeed("take_item", nullptr, 2, "OWNER_B");
+  CHECK(npc->hasServerDeedAllocated());
   CHECK(npc->isServerDeed("take_item"));
 
   std::vector<uint8_t> afterBytes;
@@ -295,8 +323,10 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
     out.setContext(world);
     npc->save(out, 0, "/npc/");
   }
+  CHECK(npc->hasServerDeedAllocated());
 
   npc->clearServerDeed();
+  CHECK(!npc->hasServerDeedAllocated());
   CHECK(!npc->isServerDeed("take_item"));
   CHECK(npc->isServerDeed(""));
 
@@ -347,9 +377,11 @@ void testServerDeedContract(const fs::path& repoRoot, const fs::path& tmpGameDir
           }
         }
       CHECK(reloadedNpc != nullptr);
+      CHECK(!reloadedHero->hasServerDeedAllocated());
       CHECK(!reloadedHero->isServerDeed("take_item"));
       CHECK(reloadedHero->isServerDeed(""));
       if(reloadedNpc != nullptr) {
+        CHECK(!reloadedNpc->hasServerDeedAllocated());
         CHECK(!reloadedNpc->isServerDeed("take_item"));
         CHECK(reloadedNpc->isServerDeed(""));
         }

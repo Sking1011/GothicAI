@@ -283,37 +283,45 @@ bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) c
   return gates.admitted(owner.guildTraits()) && canSeeNpc(culprit,false);
   }
 
+Npc::ServerDeedState& Npc::ensureServerDeed() {
+  if(!serverDeed)
+    serverDeed = std::make_unique<ServerDeedState>();
+  return *serverDeed;
+  }
+
 void Npc::setServerDeed(std::string_view kind, Npc* victim, size_t count, std::string_view expectedOwner) {
-  serverDeedKind = kind;
-  serverDeedVictim = victim;
-  serverAttackRecorded = false;
-  serverDeedSimulationLost = false;
-  serverDeedCount = count;
-  serverDeedOwner = expectedOwner;
+  auto& deed = ensureServerDeed();
+  deed.kind           = kind;
+  deed.victim         = victim;
+  deed.attackRecorded = false;
+  deed.simulationLost = false;
+  deed.count          = count;
+  deed.owner          = expectedOwner;
   }
 
 void Npc::clearServerDeed() {
-  serverDeedKind.clear();
-  serverDeedVictim = nullptr;
-  serverAttackRecorded = false;
-  serverDeedSimulationLost = false;
-  serverDeedCount = 0;
-  serverDeedOwner.clear();
+  serverDeed.reset();
   }
 
 bool Npc::isServerDeed(std::string_view kind, const Npc* victim) const {
-  return kind==serverDeedKind && (kind!="attack" || (victim==serverDeedVictim && !serverAttackRecorded));
+  if(!serverDeed)
+    return kind.empty();
+  return kind==serverDeed->kind &&
+         (kind!="attack" || (victim==serverDeed->victim && !serverDeed->attackRecorded));
   }
 
 const char* Npc::serverDeedSimulationError() {
   // NPC queues run before WorldObjects updates the policy; the observer runs at
   // the next frame's start. Remember a refused native pickup even if the policy
   // has become normal again before that observer can report the failure.
-  return NpcDeedSimulation::refusal(processPolicy(),serverDeedSimulationLost);
+  if(!serverDeed)
+    return NpcDeedSimulation::refusal(processPolicy());
+  return NpcDeedSimulation::refusal(processPolicy(),serverDeed->simulationLost);
   }
 
 void Npc::consumeServerAttack() {
-  serverAttackRecorded = true;
+  if(serverDeed)
+    serverDeed->attackRecorded = true;
   }
 
 void Npc::setNonlethalFight(Npc& other) {

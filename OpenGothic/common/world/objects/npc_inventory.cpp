@@ -31,7 +31,8 @@ Item* Npc::takeItem(Item& item) {
   if(npcTheft) {
     const auto current = HeroDeed::capture(*this,"take_item",nullptr,&item);
     const auto& actualOwner = current->owner.npc.empty() ? current->roomOwner.npc : current->owner.npc;
-    if(actualOwner!=serverDeedOwner)
+    const std::string_view expectedOwner = serverDeed ? std::string_view(serverDeed->owner) : std::string_view{};
+    if(actualOwner!=expectedOwner)
       return nullptr;
     }
   if(interactive()!=nullptr)
@@ -49,13 +50,14 @@ Item* Npc::takeItem(Item& item) {
   if(sq==nullptr)
     return nullptr;
 
-  if(npcTheft && serverDeedCount>0 && serverDeedCount<item.count()) {
-    auto deed = HeroDeed::capture(*this,"take_item",nullptr,&item,nullptr,serverDeedCount);
+  const size_t deedCount = serverDeed ? serverDeed->count : 0;
+  if(npcTheft && deedCount>0 && deedCount<item.count()) {
+    auto deed = HeroDeed::capture(*this,"take_item",nullptr,&item,nullptr,deedCount);
     deed->collectWitnesses(*this,nullptr);
-    auto* taken = addItem(item.clsId(),serverDeedCount);
+    auto* taken = addItem(item.clsId(),deedCount);
     if(taken==nullptr)
       return nullptr;
-    item.setCount(item.count()-serverDeedCount);
+    item.setCount(item.count()-deedCount);
     GameHost::inst().emitHeroDeed(*deed);
     implAniWait(uint64_t(animTime(sq)));
     return taken;

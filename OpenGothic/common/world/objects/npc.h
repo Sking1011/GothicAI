@@ -42,6 +42,7 @@ struct PhysicsHandoffState;
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -727,6 +728,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      isServerDeed(std::string_view kind, const Npc* victim = nullptr) const;
     const char* serverDeedSimulationError();
     void      consumeServerAttack();
+    bool      hasServerDeedAllocated() const noexcept { return bool(serverDeed); }
     void      setNonlethalFight(Npc& target);
     bool      isNonlethalFight(const Npc& other) const;
     uint64_t  percNextTime() const;
@@ -1160,6 +1162,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     friend struct MeshGltfTest;
     friend class NpcLogicalStateContract;
     friend struct NpcDefinitionContract;
+    friend struct NpcServerDeedContract;
     void      traceCombatGate(std::string_view reason);
     void      traceCombatAttempt(Anim requested, bool accepted, const std::string& before, std::string_view hook);
     std::string combatPoseIdentity() const;
@@ -1692,12 +1695,16 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     std::unique_ptr<RangedState>   ranged;
     bool                           benchStill   = false;
     Npc*                           currentTarget  =nullptr;
-    std::string                    serverDeedKind;
-    const Npc*                     serverDeedVictim = nullptr;
-    bool                           serverAttackRecorded = false;
-    bool                           serverDeedSimulationLost = false;
-    size_t                         serverDeedCount = 0;
-    std::string                    serverDeedOwner;
+    struct ServerDeedState final {
+      std::string kind;
+      const Npc*  victim         = nullptr;
+      bool        attackRecorded = false;
+      bool        simulationLost = false;
+      size_t      count          = 0;
+      std::string owner;
+      };
+    ServerDeedState&                 ensureServerDeed();
+    std::unique_ptr<ServerDeedState> serverDeed;
     size_t                         nonlethalTarget = size_t(-1);
     uint64_t                       nonlethalUntil = 0;
     Npc*                           nearestEnemy   =nullptr;
