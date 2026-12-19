@@ -615,6 +615,11 @@ void testRebindAndDirtyStateReset() {
     bd.hold(tr.data(), tr.size(), obj);
     bd.apply(tr.data(), tr.size());
 
+    tr = makeWorldPose(sk, obj, 14.f, 5.f);
+    bd.update(makeReloadInput(0.90f, true, true, ownHand0, ownHead0, true));
+    bd.hold(tr.data(), tr.size(), obj);
+    bd.apply(tr.data(), tr.size());
+
     require(BowDrawContract::heldCap(bd) > 0 && BowDrawContract::ownCap(bd) > 0 &&
               BowDrawContract::held(bd) && BowDrawContract::ownHeld(bd) &&
               BowDrawContract::ownStarted(bd) && BowDrawContract::leadFrozen(bd) &&
