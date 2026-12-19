@@ -6,7 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <memory>
 
 #include "ikmath.h"
 
@@ -119,22 +119,22 @@ class Reach final {
     static Probe        subjectProbe;
 
     void   setSkeleton(const Skeleton* sk);
-    bool   isValid() const { return valid; }
+    bool   isValid() const { return rig != nullptr; }
     bool   isActive() const {
       return arms[0].w>0.f || arms[1].w>0.f || arms[0].has || arms[1].has ||
              combatPullW>0.f || (v2Mode && brakeMs>=0.f && brakeMs<=V2BrakeTotalMs);
       }
     bool   needsApply() const {
-      return valid && (isActive() || pelvisDropCm!=0.f || pelvisBackCm!=0.f ||
-                       torsoYawDeg!=0.f || torsoPitchDeg!=0.f ||
-                       arms[0].combatPullDeg!=0.f || arms[1].combatPullDeg!=0.f);
+      return rig != nullptr && (isActive() || pelvisDropCm!=0.f || pelvisBackCm!=0.f ||
+                                torsoYawDeg!=0.f || torsoPitchDeg!=0.f ||
+                                arms[0].combatPullDeg!=0.f || arms[1].combatPullDeg!=0.f);
       }
     // the shoulder joint of an arm (0 left, 1 right) in a pose
-    size_t upperBone(size_t arm) const { return arms[arm].upper; }
-    size_t clavicleBone(size_t arm) const { return arms[arm].clavicle; }
-    size_t foreTwistBone(size_t arm) const { return arms[arm].foreTwist; }
-    size_t chestBone() const { return chest; }
-    size_t footBone(size_t side) const { return feet[side]; }
+    size_t upperBone(size_t arm) const;
+    size_t clavicleBone(size_t arm) const;
+    size_t foreTwistBone(size_t arm) const;
+    size_t chestBone() const;
+    size_t footBone(size_t side) const;
     int    activeLeadArm() const { return leadArm; }
     // the arm is on its way to a surface or on it
     bool   isOut(size_t arm) const { return arms[arm].has; }
@@ -154,14 +154,11 @@ class Reach final {
     void   probe(Probe& p) const;
 
   private:
-    struct Arm final {
-      size_t              clavicle = size_t(-1), upper = size_t(-1), fore = size_t(-1),
-                          foreTwist = size_t(-1), hand = size_t(-1), finger = size_t(-1);
-      std::vector<size_t> clavicleTree, upperTree, foreTree, foreTwistTree, handTree, fingerTree;
-      Tempest::Vec3       fingersLocal, palmLocal;   // in the hand bone's frame
-      IkMath::Mat3        fingerBind = {};           // R_hand_bind^T * R_finger_bind
-      float               length = 0;                // shoulder to wrist, the bind pose
+    friend struct ReachRigContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
 
+    struct Arm final {
       float               w       = 0;
       bool                has     = false;
       bool                fixed   = true;
@@ -172,46 +169,31 @@ class Reach final {
       float               forearmTwistDeg = 0, clavicleDeg = 0, combatPullDeg = 0;
       };
 
-    struct Leg final {
-      size_t              thigh = size_t(-1), calf = size_t(-1), foot = size_t(-1);
-      std::vector<size_t> thighTree, calfTree, footTree;
-      float               length = 0.f;
-      bool                valid  = false;
-      };
-
     void  applyPelvisBrakeV2(Tempest::Matrix4x4* tr, size_t numBones);
     void  applyTorsoV2(Tempest::Matrix4x4* tr, size_t numBones);
     void  applyCombatPullbackV2(Tempest::Matrix4x4* tr, size_t numBones);
-    void  applyArm(size_t idx, Arm& a, const Arm& other, Tempest::Matrix4x4* tr, size_t numBones);
+    void  applyArm(size_t idx, Arm& a, Tempest::Matrix4x4* tr, size_t numBones);
     float brakePitchDeg() const;
     float brakeAbsorbFactor() const;
 
-    bool                 valid = false;
-    bool                 v2Mode = false;
-    bool                 waistMode = false;
-    bool                 externalMode = false;
-    size_t               pelvis = size_t(-1);
-    std::vector<size_t>  pelvisTree;
-    std::array<Leg,2>    legs;
-    size_t               spine = size_t(-1);
-    std::vector<size_t>  spineTree;
-    size_t               chest = size_t(-1);
-    std::vector<size_t>  chestTree;
-    std::array<size_t,2> feet = {size_t(-1), size_t(-1)};
-    std::array<Arm,2>    arms;
-    Tempest::Vec3        toward;
-    Tempest::Vec3        facing;
-    int                  leadArm       = -1;
-    float                leadElapsedMs = 0.f;
-    float                entrySpeed    = 0.f;
-    bool                 wasStopping   = false;
-    bool                 brakeReleased = false;
-    float                brakeMs       = -1.f;
-    float                brakeStrength = 0.f;
-    float                pelvisDropCm  = 0.f;
-    float                pelvisBackCm  = 0.f;
-    float                torsoYawDeg   = 0.f;
-    float                torsoPitchDeg = 0.f;
-    CombatStance         combatStance  = CombatStance::None;
-    float                combatPullW   = 0.f;
+    std::shared_ptr<const Rig> rig;
+    bool                       v2Mode = false;
+    bool                       waistMode = false;
+    bool                       externalMode = false;
+    std::array<Arm,2>          arms;
+    Tempest::Vec3              toward;
+    Tempest::Vec3              facing;
+    int                        leadArm       = -1;
+    float                      leadElapsedMs = 0.f;
+    float                      entrySpeed    = 0.f;
+    bool                       wasStopping   = false;
+    bool                       brakeReleased = false;
+    float                      brakeMs       = -1.f;
+    float                      brakeStrength = 0.f;
+    float                      pelvisDropCm  = 0.f;
+    float                      pelvisBackCm  = 0.f;
+    float                      torsoYawDeg   = 0.f;
+    float                      torsoPitchDeg = 0.f;
+    CombatStance               combatStance  = CombatStance::None;
+    float                      combatPullW   = 0.f;
   };

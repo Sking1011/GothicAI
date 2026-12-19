@@ -4,6 +4,9 @@
 
 #include "asset/modeltypes.h"
 
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 #include "animation.h"
@@ -45,12 +48,64 @@ class Skeleton final {
 
     float                           colisionHeight() const;
 
+    struct RigCacheSlot final {
+      mutable std::atomic<bool>           ready{false};
+      mutable std::mutex                  mutex;
+      mutable std::shared_ptr<const void> data;
+      mutable size_t                      bytes = 0;
+
+      RigCacheSlot() = default;
+      RigCacheSlot(const RigCacheSlot&) {}
+      RigCacheSlot& operator=(const RigCacheSlot&) { return *this; }
+      RigCacheSlot(RigCacheSlot&& other) noexcept {
+        std::lock_guard<std::mutex> lock(other.mutex);
+        data  = std::move(other.data);
+        bytes = other.bytes;
+        ready.store(other.ready.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        other.bytes = 0;
+        other.ready.store(false, std::memory_order_relaxed);
+        }
+      RigCacheSlot& operator=(RigCacheSlot&& other) noexcept {
+        if(this != &other) {
+          std::scoped_lock lock(mutex, other.mutex);
+          data  = std::move(other.data);
+          bytes = other.bytes;
+          ready.store(other.ready.load(std::memory_order_relaxed), std::memory_order_relaxed);
+          other.bytes = 0;
+          other.ready.store(false, std::memory_order_relaxed);
+          }
+        return *this;
+        }
+
+      template<class T, class Fn>
+      std::shared_ptr<const T> getOrBuild(Fn&& build) const {
+        if(ready.load(std::memory_order_acquire))
+          return std::static_pointer_cast<const T>(data);
+        std::lock_guard<std::mutex> lock(mutex);
+        if(!ready.load(std::memory_order_relaxed)) {
+          size_t builtBytes = 0;
+          auto   built      = build(builtBytes);
+          data  = std::move(built);
+          bytes = builtBytes;
+          ready.store(true, std::memory_order_release);
+          }
+        return std::static_pointer_cast<const T>(data);
+        }
+
+      size_t cachedBytes() const {
+        return ready.load(std::memory_order_acquire) ? bytes : 0;
+        }
+      };
+
+    const RigCacheSlot&             reachRigCache() const { return reachRigSlot; }
+
     void                            debug() const;
 
   private:
     std::string      fileName;
     const Animation* anim=nullptr;
     SkeletonProfile  profile;
+    RigCacheSlot     reachRigSlot;
 
     void mkSkeleton();
     void mkSkeleton(const Tempest::Matrix4x4& mt,size_t parent);

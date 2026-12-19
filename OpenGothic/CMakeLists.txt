@@ -484,6 +484,10 @@ if(UNIX)
   add_executable(gothic-pose-contract EXCLUDE_FROM_ALL tests/pose_contract.cpp)
   target_link_libraries(gothic-pose-contract PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-pose-contract PRIVATE -Wall -Wconversion -Werror)
+  # Shared immutable Reach::Rig on Skeleton: footprint, sharing, concurrency, lifetime & v1/v2 parity; no game data.
+  add_executable(gothic-reach-rig-contract EXCLUDE_FROM_ALL tests/reach_rig_contract.cpp)
+  target_link_libraries(gothic-reach-rig-contract PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-reach-rig-contract PRIVATE -Wall -Wconversion -Werror)
   # Flat Society::PlaceIndex parity fuzz & farm-chair stress benchmark; no game data.
   add_executable(gothic-placeindex-contract EXCLUDE_FROM_ALL tests/placeindex_contract.cpp)
   target_link_libraries(gothic-placeindex-contract PRIVATE society-core)
