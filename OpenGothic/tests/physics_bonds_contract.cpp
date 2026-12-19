@@ -286,6 +286,10 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
     std::vector<uintptr_t> first;
     firstBreak(w,first);
     require(item.nativeId()!=missing && item.isSleeping(),"the table must retain its sleeping load outside the cell");
+    const auto loadId=item.nativeId();
+    window.prime({{0,-1},{0,0},{0,-1},{0,0}});
+    visit(0);
+    require(item.nativeId()==loadId && item.isSleeping(),"retained edge stack must not be suspended on window overlap");
     const auto before=w.fragmentSnapshot();
     const auto initialGroups=groupsOf(w);
     const auto count=w.collision().bodyCount();

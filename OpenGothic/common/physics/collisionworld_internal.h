@@ -558,6 +558,8 @@ struct CollisionWorld::Impl final : JPH::ContactListener, JPH::PhysicsStepListen
     return false;
     }
   bool     broadphaseNeedsMaintenance = true;
+  uint64_t probedInstall = 0;
+  bool     probeFixedStep = false;
   bool     readOnlyQueries = false;
   bool     parallelReadOnlyQueries = false;
   uint32_t readOnlyQueryDepth = 0;

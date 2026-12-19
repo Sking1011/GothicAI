@@ -164,6 +164,7 @@ class CollisionWorld final {
       friend class CollisionWorld;
       friend class DynamicBody;
       friend class TerrainQueries;
+      friend class TerrainObjects;
       friend Npc* noiseCulpritNpc(const CollisionBody& body, uint64_t step);
       };
 
@@ -439,6 +440,12 @@ class CollisionWorld final {
     void addBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
                  bool movable, bool sensor, float mass, bool startSleeping = false, bool removeInternalEdges = false,
                  bool suspended = false);
+    void createBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
+                    bool movable, bool sensor, float mass, bool startSleeping, bool removeInternalEdges, bool suspended);
+    void addPlacements(std::vector<JPH::BodyID>& ids);
+    void removePlacements(const std::vector<CollisionBody*>& leaving, std::vector<JPH::BodyID>& scratch);
+    void registerBody(CollisionBody& body);
+    void unregisterBody(CollisionBody& body);
     void removeBody(CollisionBody& body);
     void registerDynamic(DynamicBody& body);
     struct BuoyancyBody;
@@ -478,6 +485,7 @@ class CollisionWorld final {
     PhysicsHost* host = nullptr;
     std::unique_ptr<Impl> impl;
     friend class TerrainQueries;
+    friend class TerrainObjects;
     std::unique_ptr<TerrainQueries> terrain;
     std::vector<CollisionBody*> bodies;
     std::vector<DynamicBody*> rigid;

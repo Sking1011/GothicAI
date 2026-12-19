@@ -869,6 +869,28 @@ namespace PhysicsContract {
             "navigation export must include each placement once, even a detached mover");
     awaitSurface(window,strip(3,3));
     require(building.nativeId()==id && world.bodyCount()==1,"crossing duplicated or replaced a building");
+    {
+      auto wall=scene.addStaticObj(gate.get(),at(29000,150,4500),"wall");
+      bool staged=false;
+      try {
+        world.terrainQueries()->objects()->publish({4,0},{4,0},[&] {
+          staged=door.nativeId()!=UINT32_MAX && wall.nativeId()!=UINT32_MAX && world.bodyCount()==3;
+          throw std::runtime_error("injected surface failure");
+          });
+        }
+      catch(const std::runtime_error&) {}
+      require(staged && building.nativeId()==id && door.nativeId()==UINT32_MAX &&
+              wall.nativeId()==UINT32_MAX && world.bodyCount()==1,"failed placement batch changed the active window");
+      auto& objects=*world.terrainQueries()->objects();
+      objects.publish({3,0},{4,0},[] {});
+      const auto lastSlot=JPH::BodyID(wall.nativeId()).GetIndex();
+      objects.publish({3,0},{3,0},[] {});
+      require(door.nativeId()==UINT32_MAX && wall.nativeId()==UINT32_MAX &&
+              building.nativeId()==id && world.bodyCount()==1,"mixed removal batch left stale bodies");
+      objects.publish({3,0},{4,0},[] {});
+      require(JPH::BodyID(door.nativeId()).GetIndex()==lastSlot,"batch removal changed Jolt slot reuse order");
+      objects.publish({3,0},{3,0},[] {});
+    }
 
     scene.setClothEnabled(true);
     const auto prepareDoor=[&] {
@@ -1014,9 +1036,21 @@ namespace PhysicsContract {
         return body;
         };
       auto box=floating(*scene),control=floating(resident);
+      std::vector<std::unique_ptr<CollisionWorld::DynamicBody>> falling;
       for(int frame=0;frame<180;++frame) {
-        if(frame==30) awaitSurface(window,strip(0,1));
-        if(frame==90) awaitSurface(window,strip(0,0));
+        if(frame==30) {
+          // Exercise multiple collision batches at publication while keeping
+          // the same floating body and contacts across both window changes.
+          for(int i=0;i<17;++i)
+            falling.push_back(scene->collision().addDynamicBody(new JPH::BoxShape({.1f,.1f,.1f}),
+                                                                 at(3000.f+50.f*i,2000,1400),0,1));
+          awaitSurface(window,strip(0,1));
+          require(scene->collision().activeRigidBodyCount()>16,"missing active bodies at window expansion");
+          }
+        if(frame==90) {
+          falling.clear();
+          awaitSurface(window,strip(0,0));
+          }
         scene->collision().tick(17);
         resident.collision().tick(17);
         requireNear(box->position().y,control->position().y,.1f,"buoyancy changed at publication");

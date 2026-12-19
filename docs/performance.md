@@ -21,16 +21,19 @@ with the same 5 and 50 ms. The shooting is still done immediately after
  `Outcome::Capture` without sending a frame through the window.  `cadence` watch and fixed watch
  `TestBench::frameDt` step does not change.
 
-Frame Profiler (`common/frameprofile.cpp`) is activated in a predetermined way
-`OPENGOTHIC_FRAME_PROFILE`. Records grow in chunks on 4096 attempts: at the border
-only raw aligned memory is allocated, one record is constructed in the frame.
-One attempt takes about 3,07 KiB (3144 byte on Mac), a piece is about 12,3 MiB;
-unused records are not designed or filled in in advance. Upper
-limit - 262 144 attempts (64 piece, about 786 MiB when filled in). Addresses
-stable until the end of the process, including for GPU colbacks after `flush`.
-The old one is growing above the limit `overflow`; the truncated record is rejected.
-Verification - autonomous `gothic-frame-profile-test` (25 000 attempts and separate
- 262 145 process,)available only in build with profiler.
+Set `OPENGOTHIC_FRAME_PROFILE` to an output path to enable the [frame recorder](../OpenGothic/common/frameprofile.cpp).
+Leave it unset to disable recording. The recorder reserves aligned storage for 4,096 attempts
+at a time and constructs one record per attempt. It keeps addresses stable until process
+exit for late worker and GPU callbacks, including callbacks after `flush`. After 262,144
+attempts it increments `overflow` and drops further attempts. Discard truncated profiles.
+
+Each timing zone uses two 32-bit atomic counters for elapsed time and calls.
+One 64-bit atomic stores both time bounds as 32-bit nanosecond offsets from the
+attempt's start. For long intervals or sums that wrap,
+the recorder allocates extra storage for that attempt. CSV timestamps stay absolute
+and elapsed sums include overlapping workers. NPC animation counters store only calls
+and elapsed time. The standalone `gothic-frame-profile-test` checks timestamps, overflow
+and late callbacks in separate runs of 25,000 and 262,145 attempts.
 
 The `parallel_animation` zone is divided into postures NPC (`animation_npc_pass`)
 then the scorching of the head, and the scorching of the (head
@@ -507,6 +510,9 @@ transpose
  `build-perf` build on Ryzen removed after check.
 
 ## Plan and log
+
+- 2026-12-19. Reduced the per-attempt memory cost of CPU timing zones and NPC
+  animation counters. See the [Khorinis allocation profiles](../reports/engine/2026-12-18-physics-streaming/stage-9.md#буферы-геометрии-и-кадровый-профиль).
 
 - 2026-11-25, [#1544](https://github.com/kaifaty/GothicAI/issues/1544):
   the option mode is added to `perf.sh`, where synchronization is already available
