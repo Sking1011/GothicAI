@@ -278,6 +278,7 @@ void Npc::dropActivityCommand() {
     wayPath.clear();
     }
   aiQueue.removeActivity();
+  syncWorldItemRefTracking();
   if(activityEvents.activity->mob)
     owner.mobReservations().release(*this);
   }

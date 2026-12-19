@@ -46,6 +46,7 @@ class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
+struct WorldItemRemovedContract;
 
 class WorldObjects final {
   public:
@@ -235,6 +236,7 @@ class WorldObjects final {
     void           removeItem(Item& it);
     size_t         hasItems(std::string_view tag, size_t itemCls);
     void           onItemRemoved(const Item& itm);
+    size_t         lastItemRemovedVisited() const noexcept { return lastItemRemovedVisitedCount; }
 
     Bullet&        shootBullet(const Item &itmId, const Tempest::Vec3& pos, const Tempest::Vec3& dir, float tgRange, float speed);
     bool           hasActiveProjectileFrom(const Npc& npc) const;
@@ -319,6 +321,7 @@ class WorldObjects final {
     void applyDeferredAnimationState(Npc& npc);
     void removeDeferredAnimation(Npc& npc);
     void drainDeferredAnimations();
+    void applyWorldItemRefState(Npc& npc, bool want);
     void noteNpcRagdoll(Npc& npc, bool active);
     void noteNpcMeleeWindow(Npc& npc, bool active);
     void noteNpcInstanceChange(Npc& npc);
@@ -439,6 +442,7 @@ class WorldObjects final {
     friend struct NpcDefinitionContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
+    friend struct WorldItemRemovedContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
@@ -525,8 +529,10 @@ class WorldObjects final {
     std::vector<Npc*>                  deferredAnimations;
     std::vector<Npc*>                  deferredAnimChanges;
     std::vector<Npc*>                  deferredSyncScratch;
+    std::vector<Npc*>                  worldItemRefNpcs;
     uint64_t                           nextNpcOrderSeq = 0;
     size_t                             lastDeferredSyncVisitedCount = 0;
+    size_t                             lastItemRemovedVisitedCount = 0;
     std::vector<uint64_t>*             deferredSyncOrderProbe = nullptr;
     struct NpcIdProbe final {
       uint64_t               calls         = 0;

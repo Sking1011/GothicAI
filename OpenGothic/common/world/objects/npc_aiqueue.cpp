@@ -19,6 +19,10 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
     return;
   if(queue.size()==0)
     return;
+  struct SyncGuard final {
+    Npc& self;
+    ~SyncGuard() { self.syncWorldItemRefTracking(); }
+    } syncGuard{*this};
   auto act = queue.pop();
   NpcLogicalState::Admission logicalAdmission(*this,act.act);
   switch(act.act) {

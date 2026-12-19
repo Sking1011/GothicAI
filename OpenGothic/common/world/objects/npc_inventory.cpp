@@ -94,6 +94,7 @@ void Npc::onWldItemRemoved(const Item& itm) {
     simpleMovement.nativeItem=nullptr;
   aiQueue.onWldItemRemoved(itm);
   aiQueueOverlay.onWldItemRemoved(itm);
+  syncWorldItemRefTracking();
   }
 
 void Npc::addItem(size_t id, Interactive &chest, size_t count) {

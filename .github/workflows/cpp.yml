@@ -182,6 +182,7 @@ jobs:
             gothic-cluster-voxels-test \
             gothic-world-deferred-anim-contract \
             gothic-world-npcid-contract \
+            gothic-world-item-removed-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -266,6 +267,7 @@ jobs:
             gothic-cluster-voxels-test
             gothic-world-deferred-anim-contract
             gothic-world-npcid-contract
+            gothic-world-item-removed-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
