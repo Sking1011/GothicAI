@@ -316,6 +316,9 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
       FrameProfile::Scope sorting(FrameProfile::Zone::NpcSort);
       invalidateNpcOrder();
       std::sort(npcArr.begin(),npcArr.end(),less);
+      for(size_t i=0; i<npcArr.size(); ++i)
+        npcArr[i]->npcOrderSeq = uint64_t(i);
+      nextNpcOrderSeq = uint64_t(npcArr.size());
       }
     npcSortDirty = false;
     }

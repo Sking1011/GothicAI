@@ -41,6 +41,7 @@ struct PhysicsHandoffState;
 #include "world/wayheights.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -1173,6 +1174,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     friend class NpcLogicalStateContract;
     friend struct NpcDefinitionContract;
     friend struct NpcServerDeedContract;
+    friend struct WorldDeferredAnimContract;
     void      traceCombatGate(std::string_view reason);
     void      traceCombatAttempt(Anim requested, bool accepted, const std::string& before, std::string_view hook);
     std::string combatPoseIdentity() const;
@@ -1336,8 +1338,12 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     uint32_t                       walkWorldEndHandle = ~uint32_t(0);
     uint64_t                       societyWalkPoseClock = 0;
     uint32_t                       societyDispatchIndex = uint32_t(-1);
+    uint64_t                       npcOrderSeq = 0;
+    uint32_t                       deferredAnimIdx = uint32_t(-1);
+    std::atomic<bool>              deferredAnimPendingChange{false};
     std::atomic<bool>              npcCellChangePending{false};
     bool                           npcPassCellChange = false;
+    bool                           inNpcArr = false;
     bool                           inNpcCellMembers = false;
     bool                           cellDeferred = false;
     bool                           inSocietyPoseDebts = false;

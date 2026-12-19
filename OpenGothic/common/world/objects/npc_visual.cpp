@@ -836,16 +836,21 @@ void Npc::updateTransform() {
 void Npc::deferAnimation(uint64_t dt) {
   const bool first = animLodPendingDt==0 && dt!=0;
   animLodPendingDt += dt;
-  if(first)
+  if(first) {
     owner.noteNpcCellChange(*this);
+    owner.noteNpcDeferredAnimation(*this);
+    }
   }
 
 void Npc::deferSocietyAnimation(uint64_t dt) {
-  const bool first = !societyAnimationDebt || animLodPendingDt==0;
+  const bool wasDeferred = animLodPendingDt>0;
+  const bool first = !societyAnimationDebt || !wasDeferred;
   animLodPendingDt += dt;
   societyAnimationDebt = true;
   if(first)
     owner.noteNpcCellChange(*this);
+  if(!wasDeferred && animLodPendingDt>0)
+    owner.noteNpcDeferredAnimation(*this);
   }
 
 void Npc::syncDeferredAnimation() const {
@@ -1016,6 +1021,7 @@ void Npc::updateAnimation(uint64_t dt, bool force, const AnimationLod::View* cov
     dt += animLodPendingDt;
     animLodPendingDt = 0;
     owner.noteNpcCellChange(*this);
+    owner.noteNpcDeferredAnimation(*this);
     }
   if(societyAnimationDebt) {
     societyAnimationDebt = false;

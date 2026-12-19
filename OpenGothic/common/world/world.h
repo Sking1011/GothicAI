@@ -135,6 +135,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     bool                 persistentIdleEnabled() const;
     void                 prepareSocietyTick(uint64_t dt);
     void                 noteNpcCellChange(Npc& npc) { wobj.noteNpcCellChange(npc); }
+    void                 noteNpcDeferredAnimation(Npc& npc) { wobj.noteNpcDeferredAnimation(npc); }
     void                 noteNpcRagdoll(Npc& npc, bool active) { wobj.noteNpcRagdoll(npc,active); }
     void                 noteNpcMeleeWindow(Npc& npc, bool active) { wobj.noteNpcMeleeWindow(npc,active); }
     void                 noteNpcInstanceChange(Npc& npc) { wobj.noteNpcInstanceChange(npc); }
@@ -443,6 +444,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
   private:
     friend class SocietyProjection;
     friend struct WorldDataContract;
+    friend struct WorldDeferredAnimContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;
