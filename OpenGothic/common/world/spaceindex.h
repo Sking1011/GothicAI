@@ -32,6 +32,12 @@ class BaseSpaceIndex {
     Vob*const*         data() const { return arr.data(); }
 
   private:
+    friend struct SpaceIndexContract;
+    struct BuildProbe {
+      uint64_t rebuilds = 0;
+      };
+    static inline thread_local BuildProbe* buildProbe = nullptr;
+
     std::vector<Vob*>  arr;
     std::vector<Vob*>  index;
     std::vector<Vob*>  dynamic;
@@ -39,7 +45,7 @@ class BaseSpaceIndex {
 
     void               buildIndex();
     void               buildIndex(Vob** v, size_t cnt, uint8_t depth);
-    void               sort(Vob** v, size_t cnt, uint8_t component);
+    void               partition(Vob** v, size_t mid, size_t cnt, uint8_t component);
     void               implFind(Vob** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, Vob*));
   };
 
