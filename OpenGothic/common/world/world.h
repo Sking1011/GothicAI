@@ -44,6 +44,7 @@ class MdlVisual;
 class SocietyProjection;
 class ResidentDistrict;
 struct PhysicsNoise;
+struct WorldNpcIdContract;
 struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
@@ -173,6 +174,23 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
 
     void                 load(Serialize& fin );
     void                 save(Serialize& fout);
+
+    class SaveNpcIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = WorldObjects::SaveNpcIndexScope::SmallSaveThreshold;
+
+        explicit SaveNpcIndexScope(const World& world) noexcept
+          : scope(world.wobj) {}
+
+        SaveNpcIndexScope(const World&&) = delete;
+        SaveNpcIndexScope(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope& operator=(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope(SaveNpcIndexScope&&) = delete;
+        SaveNpcIndexScope& operator=(SaveNpcIndexScope&&) = delete;
+
+      private:
+        WorldObjects::SaveNpcIndexScope scope;
+      };
 
     uint32_t             npcId(const Npc* ptr) const;
     Npc*                 npcById(uint32_t id);
@@ -445,6 +463,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend class SocietyProjection;
     friend struct WorldDataContract;
     friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;

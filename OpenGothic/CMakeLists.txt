@@ -1258,6 +1258,17 @@ add_custom_target(check-world-deferred-anim
   COMMAND $<TARGET_FILE:gothic-world-deferred-anim-contract>
   DEPENDS gothic-world-deferred-anim-contract USES_TERMINAL)
 
+# WorldObjects::npcId save-only index contract, equivalence check & small/1k/10k benchmarks (zero Gothic II files).
+add_executable(gothic-world-npcid-contract EXCLUDE_FROM_ALL tests/world_npcid_contract.cpp)
+target_link_libraries(gothic-world-npcid-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-npcid-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-npcid-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-npcid
+  COMMAND $<TARGET_FILE:gothic-world-npcid-contract>
+  DEPENDS gothic-world-npcid-contract USES_TERMINAL)
+
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
 target_link_libraries(gothic-modkit-v2-contract PRIVATE OpenGothic)

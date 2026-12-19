@@ -21,6 +21,8 @@ void WorldObjects::invalidateNpcOrder() {
   idleCadenceInvalid = true;
   npcBodyCandidatesDirty = true;
   latePosesDirty = true;
+  if(activeSaveNpcIndex!=nullptr)
+    activeSaveNpcIndex->invalidate();
   }
 
 void WorldObjects::noteNpcTierChange(Npc& npc) {

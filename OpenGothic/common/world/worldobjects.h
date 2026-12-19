@@ -45,6 +45,7 @@ class MoveTrigger;
 class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
+struct WorldNpcIdContract;
 
 class WorldObjects final {
   public:
@@ -151,6 +152,44 @@ class WorldObjects final {
     void           enableCharacterItems(const Tempest::Vec3& center, float r, bool skipPlaced);
 
     uint32_t       npcId(const Npc *ptr) const;
+
+  private:
+    struct SaveNpcIndex final {
+      static constexpr size_t SmallSaveThreshold = 64;
+      struct Entry final {
+        const Npc* ptr  = nullptr;
+        uint32_t   slot = 0;
+        };
+
+      std::vector<Entry> entries;
+      size_t             mask  = 0;
+      bool               built = false;
+
+      void     invalidate() noexcept;
+      void     build(const WorldObjects& wo);
+      uint32_t lookup(const WorldObjects& wo, const Npc* ptr);
+      uint32_t lookupProbed(const WorldObjects& wo, const Npc* ptr, uint64_t& visited);
+      };
+
+  public:
+    class SaveNpcIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = SaveNpcIndex::SmallSaveThreshold;
+
+        explicit SaveNpcIndexScope(const WorldObjects& wo) noexcept;
+        ~SaveNpcIndexScope() noexcept;
+
+        SaveNpcIndexScope(const WorldObjects&&) = delete;
+        SaveNpcIndexScope(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope& operator=(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope(SaveNpcIndexScope&&) = delete;
+        SaveNpcIndexScope& operator=(SaveNpcIndexScope&&) = delete;
+
+      private:
+        const WorldObjects& owner;
+        SaveNpcIndex        storage;
+        bool                owns = false;
+      };
     Npc*           findNpcByEntityId(modkit::EntityId id) const;
     Interactive*   findInteractiveByEntityId(modkit::EntityId id) const;
     Item*          findItemByEntityId(modkit::EntityId id) const;
@@ -399,6 +438,7 @@ class WorldObjects final {
     friend struct WorldDataContract;
     friend struct NpcDefinitionContract;
     friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
@@ -488,6 +528,19 @@ class WorldObjects final {
     uint64_t                           nextNpcOrderSeq = 0;
     size_t                             lastDeferredSyncVisitedCount = 0;
     std::vector<uint64_t>*             deferredSyncOrderProbe = nullptr;
+    struct NpcIdProbe final {
+      uint64_t               calls         = 0;
+      uint64_t               visited       = 0;
+      uint64_t               elapsedNs     = 0;
+      uint64_t               indexBuilds   = 0;
+      uint64_t               indexBuildNs  = 0;
+      uint64_t               indexBytes    = 0;
+      uint64_t               indexCapacity = 0;
+      std::vector<uint32_t>* recordedIds   = nullptr;
+      };
+    mutable NpcIdProbe*                npcIdProbe         = nullptr;
+    mutable SaveNpcIndex*              activeSaveNpcIndex = nullptr;
+    mutable bool                       saveNpcIndexBypass = false;
 
     std::vector<std::unique_ptr<Npc>>  npcArr;
     std::vector<std::unique_ptr<Npc>>  npcInvalid; // dead or invalid TA
