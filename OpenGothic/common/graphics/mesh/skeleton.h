@@ -56,7 +56,15 @@ class Skeleton final {
 
       RigCacheSlot() = default;
       RigCacheSlot(const RigCacheSlot&) {}
-      RigCacheSlot& operator=(const RigCacheSlot&) { return *this; }
+      RigCacheSlot& operator=(const RigCacheSlot& other) {
+        if(this != &other) {
+          std::lock_guard<std::mutex> lock(mutex);
+          data.reset();
+          bytes = 0;
+          ready.store(false, std::memory_order_release);
+          }
+        return *this;
+        }
       RigCacheSlot(RigCacheSlot&& other) noexcept {
         std::lock_guard<std::mutex> lock(other.mutex);
         data  = std::move(other.data);
