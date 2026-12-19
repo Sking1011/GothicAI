@@ -45,6 +45,7 @@ class MoveTrigger;
 class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
+struct WorldNpcIdContract;
 
 class WorldObjects final {
   public:
@@ -399,6 +400,7 @@ class WorldObjects final {
     friend struct WorldDataContract;
     friend struct NpcDefinitionContract;
     friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
@@ -488,6 +490,12 @@ class WorldObjects final {
     uint64_t                           nextNpcOrderSeq = 0;
     size_t                             lastDeferredSyncVisitedCount = 0;
     std::vector<uint64_t>*             deferredSyncOrderProbe = nullptr;
+    struct NpcIdProbe final {
+      uint64_t calls = 0;
+      uint64_t visited = 0;
+      uint64_t elapsedNs = 0;
+      };
+    mutable NpcIdProbe*                npcIdProbe = nullptr;
 
     std::vector<std::unique_ptr<Npc>>  npcArr;
     std::vector<std::unique_ptr<Npc>>  npcInvalid; // dead or invalid TA

@@ -919,12 +919,34 @@ void WorldObjects::tick(uint64_t dt, uint64_t dtPlayer) {
   }
 
 uint32_t WorldObjects::npcId(const Npc *ptr) const {
-  if(ptr==nullptr)
+  if(npcIdProbe==nullptr) {
+    if(ptr==nullptr)
+      return uint32_t(-1);
+    for(size_t i=0;i<npcArr.size();++i)
+      if(npcArr[i].get()==ptr)
+        return uint32_t(i);
     return uint32_t(-1);
-  for(size_t i=0;i<npcArr.size();++i)
-    if(npcArr[i].get()==ptr)
-      return uint32_t(i);
-  return uint32_t(-1);
+    }
+
+  const auto t0 = std::chrono::steady_clock::now();
+  ++npcIdProbe->calls;
+  uint32_t ret = uint32_t(-1);
+  if(ptr!=nullptr) {
+    uint64_t visited = 0;
+    for(size_t i=0;i<npcArr.size();++i) {
+      ++visited;
+      if(npcArr[i].get()==ptr) {
+        ret = uint32_t(i);
+        break;
+        }
+      }
+    npcIdProbe->visited += visited;
+    }
+  const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now() - t0).count();
+  if(ns>0)
+    npcIdProbe->elapsedNs += static_cast<uint64_t>(ns);
+  return ret;
   }
 
 void WorldObjects::registerNpcEntity(Npc& npc) {

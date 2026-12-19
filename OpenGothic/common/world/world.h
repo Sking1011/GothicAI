@@ -48,6 +48,7 @@ struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
 struct FocusRecord;
+struct WorldNpcIdContract;
 namespace modkit {
 class ContentRegistry;
 class ModHost;
@@ -445,6 +446,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend class SocietyProjection;
     friend struct WorldDataContract;
     friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;
