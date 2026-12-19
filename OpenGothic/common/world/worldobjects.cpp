@@ -227,7 +227,9 @@ void WorldObjects::load(Serialize &fin) {
     auto it = std::make_unique<Item>(owner,fin,Item::T_World);
     if(burningTorch!=size_t(-1) && it->clsId()==burningTorch)
       it=std::make_unique<ItemTorchBurning>(std::move(*it));
+    assert(itemArr.size() < size_t(uint32_t(-1)));
     itemArr.emplace_back(std::move(it));
+    itemArr.back()->itemArrIdx = uint32_t(itemArr.size()-1);
     itemArr.back()->inWorldItems = true;
     items.add(itemArr.back().get());
     }
@@ -2423,31 +2425,37 @@ Item* WorldObjects::addItem(const asset::VItem& vob) {
   }
 
 std::unique_ptr<Item> WorldObjects::takeItem(Item &it) {
-  for(auto& i:itemArr)
-    if(i.get()==&it){
-      auto ret=std::move(i);
-      i = std::move(itemArr.back());
-      itemArr.pop_back();
-      items.del(ret.get());
-      ret->inWorldItems = false;
-      untrackUnenabledNonPlacedItem(*ret);
-      unregisterItemEntity(*ret);
-      ret->setEntityId({});
-      ret->setPhysicsDisable();
-      if(ret->isPlacedItem()) {
-        for(auto& source:placedItems)
-          if(source.item==ret.get()) {
-            source.item=nullptr;
-            break;
-            }
-        ret->placedZenId=uint32_t(-1);
-        ret->placedAllowed=true;
-        placedItemCellsDirty=true;
+  const uint32_t idx = it.itemArrIdx;
+  if(idx==uint32_t(-1) || size_t(idx)>=itemArr.size() || itemArr[idx].get()!=&it)
+    return nullptr;
+
+  auto ret = std::move(itemArr[idx]);
+  const size_t lastIdx = itemArr.size()-1;
+  if(size_t(idx)!=lastIdx) {
+    itemArr[idx] = std::move(itemArr[lastIdx]);
+    itemArr[idx]->itemArrIdx = idx;
+    }
+  itemArr.pop_back();
+  ret->itemArrIdx = uint32_t(-1);
+
+  items.del(ret.get());
+  ret->inWorldItems = false;
+  untrackUnenabledNonPlacedItem(*ret);
+  unregisterItemEntity(*ret);
+  ret->setEntityId({});
+  ret->setPhysicsDisable();
+  if(ret->isPlacedItem()) {
+    for(auto& source:placedItems)
+      if(source.item==ret.get()) {
+        source.item=nullptr;
+        break;
         }
-      onItemRemoved(*ret);
-      return ret;
-      }
-  return nullptr;
+    ret->placedZenId=uint32_t(-1);
+    ret->placedAllowed=true;
+    placedItemCellsDirty=true;
+    }
+  onItemRemoved(*ret);
+  return ret;
   }
 
 void WorldObjects::removeItem(Item &it) {
@@ -2518,7 +2526,9 @@ Item* WorldObjects::addItem(size_t itemInstance, const Tempest::Vec3& pos, const
 
   std::unique_ptr<Item> ptr{new Item(owner,itemInstance,Item::T_World)};
   auto* it=ptr.get();
+  assert(itemArr.size() < size_t(uint32_t(-1)));
   itemArr.emplace_back(std::move(ptr));
+  it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
   items.add(itemArr.back().get());
   trackUnenabledNonPlacedItem(*it);
@@ -2544,7 +2554,9 @@ Item* WorldObjects::addItemDyn(size_t itemInstance, const Tempest::Matrix4x4& po
 
   auto* it=ptr.get();
   it->handle().owner = ownerNpc==size_t(-1) ? 0 : int32_t(ownerNpc);
+  assert(itemArr.size() < size_t(uint32_t(-1)));
   itemArr.emplace_back(std::move(ptr));
+  it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
   items.add(itemArr.back().get());
   if(!it->isDynamic())

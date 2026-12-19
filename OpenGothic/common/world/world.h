@@ -46,6 +46,7 @@ class ResidentDistrict;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
 struct WorldItemRemovedContract;
+struct WorldTakeItemContract;
 struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
@@ -468,6 +469,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend struct WorldNpcIdContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;

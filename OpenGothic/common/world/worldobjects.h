@@ -48,6 +48,7 @@ struct PhysicsNoise;
 struct WorldNpcIdContract;
 struct WorldItemRemovedContract;
 struct WorldPlacedItemsLoadContract;
+struct WorldTakeItemContract;
 
 class WorldObjects final {
   public:
@@ -445,6 +446,7 @@ class WorldObjects final {
     friend struct WorldNpcIdContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;

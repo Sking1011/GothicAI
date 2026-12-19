@@ -136,6 +136,7 @@ class Item : public Vob {
     friend struct NpcDefinitionContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     void                savePhysics(Serialize& fout) const;
     void                restorePhysics(const Tempest::Matrix4x4& matrix, const Tempest::Vec3& velocity,
                                        const Tempest::Vec3& angular, bool sleeping);
@@ -149,6 +150,7 @@ class Item : public Vob {
     uint8_t                        equipped = 0;
     uint8_t                        itSlot   = NSLOT;
     uint32_t                       placedZenId = uint32_t(-1);
+    uint32_t                       itemArrIdx  = uint32_t(-1);
     bool                           placedAllowed = true;
     bool                           inPlacedDynamic = false;
     bool                           inWorldItems = false;

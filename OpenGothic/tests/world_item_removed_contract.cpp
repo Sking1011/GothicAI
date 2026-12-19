@@ -151,6 +151,7 @@ struct WorldItemRemovedContract final {
     if(ptr == nullptr)
       return;
     wo.itemArr.emplace_back(std::move(taken));
+    ptr->itemArrIdx   = uint32_t(wo.itemArr.size() - 1);
     ptr->inWorldItems = true;
     wo.items.add(ptr);
     wo.trackUnenabledNonPlacedItem(*ptr);
@@ -181,8 +182,14 @@ struct WorldItemRemovedContract final {
     for(auto& i : wo.itemArr) {
       if(i.get() == &it) {
         auto ret = std::move(i);
-        i = std::move(wo.itemArr.back());
+        const size_t slot    = size_t(&i - wo.itemArr.data());
+        const size_t lastIdx = wo.itemArr.size() - 1;
+        if(slot != lastIdx) {
+          i = std::move(wo.itemArr[lastIdx]);
+          i->itemArrIdx = uint32_t(slot);
+          }
         wo.itemArr.pop_back();
+        ret->itemArrIdx = uint32_t(-1);
         wo.items.del(ret.get());
         ret->inWorldItems = false;
         wo.untrackUnenabledNonPlacedItem(*ret);
