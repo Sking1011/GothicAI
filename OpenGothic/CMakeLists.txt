@@ -1280,6 +1280,17 @@ add_custom_target(check-world-item-removed
   COMMAND $<TARGET_FILE:gothic-world-item-removed-contract>
   DEPENDS gothic-world-item-removed-contract USES_TERMINAL)
 
+# WorldObjects::loadPlacedItems temporary index contract, error-preservation & paired benchmarks (zero Gothic II files).
+add_executable(gothic-world-placed-items-load-contract EXCLUDE_FROM_ALL tests/world_placed_items_load_contract.cpp)
+target_link_libraries(gothic-world-placed-items-load-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-placed-items-load-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-placed-items-load-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-placed-items-load
+  COMMAND $<TARGET_FILE:gothic-world-placed-items-load-contract>
+  DEPENDS gothic-world-placed-items-load-contract USES_TERMINAL)
+
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
 target_link_libraries(gothic-modkit-v2-contract PRIVATE OpenGothic)

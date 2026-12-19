@@ -183,6 +183,7 @@ jobs:
             gothic-world-deferred-anim-contract \
             gothic-world-npcid-contract \
             gothic-world-item-removed-contract \
+            gothic-world-placed-items-load-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -268,6 +269,7 @@ jobs:
             gothic-world-deferred-anim-contract
             gothic-world-npcid-contract
             gothic-world-item-removed-contract
+            gothic-world-placed-items-load-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
