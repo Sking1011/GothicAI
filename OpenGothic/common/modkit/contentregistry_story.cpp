@@ -306,10 +306,11 @@ bool ContentRegistry::hasTriggerForFunction(std::string_view vobFunction) const 
   return false;
   }
 
-bool ContentRegistry::loadStoryJson(const std::string& modId, std::string_view jsonText, std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject())
+bool ContentRegistry::loadStoryDoc(const std::string& modId, const void* docPtr, std::string& error) {
+  if(docPtr == nullptr)
+    return true;
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject())
     return true; // parse errors already handled by loadDataJson
 
   if(auto chIt = doc.FindMember("chapters"); chIt != doc.MemberEnd() && chIt->value.IsArray()) {

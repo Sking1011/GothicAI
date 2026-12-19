@@ -39,6 +39,14 @@ std::string strOfAny(const rapidjson::Value& obj, const char* key1, const char* 
   return strOf(obj, key2, fallback);
   }
 
+std::string lowerAscii(std::string_view s) {
+  std::string out;
+  out.reserve(s.size());
+  for(char c : s)
+    out.push_back(char(std::tolower(static_cast<unsigned char>(c))));
+  return out;
+  }
+
 bool eqIgnoreCase(std::string_view a, std::string_view b) noexcept {
   if(a.size() != b.size())
     return false;
@@ -243,6 +251,24 @@ const TradeDef* ContentRegistry::findTrade(std::string_view canonicalId) const {
   }
 
 std::vector<const TradeDef*> ContentRegistry::tradesForTrader(std::string_view traderIdOrSymbol) const {
+  if(frozen) {
+    const std::string low = lowerAscii(traderIdOrSymbol);
+    const std::string res = lowerAscii(resolveCanonicalId(traderIdOrSymbol));
+    auto it1 = frozenTradesByTrader.find(low);
+    if(res == low)
+      return it1 != frozenTradesByTrader.end() ? it1->second : std::vector<const TradeDef*>{};
+    auto it2 = frozenTradesByTrader.find(res);
+    if(it1 == frozenTradesByTrader.end())
+      return it2 != frozenTradesByTrader.end() ? it2->second : std::vector<const TradeDef*>{};
+    if(it2 == frozenTradesByTrader.end())
+      return it1->second;
+    std::vector<const TradeDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const TradeDef* a, const TradeDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string targetResolved = resolveCanonicalId(traderIdOrSymbol);
   std::vector<const TradeDef*> out;
   for(const auto& [id, def] : tradesById) {
@@ -261,6 +287,24 @@ const TrophyDef* ContentRegistry::findTrophy(std::string_view canonicalId) const
   }
 
 std::vector<const TrophyDef*> ContentRegistry::trophiesForTarget(std::string_view targetOrSpecies) const {
+  if(frozen) {
+    const std::string low = lowerAscii(targetOrSpecies);
+    const std::string res = lowerAscii(resolveCanonicalId(targetOrSpecies));
+    auto it1 = frozenTrophiesByTarget.find(low);
+    if(res == low)
+      return it1 != frozenTrophiesByTarget.end() ? it1->second : std::vector<const TrophyDef*>{};
+    auto it2 = frozenTrophiesByTarget.find(res);
+    if(it1 == frozenTrophiesByTarget.end())
+      return it2 != frozenTrophiesByTarget.end() ? it2->second : std::vector<const TrophyDef*>{};
+    if(it2 == frozenTrophiesByTarget.end())
+      return it1->second;
+    std::vector<const TrophyDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const TrophyDef* a, const TrophyDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string targetResolved = resolveCanonicalId(targetOrSpecies);
   std::vector<const TrophyDef*> out;
   for(const auto& [id, def] : trophiesById) {
@@ -279,6 +323,24 @@ const PlacementDef* ContentRegistry::findPlacement(std::string_view canonicalId)
   }
 
 std::vector<const PlacementDef*> ContentRegistry::placementsForWorld(std::string_view worldIdOrName) const {
+  if(frozen) {
+    const std::string low = lowerAscii(worldIdOrName);
+    const std::string res = lowerAscii(resolveCanonicalId(worldIdOrName));
+    auto it1 = frozenPlacementsByWorld.find(low);
+    if(res == low)
+      return it1 != frozenPlacementsByWorld.end() ? it1->second : std::vector<const PlacementDef*>{};
+    auto it2 = frozenPlacementsByWorld.find(res);
+    if(it1 == frozenPlacementsByWorld.end())
+      return it2 != frozenPlacementsByWorld.end() ? it2->second : std::vector<const PlacementDef*>{};
+    if(it2 == frozenPlacementsByWorld.end())
+      return it1->second;
+    std::vector<const PlacementDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const PlacementDef* a, const PlacementDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string worldResolved = resolveCanonicalId(worldIdOrName);
   std::vector<const PlacementDef*> out;
   for(const auto& [id, def] : placementsById) {
@@ -297,6 +359,24 @@ const RoutineDef* ContentRegistry::findRoutine(std::string_view canonicalId) con
   }
 
 std::vector<const RoutineDef*> ContentRegistry::routinesForNpc(std::string_view npcIdOrSymbol) const {
+  if(frozen) {
+    const std::string low = lowerAscii(npcIdOrSymbol);
+    const std::string res = lowerAscii(resolveCanonicalId(npcIdOrSymbol));
+    auto it1 = frozenRoutinesByNpc.find(low);
+    if(res == low)
+      return it1 != frozenRoutinesByNpc.end() ? it1->second : std::vector<const RoutineDef*>{};
+    auto it2 = frozenRoutinesByNpc.find(res);
+    if(it1 == frozenRoutinesByNpc.end())
+      return it2 != frozenRoutinesByNpc.end() ? it2->second : std::vector<const RoutineDef*>{};
+    if(it2 == frozenRoutinesByNpc.end())
+      return it1->second;
+    std::vector<const RoutineDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const RoutineDef* a, const RoutineDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string npcResolved = resolveCanonicalId(npcIdOrSymbol);
   std::vector<const RoutineDef*> out;
   for(const auto& [id, def] : routinesById) {
@@ -333,11 +413,14 @@ std::string_view ContentRegistry::findStringText(std::string_view canonicalId,
   return {};
   }
 
-bool ContentRegistry::loadDomainsJson(const std::string& modId, std::string_view jsonText,
-                                      std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject()) {
+bool ContentRegistry::loadDomainsDoc(const std::string& modId, const void* docPtr,
+                                     std::string& error) {
+  if(docPtr == nullptr) {
+    error = "Invalid JSON in mod domain data file";
+    return false;
+    }
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject()) {
     error = "Invalid JSON in mod domain data file";
     return false;
     }

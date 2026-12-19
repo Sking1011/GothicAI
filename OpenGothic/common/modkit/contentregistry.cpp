@@ -854,7 +854,7 @@ bool ContentRegistry::registerStockItem(std::string canonicalId, uint32_t fixedI
     error = "Duplicate item alias ID: " + canonicalId;
     return false;
     }
-  if(itemIdByRuntime.find(fixedId) != itemIdByRuntime.end()) {
+  if(itemByRuntime.find(fixedId) != itemByRuntime.end()) {
     error = "Duplicate stock item runtime ID: " + std::to_string(fixedId);
     return false;
     }
@@ -863,8 +863,9 @@ bool ContentRegistry::registerStockItem(std::string canonicalId, uint32_t fixedI
   def.runtimeId = fixedId;
   def.record    = std::move(record);
   def.ownerMod  = std::string(namespaceOf(def.id));
-  itemIdByRuntime.emplace(fixedId, def.id);
-  itemsById.emplace(def.id, std::move(def));
+  auto [insIt, inserted] = itemsById.emplace(def.id, std::move(def));
+  if(inserted)
+    itemByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -897,11 +898,13 @@ bool ContentRegistry::registerItem(ItemArchetype def, std::string& error) {
       def.defaultProps = ItemInstanceProps{};
     def.defaultProps->unique = true;
     }
-  while(itemIdByRuntime.find(nextModItemId) != itemIdByRuntime.end())
+  while(itemByRuntime.find(nextModItemId) != itemByRuntime.end())
     ++nextModItemId;
-  def.runtimeId = nextModItemId++;
-  itemIdByRuntime.emplace(def.runtimeId, def.id);
-  itemsById.emplace(def.id, std::move(def));
+  const uint32_t rtId = nextModItemId++;
+  def.runtimeId = rtId;
+  auto [insIt, inserted] = itemsById.emplace(def.id, std::move(def));
+  if(inserted)
+    itemByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -1703,11 +1706,11 @@ bool ContentRegistry::loadDataJson(const std::string& modId, std::string_view js
     if(!mergeGuildRules(cfg, error))
       return false;
     }
-  if(!loadV2DataJson(modId, jsonText, error))
+  if(!loadV2DataDoc(modId, &doc, error))
     return false;
-  if(!loadDomainsJson(modId, jsonText, error))
+  if(!loadDomainsDoc(modId, &doc, error))
     return false;
-  return loadStoryJson(modId, jsonText, error);
+  return loadStoryDoc(modId, &doc, error);
   }
 
 bool ContentRegistry::freeze(std::string& error) {
@@ -1778,19 +1781,91 @@ bool ContentRegistry::freeze(std::string& error) {
         removedItemIds.insert(alias);
       }
     }
+  buildFrozenIndices();
   frozen = true;
   return true;
   }
 
+void ContentRegistry::buildFrozenIndices() {
+  clearFrozenIndices();
+  for(const auto& [id, arch] : itemsById) {
+    if(arch.disabled)
+      continue;
+    if(!arch.effects.hotkeyGroup.empty())
+      frozenHotkeyItems[arch.effects.hotkeyGroup].push_back(&arch);
+    if(arch.effects.mapPreset.has_value())
+      frozenMapPresetItems.push_back(&arch);
+    }
+  for(auto& [group, vec] : frozenHotkeyItems) {
+    std::sort(vec.begin(), vec.end(), [](const ItemArchetype* a, const ItemArchetype* b) {
+      if(a->effects.hotkeyPriority != b->effects.hotkeyPriority)
+        return a->effects.hotkeyPriority > b->effects.hotkeyPriority;
+      return a->id < b->id;
+      });
+    }
+  std::sort(frozenMapPresetItems.begin(), frozenMapPresetItems.end(),
+            [](const ItemArchetype* a, const ItemArchetype* b) {
+              if(a->effects.mapPreset->priority != b->effects.mapPreset->priority)
+                return a->effects.mapPreset->priority > b->effects.mapPreset->priority;
+              return a->id < b->id;
+              });
+
+  for(const auto& [id, rec] : recipesById) {
+    if(!rec.disabled && !rec.stationScheme.empty())
+      frozenRecipesByStation[lowerAsciiStr(rec.stationScheme)].push_back(&rec);
+    }
+
+  for(const auto& [id, dlg] : dialogsById) {
+    if(!dlg.disabled && !dlg.npc.empty())
+      frozenDialogsByNpc[dlg.npc].push_back(&dlg);
+    }
+  for(auto& [npcKey, vec] : frozenDialogsByNpc) {
+    std::sort(vec.begin(), vec.end(), [](const DialogDef* a, const DialogDef* b) {
+      if(a->nr != b->nr)
+        return a->nr < b->nr;
+      return a->id < b->id;
+      });
+    }
+
+  auto indexDualKey = [&](auto& indexMap, const auto& srcMap, auto keyFn) {
+    for(const auto& [id, def] : srcMap) {
+      if(def.disabled)
+        continue;
+      const std::string_view raw = keyFn(def);
+      const std::string      low = lowerAsciiStr(raw);
+      indexMap[low].push_back(&def);
+      const std::string resolved = lowerAsciiStr(resolveCanonicalId(raw));
+      if(resolved != low)
+        indexMap[resolved].push_back(&def);
+      }
+    };
+  indexDualKey(frozenTradesByTrader,    tradesById,     [](const TradeDef& d)     -> std::string_view { return d.traderId; });
+  indexDualKey(frozenTrophiesByTarget,  trophiesById,   [](const TrophyDef& d)    -> std::string_view { return d.target; });
+  indexDualKey(frozenPlacementsByWorld, placementsById, [](const PlacementDef& d) -> std::string_view { return d.worldId; });
+  indexDualKey(frozenRoutinesByNpc,     routinesById,   [](const RoutineDef& d)   -> std::string_view { return d.npcId; });
+  }
+
+void ContentRegistry::clearFrozenIndices() {
+  frozenHotkeyItems.clear();
+  frozenMapPresetItems.clear();
+  frozenRecipesByStation.clear();
+  frozenDialogsByNpc.clear();
+  frozenTradesByTrader.clear();
+  frozenTrophiesByTarget.clear();
+  frozenPlacementsByWorld.clear();
+  frozenRoutinesByNpc.clear();
+  }
+
 void ContentRegistry::clear() {
   frozen        = false;
+  clearFrozenIndices();
   clearV2();
   clearDomains();
   clearStory();
   clearUi();
   nextModItemId = ModItemIdBase;
   itemsById.clear();
-  itemIdByRuntime.clear();
+  itemByRuntime.clear();
   removedItemIds.clear();
   recipesById.clear();
   questsById.clear();
@@ -1802,6 +1877,7 @@ void ContentRegistry::clear() {
   modAttitudeOverrideList.clear();
   patchProvenance.clear();
   patchHistoryLog.clear();
+  patchHistoryByTarget.clear();
   }
 
 bool ContentRegistry::mergeGuildRules(const GuildRulesConfig& cfg, std::string& error) {
@@ -1876,10 +1952,8 @@ const ItemArchetype* ContentRegistry::findItem(std::string_view canonicalId) con
   }
 
 const ItemArchetype* ContentRegistry::findItemByRuntimeId(uint32_t runtimeId) const {
-  auto it = itemIdByRuntime.find(runtimeId);
-  if(it == itemIdByRuntime.end())
-    return nullptr;
-  return findItem(it->second);
+  auto it = itemByRuntime.find(runtimeId);
+  return it != itemByRuntime.end() ? it->second : nullptr;
   }
 
 std::optional<uint32_t> ContentRegistry::runtimeIdOfItem(std::string_view canonicalId) const {
@@ -1900,6 +1974,11 @@ const ItemArchetype* ContentRegistry::findItemBySymbolOrId(std::string_view idOr
   }
 
 std::vector<const ItemArchetype*> ContentRegistry::hotkeyItems(std::string_view group) const {
+  if(frozen) {
+    if(auto it = frozenHotkeyItems.find(group); it != frozenHotkeyItems.end())
+      return it->second;
+    return {};
+    }
   std::vector<const ItemArchetype*> out;
   for(const auto& [id, arch] : itemsById) {
     if(!arch.disabled && arch.effects.hotkeyGroup == group)
@@ -1914,6 +1993,8 @@ std::vector<const ItemArchetype*> ContentRegistry::hotkeyItems(std::string_view 
   }
 
 std::vector<const ItemArchetype*> ContentRegistry::mapPresetItems() const {
+  if(frozen)
+    return frozenMapPresetItems;
   std::vector<const ItemArchetype*> out;
   for(const auto& [id, arch] : itemsById) {
     if(!arch.disabled && arch.effects.mapPreset.has_value())
@@ -1966,6 +2047,12 @@ const RecipeDef* ContentRegistry::findRecipe(std::string_view canonicalId) const
   }
 
 std::vector<const RecipeDef*> ContentRegistry::recipesForStation(std::string_view stationScheme) const {
+  if(frozen) {
+    const std::string low = lowerAsciiStr(stationScheme);
+    if(auto it = frozenRecipesByStation.find(low); it != frozenRecipesByStation.end())
+      return it->second;
+    return {};
+    }
   auto eqIgnoreCase = [](std::string_view a, std::string_view b) noexcept {
     if(a.size() != b.size())
       return false;
@@ -2002,6 +2089,11 @@ std::vector<const DialogDef*> ContentRegistry::dialogsForNpc(std::string_view np
   std::string upperNpc(npcSymbol);
   for(char& ch : upperNpc)
     ch = char(std::toupper(static_cast<unsigned char>(ch)));
+  if(frozen) {
+    if(auto it = frozenDialogsByNpc.find(upperNpc); it != frozenDialogsByNpc.end())
+      return it->second;
+    return {};
+    }
   std::vector<const DialogDef*> out;
   for(const auto& [id, dlg] : dialogsById) {
     if(!dlg.disabled && dlg.npc == upperNpc)
@@ -2029,22 +2121,28 @@ void ContentRegistry::recordPatchField(const std::string& modId, std::string_vie
                                        std::string_view op, std::vector<std::string>& warnings) {
   const auto key = std::make_pair(targetId, field);
   std::string prevMod;
-  for(auto it = patchHistoryLog.rbegin(); it != patchHistoryLog.rend(); ++it) {
-    if(it->domain != domain || it->targetId != targetId || !fieldsConflict(it->field, field))
-      continue;
-    if(it->modId != modId) {
-      prevMod = it->modId;
-      warnings.push_back("Patch conflict on " + targetId + "." + field + ": '" + modId +
-                         "' overwrites '" + prevMod + "'");
-      break;
+  if(auto idxIt = patchHistoryByTarget.find(targetId); idxIt != patchHistoryByTarget.end()) {
+    const auto& indices = idxIt->second;
+    for(auto it = indices.rbegin(); it != indices.rend(); ++it) {
+      const auto& rec = patchHistoryLog[*it];
+      if(rec.domain != domain || !fieldsConflict(rec.field, field))
+        continue;
+      if(rec.modId != modId) {
+        prevMod = rec.modId;
+        warnings.push_back("Patch conflict on " + targetId + "." + field + ": '" + modId +
+                           "' overwrites '" + prevMod + "'");
+        break;
+        }
+      if(rec.field == field || isFieldPrefixConflict(rec.field, field))
+        break;
       }
-    if(it->field == field || isFieldPrefixConflict(it->field, field))
-      break;
     }
   patchProvenance[key] = modId;
+  const size_t newIdx = patchHistoryLog.size();
   patchHistoryLog.push_back(PatchProvenanceRecord{
     std::string(domain), targetId, field, std::string(op),
-    modId, std::move(prevMod), static_cast<uint64_t>(patchHistoryLog.size())});
+    modId, std::move(prevMod), static_cast<uint64_t>(newIdx)});
+  patchHistoryByTarget[targetId].push_back(newIdx);
   }
 
 bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const {
@@ -2128,7 +2226,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedItems;
         }
       }
-    staged.itemIdByRuntime.clear();
+    staged.itemByRuntime.clear();
     for(auto& [id, arch] : staged.itemsById) {
       if(findWithAlias(itemsById, id) == itemsById.end()) {
         while(arch.runtimeId == 0u || reserved.count(arch.runtimeId) != 0u)
@@ -2137,7 +2235,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(arch.runtimeId >= ModItemIdBase && arch.runtimeId >= nextId)
         nextId = arch.runtimeId + 1u;
-      staged.itemIdByRuntime[arch.runtimeId] = id;
+      staged.itemByRuntime[arch.runtimeId] = &arch;
       }
     staged.nextModItemId = nextId;
   }
@@ -2153,7 +2251,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedNpcs;
         }
       }
-    staged.npcIdByRuntime.clear();
+    staged.npcByRuntime.clear();
     for(auto& [id, npc] : staged.npcsById) {
       if(findWithAlias(npcsById, id) == npcsById.end()) {
         while(npc.runtimeId == 0u || reserved.count(npc.runtimeId) != 0u)
@@ -2162,7 +2260,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(npc.runtimeId >= ModNpcIdBase && npc.runtimeId >= nextId)
         nextId = npc.runtimeId + 1u;
-      staged.npcIdByRuntime[npc.runtimeId] = id;
+      staged.npcByRuntime[npc.runtimeId] = &npc;
       }
     staged.nextModNpcId = nextId;
   }
@@ -2178,7 +2276,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedSpells;
         }
       }
-    staged.spellIdByRuntime.clear();
+    staged.spellByRuntime.clear();
     for(auto& [id, sp] : staged.spellsById) {
       if(findWithAlias(spellsById, id) == spellsById.end()) {
         while(reserved.count(sp.runtimeId) != 0u)
@@ -2187,7 +2285,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(sp.runtimeId >= ModSpellIdBase && sp.runtimeId >= nextId)
         nextId = sp.runtimeId + 1;
-      staged.spellIdByRuntime[sp.runtimeId] = id;
+      staged.spellByRuntime[sp.runtimeId] = &sp;
       }
     staged.nextModSpellId = nextId;
   }

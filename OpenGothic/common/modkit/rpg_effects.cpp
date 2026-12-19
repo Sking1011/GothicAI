@@ -958,10 +958,16 @@ int32_t ItemEffectRuntime::openMap(Npc& player, const ContentRegistry& registry,
   return 0;
   }
 
+namespace {
+// Keyed by EntityId (instead of raw Npc* pointer) to avoid pointer-reuse ABA; cleared on SpellRuntime::reset().
+thread_local std::unordered_set<EntityId> gStockPrepayHandled;
+} // namespace
+
 // --- SpellRuntime ---
 
 void SpellRuntime::reset() {
   spellRecordCache.clear();
+  gStockPrepayHandled.clear();
   }
 
 SpellRecord SpellRuntime::buildSpellRecord(const SpellDef& def) {
@@ -1317,13 +1323,9 @@ CollideMask SpellRuntime::canNpcCollideWithSpell(Npc& npc, Npc* shooter, int32_t
   return CollideMask(mask);
   }
 
-namespace {
-thread_local std::unordered_set<const Npc*> gStockPrepayHandled;
-} // namespace
-
 int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, bool release, const RpgEffectEnv& env) {
   if(release || manaInvested == 0)
-    gStockPrepayHandled.erase(&npc);
+    gStockPrepayHandled.erase(npc.entityId());
   Item* active = npc.activeWeapon();
   if(active == nullptr || !active->isSpellOrRune())
     return SPL_SENDSTOP;
@@ -1494,7 +1496,7 @@ int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, 
   if((def->preCastMode == "sleep_prepay_state" || def->preCastMode == "inflate_prepay_state") && target != nullptr) {
     // Record that prepay evaluation already ran for this cast (whether it queued the state,
     // applied victim_status, or rejected an immune/swimming/out-of-range target).
-    gStockPrepayHandled.insert(&npc);
+    gStockPrepayHandled.insert(npc.entityId());
     const int32_t g        = int32_t(target->guild());
     const bool    isHuman  = npc.world().guildTraits().has(target->guild(), GuildTraits::Human);
     const bool    isG2     = (def->ownerMod == "base_gothic");
@@ -1517,7 +1519,7 @@ int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, 
   }
 
 void SpellRuntime::executeCast(Npc& npc, Npc* target, Item& item, const RpgEffectEnv& env) {
-  const bool handledByStockPrepay = (gStockPrepayHandled.erase(&npc) > 0);
+  const bool handledByStockPrepay = (gStockPrepayHandled.erase(npc.entityId()) > 0);
   if(env.registry == nullptr)
     return;
   const int32_t spellId = item.spellId();

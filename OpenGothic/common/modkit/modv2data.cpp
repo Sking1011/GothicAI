@@ -312,7 +312,7 @@ bool ContentRegistry::registerStockNpc(std::string canonicalId, uint32_t fixedId
     error = "Duplicate npc alias id: '" + canonicalId + "'";
     return false;
     }
-  if(npcIdByRuntime.find(fixedId) != npcIdByRuntime.end()) {
+  if(npcByRuntime.find(fixedId) != npcByRuntime.end()) {
     error = "Duplicate stock npc runtime id: " + std::to_string(fixedId);
     return false;
     }
@@ -321,8 +321,9 @@ bool ContentRegistry::registerStockNpc(std::string canonicalId, uint32_t fixedId
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
   const std::string key = def.id;
-  npcsById.emplace(key, std::move(def));
-  npcIdByRuntime.emplace(fixedId, key);
+  auto [insIt, inserted] = npcsById.emplace(key, std::move(def));
+  if(inserted)
+    npcByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -349,13 +350,14 @@ bool ContentRegistry::registerNpc(NpcArchetypeDef def, std::string& error) {
     }
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
-  while(npcIdByRuntime.find(nextModNpcId) != npcIdByRuntime.end())
+  while(npcByRuntime.find(nextModNpcId) != npcByRuntime.end())
     ++nextModNpcId;
   const uint32_t rtId = nextModNpcId++;
   def.runtimeId = rtId;
   const std::string key = def.id;
-  npcsById.emplace(key, std::move(def));
-  npcIdByRuntime.emplace(rtId, key);
+  auto [insIt, inserted] = npcsById.emplace(key, std::move(def));
+  if(inserted)
+    npcByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -405,7 +407,7 @@ bool ContentRegistry::registerStockSpell(std::string canonicalId, int32_t fixedI
     error = "Duplicate spell alias id: '" + canonicalId + "'";
     return false;
     }
-  if(spellIdByRuntime.find(fixedId) != spellIdByRuntime.end()) {
+  if(spellByRuntime.find(fixedId) != spellByRuntime.end()) {
     error = "Duplicate stock spell runtime id: " + std::to_string(fixedId);
     return false;
     }
@@ -414,8 +416,9 @@ bool ContentRegistry::registerStockSpell(std::string canonicalId, int32_t fixedI
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
   const std::string key = def.id;
-  spellsById.emplace(key, std::move(def));
-  spellIdByRuntime.emplace(fixedId, key);
+  auto [insIt, inserted] = spellsById.emplace(key, std::move(def));
+  if(inserted)
+    spellByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -442,13 +445,14 @@ bool ContentRegistry::registerSpell(SpellDef def, std::string& error) {
     }
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
-  while(spellIdByRuntime.find(nextModSpellId) != spellIdByRuntime.end())
+  while(spellByRuntime.find(nextModSpellId) != spellByRuntime.end())
     ++nextModSpellId;
   const int32_t rtId = nextModSpellId++;
   def.runtimeId = rtId;
   const std::string key = def.id;
-  spellsById.emplace(key, std::move(def));
-  spellIdByRuntime.emplace(rtId, key);
+  auto [insIt, inserted] = spellsById.emplace(key, std::move(def));
+  if(inserted)
+    spellByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -533,10 +537,8 @@ const NpcArchetypeDef* ContentRegistry::findNpc(std::string_view canonicalId) co
   }
 
 const NpcArchetypeDef* ContentRegistry::findNpcByRuntimeId(uint32_t runtimeId) const {
-  auto it = npcIdByRuntime.find(runtimeId);
-  if(it == npcIdByRuntime.end())
-    return nullptr;
-  return findNpc(it->second);
+  auto it = npcByRuntime.find(runtimeId);
+  return it != npcByRuntime.end() ? it->second : nullptr;
   }
 
 const NpcArchetypeDef* ContentRegistry::findNpcBySymbolOrId(std::string_view idOrSymbol) const {
@@ -571,10 +573,8 @@ const SpellDef* ContentRegistry::findSpell(std::string_view canonicalId) const {
   }
 
 const SpellDef* ContentRegistry::findSpellByRuntimeId(int32_t runtimeId) const {
-  auto it = spellIdByRuntime.find(runtimeId);
-  if(it == spellIdByRuntime.end())
-    return nullptr;
-  return findSpell(it->second);
+  auto it = spellByRuntime.find(runtimeId);
+  return it != spellByRuntime.end() ? it->second : nullptr;
   }
 
 const SpellDef* ContentRegistry::findSpellBySymbolOrId(std::string_view idOrSymbol) const {
@@ -602,10 +602,13 @@ const StatusEffectDef* ContentRegistry::findStatusEffect(std::string_view canoni
   return it != statusesById.end() ? &it->second : nullptr;
   }
 
-bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view jsonText, std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse<rapidjson::kParseValidateEncodingFlag>(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject()) {
+bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr, std::string& error) {
+  if(docPtr == nullptr) {
+    error = "Invalid v2 data JSON for mod '" + modId + "'";
+    return false;
+    }
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject()) {
     error = "Invalid v2 data JSON for mod '" + modId + "'";
     return false;
     }
@@ -1843,10 +1846,10 @@ void ContentRegistry::clearV2() {
   nextModSpellId = ModSpellIdBase;
   worldsById.clear();
   npcsById.clear();
-  npcIdByRuntime.clear();
+  npcByRuntime.clear();
   mobsById.clear();
   spellsById.clear();
-  spellIdByRuntime.clear();
+  spellByRuntime.clear();
   statusesById.clear();
   activeRulesDef      = RulesDef{};
   hasRulesDef         = false;
