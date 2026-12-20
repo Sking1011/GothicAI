@@ -6,9 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include <memory>
 #include <string_view>
-#include <unordered_map>
 
 #include "animation.h"
 #include "animblend.h"
@@ -99,6 +98,7 @@ class XsomaPose final {
     void evaluateOverlays(const OverlayInput* overlays, size_t count, uint64_t tickCount);
     void clearOverlays(bool immediate = false, uint64_t tickCount = 0);
     bool hasActiveOverlays() const;
+    bool hasOverlayStateAllocated() const noexcept { return bool(overlayState); }
     bool isUpperBodyBone(size_t bone) const { return bone < numBones && upperBodyMask[bone] != 0; }
     const asset::AnimationSample* baseSamples() const { return base.data(); }
     const asset::AnimationSample* composedSamples() const { return composedLocal.data(); }
@@ -179,33 +179,25 @@ class XsomaPose final {
                                bool cancelRootMotion = false);
 
   private:
-    struct OverlaySlot final {
-      bool                            active         = false;
-      bool                            stopping       = false;
-      uint32_t                        layer          = 0;
-      const Animation::Sequence*      seq            = nullptr;
-      const Animation::XsomaClipData* clip           = nullptr;
-      uint64_t                        origin         = 0;
-      uint64_t                        driveGen       = 1;
-      uint64_t                        localTimeMs    = 0;
-      uint64_t                        startTick      = 0;
-      uint64_t                        stopStartTick  = 0;
-      uint64_t                        lastTick       = 0;
-      uint64_t                        blendInMs      = 150;
-      uint64_t                        blendOutMs     = 250;
-      float                           fadeFromWeight = 0.f;
-      float                           fadeWeight     = 0.f;
-      float                           stopFromWeight = 0.f;
-      float                           extWeight      = 1.f;
-      AnimBlend                       blend;
-      std::array<asset::AnimationSample, MaxBones> raw{};
-      std::array<asset::AnimationSample, MaxBones> shown{};
-      std::array<uint8_t, MaxBones>                lastKeyed{};
-      std::array<uint8_t, MaxBones>                outgoingMask{};
-      std::array<asset::AnimationSample, MaxBones> outgoingPose{};
-      uint64_t                                     outgoingStartTick  = 0;
-      uint64_t                                     outgoingDurationMs = 0;
-      float                                        outgoingFromWeight = 0.f;
+    friend struct XsomaOverlayLazyContract;
+    struct OverlayState;
+    static size_t overlayStateBytes() noexcept;
+    struct OverlayPtr final {
+      std::unique_ptr<OverlayState> ptr;
+
+      OverlayPtr();
+      ~OverlayPtr();
+      OverlayPtr(const OverlayPtr& other);
+      OverlayPtr& operator=(const OverlayPtr& other);
+      OverlayPtr(OverlayPtr&& other) noexcept;
+      OverlayPtr& operator=(OverlayPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr != nullptr; }
+      OverlayState* get() const noexcept { return ptr.get(); }
+      OverlayState* operator->() const noexcept { return ptr.get(); }
+      OverlayState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      OverlayState& ensure();
       };
 
     void rebuildSkeleton(const Tempest::Matrix4x4& worldPos, float ikFloorY);
@@ -267,8 +259,7 @@ class XsomaPose final {
     AnimBlend returnBlend;
 
     std::array<uint8_t, MaxBones>                upperBodyMask{};
-    std::unordered_map<std::string, std::array<uint8_t, MaxBones>> customMasks;
-    std::array<OverlaySlot, MaxOverlaySlots>     overlaySlots{};
+    OverlayPtr                                   overlayState;
 
     std::array<asset::AnimationSample, MaxBones> bindSamples{};
     std::array<asset::AnimationSample, MaxBones> raw{};
