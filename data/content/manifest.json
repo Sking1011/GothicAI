@@ -1,25 +1,25 @@
 {
   "format_version": 1,
-  "date": "2026-12-14",
+  "date": "2026-12-20",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
   "installed_snapshot": {
     "feed": "play-content",
-    "feed_manifest_sha256": "abb5d3c712ebcd20d434d648b46f37874acd890eb4c07f1638f0d626bf3a3662",
+    "feed_manifest_sha256": "01216c14c0c64a6ec57f6a4bdfb6220b89d9c1fd9f05a013504fb7654c35dec1",
     "object_layout": "objects/<sha256>",
     "file_record": [
       "sha256",
       "bytes"
     ],
-    "files": 948,
-    "bytes": 1114308468,
-    "unique_objects": 912,
+    "files": 956,
+    "bytes": 1244325187,
+    "unique_objects": 920,
     "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
       "unchanged_index_entries": {
-        "materials": 115,
+        "materials": 114,
         "meshes": 241
       },
       "installed_index_entries": {
@@ -30,7 +30,7 @@
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 375,
+      "additional_installed_files_outside_staged_runtime_paths": 383,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
@@ -42,9 +42,12 @@
       "removed_index_entries": {
         "materials": 14
       },
-      "removed_hashed_payloads": 42
+      "removed_hashed_payloads": 42,
+      "modified_index_entries": {
+        "materials": 1
+      }
     },
-    "feed_published_at": "2026-12-08T23:37:45+03:00"
+    "feed_published_at": "2026-12-13T22:31:16+03:00"
   },
   "decisions": {
     "accepted": "Recorded user acceptance or inclusion of the identified asset.",
@@ -4813,6 +4816,77 @@
           2849559
         ]
       }
+    },
+    "music-k1": {
+      "decision": "installed_under_review",
+      "evidence": [
+        "scripts/content/music/README.md",
+        "scripts/content/music/k1.py",
+        "docs/content-delivery.md"
+      ],
+      "note": "K1 v1.1 from music-k1-v1.1. The tower descent and Lobart's farm have individual day and night themes and share the regional threat and combat cues. Installed on the project Mac at the user's request. Final selection is open.",
+      "files": {
+        "music.d/k1.json": [
+          "af571b56de95c47b45edb7d99a80f58f8e9d7dd9e520c86398c7d19643d41b42",
+          5015
+        ],
+        "music/K1.07D.wav": [
+          "e71443e7348d4e2dd0296f33b02ba571133992104386e7e9d54e7c6d545a68ad",
+          27264044
+        ],
+        "music/K1.07N.wav": [
+          "f7b2c8c008b7152c50a4731303a347740b4d3953e4fc935f1ab9fbfbe0c63075",
+          23808044
+        ],
+        "music/K1.08D.wav": [
+          "38b66c00f69baf55bd6c25954d9ff633e2e01da3d43b458cf78f59d5e1e4cbca",
+          26112044
+        ],
+        "music/K1.08N.wav": [
+          "1852590b40bda55d16f0f8e86f12a6f258d33349f65c01daccc3b861da29556e",
+          22656044
+        ],
+        "music/K1F.wav": [
+          "bda1c1112a9c03a0104e46ff779a19618292099fa50388bb052278e49cc34083",
+          13824044
+        ],
+        "music/K1T.wav": [
+          "e8dd034dd01ee1153d664f484744c28d15f7a51d282436a80d2bc9a6d31b8c28",
+          8064044
+        ]
+      },
+      "entries": [
+        "K107_DAY_FGT",
+        "K107_DAY_STD",
+        "K107_DAY_THR",
+        "K107_NGT_FGT",
+        "K107_NGT_STD",
+        "K107_NGT_THR",
+        "K108_DAY_FGT",
+        "K108_DAY_STD",
+        "K108_DAY_THR",
+        "K108_NGT_FGT",
+        "K108_NGT_STD",
+        "K108_NGT_THR"
+      ]
+    },
+    "music-s01": {
+      "decision": "installed_under_review",
+      "evidence": [
+        "scripts/content/music/README.md",
+        "scripts/content/music/start.py",
+        "docs/content-delivery.md"
+      ],
+      "note": "S01 First Glint v1 from music-s01-v1. The user selected the full 43.143-second version for the project Mac. Plays once at startup before the current theme. Final acceptance is open.",
+      "files": {
+        "music/GAMESTART.WAV": [
+          "5a34102a860f175efcbf7dc40522f9fa3557117a572105584d15ccafd4f6be21",
+          8283440
+        ]
+      },
+      "entries": [
+        "GAMESTART.WAV"
+      ]
     }
   },
   "staging_only": {

@@ -1,0 +1,4 @@
+interface:
+  display_name: "GothicAI Music"
+  short_description: "Compose original GothicAI themes and stage adaptive music"
+  default_prompt: "Use $compose-music to write original day and night themes for a GothicAI location and render a local listening preview."

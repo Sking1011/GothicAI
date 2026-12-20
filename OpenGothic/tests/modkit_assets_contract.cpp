@@ -1807,7 +1807,29 @@ void testStreamMusicProvider(const fs::path& oggPath,
     CHECK(followPeak    >= 6500 && followPeak    <= 9500);
   }
 
-  std::cout << "PASS: StreamMusicProvider (.ogg minivorbis, .wav PCM16, loop wrap, IMMEDIATE/BEAT/MEASURE crossfade)\n";
+  // The startup cue ends three frames into a block. Only the final area
+  // request may follow, starting at its first sample without a crossfade.
+  {
+    const auto intro = scratchDir / "startup.wav";
+    const auto area  = scratchDir / "area.wav";
+    writeSegmentedWav16(intro, 44100, 2, {{7, 11025., 6000}});
+    writeSegmentedWav16(area, 44100, 2, {{2, 0., 0}, {8, 11025., 9000}});
+    StreamMusicProvider music;
+    music.playStartup(intro);
+    CHECK(music.playFile(wavPath));
+    music.renderSound(pcm.data(), 4);
+    CHECK(pcm[2]==6000 && pcm[6]==-6000);
+    music.setEnabled(false);
+    music.renderSound(pcm.data(), 4);
+    CHECK(std::all_of(pcm.begin(), pcm.begin()+8, [](int16_t s) { return s==0; }));
+    music.setEnabled(true);
+    CHECK(music.playFile(area));
+    music.renderSound(pcm.data(), 8);
+    CHECK(pcm[2]==6000 && pcm[4]!=0);
+    CHECK(pcm[6]==0 && pcm[8]==0 && pcm[12]==-9000 && pcm[13]==-9000);
+  }
+
+  std::cout << "PASS: StreamMusicProvider (.ogg minivorbis, .wav PCM16, startup, loop wrap, IMMEDIATE/BEAT/MEASURE crossfade)\n";
   }
 
 void verifyLoadedOverlayDefinitions(Gothic& gothic,
@@ -2153,6 +2175,18 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
   writeTextFile(modBDir / "mod.json",
                 R"({"id":"mod_b","version":"1.0.0","sdk_api":"^2.0","dependencies":["mod_a"],"state_schema":1})");
   writeOverlayAssetFixture(repoRoot, modBDir, false);
+  writeTextFile(modBDir / "content" / "music.d" / "03_road.json", R"({
+    "themes": {
+      "PATH_DAY_STD": {"file":"shared_theme.wav"},
+      "PATH_NGT_STD": {"file":"theme_b.wav","vol":0,"transSubType":"IMMEDIATE"},
+      "PATH_DAY_THR": {"file":"theme_b.wav"},
+      "PATH_NGT_THR": {"file":"theme_b.wav"},
+      "PATH_DAY_FGT": {"file":"theme_b.wav"},
+      "PATH_NGT_FGT": {"file":"theme_b.wav"}
+    },
+    "areas": [{"world":"test.zen","tag":"path","min":[-50,0,20],"max":[50,100,70]}],
+    "phraseEndsMs": {"shared_theme.wav":[1000],"theme_b.wav":[900]}
+  })");
   // Same-file theme asset for StreamMusicProvider::playTheme {0, 0} fast-path verification
   writeSegmentedWav16(modBDir / "content" / "music" / "same_file_theme.wav", 44100u, 2u, {
     { 11025u,   0.0,     0 },
@@ -2423,6 +2457,33 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
     CHECK(updatedInPlace);
     const int32_t sustainPeak = peakInChunk(4096u);
     CHECK(sustainPeak >= 6500 && sustainPeak <= 9500);
+
+    // At 44.1 kHz a quiet night track must wait for the 1 s daytime cadence.
+    const auto& defs = Gothic::musicDef();
+    CHECK(defs.areas().size()==1u && defs.areas().front().tag=="PATH" && defs.areas().front().world=="TEST.ZEN");
+    const auto* day = defs["PATH_DAY_STD"];
+    const auto* night = defs["PATH_NGT_STD"];
+    CHECK(day!=nullptr && night!=nullptr);
+    if(day==nullptr || night==nullptr)
+      return;
+    StreamMusicProvider path(44100u, 2u);
+    path.playTheme(*day, GameMusic::Day);
+    auto audible = [&]() {
+      path.renderSound(buf.data(),441u);
+      return std::any_of(buf.begin(),buf.begin()+882,[](int16_t v) { return v!=0; });
+      };
+    for(int attempt=0; attempt<200 && !audible(); ++attempt)
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    path.playTheme(*night, GameMusic::Ngt);
+    for(int i=0; i<98; ++i) {
+      CHECK(audible());
+      if(i<15)
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+      }
+    bool quiet = false;
+    for(int i=0; i<10 && !quiet; ++i)
+      quiet = !audible();
+    CHECK(quiet);
   }
 
   std::cout << "PASS: Standalone mode (zero G2 files: SFX, music, VFX, particles, cameras, FightAi, fonts, video, anim overrides)\n";

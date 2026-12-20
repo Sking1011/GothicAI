@@ -99,6 +99,32 @@ bool parseTransitionType(const Json& v, Def::MusicTransitionType& out) {
   return false;
   }
 
+MusicDefinitions::Area parseArea(const Json& row) {
+  MusicDefinitions::Area area;
+  if(!row.IsObject() || !row.HasMember("world") || !row["world"].IsString() ||
+     !row.HasMember("tag") || !row["tag"].IsString())
+    throw std::runtime_error("music area needs a world and tag");
+  area.world = Resources::toUpperAscii({row["world"].GetString(),row["world"].GetStringLength()});
+  area.tag   = Resources::toUpperAscii({row["tag"].GetString(),row["tag"].GetStringLength()});
+  if(area.world.empty() || area.tag.empty())
+    throw std::runtime_error("empty music area world or tag");
+  auto readPoint = [&](const char* key, std::array<float,3>& point) {
+    if(!row.HasMember(key) || !row[key].IsArray() || row[key].Size()!=3)
+      throw std::runtime_error("expected three music area coordinates for " + area.tag);
+    for(unsigned i=0; i<3; ++i) {
+      if(!row[key][i].IsNumber() || !std::isfinite(row[key][i].GetFloat()))
+        throw std::runtime_error("invalid music area coordinate for " + area.tag);
+      point[i] = row[key][i].GetFloat();
+      }
+    };
+  readPoint("min",area.min);
+  readPoint("max",area.max);
+  for(unsigned i=0; i<3; ++i)
+    if(area.min[i]>=area.max[i])
+      throw std::runtime_error("empty music area for " + area.tag);
+  return area;
+  }
+
 } // namespace
 
 MusicDefinitions::MusicDefinitions() {
@@ -373,8 +399,38 @@ void MusicDefinitions::overlayFile(const fs::path& file) {
     if(doc.IsArray()) {
       applyContainer(doc, false);
       } else if(doc.IsObject()) {
-      if(doc.HasMember("themes"))
+      if(doc.HasMember("themes")) {
         applyContainer(doc["themes"], false);
+        if(doc.HasMember("phraseEndsMs")) {
+          if(!doc["phraseEndsMs"].IsObject())
+            throw std::runtime_error("phraseEndsMs must map files to lists of times");
+          for(auto& row : doc["phraseEndsMs"].GetObject()) {
+            std::string name(row.name.GetString(), row.name.GetStringLength());
+            if(name.empty() || !isSafeRelativeMusicPath(name) || !row.value.IsArray())
+              throw std::runtime_error("invalid phrase list for " + name);
+            std::vector<uint32_t> times;
+            for(auto& t : row.value.GetArray()) {
+              if(!t.IsUint() || t.GetUint()==0 || (!times.empty() && t.GetUint()<=times.back()))
+                throw std::runtime_error("expected increasing positive phrase times for " + name);
+              times.push_back(t.GetUint());
+              }
+            exits[name] = std::move(times);
+            }
+          }
+        if(doc.HasMember("areas")) {
+          if(!doc["areas"].IsArray())
+            throw std::runtime_error("music areas must be an array");
+          for(auto& row : doc["areas"].GetArray()) {
+            auto area = parseArea(row);
+            for(auto suffix : {"_DAY_STD","_DAY_THR","_DAY_FGT","_NGT_STD","_NGT_THR","_NGT_FGT"}) {
+              auto theme = (*this)[area.tag+suffix];
+              if(theme==nullptr || theme->file.empty())
+                throw std::runtime_error("missing music theme " + area.tag + suffix);
+              }
+            musicAreas.emplace_back(std::move(area));
+            }
+          }
+        }
       else if(doc.HasMember("music"))
         applyContainer(doc["music"], false);
       else
@@ -386,6 +442,11 @@ void MusicDefinitions::overlayFile(const fs::path& file) {
   catch(const std::exception& e) {
     Tempest::Log::e("music definitions: ", FileUtil::pathToUtf8(file), ": ", e.what());
     }
+  }
+
+std::vector<uint32_t> MusicDefinitions::phraseEnds(std::string_view file) const {
+  const auto it = exits.find(file);
+  return it==exits.end() ? std::vector<uint32_t>{} : it->second;
   }
 
 const Def::MusicTheme* MusicDefinitions::operator[](std::string_view name) const {

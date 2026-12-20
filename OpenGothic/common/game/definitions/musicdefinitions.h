@@ -2,6 +2,7 @@
 
 #include "musicdefinitiondata.h"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -12,6 +13,13 @@
 class MusicDefinitions final {
   public:
     MusicDefinitions();
+
+    struct Area {
+      std::string world, tag;
+      std::array<float,3> min, max;
+      };
+    const std::vector<Area>& areas() const { return musicAreas; }
+    std::vector<uint32_t> phraseEnds(std::string_view file) const;
 
     const Def::MusicTheme* operator[](std::string_view name) const;
     std::pair<uint64_t, uint64_t> loopBounds(const Def::MusicTheme& theme) const;
@@ -28,4 +36,6 @@ class MusicDefinitions final {
     MusicDefinitionData::Themes   themes;
     std::vector<LoopBounds>       bounds;
     std::map<std::string, size_t> byName;
+    std::vector<Area>             musicAreas;
+    std::map<std::string, std::vector<uint32_t>, std::less<>> exits;
   };
