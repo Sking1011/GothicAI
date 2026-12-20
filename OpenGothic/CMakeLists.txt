@@ -1152,6 +1152,15 @@ endif()
   add_custom_target(check-small-rigs
     COMMAND $<TARGET_FILE:gothic-small-rigs-contract>
     DEPENDS gothic-small-rigs-contract USES_TERMINAL)
+  # Lazy Pose::ArcheryIkState (Aim + AimWalk + BowDraw + QuiverHand): footprint, 0-alloc idle/non-archer invariants, first-use/reuse, #2274 preservation, rebind/copy/save parity & paired before/after benchmark; no game data.
+  add_executable(gothic-pose-archery-lazy-contract EXCLUDE_FROM_ALL tests/pose_archery_lazy_contract.cpp)
+  target_link_libraries(gothic-pose-archery-lazy-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-pose-archery-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-pose-archery-lazy
+    COMMAND $<TARGET_FILE:gothic-pose-archery-lazy-contract>
+    DEPENDS gothic-pose-archery-lazy-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

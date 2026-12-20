@@ -155,6 +155,7 @@ class BowDraw final {
     static void    setReleaseEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
+    static bool    isValidFor(const Skeleton* sk);
     bool           isValid() const { return rig != nullptr; }
     // the bones the grab pose is taken of: the chest, the hand, the elbow (the forearm)
     bool           grabNodes(size_t& chest, size_t& hand, size_t& elbow) const;
@@ -187,6 +188,7 @@ class BowDraw final {
     // after Aim: the hand to the string; in the reload round the head to the quiver and back
     void           apply(Tempest::Matrix4x4* tr, size_t numBones);
     void           probe(Probe& p) const;
+    static void    probeDefault(const Skeleton* sk, Probe& p);
 
     static constexpr float FollowTime = 0.3f; // seconds the hand follows through after the shot
     // the string let go as hard as the shot was (the morph of the release: S_LOOSE): 0.4..1 by the kick
@@ -201,6 +203,7 @@ class BowDraw final {
 
     struct Rig;
     static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static std::shared_ptr<const Rig> cachedRig(const Skeleton* sk);
 
     size_t              rigNodeCount() const noexcept;
     bool                hasBodyTree() const noexcept;

@@ -53,6 +53,8 @@ class AimWalk final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
+    static bool    isValidFor(const Skeleton* sk);
+    static bool    isUsableSequence(const Skeleton* sk, const Animation::Sequence* legs);
     bool           isValid() const { return rig != nullptr; }
     bool           isActive() const { return rig != nullptr && (weight>0.f || stopping) && seq!=nullptr; }
     bool           isStopping() const { return rig != nullptr && stopping; }
@@ -70,6 +72,7 @@ class AimWalk final {
     void           apply(Tempest::Matrix4x4* tr, size_t numBones, const asset::AnimationSample* base,
                          const Tempest::Matrix4x4& m);
     void           probe(Probe& p) const;
+    static void    probeDefault(const Skeleton* sk, Probe& p);
     // Final contacts, after FootIk. Rebuilds within one update share the same previous frame.
     void           captureFeet(const Tempest::Matrix4x4* tr, size_t numBones);
     void           constrainFoot(size_t leg, Tempest::Vec3& target) const;
@@ -82,6 +85,7 @@ class AimWalk final {
     friend struct AimWalkRigContract;
     struct Rig;
     static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static std::shared_ptr<const Rig> cachedRig(const Skeleton* sk);
 
     float          cycle() const;                 // ms
     float          rate() const;                  // the cycle's time per real time

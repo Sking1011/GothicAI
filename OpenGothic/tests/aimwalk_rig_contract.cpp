@@ -1096,13 +1096,17 @@ void testFootprintAndAllocationSharing() {
   require(skel45.aimWalkRigCache().cachedBytes() == rigBytes45,
           "repeated binds must not grow cached Rig memory");
 
-  // Multiple Pose instances share the exact AimWalk::Rig*, and same-skeleton Pose::setSkeleton() does 0 allocs
+  // Multiple Pose instances keep ArcheryIkState unallocated while idle, share Skeleton's cached AimWalk::Rig*
+  // once active, and same-skeleton Pose::setSkeleton() does 0 allocs
   Pose p1, p2;
   p1.setSkeleton(&skel45);
   p2.setSkeleton(&skel45);
-  require(AimWalkRigContract::rigPtr(p1.aimWalk()) == AimWalkRigContract::rigPtr(w45_1) &&
-          AimWalkRigContract::rigPtr(p2.aimWalk()) == AimWalkRigContract::rigPtr(w45_1),
-          "Pose::aimWalk() must share Skeleton's cached AimWalk::Rig across instances");
+  require(!p1.hasArcheryIkAllocated() && !p2.hasArcheryIkAllocated(),
+          "Pose::setSkeleton must keep ArcheryIkState unallocated");
+  require(p1.isAimWalkValid() && p2.isAimWalkValid(),
+          "Pose bound to 45-bone rig must report isAimWalkValid()");
+  require(!p1.hasArcheryIkAllocated() && !p2.hasArcheryIkAllocated(),
+          "Pose::isAimWalkValid() must not allocate ArcheryIkState");
   uint64_t poseSameAllocs = 0, poseSameBytes = 0;
   {
     ScopedAllocCounter counter(poseSameAllocs, poseSameBytes);
@@ -1132,8 +1136,8 @@ void testFootprintAndAllocationSharing() {
 
   // Pose copy ctor & bound-idle Pose copy assignment with reused BoneSlab
   Pose pCopyCtor(p1);
-  require(AimWalkRigContract::rigPtr(pCopyCtor.aimWalk()) == AimWalkRigContract::rigPtr(p1.aimWalk()),
-          "Pose copy ctor must share AimWalk::Rig pointer");
+  require(!pCopyCtor.hasArcheryIkAllocated() && pCopyCtor.isAimWalkValid(),
+          "bound-idle Pose copy ctor must keep ArcheryIkState unallocated and valid");
   uint64_t poseAssignAllocs = 0, poseAssignBytes = 0;
   {
     ScopedAllocCounter counter(poseAssignAllocs, poseAssignBytes);
@@ -1143,8 +1147,39 @@ void testFootprintAndAllocationSharing() {
     require(poseAssignAllocs == 0 && poseAssignBytes == 0,
             "bound-idle Pose copy assignment with reused BoneSlab must perform 0 total heap allocations");
     }
-  require(AimWalkRigContract::rigPtr(p2.aimWalk()) == AimWalkRigContract::rigPtr(p1.aimWalk()),
-          "Pose copy assignment must share AimWalk::Rig pointer");
+  require(!p2.hasArcheryIkAllocated() && p2.isAimWalkValid(),
+          "bound-idle Pose copy assignment must keep ArcheryIkState unallocated and valid");
+
+  // Active Pose instances & copies share Skeleton's cached AimWalk::Rig*
+  {
+    const WalkFixture fxShare(makeHumanoidSkeleton(45, "AIMWALK_SHARE_45.MDS"), true);
+    AimWalk wRef;
+    wRef.setSkeleton(&fxShare.skeleton);
+    Pose pActive1, pActive2;
+    pActive1.setSkeleton(&fxShare.skeleton);
+    pActive2.setSkeleton(&fxShare.skeleton);
+    AimWalk::Input win{};
+    win.active = true;
+    win.legs   = &fxShare.sequence;
+    win.walk   = 1.f;
+    win.dt     = 33;
+    require(pActive1.updateAimWalk(win) && pActive2.updateAimWalk(win),
+            "active Pose::updateAimWalk must allocate and activate AimWalk");
+    require(pActive1.hasArcheryIkAllocated() && pActive2.hasArcheryIkAllocated(),
+            "active Pose::updateAimWalk must allocate ArcheryIkState");
+    require(AimWalkRigContract::rigPtr(pActive1.aimWalk()) == AimWalkRigContract::rigPtr(wRef) &&
+            AimWalkRigContract::rigPtr(pActive2.aimWalk()) == AimWalkRigContract::rigPtr(wRef),
+            "active Pose::aimWalk() must share Skeleton's cached AimWalk::Rig across instances");
+    Pose pActiveCopy(pActive1);
+    require(pActiveCopy.hasArcheryIkAllocated() &&
+            AimWalkRigContract::rigPtr(pActiveCopy.aimWalk()) == AimWalkRigContract::rigPtr(pActive1.aimWalk()),
+            "active Pose copy ctor must share AimWalk::Rig pointer");
+    Pose pActiveAssign;
+    pActiveAssign = pActive1;
+    require(pActiveAssign.hasArcheryIkAllocated() &&
+            AimWalkRigContract::rigPtr(pActiveAssign.aimWalk()) == AimWalkRigContract::rigPtr(pActive1.aimWalk()),
+            "active Pose copy assignment must share AimWalk::Rig pointer");
+  }
 
   // Cold & warm 65-bone bind
   AimWalk w65_1, w65_2;
@@ -1515,11 +1550,15 @@ void testSubtreeAndFunctionalParity() {
     for(size_t i = 0; i < pActive.boneCount(); ++i)
       require(matricesExact(pLoaded.bone(i), pActive.bone(i)),
               "loaded Pose must restore saved bone transforms bit-for-bit");
-    require(pLoaded.aimWalk().isValid() && !pLoaded.aimWalk().isActive() &&
+    require(!pLoaded.hasArcheryIkAllocated() &&
+            pLoaded.isAimWalkValid() && !pLoaded.aimWalk().isActive() &&
             !pLoaded.aimWalk().isStopping() && pLoaded.aimWalk().blendWeight() == 0.f,
             "loaded Pose must not persist transient AimWalk runtime state");
     require(vec3Exact(pLoaded.animMoveSpeed(1000, 33), Tempest::Vec3{}),
             "loaded idle Pose must report zero animMoveSpeed");
+    require(pLoaded.updateAimWalk(win) &&
+            AimWalkRigContract::rigPtr(pLoaded.aimWalk()) == AimWalkRigContract::rigPtr(pActive.aimWalk()),
+            "reactivated loaded Pose must share Skeleton's cached AimWalk::Rig");
 
     // Rebinding Pose::aimWalk via setSkeleton(nullptr) -> setSkeleton(&skel) produces exact idle save bytes
     pActive.setSkeleton(nullptr);

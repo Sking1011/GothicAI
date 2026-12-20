@@ -357,15 +357,23 @@ bool BowDraw::hasHeadTree() const noexcept {
   return rig != nullptr && rig->headTree.count != 0;
   }
 
-void BowDraw::setSkeleton(const Skeleton* sk) {
-  *this = BowDraw();
+std::shared_ptr<const BowDraw::Rig> BowDraw::cachedRig(const Skeleton* sk) {
   if(sk==nullptr)
-    return;
-  rig = sk->bowDrawRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    return nullptr;
+  return sk->bowDrawRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
     auto built = buildRig(sk);
     outBytes = built ? built->memoryBytes() : 0;
     return built;
     });
+  }
+
+bool BowDraw::isValidFor(const Skeleton* sk) {
+  return cachedRig(sk)!=nullptr;
+  }
+
+void BowDraw::setSkeleton(const Skeleton* sk) {
+  *this = BowDraw();
+  rig = cachedRig(sk);
   }
 
 bool BowDraw::grabNodes(size_t& c, size_t& h, size_t& e) const {
@@ -1007,6 +1015,12 @@ void BowDraw::probe(Probe& p) const {
   p.led        = rq.led;
   p.wrist      = rq.wrist;
   p.elbow      = rq.elbow;
+  }
+
+void BowDraw::probeDefault(const Skeleton* sk, Probe& p) {
+  BowDraw def;
+  def.rig = cachedRig(sk);
+  def.probe(p);
   }
 
 void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const Vec3& axis) {

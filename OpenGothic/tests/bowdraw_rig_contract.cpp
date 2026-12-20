@@ -1799,13 +1799,17 @@ void testFootprintAndAllocationSharing() {
   require(skel45.bowDrawRigCache().cachedBytes() == rigBytes45,
           "repeated binds must not grow cached Rig memory");
 
-  // Multiple Pose instances share the exact BowDraw::Rig*, and same-skeleton Pose::setSkeleton() does 0 allocs
+  // Multiple Pose instances keep ArcheryIkState unallocated while idle, share Skeleton's cached BowDraw::Rig*
+  // once active, and same-skeleton Pose::setSkeleton() does 0 allocs
   Pose p1, p2;
   p1.setSkeleton(&skel45);
   p2.setSkeleton(&skel45);
-  require(BowDrawRigContract::rigPtr(p1.bowDrawIk()) == BowDrawRigContract::rigPtr(bd45_1) &&
-          BowDrawRigContract::rigPtr(p2.bowDrawIk()) == BowDrawRigContract::rigPtr(bd45_1),
-          "Pose::bowDrawIk() must share Skeleton's cached BowDraw::Rig across instances");
+  require(!p1.hasArcheryIkAllocated() && !p2.hasArcheryIkAllocated(),
+          "Pose::setSkeleton must keep ArcheryIkState unallocated");
+  require(p1.isBowDrawValid() && p2.isBowDrawValid(),
+          "Pose bound to 45-bone rig must report isBowDrawValid()");
+  require(!p1.hasArcheryIkAllocated() && !p2.hasArcheryIkAllocated(),
+          "Pose::isBowDrawValid() must not allocate ArcheryIkState");
   require(BowDrawRigContract::heldCap(p1.bowDrawIk()) == 0 && BowDrawRigContract::ownCap(p1.bowDrawIk()) == 0,
           "Pose::setSkeleton must keep BowDraw lazy matrix buffers at 0 capacity");
   uint64_t poseSameAllocs = 0, poseSameBytes = 0;
@@ -1839,8 +1843,8 @@ void testFootprintAndAllocationSharing() {
 
   // Pose copy ctor & bound-idle Pose copy assignment with reused BoneSlab
   Pose pCopyCtor(p1);
-  require(BowDrawRigContract::rigPtr(pCopyCtor.bowDrawIk()) == BowDrawRigContract::rigPtr(p1.bowDrawIk()),
-          "Pose copy ctor must share BowDraw::Rig pointer");
+  require(!pCopyCtor.hasArcheryIkAllocated() && pCopyCtor.isBowDrawValid(),
+          "bound-idle Pose copy ctor must keep ArcheryIkState unallocated and valid");
   uint64_t poseAssignAllocs = 0, poseAssignBytes = 0;
   {
     ScopedAllocCounter counter(poseAssignAllocs, poseAssignBytes);
@@ -1850,8 +1854,29 @@ void testFootprintAndAllocationSharing() {
     require(poseAssignAllocs == 0 && poseAssignBytes == 0,
             "bound-idle Pose copy assignment with reused BoneSlab must perform 0 total heap allocations");
     }
-  require(BowDrawRigContract::rigPtr(p2.bowDrawIk()) == BowDrawRigContract::rigPtr(p1.bowDrawIk()),
-          "Pose copy assignment must share BowDraw::Rig pointer");
+  require(!p2.hasArcheryIkAllocated() && p2.isBowDrawValid(),
+          "bound-idle Pose copy assignment must keep ArcheryIkState unallocated and valid");
+
+  // Active Pose instances & copies share Skeleton's cached BowDraw::Rig*
+  {
+    const BowDraw::Input activeDraw = makeDrawInput(16, 0.5f);
+    require(p1.updateBowDraw(activeDraw) && p2.updateBowDraw(activeDraw),
+            "active Pose::updateBowDraw must allocate and activate BowDraw");
+    require(p1.hasArcheryIkAllocated() && p2.hasArcheryIkAllocated(),
+            "active Pose::updateBowDraw must allocate ArcheryIkState");
+    require(BowDrawRigContract::rigPtr(p1.bowDrawIk()) == BowDrawRigContract::rigPtr(bd45_1) &&
+            BowDrawRigContract::rigPtr(p2.bowDrawIk()) == BowDrawRigContract::rigPtr(bd45_1),
+            "active Pose::bowDrawIk() must share Skeleton's cached BowDraw::Rig across instances");
+    Pose pActiveCopy(p1);
+    require(pActiveCopy.hasArcheryIkAllocated() &&
+            BowDrawRigContract::rigPtr(pActiveCopy.bowDrawIk()) == BowDrawRigContract::rigPtr(p1.bowDrawIk()),
+            "active Pose copy ctor must share BowDraw::Rig pointer");
+    Pose pActiveAssign;
+    pActiveAssign = p1;
+    require(pActiveAssign.hasArcheryIkAllocated() &&
+            BowDrawRigContract::rigPtr(pActiveAssign.bowDrawIk()) == BowDrawRigContract::rigPtr(p1.bowDrawIk()),
+            "active Pose copy assignment must share BowDraw::Rig pointer");
+  }
 
   // Cold & warm 65-bone bind
   BowDraw bd65_1, bd65_2;
@@ -2281,10 +2306,13 @@ void testSubtreeAndFunctionalParity() {
     for(size_t i = 0; i < pActive.boneCount(); ++i)
       require(matricesExact(pLoaded.bone(i), pActive.bone(i)),
               "loaded Pose must restore saved bone transforms bit-for-bit");
-    require(pLoaded.bowDrawIk().isValid() && !pLoaded.bowDrawIk().isActive() &&
+    require(!pLoaded.hasArcheryIkAllocated() && pLoaded.isBowDrawValid() && !pLoaded.bowDrawIk().isActive() &&
             BowDrawRigContract::heldCap(pLoaded.bowDrawIk()) == 0 &&
             BowDrawRigContract::ownCap(pLoaded.bowDrawIk()) == 0,
-            "loaded Pose must have valid BowDraw with zero lazy matrix buffer capacity");
+            "loaded Pose must have valid BowDraw with unallocated ArcheryIkState and zero lazy matrix buffer capacity");
+    require(pLoaded.updateBowDraw(makeDrawInput(16, 0.5f)) &&
+            BowDrawRigContract::rigPtr(pLoaded.bowDrawIk()) == BowDrawRigContract::rigPtr(pActive.bowDrawIk()),
+            "reactivated loaded Pose must share Skeleton's cached BowDraw::Rig");
 
     // Rebinding Pose resets BowDraw and serializes identically to fresh idle Pose
     pActive.setSkeleton(nullptr);

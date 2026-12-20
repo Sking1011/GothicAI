@@ -24,6 +24,7 @@ class QuiverHand final {
       };
 
     void  setSkeleton(const Skeleton* sk);
+    static bool isValidFor(const Skeleton* sk);
     bool  isValid() const { return rig != nullptr; }
     // false: nothing changed (no new skeleton needed)
     bool  update(const Input& in);
@@ -37,6 +38,7 @@ class QuiverHand final {
     friend struct SmallRigsContract;
     struct Rig;
     static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static std::shared_ptr<const Rig> cachedRig(const Skeleton* sk);
 
     std::shared_ptr<const Rig> rig;
     Input                      in;
