@@ -36,6 +36,10 @@ class BaseSpaceIndex {
     struct BuildProbe {
       uint64_t rebuilds = 0;
       };
+    struct BuildEntry final {
+      float x, y, z;
+      Vob*  vob;
+      };
     static inline thread_local BuildProbe* buildProbe = nullptr;
     static constexpr size_t                TombstoneCompactionDivisor = 4;
 
@@ -50,6 +54,7 @@ class BaseSpaceIndex {
     void               buildIndex();
     void               buildIndex(Vob** v, size_t cnt, uint8_t depth);
     void               buildIndexImpl(Vob** v, float* splits, size_t cnt, uint8_t depth);
+    static void        buildEntriesImpl(BuildEntry* e, float* splits, size_t cnt, uint8_t depth);
     void               partition(Vob** v, size_t mid, size_t cnt, uint8_t component);
     size_t             findIndexSlot(size_t lo, size_t cnt, uint8_t depth, const Vob* target, const Tempest::Vec3& targetPos) const;
     void               implFind(Vob** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, Vob*));
