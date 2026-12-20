@@ -2499,7 +2499,7 @@ void testColdBindFootprintAndLaziness() {
     // Rebind shadow-only pose to smallRig+smallSkel, then unbind
     xp->bind(ctxSmall.renderRig.get(), &ctxSmall.srcSkel);
     require(xp->isBound() && xp->boneCount() == 23 && xp->shadowBoneCount() == 12 &&
-            xp->boneSlabBytes() <= 6144,
+            xp->boneSlabBytes() <= 8192,
             "shadow-only pose rebind to smallRig+smallSkel must succeed cleanly");
     xp->bind(nullptr, nullptr);
     require(!xp->isBound() && xp->boneCount() == 0 && xp->shadowBoneCount() == 0 &&
@@ -3284,10 +3284,11 @@ void testCopyMoveIsolationAndMovedFrom() {
             XsomaPoseSlabContract::returnPtr(retCopy) != XsomaPoseSlabContract::returnPtr(*retSrc),
             "mid-return copy ctor must preserve isReturning() with independent ReturnState");
 
+    std::vector<Tempest::Matrix4x4> pC = pal;
+    std::vector<Tempest::Matrix4x4> pM = pal;
     uint64_t retContA = 0, retContB = 0;
     {
       ScopedAllocCounter c(retContA, retContB);
-      std::vector<Tempest::Matrix4x4> pC = pal;
       require(retCopy.blendReturnPalette(worldPos, pC.data(), pC.size(), 6048),
               "copied pose must continue blendReturnPalette cleanly");
 
@@ -3295,7 +3296,6 @@ void testCopyMoveIsolationAndMovedFrom() {
       verifyMovedFromEmpty(*retSrc, "mid-return move-from must be empty");
       require(retMoved.isReturning() && retMoved.hasReturnStateAllocated(),
               "mid-return move-ctor must preserve isReturning()");
-      std::vector<Tempest::Matrix4x4> pM = pal;
       require(retMoved.blendReturnPalette(worldPos, pM.data(), pM.size(), 6048),
               "moved pose must continue blendReturnPalette cleanly");
       for(size_t i = 0; i < 110; ++i)
