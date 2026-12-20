@@ -333,11 +333,13 @@ All VFS winners and payload bytes, CPU decoding results, PCM16 values/channels/f
 
 **Startup music.** On the first render, `MainWindow` looks for `music/GAMESTART.WAV` when music is enabled. If present, `StreamMusicProvider` plays it once at music volume. Menu, loading and world requests can replace each other while the cue plays. The latest prepared theme starts at frame zero in the remaining space of the final audio block. If loading takes longer, the player hears silence until it is ready. Disabling music during playback pauses the cue. A new game in the same process does not trigger it again. Omit the file to restore the original global sound. A decoding failure is logged and leaves the music channel available for normal themes.
 
+**Main menu.** On the project Mac, `music.d/s02.json` assigns `music/S02.wav` to `SYS_MENU` with a loop from 0 to 172000 ms. This keeps `SYS_LOADING` independent even though the base maps both keys to `Gamestart.sgt`. Omit the menu binding to restore the base menu. See the [startup and repeat checks](../scripts/content/music/README.md#game-checks).
+
 **Music areas and phrase timing.** An optional [music overlay](../sdk/v3/schemas/media/music.schema.json) in `content/music.d/*.json` can give two places within one imported zone distinct scores. In the object with `themes`, add `areas` with `world` (for example `NEWWORLD.ZEN`), `tag`, `min` and `max` (XYZ in cm, lower bound included, upper excluded). Each tag needs all six themes by the time the overlay loads. Combine `_DAY` or `_NGT` with `_STD`, `_THR` or `_FGT`. Several areas can share a tag. The last matching area wins. `WorldSound` checks the hero every 250 ms in worlds with these areas. Outside them the imported zones still use the listener. Omit the overlay to restore the previous selection and timing.
 
 `phraseEndsMs` maps each audio filename to an increasing list of positive times measured from the beginning of the file. Mark the start of the fade at a safe exit for the lead voice. `StreamMusicProvider` prepares the incoming track in the background. Between two marked, peaceful pieces it waits at least 750 ms after preparation and starts the fade at the nearest audio block to the next exit, using elapsed output frames across resampling and loop repeats. The loop end is also an exit. A newer request cancels the queued change. Threat, combat and unmarked tracks keep their usual fade without waiting. The start of a fade can differ from its marker by half a render block under normal operation. Loader delays or contention can defer it further.
 
-Check with `cmake --build OpenGothic/build --target check-modkit-assets` and a windowed bench with `MUSIC=1 SOUND=1 TEMPEST_AUDIO_LOOPBACK=48000`. Cross both ways, reverse before a transition, change time, enter combat and compare the recorded audio against the stream log. These overlays cover explicitly authored locations. They do not replace music in other areas, menus, scripted effects or movies.
+Check with `cmake --build OpenGothic/build --target check-modkit-assets` and a windowed bench with `MUSIC=1 SOUND=1 TEMPEST_AUDIO_LOOPBACK=48000`. Cross both ways, reverse before a transition, change time, enter combat and compare the recorded audio against the stream log. Area bindings affect only their named locations. The menu uses its separate theme key.
 
 Both providers prepare the theme in their own background stream; callback only picks up the finished result without waiting for the loader and reads nothing. Calls longer than 20 ms are written in the `audio: render callback took <N> ms` log, no more than once per second for the effect.
 
@@ -646,6 +648,8 @@ Inside ZenKit VM and classes of scripts no one except themselves, so after trans
 - **Size.** Mesh Khorinis – hundreds of thousands of triangles. The 64 m pieces keep each `.glb` small for the Blender.
 
 ## Plan and log
+
+2026-12-20. Installed the [S01 and S02 v1.1 pair](content-delivery.md#log) with a dedicated loop for the main menu.
 
 2026-12-20. Added a one-shot music override for the startup sound. Verify the handoff with `check-modkit-assets` and a [recorded startup](../scripts/content/music/README.md#game-checks) with music enabled and disabled.
 
