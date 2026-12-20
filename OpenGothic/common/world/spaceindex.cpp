@@ -135,22 +135,66 @@ void BaseSpaceIndex::findStatic(const Tempest::Vec3& p, float R, const void* ctx
 void BaseSpaceIndex::buildIndex() {
   if(buildProbe!=nullptr)
     ++buildProbe->rebuilds;
-  size_t cnt = 0;
-  index.resize(arr.size());
   dynamic.clear();
+  std::vector<BuildEntry> entries;
   for(size_t i=0; i<arr.size(); ++i) {
-    if(arr[i]->isDynamic()) {
-      dynamic.push_back(arr[i]);
+    Vob* const v = arr[i];
+    if(v->isDynamic()) {
+      dynamic.push_back(v);
       } else {
-      index[cnt] = arr[i];
-      ++cnt;
+      if(entries.empty())
+        entries.reserve(arr.size()-i);
+      const Tempest::Vec3 pos = v->position();
+      entries.push_back(BuildEntry{pos.x,pos.y,pos.z,v});
       }
     }
+  const size_t cnt = entries.size();
   index.resize(cnt);
   indexSplits.resize(cnt);
-  buildIndexImpl(index.data(),indexSplits.data(),index.size(),0);
+  if(cnt>0) {
+    buildEntriesImpl(entries.data(),indexSplits.data(),cnt,0);
+    for(size_t i=0; i<cnt; ++i)
+      index[i] = entries[i].vob;
+    }
   tombstones = 0;
   dirty = false;
+  }
+
+void BaseSpaceIndex::buildEntriesImpl(BuildEntry* e, float* splits, size_t cnt, uint8_t depth) {
+  if(cnt==0)
+    return;
+  depth = uint8_t(depth%3u);
+  if(cnt==1) {
+    switch(depth) {
+      case 0:  splits[0] = e[0].x; break;
+      case 1:  splits[0] = e[0].y; break;
+      default: splits[0] = e[0].z; break;
+      }
+    return;
+    }
+  const size_t mid = cnt/2;
+  switch(depth) {
+    case 0:
+      std::nth_element(e,e+mid,e+cnt,[](const BuildEntry& a, const BuildEntry& b){ return a.x < b.x; });
+      splits[mid] = e[mid].x;
+      break;
+    case 1:
+      std::nth_element(e,e+mid,e+cnt,[](const BuildEntry& a, const BuildEntry& b){ return a.y < b.y; });
+      splits[mid] = e[mid].y;
+      break;
+    default:
+      std::nth_element(e,e+mid,e+cnt,[](const BuildEntry& a, const BuildEntry& b){ return a.z < b.z; });
+      splits[mid] = e[mid].z;
+      break;
+    }
+  if(mid>0) {
+    // [0..mid)
+    buildEntriesImpl(e,splits,mid,uint8_t(depth+1u));
+    }
+  if(mid+1<cnt) {
+    // (mid..cnt)
+    buildEntriesImpl(e+mid+1,splits+mid+1,cnt-mid-1,uint8_t(depth+1u));
+    }
   }
 
 void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
