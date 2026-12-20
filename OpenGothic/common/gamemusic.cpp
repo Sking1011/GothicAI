@@ -736,9 +736,11 @@ void StreamMusicProvider::renderSound(int16_t* out, size_t n) {
     if(count==n)
       return;
     startup.reset();
+    // On contention, keep the silence renderStereo wrote after the last sample.
+    if(!guard.try_lock())
+      return;
     out += count*2;
     n -= count;
-    guard.try_lock();
     }
   if(guard) {
     if(stopPending) {
