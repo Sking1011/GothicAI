@@ -8,6 +8,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 - **We need an original game.** Before launch, the launcher prepares the base from the installation by the team `content-convert resolve`. The first time on Mac it takes about two minutes, then the base is taken from the cache on the fingerprint. Details - in [resource transfer](asset-migration.md#how-it-works-now).
 - **Our content is on top of the database,** in the content directory: `~/.local/share/gothic-ai/content` or `OPENGOTHIC_CONTENT`.
+  - `music/*.wav` provides the K1 recordings. The [music overlay](asset-migration.md#adaptive-music-p16) in `music.d/k1.json` selects themes and controls transitions.
   - `materials/materials.json` name-substitute.
   - `meshes/meshes.json` sub-image.
   - `meshes/**/*.clod` stores baked graphs of continuous static GLB without discrete levels. The file is next to the corresponding GLB.
@@ -21,9 +22,9 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 ## Composition of the work game
 
-[Manifest](../data/content/manifest.json) the Mac game catalogue is recorded for 8 December 2026 of the year. In `components`, each part has a solution, its base and files in the format `путь → [SHA-256, байты]`. The image includes established samples with explicit status. Service indices combine several parts. The furniture licenses are listed in `staging_only`. For public delivery, the rules of the section Solutions "apply".
+The [manifest](../data/content/manifest.json) records the working Mac installation, including assets under review. Each installed file has one owner under `components` and a pair of values `[SHA-256, bytes]`. Shared indexes belong to `installation-indexes`. Staging licences are tracked separately in `staging_only`.
 
- `working-47` 29 parts. Isa 613 the hashed files of the set are preserved 571 (42 DDS stanza `hero-outfit-5` removed when replaced by `hero-soma-v1`). In the Mac indexes, 115 materials and all 241 models from the set were preserved  19 of harvested plants (`pickable-herbs`) and 10 of architectural, hanging and fungal plants (`flora-vines-and-mushrooms`, 5 material sets). Three heads are installed separately ( `hero-head-v2` has a crosslinked `--soma-neck` CPU-DQS `head.glb` without bristling trimming) the body of the hero `hero-soma-v1` (`v9`: 110-bone krig `HUM_RIG_SOMA`, realistic 4K skin with `ORM.b`,  SDF automatic landing V9 `OWN_HERO_BODY_SOMA.TGA`, `OWN_HERO_OUTFIT_V9.TGA`), animations, four meadow flora files and 12 DDS slices of the near meadow carpet (`meadow-carpet-tripo-1`). Photo from 843 paths (808 unique objects) verified by SHA-256 file-on Mac (`matches_feed: false` before publication NAS).
+The 20 December 2026 snapshot contains 956 files and 920 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [K1 area themes and S01 startup cue](../scripts/content/music/README.md) have separate components.
 
 ### What original models are left
 
@@ -70,6 +71,10 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-20 — S01 v1, First Glint.** The user selected the full 43.143-second master for startup on the project Mac. Installed `music/GAMESTART.WAV` from `music-s01-v1` as `music-s01` with status `installed_under_review`. The [startup override](asset-migration.md#adaptive-music-p16) takes precedence over the original global sound. The imported base and published set remain unchanged.
+
+**2026-12-20 — K1 v1.1 installed on the project Mac.** At the user's request, installed six WAV files and `music.d/k1.json` from `music-k1-v1.1` as `music-k1` with status `installed_under_review`. Twelve assignments cover the tower descent and Lobart's farm. No publication was made. The feed snapshot records the SHA-256 and modification time of the same stored `current.json`, which has no embedded timestamp.
 
 **2026-12-13 — Xardas's Tower waterfall pilot `xardas-waterfall` (`NEWWORLD/4,-4,5,-4`, PR #2197).** By user decision, the accepted 24 m ST-FLIP waterfall pilot (5 volumetric water shells across `worlds/NEWWORLD/chunks/{4_-4,5_-4}.glb`, 23 textures/maps under `materials/xardas-waterfall/` including the 64-frame `RGBA16` VAT and Cycles OptiX 6-Way/MV PFX atlases, 12 `OWN_WFALL_*` records merged into `materials/materials.json`, `particles.d/waterfalls.json`, `vobs.d/xardas_waterfall.json`, 3D ST-FLIP velocity field `water-fields.d/xardas_waterfall.{json,wvf}`, and 9 wet zones in `wet-zones.d/xardas_waterfall.json`) was installed from `content-staging/xardas-waterfall` into `~/.local/share/gothic-ai/content` (30 added files + `materials/materials.json`, snapshot `913` files / `877` unique objects, `matches_feed: false` pending NAS sync). [Manifest](../data/content/manifest.json) adds component `xardas-waterfall` (`accepted`), updates `installation-indexes`, and moves `chunks/4_-4.glb` and `chunks/5_-4.glb` to `original_models.world_geometry.NEWWORLD.edited` (`compare_install.py` exit 0).
 

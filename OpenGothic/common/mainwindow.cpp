@@ -163,7 +163,6 @@ MainWindow::MainWindow(Device& device)
     Log::i("Standalone main menu ready: ", Gothic::inst().standaloneGameTitle());
     }
   else {
-    rootMenu.processMusicTheme();
     Log::i("Main menu ready: ",Gothic::inst().menuMain());
     }
 
@@ -1545,10 +1544,15 @@ void MainWindow::render(){
 
     static bool once=true;
     if(once) {
-      // the start's jingle is music (43 s in the addon) played on the sound channel: it stays off with the music,
-      // else it plays under the first takes of a bench filmed with music off
-      if(Settings::getI("SOUND","musicEnabled")!=0)
-        Gothic::inst().emitGlobalSoundWav("GAMESTART.WAV");
+      if(Settings::getI("SOUND","musicEnabled")!=0) {
+        const auto path = Resources::resolveMusicAsset("GAMESTART.WAV");
+        if(path.empty())
+          Gothic::inst().emitGlobalSoundWav("GAMESTART.WAV");
+        else
+          GameMusic::inst().playStartup(path);
+        }
+      // Queue the menu only after the startup stream owns the first block.
+      rootMenu.processMusicTheme();
       once=false;
       }
 

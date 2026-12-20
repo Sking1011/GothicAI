@@ -7,6 +7,7 @@
 #include "camera.h"
 #include "settings.h"
 #include "game/gamehost.h"
+#include "game/definitions/musicdefinitions.h"
 #include "world/triggers/abstracttrigger.h"
 #include "world/objects/npc.h"
 #include "world/objects/sound.h"
@@ -58,6 +59,7 @@ struct WorldSound::WSound final {
 struct WorldSound::Zone final {
   Tempest::Vec3 bbox[2]={};
   std::string   name;
+  bool          authored = false;
   bool          checkPos(const Tempest::Vec3& v) const { return checkPos(v.x, v.y, v.z); }
   bool          checkPos(float x, float y, float z) const {
     return
@@ -103,6 +105,20 @@ void WorldSound::Effect::setVolume(float v) {
 
 WorldSound::WorldSound(GameSession &game, World& owner)
   :game(game), owner(owner) {
+  // Keep the content layer ahead of imported zones. Later overlays win.
+  if(auto* defs = GameHost::inst().musicDefinitions()) {
+    const auto world = Resources::toUpperAscii(owner.name());
+    for(auto& area : defs->areas()) {
+      if(area.world!=world)
+        continue;
+      Zone z;
+      z.authored = true;
+      z.name = area.tag;
+      z.bbox[0] = {area.min[0],area.min[1],area.min[2]};
+      z.bbox[1] = {area.max[0],area.max[1],area.max[2]};
+      zones.emplace_back(std::move(z));
+      }
+    }
   plPos = {-1000000,-1000000,-1000000};
   effect.reserve(256);
   if(Settings::exists())
@@ -352,14 +368,24 @@ bool WorldSound::execTriggerEvent(const TriggerEvent& e) {
 void WorldSound::tickSoundZone(Npc& player) {
   if(owner.tickCount()<nextSoundUpdate)
     return;
-  nextSoundUpdate = owner.tickCount()+5*1000;
-
-  Zone* zone = def.get();
-  if(currentZone!=nullptr && currentZone->checkPos(plPos)){
-    zone = currentZone;
-    } else {
+  Zone* zone = nullptr;
+  const bool hasAreas = !zones.empty() && zones.front().authored;
+  if(hasAreas) {
+    const auto pos = player.position();
     for(auto& z:zones) {
-      if(z.checkPos(plPos)) {
+      if(!z.authored)
+        break;
+      if(z.checkPos(pos))
+        zone = &z;
+      }
+    }
+  nextSoundUpdate = owner.tickCount()+(hasAreas ? 250 : 5000);
+  if(zone==nullptr && currentZone!=nullptr && !currentZone->authored && currentZone->checkPos(plPos)) {
+    zone = currentZone;
+    } else if(zone==nullptr) {
+    zone = def.get();
+    for(auto& z:zones) {
+      if(!z.authored && z.checkPos(plPos)) {
         zone = &z;
         }
       }
@@ -379,11 +405,23 @@ void WorldSound::tickSoundZone(Npc& player) {
     }
   MusicTags tags = mkMusicTags(isDay ? MUSIC_DAY : MUSIC_NGT,mode);
 
-  if(currentZone==zone && currentTags==tags)
-    return;
+  if(currentTags==tags) {
+    if(currentZone==zone)
+      return;
+    // Crossing between boxes of one place must not restart a pending phrase wait.
+    if(zone && zone->authored && currentZone && currentZone->authored && currentZone->name==zone->name) {
+      currentZone = zone;
+      return;
+      }
+    }
 
   currentZone = zone;
   currentTags = tags;
+
+  if(zone!=nullptr && zone->authored) {
+    setMusic(zone->name,tags);
+    return;
+    }
 
   Zone*     zTry[]    = {zone, def.get()};
   MusicTags dayTry[]  = {isDay ? MUSIC_DAY : MUSIC_NGT, MUSIC_DAY};
