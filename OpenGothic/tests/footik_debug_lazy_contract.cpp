@@ -1752,11 +1752,17 @@ void testNormalGameplayZeroAlloc() {
       samples[i] = xp->baseSamples()[i];
 
     const FootIk::Input xIn = makeUnevenInput(false, 0.f, 4.f, 16, true);
+    // Warmup 1 frame so AnimBlend::pend reaches steady capacity before ScopedAllocCounter
+    xp->evaluateClipSamples(samples.data(), xp->boneCount(), false, uint64_t(1016), worldPos);
+    xp->prepareFootIkCapture();
+    (void)xp->updateFootIk(xIn, false);
+    xp->flushSkeleton();
+
     uint64_t xAllocs = 0, xBytes = 0;
     {
       ScopedAllocCounter c(xAllocs, xBytes);
       for(int step = 0; step < 8; ++step) {
-        xp->evaluateClipSamples(samples.data(), xp->boneCount(), false, uint64_t(1016 + step * 16), worldPos);
+        xp->evaluateClipSamples(samples.data(), xp->boneCount(), false, uint64_t(1032 + step * 16), worldPos);
         xp->prepareFootIkCapture();
         (void)xp->updateFootIk(xIn, false);
         xp->flushSkeleton();
