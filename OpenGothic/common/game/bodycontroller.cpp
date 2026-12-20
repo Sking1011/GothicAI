@@ -673,7 +673,7 @@ void BodyController::grantAcquire(Npc& actor,uint64_t target,uint64_t timeout,co
                                                      newLease.entity,newLease.generation,actor.world().tickCount(),newLease.minimumSequence);
   // The caller validated only this target's replaceable native combat work, on a real
   // safe boundary. Neither pending requests nor refusal paths mutate native execution.
-  if(actor.aiQueue.size()!=0) actor.aiQueue.clear();
+  if(actor.aiQueue.size()!=0) actor.clearAiQueuesForBodyControl(false);
   if(!actor.go2.empty()) { actor.go2.clear(); actor.wayPath.clear(); newLease.movementStopPending=true; }
   actor.fghAlgo.onClearTarget();
   auto l=&state().leases.emplace(&actor,std::move(newLease)).first->second;
@@ -1003,11 +1003,11 @@ void BodyController::postStep() {
 void BodyController::fixturePrepare(Npc& actor,Npc& target,float distanceCm,float yawOffsetDeg) {
   if(owns(actor) || !std::isfinite(distanceCm) || distanceCm<80 || distanceCm>2000 || !std::isfinite(yawOffsetDeg))
     throw std::invalid_argument("invalid or owned body fixture");
-  actor.fghAlgo.onClearTarget(); actor.aiQueue.clear(); actor.aiQueueOverlay.clear();
+  actor.fghAlgo.onClearTarget(); actor.clearAiQueuesForBodyControl(true);
   actor.waitTime=0; actor.aniWaitTime=0; actor.faiWaitTime=0; actor.outWaitTime=0;
   actor.clearGoTo(); actor.clearSpeed(); actor.setAnimRotate(0);
   target.setExternalControl(true);
-  target.aiQueue.clear(); target.aiQueueOverlay.clear(); target.fghAlgo.onClearTarget();
+  target.clearAiQueuesForBodyControl(true); target.fghAlgo.onClearTarget();
   target.waitTime=0; target.aniWaitTime=0; target.faiWaitTime=0; target.outWaitTime=0;
   target.clearGoTo(); target.clearSpeed(); target.setAnimRotate(0);
   const_cast<Pose&>(target.visual.pose()).stopAllAnim(); target.setAnim(Npc::Anim::Idle);

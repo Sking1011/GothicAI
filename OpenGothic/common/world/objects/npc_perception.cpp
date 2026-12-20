@@ -365,6 +365,7 @@ bool Npc::hearPhysicsNoise(const PhysicsNoise& noise) {
     // that transition and its initializer now; its queued actions still wait
     // for the native turn, rather than leaving perceptions disabled for 2 s.
     auto state = aiQueue.popPhysicsNoiseState();
+    syncWorldItemRefTracking();
     if(state.act==AI_StartState && startQueuedState(state) && !aiState.started)
       tickRoutine();
     }

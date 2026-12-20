@@ -133,10 +133,12 @@ WorldObjects::~WorldObjects() {
   for(auto& i:npcArr) {
     if(i) {
       i->inNpcArr = false;
+      i->worldItemRefIdx = uint32_t(-1);
       i->deferredAnimIdx = uint32_t(-1);
       i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
       }
     }
+  worldItemRefNpcs.clear();
   deferredAnimations.clear();
   deferredAnimChanges.clear();
   deferredSyncScratch.clear();
@@ -184,10 +186,13 @@ void WorldObjects::load(Serialize &fin) {
   for(auto& i:npcArr) {
     if(i) {
       i->inNpcArr = false;
+      i->worldItemRefIdx = uint32_t(-1);
       i->deferredAnimIdx = uint32_t(-1);
       i->deferredAnimPendingChange.store(false,std::memory_order_relaxed);
       }
     }
+  worldItemRefNpcs.clear();
+  lastItemRemovedVisitedCount = 0;
   deferredAnimations.clear();
   deferredAnimChanges.clear();
   deferredSyncScratch.clear();
@@ -222,7 +227,9 @@ void WorldObjects::load(Serialize &fin) {
     auto it = std::make_unique<Item>(owner,fin,Item::T_World);
     if(burningTorch!=size_t(-1) && it->clsId()==burningTorch)
       it=std::make_unique<ItemTorchBurning>(std::move(*it));
+    assert(itemArr.size() < size_t(uint32_t(-1)));
     itemArr.emplace_back(std::move(it));
+    itemArr.back()->itemArrIdx = uint32_t(itemArr.size()-1);
     itemArr.back()->inWorldItems = true;
     items.add(itemArr.back().get());
     }
@@ -1542,6 +1549,7 @@ Npc* WorldObjects::addNpc(size_t npcInstance, std::string_view at) {
     npc->inNpcArr = true;
     npc->npcOrderSeq = nextNpcOrderSeq++;
     npcArr.emplace_back(npc);
+    npc->syncWorldItemRefTracking();
     if(npc->hasDeferredAnimation())
       applyDeferredAnimationState(*npc);
     } else {
@@ -1577,6 +1585,7 @@ Npc* WorldObjects::addNpc(size_t npcInstance, const Vec3& pos) {
   npc->inNpcArr = true;
   npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(npc);
+  npc->syncWorldItemRefTracking();
   if(npc->hasDeferredAnimation())
     applyDeferredAnimationState(*npc);
   registerNpcEntity(*npc);
@@ -1605,6 +1614,7 @@ Npc* WorldObjects::insertPlayer(std::unique_ptr<Npc> &&npc, std::string_view at)
   npc->npcOrderSeq = nextNpcOrderSeq++;
   npcArr.emplace_back(std::move(npc));
   Npc* raw = npcArr.back().get();
+  raw->syncWorldItemRefTracking();
   if(raw->hasDeferredAnimation())
     applyDeferredAnimationState(*raw);
   registerNpcEntity(*raw);
@@ -1639,6 +1649,7 @@ std::unique_ptr<Npc> WorldObjects::takeNpc(const Npc* ptr) {
       if(heroCache==&npc)
         heroCache = nullptr;
       npc.inNpcArr = false;
+      npc.syncWorldItemRefTracking();
       removeDeferredAnimation(npc);
       invalidateNpcOrder();
       auto ret=std::move(npcArr[i]);
@@ -2131,6 +2142,23 @@ void WorldObjects::applyDeferredAnimationState(Npc& npc) {
     }
   }
 
+void WorldObjects::applyWorldItemRefState(Npc& npc, bool want) {
+  const bool have = npc.worldItemRefIdx!=uint32_t(-1);
+  if(want==have)
+    return;
+  if(want) {
+    npc.worldItemRefIdx = uint32_t(worldItemRefNpcs.size());
+    worldItemRefNpcs.push_back(&npc);
+    } else {
+    const uint32_t idx = npc.worldItemRefIdx;
+    Npc* moved = worldItemRefNpcs.back();
+    worldItemRefNpcs[idx] = moved;
+    moved->worldItemRefIdx = idx;
+    worldItemRefNpcs.pop_back();
+    npc.worldItemRefIdx = uint32_t(-1);
+    }
+  }
+
 void WorldObjects::removeDeferredAnimation(Npc& npc) {
   if(npc.deferredAnimPendingChange.exchange(false,std::memory_order_acq_rel))
     std::erase(deferredAnimChanges,&npc);
@@ -2397,31 +2425,37 @@ Item* WorldObjects::addItem(const asset::VItem& vob) {
   }
 
 std::unique_ptr<Item> WorldObjects::takeItem(Item &it) {
-  for(auto& i:itemArr)
-    if(i.get()==&it){
-      auto ret=std::move(i);
-      i = std::move(itemArr.back());
-      itemArr.pop_back();
-      items.del(ret.get());
-      ret->inWorldItems = false;
-      untrackUnenabledNonPlacedItem(*ret);
-      unregisterItemEntity(*ret);
-      ret->setEntityId({});
-      ret->setPhysicsDisable();
-      if(ret->isPlacedItem()) {
-        for(auto& source:placedItems)
-          if(source.item==ret.get()) {
-            source.item=nullptr;
-            break;
-            }
-        ret->placedZenId=uint32_t(-1);
-        ret->placedAllowed=true;
-        placedItemCellsDirty=true;
+  const uint32_t idx = it.itemArrIdx;
+  if(idx==uint32_t(-1) || size_t(idx)>=itemArr.size() || itemArr[idx].get()!=&it)
+    return nullptr;
+
+  auto ret = std::move(itemArr[idx]);
+  const size_t lastIdx = itemArr.size()-1;
+  if(size_t(idx)!=lastIdx) {
+    itemArr[idx] = std::move(itemArr[lastIdx]);
+    itemArr[idx]->itemArrIdx = idx;
+    }
+  itemArr.pop_back();
+  ret->itemArrIdx = uint32_t(-1);
+
+  items.del(ret.get());
+  ret->inWorldItems = false;
+  untrackUnenabledNonPlacedItem(*ret);
+  unregisterItemEntity(*ret);
+  ret->setEntityId({});
+  ret->setPhysicsDisable();
+  if(ret->isPlacedItem()) {
+    for(auto& source:placedItems)
+      if(source.item==ret.get()) {
+        source.item=nullptr;
+        break;
         }
-      onItemRemoved(*ret);
-      return ret;
-      }
-  return nullptr;
+    ret->placedZenId=uint32_t(-1);
+    ret->placedAllowed=true;
+    placedItemCellsDirty=true;
+    }
+  onItemRemoved(*ret);
+  return ret;
   }
 
 void WorldObjects::removeItem(Item &it) {
@@ -2439,8 +2473,14 @@ size_t WorldObjects::hasItems(std::string_view tag, size_t itemCls) {
   }
 
 void WorldObjects::onItemRemoved(const Item& itm) {
-  for(auto& i:npcArr)
-    i->onWldItemRemoved(itm);
+  lastItemRemovedVisitedCount = 0;
+  for(size_t i = worldItemRefNpcs.size(); i > 0; ) {
+    --i;
+    if(i>=worldItemRefNpcs.size())
+      continue;
+    ++lastItemRemovedVisitedCount;
+    worldItemRefNpcs[i]->onWldItemRemoved(itm);
+    }
   owner.rules().onWldItemRemoved(itm);
   }
 
@@ -2486,7 +2526,9 @@ Item* WorldObjects::addItem(size_t itemInstance, const Tempest::Vec3& pos, const
 
   std::unique_ptr<Item> ptr{new Item(owner,itemInstance,Item::T_World)};
   auto* it=ptr.get();
+  assert(itemArr.size() < size_t(uint32_t(-1)));
   itemArr.emplace_back(std::move(ptr));
+  it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
   items.add(itemArr.back().get());
   trackUnenabledNonPlacedItem(*it);
@@ -2512,7 +2554,9 @@ Item* WorldObjects::addItemDyn(size_t itemInstance, const Tempest::Matrix4x4& po
 
   auto* it=ptr.get();
   it->handle().owner = ownerNpc==size_t(-1) ? 0 : int32_t(ownerNpc);
+  assert(itemArr.size() < size_t(uint32_t(-1)));
   itemArr.emplace_back(std::move(ptr));
+  it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
   items.add(itemArr.back().get());
   if(!it->isDynamic())
@@ -2940,6 +2984,7 @@ void WorldObjects::resetPositionToTA() {
       raw->inNpcArr = true;
       raw->npcOrderSeq = nextNpcOrderSeq++;
       npcArr.push_back(std::move(i));
+      raw->syncWorldItemRefTracking();
       if(raw->hasDeferredAnimation())
         applyDeferredAnimationState(*raw);
       }
@@ -2972,6 +3017,7 @@ void WorldObjects::resetPositionToTA() {
       ++i;
       } else {
       npcArr[i]->inNpcArr = false;
+      npcArr[i]->syncWorldItemRefTracking();
       removeDeferredAnimation(*npcArr[i]);
       npcInvalid.emplace_back(std::move(npcArr[i]));
       npcArr.erase(npcArr.begin()+int(i));

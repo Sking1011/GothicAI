@@ -274,6 +274,7 @@ void Npc::beginSimpleGoTo(AiQueue::AiAction&& action, const WayPoint& point) {
     go2=terminal;
     simpleMovement.edgeTo=nullptr;
     aiQueue.pushFront(std::move(action));
+    syncWorldItemRefTracking();
     return;
     }
   wayPath=simpleWayTo(point);
@@ -285,6 +286,7 @@ void Npc::beginSimpleGoTo(AiQueue::AiAction&& action, const WayPoint& point) {
     go2=terminal; // Already at the target's connected anchor.
   simpleMovement.edgeTo=nullptr;
   aiQueue.pushFront(std::move(action));
+  syncWorldItemRefTracking();
   if(first!=nullptr)
     attachToPoint(first);
   }
@@ -862,6 +864,7 @@ void Npc::clearGoTo() {
     go2.clear();
     }
   simpleMovement.nativeFallback=false;
+  syncWorldItemRefTracking();
   }
 
 void Npc::stopWalking() {

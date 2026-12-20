@@ -58,6 +58,7 @@ struct PhysicsNoise;
 
 struct HeroDeed;
 struct WorldNpcIdContract;
+struct WorldItemRemovedContract;
 
 namespace modkit { class RpgRoutineRuntime; }
 namespace AnimationLod { class View; }
@@ -886,6 +887,9 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     Item*     addItem    (std::unique_ptr<Item>&& i);
     Item*     takeItem   (Item& i);
     void      onWldItemRemoved(const Item& itm);
+    bool      hasWorldItemRefs() const noexcept {
+      return simpleMovement.nativeItem!=nullptr || aiQueue.hasItemRefs() || aiQueueOverlay.hasItemRefs();
+      }
     void      delItem    (size_t id, uint32_t amount);
     void      delItemByUid(modkit::ItemUid uid, uint32_t amount);
     void      useItem    (size_t item);
@@ -1281,6 +1285,14 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool               queueMeleeReaction(const Npc& other, const Tempest::Vec3& at, const MeleeBladeContact* contact);
     Tempest::Vec3      meleeImpulse(const Npc& attacker, const MeleeBladeContact* contact) const;
     bool               hasQueuedPhysicalSpellState(const AiQueue& queue) const;
+    void               syncWorldItemRefTracking() {
+      const bool want = inNpcArr && hasWorldItemRefs();
+      const bool have = worldItemRefIdx != uint32_t(-1);
+      if(want != have) [[unlikely]]
+        syncWorldItemRefTrackingImpl(want);
+      }
+    void               syncWorldItemRefTrackingImpl(bool want);
+    void               clearAiQueuesForBodyControl(bool clearOverlay);
 
     World&                         owner;
     // Debug trace cache only: neither serialized nor used by native AI/animation decisions.
@@ -1340,6 +1352,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     uint32_t                       walkWorldEndHandle = ~uint32_t(0);
     uint64_t                       societyWalkPoseClock = 0;
     uint32_t                       societyDispatchIndex = uint32_t(-1);
+    uint32_t                       worldItemRefIdx = uint32_t(-1);
     uint64_t                       npcOrderSeq = 0;
     uint32_t                       deferredAnimIdx = uint32_t(-1);
     std::atomic<bool>              deferredAnimPendingChange{false};
@@ -1763,6 +1776,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
   friend class SocietyProjection;
   friend class World;
   friend class WorldObjects;
+  friend struct WorldItemRemovedContract;
   friend class MoveAlgo;
   friend class BodyController;
   friend class BodyArena;

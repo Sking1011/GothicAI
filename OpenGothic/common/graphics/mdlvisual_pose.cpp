@@ -291,7 +291,8 @@ bool MdlVisual::updateFootIk(Npc& npc, World& world, uint64_t dt, bool alignedTo
     }
 
   pose.prepareFootIkCapture();
-  auto       in      = mkFootIkInput(ik,npc,world,pos,alignedToGround,dt,&pose.aimWalk());
+  auto       in      = mkFootIkInput(ik,npc,world,pos,alignedToGround,dt,
+                                     pose.hasArcheryIkAllocated() ? &pose.aimWalk() : nullptr);
   // crouched stepping with the bow drawn: the steps are low already (sneaking), as low as crouched standing
   in.crouch = std::max(0.f, in.crouch - pose.aimWalk().lowered());
   const bool changed = pose.updateFootIk(in);
@@ -436,15 +437,6 @@ bool MdlVisual::updateLean(Npc& npc, uint64_t dt) {
 
 bool MdlVisual::updateAim(Npc& npc, uint64_t dt) {
   Pose& pose = *skInst;
-  auto& aim  = pose.aimIk();
-  if(!aim.isValid()) {
-    if(npc.isPlayer())
-      Aim::playerProbe = Aim::Probe();
-    if(&npc==Aim::probeNpc)
-      Aim::subjectProbe = Aim::Probe();
-    return false;
-    }
-
   // drawing the bow at the target (a crossbow, a spell): where the shot leaves to, as World shoots it.
   // From where the bow is held in the stance, not from the hand: the turn moves the hand, the aim would
   // chase itself (straight down most of all)
@@ -455,10 +447,17 @@ bool MdlVisual::updateAim(Npc& npc, uint64_t dt) {
   const bool  mayAim = (manual || ((t!=nullptr && t!=&npc) &&
                                    (ws==WeaponState::Bow || ws==WeaponState::CBow || ws==WeaponState::Mage))) && !npc.isDown();
   if(!mayAim && !npc.isPlayer() && &npc!=Aim::probeNpc &&
-     !pose.aimWalk().isActive() && !aim.isActive() && !pose.bowDrawIk().isActive() &&
+     !pose.aimWalk().isActive() && !pose.aimIk().isActive() && !pose.bowDrawIk().isActive() &&
      pose.quiverHandIk().weight()<=0.f && (!quiverState || quiverState->hand<=0.f) && !stringByHand &&
      npc.archerStage()==Archer::Lowered)
     return false;
+  if(!pose.isAimValid()) {
+    if(npc.isPlayer())
+      Aim::playerProbe = Aim::Probe();
+    if(&npc==Aim::probeNpc)
+      Aim::subjectProbe = Aim::Probe();
+    return false;
+    }
   const float a  = npc.rotationRad();
   const auto  bs = npc.bodyStateMasked() & BS_MAX;
   Aim::Input in;
@@ -558,12 +557,12 @@ bool MdlVisual::updateAim(Npc& npc, uint64_t dt) {
     }
   bool changed = pose.updateAimWalk(wk);
   if(npc.isPlayer())
-    pose.aimWalk().probe(AimWalk::playerProbe);
+    pose.probeAimWalk(AimWalk::playerProbe);
   changed |= pose.updateAim(in);
   if(npc.isPlayer())
-    aim.probe(Aim::playerProbe);
+    pose.probeAim(Aim::playerProbe);
   if(&npc==Aim::probeNpc)
-    aim.probe(Aim::subjectProbe);
+    pose.probeAim(Aim::subjectProbe);
 
   // a bow drawn by hand: the hand goes to the string as far as it is not drawn, the string with it (a
   // crossbow is not drawn). The bow of G2 is drawn by its morph: S_READY holds it as the animation does,
@@ -661,7 +660,7 @@ bool MdlVisual::updateAim(Npc& npc, uint64_t dt) {
     stringByHand = false;
     }
   if(npc.isPlayer())
-    pose.bowDrawIk().probe(BowDraw::playerProbe);
+    pose.probeBowDraw(BowDraw::playerProbe);
 
   if(changed)
     pushBodyPose();
@@ -970,7 +969,7 @@ bool MdlVisual::isAimSteady() const {
   }
 
 bool MdlVisual::isAimValid() const {
-  return skInst->aimIk().isValid() && Aim::isEnabled();
+  return skInst->isAimValid() && Aim::isEnabled();
   }
 
 namespace MdlVisualInternal {

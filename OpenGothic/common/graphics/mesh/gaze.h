@@ -3,8 +3,9 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <memory>
 
 class Skeleton;
 
@@ -78,10 +79,10 @@ class Gaze final {
     static void    setGestureHead(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
-    bool           isActive() const { return weight>0.f; }
-    bool           isIdle() const { return weight<=0.f && steadyW<=0.f && talk.x==0.f && talk.y==0.f && talk.z==0.f && !tracking; }
-    uint32_t       shiftCount() const { return shifts; }  // the eyes went elsewhere: to a partner, away, a jump (a blink comes then)
+    bool           isValid() const { return rig != nullptr; }
+    bool           isActive() const { return rig != nullptr && weight>0.f; }
+    bool           isIdle() const { return rig == nullptr || (weight<=0.f && steadyW<=0.f && talk.x==0.f && talk.y==0.f && talk.z==0.f && !tracking); }
+    uint32_t       shiftCount() const { return rig != nullptr ? shifts : 0; }  // the eyes went elsewhere: to a partner, away, a jump (a blink comes then)
 
     // Moves the smoothed state toward the input; true if the pose has to be rebuilt
     bool           update(const Input& in);
@@ -95,11 +96,12 @@ class Gaze final {
     static const void* probeNpc;
 
   private:
-    static bool         enabledFlag;
-    size_t              waist = size_t(-1), chest = size_t(-1), head = size_t(-1);
-    size_t              lthigh = size_t(-1), rthigh = size_t(-1);
-    std::vector<size_t> waistTree, chestTree, headTree;
-    bool                valid    = false;
+    friend struct SmallRigsContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
+    static bool                enabledFlag;
+    std::shared_ptr<const Rig> rig;
     bool                headOnly = false;
     Source              source   = Source::None;
     bool                tracking = false; // looked at the target the last update
@@ -124,9 +126,6 @@ class Gaze final {
     bool                eyesKnown = false;
     int                 faceAxis = -1;  // local axis of the head bone that points where the face does
     float               faceSign = 1;
-    bool                faceFixed = false; // known from the bind pose
-    int                 upAxis   = -1;  // local axis of the head bone that points up (from the bind pose: else the tilt is not known)
-    float               upSign   = 1;
     float               steadyW  = 0;   // the head held against the gesture's animation, 0..1
     float               animRoll = 0;   // the tilt of the head as animated
     float               roll     = 0;   // debug: and as shown

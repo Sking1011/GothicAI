@@ -294,6 +294,10 @@ Npc::Npc(World &owner, size_t instance, std::string_view waypoint, NpcProcessPol
   }
 
 Npc::~Npc(){
+  if(worldItemRefIdx!=uint32_t(-1)) {
+    inNpcArr = false;
+    owner.applyWorldItemRefState(*this,false);
+    }
   if(hasStatusEffectsFlag)
     owner.statuses().forget(this);
   if(owner.events().hasLifecycleListeners())
@@ -321,6 +325,17 @@ Npc::~Npc(){
   if(currentInteract)
     currentInteract->detach(*this,true);
   owner.rules().detachNpc(hnpc,*this);
+  }
+
+void Npc::syncWorldItemRefTrackingImpl(bool want) {
+  owner.applyWorldItemRefState(*this,want);
+  }
+
+void Npc::clearAiQueuesForBodyControl(bool clearOverlay) {
+  aiQueue.clear();
+  if(clearOverlay)
+    aiQueueOverlay.clear();
+  syncWorldItemRefTracking();
   }
 
 std::string Npc::startupFloorDigest() const {

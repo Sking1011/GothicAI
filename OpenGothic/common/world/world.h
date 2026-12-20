@@ -45,6 +45,8 @@ class SocietyProjection;
 class ResidentDistrict;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
+struct WorldItemRemovedContract;
+struct WorldTakeItemContract;
 struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
@@ -137,6 +139,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 prepareSocietyTick(uint64_t dt);
     void                 noteNpcCellChange(Npc& npc) { wobj.noteNpcCellChange(npc); }
     void                 noteNpcDeferredAnimation(Npc& npc) { wobj.noteNpcDeferredAnimation(npc); }
+    void                 applyWorldItemRefState(Npc& npc, bool want) { wobj.applyWorldItemRefState(npc,want); }
     void                 noteNpcRagdoll(Npc& npc, bool active) { wobj.noteNpcRagdoll(npc,active); }
     void                 noteNpcMeleeWindow(Npc& npc, bool active) { wobj.noteNpcMeleeWindow(npc,active); }
     void                 noteNpcInstanceChange(Npc& npc) { wobj.noteNpcInstanceChange(npc); }
@@ -464,7 +467,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend struct WorldDataContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
+    friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;
@@ -474,7 +479,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     std::string                           wname;
     GameSession&                          game;
     const uint64_t*                       tickCountPtr = nullptr;
-    GameRules* const                      gameRules;
+    GameRules*                            gameRules;
     const GuildTraits&                    guildKinds;
     uint64_t                              implTickCount() const;
 

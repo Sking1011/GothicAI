@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include "ikmath.h"
 #include "skeleton.h"
@@ -111,40 +114,99 @@ void Gaze::setGestureHead(bool e) {
   Log::i("gesture head: ", e ? "held" : "free");
   }
 
-void Gaze::setSkeleton(const Skeleton* sk) {
-  *this = Gaze();
-  if(sk==nullptr)
-    return;
+struct Gaze::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
 
-  auto& nodes = sk->nodes;
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  size_t                waist = size_t(-1), chest = size_t(-1), head = size_t(-1);
+  size_t                lthigh = size_t(-1), rthigh = size_t(-1);
+  int                   faceAxis  = -1;
+  float                 faceSign  = 1.f;
+  bool                  faceFixed = false;
+  int                   upAxis    = -1;
+  float                 upSign    = 1.f;
+  Span                  waistTree, chestTree, headTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const Gaze::Rig> Gaze::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
+
+  const auto& nodes = sk->nodes;
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; root!=size_t(-1) && i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
 
-  lthigh = sk->findRole(BoneRole::LeftThigh);
-  rthigh = sk->findRole(BoneRole::RightThigh);
-  head   = sk->findRole(BoneRole::Head);
-  chest  = sk->findRole(BoneRole::Chest);
-  waist  = sk->findRole(BoneRole::Spine1);
+  const size_t lthigh = sk->findRole(BoneRole::LeftThigh);
+  const size_t rthigh = sk->findRole(BoneRole::RightThigh);
+  const size_t head   = sk->findRole(BoneRole::Head);
+  size_t       chest  = sk->findRole(BoneRole::Chest);
+  size_t       waist  = sk->findRole(BoneRole::Spine1);
+  if(head==size_t(-1) || head>=nodes.size())
+    return nullptr;
+  for(const size_t b : {head, chest, waist, lthigh, rthigh}) {
+    if(b!=size_t(-1) && (b>=nodes.size() || !hasRootPath(b)))
+      return nullptr;
+    }
   if(waist==chest)
     waist = size_t(-1);
-  if(head==size_t(-1))
-    return;
   if(chest!=size_t(-1) && !isUnder(head,chest))
     chest = size_t(-1);
   if(waist!=size_t(-1) && (chest==size_t(-1) || !isUnder(chest,waist)))
     waist = size_t(-1);
-  tree(head, headTree);
-  tree(chest,chestTree);
-  tree(waist,waistTree);
+
+  size_t totalElems = 0;
+  for(size_t i=0; i<nodes.size(); ++i) {
+    if(isUnder(i,head))
+      ++totalElems;
+    if(chest!=size_t(-1) && isUnder(i,chest))
+      ++totalElems;
+    if(waist!=size_t(-1) && isUnder(i,waist))
+      ++totalElems;
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->waist  = waist;
+  built->chest  = chest;
+  built->head   = head;
+  built->lthigh = lthigh;
+  built->rthigh = rthigh;
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    if(root==size_t(-1))
+      return {};
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+
+  built->headTree  = appendTree(head);
+  built->chestTree = appendTree(chest);
+  built->waistTree = appendTree(waist);
 
   // the face looks along the axis of the head bone closest to the facing of the bind pose, where the
   // head is upright (an npc may be bent over a cauldron all the time)
@@ -156,29 +218,44 @@ void Gaze::setSkeleton(const Skeleton* sk) {
       for(int k=0; k<3; ++k) {
         const float c = dot(axis(sk->tr[head],k),fn);
         if(std::abs(c)>std::abs(best)) {
-          best     = c;
-          faceAxis = k;
-          faceSign = c>0 ? 1.f : -1.f;
+          best            = c;
+          built->faceAxis = k;
+          built->faceSign = c>0 ? 1.f : -1.f;
           }
         }
-      faceFixed = std::abs(best)>FaceAxisCos;
-      if(!faceFixed)
-        faceAxis = -1;
+      built->faceFixed = std::abs(best)>FaceAxisCos;
+      if(!built->faceFixed)
+        built->faceAxis = -1;
       }
     // and which of the other axes points up there: the tilt of the head is counted from it
     float up = 0;
-    for(int k=0; faceFixed && k<3; ++k) {
+    for(int k=0; built->faceFixed && k<3; ++k) {
       const float c = axis(sk->tr[head],k).y;
-      if(k!=faceAxis && std::abs(c)>std::abs(up)) {
-        up     = c;
-        upAxis = k;
-        upSign = c>0 ? 1.f : -1.f;
+      if(k!=built->faceAxis && std::abs(c)>std::abs(up)) {
+        up            = c;
+        built->upAxis = k;
+        built->upSign = c>0 ? 1.f : -1.f;
         }
       }
     if(std::abs(up)<=FaceAxisCos)
-      upAxis = -1;
+      built->upAxis = -1;
     }
-  valid = true;
+  return built;
+  }
+
+void Gaze::setSkeleton(const Skeleton* sk) {
+  *this = Gaze();
+  if(sk==nullptr)
+    return;
+  rig = sk->gazeRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
+  if(rig!=nullptr) {
+    faceAxis = rig->faceAxis;
+    faceSign = rig->faceSign;
+    }
   }
 
 void Gaze::clear() {
@@ -197,7 +274,7 @@ void Gaze::clear() {
   }
 
 bool Gaze::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
 
   const float dt      = float(in.dt)/1000.f;
@@ -299,26 +376,40 @@ bool Gaze::update(const Input& in) {
   }
 
 void Gaze::syncFromSkeleton(const Matrix4x4* tr, size_t numBones) {
-  if(!valid || head>=numBones || (!headTree.empty() && headTree.back()>=numBones) ||
-     (!chestTree.empty() && chestTree.back()>=numBones) || (!waistTree.empty() && waistTree.back()>=numBones))
+  if(rig==nullptr)
     return;
-  headPos = position(tr[head]);
+  const auto& r         = *rig;
+  const auto  headSpan  = r.view(r.headTree);
+  const auto  chestSpan = r.view(r.chestTree);
+  const auto  waistSpan = r.view(r.waistTree);
+  if(r.head>=numBones || headSpan.empty() || headSpan.back()>=numBones ||
+     (!chestSpan.empty() && chestSpan.back()>=numBones) ||
+     (!waistSpan.empty() && waistSpan.back()>=numBones))
+    return;
+  headPos = position(tr[r.head]);
   hips    = {};
-  if(lthigh<numBones && rthigh<numBones) {
-    const Vec3 f = hipsForward(position(tr[lthigh]),position(tr[rthigh]));
+  if(r.lthigh<numBones && r.rthigh<numBones) {
+    const Vec3 f = hipsForward(position(tr[r.lthigh]),position(tr[r.rthigh]));
     if(length(f)>1.f)
       hips = normalize(f);
     }
   }
 
 void Gaze::apply(Matrix4x4* tr, size_t numBones) {
-  if(!valid || head>=numBones || (!headTree.empty() && headTree.back()>=numBones) ||
-     (!chestTree.empty() && chestTree.back()>=numBones) || (!waistTree.empty() && waistTree.back()>=numBones))
+  if(rig==nullptr)
     return;
-  headPos = position(tr[head]);
+  const auto& r         = *rig;
+  const auto  headSpan  = r.view(r.headTree);
+  const auto  chestSpan = r.view(r.chestTree);
+  const auto  waistSpan = r.view(r.waistTree);
+  if(r.head>=numBones || headSpan.empty() || headSpan.back()>=numBones ||
+     (!chestSpan.empty() && chestSpan.back()>=numBones) ||
+     (!waistSpan.empty() && waistSpan.back()>=numBones))
+    return;
+  headPos = position(tr[r.head]);
   hips    = {};
-  if(lthigh<numBones && rthigh<numBones) {
-    const Vec3 f = hipsForward(position(tr[lthigh]),position(tr[rthigh]));
+  if(r.lthigh<numBones && r.rthigh<numBones) {
+    const Vec3 f = hipsForward(position(tr[r.lthigh]),position(tr[r.rthigh]));
     if(length(f)>1.f)
       hips = normalize(f);
     }
@@ -334,11 +425,11 @@ void Gaze::apply(Matrix4x4* tr, size_t numBones) {
 
   // without a bind pose to tell: the axis of the head bone closest to the body facing, as animated;
   // kept while the animation turns the head far (into a turn), another axis would come closer then
-  if(!faceFixed && length(forward)>0.5f) {
+  if(!r.faceFixed && length(forward)>0.5f) {
     float best = 0;
     int   ax   = -1;
     for(int k=0; k<3; ++k) {
-      const float c = dot(axis(tr[head],k),forward);
+      const float c = dot(axis(tr[r.head],k),forward);
       if(std::abs(c)>std::abs(best)) {
         best = c;
         ax   = k;
@@ -352,11 +443,11 @@ void Gaze::apply(Matrix4x4* tr, size_t numBones) {
 
   // the facing of the head as animated, from the body facing
   if(faceAxis>=0 && length(forward)>0.5f) {
-    const Vec3 fa = axis(tr[head],faceAxis)*faceSign;
+    const Vec3 fa = axis(tr[r.head],faceAxis)*faceSign;
     const Vec3 fh = Vec3(fa.x,0,fa.z);
     animYaw   = std::abs(fa.y)<MaxFaceDown ? yawBetween(forward,normalize(fh)) : 0.f;
     animPitch = std::asin(std::clamp(fa.y,-1.f,1.f));
-    animRoll  = upAxis>=0 ? tiltOf(fa,axis(tr[head],upAxis)*upSign) : 0.f;
+    animRoll  = r.upAxis>=0 ? tiltOf(fa,axis(tr[r.head],r.upAxis)*r.upSign) : 0.f;
     }
 
   parts[0] = parts[1] = parts[2] = 0;
@@ -373,31 +464,31 @@ void Gaze::apply(Matrix4x4* tr, size_t numBones) {
     const float ay = std::clamp(animYaw,-MaxAnimYaw,MaxAnimYaw)*take;
     const float ap = std::clamp(animPitchLp + (animPitch-animPitchLp)*steady,-maxAp,maxAp)*take;
     // the head turns first, the chest and the waist take what is left (not with the head only)
-    float hy = std::clamp(y*(headOnly || chest==size_t(-1) ? 1.f : HeadShare), -MaxHeadYaw, MaxHeadYaw);
+    float hy = std::clamp(y*(headOnly || r.chest==size_t(-1) ? 1.f : HeadShare), -MaxHeadYaw, MaxHeadYaw);
     float cy = 0, wy = 0;
-    if(!headOnly && chest!=size_t(-1)) {
+    if(!headOnly && r.chest!=size_t(-1)) {
       const float rest = y - hy;
-      cy = std::clamp(rest*(waist==size_t(-1) ? 1.f : 0.55f), -MaxChestYaw, MaxChestYaw);
-      wy = waist==size_t(-1) ? 0.f : std::clamp(rest-cy, -MaxWaistYaw, MaxWaistYaw);
+      cy = std::clamp(rest*(r.waist==size_t(-1) ? 1.f : 0.55f), -MaxChestYaw, MaxChestYaw);
+      wy = r.waist==size_t(-1) ? 0.f : std::clamp(rest-cy, -MaxWaistYaw, MaxWaistYaw);
       hy = std::clamp(y-cy-wy, -MaxHeadYaw, MaxHeadYaw);
       }
     if(wy!=0.f)
-      rotateAbout(tr,waistTree,axisAngle(Up,wy),position(tr[waist]));
+      rotateAbout(tr,waistSpan,axisAngle(Up,wy),position(tr[r.waist]));
     if(cy!=0.f)
-      rotateAbout(tr,chestTree,axisAngle(Up,cy),position(tr[chest]));
+      rotateAbout(tr,chestSpan,axisAngle(Up,cy),position(tr[r.chest]));
     hy -= ay;
     if(hy!=0.f)
-      rotateAbout(tr,headTree, axisAngle(Up,hy),position(tr[head]));
+      rotateAbout(tr,headSpan, axisAngle(Up,hy),position(tr[r.head]));
 
     // up and down around the line through the shoulders, turned with the body
     const Vec3  f   = mul(axisAngle(Up,y),forward);
     const Vec3  lat = normalize(cross(f,Up));
-    const float cp  = (headOnly || chest==size_t(-1)) ? 0.f : p*ChestPitch;
+    const float cp  = (headOnly || r.chest==size_t(-1)) ? 0.f : p*ChestPitch;
     const float hp  = p - cp - ap;
     if(cp!=0.f)
-      rotateAbout(tr,chestTree,axisAngle(lat,cp),position(tr[chest]));
+      rotateAbout(tr,chestSpan,axisAngle(lat,cp),position(tr[r.chest]));
     if(hp!=0.f)
-      rotateAbout(tr,headTree, axisAngle(lat,hp),position(tr[head]));
+      rotateAbout(tr,headSpan, axisAngle(lat,hp),position(tr[r.head]));
 
     parts[0] = hy;
     parts[1] = cy;
@@ -405,11 +496,11 @@ void Gaze::apply(Matrix4x4* tr, size_t numBones) {
     }
 
   // held against a gesture: the tilt to a side its animation gives (the gaze knows none of its own) goes too
-  if(steady>0.f && upAxis>=0 && faceAxis>=0) {
-    const Vec3  fa = axis(tr[head],faceAxis)*faceSign;
-    const float r  = std::clamp(tiltOf(fa,axis(tr[head],upAxis)*upSign),-MaxSteadyRoll,MaxSteadyRoll)*steady;
-    if(r!=0.f)
-      rotateAbout(tr,headTree,axisAngle(fa,-r),position(tr[head]));
+  if(steady>0.f && r.upAxis>=0 && faceAxis>=0) {
+    const Vec3  fa = axis(tr[r.head],faceAxis)*faceSign;
+    const float rTilt = std::clamp(tiltOf(fa,axis(tr[r.head],r.upAxis)*r.upSign),-MaxSteadyRoll,MaxSteadyRoll)*steady;
+    if(rTilt!=0.f)
+      rotateAbout(tr,headSpan,axisAngle(fa,-rTilt),position(tr[r.head]));
     }
 
   // the head moving with the voice (TalkGestures): around the neck, after the turn to the partner
@@ -418,32 +509,36 @@ void Gaze::apply(Matrix4x4* tr, size_t numBones) {
     if(length(body)>0.5f) {
       const Vec3 f   = mul(axisAngle(Up,yaw*weight),body);
       const Vec3 lat = normalize(cross(f,Up));
-      const Vec3 at  = position(tr[head]);
+      const Vec3 at  = position(tr[r.head]);
       if(talk.y!=0.f)
-        rotateAbout(tr,headTree,axisAngle(Up,talk.y),at);
+        rotateAbout(tr,headSpan,axisAngle(Up,talk.y),at);
       if(talk.x!=0.f)
-        rotateAbout(tr,headTree,axisAngle(lat,talk.x),at);
+        rotateAbout(tr,headSpan,axisAngle(lat,talk.x),at);
       if(talk.z!=0.f)
-        rotateAbout(tr,headTree,axisAngle(f,talk.z),at);
+        rotateAbout(tr,headSpan,axisAngle(f,talk.z),at);
       }
     }
 
   eyesKnown = eyes;
   if(eyes) {
     eyesPos = eyesAt;
-    tr[head].project(eyesPos);
+    tr[r.head].project(eyesPos);
     }
   if(faceAxis>=0) {
-    facing = axis(tr[head],faceAxis)*faceSign;
-    roll   = upAxis>=0 ? tiltOf(facing,axis(tr[head],upAxis)*upSign) : 0.f;
-    const Vec3 d = normalize(target - (eyesKnown ? eyesPos : position(tr[head])));
+    facing = axis(tr[r.head],faceAxis)*faceSign;
+    roll   = r.upAxis>=0 ? tiltOf(facing,axis(tr[r.head],r.upAxis)*r.upSign) : 0.f;
+    const Vec3 d = normalize(target - (eyesKnown ? eyesPos : position(tr[r.head])));
     if(weight>0.f && length(d)>0.5f)
       error = std::acos(std::clamp(dot(facing,d),-1.f,1.f))/Deg;
     }
   }
 
 void Gaze::probe(Probe& p) const {
-  p.valid     = valid;
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
+  p.valid     = true;
   p.active    = weight>0.f;
   p.source    = source;
   p.weight    = weight;

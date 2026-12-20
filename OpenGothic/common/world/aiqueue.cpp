@@ -89,8 +89,9 @@ void AiQueue::load(Serialize& fin, const World& world) {
 
 void AiQueue::clear() {
   buf.clear();
-  head  = 0;
-  count = 0;
+  head     = 0;
+  count    = 0;
+  itemRefs = 0;
   }
 
 void AiQueue::pushBack(AiAction&& a, const Npc* actor) {
@@ -98,11 +99,17 @@ void AiQueue::pushBack(AiAction&& a, const Npc* actor) {
   if(count>0) {
     auto& back = at(count-1);
     if(back.act==AI_LookAtNpc && a.act==AI_LookAtNpc) {
+      if(back.item!=nullptr)
+        --itemRefs;
+      if(a.item!=nullptr)
+        ++itemRefs;
       back = std::move(a);
       return;
       }
     }
   ensureCapacity(size_t(count)+1);
+  if(a.item!=nullptr) [[unlikely]]
+    ++itemRefs;
   buf[(head + count) & uint32_t(buf.size()-1)] = std::move(a);
   ++count;
   }
@@ -113,6 +120,8 @@ void AiQueue::pushFront(AiQueue::AiAction&& a) {
     assert(a.s1.empty());
     }
   ensureCapacity(size_t(count)+1);
+  if(a.item!=nullptr) [[unlikely]]
+    ++itemRefs;
   const uint32_t mask = uint32_t(buf.size()-1);
   head = (head - 1u) & mask;
   buf[head] = std::move(a);
@@ -123,6 +132,8 @@ AiQueue::AiAction AiQueue::pop() {
   assert(count>0);
   const uint32_t mask = uint32_t(buf.size()-1);
   auto act = std::move(buf[head]);
+  if(act.item!=nullptr) [[unlikely]]
+    --itemRefs;
   buf[head] = {};
   head = (head + 1u) & mask;
   --count;
@@ -138,6 +149,8 @@ void AiQueue::removeActivity() {
       if(write!=i)
         at(write) = std::move(at(i));
       ++write;
+      } else if(at(i).item!=nullptr) {
+      --itemRefs;
       }
     }
   for(uint32_t i=write; i<count; ++i)
@@ -152,6 +165,8 @@ AiQueue::AiAction AiQueue::popPhysicsNoiseState() {
     if(at(i).act!=AI_StartState || !at(i).physicsNoiseState)
       continue;
     auto act = std::move(at(i));
+    if(act.item!=nullptr)
+      --itemRefs;
     for(uint32_t j=i+1; j<count; ++j)
       at(j-1) = std::move(at(j));
     at(count-1) = {};
@@ -213,9 +228,16 @@ bool AiQueue::nativeCombatOnly(const Npc* target) const {
   }
 
 void AiQueue::onWldItemRemoved(const Item& itm) {
-  for(uint32_t idx=0; idx<count; ++idx)
-    if(at(idx).item==&itm)
+  if(itemRefs==0)
+    return;
+  for(uint32_t idx=0; idx<count; ++idx) {
+    if(at(idx).item==&itm) {
       at(idx).item = nullptr;
+      --itemRefs;
+      if(itemRefs==0)
+        break;
+      }
+    }
   }
 
 AiQueue::AiAction AiQueue::aiLookAt(const WayPoint* to) {

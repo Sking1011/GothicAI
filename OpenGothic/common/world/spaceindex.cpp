@@ -60,6 +60,8 @@ void BaseSpaceIndex::findStatic(const Tempest::Vec3& p, float R, const void* ctx
   }
 
 void BaseSpaceIndex::buildIndex() {
+  if(buildProbe!=nullptr)
+    ++buildProbe->rebuilds;
   size_t cnt = 0;
   index.resize(arr.size());
   dynamic.clear();
@@ -76,11 +78,11 @@ void BaseSpaceIndex::buildIndex() {
   }
 
 void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
-  if(cnt<2)
+  if(cnt<=1)
     return;
   depth%=3;
-  sort(v,cnt,depth);
-  size_t mid = cnt/2;
+  const size_t mid = cnt/2;
+  partition(v,mid,cnt,depth);
   if(mid>0) {
     // [0..mid)
     buildIndex(v,mid,uint8_t(depth+1u));
@@ -91,12 +93,18 @@ void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
     }
   }
 
-void BaseSpaceIndex::sort(Vob** v, size_t cnt, uint8_t component) {
-  // Compare just the requested component of Vob::position(). Keep the full
-  // sort at each split so queries with a wake budget see the same candidates.
-  std::sort(v,v+cnt,[component](const Vob* a,const Vob* b) {
-    return a->transform().at(3,component)<b->transform().at(3,component);
-    });
+void BaseSpaceIndex::partition(Vob** v, size_t mid, size_t cnt, uint8_t component) {
+  switch(component) {
+    case 0:
+      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().x < b->position().x; });
+      break;
+    case 1:
+      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().y < b->position().y; });
+      break;
+    case 2:
+      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().z < b->position().z; });
+      break;
+    }
   }
 
 void BaseSpaceIndex::implFind(Vob** v, size_t cnt, uint8_t depth,
