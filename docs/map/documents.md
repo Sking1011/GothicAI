@@ -6,6 +6,7 @@
 |---|---|---|
 | [Forest benchmark](../../scripts/bench/forest59/README.md) | Reproduce the 1,024-spruce comparison between OpenGothic V4.5 and UE 5.9, inspect captures and interpret the RTX 3080 baseline. | Benchmark |
 | [Contributing to Gothic AI](../../CONTRIBUTING.md) | Find an issue, run checks without game data, build from source, submit a pull request or report a playtest. | Contributor guide (English) |
+| [Campaign roadmap](../../site/README.md#campaign-roadmap) · [Plan data](../../site/content/roadmap.json) | Bilingual project site, zoomable [Helios campaign graph](../../site/app/assets/roadmap.js), asset categories, game imports, engine, physics, simulation, AI and gameplay dependencies, GitHub issue refresh and contributor drafts. | Current |
 | [Windows](../../START_HERE.en.md) and [Linux](../../START_HERE.linux.en.md) | Install a packaged build, set up voice services and troubleshoot common problems. | Player guides |
 | [PR review](../../.agents/skills/gothic-pr-review/SKILL.md) | How to review and merge GothicAI pull requests. | Workflow |
 | [Tracking game assets](../../.agents/skills/asset-manifest/SKILL.md) | Candidate submission, verification of the installed version, acceptance and updating of the census of original models. | workflow |

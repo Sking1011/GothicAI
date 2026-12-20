@@ -14,7 +14,7 @@ loop_en = "hero/wrath-en.mp4"
 loop_ru = "hero/wrath-ru.mp4"
 
 [en]
-description = "Gothic II with NPCs that hear the player's voice, answer in their own voices, act and remember. An open-source experiment on the OpenGothic engine."
+description = "Follow Gothic AI from the current Gothic II build to a single campaign across three living worlds. Explore development, open issues and gameplay footage."
 feed_title = "Gothic AI devlog"
 dialogue_label = "A conversation from the game"
 dialogue = [
@@ -28,26 +28,22 @@ dialogue = [
 dialogue_note = "The hero speaks with a synthetic voice, Xardas hears it through speech recognition. The answers are unedited; only the pauses while the model thinks are cut. Then the game raises the hero as a skeleton."
 claim = "Nobody wrote Xardas' lines, and nobody decided when he would snap: his language model did."
 video_alt = "The hero insults Xardas; Xardas kills him and raises him as a skeleton"
-eyebrow = "An open-source experiment on the OpenGothic engine"
-headline = "Gothic II, where the people hear you, answer and remember"
-lede = "The original game on the OpenGothic engine, with a language model behind its characters. You hold a key and speak; the one you face hears you, answers in a voice of its own, acts on what you said and remembers it in your save."
-read_devlog = "Read the devlog"
-see_code = "See the code"
+eyebrow = "Open-source project"
+headline = "Three games."
+lede = "We’re building a single campaign across Gothic I, II and III. Life goes on in every region, even where the hero has yet to set foot."
+headline_end = "One world."
 people_label = "The people of the colony"
 people_title = "Each answers in a voice of their own"
 people = ["Miner", "Guard", "Novice", "Hunter"]  # portraits in static/art/, in this order (build.py PEOPLE)
 art_note = "Illustrations drawn for the site, not frames from the game: the game itself is in the shorts."
 features_title = "What works now"
 features = [
-  { title = "Talk with your voice", text = "Hold T and speak, no chat window. The server works out whom you are talking to." },
-  { title = "Voices of their own", text = "The 36 plot characters speak in the voices of the Russian dub, cloned from their lines in your own copy of the game; everyone else gets a voice designed from their character. Speech starts while the answer is still being written." },
-  { title = "Deeds, not only words", text = "Characters follow you, hand over items, draw weapons, fight or run away." },
-  { title = "Memory", text = "They remember your conversations within a save, and bystanders hear what you tell someone else: a lie in front of witnesses is known." },
-  { title = "Two minds", text = "A small fast model settles reactions, the daily routine and who joins a conversation in a fraction of a second; the large model talks and decides what to do." },
-  { title = "Feet on the ground", text = "People and beasts stand on slopes and stairs with every foot instead of hovering over them." },
+  { post = "without-daedalus", title = "The original quests", text = "The new story system runs all four Gothic II worlds and opens old saves." },
+  { post = "blade-hits", title = "Contact with the blade", text = "The speed and angle of a swing affect the wound. See how the engine measures a hit." },
+  { post = "archery", title = "Free aim", text = "An arrow follows the direction of your bow. Archers lead moving targets." },
 ]
 how_title = "How a conversation goes"
-how_text = "The game stays the original: a thin bridge inside the engine talks to an AI server running beside it."
+how_text = "The engine exchanges speech and events with an AI server running alongside it."
 how_steps = [
   { label = "You speak", text = "You hold the talk key and speak." },
   { label = "Recognition", text = "Speech recognition turns your voice into text while you speak." },
@@ -57,11 +53,11 @@ how_steps = [
 ]
 devlog_title = "Devlog"
 devlog_lede = "What changed in the game, how it works and the numbers behind it."
-status = "Not playable yet: it runs from source on macOS, and the Windows build has not been tried on a real PC. It needs your own copy of the Russian Gothic II Gold (with Night of the Raven)."
+status = "Gothic AI is an experimental project based on OpenGothic. Playing requires a copy of Gothic II Gold with Night of the Raven. The source supports Russian and Polish Steam editions."
 credit = "Gothic II: Night of the Raven belongs to Piranha Bytes and THQ Nordic; the engine is [OpenGothic](https://github.com/Try/OpenGothic) by Try. Gothic AI is a fan project, not affiliated with them. The illustrations are drawn for this site; the frames of the game are real takes."
 
 [ru]
-description = "Gothic II, где NPC слышат голос игрока, отвечают своими голосами, действуют и помнят. Открытый эксперимент на движке OpenGothic."
+description = "Gothic AI объединяет три мира в одну кампанию. Исследуйте карту разработки, смотрите записи из Gothic II и выбирайте задачи, в которых нужна помощь."
 feed_title = "Дневник Gothic AI"
 dialogue_label = "Разговор из игры"
 dialogue = [
@@ -75,26 +71,22 @@ dialogue = [
 dialogue_note = "Герой говорит синтезированным голосом, Ксардас слышит его через распознавание речи. Ответы не правились, вырезаны только паузы, пока модель думает. Дальше игра поднимает героя скелетом."
 claim = "Реплики Ксардаса никто не писал, и когда он сорвётся, тоже никто не решал: это решила его языковая модель."
 video_alt = "Герой хамит Ксардасу, Ксардас убивает его и поднимает скелетом"
-eyebrow = "Открытый эксперимент на движке OpenGothic"
-headline = "Gothic II, где жители слышат тебя, отвечают и помнят"
-lede = "Оригинальная игра на движке OpenGothic, а за персонажами — языковая модель. Зажимаешь клавишу и говоришь: тот, к кому ты обращаешься, слышит, отвечает своим голосом, делает то, о чём договорились, и помнит это в твоём сохранении."
-read_devlog = "Читать дневник"
-see_code = "Код проекта"
+eyebrow = "Открытый проект"
+headline = "Три игры."
+lede = "Объединяем Gothic I, II и III в одну кампанию. Жизнь продолжается во всех регионах, даже там, куда герой ещё не добрался."
+headline_end = "Один мир."
 people_label = "Люди колонии"
 people_title = "Каждый отвечает своим голосом"
 people = ["Рудокоп", "Стражник", "Послушник", "Охотник"]
 art_note = "Иллюстрации нарисованы для сайта, это не кадры из игры: сама игра — в шортсах."
 features_title = "Что уже работает"
 features = [
-  { title = "Разговор голосом", text = "Зажимаешь T и говоришь, без окна чата. Сервер сам понимает, к кому ты обращаешься." },
-  { title = "Свои голоса", text = "36 сюжетных персонажей говорят голосом своей русской озвучки: он клонируется по их репликам из вашей копии игры. Остальным голос создаётся по описанию характера. Речь начинает звучать, пока ответ ещё пишется." },
-  { title = "Дела, а не только слова", text = "Персонажи идут за тобой, отдают вещи, достают оружие, дерутся или убегают." },
-  { title = "Память", text = "Разговоры запоминаются в рамках сохранения, а свидетели слышат, что ты сказал другому: соврал при всех — об этом знают." },
-  { title = "Два ума", text = "Небольшая быстрая модель за доли секунды решает реакции, распорядок и кто вмешается в разговор; большая модель разговаривает и решает, что делать." },
-  { title = "Ноги на земле", text = "Люди и звери стоят на склонах и ступенях всеми ногами, а не висят над ними." },
+  { post = "without-daedalus", title = "Сюжет оригинала", text = "Новая система заданий запускает все четыре мира Gothic II и открывает старые сохранения." },
+  { post = "blade-hits", title = "Контакт клинка", text = "На силу удара влияют скорость и угол лезвия. Показываем, как движок рассчитывает урон." },
+  { post = "archery", title = "Свободный прицел", text = "Стрела летит туда, куда направлен лук. Лучники берут упреждение по бегущей цели." },
 ]
 how_title = "Как идёт разговор"
-how_text = "Игра остаётся оригинальной: тонкий мост внутри движка общается с ИИ-сервером, который работает рядом."
+how_text = "Движок передаёт реплики и события в ИИ-сервер, который работает рядом с игрой."
 how_steps = [
   { label = "Ты говоришь", text = "Ты зажимаешь клавишу разговора и говоришь." },
   { label = "Распознавание", text = "Распознавание речи превращает голос в текст прямо во время фразы." },
@@ -104,5 +96,5 @@ how_steps = [
 ]
 devlog_title = "Дневник"
 devlog_lede = "Что изменилось в игре, как это устроено и какие за этим числа."
-status = "Поиграть пока нельзя: проект запускается из исходников на macOS, а сборку для Windows ещё не проверяли на настоящем компьютере. Нужна своя копия русской Gothic II Gold (с «Ночью Ворона»)."
+status = "Gothic AI — экспериментальный проект на OpenGothic. Для игры нужна своя копия Gothic II Gold с «Ночью Ворона». Поддерживаются русская и польская версии из Steam."
 credit = "Gothic II: Ночь Ворона принадлежит Piranha Bytes и THQ Nordic; движок — [OpenGothic](https://github.com/Try/OpenGothic) от Try. Gothic AI — фанатский проект и с ними не связан. Иллюстрации нарисованы для сайта, кадры из игры — настоящие дубли."

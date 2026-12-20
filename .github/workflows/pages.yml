@@ -8,10 +8,16 @@ on:
     paths: ["site/**", ".github/workflows/pages.yml"]
   pull_request:
     paths: ["site/**", ".github/workflows/pages.yml"]
+  issues:
+    types: [opened, edited, labeled, unlabeled, assigned, unassigned, closed, reopened, deleted, transferred]
+  schedule:
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -33,6 +39,14 @@ jobs:
       - name: Test
         working-directory: site
         run: bun run test
+      - name: Collect public issue and PR data
+        if: github.event_name != 'pull_request'
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bun scripts/issues.ts > "$RUNNER_TEMP/roadmap.json"
+          echo "ROADMAP_ISSUES_FILE=$RUNNER_TEMP/roadmap.json" >> "$GITHUB_ENV"
       - name: Build
         working-directory: site
         env:

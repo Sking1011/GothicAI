@@ -1,6 +1,6 @@
 <!-- A whole page around its content: the head (title, description, link previews, the feed, icons), the bar,
 <main> and the footer. `here` and `other` are this page and its other language under the base path;
-`current` names the bar's link to mark ("devlog"); `image` is the link preview's picture. -->
+`current` names the bar's link to mark. `image` is the link preview's picture. -->
 <script setup lang="ts">
 import { script } from "#site-content";
 
@@ -51,7 +51,7 @@ useHead({
     { property: "og:description", content: desc },
     { property: "og:image", content: absolute(props.image || `${brand}/og.jpg`) },
     { name: "twitter:card", content: "summary_large_image" },
-    { name: "theme-color", content: "#14110D" },
+    { name: "theme-color", content: "#0c1015" },
   ],
   link: [
     { rel: "canonical", href: absolute(props.here) },
