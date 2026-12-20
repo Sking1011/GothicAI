@@ -3,8 +3,9 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <memory>
 
 class Skeleton;
 class DynamicWorld;
@@ -86,7 +87,7 @@ class Aim final {
     Tempest::Vec3  arrowAt(const Tempest::Vec3& origin, const Tempest::Vec3& forward,
                           const Tempest::Vec3& dir, float angle) const;
     Tempest::Vec3  appliedDirection() const;
-    float          appliedLean() const { return poseLean; }
+    float          appliedLean() const { return rig != nullptr ? poseLean : 0.f; }
     Tempest::Vec3  pelvisOffset() const;
 
     // State for the test bench, degrees
@@ -110,18 +111,19 @@ class Aim final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
+    bool           isValid() const { return rig != nullptr; }
     bool           isActive() const {
-      return aiming || weight>0.f || ready || steady || leanAmt!=0.f || sideAmt!=0.f ||
-             sway.x!=0.f || sway.y!=0.f || tremor.x!=0.f || tremor.y!=0.f || shake.x!=0.f || shake.y!=0.f;
+      return rig != nullptr &&
+             (aiming || weight>0.f || ready || steady || leanAmt!=0.f || sideAmt!=0.f ||
+              sway.x!=0.f || sway.y!=0.f || tremor.x!=0.f || tremor.y!=0.f || shake.x!=0.f || shake.y!=0.f);
       }
-    bool           needsApply() const { return valid && (trackMetrics || aiming || weight>0.f || ready || measured || error>=0.f); }
-    bool           needsFinish() const { return valid && (trackMetrics || aiming || weight>0.f || ready); }
+    bool           needsApply() const { return rig != nullptr && (trackMetrics || aiming || weight>0.f || ready || measured || error>=0.f); }
+    bool           needsFinish() const { return rig != nullptr && (trackMetrics || aiming || weight>0.f || ready); }
     void           setTrackMetrics(bool v) { trackMetrics = v; }
     // The bow holds still in the aim (an arrow on the string), the upper body turned to the target
-    bool           isSteady() const { return steady && ready && weight>=1.f; }
+    bool           isSteady() const { return rig != nullptr && steady && ready && weight>=1.f; }
     // Degrees between where the arrow points (before the sway) and where the shot has to go, -1 not aiming
-    float          trackError() const { return weight>=1.f ? error : -1.f; }
+    float          trackError() const { return rig != nullptr && weight>=1.f ? error : -1.f; }
 
     // Moves the smoothed state toward the input; true if the pose has to be rebuilt
     bool           update(const Input& in);
@@ -139,16 +141,17 @@ class Aim final {
     static float       playerLeanOverride; // bench only: radians, negative selects the normal solver
 
   private:
+    friend struct SmallRigsContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
     Tempest::Vec3       arrowOf(const Tempest::Matrix4x4* tr) const;
     Tempest::Vec3       pointAt(const Tempest::Vec3& point, const Tempest::Vec3& origin,
                                const Tempest::Vec3& facing, const Tempest::Vec3& dir, float angle,
                                bool shot, bool inverse = false) const;
 
-    size_t              spine = size_t(-1), waist = size_t(-1), chest = size_t(-1), slot = size_t(-1), head = size_t(-1);
+    std::shared_ptr<const Rig> rig;
     size_t              arrowSlot = size_t(-1); // where the arrow lies now: slot, or the input's
-    std::vector<size_t> spineTree, waistTree, chestTree;
-    std::vector<size_t> armsTree; // both arms from the clavicles: they tremble
-    bool                valid  = false;
 
     bool                arrow   = false;
     bool                manualMode = false;

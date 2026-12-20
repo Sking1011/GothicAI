@@ -172,6 +172,7 @@ jobs:
             gothic-aimwalk-contract \
             gothic-bowdraw-rig-contract \
             gothic-bowdraw-contract \
+            gothic-small-rigs-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-npc-server-deed-contract \
@@ -266,6 +267,7 @@ jobs:
             gothic-aimwalk-contract
             gothic-bowdraw-rig-contract
             gothic-bowdraw-contract
+            gothic-small-rigs-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-npc-server-deed-contract

@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include "ikmath.h"
 #include "skeleton.h"
@@ -92,30 +95,49 @@ void Flinch::setEnabled(bool e) {
   Log::i("flinch: ", e ? "on" : "off");
   }
 
-void Flinch::setSkeleton(const Skeleton* sk) {
-  *this = Flinch();
-  if(sk==nullptr)
-    return;
+struct Flinch::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
 
-  auto& nodes = sk->nodes;
-  auto  find  = [&](std::string_view name) {
+  size_t                waist = size_t(-1), chest = size_t(-1), head = size_t(-1);
+  Span                  waistTree, chestTree, headTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const Flinch::Rig> Flinch::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
+
+  const auto& nodes = sk->nodes;
+  auto find = [&](std::string_view name) {
     for(size_t i=0; i<nodes.size(); ++i)
       if(nodes[i].name==name)
         return i;
     return size_t(-1);
     };
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; root!=size_t(-1) && i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
-
   auto findBone = [&](BoneRole role, std::string_view fallback) {
     const size_t byRole = sk->findRole(role);
     if(byRole<nodes.size())
@@ -123,25 +145,68 @@ void Flinch::setSkeleton(const Skeleton* sk) {
     return fallback.empty() ? size_t(-1) : find(fallback);
     };
 
-  waist = findBone(BoneRole::Spine1, "BIP01 SPINE1");
+  size_t waist = findBone(BoneRole::Spine1, "BIP01 SPINE1");
   if(waist==size_t(-1))
     waist = findBone(BoneRole::Spine, "BIP01 SPINE");
-  chest = findBone(BoneRole::Chest, "BIP01 SPINE2");
+  size_t chest = findBone(BoneRole::Chest, "BIP01 SPINE2");
   if(chest==size_t(-1))
     chest = findBone(BoneRole::UpperChest, "");
-  head  = findBone(BoneRole::Head, "BIP01 HEAD");
-  if(head==size_t(-1))
-    return;
+  const size_t head = findBone(BoneRole::Head, "BIP01 HEAD");
+  if(head==size_t(-1) || head>=nodes.size())
+    return nullptr;
+  for(const size_t b : {head, waist, chest}) {
+    if(b!=size_t(-1) && (b>=nodes.size() || !hasRootPath(b)))
+      return nullptr;
+    }
   if(waist==size_t(-1) || chest==size_t(-1) || !isUnder(chest,waist) || !isUnder(head,chest)) {
     // no trunk to bend: the head alone
     waist = size_t(-1);
     chest = size_t(-1);
-    } else {
-    tree(waist,waistTree);
-    tree(chest,chestTree);
     }
-  tree(head,headTree);
-  valid = true;
+
+  size_t totalElems = 0;
+  for(size_t i=0; i<nodes.size(); ++i) {
+    if(isUnder(i,head))
+      ++totalElems;
+    if(waist!=size_t(-1) && isUnder(i,waist))
+      ++totalElems;
+    if(chest!=size_t(-1) && isUnder(i,chest))
+      ++totalElems;
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->waist = waist;
+  built->chest = chest;
+  built->head  = head;
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    if(root==size_t(-1))
+      return {};
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+
+  if(waist!=size_t(-1)) {
+    built->waistTree = appendTree(waist);
+    built->chestTree = appendTree(chest);
+    }
+  built->headTree = appendTree(head);
+  return built;
+  }
+
+void Flinch::setSkeleton(const Skeleton* sk) {
+  *this = Flinch();
+  if(sk==nullptr)
+    return;
+  rig = sk->flinchRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
   }
 
 bool Flinch::active() const {
@@ -157,7 +222,7 @@ Flinch::BumpForm& Flinch::bumpForm(Bump::Kind kind) {
   }
 
 void Flinch::bump(const Bump& b, const Vec3& fwd) {
-  if(!valid || b.kind>=Bump::KindCount)
+  if(rig==nullptr || b.kind>=Bump::KindCount)
     return;
   const Vec3 f = normalize(Vec3(fwd.x,0,fwd.z));
   if(length(f)>0.5f)
@@ -188,7 +253,7 @@ void Flinch::bump(const Bump& b, const Vec3& fwd) {
   }
 
 void Flinch::hit(const Hit& h, const Vec3& fwd) {
-  if(!valid || !enabled)
+  if(rig==nullptr || !enabled)
     return;
   const Vec3 f = normalize(Vec3(fwd.x,0,fwd.z));
   if(length(f)>0.5f)
@@ -213,12 +278,12 @@ void Flinch::hit(const Hit& h, const Vec3& fwd) {
   }
 
 bool Flinch::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
   const Vec3 f = normalize(Vec3(in.forward.x,0,in.forward.z));
   if(length(f)>0.5f)
     forward = f;
-  headOnly = in.headOnly || waist==size_t(-1);
+  headOnly = in.headOnly || rig->waist==size_t(-1);
   if(!active())
     return false;
   if(!enabled) {
@@ -259,16 +324,24 @@ bool Flinch::update(const Input& in) {
   }
 
 void Flinch::apply(Matrix4x4* tr, size_t numBones) {
-  if(!valid || !active() || headTree.back()>=numBones)
+  if(rig==nullptr || !active())
+    return;
+  const auto& r         = *rig;
+  const auto  headSpan  = r.view(r.headTree);
+  const auto  chestSpan = r.view(r.chestTree);
+  const auto  waistSpan = r.view(r.waistTree);
+  if(r.head>=numBones || headSpan.empty() || headSpan.back()>=numBones)
     return;
   const Vec3  t  = fromBody(trunk+bTrunk,forward);
   const float at = length(t);
   Vec3 n = fromBody(neck+bNeck,forward);
-  if(!headOnly && chestTree.back()<numBones && waistTree.back()<numBones) {
+  if(!headOnly && !chestSpan.empty() && !waistSpan.empty() &&
+     chestSpan.back()<numBones && waistSpan.back()<numBones &&
+     r.waist<numBones && r.chest<numBones) {
     if(at>0.f) {
       const Vec3 axis = t*(1.f/at);
-      rotateAbout(tr,waistTree,axisAngle(axis,at*WaistShare),       position(tr[waist]));
-      rotateAbout(tr,chestTree,axisAngle(axis,at*(1.f-WaistShare)), position(tr[chest]));
+      rotateAbout(tr,waistSpan,axisAngle(axis,at*WaistShare),       position(tr[r.waist]));
+      rotateAbout(tr,chestSpan,axisAngle(axis,at*(1.f-WaistShare)), position(tr[r.chest]));
       }
     } else {
     // four legs: the trunk carries the front paws on the ground, the head takes all of it
@@ -276,11 +349,15 @@ void Flinch::apply(Matrix4x4* tr, size_t numBones) {
     }
   const float an = length(n);
   if(an>0.f)
-    rotateAbout(tr,headTree,axisAngle(n*(1.f/an),an),position(tr[head]));
+    rotateAbout(tr,headSpan,axisAngle(n*(1.f/an),an),position(tr[r.head]));
   }
 
 void Flinch::probe(Probe& p) const {
-  p.valid    = valid;
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
+  p.valid    = true;
   p.active   = active();
   // the bend: the trunk's turn without the part about up
   const Vec3 bendB = Vec3(trunk.x,0,trunk.z);

@@ -1143,6 +1143,15 @@ endif()
   add_custom_target(check-bowdraw-rig
     COMMAND $<TARGET_FILE:gothic-bowdraw-rig-contract>
     DEPENDS gothic-bowdraw-rig-contract USES_TERMINAL)
+  # Shared immutable Gaze::Rig, Flinch::Rig, Lean::Rig, Aim::Rig & QuiverHand::Rig on Skeleton: footprint, zero-alloc warm bind/copy/Pose rebind, concurrency, parity & paired latency; no game data.
+  add_executable(gothic-small-rigs-contract EXCLUDE_FROM_ALL tests/small_rigs_contract.cpp)
+  target_link_libraries(gothic-small-rigs-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-small-rigs-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-small-rigs
+    COMMAND $<TARGET_FILE:gothic-small-rigs-contract>
+    DEPENDS gothic-small-rigs-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
