@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
 
 #include "ikmath.h"
@@ -175,95 +177,210 @@ float BowDraw::looseIntensity(float kick) {
   return releaseOn ? 0.4f + 0.6f*std::clamp(kick,0.f,1.f) : 1.f;
   }
 
-void BowDraw::setSkeleton(const Skeleton* sk) {
-  *this = BowDraw();
-  if(sk==nullptr)
-    return;
+struct BowDraw::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
 
-  auto& nodes = sk->nodes;
-  auto  find  = [&](std::string_view name) {
+  size_t                upper = size_t(-1), fore = size_t(-1), hand = size_t(-1);
+  size_t                slot = size_t(-1), bowHand = size_t(-1);
+  size_t                head = size_t(-1), crown = size_t(-1), chest = size_t(-1);
+  size_t                neck = size_t(-1), clav = size_t(-1), pelvis = size_t(-1);
+  size_t                finger = size_t(-1);
+  size_t                lUpper = size_t(-1), lFore = size_t(-1), lHand = size_t(-1);
+  size_t                nodeCount = 0;
+  size_t                bodyRoot  = size_t(-1);
+
+  Span                  upperTree, foreTree, handTree;
+  Span                  lUpperTree, lForeTree, lHandTree;
+  Span                  bodyTree, armTree, headTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const BowDraw::Rig> BowDraw::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
+
+  const auto& nodes = sk->nodes;
+  auto find = [&](std::string_view name) {
     for(size_t i=0; i<nodes.size(); ++i)
       if(nodes[i].name==name)
         return i;
     return size_t(-1);
     };
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
 
-  upper   = find("BIP01 R UPPERARM");
-  fore    = find("BIP01 R FOREARM");
-  hand    = find("BIP01 R HAND");
-  finger  = find("BIP01 R FINGER0");
-  slot    = find("ZS_RIGHTHAND"); // the arrow sits there
-  head    = find("BIP01 HEAD");
-  crown   = find("ZS_HELMET");
-  chest   = find("BIP01 SPINE2");
-  neck    = find("BIP01 NECK");
-  clav    = find("BIP01 R CLAVICLE");
-  pelvis  = find("BIP01 PELVIS");
-  bowHand = find("ZS_LEFTHAND");  // the bow
+  const size_t upper   = find("BIP01 R UPPERARM");
+  const size_t fore    = find("BIP01 R FOREARM");
+  const size_t hand    = find("BIP01 R HAND");
+  const size_t slot    = find("ZS_RIGHTHAND"); // the arrow sits there
+  size_t       bowHand = find("ZS_LEFTHAND");  // the bow
   if(bowHand==size_t(-1))
     bowHand = find("BIP01 L HAND");
   if(upper==size_t(-1) || fore==size_t(-1) || hand==size_t(-1) || slot==size_t(-1) || bowHand==size_t(-1))
-    return;
+    return nullptr;
+  if(!hasRootPath(upper) || !hasRootPath(fore) || !hasRootPath(hand) || !hasRootPath(slot) || !hasRootPath(bowHand))
+    return nullptr;
   if(!isUnder(fore,upper) || !isUnder(hand,fore) || !isUnder(slot,hand))
-    return;
-  tree(upper,upperTree);
-  tree(fore,foreTree);
-  tree(hand,handTree);
-  valid = true;
+    return nullptr;
+
+  const size_t finger = find("BIP01 R FINGER0");
+  const size_t head   = find("BIP01 HEAD");
+  const size_t crown  = find("ZS_HELMET");
+  const size_t chest  = find("BIP01 SPINE2");
+  const size_t neck   = find("BIP01 NECK");
+  const size_t clav   = find("BIP01 R CLAVICLE");
+  const size_t pelvis = find("BIP01 PELVIS");
 
   // the bow arm: raises the bow to the arrow
-  lUpper = find("BIP01 L UPPERARM");
-  lFore  = find("BIP01 L FOREARM");
-  lHand  = find("BIP01 L HAND");
-  if(lUpper!=size_t(-1) && lFore!=size_t(-1) && lHand!=size_t(-1) &&
-     isUnder(lFore,lUpper) && isUnder(lHand,lFore) && isUnder(bowHand,lHand)) {
-    tree(lUpper,lUpperTree);
-    tree(lFore,lForeTree);
-    tree(lHand,lHandTree);
-    }
+  const size_t lUpper = find("BIP01 L UPPERARM");
+  const size_t lFore  = find("BIP01 L FOREARM");
+  const size_t lHand  = find("BIP01 L HAND");
+  const bool   hasLeftArm =
+    lUpper!=size_t(-1) && lFore!=size_t(-1) && lHand!=size_t(-1) &&
+    hasRootPath(lUpper) && hasRootPath(lFore) && hasRootPath(lHand) &&
+    isUnder(lFore,lUpper) && isUnder(lHand,lFore) && isUnder(bowHand,lHand);
 
   // the upper body to hold in the reload, the drawing arm in it; the hand goes round the head
   const size_t spine = find("BIP01 SPINE");
-  if(spine==size_t(-1) || chest==size_t(-1) || head==size_t(-1) || crown==size_t(-1) ||
-     !isUnder(hand,chest) || !isUnder(bowHand,spine) || !isUnder(chest,spine))
-    return;
-  bodyRoot = nodes[spine].parent;
-  if(bodyRoot>=nodes.size())
-    return;
-  tree(spine,bodyTree);
-  nodeCount = nodes.size();
-  spine0 = spine;
+  const bool   hasBody =
+    spine!=size_t(-1) && chest!=size_t(-1) && head!=size_t(-1) && crown!=size_t(-1) &&
+    hasRootPath(spine) && hasRootPath(chest) &&
+    isUnder(hand,chest) && isUnder(bowHand,spine) && isUnder(chest,spine) &&
+    nodes[spine].parent<nodes.size();
+
   // the own reload's clip moves the drawing arm (from its clavicle on the neck) and the head
-  if(neck!=size_t(-1) && clav!=size_t(-1) && pelvis!=size_t(-1) && nodes[clav].parent==neck &&
-     isUnder(upper,clav) && isUnder(head,neck)) {
-    tree(clav,armTree);
-    tree(head,headTree);
+  const bool   hasOwnReload =
+    hasBody &&
+    neck!=size_t(-1) && clav!=size_t(-1) && pelvis!=size_t(-1) &&
+    nodes[clav].parent==neck &&
+    hasRootPath(neck) && hasRootPath(head) &&
+    isUnder(upper,clav) && isUnder(head,neck);
+
+  size_t totalElems = 0;
+  for(size_t i=0; i<nodes.size(); ++i) {
+    if(isUnder(i,upper)) ++totalElems;
+    if(isUnder(i,fore))  ++totalElems;
+    if(isUnder(i,hand))  ++totalElems;
+    if(hasLeftArm) {
+      if(isUnder(i,lUpper)) ++totalElems;
+      if(isUnder(i,lFore))  ++totalElems;
+      if(isUnder(i,lHand))  ++totalElems;
+      }
+    if(hasBody && isUnder(i,spine))
+      ++totalElems;
+    if(hasOwnReload) {
+      if(isUnder(i,clav)) ++totalElems;
+      if(isUnder(i,head)) ++totalElems;
+      }
     }
+
+  auto built = std::make_shared<Rig>();
+  built->upper     = upper;
+  built->fore      = fore;
+  built->hand      = hand;
+  built->slot      = slot;
+  built->bowHand   = bowHand;
+  built->head      = head;
+  built->crown     = crown;
+  built->chest     = chest;
+  built->neck      = neck;
+  built->clav      = clav;
+  built->pelvis    = pelvis;
+  built->finger    = finger;
+  built->lUpper    = lUpper;
+  built->lFore     = lFore;
+  built->lHand     = lHand;
+  built->nodeCount = hasBody ? nodes.size() : 0;
+  built->bodyRoot  = hasBody ? nodes[spine].parent : size_t(-1);
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+
+  built->upperTree = appendTree(upper);
+  built->foreTree  = appendTree(fore);
+  built->handTree  = appendTree(hand);
+  if(hasLeftArm) {
+    built->lUpperTree = appendTree(lUpper);
+    built->lForeTree  = appendTree(lFore);
+    built->lHandTree  = appendTree(lHand);
+    }
+  if(hasBody)
+    built->bodyTree = appendTree(spine);
+  if(hasOwnReload) {
+    built->armTree  = appendTree(clav);
+    built->headTree = appendTree(head);
+    }
+  return built;
+  }
+
+size_t BowDraw::rigNodeCount() const noexcept {
+  return rig != nullptr ? rig->nodeCount : 0;
+  }
+
+bool BowDraw::hasBodyTree() const noexcept {
+  return rig != nullptr && rig->bodyTree.count != 0;
+  }
+
+bool BowDraw::hasArmTree() const noexcept {
+  return rig != nullptr && rig->armTree.count != 0;
+  }
+
+bool BowDraw::hasHeadTree() const noexcept {
+  return rig != nullptr && rig->headTree.count != 0;
+  }
+
+void BowDraw::setSkeleton(const Skeleton* sk) {
+  *this = BowDraw();
+  if(sk==nullptr)
+    return;
+  rig = sk->bowDrawRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
   }
 
 bool BowDraw::grabNodes(size_t& c, size_t& h, size_t& e) const {
-  if(bodyTree.empty())
+  if(rig==nullptr || rig->bodyTree.count==0)
     return false;
-  c = chest;
-  h = hand;
-  e = fore;
+  c = rig->chest;
+  h = rig->hand;
+  e = rig->fore;
   return true;
   }
 
 bool BowDraw::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
+  const auto& r = *rig;
   const float dt   = float(in.dt)/1000.f;
   const bool  on   = in.active && in.ready && enabled;
   const float prev     = weight;
@@ -285,7 +402,7 @@ bool BowDraw::update(const Input& in) {
     grabHand  = in.grabHand;
     grabElbow = in.grabElbow;
     }
-  own         = in.own && in.reload>=0.f && !armTree.empty();
+  own         = in.own && in.reload>=0.f && r.armTree.count!=0;
   ownKnown    = own && in.ownKnown;
   ownHand0    = in.ownHand0;
   ownHead0    = in.ownHead0;
@@ -294,8 +411,8 @@ bool BowDraw::update(const Input& in) {
   quiverClip  = in.quiverClip;
   reloadP     = in.reload;
   // the aim pose is taken while the bow is held still; the reload holds it
-  capture  = in.active && in.ready && enabled && !bodyTree.empty();
-  holding  = in.active && in.reload>=0.f && enabled && held && !bodyTree.empty();
+  capture  = in.active && in.ready && enabled && r.bodyTree.count!=0;
+  holding  = in.active && in.reload>=0.f && enabled && held && r.bodyTree.count!=0;
   // the quiver reached at GrabAt, or later, quick hands no faster than MinReach
   const float grab = in.reloadTime>0.f ? std::clamp(MinReach/in.reloadTime,GrabAt,0.4f) : GrabAt;
   const float nock = std::max(NockAt,grab+0.3f);
@@ -369,50 +486,56 @@ bool BowDraw::update(const Input& in) {
 void BowDraw::hold(Matrix4x4* tr, size_t numBones, const Matrix4x4& object) {
   if(!trackMetrics && !holding && !capture && !active && !(align>0.f) && !(weight>0.f) && !(relBack*relFade>0.f))
     return;
-  if(!valid || bodyTree.empty() || bodyTree.back()>=numBones || bodyRoot>=numBones)
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
+  const auto bodySpan = r.view(r.bodyTree);
+  if(bodySpan.empty() || bodySpan.back()>=numBones || r.bodyRoot>=numBones)
     return;
   // the frame the upper body is held in: turned as the body faces, at the pelvis
-  const Matrix4x4 frame = compose(rotationOf(object),position(tr[bodyRoot]));
+  const Matrix4x4 frame = compose(rotationOf(object),position(tr[r.bodyRoot]));
   frameNow = frame;
   if(holding) {
     // the own clip: its drawing arm and head relative to its neck, and the quiver it takes the arrow from, before
     // the upper body is held
     ownHeld = false;
-    if(!held || heldRel.size()<nodeCount || bodyTree.back()>=heldRel.size())
+    if(!held || heldRel.size()<r.nodeCount || bodySpan.back()>=heldRel.size())
       return;
-    if(own && !armTree.empty() && !headTree.empty() &&
-       armTree.back()<numBones && headTree.back()<numBones && neck<numBones &&
-       pelvis<numBones && clav<numBones && nodeCount>0 &&
-       armTree.back()<nodeCount && headTree.back()<nodeCount) {
-      if(ownRel.size()<nodeCount)
-        ownRel.resize(nodeCount);
-      Matrix4x4 inv = tr[neck];
+    const auto armSpan  = r.view(r.armTree);
+    const auto headSpan = r.view(r.headTree);
+    if(own && !armSpan.empty() && !headSpan.empty() &&
+       armSpan.back()<numBones && headSpan.back()<numBones && r.neck<numBones &&
+       r.pelvis<numBones && r.clav<numBones && r.nodeCount>0 &&
+       armSpan.back()<r.nodeCount && headSpan.back()<r.nodeCount) {
+      if(ownRel.size()<r.nodeCount)
+        ownRel.resize(r.nodeCount);
+      Matrix4x4 inv = tr[r.neck];
       inv.inverse();
-      for(auto i:armTree)
+      for(const uint16_t i:armSpan)
         ownRel[i] = inv*tr[i];
-      for(auto i:headTree)
+      for(const uint16_t i:headSpan)
         ownRel[i] = inv*tr[i];
-      quiverOfNeck = inv*tr[pelvis]*quiverClip;
+      quiverOfNeck = inv*tr[r.pelvis]*quiverClip;
       ownHeld = true;
       }
-    for(auto i:bodyTree)
+    for(const uint16_t i:bodySpan)
       tr[i] = frame*heldRel[i];
     if(ownHeld) {
-      Matrix4x4 inv = tr[neck];
+      Matrix4x4 inv = tr[r.neck];
       inv.inverse();
-      clavHeld = inv*tr[clav];
+      clavHeld = inv*tr[r.clav];
       }
     return;
     }
   if(capture) {
-    if(nodeCount==0 || bodyTree.back()>=nodeCount)
+    if(r.nodeCount==0 || bodySpan.back()>=r.nodeCount)
       return;
-    if(heldRel.size()<nodeCount)
-      heldRel.resize(nodeCount);
+    if(heldRel.size()<r.nodeCount)
+      heldRel.resize(r.nodeCount);
     // the aim pose as animated
     Matrix4x4 inv = frame;
     inv.inverse();
-    for(auto i:bodyTree)
+    for(const uint16_t i:bodySpan)
       heldRel[i] = inv*tr[i];
     held = true;
     }
@@ -420,18 +543,23 @@ void BowDraw::hold(Matrix4x4* tr, size_t numBones, const Matrix4x4& object) {
 
 void BowDraw::measureHead(const Matrix4x4* tr, size_t numBones) {
   gapHand = gapFore = gapArrow = 99;
-  if(head>=numBones || hand>=numBones || fore>=numBones || slot>=numBones)
+  if(rig==nullptr)
     return;
-  const Vec3 h0 = position(tr[head]);
-  const Vec3 h1 = crown<numBones ? position(tr[crown]) : h0+Vec3(0,20,0);
-  const Vec3 ax = arrowAxis(tr[slot]);
-  const Vec3 sl = position(tr[slot]);
-  gapHand  = segDist(position(tr[hand]),position(tr[hand]),h0,h1) - HeadR;
-  gapFore  = segDist(position(tr[fore])*0.5f+position(tr[hand])*0.5f,position(tr[hand]),h0,h1) - HeadR;
+  const auto& r = *rig;
+  if(r.head>=numBones || r.hand>=numBones || r.fore>=numBones || r.slot>=numBones)
+    return;
+  const Vec3 h0 = position(tr[r.head]);
+  const Vec3 h1 = r.crown<numBones ? position(tr[r.crown]) : h0+Vec3(0,20,0);
+  const Vec3 ax = arrowAxis(tr[r.slot]);
+  const Vec3 sl = position(tr[r.slot]);
+  gapHand  = segDist(position(tr[r.hand]),position(tr[r.hand]),h0,h1) - HeadR;
+  gapFore  = segDist(position(tr[r.fore])*0.5f+position(tr[r.hand])*0.5f,position(tr[r.hand]),h0,h1) - HeadR;
   gapArrow = inHand ? segDist(sl-ax*NockBack,sl+ax*TipAhead,h0,h1) - HeadR : 99.f;
   }
 
 void BowDraw::apply(Matrix4x4* tr, size_t numBones) {
+  if(rig==nullptr)
+    return;
   if(!trackMetrics && !active && !holding && !(align>0.f) && !(weight>0.f) && !(relBack*relFade>0.f)) {
     ownStarted = false;
     seen       = Vec3();
@@ -440,67 +568,80 @@ void BowDraw::apply(Matrix4x4* tr, size_t numBones) {
   implApply(tr,numBones);
   measureHead(tr,numBones);
   measureReload(tr,numBones);
-  if(hand<numBones) {
+  if(rig->hand<numBones) {
     Matrix4x4 inv = frameNow;
     inv.inverse();
-    handAt = position(inv*tr[hand]);
+    handAt = position(inv*tr[rig->hand]);
     }
   }
 
 bool BowDraw::moveHand(Matrix4x4* tr, const Vec3& target, const Vec3* bendTo) {
+  if(rig==nullptr)
+    return false;
+  const auto& r = *rig;
   // the elbow bends in the plane it is animated in, or toward where it is asked to
-  const Vec3 bend = bendTo!=nullptr ? *bendTo : position(tr[fore]) - position(tr[upper]);
+  const Vec3 bend = bendTo!=nullptr ? *bendTo : position(tr[r.fore]) - position(tr[r.upper]);
   TwoBone    tb;
-  if(!twoBone(tr,upper,fore,hand,upperTree,foreTree,target,bend,Reach,0.f,tb))
+  if(!twoBone(tr,r.upper,r.fore,r.hand,r.view(r.upperTree),r.view(r.foreTree),target,bend,Reach,0.f,tb))
     return false;
   // the hand keeps its turn: the arrow keeps its line
-  rotateAbout(tr,handTree,transpose(mul(tb.r1,tb.r0)),position(tr[hand]));
+  rotateAbout(tr,r.view(r.handTree),transpose(mul(tb.r1,tb.r0)),position(tr[r.hand]));
   return true;
   }
 
 void BowDraw::stringNow(const Matrix4x4* tr, Vec3& rest, Vec3& pull) const {
+  if(rig==nullptr) {
+    rest = {};
+    pull = {};
+    return;
+    }
+  const auto& r = *rig;
   // drawn straight back as far as the bow is held so, the rest as G2 draws it
   rest = stringRest;
-  tr[bowHand].project(rest);
-  pull = turnOf(tr[bowHand],stringHigh + (stringPull-stringHigh)*align);
+  tr[r.bowHand].project(rest);
+  pull = turnOf(tr[r.bowHand],stringHigh + (stringPull-stringHigh)*align);
   }
 
 void BowDraw::alignBow(Matrix4x4* tr, const Vec3& up, const Vec3& nock, const Vec3& axis, float lean) {
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
   // the bow slides up in the hand: the hand below its middle, the arrow on the hand...
   const Vec3 slide = up*(Shelf*align);
   slid = slide;
-  tr[bowHand].set(3,0,tr[bowHand].at(3,0)+slide.x);
-  tr[bowHand].set(3,1,tr[bowHand].at(3,1)+slide.y);
-  tr[bowHand].set(3,2,tr[bowHand].at(3,2)+slide.z);
+  tr[r.bowHand].set(3,0,tr[r.bowHand].at(3,0)+slide.x);
+  tr[r.bowHand].set(3,1,tr[r.bowHand].at(3,1)+slide.y);
+  tr[r.bowHand].set(3,2,tr[r.bowHand].at(3,2)+slide.z);
   // ...the bow hand raises it to the arrow: the string drawn straight back ends at the nock. Canted, the
   // bow turns round the arrow from there: the arrow stays on the hand, the string at the nock
   Vec3 rest, pull;
   stringNow(tr,rest,pull);
-  const Vec3 from = position(tr[lHand]);
+  const Vec3 from = position(tr[r.lHand]);
   // after the shot the bow hand is thrown back toward the archer a moment, along the arrow
   Vec3       to   = from + (nock-(rest+pull))*align - axis*bowKick;
-  Mat3       turn = rotationOf(tr[lHand]);
+  Mat3       turn = rotationOf(tr[r.lHand]);
   if(lean!=0.f) {
-    const Mat3 r = axisAngle(axis,lean);
-    to   = nock + mul(r,to-nock);
-    turn = mul(r,turn);
-    slid = mul(r,slid);
+    const Mat3 rot = axisAngle(axis,lean);
+    to   = nock + mul(rot,to-nock);
+    turn = mul(rot,turn);
+    slid = mul(rot,slid);
     }
   bowMove = length(to-from);
   if(bowMove<0.01f)
     return;
   TwoBone    tb;
-  const Vec3 bend = position(tr[lFore]) - position(tr[lUpper]);
-  if(!twoBone(tr,lUpper,lFore,lHand,lUpperTree,lForeTree,to,bend,Reach,0.f,tb))
+  const Vec3 bend = position(tr[r.lFore]) - position(tr[r.lUpper]);
+  if(!twoBone(tr,r.lUpper,r.lFore,r.lHand,r.view(r.lUpperTree),r.view(r.lForeTree),to,bend,Reach,0.f,tb))
     return;
   // the hand keeps its turn: the bow upright (canted as it is turned)
-  rotateAbout(tr,lHandTree,mul(turn,transpose(rotationOf(tr[lHand]))),position(tr[lHand]));
-  bowMiss = length(position(tr[lHand])-to);
+  rotateAbout(tr,r.view(r.lHandTree),mul(turn,transpose(rotationOf(tr[r.lHand]))),position(tr[r.lHand]));
+  bowMiss = length(position(tr[r.lHand])-to);
   }
 
 Vec3 BowDraw::releaseOffset(const Matrix4x4* tr, size_t numBones, const Vec3& axis) const {
-  if(!releaseOn)
-    return axis*(-follow);
+  if(rig==nullptr || !releaseOn)
+    return rig==nullptr ? Vec3() : axis*(-follow);
+  const auto& r = *rig;
   const float back = relBack*relFade;
   const float out  = relOut*relFade;
   if(back<=0.f && out<=0.f)
@@ -510,7 +651,7 @@ Vec3 BowDraw::releaseOffset(const Matrix4x4* tr, size_t numBones, const Vec3& ax
   if(length(side)<1e-3f)
     return axis*(-back);
   side = normalize(side);
-  if(head<numBones && hand<numBones && dot(side,position(tr[hand])-position(tr[head]))<0.f)
+  if(r.head<numBones && r.hand<numBones && dot(side,position(tr[r.hand])-position(tr[r.head]))<0.f)
     side = side*-1.f;
   return axis*(-back) + side*out;
   }
@@ -523,11 +664,11 @@ float BowDraw::followBefore() const {
   }
 
 Vec3 BowDraw::clearHead(const Matrix4x4* tr, size_t numBones, const Vec3& base, const Vec3& off) const {
-  if(head>=numBones || off==Vec3())
+  if(rig==nullptr || rig->head>=numBones || off==Vec3())
     return off;
   // the hand goes back along the cheek to the ear: off the head's axis as far as it has to
-  const Vec3  h0 = position(tr[head]);
-  const Vec3  h1 = crown<numBones ? position(tr[crown]) : h0+Vec3(0,20,0);
+  const Vec3  h0 = position(tr[rig->head]);
+  const Vec3  h1 = rig->crown<numBones ? position(tr[rig->crown]) : h0+Vec3(0,20,0);
   const Vec3  hd = h1-h0;
   const float hl = dot(hd,hd);
   auto        on = [&](const Vec3& p) { return h0 + hd*(hl>0.f ? std::clamp(dot(p-h0,hd)/hl,0.f,1.f) : 0.f); };
@@ -542,28 +683,35 @@ Vec3 BowDraw::clearHead(const Matrix4x4* tr, size_t numBones, const Vec3& base, 
   }
 
 void BowDraw::turnBow(Matrix4x4* tr, const Vec3& up, const Vec3& axis) {
-  if(bowTurn==0.f || bowHand==size_t(-1))
+  if(rig==nullptr || bowTurn==0.f || rig->bowHand==size_t(-1))
     return;
+  const auto& r = *rig;
   // about the grip (the bow is slid up in the hand that far), the top limb toward the arrow's way
   const Vec3 n = cross(up,axis);
   if(length(n)<1e-3f)
     return;
-  const Mat3 r    = axisAngle(normalize(n),bowTurn*float(M_PI)/180.f);
-  const Vec3 at   = position(tr[bowHand]);
+  const Mat3 rot  = axisAngle(normalize(n),bowTurn*float(M_PI)/180.f);
+  const Vec3 at   = position(tr[r.bowHand]);
   const Vec3 grip = at-slid;
-  slid = mul(r,slid);
-  tr[bowHand] = compose(mul(r,rotationOf(tr[bowHand])),grip+slid);
+  slid = mul(rot,slid);
+  tr[r.bowHand] = compose(mul(rot,rotationOf(tr[r.bowHand])),grip+slid);
   }
 
 void BowDraw::cantHand(Matrix4x4* tr, const Vec3& at, const Vec3& axis, float lean) {
-  const Mat3 r = axisAngle(axis,lean);
-  if(!moveHand(tr,at+mul(r,position(tr[hand])-at)))
+  if(rig==nullptr)
     return;
-  rotateAbout(tr,handTree,r,position(tr[hand]));
+  const auto& r = *rig;
+  const Mat3 rot = axisAngle(axis,lean);
+  if(!moveHand(tr,at+mul(rot,position(tr[r.hand])-at)))
+    return;
+  rotateAbout(tr,r.view(r.handTree),rot,position(tr[r.hand]));
   }
 
 void BowDraw::measurePose(const Matrix4x4* tr, size_t numBones, const Vec3& slotAt, const Vec3& axis,
                           const Vec3& up, const Vec3& nock, const Vec3& handAnim) {
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
   // where the arrow passes the bow, along the limbs: over the grip, over the bow's middle
   auto over = [&](const Vec3& p) {
     const Vec3 d = slotAt-p;
@@ -571,7 +719,7 @@ void BowDraw::measurePose(const Matrix4x4* tr, size_t numBones, const Vec3& slot
     };
   Vec3 rest, pull;
   stringNow(tr,rest,pull);
-  overGrip = over(position(tr[bowHand])-slid);
+  overGrip = over(position(tr[r.bowHand])-slid);
   atMiddle = over(rest);
   square   = std::acos(std::clamp(std::abs(dot(up,axis)),0.f,1.f))*180.f/float(M_PI);
   // upright: the limbs in the plane of the arrow and up
@@ -580,35 +728,38 @@ void BowDraw::measurePose(const Matrix4x4* tr, size_t numBones, const Vec3& slot
   const Vec3 lean = normalize(up - axis*dot(up,axis));
   cant     = std::acos(std::clamp(dot(vert,lean),-1.f,1.f))*180.f/float(M_PI);
   // the nock goes as the hand does (the reload: none till the hand brings the next arrow)
-  const Vec3 at = nock + (hand<numBones ? position(tr[hand])-handAnim : Vec3());
+  const Vec3 at = nock + (r.hand<numBones ? position(tr[r.hand])-handAnim : Vec3());
   nockGap  = holding && toString<1.f ? -1.f : length(at - (rest+pull*shown));
   }
 
 void BowDraw::reload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const Vec3& axis) {
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
   // the hand from the aim (the upper body is held in it) round the head on its side to the quiver, where
   // the animation takes the arrow, then round the head again to the string
-  if(chest>=numBones || head>=numBones || crown>=numBones)
+  if(r.chest>=numBones || r.head>=numBones || r.crown>=numBones)
     return;
-  const Vec3 hA = position(tr[hand]);
-  const Mat3 rA = rotationOf(tr[hand]);
-  const Vec3 eA = position(tr[fore])-position(tr[upper]);
+  const Vec3 hA = position(tr[r.hand]);
+  const Mat3 rA = rotationOf(tr[r.hand]);
+  const Vec3 eA = position(tr[r.fore])-position(tr[r.upper]);
   Vec3 hB = hA, eB = eA;
   Mat3 rB = rA;
   if(grabKnown) {
-    const Matrix4x4 g = tr[chest]*grabHand;
+    const Matrix4x4 g = tr[r.chest]*grabHand;
     hB = position(g);
     rB = rotationOf(g);
-    eB = position(tr[chest]*grabElbow)-position(tr[upper]);
+    eB = position(tr[r.chest]*grabElbow)-position(tr[r.upper]);
     }
   // round the head's axis on the side of the drawing shoulder
-  const Vec3  h0   = position(tr[head]);
-  const Vec3  hx   = position(tr[crown])-h0;
+  const Vec3  h0   = position(tr[r.head]);
+  const Vec3  hx   = position(tr[r.crown])-h0;
   const float hl   = dot(hx,hx);
   if(hl<=0.f)
     return;
   const Vec3  u    = hx*(1.f/std::sqrt(hl));
   const Vec3  c    = h0 + hx*0.5f;
-  const Vec3  sh   = position(tr[upper])-c;
+  const Vec3  sh   = position(tr[r.upper])-c;
   const Vec3  e1   = normalize(sh - u*dot(sh,u));
   const Vec3  e2   = cross(u,e1);
   if(length(e1)<0.5f)
@@ -644,8 +795,8 @@ void BowDraw::reload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const Vec
     }
   if(!moveHand(tr,at,&elbow))
     return;
-  rotateAbout(tr,handTree,mul(turn,transpose(rotationOf(tr[hand]))),position(tr[hand]));
-  miss = length(position(tr[hand])-at);
+  rotateAbout(tr,r.view(r.handTree),mul(turn,transpose(rotationOf(tr[r.hand]))),position(tr[r.hand]));
+  miss = length(position(tr[r.hand])-at);
   }
 
 void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
@@ -661,15 +812,22 @@ void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
   // the own clip's start is taken anew each reload: from the hand shown as it begins
   if(!holding)
     ownStarted = false;
-  if(!valid || upperTree.back()>=numBones || foreTree.back()>=numBones || handTree.back()>=numBones ||
-     slot>=numBones || bowHand>=numBones)
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
+  const auto upperSpan = r.view(r.upperTree);
+  const auto foreSpan  = r.view(r.foreTree);
+  const auto handSpan  = r.view(r.handTree);
+  if(upperSpan.empty() || foreSpan.empty() || handSpan.empty() ||
+     upperSpan.back()>=numBones || foreSpan.back()>=numBones || handSpan.back()>=numBones ||
+     r.slot>=numBones || r.bowHand>=numBones)
     return;
 
   // the arrow along -X of the slot (the slot is on the shaft, the nock behind it); drawn fully by the
   // animation
-  const Vec3  slotAt = position(tr[slot]);
-  const Vec3  axis   = arrowAxis(tr[slot]);
-  const Vec3  grip   = position(tr[bowHand]);
+  const Vec3  slotAt = position(tr[r.slot]);
+  const Vec3  axis   = arrowAxis(tr[r.slot]);
+  const Vec3  grip   = position(tr[r.bowHand]);
   const float ahead  = dot(grip-slotAt,axis);
   // the way the nock goes as the string is let down, the full draw of the animation to the string at rest:
   // the string's middle (the bow's morph, drawn straight back as the bow is held by hand), else straight
@@ -696,8 +854,8 @@ void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
   bool bowHeld = false; // the bow held as an archer holds it: it turns in the hand after the shot
   Vec3 nock  = slotAt;
   if(hasString) {
-    const Vec3 high = turnOf(tr[bowHand],stringHigh);
-    up = normalize(turnOf(tr[bowHand],bowAxis));
+    const Vec3 high = turnOf(tr[r.bowHand],stringHigh);
+    up = normalize(turnOf(tr[r.bowHand],bowAxis));
     // the limbs up: as the arrow is up (shot up or down too)
     const Vec3 forward = normalize(Vec3(frameNow.at(2,0),0,frameNow.at(2,2)));
     const Vec3 vert = active ? AimFrame::up(axis,forward) : Up-axis*axis.y;
@@ -705,17 +863,18 @@ void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
       up = up*-1.f;
     // where the animation draws the string to: there the hand holds it
     nock = slotAt + axis*dot(rest+high-slotAt,axis);
+    const auto lHandSpan = r.view(r.lHandTree);
     if(align>0.f && length(up)>0.5f && (active || length(vert)>0.1f) &&
-       !lHandTree.empty() && lHandTree.back()<numBones) {
+       !lHandSpan.empty() && lHandSpan.back()<numBones) {
       // upright, or canted for a quick shot: round the arrow, the top limb toward the drawing hand (the side
       // of its shoulder), the fingers on the string with it. So much from upright whatever the animation
       // leans it (the trained ones hold the bow canted ~60 degrees: canted more, it would lie flat)
       float lean = 0;
-      if(lUpper<numBones) {
+      if(r.lUpper<numBones) {
         const Vec3  v    = normalize(vert);
         const Vec3  u    = normalize(up - axis*dot(up,axis));
         const float roll = std::atan2(dot(axis,cross(v,u)),dot(v,u));
-        const float side = dot(cross(axis,v),position(tr[upper])-position(tr[lUpper]));
+        const float side = dot(cross(axis,v),position(tr[r.upper])-position(tr[r.lUpper]));
         const float want = cantK*CantAngle*float(M_PI)/180.f*(side>=0.f ? 1.f : -1.f);
         lean = align*(want-roll);
         if(std::abs(lean)>1e-4f)
@@ -743,10 +902,10 @@ void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
     }
 
   // that way as far as the arm reaches: |hand + way*t - shoulder| <= Comfort*arm
-  const Vec3  handAnim = position(tr[hand]);
+  const Vec3  handAnim = position(tr[r.hand]);
   const Vec3  h0    = handAnim + shift;
-  const Vec3  p     = h0 - position(tr[upper]);
-  const float arm   = Comfort*(length(position(tr[fore])-position(tr[upper])) + length(h0-position(tr[fore])));
+  const Vec3  p     = h0 - position(tr[r.upper]);
+  const float arm   = Comfort*(length(position(tr[r.fore])-position(tr[r.upper])) + length(h0-position(tr[r.fore])));
   const float pw    = dot(p,way);
   const float disc  = pw*pw - dot(p,p) + arm*arm;
   const float reach = disc>0.f ? std::max(0.f, -pw + std::sqrt(disc)) : 0.f;
@@ -778,22 +937,26 @@ void BowDraw::implApply(Matrix4x4* tr, size_t numBones) {
   travel = full*(1.f-draw)*weight;
   shown  = 1.f - travel/span;
   // the follow through: back past the face
-  const Vec3 off  = clearHead(tr,numBones,position(tr[hand])+shift+way*travel,releaseOffset(tr,numBones,axis));
+  const Vec3 off  = clearHead(tr,numBones,position(tr[r.hand])+shift+way*travel,releaseOffset(tr,numBones,axis));
   relShown = length(off);
   seen     = off + axis*followBefore();
   const Vec3 move = shift + way*travel + off;
   if(length(move)<0.01f)
     return;
-  const Vec3 target = position(tr[hand]) + move;
+  const Vec3 target = position(tr[r.hand]) + move;
   if(!moveHand(tr,target))
     return;
-  miss = length(position(tr[hand])-target);
+  miss = length(position(tr[r.hand])-target);
   if(hasString)
     measurePose(tr,numBones,slotAt,axis,up,nock,handAnim);
   }
 
 void BowDraw::probe(Probe& p) const {
-  p.valid   = valid;
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
+  p.valid   = true;
   p.weight  = weight;
   p.draw    = draw;
   p.span    = span;
@@ -847,20 +1010,25 @@ void BowDraw::probe(Probe& p) const {
   }
 
 void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const Vec3& axis) {
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
   // the own clip (QuiverReloadAnim): the drawing arm and the head as the clip has them relative to the neck, over
   // the held aim. The hand starts where the aim and the follow through had it, is led to the quiver as it hangs
   // round the grab and the draw out of it, and to the string as the aim has it at the end
-  if(chest>=numBones || head>=numBones || neck>=numBones || clav>=numBones || pelvis>=numBones)
+  if(r.chest>=numBones || r.head>=numBones || r.neck>=numBones || r.clav>=numBones || r.pelvis>=numBones)
     return;
-  if(!ownHeld || armTree.empty() || headTree.empty() ||
-     armTree.back()>=numBones || armTree.back()>=ownRel.size() ||
-     head>=ownRel.size() || headTree.back()>=numBones)
+  const auto armSpan  = r.view(r.armTree);
+  const auto headSpan = r.view(r.headTree);
+  if(!ownHeld || armSpan.empty() || headSpan.empty() ||
+     armSpan.back()>=numBones || armSpan.back()>=ownRel.size() ||
+     r.head>=ownRel.size() || headSpan.back()>=numBones)
     return;
   const float     p   = std::clamp(reloadP,0.f,1.f);
-  const Vec3      hA  = position(tr[hand]);
-  const Mat3      rA  = rotationOf(tr[hand]);
-  const Vec3      eA  = position(tr[fore])-position(tr[upper]);
-  const Matrix4x4 nk  = tr[neck];
+  const Vec3      hA  = position(tr[r.hand]);
+  const Mat3      rA  = rotationOf(tr[r.hand]);
+  const Vec3      eA  = position(tr[r.fore])-position(tr[r.upper]);
+  const Matrix4x4 nk  = tr[r.neck];
   Matrix4x4 nkInv = nk;
   nkInv.inverse();
   Matrix4x4 heldInv = clavHeld;
@@ -869,27 +1037,27 @@ void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const 
   // takes it again on its way to the bow
   Matrix4x4 none;
   none.identity();
-  const Matrix4x4 turnFull = nkInv*tr[clav]*heldInv;
+  const Matrix4x4 turnFull = nkInv*tr[r.clav]*heldInv;
   const float     wArm     = p<OwnOut ? 1.f-smooth((p-OwnLeave)/(OwnGrab-OwnLeave)) : smooth((p-OwnOut)/(OwnShelf-OwnOut));
   const Matrix4x4 base     = nk*blend(none,turnFull,wArm);
-  for(auto i:armTree)
+  for(const uint16_t i:armSpan)
     tr[i] = base*ownRel[i];
   // the head looks as the clip has it from its first frame
   if(ownKnown) {
     Matrix4x4 h0 = ownHead0;
     h0.inverse();
-    const Matrix4x4 look = h0*ownRel[head];
-    const Matrix4x4 hm   = tr[head];
+    const Matrix4x4 look = h0*ownRel[r.head];
+    const Matrix4x4 hm   = tr[r.head];
     Matrix4x4 hmInv = hm;
     hmInv.inverse();
     const Matrix4x4 m = hm*look*hmInv;
-    for(auto i:headTree)
+    for(const uint16_t i:headSpan)
       tr[i] = m*tr[i];
     }
 
-  Vec3 at   = position(tr[hand]);
-  Mat3 turn = rotationOf(tr[hand]);
-  Vec3 bend = position(tr[fore])-position(tr[upper]);
+  Vec3 at   = position(tr[r.hand]);
+  Mat3 turn = rotationOf(tr[r.hand]);
+  Vec3 bend = position(tr[r.fore])-position(tr[r.upper]);
   // from where the hand was as the reload began (the aim, the follow through, a short draw), the clip's way from
   // there on, by the grab all of it
   seen = axis*followBefore();
@@ -923,11 +1091,11 @@ void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const 
   if(quiverKnown && qFollow>0.f) {
     Matrix4x4 clip = nk*blend(none,turnFull,wArm)*quiverOfNeck;
     clip.inverse();
-    const Matrix4x4 lead = tr[pelvis]*(leadFrozen ? this->lead : quiverNow)*clip;
-    const Matrix4x4 led  = blend(compose(turn,at),lead*compose(turn,at),qFollow);
+    const Matrix4x4 leadMat = tr[r.pelvis]*(leadFrozen ? this->lead : quiverNow)*clip;
+    const Matrix4x4 led     = blend(compose(turn,at),leadMat*compose(turn,at),qFollow);
     at   = position(led);
     turn = rotationOf(led);
-    bend = bend + (mul(rotationOf(lead),bend)-bend)*qFollow;
+    bend = bend + (mul(rotationOf(leadMat),bend)-bend)*qFollow;
     }
   // the string as the aim has it (the hand's turn of the aim)
   if(toString>0.f) {
@@ -937,27 +1105,30 @@ void BowDraw::ownReload(Matrix4x4* tr, size_t numBones, const Vec3& nock, const 
     }
   if(!moveHand(tr,at,&bend))
     return;
-  rotateAbout(tr,handTree,mul(turn,transpose(rotationOf(tr[hand]))),position(tr[hand]));
-  miss = length(position(tr[hand])-at);
+  rotateAbout(tr,r.view(r.handTree),mul(turn,transpose(rotationOf(tr[r.hand]))),position(tr[r.hand]));
+  miss = length(position(tr[r.hand])-at);
   }
 
 void BowDraw::measureReload(const Matrix4x4* tr, size_t numBones) {
   rq = Probe();
   drawn = -1;
+  if(rig==nullptr)
+    return;
+  const auto& r = *rig;
   rq.own    = holding && own && ownHeld;
   rq.reload = holding ? reloadP : -1.f;
   rq.led    = rq.own ? qFollow : 0.f;
-  if(!valid || chest>=numBones || head>=numBones || hand>=numBones || fore>=numBones || slot>=numBones)
+  if(r.chest>=numBones || r.head>=numBones || r.hand>=numBones || r.fore>=numBones || r.slot>=numBones)
     return;
-  Matrix4x4 inv = tr[chest];
+  Matrix4x4 inv = tr[r.chest];
   inv.inverse();
   auto in = [&](const Vec3& w) { Vec3 v = w; inv.project(v); return v; };
-  rq.headAt     = in(position(tr[head]));
-  rq.crownAt    = crown<numBones ? in(position(tr[crown])) : rq.headAt;
-  rq.shoulderAt = in(position(tr[upper]));
-  rq.gripAt     = bowHand<numBones ? in(position(tr[bowHand])-slid) : Vec3();
-  rq.slotAt     = in(position(tr[slot]));
-  rq.foreAt     = in(position(tr[fore]));
+  rq.headAt     = in(position(tr[r.head]));
+  rq.crownAt    = r.crown<numBones ? in(position(tr[r.crown])) : rq.headAt;
+  rq.shoulderAt = in(position(tr[r.upper]));
+  rq.gripAt     = r.bowHand<numBones ? in(position(tr[r.bowHand])-slid) : Vec3();
+  rq.slotAt     = in(position(tr[r.slot]));
+  rq.foreAt     = in(position(tr[r.fore]));
   {
     auto bend = [](Vec3 a, Vec3 b) {
       const float la = a.length(), lb = b.length();
@@ -965,22 +1136,22 @@ void BowDraw::measureReload(const Matrix4x4* tr, size_t numBones) {
         return -1.f;
       return std::acos(std::clamp(Vec3::dotProduct(a,b)/(la*lb),-1.f,1.f))*180.f/float(M_PI);
       };
-    const Vec3 sh = position(tr[upper]), el = position(tr[fore]), wr = position(tr[hand]);
+    const Vec3 sh = position(tr[r.upper]), el = position(tr[r.fore]), wr = position(tr[r.hand]);
     rq.elbow = bend(el-sh,wr-el);
-    if(finger<numBones)
-      rq.wrist = bend(wr-el,position(tr[finger])-wr);
+    if(r.finger<numBones)
+      rq.wrist = bend(wr-el,position(tr[r.finger])-wr);
   }
-  const Vec3 ax = arrowAxis(tr[slot]);
-  const Vec3 sl = position(tr[slot]);
+  const Vec3 ax = arrowAxis(tr[r.slot]);
+  const Vec3 sl = position(tr[r.slot]);
   rq.arrowNock  = in(sl-ax*ArrowNock);
   rq.arrowTip   = in(sl+ax*ArrowTip);
-  if(hasString && bowHand<numBones) {
+  if(hasString && r.bowHand<numBones) {
     Vec3 rest, pull;
     stringNow(tr,rest,pull);
     rq.nockAt = in(rest);
     }
   // the trunk: in the chest's frame, round the line from the pelvis up the spine
-  const Vec3 pv = pelvis<numBones ? in(position(tr[pelvis])) : Vec3(-25,0,0);
+  const Vec3 pv = r.pelvis<numBones ? in(position(tr[r.pelvis])) : Vec3(-25,0,0);
   auto trunk = [&](const Vec3& q) {
     if(q.x>TrunkTop || q.x<pv.x)
       return 99.f;
@@ -997,14 +1168,14 @@ void BowDraw::measureReload(const Matrix4x4* tr, size_t numBones) {
       best = std::min(best,f(a+(b-a)*(float(i)/8.f)));
     return best;
     };
-  const Vec3 hd = in(position(tr[hand]));
+  const Vec3 hd = in(position(tr[r.hand]));
   const Vec3 fm = (rq.foreAt+hd)*0.5f;
   rq.torsoHand  = trunk(hd);
   rq.torsoFore  = along(fm,hd,trunk);
   rq.torsoArrow = inHand ? along(rq.arrowNock,rq.arrowTip,trunk) : 99.f;
-  if(!quiverKnown || pelvis>=numBones)
+  if(!quiverKnown || r.pelvis>=numBones)
     return;
-  const Matrix4x4 q = tr[pelvis]*quiverNow;
+  const Matrix4x4 q = tr[r.pelvis]*quiverNow;
   const Vec3 mouth  = position(q);
   const Vec3 down   = normalize(Vec3(-q.at(1,0),-q.at(1,1),-q.at(1,2)));
   rq.quiver = true;
@@ -1015,11 +1186,11 @@ void BowDraw::measureReload(const Matrix4x4* tr, size_t numBones) {
     const float t = dot(w-mouth,down);
     if(t<0.f || t>Quiver::Length)
       return 99.f;
-    const float r = Quiver::MouthRadius + (Quiver::BottomRadius-Quiver::MouthRadius)*t/Quiver::Length;
-    return length(w-mouth-down*t)-r;
+    const float rad = Quiver::MouthRadius + (Quiver::BottomRadius-Quiver::MouthRadius)*t/Quiver::Length;
+    return length(w-mouth-down*t)-rad;
     };
-  const Vec3 hw = position(tr[hand]);
-  const Vec3 fw = (position(tr[fore])+hw)*0.5f;
+  const Vec3 hw = position(tr[r.hand]);
+  const Vec3 fw = (position(tr[r.fore])+hw)*0.5f;
   rq.tubeHand = tube(hw);
   rq.tubeFore = along(fw,hw,tube);
   if(inHand) {
