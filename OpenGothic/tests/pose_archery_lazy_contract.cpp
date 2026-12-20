@@ -272,9 +272,9 @@ struct Stage1EagerPose final {
     }
   };
 
-asset::Mat4x4 toAssetMat4(const Tempest::Matrix4x4& m) {
-  asset::Mat4x4 out{};
-  const float*  d = m.data();
+asset::Mat4 toAssetMat4(const Tempest::Matrix4x4& m) {
+  asset::Mat4  out{};
+  const float* d = m.data();
   for(unsigned col = 0; col < 4; ++col)
     out.columns[col] = {d[col * 4 + 0], d[col * 4 + 1], d[col * 4 + 2], d[col * 4 + 3]};
   return out;
