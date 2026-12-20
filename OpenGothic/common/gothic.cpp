@@ -712,7 +712,7 @@ SoundFx *Gothic::loadSoundFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto ret = sndFxCache.emplace(name,SoundFx(name));
+    auto ret = sndFxCache.try_emplace(cname,soundBuffers,name);
     return &ret.first->second;
     }
   catch(...) {
@@ -731,8 +731,7 @@ SoundFx *Gothic::loadSoundWavFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto snd = Resources::loadSoundBuffer(name);
-    auto ret = sndWavCache.emplace(name,SoundFx(std::move(snd)));
+    auto ret = sndWavCache.try_emplace(cname,soundBuffers,name,SoundFx::Source::File);
     return &ret.first->second;
     }
   catch(...) {

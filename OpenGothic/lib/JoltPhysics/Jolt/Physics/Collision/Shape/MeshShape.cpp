@@ -220,8 +220,7 @@ MeshShape::MeshShape(const MeshShapeSettings &inSettings, ShapeResult &outResult
 
 	// Build tree
 	AABBTreeBuilder builder(*splitter, inSettings.mMaxTrianglesPerLeaf);
-	AABBTreeBuilderStats builder_stats;
-	const AABBTreeBuilder::Node *root = builder.Build(builder_stats);
+	const AABBTreeBuilder::Node *root = builder.Build();
 	splitter->~TriangleSplitter();
 
 	// Convert to buffer
@@ -261,19 +260,6 @@ void MeshShape::sFindActiveEdges(const MeshShapeSettings &inSettings, IndexedTri
 	{
 				Edge(int inIdx1, int inIdx2) : mIdx1(min(inIdx1, inIdx2)), mIdx2(max(inIdx1, inIdx2)) { }
 
-		uint	GetIndexInTriangle(const IndexedTriangle &inTriangle) const
-		{
-			for (uint edge_idx = 0; edge_idx < 3; ++edge_idx)
-			{
-				Edge edge(inTriangle.mIdx[edge_idx], inTriangle.mIdx[(edge_idx + 1) % 3]);
-				if (*this == edge)
-					return edge_idx;
-			}
-
-			JPH_ASSERT(false);
-			return ~uint(0);
-		}
-
 		bool	operator == (const Edge &inRHS) const
 		{
 			return mIdx1 == inRHS.mIdx1 && mIdx2 == inRHS.mIdx2;
@@ -292,26 +278,29 @@ void MeshShape::sFindActiveEdges(const MeshShapeSettings &inSettings, IndexedTri
 	// A struct to hold the triangles that are connected to an edge
 	struct TriangleIndices
 	{
-		uint	mNumTriangles = 0;
 		uint	mTriangleIndices[2];
+		uint8	mEdgeIndices[2];
+		uint8	mNumTriangles = 0;
 	};
 
 	// Build a list of edge to triangles
 	using EdgeToTriangle = UnorderedMap<Edge, TriangleIndices>;
 	EdgeToTriangle edge_to_triangle;
-	edge_to_triangle.reserve(EdgeToTriangle::size_type(ioIndices.size() * 3));
+	// A triangulated disk has V + F - 1 edges. Cap the estimate at three per
+	// triangle for disconnected input and let the table grow for other topologies.
+	edge_to_triangle.reserve(EdgeToTriangle::size_type(min(ioIndices.size() * 3, ioIndices.size() + inSettings.mTriangleVertices.size())));
 	for (uint triangle_idx = 0; triangle_idx < ioIndices.size(); ++triangle_idx)
 	{
 		IndexedTriangle &triangle = ioIndices[triangle_idx];
 		for (uint edge_idx = 0; edge_idx < 3; ++edge_idx)
 		{
 			Edge edge(triangle.mIdx[edge_idx], triangle.mIdx[(edge_idx + 1) % 3]);
-			EdgeToTriangle::iterator edge_to_triangle_it = edge_to_triangle.try_emplace(edge, TriangleIndices()).first;
-			TriangleIndices &indices = edge_to_triangle_it->second;
+			TriangleIndices &indices = edge_to_triangle[edge];
 			if (indices.mNumTriangles < 2)
 			{
-				// Store index of triangle that connects to this edge
+				// Keep the local edge number while we know the triangle winding.
 				indices.mTriangleIndices[indices.mNumTriangles] = triangle_idx;
+				indices.mEdgeIndices[indices.mNumTriangles] = uint8(edge_idx);
 				indices.mNumTriangles++;
 			}
 			else
@@ -340,9 +329,8 @@ void MeshShape::sFindActiveEdges(const MeshShapeSettings &inSettings, IndexedTri
 			const IndexedTriangle &triangle1 = ioIndices[edge.second.mTriangleIndices[0]];
 			const IndexedTriangle &triangle2 = ioIndices[edge.second.mTriangleIndices[1]];
 
-			// Find which edge this is for both triangles
-			uint edge_idx1 = edge.first.GetIndexInTriangle(triangle1);
-			uint edge_idx2 = edge.first.GetIndexInTriangle(triangle2);
+			uint edge_idx1 = edge.second.mEdgeIndices[0];
+			uint edge_idx2 = edge.second.mEdgeIndices[1];
 
 			// Construct a plane for triangle 1 (e1 = edge vertex 1, e2 = edge vertex 2, op = opposing vertex)
 			Vec3 triangle1_e1 = Vec3(inSettings.mTriangleVertices[triangle1.mIdx[edge_idx1]]);
@@ -370,7 +358,7 @@ void MeshShape::sFindActiveEdges(const MeshShapeSettings &inSettings, IndexedTri
 		{
 			uint triangle_idx = edge.second.mTriangleIndices[i];
 			IndexedTriangle &triangle = ioIndices[triangle_idx];
-			uint edge_idx = edge.first.GetIndexInTriangle(triangle);
+			uint edge_idx = edge.second.mEdgeIndices[i];
 			uint32 mask = 1 << (edge_idx + FLAGS_ACTIVE_EGDE_SHIFT);
 			JPH_ASSERT((triangle.mMaterialIndex & mask) == 0);
 			triangle.mMaterialIndex |= mask;

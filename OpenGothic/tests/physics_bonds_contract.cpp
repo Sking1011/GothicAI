@@ -381,6 +381,15 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
     require(thrown.nativeId()!=missing && sameMatrix(thrown.matrix(),release,.001f) &&
             (thrown.velocity()-velocity).length()<.01f && std::abs(thrown.angularVelocity().y-2)<.001f,
             "return lost a thrown item's pose or motion");
+    // Let the group settle in the index, then wake it without a transform change.
+    require(w.setMovableVobTransform(43,at(6500,800,1600)),"failed to place sleeping furniture");
+    w.tick(0);
+    require(moving.isSleeping() && moving.addImpulse({-10.f*moving.mass(),0,0}),"failed to wake furniture");
+    for(int i=0;i<24 && moving.nativeId()!=missing;++i)
+      w.tick(17);
+    require(moving.nativeId()==missing && moving.position().x<6400,"woken furniture kept its sleeping bounds");
+    visit(0);
+    require(moving.nativeId()!=missing && moving.velocity().x<0,"woken furniture lost motion across the seam");
     window.reset();
     require(!w.collision().bodyCount(),"reset retained dynamic bodies");
     std::puts("Dynamic streaming: table support, pickup, two loads, 12 laps, first-step arrow, expiry and pending hit passed");

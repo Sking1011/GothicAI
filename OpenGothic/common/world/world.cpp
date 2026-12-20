@@ -142,6 +142,9 @@ const char* materialTag(asset::MaterialGroup src) {
 World::World(GameSession& game, GameRules& rules, std::string_view file, bool startup, std::function<void(int)> loadProgress)
   :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)), gameRules(&rules), guildKinds(rules.guildTraits()), wsound(game,*this), wobj(*this) {
   const auto loadStarted = std::chrono::steady_clock::now();
+  // Keep the entire fresh roster in collision queries until routine placement
+  // has finished. The session clock can already be running on a level change.
+  placingNpcs = startup;
   Resources::configureTextures(Settings::getS("GAME","texture_budget_mb"),Settings::getS("GAME","texture_far_skip_mips"),
                                Settings::getS("GAME","texture_target_mb"),Settings::getS("GAME","texture_screen_mips"),
                                Settings::getS("GAME","texture_lookahead"));
@@ -176,18 +179,22 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
       std::unique_ptr<DynamicWorld> ret;
       const auto* cell=std::getenv("OPENGOTHIC_TERRAIN_QUERY_CELL");
       const auto* flag=std::getenv("OPENGOTHIC_PHYSICS_STREAMING");
-      const bool streamPhysics=ChunkResidency::enabled() && flag && std::string_view(flag)=="1";
-      if(streamPhysics && NpcSimTiers::mode()!=NpcSimTiers::Mode::Auto && NpcSimTiers::mode()!=NpcSimTiers::Mode::Physics)
+      const auto tier=NpcSimTiers::mode();
+      const bool compatible=tier==NpcSimTiers::Mode::Auto || tier==NpcSimTiers::Mode::Physics;
+      const bool required=ChunkResidency::enabled() && flag && std::string_view(flag)=="1";
+      const bool automatic=!flag && streamLandscape && compatible && wname=="NEWWORLD.ZEN" &&
+                           !Resources::isStandaloneMode() && collisionMeshEnabled();
+      if(required && !compatible)
         throw std::runtime_error("physics streaming requires NPC simulation tier auto or physics");
-      if(streamPhysics && cell && *cell)
+      if(required && cell && *cell)
         throw std::runtime_error("cannot combine fixed terrain query bench and physics streaming");
       if(cell && *cell) {
         ret=TerrainQueries::createBench(*this,chunks,clothBundle,worldCloth.original,cell,probeInput);
         } else {
         ret=std::make_unique<DynamicWorld>(this,std::ref(collision),&worldCloth.original,nullptr);
         probeInput=collision.probe();
-        if(streamPhysics)
-          TerrainQueries::startGame(*ret,chunks,clothBundle,probeInput);
+        if(required || automatic)
+          TerrainQueries::startGame(*ret,chunks,clothBundle,required,probeInput);
         }
       ret->setBulletTrace(ArrowTrace::hook());
       probePhysicsMs = LoadProbe::msSince(t);
@@ -439,6 +446,8 @@ void World::updateLandscape(const Camera& camera) {
   }
 
 bool World::npcPhysicsStreaming() const {
+  if(placingNpcs)
+    return false;
   const auto mode=NpcSimTiers::mode();
   return mode==NpcSimTiers::Mode::Physics || (mode==NpcSimTiers::Mode::Auto && wdynamic && wdynamic->movingTerrain());
   }

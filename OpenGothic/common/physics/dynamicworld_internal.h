@@ -146,6 +146,7 @@ struct DynamicWorld::Stream {
     ChunkId lo{},hi{};
     JPH::AABox bounds;
     bool indexed=false;
+    bool refreshBounds=true;
     uint64_t selection=0;
     ~Entry();
     bool update();
@@ -164,7 +165,7 @@ struct DynamicWorld::Stream {
   void publish(ChunkId first,ChunkId last,const std::function<void()>& commit);
   void reset();
   DynamicWorld& scene;
-  std::map<std::pair<int32_t,int32_t>,Entries> cells;
+  TerrainObjects::Cells<Entry> cells;
   Entries active;
   uint64_t nextOrder=0,selection=0;
   ChunkId lo{},hi{};
@@ -230,6 +231,8 @@ struct DynamicWorld::BodyData {
 inline void DynamicWorld::MovableVobs::track(BodyData& obj) {
   if(obj.inTracked)
     return;
+  if(obj.streamed)
+    obj.streamed->refreshBounds=true;
   obj.inTracked = true;
   tracked.push_back(&obj);
   }

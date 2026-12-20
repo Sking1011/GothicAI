@@ -347,6 +347,7 @@ class Gothic final : public GameServices, public GameHost {
 
     std::mutex                              syncSnd;
     std::unique_ptr<Tempest::SoundDevice>    sndDev;
+    SoundFx::Cache                         soundBuffers;
     std::unordered_map<std::string,SoundFx> sndFxCache;
     std::unordered_map<std::string,SoundFx> sndWavCache;
     std::vector<Tempest::SoundEffect>       sndStorage;

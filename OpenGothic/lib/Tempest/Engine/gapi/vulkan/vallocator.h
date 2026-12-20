@@ -66,6 +66,7 @@ class VAllocator {
       uint32_t memoryTypeBits;
       bool     dedicated;
       bool     dedicatedRq;
+      uint32_t pageSize = 0;
       };
 
   public:

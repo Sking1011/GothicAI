@@ -158,7 +158,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 updateLandscape(const Camera& camera);
     // NPC simulation tiers (world/npcsimtier.h): recomputed every world tick;
     // loading calls updateNpcSimTiers() after the first residency update.
-    void                 updateNpcSimTiers() { wobj.updateSimTiers(); }
+    void                 updateNpcSimTiers() { placingNpcs=false; wobj.updateSimTiers(); }
     bool                 npcPhysicsStreaming() const;
     void                 prepareTeleport(const WayPoint& to, int32_t mana);
     void                 cancelTeleport();
@@ -520,6 +520,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     std::unique_ptr<WorldView>            wview;
     Tempest::Vec3                         headlessViewer;
     bool                                  hasHeadlessViewer = false;
+    bool                                  placingNpcs = false;
     std::vector<std::unique_ptr<ClothVisual>> clothSurfaces;
     struct ClothGpuLive;
     struct ClothGpuLiveDeleter { void operator()(ClothGpuLive*) const; };

@@ -163,8 +163,7 @@ struct Cloth::Impl : JPH::SoftBodyContactListener {
     body.contacts.clear();
     body.accumulated=0;
     }
-  void create(Instance::Impl& body) {
-    if(!body.body.IsInvalid()) return;
+  void prepareSettings(Instance::Impl& body) {
     body.settings=new JPH::SoftBodySharedSettings();
     auto& settings=*body.settings;
     body.rest.clear();
@@ -202,6 +201,15 @@ struct Cloth::Impl : JPH::SoftBodyContactListener {
         JPH::SoftBodySharedSettings::ELRAType::GeodesicDistance,1.03f);
     settings.CreateConstraints(&attributes,1,JPH::SoftBodySharedSettings::EBendType::Distance);
     settings.Optimize();
+    }
+
+  void create(Instance::Impl& body) {
+    if(!body.body.IsInvalid()) return;
+    // The rest shape survives distance culling. Only the native particles
+    // need a new pose from the current shader reference on re-entry.
+    if(body.settings==nullptr) prepareSettings(body);
+    auto& settings=*body.settings;
+    if(settings.mFaces.empty()) return;
     JPH::SoftBodyCreationSettings creation(&settings,CollisionWorld::toMeters(body.translation()),JPH::Quat::sIdentity(),DynamicWorld::C_Cloth);
     creation.mUserData=reinterpret_cast<uint64_t>(&body);
     // Fixed particles and geodesic long-range attachments bound the cloth.
@@ -391,6 +399,8 @@ void Cloth::Instance::setMatrix(const Tempest::Matrix4x4& matrix) {
     impl->owner->waitAsyncStep();
     impl->owner->remove(*impl);
     }
+  // Rest positions, masses and constraints are computed in world axes.
+  impl->settings=nullptr;
   impl->matrix=matrix;
   impl->inverse=matrix;
   impl->inverse.inverse();

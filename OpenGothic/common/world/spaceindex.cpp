@@ -76,6 +76,8 @@ void BaseSpaceIndex::buildIndex() {
   }
 
 void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
+  if(cnt<2)
+    return;
   depth%=3;
   sort(v,cnt,depth);
   size_t mid = cnt/2;
@@ -90,19 +92,11 @@ void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
   }
 
 void BaseSpaceIndex::sort(Vob** v, size_t cnt, uint8_t component) {
-  bool (*predicate)(const Vob* a, const Vob* b) = nullptr;
-  switch(component) {
-    case 0:
-      predicate = [](const Vob* a, const Vob* b){ return a->position().x < b->position().x; };
-      break;
-    case 1:
-      predicate = [](const Vob* a, const Vob* b){ return a->position().y < b->position().y; };
-      break;
-    case 2:
-      predicate = [](const Vob* a, const Vob* b){ return a->position().z < b->position().z; };
-      break;
-    }
-  std::sort(v,v+cnt,predicate);
+  // Compare just the requested component of Vob::position(). Keep the full
+  // sort at each split so queries with a wake budget see the same candidates.
+  std::sort(v,v+cnt,[component](const Vob* a,const Vob* b) {
+    return a->transform().at(3,component)<b->transform().at(3,component);
+    });
   }
 
 void BaseSpaceIndex::implFind(Vob** v, size_t cnt, uint8_t depth,

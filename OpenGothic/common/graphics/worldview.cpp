@@ -934,6 +934,9 @@ struct WorldView::LandscapeStreaming {
     const auto& mesh = *packed.mesh;
     chunks[i].gpu=std::make_unique<Landscape>(view.visuals,mesh,pages,texturePosition,&view.landscapeSeams,&id,
                                               &packed.seams,immediateSeamCommit);
+    // The GPU mesh and page pool now own their data. Drop the source's full
+    // WCB file while keeping the cell resident and any in-flight readers alive.
+    source->cooked().evictHierarchy(i);
     chunks[i].meshlets=mesh.meshletBounds.size();
     chunks[i].legacyMeshlets=mesh.clusterLevels.empty() ? mesh.meshletBounds.size() : mesh.legacyLandscapeMeshlets;
     if(farTiles) {
