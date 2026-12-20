@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <string>
+#include <unordered_map>
 
 #include "animmath.h"
 #include "animsample.h"
@@ -52,19 +55,116 @@ bool buildSubtreeMask(const Skeleton& sk, size_t numBones, std::string_view root
 
 } // namespace
 
-void XsomaPose::initUpperBodyMask() {
-  customMasks.clear();
-  for(auto& slot : overlaySlots) {
-    slot.active             = false;
-    slot.stopping           = false;
-    slot.fadeWeight         = 0.f;
-    slot.outgoingStartTick  = 0;
-    slot.outgoingDurationMs = 0;
-    slot.outgoingFromWeight = 0.f;
-    slot.lastKeyed.fill(0);
-    slot.outgoingMask.fill(0);
-    slot.blend.reset(0);
+struct XsomaPose::OverlayState final {
+  struct TransparentStringHash final {
+    using is_transparent = void;
+
+    size_t operator()(std::string_view sv) const noexcept {
+      return std::hash<std::string_view>{}(sv);
+      }
+
+    size_t operator()(const std::string& s) const noexcept {
+      return std::hash<std::string_view>{}(s);
+      }
+    };
+
+  struct OverlaySlot final {
+    bool                            active         = false;
+    bool                            stopping       = false;
+    uint32_t                        layer          = 0;
+    const Animation::Sequence*      seq            = nullptr;
+    const Animation::XsomaClipData* clip           = nullptr;
+    uint64_t                        origin         = 0;
+    uint64_t                        driveGen       = 1;
+    uint64_t                        localTimeMs    = 0;
+    uint64_t                        startTick      = 0;
+    uint64_t                        stopStartTick  = 0;
+    uint64_t                        lastTick       = 0;
+    uint64_t                        blendInMs      = 150;
+    uint64_t                        blendOutMs     = 250;
+    float                           fadeFromWeight = 0.f;
+    float                           fadeWeight     = 0.f;
+    float                           stopFromWeight = 0.f;
+    float                           extWeight      = 1.f;
+    AnimBlend                       blend;
+    std::array<asset::AnimationSample, MaxBones> raw{};
+    std::array<asset::AnimationSample, MaxBones> shown{};
+    std::array<uint8_t, MaxBones>                lastKeyed{};
+    std::array<uint8_t, MaxBones>                outgoingMask{};
+    std::array<asset::AnimationSample, MaxBones> outgoingPose{};
+    uint64_t                                     outgoingStartTick  = 0;
+    uint64_t                                     outgoingDurationMs = 0;
+    float                                        outgoingFromWeight = 0.f;
+
+    void resetSlot() {
+      active             = false;
+      stopping           = false;
+      layer              = 0;
+      seq                = nullptr;
+      clip               = nullptr;
+      origin             = 0;
+      localTimeMs        = 0;
+      startTick          = 0;
+      stopStartTick      = 0;
+      lastTick           = 0;
+      blendInMs          = 150;
+      blendOutMs         = 250;
+      fadeFromWeight     = 0.f;
+      fadeWeight         = 0.f;
+      stopFromWeight     = 0.f;
+      extWeight          = 1.f;
+      outgoingStartTick  = 0;
+      outgoingDurationMs = 0;
+      outgoingFromWeight = 0.f;
+      lastKeyed.fill(0);
+      outgoingMask.fill(0);
+      blend.reset(0);
+      }
+    };
+
+  std::unordered_map<std::string, std::array<uint8_t, MaxBones>, TransparentStringHash, std::equal_to<>> customMasks;
+  std::array<OverlaySlot, MaxOverlaySlots> slots{};
+  };
+
+XsomaPose::OverlayPtr::OverlayPtr() = default;
+XsomaPose::OverlayPtr::~OverlayPtr() = default;
+
+XsomaPose::OverlayPtr::OverlayPtr(const OverlayPtr& other)
+  : ptr(other.ptr ? std::make_unique<OverlayState>(*other.ptr) : nullptr) {
+  }
+
+XsomaPose::OverlayPtr& XsomaPose::OverlayPtr::operator=(const OverlayPtr& other) {
+  if(this == &other)
+    return *this;
+  if(!other.ptr) {
+    ptr.reset();
+    } else if(ptr) {
+    *ptr = *other.ptr;
+    } else {
+    ptr = std::make_unique<OverlayState>(*other.ptr);
     }
+  return *this;
+  }
+
+XsomaPose::OverlayPtr::OverlayPtr(OverlayPtr&&) noexcept = default;
+XsomaPose::OverlayPtr& XsomaPose::OverlayPtr::operator=(OverlayPtr&&) noexcept = default;
+
+void XsomaPose::OverlayPtr::reset() noexcept {
+  ptr.reset();
+  }
+
+XsomaPose::OverlayState& XsomaPose::OverlayPtr::ensure() {
+  if(!ptr)
+    ptr = std::make_unique<OverlayState>();
+  return *ptr;
+  }
+
+size_t XsomaPose::overlayStateBytes() noexcept {
+  return sizeof(OverlayState);
+  }
+
+void XsomaPose::initUpperBodyMask() {
+  overlayState.reset();
   if(skel != nullptr && numBones > 0)
     buildSubtreeMask(*skel, numBones, "Spine1", true, upperBodyMask);
   else
@@ -72,9 +172,10 @@ void XsomaPose::initUpperBodyMask() {
   }
 
 const std::array<uint8_t, XsomaPose::MaxBones>& XsomaPose::boneMaskFor(std::string_view maskRootBone) {
-  if(maskRootBone.empty() || maskRootBone == "Spine1" || !isBound())
+  if(maskRootBone.empty() || maskRootBone == "Spine1" || !isBound() || !overlayState)
     return upperBodyMask;
-  auto it = customMasks.find(std::string(maskRootBone));
+  auto& customMasks = overlayState->customMasks;
+  auto it = customMasks.find(maskRootBone);
   if(it != customMasks.end())
     return it->second;
   std::array<uint8_t, MaxBones> mask{};
@@ -86,7 +187,9 @@ const std::array<uint8_t, XsomaPose::MaxBones>& XsomaPose::boneMaskFor(std::stri
   }
 
 bool XsomaPose::hasActiveOverlays() const {
-  for(const auto& s : overlaySlots) {
+  if(!overlayState)
+    return false;
+  for(const auto& s : overlayState->slots) {
     if(s.active)
       return true;
     }
@@ -95,16 +198,9 @@ bool XsomaPose::hasActiveOverlays() const {
 
 void XsomaPose::clearOverlays(bool immediate, uint64_t tickCount) {
   if(immediate) {
-    for(auto& s : overlaySlots) {
-      s.active             = false;
-      s.stopping           = false;
-      s.fadeWeight         = 0.f;
-      s.outgoingStartTick  = 0;
-      s.outgoingDurationMs = 0;
-      s.outgoingFromWeight = 0.f;
-      s.lastKeyed.fill(0);
-      s.outgoingMask.fill(0);
-      s.blend.reset(0);
+    if(overlayState) {
+      for(auto& s : overlayState->slots)
+        s.resetSlot();
       }
     if(isBound())
       composedLocal = base;
@@ -118,7 +214,8 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
     return;
 
   const uint64_t now = std::max<uint64_t>(tickCount, 1);
-  if(count == 0 && !hasActiveOverlays()) {
+  const bool hadActive = hasActiveOverlays();
+  if(count == 0 && !hadActive) {
     composedLocal = base;
     return;
     }
@@ -150,6 +247,23 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
       }
     }
 
+  if(validCount == 0 && !hadActive) {
+    composedLocal = base;
+    if(active) {
+      skeletonDirty = true;
+      preIkBuilt    = false;
+      rebuildPreIk(pos);
+      } else {
+      evalFk(*skel, numBones, pos, composedLocal.data(), tr.data());
+      skeletonDirty = false;
+      preIkBuilt    = true;
+      }
+    return;
+    }
+
+  auto& state = overlayState.ensure();
+  auto& overlaySlots = state.slots;
+
   for(auto& s : overlaySlots) {
     if(!s.active)
       continue;
@@ -172,7 +286,7 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
 
   for(size_t v = 0; v < validCount; ++v) {
     const auto& in = valid[v];
-    OverlaySlot* target = nullptr;
+    OverlayState::OverlaySlot* target = nullptr;
     for(auto& s : overlaySlots) {
       if(s.active && s.layer == in.seq->layer) {
         target = &s;
@@ -278,9 +392,10 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
 
 void XsomaPose::composeOverlays(uint64_t now) {
   composedLocal = base;
-  if(!isBound())
+  if(!isBound() || !overlayState)
     return;
 
+  auto& overlaySlots = overlayState->slots;
   std::array<size_t, MaxOverlaySlots> order{};
   size_t activeCount = 0;
   for(size_t i = 0; i < MaxOverlaySlots; ++i) {
@@ -306,9 +421,9 @@ void XsomaPose::composeOverlays(uint64_t now) {
     }
 
   for(size_t oi = 0; oi < activeCount; ++oi) {
-    OverlaySlot& s = overlaySlots[order[oi]];
+    OverlayState::OverlaySlot& s = overlaySlots[order[oi]];
     if(s.seq == nullptr || s.clip == nullptr) {
-      s.active = false;
+      s.resetSlot();
       continue;
       }
     if(s.stopping) {
@@ -319,15 +434,7 @@ void XsomaPose::composeOverlays(uint64_t now) {
                           : 1.f;
       s.fadeWeight = s.stopFromWeight * (1.f - overlayQuintic(u));
       if(u >= 1.f || s.fadeWeight <= 1e-5f) {
-        s.active             = false;
-        s.stopping           = false;
-        s.fadeWeight         = 0.f;
-        s.outgoingStartTick  = 0;
-        s.outgoingDurationMs = 0;
-        s.outgoingFromWeight = 0.f;
-        s.lastKeyed.fill(0);
-        s.outgoingMask.fill(0);
-        s.blend.reset(0);
+        s.resetSlot();
         continue;
         }
       } else {

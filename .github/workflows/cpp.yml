@@ -215,6 +215,7 @@ jobs:
             gothic-motionmatch-contract \
             gothic-physics-handoff-contract \
             gothic-xsoma-anim-migration-test \
+            gothic-xsoma-overlay-lazy-contract \
             gothic-stopfoot-contract \
             gothic-animsample-contract \
             gothic-leanaccel-contract \
@@ -310,6 +311,7 @@ jobs:
             gothic-meleedodge-contract
             gothic-meleecharge-contract
             gothic-xsoma-anim-migration-test
+            gothic-xsoma-overlay-lazy-contract
             gothic-stopfoot-contract
             gothic-animsample-contract
             gothic-leanaccel-contract
