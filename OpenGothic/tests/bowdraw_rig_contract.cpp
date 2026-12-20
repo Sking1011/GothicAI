@@ -2329,6 +2329,11 @@ void testLifecycleEdgeCasesAndConcurrency() {
     bd.hold(tr.data(), tr.size(), obj);
     bd.apply(tr.data(), tr.size());
 
+    tr = makeWorldPose(sk, obj, 14.f, 5.f);
+    bd.update(makeReloadInput(0.90f, true, true, ownHand0, ownHead0, true));
+    bd.hold(tr.data(), tr.size(), obj);
+    bd.apply(tr.data(), tr.size());
+
     require(BowDrawRigContract::heldCap(bd) > 0 && BowDrawRigContract::ownCap(bd) > 0 &&
             BowDrawRigContract::held(bd) && BowDrawRigContract::ownHeld(bd) &&
             BowDrawRigContract::ownStarted(bd) && BowDrawRigContract::leadFrozen(bd) &&
