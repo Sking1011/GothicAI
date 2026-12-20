@@ -3385,10 +3385,12 @@ void testSubtreeAndFunctionalParity() {
     pActive.flinchIk().hit({{1.f, 0.f, 0.f}, 0.8f, 0.5f, 1.f}, {0.f, 0.f, 1.f});
     require(pActive.updateFlinch({{0.f, 0.f, 1.f}, false, 16}), "Pose::updateFlinch must update active Pose");
 
-    require(pActive.updateLean({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 16}),
-            "Pose::updateLean must update active Pose");
-    require(pActive.updateLean({true, true, {4.f, 0.5f, 5.f}, {0.2f, 0.f, 0.98f}, 16}),
+    require(!pActive.updateLean({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 80}),
+            "Pose::updateLean step 1 must seed moving state cleanly");
+    require(pActive.updateLean({true, true, {0.f, 4.f, 40.f}, {0.2f, 0.f, 0.98f}, 80}),
             "Pose::updateLean step 2 must update active Pose");
+    require(pActive.leanIk().isActive() && pActive.leanIk().hasOffset(),
+            "Pose::updateLean step 2 must leave leanIk active with offset");
 
     Aim::Input aIn{};
     aIn.active = true; aIn.arrow = false; aIn.manual = true;
@@ -3481,8 +3483,8 @@ void testLifecycleEdgeCasesAndConcurrency() {
       f.bump({Flinch::Bump::Wall, {0.f, 0.f, 1.f}, 1.f}, {0.f, 0.f, 1.f});
       f.update({{0.f, 0.f, 1.f}, false, 16});
 
-      l.update({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 16});
-      l.update({true, true, {5.f, 1.f, 5.f}, {0.2f, 0.f, 0.98f}, 16});
+      l.update({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 80});
+      l.update({true, true, {0.f, 4.f, 40.f}, {0.2f, 0.f, 0.98f}, 80});
 
       Aim::Input aIn{};
       aIn.active = true; aIn.arrow = false; aIn.manual = true;
@@ -3618,8 +3620,8 @@ void testLifecycleEdgeCasesAndConcurrency() {
     fSurv.hit({{1.f, 0.f, 0.f}, 0.8f, 0.3f, 1.f}, {0.f, 0.f, 1.f});
     fSurv.update({{0.f, 0.f, 1.f}, false, 16});
     fSurv.apply(tr.data(), tr.size());
-    lSurv.update({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 16});
-    lSurv.update({true, true, {5.f, 1.f, 5.f}, {0.2f, 0.f, 0.98f}, 16});
+    lSurv.update({true, true, {0.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, 80});
+    lSurv.update({true, true, {0.f, 4.f, 40.f}, {0.2f, 0.f, 0.98f}, 80});
     lSurv.apply(tr.data(), tr.size(), {0.f, 0.f, 0.f});
     Aim::Input aIn{};
     aIn.active = true; aIn.manual = true; aIn.forward = {0.f, 0.f, 1.f}; aIn.dir = {0.3f, -0.4f, 0.85f};
