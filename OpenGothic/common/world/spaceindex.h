@@ -37,16 +37,23 @@ class BaseSpaceIndex {
       uint64_t rebuilds = 0;
       };
     static inline thread_local BuildProbe* buildProbe = nullptr;
+    static constexpr size_t                TombstoneCompactionDivisor = 4;
 
     std::vector<Vob*>  arr;
     std::vector<Vob*>  index;
+    std::vector<float> indexSplits;
     std::vector<Vob*>  dynamic;
+    size_t             tombstones = 0;
     uint64_t           ver = 1;
+    bool               dirty = false;
 
     void               buildIndex();
     void               buildIndex(Vob** v, size_t cnt, uint8_t depth);
+    void               buildIndexImpl(Vob** v, float* splits, size_t cnt, uint8_t depth);
     void               partition(Vob** v, size_t mid, size_t cnt, uint8_t component);
+    size_t             findIndexSlot(size_t lo, size_t cnt, uint8_t depth, const Vob* target, const Tempest::Vec3& targetPos) const;
     void               implFind(Vob** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, Vob*));
+    void               implFind(Vob** v, const float* splits, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, Vob*));
   };
 
 template<class Func>
