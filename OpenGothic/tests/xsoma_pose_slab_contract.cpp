@@ -2687,7 +2687,7 @@ void testFirstUseAndWarmZeroAllocInvariants() {
               "completed return must keep ReturnState warm");
 
       // Re-enter Layer 2A and do a second return cycle
-      xp->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 64, true, 500, worldPos, 2);
+      xp->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 64, true, 500, worldPos, 1);
       xp->beginReturnToLayer2B(516, false, 180, false);
       for(int f = 1; f <= 14; ++f) {
         for(size_t i = 0; i < pal.size(); ++i)
