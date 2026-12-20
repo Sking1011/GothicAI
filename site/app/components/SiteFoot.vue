@@ -15,7 +15,10 @@ const pages = site.pages.map((p) => {
   <footer class="foot">
     <div class="foot-in">
       <img class="foot-seal" :src="`${base}static/brand/favicon.svg`" width="40" height="40" alt="">
-      <p class="foot-status">{{ home.status ?? "" }}</p>
+      <div class="foot-status">
+        <p>{{ home.status ?? "" }}</p>
+        <a class="arrow" :href="site.settings.repo + '/blob/main/CONTRIBUTING.md#build-and-run-the-game'">{{ lang === "ru" ? "Сборка и запуск" : "Build and run" }}</a>
+      </div>
       <nav class="foot-links"><a :href="url(lang, 'feed.xml')">{{ ui.feed }}</a><a v-if="site.settings.repo" :href="site.settings.repo">GitHub</a><a v-for="p in pages" :key="p.href" :href="p.href">{{ p.title }}</a><a :href="other" :hreflang="ui.other_lang" :lang="ui.other_lang">{{ ui.other }}</a></nav>
       <p v-if="home.credit" class="credit" v-html="home.credit" />
     </div>

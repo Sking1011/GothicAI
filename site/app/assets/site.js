@@ -1,9 +1,17 @@
 // The short on a page: a muted loop loads nothing until it comes near the screen, then plays unless the reader
 // asked for less motion (with a button to stop it); a YouTube video loads only when it is asked for. Things
-// marked data-reveal rise into place once as they come into view; the claim on the home page lights up word
-// by word as it is scrolled through; the backgrounds below the first screen load as it nears them. Minified and inlined into every page when the site is built.
+// marked data-reveal rise into view once. The journal filters posts by topic.
 (function () {
   window.gothicSite = true;  // the page's inline script shows everything if this never runs
+  const map = document.querySelector("[data-helios]");
+  if (map) {
+    map.classList.add("loading");
+    import(map.dataset.helios).then(module => module.openMap(map)).catch(error => {
+      console.error("Could not load the roadmap", error);
+      map.classList.add("unavailable");
+      map.classList.remove("loading", "ready");
+    });
+  }
   var ru = document.documentElement.lang === "ru";
   var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -15,7 +23,7 @@
     function label() {
       button.textContent = video.paused ? (ru ? "Пустить" : "Play") : (ru ? "Пауза" : "Pause");
     }
-    // the clip's address goes in only now: before it the page asks for nothing but the poster
+    // Keep the poster and video off the first screen's critical path.
     function load() {
       if (source && !source.getAttribute("src")) {
         source.setAttribute("src", source.getAttribute("data-src"));
@@ -34,18 +42,21 @@
     video.addEventListener("pause", label);
     video.parentNode.appendChild(button);
     label();
-    if (still) return;
+    function show() {
+      if (video.dataset.poster) video.poster = video.dataset.poster;
+      if (!still && !source.hasAttribute("src")) play();
+    }
     if ("IntersectionObserver" in window) {
       // near: less than the section's own top padding below the screen, so the first screen never loads it
       var near = new IntersectionObserver(function (entries) {
         if (entries[0].isIntersecting) {
           near.disconnect();
-          play();
+          show();
         }
       }, { rootMargin: "0px 0px 64px 0px" });
       near.observe(video);
     } else {
-      play();
+      show();
     }
   });
 
@@ -63,7 +74,7 @@
   });
 
   // Neighbours in one row arrive one after another; the steps of the track light up in order.
-  document.querySelectorAll(".cards, .features").forEach(function (list) {
+  document.querySelectorAll(".cards").forEach(function (list) {
     Array.prototype.forEach.call(list.children, function (item, i) {
       item.style.setProperty("--i", i % 4);
     });
@@ -104,33 +115,19 @@
     painted.forEach(function (el) { el.classList.add("is-near"); });
   }
 
-  var claim = document.querySelector("[data-words]");
-  if (claim && !still) {
-    var words = claim.textContent.trim().split(/\s+/);
-    claim.textContent = "";
-    words.forEach(function (word, i) {
-      var span = document.createElement("span");
-      span.className = "w";
-      span.textContent = word;
-      claim.appendChild(span);
-      if (i < words.length - 1) claim.appendChild(document.createTextNode(" "));
+  const topics = document.querySelector(".topic-filter");
+  if (topics) {
+    topics.hidden = false;
+    const posts = document.querySelectorAll(".devlog [data-topic]");
+    topics.addEventListener("click", event => {
+      const current = event.target.closest("button");
+      if (!current) return;
+      for (const choice of topics.querySelectorAll("button")) {
+        choice.setAttribute("aria-pressed", String(current === choice));
+      }
+      for (const post of posts) {
+        post.hidden = !!current.value && post.dataset.topic !== current.value;
+      }
     });
-    var spans = claim.querySelectorAll(".w");
-    var queued = false;
-    // The words light up in order while the sentence rises from near the bottom of the screen to a third
-    // of the way down it: half a screen of scrolling for the whole sentence.
-    var update = function () {
-      queued = false;
-      var top = claim.getBoundingClientRect().top;
-      var screen = window.innerHeight;
-      var share = (screen * 0.85 - top) / (screen * 0.5);
-      var lit = Math.round(Math.min(Math.max(share, 0), 1) * spans.length);
-      spans.forEach(function (span, i) { span.classList.toggle("on", i < lit); });
-    };
-    window.addEventListener("scroll", function () {
-      if (!queued) { queued = true; window.requestAnimationFrame(update); }
-    }, { passive: true });
-    window.addEventListener("resize", update);
-    update();
   }
 })();

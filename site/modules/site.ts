@@ -1,12 +1,14 @@
 /* The site's content at build time: reads content/ once (lib/content.ts), hands it to the pages as the
 module `#site-content`, publishes static/ and the posts' pictures, lists every page to prerender, writes
-the RSS feeds and minifies our one script. In development a change under content/ restarts the server. */
+the RSS feeds and bundles the page scripts. In development a change under content/ restarts the server. */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addServerHandler, addTemplate, addTypeTemplate, defineNuxtModule } from "@nuxt/kit";
-import { transformSync } from "esbuild";
+import { buildSync, transformSync } from "esbuild";
 import sharp from "sharp";
+import { previewIssues, type Issue } from "../lib/issues";
+import { atlasLayout } from "../lib/layout";
 import {
   dateDay,
   dateRfc822,
@@ -26,7 +28,12 @@ const prefix = (lang: Lang) => (lang === "en" ? "" : `${lang}/`);
 
 /** What the pages get: the content with its Markdown already turned into HTML under `base`. */
 function pageData(site: Site, base: string, sizes: Sizes) {
+  const file = process.env.ROADMAP_ISSUES_FILE;
+  const issues: Issue[] = file ? JSON.parse(readFileSync(file, "utf8")) : previewIssues;
   return {
+    issues,
+    graph: atlasLayout(issues),
+    preview: !file,
     settings: site.settings,
     hero: site.hero,
     home: Object.fromEntries(
@@ -105,7 +112,7 @@ export function routes(site: Site): string[] {
   const out: string[] = [];
   for (const lang of LANGS) {
     const p = `/${prefix(lang)}`;
-    out.push(p, `${p}posts/`, `${p}feed.xml`);
+    out.push(p, `${p}posts/`, `${p}roadmap/`, `${p}feed.xml`);
     for (const post of site.posts) if (post.versions[lang]) out.push(`${p}posts/${post.slug}/`);
     for (const page of site.pages) if (page.versions[lang]) out.push(`${p}${page.slug}/`);
   }
@@ -120,7 +127,21 @@ export default defineNuxtModule({
     const site = load(root);
     const sizes = await pictureSizes(site);
     const data = pageData(site, base, sizes);
-    const script = transformSync(readFileSync(join(root, "app/assets/site.js"), "utf8"), { minify: true, target: "es2017" }).code.trim();
+    const assets = join(root, "app/assets");
+    const script = transformSync(readFileSync(join(assets, "site.js"), "utf8"), {
+      minify: true, target: "es2017",
+    }).code.trim();
+    // Publish one language-independent snapshot and a self-contained Helios module (including WASM).
+    const atlasDir = join(root, ".cache", "helios");
+    const license = readFileSync(join(root, "node_modules/helios-network/LICENSE"), "utf8");
+    buildSync({
+      entryPoints: [join(assets, "roadmap.js")], bundle: true, outdir: atlasDir,
+      minify: true, format: "esm", target: "es2022",
+      alias: { "helios-network": join(root, "node_modules/helios-network/dist/helios-network.inline.js") },
+      external: ["node:*", "module", "fs", "path", "url", "worker_threads", "./types/public-api.js"],
+      banner: { js: `/*! Helios Web and Helios Network\n${license} */` },
+    });
+    writeFileSync(join(atlasDir, "graph.json"), JSON.stringify(data.graph));
 
     const content = addTemplate({
       filename: "site-content.mjs",
@@ -136,6 +157,7 @@ export default defineNuxtModule({
     nuxt.hook("nitro:config", (config) => {
       config.publicAssets ||= [];
       config.publicAssets.push({ dir: join(root, "static"), baseURL: "/static", maxAge: 0 });
+      config.publicAssets.push({ dir: atlasDir, baseURL: "/atlas", maxAge: 0 });
       for (const post of site.posts) config.publicAssets.push({ dir: post.folder, baseURL: `/media/${post.slug}`, maxAge: 0 });
       config.ignore = [...(config.ignore ?? []), "**/*.md"]; // the posts' text is in the pages, not beside the pictures
       config.virtual ||= {};
@@ -155,6 +177,6 @@ export default defineNuxtModule({
     }
 
     // a new post or a changed text restarts the dev server with the content read again
-    nuxt.options.watch.push(join(root, "content"), join(root, "lib"), join(root, "app/assets/site.js"));
+    nuxt.options.watch.push(join(root, "content"), join(root, "lib"), ...["site.js", "roadmap.js", "roadmap-camera.js", "terrain.js", "roadmap-data.js", "../utils/atlas.ts"].map(file => join(assets, file)));
   },
 });

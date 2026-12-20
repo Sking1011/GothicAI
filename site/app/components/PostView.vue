@@ -1,5 +1,6 @@
 <!-- A post: its title and summary, the short beside the text, and the way to its neighbours. -->
 <script setup lang="ts">
+import { roadmap } from "../../lib/roadmap";
 const props = defineProps<{ lang: Lang; slug: string }>();
 const { url, base } = useLinks();
 const ui = UI[props.lang];
@@ -7,6 +8,7 @@ const posts = site.posts.filter((p) => p.versions[props.lang]);
 const i = posts.findIndex((p) => p.slug === props.slug);
 if (i < 0) throw createError({ statusCode: 404, statusMessage: "Not Found", fatal: true });
 const post = posts[i]!;
+const stage = roadmap.index.get(topics[props.slug] ?? "");
 const v = post.versions[props.lang]!;
 const other = otherLang(props.lang);
 const poster = v.cover ? `/media/${post.slug}/${v.cover}` : "";
@@ -32,6 +34,7 @@ const neighbours = [
         <p class="eyebrow"><a :href="url(lang, 'posts/')">{{ ui.devlog }}</a><span aria-hidden="true">·</span><time :datetime="post.day">{{ post.date[lang] }}</time></p>
         <h1>{{ v.title }}</h1>
         <p class="lede">{{ v.summary }}</p>
+        <a v-if="stage" class="arrow related" :href="url(lang, 'roadmap/#' + stage.id)">{{ ui.roadmap }} · {{ stage[lang].label }}</a>
       </header>
       <div v-if="v.wide && (v.youtube || v.cover)" class="post-wide">
         <ShortPlayer :youtube="v.youtube" :poster="poster" :label="ui.play_video" :alt="v.title" wide eager />

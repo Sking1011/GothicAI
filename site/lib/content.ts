@@ -176,7 +176,7 @@ export function load(root: string): Site {
   }
   posts.sort((a, b) => b.date.ms - a.date.ms); // stable: same moment keeps the folders' order
   const pages = folders(join(root, "content", "pages")).map(loadPage);
-  const taken = new Set(["posts", "static", "media", "_ipx", "_fonts", "_nuxt", ...LANGS]);
+  const taken = new Set(["posts", "roadmap", "atlas", "static", "media", "_ipx", "_fonts", "_nuxt", ...LANGS]);
   const clash = pages.find((p) => taken.has(p.slug));
   if (clash) throw new ContentError(`a page can not be called ${clash.slug}: the site uses that path`);
   return {
