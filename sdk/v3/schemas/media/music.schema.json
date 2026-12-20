@@ -157,6 +157,10 @@
           "$ref": "#/$defs/MusicCollection"
         }
       },
+      "dependentRequired": {
+        "areas": ["themes"],
+        "phraseEndsMs": ["themes"]
+      },
       "additionalProperties": {
         "$ref": "#/$defs/MusicDef"
       }
