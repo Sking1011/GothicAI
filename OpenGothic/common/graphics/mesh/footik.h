@@ -21,7 +21,7 @@ class DynamicWorld;
 // tilted to the ground normal as a whole (surface_align) while IK is on.
 class FootIk final {
   public:
-    FootIk() = default;
+    FootIk();
     ~FootIk();
     FootIk(const FootIk&);
     FootIk& operator=(const FootIk&);
@@ -155,7 +155,7 @@ class FootIk final {
     struct DebugPtr final {
       std::unique_ptr<DebugState> ptr;
 
-      DebugPtr() = default;
+      DebugPtr();
       ~DebugPtr();
       DebugPtr(const DebugPtr& other);
       DebugPtr& operator=(const DebugPtr& other);

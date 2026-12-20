@@ -248,6 +248,7 @@ struct FootIk::DebugState final {
   uint64_t logTime   = 0;
   };
 
+FootIk::DebugPtr::DebugPtr() = default;
 FootIk::DebugPtr::~DebugPtr() = default;
 
 FootIk::DebugPtr::DebugPtr(const DebugPtr& other)
@@ -280,6 +281,7 @@ FootIk::DebugState& FootIk::DebugPtr::ensure() {
   return *ptr;
   }
 
+FootIk::FootIk() = default;
 FootIk::~FootIk() = default;
 FootIk::FootIk(const FootIk&) = default;
 FootIk& FootIk::operator=(const FootIk&) = default;
