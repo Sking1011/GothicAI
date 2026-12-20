@@ -2727,7 +2727,7 @@ void testFootprintAndAllocationSharing() {
     Skeleton sk65536 = makeHumanoidSkeleton(45, "SMALL_65536.MDS");
     sk65536.nodes.resize(65536);
 
-    for(const Skeleton* sk : {&sk0, &sk1, &sk65536}) {
+    for(const Skeleton* sk : std::array<const Skeleton*, 3>{&sk0, &sk1, &sk65536}) {
       for(int pass = 0; pass < 2; ++pass) {
         Gaze g; Flinch f; Lean l; Aim a; QuiverHand q;
         uint64_t allocs = 0, bytes = 0;

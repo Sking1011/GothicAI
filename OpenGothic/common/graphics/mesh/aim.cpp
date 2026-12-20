@@ -136,6 +136,28 @@ Aim::Probe Aim::subjectProbe;
 const void* Aim::probeNpc = nullptr;
 float Aim::playerLeanOverride = -1.f;
 
+struct Aim::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
+
+  size_t                spine = size_t(-1), waist = size_t(-1), chest = size_t(-1), slot = size_t(-1), head = size_t(-1);
+  Tempest::Vec3         baseSpine = {}, baseWaist = {}, baseChest = {}, baseHead = {}, baseSlot = {};
+  bool                  defaultSlotInArms = false;
+  Span                  spineTree, waistTree, chestTree, armsTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
 float Aim::leanFor(float down) {
   const float k = std::clamp((down/Deg - LeanFrom)/(LeanFull - LeanFrom), 0.f, 1.f);
   return k*LeanMax*Deg;
@@ -326,28 +348,6 @@ void Aim::setEnabled(bool e) {
   enabled = e;
   Log::i("aim: ", e ? "on" : "off");
   }
-
-struct Aim::Rig final {
-  struct Span final {
-    uint32_t offset = 0;
-    uint32_t count  = 0;
-    };
-
-  size_t                spine = size_t(-1), waist = size_t(-1), chest = size_t(-1), slot = size_t(-1), head = size_t(-1);
-  Tempest::Vec3         baseSpine = {}, baseWaist = {}, baseChest = {}, baseHead = {}, baseSlot = {};
-  bool                  defaultSlotInArms = false;
-  Span                  spineTree, waistTree, chestTree, armsTree;
-  std::vector<uint16_t> treeData;
-
-  std::span<const uint16_t> view(Span s) const noexcept {
-    return s.count == 0 ? std::span<const uint16_t>{}
-                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
-    }
-
-  size_t memoryBytes() const noexcept {
-    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
-    }
-  };
 
 std::shared_ptr<const Aim::Rig> Aim::buildRig(const Skeleton* sk) {
   if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()) ||
