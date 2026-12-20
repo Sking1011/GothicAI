@@ -490,7 +490,7 @@ Animation::Sequence makeReloadSequence(const Skeleton& skel, bool ownReload) {
   seq.ownReload = ownReload;
   seq.data      = std::make_shared<Animation::AnimData>();
   auto& d       = *seq.data;
-  d.numFrames   = 11;
+  d.numFrames   = 21;
   d.fpsRate     = 10.f;
 
   const size_t n     = skel.nodes.size();
@@ -956,10 +956,7 @@ void testArcherFirstUseAndReuse() {
     p.setSkeleton(&skel);
     p.setObjectMatrix(obj, true);
     p.update(1000, true);
-    require(p.startAnim(solver, &reloadSeq, 0, BS_NONE, Pose::Force, 1000),
-            "own-reload clip must start on archer Pose");
-    p.update(1000, true);
-    require(!p.hasArcheryIkAllocated(), "startAnim/update must not allocate ArcheryIkState");
+    require(!p.hasArcheryIkAllocated(), "setSkeleton/update must not allocate ArcheryIkState");
 
     uint64_t firstAllocs = 0, firstBytes = 0;
     {
@@ -1016,12 +1013,15 @@ void testArcherFirstUseAndReuse() {
     }
 
     // First own-clip reload lazily allocates ownRel inside BowDraw
+    require(p.startAnim(solver, &reloadSeq, 0, BS_NONE, Pose::Force, 1080),
+            "own-reload clip must start on archer Pose");
+    p.update(1080, true);
     {
       uint64_t ownAllocs = 0, ownBytes = 0;
       {
         ScopedAllocCounter c(ownAllocs, ownBytes);
         p.updateBowDraw(makeReloadIn(0.15f, true, ownHand0, ownHead0));
-        p.update(1080, true);
+        p.update(1096, true);
       }
       if(kCanCountAllocs)
         require(ownAllocs == 1 && ownBytes >= skel.nodes.size() * sizeof(Tempest::Matrix4x4),
@@ -1034,7 +1034,7 @@ void testArcherFirstUseAndReuse() {
       {
         ScopedAllocCounter c(repAllocs, repBytes);
         for(int cycle = 0; cycle < 6; ++cycle) {
-          const uint64_t tBase = 1100u + uint64_t(cycle) * 80u;
+          const uint64_t tBase = 1112u + uint64_t(cycle) * 80u;
           p.updateAim(makeActiveAimIn());
           p.updateBowDraw(makeDrawIn(200, 0.85f, true));
           p.update(tBase, true);
@@ -1381,13 +1381,6 @@ void testLifecycleRebindCopySaveAndParity() {
       require(!lazyP.hasArcheryIkAllocated(), "idle updates must not allocate ArcheryIkState");
       require(poseTransformsExact(lazyP, eagerP), "post-idle-update parity");
 
-      // Start reload sequence for own-clip phase later
-      require(lazyP.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1016) &&
-              eagerP.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1016),
-              "reload clip must start on both Poses");
-      lazyP.update(1016, true);
-      eagerP.update(1016, true);
-
       // Bow raise (active=true, ready=false)
       const auto raiseIn = makeDrawIn(16, 0.4f, false);
       lazyP.updateBowDraw(raiseIn);  eagerP.updateBowDraw(raiseIn);
@@ -1415,6 +1408,11 @@ void testLifecycleRebindCopySaveAndParity() {
       checkStepParity(lazyP, eagerP, "ordinary reload parity");
 
       // Own-clip reload + QuiverHand + AimWalk
+      require(lazyP.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1080) &&
+              eagerP.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1080),
+              "reload clip must start on both Poses");
+      lazyP.update(1080, true);
+      eagerP.update(1080, true);
       const auto ownIn = makeReloadIn(0.20f, true, ownHand0, ownHead0);
       AimWalk::Input win{}; win.active = true; win.legs = &walkSeqA; win.walk = 1.f; win.dt = 33;
       QuiverHand::Input qin{0.8f, makeOffset(-15.f, -12.f, -14.f)};

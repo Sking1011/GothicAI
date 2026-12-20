@@ -2564,8 +2564,21 @@ bool Pose::updateAim(const Aim::Input& in) {
     const Vec3 d = IkMath::normalize(in.dir);
     if(!(IkMath::length(f)>0.5f) || !(IkMath::length(d)>0.5f) || !isAimValid())
       return false;
+    auto& state = ensureArchery();
+    if(trackAimMetrics && skeleton!=nullptr) {
+      if(skeletonDirty)
+        flushSkeleton();
+      state.aim.apply(bones.tr,numBones,Vec3(pos.at(3,0),pos.at(3,1),pos.at(3,2)),
+                      Vec3(pos.at(2,0),0,pos.at(2,2)));
+      }
+    if(!state.aim.update(in))
+      return false;
+    if(deferSkeleton)
+      skeletonDirty = true; else
+      mkSkeleton(pos);
+    return true;
     }
-  if(!ensureArchery().aim.update(in))
+  if(!archery->aim.update(in))
     return false;
   if(deferSkeleton)
     skeletonDirty = true; else
