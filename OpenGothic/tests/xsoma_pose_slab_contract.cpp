@@ -3292,13 +3292,13 @@ void testCopyMoveIsolationAndMovedFrom() {
     uint64_t retContA = 0, retContB = 0;
     {
       ScopedAllocCounter c(retContA, retContB);
-      require(retCopy.blendReturnPalette(worldPos, pC.data(), pC.size(), 6048),
-              "copied pose must continue blendReturnPalette cleanly");
-
       XsomaPose retMoved(std::move(*retSrc));
       verifyMovedFromEmpty(*retSrc, "mid-return move-from must be empty");
+      retSrc.reset();
       require(retMoved.isReturning() && retMoved.hasReturnStateAllocated(),
               "mid-return move-ctor must preserve isReturning()");
+      require(retCopy.blendReturnPalette(worldPos, pC.data(), pC.size(), 6048),
+              "copied pose must continue blendReturnPalette cleanly after source destruction");
       require(retMoved.blendReturnPalette(worldPos, pM.data(), pM.size(), 6048),
               "moved pose must continue blendReturnPalette cleanly");
       for(size_t i = 0; i < 110; ++i)
@@ -3628,29 +3628,32 @@ void testParityVsBaseline() {
             "mid-return step 1 bool parity");
 
     XsomaPose sRetCopy(*sRet);
-    BaselineInlineXsomaPose bRetCopy(*bRet);
+    std::vector<Tempest::Matrix4x4> pSCopy(110), pSOrig(110);
     for(size_t i = 0; i < 110; ++i)
-      pS[i] = pB[i] = worldPos0 * ctx110.rigSkel().tr[i];
-    require(sRetCopy.blendReturnPalette(worldPos0, pS.data(), pS.size(), 3048) ==
-            bRetCopy.blendReturnPalette(worldPos0, pB.data(), pB.size(), 3048),
+      pSCopy[i] = pSOrig[i] = pB[i] = worldPos0 * ctx110.rigSkel().tr[i];
+    const bool okB3048 = bRet->blendReturnPalette(worldPos0, pB.data(), pB.size(), 3048);
+    require(sRetCopy.blendReturnPalette(worldPos0, pSCopy.data(), pSCopy.size(), 3048) == okB3048,
             "mid-return copy blendReturnPalette bool parity");
     for(size_t i = 0; i < 110; ++i)
-      require(matricesExact(pS[i], pB[i]), "mid-return copy blendReturnPalette matrix parity");
+      require(matricesExact(pSCopy[i], pB[i]), "mid-return copy blendReturnPalette matrix parity");
+    require(sRet->blendReturnPalette(worldPos0, pSOrig.data(), pSOrig.size(), 3048) == okB3048,
+            "mid-return step 2 bool parity");
+    for(size_t i = 0; i < 110; ++i)
+      require(matricesExact(pSOrig[i], pB[i]), "mid-return step 2 matrix parity");
 
     XsomaPose sRetMoved(std::move(*sRet));
-    BaselineInlineXsomaPose bRetMoved(std::move(*bRet));
     for(size_t i = 0; i < 110; ++i)
       pS[i] = pB[i] = worldPos0 * ctx110.rigSkel().tr[i];
     require(sRetMoved.blendReturnPalette(worldPos0, pS.data(), pS.size(), 3064) ==
-            bRetMoved.blendReturnPalette(worldPos0, pB.data(), pB.size(), 3064),
+            bRet->blendReturnPalette(worldPos0, pB.data(), pB.size(), 3064),
             "mid-return move blendReturnPalette bool parity");
     for(size_t i = 0; i < 110; ++i)
       require(matricesExact(pS[i], pB[i]), "mid-return move blendReturnPalette matrix parity");
 
     // Interrupt mid-return with evaluateXsomaClip
     sRetMoved.evaluateXsomaClip(locoMove.seq, *locoMove.clip, 40, true, 3080, worldPos0, 2);
-    bRetMoved.evaluateXsomaClip(locoMove.seq, *locoMove.clip, 40, true, 3080, worldPos0, 2);
-    verifyFullParity(sRetMoved, bRetMoved, hands, "mid-return interrupt with evaluateXsomaClip parity");
+    bRet->evaluateXsomaClip(locoMove.seq, *locoMove.clip, 40, true, 3080, worldPos0, 2);
+    verifyFullParity(sRetMoved, *bRet, hands, "mid-return interrupt with evaluateXsomaClip parity");
   }
   }
 

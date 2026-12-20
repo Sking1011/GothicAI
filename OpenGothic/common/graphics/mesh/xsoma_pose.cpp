@@ -53,6 +53,43 @@ struct XsomaPose::ReturnState final {
   AnimBlend                           blend;
   std::vector<asset::AnimationSample> raw;
   std::vector<asset::AnimationSample> shown;
+
+  ReturnState() = default;
+  ~ReturnState() = default;
+  ReturnState(const ReturnState& other)
+    : seq(other.seq),
+      blend(other.blend),
+      raw(other.raw),
+      shown(other.shown) {
+    blend.rebindSequence(&other.seq, &seq);
+    }
+  ReturnState& operator=(const ReturnState& other) {
+    if(this == &other)
+      return *this;
+    seq   = other.seq;
+    blend = other.blend;
+    raw   = other.raw;
+    shown = other.shown;
+    blend.rebindSequence(&other.seq, &seq);
+    return *this;
+    }
+  ReturnState(ReturnState&& other) noexcept
+    : seq(std::move(other.seq)),
+      blend(std::move(other.blend)),
+      raw(std::move(other.raw)),
+      shown(std::move(other.shown)) {
+    blend.rebindSequence(&other.seq, &seq);
+    }
+  ReturnState& operator=(ReturnState&& other) noexcept {
+    if(this == &other)
+      return *this;
+    seq   = std::move(other.seq);
+    blend = std::move(other.blend);
+    raw   = std::move(other.raw);
+    shown = std::move(other.shown);
+    blend.rebindSequence(&other.seq, &seq);
+    return *this;
+    }
   };
 
 XsomaPose::ReturnPtr::ReturnPtr() = default;
