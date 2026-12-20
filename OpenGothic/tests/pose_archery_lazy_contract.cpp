@@ -1598,6 +1598,42 @@ void testLifecycleRebindCopySaveAndParity() {
       const Tempest::Vec3 dir{0.35f, 0.15f, 0.92f};
       const Aim::LeanEdge edge{true, 60.f, 180.f, origin.y};
 
+      Animation::Sequence crouchSeq{};
+      crouchSeq.name    = "S_CROUCH_TEST";
+      crouchSeq.animCls = Animation::Loop;
+      crouchSeq.data    = std::make_shared<Animation::AnimData>();
+      {
+        auto& d     = *crouchSeq.data;
+        d.numFrames = 11;
+        d.fpsRate   = 10.f;
+        const size_t n      = skel45_a.nodes.size();
+        const size_t pelvis = skel45_a.findNode("BIP01 PELVIS");
+        const size_t spine  = skel45_a.findNode("BIP01 SPINE");
+        const size_t rHand  = skel45_a.findNode("BIP01 R HAND");
+        d.nodeIndex.reserve(n);
+        for(size_t b = 0; b < n; ++b)
+          d.nodeIndex.push_back(uint32_t(b));
+        d.samples.reserve(size_t(d.numFrames) * n);
+        for(size_t f = 0; f < d.numFrames; ++f) {
+          const float s = float(f) / float(d.numFrames - 1);
+          for(size_t b = 0; b < n; ++b) {
+            auto local = skel45_a.nodes[b].tr;
+            if(b == pelvis)
+              local.translate(0.f, -15.f * s, 0.f);
+            if(b == spine)
+              local.rotateOX(25.f * s);
+            if(b == rHand)
+              local.translate(0.f, -4.f * s, -6.f * s);
+            asset::AnimationSample sample{};
+            const auto q    = IkMath::toQuat(IkMath::transpose(IkMath::rotationOf(local)));
+            sample.rotation = {q.w, q.x, q.y, q.z};
+            sample.position = {local.at(3, 0), local.at(3, 1), local.at(3, 2)};
+            d.samples.push_back(sample);
+            }
+          }
+        d.setupMoveTr();
+      }
+
       // Player trackMetrics=true path: before updateAim, pre-aim helpers on non-bind animated pose
       // must perform 0 allocs and match eagerPlayer (which captured animated base* via Aim::apply) bit-for-bit.
       Pose lazyPlayer, eagerPlayer;
@@ -1608,11 +1644,12 @@ void testLifecycleRebindCopySaveAndParity() {
       forceAllocateIdleArcheryForOracle(eagerPlayer);
       lazyPlayer.update(1000, true);
       eagerPlayer.update(1000, true);
-      const Tempest::Vec3 headBind = lazyPlayer.aimHeadAt(origin, facing, dir, 0.25f);
+      const Tempest::Vec3 headBind  = lazyPlayer.aimHeadAt(origin, facing, dir, 0.25f);
+      const Tempest::Vec3 arrowBind = lazyPlayer.aimArrowAt(origin, facing, dir, 0.25f);
 
-      require(lazyPlayer.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000) &&
-              eagerPlayer.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000),
-              "player animated fixture must start reloadSeqA");
+      require(lazyPlayer.startAnim(solver, &crouchSeq, 0, BS_NONE, Pose::Force, 1000) &&
+              eagerPlayer.startAnim(solver, &crouchSeq, 0, BS_NONE, Pose::Force, 1000),
+              "player animated fixture must start crouchSeq");
       lazyPlayer.update(1500, true);
       eagerPlayer.update(1500, true);
       require(!lazyPlayer.hasArcheryIkAllocated() && eagerPlayer.hasArcheryIkAllocated(),
@@ -1634,8 +1671,8 @@ void testLifecycleRebindCopySaveAndParity() {
                 "pre-aim helpers on non-bind animated Pose must perform 0 heap allocs");
       require(!lazyPlayer.hasArcheryIkAllocated(),
               "pre-aim helpers on non-bind animated Pose must keep ArcheryIkState unallocated");
-      require(!vec3Exact(headL, headBind),
-              "non-bind animated Pose aimHeadAt must reflect animated reloadSeqA pose rather than bind pose");
+      require(!vec3Exact(headL, headBind) && !vec3Exact(arrowL, arrowBind),
+              "non-bind animated Pose aimHeadAt/aimArrowAt must reflect animated crouchSeq pose rather than bind pose");
       require(vec3Near(headL, eagerPlayer.aimHeadAt(origin, facing, dir, 0.25f)) &&
               vec3Near(arrowL, eagerPlayer.aimArrowAt(origin, facing, dir, 0.25f)) &&
               leanResultNear(leanL, eagerPlayer.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge)),
@@ -1646,8 +1683,8 @@ void testLifecycleRebindCopySaveAndParity() {
       lazyNpc.setSkeleton(&skel45_a);
       lazyNpc.setObjectMatrix(obj, true);
       lazyNpc.setAimTrackMetrics(false);
-      require(lazyNpc.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000),
-              "NPC animated fixture must start reloadSeqA");
+      require(lazyNpc.startAnim(solver, &crouchSeq, 0, BS_NONE, Pose::Force, 1000),
+              "NPC animated fixture must start crouchSeq");
       lazyNpc.update(1500, true);
       require(!lazyNpc.hasArcheryIkAllocated(), "NPC non-bind animated Pose must remain unallocated");
 
