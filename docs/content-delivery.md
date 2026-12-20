@@ -8,7 +8,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 - **We need an original game.** Before launch, the launcher prepares the base from the installation by the team `content-convert resolve`. The first time on Mac it takes about two minutes, then the base is taken from the cache on the fingerprint. Details - in [resource transfer](asset-migration.md#how-it-works-now).
 - **Our content is on top of the database,** in the content directory: `~/.local/share/gothic-ai/content` or `OPENGOTHIC_CONTENT`.
-  - `music/*.wav` provides the K1 recordings. The [music overlay](asset-migration.md#adaptive-music-p16) in `music.d/k1.json` selects themes and controls transitions.
+  - `music/GAMESTART.WAV` plays once at launch. The [music overlays](asset-migration.md#adaptive-music-p16) in `music.d/s02.json` and `music.d/k1.json` select the menu loop and the K1 area recordings respectively.
   - `materials/materials.json` name-substitute.
   - `meshes/meshes.json` sub-image.
   - `meshes/**/*.clod` stores baked graphs of continuous static GLB without discrete levels. The file is next to the corresponding GLB.
@@ -24,7 +24,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 The [manifest](../data/content/manifest.json) records the working Mac installation, including assets under review. Each installed file has one owner under `components` and a pair of values `[SHA-256, bytes]`. Shared indexes belong to `installation-indexes`. Staging licences are tracked separately in `staging_only`.
 
-The 20 December 2026 snapshot contains 956 files and 920 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [K1 area themes and S01 startup cue](../scripts/content/music/README.md) have separate components.
+The 20 December 2026 snapshot contains 958 files and 922 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [K1 area themes, S01 startup cue and S02 menu loop](../scripts/content/music/README.md) have separate components.
 
 ### What original models are left
 
@@ -71,6 +71,8 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-20 — S01 and S02 v1.1.** At the user's request, replaced `music/GAMESTART.WAV` and installed `music/S02.wav` and `music.d/s02.json` from `music-s01-s02-v1.1` on the project Mac. The two components remain under review. After First Glint finishes, Under the Sky of Myrtana repeats every 172 seconds in the main menu. The loading assignment, world bindings and published set are unchanged.
 
 **2026-12-20 — S01 v1, First Glint.** The user selected the full 43.143-second master for startup on the project Mac. Installed `music/GAMESTART.WAV` from `music-s01-v1` as `music-s01` with status `installed_under_review`. The [startup override](asset-migration.md#adaptive-music-p16) takes precedence over the original global sound. The imported base and published set remain unchanged.
 

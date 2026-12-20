@@ -51,17 +51,48 @@ This excerpt illustrates the notation. Supply a distinct ID for a new piece. A s
 [The score](start.py) includes the 43.143-second composition and an independent 8-second arrangement. Both are one-shots. Their offsets and durations are in quarter notes. The [renderer](start_ensemble.py) synthesizes seven voices for each choir pitch and lets the room decay at the end. Use the existing bank below or supply the 34 horn, bow, bass, viola, harp, skin and tap WAVs from [K1](instruments.tsv) together with the 18 [additional samples](start-instruments.tsv) in one directory. The renderer verifies hashes and creates a fresh destination.
 
 ```sh
-session="$HOME/.local/share/gothic-ai/music/compositions/start-v1"
-uv run --python 3.12 scripts/content/music/start.py "$session/bank" "$session/rehearsal"
+scores="$HOME/.local/share/gothic-ai/music/compositions"
+uv run --python 3.12 scripts/content/music/start.py "$scores/start-v1/bank" "$scores/menu-v1.1/start-take"
 ```
 
-In the original session, open `index.html` to compare the two masters in `master/` with the local reference. Only the listening guide reads the original. The render is independent of the game.
+The full score renders S01 v1.1. The 8-second arrangement is unchanged. The earlier S01 v1 and its reference comparison remain in `music/compositions/start-v1/`.
 
 The [first render](../../../OpenGothic/common/mainwindow.cpp) checks for `music/GAMESTART.WAV` when music is enabled. This one-shot needs no area assignment. The [music provider](../../../OpenGothic/common/gamemusic.cpp) lets the full tail finish before starting the latest requested theme from its first frame. Selecting New Game later in the same process does not replay the cue. Without a music override the engine uses the original global sound path.
 
+### Render S02, Under the Sky of Myrtana
+
+[The menu score](menu.py) opens with a harp answer to S01. The guitar takes the line before the cello enters in bar four. It uses the two verified banks above. The renderer writes a 172-second stereo loop, a concert-pitch MIDI file and a timing sheet. In `S02.json`, `bars` gives bar boundaries in seconds. Each entry under `parts` gives the onset in quarter notes from the start, MIDI pitch, length in quarter notes and velocity. Percussion uses the named instrument.
+
+```sh
+music="$HOME/.local/share/gothic-ai/music"
+uv run --python 3.12 scripts/content/music/menu.py \
+  "$music/astra-2026-12-20/k1/sources" "$music/compositions/start-v1/bank" \
+  "$music/compositions/menu-v1.1/rehearsal"
+```
+
+Open `music/compositions/menu-v1.1/index.html` to compare both openings and the imported menu cycle. The paired recording is a listening copy. The game uses two independent WAVs, so only S02 repeats.
+
+The installed set is staged in `content-staging/music-s01-s02-v1.1/`. The `music/` directory holds S01 as `GAMESTART.WAV` and S02 as `S02.wav`. The only entry in `music.d/s02.json` is the menu binding below. It leaves `SYS_LOADING` on its imported assignment.
+
+```json
+{
+  "themes": {
+    "SYS_MENU": {
+      "file": "S02.wav",
+      "vol": 1.0,
+      "loop": true,
+      "loopStartMs": 0,
+      "loopEndMs": 172000
+    }
+  }
+}
+```
+
 ## Game checks
 
-Set `OPENGOTHIC_CONTENT` for the test process to the candidate directory containing both `music/` and `music.d/`. Omit that override to use the normal installation, which includes K1 and S01 on the project Mac. The [music loader](../../../OpenGothic/common/resources_media.cpp) resolves `file` relative to `music/`. Use the exact filename with extension. Preserve the imported base.
+Set `OPENGOTHIC_CONTENT` for the test process to the candidate directory containing both `music/` and `music.d/`. Omit that override to use the normal installation, which includes K1, S01 and S02 on the project Mac. The [music loader](../../../OpenGothic/common/resources_media.cpp) resolves `file` relative to `music/`. Use the exact filename with extension. Preserve the imported base.
+
+For the main menu, record a normal launch with music enabled and stay on the main screen for at least 225 seconds. Measure from the first sound of S01. S02 should start at 43.143 seconds and repeat at 215.143 seconds. Compare the mix at both boundaries with the masters. A bench that loads a world at launch checks the early exit separately.
 
 For each new area map both `DAY` and `NGT` to `STD`, `THR` and `FGT`. Check the six keys against the intended masters, the loop bounds against decoded audio and `phraseEndsMs` against the performed bar times. See [adaptive music](../../../docs/asset-migration.md#adaptive-music-p16) for area precedence and transition timing. A schema check alone cannot establish that the music is audible.
 
@@ -75,4 +106,10 @@ K1 v1.1 covers the tower descent and Lobart's farm. The candidate in `content-st
 
 On 2026-12-20 the user requested installation of K1 v1.1. All six WAV files and `music.d/k1.json` were installed under the normal Mac content root and registered as `music-k1` with status `installed_under_review`. The stage remains available for comparison. [Installation record](../../../docs/content-delivery.md#log).
 
-On 2026-12-20 the user selected the full S01 v1. The installed `music/GAMESTART.WAV` matches `music/compositions/start-v1/master/S01.wav` and the copy in `content-staging/music-s01-v1/`. The [manifest](../../../data/content/manifest.json) records `music-s01` as `installed_under_review`. The 8-second arrangement and the early crossfade in `master/into-road.wav` remain listening examples. To check the actual handoff, start recording on the first bench command, change areas and time during S01 and record past its end. Check both the mix and the log with `OPENGOTHIC_SOUND_LOG=1` to catch a second copy on the effects channel.
+On 2026-12-20 the user selected the full S01 v1. The first installation of `music/GAMESTART.WAV` matched `music/compositions/start-v1/master/S01.wav` and the copy in `content-staging/music-s01-v1/`. The 8-second arrangement and the early crossfade in `master/into-road.wav` remain listening examples. To check the actual handoff, start recording on the first bench command, change areas and time during S01 and record past its end. Check both the mix and the log with `OPENGOTHIC_SOUND_LOG=1` to catch a second copy on the effects channel.
+
+S02 v1 is a listening candidate at `music/compositions/menu-v1/master/`. Its first sixteen bars span one 43.584-second menu cycle. The horn and flute trade a new melody before the orchestral return. This version was never installed.
+
+The v1.1 listening edit in `music/compositions/menu-v1.1/master/` leaves the S01 horn exposed until the choir enters in bar five. The harp now carries the handoff into S02. The menu's opening gong is gone and the double bass waits until bar eight. Both versions remain available for comparison.
+
+On 2026-12-20 the user requested installation of S01 and S02 v1.1. Both masters were reproduced byte for byte from the scores. The [manifest](../../../data/content/manifest.json) tracks the new startup recording as `music-s01` and the loop and its binding as `music-s02`. Both are `installed_under_review`. The previous startup recording remains in `content-staging/music-s01-v1/`.
