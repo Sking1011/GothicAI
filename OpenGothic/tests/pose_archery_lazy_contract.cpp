@@ -1271,16 +1271,47 @@ void testLifecycleRebindCopySaveAndParity() {
     AnimationSolver solver;
     solver.setSkeleton(&skel45_a);
 
-    Pose pIdle;
+    Pose pIdle, pEagerIdle;
     pIdle.setSkeleton(&skel45_a);
+    pEagerIdle.setSkeleton(&skel45_a);
     pIdle.setObjectMatrix(obj, true);
+    pEagerIdle.setObjectMatrix(obj, true);
+    forceAllocateIdleArcheryForOracle(pEagerIdle);
     pIdle.update(1000, true);
-    std::vector<uint8_t> idleBytes;
+    pEagerIdle.update(1000, true);
+    require(!pIdle.hasArcheryIkAllocated() && pEagerIdle.hasArcheryIkAllocated(),
+            "idle vs eager-idle fixture setup mismatch");
+    std::vector<uint8_t> idleBytes, eagerIdleBytes;
     {
       Tempest::MemWriter w(idleBytes);
       Serialize out(w);
       out.setEntry("pose");
       pIdle.save(out);
+    }
+    {
+      Tempest::MemWriter w(eagerIdleBytes);
+      Serialize out(w);
+      out.setEntry("pose");
+      pEagerIdle.save(out);
+    }
+    require(idleBytes == eagerIdleBytes,
+            "Pose::save() bytes must be identical regardless of ArcheryIkState allocation");
+
+    Pose pActiveRef;
+    pActiveRef.setSkeleton(&skel45_a);
+    pActiveRef.setObjectMatrix(obj, true);
+    pActiveRef.update(1000, true);
+    require(pActiveRef.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000),
+            "reload sequence must start on idle reference");
+    pActiveRef.update(1000, true);
+    pActiveRef.update(1016, true);
+    pActiveRef.update(1032, true);
+    std::vector<uint8_t> activeRefBytes;
+    {
+      Tempest::MemWriter w(activeRefBytes);
+      Serialize out(w);
+      out.setEntry("pose");
+      pActiveRef.save(out);
     }
 
     Pose pActive;
@@ -1304,11 +1335,14 @@ void testLifecycleRebindCopySaveAndParity() {
       pActive.save(out);
     }
     {
-      Tempest::MemReader ir(idleBytes), ar(activeBytes);
-      Serialize ii(ir), ai(ar);
+      Tempest::MemReader ir(idleBytes), er(eagerIdleBytes), rr(activeRefBytes), ar(activeBytes);
+      Serialize ii(ir), ei(er), ri(rr), ai(ar);
       const auto isz = ii.entrySize("pose");
+      const auto esz = ei.entrySize("pose");
+      const auto rsz = ri.entrySize("pose");
       const auto asz = ai.entrySize("pose");
-      require(isz.has_value() && asz.has_value() && *isz == *asz,
+      require(isz.has_value() && esz.has_value() && *isz == *esz &&
+              rsz.has_value() && asz.has_value() && *rsz == *asz,
               "lazy ArcheryIkState must not alter uncompressed Pose::save entry size");
     }
 
