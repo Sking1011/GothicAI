@@ -3,8 +3,9 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <memory>
 
 class Skeleton;
 
@@ -70,8 +71,8 @@ class Flinch final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
-    bool           isActive() const { return active(); }
+    bool           isValid() const { return rig != nullptr; }
+    bool           isActive() const { return rig != nullptr && active(); }
 
     void           hit(const Hit& h, const Tempest::Vec3& forward);
     void           bump(const Bump& b, const Tempest::Vec3& forward);
@@ -85,12 +86,14 @@ class Flinch final {
     static const void* probeNpc;
 
   private:
+    friend struct SmallRigsContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
     bool                active() const;
     bool                bumpActive() const;
 
-    size_t              waist = size_t(-1), chest = size_t(-1), head = size_t(-1);
-    std::vector<size_t> waistTree, chestTree, headTree;
-    bool                valid    = false;
+    std::shared_ptr<const Rig> rig;
     bool                headOnly = false;
 
     // rotations as axis*angle in the body's frame (forward, up, side), and how fast they change

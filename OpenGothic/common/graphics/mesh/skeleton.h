@@ -109,6 +109,11 @@ class Skeleton final {
     const RigCacheSlot&             footIkRigCache() const { return footIkRigSlot; }
     const RigCacheSlot&             aimWalkRigCache() const { return aimWalkRigSlot; }
     const RigCacheSlot&             bowDrawRigCache() const { return bowDrawRigSlot; }
+    const RigCacheSlot&             gazeRigCache() const { return gazeRigSlot; }
+    const RigCacheSlot&             flinchRigCache() const { return flinchRigSlot; }
+    const RigCacheSlot&             leanRigCache() const { return leanRigSlot; }
+    const RigCacheSlot&             aimRigCache() const { return aimRigSlot; }
+    const RigCacheSlot&             quiverHandRigCache() const { return quiverHandRigSlot; }
 
     void                            debug() const;
 
@@ -120,6 +125,11 @@ class Skeleton final {
     RigCacheSlot     footIkRigSlot;
     RigCacheSlot     aimWalkRigSlot;
     RigCacheSlot     bowDrawRigSlot;
+    RigCacheSlot     gazeRigSlot;
+    RigCacheSlot     flinchRigSlot;
+    RigCacheSlot     leanRigSlot;
+    RigCacheSlot     aimRigSlot;
+    RigCacheSlot     quiverHandRigSlot;
 
     void mkSkeleton();
     void mkSkeleton(const Tempest::Matrix4x4& mt,size_t parent);

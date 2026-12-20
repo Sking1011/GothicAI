@@ -5,7 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "ikmath.h"
 #include "aimframe.h"
@@ -132,6 +136,28 @@ Aim::Probe Aim::subjectProbe;
 const void* Aim::probeNpc = nullptr;
 float Aim::playerLeanOverride = -1.f;
 
+struct Aim::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
+
+  size_t                spine = size_t(-1), waist = size_t(-1), chest = size_t(-1), slot = size_t(-1), head = size_t(-1);
+  Tempest::Vec3         baseSpine = {}, baseWaist = {}, baseChest = {}, baseHead = {}, baseSlot = {};
+  bool                  defaultSlotInArms = false;
+  Span                  spineTree, waistTree, chestTree, armsTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
 float Aim::leanFor(float down) {
   const float k = std::clamp((down/Deg - LeanFrom)/(LeanFull - LeanFrom), 0.f, 1.f);
   return k*LeanMax*Deg;
@@ -142,13 +168,15 @@ float Aim::leanForNpc(float down) {
   }
 
 Vec3 Aim::pelvisOffset() const {
-  if(!manualMode)
+  if(rig==nullptr || !manualMode)
     return {};
   return counterweight(leanForward,forward,leanAmt*weight);
   }
 
 Vec3 Aim::pointAt(const Vec3& point, const Vec3& origin, const Vec3& facing, const Vec3& dir,
                   float angle, bool shot, bool inverse) const {
+  if(rig==nullptr)
+    return inverse ? Vec3() : origin;
   Vec3 f = normalize(Vec3(facing.x,0,facing.z));
   if(length(f)<0.5f)
     f = forward;
@@ -163,7 +191,7 @@ Vec3 Aim::pointAt(const Vec3& point, const Vec3& origin, const Vec3& facing, con
   const Mat3 hip = mul(sideRotation(f,poseSide),leanRotation(want,f,angle,poseManual));
   wa = rotatedPoint(wa,hip,sp);
   ch = rotatedPoint(ch,hip,sp);
-  const Vec3 turn = fromBody(torsoTurn(poseRotation,angle,poseManual && !armsTree.empty()),f);
+  const Vec3 turn = fromBody(torsoTurn(poseRotation,angle,poseManual && rig->armsTree.count!=0),f);
   const Mat3 wr = turnRotation(turn,WaistShare);
   const Mat3 cr = turnRotation(turn,1.f-WaistShare);
   ch = rotatedPoint(ch,wr,wa);
@@ -206,7 +234,7 @@ Vec3 Aim::arrowAt(const Vec3& origin, const Vec3& facing, const Vec3& dir, float
   }
 
 Vec3 Aim::appliedDirection() const {
-  return poseLeanDirection;
+  return rig!=nullptr ? poseLeanDirection : Vec3{1,0,0};
   }
 
 Aim::LeanResult Aim::leanNeeded(const DynamicWorld* physics, const Tempest::Vec3& origin, float rotation, const Vec3& lookDirection,
@@ -215,7 +243,7 @@ Aim::LeanResult Aim::leanNeeded(const DynamicWorld* physics, const Tempest::Vec3
   out.edgeDistance = edge.distance;
   out.edgeDrop = edge.drop;
   out.edgeHeight = edge.supportY;
-  if(!valid || !enabled)
+  if(rig==nullptr || !enabled)
     return out;
   const float a = rotation;
   const Vec3 facing(std::cos(a),0,std::sin(a));
@@ -321,64 +349,140 @@ void Aim::setEnabled(bool e) {
   Log::i("aim: ", e ? "on" : "off");
   }
 
-void Aim::setSkeleton(const Skeleton* sk) {
-  *this = Aim();
-  if(sk==nullptr)
-    return;
+std::shared_ptr<const Aim::Rig> Aim::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()) ||
+     sk->tr.size()!=sk->nodes.size())
+    return nullptr;
 
-  auto& nodes = sk->nodes;
-  auto  find  = [&](std::string_view name) {
+  const auto& nodes = sk->nodes;
+  auto find = [&](std::string_view name) {
     for(size_t i=0; i<nodes.size(); ++i)
       if(nodes[i].name==name)
         return i;
     return size_t(-1);
     };
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; root!=size_t(-1) && i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
 
-  spine = find("BIP01 SPINE");
-  waist = find("BIP01 SPINE1");
-  chest = find("BIP01 SPINE2");
-  slot  = find("ZS_RIGHTHAND"); // the arrow, the bolt, the spell sit there
-  head  = find("BIP01 HEAD");
-  if(waist==size_t(-1) || chest==size_t(-1) || slot==size_t(-1) || !isUnder(chest,waist) || !isUnder(slot,chest))
-    return;
+  size_t       spine = find("BIP01 SPINE");
+  const size_t waist = find("BIP01 SPINE1");
+  const size_t chest = find("BIP01 SPINE2");
+  const size_t slot  = find("ZS_RIGHTHAND"); // the arrow, the bolt, the spell sit there
+  const size_t head  = find("BIP01 HEAD");
+  if(waist==size_t(-1) || chest==size_t(-1) || slot==size_t(-1) || head==size_t(-1))
+    return nullptr;
+  if(!hasRootPath(waist) || !hasRootPath(chest) || !hasRootPath(slot) || !hasRootPath(head))
+    return nullptr;
+  if(spine!=size_t(-1) && !hasRootPath(spine))
+    return nullptr;
+  if(!isUnder(chest,waist) || !isUnder(slot,chest) || !isUnder(head,chest))
+    return nullptr;
   if(spine==size_t(-1) || !isUnder(waist,spine))
     spine = waist;
-  if(head==size_t(-1) || !isUnder(head,chest))
-    return;
+
+  constexpr std::pair<std::string_view, std::string_view> ArmNames[2] = {
+    {"BIP01 L CLAVICLE", "BIP01 L UPPERARM"},
+    {"BIP01 R CLAVICLE", "BIP01 R UPPERARM"},
+    };
+  size_t armRoots[2] = {size_t(-1), size_t(-1)};
+  for(size_t side=0; side<2; ++side) {
+    size_t arm = find(ArmNames[side].first);
+    if(arm==size_t(-1))
+      arm = find(ArmNames[side].second);
+    if(arm!=size_t(-1)) {
+      if(!hasRootPath(arm))
+        return nullptr;
+      if(isUnder(arm,chest))
+        armRoots[side] = arm;
+      }
+    }
+
+  size_t totalElems = 0;
+  for(size_t i=0; i<nodes.size(); ++i) {
+    if(isUnder(i,spine))
+      ++totalElems;
+    if(isUnder(i,waist))
+      ++totalElems;
+    if(isUnder(i,chest))
+      ++totalElems;
+    for(const size_t arm : armRoots)
+      if(arm!=size_t(-1) && isUnder(i,arm))
+        ++totalElems;
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->spine = spine;
+  built->waist = waist;
+  built->chest = chest;
+  built->slot  = slot;
+  built->head  = head;
   // A real skeleton supplies a usable first query even before the first animated pose.
   const Vec3 modelForward(0,0,1);
-  baseSpine = toBody(position(sk->tr[spine]),modelForward);
-  baseWaist = toBody(position(sk->tr[waist]),modelForward);
-  baseChest = toBody(position(sk->tr[chest]),modelForward);
-  baseHead  = toBody(position(sk->tr[head]),modelForward);
-  baseSlot  = toBody(position(sk->tr[slot]),modelForward);
-  tree(spine,spineTree);
-  tree(waist,waistTree);
-  tree(chest,chestTree);
-  for(auto side:{"BIP01 L","BIP01 R"}) {
-    size_t arm = find(std::string(side)+" CLAVICLE");
+  built->baseSpine = toBody(position(sk->tr[spine]),modelForward);
+  built->baseWaist = toBody(position(sk->tr[waist]),modelForward);
+  built->baseChest = toBody(position(sk->tr[chest]),modelForward);
+  built->baseHead  = toBody(position(sk->tr[head]),modelForward);
+  built->baseSlot  = toBody(position(sk->tr[slot]),modelForward);
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+
+  built->spineTree = appendTree(spine);
+  built->waistTree = appendTree(waist);
+  built->chestTree = appendTree(chest);
+  const uint32_t armsOffset = uint32_t(built->treeData.size());
+  for(const size_t arm : armRoots) {
     if(arm==size_t(-1))
-      arm = find(std::string(side)+" UPPERARM");
-    if(arm!=size_t(-1) && isUnder(arm,chest))
-      tree(arm,armsTree);
+      continue;
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,arm))
+        built->treeData.push_back(uint16_t(i));
     }
-  slotInArms = std::find(armsTree.begin(),armsTree.end(),slot)!=armsTree.end();
-  valid = true;
+  built->armsTree = {armsOffset, uint32_t(built->treeData.size()) - armsOffset};
+  const auto armsSpan = built->view(built->armsTree);
+  built->defaultSlotInArms =
+    slot<=size_t(std::numeric_limits<uint16_t>::max()) &&
+    std::find(armsSpan.begin(),armsSpan.end(),uint16_t(slot))!=armsSpan.end();
+  return built;
+  }
+
+void Aim::setSkeleton(const Skeleton* sk) {
+  *this = Aim();
+  if(sk==nullptr)
+    return;
+  rig = sk->aimRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
+  if(rig!=nullptr) {
+    baseSpine  = rig->baseSpine;
+    baseWaist  = rig->baseWaist;
+    baseChest  = rig->baseChest;
+    baseHead   = rig->baseHead;
+    baseSlot   = rig->baseSlot;
+    slotInArms = rig->defaultSlotInArms;
+    }
   }
 
 bool Aim::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
 
   const float dt      = float(in.dt)/1000.f;
@@ -420,9 +524,10 @@ bool Aim::update(const Input& in) {
   if(on) {
     forward = f;
     arrow   = in.arrow;
-    if(arrowSlot!=(in.slot!=size_t(-1) ? in.slot : slot)) {
+    const size_t targetSlot = in.slot!=size_t(-1) ? in.slot : rig->slot;
+    if(arrowSlot!=targetSlot) {
       // the arrow lies elsewhere now: measured anew
-      arrowSlot = in.slot!=size_t(-1) ? in.slot : slot;
+      arrowSlot = targetSlot;
       measured  = false;
       }
     // a direction, not yaw and pitch: straight down the yaw means nothing
@@ -496,13 +601,23 @@ bool Aim::update(const Input& in) {
 
 Vec3 Aim::arrowOf(const Matrix4x4* tr) const {
   // the arrow (the bolt) lies along -X of its slot, the nock at the string
-  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : slot;
+  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : rig->slot;
   return normalize(Vec3(-tr[s].at(0,0),-tr[s].at(0,1),-tr[s].at(0,2)));
   }
 
 void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& facing) {
   error = -1;
-  if(!valid || spineTree.back()>=numBones || waistTree.back()>=numBones || chestTree.back()>=numBones || slot>=numBones || head>=numBones)
+  if(rig==nullptr)
+    return;
+  const auto& r         = *rig;
+  const auto  spineSpan = r.view(r.spineTree);
+  const auto  waistSpan = r.view(r.waistTree);
+  const auto  chestSpan = r.view(r.chestTree);
+  const auto  armsSpan  = r.view(r.armsTree);
+  if(spineSpan.empty() || waistSpan.empty() || chestSpan.empty() ||
+     spineSpan.back()>=numBones || waistSpan.back()>=numBones || chestSpan.back()>=numBones ||
+     r.spine>=numBones || r.waist>=numBones || r.chest>=numBones ||
+     r.slot>=numBones || r.head>=numBones)
     return;
   if(!trackMetrics && !aiming && weight<=0.f && !ready) {
     measured = false;
@@ -511,15 +626,17 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   const Vec3 f = normalize(Vec3(facing.x,0,facing.z));
   const Vec3 captureForward = length(f)>0.5f ? f : forward;
   const Vec3 baseline = origin + pelvisOffset();
-  baseSpine = toBody(position(tr[spine])-baseline,captureForward);
-  baseWaist = toBody(position(tr[waist])-baseline,captureForward);
-  baseChest = toBody(position(tr[chest])-baseline,captureForward);
-  baseHead  = toBody(position(tr[head])-baseline,captureForward);
+  baseSpine = toBody(position(tr[r.spine])-baseline,captureForward);
+  baseWaist = toBody(position(tr[r.waist])-baseline,captureForward);
+  baseChest = toBody(position(tr[r.chest])-baseline,captureForward);
+  baseHead  = toBody(position(tr[r.head])-baseline,captureForward);
   if(arrowSlot!=size_t(-1) && arrowSlot>=numBones)
     arrowSlot = size_t(-1);
-  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : slot;
+  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : r.slot;
   baseSlot = toBody(position(tr[s])-baseline,captureForward);
-  slotInArms = std::find(armsTree.begin(),armsTree.end(),s)!=armsTree.end();
+  slotInArms =
+    s<=size_t(std::numeric_limits<uint16_t>::max()) &&
+    std::find(armsSpan.begin(),armsSpan.end(),uint16_t(s))!=armsSpan.end();
   poseRotation = toBody(fromBody(rot*weight,forward),captureForward);
   poseManual = manualMode;
   poseLeanDirection = normalize(leanForward);
@@ -543,27 +660,27 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   const Vec3  want = fromBody(wantB,forward);
   const float l    = leanAmt*weight;
   if(l>0.f)
-    rotateAbout(tr,spineTree,leanRotation(leanForward,forward,l,poseManual),position(tr[spine]));
+    rotateAbout(tr,spineSpan,leanRotation(leanForward,forward,l,poseManual),position(tr[r.spine]));
   // round a corner the trunk leans out sideways from the hips
   const float sd   = sideAmt*weight;
   if(sd!=0.f)
-    rotateAbout(tr,spineTree,sideRotation(forward,sd),position(tr[spine]));
+    rotateAbout(tr,spineSpan,sideRotation(forward,sd),position(tr[r.spine]));
 
   // the upper body turns from where it aims to the target: the waist a part, the chest the rest
-  const Vec3  r  = fromBody(torsoTurn(poseRotation,l,poseManual && !armsTree.empty()),captureForward);
-  const float an = length(r);
+  const Vec3  turnVec = fromBody(torsoTurn(poseRotation,l,poseManual && !armsSpan.empty()),captureForward);
+  const float an      = length(turnVec);
   if(an>0.f) {
-    const Vec3 axis = normalize(r);
-    rotateAbout(tr,waistTree,axisAngle(axis,an*WaistShare),       position(tr[waist]));
-    rotateAbout(tr,chestTree,axisAngle(axis,an*(1.f-WaistShare)), position(tr[chest]));
+    const Vec3 axis = normalize(turnVec);
+    rotateAbout(tr,waistSpan,axisAngle(axis,an*WaistShare),       position(tr[r.waist]));
+    rotateAbout(tr,chestSpan,axisAngle(axis,an*(1.f-WaistShare)), position(tr[r.chest]));
     }
 
   // Keep the complete shot rotation in the arms after removing its upward part from the trunk.
   // The product is the original full rotation; at zero lean the residual is the identity.
   const Mat3 fullTurn = turnRotation(fromBody(poseRotation,captureForward));
-  const Mat3 armTurn = mul(fullTurn,transpose(turnRotation(r)));
-  if(poseManual && !armsTree.empty())
-    rotateAbout(tr,armsTree,armTurn,position(tr[chest]));
+  const Mat3 armTurn = mul(fullTurn,transpose(turnRotation(turnVec)));
+  if(poseManual && !armsSpan.empty())
+    rotateAbout(tr,armsSpan,armTurn,position(tr[r.chest]));
 
   const Vec3 now  = arrow ? arrowOf(tr) : mul(fullTurn,forward);
   error = std::acos(std::clamp(dot(now,want),-1.f,1.f))/Deg;
@@ -574,18 +691,18 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   side = length(side)>1e-3f ? normalize(side) : normalize(cross(forward,Up));
   if(sway.x!=0.f || sway.y!=0.f) {
     const Mat3 rs = mul(axisAngle(Up,sway.x*weight),axisAngle(side,sway.y*weight));
-    rotateAbout(tr,chestTree,rs,position(tr[chest]));
+    rotateAbout(tr,chestSpan,rs,position(tr[r.chest]));
     }
   if(tremor.x!=0.f || tremor.y!=0.f) {
     const Mat3 rt = mul(axisAngle(Up,tremor.x*weight),axisAngle(side,tremor.y*weight));
-    rotateAbout(tr,armsTree.empty() ? chestTree : armsTree,rt,position(tr[chest]));
+    rotateAbout(tr,armsSpan.empty() ? chestSpan : armsSpan,rt,position(tr[r.chest]));
     }
   // straining past their strength the arms shake where it is seen: both hands, the bow and the arrow move
   // together, across the arrow (the arrow keeps its line: the aim's error is the tremor)
-  if((shake.x!=0.f || shake.y!=0.f) && !armsTree.empty()) {
+  if((shake.x!=0.f || shake.y!=0.f) && !armsSpan.empty()) {
     const Vec3 up = normalize(cross(side,want));
     const Vec3 d  = (side*shake.x + up*shake.y)*weight;
-    for(auto i:armsTree) {
+    for(const uint16_t i:armsSpan) {
       tr[i].set(3,0,tr[i].at(3,0)+d.x);
       tr[i].set(3,1,tr[i].at(3,1)+d.y);
       tr[i].set(3,2,tr[i].at(3,2)+d.z);
@@ -594,21 +711,26 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   }
 
 void Aim::finish(const Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& facing, const Vec3& seen) {
-  if(!trackMetrics && !aiming && weight<=0.f && !ready)
+  if(rig==nullptr || (!trackMetrics && !aiming && weight<=0.f && !ready))
     return;
-  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : slot;
-  if(!valid || head>=numBones || s>=numBones)
+  const auto&  r = *rig;
+  const size_t s = arrowSlot!=size_t(-1) ? arrowSlot : r.slot;
+  if(r.head>=numBones || s>=numBones)
     return;
   // BowDraw may slide the nock along the arrow. Bring the final points back through exactly
   // the shared transform, so every prospective angle starts from that same animated pose.
-  baseHead = pointAt(position(tr[head]),origin,facing,poseLeanDirection,poseLean,false,true);
+  baseHead = pointAt(position(tr[r.head]),origin,facing,poseLeanDirection,poseLean,false,true);
   baseSlot = pointAt(position(tr[s])-seen,origin,facing,poseLeanDirection,poseLean,true,true);
   }
 
 void Aim::probe(Probe& p) const {
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
   const Vec3 a  = arrow ? animArrow : forward;
   const Vec3 ah = Vec3(a.x,0,a.z);
-  p.valid     = valid;
+  p.valid     = true;
   p.active    = weight>0.f;
   p.steady    = steady;
   p.weight    = weight;

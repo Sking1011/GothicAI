@@ -4,7 +4,8 @@
 #include <Tempest/Vec>
 
 #include <cstddef>
-#include <vector>
+#include <cstdint>
+#include <memory>
 
 class Skeleton;
 
@@ -23,18 +24,21 @@ class QuiverHand final {
       };
 
     void  setSkeleton(const Skeleton* sk);
+    bool  isValid() const { return rig != nullptr; }
     // false: nothing changed (no new skeleton needed)
     bool  update(const Input& in);
     void  apply(Tempest::Matrix4x4* tr, size_t numBones);
 
-    float weight() const { return in.weight; }
+    float weight() const { return rig != nullptr ? in.weight : 0.f; }
     // cm the palm is from the grip as shown (the bench), -1: not led
-    float miss()   const { return missNow; }
+    float miss()   const { return rig != nullptr ? missNow : -1.f; }
 
   private:
-    bool                valid  = false;
-    size_t              pelvis = size_t(-1), upper = size_t(-1), fore = size_t(-1), hand = size_t(-1), finger = size_t(-1);
-    std::vector<size_t> upperTree, foreTree, handTree;
-    Input               in;
-    float               missNow = -1;
+    friend struct SmallRigsContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
+    std::shared_ptr<const Rig> rig;
+    Input                      in;
+    float                      missNow = -1;
   };

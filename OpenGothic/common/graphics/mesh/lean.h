@@ -3,8 +3,9 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <memory>
 
 #include "leanaccel.h"
 
@@ -40,11 +41,11 @@ class Lean final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
-    bool           isActive() const { return moving || roll!=0.f || pitch!=0.f || speed!=0.f || turn!=0.f || slope!=0.f; }
-    bool           hasOffset() const { return valid && (roll!=0.f || pitch!=0.f); }
+    bool           isValid() const { return rig != nullptr; }
+    bool           isActive() const { return rig != nullptr && (moving || roll!=0.f || pitch!=0.f || speed!=0.f || turn!=0.f || slope!=0.f); }
+    bool           hasOffset() const { return rig != nullptr && (roll!=0.f || pitch!=0.f); }
     bool           isSettledAt(const Tempest::Vec3& pos) const {
-      return moving && prevPos==pos && roll==0.f && pitch==0.f && speed==0.f && turn==0.f && slope==0.f &&
+      return rig != nullptr && moving && prevPos==pos && roll==0.f && pitch==0.f && speed==0.f && turn==0.f && slope==0.f &&
              accel.speed==0.f && accel.accel==0.f;
       }
 
@@ -58,9 +59,11 @@ class Lean final {
     static const void* probeNpc;
 
   private:
-    size_t              spine = size_t(-1), lfoot = size_t(-1), rfoot = size_t(-1);
-    std::vector<size_t> spineTree, lfootTree, rfootTree;
-    bool                valid  = false;
+    friend struct SmallRigsContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
+    std::shared_ptr<const Rig> rig;
 
     bool                moving = false; // the last update had a position
     Tempest::Vec3       prevPos = {};

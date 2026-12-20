@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include "ikmath.h"
 #include "skeleton.h"
@@ -69,39 +72,97 @@ void Lean::setEnabled(bool e) {
   Log::i("lean: ", e ? "on" : "off");
   }
 
-void Lean::setSkeleton(const Skeleton* sk) {
-  *this = Lean();
-  if(sk==nullptr)
-    return;
+struct Lean::Rig final {
+  struct Span final {
+    uint32_t offset = 0;
+    uint32_t count  = 0;
+    };
 
-  auto& nodes = sk->nodes;
-  auto  isUnder = [&](size_t id, size_t root) {
-    for(size_t i=id; i<nodes.size(); i=nodes[i].parent)
+  size_t                spine = size_t(-1), lfoot = size_t(-1), rfoot = size_t(-1);
+  Span                  spineTree, lfootTree, rfootTree;
+  std::vector<uint16_t> treeData;
+
+  std::span<const uint16_t> view(Span s) const noexcept {
+    return s.count == 0 ? std::span<const uint16_t>{}
+                        : std::span<const uint16_t>(treeData.data() + s.offset, s.count);
+    }
+
+  size_t memoryBytes() const noexcept {
+    return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
+    }
+  };
+
+std::shared_ptr<const Lean::Rig> Lean::buildRig(const Skeleton* sk) {
+  if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
+    return nullptr;
+
+  const auto& nodes = sk->nodes;
+  auto isUnder = [&](size_t id, size_t root) {
+    for(size_t i=id, steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
       if(i==root)
         return true;
     return false;
     };
-  auto  tree = [&](size_t root, std::vector<size_t>& out) {
-    for(size_t i=0; root!=size_t(-1) && i<nodes.size(); ++i)
-      if(isUnder(i,root))
-        out.push_back(i);
+  auto hasRootPath = [&](size_t id) {
+    size_t i = id;
+    for(size_t steps=0; i<nodes.size() && steps<nodes.size(); i=nodes[i].parent, ++steps)
+      {}
+    return i>=nodes.size();
     };
 
-  spine = sk->findRole(BoneRole::Spine);
+  size_t spine = sk->findRole(BoneRole::Spine);
   if(spine==size_t(-1))
     spine = sk->findRole(BoneRole::Spine1);
-  lfoot = sk->findRole(BoneRole::LeftFoot);
-  rfoot = sk->findRole(BoneRole::RightFoot);
-  if(spine==size_t(-1) || lfoot==size_t(-1) || rfoot==size_t(-1))
+  const size_t lfoot = sk->findRole(BoneRole::LeftFoot);
+  const size_t rfoot = sk->findRole(BoneRole::RightFoot);
+  if(spine==size_t(-1) || lfoot==size_t(-1) || rfoot==size_t(-1) ||
+     spine>=nodes.size() || lfoot>=nodes.size() || rfoot>=nodes.size() ||
+     !hasRootPath(spine) || !hasRootPath(lfoot) || !hasRootPath(rfoot))
+    return nullptr;
+
+  size_t totalElems = 0;
+  for(size_t i=0; i<nodes.size(); ++i) {
+    if(isUnder(i,spine))
+      ++totalElems;
+    if(isUnder(i,lfoot))
+      ++totalElems;
+    if(isUnder(i,rfoot))
+      ++totalElems;
+    }
+
+  auto built = std::make_shared<Rig>();
+  built->spine = spine;
+  built->lfoot = lfoot;
+  built->rfoot = rfoot;
+  built->treeData.reserve(totalElems);
+
+  auto appendTree = [&](size_t root) -> Rig::Span {
+    const uint32_t offset = uint32_t(built->treeData.size());
+    for(size_t i=0; i<nodes.size(); ++i)
+      if(isUnder(i,root))
+        built->treeData.push_back(uint16_t(i));
+    return {offset, uint32_t(built->treeData.size()) - offset};
+    };
+
+  built->spineTree = appendTree(spine);
+  built->lfootTree = appendTree(lfoot);
+  built->rfootTree = appendTree(rfoot);
+  return built;
+  }
+
+void Lean::setSkeleton(const Skeleton* sk) {
+  *this = Lean();
+  if(sk==nullptr)
     return;
-  tree(spine,spineTree);
-  tree(lfoot,lfootTree);
-  tree(rfoot,rfootTree);
-  valid = true;
+  rig = sk->leanRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    auto built = buildRig(sk);
+    outBytes = built ? built->memoryBytes() : 0;
+    return built;
+    });
   }
 
 bool Lean::update(const Input& in) {
-  if(!valid)
+  if(rig==nullptr)
     return false;
 
   if(!in.active && in.grounded && enabled && in.dt>0 && isSettledAt(in.position)) {
@@ -174,23 +235,34 @@ bool Lean::update(const Input& in) {
   }
 
 void Lean::apply(Matrix4x4* tr, size_t numBones, const Vec3& ground) {
-  if(!valid || (roll==0.f && pitch==0.f) || spineTree.back()>=numBones ||
-     lfootTree.back()>=numBones || rfootTree.back()>=numBones)
+  if(rig==nullptr || (roll==0.f && pitch==0.f))
+    return;
+  const auto& r         = *rig;
+  const auto  spineSpan = r.view(r.spineTree);
+  const auto  lfootSpan = r.view(r.lfootTree);
+  const auto  rfootSpan = r.view(r.rfootTree);
+  if(spineSpan.empty() || lfootSpan.empty() || rfootSpan.empty() ||
+     spineSpan.back()>=numBones || lfootSpan.back()>=numBones || rfootSpan.back()>=numBones ||
+     r.spine>=numBones || r.lfoot>=numBones || r.rfoot>=numBones)
     return;
   // the trunk leans forward or back around its base
   if(pitch!=0.f)
-    rotateAbout(tr,spineTree,axisAngle(normalize(cross(Up,forward)),pitch),position(tr[spine]));
+    rotateAbout(tr,spineSpan,axisAngle(normalize(cross(Up,forward)),pitch),position(tr[r.spine]));
   if(roll!=0.f) {
     // the whole body leans into the turn around the ground under it; the feet stay flat
     const Vec3 axis = normalize(cross(Up,cross(forward,Up)));
     rotateAll(tr,numBones,axisAngle(axis,roll),ground);
-    rotateAbout(tr,lfootTree,axisAngle(axis,-roll),position(tr[lfoot]));
-    rotateAbout(tr,rfootTree,axisAngle(axis,-roll),position(tr[rfoot]));
+    rotateAbout(tr,lfootSpan,axisAngle(axis,-roll),position(tr[r.lfoot]));
+    rotateAbout(tr,rfootSpan,axisAngle(axis,-roll),position(tr[r.rfoot]));
     }
   }
 
 void Lean::probe(Probe& p) const {
-  p.valid  = valid;
+  if(rig==nullptr) {
+    p = Probe();
+    return;
+    }
+  p.valid  = true;
   p.active = roll!=0.f || pitch!=0.f;
   p.roll   = roll/Deg;
   p.pitch  = pitch/Deg;
