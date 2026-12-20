@@ -23,7 +23,13 @@
     function label() {
       button.textContent = video.paused ? (ru ? "Пустить" : "Play") : (ru ? "Пауза" : "Pause");
     }
-    // Keep the poster and video off the first screen's critical path.
+    // Keep the native lazy image until the player takes over, including without JavaScript.
+    function showPoster() {
+      var poster = video.parentNode.querySelector(".loop-still");
+      if (!poster) return;
+      video.poster = poster.src;
+      poster.remove();
+    }
     function load() {
       if (source && !source.getAttribute("src")) {
         source.setAttribute("src", source.getAttribute("data-src"));
@@ -31,6 +37,7 @@
       }
     }
     function play() {
+      showPoster();
       load();
       var p = video.play();
       if (p && p.catch) p.catch(label);
@@ -43,8 +50,8 @@
     video.parentNode.appendChild(button);
     label();
     function show() {
-      if (video.dataset.poster) video.poster = video.dataset.poster;
       if (!still && !source.hasAttribute("src")) play();
+      else showPoster();
     }
     if ("IntersectionObserver" in window) {
       // near: less than the section's own top padding below the screen, so the first screen never loads it
@@ -54,7 +61,7 @@
           show();
         }
       }, { rootMargin: "0px 0px 64px 0px" });
-      near.observe(video);
+      near.observe(video.parentNode);
     } else {
       show();
     }

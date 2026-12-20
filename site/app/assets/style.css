@@ -167,6 +167,7 @@ main > section { padding: var(--section) max(var(--gutter), calc((100% - var(--w
   border-radius: 6px; background: var(--night-1); border: 0;
 }
 .short.wide { max-width: 70rem; }
+.short .loop-still + video { display: none; }
 .short.wide .glow { opacity: 0.35; }
 .short.wide video, .short.wide > img:not(.glow), .short.wide .yt img, .short.wide iframe { aspect-ratio: 16 / 9; }
 .post-wide { margin-bottom: 3rem; max-width: 70rem; }

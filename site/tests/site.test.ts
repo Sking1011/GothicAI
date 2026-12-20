@@ -116,6 +116,9 @@ describe("the generated site", () => {
     expect(html).toContain('preload="none"');
     expect(html).not.toMatch(/<(video|source)[^>]* src=/);
     const ru = read("ru/index.html");
+    for (const page of [html, ru]) {
+      expect(page).toMatch(/<img class="loop-still" src="[^"]+wrath\.jpg"[^>]+loading="lazy"[^>]*>\s*<video class="loop"/);
+    }
     expect(ru).toContain("wrath-ru.mp4");
     expect(ru).toContain("Ксардас");
   });

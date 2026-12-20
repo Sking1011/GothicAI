@@ -216,7 +216,8 @@ The conversation transcript and technical notes expand on demand.
   than 800 px on a phone, preloaded with high priority; portraits and the cards' covers in
   the widths the layout needs, loading lazily. The video's still is one WebP (540 px), the glow behind it a
   120 px copy (it is blurred by 56 px). The valley behind the inner pages and the footer is `--valley-2`,
-  640 px on a phone and the whole picture from 48 rem. The short's loop asks for nothing until it is near
+  640 px on a phone and the whole picture from 48 rem. A lazy image displays the still without JavaScript.
+  The player reuses that image as its poster and defers the video until it is near
   the screen (`preload="none"`, its address set by `site.js`); the diary's paper and the footer's valley
   are asked for one screen before they show. Pictures in a post's Markdown load lazily.
 - **Motion.** Honour reduced motion for reveals, the home page video and camera travel. The contour
