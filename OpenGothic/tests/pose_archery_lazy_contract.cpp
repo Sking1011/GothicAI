@@ -391,8 +391,26 @@ bool bowDrawProbeExact(const BowDraw::Probe& a, const BowDraw::Probe& b) {
   return std::memcmp(&a, &b, sizeof(BowDraw::Probe)) == 0;
   }
 
+bool floatExact(float x, float y) {
+  return std::memcmp(&x, &y, sizeof(float)) == 0;
+  }
+
 bool leanResultExact(const Aim::LeanResult& a, const Aim::LeanResult& b) {
-  return std::memcmp(&a, &b, sizeof(Aim::LeanResult)) == 0;
+  return floatExact(a.angle, b.angle) &&
+         a.visible == b.visible &&
+         a.room == b.room &&
+         a.shotClear == b.shotClear &&
+         a.headClear == b.headClear &&
+         a.edge == b.edge &&
+         a.limited == b.limited &&
+         a.roomLimited == b.roomLimited &&
+         floatExact(a.hitDistance, b.hitDistance) &&
+         floatExact(a.headHitDistance, b.headHitDistance) &&
+         floatExact(a.shotHitDistance, b.shotHitDistance) &&
+         floatExact(a.edgeDistance, b.edgeDistance) &&
+         floatExact(a.edgeDrop, b.edgeDrop) &&
+         floatExact(a.edgeHeight, b.edgeHeight) &&
+         a.line == b.line;
   }
 
 bool leanResultNear(const Aim::LeanResult& a, const Aim::LeanResult& b, float eps = 1e-4f) {
