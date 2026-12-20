@@ -16,6 +16,7 @@
 #include <Tempest/Vec>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -2200,10 +2201,28 @@ void testSubtreeAndFunctionalParity() {
     computeOwnBases(skel, ownHand0, ownHead0);
     const auto obj = objectAt({260.f, 15.f, -140.f}, 0.6f);
 
+    Pose pFreshIdle;
+    pFreshIdle.setSkeleton(&skel);
+    pFreshIdle.setObjectMatrix(obj, true);
+    pFreshIdle.update(1000, true);
+
+    std::vector<uint8_t> freshIdleBytes;
+    {
+      Tempest::MemWriter w(freshIdleBytes);
+      Serialize out(w);
+      out.setEntry("pose");
+      pFreshIdle.save(out);
+    }
+
     Pose pIdle;
     pIdle.setSkeleton(&skel);
     pIdle.setObjectMatrix(obj, true);
     pIdle.update(1000, true);
+    require(pIdle.startAnim(solver, &reloadSeq, 0, BS_NONE, Pose::Force, 1000),
+            "own-reload sequence must start on idle reference Pose");
+    pIdle.update(1000, true);
+    pIdle.update(1016, true);
+    pIdle.update(1032, true);
 
     std::vector<uint8_t> idleBytes;
     {
@@ -2279,7 +2298,7 @@ void testSubtreeAndFunctionalParity() {
       out.setEntry("pose");
       pActive.save(out);
     }
-    require(resetBytes == idleBytes, "reset Pose after BowDraw must serialize identically to fresh idle Pose");
+    require(resetBytes == freshIdleBytes, "reset Pose after BowDraw must serialize identically to fresh idle Pose");
   }
   }
 
@@ -2335,8 +2354,11 @@ void testLifecycleEdgeCasesAndConcurrency() {
             "rebind to second valid skeleton must free heldRel/ownRel to 0 capacity");
     require(!BowDrawRigContract::held(bd) && !BowDrawRigContract::ownHeld(bd) &&
             !BowDrawRigContract::ownStarted(bd) && !BowDrawRigContract::leadFrozen(bd) &&
-            !bd.isActive() && !bd.needsHold() && !bd.needsApply() && BowDrawRigContract::weight(bd) == 0.f,
-            "rebind to second valid skeleton must clear all dirty state");
+            !bd.isActive() && bd.needsHold() && bd.needsApply() && BowDrawRigContract::weight(bd) == 0.f,
+            "rebind to second valid skeleton must clear dirty state and restore default trackMetrics=true");
+    bd.setTrackMetrics(false);
+    require(!bd.needsHold() && !bd.needsApply(),
+            "idle valid BowDraw with trackMetrics=false must report !needsHold() && !needsApply()");
 
     // Make dirty on skel65, then same-skeleton rebind -> 0 allocs, same Rig*, frees heldRel/ownRel
     driveDirtyOwnReload(bd, skel65);
@@ -2350,8 +2372,12 @@ void testLifecycleEdgeCasesAndConcurrency() {
               "same-skeleton BowDraw::setSkeleton rebind must perform 0 heap allocations");
     require(BowDrawRigContract::rigPtr(bd) == rig65Ptr &&
             BowDrawRigContract::heldCap(bd) == 0 && BowDrawRigContract::ownCap(bd) == 0 &&
-            !bd.isActive() && !BowDrawRigContract::held(bd) && !BowDrawRigContract::ownHeld(bd),
+            !bd.isActive() && !BowDrawRigContract::held(bd) && !BowDrawRigContract::ownHeld(bd) &&
+            bd.needsHold() && bd.needsApply(),
             "same-skeleton rebind must reuse Rig*, free heldRel/ownRel, and clear dirty state");
+    bd.setTrackMetrics(false);
+    require(!bd.needsHold() && !bd.needsApply(),
+            "idle same-skeleton rebind with trackMetrics=false must report !needsHold() && !needsApply()");
 
     // Rebind to incompatible skeleton -> 0 allocs, invalid, null rig, 0 capacity
     driveDirtyOwnReload(bd, skel65);
@@ -2450,16 +2476,25 @@ void testLifecycleEdgeCasesAndConcurrency() {
             "moved-from BowDraw::hold()/apply() must leave transforms untouched");
 
     // Pose active mid-own-reload copy isolation & move
+    AnimationSolver solver;
+    solver.setSkeleton(&skel45);
+    const Animation::Sequence reloadSeq = makeReloadSequence(skel45, true);
     Tempest::Matrix4x4 ownHand0, ownHead0;
     computeOwnBases(skel45, ownHand0, ownHead0);
     Pose pA;
     pA.setSkeleton(&skel45);
     pA.setObjectMatrix(obj, true);
     pA.update(1000, true);
+    require(pA.startAnim(solver, &reloadSeq, 0, BS_NONE, Pose::Force, 1000),
+            "own-reload sequence must start on Pose for mid-reload copy isolation check");
+    pA.update(1000, true);
     pA.updateBowDraw(makeDrawInput(200, 0.85f));
     pA.update(1016, true);
     pA.updateBowDraw(makeReloadInput(0.15f, true, true, ownHand0, ownHead0, true));
     pA.update(1032, true);
+    require(BowDrawRigContract::heldCap(pA.bowDrawIk()) >= skel45.nodes.size() &&
+            BowDrawRigContract::ownCap(pA.bowDrawIk()) >= skel45.nodes.size(),
+            "Pose mid-own-reload fixture must allocate both heldRel and ownRel");
 
     Pose pB(pA);
     require(BowDrawRigContract::rigPtr(pB.bowDrawIk()) == BowDrawRigContract::rigPtr(pA.bowDrawIk()),
@@ -2523,17 +2558,29 @@ void testLifecycleEdgeCasesAndConcurrency() {
             "lazy progression step 5: first own reload allocates ownRel once");
 
     // Repeated shots + own-clip reloads: 0 heap allocations
+    std::vector<std::vector<Tempest::Matrix4x4>> drawPoses;
+    drawPoses.reserve(4);
+    for(int cycle = 0; cycle < 4; ++cycle)
+      drawPoses.push_back(makeWorldPose(skel45, obj, float(cycle), 0.f));
+    const auto reloadPose = makeWorldPose(skel45, obj, 10.f, 4.f);
+    const auto drawInRep  = makeDrawInput(200, 0.8f);
+    const std::array<BowDraw::Input, 3> ownInRep = {{
+      makeReloadInput(0.15f, true, true, ownHand0, ownHead0, true),
+      makeReloadInput(0.50f, true, true, ownHand0, ownHead0, true),
+      makeReloadInput(0.88f, true, true, ownHand0, ownHead0, true),
+      }};
+
     uint64_t repAllocs = 0, repBytes = 0;
     {
       ScopedAllocCounter counter(repAllocs, repBytes);
-      for(int cycle = 0; cycle < 4; ++cycle) {
-        tr = makeWorldPose(skel45, obj, float(cycle), 0.f);
-        bd.update(makeDrawInput(200, 0.8f));
+      for(size_t cycle = 0; cycle < drawPoses.size(); ++cycle) {
+        std::copy(drawPoses[cycle].begin(), drawPoses[cycle].end(), tr.begin());
+        bd.update(drawInRep);
         bd.hold(tr.data(), tr.size(), obj);
         bd.apply(tr.data(), tr.size());
-        for(const float p : {0.15f, 0.50f, 0.88f}) {
-          tr = makeWorldPose(skel45, obj, 10.f, 4.f);
-          bd.update(makeReloadInput(p, true, true, ownHand0, ownHead0, true));
+        for(const auto& rIn : ownInRep) {
+          std::copy(reloadPose.begin(), reloadPose.end(), tr.begin());
+          bd.update(rIn);
           bd.hold(tr.data(), tr.size(), obj);
           bd.apply(tr.data(), tr.size());
           }
