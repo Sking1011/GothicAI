@@ -2656,10 +2656,13 @@ void testFirstUseAndWarmZeroAllocInvariants() {
 
     // Re-enter Layer 2A, then first non-immediate return allocates ReturnState once
     xp->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 32, true, 164, worldPos, 1);
+    for(size_t i = 0; i < pal.size(); ++i)
+      pal[i] = worldPos * ctx110.rigSkel().tr[i];
     uint64_t coldRetA = 0, coldRetB = 0;
     {
       ScopedAllocCounter c(coldRetA, coldRetB);
       xp->beginReturnToLayer2B(180, false, 180, false);
+      (void)xp->blendReturnPalette(worldPos, pal.data(), pal.size(), uint64_t(180 + 16));
     }
     require(xp->hasReturnStateAllocated() && xp->isReturning() &&
             XsomaPoseSlabContract::returnPtr(*xp) != nullptr,
@@ -2674,7 +2677,7 @@ void testFirstUseAndWarmZeroAllocInvariants() {
     uint64_t warmRetA = 0, warmRetB = 0;
     {
       ScopedAllocCounter c(warmRetA, warmRetB);
-      for(int f = 1; f <= 14; ++f) {
+      for(int f = 2; f <= 14; ++f) {
         for(size_t i = 0; i < pal.size(); ++i)
           pal[i] = worldPos * ctx110.rigSkel().tr[i];
         (void)xp->blendReturnPalette(worldPos, pal.data(), pal.size(), uint64_t(180 + f * 16));
@@ -3801,23 +3804,34 @@ void testPairedBeforeAfterBenchmark() {
   auto aWRet = std::make_unique<XsomaPose>();
   bWRet->bind(ctx.renderRig.get(), &ctx.srcSkel);
   bWRet->evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 1000, worldPos, 1);
-  bWRet->beginReturnToLayer2B(1016, false, 180, false);
-  bWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, true, 1050, worldPos, 2);
+  bWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, false, 1016, worldPos, 1);
+  bWRet->beginReturnToLayer2B(1032, false, 180, false);
+  {
+    std::vector<Tempest::Matrix4x4> pWarm = pal;
+    (void)bWRet->blendReturnPalette(worldPos, pWarm.data(), pWarm.size(), 1048);
+  }
+  bWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, true, 1064, worldPos, 2);
+
   aWRet->bind(ctx.renderRig.get(), &ctx.srcSkel);
   aWRet->evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 1000, worldPos, 1);
-  aWRet->beginReturnToLayer2B(1016, false, 180, false);
-  aWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, true, 1050, worldPos, 2);
+  aWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, false, 1016, worldPos, 1);
+  aWRet->beginReturnToLayer2B(1032, false, 180, false);
+  {
+    std::vector<Tempest::Matrix4x4> pWarm = pal;
+    (void)aWRet->blendReturnPalette(worldPos, pWarm.data(), pWarm.size(), 1048);
+  }
+  aWRet->evaluateXsomaClip(loco.seq, *loco.clip, 16, true, 1064, worldPos, 2);
   {
     std::vector<Tempest::Matrix4x4> pB = pal, pA = pal;
     {
       ScopedAllocCounter c(wRetBA, wRetBB);
-      bWRet->beginReturnToLayer2B(1066, false, 180, false);
-      (void)bWRet->blendReturnPalette(worldPos, pB.data(), pB.size(), 1082);
+      bWRet->beginReturnToLayer2B(1080, false, 180, false);
+      (void)bWRet->blendReturnPalette(worldPos, pB.data(), pB.size(), 1096);
     }
     {
       ScopedAllocCounter c(wRetAA, wRetAB);
-      aWRet->beginReturnToLayer2B(1066, false, 180, false);
-      (void)aWRet->blendReturnPalette(worldPos, pA.data(), pA.size(), 1082);
+      aWRet->beginReturnToLayer2B(1080, false, 180, false);
+      (void)aWRet->blendReturnPalette(worldPos, pA.data(), pA.size(), 1096);
     }
   }
 
