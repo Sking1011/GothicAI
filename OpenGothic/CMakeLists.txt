@@ -1134,6 +1134,15 @@ endif()
   add_custom_target(check-bowdraw
     COMMAND $<TARGET_FILE:gothic-bowdraw-contract>
     DEPENDS gothic-bowdraw-contract USES_TERMINAL)
+  # Shared immutable BowDraw::Rig on Skeleton: footprint, zero-alloc warm bind/copy, lazy heldRel/ownRel, concurrency, subtree/archery parity & paired latency; no game data.
+  add_executable(gothic-bowdraw-rig-contract EXCLUDE_FROM_ALL tests/bowdraw_rig_contract.cpp)
+  target_link_libraries(gothic-bowdraw-rig-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-bowdraw-rig-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-bowdraw-rig
+    COMMAND $<TARGET_FILE:gothic-bowdraw-rig-contract>
+    DEPENDS gothic-bowdraw-rig-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

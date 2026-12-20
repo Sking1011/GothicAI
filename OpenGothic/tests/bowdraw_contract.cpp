@@ -39,18 +39,18 @@ class BowDrawContract final {
     static BowDraw makeEagerBaseline(const Skeleton& skel) {
       BowDraw bd;
       bd.setSkeleton(&skel);
-      if(!bd.bodyTree.empty())
-        bd.heldRel.resize(bd.nodeCount);
-      if(!bd.armTree.empty() && !bd.headTree.empty())
-        bd.ownRel.resize(bd.nodeCount);
+      if(bd.hasBodyTree())
+        bd.heldRel.resize(bd.rigNodeCount());
+      if(bd.hasArmTree() && bd.hasHeadTree())
+        bd.ownRel.resize(bd.rigNodeCount());
       return bd;
       }
 
     static void forceEagerBuffers(BowDraw& bd) {
-      if(!bd.bodyTree.empty() && bd.heldRel.size()<bd.nodeCount)
-        bd.heldRel.resize(bd.nodeCount);
-      if(!bd.armTree.empty() && !bd.headTree.empty() && bd.ownRel.size()<bd.nodeCount)
-        bd.ownRel.resize(bd.nodeCount);
+      if(bd.hasBodyTree() && bd.heldRel.size()<bd.rigNodeCount())
+        bd.heldRel.resize(bd.rigNodeCount());
+      if(bd.hasArmTree() && bd.hasHeadTree() && bd.ownRel.size()<bd.rigNodeCount())
+        bd.ownRel.resize(bd.rigNodeCount());
       }
 
     static size_t heldSize(const BowDraw& bd) { return bd.heldRel.size(); }
@@ -59,9 +59,9 @@ class BowDrawContract final {
     static size_t ownCap(const BowDraw& bd) { return bd.ownRel.capacity(); }
     static const Tempest::Matrix4x4* heldPtr(const BowDraw& bd) { return bd.heldRel.data(); }
     static const Tempest::Matrix4x4* ownPtr(const BowDraw& bd) { return bd.ownRel.data(); }
-    static size_t nodeCount(const BowDraw& bd) { return bd.nodeCount; }
+    static size_t nodeCount(const BowDraw& bd) { return bd.rigNodeCount(); }
 
-    static bool valid(const BowDraw& bd) { return bd.valid; }
+    static bool valid(const BowDraw& bd) { return bd.isValid(); }
     static bool active(const BowDraw& bd) { return bd.active; }
     static float weight(const BowDraw& bd) { return bd.weight; }
     static bool capture(const BowDraw& bd) { return bd.capture; }
@@ -76,9 +76,9 @@ class BowDrawContract final {
     static const Tempest::Matrix4x4& quiverOfNeck(const BowDraw& bd) { return bd.quiverOfNeck; }
     static const std::vector<Tempest::Matrix4x4>& heldRel(const BowDraw& bd) { return bd.heldRel; }
     static const std::vector<Tempest::Matrix4x4>& ownRel(const BowDraw& bd) { return bd.ownRel; }
-    static const std::vector<size_t>& bodyTree(const BowDraw& bd) { return bd.bodyTree; }
-    static const std::vector<size_t>& armTree(const BowDraw& bd) { return bd.armTree; }
-    static const std::vector<size_t>& headTree(const BowDraw& bd) { return bd.headTree; }
+    static bool hasBodyTree(const BowDraw& bd) { return bd.hasBodyTree(); }
+    static bool hasArmTree(const BowDraw& bd) { return bd.hasArmTree(); }
+    static bool hasHeadTree(const BowDraw& bd) { return bd.hasHeadTree(); }
     static const BowDraw::Probe& rq(const BowDraw& bd) { return bd.rq; }
   };
 
@@ -346,8 +346,8 @@ void testIdleAndNonBowPaths() {
             "setSkeleton on compatible rig must have zero matrix heap capacity");
     size_t c = 0, h = 0, e = 0;
     require(bd.grabNodes(c, h, e), "compatible rig must expose grabNodes()");
-    require(!BowDrawContract::bodyTree(bd).empty() && !BowDrawContract::armTree(bd).empty() &&
-              !BowDrawContract::headTree(bd).empty(),
+    require(BowDrawContract::hasBodyTree(bd) && BowDrawContract::hasArmTree(bd) &&
+              BowDrawContract::hasHeadTree(bd),
             "compatible rig must populate bodyTree, armTree, and headTree");
 
     const auto obj = at(100.f, 0.f, -50.f);
@@ -429,7 +429,7 @@ void testIdleAndNonBowPaths() {
             "arms-only skeleton without bodyTree must never allocate heldRel or ownRel");
 
     bd.setSkeleton(&skelNoClav);
-    require(bd.isValid() && bd.grabNodes(c, h, e) && BowDrawContract::armTree(bd).empty() &&
+    require(bd.isValid() && bd.grabNodes(c, h, e) && !BowDrawContract::hasArmTree(bd) &&
               BowDrawContract::heldCap(bd) == 0 && BowDrawContract::ownCap(bd) == 0,
             "skeleton without clavicle under neck must populate bodyTree but leave armTree empty and zero heap");
     tr = makeWorldPose(skelNoClav, obj);

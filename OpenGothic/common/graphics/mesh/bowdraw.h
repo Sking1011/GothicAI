@@ -5,12 +5,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <vector>
 
 class Skeleton;
 class BowDrawContract;
 class PoseOriginReplayContract;
+struct BowDrawRigContract;
 
 // BowDraw: the string drawn by hand (the manual aim, game/archery). The aim animations of G2 hold the bow
 // drawn fully, the arrow's nock at the face; here the right hand goes forward to the string as it rests
@@ -153,28 +155,28 @@ class BowDraw final {
     static void    setReleaseEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
+    bool           isValid() const { return rig != nullptr; }
     // the bones the grab pose is taken of: the chest, the hand, the elbow (the forearm)
     bool           grabNodes(size_t& chest, size_t& hand, size_t& elbow) const;
     // How far the bow's string is drawn as the hand holds it now, 0..1 of the animation's draw; -1: the
     // hand is not drawing it (the animation does: after the shot too)
-    float          string() const { return weight<=0.f || follow>0.f ? -1.f : shown; }
+    float          string() const { return (rig == nullptr || weight<=0.f || follow>0.f) ? -1.f : shown; }
     // How far the bow is held as an archer holds it, 0..1: its string is drawn straight back that much
     // (StringDrawn), as G2 draws it the rest (S_READY)
-    float          aligned() const { return align; }
+    float          aligned() const { return rig != nullptr ? align : 0.f; }
     // The string held by hand has just been let go: a shot
-    bool           loosed() const { return followT<FollowTime; }
+    bool           loosed() const { return rig != nullptr && followT<FollowTime; }
     // How far the drawing hand is now off where the follow through of before (OPENGOTHIC_BOWRELEASE=0: 4 cm
     // back and to the face again) would have it: moved only to be seen. The aim takes the arrow from where
     // it would be without it, so the release changes the look, not the shots (world, cm)
-    Tempest::Vec3  seenOnly() const { return seen; }
+    Tempest::Vec3  seenOnly() const { return rig != nullptr ? seen : Tempest::Vec3{}; }
     // the reload's arrow drawn out of the quiver: cm from where it stood (its tip TipDepth under the mouth), while its tip
     // is in the tube; -1: none (the quiver's lift follows it)
-    float          drawOut() const { return drawn; }
-    bool           arrowInHand() const { return inHand; }
-    bool           isActive() const { return active || holding || align>0.f || weight>0.f || relBack*relFade>0.f || followT<FollowTime || kickK>0.f || settleK<1.f; }
-    bool           needsHold() const { return valid && (trackMetrics || holding || capture || active || align>0.f || weight>0.f || relBack*relFade>0.f); }
-    bool           needsApply() const { return valid && (trackMetrics || active || holding || align>0.f || weight>0.f || relBack*relFade>0.f || ownStarted || seen!=Tempest::Vec3()); }
+    float          drawOut() const { return rig != nullptr ? drawn : -1.f; }
+    bool           arrowInHand() const { return rig != nullptr && inHand; }
+    bool           isActive() const { return rig != nullptr && (active || holding || align>0.f || weight>0.f || relBack*relFade>0.f || followT<FollowTime || kickK>0.f || settleK<1.f); }
+    bool           needsHold() const { return rig != nullptr && (trackMetrics || holding || capture || active || align>0.f || weight>0.f || relBack*relFade>0.f); }
+    bool           needsApply() const { return rig != nullptr && (trackMetrics || active || holding || align>0.f || weight>0.f || relBack*relFade>0.f || ownStarted || seen!=Tempest::Vec3()); }
     void           setTrackMetrics(bool v) { trackMetrics = v; }
     static constexpr float TipDepth = 66.f;
 
@@ -195,6 +197,15 @@ class BowDraw final {
   private:
     friend class BowDrawContract;
     friend class PoseOriginReplayContract;
+    friend struct BowDrawRigContract;
+
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+
+    size_t              rigNodeCount() const noexcept;
+    bool                hasBodyTree() const noexcept;
+    bool                hasArmTree() const noexcept;
+    bool                hasHeadTree() const noexcept;
 
     void                implApply(Tempest::Matrix4x4* tr, size_t numBones);
     void                reload(Tempest::Matrix4x4* tr, size_t numBones, const Tempest::Vec3& nock,
@@ -231,15 +242,7 @@ class BowDraw final {
                                     const Tempest::Vec3& axis, const Tempest::Vec3& up, const Tempest::Vec3& nock,
                                     const Tempest::Vec3& handAnim);
 
-    size_t              upper = size_t(-1), fore = size_t(-1), hand = size_t(-1), slot = size_t(-1), bowHand = size_t(-1);
-    size_t              head = size_t(-1), crown = size_t(-1), chest = size_t(-1);
-    size_t              neck = size_t(-1), clav = size_t(-1), pelvis = size_t(-1), spine0 = size_t(-1);
-    size_t              finger = size_t(-1); // the drawing hand's fingers (the wrist's bend, measured)
-    std::vector<size_t> armTree, headTree; // the drawing arm from its clavicle, the head: the own clip's
-    size_t              lUpper = size_t(-1), lFore = size_t(-1), lHand = size_t(-1); // the bow arm
-    std::vector<size_t> upperTree, foreTree, handTree;
-    std::vector<size_t> lUpperTree, lForeTree, lHandTree;
-    bool                valid  = false;
+    std::shared_ptr<const Rig> rig;
 
     float               weight = 0;
     float               draw   = 1;
@@ -275,9 +278,6 @@ class BowDraw final {
 
     // the upper body held in the reload: the bones from the spine up, relative to the body's facing at the
     // pelvis (bodyRoot): the reload turns the hips, the upper body holds the aim
-    size_t                          nodeCount = 0;
-    size_t                          bodyRoot = size_t(-1);
-    std::vector<size_t>             bodyTree;
     std::vector<Tempest::Matrix4x4> heldRel;
     bool                            held     = false; // the aim pose was taken
     bool                            capture  = false; // take it now
