@@ -2942,6 +2942,10 @@ void testPairedBeforeAfterBenchmark() {
   std::vector<BaselineInlineXsomaPose> poolBefore(ColdBatch);
   std::vector<XsomaPose>               poolAfter(ColdBatch);
   auto resetColdPools = [&]() {
+    poolBefore.clear();
+    poolBefore.resize(ColdBatch);
+    poolAfter.clear();
+    poolAfter.resize(ColdBatch);
     for(size_t i = 0; i < ColdBatch; ++i) {
       poolBefore[i].bind(ctx.renderRig.get(), &ctx.humSkel);
       poolBefore[i].evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 1000, worldPos, 1);
