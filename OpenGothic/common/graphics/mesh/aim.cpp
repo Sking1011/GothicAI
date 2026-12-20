@@ -499,23 +499,35 @@ void Aim::probeDefault(const Skeleton* sk, Probe& p) {
   def.probe(p);
   }
 
-Vec3 Aim::headAtDefault(const Skeleton* sk, const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
+Vec3 Aim::headAtDefault(const Skeleton* sk, const Matrix4x4* tr, size_t numBones,
+                        const Vec3& poseOrigin, const Vec3& poseFacing,
+                        const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
   Aim def;
   def.bindRig(cachedRig(sk));
+  if(tr!=nullptr && numBones>0)
+    def.captureAnimatedPose(tr,numBones,poseOrigin,poseFacing);
   return def.headAt(origin,facing,dir,angle);
   }
 
-Vec3 Aim::arrowAtDefault(const Skeleton* sk, const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
+Vec3 Aim::arrowAtDefault(const Skeleton* sk, const Matrix4x4* tr, size_t numBones,
+                         const Vec3& poseOrigin, const Vec3& poseFacing,
+                         const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
   Aim def;
   def.bindRig(cachedRig(sk));
+  if(tr!=nullptr && numBones>0)
+    def.captureAnimatedPose(tr,numBones,poseOrigin,poseFacing);
   return def.arrowAt(origin,facing,dir,angle);
   }
 
-Aim::LeanResult Aim::leanNeededDefault(const Skeleton* sk, const DynamicWorld* physics, const Vec3& origin,
-                                       float rotation, const Vec3& lookDirection, const Vec3& shotDirection,
+Aim::LeanResult Aim::leanNeededDefault(const Skeleton* sk, const Matrix4x4* tr, size_t numBones,
+                                       const Vec3& poseOrigin, const Vec3& poseFacing,
+                                       const DynamicWorld* physics, const Vec3& origin, float rotation,
+                                       const Vec3& lookDirection, const Vec3& shotDirection,
                                        float down, const LeanEdge& edge) {
   Aim def;
   def.bindRig(cachedRig(sk));
+  if(tr!=nullptr && numBones>0)
+    def.captureAnimatedPose(tr,numBones,poseOrigin,poseFacing);
   return def.leanNeeded(physics,origin,rotation,lookDirection,shotDirection,down,edge);
   }
 
@@ -643,10 +655,9 @@ Vec3 Aim::arrowOf(const Matrix4x4* tr) const {
   return normalize(Vec3(-tr[s].at(0,0),-tr[s].at(0,1),-tr[s].at(0,2)));
   }
 
-void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& facing) {
-  error = -1;
-  if(rig==nullptr)
-    return;
+bool Aim::captureAnimatedPose(const Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& facing) {
+  if(rig==nullptr || tr==nullptr)
+    return false;
   const auto& r         = *rig;
   const auto  spineSpan = r.view(r.spineTree);
   const auto  waistSpan = r.view(r.waistTree);
@@ -656,11 +667,7 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
      spineSpan.back()>=numBones || waistSpan.back()>=numBones || chestSpan.back()>=numBones ||
      r.spine>=numBones || r.waist>=numBones || r.chest>=numBones ||
      r.slot>=numBones || r.head>=numBones)
-    return;
-  if(!trackMetrics && !aiming && weight<=0.f && !ready) {
-    measured = false;
-    return;
-    }
+    return false;
   const Vec3 f = normalize(Vec3(facing.x,0,facing.z));
   const Vec3 captureForward = length(f)>0.5f ? f : forward;
   const Vec3 baseline = origin + pelvisOffset();
@@ -691,6 +698,29 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   measured  = true;
   if(!ready)
     rest = toBody(animArrow,captureForward);
+  return true;
+  }
+
+void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& facing) {
+  error = -1;
+  if(rig==nullptr || tr==nullptr)
+    return;
+  const auto& r         = *rig;
+  const auto  spineSpan = r.view(r.spineTree);
+  const auto  waistSpan = r.view(r.waistTree);
+  const auto  chestSpan = r.view(r.chestTree);
+  const auto  armsSpan  = r.view(r.armsTree);
+  if(spineSpan.empty() || waistSpan.empty() || chestSpan.empty() ||
+     spineSpan.back()>=numBones || waistSpan.back()>=numBones || chestSpan.back()>=numBones ||
+     r.spine>=numBones || r.waist>=numBones || r.chest>=numBones ||
+     r.slot>=numBones || r.head>=numBones)
+    return;
+  if(!trackMetrics && !aiming && weight<=0.f && !ready) {
+    measured = false;
+    return;
+    }
+  if(!captureAnimatedPose(tr,numBones,origin,facing))
+    return;
   if(weight<=0.f)
     return;
 

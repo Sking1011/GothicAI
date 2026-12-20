@@ -2538,14 +2538,22 @@ Tempest::Vec3 Pose::aimHeadAt(const Tempest::Vec3& origin, const Tempest::Vec3& 
                               const Tempest::Vec3& dir, float angle) const {
   if(archery)
     return archery->aim.headAt(origin,facing,dir,angle);
-  return Aim::headAtDefault(skeleton,origin,facing,dir,angle);
+  const Matrix4x4* tr = (skeleton!=nullptr && bones.count>=numBones) ? bones.tr : nullptr;
+  return Aim::headAtDefault(skeleton,tr,numBones,
+                            Vec3(pos.at(3,0),pos.at(3,1),pos.at(3,2)),
+                            Vec3(pos.at(2,0),0,pos.at(2,2)),
+                            origin,facing,dir,angle);
   }
 
 Tempest::Vec3 Pose::aimArrowAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
                                const Tempest::Vec3& dir, float angle) const {
   if(archery)
     return archery->aim.arrowAt(origin,facing,dir,angle);
-  return Aim::arrowAtDefault(skeleton,origin,facing,dir,angle);
+  const Matrix4x4* tr = (skeleton!=nullptr && bones.count>=numBones) ? bones.tr : nullptr;
+  return Aim::arrowAtDefault(skeleton,tr,numBones,
+                             Vec3(pos.at(3,0),pos.at(3,1),pos.at(3,2)),
+                             Vec3(pos.at(2,0),0,pos.at(2,2)),
+                             origin,facing,dir,angle);
   }
 
 Aim::LeanResult Pose::aimLeanNeeded(const DynamicWorld* physics, const Tempest::Vec3& origin, float rotation,
@@ -2553,7 +2561,11 @@ Aim::LeanResult Pose::aimLeanNeeded(const DynamicWorld* physics, const Tempest::
                                     float down, const Aim::LeanEdge& edge) const {
   if(archery)
     return archery->aim.leanNeeded(physics,origin,rotation,lookDirection,shotDirection,down,edge);
-  return Aim::leanNeededDefault(skeleton,physics,origin,rotation,lookDirection,shotDirection,down,edge);
+  const Matrix4x4* tr = (skeleton!=nullptr && bones.count>=numBones) ? bones.tr : nullptr;
+  return Aim::leanNeededDefault(skeleton,tr,numBones,
+                                Vec3(pos.at(3,0),pos.at(3,1),pos.at(3,2)),
+                                Vec3(pos.at(2,0),0,pos.at(2,2)),
+                                physics,origin,rotation,lookDirection,shotDirection,down,edge);
   }
 
 bool Pose::updateAim(const Aim::Input& in) {

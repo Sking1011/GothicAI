@@ -251,8 +251,53 @@ struct EagerArcheryBaseline final {
   };
 
 struct Stage1EagerPose final {
-  Pose                 pose;
-  EagerArcheryBaseline eager;
+  Pose                            pose;
+  EagerArcheryBaseline            eager;
+  std::vector<Tempest::Matrix4x4> scratchTr;
+  Tempest::Matrix4x4              obj = Tempest::Matrix4x4::mkIdentity();
+
+  Stage1EagerPose() = default;
+  Stage1EagerPose(const Stage1EagerPose& other)
+    : pose(other.pose), eager(other.eager), obj(other.obj) {
+    }
+  Stage1EagerPose& operator=(const Stage1EagerPose& other) {
+    if(this == &other)
+      return *this;
+    pose  = other.pose;
+    eager = other.eager;
+    obj   = other.obj;
+    return *this;
+    }
+  Stage1EagerPose(Stage1EagerPose&&) noexcept = default;
+  Stage1EagerPose& operator=(Stage1EagerPose&&) noexcept = default;
+
+  void runEagerMkSkeletonArchery() {
+    const size_t n = pose.boneCount();
+    const Tempest::Matrix4x4* src = pose.transform();
+    if(n == 0 || src == nullptr)
+      return;
+    if(scratchTr.size() < n)
+      scratchTr.resize(n);
+    std::copy_n(src, n, scratchTr.data());
+    if(eager.walk.needsApply()) {
+      std::vector<asset::AnimationSample> scratchBase(n);
+      eager.walk.apply(scratchTr.data(), n, scratchBase.data(), obj);
+      }
+    if(eager.walk.needsApply())
+      eager.walk.captureFeet(scratchTr.data(), n);
+    if(eager.bowDraw.needsHold())
+      eager.bowDraw.hold(scratchTr.data(), n, obj);
+    const Tempest::Vec3 origin{obj.at(3, 0), obj.at(3, 1), obj.at(3, 2)};
+    const Tempest::Vec3 facing{obj.at(2, 0), 0.f, obj.at(2, 2)};
+    if(eager.aim.needsApply())
+      eager.aim.apply(scratchTr.data(), n, origin, facing);
+    if(eager.bowDraw.needsApply())
+      eager.bowDraw.apply(scratchTr.data(), n);
+    if(eager.qhand.weight() > 0.f)
+      eager.qhand.apply(scratchTr.data(), n);
+    if(eager.aim.needsFinish())
+      eager.aim.finish(scratchTr.data(), n, origin, facing, eager.bowDraw.seenOnly());
+    }
 
   void setSkeleton(const Skeleton* sk) {
     pose.setSkeleton(sk);
@@ -260,15 +305,38 @@ struct Stage1EagerPose final {
     eager.walk.setSkeleton(sk);
     eager.bowDraw.setSkeleton(sk);
     eager.qhand.setSkeleton(sk);
+    scratchTr.resize(pose.boneCount());
+    if(sk != nullptr)
+      runEagerMkSkeletonArchery();
+    }
+
+  void setObjectMatrix(const Tempest::Matrix4x4& m, bool sync) {
+    obj = m;
+    pose.setObjectMatrix(m, sync);
+    if(sync)
+      runEagerMkSkeletonArchery();
     }
 
   void idleTick(uint64_t t, const Aim::Input& aIn, const AimWalk::Input& wIn,
                 const BowDraw::Input& bIn, const QuiverHand::Input& qIn) {
     pose.update(t, true);
-    eager.aim.update(aIn);
-    eager.walk.update(wIn);
-    eager.bowDraw.update(bIn);
-    eager.qhand.update(qIn);
+    runEagerMkSkeletonArchery();
+    if(eager.aim.update(aIn)) {
+      pose.setObjectMatrix(obj, true);
+      runEagerMkSkeletonArchery();
+      }
+    if(eager.walk.update(wIn)) {
+      pose.setObjectMatrix(obj, true);
+      runEagerMkSkeletonArchery();
+      }
+    if(eager.bowDraw.update(bIn)) {
+      pose.setObjectMatrix(obj, true);
+      runEagerMkSkeletonArchery();
+      }
+    if(eager.qhand.update(qIn)) {
+      pose.setObjectMatrix(obj, true);
+      runEagerMkSkeletonArchery();
+      }
     }
   };
 
@@ -290,6 +358,12 @@ Tempest::Matrix4x4 makeOffset(float x, float y, float z, float yawDeg = 0.f) {
 
 bool vec3Exact(const Tempest::Vec3& a, const Tempest::Vec3& b) {
   return std::memcmp(&a, &b, sizeof(Tempest::Vec3)) == 0;
+  }
+
+bool vec3Near(const Tempest::Vec3& a, const Tempest::Vec3& b, float eps = 1e-4f) {
+  return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z) &&
+         std::isfinite(b.x) && std::isfinite(b.y) && std::isfinite(b.z) &&
+         std::abs(a.x - b.x) <= eps && std::abs(a.y - b.y) <= eps && std::abs(a.z - b.z) <= eps;
   }
 
 bool matricesExact(const Tempest::Matrix4x4& a, const Tempest::Matrix4x4& b) {
@@ -319,6 +393,17 @@ bool bowDrawProbeExact(const BowDraw::Probe& a, const BowDraw::Probe& b) {
 
 bool leanResultExact(const Aim::LeanResult& a, const Aim::LeanResult& b) {
   return std::memcmp(&a, &b, sizeof(Aim::LeanResult)) == 0;
+  }
+
+bool leanResultNear(const Aim::LeanResult& a, const Aim::LeanResult& b, float eps = 1e-4f) {
+  return a.visible == b.visible && a.room == b.room && a.shotClear == b.shotClear &&
+         a.headClear == b.headClear && a.edge == b.edge && a.limited == b.limited &&
+         a.roomLimited == b.roomLimited && a.line == b.line &&
+         std::abs(a.angle - b.angle) <= eps &&
+         std::abs(a.hitDistance - b.hitDistance) <= eps &&
+         std::abs(a.headHitDistance - b.headHitDistance) <= eps &&
+         std::abs(a.shotHitDistance - b.shotHitDistance) <= eps &&
+         a.edgeDistance == b.edgeDistance && a.edgeDrop == b.edgeDrop && a.edgeHeight == b.edgeHeight;
   }
 
 Skeleton makeHumanoidSkeleton(size_t totalBones, std::string_view name, bool withTwist = false) {
@@ -739,6 +824,11 @@ void testNonArcherZeroAllocInvariants() {
 
         p.setObjectMatrix(obj, true);
         p.update(1000, true);
+        if(p.boneCount() > 0 && p.boneCount() <= MaxSkeletalNodes && p.transform() != nullptr) {
+          std::array<Tempest::Matrix4x4, MaxSkeletalNodes> trRef{};
+          std::copy_n(p.transform(), p.boneCount(), trRef.data());
+          aRef.apply(trRef.data(), p.boneCount(), origin, {obj.at(2, 0), 0.f, obj.at(2, 2)});
+          }
         p.setAimTrackMetrics(false);
         p.setBowDrawTrackMetrics(false);
         p.setAimTrackMetrics(true);
@@ -1391,12 +1481,18 @@ void testLifecycleRebindCopySaveAndParity() {
 
     // (a) Full bow scenario: idle -> raise -> draw -> shot -> ordinary reload -> own reload -> AimWalk -> QuiverHand -> OriginReplay
     {
+      Animation::Sequence standSeq = walkSeqA;
+      standSeq.name = "S_AIMSTAND";
+
       Pose lazyP, eagerP;
       lazyP.setSkeleton(&skel45_a);
       eagerP.setSkeleton(&skel45_a);
       lazyP.setObjectMatrix(obj, true);
       eagerP.setObjectMatrix(obj, true);
       forceAllocateIdleArcheryForOracle(eagerP);
+      require(lazyP.startAnim(solver, &standSeq, 0, BS_NONE, Pose::Force, 1000) &&
+              eagerP.startAnim(solver, &standSeq, 0, BS_NONE, Pose::Force, 1000),
+              "looping stance clip must start on both Poses");
       lazyP.update(1000, true);
       eagerP.update(1000, true);
       require(!lazyP.hasArcheryIkAllocated(), "idle lazy Pose must remain unallocated");
@@ -1493,6 +1589,100 @@ void testLifecycleRebindCopySaveAndParity() {
         checkStepParity(lazyP, eagerP, isCrossbow ? "crossbow parity" : "mage parity");
         }
       }
+
+    // (c) Non-bind animated pose: pre-aim helpers (0 allocs & parity) + Aim metric priming on first updateAim
+    {
+      const DynamicWorld world(nullptr, makeFlatFloorMesh());
+      const Tempest::Vec3 origin{obj.at(3, 0), obj.at(3, 1), obj.at(3, 2)};
+      const Tempest::Vec3 facing{0.f, 0.f, 1.f};
+      const Tempest::Vec3 dir{0.35f, 0.15f, 0.92f};
+      const Aim::LeanEdge edge{true, 60.f, 180.f, origin.y};
+
+      // Player trackMetrics=true path: before updateAim, pre-aim helpers on non-bind animated pose
+      // must perform 0 allocs and match eagerPlayer (which captured animated base* via Aim::apply) bit-for-bit.
+      Pose lazyPlayer, eagerPlayer;
+      lazyPlayer.setSkeleton(&skel45_a);
+      eagerPlayer.setSkeleton(&skel45_a);
+      lazyPlayer.setObjectMatrix(obj, true);
+      eagerPlayer.setObjectMatrix(obj, true);
+      forceAllocateIdleArcheryForOracle(eagerPlayer);
+      lazyPlayer.update(1000, true);
+      eagerPlayer.update(1000, true);
+      const Tempest::Vec3 headBind = lazyPlayer.aimHeadAt(origin, facing, dir, 0.25f);
+
+      require(lazyPlayer.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000) &&
+              eagerPlayer.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000),
+              "player animated fixture must start reloadSeqA");
+      lazyPlayer.update(1500, true);
+      eagerPlayer.update(1500, true);
+      require(!lazyPlayer.hasArcheryIkAllocated() && eagerPlayer.hasArcheryIkAllocated(),
+              "non-bind animated lazy Pose must remain unallocated");
+      require(poseTransformsExact(lazyPlayer, eagerPlayer),
+              "non-bind animated Pose transforms must match eager oracle");
+
+      uint64_t helperAllocs = 0, helperBytes = 0;
+      Tempest::Vec3 headL{}, arrowL{};
+      Aim::LeanResult leanL{};
+      {
+        ScopedAllocCounter c(helperAllocs, helperBytes);
+        headL  = lazyPlayer.aimHeadAt(origin, facing, dir, 0.25f);
+        arrowL = lazyPlayer.aimArrowAt(origin, facing, dir, 0.25f);
+        leanL  = lazyPlayer.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge);
+      }
+      if(kCanCountAllocs)
+        require(helperAllocs == 0 && helperBytes == 0,
+                "pre-aim helpers on non-bind animated Pose must perform 0 heap allocs");
+      require(!lazyPlayer.hasArcheryIkAllocated(),
+              "pre-aim helpers on non-bind animated Pose must keep ArcheryIkState unallocated");
+      require(!vec3Exact(headL, headBind),
+              "non-bind animated Pose aimHeadAt must reflect animated reloadSeqA pose rather than bind pose");
+      require(vec3Near(headL, eagerPlayer.aimHeadAt(origin, facing, dir, 0.25f)) &&
+              vec3Near(arrowL, eagerPlayer.aimArrowAt(origin, facing, dir, 0.25f)) &&
+              leanResultNear(leanL, eagerPlayer.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge)),
+              "non-bind animated Pose pre-aim helpers must match eager oracle within 1-ULP finish rounding");
+
+      // Non-player trackMetrics=false path: 0 allocs and identical animated pre-aim result
+      Pose lazyNpc;
+      lazyNpc.setSkeleton(&skel45_a);
+      lazyNpc.setObjectMatrix(obj, true);
+      lazyNpc.setAimTrackMetrics(false);
+      require(lazyNpc.startAnim(solver, &reloadSeqA, 0, BS_NONE, Pose::Force, 1000),
+              "NPC animated fixture must start reloadSeqA");
+      lazyNpc.update(1500, true);
+      require(!lazyNpc.hasArcheryIkAllocated(), "NPC non-bind animated Pose must remain unallocated");
+
+      uint64_t npcAllocs = 0, npcBytes = 0;
+      Tempest::Vec3 headNpc{}, arrowNpc{};
+      Aim::LeanResult leanNpc{};
+      {
+        ScopedAllocCounter c(npcAllocs, npcBytes);
+        headNpc  = lazyNpc.aimHeadAt(origin, facing, dir, 0.25f);
+        arrowNpc = lazyNpc.aimArrowAt(origin, facing, dir, 0.25f);
+        leanNpc  = lazyNpc.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge);
+      }
+      if(kCanCountAllocs)
+        require(npcAllocs == 0 && npcBytes == 0,
+                "NPC pre-aim helpers on non-bind animated Pose must perform 0 heap allocs");
+      require(!lazyNpc.hasArcheryIkAllocated(),
+              "NPC pre-aim helpers must keep ArcheryIkState unallocated");
+      require(vec3Exact(headNpc, headL) && vec3Exact(arrowNpc, arrowL) && leanResultExact(leanNpc, leanL),
+              "NPC animated pre-aim helpers must match player pre-aim helpers bit-for-bit");
+
+      // Priming Aim metrics on first active updateAim matches eagerPlayer bit-for-bit
+      const auto aimIn = makeActiveAimIn();
+      lazyPlayer.updateAim(aimIn);
+      eagerPlayer.updateAim(aimIn);
+      lazyPlayer.update(1516, true);
+      eagerPlayer.update(1516, true);
+      checkStepParity(lazyPlayer, eagerPlayer, "non-bind animated Aim priming parity");
+      require(vec3Exact(lazyPlayer.aimHeadAt(origin, facing, dir, 0.25f),
+                        eagerPlayer.aimHeadAt(origin, facing, dir, 0.25f)) &&
+              vec3Exact(lazyPlayer.aimArrowAt(origin, facing, dir, 0.25f),
+                        eagerPlayer.aimArrowAt(origin, facing, dir, 0.25f)) &&
+              leanResultExact(lazyPlayer.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge),
+                              eagerPlayer.aimLeanNeeded(&world, origin, 0.2f, facing, dir, 1.0f, edge)),
+              "primed non-bind animated Aim helpers must match eager oracle bit-for-bit");
+    }
     }
   }
 
@@ -1539,6 +1729,8 @@ void benchNonArcher(const Skeleton& skel, const char* label) {
   BowDraw::Input bIdle{}; bIdle.dt = 16;
   QuiverHand::Input qIdle{};
 
+  const auto obj = makeOffset(120.f, 0.f, -80.f, 0.3f);
+
   uint64_t beforeAllocs = 0, beforeBytes = 0;
   uint64_t afterAllocs  = 0, afterBytes  = 0;
   {
@@ -1550,6 +1742,7 @@ void benchNonArcher(const Skeleton& skel, const char* label) {
       ScopedAllocCounter c(beforeAllocs, beforeBytes);
       Stage1EagerPose p;
       p.setSkeleton(&skel);
+      p.setObjectMatrix(obj, true);
       for(uint64_t t = 0; t < 10; ++t)
         p.idleTick(1000u + t * 16u, aIdle, wIdle, bIdle, qIdle);
       Stage1EagerPose copy(p);
@@ -1561,6 +1754,7 @@ void benchNonArcher(const Skeleton& skel, const char* label) {
       ScopedAllocCounter c(afterAllocs, afterBytes);
       Pose p;
       p.setSkeleton(&skel);
+      p.setObjectMatrix(obj, true);
       for(uint64_t t = 0; t < 10; ++t) {
         p.update(1000u + t * 16u, true);
         p.updateAim(aIdle);
@@ -1583,6 +1777,7 @@ void benchNonArcher(const Skeleton& skel, const char* label) {
     return measureBatchNs(Batch, [&](size_t) {
       Stage1EagerPose p;
       p.setSkeleton(&skel);
+      p.setObjectMatrix(obj, true);
       for(uint64_t t = 0; t < 10; ++t)
         p.idleTick(1000u + t * 16u, aIdle, wIdle, bIdle, qIdle);
       Stage1EagerPose copy(p);
@@ -1598,6 +1793,7 @@ void benchNonArcher(const Skeleton& skel, const char* label) {
     return measureBatchNs(Batch, [&](size_t) {
       Pose p;
       p.setSkeleton(&skel);
+      p.setObjectMatrix(obj, true);
       for(uint64_t t = 0; t < 10; ++t) {
         p.update(1000u + t * 16u, true);
         p.updateAim(aIdle);
