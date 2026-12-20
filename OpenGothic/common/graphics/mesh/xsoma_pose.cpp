@@ -339,7 +339,70 @@ void XsomaPose::BoneSlab::reset(size_t newBones, size_t newShadow) {
 XsomaPose::XsomaPose() = default;
 XsomaPose::~XsomaPose() = default;
 XsomaPose::XsomaPose(const XsomaPose&) = default;
-XsomaPose& XsomaPose::operator=(const XsomaPose&) = default;
+
+XsomaPose& XsomaPose::operator=(const XsomaPose& other) {
+  if(this == &other)
+    return *this;
+  rig                  = other.rig;
+  skel                 = other.skel;
+  srcSkel              = other.srcSkel;
+  numBones             = other.numBones;
+  shadowCount          = other.shadowCount;
+  active               = other.active;
+  returning            = other.returning;
+  skeletonDirty        = other.skeletonDirty;
+  preIkBuilt           = other.preIkBuilt;
+  hasContacts          = other.hasContacts;
+  hasShownFrame        = other.hasShownFrame;
+  hasPrevShownFrame    = other.hasPrevShownFrame;
+  hasPrevPostIkFrame   = other.hasPrevPostIkFrame;
+  hasWeaponBody        = other.hasWeaponBody;
+  activeClipDriven     = other.activeClipDriven;
+  clipRootCancelActive = other.clipRootCancelActive;
+  clipRootCancelXZ     = other.clipRootCancelXZ;
+  clipRootCancelY      = other.clipRootCancelY;
+  physicalDeltaActive  = other.physicalDeltaActive;
+  pelvisClampActive    = other.pelvisClampActive;
+  blendPrepared        = other.blendPrepared;
+  rootBoneIdx          = other.rootBoneIdx;
+  hipsBoneIdx          = other.hipsBoneIdx;
+  clipMotionBoneIdx    = other.clipMotionBoneIdx;
+  clipMotionOrigX      = other.clipMotionOrigX;
+  clipMotionOrigY      = other.clipMotionOrigY;
+  clipMotionOrigZ      = other.clipMotionOrigZ;
+  pelvisClampMinY      = other.pelvisClampMinY;
+  pelvisClampNomY      = other.pelvisClampNomY;
+  pelvisClampDurMs     = other.pelvisClampDurMs;
+  pelvisClampStart     = other.pelvisClampStart;
+  pos                  = other.pos;
+  floorY               = other.floorY;
+  lastTick             = other.lastTick;
+  prevShownTick        = other.prevShownTick;
+  prevPostIkTick       = other.prevPostIkTick;
+  returnStartTick      = other.returnStartTick;
+  returnDurationMs     = other.returnDurationMs;
+  activeClipDriveGen   = other.activeClipDriveGen;
+  activeClipOrigin     = other.activeClipOrigin;
+  activeClipSeq        = other.activeClipSeq;
+  if(other.numBones == 0)
+    blend = AnimBlend{};
+  else
+    blend = other.blend;
+  overlayState         = other.overlayState;
+  returnState          = other.returnState;
+  bones                = other.bones;
+  if(!other.hasPhysicalDeltaAllocated() || other.numBones == 0)
+    std::vector<Tempest::Matrix4x4>{}.swap(physicalTr);
+  else
+    physicalTr = other.physicalTr;
+  ik                   = other.ik;
+  lean                 = other.lean;
+  reach                = other.reach;
+  gaze                 = other.gaze;
+  flinch               = other.flinch;
+  footContacts         = other.footContacts;
+  return *this;
+  }
 
 XsomaPose::XsomaPose(XsomaPose&& other) noexcept
   : rig(other.rig),
@@ -1324,14 +1387,19 @@ bool XsomaPose::syncShadowBasePose() {
   }
 
 bool XsomaPose::applyPhysicalDelta(const Matrix4x4* srcAfter, size_t srcCount) {
-  if((!isActive() && !hasActiveOverlays()) || !isBound() || srcAfter == nullptr || srcCount < shadowCount) {
+  if((!isActive() && !hasActiveOverlays()) || !isBound() || srcSkel == nullptr || shadowCount == 0 ||
+     bones.shadowTr == nullptr || srcAfter == nullptr || srcCount < shadowCount) {
     physicalDeltaActive = false;
     physicalTr.clear();
     return false;
     }
   if(isActive() && skeletonDirty)
     rebuildSkeleton(pos, floorY);
-  syncShadowBasePose();
+  if(!syncShadowBasePose()) {
+    physicalDeltaActive = false;
+    physicalTr.clear();
+    return false;
+    }
   physicalTr.resize(numBones);
   std::copy_n(bones.tr, numBones, physicalTr.data());
   physicalDeltaActive = rig->transferSourceDeltaToRig(bones.shadowTr, srcAfter, shadowCount,

@@ -1339,6 +1339,9 @@ class BaselineInlineXsomaPose final {
         };
       }
 
+    const MotionMatchBank::FootContacts& currentFootContacts() const { return footContacts; }
+    bool                                 hasFootContacts() const { return hasContacts; }
+
   private:
     static void evalFk(const Skeleton& sk, size_t numBones,
                        const Tempest::Matrix4x4& worldPos,
@@ -2459,6 +2462,51 @@ void testColdBindFootprintAndLaziness() {
               "bind(rig, nullptr) must perform exactly 1 BoneSlab allocation");
   }
 
+  // 3b) Cold bind(nullptr, &srcSkel) -> numBones == 0, shadowCount > 0 (shadow-only slab)
+  {
+    auto xp = std::make_unique<XsomaPose>();
+    uint64_t allocs = 0, bytes = 0;
+    {
+      ScopedAllocCounter c(allocs, bytes);
+      xp->bind(nullptr, &ctx110.srcSkel);
+    }
+    require(!xp->isBound() && xp->boneCount() == 0 && xp->shadowBoneCount() == 31,
+            "bind(nullptr, skel) must have !isBound(), boneCount==0, shadowBoneCount==31");
+    require(xp->transform() == nullptr && isAligned16(xp->shadowTransform()) &&
+            xp->baseSamples() == nullptr && xp->composedSamples() == nullptr &&
+            xp->boneSlabBytes() > 0 && !xp->syncShadowBasePose(),
+            "bind(nullptr, skel) must have null transform, aligned shadowTransform, and syncShadowBasePose()==false");
+    require(matricesExact(xp->shadowBone(0), Tempest::Matrix4x4::mkIdentity()),
+            "bind(nullptr, skel) shadowBone(0) must return identity");
+    if(kCanCountAllocs)
+      require(allocs == 1 && bytes == xp->boneSlabBytes(),
+              "bind(nullptr, skel) must perform 1 shadow-only BoneSlab allocation");
+
+    // Copy & move in shadow-only state
+    XsomaPose shadowCopy(*xp);
+    require(!shadowCopy.isBound() && shadowCopy.boneCount() == 0 && shadowCopy.shadowBoneCount() == 31 &&
+            shadowCopy.shadowTransform() != nullptr && shadowCopy.shadowTransform() != xp->shadowTransform() &&
+            shadowCopy.boneSlabBytes() == xp->boneSlabBytes(),
+            "shadow-only copy ctor must clone BoneSlab cleanly");
+    const Tempest::Matrix4x4* const movedShadowPtr = shadowCopy.shadowTransform();
+    XsomaPose shadowMoved(std::move(shadowCopy));
+    require(shadowMoved.shadowTransform() == movedShadowPtr && shadowMoved.shadowBoneCount() == 31,
+            "shadow-only move ctor must transfer shadowTransform");
+    require(!shadowCopy.isBound() && shadowCopy.shadowBoneCount() == 0 &&
+            shadowCopy.shadowTransform() == nullptr && shadowCopy.boneSlabBytes() == 0,
+            "shadow-only moved-from pose must be cleanly empty");
+
+    // Rebind shadow-only pose to smallRig+smallSkel, then unbind
+    xp->bind(ctxSmall.renderRig.get(), &ctxSmall.srcSkel);
+    require(xp->isBound() && xp->boneCount() == 23 && xp->shadowBoneCount() == 12 &&
+            xp->boneSlabBytes() <= 6144,
+            "shadow-only pose rebind to smallRig+smallSkel must succeed cleanly");
+    xp->bind(nullptr, nullptr);
+    require(!xp->isBound() && xp->boneCount() == 0 && xp->shadowBoneCount() == 0 &&
+            xp->boneSlabBytes() == 0 && xp->shadowTransform() == nullptr,
+            "unbind from shadow-only/rebound pose must free slab cleanly");
+  }
+
   // 4) Hybrid mode: importWorldPalette + evaluateOverlays without Layer 2A activation
   {
     const ClipBundle ovClip = makeXsomaClip(
@@ -2740,6 +2788,41 @@ void testFirstUseAndWarmZeroAllocInvariants() {
             "hybrid overlay-active applyPhysicalDelta must succeed");
     require(xp->hasPhysicalDelta() && xp->hasPhysicalDeltaAllocated(),
             "hybrid overlay-active applyPhysicalDelta must allocate physicalTr");
+
+    // applyPhysicalDelta on bind(rig, nullptr) (shadowCount == 0) after Layer 2A & overlay activation
+    // must return false, perform 0 heap allocs, and leave !hasPhysicalDeltaAllocated().
+    {
+      auto noShadow = std::make_unique<XsomaPose>();
+      noShadow->bind(ctx110.renderRig.get(), nullptr);
+      noShadow->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 0, true, 1300, worldPos, 1);
+      uint64_t nsA = 0, nsB = 0;
+      {
+        ScopedAllocCounter c(nsA, nsB);
+        require(!noShadow->applyPhysicalDelta(shadowSrc.data(), shadowSrc.size()),
+                "shadowless Layer 2A applyPhysicalDelta must return false");
+        require(!noShadow->applyPhysicalDelta(shadowSrc.data(), 0),
+                "shadowless Layer 2A applyPhysicalDelta(count=0) must return false");
+      }
+      if(kCanCountAllocs)
+        require(nsA == 0 && nsB == 0, "shadowless Layer 2A applyPhysicalDelta must perform 0 allocs");
+      require(!noShadow->hasPhysicalDeltaAllocated() && noShadow->physicalBufferBytes() == 0,
+              "shadowless Layer 2A applyPhysicalDelta must leave physicalTr unallocated");
+
+      noShadow->bind(ctx110.renderRig.get(), nullptr);
+      noShadow->importWorldPalette(worldPos, pal.data(), pal.size(), 1320);
+      noShadow->evaluateOverlays(&ovIn, 1, 1336);
+      require(noShadow->hasActiveOverlays(), "shadowless hybrid overlay must activate");
+      uint64_t nsOvA = 0, nsOvB = 0;
+      {
+        ScopedAllocCounter c(nsOvA, nsOvB);
+        require(!noShadow->applyPhysicalDelta(shadowSrc.data(), shadowSrc.size()),
+                "shadowless overlay-active applyPhysicalDelta must return false");
+      }
+      if(kCanCountAllocs)
+        require(nsOvA == 0 && nsOvB == 0, "shadowless overlay-active applyPhysicalDelta must perform 0 allocs");
+      require(!noShadow->hasPhysicalDeltaAllocated() && noShadow->physicalBufferBytes() == 0,
+              "shadowless overlay-active applyPhysicalDelta must leave physicalTr unallocated");
+    }
   }
 
   // D) Warm re-bind (same size, shrink to smaller rig, grow from small rig to 110-node, unbind)
@@ -2833,6 +2916,84 @@ void testFirstUseAndWarmZeroAllocInvariants() {
     if(kCanCountAllocs)
       require(growA == 1 && growB == xp->boneSlabBytes(),
               "growing BoneSlab must perform 1 allocation of new slab size");
+  }
+
+  // F) Asymmetric BoneSlab growth/shrink: (23/12) -> (23/31) -> (110/12) -> (110/31 with 0 allocs)
+  {
+    auto xp = std::make_unique<XsomaPose>();
+    xp->bind(ctxSmall.renderRig.get(), &ctxSmall.srcSkel);
+    require(xp->boneCount() == 23 && xp->shadowBoneCount() == 12, "asymmetric step 1: 23/12");
+
+    uint64_t gShA = 0, gShB = 0;
+    {
+      ScopedAllocCounter c(gShA, gShB);
+      xp->bind(ctxSmall.renderRig.get(), &ctx110.srcSkel);
+    }
+    require(xp->boneCount() == 23 && xp->shadowBoneCount() == 31 &&
+            isAligned16(xp->transform()) && isAligned16(xp->shadowTransform()),
+            "asymmetric step 2: 23/31 must grow shadow capacity");
+    if(kCanCountAllocs)
+      require(gShA == 1 && gShB == xp->boneSlabBytes(), "asymmetric step 2 must perform 1 slab alloc");
+
+    uint64_t gBnA = 0, gBnB = 0;
+    {
+      ScopedAllocCounter c(gBnA, gBnB);
+      xp->bind(ctx110.renderRig.get(), &ctxSmall.srcSkel);
+    }
+    require(xp->boneCount() == 110 && xp->shadowBoneCount() == 12 &&
+            isAligned16(xp->transform()) && isAligned16(xp->shadowTransform()),
+            "asymmetric step 3: 110/12 must grow bone capacity while preserving shadowCapacity>=31");
+    if(kCanCountAllocs)
+      require(gBnA == 1 && gBnB == xp->boneSlabBytes(), "asymmetric step 3 must perform 1 slab alloc");
+
+    const Tempest::Matrix4x4* const slabTrPtr = xp->transform();
+    const Tempest::Matrix4x4* const slabShPtr = xp->shadowTransform();
+    uint64_t fitA = 0, fitB = 0;
+    {
+      ScopedAllocCounter c(fitA, fitB);
+      xp->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    }
+    require(xp->boneCount() == 110 && xp->shadowBoneCount() == 31 &&
+            xp->transform() == slabTrPtr && xp->shadowTransform() == slabShPtr,
+            "asymmetric step 4: 110/31 must reuse slab since shadowCapacity stayed 31");
+    if(kCanCountAllocs)
+      require(fitA == 0 && fitB == 0, "asymmetric step 4: 110/31 must perform 0 heap allocs");
+  }
+
+  // G) evaluateOverlays() hasActiveOverlays() true -> false -> true across clearOverlays(true) and bind()
+  {
+    auto xp = std::make_unique<XsomaPose>();
+    xp->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    xp->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 0, true, 2000, worldPos, 1);
+
+    const XsomaPose::OverlayInput ov1{&ovClip.seq, ovClip.clip.get(), 10, 0, 1.f};
+    xp->evaluateOverlays(&ov1, 1, 2016);
+    require(xp->hasActiveOverlays() && xp->hasOverlayStateAllocated(),
+            "overlay cycle 1 must activate overlays");
+
+    uint64_t ovCycleA = 0, ovCycleB = 0;
+    {
+      ScopedAllocCounter c(ovCycleA, ovCycleB);
+      xp->clearOverlays(true, 2032);
+      require(!xp->hasActiveOverlays() && xp->hasOverlayStateAllocated(),
+              "clearOverlays(true) must deactivate overlays while keeping OverlayState warm");
+      const XsomaPose::OverlayInput ov2{&ovClip.seq, ovClip.clip.get(), 20, 0, 1.f};
+      xp->evaluateOverlays(&ov2, 1, 2048);
+      require(xp->hasActiveOverlays(),
+              "re-evaluating overlays after clearOverlays(true) must reactivate cleanly");
+    }
+    if(kCanCountAllocs)
+      require(ovCycleA == 0 && ovCycleB == 0,
+              "hasActiveOverlays true->false->true across clearOverlays(true) must do 0 allocs");
+
+    xp->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    require(!xp->hasActiveOverlays() && !xp->hasOverlayStateAllocated(),
+            "bind() must clear active overlays and release OverlayState");
+    const XsomaPose::OverlayInput ov3{&ovClip.seq, ovClip.clip.get(), 30, 0, 1.f};
+    xp->evaluateXsomaClip(locoClip.seq, *locoClip.clip, 0, true, 2100, worldPos, 2);
+    xp->evaluateOverlays(&ov3, 1, 2116);
+    require(xp->hasActiveOverlays() && xp->hasOverlayStateAllocated(),
+            "evaluateOverlays after bind() must reactivate and reallocate OverlayState cleanly");
   }
   }
 
@@ -3069,6 +3230,81 @@ void testCopyMoveIsolationAndMovedFrom() {
       require(clearA == 0 && clearB == 0, "empty->populated copy-assign must do 0 allocs");
     verifyMovedFromEmpty(*dst, "empty->populated copy-assign must clear target");
   }
+
+  // applyPhysicalDelta() -> clearPhysicalDelta() -> copy-assign into cold dst (0 physicalTr allocs)
+  {
+    auto pdSrc = std::make_unique<XsomaPose>();
+    auto pdDst = std::make_unique<XsomaPose>();
+    pdSrc->bind(ctx.renderRig.get(), &ctx.srcSkel);
+    pdDst->bind(ctx.renderRig.get(), &ctx.srcSkel);
+    pdSrc->evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 5000, worldPos, 1);
+    std::vector<Tempest::Matrix4x4> shadowAfter(31, Tempest::Matrix4x4::mkIdentity());
+    for(size_t i = 0; i < 31; ++i)
+      shadowAfter[i] = pdSrc->shadowBone(i);
+    shadowAfter[4].rotateOY(18.f);
+    require(pdSrc->applyPhysicalDelta(shadowAfter.data(), shadowAfter.size()),
+            "pdSrc applyPhysicalDelta must succeed");
+    pdSrc->clearPhysicalDelta();
+    require(!pdSrc->hasPhysicalDelta() && pdSrc->hasPhysicalDeltaAllocated(),
+            "cleared pdSrc still retains warmed physicalTr capacity");
+    require(!pdDst->hasPhysicalDeltaAllocated() && pdDst->physicalBufferBytes() == 0,
+            "cold pdDst must start without physicalTr");
+
+    *pdDst = *pdSrc;
+    require(!pdDst->hasPhysicalDeltaAllocated() && pdDst->physicalBufferBytes() == 0 &&
+            !pdDst->hasPhysicalDelta(),
+            "copy-assign from cleared physicalDelta into cold dst must leave physicalTr unallocated");
+    // Also check with pdDst blend already prepared so total copy-assign allocs == 0
+    pdDst->evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 5000, worldPos, 1);
+    pdDst->bind(ctx.renderRig.get(), &ctx.srcSkel);
+    uint64_t pdWarmCopyA = 0, pdWarmCopyB = 0;
+    {
+      ScopedAllocCounter c(pdWarmCopyA, pdWarmCopyB);
+      *pdDst = *pdSrc;
+    }
+    if(kCanCountAllocs)
+      require(pdWarmCopyA == 0 && pdWarmCopyB == 0,
+              "cleared physicalDelta copy-assign into cold-physicalTr dst must do 0 allocs");
+    require(!pdDst->hasPhysicalDeltaAllocated() && pdDst->physicalBufferBytes() == 0,
+            "warmed blend dst must still have 0 physicalBufferBytes");
+  }
+
+  // Mid-return copy/move while isReturning() == true and continuing blendReturnPalette
+  {
+    auto retSrc = std::make_unique<XsomaPose>();
+    retSrc->bind(ctx.renderRig.get(), &ctx.srcSkel);
+    retSrc->evaluateXsomaClip(loco.seq, *loco.clip, 0, true, 6000, worldPos, 1);
+    retSrc->beginReturnToLayer2B(6016, false, 180, false);
+    std::vector<Tempest::Matrix4x4> p0 = pal;
+    require(retSrc->blendReturnPalette(worldPos, p0.data(), p0.size(), 6032) && retSrc->isReturning(),
+            "retSrc must be mid-return after first blendReturnPalette tick");
+
+    XsomaPose retCopy(*retSrc);
+    require(retCopy.isReturning() && retCopy.hasReturnStateAllocated() &&
+            XsomaPoseSlabContract::returnPtr(retCopy) != XsomaPoseSlabContract::returnPtr(*retSrc),
+            "mid-return copy ctor must preserve isReturning() with independent ReturnState");
+
+    uint64_t retContA = 0, retContB = 0;
+    {
+      ScopedAllocCounter c(retContA, retContB);
+      std::vector<Tempest::Matrix4x4> pC = pal;
+      require(retCopy.blendReturnPalette(worldPos, pC.data(), pC.size(), 6048),
+              "copied pose must continue blendReturnPalette cleanly");
+
+      XsomaPose retMoved(std::move(*retSrc));
+      verifyMovedFromEmpty(*retSrc, "mid-return move-from must be empty");
+      require(retMoved.isReturning() && retMoved.hasReturnStateAllocated(),
+              "mid-return move-ctor must preserve isReturning()");
+      std::vector<Tempest::Matrix4x4> pM = pal;
+      require(retMoved.blendReturnPalette(worldPos, pM.data(), pM.size(), 6048),
+              "moved pose must continue blendReturnPalette cleanly");
+      for(size_t i = 0; i < 110; ++i)
+        require(matricesExact(pC[i], pM[i]), "mid-return copy vs moved blendReturnPalette must match");
+    }
+    if(kCanCountAllocs)
+      require(retContA == 0 && retContB == 0,
+              "continuing blendReturnPalette after mid-return copy/move must do 0 allocs");
+  }
   }
 
 // ============================================================================
@@ -3191,8 +3427,10 @@ void testParityVsBaseline() {
     customSamples[i] = slab->baseSamples()[i];
     customSamples[i].rotation.x += 0.05f;
     }
-  slab->evaluateClipSamples(customSamples.data(), customSamples.size(), true, 1120, worldPos0, {0.8f, 0.2f, 0.1f, 0.9f});
-  base->evaluateClipSamples(customSamples.data(), customSamples.size(), true, 1120, worldPos0, {0.8f, 0.2f, 0.1f, 0.9f});
+  slab->evaluateClipSamples(customSamples.data(), customSamples.size(), true, 1120, worldPos0,
+                            MotionMatchBank::FootContacts{true, false, false, true});
+  base->evaluateClipSamples(customSamples.data(), customSamples.size(), true, 1120, worldPos0,
+                            MotionMatchBank::FootContacts{true, false, false, true});
   verifyFullParity(*slab, *base, hands, "evaluateClipSamples parity");
 
   // evaluateXsomaClip with Root cancellation + haltSeq + cancelVerticalRootMotion + seqOrigin==0 & !=0
@@ -3342,6 +3580,75 @@ void testParityVsBaseline() {
   slab->bind(ctx110.renderRig.get(), nullptr);
   base->bind(ctx110.renderRig.get(), nullptr);
   verifyFullParity(*slab, *base, hands, "rebind null shadow parity");
+
+  // importWorldPalette() -> evaluateMotionMatch(switched true/false) & evaluateClipSamples(switched true/false)
+  for(bool sw : {false, true}) {
+    auto sMm = std::make_unique<XsomaPose>();
+    auto bMm = std::make_unique<BaselineInlineXsomaPose>();
+    sMm->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    bMm->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    sMm->importWorldPalette(worldPos0, palS.data(), palS.size(), 2000);
+    bMm->importWorldPalette(worldPos0, palB.data(), palB.size(), 2000);
+    auto st = matcher.step(1.f / 60.f, mmQuery, sw);
+    st.switched = sw;
+    sMm->evaluateMotionMatch(matcher, st, 2016, worldPos0);
+    bMm->evaluateMotionMatch(matcher, st, 2016, worldPos0);
+    verifyFullParity(*sMm, *bMm, hands, "importWorldPalette->evaluateMotionMatch parity");
+
+    auto sCs = std::make_unique<XsomaPose>();
+    auto bCs = std::make_unique<BaselineInlineXsomaPose>();
+    sCs->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    bCs->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    sCs->importWorldPalette(worldPos0, palS.data(), palS.size(), 2000);
+    bCs->importWorldPalette(worldPos0, palB.data(), palB.size(), 2000);
+    sCs->evaluateClipSamples(customSamples.data(), customSamples.size(), sw, 2016, worldPos0,
+                             MotionMatchBank::FootContacts{false, true, true, false});
+    bCs->evaluateClipSamples(customSamples.data(), customSamples.size(), sw, 2016, worldPos0,
+                             MotionMatchBank::FootContacts{false, true, true, false});
+    verifyFullParity(*sCs, *bCs, hands, "importWorldPalette->evaluateClipSamples parity");
+    }
+
+  // Mid-return copy/move blendReturnPalette parity & mid-return interruption with evaluateXsomaClip
+  {
+    auto sRet = std::make_unique<XsomaPose>();
+    auto bRet = std::make_unique<BaselineInlineXsomaPose>();
+    sRet->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    bRet->bind(ctx110.renderRig.get(), &ctx110.srcSkel);
+    sRet->evaluateXsomaClip(locoMove.seq, *locoMove.clip, 0, true, 3000, worldPos0, 1);
+    bRet->evaluateXsomaClip(locoMove.seq, *locoMove.clip, 0, true, 3000, worldPos0, 1);
+    sRet->beginReturnToLayer2B(3016, false, 180, false);
+    bRet->beginReturnToLayer2B(3016, false, 180, false);
+
+    std::vector<Tempest::Matrix4x4> pS = palS, pB = palB;
+    require(sRet->blendReturnPalette(worldPos0, pS.data(), pS.size(), 3032) ==
+            bRet->blendReturnPalette(worldPos0, pB.data(), pB.size(), 3032),
+            "mid-return step 1 bool parity");
+
+    XsomaPose sRetCopy(*sRet);
+    BaselineInlineXsomaPose bRetCopy(*bRet);
+    for(size_t i = 0; i < 110; ++i)
+      pS[i] = pB[i] = worldPos0 * ctx110.rigSkel().tr[i];
+    require(sRetCopy.blendReturnPalette(worldPos0, pS.data(), pS.size(), 3048) ==
+            bRetCopy.blendReturnPalette(worldPos0, pB.data(), pB.size(), 3048),
+            "mid-return copy blendReturnPalette bool parity");
+    for(size_t i = 0; i < 110; ++i)
+      require(matricesExact(pS[i], pB[i]), "mid-return copy blendReturnPalette matrix parity");
+
+    XsomaPose sRetMoved(std::move(*sRet));
+    BaselineInlineXsomaPose bRetMoved(std::move(*bRet));
+    for(size_t i = 0; i < 110; ++i)
+      pS[i] = pB[i] = worldPos0 * ctx110.rigSkel().tr[i];
+    require(sRetMoved.blendReturnPalette(worldPos0, pS.data(), pS.size(), 3064) ==
+            bRetMoved.blendReturnPalette(worldPos0, pB.data(), pB.size(), 3064),
+            "mid-return move blendReturnPalette bool parity");
+    for(size_t i = 0; i < 110; ++i)
+      require(matricesExact(pS[i], pB[i]), "mid-return move blendReturnPalette matrix parity");
+
+    // Interrupt mid-return with evaluateXsomaClip
+    sRetMoved.evaluateXsomaClip(locoMove.seq, *locoMove.clip, 40, true, 3080, worldPos0, 2);
+    bRetMoved.evaluateXsomaClip(locoMove.seq, *locoMove.clip, 40, true, 3080, worldPos0, 2);
+    verifyFullParity(sRetMoved, bRetMoved, hands, "mid-return interrupt with evaluateXsomaClip parity");
+  }
   }
 
 // ============================================================================
