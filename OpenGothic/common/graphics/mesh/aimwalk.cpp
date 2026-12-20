@@ -265,16 +265,45 @@ std::shared_ptr<const AimWalk::Rig> AimWalk::buildRig(const Skeleton* sk) {
   return built;
   }
 
-void AimWalk::setSkeleton(const Skeleton* sk) {
-  *this = AimWalk();
+std::shared_ptr<const AimWalk::Rig> AimWalk::cachedRig(const Skeleton* sk) {
   if(sk==nullptr)
-    return;
-
-  rig = sk->aimWalkRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    return nullptr;
+  return sk->aimWalkRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
     auto built = buildRig(sk);
     outBytes = built ? built->memoryBytes() : 0;
     return built;
     });
+  }
+
+bool AimWalk::isValidFor(const Skeleton* sk) {
+  return cachedRig(sk)!=nullptr;
+  }
+
+bool AimWalk::isUsableSequence(const Skeleton* sk, const Animation::Sequence* legs) {
+  if(legs==nullptr || legs->data==nullptr)
+    return false;
+  const auto& d = *legs->data;
+  if(d.numFrames<2 || !std::isfinite(d.fpsRate) || !(d.fpsRate>0.f) ||
+     d.samples.size()<size_t(d.numFrames)*d.nodeIndex.size())
+    return false;
+  const auto r = cachedRig(sk);
+  if(r==nullptr)
+    return false;
+  bool hasRoot = false, hasPelvis = false;
+  for(const uint32_t idx:d.nodeIndex) {
+    if(size_t(idx)==r->root)
+      hasRoot = true;
+    if(size_t(idx)==r->pelvis)
+      hasPelvis = true;
+    if(hasRoot && hasPelvis)
+      return true;
+    }
+  return false;
+  }
+
+void AimWalk::setSkeleton(const Skeleton* sk) {
+  *this = AimWalk();
+  rig = cachedRig(sk);
   }
 
 float AimWalk::cycle() const {
@@ -646,4 +675,10 @@ void AimWalk::probe(Probe& p) const {
   p.twist  = twist;
   p.chest  = chest;
   p.drop   = drop;
+  }
+
+void AimWalk::probeDefault(const Skeleton* sk, Probe& p) {
+  AimWalk def;
+  def.rig = cachedRig(sk);
+  def.probe(p);
   }

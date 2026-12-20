@@ -1051,8 +1051,8 @@ bool MdlVisual::updateAnimation(Npc* npc, Interactive* mobsi, World& world, uint
       pose.setHalt(halt>0.f ? solver.solveAnim(AnimationSolver::Idle,npc->weaponState(),npc->walkMode(),pose) : nullptr,halt);
     }
   if(npc!=nullptr) {
-    pose.bowDrawIk().setTrackMetrics(npc->isPlayer());
-    pose.aimIk().setTrackMetrics(npc->isPlayer() || npc==Aim::probeNpc);
+    pose.setBowDrawTrackMetrics(npc->isPlayer());
+    pose.setAimTrackMetrics(npc->isPlayer() || npc==Aim::probeNpc);
     pose.footIk().setCaptureAnkles(!npc->usesSimplifiedMovement());
     if(groomRig && !groomRig->hairV2.view.isEmpty())
       groomRig->hairV2.view.setWaterImmersion(npc->isDive() ? 1.f : (npc->isSwim() ? 0.9f : 0.f));

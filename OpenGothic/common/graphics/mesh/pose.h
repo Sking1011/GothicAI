@@ -25,6 +25,7 @@ class Skeleton;
 class SaveArchive;
 class AnimationSolver;
 class RenderRig;
+class BowDrawContract;
 
 class Pose final {
   public:
@@ -149,8 +150,17 @@ class Pose final {
     const Gaze&        gazeIk() const { return gaze; }
     bool               updateGaze(const Gaze::Input& in);
     Lean&              leanIk() { return lean; }
-    Aim&               aimIk() { return aim; }
-    const Aim&         aimIk() const { return aim; }
+    const Aim&         aimIk() const;
+    bool               isAimValid() const;
+    void               setAimTrackMetrics(bool v);
+    void               probeAim(Aim::Probe& p) const;
+    Tempest::Vec3      aimHeadAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                                 const Tempest::Vec3& dir, float angle) const;
+    Tempest::Vec3      aimArrowAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                                  const Tempest::Vec3& dir, float angle) const;
+    Aim::LeanResult    aimLeanNeeded(const DynamicWorld* physics, const Tempest::Vec3& origin, float rotation,
+                                     const Tempest::Vec3& lookDirection, const Tempest::Vec3& shotDirection,
+                                     float down, const Aim::LeanEdge& edge) const;
     bool               updateAim(const Aim::Input& in);
     // How far the animation of that name has played, 0..1; -1: it does not play
     float              animProgress(std::string_view name, uint64_t tickCount) const;
@@ -169,13 +179,19 @@ class Pose final {
     // their events, windows and root motion hold with them. Then the rest of a one-off animation
     // plays a little faster and ends when it would have without the hold
     void               hitStop(uint64_t until, float k);
-    BowDraw&           bowDrawIk() { return bowDraw; }
-    AimWalk&           aimWalk() { return walk; }
-    const AimWalk&     aimWalk() const { return walk; }
+    const BowDraw&     bowDrawIk() const;
+    bool               isBowDrawValid() const;
+    void               setBowDrawTrackMetrics(bool v);
+    void               probeBowDraw(BowDraw::Probe& p) const;
+    const AimWalk&     aimWalk() const;
+    bool               isAimWalkValid() const;
+    void               probeAimWalk(AimWalk::Probe& p) const;
     bool               updateAimWalk(const AimWalk::Input& in);
     bool               updateBowDraw(const BowDraw::Input& in);
-    const QuiverHand&  quiverHandIk() const { return qhand; }
+    const QuiverHand&  quiverHandIk() const;
+    bool               isQuiverHandValid() const;
     bool               updateQuiverHand(const QuiverHand::Input& in);
+    bool               hasArcheryIkAllocated() const { return bool(archery); }
     Flinch&            flinchIk() { return flinch; }
     bool               updateFlinch(const Flinch::Input& in);
     Reach&             reachIk() { return reach; }
@@ -269,6 +285,7 @@ class Pose final {
 
   private:
     friend class PoseOriginReplayContract;
+    friend class BowDrawContract;
     // This tag is intentionally not defaulted: the ordinary public copy constructor
     // still copies the complete animation/recovery state.
     struct OriginReplayTag {};
@@ -357,6 +374,8 @@ class Pose final {
     const RenderRig*                xsomaShadowRig=nullptr;
     const Skeleton*                 xsomaShadowSkel=nullptr;
     bool                            useXsomaSidecars=false;
+    bool                            trackAimMetrics=true;
+    bool                            trackBowDrawMetrics=true;
     std::vector<Layer>              lay;
     const Animation::Sequence*      rotation=nullptr;
     int32_t                         itemUseSt     = 0;
@@ -402,14 +421,32 @@ class Pose final {
     Gaze                            gaze;
     Lean                            lean;
     AnimBlend                       blend;
-    Aim                             aim;
-    AimWalk                         walk;
-    BowDraw                         bowDraw;
-    QuiverHand                      qhand;
     Flinch                          flinch;
     Reach                           reach;
     const Animation::Sequence*      haltSeq = nullptr;
     float                           haltK   = 0;
+
+    struct ArcheryIkState;
+    struct ArcheryIkPtr final {
+      std::unique_ptr<ArcheryIkState> ptr;
+
+      ArcheryIkPtr() = default;
+      ~ArcheryIkPtr();
+      ArcheryIkPtr(const ArcheryIkPtr& other);
+      ArcheryIkPtr& operator=(const ArcheryIkPtr& other);
+      ArcheryIkPtr(ArcheryIkPtr&& other) noexcept;
+      ArcheryIkPtr& operator=(ArcheryIkPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      ArcheryIkState* get() const noexcept { return ptr.get(); }
+      ArcheryIkState* operator->() const noexcept { return ptr.get(); }
+      ArcheryIkState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      ArcheryIkState& ensure();
+      };
+
+    ArcheryIkState& ensureArchery();
+    BowDraw&        mutableBowDrawForContract();
 
     struct RagdollState;
     struct RagdollPtr final {
@@ -459,6 +496,7 @@ class Pose final {
       void allocate(size_t cap);
       };
 
+    ArcheryIkPtr                    archery;
     RagdollPtr                      ragdoll;
 
     size_t                          numBones = 0;

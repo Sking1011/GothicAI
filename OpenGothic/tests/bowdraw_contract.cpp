@@ -53,6 +53,10 @@ class BowDrawContract final {
         bd.ownRel.resize(bd.rigNodeCount());
       }
 
+    static void forceEagerBuffers(Pose& pose) {
+      forceEagerBuffers(pose.mutableBowDrawForContract());
+      }
+
     static size_t heldSize(const BowDraw& bd) { return bd.heldRel.size(); }
     static size_t ownSize(const BowDraw& bd) { return bd.ownRel.size(); }
     static size_t heldCap(const BowDraw& bd) { return bd.heldRel.capacity(); }
@@ -387,14 +391,19 @@ void testIdleAndNonBowPaths() {
     Pose pose;
     pose.setSkeleton(&skel65);
     pose.setObjectMatrix(obj, true);
-    pose.bowDrawIk().setTrackMetrics(track);
-    require(pose.bowDrawIk().isValid(), "Pose bound to 65-bone rig must have valid BowDraw");
+    pose.setBowDrawTrackMetrics(track);
+    require(pose.isBowDrawValid() && !pose.hasArcheryIkAllocated(),
+            "Pose bound to 65-bone rig must have valid BowDraw without allocating ArcheryIkState");
     require(BowDrawContract::heldCap(pose.bowDrawIk()) == 0 && BowDrawContract::ownCap(pose.bowDrawIk()) == 0,
             "Pose::setSkeleton must keep zero BowDraw matrix heap capacity");
     pose.updateBowDraw(idle);
     pose.update(1000, true);
+    require(!pose.hasArcheryIkAllocated(),
+            "Pose::updateBowDraw/update on idle must keep ArcheryIkState unallocated");
     pose.updateBowDraw(nonBow);
     pose.update(1016, true);
+    require(!pose.hasArcheryIkAllocated(),
+            "Pose::updateBowDraw/update on non-bow must keep ArcheryIkState unallocated");
     pose.updateBowDraw(raise);
     pose.update(1032, true);
     require(BowDrawContract::heldCap(pose.bowDrawIk()) == 0 && BowDrawContract::ownCap(pose.bowDrawIk()) == 0,
@@ -891,7 +900,7 @@ void testCopyAssignAndPoseIntegration() {
     Pose lazyPose, eagerPose;
     lazyPose.setSkeleton(&skel);
     eagerPose.setSkeleton(&skel);
-    BowDrawContract::forceEagerBuffers(eagerPose.bowDrawIk());
+    BowDrawContract::forceEagerBuffers(eagerPose);
     lazyPose.setObjectMatrix(obj, true);
     eagerPose.setObjectMatrix(obj, true);
     lazyPose.setHeadRotation(7.f, -11.f);
@@ -935,7 +944,7 @@ void testCopyAssignAndPoseIntegration() {
       Pose lazyAim, eagerAim;
       lazyAim.setSkeleton(&skel);
       eagerAim.setSkeleton(&skel);
-      BowDrawContract::forceEagerBuffers(eagerAim.bowDrawIk());
+      BowDrawContract::forceEagerBuffers(eagerAim);
       lazyAim.setObjectMatrix(obj, true);
       eagerAim.setObjectMatrix(obj, true);
       lazyAim.update(3000, true);

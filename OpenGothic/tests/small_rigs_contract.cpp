@@ -2579,21 +2579,21 @@ void testFootprintAndAllocationSharing() {
     Pose p1, p2, pPrimerB;
     p1.setSkeleton(&skel45_a);
     p2.setSkeleton(&skel45_a);
-    // Prime all 9 IK rig caches on skel45_b.
+    // Prime all 9 IK rig caches on skel45_b (including Aim/QuiverHand without allocating ArcheryIkState).
     pPrimerB.setSkeleton(&skel45_b);
+    require(pPrimerB.isAimValid() && pPrimerB.isQuiverHandValid() && !pPrimerB.hasArcheryIkAllocated(),
+            "priming Aim/QuiverHand validity on skel45_b must not allocate ArcheryIkState");
 
     require(SmallRigsContract::rigPtr(p1.gazeIk()) == SmallRigsContract::rigPtr(g45_1) &&
             SmallRigsContract::rigPtr(p1.flinchIk()) == SmallRigsContract::rigPtr(f45_1) &&
             SmallRigsContract::rigPtr(p1.leanIk()) == SmallRigsContract::rigPtr(l45_1) &&
-            SmallRigsContract::rigPtr(p1.aimIk()) == SmallRigsContract::rigPtr(a45_1) &&
-            SmallRigsContract::rigPtr(p1.quiverHandIk()) == SmallRigsContract::rigPtr(q45_1),
-            "Pose must share Skeleton's 5 cached Rig*s with standalone instances");
+            p1.isAimValid() && p1.isQuiverHandValid() && !p1.hasArcheryIkAllocated(),
+            "Pose must share Skeleton's non-archery Rig*s and validate Aim/QuiverHand without allocating ArcheryIkState");
     require(SmallRigsContract::rigPtr(p2.gazeIk()) == SmallRigsContract::rigPtr(g45_1) &&
             SmallRigsContract::rigPtr(p2.flinchIk()) == SmallRigsContract::rigPtr(f45_1) &&
             SmallRigsContract::rigPtr(p2.leanIk()) == SmallRigsContract::rigPtr(l45_1) &&
-            SmallRigsContract::rigPtr(p2.aimIk()) == SmallRigsContract::rigPtr(a45_1) &&
-            SmallRigsContract::rigPtr(p2.quiverHandIk()) == SmallRigsContract::rigPtr(q45_1),
-            "second Pose must share exact Rig*s");
+            p2.isAimValid() && p2.isQuiverHandValid() && !p2.hasArcheryIkAllocated(),
+            "second Pose must share exact Rig*s and keep ArcheryIkState unallocated");
 
     uint64_t samePoseAllocs = 0, samePoseBytes = 0;
     {
@@ -2615,9 +2615,8 @@ void testFootprintAndAllocationSharing() {
     require(SmallRigsContract::rigPtr(p1.gazeIk()) == SmallRigsContract::rigPtr(pPrimerB.gazeIk()) &&
             SmallRigsContract::rigPtr(p1.flinchIk()) == SmallRigsContract::rigPtr(pPrimerB.flinchIk()) &&
             SmallRigsContract::rigPtr(p1.leanIk()) == SmallRigsContract::rigPtr(pPrimerB.leanIk()) &&
-            SmallRigsContract::rigPtr(p1.aimIk()) == SmallRigsContract::rigPtr(pPrimerB.aimIk()) &&
-            SmallRigsContract::rigPtr(p1.quiverHandIk()) == SmallRigsContract::rigPtr(pPrimerB.quiverHandIk()),
-            "cross-skeleton warm Pose::setSkeleton() must switch to skel45_b's cached Rig*s");
+            p1.isAimValid() && p1.isQuiverHandValid() && !p1.hasArcheryIkAllocated(),
+            "cross-skeleton warm Pose::setSkeleton() must switch to skel45_b's cached Rig*s without allocating ArcheryIkState");
 
     // Bound-idle Pose copy assignment (p2 on skel45_a = p1 on skel45_b, matching 45 bones) -> 0 total allocs
     uint64_t poseAssignAllocs = 0, poseAssignBytes = 0;
@@ -2631,9 +2630,8 @@ void testFootprintAndAllocationSharing() {
     require(SmallRigsContract::rigPtr(p2.gazeIk()) == SmallRigsContract::rigPtr(p1.gazeIk()) &&
             SmallRigsContract::rigPtr(p2.flinchIk()) == SmallRigsContract::rigPtr(p1.flinchIk()) &&
             SmallRigsContract::rigPtr(p2.leanIk()) == SmallRigsContract::rigPtr(p1.leanIk()) &&
-            SmallRigsContract::rigPtr(p2.aimIk()) == SmallRigsContract::rigPtr(p1.aimIk()) &&
-            SmallRigsContract::rigPtr(p2.quiverHandIk()) == SmallRigsContract::rigPtr(p1.quiverHandIk()),
-            "Pose copy assignment must share all 5 Rig*s");
+            p2.isAimValid() && p2.isQuiverHandValid() && !p2.hasArcheryIkAllocated(),
+            "Pose copy assignment must share non-archery Rig*s and keep ArcheryIkState unallocated");
 
     // Bound-idle Pose copy ctor -> 0 IK-subtree allocations (only 1 BoneSlab + 4 AnimBlend vectors)
     uint64_t poseCopyCtorAllocs = 0, poseCopyCtorBytes = 0;
@@ -2644,13 +2642,41 @@ void testFootprintAndAllocationSharing() {
       require(SmallRigsContract::rigPtr(localCopy.gazeIk()) == SmallRigsContract::rigPtr(p1.gazeIk()) &&
               SmallRigsContract::rigPtr(localCopy.flinchIk()) == SmallRigsContract::rigPtr(p1.flinchIk()) &&
               SmallRigsContract::rigPtr(localCopy.leanIk()) == SmallRigsContract::rigPtr(p1.leanIk()) &&
-              SmallRigsContract::rigPtr(localCopy.aimIk()) == SmallRigsContract::rigPtr(p1.aimIk()) &&
-              SmallRigsContract::rigPtr(localCopy.quiverHandIk()) == SmallRigsContract::rigPtr(p1.quiverHandIk()),
-              "Pose copy ctor must share all 5 Rig*s");
+              localCopy.isAimValid() && localCopy.isQuiverHandValid() && !localCopy.hasArcheryIkAllocated(),
+              "Pose copy ctor must share non-archery Rig*s and keep ArcheryIkState unallocated");
     }
     if(kCanCountAllocs)
       require(poseCopyCtorAllocs <= 5 && poseCopyCtorBytes > 0,
               "bound-idle Pose copy ctor must allocate only BoneSlab + AnimBlend (0 IK-subtree allocs)");
+
+    // Active Pose Aim & QuiverHand Rig* sharing across instances and copies
+    Aim::Input aIn{};
+    aIn.active = true; aIn.arrow = false; aIn.manual = true;
+    aIn.forward = {0.f, 0.f, 1.f}; aIn.dir = {0.3f, -0.4f, 0.85f};
+    aIn.lean = 0.4f; aIn.dt = 100;
+    QuiverHand::Input qIn{};
+    qIn.weight = 0.9f;
+    qIn.grip   = makeOffset(-15.f, -12.f, -14.f);
+
+    Pose pActiveA;
+    pActiveA.setSkeleton(&skel45_a);
+    require(pActiveA.updateAim(aIn) && pActiveA.updateQuiverHand(qIn) && pActiveA.hasArcheryIkAllocated(),
+            "active Aim/QuiverHand updates on skel45_a must allocate ArcheryIkState");
+    require(SmallRigsContract::rigPtr(pActiveA.aimIk()) == SmallRigsContract::rigPtr(a45_1) &&
+            SmallRigsContract::rigPtr(pActiveA.quiverHandIk()) == SmallRigsContract::rigPtr(q45_1),
+            "active Pose must share skel45_a's cached Aim::Rig* and QuiverHand::Rig*");
+
+    require(p1.updateAim(aIn) && p1.updateQuiverHand(qIn) &&
+            pPrimerB.updateAim(aIn) && pPrimerB.updateQuiverHand(qIn),
+            "active Aim/QuiverHand updates on skel45_b must succeed");
+    require(SmallRigsContract::rigPtr(p1.aimIk()) == SmallRigsContract::rigPtr(pPrimerB.aimIk()) &&
+            SmallRigsContract::rigPtr(p1.quiverHandIk()) == SmallRigsContract::rigPtr(pPrimerB.quiverHandIk()),
+            "cross-skeleton warm Pose::setSkeleton() must switch active Pose to skel45_b's cached Aim/QuiverHand Rig*s");
+    Pose activeCopy(p1);
+    require(activeCopy.hasArcheryIkAllocated() &&
+            SmallRigsContract::rigPtr(activeCopy.aimIk()) == SmallRigsContract::rigPtr(p1.aimIk()) &&
+            SmallRigsContract::rigPtr(activeCopy.quiverHandIk()) == SmallRigsContract::rigPtr(p1.quiverHandIk()),
+            "active Pose copy ctor must share Aim::Rig* and QuiverHand::Rig*");
   }
 
   // 0-alloc rejection: nullptr, empty, 1-node, 65536-node, empty tr (Aim), missing/broken/self-parent/2-node cycle
@@ -3436,14 +3462,18 @@ void testSubtreeAndFunctionalParity() {
     require(pLoaded.gazeIk().isValid() && !pLoaded.gazeIk().isActive() &&
             pLoaded.flinchIk().isValid() && !pLoaded.flinchIk().isActive() &&
             pLoaded.leanIk().isValid() && !pLoaded.leanIk().isActive() &&
-            pLoaded.aimIk().isValid() && !pLoaded.aimIk().isActive() &&
-            pLoaded.quiverHandIk().isValid() && pLoaded.quiverHandIk().weight() == 0.f &&
+            !pLoaded.hasArcheryIkAllocated() &&
+            pLoaded.isAimValid() && !pLoaded.aimIk().isActive() &&
+            pLoaded.isQuiverHandValid() && pLoaded.quiverHandIk().weight() == 0.f &&
             SmallRigsContract::rigPtr(pLoaded.gazeIk()) == SmallRigsContract::rigPtr(pActive.gazeIk()) &&
             SmallRigsContract::rigPtr(pLoaded.flinchIk()) == SmallRigsContract::rigPtr(pActive.flinchIk()) &&
-            SmallRigsContract::rigPtr(pLoaded.leanIk()) == SmallRigsContract::rigPtr(pActive.leanIk()) &&
+            SmallRigsContract::rigPtr(pLoaded.leanIk()) == SmallRigsContract::rigPtr(pActive.leanIk()),
+            "loaded Pose must retain shared valid Rigs with reset transient runtime state");
+    require(pLoaded.updateAim(aIn) && pLoaded.updateQuiverHand(qIn) &&
+            pLoaded.hasArcheryIkAllocated() &&
             SmallRigsContract::rigPtr(pLoaded.aimIk()) == SmallRigsContract::rigPtr(pActive.aimIk()) &&
             SmallRigsContract::rigPtr(pLoaded.quiverHandIk()) == SmallRigsContract::rigPtr(pActive.quiverHandIk()),
-            "loaded Pose must retain shared valid Rigs with reset transient runtime state");
+            "reactivated loaded Pose must share Skeleton's cached Aim::Rig and QuiverHand::Rig");
   }
   }
 

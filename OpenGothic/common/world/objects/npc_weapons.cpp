@@ -344,29 +344,31 @@ Vec3 Npc::aimLeanDirection(const Vec3& target) const {
 Vec3 Npc::aimHead(const Vec3& target, float angle) const {
   const float a = rotationRad();
   const Vec3 f = {std::cos(a),0,std::sin(a)};
-  return visual.pose().aimIk().headAt(position(),f,aimLeanDirection(target),angle);
+  return visual.pose().aimHeadAt(position(),f,aimLeanDirection(target),angle);
   }
 
 Vec3 Npc::aimCurrentHead() const {
   const auto& mt = visual.transform();
-  const auto& aim = visual.pose().aimIk();
-  return aim.headAt(Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
-                    Vec3(mt.at(2,0),0,mt.at(2,2)),aim.appliedDirection(),aim.appliedLean());
+  const auto& pose = visual.pose();
+  const auto& aim = pose.aimIk();
+  return pose.aimHeadAt(Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
+                        Vec3(mt.at(2,0),0,mt.at(2,2)),aim.appliedDirection(),aim.appliedLean());
   }
 
 Vec3 Npc::aimLeanShift() const {
   const auto& mt = visual.transform();
-  const auto& aim = visual.pose().aimIk();
+  const auto& pose = visual.pose();
+  const auto& aim = pose.aimIk();
   const Vec3 origin(mt.at(3,0),mt.at(3,1),mt.at(3,2));
   const Vec3 facing(mt.at(2,0),0,mt.at(2,2));
-  return aim.headAt(origin,facing,aim.appliedDirection(),aim.appliedLean())-
-         aim.headAt(origin,facing,aim.appliedDirection(),0.f);
+  return pose.aimHeadAt(origin,facing,aim.appliedDirection(),aim.appliedLean())-
+         pose.aimHeadAt(origin,facing,aim.appliedDirection(),0.f);
   }
 
 Vec3 Npc::aimArrow(const Vec3& target, float angle) const {
   const float a = rotationRad();
   const Vec3 f(std::cos(a),0,std::sin(a));
-  return visual.pose().aimIk().arrowAt(position(),f,aimLeanDirection(target),angle);
+  return visual.pose().aimArrowAt(position(),f,aimLeanDirection(target),angle);
   }
 
 Aim::LeanEdge Npc::aimEdge(const Vec3& direction, float range) const {
@@ -383,5 +385,5 @@ Aim::LeanResult Npc::aimLean(const Vec3& target, bool manual) const {
     }
   const auto look = aimLookAt(target);
   const float down = -std::atan2(look.y,std::sqrt(look.x*look.x+look.z*look.z));
-  return visual.pose().aimIk().leanNeeded(world().physic(),position(),rotationRad(),look,look,down,aimEdge(look));
+  return visual.pose().aimLeanNeeded(world().physic(),position(),rotationRad(),look,look,down,aimEdge(look));
   }

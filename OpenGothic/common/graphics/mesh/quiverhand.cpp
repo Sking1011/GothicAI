@@ -102,15 +102,23 @@ std::shared_ptr<const QuiverHand::Rig> QuiverHand::buildRig(const Skeleton* sk) 
   return built;
   }
 
-void QuiverHand::setSkeleton(const Skeleton* sk) {
-  *this = QuiverHand();
+std::shared_ptr<const QuiverHand::Rig> QuiverHand::cachedRig(const Skeleton* sk) {
   if(sk==nullptr)
-    return;
-  rig = sk->quiverHandRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    return nullptr;
+  return sk->quiverHandRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
     auto built = buildRig(sk);
     outBytes = built ? built->memoryBytes() : 0;
     return built;
     });
+  }
+
+bool QuiverHand::isValidFor(const Skeleton* sk) {
+  return cachedRig(sk)!=nullptr;
+  }
+
+void QuiverHand::setSkeleton(const Skeleton* sk) {
+  *this = QuiverHand();
+  rig = cachedRig(sk);
   }
 
 bool QuiverHand::update(const Input& i) {

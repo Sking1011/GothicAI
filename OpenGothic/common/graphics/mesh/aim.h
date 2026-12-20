@@ -111,6 +111,7 @@ class Aim final {
     static void    setEnabled(bool e);
 
     void           setSkeleton(const Skeleton* sk);
+    static bool    isValidFor(const Skeleton* sk);
     bool           isValid() const { return rig != nullptr; }
     bool           isActive() const {
       return rig != nullptr &&
@@ -134,6 +135,16 @@ class Aim final {
     void           finish(const Tempest::Matrix4x4* tr, size_t numBones, const Tempest::Vec3& origin,
                           const Tempest::Vec3& facing, const Tempest::Vec3& seen = {});
     void           probe(Probe& p) const;
+    static void    probeDefault(const Skeleton* sk, Probe& p);
+    static Tempest::Vec3 headAtDefault(const Skeleton* sk, const Tempest::Vec3& origin,
+                                       const Tempest::Vec3& facing, const Tempest::Vec3& dir, float angle);
+    static Tempest::Vec3 arrowAtDefault(const Skeleton* sk, const Tempest::Vec3& origin,
+                                        const Tempest::Vec3& facing, const Tempest::Vec3& dir, float angle);
+    static LeanResult    leanNeededDefault(const Skeleton* sk, const DynamicWorld* physics,
+                                           const Tempest::Vec3& origin, float rotation,
+                                           const Tempest::Vec3& lookDirection,
+                                           const Tempest::Vec3& shotDirection, float down,
+                                           const LeanEdge& edge);
 
     static Probe       playerProbe;   // filled every frame for the hero
     static Probe       subjectProbe;  // and for the npc the test bench watches
@@ -144,6 +155,8 @@ class Aim final {
     friend struct SmallRigsContract;
     struct Rig;
     static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static std::shared_ptr<const Rig> cachedRig(const Skeleton* sk);
+    void                              bindRig(std::shared_ptr<const Rig> r);
 
     Tempest::Vec3       arrowOf(const Tempest::Matrix4x4* tr) const;
     Tempest::Vec3       pointAt(const Tempest::Vec3& point, const Tempest::Vec3& origin,

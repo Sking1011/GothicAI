@@ -462,15 +462,18 @@ std::shared_ptr<const Aim::Rig> Aim::buildRig(const Skeleton* sk) {
   return built;
   }
 
-void Aim::setSkeleton(const Skeleton* sk) {
-  *this = Aim();
+std::shared_ptr<const Aim::Rig> Aim::cachedRig(const Skeleton* sk) {
   if(sk==nullptr)
-    return;
-  rig = sk->aimRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
+    return nullptr;
+  return sk->aimRigCache().getOrBuild<Rig>([sk](size_t& outBytes) {
     auto built = buildRig(sk);
     outBytes = built ? built->memoryBytes() : 0;
     return built;
     });
+  }
+
+void Aim::bindRig(std::shared_ptr<const Rig> r) {
+  rig = std::move(r);
   if(rig!=nullptr) {
     baseSpine  = rig->baseSpine;
     baseWaist  = rig->baseWaist;
@@ -479,6 +482,41 @@ void Aim::setSkeleton(const Skeleton* sk) {
     baseSlot   = rig->baseSlot;
     slotInArms = rig->defaultSlotInArms;
     }
+  }
+
+bool Aim::isValidFor(const Skeleton* sk) {
+  return cachedRig(sk)!=nullptr;
+  }
+
+void Aim::setSkeleton(const Skeleton* sk) {
+  *this = Aim();
+  bindRig(cachedRig(sk));
+  }
+
+void Aim::probeDefault(const Skeleton* sk, Probe& p) {
+  Aim def;
+  def.bindRig(cachedRig(sk));
+  def.probe(p);
+  }
+
+Vec3 Aim::headAtDefault(const Skeleton* sk, const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
+  Aim def;
+  def.bindRig(cachedRig(sk));
+  return def.headAt(origin,facing,dir,angle);
+  }
+
+Vec3 Aim::arrowAtDefault(const Skeleton* sk, const Vec3& origin, const Vec3& facing, const Vec3& dir, float angle) {
+  Aim def;
+  def.bindRig(cachedRig(sk));
+  return def.arrowAt(origin,facing,dir,angle);
+  }
+
+Aim::LeanResult Aim::leanNeededDefault(const Skeleton* sk, const DynamicWorld* physics, const Vec3& origin,
+                                       float rotation, const Vec3& lookDirection, const Vec3& shotDirection,
+                                       float down, const LeanEdge& edge) {
+  Aim def;
+  def.bindRig(cachedRig(sk));
+  return def.leanNeeded(physics,origin,rotation,lookDirection,shotDirection,down,edge);
   }
 
 bool Aim::update(const Input& in) {

@@ -73,54 +73,57 @@ class PoseOriginReplayContract final {
         pose.bones.growPreserve(bone+1);
       pose.bones.tr[bone]=value;
       }
-    static size_t bowHeldCap(const Pose& pose) { return pose.bowDraw.heldRel.capacity(); }
-    static size_t bowOwnCap(const Pose& pose) { return pose.bowDraw.ownRel.capacity(); }
-    static bool bowOwnHeld(const Pose& pose) { return pose.bowDraw.ownHeld; }
-    static bool bowOwnStarted(const Pose& pose) { return pose.bowDraw.ownStarted; }
-    static bool bowLeadFrozen(const Pose& pose) { return pose.bowDraw.leadFrozen; }
-    static const BowDraw::Probe& bowRq(const Pose& pose) { return pose.bowDraw.rq; }
+    static size_t bowHeldCap(const Pose& pose) { return pose.bowDrawIk().heldRel.capacity(); }
+    static size_t bowOwnCap(const Pose& pose) { return pose.bowDrawIk().ownRel.capacity(); }
+    static bool bowOwnHeld(const Pose& pose) { return pose.bowDrawIk().ownHeld; }
+    static bool bowOwnStarted(const Pose& pose) { return pose.bowDrawIk().ownStarted; }
+    static bool bowLeadFrozen(const Pose& pose) { return pose.bowDrawIk().leadFrozen; }
+    static const BowDraw::Probe& bowRq(const Pose& pose) { return pose.bowDrawIk().rq; }
 
     static void verifyBowDrawReplay(const Pose& source, Pose& scratchPose, bool expectPopulated,
                                       bool scratchWasDirty) {
       const auto expected=legacy(source);
       auto checkCopy=[&](Pose& scratch, const char* label, bool checkZeroCapWhenEmpty) {
+        const auto& sBow = scratch.bowDrawIk();
+        const auto& srcBow = source.bowDrawIk();
         const bool sameData=
-          (scratch.bowDraw.heldRel.size()==source.bowDraw.heldRel.size()) &&
-          (scratch.bowDraw.ownRel.size()==source.bowDraw.ownRel.size()) &&
-          (scratch.bowDraw.held==source.bowDraw.held) &&
-          (scratch.bowDraw.ownHeld==source.bowDraw.ownHeld) &&
-          (scratch.bowDraw.ownStarted==source.bowDraw.ownStarted) &&
-          (scratch.bowDraw.leadFrozen==source.bowDraw.leadFrozen) &&
-          (std::memcmp(&scratch.bowDraw.clavHeld,&source.bowDraw.clavHeld,sizeof(Tempest::Matrix4x4))==0) &&
-          (std::memcmp(&scratch.bowDraw.quiverOfNeck,&source.bowDraw.quiverOfNeck,sizeof(Tempest::Matrix4x4))==0);
+          (scratch.hasArcheryIkAllocated()==source.hasArcheryIkAllocated()) &&
+          (sBow.heldRel.size()==srcBow.heldRel.size()) &&
+          (sBow.ownRel.size()==srcBow.ownRel.size()) &&
+          (sBow.held==srcBow.held) &&
+          (sBow.ownHeld==srcBow.ownHeld) &&
+          (sBow.ownStarted==srcBow.ownStarted) &&
+          (sBow.leadFrozen==srcBow.leadFrozen) &&
+          (std::memcmp(&sBow.clavHeld,&srcBow.clavHeld,sizeof(Tempest::Matrix4x4))==0) &&
+          (std::memcmp(&sBow.quiverOfNeck,&srcBow.quiverOfNeck,sizeof(Tempest::Matrix4x4))==0);
         if(!sameData) {
           std::fprintf(stderr,"FAIL: %s did not preserve BowDraw state\n",label);
           std::exit(EXIT_FAILURE);
           }
-        for(size_t i=0;i<source.bowDraw.heldRel.size();++i)
-          if(std::memcmp(scratch.bowDraw.heldRel[i].data(),source.bowDraw.heldRel[i].data(),16*sizeof(float))!=0) {
+        for(size_t i=0;i<srcBow.heldRel.size();++i)
+          if(std::memcmp(sBow.heldRel[i].data(),srcBow.heldRel[i].data(),16*sizeof(float))!=0) {
             std::fprintf(stderr,"FAIL: %s did not preserve heldRel contents\n",label);
             std::exit(EXIT_FAILURE);
             }
-        for(size_t i=0;i<source.bowDraw.ownRel.size();++i)
-          if(std::memcmp(scratch.bowDraw.ownRel[i].data(),source.bowDraw.ownRel[i].data(),16*sizeof(float))!=0) {
+        for(size_t i=0;i<srcBow.ownRel.size();++i)
+          if(std::memcmp(sBow.ownRel[i].data(),srcBow.ownRel[i].data(),16*sizeof(float))!=0) {
             std::fprintf(stderr,"FAIL: %s did not preserve ownRel contents\n",label);
             std::exit(EXIT_FAILURE);
             }
         if(!expectPopulated) {
-          if(!scratch.bowDraw.heldRel.empty() || !scratch.bowDraw.ownRel.empty()) {
+          if(!sBow.heldRel.empty() || !sBow.ownRel.empty()) {
             std::fprintf(stderr,"FAIL: %s left non-empty BowDraw buffers before first use\n",label);
             std::exit(EXIT_FAILURE);
             }
           if(checkZeroCapWhenEmpty &&
-             (scratch.bowDraw.heldRel.capacity()!=0 || scratch.bowDraw.ownRel.capacity()!=0)) {
+             (sBow.heldRel.capacity()!=0 || sBow.ownRel.capacity()!=0)) {
             std::fprintf(stderr,"FAIL: %s allocated BowDraw buffers before first use\n",label);
             std::exit(EXIT_FAILURE);
             }
           } else {
-          if(scratch.bowDraw.heldRel.capacity()==0 || scratch.bowDraw.ownRel.capacity()==0 ||
-             scratch.bowDraw.heldRel.data()==source.bowDraw.heldRel.data() ||
-             scratch.bowDraw.ownRel.data()==source.bowDraw.ownRel.data()) {
+          if(sBow.heldRel.capacity()==0 || sBow.ownRel.capacity()==0 ||
+             sBow.heldRel.data()==srcBow.heldRel.data() ||
+             sBow.ownRel.data()==srcBow.ownRel.data()) {
             std::fprintf(stderr,"FAIL: %s did not maintain independent populated BowDraw buffers\n",label);
             std::exit(EXIT_FAILURE);
             }
@@ -2697,12 +2700,12 @@ std::vector<float> replayProducerState(Pose& pose) {
                              gaze.facing.x,gaze.facing.y,gaze.facing.z,float(pose.gazeIk().shiftCount())});
   Lean::Probe lean; pose.leanIk().probe(lean);
   result.insert(result.end(),{lean.valid ? 1.f : 0.f,lean.roll,lean.pitch,lean.speed,lean.turn,lean.slope});
-  Aim::Probe aim; pose.aimIk().probe(aim);
+  Aim::Probe aim; pose.probeAim(aim);
   result.insert(result.end(),{aim.valid ? 1.f : 0.f,aim.weight,aim.yaw,aim.pitch,aim.animYaw,aim.animPitch,
                              aim.turn,aim.bend,aim.lean,aim.side,aim.error});
-  AimWalk::Probe walk; pose.aimWalk().probe(walk);
+  AimWalk::Probe walk; pose.probeAimWalk(walk);
   result.insert(result.end(),{walk.valid ? 1.f : 0.f,walk.weight,walk.speed,walk.phase,walk.twist,walk.chest,walk.drop});
-  BowDraw::Probe bow; pose.bowDrawIk().probe(bow);
+  BowDraw::Probe bow; pose.probeBowDraw(bow);
   result.insert(result.end(),{bow.valid ? 1.f : 0.f,bow.weight,bow.draw,bow.span,bow.travel,bow.miss,bow.follow,
                              bow.fit,bow.offset,bow.angle,bow.aligned,bow.holding ? 1.f : 0.f,bow.nock,
                              bow.handAt.x,bow.handAt.y,bow.handAt.z});
@@ -2841,7 +2844,8 @@ void testOriginReplayBowDrawVariants() {
     Pose pose;
     pose.setSkeleton(&skeleton);
     pose.setObjectMatrix(object,true);
-    require(pose.bowDrawIk().isValid(),"bow origin-replay fixture must have valid BowDraw");
+    require(pose.isBowDrawValid() && !pose.hasArcheryIkAllocated(),
+            "bow origin-replay fixture must have valid lazy BowDraw");
     require(pose.startAnim(solver,&reloadSeq,0,BS_UNCONSCIOUS,Pose::Force,1000),"own-reload clip must start");
     pose.update(1000,true);
     require(PoseOriginReplayContract::bowHeldCap(pose)==0 && PoseOriginReplayContract::bowOwnCap(pose)==0,
@@ -3015,12 +3019,12 @@ void testPoseFarWorldAttachments() {
         pose.updateFootIk(input);
         }
       if(producer==2) {
-        require(pose.aimWalk().isValid(),"far-world fixture must have an actual AimWalk hierarchy");
+        require(pose.isAimWalkValid(),"far-world fixture must have an actual AimWalk hierarchy");
         AimWalk::Input input; input.legs=&steps; input.walk=1; input.dt=200; input.active=true; pose.updateAimWalk(input);
         require(pose.aimWalk().isActive(),"far-world fixture must exercise active AimWalk");
         }
       if(producer==3 || producer==4) {
-        require(pose.bowDrawIk().isValid(),"far-world fixture must have an actual bow draw chain");
+        require(pose.isBowDrawValid(),"far-world fixture must have an actual bow draw chain");
         BowDraw::Input input; input.active=true; input.ready=true; input.draw=.55f; input.span=40; input.arrow=true;
         input.hasString=true; input.stringRest={0,0,0}; input.stringPull={-40,0,0}; input.stringHigh={0,2,0}; input.bowAxis={0,1,0}; input.dt=200;
         pose.updateBowDraw(input);
@@ -3046,7 +3050,7 @@ void testPoseFarWorldAttachments() {
         require(probe.active && probe.hits==1,"origin replay fixture must retain a real flinch kick");
         }
       if(producer==8) {
-        require(pose.aimIk().isValid(),"origin replay fixture must have an aim hierarchy");
+        require(pose.isAimValid(),"origin replay fixture must have an aim hierarchy");
         Aim::Input input; input.active=true; input.arrow=true; input.manual=true; input.slot=rightSlot;
         input.dir={.3f,.15f,1}; input.forward={0,0,1}; input.lean=.2f; input.side=.1f;
         input.sway={.02f,-.01f}; input.tremor={-.01f,.015f}; input.dt=200;

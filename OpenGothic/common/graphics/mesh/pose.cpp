@@ -244,6 +244,45 @@ Pose::RagdollState& Pose::RagdollPtr::ensure() {
   return *ptr;
   }
 
+struct Pose::ArcheryIkState final {
+  Aim        aim;
+  AimWalk    walk;
+  BowDraw    bowDraw;
+  QuiverHand qhand;
+  };
+
+Pose::ArcheryIkPtr::~ArcheryIkPtr() = default;
+
+Pose::ArcheryIkPtr::ArcheryIkPtr(const ArcheryIkPtr& other)
+  :ptr(other.ptr ? std::make_unique<ArcheryIkState>(*other.ptr) : nullptr) {
+  }
+
+Pose::ArcheryIkPtr& Pose::ArcheryIkPtr::operator=(const ArcheryIkPtr& other) {
+  if(this==&other)
+    return *this;
+  if(!other.ptr) {
+    ptr.reset();
+    } else if(ptr) {
+    *ptr = *other.ptr;
+    } else {
+    ptr = std::make_unique<ArcheryIkState>(*other.ptr);
+    }
+  return *this;
+  }
+
+Pose::ArcheryIkPtr::ArcheryIkPtr(ArcheryIkPtr&&) noexcept = default;
+Pose::ArcheryIkPtr& Pose::ArcheryIkPtr::operator=(ArcheryIkPtr&&) noexcept = default;
+
+void Pose::ArcheryIkPtr::reset() noexcept {
+  ptr.reset();
+  }
+
+Pose::ArcheryIkState& Pose::ArcheryIkPtr::ensure() {
+  if(!ptr)
+    ptr = std::make_unique<ArcheryIkState>();
+  return *ptr;
+  }
+
 Pose::BoneSlab::~BoneSlab() {
   clear();
   }
@@ -434,31 +473,31 @@ Pose& Pose::operator=(Pose&&) noexcept = default;
 // retained procedural state, but never reads animation layers, blend drivers,
 // or the physical/recovery histories that a complete Pose copy would allocate.
 Pose::Pose(const Pose& source, OriginReplayTag)
-  :skeleton(source.skeleton), trY(source.trY), flag(source.flag), lastUpdate(source.lastUpdate),
-   headRotX(source.headRotX), headRotY(source.headRotY), rootShift(source.rootShift),
-   ik(source.ik), gaze(source.gaze), lean(source.lean), aim(source.aim),
-   walk(source.walk), bowDraw(source.bowDraw), flinch(source.flinch),
-   numBones(source.numBones), pos(source.pos) {
+  :skeleton(source.skeleton), trackAimMetrics(source.trackAimMetrics),
+   trackBowDrawMetrics(source.trackBowDrawMetrics), trY(source.trY), flag(source.flag),
+   lastUpdate(source.lastUpdate), headRotX(source.headRotX), headRotY(source.headRotY),
+   rootShift(source.rootShift), ik(source.ik), gaze(source.gaze), lean(source.lean),
+   flinch(source.flinch), archery(source.archery), numBones(source.numBones), pos(source.pos) {
   bones.copyOriginReplayFrom(source.bones);
   }
 
 void Pose::copyOriginReplayFrom(const Pose& source) {
-  skeleton   = source.skeleton;
-  trY        = source.trY;
-  flag       = source.flag;
-  lastUpdate = source.lastUpdate;
-  headRotX   = source.headRotX;
-  headRotY   = source.headRotY;
-  rootShift  = source.rootShift;
-  ik         = source.ik;
-  gaze       = source.gaze;
-  lean       = source.lean;
-  aim        = source.aim;
-  walk       = source.walk;
-  bowDraw    = source.bowDraw;
-  flinch     = source.flinch;
-  numBones   = source.numBones;
-  pos        = source.pos;
+  skeleton            = source.skeleton;
+  trackAimMetrics     = source.trackAimMetrics;
+  trackBowDrawMetrics = source.trackBowDrawMetrics;
+  trY                 = source.trY;
+  flag                = source.flag;
+  lastUpdate          = source.lastUpdate;
+  headRotX            = source.headRotX;
+  headRotY            = source.headRotY;
+  rootShift           = source.rootShift;
+  ik                  = source.ik;
+  gaze                = source.gaze;
+  lean                = source.lean;
+  archery             = source.archery;
+  flinch              = source.flinch;
+  numBones            = source.numBones;
+  pos                 = source.pos;
   bones.copyOriginReplayFrom(source.bones);
   }
 
@@ -545,6 +584,9 @@ void Pose::save(SaveArchive &fout) {
 
 void Pose::load(SaveArchive &fin, const AnimationSolver& solver) {
   clearRagdollPose();
+  archery.reset();
+  trackAimMetrics = true;
+  trackBowDrawMetrics = true;
   std::string name;
   uint8_t     sz = uint8_t(lay.size());
 
@@ -721,6 +763,9 @@ void Pose::setSkeleton(const Skeleton* sk) {
   if(skeleton==sk && (sk==nullptr || bones.count>=sk->tr.size()))
     return;
   clearRagdollPose();
+  archery.reset();
+  trackAimMetrics = true;
+  trackBowDrawMetrics = true;
   skeleton = sk;
   // another body: nothing is left of the last one's root on its curve
   rootNow   = rootShown = RootDriver();
@@ -737,10 +782,6 @@ void Pose::setSkeleton(const Skeleton* sk) {
   ik.setSkeleton(skeleton);
   gaze.setSkeleton(skeleton);
   lean.setSkeleton(skeleton);
-  aim.setSkeleton(skeleton);
-  walk.setSkeleton(skeleton);
-  bowDraw.setSkeleton(skeleton);
-  qhand.setSkeleton(skeleton);
   flinch.setSkeleton(skeleton);
   reach.setSkeleton(skeleton);
   trY          = skeleton==nullptr ? 0.f : skeleton->rootTr.y;
@@ -1134,7 +1175,7 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
       rootNow.origin = sOrigin;
       rootNow.shift  = Vec3();
       if(s.reloadAnim && i==0) {
-        const float sway = 1.f-walk.blendWeight();
+        const float sway = 1.f-(archery ? archery->walk.blendWeight() : 0.f);
         rootNow.shift = Vec3((smp.position.x-d.translate.x)*sway,0,(smp.position.z-d.translate.z)*sway);
         }
       else if(smooth && i==0) {
@@ -1275,38 +1316,58 @@ void Pose::mkSkeleton(const Tempest::Matrix4x4& mt, float ikFloorY) {
   if(skeleton->ordered)
     implMkSkeleton(m); else
     implMkSkeleton(m,size_t(-1));
-  if(walk.needsApply())
-    walk.apply(bones.tr,numBones,bones.base,m);
-  if(lean.hasOffset())
-    lean.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)));
-  if(ik.isValid())
-    ik.apply(bones.tr,numBones,ikFloorY,aim.pelvisOffset(),&walk);
-  if(walk.needsApply())
-    walk.captureFeet(bones.tr,numBones);
-  if(bowDraw.needsHold())
-    bowDraw.hold(bones.tr,numBones,mt);
-  if(aim.needsApply())
-    aim.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
-              Vec3(mt.at(2,0),0,mt.at(2,2)));
-  if(bowDraw.needsApply())
-    bowDraw.apply(bones.tr,numBones);
-  if(qhand.weight()>0.f)
-    qhand.apply(bones.tr,numBones);
-  if(!gaze.isIdle())
-    gaze.apply(bones.tr,numBones);
-  if(flinch.isActive())
-    flinch.apply(bones.tr,numBones);
-  if(reach.needsApply())
-    reach.apply(bones.tr,numBones);
-  if(ragdoll) {
-    if(!ragdoll->physical.empty())
-      applyRagdollPose();
-    else if(ragdoll->physicalReturning)
-      applyRagdollReturn();
+  if(archery) {
+    auto& a = *archery;
+    if(a.walk.needsApply())
+      a.walk.apply(bones.tr,numBones,bones.base,m);
+    if(lean.hasOffset())
+      lean.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)));
+    if(ik.isValid())
+      ik.apply(bones.tr,numBones,ikFloorY,a.aim.pelvisOffset(),&a.walk);
+    if(a.walk.needsApply())
+      a.walk.captureFeet(bones.tr,numBones);
+    if(a.bowDraw.needsHold())
+      a.bowDraw.hold(bones.tr,numBones,mt);
+    if(a.aim.needsApply())
+      a.aim.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
+                  Vec3(mt.at(2,0),0,mt.at(2,2)));
+    if(a.bowDraw.needsApply())
+      a.bowDraw.apply(bones.tr,numBones);
+    if(a.qhand.weight()>0.f)
+      a.qhand.apply(bones.tr,numBones);
+    if(!gaze.isIdle())
+      gaze.apply(bones.tr,numBones);
+    if(flinch.isActive())
+      flinch.apply(bones.tr,numBones);
+    if(reach.needsApply())
+      reach.apply(bones.tr,numBones);
+    if(ragdoll) {
+      if(!ragdoll->physical.empty())
+        applyRagdollPose();
+      else if(ragdoll->physicalReturning)
+        applyRagdollReturn();
+      }
+    if(a.aim.needsFinish())
+      a.aim.finish(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
+                   Vec3(mt.at(2,0),0,mt.at(2,2)),a.bowDraw.seenOnly());
+    } else {
+    if(lean.hasOffset())
+      lean.apply(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)));
+    if(ik.isValid())
+      ik.apply(bones.tr,numBones,ikFloorY,Vec3(),nullptr);
+    if(!gaze.isIdle())
+      gaze.apply(bones.tr,numBones);
+    if(flinch.isActive())
+      flinch.apply(bones.tr,numBones);
+    if(reach.needsApply())
+      reach.apply(bones.tr,numBones);
+    if(ragdoll) {
+      if(!ragdoll->physical.empty())
+        applyRagdollPose();
+      else if(ragdoll->physicalReturning)
+        applyRagdollReturn();
+      }
     }
-  if(aim.needsFinish())
-    aim.finish(bones.tr,numBones,Vec3(mt.at(3,0),mt.at(3,1),mt.at(3,2)),
-               Vec3(mt.at(2,0),0,mt.at(2,2)),bowDraw.seenOnly());
   }
 
 bool Pose::setRagdollPose(const Skeleton* expected, const std::vector<Matrix4x4>& worldBones,
@@ -1775,7 +1836,7 @@ void Pose::prepareFootIkCapture() {
     return;
   const uint64_t mask = ik.legAncestorMask();
   if(mask==0 || numBones>64 || !skeleton->ordered ||
-     walk.needsApply() || lean.hasOffset() || hasRagdollPose() || isRagdollBlending()) {
+     (archery && archery->walk.needsApply()) || lean.hasOffset() || hasRagdollPose() || isRagdollBlending()) {
     flushSkeleton();
     return;
     }
@@ -2012,7 +2073,7 @@ void Pose::setObjectMatrix(const Tempest::Matrix4x4& obj, bool sync) {
 
 Tempest::Vec3 Pose::animMoveSpeed(uint64_t tickCount, uint64_t dt) const {
   // steps with the bow drawn: the legs' own
-  const Tempest::Vec3 steps = walk.isActive() ? walk.move(dt) : Tempest::Vec3();
+  const Tempest::Vec3 steps = (archery && archery->walk.isActive()) ? archery->walk.move(dt) : Tempest::Vec3();
   for(size_t i=lay.size(); i>0; ) {
     --i;
     auto& lx = lay[i];
@@ -2381,8 +2442,130 @@ bool Pose::updateFlinch(const Flinch::Input& in) {
   return true;
   }
 
+Pose::ArcheryIkState& Pose::ensureArchery() {
+  if(!archery) {
+    auto& state = archery.ensure();
+    state.aim.setSkeleton(skeleton);
+    state.walk.setSkeleton(skeleton);
+    state.bowDraw.setSkeleton(skeleton);
+    state.qhand.setSkeleton(skeleton);
+    state.aim.setTrackMetrics(trackAimMetrics);
+    state.bowDraw.setTrackMetrics(trackBowDrawMetrics);
+    return state;
+    }
+  return *archery;
+  }
+
+BowDraw& Pose::mutableBowDrawForContract() {
+  return ensureArchery().bowDraw;
+  }
+
+const Aim& Pose::aimIk() const {
+  if(archery)
+    return archery->aim;
+  static const Aim emptyAim{};
+  return emptyAim;
+  }
+
+const AimWalk& Pose::aimWalk() const {
+  if(archery)
+    return archery->walk;
+  static const AimWalk emptyWalk{};
+  return emptyWalk;
+  }
+
+const BowDraw& Pose::bowDrawIk() const {
+  if(archery)
+    return archery->bowDraw;
+  static const BowDraw emptyBowDraw{};
+  return emptyBowDraw;
+  }
+
+const QuiverHand& Pose::quiverHandIk() const {
+  if(archery)
+    return archery->qhand;
+  static const QuiverHand emptyQuiverHand{};
+  return emptyQuiverHand;
+  }
+
+bool Pose::isAimValid() const {
+  return archery ? archery->aim.isValid() : Aim::isValidFor(skeleton);
+  }
+
+bool Pose::isAimWalkValid() const {
+  return archery ? archery->walk.isValid() : AimWalk::isValidFor(skeleton);
+  }
+
+bool Pose::isBowDrawValid() const {
+  return archery ? archery->bowDraw.isValid() : BowDraw::isValidFor(skeleton);
+  }
+
+bool Pose::isQuiverHandValid() const {
+  return archery ? archery->qhand.isValid() : QuiverHand::isValidFor(skeleton);
+  }
+
+void Pose::setAimTrackMetrics(bool v) {
+  trackAimMetrics = v;
+  if(archery)
+    archery->aim.setTrackMetrics(v);
+  }
+
+void Pose::setBowDrawTrackMetrics(bool v) {
+  trackBowDrawMetrics = v;
+  if(archery)
+    archery->bowDraw.setTrackMetrics(v);
+  }
+
+void Pose::probeAim(Aim::Probe& p) const {
+  if(archery)
+    archery->aim.probe(p); else
+    Aim::probeDefault(skeleton,p);
+  }
+
+void Pose::probeAimWalk(AimWalk::Probe& p) const {
+  if(archery)
+    archery->walk.probe(p); else
+    AimWalk::probeDefault(skeleton,p);
+  }
+
+void Pose::probeBowDraw(BowDraw::Probe& p) const {
+  if(archery)
+    archery->bowDraw.probe(p); else
+    BowDraw::probeDefault(skeleton,p);
+  }
+
+Tempest::Vec3 Pose::aimHeadAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                              const Tempest::Vec3& dir, float angle) const {
+  if(archery)
+    return archery->aim.headAt(origin,facing,dir,angle);
+  return Aim::headAtDefault(skeleton,origin,facing,dir,angle);
+  }
+
+Tempest::Vec3 Pose::aimArrowAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                               const Tempest::Vec3& dir, float angle) const {
+  if(archery)
+    return archery->aim.arrowAt(origin,facing,dir,angle);
+  return Aim::arrowAtDefault(skeleton,origin,facing,dir,angle);
+  }
+
+Aim::LeanResult Pose::aimLeanNeeded(const DynamicWorld* physics, const Tempest::Vec3& origin, float rotation,
+                                    const Tempest::Vec3& lookDirection, const Tempest::Vec3& shotDirection,
+                                    float down, const Aim::LeanEdge& edge) const {
+  if(archery)
+    return archery->aim.leanNeeded(physics,origin,rotation,lookDirection,shotDirection,down,edge);
+  return Aim::leanNeededDefault(skeleton,physics,origin,rotation,lookDirection,shotDirection,down,edge);
+  }
+
 bool Pose::updateAim(const Aim::Input& in) {
-  if(!aim.update(in))
+  if(!archery) {
+    if(!in.active || !Aim::isEnabled())
+      return false;
+    const Vec3 f = IkMath::normalize(Vec3(in.forward.x,0,in.forward.z));
+    const Vec3 d = IkMath::normalize(in.dir);
+    if(!(IkMath::length(f)>0.5f) || !(IkMath::length(d)>0.5f) || !isAimValid())
+      return false;
+    }
+  if(!ensureArchery().aim.update(in))
     return false;
   if(deferSkeleton)
     skeletonDirty = true; else
@@ -2566,7 +2749,12 @@ float Pose::animProgress(std::string_view name, uint64_t tickCount) const {
   }
 
 bool Pose::updateAimWalk(const AimWalk::Input& in) {
-  if(!walk.update(in))
+  if(!archery) {
+    if(!AimWalk::isEnabled() || !in.active || !(in.walk>0.f || in.walk<0.f) || in.blocked ||
+       !AimWalk::isUsableSequence(skeleton,in.legs))
+      return false;
+    }
+  if(!ensureArchery().walk.update(in))
     return false;
   if(deferSkeleton)
     skeletonDirty = true; else
@@ -2575,6 +2763,11 @@ bool Pose::updateAimWalk(const AimWalk::Input& in) {
   }
 
 bool Pose::updateBowDraw(const BowDraw::Input& input) {
+  if(!archery) {
+    if(!input.active || !BowDraw::isEnabled() || !isBowDrawValid())
+      return false;
+    }
+  auto& bd = ensureArchery().bowDraw;
   // the reload: where the drawing hand takes the arrow (the animation at that moment), relative to the chest
   BowDraw::Input in = input;
   size_t chest = size_t(-1), hand = size_t(-1), elbow = size_t(-1);
@@ -2589,10 +2782,10 @@ bool Pose::updateBowDraw(const BowDraw::Input& input) {
                   animRelative(BowDraw::ReloadAnim,0,neck,rh,in.ownHand0) &&
                   animRelative(BowDraw::ReloadAnim,0,neck,hd,in.ownHead0);
     }
-  else if(in.reload>=0.f && bowDraw.grabNodes(chest,hand,elbow))
+  else if(in.reload>=0.f && bd.grabNodes(chest,hand,elbow))
     in.grabKnown = animRelative(BowDraw::ReloadAnim,BowDraw::GrabAt,chest,hand,in.grabHand) &&
                    animRelative(BowDraw::ReloadAnim,BowDraw::GrabAt,chest,elbow,in.grabElbow);
-  if(!bowDraw.update(in))
+  if(!bd.update(in))
     return false;
   if(deferSkeleton)
     skeletonDirty = true; else
@@ -2601,7 +2794,11 @@ bool Pose::updateBowDraw(const BowDraw::Input& input) {
   }
 
 bool Pose::updateQuiverHand(const QuiverHand::Input& in) {
-  if(!qhand.update(in))
+  if(!archery) {
+    if(!(in.weight>0.f) || !isQuiverHandValid())
+      return false;
+    }
+  if(!ensureArchery().qhand.update(in))
     return false;
   if(deferSkeleton)
     skeletonDirty = true; else
