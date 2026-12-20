@@ -21,6 +21,13 @@ class DynamicWorld;
 // tilted to the ground normal as a whole (surface_align) while IK is on.
 class FootIk final {
   public:
+    FootIk();
+    ~FootIk();
+    FootIk(const FootIk&);
+    FootIk& operator=(const FootIk&);
+    FootIk(FootIk&&) noexcept;
+    FootIk& operator=(FootIk&&) noexcept;
+
     // legs: hind (or the only) pair first, then the front pair; left before right
     enum Leg : uint8_t {
       Left       = 0,
@@ -119,11 +126,14 @@ class FootIk final {
 
     void           debugLog(std::string_view name, const Input& in, bool verbose);
     void           probe(Probe& p, const Input& in) const;
+    bool           hasDebugStateAllocated() const noexcept { return bool(debug); }
 
   private:
     friend struct FootIkRigContract;
+    friend struct FootIkDebugLazyContract;
     struct Rig;
     static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static int setLogLevelForContract(int level);
 
     struct LegState final {
       Tempest::Vec3       animAnkle  = {};
@@ -139,12 +149,25 @@ class FootIk final {
       Tempest::Vec3       heading    = {1,0,0};  // horizontal direction of the toes in the animation
       Tempest::Vec3       outDir     = {0,0,0};  // horizontal direction away from the other leg
       float               outward    = 0;        // radians the leg turns outward on a slope, smoothed
-      float               kneeDev    = 0;  // debug: degrees between the animated and the solved knee bend
-      float               tilt       = 0;  // debug: degrees the foot is tilted to the ground
-      float               roll       = 0;  // debug: degrees the foot is rolled sideways
-      float               yaw        = 0;  // debug: degrees the toes turned outward (+) from the animation
-      Tempest::Vec3       dbgAnim [4] = {};  // debug: thigh, calf, foot, toe before IK
-      Tempest::Vec3       dbgFinal[4] = {};  // debug: the same after IK
+      };
+
+    struct DebugState;
+    struct DebugPtr final {
+      std::unique_ptr<DebugState> ptr;
+
+      DebugPtr();
+      ~DebugPtr();
+      DebugPtr(const DebugPtr& other);
+      DebugPtr& operator=(const DebugPtr& other);
+      DebugPtr(DebugPtr&& other) noexcept;
+      DebugPtr& operator=(DebugPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      DebugState* get() const noexcept { return ptr.get(); }
+      DebugState* operator->() const noexcept { return ptr.get(); }
+      DebugState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      DebugState& ensure();
       };
 
     float offset(const LegState& c, float floorY) const;
@@ -163,11 +186,7 @@ class FootIk final {
     float                      pairWidth[2] = {}; // four legs: distance between the hips and between the shoulders
     float                      lastFloor  = 0;
     float                      lastDFloor = 0;  // how much the floor moved in the last frame
-    float                      dbgTarget  = 0;
-    uint32_t                   dbgBad     = 0;
-    float                      dbgLimit   = 0;
     float                      weight     = 0;
     bool                       captureAnkles = true;
-    uint64_t                   logTimer   = 0;
-    uint64_t                   logTime    = 0;
+    DebugPtr                   debug;
   };
