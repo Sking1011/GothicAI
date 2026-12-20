@@ -168,6 +168,7 @@ jobs:
             gothic-pose-contract \
             gothic-reach-rig-contract \
             gothic-footik-rig-contract \
+            gothic-footik-debug-lazy-contract \
             gothic-aimwalk-rig-contract \
             gothic-aimwalk-contract \
             gothic-bowdraw-rig-contract \
@@ -264,6 +265,7 @@ jobs:
             gothic-pose-contract
             gothic-reach-rig-contract
             gothic-footik-rig-contract
+            gothic-footik-debug-lazy-contract
             gothic-aimwalk-rig-contract
             gothic-aimwalk-contract
             gothic-bowdraw-rig-contract

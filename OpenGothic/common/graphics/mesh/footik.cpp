@@ -189,6 +189,12 @@ bool FootIk::isDebugLogging() {
   return logLevel>0;
   }
 
+int FootIk::setLogLevelForContract(int level) {
+  const int prev = logLevel;
+  logLevel = level;
+  return prev;
+  }
+
 struct FootIk::Rig final {
   struct Span final {
     uint32_t offset = 0;
@@ -224,6 +230,61 @@ struct FootIk::Rig final {
     return sizeof(*this) + treeData.capacity() * sizeof(uint16_t);
     }
   };
+
+struct FootIk::DebugState final {
+  struct Leg final {
+    Vec3  dbgAnim [4] = {};  // debug: thigh, calf, foot, toe before IK
+    Vec3  dbgFinal[4] = {};  // debug: the same after IK
+    float kneeDev     = 0;   // debug: degrees between the animated and the solved knee bend
+    float tilt        = 0;   // debug: degrees the foot is tilted to the ground
+    float roll        = 0;   // debug: degrees the foot is rolled sideways
+    float yaw         = 0;   // debug: degrees the toes turned outward (+) from the animation
+    };
+  Leg      legs[MaxLegs];
+  float    dbgTarget = 0;
+  uint32_t dbgBad    = 0;
+  float    dbgLimit  = 0;
+  uint64_t logTimer  = 0;
+  uint64_t logTime   = 0;
+  };
+
+FootIk::DebugPtr::~DebugPtr() = default;
+
+FootIk::DebugPtr::DebugPtr(const DebugPtr& other)
+  :ptr(other.ptr ? std::make_unique<DebugState>(*other.ptr) : nullptr) {
+  }
+
+FootIk::DebugPtr& FootIk::DebugPtr::operator=(const DebugPtr& other) {
+  if(this==&other)
+    return *this;
+  if(!other.ptr) {
+    ptr.reset();
+    } else if(ptr) {
+    *ptr = *other.ptr;
+    } else {
+    ptr = std::make_unique<DebugState>(*other.ptr);
+    }
+  return *this;
+  }
+
+FootIk::DebugPtr::DebugPtr(DebugPtr&&) noexcept = default;
+FootIk::DebugPtr& FootIk::DebugPtr::operator=(DebugPtr&&) noexcept = default;
+
+void FootIk::DebugPtr::reset() noexcept {
+  ptr.reset();
+  }
+
+FootIk::DebugState& FootIk::DebugPtr::ensure() {
+  if(!ptr)
+    ptr = std::make_unique<DebugState>();
+  return *ptr;
+  }
+
+FootIk::~FootIk() = default;
+FootIk::FootIk(const FootIk&) = default;
+FootIk& FootIk::operator=(const FootIk&) = default;
+FootIk::FootIk(FootIk&&) noexcept = default;
+FootIk& FootIk::operator=(FootIk&&) noexcept = default;
 
 std::shared_ptr<const FootIk::Rig> FootIk::buildRig(const Skeleton* sk) {
   if(sk==nullptr || sk->nodes.empty() || sk->nodes.size()>size_t(std::numeric_limits<uint16_t>::max()))
@@ -367,12 +428,8 @@ void FootIk::setSkeleton(const Skeleton* sk) {
   pairWidth[1] = 0;
   lastFloor    = 0;
   lastDFloor   = 0;
-  dbgTarget    = 0;
-  dbgBad       = 0;
-  dbgLimit     = 0;
   weight       = 0;
-  logTimer     = 0;
-  logTime      = 0;
+  debug.reset();
   if(sk==nullptr)
     return;
 
@@ -622,6 +679,8 @@ bool FootIk::update(const Input& in) {
     weight = std::max(0.f, weight - dt/BlendTime);
   if(weight!=prevW)
     changed = true;
+  if(weight<=0.f && !probing && logLevel<=0)
+    debug.reset();
 
   float* body[2] = {&pelvis, &chest};
   if(prevW<=0.f) {
@@ -680,8 +739,14 @@ bool FootIk::update(const Input& in) {
     const float limit = bodyLimit(p);
     const float prev  = b;
     if(p==0) {
-      dbgTarget = bt;
-      dbgLimit  = limit;
+      if(logLevel>=2 || probing) {
+        auto& d = debug.ensure();
+        d.dbgTarget = bt;
+        d.dbgLimit  = limit;
+        } else if(debug) {
+        debug->dbgTarget = bt;
+        debug->dbgLimit  = limit;
+        }
       }
     if(std::abs(dFloor)>=MaxStep) {
       b = bt; // teleport
@@ -763,8 +828,11 @@ void FootIk::capture(const Matrix4x4* tr, size_t numBones) {
 void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& bodyOffset, AimWalk* walk) {
   if(!rig)
     return;
-  if(!captureAnkles && weight<=0.f && length(bodyOffset)<=0.f && !probing && logLevel<2)
+  if(!captureAnkles && weight<=0.f && length(bodyOffset)<=0.f && !probing && logLevel<2) {
+    if(logLevel<=0)
+      debug.reset();
     return;
+    }
   const Rig&   r         = *rig;
   const size_t numLegs   = r.numLegs;
   const bool   quadruped = r.quadruped;
@@ -776,17 +844,22 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
   capture(tr, numBones);
   const bool dbg = logLevel>=2 || probing;
   if(dbg) {
+    auto& d = debug.ensure();
     for(size_t i=0; i<numLegs; ++i) {
-      auto&        c     = legs[i];
+      auto&        dl    = d.legs[i];
       const auto&  rc    = r.legs[i];
       const size_t id[4] = {rc.thigh, rc.calf, rc.foot, rc.toe!=size_t(-1) ? rc.toe : rc.foot};
       for(size_t k=0; k<4; ++k)
-        c.dbgAnim[k] = c.dbgFinal[k] = position(tr[id[k]]);
+        dl.dbgAnim[k] = dl.dbgFinal[k] = position(tr[id[k]]);
       }
     }
   if(weight<=0.f && length(bodyOffset)<=0.f) {
-    for(auto& c:legs)
-      c.kneeDev = c.tilt = c.roll = c.yaw = 0;
+    if(!dbg && logLevel<=0) {
+      debug.reset();
+      } else if(debug) {
+      for(auto& dl:debug->legs)
+        dl.kneeDev = dl.tilt = dl.roll = dl.yaw = 0;
+      }
     return;
     }
 
@@ -844,30 +917,32 @@ void FootIk::apply(Matrix4x4* tr, size_t numBones, float floor, const Vec3& body
     if(walk!=nullptr && !quadruped)
       walk->captureFootTarget(i,normalTarget,c.finalAnkle);
     if(dbg) {
+      auto&        dl    = debug->legs[i];
       const size_t id[4] = {rc.thigh, rc.calf, rc.foot, rc.toe!=size_t(-1) ? rc.toe : rc.foot};
       for(size_t k=0; k<4; ++k)
-        c.dbgFinal[k] = position(tr[id[k]]);
+        dl.dbgFinal[k] = position(tr[id[k]]);
       const Vec3 bend = kneeBend(tr,rc.thigh,rc.calf,rc.foot);
-      c.kneeDev = length(animBend)>2.f && length(bend)>2.f ?
-                    std::acos(std::clamp(dot(normalize(animBend),normalize(bend)),-1.f,1.f))*180.f/float(M_PI) : 0.f;
-      c.tilt    = std::acos(std::clamp(n.y,-1.f,1.f))*180.f/float(M_PI);
-      c.roll    = std::atan2(dot(n,cross(Up,c.heading)),n.y)*180.f/float(M_PI);
+      dl.kneeDev = length(animBend)>2.f && length(bend)>2.f ?
+                     std::acos(std::clamp(dot(normalize(animBend),normalize(bend)),-1.f,1.f))*180.f/float(M_PI) : 0.f;
+      dl.tilt    = std::acos(std::clamp(n.y,-1.f,1.f))*180.f/float(M_PI);
+      dl.roll    = std::atan2(dot(n,cross(Up,c.heading)),n.y)*180.f/float(M_PI);
       if(rc.toe!=size_t(-1)) {
         // horizontal turn of the toes from the animated direction, + is outward
         const Vec3  ha = normalize(Vec3(c.animToe.x-c.animAnkle.x, 0, c.animToe.z-c.animAnkle.z));
         const Vec3  tf = position(tr[rc.toe]) - c.finalAnkle;
         const Vec3  hf = normalize(Vec3(tf.x,0,tf.z));
         const float a  = std::acos(std::clamp(dot(ha,hf),-1.f,1.f))*180.f/float(M_PI);
-        c.yaw = dot(hf-ha,c.outDir)>=0.f ? a : -a;
+        dl.yaw = dot(hf-ha,c.outDir)>=0.f ? a : -a;
         }
       }
     }
   if(dbg) {
-    dbgBad = 0;
+    auto& d = *debug;
+    d.dbgBad = 0;
     for(size_t i=0; i<numBones; ++i)
       for(int k=0; k<16; ++k)
         if(!std::isfinite(tr[i].at(k/4,k%4))) {
-          ++dbgBad;
+          ++d.dbgBad;
           break;
           }
     }
@@ -950,7 +1025,7 @@ void FootIk::probe(Probe& p, const Input& in) const {
   p.skeleton = skeleton;
   p.valid    = isValid();
   p.numLegs  = uint8_t(rig ? rig->numLegs : 0);
-  p.badBones = dbgBad;
+  p.badBones = debug ? debug->dbgBad : 0;
   if(!rig)
     return;
   const Rig& r = *rig;
@@ -959,18 +1034,34 @@ void FootIk::probe(Probe& p, const Input& in) const {
   p.hardOff = in.hardOff;
   p.weight  = weight;
   p.pelvis  = pelvis;
-  p.target  = dbgTarget;
+  p.target  = debug ? debug->dbgTarget : 0.f;
   p.crouch  = crouch;
-  p.limit   = dbgLimit;
+  p.limit   = debug ? debug->dbgLimit : 0.f;
   p.floorY  = in.floorY;
   for(size_t i=0; i<r.numLegs; ++i) {
     auto&       l   = p.leg[i];
     auto&       c   = legs[i];
     const auto& g   = in.ground[i];
     const float off = g.hasCol ? g.y - in.floorY : 0.f;
-    for(size_t k=0; k<4; ++k) {
-      l.anim [k] = c.dbgAnim [k];
-      l.final[k] = c.dbgFinal[k];
+    if(debug) {
+      const auto& dl = debug->legs[i];
+      for(size_t k=0; k<4; ++k) {
+        l.anim [k] = dl.dbgAnim [k];
+        l.final[k] = dl.dbgFinal[k];
+        }
+      l.kneeDev = dl.kneeDev;
+      l.tilt    = dl.tilt;
+      l.roll    = dl.roll;
+      l.yaw     = dl.yaw;
+      } else {
+      for(size_t k=0; k<4; ++k) {
+        l.anim [k] = {};
+        l.final[k] = {};
+        }
+      l.kneeDev = 0.f;
+      l.tilt    = 0.f;
+      l.roll    = 0.f;
+      l.yaw     = 0.f;
       }
     l.hasCol  = g.hasCol;
     l.groundY = g.y;
@@ -981,10 +1072,6 @@ void FootIk::probe(Probe& p, const Input& in) const {
     l.plant   = std::clamp(1.f - (c.animAnkle.y-std::min(c.animAnkle.y,legs[i^1].animAnkle.y))/(PlantLift*r.scale), 0.f, 1.f);
     l.slack   = c.slack;
     l.err     = (c.finalAnkle.y - (in.floorY + off)) - (c.animAnkle.y - in.floorY);
-    l.kneeDev = c.kneeDev;
-    l.tilt    = c.tilt;
-    l.roll    = c.roll;
-    l.yaw     = c.yaw;
     l.outward = c.outward*180.f/float(M_PI);
     }
   }
@@ -992,7 +1079,8 @@ void FootIk::probe(Probe& p, const Input& in) const {
 void FootIk::debugLog(std::string_view name, const Input& in, bool verbose) {
   if(logLevel<=0)
     return;
-  logTime += in.dt;
+  auto& d = debug.ensure();
+  d.logTime += in.dt;
 
   // contact error: ankle height over the real ground minus its animated height over the floor;
   // for a planted foot it should be ~0, without IK it is -off
@@ -1010,22 +1098,24 @@ void FootIk::debugLog(std::string_view name, const Input& in, bool verbose) {
     std::snprintf(buf, sizeof(buf),
                   "t=%llu on=%d w=%.2f floor=%.1f pelvis=%.1f | L lift=%.1f plant=%.2f off=%.1f err=%.1f knee=%.1f tilt=%.1f roll=%.1f out=%.1f"
                   " | R lift=%.1f plant=%.2f off=%.1f err=%.1f knee=%.1f tilt=%.1f roll=%.1f out=%.1f",
-                  (unsigned long long)logTime, int(in.enable), weight, in.floorY, pelvis,
-                  legs[0].animAnkle.y-in.floorY, legs[0].plant, off[0], err[0], legs[0].kneeDev, legs[0].tilt, legs[0].roll, legs[0].yaw,
-                  legs[1].animAnkle.y-in.floorY, legs[1].plant, off[1], err[1], legs[1].kneeDev, legs[1].tilt, legs[1].roll, legs[1].yaw);
+                  (unsigned long long)d.logTime, int(in.enable), double(weight), double(in.floorY), double(pelvis),
+                  double(legs[0].animAnkle.y-in.floorY), double(legs[0].plant), double(off[0]), double(err[0]),
+                  double(d.legs[0].kneeDev), double(d.legs[0].tilt), double(d.legs[0].roll), double(d.legs[0].yaw),
+                  double(legs[1].animAnkle.y-in.floorY), double(legs[1].plant), double(off[1]), double(err[1]),
+                  double(d.legs[1].kneeDev), double(d.legs[1].tilt), double(d.legs[1].roll), double(d.legs[1].yaw));
     Log::i("[footik] ", buf);
     return;
     }
 
   if(!in.enable || !hit)
     return;
-  logTimer += in.dt;
-  if(logTimer<1000)
+  d.logTimer += in.dt;
+  if(d.logTimer<1000)
     return;
-  logTimer = 0;
+  d.logTimer = 0;
   if(std::abs(off[0])<1.f && std::abs(off[1])<1.f)
     return;
   std::snprintf(buf, sizeof(buf), "offL=%.1f offR=%.1f pelvis=%.1f w=%.2f errL=%.1f errR=%.1f",
-                off[0], off[1], pelvis, weight, err[0], err[1]);
+                double(off[0]), double(off[1]), double(pelvis), double(weight), double(err[0]), double(err[1]));
   Log::i("[footik] ", name, " ", buf);
   }

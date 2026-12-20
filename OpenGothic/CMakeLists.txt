@@ -1161,6 +1161,15 @@ endif()
   add_custom_target(check-pose-archery-lazy
     COMMAND $<TARGET_FILE:gothic-pose-archery-lazy-contract>
     DEPENDS gothic-pose-archery-lazy-contract USES_TERMINAL)
+  # Lazy FootIk::DebugState (probing/logging): footprint, 0-alloc normal gameplay across FootIk/Pose/XsomaPose/OriginReplay, first-use/reuse, reset, copy/move isolation, 1-to-1 parity & paired before/after benchmark; no game data.
+  add_executable(gothic-footik-debug-lazy-contract EXCLUDE_FROM_ALL tests/footik_debug_lazy_contract.cpp)
+  target_link_libraries(gothic-footik-debug-lazy-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-footik-debug-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-footik-debug-lazy
+    COMMAND $<TARGET_FILE:gothic-footik-debug-lazy-contract>
+    DEPENDS gothic-footik-debug-lazy-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
