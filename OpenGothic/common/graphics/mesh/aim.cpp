@@ -724,6 +724,9 @@ void Aim::apply(Matrix4x4* tr, size_t numBones, const Vec3& origin, const Vec3& 
   if(weight<=0.f)
     return;
 
+  const Vec3 f = normalize(Vec3(facing.x,0,facing.z));
+  const Vec3 captureForward = length(f)>0.5f ? f : forward;
+
   // over an edge the trunk bends forward from the hips toward the target first
   const Vec3  want = fromBody(wantB,forward);
   const float l    = leanAmt*weight;
