@@ -390,6 +390,45 @@ async def test_far_cache_expires_after_view_seconds(world):
     assert len(world.link.queries) == 2
 
 
+async def test_meeting_reacquires_positions_when_snapshot_exceeds_view_seconds(world, monkeypatch):
+    moments = SimpleNamespace(now=100.0)
+    world.will.clock = lambda: moments.now
+    world.far = FarWorld(world.will)
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER] = {"state": "alive"}
+    world.link.snapshots[OWNER] = Snapshot.model_validate({
+        "type": "snapshot", "t": 1,
+        "world": {"name": "WORLD", "day": 0, "hour": 8, "minute": 0},
+        "npc": {"id": OWNER, "name": OWNER, "pos": [10500, 0, 0], "rot": 0,
+                "hp": 100, "hp_max": 100, "busy": False},
+        "player": {"name": "Герой", "pos": [0, 0, 0], "distance": 10500},
+    })
+    original_snapshot = world.link.snapshot
+
+    async def slow_first_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        world.link.runtime[THIEF]["pos"] = [13000, 0, 0]
+        world.link.runtime[OWNER] = {"state": "alive", "pos": [10500, 0, 0]}
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", slow_first_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+    world.far = FarWorld(world.will)
+    world.link.queries.clear()
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER] = {"state": "alive"}
+
+    async def always_slow_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", always_slow_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert 1 <= len(world.link.queries) <= 2
+
+
 @pytest.mark.parametrize("error", [GameError("unavailable"), TimeoutError(), ConnectionError()])
 async def test_failed_story_state_blocks_meeting_without_retry_storm(world, error):
     clock = SimpleNamespace(t=100.0)

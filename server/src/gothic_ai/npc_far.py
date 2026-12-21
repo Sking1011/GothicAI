@@ -352,40 +352,54 @@ class FarWorld:
     async def meeting(self, a: str, b: str, generation: int) -> bool:
         if a.upper() == b.upper():
             return False
-        if not await self._ensure(generation):
-            return False
-        world_gen = self._world_generation
-        if not self.free(a) or not self.free(b):
-            return False
-        first, second, social = self.routine(a), self.routine(b), self.social
-        if first is None or second is None or social is None:
-            return False
-        same_place = bool(first.waypoint and first.waypoint.upper() == second.waypoint.upper())
-        tie = social.ties.get(a.upper(), {}).get(b.upper())
-        now = (self.will._now or 0) % DAY
-        if not same_place:
-            same_place = bool(tie is not None and any(s <= now < e for s, e in tie.meets))
-        if not same_place:
-            return False
-        pos_a = await self.position(a, generation)
-        pos_b = await self.position(b, generation)
-        if pos_a is None or pos_b is None or not self._current(generation, world_gen):
-            return False
-        if pos_a.world and pos_b.world and pos_a.world.upper() != pos_b.world.upper():
-            return False
-        if (self._hero is None or math.dist(pos_a.pos, self._hero) < SIMULATION_CM
-                or math.dist(pos_b.pos, self._hero) < SIMULATION_CM):
-            return False
-        if pos_a.source == "engine" and pos_b.source == "engine":
-            return math.dist(pos_a.pos, pos_b.pos) <= MEET_CM
-        if pos_a.source == "routine" and pos_b.source == "routine":
-            return True
-        eng, partner, own_spot = (
-            (pos_a, pos_b, first) if pos_a.source == "engine" else (pos_b, pos_a, second)
-        )
-        return math.dist(eng.pos, partner.pos) <= MEET_CM or (
-            own_spot.pos is not None and math.dist(eng.pos, own_spot.pos) <= MEET_CM
-        )
+        for attempt in range(2):
+            if not await self._ensure(generation):
+                return False
+            world_gen = self._world_generation
+            refreshed_at = self._refreshed_at
+            if not self.free(a) or not self.free(b):
+                return False
+            first, second, social = self.routine(a), self.routine(b), self.social
+            if first is None or second is None or social is None:
+                return False
+            same_place = bool(first.waypoint and first.waypoint.upper() == second.waypoint.upper())
+            tie = social.ties.get(a.upper(), {}).get(b.upper())
+            now = (self.will._now or 0) % DAY
+            if not same_place:
+                same_place = bool(tie is not None and any(s <= now < e for s, e in tie.meets))
+            if not same_place:
+                return False
+            pos_a = await self.position(a, generation)
+            pos_b = await self.position(b, generation)
+            if pos_a is None or pos_b is None or not self._current(generation, world_gen):
+                return False
+            stale = (
+                self._refreshed_at is None
+                or self._refreshed_at != refreshed_at
+                or self._clock() - self._refreshed_at > VIEW_SECONDS
+            )
+            if stale:
+                if attempt == 0:
+                    if self._refreshed_at is None or self._clock() - self._refreshed_at > VIEW_SECONDS:
+                        await self.refresh(generation)
+                    continue
+                return False
+            if pos_a.world and pos_b.world and pos_a.world.upper() != pos_b.world.upper():
+                return False
+            if (self._hero is None or math.dist(pos_a.pos, self._hero) < SIMULATION_CM
+                    or math.dist(pos_b.pos, self._hero) < SIMULATION_CM):
+                return False
+            if pos_a.source == "engine" and pos_b.source == "engine":
+                return math.dist(pos_a.pos, pos_b.pos) <= MEET_CM
+            if pos_a.source == "routine" and pos_b.source == "routine":
+                return True
+            eng, partner, own_spot = (
+                (pos_a, pos_b, first) if pos_a.source == "engine" else (pos_b, pos_a, second)
+            )
+            return math.dist(eng.pos, partner.pos) <= MEET_CM or (
+                own_spot.pos is not None and math.dist(eng.pos, own_spot.pos) <= MEET_CM
+            )
+        return False
 
     async def alone(self, thief: str, generation: int) -> bool:
         """The thief's belief uses its real view, independently of distant witness truth."""
