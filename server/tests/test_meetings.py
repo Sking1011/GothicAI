@@ -1,16 +1,18 @@
 import asyncio
+import contextlib
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+import gothic_ai.meetings
 from gothic_ai.bodies import BodyOutcome
 from gothic_ai.guide import Guide, Way
 from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend, FakeStep
 from gothic_ai.meetings import DAY, Meetings, MeetTerm
 from gothic_ai.memory import MemoryStore
-from gothic_ai.protocol import RosterEntry
+from gothic_ai.protocol import Loading, RosterEntry, Session
 from gothic_ai.storyguard import StoryGuard
 from gothic_ai.trust import Trust
 from tests.fake_game import FakeGame
@@ -348,3 +350,193 @@ async def test_a_meeting_is_a_term_of_a_deal_in_its_window():
         assert added == [(XARDAS, "Ксардас", term, shown["deal"])]
     finally:
         await link_cm.__aexit__(None, None, None)
+
+
+def _emit(link: _Link, msg: Any) -> None:
+    for listener in list(link.listeners):
+        listener(msg)
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        Loading(type="loading"),
+        Session(type="session", branch="b2", parent="b1", parent_seq=1, reason="load"),
+    ],
+)
+@pytest.mark.parametrize("outcome", ["arrived", "gone"])
+async def test_world_change_during_walk_exits_cleanly(msg: Any, outcome: str):
+    meetings, link, talk, dialogue, bodies, chronicle, effects = _desk()
+    journal_entries: list[dict[str, Any]] = []
+    dialogue.journal.sink = journal_entries.append
+    term, _ = await meetings.term(MALETH, DAWN, link.snapshots[MALETH])
+    assert term is not None
+    m = meetings.add(MALETH, "Малет", term, "D1")
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*list(meetings._tasks))
+    effects.clear()
+    journal_entries.clear()
+
+    talk.people[MALETH] = RosterEntry(id=MALETH, name="Малет", distance=300)
+    meetings.tick(term.start)
+    await _until(lambda: bodies.walk is not None)
+    tasks = list(meetings._tasks)
+
+    _emit(link, msg)
+    reloaded = meetings.meetings[m.id]
+    assert reloaded.state == "agreed" and reloaded.retry == 0
+    if isinstance(msg, Session):
+        assert reloaded is not m
+
+    assert bodies.walk is not None
+    bodies.walk.set_result(outcome)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+        if meetings._tasks:
+            await asyncio.gather(*list(meetings._tasks))
+
+    assert meetings.meetings[m.id] is reloaded
+    assert reloaded.state == "agreed" and reloaded.retry == 0 and reloaded.tries == 0
+    assert not chronicle.facts("meet_kept")
+    assert not chronicle.facts("broken")
+    assert not chronicle.facts("meet_failed")
+    assert not journal_entries
+    assert not effects
+    assert not dialogue.memory
+    assert not dialogue.cues
+    assert not talk.begun
+    assert meetings.now is None
+
+
+async def test_session_clears_clock_so_forward_save_does_not_falsely_leap():
+    meetings, link, _, _, bodies, _, _ = _desk()
+    term, _ = await meetings.term(MALETH, DAWN, link.snapshots[MALETH])
+    assert term is not None
+    m = meetings.add(MALETH, "Малет", term, "D1")
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*list(meetings._tasks))
+
+    t0 = asyncio.get_running_loop().time()
+    meetings.read(NOW + 2, t0)
+    assert meetings.now == NOW + 2 and meetings._read_at == t0
+
+    _emit(link, Session(type="session", branch="b2", parent="b1", parent_seq=1, reason="load"))
+    assert meetings.now is None and meetings._read_at is None
+    reloaded = meetings.meetings[m.id]
+
+    meetings.read(term.start - 20, t0 + 1)
+    await _until(lambda: bodies.walk is not None)
+    assert "place" not in bodies.acts[0][1]
+    assert reloaded.state == "going" and not reloaded.place
+
+    assert bodies.walk is not None
+    bodies.walk.set_result("gone")
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*list(meetings._tasks))
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [Loading(type="loading"), Session(type="session", branch="b2", reason="load")],
+)
+async def test_run_ignores_stale_story_state_across_world_reset(monkeypatch, msg: Any):
+    monkeypatch.setattr(gothic_ai.meetings, "TICK_S", 0.01)
+    meetings, link, _, _, bodies, chronicle, _ = _desk()
+    term, _ = await meetings.term(MALETH, DAWN, link.snapshots[MALETH])
+    assert term is not None
+    m = meetings.add(MALETH, "Малет", term, "D1")
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*list(meetings._tasks))
+
+    state_fut: asyncio.Future[dict[str, int]] | None = None
+    calls = 0
+
+    async def wait_world() -> None:
+        return None
+
+    async def story_state() -> dict[str, int]:
+        nonlocal state_fut, calls
+        calls += 1
+        if calls == 1:
+            state_fut = asyncio.get_running_loop().create_future()
+            return await state_fut
+        return {}
+
+    link.wait_world = wait_world  # type: ignore[attr-defined]
+    link.story_state = story_state  # type: ignore[attr-defined]
+    runner = asyncio.create_task(meetings.run())
+    try:
+        await _until(lambda: state_fut is not None)
+        _emit(link, msg)
+        assert state_fut is not None
+        state_fut.set_result({"day": 5, "hour": 12, "minute": 0})
+        await _until(lambda: calls >= 2)
+        assert meetings.now is None
+        assert meetings.meetings[m.id].state == "agreed"
+        assert bodies.acts == []
+        assert not chronicle.facts("meet_failed")
+        assert not chronicle.facts("broken")
+    finally:
+        runner.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await runner
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [Loading(type="loading"), Session(type="session", branch="b2", reason="load")],
+)
+@pytest.mark.parametrize("listen_ok", [True, False])
+async def test_world_change_during_greet_listen_does_not_remember_or_begin(msg: Any, listen_ok: bool):
+    meetings, link, talk, dialogue, bodies, _, _ = _desk()
+    term, _ = await meetings.term(MALETH, DAWN, link.snapshots[MALETH])
+    assert term is not None
+    m = meetings.add(MALETH, "Малет", term, "D1")
+    meetings.tick(term.start - m.lead_min)
+    await _until(lambda: bodies.walk is not None)
+    assert bodies.walk is not None
+    bodies.walk.set_result("arrived")
+    await _until(lambda: m.state == "there")
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*list(meetings._tasks))
+    dialogue.memory.clear()
+
+    listen_fut: asyncio.Future[bool] | None = None
+
+    async def blocked_listen(npc: str) -> bool:
+        nonlocal listen_fut
+        listen_fut = asyncio.get_running_loop().create_future()
+        return await listen_fut
+
+    talk.listen = blocked_listen  # type: ignore[method-assign]
+    talk.people[MALETH] = RosterEntry(id=MALETH, name="Малет", distance=300)
+    meetings.tick(term.start)
+    await _until(lambda: listen_fut is not None)
+    tasks = list(meetings._tasks)
+
+    _emit(link, msg)
+    assert listen_fut is not None
+    listen_fut.set_result(listen_ok)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+
+    assert dialogue.memory == []
+    assert talk.begun == []
+    assert dialogue.cues == []
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [Loading(type="loading"), Session(type="session", branch="b2", reason="load")],
+)
+async def test_world_change_before_diary_effect_runs_skips_story_effect(msg: Any):
+    meetings, link, _, _, _, _, effects = _desk()
+    term, _ = await meetings.term(MALETH, DAWN, link.snapshots[MALETH])
+    assert term is not None
+    meetings.add(MALETH, "Малет", term, "D1")
+    tasks = list(meetings._tasks)
+    assert tasks
+    _emit(link, msg)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+    assert effects == []
