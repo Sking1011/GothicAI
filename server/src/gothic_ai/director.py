@@ -403,6 +403,7 @@ class Director:
                 if self._loading:
                     self._loading = False
                     self._bump_world()
+                    self._queue.put_nowait((self._world, None))
 
     async def run(self) -> None:
         while True:

@@ -1605,38 +1605,85 @@ async def test_world_loaded_without_session_drops_stale_propose_and_repairs_next
 async def test_world_loaded_without_session_allows_run_on_fact_in_same_branch(graph):
     fake = FakeGame(branch="A")
     store = MemoryStore(":memory:")
-    llm = _GatedBackend([FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])])
+    llm = _GatedBackend(
+        [FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])],
+        gate_calls={0, 1},
+    )
     link_cm, director, chronicle, _, _ = await _director_with_journal(
         fake, llm, graph, store, cooldown_s=60.0, settle_s=0.02
     )
     fake.npc_states[LOBART]["state"] = "alive"
     run = asyncio.create_task(director.run())
-    release: asyncio.Future[None] | None = None
+    release0: asyncio.Future[None] | None = None
+    release1: asyncio.Future[None] | None = None
     try:
         await _until(lambda: director._queue.empty())
-        entered, release = llm.arm(0)
+        entered0, release0 = llm.arm(0)
+        entered1, release1 = llm.arm(1)
         fake.npc_states[LOBART]["state"] = "dead"
         await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
-        await entered.wait()
+        await entered0.wait()
 
         await fake.send(type="loading")
         await _until(lambda: director._loading)
         await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
         await _until(lambda: not director._loading and director.link.world == "OLDWORLD.ZEN")
 
-        release.set_result(None)
-        await _until(lambda: len(llm.calls) == 1 and director._queue.empty())
-        await asyncio.sleep(0.05)
+        release0.set_result(None)
+        await entered1.wait()
+        assert len(llm.calls) == 1
         assert director.repairs == [] and director.patches.ops() == []
+        assert director.pacing.last == float("-inf")
 
+        # WorldLoaded automatically re-checked branch chronicle via _look_after_load without a 2nd npc_died.
+        release1.set_result(None)
+        await _until(lambda: bool(chronicle.facts("repair")), 5)
+        assert chronicle.branch == "A"
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["node"]["npc"] for op in director.patches.ops() if op.get("op") == "add_node"] == [HILDA]
+        assert [f["npc"] for f in chronicle.facts("repair")] == [HILDA]
+        assert len(llm.calls) == 2
+    finally:
+        for rel in (release0, release1):
+            if rel is not None and not rel.done():
+                rel.set_result(None)
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_world_loaded_without_session_handles_subsequent_npc_died_in_run(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = FakeBackend(script=[FakeStep("", [_proposal(HILDA)])], delay=0)
+    link_cm, director, chronicle, _, _ = await _director_with_journal(
+        fake, llm, graph, store, settle_s=0.02
+    )
+    fake.npc_states[LOBART]["state"] = "alive"
+    run = asyncio.create_task(director.run())
+    try:
+        await _until(lambda: director._queue.empty())
+        await fake.send(type="loading")
+        await _until(lambda: director._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(
+            lambda: (
+                not director._loading
+                and director.link.world == "OLDWORLD.ZEN"
+                and director._queue.empty()
+            )
+        )
+        await asyncio.sleep(0.05)
+        assert llm.calls == [] and director.repairs == []
+
+        fake.npc_states[LOBART]["state"] = "dead"
         await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
         await _until(lambda: bool(chronicle.facts("repair")), 5)
         assert chronicle.branch == "A"
         assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
-        assert len(llm.calls) == 2
+        assert len(llm.calls) == 1
     finally:
-        if release is not None and not release.done():
-            release.set_result(None)
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
         await link_cm.__aexit__(None, None, None)
