@@ -12,9 +12,18 @@ from gothic_ai.crimes import Crimes
 from gothic_ai.game import GameError
 from gothic_ai.memory import MemoryStore
 from gothic_ai.npc_crimes import NpcCrimes
-from gothic_ai.npc_will import NpcWill
+from gothic_ai.npc_will import VIEW_SECONDS, NpcWill
 from gothic_ai.people_knowledge import PeopleKnowledge
-from gothic_ai.protocol import Chest, NpcView, NpcViews, Session
+from gothic_ai.protocol import (
+    PROTOCOL_VERSION,
+    Chest,
+    Hello,
+    NpcRoster,
+    NpcView,
+    NpcViews,
+    Session,
+    WorldLoaded,
+)
 from gothic_ai.social import Social
 from tests.test_crimes import HILDA, LOBART
 from tests.test_npc_crimes import NAMES, THIEF
@@ -26,6 +35,7 @@ from tests.test_npc_will import (
     commit_theft,
     finish_action,
     greed_scene,
+    scene,
     theft,
 )
 
@@ -39,9 +49,12 @@ class FarLink(WillLink):
         self.engine: dict[str, dict[str, Any]] = {}
         self.state_queries: list[dict[str, Any]] = []
         self.inventory: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        self.state_error: Exception | None = None
 
     async def story_state(self, **args: Any) -> dict[str, Any]:
         self.state_queries.append(args)
+        if self.state_error is not None:
+            raise self.state_error
         return {
             "deed_target": self.target,
             "npcs": {npc: self.engine[npc] for npc in args.get("npcs", ()) if npc in self.engine},
@@ -324,6 +337,7 @@ async def test_distant_accusation_waits_for_a_current_routine_meeting(system):
     await system.will.tick(NOW)
     assert len(system.will.pending()) == 1 and not system.chronicle.facts("npc_accused")
     system.link.people[1]["routine"] = [routine((11000, 0, 0))]
+    system.link.engine[LOBART]["pos"] = [11000, 0, 0]
     update_social(system)
     await system.will.tick(NOW + 60)
     assert len(system.chronicle.facts("npc_accused")) == 1
@@ -341,6 +355,7 @@ async def test_settled_case_stops_already_pending_reclaim_and_suspicion(system):
         "fact": "npc_crime_settled", "crime": case["id"], "by": "MIL_300_GUARD", "how": "returned",
     })
     system.link.people[1]["routine"] = [routine((11000, 0, 0))]
+    system.link.engine[LOBART]["pos"] = [11000, 0, 0]
     update_social(system)
     await system.will.tick(NOW + 60)
     assert system.will.pending() == []
@@ -378,3 +393,185 @@ async def test_loading_waiting_far_motive_resumes_once_instead_of_discovering_a_
     await system.will.tick(NOW + 120)
     assert len(system.link.effects) == len(system.deeds.facts()) == 1
     assert len(system.chronicle.facts("npc_motive")) == len(system.chronicle.facts("npc_will")) == 1
+
+
+@pytest.mark.parametrize("kind,knowledge", [("suspect", "npc_suspected"), ("reclaim", "npc_accusation")])
+async def test_distant_accusation_waits_for_real_engine_distance_even_with_routine_tie(
+    system, kind, knowledge,
+):
+    far_scene(system, greedy=False, owner_x=11000)
+    system.link.engine[LOBART]["pos"] = [110000, 0, 0]
+    case = theft(system, witnesses=[LOBART] if kind == "reclaim" else [])
+    if kind == "suspect":
+        system.chronicle.record({
+            "fact": "npc_crime_suspected", "npc": LOBART, "crime": case["id"], "suspect": THIEF,
+        })
+    await system.will.tick(NOW)
+    assert len(system.will.pending()) == 1
+    assert not system.chronicle.facts("npc_will")
+    assert not system.chronicle.facts("npc_accused")
+    assert system.memory.load("A", LOBART).entries == []
+    assert (knowledge, THIEF) not in {(k.kind, k.subject) for k in system.people.of(LOBART)}
+
+    system.link.engine[LOBART]["pos"] = [11000, 0, 0]
+    await system.will.tick(NOW + 60)
+    [accusation] = system.chronicle.facts("npc_accused")
+    assert (accusation["npc"], accusation["target"], accusation["kind"], accusation["far"]) == (
+        LOBART, THIEF, kind, True,
+    )
+    [decision] = system.chronicle.facts("npc_will")
+    assert (decision["act"], decision["far"]) == ("accuse", True)
+    assert len(system.memory.load("A", LOBART).entries) == 1
+    assert (knowledge, THIEF) in {(k.kind, k.subject) for k in system.people.of(LOBART)}
+
+    await system.will.tick(NOW + 120)
+    assert system.will.pending() == []
+    assert len(system.chronicle.facts("npc_accused")) == 1
+    assert len(system.chronicle.facts("npc_will")) == 1
+    assert len(system.memory.load("A", LOBART).entries) == 1
+
+
+async def test_stale_far_world_cache_expires_after_view_seconds(system):
+    far_scene(system, greedy=False, owner_x=11000)
+    await system.will.tick(NOW)
+    assert len(system.link.state_queries) == 1
+    system.link.engine[LOBART]["pos"] = [110000, 0, 0]
+    system.moments.now += VIEW_SECONDS
+    assert await system.will.meeting(LOBART, THIEF, system.will._generation) == "far"
+    assert len(system.link.state_queries) == 1
+    system.moments.now += 0.01
+    assert await system.will.meeting(LOBART, THIEF, system.will._generation) is None
+    assert len(system.link.state_queries) == 2
+
+
+@pytest.mark.parametrize("error", [GameError("unavailable"), TimeoutError(), ConnectionError()])
+async def test_failed_story_state_blocks_distant_accusation_without_retry_storm(system, error):
+    far_scene(system, greedy=False, owner_x=11000)
+    case = theft(system, witnesses=[LOBART])
+    system.chronicle.record({
+        "fact": "npc_crime_suspected", "npc": LOBART, "crime": case["id"], "suspect": THIEF,
+    })
+    system.link.state_error = error
+    await system.will.tick(NOW)
+    assert len(system.will.pending()) == 2
+    assert not system.chronicle.facts("npc_accused")
+    assert not system.chronicle.facts("npc_will")
+    assert len(system.link.state_queries) == 1
+
+    system.moments.now += VIEW_SECONDS
+    assert await system.will.meeting(LOBART, THIEF, system.will._generation) is None
+    assert len(system.link.state_queries) == 1
+
+    system.link.state_error = None
+    system.moments.now += 0.01
+    await system.will.tick(NOW)
+    assert len(system.chronicle.facts("npc_accused")) == 2
+
+
+@pytest.mark.parametrize("event", ["hello", "world_loaded"])
+async def test_hello_and_ungated_world_loaded_reset_state_and_isolate_stale_roster(system, event):
+    far_scene(system, greedy=False)
+    scene(system, now=NOW)
+    system.link.engine = {
+        LOBART: {"state": "alive", "pos": [500, 0, 0]},
+        THIEF: {"state": "alive", "pos": [500, 0, 300]},
+        "PC_HERO": {"state": "alive", "pos": [0, 0, 0]},
+    }
+    await system.will.far_world.refresh(system.will._generation)
+    assert system.will.far_world._key is not None and system.will.far_world._runtime
+    theft(system, witnesses=[LOBART])
+    before_gen = system.will._generation
+
+    if event == "hello":
+        system.link.receive(Hello(
+            type="hello", protocol=PROTOCOL_VERSION, client="test", codepage="utf-8",
+        ))
+    else:
+        system.link.receive(WorldLoaded(type="world_loaded", world="OLDWORLD"))
+
+    assert system.will._generation == before_gen + 1
+    assert system.will._now is None
+    assert system.will.views == {}
+    assert system.will.far_world._key is None and system.will.far_world._runtime == {}
+    assert system.will._stale_roster == {LOBART, THIEF}
+
+    await system.will.tick()
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused")
+    assert not system.chronicle.facts("npc_will")
+    assert not system.link.actions
+
+    system.link.receive(NpcRoster(type="npc_roster", t=1, full=False, npcs=[{
+        "id": LOBART, "name": NAMES[LOBART], "guild": 12, "distance": 500,
+        "activity": "routine", "state": "ZS_STAND",
+    }]))
+    assert system.will._stale_roster == {THIEF}
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused")
+
+    system.link.receive(NpcRoster(type="npc_roster", t=2, full=True, npcs=[
+        {"id": npc, "name": NAMES[npc], "guild": 12, "distance": 500,
+         "activity": "routine", "state": "ZS_STAND"}
+        for npc in (LOBART, THIEF)
+    ]))
+    assert system.will._stale_roster == set()
+    await system.will.tick(NOW)
+    assert len(system.chronicle.facts("npc_accused")) == 1
+
+
+async def test_gated_world_loaded_after_session_preserves_generation_and_drops_old_far_cache(system):
+    far_scene(system, greedy=False, owner_x=11000)
+    await system.will.tick(NOW)
+    assert system.will.far_world._key is not None
+
+    system.link.receive(Session(
+        type="session", branch="B", parent="A", parent_seq=system.memory.head("A"), reason="load",
+    ))
+    assert system.will._generation == 1 and system.will._now is None and system.will._world_reset_pending
+    assert system.will.far_world._key is None
+
+    system.link.receive(WorldLoaded(type="world_loaded", world="OLDWORLD"))
+    assert system.will._generation == 1 and not system.will._world_reset_pending
+    assert system.will._world == "OLDWORLD"
+
+    system.link.engine[LOBART]["pos"] = [110000, 0, 0]
+    theft(system, witnesses=[LOBART])
+    await system.will.tick(NOW)
+    assert len(system.will.pending()) == 1 and not system.chronicle.facts("npc_accused")
+
+
+async def test_near_accusation_blocks_world_mismatch_and_stale_view(system, monkeypatch):
+    scene(system, now=NOW)
+    theft(system, witnesses=[LOBART])
+
+    system.link.world = "OLDWORLD"
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused") and not system.link.actions
+
+    system.link.world = None
+    thief_snap = system.link.snapshots[THIEF]
+    system.link.snapshots[THIEF] = thief_snap.model_copy(
+        update={"world": thief_snap.world.model_copy(update={"name": "OLDWORLD"})},
+    )
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused") and not system.link.actions
+
+    system.link.snapshots[THIEF] = thief_snap
+    saved_view = system.link.views.pop(LOBART)
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused") and not system.link.actions
+
+    system.link.views[LOBART] = saved_view
+    original_npc_view = system.link.npc_view
+
+    async def bump_world_gen(npcs: list[str]) -> list[NpcView]:
+        system.link.world_generation = 1
+        return await original_npc_view(npcs)
+
+    monkeypatch.setattr(system.link, "npc_view", bump_world_gen)
+    await system.will.tick(NOW)
+    assert not system.chronicle.facts("npc_accused") and not system.link.actions
+
+    monkeypatch.setattr(system.link, "npc_view", original_npc_view)
+    await system.will.tick(NOW)
+    assert len(system.chronicle.facts("npc_accused")) == 1

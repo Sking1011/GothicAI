@@ -23,6 +23,7 @@ from .npc_far import FarWorld
 from .people_knowledge import PeopleKnowledge
 from .protocol import (
     GameMessage,
+    Hello,
     Loading,
     MemoryCmd,
     NpcDeed,
@@ -31,6 +32,7 @@ from .protocol import (
     NpcView,
     NpcViews,
     Session,
+    WorldLoaded,
 )
 from .social import Rumors
 from .storyguard import StoryGuard, asleep
@@ -133,6 +135,9 @@ class NpcWill:
         self._generation = 0
         self._now: int | None = None
         self._await_clock = False
+        self._world: str | None = None
+        self._world_reset_pending = False
+        self._stale_roster: set[str] = set()
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[Any]] = set()
         self.loop_guard = LoopGuard(clock)
@@ -155,19 +160,42 @@ class NpcWill:
         if self._tasks:
             await asyncio.gather(*tuple(self._tasks), return_exceptions=True)
 
+    def _current(self, generation: int, world_generation: int) -> bool:
+        return (
+            generation == self._generation
+            and getattr(self.link, "world_generation", 0) == world_generation
+        )
+
+    def _reset(self, *, world_reset_pending: bool, stale_roster: bool = False) -> None:
+        self._generation += 1
+        self._now = None
+        self._await_clock = True
+        self._world_reset_pending = world_reset_pending
+        if stale_roster:
+            self._stale_roster = set(self.roster)
+        else:
+            self._stale_roster.clear()
+        self.views.clear()
+        self._view_at.clear()
+        self._hours.clear()
+        self._active.clear()
+        self._starting.clear()
+        self.far_world.reset()
+        for task in tuple(self._tasks):
+            task.cancel()
+        self._scheduled = None
+
     def _on_message(self, message: GameMessage) -> None:
-        if isinstance(message, (Loading, Session)):
-            self._generation += 1
-            self._now = None
-            self.views.clear()
-            self._view_at.clear()
-            self._hours.clear()
-            self._active.clear()
-            self._starting.clear()
-            self._await_clock = True
-            for task in tuple(self._tasks):
-                task.cancel()
-            self._scheduled = None
+        if isinstance(message, (Loading, Session, Hello)):
+            if isinstance(message, Loading):
+                self._world = None
+            self._reset(world_reset_pending=True, stale_roster=isinstance(message, Hello))
+        elif isinstance(message, WorldLoaded):
+            if not self._world_reset_pending:
+                self._reset(world_reset_pending=False, stale_roster=True)
+            else:
+                self._world_reset_pending = False
+            self._world = message.world
         elif isinstance(message, NpcViews):
             for view in message.views:
                 npc = view.npc.upper()
@@ -177,6 +205,10 @@ class NpcWill:
                     self._await_clock = False
             self._kick()
         elif isinstance(message, NpcRoster):
+            if message.full:
+                self._stale_roster.clear()
+            else:
+                self._stale_roster.difference_update(entry.id.upper() for entry in message.npcs)
             if self._now is not None and message.hour is not None and message.minute is not None:
                 minute = message.hour * 60 + message.minute
                 previous = self._now % DAY
@@ -230,6 +262,7 @@ class NpcWill:
             return
         async with self._lock:
             generation = self._generation
+            world_gen = getattr(self.link, "world_generation", 0)
             if now is not None:
                 self._now = now
                 self._await_clock = False
@@ -237,15 +270,15 @@ class NpcWill:
             if self._now is None:
                 return
             await self.far_world.refresh(generation)
-            if generation != self._generation:
+            if not self._current(generation, world_gen):
                 return
             self._recover_attempts()
             for rule in MOTIVES.values():
                 await getattr(self, rule.discover)(generation)
-                if generation != self._generation:
+                if not self._current(generation, world_gen):
                     return
             for motive in self.pending():
-                if generation != self._generation or not self.enabled:
+                if not self._current(generation, world_gen) or not self.enabled:
                     return
                 rule = MOTIVES.get(motive.get("kind", ""))
                 if rule is None or not rule.accepts(self.cards.get(motive["npc"])):
@@ -474,6 +507,8 @@ class NpcWill:
         return not transfers or (self._now or 0) - max(transfers) >= interval
 
     def _free(self, npc: str) -> bool:
+        if npc in self._stale_roster:
+            return False
         entry = self.roster.get(npc)
         # The engine sets AiNormal strictly inside 3000 cm (worldobjects.cpp). Do not use the
         # planner's tier hysteresis, which can retain a T2 actor already outside that boundary.
@@ -487,12 +522,20 @@ class NpcWill:
     async def _local(self, npc: str, target: str, generation: int, *,
                      chest: tuple[float, float, float] | None = None) -> bool:
         """A fresh position check prevents walking to a remote chest in an ordinary routine place."""
+        world_gen = getattr(self.link, "world_generation", 0)
+        link_world = getattr(self.link, "world", None)
         actor = await self.link.snapshot(npc, fresh=True)
-        if (generation != self._generation or actor.npc.id.upper() != npc or actor.player is None
+        if (not self._current(generation, world_gen) or actor.npc.id.upper() != npc
+                or actor.player is None
+                or (link_world and actor.world.name and actor.world.name.upper() != link_world.upper())
                 or math.dist(actor.npc.pos, actor.player.pos) >= SIMULATION_CM):
             return False
         other = await self.link.snapshot(target, fresh=True)
-        if (generation != self._generation or other.npc.id.upper() != target or other.player is None
+        if (not self._current(generation, world_gen) or other.npc.id.upper() != target
+                or other.player is None
+                or (link_world and other.world.name and other.world.name.upper() != link_world.upper())
+                or (actor.world.name and other.world.name
+                    and actor.world.name.upper() != other.world.name.upper())
                 or math.dist(other.npc.pos, other.player.pos) >= SIMULATION_CM):
             return False
         if chest is not None:
@@ -504,8 +547,9 @@ class NpcWill:
         social = self.rumors.social if self.rumors is not None else None
         if social is None:
             return
+        world_gen = getattr(self.link, "world_generation", 0)
         await self._discover_far_greed(generation)
-        if generation != self._generation:
+        if not self._current(generation, world_gen):
             return
         for npc in list(self.roster):
             card = self.cards.get(npc)
@@ -527,14 +571,20 @@ class NpcWill:
                     chests = await self.link.npc_chests(owner)
                 except (GameError, TimeoutError, ConnectionError) as error:
                     log.debug("npc will chests of %s unavailable: %s", owner, error)
+                    if not self._current(generation, world_gen):
+                        return
                     continue
+                if not self._current(generation, world_gen):
+                    return
                 for chest in chests:
-                    if generation != self._generation:
+                    if not self._current(generation, world_gen):
                         return
                     if (chest.why != "owner" or chest.distance <= OWNER_NEAR_CM
                             or not any(math.dist(chest.pos, pos) <= ROUTINE_CM for pos in spots)):
                         continue
                     if not await self._local(npc, owner, generation, chest=chest.pos):
+                        if not self._current(generation, world_gen):
+                            return
                         continue
                     for item in chest.items:
                         if item.count <= 0:
@@ -544,14 +594,17 @@ class NpcWill:
                             reason = await self.npc_crimes.check_command(npc, "steal", args)
                         except (GameError, TimeoutError, ConnectionError) as error:
                             log.debug("npc will target %s unavailable: %s", item.item, error)
+                            if not self._current(generation, world_gen):
+                                return
                             continue
-                        if generation != self._generation:
+                        if not self._current(generation, world_gen):
                             return
                         if reason or args.get("expected_owner") != owner:
                             continue
                         self._remember(
                             npc, "greed", chest.id, f"greed:{npc}:{self._now}",
-                            f"честность {card.honesty}, жадность {card.greed}; чужой сундук в обычном месте",
+                            f"честность {card.honesty}, жадность {card.greed}; "
+                            "чужой сундук в обычном месте",
                             owner=owner, item=item.item,
                         )
                         break
@@ -564,6 +617,7 @@ class NpcWill:
 
     async def _far_chest(self, npc: str, owner: str, chest: Any, generation: int) -> bool:
         world = self.far_world
+        world_gen = getattr(self.link, "world_generation", 0)
         spot = world.routine(npc)
         if (not world.free(npc) or chest.why != "owner"
                 or spot is None or spot.pos is None
@@ -572,37 +626,54 @@ class NpcWill:
         if not await world.far(npc, generation) or not await world.far(owner, generation):
             return False
         actor, other = await world.position(npc, generation), await world.position(owner, generation)
-        return bool(generation == self._generation and actor is not None and other is not None
+        return bool(self._current(generation, world_gen) and actor is not None and other is not None
                     and math.dist(actor.pos, chest.pos) <= ROUTINE_CM
                     and math.dist(other.pos, chest.pos) > OWNER_NEAR_CM)
 
     async def _discover_far_greed(self, generation: int) -> None:
         world, hour = self.far_world, (self._now or 0) // 60
+        world_gen = getattr(self.link, "world_generation", 0)
         for npc in world.all_names():
             card = self.cards.get(npc)
             if (not world.free(npc) or not self._cool(npc, card)
                     or self._hours.get(npc) == hour or not await world.far(npc, generation)):
+                if not self._current(generation, world_gen):
+                    return
                 continue
+            if not self._current(generation, world_gen):
+                return
             self._hours[npc] = hour
             if any(f.get("npc") == npc and f.get("kind") == "greed" for f in self.pending()):
                 continue
             for owner in world.all_names():
                 if owner == npc or not await world.far(owner, generation):
+                    if not self._current(generation, world_gen):
+                        return
                     continue
+                if not self._current(generation, world_gen):
+                    return
                 try:
                     chests = await self.link.npc_chests(owner)
                 except (GameError, TimeoutError, ConnectionError):
+                    if not self._current(generation, world_gen):
+                        return
                     continue
+                if not self._current(generation, world_gen):
+                    return
                 for chest in chests:
                     if not await self._far_chest(npc, owner, chest, generation):
+                        if not self._current(generation, world_gen):
+                            return
                         continue
                     for item in chest.items:
                         if item.count <= 0:
                             continue
                         args = {"chest": chest.id, "what": item.item, "count": 1, "deed": True}
                         if await self.npc_crimes.check_command(npc, "steal", args):
+                            if not self._current(generation, world_gen):
+                                return
                             continue
-                        if generation != self._generation:
+                        if not self._current(generation, world_gen):
                             return
                         if args.get("expected_owner") != owner:
                             continue
@@ -620,8 +691,10 @@ class NpcWill:
                 break
 
     async def _view(self, npc: str, generation: int) -> NpcView | None:
+        world_gen = getattr(self.link, "world_generation", 0)
         views = await self.link.npc_view([npc])
-        if generation != self._generation or not any(view.npc.upper() == npc for view in views):
+        if (not self._current(generation, world_gen)
+                or not any(view.npc.upper() == npc for view in views)):
             return None
         for view in views:
             who = view.npc.upper()
@@ -632,14 +705,17 @@ class NpcWill:
 
     async def _steal(self, motive: Fact, rule: MotiveRule, generation: int) -> None:
         npc, owner = motive["npc"], motive["owner"]
+        world_gen = getattr(self.link, "world_generation", 0)
         if await self.far_world.far(npc, generation):
-            await self._steal_far(motive, generation)
+            if self._current(generation, world_gen):
+                await self._steal_far(motive, generation)
             return
-        if (not self._free(npc) or not self._free(owner) or not self._cool(npc, self.cards.get(npc))
+        if (not self._current(generation, world_gen) or not self._free(npc)
+                or not self._free(owner) or not self._cool(npc, self.cards.get(npc))
                 or not self._retry_ready(motive)):
             return
         chest = next((c for c in await self.link.npc_chests(owner) if c.id == motive["target"]), None)
-        if (generation != self._generation or chest is None or chest.why != "owner"
+        if (not self._current(generation, world_gen) or chest is None or chest.why != "owner"
                 or chest.distance <= OWNER_NEAR_CM):
             return
         social = self.rumors.social if self.rumors is not None else None
@@ -653,16 +729,17 @@ class NpcWill:
         view = await self._view(npc, generation)
         # This is the thief's belief, never a truth query for actual observers. A watcher behind
         # its back can still become an honest engine witness of the subsequent deed.
-        if view is None or view.sees or (view.hero is not None and view.hero.seen):
+        if (not self._current(generation, world_gen) or view is None
+                or view.sees or (view.hero is not None and view.hero.seen)):
             return
         args = {"chest": chest.id, "what": motive["item"], "count": 1, "deed": True}
         if await self.npc_crimes.check_command(npc, "steal", args):
             return
-        if args.get("expected_owner") != owner:
+        if not self._current(generation, world_gen) or args.get("expected_owner") != owner:
             return
         if not await self._local(npc, owner, generation, chest=chest.pos):
             return
-        if generation != self._generation or not self._free(npc) or not self._free(owner):
+        if not self._current(generation, world_gen) or not self._free(npc) or not self._free(owner):
             return
         if not self.loop_guard.claim(npc):
             return
@@ -670,42 +747,53 @@ class NpcWill:
         started_at = self._stamp()
         try:
             action = await self.npc_crimes._act(npc, "steal", **args)
+            if not self._current(generation, world_gen):
+                return
             self._started(motive, "steal", action, generation, started_at=started_at)
         finally:
             self._starting.pop(npc, None)
 
     async def _steal_far(self, motive: Fact, generation: int) -> None:
         npc, owner = motive["npc"], motive["owner"]
+        world_gen = getattr(self.link, "world_generation", 0)
         if not self._cool(npc, self.cards.get(npc)) or not self._retry_ready(motive):
             return
         chest = next((c for c in await self.link.npc_chests(owner) if c.id == motive["target"]), None)
-        if chest is None or not await self._far_chest(npc, owner, chest, generation):
+        if (not self._current(generation, world_gen) or chest is None
+                or not await self._far_chest(npc, owner, chest, generation)):
+            return
+        if not self._current(generation, world_gen):
             return
         if not any(item.item == motive["item"] and item.count > 0 for item in chest.items):
             return
-        if not await self.far_world.alone(npc, generation):
+        if not await self.far_world.alone(npc, generation) or not self._current(generation, world_gen):
             return
         args = {"chest": chest.id, "what": motive["item"], "count": 1, "deed": True}
-        if await self.npc_crimes.check_command(npc, "steal", args) or args.get("expected_owner") != owner:
+        if (await self.npc_crimes.check_command(npc, "steal", args)
+                or not self._current(generation, world_gen)
+                or args.get("expected_owner") != owner):
             return
         witnesses = await self.far_world.witnesses(npc, generation)
+        if not self._current(generation, world_gen):
+            return
         metadata = {}
         for who in dict.fromkeys([npc, owner, *witnesses]):
             values = await self.link.story_eval(who, [
                 ["field", ["inst", "SELF"], "GUILD"],
                 ["field", ["inst", "SELF"], "NPCTYPE"],
             ])
-            if generation != self._generation or len(values) != 2 or any(type(v) is not int for v in values):
+            if (not self._current(generation, world_gen) or len(values) != 2
+                    or any(type(v) is not int for v in values)):
                 return
             metadata[who] = {"guild": values[0], "npctype": values[1]}
-        if generation != self._generation or not self.loop_guard.claim(npc):
+        if not self._current(generation, world_gen) or not self.loop_guard.claim(npc):
             return
         started_at = self._stamp()
         action = f"far:{motive['id']}:{len(self.attempts()) + 1}"
         await self.link.story_effect(npc, [{
             "do": "chest_take", "chest": chest.id, "item": motive["item"], "count": 1,
         }], check=True)
-        if generation != self._generation:
+        if not self._current(generation, world_gen):
             return
         self._started(motive, "steal", action, generation, started_at=started_at, far=True)
         attempt = next(a for a in reversed(self.attempts()) if a["action"] == action)
@@ -726,14 +814,16 @@ class NpcWill:
             self._outcome(attempt, "committed", "far_transfer", crime=action)
 
     async def meeting(self, npc: str, target: str, generation: int) -> str | None:
+        world_gen = getattr(self.link, "world_generation", 0)
         if await self.far_world.meeting(npc, target, generation):
-            return "far"
-        if not self._free(npc) or not self._free(target):
+            return "far" if self._current(generation, world_gen) else None
+        if not self._current(generation, world_gen) or not self._free(npc) or not self._free(target):
             return None
         view = await self._view(npc, generation)
         if (view is not None and any(o.id.upper() == target and o.distance <= MEET_CM for o in view.sees)
                 and await self._local(npc, target, generation)
-                and generation == self._generation and self._free(npc) and self._free(target)):
+                and self._current(generation, world_gen)
+                and self._free(npc) and self._free(target)):
             return "near"
         return None
 
@@ -743,10 +833,13 @@ class NpcWill:
 
     async def _meet(self, motive: Fact, rule: MotiveRule, generation: int) -> None:
         npc, target, cid = motive["npc"], motive["target"], motive["crime"]
+        world_gen = getattr(self.link, "world_generation", 0)
         if not self._resolved(cid) and await self.far_world.meeting(npc, target, generation):
-            await self._meet_far(motive, rule, generation)
+            if self._current(generation, world_gen):
+                await self._meet_far(motive, rule, generation)
             return
-        if not self._free(npc) or not self._free(target) or self._resolved(cid):
+        if (not self._current(generation, world_gen) or not self._free(npc)
+                or not self._free(target) or self._resolved(cid)):
             return
         if motive["kind"] == "reclaim" and (
             any(key[1:] == (cid, npc) for key in self.npc_crimes._reclaiming)
@@ -754,11 +847,12 @@ class NpcWill:
         ):
             return
         view = await self._view(npc, generation)
-        if view is None or not any(o.id.upper() == target and o.distance <= MEET_CM for o in view.sees):
+        if (not self._current(generation, world_gen) or view is None
+                or not any(o.id.upper() == target and o.distance <= MEET_CM for o in view.sees)):
             return
         if not await self._local(npc, target, generation):
             return
-        if not self._free(npc) or not self._free(target) or generation != self._generation:
+        if not self._free(npc) or not self._free(target) or not self._current(generation, world_gen):
             return
         act = rule.action(self.cards.get(npc))
         if not self.loop_guard.claim(npc):
@@ -775,7 +869,7 @@ class NpcWill:
             action = await self.npc_crimes._act(
                 npc, "say_svm", svm="DIRTYTHIEF", npc=target, overlay=True,
             )
-        if generation != self._generation:
+        if not self._current(generation, world_gen):
             return
         self._started(motive, str(act), action, generation, started_at=started_at)
         if act == "accuse":
@@ -783,6 +877,7 @@ class NpcWill:
 
     async def _meet_far(self, motive: Fact, rule: MotiveRule, generation: int) -> None:
         npc, cid = motive["npc"], motive["crime"]
+        world_gen = getattr(self.link, "world_generation", 0)
         if motive["kind"] == "reclaim" and (
             any(key[1:] == (cid, npc) for key in self.npc_crimes._reclaiming)
             or self._reacted(motive)
@@ -795,7 +890,7 @@ class NpcWill:
             values = await self.link.story_eval(npc, [
                 ["call", "NPC_HASITEMS", ["inst", motive["target"]], ["sym", crime["item"]]],
             ])
-            if generation != self._generation or not self._belief_current(motive):
+            if not self._current(generation, world_gen) or not self._belief_current(motive):
                 return
             if len(values) != 1 or type(values[0]) is not int:
                 return
@@ -804,7 +899,7 @@ class NpcWill:
                 if belief is not None:
                     await self.blame.refute(belief, how="no_goods")
                 return
-        if not self.loop_guard.claim(npc):
+        if not self._current(generation, world_gen) or not self.loop_guard.claim(npc):
             return
         act = str(rule.action(self.cards.get(npc)))
         action = f"far:{motive['id']}"
@@ -816,7 +911,7 @@ class NpcWill:
             defense = await self.fight_far(crime, npc, generation)
             if defense is None:
                 return
-        if generation != self._generation or self.npc_crimes.settled(cid):
+        if not self._current(generation, world_gen) or self.npc_crimes.settled(cid):
             return
         self._started(motive, act, action, generation, far=True)
         self._active.pop(npc, None)
