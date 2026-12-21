@@ -170,9 +170,12 @@ class Meetings:
                 self._world += 1  # its walk and its activity went with the world: given again
                 self.now = self._read_at = None
                 for m in self.meetings.values():
+                    m.place = False
                     if m.state in ("going", "there"):
                         m.state, m.retry = "agreed", 0
             case Session():
+                self._world += 1
+                self.now = self._read_at = None
                 self._load()
 
     def _load(self) -> None:
@@ -325,10 +328,13 @@ class Meetings:
             if not any(m.state in OPEN for m in self.meetings.values()):
                 continue
             await self.link.wait_world()
+            world = self._world
             try:
                 state = await self.link.story_state()
             except (GameError, TimeoutError) as err:
                 log.info("meetings: %s", str(err) or type(err).__name__)
+                continue
+            if world != self._world:
                 continue
             if all(k in state for k in ("day", "hour", "minute")):
                 now = int(state["day"]) * DAY + int(state["hour"]) * 60 + int(state["minute"])
@@ -395,6 +401,8 @@ class Meetings:
 
     async def _walk(self, m: Meeting, world: int) -> None:
         """There, and it waits till the end."""
+        if world != self._world or self.meetings.get(m.id) is not m or m.state != "going":
+            return
         now = self.now if self.now is not None else m.term.start
         place, m.place = m.place, False
         out = await self.bodies.act(
@@ -408,7 +416,7 @@ class Meetings:
             timeout=WALK_S,
             **({"place": True} if place else {}),
         )
-        if world != self._world or m.state != "going":
+        if world != self._world or self.meetings.get(m.id) is not m or m.state != "going":
             return  # a load, or the meeting is over meanwhile
         if out.status == "arrived":
             m.state = "there"
@@ -426,7 +434,7 @@ class Meetings:
             m.tries += 1
         log.info("meeting %s: %s's walk there %s (%s), try %d", m.id, m.npc, out.status, out.detail, m.tries)
         m.state = "agreed"
-        m.retry = (self.now or now) + RETRY_MIN
+        m.retry = (self.now if self.now is not None else now) + RETRY_MIN
         if m.tries >= TRIES:
             m.retry = m.term.end  # it gives up getting there: over at the end, no word of his broken
 
@@ -446,11 +454,18 @@ class Meetings:
 
     async def _greet(self, m: Meeting, world: int) -> None:
         """It speaks first: he came as they agreed (the way initiative.py opens a conversation)."""
+        if world != self._world or self.meetings.get(m.id) is not m:
+            return
         npc, note = m.npc, f"The hero came to your meeting as agreed: {m.term.text('en')}"
         if self.talk.partner is not None or (self.budget is not None and not self.budget.allow(npc)):
             self.dialogue.remember(npc, m.name, note)
             return
-        if not await self.talk.listen(npc) or world != self._world:
+        held = await self.talk.listen(npc)
+        if world != self._world or self.meetings.get(m.id) is not m:
+            if held:
+                self.talk.free(npc, "listen")
+            return
+        if not held:
             self.dialogue.remember(npc, m.name, note)
             return
         if not self.talk.begin(npc, m.name, posture="listen"):
@@ -503,9 +518,12 @@ class Meetings:
         """Its topic in the game's diary: «Встреча: Малет, день 3»."""
         topic = notice("meet_topic", npc=m.name, day=str(m.term.start // DAY + 1))
         effect = {"do": "journal", "topic": topic, "text": text, "status": status}
-        self._spawn(self._effect(m.npc, effect))
+        self._spawn(self._effect(m.npc, effect, self._world))
 
-    async def _effect(self, npc: str, effect: dict[str, Any]) -> None:
+    async def _effect(self, npc: str, effect: dict[str, Any], world: int | None = None) -> None:
+        expected_world = self._world if world is None else world
+        if expected_world != self._world:
+            return
         try:
             await self.link.story_effect(npc, [effect])
         except (GameError, TimeoutError) as err:
