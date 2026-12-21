@@ -180,48 +180,66 @@ class FarWorld:
             self._key = (generation, world_gen, self.will._now)
             self._refreshed_at = self._clock()
             return
-        try:
-            state = await self.will.link.story_state(npcs=[*self.all_names(), "PC_HERO"])
-        except (GameError, TimeoutError, ConnectionError):
-            if self._current(generation, world_gen):
+        for attempt in range(2):
+            self._runtime.clear()
+            self._positions.clear()
+            self._snapshot_rejected.clear()
+            self._hero = None
+            try:
+                state = await self.will.link.story_state(npcs=[*self.all_names(), "PC_HERO"])
+            except (GameError, TimeoutError, ConnectionError):
+                if self._current(generation, world_gen):
+                    self._refresh_ok = False
+                    self._key = (generation, world_gen, self.will._now)
+                    self._refreshed_at = self._clock()
+                return
+            if not self._current(generation, world_gen):
+                self._runtime.clear()
+                self._positions.clear()
+                self._snapshot_rejected.clear()
+                self._hero = None
+                return
+            batch_at = self._clock()
+            for npc, entry in state.get("npcs", {}).items():
+                if isinstance(entry, dict):
+                    copied = dict(entry)
+                    if (pos := _position(copied.get("pos"))) is not None:
+                        copied["pos"] = pos
+                    elif isinstance(copied.get("pos"), list):
+                        copied["pos"] = list(copied["pos"])
+                    self._runtime[npc.upper()] = copied
+            hero = self._runtime.pop("PC_HERO", {})
+            self._hero = _position(hero.get("pos"))
+            # Older bridges have no batch position. A fresh snapshot also supplies the hero, without
+            # trusting GameLink.player from before a teleport or a load.
+            if self._hero is None:
+                stale = getattr(self.will, "_stale_roster", ())
+                present = next((n for n, entry in self._runtime.items()
+                                if entry.get("state") == "alive"), None)
+                present = present or next((n for n in self.will.roster if n not in stale), None)
+                if present is not None:
+                    await self._snapshot(present, generation)
+            if not self._current(generation, world_gen):
+                self._runtime.clear()
+                self._positions.clear()
+                self._snapshot_rejected.clear()
+                self._hero = None
+                return
+            if self._clock() - batch_at > VIEW_SECONDS:
+                if attempt == 0:
+                    continue
+                self._runtime.clear()
+                self._positions.clear()
+                self._snapshot_rejected.clear()
+                self._hero = None
                 self._refresh_ok = False
                 self._key = (generation, world_gen, self.will._now)
                 self._refreshed_at = self._clock()
+                return
+            self._refresh_ok = True
+            self._key = (generation, world_gen, self.will._now)
+            self._refreshed_at = batch_at
             return
-        if not self._current(generation, world_gen):
-            self._runtime.clear()
-            self._positions.clear()
-            self._snapshot_rejected.clear()
-            self._hero = None
-            return
-        for npc, entry in state.get("npcs", {}).items():
-            if isinstance(entry, dict):
-                copied = dict(entry)
-                if (pos := _position(copied.get("pos"))) is not None:
-                    copied["pos"] = pos
-                elif isinstance(copied.get("pos"), list):
-                    copied["pos"] = list(copied["pos"])
-                self._runtime[npc.upper()] = copied
-        hero = self._runtime.pop("PC_HERO", {})
-        self._hero = _position(hero.get("pos"))
-        # Older bridges have no batch position. A fresh snapshot also supplies the hero, without
-        # trusting GameLink.player from before a teleport or a load.
-        if self._hero is None:
-            stale = getattr(self.will, "_stale_roster", ())
-            present = next((n for n, entry in self._runtime.items()
-                            if entry.get("state") == "alive"), None)
-            present = present or next((n for n in self.will.roster if n not in stale), None)
-            if present is not None:
-                await self._snapshot(present, generation)
-        if not self._current(generation, world_gen):
-            self._runtime.clear()
-            self._positions.clear()
-            self._snapshot_rejected.clear()
-            self._hero = None
-            return
-        self._refresh_ok = True
-        self._key = (generation, world_gen, self.will._now)
-        self._refreshed_at = self._clock()
 
     async def _ensure(self, generation: int) -> bool:
         if not self._current(generation):

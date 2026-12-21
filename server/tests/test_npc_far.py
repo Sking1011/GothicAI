@@ -429,6 +429,56 @@ async def test_meeting_reacquires_positions_when_snapshot_exceeds_view_seconds(w
     assert 1 <= len(world.link.queries) <= 2
 
 
+async def test_refresh_reacquires_batch_when_hero_snapshot_fallback_exceeds_view_seconds(
+    world, monkeypatch,
+):
+    moments = SimpleNamespace(now=100.0)
+    world.will.clock = lambda: moments.now
+    world.far = FarWorld(world.will)
+
+    def make_snapshot(npc: str, x: int) -> Snapshot:
+        return Snapshot.model_validate({
+            "type": "snapshot", "t": 1,
+            "world": {"name": "WORLD", "day": 0, "hour": 8, "minute": 0},
+            "npc": {"id": npc, "name": npc, "pos": [x, 0, 0], "rot": 0,
+                    "hp": 100, "hp_max": 100, "busy": False},
+            "player": {"name": "Герой", "pos": [0, 0, 0], "distance": x},
+        })
+
+    world.link.runtime.pop("PC_HERO")
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER]["pos"] = [10500, 0, 0]
+    world.link.snapshots[OWNER] = make_snapshot(OWNER, 10500)
+    world.link.snapshots[THIEF] = make_snapshot(THIEF, 10000)
+    original_snapshot = world.link.snapshot
+
+    async def slow_first_hero_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        world.link.runtime[OWNER]["pos"] = [13000, 0, 0]
+        world.link.runtime["PC_HERO"] = {"state": "alive", "pos": [0, 0, 0]}
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", slow_first_hero_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+    world.far = FarWorld(world.will)
+    world.link.queries.clear()
+    world.link.runtime.pop("PC_HERO")
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER]["pos"] = [10500, 0, 0]
+
+    async def always_slow_hero_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", always_slow_hero_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+
 @pytest.mark.parametrize("error", [GameError("unavailable"), TimeoutError(), ConnectionError()])
 async def test_failed_story_state_blocks_meeting_without_retry_storm(world, error):
     clock = SimpleNamespace(t=100.0)
