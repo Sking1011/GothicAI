@@ -38,6 +38,7 @@ The terms are what the code can carry out and check (step 2: deals in the story)
 from __future__ import annotations
 
 import asyncio
+import inspect
 import itertools
 import logging
 import uuid
@@ -66,7 +67,7 @@ from .contracts import (
 )
 from .deal_items import APPRAISE_TOOL, ITEM_LIST, DealItemLookup, appraise_deal, format_appraisal, parse_items
 from .deal_text import term
-from .game import GameError, GameLink
+from .game import GameDisconnected, GameError, GameLink
 from .gamedata import session_language
 from .gates import GateResultUnknown
 from .journal import Journal
@@ -81,10 +82,12 @@ from .protocol import (
     DealShowCmd,
     DealTerm,
     GameMessage,
+    Hello,
     Loading,
     RosterEntry,
     Session,
     Snapshot,
+    WorldLoaded,
 )
 from .purse import Purse, meeting_words
 from .talk_text import notice
@@ -110,6 +113,47 @@ MAX_DAYS = 10  # the furthest a debt may be due
 STORY_ITEMS = 8  # the things of its story an npc is told of, when it asked for one that is not
 DEBTS_EVERY_S = 10.0  # how often the debts' days are checked
 LIE_KINDS = ("found_out", "caught")
+Token = tuple[int, int, str | None, int]
+
+
+def _link_closed(link: Any) -> bool:
+    closed = getattr(link, "closed", None)
+    return bool(closed is not None and closed.is_set())
+
+
+def _world_generation(link: Any) -> int:
+    return int(getattr(link, "world_generation", 0) or 0)
+
+
+async def _wait_stop_or_disconnect(
+    link: Any, stop_event: asyncio.Event | None, timeout: float | None
+) -> bool:
+    """Wait up to `timeout` seconds for stop_event or link.closed; returns True if either fired."""
+    waiters: list[asyncio.Future[Any]] = []
+    if stop_event is not None:
+        waiters.append(asyncio.create_task(stop_event.wait()))
+    closed = getattr(link, "closed", None)
+    if closed is not None and callable(getattr(closed, "wait", None)):
+        wait_call = closed.wait()
+        if inspect.isawaitable(wait_call):
+            waiters.append(asyncio.ensure_future(wait_call))
+    if not waiters:
+        if timeout is not None:
+            await asyncio.sleep(timeout)
+        return False
+    try:
+        done, pending = await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        return bool(done)
+    except asyncio.CancelledError:
+        for task in waiters:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*waiters, return_exceptions=True)
+        raise
 
 _IDS = {"type": "array", "items": {"type": "string"}}
 _TEACH = {
@@ -634,6 +678,13 @@ class Deals:
     """The deals npc's offer the hero in conversation: a TurnExtension, what the window answers, and the
     hero's debts."""
 
+    _world_generation: int = 0
+    _loading: bool = False
+    _closed: bool = False
+    _seen_world_gen: int = 0
+    _stop_event: asyncio.Event | None = None
+    _world_invalidated: asyncio.Event | None = None
+
     def __init__(
         self,
         link: GameLink,
@@ -699,52 +750,171 @@ class Deals:
         self._ids = itertools.count(1)
         self._background: set[asyncio.Task[Any]] = set()
         self._loaded_branch: str | None = None
+        self._loading = False
+        self._closed = False
+        self._seen_world_gen = _world_generation(link)
+        self._stop_event = asyncio.Event()
+        self._world_invalidated = asyncio.Event()
         link.listeners.append(self._on_message)
         self._load()
 
+    def _token(self) -> Token:
+        link = getattr(self, "link", None)
+        chronicle = getattr(self, "chronicle", None)
+        branch = getattr(chronicle, "branch", None) if chronicle is not None else None
+        session_id = id(getattr(link, "session", None)) if link is not None else 0
+        return (self._world_generation, _world_generation(link), branch, session_id)
+
+    def _valid(self, token: Token) -> bool:
+        return (
+            not self._closed
+            and not self._loading
+            and not _link_closed(getattr(self, "link", None))
+            and token[2] is not None
+            and self._token() == token
+        )
+
+    def _active_sync(self) -> bool:
+        if self._closed or self._loading:
+            return False
+        link = getattr(self, "link", None)
+        if link is not None and _link_closed(link):
+            return False
+        chronicle = getattr(self, "chronicle", None)
+        if chronicle is None or (hasattr(chronicle, "branch") and chronicle.branch is None):
+            return False
+        return True
+
+    def _cancel_background(self) -> None:
+        current = asyncio.current_task()
+        for task in tuple(getattr(self, "_background", ())):
+            if task is not current and not task.done() and not task.cancelling():
+                task.cancel()
+
+    def _reset_world(self, *, loading: bool) -> None:
+        self._loading = loading
+        self._cancel_payments()
+        self._seen_world_gen = _world_generation(getattr(self, "link", None))
+        prev = getattr(self, "_world_invalidated", None)
+        if prev is not None:
+            prev.set()
+        self._world_invalidated = asyncio.Event()
+        self._cancel_background()
+        open_deals = getattr(self, "open", None)
+        if isinstance(open_deals, dict):
+            open_deals.clear()
+        self.day = None
+
+    async def _await_while_valid(
+        self,
+        awaitable: Any,
+        token: Token,
+        timeout: float | None = None,
+        *,
+        cancel_target: bool = False,
+    ) -> bool:
+        if not self._valid(token):
+            if inspect.iscoroutine(awaitable):
+                awaitable.close()
+            elif cancel_target and isinstance(awaitable, asyncio.Future) and not awaitable.done():
+                awaitable.cancel()
+            return False
+        target = asyncio.ensure_future(awaitable)
+        waiters: list[asyncio.Future[Any]] = []
+        invalidated = getattr(self, "_world_invalidated", None)
+        if invalidated is not None:
+            waiters.append(asyncio.create_task(invalidated.wait()))
+        closed = getattr(getattr(self, "link", None), "closed", None)
+        if closed is not None and callable(getattr(closed, "wait", None)):
+            wait_call = closed.wait()
+            if inspect.isawaitable(wait_call):
+                waiters.append(asyncio.ensure_future(wait_call))
+        completed: set[asyncio.Future[Any]] = set()
+        try:
+            completed, _ = await asyncio.wait(
+                [target, *waiters],
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            for task in waiters:
+                if not task.done():
+                    task.cancel()
+            if waiters:
+                await asyncio.gather(*waiters, return_exceptions=True)
+            if cancel_target and not target.done():
+                target.cancel()
+                await asyncio.gather(target, return_exceptions=True)
+        if target not in completed or not self._valid(token):
+            if cancel_target and target in completed and not target.cancelled():
+                target.exception()
+            return False
+        if cancel_target:
+            target.result()
+        return True
+
     def _on_message(self, msg: GameMessage) -> None:
+        if self._closed:
+            return
         match msg:
             case DealAccept():
-                self._spawn(self.accept(msg.deal, msg.version))
+                if self._active_sync():
+                    token = self._token()
+                    self._spawn(self.accept(msg.deal, msg.version, token=token))
             case DealDecline():
-                self._spawn(self.decline(msg.deal, msg.version))
+                if self._active_sync():
+                    token = self._token()
+                    self._spawn(self.decline(msg.deal, msg.version, token=token))
+            case Hello():
+                self._reset_world(loading=False)
             case Loading():
-                self._cancel_payments()
+                self._reset_world(loading=True)
                 self.npc_later.clear()
-                self.open.clear()  # the game drops its window with the world
-                self.day = None  # the world loaded may be of another day
             case Session(reason=reason):
+                self._reset_world(loading=False)
                 self._load(preserve_uncertain=reason == "connect")
+            case WorldLoaded():
+                portal = self._loading
+                if portal or self._seen_world_gen != _world_generation(getattr(self, "link", None)):
+                    self._reset_world(loading=False)
+                    if portal and self._active_sync():
+                        self._load(preserve_uncertain=False)
 
     # --- the conversation (TurnExtension) ------------------------------------------------------
 
     async def prepare(self, npc: str) -> None:
-        generation = self._world_generation
+        token = self._token()
+        generation = token[0]
+        if not self._valid(token):
+            return
         pending = [x for x in self.npc_later.values() if x.npc == npc.upper() and not x.paid]
         if not pending:
             return
         day = await _day(self.link)
-        if generation != self._world_generation or "day" not in day:
+        if not self._valid(token) or "day" not in day:
             return
         self._set_day(day["day"])
         for later in pending:
-            if generation != self._world_generation:
+            if not self._valid(token):
                 return
             if day["day"] < later.day:
                 continue
             task = self._paying.get(later.deal)
             if task is None or task.done():
                 task = self._paying[later.deal] = asyncio.create_task(
-                    self.pay_later(later, day, generation=generation)
+                    self.pay_later(later, day, generation=generation, token=token)
                 )
             try:
                 await asyncio.shield(task)
             except asyncio.CancelledError:
-                if generation != self._world_generation:
+                current = asyncio.current_task()
+                if (current is None or current.cancelling() == 0) and not self._valid(token):
                     return
                 raise
 
     def situation(self, npc: str) -> str | None:
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         lines = []
         if self.cheat:
@@ -820,6 +990,8 @@ class Deals:
         return (tool, APPRAISE_TOOL, WITHDRAW_TOOL)
 
     def tools(self, npc: str) -> list[Tool]:
+        if not self._active_sync():
+            return []
         if (deal := self.open.get(npc.upper())) is not None and deal.state == "unknown":
             return []
         if self.gates is not None and self.gates.on_post(npc):
@@ -836,8 +1008,16 @@ class Deals:
     async def handle(
         self, dialogue: DialogueManager, conv: Conversation, call: ToolCall, snap: Snapshot | None
     ) -> ToolOutcome | None:
+        if call.name not in (APPRAISE_TOOL.name, PROPOSE_DEAL, WITHDRAW_DEAL):
+            return None
+        token = self._token()
+        if not self._valid(token):
+            return ToolOutcome("Rejected: world is loading or unavailable.", "rejected")
         if call.name == APPRAISE_TOOL.name:
-            return await appraise_deal(self.link, call.arguments, self.item_labels)
+            outcome = await appraise_deal(self.link, call.arguments, self.item_labels)
+            if not self._valid(token):
+                return ToolOutcome("Rejected: world changed.", "rejected")
+            return outcome
         if call.name == PROPOSE_DEAL:
             return await self.propose(
                 conv.npc, conv.persona.name, call.arguments, snap, hero_words=meeting_words(conv)
@@ -850,7 +1030,9 @@ class Deals:
                 return ToolOutcome(
                     "Rejected: the hero has accepted and the exchange is in progress.", "rejected"
                 )
-            await self._close(deal, "withdrawn")
+            await self._close(deal, "withdrawn", token=token)
+            if not self._valid(token):
+                return ToolOutcome("Rejected: world changed.", "rejected")
             return ToolOutcome("Offer withdrawn.", "accepted")
         return None
 
@@ -863,6 +1045,9 @@ class Deals:
         *,
         hero_words: Collection[str] = (),
     ) -> ToolOutcome:
+        token = self._token()
+        if not self._valid(token):
+            return ToolOutcome("Rejected: world is loading or unavailable.", "rejected")
         npc = npc.upper()
         current = self.open.get(npc)
         if current is not None and current.state in ("accepting", "unknown"):
@@ -889,11 +1074,15 @@ class Deals:
         if xp is None:
             return ToolOutcome(f"Rejected: {why}", "rejected")
         teach, why = await parse_teach(self.link, args.get("npc_teach"))
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if teach is None:
             return ToolOutcome(f"Rejected: {why}", "rejected")
         task_raw = args.get("task") if isinstance(args.get("task"), dict) else {}
         reward_raw = args.get("reward") if isinstance(args.get("reward"), dict) else {}
         kills, why = await parse_kills(self.link, task_raw.get("kill"), self.names)
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if kills is None:
             return ToolOutcome(f"Rejected: {why}", "rejected")
         bring, why = parse_items(task_raw.get("bring"))
@@ -909,6 +1098,8 @@ class Deals:
         if paid_xp is None:
             return ToolOutcome(f"Rejected: reward: {why}", "rejected")
         paid_teach, why = await parse_teach(self.link, reward_raw.get("teach"))
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if paid_teach is None:
             return ToolOutcome(f"Rejected: reward: {why}", "rejected")
         # what it pays with is decided when it pays: what it carries then, the rest from its stash
@@ -938,7 +1129,11 @@ class Deals:
         asked = {*wanted, *bring, *later_ids, *(npc_later_raw[0] if npc_later_raw else ())}
         wares = {g.item: g.count for g in npc_gives}
         price_items = set(wares) | {d.give.item for d in repay}
-        lookup, why = await self._items(npc, asked, set(wanted) - set(bring) - later_ids, price_items)
+        lookup, why = await self._items(
+            npc, asked, set(wanted) - set(bring) - later_ids, price_items, token=token
+        )
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if lookup is None:
             return ToolOutcome(f"Rejected: {why}", "rejected")
         things, swaps, day = lookup.names, lookup.swaps, lookup.day
@@ -966,9 +1161,13 @@ class Deals:
             brought = tuple(Give(i, c, things[i]) for i, c in bring.items())
             task = Task(kills, brought, day + days if days else None)
         lead, why = await self._lead(npc, args.get("lead"), snap)
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if why:
             return ToolOutcome(f"Rejected: {why}", "rejected")
         meet, why = await self._meet(npc, args.get("meet"), snap)
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         if why:
             return ToolOutcome(f"Rejected: meeting: {why}", "rejected")
         given = (
@@ -1002,6 +1201,8 @@ class Deals:
                 why = await self.gates.bribe_error(npc, sum(g.count for g in hero_gives))
             except (GameError, TimeoutError) as err:
                 why = f"could not check gate permission: {err}"
+            if not self._valid(token):
+                return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
             if why:
                 return ToolOutcome(f"Rejected: {why}", "rejected")
         if not any(given):
@@ -1045,10 +1246,16 @@ class Deals:
             return ToolOutcome(why, "rejected")
         if current is not None and current.same(deal):
             return ToolOutcome(f"The hero already sees these terms: {current.terms()}.", "accepted")
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         try:
             await self.link.send(deal.show())
         except GameError as err:
+            if not self._valid(token):
+                return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
             return ToolOutcome(f"Rejected: {err}", "rejected")
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world changed before the offer was sent.", "rejected")
         self.open[npc] = deal
         log.info("deal %s v%d with %s: %s", deal.id, deal.version, npc, deal.terms())
         terms = deal.terms()
@@ -1077,14 +1284,19 @@ class Deals:
     def end(self, npc: str, why: str = "") -> None:
         """The conversation is over (`why` as TalkDesk tells it: npc, gone, walked_away, switched): an offer
         not taken goes."""
+        if not self._active_sync():
+            return
         if (deal := self.open.get(npc.upper())) is not None and deal.state == "open":
-            self._spawn(self._close(deal, "expired", ENDED.get(why, ENDED["walked_away"])))
+            token = self._token()
+            self._spawn(self._close(deal, "expired", ENDED.get(why, ENDED["walked_away"]), token=token))
 
     # --- what the npc knows ----------------------------------------------------------------------
 
     def lies_of(self, npc: str) -> tuple[dict[str, LieRef], set[str], set[str]]:
         """The hero's lies the npc knows of (lied to it, or heard of), those it forgave, those it keeps
         silent about."""
+        if not self._active_sync():
+            return {}, set(), set()
         npc = npc.upper()
         known: dict[str, LieRef] = {}
         forgiven: set[str] = set()
@@ -1116,7 +1328,7 @@ class Deals:
         """Deal options come exclusively from this npc's certain chronicle knowledge."""
         known: dict[str, CrimeRef] = {}
         forgiven, silent = set(), set()
-        if self.crimes is None:
+        if not self._active_sync() or self.crimes is None:
             return known, forgiven, silent
         for knowledge in self.crimes.known(npc):
             if knowledge.degree not in {"seen", "heard"} or knowledge.suspect != "PLAYER":
@@ -1312,27 +1524,45 @@ class Deals:
         return ""
 
     async def _items(
-        self, npc: str, items: set[str], hero: set[str], price_items: set[str]
+        self,
+        npc: str,
+        items: set[str],
+        hero: set[str],
+        price_items: set[str],
+        *,
+        token: Token | None = None,
     ) -> tuple[DealItemLookup | None, str]:
         """Resolve requested item symbols (including guesses for a hero's story item) and look up
         unit prices for the immediate exchange in the same read."""
+        if token is not None and not self._valid(token):
+            return None, "world changed."
         story = sorted(set(self.things(npc)) - items) if self.things is not None else []
         catalogue = sorted(items | price_items | set(story))
         try:
             state = await self.link.story_state(symbols=[*items, *story], items=catalogue)
         except (GameError, TimeoutError) as err:
+            if token is not None and not self._valid(token):
+                return None, "world changed."
             return None, f"could not check items: {err}"
+        if token is not None and not self._valid(token):
+            return None, "world changed."
         kinds, names = state.get("symbols", {}), state.get("items", {})
         story = [i for i in story if kinds.get(i) == "item"]
         unknown = sorted(i for i in items if kinds.get(i) != "item")
         swaps: dict[str, str] = {}
         for guess in (i for i in unknown if i in hero):
+            if token is not None and not self._valid(token):
+                return None, "world changed."
             alike = [i for i in story if _kind(i) == _kind(guess)]
             try:
                 have = await self.link.story_eval(npc, [_has(i) for i in alike]) if alike else []
             except (GameError, TimeoutError) as err:
+                if token is not None and not self._valid(token):
+                    return None, "world changed."
                 log.info("deal: what %s means by %s: %s", npc, guess, err or type(err).__name__)
                 have = []
+            if token is not None and not self._valid(token):
+                return None, "world changed."
             held = [i for i, n in zip(alike, have, strict=False) if isinstance(n, int) and n > 0]
             if len(held) == 1:
                 log.info("deal: %s guessed %s for %s", npc, guess, held[0])
@@ -1358,7 +1588,10 @@ class Deals:
 
     # --- the hero accepts ------------------------------------------------------------------------
 
-    async def accept(self, deal_id: str, version: int) -> None:
+    async def accept(self, deal_id: str, version: int, *, token: Token | None = None) -> None:
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         deal = next((d for d in self.open.values() if d.id == deal_id), None)
         if deal is None or deal.state != "open":
             log.info("deal %s v%d accepted, but it is not open", deal_id, version)
@@ -1367,6 +1600,8 @@ class Deals:
             # the terms changed as he pressed: he takes only what he saw
             log.info("deal %s: v%d accepted, v%d is shown", deal_id, version, deal.version)
             await self._notice(notice("deal_changed"))
+            if not self._valid(token):
+                return
             await self._send(deal.show())
             return
         truce_now = self.parley.now() if self.parley is not None else None
@@ -1374,6 +1609,10 @@ class Deals:
             raise ValueError("truce needs the game clock")
         deal.state = "accepting"
         day = await _day(self.link)
+        if not self._valid(token):
+            if deal.state == "accepting":
+                deal.state = "open"
+            return
         if "day" in day:
             self._set_day(day["day"])
         effects = deal.effects()
@@ -1384,23 +1623,43 @@ class Deals:
                     if self.gates is not None
                     else "gate passage is disabled."
                 )
+                if not self._valid(token):
+                    if deal.state == "accepting":
+                        deal.state = "open"
+                    return
                 if why:
-                    await self._failed(deal, why)
+                    await self._failed(deal, why, token=token)
                     return
                 await self.gates.bribe(deal.npc, effects=effects)
             elif effects:
                 await self.link.story_effect(deal.npc, effects, check=True)
         except GateResultUnknown as err:
             deal.state = "unknown"
+            if not self._valid(token):
+                if self.open.get(deal.npc) is deal:
+                    del self.open[deal.npc]
+                return
             await self._send(DealHideCmd(deal=deal.id))
+            if not self._valid(token):
+                return
             await self._notice(notice("gate_unknown"))
+            if not self._valid(token):
+                return
             self.dialogue.note(
                 deal.npc,
                 f"The outcome of the accepted gate deal is unknown: {err}. Do not charge again.",
             )
             return
         except (GameError, TimeoutError) as err:
-            await self._failed(deal, str(err))
+            if not self._valid(token):
+                if deal.state == "accepting":
+                    deal.state = "open"
+                return
+            await self._failed(deal, str(err), token=token)
+            return
+        if not self._valid(token):
+            if deal.state == "accepting":
+                deal.state = "open"
             return
         debts = [Debt(uuid.uuid4().hex[:6], deal.npc, deal.name, x.give, x.due) for x in deal.later]
         how = []
@@ -1448,13 +1707,9 @@ class Deals:
                 **day,
             }
         )
-        if self.parley is not None:
-            await self.parley.accept_deal(deal.npc, deal.truce, now=truce_now)
         deal.state = "done"
         if self.open.get(deal.npc) is deal:
             del self.open[deal.npc]
-        await self._send(DealHideCmd(deal=deal.id))
-        await self._notice(notice("deal_done"))
         repaid = {ref.key for ref in deal.crime_repay}
         forgiven = {ref.key: ref for ref in (*deal.forgive, *deal.crime_repay) if isinstance(ref, CrimeRef)}
         for ref in forgiven.values():
@@ -1493,8 +1748,6 @@ class Deals:
             later = deal.npc_later
             later.deal, later.npc, later.name = deal.id, deal.npc, deal.name
             self.npc_later[deal.id] = later
-        if deal.meet is not None and self.meetings is not None:
-            self.meetings.add(deal.npc, deal.name, deal.meet, deal.id)
         for d in debts:
             self.debts[d.id] = d
             self.chronicle.record(
@@ -1516,6 +1769,18 @@ class Deals:
         self.dialogue.note(
             deal.npc, (f"The hero accepted your deal and the exchange is complete: {deal.terms()}")
         )
+        if self.parley is not None:
+            await self.parley.accept_deal(deal.npc, deal.truce, now=truce_now)
+            if not self._valid(token):
+                return
+        if deal.meet is not None and self.meetings is not None:
+            self.meetings.add(deal.npc, deal.name, deal.meet, deal.id)
+        await self._send(DealHideCmd(deal=deal.id))
+        if not self._valid(token):
+            return
+        await self._notice(notice("deal_done"))
+        if not self._valid(token):
+            return
         if deal.lead is not None and self.guide is not None:
             self.guide.start(deal.npc, deal.name, deal.lead, deal.id)  # it tells him to come along, and goes
             return
@@ -1526,13 +1791,18 @@ class Deals:
             tools=("set_intent",),
         )
 
-    async def decline(self, deal_id: str, version: int) -> None:
+    async def decline(self, deal_id: str, version: int, *, token: Token | None = None) -> None:
         """The hero declined (N): the offer goes, the npc hears of it and may offer otherwise."""
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         deal = next((d for d in self.open.values() if d.id == deal_id), None)
         if deal is None or deal.state != "open":
             log.info("deal %s v%d declined, but it is not open", deal_id, version)
             return
-        await self._close(deal, "declined")
+        await self._close(deal, "declined", token=token)
+        if not self._valid(token):
+            return
         self.dialogue.note(deal.npc, f"The hero declined your offer: {deal.terms()}")
         self.dialogue.event_turn(
             deal.npc,
@@ -1540,13 +1810,21 @@ class Deals:
             tools=(PROPOSE_DEAL,),
         )
 
-    async def _failed(self, deal: Deal, error: str) -> None:
+    async def _failed(self, deal: Deal, error: str, *, token: Token | None = None) -> None:
         """Something is missing after all: the hero's things (his window marks them), or the npc's (it no
         longer has what it offered: the offer goes)."""
+        if (token is not None and not self._valid(token)) or not self._active_sync():
+            if deal.state == "accepting":
+                deal.state = "open"
+            return
         log.info("deal %s v%d with %s failed: %s", deal.id, deal.version, deal.npc, error)
         if deal.let_pass and "missing:" not in error:
-            await self._close(deal, "withdrawn")
+            await self._close(deal, "withdrawn", token=token)
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             await self._notice(notice("gate_closed"))
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             self.dialogue.note(deal.npc, f"The gate deal failed: {error}")
             self.dialogue.event_turn(
                 deal.npc,
@@ -1556,8 +1834,12 @@ class Deals:
             return
         if "missing: hero LP" in error:
             # he can't find learning points in his pocket: the offer goes, the npc may offer otherwise
-            await self._close(deal, "withdrawn")
+            await self._close(deal, "withdrawn", token=token)
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             await self._notice(notice("need_lp"))
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             need = error.removeprefix("missing: hero LP ").replace("(has", "(available")
             self.dialogue.note(
                 deal.npc, f"The deal failed because the hero lacks learning points. Required: {need}"
@@ -1570,8 +1852,12 @@ class Deals:
             )
             return
         if "missing: npc" in error:
-            await self._close(deal, "withdrawn")
+            await self._close(deal, "withdrawn", token=token)
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             await self._notice(notice("deal_failed"))
+            if (token is not None and not self._valid(token)) or not self._active_sync():
+                return
             self.dialogue.note(deal.npc, "The deal failed because you no longer have the promised goods")
             self.dialogue.event_turn(
                 deal.npc,
@@ -1581,13 +1867,21 @@ class Deals:
             return
         deal.state = "open"
         await self._notice(notice("need_goods"))
+        if (token is not None and not self._valid(token)) or not self._active_sync():
+            return
         await self._send(deal.show())  # the same version: the window lets Y be pressed again
 
-    async def _close(self, deal: Deal, state: DealState, how: str = "") -> None:
+    async def _close(
+        self, deal: Deal, state: DealState, how: str = "", *, token: Token | None = None
+    ) -> None:
+        if (token is not None and not self._valid(token)) or not self._active_sync():
+            return
         deal.state = state
         if self.open.get(deal.npc) is deal:
             del self.open[deal.npc]
         await self._send(DealHideCmd(deal=deal.id))
+        if (token is not None and not self._valid(token)) or not self._active_sync():
+            return
         log.info("deal %s with %s: %s", deal.id, deal.npc, state)
         self.journal.add(f"deal_{state}", npc=deal.npc, name=deal.name, deal=deal.id, version=deal.version)
         if state == "expired":
@@ -1595,11 +1889,18 @@ class Deals:
 
     # --- the debts --------------------------------------------------------------------------------
 
-    async def pay_later(self, later: NpcLater, day: dict[str, int], *, generation: int | None = None) -> bool:
+    async def pay_later(
+        self,
+        later: NpcLater,
+        day: dict[str, int],
+        *,
+        generation: int | None = None,
+        token: Token | None = None,
+    ) -> bool:
         """The NPC's deferred items, once due: an honest transfer or its recorded refusal."""
-        if generation is None:
-            generation = self._world_generation
-        if generation != self._world_generation:
+        if token is None:
+            token = self._token()
+        if (generation is not None and generation != self._world_generation) or not self._valid(token):
             return False
         if later.paid:
             return True
@@ -1630,7 +1931,7 @@ class Deals:
         try:
             await self.link.story_effect(later.npc, effects, check=True)
         except TimeoutError:
-            if generation != self._world_generation:
+            if (generation is not None and generation != self._world_generation) or not self._valid(token):
                 return False
             # No answer is not a refusal: a paused game keeps the command and runs it once it wakes.
             later.unsure = True
@@ -1638,14 +1939,14 @@ class Deals:
             log.warning("npc_later %s: the game did not confirm the handover, not sent again", later.deal)
             return False
         except GameError as err:
-            if generation != self._world_generation:
+            if (generation is not None and generation != self._world_generation) or not self._valid(token):
                 return False
             if "missing: npc" in str(err):
                 later.missing = "you can no longer supply what you promised"
             else:
                 log.info("npc_later %s: %s", later.deal, err)
             return False
-        if generation != self._world_generation:
+        if (generation is not None and generation != self._world_generation) or not self._valid(token):
             return False
         later.paid, later.missing = True, ""
         self.chronicle.record(
@@ -1665,23 +1966,52 @@ class Deals:
 
     async def run(self) -> None:
         """A debt not paid by the end of its day is a broken word."""
-        while True:
-            await asyncio.sleep(DEBTS_EVERY_S)
+        while not self._closed and not _link_closed(getattr(self, "link", None)):
+            if await _wait_stop_or_disconnect(
+                getattr(self, "link", None), getattr(self, "_stop_event", None), DEBTS_EVERY_S
+            ):
+                break
+            if self._closed or _link_closed(getattr(self, "link", None)):
+                break
+            if not self._active_sync():
+                continue
             tasks = any(c.state == "open" and c.due is not None for c in self.contracts.contracts.values())
             if not tasks and not any(not d.paid and not d.broken for d in self.debts.values()):
                 continue
-            await self.link.wait_world()
+            token = self._token()
+            if not self._valid(token):
+                continue
+            wait_world = getattr(self.link, "wait_world", None)
+            if callable(wait_world):
+                if not await self._await_while_valid(wait_world(), token, cancel_target=True):
+                    continue
+            if not self._valid(token):
+                continue
+            state_task = asyncio.create_task(self.link.story_state())
             try:
-                day = int((await self.link.story_state()).get("day", 0))
+                if not await self._await_while_valid(state_task, token, cancel_target=True):
+                    continue
+                if not self._valid(token):
+                    continue
+                day = int(state_task.result().get("day", 0))
             except (GameError, TimeoutError) as err:
-                log.info("debts: %s", err or type(err).__name__)
+                if self._valid(token):
+                    log.info("debts: %s", err or type(err).__name__)
+                continue
+            if not self._valid(token):
                 continue
             self._set_day(day)
+            if not self._valid(token):
+                continue
             self.overdue(day)
+            if not self._valid(token):
+                continue
             self.contracts.overdue(day)
 
     def overdue(self, day: int) -> list[Debt]:
         """The debts past their day as of `day`, now broken words."""
+        if not self._active_sync():
+            return []
         out = []
         for d in self.debts.values():
             if d.paid or d.broken or day <= d.due:
@@ -1706,6 +2036,8 @@ class Deals:
         return out
 
     def _set_day(self, day: int) -> None:
+        if not self._active_sync():
+            return
         if day != self.day:
             self.day = day
             for listener in self.on_day:
@@ -1713,11 +2045,15 @@ class Deals:
 
     def reload(self) -> None:
         """The debts again from the chronicle: after a fact written past the deals (the e2e seeds a debt)."""
+        if self._closed:
+            return
         self._load()
         for listener in self.on_reload:
             listener()
 
     def _load(self, *, preserve_uncertain: bool = True) -> None:
+        if self._closed:
+            return
         branch = self.chronicle.branch
         # A transport reconnect is not a save load. Keep unconfirmed results for this branch.
         uncertain = {
@@ -1741,9 +2077,13 @@ class Deals:
     def _cancel_payments(self) -> None:
         """An in-flight payment belongs only to the world in which the conversation started."""
         self._world_generation += 1
-        for task in self._paying.values():
-            task.cancel()
-        self._paying.clear()
+        current = asyncio.current_task()
+        paying = getattr(self, "_paying", None)
+        if isinstance(paying, dict):
+            for task in tuple(paying.values()):
+                if task is not current and not task.done() and not task.cancelling():
+                    task.cancel()
+            paying.clear()
 
     def _on_fact(self, f: Fact) -> None:
         match f.get("fact"):
@@ -1773,15 +2113,81 @@ class Deals:
         await self._send(ChatStatusCmd(status="notice", detail=text))
 
     async def _send(self, cmd: Any) -> None:
+        if not self._active_sync():
+            return
         try:
             await self.link.send(cmd)
         except GameError as err:
-            log.info("deals: %s", err)
+            if self._active_sync():
+                log.info("deals: %s", err)
 
-    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
-        task = asyncio.get_running_loop().create_task(coro)
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
+        if self._closed:
+            coro.close()
+            return None
+
+        async def run() -> Any:
+            try:
+                return await coro
+            except (GameError, TimeoutError) as error:
+                if not isinstance(error, GameDisconnected) and self._active_sync():
+                    log.info("deals: %s", error)
+
+        task = asyncio.create_task(run())
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+        return task
+
+    async def close(self) -> None:
+        was_closed = self._closed
+        self._closed = True
+        if not was_closed:
+            self._loading = False
+            self._world_generation += 1
+            self._seen_world_gen = _world_generation(getattr(self, "link", None))
+            stop_event = getattr(self, "_stop_event", None)
+            if stop_event is not None:
+                stop_event.set()
+            invalidated = getattr(self, "_world_invalidated", None)
+            if invalidated is not None:
+                invalidated.set()
+            for attr in ("open", "debts", "npc_later"):
+                coll = getattr(self, attr, None)
+                if isinstance(coll, dict):
+                    coll.clear()
+            for attr in ("on_day", "on_reload"):
+                coll = getattr(self, attr, None)
+                if isinstance(coll, list):
+                    coll.clear()
+            self.day = None
+            self._loaded_branch = None
+            link = getattr(self, "link", None)
+            listeners = getattr(link, "listeners", None)
+            if isinstance(listeners, list) and self._on_message in listeners:
+                listeners.remove(self._on_message)
+            dialogue = getattr(self, "dialogue", None)
+            extensions = getattr(dialogue, "extensions", None)
+            if isinstance(extensions, list) and self in extensions:
+                extensions.remove(self)
+        current = asyncio.current_task()
+        tasks: list[asyncio.Task[Any]] = []
+        paying = getattr(self, "_paying", None)
+        if isinstance(paying, dict):
+            for task in tuple(paying.values()):
+                if task is not current:
+                    if not task.done() and not task.cancelling():
+                        task.cancel()
+                    tasks.append(task)
+            paying.clear()
+        background = getattr(self, "_background", None)
+        if background is not None:
+            for task in tuple(background):
+                if task is not current:
+                    if not task.done() and not task.cancelling():
+                        task.cancel()
+                    tasks.append(task)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def _kind(item: str) -> str:

@@ -101,6 +101,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
         setattr(state, name, async_closer(name))
     state.witnesses = async_closer("witnesses")
     state.parley = async_closer("parley")
+    state.deals = async_closer("deals")
 
     pilot = SimpleNamespace(aclose=AsyncMock(side_effect=lambda: closed.append("bodypilot")))
     task = SimpleNamespace(cancel=Mock())
@@ -125,7 +126,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
         "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences",
         "quests", "amends", "gates", "vanilla",
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
-        "blame", "crime_meet", "crime_memory", "crimes", "crime_law", "witnesses", "parley",
+        "blame", "crime_meet", "crime_memory", "crimes", "crime_law", "witnesses", "parley", "deals",
     ]
 
 
@@ -184,3 +185,21 @@ async def test_dialogue_subsystem_close_closes_parley():
     dialogue = DialogueSubsystem(parley=parley)
     await dialogue.close()
     parley.close.assert_awaited_once_with()
+
+
+async def test_dialogue_subsystem_close_closes_deals():
+    empty = DialogueSubsystem()
+    await empty.close()
+
+    deals = SimpleNamespace(close=AsyncMock(), end=lambda *_a: None)
+    dialogue = DialogueSubsystem(deals=deals)
+    await dialogue.close()
+    deals.close.assert_awaited_once_with()
+
+    other_cb = Mock()
+    deals2 = SimpleNamespace(close=AsyncMock(), end=lambda *_a: None)
+    talk = SimpleNamespace(on_talk_end=[other_cb, deals2.end])
+    dialogue2 = DialogueSubsystem(talk=talk, deals=deals2)
+    await dialogue2.close()
+    deals2.close.assert_awaited_once_with()
+    assert talk.on_talk_end == [other_cb]
