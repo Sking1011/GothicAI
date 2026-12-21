@@ -420,3 +420,43 @@ def test_symbol_by_name_only_when_one():
     assert symbol_by_name(cards, " лобарт ") == LOBART
     assert symbol_by_name(cards, "Стражник") is None
     assert symbol_by_name(cards, "Хильда") is None
+
+
+async def test_reward_the_game_did_not_confirm_is_not_paid_again(monkeypatch):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = FakeBackend(reply="Ступай.", delay=0)
+    link_cm, link, dialogue, chronicle, deals = await _setup(fake, llm, store)
+    try:
+        await _propose_accept(
+            fake,
+            link,
+            deals,
+            _terms(
+                task={"kill": [{"target": "GIL_WOLF", "count": 1}], "bring": [], "days": 0},
+                reward={"npc_gives": [], "xp": 500, "teach": []},
+            ),
+        )
+        await _until(lambda: chronicle.facts("contract") != [])
+        await fake.send(type="hero_kill", npc="WOLF", name="Волк", guild=WOLF, monster=True)
+        await _until(lambda: chronicle.facts("contract_done") != [])
+
+        answered = link.story_effect
+
+        async def answered_too_late(npc, effects, timeout=5.0, *, check=False):
+            # a paused game keeps the command and runs it once it wakes: the server's wait is over by then
+            await answered(npc, effects, timeout, check=check)
+            raise TimeoutError
+
+        monkeypatch.setattr(link, "story_effect", answered_too_late)
+        await deals.contracts.prepare(XARDAS)
+        assert fake.hero_xp == 500 and chronicle.facts("contract_paid") == []
+        assert "did not confirm the payment" in (deals.contracts.situation(XARDAS) or "")
+
+        monkeypatch.setattr(link, "story_effect", answered)
+        await deals.contracts.prepare(XARDAS)
+        await dialogue.say_as_player(XARDAS, "Волк мёртв.")
+        assert fake.hero_xp == 500  # the reward is not sent a second time
+        assert chronicle.facts("contract_paid") == []
+    finally:
+        await link_cm.__aexit__(None, None, None)

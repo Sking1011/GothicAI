@@ -278,3 +278,36 @@ async def test_later_validation(raw):
         assert "npc_later" in PROPOSE_TOOL.parameters["required"]
     finally:
         await link_cm.__aexit__(None, None, None)
+
+
+async def test_handover_the_game_did_not_confirm_is_not_sent_again(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:")
+    )
+    dialogue.event_turn = lambda *a, **kw: None
+    deals.cards = {XARDAS: CARD}
+    try:
+        assert (await offer(deals)).status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+        answered = deals.link.story_effect
+
+        async def answered_too_late(npc, effects, timeout=5.0, *, check=False):
+            # a paused game keeps the command and runs it once it wakes: the server's wait is over by then
+            await answered(npc, effects, timeout, check=check)
+            raise TimeoutError
+
+        monkeypatch.setattr(deals.link, "story_effect", answered_too_late)
+        await deals.prepare(XARDAS)
+        assert fake.hero_items[POTION] == 1 and not chronicle.facts("npc_later_paid")
+        assert "did not confirm the handover" in deals.situation(XARDAS)
+
+        monkeypatch.setattr(deals.link, "story_effect", answered)
+        sent = len([x for x in fake.story if x["type"] == "story_effect"])
+        await deals.prepare(XARDAS)
+        assert len([x for x in fake.story if x["type"] == "story_effect"]) == sent  # not sent a second time
+        assert not chronicle.facts("npc_later_paid")
+    finally:
+        await link_cm.__aexit__(None, None, None)

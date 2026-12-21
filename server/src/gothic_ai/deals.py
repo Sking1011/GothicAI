@@ -495,6 +495,7 @@ class NpcLater:
     name: str = ""
     paid: bool = False
     missing: str = ""
+    unsure: bool = False  # the game did not answer the handover: it may still run it, so it is not sent again
 
     def text(self, lang: str = "en", labels: Mapping[str, str] | None = None) -> str:
         return f"{_list(self.gives, lang, labels)}, {term('from_day', lang, self.day + 1)}"
@@ -1601,6 +1602,8 @@ class Deals:
             return False
         if later.paid:
             return True
+        if later.unsure:
+            return False
         if not keeps(self.chronicle, later.deal, "npc_later"):
             breach(
                 self.chronicle,
@@ -1625,7 +1628,15 @@ class Deals:
         effects = [effect for give in gives for effect in give.effects("hero")]
         try:
             await self.link.story_effect(later.npc, effects, check=True)
-        except (GameError, TimeoutError) as err:
+        except TimeoutError:
+            if generation != self._world_generation:
+                return False
+            # No answer is not a refusal: a paused game keeps the command and runs it once it wakes.
+            later.unsure = True
+            later.missing = "the game did not confirm the handover, it may be made: do not give again"
+            log.warning("npc_later %s: the game did not confirm the handover, not sent again", later.deal)
+            return False
+        except GameError as err:
             if generation != self._world_generation:
                 return False
             if "missing: npc" in str(err):

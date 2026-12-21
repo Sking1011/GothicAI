@@ -379,6 +379,7 @@ class Contract:
     reward: Reward
     state: ContractState = "open"
     missing: str = ""  # why the last payment did not go, as told to the npc
+    unsure: bool = False  # the game did not answer the payment: it may still run it, so it is not sent again
     deal: str = ""  # the accepted deal, whose NPC intention is recorded in the chronicle
 
     def kills_done(self) -> bool:
@@ -646,7 +647,7 @@ class Contracts:
         """The reward for a done task, and what the hero brings: all or nothing (the deal's check)."""
         if c.state == "paid":
             return True
-        if c.state == "unpaid":
+        if c.state == "unpaid" or c.unsure:
             return False
         if not keeps(self.chronicle, c.deal, "contract"):
             if not c.kills_done():
@@ -700,7 +701,14 @@ class Contracts:
         if effects:
             try:
                 await self.link.story_effect(c.npc, effects, check=True)
-            except (GameError, TimeoutError) as err:
+            except TimeoutError:
+                # No answer is not a refusal: a paused game keeps the command and runs it once it wakes.
+                c.unsure = True
+                log.warning("contract %s: the game did not confirm the reward, it is not sent again", c.id)
+                return self._unpaid(
+                    c, "the game did not confirm the payment, it may already be made: do not pay again"
+                )
+            except GameError as err:
                 error = str(err)
                 if "missing: hero LP" in error:
                     return self._unpaid(
