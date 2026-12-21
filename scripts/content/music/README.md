@@ -15,6 +15,16 @@ The paths below are relative to `~/.local/share/gothic-ai/` on the Mac.
 | Game candidate | `content-staging/music-<set>-<version>/` | Audio in `music/` and area assignments in `music.d/<set>.json` when needed |
 | Working game after approval | `content/` | The approved files at the same relative paths, with ownership and version in the [manifest](../../../data/content/manifest.json) |
 
+### Music and situations
+
+Keep the score, MIDI, master and game copy together by cue ID and version. Changing where a cue plays leaves those files and its ID intact. Describe the musical role, mood, intensity, length, loop or ending and usable exits. Keep edits timed to a particular video separate from the master.
+
+The local atlas lists possible uses separately from the pieces. One situation can suggest several cues and a cue can suit several situations. For example, a sudden attack in a narrow space and a break through a siege can share an urgent string figure. A quest ID, named opponent, chapter, faction, item, ending or sequence of objectives must never select a track. Place names still identify geography. Keep the distinct day and night pair for each place.
+
+When planning a handoff, use what the player can perceive. An active fight takes precedence over a short accent. If no special cue fits, continue the regional fight or the current location music as appropriate. After an interruption, check the current place, light and danger again. Test the same situation with a different story and the same story with a different situation.
+
+These are authoring rules. The atlas supplies no runtime triggers. The current [area bindings](#game-checks) already let several states reference one file. For example, the road and farm both use `K1T.wav` for threats by day and night. Keep candidate lists out of the game overlay and the delivery manifest.
+
 ### Music formats
 
 - **Masters.** Archive each finished mix as lossless FLAC (`.flac`) in the composition workspace. Keep the master out of game packages.
