@@ -1067,6 +1067,12 @@ void testSaveLoadBitForBitParity(Gothic& gothic) {
     CHECK(probeGuard.probe.indexCapacity > kMobs);
   }
 
+  uint64_t expectedBaselineVisits = 0;
+  for(uint32_t id : expectedArrMobIds)
+    expectedBaselineVisits += (id == uint32_t(-1)) ? kMobs : (static_cast<uint64_t>(id) + 1u);
+  for(uint32_t id : expectedInvMobIds)
+    expectedBaselineVisits += (id == uint32_t(-1)) ? kMobs : (static_cast<uint64_t>(id) + 1u);
+
   // Save #2 (GameSession::save): identical state with saveMobsiIndexBypass = true + bypassNullFastPath = true.
   std::vector<uint8_t>  linearBytes;
   std::vector<uint32_t> linearIds;
@@ -1082,7 +1088,8 @@ void testSaveLoadBitForBitParity(Gothic& gothic) {
     CHECK(WorldMobsiIdContract::activeSaveMobsiIndex(wobj) == nullptr);
     CHECK(probeGuard.probe.indexBuilds == 0);
     CHECK(probeGuard.probe.indexBytes == 0);
-    CHECK(probeGuard.probe.visited == static_cast<uint64_t>(arr.size() + invArr.size()) * kMobs);
+    CHECK(linearIds.size() == arr.size() + invArr.size());
+    CHECK(probeGuard.probe.visited == expectedBaselineVisits);
   }
 
   CHECK(!indexedIds.empty());

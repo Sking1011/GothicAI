@@ -157,9 +157,9 @@ uint32_t WorldObjects::itmId(const void* ptr) const {
 
 uint32_t WorldObjects::mobsiId(const void* ptr) const {
   if(mobsiIdProbe == nullptr) {
-    if(ptr == nullptr)
+    if(ptr == nullptr && !saveMobsiIndexBypass) [[likely]]
       return uint32_t(-1);
-    if(activeSaveMobsiIndex != nullptr)
+    if(activeSaveMobsiIndex != nullptr && !saveMobsiIndexBypass)
       return activeSaveMobsiIndex->lookup(*this, ptr);
     Interactive* const* arr = interactiveObj.begin();
     const size_t n          = interactiveObj.size();
@@ -173,7 +173,8 @@ uint32_t WorldObjects::mobsiId(const void* ptr) const {
   ++mobsiIdProbe->calls;
   uint32_t ret = uint32_t(-1);
   if(ptr == nullptr) {
-    if(mobsiIdProbe->bypassNullFastPath) {
+    const bool bypassNull = saveMobsiIndexBypass || mobsiIdProbe->bypassNullFastPath;
+    if(bypassNull) {
       Interactive* const* arr = interactiveObj.begin();
       const size_t n          = interactiveObj.size();
       uint64_t visited        = 0;
@@ -188,7 +189,7 @@ uint32_t WorldObjects::mobsiId(const void* ptr) const {
       }
     } else {
     uint64_t visited = 0;
-    if(activeSaveMobsiIndex != nullptr) {
+    if(activeSaveMobsiIndex != nullptr && !saveMobsiIndexBypass) {
       ret = activeSaveMobsiIndex->lookupProbed(*this, ptr, visited);
       } else {
       Interactive* const* arr = interactiveObj.begin();
