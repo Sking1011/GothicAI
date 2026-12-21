@@ -1880,7 +1880,7 @@ async def test_decline_and_end_invalidated_mid_flight_skip_note_and_event_turn(
 
 async def test_world_transitions_and_preserve_uncertain(monkeypatch):
     fake = FakeGame(branch="A")
-    link_cm, dialogue, _, deals = await _setup(
+    link_cm, dialogue, chronicle, deals = await _setup(
         fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
     )
     deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
@@ -1937,19 +1937,25 @@ async def test_world_transitions_and_preserve_uncertain(monkeypatch):
         assert deals.npc_later[deal.id].missing == saved_missing
         assert deals._loading is False
 
-        # 2. Loading -> WorldLoaded (portal): clears open/day/loading, reloads debts & drops unsure.
+        # 2. Loading -> Loading -> WorldLoaded (same-branch portal): clears open/day/loading,
+        #    reloads debts, preserves unsure & missing, and does not pay twice on next prepare().
         await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
         assert XARDAS in deals.open
         deals._set_day(2)
         assert deals.day == 2
         dialogue.link._dispatch(Loading(type="loading"))
         assert deals._loading is True and deals.open == {} and deals.day is None and deals.npc_later == {}
+        dialogue.link._dispatch(Loading(type="loading"))
 
         dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
         assert deals._loading is False
         assert deal.id in deals.npc_later
-        assert deals.npc_later[deal.id].unsure is False and deals.npc_later[deal.id].missing == ""
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].missing == saved_missing
         assert len(deals.debts) == 1
+        effects_before = len([m for m in fake.story if m["type"] == "story_effect"])
+        await deals.prepare(XARDAS)
+        assert len([m for m in fake.story if m["type"] == "story_effect"]) == effects_before
 
         # 3. Direct WorldLoaded with bumped link.world_generation resets transient state.
         await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
@@ -1963,6 +1969,24 @@ async def test_world_transitions_and_preserve_uncertain(monkeypatch):
         assert deals._seen_world_gen == dialogue.link.world_generation
         assert deals.open == {} and deals.day is None and deals._paying == {}
         assert hung_paying2.cancelled()
+
+        # 4. Save rollback (Loading -> Session(reason="load") on same or new branch) discards unsure.
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(Session(type="session", branch="A", reason="load"))
+        assert deals.npc_later[deal.id].unsure is False and deals.npc_later[deal.id].missing == ""
+
+        deals.npc_later[deal.id].unsure = True
+        deals.npc_later[deal.id].missing = saved_missing
+        dialogue.link._dispatch(
+            Session(
+                type="session",
+                branch="B",
+                parent="A",
+                parent_seq=chronicle.memory.head("A"),
+                reason="load",
+            )
+        )
+        assert deals.npc_later[deal.id].unsure is False and deals.npc_later[deal.id].missing == ""
     finally:
         await link_cm.__aexit__(None, None, None)
 

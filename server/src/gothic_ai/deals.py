@@ -684,6 +684,7 @@ class Deals:
     _seen_world_gen: int = 0
     _stop_event: asyncio.Event | None = None
     _world_invalidated: asyncio.Event | None = None
+    _pending_uncertain: dict[str, str] | None = None
 
     def __init__(
         self,
@@ -750,6 +751,7 @@ class Deals:
         self._ids = itertools.count(1)
         self._background: set[asyncio.Task[Any]] = set()
         self._loaded_branch: str | None = None
+        self._pending_uncertain: dict[str, str] = {}
         self._loading = False
         self._closed = False
         self._seen_world_gen = _world_generation(link)
@@ -790,6 +792,17 @@ class Deals:
         for task in tuple(getattr(self, "_background", ())):
             if task is not current and not task.done() and not task.cancelling():
                 task.cancel()
+
+    def _stash_uncertain(self) -> None:
+        pending = getattr(self, "_pending_uncertain", None)
+        if not isinstance(pending, dict):
+            pending = {}
+            self._pending_uncertain = pending
+        npc_later = getattr(self, "npc_later", None)
+        if isinstance(npc_later, dict):
+            for key, value in npc_later.items():
+                if value.unsure:
+                    pending[key] = value.missing
 
     def _reset_world(self, *, loading: bool) -> None:
         self._loading = loading
@@ -868,6 +881,7 @@ class Deals:
             case Hello():
                 self._reset_world(loading=False)
             case Loading():
+                self._stash_uncertain()
                 self._reset_world(loading=True)
                 self.npc_later.clear()
             case Session(reason=reason):
@@ -878,7 +892,7 @@ class Deals:
                 if portal or self._seen_world_gen != _world_generation(getattr(self, "link", None)):
                     self._reset_world(loading=False)
                     if portal and self._active_sync():
-                        self._load(preserve_uncertain=False)
+                        self._load(preserve_uncertain=True)
 
     # --- the conversation (TurnExtension) ------------------------------------------------------
 
@@ -2055,10 +2069,18 @@ class Deals:
         if self._closed:
             return
         branch = self.chronicle.branch
-        # A transport reconnect is not a save load. Keep unconfirmed results for this branch.
-        uncertain = {
-            key: value.missing for key, value in self.npc_later.items() if value.unsure
-        } if preserve_uncertain and branch is not None and branch == self._loaded_branch else {}
+        pending = getattr(self, "_pending_uncertain", None)
+        stashed = dict(pending) if isinstance(pending, dict) else {}
+        if isinstance(pending, dict):
+            pending.clear()
+        # Transport reconnects and portals do not roll back the save branch; keep unconfirmed results.
+        if preserve_uncertain and branch is not None and branch == self._loaded_branch:
+            uncertain = {
+                **stashed,
+                **{key: value.missing for key, value in self.npc_later.items() if value.unsure},
+            }
+        else:
+            uncertain = {}
         self._loaded_branch = branch
         self._cancel_payments()
         self.debts.clear()
@@ -2151,7 +2173,7 @@ class Deals:
             invalidated = getattr(self, "_world_invalidated", None)
             if invalidated is not None:
                 invalidated.set()
-            for attr in ("open", "debts", "npc_later"):
+            for attr in ("open", "debts", "npc_later", "_pending_uncertain"):
                 coll = getattr(self, attr, None)
                 if isinstance(coll, dict):
                     coll.clear()
