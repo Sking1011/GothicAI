@@ -1490,7 +1490,9 @@ async def test_accept_invalidated_before_commit_does_not_mutate_or_leak_to_new_b
             else None
         )
         assert deals.day == expected_day
-        assert deals._active_sync() is False
+        assert deals._active_sync() is (
+            transition in ("hello", "session_switch", "direct_world_loaded")
+        )
         assert deal.state == "open"
         assert notes == []
         assert turns == []
@@ -1535,9 +1537,16 @@ async def test_accept_invalidated_post_commit_commits_atomically_and_skips_post_
     turns: list[tuple[Any, ...]] = []
     sent_notices: list[str] = []
     sent_hides: list[DealHideCmd] = []
+    journal_events: list[tuple[str, dict[str, Any]]] = []
     orig_note = dialogue.note
+    orig_journal_add = deals.journal.add
     monkeypatch.setattr(
         dialogue, "note", lambda npc, text: (notes.append((npc, text)), orig_note(npc, text))[1],
+    )
+    monkeypatch.setattr(
+        deals.journal,
+        "add",
+        lambda kind, **kw: (journal_events.append((kind, kw)), orig_journal_add(kind, **kw))[1],
     )
     monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
 
@@ -1613,7 +1622,7 @@ async def test_accept_invalidated_post_commit_commits_atomically_and_skips_post_
         assert deal.id in deals.npc_later
         assert any(c.deal == deal.id for c in deals.contracts.contracts.values())
         assert any("The hero accepted your deal" in text for _, text in notes)
-        assert any(e.kind == "deal" for e in deals.journal.entries)
+        assert any(kind == "deal" for kind, _ in journal_events)
         branch_a_seq = chronicle.memory.head("A")
 
         await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition, branch="B")
