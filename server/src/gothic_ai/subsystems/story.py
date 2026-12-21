@@ -471,3 +471,5 @@ class StorySubsystem:
             await self.quests.close()
         if self.amends is not None:
             await self.amends.close()
+        if self.gates is not None:
+            await self.gates.close()

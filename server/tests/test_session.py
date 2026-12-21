@@ -92,6 +92,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     state.consequences = async_closer("consequences")
     state.quests = async_closer("quests")
     state.amends = async_closer("amends")
+    state.gates = async_closer("gates")
     for name in (
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
@@ -119,7 +120,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     assert closed == [
         "bodypilot",
         "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences",
-        "quests", "amends",
+        "quests", "amends", "gates",
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
     ]
@@ -149,8 +150,10 @@ async def test_story_subsystem_close_closes_quests():
     quests = SimpleNamespace(close=AsyncMock())
     amends = SimpleNamespace(close=AsyncMock())
     consequences = SimpleNamespace(close=AsyncMock())
-    story = StorySubsystem(quests=quests, amends=amends, consequences=consequences)
+    gates = SimpleNamespace(close=AsyncMock())
+    story = StorySubsystem(quests=quests, amends=amends, consequences=consequences, gates=gates)
     await story.close()
     consequences.close.assert_awaited_once_with()
     quests.close.assert_awaited_once_with()
     amends.close.assert_awaited_once_with()
+    gates.close.assert_awaited_once_with()

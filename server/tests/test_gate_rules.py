@@ -4,15 +4,33 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import logging
 from typing import Any
 
 import pytest
 
 import gothic_ai.gates as gate_code
+from gothic_ai.chronicle import Chronicle
+from gothic_ai.dialogue import DialogueManager
+from gothic_ai.game import GameDisconnected, GameError
 from gothic_ai.gamedata.storygraph import Node, Quest
 from gothic_ai.llm import ToolCall
+from gothic_ai.llm.fake import FakeBackend
+from gothic_ai.memory import MemoryStore
+from gothic_ai.persona import PersonaProvider
 from gothic_ai.trust import Trust
-from tests.test_gates import CITY, PAIR, GatesFake, _has_pass, _until, setup_gate
+from tests.fake_game import connected
+from tests.test_gates import (
+    CITY,
+    PAIR,
+    GatesFake,
+    _SlowGatesGame,
+    _has_pass,
+    _invalidate_gates,
+    _until,
+    gate_graph,
+    setup_gate,
+)
 from tests.test_witnesses import World, lobart
 
 LOTHAR = "PAL_203_LOTHAR"
@@ -544,3 +562,390 @@ async def test_load_during_gate_check_does_not_write_old_knowledge_to_new_branch
         else:
             await gates.claim_heard(HARAD, CITY, "Меня ждёт Гарад.")
         assert chronicle.branch == "loaded" and chronicle.facts() == []
+
+
+async def _same_branch_reload(fake: GatesFake, link: Any, gates: gate_code.Gates) -> None:
+    session_before = link.session
+    gen_before = link.world_generation
+    await fake.send(type="loading")
+    await _until(lambda: gates._loading)
+    await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+    await _until(lambda: not gates._loading and link.world_generation > gen_before)
+    assert link.session is session_before
+
+
+@pytest.mark.parametrize("target", ["known_vouches_clock", "known_vouches_near", "told_vouch"])
+async def test_same_branch_reload_aborts_known_vouches_and_told_vouch(target: str):
+    fake = _SlowGatesGame()
+    fake.npc_states[LOTHAR] = {"state": "alive", "name": "Лотар", "distance": 500}
+    async with setup_gate(fake) as system:
+        link, _, chronicle, gates, _, _ = system
+        try:
+            await _same_branch_reload(fake, link, gates)
+            assert gates._now == 0
+
+            fake.day, fake.hour, fake.minute = 5, 10, 0
+            vouch = await _vouch(system)
+            if target == "known_vouches_clock":
+                await _same_branch_reload(fake, link, gates)
+                assert gates._now == 0
+                fake.hold_msg = "story_state"
+            elif target == "known_vouches_near":
+                fake.hold_msg = "story_state"
+                fake.hold_near = CITY
+            else:
+                fake.hold_msg = "story_state"
+
+            fake.release_held = asyncio.get_running_loop().create_future()
+            if target == "told_vouch":
+                task = asyncio.create_task(gates.told(f"gate:vouch:{vouch['id']}", LOTHAR, CITY))
+            else:
+                task = asyncio.create_task(gates._known_vouches(CITY))
+            await fake.held_seen.wait()
+
+            await _same_branch_reload(fake, link, gates)
+            fake.release_held.set_result(None)
+            res = await task
+
+            if target != "told_vouch":
+                assert res == []
+            if target == "known_vouches_clock":
+                assert gates._now == 0
+            assert chronicle.facts("gate_vouch_heard") == []
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+async def test_same_branch_reload_aborts_claim_truth():
+    fake = _SlowGatesGame()
+    fake.vars["PLAYER_ISAPPRENTICE"] = 2
+    async with setup_gate(fake) as system:
+        link, _, _, gates, _, _ = system
+        try:
+            fake.hold_msg = "story_state"
+            fake.release_held = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(gates.claim_truth(HARAD))
+            await fake.held_seen.wait()
+
+            await _same_branch_reload(fake, link, gates)
+            fake.release_held.set_result(None)
+            assert await task is False
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "claim_heard",
+        "told_claim",
+        "check_claims_clock",
+        "check_claims_people",
+        "check_claims_live",
+        "check_claims_check",
+    ],
+)
+async def test_same_branch_reload_aborts_claim_heard_told_claim_and_check_claims(entry: str):
+    fake = _SlowGatesGame()
+    _reachable(fake, state="dead" if entry == "check_claims_live" else "alive")
+    if entry == "check_claims_people":
+        fake.people[0]["routine"] = []
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        try:
+            await _same_branch_reload(fake, link, gates)
+            assert gates._now == 0
+
+            claim_id = "c-reload"
+            chronicle.record({
+                "fact": "gate_claim", "id": claim_id, "npc": CITY, "about": HARAD,
+                "claim": "Меня ждёт Гарад.", "believed": True, "day": 0, "hour": 14, "minute": 30,
+            })
+            fake.day, fake.hour, fake.minute = 1, 6, 0
+
+            if entry in ("claim_heard", "told_claim", "check_claims_check"):
+                fake.hold_msg = "story_state"
+                if entry == "check_claims_check":
+                    fake.hold_nth = 3  # 1: check_claims clock, 2: npcs=[about], 3: claim_truth(vars)
+            elif entry == "check_claims_clock":
+                fake.hold_msg = "story_state"
+            elif entry == "check_claims_people":
+                fake.hold_msg = "story_people"
+            else:
+                fake.hold_msg = "story_state"
+                fake.hold_nth = 2  # 1: check_claims clock, 2: npcs=[about]
+
+            fake.release_held = asyncio.get_running_loop().create_future()
+            if entry == "claim_heard":
+                task = asyncio.create_task(gates.claim_heard(HARAD, CITY, "Меня ждёт Гарад."))
+            elif entry == "told_claim":
+                task = asyncio.create_task(gates.told(f"gate:claim:{claim_id}", CITY, HARAD))
+            else:
+                task = asyncio.create_task(gates.check_claims())
+
+            await fake.held_seen.wait()
+            await _same_branch_reload(fake, link, gates)
+            fake.release_held.set_result(None)
+            res = await task
+
+            if entry == "claim_heard":
+                assert res is None
+            if entry == "check_claims_clock":
+                assert gates._now == 0
+            assert chronicle.facts("gate_claim_checked") == []
+            assert chronicle.facts("caught") == []
+            assert chronicle.facts("rumor") == []
+            assert HARAD not in dialogue.conversations
+            assert not any(
+                "Тебе передали заявление героя" in e.content
+                for e in chronicle.memory.load(chronicle.branch, HARAD).entries
+            )
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize("entry", ["claim_heard", "told", "check_claims"])
+@pytest.mark.parametrize("failure", ["after_run_people", GameError, gate_code.GateResultUnknown])
+async def test_same_branch_reload_aborts_expose_and_suppresses_run_errors(
+    monkeypatch, entry: str, failure: Any
+):
+    fake = _SlowGatesGame()
+    _reachable(fake)
+    fake.people.append({"npc": PAIR, "guild": 2, "npctype": 0, "routine": []})
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        try:
+            await _admit(system, basis="claim", about=HARAD)
+            claim = chronicle.facts("gate_claim")[0]
+            fake.day += 1
+            fake.hour, fake.minute = 6, 0
+
+            if failure == "after_run_people":
+                fake.hold_msg = "story_people"
+                fake.hold_nth = 2 if entry == "check_claims" else 1
+                fake.release_held = asyncio.get_running_loop().create_future()
+            else:
+                original_run = gate_code._run
+
+                async def fail_after_reload(r_link, npc, *args):
+                    if npc == "PC_HERO":
+                        await _same_branch_reload(fake, r_link, gates)
+                        raise failure("world reloaded")
+                    await original_run(r_link, npc, *args)
+
+                monkeypatch.setattr(gate_code, "_run", fail_after_reload)
+
+            if entry == "claim_heard":
+                coro = gates.claim_heard(HARAD, CITY, "Меня ждёт Гарад.")
+            elif entry == "told":
+                coro = gates.told(f"gate:claim:{claim['id']}", CITY, HARAD)
+            else:
+                coro = gates.check_claims()
+
+            if failure == "after_run_people":
+                task = asyncio.create_task(coro)
+                await fake.held_seen.wait()
+                await _same_branch_reload(fake, link, gates)
+                fake.release_held.set_result(None)
+                res = await task
+            else:
+                res = await coro
+
+            if entry == "claim_heard":
+                assert res is None
+            assert chronicle.facts("gate_claim_checked") == []
+            assert chronicle.facts("rumor") == []
+            if failure != "after_run_people":
+                assert chronicle.facts("caught") == []
+            assert HARAD not in dialogue.conversations
+            assert not any(
+                "Тебе передали заявление героя" in e.content
+                for e in chronicle.memory.load(chronicle.branch, HARAD).entries
+            )
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize("first", ["morning", "witness"])
+@pytest.mark.parametrize("transition", ["loading", "close", "disconnect"])
+async def test_concurrent_check_claims_and_claim_heard_abort_on_invalidation_while_holding_lock(
+    monkeypatch, first: str, transition: str
+):
+    fake = GatesFake()
+    _reachable(fake)
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        chronicle.record({
+            "fact": "gate_claim", "id": "concurrent-lock", "npc": CITY, "about": HARAD,
+            "claim": "Меня ждёт Гарад.", "believed": True, "day": 0, "hour": 14, "minute": 30,
+        })
+        fake.day, fake.hour, fake.minute = 1, 6, 0
+
+        in_lock = asyncio.Event()
+        both_started = asyncio.Event()
+        release_truth = asyncio.Event()
+        check = gates._check_claim
+        starts = 0
+
+        async def slow_truth(_about: str) -> bool:
+            in_lock.set()
+            await release_truth.wait()
+            return False
+
+        async def checking(*args: Any) -> str:
+            nonlocal starts
+            starts += 1
+            if starts == 2:
+                both_started.set()
+            return await check(*args)
+
+        monkeypatch.setattr(gates, "claim_truth", slow_truth)
+        monkeypatch.setattr(gates, "_check_claim", checking)
+
+        try:
+            calls = {
+                "morning": gates.check_claims,
+                "witness": lambda: gates.claim_heard(HARAD, CITY, "Меня ждёт Гарад."),
+            }
+            early = asyncio.create_task(calls[first]())
+            await asyncio.wait_for(in_lock.wait(), timeout=2.0)
+            late = asyncio.create_task(calls["witness" if first == "morning" else "morning"]())
+            await asyncio.wait_for(both_started.wait(), timeout=2.0)
+            await asyncio.sleep(0)
+
+            await _invalidate_gates(fake, link, gates, transition)
+            release_truth.set()
+            res1, res2 = await asyncio.gather(early, late)
+
+            assert res1 is None and res2 is None
+            assert chronicle.facts("gate_claim_checked") == []
+            assert chronicle.facts("caught") == []
+            assert chronicle.facts("rumor") == []
+            assert fake.executed == []
+            assert HARAD not in dialogue.conversations
+            assert not any(
+                "Тебе передали заявление героя" in e.content
+                for e in chronicle.memory.load("test-branch", HARAD).entries
+            )
+        finally:
+            release_truth.set()
+            await gates.close()
+
+
+async def test_gates_run_skips_check_claims_during_loading_or_no_branch(monkeypatch):
+    # 1) Skips check_claims() when chronicle.branch is None.
+    no_branch_fake = GatesFake(branch=None)
+    store = MemoryStore(":memory:")
+    try:
+        async with connected(no_branch_fake) as link:
+            dialogue = DialogueManager(link, FakeBackend(delay=0), PersonaProvider(None), memory=store)
+            chronicle = Chronicle(link, store)
+            gates = gate_code.Gates(link, dialogue, chronicle, gate_graph())
+            calls = 0
+
+            async def count_checks() -> None:
+                nonlocal calls
+                calls += 1
+
+            monkeypatch.setattr(gates, "check_claims", count_checks)
+            run_task = asyncio.create_task(gates.run())
+            try:
+                await asyncio.sleep(0.05)
+                assert calls == 0
+                await gates.close()
+                await asyncio.wait_for(run_task, timeout=0.5)
+            finally:
+                if not run_task.done():
+                    run_task.cancel()
+                    await asyncio.gather(run_task, return_exceptions=True)
+                await gates.close()
+                await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+    finally:
+        store.close()
+
+    # 2) Skips check_claims() while _loading and resumes on WorldLoaded.
+    fake = GatesFake()
+    async with setup_gate(fake) as system:
+        link, _, chronicle, gates, _, _ = system
+        chronicle.record({
+            "fact": "gate_claim", "id": "run-loading", "npc": CITY, "about": HARAD,
+            "claim": "Меня ждёт Гарад.", "believed": True, "day": 0, "hour": 14, "minute": 30,
+        })
+        await fake.send(type="loading")
+        await _until(lambda: gates._loading)
+        calls = 0
+
+        async def count_on_world() -> None:
+            nonlocal calls
+            calls += 1
+
+        monkeypatch.setattr(gates, "check_claims", count_on_world)
+        run_task = asyncio.create_task(gates.run())
+        try:
+            await asyncio.sleep(0.05)
+            assert calls == 0
+            await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+            await _until(lambda: calls >= 1)
+            await gates.close()
+            await asyncio.wait_for(run_task, timeout=0.5)
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+            await gates.close()
+
+@pytest.mark.parametrize("mode", ["disconnect", "invalidation", "unexpected"])
+async def test_gates_run_suppresses_expected_warnings_but_logs_unexpected_errors(
+    monkeypatch, caplog: pytest.LogCaptureFixture, mode: str
+):
+    fake_err = GatesFake()
+    async with setup_gate(fake_err) as system:
+        link, _, chronicle, gates, _, _ = system
+        chronicle.record({
+            "fact": "gate_claim", "id": f"run-{mode}", "npc": CITY, "about": HARAD,
+            "claim": "Меня ждёт Гарад.", "believed": True, "day": 0, "hour": 14, "minute": 30,
+        })
+        raised = False
+
+        async def check_step() -> None:
+            nonlocal raised
+            if mode == "disconnect":
+                assert fake_err.ws is not None
+                await fake_err.ws.close()
+                await _until(lambda: link.closed.is_set())
+                raise GameDisconnected("gone")
+            if mode == "invalidation":
+                await fake_err.send(type="loading")
+                await _until(lambda: gates._loading)
+                await gates.close()
+                raise GameError("world reloaded")
+            if not raised:
+                raised = True
+                gates._stop_event.set()
+                raise GameError("unexpected check failure")
+            await gates.close()
+
+        monkeypatch.setattr(gates, "check_claims", check_step)
+        with caplog.at_level(logging.WARNING, logger="gothic_ai.gates"):
+            run_task = asyncio.create_task(gates.run())
+            try:
+                await asyncio.wait_for(run_task, timeout=0.5)
+            finally:
+                if not run_task.done():
+                    run_task.cancel()
+                    await asyncio.gather(run_task, return_exceptions=True)
+                await gates.close()
+
+        warnings_logged = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        if mode == "unexpected":
+            assert len(warnings_logged) == 1
+        else:
+            assert warnings_logged == []
