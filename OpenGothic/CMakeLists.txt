@@ -1188,6 +1188,15 @@ endif()
   add_custom_target(check-xsoma-pose-slab
     COMMAND $<TARGET_FILE:gothic-xsoma-pose-slab-contract>
     DEPENDS gothic-xsoma-pose-slab-contract USES_TERMINAL)
+  # Lazy Pose::blend (BlendPtr + deferred reset) & compact AnimBlend (BlendSlab + lazy Offset table): footprint, 0-alloc idle/non-switching/deferred-reset invariants, lazy off reuse/reset(0)/clear, 1-to-1 parity vs BaselineInlineAnimBlend & paired before/after benchmark; no game data.
+  add_executable(gothic-pose-animblend-lazy-contract EXCLUDE_FROM_ALL tests/pose_animblend_lazy_contract.cpp)
+  target_link_libraries(gothic-pose-animblend-lazy-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-pose-animblend-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-pose-animblend-lazy
+    COMMAND $<TARGET_FILE:gothic-pose-animblend-lazy-contract>
+    DEPENDS gothic-pose-animblend-lazy-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
