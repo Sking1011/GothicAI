@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
-from collections.abc import Iterable
+from collections.abc import Coroutine, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -34,9 +34,9 @@ from .gamedata import script_symbol
 from .gamedata.storygraph import Expr, Node, StoryGraph
 from .journal import Journal
 from .programs import Step
-from .protocol import DialogChosen, GameMessage
+from .protocol import DialogChosen, GameMessage, Hello, Loading, Session, WorldLoaded
 from .story import StoryPatches
-from .validator import Rules, Story, names_in, validate
+from .validator import Patches, Rules, Story, names_in, validate
 
 if TYPE_CHECKING:
     from .dialogue import DialogueManager
@@ -51,6 +51,7 @@ ATTEMPTS = 3  # a change the game was too busy to take is tried again
 RETRY_S = 10.0
 Part = Literal["condition", "information"]
 Key = tuple[str, str]  # node, part
+Token = tuple[int, int, str | None, str | None]
 
 
 def rewrite(steps: list[Step], quests: set[str], halve: bool) -> tuple[list[Step], list[str]] | None:
@@ -186,59 +187,162 @@ class LieConsequences:
         self.journal = journal or Journal()
         self.rules = Rules.of(graph, plot_npcs=plot_npcs)
         self._lock = asyncio.Lock()
+        self._reopen_lock = asyncio.Lock()
         self._background: set[asyncio.Task[Any]] = set()
+        self._world: int = 0
+        self._loading: bool = False
+        self._closed: bool = False
+        self._seen_world_gen: int = link.world_generation
         chronicle.on_fact.append(self._on_fact)
         link.listeners.append(self._on_message)
 
+    def _token(self) -> Token:
+        return (self._world, self.link.world_generation, self.patches.branch, self.chronicle.branch)
+
+    def _valid(self, token: Token) -> bool:
+        return (
+            not self._closed
+            and not self._loading
+            and not self.link.closed.is_set()
+            and token[2] is not None
+            and token[2] == token[3]
+            and self._token() == token
+        )
+
+    def _cancel_background(self) -> None:
+        for task in tuple(self._background):
+            if not task.done() and not task.cancelling():
+                task.cancel()
+
+    def _reset_world(self, *, loading: bool) -> None:
+        self._loading = loading
+        self._world += 1
+        self._seen_world_gen = self.link.world_generation
+        self._cancel_background()
+
+    async def close(self) -> None:
+        self._closed = True
+        self._world += 1
+        if self._on_fact in self.chronicle.on_fact:
+            self.chronicle.on_fact.remove(self._on_fact)
+        if self._on_message in self.link.listeners:
+            self.link.listeners.remove(self._on_message)
+        tasks = tuple(self._background)
+        self._cancel_background()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
     def _on_fact(self, f: Fact) -> None:
+        token = self._token()
+        if not self._valid(token):
+            return
         match f.get("fact"):
             case "found_out":
-                self._spawn(self.update(f.get("npc", "")))
+                npc = script_symbol(str(f.get("npc") or ""))
+                if npc:
+                    self._spawn(self.update(npc, token=token))
             case "amends" if f.get("about"):
-                self._spawn(self._second_chance(f["about"], f.get("quest", "")))
+                npc = script_symbol(str(f["about"]))
+                quest = script_symbol(str(f.get("quest") or ""))
+                self._spawn(self._second_chance(npc, quest, token=token))
 
     def _on_message(self, msg: GameMessage) -> None:
-        # the quest's ending, played on the second chance: done for real?
-        if isinstance(msg, DialogChosen) and not msg.made:
-            for q in self.lies(msg.npc).second_chance:
-                if q in self.graph.quests and msg.node in self.graph.quests[q].success:
-                    self._spawn(self._done(msg.npc, q))
+        if self._closed:
+            return
+        match msg:
+            case Hello():
+                self._reset_world(loading=False)
+            case Loading():
+                self._reset_world(loading=True)
+            case Session():
+                self._reset_world(loading=False)
+            case WorldLoaded():
+                if self._loading or self._seen_world_gen != self.link.world_generation:
+                    self._reset_world(loading=False)
+            case DialogChosen(made=False):
+                # the quest's ending, played on the second chance: done for real?
+                token = self._token()
+                if not self._valid(token):
+                    return
+                npc = script_symbol(msg.npc)
+                node = script_symbol(msg.node)
+                for q in self.lies(npc).second_chance:
+                    if q in self.graph.quests and node in self.graph.quests[q].success:
+                        self._spawn(self._done(npc, q, token=token))
 
     def lies(self, npc: str) -> Lies:
+        npc = script_symbol(npc)
         out = Lies()
         for f in self.chronicle.facts():
-            q = f.get("quest", "")
+            q = script_symbol(str(f.get("quest") or ""))
             match f.get("fact"):
-                case "found_out" if f.get("npc") == npc and q:
+                case "found_out" if script_symbol(str(f.get("npc") or "")) == npc and q:
                     out.found.add(q)
-                case "amends" if f.get("about") == npc:
+                case "amends" if script_symbol(str(f.get("about") or "")) == npc:
                     out.amended.add(q)
-                case "quest_reopened" if f.get("npc") == npc:
+                case "quest_reopened" if script_symbol(str(f.get("npc") or "")) == npc:
                     out.reopened.add(q)
-                case "lie_made_good" if f.get("npc") == npc:
+                case "lie_made_good" if script_symbol(str(f.get("npc") or "")) == npc:
                     out.made_good.add(q)
         return out
 
-    async def update(self, npc: str, attempt: int = 1) -> list[dict[str, Any]]:
+    async def update(
+        self, npc: str, attempt: int = 1, *, token: Token | None = None
+    ) -> list[dict[str, Any]]:
         """The npc's dialogs as the lies make them; the changes made. The game too busy to answer (an npc
         that has just found out may be beating the hero): the rest is made a little later."""
+        npc = script_symbol(npc)
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return []
         async with self._lock:
-            lies = self.lies(npc)
-            if not lies.found:
+            if not self._valid(token):
                 return []
             done: list[dict[str, Any]] = []
             try:
-                ops = await self._wanted(npc, lies)
-                if ops:
+                for _ in range(4):
+                    if not self._valid(token):
+                        return []
+                    lies = self.lies(npc)
+                    if not lies.found:
+                        return []
+                    ops = await self._wanted(npc, lies, token=token)
+                    if not self._valid(token):
+                        return []
+                    if self.lies(npc) != lies:
+                        continue
+                    if not ops:
+                        return []
                     # one look at the world for all of them: each change is checked on its own against it
-                    story = await self.director.with_symbols(await self.director.story(), names_in(ops))
-                    for op in ops:
-                        if await self._make(op, story):
-                            done.append(op)
+                    base_story = await self.director.story()
+                    if not self._valid(token):
+                        return []
+                    story = await self.director.with_symbols(base_story, names_in(ops))
+                    if not self._valid(token):
+                        return []
+                    if self.lies(npc) != lies:
+                        continue
+                    story = Story(self.graph, story.state, Patches.of(self.patches.ops()))
+                    break
+                else:
+                    return []
+                for op in ops:
+                    if not self._valid(token):
+                        return []
+                    if self.lies(npc) != lies:
+                        break
+                    if await self._make(op, story, token=token):
+                        done.append(op)
+                    if not self._valid(token):
+                        return []
             except (GameError, TimeoutError) as err:
+                if isinstance(err, GameDisconnected) or not self._valid(token):
+                    return []
                 log.warning("lie consequences: %s, attempt %d: %s", npc, attempt, err or "timed out")
-                if attempt < ATTEMPTS:
-                    self._spawn(self._later(npc, attempt + 1))
+                if attempt < ATTEMPTS and self._valid(token):
+                    self._spawn(self._later(npc, attempt + 1, token))
+            if not self._valid(token):
+                return []
             if done:
                 fact = {"fact": "lie_consequences", "npc": npc, "quests": sorted(lies.unbelieved)}
                 fact |= {"halved": lies.halve, "second_chance": sorted(lies.second_chance)}
@@ -246,21 +350,31 @@ class LieConsequences:
                 self.journal.add("lie_consequences", **{k: v for k, v in fact.items() if k != "fact"})
             return done
 
-    async def _later(self, npc: str, attempt: int) -> None:
+    async def _later(self, npc: str, attempt: int, token: Token) -> None:
         await asyncio.sleep(RETRY_S)
-        await self.update(npc, attempt)
+        if not self._valid(token):
+            return
+        await self.update(npc, attempt, token=token)
 
-    async def _wanted(self, npc: str, lies: Lies) -> list[dict[str, Any]]:
+    async def _wanted(self, npc: str, lies: Lies, *, token: Token) -> list[dict[str, Any]]:
         """The changes that bring the npc's dialogs to what the lies make them."""
         current = self._current()
         ops = []
         for node in self._dialogs(npc):
             parts: tuple[Part, ...] = ("information",) if node.is_choice else ("condition", "information")
             for part in parts:
+                if not self._valid(token):
+                    return []
                 try:
                     own = await self.link.story_program(node.id, part, own=True)
-                except GameError:
+                except GameError as err:
+                    if isinstance(err, GameDisconnected):
+                        raise
+                    if not self._valid(token):
+                        return []
                     continue  # no such function (a dialog without a condition), or not a program
+                if not self._valid(token):
+                    return []
                 steps = self._program(node, part, own.get("steps") or [], lies)
                 if steps != current.get((node.id, part)):
                     ops.append({"op": "program", "node": node.id, "part": part, "steps": steps})
@@ -280,7 +394,7 @@ class LieConsequences:
         return made[0] if made else None
 
     def _movers(self, quest: str) -> set[str]:
-        q = self.graph.quests.get(quest)
+        q = self.graph.quests.get(script_symbol(quest))
         return q.movers() if q is not None else set()
 
     def _paying(self, ending: str) -> set[str]:
@@ -293,50 +407,90 @@ class LieConsequences:
                         out.add(n.id)
         return out
 
-    async def _second_chance(self, npc: str, quest: str) -> None:
+    async def _second_chance(self, npc: str, quest: str, *, token: Token | None = None) -> None:
         """Amends made: it pays as before, and the quest is his again, for real."""
-        lies = self.lies(npc)
-        name = self._name(npc)
-        if quest in lies.found and quest not in lies.reopened | lies.made_good and quest in self.graph.quests:
-            title = self._title(quest)
-            effects: list[dict[str, Any]] = [{"do": "set", "var": quest, "value": 1}]  # LOG_RUNNING
-            if self.graph.quests[quest].topics:
-                text = (
-                    f"{name} принял мои извинения. Работа так и не сделана — придётся сделать её как следует."
-                )
-                effects.append({"do": "journal", "topic": title, "text": text, "status": "LOG_RUNNING"})
-            try:
-                await self.link.story_effect(npc, effects)
-            except (GameError, TimeoutError) as err:
-                log.warning("lie consequences: %s %s not reopened: %s", npc, quest, err)
-            else:
-                self.chronicle.record({"fact": "quest_reopened", "npc": npc, "name": name, "quest": quest})
-                self.journal.add("quest_reopened", npc=npc, quest=quest)
-                self._remember(
-                    npc,
-                    f"Герой повинился за ложь про «{title}». Работа так и не сделана: она снова за ним — "
-                    "пусть сделает по-настоящему, второй раз ты за неё не платишь",
-                )
-        await self.update(npc)
-
-    async def _done(self, npc: str, quest: str) -> None:
-        """The ending played on the second chance: the quest done for real makes the lie good."""
-        try:
-            value = (await self.link.story_state(vars=[quest])).get("vars", {}).get(quest)
-        except (GameError, TimeoutError) as err:
-            log.warning("lie consequences: %s: %s", quest, err)
+        npc = script_symbol(npc)
+        quest = script_symbol(quest)
+        token = self._token() if token is None else token
+        if not self._valid(token):
             return
-        if value != 2 or quest in self.lies(npc).made_good:  # LOG_SUCCESS
+        async with self._reopen_lock:
+            if not self._valid(token):
+                return
+            lies = self.lies(npc)
+            if (
+                quest in lies.found
+                and quest not in lies.reopened | lies.made_good
+                and quest in self.graph.quests
+            ):
+                name = self._name(npc)
+                title = self._title(quest)
+                effects: list[dict[str, Any]] = [{"do": "set", "var": quest, "value": 1}]  # LOG_RUNNING
+                if self.graph.quests[quest].topics:
+                    text = (
+                        f"{name} принял мои извинения. "
+                        "Работа так и не сделана — придётся сделать её как следует."
+                    )
+                    effects.append({"do": "journal", "topic": title, "text": text, "status": "LOG_RUNNING"})
+                try:
+                    await self.link.story_effect(npc, effects)
+                except (GameError, TimeoutError) as err:
+                    if isinstance(err, GameDisconnected) or not self._valid(token):
+                        return
+                    log.warning("lie consequences: %s %s not reopened: %s", npc, quest, err)
+                else:
+                    if not self._valid(token):
+                        return
+                    lies = self.lies(npc)
+                    name = self._name(npc)
+                    if quest in lies.found and quest not in lies.reopened | lies.made_good:
+                        self.chronicle.record(
+                            {"fact": "quest_reopened", "npc": npc, "name": name, "quest": quest}
+                        )
+                        self.journal.add("quest_reopened", npc=npc, quest=quest)
+                        self._remember(
+                            npc,
+                            f"Герой повинился за ложь про «{title}». Работа так и не сделана: "
+                            "она снова за ним — пусть сделает по-настоящему, второй раз ты за неё не платишь",
+                        )
+        if not self._valid(token):
+            return
+        await self.update(npc, token=token)
+
+    async def _done(self, npc: str, quest: str, *, token: Token | None = None) -> None:
+        """The ending played on the second chance: the quest done for real makes the lie good."""
+        npc = script_symbol(npc)
+        quest = script_symbol(quest)
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
+        if quest not in self.lies(npc).second_chance:
+            return
+        try:
+            state = await self.link.story_state(vars=[quest])
+        except (GameError, TimeoutError) as err:
+            if not isinstance(err, GameDisconnected) and self._valid(token):
+                log.warning("lie consequences: %s: %s", quest, err)
+            return
+        if not self._valid(token):
+            return
+        vars_map = state.get("vars") or {}
+        if quest in vars_map:
+            value = vars_map.get(quest)
+        else:
+            value = next((v for k, v in vars_map.items() if script_symbol(str(k)) == quest), None)
+        if value != 2 or quest not in self.lies(npc).second_chance:  # LOG_SUCCESS
             return
         self.chronicle.record({"fact": "lie_made_good", "npc": npc, "name": self._name(npc), "quest": quest})
         self.journal.add("lie_made_good", npc=npc, quest=quest)
         self._remember(
             npc, f"Герой всё-таки сделал «{self._title(quest)}» по-настоящему. Теперь ты это засчитываешь"
         )
-        await self.update(npc)
+        await self.update(npc, token=token)
 
     def _dialogs(self, npc: str) -> list[Node]:
         """The npc's dialogs and choices, but its crime and pickpocket ones."""
+        npc = script_symbol(npc)
         found = [n for n in self.graph.nodes.values() if n.npc == npc and not n.id.endswith(SKIP)]
         return sorted(found, key=lambda n: n.id)
 
@@ -349,33 +503,51 @@ class LieConsequences:
                 out[(node, op.get("part") or "information")] = op.get("steps")
         return out
 
-    async def _make(self, op: dict[str, Any], story: Story) -> bool:
+    async def _make(self, op: dict[str, Any], story: Story, *, token: Token) -> bool:
+        if not self._valid(token):
+            return False
         errors = validate([op], story, self.rules)
         if errors:
             log.info("lie consequences: %s %s not made: %s", op["node"], op["part"], "; ".join(errors))
+            return False
+        if not self._valid(token):
             return False
         try:
             await self.patches.apply(op)
         except GameError as err:
             if isinstance(err, GameDisconnected):
                 raise
+            if not self._valid(token):
+                return False
             log.warning("lie consequences: %s %s: %s", op["node"], op["part"], err)
+            return False
+        if not self._valid(token):
             return False
         return True
 
     def _remember(self, npc: str, text: str) -> None:
         if self.dialogue is not None:
+            npc = script_symbol(npc)
             self.dialogue.remember(npc, self._name(npc), text)
 
     def _name(self, npc: str) -> str:
-        found = [f for f in self.chronicle.facts("found_out") if f.get("npc") == npc]
+        npc = script_symbol(npc)
+        found = [
+            f
+            for f in self.chronicle.facts("found_out")
+            if script_symbol(str(f.get("npc") or "")) == npc
+        ]
         return str(found[-1].get("name") or npc) if found else npc
 
     def _title(self, quest: str) -> str:
+        quest = script_symbol(quest)
         q = self.graph.quests.get(quest)
         return q.title if q is not None and q.title else quest
 
-    def _spawn(self, coro: Any) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
+        if self._closed:
+            coro.close()
+            return
         task = asyncio.create_task(coro)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
