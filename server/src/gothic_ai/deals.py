@@ -41,6 +41,7 @@ import asyncio
 import inspect
 import itertools
 import logging
+import math
 import uuid
 from collections.abc import Callable, Collection, Coroutine, Mapping
 from copy import deepcopy
@@ -815,6 +816,23 @@ class Deals:
             for key, value in npc_later.items():
                 if value.unsure:
                     pending[key] = value.missing
+        paying = getattr(self, "_paying", None)
+        if isinstance(paying, dict) and isinstance(npc_later, dict):
+            for deal_id, task in paying.items():
+                if not task.done() and (value := npc_later.get(deal_id)) is not None and not value.paid:
+                    pending[deal_id] = (
+                        value.missing
+                        or "the game did not confirm the handover, it may be made: do not give again"
+                    )
+
+    def _meeting_lead(self, npc: str, term: MeetTerm) -> int:
+        from .meetings import LEAD_MIN, SPARE_MIN, WALK_M_PER_MIN, WAY_LONGER
+
+        snapshots = getattr(getattr(self, "link", None), "snapshots", None) or {}
+        here = snapshots.get(npc.upper())
+        far_m = math.dist(here.npc.pos, term.way.pos) / 100 if here is not None else 0.0
+        walk = math.ceil(far_m * WAY_LONGER / WALK_M_PER_MIN)
+        return min(LEAD_MIN[1], max(LEAD_MIN[0], walk + SPARE_MIN))
 
     def _reset_world(self, *, loading: bool) -> None:
         self._loading = loading
@@ -1655,6 +1673,11 @@ class Deals:
             and callable(getattr(self.parley, "_armed", None))
             and any(self.parley._armed(m) for m in truce_members)
         )
+        meet_lead = (
+            self._meeting_lead(deal.npc, deal.meet)
+            if deal.meet is not None and self.meetings is not None
+            else 20
+        )
         pending_ids = getattr(self, "_pending_accept_ids", None)
         if isinstance(pending_ids, dict):
             pending_ids[deal.id] = orig_branch
@@ -1867,20 +1890,16 @@ class Deals:
                     and isinstance(getattr(self.meetings, "meetings", None), dict)
                     and callable(getattr(self.meetings, "_of", None))
                 ):
-                    meet_fact: Fact = {
-                        "fact": "meet",
-                        "id": f"meet-{uuid.uuid4().hex[:6]}",
-                        "npc": deal.npc,
-                        "name": deal.name,
-                        "place": deal.meet.way.place.id,
-                        "points": list(deal.meet.way.points),
-                        "pos": list(deal.meet.way.pos),
-                        "door": deal.meet.way.door,
-                        "start": deal.meet.start,
-                        "end": deal.meet.end,
-                        "lead_min": 20,
-                        "deal": deal.id,
-                    }
+                    from .meetings import Meeting
+
+                    meet_fact = Meeting(
+                        f"meet-{uuid.uuid4().hex[:6]}",
+                        deal.npc,
+                        deal.name,
+                        deal.meet,
+                        deal.id,
+                        meet_lead,
+                    ).fact()
                     self.chronicle.record(meet_fact)
                     if (m := self.meetings._of(meet_fact)) is not None:
                         self.meetings.meetings[m.id] = m
@@ -2014,6 +2033,8 @@ class Deals:
         """The NPC's deferred items, once due: an honest transfer or its recorded refusal."""
         if token is None:
             token = self._token()
+        orig_branch = token[2]
+        orig_load_epoch = self._load_epoch
         if (generation is not None and generation != self._world_generation) or not self._valid(token):
             return False
         if later.paid:
@@ -2042,9 +2063,27 @@ class Deals:
                 return False
             gives.append(got)
         effects = [effect for give in gives for effect in give.effects("hero")]
+        in_flight = False
         try:
+            in_flight = True
             await self.link.story_effect(later.npc, effects, check=True)
+            in_flight = False
+        except asyncio.CancelledError:
+            if in_flight and self._can_commit_settled(orig_branch, orig_load_epoch):
+                later.unsure = True
+                later.missing = (
+                    later.missing
+                    or "the game did not confirm the handover, it may be made: do not give again"
+                )
+                if self._loading or later.deal not in self.npc_later:
+                    pending = getattr(self, "_pending_uncertain", None)
+                    if not isinstance(pending, dict):
+                        pending = {}
+                        self._pending_uncertain = pending
+                    pending[later.deal] = later.missing
+            raise
         except TimeoutError:
+            in_flight = False
             if (generation is not None and generation != self._world_generation) or not self._valid(token):
                 return False
             # No answer is not a refusal: a paused game keeps the command and runs it once it wakes.
@@ -2053,6 +2092,7 @@ class Deals:
             log.warning("npc_later %s: the game did not confirm the handover, not sent again", later.deal)
             return False
         except GameError as err:
+            in_flight = False
             if (generation is not None and generation != self._world_generation) or not self._valid(token):
                 return False
             if "missing: npc" in str(err):
@@ -2060,9 +2100,15 @@ class Deals:
             else:
                 log.info("npc_later %s: %s", later.deal, err)
             return False
-        if (generation is not None and generation != self._world_generation) or not self._valid(token):
+        stale = (generation is not None and generation != self._world_generation) or not self._valid(token)
+        if stale and not self._can_commit_settled(orig_branch, orig_load_epoch):
             return False
-        later.paid, later.missing = True, ""
+        later.paid, later.missing, later.unsure = True, "", False
+        if (current := self.npc_later.get(later.deal)) is not None and current is not later:
+            current.paid, current.missing, current.unsure = True, "", False
+        pending = getattr(self, "_pending_uncertain", None)
+        if isinstance(pending, dict):
+            pending.pop(later.deal, None)
         self.chronicle.record(
             {
                 "fact": "npc_later_paid",
@@ -2075,6 +2121,8 @@ class Deals:
         self.dialogue.note(
             later.npc, f"You paid the hero what you promised in deal {later.deal}: {_list(later.gives)}"
         )
+        if stale:
+            return True
         await self._notice(notice("payment"))
         return True
 
@@ -2196,7 +2244,7 @@ class Deals:
             if f.get("fact") == "deal":
                 ids.append(f.get("deal", ""))
         for key, missing in uncertain.items():
-            if (value := self.npc_later.get(key)) is not None:
+            if (value := self.npc_later.get(key)) is not None and not value.paid:
                 value.unsure, value.missing = True, missing
         highest = max((int(i[1:]) for i in ids if i.startswith("D") and i[1:].isdigit()), default=0)
         self._ids = itertools.count(highest + 1)

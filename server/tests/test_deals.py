@@ -1814,6 +1814,9 @@ async def test_accept_settled_commits_truce_ultimatum_and_meet_across_same_branc
 
     try:
         snap = await dialogue.link.snapshot(BRAGO, fresh=True)
+        dialogue.link.snapshots[BRAGO] = snap.model_copy(
+            update={"npc": snap.npc.model_copy(update={"pos": (30000.0, 0.0, 0.0)})},
+        )
         conv = dialogue.open(BRAGO, "Браго")
         ult_outcome = await parley.handle(
             dialogue,
@@ -1847,7 +1850,8 @@ async def test_accept_settled_commits_truce_ultimatum_and_meet_across_same_branc
         assert chronicle.facts("truce")[0]["hours"] == 3
         assert chronicle.facts("parley_ultimatum")[-1]["status"] == "cleared"
         assert len(chronicle.facts("meet")) == 1
-        assert any(m.deal == deal.id for m in meetings.meetings.values())
+        assert chronicle.facts("meet")[0]["lead_min"] == 150
+        assert any(m.deal == deal.id and m.lead_min == 150 for m in meetings.meetings.values())
         calm_spy.assert_not_awaited()
         add_spy.assert_not_called()
         assert not any(m["type"] == "deal_hide" for m in fake.deals)
@@ -1855,6 +1859,110 @@ async def test_accept_settled_commits_truce_ultimatum_and_meet_across_same_branc
         dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
         assert parley.ultimatum(BRAGO) is None
         assert parley.truce(BRAGO) is not None
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_cancelled_by_same_branch_portal_marks_unsure_and_rollback_clears(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered = asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def hung_effect(*_a, **_kw):
+        entered.set()
+        await asyncio.Event().wait()
+
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+
+        monkeypatch.setattr(dialogue.link, "story_effect", hung_effect)
+        prep = asyncio.create_task(deals.prepare(XARDAS))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        await asyncio.wait_for(prep, timeout=1.0)
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].paid is False
+        assert deals.npc_later[deal.id].missing
+
+        monkeypatch.setattr(dialogue.link, "story_effect", orig_effect)
+        effects_before = len([m for m in fake.story if m["type"] == "story_effect"])
+        await deals.prepare(XARDAS)
+        assert len([m for m in fake.story if m["type"] == "story_effect"]) == effects_before
+        assert POTION not in fake.hero_items and chronicle.facts("npc_later_paid") == []
+
+        dialogue.link._dispatch(Session(type="session", branch="A", reason="load"))
+        assert deals.npc_later[deal.id].unsure is False
+        assert deals.npc_later[deal.id].missing == ""
+
+        await deals.prepare(XARDAS)
+        assert fake.hero_items[POTION] == 1 and len(chronicle.facts("npc_later_paid")) == 1
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_settled_before_same_branch_portal_commits_paid_and_skips_notice(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    sent_notices: list[str] = []
+    monkeypatch.setattr(deals, "_notice", AsyncMock(side_effect=sent_notices.append))
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            await release.wait()
+
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        prep = asyncio.create_task(deals.prepare(XARDAS))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        release.set()
+        await asyncio.wait_for(prep, timeout=1.0)
+
+        assert len(chronicle.facts("npc_later_paid")) == 1
+        assert deals.npc_later[deal.id].paid is True
+        assert deals.npc_later[deal.id].unsure is False
+        assert sent_notices == []
     finally:
         release.set()
         await link_cm.__aexit__(None, None, None)
