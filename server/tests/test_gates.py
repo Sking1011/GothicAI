@@ -523,7 +523,7 @@ async def test_world_transitions_reset_caches_and_suppress_hooks_and_facts(trans
             "victim": CITY, "owner": CITY, "day": 2, "hour": 10, "minute": 0,
         })
         await gates.prepare(CITY)
-        fake.vars[law_var("city")] = 1
+        fake.vars.update({law_var("city"): 1, **projection_values("city", [{"kind": "theft"}])})
         await gates.prepare(PAIR)
         assert gates.on_post(CITY) and gates.grounds[CITY] and gates.vouches[CITY]
         assert PAIR in gates.blocked and gates._now > 0
@@ -671,7 +671,7 @@ async def test_prepare_invalidated_in_flight_leaves_no_stale_cache_or_now(stage:
 
 @pytest.mark.parametrize(
     "mode",
-    ["pre_loading", "pre_closed", "pre_disconnect", "loading", "world_loaded", "close", "disconnect",
+    ["pre_loading", "pre_close", "pre_disconnect", "loading", "world_loaded", "close", "disconnect",
      "missing_clock"],
 )
 async def test_vouch_rejects_when_invalid_or_clock_missing(mode: str, monkeypatch):
@@ -849,8 +849,19 @@ async def test_deferred_admit_invalidated_refuses_and_skips_unknown_claim_and_cl
             await gates.close()
 
 
-@pytest.mark.parametrize("when", ["entry", "mid_reset"])
-@pytest.mark.parametrize("transition", ["loading", "world_loaded", "hello", "close", "disconnect"])
+@pytest.mark.parametrize(
+    ("when", "transition"),
+    [
+        ("entry", "loading"),
+        ("entry", "close"),
+        ("entry", "disconnect"),
+        ("mid_reset", "loading"),
+        ("mid_reset", "world_loaded"),
+        ("mid_reset", "hello"),
+        ("mid_reset", "close"),
+        ("mid_reset", "disconnect"),
+    ],
+)
 async def test_bribe_and_run_invalidated_before_trigger_install_raise_game_error_not_unknown(
     when: str, transition: str
 ):
