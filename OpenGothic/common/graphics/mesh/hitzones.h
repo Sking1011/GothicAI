@@ -110,6 +110,9 @@ class HitZones final {
     bool             isFittedAt(size_t i) const noexcept;
 
     static Tempest::Vec3 point(const Tempest::Matrix4x4* tr, const End& e);
+    static std::shared_ptr<const BaseModel>   buildBaseModel(const Skeleton* sk, size_t& bytes);
+    static std::shared_ptr<const FittedRadii> buildFitImpl(const BaseModel& base, const Skeleton& sk,
+                                                           const std::vector<Shape>& sh, size_t& bytes);
     friend class Ragdoll;
     friend struct HitZonesSharedCacheContract;
   };

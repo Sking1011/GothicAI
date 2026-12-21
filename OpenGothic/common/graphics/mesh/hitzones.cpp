@@ -204,9 +204,7 @@ struct HitZones::FittedRadii final {
     }
   };
 
-namespace {
-
-std::shared_ptr<const HitZones::BaseModel> buildBaseModel(const Skeleton* sk, size_t& bytes) {
+std::shared_ptr<const HitZones::BaseModel> HitZones::buildBaseModel(const Skeleton* sk, size_t& bytes) {
   bytes = 0;
   if(sk==nullptr || sk->tr.size()!=sk->nodes.size() || sk->nodes.size()>std::numeric_limits<uint32_t>::max())
     return nullptr;
@@ -320,10 +318,10 @@ std::shared_ptr<const HitZones::BaseModel> buildBaseModel(const Skeleton* sk, si
   return model;
   }
 
-std::shared_ptr<const HitZones::FittedRadii> buildFitImpl(const HitZones::BaseModel& base,
-                                                          const Skeleton& sk,
-                                                          const std::vector<HitZones::Shape>& sh,
-                                                          size_t& bytes) {
+std::shared_ptr<const HitZones::FittedRadii> HitZones::buildFitImpl(const BaseModel& base,
+                                                                    const Skeleton& sk,
+                                                                    const std::vector<Shape>& sh,
+                                                                    size_t& bytes) {
   bytes = 0;
   const size_t numNodes = base.numNodes;
   size_t totalPoints = 0;
@@ -405,8 +403,6 @@ std::shared_ptr<const HitZones::FittedRadii> buildFitImpl(const HitZones::BaseMo
   bytes = out->memoryBytes();
   return out;
   }
-
-}
 
 HitZones::HitZones() = default;
 HitZones::~HitZones() = default;
