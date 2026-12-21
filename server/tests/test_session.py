@@ -89,6 +89,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     state.feat_challenges = SimpleNamespace(close=lambda: closed.append("feat_challenges"))
     state.questlog = async_closer("questlog")
     state.book = async_closer("book")
+    state.consequences = async_closer("consequences")
     for name in (
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
@@ -115,7 +116,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     assert not img_path.exists()
     assert closed == [
         "bodypilot",
-        "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book",
+        "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences",
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
     ]
