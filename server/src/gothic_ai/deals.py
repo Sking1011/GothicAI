@@ -685,6 +685,8 @@ class Deals:
     _stop_event: asyncio.Event | None = None
     _world_invalidated: asyncio.Event | None = None
     _pending_uncertain: dict[str, str] | None = None
+    _load_epoch: int = 0
+    _accept_tasks: set[asyncio.Task[Any]] | None = None
 
     def __init__(
         self,
@@ -752,6 +754,8 @@ class Deals:
         self._background: set[asyncio.Task[Any]] = set()
         self._loaded_branch: str | None = None
         self._pending_uncertain: dict[str, str] = {}
+        self._load_epoch = 0
+        self._accept_tasks: set[asyncio.Task[Any]] = set()
         self._loading = False
         self._closed = False
         self._seen_world_gen = _world_generation(link)
@@ -786,6 +790,12 @@ class Deals:
         if chronicle is None or (hasattr(chronicle, "branch") and chronicle.branch is None):
             return False
         return True
+
+    def _can_commit_settled(self, orig_branch: str | None, orig_load_epoch: int) -> bool:
+        if self._closed or orig_branch is None or self._load_epoch != orig_load_epoch:
+            return False
+        chronicle = getattr(self, "chronicle", None)
+        return chronicle is not None and getattr(chronicle, "branch", None) == orig_branch
 
     def _cancel_background(self) -> None:
         current = asyncio.current_task()
@@ -873,7 +883,7 @@ class Deals:
             case DealAccept():
                 if self._active_sync():
                     token = self._token()
-                    self._spawn(self.accept(msg.deal, msg.version, token=token))
+                    self._spawn(self.accept(msg.deal, msg.version, token=token), accept=True)
             case DealDecline():
                 if self._active_sync():
                     token = self._token()
@@ -884,7 +894,9 @@ class Deals:
                 self._stash_uncertain()
                 self._reset_world(loading=True)
                 self.npc_later.clear()
-            case Session(reason=reason):
+            case Session(branch=branch, reason=reason):
+                if reason != "connect" or branch != self._loaded_branch:
+                    self._load_epoch += 1
                 self._reset_world(loading=False)
                 self._load(preserve_uncertain=reason == "connect")
             case WorldLoaded():
@@ -1604,6 +1616,8 @@ class Deals:
 
     async def accept(self, deal_id: str, version: int, *, token: Token | None = None) -> None:
         token = self._token() if token is None else token
+        orig_branch = token[2]
+        orig_load_epoch = self._load_epoch
         if not self._valid(token):
             return
         deal = next((d for d in self.open.values() if d.id == deal_id), None)
@@ -1671,7 +1685,7 @@ class Deals:
                 return
             await self._failed(deal, str(err), token=token)
             return
-        if not self._valid(token):
+        if not self._valid(token) and not self._can_commit_settled(orig_branch, orig_load_epoch):
             if deal.state == "accepting":
                 deal.state = "open"
             return
@@ -1783,6 +1797,8 @@ class Deals:
         self.dialogue.note(
             deal.npc, (f"The hero accepted your deal and the exchange is complete: {deal.terms()}")
         )
+        if not self._valid(token):
+            return
         if self.parley is not None:
             await self.parley.accept_deal(deal.npc, deal.truce, now=truce_now)
             if not self._valid(token):
@@ -2143,7 +2159,9 @@ class Deals:
             if self._active_sync():
                 log.info("deals: %s", err)
 
-    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
+    def _spawn(
+        self, coro: Coroutine[Any, Any, Any], *, accept: bool = False
+    ) -> asyncio.Task[Any] | None:
         if self._closed:
             coro.close()
             return None
@@ -2156,8 +2174,11 @@ class Deals:
                     log.info("deals: %s", error)
 
         task = asyncio.create_task(run())
-        self._background.add(task)
-        task.add_done_callback(self._background.discard)
+        pool = getattr(self, "_accept_tasks", None) if accept else self._background
+        if pool is None:
+            pool = self._background
+        pool.add(task)
+        task.add_done_callback(pool.discard)
         return task
 
     async def close(self) -> None:
@@ -2201,13 +2222,13 @@ class Deals:
                         task.cancel()
                     tasks.append(task)
             paying.clear()
-        background = getattr(self, "_background", None)
-        if background is not None:
-            for task in tuple(background):
-                if task is not current:
-                    if not task.done() and not task.cancelling():
-                        task.cancel()
-                    tasks.append(task)
+        for pool in (getattr(self, "_accept_tasks", None), getattr(self, "_background", None)):
+            if pool is not None:
+                for task in tuple(pool):
+                    if task is not current:
+                        if not task.done() and not task.cancelling():
+                            task.cancel()
+                        tasks.append(task)
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
