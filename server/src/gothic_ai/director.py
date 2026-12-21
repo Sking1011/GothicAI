@@ -27,7 +27,7 @@ from .gamedata import speech_instruction
 from .gamedata.storygraph import Expr, Node, StoryGraph, render, walk
 from .journal import Journal
 from .llm import LLMBackend, LLMError, Message, Tool, ToolCall, open_ahead
-from .protocol import GameMessage, Session
+from .protocol import GameMessage, Loading, Session
 from .story import StoryPatches
 from .validator import (
     DIRECTOR_PREFIX,
@@ -294,15 +294,35 @@ class Pacing:
     max_wait_s: float = 300.0
     last: float = float("-inf")
 
-    async def wait(self, busy: Callable[[], Awaitable[bool]]) -> None:
+    async def wait(self, busy: Callable[[], Awaitable[bool]], *, wake: asyncio.Event | None = None) -> None:
+        if wake is not None and wake.is_set():
+            return
         pause = self.last + self.cooldown_s - time.monotonic()
         if pause > 0:
-            await asyncio.sleep(pause)
+            if wake is None:
+                await asyncio.sleep(pause)
+            else:
+                try:
+                    await asyncio.wait_for(wake.wait(), pause)
+                    return
+                except TimeoutError:
+                    pass
         deadline = time.monotonic() + self.max_wait_s
         while time.monotonic() < deadline:
+            if wake is not None and wake.is_set():
+                return
             if not await busy():
                 return
-            await asyncio.sleep(self.poll_s)
+            if wake is not None and wake.is_set():
+                return
+            if wake is None:
+                await asyncio.sleep(self.poll_s)
+            else:
+                try:
+                    await asyncio.wait_for(wake.wait(), self.poll_s)
+                    return
+                except TimeoutError:
+                    pass
 
     def stepped(self) -> None:
         self.last = time.monotonic()
@@ -337,7 +357,10 @@ class Director:
         self.rules = Rules.of(graph, plot_npcs=plot_npcs)
         self.repairs: list[Repair] = []
         self.given_up: set[str] = set()  # quests no repair was found for, in this session
-        self._queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self._world: int = 0
+        self._loading: bool = False
+        self._world_event: asyncio.Event = asyncio.Event()
+        self._queue: asyncio.Queue[tuple[int, str | None] | str | None] = asyncio.Queue()
         self._npcs = sorted({n.npc for n in graph.nodes.values()})
         self._dialogs = sorted(n.id for n in graph.nodes.values() if not n.is_choice and not n.permanent)
         self.titles = topic_titles(graph)  # journal topic constant -> its title
@@ -346,19 +369,55 @@ class Director:
 
     # --- watching -----------------------------------------------------------------------------
 
+    def _token(self) -> tuple[int, str | None, str | None]:
+        return (self._world, self.patches.branch, self.chronicle.branch)
+
+    def _current(self, token: tuple[int, str | None, str | None]) -> bool:
+        return not self._loading and self._token() == token
+
+    def _bump_world(self) -> None:
+        self._world += 1
+        self._world_event.set()
+        self._world_event = asyncio.Event()
+        while not self._queue.empty():
+            self._queue.get_nowait()
+
     def _on_fact(self, fact: Fact) -> None:
+        if self._loading:
+            return
         if fact.get("fact") == "died" and not fact.get("tag") and fact.get("npc"):
-            self._queue.put_nowait(str(fact["npc"]).upper())
+            self._queue.put_nowait((self._world, str(fact["npc"]).upper()))
 
     def _on_message(self, msg: GameMessage) -> None:
-        if isinstance(msg, Session):
-            self.given_up.clear()
-            self._queue.put_nowait(None)  # a loaded world: the deaths of its branch
+        match msg:
+            case Loading():
+                self._loading = True
+                self._bump_world()
+            case Session():
+                self._loading = False
+                self._bump_world()
+                self.given_up.clear()
+                self.repairs.clear()
+                self._queue.put_nowait((self._world, None))  # a loaded world: the deaths of its branch
 
     async def run(self) -> None:
         while True:
-            npc = await self._queue.get()
-            await asyncio.sleep(self.settle_s)
+            item = await self._queue.get()
+            item_world, npc = item if isinstance(item, tuple) else (self._world, item)
+            if self._loading or item_world != self._world:
+                continue
+            token = self._token()
+            wake = self._world_event
+            if self.settle_s > 0:
+                try:
+                    await asyncio.wait_for(wake.wait(), self.settle_s)
+                    continue
+                except TimeoutError:
+                    pass
+            else:
+                await asyncio.sleep(0)
+            if not self._current(token):
+                continue
             try:
                 if npc is None:
                     await self._look_after_load()
@@ -371,11 +430,14 @@ class Director:
         """The deaths the chronicle of this branch has seen (a save made before a repair, after a death);
         quests broken before the director watched are left to `look()` from the console: an old save may
         have many, each a request to the model."""
+        token = self._token()
+        if not self._current(token):
+            return
         dead = {
             str(f["npc"]).upper() for f in self.chronicle.facts("died") if f.get("npc") and not f.get("tag")
         }
         self.given_up |= {str(f["quest"]) for f in self.chronicle.facts("unrepaired")}
-        if dead:
+        if dead and self._current(token):
             await self.look(dead)
 
     async def world(self, npcs: Iterable[str] = (), symbols: Iterable[str] = ()) -> WorldState:
@@ -392,9 +454,42 @@ class Director:
     async def story(self) -> Story:
         return Story(self.graph, await self.world(), Patches.of(self.patches.ops()))
 
+    async def _fresh_story(self, quest: str) -> Story:
+        story = await self.story()
+        if self.book is not None and quest in self.book.all():
+            state = story.state.merge(await self.book.world())
+            return Story(self.graph, state, Patches.of(self.patches.ops()))
+        return story
+
+    def _still_broken(self, quest: str, story: Story, brief: Brief | None = None) -> bool:
+        if quest in self.given_up:
+            return False
+        if self.book is not None and quest in self.book.all():
+            dead_ends = self.book.dead_ends(story.state)
+            if brief is None:
+                return any(b.quest == quest for b in dead_ends)
+            return bool(brief.endings) and any(
+                b.quest == quest and b.node == brief.endings[0].node and b.npc == brief.dead
+                for b in dead_ends
+            )
+        if quest not in story.dead_ends():
+            return False
+        endings = story.endings(quest)
+        if brief is None:
+            owners = {story.owner(n) for n in endings}
+            return any(o is not None and story.state.dead(o) for o in owners)
+        return story.state.dead(brief.dead) and any(
+            e.node in endings and story.state.dead(e.npc) for e in brief.endings
+        )
+
     async def look(self, dead: Iterable[str] | None = None) -> list[str]:
         """Quests the deaths of `dead` (None: of anyone) left without an ending; each gets a repair."""
+        token = self._token()
+        if not self._current(token):
+            return []
         story = await self.story()
+        if not self._current(token):
+            return []
         deaths = None if dead is None else {d.upper() for d in dead}
         broken = []
         for q in story.dead_ends():
@@ -404,44 +499,98 @@ class Director:
             if not any(o is not None and story.state.dead(o) for o in owners):
                 continue  # no ending was ever reachable: not something a death broke
             broken.append(q)
+        repaired: list[str] = []
         for q in broken:
-            await self.repair(q, story)
+            if not self._current(token):
+                return []
+            done = await self.repair(q, story)
+            if not self._current(token):
+                return []
+            if done is not None:
+                repaired.append(q)
         if self.book is not None:
-            broken.extend(await self._look_book(story, deaths))
-        return broken
+            book_repaired = await self._look_book(story, deaths, token=token)
+            if not self._current(token):
+                return []
+            repaired.extend(book_repaired)
+        return repaired
 
-    async def _look_book(self, story: Story, deaths: set[str] | None) -> list[str]:
+    async def _look_book(
+        self,
+        story: Story,
+        deaths: set[str] | None,
+        *,
+        token: tuple[int, str | None, str | None] | None = None,
+    ) -> list[str]:
         """The book checks the order of its goals; a trigger writing a stage cannot mend a dead dialog."""
         assert self.book is not None
+        token = self._token() if token is None else token
+        if not self._current(token):
+            return []
         await self.book.settle()
-        broken: list[str] = []
+        if not self._current(token):
+            return []
+        repaired: list[str] = []
         while True:
-            state = story.state.merge(await self.book.world())
-            story = Story(self.graph, state, Patches.of(self.patches.ops()))
+            base = await self.story()
+            if not self._current(token):
+                return []
+            book_state = await self.book.world()
+            if not self._current(token):
+                return []
+            story = Story(self.graph, base.state.merge(book_state), Patches.of(self.patches.ops()))
             blocked = next(
                 (
                     b
-                    for b in self.book.dead_ends(state)
+                    for b in self.book.dead_ends(story.state)
                     if b.quest not in self.given_up and (deaths is None or b.npc in deaths)
                 ),
                 None,
             )
             if blocked is None:
-                return broken
-            if blocked.quest not in broken:
-                broken.append(blocked.quest)
+                return repaired
             # One dialog at a time: the same dead npc may own another later in this quest.
-            if await self.repair(blocked.quest, story) is None:
-                self.given_up.add(blocked.quest)
+            done = await self.repair(blocked.quest, story)
+            if not self._current(token):
+                return []
+            if done is not None:
+                if blocked.quest not in repaired:
+                    repaired.append(blocked.quest)
+            elif blocked.quest not in self.given_up:
+                base = await self.story()
+                if not self._current(token):
+                    return []
+                book_state = await self.book.world()
+                if not self._current(token):
+                    return []
+                if any(
+                    b.quest == blocked.quest and b.node == blocked.node and b.npc == blocked.npc
+                    for b in self.book.dead_ends(base.state.merge(book_state))
+                ):
+                    self.given_up.add(blocked.quest)
 
     # --- repairing ----------------------------------------------------------------------------
 
     async def repair(self, quest: str, story: Story) -> Repair | None:
+        token = self._token()
+        wake = self._world_event
+        if not self._current(token) or quest in self.given_up:
+            return None
         self.model.warm()
-        await self.pacing.wait(self.busy)
+        await self.pacing.wait(self.busy, wake=wake)
         try:
+            if not self._current(token):
+                return None
+            story = await self._fresh_story(quest)
+            if not self._current(token) or not self._still_broken(quest, story):
+                return None
             brief = await self.brief(quest, story)
-            if brief is None:
+            if not self._current(token) or brief is None:
+                return None
+            fetched_names = dict(story.state.names)
+            story = await self._fresh_story(quest)
+            story.state.names = {**fetched_names, **story.state.names}
+            if not self._current(token) or not self._still_broken(quest, story, brief):
                 return None
             self.chronicle.record(
                 {
@@ -457,24 +606,41 @@ class Director:
             for attempt in range(1, ATTEMPTS + 1):
                 proposal = await self.model.propose(brief, previous, errors)
                 log.info("director: %s, proposal %d: %s", quest, attempt, proposal)
+                if not self._current(token):
+                    return None
+                story = await self._fresh_story(quest)
+                story.state.names = {**fetched_names, **story.state.names}
+                if not self._current(token) or not self._still_broken(quest, story, brief):
+                    return None
                 if proposal is None:
                     errors = ["нет предложения: ответ — вызов propose_repair"]
                     previous = Proposal(kind="")
                 else:
-                    done, errors = await self._try(proposal, brief, story)
+                    done, errors = await self._try(proposal, brief, story, token=token)
+                    if not self._current(token):
+                        return None
                     if done is not None:
                         return done
+                    check_story = await self._fresh_story(quest)
+                    if not self._current(token) or not self._still_broken(quest, check_story, brief):
+                        return None
                     previous = proposal
                 log.info("director: %s, attempt %d rejected: %s", quest, attempt, errors)
                 self.chronicle.record(
                     {"fact": "repair_rejected", "quest": quest, "attempt": attempt, "why": errors}
                 )
                 self.journal.add("repair_rejected", quest=quest, attempt=attempt, why=errors)
+            if not self._current(token):
+                return None
+            fresh = await self._fresh_story(quest)
+            if not self._current(token) or not self._still_broken(quest, fresh, brief):
+                return None
             self.given_up.add(quest)
             self.chronicle.record({"fact": "unrepaired", "quest": quest})
             return None
         finally:
-            self.pacing.stepped()
+            if self._current(token):
+                self.pacing.stepped()
 
     async def brief(self, quest: str, story: Story) -> Brief | None:
         if self.book is not None and quest in self.book.all():
@@ -774,15 +940,27 @@ class Director:
                 break
         return out
 
-    async def _try(self, p: Proposal, brief: Brief, story: Story) -> tuple[Repair | None, list[str]]:
+    async def _try(
+        self,
+        p: Proposal,
+        brief: Brief,
+        story: Story,
+        *,
+        token: tuple[int, str | None, str | None] | None = None,
+    ) -> tuple[Repair | None, list[str]]:
         """Build the change from the proposal, check it, make it."""
+        token = self._token() if token is None else token
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
         if self.book is not None and brief.quest in self.book.all():
             done, errors = await self.book.repair(p, brief, story)
+            if not self._current(token):
+                return None, ["ветка или мир изменились"]
             if done is not None:
                 self._done(done, brief, p)
             return done, errors
         if p.kind == "close":
-            return await self._close(p, brief, story)
+            return await self._close(p, brief, story, token=token)
         if p.kind != "handover":
             return None, [f"вид ремонта: handover или close, а не {p.kind!r}"]
         ending = next((e for e in brief.endings if e.node == p.ending), None)
@@ -804,7 +982,11 @@ class Director:
                 try:
                     own = await self.link.story_program(o.choice, own=True)
                 except (GameError, TimeoutError) as err:
+                    if not self._current(token):
+                        return None, ["ветка или мир изменились"]
                     return None, [f"вариант ответа {o.id} не прочитать в игре: {err}"]
+                if not self._current(token):
+                    return None, ["ветка или мир изменились"]
                 steps = borrowed(own.get("steps") or [], p.answers.get(o.id, ""))
                 text = self.graph.nodes[o.choice].description
                 choice: dict[str, Any] = {"do": "choice", "text": text, "steps": steps}
@@ -830,15 +1012,38 @@ class Director:
         if program:
             node["program"] = program
         ops = [{"op": "add_node", "node": node}]
-        story = await self.with_symbols(story, names_in(ops))
+        try:
+            story = await self.with_symbols(story, names_in(ops) | {brief.dead})
+        except (GameError, TimeoutError):
+            if not self._current(token):
+                return None, ["ветка или мир изменились"]
+            raise
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
+        story = Story(self.graph, story.state, Patches.of(self.patches.ops()))
+        if not self._still_broken(brief.quest, story, brief):
+            return None, ["причина правки больше не актуальна"]
+        id = self._node_id(brief.quest, story)
+        node["id"] = id
         caps = _caps([x for o in ending.offers for x in ([o.effect] if not o.choice else o.inside)])
         errors = validate(ops, story, self.rules, repairs=brief.quest, caps=caps)
         if errors:
             return None, errors
         for op in ops:
-            await self.patches.apply(op)
+            if not self._current(token):
+                return None, ["ветка или мир изменились"]
+            try:
+                await self.patches.apply(op)
+            except (GameError, TimeoutError):
+                if not self._current(token):
+                    return None, ["ветка или мир изменились"]
+                raise
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
         if brief.title and p.journal_now:
             await self._effects(p.npc, [{"do": "journal", "topic": brief.title, "text": p.journal_now}])
+            if not self._current(token):
+                return None, ["ветка или мир изменились"]
         name = story.state.name(p.npc)
         if self.dialogue is not None:
             self.dialogue.remember(
@@ -851,7 +1056,17 @@ class Director:
         self._done(done, brief, p)
         return done, []
 
-    async def _close(self, p: Proposal, brief: Brief, story: Story) -> tuple[Repair | None, list[str]]:
+    async def _close(
+        self,
+        p: Proposal,
+        brief: Brief,
+        story: Story,
+        *,
+        token: tuple[int, str | None, str | None] | None = None,
+    ) -> tuple[Repair | None, list[str]]:
+        token = self._token() if token is None else token
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
         status = {"obsolete": 4, "failed": 3}.get(p.status)
         if status is None:
             return None, [f"статус закрытия: obsolete или failed, а не {p.status!r}"]
@@ -863,11 +1078,23 @@ class Director:
             effects.append(
                 {"do": "journal", "topic": brief.title, "text": p.journal_now, "status": log_status}
             )
-        story = await self.with_symbols(story, {brief.quest})
+        try:
+            story = await self.with_symbols(story, {brief.quest, brief.dead})
+        except (GameError, TimeoutError):
+            if not self._current(token):
+                return None, ["ветка или мир изменились"]
+            raise
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
+        story = Story(self.graph, story.state, Patches.of(self.patches.ops()))
+        if not self._still_broken(brief.quest, story, brief):
+            return None, ["причина правки больше не актуальна"]
         errors = check_effects(effects, story.state.symbols, self.rules, None)
         if errors:
             return None, errors
         await self._effects(brief.dead, effects)
+        if not self._current(token):
+            return None, ["ветка или мир изменились"]
         done = Repair(brief.quest, "close")
         self._done(done, brief, p)
         return done, []

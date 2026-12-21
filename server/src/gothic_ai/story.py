@@ -23,7 +23,7 @@ from typing import Any
 
 from .game import GameError, GameLink
 from .memory import MemoryStore
-from .protocol import DialogChosen, GameMessage, MemoryCmd, NpcSpec, Session
+from .protocol import DialogChosen, GameMessage, Loading, MemoryCmd, NpcSpec, Session
 from .worldpack import default_world_meta
 
 log = logging.getLogger(__name__)
@@ -59,6 +59,8 @@ class StoryPatches:
         self.static = static or []  # changes on every branch, never recorded
         self.branch: str | None = None
         self.version = 0  # grows with every change of the log or of the branch: for readers that cache it
+        self._world = 0
+        self._loading = False
         self._background: set[asyncio.Task[Any]] = set()
         link.listeners.append(self._on_message)
         if link.session is not None:
@@ -86,7 +88,12 @@ class StoryPatches:
         index}."""
         if self.branch is None:
             raise GameError("the game has not reported a session yet")
+        if self._loading:
+            raise GameError("world is loading")
+        world, branch = self._world, self.branch
         made = await self.link.story_npc(spec)
+        if self._loading or self._world != world or self.branch != branch:
+            raise GameError("session or world changed during patch")
         record: Op = {"op": NPC, "spec": spec.model_dump(exclude_none=True)}
         if person is not None:
             record["person"] = person
@@ -100,7 +107,12 @@ class StoryPatches:
         """One change: the game takes it (or GameError says why not), then the branch remembers it."""
         if self.branch is None:
             raise GameError("the game has not reported a session yet")
+        if self._loading:
+            raise GameError("world is loading")
+        world, branch = self._world, self.branch
         await self.link.patch_graph([op])
+        if self._loading or self._world != world or self.branch != branch:
+            raise GameError("session or world changed during patch")
         self._record(op)
 
     async def make(self, record: Op | list[Op], ops: list[Op]) -> None:
@@ -109,11 +121,17 @@ class StoryPatches:
         others are taken back: it gets the branch's changes anew, as they were."""
         if self.branch is None:
             raise GameError("the game has not reported a session yet")
+        if self._loading:
+            raise GameError("world is loading")
+        world, branch = self._world, self.branch
         try:
             await self.link.patch_graph(ops)
         except GameError:
-            await self._replay(self.characters(), self.ops())
+            if not self._loading and self._world == world and self.branch == branch:
+                await self._replay(self.characters(), self.ops(), world=world)
             raise
+        if self._loading or self._world != world or self.branch != branch:
+            raise GameError("session or world changed during patch")
         for entry in [record] if isinstance(record, dict) else record:
             self._record(entry)
         for op in ops:
@@ -121,9 +139,16 @@ class StoryPatches:
 
     def _on_message(self, msg: GameMessage) -> None:
         match msg:
+            case Loading():
+                self._world += 1
+                self._loading = True
             case Session():
+                self._world += 1
+                self._loading = False
                 self._on_session(msg)
             case DialogChosen(made=True):
+                if self._loading:
+                    return
                 # the hero chose an added dialog: it is not offered again, also after a load
                 self._record({"op": "told", "node": msg.node})
             case DialogChosen():
@@ -138,15 +163,20 @@ class StoryPatches:
             log.info(
                 "story graph: %d change(s), %d character(s) on branch %s", len(ops), len(cast), session.branch
             )
-        self._spawn(self._replay(cast, ops))
+        self._spawn(self._replay(cast, ops, world=self._world))
 
-    async def _replay(self, cast: list[NpcSpec], ops: list[Op]) -> None:
+    async def _replay(self, cast: list[NpcSpec], ops: list[Op], *, world: int | None = None) -> None:
+        target = self._world if world is None else world
         # the characters first, the graph's dialogs name them; one the save has stays as it is
         for spec in cast:
+            if self._loading or self._world != target:
+                return
             try:
                 await self.link.story_npc(spec)
             except (GameError, TimeoutError) as err:
                 log.warning("story: %s: %s", spec.npc, err)
+        if self._loading or self._world != target:
+            return
         # also when there are none: whatever the game had belongs to another line of play
         await self.link.patch_graph([*self.static, *ops], replace=True)
 

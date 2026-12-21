@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ import pytest
 from gothic_ai.chronicle import Chronicle
 from gothic_ai.director import Director, Pacing, _rest
 from gothic_ai.gamedata.storygraph import StoryGraph, load, walk
+from gothic_ai.journal import Journal
 from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend, FakeStep
 from gothic_ai.memory import MemoryStore
@@ -857,3 +859,696 @@ def test_only_a_repair_of_its_own_book_quest_may_replace_an_existing_dialog(grap
         assert "диалог DIR_Q1_DONE уже есть" in errors
     errors = validate([give], story, Rules.of(graph), repairs="DIR_Q1")
     assert "диалог DIR_Q1_GIVE уже есть" in errors
+
+
+class _GatedBackend(FakeBackend):
+    def __init__(self, script: list[FakeStep], *, gate_calls: set[int] | None = None) -> None:
+        super().__init__(script=script, delay=0)
+        self.gate_calls = {0} if gate_calls is None else gate_calls
+        self._call_seq = 0
+        self.entered: dict[int, asyncio.Event] = {}
+        self.releases: dict[int, asyncio.Future[None]] = {}
+
+    def arm(self, call_idx: int = 0) -> tuple[asyncio.Event, asyncio.Future[None]]:
+        ev = self.entered.setdefault(call_idx, asyncio.Event())
+        fut = asyncio.get_running_loop().create_future()
+        self.releases[call_idx] = fut
+        return ev, fut
+
+    async def stream(self, **kwargs: Any):
+        idx = self._call_seq
+        self._call_seq += 1
+        if idx in self.gate_calls:
+            self.entered.setdefault(idx, asyncio.Event()).set()
+            fut = self.releases.get(idx)
+            if fut is not None and not fut.done():
+                await fut
+        async for ev in super().stream(**kwargs):
+            yield ev
+
+
+class _SlowDirectorGame(FakeGame):
+    def __init__(self, *, hold_msg: str | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.hold_msg = hold_msg
+        self.held_seen = asyncio.Event()
+        self.release_held: asyncio.Future[None] | None = None
+
+    async def handle(self, msg: dict[str, Any]) -> None:
+        match_program = self.hold_msg == "story_program" and msg["type"] == "story_program"
+        match_symbols = (
+            self.hold_msg == "with_symbols"
+            and msg["type"] == "story_state"
+            and bool(msg.get("symbols"))
+        )
+        match_patch = (
+            self.hold_msg == "patch_graph"
+            and msg["type"] == "graph_patch"
+            and not msg.get("replace")
+        )
+        if match_patch:
+            self.hold_msg = None
+            self.graph.append(msg)
+            self.held_seen.set()
+            release = self.release_held
+            assert release is not None
+
+            async def finish_patch() -> None:
+                await release
+                await self.send(type="result", req=msg["req"], ok=True)
+
+            self._spawn(finish_patch())
+            return
+        if match_program or match_symbols:
+            self.hold_msg = None
+            self.held_seen.set()
+            release = self.release_held
+            assert release is not None
+
+            async def finish() -> None:
+                await release
+                await FakeGame.handle(self, msg)
+
+            self._spawn(finish())
+            return
+        await super().handle(msg)
+
+
+async def _director_with_journal(
+    fake: FakeGame,
+    llm: FakeBackend,
+    graph: StoryGraph,
+    store: MemoryStore,
+    *,
+    cooldown_s: float = 0.0,
+    settle_s: float = 0.0,
+):
+    fake.vars = {QUEST: 1, "KAPITEL": 1}
+    fake.npc_states = {n: {"state": "alive", "name": name} for n, name in NAMES.items()}
+    fake.npc_states[LOBART]["state"] = "dead"
+    fake.symbols = {**SYMBOLS, "AI_OUTPUT": "func", "B_GIVEINVITEMS": "func"}
+    fake.programs = {("DIA_LOBART_RUEBENRUNNING_GOLD", "information"): GOLD_CHOICE}
+    fake.people_near = [{"npc": VINO, "name": "Вино", "distance": 1200, "guild": 0}]
+    link_cm = connected(fake)
+    link = await link_cm.__aenter__()
+    patches = StoryPatches(link, store)
+    chronicle = Chronicle(link, store)
+    memory = _QuestMemory()
+    journal_entries: list[dict[str, Any]] = []
+    director = Director(
+        link,
+        graph,
+        patches,
+        chronicle,
+        llm,
+        dialogue=memory,
+        journal=Journal(journal_entries.append),
+        pacing=Pacing(cooldown_s=cooldown_s, poll_s=0.05),
+        settle_s=settle_s,
+    )
+    await _until(lambda: patches.branch is not None and chronicle.branch is not None)
+    return link_cm, director, chronicle, memory, journal_entries
+
+
+async def _wait_branch(
+    director: Director, chronicle: Chronicle, fake: FakeGame, branch: str, prev_graph_len: int
+) -> int:
+    await _until(
+        lambda: (
+            director.patches.branch == branch
+            and chronicle.branch == branch
+            and len(fake.graph) > prev_graph_len
+            and fake.graph[-1].get("replace") is True
+        )
+    )
+    return len(fake.graph) - 1
+
+
+def _assert_clean_branch(
+    director: Director,
+    chronicle: Chronicle,
+    fake: FakeGame,
+    memory: _QuestMemory,
+    journal_entries: list[dict[str, Any]],
+    *,
+    replay_idx: int,
+    journal_at_switch: int,
+) -> None:
+    assert director.patches.ops() == []
+    assert not any(op.get("op") == "add_node" for m in fake.graph[replay_idx:] for op in m["ops"])
+    assert fake.story == []
+    for kind in ("dead_end", "repair", "repair_rejected", "unrepaired"):
+        assert chronicle.facts(kind) == []
+    assert len(journal_entries) == journal_at_switch
+    assert memory.remembered == []
+    assert director.repairs == []
+    assert QUEST not in director.given_up
+
+
+@pytest.mark.parametrize("returns_proposal", [True, False])
+async def test_delayed_propose_via_look_across_loading_and_session(graph, returns_proposal: bool):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    first_step = FakeStep("", [_proposal(HILDA)]) if returns_proposal else FakeStep("", [])
+    llm = _GatedBackend([first_step, FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=60.0
+    )
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        seq_before_death = store.head("A")
+        entered, release = llm.arm(0)
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await entered.wait()
+
+        journal_at_switch = len(journal)
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        fake.npc_states[LOBART]["state"] = "alive"
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        replay_idx = await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        release.set_result(None)
+        assert await look_task == []
+        assert fake.vars[QUEST] == 1
+        assert director.pacing.last == float("-inf")
+        _assert_clean_branch(
+            director, chronicle, fake, memory, journal,
+            replay_idx=replay_idx, journal_at_switch=journal_at_switch,
+        )
+
+        # While Lobart is alive in B, re-evaluation does nothing; if he later dies in B, B repairs cleanly.
+        assert await director.look() == []
+        assert len(llm.calls) == 1
+        fake.npc_states[LOBART]["state"] = "dead"
+        assert await director.look([LOBART]) == [QUEST]
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["op"] for op in director.patches.ops()] == ["add_node"]
+        assert len(chronicle.facts("repair")) == 1
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_delayed_propose_via_run_across_loading_and_session(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=60.0, settle_s=0.02
+    )
+    fake.npc_states[LOBART]["state"] = "alive"
+    run = asyncio.create_task(director.run())
+    release: asyncio.Future[None] | None = None
+    try:
+        await _until(lambda: director._queue.empty())
+        seq_before_death = store.head("A")
+        entered, release = llm.arm(0)
+        fake.npc_states[LOBART]["state"] = "dead"
+        await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
+        await entered.wait()
+
+        journal_at_switch = len(journal)
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        fake.npc_states[LOBART]["state"] = "alive"
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        replay_idx = await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        release.set_result(None)
+        await _until(lambda: len(llm.calls) == 1 and director._queue.empty())
+        await asyncio.sleep(0.05)
+
+        _assert_clean_branch(
+            director, chronicle, fake, memory, journal,
+            replay_idx=replay_idx, journal_at_switch=journal_at_switch,
+        )
+        assert director.pacing.last == float("-inf")
+        assert await director.look() == []
+
+        # A real death later in B still repairs immediately without cooldown from interrupted A.
+        fake.npc_states[LOBART]["state"] = "dead"
+        await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
+        await _until(lambda: bool(chronicle.facts("repair")), 5)
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert len(llm.calls) == 2
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_loading_drains_queued_deaths_and_wakes_pacing(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = FakeBackend(script=[FakeStep("", [_proposal(HILDA)])], delay=0)
+    link_cm, director, _, _, _ = await _director_with_journal(fake, llm, graph, store, cooldown_s=60.0)
+    look_task: asyncio.Task[list[str]] | None = None
+    try:
+        director.pacing.stepped()
+        director._queue.put_nowait((director._world, LOBART))
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await asyncio.sleep(0.05)
+        assert not look_task.done()
+
+        await fake.send(type="loading")
+        assert await asyncio.wait_for(look_task, 1.0) == []
+        assert director._loading is True
+        assert director._queue.empty()
+        assert llm.calls == []
+    finally:
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+@pytest.mark.parametrize("reset", ["loading_only", "session_only"])
+async def test_delayed_propose_across_loading_only_and_session_only(graph, reset: str):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(fake, llm, graph, store)
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        seq_before_death = store.head("A")
+        entered, release = llm.arm(0)
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await entered.wait()
+
+        journal_at_switch = len(journal)
+        graph_before = len(fake.graph)
+        if reset == "loading_only":
+            await fake.send(type="loading")
+            await _until(lambda: director._loading)
+            replay_idx = graph_before
+        else:
+            fake.npc_states[LOBART]["state"] = "alive"
+            await fake.send(
+                type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load"
+            )
+            replay_idx = await _wait_branch(director, chronicle, fake, "B", graph_before)
+
+        release.set_result(None)
+        assert await look_task == []
+        _assert_clean_branch(
+            director, chronicle, fake, memory, journal,
+            replay_idx=replay_idx, journal_at_switch=journal_at_switch,
+        )
+        assert await director.look([LOBART] if reset == "loading_only" else None) == []
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_delayed_propose_book_quest_across_loading_and_session(graph):
+    fake = FakeGame(branch="A")
+    backend = _GatedBackend([FakeStep("", [_own_proposal()])])
+    link_cm, director, book, chronicle, memory = await _own_director(fake, backend, graph)
+    journal_entries: list[dict[str, Any]] = []
+    director.journal = Journal(journal_entries.append)
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        seq_before_death = director.patches.memory.head("A")
+        entered, release = backend.arm(0)
+        look_task = asyncio.create_task(director.look([HILDA]))
+        await entered.wait()
+
+        journal_at_switch = len(journal_entries)
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        fake.npc_states[HILDA]["state"] = "alive"
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        release.set_result(None)
+        assert await look_task == []
+
+        q = book.all()["DIR_Q1"]
+        assert q.turn_in().npc == HILDA and q.repairs == []
+        assert Patches.of(director.patches.ops()).nodes["DIR_Q1_DONE"]["npc"] == HILDA
+        assert len(director.patches.records("quest")) == 1
+        assert Patches.of(fake.graph[-1]["ops"]).nodes["DIR_Q1_DONE"]["npc"] == HILDA
+        assert fake.story == []
+        for kind in ("dead_end", "repair", "repair_rejected", "unrepaired"):
+            assert chronicle.facts(kind) == []
+        assert len(journal_entries) == journal_at_switch
+        assert memory.remembered == []
+        assert director.repairs == [] and "DIR_Q1" not in director.given_up
+        assert await director.look() == []
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await book.close()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("stage", ["story_program", "with_symbols", "patch_graph"])
+async def test_late_world_reset_during_try_steps_does_not_leak_to_branch_b(graph, stage: str):
+    fake = _SlowDirectorGame(hold_msg=stage, branch="A")
+    store = MemoryStore(":memory:")
+    llm = FakeBackend(script=[FakeStep("", [_proposal(HILDA)])], delay=0)
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(fake, llm, graph, store)
+    look_task: asyncio.Task[list[str]] | None = None
+    try:
+        seq_before_death = store.head("A")
+        fake.release_held = asyncio.get_running_loop().create_future()
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await fake.held_seen.wait()
+
+        journal_at_switch = len(journal)
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        fake.npc_states[LOBART]["state"] = "alive"
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        replay_idx = await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        fake.release_held.set_result(None)
+        assert await look_task == []
+        _assert_clean_branch(
+            director, chronicle, fake, memory, journal,
+            replay_idx=replay_idx, journal_at_switch=journal_at_switch,
+        )
+        assert await director.look() == []
+    finally:
+        if fake.release_held is not None and not fake.release_held.done():
+            fake.release_held.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_late_world_reset_during_book_repair_make_does_not_leak_to_branch_b(graph):
+    fake = _SlowDirectorGame(branch="A")
+    backend = FakeBackend(script=[FakeStep("", [_own_proposal()])], delay=0)
+    link_cm, director, book, chronicle, memory = await _own_director(fake, backend, graph)
+    journal_entries: list[dict[str, Any]] = []
+    director.journal = Journal(journal_entries.append)
+    look_task: asyncio.Task[list[str]] | None = None
+    try:
+        seq_before_death = director.patches.memory.head("A")
+        fake.hold_msg = "patch_graph"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        look_task = asyncio.create_task(director.look([HILDA]))
+        await fake.held_seen.wait()
+
+        journal_at_switch = len(journal_entries)
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        fake.npc_states[HILDA]["state"] = "alive"
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        fake.release_held.set_result(None)
+        assert await look_task == []
+        q = book.all()["DIR_Q1"]
+        assert q.turn_in().npc == HILDA and q.repairs == []
+        assert Patches.of(director.patches.ops()).nodes["DIR_Q1_DONE"]["npc"] == HILDA
+        assert len(director.patches.records("quest")) == 1
+        assert fake.story == []
+        for kind in ("dead_end", "repair", "repair_rejected", "unrepaired"):
+            assert chronicle.facts(kind) == []
+        assert len(journal_entries) == journal_at_switch
+        assert memory.remembered == []
+        assert director.repairs == [] and "DIR_Q1" not in director.given_up
+        assert await director.look() == []
+    finally:
+        if fake.release_held is not None and not fake.release_held.done():
+            fake.release_held.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await book.close()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("resolution", ["completed", "obsolete", "revived", "already_repaired"])
+async def test_same_branch_resolution_before_propose_returns_skips_repair(graph, resolution: str):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(fake, llm, graph, store)
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        entered, release = llm.arm(0)
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await entered.wait()
+
+        journal_before = len(journal)
+        graph_before = len(fake.graph)
+        if resolution == "completed":
+            fake.vars[QUEST] = 2
+        elif resolution == "obsolete":
+            fake.vars[QUEST] = 4
+        elif resolution == "revived":
+            fake.npc_states[LOBART]["state"] = "alive"
+        else:
+            await director.patches.apply(_repair_node(VINO))
+
+        release.set_result(None)
+        assert await look_task == []
+
+        if resolution == "already_repaired":
+            assert len(director.patches.ops()) == 1
+            assert director.patches.ops()[0]["node"]["npc"] == VINO
+            assert len(fake.graph) == graph_before + 1
+        else:
+            assert director.patches.ops() == []
+            assert len(fake.graph) == graph_before
+        assert fake.story == []
+        for kind in ("repair", "repair_rejected", "unrepaired"):
+            assert chronicle.facts(kind) == []
+        assert len(journal) == journal_before
+        assert memory.remembered == []
+        assert QUEST not in director.given_up
+        assert director.repairs == []
+        assert await director.look() == []
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+@pytest.mark.parametrize("resolution", ["revived", "completed", "already_repaired"])
+async def test_same_branch_resolution_of_book_quest_before_propose_returns(graph, resolution: str):
+    fake = FakeGame(branch="A")
+    backend = _GatedBackend([FakeStep("", [_own_proposal()])])
+    link_cm, director, book, chronicle, memory = await _own_director(fake, backend, graph)
+    journal_entries: list[dict[str, Any]] = []
+    director.journal = Journal(journal_entries.append)
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        entered, release = backend.arm(0)
+        look_task = asyncio.create_task(director.look([HILDA]))
+        await entered.wait()
+
+        journal_before = len(journal_entries)
+        graph_before = len(fake.graph)
+        if resolution == "revived":
+            fake.npc_states[HILDA]["state"] = "alive"
+        elif resolution == "completed":
+            fake.vars["DIR_Q1"] = 2
+        else:
+            original = Patches.of(director.patches.ops()).nodes["DIR_Q1_DONE"]
+            updated = copy.deepcopy(book.all()["DIR_Q1"])
+            updated.turn_in().npc = VINO
+            await director.patches.make(
+                {"op": "quest", "quest": updated.to_dict()},
+                [{"op": "add_node", "node": {**original, "npc": VINO}}],
+            )
+
+        release.set_result(None)
+        assert await look_task == []
+
+        expected_npc = VINO if resolution == "already_repaired" else HILDA
+        assert book.all()["DIR_Q1"].turn_in().npc == expected_npc
+        assert Patches.of(director.patches.ops()).nodes["DIR_Q1_DONE"]["npc"] == expected_npc
+        expected_graph = graph_before + (1 if resolution == "already_repaired" else 0)
+        assert len(fake.graph) == expected_graph
+        assert fake.story == []
+        for kind in ("repair", "repair_rejected", "unrepaired"):
+            assert chronicle.facts(kind) == []
+        assert len(journal_entries) == journal_before
+        assert memory.remembered == []
+        assert "DIR_Q1" not in director.given_up
+        assert director.repairs == []
+        assert await director.look() == []
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await book.close()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_control_repair_in_branch_a_without_load(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = FakeBackend(script=[FakeStep("", [_proposal(HILDA)])], delay=0)
+    link_cm, director, chronicle, memory, _ = await _director_with_journal(fake, llm, graph, store)
+    try:
+        assert await director.look([LOBART]) == [QUEST]
+        add_nodes = [op for op in director.patches.ops() if op.get("op") == "add_node"]
+        assert len(add_nodes) == 1
+        assert add_nodes[0]["node"]["id"] == "DIR_MIS_LOBART_RUEBEN_1"
+        assert add_nodes[0]["node"]["npc"] == HILDA
+        repairs = chronicle.facts("repair")
+        assert len(repairs) == 1 and repairs[0]["quest"] == QUEST and repairs[0]["npc"] == HILDA
+        assert len(director.repairs) == 1
+        assert memory.remembered and memory.remembered[0][0] == HILDA
+        assert await director.look() == [] and len(llm.calls) == 1
+    finally:
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+@pytest.mark.parametrize("mode", ["interrupted", "failed_in_a"])
+async def test_new_real_problem_in_b_after_a_repair_via_look(graph, mode: str):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    if mode == "interrupted":
+        llm: FakeBackend = _GatedBackend([FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])])
+        cooldown_s = 60.0
+    else:
+        llm = FakeBackend(
+            script=[FakeStep("", []), FakeStep("", []), FakeStep("", [_proposal(HILDA)])], delay=0
+        )
+        cooldown_s = 0.0
+    link_cm, director, chronicle, _, _ = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=cooldown_s
+    )
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        seq_before_death = store.head("A")
+        if mode == "interrupted":
+            assert isinstance(llm, _GatedBackend)
+            entered, release = llm.arm(0)
+            look_task = asyncio.create_task(director.look([LOBART]))
+            await entered.wait()
+        else:
+            assert await director.look([LOBART]) == []
+            assert QUEST in director.given_up
+            assert chronicle.facts("unrepaired") == [{"fact": "unrepaired", "quest": QUEST}]
+
+        a_patches = store.patches("A")
+        a_facts = store.facts("A")
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_before_death, reason="load")
+        await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        if release is not None:
+            release.set_result(None)
+        if look_task is not None:
+            assert await look_task == []
+
+        assert QUEST not in director.given_up
+        assert chronicle.facts("unrepaired") == []
+        assert await director.look([LOBART]) == [QUEST]
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["node"]["npc"] for op in director.patches.ops() if op.get("op") == "add_node"] == [HILDA]
+        assert [f["npc"] for f in chronicle.facts("repair")] == [HILDA]
+        assert store.patches("A") == a_patches
+        assert store.facts("A") == a_facts
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+@pytest.mark.parametrize("mode", ["interrupted", "failed_in_a"])
+async def test_new_real_problem_in_b_after_a_repair_via_run(graph, mode: str):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    if mode == "interrupted":
+        llm: FakeBackend = _GatedBackend([FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])])
+        cooldown_s = 60.0
+    else:
+        llm = FakeBackend(
+            script=[FakeStep("", []), FakeStep("", []), FakeStep("", [_proposal(HILDA)])], delay=0
+        )
+        cooldown_s = 0.0
+    link_cm, director, chronicle, _, _ = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=cooldown_s, settle_s=0.01
+    )
+    fake.npc_states[LOBART]["state"] = "alive"
+    run = asyncio.create_task(director.run())
+    release: asyncio.Future[None] | None = None
+    try:
+        await _until(lambda: director._queue.empty())
+        if mode == "interrupted":
+            assert isinstance(llm, _GatedBackend)
+            entered, release = llm.arm(0)
+        fake.npc_states[LOBART]["state"] = "dead"
+        await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
+
+        if mode == "interrupted":
+            await entered.wait()
+        else:
+            await _until(lambda: bool(chronicle.facts("unrepaired")), 5)
+            assert QUEST in director.given_up
+
+        seq_after_death = next(
+            seq for seq, raw in store.facts_since("A", 0) if json.loads(raw).get("fact") == "died"
+        )
+        a_patches = store.patches("A")
+        a_facts = store.facts("A")
+        graph_before_b = len(fake.graph)
+        await fake.send(type="loading")
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_after_death, reason="load")
+        await _wait_branch(director, chronicle, fake, "B", graph_before_b)
+
+        if release is not None:
+            release.set_result(None)
+
+        await _until(lambda: bool(chronicle.facts("repair")), 5)
+        assert chronicle.branch == "B"
+        assert chronicle.facts("unrepaired") == []
+        assert QUEST not in director.given_up
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["node"]["npc"] for op in director.patches.ops() if op.get("op") == "add_node"] == [HILDA]
+        assert [f["npc"] for f in chronicle.facts("repair")] == [HILDA]
+        assert store.patches("A") == a_patches
+        assert store.facts("A") == a_facts
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
