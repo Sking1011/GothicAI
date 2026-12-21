@@ -86,7 +86,7 @@ class FarLink(NpcLink):
         self.queries.append(args["npcs"])
         if self.state_error is not None:
             raise self.state_error
-        return {"npcs": {n: self.runtime[n] for n in args["npcs"] if n in self.runtime}}
+        return {"npcs": {n: dict(self.runtime[n]) for n in args["npcs"] if n in self.runtime}}
 
     async def snapshot(self, npc: str, *, fresh: bool = False) -> Snapshot:
         self.snapshot_queries.append((npc, fresh))
@@ -331,11 +331,19 @@ async def test_meeting_rejects_missing_routine_pos_and_unknown_hero(world):
 async def test_meeting_rejects_disconnected_areas_and_world_metadata_mismatch(world):
     social = Social([
         person(THIEF, 10000, waypoint="FARM"),
-        person(OWNER, 10000, waypoint="OTHER"),
+        person(OWNER, 20000, waypoint="OTHER"),
     ])
     social.tie(THIEF, OWNER).deals.append("SHARED_QUEST")
     world.will.rumors.social = social
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
     world.link.runtime[OWNER]["pos"] = [10000, 0, 0]
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+    world.will.rumors.social = Social([
+        person(THIEF, 10000, waypoint="FARM"),
+        person(OWNER, 10000, guild=9, waypoint="OTHER"),
+    ])
     await world.far.refresh(0)
     assert not await world.far.meeting(THIEF, OWNER, 0)
 

@@ -57,7 +57,7 @@ class FarLink(WillLink):
             raise self.state_error
         return {
             "deed_target": self.target,
-            "npcs": {npc: self.engine[npc] for npc in args.get("npcs", ()) if npc in self.engine},
+            "npcs": {npc: dict(self.engine[npc]) for npc in args.get("npcs", ()) if npc in self.engine},
         }
 
     async def story_eval(self, npc: str, exprs: list[Any]) -> list[Any]:
@@ -434,8 +434,9 @@ async def test_distant_accusation_waits_for_real_engine_distance_even_with_routi
 async def test_stale_far_world_cache_expires_after_view_seconds(system):
     far_scene(system, greedy=False, owner_x=11000)
     await system.will.tick(NOW)
+    assert await system.will.meeting(LOBART, THIEF, system.will._generation) == "far"
     assert len(system.link.state_queries) == 1
-    system.link.engine[LOBART]["pos"] = [110000, 0, 0]
+    system.link.engine[LOBART] = {**system.link.engine[LOBART], "pos": [110000, 0, 0]}
     system.moments.now += VIEW_SECONDS
     assert await system.will.meeting(LOBART, THIEF, system.will._generation) == "far"
     assert len(system.link.state_queries) == 1

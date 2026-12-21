@@ -196,7 +196,12 @@ class FarWorld:
             return
         for npc, entry in state.get("npcs", {}).items():
             if isinstance(entry, dict):
-                self._runtime[npc.upper()] = entry
+                copied = dict(entry)
+                if (pos := _position(copied.get("pos"))) is not None:
+                    copied["pos"] = pos
+                elif isinstance(copied.get("pos"), list):
+                    copied["pos"] = list(copied["pos"])
+                self._runtime[npc.upper()] = copied
         hero = self._runtime.pop("PC_HERO", {})
         self._hero = _position(hero.get("pos"))
         # Older bridges have no batch position. A fresh snapshot also supplies the hero, without
