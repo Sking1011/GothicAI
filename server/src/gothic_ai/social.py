@@ -43,7 +43,7 @@ from .gamedata.storygraph import StoryGraph, walk
 from .npc_cheat import betrayed, keeps
 from .people_knowledge import PLAYER, SOURCES, rumor_subject, source_events, source_kind
 from .promise_breach import broken_promises, silence_facts
-from .protocol import GameMessage, Session
+from .protocol import GameMessage, Loading, Session
 
 if TYPE_CHECKING:
     from .crimes import Crimes
@@ -349,6 +349,13 @@ class Rumors:
     clock: int | None = None  # the game minute gone through
     waiting: dict[tuple[str, str, str], int] | None = None  # (rumor, teller, listener) -> first minute
     crimes: Crimes | None = None  # absent with --no-crimes: truth then never seeds a crime rumor
+    social: Social | None = None
+    graph: StoryGraph | None = None
+    bonds: Callable[[], Mapping[str, Mapping[str, str]]] = staticmethod(dict)
+    _world: int = 0
+    _people_gen: int = 0
+    _social_task: asyncio.Task[list[dict[str, Any]]] | None = None
+    _social_gen: tuple[int, int] = (0, 0)
 
     def __init__(
         self,
@@ -370,6 +377,10 @@ class Rumors:
         self.dead: set[str] = set()
         self.tells: dict[tuple[str, str, int], int] = defaultdict(int)  # (rumor, teller, day) -> told
         self.clock = None
+        self._world = 0
+        self._people_gen = 0
+        self._social_task = None
+        self._social_gen = (0, 0)
         chronicle.on_fact.append(self._on_fact)
         link.listeners.append(self._on_message)
         self._load()
@@ -385,31 +396,85 @@ class Rumors:
 
     async def prepare_social(self) -> Social:
         """The current world's acquaintances, loaded before a caller chooses among them."""
-        if self.social is None:
-            people = await self.link.story_people()
-            self.social = Social(people, self.graph, self.bonds())
-            if self.crimes is not None:
-                self.crimes.people = {p["npc"]: p for p in people}
-            log.info("rumors: %d people, %d ties", len(self.social.names), _count(self.social))
+        start_world = self._world
+        while self.social is None:
+            if self._world != start_world:
+                return Social([])
+            world = self._world
+            people_gen = self._people_gen
+            if (
+                self._social_task is None
+                or self._social_task.done()
+                or self._social_gen != (world, people_gen)
+            ):
+                task = asyncio.create_task(self.link.story_people())
+
+                def _clear_social_task(fut: asyncio.Task[list[dict[str, Any]]]) -> None:
+                    if self._social_task is fut:
+                        self._social_task = None
+                    if not fut.cancelled():
+                        fut.exception()
+
+                task.add_done_callback(_clear_social_task)
+                self._social_task = task
+                self._social_gen = (world, people_gen)
+            else:
+                task = self._social_task
+            try:
+                people = await asyncio.shield(task)
+            except (GameError, TimeoutError):
+                if self._world != start_world:
+                    return Social([])
+                if (self._world, self._people_gen) != (world, people_gen):
+                    continue
+                raise
+            finally:
+                if self._social_task is task and task.done():
+                    self._social_task = None
+            if self._world != start_world:
+                return Social([])
+            if (self._world, self._people_gen) != (world, people_gen):
+                continue
+            if self.social is None:
+                social = Social(people, self.graph, self.bonds())
+                self.social = social
+                if self.crimes is not None:
+                    self.crimes.people = {p["npc"]: p for p in people}
+                log.info("rumors: %d people, %d ties", len(social.names), _count(social))
         return self.social
 
     async def tick(self) -> None:
         """Who met whom since the last tick, and what they told each other."""
+        world = self._world
         await self.prepare_social()
+        if world != self._world:
+            return
         if self.crimes is not None:
             try:
                 await self.crimes.sides.prepare()
             except (GameError, TimeoutError) as err:
                 log.info("rumors: crime sides: %s", err or type(err).__name__)
+            if world != self._world:
+                return
         state = await self.link.story_state()
+        if world != self._world:
+            return
+        if self.social is None:
+            await self.prepare_social()
+            if world != self._world or self.social is None:
+                return
         now = int(state.get("day", 0)) * DAY + int(state.get("hour", 0)) * 60 + int(state.get("minute", 0))
         if self.clock is not None and now > self.clock:
             self.spread(self.clock, now)
+            if world != self._world:
+                return
         self.clock = now
 
     def spread(self, after: int, until: int) -> int:
         """The meetings in (after, until], in order: each passes on what one knows and the other does not.
         How many retellings there were. Only a live window (a tick, not a jump of the clock) is staged."""
+        world = self._world
+        people_gen = self._people_gen
         social = self.social
         if social is None or not self.rumors:
             return 0
@@ -431,16 +496,24 @@ class Rumors:
             tie = social.ties[a][b]
             # the meeting going on now (absolute minutes); None for a dealings occasion
             meeting = next(((base + s, base + e) for s, e in tie.meets if s <= t % DAY < e), None)
-            for r in self.rumors.values():
+            for r in list(self.rumors.values()):
+                if self._world != world or self._people_gen != people_gen or self.social is not social:
+                    return told
                 if not self._passes(r, a, b, t, meeting is not None):
                     continue
+                if self._world != world or self._people_gen != people_gen or self.social is not social:
+                    return told
                 staging = self._staging(r, a, b) if live else None
+                if self._world != world or self._people_gen != people_gen or self.social is not social:
+                    return told
                 if staging is not None and staging.tier == "wait":
                     if self._waits(r, a, b, t, until, meeting):
                         continue  # no fact, no tell: the next tick tries again
                     staging = None  # waited long enough, or cannot wait: a fact as it always was
                 self._pass(r, a, b, t, "met" if meeting is not None else "dealings", staging)
                 told += 1
+                if self._world != world or self._people_gen != people_gen or self.social is not social:
+                    return told
                 if r.tells(b, day):
                     meetings(b, t)
         return told
@@ -741,14 +814,26 @@ class Rumors:
             r.silent.update(p.get("npc", "") for p in promises if p.get("crime") == r.crime)
 
     def _on_message(self, msg: GameMessage) -> None:
-        if isinstance(msg, Session):
-            self._load()
+        if isinstance(msg, Loading):
+            self._world += 1
+            self._people_gen += 1
+            self._social_task = None
+            self.social = None
+            self.clock = None
+            self.waiting = None
+        elif isinstance(msg, Session):
+            self._world += 1
+            self._people_gen += 1
+            self._social_task = None
             self.social = None  # the people of the new world
             self.clock = None
+            self._load()
 
     def people_changed(self) -> None:
         """Someone came into the world (a character of the director's): the next tick takes the people again,
         its day and ties with them."""
+        self._people_gen += 1
+        self._social_task = None
         self.social = None
 
     def describe(self) -> list[str]:

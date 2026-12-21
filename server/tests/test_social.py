@@ -1,4 +1,6 @@
+import asyncio
 import copy
+import gc
 import json
 from collections import defaultdict
 from dataclasses import dataclass
@@ -16,12 +18,13 @@ from gothic_ai.deals import Deals
 from gothic_ai.dialogue import DialogueManager
 from gothic_ai.game import GameError
 from gothic_ai.gamedata.storygraph import StoryGraph, load
+from gothic_ai.journal import Journal
 from gothic_ai.llm.fake import FakeBackend
 from gothic_ai.memory import MemoryStore
 from gothic_ai.people_knowledge import PeopleKnowledge
 from gothic_ai.perception import PerceptionDesk
 from gothic_ai.persona import PersonaProvider
-from gothic_ai.protocol import Look
+from gothic_ai.protocol import Loading, Look, Session
 from gothic_ai.social import DAY, Rumor, Rumors, Social, Spot
 from gothic_ai.trust import Trust
 from tests.fake_game import FakeGame, connected
@@ -1144,3 +1147,552 @@ def test_hilda_calls_a_character_she_knows_by_name():
     for bonds, label in (({}, "a stranger"), ({"DIR_NPC_1": {HILDA: "берёт у неё молоко"}}, "Гарет")):
         s = Social([*PEOPLE, garet], None, bonds=bonds)
         assert PerceptionDesk(Link(), social=lambda s=s: s).label(HILDA, look) == label  # type: ignore[arg-type]
+
+
+ROSTER_A_NPC, ROSTER_A_MATE = "VLK_901_ROSTER_A", "VLK_902_ROSTER_A_MATE"
+ROSTER_B_NPC, ROSTER_B_MATE = "VLK_903_ROSTER_B", "VLK_904_ROSTER_B_MATE"
+PEOPLE_A = [
+    _person(ROSTER_A_NPC, "Житель А", (_h(8), _h(22), FARM)),
+    _person(ROSTER_A_MATE, "Сосед А", (_h(8), _h(22), FARM)),
+]
+PEOPLE_B = [
+    _person(ROSTER_B_NPC, "Житель Б", (_h(8), _h(22), CITY)),
+    _person(ROSTER_B_MATE, "Сосед Б", (_h(8), _h(22), CITY)),
+]
+
+
+def _emit(link: Any, msg: Any) -> None:
+    for listener in list(link.listeners):
+        listener(msg)
+
+
+def _unit_rumors(
+    graph: StoryGraph | None = None,
+    *,
+    facts: list[dict[str, Any]] | None = None,
+) -> tuple[
+    Rumors,
+    SimpleNamespace,
+    list[dict[str, Any]],
+    list[str],
+    list[asyncio.Future[list[dict[str, Any]]]],
+    list[asyncio.Future[dict[str, Any]]],
+]:
+    stored_facts: list[dict[str, Any]] = list(facts or [])
+    remembered: list[str] = []
+    people_futs: list[asyncio.Future[list[dict[str, Any]]]] = []
+    state_futs: list[asyncio.Future[dict[str, Any]]] = []
+
+    async def story_people() -> list[dict[str, Any]]:
+        fut: asyncio.Future[list[dict[str, Any]]] = asyncio.get_running_loop().create_future()
+        people_futs.append(fut)
+        return await fut
+
+    async def story_state() -> dict[str, Any]:
+        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        state_futs.append(fut)
+        return await fut
+
+    async def prepare_sides() -> None:
+        return None
+
+    link = SimpleNamespace(
+        listeners=[],
+        story_people=story_people,
+        story_state=story_state,
+    )
+    dialogue = SimpleNamespace(remember=lambda npc, name, text: remembered.append(f"{npc}:{text}"))
+
+    def record(fact: dict[str, Any]) -> None:
+        stored_facts.append(fact)
+        for listener in list(chronicle.on_fact):
+            listener(fact)
+
+    chronicle = SimpleNamespace(
+        on_fact=[],
+        record=record,
+        facts=lambda kind=None: [f for f in stored_facts if kind is None or f.get("fact") == kind],
+    )
+    crimes = SimpleNamespace(
+        people={},
+        sides=SimpleNamespace(prepare=prepare_sides),
+        facts=lambda: chronicle.facts("crime"),
+        crime=lambda crime_id: next((f for f in chronicle.facts("crime") if f["id"] == crime_id), None),
+        describe=lambda f: f"crime {f['kind']}",
+        learn_side=lambda npc, crime: None,
+        excuse=lambda npc, crime: {},
+        react=None,
+        cover=True,
+        testimony_crimes=lambda f: f.get("crime_told", []),
+    )
+    rumors = Rumors(link, dialogue, chronicle, graph, crimes=crimes)  # type: ignore[arg-type]
+    return rumors, link, stored_facts, remembered, people_futs, state_futs
+
+
+@pytest.mark.parametrize("order", ["a_before_b_requested", "a_before_b_resolves", "b_before_a"])
+async def test_prepare_social_world_transition_completion_orders(graph, order: str):
+    rumors, link, _, _, people_futs, _ = _unit_rumors(graph)
+    task_a = asyncio.create_task(rumors.prepare_social())
+    await _until(lambda: len(people_futs) == 1)
+
+    _emit(link, Loading(type="loading"))
+    _emit(link, Session(type="session", branch="B", parent="A", parent_seq=0, reason="load"))
+
+    if order == "a_before_b_requested":
+        people_futs[0].set_result(PEOPLE_A)
+        res_a = await task_a
+        assert res_a.names == {}
+        assert rumors.social is None
+        assert rumors.crimes is not None and rumors.crimes.people == {}
+        task_b = asyncio.create_task(rumors.prepare_social())
+        await _until(lambda: len(people_futs) == 2)
+        people_futs[1].set_result(PEOPLE_B)
+        res_b = await task_b
+    elif order == "a_before_b_resolves":
+        task_b = asyncio.create_task(rumors.prepare_social())
+        await _until(lambda: len(people_futs) == 2)
+        people_futs[0].set_result(PEOPLE_A)
+        res_a = await task_a
+        assert res_a.names == {}
+        assert rumors.social is None
+        assert rumors.crimes is not None and rumors.crimes.people == {}
+        people_futs[1].set_result(PEOPLE_B)
+        res_b = await task_b
+    else:
+        task_b = asyncio.create_task(rumors.prepare_social())
+        await _until(lambda: len(people_futs) == 2)
+        people_futs[1].set_result(PEOPLE_B)
+        res_b = await task_b
+        assert res_b is rumors.social
+        assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+        assert rumors.crimes is not None and set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+        people_futs[0].set_result(PEOPLE_A)
+        res_a = await task_a
+        assert res_a.names == {}
+
+    assert res_b is rumors.social
+    assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert rumors.crimes is not None and set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+
+
+def test_loading_and_session_reset_semantics(graph):
+    caught_a = {"fact": "caught", "quest": QUEST, "npc": LOBART, "name": "Лобарт", "title": "Репа"}
+    caught_b = {"fact": "caught", "quest": "Q_B", "npc": HILDA, "name": "Хильда", "title": "Хлеб"}
+    rumors, link, facts, _, _, _ = _unit_rumors(graph, facts=[caught_a])
+    rumors.social = Social(PEOPLE_A, graph)
+    rumors.clock = DAY + _h(9)
+    rumors.waiting = {("k", ROSTER_A_NPC, ROSTER_A_MATE): DAY + _h(9)}
+    rumors.dead.add("DEAD_A")
+    rumors.tells[("k", LOBART, 1)] = 2
+
+    _emit(link, Loading(type="loading"))
+    assert rumors.social is None and rumors.clock is None and rumors.waiting is None
+    assert f"caught:{LOBART}:{QUEST}" in rumors.rumors
+    assert "DEAD_A" in rumors.dead and rumors.tells[("k", LOBART, 1)] == 2
+
+    rumors.social = Social(PEOPLE_A, graph)
+    rumors.clock = DAY + _h(10)
+    facts[:] = [caught_b]
+    _emit(link, Session(type="session", branch="B", parent="A", parent_seq=0, reason="load"))
+    assert rumors.social is None and rumors.clock is None and rumors.waiting is None
+    assert list(rumors.rumors) == [f"caught:{HILDA}:Q_B"]
+    assert not rumors.dead and not rumors.tells
+
+
+async def test_people_changed_retries_in_flight_prepare_social_and_preserves_clock(graph):
+    rumors, _, _, _, people_futs, _ = _unit_rumors(graph)
+    rumors.clock = DAY + _h(9)
+    rumors.waiting = {("k", ROSTER_A_NPC, ROSTER_A_MATE): DAY + _h(9)}
+    rumors.dead.add("DEAD_A")
+
+    task = asyncio.create_task(rumors.prepare_social())
+    await _until(lambda: len(people_futs) == 1)
+
+    rumors.people_changed()
+    assert rumors.clock == DAY + _h(9)
+    assert rumors.waiting == {("k", ROSTER_A_NPC, ROSTER_A_MATE): DAY + _h(9)}
+    assert "DEAD_A" in rumors.dead
+
+    people_futs[0].set_result(PEOPLE_A)
+    await _until(lambda: len(people_futs) == 2)
+    assert rumors.social is None
+    assert rumors.crimes is not None and rumors.crimes.people == {}
+
+    people_futs[1].set_result(PEOPLE_B)
+    res = await task
+    assert res is rumors.social
+    assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert rumors.clock == DAY + _h(9)
+    assert rumors.waiting == {("k", ROSTER_A_NPC, ROSTER_A_MATE): DAY + _h(9)}
+
+
+@pytest.mark.parametrize("order", ["a_then_b", "b_then_a"])
+async def test_people_changed_concurrent_prepare_social_both_completion_orders(graph, order: str):
+    rumors, _, _, _, people_futs, _ = _unit_rumors(graph)
+    rumors.clock = DAY + _h(9)
+
+    task_a = asyncio.create_task(rumors.prepare_social())
+    await _until(lambda: len(people_futs) == 1)
+
+    rumors.people_changed()
+    task_b1 = asyncio.create_task(rumors.prepare_social())
+    task_b2 = asyncio.create_task(rumors.prepare_social())
+    await _until(lambda: len(people_futs) == 2)
+    await asyncio.sleep(0)
+    assert len(people_futs) == 2
+
+    if order == "a_then_b":
+        people_futs[0].set_result(PEOPLE_A)
+        await asyncio.sleep(0)
+        assert len(people_futs) == 2
+        assert rumors.social is None
+        assert rumors.crimes is not None and rumors.crimes.people == {}
+        people_futs[1].set_result(PEOPLE_B)
+        res_a, res_b1, res_b2 = await asyncio.gather(task_a, task_b1, task_b2)
+    else:
+        people_futs[1].set_result(PEOPLE_B)
+        res_b1, res_b2 = await asyncio.gather(task_b1, task_b2)
+        assert res_b1 is res_b2 is rumors.social
+        assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+        assert rumors.crimes is not None and set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+        people_futs[0].set_result(PEOPLE_A)
+        res_a = await task_a
+
+    assert len(people_futs) == 2
+    assert res_a is res_b1 is res_b2 is rumors.social
+    assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert rumors.crimes is not None and set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert rumors.clock == DAY + _h(9)
+
+
+@pytest.mark.parametrize("error", [GameError("stale people"), TimeoutError("people timeout")])
+async def test_people_changed_discards_stale_read_error_and_retries(graph, error: Exception):
+    rumors, _, _, _, people_futs, _ = _unit_rumors(graph)
+    task = asyncio.create_task(rumors.prepare_social())
+    await _until(lambda: len(people_futs) == 1)
+
+    rumors.people_changed()
+    people_futs[0].set_exception(error)
+    await _until(lambda: len(people_futs) == 2)
+
+    people_futs[1].set_result(PEOPLE_B)
+    res = await task
+    assert res is rumors.social
+    assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    assert rumors.crimes is not None and set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+
+
+@pytest.mark.parametrize("error", [GameError("people unavailable"), TimeoutError("people timeout")])
+async def test_cancelled_prepare_social_failure_does_not_poison_later_calls(graph, error: Exception):
+    rumors, _, _, _, people_futs, _ = _unit_rumors(graph)
+    loop = asyncio.get_running_loop()
+    loop_errors: list[dict[str, Any]] = []
+    orig_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+    try:
+        task1 = asyncio.create_task(rumors.prepare_social())
+        await _until(lambda: len(people_futs) == 1)
+        task1.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task1
+
+        people_futs[0].set_exception(error)
+        await _until(lambda: rumors._social_task is None)
+        await asyncio.sleep(0)
+        del task1
+        gc.collect()
+
+        assert loop_errors == []
+        assert rumors.social is None
+        assert rumors.crimes is not None and rumors.crimes.people == {}
+
+        task2 = asyncio.create_task(rumors.prepare_social())
+        await _until(lambda: len(people_futs) == 2)
+        people_futs[1].set_result(PEOPLE_B)
+        res = await task2
+        assert res is rumors.social
+        assert set(rumors.social.names) == {ROSTER_B_NPC, ROSTER_B_MATE}
+        assert set(rumors.crimes.people) == {ROSTER_B_NPC, ROSTER_B_MATE}
+    finally:
+        loop.set_exception_handler(orig_handler)
+
+
+@pytest.mark.parametrize("stage", ["prepare_social", "sides_prepare", "story_state"])
+@pytest.mark.parametrize("msg_kind", ["loading", "session"])
+async def test_tick_ignores_stale_results_across_world_or_session_reset(
+    graph, monkeypatch, stage: str, msg_kind: str
+):
+    monkeypatch.setattr(social, "P_MEET", 1.0)
+    monkeypatch.setattr(social, "P_DEAL", 0.0)
+    caught = {"fact": "caught", "quest": QUEST, "npc": LOBART, "name": "Лобарт", "title": "Убрать поле репы"}
+    rumors, link, facts, remembered, people_futs, state_futs = _unit_rumors(graph, facts=[caught])
+    msg = Loading(type="loading") if msg_kind == "loading" else Session(
+        type="session", branch="B", parent="A", parent_seq=0, reason="load"
+    )
+
+    if stage == "prepare_social":
+        task = asyncio.create_task(rumors.tick())
+        await _until(lambda: len(people_futs) == 1)
+        _emit(link, msg)
+        people_futs[0].set_result(PEOPLE)
+        await task
+        assert state_futs == []
+    elif stage == "sides_prepare":
+        sides_started = asyncio.Event()
+        sides_fut: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+
+        async def blocked_sides() -> None:
+            sides_started.set()
+            await sides_fut
+
+        assert rumors.crimes is not None
+        rumors.crimes.sides.prepare = blocked_sides
+        rumors.clock = DAY + _h(8)
+        task = asyncio.create_task(rumors.tick())
+        await _until(lambda: len(people_futs) == 1)
+        people_futs[0].set_result(PEOPLE)
+        await sides_started.wait()
+        _emit(link, msg)
+        sides_fut.set_result(None)
+        await task
+        assert state_futs == []
+    else:
+        rumors.clock = DAY + _h(8)
+        task = asyncio.create_task(rumors.tick())
+        await _until(lambda: len(people_futs) == 1)
+        people_futs[0].set_result(PEOPLE)
+        await _until(lambda: len(state_futs) == 1)
+        _emit(link, msg)
+        state_futs[0].set_result({"day": 1, "hour": 10, "minute": 0})
+        await task
+
+    assert rumors.clock is None
+    assert rumors.social is None
+    assert not [f for f in facts if f.get("fact") == "rumor"]
+    assert remembered == []
+
+
+async def test_tick_refreshes_social_when_people_changed_mid_tick(graph, monkeypatch):
+    monkeypatch.setattr(social, "P_MEET", 1.0)
+    monkeypatch.setattr(social, "P_DEAL", 0.0)
+    caught = {
+        "fact": "caught", "quest": QUEST, "npc": LOBART, "name": "Лобарт",
+        "title": "Убрать поле репы", "day": 1,
+    }
+    rumors, _, facts, remembered, people_futs, state_futs = _unit_rumors(graph, facts=[caught])
+    rumors.clock = DAY + _h(8)
+
+    task = asyncio.create_task(rumors.tick())
+    await _until(lambda: len(people_futs) == 1)
+    people_futs[0].set_result([_person(LOBART, "Лобарт", (_h(8), _h(22), FARM))])
+    await _until(lambda: len(state_futs) == 1)
+
+    rumors.people_changed()
+    state_futs[0].set_result({"day": 1, "hour": 10, "minute": 0})
+    await _until(lambda: len(people_futs) == 2)
+    people_futs[1].set_result([
+        _person(LOBART, "Лобарт", (_h(8), _h(22), FARM)),
+        _person(HILDA, "Хильда", (_h(8), _h(22), FARM)),
+    ])
+    await task
+
+    assert rumors.clock == DAY + _h(10)
+    assert [f["to"] for f in facts if f.get("fact") == "rumor"] == [HILDA]
+    assert len(remembered) == 1 and remembered[0].startswith(f"{HILDA}:")
+
+
+class _DelayedPeopleGame(FakeGame):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.delay_first_people = True
+        self.first_people_requested = asyncio.Event()
+        self.release_first_people: asyncio.Future[None] | None = None
+
+    async def handle(self, msg: dict[str, Any]) -> None:
+        if msg["type"] == "story_people" and self.delay_first_people:
+            self.delay_first_people = False
+            req = msg["req"]
+            payload = list(self.people)
+            self.first_people_requested.set()
+
+            async def reply() -> None:
+                assert self.release_first_people is not None
+                await self.release_first_people
+                await self.send(type="result", req=req, ok=True, value=payload)
+
+            self._spawn(reply())
+            return
+        await super().handle(msg)
+
+
+async def test_control_meeting_after_world_transition_with_delayed_story_people(graph, monkeypatch):
+    monkeypatch.setattr(social, "P_MEET", 1.0)
+    monkeypatch.setattr(social, "P_DEAL", 0.0)
+    fake = _DelayedPeopleGame(branch="A")
+    fake.people = [
+        _person(LOBART, "Лобарт", (_h(8), _h(22), FARM)),
+        _person(HILDA, "Хильда", (_h(8), _h(22), FARM)),
+    ]
+    fake.day, fake.hour, fake.minute = 1, 9, 0
+    store = MemoryStore(":memory:")
+    journal_entries: list[dict[str, Any]] = []
+    try:
+        async with connected(fake) as link:
+            fake.release_first_people = asyncio.get_running_loop().create_future()
+            dialogue = DialogueManager(
+                link, FakeBackend("Ну?", delay=0), PersonaProvider(None),
+                memory=store, journal=Journal(journal_entries.append),
+            )
+            chronicle = Chronicle(link, store)
+            await _until(lambda: chronicle.branch == "A")
+            rumors = Rumors(link, dialogue, chronicle, graph)
+            seq_a = chronicle.record(
+                {
+                    "fact": "caught",
+                    "quest": QUEST,
+                    "npc": LOBART,
+                    "name": "Лобарт",
+                    "title": "Убрать поле репы",
+                    "how": "видел сам",
+                    "day": 1,
+                }
+            )
+            assert seq_a is not None
+            branch_a_facts = store.facts_since("A", 0)
+
+            tick_a = asyncio.create_task(rumors.tick())
+            await fake.first_people_requested.wait()
+
+            await fake.send(type="loading")
+            fake.people = [
+                _person(LOBART, "Лобарт", (_h(8), _h(22), FARM)),
+                _person(VINO, "Вино", (_h(8), _h(22), FARM)),
+                _person(VATRAS, "Ватрас", (_h(8), _h(22), CITY), guild=14),
+            ]
+            await fake.send(type="session", branch="B", parent="A", parent_seq=seq_a, reason="load")
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: chronicle.branch == "B" and link.world == "OLDWORLD.ZEN")
+
+            fake.release_first_people.set_result(None)
+            await tick_a
+            assert rumors.social is None and rumors.clock is None
+
+            fake.day, fake.hour, fake.minute = 1, 9, 0
+            await rumors.tick()
+            assert rumors.social is not None
+            assert set(rumors.social.names) == {LOBART, VINO, VATRAS}
+            assert HILDA not in rumors.social.names
+
+            fake.hour = 10
+            await rumors.tick()
+
+            heard = chronicle.facts("rumor")
+            assert len(heard) == 1 and heard[0]["from"] == LOBART and heard[0]["to"] == VINO
+            assert VINO in dialogue.conversations
+            assert "Слух (со слов: Лобарт):" in str(dialogue.conversations[VINO].history)
+            assert HILDA not in dialogue.conversations and VATRAS not in dialogue.conversations
+            assert store.load("A", HILDA).entries == []
+            assert store.load("B", HILDA).entries == []
+            assert store.facts_since("A", 0) == branch_a_facts
+            assert journal_entries == []
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("site", ["on_fact", "on_staged"])
+@pytest.mark.parametrize("trigger", ["loading", "session", "people_changed"])
+def test_spread_stops_cleanly_on_reentrant_reset(graph, monkeypatch, site: str, trigger: str):
+    monkeypatch.setattr(social, "P_MEET", 1.0)
+    monkeypatch.setattr(social, "P_DEAL", 0.0)
+    r, _, facts = _rumors(Social(PEOPLE, graph))
+    r.clock = DAY + _h(9)
+    second = Rumor("d1", "broken", LOBART, "Лобарт", "25 золотых", known={LOBART: 0})
+    r.rumors[second.key] = second
+    link = SimpleNamespace(listeners=[r._on_message])
+    branch_facts = list(facts)
+    r.chronicle.facts = lambda kind=None: [f for f in branch_facts if kind is None or f.get("fact") == kind]
+    triggered = False
+
+    def fire_reset() -> None:
+        nonlocal triggered
+        if triggered:
+            return
+        triggered = True
+        if trigger == "loading":
+            _emit(link, Loading(type="loading"))
+        elif trigger == "session":
+            branch_facts.clear()
+            _emit(link, Session(type="session", branch="B", parent="A", parent_seq=0, reason="load"))
+        else:
+            r.people_changed()
+
+    on_fact_cbs: list[Any] = []
+
+    def record(fact: dict[str, Any]) -> None:
+        facts.append(fact)
+        branch_facts.append(fact)
+        for cb in list(on_fact_cbs):
+            cb(fact)
+
+    r.chronicle.record = record
+    if site == "on_fact":
+        on_fact_cbs.append(lambda _fact: fire_reset())
+    else:
+        _staged(r, "words")
+        r.on_staged = lambda *_args: fire_reset()
+
+    told = r.spread(DAY + _h(9), DAY + _h(9) + 1)
+    assert told == 1 and triggered
+    assert len(facts) == 1
+    assert r.social is None
+    if trigger == "session":
+        assert r.rumors == {}
+
+
+async def test_new_instance_supports_tick_people_changed_and_messages(graph, monkeypatch):
+    monkeypatch.setattr(social, "P_MEET", 1.0)
+    monkeypatch.setattr(social, "P_DEAL", 0.0)
+    bare = Rumors.__new__(Rumors)
+    assert bare.bonds() == {}
+    facts: list[dict[str, Any]] = [
+        {"fact": "caught", "quest": QUEST, "npc": LOBART, "name": "Лобарт", "title": "Убрать поле репы"}
+    ]
+    bare.rumors, bare.dead, bare.tells = {}, set(), defaultdict(int)
+    bare.chronicle = SimpleNamespace(
+        record=facts.append,
+        facts=lambda kind=None: [f for f in facts if kind is None or f.get("fact") == kind],
+    )
+    bare.dialogue = SimpleNamespace(remember=lambda *a: None)
+    people_calls = 0
+    hour = 9
+
+    async def story_people() -> list[dict[str, Any]]:
+        nonlocal people_calls
+        people_calls += 1
+        return PEOPLE_A if people_calls == 1 else PEOPLE
+
+    async def story_state() -> dict[str, Any]:
+        return {"day": 1, "hour": hour, "minute": 0}
+
+    bare.link = SimpleNamespace(story_people=story_people, story_state=story_state)
+    bare._load()
+    await bare.tick()
+    assert bare.social is not None and bare.clock == DAY + _h(9)
+    assert set(bare.social.names) == {ROSTER_A_NPC, ROSTER_A_MATE}
+    assert Rumors.social is None and Rumors.clock is None
+
+    bare.people_changed()
+    assert bare.social is None and bare.clock == DAY + _h(9)
+    hour = 10
+    await bare.tick()
+    assert bare.social is not None and bare.clock == DAY + _h(10)
+    assert [f["to"] for f in facts if f.get("fact") == "rumor"] == [HILDA]
+
+    bare._on_message(Loading(type="loading"))
+    assert bare.social is None and bare.clock is None and len(bare.rumors) == 1
+
+    facts[:] = [{"fact": "caught", "quest": "Q2", "npc": HILDA, "name": "Хильда", "title": "Хлеб"}]
+    bare._on_message(Session(type="session", branch="B", parent="A", parent_seq=0, reason="load"))
+    assert bare.social is None and bare.clock is None and list(bare.rumors) == [f"caught:{HILDA}:Q2"]
+    assert Rumors.social is None and Rumors.clock is None and Rumors.waiting is None
