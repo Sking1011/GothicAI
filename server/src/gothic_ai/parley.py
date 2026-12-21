@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import math
 import uuid
-from collections.abc import Callable, Collection, Coroutine
+from collections.abc import Callable, Collection, Coroutine, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .chronicle import Chronicle, Fact
 from .dialogue import KILLERS
-from .game import GameError, GameLink
+from .game import GameDisconnected, GameError, GameLink
 from .gamedata import script_symbol
 from .llm import Tool, ToolCall
 from .protocol import (
     GameMessage,
+    Hello,
     HeroDeed,
     HoldVerdictCmd,
     Loading,
@@ -71,9 +73,57 @@ NO_REASON = "Без повода сразу не нападаешь: снача�
 AGREEMENT = "У вас уговор: героя не трогать без нового повода."
 EXPIRY_CUE = "[Срок вышел: герой не подчинился]"
 DRAWN = frozenset({"melee", "ranged", "magic"})
+Token = tuple[int, int, str | None, int]
+
+
+def _link_closed(link: Any) -> bool:
+    closed = getattr(link, "closed", None)
+    return bool(closed is not None and closed.is_set())
+
+
+def _world_generation(link: Any) -> int:
+    return int(getattr(link, "world_generation", 0) or 0)
+
+
+async def _wait_stop_or_disconnect(
+    link: Any, stop_event: asyncio.Event | None, timeout: float | None
+) -> bool:
+    """Wait up to `timeout` seconds for stop_event or link.closed; returns True if either fired."""
+    waiters: list[asyncio.Future[Any]] = []
+    if stop_event is not None:
+        waiters.append(asyncio.create_task(stop_event.wait()))
+    closed = getattr(link, "closed", None)
+    if closed is not None and callable(getattr(closed, "wait", None)):
+        wait_call = closed.wait()
+        if inspect.isawaitable(wait_call):
+            waiters.append(asyncio.ensure_future(wait_call))
+    if not waiters:
+        if timeout is not None:
+            await asyncio.sleep(timeout)
+        return False
+    try:
+        done, pending = await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        return bool(done)
+    except asyncio.CancelledError:
+        for task in waiters:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*waiters, return_exceptions=True)
+        raise
 
 
 class Parley:
+    _loading: bool = False
+    _generation: int = 0
+    _closed: bool = False
+    _seen_world_gen: int = 0
+    _stop_event: asyncio.Event | None = None
+    _world_invalidated: asyncio.Event | None = None
+
     def __init__(
         self,
         link: GameLink,
@@ -99,7 +149,8 @@ class Parley:
             killer_guilds if killer_guilds is not None else getattr(dialogue, "killer_guilds", KILLERS)
         )
         self.offer_pending: Callable[[str], bool] = lambda npc: False
-        self._ticks = max((s.t for s in link.snapshots.values()), default=0)
+        snapshots = getattr(link, "snapshots", None) or {}
+        self._ticks = max((s.t for s in snapshots.values()), default=0)
         self._minute: int | None = None
         self._roster: dict[str, Any] = {}
         self._roster_complete = False
@@ -107,6 +158,10 @@ class Parley:
         self._last_balance: dict[str, str] = {}
         self._loading = False
         self._generation = 0
+        self._closed = False
+        self._seen_world_gen = _world_generation(link)
+        self._stop_event = asyncio.Event()
+        self._world_invalidated = asyncio.Event()
         self._background: set[asyncio.Task[Any]] = set()
         self._pending_hails: dict[str, asyncio.Task[Any]] = {}
         self._hails: dict[str, asyncio.Task[Any]] = {}
@@ -117,8 +172,62 @@ class Parley:
         dialogue.on_player_said.append(self.hero_said)
         link.listeners.append(self._on_message)
 
+    def _snapshots(self) -> Mapping[str, Snapshot]:
+        return getattr(getattr(self, "link", None), "snapshots", None) or {}
+
+    def _token(self) -> Token:
+        link = getattr(self, "link", None)
+        chronicle = getattr(self, "chronicle", None)
+        branch = getattr(chronicle, "branch", None) if chronicle is not None else None
+        session_id = id(getattr(link, "session", None)) if link is not None else 0
+        return (self._generation, _world_generation(link), branch, session_id)
+
+    def _valid(self, token: Token) -> bool:
+        return (
+            not self._closed
+            and not self._loading
+            and not _link_closed(getattr(self, "link", None))
+            and token[2] is not None
+            and self._token() == token
+        )
+
+    def _active_sync(self) -> bool:
+        if self._closed or self._loading:
+            return False
+        link = getattr(self, "link", None)
+        if link is not None and _link_closed(link):
+            return False
+        chronicle = getattr(self, "chronicle", None)
+        if chronicle is None or (hasattr(chronicle, "branch") and chronicle.branch is None):
+            return False
+        return True
+
+    def _cancel_background(self) -> None:
+        for task in tuple(getattr(self, "_background", ())):
+            if not task.done() and not task.cancelling():
+                task.cancel()
+
+    def _reset_world(self, *, loading: bool) -> None:
+        self._loading = loading
+        self._generation += 1
+        self._seen_world_gen = _world_generation(getattr(self, "link", None))
+        prev = getattr(self, "_world_invalidated", None)
+        if prev is not None:
+            prev.set()
+        self._world_invalidated = asyncio.Event()
+        self._cancel_background()
+        for attr in ("_pending_hails", "_hails", "_far_since", "_attacking", "_roster", "_last_balance"):
+            coll = getattr(self, attr, None)
+            if isinstance(coll, (dict, set)):
+                coll.clear()
+        self._ticks = 0
+        self._minute = None
+        self._roster_complete = False
+
     def negotiable(self, npc: str) -> bool:
         """Unfreed important dialogs, including Dexter's guards, remain the scripts' own."""
+        if not self._active_sync():
+            return False
         npc = npc.upper()
         number = npc.split("_")[1:2]
         if npc.startswith("BDT_") and number and number[0].isdigit():
@@ -166,7 +275,7 @@ class Parley:
         return encounter
 
     def _encounter_live(self, key: str) -> bool:
-        return not self._loading and any(f["id"] == key for f in self._encounters())
+        return self._active_sync() and any(f["id"] == key for f in self._encounters())
 
     def _replying(self, members: list[str]) -> bool:
         return any(
@@ -189,6 +298,8 @@ class Parley:
 
     def quiet(self, npc: str) -> bool:
         """Keep both sides from starting a fight while the gang is still negotiating."""
+        if not self._active_sync():
+            return False
         npc = npc.upper()
         if not self.negotiable(npc):
             return False
@@ -199,11 +310,29 @@ class Parley:
         negotiating = self._replying(members) or active or any(self.offer_pending(who) for who in members)
         return reason is not None or negotiating and not self._provoked(members)
 
-    async def _held(self, message: PerceptionHeld, generation: int) -> None:
+    async def _send_verdict(self, cmd: HoldVerdictCmd, token: Token) -> bool:
+        if not self._valid(token):
+            return False
+        try:
+            await self.link.send(cmd)
+        except (GameError, TimeoutError):
+            if not self._valid(token):
+                return False
+            raise
+        return self._valid(token)
+
+    async def _held(
+        self, message: PerceptionHeld, generation: int, *, token: Token | None = None
+    ) -> None:
+        if generation != self._generation:
+            return
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         npc = (message.other if message.kind == "party_enemy" else message.npc).upper()
         self._guilds[npc] = _BANDIT_GUILD  # these signals are emitted only for human bandit guilds
         if not self.negotiable(npc):
-            await self.link.send(HoldVerdictCmd(hold=message.hold, to="scripts"))
+            await self._send_verdict(HoldVerdictCmd(hold=message.hold, to="scripts"), token)
             return
         conv = self.dialogue.conversations.get(npc)
         if (
@@ -211,18 +340,24 @@ class Parley:
             and conv is not None and (conv.intent.goal, conv.intent.target) == ("fight", message.other)
             and self.fight_reason(npc) is None
         ):
-            await self.link.send(HoldVerdictCmd(hold=message.hold, to="scripts"))
+            await self._send_verdict(HoldVerdictCmd(hold=message.hold, to="scripts"), token)
             return  # The accepted intent already chose this party member; keep its target.
         truce = self.truce(npc)
         quiet = self.quiet(npc)
         if message.kind == "party_enemy":
-            await self.link.send(HoldVerdictCmd(
-                hold=message.hold, to="parley" if quiet else "scripts", ms=LEASE_MS if quiet else None,
-            ))
+            await self._send_verdict(
+                HoldVerdictCmd(
+                    hold=message.hold,
+                    to="parley" if quiet else "scripts",
+                    ms=LEASE_MS if quiet else None,
+                ),
+                token,
+            )
             return
         if not quiet:
-            await self.link.send(HoldVerdictCmd(hold=message.hold, to="scripts"))
-            if generation == self._generation and npc not in self._attacking:
+            if not await self._send_verdict(HoldVerdictCmd(hold=message.hold, to="scripts"), token):
+                return
+            if npc not in self._attacking:
                 self._attacking.add(npc)
                 try:
                     entry = self._roster.get(npc)
@@ -235,29 +370,43 @@ class Parley:
                     # Also covers AIV_EnemyOverride and a sighting whose other was a companion.
                     await self.dialogue._attack_hero(conv, conv.intent)
                 finally:
-                    self._attacking.discard(npc)
+                    if self._generation == token[0]:
+                        self._attacking.discard(npc)
             return
         # Renew before any body RPC or model call; a slow hail must never reopen vanilla aggression.
-        await self.link.send(HoldVerdictCmd(hold=message.hold, to="parley", ms=LEASE_MS))
-        if self.hail and not truce and generation == self._generation and npc not in self._pending_hails:
-            task = self._spawn(self._hail(npc, generation))
+        if not await self._send_verdict(HoldVerdictCmd(hold=message.hold, to="parley", ms=LEASE_MS), token):
+            return
+        if self.hail and not truce and npc not in self._pending_hails:
+            task = self._spawn(self._hail(npc, generation, token=token))
+            if task is None:
+                return
             self._pending_hails[npc] = task
 
             def finished(done: asyncio.Task[Any]) -> None:
-                if self._pending_hails.get(npc) is done:
+                if self._generation == token[0] and self._pending_hails.get(npc) is done:
                     self._pending_hails.pop(npc, None)
 
             task.add_done_callback(finished)
 
-    async def _hail(self, npc: str, generation: int) -> None:
+    async def _hail(self, npc: str, generation: int, *, token: Token | None = None) -> None:
+        if generation != self._generation:
+            return
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         if self.bodies is None or self.talk is None:
             return
         encounter = self._encounter(npc)
         if encounter["hailed"] or encounter.get("hail_attempted") or encounter["id"] in self._hails:
             return
         # Snapshots work for free NPCs too and give the local band even before pushed views arrive.
-        await self.link.snapshot(npc, timeout=1)
-        if generation != self._generation:
+        try:
+            await self.link.snapshot(npc, timeout=1)
+        except (GameError, TimeoutError):
+            if not self._valid(token):
+                return
+            raise
+        if not self._valid(token):
             return
         encounter = self._encounter(npc)
         key, members = encounter["id"], encounter["members"]
@@ -275,10 +424,11 @@ class Parley:
             or conv is not None and conv.reply is not None and not conv.reply.done()):
             return
         task = asyncio.current_task()
-        self._hails[key] = task
+        if task is not None:
+            self._hails[key] = task
 
         def valid() -> bool:
-            return (generation == self._generation and self._encounter_live(key)
+            return (self._valid(token) and self._encounter_live(key)
                     and self.fight_reason(leader) is not None
                     and not self.truce(leader)
                     and (self.talk.partner is None or self.talk.partner.npc not in members))
@@ -286,41 +436,55 @@ class Parley:
         try:
             from .initiative import approach
 
-            state = await self.link.story_state(npcs=[leader], timeout=1)
+            try:
+                state = await self.link.story_state(npcs=[leader], timeout=1)
+            except (GameError, TimeoutError):
+                if not self._valid(token):
+                    return
+                raise
             entry = self.talk.people.get(leader)
             if (not valid() or state.get("dialog") or state.get("cutscene")
                 or entry is None or entry.activity != "routine" or asleep(entry.state)
                 or self.talk.partner is not None or self.bodies.busy(leader)):
                 return
             # A native conversation defers the greeting; only an eligible approach uses the attempt.
-            encounter = next(f for f in self._encounters() if f["id"] == key)
+            encounter = next((f for f in self._encounters() if f["id"] == key), None)
+            if encounter is None:
+                return
             self.chronicle.record({**encounter, "hail_attempted": True})
-            if not await approach(self.link, self.bodies, self.talk, leader, valid=valid) or not valid():
+            approached = await approach(self.link, self.bodies, self.talk, leader, valid=valid)
+            if not approached or not valid():
                 return
             view = self.perception.view(leader) if self.perception else None
-            snap = self.link.snapshots.get(leader)
+            snap = self._snapshots().get(leader)
             name = row.name if row else (view.name if view else (snap.npc.name if snap else leader))
             if not self.talk.begin(leader, name):
                 return
             self.dialogue.open(leader, name, warm=False)
             turn = self.dialogue.event_turn(
-                leader, HAIL_CUE, relevant=lambda: generation == self._generation
+                leader, HAIL_CUE, relevant=lambda: self._valid(token)
                 and self._encounter_live(key) and (self._distance(leader) or 0) <= LEAVE_CM,
                 tools={ULTIMATUM, "propose_deal", "set_intent", "recall"}, kind="bandit_hail",
             )
-            if turn is not None:
-                encounter = next(f for f in self._encounters() if f["id"] == key)
-                self.chronicle.record({**encounter, "hailed": True, "leader": leader})
+            if turn is not None and self._valid(token):
+                encounter = next((f for f in self._encounters() if f["id"] == key), None)
+                if encounter is not None:
+                    self.chronicle.record({**encounter, "hailed": True, "leader": leader})
         finally:
-            if self._hails.get(key) is task:
+            if self._generation == token[0] and self._hails.get(key) is task:
                 self._hails.pop(key, None)
 
-    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
+        if self._closed:
+            coro.close()
+            return None
+
         async def run() -> Any:
             try:
                 return await coro
             except (GameError, TimeoutError) as error:
-                log.info("parley: %s", error)
+                if not isinstance(error, GameDisconnected) and self._active_sync():
+                    log.info("parley: %s", error)
 
         task = asyncio.create_task(run())
         self._background.add(task)
@@ -328,6 +492,8 @@ class Parley:
         return task
 
     def bandit(self, npc: str) -> bool:
+        if not self._active_sync():
+            return False
         npc = npc.upper()
         guild = self.dialogue.guild_of(npc)
         if guild is not None:
@@ -343,7 +509,7 @@ class Parley:
 
     def _place(self, npc: str) -> str | None:
         view = self.perception.view(npc) if self.perception else None
-        snap = self.link.snapshots.get(npc)
+        snap = self._snapshots().get(npc)
         points = (
             (view.waypoint, view.nearest_waypoint)
             if view
@@ -354,9 +520,12 @@ class Parley:
 
     def members(self, npc: str) -> list[str]:
         """The band present at the deal: nearby bandits, or bandits at the same named place."""
+        if not self._active_sync():
+            return []
         npc = npc.upper()
         members = {npc}
-        snap = self.link.snapshots.get(npc)
+        snapshots = self._snapshots()
+        snap = snapshots.get(npc)
         if snap:
             self._guilds.update((o.id.upper(), o.guild) for o in snap.nearby_npcs)
             members.update(
@@ -372,7 +541,7 @@ class Parley:
                 if o.guild in self._killers and o.body != "dead" and o.distance <= NEAR_CM
             )
         if place := self._place(npc):
-            known = set(self.link.snapshots) | set(self._roster)
+            known = set(snapshots) | set(self._roster)
             if self.perception:
                 known.update(v.npc.upper() for v in self.perception.views())
             members.update(who for who in known if self.bandit(who) and self._place(who) == place)
@@ -389,20 +558,25 @@ class Parley:
         view = self.perception.view(npc) if self.perception else None
         if view and view.hero:
             return view.hero.distance
-        snap = self.link.snapshots.get(npc)
-        if snap and self.link.player:
-            return math.dist(snap.npc.pos, self.link.player.pos)
+        snap = self._snapshots().get(npc)
+        player = getattr(getattr(self, "link", None), "player", None)
+        if snap and player:
+            return math.dist(snap.npc.pos, player.pos)
         return snap.player.distance if snap and snap.player else None
 
     def now(self) -> int | None:
+        if not self._active_sync():
+            return None
         if self._minute is not None:
             return self._minute
-        snap = next(iter(self.link.snapshots.values()), None)
+        snap = next(iter(self._snapshots().values()), None)
         if snap:
             return snap.world.day * 1440 + snap.world.hour * 60 + snap.world.minute
         return None
 
     def ultimatum(self, npc: str) -> Fact | None:
+        if not self._active_sync():
+            return None
         latest = next(
             (f for f in reversed(self.chronicle.facts("parley_ultimatum")) if f.get("npc") == npc.upper()),
             None,
@@ -410,6 +584,8 @@ class Parley:
         return latest if latest and latest.get("status") != "cleared" else None
 
     def truce(self, npc: str) -> Fact | None:
+        if not self._active_sync():
+            return None
         now = self.now()
         broken = {f.get("truce") for f in self.chronicle.facts("truce_broken")}
         truce = next(
@@ -470,10 +646,13 @@ class Parley:
     def fight_reason(
         self, npc: str, snap: Snapshot | None = None, target: str | None = "PLAYER",
     ) -> str | None:
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         target = target.upper() if target else None
+        party = getattr(getattr(self, "link", None), "party", None) or {}
         if target != "PLAYER" and (
-            target is None or not (self.companion(target) or self.link.party.get(target, (0, 0))[1])
+            target is None or not (self.companion(target) or party.get(target, (0, 0))[1])
         ):
             return None
         if not self.negotiable(npc):
@@ -513,6 +692,8 @@ class Parley:
         return NO_REASON
 
     def hero_said(self, npc: str) -> None:
+        if not self._active_sync():
+            return
         threat = self.ultimatum(npc)
         if threat and threat.get("status") == "active" and not threat.get("answered"):
             self.chronicle.record({**threat, "answered": True})
@@ -521,6 +702,9 @@ class Parley:
         self, npc: str, hours: int | None = None, *, now: int | None = None,
         native_attitude: str = "ATT_NEUTRAL",
     ) -> None:
+        token = self._token()
+        if not self._valid(token):
+            return
         npc = npc.upper()
         if not self.bandit(npc):
             return
@@ -545,7 +729,7 @@ class Parley:
             }
         )
         calm = []
-        snap = self.link.snapshots.get(npc)
+        snap = self._snapshots().get(npc)
         names = {o.id: o.name for o in snap.nearby_npcs} if snap else {}
         for member in members:
             conv = self.dialogue.conversations.get(member)
@@ -558,11 +742,14 @@ class Parley:
             calm.append((conv, conv.intent))
         # The accepted truce cancels queued attacks and ends existing fights without waiting for speech.
         for conv, intent in calm:
+            if not self._valid(token):
+                return
             await self.dialogue._calm(conv, intent, native_attitude=native_attitude)
 
     def tick(self) -> None:
-        if self._loading:
+        if not self._active_sync():
             return
+        token = self._token()
         for encounter in self._encounters():
             distances = [self._distance(who) for who in encounter["members"]]
             far = all(distance is not None and distance > LEAVE_CM for distance in distances)
@@ -590,7 +777,7 @@ class Parley:
                 conv = self.dialogue.conversations.get(npc)
                 if conv is None:
                     entry = self._roster.get(npc)
-                    snap = self.link.snapshots.get(npc)
+                    snap = self._snapshots().get(npc)
                     name = entry.name if entry else (snap.npc.name if snap else threat["name"])
                     conv = self.dialogue.open(npc, name, warm=False)
                 if conv.reply is not None and not conv.reply.done():
@@ -598,14 +785,19 @@ class Parley:
                 turn = self.dialogue.event_turn(
                     npc,
                     EXPIRY_CUE,
-                    relevant=lambda npc=npc, key=threat["id"]: self._relevant(npc, key),
+                    relevant=lambda npc=npc, key=threat["id"], token=token: self._relevant(npc, key, token),
                     tools={"set_intent", "recall", ULTIMATUM, "propose_deal"},
                     kind="ultimatum",
                 )
                 if turn is not None:
                     self.chronicle.record({**threat, "notified": True})
 
-    def _relevant(self, npc: str, key: str) -> bool:
+    def _relevant(self, npc: str, key: str, token: Token | None = None) -> bool:
+        if token is not None:
+            if not self._valid(token):
+                return False
+        elif not self._active_sync():
+            return False
         threat = self.ultimatum(npc)
         distance = self._distance(npc)
         return bool(
@@ -617,15 +809,75 @@ class Parley:
         )
 
     async def run(self) -> None:
-        while True:
-            self.tick()
-            await asyncio.sleep(0.25)
+        while not self._closed and not _link_closed(getattr(self, "link", None)):
+            if self._active_sync():
+                self.tick()
+            if await _wait_stop_or_disconnect(
+                getattr(self, "link", None), getattr(self, "_stop_event", None), 0.25
+            ):
+                break
+
+    async def close(self) -> None:
+        was_closed = self._closed
+        self._closed = True
+        if not was_closed:
+            self._loading = False
+            self._generation += 1
+            self._seen_world_gen = _world_generation(getattr(self, "link", None))
+            stop_event = getattr(self, "_stop_event", None)
+            if stop_event is not None:
+                stop_event.set()
+            invalidated = getattr(self, "_world_invalidated", None)
+            if invalidated is not None:
+                invalidated.set()
+            for attr in (
+                "_pending_hails",
+                "_hails",
+                "_far_since",
+                "_attacking",
+                "_roster",
+                "_guilds",
+                "_last_balance",
+            ):
+                coll = getattr(self, attr, None)
+                if isinstance(coll, (dict, set)):
+                    coll.clear()
+            self._ticks = 0
+            self._minute = None
+            self._roster_complete = False
+            link = getattr(self, "link", None)
+            listeners = getattr(link, "listeners", None)
+            if isinstance(listeners, list) and self._on_message in listeners:
+                listeners.remove(self._on_message)
+            dialogue = getattr(self, "dialogue", None)
+            extensions = getattr(dialogue, "extensions", None)
+            if isinstance(extensions, list) and self in extensions:
+                extensions.remove(self)
+            on_player_said = getattr(dialogue, "on_player_said", None)
+            if isinstance(on_player_said, list) and self.hero_said in on_player_said:
+                on_player_said.remove(self.hero_said)
+            if getattr(dialogue, "fight_reason", None) == self.fight_reason:
+                dialogue.fight_reason = None
+            if getattr(dialogue, "balance", None) == self.balance:
+                dialogue.balance = None
+        current = asyncio.current_task()
+        background = getattr(self, "_background", None)
+        tasks = [t for t in tuple(background) if t is not current] if background is not None else []
+        for task in tasks:
+            if not task.done() and not task.cancelling():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def prepare(self, npc: str) -> None:
+        if not self._active_sync():
+            return
         self.tick()
 
     def balance(self, npc: str) -> str | None:
         """The quick model's balance, using only snapshots and cached information, without I/O."""
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         guild = self.dialogue.guild_of(npc)
         if guild is None:
@@ -637,7 +889,7 @@ class Parley:
         return self._balance(npc) or self._last_balance.get(npc)
 
     def _balance(self, npc: str, *, combat: bool = False) -> str | None:
-        snap = self.link.snapshots.get(npc)
+        snap = self._snapshots().get(npc)
         if snap is None or snap.player is None:
             return None
         view = self.perception.view(npc) if self.perception else None
@@ -695,9 +947,13 @@ class Parley:
 
     def combat_balance(self, npc: str) -> str | None:
         """The same comparison for a human fighting the hero, including non-bandits."""
+        if not self._active_sync():
+            return None
         return self._balance(npc.upper(), combat=True)
 
     def situation(self, npc: str) -> str | None:
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         if not self.bandit(npc):
             return None
@@ -723,6 +979,8 @@ class Parley:
     all_tools = (ULTIMATUM_TOOL,)
 
     def tools(self, npc: str) -> list[Tool]:
+        if not self._active_sync():
+            return []
         return [ULTIMATUM_TOOL] if self.negotiable(npc) else []
 
     async def handle(
@@ -734,6 +992,8 @@ class Parley:
     ) -> ToolOutcome | None:
         if call.name != ULTIMATUM:
             return None
+        if not self._active_sync():
+            return ToolOutcome("Отклонено: мир сейчас загружается.", "rejected")
         demand, seconds = call.arguments.get("demand"), call.arguments.get("seconds")
         if not self.bandit(conv.npc):
             return ToolOutcome("Отклонено: ultimatum доступен только бандитам.", "rejected")
@@ -765,16 +1025,18 @@ class Parley:
             return npc
         if self.bandit(name):
             return name.upper()
-        snap = self.link.snapshots.get(npc)
+        snap = self._snapshots().get(npc)
         return next((o.id for o in snap.nearby_npcs if o.name == name), name) if snap else name
 
     def _cause(self, npc: str, kind: str, culprit: str, victim: str = "") -> None:
+        if not self._active_sync():
+            return
         npc, culprit, victim = npc.upper(), culprit.upper(), victim.upper()
         if not self.bandit(npc) or (culprit != "PLAYER" and not self.companion(culprit)):
             return
         if kind in {"attack", "murder"}:
             band = set(self.members(npc))
-            snap = self.link.snapshots.get(npc)
+            snap = self._snapshots().get(npc)
             if snap:
                 band.update(o.id.upper() for o in snap.nearby_npcs if o.guild in self._killers)
             view = self.perception.view(npc) if self.perception else None
@@ -787,42 +1049,41 @@ class Parley:
         )
 
     def _on_message(self, msg: GameMessage) -> None:
+        if self._closed:
+            return
         match msg:
+            case Hello():
+                self._reset_world(loading=False)
             case Loading():
-                self._loading = True
-                self._generation += 1
-                for task in self._background:
-                    task.cancel()
-                self._pending_hails.clear()
-                self._hails.clear()
-                self._far_since.clear()
-            case Session() | WorldLoaded():
-                if isinstance(msg, WorldLoaded) and self._loading:
-                    # No Session means a portal: the hero left the old world's demands behind.
-                    for npc in {f["npc"] for f in self.chronicle.facts("parley_ultimatum")}:
-                        if threat := self.ultimatum(npc):
-                            self.chronicle.record({**threat, "status": "cleared", "why": "left"})
-                    for encounter in self._encounters():
-                        self.chronicle.record({**encounter, "status": "closed", "why": "world"})
-                self._generation += 1
-                for task in self._background:
-                    task.cancel()
-                self._pending_hails.clear()
-                self._hails.clear()
-                self._far_since.clear()
-                self._ticks, self._minute, self._roster = 0, None, {}
-                self._last_balance.clear()
-                self._roster_complete = False
-                self._loading = False
+                self._reset_world(loading=True)
+            case Session():
+                self._reset_world(loading=False)
+            case WorldLoaded():
+                portal = self._loading
+                if portal or self._seen_world_gen != _world_generation(getattr(self, "link", None)):
+                    self._reset_world(loading=False)
+                    if portal and self._active_sync():
+                        # No Session means a portal: the hero left the old world's demands behind.
+                        for npc in {f["npc"] for f in self.chronicle.facts("parley_ultimatum")}:
+                            if threat := self.ultimatum(npc):
+                                self.chronicle.record({**threat, "status": "cleared", "why": "left"})
+                        for encounter in self._encounters():
+                            self.chronicle.record({**encounter, "status": "closed", "why": "world"})
             case Snapshot():
+                if not self._active_sync():
+                    return
                 self._ticks = max(self._ticks, msg.t)
                 self._minute = msg.world.day * 1440 + msg.world.hour * 60 + msg.world.minute
             case NpcViews():
+                if not self._active_sync():
+                    return
                 self._ticks = max(self._ticks, msg.t)
                 for view in msg.views:
                     if view.time is not None:
                         self._minute = view.time
             case NpcRoster():
+                if not self._active_sync():
+                    return
                 self._ticks = max(self._ticks, msg.t)
                 if msg.full:
                     self._roster.clear()
@@ -830,9 +1091,12 @@ class Parley:
                 self._roster.update((p.id.upper(), p) for p in msg.npcs)
                 self._guilds.update((p.id.upper(), p.guild) for p in msg.npcs)
             case PerceptionHeld(kind="bandit_enemy" | "party_enemy"):
-                if not self._loading:
-                    self._spawn(self._held(msg, self._generation))
+                token = self._token()
+                if self._active_sync() and self._valid(token):
+                    self._spawn(self._held(msg, self._generation, token=token))
             case Perception():
+                if not self._active_sync():
+                    return
                 kind = {
                     "ASSESSDAMAGE": "attack",
                     "ASSESSOTHERSDAMAGE": "attack",
@@ -845,6 +1109,8 @@ class Parley:
                         msg.npc, kind, msg.other, msg.npc if msg.perc == "ASSESSDAMAGE" else msg.victim or ""
                     )
             case NpcEvent():
+                if not self._active_sync():
+                    return
                 kind = {
                     "attack": "attack",
                     "npc_attack": "attack",
@@ -855,6 +1121,8 @@ class Parley:
                 if kind:
                     self._cause(msg.npc, kind, msg.other, msg.victim or self._victim(msg.npc, msg.detail))
             case HeroDeed() | NpcDeed():
+                if not self._active_sync():
+                    return
                 culprit = msg.culprit if isinstance(msg, NpcDeed) else "PLAYER"
                 # Raw item pickup is not proof of theft (own property, dropped items, public rooms).
                 # Theft uses the existing crime facts or native ASSESSTHEFT/NpcEvent witnesses.

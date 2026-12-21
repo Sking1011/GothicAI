@@ -283,4 +283,5 @@ class DialogueSubsystem:
         return self.gossip
 
     async def close(self) -> None:
-        pass
+        if self.parley is not None:
+            await self.parley.close()

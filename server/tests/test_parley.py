@@ -1,5 +1,7 @@
 import asyncio
+import gc
 import os
+import warnings
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,21 +20,27 @@ from gothic_ai.perception import PerceptionDesk
 from gothic_ai.persona import PersonaProvider
 from gothic_ai.places import PlaceBook
 from gothic_ai.protocol import (
+    Hello,
     HeroDeed,
     HoldVerdictCmd,
     Loading,
+    NpcDeed,
     NpcEvent,
     NpcRoster,
+    NpcState,
     NpcView,
     NpcViews,
     Perception,
     PerceptionHeld,
     Session,
+    Snapshot,
+    WorldInfo,
     WorldLoaded,
 )
 from gothic_ai.story import StoryPatches, freed
 from gothic_ai.talk import TalkDesk
 from tests.fake_game import FakeGame, connected
+from tests.test_dialogue import _until
 
 BRAGO, MATE, OTHER = "BDT_1014_BANDIT_L", "BDT_1015_BANDIT_L", "VLK_414_RUPERT"
 COMPANION = "PC_THIEF"
@@ -1272,3 +1280,858 @@ async def test_quick_summaries_include_the_same_balance_without_waiting_for_exte
         assert parley.balance(OTHER) is None
         parley._on_message(Session(type="session", branch="another"))
         assert parley.balance(BRAGO) is None
+
+
+@asynccontextmanager
+async def _parley_env(fake: FakeGame, *, script=None, hail: bool = True):
+    async with connected(fake) as link:
+        store = MemoryStore(":memory:")
+        dialogue = DialogueManager(
+            link, FakeBackend(script=script, delay=0), PersonaProvider(None), memory=store
+        )
+        dialogue.guild_of = lambda npc: 9 if npc in {BRAGO, MATE} else 3
+        chronicle = Chronicle(link, store)
+        perception = PerceptionDesk(link)
+        if fake.branch is not None:
+            await link.attach(BRAGO)
+            await link.snapshot(BRAGO, fresh=True)
+            dialogue.open(BRAGO, "Браго", warm=False)
+        parley = Parley(
+            link,
+            dialogue,
+            chronicle,
+            perception=perception,
+            companion=lambda npc: npc == COMPANION,
+            lead=lambda npc: 10 if npc == BRAGO else 2,
+            hail=hail,
+        )
+        dialogue.extensions.append(parley)
+        perception._store(
+            NpcView(
+                npc=BRAGO,
+                name="Браго",
+                hero={"id": "PLAYER", "name": "Герой", "distance": 100, "seen": True},
+            )
+        )
+        try:
+            yield link, dialogue, chronicle, parley
+        finally:
+            await parley.close()
+            if chronicle._background or dialogue._background:
+                await asyncio.gather(
+                    *chronicle._background, *dialogue._background, return_exceptions=True
+                )
+            store.close()
+
+
+async def _drain_background(parley: Parley) -> None:
+    async with asyncio.timeout(2):
+        while parley._background:
+            results = await asyncio.gather(*parley._background, return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                    raise result
+
+
+async def _invalidate_parley(
+    fake: FakeGame,
+    link,
+    chronicle: Chronicle,
+    parley: Parley,
+    transition: str,
+    *,
+    branch: str = "B",
+    parent_seq: int | None = None,
+) -> None:
+    if transition == "loading":
+        await fake.send(type="loading")
+        await _until(lambda: parley._loading)
+    elif transition == "loading_world_loaded":
+        await fake.send(type="loading")
+        await _until(lambda: parley._loading)
+        await fake.send(type="world_loaded", world="ADDONWORLD.ZEN")
+        await _until(lambda: not parley._loading and link.world == "ADDONWORLD.ZEN")
+    elif transition == "direct_world_loaded":
+        before_gen = parley._generation
+        await fake.send(type="world_loaded", world="OTHERWORLD.ZEN")
+        await _until(lambda: link.world == "OTHERWORLD.ZEN" and parley._generation > before_gen)
+    elif transition == "hello":
+        before_gen = parley._generation
+        await fake.send(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+        await _until(lambda: parley._generation > before_gen)
+    elif transition == "same_branch_session":
+        before_gen = parley._generation
+        await fake.send(type="session", branch=chronicle.branch, reason="load")
+        await _until(lambda: parley._generation > before_gen)
+    elif transition == "session_switch":
+        parent = chronicle.branch
+        seq = chronicle.memory.head(parent) if parent_seq is None and parent else (parent_seq or 0)
+        await fake.send(type="loading")
+        await _until(lambda: parley._loading)
+        await fake.send(type="session", branch=branch, parent=parent, parent_seq=seq, reason="load")
+        await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+        await _until(
+            lambda: chronicle.branch == branch and not parley._loading and link.world == "NEWWORLD.ZEN"
+        )
+    elif transition in {"close", "closed"}:
+        await parley.close()
+    elif transition in {"disconnect", "disconnected"}:
+        assert fake.ws is not None
+        await fake.ws.close()
+        await _until(lambda: link.closed.is_set())
+    else:
+        raise AssertionError(f"unknown transition: {transition}")
+
+
+@pytest.mark.parametrize("stage", ["send_scripts", "attack_hero", "send_lease"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "session_switch", "same_branch_session", "hello", "close", "disconnect"],
+)
+async def test_held_mid_flight_invalidation_skips_stale_actions_and_cleans_attacking(
+    monkeypatch, stage: str, transition: str,
+):
+    fake = FakeGame(branch="test-branch")
+    fake.nearby = [{"id": MATE, "name": "Бандит", "distance": 350, "guild": 9}]
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        hail_body(monkeypatch, dialogue, parley)
+        hailed: list[str] = []
+
+        async def spy_hail(npc: str, generation: int, *, token=None) -> None:
+            hailed.append(npc)
+
+        monkeypatch.setattr(parley, "_hail", spy_hail)
+
+        if stage in {"send_scripts", "attack_hero"}:
+            chronicle.record({"fact": "caught", "npc": BRAGO, "quest": "lie"})
+
+        entered = asyncio.Event()
+        release = asyncio.get_running_loop().create_future()
+
+        change_intents: list[tuple[str, str | None]] = []
+        orig_change_intent = dialogue.change_intent
+
+        def tracked_change_intent(npc: str, name: str, **kw):
+            change_intents.append((npc, kw.get("goal")))
+            return orig_change_intent(npc, name, **kw)
+
+        monkeypatch.setattr(dialogue, "change_intent", tracked_change_intent)
+
+        attack_heroes: list[str] = []
+
+        async def tracked_attack_hero(conv, intent):
+            attack_heroes.append(conv.npc)
+            if stage == "attack_hero":
+                entered.set()
+                await release
+            return "", False
+
+        monkeypatch.setattr(dialogue, "_attack_hero", tracked_attack_hero)
+
+        orig_send = link.send
+
+        async def tracked_send(cmd):
+            if isinstance(cmd, HoldVerdictCmd) and (
+                (stage == "send_scripts" and cmd.to == "scripts")
+                or (stage == "send_lease" and cmd.to == "parley")
+            ):
+                entered.set()
+                await release
+            await orig_send(cmd)
+
+        monkeypatch.setattr(link, "send", tracked_send)
+
+        task = asyncio.create_task(parley._held(held(), parley._generation))
+        try:
+            async with asyncio.timeout(2):
+                await entered.wait()
+            before_intents = len(change_intents)
+            await _invalidate_parley(fake, link, chronicle, parley, transition)
+            if not release.done():
+                release.set_result(None)
+            async with asyncio.timeout(2):
+                await task
+            await _drain_background(parley)
+        finally:
+            if not release.done():
+                release.set_result(None)
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            await _drain_background(parley)
+
+        if stage in {"send_scripts", "send_lease"}:
+            assert change_intents == []
+            assert attack_heroes == []
+        else:
+            assert len(change_intents) == before_intents
+            assert attack_heroes == [BRAGO]
+        assert hailed == []
+        assert parley._pending_hails == {}
+        assert parley._hails == {}
+        assert parley._attacking == set()
+
+
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "disconnect"])
+async def test_held_finally_preserves_new_world_attacking_and_cleans_on_disconnect(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        chronicle.record({"fact": "caught", "npc": BRAGO, "quest": "lie"})
+        entered = asyncio.Event()
+        release = asyncio.get_running_loop().create_future()
+
+        async def slow_attack(_conv, _intent):
+            entered.set()
+            await release
+            return "", False
+
+        monkeypatch.setattr(dialogue, "_attack_hero", slow_attack)
+        task = asyncio.create_task(parley._held(held(), parley._generation))
+        try:
+            async with asyncio.timeout(2):
+                await entered.wait()
+            await _invalidate_parley(fake, link, chronicle, parley, transition)
+            if transition == "loading_world_loaded":
+                parley._attacking.add(BRAGO)
+            release.set_result(None)
+            async with asyncio.timeout(2):
+                await task
+        finally:
+            if not release.done():
+                release.set_result(None)
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+        if transition == "loading_world_loaded":
+            assert BRAGO in parley._attacking
+        else:
+            assert BRAGO not in parley._attacking
+
+
+@pytest.mark.parametrize("stage", ["snapshot", "story_state", "approach"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "session_switch", "hello", "close", "disconnect"],
+)
+async def test_hail_mid_flight_invalidation_aborts_without_hailed_fact_or_turn(
+    monkeypatch, stage: str, transition: str,
+):
+    fake = FakeGame(branch="test-branch")
+    fake.nearby = [{"id": MATE, "name": "Бандит", "distance": 350, "guild": 9}]
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        _, turns = hail_body(monkeypatch, dialogue, parley)
+        opens: list[tuple[str, str]] = []
+        orig_open = dialogue.open
+
+        def tracked_open(npc: str, name: str, **kw):
+            opens.append((npc, name))
+            return orig_open(npc, name, **kw)
+
+        monkeypatch.setattr(dialogue, "open", tracked_open)
+
+        entered = asyncio.Event()
+        release = asyncio.get_running_loop().create_future()
+
+        if stage == "snapshot":
+            orig_snapshot = link.snapshot
+
+            async def slow_snapshot(npc: str, **kw):
+                entered.set()
+                await release
+                return await orig_snapshot(npc, **kw)
+
+            monkeypatch.setattr(link, "snapshot", slow_snapshot)
+        elif stage == "story_state":
+            orig_story_state = link.story_state
+
+            async def slow_story_state(**kw):
+                entered.set()
+                await release
+                return await orig_story_state(**kw)
+
+            monkeypatch.setattr(link, "story_state", slow_story_state)
+        else:
+            async def slow_approach(lk, bodies, talk, npc, *, valid):
+                entered.set()
+                await release
+                return True
+
+            monkeypatch.setattr("gothic_ai.initiative.approach", slow_approach)
+
+        await parley._held(held(), parley._generation)
+        try:
+            async with asyncio.timeout(2):
+                await entered.wait()
+            await _invalidate_parley(fake, link, chronicle, parley, transition)
+            if not release.done():
+                release.set_result(None)
+            await _drain_background(parley)
+        finally:
+            if not release.done():
+                release.set_result(None)
+            await _drain_background(parley)
+
+        assert parley.talk.begun == []
+        assert opens == []
+        assert turns == []
+        assert not any(f.get("hailed") for f in chronicle.facts("parley_encounter"))
+        assert parley._hails == {}
+        assert parley._pending_hails == {}
+
+
+@pytest.mark.parametrize("kind", ["bandit_hail", "ultimatum"])
+@pytest.mark.parametrize(
+    "transition",
+    [
+        "loading",
+        "session_switch",
+        "switch_away_and_back",
+        "hello",
+        "loading_world_loaded",
+        "close",
+        "disconnect",
+    ],
+)
+async def test_relevant_callbacks_become_false_across_lifecycle_transitions(
+    monkeypatch, kind: str, transition: str,
+):
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        turns: list[tuple[str, str, dict]] = []
+        if kind == "bandit_hail":
+            _, turns = hail_body(monkeypatch, dialogue, parley)
+            await parley._held(held(), parley._generation)
+            await finish_hails(parley)
+        else:
+            monkeypatch.setattr(
+                dialogue, "event_turn", lambda npc, cue, **kw: turns.append((npc, cue, kw)) or True,
+            )
+            await demand(dialogue, parley)
+            parley._on_message(NpcViews(type="npc_views", t=11000, views=[]))
+            parley.tick()
+
+        assert len(turns) == 1
+        relevant = turns[0][2]["relevant"]
+        assert relevant() is True
+
+        if transition == "switch_away_and_back":
+            orig_branch = chronicle.branch
+            seq = chronicle.memory.head(orig_branch)
+            await _invalidate_parley(
+                fake, link, chronicle, parley, "session_switch", branch="B", parent_seq=seq,
+            )
+            await fake.send(type="loading")
+            await _until(lambda: parley._loading)
+            await fake.send(type="session", branch=orig_branch, reason="load")
+            await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+            await _until(
+                lambda: (
+                    chronicle.branch == orig_branch and not parley._loading and link.world == "NEWWORLD.ZEN"
+                )
+            )
+        else:
+            await _invalidate_parley(fake, link, chronicle, parley, transition)
+
+        assert relevant() is False
+
+
+@pytest.mark.parametrize("reason", ["loading", "closed", "disconnected", "no_branch"])
+async def test_accept_deal_is_noop_when_inactive_on_entry(reason: str):
+    fake = FakeGame(branch=None if reason == "no_branch" else "test-branch")
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        if reason != "no_branch":
+            await demand(dialogue, parley)
+            await _invalidate_parley(fake, link, chronicle, parley, reason)
+        await parley.accept_deal(BRAGO, 4, now=480)
+        if reason != "no_branch":
+            assert chronicle.facts("truce") == []
+            assert parley.ultimatum(BRAGO) is None
+            assert chronicle.facts("parley_ultimatum")[-1]["status"] == "active"
+
+
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "session_switch", "hello", "close", "disconnect"],
+)
+async def test_accept_deal_stops_between_calm_calls_when_invalidated_mid_loop(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="test-branch")
+    fake.nearby = [{"id": MATE, "name": "Бандит", "distance": 350, "guild": 9}]
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        for npc, name in ((BRAGO, "Браго"), (MATE, "Бандит")):
+            conv = dialogue.open(npc, name, warm=False)
+            conv.intent = Intent("fight", "PLAYER", "hostile")
+
+        calmed: list[str] = []
+
+        async def slow_calm(conv, intent, *, native_attitude="ATT_NEUTRAL"):
+            calmed.append(conv.npc)
+            if len(calmed) == 1:
+                await _invalidate_parley(fake, link, chronicle, parley, transition)
+
+        monkeypatch.setattr(dialogue, "_calm", slow_calm)
+        await parley.accept_deal(BRAGO, 4)
+        assert len(calmed) == 1
+
+
+@pytest.mark.parametrize("reason", ["loading", "closed", "disconnected", "no_branch"])
+async def test_sync_entrypoints_and_on_message_are_guarded_when_inactive(monkeypatch, reason: str):
+    fake = FakeGame(branch=None if reason == "no_branch" else "test-branch")
+    fake.nearby = [{"id": MATE, "name": "Бандит", "distance": 350, "guild": 9}]
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        snap_msg = link.snapshots.get(BRAGO)
+        if reason != "no_branch":
+            assert snap_msg is not None
+            await parley.accept_deal(BRAGO, 4)
+            await demand(dialogue, parley)
+            parley._on_message(
+                NpcViews(type="npc_views", t=2000, views=[parley.perception.view(BRAGO)])
+            )
+            assert parley.negotiable(BRAGO) is True
+            assert parley.quiet(BRAGO) is True
+            assert parley.truce(BRAGO) is not None
+            assert parley.ultimatum(BRAGO) is not None
+            assert parley.balance(BRAGO) is not None
+            assert parley.combat_balance(BRAGO) is not None
+            assert parley.situation(BRAGO) is not None
+            assert parley.tools(BRAGO) != []
+            assert parley.now() is not None
+            await _invalidate_parley(fake, link, chronicle, parley, reason)
+        else:
+            snap_msg = Snapshot(
+                type="snapshot",
+                t=1000,
+                world=WorldInfo(name="NEWWORLD.ZEN", day=0, hour=8, minute=0),
+                npc=NpcState(
+                    id=BRAGO,
+                    name="Браго",
+                    pos=(0.0, 0.0, 0.0),
+                    rot=0.0,
+                    hp=100,
+                    hp_max=100,
+                    busy=False,
+                ),
+            )
+
+        turns: list = []
+        monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append((a, kw)) or True)
+
+        assert parley.negotiable(BRAGO) is False
+        assert parley.quiet(BRAGO) is False
+        assert parley.fight_reason(BRAGO) is None
+        assert parley.truce(BRAGO) is None
+        assert parley.ultimatum(BRAGO) is None
+        assert parley.bandit(BRAGO) is False
+        assert parley.members(BRAGO) == []
+        assert parley.now() is None
+        assert parley.balance(BRAGO) is None
+        assert parley.combat_balance(BRAGO) is None
+        assert parley.situation(BRAGO) is None
+        assert parley.tools(BRAGO) == []
+        assert parley._relevant(BRAGO, "u1") is False
+
+        ult_before = chronicle.facts("parley_ultimatum") if chronicle.branch is not None else []
+        parley._ticks = 999999
+        parley.hero_said(BRAGO)
+        parley.tick()
+        await parley.prepare(BRAGO)
+        assert turns == []
+        if chronicle.branch is not None:
+            assert chronicle.facts("parley_ultimatum") == ult_before
+
+        conv = SimpleNamespace(npc=BRAGO, persona=SimpleNamespace(name="Браго"))
+        rejected = await parley.handle(
+            dialogue, conv, ToolCall("ultimatum", {"demand": "Золото", "seconds": 20}), None,
+        )
+        assert rejected is not None and rejected.status == "rejected"
+        unrelated = await parley.handle(
+            dialogue, conv, ToolCall("set_intent", {"goal": "none"}), None,
+        )
+        assert unrelated is None
+
+        ticks_before = parley._ticks
+        minute_before = parley._minute
+        roster_before = dict(parley._roster)
+        guilds_before = dict(parley._guilds)
+        roster_complete_before = parley._roster_complete
+        causes_before = len(chronicle.facts("parley_cause")) if chronicle.branch is not None else 0
+        spawned: list = []
+
+        def spy_spawn(coro):
+            spawned.append(coro)
+            coro.close()
+            return None
+
+        monkeypatch.setattr(parley, "_spawn", spy_spawn)
+
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", RuntimeWarning)
+            parley._on_message(snap_msg.model_copy(update={"t": ticks_before + 5000}))
+            parley._on_message(
+                NpcViews(
+                    type="npc_views",
+                    t=ticks_before + 6000,
+                    views=[NpcView(npc=BRAGO, name="Браго", time=999)],
+                )
+            )
+            parley._on_message(
+                NpcRoster(
+                    type="npc_roster",
+                    t=ticks_before + 7000,
+                    full=True,
+                    npcs=[{"id": "BDT_999_NEW", "name": "Новый", "guild": 9, "distance": 100}],
+                )
+            )
+            parley._on_message(held())
+            parley._on_message(
+                Perception(type="perception", npc=BRAGO, perc="ASSESSDAMAGE", other="PLAYER", distance=100)
+            )
+            parley._on_message(
+                NpcEvent(type="npc_event", npc=BRAGO, kind="attack", other="PLAYER", detail="you")
+            )
+            parley._on_message(
+                HeroDeed(
+                    type="hero_deed",
+                    id="hd-inactive",
+                    kind="attack",
+                    victim=MATE,
+                    victim_guild=9,
+                    position={"x": 0, "y": 0, "z": 0},
+                    witnesses=[BRAGO],
+                )
+            )
+            parley._on_message(
+                NpcDeed(
+                    type="npc_deed",
+                    id="nd-inactive",
+                    kind="attack",
+                    culprit=COMPANION,
+                    victim=MATE,
+                    victim_guild=9,
+                    position={"x": 0, "y": 0, "z": 0},
+                    witnesses=[BRAGO],
+                )
+            )
+            gc.collect()
+
+        assert not [w for w in caught_warnings if "was never awaited" in str(w.message)]
+        assert spawned == []
+        assert parley._ticks == ticks_before
+        assert parley._minute == minute_before
+        assert parley._roster == roster_before
+        assert parley._guilds == guilds_before
+        assert parley._roster_complete is roster_complete_before
+        if chronicle.branch is not None:
+            assert len(chronicle.facts("parley_cause")) == causes_before
+
+
+@pytest.mark.parametrize("transition", ["hello", "direct_world_loaded"])
+async def test_hello_and_bumped_world_loaded_reset_world_and_cancel_hails(monkeypatch, transition: str):
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        hail_body(monkeypatch, dialogue, parley)
+        approaching = asyncio.Event()
+        release = asyncio.get_running_loop().create_future()
+        cancelled = False
+
+        async def slow_approach(lk, bodies, talk, npc, *, valid):
+            nonlocal cancelled
+            approaching.set()
+            try:
+                await release
+                return True
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+
+        monkeypatch.setattr("gothic_ai.initiative.approach", slow_approach)
+        parley._on_message(
+            NpcRoster(
+                type="npc_roster",
+                t=5000,
+                full=True,
+                npcs=[{"id": BRAGO, "name": "Браго", "guild": 9, "distance": 100}],
+            )
+        )
+        parley._on_message(
+            NpcViews(
+                type="npc_views",
+                t=5000,
+                views=[parley.perception.view(BRAGO).model_copy(update={"time": 500})],
+            )
+        )
+        parley.balance(BRAGO)
+        assert parley._ticks == 5000 and parley._minute == 500
+        assert BRAGO in parley._roster and parley._roster_complete is True
+        assert BRAGO in parley._last_balance
+
+        await parley._held(held(), parley._generation)
+        try:
+            async with asyncio.timeout(2):
+                await approaching.wait()
+            assert parley._pending_hails and parley._hails
+            gen_before = parley._generation
+            await _invalidate_parley(fake, link, chronicle, parley, transition)
+            await _drain_background(parley)
+        finally:
+            if not release.done():
+                release.set_result(None)
+            await _drain_background(parley)
+
+        assert cancelled is True
+        assert parley._generation > gen_before
+        assert parley._loading is False
+        assert parley._ticks == 0
+        assert parley._minute is None
+        assert parley._roster == {}
+        assert parley._roster_complete is False
+        assert parley._last_balance == {}
+        assert parley._pending_hails == {}
+        assert parley._hails == {}
+        assert parley._far_since == {}
+        assert parley._attacking == set()
+        assert BRAGO in parley._guilds
+
+
+async def test_portal_clears_while_loading_session_world_loaded_preserves_ultimatum_and_encounter():
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, dialogue, chronicle, parley):
+        await demand(dialogue, parley)
+        threat = parley.ultimatum(BRAGO)
+        encounter = parley._encounter(BRAGO)
+        assert threat is not None and encounter is not None
+
+        await _invalidate_parley(fake, link, chronicle, parley, "session_switch", branch="loaded-save")
+        assert parley.ultimatum(BRAGO) == threat
+        assert [f["id"] for f in parley._encounters()] == [encounter["id"]]
+
+        await _invalidate_parley(fake, link, chronicle, parley, "loading_world_loaded")
+        assert parley.ultimatum(BRAGO) is None
+        assert chronicle.facts("parley_ultimatum")[-1]["why"] == "left"
+        assert parley._encounters() == []
+        assert chronicle.facts("parley_encounter")[-1]["why"] == "world"
+
+
+async def test_run_exits_on_close_and_disconnect_and_skips_while_loading_or_no_branch(monkeypatch):
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, _, chronicle, parley):
+        ticks: list[int] = []
+        orig_tick = parley.tick
+        monkeypatch.setattr(parley, "tick", lambda: (ticks.append(1), orig_tick())[1])
+
+        await _invalidate_parley(fake, link, chronicle, parley, "loading")
+        run_task = asyncio.create_task(parley.run())
+        try:
+            await asyncio.sleep(0.03)
+            assert ticks == []
+
+            await fake.send(type="world_loaded", world="ADDONWORLD.ZEN")
+            await _until(lambda: not parley._loading and link.world == "ADDONWORLD.ZEN")
+            await _until(lambda: len(ticks) >= 1, timeout=1.5)
+
+            await parley.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+
+    fake2 = FakeGame(branch="test-branch")
+    async with _parley_env(fake2) as (link2, _, _, parley2):
+        run_task2 = asyncio.create_task(parley2.run())
+        try:
+            await asyncio.sleep(0.02)
+            assert fake2.ws is not None
+            await fake2.ws.close()
+            await _until(lambda: link2.closed.is_set())
+            await asyncio.wait_for(run_task2, timeout=1.0)
+        finally:
+            if not run_task2.done():
+                run_task2.cancel()
+                await asyncio.gather(run_task2, return_exceptions=True)
+
+    fake3 = FakeGame(branch=None)
+    async with _parley_env(fake3) as (_, _, _, parley3):
+        ticks3: list[int] = []
+        monkeypatch.setattr(parley3, "tick", lambda: ticks3.append(1))
+        run_task3 = asyncio.create_task(parley3.run())
+        try:
+            await asyncio.sleep(0.03)
+            assert ticks3 == []
+            await parley3.close()
+            await asyncio.wait_for(run_task3, timeout=1.0)
+        finally:
+            if not run_task3.done():
+                run_task3.cancel()
+                await asyncio.gather(run_task3, return_exceptions=True)
+
+
+async def test_close_clears_detaches_preserves_other_callbacks_and_is_idempotent():
+    fake = FakeGame(branch="test-branch")
+    async with _parley_env(fake) as (link, dialogue, _, parley):
+        bg_entered = asyncio.Event()
+        bg_cancelled = False
+
+        async def bg_job() -> None:
+            nonlocal bg_cancelled
+            bg_entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                bg_cancelled = True
+                raise
+
+        bg_task = parley._spawn(bg_job())
+        assert bg_task is not None
+        async with asyncio.timeout(2):
+            await bg_entered.wait()
+
+        parley._far_since["enc-1"] = 100
+        parley._attacking.add(BRAGO)
+        parley._roster[BRAGO] = SimpleNamespace(name="Браго")
+        parley._guilds[BRAGO] = 9
+        parley._last_balance[BRAGO] = "bal"
+        parley._ticks = 5000
+        parley._minute = 480
+        parley._roster_complete = True
+
+        assert parley._on_message in link.listeners
+        assert parley in dialogue.extensions
+        assert parley.hero_said in dialogue.on_player_said
+        assert dialogue.fight_reason == parley.fight_reason
+        assert dialogue.balance == parley.balance
+
+        await parley.close()
+        assert parley._closed is True
+        assert bg_cancelled is True
+        assert bg_task.done() is True
+        assert parley._background == set()
+        assert parley._pending_hails == {}
+        assert parley._hails == {}
+        assert parley._far_since == {}
+        assert parley._attacking == set()
+        assert parley._roster == {}
+        assert parley._guilds == {}
+        assert parley._last_balance == {}
+        assert parley._ticks == 0
+        assert parley._minute is None
+        assert parley._roster_complete is False
+        assert parley._on_message not in link.listeners
+        assert parley not in dialogue.extensions
+        assert parley.hero_said not in dialogue.on_player_said
+        assert dialogue.fight_reason is None
+        assert dialogue.balance is None
+
+        await parley.close()
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", RuntimeWarning)
+            parley._on_message(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+            parley._on_message(Loading(type="loading"))
+            parley._on_message(Session(type="session", branch="B", reason="load"))
+            parley._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            parley._on_message(held())
+            gc.collect()
+        assert not [w for w in caught_warnings if "was never awaited" in str(w.message)]
+        assert parley._closed is True
+
+    fake2 = FakeGame(branch="test-branch")
+    async with _parley_env(fake2) as (_, dialogue2, _, parley2):
+        def other_reason(npc, snap=None, target="PLAYER"):
+            return None
+
+        def other_balance(npc):
+            return None
+
+        dialogue2.fight_reason = other_reason
+        dialogue2.balance = other_balance
+        await parley2.close()
+        assert dialogue2.fight_reason is other_reason
+        assert dialogue2.balance is other_balance
+
+
+async def test_minimal_stub_link_and_parley_new_resilience():
+    class _StubLink:
+        def __init__(self, *, with_extras: bool) -> None:
+            self.listeners: list = []
+            if with_extras:
+                self.closed = asyncio.Event()
+                self.session = None
+                self.world_generation = 0
+                self.snapshots: dict = {}
+
+    for with_extras in (False, True):
+        stub = _StubLink(with_extras=with_extras)
+        dialogue = SimpleNamespace(
+            guild_of=lambda _npc: None,
+            extensions=[],
+            on_player_said=[],
+            conversations={},
+        )
+        chronicle = SimpleNamespace(branch="A", facts=lambda _kind=None: [], record=lambda _f: None)
+        parley = Parley(stub, dialogue, chronicle)
+        dialogue.extensions.append(parley)
+
+        assert parley._seen_world_gen == 0
+        token0 = parley._token()
+        assert parley._valid(token0) is True
+        assert parley._active_sync() is True
+
+        parley._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+        assert parley._valid(token0) is True
+
+        if with_extras:
+            stub.world_generation = 1
+            parley._on_message(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+            assert parley._valid(token0) is False
+            assert parley._valid(parley._token()) is True
+
+        run_task = asyncio.create_task(parley.run())
+        try:
+            await asyncio.sleep(0.02)
+            if with_extras:
+                stub.closed.set()
+            else:
+                await parley.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+            await parley.close()
+            await parley.close()
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+
+        assert parley._on_message not in stub.listeners
+        assert parley not in dialogue.extensions
+        assert parley.hero_said not in dialogue.on_player_said
+        assert dialogue.fight_reason is None
+        assert dialogue.balance is None
+
+    for with_branch_none in (False, True):
+        bare = Parley.__new__(Parley)
+        if with_branch_none:
+            bare.chronicle = SimpleNamespace(branch=None)
+        assert bare._active_sync() is False
+        assert bare.negotiable(BRAGO) is False
+        assert bare.quiet(BRAGO) is False
+        assert bare.bandit(BRAGO) is False
+        assert bare.members(BRAGO) == []
+        assert bare.now() is None
+        assert bare.ultimatum(BRAGO) is None
+        assert bare.truce(BRAGO) is None
+        assert bare.fight_reason(BRAGO) is None
+        assert bare.balance(BRAGO) is None
+        assert bare.combat_balance(BRAGO) is None
+        assert bare.situation(BRAGO) is None
+        assert bare.tools(BRAGO) == []
+        assert bare._relevant(BRAGO, "u1") is False
+        bare.hero_said(BRAGO)
+        bare.tick()
+        await bare.prepare(BRAGO)
+        await bare.accept_deal(BRAGO, 4)
+        out = await bare.handle(None, SimpleNamespace(npc=BRAGO), ToolCall("ultimatum", {}), None)
+        assert out is not None and out.status == "rejected"
+        await bare.close()
