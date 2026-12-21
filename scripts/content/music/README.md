@@ -4,14 +4,23 @@ Use [compose-music](../../../.agents/skills/compose-music/SKILL.md) to turn a lo
 
 ## How it works now
 
+Use Gothic II as the stylistic reference for every new cue and revision, including the menu and cinematic peaks. Keep one style throughout each piece. The previous v1.1 recordings remain useful for comparing motifs, timing and transitions. See [compose-music](../../../.agents/skills/compose-music/SKILL.md) for the listening checks.
+
 The paths below are relative to `~/.local/share/gothic-ai/` on the Mac.
 
 | Purpose | Location | Contents |
 |---|---|---|
 | Current plan and reference material | `music/astra-2026-12-20/` | Local `soundtrack-plan.md`, `soundtrack-atlas.html`, listening notes and the K1 pilot |
-| Work on a take | `music/compositions/<set>-<version>/` | MIDI, timing sheets, individual draft WAVs and listening notes |
+| Work on a take | `music/compositions/<set>-<version>/` | MIDI, timing sheets, draft WAVs, FLAC masters and listening notes |
 | Game candidate | `content-staging/music-<set>-<version>/` | Audio in `music/` and area assignments in `music.d/<set>.json` when needed |
 | Working game after approval | `content/` | The approved files at the same relative paths, with ownership and version in the [manifest](../../../data/content/manifest.json) |
+
+### Music formats
+
+- **Masters.** Archive each finished mix as lossless FLAC (`.flac`) in the composition workspace. Keep the master out of game packages.
+- **Game copies.** Encode each version directly from its FLAC master as Ogg Opus (`.opus`), 48 kHz stereo, **128 kbps VBR** for the stereo pair.
+
+The current renderers produce WAV. The installed K1, S01 and S02 cues still use WAV. The [music player](../../../OpenGothic/common/gamemusic.cpp) currently decodes WAV and Ogg Vorbis. Before switching a cue to Opus, verify playback in the target build. Compare the decoded PCM frame count with the master at 48 kHz, then listen through the handoff and any loop boundary in the game.
 
 ### Play or rebuild K1
 
@@ -46,6 +55,18 @@ This excerpt illustrates the notation. Supply a distinct ID for a new piece. A s
 - Pass an existing private directory to `cue.render(work)` for MIDI. For audio call `load_bank(bank)` from `ensemble` first and pass an existing WAV directory to `cue.render(work, wav_dir)`. Render a fresh score instance for each take. The cue ID seeds performance variation.
 - The final ID letter selects the starting mix level. K1 uses D for day (−19.3 LUFS), N for night (−20.4), T for threat (−21.8) and F for fight (−18.5). Compare at the same playback volume. Check peaks, note endings, MIDI duration against the master and the end-to-start seam. This renderer wraps reverb tails and is specific to looping music.
 
+### Rebuild the installed S01 and S02 v2
+
+The project Mac keeps both arrangements in `music/compositions/start-menu-g2-v2/score.py`. Run from the repository root with a fresh name for each take. Compare the resulting WAVs with `master/S01.wav` and `master/S02.wav` in the same workspace.
+
+```sh
+music="$HOME/.local/share/gothic-ai/music"
+pair="$music/compositions/start-menu-g2-v2"
+python="$music/astra-2026-12-20/k1/.venv/bin/python"
+PYTHONPATH="$PWD/scripts/content/music" "$python" "$pair/first.py" start-take
+PYTHONPATH="$PWD/scripts/content/music" "$python" "$pair/second.py" menu-take
+```
+
 ### Render S01, First Glint
 
 [The score](start.py) includes the 43.143-second composition and an independent 8-second arrangement. Both are one-shots. Their offsets and durations are in quarter notes. The [renderer](start_ensemble.py) synthesizes seven voices for each choir pitch and lets the room decay at the end. Use the existing bank below or supply the 34 horn, bow, bass, viola, harp, skin and tap WAVs from [K1](instruments.tsv) together with the 18 [additional samples](start-instruments.tsv) in one directory. The renderer verifies hashes and creates a fresh destination.
@@ -61,7 +82,7 @@ The [first render](../../../OpenGothic/common/mainwindow.cpp) checks for `music/
 
 ### Render S02, Under the Sky of Myrtana
 
-[The menu score](menu.py) opens with a harp answer to S01. The guitar takes the line before the cello enters in bar four. It uses the two verified banks above. The renderer writes a 172-second stereo loop, a concert-pitch MIDI file and a timing sheet. In `S02.json`, `bars` gives bar boundaries in seconds. Each entry under `parts` gives the onset in quarter notes from the start, MIDI pitch, length in quarter notes and velocity. Percussion uses the named instrument.
+[The v1.1 menu score](menu.py) opens with a harp answer to S01. The guitar takes the line before the cello enters in bar four. It uses the two verified banks above. The renderer writes a 172-second stereo loop, a concert-pitch MIDI file and a timing sheet. In `S02.json`, `bars` gives bar boundaries in seconds. Each entry under `parts` gives the onset in quarter notes from the start, MIDI pitch, length in quarter notes and velocity. Percussion uses the named instrument.
 
 ```sh
 music="$HOME/.local/share/gothic-ai/music"
@@ -70,9 +91,9 @@ uv run --python 3.12 scripts/content/music/menu.py \
   "$music/compositions/menu-v1.1/rehearsal"
 ```
 
-Open `music/compositions/menu-v1.1/index.html` to compare both openings and the imported menu cycle. The paired recording is a listening copy. The game uses two independent WAVs, so only S02 repeats.
+Open `music/compositions/start-menu-g2-v2/index.html` to compare v2 with v1.1. The paired recording is a listening copy. The game uses two independent WAVs, so only S02 repeats.
 
-The installed set is staged in `content-staging/music-s01-s02-v1.1/`. The `music/` directory holds S01 as `GAMESTART.WAV` and S02 as `S02.wav`. The only entry in `music.d/s02.json` is the menu binding below. It leaves `SYS_LOADING` on its imported assignment.
+The installed v2 set is staged in `content-staging/music-start-menu-g2-v2/`. The `music/` directory holds S01 as `GAMESTART.WAV` and S02 as `S02.wav`. The only entry in `music.d/s02.json` is the menu binding below. It leaves `SYS_LOADING` on its imported assignment.
 
 ```json
 {
@@ -82,7 +103,7 @@ The installed set is staged in `content-staging/music-s01-s02-v1.1/`. The `music
       "vol": 1.0,
       "loop": true,
       "loopStartMs": 0,
-      "loopEndMs": 172000
+      "loopEndMs": 87168
     }
   }
 }
@@ -92,7 +113,7 @@ The installed set is staged in `content-staging/music-s01-s02-v1.1/`. The `music
 
 Set `OPENGOTHIC_CONTENT` for the test process to the candidate directory containing both `music/` and `music.d/`. Omit that override to use the normal installation, which includes K1, S01 and S02 on the project Mac. The [music loader](../../../OpenGothic/common/resources_media.cpp) resolves `file` relative to `music/`. Use the exact filename with extension. Preserve the imported base.
 
-For the main menu, record a normal launch with music enabled and stay on the main screen for at least 225 seconds. Measure from the first sound of S01. S02 should start at 43.143 seconds and repeat at 215.143 seconds. Compare the mix at both boundaries with the masters. A bench that loads a world at launch checks the early exit separately.
+For the main menu, record a normal launch with music enabled and stay on the main screen for at least 145 seconds. Measure from the start of S01. S02 should start at 43.143 seconds and repeat at 130.311 seconds. Compare the mix at both boundaries with the masters. A bench that loads a world at launch checks the early exit separately.
 
 For each new area map both `DAY` and `NGT` to `STD`, `THR` and `FGT`. Check the six keys against the intended masters, the loop bounds against decoded audio and `phraseEndsMs` against the performed bar times. See [adaptive music](../../../docs/asset-migration.md#adaptive-music-p16) for area precedence and transition timing. A schema check alone cannot establish that the music is audible.
 
@@ -113,3 +134,7 @@ S02 v1 is a listening candidate at `music/compositions/menu-v1/master/`. Its fir
 The v1.1 listening edit in `music/compositions/menu-v1.1/master/` leaves the S01 horn exposed until the choir enters in bar five. The harp now carries the handoff into S02. The menu's opening gong is gone and the double bass waits until bar eight. Both versions remain available for comparison.
 
 On 2026-12-20 the user requested installation of S01 and S02 v1.1. Both masters were reproduced byte for byte from the scores. The [manifest](../../../data/content/manifest.json) tracks the new startup recording as `music-s01` and the loop and its binding as `music-s02`. Both are `installed_under_review`. The previous startup recording remains in `content-staging/music-s01-v1/`.
+
+On 2026-12-20 the user requested installation of S01 and S02 v2. The [manifest](../../../data/content/manifest.json) records both as `installed_under_review`. Open `music/compositions/start-menu-g2-v2/index.html` for the level-matched comparison with v1.1, the full recordings, MIDI, the handoff and the 32-bar menu loop.
+
+On 2026-12-21 the project adopted [FLAC masters and 128 kbps VBR Opus game copies](#music-formats). The existing recordings and bindings were unchanged.
