@@ -283,6 +283,78 @@ Pose::ArcheryIkState& Pose::ArcheryIkPtr::ensure() {
   return *ptr;
   }
 
+Pose::BlendPtr::~BlendPtr() = default;
+
+Pose::BlendPtr::BlendPtr(const BlendPtr& other)
+  :ptr((other.ptr && other.prepared) ? std::make_unique<AnimBlend>(*other.ptr) : nullptr),
+   prepared(other.ptr && other.prepared),
+   log(other.log),
+   weaponBody(other.weaponBody) {
+  }
+
+Pose::BlendPtr& Pose::BlendPtr::operator=(const BlendPtr& other) {
+  if(this==&other)
+    return *this;
+  if(!other.ptr || !other.prepared) {
+    if(ptr)
+      ptr->reset(0);
+    prepared   = false;
+    log        = other.log;
+    weaponBody = other.weaponBody;
+    return *this;
+    }
+  if(ptr) {
+    *ptr = *other.ptr;
+    } else {
+    ptr = std::make_unique<AnimBlend>(*other.ptr);
+    }
+  prepared   = true;
+  log        = other.log;
+  weaponBody = other.weaponBody;
+  return *this;
+  }
+
+Pose::BlendPtr::BlendPtr(BlendPtr&& other) noexcept
+  :ptr(std::move(other.ptr)),
+   prepared(other.prepared),
+   log(other.log),
+   weaponBody(other.weaponBody) {
+  other.prepared = false;
+  }
+
+Pose::BlendPtr& Pose::BlendPtr::operator=(BlendPtr&& other) noexcept {
+  if(this==&other)
+    return *this;
+  ptr        = std::move(other.ptr);
+  prepared   = other.prepared;
+  log        = other.log;
+  weaponBody = other.weaponBody;
+  other.prepared = false;
+  return *this;
+  }
+
+void Pose::BlendPtr::reset() noexcept {
+  ptr.reset();
+  prepared = false;
+  }
+
+AnimBlend& Pose::BlendPtr::ensure() {
+  if(!ptr)
+    ptr = std::make_unique<AnimBlend>();
+  return *ptr;
+  }
+
+AnimBlend& Pose::ensureBlend() {
+  auto& b = blend.ensure();
+  if(!blend.prepared) {
+    b.reset(numBones);
+    b.setWeaponBody(blend.weaponBody);
+    b.setLog(blend.log);
+    blend.prepared = true;
+    }
+  return b;
+  }
+
 Pose::BoneSlab::~BoneSlab() {
   clear();
   }
@@ -650,7 +722,11 @@ void Pose::load(SaveArchive &fin, const AnimationSolver& solver) {
       fin.read(dummyMat);
     }
   ++trRevision;
-  blend.reset(numBones);
+  if(numBones==0)
+    blend.reset();
+  else if(blend)
+    blend->reset(0);
+  blend.prepared = false;
   }
 
 void Pose::setFlags(Pose::Flags f) {
@@ -777,8 +853,12 @@ void Pose::setSkeleton(const Skeleton* sk) {
     }
   bones.reset(numBones);
   ++trRevision;
-  blend.reset(numBones);
-  blend.setWeaponBody(skeleton!=nullptr && skeleton->findNode("ZS_RIGHTHAND")<skeleton->nodes.size());
+  blend.weaponBody = (skeleton!=nullptr && skeleton->findNode("ZS_RIGHTHAND")<skeleton->nodes.size());
+  if(numBones==0)
+    blend.reset();
+  else if(blend)
+    blend->reset(0);
+  blend.prepared = false;
   ik.setSkeleton(skeleton);
   gaze.setSkeleton(skeleton);
   lean.setSkeleton(skeleton);
@@ -903,8 +983,8 @@ bool Pose::stopAnim(std::string_view name, bool atEase) {
         lay[ret] = lay[i];
       ret++;
       } else {
-      if(atEase)
-        blend.easeOut(lay[i].seq);
+      if(atEase && blend && blend.prepared)
+        blend->easeOut(lay[i].seq);
       onRemoveLayer(lay[i]);
       done=true;
       }
@@ -1052,8 +1132,8 @@ bool Pose::update(uint64_t tickCount, bool force) {
     bool hasDynamicFrame = false;
     rootNow = RootDriver();
     const bool singleLayer = lay.size()==1 && !physRet;
-    if(!singleLayer)
-      blend.clearSteadySingleLayer();
+    if(!singleLayer && blend && blend.prepared)
+      blend->clearSteadySingleLayer();
     const Animation::Sequence* singleSeq    = nullptr;
     uint64_t                   singleOrigin = 0;
     bool                       singleSampled = false;
@@ -1070,7 +1150,7 @@ bool Pose::update(uint64_t tickCount, bool force) {
         continue; //mobsi
 
       const bool isXsoma = useXsomaSidecars && seq->xsoma!=nullptr;
-      const bool skipBlendDrive = singleLayer && !isXsoma && blend.isSteadySingleLayer(seq,i.sOrigin,tickCount);
+      const bool skipBlendDrive = singleLayer && !isXsoma && blend && blend.prepared && blend->isSteadySingleLayer(seq,i.sOrigin,tickCount);
       const bool frameChanged = updateFrame(*seq,i.bs,i.sAnim,i.sOrigin,layerTime(i,tickCount),skipBlendDrive);
       needMkSkeleton |= frameChanged;
       if(numFrames>1 && frameChanged)
@@ -1090,10 +1170,11 @@ bool Pose::update(uint64_t tickCount, bool force) {
       if(numBones>0)
         std::copy_n(bones.raw,numBones,bones.base);
       } else {
-      blendingLayerPose = blend.apply(bones.raw,bones.base,numBones,tickCount);
+      if(blend && blend.prepared)
+        blendingLayerPose = blend->apply(bones.raw,bones.base,numBones,tickCount);
       }
-    if(singleSampled && !blendingLayerPose)
-      blend.markSteadySingleLayer(singleSeq,singleOrigin);
+    if(singleSampled && !blendingLayerPose && blend && blend.prepared)
+      blend->markSteadySingleLayer(singleSeq,singleOrigin);
     needMkSkeleton |= blendingLayerPose;
     const bool haltChanged = applyHalt(tickCount);
     needMkSkeleton |= haltChanged;
@@ -1207,7 +1288,7 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
       bones.hasSamples[idx0] = S_Valid;
       bones.raw       [idx0] = smp;
       if(!skipBlendDrive)
-        blend.drive(idx0,s,sOrigin,sampleA[0],sampleB[0],fpsRate,before,after,k.t,smooth);
+        ensureBlend().drive(idx0,s,sOrigin,sampleA[0],sampleB[0],fpsRate,before,after,k.t,smooth);
       }
   }
 
@@ -1228,6 +1309,7 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
         bones.raw       [idx] = smp;
         }
       } else {
+      AnimBlend* b = (blend && blend.prepared) ? blend.get() : nullptr;
       for(size_t i=1; i<idSize; ++i) {
         const size_t idx = nodeIdx[i];
         if(idx>=numBones)
@@ -1240,8 +1322,10 @@ bool Pose::updateFrame(const Animation::Sequence &s, BodyState bs, uint64_t sTim
           }
         bones.hasSamples[idx] = S_Valid;
         bones.raw       [idx] = smp;
-        blend.drive(idx,s,sOrigin,sampleA[i],sampleB[i],fpsRate,
-                    before!=nullptr ? before+i : nullptr,after!=nullptr ? after+i : nullptr,k.t,smooth);
+        if(!b)
+          b = &ensureBlend();
+        b->drive(idx,s,sOrigin,sampleA[i],sampleB[i],fpsRate,
+                 before!=nullptr ? before+i : nullptr,after!=nullptr ? after+i : nullptr,k.t,smooth);
         }
       }
     };
@@ -1434,7 +1518,9 @@ void Pose::clearRagdollPose(bool blendFromPhysical, uint64_t tickCount) {
       }
     rd.physicalBlend.transitionFrom(rd.physicalShown.data(),numBones,tickCount,
                                     previous.empty() ? nullptr : previous.data(),previousTime);
-    blend.reset(numBones);
+    if(blend)
+      blend->reset(0);
+    blend.prepared = false;
     rd.physicalReturning = true;
     rd.physical.clear();
     rd.physicalMask.clear();
@@ -1498,7 +1584,9 @@ void Pose::loadRagdollRecovery(SaveArchive& fin) {
   state->physicalBlend.loadExternal(fin,numBones,version>=3);
   state->physicalReturning = true;
   ragdoll.ptr = std::move(state);
-  blend.reset(numBones);
+  if(blend)
+    blend->reset(0);
+  blend.prepared = false;
   needToUpdate = true;
   }
 
@@ -1574,7 +1662,9 @@ void Pose::applyRagdollReturn() {
     }
     future.deferSkeleton = false;
     future.needToUpdate  = true;
-    future.blend.reset(numBones);
+    if(future.blend)
+      future.blend->reset(0);
+    future.blend.prepared = false;
     future.update(lastUpdate+1,true);
     rd.physicalTargetNext.resize(numBones);
     for(size_t i=0;i<numBones;++i) {
@@ -1620,7 +1710,8 @@ void Pose::applyRagdollReturn() {
   if(!rd.physicalReturning) {
     // Record the current animation as the ordinary driver's starting point, so a later switch
     // gets its usual transition without resurrecting an offset from before the body fell.
-    blend.apply(bones.raw,bones.base,numBones,lastUpdate);
+    if(blend && blend.prepared)
+      blend->apply(bones.raw,bones.base,numBones,lastUpdate);
     ragdoll.reset();
     }
   }
@@ -2945,7 +3036,12 @@ void Pose::probe(Probe& p) {
     p.layers += i.seq->name;
     p.layers += ':' + std::to_string(i.seq->blendIn) + '/' + std::to_string(i.seq->blendOut);
     }
-  blend.probe(p.blend);
+  if(blend && blend.prepared)
+    blend->probe(p.blend);
+  else {
+    p.blend = {};
+    p.blend.valid = (numBones>0);
+    }
   p.valid    = skeleton!=nullptr;
   p.skeleton = skeleton;
   p.numBones = skeleton!=nullptr ? std::min(numBones,skeleton->nodes.size()) : 0;
