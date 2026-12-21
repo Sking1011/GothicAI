@@ -18,10 +18,10 @@ float overlayQuintic(float u) {
   }
 
 bool buildSubtreeMask(const Skeleton& sk, size_t numBones, std::string_view rootName,
-                      bool fallbackToSpine, std::array<uint8_t, XsomaPose::MaxBones>& outMask) {
-  outMask.fill(0);
-  if(numBones == 0)
+                      bool fallbackToSpine, uint8_t* outMask) {
+  if(numBones == 0 || outMask == nullptr)
     return false;
+  std::fill_n(outMask, numBones, uint8_t(0));
 
   size_t maskRoot = sk.findNode(rootName);
   if(maskRoot >= numBones && fallbackToSpine) {
@@ -165,25 +165,23 @@ size_t XsomaPose::overlayStateBytes() noexcept {
 
 void XsomaPose::initUpperBodyMask() {
   overlayState.reset();
-  if(skel != nullptr && numBones > 0)
-    buildSubtreeMask(*skel, numBones, "Spine1", true, upperBodyMask);
-  else
-    upperBodyMask.fill(0);
+  if(skel != nullptr && numBones > 0 && bones.upperBodyMask != nullptr)
+    buildSubtreeMask(*skel, numBones, "Spine1", true, bones.upperBodyMask);
   }
 
-const std::array<uint8_t, XsomaPose::MaxBones>& XsomaPose::boneMaskFor(std::string_view maskRootBone) {
+const uint8_t* XsomaPose::boneMaskFor(std::string_view maskRootBone) {
   if(maskRootBone.empty() || maskRootBone == "Spine1" || !isBound() || !overlayState)
-    return upperBodyMask;
+    return bones.upperBodyMask;
   auto& customMasks = overlayState->customMasks;
   auto it = customMasks.find(maskRootBone);
   if(it != customMasks.end())
-    return it->second;
+    return it->second.data();
   std::array<uint8_t, MaxBones> mask{};
-  if(!buildSubtreeMask(*skel, numBones, maskRootBone, false, mask))
-    return upperBodyMask;
+  if(!buildSubtreeMask(*skel, numBones, maskRootBone, false, mask.data()))
+    return bones.upperBodyMask;
   auto [ins, ok] = customMasks.emplace(std::string(maskRootBone), mask);
   (void)ok;
-  return ins->second;
+  return ins->second.data();
   }
 
 bool XsomaPose::hasActiveOverlays() const {
@@ -203,7 +201,7 @@ void XsomaPose::clearOverlays(bool immediate, uint64_t tickCount) {
         s.resetSlot();
       }
     if(isBound())
-      composedLocal = base;
+      std::copy_n(bones.base, numBones, bones.composedLocal);
     return;
     }
   evaluateOverlays(nullptr, 0, tickCount);
@@ -216,7 +214,7 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
   const uint64_t now = std::max<uint64_t>(tickCount, 1);
   const bool hadActive = hasActiveOverlays();
   if(count == 0 && !hadActive) {
-    composedLocal = base;
+    std::copy_n(bones.base, numBones, bones.composedLocal);
     return;
     }
 
@@ -248,13 +246,13 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
     }
 
   if(validCount == 0 && !hadActive) {
-    composedLocal = base;
+    std::copy_n(bones.base, numBones, bones.composedLocal);
     if(active) {
       skeletonDirty = true;
       preIkBuilt    = false;
       rebuildPreIk(pos);
       } else {
-      evalFk(*skel, numBones, pos, composedLocal.data(), tr.data());
+      evalFk(*skel, numBones, pos, bones.composedLocal, bones.tr);
       skeletonDirty = false;
       preIkBuilt    = true;
       }
@@ -371,10 +369,10 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
       target->outgoingMask.fill(0);
       target->blend.reset(numBones);
       target->blend.setWeaponBody(hasWeaponBody);
-      target->raw   = bindSamples;
-      target->shown = bindSamples;
+      std::copy_n(bones.bindSamples, numBones, target->raw.data());
+      std::copy_n(bones.bindSamples, numBones, target->shown.data());
       if(target->blendInMs > 0)
-        target->blend.transitionFrom(bindSamples.data(), numBones, now);
+        target->blend.transitionFrom(bones.bindSamples, numBones, now);
       }
     }
 
@@ -384,15 +382,17 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
     preIkBuilt    = false;
     rebuildPreIk(pos);
     } else {
-    evalFk(*skel, numBones, pos, composedLocal.data(), tr.data());
+    evalFk(*skel, numBones, pos, bones.composedLocal, bones.tr);
     skeletonDirty = false;
     preIkBuilt    = true;
     }
   }
 
 void XsomaPose::composeOverlays(uint64_t now) {
-  composedLocal = base;
-  if(!isBound() || !overlayState)
+  if(!isBound())
+    return;
+  std::copy_n(bones.base, numBones, bones.composedLocal);
+  if(!overlayState)
     return;
 
   auto& overlaySlots = overlayState->slots;
@@ -462,14 +462,14 @@ void XsomaPose::composeOverlays(uint64_t now) {
     const auto  wt      = smooth ? AnimSample::Weights::make(k.t) : AnimSample::Weights{};
     const uint64_t driveOrigin = s.origin != 0 ? s.origin : s.driveGen;
 
-    const auto& mask = boneMaskFor(s.clip->maskRootBone);
+    const uint8_t* mask = boneMaskFor(s.clip->maskRootBone);
     std::array<uint8_t, MaxBones> maskedKeyed{};
     for(size_t b = 0; b < numBones; ++b)
-      s.raw[b] = bindSamples[b];
+      s.raw[b] = bones.bindSamples[b];
 
     for(size_t i = 0; i < idSize; ++i) {
       const size_t idx = s.clip->xsomaNodeIndex[i];
-      if(idx >= numBones || mask[idx] == 0)
+      if(idx >= numBones || mask == nullptr || mask[idx] == 0)
         continue;
       maskedKeyed[idx] = 1;
       if(smooth) {
@@ -486,7 +486,7 @@ void XsomaPose::composeOverlays(uint64_t now) {
       }
     for(size_t b = 0; b < numBones; ++b) {
       if(!maskedKeyed[b])
-        s.blend.drive(b, *s.seq, driveOrigin, bindSamples[b], bindSamples[b], fpsRate,
+        s.blend.drive(b, *s.seq, driveOrigin, bones.bindSamples[b], bones.bindSamples[b], fpsRate,
                       nullptr, nullptr, 0.f, false, s.blendInMs, s.blendOutMs);
       }
     s.blend.apply(s.raw.data(), s.shown.data(), numBones, now);
@@ -516,9 +516,9 @@ void XsomaPose::composeOverlays(uint64_t now) {
       continue;
     for(size_t b = 0; b < numBones; ++b) {
       if(maskedKeyed[b] && w > 0.f)
-        composedLocal[b] = (w >= 1.f - 1e-5f) ? s.shown[b] : mix(composedLocal[b], s.shown[b], w);
+        bones.composedLocal[b] = (w >= 1.f - 1e-5f) ? s.shown[b] : mix(bones.composedLocal[b], s.shown[b], w);
       else if(s.outgoingMask[b] && outW > 0.f)
-        composedLocal[b] = (outW >= 1.f - 1e-5f) ? s.outgoingPose[b] : mix(composedLocal[b], s.outgoingPose[b], outW);
+        bones.composedLocal[b] = (outW >= 1.f - 1e-5f) ? s.outgoingPose[b] : mix(bones.composedLocal[b], s.outgoingPose[b], outW);
       }
     }
   }

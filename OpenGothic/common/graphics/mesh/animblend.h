@@ -97,6 +97,22 @@ class AnimBlend final {
         }
       }
     void           clearSteadySingleLayer() { steadySeq = nullptr; }
+    void           rebindSequence(const Animation::Sequence* from, const Animation::Sequence* to) noexcept {
+      if(from == nullptr || from == to)
+        return;
+      for(auto& d : cur) {
+        if(d.seq == from)
+          d.seq = to;
+        }
+      for(auto& p : drv) {
+        if(p.seq == from)
+          p.seq = to;
+        }
+      if(steadySeq == from)
+        steadySeq = to;
+      if(easeSeq == from)
+        easeSeq = to;
+      }
 
     static constexpr uint64_t UseSeqBlend = std::numeric_limits<uint64_t>::max();
 

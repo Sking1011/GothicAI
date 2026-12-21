@@ -1179,6 +1179,15 @@ endif()
   add_custom_target(check-xsoma-overlay-lazy
     COMMAND $<TARGET_FILE:gothic-xsoma-overlay-lazy-contract>
     DEPENDS gothic-xsoma-overlay-lazy-contract USES_TERMINAL)
+  # Compact XsomaPose::BoneSlab & lazy ReturnState/physicalTr/AnimBlend: footprint, 0-alloc unbound/idle/warm-rebind, first-use & repeat reuse, copy/move isolation, 1-to-1 parity vs BaselineInlineXsomaPose & paired before/after benchmark; no game data.
+  add_executable(gothic-xsoma-pose-slab-contract EXCLUDE_FROM_ALL tests/xsoma_pose_slab_contract.cpp)
+  target_link_libraries(gothic-xsoma-pose-slab-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-xsoma-pose-slab-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-xsoma-pose-slab
+    COMMAND $<TARGET_FILE:gothic-xsoma-pose-slab-contract>
+    DEPENDS gothic-xsoma-pose-slab-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

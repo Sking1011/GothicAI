@@ -3,11 +3,13 @@
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "animation.h"
 #include "animblend.h"
@@ -42,9 +44,16 @@ class XsomaPose final {
       float                           weight      = 1.f;
       };
 
+    XsomaPose();
+    ~XsomaPose();
+    XsomaPose(const XsomaPose&);
+    XsomaPose& operator=(const XsomaPose&);
+    XsomaPose(XsomaPose&&) noexcept;
+    XsomaPose& operator=(XsomaPose&&) noexcept;
+
     void bind(const RenderRig* renderRig, const Skeleton* sourceSkeleton);
 
-    bool isBound() const { return rig != nullptr && skel != nullptr && numBones > 0; }
+    bool isBound() const { return rig != nullptr && skel != nullptr && numBones > 0 && bones.tr != nullptr; }
     bool isActive() const { return active && isBound(); }
     bool isReturning() const { return returning && isBound(); }
 
@@ -99,9 +108,15 @@ class XsomaPose final {
     void clearOverlays(bool immediate = false, uint64_t tickCount = 0);
     bool hasActiveOverlays() const;
     bool hasOverlayStateAllocated() const noexcept { return bool(overlayState); }
-    bool isUpperBodyBone(size_t bone) const { return bone < numBones && upperBodyMask[bone] != 0; }
-    const asset::AnimationSample* baseSamples() const { return base.data(); }
-    const asset::AnimationSample* composedSamples() const { return composedLocal.data(); }
+    bool hasReturnStateAllocated() const noexcept;
+    bool hasPhysicalDeltaAllocated() const noexcept { return physicalTr.capacity() > 0; }
+    size_t boneSlabBytes() const noexcept { return bones.byteSize(); }
+    size_t physicalBufferBytes() const noexcept { return physicalTr.capacity() * sizeof(Tempest::Matrix4x4); }
+    bool isUpperBodyBone(size_t bone) const {
+      return bone < numBones && bones.upperBodyMask != nullptr && bones.upperBodyMask[bone] != 0;
+      }
+    const asset::AnimationSample* baseSamples() const { return numBones > 0 ? bones.base : nullptr; }
+    const asset::AnimationSample* composedSamples() const { return numBones > 0 ? bones.composedLocal : nullptr; }
 
     // Temporary minimum pelvis-above-floor clamp (Step 3 Pre-Getup -> Layer 2A handoff).
     void setPelvisFloorClamp(float minHipsWorldYCm, float nominalHipsWorldYCm,
@@ -134,12 +149,12 @@ class XsomaPose final {
     const MotionMatchBank::FootContacts& currentFootContacts() const { return footContacts; }
     bool                                 hasFootContacts() const { return hasContacts; }
 
-    const Tempest::Matrix4x4* transform() const { return tr.data(); }
+    const Tempest::Matrix4x4* transform() const { return numBones > 0 ? bones.tr : nullptr; }
     const Tempest::Matrix4x4& bone(size_t i) const;
 
     // Synchronizes HUMANS.MDH world transforms from xsomaTr[110].
     bool                      syncShadowBasePose();
-    const Tempest::Matrix4x4* shadowTransform() const { return shadowTr.data(); }
+    const Tempest::Matrix4x4* shadowTransform() const { return shadowCount > 0 ? bones.shadowTr : nullptr; }
     const Tempest::Matrix4x4& shadowBone(size_t i) const;
 
     // Applies LivePD deltas (from srcAfter vs current shadowTr) onto working physicalRigTr.
@@ -180,6 +195,7 @@ class XsomaPose final {
 
   private:
     friend struct XsomaOverlayLazyContract;
+    friend struct XsomaPoseSlabContract;
     struct OverlayState;
     static size_t overlayStateBytes() noexcept;
     struct OverlayPtr final {
@@ -200,6 +216,62 @@ class XsomaPose final {
       OverlayState& ensure();
       };
 
+    struct ReturnState;
+    static size_t returnStateBytes() noexcept;
+    const void*   returnPtr() const noexcept;
+    struct ReturnPtr final {
+      std::unique_ptr<ReturnState> ptr;
+
+      ReturnPtr();
+      ~ReturnPtr();
+      ReturnPtr(const ReturnPtr& other);
+      ReturnPtr& operator=(const ReturnPtr& other);
+      ReturnPtr(ReturnPtr&& other) noexcept;
+      ReturnPtr& operator=(ReturnPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr != nullptr; }
+      ReturnState* get() const noexcept { return ptr.get(); }
+      ReturnState* operator->() const noexcept { return ptr.get(); }
+      ReturnState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      ReturnState& ensure();
+      };
+
+    struct BoneSlab final {
+      static constexpr size_t Align = std::max<size_t>(size_t(16), alignof(Tempest::Matrix4x4));
+
+      BoneSlab() = default;
+      ~BoneSlab();
+      BoneSlab(const BoneSlab& other);
+      BoneSlab& operator=(const BoneSlab& other);
+      BoneSlab(BoneSlab&& other) noexcept;
+      BoneSlab& operator=(BoneSlab&& other) noexcept;
+
+      void   clear() noexcept;
+      void   reset(size_t newBones, size_t newShadow);
+      size_t byteSize() const noexcept { return bytes; }
+
+      size_t                  boneCount      = 0;
+      size_t                  shadowCount    = 0;
+      size_t                  boneCapacity   = 0;
+      size_t                  shadowCapacity = 0;
+      size_t                  bytes          = 0;
+      void*                   storage        = nullptr;
+      Tempest::Matrix4x4*     tr             = nullptr; // [boneCapacity], 16-byte aligned
+      Tempest::Matrix4x4*     shadowTr       = nullptr; // [shadowCapacity], 16-byte aligned
+      asset::AnimationSample* bindSamples    = nullptr; // [boneCapacity]
+      asset::AnimationSample* raw            = nullptr; // [boneCapacity]
+      asset::AnimationSample* base           = nullptr; // [boneCapacity]
+      asset::AnimationSample* composedLocal  = nullptr; // [boneCapacity]
+      asset::AnimationSample* prevShown      = nullptr; // [boneCapacity]
+      asset::AnimationSample* prevPostIk     = nullptr; // [boneCapacity]
+      uint8_t*                upperBodyMask  = nullptr; // [boneCapacity]
+
+    private:
+      void allocate(size_t capBones, size_t capShadow);
+      };
+
+    void ensureBlendPrepared();
     void rebuildSkeleton(const Tempest::Matrix4x4& worldPos, float ikFloorY);
     void rebuildPreIk(const Tempest::Matrix4x4& worldPos);
     static void evalFk(const Skeleton& sk, size_t numBones,
@@ -209,7 +281,7 @@ class XsomaPose final {
     void capturePrevFrame(uint64_t now);
     void initUpperBodyMask();
     void composeOverlays(uint64_t now);
-    const std::array<uint8_t, MaxBones>& boneMaskFor(std::string_view maskRootBone);
+    const uint8_t* boneMaskFor(std::string_view maskRootBone);
 
     const RenderRig* rig     = nullptr;
     const Skeleton*  skel    = nullptr;
@@ -232,6 +304,7 @@ class XsomaPose final {
     bool             clipRootCancelY      = false;
     bool             physicalDeltaActive = false;
     bool             pelvisClampActive   = false;
+    bool             blendPrepared       = false;
     size_t           rootBoneIdx         = size_t(-1);
     size_t           hipsBoneIdx         = size_t(-1);
     size_t           clipMotionBoneIdx   = size_t(-1);
@@ -253,26 +326,13 @@ class XsomaPose final {
     uint64_t           activeClipDriveGen = 1;
     uint64_t           activeClipOrigin = 0;
     const Animation::Sequence* activeClipSeq = nullptr;
-    Animation::Sequence        returnSeq;
 
     AnimBlend blend;
-    AnimBlend returnBlend;
 
-    std::array<uint8_t, MaxBones>                upperBodyMask{};
-    OverlayPtr                                   overlayState;
-
-    std::array<asset::AnimationSample, MaxBones> bindSamples{};
-    std::array<asset::AnimationSample, MaxBones> raw{};
-    std::array<asset::AnimationSample, MaxBones> base{};
-    std::array<asset::AnimationSample, MaxBones> composedLocal{};
-    std::array<asset::AnimationSample, MaxBones> prevShown{};
-    std::array<asset::AnimationSample, MaxBones> prevPostIk{};
-    std::array<asset::AnimationSample, MaxBones> returnRaw{};
-    std::array<asset::AnimationSample, MaxBones> returnShown{};
-    std::array<Tempest::Matrix4x4, MaxBones>     tr{};
-    std::array<Tempest::Matrix4x4, MaxBones>     physicalTr{};
-
-    std::array<Tempest::Matrix4x4, MaxShadowBones> shadowTr{};
+    OverlayPtr                      overlayState;
+    ReturnPtr                       returnState;
+    BoneSlab                        bones;
+    std::vector<Tempest::Matrix4x4> physicalTr;
 
     FootIk ik;
     Lean   lean;
