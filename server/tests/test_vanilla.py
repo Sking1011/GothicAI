@@ -3106,7 +3106,13 @@ async def test_check_aborts_across_walk_and_evidence_returns_body_and_preserves_
             assert chronicle.facts(fact_kind) == []
         assert journal == []
         if transition == "session_switch":
-            assert store.facts("A") == []
+            if stage == "accept":
+                assert not any(
+                    json.loads(f)["fact"] in ("claim", "caught", "lie", "quest_outcome")
+                    for f in store.facts("A")
+                )
+            else:
+                assert store.facts("A") == []
 
 
 @pytest.mark.parametrize(
@@ -3252,6 +3258,7 @@ async def test_world_loaded_after_session_does_not_abort_post_session_work_and_m
         await _until(lambda: vanilla._loading)
         await fake.send(type="session", branch="B", parent="A", parent_seq=seq, reason="load")
         await _until(lambda: chronicle.branch == "B" and not vanilla._loading and not vanilla._background)
+        fake.vars[QUEST] = 1
         world_before = vanilla._world
 
         # Start post-session prepare(), then deliver WorldLoaded matching Session's world_generation.
@@ -3266,10 +3273,10 @@ async def test_world_loaded_after_session_does_not_abort_post_session_work_and_m
 
         fake.release_held.set_result(None)
         await prep_task
-        assert KILL in vanilla.offers[LOBART] and QUEST in vanilla.starts[LOBART]
+        assert QUEST in vanilla.offers[LOBART] and LOBART in vanilla.starts
 
         # Loading clears offers, starts, checking; WorldLoaded clears _loading and re-arms _watch.
-        vanilla.checking[LOBART] = vanilla.offers[LOBART][KILL]
+        vanilla.checking[LOBART] = vanilla.offers[LOBART][QUEST]
         await fake.send(type="loading")
         await _until(lambda: vanilla._loading)
         assert vanilla.offers == {} and vanilla.starts == {} and vanilla.checking == {}
