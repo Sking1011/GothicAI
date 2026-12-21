@@ -230,6 +230,7 @@ class Errands:
                     if g.state in ("leaving", "going", "there"):
                         g.state, g.retry = "agreed", 0
             case Session():
+                self._world += 1
                 self._load()
 
     def _load(self) -> None:
@@ -437,10 +438,13 @@ class Errands:
             if not any(g.state in OPEN for g in self.goals.values()):  # "there" waits by the clock too
                 continue
             await self.link.wait_world()
+            world = self._world
             try:
                 state = await self.link.story_state()
             except (GameError, TimeoutError) as err:
                 log.info("errands: %s", str(err) or type(err).__name__)
+                continue
+            if world != self._world:
                 continue
             if all(k in state for k in ("day", "hour", "minute")):
                 self.tick(int(state["day"]) * DAY + int(state["hour"]) * 60 + int(state["minute"]))
@@ -498,7 +502,10 @@ class Errands:
 
     async def _walk(self, g: Goal, there: Spot, walk: int, world: int) -> None:
         """There for real, and what it came for."""
-        if not (g.do == "give" and await self._by(g.npc, g.to)):  # a give to one right by it: no walk first
+        by = g.do == "give" and await self._by(g.npc, g.to)  # a give to one right by it: no walk first
+        if world != self._world or g.state != "going":
+            return  # a load, or it is over meanwhile
+        if not by:
             out = await self.bodies.act(
                 g.npc,
                 "start_activity",
@@ -541,8 +548,10 @@ class Errands:
             except (GameError, TimeoutError) as err:
                 log.info("goal %s: %s", g.id, str(err) or type(err).__name__)
                 people = []
+            if world != self._world or g.state != "there":
+                return
             if any(p.get("npc") == g.to for p in people):
-                return await self._near(g, g.to)
+                return await self._near(g, g.to, world)
             if (
                 g.do == "tell" and not g.rumor.startswith("gate:")
                 and social is not None and (guild := social.guilds.get(g.to))
@@ -555,7 +564,7 @@ class Errands:
                 )  # fmt: skip
                 if others:
                     log.info("goal %s: %s is not there, %s hears it instead", g.id, g.to, others[0]["npc"])
-                    return await self._near(g, str(others[0]["npc"]))
+                    return await self._near(g, str(others[0]["npc"]), world)
             if self.now is not None and self.now >= until:
                 return self._fail(g, f"did not find {g.to_name} there")
             await asyncio.sleep(TICK_S)
@@ -564,18 +573,23 @@ class Errands:
         rumors = self.rumors()
         return rumors.rumors.get(g.rumor) if rumors is not None else None
 
-    async def _near(self, g: Goal, to: str) -> None:
+    async def _near(self, g: Goal, to: str, world: int | None = None) -> None:
         """What it came for, in the world as it is: tell it (a scene in front of the hero), or hand it
         over."""
+        expected_world = self._world if world is None else world
         if g.do == "give":
             out = await self.bodies.act(g.npc, "give", npc=to, item=g.item, count=g.count, timeout=GIVE_S)
+            if expected_world != self._world or (world is not None and g.state != "there"):
+                return
             if out.status != "done":
                 return self._fail(g, f"could not deliver {out.status} ({out.detail}) to {g.to_name}")
             seen = await self._seen_by(g.npc, to)
+            if expected_world != self._world or (world is not None and g.state != "there"):
+                return
             self._gave(g, to, seen)
             return self._done(g, to, "near")
         if g.rumor.startswith("gate:"):
-            return await self._tell_gate(g, to, "near", self._world)
+            return await self._tell_gate(g, to, "near", expected_world)
         rumors, rumor = self.rumors(), self._of(g)
         if rumors is None or rumor is None:
             return self._fail(g, "forgot the news to share")
@@ -584,6 +598,8 @@ class Errands:
             if status != "wait":
                 break
             await asyncio.sleep(TELL_EVERY_S)
+            if expected_world != self._world or (world is not None and g.state != "there"):
+                return
         if status == "wait":
             return self._fail(g, f"could not find time to speak to {g.to_name}")
         self._done(g, to, "near" if status == "told" else "knew")
