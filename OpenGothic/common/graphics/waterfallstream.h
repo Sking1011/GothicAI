@@ -1,0 +1,169 @@
+#pragma once
+
+#include "waterfalls.h"
+
+#include <Tempest/Matrix4x4>
+#include <Tempest/VertexBuffer>
+#include <Tempest/IndexBuffer>
+#include <filesystem>
+#include <future>
+
+class DynamicWorld;
+
+// One packet follows one section of the baked flow until it hits a body.
+// A diverted packet leaves its original path permanently, including its impact.
+class WaterfallStream final {
+  public:
+    using Vec = Tempest::Vec3;
+    struct Stats {
+      uint32_t diverted = 0, landed = 0, rockHits = 0, onActors = 0, settled = 0;
+      double divertedFlux = 0, landedFlux = 0, settledFlux = 0, flyingFlux = 0;
+      float firstFlight = 0;
+      Vec firstContact, firstImpact;
+      };
+    const Stats& stats() const { return counts; }
+    void load(const std::filesystem::path& dir);
+    bool empty() const { return lanes.empty(); }
+    void beginContacts();
+    void obstacle(uint64_t id, Vec center, Vec halfSize, Vec velocity, bool actor);
+    void advance(const DynamicWorld* physics, uint64_t tick);
+    void prepare(Vec camera, uint8_t frame);
+    float height(Vec pos) const;
+    Vec velocity(Vec pos) const;
+    bool nearPool(Vec pos) const;
+    const Tempest::StorageBuffer* waves() const { return pools.empty() ? nullptr : &waveGpu[slot]; }
+    Tempest::Vec4 screenBounds(const Tempest::Matrix4x4& viewProject) const;
+    // On-disk layout, also read as three packed words by waterfall_surface.vert.
+    struct SurfaceVertex {
+      int16_t x,y,z;
+      int8_t nx,ny,nz;
+      uint8_t lane,centiseconds,air;
+      };
+    struct Geometry {
+      Tempest::VertexBuffer<SurfaceVertex> vertices;
+      Tempest::IndexBuffer<uint16_t> indices;
+      size_t index = size_t(-1), count = 0;
+      unsigned users = 0;
+      Vec lo,hi;
+      };
+    struct Skin {
+      struct Frame {
+        const Geometry* geometry = nullptr;
+        float weight = 0;
+        } frames[2];
+      Tempest::StorageBuffer lanes;
+      };
+    const auto& skins() const { return skinGpu[slot]; }
+    uint32_t detailCount() const { return fineCount; }
+    uint32_t diffuseCount() const { return softCount; }
+    uint32_t count() const { return uint32_t(draw.size()); }
+    const Tempest::StorageBuffer& buffer() const { return gpu[slot]; }
+
+  private:
+    struct Section { float t; Vec p; float speed, radius; };
+    struct Lane { std::vector<Section> path; size_t source, pool, offset; };
+    struct Profile { float dx, dz, radius, air; };
+    // Version 2 samples are indexed by release frame across the whole flight.
+    struct Branch {
+      float dx, dz, major, air, minor, angle, vx, vy, vz, flux;
+      };
+    struct SurfaceFrame {
+      std::vector<SurfaceVertex> vertices;
+      std::vector<uint16_t> indices;
+      Vec lo,hi;
+      };
+    struct SurfaceRecord {
+      size_t offset, vertices, indices;
+      };
+    struct Pool {
+      static constexpr int N=65;
+      Vec center;
+      float cell=0, fps=0;
+      size_t frames=0;
+      std::vector<Profile> profiles;
+      std::vector<Branch> branches;
+      size_t firstLane=0, laneCount=0;
+      Vec spillTime = {};
+      std::filesystem::path surfacePath;
+      std::vector<SurfaceRecord> mesh;
+      struct Page {
+        size_t first = size_t(-1);
+        std::vector<SurfaceFrame> frames;
+        uint64_t readNs=0, checkNs=0;
+        };
+      Page current;
+      std::future<Page> pending;
+      size_t pendingFirst = size_t(-1);
+      const SurfaceFrame& readFrame(size_t index, bool preload=false);
+      std::vector<Geometry> preloaded;
+      // At most two distinct draws per in-flight slot.
+      std::array<Geometry,2*WaterfallSystem::MaxFrames> resident;
+      bool active=true;
+      float reach=0;
+      bool diverted=false;
+      bool near(Vec p,float margin) const;
+      struct Spray { float x,y,z,life,vx,vy,vz,kind; };
+      std::vector<Spray> spray;
+      std::array<float,N*N> surface={}, speed={}, mask={};
+      void excite(Vec p,float impulse);
+      void propagate(float seconds);
+      float sample(Vec p,const std::array<float,N*N>& data) const;
+      };
+    void loadSite(const std::filesystem::path& path);
+    struct Body { Vec p, size, v; uint64_t id; bool actor; Vec travel = {}; };
+    struct Packet {
+      size_t lane;
+      float age, seed;
+      Vec p, v;
+      float radius, strength;
+      bool free = false;
+      uint64_t lastBody = 0;
+      float contactAge = 0;
+      Vec contact = {};
+      float air = 0;
+      size_t section = 1;
+      Vec radial = {};
+      Vec arrival = {};
+      float major = 0, minor = 0, angle = 0;
+      size_t release = 0;
+      float phase = 0;
+      };
+    struct Impact {
+      Vec p, v;
+      float age, seed, strength;
+      bool diverted, foam = false, plume = false;
+      size_t site = 0;
+      bool transported = false;
+      };
+    void follow(Packet& p) const;
+    Packet emitPacket(size_t lane) const;
+    void arrive(Packet& p,Vec old,float seconds);
+    void addFoam(size_t first);
+    void replayFlat(int64_t first,int64_t last,size_t site=size_t(-1));
+    void step(const DynamicWorld* physics, float seconds);
+    void wake(size_t site);
+    void updateActivity();
+    Vec eye = {};
+    bool haveEye = false;
+    void render(Vec camera, float fraction);
+    void prepareSkin(Vec camera);
+    std::vector<float> coverage;
+    std::array<std::vector<Skin>,WaterfallSystem::MaxFrames> skinGpu;
+
+    Stats counts;
+    float fraction = 0, duration = 0;
+    std::vector<Pool> pools;
+    std::vector<float> surfaceData;
+    void prepareWaves(Vec camera);
+    std::array<Tempest::StorageBuffer,WaterfallSystem::MaxFrames> waveGpu;
+    int64_t stepId = -1;
+    std::vector<Lane> lanes;
+    std::vector<std::vector<Vec>> hits;
+    std::vector<Packet> packets;
+    std::vector<Impact> impacts;
+    std::vector<Body> bodies, previous;
+    std::vector<Waterfalls::Particle> draw;
+    uint32_t softCount = 0, fineCount = 0;
+    std::array<Tempest::StorageBuffer,WaterfallSystem::MaxFrames> gpu;
+    size_t slot = 0;
+  };

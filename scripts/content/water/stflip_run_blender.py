@@ -139,7 +139,15 @@ def detect_stream_crests(orig_wf_path: Path, right_xy: tuple[float, float],
             d_lip - 0.35 * inflow_depth, d_lip + 0.65 * inflow_depth,
             zmax - 0.35 * inflow_height, zmax + 0.65 * inflow_height,
         ))
-    return sorted(crests, key=lambda c: c[0])
+    # Some world meshes have two overlapping faces per lip (front and
+    # back). Do not inject twice into the same volume.
+    distinct = []
+    for box in sorted(crests, key=lambda c: c[2], reverse=True):
+        if not any(max(abs(a-b) for a, b in zip(box[:2], old[:2])) < 0.4
+                   and abs(box[2]-old[2]) < inflow_depth and abs(box[4]-old[4]) < 0.5
+                   for old in distinct):
+            distinct.append(box)
+    return sorted(distinct, key=lambda c: c[0])
 
 
 def import_obj(path: Path, name: str) -> bpy.types.Object:
@@ -215,28 +223,33 @@ def main() -> int:
                                        inflow_depth=args.inflow_depth, inflow_height=args.inflow_height)
     inflow_summary = []
     if crest_boxes:
-        # Split uniform crest channels into 3-4 staggered uneven inflows so ST-FLIP naturally breaks
-        # into varying-width overlapping strands instead of 2 identical rectangular curtains.
-        staggered: list[tuple[float, float, float, float, float, float, tuple[float, float, float]]] = []
-        for idx, (u0, u1, d0, d1, z0, z1) in enumerate(crest_boxes):
-            span = u1 - u0
-            if span >= 2.2:
-                # Primary wide plume + staggered secondary outer/inner sub-jet
-                u_split = u0 + span * (0.62 if idx % 2 == 0 else 0.38)
-                vel_a = (fxy[0] * (args.inflow_speed * (1.06 if idx % 2 == 0 else 0.94)),
-                         fxy[1] * (args.inflow_speed * (1.06 if idx % 2 == 0 else 0.94)), -0.65)
-                vel_b = (fxy[0] * (args.inflow_speed * (0.86 if idx % 2 == 0 else 1.04)),
-                         fxy[1] * (args.inflow_speed * (0.86 if idx % 2 == 0 else 1.04)), -0.55)
-                staggered.append((u0, u_split - 0.12, d0, d1, z0, z1, vel_a))
-                staggered.append((u_split + 0.14, u1, d0 - 0.25, d1 - 0.15, z0 - 0.35, z1 - 0.35, vel_b))
-            else:
-                staggered.append((u0, u1, d0, d1, z0, z1, inflow_vel))
-        for k, (u0, u1, d0, d1, z0, z1, vel_k) in enumerate(staggered, 1):
-            inflow = make_oriented_box(f"Crest_Inflow_{k}", u0, u1, d0, d1, z0, z1, rxy, fxy)
+        # One physical lip can feed several sources. Keep their identity for
+        # flux accounting, even where the falling sheets later reconnect.
+        sections = []
+        for lip, (u0, u1, d0, d1, z0, z1) in enumerate(crest_boxes, 1):
+            span = u1-u0
+            if span < 2.8:
+                sections.append((lip, u0, u1, d0, d1, z0, z1, inflow_vel))
+                continue
+            # A deeper channel and two shallower shoulders. Normalize the
+            # area-weighted forward velocity to preserve approach discharge.
+            cuts = (0., .21, .73, 1.) if lip % 2 else (0., .29, .78, 1.)
+            depth = (.72, 1.12, .83)
+            speed = (.82, 1.14, .91)
+            normal = sum((b-a)*h*v for a,b,h,v in zip(cuts, cuts[1:], depth, speed))
+            for i, (a,b) in enumerate(zip(cuts, cuts[1:])):
+                forward = speed[i]/normal
+                side = (i-1)*.19
+                vel = tuple(args.inflow_speed*(forward*f+side*r)
+                            for f,r in zip(fxy, rxy)) + (-.6,)
+                sections.append((lip, u0+a*span, u0+b*span, d0,
+                                 d0+(d1-d0)*depth[i], z0, z0+(z1-z0)*depth[i], vel))
+        for k, (lip, u0, u1, d0, d1, z0, z1, vel_k) in enumerate(sections, 1):
+            inflow = make_oriented_box(f"Crest_Inflow_{k:03}", u0, u1, d0, d1, z0, z1, rxy, fxy)
             inflow.stflip.role = "INFLOW"
             inflow.stflip.inflow_velocity_mode = "UNIFORM"
             inflow.stflip.inflow_velocity = vel_k
-            inflow_summary.append({"name": inflow.name, "u": [round(u0, 2), round(u1, 2)],
+            inflow_summary.append({"name": inflow.name, "lip": lip, "velocity": vel_k, "u": [round(u0, 2), round(u1, 2)],
                                    "d": [round(d0, 2), round(d1, 2)], "z": [round(z0, 2), round(z1, 2)]})
     else:
         lip_z_bot = crest_max[2] - 0.8
@@ -298,11 +311,17 @@ def main() -> int:
     elapsed = time.monotonic() - t0
     print(f"[stflip_run] bake() returned {res} in {elapsed:.1f}s; state={st.bake_state} status={st.bake_status} err={st.bake_error}")
 
+    if str(st.bake_state) != "COMPLETE" or st.bake_error:
+        raise RuntimeError(f"ST-FLIP did not finish: {st.bake_state} {st.bake_error}")
+    by_name = {i["name"]: i for i in inflow_summary}
+    records = json.loads((cache_dir / "stflip_meta.json").read_text())["inflow_sources"]
+    inflow_summary = [by_name[i["name"]] for i in records if i["cell_count"]]
     run_meta = {
         "blend": str(blend_path),
         "cache_dir": str(cache_dir),
         "domain_min": list(dom_min),
         "domain_max": list(dom_max),
+        "inflows": inflow_summary,
         "resolution": args.resolution,
         "dx_m": round(dx, 5),
         "frames": args.frames,

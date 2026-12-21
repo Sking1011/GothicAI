@@ -2,8 +2,8 @@
 """Extract ST-FLIP simulation caches into game-ready waterfall/bowl assets and pack DDS + content files.
 
 Two subcommands:
-  1. extract (runs on dev-ubuntu using Blender's Python/NumPy):
-       ~/gothic-ai/st-flip/blender/5.2/python/bin/python3.13 scripts/content/water/stflip_bake.py extract \
+  1. extract (timed streams use SciPy):
+       uv run --no-project --with numpy --with scipy --with pillow python scripts/content/water/stflip_bake.py extract \
            --site ~/gothic-ai/st-flip/xardas_site \
            --cache ~/gothic-ai/st-flip/xardas_smoke/cache \
            --start-frame 70 --end-frame 120 \
@@ -22,6 +22,7 @@ import argparse
 import json
 import math
 import re
+import shutil
 import struct
 import sys
 import zlib
@@ -266,6 +267,16 @@ def cmd_extract(args: argparse.Namespace) -> int:
 
     print(f"[extract] Using {len(selected)} frames in [{selected[0][0]}..{selected[-1][0]}] (stride={args.stride})")
 
+    run = cache_dir.parent / "run_meta.json"
+    sample_fps = None
+    run_info = {}
+    if run.exists():
+        from stflip_streams import source_ids
+        run_info = json.loads(run.read_text())
+        sample_fps = float(run_info["fps"]) / max(1, args.stride)
+        if not 0 < sample_fps <= 240 or any(b[0]-a[0] != max(1, args.stride) for a, b in zip(selected, selected[1:])):
+            raise ValueError("Invalid ST-FLIP sample timing")
+
     # Load original geometry for bounds & profile comparison
     rock_v = load_obj_vertices(site_dir / "collider_rock.obj")
     orig_wf_v = load_obj_vertices(site_dir / "orig_waterfall.obj")
@@ -291,6 +302,8 @@ def cmd_extract(args: argparse.Namespace) -> int:
         pos = d["positions"].astype(np.float32)
         vel = d["velocities"].astype(np.float32)
         src = d["attr_source"]
+        if run_info:
+            src = source_ids(src, run_info)
         total_liquid_frames += 1
 
         # Falling stream: all inflow particles (src >= 1; multi-stream waterfalls use 1, 2, ...)
@@ -986,6 +999,24 @@ def cmd_extract(args: argparse.Namespace) -> int:
     vat_rms_cm = float(np.sqrt(np.mean(vat_disp_mag ** 2)))
     vat_p95_cm = float(np.percentile(vat_disp_mag, 95.0))
     vat_fps = 24.0
+    if sample_fps is not None:
+        from stflip_streams import extract_streams, pool_grid, write_profiles, write_spray
+        if n_src_frames < 4:
+            raise ValueError("At least four ST-FLIP frames are required")
+        if len(wf_vel_list) != len(frame_wf_data):
+            raise ValueError("Empty falling-water frame in ST-FLIP cache")
+        vat_fps = n_vat_frames * sample_fps / period
+        if vat_fps > 120:
+            raise ValueError("ST-FLIP loop is too short for the material playback rate")
+        streams = extract_streams(wf_pts, wf_vel, wf_src, origin_m, z_max_sheet, sample_fps)
+        streams["pool"], streams["mask"] = pool_grid(
+            site_dir / "orig_pool.obj", (bowl_cx, bowl_cy), bowl_radius, origin_m)
+        write_profiles(streams, ((p, ids, v, w) for (p, ids), v, w in
+                                 zip(frame_wf_data, wf_vel_list, frame_ww_data)),
+                       origin_m, out_dir / "streams.flow", run_info.get("dx_m", .225))
+        write_spray((cache_dir / f"stflip_ww_{i:06d}.npz" for i, _ in selected),
+                    streams, origin_m, out_dir / "streams.spray")
+        (out_dir / "streams.json").write_text(json.dumps(streams, allow_nan=False))
 
     # Derive legacy-compatible strand_specs metadata (used by ledge-impact rock probe & hotspots summary)
     strand_specs = []
@@ -1715,6 +1746,8 @@ def cmd_extract(args: argparse.Namespace) -> int:
     )
 
     hotspots = {
+        "site": {k: meta[k] for k in ("site_id", "box_gothic_m", "pool_material", "waterfall_material") if k in meta},
+        "streams": sample_fps is not None,
         "frames_used": [selected[0][0], selected[-1][0]],
         "frame_count": len(selected),
         "stream_samples": int(len(wf_pts)),
@@ -2247,8 +2280,76 @@ def cmd_pack(args: argparse.Namespace) -> int:
     _, _, _, _, _, write_dds = load_dds_tools()
 
     tex_size = args.tex_size
-    mat_dir = out_root / "materials" / "xardas-waterfall"
+    slug = site_meta.get("site_id", "xardas")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", slug):
+        raise ValueError("Invalid waterfall site_id")
+    extra = slug != "xardas"
+    if slug != hotspots.get("site", {}).get("site_id", "xardas"):
+        raise ValueError("Waterfall site and baked data do not match")
+    if extra and not hotspots.get("streams"):
+        raise ValueError("Additional sites require stream data")
+    mat_dir = out_root / "materials" / f"{slug}-waterfall"
     mat_dir.mkdir(parents=True, exist_ok=True)
+
+    bowl_vu_u = resize_bilinear(baked["bowl_vu"], tex_size, tex_size)
+    bowl_vv_u = resize_bilinear(baked["bowl_vv"], tex_size, tex_size)
+    bowl_rgba = np.stack((
+        0.5 + 0.5 * bowl_vu_u,
+        0.5 + 0.5 * bowl_vv_u,
+        resize_bilinear(baked["bowl_foam"], tex_size, tex_size),
+        resize_bilinear(baked["bowl_edge"], tex_size, tex_size),
+    ), axis=2)
+    write_dds_dxt5_linear(mat_dir / "bowl_flow.dds", bowl_rgba)
+
+    bowl_albedo, bowl_normal = make_bowl_detail_maps(tex_size)
+    write_dds(mat_dir / "bowl_albedo.dds", bowl_albedo)
+    write_dds(mat_dir / "bowl_normal.dds", bowl_normal, normal=True)
+    mat_index_path = out_root / "materials" / "materials.json"
+    mat_index = json.loads(mat_index_path.read_text()) if mat_index_path.exists() else {}
+    bowl_entry = {
+        "albedo": f"{slug}-waterfall/bowl_albedo.dds",
+        "normal": f"{slug}-waterfall/bowl_normal.dds",
+        "water": {
+            "kind": "lake",
+            "flow": f"{slug}-waterfall/bowl_flow.dds",
+            "flow_speed": 0.92,
+            "flow_distort": 1.10,
+            "detail_uv_scale": 8.5,
+            "wave_scale": 0.50,
+            "foam_strength": 1.18,
+            "roughness": 0.12,
+            "indoor_sky_vis": 1.0,
+            "absorption": [4.2, 1.8, 1.0],
+            "absorption_depth_cm": 4200.0,
+            "boil_height_cm": 68.0,
+            "foam_scatter": 0.80,
+        },
+    }
+    has_surface = False
+    if hotspots.get("streams"):
+        stream_path = out_root / "worlds" / site_meta["world"] / "waterfall-streams.json"
+        bowl_entry["water"]["boil_height_cm"] = 0.0
+        if extra:
+            stream_path = stream_path.parent / "waterfall-streams.d" / f"{slug}.json"
+        stream_path.parent.mkdir(parents=True, exist_ok=True)
+        stream_path.write_bytes((baked_dir / "streams.json").read_bytes())
+        stream_path.with_suffix(".flow").write_bytes((baked_dir / "streams.flow").read_bytes())
+        metadata = json.loads(stream_path.read_text())
+        has_surface = "surface" in metadata
+        if has_surface:
+            # The runtime now emits foam at each landing. Keep the time-averaged
+            # bowl map as residual aeration, without a second white core.
+            bowl_entry["water"]["foam_strength"] = 0.24
+        for part in ("spray", "surface"):
+            if part in metadata:
+                shutil.copyfile(baked_dir / f"streams.{part}", stream_path.with_suffix(f".{part}"))
+    mat_index[f"OWN_WFALL_{slug.upper()}_BOWL.TGA"] = bowl_entry
+    if extra:
+        if args.preview or args.atlases:
+            raise ValueError("Legacy sheet previews and atlases require the original site")
+        mat_index_path.write_text(json.dumps(mat_index, indent=2) + "\n")
+        pack_world(site_meta, hotspots, baked_dir, out_root, slug, has_surface)
+        return 0
 
     # 1. Upsample & pack centered single-strand sheet flowmap (512x512 DXT5 linear RGBA)
     #    Because mainWaterfall samples textureOrm at (localU, uv.y) per strand (localU=0.5 is strand centerline),
@@ -2266,16 +2367,6 @@ def cmd_pack(args: argparse.Namespace) -> int:
     write_dds_dxt5_linear(mat_dir / "wfall_flow.dds", sheet_rgba)
 
     # 2. Upsample & pack plunge-pool bowl flowmap, crown flowmap, and 3D splash-collar flowmap
-    bowl_vu_u = resize_bilinear(baked["bowl_vu"], tex_size, tex_size)
-    bowl_vv_u = resize_bilinear(baked["bowl_vv"], tex_size, tex_size)
-    bowl_rgba = np.stack((
-        0.5 + 0.5 * bowl_vu_u,
-        0.5 + 0.5 * bowl_vv_u,
-        resize_bilinear(baked["bowl_foam"], tex_size, tex_size),
-        resize_bilinear(baked["bowl_edge"], tex_size, tex_size),
-    ), axis=2)
-    write_dds_dxt5_linear(mat_dir / "bowl_flow.dds", bowl_rgba)
-
     crown_foam_src = baked["crown_foam"] if "crown_foam" in baked else baked["bowl_foam"]
     crown_edge_src = baked["crown_edge"] if "crown_edge" in baked else baked["bowl_edge"]
     crown_rgba = np.stack((
@@ -2300,12 +2391,9 @@ def cmd_pack(args: argparse.Namespace) -> int:
     # 3. Bowl detail maps + droplet sprite + wet cliff rock PBR.
     # CRITICAL (R2/R3): Preserve M2's 5 Cycles OptiX .dds textures (wfall_albedo, wfall_normal,
     # wfall_mist_fb, wfall_splash_fb, wfall_cascade_fb) — NEVER overwrite them with NumPy maps!
-    bowl_albedo, bowl_normal = make_bowl_detail_maps(tex_size)
     mist_rgba, drop_rgba = make_mist_and_droplet_sprites(min(256, tex_size), min(128, tex_size))
     wet_albedo, wet_normal, wet_orm = make_wet_rock_maps(tex_size)
 
-    write_dds(mat_dir / "bowl_albedo.dds", bowl_albedo)
-    write_dds(mat_dir / "bowl_normal.dds", bowl_normal, normal=True)
     write_dds_dxt5_linear(mat_dir / "wfall_mist.dds", mist_rgba)
     write_dds_dxt5_linear(mat_dir / "wfall_droplet.dds", drop_rgba)
     write_dds(mat_dir / "wetrock_albedo.dds", wet_albedo)
@@ -2400,8 +2488,6 @@ def cmd_pack(args: argparse.Namespace) -> int:
             print(f"[pack] Wrote VAT preview: {prev_vat}")
 
     # 4. Write materials/materials.json (preserve unrelated keys if present, drop stale OWN_WFALL_CASCADE_FB.TGA)
-    mat_index_path = out_root / "materials" / "materials.json"
-    mat_index = json.loads(mat_index_path.read_text()) if mat_index_path.exists() else {}
     mat_index.pop("OWN_WFALL_CASCADE_FB.TGA", None)
     wfall_entry = {
         "albedo": "xardas-waterfall/wfall_albedo.dds",
@@ -2506,32 +2592,16 @@ def cmd_pack(args: argparse.Namespace) -> int:
             "curl_warp": 0.22,
         },
     }
-    bowl_entry = {
-        "albedo": "xardas-waterfall/bowl_albedo.dds",
-        "normal": "xardas-waterfall/bowl_normal.dds",
-        "water": {
-            "kind": "lake",
-            "flow": "xardas-waterfall/bowl_flow.dds",
-            "flow_speed": 0.92,
-            "flow_distort": 1.10,
-            "detail_uv_scale": 8.5,
-            "wave_scale": 0.50,
-            "foam_strength": 1.18,
-            "roughness": 0.12,
-            "indoor_sky_vis": 1.0,
-            "absorption": [4.2, 1.8, 1.0],
-            "absorption_depth_cm": 4200.0,
-            "boil_height_cm": 68.0,
-            "foam_scatter": 0.80,
-        },
-    }
     # Primary ST-FLIP strands + veil + stepped crest + rock trickles + 3D splash collar + bowl + wet rock + PFX
+    if hotspots.get("streams"):
+        # Retain the crest and rock trickles, replace both overlapping shells.
+        for entry in (wfall_entry, veil_entry, collar_entry):
+            entry["water"]["opacity"] = 0.0
     mat_index["OWN_WFALL_XARDAS_01.TGA"] = wfall_entry
     mat_index["OWN_WFALL_XARDAS_VEIL.TGA"] = veil_entry
     mat_index["OWN_WFALL_XARDAS_CROWN.TGA"] = crown_entry
     mat_index["OWN_WFALL_XARDAS_TRICKLE.TGA"] = trickle_entry
     mat_index["OWN_WFALL_XARDAS_COLLAR.TGA"] = collar_entry
-    mat_index["OWN_WFALL_XARDAS_BOWL.TGA"] = bowl_entry
     mat_index["OWN_WFALL_WETROCK_01.TGA"] = {
         "albedo": "xardas-waterfall/wetrock_albedo.dds",
         "normal": "xardas-waterfall/wetrock_normal.dds",
@@ -2835,7 +2905,20 @@ def cmd_pack(args: argparse.Namespace) -> int:
     }
     (pfx_dir / "waterfalls.json").write_text(json.dumps(pfx_doc, indent=2) + "\n")
 
-    # 6. Write worlds/NEWWORLD/vobs.d/xardas_waterfall.json & wet-zones.d/xardas_waterfall.json
+    pack_world(site_meta, hotspots, baked_dir, out_root, slug, has_surface)
+    print(f"[pack] Staged content in {out_root}:")
+    print(f"  - materials/xardas-waterfall/{{wfall_flow,bowl_flow,crown_flow,collar_flow,wfall_normal,wfall_albedo,bowl_normal,bowl_albedo}}.dds ({tex_size}x{tex_size})")
+    print(f"  - flipbooks: splash={has_splash_fb}, mist={has_mist_fb}")
+    print(f"  - materials/materials.json ({len(mat_index)} entries)")
+    print(f"  - particles.d/waterfalls.json ({len(pfx_doc['effects'])} effects)")
+    if args.preview:
+        render_preview(Path(args.preview).expanduser().resolve(), baked, hotspots, site_meta, wfall_albedo, wfall_normal)
+    return 0
+
+
+def pack_world(site_meta, hotspots, baked_dir, out_root, slug, has_surface):
+    extra = slug != "xardas"
+    # 6. Write worlds/NEWWORLD/vobs.d/{slug}_waterfall.json & wet-zones.d/{slug}_waterfall.json
     # Remove legacy 2D waterfall decals AND standing duckweed/pondgrass inside the boiling plunge pool (keep 250/252/263 calm-shore waterlilies).
     vobs_dir = out_root / "worlds" / site_meta["world"] / "vobs.d"
     vobs_dir.mkdir(parents=True, exist_ok=True)
@@ -2843,7 +2926,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
     remove.extend(site_meta.get("remove_placements", []))
     if "remove_vobs" in site_meta or any(not isinstance(key, str) or not key for key in remove):
         raise ValueError("Expected placement keys. Re-export the waterfall site from scene.json.")
-    if site_meta.get("world") == "NEWWORLD" and "4_-4" in site_meta.get("chunks", []):
+    if not extra and site_meta.get("world") == "NEWWORLD" and "4_-4" in site_meta.get("chunks", []):
         remove.extend(["NEWWORLD.ZEN/base_gothic/249", "NEWWORLD.ZEN/base_gothic/255", "NEWWORLD.ZEN/base_gothic/258"])
     remove_keys = sorted(set(remove))
     vob_layer = {
@@ -2857,18 +2940,23 @@ def cmd_pack(args: argparse.Namespace) -> int:
                 "yaw_deg": float(em.get("yaw_deg", 0.0)),
                 "pfx": em["pfx"],
             }
-            for em in hotspots["emitters"]
+            for em in hotspots["emitters"] if not extra
+            # The animated surface already emits mist at the moving impact.
+            if not has_surface or em["pfx"] != "OWN_WFALL_MIST"
+            if not hotspots.get("streams") or em["pfx"] not in ("OWN_WFALL_SPLASH", "OWN_WFALL_SPRAY", "OWN_WFALL_EDGE_WISP")
         ],
     }
-    (vobs_dir / "xardas_waterfall.json").write_text(json.dumps(vob_layer, indent=2) + "\n")
+    (vobs_dir / f"{slug}_waterfall.json").write_text(json.dumps(vob_layer, indent=2) + "\n")
 
     wet_zones = hotspots.get("wet_zones", [])
+    if extra:
+        wet_zones = [dict(z, name=slug + "-" + z["name"].removeprefix("xardas-")) for z in wet_zones]
     if wet_zones:
         wz_dir = out_root / "worlds" / site_meta["world"] / "wet-zones.d"
         wz_dir.mkdir(parents=True, exist_ok=True)
-        (wz_dir / "xardas_waterfall.json").write_text(json.dumps({"format": 1, "zones": wet_zones}, indent=2) + "\n")
+        (wz_dir / f"{slug}_waterfall.json").write_text(json.dumps({"format": 1, "zones": wet_zones}, indent=2) + "\n")
 
-    # 6b. Write worlds/<WORLD>/water-fields.d/xardas_waterfall.{json,wvf} (Block B: Jolt 3D velocity field)
+    # 6b. Write worlds/<WORLD>/water-fields.d/{slug}_waterfall.{json,wvf} (Block B: Jolt 3D velocity field)
     vf_npz_path = baked_dir / "water_velocity_field.npz"
     has_vf = False
     if vf_npz_path.is_file():
@@ -2881,12 +2969,12 @@ def cmd_pack(args: argparse.Namespace) -> int:
         wf_dir = out_root / "worlds" / site_meta["world"] / "water-fields.d"
         wf_dir.mkdir(parents=True, exist_ok=True)
         q_i16 = np.rint(np.clip(vf_vel / max(vf_max_spd, 1e-4), -1.0, 1.0) * 32767.0).astype("<i2")
-        (wf_dir / "xardas_waterfall.wvf").write_bytes(q_i16.tobytes())
+        (wf_dir / f"{slug}_waterfall.wvf").write_bytes(q_i16.tobytes())
         vf_doc = {
             "format": 1,
             "volumes": [
                 {
-                    "name": "xardas-waterfall",
+                    "name": f"{slug}-waterfall",
                     "min_cm": vf_min,
                     "max_cm": vf_max,
                     "dims": vf_dims_l,
@@ -2894,16 +2982,17 @@ def cmd_pack(args: argparse.Namespace) -> int:
                     "strength": 1.0,
                     "npc_scale": 0.75,
                     "air_drag": 0.85,
-                    "data": "xardas_waterfall.wvf",
+                    "data": f"{slug}_waterfall.wvf",
                 }
             ],
         }
-        (wf_dir / "xardas_waterfall.json").write_text(json.dumps(vf_doc, indent=2) + "\n")
+        (wf_dir / f"{slug}_waterfall.json").write_text(json.dumps(vf_doc, indent=2) + "\n")
         has_vf = True
 
     # 7. Copy envelope meshes & hotspots into staging/baked/ for world_edit.py
-    import shutil
     staged_baked = out_root / "baked"
+    if extra:
+        staged_baked = staged_baked / slug
     staged_baked.mkdir(parents=True, exist_ok=True)
     for fname in ("envelope_sheet_world.obj", "envelope_sheet_local.obj",
                   "envelope_veil_world.obj", "envelope_veil_local.obj",
@@ -2916,19 +3005,10 @@ def cmd_pack(args: argparse.Namespace) -> int:
         if src.is_file():
             shutil.copy2(src, staged_baked / fname)
 
-    print(f"[pack] Staged content in {out_root}:")
-    print(f"  - materials/xardas-waterfall/{{wfall_flow,bowl_flow,crown_flow,collar_flow,wfall_normal,wfall_albedo,bowl_normal,bowl_albedo}}.dds ({tex_size}x{tex_size})")
-    print(f"  - flipbooks: splash={has_splash_fb}, mist={has_mist_fb}")
-    print(f"  - materials/materials.json ({len(mat_index)} entries)")
-    print(f"  - particles.d/waterfalls.json ({len(pfx_doc['effects'])} effects)")
-    print(f"  - worlds/{site_meta['world']}/vobs.d/xardas_waterfall.json (remove={len(remove_keys)}, add={len(vob_layer['add'])})")
-    print(f"  - worlds/{site_meta['world']}/wet-zones.d/xardas_waterfall.json ({len(wet_zones)} zones)")
+    print(f"  - worlds/{site_meta['world']}/vobs.d/{slug}_waterfall.json (remove={len(remove_keys)}, add={len(vob_layer['add'])})")
+    print(f"  - worlds/{site_meta['world']}/wet-zones.d/{slug}_waterfall.json ({len(wet_zones)} zones)")
     if has_vf:
-        print(f"  - worlds/{site_meta['world']}/water-fields.d/xardas_waterfall.{{json,wvf}} ({vf_dims_l}, max={vf_max_spd:.2f} m/s)")
-
-    if args.preview:
-        render_preview(Path(args.preview).expanduser().resolve(), baked, hotspots, site_meta, wfall_albedo, wfall_normal)
-    return 0
+        print(f"  - worlds/{site_meta['world']}/water-fields.d/{slug}_waterfall.{{json,wvf}} ({vf_dims_l}, max={vf_max_spd:.2f} m/s)")
 
 
 def main() -> int:

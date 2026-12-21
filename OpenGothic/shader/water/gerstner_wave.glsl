@@ -92,6 +92,9 @@ Wave wave(vec3 pos, float minLength, const int iterations, const float amplitude
   float iter   = 0.0;
   float weight = 1.0;
 
+#ifdef WATER_UNROLL
+  [[unroll]]
+#endif
   for(int i=0; i<iterations; i++) {
     const float octaveFade = 1.0 - smoothstep(1.0, 2.0, freq*minLength);
     if(octaveFade<=0.0)

@@ -15,13 +15,13 @@ layout(binding = 0, std140) uniform UboScene {
   SceneDesc scene;
   };
 
-layout(binding = 1) uniform sampler2D  reflMip0;    // full-res temporally accumulated smooth reflection
+layout(binding = 1) uniform sampler2D  reflMip0;    // trace-resolution temporally accumulated smooth reflection
 layout(binding = 2) uniform sampler2D  gbufDiffuse; // shared with water_reflection.mesh
 layout(binding = 3) uniform usampler2D gbufNormal;  // actual bumpy Gerstner wave normal
 layout(binding = 4) uniform sampler2D  gbufDepth;   // water depth
 layout(binding = 5) uniform sampler2D  waterReflRaw;// a: current frame rayT (cm)
-layout(binding = 6) uniform sampler2D  reflMip1;    // half-res water-masked mip
-layout(binding = 7) uniform sampler2D  reflMip2;    // quarter-res water-masked mip
+layout(binding = 6) uniform sampler2D  reflMip1;    // first water-masked mip
+layout(binding = 7) uniform sampler2D  reflMip2;    // second water-masked mip
 
 const float SkyRayT = 25000.0;
 
@@ -44,11 +44,7 @@ bool sampleSafe(sampler2D tex, vec2 uv, out vec3 rgb) {
   return false;
   }
 
-vec3 samplePyramid(vec2 uv, float mip, vec3 fallbackRgb) {
-  vec3 c0 = fallbackRgb;
-  const bool ok0 = sampleSafe(reflMip0, uv, c0);
-  if(!ok0)
-    return fallbackRgb;
+vec3 samplePyramid(vec2 uv, float mip, vec3 c0) {
   if(mip <= 0.01)
     return c0;
 
@@ -70,7 +66,10 @@ void main() {
   if(!isGBufWater(diff.a))
     discard;
 
-  const vec4 center = texelFetch(reflMip0, fragCoord, 0);
+  const ivec2 rawSz = textureSize(waterReflRaw,0);
+  const bool halfRes = rawSz!=textureSize(gbufDiffuse,0);
+  const ivec2 rawCoord = halfRes ? fragCoord/2 : fragCoord;
+  const vec4 center = texelFetch(reflMip0, rawCoord, 0);
   if(center.a < 0.5)
     discard;
 
@@ -88,10 +87,6 @@ void main() {
   if(f <= 0.0001)
     discard;
 
-  const ivec2 rawSz    = textureSize(waterReflRaw, 0);
-  const ivec2 rawCoord = (rawSz == textureSize(gbufDiffuse, 0))
-      ? fragCoord
-      : clamp(fragCoord >> 1, ivec2(0), rawSz - ivec2(1));
   const float rawRayT  = texelFetch(waterReflRaw, rawCoord, 0).a;
   const float rayT     = rawRayT > 0.0 ? rawRayT : SkyRayT;
 
@@ -132,11 +127,8 @@ void main() {
   // Quad-uniform check: compute exact Jacobian minification mip only when all 4 pixels in the 2x2
   // quad are valid water pixels (zero derivative spikes at shorelines, zero blur on flat water).
   const ivec2 q00 = fragCoord & ~ivec2(1);
-  const bool  quadAllWater =
-    texelFetch(reflMip0, q00 + ivec2(0, 0), 0).a >= 0.5 &&
-    texelFetch(reflMip0, q00 + ivec2(1, 0), 0).a >= 0.5 &&
-    texelFetch(reflMip0, q00 + ivec2(0, 1), 0).a >= 0.5 &&
-    texelFetch(reflMip0, q00 + ivec2(1, 1), 0).a >= 0.5;
+  const vec2 quadUv = vec2(q00 + 1) * scene.screenResInv;
+  const bool quadAllWater = all(greaterThanEqual(textureGather(reflMip0,quadUv,3),vec4(.5)));
 
   float mip = 0.0;
   if(quadAllWater) {
@@ -157,15 +149,25 @@ void main() {
     for(int step = 0; step < 4; ++step) {
       const float mid = 0.5 * (lo + hi);
       const vec2  tryUv = clamp(uv + offset * mid, vec2(0.001), vec2(0.999));
-      if(sampleSafe(reflMip0, tryUv, probe))
+      vec3 candidate;
+      if(sampleSafe(reflMip0,tryUv,candidate)) {
         lo = mid;
-      else
+        sampleUv = tryUv;
+        probe = candidate;
+        } else {
         hi = mid;
+        }
       }
-    sampleUv = clamp(uv + offset * lo, vec2(0.001), vec2(0.999));
+    if(lo==0.) {
+      sampleUv = clamp(uv,vec2(.001),vec2(.999));
+      if(!sampleSafe(reflMip0,sampleUv,probe)) {
+        probe = center.rgb;
+        mip = 0.;
+        }
+      }
     }
 
-  const vec3  reflColor = samplePyramid(sampleUv, mip, center.rgb);
+  const vec3  reflColor = samplePyramid(sampleUv,mip,probe);
   // When VF2_WATER_SHORE, VF2_WATERFALLS, VF2_RIVER_FLOW or EnvField is enabled, mainWater packs reflMask in gbufDiffuse.r.
   const float reflMask  = (((scene.viewFlags2 & (VF2_WATER_SHORE | VF2_WATERFALLS | VF2_RIVER_FLOW)) != 0u) || scene.envField.w > 0.0) ? diff.r : 1.0;
   outColor = vec4(max(reflColor, vec3(0.0)) * WaterAlbedo * (f * reflMask), 0.0);

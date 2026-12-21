@@ -33,6 +33,8 @@ jobs:
         id: python
         with:
           python-version: "3.12"
+      - name: Verify the world pin without private game data
+        run: python3 scripts/content/world/world_lock.py "$HEAD_SHA"
       - name: Check commit addresses
         run: |
           # Use the base's checker so a PR cannot loosen its own check; before it lands, use the PR's.

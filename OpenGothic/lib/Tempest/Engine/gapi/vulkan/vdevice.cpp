@@ -200,6 +200,8 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
   if(props.hasDynRendering) {
     rqExt.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
     }
+  if(props.hasCoarseShading)
+    rqExt.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
   if(props.hasBarycentrics) {
     rqExt.push_back(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
     }
@@ -348,6 +350,12 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
       indexingFeatures.pNext = features.pNext;
       features.pNext = &indexingFeatures;
       }
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR rate = {};
+    if(props.hasCoarseShading) {
+      rate.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR;
+      rate.pNext = features.pNext;
+      features.pNext = &rate;
+      }
     if(props.hasBarycentrics) {
       barycentricsFeatures.pNext = features.pNext;
       features.pNext = &barycentricsFeatures;
@@ -375,6 +383,9 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
     auto vkGetPhysicalDeviceFeatures2 = PFN_vkGetPhysicalDeviceFeatures2(vkGetInstanceProcAddr(instance,"vkGetPhysicalDeviceFeatures2KHR"));
 
     vkGetPhysicalDeviceFeatures2(pdev, &features);
+    rate.primitiveFragmentShadingRate  = VK_FALSE;
+    rate.attachmentFragmentShadingRate = VK_FALSE;
+    props.hasCoarseShading = rate.pipelineFragmentShadingRate==VK_TRUE;
     bdaFeatures.bufferDeviceAddressCaptureReplay  = VK_FALSE;
     bdaFeatures.bufferDeviceAddressMultiDevice    = VK_FALSE;
     asFeatures.accelerationStructureCaptureReplay = VK_FALSE;
@@ -564,6 +575,24 @@ void VDevice::deviceProps(VkInstance instance, const bool hasDeviceFeatures2, Vk
 
   VkPhysicalDeviceProperties prop = {};
   vkGetPhysicalDeviceProperties(physicalDevice, &prop);
+  // Vulkan 1.2 supplies the render-pass dependencies of KHR_fragment_shading_rate.
+  if(hasDeviceFeatures2 && prop.apiVersion>=VK_API_VERSION_1_2 &&
+     extensionSupport(ext,VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+    auto rates = PFN_vkGetPhysicalDeviceFragmentShadingRatesKHR(vkGetInstanceProcAddr(instance,"vkGetPhysicalDeviceFragmentShadingRatesKHR"));
+    uint32_t count = 0;
+    if(rates!=nullptr && rates(physicalDevice,&count,nullptr)==VK_SUCCESS && count>0) {
+      std::vector<VkPhysicalDeviceFragmentShadingRateKHR> sizes(count);
+      for(auto& s:sizes)
+        s.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_KHR;
+      if(rates(physicalDevice,&count,sizes.data())==VK_SUCCESS)
+        for(const auto& s:sizes) {
+          if(s.fragmentSize.height!=2 || (s.sampleCounts & VK_SAMPLE_COUNT_1_BIT)==0)
+            continue;
+          props.hasCoarseShading |= s.fragmentSize.width==2;
+          props.hasWideShading   |= s.fragmentSize.width==4;
+          }
+      }
+    }
   props.nonCoherentAtomSize = size_t(prop.limits.nonCoherentAtomSize);
   if(props.nonCoherentAtomSize==0)
     props.nonCoherentAtomSize=1;

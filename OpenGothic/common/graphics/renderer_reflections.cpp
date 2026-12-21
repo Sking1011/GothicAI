@@ -251,7 +251,7 @@ void Renderer::drawReflections(Encoder<CommandBuffer>& cmd, const WorldView& wvi
   const Size sz      = gbufDiffuse.size();
   const auto hs      = Reflections::halfResolution(uint32_t(sz.w), uint32_t(sz.h));
   const Size rawSz   = halfRes ? Size(int(hs.w), int(hs.h)) : sz;
-  const bool resized = waterRefl.history[0].size()!=sz || waterRefl.history[1].size()!=sz;
+  const bool resized = waterRefl.history[0].size()!=rawSz || waterRefl.history[1].size()!=rawSz;
   const bool resetHist = !waterRefl.valid || resized || !camHistory.continuous ||
                          waterRefl.lastMode!=int32_t(mode) || waterRefl.lastHalfRes!=halfRes;
   if(resetHist)
@@ -259,13 +259,13 @@ void Renderer::drawReflections(Encoder<CommandBuffer>& cmd, const WorldView& wvi
   const uint32_t phase = waterRefl.frame & 3u;
 
   auto  rawSlot  = transientPool.acquire(TextureFormat::RGBA16F, rawSz, "waterRefl.raw");
-  auto  mip1Slot = transientPool.acquire(TextureFormat::RGBA16F, Size(std::max(sz.w/2, 1), std::max(sz.h/2, 1)), "waterRefl.mip1");
-  auto  mip2Slot = transientPool.acquire(TextureFormat::RGBA16F, Size(std::max(sz.w/4, 1), std::max(sz.h/4, 1)), "waterRefl.mip2");
+  auto  mip1Slot = transientPool.acquire(TextureFormat::RGBA16F, Size(std::max(rawSz.w/2, 1), std::max(rawSz.h/2, 1)), "waterRefl.mip1");
+  auto  mip2Slot = transientPool.acquire(TextureFormat::RGBA16F, Size(std::max(rawSz.w/4, 1), std::max(rawSz.h/4, 1)), "waterRefl.mip2");
   auto& raw   = rawSlot.attachment();
   auto& mip1  = mip1Slot.attachment();
   auto& mip2  = mip2Slot.attachment();
-  auto& hist0 = usesAttachment(waterRefl.history[0], TextureFormat::RGBA16F, sz);
-  auto& hist1 = usesAttachment(waterRefl.history[1], TextureFormat::RGBA16F, sz);
+  auto& hist0 = usesAttachment(waterRefl.history[0], TextureFormat::RGBA16F, rawSz);
+  auto& hist1 = usesAttachment(waterRefl.history[1], TextureFormat::RGBA16F, rawSz);
   (void)hist0; (void)hist1;
 
   // Pass 1: coherent smooth-plane water reflection trace (1 ray/px + Halton jitter -> radiance.rgb, rayT).
@@ -339,14 +339,14 @@ void Renderer::drawReflections(Encoder<CommandBuffer>& cmd, const WorldView& wvi
   cmd.setBinding(2, gbufDiffuse, Sampler::nearest (ClampMode::ClampToEdge));
   cmd.setBinding(3, prevHist,    Sampler::bilinear(ClampMode::ClampToEdge));
   cmd.setBinding(4, zbuffer,     Sampler::nearest (ClampMode::ClampToEdge));
-  cmd.setPipeline(shaders.waterReflectionTaa);
+  cmd.setPipeline(halfRes ? shaders.waterReflectionTaaHalf : shaders.waterReflectionTaa);
   if(Shaders::options().doMeshShading) {
-    cmd.dispatchMeshThreads(sz);
+    cmd.dispatchMeshThreads(rawSz);
     } else {
     cmd.draw(nullptr, 0, 3);
     }
 
-  // Pass 3: water-masked 2-level mip pyramid (half and quarter res, zero dark-shoreline bleed).
+  // Pass 3: downsample the masked history at the trace resolution.
   cmd.setDebugMarker("Reflections-mip");
   cmd.setFramebuffer({{mip1, Tempest::Discard, Tempest::Preserve}});
   cmd.setBinding(0, nextHist, Sampler::nearest(ClampMode::ClampToEdge));

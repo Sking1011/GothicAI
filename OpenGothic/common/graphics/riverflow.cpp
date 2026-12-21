@@ -736,7 +736,7 @@ void RiverSystem::update(const Tempest::Vec3& camPos, uint64_t tickCount, bool e
     curFlow.active = false;
     releaseSimResources();
     builtEpoch = curEpoch;
-    hasBuilt   = true;
+    hasBuilt   = false;
     lastTick   = tickCount;
     return;
     }
@@ -745,9 +745,19 @@ void RiverSystem::update(const Tempest::Vec3& camPos, uint64_t tickCount, bool e
   const float dx = camPos.x - lastFlowCamX;
   const float dz = camPos.z - lastFlowCamZ;
   const bool moved = !hasBuilt || (dx * dx + dz * dz >= FlowRecenterCm * FlowRecenterCm);
-  if(moved || builtEpoch != curEpoch) {
+  const bool ready=pending.valid() && pending.wait_for(std::chrono::seconds(0))==std::future_status::ready;
+  if(ready || (!pending.valid() && (moved || builtEpoch!=curEpoch))) {
+    const bool completed=pending.valid();
+    FlowMap result;
+    if(completed)
+      result=pending.get();
     float ox = 0.f, oz = 0.f;
     snapFlowOrigin(camPos.x, camPos.z, ox, oz);
+    // Accept a finished tile within its normal recenter radius while moving.
+    if(completed && std::hypot(ox-result.ox,oz-result.oz)<FlowRecenterCm) {
+      ox=result.ox;
+      oz=result.oz;
+      }
 
     std::vector<Tri>         localWater;
     std::vector<ObstacleTri> localObs;
@@ -773,28 +783,40 @@ void RiverSystem::update(const Tempest::Vec3& camPos, uint64_t tickCount, bool e
       curEpoch = dataEpoch;
     }
 
-    lastFlowCamX = camPos.x;
-    lastFlowCamZ = camPos.z;
-    builtEpoch   = curEpoch;
-    hasBuilt     = true;
-
-    if(localWater.empty()) {
-      curFlow.active = false;
-      waterYGrid.clear();
+    auto matches=[&](const FlowMap& map) {
+      return map.ox==ox && map.oz==oz && map.geometry.water==localWater && map.geometry.obstacles==localObs;
+      };
+    const bool reuse=hasBuilt && matches(built);
+    if(!localWater.empty() && !reuse && !matches(result)) {
+      FlowMap next;
+      next.ox=ox;
+      next.oz=oz;
+      next.geometry.water=std::move(localWater);
+      next.geometry.obstacles=std::move(localObs);
+      pending=std::async(std::launch::async,[map=std::move(next)]() mutable {
+        map.active=rasterizeFlowField(map.geometry.water,map.geometry.obstacles,map.ox,map.oz,map.pixels,map.heights);
+        return std::move(map);
+        });
       } else {
-      const bool hasWater = rasterizeFlowField(localWater, localObs, ox, oz, stagingRgba8, waterYGrid);
-      if(hasWater) {
-        Tempest::Pixmap pm(uint32_t(FlowGridSize), uint32_t(FlowGridSize), Tempest::TextureFormat::RGBA8);
-        std::memcpy(pm.data(), stagingRgba8.data(), stagingRgba8.size());
-        const uint32_t nextSlot = (flowTexSlot + 1u) % 3u;
-        flowTexRing[nextSlot] = Resources::device().texture(pm, false);
-        flowTexSlot = nextSlot;
-        curFlow.active    = !flowTexRing[flowTexSlot].isEmpty();
-        curFlow.originX   = ox;
-        curFlow.originZ   = oz;
-        curFlow.invExtent = 1.f / FlowExtentCm;
-        } else {
-        curFlow.active = false;
+      lastFlowCamX = ox + FlowExtentCm * 0.5f;
+      lastFlowCamZ = oz + FlowExtentCm * 0.5f;
+      builtEpoch   = curEpoch;
+      hasBuilt     = true;
+      if(!reuse) {
+        built=localWater.empty() ? FlowMap{} : std::move(result);
+        curFlow.active=false;
+        waterYGrid=std::move(built.heights);
+        if(built.active) {
+          Tempest::Pixmap pm(uint32_t(FlowGridSize),uint32_t(FlowGridSize),Tempest::TextureFormat::RGBA8);
+          std::memcpy(pm.data(),built.pixels.data(),built.pixels.size());
+          const uint32_t nextSlot=(flowTexSlot+1u)%3u;
+          flowTexRing[nextSlot]=Resources::device().texture(pm,false);
+          flowTexSlot=nextSlot;
+          curFlow.active=!flowTexRing[flowTexSlot].isEmpty();
+          curFlow.originX=ox;
+          curFlow.originZ=oz;
+          curFlow.invExtent=1.f/FlowExtentCm;
+          }
         }
       }
     }

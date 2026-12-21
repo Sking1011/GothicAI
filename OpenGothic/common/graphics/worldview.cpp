@@ -1299,7 +1299,8 @@ WorldView::WorldView(std::pair<Vec3,Vec3> bounds, std::string_view skyPreset)
     return float(open) / 3.f;
     });
   sGlobal.setHouses(houses.houses());
-  sGlobal.setWetZones(WetZones::load(worldContent));
+  wetZones=WetZones::load(worldContent);
+  sGlobal.setWetZones(wetZones);
   if(!decals.empty())
     Log::i("decals: ", decals.size(), " entries");
   // A scene without a single lamp still binds the (empty) light buffer: VSM visibility reads it unconditionally
@@ -1730,6 +1731,17 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
       gpuPfx->tick(tickCount);
     { FrameProfile::Scope z(FrameProfile::Zone::LightsTick); gLights.tick(tickCount);  }
     }
+  // The fixed shader budget applies to visible zones, not to the world.
+  if(wetZones.size()>WetZones::MaxZones) {
+    const auto eye=camera.originLwc();
+    std::partial_sort(wetZones.begin(),wetZones.begin()+WetZones::MaxZones,wetZones.end(),
+                      [&](const auto& a,const auto& b) {
+      return (eye-a.center).quadLength()<(eye-b.center).quadLength();
+      });
+    sGlobal.setWetZones(wetZones);
+    }
+  streamSys->prepare(camera.originLwc(),fId);
+  sGlobal.plungeWaves = streamSys->waves();
   sGlobal.setTime(tickCount);
   if(grass) {
     FrameProfile::Scope z(FrameProfile::Zone::GrassUpdate);

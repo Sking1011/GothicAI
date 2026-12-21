@@ -313,3 +313,99 @@ def test_verified_archive_is_sealed_before_interrupted_local_cleanup(archive, ro
     assert (roots.source / "first.txt").read_bytes() == b"new task at the same source path"
     assert {str(path.relative_to(destination)): path.read_bytes()
             for path in destination.rglob("*") if path.is_file()} == original
+
+
+def test_world_history_and_recovery(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent / "content/world"))
+    from world_lock import encode, sha, validate
+    from world_project import cached_game
+    from world_store import WorldStore, atomic, inventory, read, restore
+
+    home, remote = tmp_path / "home", tmp_path / "remote"
+    remote.mkdir()
+    project = home / "world-edit/Xardas"
+    preview = home / "world-previews/Xardas/preview-1"
+    base = home / "input"
+    atomic(base / "enabled.json", b"[]")
+    table = inventory(base)
+    layer = home / "world-assets" / sha(encode(table))
+    layer.parent.mkdir()
+    base.rename(layer)
+    atomic(home / "world-state/input.json", encode(table))
+    tools = dict.fromkeys(("base", "base_format", "converter", "engine"), "a"*64)
+    atomic(project / "project.json", encode(dict(input=layer.name, tools=dict(tools, blender="5.3.0"))))
+    atomic(project / "world.blend", b"first")
+    atomic(preview / "chunk", b"one")
+    (preview / "enabled.json").symlink_to(layer / "enabled.json")
+    (preview.parent / "latest").symlink_to(preview.name)
+    store = WorldStore(home)
+    first = store.capture()
+    with pytest.raises(OSError):
+        store.sync()
+    assert read(store.state / "status.json")["error"]
+    atomic(project / "world.blend", b"second")
+    assert store.capture()["game"] == first["game"]
+    atomic(preview / "chunk", b"two")
+    last = store.capture()
+    assert last["game"] != first["game"]
+    assert len(list(store.pending.glob("*.json"))) == 3
+
+    monkeypatch.setattr(store, "remote", lambda: remote)
+    invalid = remote / "objects" / sha(b"two")
+    atomic(invalid, b"bad")
+    with pytest.raises(ValueError, match="corrupt"):
+        store.sync()
+    assert read(remote / "current.json")["game"] == first["game"]
+    assert len(list(store.pending.glob("*.json"))) == 1
+    atomic(invalid, b"two")
+    store.sync()
+    assert read(remote / "current.json") == last
+    assert len(list((remote / "history").glob("*.json"))) == 3
+    assert "error" not in read(store.state / "status.json")
+    for pin, value in ((first, b"first"), (last, b"second")):
+        dest = tmp_path / pin["source"]
+        game = restore(remote, pin, dest)
+        assert (dest / "world-edit/Xardas/world.blend").read_bytes() == value
+        assert (dest / "world-previews/Xardas/latest/enabled.json").read_bytes() == b"[]"
+        assert cached_game(dest, pin) == game
+        atomic(game / "chunk", b"bad")
+        with pytest.raises(ValueError, match="differs"):
+            cached_game(dest, pin)
+    atomic(invalid, b"bad")
+    with pytest.raises(ValueError, match="corrupt"):
+        restore(remote, last, tmp_path / "broken")
+    with pytest.raises(ValueError):
+        validate(dict(last, path="/private"))
+    (preview / "escape").symlink_to(project)
+    with pytest.raises(ValueError, match="Unexpected preview link"):
+        store.capture()
+
+
+def test_world_release_requires_matching_builds_and_signed_commit(tmp_path, monkeypatch):
+    import base64
+    import json
+    monkeypatch.syspath_prepend(str(SCRIPT.parent / "content/world"))
+    from world_lock import LOCK, encode, release, sha, statement, validate
+
+    public = SCRIPT.parents[1] / LOCK
+    pin = validate(json.loads(public.read_bytes()))
+    assert encode(dict(reversed(list(pin.items())))) == public.read_bytes()
+    platforms = [tmp_path / name for name in ("windows", "linux")]
+    for path in platforms:
+        path.write_bytes(encode(pin))
+    key = tmp_path / "key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+    signers = "world " + key.with_suffix(".pub").read_text()
+    commit = "a"*40
+    sig = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", key, "-n", "gothic-world", "-"],
+                         input=statement(commit, pin), capture_output=True, check=True)
+    proof = base64.b64encode(sig.stdout)
+    payload = release(commit, pin, "v1", platforms, proof, signers)
+    assert json.loads(payload) == dict(tag="v1", commit=commit, lock_sha256=sha(encode(pin)), world=pin)
+    with pytest.raises(subprocess.CalledProcessError):
+        release("b"*40, pin, "v2", platforms, proof, signers)
+    with pytest.raises(ValueError, match="signed"):
+        release(commit, pin, "v1", platforms, "", signers)
+    platforms[1].write_bytes(b"{}")
+    with pytest.raises(ValueError, match="mismatch"):
+        release(commit, pin, "v1", platforms, proof, signers)

@@ -2,6 +2,7 @@
 #include "settings.h"
 
 #include <Tempest/Log>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -414,7 +415,8 @@ void Renderer::prepareWaterfalls(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
 
 void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const WorldView& wview) {
   const auto& wf = wview.waterfalls();
-  if(!wf.hasSim() || shaders.waterfallParticles.isEmpty() || !wfRes.texReady)
+  const auto& streams = wview.streams();
+  if((!wf.hasSim() && streams.count()==0) || shaders.waterfallParticles.isEmpty() || !wfRes.texReady)
     return;
   const auto& scene = wview.sceneGlobals();
   if(scene.sceneDepth==nullptr || scene.fogLut==nullptr || scene.fogLutMs==nullptr ||
@@ -435,7 +437,6 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
 
   cmd.setDebugMarker("WaterfallMist");
   cmd.setBinding(0, scene.uboGlobal[SceneGlobals::V_Main]);
-  cmd.setBinding(1, wf.particleBuffer());
   cmd.setBinding(2, *scene.sceneDepth,  Sampler::nearest(ClampMode::ClampToEdge));
   cmd.setBinding(3, *scene.shadowMap[0], Resources::shadowSampler());
   cmd.setBinding(4, *scene.shadowMap[1], Resources::shadowSampler());
@@ -450,9 +451,104 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
   cmd.setBinding(14, wfRes.boilPos  ? *wfRes.boilPos  : fb, clampLin);
   cmd.setBinding(15, wfRes.boilNeg  ? *wfRes.boilNeg  : fb, clampLin);
   cmd.setBinding(16, wfRes.boilMv   ? *wfRes.boilMv   : fb, clampLin);
-  cmd.setPushData(&fpush, sizeof(fpush));
-  cmd.setPipeline(shaders.waterfallParticles);
-  cmd.draw(nullptr, 0, 6, 0, drawCount);
+  if(wf.hasSim()) {
+    cmd.setBinding(1, wf.particleBuffer());
+    cmd.setPushData(&fpush, sizeof(fpush));
+    cmd.setPipeline(shaders.waterfallParticles);
+    cmd.draw(nullptr, 0, 6, 0, drawCount);
+    }
+  if(streams.count()==0 || scene.sceneColor==nullptr)
+    return;
+
+  const auto rect = streams.screenBounds(scene.viewProject());
+  if(rect.x>=rect.z || rect.y>=rect.w)
+    return;
+  const auto sz = sceneLinear.size();
+  auto pixel = [](float v,int extent) { return int(std::clamp(v*.5f+.5f,0.f,1.f)*float(extent)); };
+  const int left = std::max(0,pixel(rect.x,sz.w)-1);
+  const int top  = std::max(0,pixel(rect.y,sz.h)-1);
+  const int right = std::min(int(sz.w),pixel(rect.z,sz.w)+2);
+  const int bottom = std::min(int(sz.h),pixel(rect.w,sz.h)+2);
+
+  // Refracting water shares illumination across 2x2 pixels, mist across
+  // 4x4. Non-refracting fine particles use the scene targets directly.
+  const Size sharp((sz.w+1)/2,(sz.h+1)/2);
+  auto radiance = transientPool.acquire(TextureFormat::RGBA16F,sharp,"waterfall.radiance");
+  auto optics   = transientPool.acquire(TextureFormat::RGBA16F,sharp,"waterfall.optics");
+  cmd.setDebugMarker("Waterfall spray");
+  fpush.enabled = 2u;
+  cmd.setBinding(1, streams.buffer());
+  cmd.setBinding(17, gbufDiffuse, Sampler::nearest());
+  cmd.setBinding(27, *streams.waves());
+  // Streams reuse the flipbook slots for diffuse and directional sky light.
+  cmd.setBinding(11, sky.irradianceLut, Sampler::nearest());
+  cmd.setBinding(12, sky.viewLut, sky.sampler);
+  const auto soft = streams.diffuseCount();
+  const Size low = soft ? Size((sz.w+3)/4,(sz.h+3)/4) : Size(1,1);
+  auto mist = transientPool.acquire(TextureFormat::RGBA16F,low,"waterfall.mistLight");
+  auto bend = transientPool.acquire(TextureFormat::RGBA16F,low,"waterfall.mistOptics");
+  cmd.setFramebuffer({{mist.attachment(),Vec4(),Preserve},{bend.attachment(),Vec4(),Preserve}});
+  if(soft) {
+    cmd.setScissor(left/4,top/4,(right+3)/4-left/4,(bottom+3)/4-top/4);
+    fpush.mvScale=4.f;
+    cmd.setPushData(&fpush,sizeof(fpush));
+    cmd.setPipeline(shaders.waterfallAccum);
+    cmd.draw(nullptr,0,6,0,soft);
+    }
+  cmd.setDebugMarker("Waterfall streams");
+  cmd.setFramebuffer({{radiance.attachment(),Vec4(),Preserve},{optics.attachment(),Vec4(),Preserve}});
+  cmd.setScissor(left/2,top/2,(right+1)/2-left/2,(bottom+1)/2-top/2);
+  const auto fine = streams.detailCount();
+  const auto middle = streams.count()-soft-fine;
+  if(middle>0) {
+    fpush.mvScale=2.f;
+    cmd.setPushData(&fpush,sizeof(fpush));
+    cmd.setPipeline(shaders.waterfallAccum);
+    cmd.draw(nullptr,0,6,soft,middle);
+    }
+  if(!streams.skins().empty()) {
+    cmd.setDebugMarker("Waterfall skin");
+    cmd.setPipeline(shaders.waterfallSurface);
+    for(const auto& skin:streams.skins()) {
+      cmd.setBinding(1,skin.lanes);
+      for(const auto& frame:skin.frames) {
+        if(!frame.geometry)
+          continue;
+        // The surface uses the flipbook scale slot for its frame weight.
+        fpush.mvScale=frame.weight;
+        cmd.setPushData(&fpush,sizeof(fpush));
+        const auto& g=*frame.geometry;
+        cmd.draw(g.vertices,g.indices,0,g.count);
+        }
+      }
+    }
+
+  cmd.setDebugMarker("Waterfall transition");
+  cmd.setFramebuffer({{sceneLinear,Preserve,Preserve},{taa.reactive,Preserve,Preserve}});
+  // Keep the foam and the spray under the sheet and mist. Blend into
+  // the existing scene without a full-resolution pair of optical targets.
+  cmd.setDebugMarker("Waterfall detail");
+  if(fine>0) {
+    cmd.setScissor(left,top,right-left,bottom-top);
+    cmd.setBinding(1,streams.buffer());
+    fpush.mvScale=1.f;
+    cmd.setPushData(&fpush,sizeof(fpush));
+    cmd.setPipeline(shaders.waterfallDetail);
+    cmd.draw(nullptr,0,6,soft+middle,fine);
+    }
+  cmd.setDebugMarker("Waterfall resolve");
+  cmd.setViewport(left,top,right-left,bottom-top);
+  cmd.setPipeline(shaders.waterfallResolve);
+  cmd.setBinding(0, scene.uboGlobal[SceneGlobals::V_Main]);
+  cmd.setBinding(1, radiance.attachment(), clampLin);
+  cmd.setBinding(2, optics.attachment(), clampLin);
+  cmd.setBinding(3, *scene.sceneColor, clampLin);
+  cmd.setBinding(4, *scene.sceneDepth, Sampler::nearest());
+  cmd.setBinding(5, mist.attachment(), clampLin);
+  cmd.setBinding(6, bend.attachment(), clampLin);
+  cmd.draw(nullptr,0,3);
+  cmd.setDebugMarker("Waterfall finish");
+  cmd.setViewport(0,0,sz.w,sz.h);
   }
 
 void Renderer::drawSkinSss(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const WorldView& wview) {

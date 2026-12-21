@@ -862,7 +862,11 @@ void Camera::tick(uint64_t dt) {
     auto  pl     = isFree() ? nullptr : GameServices::inst().cameraTarget();
     auto& physic = *physics;
 
-    if(pl!=nullptr && pl->cameraTargetSwim()) {
+    float surface=0;
+    if(physic.waveSurface(origin,surface)) {
+      inWater = origin.y<surface;
+      }
+    else if(pl!=nullptr && pl->cameraTargetSwim()) {
       inWater = (angles.x < -8.f);
       }
     else if(pl!=nullptr && (pl->cameraTargetInAir() || pl->cameraTargetJump()) && !pl->cameraTargetDead()) {

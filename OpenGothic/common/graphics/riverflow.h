@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <future>
 #include <mutex>
 #include <string_view>
 #include <unordered_map>
@@ -49,6 +50,7 @@ namespace RiverFlow {
   static constexpr float    EmptyWaterY        = -1.0e5f;
 
   struct Tri {
+    bool operator==(const Tri&) const = default;
     float x[3] = {};
     float y[3] = {};
     float z[3] = {};
@@ -63,6 +65,7 @@ namespace RiverFlow {
     };
 
   struct ObstacleTri {
+    bool operator==(const ObstacleTri&) const = default;
     float x[3] = {};
     float y[3] = {};
     float z[3] = {};
@@ -222,7 +225,15 @@ class RiverSystem final {
     float                lastFlowCamX = 0.f;
     float                lastFlowCamZ = 0.f;
     FlowParams           curFlow;
-    std::vector<uint8_t> stagingRgba8;
+    struct FlowMap {
+      float ox=0,oz=0;
+      ChunkData geometry;
+      std::vector<uint8_t> pixels;
+      std::vector<float> heights;
+      bool active=false;
+      };
+    FlowMap built;
+    std::future<FlowMap> pending;
     std::vector<float>   waterYGrid;
     Tempest::Texture2d   flowTexRing[3];
     uint32_t             flowTexSlot  = 0;

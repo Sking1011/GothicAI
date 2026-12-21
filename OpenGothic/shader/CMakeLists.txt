@@ -682,7 +682,11 @@ add_shader(waterfall_tex_gen.comp    water/waterfall_tex_gen.comp)
 add_shader(waterfall_sim.comp        water/waterfall_sim.comp)
 add_shader(waterfall_sim_rt.comp     water/waterfall_sim.comp -DRAY_QUERY --target-env spirv1.4)
 add_shader(waterfall_particles.vert  water/waterfall_particles.vert)
+add_shader(waterfall_surface.vert    water/waterfall_surface.vert)
 add_shader(waterfall_particles.frag  water/waterfall_particles.frag)
+add_shader(waterfall_volume.frag     water/waterfall_particles.frag -DWATERFALL_VOLUME)
+add_shader(waterfall_surface.frag    water/waterfall_particles.frag -DWATERFALL_SURFACE)
+add_shader(waterfall_resolve.frag    water/waterfall_resolve.frag)
 add_shader(river_sim.comp            water/river_sim.comp)
 
 # Based on Scalable and Production Ready Sky and Atmosphere

@@ -311,6 +311,7 @@ void WaterShore::clear() {
 void WaterShore::update(const Tempest::Vec3& camPos, bool enabled) {
   if(!enabled || Resources::isHeadless()) {
     curParams.active = false;
+    hasBuilt = false;
     return;
     }
 
@@ -325,18 +326,29 @@ void WaterShore::update(const Tempest::Vec3& camPos, bool enabled) {
   if(!hasAnyRegistered) {
     curParams.active = false;
     builtEpoch = curEpoch;
-    hasBuilt   = true;
+    hasBuilt   = false;
     return;
     }
 
   const float dx = camPos.x - lastCamX;
   const float dz = camPos.z - lastCamZ;
   const bool moved = !hasBuilt || (dx * dx + dz * dz >= RecenterCm * RecenterCm);
-  if(!moved && builtEpoch == curEpoch)
+  if(!moved && builtEpoch == curEpoch && !pending.valid())
+    return;
+  if(pending.valid() && pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
     return;
 
+  const bool completed=pending.valid();
+  Map ready;
+  if(completed)
+    ready=pending.get();
   float ox = 0.f, oz = 0.f;
   snapOrigin(camPos.x, camPos.z, ox, oz);
+  // Accept a finished tile within its normal recenter radius while moving.
+  if(completed && std::hypot(ox-ready.ox,oz-ready.oz)<RecenterCm) {
+    ox=ready.ox;
+    oz=ready.oz;
+    }
 
   std::vector<Tri> localTris;
   {
@@ -357,24 +369,34 @@ void WaterShore::update(const Tempest::Vec3& camPos, bool enabled) {
     curEpoch = dataEpoch;
   }
 
-  lastCamX   = camPos.x;
-  lastCamZ   = camPos.z;
-  builtEpoch = curEpoch;
-  hasBuilt   = true;
-
-  if(localTris.empty()) {
-    curParams.active = false;
+  // Recheck the local geometry on completion. Unrelated streamed chunks
+  // can change the global epoch every frame while this map stays valid.
+  auto matches=[&](const Map& map) {
+    return map.ox==ox && map.oz==oz && map.tris==localTris;
+    };
+  const bool reuse=hasBuilt && matches(built);
+  if(!localTris.empty() && !reuse && !matches(ready)) {
+    pending=std::async(std::launch::async,[map=Map{ox,oz,std::move(localTris),{}}]() mutable {
+      map.active=rasterize(map.tris,map.ox,map.oz,map.pixels);
+      return std::move(map);
+      });
     return;
     }
 
-  const bool hasWater = rasterize(localTris, ox, oz, stagingRg);
-  if(!hasWater) {
+  lastCamX   = ox + ExtentCm * 0.5f;
+  lastCamZ   = oz + ExtentCm * 0.5f;
+  builtEpoch = curEpoch;
+  hasBuilt   = true;
+  if(reuse)
+    return;
+  built=localTris.empty() ? Map{} : std::move(ready);
+  if(!built.active) {
     curParams.active = false;
     return;
     }
 
   Tempest::Pixmap pm(uint32_t(GridSize), uint32_t(GridSize), Tempest::TextureFormat::RG32F);
-  std::memcpy(pm.data(), stagingRg.data(), stagingRg.size() * sizeof(float));
+  std::memcpy(pm.data(),built.pixels.data(),built.pixels.size()*sizeof(float));
   const uint32_t nextSlot = (texSlot + 1u) % 3u;
   mapTexRing[nextSlot] = Resources::device().texture(pm, false);
   texSlot = nextSlot;

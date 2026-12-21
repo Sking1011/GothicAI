@@ -283,7 +283,15 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     wdynamic->setPhysicsNoiseEnabled(Settings::physicsFlags().physicsNoise);
     wdynamic->setDestructionEnabled(Settings::physicsFlags().destruction);
     wdynamic->setBuoyancyEnabled(Settings::physicsFlags().buoyancy);
-    wdynamic->setWaterVelocityField(WaterVelocityField::load(Resources::worldOverrideDir(wname)));
+    const auto waterDir = Resources::worldOverrideDir(wname);
+    wdynamic->setWaterVelocityField(WaterVelocityField::load(waterDir));
+    auto streams = std::make_shared<WaterfallStream>();
+    streams->load(waterDir);
+    if(!streams->empty()) {
+      wdynamic->collision().setStreams(streams);
+      if(wview)
+        wview->setStreams(streams);
+      }
     wdynamic->setClothEnabled(Settings::physicsFlags().cloth);
     wdynamic->setItemWakeEnabled(Settings::physicsFlags().itemWake);
     wdynamic->setItemDeepestContactEnabled(Settings::physicsFlags().itemDeepestContact);
@@ -1654,6 +1662,19 @@ void World::tick(uint64_t dt,uint64_t installed) {
   if(installed)
     Tempest::Log::i("[physics-after-install] id=",installed," tick=",tickCount(),
                     " step_ms=",wdynamic->physicsStats().stepMilliseconds);
+  if(auto* streams=wdynamic->collision().waterfall()) {
+    streams->beginContacts();
+    auto actor = [&](Npc& npc) {
+      streams->obstacle(uint64_t(reinterpret_cast<uintptr_t>(&npc)),
+                        npc.position()+Tempest::Vec3(0,88,0),{38,88,38},{},true);
+      };
+    if(npcPlayer)
+      actor(*npcPlayer);
+    wobj.detectNpcNear([&](Npc& npc) { if(&npc!=npcPlayer) actor(npc); });
+    for(const auto& b:wdynamic->collision().flowBodies())
+      streams->obstacle(b.id,b.center,b.halfSize,b.velocity,false);
+    streams->advance(wdynamic.get(),tickCount());
+    }
   updateStuckArrows(dt);
   { FrameProfile::Scope timing(FrameProfile::Zone::Sync); wobj.syncRagdolls(); }
   tickClothGpu(dt);

@@ -258,12 +258,35 @@ void Shaders::compileShaders() noexcept {
     sh = GothicShader::get("waterfall_particles.frag.sprv");
     auto pfs = device.shader(sh.data, sh.len);
     waterfallParticles = device.pipeline(Triangles, state, pvs, pfs);
+
+    state.setZTestMode(RenderState::ZTestMode::Always);
+    state.setBlendSource(RenderState::BlendMode::One);
+    state.setBlendDest(RenderState::BlendMode::One);
+    sh = GothicShader::get("waterfall_volume.frag.sprv");
+    auto volume = device.shader(sh.data, sh.len);
+    // These targets already run at reduced resolution. Coarse shading here
+    // aliases the advected foam and turns fine spray into visible blocks.
+    waterfallAccum = device.pipeline(Triangles, state, pvs, volume);
+    sh = GothicShader::get("waterfall_surface.vert.sprv");
+    auto surface = device.shader(sh.data, sh.len);
+    sh = GothicShader::get("waterfall_surface.frag.sprv");
+    auto skin = device.shader(sh.data, sh.len);
+    waterfallSurface = device.pipeline(Triangles, state, surface, skin);
+
+    state.setBlendDest(RenderState::BlendMode::OneMinusSrcAlpha);
+    waterfallDetail = device.pipeline(Triangles, state, pvs, volume);
+    sh = GothicShader::get("triangle.vert.sprv");
+    auto triangle = device.shader(sh.data, sh.len);
+    sh = GothicShader::get("waterfall_resolve.frag.sprv");
+    auto resolve = device.shader(sh.data, sh.len);
+    waterfallResolve = device.pipeline(Triangles, state, triangle, resolve);
   }
   waterReflection      = reflectionShader("water_reflection.frag.sprv",       opts.doMeshShading, false);
   waterReflectionSSR   = reflectionShader("water_reflection_ssr.frag.sprv",   opts.doMeshShading, false);
-  waterReflectionHalf    = reflectionShader("water_reflection_half.frag.sprv",     opts.doMeshShading, false, "water_reflection_half.mesh.sprv");
-  waterReflectionSSRHalf = reflectionShader("water_reflection_ssr_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv");
+  waterReflectionHalf    = reflectionShader("water_reflection_half.frag.sprv",     opts.doMeshShading, false, "water_reflection_half.mesh.sprv", true);
+  waterReflectionSSRHalf = reflectionShader("water_reflection_ssr_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv", true);
   waterReflectionTaa   = reflectionShader("water_reflection_taa.frag.sprv",   opts.doMeshShading, false);
+  waterReflectionTaaHalf = reflectionShader("water_reflection_taa.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv");
   waterReflectionDown  = postEffect("water_reflection_down");
   waterReflectionApply = reflectionShader("water_reflection_apply.frag.sprv", opts.doMeshShading, true);
   surfaceReflectionSSR     = reflectionShader("surface_reflection_ssr.frag.sprv",      opts.doMeshShading, false, "surface_reflection.mesh.sprv");
@@ -272,10 +295,10 @@ void Shaders::compileShaders() noexcept {
   surfaceReflectionApply   = reflectionShader("surface_reflection_apply.frag.sprv",    opts.doMeshShading, true,  "surface_reflection.mesh.sprv");
   if(opts.doRayQuery) {
     waterReflectionRTNoGi     = reflectionShader("water_reflection_rt_nogi.frag.sprv",      opts.doMeshShading, false);
-    waterReflectionRTNoGiHalf = reflectionShader("water_reflection_rt_nogi_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv");
+    waterReflectionRTNoGiHalf = reflectionShader("water_reflection_rt_nogi_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv", true);
     if(isGi1Supported()) {
       waterReflectionRT     = reflectionShader("water_reflection_rt.frag.sprv",      opts.doMeshShading, false);
-      waterReflectionRTHalf = reflectionShader("water_reflection_rt_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv");
+      waterReflectionRTHalf = reflectionShader("water_reflection_rt_half.frag.sprv", opts.doMeshShading, false, "water_reflection_half.mesh.sprv", true);
       }
     surfaceReflectionRTNoGi     = reflectionShader("surface_reflection_rt_nogi.frag.sprv",      opts.doMeshShading, false, "surface_reflection.mesh.sprv");
     surfaceReflectionRTNoGiHalf = reflectionShader("surface_reflection_rt_nogi_half.frag.sprv", opts.doMeshShading, false, "surface_reflection_half.mesh.sprv");
@@ -816,7 +839,12 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   switch(alpha) {
     case Material::Solid:
     case Material::AlphaTest:
+      break;
     case Material::Water:
+      // Keep coverage and depth per pixel. Small movable water surfaces
+      // (pots and bowls) need full-rate shading even on capable devices.
+      if(pt==T_Main && t==DrawCommands::Landscape)
+        state.setShadingRate(RenderState::ShadingRate::Block2x2);
       break;
     case Material::Ghost:
       if(t==DrawCommands::Pfx) {
@@ -1327,10 +1355,12 @@ RenderPipeline Shaders::inWaterShader(std::string_view name, bool isScattering) 
   }
 
 RenderPipeline Shaders::reflectionShader(std::string_view name, bool hasMeshlets, bool additive,
-                                         std::string_view meshShader) {
+                                         std::string_view meshShader, bool coarse) {
   auto& device = Resources::device();
 
   RenderState state;
+  if(coarse)
+    state.setShadingRate(RenderState::ShadingRate::Block2x2);
   state.setZTestMode    (RenderState::ZTestMode::LEqual);
   state.setZWriteEnabled(false);
   if(additive) {

@@ -11,7 +11,7 @@
 struct WfParticle {
   vec4 posAge;   // xyz: world pos (cm), w: age (sec)
   vec4 velLife;  // xyz: world velocity (cm/s), w: maxLife (sec)
-  vec4 params;   // x: radius (cm), y: seed, z: kind (0=falling, 1=droplet, 2=boil, 3=mist), w: waterY (cm)
+  vec4 params;   // x: radius (cm), y: seed, z: kind (0=falling, 1=droplet, 2=boil, 3=crown or spray, 4=impact mist), w: waterY (cm)
   vec4 extra;    // x: emitterIdx, y: baseAlpha, z: stretchScale, w: impactFlag
   };
 
@@ -33,13 +33,13 @@ layout(location = 0) out vec2  outUv;
 layout(location = 1) out vec3  outWorldPos;
 layout(location = 2) out vec4  outMeta;   // x: ageNorm [0..1], y: seed, z: baseAlpha, w: speedMps
 layout(location = 3) out vec4  outBasis;  // xyz: world +Y_local axis, w: waterY (cm)
-layout(location = 4) out float outKind;   // 0=falling, 1=droplet, 2=boil, 3=mist
+layout(location = 4) out float outKind;   // 0=falling, 1=droplet, 2=boil, 3=crown or spray, 4=impact mist
 layout(location = 5) out vec3  outRight;  // world +X_local axis (aligned with increasing cellU)
 
 void main() {
   const WfParticle p = particles[gl_InstanceIndex];
   const float maxL   = p.velLife.w;
-  if(maxL <= 0.01 || p.posAge.w < 0.0 || p.posAge.w >= maxL) {
+  if(flip.enabled!=2u && (maxL <= 0.01 || p.posAge.w < 0.0 || p.posAge.w >= maxL)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
     }
@@ -54,6 +54,72 @@ void main() {
   const vec3  vel     = p.velLife.xyz;
   const float speed   = length(vel);
   const uint  kind    = uint(p.params.z + 0.5);
+
+  if(flip.enabled==2u) {
+    // Project the ellipsoid's support along clip x, y and w. Bound
+    // both signs of the perspective divide, including a camera inside.
+    float r = p.params.x;
+    vec4 clip = scene.viewProject*vec4(center,1.0);
+    vec3 axis = (scene.viewProject*vec4(vel/max(speed,.001),0.0)).xyw;
+    vec3 scale = vec3(scene.project[0][0],scene.project[1][1],1.0);
+    vec3 extent = scale*scale*r*r;
+    vec2 covariance = vec2(0.);
+    outRight = vec3(0.);
+    if(p.extra.w>0.) {
+      vec3 minor = normalize(cross(vel,vec3(cos(p.extra.x),0.,sin(p.extra.x))));
+      vec3 projected = (scene.viewProject*vec4(minor,0.)).xyw;
+      covariance += projected.xy*projected.z*(p.extra.w*p.extra.w-r*r);
+      covariance += axis.xy*axis.z*(p.extra.z*p.extra.z-r*r);
+      extent += projected*projected*(p.extra.w*p.extra.w-r*r);
+      extent += axis*axis*(p.extra.z*p.extra.z-r*r);
+      // Transform both rays and normals with the same symmetric matrix.
+      outRight = minor*sqrt(max(0.,r/p.extra.w-1.));
+      } else {
+      float stretch = max(0.,p.extra.z*p.extra.z-r*r);
+      extent += axis*axis*stretch;
+      covariance += axis.xy*axis.z*stretch;
+      }
+    // Bound the visible core using the same optical-depth cutoff as
+    // streamVolume. Mist fades quadratically with 1 - distance squared.
+    if(kind>=3u) {
+      float peak = p.extra.y*(p.params.w>.5 ? 1.74 : 1.22);
+      float support = 1.-sqrt(.001/max(peak,.001));
+      extent *= support;
+      covariance *= support;
+      }
+    vec3 span = sqrt(max(extent,vec3(0.)));
+    vec2 xy = vec2(2.0);
+    if(clip.w+span.z>0.0 && all(lessThan(abs(clip.xy),span.xy+clip.w+span.z))) {
+      vec2 edge = clip.xy+c*span.xy;
+      vec2 w = mix(vec2(clip.w+span.z),vec2(clip.w-span.z),greaterThan(edge*c,vec2(0.0)));
+      xy = edge/max(w,vec2(.001));
+      // Tangents to the projected ellipsoid. Unlike independent x/w and
+      // y/w extrema, each tangent touches a single point of the volume.
+      // Keep the conservative box for near-plane crossings and flat wakes.
+      if(kind!=2u && clip.w>span.z*1.05) {
+        float a = clip.w*clip.w-extent.z;
+        vec2 mid = clip.xy*clip.w-covariance;
+        vec2 disc = a*extent.xy + extent.z*clip.xy*clip.xy
+                    -2.*clip.w*clip.xy*covariance + covariance*covariance;
+        vec2 tangent = (mid+c*sqrt(max(disc,vec2(0.))))/a;
+        xy = c*min(c*xy,c*tangent+2.*scene.screenResInv);
+        }
+      xy = clamp(xy,-1.,1.);
+      }
+    // Only the reduced grids shift centres to full pixels 2i or 4i+1.
+    int stride = int(flip.mvScale);
+    if(stride>1) {
+      vec2 extentPx = vec2((scene.screenRes+stride-1)/stride);
+      xy = ((xy+1.)*vec2(scene.screenRes)+1.)/(flip.mvScale*extentPx)-1.;
+      }
+    gl_Position = vec4(xy,0.0,1.0);
+    outWorldPos = center;
+    outMeta = vec4(p.posAge.w,p.params.y,p.extra.y,p.params.x);
+    outBasis = vec4(vel,p.extra.z);
+    outKind = p.params.z;
+    outUv = vec2(p.velLife.w,p.params.w); // Release phase and aeration.
+    return;
+    }
 
   const vec3 toCamVec = scene.camPos - center;
   const float camDist = length(toCamVec);

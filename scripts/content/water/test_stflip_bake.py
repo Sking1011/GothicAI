@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 SCRIPT = Path(__file__).resolve().with_name("stflip_bake.py")
 
@@ -21,6 +22,8 @@ def _make_synthetic_site(site_dir: Path) -> None:
         for x_val in (-3.0, -1.5, 0.0, 1.5, 3.0):
             rock_lines.append(f"v {x_val:.2f} {y_val:.2f} {z_val:.2f}")
     (site_dir / "collider_rock.obj").write_text("\n".join(rock_lines) + "\n")
+    (site_dir / "orig_pool.obj").write_text(
+        "v -20 -20 0\nv 20 -20 0\nv 20 20 0\nv -20 20 0\nf 1 2 3\nf 1 3 4\n")
     (site_dir / "orig_waterfall.obj").write_text(
         "v -3.0 0.0 0.0\nv 3.0 0.0 0.0\nv -3.0 0.0 12.0\nv 3.0 0.0 12.0\n"
     )
@@ -82,10 +85,12 @@ def _make_synthetic_cache(cache_dir: Path) -> None:
             rng.uniform(-0.3, 1.0, n_ww),
         ), axis=1).astype(np.float32)
         ww_kind = rng.integers(0, 3, size=n_ww, dtype=np.uint8)
-        np.savez(cache_dir / f"stflip_ww_{frame:06d}.npz", pos=ww_pos, vel=np.zeros_like(ww_pos), kind=ww_kind)
+        np.savez(cache_dir / f"stflip_ww_{frame:06d}.npz", pos=ww_pos, vel=np.zeros_like(ww_pos),
+                 kind=ww_kind, life=np.ones(n_ww))
 
 
-def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
+@pytest.mark.parametrize("timed", [False, True])
+def test_extract_and_pack_roundtrip(tmp_path: Path, timed: bool) -> None:
     site_dir = tmp_path / "site"
     cache_dir = tmp_path / "cache"
     baked_dir = tmp_path / "baked"
@@ -94,6 +99,8 @@ def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
 
     _make_synthetic_site(site_dir)
     _make_synthetic_cache(cache_dir)
+    if timed:
+        (tmp_path / "run_meta.json").write_text(json.dumps({"fps": 5}))
 
     subprocess.run(
         [sys.executable, str(SCRIPT), "extract",
@@ -200,7 +207,7 @@ def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
     assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["flow"] == "xardas-waterfall/wfall_flow.dds"
     assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["vat"] == "xardas-waterfall/wfall_vat.png"
     assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["vat_scale_cm"] >= 60.0
-    assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["vat_fps"] == 24.0
+    assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["vat_fps"] == (round(64 * 5 / 3, 1) if timed else 24.0)
     assert mats["OWN_WFALL_XARDAS_01.TGA"]["water"]["curl_warp"] > 0.15
     assert mats["OWN_WFALL_XARDAS_VEIL.TGA"]["water"]["kind"] == "waterfall"
     assert mats["OWN_WFALL_XARDAS_VEIL.TGA"]["water"]["vat"] == "xardas-waterfall/wfall_vat.png"
@@ -211,7 +218,7 @@ def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
     assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["kind"] == "lake"
     assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["wave_scale"] <= 0.6
     assert 0.80 <= mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["foam_strength"] <= 1.35
-    assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["boil_height_cm"] >= 35.0
+    assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["boil_height_cm"] == (0.0 if timed else 68.0)
     assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["foam_scatter"] >= 0.50
     assert "OWN_WFALL_CASCADE_FB.TGA" not in mats
     assert mats["OWN_WFALL_SPLASH_FB.TGA"]["albedo"] == "xardas-waterfall/wfall_splash_fb.dds"
@@ -260,6 +267,166 @@ def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
     assert vobs["remove"] == sorted(f"NEWWORLD.ZEN/base_gothic/{n}" for n in (87, 249, 255, 258))
     for keep_lily in (250, 252, 263):
         assert f"NEWWORLD.ZEN/base_gothic/{keep_lily}" not in vobs["remove"]
-    assert len(vobs["add"]) == len(hotspots["emitters"])
+    stream_file = staging_dir / "worlds/NEWWORLD/waterfall-streams.json"
+    if timed:
+        assert all(e["pfx"] != "OWN_WFALL_SPLASH" for e in vobs["add"])
+        streams = json.loads(stream_file.read_text())
+        assert [s["source"] for s in streams["streams"]] == [1, 2]
+        assert len(streams["mask"]) == 65*65
+        rows = sum(len(lane) for s in streams["streams"] for lane in s["lanes"])
+        assert stream_file.with_suffix(".flow").stat().st_size == 40 * rows * streams["frames"]
+        for source in streams["streams"]:
+            assert len(source["hits"]) == 4
+            for lane in source["lanes"]:
+                assert lane[-1][2] == 4000
+                assert all(a[0] < b[0] and a[2] > b[2] for a, b in zip(lane, lane[1:]))
+    else:
+        assert not stream_file.exists()
+        assert len(vobs["add"]) == len(hotspots["emitters"])
     vob_mist = [e for e in vobs["add"] if e["pfx"] == "OWN_WFALL_MIST"]
     assert len({e["yaw_deg"] for e in vob_mist}) >= 4
+
+    if timed:
+        # Refresh the measured profile with a seam overlap. Pack a second
+        # site, then repack the original without overwriting the other one.
+        # Source IDs persist in the recirculating lake. Even a large group
+        # of returning particles must not tow a falling channel across it.
+        sample = cache_dir / "stflip_000011.npz"
+        with np.load(sample) as frame:
+            values = dict(frame)
+        values["positions"] = np.vstack([values["positions"], np.tile([-9, -9, .4], (500, 1))])
+        values["velocities"] = np.vstack([values["velocities"], np.tile([0, 0, -2], (500, 1))])
+        values["attr_source"] = np.append(values["attr_source"], np.ones(500, dtype=np.int32))
+        np.savez(sample, **values)
+        # Native and compact recordings both carry this metadata file.
+        (cache_dir / "stflip_meta.json").write_text(json.dumps({"frame_end_baked": 13}))
+        subprocess.run([sys.executable, str(SCRIPT.with_name("stflip_streams.py")),
+                        "--cache", str(cache_dir), "--baked", str(baked_dir),
+                        "--first", "10", "--last", "13", "--overlap", "1"], check=True)
+        # Topology can change. A quad must keep its common diagonal and
+        # the loop must read the tail before the non-overlapping frames.
+        from stflip_streams import write_surface
+        mesh = tmp_path / "mesh"
+        mesh.mkdir()
+        # A second patch has the same source ID but hangs in midair.
+        patch = np.array([[0,-1.5,3],[1,-1.5,3],[1,-1.5,4],[0,-1.5,4]])
+        points = np.vstack((patch, patch+[0,1,0]))
+        for i in (13, 11, 12):
+            np.savez(mesh / f"{i:06}.npz", v=points, tri=np.empty((0,3), dtype=int),
+                     quad=np.arange(8).reshape(2,4))
+            np.savez(mesh / f"stflip_{i:06}.npz", positions_mm=points*1000,
+                     source=np.ones(8, dtype=np.uint8),
+                     velocities=np.array([[0,0,-13]]*4 + [[0,0,0]]*4))
+            # One corner contains foam, another has spray and expired bubbles.
+            np.savez(mesh / f"stflip_ww_{i:06}.npz", pos=points[[0,1,1]],
+                     life=np.array([1.,1.,0.]), kind=np.array([0,2,1]))
+        from stflip_streams import refresh_profiles
+        (cache_dir / "stflip_meta.json").write_text(json.dumps({
+            "dx": .225, "cache_owner_id": "native", "frame_end_baked": 13}))
+        source = {"cache": "different", "dx": .225, "hybrid": False}
+        (mesh / "source.json").write_text(json.dumps(source))
+        with pytest.raises(ValueError, match="recording do not match"):
+            refresh_profiles(cache_dir, baked_dir, 10, 13, 1, mesh)
+        source["cache"] = "native"
+        (mesh / "source.json").write_text(json.dumps(source))
+        refresh_profiles(cache_dir, baked_dir, 10, 13, 1, mesh)
+        assert len(json.loads((baked_dir / "streams.json").read_text())["surface"]) == 3
+        write_surface(mesh, baked_dir, 10, 1, mesh, np.array([0,2]), .15)
+        world = stream_file.parent
+        original = {f: f.read_bytes() for f in (stream_file, stream_file.with_suffix(".flow"),
+                                                 wf_dir / "xardas_waterfall.wvf")}
+        metadata = [site_dir / "site.json", baked_dir / "hotspots.json"]
+        saved = [p.read_text() for p in metadata]
+        extra_site, extra_data = map(json.loads, saved)
+        extra_site.update(site_id="greg", chunks=["7_-3"], legacy_decals=[])
+        extra_data["site"]["site_id"] = "greg"
+        command = [sys.executable, str(SCRIPT), "pack", "--site", str(site_dir),
+                   "--baked", str(baked_dir), "--out", str(staging_dir), "--tex-size", "64"]
+        for p, data in zip(metadata, (extra_site, extra_data)):
+            p.write_text(json.dumps(data))
+        subprocess.run(command, check=True)
+        assert all(f.read_bytes() == value for f, value in original.items())
+        other = world / "waterfall-streams.d/greg.json"
+        info = json.loads(other.read_text())
+        assert info["frames"] == 3
+        assert info["surface"] == [[4, 2]]*3
+        surface = other.with_suffix(".surface").read_bytes()
+        assert len(surface) == 3*(4*12+6*2)
+        for offset in range(0,len(surface),4*12+6*2):
+            assert sorted(surface[offset+11+j*12] & 31 for j in range(4)) == [0,0,0,2]
+            z = struct.unpack_from("<h", surface, offset+4)[0]
+            assert z == round(-100*(extra_site["origin_blender_m"][1]-1.5)-info["pool"][2])
+        assert set(struct.unpack_from("<6H", surface, 4*12)) == {0, 1, 2, 3}
+        assert info["format"] == 2 and info["spray"] == 1536
+        flow = np.fromfile(other.with_suffix(".flow"), "<f4").reshape(-1, 10)
+        assert np.max(abs(flow[:, :2])) < 300
+        assert np.all(flow[:, 4] <= flow[:, 2])
+        offset = 0
+        for source in info["streams"]:
+            lanes = source["lanes"]
+            assert 0 < len(lanes) <= 24
+            length = len(lanes)*len(lanes[0])*info["frames"]
+            profiles = flow[offset:offset+length].reshape(len(lanes),len(lanes[0]),info["frames"],10)
+            offset += length
+            budget = profiles[:,:,:,9].sum(axis=0)
+            np.testing.assert_allclose(budget, np.broadcast_to(budget[0],budget.shape), rtol=1e-5)
+            assert np.isclose(budget.mean(), 12)
+        assert offset == len(flow)
+        assert other.with_suffix(".spray").stat().st_size == info["spray"] * 3 * 32
+        assert (wf_dir / "greg_waterfall.wvf").exists()
+        for p, raw in zip(metadata, saved):
+            p.write_text(raw)
+        subprocess.run(command, check=True)
+        layer = json.loads((world / "vobs.d" / "xardas_waterfall.json").read_text())
+        assert all(e["pfx"] != "OWN_WFALL_MIST" for e in layer["add"])
+        assert json.loads(other.read_text()) == info
+        mats = json.loads((staging_dir / "materials/materials.json").read_text())
+        assert mats["OWN_WFALL_GREG_BOWL.TGA"]["water"]["foam_strength"] == 0.24
+        assert mats["OWN_WFALL_XARDAS_BOWL.TGA"]["water"]["foam_strength"] == 0.24
+
+def test_delayed_branch_and_dry_gap():
+    from stflip_streams import plunge_surface, sections, split_quads, transport
+
+    guide = [[0,0,100,0,200,180],[.25,0,50,0,200,180],[.5,0,0,0,200,180]]
+    track = {"source": 1, "lanes": [guide]*12}
+    # Two distinct clusters overlap in the frontal projection.
+    p = np.array([[0.,z,y] for y in (1.,.5) for z in (-1.,1.) for _ in range(20)])
+    velocity = np.tile([0.,0.,-2.],(len(p),1))
+    def measure(previous):
+        return sections(track,p,np.ones(len(p)),velocity,np.empty((0,3)),np.zeros(3),20.,previous)
+    first, active = measure(None)
+    second, _ = measure(active)
+    assert len(first[0][0]) == 1 and len(second[0][0]) == 2
+    data = transport(track,[second,second,second],4,0)
+    assert np.all(abs(data[:,:,:,1]) >= 96)
+    assert np.any(data[:,0,0,1]>0) and np.any(data[:,0,0,1]<0)
+    dry = transport(track,[second,[second[0],None],second],4,0)
+    assert np.all(dry[:,:,0,9] == 0) and np.all(dry[:,:,1,9] > 0)
+
+    # A missing patch of markers must not punch through either curtain.
+    # Keep the much wider dry gap between them, including at the waterline.
+    sheet = np.mgrid[-200:201:7,0:581:7,-17:18:7].reshape(3,-1).T
+    sheet = sheet[(abs(sheet[:,0])>13) | (abs(sheet[:,1]-280)>13)]
+    markers = np.vstack((sheet - [290,0,0], sheet + [290,0,0]))
+    pos, quads = plunge_surface(markers[:0], markers, np.zeros(3))
+    tri = split_quads(quads)
+    assert pos[:,1].min() < 0 and pos[:,1].max() > 550
+    # The marker-only region widens at impact. Keep at least a metre
+    # of clearance there and 1.5 m above the transition.
+    assert np.all(abs(pos[:,0]) > 50)
+    assert np.all(abs(pos[pos[:,1]>120,0]) > 75)
+    assert np.all(np.ptp(pos[tri,0],axis=1) < 50)
+    sides = tri[:,[[0,1],[1,2],[2,0]]].reshape(-1,2)
+    edges, count = np.unique(np.sort(sides,axis=1),axis=0,return_counts=True)
+    assert np.all(count == 2)
+    assert len(pos)-len(edges)+len(tri) == 4  # Two closed shells without tunnels.
+
+    # Greg has a sparser recording and submerged markers. The paired feeds
+    # must stay connected down to the pool without following its bottom.
+    sparse = markers[::5]
+    submerged = sparse[sparse[:,1]<200] - [0,200,0]
+    pos, quads = plunge_surface(sparse[:0], np.vstack((sparse, submerged)),
+                                np.zeros(3), site="greg")
+    assert -40 < pos[:,1].min() < 0 and pos[:,1].max() > 550
+    assert np.all(abs(pos[:,0]) > 50)
+    assert len(pos)-len(quads) == 4

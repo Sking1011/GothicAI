@@ -1,0 +1,23 @@
+# @timeout 300
+seed 73016
+cheat god
+release all
+overlay off
+set time 12 0
+movable on
+water on
+goto NW_XARDAS_TOWER_WATERFALL_01
+wait 1000
+cam at 31200 4250 -21850 31070 4400 -23140
+wait 500
+rec bodies
+water setup xardas-reference
+cam at 31200 4250 -21850 31070 4400 -23140
+water checkpoint start
+wait 300
+hold forward 930
+wait 3200
+water checkpoint mid
+wait 1500
+water checkpoint end
+stop
