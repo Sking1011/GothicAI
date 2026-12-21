@@ -20,7 +20,7 @@ from gothic_ai.gates import GateResultUnknown
 from gothic_ai.guide import Way
 from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend, FakeStep
-from gothic_ai.meetings import MeetTerm
+from gothic_ai.meetings import Meetings, MeetTerm
 from gothic_ai.memory import MemoryStore
 from gothic_ai.parley import Parley
 from gothic_ai.persona import PersonaProvider
@@ -1396,7 +1396,7 @@ async def _drain_deals(deals: Deals) -> None:
 def _place_way() -> Way:
     place = SimpleNamespace(
         id="NW_FARM1", ru="ферма Лобарта", en="Lobart's farm",
-        where_ru="на ферме Лобарта", where_en="at Lobart's farm",
+        where_ru="на ферме Лобарта", where_en="at Lobart's farm", center=(0.0, 0.0, 0.0),
     )
     return Way(place, ("NW_FARM1",), (0.0, 0.0, 0.0))  # type: ignore[arg-type]
 
@@ -1711,6 +1711,150 @@ async def test_accept_settled_gate_bribe_preserved_across_same_branch_transition
         assert any("The hero accepted your deal" in t for t in notes)
         assert not any(m["type"] == "deal_hide" for m in fake.deals)
         assert sent_notices == [] and turns == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("transition", ["portal", "reconnect"])
+async def test_pending_accept_reserves_deal_id_across_same_branch_portal_and_reconnect(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        await release.wait()
+
+    try:
+        outcome1 = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 20}]},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert outcome1.status == "accepted" and deals.open[XARDAS].id == "D1"
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        accept1 = asyncio.create_task(deals.accept("D1", 1))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        assert deals._pending_accept_ids.get("D1") == "A"
+
+        if transition == "portal":
+            dialogue.link._dispatch(Loading(type="loading"))
+            dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        else:
+            dialogue.link._dispatch(
+                Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+            )
+            dialogue.link._dispatch(Session(type="session", branch="A", reason="connect"))
+            dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+
+        monkeypatch.setattr(dialogue.link, "story_effect", orig_effect)
+        fake.npc_items[BRAGO] = {POTION: 2}
+        brago_snap = await dialogue.link.snapshot(BRAGO, fresh=True)
+        dialogue.open(BRAGO, "Браго")
+        outcome2 = await deals.propose(
+            BRAGO,
+            "Браго",
+            {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 10}]},
+            brago_snap,
+        )
+        assert outcome2.status == "accepted"
+        assert deals.open[BRAGO].id == "D2"
+
+        release.set()
+        await asyncio.wait_for(accept1, timeout=2.0)
+        assert "D1" not in deals._pending_accept_ids
+
+        await deals.accept("D2", 1)
+        assert [f["deal"] for f in chronicle.facts("deal")] == ["D1", "D2"]
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_accept_settled_commits_truce_ultimatum_and_meet_across_same_branch_portal(monkeypatch):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    dialogue.guild_of = lambda npc: 9 if npc == BRAGO else 0
+    parley = Parley(dialogue.link, dialogue, chronicle)
+    deals.parley = parley
+    way = _place_way()
+    meet_term = MeetTerm(way, 24 * 60 + 18 * 60, 24 * 60 + 20 * 60)
+    meetings = Meetings.__new__(Meetings)
+    meetings.meetings = {}
+    meetings.guide = SimpleNamespace(book={way.place.id: way.place})  # type: ignore[assignment]
+    add_spy = Mock()
+    monkeypatch.setattr(meetings, "term", AsyncMock(return_value=(meet_term, "")))
+    monkeypatch.setattr(meetings, "add", add_spy)
+    deals.meetings = meetings
+
+    calm_spy = AsyncMock()
+    monkeypatch.setattr(dialogue, "_calm", calm_spy)
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        await release.wait()
+
+    try:
+        snap = await dialogue.link.snapshot(BRAGO, fresh=True)
+        conv = dialogue.open(BRAGO, "Браго")
+        ult_outcome = await parley.handle(
+            dialogue,
+            conv,
+            ToolCall("ultimatum", {"demand": "Заплати пятьдесят золотых", "seconds": 30}, "u1"),
+            snap,
+        )
+        assert ult_outcome is not None and ult_outcome.status == "accepted"
+        assert parley.ultimatum(BRAGO) is not None
+
+        args = {
+            "hero_gives": [{"item": GOLD, "count": 50}],
+            "truce": {"hours": 3},
+            "meet": {"where": "ферма", "day": 2, "hour": 18, "minute": 0, "hours": 2},
+        }
+        outcome = await deals.propose(BRAGO, "Браго", args, snap)
+        assert outcome.status == "accepted"
+        deal = deals.open[BRAGO]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        assert deal.state == "done"
+        assert len(chronicle.facts("truce")) == 1
+        assert chronicle.facts("truce")[0]["hours"] == 3
+        assert chronicle.facts("parley_ultimatum")[-1]["status"] == "cleared"
+        assert len(chronicle.facts("meet")) == 1
+        assert any(m.deal == deal.id for m in meetings.meetings.values())
+        calm_spy.assert_not_awaited()
+        add_spy.assert_not_called()
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        assert parley.ultimatum(BRAGO) is None
+        assert parley.truce(BRAGO) is not None
     finally:
         release.set()
         await link_cm.__aexit__(None, None, None)

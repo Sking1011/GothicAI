@@ -687,6 +687,7 @@ class Deals:
     _pending_uncertain: dict[str, str] | None = None
     _load_epoch: int = 0
     _accept_tasks: set[asyncio.Task[Any]] | None = None
+    _pending_accept_ids: dict[str, str | None] | None = None
 
     def __init__(
         self,
@@ -756,6 +757,7 @@ class Deals:
         self._pending_uncertain: dict[str, str] = {}
         self._load_epoch = 0
         self._accept_tasks: set[asyncio.Task[Any]] = set()
+        self._pending_accept_ids: dict[str, str | None] = {}
         self._loading = False
         self._closed = False
         self._seen_world_gen = _world_generation(link)
@@ -1635,191 +1637,273 @@ class Deals:
         truce_now = self.parley.now() if self.parley is not None else None
         if deal.truce is not None and self.parley is not None and truce_now is None:
             raise ValueError("truce needs the game clock")
-        deal.state = "accepting"
-        day = await _day(self.link)
-        if not self._valid(token):
-            if deal.state == "accepting":
-                deal.state = "open"
-            return
-        if "day" in day:
-            self._set_day(day["day"])
-        effects = deal.effects()
+        was_bandit = bool(
+            self.parley is not None
+            and callable(getattr(self.parley, "bandit", None))
+            and self.parley.bandit(deal.npc)
+        )
+        truce_members = (
+            list(self.parley.members(deal.npc))
+            if self.parley is not None
+            and deal.truce is not None
+            and callable(getattr(self.parley, "members", None))
+            else [deal.npc]
+        )
+        truce_armed = bool(
+            self.parley is not None
+            and deal.truce is not None
+            and callable(getattr(self.parley, "_armed", None))
+            and any(self.parley._armed(m) for m in truce_members)
+        )
+        pending_ids = getattr(self, "_pending_accept_ids", None)
+        if isinstance(pending_ids, dict):
+            pending_ids[deal.id] = orig_branch
         try:
-            if deal.let_pass:
-                why = (
-                    await self.gates.bribe_error(deal.npc, deal.gold())
-                    if self.gates is not None
-                    else "gate passage is disabled."
-                )
-                if not self._valid(token):
-                    if deal.state == "accepting":
-                        deal.state = "open"
-                    return
-                if why:
-                    await self._failed(deal, why, token=token)
-                    return
-                await self.gates.bribe(deal.npc, effects=effects)
-            elif effects:
-                await self.link.story_effect(deal.npc, effects, check=True)
-        except GateResultUnknown as err:
-            deal.state = "unknown"
-            if not self._valid(token):
-                if self.open.get(deal.npc) is deal:
-                    del self.open[deal.npc]
-                return
-            await self._send(DealHideCmd(deal=deal.id))
-            if not self._valid(token):
-                return
-            await self._notice(notice("gate_unknown"))
-            if not self._valid(token):
-                return
-            self.dialogue.note(
-                deal.npc,
-                f"The outcome of the accepted gate deal is unknown: {err}. Do not charge again.",
-            )
-            return
-        except (GameError, TimeoutError) as err:
+            deal.state = "accepting"
+            day = await _day(self.link)
             if not self._valid(token):
                 if deal.state == "accepting":
                     deal.state = "open"
                 return
-            await self._failed(deal, str(err), token=token)
-            return
-        if not self._valid(token) and not self._can_commit_settled(orig_branch, orig_load_epoch):
-            if deal.state == "accepting":
-                deal.state = "open"
-            return
-        debts = [Debt(uuid.uuid4().hex[:6], deal.npc, deal.name, x.give, x.due) for x in deal.later]
-        how = []
-        for obligation, present in (
-            ("silence", deal.silence),
-            ("cover", deal.cover),
-            ("contract", deal.task),
-            ("npc_later", deal.npc_later),
-            ("meet", deal.meet),
-        ):
-            if present:
-                how.append(obligation)
-        decide(
-            self.chronicle,
-            deal.npc,
-            deal.id,
-            how,
-            cards=self.cards,
-            crimes=self.crimes,
-            enabled=self.cheat,
-        )
-        self.chronicle.record(
-            {
-                "fact": "deal",
-                "npc": deal.npc,
-                "name": deal.name,
-                "deal": deal.id,
-                "version": deal.version,
-                "npc_gives": [g.fact() for g in deal.npc_gives],
-                "hero_gives": [g.fact() for g in deal.hero_gives],
-                "gold": deal.gold(),
-                **({"let_pass": True} if deal.let_pass else {}),
-                "forgive": [lie.key for lie in deal.forgive],
-                "silence": [lie.key for lie in deal.silence],
-                "later": [{**d.give.fact(), "due": d.due, "debt": d.id} for d in debts],
-                "repay": [d.id for d in deal.repay] + [ref.key for ref in deal.crime_repay],
-                **({"xp": deal.xp} if deal.xp else {}),
-                **({"teach": [t.fact() for t in deal.teach]} if deal.teach else {}),
-                **({"lead": deal.lead.place.id} if deal.lead else {}),
-                **({"meet": deal.meet.text()} if deal.meet else {}),
-                **({"cover": deal.cover.fact()} if deal.cover else {}),
-                **({"npc_later": deal.npc_later.fact()} if deal.npc_later else {}),
-                **({"truce": {"hours": deal.truce}} if deal.truce is not None else {}),
-                **({"secret": deal.secret} if deal.secret else {}),
-                **day,
-            }
-        )
-        deal.state = "done"
-        if self.open.get(deal.npc) is deal:
-            del self.open[deal.npc]
-        repaid = {ref.key for ref in deal.crime_repay}
-        forgiven = {ref.key: ref for ref in (*deal.forgive, *deal.crime_repay) if isinstance(ref, CrimeRef)}
-        for ref in forgiven.values():
+            if "day" in day:
+                self._set_day(day["day"])
+            effects = deal.effects()
+            try:
+                if deal.let_pass:
+                    why = (
+                        await self.gates.bribe_error(deal.npc, deal.gold())
+                        if self.gates is not None
+                        else "gate passage is disabled."
+                    )
+                    if not self._valid(token):
+                        if deal.state == "accepting":
+                            deal.state = "open"
+                        return
+                    if why:
+                        await self._failed(deal, why, token=token)
+                        return
+                    await self.gates.bribe(deal.npc, effects=effects)
+                elif effects:
+                    await self.link.story_effect(deal.npc, effects, check=True)
+            except GateResultUnknown as err:
+                deal.state = "unknown"
+                if not self._valid(token):
+                    if self.open.get(deal.npc) is deal:
+                        del self.open[deal.npc]
+                    return
+                await self._send(DealHideCmd(deal=deal.id))
+                if not self._valid(token):
+                    return
+                await self._notice(notice("gate_unknown"))
+                if not self._valid(token):
+                    return
+                self.dialogue.note(
+                    deal.npc,
+                    f"The outcome of the accepted gate deal is unknown: {err}. Do not charge again.",
+                )
+                return
+            except (GameError, TimeoutError) as err:
+                if not self._valid(token):
+                    if deal.state == "accepting":
+                        deal.state = "open"
+                    return
+                await self._failed(deal, str(err), token=token)
+                return
+            if not self._valid(token) and not self._can_commit_settled(orig_branch, orig_load_epoch):
+                if deal.state == "accepting":
+                    deal.state = "open"
+                return
+            debts = [Debt(uuid.uuid4().hex[:6], deal.npc, deal.name, x.give, x.due) for x in deal.later]
+            how = []
+            for obligation, present in (
+                ("silence", deal.silence),
+                ("cover", deal.cover),
+                ("contract", deal.task),
+                ("npc_later", deal.npc_later),
+                ("meet", deal.meet),
+            ):
+                if present:
+                    how.append(obligation)
+            decide(
+                self.chronicle,
+                deal.npc,
+                deal.id,
+                how,
+                cards=self.cards,
+                crimes=self.crimes,
+                enabled=self.cheat,
+            )
             self.chronicle.record(
                 {
-                    "fact": "forgiven",
+                    "fact": "deal",
                     "npc": deal.npc,
-                    "crime": ref.crime,
+                    "name": deal.name,
                     "deal": deal.id,
-                    "paid": ref.key in repaid,
-                    **({"hero_gives": [g.fact() for g in deal.hero_gives]} if ref.key in repaid else {}),
+                    "version": deal.version,
+                    "npc_gives": [g.fact() for g in deal.npc_gives],
+                    "hero_gives": [g.fact() for g in deal.hero_gives],
+                    "gold": deal.gold(),
+                    **({"let_pass": True} if deal.let_pass else {}),
+                    "forgive": [lie.key for lie in deal.forgive],
+                    "silence": [lie.key for lie in deal.silence],
+                    "later": [{**d.give.fact(), "due": d.due, "debt": d.id} for d in debts],
+                    "repay": [d.id for d in deal.repay] + [ref.key for ref in deal.crime_repay],
+                    **({"xp": deal.xp} if deal.xp else {}),
+                    **({"teach": [t.fact() for t in deal.teach]} if deal.teach else {}),
+                    **({"lead": deal.lead.place.id} if deal.lead else {}),
+                    **({"meet": deal.meet.text()} if deal.meet else {}),
+                    **({"cover": deal.cover.fact()} if deal.cover else {}),
+                    **({"npc_later": deal.npc_later.fact()} if deal.npc_later else {}),
+                    **({"truce": {"hours": deal.truce}} if deal.truce is not None else {}),
+                    **({"secret": deal.secret} if deal.secret else {}),
                     **day,
                 }
             )
-        for ref in deal.silence:
-            if isinstance(ref, CrimeRef) and keeps(self.chronicle, deal.id, "silence"):
-                self.chronicle.record(
-                    {"fact": "silenced", "npc": deal.npc, "crime": ref.crime, "deal": deal.id, **day}
-                )
-        if deal.cover and keeps(self.chronicle, deal.id, "cover"):
-            self.chronicle.record({"fact": "covered", "npc": deal.npc, "deal": deal.id, **deal.cover.fact()})
-            if deal.cover.crime is not None:
+            deal.state = "done"
+            if self.open.get(deal.npc) is deal:
+                del self.open[deal.npc]
+            repaid = {ref.key for ref in deal.crime_repay}
+            forgiven = {
+                ref.key: ref for ref in (*deal.forgive, *deal.crime_repay) if isinstance(ref, CrimeRef)
+            }
+            for ref in forgiven.values():
                 self.chronicle.record(
                     {
-                        "fact": "silenced",
+                        "fact": "forgiven",
                         "npc": deal.npc,
-                        "crime": deal.cover.crime.crime,
+                        "crime": ref.crime,
                         "deal": deal.id,
-                        "cover": deal.id,
+                        "paid": ref.key in repaid,
+                        **({"hero_gives": [g.fact() for g in deal.hero_gives]} if ref.key in repaid else {}),
                         **day,
                     }
                 )
-        if deal.task:
-            self.contracts.add(deal.id, deal.npc, deal.name, deal.task, deal.reward, day.get("day"))
-        if deal.npc_later:
-            later = deal.npc_later
-            later.deal, later.npc, later.name = deal.id, deal.npc, deal.name
-            self.npc_later[deal.id] = later
-        for d in debts:
-            self.debts[d.id] = d
-            self.chronicle.record(
-                {
-                    "fact": "debt",
-                    "id": d.id,
-                    "npc": d.npc,
-                    "npc_name": d.name,
-                    **d.give.fact(),
-                    "due": d.due,
-                    **day,
-                }
+            for ref in deal.silence:
+                if isinstance(ref, CrimeRef) and keeps(self.chronicle, deal.id, "silence"):
+                    self.chronicle.record(
+                        {"fact": "silenced", "npc": deal.npc, "crime": ref.crime, "deal": deal.id, **day}
+                    )
+            if deal.cover and keeps(self.chronicle, deal.id, "cover"):
+                self.chronicle.record(
+                    {"fact": "covered", "npc": deal.npc, "deal": deal.id, **deal.cover.fact()}
+                )
+                if deal.cover.crime is not None:
+                    self.chronicle.record(
+                        {
+                            "fact": "silenced",
+                            "npc": deal.npc,
+                            "crime": deal.cover.crime.crime,
+                            "deal": deal.id,
+                            "cover": deal.id,
+                            **day,
+                        }
+                    )
+            if deal.task:
+                self.contracts.add(deal.id, deal.npc, deal.name, deal.task, deal.reward, day.get("day"))
+            if deal.npc_later:
+                later = deal.npc_later
+                later.deal, later.npc, later.name = deal.id, deal.npc, deal.name
+                self.npc_later[deal.id] = later
+            for d in debts:
+                self.debts[d.id] = d
+                self.chronicle.record(
+                    {
+                        "fact": "debt",
+                        "id": d.id,
+                        "npc": d.npc,
+                        "npc_name": d.name,
+                        **d.give.fact(),
+                        "due": d.due,
+                        **day,
+                    }
+                )
+            for d in deal.repay:
+                d.paid = True
+                if (current_debt := self.debts.get(d.id)) is not None:
+                    current_debt.paid = True
+                self.chronicle.record({"fact": "debt_paid", "id": d.id, "npc": d.npc, **day})
+            self.journal.add("deal", npc=deal.npc, name=deal.name, deal=deal.id, version=deal.version)
+            log.info("deal %s v%d with %s done: %s", deal.id, deal.version, deal.npc, deal.terms())
+            self.dialogue.note(
+                deal.npc, (f"The hero accepted your deal and the exchange is complete: {deal.terms()}")
             )
-        for d in deal.repay:
-            d.paid = True
-            self.chronicle.record({"fact": "debt_paid", "id": d.id, "npc": d.npc, **day})
-        self.journal.add("deal", npc=deal.npc, name=deal.name, deal=deal.id, version=deal.version)
-        log.info("deal %s v%d with %s done: %s", deal.id, deal.version, deal.npc, deal.terms())
-        self.dialogue.note(
-            deal.npc, (f"The hero accepted your deal and the exchange is complete: {deal.terms()}")
-        )
-        if not self._valid(token):
-            return
-        if self.parley is not None:
-            await self.parley.accept_deal(deal.npc, deal.truce, now=truce_now)
+            if self.parley is not None:
+                truce_before = len(self.chronicle.facts("truce"))
+                if self._valid(token):
+                    await self.parley.accept_deal(deal.npc, deal.truce, now=truce_now)
+                if not self._valid(token) and self._can_commit_settled(orig_branch, orig_load_epoch):
+                    if was_bandit:
+                        latest_threat = next(
+                            (
+                                f
+                                for f in reversed(self.chronicle.facts("parley_ultimatum"))
+                                if f.get("npc") == deal.npc
+                            ),
+                            None,
+                        )
+                        if latest_threat and latest_threat.get("status") != "cleared":
+                            self.chronicle.record({**latest_threat, "status": "cleared", "why": "deal"})
+                        if (
+                            deal.truce is not None
+                            and truce_now is not None
+                            and len(self.chronicle.facts("truce")) == truce_before
+                        ):
+                            self.chronicle.record(
+                                {
+                                    "fact": "truce",
+                                    "id": f"truce-{uuid.uuid4().hex[:8]}",
+                                    "npc": deal.npc,
+                                    "members": truce_members,
+                                    "until": truce_now + deal.truce * 60,
+                                    "hours": deal.truce,
+                                    "armed": truce_armed,
+                                }
+                            )
+            if deal.meet is not None and self.meetings is not None:
+                if self._valid(token):
+                    self.meetings.add(deal.npc, deal.name, deal.meet, deal.id)
+                elif (
+                    self._can_commit_settled(orig_branch, orig_load_epoch)
+                    and isinstance(getattr(self.meetings, "meetings", None), dict)
+                    and callable(getattr(self.meetings, "_of", None))
+                ):
+                    meet_fact: Fact = {
+                        "fact": "meet",
+                        "id": f"meet-{uuid.uuid4().hex[:6]}",
+                        "npc": deal.npc,
+                        "name": deal.name,
+                        "place": deal.meet.way.place.id,
+                        "points": list(deal.meet.way.points),
+                        "pos": list(deal.meet.way.pos),
+                        "door": deal.meet.way.door,
+                        "start": deal.meet.start,
+                        "end": deal.meet.end,
+                        "lead_min": 20,
+                        "deal": deal.id,
+                    }
+                    self.chronicle.record(meet_fact)
+                    if (m := self.meetings._of(meet_fact)) is not None:
+                        self.meetings.meetings[m.id] = m
             if not self._valid(token):
                 return
-        if deal.meet is not None and self.meetings is not None:
-            self.meetings.add(deal.npc, deal.name, deal.meet, deal.id)
-        await self._send(DealHideCmd(deal=deal.id))
-        if not self._valid(token):
-            return
-        await self._notice(notice("deal_done"))
-        if not self._valid(token):
-            return
-        if deal.lead is not None and self.guide is not None:
-            self.guide.start(deal.npc, deal.name, deal.lead, deal.id)  # it tells him to come along, and goes
-            return
-        self.dialogue.event_turn(
-            deal.npc,
-            "[The hero accepted and the deal is complete. Respond briefly. If this fulfills your intent, "
-            "update it with set_intent.]",
-            tools=("set_intent",),
-        )
+            await self._send(DealHideCmd(deal=deal.id))
+            if not self._valid(token):
+                return
+            await self._notice(notice("deal_done"))
+            if not self._valid(token):
+                return
+            if deal.lead is not None and self.guide is not None:
+                self.guide.start(deal.npc, deal.name, deal.lead, deal.id)
+                return
+            self.dialogue.event_turn(
+                deal.npc,
+                "[The hero accepted and the deal is complete. Respond briefly. If this fulfills your intent, "
+                "update it with set_intent.]",
+                tools=("set_intent",),
+            )
+        finally:
+            if isinstance(pending_ids, dict):
+                pending_ids.pop(deal.id, None)
 
     async def decline(self, deal_id: str, version: int, *, token: Token | None = None) -> None:
         """The hero declined (N): the offer goes, the npc hears of it and may offer otherwise."""
@@ -2102,6 +2186,11 @@ class Deals:
         self.debts.clear()
         self.npc_later.clear()
         ids = [d.id for d in self.open.values()]
+        ids.extend(
+            did
+            for did, br in (getattr(self, "_pending_accept_ids", None) or {}).items()
+            if br == branch
+        )
         for f in self.chronicle.facts():
             self._on_fact(f)
             if f.get("fact") == "deal":
@@ -2194,7 +2283,7 @@ class Deals:
             invalidated = getattr(self, "_world_invalidated", None)
             if invalidated is not None:
                 invalidated.set()
-            for attr in ("open", "debts", "npc_later", "_pending_uncertain"):
+            for attr in ("open", "debts", "npc_later", "_pending_uncertain", "_pending_accept_ids"):
                 coll = getattr(self, attr, None)
                 if isinstance(coll, dict):
                     coll.clear()
