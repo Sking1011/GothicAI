@@ -13,7 +13,7 @@
       "bytes"
     ],
     "files": 958,
-    "bytes": 1277349390,
+    "bytes": 1261061645,
     "unique_objects": 922,
     "matches_feed": false,
     "working_set_audit": {
@@ -4874,13 +4874,12 @@
       "decision": "installed_under_review",
       "evidence": [
         "scripts/content/music/README.md",
-        "scripts/content/music/start.py",
         "docs/content-delivery.md"
       ],
-      "note": "S01 First Glint v1.1 from music-s01-s02-v1.1. The user requested the revised 43.143-second recording for the project Mac. Plays once per launch before the current theme. Final acceptance is open.",
+      "note": "S01 First Glint v2 from music-start-menu-g2-v2. Installed at the user's request on the project Mac. Plays once per launch for 43.143 seconds before the current theme. Final acceptance is open.",
       "files": {
         "music/GAMESTART.WAV": [
-          "ff65744d8fa1ec9f0a10c46242d43351d0fbd7d2d0d48feba38646b64a2508ea",
+          "b3dc2bfb391ba4e8c73aefad3c3b1dd9bcfb5fbd1bb472a4722e99d5d77a9626",
           8283440
         ]
       },
@@ -4892,18 +4891,17 @@
       "decision": "installed_under_review",
       "evidence": [
         "scripts/content/music/README.md",
-        "scripts/content/music/menu.py",
         "docs/content-delivery.md"
       ],
-      "note": "S02 Under the Sky of Myrtana v1.1 from music-s01-s02-v1.1. Installed at the user's request on the project Mac. SYS_MENU loops the full 172 seconds after startup. SYS_LOADING keeps its own assignment. Final acceptance is open.",
+      "note": "S02 Under the Sky of Myrtana v2 from music-start-menu-g2-v2. Installed at the user's request on the project Mac. SYS_MENU loops the full 87.168 seconds after startup. SYS_LOADING keeps its own assignment. Final acceptance is open.",
       "files": {
         "music.d/s02.json": [
-          "3042a6fdf229ccc7ce0a29ac76cb380d0752799be31d7d3352914eabb4310856",
-          159
+          "45858a1798879b56186ea7debbd29a42c9164ec348fa529278d35c747f562807",
+          158
         ],
         "music/S02.wav": [
-          "e5cd0572ecd0ca221af62e79f237abc774a53cce5c7aa0ac0c363c788a845483",
-          33024044
+          "cbe605e260de2368550641c87dec220812ddfb2cd7669150dc00e67247b8c473",
+          16736300
         ]
       },
       "entries": [
