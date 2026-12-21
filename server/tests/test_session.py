@@ -99,6 +99,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
     ):
         setattr(state, name, async_closer(name))
+    state.witnesses = async_closer("witnesses")
 
     pilot = SimpleNamespace(aclose=AsyncMock(side_effect=lambda: closed.append("bodypilot")))
     task = SimpleNamespace(cancel=Mock())
@@ -123,7 +124,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
         "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences",
         "quests", "amends", "gates", "vanilla",
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
-        "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
+        "blame", "crime_meet", "crime_memory", "crimes", "crime_law", "witnesses",
     ]
 
 
@@ -162,3 +163,13 @@ async def test_story_subsystem_close_closes_quests():
     amends.close.assert_awaited_once_with()
     gates.close.assert_awaited_once_with()
     vanilla.close.assert_awaited_once_with()
+
+
+async def test_crime_subsystem_close_closes_witnesses():
+    empty = CrimeSubsystem()
+    await empty.close()
+
+    witnesses = SimpleNamespace(close=AsyncMock())
+    crime = CrimeSubsystem(witnesses=witnesses)
+    await crime.close()
+    witnesses.close.assert_awaited_once_with()

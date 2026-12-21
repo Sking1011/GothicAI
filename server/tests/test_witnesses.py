@@ -1,10 +1,15 @@
 import asyncio
+import gc
+import warnings
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 import gothic_ai.dialogue
+import gothic_ai.witnesses
 from gothic_ai.amends import Lie as AmendsLie
 from gothic_ai.budget import Budget
 from gothic_ai.chronicle import Chronicle
@@ -19,19 +24,20 @@ from gothic_ai.face_cues import choose_leak
 from gothic_ai.fear import knows_violence
 from gothic_ai.game import GameError
 from gothic_ai.group import ANSWER_CUE, GroupTalk
+from gothic_ai.journal import Journal
 from gothic_ai.llm import Message, ToolCall
-from gothic_ai.llm.fake import FakeStep
+from gothic_ai.llm.fake import FakeBackend, FakeStep
 from gothic_ai.memory import MemoryStore
 from gothic_ai.perception import PerceptionDesk
 from gothic_ai.persona import PersonaProvider
-from gothic_ai.protocol import NpcView
+from gothic_ai.protocol import Hello, Loading, NpcView, Session, WorldLoaded
 from gothic_ai.questbook import Goal, Progress, Quest, Stage, Talk
 from gothic_ai.sightings import Sightings
 from gothic_ai.social import Tie
 from gothic_ai.storyguard import StoryGuard
 from gothic_ai.talk import TalkDesk
 from gothic_ai.trust import Trust
-from gothic_ai.witnesses import ASK_TOOL, Candidate, Inquiry, Witnesses, _named
+from gothic_ai.witnesses import ASK_TOOL, HERO, Candidate, Inquiry, Witnesses, _named
 from gothic_ai.witnesses import Testimony as WitnessTestimony
 from tests.fake_game import ClaimScript, FakeGame, connected
 from tests.test_crimes import deed
@@ -926,3 +932,824 @@ async def test_a_far_answer_leaves_the_mind_with_time_or_once_he_is_caught_for_i
         fake.day, fake.hour = 2, 7
         await w.witnesses.tick()
         assert witness() == []
+
+
+class _SlowWitnessGame(FakeGame):
+    def __init__(self, *, hold_msg: str | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.hold_msg = hold_msg
+        self.hold_action: str | None = None
+        self.hold_nth = 1
+        self.held_seen = asyncio.Event()
+        self.release_held: asyncio.Future[None] | None = None
+        self.story_state_calls = 0
+
+    async def handle(self, msg: dict[str, Any]) -> None:
+        msg_type = msg["type"]
+        if msg_type == "story_state":
+            self.story_state_calls += 1
+        matches = self.hold_msg == msg_type and (
+            self.hold_action is None or msg.get("action") == self.hold_action
+        )
+        if matches:
+            if self.hold_nth > 1:
+                self.hold_nth -= 1
+            else:
+                self.hold_msg = None
+                self.hold_action = None
+                self.hold_nth = 1
+                self.held_seen.set()
+                release = self.release_held
+                assert release is not None
+
+                async def finish() -> None:
+                    await release
+                    await FakeGame.handle(self, msg)
+
+                self._spawn(finish())
+                return
+        await super().handle(msg)
+
+
+@asynccontextmanager
+async def _witness_env(fake: FakeGame, *, llm: Any = None, gate_claim: Any = None):
+    async with connected(fake) as link:
+        w = World(link, fake, llm or lobart())
+        w.witnesses.gate_claim = gate_claim
+        if fake.branch is not None:
+            await _until(lambda: w.chronicle.branch == fake.branch)
+        try:
+            yield link, w
+        finally:
+            rel = getattr(fake, "release_held", None)
+            if rel is not None and not rel.done():
+                rel.set_result(None)
+            await w.witnesses.close()
+            if w.chronicle._background or w.dialogue._background:
+                await asyncio.gather(
+                    *w.chronicle._background, *w.dialogue._background, return_exceptions=True
+                )
+            w.store.close()
+
+
+async def _invalidate_witnesses(
+    fake: FakeGame,
+    link: Any,
+    w: World,
+    transition: str,
+    *,
+    branch: str = "B",
+    parent_seq: int = 0,
+) -> None:
+    if transition == "loading":
+        await fake.send(type="loading")
+        await _until(lambda: w.witnesses._loading)
+    elif transition == "loading_world_loaded":
+        await fake.send(type="loading")
+        await _until(lambda: w.witnesses._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not w.witnesses._loading and link.world == "OLDWORLD.ZEN")
+    elif transition == "direct_world_loaded":
+        before_world = w.witnesses._world
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: link.world == "OLDWORLD.ZEN" and w.witnesses._world > before_world)
+    elif transition == "hello":
+        before_world = w.witnesses._world
+        await fake.send(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+        await _until(lambda: w.witnesses._world > before_world)
+    elif transition == "same_branch_session":
+        before_world = w.witnesses._world
+        await fake.send(type="session", branch=w.chronicle.branch, reason="load")
+        await _until(lambda: w.witnesses._world > before_world)
+    elif transition == "session_switch":
+        await fake.send(type="loading")
+        await _until(lambda: w.witnesses._loading)
+        await fake.send(type="session", branch=branch, parent="A", parent_seq=parent_seq, reason="load")
+        await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+        await _until(lambda: w.chronicle.branch == branch and not w.witnesses._loading)
+    elif transition in {"close", "closed"}:
+        await w.witnesses.close()
+    elif transition in {"disconnect", "disconnected"}:
+        assert fake.ws is not None
+        await fake.ws.close()
+        await _until(lambda: link.closed.is_set())
+    else:
+        raise AssertionError(f"unknown transition: {transition}")
+
+
+async def test_close_clears_detaches_preserves_other_hearsay_and_is_idempotent():
+    fake = FakeGame(branch="A")
+    async with _witness_env(fake) as (link, w):
+        wit = w.witnesses
+        await wit.prepare(LOBART)
+        wit._inquire(
+            Inquiry("q1", LOBART, "Лобарт", ANDRE, "Андре", "был в городе", AT_8, DAY + 18 * 60)
+        )
+        wit._shown[LOBART] = {}
+        wit._npc_rows.add((LOBART, "С1"))
+        wit._asking.add(LOBART)
+        wit._called.add(HILDA)
+        wit._expired.add("t1")
+        wit.on_change.append(lambda _npc: None)
+        assert wit.now > 0
+        assert wit._on_message in link.listeners
+        assert wit._on_fact in w.chronicle.on_fact
+        assert wit in w.dialogue.extensions
+        assert w.seen.hearsay is wit
+
+        # Close when sightings.hearsay was already reassigned: preserves the newer owner.
+        other_hearsay = SimpleNamespace()
+        w.seen.hearsay = other_hearsay  # type: ignore[assignment]
+        await wit.close()
+        assert wit._closed is True
+        assert w.seen.hearsay is other_hearsay
+        assert wit.now == 0
+        assert wit.inquiries == {} and wit._near == {} and wit._shown == {}
+        assert wit._npc_rows == set() and wit._asking == set() and wit._called == set()
+        assert wit._expired == set() and wit.on_change == []
+        assert wit._on_message not in link.listeners
+        assert wit._on_fact not in w.chronicle.on_fact
+        assert wit not in w.dialogue.extensions
+
+        # Idempotent second close and ignored post-close messages/facts.
+        await wit.close()
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", RuntimeWarning)
+            wit._on_message(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+            wit._on_message(Loading(type="loading"))
+            wit._on_message(Session(type="session", branch="B", reason="load"))
+            wit._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            wit._on_fact({"fact": "caught", "npc": LOBART, "title": "был в городе", "said": True})
+            gc.collect()
+        assert not [item for item in caught_warnings if "was never awaited" in str(item.message)]
+        assert wit._closed is True and w.chronicle.facts("exposed") == []
+
+    # When sightings.hearsay still points to self, close() detaches it to None.
+    fake2 = FakeGame(branch="A")
+    async with _witness_env(fake2) as (_, w2):
+        assert w2.seen.hearsay is w2.witnesses
+        await w2.witnesses.close()
+        assert w2.seen.hearsay is None
+
+
+async def test_run_exits_on_close_and_disconnect_and_skips_while_loading(monkeypatch):
+    monkeypatch.setattr(gothic_ai.witnesses, "TICK_S", 0.02)
+
+    fake = _SlowWitnessGame(branch="A")
+    async with _witness_env(fake) as (_, w):
+        w.witnesses._inquire(
+            Inquiry("q1", LOBART, "Лобарт", ANDRE, "Андре", "был в городе", AT_8, DAY + 8 * 60)
+        )
+        await fake.send(type="loading")
+        await _until(lambda: w.witnesses._loading)
+        states_before = fake.story_state_calls
+        run_task = asyncio.create_task(w.witnesses.run())
+        try:
+            await asyncio.sleep(0.06)
+            assert fake.story_state_calls == states_before
+            assert w.chronicle.facts("testimony") == []
+
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: w.chronicle.facts("testimony") != [])
+
+            await w.witnesses.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+
+    fake2 = FakeGame(branch="A")
+    async with _witness_env(fake2) as (link2, w2):
+        run_task2 = asyncio.create_task(w2.witnesses.run())
+        try:
+            await asyncio.sleep(0.02)
+            assert fake2.ws is not None
+            await fake2.ws.close()
+            await _until(lambda: link2.closed.is_set())
+            await asyncio.wait_for(run_task2, timeout=1.0)
+        finally:
+            if not run_task2.done():
+                run_task2.cancel()
+                await asyncio.gather(run_task2, return_exceptions=True)
+
+
+async def test_messages_portal_vs_session_vs_direct_world_loaded():
+    fake = FakeGame(branch="A")
+    async with _witness_env(fake) as (link, w):
+        wit = w.witnesses
+        await wit.prepare(LOBART)
+        wit._inquire(
+            Inquiry("q1", LOBART, "Лобарт", ANDRE, "Андре", "был в городе", AT_8, DAY + 18 * 60)
+        )
+        wit._expired.add("t-old")
+        wit._asking.add(LOBART)
+        wit._called.add(HILDA)
+        wit._shown[LOBART] = {}
+        wit._npc_rows.add((LOBART, "С1"))
+        token_before = wit._token()
+
+        # Portal transition: Loading -> WorldLoaded preserves inquiries & _expired and invalidates token.
+        await fake.send(type="loading")
+        await _until(lambda: wit._loading)
+        assert wit._valid(token_before) is False
+        assert wit.now == 0 and wit._near == {} and wit._shown == {}
+        assert wit._npc_rows == set() and wit._asking == set() and wit._called == set()
+        assert "q1" in wit.inquiries and wit._expired == {"t-old"}
+
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not wit._loading and link.world == "OLDWORLD.ZEN")
+        assert wit._valid(token_before) is False
+        assert "q1" in wit.inquiries and wit._expired == {"t-old"}
+
+        # Session() clears _asking/_called even without prior Loading(); subsequent WorldLoaded is a no-op.
+        wit._asking.add(LOBART)
+        wit._called.add(HILDA)
+        seq = w.store.head("A")
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq, reason="load")
+        await _until(lambda: w.chronicle.branch == "B" and not wit._asking and not wit._called)
+        world_after_session = wit._world
+        token_after_session = wit._token()
+        assert wit._valid(token_after_session) is True
+
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await link.story_state()
+        assert link.world == "OLDWORLD.ZEN"
+        assert wit._world == world_after_session
+        assert wit._valid(token_after_session) is True
+
+        # Direct WorldLoaded (world changed without Loading -> bumps world_generation) invalidates token.
+        await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+        await _until(lambda: link.world == "NEWWORLD.ZEN" and wit._world > world_after_session)
+        assert wit._valid(token_after_session) is False
+
+
+@pytest.mark.parametrize("reason", ["loading", "closed", "disconnected", "no_branch"])
+async def test_prepare_and_candidates_skip_when_inactive(reason: str):
+    fake = _SlowWitnessGame(branch=None if reason == "no_branch" else "A")
+    async with _witness_env(fake) as (link, w):
+        wit = w.witnesses
+        if reason != "no_branch":
+            await _invalidate_witnesses(fake, link, w, reason)
+        states_before = fake.story_state_calls
+        await wit.prepare(LOBART)
+        assert await wit.candidates(LOBART) == []
+        assert LOBART not in wit._near
+        assert fake.story_state_calls == states_before
+
+
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "direct_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_prepare_and_candidates_do_not_overwrite_near_or_clock_when_invalidated(transition: str):
+    fake = _SlowWitnessGame(branch="A")
+    async with _witness_env(fake) as (link, w):
+        wit = w.witnesses
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(wit.prepare(LOBART))
+        await fake.held_seen.wait()
+
+        seq_before = w.store.head("A")
+        await _invalidate_witnesses(fake, link, w, transition, parent_seq=seq_before)
+        fake.release_held.set_result(None)
+        await task
+
+        if transition == "disconnect":
+            assert wit._near.get(LOBART, []) == []
+        else:
+            assert LOBART not in wit._near
+        assert wit.now == 0
+
+
+async def test_handle_rejects_inactive_and_inflight_fresh_and_preserves_new_world_in_finally(monkeypatch):
+    # 1) Pre-call rejection when loading/closed/disconnected/no_branch.
+    for reason in ("loading", "closed", "disconnected", "no_branch"):
+        fake = FakeGame(branch=None if reason == "no_branch" else "A")
+        async with _witness_env(fake) as (link, w):
+            conv = w.dialogue.open(LOBART, "Лобарт")
+            conv.trigger = Message("user", LIE)
+            if reason != "no_branch":
+                await w.witnesses.prepare(LOBART)
+                await _invalidate_witnesses(fake, link, w, reason)
+            out = await w.witnesses.handle(
+                w.dialogue, conv, ToolCall("ask_witness", {"who": "Хильду", "said": LIE}, "a1"), None,
+            )
+            assert out is not None and out.status == "rejected"
+
+    # 2) Invalidation while desk.fresh() is in flight rejects without mutating state or scheduling job.
+    for transition in ("loading_world_loaded", "session_switch", "close", "disconnect"):
+        fake = _SlowWitnessGame(branch="A")
+        async with _witness_env(fake) as (link, w):
+            conv = w.dialogue.open(LOBART, "Лобарт")
+            conv.trigger = Message("user", LIE)
+            await w.witnesses.prepare(LOBART)
+            journal_entries: list[dict[str, Any]] = []
+            w.witnesses.journal = Journal(journal_entries.append)
+            scheduled: list[Any] = []
+            monkeypatch.setattr(w.dialogue, "after_speech", lambda _c, job: scheduled.append(job))
+
+            fake.hold_msg = "npc_view"
+            fake.release_held = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(
+                w.witnesses.handle(
+                    w.dialogue,
+                    conv,
+                    ToolCall("ask_witness", {"who": "Хильду", "said": "всё утро был в городе"}, "a1"),
+                    None,
+                )
+            )
+            await fake.held_seen.wait()
+            await _invalidate_witnesses(fake, link, w, transition, parent_seq=w.store.head("A"))
+            fake.release_held.set_result(None)
+            out = await task
+            assert out is not None and out.status == "rejected"
+            assert scheduled == [] and journal_entries == []
+            assert LOBART not in w.witnesses._asking and HILDA not in w.witnesses._called
+
+    # 3) job() finally: does not clear a newer world's _asking/_called, while disconnect still cleans up.
+    for transition in ("loading_world_loaded", "disconnect"):
+        fake = FakeGame(branch="A")
+        async with _witness_env(fake) as (link, w):
+            conv = w.dialogue.open(LOBART, "Лобарт")
+            conv.trigger = Message("user", LIE)
+            await w.witnesses.prepare(LOBART)
+            jobs: list[Any] = []
+            monkeypatch.setattr(w.dialogue, "after_speech", lambda _c, job: jobs.append(job))
+            entered = asyncio.Event()
+            release = asyncio.get_running_loop().create_future()
+
+            async def slow_borrow(_conv: Any, _why: str) -> bool:
+                entered.set()
+                await release
+                return False
+
+            monkeypatch.setattr(w.dialogue, "borrow_body", slow_borrow)
+            out = await w.witnesses.handle(
+                w.dialogue,
+                conv,
+                ToolCall("ask_witness", {"who": "Хильду", "said": "всё утро был в городе"}, "a1"),
+                None,
+            )
+            assert out is not None and out.status == "accepted" and len(jobs) == 1
+
+            job_task = asyncio.create_task(jobs[0]())
+            await entered.wait()
+            await _invalidate_witnesses(fake, link, w, transition)
+            if transition == "loading_world_loaded":
+                w.witnesses._asking.add(LOBART)
+                w.witnesses._called.add(HILDA)
+            release.set_result(None)
+            assert await job_task == ("", False)
+            if transition == "loading_world_loaded":
+                assert LOBART in w.witnesses._asking and HILDA in w.witnesses._called
+            else:
+                assert LOBART not in w.witnesses._asking and HILDA not in w.witnesses._called
+
+
+@pytest.mark.parametrize(
+    "stage",
+    ["borrow_conv", "go_to_npc", "borrow_wconv", "testify", "return_walk", "reply_wait"],
+)
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "session_switch", "close", "disconnect"])
+async def test_ask_invalidated_mid_flight_cleans_bodies_and_skips_stale_rpcs_and_react(
+    monkeypatch, stage: str, transition: str,
+):
+    fake = _SlowWitnessGame(branch="A")
+    async with _witness_env(fake) as (link, w):
+        conv = w.dialogue.open(LOBART, "Лобарт")
+        if stage in ("go_to_npc", "return_walk"):
+            fake.npc_states[HILDA]["distance"] = 3000
+        await w.witnesses.prepare(LOBART)
+        c = next(cand for cand in w.witnesses._near[LOBART] if cand.npc == HILDA)
+
+        returned: list[tuple[str, str]] = []
+        orig_return = w.dialogue.return_body
+        monkeypatch.setattr(
+            w.dialogue,
+            "return_body",
+            lambda cv, why: (returned.append((cv.npc, why)), orig_return(cv, why))[1],
+        )
+        talking_calls: list[tuple[str, bool]] = []
+        w.witnesses.talking = lambda npc, on: talking_calls.append((npc, on))
+        reacted: list[str] = []
+        monkeypatch.setattr(w.witnesses, "_react", lambda npc, _t: reacted.append(npc))
+
+        borrow_reasons: list[tuple[str, str]] = []
+        orig_borrow = w.dialogue.borrow_body
+        gate_entered = asyncio.Event()
+        fake.release_held = asyncio.get_running_loop().create_future()
+
+        async def tracked_borrow(cv: Any, why: str) -> bool:
+            borrow_reasons.append((cv.npc, why))
+            if (stage == "borrow_conv" and cv.npc == LOBART and why == "witness") or (
+                stage == "borrow_wconv" and cv.npc == HILDA and why == "witness"
+            ):
+                gate_entered.set()
+                assert fake.release_held is not None
+                await fake.release_held
+                return True
+            return await orig_borrow(cv, why)
+
+        monkeypatch.setattr(w.dialogue, "borrow_body", tracked_borrow)
+
+        reply_release = asyncio.Event()
+        if stage == "go_to_npc":
+            fake.hold_msg, fake.hold_action = "action", "go_to_npc"
+        elif stage == "testify":
+            fake.hold_msg = "story_state"
+        elif stage == "return_walk":
+            fake.hold_msg, fake.hold_action, fake.hold_nth = "action", "go_to_npc", 2
+        elif stage == "reply_wait":
+            monkeypatch.setattr(gothic_ai.witnesses, "WAIT_S", 10.0)
+            conv.reply = asyncio.create_task(reply_release.wait())
+
+            async def wait_reply_hook(awaitable: Any, *args: Any, **kwargs: Any) -> bool:
+                if awaitable is conv.reply:
+                    gate_entered.set()
+                return await orig_await_valid(awaitable, *args, **kwargs)
+
+            orig_await_valid = w.witnesses._await_while_valid
+            monkeypatch.setattr(w.witnesses, "_await_while_valid", wait_reply_hook)
+
+        task = asyncio.create_task(w.witnesses._ask(conv, c, "всё утро был в городе", AT_8))
+        if stage in ("borrow_conv", "borrow_wconv", "reply_wait"):
+            await gate_entered.wait()
+        else:
+            await fake.held_seen.wait()
+
+        received_at_invalidation = len(fake.received)
+        await _invalidate_witnesses(fake, link, w, transition, parent_seq=w.store.head("A"))
+        fake.release_held.set_result(None)
+
+        try:
+            text, ok = await asyncio.wait_for(task, timeout=1.0)
+        finally:
+            reply_release.set()
+            if conv.reply is not None:
+                await asyncio.gather(conv.reply, return_exceptions=True)
+
+        assert (text, ok) == ("", False)
+        assert reacted == []
+        assert not any(why == "listen" for _, why in borrow_reasons)
+        assert (LOBART, "witness") in returned
+        if stage == "borrow_conv":
+            assert talking_calls == []
+        else:
+            assert (HILDA, True) in talking_calls and (HILDA, False) in talking_calls
+        if stage in ("borrow_wconv", "testify", "reply_wait"):
+            assert (HILDA, "witness") in returned
+        if stage == "reply_wait":
+            assert conv.reply is not None
+            if transition == "session_switch":
+                assert conv.reply.cancelled()
+            else:
+                assert not conv.reply.cancelled()
+        post_actions = [
+            m for m in fake.received[received_at_invalidation:] if m.get("type") == "action"
+        ]
+        assert post_actions == []
+
+
+@pytest.mark.parametrize("exc_type", [asyncio.CancelledError, RuntimeError])
+@pytest.mark.parametrize("spoken_to", [True, False])
+async def test_ask_finally_cleans_bodies_and_talking_on_error(
+    monkeypatch, exc_type: type[BaseException], spoken_to: bool,
+):
+    fake = FakeGame(branch="A")
+    async with _witness_env(fake) as (_, w):
+        conv = w.dialogue.open(LOBART, "Лобарт")
+        await w.witnesses.prepare(LOBART)
+        c = next(cand for cand in w.witnesses._near[LOBART] if cand.npc == HILDA)
+        w.witnesses.partner = (lambda: HILDA) if spoken_to else (lambda: None)
+        talking_calls: list[tuple[str, bool]] = []
+        w.witnesses.talking = lambda npc, on: talking_calls.append((npc, on))
+        returned: list[tuple[str, str]] = []
+        orig_return = w.dialogue.return_body
+        monkeypatch.setattr(
+            w.dialogue,
+            "return_body",
+            lambda cv, why: (returned.append((cv.npc, why)), orig_return(cv, why))[1],
+        )
+        orig_borrow = w.dialogue.borrow_body
+
+        async def failing_listen(cv: Any, why: str) -> bool:
+            if cv.npc == HILDA and why == "listen":
+                raise exc_type("boom")
+            return await orig_borrow(cv, why)
+
+        async def failing_speak(*_a: Any, **_kw: Any) -> None:
+            raise exc_type("boom")
+
+        if spoken_to:
+            monkeypatch.setattr(w.dialogue, "borrow_body", failing_listen)
+        else:
+            monkeypatch.setattr(w.witnesses, "_speak", failing_speak)
+
+        with pytest.raises(exc_type):
+            await w.witnesses._ask(conv, c, "всё утро был в городе", AT_8)
+
+        assert (HILDA, "witness") in returned and (LOBART, "witness") in returned
+        assert (HILDA, True) in talking_calls
+        if spoken_to:
+            assert (HILDA, False) not in talking_calls
+        else:
+            assert (HILDA, False) in talking_calls
+
+
+async def test_ask_finally_rechecks_valid_before_turn_to(monkeypatch):
+    # Invalidation during talking(False) before turn_to skips turn_to while still returning conv.
+    fake = FakeGame(branch="A")
+    async with _witness_env(fake) as (_, w):
+        conv = w.dialogue.open(LOBART, "Лобарт")
+        await w.witnesses.prepare(LOBART)
+        c = next(cand for cand in w.witnesses._near[LOBART] if cand.npc == HILDA)
+        returned: list[tuple[str, str]] = []
+        orig_return = w.dialogue.return_body
+        monkeypatch.setattr(
+            w.dialogue,
+            "return_body",
+            lambda cv, why: (returned.append((cv.npc, why)), orig_return(cv, why))[1],
+        )
+
+        def invalidate_on_untalk(_npc: str, on: bool) -> None:
+            if not on:
+                w.witnesses._reset_world(loading=True)
+
+        w.witnesses.talking = invalidate_on_untalk
+        monkeypatch.setattr(w.witnesses, "_react", lambda _npc, _t: None)
+        await w.witnesses._ask(conv, c, "всё утро был в городе", AT_8)
+        assert (LOBART, "witness") in returned
+        assert not any(
+            m["type"] == "action" and m["npc"] == LOBART
+            and m["action"] == "turn_to" and m.get("args", {}).get("npc") == HERO
+            for m in fake.received
+        )
+
+
+@pytest.mark.parametrize("stage", ["event_turn", "voice_join", "until_speaking"])
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "close", "disconnect"])
+async def test_speak_unblocks_immediately_on_invalidation_without_cancelling_event_turn(
+    monkeypatch, stage: str, transition: str,
+):
+    monkeypatch.setattr(gothic_ai.witnesses, "WAIT_S", 10.0)
+    fake = FakeGame(branch="A")
+    async with _witness_env(fake) as (link, w):
+        wconv = w.dialogue.open(HILDA, "Хильда")
+        t = WitnessTestimony("t1", LOBART, "Лобарт", HILDA, "Хильда", "всё утро", "near", AT_8, AT_8)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        join_cancelled = False
+        event_task: asyncio.Task[None] | None = None
+
+        if stage == "event_turn":
+            async def slow_turn() -> None:
+                entered.set()
+                await release.wait()
+
+            event_task = asyncio.create_task(slow_turn())
+            monkeypatch.setattr(w.dialogue, "event_turn", lambda *_a, **_kw: event_task)
+        else:
+            turn_started = False
+            done_task: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(0))
+            await done_task
+
+            def fake_event_turn(*_a: Any, **_kw: Any) -> asyncio.Task[None]:
+                nonlocal turn_started
+                turn_started = True
+                return done_task
+
+            monkeypatch.setattr(w.dialogue, "event_turn", fake_event_turn)
+            if stage == "voice_join":
+                async def slow_join() -> None:
+                    nonlocal join_cancelled
+                    entered.set()
+                    try:
+                        await release.wait()
+                    except asyncio.CancelledError:
+                        join_cancelled = True
+                        raise
+
+                wconv.voice = SimpleNamespace(join=slow_join)  # type: ignore[assignment]
+            else:
+                wconv.voice = None
+
+                def still_speaking(npc: str) -> bool:
+                    if npc == HILDA and turn_started:
+                        entered.set()
+                        return True
+                    return False
+
+                monkeypatch.setattr(w.dialogue, "speaking", still_speaking)
+
+        speak_task = asyncio.create_task(w.witnesses._speak(wconv, t))
+        await entered.wait()
+        await _invalidate_witnesses(fake, link, w, transition)
+        try:
+            await asyncio.wait_for(speak_task, timeout=1.0)
+        finally:
+            release.set()
+            if event_task is not None:
+                await asyncio.gather(event_task, return_exceptions=True)
+
+        if stage == "event_turn":
+            assert event_task is not None and not event_task.cancelled()
+        elif stage == "voice_join":
+            assert join_cancelled is True
+
+
+@pytest.mark.parametrize("stage", ["_state", "gate_claim", "gate_claim_error"])
+@pytest.mark.parametrize(
+    "transition",
+    ["same_branch_session", "loading_world_loaded", "close", "disconnect"],
+)
+async def test_tick_and_testify_abort_on_invalidation_without_dropping_or_lapsing_inquiry(
+    stage: str, transition: str,
+):
+    fake = _SlowWitnessGame(branch="A")
+    gate_entered = asyncio.Event()
+    gate_release = asyncio.get_running_loop().create_future()
+
+    async def gate_claim(_w: str, _a: str, _s: str) -> str:
+        gate_entered.set()
+        await gate_release
+        if stage == "gate_claim_error":
+            raise GameError("transient")
+        return "Подтверждаю."
+
+    async with _witness_env(fake, gate_claim=None if stage == "_state" else gate_claim) as (link, w):
+        crimes = Crimes(link, w.chronicle)
+        w.witnesses.crimes = crimes
+        crimes.people.update({LOBART: {"guild": 8, "npctype": 0}, ANDRE: {"guild": 2, "npctype": 0}})
+        record_theft(w.chronicle, witness=ANDRE)
+        w.seen.saw(hero_seen_by(ANDRE, "Андре", AT_8))
+        q = Inquiry("q-far", LOBART, "Лобарт", ANDRE, "Андре", "всё утро был в городе", AT_8, DAY + 8 * 60)
+        w.witnesses._inquire(q)
+        changes: list[str] = []
+        w.witnesses.on_change.append(changes.append)
+
+        if stage == "_state":
+            fake.hold_msg = "story_state"
+            fake.release_held = asyncio.get_running_loop().create_future()
+        tick_task = asyncio.create_task(w.witnesses.tick())
+        if stage == "_state":
+            await fake.held_seen.wait()
+        else:
+            await gate_entered.wait()
+
+        await _invalidate_witnesses(fake, link, w, transition)
+        if stage == "_state":
+            assert fake.release_held is not None
+            fake.release_held.set_result(None)
+        else:
+            gate_release.set_result(None)
+        await tick_task
+
+        assert w.chronicle.facts("testimony") == []
+        assert w.chronicle.facts("inquiry_lapsed") == []
+        assert w.chronicle.facts("crime_side") == []
+        assert changes == []
+        assert q.attempts == 0
+        assert w.witnesses.inquiries[q.id].attempts == 0 if transition != "close" else True
+        if stage == "_state":
+            assert w.witnesses.now == 0
+        if transition != "close":
+            assert q.id in w.witnesses.inquiries
+
+
+@pytest.mark.parametrize("reason", ["loading", "closed", "disconnected", "no_branch"])
+async def test_sync_entrypoints_and_on_fact_guarded_when_inactive(reason: str):
+    fake = FakeGame(branch=None if reason == "no_branch" else "A")
+    async with _witness_env(fake) as (link, w):
+        wit = w.witnesses
+        wit.now = DAY + 18 * 60
+        wit._near[LOBART] = [Candidate(HILDA, "Хильда", "near", 500.0, True)]
+        wit._asking.add(LOBART)
+        wit._called.add(HILDA)
+        if reason != "no_branch":
+            w.seen.saw(hero_seen_by(ANDRE, "Андре", AT_8))
+            await wit._testify(
+                "far-t1", LOBART, "Лобарт", ANDRE, "Андре", "был в городе", "far", AT_8
+            )
+            w.chronicle.record({
+                "fact": "testimony", "id": "cov-t1", "npc": LOBART, "name": "Лобарт",
+                "witness": HILDA, "witness_name": "Хильда", "said": "был в городе",
+                "tier": "near", "at": AT_8, "minute": DAY + 9 * 60,
+                "saw": [], "told": [], "cover": "deal-1", "vouch": "Был со мной.",
+            })
+            wit.situation(LOBART)
+            assert wit.tools(LOBART) != []
+            assert wit.told(LOBART, "С1") is not None
+            await _invalidate_witnesses(fake, link, w, reason)
+
+        assert wit.situation(LOBART) is None
+        assert wit.tools(LOBART) == []
+        assert wit.concerns(LOBART) == []
+        assert wit.recall(LOBART, "геро") is None
+        assert wit.told(LOBART, "С1") is None
+        assert wit.asking(LOBART) is False
+        assert wit.called(HILDA) is False
+        assert wit.any(LOBART) is False
+        assert wit.testimonies(LOBART) == []
+
+        before_entries = (
+            len(w.dialogue.conversations[LOBART].memory.entries)
+            if LOBART in w.dialogue.conversations
+            else 0
+        )
+        exposed_before = len(w.chronicle.facts("exposed")) if w.chronicle.branch else 0
+        wit._on_fact({
+            "fact": "caught", "npc": LOBART, "title": "был в городе",
+            "said": True, "quest": "q1",
+        })
+        if w.chronicle.branch is not None:
+            assert len(w.chronicle.facts("exposed")) == exposed_before
+        if LOBART in w.dialogue.conversations:
+            assert len(w.dialogue.conversations[LOBART].memory.entries) == before_entries
+
+
+async def test_minimal_stub_link_and_witnesses_new_resilience(monkeypatch):
+    monkeypatch.setattr(gothic_ai.witnesses, "TICK_S", 0.02)
+
+    class _StubLink:
+        def __init__(self, *, with_closed: bool) -> None:
+            self.listeners: list[Any] = []
+            self.session: Any = None
+            self.snapshots: dict[str, Any] = {}
+            if with_closed:
+                self.closed = asyncio.Event()
+
+    for with_closed in (False, True):
+        store = MemoryStore(":memory:")
+        try:
+            stub: Any = _StubLink(with_closed=with_closed)
+            chronicle = Chronicle(stub, store)
+            chronicle._on_session(Session(type="session", branch="kp-1", reason="new_game"))
+            dialogue = DialogueManager(stub, FakeBackend(delay=0), PersonaProvider(None), memory=store)
+            social = Social()
+            desk = PerceptionDesk(
+                stub, social=lambda: social, places=BOOK,  # type: ignore[arg-type,return-value]
+            )
+            sightings = Sightings(stub, store, desk, chronicle)
+            wit = Witnesses(stub, dialogue, sightings, desk, chronicle, StoryGuard(None))
+            dialogue.extensions.append(wit)
+
+            assert wit._seen_world_gen == 0
+            assert wit._valid(wit._token()) is True
+            assert wit._active_sync() is True
+            wit._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            assert wit._valid(wit._token()) is True
+
+            run_task = asyncio.create_task(wit.run())
+            await asyncio.sleep(0.02)
+            await wit.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+            await wit.close()
+            assert wit._on_message not in stub.listeners
+            assert wit._on_fact not in chronicle.on_fact
+            assert wit not in dialogue.extensions
+            await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+        finally:
+            store.close()
+
+    bare = Witnesses.__new__(Witnesses)
+    bare.chronicle = SimpleNamespace(branch=None)  # type: ignore[assignment]
+    assert bare._active_sync() is False
+    assert bare.situation(LOBART) is None
+    assert bare.tools(LOBART) == []
+    assert bare.concerns(LOBART) == []
+    assert bare.recall(LOBART, "геро") is None
+    assert bare.told(LOBART, "С1") is None
+    assert bare.asking(LOBART) is False
+    assert bare.called(HILDA) is False
+    assert bare.any(LOBART) is False
+    assert bare.testimonies(LOBART) == []
+    await bare.close()
+
+    minimal = Witnesses.__new__(Witnesses)
+    minimal.chronicle = SimpleNamespace(branch="A", facts=lambda _kind=None: [])  # type: ignore[assignment]
+    minimal.dialogue = SimpleNamespace(conversations={})  # type: ignore[assignment]
+    minimal.sightings = SimpleNamespace(now=0)  # type: ignore[assignment]
+    minimal.npc_crimes_enabled = True
+    minimal.cover_enabled = True
+    minimal.inquiries = {}
+    minimal._near = {}
+    minimal._shown = {}
+    minimal._npc_rows = set()
+    minimal._asking = set()
+    minimal._called = set()
+    minimal._expired = set()
+    minimal.now = 0
+    assert minimal.situation(LOBART) is None
+    assert minimal.tools(LOBART) == []
+    assert minimal.concerns(LOBART) == []
+    assert minimal.recall(LOBART, "геро") is None
+    assert minimal.told(LOBART, "С1") is None
+    assert minimal.asking(LOBART) is False
+    assert minimal.called(HILDA) is False
+    assert minimal.any(LOBART) is False
+    assert minimal.testimonies(LOBART) == []
+    minimal._on_message(Loading(type="loading"))
+    assert minimal._loading is True and minimal.situation(LOBART) is None
+    await minimal.close()
