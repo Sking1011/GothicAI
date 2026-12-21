@@ -495,6 +495,7 @@ class NpcLater:
     name: str = ""
     paid: bool = False
     missing: str = ""
+    unsure: bool = False  # the game did not answer the handover: it may still run it, so it is not sent again
 
     def text(self, lang: str = "en", labels: Mapping[str, str] | None = None) -> str:
         return f"{_list(self.gives, lang, labels)}, {term('from_day', lang, self.day + 1)}"
@@ -697,6 +698,7 @@ class Deals:
         self.on_reload: list[Callable[[], None]] = []  # the debts were read again (concerns.py)
         self._ids = itertools.count(1)
         self._background: set[asyncio.Task[Any]] = set()
+        self._loaded_branch: str | None = None
         link.listeners.append(self._on_message)
         self._load()
 
@@ -711,8 +713,8 @@ class Deals:
                 self.npc_later.clear()
                 self.open.clear()  # the game drops its window with the world
                 self.day = None  # the world loaded may be of another day
-            case Session():
-                self._load()
+            case Session(reason=reason):
+                self._load(preserve_uncertain=reason == "connect")
 
     # --- the conversation (TurnExtension) ------------------------------------------------------
 
@@ -1601,6 +1603,8 @@ class Deals:
             return False
         if later.paid:
             return True
+        if later.unsure:
+            return False
         if not keeps(self.chronicle, later.deal, "npc_later"):
             breach(
                 self.chronicle,
@@ -1625,7 +1629,15 @@ class Deals:
         effects = [effect for give in gives for effect in give.effects("hero")]
         try:
             await self.link.story_effect(later.npc, effects, check=True)
-        except (GameError, TimeoutError) as err:
+        except TimeoutError:
+            if generation != self._world_generation:
+                return False
+            # No answer is not a refusal: a paused game keeps the command and runs it once it wakes.
+            later.unsure = True
+            later.missing = "the game did not confirm the handover, it may be made: do not give again"
+            log.warning("npc_later %s: the game did not confirm the handover, not sent again", later.deal)
+            return False
+        except GameError as err:
             if generation != self._world_generation:
                 return False
             if "missing: npc" in str(err):
@@ -1705,7 +1717,13 @@ class Deals:
         for listener in self.on_reload:
             listener()
 
-    def _load(self) -> None:
+    def _load(self, *, preserve_uncertain: bool = True) -> None:
+        branch = self.chronicle.branch
+        # A transport reconnect is not a save load. Keep unconfirmed results for this branch.
+        uncertain = {
+            key: value.missing for key, value in self.npc_later.items() if value.unsure
+        } if preserve_uncertain and branch is not None and branch == self._loaded_branch else {}
+        self._loaded_branch = branch
         self._cancel_payments()
         self.debts.clear()
         self.npc_later.clear()
@@ -1714,6 +1732,9 @@ class Deals:
             self._on_fact(f)
             if f.get("fact") == "deal":
                 ids.append(f.get("deal", ""))
+        for key, missing in uncertain.items():
+            if (value := self.npc_later.get(key)) is not None:
+                value.unsure, value.missing = True, missing
         highest = max((int(i[1:]) for i in ids if i.startswith("D") and i[1:].isdigit()), default=0)
         self._ids = itertools.count(highest + 1)
 
