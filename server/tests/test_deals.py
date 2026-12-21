@@ -1912,6 +1912,7 @@ async def test_pay_later_cancelled_by_same_branch_portal_marks_unsure_and_rollba
         assert deals.npc_later[deal.id].unsure is False
         assert deals.npc_later[deal.id].missing == ""
 
+        await dialogue.link.snapshot(XARDAS)
         await deals.prepare(XARDAS)
         assert fake.hero_items[POTION] == 1 and len(chronicle.facts("npc_later_paid")) == 1
     finally:
@@ -1948,6 +1949,7 @@ async def test_pay_later_settled_before_same_branch_portal_commits_paid_and_skip
         assert res.status == "accepted"
         deal = deals.open[XARDAS]
         await deals.accept(deal.id, deal.version)
+        sent_notices.clear()
         fake.day = 2
 
         monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
@@ -1965,6 +1967,46 @@ async def test_pay_later_settled_before_same_branch_portal_commits_paid_and_skip
         assert sent_notices == []
     finally:
         release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_cancelled_before_story_effect_stays_retryable(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+
+        later = deals.npc_later[deal.id]
+        scheduled = asyncio.create_task(deals.pay_later(later, {"day": 2}))
+        deals._paying[deal.id] = scheduled
+        assert deal.id not in deals._paying_in_flight
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        await asyncio.gather(scheduled, return_exceptions=True)
+
+        assert scheduled.cancelled()
+        assert deals.npc_later[deal.id].unsure is False
+        assert deals.npc_later[deal.id].paid is False
+        assert POTION not in fake.hero_items and chronicle.facts("npc_later_paid") == []
+
+        await dialogue.link.snapshot(XARDAS)
+        await deals.prepare(XARDAS)
+        assert fake.hero_items[POTION] == 1 and len(chronicle.facts("npc_later_paid")) == 1
+    finally:
         await link_cm.__aexit__(None, None, None)
 
 

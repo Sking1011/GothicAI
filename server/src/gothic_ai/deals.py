@@ -689,6 +689,7 @@ class Deals:
     _load_epoch: int = 0
     _accept_tasks: set[asyncio.Task[Any]] | None = None
     _pending_accept_ids: dict[str, str | None] | None = None
+    _paying_in_flight: set[str] | None = None
 
     def __init__(
         self,
@@ -759,6 +760,7 @@ class Deals:
         self._load_epoch = 0
         self._accept_tasks: set[asyncio.Task[Any]] = set()
         self._pending_accept_ids: dict[str, str | None] = {}
+        self._paying_in_flight: set[str] = set()
         self._loading = False
         self._closed = False
         self._seen_world_gen = _world_generation(link)
@@ -817,9 +819,16 @@ class Deals:
                 if value.unsure:
                     pending[key] = value.missing
         paying = getattr(self, "_paying", None)
-        if isinstance(paying, dict) and isinstance(npc_later, dict):
-            for deal_id, task in paying.items():
-                if not task.done() and (value := npc_later.get(deal_id)) is not None and not value.paid:
+        paying_in_flight = getattr(self, "_paying_in_flight", None)
+        if isinstance(paying, dict) and isinstance(npc_later, dict) and paying_in_flight:
+            for deal_id in tuple(paying_in_flight):
+                task = paying.get(deal_id)
+                if (
+                    task is not None
+                    and not task.done()
+                    and (value := npc_later.get(deal_id)) is not None
+                    and not value.paid
+                ):
                     pending[deal_id] = (
                         value.missing
                         or "the game did not confirm the handover, it may be made: do not give again"
@@ -2063,9 +2072,12 @@ class Deals:
                 return False
             gives.append(got)
         effects = [effect for give in gives for effect in give.effects("hero")]
+        paying_in_flight = getattr(self, "_paying_in_flight", None)
         in_flight = False
         try:
             in_flight = True
+            if isinstance(paying_in_flight, set):
+                paying_in_flight.add(later.deal)
             await self.link.story_effect(later.npc, effects, check=True)
             in_flight = False
         except asyncio.CancelledError:
@@ -2100,6 +2112,10 @@ class Deals:
             else:
                 log.info("npc_later %s: %s", later.deal, err)
             return False
+        finally:
+            in_flight = False
+            if isinstance(paying_in_flight, set):
+                paying_in_flight.discard(later.deal)
         stale = (generation is not None and generation != self._world_generation) or not self._valid(token)
         if stale and not self._can_commit_settled(orig_branch, orig_load_epoch):
             return False
@@ -2259,6 +2275,9 @@ class Deals:
                 if task is not current and not task.done() and not task.cancelling():
                     task.cancel()
             paying.clear()
+        paying_in_flight = getattr(self, "_paying_in_flight", None)
+        if isinstance(paying_in_flight, set):
+            paying_in_flight.clear()
 
     def _on_fact(self, f: Fact) -> None:
         match f.get("fact"):
@@ -2335,6 +2354,9 @@ class Deals:
                 coll = getattr(self, attr, None)
                 if isinstance(coll, dict):
                     coll.clear()
+            paying_in_flight = getattr(self, "_paying_in_flight", None)
+            if isinstance(paying_in_flight, set):
+                paying_in_flight.clear()
             for attr in ("on_day", "on_reload"):
                 coll = getattr(self, attr, None)
                 if isinstance(coll, list):
