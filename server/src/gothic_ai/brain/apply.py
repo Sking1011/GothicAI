@@ -153,46 +153,92 @@ class GameApplier(LogApplier):
         super().__init__(keep)
         self.link = link
         self.native_body = native_body
+        self._generation: int = 0
         self._tasks: set[asyncio.Task[None]] = set()
         self._combat_tasks: dict[str, asyncio.Task[None]] = {}
+        self._combat_contexts: dict[str, tuple[int, int]] = {}
+
+    def _context(self) -> tuple[int, int]:
+        return (self._generation, int(getattr(self.link, "world_generation", 0)))
+
+    def _is_current(self, ctx: tuple[int, int]) -> bool:
+        closed = getattr(self.link, "closed", None)
+        if closed is not None and closed.is_set():
+            return False
+        return ctx == self._context()
+
+    def reset(self) -> None:
+        self._generation += 1
+        self._combat_tasks.clear()
+        self._combat_contexts.clear()
+        for task in list(self._tasks):
+            task.cancel()
 
     def apply(self, decision: Decision) -> None:
         super().apply(decision)
         acts = actions_for(decision)
         if acts:
-            task = asyncio.get_running_loop().create_task(self._send(decision.npc, acts))
-            if any(action in {"fight", "flee"} for action, _ in acts):
-                self._combat_tasks[decision.npc.upper()] = task
+            ctx = self._context()
+            task = asyncio.get_running_loop().create_task(self._send(decision.npc, acts, ctx))
             self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            if any(action in {"fight", "flee"} for action, _ in acts):
+                key = decision.npc.upper()
+                self._combat_tasks[key] = task
+                self._combat_contexts[key] = ctx
+
+                def _cleanup(done: asyncio.Task[None], *, key: str = key) -> None:
+                    self._tasks.discard(done)
+                    if self._combat_tasks.get(key) is done:
+                        self._combat_tasks.pop(key, None)
+                        self._combat_contexts.pop(key, None)
+
+                task.add_done_callback(_cleanup)
+            else:
+                task.add_done_callback(self._tasks.discard)
 
     def verdict(self, hold: str, to: str, *, npc: str | None = None) -> None:
         super().verdict(hold, to, npc=npc)
         from ..protocol import HoldVerdictCmd
 
-        after = self._combat_tasks.get(npc.upper()) if npc is not None else None
+        ctx = self._context()
+        key = npc.upper() if npc is not None else None
+        after = (
+            self._combat_tasks.get(key)
+            if key is not None and self._combat_contexts.get(key) == ctx
+            else None
+        )
         task = asyncio.get_running_loop().create_task(
-            self._verdict(HoldVerdictCmd(hold=hold, to=to), after=after)  # type: ignore[arg-type]
+            self._verdict(HoldVerdictCmd(hold=hold, to=to), ctx, after=after)  # type: ignore[arg-type]
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _verdict(self, cmd: Any, *, after: asyncio.Task[None] | None = None) -> None:
+    async def _verdict(
+        self, cmd: Any, ctx: tuple[int, int], *, after: asyncio.Task[None] | None = None
+    ) -> None:
         try:
+            if not self._is_current(ctx):
+                return
             if after is not None:
                 await after  # acquisition resolves and the native action is sent or skipped first
+                if not self._is_current(ctx):
+                    return
             await self.link.send(cmd)
         except Exception as err:  # the game went away: it hands held threats to the scripts itself
             log.debug("hold_verdict failed: %s", err)
 
-    async def _send(self, npc: str, acts: list[tuple[str, dict[str, Any]]]) -> None:
+    async def _send(self, npc: str, acts: list[tuple[str, dict[str, Any]]], ctx: tuple[int, int]) -> None:
         try:
             for action, args in acts:
+                if not self._is_current(ctx):
+                    return
                 if action in {"fight", "flee"} and self.native_body is not None:
                     if not await self.native_body(npc):
                         continue  # a combat provider owns or has claimed this fight
+                    if not self._is_current(ctx):
+                        return
                 if action == "investigate":
-                    hello = self.link.hello
+                    hello = getattr(self.link, "hello", None)
                     if hello is None or hello.protocol < NOISE_PROTOCOL:
                         continue  # older bridges keep their routine; no unknown command on the wire
                 await self.link.npc_act(npc, action, **args)  # type: ignore[arg-type]

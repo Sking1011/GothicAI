@@ -55,6 +55,7 @@ from ..protocol import (
     PerceptionHeld,
     RosterEntry,
     RoutineInfo,
+    Session,
 )
 from .apply import Applier, Decision
 from .day import KEEP, DayMenu, DayOption, Habit, current_entry, plan_ids, plan_options
@@ -348,12 +349,37 @@ class NpcPlanner:
                 self._set_activity(msg.npc, "routine")
             case Loading():
                 self.reset()
+            case Session():
+                self.reset(clear_npcs=False)
 
-    def reset(self) -> None:
+    def reset(self, *, clear_npcs: bool = True) -> None:
         """A load or a new world: nothing known of the npc's holds, their routines and the time included."""
-        for task in self._tasks:
+        for task in list(self._tasks):
             task.cancel()
-        self.npcs.clear()
+        reset_applier = getattr(self.applier, "reset", None)
+        if reset_applier is not None:
+            reset_applier()
+        if clear_npcs:
+            self.npcs.clear()
+        else:
+            now = self.clock()
+            for rec in self.npcs.values():
+                rec.version += 1
+                rec.stimuli.clear()
+                rec.last_applied.clear()
+                rec.last_decision = None
+                rec.last_interaction = None
+                rec.last_plan = now
+                rec.talking = False
+                rec.agenda = self.agenda_of(rec.id) if self.agenda_of is not None else None
+                rec.pending = None
+                rec.flight = None
+                rec.holds.clear()
+                rec.body = None
+                rec.waiting_body = None
+                rec.missed_urgent = False
+                rec.investigation = None
+                rec.deferred.clear()
         self._traced.clear()
         self.routines.clear()
         self.game_time = None
@@ -973,8 +999,11 @@ class NpcPlanner:
         self._spawn(fetch())
 
     async def _ask(self, npc: str, flight: Flight, lane: Lane, priority: float, deadline_ms: int) -> None:
+        world = self._world
         sit = flight.situation
         outcome = await self.decider.decide(flight.rid, lane, priority, deadline_ms, sit.state, sit.questions)
+        if world != self._world:
+            return
         self._on_outcome(npc, flight, outcome, self.clock())
 
     def _on_outcome(self, npc: str, flight: Flight, outcome: Outcome, now: float) -> None:
@@ -1134,6 +1163,7 @@ class NpcPlanner:
     async def _ask_after(self, npc: str, flight: Flight, reaction: Decision | None, names: list[str]) -> None:
         """`attitude` and/or `escalate` about the reaction's situation, in one request: the decider reads the
         state once for both (its shared prefix)."""
+        world = self._world
         questions: dict[str, dict] = {}
         for name in names:
             questions |= getattr(self.builder, name)(flight.situation).questions
@@ -1148,6 +1178,8 @@ class NpcPlanner:
             flight.situation.state,
             questions,
         )
+        if world != self._world:
+            return
         if out.kind != "answers" or not out.answers:
             return
         if a := out.answers.get("attitude"):
