@@ -6,6 +6,7 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 #include "graphics/mesh/submesh/packedmesh.h"
@@ -390,6 +391,11 @@ ProtoMesh::ProtoMesh(const Material& mat, std::vector<Resources::Vertex> vbo, st
   }
 
 ProtoMesh::~ProtoMesh() {
+  }
+
+uint64_t ProtoMesh::nextCacheId() noexcept {
+  static std::atomic<uint64_t> counter{1};
+  return counter.fetch_add(1, std::memory_order_relaxed);
   }
 
 void ProtoMesh::appendItemVertices(std::vector<Tempest::Vec3>& vertices) const {

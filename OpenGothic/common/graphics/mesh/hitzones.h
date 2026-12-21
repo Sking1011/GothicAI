@@ -4,6 +4,7 @@
 #include <Tempest/Vec>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,10 +24,19 @@ class HitZones final {
       Limb,
       };
 
+    struct FittedRadii;
+
+    HitZones();
+    ~HitZones();
+    HitZones(const HitZones&);
+    HitZones& operator=(const HitZones&);
+    HitZones(HitZones&&) noexcept;
+    HitZones& operator=(HitZones&&) noexcept;
+
     void             setSkeleton(const Skeleton* sk);
-    bool             isValid() const { return !caps.empty(); }
+    bool             isValid() const noexcept;
     // Changes with every setSkeleton and fit: equal revisions mean the same zones.
-    uint64_t         revision() const { return rev; }
+    uint64_t         revision() const noexcept { return rev; }
     // the thickness from the body's shape: points by bone in the bone's frame (a skinned mesh), and the
     // points of a mesh on a bone (a head); nothing: the guess
     struct Shape final {
@@ -35,6 +45,9 @@ class HitZones final {
       const std::vector<Tempest::Vec3>*              points = nullptr;
       };
     void             fit(const std::vector<Shape>& shape);
+    std::shared_ptr<const FittedRadii> buildFit(const std::vector<Shape>& shape, size_t& bytes) const;
+    void             applyFit(std::shared_ptr<const FittedRadii> f) noexcept;
+    void             clearFit() noexcept;
 
     static bool      isFitEnabled();
     static void      setFitEnabled(bool e);
@@ -67,8 +80,11 @@ class HitZones final {
     std::string      dump(const Tempest::Matrix4x4* tr, size_t numBones, float scale) const;
     // how well the zones cover the body as posed (the shape fitted to): each zone, its points in it, in any
     std::string      coverage(const Tempest::Matrix4x4* tr, size_t numBones, float scale) const;
+    std::string      coverage(const Tempest::Matrix4x4* tr, size_t numBones, float scale,
+                              const std::vector<Shape>& shape) const;
 
   private:
+    struct BaseModel;
     struct End final {
       size_t        bone = 0;
       Tempest::Vec3 at   = {}; // in the bone's frame
@@ -81,17 +97,19 @@ class HitZones final {
       size_t owner = size_t(-1); // the bone whose flesh it is
       bool   fitted = false;
       };
-    struct Point final {
-      size_t        node = 0;
-      Tempest::Vec3 at   = {};
-      };
 
-    std::vector<Capsule> caps;
-    std::vector<Point>   shape; // fitted to, for the coverage
-    const Skeleton*      skeleton = nullptr;
-    float                size     = 0; // cm: the creature from end to end (the bind pose)
-    uint64_t             rev      = 0;
+    std::shared_ptr<const BaseModel>   base;
+    std::shared_ptr<const FittedRadii> fitted;
+    const Skeleton*                    skeleton = nullptr;
+    uint64_t                           rev      = 0;
+
+    size_t           capsuleCount() const noexcept;
+    Capsule          capsuleAt(size_t i) const noexcept;
+    float            creatureSize() const noexcept;
+    float            radiusAt(size_t i) const noexcept;
+    bool             isFittedAt(size_t i) const noexcept;
 
     static Tempest::Vec3 point(const Tempest::Matrix4x4* tr, const End& e);
     friend class Ragdoll;
+    friend struct HitZonesSharedCacheContract;
   };

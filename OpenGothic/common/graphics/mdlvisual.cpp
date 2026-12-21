@@ -469,17 +469,25 @@ void MdlVisual::updateHelmetHairVisibility() {
     head.view.setHeadPartVisible(*hm,"hair",!helmetHidesHair);
   }
 
-void MdlVisual::fitHitZones() {
+void MdlVisual::collectHitZoneShapes(std::vector<HitZones::Shape>& shape,
+                                     std::vector<std::vector<Vec3>>& byNode,
+                                     bool zeroHands) const {
+  shape.clear();
+  byNode.clear();
   // the zones as thick as the body is: its mesh by bone, its parts on the bones of their names, the head's
   // mesh on its bone
-  std::vector<HitZones::Shape> shape;
   // a body on its render rig: the points of a rig bone go to its Gothic node (RenderRig::sourceOf), from the rig posed
   // as Gothic's bind pose into that node's bind frame; the zones stay Gothic's
-  std::vector<std::vector<Vec3>> byNode;
-  std::vector<Matrix4x4>         rigBind;
-  size_t                         rigCount = 0;
+  std::vector<Matrix4x4> rigBind;
+  size_t                 rigCount = 0;
   if(auto p = view.protoMesh(); p!=nullptr && bodyRig!=nullptr && skeleton!=nullptr) {
-    skinOf(skeleton->tr.data(),skeleton->tr.size(),rigBind,rigCount);
+    if(zeroHands) {
+      rigBind.resize(bodyRig->bones());
+      rigCount = bodyRig->solve(skeleton->tr.data(),skeleton->tr.size(),rigBind.data(),RenderRig::Hands{})
+                 ? rigBind.size() : size_t(0);
+      } else {
+      skinOf(skeleton->tr.data(),skeleton->tr.size(),rigBind,rigCount);
+      }
     byNode.resize(skeleton->tr.size());
     for(size_t r=0; r<p->nodePoints.size() && r<rigCount; ++r) {
       const size_t node = bodyRig->sourceOf(r);
@@ -502,6 +510,49 @@ void MdlVisual::fitHitZones() {
     }
   if(auto p = head.view.protoMesh(); p!=nullptr && skeleton!=nullptr)
     shape.push_back({nullptr,skeleton->BIP01_HEAD,&p->points});
+  }
+
+void MdlVisual::fitHitZones() {
+  if(!HitZones::isFitEnabled() || skeleton==nullptr || !hitZones.isValid()) {
+    hitZones.clearFit();
+    return;
+    }
+
+  const auto* bodyProto = view.protoMesh();
+  const auto* headProto = head.view.protoMesh();
+  bool defaultHands = (bodyRig==nullptr);
+  if(!defaultHands) {
+    const auto& rc = skInst->reachIk();
+    defaultHands = (rigHold<=0.f && rigWorld<=0.f &&
+                    rc.weight(0)<=0.f && rc.weight(1)<=0.f &&
+                    rc.openHandWeight(0)<=0.f && rc.openHandWeight(1)<=0.f);
+    }
+
+  if(defaultHands) {
+    if(bodyProto==nullptr && headProto==nullptr) {
+      hitZones.clearFit();
+      return;
+      }
+    const Skeleton::HitZonesFitKey key{
+      bodyProto!=nullptr ? bodyProto->cacheId() : uint64_t(0),
+      headProto!=nullptr ? headProto->cacheId() : uint64_t(0),
+      (bodyProto!=nullptr && bodyRig!=nullptr) ? bodyRig->cacheId() : uint64_t(0)
+      };
+    auto cached = skeleton->hitZonesFitCache().getOrBuild<HitZones::FittedRadii>(
+      key,
+      [this](size_t& bytes) {
+        std::vector<HitZones::Shape>   shape;
+        std::vector<std::vector<Vec3>> byNode;
+        collectHitZoneShapes(shape,byNode,true);
+        return hitZones.buildFit(shape,bytes);
+        });
+    hitZones.applyFit(std::move(cached));
+    return;
+    }
+
+  std::vector<HitZones::Shape>   shape;
+  std::vector<std::vector<Vec3>> byNode;
+  collectHitZoneShapes(shape,byNode,false);
   hitZones.fit(shape);
   }
 

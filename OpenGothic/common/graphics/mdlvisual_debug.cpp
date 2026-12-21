@@ -229,7 +229,10 @@ void MdlVisual::hitZonesPosed(std::vector<HitZones::Posed>& out) const {
 std::string MdlVisual::hitZonesDump() const {
   const Vec3 sx = Vec3(pos.at(0,0),pos.at(0,1),pos.at(0,2));
   auto       body = view.protoMesh();
+  std::vector<HitZones::Shape>   shape;
+  std::vector<std::vector<Vec3>> byNode;
+  collectHitZoneShapes(shape,byNode,false);
   return hitZones.dump(skInst->transform(),skInst->boneCount(),sx.length()) +
-         hitZones.coverage(skInst->transform(),skInst->boneCount(),sx.length()) +
+         hitZones.coverage(skInst->transform(),skInst->boneCount(),sx.length(),shape) +
          " body " + (body!=nullptr ? body->fname : std::string("-"));
   }

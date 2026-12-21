@@ -5,6 +5,8 @@
 #include <Tempest/Device>
 #include <Tempest/Matrix4x4>
 
+#include <cstdint>
+
 #include "asset/staticmesh.h"
 #include "asset/modeltypes.h"
 
@@ -115,8 +117,11 @@ class ProtoMesh {
                                                      Tempest::Vec3& point) const;
     // the exact indexed body skin (each vertex by up to four bones, in their frames): the quiver fits to it
     const std::vector<Resources::VertexA>& skinVertexData() const { return skinVertices; }
+    uint64_t                       cacheId() const noexcept { return cacheUid; }
 
   private:
+    static uint64_t                nextCacheId() noexcept;
+    uint64_t                       cacheUid = nextCacheId();
     std::vector<Vertex>            skinVertices;
     void                           setupScheme(std::string_view s);
     void                           shapeOfAttach(const std::vector<std::vector<Tempest::Vec3>>& attachPoints);
