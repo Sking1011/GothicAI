@@ -193,6 +193,7 @@ jobs:
             gothic-cluster-voxels-test \
             gothic-world-deferred-anim-contract \
             gothic-world-npcid-contract \
+            gothic-world-mobsiid-contract \
             gothic-world-item-removed-contract \
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
@@ -294,6 +295,7 @@ jobs:
             gothic-cluster-voxels-test
             gothic-world-deferred-anim-contract
             gothic-world-npcid-contract
+            gothic-world-mobsiid-contract
             gothic-world-item-removed-contract
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract
