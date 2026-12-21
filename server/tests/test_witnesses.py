@@ -1027,9 +1027,9 @@ async def _invalidate_witnesses(
         await fake.send(type="session", branch=branch, parent="A", parent_seq=parent_seq, reason="load")
         await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
         await _until(lambda: w.chronicle.branch == branch and not w.witnesses._loading)
-    elif transition == "close":
+    elif transition in {"close", "closed"}:
         await w.witnesses.close()
-    elif transition == "disconnect":
+    elif transition in {"disconnect", "disconnected"}:
         assert fake.ws is not None
         await fake.ws.close()
         await _until(lambda: link.closed.is_set())
