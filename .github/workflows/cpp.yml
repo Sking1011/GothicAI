@@ -176,6 +176,7 @@ jobs:
             gothic-hitzones-shared-cache-contract \
             gothic-small-rigs-contract \
             gothic-pose-archery-lazy-contract \
+            gothic-pose-animblend-lazy-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-npc-server-deed-contract \
@@ -276,6 +277,7 @@ jobs:
             gothic-hitzones-shared-cache-contract
             gothic-small-rigs-contract
             gothic-pose-archery-lazy-contract
+            gothic-pose-animblend-lazy-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-npc-server-deed-contract
