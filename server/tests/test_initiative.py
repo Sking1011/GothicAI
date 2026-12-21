@@ -18,6 +18,7 @@ from gothic_ai.concerns import Concerns
 from gothic_ai.crimes import Crimes
 from gothic_ai.deals import Deals
 from gothic_ai.dialogue import DialogueManager
+from gothic_ai.game import GameError
 from gothic_ai.gamedata.storygraph import StoryGraph, load
 from gothic_ai.initiative import CHECKINFO, TOOLS, ImportantApproach, InitiativeDesk, approach
 from gothic_ai.journal import Journal
@@ -25,7 +26,7 @@ from gothic_ai.llm.fake import FakeBackend, FakeStep
 from gothic_ai.memory import MemoryStore
 from gothic_ai.perception import PerceptionDesk
 from gothic_ai.persona import PersonaProvider
-from gothic_ai.protocol import NpcActResult
+from gothic_ai.protocol import Loading, NpcActResult, Session
 from gothic_ai.storyguard import StoryGuard
 from gothic_ai.talk import TalkDesk
 from gothic_ai.trace import TraceWriter, read
@@ -1050,3 +1051,273 @@ async def test_the_hero_speaks_to_it_while_it_waits(tmp_path):
     history = [m.content for m in s.dialogue.conversations[LOBART].history]
     assert f"[You were approaching the hero: {OWED}]" in history  # it knows why it came
     assert len(s.llm.calls) == 1 and _skipped(s) == [] and s.chronicle.facts("initiative") == []
+
+
+_WORLD_RESETS = [
+    pytest.param(Loading(type="loading"), id="loading"),
+    pytest.param(Session(type="session", branch="B", parent="A", parent_seq=0, reason="load"), id="session"),
+]
+
+
+@pytest.mark.parametrize("msg", _WORLD_RESETS)
+@pytest.mark.parametrize("held", [True, False])
+async def test_world_change_during_talk_listen_releases_hold_and_skips_side_effects(
+    tmp_path, monkeypatch, msg, held
+):
+    async with _scene(tmp_path) as s:
+        _owes(s)
+        await _around(s, person(LOBART, "Лобарт", 8))
+        await _near(s)
+        await _walks(s, 1)
+        await _around(s, person(LOBART, "Лобарт", 3))
+
+        attach_started = asyncio.Event()
+        release_attach = asyncio.Event()
+        orig_attach = s.desk.link.attach
+        freed: list[tuple[str, str]] = []
+        orig_free = s.talk.free
+
+        async def blocked_attach(npc: str, timeout: float = 5.0) -> None:
+            attach_started.set()
+            await release_attach.wait()
+            await orig_attach(npc, timeout=timeout)
+
+        def track_free(npc: str, why: str) -> None:
+            assert why in s.talk.held.get(npc, ())
+            freed.append((npc, why))
+            orig_free(npc, why)
+
+        monkeypatch.setattr(s.desk.link, "attach", blocked_attach)
+        monkeypatch.setattr(s.talk, "free", track_free)
+
+        await _idle(s)
+        await asyncio.wait_for(attach_started.wait(), 2.0)
+
+        await s.fake.send(**msg.model_dump())
+        await _until(lambda: s.desk._world == 1)
+        if not held:
+            s.fake.busy_attaches = 1
+        release_attach.set()
+
+        await _until(lambda: not s.desk._background and not s.talk._tasks)
+
+    assert s.desk.active is None
+    assert s.talk.partner is None
+    assert s.talk.held == {}
+    assert freed == ([(LOBART, "listen")] if held else [])
+    assert LOBART not in s.fake.attached
+    assert s.chronicle.facts("initiative") == []
+    assert [e for e in s.journal if e["kind"] in ("initiative", "initiative_skipped")] == []
+    assert s.llm.calls == []
+
+
+@pytest.mark.parametrize("msg", _WORLD_RESETS)
+async def test_world_change_during_important_check_does_not_record_skip(tmp_path, monkeypatch, msg):
+    async with _scene(tmp_path) as s:
+        _owes(s)
+        s.fake.important = {LOBART}
+        await _around(s, person(LOBART, "Лобарт", 8))
+
+        eval_started = asyncio.Event()
+        release_eval = asyncio.Event()
+        orig_eval = s.desk.link.story_eval
+
+        async def blocked_eval(npc: str, exprs: list[Any], timeout: float = 5.0) -> list[Any]:
+            if exprs == [CHECKINFO] and not eval_started.is_set():
+                eval_started.set()
+                await release_eval.wait()
+            return await orig_eval(npc, exprs, timeout=timeout)
+
+        monkeypatch.setattr(s.desk.link, "story_eval", blocked_eval)
+        await _near(s)
+        await asyncio.wait_for(eval_started.wait(), 2.0)
+
+        await s.fake.send(**msg.model_dump())
+        await _until(lambda: s.desk._world == 1)
+        release_eval.set()
+
+        await _until(lambda: not s.desk._background)
+
+    assert _skipped(s) == []
+    assert s.desk.active is None
+    assert s.fake.acts == []
+    assert s.chronicle.facts("initiative") == []
+    assert not s.llm.calls
+
+
+@pytest.mark.parametrize("msg", _WORLD_RESETS)
+async def test_world_change_during_walk_exits_cleanly_without_waiting_for_timeout(tmp_path, msg):
+    async with _scene(tmp_path) as s:
+        _owes(s)
+        await _around(s, person(LOBART, "Лобарт", 8))
+        await _near(s)
+        await _walks(s, 1)
+        tasks = list(s.desk._background)
+        assert len(tasks) == 1
+        assert s.desk.bodies.busy(LOBART)
+
+        await s.fake.send(**msg.model_dump())
+        await _until(lambda: s.desk._world == 1)
+        assert s.desk.active is None
+
+        async with asyncio.timeout(2.0):
+            await asyncio.gather(*tasks)
+
+    assert s.desk.active is None
+    assert not s.desk.bodies.busy(LOBART)
+    assert s.chronicle.facts("initiative") == []
+    assert [e for e in s.journal if e["kind"] in ("initiative", "initiative_skipped")] == []
+    assert s.llm.calls == []
+    assert not any(
+        "You were approaching the hero" in m.content
+        for c in s.dialogue.conversations.values()
+        for m in c.history
+    )
+    assert s.talk.partner is None
+    assert s.talk.held == {}
+
+
+@pytest.mark.parametrize("msg", _WORLD_RESETS)
+@pytest.mark.parametrize("fail", [False, True])
+async def test_old_world_approach_finishing_late_does_not_clobber_new_world_active(
+    tmp_path, monkeypatch, msg, fail
+):
+    async with _scene(tmp_path) as s:
+        _owes(s)
+        await _around(s, person(LOBART, "Лобарт", 8), person(MALETH, "Малет", 8))
+
+        state_started = asyncio.Event()
+        release_state = asyncio.Event()
+        orig_story_state = s.desk.link.story_state
+        calls = 0
+
+        async def blocked_story_state(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                state_started.set()
+                await release_state.wait()
+                if fail:
+                    raise GameError("stale world error")
+            return await orig_story_state(*args, **kwargs)
+
+        monkeypatch.setattr(s.desk.link, "story_state", blocked_story_state)
+
+        await _near(s)
+        await asyncio.wait_for(state_started.wait(), 2.0)
+        (world0_task,) = s.desk._background
+
+        payload = msg.model_dump()
+        if isinstance(msg, Session):
+            payload["parent_seq"] = s.store.head("A")
+        await s.fake.send(**payload)
+        await _until(lambda: s.desk._world == 1)
+        assert s.desk.active is None
+
+        if isinstance(msg, Loading):
+            await _around(s, person(LOBART, "Лобарт", 8), person(MALETH, "Малет", 8))
+        s.clock.t += 121  # past approach_talk cooldown if Session kept the planner record
+
+        await _near(s)
+        await _walks(s, 1)
+        (world1_task,) = s.desk._background - {world0_task}
+        assert s.desk.active == LOBART
+
+        release_state.set()
+        await asyncio.wait_for(world0_task, 2.0)
+
+        assert s.desk.active == LOBART
+        assert s.desk.allow(s.planner.npcs[MALETH], "approach_talk") == "к герою уже идут"
+        assert not world1_task.done()
+
+        await _around(s, person(LOBART, "Лобарт", 3), person(MALETH, "Малет", 8))
+        await _idle(s)
+        await _said(s, WORDS)
+        await asyncio.wait_for(world1_task, 2.0)
+
+    assert s.desk.active is None
+    assert s.desk.walks == 1
+    assert [f["npc"] for f in s.chronicle.facts("initiative")] == [LOBART]
+
+
+async def test_loading_clears_initiative_clock(tmp_path):
+    async with _scene(tmp_path) as s:
+        _owes(s)
+        await _clock(s, 8, 0)
+        await _comes_up(s)
+        assert s.desk.now == 1920
+        assert s.desk.facts(LOBART) == (REMEMBERS.format("08:00"),)
+
+        await s.fake.send(type="loading")
+        await _until(lambda: s.desk._world == 1)
+
+        assert s.desk.now is None
+        assert s.desk.facts(LOBART) == ()
+
+
+@pytest.mark.parametrize("msg", _WORLD_RESETS)
+async def test_important_approach_world_change_resets_and_protects_active(tmp_path, monkeypatch, msg):
+    async with _scene(tmp_path) as s:
+        await _around(s, person(LOBART, "Лобарт", 5))
+        ia = ImportantApproach(s.desk.link, s.desk.bodies, s.talk, s.desk.guard, s.chronicle)
+
+        state_started = asyncio.Event()
+        release_state = asyncio.Event()
+        orig_story_state = s.desk.link.story_state
+        calls = 0
+
+        async def blocked_story_state(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                state_started.set()
+                await release_state.wait()
+            return await orig_story_state(*args, **kwargs)
+
+        monkeypatch.setattr(s.desk.link, "story_state", blocked_story_state)
+
+        world0_task: asyncio.Task[bool] | None = None
+        world1_task: asyncio.Task[bool] | None = None
+        told1 = False
+        try:
+            world0_task = asyncio.create_task(
+                ia.approach(LOBART, "crime:C1", valid=lambda: True, told=lambda: False)
+            )
+            await asyncio.wait_for(state_started.wait(), 2.0)
+            assert ia.active == LOBART
+
+            await s.fake.send(**msg.model_dump())
+            await _until(lambda: ia._world == 1)
+            assert ia.active is None
+
+            if isinstance(msg, Loading):
+                await _around(s, person(LOBART, "Лобарт", 5))
+
+            world1_task = asyncio.create_task(
+                ia.approach(LOBART, "crime:C2", valid=lambda: True, told=lambda: told1)
+            )
+            await _walks(s, 1)
+            assert ia.active == LOBART
+
+            release_state.set()
+            assert not await asyncio.wait_for(world0_task, 2.0)
+            assert ia.active == LOBART
+            assert not world1_task.done()
+
+            await _around(s, person(LOBART, "Лобарт", 2))
+            told1 = True
+            await _idle(s)
+            assert await asyncio.wait_for(world1_task, 2.0)
+            assert ia.active is None
+            assert s.chronicle.facts("initiative")[-1]["occasion"] == "crime:C2"
+            assert len(s.chronicle.facts("initiative")) == 1
+        finally:
+            release_state.set()
+            for task in (world0_task, world1_task):
+                if task is not None and not task.done():
+                    task.cancel()
+            await asyncio.gather(
+                *(task for task in (world0_task, world1_task) if task is not None),
+                return_exceptions=True,
+            )
+            await ia.close()
