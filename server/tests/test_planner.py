@@ -1979,3 +1979,416 @@ async def test_two_talking_veto_before_the_initiative_desk(tmp_path) -> None:
         g.desk.scene = None  # the scene is over: the desk decides again
         assert planner.allow(vino, "approach_talk") == "к герою уже идут"
         assert planner.allow(lobart, "look_at") is None
+
+
+# --- world & session combat guards (#2411) -----------------------------------------------
+
+
+async def _wait_until(predicate, timeout: float = 3.0) -> None:
+    async with asyncio.timeout(timeout):
+        while not predicate():  # noqa: ASYNC110 - polling async state in tests
+            await asyncio.sleep(0.01)
+
+
+async def _transition_world(
+    fake,
+    link,
+    order: str,
+    *,
+    branch: str = "B",
+    world: str = "OLDWORLD.ZEN",
+) -> None:
+    if order == "loading_session_world":
+        await fake.send(type="loading")
+        await fake.send(type="session", branch=branch, parent="A", parent_seq=0, reason="load")
+        await fake.send(type="world_loaded", world=world)
+    elif order == "session_world":
+        await fake.send(type="session", branch=branch, parent="A", parent_seq=0, reason="load")
+        await fake.send(type="world_loaded", world=world)
+    elif order == "world_loaded":
+        await fake.send(type="world_loaded", world=world)
+    else:
+        raise ValueError(f"unknown world transition order: {order}")
+    await _wait_until(
+        lambda: (
+            link.world == world
+            and (
+                order == "world_loaded"
+                or (link.session is not None and link.session.branch == branch)
+            )
+        )
+    )
+
+
+def _wire_fight_planner(link, applier, *, ask_attitude: bool = False):
+    decider = FakeDecider("fight", 0.95)
+    clock = Clock()
+    planner = NpcPlanner(
+        decider,
+        applier,
+        config=PlannerConfig(ask_attitude=ask_attitude),
+        clock=clock,
+        rng=random.Random(7),
+    )
+    link.listeners.append(planner.on_message)
+    return planner, decider, clock
+
+
+async def _trigger_guard_fight(fake, planner, clock, *, hold: str = "h1", with_roster: bool = True) -> None:
+    if with_roster:
+        await fake.roster({"id": "GUARD", "name": "Guard", "distance": 500})
+        await _wait_until(lambda: "GUARD" in planner.npcs)
+    await fake.send(
+        type="perception_held",
+        hold=hold,
+        npc="GUARD",
+        kind="npc_attack",
+        other="THIEF",
+        distance=300,
+    )
+    await _wait_until(
+        lambda: (
+            (rec := planner.npcs.get("GUARD")) is not None
+            and rec.pending is not None
+            and any(h == hold for h, _ in rec.holds)
+        )
+    )
+    await step(planner, clock)
+
+
+async def test_no_load_control_sends_fight_and_verdict_once_over_game_link() -> None:
+    from gothic_ai.brain import GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    checked: list[str] = []
+
+    async def native_body(npc: str) -> bool:
+        checked.append(npc)
+        return True
+
+    async with connected(fake) as link:
+        applier = GameApplier(link, native_body=native_body)
+        planner, _, clock = _wire_fight_planner(link, applier)
+        await _trigger_guard_fight(fake, planner, clock, hold="h1")
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert checked == ["GUARD"]
+    assert [(a["npc"], a["action"], a["args"]) for a in fake.acts] == [
+        ("GUARD", "fight", {"npc": "THIEF"})
+    ]
+    verdicts = [(m["hold"], m["to"]) for m in fake.received if m["type"] == "hold_verdict"]
+    assert verdicts == [("h1", "server")]
+    assert not applier._combat_tasks
+    assert not applier._combat_contexts
+
+
+@pytest.mark.parametrize("order", ["loading_session_world", "session_world"])
+async def test_wired_planner_drops_pending_fight_and_verdict_across_session_change(order: str) -> None:
+    from gothic_ai.brain import GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def native_body(npc: str) -> bool:
+        entered.set()
+        await gate.wait()
+        return True
+
+    async with connected(fake) as link:
+        applier = GameApplier(link, native_body=native_body)
+        planner, _, clock = _wire_fight_planner(link, applier)
+        await _trigger_guard_fight(fake, planner, clock, hold="h1")
+        await asyncio.wait_for(entered.wait(), 3.0)
+        assert fake.acts == []
+        assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+
+        await _transition_world(fake, link, order, branch="B", world="OLDWORLD.ZEN")
+        gate.set()
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert fake.acts == []
+    assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+    assert not applier._combat_tasks
+    assert not applier._combat_contexts
+
+
+@pytest.mark.parametrize("order", ["loading_session_world", "session_world", "world_loaded"])
+async def test_standalone_applier_drops_pending_fight_and_verdict_across_world_change(order: str) -> None:
+    from gothic_ai.brain import Decision, GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def native_body(npc: str) -> bool:
+        entered.set()
+        await gate.wait()
+        return True
+
+    async with connected(fake) as link:
+        applier = GameApplier(link, native_body=native_body)
+        applier.apply(Decision("GUARD", "react", "fight", 0.95, {}, ("npc_attack",), target="THIEF"))
+        applier.verdict("h1", "server", npc="GUARD")
+        await asyncio.wait_for(entered.wait(), 3.0)
+
+        await _transition_world(fake, link, order, branch="B", world="OLDWORLD.ZEN")
+        gate.set()
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert fake.acts == []
+    assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+    assert not applier._combat_tasks
+    assert not applier._combat_contexts
+
+
+@pytest.mark.parametrize("order", ["loading_session_world", "session_world"])
+@pytest.mark.parametrize(
+    "stale_resolves_first",
+    [True, False],
+    ids=["stale-before-fresh", "stale-after-fresh"],
+)
+async def test_fresh_branch_b_fight_executes_once_with_stale_branch_a_native_body(
+    order: str, stale_resolves_first: bool
+) -> None:
+    from gothic_ai.brain import Decision, GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    entered_a, entered_b = asyncio.Event(), asyncio.Event()
+    gate_a, gate_b = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def native_body(npc: str) -> bool:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            entered_a.set()
+            await gate_a.wait()
+        else:
+            entered_b.set()
+            await gate_b.wait()
+        return True
+
+    async with connected(fake) as link:
+        applier = GameApplier(link, native_body=native_body)
+        applier.apply(Decision("GUARD", "react", "fight", 0.95, {}, ("npc_attack",), target="THIEF"))
+        applier.verdict("h1", "server", npc="GUARD")
+        await asyncio.wait_for(entered_a.wait(), 3.0)
+        task_a = applier._combat_tasks["GUARD"]
+
+        await _transition_world(fake, link, order, branch="B", world="OLDWORLD.ZEN")
+
+        applier.apply(Decision("GUARD", "react", "fight", 0.95, {}, ("npc_attack",), target="THIEF"))
+        applier.verdict("h2", "server", npc="GUARD")
+        await asyncio.wait_for(entered_b.wait(), 3.0)
+        task_b = applier._combat_tasks["GUARD"]
+        assert task_b is not task_a
+
+        if stale_resolves_first:
+            gate_a.set()
+            await _wait_until(lambda: task_a.done())
+            await settle()
+            # Branch A finishing late must not clobber B's combat task or unblock B's verdict early.
+            assert applier._combat_tasks.get("GUARD") is task_b
+            assert fake.acts == []
+            assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+            gate_b.set()
+        else:
+            gate_b.set()
+            await _wait_until(lambda: task_b.done())
+            await link.offered_dialogs("GUARD")
+            assert len(fake.acts) == 1
+            gate_a.set()
+            await _wait_until(lambda: task_a.done())
+
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert [(a["npc"], a["action"], a["args"]) for a in fake.acts] == [
+        ("GUARD", "fight", {"npc": "THIEF"})
+    ]
+    verdicts = [(m["hold"], m["to"]) for m in fake.received if m["type"] == "hold_verdict"]
+    assert verdicts == [("h2", "server")]
+    assert not applier._combat_tasks
+    assert not applier._combat_contexts
+
+
+async def test_native_body_refusal_frees_combat_tasks_and_unblocks_verdict() -> None:
+    from gothic_ai.brain import Decision, GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def native_body(npc: str) -> bool:
+        entered.set()
+        await gate.wait()
+        return False
+
+    async with connected(fake) as link:
+        applier = GameApplier(link, native_body=native_body)
+        applier.apply(Decision("GUARD", "react", "fight", 0.95, {}, ("npc_attack",), target="THIEF"))
+        applier.verdict("h1", "server", npc="GUARD")
+        await asyncio.wait_for(entered.wait(), 3.0)
+        assert "GUARD" in applier._combat_tasks
+        assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+
+        gate.set()
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert fake.acts == []
+    verdicts = [(m["hold"], m["to"]) for m in fake.received if m["type"] == "hold_verdict"]
+    assert verdicts == [("h1", "server")]
+    assert not applier._combat_tasks
+    assert not applier._combat_contexts
+
+
+@pytest.mark.parametrize("trigger", ["loading", "session", "closed"])
+@pytest.mark.parametrize("pilot_releases", [False, True], ids=["pilot-stuck", "pilot-releases"])
+async def test_native_combat_available_stops_on_world_change_or_disconnect(
+    trigger: str, pilot_releases: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from gothic_ai.subsystems.world import native_combat_available
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    async with connected(fake) as link:
+        handled = {"GUARD"}
+        pilot = SimpleNamespace(
+            handles=lambda npc: npc in handled,
+            _claimed_fights=set(),
+            people={"GUARD": entry("GUARD", 5)},
+        )
+        task = asyncio.create_task(native_combat_available(link, pilot, "GUARD"))
+        await asyncio.sleep(0.02)
+        assert not task.done()
+
+        prev_gen = link.world_generation
+        if trigger == "loading":
+            await fake.send(type="loading")
+            await _wait_until(lambda: link.world_generation != prev_gen)
+        elif trigger == "session":
+            await fake.send(type="session", branch="B", parent="A", parent_seq=0, reason="load")
+            await _wait_until(lambda: link.world_generation != prev_gen)
+        else:
+            link.closed.set()
+
+        if pilot_releases:
+            handled.clear()
+
+        assert await asyncio.wait_for(task, 1.0) is False
+        link.closed.set()
+        assert await native_combat_available(link, None, "GUARD") is False
+
+
+async def test_session_resets_planner_transient_state_and_cooldown_while_keeping_roster() -> None:
+    from gothic_ai.brain import GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    async with connected(fake) as link:
+        applier = GameApplier(link)
+        planner, _, clock = _wire_fight_planner(link, applier)
+        await _trigger_guard_fight(fake, planner, clock, hold="h1")
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+        rec = planner.npcs["GUARD"]
+        assert "fight/THIEF" in rec.last_applied
+        assert rec.body is not None and rec.stimuli and planner.game_time == (8, 0)
+
+        await _transition_world(fake, link, "session_world", branch="B", world="OLDWORLD.ZEN")
+        assert "GUARD" in planner.npcs
+        assert rec.last_applied == {}
+        assert rec.holds == []
+        assert rec.body is None
+        assert rec.stimuli == []
+        assert rec.flight is None
+        assert rec.pending is None
+        assert rec.last_decision is None
+        assert planner.game_time is None
+        assert planner.routines == {}
+
+        # Immediate fresh fight in branch B without advancing clock must not be dropped as cooldown.
+        await _trigger_guard_fight(fake, planner, clock, hold="h2", with_roster=False)
+        await _wait_until(lambda: not applier._tasks and not applier._combat_tasks)
+        await link.offered_dialogs("GUARD")
+
+    assert planner.stats.cooldown == 0
+    assert [(a["npc"], a["action"], a["args"]) for a in fake.acts] == [
+        ("GUARD", "fight", {"npc": "THIEF"}),
+        ("GUARD", "fight", {"npc": "THIEF"}),
+    ]
+    verdicts = [(m["hold"], m["to"]) for m in fake.received if m["type"] == "hold_verdict"]
+    assert verdicts == [("h1", "server"), ("h2", "server")]
+
+
+@pytest.mark.parametrize("stage", ["react", "after"])
+async def test_session_discards_inflight_decider_response_and_after_questions(stage: str) -> None:
+    from gothic_ai.brain import GameApplier
+    from tests.fake_game import FakeGame, connected
+
+    fake = FakeGame(branch="A")
+    escalated: list[str] = []
+    gate = asyncio.Event()
+    blocked = asyncio.Event()
+    gate_key = "react" if stage == "react" else "escalate"
+
+    async with connected(fake) as link:
+        applier = GameApplier(link)
+        planner, decider, clock = _wire_fight_planner(link, applier)
+        orig_decide = decider.decide
+
+        async def gated_decide(rid, lane, priority, deadline_ms, state, questions):
+            if gate_key in questions:
+                blocked.set()
+                await gate.wait()
+            return await orig_decide(rid, lane, priority, deadline_ms, state, questions)
+
+        decider.decide = gated_decide  # type: ignore[method-assign]
+        planner.on_escalate = lambda npc, level, reaction, flight: escalated.append(npc)
+
+        if stage == "react":
+            await _trigger_guard_fight(fake, planner, clock, hold="h1")
+            await asyncio.wait_for(blocked.wait(), 3.0)
+            await _transition_world(fake, link, "session_world", branch="B", world="OLDWORLD.ZEN")
+            gate.set()
+            await settle()
+            await link.offered_dialogs("GUARD")
+            assert fake.acts == []
+            assert [m for m in fake.received if m["type"] == "hold_verdict"] == []
+            assert planner.npcs["GUARD"].last_applied == {}
+        else:
+            await fake.roster({"id": "GUARD", "name": "Guard", "distance": 500})
+            await _wait_until(lambda: "GUARD" in planner.npcs)
+            await fake.send(
+                type="npc_event",
+                npc="GUARD",
+                kind="npc_attack",
+                other="THIEF",
+                distance=300,
+                detail="you",
+            )
+            await _wait_until(
+                lambda: (rec := planner.npcs.get("GUARD")) is not None and rec.pending is not None
+            )
+            await step(planner, clock)
+            await asyncio.wait_for(blocked.wait(), 3.0)
+            await _transition_world(fake, link, "session_world", branch="B", world="OLDWORLD.ZEN")
+            gate.set()
+            await settle()
+            await link.offered_dialogs("GUARD")
+
+    assert escalated == []
+
