@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -2441,3 +2442,77 @@ async def test_an_optional_helper_branch_does_not_block_witnessed_amended_terms(
         assert chronicle.facts("quest_outcome")[0]["how"] == "amended"
     finally:
         await link_cm.__aexit__(None, None, None)
+
+
+class _SlowVanillaGame(FakeGame):
+    def __init__(self, *, hold_msg: str | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.hold_msg = hold_msg
+        self.held_seen = asyncio.Event()
+        self.release_held: asyncio.Future[None] | None = None
+
+    async def handle(self, msg: dict[str, Any]) -> None:
+        if self.hold_msg == msg["type"]:
+            self.hold_msg = None
+            self.held_seen.set()
+            release = self.release_held
+            assert release is not None
+
+            async def finish() -> None:
+                await release
+                await FakeGame.handle(self, msg)
+
+            self._spawn(finish())
+            return
+        await super().handle(msg)
+
+
+async def test_vanilla_found_out_rolls_back_when_unmask_aborts_on_world_reload(graph, monkeypatch):
+    monkeypatch.setattr("gothic_ai.vanilla.CHECK_EVERY_S", 0.02)
+    fake = _SlowVanillaGame(branch="A")
+    store = MemoryStore(":memory:")
+    accept = FakeStep("Мёртв, говоришь? Хорошо.", [ToolCall("accept_quest", {"quest": KILL}, "c1")])
+    llm = FakeBackend(script=[accept, FakeStep("Ну?")], delay=0)
+    link_cm, dialogue, chronicle, vanilla = await _setup(fake, llm, graph, store)
+    fake.vars[KILL] = 1
+    fake.npc_states[BANDIT] = {"state": "alive", "name": "Бандит"}
+    fake.people_near = [{"npc": HILDA, "name": "Хильда", "distance": 400, "guild": 0}]
+    try:
+        dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        await dialogue.say_as_player(LOBART, "Бандит мёртв.")
+        await _until(lambda: chronicle.facts("lie") != [])
+        t = vanilla.told[KILL]
+
+        near = [{"npc": LOBART, "distance": 900, "seen": 900}]
+        await fake.send(type="story_world", tags=[{"tag": t.tag, "alive": 1, "dead": 0, "near": near}])
+        await _until(lambda: chronicle.seen(t.tag, LOBART) == 900)
+
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(vanilla.found_out(t, "saw the purported victim alive, 9 m away"))
+        await fake.held_seen.wait()
+
+        await fake.send(type="loading")
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: vanilla.link.world == "OLDWORLD.ZEN")
+        fake.release_held.set_result(None)
+        await task
+
+        assert t.found_out is False
+        assert chronicle.facts("found_out") == []
+        assert chronicle.facts("rumor") == []
+
+        run = asyncio.create_task(vanilla.run())
+        try:
+            await _until(lambda: len(chronicle.facts("rumor")) == 1, timeout=3.0)
+            assert t.found_out is True
+            assert len(chronicle.facts("found_out")) == 1
+        finally:
+            run.cancel()
+            await asyncio.gather(run, return_exceptions=True)
+    finally:
+        if fake.release_held is not None and not fake.release_held.done():
+            fake.release_held.set_result(None)
+        await link_cm.__aexit__(None, None, None)
+        store.close()

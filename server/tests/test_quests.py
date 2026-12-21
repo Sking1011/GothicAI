@@ -352,13 +352,14 @@ async def test_pay_rolls_back_and_drops_facts_when_invalidated_before_or_during_
         conv = dialogue.open(XARDAS, "Ксардас")
         snap = link.snapshots[XARDAS]
 
-        # 1) Invalidated during dialogue.give().
+        # Invalidated during dialogue.give().
         fake.hold_msg = "action"
         fake.release_held = asyncio.get_running_loop().create_future()
         outcome = await board.handle(dialogue, conv, ToolCall("pay_reward", {"quest": q.id}, "c1"), snap)
         assert outcome is not None and outcome.status == "accepted" and q.paid is True
         await fake.held_seen.wait()
 
+        story_before = len(fake.story)
         if transition == "loading_world_loaded":
             await fake.send(type="loading")
             await _until(lambda: board._loading)
@@ -370,28 +371,51 @@ async def test_pay_rolls_back_and_drops_facts_when_invalidated_before_or_during_
         fake.release_held.set_result(None)
         await _until(lambda: not conv.actions)
 
-        assert q.paid is False
-        assert board.quests[q.id].paid is False
-        assert chronicle.facts("paid") == []
-        assert chronicle.facts("claim") == []
-        assert chronicle.facts("belief") == []
-        assert chronicle.facts("lie") == []
-        assert journal == []
-        assert conv.memory.entries == []
-        assert [json.loads(f)["fact"] for f in store.facts("A")] == ["spawned", "quest"]
-        assert [t.name for t in board.tools(XARDAS)] == ["pay_reward"]
+        if transition == "loading_world_loaded":
+            # giveItem already executed on the same save branch: preserve confirmed payment.
+            assert q.paid is True
+            assert board.quests[q.id].paid is True
+            assert q.lie is True
+            assert len(chronicle.facts("paid")) == 1
+            assert len(chronicle.facts("claim")) == 1
+            assert len(chronicle.facts("belief")) == 1
+            assert len(chronicle.facts("lie")) == 1
+            assert len(journal) == 1 and journal[0]["kind"] == "lie"
+            assert board.tools(XARDAS) == []
+            assert any(
+                m["type"] == "story_watch" and m["npcs"] == [XARDAS]
+                for m in fake.story[story_before:]
+            )
+        else:
+            assert q.paid is False
+            assert board.quests[q.id].paid is False
+            assert chronicle.facts("paid") == []
+            assert chronicle.facts("claim") == []
+            assert chronicle.facts("belief") == []
+            assert chronicle.facts("lie") == []
+            assert journal == []
+            assert conv.memory.entries == []
+            assert [json.loads(f)["fact"] for f in store.facts("A")] == ["spawned", "quest"]
+            assert [t.name for t in board.tools(XARDAS)] == ["pay_reward"]
 
-        # 2) Rejected while loading in handle(), and aborted before dialogue.give() in _pay().
+
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "session_switch"])
+async def test_pay_aborts_before_give_and_rejects_while_loading(transition: str):
+    fake = _SlowQuestsGame(branch="A")
+    async with _quests_env(fake) as (link, store, dialogue, chronicle, board, journal):
+        q = await board.give(XARDAS, "Ксардас", "перебей волков", "WOLF", 2, "ITPO_HEALTH_01", "Эликсир", 2)
+        conv = dialogue.open(XARDAS, "Ксардас")
+        snap = link.snapshots[XARDAS]
+
         await fake.send(type="loading")
         await _until(lambda: board._loading)
         assert board.tools(XARDAS) == []
-        rejected = await board.handle(dialogue, conv, ToolCall("pay_reward", {"quest": q.id}, "c2"), snap)
+        rejected = await board.handle(dialogue, conv, ToolCall("pay_reward", {"quest": q.id}, "c1"), snap)
         assert rejected is not None and rejected.status == "rejected"
         assert board.quests[q.id].paid is False
 
         await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
         await _until(lambda: not board._loading and link.world == "OLDWORLD.ZEN")
-        active_q = board.quests[q.id]
         stale_token = board._token()
         if transition == "loading_world_loaded":
             await fake.send(type="loading")
@@ -399,19 +423,21 @@ async def test_pay_rolls_back_and_drops_facts_when_invalidated_before_or_during_
             await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
             await _until(lambda: not board._loading and link.world == "NEWWORLD.ZEN")
         else:
-            await _switch_branch(
-                fake, chronicle, board, branch="C", parent="B", parent_seq=store.head("B")
-            )
-            active_q = board.quests[q.id]
+            await _switch_branch(fake, chronicle, board, branch="B", parent="A", parent_seq=store.head("A"))
 
+        active_q = board.quests[q.id]
         actions_before = sum(1 for m in fake.received if m["type"] == "action")
         active_q.paid = True
-        give_call = ToolCall("give_item", {"item": active_q.reward_item, "count": 2}, "c3")
+        give_call = ToolCall("give_item", {"item": active_q.reward_item, "count": 2}, "c2")
         note, ok = await board._pay(active_q, conv, give_call, snap, token=stale_token)
         assert (note, ok) == ("", False)
         assert active_q.paid is False
         assert sum(1 for m in fake.received if m["type"] == "action") == actions_before
         assert chronicle.facts("paid") == []
+        assert chronicle.facts("claim") == []
+        assert chronicle.facts("belief") == []
+        assert chronicle.facts("lie") == []
+        assert journal == []
 
 
 async def test_pay_rolls_back_on_cancellation_and_failed_give():

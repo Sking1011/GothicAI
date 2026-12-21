@@ -1403,10 +1403,33 @@ class VanillaQuests:
             )
 
     async def found_out(self, t: Told, how: str) -> None:
+        branch = self.chronicle.branch
         t.found_out = True
         lie = Lie(t.quest, t.npc, t.npc_name, t.title, t.reward)
-        await unmask(self.link, self.dialogue, self.chronicle, self.journal, lie, how, self.hero_distance)
-        await self._watch()
+        unmasked: bool | None = None
+        try:
+            unmasked = await unmask(
+                self.link, self.dialogue, self.chronicle, self.journal, lie, how, self.hero_distance
+            )
+        finally:
+            if unmasked is False or (
+                unmasked is None
+                and not (
+                    self.chronicle.branch == branch
+                    and any(
+                        f.get("quest") == t.quest and f.get("npc") == t.npc
+                        for f in self.chronicle.facts("found_out")
+                    )
+                )
+            ):
+                t.found_out = False
+        closed = getattr(self.link, "closed", None)
+        if (
+            self.told.get(t.quest) is t
+            and self.chronicle.branch == branch
+            and not (closed is not None and closed.is_set())
+        ):
+            await self._watch()
 
     async def _watch(self) -> None:
         """The people that must be dead, watched near the npc's that were lied to."""

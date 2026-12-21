@@ -334,7 +334,13 @@ class QuestBoard:
             if not ok:
                 return note, False
             if not self._valid(token):
-                return "", False
+                same_branch = (
+                    token[2] is not None
+                    and self.chronicle.branch == token[2]
+                    and self.quests.get(q.id) is q
+                )
+                if not same_branch:
+                    return "", False
             done = self.done(q)
             count = int(give.arguments.get("count") or q.reward_count)  # capped by what the giver had
             self.chronicle.record({"fact": "paid", "quest": q.id, "item": q.reward_item, "count": count})
@@ -348,7 +354,10 @@ class QuestBoard:
                 truth = f"killed {self.chronicle.killed(q.tag)} of {q.count}"
                 self.chronicle.record({"fact": "lie", "quest": q.id, "npc": q.giver, "truth": truth})
                 self.journal.add("lie", npc=q.giver, name=q.giver_name, quest=q.id, truth=truth)
-                await self._watch(token=token)
+                if self._valid(token):
+                    await self._watch(token=token)
+                elif self._valid(current := self._token()):
+                    await self._watch(token=current)
             return f"You rewarded the hero for “{q.title}”: {q.reward_name} ×{count}", True
         finally:
             if not paid_recorded:
