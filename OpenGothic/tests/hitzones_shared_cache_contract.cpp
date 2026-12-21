@@ -824,15 +824,26 @@ void baselineFitVisual(BaselineHitZones& out, const Skeleton* skeleton,
 // ============================================================================
 
 struct BoneDef final {
-  const char*   name;
-  int16_t       parent;
-  Tempest::Vec3 localOffset;
+  const char* name;
+  int16_t     parent;
+  float       x;
+  float       y;
+  float       z;
   };
 
-Tempest::Matrix4x4 makeTranslate(const Tempest::Vec3& v) {
+Tempest::Matrix4x4 makeTranslate(float x, float y, float z) {
   auto m = Tempest::Matrix4x4::mkIdentity();
-  m.translate(v.x, v.y, v.z);
+  m.translate(x, y, z);
   return m;
+  }
+
+void assignMat4(asset::Mat4& dst, const Tempest::Matrix4x4& src) noexcept {
+  for(unsigned col = 0; col < 4; ++col) {
+    dst[col].x = src.at(int(col), 0);
+    dst[col].y = src.at(int(col), 1);
+    dst[col].z = src.at(int(col), 2);
+    dst[col].w = src.at(int(col), 3);
+    }
   }
 
 asset::ModelHierarchy buildHierarchy(const BoneDef* defs, size_t count) {
@@ -841,9 +852,8 @@ asset::ModelHierarchy buildHierarchy(const BoneDef* defs, size_t count) {
   for(size_t i = 0; i < count; ++i) {
     h.nodes[i].name         = defs[i].name;
     h.nodes[i].parent_index = defs[i].parent;
-    const auto m            = makeTranslate(defs[i].localOffset);
-    static_assert(sizeof(h.nodes[i].transform) == sizeof(m));
-    std::memcpy(&h.nodes[i].transform, &m, sizeof(m));
+    const auto m            = makeTranslate(defs[i].x, defs[i].y, defs[i].z);
+    assignMat4(h.nodes[i].transform, m);
     }
   h.bbox.min           = {-60.f, 0.f, -30.f};
   h.bbox.max           = {60.f, 185.f, 30.f};
@@ -853,53 +863,53 @@ asset::ModelHierarchy buildHierarchy(const BoneDef* defs, size_t count) {
 
 asset::ModelHierarchy humanoidHierarchy() {
   static constexpr BoneDef kBones[] = {
-    {"BIP01",           -1, {  0.f,   0.f,  0.f}}, // 0
-    {"BIP01 FOOTSTEPS",  0, {  0.f,   0.f,  0.f}}, // 1
-    {"BIP01 PELVIS",     0, {  0.f,  95.f,  0.f}}, // 2
-    {"BIP01 SPINE",      2, {  0.f,  14.f,  0.f}}, // 3
-    {"BIP01 SPINE1",     3, {  0.f,  15.f,  0.f}}, // 4
-    {"BIP01 SPINE2",     4, {  0.f,  16.f,  0.f}}, // 5
-    {"BIP01 NECK",       5, {  0.f,  12.f,  0.f}}, // 6
-    {"BIP01 HEAD",       6, {  0.f,  12.f,  0.f}}, // 7
-    {"ZS_HELMET",        7, {  0.f,  16.f,  0.f}}, // 8
-    {"BIP01 L CLAVICLE", 5, {-10.f,   8.f,  0.f}}, // 9
-    {"BIP01 L UPPERARM", 9, { -8.f,   0.f,  0.f}}, // 10
-    {"BIP01 L FOREARM", 10, {-26.f,   0.f,  0.f}}, // 11
-    {"BIP01 L HAND",    11, {-24.f,   0.f,  0.f}}, // 12
-    {"BIP01 L FINGER0", 12, { -6.f,   0.f,  0.f}}, // 13
-    {"BIP01 R CLAVICLE", 5, { 10.f,   8.f,  0.f}}, // 14
-    {"BIP01 R UPPERARM",14, {  8.f,   0.f,  0.f}}, // 15
-    {"BIP01 R FOREARM", 15, { 26.f,   0.f,  0.f}}, // 16
-    {"BIP01 R HAND",    16, { 24.f,   0.f,  0.f}}, // 17
-    {"BIP01 R FINGER0", 17, {  6.f,   0.f,  0.f}}, // 18
-    {"ZS_RIGHTHAND",    17, {  3.f,   0.f,  2.f}}, // 19
-    {"BIP01 L THIGH",    2, {-10.f,  -4.f,  0.f}}, // 20
-    {"BIP01 L CALF",    20, {  0.f, -42.f,  0.f}}, // 21
-    {"BIP01 L FOOT",    21, {  0.f, -42.f,  0.f}}, // 22
-    {"BIP01 L TOE0",    22, {  0.f,  -4.f, 12.f}}, // 23
-    {"BIP01 R THIGH",    2, { 10.f,  -4.f,  0.f}}, // 24
-    {"BIP01 R CALF",    24, {  0.f, -42.f,  0.f}}, // 25
-    {"BIP01 R FOOT",    25, {  0.f, -42.f,  0.f}}, // 26
-    {"BIP01 R TOE0",    26, {  0.f,  -4.f, 12.f}}, // 27
+    {"BIP01",           -1,   0.f,   0.f,  0.f}, // 0
+    {"BIP01 FOOTSTEPS",  0,   0.f,   0.f,  0.f}, // 1
+    {"BIP01 PELVIS",     0,   0.f,  95.f,  0.f}, // 2
+    {"BIP01 SPINE",      2,   0.f,  14.f,  0.f}, // 3
+    {"BIP01 SPINE1",     3,   0.f,  15.f,  0.f}, // 4
+    {"BIP01 SPINE2",     4,   0.f,  16.f,  0.f}, // 5
+    {"BIP01 NECK",       5,   0.f,  12.f,  0.f}, // 6
+    {"BIP01 HEAD",       6,   0.f,  12.f,  0.f}, // 7
+    {"ZS_HELMET",        7,   0.f,  16.f,  0.f}, // 8
+    {"BIP01 L CLAVICLE", 5, -10.f,   8.f,  0.f}, // 9
+    {"BIP01 L UPPERARM", 9,  -8.f,   0.f,  0.f}, // 10
+    {"BIP01 L FOREARM", 10, -26.f,   0.f,  0.f}, // 11
+    {"BIP01 L HAND",    11, -24.f,   0.f,  0.f}, // 12
+    {"BIP01 L FINGER0", 12,  -6.f,   0.f,  0.f}, // 13
+    {"BIP01 R CLAVICLE", 5,  10.f,   8.f,  0.f}, // 14
+    {"BIP01 R UPPERARM",14,   8.f,   0.f,  0.f}, // 15
+    {"BIP01 R FOREARM", 15,  26.f,   0.f,  0.f}, // 16
+    {"BIP01 R HAND",    16,  24.f,   0.f,  0.f}, // 17
+    {"BIP01 R FINGER0", 17,   6.f,   0.f,  0.f}, // 18
+    {"ZS_RIGHTHAND",    17,   3.f,   0.f,  2.f}, // 19
+    {"BIP01 L THIGH",    2, -10.f,  -4.f,  0.f}, // 20
+    {"BIP01 L CALF",    20,   0.f, -42.f,  0.f}, // 21
+    {"BIP01 L FOOT",    21,   0.f, -42.f,  0.f}, // 22
+    {"BIP01 L TOE0",    22,   0.f,  -4.f, 12.f}, // 23
+    {"BIP01 R THIGH",    2,  10.f,  -4.f,  0.f}, // 24
+    {"BIP01 R CALF",    24,   0.f, -42.f,  0.f}, // 25
+    {"BIP01 R FOOT",    25,   0.f, -42.f,  0.f}, // 26
+    {"BIP01 R TOE0",    26,   0.f,  -4.f, 12.f}, // 27
     };
   return buildHierarchy(kBones, std::size(kBones));
   }
 
 asset::ModelHierarchy monsterHierarchy() {
   static constexpr BoneDef kBones[] = {
-    {"BIP01",         -1, {  0.f,  0.f,  0.f}}, // 0
-    {"BIP01 PELVIS",   0, {  0.f, 70.f, -25.f}}, // 1
-    {"BIP01 SPINE",    1, {  0.f,  5.f,  25.f}}, // 2
-    {"BIP01 CHEST",    2, {  0.f,  5.f,  25.f}}, // 3
-    {"BIP01 NECK",     3, {  0.f,  8.f,  18.f}}, // 4
-    {"BIP01 HEAD",     4, {  0.f,  6.f,  16.f}}, // 5
-    {"BIP01 KIEFER",   5, {  0.f, -5.f,  14.f}}, // 6
-    {"BIP01 L WING",   3, {-15.f,  8.f,   0.f}}, // 7
-    {"BIP01 R WING",   3, { 15.f,  8.f,   0.f}}, // 8
-    {"BIP01 L THIGH",  1, {-12.f, -8.f,   0.f}}, // 9
-    {"BIP01 L CALF",   9, {  0.f,-28.f,  -4.f}}, // 10
-    {"BIP01 L PAW",   10, {  0.f,-28.f,   6.f}}, // 11
-    {"BIP01 TAIL",     1, {  0.f,  2.f, -26.f}}, // 12
+    {"BIP01",         -1,   0.f,  0.f,  0.f}, // 0
+    {"BIP01 PELVIS",   0,   0.f, 70.f,-25.f}, // 1
+    {"BIP01 SPINE",    1,   0.f,  5.f, 25.f}, // 2
+    {"BIP01 CHEST",    2,   0.f,  5.f, 25.f}, // 3
+    {"BIP01 NECK",     3,   0.f,  8.f, 18.f}, // 4
+    {"BIP01 HEAD",     4,   0.f,  6.f, 16.f}, // 5
+    {"BIP01 KIEFER",   5,   0.f, -5.f, 14.f}, // 6
+    {"BIP01 L WING",   3, -15.f,  8.f,  0.f}, // 7
+    {"BIP01 R WING",   3,  15.f,  8.f,  0.f}, // 8
+    {"BIP01 L THIGH",  1, -12.f, -8.f,  0.f}, // 9
+    {"BIP01 L CALF",   9,   0.f,-28.f, -4.f}, // 10
+    {"BIP01 L PAW",   10,   0.f,-28.f,  6.f}, // 11
+    {"BIP01 TAIL",     1,   0.f,  2.f,-26.f}, // 12
     };
   return buildHierarchy(kBones, std::size(kBones));
   }
@@ -907,14 +917,14 @@ asset::ModelHierarchy monsterHierarchy() {
 asset::ModelHierarchy unorderedHierarchy() {
   // Children placed before parents to test non-topological Skeleton::ordered == false
   static constexpr BoneDef kBones[] = {
-    {"BIP01 HEAD",     3, {  0.f,  15.f, 0.f}}, // 0 -> parent 3
-    {"BIP01 L HAND",   2, {-22.f,   0.f, 0.f}}, // 1 -> parent 2
-    {"BIP01 L ARM",    3, {-18.f,   0.f, 0.f}}, // 2 -> parent 3
-    {"BIP01 SPINE",    4, {  0.f,  28.f, 0.f}}, // 3 -> parent 4
-    {"BIP01 PELVIS",   5, {  0.f,  95.f, 0.f}}, // 4 -> parent 5
-    {"BIP01",         -1, {  0.f,   0.f, 0.f}}, // 5
-    {"BIP01 L THIGH",  4, {-10.f,  -4.f, 0.f}}, // 6 -> parent 4
-    {"BIP01 L FOOT",   6, {  0.f, -80.f, 0.f}}, // 7 -> parent 6
+    {"BIP01 HEAD",     3,   0.f,  15.f, 0.f}, // 0 -> parent 3
+    {"BIP01 L HAND",   2, -22.f,   0.f, 0.f}, // 1 -> parent 2
+    {"BIP01 L ARM",    3, -18.f,   0.f, 0.f}, // 2 -> parent 3
+    {"BIP01 SPINE",    4,   0.f,  28.f, 0.f}, // 3 -> parent 4
+    {"BIP01 PELVIS",   5,   0.f,  95.f, 0.f}, // 4 -> parent 5
+    {"BIP01",         -1,   0.f,   0.f, 0.f}, // 5
+    {"BIP01 L THIGH",  4, -10.f,  -4.f, 0.f}, // 6 -> parent 4
+    {"BIP01 L FOOT",   6,   0.f, -80.f, 0.f}, // 7 -> parent 6
     };
   return buildHierarchy(kBones, std::size(kBones));
   }
@@ -1049,17 +1059,9 @@ std::unique_ptr<RenderRig> makeHumanoidRenderRig(const asset::ModelHierarchy& sr
   // Rig skeleton mirrors humanoidHierarchy with slightly shifted arm lengths so non-zero Hands differs from Hands{}
   asset::ModelHierarchy rigHier = srcHier;
   for(auto& n : rigHier.nodes) {
-    if(n.name == "BIP01 L FOREARM" || n.name == "BIP01 L HAND") {
-      Tempest::Matrix4x4 m;
-      std::memcpy(&m, &n.transform, sizeof(m));
-      m.set(3, 0, m.at(3, 0) * armSpreadScale);
-      std::memcpy(&n.transform, &m, sizeof(m));
-      }
-    if(n.name == "BIP01 R FOREARM" || n.name == "BIP01 R HAND") {
-      Tempest::Matrix4x4 m;
-      std::memcpy(&m, &n.transform, sizeof(m));
-      m.set(3, 0, m.at(3, 0) * armSpreadScale);
-      std::memcpy(&n.transform, &m, sizeof(m));
+    if(n.name == "BIP01 L FOREARM" || n.name == "BIP01 L HAND" ||
+       n.name == "BIP01 R FOREARM" || n.name == "BIP01 R HAND") {
+      n.transform[3].x *= armSpreadScale;
       }
     }
 
@@ -1131,7 +1133,7 @@ void testZeroAllocInvariants(MeshObjects& meshOwner) {
 
   {
     // Root-only skeleton (all nodes skipped)
-    static constexpr BoneDef kRootOnly[] = {{"BIP01", -1, {0.f, 0.f, 0.f}}};
+    static constexpr BoneDef kRootOnly[] = {{"BIP01", -1, 0.f, 0.f, 0.f}};
     const Skeleton           rootSkel    = makeSkeleton(buildHierarchy(kRootOnly, 1), "ROOT_ONLY.MDS");
     HitZones                 hz;
     uint64_t                 allocs = 0, bytes = 0;
@@ -1148,9 +1150,9 @@ void testZeroAllocInvariants(MeshObjects& meshOwner) {
   {
     // Degenerate tiny scale k <= 0.01f (extents < 1.6 cm)
     static constexpr BoneDef kTiny[] = {
-      {"BIP01",       -1, {0.f, 0.f, 0.f}},
-      {"BIP01 PELVIS", 0, {0.f, 0.5f, 0.f}},
-      {"BIP01 HEAD",   1, {0.f, 0.5f, 0.f}},
+      {"BIP01",       -1, 0.f, 0.f, 0.f},
+      {"BIP01 PELVIS", 0, 0.f, 0.5f, 0.f},
+      {"BIP01 HEAD",   1, 0.f, 0.5f, 0.f},
       };
     const Skeleton tinySkel = makeSkeleton(buildHierarchy(kTiny, 3), "TINY.MDS");
     HitZones       hz;
@@ -1168,9 +1170,9 @@ void testZeroAllocInvariants(MeshObjects& meshOwner) {
   {
     // Slot-only children (caps.empty())
     static constexpr BoneDef kSlotsOnly[] = {
-      {"BIP01",        -1, {0.f,   0.f, 0.f}},
-      {"ZS_RIGHTHAND",  0, {0.f, 100.f, 0.f}},
-      {"BIP01 FOOTSTEPS", 0, {0.f, 0.f, 0.f}},
+      {"BIP01",        -1,   0.f,   0.f, 0.f},
+      {"ZS_RIGHTHAND",  0,   0.f, 100.f, 0.f},
+      {"BIP01 FOOTSTEPS", 0, 0.f,   0.f, 0.f},
       };
     const Skeleton slotSkel = makeSkeleton(buildHierarchy(kSlotsOnly, 3), "SLOTS_ONLY.MDS");
     HitZones       hz;
@@ -1320,31 +1322,56 @@ void testZeroAllocInvariants(MeshObjects& meshOwner) {
 void testSharingLifetimeAndCacheAccounting(MeshObjects& meshOwner) {
   const FitEnabledGuard fitGuard(true);
   const auto            hier      = humanoidHierarchy();
-  Skeleton              skel      = makeSkeleton(hier, "HUMANS_SHARE.MDS");
-  const auto            bodyProto = makeBodyProto(skel, 15.f, 6.5f, "BODY_SHARE", true);
-  const auto            headProto = makeHeadProto(11.f, "HEAD_SHARE");
-  const auto            rig       = makeHumanoidRenderRig(hier, 1.1f);
+  auto otherRigCacheBytes = [](const Skeleton& s) noexcept -> size_t {
+    return s.reachRigCache().cachedBytes() + s.footIkRigCache().cachedBytes() +
+           s.aimWalkRigCache().cachedBytes() + s.bowDrawRigCache().cachedBytes() +
+           s.gazeRigCache().cachedBytes() + s.flinchRigCache().cachedBytes() +
+           s.leanRigCache().cachedBytes() + s.aimRigCache().cachedBytes() +
+           s.quiverHandRigCache().cachedBytes();
+    };
+
+  // Isolated direct HitZones::setSkeleton() accounting without Pose/MdlVisual rig caches
+  {
+    Skeleton     isoSkel      = makeSkeleton(hier, "HUMANS_ISO.MDS");
+    const size_t isoBaseBytes = isoSkel.probeCpuBytes();
+    HitZones     hzIso;
+    hzIso.setSkeleton(&isoSkel);
+    const size_t isoHzBytes = isoSkel.hitZonesCache().cachedBytes();
+    require(isoHzBytes > 0 && otherRigCacheBytes(isoSkel) == 0 && isoSkel.hitZonesFitCache().cachedBytes() == 0,
+            "isolated HitZones::setSkeleton must populate only hitZonesCache");
+    require(isoSkel.probeCpuBytes() == isoBaseBytes + isoHzBytes,
+            "isolated Skeleton::probeCpuBytes() must increase by exact hitZonesCache().cachedBytes()");
+    }
+
+  Skeleton   skel      = makeSkeleton(hier, "HUMANS_SHARE.MDS");
+  const auto bodyProto = makeBodyProto(skel, 15.f, 6.5f, "BODY_SHARE", true);
+  const auto headProto = makeHeadProto(11.f, "HEAD_SHARE");
+  const auto rig       = makeHumanoidRenderRig(hier, 1.1f);
 
   const size_t baseCpuBytes = skel.probeCpuBytes();
-  require(skel.hitZonesCache().cachedBytes() == 0 && skel.hitZonesFitCache().cachedBytes() == 0,
+  require(skel.hitZonesCache().cachedBytes() == 0 && skel.hitZonesFitCache().cachedBytes() == 0 &&
+          otherRigCacheBytes(skel) == 0,
           "fresh Skeleton caches must report 0 bytes");
 
   MdlVisual vis1, vis2;
   HitZonesSharedCacheContract::bindVisual(vis1, &skel, meshOwner, bodyProto.get(), headProto.get(), rig.get());
   HitZonesSharedCacheContract::bindVisual(vis2, &skel, meshOwner, bodyProto.get(), headProto.get(), rig.get());
 
-  const size_t hzCacheBytes = skel.hitZonesCache().cachedBytes();
+  const size_t hzCacheBytes   = skel.hitZonesCache().cachedBytes();
+  const size_t bindOtherBytes = otherRigCacheBytes(skel);
   require(hzCacheBytes > 0, "hitZonesCache().cachedBytes() must be > 0 after bind");
-  require(skel.probeCpuBytes() == baseCpuBytes + hzCacheBytes,
-          "Skeleton::probeCpuBytes() must increase by exact hitZonesCache().cachedBytes()");
+  require(skel.probeCpuBytes() == baseCpuBytes + bindOtherBytes + hzCacheBytes,
+          "Skeleton::probeCpuBytes() must increase by exact otherRigCaches + hitZonesCache().cachedBytes()");
 
   vis1.fitHitZones();
   vis2.fitHitZones();
 
   const size_t fitCacheBytes = skel.hitZonesFitCache().cachedBytes();
+  const size_t fitOtherBytes = otherRigCacheBytes(skel);
   require(fitCacheBytes > 0, "hitZonesFitCache().cachedBytes() must be > 0 after fitHitZones");
-  require(skel.probeCpuBytes() == baseCpuBytes + hzCacheBytes + fitCacheBytes,
-          "Skeleton::probeCpuBytes() must increase by exact hitZonesCache() + hitZonesFitCache()");
+  require(fitOtherBytes == bindOtherBytes, "fitHitZones must not alter other rig caches");
+  require(skel.probeCpuBytes() == baseCpuBytes + fitOtherBytes + hzCacheBytes + fitCacheBytes,
+          "Skeleton::probeCpuBytes() must increase by exact otherRigCaches + hitZonesCache() + hitZonesFitCache()");
 
   const auto& hz1 = HitZonesSharedCacheContract::hitZones(vis1);
   const auto& hz2 = HitZonesSharedCacheContract::hitZones(vis2);
