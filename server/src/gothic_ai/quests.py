@@ -17,16 +17,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from . import executor
 from .chronicle import Chronicle, Fact
-from .game import GameError, GameLink
+from .game import GameDisconnected, GameError, GameLink
 from .journal import Journal
 from .llm import Tool, ToolCall
-from .protocol import GameMessage, Session, Snapshot
+from .protocol import GameMessage, Hello, Loading, Session, Snapshot, WorldLoaded
 from .trust import WORD_BROKEN, Trust
 from .turn import ToolOutcome
 
@@ -41,6 +41,17 @@ ATTACK_CM = 1500  # it goes for the hero if he is this close when it finds out
 RUMOR_CM = 2000  # who hears the giver's anger
 REFUSE_TALK_S = 300  # how long it won't talk in the game's own dialogs
 CHECK_EVERY_S = 1.0
+Token = tuple[int, int, str | None]
+
+
+def _link_closed(link: Any) -> bool:
+    closed = getattr(link, "closed", None)
+    return bool(closed is not None and closed.is_set())
+
+
+def _world_generation(link: Any) -> int:
+    return int(getattr(link, "world_generation", 0) or 0)
+
 
 PAY_TOOL = Tool(
     PAY_REWARD,
@@ -98,9 +109,49 @@ class QuestBoard:
         self.trust = trust or Trust(chronicle)
         self.quests: dict[str, Quest] = {}
         self._background: set[asyncio.Task[Any]] = set()
+        self._world: int = 0
+        self._loading: bool = False
+        self._closed: bool = False
+        self._seen_world_gen: int = _world_generation(link)
         dialogue.extensions.append(self)
         link.listeners.append(self._on_message)
         self._load()
+
+    def _token(self) -> Token:
+        return (self._world, _world_generation(self.link), self.chronicle.branch)
+
+    def _valid(self, token: Token) -> bool:
+        return (
+            not self._closed
+            and not self._loading
+            and not _link_closed(self.link)
+            and token[2] is not None
+            and self._token() == token
+        )
+
+    def _cancel_background(self) -> None:
+        for task in tuple(self._background):
+            if not task.done() and not task.cancelling():
+                task.cancel()
+
+    def _reset_world(self, *, loading: bool) -> None:
+        self._loading = loading
+        self._world += 1
+        self._seen_world_gen = _world_generation(self.link)
+        self._cancel_background()
+
+    async def close(self) -> None:
+        self._closed = True
+        self._world += 1
+        if self._on_message in self.link.listeners:
+            self.link.listeners.remove(self._on_message)
+        extensions = getattr(self.dialogue, "extensions", None)
+        if isinstance(extensions, list) and self in extensions:
+            extensions.remove(self)
+        tasks = tuple(self._background)
+        self._cancel_background()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     # --- the quests -------------------------------------------------------------------------
 
@@ -117,9 +168,22 @@ class QuestBoard:
         distance: int = 3000,
     ) -> Quest:
         """A new quest: its creatures come into the world `distance` cm from the giver."""
+        token = self._token()
+        if not self._valid(token):
+            raise (
+                GameDisconnected("game disconnected")
+                if _link_closed(self.link)
+                else GameError("world/session invalidated")
+            )
         qid = f"Q{len(self.quests) + 1}"
         tag = f"{qid}_{instance.upper()}"
         made = await self.link.story_spawn(instance, tag, count, near=giver, distance=distance)
+        if not self._valid(token):
+            raise (
+                GameDisconnected("game disconnected")
+                if _link_closed(self.link)
+                else GameError("world/session invalidated")
+            )
         self.chronicle.record({"fact": "spawned", "tag": tag, "instance": instance.upper(), "count": made})
         q = Quest(
             qid,
@@ -135,7 +199,7 @@ class QuestBoard:
         )
         self.chronicle.record({"fact": "quest", **_fields(q)})
         self.quests[qid] = q
-        await self._watch()
+        await self._watch(token=token)
         return q
 
     def done(self, q: Quest) -> bool:
@@ -158,17 +222,38 @@ class QuestBoard:
                 case "found_out" if q:
                     q.found_out = True
 
-    async def _watch(self) -> None:
+    def _schedule_watch(self) -> None:
+        token = self._token()
+        if self._valid(token):
+            self._spawn(self._watch(token=token))
+
+    async def _watch(self, *, token: Token | None = None) -> None:
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         givers = sorted({q.giver for q in self.quests.values() if not q.found_out})
         try:
             await self.link.story_watch(givers, owner="quests")
-        except GameError as err:
-            log.info("quests: no watch: %s", err)
+        except (GameError, TimeoutError) as err:
+            if not isinstance(err, GameDisconnected) and self._valid(token):
+                log.info("quests: no watch: %s", err)
 
     def _on_message(self, msg: GameMessage) -> None:
-        if isinstance(msg, Session):
-            self._load()
-            self._spawn(self._watch())
+        if self._closed:
+            return
+        match msg:
+            case Hello():
+                self._reset_world(loading=False)
+            case Loading():
+                self._reset_world(loading=True)
+            case Session():
+                self._reset_world(loading=False)
+                self._load()
+                self._schedule_watch()
+            case WorldLoaded():
+                if self._loading or self._seen_world_gen != _world_generation(self.link):
+                    self._reset_world(loading=False)
+                    self._schedule_watch()
 
     # --- the conversation (TurnExtension) ------------------------------------------------------
 
@@ -192,6 +277,8 @@ class QuestBoard:
     all_tools: tuple[Tool, ...] = (PAY_TOOL,)
 
     def tools(self, npc: str) -> list[Tool]:
+        if self._closed or self._loading:
+            return []
         open_ = any(q.giver == npc.upper() and not q.paid for q in self.quests.values())
         return [PAY_TOOL] if open_ else []
 
@@ -200,6 +287,9 @@ class QuestBoard:
     ) -> ToolOutcome | None:
         if call.name != PAY_REWARD:
             return None
+        token = self._token()
+        if not self._valid(token):
+            return ToolOutcome("Rejected: the world is reloading.", "rejected")
         q = self.quests.get(str(call.arguments.get("quest", "")).upper())
         if q is None or q.giver != conv.npc:
             return ToolOutcome("Rejected: you have no such quest.", "rejected")
@@ -221,58 +311,123 @@ class QuestBoard:
         give = ToolCall("give_item", args, call.call_id)
 
         async def job() -> tuple[str, bool]:
-            return await self._pay(q, conv, give, snap)
+            return await self._pay(q, conv, give, snap, token=token)
 
         dialogue.after_speech(conv, job)
         return ToolOutcome("Accepted: you will hand over the reward after speaking.", "accepted")
 
     async def _pay(
-        self, q: Quest, conv: Conversation, give: ToolCall, snap: Snapshot | None
+        self,
+        q: Quest,
+        conv: Conversation,
+        give: ToolCall,
+        snap: Snapshot | None,
+        *,
+        token: Token | None = None,
     ) -> tuple[str, bool]:
-        note, ok = await self.dialogue.give(conv, give, snap)
-        if not ok:
-            q.paid = False
-            return note, False
-        done = self.done(q)
-        count = int(give.arguments.get("count") or q.reward_count)  # capped by what the giver had
-        self.chronicle.record({"fact": "paid", "quest": q.id, "item": q.reward_item, "count": count})
-        claim = {"fact": "claim", "quest": q.id, "npc": q.giver, "name": q.giver_name, "title": q.title}
-        self.chronicle.record({**claim, "reward": q.reward(), "believed": True, "truth": done})
-        self._belief(q, True, "hero")
-        if not done:
-            # not blocked: written down with the truth, to be found out
-            q.lie = True
-            truth = f"killed {self.chronicle.killed(q.tag)} of {q.count}"
-            self.chronicle.record({"fact": "lie", "quest": q.id, "npc": q.giver, "truth": truth})
-            self.journal.add("lie", npc=q.giver, name=q.giver_name, quest=q.id, truth=truth)
-            await self._watch()
-        return f"You rewarded the hero for “{q.title}”: {q.reward_name} ×{count}", True
+        token = self._token() if token is None else token
+        paid_recorded = False
+        try:
+            if not self._valid(token):
+                return "", False
+            note, ok = await self.dialogue.give(conv, give, snap)
+            if not ok:
+                return note, False
+            if not self._valid(token):
+                same_branch = (
+                    token[2] is not None
+                    and self.chronicle.branch == token[2]
+                    and self.quests.get(q.id) is q
+                )
+                if not same_branch:
+                    return "", False
+            done = self.done(q)
+            count = int(give.arguments.get("count") or q.reward_count)  # capped by what the giver had
+            self.chronicle.record({"fact": "paid", "quest": q.id, "item": q.reward_item, "count": count})
+            paid_recorded = True
+            claim = {"fact": "claim", "quest": q.id, "npc": q.giver, "name": q.giver_name, "title": q.title}
+            self.chronicle.record({**claim, "reward": q.reward(), "believed": True, "truth": done})
+            self._belief(q, True, "hero")
+            if not done:
+                # not blocked: written down with the truth, to be found out
+                q.lie = True
+                truth = f"killed {self.chronicle.killed(q.tag)} of {q.count}"
+                self.chronicle.record({"fact": "lie", "quest": q.id, "npc": q.giver, "truth": truth})
+                self.journal.add("lie", npc=q.giver, name=q.giver_name, quest=q.id, truth=truth)
+                if self._valid(token):
+                    await self._watch(token=token)
+                elif self._valid(current := self._token()):
+                    await self._watch(token=current)
+            return f"You rewarded the hero for “{q.title}”: {q.reward_name} ×{count}", True
+        finally:
+            if not paid_recorded:
+                q.paid = False
 
     # --- finding out --------------------------------------------------------------------------
 
     async def run(self) -> None:
         """The rule that finds lies out, checked once a second."""
-        while True:
+        while not self._closed and not _link_closed(self.link):
             await asyncio.sleep(CHECK_EVERY_S)
+            if self._closed or _link_closed(self.link):
+                break
+            token = self._token()
+            if not self._valid(token):
+                continue
             for q in list(self.quests.values()):
+                if not self._valid(token):
+                    break
                 if q.lie and not q.found_out:
                     d = self.chronicle.seen(q.tag, q.giver)
                     if d is not None and d <= SEE_CM:
-                        await self.found_out(q, f"saw them alive, {_m(d)} m away")
+                        await self.found_out(q, f"saw them alive, {_m(d)} m away", token=token)
 
-    async def found_out(self, q: Quest, how: str) -> None:
+    async def found_out(self, q: Quest, how: str, *, token: Token | None = None) -> None:
         """The giver learns the truth: it remembers, turns against the hero, acts, and tells others."""
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         q.found_out = True
         lie = Lie(q.id, q.giver, q.giver_name, q.title, q.reward())
-        await unmask(self.link, self.dialogue, self.chronicle, self.journal, lie, how, self.hero_distance)
-        await self._watch()
+        unmasked: bool | None = None
+        try:
+            unmasked = await unmask(
+                self.link,
+                self.dialogue,
+                self.chronicle,
+                self.journal,
+                lie,
+                how,
+                self.hero_distance,
+                guard=lambda: self._valid(token),
+            )
+        finally:
+            rolled_back = False
+            if unmasked is False or (
+                unmasked is None
+                and not (
+                    self.chronicle.branch == token[2]
+                    and any(f.get("quest") == q.id for f in self.chronicle.facts("found_out"))
+                )
+            ):
+                q.found_out = False
+                rolled_back = True
+            if rolled_back and self.quests.get(q.id) is q:
+                current = self._token()
+                if current != token and self._valid(current):
+                    self._schedule_watch()
+        if self._valid(token):
+            await self._watch(token=token)
 
     def _belief(self, q: Quest, believed: bool, source: str) -> None:
         """What the giver believes about the quest being done, and why."""
         fact = {"fact": "belief", "npc": q.giver, "quest": q.id, "claim": "done", "believed": believed}
         self.chronicle.record({**fact, "source": source})
 
-    def _spawn(self, coro: Any) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
+        if self._closed:
+            coro.close()
+            return
         task = asyncio.create_task(coro)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
@@ -303,10 +458,30 @@ async def unmask(
     lie: Lie,
     how: str,
     hero_distance: Callable[[str], float | None],
-) -> None:
+    *,
+    guard: Callable[[], bool] | None = None,
+) -> bool:
     """The giver learns the truth: it remembers, turns against the hero, acts through the scripts (refusing
     to talk, a beating if the hero is near), and the people around hear it."""
+    session = link.session
+    world_gen = getattr(link, "world_generation", None)
+    branch = chronicle.branch
+
+    def valid() -> bool:
+        return (
+            not _link_closed(link)
+            and branch is not None
+            and link.session is session
+            and getattr(link, "world_generation", None) == world_gen
+            and chronicle.branch == branch
+            and (guard is None or guard())
+        )
+
+    if not valid():
+        return False
     day = await _day(link)
+    if not valid():
+        return False
     chronicle.record(
         {
             "fact": "found_out",
@@ -333,17 +508,23 @@ async def unmask(
     near = hero_distance(lie.giver)
     if near is not None and near <= ATTACK_CM:
         effects.append({"do": "attack", "reason": "AR_NONE"})  # until the hero is down, not to death
+    people: list[dict[str, Any]] = []
     try:
         await link.story_effect(lie.giver, effects)
+        if not valid():
+            return True
         people = await link.story_nearby(lie.giver, RUMOR_CM)
     except (GameError, TimeoutError) as err:
-        log.warning("lie %s: consequences: %s", lie.quest, err)
-        people = []
+        if not isinstance(err, GameDisconnected) and valid():
+            log.warning("lie %s: consequences: %s", lie.quest, err)
+    if not valid():
+        return True
     rumor = (
         f"Rumor: {lie.giver_name} told you the hero lied about completing "
         f"“{lie.title}” and took the reward ({lie.reward})."
     )
     _tell(dialogue, chronicle, lie, "found_out", rumor, people, day)
+    return True
 
 
 async def caught(
@@ -355,14 +536,30 @@ async def caught(
     how: str,
     *,
     extra: dict[str, Any] | None = None,
-) -> None:
+    guard: Callable[[], bool] | None = None,
+) -> bool:
     """The npc catches a false claim: it remembers, takes his word no more (trust.py), is wary of him,
     and the people around hear it. A quest, an ordinary claim and denial of a deed share this path.
     `extra`: more of the fact (the witness whose words caught him, witnesses.py)."""
     session = link.session
+    world_gen = getattr(link, "world_generation", None)
+    branch = chronicle.branch
+
+    def valid() -> bool:
+        return (
+            not _link_closed(link)
+            and branch is not None
+            and link.session is session
+            and getattr(link, "world_generation", None) == world_gen
+            and chronicle.branch == branch
+            and (guard is None or guard())
+        )
+
+    if not valid():
+        return False
     day = await _day(link)
-    if session is not link.session:
-        return
+    if not valid():
+        return False
     chronicle.record(
         {
             "fact": "caught",
@@ -402,16 +599,18 @@ async def caught(
     if lie.crime:
         # The caught fact seeds Rumors just like any lie. A deed's news travels through Social's
         # ties, respecting settlements and outlaw boundaries even on its first transition.
-        return
+        return True
+    people: list[dict[str, Any]] = []
     try:
         people = await link.story_nearby(lie.giver, RUMOR_CM)
     except (GameError, TimeoutError) as err:
-        log.warning("lie %s: rumor: %s", lie.quest, err)
-        people = []
-    if session is not link.session:
-        return
+        if not isinstance(err, GameDisconnected) and valid():
+            log.warning("lie %s: rumor: %s", lie.quest, err)
+    if not valid():
+        return True
     rumor = f"Rumor: you heard {lie.giver_name} catch the hero lying: he {lie.claim()}."
     _tell(dialogue, chronicle, lie, "caught", rumor, people, day)
+    return True
 
 
 def _tell(
