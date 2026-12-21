@@ -90,6 +90,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     state.questlog = async_closer("questlog")
     state.book = async_closer("book")
     state.consequences = async_closer("consequences")
+    state.quests = async_closer("quests")
     for name in (
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
@@ -116,7 +117,7 @@ async def test_cleanup_session_handles_disabled_and_enabled_subsystems():
     assert not img_path.exists()
     assert closed == [
         "bodypilot",
-        "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences",
+        "feats", "fates", "fate_cards", "feat_challenges", "questlog", "book", "consequences", "quests",
         "crime_react", "npc_crime_law", "npc_will", "npc_crimes",
         "blame", "crime_meet", "crime_memory", "crimes", "crime_law",
     ]
@@ -137,3 +138,15 @@ def test_subsystems_modules_do_not_import_session_or_sibling_facades_at_runtime(
                 assert not (node.level == 1 and mod in facades), (
                     f"subsystems.{name} must not import sibling facade .{mod} at runtime"
                 )
+
+
+async def test_story_subsystem_close_closes_quests():
+    empty = StorySubsystem()
+    await empty.close()
+
+    quests = SimpleNamespace(close=AsyncMock())
+    consequences = SimpleNamespace(close=AsyncMock())
+    story = StorySubsystem(quests=quests, consequences=consequences)
+    await story.close()
+    consequences.close.assert_awaited_once_with()
+    quests.close.assert_awaited_once_with()

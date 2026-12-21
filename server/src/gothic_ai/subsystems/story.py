@@ -467,3 +467,5 @@ class StorySubsystem:
             await self.book.close()
         if self.consequences is not None:
             await self.consequences.close()
+        if self.quests is not None:
+            await self.quests.close()
