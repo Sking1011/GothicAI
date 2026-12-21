@@ -1,8 +1,13 @@
 import asyncio
 import copy
+import gc
 import json
+import logging
 import os
+import warnings
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,10 +22,11 @@ from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend, FakeStep
 from gothic_ai.memory import MemoryStore
 from gothic_ai.persona import PersonaProvider
+from gothic_ai.protocol import Hello, Loading, Session, WorldLoaded
 from gothic_ai.questlog import QuestLog
 from gothic_ai.story import freed
 from gothic_ai.trust import WORD_BROKEN, Record
-from gothic_ai.vanilla import VanillaQuests, _bridge, _claim, _takes
+from gothic_ai.vanilla import Told, VanillaQuests, _bridge, _claim, _takes
 from tests.fake_game import FakeGame, connected
 from tests.test_dialogue import _until
 from tests.test_director import GRAPH, HAS_20, HILDA, LOBART, QUEST, _node
@@ -2448,23 +2454,128 @@ class _SlowVanillaGame(FakeGame):
     def __init__(self, *, hold_msg: str | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.hold_msg = hold_msg
+        self.hold_nth = 1
         self.held_seen = asyncio.Event()
         self.release_held: asyncio.Future[None] | None = None
+        self.story_state_calls = 0
+        self.story_eval_calls = 0
+        self.story_effect_calls = 0
+        self.story_nearby_calls = 0
 
     async def handle(self, msg: dict[str, Any]) -> None:
-        if self.hold_msg == msg["type"]:
-            self.hold_msg = None
-            self.held_seen.set()
-            release = self.release_held
-            assert release is not None
+        msg_type = msg["type"]
+        if msg_type == "story_state":
+            self.story_state_calls += 1
+        elif msg_type == "story_eval":
+            self.story_eval_calls += 1
+        elif msg_type == "story_effect":
+            self.story_effect_calls += 1
+        elif msg_type == "story_nearby":
+            self.story_nearby_calls += 1
 
-            async def finish() -> None:
-                await release
-                await FakeGame.handle(self, msg)
+        if self.hold_msg == msg_type:
+            if self.hold_nth > 1:
+                self.hold_nth -= 1
+            else:
+                self.hold_msg = None
+                self.hold_nth = 1
+                self.held_seen.set()
+                release = self.release_held
+                assert release is not None
 
-            self._spawn(finish())
-            return
+                async def finish() -> None:
+                    await release
+                    await FakeGame.handle(self, msg)
+
+                self._spawn(finish())
+                return
         await super().handle(msg)
+
+
+def _init_lobart_fake(fake: FakeGame) -> None:
+    fake.vars = {QUEST: 1, "KAPITEL": 1, TO_HILDA: 0}
+    fake.npc_states = {
+        n: {"state": "alive", "name": name} for n, name in [(LOBART, "Лобарт"), (HILDA, "Хильда")]
+    }
+    fake.item_names = {"ITPL_BEET": "Репа", "ITMI_GOLD": "Золото"}
+    fake.instances = {"HILDA": HILDA, "BANDIT": BANDIT}
+
+
+@asynccontextmanager
+async def _vanilla_env(
+    fake: FakeGame,
+    graph: StoryGraph,
+    *,
+    llm: FakeBackend | None = None,
+    store: MemoryStore | None = None,
+    quest_rewards: dict[str, dict[str, int]] | None = None,
+):
+    mem = MemoryStore(":memory:") if store is None else store
+    journal_entries: list[dict[str, Any]] = []
+    async with connected(fake) as link:
+        dialogue = DialogueManager(link, llm or FakeBackend(delay=0), PersonaProvider(None), memory=mem)
+        chronicle = Chronicle(link, mem)
+        vanilla = VanillaQuests(
+            link,
+            dialogue,
+            chronicle,
+            graph,
+            hero_distance=lambda _npc: 300.0,
+            journal=Journal(journal_entries.append),
+            quest_rewards=quest_rewards,
+        )
+        if fake.branch is not None:
+            await _until(lambda: chronicle.branch == fake.branch)
+        try:
+            yield link, mem, dialogue, chronicle, vanilla, journal_entries
+        finally:
+            rel = getattr(fake, "release_held", None)
+            if rel is not None and not rel.done():
+                rel.set_result(None)
+            await vanilla.close()
+            if chronicle._background or dialogue._background:
+                await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+            if store is None:
+                mem.close()
+
+
+async def _invalidate_vanilla(
+    fake: FakeGame,
+    link: Any,
+    chronicle: Chronicle,
+    vanilla: VanillaQuests,
+    transition: str,
+    *,
+    parent_seq: int = 0,
+    branch: str = "B",
+) -> None:
+    if transition == "loading_world_loaded":
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not vanilla._loading and link.world == "OLDWORLD.ZEN")
+    elif transition == "direct_world_loaded":
+        before_world = vanilla._world
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: link.world == "OLDWORLD.ZEN" and vanilla._world > before_world)
+    elif transition == "hello":
+        before_world = vanilla._world
+        await fake.send(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+        await _until(lambda: vanilla._world > before_world)
+    elif transition == "session_switch":
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        await fake.send(type="session", branch=branch, parent="A", parent_seq=parent_seq, reason="load")
+        await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+        await _until(lambda: chronicle.branch == branch and not vanilla._loading and not vanilla._background)
+    elif transition == "close":
+        await vanilla.close()
+    elif transition == "disconnect":
+        assert fake.ws is not None
+        await fake.ws.close()
+        await _until(lambda: link.closed.is_set())
+    else:
+        raise AssertionError(f"unknown transition: {transition}")
 
 
 async def test_vanilla_found_out_rolls_back_when_unmask_aborts_on_world_reload(graph, monkeypatch):
@@ -2516,3 +2627,741 @@ async def test_vanilla_found_out_rolls_back_when_unmask_aborts_on_world_reload(g
             fake.release_held.set_result(None)
         await link_cm.__aexit__(None, None, None)
         store.close()
+
+
+async def test_close_is_idempotent_cancels_background_and_guards_calls(graph):
+    fake = FakeGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars.update({QUEST: 0, KILL: 1})
+    fake.npc_states[BANDIT] = {"state": "dead", "name": "Бандит", "distance": 4000, "seen": False}
+    async with _vanilla_env(fake, graph) as (link, _, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART][KILL]
+        start = vanilla.starts[LOBART][QUEST]
+        target = offer.reachable()
+        assert target is not None
+        told = Told(
+            KILL, LOBART, "Лобарт", offer.title, offer.reward, True, "kill", 1, f"{KILL}_ALIVE", [BANDIT],
+        )
+        vanilla.told[KILL] = told
+        vanilla.checking[LOBART] = offer
+
+        assert vanilla._on_message in link.listeners
+        assert vanilla in dialogue.extensions
+        assert vanilla._on_fact in chronicle.on_fact
+        vanilla._spawn(asyncio.sleep(10))
+        assert vanilla._background
+
+        story_before = len(fake.story)
+        await vanilla.close()
+        assert vanilla._closed is True
+        assert vanilla._background == set()
+        assert vanilla.offers == {} and vanilla.starts == {} and vanilla.checking == {}
+        assert vanilla._on_message not in link.listeners
+        assert vanilla not in dialogue.extensions
+        assert vanilla._on_fact not in chronicle.on_fact
+
+        # Idempotent second close.
+        await vanilla.close()
+
+        async def _never_awaited() -> None:
+            return None
+
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", RuntimeWarning)
+            vanilla._on_message(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+            vanilla._on_message(Loading(type="loading"))
+            vanilla._on_message(Session(type="session", branch="B", reason="load"))
+            vanilla._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            vanilla._on_fact({"fact": "quest_outcome", "quest": QUEST, "pay": "none"})
+            vanilla._on_fact({"fact": "quest_terms", "npc": LOBART, "quest": QUEST, "drop": [], "why": ""})
+            vanilla._on_fact({"fact": "seen_dead", "npc": LOBART, "dead": BANDIT, "how": "killed"})
+            vanilla._on_fact({"fact": "died", "npc": BANDIT, "killer": LOBART})
+            vanilla._on_fact({"fact": "vanilla_quest", "quest": QUEST, "to": "success"})
+            await vanilla.prepare(LOBART)
+            assert vanilla.situation(LOBART) is None
+            assert vanilla.tools(LOBART) == []
+            rejected = await vanilla.handle(
+                dialogue, conv, ToolCall("accept_quest", {"quest": QUEST}, "c1"), None,
+            )
+            assert rejected is not None and rejected.status == "rejected"
+            assert await vanilla._give(start, conv) == ("", False)
+            assert await vanilla._drop(offer, conv, "why") == ("", False)
+            assert await vanilla._accept(offer, conv, pay="none") == ("", False)
+            await vanilla._pay_bonus(QUEST, LOBART)
+            await vanilla._see_death({"fact": "died", "npc": BANDIT, "killer": LOBART})
+            assert await vanilla._check(offer, target, conv) == ("", False)
+            await vanilla.found_out(told, "saw alive")
+            await vanilla._mornings()
+            await vanilla._watch()
+            vanilla._spawn(_never_awaited())
+            gc.collect()
+
+        assert not [w for w in caught_warnings if "was never awaited" in str(w.message)]
+        assert vanilla._background == set()
+        assert vanilla.unpaid == set() and vanilla.terms == {} and vanilla.seen_dead == {}
+        assert told.found_out is False
+        assert chronicle.facts() == []
+        assert fake.story[story_before:] == []
+
+
+async def test_run_exits_on_close_and_disconnect_and_skips_ticks_while_loading(graph, monkeypatch):
+    monkeypatch.setattr("gothic_ai.vanilla.CHECK_EVERY_S", 0.02)
+    monkeypatch.setattr("gothic_ai.vanilla.MORNING_EVERY_S", 0.02)
+
+    # 1) Skips ticks while _loading, detects on WorldLoaded, and exits cleanly on close().
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    async with _vanilla_env(fake, graph) as (_, _, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(QUEST)
+        _, ok = await vanilla._accept(offer, conv)
+        assert ok is True
+        t = vanilla.told[QUEST]
+        assert t.lie is True
+
+        fake.day = 2
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        states_before = fake.story_state_calls
+        run_task = asyncio.create_task(vanilla.run())
+        try:
+            await asyncio.sleep(0.08)
+            assert fake.story_state_calls == states_before
+            assert chronicle.facts("found_out") == [] and t.found_out is False
+
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: chronicle.facts("found_out") != [])
+            assert t.found_out is True
+
+            await vanilla.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+
+    # 2) Exits promptly when link.closed is set.
+    fake2 = FakeGame(branch="A")
+    _init_lobart_fake(fake2)
+    async with _vanilla_env(fake2, graph) as (link2, _, _, _, vanilla2, _):
+        run_task2 = asyncio.create_task(vanilla2.run())
+        try:
+            await asyncio.sleep(0.03)
+            assert fake2.ws is not None
+            await fake2.ws.close()
+            await _until(lambda: link2.closed.is_set())
+            await asyncio.wait_for(run_task2, timeout=1.0)
+        finally:
+            if not run_task2.done():
+                run_task2.cancel()
+                await asyncio.gather(run_task2, return_exceptions=True)
+
+
+@pytest.mark.parametrize("stage", ["story_state", "story_eval", "evidence_state"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "direct_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_prepare_aborts_on_world_and_session_invalidation(graph, stage: str, transition: str):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars.update({QUEST: 0, KILL: 1})
+    fake.npc_states[BANDIT] = {"state": "dead", "name": "Бандит", "distance": 500, "seen": True}
+    async with _vanilla_env(fake, graph) as (link, store, _, chronicle, vanilla, _):
+        if stage == "story_state":
+            fake.hold_msg = "story_state"
+        elif stage == "story_eval":
+            fake.hold_msg = "story_eval"
+        else:
+            fake.hold_msg = "story_state"
+            fake.hold_nth = 2
+        fake.release_held = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(vanilla.prepare(LOBART))
+        await fake.held_seen.wait()
+
+        seq_before = store.head("A")
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+        fake.release_held.set_result(None)
+        await task
+
+        assert vanilla.offers.get(LOBART, {}) == {}
+        assert vanilla.starts.get(LOBART, {}) == {}
+        assert chronicle.facts("seen_dead") == []
+        if transition == "session_switch":
+            assert store.facts("A") == []
+        if transition not in ("close", "disconnect"):
+            await vanilla.prepare(LOBART)
+            assert KILL in vanilla.offers[LOBART] and QUEST in vanilla.starts[LOBART]
+
+
+@pytest.mark.parametrize("reason", ["loading", "no_branch", "closed", "disconnected"])
+async def test_handle_rejects_when_invalid_but_leaves_foreign_quests_to_next_extension(graph, reason: str):
+    fake = FakeGame(branch=None if reason == "no_branch" else "A")
+    _init_lobart_fake(fake)
+    fake.vars.update({QUEST: 1, KILL: 1})
+    fake.npc_states[BANDIT] = {"state": "alive", "name": "Бандит", "distance": 4000}
+    async with _vanilla_env(fake, graph) as (link, _, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        if reason != "no_branch":
+            await vanilla.prepare(LOBART)
+
+        if reason == "loading":
+            await fake.send(type="loading")
+            await _until(lambda: vanilla._loading)
+        elif reason == "closed":
+            await vanilla.close()
+        elif reason == "disconnected":
+            assert fake.ws is not None
+            await fake.ws.close()
+            await _until(lambda: link.closed.is_set())
+
+        assert vanilla.situation(LOBART) is None
+        assert vanilla.tools(LOBART) == []
+
+        vanilla_calls = [
+            ToolCall("give_quest", {"quest": QUEST}, "g1"),
+            ToolCall("accept_quest", {"quest": QUEST}, "a1"),
+            ToolCall("check_claim", {"quest": KILL}, "c1"),
+            ToolCall("expose_lie", {"quest": QUEST}, "e1"),
+            ToolCall("amend_quest", {"quest": KILL, "drop": [BANDIT], "why": "x"}, "m1"),
+            ToolCall("drop_quest", {"quest": QUEST, "why": "x"}, "d1"),
+        ]
+        for call in vanilla_calls:
+            outcome = await vanilla.handle(dialogue, conv, call, None)
+            assert outcome is not None and outcome.status == "rejected"
+
+        for foreign_tool in ("accept_quest", "check_claim", "expose_lie", "amend_quest", "drop_quest"):
+            args: dict[str, Any] = {"quest": "DIR_Q1"}
+            if foreign_tool == "amend_quest":
+                args |= {"drop": [BANDIT], "why": "x"}
+            elif foreign_tool == "drop_quest":
+                args["why"] = "x"
+            assert await vanilla.handle(dialogue, conv, ToolCall(foreign_tool, args, "f1"), None) is None
+
+        give_foreign = await vanilla.handle(
+            dialogue, conv, ToolCall("give_quest", {"quest": "DIR_Q1"}, "gf"), None,
+        )
+        assert give_foreign is not None and give_foreign.status == "rejected"
+        assert conv.actions == set()
+        if chronicle.branch is not None:
+            assert chronicle.facts() == []
+
+
+@pytest.mark.parametrize("op", ["give", "drop"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "direct_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_give_and_drop_abort_on_world_and_session_invalidation(
+    cavalorn, graph, op: str, transition: str,
+):
+    fake = _SlowVanillaGame(branch="A")
+    if op == "give":
+        fake.vars = {KILLBRAGO: 0, LETTER: 0, "KAPITEL": 1}
+        fake.npc_states = {
+            CAVALORN: {"state": "alive", "name": "Кавалорн"},
+            BRAGO: {"state": "alive", "name": "Браго"},
+        }
+        fake.instances = {"AMBUSHER_1013": BRAGO}
+        active_graph, npc, npc_name = cavalorn, CAVALORN, "Кавалорн"
+    else:
+        _init_lobart_fake(fake)
+        active_graph, npc, npc_name = graph, LOBART, "Лобарт"
+
+    async with _vanilla_env(fake, active_graph) as (link, store, dialogue, chronicle, vanilla, journal):
+        conv = dialogue.open(npc, npc_name)
+        await vanilla.prepare(npc)
+        fake.hold_msg = "story_effect"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        if op == "give":
+            start = vanilla.starts[npc].pop(KILLBRAGO)
+            task = asyncio.create_task(vanilla._give(start, conv))
+        else:
+            offer = vanilla.offers[npc].pop(QUEST)
+            task = asyncio.create_task(vanilla._drop(offer, conv, "Урожай пропал"))
+        await fake.held_seen.wait()
+
+        seq_before = store.head("A")
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+        fake.release_held.set_result(None)
+        note, ok = await task
+
+        assert (note, ok) == ("", False)
+        assert chronicle.facts("quest_given") == []
+        assert chronicle.facts("quest_outcome") == []
+        assert journal == []
+        if transition == "session_switch":
+            assert store.facts("A") == []
+
+
+@pytest.mark.parametrize("stage", ["story_eval", "story_state", "story_effect"])
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "session_switch", "close", "disconnect"])
+async def test_accept_aborts_across_eval_state_and_effect_and_cleans_unpaid(
+    graph, caplog: pytest.LogCaptureFixture, stage: str, transition: str,
+):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    async with _vanilla_env(fake, graph) as (link, store, dialogue, chronicle, vanilla, journal):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(QUEST)
+
+        fake.hold_msg = stage
+        fake.release_held = asyncio.get_running_loop().create_future()
+        with caplog.at_level(logging.WARNING, logger="gothic_ai.vanilla"):
+            task = asyncio.create_task(vanilla._accept(offer, conv, pay="none"))
+            await fake.held_seen.wait()
+            if stage == "story_effect":
+                assert QUEST in vanilla.unpaid
+
+            seq_before = store.head("A")
+            await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+            fake.release_held.set_result(None)
+            note, ok = await task
+
+        assert (note, ok) == ("", False)
+        assert QUEST not in vanilla.unpaid
+        assert QUEST not in vanilla.told
+        for fact_kind in ("claim", "belief", "lie", "quest_outcome", "vanilla_reward"):
+            assert chronicle.facts(fact_kind) == []
+        assert journal == []
+        if transition == "session_switch":
+            assert store.facts("A") == []
+        if transition == "disconnect":
+            assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_accept_cancellation_during_story_effect_cleans_unpaid(graph):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    async with _vanilla_env(fake, graph) as (_, _, dialogue, chronicle, vanilla, journal):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(QUEST)
+
+        fake.hold_msg = "story_effect"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(vanilla._accept(offer, conv, pay="none"))
+        await fake.held_seen.wait()
+        assert QUEST in vanilla.unpaid
+
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert QUEST not in vanilla.unpaid
+        assert chronicle.facts("quest_outcome") == []
+        assert journal == []
+
+
+@pytest.mark.parametrize("entry", ["accept", "fact"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_pay_bonus_aborts_on_world_and_session_invalidation(greg, entry: str, transition: str):
+    fake = _SlowVanillaGame(branch="A")
+    fake.vars = {GREG_QUEST: 1, "GREGLOCATION": 0, "KAPITEL": 1}
+    fake.npc_states = {GREG: {"state": "alive", "name": "Грег"}}
+    fake.hero_items = {"ITAR_BAU_L": 1}
+    fake.item_names = {
+        "ITMI_GOLD": "Золото",
+        "ITAR_BAU_L": "Одежда крестьянина",
+        "ITAR_BAU_M": "Одежда фермера",
+        "ITWR_MAP_NEWWORLD": "Карта земель Хориниса",
+        "ITFO_ADDON_RUM": "Ром",
+    }
+    async with _vanilla_env(
+        fake, greg, quest_rewards={GREG_QUEST: GREG_BONUS},
+    ) as (link, store, dialogue, chronicle, vanilla, _):
+        seq_before = store.head("A")
+        fake.hold_msg = "story_effect"
+        fake.hold_nth = 2 if entry == "accept" else 1
+        fake.release_held = asyncio.get_running_loop().create_future()
+
+        if entry == "accept":
+            conv = dialogue.open(GREG, "Грег")
+            await vanilla.prepare(GREG)
+            offer = vanilla.offers[GREG].pop(GREG_QUEST)
+            task = asyncio.create_task(vanilla._accept(offer, conv, pay="full"))
+        else:
+            chronicle.record({"fact": "vanilla_quest", "quest": GREG_QUEST, "to": "success", "giver": GREG})
+            task = None
+
+        await fake.held_seen.wait()
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+        fake.release_held.set_result(None)
+        if task is not None:
+            await task
+        await _until(lambda: not vanilla._background)
+
+        assert chronicle.facts("vanilla_reward") == []
+        if transition == "session_switch":
+            assert not any(json.loads(f)["fact"] == "vanilla_reward" for f in store.facts("A"))
+
+
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_see_death_aborts_on_world_and_session_invalidation(graph, transition: str):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars[KILL] = 1
+    fake.npc_states[BANDIT] = {"state": "dead", "name": "Бандит", "distance": 500, "seen": True}
+    async with _vanilla_env(fake, graph) as (link, store, _, chronicle, vanilla, _):
+        seq_before = store.head("A")
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        chronicle.record({"fact": "died", "npc": BANDIT, "killer": LOBART})
+        await fake.held_seen.wait()
+
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+        fake.release_held.set_result(None)
+        await _until(lambda: not vanilla._background)
+
+        assert chronicle.facts("seen_dead") == []
+        if transition == "session_switch":
+            assert not any(json.loads(f)["fact"] == "seen_dead" for f in store.facts("A"))
+
+
+@pytest.mark.parametrize("stage", ["borrow_body", "go", "evidence", "caught", "accept"])
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "session_switch", "close", "disconnect"])
+async def test_check_aborts_across_walk_and_evidence_returns_body_and_preserves_new_checking(
+    graph, monkeypatch, stage: str, transition: str,
+):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars[KILL] = 1
+    fake.npc_states[BANDIT] = {
+        "state": "alive" if stage == "caught" else "dead",
+        "name": "Бандит",
+        "distance": 4000,
+        "seen": False,
+    }
+    async with _vanilla_env(fake, graph) as (link, store, dialogue, chronicle, vanilla, journal):
+        await link.attach(LOBART)
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(KILL)
+        target = offer.reachable()
+        assert target is not None
+        vanilla.checking[LOBART] = offer
+
+        returned: list[tuple[str, str]] = []
+        orig_return = dialogue.return_body
+
+        def track_return(c: Any, why: str) -> None:
+            returned.append((c.npc, why))
+            orig_return(c, why)
+
+        monkeypatch.setattr(dialogue, "return_body", track_return)
+        reacted: list[tuple[str, str]] = []
+        monkeypatch.setattr(vanilla, "_react", lambda c, cue: reacted.append((c.npc, cue)))
+
+        fake.release_held = asyncio.get_running_loop().create_future()
+        if stage == "borrow_body":
+            async def slow_borrow(_conv: Any, _why: str) -> bool:
+                fake.held_seen.set()
+                assert fake.release_held is not None
+                await fake.release_held
+                return True
+
+            monkeypatch.setattr(dialogue, "borrow_body", slow_borrow)
+        elif stage == "go":
+            fake.hold_msg = "action"
+        elif stage == "evidence":
+            fake.hold_msg = "story_state"
+        elif stage == "caught":
+            fake.hold_msg = "story_state"
+            fake.hold_nth = 2
+        else:
+            fake.hold_msg = "story_effect"
+
+        seq_before = store.head("A")
+        task = asyncio.create_task(vanilla._check(offer, target, conv))
+        await fake.held_seen.wait()
+
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_before)
+        preserve_new = (
+            transition in ("loading_world_loaded", "session_switch") and stage in ("go", "evidence")
+        )
+        new_offer = copy.copy(offer)
+        if preserve_new:
+            vanilla.checking[LOBART] = new_offer
+
+        fake.release_held.set_result(None)
+        note, ok = await task
+
+        assert (note, ok) == ("", False)
+        assert returned == [(LOBART, "check")]
+        assert reacted == []
+        if preserve_new:
+            assert vanilla.checking.get(LOBART) is new_offer
+        else:
+            assert LOBART not in vanilla.checking
+        for fact_kind in ("claim", "caught", "lie", "quest_outcome"):
+            assert chronicle.facts(fact_kind) == []
+        assert journal == []
+        if transition == "session_switch":
+            assert store.facts("A") == []
+
+
+@pytest.mark.parametrize(
+    "transition",
+    ["loading_world_loaded", "direct_world_loaded", "hello", "session_switch", "close", "disconnect"],
+)
+async def test_found_out_and_mornings_abort_on_world_session_close_and_rewatch_on_rollback(
+    graph, transition: str,
+):
+    # 1) found_out pre-record rollback & post-WorldLoaded rewatch
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars[KILL] = 1
+    fake.npc_states[BANDIT] = {"state": "alive", "name": "Бандит", "distance": 4000}
+    async with _vanilla_env(fake, graph) as (link, store, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(KILL)
+        _, ok = await vanilla._accept(offer, conv)
+        assert ok is True
+        t = vanilla.told[KILL]
+        assert t.lie is True and t.tag == f"{KILL}_ALIVE"
+        seq_lied = store.head("A")
+
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(vanilla.found_out(t, "saw the purported victim alive, 9 m away"))
+        await fake.held_seen.wait()
+
+        await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_lied)
+        story_after_world_loaded = len(fake.story)
+        fake.release_held.set_result(None)
+        await task
+
+        assert t.found_out is False
+        assert chronicle.facts("found_out") == []
+        assert chronicle.facts("rumor") == []
+        assert fake.story_effect_calls == 1  # only the initial _accept effect
+        assert fake.story_nearby_calls == 0
+        if transition == "session_switch":
+            assert vanilla.told[KILL].found_out is False
+            assert not any(json.loads(f)["fact"] == "found_out" for f in store.facts("A"))
+        elif transition == "loading_world_loaded":
+            await _until(
+                lambda: any(
+                    m["type"] == "story_watch" and LOBART in m["npcs"]
+                    for m in fake.story[story_after_world_loaded:]
+                )
+            )
+
+    # 2) _mornings aborts across story_state without recording lie_mended or found_out
+    if transition in ("loading_world_loaded", "session_switch", "close", "disconnect"):
+        fake2 = _SlowVanillaGame(branch="A")
+        _init_lobart_fake(fake2)
+        async with _vanilla_env(fake2, graph) as (link2, store2, dialogue2, chronicle2, vanilla2, _):
+            conv2 = dialogue2.open(LOBART, "Лобарт")
+            await vanilla2.prepare(LOBART)
+            offer2 = vanilla2.offers[LOBART].pop(QUEST)
+            _, ok2 = await vanilla2._accept(offer2, conv2)
+            assert ok2 is True
+            t2 = vanilla2.told[QUEST]
+            seq_lied2 = store2.head("A")
+
+            fake2.vars[TO_HILDA] = 2
+            fake2.day = 2
+            fake2.hold_msg = "story_state"
+            fake2.release_held = asyncio.get_running_loop().create_future()
+            m_task = asyncio.create_task(vanilla2._mornings())
+            await fake2.held_seen.wait()
+
+            await _invalidate_vanilla(fake2, link2, chronicle2, vanilla2, transition, parent_seq=seq_lied2)
+            fake2.release_held.set_result(None)
+            await m_task
+
+            assert chronicle2.facts("lie_mended") == []
+            assert chronicle2.facts("found_out") == []
+            assert t2.found_out is False
+            if transition == "session_switch":
+                assert vanilla2.told[QUEST].found_out is False
+                assert not any(json.loads(f)["fact"] == "lie_mended" for f in store2.facts("A"))
+
+
+@pytest.mark.parametrize("stage", ["story_effect", "story_nearby"])
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "session_switch", "disconnect"])
+async def test_found_out_post_record_invalidation_suppresses_rumors_and_warnings(
+    graph, caplog: pytest.LogCaptureFixture, stage: str, transition: str,
+):
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars[KILL] = 1
+    fake.npc_states[BANDIT] = {"state": "alive", "name": "Бандит", "distance": 4000}
+    fake.people_near = [{"npc": HILDA, "name": "Хильда", "distance": 400, "guild": 0}]
+    async with _vanilla_env(fake, graph) as (link, store, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(KILL)
+        _, ok = await vanilla._accept(offer, conv)
+        assert ok is True
+        t = vanilla.told[KILL]
+        seq_lied = store.head("A")
+
+        fake.hold_msg = stage
+        fake.release_held = asyncio.get_running_loop().create_future()
+        with caplog.at_level(logging.WARNING, logger="gothic_ai.vanilla"):
+            task = asyncio.create_task(vanilla.found_out(t, "saw the purported victim alive, 9 m away"))
+            await fake.held_seen.wait()
+            await _invalidate_vanilla(fake, link, chronicle, vanilla, transition, parent_seq=seq_lied)
+            fake.release_held.set_result(None)
+            await task
+
+        assert t.found_out is True
+        assert chronicle.facts("rumor") == []
+        assert HILDA not in dialogue.conversations
+        if stage == "story_effect":
+            assert fake.story_nearby_calls == 0
+        if transition == "session_switch":
+            a_facts = [json.loads(f)["fact"] for f in store.facts("A")]
+            assert "found_out" in a_facts and "rumor" not in a_facts
+            assert chronicle.facts("found_out") == []
+            assert vanilla.told[KILL].found_out is False
+        else:
+            assert len(chronicle.facts("found_out")) == 1
+        assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_world_loaded_after_session_does_not_abort_post_session_work_and_minimal_doubles(graph):
+    # 1) WorldLoaded right after Session (unchanged world_generation, _loading=False) is a no-op;
+    #    Loading -> WorldLoaded clears offers/starts/checking and re-arms _watch.
+    fake = _SlowVanillaGame(branch="A")
+    _init_lobart_fake(fake)
+    fake.vars.update({QUEST: 0, KILL: 1})
+    async with _vanilla_env(fake, graph) as (link, store, dialogue, chronicle, vanilla, _):
+        conv = dialogue.open(LOBART, "Лобарт")
+        await vanilla.prepare(LOBART)
+        offer = vanilla.offers[LOBART].pop(KILL)
+        _, ok = await vanilla._accept(offer, conv)
+        assert ok is True
+        assert vanilla.told[KILL].lie is True
+        seq = store.head("A")
+
+        # Switch session (without WorldLoaded yet).
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq, reason="load")
+        await _until(lambda: chronicle.branch == "B" and not vanilla._loading and not vanilla._background)
+        world_before = vanilla._world
+
+        # Start post-session prepare(), then deliver WorldLoaded matching Session's world_generation.
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        prep_task = asyncio.create_task(vanilla.prepare(LOBART))
+        await fake.held_seen.wait()
+
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: link.world == "OLDWORLD.ZEN")
+        assert vanilla._world == world_before and vanilla._loading is False
+
+        fake.release_held.set_result(None)
+        await prep_task
+        assert KILL in vanilla.offers[LOBART] and QUEST in vanilla.starts[LOBART]
+
+        # Loading clears offers, starts, checking; WorldLoaded clears _loading and re-arms _watch.
+        vanilla.checking[LOBART] = vanilla.offers[LOBART][KILL]
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        assert vanilla.offers == {} and vanilla.starts == {} and vanilla.checking == {}
+
+        story_before = len(fake.story)
+        await fake.send(type="world_loaded", world="NEWWORLD.ZEN")
+        await _until(lambda: not vanilla._loading and link.world == "NEWWORLD.ZEN")
+        await _until(
+            lambda: any(
+                m["type"] == "story_watch" and LOBART in m["npcs"] for m in fake.story[story_before:]
+            )
+        )
+
+    # 2) VanillaQuests.__new__ and minimal link doubles without closed / world_generation / session.
+    minimal = VanillaQuests.__new__(VanillaQuests)
+    minimal.offers = {}
+    minimal.starts = {}
+    minimal.checking = {}
+    minimal.told = {}
+    minimal.unpaid = set()
+    minimal.terms = {}
+    minimal.seen_dead = {}
+    minimal.chronicle = SimpleNamespace(branch="A", facts=lambda _kind=None: [])
+    assert minimal.situation(LOBART) is None and minimal.tools(LOBART) == []
+
+    class _StubLink:
+        def __init__(self, *, with_closed: bool) -> None:
+            self.listeners: list[Any] = []
+            self.snapshots: dict[str, Any] = {}
+            self.sent: list[Any] = []
+            if with_closed:
+                self.closed = asyncio.Event()
+
+        async def send(self, msg: Any) -> None:
+            self.sent.append(msg)
+
+        async def story_watch(self, npcs: list[str], owner: str = "") -> None:
+            self.sent.append(("story_watch", list(npcs), owner))
+
+    for with_closed in (False, True):
+        stub_store = MemoryStore(":memory:")
+        try:
+            stub: Any = _StubLink(with_closed=with_closed)
+            chronicle = Chronicle(stub, stub_store)
+            chronicle._on_session(Session(type="session", branch="kp-1", reason="new_game"))
+            dialogue = DialogueManager(stub, FakeBackend(delay=0), PersonaProvider(None), memory=stub_store)
+            vq = VanillaQuests(stub, dialogue, chronicle, graph, quest_rewards={})
+            assert vq._seen_world_gen == 0
+            assert vq._valid(vq._token()) is True
+            vq._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            await _until(lambda vq=vq: not vq._background)
+            await vq.close()
+            await vq.close()
+            assert vq._on_message not in stub.listeners
+            assert vq._on_fact not in chronicle.on_fact
+            assert vq not in dialogue.extensions
+            await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+        finally:
+            stub_store.close()
+
+
+async def test_on_fact_mirrors_survive_same_branch_loading_while_spawns_wait(greg):
+    fake = FakeGame(branch="A")
+    fake.vars = {GREG_QUEST: 1, "GREGLOCATION": 0, "KAPITEL": 1}
+    fake.npc_states = {GREG: {"state": "alive", "name": "Грег"}}
+    async with _vanilla_env(
+        fake, greg, quest_rewards={GREG_QUEST: GREG_BONUS},
+    ) as (link, _, _, chronicle, vanilla, _):
+        await fake.send(type="loading")
+        await _until(lambda: vanilla._loading)
+        assert chronicle.branch == "A"
+
+        # Synchronous chronicle cache mirrors remain active while _loading on the active branch.
+        chronicle.record({
+            "fact": "quest_outcome", "quest": GREG_QUEST, "npc": GREG, "how": "done",
+            "drop": [], "why": [], "pay": "none",
+        })
+        chronicle.record({
+            "fact": "quest_terms", "quest": GREG_QUEST, "npc": GREG, "name": "Грег",
+            "drop": ["ITAR_BAU_L"], "why": "Пощадил",
+        })
+        chronicle.record({"fact": "seen_dead", "npc": GREG, "dead": BRAGO, "how": "killed"})
+
+        # Background async handlers are not spawned while _loading.
+        chronicle.record({"fact": "died", "npc": BRAGO, "killer": GREG})
+        chronicle.record({"fact": "vanilla_quest", "quest": GREG_QUEST, "to": "success", "giver": GREG})
+        assert vanilla._background == set()
+
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not vanilla._loading and link.world == "OLDWORLD.ZEN")
+
+        assert GREG_QUEST in vanilla.unpaid
+        assert len(vanilla.terms[(GREG, GREG_QUEST)]) == 1
+        assert vanilla.seen_dead[(GREG, BRAGO)] == "killed"
+        assert chronicle.facts("vanilla_reward") == []
