@@ -75,6 +75,7 @@ def test_process_flags_a_picture_out_of_bounds(tmp_path):
 def fake_codex(tmp_path: Path, body: str) -> str:
     """A stand-in for `codex exec`: a script whose behaviour depends on how often it was called."""
     script = tmp_path / "codex"
+    event = '{"type":"thread.started","thread_id":"a16f4a32-b437-4266-95a0-81d72e12f620"}'
     script.write_text(
         "#!/bin/sh\n"
         f"calls={tmp_path}/calls\n"
@@ -82,6 +83,8 @@ def fake_codex(tmp_path: Path, body: str) -> str:
         'n=$(wc -l < "$calls" | tr -d " ")\n'
         f"cat > {tmp_path}/prompt-$n.txt\n"
         f'echo "$@" > {tmp_path}/args-$n.txt\n'
+        "stage() { mkdir -p generated_images && "
+        f"cp \"$1\" generated_images/asset.png && printf '%s\\n' '{event}'; }}\n"
         f"{body}\n"
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -107,7 +110,7 @@ async def test_draw_stores_the_picture_and_its_prompt(tmp_path, monkeypatch, sig
         config.write_text("[commit]\n\tgpgsign = true\n")
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     raw = woodcut(tmp_path / "gen.png")
-    artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, f'echo "Saved to {raw}"'))
+    artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, f'stage "{raw}"'))
     picture = await artist.draw("abc123", "a coiled snake under a cart")
     assert picture is not None and picture.dir == tmp_path / "feats/abc123"
     assert {p.name for p in picture.dir.iterdir()} == {"raw.png", "engraving.jpg", "icon.png", "prompt.txt"}
@@ -125,7 +128,7 @@ async def test_draw_stores_the_picture_and_its_prompt(tmp_path, monkeypatch, sig
 
 async def test_draw_retries_once_then_gives_up(tmp_path):
     raw = woodcut(tmp_path / "gen.png")
-    body = f'[ "$n" -ge 2 ] && echo "{raw}" || exit 1'
+    body = f'[ "$n" -ge 2 ] && stage "{raw}" || exit 1'
     artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, body))
     assert await artist.draw("retry", "a cold campfire") is not None
     assert calls(tmp_path) == 2
@@ -140,7 +143,7 @@ async def test_draw_retries_once_then_gives_up(tmp_path):
 async def test_draw_rejects_a_picture_out_of_bounds(tmp_path):
     blot = tmp_path / "blot.png"
     Image.new("RGB", (600, 600), (25, 20, 18)).save(blot)
-    artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, f'echo "{blot}"'))
+    artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, f'stage "{blot}"'))
     assert await artist.draw("blot", "a black bag") is None
     assert calls(tmp_path) == 2
 
@@ -167,8 +170,29 @@ async def test_draws_go_one_at_a_time(tmp_path):
     raw = woodcut(tmp_path / "gen.png")
     body = (
         f'[ -e {tmp_path}/busy ] && echo overlap >> {tmp_path}/overlaps\n'
-        f'touch {tmp_path}/busy; sleep 0.3; rm {tmp_path}/busy; echo "{raw}"'
+        f'touch {tmp_path}/busy; sleep 0.3; rm {tmp_path}/busy; stage "{raw}"'
     )
     artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, body))
     results = await asyncio.gather(*(artist.draw(f"f{i}", "a rope") for i in range(3)))
     assert all(results) and not (tmp_path / "overlaps").exists()
+
+
+def test_stages_thread_png_from_codex_home_with_spaces(tmp_path, monkeypatch):
+    home = tmp_path / "codex home"
+    attempt = tmp_path / "attempt"
+    attempt.mkdir()
+    thread = "0eab3c84-03ce-4953-826a-ae71df6a30ae"
+    out = home / "generated_images" / thread / "asset with spaces.png"
+    out.parent.mkdir(parents=True)
+    out.write_bytes(b"image")
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    events = ('{"type":"thread.started","thread_id":"' + thread + '"}').encode()
+    staged = feat_art._stage_generated_png(attempt, events)
+    assert staged == attempt.resolve() / "result.png"
+    assert staged.read_bytes() == b"image"
+
+
+def test_plain_reply_without_generated_image_event_is_not_an_artifact(tmp_path):
+    ordinary_file = tmp_path / "asset.png"
+    ordinary_file.write_bytes(b"image")
+    assert feat_art._stage_generated_png(tmp_path, f"Saved to {ordinary_file}".encode()) is None
