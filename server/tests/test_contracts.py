@@ -460,3 +460,36 @@ async def test_reward_the_game_did_not_confirm_is_not_paid_again(monkeypatch):
         assert chronicle.facts("contract_paid") == []
     finally:
         await link_cm.__aexit__(None, None, None)
+
+
+async def test_uncertain_payments_follow_same_branch_reconnect_but_not_save_load():
+    fake = FakeGame(branch="A")
+    link_cm, _, _, chronicle, deals = await _setup(
+        fake, FakeBackend(delay=0), MemoryStore(":memory:")
+    )
+    try:
+        chronicle.record({"fact": "contract", "id": "T1", "npc": XARDAS})
+        chronicle.record({
+            "fact": "deal", "deal": "D1", "npc": XARDAS,
+            "npc_later": {"day": 1, "items": [{"item": GOLD, "count": 1}]},
+        })
+        deals.contracts._load()
+        deals.reload()
+        contract = deals.contracts.contracts["T1"]
+        later = deals.npc_later["D1"]
+        contract.unsure, contract.missing = True, "reward pending confirmation"
+        later.unsure, later.missing = True, "handover pending confirmation"
+
+        await fake.send(type="session", branch="A", reason="connect")
+        await _until(lambda: deals.contracts.contracts["T1"] is not contract)
+        assert deals.contracts.contracts["T1"].unsure
+        assert deals.contracts.contracts["T1"].missing == contract.missing
+        assert deals.npc_later["D1"].unsure
+        assert deals.npc_later["D1"].missing == later.missing
+
+        await fake.send(type="session", branch="B", parent="A", parent_seq=2, reason="load")
+        await _until(lambda: chronicle.branch == "B")
+        assert not deals.contracts.contracts["T1"].unsure
+        assert not deals.npc_later["D1"].unsure
+    finally:
+        await link_cm.__aexit__(None, None, None)

@@ -496,6 +496,7 @@ class Contracts:
         self._ids = itertools.count(1)
         self._paying: dict[str, asyncio.Task[bool]] = {}
         self._background: set[asyncio.Task[Any]] = set()
+        self._loaded_branch: str | None = None
         link.listeners.append(self._on_message)
         self._load()
 
@@ -789,10 +790,16 @@ class Contracts:
                 self.on_kill(msg)
             case NpcDied():
                 self.on_died(msg)
-            case Session():
-                self._load()
+            case Session(reason=reason):
+                self._load(preserve_uncertain=reason == "connect")
 
-    def _load(self) -> None:
+    def _load(self, *, preserve_uncertain: bool = True) -> None:
+        branch = self.chronicle.branch
+        # A transport reconnect is not a save load. Keep unconfirmed results for this branch.
+        uncertain = {
+            key: value.missing for key, value in self.contracts.items() if value.unsure
+        } if preserve_uncertain and branch is not None and branch == self._loaded_branch else {}
+        self._loaded_branch = branch
         self.contracts.clear()
         for f in self.chronicle.facts():
             match f.get("fact"):
@@ -828,6 +835,9 @@ class Contracts:
                     c := self.contracts.get(f.get("contract", ""))
                 ):
                     c.state, c.missing = "unpaid", ""
+        for key, missing in uncertain.items():
+            if (value := self.contracts.get(key)) is not None:
+                value.unsure, value.missing = True, missing
         numbers = [int(i[1:]) for i in self.contracts if i[1:].isdigit()]
         self._ids = itertools.count(max(numbers, default=0) + 1)
 

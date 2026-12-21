@@ -698,6 +698,7 @@ class Deals:
         self.on_reload: list[Callable[[], None]] = []  # the debts were read again (concerns.py)
         self._ids = itertools.count(1)
         self._background: set[asyncio.Task[Any]] = set()
+        self._loaded_branch: str | None = None
         link.listeners.append(self._on_message)
         self._load()
 
@@ -712,8 +713,8 @@ class Deals:
                 self.npc_later.clear()
                 self.open.clear()  # the game drops its window with the world
                 self.day = None  # the world loaded may be of another day
-            case Session():
-                self._load()
+            case Session(reason=reason):
+                self._load(preserve_uncertain=reason == "connect")
 
     # --- the conversation (TurnExtension) ------------------------------------------------------
 
@@ -1716,7 +1717,13 @@ class Deals:
         for listener in self.on_reload:
             listener()
 
-    def _load(self) -> None:
+    def _load(self, *, preserve_uncertain: bool = True) -> None:
+        branch = self.chronicle.branch
+        # A transport reconnect is not a save load. Keep unconfirmed results for this branch.
+        uncertain = {
+            key: value.missing for key, value in self.npc_later.items() if value.unsure
+        } if preserve_uncertain and branch is not None and branch == self._loaded_branch else {}
+        self._loaded_branch = branch
         self._cancel_payments()
         self.debts.clear()
         self.npc_later.clear()
@@ -1725,6 +1732,9 @@ class Deals:
             self._on_fact(f)
             if f.get("fact") == "deal":
                 ids.append(f.get("deal", ""))
+        for key, missing in uncertain.items():
+            if (value := self.npc_later.get(key)) is not None:
+                value.unsure, value.missing = True, missing
         highest = max((int(i[1:]) for i in ids if i.startswith("D") and i[1:].isdigit()), default=0)
         self._ids = itertools.count(highest + 1)
 
