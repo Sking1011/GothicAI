@@ -346,7 +346,7 @@ class Amends:
         self.lies: dict[str, Lie | CrimeCase] = {}
         self.storylets: dict[str, Storylet] = {}  # by id
         self.looked: dict[str, list[str]] = {}  # lie -> npc's looked at for it
-        self._queue: asyncio.Queue[tuple[str, str, str] | None] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[Any, ...] | None] = asyncio.Queue()
         self._background: set[asyncio.Task[Any]] = set()
         self._world = 0
         self._loading = False
@@ -399,12 +399,25 @@ class Amends:
             self._session_seq += 1
             self._paused_queue.clear()
 
-    def _drain_queue(self) -> list[tuple[str, str, str]]:
-        items: list[tuple[str, str, str]] = []
+    def _enqueue(self, key: str, npc: str, how: str) -> None:
+        chronicle = getattr(self, "chronicle", None)
+        branch = chronicle.branch if chronicle is not None else None
+        self._queue.put_nowait((key, npc, how, self._session_seq, branch))
+
+    def _drain_queue(self) -> list[tuple[str, str, str, int | None, str | None]]:
+        items: list[tuple[str, str, str, int | None, str | None]] = []
         while not self._queue.empty():
             item = self._queue.get_nowait()
             if item is not None:
-                items.append(item)
+                items.append(
+                    (
+                        item[0],
+                        item[1],
+                        item[2],
+                        item[3] if len(item) >= 5 else None,
+                        item[4] if len(item) >= 5 else None,
+                    )
+                )
         return items
 
     def _is_queued(self, key: str, npc: str) -> bool:
@@ -462,7 +475,7 @@ class Amends:
                     witness_name=str(f.get("witness_name", "")),
                 )
                 self.lies.setdefault(lie.key, lie)
-                self._queue.put_nowait((lie.key, lie.victim, "lied"))
+                self._enqueue(lie.key, lie.victim, "lied")
             case "rumor":
                 if f.get("crime"):
                     self._queue_crime(f.get("to", ""), f["crime"])
@@ -470,7 +483,7 @@ class Amends:
                 key = (
                     f"{f.get('kind', 'found_out')}:{f.get('about') or f.get('from', '')}:{f.get('quest', '')}"
                 )
-                self._queue.put_nowait((key, f.get("to", ""), f.get("from_name") or ""))
+                self._enqueue(key, f.get("to", ""), f.get("from_name") or "")
             case "crime_seen":
                 self._queue_crime(f.get("npc", ""), f.get("crime", ""))
             case "testimony" if self.crimes is not None:
@@ -492,7 +505,7 @@ class Amends:
         how = (
             "видел сам" if knowledge.degree == "seen" else f"слышал от {self.crimes.names(knowledge.source)}"
         )
-        self._queue.put_nowait((case.key, case.victim, how))
+        self._enqueue(case.key, case.victim, how)
 
     def _crime_case(self, crime: Fact) -> CrimeCase:
         assert self.crimes is not None
@@ -534,9 +547,14 @@ class Amends:
             case Loading():
                 chronicle = getattr(self, "chronicle", None)
                 branch = chronicle.branch if chronicle is not None else None
+                session_seq = self._session_seq
                 self._reset_world(loading=True, new_session=False)
-                for key, npc, how in self._drain_queue():
-                    if branch is not None:
+                for key, npc, how, item_session, item_branch in self._drain_queue():
+                    if (
+                        branch is not None
+                        and (item_session is None or item_session == session_seq)
+                        and (item_branch is None or item_branch == branch)
+                    ):
                         self._paused_queue.append((branch, key, npc, how))
             case Session():
                 self._reset_world(loading=False, new_session=True)
@@ -544,9 +562,10 @@ class Amends:
                 self._schedule_reconcile()
             case WorldLoaded():
                 if self._loading or self._seen_world_gen != _world_generation(self.link):
+                    session_seq = self._session_seq
+                    branch = self.chronicle.branch
                     drained = self._drain_queue()
                     self._reset_world(loading=False, new_session=False)
-                    branch = self.chronicle.branch
                     seen_items: set[tuple[str, str]] = set()
                     if self.patches.branch == branch and branch is not None:
                         for b, key, npc, how in self._paused_queue:
@@ -557,16 +576,20 @@ class Amends:
                                 continue
                             if (key, upper_npc) not in seen_items:
                                 seen_items.add((key, upper_npc))
-                                self._queue.put_nowait((key, npc, how))
-                        for key, npc, how in drained:
+                                self._enqueue(key, npc, how)
+                        for key, npc, how, item_session, item_branch in drained:
                             if key not in self.lies:
+                                continue
+                            if (item_session is not None and item_session != session_seq) or (
+                                item_branch is not None and item_branch != branch
+                            ):
                                 continue
                             upper_npc = npc.upper()
                             if any(x.upper() == upper_npc for x in self.looked.get(key, ())):
                                 continue
                             if (key, upper_npc) not in seen_items:
                                 seen_items.add((key, upper_npc))
-                                self._queue.put_nowait((key, npc, how))
+                                self._enqueue(key, npc, how)
                     self._paused_queue.clear()
                     if self.crimes is not None and self.patches.branch == branch and branch is not None:
                         for crime in self.crimes.facts():
@@ -596,6 +619,8 @@ class Amends:
 
     async def run(self) -> None:
         while not self._closed and not _link_closed(self.link):
+            pre_session = self._session_seq
+            pre_branch = self.chronicle.branch
             closed = getattr(self.link, "closed", None)
             if closed is not None and callable(getattr(closed, "wait", None)):
                 get_task = asyncio.create_task(self._queue.get())
@@ -623,10 +648,17 @@ class Amends:
                 if self._closed or _link_closed(self.link):
                     break
                 continue
-            key, npc, how = item
+            if len(item) >= 5:
+                key, npc, how, item_session, item_branch = item[0], item[1], item[2], item[3], item[4]
+            else:
+                key, npc, how, item_session, item_branch = item[0], item[1], item[2], pre_session, pre_branch
+            if item_session != self._session_seq or item_branch != self.chronicle.branch:
+                continue
             if self._loading:
                 if self.chronicle.branch is not None:
                     self._paused_queue.append((self.chronicle.branch, key, npc, how))
+                continue
+            if key not in self.lies or any(x.upper() == npc.upper() for x in self.looked.get(key, ())):
                 continue
             branch = self.chronicle.branch
             session_seq = self._session_seq
@@ -661,7 +693,7 @@ class Amends:
                     ):
                         self._paused_queue.append((branch, key, npc, how))
                 elif not self._is_queued(key, npc):
-                    self._queue.put_nowait((key, npc, how))
+                    self._enqueue(key, npc, how)
 
     # --- a storylet ---------------------------------------------------------------------------
 

@@ -1554,3 +1554,87 @@ async def test_minimal_link_double_resilience(graph):
         await asyncio.wait_for(run_task, timeout=1.0)
         await asyncio.gather(*chronicle._background, *patches._background, return_exceptions=True)
         store.close()
+
+
+async def test_run_discards_pre_session_dequeued_item_and_processes_new_session_item(graph):
+    fake = FakeGame(branch="A")
+    llm = FakeBackend(script=[FakeStep("", [_crime_proposal()])], delay=0)
+    async with _amends_env(fake, graph, llm=llm, crimes=True) as env:
+        amends, chronicle = env.amends, env.chronicle
+        amends._drain_queue()
+        orig_get = amends._queue.get
+        idle_wait = asyncio.Event()
+        popped = asyncio.Event()
+        proceed = asyncio.Event()
+        second_wait = asyncio.Event()
+        calls = 0
+
+        async def _hooked_get():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                idle_wait.set()
+            elif calls == 2:
+                second_wait.set()
+            res = await orig_get()
+            if res is not None and not popped.is_set():
+                popped.set()
+                await proceed.wait()
+            return res
+
+        amends._queue.get = _hooked_get
+        run_task = asyncio.create_task(amends.run())
+        try:
+            await idle_wait.wait()
+            chronicle.record(
+                {
+                    "fact": "rumor", "quest": QUEST, "kind": "caught", "about": LOBART,
+                    "from": LOBART, "from_name": "Лобарт", "to": ANDRE, "hops": 1,
+                }
+            )
+            await popped.wait()
+            assert amends._queue.empty()
+
+            # Session switch occurs after get_task popped the item from A, before run() enters consider().
+            await fake.send(type="session", branch="B", parent=None, parent_seq=0, reason="load")
+            await _until(
+                lambda: (
+                    env.patches.branch == "B"
+                    and chronicle.branch == "B"
+                    and not amends._background
+                )
+            )
+            proceed.set()
+            await second_wait.wait()
+
+            assert llm.calls == []
+            assert chronicle.facts("amends_open") == []
+            assert amends.storylets == {}
+            assert not any(op == {"op": "disable", "node": JOIN} for op in _ops(fake))
+
+            # Converse: Session("C") happens while run() waits on an empty queue and queues a crime.
+            env.store.ensure_branch("C")
+            env.store.add_fact(
+                "C",
+                json.dumps(
+                    {
+                        "fact": "crime", "id": CRIME, "kind": "theft", "victim": LOBART, "owner": LOBART,
+                        "item": STOLEN, "count": 3, "witnesses": [HILDA], "community": "farm",
+                        "day": 1, "hour": 10, "minute": 0,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
+            env.store.add_fact(
+                "C",
+                json.dumps({"fact": "crime_seen", "crime": CRIME, "npc": LOBART}, ensure_ascii=False),
+            )
+            await fake.send(type="session", branch="C", parent=None, parent_seq=0, reason="load")
+            await _until(lambda: len(chronicle.facts("amends_open")) == 1)
+            assert chronicle.branch == "C"
+            assert len(llm.calls) == 1
+            assert any(s.lie == f"crime:{CRIME}" for s in amends.storylets.values())
+        finally:
+            proceed.set()
+            await amends.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
