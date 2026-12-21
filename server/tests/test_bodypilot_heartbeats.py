@@ -85,11 +85,12 @@ async def test_frame_hitch_longer_than_heartbeat_timeout_keeps_lease():
 async def test_heartbeats_without_success_for_the_lease_timeout_lose_the_lease():
     async with running() as rig:
         await rig.active()
-        fight = rig.fight
         rig.bridge.response_delays["body_heartbeat"] = bodypilot.HEARTBEAT_TIMEOUT + 0.100
         limit = bodypilot.LEASE_TIMEOUT_MS / 1000
-        await eventually(lambda: fight._reason == "lease_lost", timeout=limit + 1.5)
-        assert fight._heartbeat_timeouts >= limit / bodypilot.HEARTBEAT_TIMEOUT
+        await eventually(lambda: rig.pilot.last_summary is not None, timeout=limit + 1.5)
+        summary = rig.pilot.last_summary
+        assert summary.reason == "lease_lost"
+        assert summary.heartbeat_timeouts >= limit / bodypilot.HEARTBEAT_TIMEOUT
 
 
 async def test_one_ownership_poll_timeout_keeps_lease_and_recovers_at_regular_interval(caplog):
