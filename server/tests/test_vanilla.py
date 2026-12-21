@@ -3317,25 +3317,19 @@ async def test_world_loaded_after_session_does_not_abort_post_session_work_and_m
             self.sent.append(("story_watch", list(npcs), owner))
 
     for with_closed in (False, True):
-        stub_store = MemoryStore(":memory:")
-        try:
-            stub: Any = _StubLink(with_closed=with_closed)
-            chronicle = Chronicle(stub, stub_store)
-            chronicle._on_session(Session(type="session", branch="kp-1", reason="new_game"))
-            dialogue = DialogueManager(stub, FakeBackend(delay=0), PersonaProvider(None), memory=stub_store)
-            vq = VanillaQuests(stub, dialogue, chronicle, graph, quest_rewards={})
-            assert vq._seen_world_gen == 0
-            assert vq._valid(vq._token()) is True
-            vq._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
-            await _until(lambda vq=vq: not vq._background)
-            await vq.close()
-            await vq.close()
-            assert vq._on_message not in stub.listeners
-            assert vq._on_fact not in chronicle.on_fact
-            assert vq not in dialogue.extensions
-            await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
-        finally:
-            stub_store.close()
+        stub: Any = _StubLink(with_closed=with_closed)
+        chronicle: Any = SimpleNamespace(branch="kp-1", on_fact=[], facts=lambda _kind=None: [])
+        dialogue: Any = SimpleNamespace(extensions=[], journal=Journal(lambda _e: None))
+        vq = VanillaQuests(stub, dialogue, chronicle, graph, quest_rewards={})
+        assert vq._seen_world_gen == 0
+        assert vq._valid(vq._token()) is True
+        vq._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+        await _until(lambda vq=vq: not vq._background)
+        await vq.close()
+        await vq.close()
+        assert vq._on_message not in stub.listeners
+        assert vq._on_fact not in chronicle.on_fact
+        assert vq not in dialogue.extensions
 
 
 async def test_on_fact_mirrors_survive_same_branch_loading_while_spawns_wait(greg):
