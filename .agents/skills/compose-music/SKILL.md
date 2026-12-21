@@ -1,6 +1,6 @@
 ---
 name: compose-music
-description: Compose, arrange or revise original GothicAI music for locations, day and night, encounters and story scenes. Use for soundtrack analysis that leads to new material, MIDI, rendered performances and adaptive music transitions.
+description: Compose, arrange or revise original GothicAI music for locations, day and night, encounters and reusable musical cues. Use for soundtrack analysis that leads to new material, MIDI, rendered performances and adaptive music transitions.
 ---
 
 # Compose music for GothicAI
@@ -13,7 +13,8 @@ Start in the [composition workspace](../../../scripts/content/music/README.md). 
 - When given a reference, work from available audio or a score. Identify the pulse, metre, tonal centre, bass movement, motif contour, phrase lengths, entries and silences. Tie observations to bars or timestamps. Mark uncertain pitches in a mixed recording. If the source is missing, distinguish a stylistic proposal from a transcription.
 - Choose a Gothic II cue with a similar role. Vary register, rhythm and space to fit the place. For example, a mine can hold a low pedal under short bow strokes. A pass can open up with a distant flute answer and a longer rest. Write a new melody and accompaniment. Keep game samples, transcriptions and recordings out of the production bank.
 - Give each recognizable place distinct daytime and nighttime music. Link them with a short interval or cadence, then change the phrasing, register, harmony and space between entries. For instance, the K1 farm moves from oboe over plucked 6/8 to a viola line over guitar in 4/4. Avoid turning every village into another K1.
-- Keep exploration spacious. Let a regional threat cue hint at the local motif, then let combat develop its rhythm. Check whether a special encounter or a one-shot scene has its own assignment before reusing a regional loop.
+- Keep exploration spacious. Let a regional threat cue hint at the local motif, then let combat develop its rhythm. A location name identifies a place. It says nothing about who is there or what has happened.
+- Keep [music independent of the plot](../../../scripts/content/music/README.md#music-and-situations). Describe a shared cue by its musical role, mood, intensity, duration and ending. Give it a stable ID and list possible uses separately. Try it in two different situations. Never require a particular quest, character, chapter, faction, item, outcome or order of events to write or select the music. Avoid signalling a twist before the player can perceive it.
 
 ## Write and listen
 
