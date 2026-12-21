@@ -8,7 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from gothic_ai import feat_art
-from gothic_ai.feat_art import ACCENT, INK, PARCH, Artist, normalise, process, prompt
+from gothic_ai.feat_art import ACCENT, INK, PARCH, Artist, normalise, process, prompt, reply_path
 
 PAPER = (214, 196, 160)  # a generator's parchment, a little off the house tone
 
@@ -172,3 +172,25 @@ async def test_draws_go_one_at_a_time(tmp_path):
     artist = Artist(tmp_path / "feats", codex=fake_codex(tmp_path, body))
     results = await asyncio.gather(*(artist.draw(f"f{i}", "a rope") for i in range(3)))
     assert all(results) and not (tmp_path / "overlaps").exists()
+
+
+@pytest.mark.parametrize(
+    ("reply", "path"),
+    [
+        ("/tmp/codex/ig_1.png", "/tmp/codex/ig_1.png"),
+        ("Saved to /tmp/codex/ig_1.png.", "/tmp/codex/ig_1.png"),
+        ("first /tmp/a.png\nthen /tmp/b.png\n", "/tmp/b.png"),
+        (r"C:\Users\hero\.codex\ig_1.png", r"C:\Users\hero\.codex\ig_1.png"),
+        ("Saved to `C:/Users/hero/ig_1.png`", "C:/Users/hero/ig_1.png"),
+        ("no picture this time", None),
+    ],
+)
+def test_reply_path_reads_posix_and_windows_paths(reply, path):
+    assert reply_path(reply) == (Path(path) if path else None)
+
+
+def test_reply_path_keeps_the_spaces_of_a_file_that_exists(tmp_path):
+    raw = tmp_path / "my pictures" / "ig 1.png"
+    raw.parent.mkdir()
+    raw.write_bytes(b"")
+    assert reply_path(f"Saved to {raw}") == raw

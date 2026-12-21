@@ -31,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFilter
 log = logging.getLogger(__name__)
 
 KIT = Path(__file__).resolve().parent / "assets/feats"
-STYLE = json.loads((KIT / "style.json").read_text())
+STYLE = json.loads((KIT / "style.json").read_text(encoding="utf-8"))
 STYLE_VERSION: int = STYLE["version"]
 INK, PARCH, ACCENT = (np.array(STYLE["palette"][k], float) for k in ("ink", "parchment", "accent"))
 DATA = Path(os.environ.get("GOTHIC_AI_DATA", Path.home() / ".local" / "share" / "gothic-ai"))
@@ -215,8 +215,33 @@ class Artist:
             if proc.returncode is None:  # timed out or cancelled: the call must not outlive the feat
                 proc.kill()
                 await proc.wait()
-        paths = re.findall(r"(/\S+\.png)", stdout.decode(errors="replace"))
-        return Path(paths[-1]) if proc.returncode == 0 and paths else None
+        return reply_path(stdout.decode(errors="replace")) if proc.returncode == 0 else None
+
+
+_PATH_START = re.compile(r"[A-Za-z]:[\\/]|/")
+_PATH = re.compile(r"(?:[A-Za-z]:[\\/]|/)\S+\.png")
+
+
+def reply_path(reply: str) -> Path | None:
+    """The picture's absolute path in codex's reply, POSIX or Windows (`C:\\...`).
+
+    A path may hold spaces, so the last line that names a .png is tried from each place a path can start
+    until a file is found; with no such file, the last path without spaces is taken, as before.
+    """
+    for line in reversed(reply.splitlines()):
+        end = line.lower().rfind(".png") + len(".png")
+        if end < len(".png"):
+            continue
+        for start in _PATH_START.finditer(line, 0, end):
+            path = Path(line[start.start() : end])
+            try:
+                if path.is_file():
+                    return path
+            except (OSError, ValueError):
+                continue
+        break
+    paths = _PATH.findall(reply)
+    return Path(paths[-1]) if paths else None
 
 
 def _store(raw: Path, out: Path, emblem: str) -> tuple[Picture | None, dict]:
@@ -226,7 +251,7 @@ def _store(raw: Path, out: Path, emblem: str) -> tuple[Picture | None, dict]:
     stats = process(out / "raw.png", out)
     if not stats["ok"]:
         return None, stats
-    (out / "prompt.txt").write_text(prompt(emblem))
+    (out / "prompt.txt").write_text(prompt(emblem), encoding="utf-8")
     digest = hashlib.sha256((out / "engraving.jpg").read_bytes()).hexdigest()[:16]
     return Picture(out, out / "engraving.jpg", out / "icon.png", digest, STYLE_VERSION), stats
 
@@ -241,7 +266,7 @@ def main(argv: list[str]) -> int:
                     if raw:
                         Path(out).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy(raw, out)
-                        Path(out).with_suffix(".txt").write_text(prompt(emblem))
+                        Path(out).with_suffix(".txt").write_text(prompt(emblem), encoding="utf-8")
                     return raw
             return 0 if asyncio.run(gen()) else 1
         case ["process", raw, out_dir]:
