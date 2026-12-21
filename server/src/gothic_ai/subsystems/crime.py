@@ -316,3 +316,5 @@ class CrimeSubsystem:
             await self.crimes.close()
         if self.crime_law is not None:
             await self.crime_law.close()
+        if self.witnesses is not None:
+            await self.witnesses.close()

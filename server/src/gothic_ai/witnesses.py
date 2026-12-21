@@ -33,6 +33,7 @@ about it (initiative.py), once.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import re
 import time
@@ -45,7 +46,7 @@ from .characters import Card
 from .chronicle import Chronicle, Fact
 from .concerns import RANK, Concern
 from .fear import afraid
-from .game import GameError, GameLink
+from .game import GameDisconnected, GameError, GameLink
 from .group import TESTIMONY
 from .journal import Journal
 from .knowledge import roots
@@ -53,7 +54,7 @@ from .llm import Tool, ToolCall
 from .npc_cheat import betrayed, keeps
 from .people_knowledge import PeopleKnowledge
 from .promise_breach import broken_promises, silence_facts
-from .protocol import GameMessage, Loading, Session, Snapshot
+from .protocol import GameMessage, Hello, Loading, Session, Snapshot, WorldLoaded
 from .sightings import Sighting, Sightings, Told, heard
 from .storyguard import StoryGuard
 from .turn import ToolOutcome
@@ -89,6 +90,47 @@ CONCERN_MIN = 12 * 60  # a far answer is on the asker's mind this long
 WAIT_S = 20.0  # for the witness's words
 STATE_S = 2.5  # story_state in prepare: within the turn's PREPARE_S
 TICK_S = 5.0
+Token = tuple[int, int, str | None, int]
+
+
+def _link_closed(link: Any) -> bool:
+    closed = getattr(link, "closed", None)
+    return bool(closed is not None and closed.is_set())
+
+
+def _world_generation(link: Any) -> int:
+    return int(getattr(link, "world_generation", 0) or 0)
+
+
+async def _wait_stop_or_disconnect(
+    link: Any, stop_event: asyncio.Event | None, timeout: float | None
+) -> bool:
+    """Wait up to `timeout` seconds for stop_event or link.closed; returns True if either fired."""
+    waiters: list[asyncio.Future[Any]] = []
+    if stop_event is not None:
+        waiters.append(asyncio.create_task(stop_event.wait()))
+    closed = getattr(link, "closed", None)
+    if closed is not None and callable(getattr(closed, "wait", None)):
+        wait_call = closed.wait()
+        if inspect.isawaitable(wait_call):
+            waiters.append(asyncio.ensure_future(wait_call))
+    if not waiters:
+        if timeout is not None:
+            await asyncio.sleep(timeout)
+        return False
+    try:
+        done, pending = await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        return bool(done)
+    except asyncio.CancelledError:
+        for task in waiters:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*waiters, return_exceptions=True)
+        raise
 
 ASK = "ask_witness"
 HERO_ASK_TOOL = Tool(
@@ -207,6 +249,13 @@ class Inquiry:
 class Witnesses:
     """ask_witness for the conversational model (a TurnExtension); the far questions on the game's clock."""
 
+    _world: int = 0
+    _loading: bool = False
+    _closed: bool = False
+    _seen_world_gen: int = 0
+    _stop_event: asyncio.Event | None = None
+    _world_invalidated: asyncio.Event | None = None
+
     def __init__(
         self,
         link: GameLink,
@@ -261,23 +310,154 @@ class Witnesses:
         self._asking: set[str] = set()  # askers with a question under way
         self._called: set[str] = set()  # ...and the witnesses they asked: each speaks from its testimony only
         self._expired: set[str] = set()  # far answers whose concern is over, notified
+        self._world = 0
+        self._loading = False
+        self._closed = False
+        self._seen_world_gen = _world_generation(link)
+        self._stop_event = asyncio.Event()
+        self._world_invalidated = asyncio.Event()
         sightings.hearsay = self
         link.listeners.append(self._on_message)
         chronicle.on_fact.append(self._on_fact)
         self._load()
 
+    def _token(self) -> Token:
+        link = getattr(self, "link", None)
+        chronicle = getattr(self, "chronicle", None)
+        branch = getattr(chronicle, "branch", None) if chronicle is not None else None
+        session_id = id(getattr(link, "session", None)) if link is not None else 0
+        return (self._world, _world_generation(link), branch, session_id)
+
+    def _valid(self, token: Token) -> bool:
+        return (
+            not self._closed
+            and not self._loading
+            and not _link_closed(getattr(self, "link", None))
+            and token[2] is not None
+            and self._token() == token
+        )
+
+    def _active_sync(self) -> bool:
+        if self._closed or self._loading:
+            return False
+        link = getattr(self, "link", None)
+        if link is not None and _link_closed(link):
+            return False
+        chronicle = getattr(self, "chronicle", None)
+        if chronicle is None or (hasattr(chronicle, "branch") and chronicle.branch is None):
+            return False
+        return True
+
+    def _reset_world(self, *, loading: bool) -> None:
+        self._loading = loading
+        self._world += 1
+        self._seen_world_gen = _world_generation(getattr(self, "link", None))
+        prev = getattr(self, "_world_invalidated", None)
+        if prev is not None:
+            prev.set()
+        self._world_invalidated = asyncio.Event()
+        self.now = 0
+        for attr in ("_near", "_shown", "_npc_rows", "_asking", "_called"):
+            coll = getattr(self, attr, None)
+            if isinstance(coll, (dict, set)):
+                coll.clear()
+
     def _on_message(self, msg: GameMessage) -> None:
+        if self._closed:
+            return
         match msg:
-            case Session():
-                self.now = 0
-                self._load()
+            case Hello():
+                self._reset_world(loading=False)
             case Loading():
-                self.now = 0
-                self._near.clear()
-                self._shown.clear()
-                self._npc_rows.clear()
-                self._asking.clear()
-                self._called.clear()
+                self._reset_world(loading=True)
+            case Session():
+                self._reset_world(loading=False)
+                self._load()
+            case WorldLoaded():
+                if self._loading or self._seen_world_gen != _world_generation(getattr(self, "link", None)):
+                    self._reset_world(loading=False)
+
+    async def close(self) -> None:
+        was_closed = self._closed
+        self._closed = True
+        if was_closed:
+            return
+        self._world += 1
+        stop_event = getattr(self, "_stop_event", None)
+        if stop_event is not None:
+            stop_event.set()
+        invalidated = getattr(self, "_world_invalidated", None)
+        if invalidated is not None:
+            invalidated.set()
+        self.now = 0
+        for attr in ("inquiries", "_near", "_shown", "_npc_rows", "_asking", "_called", "_expired"):
+            coll = getattr(self, attr, None)
+            if isinstance(coll, (dict, set)):
+                coll.clear()
+        on_change = getattr(self, "on_change", None)
+        if isinstance(on_change, list):
+            on_change.clear()
+        sightings = getattr(self, "sightings", None)
+        if getattr(sightings, "hearsay", None) is self:
+            sightings.hearsay = None
+        chronicle = getattr(self, "chronicle", None)
+        on_fact = getattr(chronicle, "on_fact", None)
+        if isinstance(on_fact, list) and self._on_fact in on_fact:
+            on_fact.remove(self._on_fact)
+        link = getattr(self, "link", None)
+        listeners = getattr(link, "listeners", None)
+        if isinstance(listeners, list) and self._on_message in listeners:
+            listeners.remove(self._on_message)
+        dialogue = getattr(self, "dialogue", None)
+        extensions = getattr(dialogue, "extensions", None)
+        if isinstance(extensions, list) and self in extensions:
+            extensions.remove(self)
+
+    async def _await_while_valid(
+        self,
+        awaitable: Any,
+        token: Token,
+        timeout: float | None,
+        *,
+        cancel_target: bool = False,
+    ) -> bool:
+        if not self._valid(token):
+            if inspect.iscoroutine(awaitable):
+                awaitable.close()
+            return False
+        target = asyncio.ensure_future(awaitable)
+        waiters: list[asyncio.Future[Any]] = []
+        invalidated = getattr(self, "_world_invalidated", None)
+        if invalidated is not None:
+            waiters.append(asyncio.create_task(invalidated.wait()))
+        closed = getattr(getattr(self, "link", None), "closed", None)
+        if closed is not None and callable(getattr(closed, "wait", None)):
+            wait_call = closed.wait()
+            if inspect.isawaitable(wait_call):
+                waiters.append(asyncio.ensure_future(wait_call))
+        completed: set[asyncio.Future[Any]] = set()
+        try:
+            completed, _ = await asyncio.wait(
+                [target, *waiters],
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            for task in waiters:
+                if not task.done():
+                    task.cancel()
+            if waiters:
+                await asyncio.gather(*waiters, return_exceptions=True)
+            if cancel_target and not target.done():
+                target.cancel()
+                await asyncio.gather(target, return_exceptions=True)
+        if target not in completed or not self._valid(token):
+            if cancel_target and target in completed and not target.cancelled():
+                target.exception()
+            return False
+        if cancel_target:
+            target.result()
+        return True
 
     def _load(self) -> None:
         """The far questions of the branch not asked yet, from its facts."""
@@ -298,15 +478,28 @@ class Witnesses:
     # --- whom it may ask ---------------------------------------------------------------------------
 
     async def prepare(self, npc: str) -> None:
+        token = self._token()
         npc = npc.upper()
+        if not self._valid(token):
+            return
         self._near[npc] = []  # a prepare cut short offers nobody, not the last turn's list
         try:
-            self._near[npc] = await self.candidates(npc)
+            candidates = await self.candidates(npc)
         except (GameError, TimeoutError) as err:
+            if not self._valid(token):
+                return
             log.info("witnesses of %s: %s", npc, err)
+            return
+        if not self._valid(token):
+            return
+        self._near[npc] = candidates
 
     async def candidates(self, npc: str) -> list[Candidate]:
         """The people it knows that it may ask now, the nearest first, the far ones by their meeting."""
+        token = self._token()
+        npc = npc.upper()
+        if not self._valid(token):
+            return []
         social = self.social()
         ties = social.ties.get(npc, {}) if social is not None else {}  # read only: Social.tie() makes ties
         names = dict(social.names) if social is not None else {}
@@ -320,7 +513,14 @@ class Witnesses:
         known = [n for n in dict.fromkeys([*seen, *sorted(ties)]) if n not in (npc, HERO) and n not in dead]
         if not known:
             return []
-        state = await self.link.story_state(npcs=known[:ASKED], near=npc, timeout=STATE_S)
+        try:
+            state = await self.link.story_state(npcs=known[:ASKED], near=npc, timeout=STATE_S)
+        except (GameError, TimeoutError):
+            if not self._valid(token):
+                return []
+            raise
+        if not self._valid(token):
+            return []
         self._clock(state)
         conv = self.dialogue.conversations.get(npc)
         following = conv is not None and conv.intent.goal == "follow_hero"
@@ -350,6 +550,8 @@ class Witnesses:
     # --- the conversation (TurnExtension) ----------------------------------------------------------
 
     def situation(self, npc: str) -> str | None:
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         parts = []
         near = self._near.get(npc, [])
@@ -416,6 +618,8 @@ class Witnesses:
     all_tools: tuple[Tool, ...] = (ASK_TOOL,)
 
     def tools(self, npc: str) -> list[Tool]:
+        if not self._active_sync():
+            return []
         return list(self.all_tools) if self._near.get(npc.upper()) else []
 
     async def handle(
@@ -423,6 +627,9 @@ class Witnesses:
     ) -> ToolOutcome | None:
         if call.name != ASK:
             return None
+        token = self._token()
+        if not self._valid(token):
+            return ToolOutcome("Отклонено: мир сейчас загружается.", "rejected")
         npc = conv.npc
         who = str(call.arguments.get("who", "")).strip()
         said = str(call.arguments.get("said", "")).strip().strip("«»\"' .")
@@ -474,6 +681,8 @@ class Witnesses:
             view = await self.desk.fresh(c.npc)
         except (GameError, TimeoutError):
             view = None
+        if not self._valid(token):
+            return ToolOutcome("Отклонено: мир изменился, вопрос отменён.", "rejected")
         if view is not None and (why := _busy(view.state, view.body)) is not None:
             return ToolOutcome(f"Отклонено: {c.name} {why}.", "rejected")
         self._asking.add(npc)
@@ -484,10 +693,13 @@ class Witnesses:
 
         async def job() -> tuple[str, bool]:
             try:
-                return await self._ask(conv, c, said, now, about, about_name)
+                if not self._valid(token):
+                    return "", False
+                return await self._ask(conv, c, said, now, about, about_name, token=token)
             finally:
-                self._asking.discard(npc)
-                self._called.discard(c.npc)
+                if self._world == token[0]:
+                    self._asking.discard(npc)
+                    self._called.discard(c.npc)
 
         dialogue.after_speech(conv, job)
         how = "окликнешь — подойдёт" if c.tier == "near" else "дойдёшь, спросишь и вернёшься"
@@ -495,6 +707,8 @@ class Witnesses:
 
     def recall(self, npc: str, query: str) -> str | None:
         """What it was told of the hero, by whom the query names, or all of it."""
+        if not self._active_sync():
+            return None
         q = query.lower()
         recent = self.testimonies(npc, KEPT_MIN * 3, 10)
         told = [t for t in recent if t.witness_name.lower()[:4] in q
@@ -510,6 +724,8 @@ class Witnesses:
 
     def told(self, npc: str, sid: str) -> Told | None:
         """The testimony behind a С line of the npc's latest situation."""
+        if not self._active_sync():
+            return None
         npc = npc.upper()
         if (npc, sid) in self._npc_rows:
             return None
@@ -517,21 +733,29 @@ class Witnesses:
 
     def asking(self, npc: str) -> bool:
         """It waits for the answer to its question (group.py gives it no answer turn meanwhile)."""
+        if not self._active_sync():
+            return False
         return npc.upper() in self._asking
 
     def called(self, npc: str) -> bool:
         """It is asked as a witness: it speaks from its testimony cue, not on an answer turn to the asker's
         question said aloud (group.py, interject.py)."""
+        if not self._active_sync():
+            return False
         return npc.upper() in self._called
 
     def any(self, npc: str) -> bool:
         """Whether a witness told it of seeing the hero (catch_lie is offered then)."""
+        if not self._active_sync():
+            return False
         return any(t.about == HERO and (t.told or t.cover or self._deeds(t)) for t in self.testimonies(npc))
 
     # --- concerns.py -----------------------------------------------------------------------------
 
     def concerns(self, npc: str) -> list[Concern]:
         """A far answer that saw the hero, not spoken of to him yet: the npc may come up to him about it."""
+        if not self._active_sync():
+            return []
         npc = npc.upper()
         if not self._now():
             return []  # the clock is not known yet (a load): nothing is fresh or stale
@@ -555,13 +779,28 @@ class Witnesses:
     # --- asking -----------------------------------------------------------------------------------
 
     async def _ask(
-        self, conv: Conversation, c: Candidate, said: str, at: int, about: str = HERO, about_name: str = "",
+        self,
+        conv: Conversation,
+        c: Candidate,
+        said: str,
+        at: int,
+        about: str = HERO,
+        about_name: str = "",
+        *,
+        token: Token | None = None,
     ) -> tuple[str, bool]:
         """Near: it calls the witness over; a walk: it goes to the witness and back. Then the witness tells
         what it saw (aloud, if the hero hears) and the asker reacts."""
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return "", False
         npc, name = conv.npc, conv.persona.name
-        wconv = self.dialogue.open(c.npc, c.name)
         held = await self.dialogue.borrow_body(conv, "witness")
+        if not self._valid(token):
+            if held:
+                self.dialogue.return_body(conv, "witness")
+            return "", False
+        wconv = self.dialogue.open(c.npc, c.name)
         wheld = False
         t: Testimony | None = None
         if self.talking is not None:
@@ -571,56 +810,104 @@ class Witnesses:
                 if not held:
                     return "Ты не смог отойти: ты занят", False
                 failed = await self._act(npc, "go_to_npc", npc=c.npc, radius=GO_CM)
-                if failed and ((cm := await self._cm(npc, c.npc)) is None or cm > NEAR_CM):
-                    await self._act(npc, "go_to_npc", npc=HERO, radius=BACK_CM)
-                    return f"Ты не дошёл ({failed}): {c.name}", False  # out of call: nobody to ask
+                if not self._valid(token):
+                    return "", False
+                if failed:
+                    cm = await self._cm(npc, c.npc)
+                    if not self._valid(token):
+                        return "", False
+                    if cm is None or cm > NEAR_CM:
+                        await self._act(npc, "go_to_npc", npc=HERO, radius=BACK_CM)
+                        if not self._valid(token):
+                            return "", False
+                        return f"Ты не дошёл ({failed}): {c.name}", False  # out of call: nobody to ask
             elif held:
                 await self._act(npc, "turn_to", npc=c.npc)
+                if not self._valid(token):
+                    return "", False
                 await self._act(npc, "play_ani", name="T_COMEOVERHERE")
+                if not self._valid(token):
+                    return "", False
             if c.tier == "near" and c.moves and (c.cm or 0) > TALK_CM:
                 wheld = await self.dialogue.borrow_body(wconv, "witness")
+                if not self._valid(token):
+                    return "", False
                 if wheld:
                     await self._act(c.npc, "go_to_npc", npc=npc, radius=COME_CM)
+                    if not self._valid(token):
+                        return "", False
             if wheld:
                 await self._act(c.npc, "turn_to", npc=npc)
             else:
                 await self._soft(c.npc, "turn_to", npc=npc)
+            if not self._valid(token):
+                return "", False
             try:
-                t = await self._testify(None, npc, name, c.npc, c.name, said, c.tier, at, about, about_name)
+                t = await self._testify(
+                    None, npc, name, c.npc, c.name, said, c.tier, at, about, about_name, token=token
+                )
             except (GameError, TimeoutError) as err:
+                if isinstance(err, GameDisconnected) or not self._valid(token):
+                    return "", False
                 log.info("witness %s: no answer: %s", c.npc, err)
                 if c.tier == "walk":
                     await self._act(npc, "go_to_npc", npc=HERO, radius=BACK_CM)
+                    if not self._valid(token):
+                        return "", False
                 return f"Ты не смог получить ответ: {c.name}. Слова героя пока не проверены.", False
-            await self._speak(wconv, t)
+            if t is None or not self._valid(token):
+                return "", False
+            await self._speak(wconv, t, token=token)
+            if not self._valid(token):
+                return "", False
             if c.tier == "walk":
                 await self._act(npc, "go_to_npc", npc=HERO, radius=BACK_CM)
+                if not self._valid(token):
+                    return "", False
         finally:
-            spoken_to = self.partner() == c.npc  # the hero turned to the witness: talk.py has it now
-            if wheld:
-                if spoken_to:
-                    await self.dialogue.borrow_body(wconv, "listen")  # held on, for the conversation
-                self.dialogue.return_body(wconv, "witness")
-            if self.talking is not None and not spoken_to:
-                self.talking(c.npc, False)
-            if held:
-                if c.tier == "near":
-                    await self._act(npc, "turn_to", npc=HERO)
-                self.dialogue.return_body(conv, "witness")
-        if t is None:
+            valid = self._valid(token)
+            # the hero turned to the witness: talk.py has it now
+            spoken_to = valid and self.partner() == c.npc
+            try:
+                try:
+                    if wheld:
+                        try:
+                            if spoken_to:
+                                # held on, for the conversation
+                                await self.dialogue.borrow_body(wconv, "listen")
+                        finally:
+                            self.dialogue.return_body(wconv, "witness")
+                finally:
+                    if self.talking is not None and not spoken_to:
+                        self.talking(c.npc, False)
+            finally:
+                if held:
+                    try:
+                        if self._valid(token) and c.tier == "near":
+                            await self._act(npc, "turn_to", npc=HERO)
+                    finally:
+                        self.dialogue.return_body(conv, "witness")
+        if t is None or not self._valid(token):
             return "", False
         # the reaction is a turn of its own, not pending: a cue left for another turn loses catch_lie
         deadline = time.monotonic() + WAIT_S
         while (reply := conv.reply) is not None and not reply.done() and reply is not asyncio.current_task():
+            if not self._valid(token):
+                return "", False
             if (left := deadline - time.monotonic()) <= 0:
                 break
-            await asyncio.wait({reply}, timeout=left)
+            await self._await_while_valid(reply, token, left, cancel_target=False)
+        if not self._valid(token):
+            return "", False
         self._react(npc, t)
         return "", True
 
-    async def _speak(self, wconv: Conversation, t: Testimony) -> None:
+    async def _speak(self, wconv: Conversation, t: Testimony, *, token: Token | None = None) -> None:
         """The witness says what it saw, if the hero is there to hear it, it is not in a turn of its own and
         the budget allows. Cut off by the hero, it is over: the asker still hears the answer."""
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
         if (cm := self.hero_cm(t.witness)) is None or cm > HEARS_CM:
             return
         if self.dialogue.speaking(wconv.npc):
@@ -664,7 +951,9 @@ class Witnesses:
         )
         if task is None:
             return
-        done, _ = await asyncio.wait({task}, timeout=WAIT_S)
+        done = await self._await_while_valid(task, token, WAIT_S, cancel_target=False)
+        if not self._valid(token):
+            return
         if not done:
             log.info("witness %s: its words took too long", wconv.npc)
             return
@@ -672,13 +961,26 @@ class Witnesses:
             log.info("witness %s: %s", wconv.npc, err)  # retrieved: a failed turn is no reason to stop
         try:
             if wconv.voice is not None:
-                await asyncio.wait_for(wconv.voice.join(), WAIT_S)
-            await _until(lambda: not self.dialogue.speaking(wconv.npc), WAIT_S)
+                joined = await self._await_while_valid(wconv.voice.join(), token, WAIT_S, cancel_target=True)
+                if not self._valid(token):
+                    return
+                if not joined:
+                    log.info("witness %s: its words took too long", wconv.npc)
+                    return
+            await _until(
+                lambda: not self.dialogue.speaking(wconv.npc) or not self._valid(token),
+                WAIT_S,
+                invalidated=getattr(self, "_world_invalidated", None),
+                link=getattr(self, "link", None),
+            )
         except TimeoutError:
-            log.info("witness %s: its words took too long", wconv.npc)
+            if self._valid(token):
+                log.info("witness %s: its words took too long", wconv.npc)
 
     def _react(self, npc: str, t: Testimony) -> None:
         """The asker hears the answer: whether it contradicts the hero is its own judgment."""
+        if not self._active_sync():
+            return
         cue = (
             f"[Witness report: {self._told(t)}. Compare the testimony rows (С1, etc.) with the hero's "
             f"words «{t.said}». Decide what to tell him. If you judge it a lie, use catch_lie with the "
@@ -705,16 +1007,18 @@ class Witnesses:
 
     async def _testify(
         self, id: str | None, npc: str, name: str, witness: str, wname: str, said: str, tier: str, at: int,
-        about: str = HERO, about_name: str = "",
+        about: str = HERO, about_name: str = "", *, token: Token | None = None,
     ) -> Testimony | None:
         """What the witness tells: its own evidence before the hero's words (`at`). The fact,
         and both remember. `id`: the far question's, else a new one. None on load or disabled NPC testimony.
         """
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return None
         if about != HERO and not self.npc_crimes_enabled:
             return None
-        branch = self.chronicle.branch
         state = await self._state()
-        if self.chronicle.branch != branch:
+        if not self._valid(token):
             return None  # another world: this answer belongs to none of its facts
         now = self._now()
         at = at or now
@@ -726,7 +1030,7 @@ class Witnesses:
         )
         if about == HERO and self.gate_claim is not None:
             t.gate_claim = await self.gate_claim(witness, npc, said) or ""
-            if self.chronicle.branch != branch:
+            if not self._valid(token):
                 return None
         t.told = list(saw)
         if self.crimes is not None and about == HERO:
@@ -950,6 +1254,8 @@ class Witnesses:
 
     def _on_fact(self, f: Fact) -> None:
         """Catching the same words by another route also reveals the covering witness."""
+        if not self._active_sync():
+            return
         if not self.cover_enabled or f.get("fact") != "caught" or not f.get("said"):
             return
         npc = str(f.get("npc", "")).upper()
@@ -1008,23 +1314,35 @@ class Witnesses:
     # --- the far questions, on the game's clock ---------------------------------------------------
 
     async def run(self) -> None:
-        while True:
-            await asyncio.sleep(TICK_S)
+        while not self._closed and not _link_closed(getattr(self, "link", None)):
+            if await _wait_stop_or_disconnect(
+                getattr(self, "link", None), getattr(self, "_stop_event", None), TICK_S
+            ):
+                break
+            if self._closed or _link_closed(getattr(self, "link", None)):
+                break
+            if not self._active_sync():
+                continue
             if not self.inquiries and not self._windows():
                 continue
             try:
                 await self.tick()
             except (GameError, TimeoutError) as err:
-                log.info("witnesses: %s", err)
+                if self._active_sync():
+                    log.info("witnesses: %s", err)
 
     async def tick(self) -> None:
         """The questions whose meeting has come, asked in their order (a clock jump asks them all); the far
         answers whose time on the asker's mind is over."""
-        branch = self.chronicle.branch
+        token = self._token()
+        if not self._valid(token):
+            return
         await self._state()
+        if not self._valid(token):
+            return
         dead = {str(f.get("npc", "")).upper() for f in self.chronicle.facts("died")}
         for q in sorted(self.inquiries.values(), key=lambda q: q.meets):
-            if self.chronicle.branch != branch:
+            if not self._valid(token):
                 return  # a load: the new branch's questions are taken at the next tick
             if q.npc in dead or q.witness in dead:
                 self._lapse(q, "dead")
@@ -1032,21 +1350,25 @@ class Witnesses:
                 try:
                     await self._testify(
                         q.id, q.npc, q.name, q.witness, q.witness_name, q.said, "far", q.minute,
-                        q.about, q.about_name,
+                        q.about, q.about_name, token=token,
                     )
                 except (GameError, TimeoutError) as err:
-                    if self.chronicle.branch != branch:
+                    if not self._valid(token):
                         return
                     q.attempts += 1
                     log.info("witnesses: inquiry %s attempt %d/3 failed: %s", q.id, q.attempts, err)
                     if q.attempts >= 3:
                         self._lapse(q, "error")
                     continue
-                if self.chronicle.branch != branch:
+                if not self._valid(token):
                     return
                 self.inquiries.pop(q.id, None)
+        if not self._valid(token):
+            return
         for npc in self._expire():
-            for listener in self.on_change:
+            for listener in list(self.on_change):
+                if not self._valid(token):
+                    return
                 listener(npc)
 
     def _windows(self) -> bool:
@@ -1086,6 +1408,8 @@ class Witnesses:
 
     def testimonies(self, npc: str, within: int = KEPT_MIN, n: int = SHOWN) -> list[Testimony]:
         """What witnesses told it of the hero, the latest first."""
+        if not self._active_sync():
+            return []
         npc = npc.upper()
         now = self._now()
         out = [
@@ -1195,10 +1519,16 @@ class Witnesses:
         return self.now or self.sightings.now
 
     async def _state(self) -> dict[str, Any]:
+        token = self._token()
+        if not self._valid(token):
+            return {}
         try:
             state = await self.link.story_state()
         except (GameError, TimeoutError) as err:
-            log.info("witnesses: no clock: %s", err)
+            if self._valid(token):
+                log.info("witnesses: no clock: %s", err)
+            return {}
+        if not self._valid(token):
             return {}
         self._clock(state)
         return state
@@ -1300,13 +1630,41 @@ def _inquiry(f: Fact) -> Inquiry:
     )
 
 
-async def _until(cond: Callable[[], bool], timeout: float) -> bool:
+async def _until(
+    cond: Callable[[], bool],
+    timeout: float,
+    *,
+    invalidated: asyncio.Event | None = None,
+    link: Any = None,
+) -> bool:
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
     while not cond():
-        if loop.time() >= end:
+        remaining = end - loop.time()
+        if remaining <= 0:
             return False
-        await asyncio.sleep(0.2)
+        waiters: list[asyncio.Future[Any]] = []
+        if invalidated is not None:
+            waiters.append(asyncio.create_task(invalidated.wait()))
+        closed = getattr(link, "closed", None)
+        if closed is not None and callable(getattr(closed, "wait", None)):
+            wait_call = closed.wait()
+            if inspect.isawaitable(wait_call):
+                waiters.append(asyncio.ensure_future(wait_call))
+        if not waiters:
+            await asyncio.sleep(min(0.2, remaining))
+            continue
+        try:
+            done, _ = await asyncio.wait(
+                waiters, timeout=min(0.2, remaining), return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            for task in waiters:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*waiters, return_exceptions=True)
+        if done:
+            return cond()
     return True
 
 
