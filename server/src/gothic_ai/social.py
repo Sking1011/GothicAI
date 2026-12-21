@@ -354,7 +354,7 @@ class Rumors:
     bonds: Callable[[], Mapping[str, Mapping[str, str]]] = staticmethod(dict)
     _world: int = 0
     _people_gen: int = 0
-    _social_task: asyncio.Task[list[dict[str, Any]]] | None = None
+    _social_task: asyncio.Task[Social | None] | None = None
     _social_gen: tuple[int, int] = (0, 0)
 
     def __init__(
@@ -394,6 +394,21 @@ class Rumors:
             except (GameError, TimeoutError) as err:
                 log.info("rumors: %s", err or type(err).__name__)
 
+    async def _fetch_social(self, world: int, people_gen: int) -> Social | None:
+        people = await self.link.story_people()
+        if (self._world, self._people_gen) != (world, people_gen):
+            return None
+        if self.social is None:
+            bonds = self.bonds()
+            if (self._world, self._people_gen) != (world, people_gen):
+                return None
+            social = Social(people, self.graph, bonds)
+            self.social = social
+            if self.crimes is not None:
+                self.crimes.people = {p["npc"]: p for p in people}
+            log.info("rumors: %d people, %d ties", len(social.names), _count(social))
+        return self.social
+
     async def prepare_social(self) -> Social:
         """The current world's acquaintances, loaded before a caller chooses among them."""
         start_world = self._world
@@ -407,9 +422,9 @@ class Rumors:
                 or self._social_task.done()
                 or self._social_gen != (world, people_gen)
             ):
-                task = asyncio.create_task(self.link.story_people())
+                task = asyncio.create_task(self._fetch_social(world, people_gen))
 
-                def _clear_social_task(fut: asyncio.Task[list[dict[str, Any]]]) -> None:
+                def _clear_social_task(fut: asyncio.Task[Social | None]) -> None:
                     if self._social_task is fut:
                         self._social_task = None
                     if not fut.cancelled():
@@ -421,7 +436,7 @@ class Rumors:
             else:
                 task = self._social_task
             try:
-                people = await asyncio.shield(task)
+                await asyncio.shield(task)
             except (GameError, TimeoutError):
                 if self._world != start_world:
                     return Social([])
@@ -433,14 +448,6 @@ class Rumors:
                     self._social_task = None
             if self._world != start_world:
                 return Social([])
-            if (self._world, self._people_gen) != (world, people_gen):
-                continue
-            if self.social is None:
-                social = Social(people, self.graph, self.bonds())
-                self.social = social
-                if self.crimes is not None:
-                    self.crimes.people = {p["npc"]: p for p in people}
-                log.info("rumors: %d people, %d ties", len(social.names), _count(social))
         return self.social
 
     async def tick(self) -> None:
