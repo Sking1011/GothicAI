@@ -560,9 +560,8 @@ async def test_world_transitions_reset_caches_and_suppress_hooks_and_facts(trans
             assert chronicle.facts("gate_vouch_broken") == []
             assert lothar not in dialogue.conversations
 
-            gen = link.world_generation
             await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
-            await _until(lambda: not gates._loading and link.world_generation > gen)
+            await _until(lambda: not gates._loading and link.world == "OLDWORLD.ZEN")
         else:
             await _invalidate_gates(fake, link, gates, transition)
 
