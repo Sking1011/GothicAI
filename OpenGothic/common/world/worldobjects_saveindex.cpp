@@ -11,13 +11,6 @@
 #include <cstdint>
 #include <limits>
 
-#if INTPTR_MAX == INT64_MAX
-static_assert(sizeof(WorldObjects::SaveMobsiIndex::Entry) == 16);
-#if !defined(_MSC_VER) || !defined(_DEBUG)
-static_assert(sizeof(WorldObjects::SaveMobsiIndex) <= 48);
-#endif
-#endif
-
 static uint64_t hashMobsiPtr(const void* ptr) noexcept {
   uint64_t x = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ptr));
   x ^= x >> 33;
@@ -34,6 +27,12 @@ static size_t nextSaveMobsiIndexCap(size_t n) noexcept {
   }
 
 void WorldObjects::SaveMobsiIndex::invalidate() noexcept {
+#if INTPTR_MAX == INT64_MAX
+  static_assert(sizeof(Entry) == 16);
+#if !defined(_MSC_VER) || !defined(_DEBUG)
+  static_assert(sizeof(SaveMobsiIndex) <= 48);
+#endif
+#endif
   built     = false;
   entries.clear();
   mask      = 0;
