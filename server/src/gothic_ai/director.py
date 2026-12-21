@@ -27,7 +27,7 @@ from .gamedata import speech_instruction
 from .gamedata.storygraph import Expr, Node, StoryGraph, render, walk
 from .journal import Journal
 from .llm import LLMBackend, LLMError, Message, Tool, ToolCall, open_ahead
-from .protocol import GameMessage, Loading, Session
+from .protocol import GameMessage, Loading, Session, WorldLoaded
 from .story import StoryPatches
 from .validator import (
     DIRECTOR_PREFIX,
@@ -399,6 +399,10 @@ class Director:
                 self.given_up.clear()
                 self.repairs.clear()
                 self._queue.put_nowait((self._world, None))  # a loaded world: the deaths of its branch
+            case WorldLoaded():
+                if self._loading:
+                    self._loading = False
+                    self._bump_world()
 
     async def run(self) -> None:
         while True:

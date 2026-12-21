@@ -23,7 +23,7 @@ from typing import Any
 
 from .game import GameError, GameLink
 from .memory import MemoryStore
-from .protocol import DialogChosen, GameMessage, Loading, MemoryCmd, NpcSpec, Session
+from .protocol import DialogChosen, GameMessage, Loading, MemoryCmd, NpcSpec, Session, WorldLoaded
 from .worldpack import default_world_meta
 
 log = logging.getLogger(__name__)
@@ -146,6 +146,10 @@ class StoryPatches:
                 self._world += 1
                 self._loading = False
                 self._on_session(msg)
+            case WorldLoaded():
+                if self._loading:
+                    self._world += 1
+                    self._loading = False
             case DialogChosen(made=True):
                 if self._loading:
                     return

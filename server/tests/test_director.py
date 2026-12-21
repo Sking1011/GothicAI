@@ -993,11 +993,13 @@ def _assert_clean_branch(
     *,
     replay_idx: int,
     journal_at_switch: int,
+    expect_dead_end: bool = False,
 ) -> None:
     assert director.patches.ops() == []
     assert not any(op.get("op") == "add_node" for m in fake.graph[replay_idx:] for op in m["ops"])
     assert fake.story == []
-    for kind in ("dead_end", "repair", "repair_rejected", "unrepaired"):
+    assert len(chronicle.facts("dead_end")) == (1 if expect_dead_end else 0)
+    for kind in ("repair", "repair_rejected", "unrepaired"):
         assert chronicle.facts(kind) == []
     assert len(journal_entries) == journal_at_switch
     assert memory.remembered == []
@@ -1165,6 +1167,7 @@ async def test_delayed_propose_across_loading_only_and_session_only(graph, reset
         _assert_clean_branch(
             director, chronicle, fake, memory, journal,
             replay_idx=replay_idx, journal_at_switch=journal_at_switch,
+            expect_dead_end=(reset == "loading_only"),
         )
         assert await director.look([LOBART] if reset == "loading_only" else None) == []
     finally:
@@ -1545,6 +1548,131 @@ async def test_new_real_problem_in_b_after_a_repair_via_run(graph, mode: str):
         assert [f["npc"] for f in chronicle.facts("repair")] == [HILDA]
         assert store.patches("A") == a_patches
         assert store.facts("A") == a_facts
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_world_loaded_without_session_drops_stale_propose_and_repairs_next(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, memory, journal = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=60.0
+    )
+    look_task: asyncio.Task[list[str]] | None = None
+    release: asyncio.Future[None] | None = None
+    try:
+        entered, release = llm.arm(0)
+        look_task = asyncio.create_task(director.look([LOBART]))
+        await entered.wait()
+
+        journal_at_loading = len(journal)
+        graph_before = len(fake.graph)
+        await fake.send(type="loading")
+        await _until(lambda: director._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not director._loading and director.link.world == "OLDWORLD.ZEN")
+
+        release.set_result(None)
+        assert await look_task == []
+        assert director.pacing.last == float("-inf")
+        _assert_clean_branch(
+            director, chronicle, fake, memory, journal,
+            replay_idx=graph_before, journal_at_switch=journal_at_loading,
+            expect_dead_end=True,
+        )
+
+        # Same-branch repair after WorldLoaded succeeds immediately without cooldown.
+        assert await director.look([LOBART]) == [QUEST]
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["node"]["npc"] for op in director.patches.ops() if op.get("op") == "add_node"] == [HILDA]
+        assert [f["npc"] for f in chronicle.facts("repair")] == [HILDA]
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        if look_task is not None and not look_task.done():
+            look_task.cancel()
+            await asyncio.gather(look_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_world_loaded_without_session_allows_run_on_fact_in_same_branch(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(VINO)]), FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, _, _ = await _director_with_journal(
+        fake, llm, graph, store, cooldown_s=60.0, settle_s=0.02
+    )
+    fake.npc_states[LOBART]["state"] = "alive"
+    run = asyncio.create_task(director.run())
+    release: asyncio.Future[None] | None = None
+    try:
+        await _until(lambda: director._queue.empty())
+        entered, release = llm.arm(0)
+        fake.npc_states[LOBART]["state"] = "dead"
+        await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
+        await entered.wait()
+
+        await fake.send(type="loading")
+        await _until(lambda: director._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not director._loading and director.link.world == "OLDWORLD.ZEN")
+
+        release.set_result(None)
+        await _until(lambda: len(llm.calls) == 1 and director._queue.empty())
+        await asyncio.sleep(0.05)
+        assert director.repairs == [] and director.patches.ops() == []
+
+        await fake.send(type="npc_died", npc=LOBART, name="Лобарт", killer="PLAYER")
+        await _until(lambda: bool(chronicle.facts("repair")), 5)
+        assert chronicle.branch == "A"
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert len(llm.calls) == 2
+    finally:
+        if release is not None and not release.done():
+            release.set_result(None)
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+        store.close()
+
+
+async def test_world_loaded_after_session_does_not_abort_queued_look_after_load(graph):
+    fake = FakeGame(branch="A")
+    store = MemoryStore(":memory:")
+    llm = _GatedBackend([FakeStep("", [_proposal(HILDA)])])
+    link_cm, director, chronicle, _, _ = await _director_with_journal(
+        fake, llm, graph, store, settle_s=0.02
+    )
+    fake.npc_states[LOBART]["state"] = "alive"
+    run = asyncio.create_task(director.run())
+    release: asyncio.Future[None] | None = None
+    try:
+        await _until(lambda: director._queue.empty())
+        death = {"fact": "died", "npc": LOBART, "name": "Лобарт", "tag": None, "killer": "PLAYER"}
+        seq_with_death = store.add_fact("A", json.dumps(death, ensure_ascii=False))
+
+        entered, release = llm.arm(0)
+        fake.npc_states[LOBART]["state"] = "dead"
+        await fake.send(type="loading")
+        await fake.send(type="session", branch="B", parent="A", parent_seq=seq_with_death, reason="load")
+        await entered.wait()
+
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: director.link.world == "OLDWORLD.ZEN")
+
+        release.set_result(None)
+        await _until(lambda: bool(chronicle.facts("repair")), 5)
+        assert chronicle.branch == "B"
+        assert len(director.repairs) == 1 and director.repairs[0].npc == HILDA
+        assert [op["node"]["npc"] for op in director.patches.ops() if op.get("op") == "add_node"] == [HILDA]
+        assert len(llm.calls) == 1
     finally:
         if release is not None and not release.done():
             release.set_result(None)

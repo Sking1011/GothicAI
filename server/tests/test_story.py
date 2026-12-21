@@ -300,9 +300,9 @@ async def test_story_patches_abort_on_loading_or_session_mid_call(method: str, r
             assert story.records(QUEST) == []
             assert story.records(NPC) == []
             if reset != "loading":
+                replays = [m for m in fake.graph if m.get("replace")]
+                assert len(replays) == 2 and replays[-1]["ops"] == []
                 assert store.patches("B") == []
-                assert len(fake.graph) == graph_before + 1
-                assert fake.graph[-1]["replace"] is True and fake.graph[-1]["ops"] == []
     finally:
         store.close()
 
@@ -338,7 +338,9 @@ async def test_make_failure_does_not_replay_onto_new_branch():
                 await task
             await asyncio.gather(*tuple(story._background), return_exceptions=True)
 
-            assert len(fake.graph) == graph_after_b
+            replays = [m for m in fake.graph if m.get("replace")]
+            assert len(replays) == 2 and replays[-1]["ops"] == []
+            assert len(fake.graph) == graph_after_b + 1
             assert story.ops() == []
             assert store.patches("A") == [json.dumps(HIDE)]
             assert store.patches("B") == []
@@ -380,5 +382,77 @@ async def test_replay_aborts_when_loading_or_session_arrives_mid_replay(reset: s
                 fake.release_npc.set_result(None)
                 await asyncio.gather(*tuple(story._background), return_exceptions=True)
                 assert len(fake.graph) == graph_after_c
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("method", ["apply", "make"])
+async def test_world_loaded_without_session_clears_loading_and_keeps_prior_aborted(method: str):
+    store = MemoryStore(":memory:")
+    fake = _DelayedPatchGame(branch="A")
+    quest_record = {"op": QUEST, "quest": {"id": "DIR_Q1"}}
+    try:
+        async with connected(fake) as link:
+            story = StoryPatches(link, store)
+            await _until(lambda: len(fake.graph) == 1 and story.branch == "A")
+
+            fake.hold_patch = True
+            fake.release_patch = asyncio.get_running_loop().create_future()
+            coro = story.apply(HIDE) if method == "apply" else story.make(quest_record, [HIDE])
+            task = asyncio.create_task(coro)
+            await fake.patch_started.wait()
+
+            await fake.send(type="loading")
+            await _until(lambda: story._loading)
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: not story._loading and link.world == "OLDWORLD.ZEN")
+
+            fake.release_patch.set_result(None)
+            with pytest.raises(GameError, match="session or world changed during patch"):
+                await task
+
+            assert store.patches("A") == []
+            assert story.ops() == []
+            assert story.records(QUEST) == []
+
+            await story.apply(HIDE)
+            await story.make({"op": QUEST, "quest": {"id": "DIR_Q2"}}, [HIDE_HILDA])
+            await fake.send(type="dialog_chosen", npc="BAU_950_LOBART", node="DIR_WOLVES", made=True)
+            await _until(
+                lambda: story.ops() == [HIDE, HIDE_HILDA, {"op": "told", "node": "DIR_WOLVES"}]
+            )
+            assert story.branch == "A" and len(story.records(QUEST)) == 1
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("method", ["apply", "make"])
+async def test_world_loaded_after_session_does_not_abort_in_flight_patch(method: str):
+    store = MemoryStore(":memory:")
+    fake = _DelayedPatchGame(branch="A")
+    quest_record = {"op": QUEST, "quest": {"id": "DIR_Q1"}}
+    try:
+        async with connected(fake) as link:
+            story = StoryPatches(link, store)
+            await _until(lambda: len(fake.graph) == 1 and story.branch == "A")
+
+            await fake.send(type="loading")
+            await fake.send(type="session", branch="B", parent="A", parent_seq=0, reason="load")
+            await _until(lambda: story.branch == "B" and not story._loading)
+
+            fake.hold_patch = True
+            fake.release_patch = asyncio.get_running_loop().create_future()
+            coro = story.apply(HIDE) if method == "apply" else story.make(quest_record, [HIDE])
+            task = asyncio.create_task(coro)
+            await fake.patch_started.wait()
+
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: link.world == "OLDWORLD.ZEN")
+
+            fake.release_patch.set_result(None)
+            await task
+
+            assert story.ops() == [HIDE]
+            assert len(story.records(QUEST)) == (1 if method == "make" else 0)
     finally:
         store.close()
