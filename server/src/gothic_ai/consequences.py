@@ -236,6 +236,7 @@ class LieConsequences:
             if not self._valid(token):
                 return
         updated: set[str] = set()
+        reopened: set[tuple[str, str]] = set()
         for fact in self.chronicle.facts("amends"):
             if not self._valid(token):
                 return
@@ -247,18 +248,30 @@ class LieConsequences:
             if quest in lies.found and quest not in lies.reopened | lies.made_good:
                 await self._second_chance(about, quest, token=token)
                 updated.add(about)
-        for npc in sorted(
+                reopened.add((about, quest))
+        npcs = sorted(
             {
                 script_symbol(str(f.get("npc") or ""))
                 for f in self.chronicle.facts("found_out")
                 if f.get("npc")
             }
             - {""}
-            - updated
-        ):
+        )
+        for npc in npcs:
             if not self._valid(token):
                 return
-            await self.update(npc, token=token)
+            for quest in sorted(self.lies(npc).second_chance):
+                if not self._valid(token):
+                    return
+                if (npc, quest) in reopened or quest not in self.graph.quests:
+                    continue
+                await self._done(npc, quest, token=token)
+                if not self._valid(token):
+                    return
+                if quest not in self.lies(npc).second_chance:
+                    updated.add(npc)
+            if npc not in updated and self._valid(token):
+                await self.update(npc, token=token)
 
     async def close(self) -> None:
         self._closed = True

@@ -584,6 +584,7 @@ async def test_world_reset_during_done_does_not_leak_to_branch_b(graph):
         chronicle.record(dict(AMENDS))
         await _until(lambda: chronicle.facts("quest_reopened") != [])
         await _until(lambda: len(chronicle.facts("lie_consequences")) == 2 and not lies._background)
+        fake.vars[QUEST] = 1
 
         seq_before_done = store.head("A")
         a_patches = store.patches("A")
@@ -599,8 +600,11 @@ async def test_world_reset_during_done_does_not_leak_to_branch_b(graph):
         replay_idx = await _switch_branch(
             fake, patches, chronicle, lies, branch="B", parent="A", parent_seq=seq_before_done
         )
+        await _until(lambda: not lies._background)
+
         fake.vars[QUEST] = 2
         fake.release_held.set_result(None)
+        await asyncio.sleep(0.02)
         await _until(lambda: not lies._background)
 
         assert chronicle.facts("lie_made_good") == []
@@ -910,5 +914,107 @@ async def test_session_resumes_unfinished_consequences_on_branch_load(graph):
         }
         fact = chronicle.facts("lie_consequences")[0]
         assert fact["halved"] is False and fact["second_chance"] == [QUEST]
+        assert len(dialogue.remembered) == 1
+        assert await lies.update(LOBART) == []
+
+
+async def test_world_loaded_resumes_interrupted_done_completion(graph):
+    fake = _SlowConsequencesGame(branch="A")
+    async with _consequences_env(fake, graph) as (link, _, _, chronicle, lies, _, _):
+        chronicle.record(dict(FOUND_OUT))
+        await _until(lambda: chronicle.facts("lie_consequences") != [])
+        chronicle.record(dict(AMENDS))
+        await _until(lambda: chronicle.facts("quest_reopened") != [])
+        await _until(lambda: len(chronicle.facts("lie_consequences")) == 2 and not lies._background)
+        fake.vars[QUEST] = 1
+        ops_before = len(_ops(fake))
+
+        fake.hold_msg = "story_state"
+        fake.release_held = asyncio.get_running_loop().create_future()
+        await fake.send(type="dialog_chosen", npc=LOBART, node=ENDING, made=False)
+        await fake.held_seen.wait()
+
+        await fake.send(type="loading")
+        await _until(lambda: lies._loading)
+        fake.vars[QUEST] = 2
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: chronicle.facts("lie_made_good") != [] and not lies._background)
+
+        fake.release_held.set_result(None)
+        await asyncio.sleep(0.02)
+        await _until(lambda: not lies._background)
+
+        assert not lies._loading and link.world == "OLDWORLD.ZEN"
+        assert len(chronicle.facts("lie_made_good")) == 1
+        assert len(chronicle.facts("lie_consequences")) == 3
+        assert lies.lies(LOBART).unbelieved == set()
+        assert len(_ops(fake)) == ops_before + 2
+        assert {(op["node"], op["steps"]) for op in _ops(fake)[ops_before:]} == {
+            (CLOTHES, None),
+            (ENDING, None),
+        }
+        assert await lies.update(LOBART) == []
+
+
+async def test_session_resumes_completed_second_chance_on_branch_load(graph):
+    store = MemoryStore(":memory:")
+    store.ensure_branch("A")
+    store.add_fact("A", json.dumps(FOUND_OUT, ensure_ascii=False))
+    store.add_fact("A", json.dumps(AMENDS, ensure_ascii=False))
+    store.add_fact(
+        "A",
+        json.dumps(
+            {"fact": "quest_reopened", "npc": LOBART, "name": "Лобарт", "quest": QUEST},
+            ensure_ascii=False,
+        ),
+    )
+    clothes_patched = rewrite(CLOTHES_INFO, {QUEST}, halve=False)
+    assert clothes_patched is not None
+    ending_patched = strip_reward(ENDING_INFO, {GOLD_CHOICE})
+    assert ending_patched is not None
+    store.add_patch(
+        "A",
+        json.dumps(
+            {"op": "program", "node": CLOTHES, "part": "information", "steps": clothes_patched[0]},
+            ensure_ascii=False,
+        ),
+    )
+    store.add_patch(
+        "A",
+        json.dumps(
+            {"op": "program", "node": ENDING, "part": "information", "steps": ending_patched},
+            ensure_ascii=False,
+        ),
+    )
+
+    fake = FakeGame(branch=None)
+    async with _consequences_env(fake, graph, store=store) as (_, _, patches, chronicle, lies, dialogue, _):
+        assert patches.branch is None and chronicle.branch is None
+        fake.vars[QUEST] = 2
+
+        await fake.send(type="session", branch="A", reason="load")
+        await _until(
+            lambda: (
+                len(chronicle.facts("lie_made_good")) == 1
+                and len(chronicle.facts("lie_consequences")) == 1
+                and not lies._background
+            )
+        )
+
+        assert patches.branch == "A" and chronicle.branch == "A"
+        fact = chronicle.facts("lie_consequences")[0]
+        assert (fact["quests"], fact["halved"], fact["second_chance"]) == ([], False, [])
+        non_replay_ops = [
+            op
+            for m in fake.graph
+            if not m.get("replace")
+            for op in m["ops"]
+            if op.get("op") == "program"
+        ]
+        assert {(op["node"], op["steps"]) for op in non_replay_ops} == {
+            (CLOTHES, None),
+            (ENDING, None),
+        }
+        assert lies.lies(LOBART).unbelieved == set()
         assert len(dialogue.remembered) == 1
         assert await lies.update(LOBART) == []
