@@ -220,6 +220,46 @@ class LieConsequences:
         self._seen_world_gen = self.link.world_generation
         self._cancel_background()
 
+    def _schedule_reconcile(self) -> None:
+        token = self._token()
+        if self._valid(token):
+            self._spawn(self._reconcile(token))
+
+    async def _reconcile(self, token: Token) -> None:
+        if not self._valid(token):
+            return
+        if self.patches._background:
+            await asyncio.gather(
+                *(asyncio.shield(task) for task in tuple(self.patches._background)),
+                return_exceptions=True,
+            )
+            if not self._valid(token):
+                return
+        updated: set[str] = set()
+        for fact in self.chronicle.facts("amends"):
+            if not self._valid(token):
+                return
+            about = script_symbol(str(fact.get("about") or ""))
+            quest = script_symbol(str(fact.get("quest") or ""))
+            if not about or not quest or quest not in self.graph.quests:
+                continue
+            lies = self.lies(about)
+            if quest in lies.found and quest not in lies.reopened | lies.made_good:
+                await self._second_chance(about, quest, token=token)
+                updated.add(about)
+        for npc in sorted(
+            {
+                script_symbol(str(f.get("npc") or ""))
+                for f in self.chronicle.facts("found_out")
+                if f.get("npc")
+            }
+            - {""}
+            - updated
+        ):
+            if not self._valid(token):
+                return
+            await self.update(npc, token=token)
+
     async def close(self) -> None:
         self._closed = True
         self._world += 1
@@ -256,9 +296,11 @@ class LieConsequences:
                 self._reset_world(loading=True)
             case Session():
                 self._reset_world(loading=False)
+                self._schedule_reconcile()
             case WorldLoaded():
                 if self._loading or self._seen_world_gen != self.link.world_generation:
                     self._reset_world(loading=False)
+                    self._schedule_reconcile()
             case DialogChosen(made=False):
                 # the quest's ending, played on the second chance: done for real?
                 token = self._token()
