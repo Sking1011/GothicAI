@@ -1143,6 +1143,15 @@ endif()
   add_custom_target(check-bowdraw-rig
     COMMAND $<TARGET_FILE:gothic-bowdraw-rig-contract>
     DEPENDS gothic-bowdraw-rig-contract USES_TERMINAL)
+  # Shared immutable HitZones BaseModel & bounded FittedRadii caches on Skeleton + on-demand coverage: footprint, zero-alloc invariants, ABA-safety, eviction, concurrency, parity & 1k/10k NPC benchmarks; no game data.
+  add_executable(gothic-hitzones-shared-cache-contract EXCLUDE_FROM_ALL tests/hitzones_shared_cache_contract.cpp)
+  target_link_libraries(gothic-hitzones-shared-cache-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-hitzones-shared-cache-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-hitzones-shared-cache
+    COMMAND $<TARGET_FILE:gothic-hitzones-shared-cache-contract>
+    DEPENDS gothic-hitzones-shared-cache-contract USES_TERMINAL)
   # Shared immutable Gaze::Rig, Flinch::Rig, Lean::Rig, Aim::Rig & QuiverHand::Rig on Skeleton: footprint, zero-alloc warm bind/copy/Pose rebind, concurrency, parity & paired latency; no game data.
   add_executable(gothic-small-rigs-contract EXCLUDE_FROM_ALL tests/small_rigs_contract.cpp)
   target_link_libraries(gothic-small-rigs-contract PRIVATE OpenGothic AiBridge)

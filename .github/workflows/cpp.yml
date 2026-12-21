@@ -173,6 +173,7 @@ jobs:
             gothic-aimwalk-contract \
             gothic-bowdraw-rig-contract \
             gothic-bowdraw-contract \
+            gothic-hitzones-shared-cache-contract \
             gothic-small-rigs-contract \
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
@@ -273,6 +274,7 @@ jobs:
             gothic-aimwalk-contract
             gothic-bowdraw-rig-contract
             gothic-bowdraw-contract
+            gothic-hitzones-shared-cache-contract
             gothic-small-rigs-contract
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract

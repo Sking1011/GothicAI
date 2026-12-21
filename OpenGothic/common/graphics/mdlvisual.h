@@ -377,6 +377,8 @@ class MdlVisual final {
     // the skin's matrices from Gothic's world ones bones[n]: the rig's solved into rig, else bones; count - their count
     const Tempest::Matrix4x4* skinOf(const Tempest::Matrix4x4* bones, size_t n, std::vector<Tempest::Matrix4x4>& rig,
                                      size_t& count) const;
+    void collectHitZoneShapes(std::vector<HitZones::Shape>& shape, std::vector<std::vector<Tempest::Vec3>>& byNode,
+                              bool zeroHands) const;
     void setSlotAttachment(MeshObjects::Mesh&& itm, std::string_view bone);
 
     void bind(MeshAttach& slot, MeshObjects::Mesh&&   itm, std::string_view bone);
@@ -492,4 +494,5 @@ class MdlVisual final {
     friend bool TestBench::ragdollBodyDrawable(const Npc& npc);
     friend struct MeshGltfTest;
     friend struct NpcDefinitionContract;
+    friend struct HitZonesSharedCacheContract;
   };
