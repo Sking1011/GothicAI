@@ -254,6 +254,8 @@ class Pose final {
       BodyState state = BS_NONE;
       };
     auto               combatLayers(uint64_t tickCount) const -> std::vector<CombatLayer>;
+    size_t             combatLayerCount() const noexcept { return lay.size(); }
+    CombatLayer        combatLayer(size_t index, uint64_t tickCount) const;
     size_t             logicalLayerCount() const { return lay.size(); }
     bool               isRotationLayer(const Animation::Sequence* sequence) const { return sequence!=nullptr && rotation==sequence; }
     CombatLayer        logicalLayer(size_t index) const;

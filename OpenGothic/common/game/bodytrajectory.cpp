@@ -130,8 +130,14 @@ int label(int primitive) {
     default: return -1;
     }
   }
+void captureCombatLayers(const Pose& pose,uint64_t now,std::vector<Pose::CombatLayer>& out) {
+  const size_t count=pose.combatLayerCount();
+  out.resize(count);
+  for(size_t i=0;i<count;++i)
+    out[i]=pose.combatLayer(i,now);
+  }
 enum class Completion { Pending, Finished, Replaced };
-Completion classify(const Active& active,const std::vector<Pose::CombatLayer>& layers,uint64_t now,
+Completion classify(const Active& active,const Pose& pose,uint64_t now,
                     bool waitGate,bool focus5) {
   if(!active.started) return Completion::Pending;
   if(active.action==1) return active.consumed ? Completion::Finished : Completion::Pending;
@@ -140,13 +146,21 @@ Completion classify(const Active& active,const std::vector<Pose::CombatLayer>& l
     return !waitGate ? Completion::Finished : Completion::Pending;
   if(!active.consumed) return Completion::Pending;
   bool unfinished=false,replacedEarly=false;
+  const size_t layerCount=pose.combatLayerCount();
   for(const auto& original:active.layers) {
     if(!original.sequence) continue;
-    const auto current=std::find_if(layers.begin(),layers.end(),[&](const Pose::CombatLayer& layer) {
-      return layer.sequence==original.sequence && layer.origin==original.origin && layer.combination==original.combination;
-      });
-    if(current!=layers.end()) {
-      if(!current->sequence->isFinished(current->time,current->start,active.comboLength)) unfinished=true;
+    bool matched=false;
+    Pose::CombatLayer current{};
+    for(size_t i=0;i<layerCount;++i) {
+      const auto layer=pose.combatLayer(i,now);
+      if(layer.sequence==original.sequence && layer.origin==original.origin && layer.combination==original.combination) {
+        matched=true;
+        current=layer;
+        break;
+        }
+      }
+    if(matched) {
+      if(!current.sequence->isFinished(current.time,current.start,active.comboLength)) unfinished=true;
       } else {
       const auto predicted=now<=original.start ? now : original.start+uint64_t(double(now-original.start)*double(original.speed));
       if(!original.sequence->isFinished(predicted,original.start,active.comboLength)) replacedEarly=true;
@@ -222,13 +236,13 @@ void BodyTrajectory::beginNativeImpl(Npc& npc,int intent,int effective,uint64_t 
   if(existing!=s.active.end() && existing->second.entry==entrySerial && existing->second.effective==effective) {
     auto& active=existing->second;
     active.beforePose=npc.combatPoseIdentity(); active.currentPose=active.beforePose; active.beforePosition=npc.position(); active.beforeYaw=npc.rotation();
-    active.beforeWait=npc.faiWaitTime; active.beforeLayers=npc.visual.pose().combatLayers(npc.world().tickCount());
+    active.beforeWait=npc.faiWaitTime; captureCombatLayers(npc.visual.pose(),npc.world().tickCount(),active.beforeLayers);
     return;
     }
   if(existing!=s.active.end()) {
     existing->second.currentPose=npc.combatPoseIdentity();
     const auto focus=npc.target()!=nullptr && npc.fghAlgo.isInFocusAngle(npc,*npc.target(),5.f);
-    const auto completion=classify(existing->second,npc.visual.pose().combatLayers(npc.world().tickCount()),
+    const auto completion=classify(existing->second,npc.visual.pose(),
                                    npc.world().tickCount(),npc.bodyObservationState().faiGate,focus);
     if(completion==Completion::Finished)
       execution(existing->second,"completed",completedReason(existing->second));
@@ -254,7 +268,7 @@ void BodyTrajectory::beginNativeImpl(Npc& npc,int intent,int effective,uint64_t 
   active.valid=action>0 && resolver.eligible && resolver.targetValid && mask[size_t(action)];
   active.beforePose=npc.combatPoseIdentity(); active.beforePosition=npc.position(); active.beforeYaw=npc.rotation(); active.beforeWait=npc.faiWaitTime;
   active.currentPose=active.beforePose;
-  active.beforeLayers=npc.visual.pose().combatLayers(npc.world().tickCount());
+  captureCombatLayers(npc.visual.pose(),npc.world().tickCount(),active.beforeLayers);
   auto row=object(); identity(row,npc); str(row,"kind","decision"); str(row,"source","native");
   u(row,"decision_id",active.decision); u(row,"execution_id",active.execution); u(row,"observation_record_seq",observationRecord);
   u(row,"entry_serial",entrySerial); u(row,"parent_choice_id",parentChoice); i(row,"parent_fai_instruction",parentInstruction);
@@ -275,7 +289,10 @@ void BodyTrajectory::nativeAfterAttemptImpl(Npc& npc) {
   const auto after=npc.combatPoseIdentity();
   if(after==active.beforePose && npc.position()==active.beforePosition && npc.rotation()==active.beforeYaw && npc.faiWaitTime<=active.beforeWait) return;
   active.started=true; active.startedPose=after; active.comboLength=npc.visual.pose().comboLength();
-  for(const auto& layer:npc.visual.pose().combatLayers(npc.world().tickCount())) {
+  const auto& pose=npc.visual.pose();
+  const auto now=npc.world().tickCount();
+  for(size_t i=0,n=pose.combatLayerCount();i<n;++i) {
+    const auto layer=pose.combatLayer(i,now);
     const auto old=std::find_if(active.beforeLayers.begin(),active.beforeLayers.end(),[&](const Pose::CombatLayer& prior) {
       return prior.sequence==layer.sequence && prior.origin==layer.origin && prior.combination==layer.combination && prior.state==layer.state;
       });
@@ -305,7 +322,7 @@ void BodyTrajectory::postStepImpl() {
       if(active.consumed) { execution(active,"cancelled","consumed_without_start",false,false); it=s.active.erase(it); continue; }
       ++it; continue;
       }
-    const auto completion=classify(active,npc.visual.pose().combatLayers(now),now,npc.bodyObservationState().faiGate,
+    const auto completion=classify(active,npc.visual.pose(),now,npc.bodyObservationState().faiGate,
                                    npc.fghAlgo.isInFocusAngle(npc,*target,5.f));
     if(completion!=Completion::Pending) {
       const bool replaced=completion==Completion::Replaced;
