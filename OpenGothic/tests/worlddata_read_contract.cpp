@@ -592,85 +592,6 @@ template<> const std::vector<std::pair<AlphaFunction, const char*>>& enumNames<A
   return names;
   }
 
-template<> const std::vector<std::pair<ObjectType, const char*>>& enumNames<ObjectType>() {
-  static const std::vector<std::pair<ObjectType, const char*>> names = {
-    {ObjectType::zCVob, "zCVob"},
-    {ObjectType::zCVobLevelCompo, "zCVobLevelCompo"},
-    {ObjectType::oCItem, "oCItem"},
-    {ObjectType::oCNpc, "oCNpc"},
-    {ObjectType::zCMoverController, "zCMoverController"},
-    {ObjectType::zCVobScreenFX, "zCVobScreenFX"},
-    {ObjectType::zCVobStair, "zCVobStair"},
-    {ObjectType::zCPFXController, "zCPFXController"},
-    {ObjectType::zCVobAnimate, "zCVobAnimate"},
-    {ObjectType::zCVobLensFlare, "zCVobLensFlare"},
-    {ObjectType::zCVobLight, "zCVobLight"},
-    {ObjectType::zCVobSpot, "zCVobSpot"},
-    {ObjectType::zCVobStartpoint, "zCVobStartpoint"},
-    {ObjectType::zCMessageFilter, "zCMessageFilter"},
-    {ObjectType::zCCodeMaster, "zCCodeMaster"},
-    {ObjectType::zCTriggerWorldStart, "zCTriggerWorldStart"},
-    {ObjectType::zCCSCamera, "zCCSCamera"},
-    {ObjectType::zCCamTrj_KeyFrame, "zCCamTrj_KeyFrame"},
-    {ObjectType::oCTouchDamage, "oCTouchDamage"},
-    {ObjectType::zCTriggerUntouch, "zCTriggerUntouch"},
-    {ObjectType::zCEarthquake, "zCEarthquake"},
-    {ObjectType::oCMOB, "oCMOB"},
-    {ObjectType::oCMobInter, "oCMobInter"},
-    {ObjectType::oCMobBed, "oCMobBed"},
-    {ObjectType::oCMobFire, "oCMobFire"},
-    {ObjectType::oCMobLadder, "oCMobLadder"},
-    {ObjectType::oCMobSwitch, "oCMobSwitch"},
-    {ObjectType::oCMobWheel, "oCMobWheel"},
-    {ObjectType::oCMobContainer, "oCMobContainer"},
-    {ObjectType::oCMobDoor, "oCMobDoor"},
-    {ObjectType::zCTrigger, "zCTrigger"},
-    {ObjectType::zCTriggerList, "zCTriggerList"},
-    {ObjectType::oCTriggerScript, "oCTriggerScript"},
-    {ObjectType::oCTriggerChangeLevel, "oCTriggerChangeLevel"},
-    {ObjectType::oCCSTrigger, "oCCSTrigger"},
-    {ObjectType::zCMover, "zCMover"},
-    {ObjectType::zCVobSound, "zCVobSound"},
-    {ObjectType::zCVobSoundDaytime, "zCVobSoundDaytime"},
-    {ObjectType::oCZoneMusic, "oCZoneMusic"},
-    {ObjectType::oCZoneMusicDefault, "oCZoneMusicDefault"},
-    {ObjectType::zCZoneZFog, "zCZoneZFog"},
-    {ObjectType::zCZoneZFogDefault, "zCZoneZFogDefault"},
-    {ObjectType::zCZoneVobFarPlane, "zCZoneVobFarPlane"},
-    {ObjectType::zCZoneVobFarPlaneDefault, "zCZoneVobFarPlaneDefault"},
-    {ObjectType::ignored, "ignored"},
-    {ObjectType::unknown, "unknown"},
-    {ObjectType::oCNpcTalent, "oCNpcTalent"},
-    {ObjectType::zCEventManager, "zCEventManager"},
-    {ObjectType::zCDecal, "zCDecal"},
-    {ObjectType::zCMesh, "zCMesh"},
-    {ObjectType::zCProgMeshProto, "zCProgMeshProto"},
-    {ObjectType::zCParticleFX, "zCParticleFX"},
-    {ObjectType::zCAICamera, "zCAICamera"},
-    {ObjectType::zCModel, "zCModel"},
-    {ObjectType::zCMorphMesh, "zCMorphMesh"},
-    {ObjectType::oCAIHuman, "oCAIHuman"},
-    {ObjectType::oCAIVobMove, "oCAIVobMove"},
-    {ObjectType::oCCSPlayer, "oCCSPlayer"},
-    {ObjectType::zCSkyControler_Outdoor, "zCSkyControler_Outdoor"},
-    {ObjectType::oCWorld, "oCWorld"},
-    {ObjectType::zCWayNet, "zCWayNet"},
-    {ObjectType::zCWaypoint, "zCWaypoint"},
-    {ObjectType::zCMaterial, "zCMaterial"},
-    {ObjectType::oCSavegameInfo, "oCSavegameInfo"},
-    {ObjectType::oCCSManager, "oCCSManager"},
-    {ObjectType::zCCSPoolItem, "zCCSPoolItem"},
-    {ObjectType::zCCSBlock, "zCCSBlock"},
-    {ObjectType::zCCutscene, "zCCutscene"},
-    {ObjectType::zCCSCutsceneContext, "zCCSCutsceneContext"},
-    {ObjectType::oCMsgConversation, "oCMsgConversation"},
-    {ObjectType::zCCSAtomicBlock, "zCCSAtomicBlock"},
-    {ObjectType::zCCSLib, "zCCSLib"},
-    {ObjectType::zCCSProps, "zCCSProps"},
-    };
-  return names;
-  }
-
 template<> const std::vector<std::pair<BspTreeType, const char*>>& enumNames<BspTreeType>() {
   static const std::vector<std::pair<BspTreeType, const char*>> names = {
     {BspTreeType::INDOOR, "INDOOR"},
@@ -2538,11 +2459,12 @@ void testParityAllTypesAndKinds() {
     WorldData::writeZen(original, zenPath);
     const auto bytes    = gothicglb::readFile(zenPath);
     const auto baseZen  = Baseline::parseZen(bytes, "all_types.zen.json");
+    const auto baseFile = Baseline::readZen(zenPath);
     const auto actZen   = WorldData::parseZen(bytes, "all_types.zen.json");
     const auto actFile  = WorldData::readZen(zenPath);
     CHECK(WorldData::compareZen(original, actZen).empty());
     CHECK(WorldData::compareZen(baseZen, actZen).empty());
-    CHECK(WorldData::compareZen(baseZen, actFile).empty());
+    CHECK(WorldData::compareZen(baseFile, actFile).empty());
   }
 
   // Cameras ZEN
