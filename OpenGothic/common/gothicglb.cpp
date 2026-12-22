@@ -24,16 +24,26 @@ std::string bytesToUtf8(std::string_view s) {
   }
 
 std::string utf8ToBytes(std::string_view s) {
+  size_t firstNonAscii = 0;
+  while(firstNonAscii<s.size() && static_cast<unsigned char>(s[firstNonAscii])<0x80u)
+    ++firstNonAscii;
+  if(firstNonAscii==s.size())
+    return std::string(s);
+
   std::string out;
-  for(size_t i=0; i<s.size(); ++i) {
+  if(firstNonAscii>15u || s.size()>30u)
+    out.reserve(s.size());
+  out.append(s.data(),firstNonAscii);
+
+  for(size_t i=firstNonAscii; i<s.size(); ++i) {
     const auto c = static_cast<unsigned char>(s[i]);
-    if(c<0x80) {
+    if(c<0x80u) {
       out.push_back(char(c));
       continue;
       }
-    if((c&0xE0)==0xC0 && i+1<s.size()) {
+    if((c&0xE0u)==0xC0u && i+1<s.size()) {
       const unsigned cp = ((c&0x1Fu)<<6) | (static_cast<unsigned char>(s[i+1])&0x3Fu);
-      if(cp<0x100) {
+      if(cp<0x100u) {
         out.push_back(char(cp));
         ++i;
         continue;

@@ -42,19 +42,25 @@ void reportMissingDodgeAnimation(const std::string& name) {
 namespace NpcMelee {
 
 std::optional<Pose::CombatLayer> meleeParadeLayer(const Pose& pose, uint64_t now) {
+  if(!pose.hasState(BS_PARADE))
+    return std::nullopt;
   // A dodge plays in BS_PARADE, as the jump back does, but it is no parade even with a defence window
-  for(const auto& layer:pose.combatLayers(now))
+  for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+    const auto layer = pose.combatLayer(i,now);
     if(layer.state==BS_PARADE && !pose.seqData(layer.sequence).defWindow.empty() &&
        !MeleeDodge::parseAnimation(layer.sequence->name))
       return layer;
+    }
   return std::nullopt;
   }
 
 std::string meleeStaminaIdentity(const Pose& pose, uint64_t now) {
   auto result = std::to_string(pose.comboLength());
-  for(const auto& layer:pose.combatLayers(now))
+  for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+    const auto layer = pose.combatLayer(i,now);
     result += "|" + layer.sequence->name + ":" + std::to_string(layer.origin) + ":" +
               std::to_string(layer.combination);
+    }
   return result;
   }
 
@@ -121,7 +127,9 @@ bool Npc::hasMeleeSuperArmor() const {
     return MeleeCharge::superArmor(true,false,0,0);
   if(isMeleeChargeReleasing()) {
     const auto& pose = visual.pose();
-    for(const auto& layer:pose.combatLayers(owner.tickCount())) {
+    const auto now = owner.tickCount();
+    for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+      const auto layer = pose.combatLayer(i,now);
       const auto& defHitEnd = pose.seqData(layer.sequence).defHitEnd;
       if(layer.sequence->name=="T_1HCHARGEHIT" && !defHitEnd.empty())
         return MeleeCharge::superArmor(false,true,layer.time-layer.start,defHitEnd.back());
@@ -139,17 +147,21 @@ bool Npc::hasMeleeSuperArmor() const {
   const auto* mesh = Resources::loadMesh(item->handle().visual);
   if(mesh==nullptr || mesh->bbox()[0].x>=-4.f)
     throw std::runtime_error("Melee super armor requires a weapon mesh extending along local -X");
+  const auto& pose = visual.pose();
+  if(!meleeDownStrike && !pose.isAttackAnim())
+    return false;
   const float length = -mesh->bbox()[0].x;
   const auto extent = mesh->bbox()[1]-mesh->bbox()[0];
   const bool normalY = extent.y<=extent.z;
   const auto now = owner.tickCount();
-  for(const auto& layer:visual.pose().combatLayers(now)) {
+  for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+    const auto layer = pose.combatLayer(i,now);
     if(!layer.sequence->isAttackAnim() && !(meleeDownStrike && isFinishSequence(*layer.sequence)))
       continue;
     cacheMeleeShadowWindows(layer.sequence,length,normalY);
-    const bool effectiveXsoma = visual.pose().usesXsomaSidecars();
+    const bool effectiveXsoma = pose.usesXsomaSidecars();
     const MeleeShadow::Window* selected = nullptr;
-    const auto combo = uint32_t(visual.pose().comboLength());
+    const auto combo = uint32_t(pose.comboLength());
     for(const auto& window:meleeShadow->windows)
       if(window.sequence==layer.sequence && window.length==length && window.normalY==normalY &&
          window.xsomaBackend==effectiveXsoma &&
@@ -465,10 +477,13 @@ std::optional<Npc::MeleeDodgeLayer> Npc::meleeDodgeLayer() const {
   const auto& pose = visual.pose();
   if(!Settings::physicsFlags().meleeDodge || !pose.hasState(BS_PARADE))
     return std::nullopt;
-  for(const auto& layer:pose.combatLayers(owner.tickCount()))
+  const auto now = owner.tickCount();
+  for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+    const auto layer = pose.combatLayer(i,now);
     if(layer.state==BS_PARADE)
       if(auto move = MeleeDodge::parseAnimation(layer.sequence->name))
         return MeleeDodgeLayer{*move,layer.origin};
+    }
   return std::nullopt;
   }
 
@@ -605,7 +620,9 @@ void Npc::tickMeleeAiSpecial() {
         meleeAiChargeTurn += std::abs(std::remainder(angle-meleeAiChargeYaw,360.f));
         meleeAiChargeYaw = angle;
         const auto& pose = visual.pose();
-        for(const auto& layer:pose.combatLayers(owner.tickCount())) {
+        const auto now = owner.tickCount();
+        for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+          const auto layer = pose.combatLayer(i,now);
           const auto& defHitEnd = pose.seqData(layer.sequence).defHitEnd;
           if(layer.sequence->name=="T_1HCHARGEHIT" && !defHitEnd.empty())
             active |= layer.time-layer.start<=defHitEnd.back();
@@ -961,9 +978,15 @@ bool Npc::meleeDodge(MeleeDodge::Direction direction) {
   // a dodge pressed in a jump back, a blow's swing or a stumble is refused as by any transition that holds.
   bool fromParade = false;
   const auto& pose = visual.pose();
-  for(const auto& layer:pose.combatLayers(now))
-    if(layer.state==BS_PARADE && MeleeDodge::cutsParade(layer.sequence->name,!pose.seqData(layer.sequence).defWindow.empty()))
-      fromParade = true;
+  if(pose.hasState(BS_PARADE)) {
+    for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+      const auto layer = pose.combatLayer(i,now);
+      if(layer.state==BS_PARADE && MeleeDodge::cutsParade(layer.sequence->name,!pose.seqData(layer.sequence).defWindow.empty())) {
+        fromParade = true;
+        break;
+        }
+      }
+    }
   const auto* sq     = visual.startAnimAndGet(*this,chosen->name,0,BS_PARADE,fromParade || isMeleeCharging());
   if(sq==nullptr || before==meleeStaminaIdentity(visual.pose(),now)) {
     meleeDodgeNote(dir+", armour "+armour+", "+moveText+": not taken, playing "+visual.pose().animNames(),

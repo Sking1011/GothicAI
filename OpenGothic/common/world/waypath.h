@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 class WayPoint;
@@ -13,6 +14,7 @@ class WayPath final {
     void save(Serialize& fout);
 
     void add(const WayPoint& p){ dat.push_back(&p); }
+    void reserve(size_t n);
     void clear();
     void reverse();
 
@@ -21,5 +23,6 @@ class WayPath final {
     const WayPoint* last()  const;
 
   private:
+    friend struct WayMatrixContract;
     std::vector<const WayPoint*> dat;
   };

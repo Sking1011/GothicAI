@@ -980,6 +980,16 @@ endif()
   add_executable(gothic-worlddata-contract EXCLUDE_FROM_ALL tests/worlddata_contract.cpp)
   target_link_libraries(gothic-worlddata-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   target_include_directories(gothic-worlddata-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  # Asset-free WorldData::read / parseZen & gothicglb::utf8ToBytes parity, error-parity, allocation & A/B/B/A benchmark contract.
+  add_executable(gothic-worlddata-read-contract EXCLUDE_FROM_ALL tests/worlddata_read_contract.cpp)
+  target_link_libraries(gothic-worlddata-read-contract PRIVATE gothic-base-runtime)
+  target_include_directories(gothic-worlddata-read-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-worlddata-read-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-worlddata-read
+    COMMAND $<TARGET_FILE:gothic-worlddata-read-contract>
+    DEPENDS gothic-worlddata-read-contract USES_TERMINAL)
   add_executable(gothic-wayheights-contract EXCLUDE_FROM_ALL tests/wayheights_contract.cpp)
   target_link_libraries(gothic-wayheights-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   add_executable(gothic-settings-test EXCLUDE_FROM_ALL tests/settings_test.cpp)
@@ -1216,6 +1226,15 @@ endif()
   add_custom_target(check-pose-animblend-lazy
     COMMAND $<TARGET_FILE:gothic-pose-animblend-lazy-contract>
     DEPENDS gothic-pose-animblend-lazy-contract USES_TERMINAL)
+  # Zero-allocation Pose::combatLayerCount() / Pose::combatLayer(): bit-for-bit parity vs combatLayers(), caller equivalence, 0-alloc assertions & paired before/after benchmark; no game data.
+  add_executable(gothic-pose-combat-layers-contract EXCLUDE_FROM_ALL tests/pose_combat_layers_contract.cpp)
+  target_link_libraries(gothic-pose-combat-layers-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-pose-combat-layers-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-pose-combat-layers
+    COMMAND $<TARGET_FILE:gothic-pose-combat-layers-contract>
+    DEPENDS gothic-pose-combat-layers-contract USES_TERMINAL)
   # Thread-safe O(1) Animation lookup indices (seqIndex/askIndex/aliasTargets) & zero-alloc AnimationSolver formatting; no game data.
   add_executable(gothic-animation-lookup-contract EXCLUDE_FROM_ALL tests/animation_lookup_contract.cpp)
   target_link_libraries(gothic-animation-lookup-contract PRIVATE engine-platform)
@@ -1436,6 +1455,17 @@ add_custom_target(check-world-spaceindex
   COMMAND $<TARGET_FILE:gothic-world-spaceindex-contract>
   DEPENDS gothic-world-spaceindex-contract USES_TERMINAL)
 
+# WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
+add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
+target_link_libraries(gothic-world-waymatrix-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-waymatrix-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-waymatrix-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-waymatrix
+  COMMAND $<TARGET_FILE:gothic-world-waymatrix-contract>
+  DEPENDS gothic-world-waymatrix-contract USES_TERMINAL)
+
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
 target_link_libraries(gothic-modkit-v2-contract PRIVATE OpenGothic)
@@ -1610,4 +1640,12 @@ include(cmake/EngineLayerGuard.cmake)
 include(cmake/EnginePlatform.cmake)
 # Society and Modkit Luau runtime belong to the RPG layer and the platform must not inherit them.
 include(cmake/EngineRpg.cmake)
+if(TEMPEST_BUILD_AUDIO)
+  add_subdirectory(lib/opus)
+  if(TARGET engine-rpg)
+    target_link_libraries(engine-rpg PRIVATE music-opus)
+  else()
+    target_link_libraries(OpenGothic music-opus)
+  endif()
+endif()
 include(cmake/Island.cmake)

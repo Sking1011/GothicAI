@@ -177,6 +177,7 @@ jobs:
             gothic-small-rigs-contract \
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
+            gothic-pose-combat-layers-contract \
             gothic-animation-lookup-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
@@ -199,6 +200,8 @@ jobs:
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
             gothic-world-spaceindex-contract \
+            gothic-world-waymatrix-contract \
+            gothic-worlddata-read-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -281,6 +284,7 @@ jobs:
             gothic-small-rigs-contract
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract
+            gothic-pose-combat-layers-contract
             gothic-animation-lookup-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
@@ -303,6 +307,8 @@ jobs:
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract
             gothic-world-spaceindex-contract
+            gothic-world-waymatrix-contract
+            gothic-worlddata-read-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
