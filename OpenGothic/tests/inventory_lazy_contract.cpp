@@ -32,6 +32,7 @@
 #include <array>
 #include <atomic>
 #include <cassert>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -54,6 +55,9 @@
 
 #if defined(_WIN32)
 #include <malloc.h>
+#include <random>
+#else
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -982,9 +986,69 @@ namespace {
 
 struct TempDirGuard final {
   fs::path path;
-  ~TempDirGuard() {
-    std::error_code ec;
-    fs::remove_all(path, ec);
+
+  TempDirGuard() = default;
+  explicit TempDirGuard(fs::path p) noexcept : path(std::move(p)) {}
+  TempDirGuard(const TempDirGuard&)            = delete;
+  TempDirGuard& operator=(const TempDirGuard&) = delete;
+  TempDirGuard(TempDirGuard&& other) noexcept : path(std::move(other.path)) {
+    other.path.clear();
+    }
+  TempDirGuard& operator=(TempDirGuard&& other) noexcept {
+    if(this != &other) {
+      cleanup();
+      path = std::move(other.path);
+      other.path.clear();
+      }
+    return *this;
+    }
+  ~TempDirGuard() { cleanup(); }
+
+  void cleanup() noexcept {
+    if(path.empty())
+      return;
+    std::error_code       ec;
+    const fs::file_status st = fs::symlink_status(path, ec);
+    if(!ec && fs::is_directory(st) && !fs::is_symlink(st))
+      fs::remove_all(path, ec);
+    path.clear();
+    }
+
+  static TempDirGuard create() {
+    const fs::path base = fs::temp_directory_path();
+#if !defined(_WIN32)
+    std::string       tmpl = (base / "gothic_inventory_lazy_contract_XXXXXX").string();
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    char* created = ::mkdtemp(buf.data());
+    if(created == nullptr)
+      throw std::runtime_error(std::string("mkdtemp failed: ") + std::strerror(errno));
+    fs::path p(created);
+#else
+    std::random_device rd;
+    fs::path           p;
+    bool               ok = false;
+    for(int attempt = 0; attempt < 64; ++attempt) {
+      const uint64_t  suffix = (static_cast<uint64_t>(rd()) << 32) ^ static_cast<uint64_t>(rd());
+      fs::path        cand   = base / ("gothic_inventory_lazy_contract_" + std::to_string(suffix));
+      std::error_code ec;
+      if(fs::create_directory(cand, ec)) {
+        p  = std::move(cand);
+        ok = true;
+        break;
+        }
+      }
+    if(!ok)
+      throw std::runtime_error("Failed to create unique temporary test directory");
+#endif
+    std::error_code       ec;
+    const fs::file_status st = fs::symlink_status(p, ec);
+    if(ec || !fs::is_directory(st) || fs::is_symlink(st)) {
+      if(!ec && fs::is_directory(st) && !fs::is_symlink(st))
+        fs::remove_all(p, ec);
+      throw std::runtime_error("Created temp workspace is not a real directory");
+      }
+    return TempDirGuard(std::move(p));
     }
   };
 
@@ -1060,11 +1124,43 @@ asset::WorldMesh buildMeadowMesh() {
   }
 
 void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) {
-  std::error_code ec;
-  fs::remove_all(outDir, ec);
-  fs::create_directories(outDir);
-  fs::copy(repoRoot / "mods" / "examples" / "empty_game", outDir,
-           fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+  std::error_code       ec;
+  const fs::file_status outSt = fs::symlink_status(outDir, ec);
+  if(ec || !fs::is_directory(outSt) || fs::is_symlink(outSt))
+    throw std::runtime_error("Invalid temporary workspace directory: " + outDir.string());
+
+  auto ensureNotSymlink = [](const fs::path& p) {
+    std::error_code       stEc;
+    const fs::file_status st = fs::symlink_status(p, stEc);
+    if(!stEc && fs::is_symlink(st))
+      throw std::runtime_error("Refusing symlink path in test workspace: " + p.string());
+    };
+
+  const fs::path srcDir = repoRoot / "mods" / "examples" / "empty_game";
+  ensureNotSymlink(srcDir);
+  for(const auto& entry : fs::recursive_directory_iterator(srcDir, fs::directory_options::skip_permission_denied)) {
+    if(entry.is_symlink())
+      throw std::runtime_error("Refusing symlink in empty_game template: " + entry.path().string());
+    }
+
+  fs::copy(srcDir, outDir, fs::copy_options::recursive | fs::copy_options::skip_symlinks, ec);
+  if(ec)
+    throw std::runtime_error("Failed to copy empty_game template: " + ec.message());
+
+  const fs::path dataDir = outDir / "data";
+  ensureNotSymlink(dataDir);
+  if(!fs::exists(dataDir, ec)) {
+    if(ec)
+      throw std::runtime_error("Failed to inspect data directory: " + ec.message());
+    if(!fs::create_directories(dataDir, ec) || ec)
+      throw std::runtime_error("Failed to create data directory: " + ec.message());
+    }
+  const fs::file_status dataSt = fs::symlink_status(dataDir, ec);
+  if(ec || !fs::is_directory(dataSt) || fs::is_symlink(dataSt))
+    throw std::runtime_error("Invalid data directory in test workspace: " + dataDir.string());
+
+  const fs::path itemsPath = dataDir / "items.json";
+  ensureNotSymlink(itemsPath);
 
   // Augment data/items.json with test items (IDs <= 15 chars for GCC SSO zero-alloc hooks),
   // test NPCs (human, wolf monster, sheep transform), test chest mob, and test spells.
@@ -1334,7 +1430,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
 })JSON";
 
   {
-    std::ofstream ofs(outDir / "data" / "items.json", std::ios::binary | std::ios::trunc);
+    std::ofstream ofs(itemsPath, std::ios::binary | std::ios::trunc);
     if(!ofs)
       throw std::runtime_error("failed to write augmented items.json");
     ofs.write(dataJson.data(), static_cast<std::streamsize>(dataJson.size()));
@@ -1343,6 +1439,9 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   }
 
   const fs::path worldDir = outDir / "content" / "worlds" / "meadow";
+  ensureNotSymlink(outDir / "content");
+  ensureNotSymlink(outDir / "content" / "worlds");
+  ensureNotSymlink(worldDir);
   const auto     mesh     = buildMeadowMesh();
   const auto     manifest = writeWorldChunks(mesh, WorldChunkSource{"MEADOW.ZEN", 0, 0}, worldDir, 6400);
   if(manifest.chunks.empty())
@@ -3226,10 +3325,10 @@ void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
 } // namespace
 
 int main() {
-  const fs::path     repoRoot(MODKIT_REPO_ROOT);
-  const TempDirGuard tmpGuard{fs::temp_directory_path() / "gothic_inventory_lazy_contract"};
+  const fs::path repoRoot(MODKIT_REPO_ROOT);
 
   try {
+    const TempDirGuard tmpGuard = TempDirGuard::create();
     prepareStandalonePackage(repoRoot, tmpGuard.path);
     runAllContracts(repoRoot, tmpGuard.path);
     }
