@@ -231,6 +231,7 @@ jobs:
             gothic-stopfoot-contract \
             gothic-animsample-contract \
             gothic-leanaccel-contract \
+            gothic-knownroads-perf-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -339,6 +340,7 @@ jobs:
             gothic-stopfoot-contract
             gothic-animsample-contract
             gothic-leanaccel-contract
+            gothic-knownroads-perf-contract
           )
           failed=0
           for t in "${tests[@]}"; do
