@@ -177,6 +177,7 @@ jobs:
             gothic-small-rigs-contract \
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
+            gothic-inventory-lazy-contract \
             gothic-pose-combat-layers-contract \
             gothic-animation-lookup-contract \
             gothic-placeindex-contract \
@@ -284,6 +285,7 @@ jobs:
             gothic-small-rigs-contract
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract
+            gothic-inventory-lazy-contract
             gothic-pose-combat-layers-contract
             gothic-animation-lookup-contract
             gothic-placeindex-contract

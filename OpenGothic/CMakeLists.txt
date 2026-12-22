@@ -1455,6 +1455,17 @@ add_custom_target(check-world-spaceindex
   COMMAND $<TARGET_FILE:gothic-world-spaceindex-contract>
   DEPENDS gothic-world-spaceindex-contract USES_TERMINAL)
 
+# Lazy Inventory::EquipState & ExtraSlots: footprint, 0-alloc empty/container/unequipped/monster invariants, move safety, save parity & 1k/10k benchmarks; no Gothic II data.
+add_executable(gothic-inventory-lazy-contract EXCLUDE_FROM_ALL tests/inventory_lazy_contract.cpp)
+target_link_libraries(gothic-inventory-lazy-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-inventory-lazy-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-inventory-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-inventory-lazy
+  COMMAND $<TARGET_FILE:gothic-inventory-lazy-contract>
+  DEPENDS gothic-inventory-lazy-contract USES_TERMINAL)
+
 # WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
 add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
 target_link_libraries(gothic-world-waymatrix-contract PRIVATE OpenGothic AiBridge)
