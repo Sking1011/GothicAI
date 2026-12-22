@@ -590,11 +590,19 @@ class BaselineInlineInventory final {
     void setCurrentItem(size_t cls) { curItem   = int32_t(cls); }
     void setStateItem  (size_t cls) { stateItem = int32_t(cls); }
 
-    void save(Serialize& fout, bool includeShield = true) const {
+    void save(Serialize& fout, bool includeShield = true, bool includeV58ItemTail = true) const {
       const uint32_t sz = uint32_t(items.size());
       fout.write(sz);
-      for(const auto& i : items)
-        i->save(fout);
+      for(const auto& i : items) {
+        if(includeV58ItemTail) {
+          i->save(fout);
+          } else {
+          fout.write(uint32_t(i->clsId()), i->handle());
+          fout.write(uint32_t(i->count()));
+          fout.write(i->position(), i->equipCount(), i->slot());
+          fout.write(i->localTransform());
+          }
+        }
 
       const uint32_t msz = uint32_t(mdlSlots.size());
       fout.write(msz);
@@ -2354,7 +2362,7 @@ void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
       Serialize          fout(w);
       fout.setContext(&world);
       fout.setEntry("inventory");
-      baseV45Empty.save(fout, false); // omit shield (v45)
+      baseV45Empty.save(fout, false, false); // omit shield & v58 item tail (v45)
     }
     {
       Tempest::MemReader r(v45EmptyZip);
@@ -2386,7 +2394,7 @@ void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
       Serialize          fout(w);
       fout.setContext(&world);
       fout.setEntry("inventory");
-      baseV45.save(fout, false); // pre-shield v45 format
+      baseV45.save(fout, false, false); // pre-shield, pre-v58 item tail (v45)
     }
     {
       Tempest::MemReader r(v45ArmedZip);
@@ -3062,21 +3070,28 @@ void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
   const TestSymbols syms = resolveSymbols(*world);
 
   testZeroAllocInvariants(*session, *world, syms);
+  std::printf("PASS: section 2 (zero-alloc invariants)\n");
   std::fflush(stdout);
   testTwoTierAllocationAndReuse(*world, syms);
+  std::printf("PASS: section 3 (two-tier allocation & reuse)\n");
   std::fflush(stdout);
   const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
+  std::printf("PASS: section 4 (move safety & lifecycle)\n");
   std::fflush(stdout);
   testSaveFormatAndFunctionalParity(*world, syms);
+  std::printf("PASS: section 5a-e (save format & corrupt/v45/truncation)\n");
   std::fflush(stdout);
   testPairedBenchmarks1kAnd10k(*world, syms);
+  std::printf("PASS: section 6 (paired 1k/10k benchmarks)\n");
   std::fflush(stdout);
 
   // Release the primary GameSession before reloading saved sessions so two GameSessions never coexist.
   session.reset();
   verifyTransformBackReload(gothic, tfArtifact);
+  std::printf("PASS: section 4b-reload (TransformBack GameSession reload)\n");
   std::fflush(stdout);
   testEndToEndGameSessionParity(gothic, syms);
+  std::printf("PASS: section 5f (end-to-end GameSession parity & invalidateCond)\n");
   std::fflush(stdout);
   }
 
