@@ -20,6 +20,7 @@
 #pragma GCC diagnostic pop
 #endif
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <deque>
@@ -513,15 +514,22 @@ void BodyController::pumpWatchdogs() {
     if(farRelease) {
       auto& npc=*l.npc;
       npc.go2.clear(); npc.wayPath.clear(); l.movementStopPending=false;
-      const auto layers=npc.visual.pose().combatLayers(npc.owner.tickCount());
-      const bool combatOnly=std::all_of(layers.begin(),layers.end(),[](const Pose::CombatLayer& layer) {
+      const auto& pose=npc.visual.pose();
+      const auto nowTick=npc.owner.tickCount();
+      bool combatOnly=true;
+      for(size_t i=0, n=pose.combatLayerCount(); i<n; ++i) {
+        const auto layer=pose.combatLayer(i,nowTick);
         switch(layer.state & BS_MAX) {
           case BS_NONE: case (BS_WALK & BS_MAX): case (BS_SNEAK & BS_MAX):
           case BS_RUN: case BS_SPRINT: case (BS_HIT & BS_MAX): case BS_PARADE:
-            return true;
-          default: return false;
+            break;
+          default:
+            combatOnly=false;
+            break;
           }
-        });
+        if(!combatOnly)
+          break;
+        }
       if(combatOnly && !npc.ragdoll && !npc.isInAir() && !npc.isSwim() && !npc.isDive() &&
          !npc.spellFrozen() && !npc.spellWhirling() && npc.interactive()==nullptr) {
         npc.setAnimRotate(0); npc.visual.pose().stopAllAnim();
@@ -924,18 +932,43 @@ bool BodyController::tick(Npc& actor,uint64_t dt) {
     return true;
     }
   const auto before=actor.combatPoseIdentity();
-  const auto previousLayers=actor.visual.pose().combatLayers(actor.world().tickCount());
+  std::array<Pose::CombatLayer,8> prevInline{};
+  std::vector<Pose::CombatLayer> prevOverflow;
+  const Pose::CombatLayer* prevData=prevInline.data();
+  size_t prevCount=0;
+  if(!c.started) {
+    const auto& pose=actor.visual.pose();
+    const auto now=actor.world().tickCount();
+    prevCount=pose.combatLayerCount();
+    if(prevCount<=prevInline.size()) {
+      for(size_t i=0;i<prevCount;++i)
+        prevInline[i]=pose.combatLayer(i,now);
+      } else {
+      prevOverflow.reserve(prevCount);
+      for(size_t i=0;i<prevCount;++i)
+        prevOverflow.push_back(pose.combatLayer(i,now));
+      prevData=prevOverflow.data();
+      }
+    }
   const auto position=actor.position(); const float yaw=actor.rotation(); const auto wait=actor.faiWaitTime;
   if(!actor.implAttack(dt,true,c.primitive) && !actor.go2.empty())
     actor.implGoTo(dt);
   const auto after=actor.combatPoseIdentity();
   if(!c.started && (before!=after || actor.position()!=position || actor.rotation()!=yaw || actor.faiWaitTime>wait)) {
-    c.started=true; c.beforeIdentity=before; c.identity=after; c.comboLength=actor.visual.pose().comboLength();
-    for(const auto& layer:actor.visual.pose().combatLayers(actor.world().tickCount())) {
-      const auto unchanged=std::find_if(previousLayers.begin(),previousLayers.end(),[&](const Pose::CombatLayer& old) {
-        return old.sequence==layer.sequence && old.origin==layer.origin && old.combination==layer.combination && old.state==layer.state;
-        });
-      if(unchanged==previousLayers.end()) c.layers.push_back(layer);
+    const auto& pose=actor.visual.pose();
+    const auto now=actor.world().tickCount();
+    c.started=true; c.beforeIdentity=before; c.identity=after; c.comboLength=pose.comboLength();
+    for(size_t i=0,n=pose.combatLayerCount();i<n;++i) {
+      const auto layer=pose.combatLayer(i,now);
+      bool matched=false;
+      for(size_t j=0;j<prevCount;++j) {
+        const auto& old=prevData[j];
+        if(old.sequence==layer.sequence && old.origin==layer.origin && old.combination==layer.combination && old.state==layer.state) {
+          matched=true;
+          break;
+          }
+        }
+      if(!matched) c.layers.push_back(layer);
       }
     event(*l,"started",before!=after ? "segment_started" : actor.faiWaitTime>wait ? "wait_started" : "movement_started");
     }
@@ -970,14 +1003,22 @@ void BodyController::postStep() {
       continue;
       }
     bool unfinished=false, replacedEarly=false;
-    const auto current=l.npc->visual.pose().combatLayers(now);
+    const auto& pose=l.npc->visual.pose();
+    const size_t currentCount=pose.combatLayerCount();
     for(const auto& original:c.layers) {
       if(!original.sequence) continue;
-      const auto found=std::find_if(current.begin(),current.end(),[&](const Pose::CombatLayer& layer) {
-        return layer.sequence==original.sequence && layer.origin==original.origin && layer.combination==original.combination;
-        });
-      if(found!=current.end()) {
-        if(!found->sequence->isFinished(found->time,found->start,c.comboLength)) unfinished=true;
+      bool matched=false;
+      Pose::CombatLayer foundLayer{};
+      for(size_t i=0;i<currentCount;++i) {
+        const auto layer=pose.combatLayer(i,now);
+        if(layer.sequence==original.sequence && layer.origin==original.origin && layer.combination==original.combination) {
+          matched=true;
+          foundLayer=layer;
+          break;
+          }
+        }
+      if(matched) {
+        if(!foundLayer.sequence->isFinished(foundLayer.time,foundLayer.start,c.comboLength)) unfinished=true;
         } else {
         const auto predicted=now<=original.start ? now : original.start+uint64_t(double(now-original.start)*double(original.speed));
         if(!original.sequence->isFinished(predicted,original.start,c.comboLength)) replacedEarly=true;
