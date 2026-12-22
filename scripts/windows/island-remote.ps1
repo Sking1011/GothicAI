@@ -21,7 +21,6 @@ $ProgressPreference = 'SilentlyContinue'
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 . (Join-Path $PSScriptRoot 'ryzen-storage.ps1')
-try { Assert-RunnerSpace $StateDir } catch { [Console]::Error.WriteLine($_); exit 76 }
 
 function Find-Ffmpeg {
     $cmd = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
@@ -419,6 +418,10 @@ function Invoke-StepToLog([string]$File, [string[]]$Arguments, [string]$LogFile)
     return $proc.ExitCode
 }
 
+try {
+    $scratch = Open-RunnerTemp (Split-Path -Parent (Split-Path -Parent $StateDir))
+} catch { [Console]::Error.WriteLine($_); exit 76 }
+try {
 if ($Action -eq 'build') {
     $vcvars = Find-VisualStudio
     if (-not $vcvars) { Write-Error 'island: Visual Studio x64 C++ tools missing'; exit 76 }
@@ -440,8 +443,7 @@ if ($Action -eq 'build') {
 
     $source = Join-Path $StateDir 'source\OpenGothic'
     $cmakeExe = (Get-Command cmake.exe).Source
-    $options = @('-DCMAKE_BUILD_TYPE=RelWithDebInfo')
-    if ($Benchmark) { $options += @('-DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON', '-DOPENGOTHIC_ENABLE_APP_CADENCE=ON') }
+    $options = @(Get-RunnerOptions RelWithDebInfo -Benchmark:$Benchmark)
     try {
         $build = Get-RunnerBuildDirectory $StateDir $source $options
         $cfgArgs = @('-S', $source, '-B', $build, '-G', 'Ninja') + $options + (Get-RunnerCompilerFlags $StateDir)
@@ -672,3 +674,4 @@ $ffCode = Invoke-Console $ffmpeg @(
 )
 if ($ffCode -ne 0) { exit 76 }
 exit 0
+} finally { Close-RunnerTemp $scratch }

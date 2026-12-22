@@ -46,42 +46,40 @@ if ($CheckOnly) {
     exit 0
 }
 
-Import-VsEnvironment (Find-VisualStudio)
-$vulkan = Find-VulkanSdk
-$env:VULKAN_SDK = $vulkan  # Tempest reads its include and lib folders from here
-$env:PATH = "$(Join-Path $vulkan 'Bin');$(Split-Path -Parent (Find-Git));$env:PATH"
-foreach ($tool in 'cl.exe', 'cmake.exe', 'ninja.exe', 'glslangValidator.exe', 'git.exe') {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-        throw "$tool is not on PATH after loading Visual Studio, the Vulkan SDK and Git"
-    }
-}
-
-function Invoke-Step([string[]]$Arguments) {
-    Write-Host "> cmake $(Join-Arguments $Arguments)"
-    $code = Invoke-Console (Get-Command cmake.exe).Source $Arguments
-    if ($code -ne 0) { throw "cmake failed with exit code $code" }
-}
-
-$parallel = if ($Jobs -gt 0) { @('--parallel', "$Jobs") } else { @() }
-# Ninja keeps compiling the other objects after an error (-k 0), so one failed build reports every
-# broken file; the build still exits nonzero and Invoke-Step throws.
-$keepGoing = @('--', '-k', '0')
-$engine = Join-Path $Root 'OpenGothic'
-$graph = Join-Path $engine 'ai_bridge\storygraph'
-$build = Join-Path $engine 'build'
-$graphBuild = Join-Path $graph 'build'
 . (Join-Path $PSScriptRoot 'windows\ryzen-storage.ps1')
 $runnerRoot = Get-RunnerRoot
+$scratch = if ($runnerRoot) { Open-RunnerTemp $runnerRoot }
 $lease = $null
 try {
-    $options = @("-DCMAKE_BUILD_TYPE=$BuildType")
-    $flags = @()
-    if ($BenchmarkOutput) {
-        if (!$runnerRoot) { throw 'Ryzen: set RYZEN_WIN_ROOT for managed benchmarks' }
-        $options += @('-DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON', '-DOPENGOTHIC_ENABLE_APP_CADENCE=ON')
+    Import-VsEnvironment (Find-VisualStudio)
+    $vulkan = Find-VulkanSdk
+    $env:VULKAN_SDK = $vulkan  # Tempest reads its include and lib folders from here
+    $env:PATH = "$(Join-Path $vulkan 'Bin');$(Split-Path -Parent (Find-Git));$env:PATH"
+    foreach ($tool in 'cl.exe', 'cmake.exe', 'ninja.exe', 'glslangValidator.exe', 'git.exe') {
+        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+            throw "$tool is not on PATH after loading Visual Studio, the Vulkan SDK and Git"
+        }
     }
+
+    function Invoke-Step([string[]]$Arguments) {
+        Write-Host "> cmake $(Join-Arguments $Arguments)"
+        $code = Invoke-Console (Get-Command cmake.exe).Source $Arguments
+        if ($code -ne 0) { throw "cmake failed with exit code $code" }
+    }
+
+    $parallel = if ($Jobs -gt 0) { @('--parallel', "$Jobs") } else { @() }
+    # Ninja keeps compiling the other objects after an error (-k 0), so one failed build reports every
+    # broken file; the build still exits nonzero and Invoke-Step throws.
+    $keepGoing = @('--', '-k', '0')
+    $engine = Join-Path $Root 'OpenGothic'
+    $graph = Join-Path $engine 'ai_bridge\storygraph'
+    $build = Join-Path $engine 'build'
+    $graphBuild = Join-Path $graph 'build'
+    $options = @(Get-RunnerOptions $BuildType -Benchmark:([bool]$BenchmarkOutput))
+    $flags = @()
+    if ($BenchmarkOutput -and !$runnerRoot) { throw 'Ryzen: set RYZEN_WIN_ROOT for managed benchmarks' }
     if ($runnerRoot) {
-        $lease = Open-RunnerSlot $runnerRoot
+        $lease = Open-RunnerSlot $runnerRoot $engine $options
         $build = Get-RunnerBuildDirectory $lease.Slot $engine $options
         $graphBuild = Join-Path $build 'storygraph'
         $flags = @(Get-RunnerCompilerFlags $lease.Slot)
@@ -111,7 +109,10 @@ try {
         }
         $graphBuild = $dest
     }
-} finally { Close-RunnerSlot $lease }
+} finally {
+    Close-RunnerSlot $lease
+    Close-RunnerTemp $scratch
+}
 
 # The runtime output folder already holds the game, its converter (a dependency of the game target),
 # Tempest.dll and the shader compiler DLLs Tempest copies.

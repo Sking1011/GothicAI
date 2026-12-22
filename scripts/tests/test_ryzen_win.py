@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from unittest import mock
 
@@ -95,7 +96,6 @@ def test_ps_quoting_and_utf16le_encoding():
                     reason="ryzen.sh needs Bash and a POSIX executable ssh fixture on PATH")
 def test_shell_fallback_on_unreachable_linux_ryzen(tmp_path):
     """When Linux ryzen fails SSH, ryzen.sh du/clean fall back to ryzen-win."""
-    import subprocess
 
     repo_root = Path(__file__).resolve().parents[2]
     fake_bin = tmp_path / "bin"
@@ -136,11 +136,96 @@ def test_island_remote_ps1_is_ascii_for_powershell_51():
         assert (root / path).read_bytes().isascii(), f"{path} must stay ASCII for PowerShell 5.1"
 
 
+def run_storage_script(tmp_path, body):
+    script = r"""
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2
+. $env:STORAGE
+function Assert-RunnerSpace([string]$Path) {}
+$root = $env:TEST_RUNNER
+""" + body
+    result = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
+                            env=dict(os.environ, STORAGE=str(ryzen_win.STORAGE), TEST_RUNNER=str(tmp_path)),
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(not shutil.which("pwsh"), reason="requires PowerShell")
+def test_scratch_cleanup_requires_closed_lease_and_idle_tree(tmp_path):
+    run_storage_script(tmp_path, r"""
+$env:TEMP = 'original'
+$active = Open-RunnerTemp $root
+$live = $env:TEMP
+if ($env:TMP -ne $live -or $env:TMPDIR -ne $live -or (Split-Path $live) -ne (Join-Path $root 'scratch')) {
+    throw 'Wrong temporary path'
+}
+$paths = @{}
+foreach ($key in 'expired','busy','keep','changed','unmanaged','recent') {
+    $job = Open-RunnerTemp $root
+    $paths[$key] = $env:TEMP
+    [IO.File]::WriteAllText("$env:TEMP/data", 'payload')
+    Close-RunnerTemp $job
+    if ($env:TEMP -ne $live) { throw 'Nested job changed the outer TEMP' }
+}
+[IO.File]::WriteAllText("$($paths.keep)/.keep", '')
+[IO.File]::WriteAllText("$($paths.unmanaged)/.runner-temp", 'unknown')
+$old = [datetime]::UtcNow.AddDays(-3)
+foreach ($key in $paths.Keys) {
+    if ($key -eq 'recent') { continue }
+    foreach ($file in [IO.Directory]::GetFiles($paths[$key])) {
+        [IO.File]::SetLastWriteTimeUtc($file, $old)
+    }
+    [IO.Directory]::SetLastWriteTimeUtc($paths[$key], $old)
+}
+[IO.Directory]::SetLastWriteTimeUtc($live, $old)
+[IO.File]::SetLastWriteTimeUtc("$($paths.changed)/data", [datetime]::UtcNow)
+$busy = [IO.File]::Open("$($paths.busy)/data", 'Open', 'Read', 'None')
+try {
+    Remove-ExpiredRunnerTemp $root -WhatIf
+    if (!(Test-Path -LiteralPath $paths.expired)) { throw 'Preview removed data' }
+    $next = Open-RunnerTemp $root
+    Close-RunnerTemp $next
+    foreach ($key in $paths.Keys) {
+        if ((Test-Path -LiteralPath "$($paths[$key])/data") -ne ($key -ne 'expired')) { throw $key }
+    }
+    if (!(Test-Path -LiteralPath $live)) { throw 'Removed active job' }
+} finally {
+    $busy.Dispose()
+    Close-RunnerTemp $active
+}
+if ($env:TEMP -ne 'original') { throw 'Failed to restore TEMP' }
+""")
+
+
+@pytest.mark.skipif(not shutil.which("pwsh"), reason="requires PowerShell")
+def test_windows_slot_order_and_busy_fallback(tmp_path):
+    run_storage_script(tmp_path, r"""
+$source = Join-Path $root 'engine'
+$normal = @(Get-RunnerOptions RelWithDebInfo)
+$profile = @(Get-RunnerOptions RelWithDebInfo -Benchmark)
+foreach ($index in 1, 2) {
+    $options = if ($index -eq 1) { $normal } else { $profile }
+    $lease = Open-RunnerSlot $root $source $options
+    try {
+        if ((Split-Path -Leaf $lease.Slot) -ne "slot-$index") { throw 'Recycled a populated slot' }
+        Get-RunnerBuildDirectory $lease.Slot $source $options | Out-Null
+    } finally { Close-RunnerSlot $lease }
+}
+$warm = Open-RunnerSlot $root $source $profile
+try {
+    if ((Split-Path -Leaf $warm.Slot) -ne 'slot-2') { throw 'Ignored compatible slot' }
+    $fallback = Open-RunnerSlot $root $source $profile
+    try {
+        if ((Split-Path -Leaf $fallback.Slot) -ne 'slot-1') { throw 'Reused busy slot' }
+    } finally { Close-RunnerSlot $fallback }
+} finally { Close-RunnerSlot $warm }
+""")
+
+
 def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
     """Changed files with old mtimes must be stamped with sync time so Ninja rebuilds them."""
     import hashlib
     import io
-    import subprocess
     import tarfile
     import time
 
@@ -201,7 +286,6 @@ def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
 def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys):
     """If download_dir fails, cleanup removes only frames/home/data and preserves output."""
     import argparse
-    import subprocess
 
     out = tmp_path / "out"
     cleanup_scripts: list[str] = []
@@ -225,6 +309,8 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
             assert self.path in held
 
     def fake_run_ps(host, script, **kwargs):
+        if "Get-RunnerSlotOrder '" in script:
+            return subprocess.CompletedProcess([], 0, stdout="2\n1\n", stderr="")
         if "Initialize-IslandSlot '" in script:
             return subprocess.CompletedProcess([], 0, stdout='{"old.cpp":"old"}', stderr="")
         if "-Target " in script:
@@ -252,12 +338,14 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
         held.update((first + ".lock", second + ".lock"))
         assert ryzen_win.cmd_island(args) == 75
         sync.assert_not_called()
-        held.remove(second + ".lock")
+        held.clear()
         for target in ("Gothic2Notr", "check-navmesh"):
             assert ryzen_win.main(["build", str(tmp_path), "wt", target, "--benchmark"]) == 0
-            assert held == {first + ".lock"}
+            assert not held
         assert sync.call_count == 2
+        assert all(call.args[2] == second for call in sync.call_args_list)
         sync.reset_mock()
+        held.add(first + ".lock")
         rc = ryzen_win.cmd_island(args)
         sync.assert_called_once_with("ryzen-win", tmp_path.resolve(), second, slot_files={"old.cpp": "old"})
         assert held == {first + ".lock"}
