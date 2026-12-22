@@ -18,7 +18,8 @@ Our content reaches the player like this. Player plays original Gothic II: Night
   There is no logic "what to take from the original": everything is in the database, the content is superimposed on top.
 - **The sets are hand-delivered to the machines.** The set is assembled on Mac (`building_set.py compose`, for their desks and cabinets - `scripts/convex-parts.sh content`, for destructible items - `scripts/fracture.sh content`, then `enable`). Collision and fragment cache and `.clod` graphs lie in `meshes/` next to GLB and are carried along with it. `enable` check the existing graphs before replacing the working set. In a personal installation on Ryzen it is transferred by a separate installer ([journal 2026-10-22](own-content.md)).
 - **Nighttime copy of Mac on NAS** — `scripts/content/archive_nas.py`:  `image_gen` source, sets, working content, personnel and working edits of the world; the source is also copied to dev-ubuntu ([storage](remaster-pipeline.md#artifacts-and-where-they-are-located)).
-- **There's no way to get to the player yet.** There are still public packs, their release manifest and downloads. The right pieces of the world contain triangles of the original, so you can not give them away in files.
+- **Music is available as a standalone [Memory v1 release](https://github.com/kaifaty/GothicAI/releases/tag/music-memory-v1).** Download the ZIP from `components.music-memory-v1.release.url` in the [manifest](../data/content/manifest.json). Check the archive against `release.bytes` and `release.sha256`. Back up existing music overrides, then copy only `music/` and `music.d/` into the content directory. Move the old `music.d/k1.json` and `music.d/s02.json` outside that directory. The component's `files` entries verify the extracted game files. Keep `LICENSE.txt` with the archive.
+- **Other content packs and automatic downloads** remain in the [delivery plan](#plan). World chunks containing original geometry require a delta before distribution.
 
 ## Composition of the work game
 
@@ -72,6 +73,8 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-22 — Published Memory v1.** The `music-memory-v1` release packages 100 Opus tracks and `music.d/memory.json` from the verified staging set. The release tag and archive digest are pinned alongside the installed file hashes. Publication leaves the working installation and its review status unchanged.
 
 **2026-12-22 — Memory v1.** Installed 100 stereo Ogg Opus tracks and `music.d/memory.json` on the project Mac as `music-memory-v1` (179,922,579 bytes, `installed_under_review`). S01 and S02 retain the Gothic II v2 arrangements. The [manifest](../data/content/manifest.json) replaces the eight WAV files and two bindings previously owned by `music-k1`, `music-s01` and `music-s02`. Verified the staged set in `content-staging/music-memory-v1/` and preserved the previous music directories in `content-staging/music-before-memory-v1/`. For a rollback restore both directories together and refresh the manifest. No changes to the imported game, models, effects or voices.
 
