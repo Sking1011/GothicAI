@@ -937,22 +937,26 @@ void testFindWayPointParity(World& world) {
     checkParity(m, {0.f, 0.f, 0.f}, onlyFar2, "wp_only_far2");
     checkParity(m, {0.f, 0.f, 0.f}, rejectAll, "wp_reject_all");
 
-    // Huge/overflow coordinates: l == FLT_MAX and l == +inf -> must return nullptr.
+    // Huge/overflow coordinates: l == +inf -> must return nullptr; huge finite -> parity with linear scan.
     const float halfMaxRoot = std::sqrt(std::numeric_limits<float>::max() * 0.5f);
     float       exactMaxX   = std::sqrt(std::numeric_limits<float>::max());
     for(int step = 0; step < 8 && exactMaxX * exactMaxX > std::numeric_limits<float>::max(); ++step)
       exactMaxX = std::nextafter(exactMaxX, 0.f);
-    const Tempest::Vec3 hugeQueries[] = {
-      {exactMaxX, 0.f, 0.f},
-      {halfMaxRoot, halfMaxRoot, 0.f},
+    const Tempest::Vec3 overflowQueries[] = {
       {1e20f, 0.f, 0.f},
       {std::numeric_limits<float>::max(), 0.f, 0.f},
       {-std::numeric_limits<float>::max(), 0.f, 0.f},
       };
-    for(const auto& hq : hugeQueries) {
-      CHECK(m.findWayPoint(hq, acceptAll) == nullptr);
-      checkParity(m, hq, acceptAll, "wp_huge_overflow");
+    for(const auto& oq : overflowQueries) {
+      CHECK(m.findWayPoint(oq, acceptAll) == nullptr);
+      checkParity(m, oq, acceptAll, "wp_huge_overflow");
       }
+    const Tempest::Vec3 hugeFiniteQueries[] = {
+      {exactMaxX, 0.f, 0.f},
+      {halfMaxRoot, halfMaxRoot, 0.f},
+      };
+    for(const auto& hq : hugeFiniteQueries)
+      checkParity(m, hq, acceptAll, "wp_huge_finite");
 
     // Non-finite query coordinates (NaN, +inf, -inf).
     const float qNaN = std::numeric_limits<float>::quiet_NaN();
@@ -1075,9 +1079,9 @@ void testFindNextPointParity(World& world) {
       checkParity(m, {0.f, 0.f, 0.f}, "np_799_accepted");
     }
 
-    // With P_DIAG_IN unlocked and closer/ties locked -> returns P_DIAG_IN.
+    // With P_DIAG_IN unlocked and all other <800 points locked -> returns P_DIAG_IN.
     {
-      FpLock l0(tieFP), l1(tieA), l2(tieZ), l3(closer), l6(m.findPoint("SP_TIE_Z_600", false));
+      FpLock l0(tieFP), l1(tieA), l2(tieZ), l3(closer), l5(bound799), l6(m.findPoint("SP_TIE_Z_600", false));
       CHECK(m.findNextPoint({0.f, 0.f, 0.f}) == diagIn);
       checkParity(m, {0.f, 0.f, 0.f}, "np_diag_in_accepted");
     }
