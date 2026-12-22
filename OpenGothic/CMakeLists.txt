@@ -1172,6 +1172,15 @@ endif()
   add_custom_target(check-hitzones-shared-cache
     COMMAND $<TARGET_FILE:gothic-hitzones-shared-cache-contract>
     DEPENDS gothic-hitzones-shared-cache-contract USES_TERMINAL)
+  # ProtoMesh VertIdIndex morph remap, move-based shapeOfAttach, uint8_t occupancy & O(N+A) bindAttachIds contract + paired A/B/B/A microbenchmarks; no game data.
+  add_executable(gothic-protomesh-contract EXCLUDE_FROM_ALL tests/protomesh_contract.cpp)
+  target_link_libraries(gothic-protomesh-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-protomesh-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-protomesh
+    COMMAND $<TARGET_FILE:gothic-protomesh-contract>
+    DEPENDS gothic-protomesh-contract USES_TERMINAL)
   # Shared immutable Gaze::Rig, Flinch::Rig, Lean::Rig, Aim::Rig & QuiverHand::Rig on Skeleton: footprint, zero-alloc warm bind/copy/Pose rebind, concurrency, parity & paired latency; no game data.
   add_executable(gothic-small-rigs-contract EXCLUDE_FROM_ALL tests/small_rigs_contract.cpp)
   target_link_libraries(gothic-small-rigs-contract PRIVATE OpenGothic AiBridge)
