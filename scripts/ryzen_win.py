@@ -104,7 +104,7 @@ def resolve_host(requested: str | None, win_host: str = WIN_HOST_DEFAULT) -> tup
 
 def perf_checkout_name(root: Path) -> str:
     resolved = root.resolve()
-    name = resolved.parent.name if "/worktrees/" in str(resolved.parent) else resolved.name
+    name = resolved.parent.name if "worktrees" in resolved.parent.parts else resolved.name
     return name + "-" + hashlib.sha256(str(resolved).encode()).hexdigest()[:12]
 
 

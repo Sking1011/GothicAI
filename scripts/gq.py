@@ -751,6 +751,10 @@ class Queue:
                 job = self.get(job["id"])
             if job["status"] not in ACTIVE:
                 continue
+            # A single tick reserves a batch before launching its workers one at a time.
+            if (job["status"] == "starting" and not job.get("worker")
+                    and job.get("launcher") and alive(job["launcher"])):
+                continue
             now = self.now()
             started = job.get("start") or job.get("reserved")
             if not job.get("cancel_reason") and started and now - started >= job["max"]:

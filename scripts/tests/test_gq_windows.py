@@ -475,7 +475,16 @@ def test_worker_is_recorded_before_worker_started(tmp_path, monkeypatch):
         "cwd": str(tmp_path), "env": dict(os.environ),
     })
     seen = {}
+    real_launch = queue.launch
     real_resume = winproc.resume_process
+
+    def delayed_launch(job):
+        # Another pump checks the reservation while its launcher is busy with earlier jobs.
+        with monkeypatch.context() as clock:
+            clock.setattr(queue, "now", lambda: job["reserved"] + 11)
+            queue.reconcile()
+            assert queue.get(job_id)["status"] == "starting"
+        real_launch(job)
 
     def check_before_resume(handle):
         snapshot = queue.get(job_id)
@@ -484,6 +493,7 @@ def test_worker_is_recorded_before_worker_started(tmp_path, monkeypatch):
         seen["log_exists"] = (home / "logs" / f"{job_id}.log").exists()
         return real_resume(handle)
 
+    monkeypatch.setattr(queue, "launch", delayed_launch)
     monkeypatch.setattr(winproc, "resume_process", check_before_resume)
     try:
         queue.tick()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 from pathlib import Path
 from unittest import mock
@@ -90,10 +91,10 @@ def test_ps_quoting_and_utf16le_encoding():
     assert base64.b64decode(encoded).decode("utf-16le") == "Write-Output 'hi'"
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="POSIX shell fallback test needs bash on PATH")
+@pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None,
+                    reason="ryzen.sh needs Bash and a POSIX executable ssh fixture on PATH")
 def test_shell_fallback_on_unreachable_linux_ryzen(tmp_path):
     """When Linux ryzen fails SSH, ryzen.sh du/clean fall back to ryzen-win."""
-    import os
     import subprocess
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -138,7 +139,6 @@ def test_island_remote_ps1_is_ascii_for_powershell_51():
 def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
     """Changed files with old mtimes must be stamped with sync time so Ninja rebuilds them."""
     import io
-    import os
     import subprocess
     import tarfile
     import time
