@@ -1,8 +1,7 @@
 """Admission and lifecycle checks; never touch the machine's real queue or units."""
 from __future__ import annotations
 
-from contextlib import contextmanager
-import fcntl
+from contextlib import ExitStack, contextmanager
 from importlib.machinery import SourceFileLoader
 import importlib.util
 import json
@@ -17,6 +16,15 @@ import threading
 import time
 
 import pytest
+
+if os.name != "nt":
+    import fcntl
+
+requires_systemd = pytest.mark.skipif(os.name == "nt", reason="Requires the Linux systemd backend")
+requires_posix = pytest.mark.skipif(os.name == "nt", reason="Requires POSIX locks, pipes, signals or profiles")
+submit_signals = [signal.SIGTERM, signal.SIGINT]
+if hasattr(signal, "SIGHUP"):
+    submit_signals.insert(0, signal.SIGHUP)
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "gq.py"
@@ -35,7 +43,7 @@ def gq():
 @pytest.fixture(autouse=True)
 def preserve_test_process_priority(gq, monkeypatch):
     # Renicing the imported module would otherwise change pytest's own process.
-    monkeypatch.setattr(gq.os, "nice", lambda _increment: 19)
+    monkeypatch.setattr(gq.os, "nice", lambda _increment: 19, raising=False)
 
 
 FAKE_SYSTEMD = r'''#!/usr/bin/env python3
@@ -184,6 +192,7 @@ def test_quick_runs_with_batch_even_when_all_batch_threads_are_claimed(queue, gq
     assert queue.get(batch)["status"] == queue.get(quick)["status"] == "running"
 
 
+@requires_systemd
 @pytest.mark.parametrize("first_kind,second_kind", [("quick", "batch"), ("batch", "quick")])
 def test_dev_ubuntu_shares_six_threads_between_all_active_jobs(
         gq, host, monkeypatch, first_kind, second_kind):
@@ -220,6 +229,7 @@ def test_dev_ubuntu_rejects_excess_threads_windows_interactive_and_quiet(
     assert q.jobs() == []
 
 
+@requires_systemd
 @pytest.mark.parametrize("active_status", ["starting", "running"])
 @pytest.mark.parametrize("free,expected", [
     (6 * GIB, "starting"), (6 * GIB - 1, "queued"),
@@ -251,6 +261,7 @@ def test_dev_ubuntu_gpu_admission_reserves_one_gib_and_active_declarations(
         assert not q.get(waiting).get("wait_reason")
 
 
+@requires_systemd
 def test_dev_ubuntu_gpu_probe_failure_is_visible_while_cpu_is_full(gq, host, monkeypatch, capsys):
     monkeypatch.setenv("GQ_PROFILE", "dev-ubuntu")
     monkeypatch.setattr(gq, "gpu_memory_free", lambda: None)
@@ -276,6 +287,7 @@ def test_dev_ubuntu_gpu_probe_failure_is_visible_while_cpu_is_full(gq, host, mon
     assert not q.get(waiting).get("wait_reason")
 
 
+@requires_systemd
 def test_dev_ubuntu_gpu_admission_counts_reservations_from_the_same_tick(gq, host, monkeypatch):
     monkeypatch.setenv("GQ_PROFILE", "dev-ubuntu")
     monkeypatch.setattr(gq, "gpu_memory_free", lambda: 15 * GIB - 1)
@@ -288,6 +300,7 @@ def test_dev_ubuntu_gpu_admission_counts_reservations_from_the_same_tick(gq, hos
     assert len(calls(host, "systemd-run")) == 1
 
 
+@requires_systemd
 def test_dev_ubuntu_jobs_without_gpu_memory_never_poll_nvidia_smi(gq, host, monkeypatch):
     monkeypatch.setenv("GQ_PROFILE", "dev-ubuntu")
     monkeypatch.setattr(gq, "gpu_memory_free", lambda: pytest.fail("CPU jobs must not poll GPU memory"))
@@ -903,10 +916,15 @@ def test_disk_space_follows_local_root_symlink(gq, host, monkeypatch, tmp_path):
     data = tmp_path / "data" / "gothic-ai"
     data.mkdir(parents=True)
     root = tmp_path / "gothic-ai"
-    root.symlink_to(data, target_is_directory=True)
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(data), str(root))
+    else:
+        root.symlink_to(data, target_is_directory=True)
     monkeypatch.setenv("GOTHIC_LOCAL_ROOT", str(root))
     queue = gq.Queue(home=host["home"], legacy_lock=host["legacy"], proc_locks=host["locks"])
-    free = {data: 45 * GIB, Path("/"): 80 * GIB}
+    free = {data: 45 * GIB, Path(tmp_path.anchor): 80 * GIB}
     monkeypatch.setattr(gq.shutil, "disk_usage", lambda path: type("Usage", (), {"free": free[path]})())
     assert queue.disk_space() == free
     assert queue.disk_free() == 45 * GIB
@@ -925,10 +943,10 @@ def write_legacy_waiter(host, *, inode=None, blocked=True, mode="WRITE"):
 
 
 @pytest.mark.parametrize("kind", ["quick", "batch", "quiet"])
-def test_old_exclusive_lock_prevents_all_new_admissions(queue, host, kind):
+def test_old_exclusive_lock_prevents_all_new_admissions(queue, gq, host, kind):
     ident = enqueue(queue, kind)
-    with host["legacy"].open("a+") as old_client:
-        fcntl.flock(old_client, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with gq.file_lock(host["legacy"], nonblocking=True) as acquired:
+        assert acquired
         queue.tick()
         assert queue.get(ident)["status"] == "queued"
     queue.tick()
@@ -936,21 +954,21 @@ def test_old_exclusive_lock_prevents_all_new_admissions(queue, host, kind):
 
 
 def test_failed_legacy_probe_stops_admission_even_if_old_client_releases_lock(
-        queue, host, monkeypatch):
+        queue, gq, host, monkeypatch):
     first = enqueue(queue, "batch", owner="first", threads=28)
     second = enqueue(queue, "batch", owner="second", threads=28)
     original_probe = queue.legacy_probe
     probes = []
 
-    with host["legacy"].open("a+") as old_client:
-        fcntl.flock(old_client, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with ExitStack() as old_client:
+        assert old_client.enter_context(gq.file_lock(host["legacy"], nonblocking=True))
 
         @contextmanager
         def probe_then_release(quiet=False):
             with original_probe(quiet) as available:
                 probes.append(available)
                 if not available:
-                    fcntl.flock(old_client, fcntl.LOCK_UN)
+                    old_client.close()
                 yield available
 
         monkeypatch.setattr(queue, "legacy_probe", probe_then_release)
@@ -960,6 +978,7 @@ def test_failed_legacy_probe_stops_admission_even_if_old_client_releases_lock(
     assert queue.get(first)["status"] == queue.get(second)["status"] == "queued"
 
 
+@requires_posix
 def test_blocked_old_exclusive_waiter_drains_batches_like_quiet(queue, host):
     running = start(queue, "batch", maximum=120)
     write_legacy_waiter(host)
@@ -979,6 +998,7 @@ def test_blocked_old_exclusive_waiter_drains_batches_like_quiet(queue, host):
     assert queue.get(batch)["status"] == queue.get(long_quick)["status"] == "running"
 
 
+@requires_posix
 @pytest.mark.parametrize("options", [
     {"inode": 1}, {"blocked": False}, {"mode": "READ"},
 ])
@@ -1037,7 +1057,7 @@ def test_cli_cancel_does_not_admit_its_queued_job_before_cancelling(
     marker = host["home"].parent / "cancelled-command-ran"
     ident = enqueue(queue, owner="test-worktree", command=[
         sys.executable, "-c", f"from pathlib import Path; Path({str(marker)!r}).touch()"])
-    following = enqueue(queue, owner="other-worktree")
+    following = enqueue(queue, owner="other-worktree", command=[sys.executable, "-c", "pass"])
     launched = []
 
     def launch_command(job):
@@ -1102,6 +1122,7 @@ def test_wait_max_does_not_cancel_a_job_admitted_after_its_snapshot(
     assert not any(record.get("reason") == "cancelled" for record in records(queue))
 
 
+@requires_posix
 def test_eof_from_disconnected_ssh_cancels_waiting_run(queue, gq, monkeypatch):
     ident = enqueue(queue)
     monkeypatch.setattr(queue, "disk_free", lambda: 0)
@@ -1195,6 +1216,7 @@ def calls(host, tool):
             if record["tool"] == tool]
 
 
+@requires_systemd
 @pytest.mark.parametrize("kind,weight,nice", [("quick", 100, 0), ("batch", 10, 19), ("quiet", 100, 0)])
 def test_systemd_launch_sets_affinity_limits_runtime_and_stop_callback(gq, host, monkeypatch, kind, weight, nice):
     q = make_queue(gq, host, monkeypatch)
@@ -1220,6 +1242,7 @@ def test_systemd_launch_sets_affinity_limits_runtime_and_stop_callback(gq, host,
     assert "_execute" in arguments and arguments[-1] == ident
 
 
+@requires_systemd
 @pytest.mark.parametrize("profile", ["ryzen", "dev-ubuntu"])
 @pytest.mark.parametrize("kind,quota", [("quick", None), ("batch", "150%"), ("quick", "500%")])
 def test_profile_cpu_quota_preserves_ryzen_and_caps_dev_ubuntu(gq, host, monkeypatch, profile, kind, quota):
@@ -1239,6 +1262,7 @@ def test_profile_cpu_quota_preserves_ryzen_and_caps_dev_ubuntu(gq, host, monkeyp
     assert properties["Nice"] == ("19" if kind == "batch" else "0")
 
 
+@requires_systemd
 def test_cli_interactive_uses_live_cpu_weight_and_exact_six_hour_limit(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     monkeypatch.setattr(gq, "Queue", lambda: q)
@@ -1257,6 +1281,7 @@ def test_cli_interactive_uses_live_cpu_weight_and_exact_six_hour_limit(gq, host,
     assert properties["RuntimeMaxSec"] == "21600s"
 
 
+@requires_systemd
 def test_interactive_execute_starts_with_background_exclusive_legacy_lock(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     marker = host["home"].parent / "interactive-started"
@@ -1274,6 +1299,7 @@ def test_interactive_execute_starts_with_background_exclusive_legacy_lock(gq, ho
         assert ["--user", "set-property", "--runtime", f"gq-{ident}.service", "CPUWeight=1000"] in calls(host, "systemctl")
 
 
+@requires_systemd
 def test_interactive_property_failure_prevents_command_start(gq, host, monkeypatch, capsys):
     q = make_queue(gq, host, monkeypatch)
     marker = host["home"].parent / "must-not-start"
@@ -1290,6 +1316,7 @@ def test_interactive_property_failure_prevents_command_start(gq, host, monkeypat
     assert "Traceback" not in report
 
 
+@requires_systemd
 @pytest.mark.parametrize("phase", ["command", "orphan"])
 def test_interactive_helper_timeout_stops_children_without_systemd_timer(gq, host, monkeypatch, phase):
     q = make_queue(gq, host, monkeypatch)
@@ -1362,6 +1389,7 @@ def test_interactive_wait_reports_current_window_owners(queue, gq, monkeypatch, 
     assert "background-training" not in report
 
 
+@requires_systemd
 def test_starting_units_reserve_slots_and_receive_their_slot_environment(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     monkeypatch.setenv("GQ_DISPLAY_SLOT", "99")
@@ -1377,6 +1405,7 @@ def test_starting_units_reserve_slots_and_receive_their_slot_environment(gq, hos
         assert "--setenv=GQ_DISPLAY_SLOT=99" not in args
 
 
+@requires_systemd
 @pytest.mark.parametrize("action", ["run", "submit"])
 def test_cli_display_shared_allows_two_games_together(gq, host, monkeypatch, action):
     q = make_queue(gq, host, monkeypatch)
@@ -1392,6 +1421,7 @@ def test_cli_display_shared_allows_two_games_together(gq, host, monkeypatch, act
     assert {job["display_slot"] for job in q.jobs()} == {0, 1}
 
 
+@requires_systemd
 @pytest.mark.parametrize("action", ["run", "submit"])
 def test_cli_display_column_games_receive_their_column_as_slot(gq, host, monkeypatch, action):
     q = make_queue(gq, host, monkeypatch)
@@ -1409,6 +1439,7 @@ def test_cli_display_column_games_receive_their_column_as_slot(gq, host, monkeyp
         assert f"--setenv=GQ_DISPLAY_SLOT={column}" in args
 
 
+@requires_systemd
 @pytest.mark.parametrize("action", ["run", "submit"])
 def test_cli_display_exclusive_claims_the_display_without_requiring_display_flag(
         gq, host, monkeypatch, action):
@@ -1426,6 +1457,7 @@ def test_cli_display_exclusive_claims_the_display_without_requiring_display_flag
     assert "--setenv=GQ_DISPLAY_SLOT=0" in calls(host, "systemd-run")[0]
 
 
+@requires_systemd
 def test_non_display_units_do_not_inherit_an_outer_display_slot(gq, host, monkeypatch):
     monkeypatch.setenv("GQ_DISPLAY_SLOT", "2")
     q = make_queue(gq, host, monkeypatch)
@@ -1435,6 +1467,7 @@ def test_non_display_units_do_not_inherit_an_outer_display_slot(gq, host, monkey
                    for arg in calls(host, "systemd-run")[0])
 
 
+@requires_systemd
 @pytest.mark.parametrize("action", ["run", "submit"])
 @pytest.mark.parametrize("quota,expected", [("200%", "200%"), ("200", "200%"),
                                           ("12.5%", "12.5%"), ("12.5", "12.5%")])
@@ -1459,7 +1492,7 @@ def test_cli_cpu_quota_is_saved_and_applied_to_unit(
 def test_submit_hands_off_printed_id_without_cancelling_request(queue, gq, monkeypatch, capsys):
     pumped = []
     previous = {sig: signal.getsignal(sig)
-                for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)}
+                for sig in submit_signals}
     monkeypatch.setattr(queue, "tick", lambda: None)
     monkeypatch.setattr(gq, "Queue", lambda: queue)
     monkeypatch.setattr(gq, "spawn_pump", lambda _queue, ident: pumped.append(ident))
@@ -1473,13 +1506,14 @@ def test_submit_hands_off_printed_id_without_cancelling_request(queue, gq, monke
     assert all(signal.getsignal(sig) == handler for sig, handler in previous.items())
 
 
-@pytest.mark.parametrize("signum", [signal.SIGHUP, signal.SIGTERM, signal.SIGINT])
+@requires_posix
+@pytest.mark.parametrize("signum", submit_signals)
 @pytest.mark.parametrize("stage", ["transaction", "after-persistence"])
 def test_interrupted_submit_cancels_before_id_returns(
         queue, gq, monkeypatch, capsys, signum, stage):
     foreign = enqueue(queue, owner="another-session")
     previous = {sig: signal.getsignal(sig)
-                for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)}
+                for sig in submit_signals}
     original_event = queue.event
     original_submit = queue.submit
     pumped = []
@@ -1518,7 +1552,8 @@ def test_interrupted_submit_cancels_before_id_returns(
     assert all(signal.getsignal(sig) == handler for sig, handler in previous.items())
 
 
-@pytest.mark.parametrize("signum", [signal.SIGHUP, signal.SIGTERM, signal.SIGINT])
+@requires_posix
+@pytest.mark.parametrize("signum", submit_signals)
 def test_submit_signal_to_process_group_cancels_persisted_job_before_id_output(
         gq, host, tmp_path, signum):
     ready = tmp_path / "submit-saved"
@@ -1591,6 +1626,7 @@ def test_cli_rejects_invalid_cpu_quota(gq, action, quota):
     assert failure.value.code == 2
 
 
+@requires_systemd
 def test_old_state_without_cpu_quota_launches_without_quota_property(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ident = q.submit(spec())
@@ -1603,6 +1639,7 @@ def test_old_state_without_cpu_quota_launches_without_quota_property(gq, host, m
                    for value in calls(host, "systemd-run")[0])
 
 
+@requires_systemd
 def test_reconcile_recovers_systemd_timeout_without_waiter_or_callback(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -1619,6 +1656,7 @@ def test_reconcile_recovers_systemd_timeout_without_waiter_or_callback(gq, host,
     assert any("show" in args for args in calls(host, "systemctl"))
 
 
+@requires_systemd
 def test_cancel_running_unit_requests_stop_and_callback_records_cancelled(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ident = q.submit(spec(owner="session-a"))
@@ -1632,6 +1670,7 @@ def test_cancel_running_unit_requests_stop_and_callback_records_cancelled(gq, ho
     assert records(q)[-1]["reason"] == "cancelled"
 
 
+@requires_systemd
 def test_cli_reports_a_failed_stop_and_reconcile_retries_until_it_stops(
         gq, host, monkeypatch, capsys):
     q = make_queue(gq, host, monkeypatch)
@@ -1669,6 +1708,7 @@ def test_cli_reports_a_failed_stop_and_reconcile_retries_until_it_stops(
     assert records(q)[-1]["reason"] == "cancelled"
 
 
+@requires_systemd
 def test_failed_systemd_launch_is_terminal_and_logged(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     monkeypatch.setenv("FAKE_SYSTEMD_FAIL", "1")
@@ -1679,6 +1719,7 @@ def test_failed_systemd_launch_is_terminal_and_logged(gq, host, monkeypatch):
     assert records(q)[-1]["reason"] == "failed"
 
 
+@requires_systemd
 def test_timed_out_launch_without_a_unit_releases_resources_and_finishes_once(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -1711,6 +1752,7 @@ def test_timed_out_launch_without_a_unit_releases_resources_and_finishes_once(gq
     assert len([entry for entry in records(q) if entry["event"] == "finished"]) == 1
 
 
+@requires_systemd
 def test_timed_out_launch_with_a_live_unit_keeps_resources_until_stopped(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -1754,6 +1796,7 @@ def test_timed_out_launch_with_a_live_unit_keeps_resources_until_stopped(gq, hos
     assert len(finished) == 1 and finished[0]["reason"] == "cancelled"
 
 
+@requires_systemd
 def test_exec_stop_post_callback_records_timeout_even_without_waiter(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ident = q.submit(spec())
@@ -1767,6 +1810,7 @@ def test_exec_stop_post_callback_records_timeout_even_without_waiter(gq, host, m
     assert records(q)[-1]["reason"] == "timeout"
 
 
+@requires_systemd
 @pytest.mark.parametrize("kind,shared_allowed", [("quick", True), ("batch", True), ("quiet", False)])
 def test_unit_process_holds_legacy_lock_until_command_finishes(gq, host, monkeypatch, kind, shared_allowed):
     q = make_queue(gq, host, monkeypatch)
@@ -1805,6 +1849,7 @@ def test_unit_process_holds_legacy_lock_until_command_finishes(gq, host, monkeyp
         fcntl.flock(old_client, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+@requires_systemd
 @pytest.mark.parametrize("when", ["before-popen", "after-popen"])
 @pytest.mark.parametrize("cancel_request", [False, True])
 def test_stop_during_spawn_prevents_the_user_command_from_running(
@@ -1857,6 +1902,7 @@ def test_stop_during_spawn_prevents_the_user_command_from_running(
             signal.signal(sig, handler)
 
 
+@requires_posix
 @pytest.mark.parametrize("waiter_state,existing_reason,expected_reason,expected_code", [
     ("dead", None, "cancelled", 143),
     ("live", None, "failed", 143),
@@ -1911,6 +1957,7 @@ def test_dead_waiter_at_gate_records_cancellation_when_child_already_exited(
     assert (finished[0]["reason"], finished[0]["code"]) == (expected_reason, expected_code)
 
 
+@requires_systemd
 def test_execute_keeps_the_user_commands_nonzero_exit_code(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ident = q.submit(spec(command=[sys.executable, "-c", "raise SystemExit(7)"]))
@@ -1933,6 +1980,11 @@ def test_archive_options_require_absolute_paths_below_local_root(gq, queue, monk
                  "--max", "1m", "--name", "archive"]
     args = gq.parser().parse_args(arguments + ["--archive", str(root / "one"),
                                              "--archive", str(root / "two"), "--", "true"])
+    if os.name == "nt":
+        with pytest.raises(gq.QueueError, match="--archive"):
+            queue.submit(dict(spec(), archive=args.archive))
+        assert queue.jobs() == []
+        return
     ident = queue.submit(dict(spec(), archive=args.archive))
     assert queue.get(ident)["archive"] == [str(root / "one"), str(root / "two")]
     for invalid in (root, tmp_path / "outside", Path("relative")):
@@ -1941,6 +1993,7 @@ def test_archive_options_require_absolute_paths_below_local_root(gq, queue, monk
     assert len(queue.jobs()) == 1
 
 
+@requires_systemd
 @pytest.mark.parametrize("code,first_missing", [(0, False), (7, False), (17, True)])
 def test_archive_after_command_preserves_exit_code_and_logs_each_result(
         gq, host, monkeypatch, tmp_path, code, first_missing, capsys):
@@ -1987,6 +2040,7 @@ def test_archive_after_command_preserves_exit_code_and_logs_each_result(
     assert ("warning: archive" in output) == first_missing
 
 
+@requires_systemd
 def test_reconcile_missing_unit_skips_archive_from_another_process(gq, host, monkeypatch, tmp_path):
     root = tmp_path / "local"
     source = root / "results"
@@ -2021,6 +2075,7 @@ def test_reconcile_missing_unit_skips_archive_from_another_process(gq, host, mon
     assert (q.home / "logs" / f"{ident}.log").read_text() == line + "\n"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="NAS archival is disabled on Windows")
 @pytest.mark.parametrize("running", [False, True])
 def test_cancelled_jobs_do_not_archive(gq, queue, monkeypatch, tmp_path, running):
     root = tmp_path / "local"
@@ -2038,6 +2093,7 @@ def test_cancelled_jobs_do_not_archive(gq, queue, monkeypatch, tmp_path, running
     assert not any(record["event"] == "archive" for record in records(queue))
 
 
+@requires_systemd
 def test_archive_extends_stop_timeout_only_during_transfer(gq, host, monkeypatch, tmp_path):
     root = tmp_path / "local"
     root.mkdir()
@@ -2074,6 +2130,7 @@ def test_archive_extends_stop_timeout_only_during_transfer(gq, host, monkeypatch
             assert not any(thread.name == "gq-archive-timeout" for thread in threading.enumerate())
 
 
+@requires_systemd
 def test_execute_forwards_term_to_a_command_that_has_already_started(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ready = host["home"].parent / "command-ready"
@@ -2204,7 +2261,7 @@ def test_cli_requires_declared_maximum(gq):
 
 def test_wait_streams_log_and_returns_command_exit_code(queue, gq, capsys):
     ident = start(queue)
-    (queue.home / "logs" / f"{ident}.log").write_text("command output\n")
+    (queue.home / "logs" / f"{ident}.log").write_bytes(b"command output\n")
     queue.finish(ident, "exit-code", "exited", "7")
     assert gq.wait_job(queue, ident) == 7
     assert capsys.readouterr().out == "command output\n"
@@ -2221,7 +2278,7 @@ def test_status_exposes_owner_class_resources_limit_and_estimate(queue, gq, caps
     assert "слот=0" in output
     assert "90s" in output and "ОЦЕНКА" in output
     assert f"Disk {queue.local_root}: free 100.0G; minimum 20G" in output
-    assert "Disk /: free 100.0G; minimum 20G" in output
+    assert f"Disk {Path('/')}: free 100.0G; minimum 20G" in output
 
 
 def test_dev_ubuntu_status_shows_profile_and_resource_limits(gq, host, monkeypatch, capsys):
@@ -2252,6 +2309,7 @@ def test_fairness_only_counts_other_sessions_still_waiting(queue):
     assert all(queue.get(ident)["status"] == "running" for ident in (first, other, second))
 
 
+@requires_systemd
 def test_reconcile_recovers_missing_unit_after_launcher_died(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -2266,6 +2324,7 @@ def test_reconcile_recovers_missing_unit_after_launcher_died(gq, host, monkeypat
     assert q.get(ident)["status"] == "failed"
 
 
+@requires_systemd
 def test_live_launcher_keeps_pending_reservations_during_sequential_launches(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -2290,6 +2349,7 @@ def test_live_launcher_keeps_pending_reservations_during_sequential_launches(gq,
     assert not any(record.get("reason") == "failed" for record in records(q))
 
 
+@requires_systemd
 def test_missing_running_unit_is_recovered_even_while_launcher_lives(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     clock = [1000.0]
@@ -2308,7 +2368,7 @@ def test_missing_running_unit_is_recovered_even_while_launcher_lives(gq, host, m
 def test_follow_logs_reads_output_written_before_terminal_state(queue, gq, monkeypatch, capsys):
     ident = start(queue)
     log = queue.home / "logs" / f"{ident}.log"
-    log.write_text("first\n")
+    log.write_bytes(b"first\n")
     original_stream = gq.stream_log
     completed = False
 
@@ -2317,8 +2377,8 @@ def test_follow_logs_reads_output_written_before_terminal_state(queue, gq, monke
         offset = original_stream(q, job_id, offset)
         if not completed:
             completed = True
-            with log.open("a") as output:
-                output.write("last\n")
+            with log.open("ab") as output:
+                output.write(b"last\n")
             q.finish(job_id, "success")
         return offset
 
@@ -2328,6 +2388,7 @@ def test_follow_logs_reads_output_written_before_terminal_state(queue, gq, monke
     assert capsys.readouterr().out == "first\nlast\n"
 
 
+@requires_systemd
 def test_legacy_retry_waits_for_prior_exec_stop_post_to_unload(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     ident = q.submit(spec())
@@ -2344,6 +2405,7 @@ def test_legacy_retry_waits_for_prior_exec_stop_post_to_unload(gq, host, monkeyp
     assert len(calls(host, "systemd-run")) == 2
 
 
+@requires_systemd
 @pytest.mark.parametrize("readmit", [False, True, "same-clock"])
 def test_stale_reconcile_completion_cannot_finish_a_deferred_or_readmitted_job(
         gq, host, monkeypatch, readmit):
@@ -2397,6 +2459,7 @@ def test_stale_reconcile_completion_cannot_finish_a_deferred_or_readmitted_job(
     assert len(calls(host, "systemd-run")) == 2
 
 
+@requires_systemd
 def test_stale_unloaded_observation_does_not_clear_a_new_attempts_retry(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     monkeypatch.setattr(q, "now", lambda: 1000.0)
@@ -2436,6 +2499,7 @@ def test_stale_unloaded_observation_does_not_clear_a_new_attempts_retry(gq, host
     assert [entry["event"] for entry in records(q)] == ["submitted", "deferred", "deferred"]
 
 
+@requires_systemd
 def test_deferred_batch_keeps_fifo_while_quick_can_run(gq, host, monkeypatch):
     q = make_queue(gq, host, monkeypatch)
     first = q.submit(spec("batch", owner="first", threads=28))
@@ -2498,8 +2562,10 @@ def test_finish_journals_oom_kill_count_memory_and_swap_peaks_from_its_unit(
                         lambda job_id, saved: original_stats(job_id, saved, tmp_path))
     queue.finish(ident, "signal", "killed", "9")
     finished = records(queue)[-1]
-    assert finished["oom_kill"] == 1 and finished["memory_peak"] == 1832411136
-    assert finished["swap_peak"] == 262144
+    counters = gq.cgroup_memory_stats(ident, group)
+    assert counters == {"oom_kill": 1, "memory_peak": 1832411136, "swap_peak": 262144}
+    for name, value in counters.items():
+        assert finished[name] == (None if os.name == "nt" else value)
     assert finished["code"] == 137 and finished["display_slot"] == 0
 
 
@@ -2534,7 +2600,7 @@ def test_reconcile_prunes_a_thousand_old_jobs_but_wait_and_logs_use_the_archive(
     journal_path = q.home / "journal.jsonl"
     journal_path.write_text(json.dumps(journal) + "\n")
     log_path = q.home / "logs" / f"{archived['id']}.log"
-    log_path.write_text("archived output\n")
+    log_path.write_bytes(b"archived output\n")
 
     q.reconcile()
     assert [job["id"] for job in q.jobs()] == ["recent"]
@@ -2552,12 +2618,13 @@ def test_reconcile_prunes_a_thousand_old_jobs_but_wait_and_logs_use_the_archive(
 
 def test_logs_can_read_a_preserved_file_without_a_state_or_journal_entry(queue, gq, monkeypatch, capsys):
     ident = "logs-only"
-    (queue.home / "logs" / f"{ident}.log").write_text("preserved log\n")
+    (queue.home / "logs" / f"{ident}.log").write_bytes(b"preserved log\n")
     monkeypatch.setattr(gq, "Queue", lambda: queue)
     assert gq.main(["logs", ident]) == 0
     assert capsys.readouterr().out == "preserved log\n"
 
 
+@requires_systemd
 def test_ten_ticks_in_five_seconds_reconcile_each_active_job_once_across_processes(
         gq, host, monkeypatch):
     queues = [gq.Queue(home=host["home"], legacy_lock=host["legacy"], proc_locks=host["locks"])
@@ -2606,11 +2673,12 @@ def test_waiters_lower_priority_once_and_poll_queued_jobs_once_per_second(
 
 
 @pytest.mark.parametrize("source", ["environment", "file", "missing"])
-def test_profile_selection_uses_environment_then_private_file_otherwise_errors(
+def test_profile_selection_uses_environment_then_platform_default(
         gq, host, monkeypatch, tmp_path, source):
     private_home = tmp_path / "profile-home"
     private_home.mkdir()
     monkeypatch.setenv("HOME", str(private_home))
+    monkeypatch.setenv("USERPROFILE", str(private_home))
     profile_path = private_home / "gothic-ai" / "bin" / "gq.profile"
     if source == "environment":
         monkeypatch.setenv("GQ_PROFILE", "ryzen")
@@ -2623,7 +2691,9 @@ def test_profile_selection_uses_environment_then_private_file_otherwise_errors(
             profile_path.write_text("ryzen\n")
 
     kwargs = dict(home=host["home"], legacy_lock=host["legacy"], proc_locks=host["locks"])
-    if source == "missing":
+    if os.name == "nt" and source != "environment":
+        assert gq.Queue(**kwargs).profile_name == "ryzen-win"
+    elif source == "missing":
         with pytest.raises(gq.QueueError, match="GQ_PROFILE|gq\\.profile"):
             gq.Queue(**kwargs)
     else:
@@ -2631,6 +2701,7 @@ def test_profile_selection_uses_environment_then_private_file_otherwise_errors(
         assert q.profile_name == "ryzen" and q.profile == gq.PROFILES["ryzen"]
 
 
+@requires_posix
 @pytest.mark.parametrize("profile", ["ryzen", "dev-ubuntu"])
 def test_install_copies_executable_and_private_profile_to_remote_home(gq, monkeypatch, tmp_path, profile):
     wrapper_path = SCRIPT.with_name("gq")
@@ -2674,6 +2745,7 @@ def test_linked_worktrees_with_matching_directory_names_use_their_git_identity(g
     assert owners == ['linked-a', 'linked-b']
 
 
+@requires_systemd
 def test_started_records_systemd_invocation_for_gpu_monitor(queue, monkeypatch):
     q = queue
     job_id = q.submit(spec())

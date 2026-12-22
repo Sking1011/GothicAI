@@ -11,6 +11,11 @@ import time
 
 import pytest
 
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="gq-job.sh requires Bash traps and POSIX process groups")
+GROUP_SIGNALS = [signal.SIGINT, signal.SIGTERM]
+if hasattr(signal, "SIGHUP"):
+    GROUP_SIGNALS.append(signal.SIGHUP)
+
 
 HELPER = Path(__file__).resolve().parents[1] / "gq-job.sh"
 JOB_ID = "012345abcdef"
@@ -202,7 +207,7 @@ def wait_for_file(process, path):
         time.sleep(0.01)
 
 
-@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.parametrize("signum", GROUP_SIGNALS)
 @pytest.mark.parametrize("signal_group", [False, True], ids=["launcher-pid", "process-group"])
 def test_signals_cancel_own_job_and_return_wait_status(host, signum, signal_group):
     host["env"].update(FAKE_WAIT_BLOCK="1", FAKE_WAIT_CODE="73")
@@ -231,7 +236,7 @@ def test_signals_cancel_own_job_and_return_wait_status(host, signum, signal_grou
             process.communicate(timeout=5)
 
 
-@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.parametrize("signum", GROUP_SIGNALS)
 def test_repeated_group_signals_allow_in_flight_cancel_to_finish(host, signum):
     host["env"].update(FAKE_WAIT_BLOCK="1", FAKE_WAIT_CODE="73", FAKE_CANCEL_BLOCK="1")
     process = subprocess.Popen(command(), cwd=host["work"], env=host["env"],

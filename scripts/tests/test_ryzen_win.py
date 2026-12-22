@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 from pathlib import Path
 from unittest import mock
 
@@ -89,6 +90,7 @@ def test_ps_quoting_and_utf16le_encoding():
     assert base64.b64decode(encoded).decode("utf-16le") == "Write-Output 'hi'"
 
 
+@pytest.mark.skipif(shutil.which("bash") is None, reason="POSIX shell fallback test needs bash on PATH")
 def test_shell_fallback_on_unreachable_linux_ryzen(tmp_path):
     """When Linux ryzen fails SSH, ryzen.sh du/clean fall back to ryzen-win."""
     import os
