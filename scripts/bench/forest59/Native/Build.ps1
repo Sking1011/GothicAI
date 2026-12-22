@@ -23,7 +23,9 @@ try {
     & cmake -S "$source\OpenGothic" -B $build -G Ninja @options
     if ($LASTEXITCODE -ne 0) {throw 'Forest configure failed'}
     & cmake --build $build --target Forest --parallel 6
-    if ($LASTEXITCODE -ne 0) {throw 'Forest build failed'}
+    $code = $LASTEXITCODE
+    if ($lease) { Assert-RunnerDeps $build }
+    if ($code -ne 0) {throw 'Forest build failed'}
     Copy-Item -LiteralPath "$build\opengothic\Forest.exe" -Destination $PSScriptRoot
     Copy-Item -Path "$build\opengothic\*.dll" -Destination $PSScriptRoot
     if (!(Test-Path "$PSScriptRoot\textures")) {

@@ -222,6 +222,51 @@ try {
 """)
 
 
+@pytest.mark.skipif(not shutil.which("pwsh"), reason="requires PowerShell")
+def test_ninja_dependency_check_and_old_tree_rebuild(tmp_path):
+    run_storage_script(tmp_path, r"""
+$slot = Join-Path (Join-Path $root 'island-pool') 'slot-1'
+Initialize-RunnerSlot $slot
+$source = Join-Path $root 'engine'
+$options = @(Get-RunnerOptions RelWithDebInfo)
+$build = Join-Path $slot 'build'
+[void][IO.Directory]::CreateDirectory($build)
+# Trees built before headers were recorded have the unversioned key or no stamp.
+foreach ($stamp in $null, ((@([IO.Path]::GetFullPath($source)) + $options) -join '|')) {
+    [IO.File]::WriteAllText("$build/stale.obj", '')
+    if ($stamp) { [IO.File]::WriteAllText("$build/.runner-config", $stamp) }
+    Get-RunnerBuildDirectory $slot $source $options | Out-Null
+    if (Test-Path -LiteralPath "$build/stale.obj") { throw 'Reused a tree without headers' }
+}
+[IO.File]::WriteAllText("$build/good.obj", '')
+Get-RunnerBuildDirectory $slot $source $options | Out-Null
+if (!(Test-Path -LiteralPath "$build/good.obj")) { throw 'Recycled a current tree' }
+
+function ninja.exe { $args[-1] }  # the batch of objects stands for their commands
+function Test-CompilerIncludes([string]$Command) { $Command -eq 'local.cpp.obj' }
+function cmd.exe { $script:listing }
+function Test-Deps([string[]]$Lines, [string]$Expected) {
+    $script:listing = $Lines
+    [IO.File]::WriteAllText("$build/.runner-config", 'current')
+    $message = ''
+    try { Assert-RunnerDeps $build } catch { $message = "$_" }
+    if ($Expected) {
+        if (!$message.Contains($Expected)) { throw "Expected '$Expected', got '$message'" }
+    } elseif ($message) { throw $message }
+    # A rejected tree loses its stamp and is recycled by the next build.
+    if ([IO.File]::Exists("$build/.runner-config") -eq [bool]$Expected) { throw "Wrong stamp: $Expected" }
+}
+$good = 'npc.cpp.obj: #deps 7, deps mtime 5 (VALID)'
+Test-Deps @() ''
+Test-Deps @($good, 'system.cpp.obj: #deps 0, deps mtime 5 (VALID)', 'local.cpp.obj: #deps 0, deps mtime 5 (STALE)') ''
+Test-Deps @($good, 'local.cpp.obj: #deps 0, deps mtime 5 (VALID)') 'no headers recorded: local.cpp.obj'
+$many = @(1..45 | ForEach-Object { "system$_.cpp.obj: #deps 0, deps mtime 5 (VALID)" })
+Test-Deps ($many + 'local.cpp.obj: #deps 0, deps mtime 5 (VALID)') 'no headers recorded: local.cpp.obj'
+Test-Deps @($good, '    ../../slot-2/source/npc.h') 'header from the other slot'
+Test-Deps @('#failed') 'ninja -t deps failed'
+""")
+
+
 def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
     """Changed files with old mtimes must be stamped with sync time so Ninja rebuilds them."""
     import hashlib
