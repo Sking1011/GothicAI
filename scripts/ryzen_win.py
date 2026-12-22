@@ -493,6 +493,287 @@ try {{
     return run_ps(host, script, capture=False).returncode
 
 
+def git_revision(root: Path) -> dict:
+    """Record the exact checkout state: HEAD, manifest digest and patch digest."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+
+    head = git("rev-parse", "HEAD")
+    status = git("status", "--porcelain")
+    diff = git("diff", "--binary", "HEAD")
+    manifest = collect_local_manifest(root)
+    manifest_bytes = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {
+        "revision": head.stdout.decode().strip() if head.returncode == 0 else "",
+        "dirty": bool(status.stdout.strip()),
+        "diff_sha256": hashlib.sha256(diff.stdout).hexdigest() if diff.returncode == 0 else "",
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+    }
+
+
+def sender_save(root: Path) -> tuple[str | None, str | None]:
+    """Resolve SAVE like scripts/e2e.sh: unset means the default slot 1 file."""
+    if "SAVE" in os.environ:
+        value = os.environ["SAVE"]
+        if value == "":
+            return None, None  # explicit new-game mode, SAVE=
+        path = Path(value).expanduser()
+    else:
+        common = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, check=False,
+        )
+        if common.returncode != 0:
+            raise RuntimeError("cannot resolve the default SAVE path from git")
+        path = Path(common.stdout.strip()).parent / "save_slot_1.sav"
+    path = path.resolve()
+    if not path.is_file():
+        raise RuntimeError(f"Missing SAVE: {path} (use SAVE= for the documented new-game mode)")
+    return str(path), hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def windows_gq_env(owner_name: str) -> dict[str, str]:
+    """Environment for the local shared Windows queue (no per-worktree queue)."""
+    return {**os.environ, "GQ_OWNER": owner_name, "GQ_PROFILE": "ryzen-win"}
+
+
+def runner_arguments(args, *, source_root: str, run_dir: str | None,
+                     game_dir: str, base: str | None, engine: str,
+                     server_exe: str, converter: str | None, storygraph_tool: str | None,
+                     save: str | None, revision: dict) -> list[str]:
+    argv = [
+        "--source-root", source_root,
+        "--engine", engine,
+        "--game-dir", game_dir,
+        "--server-exe", server_exe,
+        "--timeout", f"{args.timeout:g}",
+        "--revision", revision["revision"],
+        "--dirty", "1" if revision["dirty"] else "0",
+        "--diff-sha", revision["diff_sha256"],
+        "--manifest-sha", revision["manifest_sha256"],
+    ]
+    if run_dir:
+        argv += ["--run-dir", run_dir]
+    if base:
+        argv += ["--base", base]
+    if converter:
+        argv += ["--converter", converter]
+    if storygraph_tool:
+        argv += ["--storygraph-tool", storygraph_tool]
+    if save:
+        argv += ["--save", save]
+    return argv
+
+
+def local_game_dir(args) -> str:
+    if args.game_dir:
+        return args.game_dir
+    if os.environ.get("GOTHIC_DIR"):
+        return os.environ["GOTHIC_DIR"]
+    settings = Path.home() / ".config" / "gothic-ai" / "settings.toml"
+    try:
+        import tomllib
+        data = tomllib.loads(settings.read_text(encoding="utf-8"))
+        value = data.get("game", {}).get("dir")
+        if value:
+            return str(value)
+    except (OSError, ValueError):
+        pass
+    return r"C:\Games\Steam\steamapps\common\Gothic II"
+
+
+def queue_timing(gq_home: Path, owner_name: str, not_before: float) -> dict | None:
+    """Read the last finished queue event for this run from the shared journal."""
+    journal = gq_home / "journal.jsonl"
+    found = None
+    try:
+        with journal.open(encoding="utf-8") as source:
+            for line in source:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if (record.get("event") == "finished"
+                        and record.get("owner") == owner_name
+                        and record.get("name") == "e2e vanilla_line"
+                        and float(record.get("time", 0)) >= not_before):
+                    found = record
+    except (OSError, ValueError):
+        return None
+    if found is None:
+        return None
+    return {
+        "id": found.get("id"),
+        "wait_seconds": round(float(found.get("wait", 0)), 2),
+        "run_seconds": round(float(found.get("duration", 0)), 2),
+        "reason": found.get("reason"),
+        "code": found.get("code"),
+        "submitted": found.get("submitted"),
+        "start": found.get("start"),
+        "end": found.get("time"),
+    }
+
+
+def cmd_vanilla_line(args) -> int:
+    """Run the supported local Windows vanilla_line e2e through the shared queue."""
+    root = Path(args.root).resolve()
+    if os.name != "nt":
+        print("vanilla-line is only supported on local Windows", file=sys.stderr)
+        return 2
+    worktree = args.worktree or (root.parent.name if "worktrees" in root.parts else root.name)
+    try:
+        worktree = validate_worktree(worktree)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out = (Path(args.out).expanduser().resolve() if args.out else
+           Path.home() / "gothic-ai" / "vanilla-line" / f"{stamp}-{worktree}")
+    if out.exists() and any(out.iterdir()):
+        print(f"vanilla-line: output directory must be empty: {out}", file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    if getattr(args, "new_game", False):
+        save_path = None
+    elif getattr(args, "save_file", None):
+        path = Path(args.save_file).expanduser().resolve()
+        if not path.is_file():
+            print(f"vanilla-line: Missing SAVE: {path}", file=sys.stderr)
+            return 2
+        save_path = str(path)
+    else:
+        try:
+            save_path, _ = sender_save(root)
+        except (OSError, RuntimeError) as error:
+            print(f"vanilla-line: {error}", file=sys.stderr)
+            return 2
+    revision = git_revision(root)
+    timeout = args.timeout if args.timeout is not None else float(os.environ.get("TIMEOUT", "420"))
+    if timeout <= 0:
+        print("vanilla-line: timeout must be positive", file=sys.stderr)
+        return 2
+    args.timeout = timeout
+    wait_max = args.wait_max if args.wait_max is not None else 600.0
+    if wait_max < 0:
+        print("vanilla-line: wait-max must be nonnegative", file=sys.stderr)
+        return 2
+    game_dir = local_game_dir(args)
+    base = args.base or os.environ.get("OPENGOTHIC_BASE")
+    engine = args.engine or os.environ.get("GOTHIC_ENGINE") or str(
+        root / "OpenGothic" / "build" / "opengothic" / "Gothic2Notr.exe")
+    converter = args.converter or os.environ.get("CONTENT_CONVERT") or str(Path(engine).with_name("content-convert.exe"))
+    server_exe = args.server_exe or os.environ.get("GOTHIC_AI_SERVER_EXE") or str(
+        root / "server" / ".venv" / "Scripts" / "gothic-ai.exe")
+    storygraph_tool = args.storygraph_tool or os.environ.get("STORYGRAPH_TOOL")
+    source_root = str(root)
+    runner_script = str(root / "scripts" / "windows" / "vanilla_line_runner.py")
+    local_run_dir = out / "run"
+    common = {"game_dir": game_dir, "base": base, "engine": engine, "server_exe": server_exe,
+              "converter": converter, "storygraph_tool": storygraph_tool, "revision": revision}
+    preflight_argv = runner_arguments(
+        args, source_root=source_root, run_dir=None, save=save_path, **common)
+    preflight_argv.append("--preflight")
+    preflight = subprocess.run([sys.executable, runner_script, *preflight_argv],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", check=False)
+    pre_stdout, pre_stderr, pre_rc = preflight.stdout, preflight.stderr, preflight.returncode
+    (out / "preflight.log").write_text(
+        f"exit: {pre_rc}\n--- stdout ---\n{pre_stdout}\n--- stderr ---\n{pre_stderr}\n",
+        encoding="utf-8")
+    if pre_rc != 0:
+        print(f"vanilla-line: preflight failed (exit {pre_rc}); see {out / 'preflight.log'}", file=sys.stderr)
+        if pre_stderr.strip():
+            print(pre_stderr.strip(), file=sys.stderr)
+        return 2
+    try:
+        pre_data = json.loads(pre_stdout)
+        if not pre_data.get("ok"):
+            raise ValueError("preflight reported ok=false")
+    except (ValueError, TypeError) as error:
+        print(f"vanilla-line: invalid preflight result: {error}", file=sys.stderr)
+        return 2
+    (out / "preflight.json").write_text(pre_stdout, encoding="utf-8")
+    job_argv = runner_arguments(
+        args, source_root=source_root, run_dir=str(local_run_dir), save=save_path, **common)
+    job_max = max(60.0, timeout + 60.0)
+    gq_cmd = [
+        sys.executable, str(root / "scripts" / "gq"), "--local",
+        "run", "--class", "quick", "--threads", "4", "--mem", "5G", "--gpu-mem", "2G",
+        "--display", "--display-shared", "--display-layout", "2",
+        "--max", f"{job_max:g}", "--wait-max", f"{wait_max:g}",
+        "--name", "e2e vanilla_line", "--",
+        sys.executable, runner_script, *job_argv,
+    ]
+    gq_env = windows_gq_env(worktree)
+    gq_log = out / "gq.log"
+    queue_started = time.time()
+    with gq_log.open("ab") as log:
+        proc = subprocess.Popen(gq_cmd, env=gq_env, stdin=subprocess.PIPE,
+                                stdout=log, stderr=subprocess.STDOUT)
+        try:
+            gq_rc = proc.wait()
+        finally:
+            if proc.stdin is not None:
+                proc.stdin.close()
+    queue_elapsed = time.time() - queue_started
+    print(f"vanilla-line: gq exit {gq_rc}, log {gq_log}", flush=True)
+    gq_home = Path(os.environ.get("GQ_HOME") or Path.home() / "gothic-ai" / "queue").expanduser()
+    timing = queue_timing(gq_home, worktree, queue_started - 1.0)
+    result_path = local_run_dir / "result.json"
+    summary = {
+        "scenario": "vanilla_line",
+        "passed": False,
+        "gq_exit_code": gq_rc,
+        "revision": revision["revision"],
+        "dirty": revision["dirty"],
+        "manifest_sha256": revision["manifest_sha256"],
+        "diff_sha256": revision["diff_sha256"],
+        "engine": engine,
+        "engine_sha256": None,
+        "base": base or (pre_data.get("resources") or {}).get("base"),
+        "local_out": str(out),
+        "result": str(result_path),
+        "queue": timing,
+        "queue_elapsed_seconds": round(queue_elapsed, 2),
+        "failures": [],
+    }
+    if not result_path.is_file():
+        summary["failures"] = [f"result.json is missing at {result_path}"]
+        (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8")
+        print(f"vanilla-line: result.json is missing at {result_path}", file=sys.stderr)
+        return gq_rc if gq_rc not in (0, None) else 1
+    try:
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"vanilla-line: cannot read result.json: {error}", file=sys.stderr)
+        return 1
+    passed = (gq_rc == 0 and result.get("passed") is True
+              and result.get("outcome") == "passed"
+              and result.get("scenario") == "vanilla_line"
+              and result.get("execution") == "real")
+    summary.update({
+        "passed": passed,
+        "revision": result.get("revision", revision["revision"]),
+        "dirty": result.get("dirty", revision["dirty"]),
+        "manifest_sha256": result.get("source_manifest_sha256", revision["manifest_sha256"]),
+        "diff_sha256": result.get("diff_sha256", revision["diff_sha256"]),
+        "engine_sha256": result.get("engine_sha256"),
+        "base": (pre_data.get("resources") or {}).get("base") or base,
+        "base_fingerprint": result.get("base_fingerprint"),
+        "failures": result.get("failures", []),
+    })
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+                                      encoding="utf-8")
+    print(f"vanilla-line: {'PASSED' if passed else 'FAILED'} "
+          f"revision={summary['revision']} dirty={summary['dirty']} "
+          f"engine={summary['engine_sha256']} artifacts={out} "
+          f"queue={timing['wait_seconds'] if timing else '?'}s", flush=True)
+    for failure in summary["failures"]:
+        print(f"  - {failure}", file=sys.stderr)
+    return 0 if passed else 1
+
+
 def cmd_island(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     target = getattr(args, "target", None)
@@ -745,6 +1026,28 @@ def main(argv: list[str] | None = None) -> int:
     p_clean.add_argument("--host", default=os.environ.get("RYZEN_WIN_HOST", WIN_HOST_DEFAULT))
     p_clean.add_argument("--win-root", default=os.environ.get("RYZEN_WIN_ROOT", WIN_ROOT_DEFAULT))
     p_clean.set_defaults(func=cmd_clean)
+
+    p_vanilla = sub.add_parser("vanilla-line",
+                               help="run e2e vanilla_line locally on Windows through gq")
+    p_vanilla.add_argument("root", nargs="?", default=str(Path(__file__).resolve().parents[1]))
+    p_vanilla.add_argument("--local", action="store_true",
+                           help="accepted for compatibility; vanilla-line is local Windows only")
+    p_vanilla.add_argument("--out", help="local artifact directory (must be empty or absent)")
+    p_vanilla.add_argument("--worktree", help="owner/worktree name for the queue")
+    p_vanilla.add_argument("--game-dir", help="Gothic II installation directory")
+    p_vanilla.add_argument("--new-game", action="store_true",
+                           help="explicit SAVE= mode: no save fixture, game starts with -nomenu -nointro")
+    p_vanilla.add_argument("--save-file", help="save fixture to load (otherwise SAVE env or common-dir slot 1)")
+    p_vanilla.add_argument("--base", help="prepared base directory (otherwise current pointer for the installation)")
+    p_vanilla.add_argument("--engine", help="Gothic2Notr.exe")
+    p_vanilla.add_argument("--converter", help="content-convert.exe")
+    p_vanilla.add_argument("--server-exe", help="gothic-ai.exe from the server virtual environment")
+    p_vanilla.add_argument("--storygraph-tool", help="storygraph.exe")
+    p_vanilla.add_argument("--timeout", type=float, default=None,
+                           help="scenario timeout seconds (default TIMEOUT or 420)")
+    p_vanilla.add_argument("--wait-max", type=float, default=None,
+                           help="queue wait limit seconds (default 600)")
+    p_vanilla.set_defaults(func=cmd_vanilla_line)
 
     p_du = sub.add_parser("du")
     p_du.add_argument("--host", default=os.environ.get("RYZEN_WIN_HOST", WIN_HOST_DEFAULT))
