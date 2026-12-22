@@ -15,7 +15,10 @@ FAILED_AT = re.compile(
     r'^\| [^|]*\*\*Code Review\*\* \| [^|]*\*\*Failed\*\* <relative-time datetime="([^"]+)"',
     re.MULTILINE,
 )
-QUOTA = "You have reached your Codex usage limits for code reviews."
+QUOTA_PREFIXES = (
+    "You have reached your Codex usage limits for code reviews.",
+    "Codex usage limits have been reached for code reviews.",
+)
 
 
 def review_result(head, comments):
@@ -41,7 +44,7 @@ def review_result(head, comments):
         # Security Review can update the same summary independently.
         failed_at = datetime.fromisoformat(failed[1].replace("Z", "+00:00"))
         for comment in reversed(bot):
-            if comment["body"].startswith(QUOTA):
+            if comment["body"].startswith(QUOTA_PREFIXES):
                 posted = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
                 if 0 <= (posted - failed_at).total_seconds() <= 60:
                     return True, f"Code Review unavailable (quota). Cite {comment['html_url']}"
