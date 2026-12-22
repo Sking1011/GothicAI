@@ -1123,6 +1123,33 @@ void ModHost::collectDialogSubChoices(IWorldAdapter& world, std::string_view dia
     });
   }
 
+bool ModHost::enterStockChapter(IWorldAdapter& world, int32_t previous, int32_t next,
+                                const std::function<bool()>& apply) {
+  // B_KAPITELWECHSEL can call INTRODUCECHAPTER inside the approved transition.
+  if(enteringStockChapter == next)
+    return apply();
+
+  ChapterEnterHookInput in;
+  in.hero      = world.heroId();
+  in.heroGuild = world.guild(in.hero);
+  in.chapter   = next;
+  if(activeRegistry != nullptr) {
+    if(const auto* cd = activeRegistry->findChapterByNumber(next); cd != nullptr && !cd->disabled)
+      in.chapterId = cd->id;
+    }
+  if(evaluateChapterEnter(world, in).cancel)
+    return false;
+
+  {
+    ScopeValue<int32_t> guard(enteringStockChapter, next);
+    if(!apply())
+      return false;
+  }
+  if(previous != next && world.currentChapter() == next)
+    emitEvent(world, ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(next)}}});
+  return true;
+  }
+
 bool ModHost::advanceStoryChapter(IWorldAdapter& world, int32_t newChapter) {
   if(newChapter < 1)
     return false;

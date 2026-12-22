@@ -1318,7 +1318,7 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
   if(game != nullptr && game->rules() != nullptr && game->modHost().hasMods()) {
     auto& mh = game->modHost();
     const int32_t curChapter  = game->rules()->storyChapterValue();
-    if(mh.hasChapterEnterHook() && game->world() != nullptr) {
+    if(game->world() != nullptr && (mh.hasChapterEnterHook() || mh.hasEventListener("modkit:chapter_changed"))) {
       modkit::RealWorldAdapter adapter(*game->world());
       auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules());
       auto* programs = mr ? mr->storyPrograms() : nullptr;
@@ -1340,13 +1340,11 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
         else
           showChapterBanner("Chapter " + std::to_string(ch), "", "", "", 6000);
         });
-      modkit::ChapterEnterHookInput cin;
-      cin.hero      = adapter.heroId();
-      cin.chapter   = curChapter;
-      cin.heroGuild = game->world()->player() ? int32_t(game->world()->player()->guild()) : 0;
-      if(const auto* cd = game->contentRegistry().findChapterByNumber(curChapter); cd != nullptr && !cd->disabled)
-        cin.chapterId = cd->id;
-      if(mh.evaluateChapterEnter(adapter, cin).cancel) {
+      const bool accepted = mh.enterStockChapter(adapter, prevChapter, curChapter, [&] {
+        showChapterBanner(title, subtitle, img, sound, time);
+        return true;
+        });
+      if(!accepted) {
         if(prevChapter > 0) {
           if(mr != nullptr && mr->symbolBridge() != nullptr)
             mr->symbolBridge()->setInt("KAPITEL", prevChapter);
@@ -1355,8 +1353,8 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
         // Restoring KAPITEL through the symbol bridge also mirrors the write.
         if(programs)
           programs->finishChapterChange();
-        return;
         }
+      return;
       }
     }
   showChapterBanner(title, subtitle, img, sound, time);

@@ -563,14 +563,14 @@ local CHAPTER_MARKERS = {
   [6] = "STARTUP_DRAGONISLAND_ENTERED",
 }
 
-hooks.register("chapter.enter", function(ctx)
-  local marker = CHAPTER_MARKERS[ctx.chapter]
+-- A later chapter.enter hook can still veto the transition.
+events.on("modkit:chapter_changed", function(ev)
+  local marker = CHAPTER_MARKERS[ev.chapter]
   if marker ~= nil and query.flag(marker) == 0 then
     world.transaction(function(tx)
       tx:set_flag(marker, 1)
     end)
   end
-  return nil
 end)
 )LUAU";
   }
@@ -790,9 +790,8 @@ local function readConst(name, fallback)
 end
 
 local function advanceChapterIfReady(tx, hero, chapterNum, latchFlag, readyFlag, zenConst, yesVal, noVal)
-  if query.flag(latchFlag) == noVal and query.flag(readyFlag) == yesVal then
+  if query.chapter() < chapterNum and query.flag(latchFlag) == noVal and query.flag(readyFlag) == yesVal then
     tx:call_story_ir("B_KAPITELWECHSEL", hero, nil, { chapterNum, query.story_const(zenConst) })
-    tx:set_flag(latchFlag, yesVal)
   end
 end
 
@@ -833,7 +832,6 @@ hooks.register("world.enter", function(ctx)
           tx:quest_start("base_gothic:topic_hallenvonirdorath")
           tx:quest_entry("base_gothic:topic_hallenvonirdorath", DRAGON_ARRIVAL_TEXT)
         end
-        tx:call_story_ir("B_KAPITELWECHSEL", ctx.hero, nil, { 6, query.story_const("DRAGONISLAND_ZEN") })
       end)
       if #sitSolo > 0 then
         world.transaction(function(tx)
@@ -848,6 +846,10 @@ hooks.register("world.enter", function(ctx)
     end
 
     world.transaction(function(tx)
+      -- A veto may leave the hero in chapter 5 after the first arrival.
+      if ctx.chapter < 6 and query.flag("STARTUP_DRAGONISLAND_ENTERED") == noVal then
+        tx:call_story_ir("B_KAPITELWECHSEL", ctx.hero, nil, { 6, query.story_const("DRAGONISLAND_ZEN") })
+      end
       tx:set_flag("CURRENTLEVEL", query.story_const("DRAGONISLAND_ZEN"))
       if ctx.hero ~= nil and ctx.hero > 0 and query.item_count(ctx.hero, "base_gothic:itke_ship_levelchange_mis") > 0 then
         tx:consume_item(ctx.hero, "base_gothic:itke_ship_levelchange_mis", 1)
