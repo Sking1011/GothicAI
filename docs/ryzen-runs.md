@@ -77,57 +77,50 @@ Game e2e on Ryzen and Mac default-bound 30 FPS: `scripts/e2e.sh` writes `[ENGINE
 
 ## Windows vanilla_line
 
-The supported Windows route is local to a Windows checkout and uses the shared `gq` Windows backend (`scripts/gq.py`, profile `ryzen-win`, one display slot). The default queue is `~/gothic-ai/queue` for every checkout and `status`/`cancel`/`wait`/`logs` use it by default; task artifacts live under `~/gothic-ai/<task>/`. Linux SSH forwarding/install, `island`, `du` and `clean` are unchanged, while the remote Windows SSH route (including `--host`/`install` for Windows) is not supported.
+Run the Lobart quest from a Windows checkout in an interactive desktop session.
+The controller uses the local `ryzen-win` queue. It runs the GIVEN server with
+`--llm off` and starts the game in a separate directory. It does not build the
+engine or open a remote desktop.
 
-Run `vanilla_line` locally from the repository root with the working PowerShell block below (use `py -3`; plain `python` on this host is the Microsoft Store stub and fails). `SAVE=` is the explicit new-game mode with `-nomenu -nointro`; `SAVE=/path/save_slot_1.sav` loads a fixture; unset `SAVE` expects `save_slot_1.sav` next to the common `.git`.
+Use the [published Windows runtime](ryzen-storage.md#windows-runner) for the
+revision under test. Prepare the base with the matching `content-convert.exe`.
+The historical base in the [original report](../reports/compute/2026-12-22-windows-vanilla-line/README.md)
+predates changes to the story scripts. Check the format and native catalog
+before reusing it.
 
-`--out` selects an empty artifact directory; otherwise the default is `~/gothic-ai/vanilla-line/<timestamp>-<worktree>/`. There is no top-level `--revision` SHA override; the revision, dirty flag, manifest SHA-256 and diff SHA-256 are computed from the current tree. The runner preflights the engine PE, `content-convert.exe`, required Gothic II archives, base `base.json` format against `content-convert.exe formats`, native catalog, `storygraph.exe`, server executable and save archive (if any). Base selection is explicit (`--base`/`OPENGOTHIC_BASE`) or the installation's `current` pointer (`<cache>/current/<sha256(installation)>.json`, preferring `native_base` when the engine requires native scripts) — never a directory scan or mtime sort. A failed preflight exits 2 without submitting a queue job and without overwriting an existing result directory.
-
-`--wait-max` defaults to 600 s and `--max` is the scenario timeout + 60 s (default scenario timeout 420 s). The runner writes `server.log`, `game.log`, the isolated `game/` directory (`Gothic.ini`, engine `log.txt`, optional `save_slot_7.sav`), `data/`, `result.json`, `gq.log`, `preflight.json` and `summary.json` under `--out`. Logs are read only after the game and server processes are closed; `result.json` stores raw-byte SHA-256 hashes and sizes (`log_sha256`, `log_bytes`), `engine_log_has_ai_connected`, and the strict parsed real logger format (`gothic_ai.scenarios:` result lines, `gothic_ai:` start/summary/givens). All required checks (`prepared`, `vanilla_taken`, `vanilla_success`, `neighbor`, `book`, `quest_requires`, `giver_knows`, `give_open`, `completed`, `line_after_load`, `book_after_load` plus at least one `passage_*`) must be `done`; `after_load` is emitted only when the scenario's save is refused and is not required, zero failed checks are accepted, the summary counts must match parsed lines, `save_slot_7.sav`, server exit code 0, `[ai] connected` in the engine `log.txt`, and unchanged user saves are required for success. `summary.json` records the checkout SHA, engine SHA-256, artifact paths and queue wait/run time. Queue timeouts return 124, cancellation 143, `--wait-max` 75; a crashed worker is failed and its resources are released; foreign processes are never killed (only the job's Job Object tree is stopped). Windows `gq` creates commands suspended, assigns them to a Job Object and only then resumes them (assign failure kills the suspended process without running code), and records a suspended worker before it can emit `started`; `scripts/gq --local run` gives the backend its own stdin pipe so a caller's `DEVNULL` stdin does not cancel the job (code 143), while closing the pipe on wrapper death cancels it.
-
-### Compatible base for the rebuilt engine (retained for reuse)
-
-The rebuilt engine's `content-convert.exe formats` reports base format `2a790754b6f36c54e3d5f5372254f3b0995f9e7be0eacef70c8f210bfc33f39c`; the older global cache base (`9b879194...`, format `203a955e...`) is rejected by this engine. The compatible native base for this task is kept for reuse at:
-
-`C:\Users\Admin\gothic-ai\vanilla-line-2061\live-base-cache\2c505340a56ad2abfb7ab1981faf1b2a730d336ee5811cb71fb55c931f838faa`
-
-Fingerprint `2c505340a56ad2abfb7ab1981faf1b2a730d336ee5811cb71fb55c931f838faa`; native script base v3 (source raw base `a198764a...`), catalog 10, 37,022 files. The task cache also retains the raw base, video base (`36e4d6c3...`) and `live-base-store`; the global base cache was not modified.
-
-Reuse without rebuilding the base (PowerShell, from the repository root; choose an empty/absent `--out`):
+From the repository root in PowerShell, with the game installation configured
+in `GOTHIC_DIR` or the local settings and a prepared server virtual environment:
 
 ```powershell
-$task = Join-Path $env:USERPROFILE "gothic-ai\vanilla-line-2061"
-py -3 scripts/ryzen_win.py vanilla-line --new-game `
-  --game-dir "C:\Games\Steam\steamapps\common\Gothic II" `
-  --engine "$task\build\opengothic\Gothic2Notr.exe" `
-  --converter "$task\build\opengothic\content-convert.exe" `
-  --base "$task\live-base-cache\2c505340a56ad2abfb7ab1981faf1b2a730d336ee5811cb71fb55c931f838faa" `
-  --server-exe "C:\Dev\AI\Orca\GothicAi\vanilla_line-windows-ryzen\.bench-out\vanilla-line-windows\server-venv\Scripts\gothic-ai.exe" `
-  --storygraph-tool "C:\Dev\AI\GothicAi\OpenGothic\ai_bridge\storygraph\build\storygraph.exe" `
-  --out "$task\live-run-reuse" --timeout 420 --wait-max 600
 py -3 scripts/gq status
-py -3 scripts/gq cancel JOB_ID  # replace JOB_ID with the queue id from status
+py -3 scripts/ryzen_win.py vanilla-line --new-game
 ```
 
-To regenerate the compatible base reproducibly without touching the global cache, run the rebuilt `content-convert.exe resolve` through the shared queue with isolated cache/store directories (it imports both the native base and the video base from the installation; the previous import took about 10.5 minutes):
+- The default binaries are `OpenGothic/build/opengothic/Gothic2Notr.exe`, its
+  sibling `content-convert.exe`, `OpenGothic/ai_bridge/storygraph/build/storygraph.exe`
+  and `server/.venv/Scripts/gothic-ai.exe`. Use `--engine`, `--converter`,
+  `--storygraph-tool` and `--server-exe` to select other published binaries.
+- Pass `--game-dir` to select an installation. The controller reads the installation's
+  `current` pointer under `OPENGOTHIC_BASE_CACHE` or the default cache.
+  `--base` or `OPENGOTHIC_BASE` selects a prepared base explicitly.
+  Missing resources or incompatible data stop the run before queue submission.
+- Use `--new-game` for a fresh game or `--save-file PATH` to copy a save into
+  the run. Without either option, an empty `SAVE` starts a new game, a path
+  selects a fixture and an unset `SAVE` selects slot 1 next to the common `.git`.
+- `--wait-max` defaults to 600 seconds. The scenario timeout is 420 seconds
+  by default, with 60 extra seconds for the queue job. Check the job with
+  `py -3 scripts/gq status` and cancel your own job with `py -3 scripts/gq cancel JOB_ID`.
+  Exit 75 means the queue wait expired, 124 a timeout and 143 cancellation.
 
-```powershell
-$task = Join-Path $env:USERPROFILE "gothic-ai\vanilla-line-2061"
-New-Item -ItemType Directory -Force -Path $task | Out-Null
-@'
-$task = Join-Path $env:USERPROFILE "gothic-ai\vanilla-line-2061"
-$env:OPENGOTHIC_BASE_CACHE = Join-Path $task "live-base-cache"
-$env:OPENGOTHIC_BASE_STORE = Join-Path $task "live-base-store"
-& (Join-Path $task "build\opengothic\content-convert.exe") resolve "C:\Games\Steam\steamapps\common\Gothic II"
-'@ | Set-Content -LiteralPath "$task\prepare-base.ps1" -Encoding UTF8
-py -3 scripts/gq --local run --class quick --threads 12 --mem 12G --max 1800s --wait-max 600 --name "resolve base" -- powershell -NoProfile -ExecutionPolicy Bypass -File "$task\prepare-base.ps1"
-# output: ...\live-base-cache\2c505340a56ad2abfb7ab1981faf1b2a730d336ee5811cb71fb55c931f838faa
-```
+Use an empty `--out` directory or the default `~/gothic-ai/vanilla-line/<timestamp>-<worktree>/`.
+Inspect `preflight.log`, `gq.log` and `summary.json` for resources, queue timing,
+revision and engine hash. The `run/` directory holds `server.log`, `game.log`,
+`game/log.txt`, `game/save_slot_7.sav` and `result.json` with raw log hashes.
+A pass requires all scenario checks, including quest acceptance, completion and
+reload, a matching summary, model and GIVEN checks, a successful server exit,
+an engine connection, a new slot 7 and unchanged user saves.
 
-Pass `--base` explicitly (or set `OPENGOTHIC_BASE`) as above; the global `current` pointer still names the older incompatible base until it is deliberately updated.
-
-### Last actual live run result
-
-One approved run was performed on the fixed engine after the #2215 fix and stopped at the first full success (the second allowed run was not used): **12 checks, 0 failed** (`outcome: passed`, `failures: []`, server exit 0, user saves unchanged, engine `log.txt` `[ai] connected`), nodes `DIA_LOBART_WORKNOW_OK` and `DIA_LOBART_RUEBENRUNNING`. Queue job `5e344d2ffc04` (`e2e vanilla_line`), wait **0.10 s**, job duration **127.75 s**; scenario 127.4 s. Raw logs: `server.log` 17,392 bytes SHA-256 `35d02259...`, `game/log.txt` 25,394 bytes SHA-256 `cf14152a...`; `save_slot_7.sav` 11,780,538 bytes SHA-256 `5eb69ee1...`. Full paths, timestamps and hashes: `C:\Users\Admin\gothic-ai\vanilla-line-2061\live-run-1\` and [the report](../reports/compute/2026-12-22-windows-vanilla-line/README.md). No island rerun.
-
-Limitations: only local Windows `vanilla_line`; no remote SSH route, no `--archive`/NAS, no CPU affinity or cgroup memory enforcement; the game window needs an interactive Windows desktop session; no build is started by the route. Checks: `scripts/tests/test_gq_windows.py` (real process/Job Object integration, shared default queue across checkouts, pipe/parent-death cancel, suspended spawn assign failure, worker-before-start ordering, queue timeout/cancel/crash recovery/foreign process) and `scripts/tests/test_vanilla_line_windows.py` (preflight data, real-format log parsing, raw-byte hashes, `current` pointer base selection, result protection, save selection, no false success).
+Run `scripts/tests/test_vanilla_line_windows.py` and `scripts/tests/test_gq_windows.py`
+for controller and queue coverage. Only `vanilla_line` is supported by this local
+Windows scenario command. The Windows queue has one display slot and does not
+enforce CPU or memory limits or archive results to NAS.

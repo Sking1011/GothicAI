@@ -4,7 +4,7 @@
 
 The [standalone island](#standalone-island) tests the platform without the game or its data. It runs from a clean start on Ryzen and checks movement and file access.
 
-On Windows Ryzen the only supported scenario route is local `vanilla_line` through the `gq` Windows backend (`ryzen-win` profile, shared `~/gothic-ai/queue`): `scripts/ryzen_win.py vanilla-line --new-game` (or `SAVE=/path/save_slot_1.sav`; output defaults under `~/gothic-ai/vanilla-line/`), see [Windows vanilla_line](ryzen-runs.md#windows-vanilla_line). The runner checks data and base (explicit or the installation's `current` pointer), uses the GIVEN server with `--llm off`, publishes raw-byte log hashes, and verifies all real-format checks, the isolated save/load artifact and engine `log.txt` after process closure; failures and timeouts are never reported as success.
+On Windows Ryzen, run `py -3 scripts/ryzen_win.py vanilla-line --new-game` in an interactive desktop session. The [Windows vanilla_line guide](ryzen-runs.md#windows-vanilla_line) covers saved games, data checks, queue limits and logs.
 
 Automatic scripts run without a model choice: `SCENARIO=<имя> scripts/ryzen.sh e2e`, on Mac — `SCENARIO=<имя> scripts/e2e.sh`. `auto` selects `off` for `OFF` groups and `GIVEN`; out-of-group scenarios are rejected at launch. `--llm fake` remotely; `FakeBackend` it is only for unit tests. ASR  TTS and e2e are using free plugs by default. Automatic regression forcefully puts `ASR=fake` and `TTS=fake` and resets permissions for paid calls even after script settings. To manually check the Inworld, OpenAI or Codex voices, you need to explicitly specify the provider and `PAID_TTS=1`.
 

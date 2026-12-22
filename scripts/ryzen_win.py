@@ -12,6 +12,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -496,7 +497,7 @@ try {{
 def git_revision(root: Path) -> dict:
     """Record the exact checkout state: HEAD, manifest digest and patch digest."""
     def git(*args):
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True).stdout
 
     head = git("rev-parse", "HEAD")
     status = git("status", "--porcelain")
@@ -504,9 +505,9 @@ def git_revision(root: Path) -> dict:
     manifest = collect_local_manifest(root)
     manifest_bytes = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return {
-        "revision": head.stdout.decode().strip() if head.returncode == 0 else "",
-        "dirty": bool(status.stdout.strip()),
-        "diff_sha256": hashlib.sha256(diff.stdout).hexdigest() if diff.returncode == 0 else "",
+        "revision": head.decode().strip(),
+        "dirty": bool(status.strip()),
+        "diff_sha256": hashlib.sha256(diff).hexdigest(),
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
     }
 
@@ -534,24 +535,23 @@ def sender_save(root: Path) -> tuple[str | None, str | None]:
 
 def windows_gq_env(owner_name: str) -> dict[str, str]:
     """Environment for the local shared Windows queue (no per-worktree queue)."""
-    return {**os.environ, "GQ_OWNER": owner_name, "GQ_PROFILE": "ryzen-win"}
+    return {**os.environ, "GQ_OWNER": owner_name, "GQ_PROFILE": "ryzen-win", "PYTHONUTF8": "1"}
 
 
 def runner_arguments(args, *, source_root: str, run_dir: str | None,
                      game_dir: str, base: str | None, engine: str,
                      server_exe: str, converter: str | None, storygraph_tool: str | None,
-                     save: str | None, revision: dict) -> list[str]:
+                     save: str | None, revision: dict | None = None) -> list[str]:
     argv = [
         "--source-root", source_root,
         "--engine", engine,
         "--game-dir", game_dir,
         "--server-exe", server_exe,
         "--timeout", f"{args.timeout:g}",
-        "--revision", revision["revision"],
-        "--dirty", "1" if revision["dirty"] else "0",
-        "--diff-sha", revision["diff_sha256"],
-        "--manifest-sha", revision["manifest_sha256"],
     ]
+    if revision is not None:
+        argv += ["--revision", revision["revision"], "--dirty", "1" if revision["dirty"] else "0",
+                 "--diff-sha", revision["diff_sha256"], "--manifest-sha", revision["manifest_sha256"]]
     if run_dir:
         argv += ["--run-dir", run_dir]
     if base:
@@ -629,7 +629,7 @@ def cmd_vanilla_line(args) -> int:
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     out = (Path(args.out).expanduser().resolve() if args.out else
            Path.home() / "gothic-ai" / "vanilla-line" / f"{stamp}-{worktree}")
-    if out.exists() and any(out.iterdir()):
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
         print(f"vanilla-line: output directory must be empty: {out}", file=sys.stderr)
         return 2
     out.mkdir(parents=True, exist_ok=True)
@@ -647,14 +647,17 @@ def cmd_vanilla_line(args) -> int:
         except (OSError, RuntimeError) as error:
             print(f"vanilla-line: {error}", file=sys.stderr)
             return 2
-    revision = git_revision(root)
-    timeout = args.timeout if args.timeout is not None else float(os.environ.get("TIMEOUT", "420"))
-    if timeout <= 0:
+    try:
+        timeout = args.timeout if args.timeout is not None else float(os.environ.get("TIMEOUT", "420"))
+    except ValueError:
+        print("vanilla-line: invalid TIMEOUT", file=sys.stderr)
+        return 2
+    if not math.isfinite(timeout) or timeout <= 0:
         print("vanilla-line: timeout must be positive", file=sys.stderr)
         return 2
     args.timeout = timeout
     wait_max = args.wait_max if args.wait_max is not None else 600.0
-    if wait_max < 0:
+    if not math.isfinite(wait_max) or wait_max < 0:
         print("vanilla-line: wait-max must be nonnegative", file=sys.stderr)
         return 2
     game_dir = local_game_dir(args)
@@ -669,11 +672,12 @@ def cmd_vanilla_line(args) -> int:
     runner_script = str(root / "scripts" / "windows" / "vanilla_line_runner.py")
     local_run_dir = out / "run"
     common = {"game_dir": game_dir, "base": base, "engine": engine, "server_exe": server_exe,
-              "converter": converter, "storygraph_tool": storygraph_tool, "revision": revision}
+              "converter": converter, "storygraph_tool": storygraph_tool}
     preflight_argv = runner_arguments(
         args, source_root=source_root, run_dir=None, save=save_path, **common)
     preflight_argv.append("--preflight")
-    preflight = subprocess.run([sys.executable, runner_script, *preflight_argv],
+    gq_env = windows_gq_env(worktree)
+    preflight = subprocess.run([sys.executable, runner_script, *preflight_argv], env=gq_env,
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", check=False)
     pre_stdout, pre_stderr, pre_rc = preflight.stdout, preflight.stderr, preflight.returncode
@@ -693,8 +697,15 @@ def cmd_vanilla_line(args) -> int:
         print(f"vanilla-line: invalid preflight result: {error}", file=sys.stderr)
         return 2
     (out / "preflight.json").write_text(pre_stdout, encoding="utf-8")
+    try:
+        revision = git_revision(root)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"vanilla-line: cannot record the source revision: {error}", file=sys.stderr)
+        return 2
+    # The installation's current pointer may change while this job waits.
+    common["base"] = pre_data["resources"]["base"]
     job_argv = runner_arguments(
-        args, source_root=source_root, run_dir=str(local_run_dir), save=save_path, **common)
+        args, source_root=source_root, run_dir=str(local_run_dir), save=save_path, revision=revision, **common)
     job_max = max(60.0, timeout + 60.0)
     gq_cmd = [
         sys.executable, str(root / "scripts" / "gq"), "--local",
@@ -704,7 +715,6 @@ def cmd_vanilla_line(args) -> int:
         "--name", "e2e vanilla_line", "--",
         sys.executable, runner_script, *job_argv,
     ]
-    gq_env = windows_gq_env(worktree)
     gq_log = out / "gq.log"
     queue_started = time.time()
     with gq_log.open("ab") as log:
@@ -1035,9 +1045,10 @@ def main(argv: list[str] | None = None) -> int:
     p_vanilla.add_argument("--out", help="local artifact directory (must be empty or absent)")
     p_vanilla.add_argument("--worktree", help="owner/worktree name for the queue")
     p_vanilla.add_argument("--game-dir", help="Gothic II installation directory")
-    p_vanilla.add_argument("--new-game", action="store_true",
-                           help="explicit SAVE= mode: no save fixture, game starts with -nomenu -nointro")
-    p_vanilla.add_argument("--save-file", help="save fixture to load (otherwise SAVE env or common-dir slot 1)")
+    start = p_vanilla.add_mutually_exclusive_group()
+    start.add_argument("--new-game", action="store_true",
+                       help="explicit SAVE= mode: no save fixture, game starts with -nomenu -nointro")
+    start.add_argument("--save-file", help="save fixture to load (otherwise SAVE env or common-dir slot 1)")
     p_vanilla.add_argument("--base", help="prepared base directory (otherwise current pointer for the installation)")
     p_vanilla.add_argument("--engine", help="Gothic2Notr.exe")
     p_vanilla.add_argument("--converter", help="content-convert.exe")

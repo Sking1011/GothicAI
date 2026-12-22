@@ -106,6 +106,8 @@ def test_verify_real_server_log_format_and_failure_cases():
         "20:46:33 I gothic_ai.scenarios: prepared        done\n"
         "20:46:33 I gothic_ai: scenario vanilla_line: 13 checks")
     assert runner.verify_server_log(duplicate)["passed"] is False
+    earlier_failure = "20:46:30 I gothic_ai: scenario vanilla_line: model_off: failed\n"
+    assert not runner.verify_server_log(earlier_failure + server_log(values))["passed"]
 
     # Non-real logger names or unanchored lines are not accepted as results.
     bogus = server_log(values, summary=None).replace("gothic_ai.scenarios:", "some.other.module:")
@@ -336,6 +338,8 @@ def test_vanilla_line_cli_rejects_revision_override():
     assert error.value.code == 2
     with pytest.raises(SystemExit):
         ryzen_win.main(["vanilla-line", "--host", "ryzen-win"])
+    with pytest.raises(SystemExit):
+        ryzen_win.main(["vanilla-line", "--new-game", "--save-file", "slot.sav"])
 
 
 def test_runner_arguments_for_new_game_omit_save_and_include_revision():
@@ -375,13 +379,17 @@ def test_sender_save_explicit_empty_is_new_game_and_missing_file_errors(tmp_path
 
 def test_runner_preflight_checks_game_data_and_writes_no_game_run(tmp_path, capsys):
     # Missing resources must fail preflight with exit 2 and never launch anything.
+    corrupt = tmp_path / "corrupt.sav"
+    corrupt.write_bytes(b"PK\x05\x06" + b"\0" * 6 + b"\x01\x00" + b"\xff" * 8 + b"\0\0")
     code = runner.main([
         "--preflight", "--source-root", str(tmp_path), "--engine", str(tmp_path / "none.exe"),
         "--game-dir", str(tmp_path / "game"), "--server-exe", str(tmp_path / "server.exe"),
+        "--save", str(corrupt),
     ])
     assert code == 2
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is False and payload["errors"]
+    assert any("cannot read Gothic save archive" in error for error in payload["errors"])
 
 
 def test_cmd_vanilla_line_refuses_non_windows_before_creating_output(tmp_path, monkeypatch, capsys):

@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -231,13 +232,12 @@ def check_resources(args) -> tuple[dict, list[str]]:
         if not save.is_file() or save.stat().st_size == 0:
             errors.append(f"save fixture is missing: {save}")
         else:
-            with contextlib.suppress(Exception):
-                if not zipfile.is_zipfile(save):
-                    errors.append(f"save fixture is not a Gothic save archive: {save}")
-                else:
-                    with zipfile.ZipFile(save) as archive:
-                        if "header" not in archive.namelist():
-                            errors.append(f"save fixture has no header record: {save}")
+            try:
+                with zipfile.ZipFile(save) as archive:
+                    if "header" not in archive.namelist():
+                        errors.append(f"save fixture has no header record: {save}")
+            except (OSError, zipfile.BadZipFile) as error:
+                errors.append(f"cannot read Gothic save archive {save}: {error}")
     info = {
         "source_root": str(source_root),
         "engine": str(engine),
@@ -287,12 +287,18 @@ def verify_server_log(text: str) -> dict:
     failures = []
     for line in text.splitlines():
         if STARTED_LINE.search(line):
+            if started:
+                failures.append("duplicate scenario start")
             started = True
         match = SUMMARY_LINE.search(line)
         if match:
+            if summary is not None:
+                failures.append("duplicate scenario summary")
             summary = (int(match.group(1)), int(match.group(2)))
         match = GIVEN_LINE.search(line)
         if match:
+            if match.group(1) in givens:
+                failures.append(f"duplicate scenario line {match.group(1)}")
             givens[match.group(1)] = match.group(2).strip()
         match = RESULT_LINE.match(line)
         if match:
@@ -422,14 +428,6 @@ def _wait_port(port: int, proc, timeout: float = 45.0) -> bool:
         except OSError:
             time.sleep(0.2)
     return False
-
-
-def _load_existing_result(run_dir: Path) -> dict:
-    path = run_dir / "result.json"
-    if path.is_file():
-        with contextlib.suppress(Exception):
-            return json.loads(path.read_text(encoding="utf-8"))
-    return {}
 
 
 def run_scenario(args, info: dict) -> tuple[dict, int]:
@@ -640,7 +638,7 @@ def main(argv=None) -> int:
     parser.add_argument("--preflight", action="store_true",
                         help="check resources and data without starting the server or game")
     args = parser.parse_args(argv)
-    if args.timeout <= 0:
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
         print("vanilla_line: --timeout must be positive", file=sys.stderr)
         return 2
     info, errors = check_resources(args)
