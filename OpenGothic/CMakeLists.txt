@@ -1206,6 +1206,15 @@ endif()
   add_custom_target(check-pose-animblend-lazy
     COMMAND $<TARGET_FILE:gothic-pose-animblend-lazy-contract>
     DEPENDS gothic-pose-animblend-lazy-contract USES_TERMINAL)
+  # Zero-allocation Pose::combatLayerCount() / Pose::combatLayer(): bit-for-bit parity vs combatLayers(), caller equivalence, 0-alloc assertions & paired before/after benchmark; no game data.
+  add_executable(gothic-pose-combat-layers-contract EXCLUDE_FROM_ALL tests/pose_combat_layers_contract.cpp)
+  target_link_libraries(gothic-pose-combat-layers-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-pose-combat-layers-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-pose-combat-layers
+    COMMAND $<TARGET_FILE:gothic-pose-combat-layers-contract>
+    DEPENDS gothic-pose-combat-layers-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

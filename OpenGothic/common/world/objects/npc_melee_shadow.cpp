@@ -523,10 +523,17 @@ void Npc::syncMeleeShadowSwing() {
   if(!enabled && !(meleeShadow && meleeShadow->window))
     return;
   const auto& pose = visual.pose();
+  if(!meleeDownStrike && !pose.isAttackAnim()) {
+    finishMeleeShadowSwing();
+    return;
+    }
+  const auto now = owner.tickCount();
   std::optional<Pose::CombatLayer> attack;
-  for(const auto& layer:pose.combatLayers(owner.tickCount()))
+  for(size_t i = 0, n = pose.combatLayerCount(); i < n; ++i) {
+    const auto layer = pose.combatLayer(i, now);
     if(layer.sequence->isAttackAnim() || (meleeDownStrike && isFinishSequence(*layer.sequence)))
       attack = layer;
+    }
   if(!attack) {
     meleeDownStrike = false;
     finishMeleeShadowSwing();

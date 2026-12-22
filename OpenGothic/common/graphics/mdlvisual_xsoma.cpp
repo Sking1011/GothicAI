@@ -219,15 +219,16 @@ bool MdlVisual::updateXsomaAnimation(Npc* npc, uint64_t dt, bool force, bool pau
   const bool wasActive     = xp->isActive();
   const bool sidecars      = useXsomaSidecars();
   const bool defaultSoma   = isXsomaRig();
-  const auto activeLayers  = skInst->combatLayers(tickCount);
+  const size_t activeLayerCount = skInst->combatLayerCount();
 
   std::array<XsomaPose::OverlayInput, XsomaPose::MaxOverlaySlots> ovInputs{};
   size_t ovCount = 0;
   bool allOverlaysXsomaUpperBody = true;
-  const Pose::CombatLayer* baseLayer = nullptr;
+  Pose::CombatLayer baseLayer{};
   const Animation::Sequence* baseSeq = nullptr;
 
-  for(const auto& l : activeLayers) {
+  for(size_t i = 0; i < activeLayerCount; ++i) {
+    const auto l = skInst->combatLayer(i, tickCount);
     const auto* seq = resolveEffectiveSeq(l);
     if(seq == nullptr)
       continue;
@@ -237,7 +238,7 @@ bool MdlVisual::updateXsomaAnimation(Npc* npc, uint64_t dt, bool force, bool pau
         clipMatchesBoundSkeleton(*seq->xsoma, xp->skeleton(), defaultSoma);
     if(seq->layer <= 1 || isFullBodyOverride) {
       if(baseSeq == nullptr || seq->layer >= baseSeq->layer) {
-        baseLayer = &l;
+        baseLayer = l;
         baseSeq   = seq;
         }
       } else {
@@ -328,19 +329,19 @@ bool MdlVisual::updateXsomaAnimation(Npc* npc, uint64_t dt, bool force, bool pau
 
     const bool switched = !wasActive ||
                           gr.lastXsomaBaseSeq != baseSeq ||
-                          gr.lastXsomaBaseOrigin != baseLayer->origin;
-    const uint64_t baseLocalMs = (baseLayer->time >= baseLayer->start) ? (baseLayer->time - baseLayer->start) : 0;
+                          gr.lastXsomaBaseOrigin != baseLayer.origin;
+    const uint64_t baseLocalMs = (baseLayer.time >= baseLayer.start) ? (baseLayer.time - baseLayer.start) : 0;
 
     const Animation::Sequence* haltSeq = skInst->haltSequence();
     const float haltWeight = skInst->haltWeight();
-    const BodyState baseBs = BodyState(baseLayer->state & (BS_MAX | BS_FLAG_MASK));
+    const BodyState baseBs = BodyState(baseLayer.state & (BS_MAX | BS_FLAG_MASK));
     const bool cancelVerticalRoot = (baseBs == BS_CLIMB || baseBs == BS_SWIM ||
                                      baseBs == BS_DIVE  || baseBs == BS_JUMP);
     xp->evaluateXsomaClip(*baseSeq, *baseSeq->xsoma, baseLocalMs, switched, tickCount, pos,
-                          baseLayer->origin, haltSeq, haltWeight, cancelVerticalRoot);
+                          baseLayer.origin, haltSeq, haltWeight, cancelVerticalRoot);
 
     gr.lastXsomaBaseSeq    = baseSeq;
-    gr.lastXsomaBaseOrigin = baseLayer->origin;
+    gr.lastXsomaBaseOrigin = baseLayer.origin;
 
     if(ovCount > 0 || xp->hasActiveOverlays())
       xp->evaluateOverlays(ovInputs.data(), ovCount, tickCount);
