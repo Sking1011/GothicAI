@@ -1,7 +1,6 @@
 """The remote worktree lease survives EOF until its exact queue job ends."""
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,9 @@ import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
+
+if os.name != "nt":
+    import fcntl
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,6 +127,7 @@ os.execv(sys.executable, [sys.executable, '-u', *sys.argv[2:]])
                 stream.close()
 
 
+@unittest.skipIf(os.name == "nt", "Remote guardian requires POSIX pipe polling and inherited flock descriptors")
 class RyzenLockTests(unittest.TestCase):
     def guardian(self):
         directory = self.enterContext(tempfile.TemporaryDirectory(prefix="ryzen-lock-test-"))

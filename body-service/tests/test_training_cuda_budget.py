@@ -1,6 +1,8 @@
 """Resource policy checks use a fake CUDA API; no weights or forwards."""
-from types import SimpleNamespace
+import subprocess
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +11,17 @@ from gothic_body.training import TrainConfig, cuda_training_budget
 
 
 MIB = 1024 * 1024
+
+
+def test_model_free_imports_without_resource_or_torch():
+    # Use a fresh interpreter so modules cached by pytest cannot mask eager imports on Linux.
+    code = (
+        "import sys\n"
+        "sys.modules['resource'] = sys.modules['torch'] = None\n"
+        "import gothic_body.training, gothic_body.verification\n"
+    )
+    subprocess.run([sys.executable, "-S", "-c", code], cwd=Path(training.__file__).resolve().parents[1],
+                   check=True)
 
 
 def test_3090_budget_preserves_service_headroom_after_full_allocator_usage():

@@ -1,5 +1,4 @@
 """Real Mac gq wrapper, production cleanup, and an independently stopping job."""
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -11,6 +10,9 @@ import sys
 import tempfile
 import time
 import unittest
+
+if os.name != "nt":
+    import fcntl
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +42,7 @@ def function(name):
     return match.group(0)
 
 
+@unittest.skipIf(os.name == "nt", "Mac launcher lifetime tests require Bash, flock and POSIX process groups")
 class RyzenLifetimeTests(unittest.TestCase):
     def start_launcher(self, directory, fail_before_registration=False, two_phases=False):
         root = Path(directory)

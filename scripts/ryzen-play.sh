@@ -10,7 +10,6 @@ the timer, checkout commits and last result (~/gothic-ai/play-update.json).
 """
 import argparse
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 import re
@@ -92,7 +91,7 @@ def create_settings(path, source, repo, home):
             end = re.search(r"(?m)^\[", text[section.end():])
             stop = section.end() + end.start() if end else len(text)
             game = text[section.end():stop]
-            game, replaced = re.subn(r"(?m)^[ \t]*dir[ \t]*=.*$", value, game, count=1)
+            game, replaced = re.subn(r"(?m)^[ \t]*dir[ \t]*=.*$", lambda _: value, game, count=1)
             if not replaced:
                 game = f"\n{value}" + game
             text = text[:section.end()] + game + text[stop:]
@@ -263,6 +262,8 @@ def installation_status():
 
 
 def auto_update(expected_origin, *, admitted=False):
+    import fcntl
+
     home = Path.home()
     repo = home / "gothic-ai/play"
     state_path = repo.parent / "play-update.json"
@@ -386,6 +387,8 @@ def manage_autoupdate(action, origin=None):
 
 
 def remote_install(action, payload, source):
+    import fcntl
+
     home = Path.home()
     helper = {"__name__": "ryzen_game"}
     exec(compile(payload["game_helper"], "ryzen_game.py", "exec"), helper)

@@ -29,14 +29,18 @@ TARGETS = dict(point=400, object=100, approach=60, follow_below_gate=60, jump=16
 SUCCESS_FAMILIES = {"object", "approach", "follow_below_gate", "water"}
 
 
+def is_link(path):
+    return path.is_symlink() or (sys.platform == "win32" and path.is_junction())
+
+
 def files(root):
     """Inventory regular files, rejecting links before copy or deletion."""
     root = Path(root)
-    if root.is_symlink():
+    if is_link(root):
         raise ValueError(f"Symlink is forbidden in demonstration storage: {root}")
     result = {}
     for path in root.rglob("*"):
-        if path.is_symlink():
+        if is_link(path):
             raise ValueError(f"Symlink is forbidden in demonstration storage: {path}")
         if path.is_file():
             result[path.relative_to(root)] = path
@@ -76,7 +80,7 @@ def relocate(value, source, target):
         return {key: relocate(item, source, target) for key, item in value.items()}
     if isinstance(value, list):
         return [relocate(item, source, target) for item in value]
-    if isinstance(value, str) and value.startswith(str(source) + "/"):
+    if isinstance(value, str) and source in Path(value).parents:
         return str(target / Path(value).relative_to(source))
     return value
 
