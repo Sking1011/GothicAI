@@ -1712,10 +1712,15 @@ void runPairedBenchmarks() {
   {
     BaselineElementalField b;
     ElementalField         o;
-    // Pre-warm `o` to max capacity (2048 entries / 4096 buckets) + full scratch buffer capacity
+    // Pre-warm `o` to max capacity (2048 entries / 4096 buckets) + full scratchTransfers & scratchToErase capacity
     seedWildfireScene(o, ElementalCfg::MaxCells);
-    for(int w = 0; w < 6; ++w)
+    for(int w = 0; w < 2; ++w)
       o.tick(0.016f, {3.5f, 0.f, 1.5f});
+    seedWildfireScene(o, 1024u);
+    for(int j = 0; j < 256; ++j)
+      o.addFire({-8000.f - float(j) * 100.f, 0.f, -8000.f}, 50.f, 0.05f, 0.f);
+    for(int w = 0; w < 10; ++w)
+      o.tick(0.05f, {3.5f, 0.f, 1.5f});
 
     auto resetBoth = [&]() {
       seedWildfireScene(b, 768u);
