@@ -4,11 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 class SaveArchive;
@@ -130,10 +130,49 @@ class ElementalField final {
     static void     unpackKey(uint64_t key, int32_t& outIx, int32_t& outIz);
 
   private:
-    mutable std::mutex                      sync;
-    std::unordered_map<uint64_t, Cell>      cells;
-    uint64_t                                stateEpoch    = 0u;
-    float                                   globalRain    = 0.f;
-    uint32_t                                stepCounter   = 0u;
-    Stats                                   lastStats;
+    friend struct ElementalFieldPerfContract;
+
+    struct Entry final {
+      uint64_t key = 0u;
+      Cell     cell{};
+      };
+
+    struct HeatTransfer final {
+      uint64_t key     = 0u;
+      float    deltaT  = 0.f;
+      float    groundY = 0.f;
+      };
+
+    struct HotCell final {
+      Tempest::Vec3 pos  = {};
+      float         heat = 0.f;
+      };
+
+    struct Cluster final {
+      Tempest::Vec3 seedPos = {};
+      Tempest::Vec3 sumPos  = {};
+      float         sumW    = 0.f;
+      float         maxHeat = 0.f;
+      uint32_t      count   = 0u;
+      };
+
+    static constexpr uint32_t EmptySlot = 0xFFFFFFFFu;
+
+    static uint64_t hashKey64(uint64_t k) noexcept;
+    void            rehash(size_t newBucketCount);
+    const Cell*     findCell(uint64_t key) const noexcept;
+    Cell*           findOrInsertCell(uint64_t key, bool& outInserted);
+    bool            eraseKey(uint64_t key) noexcept;
+
+    mutable std::mutex           sync;
+    std::vector<Entry>           entries;
+    std::vector<uint32_t>        buckets;
+    std::vector<HeatTransfer>    scratchTransfers;
+    std::vector<uint64_t>        scratchToErase;
+    mutable std::vector<HotCell> scratchHot;
+    mutable std::vector<Cluster> scratchClusters;
+    uint64_t                     stateEpoch    = 0u;
+    float                        globalRain    = 0.f;
+    uint32_t                     stepCounter   = 0u;
+    Stats                        lastStats;
   };
