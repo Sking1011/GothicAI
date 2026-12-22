@@ -335,7 +335,7 @@ All VFS winners and payload bytes, CPU decoding results, PCM16 values/channels/f
 
 **Startup music.** On the first render, `MainWindow` looks for `music/GAMESTART.opus` first and then `music/GAMESTART.WAV` when music is enabled. If present, `StreamMusicProvider` plays it once at music volume. Menu, loading and world requests can replace each other while the cue plays. The latest prepared theme starts at frame zero in the remaining space of the final audio block. If loading takes longer, the player hears silence until it is ready. Disabling music during playback pauses the cue. A new game in the same process does not trigger it again. Omit both overrides to restore the original global sound. A decoding failure is logged and leaves the music channel available for normal themes.
 
-**Main menu.** In Memory v1, `music.d/memory.json` loops `S02.opus` under `SYS_MENU`. The empty `SYS_LOADING` file suppresses the imported loading track. Loading during startup retains the one-shot. The next prepared world theme takes over when it finishes. Omit the system overrides to restore the base assignments. See the [startup and repeat checks](../scripts/content/music/README.md#game-checks).
+**Main menu.** In Memory v1, `music.d/memory.json` loops `S02.opus` under `SYS_MENU`. The empty `SYS_LOADING` file suppresses the imported loading track. Loading during startup retains the one-shot. The next prepared world theme takes over when it finishes. On return from a session, `MainWindow::onSessionExit` requests the main menu's theme again without replaying the opening cue. Standalone games keep their own menu handling. Omit the system overrides to restore the base assignments. See the [startup and repeat checks](../scripts/content/music/README.md#game-checks).
 
 **Music areas and phrase timing.** An optional [music overlay](../sdk/v3/schemas/media/music.schema.json) in `content/music.d/*.json` can give two places within one imported zone distinct scores. In the object with `themes`, add `areas` with `world` (for example `NEWWORLD.ZEN`), `tag`, `min` and `max` (XYZ in cm, lower bound included, upper excluded). Each tag needs all six themes by the time the overlay loads. Combine `_DAY` or `_NGT` with `_STD`, `_THR` or `_FGT`. Several areas can share a tag. The last matching area wins. `WorldSound` checks the hero every 250 ms in worlds with these areas. Outside them the imported zones still use the listener. Omit the overlay to restore the previous selection and timing.
 
@@ -650,6 +650,8 @@ Inside ZenKit VM and classes of scripts no one except themselves, so after trans
 - **Size.** Mesh Khorinis – hundreds of thousands of triangles. The 64 m pieces keep each `.glb` small for the Blender.
 
 ## Plan and log
+
+2026-12-22. Fixed the world theme continuing in the main menu after leaving a session. Check [#2368](https://github.com/kaifaty/GothicAI/issues/2368) by loading a save during the opening cue and again after the menu theme starts. Return to the main menu and listen through a full repeat.
 
 2026-12-22. Added Ogg Opus to the RPG music player. The [stream contract](../OpenGothic/tests/modkit_assets_contract.cpp) uses a synthetic 100 ms mono tone to check the resampled end, silence after playback and looping inside a packet. For the [100-track set](../scripts/content/music/README.md#game-checks), compare decoded frame counts with the masters and the first block after seeking with the opening block. Verify the one-shot, repeat and world changes in a recorded mix.
 

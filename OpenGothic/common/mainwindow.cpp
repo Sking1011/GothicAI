@@ -1413,9 +1413,12 @@ void MainWindow::onSessionExit() {
   crafting.close();
   modPanel.close();
   modHud  .onWorldChanged();
-  if(Gothic::inst().isStandaloneGame())
-    StandaloneMenu::show(modPanel, false); else
+  if(Gothic::inst().isStandaloneGame()) {
+    StandaloneMenu::show(modPanel, false);
+    } else {
     rootMenu.setMainMenu();
+    rootMenu.processMusicTheme();
+    }
   }
 
 void MainWindow::onBenchmarkFinished() {
