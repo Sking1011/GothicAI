@@ -6,11 +6,13 @@
 #include "skeleton.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
@@ -47,7 +49,112 @@ bool readStringArray(const rapidjson::Value& hdr, const char* key, std::vector<s
 
 } // namespace
 
-void MotionMatchBank::clear() {
+uint64_t MotionMatchBank::nextCacheId() noexcept {
+  static std::atomic<uint64_t> counter{1};
+  return counter.fetch_add(1, std::memory_order_relaxed);
+  }
+
+MotionMatchBank::MotionMatchBank(const MotionMatchBank& other)
+  : loaded(other.loaded),
+    clipFps(other.clipFps),
+    totalFrames(other.totalFrames),
+    numBlocks(other.numBlocks),
+    boneNames(other.boneNames),
+    clips(other.clips),
+    frameClip(other.frameClip),
+    frameLocal(other.frameLocal),
+    rootDeltas(other.rootDeltas),
+    hipsLocalPos(other.hipsLocalPos),
+    jointQuats(other.jointQuats),
+    contacts(other.contacts),
+    features(other.features),
+    featMean(other.featMean),
+    featStd(other.featStd),
+    blockMin(other.blockMin),
+    blockMax(other.blockMax),
+    blockFlagsAny(other.blockFlagsAny),
+    blockFlagsAll(other.blockFlagsAll),
+    cacheUid(nextCacheId()) {
+  }
+
+MotionMatchBank& MotionMatchBank::operator=(const MotionMatchBank& other) {
+  if(this == &other)
+    return *this;
+  loaded        = other.loaded;
+  clipFps       = other.clipFps;
+  totalFrames   = other.totalFrames;
+  numBlocks     = other.numBlocks;
+  boneNames     = other.boneNames;
+  clips         = other.clips;
+  frameClip     = other.frameClip;
+  frameLocal    = other.frameLocal;
+  rootDeltas    = other.rootDeltas;
+  hipsLocalPos  = other.hipsLocalPos;
+  jointQuats    = other.jointQuats;
+  contacts      = other.contacts;
+  features      = other.features;
+  featMean      = other.featMean;
+  featStd       = other.featStd;
+  blockMin      = other.blockMin;
+  blockMax      = other.blockMax;
+  blockFlagsAny = other.blockFlagsAny;
+  blockFlagsAll = other.blockFlagsAll;
+  cacheUid      = nextCacheId();
+  return *this;
+  }
+
+MotionMatchBank::MotionMatchBank(MotionMatchBank&& other) noexcept
+  : loaded(other.loaded),
+    clipFps(other.clipFps),
+    totalFrames(other.totalFrames),
+    numBlocks(other.numBlocks),
+    boneNames(std::move(other.boneNames)),
+    clips(std::move(other.clips)),
+    frameClip(std::move(other.frameClip)),
+    frameLocal(std::move(other.frameLocal)),
+    rootDeltas(std::move(other.rootDeltas)),
+    hipsLocalPos(std::move(other.hipsLocalPos)),
+    jointQuats(std::move(other.jointQuats)),
+    contacts(std::move(other.contacts)),
+    features(std::move(other.features)),
+    featMean(other.featMean),
+    featStd(other.featStd),
+    blockMin(std::move(other.blockMin)),
+    blockMax(std::move(other.blockMax)),
+    blockFlagsAny(std::move(other.blockFlagsAny)),
+    blockFlagsAll(std::move(other.blockFlagsAll)),
+    cacheUid(nextCacheId()) {
+  other.clear();
+  }
+
+MotionMatchBank& MotionMatchBank::operator=(MotionMatchBank&& other) noexcept {
+  if(this == &other)
+    return *this;
+  loaded        = other.loaded;
+  clipFps       = other.clipFps;
+  totalFrames   = other.totalFrames;
+  numBlocks     = other.numBlocks;
+  boneNames     = std::move(other.boneNames);
+  clips         = std::move(other.clips);
+  frameClip     = std::move(other.frameClip);
+  frameLocal    = std::move(other.frameLocal);
+  rootDeltas    = std::move(other.rootDeltas);
+  hipsLocalPos  = std::move(other.hipsLocalPos);
+  jointQuats    = std::move(other.jointQuats);
+  contacts      = std::move(other.contacts);
+  features      = std::move(other.features);
+  featMean      = other.featMean;
+  featStd       = other.featStd;
+  blockMin      = std::move(other.blockMin);
+  blockMax      = std::move(other.blockMax);
+  blockFlagsAny = std::move(other.blockFlagsAny);
+  blockFlagsAll = std::move(other.blockFlagsAll);
+  cacheUid      = nextCacheId();
+  other.clear();
+  return *this;
+  }
+
+void MotionMatchBank::clear() noexcept {
   loaded      = false;
   clipFps     = 60.f;
   totalFrames = 0;
@@ -67,28 +174,33 @@ void MotionMatchBank::clear() {
   blockMax.clear();
   blockFlagsAny.clear();
   blockFlagsAll.clear();
+  cacheUid = nextCacheId();
   }
 
 bool MotionMatchBank::load(const std::filesystem::path& path) {
   clear();
+  auto fail = [this]() {
+    clear();
+    return false;
+    };
   try {
     SmallNet::TensorFile file(path);
     const auto& hdr = file.header;
 
     if(!hdr.HasMember("format") || !hdr["format"].IsString() ||
        std::string_view(hdr["format"].GetString(), hdr["format"].GetStringLength()) != "locomatch.v1")
-      return false;
+      return fail();
     if(!hdr.HasMember("meta_magic") || !hdr["meta_magic"].IsUint64() || hdr["meta_magic"].GetUint64() != Magic)
-      return false;
+      return fail();
 
     if(!readStringArray(hdr, "bone_names", boneNames) || boneNames.size() < MinJoints)
-      return false;
+      return fail();
     std::vector<std::string> clipNames;
     if(!readStringArray(hdr, "clip_names", clipNames))
-      return false;
+      return fail();
 
     if(!hdr.HasMember("num_frames") || !hdr["num_frames"].IsUint64() || hdr["num_frames"].GetUint64() == 0)
-      return false;
+      return fail();
     const size_t N = size_t(hdr["num_frames"].GetUint64());
     const size_t C = clipNames.size();
     const size_t J = boneNames.size();
@@ -96,7 +208,7 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
 
     const auto& fpsT = file.tensor("meta_fps", {1});
     if(!std::isfinite(fpsT.values[0]) || fpsT.values[0] <= 0.f || fpsT.values[0] > 480.f)
-      return false;
+      return fail();
 
     const auto& rangesT   = file.tensor("clip_ranges", {C, 2});
     const auto& flagsT    = file.tensor("clip_flags", {C});
@@ -112,14 +224,14 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
 
     for(size_t d = 0; d < FeatDim; ++d) {
       if(!std::isfinite(meanT.values[d]) || !std::isfinite(stdT.values[d]) || stdT.values[d] <= 1.e-6f)
-        return false;
+        return fail();
       featMean[d] = meanT.values[d];
       featStd[d]  = stdT.values[d];
       }
 
     for(size_t i = 0; i < B * FeatDim; ++i) {
       if(bminT.values[i] > bmaxT.values[i] + 1.e-5f)
-        return false;
+        return fail();
       }
 
     clips.resize(C);
@@ -130,11 +242,11 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
       const float lf = rangesT.values[c * 2 + 1];
       const float ff = flagsT.values[c];
       if(sf < 0.f || lf < 1.f || ff < 0.f)
-        return false;
+        return fail();
       const uint32_t st = uint32_t(std::lround(sf));
       const uint32_t ln = uint32_t(std::lround(lf));
       if(size_t(st) + size_t(ln) > N)
-        return false;
+        return fail();
       clips[c].name       = std::move(clipNames[c]);
       clips[c].startFrame = st;
       clips[c].frameCount = ln;
@@ -142,14 +254,14 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
       for(uint32_t lfIdx = 0; lfIdx < ln; ++lfIdx) {
         const size_t gf = size_t(st) + size_t(lfIdx);
         if(frameClip[gf] != -1)
-          return false; // overlapping clip range
+          return fail(); // overlapping clip range
         frameClip[gf]  = int32_t(c);
         frameLocal[gf] = lfIdx;
         }
       }
     for(size_t gf = 0; gf < N; ++gf) {
       if(frameClip[gf] < 0)
-        return false;
+        return fail();
       }
 
     // Validate quaternion norms (reject zero/unnormalized corrupt data).
@@ -157,7 +269,7 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
       const float* q = quatsT.values.data() + i * 4;
       const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
       if(n2 < 0.5f || n2 > 1.5f)
-        return false;
+        return fail();
       }
 
     clipFps      = fpsT.values[0];
@@ -190,7 +302,8 @@ bool MotionMatchBank::load(const std::filesystem::path& path) {
       blockFlagsAll[b] = allF;
       }
 
-    loaded = true;
+    cacheUid = nextCacheId();
+    loaded   = true;
     return true;
     } catch(const std::exception&) {
     clear();
@@ -215,49 +328,150 @@ std::vector<int32_t> MotionMatchBank::findClipsWithFlag(uint32_t flagMask) const
   return out;
   }
 
-bool MotionMatchBank::bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const {
-  outMap = SkeletonMap{};
-  if(!loaded || skel.nodes.empty())
+bool MotionMatchBank::buildSkeletonMap(const Skeleton& skel, SkeletonMap* outDirect,
+                                       std::shared_ptr<const SkeletonMap>* outShared) const {
+  const size_t N = skel.nodes.size();
+  const size_t J = boneNames.size();
+  if(!loaded || N == 0 || N > size_t(std::numeric_limits<int32_t>::max()))
     return false;
 
-  const size_t numBones = skel.nodes.size();
-  outMap.numSkelBones   = numBones;
-  outMap.hipsBone       = skel.findNode("Hips");
-  outMap.leftFootBone   = skel.findNode("LeftFoot");
-  outMap.rightFootBone  = skel.findNode("RightFoot");
-  if(outMap.hipsBone >= numBones)
+  struct NodeNameIdx final {
+    std::string_view name;
+    uint32_t         index = 0;
+    };
+
+  static constexpr size_t kStackNodes  = 256;
+  static constexpr size_t kStackJoints = 256;
+
+  std::array<NodeNameIdx, kStackNodes> stackNodes;
+  std::vector<NodeNameIdx>             heapNodes;
+  NodeNameIdx*                         nodesPtr = nullptr;
+  if(N <= kStackNodes) {
+    nodesPtr = stackNodes.data();
+    } else {
+    heapNodes.resize(N);
+    nodesPtr = heapNodes.data();
+    }
+
+  for(size_t i = 0; i < N; ++i) {
+    nodesPtr[i].name  = skel.nodes[i].name;
+    nodesPtr[i].index = uint32_t(i);
+    }
+
+  std::sort(nodesPtr, nodesPtr + N, [](const NodeNameIdx& a, const NodeNameIdx& b) {
+    if(a.name != b.name)
+      return a.name < b.name;
+    return a.index < b.index;
+    });
+
+  auto findSorted = [nodesPtr, N](std::string_view name) -> size_t {
+    if(name.empty())
+      return size_t(-1);
+    const NodeNameIdx key{name, 0u};
+    const NodeNameIdx* it = std::lower_bound(nodesPtr, nodesPtr + N, key,
+      [](const NodeNameIdx& a, const NodeNameIdx& b) {
+        return a.name < b.name;
+        });
+    if(it != nodesPtr + N && it->name == name)
+      return size_t(it->index);
+    return size_t(-1);
+    };
+
+  const size_t hipsBone = findSorted("Hips");
+  if(hipsBone >= N)
     return false;
 
-  outMap.jointToSkelBone.assign(boneNames.size(), -1);
+  std::array<int32_t, kStackJoints> stackJoints{};
   size_t matched = 0;
-  for(size_t j = 0; j < boneNames.size(); ++j) {
-    const size_t nodeIdx = skel.findNode(boneNames[j]);
-    if(nodeIdx < numBones) {
-      outMap.jointToSkelBone[j] = int32_t(nodeIdx);
-      ++matched;
+  if(J <= kStackJoints) {
+    for(size_t j = 0; j < J; ++j) {
+      const size_t nodeIdx = findSorted(boneNames[j]);
+      if(nodeIdx < N) {
+        stackJoints[j] = int32_t(nodeIdx);
+        ++matched;
+        } else {
+        stackJoints[j] = -1;
+        }
+      }
+    } else {
+    for(size_t j = 0; j < J; ++j) {
+      if(findSorted(boneNames[j]) < N)
+        ++matched;
       }
     }
   if(matched < MinJoints)
     return false;
 
-  outMap.bindSamples.resize(numBones);
-  for(size_t b = 0; b < numBones; ++b)
-    outMap.bindSamples[b] = sampleFromMatrix(skel.nodes[b].tr);
+  SkeletonMap*                 dst = outDirect;
+  std::shared_ptr<SkeletonMap> owned;
+  if(dst == nullptr) {
+    owned = std::make_shared<SkeletonMap>();
+    dst   = owned.get();
+    }
 
-  outMap.valid = true;
+  dst->numSkelBones  = N;
+  dst->hipsBone      = hipsBone;
+  dst->leftFootBone  = findSorted("LeftFoot");
+  dst->rightFootBone = findSorted("RightFoot");
+  dst->jointToSkelBone.resize(J);
+  if(J <= kStackJoints) {
+    std::copy_n(stackJoints.data(), J, dst->jointToSkelBone.data());
+    } else {
+    for(size_t j = 0; j < J; ++j) {
+      const size_t nodeIdx = findSorted(boneNames[j]);
+      dst->jointToSkelBone[j] = (nodeIdx < N) ? int32_t(nodeIdx) : -1;
+      }
+    }
+
+  dst->bindSamples.resize(N);
+  for(size_t b = 0; b < N; ++b)
+    dst->bindSamples[b] = sampleFromMatrix(skel.nodes[b].tr);
+
+  dst->valid = true;
+  if(outShared != nullptr)
+    *outShared = std::move(owned);
   return true;
+  }
+
+std::shared_ptr<const MotionMatchBank::SkeletonMap> MotionMatchBank::buildSharedSkeletonMap(const Skeleton& skel) const {
+  std::shared_ptr<const SkeletonMap> out;
+  if(!buildSkeletonMap(skel, nullptr, &out))
+    return nullptr;
+  return out;
+  }
+
+bool MotionMatchBank::bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const {
+  outMap = SkeletonMap{};
+  return buildSkeletonMap(skel, &outMap, nullptr);
+  }
+
+std::shared_ptr<const MotionMatchBank::SkeletonMap> MotionMatchBank::bindSkeletonShared(const Skeleton& skel) const {
+  if(!loaded || skel.nodes.empty())
+    return nullptr;
+  const uint64_t key = cacheUid;
+  return skel.motionMatchMapCache().getOrBuild<SkeletonMap>(
+    key,
+    [this, &skel](size_t& bytes) -> std::shared_ptr<const SkeletonMap> {
+      auto map = buildSharedSkeletonMap(skel);
+      bytes = map ? map->memoryBytes() : 0;
+      return map;
+      });
   }
 
 void MotionMatchBank::sampleFramePair(const SkeletonMap& map, size_t clipIdx, uint32_t f0, uint32_t f1, float alpha,
                                       asset::AnimationSample* outSamples, size_t numBones) const {
-  if(!loaded || !map.valid || outSamples == nullptr || clipIdx >= clips.size())
+  if(!loaded || !map.valid || outSamples == nullptr || clipIdx >= clips.size() ||
+     map.jointToSkelBone.size() != boneNames.size())
+    return;
+
+  const auto& c = clips[clipIdx];
+  if(c.frameCount == 0)
     return;
 
   const size_t copyCount = std::min(numBones, map.bindSamples.size());
   for(size_t b = 0; b < copyCount; ++b)
     outSamples[b] = map.bindSamples[b];
 
-  const auto& c = clips[clipIdx];
   const uint32_t cf0 = std::min(f0, c.frameCount - 1);
   const uint32_t cf1 = std::min(f1, c.frameCount - 1);
   const size_t gf0 = size_t(c.startFrame) + size_t(cf0);
@@ -295,7 +509,8 @@ void MotionMatchBank::sampleFramePair(const SkeletonMap& map, size_t clipIdx, ui
 
 bool MotionMatchBank::sampleClipAt(const SkeletonMap& map, int32_t clipIdx, float normalizedU,
                                    asset::AnimationSample* outSamples, size_t numBones) const {
-  if(!loaded || !map.valid || outSamples == nullptr || clipIdx < 0 || size_t(clipIdx) >= clips.size())
+  if(!loaded || !map.valid || outSamples == nullptr || clipIdx < 0 || size_t(clipIdx) >= clips.size() ||
+     map.jointToSkelBone.size() != boneNames.size())
     return false;
   const auto& c = clips[size_t(clipIdx)];
   if(c.frameCount == 0)
@@ -331,15 +546,62 @@ void MotionMatchBank::rawFeatures(size_t globalFrame, float* out27) const {
     out27[d] = f[d] * featStd[d] + featMean[d];
   }
 
+MotionMatcher::MotionMatcher(MotionMatcher&& other) noexcept
+  : bankPtr(other.bankPtr),
+    boundBankCacheId(other.boundBankCacheId),
+    skelMap(std::move(other.skelMap)),
+    curClip(other.curClip),
+    curFrame(other.curFrame),
+    curNextFrame(other.curNextFrame),
+    curAlpha(other.curAlpha),
+    curFrameFloat(other.curFrameFloat),
+    timeSinceSearch(other.timeSinceSearch),
+    lastQueryMicros(other.lastQueryMicros),
+    curContacts(other.curContacts) {
+  other.bankPtr          = nullptr;
+  other.boundBankCacheId = 0;
+  other.skelMap.reset();
+  other.reset();
+  other.lastQueryMicros  = 0.0;
+  }
+
+MotionMatcher& MotionMatcher::operator=(MotionMatcher&& other) noexcept {
+  if(this == &other)
+    return *this;
+  bankPtr          = other.bankPtr;
+  boundBankCacheId = other.boundBankCacheId;
+  skelMap          = std::move(other.skelMap);
+  curClip          = other.curClip;
+  curFrame         = other.curFrame;
+  curNextFrame     = other.curNextFrame;
+  curAlpha         = other.curAlpha;
+  curFrameFloat    = other.curFrameFloat;
+  timeSinceSearch  = other.timeSinceSearch;
+  lastQueryMicros  = other.lastQueryMicros;
+  curContacts      = other.curContacts;
+
+  other.bankPtr          = nullptr;
+  other.boundBankCacheId = 0;
+  other.skelMap.reset();
+  other.reset();
+  other.lastQueryMicros  = 0.0;
+  return *this;
+  }
+
 bool MotionMatcher::bind(const MotionMatchBank* bank, const Skeleton& skel) {
   reset();
-  bankPtr = nullptr;
-  skelMap = MotionMatchBank::SkeletonMap{};
+  bankPtr          = nullptr;
+  boundBankCacheId = 0;
+  skelMap.reset();
   if(bank == nullptr || !bank->isLoaded())
     return false;
-  if(!bank->bindSkeleton(skel, skelMap))
+  const uint64_t bid = bank->cacheId();
+  auto map = bank->bindSkeletonShared(skel);
+  if(!map || !map->valid || !bank->isLoaded() || bank->cacheId() != bid)
     return false;
-  bankPtr = bank;
+  bankPtr          = bank;
+  boundBankCacheId = bid;
+  skelMap          = std::move(map);
   return true;
   }
 
@@ -655,19 +917,19 @@ MotionMatcher::StepResult MotionMatcher::step(float dtSec, const MotionMatchQuer
 void MotionMatcher::samplePose(asset::AnimationSample* outSamples, size_t numBones) const {
   if(!isBound() || curClip < 0 || outSamples == nullptr)
     return;
-  bankPtr->sampleFramePair(skelMap, size_t(curClip), curFrame, curNextFrame, curAlpha, outSamples, numBones);
+  bankPtr->sampleFramePair(*skelMap, size_t(curClip), curFrame, curNextFrame, curAlpha, outSamples, numBones);
   }
 
 bool MotionMatcher::sampleClipAt(int32_t clipIndex, float normalizedU, asset::AnimationSample* outSamples, size_t numBones) const {
   if(!isBound())
     return false;
-  return bankPtr->sampleClipAt(skelMap, clipIndex, normalizedU, outSamples, numBones);
+  return bankPtr->sampleClipAt(*skelMap, clipIndex, normalizedU, outSamples, numBones);
   }
 
 int32_t MotionMatcher::findClipByName(std::string_view name) const {
-  return bankPtr != nullptr ? bankPtr->findClipByName(name) : -1;
+  return isBound() ? bankPtr->findClipByName(name) : -1;
   }
 
 std::vector<int32_t> MotionMatcher::findRecoverClips() const {
-  return bankPtr != nullptr ? bankPtr->findRecoverClips() : std::vector<int32_t>{};
+  return isBound() ? bankPtr->findRecoverClips() : std::vector<int32_t>{};
   }

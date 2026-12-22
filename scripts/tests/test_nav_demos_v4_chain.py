@@ -237,6 +237,7 @@ def test_enqueue_helper_uses_remote_gq_resources_and_waits_outside_recording_job
     assert json.loads(request.read_text()) == dict(status="finished", job="012345abcdef", returncode=0)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="nav_job requires POSIX process groups and RLIMIT_CORE")
 @pytest.mark.parametrize("shell", [False, True])
 def test_navigation_guard_has_independent_pulse_timeout_and_python_stack(shell):
     if shell and sys.platform != "linux":
@@ -260,6 +261,7 @@ def test_navigation_guard_has_independent_pulse_timeout_and_python_stack(shell):
         os.kill(events[0]["pid"], 0)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="nav_job supervises a POSIX process group")
 def test_navigation_guard_preserves_command_failure():
     guard = Path(chain.__file__).with_name("nav_job.py")
     result = subprocess.run([sys.executable, "-I", str(guard), "--max-seconds", "60", "--",

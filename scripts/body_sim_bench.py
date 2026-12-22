@@ -14,7 +14,6 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
-import resource
 import statistics
 import subprocess
 import sys
@@ -176,6 +175,8 @@ def shadow_comparison(results: list[dict]) -> dict | None:
 def run_variant(args: argparse.Namespace, name: str, *, serial: bool, trace: bool, watch: bool,
                 visibility: bool = True, off=(), env=None, extra=(), melee_shadow=None, melee_physics_hits=None,
                 melee_posture=None) -> dict:
+    import resource
+
     output = args.output/name
     output.mkdir(parents=True)
     variant = argparse.Namespace(**vars(args))

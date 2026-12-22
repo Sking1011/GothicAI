@@ -31,7 +31,7 @@ Example:
 param(
     [Parameter(Mandatory = $true)] [string]$ExePath,
     [Parameter(Mandatory = $true)] [string]$GothicDir,
-    [Parameter(Mandatory = $true)] [string]$BaseDir,
+    [string]$BaseDir,
     [Parameter(Mandatory = $true)] [string]$ContentDir,
     [Parameter(Mandatory = $true)] [string]$BenchPath,
     [Parameter(Mandatory = $true)] [string]$OutDir,
@@ -109,9 +109,6 @@ if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $GothicDir -PathType Container)) {
     throw "GothicDir not found: $GothicDir"
 }
-if (-not (Test-Path -LiteralPath $BaseDir -PathType Container)) {
-    throw "BaseDir not found: $BaseDir"
-}
 if (-not (Test-Path -LiteralPath $ContentDir -PathType Container)) {
     throw "ContentDir not found: $ContentDir (create an explicit empty dir for stock runs or pass a populated content dir)"
 }
@@ -130,11 +127,22 @@ if ($TimeoutSec -le 0) {
 
 $exeResolved = (Resolve-Path -LiteralPath $ExePath).Path
 $gothicResolved = (Resolve-Path -LiteralPath $GothicDir).Path
+. (Join-Path $PSScriptRoot 'ryzen-storage.ps1')
+$runnerRoot = if ($env:RYZEN_WIN_ROOT) { $env:RYZEN_WIN_ROOT } else { 'D:\gothic-ai' }
+$runnerRoot = [IO.Path]::GetFullPath($runnerRoot).TrimEnd('\')
+$runnerOutput = [IO.Path]::GetFullPath($OutDir).StartsWith("$runnerRoot\", [StringComparison]::OrdinalIgnoreCase)
+if ($runnerOutput) { Assert-RunnerSpace $OutDir }
+if (!$PSBoundParameters.ContainsKey('BaseDir')) {
+    $BaseDir = Resolve-RunnerBase $runnerRoot $exeResolved $gothicResolved
+    Assert-RunnerSpace $runnerRoot
+}
+if (!(Test-Path -LiteralPath $BaseDir -PathType Container)) { throw "BaseDir not found: $BaseDir" }
 $baseResolved = (Resolve-Path -LiteralPath $BaseDir).Path
 $contentResolved = (Resolve-Path -LiteralPath $ContentDir).Path
 $benchResolved = (Resolve-Path -LiteralPath $BenchPath).Path
 
-if (-not (Test-Path -LiteralPath $OutDir)) {
+$newRun = !(Test-Path -LiteralPath $OutDir)
+if ($newRun) {
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 }
 $outResolved = (Resolve-Path -LiteralPath $OutDir).Path
@@ -555,6 +563,9 @@ $meta = [ordered]@{
 }
 
 $metaPath = Join-Path $outResolved 'run_meta.json'
+if ($runnerOutput -and $newRun) {
+    $meta['ryzen_archive_id'] = [guid]::NewGuid().ToString('N')
+}
 Write-Utf8NoBom $metaPath (($meta | ConvertTo-Json -Depth 6) + "`n")
 
 Write-Host "run_perf_1440p: exit=$exitCode duration=${durationSec}s drawable=$finalDrawable done=$benchDone oom=$oomDetected post_bench_exit_allowed=$postBenchExitAllowed smi_peak_mib=$smiPeakUsed out=$outResolved"

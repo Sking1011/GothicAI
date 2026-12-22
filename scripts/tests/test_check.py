@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -91,6 +92,13 @@ def selected_files(matrix):
 def all_files(repository):
     root, groups = repository
     return {path for paths in check.discover_tests(root, groups).values() for path in paths}
+
+
+def test_utf8_bom_and_crlf_in_windows_source(repository):
+    root, _ = repository
+    test = "lib/tests/test_direct.py"
+    (root / test).write_bytes("from libpkg.value import VALUE  # пример\r\n".encode("utf-8-sig"))
+    assert test in selected_files(selection(repository, "lib/src/libpkg/value.py", level="direct"))
 
 
 def test_changed_test_selects_itself(repository):
@@ -263,18 +271,28 @@ def test_non_python_resource_matches_filename(repository):
     }
 
 
+@pytest.mark.parametrize("as_text", [True] if os.name == "nt" else [True, False])
 @pytest.mark.parametrize(("legacy", "test"), [
     ("app/src/apppkg/local.py", "app/tests/nested/test_nested.py"),
     ("app/data.json", "app/tests/test_resource.py"),
 ])
-def test_symlink_target_selects_legacy_test(repository, legacy, test):
+def test_symlink_target_selects_legacy_test(repository, legacy, test, as_text):
     root, _ = repository
     link = root / legacy
     target = root / "package" / link.name
     target.parent.mkdir()
     link.rename(target)
-    link.symlink_to(os.path.relpath(target, link.parent))
-    git(root, "add", legacy, "package")
+    relative = Path(os.path.relpath(target, link.parent)).as_posix()
+    if as_text:
+        # A Git link can be checked out without the Windows symlink privilege.
+        git(root, "config", "core.symlinks", "false")
+        link.write_text(relative, encoding="utf-8")
+        git(root, "add", "package")
+        blob = git(root, "hash-object", "-w", legacy)
+        git(root, "update-index", "--add", "--cacheinfo", f"120000,{blob},{legacy}")
+    else:
+        link.symlink_to(relative)
+        git(root, "add", legacy, "package")
 
     for level in ("direct", "full"):
         matrix = selection(repository, target.relative_to(root).as_posix(), level=level)
@@ -397,9 +415,9 @@ def test_scripts_partition_follows_transitive_imports_and_keeps_selections(repos
     for group in matrix:
         members = light if group["name"] == "scripts" else heavy
         assert group["command"].split()[-len(members):] == sorted(
-            str(Path(path).relative_to("scripts")) for path in members
+            Path(path).relative_to("scripts").as_posix() for path in members
         )
-        assert not any(str(Path(path).relative_to("scripts")) in group["command"]
+        assert not any(Path(path).relative_to("scripts").as_posix() in group["command"]
                        for path in (light | heavy) - members)
     assert selected_files(selection(repository, "scripts/tests/test_light.py")) == light
     assert selected_files(selection(repository, "scripts/tests/test_optional.py")) == {
@@ -428,7 +446,7 @@ def test_more_than_sixty_percent_expands_to_whole_group(repository):
     partial = selection(repository, *paths[:3])
     assert selected_files(partial) == set(paths[:3])
     assert partial[0]["whole_group"] is None
-    assert all(str(Path(path).relative_to("app")) in partial[0]["command"] for path in paths[:3])
+    assert all(Path(path).relative_to("app").as_posix() in partial[0]["command"] for path in paths[:3])
     whole = selection(repository, *paths[:4])
     assert selected_files(whole) == set(paths)
     assert whole[0]["whole_group"]
@@ -573,6 +591,27 @@ def test_real_bridge_change_selects_only_text_references():
     }
     assert expected
     assert selected_files(check.select_groups(ROOT, [path])) == expected
+
+
+@pytest.mark.parametrize("name", ["server", "scripts", "body-service", "scripts-torch"])
+def test_local_commands_preserve_ci_and_test_arguments(name):
+    group = next(group for group in check.GROUPS if group.name == name)
+    test = "tests/папка с пробелами/test_sample.py"
+    selection = {"name": name, "command": shlex.join([*group.command, test])}
+    *setup, run = check.local_commands(selection, windows=True)
+    assert run[0] == "uv" and run[-1] == test
+    assert "--timeout-method=thread" in run and "--timeout=120" in run
+    assert "--timeout-method=signal" not in run
+    if name in {"body-service", "scripts-torch"}:
+        venv, install = setup
+        assert venv[:2] == ["uv", "venv"]
+        assert install[:3] == ["uv", "pip", "install"]
+        assert install[install.index("--torch-backend") + 1] == "cpu"
+        assert ".venv/Scripts/python.exe" in install and ".venv/Scripts/python.exe" in run
+    else:
+        assert not setup
+    assert check.local_commands(selection, windows=False) == [[*group.command, test]]
+    assert "--timeout-method=signal" in selection["command"]
 
 
 def test_real_selector_change_selects_every_group():

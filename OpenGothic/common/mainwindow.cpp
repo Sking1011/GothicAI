@@ -1545,7 +1545,9 @@ void MainWindow::render(){
     static bool once=true;
     if(once) {
       if(Settings::getI("SOUND","musicEnabled")!=0) {
-        const auto path = Resources::resolveMusicAsset("GAMESTART.WAV");
+        auto path = Resources::resolveMusicAsset("GAMESTART.opus");
+        if(path.empty())
+          path = Resources::resolveMusicAsset("GAMESTART.WAV");
         if(path.empty())
           Gothic::inst().emitGlobalSoundWav("GAMESTART.WAV");
         else

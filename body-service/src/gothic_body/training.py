@@ -7,7 +7,6 @@ import math
 import os
 from pathlib import Path
 import random
-import resource
 import time
 
 from .data import dataset_provenance, load_full_split, load_split, tensor_batch
@@ -134,6 +133,8 @@ def _optimizer_step(model, optimizer, chunks, config, weights):
 def train(dataset: Path | str, output: Path | str, config: TrainConfig, *, dataset_code=None) -> dict:
     execution = {}
     torch = configure_torch(config, execution_metadata=execution)
+    import resource
+
     from .checkpoint import save_checkpoint
     from .models import ActorConfig, create_actor
     started, cpu_started = time.monotonic(), time.process_time()

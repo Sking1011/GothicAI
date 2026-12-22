@@ -331,11 +331,11 @@ All VFS winners and payload bytes, CPU decoding results, PCM16 values/channels/f
 
 ### Adaptive music (P16)
 
-**Music format target.** Plan for Ogg Opus (`.opus`) at 128 kbps VBR, 48 kHz stereo. Keep lossless FLAC masters in the [music workspace](../scripts/content/music/README.md#music-formats). The installed cues below remain in WAV pending Opus playback support.
+**Streaming music.** With `TEMPEST_BUILD_AUDIO`, the RPG component streams Ogg Opus, Ogg Vorbis and PCM WAV. Use explicit `.opus` filenames in the overlay. Bare names and imported SGT aliases keep their existing lookup rules. The [vendored Xiph decoder](../OpenGothic/lib/VENDORED.md) shares libogg with Tempest. Opusfile handles pre-skip and final padding and seeks in decoded 48 kHz frames. The mixer resamples stereo PCM to 44.1 kHz. Leave the loop end at zero for a full recording. No system codec or network access is needed. The [production format](../scripts/content/music/README.md#music-formats) is 128 kbps VBR stereo with separate FLAC masters. This path applies only to music.
 
-**Startup music.** On the first render, `MainWindow` looks for `music/GAMESTART.WAV` when music is enabled. If present, `StreamMusicProvider` plays it once at music volume. Menu, loading and world requests can replace each other while the cue plays. The latest prepared theme starts at frame zero in the remaining space of the final audio block. If loading takes longer, the player hears silence until it is ready. Disabling music during playback pauses the cue. A new game in the same process does not trigger it again. Omit the file to restore the original global sound. A decoding failure is logged and leaves the music channel available for normal themes.
+**Startup music.** On the first render, `MainWindow` looks for `music/GAMESTART.opus` first and then `music/GAMESTART.WAV` when music is enabled. If present, `StreamMusicProvider` plays it once at music volume. Menu, loading and world requests can replace each other while the cue plays. The latest prepared theme starts at frame zero in the remaining space of the final audio block. If loading takes longer, the player hears silence until it is ready. Disabling music during playback pauses the cue. A new game in the same process does not trigger it again. Omit both overrides to restore the original global sound. A decoding failure is logged and leaves the music channel available for normal themes.
 
-**Main menu.** On the project Mac, `music.d/s02.json` assigns `music/S02.wav` to `SYS_MENU` with a loop from 0 to 87168 ms. This keeps `SYS_LOADING` independent even though the base maps both keys to `Gamestart.sgt`. Omit the menu binding to restore the base menu. See the [startup and repeat checks](../scripts/content/music/README.md#game-checks).
+**Main menu.** In Memory v1, `music.d/memory.json` loops `S02.opus` under `SYS_MENU`. The empty `SYS_LOADING` file suppresses the imported loading track. Loading during startup retains the one-shot. The next prepared world theme takes over when it finishes. Omit the system overrides to restore the base assignments. See the [startup and repeat checks](../scripts/content/music/README.md#game-checks).
 
 **Music areas and phrase timing.** An optional [music overlay](../sdk/v3/schemas/media/music.schema.json) in `content/music.d/*.json` can give two places within one imported zone distinct scores. In the object with `themes`, add `areas` with `world` (for example `NEWWORLD.ZEN`), `tag`, `min` and `max` (XYZ in cm, lower bound included, upper excluded). Each tag needs all six themes by the time the overlay loads. Combine `_DAY` or `_NGT` with `_STD`, `_THR` or `_FGT`. Several areas can share a tag. The last matching area wins. `WorldSound` checks the hero every 250 ms in worlds with these areas. Outside them the imported zones still use the listener. Omit the overlay to restore the previous selection and timing.
 
@@ -650,6 +650,8 @@ Inside ZenKit VM and classes of scripts no one except themselves, so after trans
 - **Size.** Mesh Khorinis – hundreds of thousands of triangles. The 64 m pieces keep each `.glb` small for the Blender.
 
 ## Plan and log
+
+2026-12-22. Added Ogg Opus to the RPG music player. The [stream contract](../OpenGothic/tests/modkit_assets_contract.cpp) uses a synthetic 100 ms mono tone to check the resampled end, silence after playback and looping inside a packet. For the [100-track set](../scripts/content/music/README.md#game-checks), compare decoded frame counts with the masters and the first block after seeking with the opening block. Verify the one-shot, repeat and world changes in a recorded mix.
 
 2026-12-20. Installed the [S01 and S02 v1.1 pair](content-delivery.md#log) with a dedicated loop for the main menu.
 

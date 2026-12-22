@@ -2,6 +2,8 @@
 #include "loadprobe.h"
 
 #include <Tempest/SoundEffect>
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 
 #include "camera.h"
@@ -46,15 +48,39 @@ struct WorldSound::WSound final {
   Tempest::Vec3  pos;
   float          sndRadius      = 2500;
 
-  bool           loop           = false;
-  bool           active         = false;
-  uint64_t       delay          = 0;
-  uint64_t       delayVar       = 0;
-  uint64_t       restartTimeout = 0;
+  bool           loop             = false;
+  bool           active           = false;
+  bool           inActiveList     = false;
+  bool           queuedReactivate = false;
+  size_t         nextReactivated  = kInvalidIdx;
+  uint64_t       delay            = 0;
+  uint64_t       delayVar         = 0;
+  uint64_t       restartTimeout   = 0;
 
   gtime          sndStart;
   gtime          sndEnd;
   };
+
+bool WorldSound::needsTick(const WSound& w) noexcept {
+  return w.active || !w.pending[0].empty() || !w.pending[1].empty();
+  }
+
+void WorldSound::debugWorldEffSnapshots(std::vector<WorldEffDebugSnapshot>& out) const {
+  out.clear();
+  out.reserve(worldEff.size());
+  for(const auto& w : worldEff) {
+    WorldEffDebugSnapshot snap;
+    snap.active         = w.active;
+    snap.restartTimeout = w.restartTimeout;
+    snap.pending0       = w.pending[0].size();
+    snap.pending1       = w.pending[1].size();
+    snap.currentEmpty     = w.current.isEmpty();
+    snap.inActiveList     = w.inActiveList;
+    snap.queuedReactivate = w.queuedReactivate;
+    snap.nextReactivated  = w.nextReactivated;
+    out.push_back(snap);
+    }
+  }
 
 struct WorldSound::Zone final {
   Tempest::Vec3 bbox[2]={};
@@ -181,6 +207,12 @@ void WorldSound::addSound(const asset::VSound &vob) {
     }
 
   worldEff.emplace_back(std::move(s));
+  const size_t idx = worldEff.size() - 1;
+  worldEffByName[worldEff[idx].vobName].push_back(idx);
+  if(needsTick(worldEff[idx])) {
+    worldEff[idx].inActiveList = true;
+    activeWorldEff.push_back(idx);
+    }
   worldEffDirty = true;
   }
 
@@ -263,6 +295,8 @@ Sound WorldSound::implAddSimulationSound(const Tempest::Sound& snd, float volume
 void WorldSound::tick(Npc& player) {
   FrameProfile::Scope timing(FrameProfile::Zone::Sound);
   std::lock_guard<std::mutex> guard(sync);
+  lastTickFreeSlotVisited = 0;
+  lastTickWorldEffVisited = 0;
 
   auto* camera = GameHost::inst().sessionCamera(game);
   if(camera==nullptr)
@@ -277,91 +311,179 @@ void WorldSound::tick(Npc& player) {
     worldSoundsDirty = false;
     }
   const bool worldSounds = worldSoundsEnabled;
+
+  if(reactivatedHead != kInvalidIdx) {
+    if(worldEff[reactivatedHead].nextReactivated == kInvalidIdx) {
+      const size_t idx = reactivatedHead;
+      auto& w = worldEff[idx];
+      reactivatedHead    = kInvalidIdx;
+      w.nextReactivated  = kInvalidIdx;
+      w.queuedReactivate = false;
+      ++lastTickWorldEffVisited;
+      if(needsTick(w) && !w.inActiveList) {
+        auto it = std::lower_bound(activeWorldEff.begin(), activeWorldEff.end(), idx);
+        activeWorldEff.insert(it, idx);
+        w.inActiveList = true;
+        }
+      } else {
+      const size_t oldSize = activeWorldEff.size();
+      while(reactivatedHead != kInvalidIdx) {
+        const size_t idx = reactivatedHead;
+        auto& w = worldEff[idx];
+        reactivatedHead    = w.nextReactivated;
+        w.nextReactivated  = kInvalidIdx;
+        w.queuedReactivate = false;
+        ++lastTickWorldEffVisited;
+        if(needsTick(w) && !w.inActiveList) {
+          activeWorldEff.push_back(idx);
+          w.inActiveList = true;
+          }
+        }
+      if(activeWorldEff.size() > oldSize) {
+        const auto mid = activeWorldEff.begin() + static_cast<std::ptrdiff_t>(oldSize);
+        std::sort(mid, activeWorldEff.end());
+        if(oldSize > 0)
+          std::inplace_merge(activeWorldEff.begin(), mid, activeWorldEff.end());
+        }
+      }
+    }
+
   if(worldSounds) {
     constexpr float margin = 500.f; // 5 m cache radius around listener
     if(worldEffDirty || (plPos-cachedEffPos).quadLength()>margin*margin) {
       cachedEffPos = plPos;
       worldEffDirty = false;
       nearbyWorldEff.clear();
-      for(size_t idx=0; idx<worldEff.size(); ++idx) {
+      for(const size_t idx : activeWorldEff) {
+        ++lastTickWorldEffVisited;
         const auto& i = worldEff[idx];
         const float reach = i.sndRadius + 2000.f + margin;
         if(!i.current.isEmpty() || (i.pos-cachedEffPos).quadLength()<reach*reach)
           nearbyWorldEff.push_back(idx);
         }
       }
-    }
-  unsigned loadsLeft = 2;
-  for(size_t idx:nearbyWorldEff) {
-    if(!worldSounds)
-      break;
-    auto& i = worldEff[idx];
 
-    // Prefetch 20 m beyond the radius; playback still starts at radius + 8 m.
-    const float preloadDist = i.sndRadius + 2000.f;
-    if((i.pos-plPos).quadLength()<preloadDist*preloadDist) {
-      for(size_t s=0;s<2 && loadsLeft>0;++s) {
-        if(i.pending[s].empty())
-          continue;
-        FrameProfile::Scope loading(FrameProfile::Zone::VobSoundLoad);
-        i.eff[s] = GameHost::inst().loadSoundFx(i.pending[s]);
-        // An unsuccessful load is final, just as with eager loading.
-        i.pending[s].clear();
-        --loadsLeft;
+    unsigned loadsLeft = 2;
+    size_t write = 0;
+    bool retiredAny = false;
+    for(size_t k = 0; k < nearbyWorldEff.size(); ++k) {
+      const size_t idx = nearbyWorldEff[k];
+      ++lastTickWorldEffVisited;
+      auto& i = worldEff[idx];
+
+      if(!i.pending[0].empty() || !i.pending[1].empty()) {
+        // Prefetch 20 m beyond the radius; playback still starts at radius + 8 m.
+        const float preloadDist = i.sndRadius + 2000.f;
+        if((i.pos-plPos).quadLength()<preloadDist*preloadDist) {
+          for(size_t s=0;s<2 && loadsLeft>0;++s) {
+            if(i.pending[s].empty())
+              continue;
+            FrameProfile::Scope loading(FrameProfile::Zone::VobSoundLoad);
+            i.eff[s] = GameHost::inst().loadSoundFx(i.pending[s]);
+            // An unsuccessful load is final, just as with eager loading.
+            i.pending[s].clear();
+            --loadsLeft;
+            }
+          }
+        }
+
+      do {
+        if(!i.active || !i.current.isFinished())
+          break;
+        if(i.current.isFinished())
+          i.current = Sound();
+
+        if(i.restartTimeout>owner.tickCount() && !i.loop)
+          break;
+
+        if(!isInListenerRange(i.pos,i.sndRadius))
+          break;
+
+        auto time = owner.time();
+        time = gtime(0,time.hour(),time.minute());
+
+        const SoundFx* snd = nullptr;
+        if(i.sndStart<= time && time<i.sndEnd) {
+          snd = i.eff[0];
+          } else {
+          snd = i.eff[1];
+          }
+
+        if(snd==nullptr)
+          break;
+
+        i.current = implAddSound(*snd,i.pos,i.sndRadius);
+        if(!i.current.isEmpty()) {
+          effect.emplace_back(i.current.val);
+          i.current.play();
+          }
+
+        i.restartTimeout = owner.tickCount() + i.delay;
+        if(i.delayVar>0)
+          i.restartTimeout += uint64_t(std::rand())%i.delayVar;
+
+        if(!i.loop)
+          i.active = false;
+        } while(false);
+
+      if(!needsTick(i)) {
+        i.inActiveList = false;
+        retiredAny = true;
+        } else {
+        nearbyWorldEff[write++] = idx;
         }
       }
-    if(!i.active || !i.current.isFinished())
-      continue;
-    if(i.current.isFinished())
-      i.current = Sound();
+    nearbyWorldEff.resize(write);
 
-    if(i.restartTimeout>owner.tickCount() && !i.loop)
-      continue;
-
-    if(!isInListenerRange(i.pos,i.sndRadius))
-      continue;
-
-    auto time = owner.time();
-    time = gtime(0,time.hour(),time.minute());
-
-    const SoundFx* snd = nullptr;
-    if(i.sndStart<= time && time<i.sndEnd) {
-      snd = i.eff[0];
-      } else {
-      snd = i.eff[1];
+    if(retiredAny) {
+      size_t activeWrite = 0;
+      for(size_t k = 0; k < activeWorldEff.size(); ++k) {
+        const size_t idx = activeWorldEff[k];
+        ++lastTickWorldEffVisited;
+        if(worldEff[idx].inActiveList)
+          activeWorldEff[activeWrite++] = idx;
+        }
+      activeWorldEff.resize(activeWrite);
       }
-
-    if(snd==nullptr)
-      continue;
-
-    i.current = implAddSound(*snd,i.pos,i.sndRadius);
-    if(!i.current.isEmpty()) {
-      effect.emplace_back(i.current.val);
-      i.current.play();
-      }
-
-    i.restartTimeout = owner.tickCount() + i.delay;
-    if(i.delayVar>0)
-      i.restartTimeout += uint64_t(std::rand())%i.delayVar;
-
-    if(!i.loop)
-      i.active = false;
     }
 
   tickSlot(effect);
   tickSlot(effect3d);
-  for(auto& i:freeSlot)
-    tickSlot(*i.second);
+  for(auto it = freeSlot.begin(); it != freeSlot.end();) {
+    ++lastTickFreeSlotVisited;
+    auto& slot = *it->second;
+    if(slot.isFinished() && !slot.loop) {
+      it = freeSlot.erase(it);
+      continue;
+      }
+    tickSlot(slot);
+    ++it;
+    }
   tickSoundZone(player);
   }
 
 bool WorldSound::execTriggerEvent(const TriggerEvent& e) {
+  std::lock_guard<std::mutex> guard(sync);
+  lastExecTriggerVisited = 0;
+  const auto it = worldEffByName.find(e.target);
+  if(it==worldEffByName.end())
+    return false;
+
   bool emitted=false;
-  for(auto& i:worldEff)
-    if(i.vobName==e.target) {
-      i.active = true;
-      emitted = true;
+  for(const size_t idx : it->second) {
+    ++lastExecTriggerVisited;
+    auto& w = worldEff[idx];
+    if(!w.active) {
+      w.active = true;
+      worldEffDirty = true;
       }
+    if(!w.inActiveList && !w.queuedReactivate) {
+      w.nextReactivated = reactivatedHead;
+      reactivatedHead = idx;
+      w.queuedReactivate = true;
+      }
+    emitted = true;
+    }
   return emitted;
   }
 
@@ -450,12 +572,10 @@ void WorldSound::tickSlot(std::vector<PEffect>& effect) {
     if(e.isFinished() && !(e.loop && e.active)){
       effect[i]=std::move(effect.back());
       effect.pop_back();
-      } else {
-      ++i;
+      continue;
       }
-    }
-  for(auto& i:effect) {
-    tickSlot(*i);
+    tickSlot(e);
+    ++i;
     }
   }
 

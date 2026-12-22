@@ -2212,6 +2212,13 @@ auto Pose::combatLayers(uint64_t tickCount) const -> std::vector<CombatLayer> {
   return result;
   }
 
+Pose::CombatLayer Pose::combatLayer(size_t index, uint64_t tickCount) const {
+  if(index>=lay.size())
+    return {};
+  const auto& i = lay[index];
+  return {i.seq,i.sAnim,i.sOrigin,layerTime(i,tickCount),i.speed,i.comb,i.bs};
+  }
+
 auto Pose::nextMeleeContact(uint64_t tickCount) const -> std::optional<MeleeContact> {
   std::optional<MeleeContact> result;
   for(const auto& layer:lay) {
