@@ -89,6 +89,16 @@ Inventory::Inventory() {
 Inventory::~Inventory() {
   }
 
+Inventory& Inventory::operator=(Inventory&& other) noexcept {
+  if(this == &other)
+    return *this;
+  items         = std::move(other.items);
+  equipState    = std::move(other.equipState);
+  changeVersion = other.changeVersion;
+  sorted        = other.sorted;
+  return *this;
+  }
+
 Inventory::EquipState& Inventory::ensureEquip() {
   if(equipState==nullptr)
     equipState = std::make_unique<EquipState>();

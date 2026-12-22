@@ -13,6 +13,7 @@
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
+#include "world/records/liveinstances.h"
 #include "world/world.h"
 #include "worldchunks.h"
 
@@ -233,7 +234,42 @@ class BaselineInlineInventory final {
   public:
     BaselineInlineInventory() = default;
     BaselineInlineInventory(BaselineInlineInventory&&) noexcept = default;
-    BaselineInlineInventory& operator=(BaselineInlineInventory&&) noexcept = default;
+    BaselineInlineInventory& operator=(BaselineInlineInventory&& other) noexcept {
+      if(this == &other)
+        return *this;
+      items         = std::move(other.items);
+      sorted        = std::exchange(other.sorted, false);
+      armor         = std::exchange(other.armor, nullptr);
+      belt          = std::exchange(other.belt, nullptr);
+      amulet        = std::exchange(other.amulet, nullptr);
+      ringL         = std::exchange(other.ringL, nullptr);
+      ringR         = std::exchange(other.ringR, nullptr);
+      melee         = std::exchange(other.melee, nullptr);
+      range         = std::exchange(other.range, nullptr);
+      shield        = std::exchange(other.shield, nullptr);
+      for(size_t i = 0; i < 8; ++i)
+        numslot[i] = std::exchange(other.numslot[i], nullptr);
+      active = nullptr;
+      if(other.active == &other.melee)
+        active = &melee;
+      else if(other.active == &other.range)
+        active = &range;
+      else {
+        for(size_t i = 0; i < 8; ++i)
+          if(other.active == &other.numslot[i]) {
+            active = &numslot[i];
+            break;
+            }
+        }
+      other.active  = nullptr;
+      mdlSlots      = std::move(other.mdlSlots);
+      ammotSlot     = std::move(other.ammotSlot);
+      stateSlot     = std::move(other.stateSlot);
+      curItem       = std::exchange(other.curItem, 0);
+      stateItem     = std::exchange(other.stateItem, 0);
+      changeVersion = std::exchange(other.changeVersion, 1u);
+      return *this;
+      }
     ~BaselineInlineInventory() = default;
 
     bool     isEmpty() const { return items.empty() && active == nullptr; }
@@ -1560,8 +1596,8 @@ void testZeroAllocInvariants(GameSession& session, World& world, const TestSymbo
     const auto hvyUid   = hvyItem->uid();
     const auto rhUid    = rhItem->uid();
 
-    // Also add a non-equip consumable with clsId() == 0.
-    auto dummyRec       = std::make_shared<ItemRecord>();
+    // Also add a non-equip consumable with clsId() == 0 (ItemInstance includes RecordInstance prefix).
+    auto dummyRec       = std::make_shared<ItemInstance>();
     dummyRec->main_flag = int32_t(ITM_CAT_FOOD);
     dummyRec->flags     = ItemFlag(0);
     Item* zeroClsItem   = condInv.addItem(std::make_unique<Item>(world, dummyRec, 0u));
@@ -1812,11 +1848,17 @@ void testTwoTierAllocationAndReuse(World& world, const TestSymbols& syms) {
 // 4. Move Safety, Active Pointer Invariance & TransformBack Lifecycle
 // ============================================================================
 
-void testMoveSafetyAndLifecycle(GameSession& session, Gothic& gothic, World& world, const TestSymbols& syms) {
+struct TransformBackSaveArtifact final {
+  std::vector<uint8_t> sessionBytes;
+  uint32_t             npcId = uint32_t(-1);
+  };
+
+TransformBackSaveArtifact testMoveSafetyAndLifecycle(GameSession& session, World& world, const TestSymbols& syms) {
+  TransformBackSaveArtifact tfArtifact;
   auto* ownerNpc = world.addNpc(syms.humanNpc, Tempest::Vec3{400.f, 0.f, 200.f});
   CHECK(ownerNpc != nullptr);
   if(ownerNpc == nullptr)
-    return;
+    return tfArtifact;
 
   // 4a. Move-construct and move-assign across active == &melee, fist, &range, and &numslot[k].
   {
@@ -1951,7 +1993,7 @@ void testMoveSafetyAndLifecycle(GameSession& session, Gothic& gothic, World& wor
     auto* tfNpcA = world.addNpc(syms.humanNpc, Tempest::Vec3{450.f, 0.f, 200.f});
     CHECK(tfNpcA != nullptr);
     if(tfNpcA == nullptr)
-      return;
+      return tfArtifact;
     tfNpcA->addItem(syms.arm, 1);
     tfNpcA->addItem(syms.swd, 1);
     tfNpcA->useItem(syms.arm, Item::NSLOT, true);
@@ -1976,42 +2018,19 @@ void testMoveSafetyAndLifecycle(GameSession& session, Gothic& gothic, World& wor
     CHECK(tfNpcA->currentMeleeWeapon() != nullptr);
     CHECK(tfNpcA->activeWeapon() == tfNpcA->currentMeleeWeapon());
 
-    // Transform again, save entire GameSession while transformed, reload, then transformBack!
+    // Transform again and save entire GameSession while transformed; reload runs after session.reset() so only one GameSession lives at a time.
     CHECK(tfNpcA->transformInto(syms.sheepNpc));
     CHECK(tfNpcA->isTransformed());
-    const uint32_t tfNpcIdx = world.npcId(tfNpcA);
-    CHECK(tfNpcIdx != uint32_t(-1));
+    tfArtifact.npcId = world.npcId(tfNpcA);
+    CHECK(tfArtifact.npcId != uint32_t(-1));
 
-    std::vector<uint8_t> sessionSaveBytes;
     {
-      Tempest::MemWriter writer(sessionSaveBytes);
+      Tempest::MemWriter writer(tfArtifact.sessionBytes);
       Serialize          fout(writer);
       Tempest::Pixmap    emptyThumb;
       session.save(fout, "TransformBack Inventory Save", emptyThumb);
     }
-    CHECK(!sessionSaveBytes.empty());
-
-    {
-      Tempest::MemReader reader(sessionSaveBytes);
-      Serialize          fin(reader);
-      auto               reloaded = std::make_unique<GameSession>(fin, gothic.createStandaloneRules());
-      World*             rw       = reloaded->world();
-      CHECK(rw != nullptr);
-      if(rw != nullptr) {
-        Npc* rTf = rw->npcById(tfNpcIdx);
-        CHECK(rTf != nullptr);
-        if(rTf != nullptr) {
-          CHECK(rTf->isTransformed());
-          CHECK(!InventoryLazyContract::hasEquipState(rTf->inventory()));
-          rTf->transformBack();
-          CHECK(!rTf->isTransformed());
-          CHECK(rTf->weaponState() == WeaponState::NoWeapon);
-          CHECK(rTf->currentArmor() != nullptr);
-          CHECK(rTf->currentMeleeWeapon() != nullptr);
-          CHECK(rTf->activeWeapon() == rTf->currentMeleeWeapon());
-          }
-        }
-    }
+    CHECK(!tfArtifact.sessionBytes.empty());
 
     // Restore original session NPC state.
     tfNpcA->transformBack();
@@ -2023,7 +2042,7 @@ void testMoveSafetyAndLifecycle(GameSession& session, Gothic& gothic, World& wor
     auto* tfNpcB = world.addNpc(syms.humanNpc, Tempest::Vec3{465.f, 0.f, 200.f});
     CHECK(tfNpcB != nullptr);
     if(tfNpcB == nullptr)
-      return;
+      return tfArtifact;
     tfNpcB->addItem(syms.arm, 1);
     tfNpcB->addItem(syms.swd, 1);
     tfNpcB->useItem(syms.arm, Item::NSLOT, true);
@@ -2148,13 +2167,40 @@ void testMoveSafetyAndLifecycle(GameSession& session, Gothic& gothic, World& wor
         }
       }
   }
+  return tfArtifact;
+  }
+
+void verifyTransformBackReload(Gothic& gothic, const TransformBackSaveArtifact& tfArtifact) {
+  CHECK(!tfArtifact.sessionBytes.empty());
+  CHECK(tfArtifact.npcId != uint32_t(-1));
+  if(tfArtifact.sessionBytes.empty() || tfArtifact.npcId == uint32_t(-1))
+    return;
+  Tempest::MemReader reader(tfArtifact.sessionBytes);
+  Serialize          fin(reader);
+  auto               reloaded = std::make_unique<GameSession>(fin, gothic.createStandaloneRules());
+  World*             rw       = reloaded->world();
+  CHECK(rw != nullptr);
+  if(rw == nullptr)
+    return;
+  Npc* rTf = rw->npcById(tfArtifact.npcId);
+  CHECK(rTf != nullptr);
+  if(rTf != nullptr) {
+    CHECK(rTf->isTransformed());
+    CHECK(!InventoryLazyContract::hasEquipState(rTf->inventory()));
+    rTf->transformBack();
+    CHECK(!rTf->isTransformed());
+    CHECK(rTf->weaponState() == WeaponState::NoWeapon);
+    CHECK(rTf->currentArmor() != nullptr);
+    CHECK(rTf->currentMeleeWeapon() != nullptr);
+    CHECK(rTf->activeWeapon() == rTf->currentMeleeWeapon());
+    }
   }
 
 // ============================================================================
 // 5. Binary Save-Format & End-to-End GameSession Functional Parity
 // ============================================================================
 
-void testSaveFormatAndFunctionalParity(Gothic& gothic, World& world, const TestSymbols& syms) {
+void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
   auto* lazyNpc = world.addNpc(syms.humanNpc, Tempest::Vec3{600.f, 0.f, 200.f});
   auto* baseNpc = world.addNpc(syms.humanNpc, Tempest::Vec3{640.f, 0.f, 200.f});
   CHECK(lazyNpc != nullptr && baseNpc != nullptr);
@@ -2542,8 +2588,11 @@ void testSaveFormatAndFunctionalParity(Gothic& gothic, World& world, const TestS
       CHECK(InventoryLazyContract::activePtr(rtId3) == InventoryLazyContract::numSlotAddr(rtId3, 0));
     }
   }
+  }
 
-  // (f) End-to-end GameSession ZIP save/load round-trip (hero + armed NPC + caster NPC + monster + spawned chest).
+// (f) End-to-end GameSession ZIP save/load round-trip (hero + armed NPC + caster NPC + monster + spawned chest),
+// run after session.reset() so at most one GameSession exists at any time.
+void testEndToEndGameSessionParity(Gothic& gothic, const TestSymbols& syms) {
   {
     auto freshSession = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
     World* fw = freshSession->world();
@@ -2695,17 +2744,17 @@ void runPairedSuiteForN(World& world, const TestSymbols& syms, size_t n) {
   if(benchNpc == nullptr)
     return;
 
-  // Pre-build reusable non-inventory Item handles so benchmarks measure Inventory, not Item construction.
-  auto armRec = std::make_shared<ItemRecord>();
+  // Pre-build reusable non-inventory Item handles (ItemInstance includes RecordInstance prefix).
+  auto armRec = std::make_shared<ItemInstance>();
   armRec->main_flag            = int32_t(ITM_CAT_ARMOR);
   armRec->protection[PROT_EDGE] = 15;
-  auto swdRec = std::make_shared<ItemRecord>();
+  auto swdRec = std::make_shared<ItemInstance>();
   swdRec->main_flag            = int32_t(ITM_CAT_NF);
   swdRec->flags                = ItemFlag::SWORD;
   swdRec->damage[DamageType::EDGE] = 20;
   swdRec->damage_type          = 1 << DamageType::EDGE;
   swdRec->damage_total         = 20;
-  auto runeRec = std::make_shared<ItemRecord>();
+  auto runeRec = std::make_shared<ItemInstance>();
   runeRec->main_flag           = int32_t(ITM_CAT_RUNE);
   runeRec->spell               = 1000;
 
@@ -2980,6 +3029,7 @@ void testPairedBenchmarks1kAnd10k(World& world, const TestSymbols& syms) {
 
 void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
   InventoryLazyContract::testLayoutAndTraits();
+  std::fflush(stdout);
 
   const std::string gameArg = tmpGameDir.string();
   const std::string coreArg = (repoRoot / "assets" / "engine-core").string();
@@ -3012,10 +3062,22 @@ void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
   const TestSymbols syms = resolveSymbols(*world);
 
   testZeroAllocInvariants(*session, *world, syms);
+  std::fflush(stdout);
   testTwoTierAllocationAndReuse(*world, syms);
-  testMoveSafetyAndLifecycle(*session, gothic, *world, syms);
-  testSaveFormatAndFunctionalParity(gothic, *world, syms);
+  std::fflush(stdout);
+  const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
+  std::fflush(stdout);
+  testSaveFormatAndFunctionalParity(*world, syms);
+  std::fflush(stdout);
   testPairedBenchmarks1kAnd10k(*world, syms);
+  std::fflush(stdout);
+
+  // Release the primary GameSession before reloading saved sessions so two GameSessions never coexist.
+  session.reset();
+  verifyTransformBackReload(gothic, tfArtifact);
+  std::fflush(stdout);
+  testEndToEndGameSessionParity(gothic, syms);
+  std::fflush(stdout);
   }
 
 } // namespace

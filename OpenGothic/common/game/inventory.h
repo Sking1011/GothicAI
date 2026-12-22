@@ -23,7 +23,7 @@ class Inventory final {
   public:
     Inventory();
     Inventory(Inventory&&) noexcept = default;
-    Inventory& operator = (Inventory&&) noexcept = default;
+    Inventory& operator = (Inventory&&) noexcept;
     ~Inventory();
 
     bool         isEmpty() const;
