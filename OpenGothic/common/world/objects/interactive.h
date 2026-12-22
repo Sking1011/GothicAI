@@ -206,4 +206,5 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     modkit::EntityId    entId{};
     mutable std::atomic<uint32_t> cachedStateMask{uint32_t(-1)};
   friend class WorldObjects;
+  friend struct WorldMobsiIdContract;
   };

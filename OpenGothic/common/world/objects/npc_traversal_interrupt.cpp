@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -82,13 +84,14 @@ Vec3 flatUnitOrFallback(Vec3 v, Vec3 fallback) {
 } // namespace
 
 struct Npc::TraversalXsomaState final {
-  const MotionMatchBank*      bank            = nullptr;
-  MotionMatchBank::SkeletonMap skelMap;
-  bool                        bankUnavailable = false;
-  bool                        active          = false;
-  bool                        justStarted     = false;
-  int32_t                     clipIndex       = -1;
-  std::string                 clipName;
+  const MotionMatchBank*                              bank            = nullptr;
+  uint64_t                                            bankCacheId     = 0;
+  std::shared_ptr<const MotionMatchBank::SkeletonMap> skelMap;
+  bool                                                bankUnavailable = false;
+  bool                                                active          = false;
+  bool                                                justStarted     = false;
+  int32_t                                             clipIndex       = -1;
+  std::string                                         clipName;
   std::array<asset::AnimationSample, XsomaPose::MaxBones> sampleBuf{};
   };
 
@@ -115,11 +118,25 @@ bool Npc::startTraversalXsomaClip(const char* clipName) {
 
   if(st.bank == nullptr) {
     const auto* bank = acquireTraversalBank();
-    if(bank == nullptr || !bank->bindSkeleton(*xp->skeleton(), st.skelMap)) {
+    if(bank == nullptr || !bank->isLoaded() || xp->skeleton() == nullptr) {
       st.bankUnavailable = true;
       return false;
       }
-    st.bank = bank;
+    const uint64_t bid = bank->cacheId();
+    auto map = bank->bindSkeletonShared(*xp->skeleton());
+    if(!map || !map->valid || !bank->isLoaded() || bank->cacheId() != bid) {
+      st.bankUnavailable = true;
+      return false;
+      }
+    st.bank        = bank;
+    st.bankCacheId = bid;
+    st.skelMap     = std::move(map);
+    } else if(!st.bank->isLoaded() || st.bank->cacheId() != st.bankCacheId || !st.skelMap || !st.skelMap->valid) {
+    st.bank            = nullptr;
+    st.bankCacheId     = 0;
+    st.skelMap.reset();
+    st.bankUnavailable = true;
+    return false;
     }
 
   const int32_t ci = st.bank->findClipByName(clipName);
@@ -177,14 +194,15 @@ bool Npc::updateTraversalXsomaVisual(uint64_t nowTick) {
 
   auto* xp = visual.xsomaPose();
   auto& st = *traversalXsoma;
-  if(xp == nullptr || !xp->isBound() || st.bank == nullptr || st.clipIndex < 0) {
+  if(xp == nullptr || !xp->isBound() || st.bank == nullptr || st.clipIndex < 0 ||
+     !st.skelMap || !st.skelMap->valid || !st.bank->isLoaded() || st.bank->cacheId() != st.bankCacheId) {
     stopTraversalXsomaClip(true);
     return false;
     }
 
   const size_t n = std::min(xp->boneCount(), st.sampleBuf.size());
   const float u = std::clamp(mvAlgo.traversalPhase(), 0.f, 1.f);
-  if(!st.bank->sampleClipAt(st.skelMap, st.clipIndex, u, st.sampleBuf.data(), n)) {
+  if(!st.bank->sampleClipAt(*st.skelMap, st.clipIndex, u, st.sampleBuf.data(), n)) {
     stopTraversalXsomaClip(true);
     return false;
     }

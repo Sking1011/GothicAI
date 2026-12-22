@@ -8,7 +8,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 - **We need an original game.** Before launch, the launcher prepares the base from the installation by the team `content-convert resolve`. The first time on Mac it takes about two minutes, then the base is taken from the cache on the fingerprint. Details - in [resource transfer](asset-migration.md#how-it-works-now).
 - **Our content is on top of the database,** in the content directory: `~/.local/share/gothic-ai/content` or `OPENGOTHIC_CONTENT`.
-  - `music/GAMESTART.WAV` plays once at launch. The [music overlays](asset-migration.md#adaptive-music-p16) in `music.d/s02.json` and `music.d/k1.json` select the menu loop and the K1 area recordings respectively.
+  - `music/GAMESTART.opus` plays once at launch. The [music overlay](asset-migration.md#adaptive-music-p16) in `music.d/memory.json` binds the menu, loading and world themes. Use an Opus-enabled build for this set.
   - `materials/materials.json` name-substitute.
   - `meshes/meshes.json` sub-image.
   - `meshes/**/*.clod` stores baked graphs of continuous static GLB without discrete levels. The file is next to the corresponding GLB.
@@ -24,7 +24,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 The [manifest](../data/content/manifest.json) records the working Mac installation, including assets under review. Each installed file has one owner under `components` and a pair of values `[SHA-256, bytes]`. Shared indexes belong to `installation-indexes`. Staging licences are tracked separately in `staging_only`.
 
-The 20 December 2026 snapshot contains 958 files and 922 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [K1 area themes, S01 startup cue and S02 menu loop](../scripts/content/music/README.md) have separate components.
+The 22 December 2026 snapshot contains 1,049 files and 1,013 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [100 music tracks and their bindings](../scripts/content/music/README.md#game-checks) share one component, `music-memory-v1`.
 
 ### What original models are left
 
@@ -72,6 +72,8 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-22 — Memory v1.** Installed 100 stereo Ogg Opus tracks and `music.d/memory.json` on the project Mac as `music-memory-v1` (179,922,579 bytes, `installed_under_review`). S01 and S02 retain the Gothic II v2 arrangements. The [manifest](../data/content/manifest.json) replaces the eight WAV files and two bindings previously owned by `music-k1`, `music-s01` and `music-s02`. Verified the staged set in `content-staging/music-memory-v1/` and preserved the previous music directories in `content-staging/music-before-memory-v1/`. For a rollback restore both directories together and refresh the manifest. No changes to the imported game, models, effects or voices.
 
 **2026-12-20 — S01 and S02 v2.** At the user's request, installed the Gothic II arrangements from `content-staging/music-start-menu-g2-v2/` on the project Mac. First Glint plays once per launch. In the main menu, Under the Sky of Myrtana then repeats every 87.168 seconds. Both components remain under review. To restore v1.1, restore both WAVs and `music.d/s02.json` together from `music-s01-s02-v1.1`. The published set is unchanged.
 
