@@ -13,7 +13,7 @@
       "bytes"
     ],
     "files": 1049,
-    "bytes": 1294231047,
+    "bytes": 1294256053,
     "unique_objects": 1013,
     "matches_feed": false,
     "working_set_audit": {
@@ -4820,21 +4820,22 @@
     "music-memory-v1": {
       "decision": "installed_under_review",
       "release": {
-        "tag": "music-memory-v1",
-        "asset": "GothicAI-Music-Memory-v1.zip",
-        "url": "https://github.com/kaifaty/GothicAI/releases/download/music-memory-v1/GothicAI-Music-Memory-v1.zip",
-        "sha256": "9f36393d950adf4e8e1850ad52b0b9bac8a1110b295154fdc2857ca75b0152c1",
-        "bytes": 179825726
+        "tag": "music-memory-v1.1",
+        "asset": "GothicAI-Music-Memory-v1.1.zip",
+        "url": "https://github.com/kaifaty/GothicAI/releases/download/music-memory-v1.1/GothicAI-Music-Memory-v1.1.zip",
+        "sha256": "e32bfe437e5d4cd34b21a22045f3c6a53ec1994a8ad25c50c25c6bfa1511d79a",
+        "bytes": 179832189,
+        "bindings_url": "https://github.com/kaifaty/GothicAI/releases/download/music-memory-v1.1/memory.json"
       },
       "evidence": [
         "scripts/content/music/README.md",
         "docs/content-delivery.md"
       ],
-      "note": "Memory v1 on the project Mac. 100 Ogg Opus recordings including the v2 startup and menu, 33 day/night pairs, 12 threat/fight pairs and eight local combat variations. The loading screen has no separate theme. Final acceptance is open.",
+      "note": "Memory v1.1 on the project Mac. Updated musical exits for 33 day/night pairs. All 100 Opus recordings, the menu, loading, threat and combat assignments are unchanged from v1. Final acceptance is open.",
       "files": {
         "music.d/memory.json": [
-          "bad0616fcc3971b185c0b4df4d478bfcbabd0f4e784c976e78fa6aea2f5adc84",
-          119511
+          "9ff8402ea5680e69418c5065ad2f9af316ae02c2dd2dcea2bb35623966e52a0b",
+          144517
         ],
         "music/B01.opus": [
           "4f205354fb7da832ec1cbd5c511caa008437492f9bad723765441b238f79f1c6",
