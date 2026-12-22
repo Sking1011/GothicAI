@@ -15,7 +15,11 @@ FAILED_AT = re.compile(
     r'^\| [^|]*\*\*Code Review\*\* \| [^|]*\*\*Failed\*\* <relative-time datetime="([^"]+)"',
     re.MULTILINE,
 )
-QUOTA = "You have reached your Codex usage limits for code reviews."
+# The bot has used both wordings. Its notice about security reviews does not count.
+QUOTA = (
+    "You have reached your Codex usage limits for code reviews.",
+    "Codex usage limits have been reached for code reviews.",
+)
 
 
 def review_result(head, comments):
