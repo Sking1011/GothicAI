@@ -106,6 +106,8 @@ class AnimationSolver final {
     const Animation::Sequence*     solveAnim(AnimationInteractive *inter, Anim a, const Pose &pose) const;
 
   private:
+    friend struct AnimationLookupContract;
+
     const Animation::Sequence*     solveFrm    (std::string_view format, WeaponState st) const;
 
     const Animation::Sequence*     solveMag    (std::string_view format, std::string_view spell) const;

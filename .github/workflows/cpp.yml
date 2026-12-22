@@ -177,6 +177,9 @@ jobs:
             gothic-small-rigs-contract \
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
+            gothic-inventory-lazy-contract \
+            gothic-pose-combat-layers-contract \
+            gothic-animation-lookup-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-npc-server-deed-contract \
@@ -194,10 +197,13 @@ jobs:
             gothic-world-deferred-anim-contract \
             gothic-world-sound-contract \
             gothic-world-npcid-contract \
+            gothic-world-mobsiid-contract \
             gothic-world-item-removed-contract \
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
             gothic-world-spaceindex-contract \
+            gothic-world-waymatrix-contract \
+            gothic-worlddata-read-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -216,6 +222,7 @@ jobs:
             gothic-meleedodge-contract \
             gothic-meleecharge-contract \
             gothic-motionmatch-contract \
+            gothic-motionmatch-cache-contract \
             gothic-physics-handoff-contract \
             gothic-xsoma-anim-migration-test \
             gothic-xsoma-overlay-lazy-contract \
@@ -279,6 +286,9 @@ jobs:
             gothic-small-rigs-contract
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract
+            gothic-inventory-lazy-contract
+            gothic-pose-combat-layers-contract
+            gothic-animation-lookup-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-npc-server-deed-contract
@@ -296,10 +306,13 @@ jobs:
             gothic-world-deferred-anim-contract
             gothic-world-sound-contract
             gothic-world-npcid-contract
+            gothic-world-mobsiid-contract
             gothic-world-item-removed-contract
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract
             gothic-world-spaceindex-contract
+            gothic-world-waymatrix-contract
+            gothic-worlddata-read-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
@@ -317,6 +330,7 @@ jobs:
             gothic-meleeai-contract
             gothic-meleedodge-contract
             gothic-meleecharge-contract
+            gothic-motionmatch-cache-contract
             gothic-xsoma-anim-migration-test
             gothic-xsoma-overlay-lazy-contract
             gothic-xsoma-pose-slab-contract
