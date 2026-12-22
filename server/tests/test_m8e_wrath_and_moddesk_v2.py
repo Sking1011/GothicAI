@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -194,19 +195,28 @@ def test_wrath_card_image_security_confinement(tmp_path: Path) -> None:
     good_img = assets_dir / "card.png"
     good_img.write_bytes(b"\x89PNG\r\n\x1a\n")
 
-    outside = tmp_path / "secret.png"
+    outside = tmp_path / "external" / "secret.png"
+    outside.parent.mkdir()
     outside.write_bytes(b"SECRET")
-    symlink_escape = assets_dir / "escape.png"
-    symlink_escape.symlink_to(outside)
+    if sys.platform == "win32":
+        # A directory junction exercises real path resolution without the symlink privilege.
+        import _winapi
+
+        _winapi.CreateJunction(str(outside.parent), str(assets_dir / "linked"))
+        escape = "linked/secret.png"
+    else:
+        (assets_dir / "escape.png").symlink_to(outside)
+        escape = "escape.png"
+    assert (assets_dir / escape).resolve(strict=True) == outside.resolve()
 
     tempers = parse_tempers(
         {
             "OK_NPC": {"patience": 2, "card": {"image": "card.png", "title": "OK"}},
             "ABS_NPC": {"patience": 2, "card": {"image": str(outside), "title": "ABS"}},
-            "TRAV_NPC": {"patience": 2, "card": {"image": "../../secret.png", "title": "TRAV"}},
+            "TRAV_NPC": {"patience": 2, "card": {"image": "../../external/secret.png", "title": "TRAV"}},
             "UNC_NPC": {"patience": 2, "card": {"image": r"\\evil.host\share\x.png", "title": "UNC"}},
             "DRV_NPC": {"patience": 2, "card": {"image": r"C:\Windows\win.ini", "title": "DRV"}},
-            "SYM_NPC": {"patience": 2, "card": {"image": "escape.png", "title": "SYM"}},
+            "SYM_NPC": {"patience": 2, "card": {"image": escape, "title": "SYM"}},
             "MISS_NPC": {"patience": 2, "card": {"image": "missing.png", "title": "MISS"}},
         },
         asset_root=ai_dir,

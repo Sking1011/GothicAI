@@ -228,7 +228,10 @@ async def test_short_tap_is_cancelled_without_recognition():
         assert not source.recording and utterances == [] and fake.transcripts == []
 
 
-async def test_silent_microphone_and_missing_service_are_reported():
+async def test_silent_microphone_and_missing_service_are_reported(monkeypatch):
+    # Windows can retry a refused TCP connection longer than the test's entire deadline.
+    connect = AsyncMock(side_effect=ConnectionRefusedError("ASR unavailable"))
+    monkeypatch.setattr("gothic_ai.voice.connect", connect)
     fake = FakeGame()
     entries: list[dict] = []
     async with connected(fake) as link:
@@ -236,7 +239,7 @@ async def test_silent_microphone_and_missing_service_are_reported():
             link,
             lambda *a: None,
             FakeSource(bytes(32000)),
-            AsrClient("ws://127.0.0.1:9"),
+            AsrClient("ws://asr.invalid"),
             journal=Journal(entries.append),
         )
         await fake.send(type="ptt_start")
@@ -250,6 +253,7 @@ async def test_silent_microphone_and_missing_service_are_reported():
         await fake.send(type="ptt_stop")
         await _until(lambda: sum(s == "error" for s in fake.statuses) == 2)
         assert "ASR-сервис недоступен" in fake.received[-1]["detail"]
+        assert connect.await_count == 4  # One start per recording, then two attempts to finish speech.
         assert [e["kind"] for e in entries] == ["voice_error", "voice_error"]
         assert entries[0]["detail"] == MIC_DENIED
 

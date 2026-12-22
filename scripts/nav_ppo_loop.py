@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import fcntl
 import hashlib
 import json
 import math
@@ -435,6 +434,8 @@ class Loop:
                    rejected_nonfinite_fraction=health["rejected_nonfinite_fraction"])
 
     def _run(self):
+        import fcntl
+
         args = self.args
         self.work.mkdir(parents=True, exist_ok=True)
         # Keep this descriptor open until the process exits, including queue waits.

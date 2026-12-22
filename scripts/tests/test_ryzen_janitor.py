@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import fcntl
 import importlib.util
 import json
 import os
@@ -13,6 +12,9 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+
+if os.name != "nt":
+    import fcntl
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ryzen_janitor.py"
@@ -36,14 +38,19 @@ def janitor():
 
 
 def age_tree(path, age=8 * DAY):
-    for child in sorted(path.rglob("*"), key=lambda item: len(item.parts), reverse=True):
-        os.utime(child, (NOW - age, NOW - age), follow_symlinks=False)
-    os.utime(path, (NOW - age, NOW - age), follow_symlinks=False)
+    children = sorted(path.rglob("*"), key=lambda item: len(item.parts), reverse=True)
+    for child in [*children, path]:
+        if os.utime in os.supports_follow_symlinks:
+            os.utime(child, (NOW - age, NOW - age), follow_symlinks=False)
+        elif not child.is_symlink():
+            os.utime(child, (NOW - age, NOW - age))
     return path
 
 
 @pytest.fixture
 def host(tmp_path, monkeypatch, janitor):
+    if os.name == "nt":
+        pytest.skip("Ryzen cleanup requires flock on directory descriptors and O_NOFOLLOW")
     root, nas, uv_cache, proc, base_cache, system_root = (
         tmp_path / name for name in ("local", "nas", "uv", "proc", "base", "system"))
     for directory in (root, nas, uv_cache, proc, base_cache, system_root):
@@ -325,8 +332,10 @@ def test_concurrent_cleanup_is_a_skip_and_other_folders_continue(host, janitor, 
 
 
 @pytest.mark.parametrize("operation", ["lstat", "iterdir"])
-def test_size_and_activity_ignore_disappearing_children(host, janitor, monkeypatch, operation):
-    task = host.task("measured")
+def test_size_and_activity_ignore_disappearing_children(tmp_path, janitor, monkeypatch, operation):
+    task = tmp_path / "measured"
+    task.mkdir()
+    (task / "result.bin").write_bytes(b"task data")
     missing = task / "gone"
     missing.mkdir()
     (missing / "data").write_bytes(b"disappeared")
@@ -785,6 +794,7 @@ def test_symlinks_do_not_redirect_cleanup_outside_allowed_roots(host):
     assert (task / ".venv").is_symlink()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Uses POSIX ssh and systemctl scripts")
 def test_run_prints_summary_when_service_fails(tmp_path, monkeypatch):
     home = tmp_path / "home"
     state = home / "gothic-ai" / ".janitor"
@@ -807,6 +817,7 @@ def test_run_prints_summary_when_service_fails(tmp_path, monkeypatch):
     assert result.stdout == summary
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Uses POSIX ssh and systemctl scripts")
 def test_installed_janitor_keeps_private_archive_library(tmp_path, monkeypatch):
     root = tmp_path / "home" / "gothic-ai"
     library = root / "lib"
