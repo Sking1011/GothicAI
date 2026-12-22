@@ -2,18 +2,48 @@
 
 Receiving results, accounting for downtime, cleaning rules and verified data transfer to the storage. Summary - in the section ["How it works now"](ryzen.md#how-it-works-now).
 
+### Builds from older worktrees
+
+Use [ryzen-run](../scripts/ryzen-run) from the source checkout. It reads runner files from the local `origin/main` ref into a temporary directory, keeps the checkout identity and syncs the selected source including uncommitted changes. Refresh the ref before testing a historical branch. A checkout without the launcher can run it from Git.
+
+```sh
+git fetch origin main
+git show origin/main:scripts/ryzen-run | bash -s -- island /tmp/island-acceptance
+git show origin/main:scripts/ryzen-run | bash -s -- windows-build Gothic2Notr --benchmark
+git show origin/main:scripts/ryzen-run | bash -s -- perf market
+```
+
+The same launcher accepts `e2e`, `bench SCENARIO OUT` and `pytest` with the usual Linux runner arguments. Windows sync uses the controller's PowerShell files. Linux installs the matching build helper in the remote job snapshot under the worktree lock. A missing helper fails the job. The launcher leaves the source checkout and existing sessions alone. It cannot intercept a historical script executed directly or a manual CMake command. The source revision must support the requested target and toolchain.
+
 ### Windows runner
 
 The Windows runner should reuse builds across branches without mixing their outputs. The baseline was 26 worktrees with about 92 GiB of island builds alone. Run `RYZEN_HOST=ryzen-win scripts/island.sh <empty-output-directory>` from the controller. Paths below are relative to `RYZEN_WIN_ROOT` (default `D:\gothic-ai`).
 
 - [ryzen_win.py](../scripts/ryzen_win.py) locks the worktree and then the first available `island-pool\slot-1` or `slot-2`. Both busy returns 75. A heartbeat releases abandoned locks after 45 seconds. Each remote build and game also holds exclusive handles on its slot and worktree. If the controller disconnects, the surviving phase still blocks slot reuse and worktree cleanup. Keep one game on the shared display at a time.
-- Each slot has a stable `source` and Ninja `build`. Sync compares actual SHA-256 hashes, including after interrupted uploads. Changed files get the Windows clock. A slot with more than 8 GiB of build outputs is rebuilt on next use. The [storage helper](../scripts/windows/ryzen-storage.ps1) requires a runner marker and refuses protected directories, reparse points and `.keep`. The admission thresholds are 20 GiB free on the work drive and 4 GiB on the system drive. These checks do not reserve space against other tasks.
-- [island-remote.ps1](../scripts/windows/island-remote.ps1) installs a checksum-pinned [sccache](https://github.com/mozilla/sccache/blob/main/README.md#usage) in the pool on first use. Both slots share a [20 GiB disk cache](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md). MSVC uses embedded debug info and no precompiled headers to keep Jolt cacheable. `RYZEN_CCACHE=0` clears the compiler launchers. Targets with an MSVC archive extraction check use [`/INCREMENTAL:NO`](https://learn.microsoft.com/en-us/cpp/build/reference/incremental-link-incrementally?view=msvc-170) because incremental links can omit `Loaded` records in `/VERBOSE`. Ninja still recompiles only changed inputs.
+- `scripts/ryzen-run windows-build TARGET` builds an executable or executes a `check-*` target under the same locks. Use `--benchmark` for frame and cadence profiling. Executables, DLLs and the game's converter go to a unique `e2e\<worktree>\runtime\<run>`. Keep that path for comparisons and release it with worktree cleanup after the last consumer exits. Never launch a detached experiment from a mutable slot.
+- [build-engine.ps1](../scripts/build-engine.ps1) uses the same slots for the full engine, platform link checks, island and storygraph when the Ryzen root exists. It publishes binaries to the usual installation paths. The prepared Forest benchmark carries the helper from the controller. [run_perf_1440p.ps1](../scripts/windows/run_perf_1440p.ps1) builds a profiled game into a temporary runtime when `-ExePath` is omitted under the runner root. Pass `-ExePath` for an existing comparison binary. Other Windows machines without the root keep standalone builds.
+- Each slot has a stable `source` and Ninja `build`. Sync compares actual SHA-256 hashes, including after interrupted uploads. Changed files get the Windows clock. A different source path, build type, profiling mode or injected CMake project starts a fresh build in the leased slot. Outputs above 16 GiB are recycled on next use. The [storage helper](../scripts/windows/ryzen-storage.ps1) requires a runner marker and refuses protected directories, reparse points and `.keep`. The admission thresholds are 20 GiB free on the work drive and 4 GiB on the system drive. These checks do not reserve space against other tasks.
+- [island-remote.ps1](../scripts/windows/island-remote.ps1) installs a checksum-pinned [sccache](https://github.com/mozilla/sccache/blob/main/README.md#usage) in the pool on first use. Both slots share a [20 GiB disk cache](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md). MSVC uses embedded debug info and no precompiled headers to keep Jolt cacheable. The C and C++ launchers are mandatory. Missing or invalid sccache stops the build. The Linux cache switch has no effect on Windows. Targets with an MSVC archive extraction check use [`/INCREMENTAL:NO`](https://learn.microsoft.com/en-us/cpp/build/reference/incremental-link-incrementally?view=msvc-170) because incremental links can omit `Loaded` records in `/VERBOSE`. Ninja still recompiles only changed inputs.
 - The standalone island never uses game data. For [run_perf_1440p.ps1](../scripts/windows/run_perf_1440p.ps1), omit `-BaseDir` to run the sibling `content-convert.exe resolve` against `-GothicDir`. The engine's BaseStore validates fingerprints, protects active bases with `.use` and retains two previous versions in the separate `base-cache`. An explicit `-BaseDir` keeps the supplied base.
 - Island output stays under `e2e\<worktree>\island\<run>` until download. The controller archives the raw output to `GOTHIC_NAS_ROOT/archive/ryzen-win/island/<worktree>/<run>` (default NAS root on macOS is `/Volumes/shared/gothic-ai`). It adds the acceptance verdict to the local report. Performance downloads participate only for newly created `<task>\runs\<batch>\<run>` directories with a matching run ID and output path. Their archive uses `perf/<task>/runs/<batch>/<run>/<id>`. The controller compares every file on NAS and rechecks the Windows copy by SHA-256 before removing it. A missing mount, changed file or failed copy leaves the output on Windows. Temporary frames, data and home can be discarded after a completed island run. Interrupted runs and legacy worktrees require separate review.
 - Check storage with `RYZEN_HOST=ryzen-win scripts/ryzen.sh du`. Worktree `clean` excludes the shared pool and base. Verify with `scripts/tests/test_ryzen_win.py`, `scripts/tests/test_engine_layer_guard.py` and two island runs under different worktree names. Expect the same slot when free, both link checks after a source timestamp change, a distinct run directory and a verified archive before output removal.
 
 ### Linux runner
+
+[ryzen-build.sh](../scripts/ryzen-build.sh) leases one of `~/gothic-ai/.build-pool/slot-{1,2}` during configure, compilation and publication. The hidden pool is protected by the existing janitor rules. Nonblocking file locks survive in child processes. A busy pool returns 75 and never falls back to private compilation. Each slot contains an engine build and a separate standalone storygraph build. An incompatible source path or option list, or more than 16 GiB in a tree, requires a fresh tree. Only marked slots can be recycled. Protected files, symlinks or `.keep` prevent recycling.
+
+The island, engine, storygraph, performance, personal play, capture, body and navigation jobs use this helper. Existing engine and storygraph cache hits skip compilation. A task keeps independent runtime files, required evidence and results. Its `build` or `build-perf` output directory can still exist without a Ninja tree. A queued game never depends on the slot remaining available. Keep the shared [ccache configuration](ryzen-queue.md) for all variants.
+
+For a new contract job, use both calls in the same shell inside `gq` after setting up the toolchain. The destination below belongs to this task. Repeat with a different destination for independent comparisons.
+
+```bash
+source "$source/scripts/ryzen-build.sh"
+ryzen_cmake -S "$source/OpenGothic" -B "$task/runtime" -G Ninja \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo "${RYZEN_CMAKE_FLAGS[@]}"
+ryzen_cmake --build "$task/runtime" --target check-navmesh --parallel 3
+```
+
+Check slot contention, reuse, isolation and protected files with `scripts/tests/test_ryzen_build.py`. Verify engine cache hits and publication with `scripts/tests/test_ryzen.py`. Worktree cleanup and `clean-cache` leave the pool in place. Standalone release packaging and third-party toolchain builds are outside the test runner.
 
 After successfully receiving e2e and bench logs, the script deletes the deleted `runs/<RUN>` and `inputs/<RUN>`, including the failed runs. If the logs cannot be collected, both directories are saved and a warning is printed. After pytest, it is removed `inputs/<RUN>`. Before filling under the worktree lock, one line displays free space on Ryzen and the size of individual folders `~/gothic-ai/e2e/*`. After infused PR release the state of worktree through `scripts/ryzen.sh clean`.
 

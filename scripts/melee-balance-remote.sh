@@ -89,7 +89,7 @@ remote_script() {
   done
   {
     cat "$ROOT/scripts/gq-job.sh"
-    if [[ "$HOST" == ryzen ]]; then cat "$ROOT/scripts/ryzen-build.sh"; else printf 'RYZEN_CMAKE_FLAGS=()\n'; fi
+    printf 'build_host=%q\n' "$HOST"
     cat
   } |
     ssh -o BatchMode=yes "$HOST" "env$remote_env bash -s --$remote_args"
@@ -122,24 +122,28 @@ gq_job --class quick --threads 4 --mem 8G --max 60m --name 'melee balance build'
   bash -c '
 set -euo pipefail
 task_root="$1"
-shift
-RYZEN_CMAKE_FLAGS=("$@")
+builder=cmake
+RYZEN_CMAKE_FLAGS=()
+if [[ "$2" == ryzen ]]; then
+  source "$task_root/source/scripts/ryzen-build.sh"
+  builder=ryzen_cmake
+fi
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$VULKAN_SDK/bin:$PATH"
 jolt_x86=portable
 if grep -qw avx2 /proc/cpuinfo && grep -qw f16c /proc/cpuinfo && grep -qw bmi1 /proc/cpuinfo && grep -qw abm /proc/cpuinfo; then
   jolt_x86=x86-64-v3
 fi
-cmake -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
+"$builder" -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo ${RYZEN_CMAKE_FLAGS[@]+"${RYZEN_CMAKE_FLAGS[@]}"} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DOPENGOTHIC_JOLT_X86="$jolt_x86" \
   -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
   > "$task_root/provenance/configure.log" 2>&1 || { cat "$task_root/provenance/configure.log" >&2; exit 1; }
-cmake --build "$task_root/build" --target gothic-body-runner --parallel 4 \
+"$builder" --build "$task_root/build" --target gothic-body-runner --parallel 4 \
   > "$task_root/provenance/build.log" 2>&1 || { tail -80 "$task_root/provenance/build.log" >&2; exit 1; }
 sha256sum "$task_root/build/opengothic/gothic-body-runner" > "$task_root/provenance/runner.sha256"
 tail -8 "$task_root/provenance/build.log"
-' bash "$task_root" ${RYZEN_CMAKE_FLAGS[@]+"${RYZEN_CMAKE_FLAGS[@]}"}
+' bash "$task_root" "$build_host"
 REMOTE
 }
 

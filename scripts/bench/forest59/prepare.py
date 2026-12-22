@@ -251,6 +251,7 @@ def main():
         target = bench / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, target)
+    shutil.copyfile(source.parents[1] / 'windows/ryzen-storage.ps1', bench / 'Native/ryzen-storage.ps1')
     shutil.copytree(source / 'Forest59/Source', bench / 'Forest59/Source')
     shoots = cook(args.converter.resolve(), src, bench / 'Native', glb, fir_thinning)
     check_geometry(shoots, parts, templates, fitted, matrices)

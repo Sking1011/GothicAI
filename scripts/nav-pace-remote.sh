@@ -114,7 +114,7 @@ mkdir -p "$archive/$stage" "$archive/logs" "$task/tmp/$stage" "$task/input"
 exec > >(tee -a "$archive/logs/$stage.log") 2>&1
 trap 'printf "nav_pace_%s_exit=%s snapshot=%s\n" "$stage" "$?" "$snapshot"' EXIT
 export TMPDIR="$task/tmp/$stage" UV_CACHE_DIR="$HOME/.cache/uv"
-if [[ "$task_name" == nav-pace-v5 ]]; then export UV_CACHE_DIR="$task/uv-cache" CCACHE_DIR="$task/ccache"; fi
+if [[ "$task_name" == nav-pace-v5 ]]; then export UV_CACHE_DIR="$task/uv-cache"; fi
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -137,12 +137,12 @@ if [[ ! -x "$python" ]]; then uv venv --python 3.12 "$(dirname "$(dirname "$pyth
 uv pip install --python "$python" numpy pytest pillow matplotlib
 build() { # SOURCE BUILD TARGET...
   source "$source/scripts/ryzen-build.sh"
-  cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  ryzen_cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     "${RYZEN_CMAKE_FLAGS[@]}" -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-  cmake --build "$2" --target "${@:3}" --parallel 12
+  ryzen_cmake --build "$2" --target "${@:3}" --parallel 12
 }
-build_dir="$task/build/$stage-$snapshot"  # one build folder per job: no two jobs share it
+build_dir="$task/build/$stage-$snapshot"  # each job keeps an independent runtime
 contract="$build_dir/opengothic/gothic-navpolicy-contract"
 game_environment() { # Read-only shared base and videos of this engine format; caches stay in the task.
   if [[ ! -e "$task/input/base" ]]; then ln -s "/mnt/shared/gothic-ai/base/$base_fingerprint" "$task/input/base"; fi

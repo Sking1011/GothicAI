@@ -134,22 +134,18 @@ def prepare():
             raise ValueError(f"Missing tool: {tool}")
     if not (sdk / "include/vulkan/vulkan.h").is_file() or not (sdk / "lib/libvulkan.so").is_file():
         raise ValueError(f"Incomplete user Vulkan SDK: {sdk}")
-    flags = subprocess.check_output([
-        "bash", "-euc", 'source "$1"; printf "%s\\0" "${RYZEN_CMAKE_FLAGS[@]}"',
-        "ryzen-build", str(repo / "scripts/ryzen-build.sh"),
-    ]).decode().split("\0")[:-1]
-    build = repo / "OpenGothic/build"
-    run(["cmake", "-S", repo / "OpenGothic", "-B", build, "-G", "Ninja",
-         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", *flags,
-         "-DOPENGOTHIC_ENABLE_APP_CADENCE=ON", f"-DCMAKE_CXX_FLAGS=-I{sdk}/include",
-         f"-DCMAKE_EXE_LINKER_FLAGS=-L{sdk}/lib"])
-    run(["cmake", "--build", build, "--target", "Gothic2Notr", "--parallel", "12"])
-    # The server's NPC knowledge/director needs this converter on a fresh machine.
-    graph = repo / "OpenGothic/ai_bridge/storygraph"
-    run(["cmake", "-S", graph, "-B", graph / "build", "-G", "Ninja",
-         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", *flags,
-         "-DCMAKE_CXX_FLAGS=-include algorithm"])
-    run(["cmake", "--build", graph / "build", "--target", "storygraph", "--parallel", "12"])
+    # Keep both configure/build pairs in one shell so each slot stays leased
+    # until the corresponding runtime is ready in the installation.
+    run(["bash", "-euc", r"""
+source scripts/ryzen-build.sh
+flags=(-G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${RYZEN_CMAKE_FLAGS[@]}")
+ryzen_cmake -S OpenGothic -B OpenGothic/build "${flags[@]}" -DOPENGOTHIC_ENABLE_APP_CADENCE=ON \
+  "-DCMAKE_CXX_FLAGS=-I$VULKAN_SDK/include" "-DCMAKE_EXE_LINKER_FLAGS=-L$VULKAN_SDK/lib"
+ryzen_cmake --build OpenGothic/build --target Gothic2Notr --parallel 12
+graph=OpenGothic/ai_bridge/storygraph
+ryzen_cmake -S "$graph" -B "$graph/build" "${flags[@]}" "-DCMAKE_CXX_FLAGS=-include algorithm"
+ryzen_cmake --build "$graph/build" --target storygraph --parallel 12
+"""])
     for project in ("server", "asr-service", "tts-service", "launcher/core"):
         run([Path.home() / ".local/bin/uv", "sync", "--locked", "--project", repo / project])
     os.environ["CARGO_BUILD_JOBS"] = "12"

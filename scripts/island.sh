@@ -2,6 +2,8 @@
 # One acceptance run on Ryzen (Linux, with automatic fallback to Windows ryzen-win), including build, clean launch, evidence and verification.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+ROOT="${RYZEN_SOURCE_ROOT:-$ROOT}"
+runner="${RYZEN_RUNNER:-$ROOT/scripts}"
 OUT="${1:?usage: scripts/island.sh RESULT_DIRECTORY}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd -P)"
@@ -15,13 +17,13 @@ WORKTREE="${RYZEN_WORKTREE:-$WORKTREE}"
 RYZEN_HOST="${RYZEN_HOST:-ryzen}"
 RYZEN_WIN_HOST="${RYZEN_WIN_HOST:-ryzen-win}"
 if [[ "$RYZEN_HOST" == "$RYZEN_WIN_HOST" ]]; then
-  exec python3 "$ROOT/scripts/ryzen_win.py" island "$ROOT" "$WORKTREE" "$OUT" --host "$RYZEN_HOST"
+  exec python3 "$runner/ryzen_win.py" island "$ROOT" "$WORKTREE" "$OUT" --host "$RYZEN_HOST"
 fi
 REMOTE="gothic-ai/e2e/$WORKTREE"
 if ! remote_parent="$(ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$RYZEN_HOST" 'set -e; mkdir -p ~/gothic-ai/e2e; cd ~/gothic-ai/e2e; pwd -P')"; then
-  if [[ "$RYZEN_HOST" == ryzen ]] && python3 "$ROOT/scripts/ryzen_win.py" resolve-host --requested "$RYZEN_WIN_HOST" --win-host "$RYZEN_WIN_HOST" >/dev/null 2>&1; then
+  if [[ "$RYZEN_HOST" == ryzen ]] && python3 "$runner/ryzen_win.py" resolve-host --requested "$RYZEN_WIN_HOST" --win-host "$RYZEN_WIN_HOST" >/dev/null 2>&1; then
     echo "island: Linux host ryzen unreachable, falling back to $RYZEN_WIN_HOST" >&2
-    exec python3 "$ROOT/scripts/ryzen_win.py" island "$ROOT" "$WORKTREE" "$OUT" --host "$RYZEN_WIN_HOST"
+    exec python3 "$runner/ryzen_win.py" island "$ROOT" "$WORKTREE" "$OUT" --host "$RYZEN_WIN_HOST"
   fi
   exit 76
 fi
@@ -29,7 +31,7 @@ worktree_state="$remote_parent/$WORKTREE"
 state="$worktree_state/island"
 run="$state/run-$(date -u +%Y%m%dT%H%M%S)-$$"
 locked=0
-# The build cache belongs to this worktree. Concurrent invocations must not overwrite its source.
+# Keep this worktree source and runtime stable across both queue jobs.
 # A nonblocking lock is held by this SSH connection through synchronization, build and capture.
 lockdir=$(mktemp -d)
 cleanup() {
@@ -67,10 +69,13 @@ rsync -a --checksum --no-times --delete \
   --exclude=/.claude/worktrees/ --exclude=/.bench/ --exclude=/.bench-out/ --exclude=/.shorts/ --exclude=/.ryzen/ \
   --exclude=/game/ --exclude=/data/ --exclude=/tts-samples/ --exclude=/site/_build/ \
   "$ROOT/" "$RYZEN_HOST:$state/source/" || exit 76
+if [[ "$runner" != "$ROOT/scripts" ]]; then
+  rsync -ac "$runner/island-remote.sh" "$runner/ryzen-build.sh" "$RYZEN_HOST:$state/source/scripts/" || exit 76
+fi
 queue=(--host "$RYZEN_HOST" --class quick --wait-max "${RYZEN_LOCK_WAIT:-900}" --max 30m)
 export GQ_OWNER="$WORKTREE"
 rc=0
-"$ROOT/scripts/gq" run "${queue[@]}" --threads 12 --mem 10G --name island-build -- \
+"$runner/gq" run "${queue[@]}" --threads 12 --mem 10G --name island-build -- \
   bash "$state/source/scripts/island-remote.sh" build "$state" "$run" || rc=$?
 if [[ "$rc" != 0 ]]; then
   case "$rc" in
@@ -79,7 +84,7 @@ if [[ "$rc" != 0 ]]; then
   esac
 fi
 rc=0
-"$ROOT/scripts/gq" run "${queue[@]}" --threads 4 --mem 5G --gpu-mem 3G \
+"$runner/gq" run "${queue[@]}" --threads 4 --mem 5G --gpu-mem 3G \
   --display --display-shared --archive "$run/output" --name island-acceptance -- \
   bash "$state/source/scripts/island-remote.sh" run "$state" "$run" || rc=$?
 [[ "$rc" != 75 ]] || exit 75
@@ -98,4 +103,4 @@ report = json.loads(p.read_text())
 report['total_seconds'] = int(sys.argv[2])
 p.write_text(json.dumps(report, indent=2) + '\n')
 PY
-python3 "$ROOT/scripts/island_check.py" "$OUT"
+python3 "$runner/island_check.py" "$OUT"

@@ -179,13 +179,13 @@ class RyzenPlayTests(unittest.TestCase):
                 patch.object(install, "run") as run:
             install.prepare()
         calls = [call.args[0] for call in run.call_args_list]
-        self.assertIn("-DCMAKE_BUILD_TYPE=RelWithDebInfo", calls[0])
-        self.assertEqual(calls[1][1:3], ["--build", repo / "OpenGothic/build"])
-        self.assertIn("storygraph", calls[3])
-        self.assertEqual([call[-1] for call in calls[4:8]],
+        self.assertIn("-DCMAKE_BUILD_TYPE=RelWithDebInfo", calls[0][-1])
+        self.assertIn("ryzen_cmake --build OpenGothic/build --target Gothic2Notr", calls[0][-1])
+        self.assertIn('ryzen_cmake --build "$graph/build" --target storygraph', calls[0][-1])
+        self.assertEqual([call[-1] for call in calls[1:5]],
                          [repo / name for name in ("server", "asr-service", "tts-service", "launcher/core")])
-        self.assertTrue(all("--locked" in call for call in calls[4:8]))
-        self.assertEqual(calls[8], [repo / "scripts/build-launcher.sh", "--no-install"])
+        self.assertTrue(all("--locked" in call for call in calls[1:5]))
+        self.assertEqual(calls[5], [repo / "scripts/build-launcher.sh", "--no-install"])
 
     def test_install_and_update_sync_only_play_content_before_ssh(self):
         with tempfile.TemporaryDirectory() as directory:

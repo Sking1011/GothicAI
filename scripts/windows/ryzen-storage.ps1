@@ -74,7 +74,7 @@ function Resolve-RunnerBase([string]$RunnerRoot, [string]$ExePath, [string]$Goth
     return $selected
 }
 
-function Initialize-IslandSlot([string]$Slot) {
+function Initialize-RunnerSlot([string]$Slot) {
     $pool = Split-Path -Parent $Slot
     if ((Split-Path -Leaf $pool) -ne 'island-pool' -or (Split-Path -Leaf $Slot) -notmatch '^slot-[12]$') {
         throw "Ryzen: invalid slot $Slot"
@@ -88,19 +88,13 @@ function Initialize-IslandSlot([string]$Slot) {
     if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or [IO.File]::ReadAllText($marker) -ne 'v1') {
         throw "Ryzen: unmanaged slot $Slot"
     }
+}
+
+function Initialize-IslandSlot([string]$Slot) {
     # The remote phase can outlive a disconnected controller.
     $guard = [IO.File]::Open("$Slot.active", 'OpenOrCreate', 'ReadWrite', 'None')
     try {
-        $build = Join-Path $Slot 'build'
-        if (Test-Path -LiteralPath $build) {
-            $bytes = 0L
-            foreach ($file in (Get-RunnerFiles ([IO.DirectoryInfo]::new($build)))) { $bytes += $file.Length }
-            # Stale objects from deleted targets are never collected by Ninja.
-            if ($bytes -gt 8GB) {
-                [Console]::Error.WriteLine("Ryzen: recycling $build ($bytes bytes)")
-                Remove-Item -Force -Recurse -LiteralPath $build
-            }
-        }
+        Initialize-RunnerSlot $Slot
         Assert-RunnerSpace $Slot
         $source = Join-Path $Slot 'source'
         [void][IO.Directory]::CreateDirectory($source)
@@ -134,4 +128,94 @@ function Get-RunnerCompilerCache([string]$Slot) {
         throw 'Ryzen: sccache executable checksum mismatch'
     }
     return $exe
+}
+
+# Local Windows jobs cooperate with both the SSH controller and its surviving phases.
+function Get-RunnerRoot {
+    if ($env:RYZEN_WIN_ROOT) { return [IO.Path]::GetFullPath($env:RYZEN_WIN_ROOT).TrimEnd('\') }
+    if (Test-Path -LiteralPath 'D:\gothic-ai' -PathType Container) { return 'D:\gothic-ai' }
+}
+
+function Open-RunnerSlot([string]$RunnerRoot) {
+    $pool = Join-Path $RunnerRoot 'island-pool'
+    Assert-RunnerPath $pool $RunnerRoot
+    [void][IO.Directory]::CreateDirectory($pool)
+    foreach ($index in 1, 2) {
+        $slot = Join-Path $pool "slot-$index"
+        $lock = $null
+        try {
+            $lock = [IO.File]::Open("$slot.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+            $active = [IO.File]::Open("$slot.active", 'OpenOrCreate', 'ReadWrite', 'None')
+        } catch [IO.IOException] {
+            if ($lock) { $lock.Dispose() }
+            continue
+        }
+        try {
+            Initialize-RunnerSlot $slot
+            return @{ Slot = $slot; Lock = $lock; Active = $active }
+        } catch {
+            $active.Dispose()
+            $lock.Dispose()
+            throw
+        }
+    }
+    throw 'Ryzen: both build slots are busy (75)'
+}
+
+function Close-RunnerSlot($Lease) {
+    if ($Lease) {
+        $Lease.Active.Dispose()
+        $Lease.Lock.Dispose()
+    }
+}
+
+function Get-RunnerBuildDirectory([string]$Slot, [string]$Source, [string[]]$Options) {
+    # Only called under the exclusive slot guard. CMake caches absolute paths and
+    # options omitted on later invocations, including injected benchmark projects.
+    Initialize-RunnerSlot $Slot
+    $build = Join-Path $Slot 'build'
+    $stamp = Join-Path $build '.runner-config'
+    $key = @([IO.Path]::GetFullPath($Source)) + $Options -join "|"
+    if (Test-Path -LiteralPath $build) {
+        $bytes = 0L
+        foreach ($file in (Get-RunnerFiles ([IO.DirectoryInfo]::new($build)))) { $bytes += $file.Length }
+        $old = if (Test-Path -LiteralPath $stamp) { [IO.File]::ReadAllText($stamp) }
+        # The previous island runner had only one configuration.
+        else { "$(Join-Path $Slot 'source\OpenGothic')|-DCMAKE_BUILD_TYPE=RelWithDebInfo" }
+        if ($bytes -gt 16GB -or $old -ne $key) {
+            [Console]::Error.WriteLine("Ryzen: recycling $build ($bytes bytes)")
+            Remove-Item -Force -Recurse -LiteralPath $build
+        }
+    }
+    Assert-RunnerSpace $Slot
+    [void][IO.Directory]::CreateDirectory($build)
+    [IO.File]::WriteAllText($stamp, $key)
+    return $build
+}
+
+function Get-RunnerCompilerFlags([string]$Slot) {
+    $launcher = (Get-RunnerCompilerCache $Slot).Replace('\', '/')
+    # Executables can inherit vulkan-1.lib without Tempest's private link directory.
+    $env:LIB = "$(Join-Path $env:VULKAN_SDK 'Lib');$env:LIB"
+    # Embedded debug info (/Z7) and no Jolt PCH or /Zi keep MSVC cacheable.
+    @('-DCMAKE_POLICY_DEFAULT_CMP0141=NEW', '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded',
+      '-DGENERATE_DEBUG_SYMBOLS=OFF', '-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON',
+      "-DCMAKE_C_COMPILER_LAUNCHER=$launcher", "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher")
+    $deps = 'D:\Games\GothicAI\OpenGothic\build\_deps'
+    foreach ($dep in 'ixwebsocket', 'directxshadercompiler') {
+        $path = "$deps\$dep-src"
+        if (Test-Path -LiteralPath $path) {
+            "-DFETCHCONTENT_SOURCE_DIR_$($dep.ToUpperInvariant())=$($path.Replace('\', '/'))"
+        }
+    }
+}
+
+function Copy-RunnerTarget([string]$Build, [string]$Target, [string]$Destination) {
+    $bin = Join-Path $Build 'opengothic'
+    [void][IO.Directory]::CreateDirectory($Destination)
+    Copy-Item -LiteralPath "$bin\$Target.exe" -Destination $Destination -Force
+    Copy-Item -Path "$bin\*.dll" -Destination $Destination -Force
+    if ($Target -eq 'Gothic2Notr') {
+        Copy-Item -LiteralPath "$bin\content-convert.exe" -Destination $Destination -Force
+    }
 }

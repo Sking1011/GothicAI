@@ -161,20 +161,27 @@ def test_crash_before_events_has_verdict(tmp_path):
     assert json.loads((tmp_path / 'report.json').read_text()) == report
 
 
-@pytest.mark.parametrize('failure,expected', [('configure', 76), ('build', 1), ('contract', 1)])
+@pytest.mark.parametrize('failure,expected', [('configure', 76), ('build', 1), ('contract', 1), ('none', 0)])
 def test_remote_build_exit_codes(tmp_path, failure, expected):
     state = tmp_path / 'state'
     tools = tmp_path / 'bin'
     tools.mkdir()
     (state / 'source/scripts').mkdir(parents=True)
-    (state / 'source/scripts/ryzen-build.sh').write_text('RYZEN_CMAKE_FLAGS=(-DTEST=ON)\n')
-    binary = state / 'build/opengothic/gothic-island-program-test'
-    binary.parent.mkdir(parents=True)
-    binary.write_text('#!/bin/sh\nexit 9\n' if failure == 'contract' else '#!/bin/sh\nexit 0\n')
-    binary.chmod(0o755)
+    helper = Path(__file__).resolve().parents[1] / 'ryzen-build.sh'
+    (state / 'source/scripts/ryzen-build.sh').write_bytes(helper.read_bytes())
     cmake = tools / 'cmake'
-    cmake.write_text('#!/bin/sh\ncase "$1:$ISLAND_TEST_FAILURE" in\n'
-                     '  -S:configure|--build:build) exit 9 ;;\nesac\nexit 0\n')
+    cmake.write_text(r"""#!/bin/sh
+case "$1:$ISLAND_TEST_FAILURE" in
+  -S:configure|--build:build) exit 9 ;;
+esac
+if [ "$1" = --build ]; then
+  mkdir -p "$2/opengothic" "$2/island"
+  binary="$2/opengothic/gothic-island-program-test"
+  printf '%s\n' '#!/bin/sh' 'test "$ISLAND_TEST_FAILURE" != contract' > "$binary"
+  chmod +x "$binary"
+  cp "$binary" "$2/opengothic/engine-island"
+fi
+""")
     cmake.chmod(0o755)
     # These preflight tools are not executed by the fake CMake.
     for name in ('ninja', 'gcc', 'g++', 'glslangValidator'):
@@ -185,6 +192,10 @@ def test_remote_build_exit_codes(tmp_path, failure, expected):
                              'build', str(state), str(state / 'run')], env=environment,
                             capture_output=True, text=True, check=False)
     assert result.returncode == expected, result.stdout + result.stderr
+    if not expected:
+        assert (state / 'run/runtime/opengothic/engine-island').is_file()
+        assert (state / 'run/runtime/island').is_dir()
+        assert not (state / 'build').exists()
 
 
 def windows_evidence(folder):

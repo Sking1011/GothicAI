@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run island acceptance, worktree cleanup and disk overview on Windows Ryzen (ryzen-win).
+"""Run pooled engine builds, island acceptance, worktree cleanup and disk overview on Windows Ryzen (ryzen-win).
 
 Used by scripts/island.sh and scripts/ryzen.sh when RYZEN_HOST=ryzen-win or when the Linux
 host `ryzen` is unreachable and `ryzen-win` responds over SSH.
@@ -276,6 +276,15 @@ def sync_source(host: str, root: Path, state_dir: str, *, slot_files: dict[str, 
     source_dir = state_dir + r"\source"
     manifest_path = state_dir + r"\.sync-manifest.json"
     local_manifest = collect_local_manifest(root)
+    # A previous worktree may predate the pool entirely. Use the controller's
+    # matched PowerShell files without changing anything in the source checkout.
+    controller = STORAGE.resolve().parents[2]
+    overrides = {}
+    if slot_files is not None and root.resolve() != controller:
+        for name in ("common.ps1", "messages.ru.json", "ryzen-storage.ps1", "island-remote.ps1"):
+            rel = f"scripts/windows/{name}"
+            overrides[rel] = controller / rel
+            local_manifest[rel] = hashlib.sha256(overrides[rel].read_bytes()).hexdigest()
 
     read_script = f"""
 $src = {ps_quote(source_dir)}
@@ -335,7 +344,7 @@ foreach ($rel in $delList) {{
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=3) as tf:
             for rel in to_upload:
-                tf.add(root / rel, arcname="source/" + rel, recursive=False, filter=stamp_mtime)
+                tf.add(overrides.get(rel, root / rel), arcname="source/" + rel, recursive=False, filter=stamp_mtime)
             if slot_files is None:
                 manifest_bytes = (json.dumps(local_manifest, sort_keys=True) + "\n").encode("utf-8")
                 info = tarfile.TarInfo(name=".sync-manifest.json")
@@ -463,15 +472,18 @@ def download_dir(host: str, remote_dir: str, local_out: Path) -> None:
         print(f"Ryzen: preserving {remote_dir}: {exc}", file=sys.stderr)
 
 
-def island_phase(host: str, action: str, slot: str, worktree_state: str, run_dir: str) -> int:
+def island_phase(host: str, action: str, slot: str, worktree_state: str, run_dir: str,
+                 target: str | None = None, benchmark: bool = False) -> int:
     remote_ps = rf"{slot}\source\scripts\windows\island-remote.ps1"
-    cache = "-NoCompilerCache" if os.environ.get("RYZEN_CCACHE") == "0" else ""
+    options = f"-Target {ps_quote(target)}" if target else ""
+    if benchmark:
+        options += " -Benchmark"
     script = f"""
 $ErrorActionPreference = 'Stop'
 $guard = [IO.File]::Open({ps_quote(slot + '.active')}, 'OpenOrCreate', 'ReadWrite', 'None')
 try {{
     $worktreeGuard = [IO.File]::Open({ps_quote(worktree_state + '.active')}, 'OpenOrCreate', 'ReadWrite', 'None')
-    & powershell -NoProfile -ExecutionPolicy Bypass -File {ps_quote(remote_ps)} -Action {action} -StateDir {ps_quote(slot)} -RunDir {ps_quote(run_dir)} {cache}
+    & powershell -NoProfile -ExecutionPolicy Bypass -File {ps_quote(remote_ps)} -Action {action} -StateDir {ps_quote(slot)} -RunDir {ps_quote(run_dir)} {options}
     exit $LASTEXITCODE
 }} finally {{
     if ($worktreeGuard) {{ $worktreeGuard.Dispose() }}
@@ -483,11 +495,13 @@ try {{
 
 def cmd_island(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    out = Path(args.out).resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        print("island: result directory must be empty", file=sys.stderr)
-        return 76
+    target = getattr(args, "target", None)
+    if target is None:
+        out = Path(args.out).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        if any(out.iterdir()):
+            print("island: result directory must be empty", file=sys.stderr)
+            return 76
 
     worktree = validate_worktree(args.worktree)
     host = args.host
@@ -495,7 +509,8 @@ def cmd_island(args: argparse.Namespace) -> int:
     worktree_state = rf"{win_root}\e2e\{worktree}"
     lock_path = rf"{worktree_state}.lock"
     run_id = time.strftime("run-%Y%m%dT%H%M%S", time.gmtime()) + f"-{uuid.uuid4().hex}"
-    run_dir = rf"{worktree_state}\island\{run_id}"
+    kind = "runtime" if target else "island"
+    run_dir = rf"{worktree_state}\{kind}\{run_id}"
     started = time.monotonic()
 
     lock = RemoteWinLock(host, lock_path)
@@ -532,7 +547,10 @@ def cmd_island(args: argparse.Namespace) -> int:
 
         t1 = time.monotonic()
         slot_lock.check()
-        rc = island_phase(host, "build", slot, worktree_state, run_dir)
+        lock.check()
+        rc = island_phase(host, "build", slot, worktree_state, run_dir, target, getattr(args, "benchmark", False))
+        if target:
+            return rc if rc in (0, 1, 75) else 76
         if rc:
             return rc if rc in (1, 75) else 76
         print(f"island ({host}): build + contract ok in {time.monotonic() - t1:.1f}s", flush=True)
@@ -564,7 +582,7 @@ def cmd_island(args: argparse.Namespace) -> int:
             report["total_seconds"] = int(time.monotonic() - started)
             report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-        check_script = root / "scripts" / "island_check.py"
+        check_script = Path(__file__).with_name("island_check.py")
         chk = subprocess.run([sys.executable, str(check_script), str(out)], check=False)
         return chk.returncode
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, tarfile.TarError) as exc:
@@ -704,6 +722,15 @@ def main(argv: list[str] | None = None) -> int:
     p_isl.add_argument("--host", default=os.environ.get("RYZEN_WIN_HOST", WIN_HOST_DEFAULT))
     p_isl.add_argument("--win-root", default=os.environ.get("RYZEN_WIN_ROOT", WIN_ROOT_DEFAULT))
     p_isl.set_defaults(func=cmd_island)
+
+    build = sub.add_parser("build", help="Build one engine executable or run a check-* target in a shared slot")
+    build.add_argument("root")
+    build.add_argument("worktree")
+    build.add_argument("target", type=validate_worktree)
+    build.add_argument("--benchmark", action="store_true", help="Enable frame and cadence profiling")
+    build.add_argument("--host", default=os.environ.get("RYZEN_WIN_HOST", WIN_HOST_DEFAULT))
+    build.add_argument("--win-root", default=os.environ.get("RYZEN_WIN_ROOT", WIN_ROOT_DEFAULT))
+    build.set_defaults(func=cmd_island)
 
     p_clean = sub.add_parser("clean")
     p_clean.add_argument("root")

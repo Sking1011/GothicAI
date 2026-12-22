@@ -9,7 +9,8 @@ param(
     [Parameter(Mandatory = $true)] [ValidateSet('build', 'run')] [string]$Action,
     [Parameter(Mandatory = $true)] [string]$StateDir,
     [Parameter(Mandatory = $true)] [string]$RunDir,
-    [switch]$NoCompilerCache,
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')] [string]$Target,
+    [switch]$Benchmark,
     [int]$Jobs = 12,
     [int]$TimeoutSec = 600
 )
@@ -429,7 +430,6 @@ if ($Action -eq 'build') {
     Import-VsEnvironment $vcvars
     $env:VULKAN_SDK = $vulkan
     $env:PATH = "$(Join-Path $vulkan 'Bin');$(Split-Path -Parent $git);$env:PATH"
-    $env:LIB = "$(Join-Path $vulkan 'Lib');$env:LIB"
 
     foreach ($tool in 'cl.exe', 'cmake.exe', 'ninja.exe', 'glslangValidator.exe', 'git.exe') {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
@@ -439,29 +439,13 @@ if ($Action -eq 'build') {
     }
 
     $source = Join-Path $StateDir 'source\OpenGothic'
-    $build = Join-Path $StateDir 'build'
     $cmakeExe = (Get-Command cmake.exe).Source
-    $cfgArgs = @('-S', $source, '-B', $build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
-    $launcher = ''
-    if (!$NoCompilerCache) {
-        try { $launcher = (Get-RunnerCompilerCache $StateDir).Replace('\', '/') }
-        catch { [Console]::Error.WriteLine($_); exit 76 }
-    }
-    # Keep debug information in each object instead of a shared compiler PDB.
-    # Also clear stale launchers on an explicit RYZEN_CCACHE=0 run.
-    # Jolt adds /Zi and /Fp independently. Use CMake's /Z7 for it as well.
-    $cfgArgs += @('-DCMAKE_POLICY_DEFAULT_CMP0141=NEW', '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded',
-                  '-DGENERATE_DEBUG_SYMBOLS=OFF', '-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON',
-                  "-DCMAKE_C_COMPILER_LAUNCHER=$launcher", "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher")
-
-    # Reuse local pre-fetched dependency sources when present so fresh worktrees do not hit GitHub.
-    $localDeps = 'D:\Games\GothicAI\OpenGothic\build\_deps'
-    if (Test-Path -LiteralPath (Join-Path $localDeps 'ixwebsocket-src')) {
-        $cfgArgs += "-DFETCHCONTENT_SOURCE_DIR_IXWEBSOCKET=$((Join-Path $localDeps 'ixwebsocket-src').Replace('\', '/'))"
-    }
-    if (Test-Path -LiteralPath (Join-Path $localDeps 'directxshadercompiler-src')) {
-        $cfgArgs += "-DFETCHCONTENT_SOURCE_DIR_DIRECTXSHADERCOMPILER=$((Join-Path $localDeps 'directxshadercompiler-src').Replace('\', '/'))"
-    }
+    $options = @('-DCMAKE_BUILD_TYPE=RelWithDebInfo')
+    if ($Benchmark) { $options += @('-DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON', '-DOPENGOTHIC_ENABLE_APP_CADENCE=ON') }
+    try {
+        $build = Get-RunnerBuildDirectory $StateDir $source $options
+        $cfgArgs = @('-S', $source, '-B', $build, '-G', 'Ninja') + $options + (Get-RunnerCompilerFlags $StateDir)
+    } catch { [Console]::Error.WriteLine($_); exit 76 }
 
     $cfgLog = Join-Path $StateDir 'configure.log'
     $cfgCode = Invoke-StepToLog $cmakeExe $cfgArgs $cfgLog
@@ -471,13 +455,22 @@ if ($Action -eq 'build') {
     }
 
     $buildLog = Join-Path $StateDir 'build.log'
-    $buildArgs = @('--build', $build, '--target', 'engine-island', 'gothic-island-program-test', '--parallel', "$Jobs")
+    $targets = if ($Target) { @($Target) } else { @('engine-island', 'gothic-island-program-test') }
+    $buildArgs = @('--build', $build, '--target') + $targets + @('--parallel', "$Jobs")
     $buildCode = Invoke-StepToLog $cmakeExe $buildArgs $buildLog
     if ($buildCode -ne 0) {
         Get-Content -LiteralPath $buildLog -Tail 80 -ErrorAction SilentlyContinue | Write-Output
         exit 1
     }
-    if ($launcher) { & $launcher --show-stats }
+    & (Get-RunnerCompilerCache $StateDir) --show-stats
+    if ($Target) {
+        if ($Target -notlike 'check-*') {
+            Copy-RunnerTarget $build $Target $RunDir
+            if ($Target -eq 'engine-island') { Copy-Item "$build\island" $RunDir -Recurse }
+            Write-Host "Ryzen: runtime $RunDir"
+        }
+        exit 0
+    }
 
     $testExe = Join-Path $build 'opengothic\gothic-island-program-test.exe'
     if (-not (Test-Path -LiteralPath $testExe)) {

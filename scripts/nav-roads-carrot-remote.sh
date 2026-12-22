@@ -108,7 +108,7 @@ exec > >(tee -a "$archive/logs/$stage.log") 2>&1
 exec {stage_lock}>"$task/locks/$stage.lock"
 flock -n "$stage_lock" || stop "another $stage job of $task_name holds $task/locks/$stage.lock"
 trap 'printf "%s_%s_exit=%s snapshot=%s main=%s\n" "${task_name//-/_}" "$stage" "$?" "$snapshot" "$main_revision"' EXIT
-export TMPDIR="$task/tmp/$stage" UV_CACHE_DIR="$task/uv-cache" CCACHE_DIR="$task/ccache"
+export TMPDIR="$task/tmp/$stage" UV_CACHE_DIR="$task/uv-cache"
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -132,10 +132,10 @@ if [[ "$stage" == replay ]]; then
 fi
 build() { # SOURCE BUILD TARGET...
   source "$source/scripts/ryzen-build.sh"
-  cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  ryzen_cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     "${RYZEN_CMAKE_FLAGS[@]}" -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-  cmake --build "$2" --target "${@:3}" --parallel 12
+  ryzen_cmake --build "$2" --target "${@:3}" --parallel 12
 }
 game_environment() { # CONVERTER: the base of this engine format from the shared store; caches stay in the task.
   local selected

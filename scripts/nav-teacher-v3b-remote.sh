@@ -122,7 +122,7 @@ if [[ "$phase" == cost ]]; then
 fi
 [[ "$phase" == build || "$phase" == retry-build ]] || { echo "Unknown phase: $phase" >&2; exit 2; }
 source "$task/source/scripts/ryzen-build.sh"
-cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
+ryzen_cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
   "${RYZEN_CMAKE_FLAGS[@]}" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
@@ -130,13 +130,13 @@ cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
 if [[ "$phase" == retry-build ]]; then
   # Only the familiar hazard price changed. Journey and memory/cache checks
   # already passed; retain their first-round measurements as controls.
-  cmake --build "$task/build" --target gothic-body-runner check-navmemoryteacher --parallel 3
+  ryzen_cmake --build "$task/build" --target gothic-body-runner check-navmemoryteacher --parallel 3
   touch "$results/build-passed"
   exit 0
 fi
 if [[ ! -x "$task/.venv/bin/python" ]]; then uv venv "$task/.venv"; fi
 uv pip install --python "$task/.venv/bin/python" numpy pytest
-cmake --build "$task/build" --target gothic-body-runner \
+ryzen_cmake --build "$task/build" --target gothic-body-runner \
   check-navigation-memory check-navmemoryteacher --parallel 3
 cxx_args=(-std=c++20 -O3 -DNDEBUG -Wall -Wconversion -Werror
   -I"$task/source/OpenGothic/common" -I"$task/source/OpenGothic/common/game"
