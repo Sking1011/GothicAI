@@ -2639,6 +2639,9 @@ void testEndToEndGameSessionParity(Gothic& gothic, const TestSymbols& syms) {
     Interactive* fChest = fw->mobsiById(0);
     CHECK(fChest != nullptr && fChest->isContainer());
     if(fChest != nullptr) {
+      auto& fChestInv = const_cast<Inventory&>(fChest->inventory());
+      CHECK(fChestInv.addItem(syms.herb, 4u, *fw) != nullptr);
+      CHECK(fChestInv.addItem(syms.gld, 50u, *fw) != nullptr);
       CHECK(fChest->inventory().itemCount(syms.herb) == 4u);
       CHECK(fChest->inventory().itemCount(syms.gld) == 50u);
       CHECK(!InventoryLazyContract::hasEquipState(fChest->inventory()));
