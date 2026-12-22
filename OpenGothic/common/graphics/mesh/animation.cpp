@@ -15,9 +15,39 @@
 #include "transend.h"
 #include "animsample.h"
 
+#include <algorithm>
 #include <array>
+#include <limits>
 
 using namespace Tempest;
+
+namespace {
+
+uint32_t fnv1a32(std::string_view sv) noexcept {
+  uint32_t h = 2166136261u;
+  for(const char c : sv) {
+    h ^= static_cast<uint32_t>(static_cast<uint8_t>(c));
+    h *= 16777619u;
+    }
+  return h;
+  }
+
+size_t hashTableCapacity(size_t count) noexcept {
+  if(count == 0)
+    return 0;
+  size_t cap = 16;
+  const size_t minCap = count * 2;
+  while(cap < minCap)
+    cap <<= 1;
+  return cap;
+  }
+
+size_t stringHeapBytes(const std::string& s) noexcept {
+  static const size_t ssoCap = std::string().capacity();
+  return s.capacity() > ssoCap ? (s.capacity() + 1) : 0;
+  }
+
+}
 
 static void setupTime(std::vector<uint64_t>& t0,const std::vector<int32_t>& inp,float fps){
   t0.resize(inp.size());
@@ -146,38 +176,66 @@ Animation::Animation(asset::ModelScript& p, std::string_view, const std::vector<
   }
 
 const Animation::Sequence* Animation::sequence(std::string_view name) const {
-  if(name.empty())
+  if(name.empty() || seqIndex.empty())
     return nullptr;
-  if(sqHot!=nullptr && sqHot->name==name)
-    return sqHot;
-  auto it = std::lower_bound(sequences.begin(),sequences.end(),name,[](const Sequence& s,std::string_view n){
-    return s.name<n;
-    });
-
-  if(it!=sequences.end() && it->name==name) {
-    sqHot = &(*it);
-    return &(*it);
+  const uint32_t h    = fnv1a32(name);
+  const size_t   mask = seqIndex.size() - 1;
+  size_t         slot = size_t(h) & mask;
+  for(;;) {
+    const HashSlot s = seqIndex[slot];
+    if(s.index == EmptyIndex)
+      return nullptr;
+    if(s.hash == h && sequences[s.index].name == name)
+      return &sequences[s.index];
+    slot = (slot + 1) & mask;
     }
-  return nullptr;
   }
 
 const Animation::Sequence *Animation::sequenceAsc(std::string_view name) const {
-  for(auto& i:sequences)
-    if(i.askName==name)
-      return &i;
-  return nullptr;
+  if(askIndex.empty()) {
+    for(auto& i:sequences)
+      if(i.askName==name)
+        return &i;
+    return nullptr;
+    }
+  const uint32_t h    = fnv1a32(name);
+  const size_t   mask = askIndex.size() - 1;
+  size_t         slot = size_t(h) & mask;
+  for(;;) {
+    const HashSlot s = askIndex[slot];
+    if(s.index == EmptyIndex)
+      return nullptr;
+    if(s.hash == h && sequences[s.index].askName == name)
+      return &sequences[s.index];
+    slot = (slot + 1) & mask;
+    }
   }
 
 std::string_view Animation::aliasTarget(std::string_view aliasName) const {
-  if(aliasName.empty())
+  if(aliasName.empty() || aliasTargets.empty())
     return {};
+
+  auto lookup = [&](std::string_view key) -> std::string_view {
+    auto it = std::lower_bound(aliasTargets.begin(), aliasTargets.end(), key,
+                               [](const AliasEntry& entry, std::string_view k) {
+                                 return entry.alias < k;
+                               });
+    if(it != aliasTargets.end() && it->alias == key)
+      return it->target;
+    return {};
+    };
+
+  if(aliasName.size() <= 256) {
+    char upperBuf[256];
+    for(size_t i = 0; i < aliasName.size(); ++i)
+      upperBuf[i] = GothicText::asciiUpper(aliasName[i]);
+    return lookup(std::string_view(upperBuf, aliasName.size()));
+    }
+
   std::string upper(aliasName);
-  for(auto& c:upper)
+  for(auto& c : upper)
     c = GothicText::asciiUpper(c);
-  auto it = aliasTargets.find(upper);
-  if(it!=aliasTargets.end())
-    return it->second;
-  return {};
+  return lookup(upper);
   }
 
 void Animation::debug() const {
@@ -203,6 +261,8 @@ Animation::Sequence& Animation::loadMAN(const asset::MdsAnimation& hdr, std::str
 
 void Animation::setupIndex() {
   aliasTargets.clear();
+  seqIndex.clear();
+  askIndex.clear();
   for(auto& sq:sequences)
     sq.data->setupEvents(sq.data->fpsRate);
 
@@ -234,11 +294,27 @@ void Animation::setupIndex() {
       std::string upperTarget = targetName;
       for(auto& c:upperTarget)
         c = GothicText::asciiUpper(c);
-      aliasTargets[std::move(upperAlias)] = std::move(upperTarget);
+      aliasTargets.push_back(AliasEntry{std::move(upperAlias), std::move(upperTarget)});
       }
     sequences.emplace_back(std::move(ani));
     }
   ref.clear();
+
+  if(!aliasTargets.empty()) {
+    std::stable_sort(aliasTargets.begin(), aliasTargets.end(),
+                     [](const AliasEntry& a, const AliasEntry& b) {
+                       return a.alias < b.alias;
+                     });
+    size_t out = 0;
+    for(size_t i = 0; i < aliasTargets.size(); ++i) {
+      if(i + 1 < aliasTargets.size() && aliasTargets[i].alias == aliasTargets[i + 1].alias)
+        continue;
+      if(out != i)
+        aliasTargets[out] = std::move(aliasTargets[i]);
+      ++out;
+      }
+    aliasTargets.resize(out);
+    }
 
   for(auto& sq:sequences) {
     for(auto& i:sq.name)
@@ -264,6 +340,45 @@ void Animation::setupIndex() {
   std::sort(sequences.begin(),sequences.end(),[](const Sequence& a,const Sequence& b){
     return a.name<b.name;
     });
+
+  if(!sequences.empty()) {
+    const size_t cap  = hashTableCapacity(sequences.size());
+    const size_t mask = cap - 1;
+    seqIndex.assign(cap, HashSlot{});
+    askIndex.assign(cap, HashSlot{});
+
+    const size_t n = std::min<size_t>(sequences.size(), size_t(EmptyIndex));
+    for(size_t i = 0; i < n; ++i) {
+      const auto& sq = sequences[i];
+      if(!sq.name.empty()) {
+        const uint32_t h    = fnv1a32(sq.name);
+        size_t         slot = size_t(h) & mask;
+        for(;;) {
+          if(seqIndex[slot].index == EmptyIndex) {
+            seqIndex[slot].hash  = h;
+            seqIndex[slot].index = static_cast<uint32_t>(i);
+            break;
+            }
+          if(seqIndex[slot].hash == h && sequences[seqIndex[slot].index].name == sq.name)
+            break;
+          slot = (slot + 1) & mask;
+          }
+        }
+
+      const uint32_t ah    = fnv1a32(sq.askName);
+      size_t         aslot = size_t(ah) & mask;
+      for(;;) {
+        if(askIndex[aslot].index == EmptyIndex) {
+          askIndex[aslot].hash  = ah;
+          askIndex[aslot].index = static_cast<uint32_t>(i);
+          break;
+          }
+        if(askIndex[aslot].hash == ah && sequences[askIndex[aslot].index].askName == sq.askName)
+          break;
+        aslot = (aslot + 1) & mask;
+        }
+      }
+    }
 
   for(auto& s:sequences) {
     if(s.comb.size()==0)
@@ -927,11 +1042,26 @@ void Animation::AnimData::setupEvents(float fpsRate) {
 
 
 size_t Animation::probeCpuBytes() const {
-  size_t bytes=sizeof(*this)+sequences.capacity()*sizeof(Sequence)+ref.capacity()*sizeof(ref[0])+mesh.capacity()*sizeof(mesh[0]);
+  size_t bytes = sizeof(*this) +
+                 sequences.capacity() * sizeof(Sequence) +
+                 seqIndex.capacity() * sizeof(HashSlot) +
+                 askIndex.capacity() * sizeof(HashSlot) +
+                 ref.capacity() * sizeof(ref[0]) +
+                 aliasTargets.capacity() * sizeof(AliasEntry) +
+                 mesh.capacity() * sizeof(mesh[0]) +
+                 stringHeapBytes(meshDef.name);
+  for(const auto& m : mesh)
+    bytes += stringHeapBytes(m);
+  for(const auto& ae : aliasTargets)
+    bytes += stringHeapBytes(ae.alias) + stringHeapBytes(ae.target);
   std::unordered_set<const AnimData*> seen;
   std::unordered_set<const XsomaClipData*> seenXsoma;
   for(const auto& sq:sequences) {
-    bytes+=sq.comb.capacity()*sizeof(sq.comb[0])+sq.stemKey.capacity();
+    bytes += sq.comb.capacity() * sizeof(sq.comb[0]) +
+             stringHeapBytes(sq.name) +
+             stringHeapBytes(sq.askName) +
+             stringHeapBytes(sq.stemKey) +
+             stringHeapBytes(sq.next);
     if(sq.xsoma && seenXsoma.insert(sq.xsoma.get()).second) {
       const auto& x = *sq.xsoma;
       bytes += sizeof(x) + x.xsomaNodeIndex.capacity()*sizeof(x.xsomaNodeIndex[0]) +

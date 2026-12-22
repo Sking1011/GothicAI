@@ -3,10 +3,12 @@
 #include "asset/modeltypes.h"
 
 #include <Tempest/Vec>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
+#include <vector>
 
 class AnimationGroundSound;
 class AnimationSound;
@@ -191,13 +193,28 @@ class Animation final {
 
   private:
     friend class Resources;
+    friend struct AnimationLookupContract;
+
+    static constexpr uint32_t EmptyIndex = std::numeric_limits<uint32_t>::max();
+
+    struct HashSlot final {
+      uint32_t hash  = 0;
+      uint32_t index = EmptyIndex;
+      };
+
+    struct AliasEntry final {
+      std::string alias;
+      std::string target;
+      };
+
     Sequence&          loadMAN(const asset::MdsAnimation& hdr, std::string_view name);
     void               setupIndex();
 
-    mutable const Sequence*                  sqHot = nullptr;
     std::vector<Sequence>                    sequences;
-    std::vector<asset::MdsAnimationAlias>   ref;
-    std::unordered_map<std::string, std::string> aliasTargets;
+    std::vector<HashSlot>                    seqIndex;
+    std::vector<HashSlot>                    askIndex;
+    std::vector<asset::MdsAnimationAlias>    ref;
+    std::vector<AliasEntry>                  aliasTargets;
     std::vector<std::string>                 mesh;
-    asset::MdsSkeleton                      meshDef;
+    asset::MdsSkeleton                       meshDef;
   };

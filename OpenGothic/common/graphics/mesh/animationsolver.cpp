@@ -8,7 +8,50 @@
 #include "resources.h"
 #include "benchprobe.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+
 using namespace Tempest;
+
+namespace {
+
+bool formatTwoStr(char (&out)[128], std::string_view fmt,
+                  std::string_view a0, std::string_view a1,
+                  std::string_view& result) noexcept {
+  const size_t fmtLimit = std::min<size_t>(fmt.size(), 255);
+  size_t pos    = 0;
+  size_t subIdx = 0;
+
+  for(size_t i = 0; i < fmtLimit; ++i) {
+    const char c = fmt[i];
+    if(c == '\0')
+      break;
+    if(c == '%') {
+      if(i + 1 >= fmtLimit || fmt[i + 1] != 's' || subIdx >= 2)
+        return false;
+      const std::string_view arg = (subIdx == 0) ? a0 : a1;
+      ++subIdx;
+      ++i;
+      for(const char ac : arg) {
+        if(ac == '\0')
+          break;
+        if(pos < 127)
+          out[pos++] = ac;
+        }
+      continue;
+      }
+    if(pos < 127)
+      out[pos++] = c;
+    }
+
+  out[pos] = '\0';
+  result = std::string_view(out, pos);
+  return true;
+  }
+
+}
 
 AnimationSolver::AnimationSolver() {
   }
@@ -468,10 +511,7 @@ const Animation::Sequence *AnimationSolver::solveAnim(AnimationInteractive *inte
   }
 
 const Animation::Sequence* AnimationSolver::solveFrm(std::string_view fview, WeaponState st) const {
-  char format[256] = {};
-  std::snprintf(format,sizeof(format),"%.*s",int(fview.size()),fview.data());
-
-  static const char* weapon[] = {
+  static constexpr const char* weapon[] = {
     "",
     "FIST",
     "1H",
@@ -480,24 +520,68 @@ const Animation::Sequence* AnimationSolver::solveFrm(std::string_view fview, Wea
     "CBOW",
     "MAG"
     };
-  char name[128]={};
-  std::snprintf(name,sizeof(name),format,weapon[int(st)],weapon[int(st)]);
-  if(auto ret=solveFrm(name))
+  const size_t wi = size_t(st);
+  const std::string_view w = wi < std::size(weapon) ? std::string_view(weapon[wi]) : std::string_view();
+
+  char name1[128];
+  std::string_view sv1;
+  if(formatTwoStr(name1, fview, w, w, sv1)) {
+    if(auto ret = solveFrm(sv1))
+      return ret;
+
+    char name2[128];
+    std::string_view sv2;
+    (void)formatTwoStr(name2, fview, {}, {}, sv2);
+    if(sv2 != sv1) {
+      if(auto ret = solveFrm(sv2))
+        return ret;
+      }
+
+    char name3[128];
+    std::string_view sv3;
+    (void)formatTwoStr(name3, fview, "FIST", {}, sv3);
+    if(sv3 == sv1 || sv3 == sv2)
+      return nullptr;
+    return solveFrm(sv3);
+    }
+
+  char format[256] = {};
+  std::snprintf(format, sizeof(format), "%.*s",
+                int(std::min<size_t>(fview.size(), sizeof(format) - 1)),
+                fview.empty() ? "" : fview.data());
+
+  const char* wStr = wi < std::size(weapon) ? weapon[wi] : "";
+  char name[128] = {};
+  std::snprintf(name, sizeof(name), format, wStr, wStr);
+  if(auto ret = solveFrm(name))
     return ret;
-  std::snprintf(name,sizeof(name),format,"","");
-  if(auto ret=solveFrm(name))
+  std::snprintf(name, sizeof(name), format, "", "");
+  if(auto ret = solveFrm(name))
     return ret;
-  std::snprintf(name,sizeof(name),format,"FIST","");
+  std::snprintf(name, sizeof(name), format, "FIST", "");
   return solveFrm(name);
   }
 
 const Animation::Sequence* AnimationSolver::solveMag(std::string_view fview, std::string_view spell) const {
-  char format[256] = {};
-  std::snprintf(format,sizeof(format),"%.*s",int(fview.size()),fview.data());
-
-  char name[128]={};
-  std::snprintf(name,sizeof(name),format,std::string(spell).c_str()); //FIXME
-  return solveFrm(name);
+  char name[128];
+  std::string_view sv;
+  if(!formatTwoStr(name, fview, spell, {}, sv)) {
+    char format[256] = {};
+    std::snprintf(format, sizeof(format), "%.*s",
+                  int(std::min<size_t>(fview.size(), sizeof(format) - 1)),
+                  fview.empty() ? "" : fview.data());
+    if(spell.size() < 256) {
+      char spellBuf[256];
+      if(!spell.empty())
+        std::memcpy(spellBuf, spell.data(), spell.size());
+      spellBuf[spell.size()] = '\0';
+      std::snprintf(name, sizeof(name), format, spellBuf);
+      } else {
+      std::snprintf(name, sizeof(name), format, std::string(spell).c_str());
+      }
+    sv = name;
+    }
+  return solveFrm(sv);
   }
 
 const Animation::Sequence *AnimationSolver::solveDead(std::string_view format1, std::string_view format2) const {
@@ -521,9 +605,11 @@ const Animation::Sequence* AnimationSolver::solveNext(const Animation::Sequence&
     if(auto s = overlay[i].skeleton->sequence(name))
       return s;
     }
+  if(baseSk==nullptr)
+    return nullptr;
   if(baseSk->animation()==sq.owner)
     return sq.nextPtr; // fast-forward path
-  return baseSk ? baseSk->sequence(name) : nullptr;
+  return baseSk->sequence(name);
   }
 
 const Animation::Sequence *AnimationSolver::solveFrm(std::string_view name) const {
