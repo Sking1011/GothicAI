@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <new>
@@ -123,9 +124,11 @@ struct ScopedAllocCounter final {
     g_allocTracker.bytes = 0;
     std::atomic_signal_fence(std::memory_order_acq_rel);
     g_allocTracker.active = true;
+    std::atomic_signal_fence(std::memory_order_acq_rel);
     }
 
   ~ScopedAllocCounter() noexcept {
+    std::atomic_signal_fence(std::memory_order_acq_rel);
     g_allocTracker.active = false;
     std::atomic_signal_fence(std::memory_order_acq_rel);
     outCount = g_allocTracker.count;
@@ -1141,6 +1144,62 @@ void testRemapAndVertIdIndexParity() {
     require(!ProtoMeshContractAccess::isDense(hardIdx), "maxId >= DenseMaxHardLimit must use sparse fallback");
     checkRemapParity(makeMorphAnim("HARD_LIMIT", 1, {1u << 20, 2u, 1u << 20}),
                      hardLimitIds, 7u, "remap DenseMaxHardLimit boundary");
+
+    // Exact dense/sparse boundary matrix:
+    // Dense iff maxId < DenseMaxHardLimit && uint64_t(maxId) < max(8192, uint64_t(nonPadCount) * 8)
+    {
+      const std::vector<uint32_t> b8191_1 = {8191u};
+      const ProtoMeshContractAccess::VertIdIndex idx8191_1(b8191_1);
+      require(ProtoMeshContractAccess::isDense(idx8191_1), "maxId=8191, nonPadCount=1 must be dense");
+      checkRemapParity(makeMorphAnim("B_8191_1", 1, {8191u, 0u}), b8191_1, 3u, "boundary 8191/1");
+
+      const std::vector<uint32_t> b8192_1 = {8192u};
+      const ProtoMeshContractAccess::VertIdIndex idx8192_1(b8192_1);
+      require(!ProtoMeshContractAccess::isDense(idx8192_1), "maxId=8192, nonPadCount=1 must be sparse");
+      checkRemapParity(makeMorphAnim("B_8192_1", 1, {8192u, 1u}), b8192_1, 5u, "boundary 8192/1");
+
+      std::vector<uint32_t> b8192_1024(1024u, 0u);
+      b8192_1024.back() = 8192u;
+      const ProtoMeshContractAccess::VertIdIndex idx8192_1024(b8192_1024);
+      require(!ProtoMeshContractAccess::isDense(idx8192_1024), "maxId=8192, nonPadCount=1024 must be sparse");
+      checkRemapParity(makeMorphAnim("B_8192_1024", 1, {8192u, 0u}), b8192_1024, 2u, "boundary 8192/1024");
+
+      std::vector<uint32_t> b8192_1025(1025u, 0u);
+      b8192_1025.back() = 8192u;
+      const ProtoMeshContractAccess::VertIdIndex idx8192_1025(b8192_1025);
+      require(ProtoMeshContractAccess::isDense(idx8192_1025), "maxId=8192, nonPadCount=1025 must be dense");
+      checkRemapParity(makeMorphAnim("B_8192_1025", 1, {8192u, 0u}), b8192_1025, 2u, "boundary 8192/1025");
+
+      constexpr uint32_t kMaxBelowHard = (1u << 20) - 1u;
+      const std::vector<uint32_t> bHard_2 = {0u, kMaxBelowHard};
+      const ProtoMeshContractAccess::VertIdIndex idxHard_2(bHard_2);
+      require(!ProtoMeshContractAccess::isDense(idxHard_2), "maxId=(1<<20)-1, nonPadCount=2 must be sparse");
+      checkRemapParity(makeMorphAnim("B_HARD_2", 1, {kMaxBelowHard, 0u}), bHard_2, 11u, "boundary hard-1/2");
+
+      std::vector<uint32_t> bHard_131072(131072u, 0u);
+      bHard_131072.back() = kMaxBelowHard;
+      const ProtoMeshContractAccess::VertIdIndex idxHard_131072(bHard_131072);
+      require(ProtoMeshContractAccess::isDense(idxHard_131072),
+              "maxId=(1<<20)-1, nonPadCount=131072 must be dense");
+      checkRemapParity(makeMorphAnim("B_HARD_131072", 1, {kMaxBelowHard, 0u}),
+                       bHard_131072, 1u, "boundary hard-1/131072");
+
+      // uint32_t(-2) alongside uint32_t(-1)
+      const uint32_t kMaxNonPad = uint32_t(-2);
+      const std::vector<uint32_t> nearMaxIds = {0u, kMaxNonPad, kPad, 7u, kMaxNonPad};
+      const ProtoMeshContractAccess::VertIdIndex nearMaxIdx(nearMaxIds);
+      require(!ProtoMeshContractAccess::isDense(nearMaxIdx), "uint32_t(-2) must use sparse fallback");
+      checkRemapParity(makeMorphAnim("NEAR_U32_MAX", 1, {kMaxNonPad, kPad, 7u, kMaxNonPad}),
+                       nearMaxIds, 4u, "remap uint32_t(-2) alongside uint32_t(-1)");
+    }
+
+    // idOffset near INT32_MAX (max r + idOffset <= INT32_MAX)
+    {
+      const std::vector<uint32_t> vertId = {0u, 1u, 2u, 3u, kPad};
+      constexpr size_t kNearMaxOffset = size_t(std::numeric_limits<int32_t>::max()) - 8u;
+      checkRemapParity(makeMorphAnim("NEAR_I32_MAX", 1, {2u, 99u, 0u, 2u}),
+                       vertId, kNearMaxOffset, "remap idOffset near INT32_MAX");
+    }
   }
 
   // 7) End-to-end PackedMesh(StaticMesh, PK_VisualMorph) -> ProtoMesh(std::move(pm), aniList, "MORPH_TEST.MMB")
@@ -1199,8 +1258,37 @@ void testConstructorAndHelperParity() {
     // Verify multi-node shared attachment copied without moving attachPoints
     require(opt1.nodes[2].attachId == 1u && opt1.nodes[3].attachId == 1u, "shared nodes must share attachId=1");
     require(!opt1.attachPoints[1].empty(), "attachPoints[1] must remain intact after multi-node copy");
-    require(opt1.nodePoints[2].size() == opt1.attachPoints[1].size(), "nodePoints[2] must match attachPoints[1]");
-    require(opt1.nodePoints[3].size() == opt1.attachPoints[1].size(), "nodePoints[3] must match attachPoints[1]");
+    require(opt1.nodePoints[2].size() >= opt1.attachPoints[1].size(),
+            "nodePoints[2] must retain copied attachPoints[1] prefix alongside skin points");
+    require(opt1.nodePoints[3].size() >= opt1.attachPoints[1].size(),
+            "nodePoints[3] must retain copied attachPoints[1] prefix alongside skin points");
+    for(size_t p = 0; p < opt1.attachPoints[1].size(); ++p) {
+      require(vec3BitsEqual(opt1.nodePoints[2][p], opt1.attachPoints[1][p]),
+              "nodePoints[2] prefix must match attachPoints[1]");
+      require(vec3BitsEqual(opt1.nodePoints[3][p], opt1.attachPoints[1][p]),
+              "nodePoints[3] prefix must match attachPoints[1]");
+      }
+    // Verify rigid-only (numSkins = 0) exact nodePoints == attachPoints equality
+    {
+      const RigSpec rigidRig = buildSyntheticRig(12u, 6u, 0u, true);
+      auto skRigidOpt  = std::make_unique<Skeleton>(rigidRig.hierarchy, nullptr, "RIGID_RIG.MDH");
+      auto skRigidBase = std::make_unique<Skeleton>(rigidRig.hierarchy, nullptr, "RIGID_RIG.MDH");
+      ProtoMesh         optRigid(rigidRig.hierarchy, rigidRig.mesh, std::move(skRigidOpt), "RIGID_HUM.MDL", false);
+      BaselineProtoMesh baseRigid;
+      baseRigid.buildFromModel(&rigidRig.mesh, std::move(skRigidBase), "RIGID_HUM.MDL", false);
+      checkProtoMeshParity(optRigid, baseRigid, "rigid-only rig (ModelHierarchy, ModelMesh)");
+      require(!optRigid.attachPoints[1].empty(), "rigid attachPoints[1] must be non-empty");
+      require(optRigid.nodePoints[2].size() == optRigid.attachPoints[1].size(),
+              "rigid nodePoints[2] must match attachPoints[1] size exactly");
+      require(optRigid.nodePoints[3].size() == optRigid.attachPoints[1].size(),
+              "rigid nodePoints[3] must match attachPoints[1] size exactly");
+      for(size_t p = 0; p < optRigid.attachPoints[1].size(); ++p) {
+        require(vec3BitsEqual(optRigid.nodePoints[2][p], optRigid.attachPoints[1][p]),
+                "rigid nodePoints[2] must match attachPoints[1] bit-for-bit");
+        require(vec3BitsEqual(optRigid.nodePoints[3][p], optRigid.attachPoints[1][p]),
+                "rigid nodePoints[3] must match attachPoints[1] bit-for-bit");
+        }
+    }
     // Verify duplicate attachment first-match (a=2 won over a=3)
     require(opt1.attach[2].hasNode && !opt1.attach[3].hasNode, "duplicate attachment first-match hasNode");
     // Verify empty-name match (node 1 -> attach 0)
@@ -1353,6 +1441,40 @@ void testScopedAllocInvariants() {
     }
     require(allocCnt == 0 && allocBytes == 0,
             "pre-reserved VertIdIndex + remap across M=64 animations must perform 0 heap allocations");
+
+    // Shrinking from larger pre-populated remapId/samples down to smaller non-empty and empty calls: 0 allocs
+    {
+      const std::vector<uint32_t> vertIdSmall = {1u, 3u, 5u, uint32_t(-1), 7u};
+      const std::vector<uint32_t> vertIdEmpty{};
+      const ProtoMeshContractAccess::VertIdIndex idxSmall(vertIdSmall);
+      const ProtoMeshContractAccess::VertIdIndex idxEmpty(vertIdEmpty);
+      const asset::MorphAnimation aSmall = makeMorphAnim("SHRINK_SMALL", 1u, {3u, 7u});
+      asset::MorphAnimation       aEmpty{};
+      aEmpty.name        = "SHRINK_EMPTY";
+      aEmpty.frame_count = 0u;
+
+      std::vector<int32_t>       baseSmallRemap, baseEmptyRemap;
+      std::vector<Tempest::Vec4> baseSmallSamples, baseEmptySamples;
+      baselineRemap(aSmall, vertIdSmall, baseSmallRemap, baseSmallSamples, 4u);
+      baselineRemap(aEmpty, vertIdEmpty, baseEmptyRemap, baseEmptySamples, 0u);
+
+      uint64_t shrinkAllocs = 0, shrinkBytes = 0;
+      {
+        ScopedAllocCounter sc(shrinkAllocs, shrinkBytes);
+        ProtoMeshContractAccess::remap(aSmall, vertIdSmall, idxSmall, remapId, samples, 4u);
+        require(remapId.size() == baseSmallRemap.size() && samples.size() == baseSmallSamples.size(),
+                "shrunk non-empty remap size mismatch");
+        for(size_t i = 0; i < baseSmallRemap.size(); ++i)
+          require(remapId[i] == baseSmallRemap[i], "shrunk non-empty remapId mismatch");
+        for(size_t i = 0; i < baseSmallSamples.size(); ++i)
+          require(vec4BitsEqual(samples[i], baseSmallSamples[i]), "shrunk non-empty samples mismatch");
+
+        ProtoMeshContractAccess::remap(aEmpty, vertIdEmpty, idxEmpty, remapId, samples, 0u);
+        require(remapId.empty() && samples.empty(), "shrunk empty remap must be empty");
+      }
+      require(shrinkAllocs == 0 && shrinkBytes == 0,
+              "shrinking pre-reserved remapId and samples must perform 0 heap allocations");
+    }
   }
 
   // 2) shapeOfAttach(std::move(pt)) with empty nodes: 0 allocs
@@ -1448,6 +1570,134 @@ void testScopedAllocInvariants() {
               "bindAttachIds with attach.size() > 8 && nodes.size() > 4 must perform exactly 1 heap allocation");
       require(nodes[1].attachId == 0u && nodes[2].attachId == 1u && nodes[3].attachId == 1u,
               "bindAttachIds hash table must preserve empty-name and shared-node matches");
+    }
+
+    // Case E: exact threshold boundary (9,5)=1 alloc (cap=32) vs (9,4)=0 allocs vs (8,5)=0 allocs
+    {
+      struct SlotMirror final {
+        std::string_view name;
+        size_t           attachId = size_t(-1);
+        };
+      std::vector<ProtoMesh::Attach> attach9;
+      attach9.reserve(9u);
+      for(size_t i = 0; i < 9u; ++i) {
+        attach9.emplace_back(Material{}, std::vector<Resources::Vertex>{}, std::vector<uint32_t>{});
+        attach9.back().name = attach[i].name;
+        }
+      std::vector<ProtoMesh::Attach> attach8;
+      attach8.reserve(8u);
+      for(size_t i = 0; i < 8u; ++i) {
+        attach8.emplace_back(Material{}, std::vector<Resources::Vertex>{}, std::vector<uint32_t>{});
+        attach8.back().name = attach[i].name;
+        }
+
+      auto nodes5 = makeNodes(5u);
+      uint64_t c95 = 0, b95 = 0;
+      {
+        ScopedAllocCounter c(c95, b95);
+        ProtoMeshContractAccess::bindAttachIds(nodes5, attach9, &skel);
+      }
+      require(c95 == 1 && b95 == 32u * sizeof(SlotMirror),
+              "bindAttachIds(attach=9, nodes=5) must allocate exactly 1 flat table of cap=32");
+
+      auto nodes4 = makeNodes(4u);
+      uint64_t c94 = 0, b94 = 0;
+      {
+        ScopedAllocCounter c(c94, b94);
+        ProtoMeshContractAccess::bindAttachIds(nodes4, attach9, &skel);
+      }
+      require(c94 == 0 && b94 == 0, "bindAttachIds(attach=9, nodes=4) must perform 0 heap allocations");
+
+      auto nodes5b = makeNodes(5u);
+      uint64_t c85 = 0, b85 = 0;
+      {
+        ScopedAllocCounter c(c85, b85);
+        ProtoMeshContractAccess::bindAttachIds(nodes5b, attach8, &skel);
+      }
+      require(c85 == 0 && b85 == 0, "bindAttachIds(attach=8, nodes=5) must perform 0 heap allocations");
+    }
+
+    // Case F: nodes.size() != skeleton->nodes.size() (< and >) on both linear and hash paths
+    {
+      auto checkBindMatchesBaseline = [&](size_t nodeCount, size_t attachCount, const char* label) {
+        std::vector<ProtoMesh::Attach> subAttach;
+        subAttach.reserve(attachCount);
+        for(size_t i = 0; i < attachCount; ++i) {
+          subAttach.emplace_back(Material{}, std::vector<Resources::Vertex>{}, std::vector<uint32_t>{});
+          subAttach.back().name = attach[i].name;
+          }
+        std::vector<ProtoMesh::Node> optNodes(nodeCount);
+        for(size_t i = 0; i < nodeCount; ++i)
+          optNodes[i].attachId = size_t(-1);
+        ProtoMeshContractAccess::bindAttachIds(optNodes, subAttach, &skel);
+
+        const size_t nCount = std::min(nodeCount, skel.nodes.size());
+        for(size_t i = 0; i < nodeCount; ++i) {
+          size_t expected = size_t(-1);
+          if(i < nCount) {
+            for(size_t r = 0; r < subAttach.size(); ++r)
+              if(subAttach[r].name == skel.nodes[i].name) {
+                expected = r;
+                break;
+                }
+            }
+          require(optNodes[i].attachId == expected, label);
+          }
+        };
+
+      checkBindMatchesBaseline(12u, 6u,  "linear nodes < skel.nodes");
+      checkBindMatchesBaseline(120u, 6u, "linear nodes > skel.nodes");
+      checkBindMatchesBaseline(12u, 16u, "hash nodes < skel.nodes");
+      checkBindMatchesBaseline(120u, 16u, "hash nodes > skel.nodes");
+    }
+
+    // Case G: 16 colliding hash keys (identical hash & 31u) with duplicate attachment name
+    {
+      std::vector<std::string> collidingKeys;
+      collidingKeys.reserve(16u); // 15 matched/dup keys + 1 unmatched colliding key
+      const std::hash<std::string_view> hasher;
+      for(uint32_t k = 0; collidingKeys.size() < 16u; ++k) {
+        std::string candidate = "COL_" + std::to_string(k);
+        if((hasher(candidate) & 31u) == 0u)
+          collidingKeys.push_back(std::move(candidate));
+        }
+
+      asset::ModelHierarchy colHier;
+      colHier.bbox = {{-10.f, 0.f, -10.f}, {10.f, 10.f, 10.f}};
+      colHier.nodes.reserve(16u);
+      for(size_t i = 0; i < 16u; ++i) {
+        asset::ModelHierarchyNode n{};
+        n.parent_index = (i == 0u) ? int16_t(-1) : int16_t(0);
+        n.name         = collidingKeys[i];
+        n.transform    = makeTranslationMat4(0.f, 0.f, 0.f);
+        colHier.nodes.push_back(std::move(n));
+        }
+      const Skeleton colSkel(colHier, nullptr, "COL_SKEL.MDH");
+
+      std::vector<ProtoMesh::Attach> colAttach;
+      colAttach.reserve(16u);
+      for(size_t i = 0; i < 15u; ++i) {
+        colAttach.emplace_back(Material{}, std::vector<Resources::Vertex>{}, std::vector<uint32_t>{});
+        colAttach.back().name = collidingKeys[i];
+        }
+      // 16th entry duplicates key 3 so all 16 entries collide into bucket 0 on cap=32
+      colAttach.emplace_back(Material{}, std::vector<Resources::Vertex>{}, std::vector<uint32_t>{});
+      colAttach.back().name = collidingKeys[3];
+
+      std::vector<ProtoMesh::Node> colNodes(colSkel.nodes.size());
+      for(size_t i = 0; i < colNodes.size(); ++i)
+        colNodes[i].attachId = size_t(-1);
+
+      uint64_t cnt = 0, bytes = 0;
+      {
+        ScopedAllocCounter c(cnt, bytes);
+        ProtoMeshContractAccess::bindAttachIds(colNodes, colAttach, &colSkel);
+      }
+      require(cnt == 1, "16 colliding attachments must allocate 1 flat hash table");
+      for(size_t i = 0; i < 15u; ++i)
+        require(colNodes[i].attachId == i, "colliding hash keys must preserve exact first-match attachId");
+      require(colNodes[15].attachId == size_t(-1),
+              "unmatched colliding hash key must remain size_t(-1) across full probe chain");
     }
   }
   }
