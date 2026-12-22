@@ -160,10 +160,11 @@ $parent = Split-Path -Parent $lockPath
 if (-not (Test-Path -LiteralPath $parent)) {{ New-Item -ItemType Directory -Force -Path $parent | Out-Null }}
 try {{
     $fs = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-    if ($lockPath -match '\\island-pool\\slot-[12]\.lock$') {{
-        # A previous controller may have disconnected during its build or run.
-        $active = [IO.Path]::ChangeExtension($lockPath, '.active')
-        [IO.File]::Open($active, 'OpenOrCreate', 'ReadWrite', 'None').Dispose()
+    # A previous controller may have disconnected during its build or run.
+    # Both slot reuse and worktree clean must respect the surviving phase.
+    $active = [IO.Path]::ChangeExtension($lockPath, '.active')
+    if ($lockPath.EndsWith('.lock') -and [IO.File]::Exists($active)) {{
+        [IO.File]::Open($active, 'Open', 'ReadWrite', 'None').Dispose()
     }}
 }} catch [System.IO.IOException] {{
     Write-Output 'busy'
@@ -462,16 +463,20 @@ def download_dir(host: str, remote_dir: str, local_out: Path) -> None:
         print(f"Ryzen: preserving {remote_dir}: {exc}", file=sys.stderr)
 
 
-def island_phase(host: str, action: str, slot: str, run_dir: str) -> int:
+def island_phase(host: str, action: str, slot: str, worktree_state: str, run_dir: str) -> int:
     remote_ps = rf"{slot}\source\scripts\windows\island-remote.ps1"
     cache = "-NoCompilerCache" if os.environ.get("RYZEN_CCACHE") == "0" else ""
     script = f"""
 $ErrorActionPreference = 'Stop'
 $guard = [IO.File]::Open({ps_quote(slot + '.active')}, 'OpenOrCreate', 'ReadWrite', 'None')
 try {{
+    $worktreeGuard = [IO.File]::Open({ps_quote(worktree_state + '.active')}, 'OpenOrCreate', 'ReadWrite', 'None')
     & powershell -NoProfile -ExecutionPolicy Bypass -File {ps_quote(remote_ps)} -Action {action} -StateDir {ps_quote(slot)} -RunDir {ps_quote(run_dir)} {cache}
     exit $LASTEXITCODE
-}} finally {{ $guard.Dispose() }}
+}} finally {{
+    if ($worktreeGuard) {{ $worktreeGuard.Dispose() }}
+    $guard.Dispose()
+}}
 """
     return run_ps(host, script, capture=False).returncode
 
@@ -527,7 +532,7 @@ def cmd_island(args: argparse.Namespace) -> int:
 
         t1 = time.monotonic()
         slot_lock.check()
-        rc = island_phase(host, "build", slot, run_dir)
+        rc = island_phase(host, "build", slot, worktree_state, run_dir)
         if rc:
             return rc if rc in (1, 75) else 76
         print(f"island ({host}): build + contract ok in {time.monotonic() - t1:.1f}s", flush=True)
@@ -535,7 +540,7 @@ def cmd_island(args: argparse.Namespace) -> int:
         t2 = time.monotonic()
         slot_lock.check()
         lock.check()
-        rc = island_phase(host, "run", slot, run_dir)
+        rc = island_phase(host, "run", slot, worktree_state, run_dir)
         if rc not in (0, 1):
             print(f"island ({host}): preserving interrupted run at {run_dir}", file=sys.stderr)
             return 75 if rc == 75 else 76

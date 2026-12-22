@@ -209,6 +209,9 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
     def fake_run_ps(host, script, **kwargs):
         if "Initialize-IslandSlot '" in script:
             return subprocess.CompletedProcess([], 0, stdout='{"old.cpp":"old"}', stderr="")
+        if "-Action run " in script:
+            assert r"D:\gothic-ai\e2e\wt.active" in script
+            assert r"D:\gothic-ai\island-pool\slot-2.active" in script
         if "Remove-Item" in script:
             cleanup_scripts.append(script)
         return subprocess.CompletedProcess([], 0, stdout="", stderr="")
