@@ -90,9 +90,9 @@ Inventory::~Inventory() {
   }
 
 Inventory::EquipState& Inventory::ensureEquip() {
-  if(equip==nullptr)
-    equip = std::make_unique<EquipState>();
-  return *equip;
+  if(equipState==nullptr)
+    equipState = std::make_unique<EquipState>();
+  return *equipState;
   }
 
 Inventory::ExtraSlots& Inventory::ensureExtra() {
@@ -119,7 +119,7 @@ bool Inventory::checkSlotConditions(Item* next, Npc& owner, bool force) {
   }
 
 bool Inventory::setEquipSlot(Item* EquipState::* member, Item* next, Npc& owner, bool force) {
-  if(next==nullptr && equip==nullptr)
+  if(next==nullptr && equipState==nullptr)
     return false;
   if(!checkSlotConditions(next,owner,force))
     return false;
@@ -128,12 +128,12 @@ bool Inventory::setEquipSlot(Item* EquipState::* member, Item* next, Npc& owner,
   }
 
 bool Inventory::isEmpty() const {
-  return items.empty() && (equip==nullptr || equip->active==nullptr);
+  return items.empty() && (equipState==nullptr || equipState->active==nullptr);
   }
 
 void Inventory::implLoad(Npc* owner, World& world, Serialize &s) {
   uint32_t sz=0;
-  equip.reset();
+  equipState.reset();
   items.clear();
   ++changeVersion;
   s.read(sz);
@@ -193,7 +193,7 @@ void Inventory::implLoad(Npc* owner, World& world, Serialize &s) {
       break;
       }
   const bool activeInExtra = (3<=id && id<10);
-  const bool needExtra = (equip!=nullptr && equip->extra!=nullptr) || hasNumslot || activeInExtra;
+  const bool needExtra = (equipState!=nullptr && equipState->extra!=nullptr) || hasNumslot || activeInExtra;
   const bool needEquip = needExtra ||
                          lArmor!=nullptr || lBelt!=nullptr || lAmulet!=nullptr ||
                          lRingL!=nullptr || lRingR!=nullptr || lMelee!=nullptr ||
@@ -240,7 +240,7 @@ void Inventory::implLoad(Npc* owner, World& world, Serialize &s) {
                             eq.range==nullptr && eq.shield==nullptr &&
                             eq.active==nullptr && eq.curItem==0 && eq.stateItem==0;
     if(equipEmpty)
-      equip.reset();
+      equipState.reset();
     }
 
   if(owner!=nullptr)
@@ -261,7 +261,7 @@ void Inventory::save(Serialize &fout) const {
   for(auto& i:items)
     i->save(fout);
 
-  const auto* eq = equip.get();
+  const auto* eq = equipState.get();
   const auto* ex = eq ? eq->extra.get() : nullptr;
 
   sz = ex ? uint32_t(ex->mdlSlots.size()) : 0u;
@@ -525,8 +525,8 @@ void Inventory::delItem(Item *it, size_t count, Npc& owner) {
   unequip(it,owner);
 
   // clear slots
-  if(equip!=nullptr && equip->extra!=nullptr) {
-    auto& mdlSlots = equip->extra->mdlSlots;
+  if(equipState!=nullptr && equipState->extra!=nullptr) {
+    auto& mdlSlots = equipState->extra->mdlSlots;
     for(size_t i=0;i<mdlSlots.size();)
       if(mdlSlots[i].item==it) {
         mdlSlots[i] = std::move(mdlSlots.back());
@@ -647,8 +647,8 @@ bool Inventory::unequipByUid(modkit::ItemUid uid, Npc& owner) {
 void Inventory::unequip(Item *it, Npc &owner) {
   if(it==nullptr)
     return;
-  if(equip!=nullptr) {
-    auto& eq = *equip;
+  if(equipState!=nullptr) {
+    auto& eq = *equipState;
     if(eq.armor==it) {
       setSlot(eq.armor,nullptr,owner,false);
       return;
@@ -710,7 +710,7 @@ bool Inventory::setSlot(Item *&slot, Item* next, Npc& owner, bool force) {
     applyArmor(*prev,owner,-1);
     if(prev->isEquipped())
       prev->setAsEquipped(false);
-    if(equip!=nullptr && &slot==equip->active)
+    if(equipState!=nullptr && &slot==equipState->active)
       applyWeaponStats(owner,*prev,-1);
     slot=nullptr;
 
@@ -743,7 +743,7 @@ bool Inventory::setSlot(Item *&slot, Item* next, Npc& owner, bool force) {
   updateSwordView (owner);
   updateBowView   (owner);
   updateShieldView(owner);
-  if(equip!=nullptr && &slot==equip->active) {
+  if(equipState!=nullptr && &slot==equipState->active) {
     updateRuneView  (owner);
     applyWeaponStats(owner,*slot,1);
     }
@@ -765,8 +765,8 @@ void Inventory::updateView(Npc& owner) {
   updateShieldView(owner);
   updateRuneView  (owner);
 
-  if(equip!=nullptr && equip->extra!=nullptr) {
-    auto& ex = *equip->extra;
+  if(equipState!=nullptr && equipState->extra!=nullptr) {
+    auto& ex = *equipState->extra;
     for(auto& i:ex.mdlSlots) {
       auto  vbody  = ItemView(world,i.item->handle());
       owner.setSlotItem(std::move(vbody),i.slot);
@@ -784,10 +784,10 @@ void Inventory::updateView(Npc& owner) {
   }
 
 void Inventory::updateArmorView(Npc& owner) {
-  if(equip==nullptr || equip->armor==nullptr)
+  if(equipState==nullptr || equipState->armor==nullptr)
     return;
 
-  auto& itData = equip->armor->handle();
+  auto& itData = equipState->armor->handle();
   auto  flag   = ItmFlags(itData.main_flag);
   if(flag & ITM_CAT_ARMOR)
     owner.updateArmor();
@@ -798,12 +798,12 @@ void Inventory::updateSwordView(Npc &owner) {
   const auto texturePosition=owner.position();
   Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
       residency->textureDistance(ChunkId::fromPosition(texturePosition.x,texturePosition.z))>2);
-  if(equip==nullptr || equip->melee==nullptr) {
+  if(equipState==nullptr || equipState->melee==nullptr) {
     owner.setSword(ItemView());
     return;
     }
 
-  auto  vbody  = ItemView(owner.world(),equip->melee->handle());
+  auto  vbody  = ItemView(owner.world(),equipState->melee->handle());
   owner.setSword(std::move(vbody));
   }
 
@@ -812,14 +812,14 @@ void Inventory::updateBowView(Npc &owner) {
   const auto texturePosition=owner.position();
   Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
       residency->textureDistance(ChunkId::fromPosition(texturePosition.x,texturePosition.z))>2);
-  if(equip==nullptr || equip->range==nullptr) {
+  if(equipState==nullptr || equipState->range==nullptr) {
     owner.setRangedWeapon(ItemView());
     return;
     }
 
-  auto flag = equip->range->mainFlag();
+  auto flag = equipState->range->mainFlag();
   if(flag & ITM_CAT_FF){
-    auto  vbody  = ItemView(owner.world(),equip->range->handle());
+    auto  vbody  = ItemView(owner.world(),equipState->range->handle());
     owner.setRangedWeapon(std::move(vbody));
     }
   }
@@ -829,23 +829,23 @@ void Inventory::updateShieldView(Npc& owner) {
   const auto texturePosition=owner.position();
   Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
       residency->textureDistance(ChunkId::fromPosition(texturePosition.x,texturePosition.z))>2);
-  if(equip==nullptr || equip->shield==nullptr) {
+  if(equipState==nullptr || equipState->shield==nullptr) {
     owner.setShield(ItemView());
     return;
     }
 
-  auto flag = ItmFlags(equip->shield->itemFlag());
+  auto flag = ItmFlags(equipState->shield->itemFlag());
   if(flag & ITM_SHIELD){
-    auto  vbody  = ItemView(owner.world(),equip->shield->handle());
+    auto  vbody  = ItemView(owner.world(),equipState->shield->handle());
     owner.setShield(std::move(vbody));
     }
   }
 
 void Inventory::updateRuneView(Npc &owner) {
-  if(equip==nullptr || equip->active==nullptr || *equip->active==nullptr)
+  if(equipState==nullptr || equipState->active==nullptr || *equipState->active==nullptr)
     return;
 
-  auto* sp = *equip->active;
+  auto* sp = *equipState->active;
   if(!sp->isSpellOrRune())
     return;
 
@@ -869,17 +869,17 @@ void Inventory::equipBestRangedWeapon(Npc &owner) {
   }
 
 void Inventory::unequipWeapons(GameRules &, Npc &owner) {
-  if(equip==nullptr)
+  if(equipState==nullptr)
     return;
-  setSlot(equip->melee, nullptr,owner,false);
-  setSlot(equip->range, nullptr,owner,false);
-  setSlot(equip->shield,nullptr,owner,false);
+  setSlot(equipState->melee, nullptr,owner,false);
+  setSlot(equipState->range, nullptr,owner,false);
+  setSlot(equipState->shield,nullptr,owner,false);
   }
 
 void Inventory::unequipArmor(GameRules &, Npc &owner) {
-  if(equip==nullptr)
+  if(equipState==nullptr)
     return;
-  setSlot(equip->armor,nullptr,owner,false);
+  setSlot(equipState->armor,nullptr,owner,false);
   }
 
 void Inventory::clear(GameRules&, Npc&, bool includeMissionItm) {
@@ -917,8 +917,8 @@ bool Inventory::hasMissionItems() const {
   }
 
 const Item *Inventory::activeWeapon() const {
-  if(equip!=nullptr && equip->active!=nullptr)
-    return *equip->active;
+  if(equipState!=nullptr && equipState->active!=nullptr)
+    return *equipState->active;
   return nullptr;
   }
 
@@ -937,8 +937,8 @@ bool Inventory::hasRangedWeaponWithAmmo() const {
   }
 
 Item *Inventory::activeWeapon() {
-  if(equip!=nullptr && equip->active!=nullptr)
-    return *equip->active;
+  if(equipState!=nullptr && equipState->active!=nullptr)
+    return *equipState->active;
   return nullptr;
   }
 
@@ -950,9 +950,9 @@ void Inventory::switchActiveWeaponFist() {
   }
 
 void Inventory::switchActiveWeapon(Npc& owner, uint8_t slot) {
-  if(equip==nullptr)
+  if(equipState==nullptr)
     return;
-  auto& eq = *equip;
+  auto& eq = *equipState;
   if(eq.active!=nullptr && *eq.active!=nullptr)
     applyWeaponStats(owner,**eq.active,-1);
   eq.active=nullptr;
@@ -977,8 +977,8 @@ void Inventory::switchActiveWeapon(Npc& owner, uint8_t slot) {
   }
 
 void Inventory::switchActiveSpell(int32_t spell, Npc& owner) {
-  if(equip!=nullptr && equip->extra!=nullptr) {
-    auto& numslot = equip->extra->numslot;
+  if(equipState!=nullptr && equipState->extra!=nullptr) {
+    auto& numslot = equipState->extra->numslot;
     for(uint8_t i=0;i<8;++i) {
       auto s = numslot[i];
       if(s!=nullptr && s->isSpellOrRune() && s->spellId()==spell){
@@ -1000,29 +1000,29 @@ void Inventory::switchActiveSpell(int32_t spell, Npc& owner) {
   }
 
 uint8_t Inventory::currentSpellSlot() const {
-  if(equip==nullptr || equip->extra==nullptr || equip->active==nullptr)
+  if(equipState==nullptr || equipState->extra==nullptr || equipState->active==nullptr)
     return Item::NSLOT;
   for(uint8_t i=0;i<8;++i){
-    if(equip->active==&equip->extra->numslot[i])
+    if(equipState->active==&equipState->extra->numslot[i])
       return uint8_t(i+3);
     }
   return Item::NSLOT;
   }
 
 bool Inventory::hasStateItem() const {
-  return equip!=nullptr && (equip->stateItem!=0 || (equip->extra!=nullptr && equip->extra->stateSlot.item!=nullptr));
+  return equipState!=nullptr && (equipState->stateItem!=0 || (equipState->extra!=nullptr && equipState->extra->stateSlot.item!=nullptr));
   }
 
 void Inventory::putCurrentToSlot(Npc& owner, std::string_view slot) {
-  if(equip==nullptr)
+  if(equipState==nullptr)
     return;
-  if(equip->curItem>0) {
-    putToSlot(owner,size_t(equip->curItem),slot);
-    equip->curItem = 0;
+  if(equipState->curItem>0) {
+    putToSlot(owner,size_t(equipState->curItem),slot);
+    equipState->curItem = 0;
     return;
     }
-  if(equip->stateItem>0)
-    implPutState(owner,size_t(equip->stateItem),slot);
+  if(equipState->stateItem>0)
+    implPutState(owner,size_t(equipState->stateItem),slot);
   }
 
 void Inventory::putToSlot(Npc& owner, size_t cls, std::string_view slot) {
@@ -1058,12 +1058,12 @@ void Inventory::putToSlot(Npc& owner, size_t cls, std::string_view slot) {
 bool Inventory::clearSlot(Npc& owner, std::string_view slot, bool remove) {
   uint32_t count = 0;
   const bool all = slot.empty();
-  if(equip==nullptr || equip->extra==nullptr) {
+  if(equipState==nullptr || equipState->extra==nullptr) {
     if(all)
       implPutState(owner,0,"");
     return false;
     }
-  auto& ex = *equip->extra;
+  auto& ex = *equipState->extra;
   for(size_t i=0;i<ex.mdlSlots.size();)
     if(all || ex.mdlSlots[i].slot==slot) {
       owner.clearSlotItem(slot);
@@ -1092,9 +1092,9 @@ void Inventory::putAmmunition(Npc& owner, size_t cls, std::string_view slot) {
       residency->textureDistance(ChunkId::fromPosition(texturePosition.x,texturePosition.z))>2);
   Item* it = (cls==0 ? nullptr : findByClass(cls));
   if(it==nullptr) {
-    if(equip!=nullptr && equip->extra!=nullptr) {
-      equip->extra->ammotSlot.slot.clear();
-      equip->extra->ammotSlot.item = nullptr;
+    if(equipState!=nullptr && equipState->extra!=nullptr) {
+      equipState->extra->ammotSlot.slot.clear();
+      equipState->extra->ammotSlot.item = nullptr;
       }
     owner.setAmmoItem(ItemView(),"");
     return;
@@ -1115,9 +1115,9 @@ void Inventory::implPutState(Npc& owner, size_t cls, std::string_view slot) {
       residency->textureDistance(ChunkId::fromPosition(texturePosition.x,texturePosition.z))>2);
   Item* it = (cls==0 ? nullptr : findByClass(cls));
   if(it==nullptr) {
-    if(equip!=nullptr && equip->extra!=nullptr) {
-      equip->extra->stateSlot.slot.clear();
-      equip->extra->stateSlot.item = nullptr;
+    if(equipState!=nullptr && equipState->extra!=nullptr) {
+      equipState->extra->stateSlot.slot.clear();
+      equipState->extra->stateSlot.item = nullptr;
       }
     owner.setStateItem(ItemView(),"");
     return;
@@ -1147,16 +1147,16 @@ bool Inventory::putState(Npc& owner, size_t cls, int state) {
 
 void Inventory::moveItem(Npc& owner, Inventory& invNpc, Interactive& mobsi) {
   const auto& ownerInv = owner.inventory();
-  if(ownerInv.equip==nullptr || ownerInv.equip->extra==nullptr || ownerInv.equip->extra->mdlSlots.empty())
+  if(ownerInv.equipState==nullptr || ownerInv.equipState->extra==nullptr || ownerInv.equipState->extra->mdlSlots.empty())
     return;
-  if(invNpc.equip==nullptr || invNpc.equip->extra==nullptr || invNpc.equip->extra->mdlSlots.empty())
+  if(invNpc.equipState==nullptr || invNpc.equipState->extra==nullptr || invNpc.equipState->extra->mdlSlots.empty())
     return;
 
   // DEF_PLACE_ITEM has no slot parameter, so assume ZS_SLOT, based on testing
   std::string_view zsSlot = "ZS_SLOT";
 
   auto& world    = owner.world();
-  auto& npcSlots = invNpc.equip->extra->mdlSlots;
+  auto& npcSlots = invNpc.equipState->extra->mdlSlots;
   auto& slot     = npcSlots.back();
 
   auto  vbody  = ItemView(world,slot.item->handle());
@@ -1175,13 +1175,13 @@ void Inventory::moveItem(Npc& owner, Inventory& invNpc, Interactive& mobsi) {
   }
 
 void Inventory::setCurrentItem(size_t cls) {
-  if(cls==0 && equip==nullptr)
+  if(cls==0 && equipState==nullptr)
     return;
   ensureEquip().curItem = int32_t(cls);
   }
 
 void Inventory::setStateItem(size_t cls) {
-  if(cls==0 && equip==nullptr)
+  if(cls==0 && equipState==nullptr)
     return;
   ensureEquip().stateItem = int32_t(cls);
   }
@@ -1191,7 +1191,7 @@ bool Inventory::equipNumSlot(Item *next, uint8_t slotHint, Npc &owner, bool forc
     return false;
   if(!checkSlotConditions(next,owner,force))
     return false;
-  if(next==nullptr && (equip==nullptr || equip->extra==nullptr))
+  if(next==nullptr && (equipState==nullptr || equipState->extra==nullptr))
     return false;
 
   auto& ex = ensureExtra();
@@ -1273,9 +1273,9 @@ bool Inventory::useItem(Item* it, Npc& owner, uint8_t slotHint, bool force) {
     return setEquipSlot(&EquipState::amulet,it,owner,force);
 
   if(flag & ITM_RING) {
-    if(equip==nullptr || equip->ringL==nullptr)
+    if(equipState==nullptr || equipState->ringL==nullptr)
       return setEquipSlot(&EquipState::ringL,it,owner,force);
-    if(equip->ringR==nullptr)
+    if(equipState->ringR==nullptr)
       return setEquipSlot(&EquipState::ringR,it,owner,force);
     return false;
     }
@@ -1321,9 +1321,9 @@ bool Inventory::equip(size_t cls, Npc &owner, bool force) {
   }
 
 void Inventory::invalidateCond(Npc &owner) {
-  if(!owner.isPlayer() || equip==nullptr)
+  if(!owner.isPlayer() || equipState==nullptr)
     return; // gothic doesn't care
-  auto& eq = *equip;
+  auto& eq = *equipState;
   invalidateCond(eq.armor,owner);
   invalidateCond(eq.belt  ,owner);
   invalidateCond(eq.amulet,owner);
@@ -1488,16 +1488,16 @@ int Inventory::orderId(const Item& i) {
   }
 
 uint8_t Inventory::slotId(Item *&slt) const {
-  if(equip==nullptr)
+  if(equipState==nullptr)
     return 255;
-  if(&slt==&equip->melee)
+  if(&slt==&equipState->melee)
     return 1;
-  if(&slt==&equip->range)
+  if(&slt==&equipState->range)
     return 2;
 
-  if(equip->extra!=nullptr) {
+  if(equipState->extra!=nullptr) {
     uint8_t id=3;
-    for(auto& i:equip->extra->numslot){
+    for(auto& i:equipState->extra->numslot){
       if(&i==&slt)
         return id;
       ++id;

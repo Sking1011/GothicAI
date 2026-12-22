@@ -707,67 +707,67 @@ struct InventoryLazyContract final {
   static constexpr size_t extraSlotsBytes() noexcept { return sizeof(Inventory::ExtraSlots); }
 
   static bool hasEquipState(const Inventory& inv) noexcept {
-    return inv.equip != nullptr;
+    return inv.equipState != nullptr;
     }
 
   static bool hasExtraSlots(const Inventory& inv) noexcept {
-    return inv.equip != nullptr && inv.equip->extra != nullptr;
+    return inv.equipState != nullptr && inv.equipState->extra != nullptr;
     }
 
   static Item* const* activePtr(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->active : nullptr;
+    return inv.equipState ? inv.equipState->active : nullptr;
     }
 
   static Item* const* meleeSlotAddr(const Inventory& inv) noexcept {
-    return inv.equip ? &inv.equip->melee : nullptr;
+    return inv.equipState ? &inv.equipState->melee : nullptr;
     }
 
   static Item* const* rangeSlotAddr(const Inventory& inv) noexcept {
-    return inv.equip ? &inv.equip->range : nullptr;
+    return inv.equipState ? &inv.equipState->range : nullptr;
     }
 
   static Item* const* numSlotAddr(const Inventory& inv, size_t i) noexcept {
-    return (inv.equip && inv.equip->extra && i < 8) ? &inv.equip->extra->numslot[i] : nullptr;
+    return (inv.equipState && inv.equipState->extra && i < 8) ? &inv.equipState->extra->numslot[i] : nullptr;
     }
 
   static Item* belt(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->belt : nullptr;
+    return inv.equipState ? inv.equipState->belt : nullptr;
     }
 
   static Item* amulet(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->amulet : nullptr;
+    return inv.equipState ? inv.equipState->amulet : nullptr;
     }
 
   static Item* ringL(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->ringL : nullptr;
+    return inv.equipState ? inv.equipState->ringL : nullptr;
     }
 
   static Item* ringR(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->ringR : nullptr;
+    return inv.equipState ? inv.equipState->ringR : nullptr;
     }
 
   static int32_t curItem(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->curItem : 0;
+    return inv.equipState ? inv.equipState->curItem : 0;
     }
 
   static int32_t stateItem(const Inventory& inv) noexcept {
-    return inv.equip ? inv.equip->stateItem : 0;
+    return inv.equipState ? inv.equipState->stateItem : 0;
     }
 
   static size_t mdlSlotsCount(const Inventory& inv) noexcept {
-    return (inv.equip && inv.equip->extra) ? inv.equip->extra->mdlSlots.size() : 0;
+    return (inv.equipState && inv.equipState->extra) ? inv.equipState->extra->mdlSlots.size() : 0;
     }
 
   static std::string_view ammotSlotName(const Inventory& inv) noexcept {
-    return (inv.equip && inv.equip->extra) ? std::string_view(inv.equip->extra->ammotSlot.slot) : std::string_view{};
+    return (inv.equipState && inv.equipState->extra) ? std::string_view(inv.equipState->extra->ammotSlot.slot) : std::string_view{};
     }
 
   static const Item* ammotSlotItem(const Inventory& inv) noexcept {
-    return (inv.equip && inv.equip->extra) ? inv.equip->extra->ammotSlot.item : nullptr;
+    return (inv.equipState && inv.equipState->extra) ? inv.equipState->extra->ammotSlot.item : nullptr;
     }
 
   static std::string_view stateSlotName(const Inventory& inv) noexcept {
-    return (inv.equip && inv.equip->extra) ? std::string_view(inv.equip->extra->stateSlot.slot) : std::string_view{};
+    return (inv.equipState && inv.equipState->extra) ? std::string_view(inv.equipState->extra->stateSlot.slot) : std::string_view{};
     }
 
   static bool equipNumSlot(Inventory& inv, Item* next, uint8_t slotHint, Npc& owner, bool force) {

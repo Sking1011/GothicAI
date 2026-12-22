@@ -122,12 +122,12 @@ class Inventory final {
     void   switchActiveWeapon(Npc &owner, uint8_t slot);
     void   switchActiveSpell (int32_t spell, Npc &owner);
 
-    Item*  currentArmor()          { return equip ? equip->armor  : nullptr; }
-    Item*  currentMeleeWeapon()    { return equip ? equip->melee  : nullptr; }
-    Item*  currentRangedWeapon()   { return equip ? equip->range  : nullptr; }
-    Item*  currentShield()         { return equip ? equip->shield : nullptr; }
-    Item*  currentSpell(uint8_t s) { return (equip && equip->extra) ? equip->extra->numslot[s] : nullptr; }
-    const Item*  currentSpell(uint8_t s) const { return (equip && equip->extra) ? equip->extra->numslot[s] : nullptr; }
+    Item*  currentArmor()          { return equipState ? equipState->armor  : nullptr; }
+    Item*  currentMeleeWeapon()    { return equipState ? equipState->melee  : nullptr; }
+    Item*  currentRangedWeapon()   { return equipState ? equipState->range  : nullptr; }
+    Item*  currentShield()         { return equipState ? equipState->shield : nullptr; }
+    Item*  currentSpell(uint8_t s) { return (equipState && equipState->extra) ? equipState->extra->numslot[s] : nullptr; }
+    const Item*  currentSpell(uint8_t s) const { return (equipState && equipState->extra) ? equipState->extra->numslot[s] : nullptr; }
     Item*  findByFlags(ItmFlags f, uint32_t num) const;
     // the carried item of that class (the arrows of a bow: the quiver shows their mesh); nullptr if none
     Item*  itemOfClass(size_t cls) { return findByClass(cls); }
@@ -135,14 +135,14 @@ class Inventory final {
     uint8_t currentSpellSlot() const;
     bool    hasStateItem() const;
     const Item* slotItem(std::string_view slot) const {
-      if(equip==nullptr || equip->extra==nullptr)
+      if(equipState==nullptr || equipState->extra==nullptr)
         return nullptr;
-      for(const auto& i:equip->extra->mdlSlots)
+      for(const auto& i:equipState->extra->mdlSlots)
         if(i.slot==slot)return i.item;
       return nullptr;
       }
     // the item the npc holds for its state (a beer, a torch, a broom); nullptr if none
-    const Item* stateSlotItem() const { return (equip && equip->extra) ? equip->extra->stateSlot.item : nullptr; }
+    const Item* stateSlotItem() const { return (equipState && equipState->extra) ? equipState->extra->stateSlot.item : nullptr; }
 
     void   putCurrentToSlot(Npc& owner, std::string_view slot);
     void   putToSlot       (Npc& owner, size_t cls, std::string_view slot);
@@ -218,7 +218,7 @@ class Inventory final {
     Item*                              readPtr(Serialize& fin);
 
     mutable std::vector<std::unique_ptr<Item>> items;
-    std::unique_ptr<EquipState>                equip;
+    std::unique_ptr<EquipState>                equipState;
     uint32_t                                   changeVersion = 1;
     mutable bool                               sorted        = false;
   };
