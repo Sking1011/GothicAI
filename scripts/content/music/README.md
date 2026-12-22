@@ -19,18 +19,20 @@ The paths below are relative to `~/.local/share/gothic-ai/` on the Mac.
 
 Keep the score, MIDI, master and game copy together by cue ID and version. Changing where a cue plays leaves those files and its ID intact. Describe the musical role, mood, intensity, length, loop or ending and usable exits. Keep edits timed to a particular video separate from the master.
 
-The local atlas lists possible uses separately from the pieces. One situation can suggest several cues and a cue can suit several situations. For example, a sudden attack in a narrow space and a break through a siege can share an urgent string figure. A quest ID, named opponent, chapter, faction, item, ending or sequence of objectives must never select a track. Place names still identify geography. Keep the distinct day and night pair for each place.
+The local atlas lists possible uses separately from the pieces. One situation can suggest several cues and a cue can suit several situations. For example, a sudden attack in a narrow space and a break through a siege can share an urgent string figure. A quest ID, named opponent, chapter, faction, item, ending or sequence of objectives must never select a track. Place names still identify geography.
+
+Prioritize musical memory. Aim for roughly 100 active recordings across all worlds. Give a recognizable area a recurring day and night pair. Keep the street playing through shops and houses, and the surrounding landscape through short caves. A long descent into a mine can justify a shared underground theme. Reserve a new musical identity for a sustained change of setting. Use the same motif on return and let a phrase finish or leave space for ambient sound. A repeated cue ID continues without restarting. Compare a short visit, a longer stay and a return before adding another theme. Keep unused takes in the local archive.
 
 When planning a handoff, use what the player can perceive. An active fight takes precedence over a short accent. If no special cue fits, continue the regional fight or the current location music as appropriate. After an interruption, check the current place, light and danger again. Test the same situation with a different story and the same story with a different situation.
 
-These are authoring rules. The atlas supplies no runtime triggers. The current [area bindings](#game-checks) already let several states reference one file. For example, the road and farm both use `K1T.wav` for threats by day and night. Keep candidate lists out of the game overlay and the delivery manifest.
+These are authoring rules. The atlas supplies no runtime triggers. The current [area bindings](#game-checks) already let several states reference one file. For example, the road and farm both use `K1T.opus` for threats by day and night. Keep candidate lists out of the game overlay and the delivery manifest.
 
 ### Music formats
 
 - **Masters.** Archive each finished mix as lossless FLAC (`.flac`) in the composition workspace. Keep the master out of game packages.
 - **Game copies.** Encode each version directly from its FLAC master as Ogg Opus (`.opus`), 48 kHz stereo, **128 kbps VBR** for the stereo pair.
 
-The current renderers produce WAV. The installed K1, S01 and S02 cues still use WAV. The [music player](../../../OpenGothic/common/gamemusic.cpp) currently decodes WAV and Ogg Vorbis. Before switching a cue to Opus, verify playback in the target build. Compare the decoded PCM frame count with the master at 48 kHz, then listen through the handoff and any loop boundary in the game.
+The renderers produce WAV. The [RPG music player](../../../OpenGothic/common/gamemusic.cpp) streams Ogg Opus, Ogg Vorbis and PCM WAV in audio-enabled builds. Use the complete `.opus` filename. Leave `loopEndMs` at zero to include the final partial millisecond. Before switching a cue to Opus, verify playback in the target build. Compare the decoded PCM frame count with the master at 48 kHz, then listen through the handoff and any loop boundary in the game.
 
 ### Play or rebuild K1
 
@@ -88,7 +90,7 @@ uv run --python 3.12 scripts/content/music/start.py "$scores/start-v1/bank" "$sc
 
 The full score renders S01 v1.1. The 8-second arrangement is unchanged. The earlier S01 v1 and its reference comparison remain in `music/compositions/start-v1/`.
 
-The [first render](../../../OpenGothic/common/mainwindow.cpp) checks for `music/GAMESTART.WAV` when music is enabled. This one-shot needs no area assignment. The [music provider](../../../OpenGothic/common/gamemusic.cpp) lets the full tail finish before starting the latest requested theme from its first frame. Selecting New Game later in the same process does not replay the cue. Without a music override the engine uses the original global sound path.
+The [first render](../../../OpenGothic/common/mainwindow.cpp) checks for `music/GAMESTART.opus` and falls back to `music/GAMESTART.WAV` when music is enabled. This one-shot needs no area assignment. The [music provider](../../../OpenGothic/common/gamemusic.cpp) lets the full tail finish before starting the latest requested theme from its first frame. Selecting New Game later in the same process does not replay the cue. Without a music override the engine uses the original global sound path.
 
 ### Render S02, Under the Sky of Myrtana
 
@@ -101,27 +103,24 @@ uv run --python 3.12 scripts/content/music/menu.py \
   "$music/compositions/menu-v1.1/rehearsal"
 ```
 
-Open `music/compositions/start-menu-g2-v2/index.html` to compare v2 with v1.1. The paired recording is a listening copy. The game uses two independent WAVs, so only S02 repeats.
+Open `music/compositions/start-menu-g2-v2/index.html` to compare v2 with v1.1. The paired recording is a listening copy. The game uses two independent streams, so only S02 repeats.
 
-The installed v2 set is staged in `content-staging/music-start-menu-g2-v2/`. The `music/` directory holds S01 as `GAMESTART.WAV` and S02 as `S02.wav`. The only entry in `music.d/s02.json` is the menu binding below. It leaves `SYS_LOADING` on its imported assignment.
+The previous WAV pair remains in `content-staging/music-start-menu-g2-v2/`. For Memory v1, place S01 at `music/GAMESTART.opus` and S02 at `music/S02.opus`. These entries in `music.d/memory.json` keep the loading screen quiet after S01.
 
 ```json
 {
   "themes": {
-    "SYS_MENU": {
-      "file": "S02.wav",
-      "vol": 1.0,
-      "loop": true,
-      "loopStartMs": 0,
-      "loopEndMs": 87168
-    }
+    "SYS_MENU": {"file": "S02.opus", "loop": true, "vol": 1.0, "loopStartMs": 0, "loopEndMs": 0},
+    "SYS_LOADING": {"file": "", "loop": false}
   }
 }
 ```
 
 ## Game checks
 
-Set `OPENGOTHIC_CONTENT` for the test process to the candidate directory containing both `music/` and `music.d/`. Omit that override to use the normal installation, which includes K1, S01 and S02 on the project Mac. The [music loader](../../../OpenGothic/common/resources_media.cpp) resolves `file` relative to `music/`. Use the exact filename with extension. Preserve the imported base.
+Memory v1 groups 249 places into 33 day/night pairs across Khorinis, the Valley of Mines, Jharkendar, Irdorath and Ashvale. Twelve regional pairs cover threat and combat. Eight smaller areas reuse the parent day, night and threat tracks and change only the combat track. These are location variants for an ambush, a training ground, the sewers, the canyon camp, a ritual hall, an ice lair, the siege ramp and an inner chamber. They do not inspect quests or infer enemy strength. The remaining two recordings are the startup and menu. Each world has a fallback area followed by more specific volumes. The volumes approximate boundaries between surveyed points. Check them again if the map changes.
+
+Set `OPENGOTHIC_CONTENT` for the test process to the candidate directory containing both `music/` and `music.d/`. Omit that override to use the normal installation, which uses the Memory v1 set on the project Mac. The [music loader](../../../OpenGothic/common/resources_media.cpp) resolves `file` relative to `music/`. Use the exact filename with extension. Preserve the imported base.
 
 For the main menu, record a normal launch with music enabled and stay on the main screen for at least 145 seconds. Measure from the start of S01. S02 should start at 43.143 seconds and repeat at 130.311 seconds. Compare the mix at both boundaries with the masters. A bench that loads a world at launch checks the early exit separately.
 
@@ -132,6 +131,8 @@ When testing in game, follow the [bench rules](../../../AGENTS.md#tests). Captur
 Use [asset-manifest](../../../.agents/skills/asset-manifest/SKILL.md) for installation and acceptance. Keep the candidate isolated until installation is authorized. The game needs only the matching audio and overlay files.
 
 ## Plan and log
+
+The compact selection groups the original 249 map locations by musical identity. The local atlas and listening journal describe the selection. The runtime overlay uses the selected recordings and their phrase boundaries.
 
 K1 v1.1 covers the tower descent and Lobart's farm. The candidate in `content-staging/music-k1-v1.1/` reproduces the pilot's six masters and overlay byte for byte. The six MIDI files in `music/compositions/k1-v1.1/` also match. Total duration is 634 seconds for 3,018 notes. The original pilot report in `music/astra-2026-12-20/k1/README.md` records 10 of 12 in-game combinations. Daytime combat and nighttime threat on the road remain open.
 
@@ -148,3 +149,5 @@ On 2026-12-20 the user requested installation of S01 and S02 v1.1. Both masters 
 On 2026-12-20 the user requested installation of S01 and S02 v2. The [manifest](../../../data/content/manifest.json) records both as `installed_under_review`. Open `music/compositions/start-menu-g2-v2/index.html` for the level-matched comparison with v1.1, the full recordings, MIDI, the handoff and the 32-bar menu loop.
 
 On 2026-12-21 the project adopted [FLAC masters and 128 kbps VBR Opus game copies](#music-formats). The existing recordings and bindings were unchanged.
+
+On 2026-12-22 the project Mac switched to [Memory v1](../../../docs/content-delivery.md#log) for review. The installation has 100 Opus files and one overlay with 248 theme entries, including the menu and loading screen. The local selection journal is under `music/astra-2026-12-20/`. The overlay uses 503 reference positions, including five sector bounds from the room data. It covers the four imported worlds and the Ashvale demo when that world loads the overlay. The 40 situation descriptions in the journal guide composition and reuse. Only area, time, threat and combat drive playback.
