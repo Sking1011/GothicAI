@@ -8,8 +8,13 @@
 #include "game/rpgvocabulary.h"
 #include "game/serialize.h"
 #include "gothic.h"
+#include "graphics/effect.h"
+#include "graphics/itemview.h"
+#include "graphics/visualfx.h"
 #include "modkit/contentregistry.h"
+#include "records/definitions.h"
 #include "resources.h"
+#include "world/chunkresidency.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -482,6 +487,7 @@ class BaselineInlineInventory final {
         auto s = numslot[i];
         if(s != nullptr && s->isSpellOrRune() && s->spellId() == spell) {
           switchActiveWeapon(owner, static_cast<uint8_t>(i + 3u));
+          updateRuneView(owner);
           return;
           }
         }
@@ -489,9 +495,83 @@ class BaselineInlineInventory final {
         if(i->spellId() == spell) {
           setSlot(numslot[0], i.get(), owner, true);
           switchActiveWeapon(owner, 3);
+          updateRuneView(owner);
           return;
           }
         }
+      }
+
+    void updateArmorView(Npc& owner) {
+      if(armor == nullptr)
+        return;
+
+      auto& itData = armor->handle();
+      auto  flag   = ItmFlags(itData.main_flag);
+      if(flag & ITM_CAT_ARMOR)
+        owner.updateArmor();
+      }
+
+    void updateSwordView(Npc& owner) {
+      const auto* residency       = owner.world().chunkResidency();
+      const auto  texturePosition = owner.position();
+      Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
+          residency->textureDistance(ChunkId::fromPosition(texturePosition.x, texturePosition.z)) > 2);
+      if(melee == nullptr) {
+        owner.setSword(ItemView());
+        return;
+        }
+
+      auto vbody = ItemView(owner.world(), melee->handle());
+      owner.setSword(std::move(vbody));
+      }
+
+    void updateBowView(Npc& owner) {
+      const auto* residency       = owner.world().chunkResidency();
+      const auto  texturePosition = owner.position();
+      Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
+          residency->textureDistance(ChunkId::fromPosition(texturePosition.x, texturePosition.z)) > 2);
+      if(range == nullptr) {
+        owner.setRangedWeapon(ItemView());
+        return;
+        }
+
+      auto flag = range->mainFlag();
+      if(flag & ITM_CAT_FF) {
+        auto vbody = ItemView(owner.world(), range->handle());
+        owner.setRangedWeapon(std::move(vbody));
+        }
+      }
+
+    void updateShieldView(Npc& owner) {
+      const auto* residency       = owner.world().chunkResidency();
+      const auto  texturePosition = owner.position();
+      Resources::TextureLoadScope textureLoadScope(!owner.isPlayer() && residency &&
+          residency->textureDistance(ChunkId::fromPosition(texturePosition.x, texturePosition.z)) > 2);
+      if(shield == nullptr) {
+        owner.setShield(ItemView());
+        return;
+        }
+
+      auto flag = ItmFlags(shield->itemFlag());
+      if(flag & ITM_SHIELD) {
+        auto vbody = ItemView(owner.world(), shield->handle());
+        owner.setShield(std::move(vbody));
+        }
+      }
+
+    void updateRuneView(Npc& owner) {
+      if(active == nullptr || *active == nullptr)
+        return;
+
+      auto* sp = *active;
+      if(!sp->isSpellOrRune())
+        return;
+
+      const VisualFx* vfx = owner.world().rules().spellVfx(sp->spellId());
+      if(vfx != nullptr)
+        owner.setMagicWeapon(Effect(*vfx, owner.world(), owner, SpellFxKey::Init));
+      else
+        owner.setMagicWeapon(Effect());
       }
 
     void putToSlot(Npc& owner, size_t cls, std::string_view slot) {
@@ -641,31 +721,76 @@ class BaselineInlineInventory final {
       Item*       item = nullptr;
       };
 
-    bool setSlot(Item*& slot, Item* next, Npc& owner, bool force) {
-      if(next != nullptr) {
-        int32_t atr = 0, nValue = 0, plMag = 0, itMag = 0;
-        if(!force && !next->checkCondUse(owner, atr, nValue))
-          return false;
-        if(!force && !next->checkCondRune(owner, plMag, itMag))
-          return false;
+    static bool checkSlotConditions(Item* next, Npc& owner, bool force) {
+      if(next == nullptr)
+        return true;
+      GameRules& vm = owner.world().rules();
+      int32_t    atr = 0, nValue = 0, plMag = 0, itMag = 0;
+      if(!force && !next->checkCondUse(owner, atr, nValue)) {
+        vm.printCannotUseError(owner, atr, nValue);
+        return false;
         }
+      if(!force && !next->checkCondRune(owner, plMag, itMag)) {
+        vm.printCannotCastError(owner, plMag, itMag);
+        return false;
+        }
+      return true;
+      }
+
+    bool setSlot(Item*& slot, Item* next, Npc& owner, bool force) {
+      if(!checkSlotConditions(next, owner, force))
+        return false;
+
+      GameRules& vm = owner.world().rules();
+
       if(slot != nullptr) {
-        Item* prev = slot;
+        Item* prev     = slot;
+        auto& itData   = prev->handle();
+        auto  mainFlag = ItmFlags(itData.main_flag);
+        auto  flag     = ItmFlags(itData.flags);
+
         applyArmor(*prev, owner, -1);
         if(prev->isEquipped())
           prev->setAsEquipped(false);
         if(&slot == active)
           applyWeaponStats(owner, *prev, -1);
         slot = nullptr;
+
+        if(flag & ITM_SHIELD) {
+          owner.setShield(ItemView());
+          }
+        else if(mainFlag & ITM_CAT_ARMOR) {
+          owner.updateArmor();
+          }
+        else if(mainFlag & ITM_CAT_NF) {
+          owner.setSword(ItemView());
+          }
+        else if(mainFlag & ITM_CAT_FF) {
+          owner.setRangedWeapon(ItemView());
+          }
+        vm.invokeItem(&owner, uint32_t(itData.on_unequip));
+        vm.onEquipItem(owner, *prev, false);
         }
+
       if(next == nullptr)
         return false;
+
+      auto& itData = next->handle();
       slot = next;
       slot->setAsEquipped(true);
       slot->setSlot(slotId(slot));
       applyArmor(*slot, owner, 1);
-      if(&slot == active)
+
+      updateArmorView (owner);
+      updateSwordView (owner);
+      updateBowView   (owner);
+      updateShieldView(owner);
+      if(&slot == active) {
+        updateRuneView  (owner);
         applyWeaponStats(owner, *slot, 1);
+        }
+      vm.invokeItem(&owner, uint32_t(itData.on_equip));
+      vm.onEquipItem(owner, *slot, true);
       return true;
       }
 
