@@ -1481,10 +1481,10 @@ void testOneToOneParity() {
       }
     }
 
-  // Turn off rain and let everything decay naturally to empty
+  // Turn off rain and let everything decay naturally to empty (burn decays at 0.004/s after temp <= 0.15)
   f.setGlobalRain(0.f);
   b.setGlobalRain(0.f);
-  for(int step = 0; step < 6000 && (!f.empty() || !b.empty()); ++step) {
+  for(int step = 0; step < 20000 && (!f.empty() || !b.empty()); ++step) {
     f.tick(0.05f, {1.f, 0.f, 0.f});
     b.tick(0.05f, {1.f, 0.f, 0.f});
     }
@@ -1655,8 +1655,10 @@ double measureBatchUs(size_t iters, Fn&& fn) {
 template <class FieldT>
 void seedWildfireScene(FieldT& field, uint32_t targetCells) {
   field.clear();
+  std::vector<ElementalField::CellSnapshot> snap;
+  snap.reserve(ElementalCfg::MaxCells);
   uint32_t idx = 0u;
-  while(field.stats().activeCells < targetCells && idx < 4096u) {
+  while(idx < 4096u) {
     const float x = float(idx % 32u) * 350.f + 50.f;
     const float z = float(idx / 32u) * 350.f + 50.f;
     if((idx % 5u) == 0u)
@@ -1666,6 +1668,11 @@ void seedWildfireScene(FieldT& field, uint32_t targetCells) {
     else
       field.addFire({x, 0.f, z}, 120.f, 0.90f, 0.95f);
     ++idx;
+    if((idx & 3u) == 0u) {
+      field.collectSnapshot(snap);
+      if(snap.size() >= targetCells)
+        break;
+      }
     }
   // Ensure stats() reflects activeCells before benchmarking
   field.tick(0.016f, {3.5f, 0.f, 1.5f});
