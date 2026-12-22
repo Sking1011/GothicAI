@@ -1445,6 +1445,17 @@ add_custom_target(check-world-spaceindex
   COMMAND $<TARGET_FILE:gothic-world-spaceindex-contract>
   DEPENDS gothic-world-spaceindex-contract USES_TERMINAL)
 
+# WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
+add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
+target_link_libraries(gothic-world-waymatrix-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-waymatrix-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-waymatrix-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-waymatrix
+  COMMAND $<TARGET_FILE:gothic-world-waymatrix-contract>
+  DEPENDS gothic-world-waymatrix-contract USES_TERMINAL)
+
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
 target_link_libraries(gothic-modkit-v2-contract PRIVATE OpenGothic)

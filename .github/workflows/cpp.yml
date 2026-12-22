@@ -200,6 +200,7 @@ jobs:
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
             gothic-world-spaceindex-contract \
+            gothic-world-waymatrix-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -305,6 +306,7 @@ jobs:
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract
             gothic-world-spaceindex-contract
+            gothic-world-waymatrix-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
