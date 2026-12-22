@@ -1,0 +1,1752 @@
+// Headless contract test, ScopedAllocCounter, baseline parity oracle, save/load check,
+// and 4k-scale paired A/B/B/A microbenchmarks for WorldSound::tick(), WorldSound::execTriggerEvent(),
+// and Sound::Sound() (zero Gothic II assets, zero GPU/window).
+
+#include "commandline.h"
+#include "game/gamehost.h"
+#include "game/gamesession.h"
+#include "game/serialize.h"
+#include "gothic.h"
+#include "resources.h"
+#include "settings.h"
+#include "sound/soundfx.h"
+#include "world/objects/npc.h"
+#include "world/objects/sound.h"
+#include "world/triggers/abstracttrigger.h"
+#include "world/world.h"
+#include "world/worldsound.h"
+#include "worldchunks.h"
+
+#include <Tempest/MemReader>
+#include <Tempest/MemWriter>
+#include <Tempest/Pixmap>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+struct AllocTrackerState final {
+  bool     active = false;
+  uint64_t count  = 0;
+  uint64_t bytes  = 0;
+  };
+
+thread_local AllocTrackerState g_allocTracker{};
+
+void* trackedMallocNoThrow(std::size_t size) noexcept {
+  if(size == 0)
+    size = 1;
+  void* p = std::malloc(size);
+  if(p != nullptr && g_allocTracker.active) {
+    ++g_allocTracker.count;
+    g_allocTracker.bytes += uint64_t(size);
+    }
+  return p;
+  }
+
+void* trackedMalloc(std::size_t size) {
+  void* p = trackedMallocNoThrow(size);
+  if(p == nullptr)
+    throw std::bad_alloc();
+  return p;
+  }
+
+void* trackedAlignedMallocNoThrow(std::size_t size, std::align_val_t al) noexcept {
+  if(size == 0)
+    size = 1;
+  const std::size_t align = std::max(static_cast<std::size_t>(al), sizeof(void*));
+  if(size > std::numeric_limits<std::size_t>::max() - align + 1u)
+    return nullptr;
+  const std::size_t padded = ((size + align - 1u) / align) * align;
+#if defined(_WIN32)
+  void* p = _aligned_malloc(padded, align);
+#else
+  void* p = std::aligned_alloc(align, padded);
+#endif
+  if(p != nullptr && g_allocTracker.active) {
+    ++g_allocTracker.count;
+    g_allocTracker.bytes += uint64_t(size);
+    }
+  return p;
+  }
+
+void* trackedAlignedMalloc(std::size_t size, std::align_val_t al) {
+  void* p = trackedAlignedMallocNoThrow(size, al);
+  if(p == nullptr)
+    throw std::bad_alloc();
+  return p;
+  }
+
+void trackedFree(void* ptr) noexcept {
+  std::free(ptr);
+  }
+
+void trackedAlignedFree(void* ptr) noexcept {
+#if defined(_WIN32)
+  _aligned_free(ptr);
+#else
+  std::free(ptr);
+#endif
+  }
+
+struct ScopedAllocCounter final {
+  uint64_t& outCount;
+  uint64_t& outBytes;
+
+  ScopedAllocCounter(uint64_t& countDst, uint64_t& bytesDst) noexcept
+    : outCount(countDst), outBytes(bytesDst) {
+    g_allocTracker.count = 0;
+    g_allocTracker.bytes = 0;
+    std::atomic_signal_fence(std::memory_order_acq_rel);
+    g_allocTracker.active = true;
+    }
+
+  ~ScopedAllocCounter() noexcept {
+    g_allocTracker.active = false;
+    std::atomic_signal_fence(std::memory_order_acq_rel);
+    outCount = g_allocTracker.count;
+    outBytes = g_allocTracker.bytes;
+    }
+
+  ScopedAllocCounter(const ScopedAllocCounter&)            = delete;
+  ScopedAllocCounter& operator=(const ScopedAllocCounter&) = delete;
+  };
+
+} // namespace
+
+void* operator new(std::size_t size) { return trackedMalloc(size); }
+void* operator new[](std::size_t size) { return trackedMalloc(size); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return trackedMallocNoThrow(size); }
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return trackedMallocNoThrow(size); }
+void* operator new(std::size_t size, std::align_val_t al) { return trackedAlignedMalloc(size, al); }
+void* operator new[](std::size_t size, std::align_val_t al) { return trackedAlignedMalloc(size, al); }
+void* operator new(std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
+  return trackedAlignedMallocNoThrow(size, al);
+  }
+void* operator new[](std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
+  return trackedAlignedMallocNoThrow(size, al);
+  }
+
+void operator delete(void* ptr) noexcept { trackedFree(ptr); }
+void operator delete[](void* ptr) noexcept { trackedFree(ptr); }
+void operator delete(void* ptr, std::size_t) noexcept { trackedFree(ptr); }
+void operator delete[](void* ptr, std::size_t) noexcept { trackedFree(ptr); }
+void operator delete(void* ptr, const std::nothrow_t&) noexcept { trackedFree(ptr); }
+void operator delete[](void* ptr, const std::nothrow_t&) noexcept { trackedFree(ptr); }
+void operator delete(void* ptr, std::align_val_t) noexcept { trackedAlignedFree(ptr); }
+void operator delete[](void* ptr, std::align_val_t) noexcept { trackedAlignedFree(ptr); }
+void operator delete(void* ptr, std::size_t, std::align_val_t) noexcept { trackedAlignedFree(ptr); }
+void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept { trackedAlignedFree(ptr); }
+void operator delete(void* ptr, std::align_val_t, const std::nothrow_t&) noexcept { trackedAlignedFree(ptr); }
+void operator delete[](void* ptr, std::align_val_t, const std::nothrow_t&) noexcept { trackedAlignedFree(ptr); }
+
+struct WorldSoundContract final {
+  using Effect                = WorldSound::Effect;
+  using PEffect               = WorldSound::PEffect;
+  using FreeSlotMap           = WorldSound::FreeSlotMap;
+  using WorldEffDebugSnapshot = WorldSound::WorldEffDebugSnapshot;
+
+  static constexpr size_t invalidIdx() noexcept { return WorldSound::kInvalidIdx; }
+
+  static FreeSlotMap& freeSlot(WorldSound& ws) noexcept { return ws.freeSlot; }
+  static const FreeSlotMap& freeSlot(const WorldSound& ws) noexcept { return ws.freeSlot; }
+
+  static std::vector<PEffect>& effect(WorldSound& ws) noexcept { return ws.effect; }
+  static const std::vector<PEffect>& effect(const WorldSound& ws) noexcept { return ws.effect; }
+
+  static std::vector<PEffect>& effect3d(WorldSound& ws) noexcept { return ws.effect3d; }
+  static const std::vector<PEffect>& effect3d(const WorldSound& ws) noexcept { return ws.effect3d; }
+
+  static const auto& worldEffByName(const WorldSound& ws) noexcept { return ws.worldEffByName; }
+  static const std::vector<size_t>& activeWorldEff(const WorldSound& ws) noexcept { return ws.activeWorldEff; }
+  static const std::vector<size_t>& nearbyWorldEff(const WorldSound& ws) noexcept { return ws.nearbyWorldEff; }
+  static size_t reactivatedHead(const WorldSound& ws) noexcept { return ws.reactivatedHead; }
+
+  static const Tempest::Vec3& cachedEffPos(const WorldSound& ws) noexcept { return ws.cachedEffPos; }
+  static const Tempest::Vec3& plPos(const WorldSound& ws) noexcept { return ws.plPos; }
+  static bool worldEffDirty(const WorldSound& ws) noexcept { return ws.worldEffDirty; }
+  static bool worldSoundsDirty(const WorldSound& ws) noexcept { return ws.worldSoundsDirty; }
+  static bool worldSoundsEnabled(const WorldSound& ws) noexcept { return ws.worldSoundsEnabled; }
+
+  static size_t lastTickFreeSlotVisited(const WorldSound& ws) noexcept { return ws.lastTickFreeSlotVisited; }
+  static size_t lastTickWorldEffVisited(const WorldSound& ws) noexcept { return ws.lastTickWorldEffVisited; }
+  static size_t lastExecTriggerVisited(const WorldSound& ws) noexcept { return ws.lastExecTriggerVisited; }
+  static uint64_t nextSoundUpdate(const WorldSound& ws) noexcept { return ws.nextSoundUpdate; }
+
+  static void snapshots(const WorldSound& ws, std::vector<WorldEffDebugSnapshot>& out) {
+    ws.debugWorldEffSnapshots(out);
+    }
+
+  static Sound implAddSound(WorldSound& ws, const SoundFx& sfx, const Tempest::Vec3& pos, float rangeMax) {
+    return ws.implAddSound(sfx, pos, rangeMax);
+    }
+
+  static void tickSlot(WorldSound& ws, std::vector<PEffect>& eff) { ws.tickSlot(eff); }
+  static void tickSlot(WorldSound& ws, Effect& slot) { ws.tickSlot(slot); }
+  static void tickSoundZone(WorldSound& ws, Npc& player) { ws.tickSoundZone(player); }
+  static GameSession& game(WorldSound& ws) noexcept { return ws.game; }
+  static World& owner(WorldSound& ws) noexcept { return ws.owner; }
+  static std::mutex& syncMutex(WorldSound& ws) noexcept { return ws.sync; }
+
+  static PEffect makeFinishedSimEffect(World& world, uint64_t durationMs = 100) {
+    auto ex = std::make_shared<Effect>();
+    ex->simulationWorld     = &world;
+    ex->simulationDuration  = durationMs;
+    ex->simulationStartedAt = 0;
+    ex->simulationPlaying   = true;
+    ex->loop                = false;
+    ex->active              = true;
+    ex->ambient             = true;
+    ex->maxDist             = 2500.f;
+    ex->pos                 = Tempest::Vec3{0.f, 200.f, 0.f};
+    return ex;
+    }
+
+  // Exact pre-optimization WorldSound::tick() freeSlot path (scans every entry without pruning).
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static size_t baselineTickWithFullFreeSlot(WorldSound& ws,
+                                             Npc& player,
+                                             std::unordered_map<std::string, PEffect>& baselineFreeSlot) {
+    std::lock_guard<std::mutex> guard(ws.sync);
+    auto* camera = GameHost::inst().sessionCamera(ws.game);
+    if(camera == nullptr)
+      return 0;
+    auto cx = camera->listenerPosition();
+    ws.plPos = cx.pos;
+    GameHost::inst().updateListenerPos(ws.game, cx);
+
+    if(ws.worldSoundsDirty) {
+      ws.worldSoundsEnabled = Settings::getI("SOUND", "worldSounds") != 0;
+      ws.worldSoundsDirty   = false;
+      }
+
+    ws.tickSlot(ws.effect);
+    ws.tickSlot(ws.effect3d);
+    size_t visited = 0;
+    for(auto& i : baselineFreeSlot) {
+      ++visited;
+      ws.tickSlot(*i.second);
+      }
+    ws.tickSoundZone(player);
+    std::atomic_signal_fence(std::memory_order_acq_rel);
+    return visited;
+    }
+  };
+
+namespace {
+
+int failCount = 0;
+
+void expect(bool cond, const char* what, int line) {
+  if(!cond) {
+    std::fprintf(stderr, "FAIL line %d: %s\n", line, what);
+    ++failCount;
+    }
+  }
+
+#define CHECK(expr) expect(bool(expr), #expr, __LINE__)
+
+volatile size_t g_benchSink = 0;
+
+struct TempDirGuard final {
+  fs::path path;
+  ~TempDirGuard() {
+    std::error_code ec;
+    fs::remove_all(path, ec);
+    }
+  };
+
+struct TimingStats final {
+  double medianUs = 0.0;
+  double p95Us    = 0.0;
+  double totalMs  = 0.0;
+  };
+
+TimingStats summarizeTimings(std::vector<double>& samplesUs) {
+  TimingStats stats;
+  if(samplesUs.empty())
+    return stats;
+  double sumUs = 0.0;
+  for(double x : samplesUs)
+    sumUs += x;
+  stats.totalMs = sumUs * 0.001;
+  std::sort(samplesUs.begin(), samplesUs.end());
+  const size_t n = samplesUs.size();
+  stats.medianUs = (n % 2 == 1) ? samplesUs[n / 2] : 0.5 * (samplesUs[n / 2 - 1] + samplesUs[n / 2]);
+  const size_t p95Idx = std::min((n * 95) / 100, n - 1);
+  stats.p95Us         = samplesUs[p95Idx];
+  return stats;
+  }
+
+void writeBinaryFile(const fs::path& path, const void* data, size_t size) {
+  std::error_code ec;
+  fs::create_directories(path.parent_path(), ec);
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  if(!f)
+    throw std::runtime_error("failed to open output file: " + path.string());
+  if(size > 0)
+    f.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+  if(!f)
+    throw std::runtime_error("failed to write output file: " + path.string());
+  }
+
+void writeWav16Frames(const fs::path& path,
+                      double freqHz,
+                      uint32_t frames,
+                      uint32_t sampleRate,
+                      uint16_t channels) {
+  const uint32_t dataSize   = frames * uint32_t(channels) * 2u;
+  const uint32_t riffSize   = 36u + dataSize;
+  const uint32_t byteRate   = sampleRate * uint32_t(channels) * 2u;
+  const uint16_t blockAlign = static_cast<uint16_t>(channels * 2u);
+
+  std::vector<uint8_t> buf;
+  buf.reserve(44u + dataSize);
+  auto putBytes = [&](const void* p, size_t n) {
+    const auto* b = static_cast<const uint8_t*>(p);
+    buf.insert(buf.end(), b, b + n);
+    };
+  auto put16 = [&](uint16_t v) {
+    buf.push_back(static_cast<uint8_t>(v & 0xFFu));
+    buf.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    };
+  auto put32 = [&](uint32_t v) {
+    buf.push_back(static_cast<uint8_t>(v & 0xFFu));
+    buf.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    buf.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+    buf.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+    };
+
+  putBytes("RIFF", 4);
+  put32(riffSize);
+  putBytes("WAVE", 4);
+  putBytes("fmt ", 4);
+  put32(16u);
+  put16(1u); // PCM
+  put16(channels);
+  put32(sampleRate);
+  put32(byteRate);
+  put16(blockAlign);
+  put16(16u);
+  putBytes("data", 4);
+  put32(dataSize);
+
+  constexpr double twoPi = 6.28318530717958647692;
+  for(uint32_t i = 0; i < frames; ++i) {
+    const double   s   = std::sin(twoPi * freqHz * double(i) / double(sampleRate));
+    const int16_t  pcm = static_cast<int16_t>(std::lround(s * 16000.0));
+    const uint16_t u   = static_cast<uint16_t>(pcm);
+    for(uint16_t c = 0; c < channels; ++c)
+      put16(u);
+    }
+  writeBinaryFile(path, buf.data(), buf.size());
+  }
+
+void writeWav16(const fs::path& path, double freqHz, double durationSec, uint32_t sampleRate, uint16_t channels) {
+  const uint32_t frames = static_cast<uint32_t>(std::llround(durationSec * double(sampleRate)));
+  writeWav16Frames(path, freqHz, frames, sampleRate, channels);
+  }
+
+asset::WorldMesh buildMeadowMesh() {
+  asset::WorldMesh mesh;
+  mesh.name = "MEADOW.ZEN";
+
+  asset::Material grass{};
+  grass.name              = "MEADOW_GRASS";
+  grass.group             = asset::MaterialGroup::EARTH;
+  grass.color             = asset::Color{76, 118, 62, 255};
+  grass.texture           = "DEFAULT.TGA";
+  grass.disable_collision = false;
+  mesh.materials.push_back(grass);
+
+  constexpr int   N    = 32;
+  constexpr float Half = 6400.f;
+  constexpr float Step = (2.f * Half) / float(N);
+
+  mesh.vertices.reserve(size_t((N + 1) * (N + 1)));
+  mesh.features.reserve(size_t((N + 1) * (N + 1)));
+
+  asset::Vec3 bmin{ 1e9f,  1e9f,  1e9f};
+  asset::Vec3 bmax{-1e9f, -1e9f, -1e9f};
+
+  for(int iz = 0; iz <= N; ++iz) {
+    for(int ix = 0; ix <= N; ++ix) {
+      const float x = -Half + float(ix) * Step;
+      const float z = -Half + float(iz) * Step;
+      const float y = 40.f * std::sin(x * 0.0007f) * std::cos(z * 0.0007f);
+      mesh.vertices.push_back(asset::Vec3{x, y, z});
+      bmin.x = std::min(bmin.x, x); bmin.y = std::min(bmin.y, y); bmin.z = std::min(bmin.z, z);
+      bmax.x = std::max(bmax.x, x); bmax.y = std::max(bmax.y, y); bmax.z = std::max(bmax.z, z);
+
+      asset::VertexFeature f{};
+      f.texture = asset::Vec2{float(ix) * 0.5f, float(iz) * 0.5f};
+      f.light   = 0xFFFFFFFFu;
+      f.normal  = asset::Vec3{0.f, 1.f, 0.f};
+      mesh.features.push_back(f);
+      }
+    }
+
+  mesh.bbox = asset::Aabb{bmin, bmax};
+
+  const int stride = N + 1;
+  for(int iz = 0; iz < N; ++iz) {
+    for(int ix = 0; ix < N; ++ix) {
+      const uint32_t v00 = uint32_t(iz * stride + ix);
+      const uint32_t v10 = uint32_t(iz * stride + ix + 1);
+      const uint32_t v01 = uint32_t((iz + 1) * stride + ix);
+      const uint32_t v11 = uint32_t((iz + 1) * stride + ix + 1);
+
+      auto addTri = [&](uint32_t a, uint32_t b, uint32_t c) {
+        mesh.polygons.vertex_indices.push_back(a);
+        mesh.polygons.vertex_indices.push_back(b);
+        mesh.polygons.vertex_indices.push_back(c);
+        mesh.polygons.feature_indices.push_back(a);
+        mesh.polygons.feature_indices.push_back(b);
+        mesh.polygons.feature_indices.push_back(c);
+        mesh.polygons.material_indices.push_back(0);
+        mesh.polygons.lightmap_indices.push_back(-1);
+        asset::PolygonFlagSet flg{};
+        flg.is_outdoor   = 1;
+        flg.sector_index = -1;
+        mesh.polygons.flags.push_back(flg);
+        };
+      addTri(v00, v11, v01);
+      addTri(v00, v10, v11);
+      }
+    }
+
+  return mesh;
+  }
+
+void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) {
+  std::error_code ec;
+  fs::remove_all(outDir, ec);
+  fs::create_directories(outDir);
+  fs::copy(repoRoot / "mods" / "examples" / "empty_game", outDir,
+           fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+
+  const fs::path worldDir = outDir / "content" / "worlds" / "meadow";
+  const auto     mesh     = buildMeadowMesh();
+  const auto     manifest = writeWorldChunks(mesh, WorldChunkSource{"MEADOW.ZEN", 0, 0}, worldDir, 6400);
+  if(manifest.chunks.empty())
+    throw std::runtime_error("writeWorldChunks produced zero chunks");
+
+  const fs::path soundDir = outDir / "content" / "sounds";
+  // 48 kHz yields exact integer millisecond durations (48 frames/ms).
+  writeWav16(soundDir / "TEST_100MS.WAV",                             440.0, 0.1, 48000, 1);
+  writeWav16(soundDir / "TEST_LOOP_100MS.WAV",                        523.0, 0.1, 48000, 1);
+  writeWav16(soundDir / "TEST_DAY_100MS.WAV",                         660.0, 0.1, 48000, 1);
+  writeWav16(soundDir / "TEST_NIGHT_100MS.WAV",                       330.0, 0.1, 48000, 1);
+  writeWav16(soundDir / "LONG_WARM_CACHED_WAV_OVER_SSO_1.WAV",          587.0, 0.1, 48000, 1);
+  writeWav16(soundDir / "LONG_ACTIVE_THROTTLED_SOUND_NAME_OVER_SSO.WAV",784.0, 0.2, 48000, 1);
+  writeWav16Frames(soundDir / "TEST_0MS.WAV",                         440.0, 1u,  48000, 1);
+  }
+
+void configureHeadlessCamera(GameSession& session, const Tempest::Vec3& pos) {
+  auto& cam = session.camera();
+  cam.setViewport(1280, 720);
+  cam.setMarvinMode(Camera::M_Free);
+  cam.setPosition(pos);
+  cam.setAngles(Tempest::PointF{0.f, 0.f});
+  }
+
+asset::VSound makeSoundVob(std::string vobName,
+                           std::string soundName,
+                           const Tempest::Vec3& pos,
+                           float radius,
+                           asset::SoundMode mode,
+                           bool initiallyPlaying,
+                           float randomDelay = 0.f,
+                           float randomDelayVar = 0.f) {
+  asset::VSound vob{};
+  vob.type              = asset::VirtualObjectType::zCVobSound;
+  vob.vob_name          = std::move(vobName);
+  vob.sound_name        = std::move(soundName);
+  vob.position          = asset::Vec3{pos.x, pos.y, pos.z};
+  vob.radius            = radius;
+  vob.mode              = mode;
+  vob.initially_playing = initiallyPlaying;
+  vob.random_delay      = randomDelay;
+  vob.random_delay_var  = randomDelayVar;
+  return vob;
+  }
+
+asset::VSoundDaytime makeDaytimeSoundVob(std::string vobName,
+                                         std::string daySound,
+                                         std::string nightSound,
+                                         const Tempest::Vec3& pos,
+                                         float radius,
+                                         asset::SoundMode mode,
+                                         bool initiallyPlaying,
+                                         float startTime,
+                                         float endTime,
+                                         float randomDelay = 0.f,
+                                         float randomDelayVar = 0.f) {
+  asset::VSoundDaytime vob{};
+  vob.type              = asset::VirtualObjectType::zCVobSoundDaytime;
+  vob.vob_name          = std::move(vobName);
+  vob.sound_name        = std::move(daySound);
+  vob.sound_name2       = std::move(nightSound);
+  vob.position          = asset::Vec3{pos.x, pos.y, pos.z};
+  vob.radius            = radius;
+  vob.mode              = mode;
+  vob.initially_playing = initiallyPlaying;
+  vob.start_time        = startTime;
+  vob.end_time          = endTime;
+  vob.random_delay      = randomDelay;
+  vob.random_delay_var  = randomDelayVar;
+  return vob;
+  }
+
+// Exact pre-optimization WorldSound::WSound + WorldSound::tick() / execTriggerEvent() oracle.
+class BaselineWorldSoundOracle final {
+  public:
+    struct SimEffect final {
+      uint64_t duration  = 0;
+      uint64_t startedAt = 0;
+      bool     playing   = false;
+      bool     loop      = false;
+      bool     active    = true;
+
+      bool isFinished(uint64_t now) const noexcept {
+        return !playing || (now >= startedAt && now - startedAt >= duration);
+        }
+      void play(uint64_t now) noexcept {
+        startedAt = now;
+        playing   = true;
+        }
+      };
+
+    struct BaselineWSound final {
+      std::shared_ptr<SimEffect> current;
+      const SoundFx*             eff[2] = {};
+      std::string                pending[2];
+
+      std::string                vobName;
+      Tempest::Vec3              pos;
+      float                      sndRadius      = 2500.f;
+
+      bool                       loop           = false;
+      bool                       active         = false;
+      uint64_t                   delay          = 0;
+      uint64_t                   delayVar       = 0;
+      uint64_t                   restartTimeout = 0;
+
+      gtime                      sndStart;
+      gtime                      sndEnd;
+      };
+
+    void addSound(const asset::VSound& vob) {
+      const char* envVal = std::getenv("OPENGOTHIC_LAZY_VOB_SOUNDS");
+      const bool  lazy   = (envVal == nullptr || std::string_view(envVal) != "0");
+
+      BaselineWSound s;
+      s.vobName   = vob.vob_name;
+      s.loop      = vob.mode == asset::SoundMode::LOOP;
+      s.active    = vob.initially_playing;
+      s.delay     = uint64_t(vob.random_delay * 1000);
+      s.delayVar  = uint64_t(vob.random_delay_var * 1000);
+      if(lazy)
+        s.pending[0] = vob.sound_name;
+      else
+        s.eff[0] = GameHost::inst().loadSoundFx(vob.sound_name);
+
+      s.pos       = {vob.position.x, vob.position.y, vob.position.z};
+      s.sndRadius = vob.radius;
+
+      if(vob.type == asset::VirtualObjectType::zCVobSoundDaytime) {
+        const auto& prDay = reinterpret_cast<const asset::VSoundDaytime&>(vob);
+        const float b     = prDay.start_time;
+        const float e     = prDay.end_time;
+        s.sndStart        = gtime(int(b), int(b * 60) % 60);
+        s.sndEnd          = gtime(int(e), int(e * 60) % 60);
+        if(lazy)
+          s.pending[1] = prDay.sound_name2;
+        else
+          s.eff[1] = GameHost::inst().loadSoundFx(prDay.sound_name2);
+        } else {
+        s.sndStart = gtime(0, 0);
+        s.sndEnd   = gtime(24, 0);
+        }
+
+      worldEff.emplace_back(std::move(s));
+      worldEffDirty = true;
+      }
+
+    std::pair<bool, size_t> execTriggerEvent(const TriggerEvent& e) {
+      bool   emitted = false;
+      size_t visited = 0;
+      for(auto& i : worldEff) {
+        ++visited;
+        if(i.vobName == e.target) {
+          i.active = true;
+          emitted  = true;
+          }
+        }
+      return {emitted, visited};
+      }
+
+    size_t tick(const Tempest::Vec3& camPos, uint64_t tickCount, gtime worldTime, bool worldSounds) {
+      size_t visited = 0;
+      plPos = camPos;
+
+      if(worldSounds) {
+        constexpr float margin = 500.f;
+        if(worldEffDirty || (plPos - cachedEffPos).quadLength() > margin * margin) {
+          cachedEffPos  = plPos;
+          worldEffDirty = false;
+          nearbyWorldEff.clear();
+          for(size_t idx = 0; idx < worldEff.size(); ++idx) {
+            ++visited;
+            const auto& i     = worldEff[idx];
+            const float reach = i.sndRadius + 2000.f + margin;
+            if(i.current != nullptr || (i.pos - cachedEffPos).quadLength() < reach * reach)
+              nearbyWorldEff.push_back(idx);
+            }
+          }
+        }
+
+      unsigned loadsLeft = 2;
+      for(size_t idx : nearbyWorldEff) {
+        if(!worldSounds)
+          break;
+        ++visited;
+        auto& i = worldEff[idx];
+
+        const float preloadDist = i.sndRadius + 2000.f;
+        if((i.pos - plPos).quadLength() < preloadDist * preloadDist) {
+          for(size_t s = 0; s < 2 && loadsLeft > 0; ++s) {
+            if(i.pending[s].empty())
+              continue;
+            i.eff[s] = GameHost::inst().loadSoundFx(i.pending[s]);
+            i.pending[s].clear();
+            --loadsLeft;
+            }
+          }
+
+        const bool curFinished = (i.current == nullptr) ? true : i.current->isFinished(tickCount);
+        if(!i.active || !curFinished)
+          continue;
+        if(curFinished)
+          i.current.reset();
+
+        if(i.restartTimeout > tickCount && !i.loop)
+          continue;
+
+        if(!isInListenerRange(i.pos, i.sndRadius))
+          continue;
+
+        const gtime t   = gtime(0, worldTime.hour(), worldTime.minute());
+        const SoundFx* snd = (i.sndStart <= t && t < i.sndEnd) ? i.eff[0] : i.eff[1];
+        if(snd == nullptr)
+          continue;
+
+        const auto sample = snd->selectSample();
+        if(sample.sound != nullptr && !sample.sound->isEmpty()) {
+          auto ex      = std::make_shared<SimEffect>();
+          ex->duration = sample.sound->timeLength();
+          ex->loop     = sample.loop;
+          ex->active   = true;
+          i.current    = ex;
+          effect.emplace_back(ex);
+          i.current->play(tickCount);
+          }
+
+        i.restartTimeout = tickCount + i.delay;
+        if(i.delayVar > 0)
+          i.restartTimeout += uint64_t(std::rand()) % i.delayVar;
+
+        if(!i.loop)
+          i.active = false;
+        }
+
+      // Baseline two-pass tickSlot(effect)
+      for(size_t k = 0; k < effect.size();) {
+        auto& e = *effect[k];
+        if(e.isFinished(tickCount) && !(e.loop && e.active)) {
+          effect[k] = std::move(effect.back());
+          effect.pop_back();
+          } else {
+          ++k;
+          }
+        }
+      for(auto& e : effect) {
+        if(e->isFinished(tickCount) && e->loop)
+          e->play(tickCount);
+        }
+
+      return visited;
+      }
+
+    // Paired Bench B helper: executes baseline worldEff scan + real WorldSound sync/slot/zone overhead.
+#if defined(__GNUC__) || defined(__clang__)
+    [[gnu::noinline]]
+#endif
+    size_t benchTickWithHost(WorldSound& ws, Npc& player, uint64_t tickCount, gtime worldTime) {
+      std::lock_guard<std::mutex> guard(WorldSoundContract::syncMutex(ws));
+      auto* camera = GameHost::inst().sessionCamera(WorldSoundContract::game(ws));
+      if(camera == nullptr)
+        return 0;
+      auto cx = camera->listenerPosition();
+      GameHost::inst().updateListenerPos(WorldSoundContract::game(ws), cx);
+      const size_t visited = tick(cx.pos, tickCount, worldTime, true);
+      WorldSoundContract::tickSlot(ws, WorldSoundContract::effect(ws));
+      WorldSoundContract::tickSlot(ws, WorldSoundContract::effect3d(ws));
+      WorldSoundContract::tickSoundZone(ws, player);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      return visited;
+      }
+
+    void debugSnapshots(std::vector<WorldSoundContract::WorldEffDebugSnapshot>& out) const {
+      out.clear();
+      out.reserve(worldEff.size());
+      for(const auto& w : worldEff) {
+        WorldSoundContract::WorldEffDebugSnapshot snap;
+        snap.active         = w.active;
+        snap.restartTimeout = w.restartTimeout;
+        snap.pending0       = w.pending[0].size();
+        snap.pending1       = w.pending[1].size();
+        snap.currentEmpty   = (w.current == nullptr);
+        out.push_back(snap);
+        }
+      }
+
+    size_t worldEffCount() const noexcept { return worldEff.size(); }
+    size_t effectCount() const noexcept { return effect.size(); }
+
+  private:
+    bool isInListenerRange(const Tempest::Vec3& pos, float sndRgn) const noexcept {
+      const float dist = sndRgn + 800.f;
+      return (pos - plPos).quadLength() < dist * dist;
+      }
+
+    std::vector<BaselineWSound>             worldEff;
+    std::vector<size_t>                     nearbyWorldEff;
+    std::vector<std::shared_ptr<SimEffect>> effect;
+    Tempest::Vec3                           plPos{-1000000.f, -1000000.f, -1000000.f};
+    Tempest::Vec3                           cachedEffPos{-1000000.f, -1000000.f, -1000000.f};
+    bool                                    worldEffDirty = true;
+  };
+
+// ============================================================================
+// 1. freeSlot throttling, expiry pruning, looping retention & single-pass tickSlot
+// ============================================================================
+void testFreeSlotAndTickSlot(Gothic& gothic) {
+  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+  CHECK(session->world() != nullptr);
+  CHECK(session->player() != nullptr);
+  auto* world = session->world();
+  if(world == nullptr || session->player() == nullptr)
+    return;
+
+  auto* wsound = world->sound();
+  CHECK(wsound != nullptr);
+  if(wsound == nullptr)
+    return;
+
+  const Tempest::Vec3 camOrigin{0.f, 200.f, 0.f};
+  configureHeadlessCamera(*session, camOrigin);
+  session->tick(16);
+
+  CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+  CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 0);
+
+  // 1a. Emit freeSlot=true 100 ms cue + play(); duplicate in [0, 100) ms is throttled.
+  {
+    Sound s1(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin + Tempest::Vec3{10.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(!s1.isEmpty());
+    CHECK(s1.effectPrefferedTime() == 100);
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+    s1.play();
+    CHECK(!s1.isFinished());
+
+    session->tick(16); // elapsed = 16 ms < 100 ms
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 1);
+
+    Sound dup(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin + Tempest::Vec3{10.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(dup.isEmpty());
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+
+    // Advance to 96 ms (5 more ticks of 16 ms): still active and throttled.
+    for(int i = 0; i < 5; ++i)
+      session->tick(16);
+    CHECK(!s1.isFinished());
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 1);
+    Sound dupNearEnd(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin + Tempest::Vec3{10.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(dupNearEnd.isEmpty());
+
+    // Tick past 100 ms (112 ms): pruned from freeSlot!
+    session->tick(16);
+    CHECK(s1.isFinished());
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 1);
+
+    // Next tick visits 0 entries.
+    session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 0);
+
+    // Re-emitting the same cue succeeds after expiry pruning.
+    Sound s2(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin + Tempest::Vec3{10.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(!s2.isEmpty());
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+    s2.play();
+    for(int i = 0; i < 7; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    session->tick(16);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 0);
+  }
+
+  // 1b. Looping freeSlot retention (including edge case setLooping(true); setActive(false); play();).
+  {
+    Sound loopActive(*world, Sound::T_Regular, "TEST_LOOP_100MS.WAV", camOrigin + Tempest::Vec3{20.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(!loopActive.isEmpty());
+    loopActive.setLooping(true);
+    loopActive.play();
+
+    Sound loopInactive(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin + Tempest::Vec3{30.f, 0.f, 0.f}, 2500.f, true);
+    CHECK(!loopInactive.isEmpty());
+    loopInactive.setLooping(true);
+    loopInactive.setActive(false);
+    loopInactive.play();
+
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 2);
+
+    // Advance past 100 ms: NEITHER looping slot is pruned, and both restart via slot.play().
+    for(int i = 0; i < 7; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 2);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 2);
+    CHECK(!loopActive.isFinished());
+    CHECK(!loopInactive.isFinished());
+
+    // Advance another 100 ms cycle to verify continued looping & occlusion updates.
+    for(int i = 0; i < 7; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 2);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 2);
+    CHECK(!loopActive.isFinished());
+    CHECK(!loopInactive.isFinished());
+
+    // Clear loop flag so both prune cleanly.
+    loopActive.setLooping(false);
+    loopInactive.setLooping(false);
+    for(int i = 0; i < 7; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    session->tick(16);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*wsound) == 0);
+  }
+
+  // 1c. freeSlot=false (T_Regular and T_3D) leaves freeSlot untouched & single-pass tickSlot parity.
+  {
+    Sound regFinish1(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+    Sound regLoop(*world, Sound::T_Regular, "TEST_LOOP_100MS.WAV", camOrigin, 2500.f, false);
+    Sound regLoopInactive(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+    Sound regFinish2(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+
+    Sound d3Finish(*world, Sound::T_3D, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+    Sound d3Loop(*world, Sound::T_3D, "TEST_LOOP_100MS.WAV", camOrigin, 2500.f, false);
+    Sound d3LoopInactive(*world, Sound::T_3D, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::effect(*wsound).size() == 4);
+    CHECK(WorldSoundContract::effect3d(*wsound).size() == 3);
+
+    regFinish1.setLooping(false);     regFinish1.play();
+    regLoop.setLooping(true);         regLoop.setActive(true);       regLoop.play();
+    regLoopInactive.setLooping(true); regLoopInactive.setActive(false); regLoopInactive.play();
+    regFinish2.setLooping(false);     regFinish2.play();
+
+    d3Finish.setLooping(false);       d3Finish.play();
+    d3Loop.setLooping(true);          d3Loop.setActive(true);        d3Loop.play();
+    d3LoopInactive.setLooping(true);  d3LoopInactive.setActive(false);  d3LoopInactive.play();
+
+    session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::effect(*wsound).size() == 4);
+    CHECK(WorldSoundContract::effect3d(*wsound).size() == 3);
+
+    // Past 100 ms: single-pass tickSlot prunes finished and (loop && !active), keeps (loop && active).
+    for(int i = 0; i < 6; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::effect(*wsound).size() == 1);
+    CHECK(WorldSoundContract::effect3d(*wsound).size() == 1);
+    CHECK(regFinish1.isFinished());
+    CHECK(regFinish2.isFinished());
+    CHECK(regLoopInactive.isFinished());
+    CHECK(!regLoop.isFinished());
+    CHECK(d3Finish.isFinished());
+    CHECK(d3LoopInactive.isFinished());
+    CHECK(!d3Loop.isFinished());
+
+    regLoop.setLooping(false);
+    d3Loop.setLooping(false);
+    for(int i = 0; i < 7; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::effect(*wsound).empty());
+    CHECK(WorldSoundContract::effect3d(*wsound).empty());
+  }
+  }
+
+// ============================================================================
+// 2. ScopedAllocCounter zero-allocation & paired reduction contracts
+// ============================================================================
+void testScopedAllocations(Gothic& gothic) {
+  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+  CHECK(session->world() != nullptr);
+  CHECK(session->player() != nullptr);
+  auto* world = session->world();
+  auto* hero  = session->player();
+  if(world == nullptr || hero == nullptr)
+    return;
+
+  auto* wsound = world->sound();
+  CHECK(wsound != nullptr);
+  if(wsound == nullptr)
+    return;
+
+  const Tempest::Vec3 camOrigin{0.f, 200.f, 0.f};
+  configureHeadlessCamera(*session, camOrigin);
+  session->tick(16);
+
+  // 2a. Out-of-range Sound(...) -> 0 heap allocations.
+  {
+    const Tempest::Vec3 outOfRangePos = camOrigin + Tempest::Vec3{50000.f, 0.f, 0.f};
+    uint64_t allocCnt = 0, allocBytes = 0;
+    bool empty = false;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      Sound s(*world, Sound::T_Regular, "LONG_UNREGISTERED_SOUND_NAME_OVER_SSO_1.WAV", outOfRangePos, 2500.f, false);
+      empty = s.isEmpty();
+    }
+    CHECK(empty);
+    CHECK(allocCnt == 0 && allocBytes == 0);
+  }
+
+  // 2b. Pre-warmed sndWavCache with freeSlot=false -> exact -1 heap allocation vs baseline std::string(s).
+  {
+    constexpr std::string_view kWarmWav = "LONG_WARM_CACHED_WAV_OVER_SSO_1.WAV";
+    // Pre-warm sndWavCache and drop unplayed effect on next tick.
+    {
+      Sound warm(*world, Sound::T_Regular, kWarmWav, camOrigin, 2500.f, false);
+      CHECK(!warm.isEmpty());
+    }
+    session->tick(16);
+    CHECK(WorldSoundContract::effect(*wsound).empty());
+
+    uint64_t baseAllocs = 0, baseBytes = 0;
+    bool baseOk = false;
+    {
+      ScopedAllocCounter ac(baseAllocs, baseBytes);
+      // Baseline Sound::Sound unconditionally materialized `const auto cname = std::string(s);` before loadSoundWavFx.
+      const auto cname = std::string(kWarmWav);
+      Sound sBase(*world, Sound::T_Regular, cname, camOrigin, 2500.f, false);
+      baseOk = !sBase.isEmpty();
+    }
+    session->tick(16);
+
+    uint64_t optAllocs = 0, optBytes = 0;
+    bool optOk = false;
+    {
+      ScopedAllocCounter ac(optAllocs, optBytes);
+      Sound sOpt(*world, Sound::T_Regular, kWarmWav, camOrigin, 2500.f, false);
+      optOk = !sOpt.isEmpty();
+    }
+    session->tick(16);
+
+    CHECK(baseOk && optOk);
+    CHECK(optAllocs + 1u == baseAllocs);
+    CHECK(optBytes < baseBytes);
+  }
+
+  // 2c. Throttled freeSlot=true hit -> 0 heap allocations.
+  {
+    constexpr std::string_view kThrottledWav = "LONG_ACTIVE_THROTTLED_SOUND_NAME_OVER_SSO.WAV";
+    Sound active(*world, Sound::T_Regular, kThrottledWav, camOrigin, 2500.f, true);
+    CHECK(!active.isEmpty());
+    active.play();
+    session->tick(16);
+
+    uint64_t allocCnt = 0, allocBytes = 0;
+    bool throttledEmpty = false;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      Sound throttled(*world, Sound::T_Regular, kThrottledWav, camOrigin, 2500.f, true);
+      throttledEmpty = throttled.isEmpty();
+    }
+    CHECK(throttledEmpty);
+    CHECK(allocCnt == 0 && allocBytes == 0);
+
+    // Expire throttled slot so freeSlot returns to empty.
+    for(int i = 0; i < 13; ++i)
+      session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+  }
+
+  // 2d. Steady-state WorldSound::tick(*hero) when idle -> 0 heap allocations.
+  {
+    // Warm nextSoundUpdate / worldEffDirty / worldSoundsDirty.
+    session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).empty());
+    CHECK(WorldSoundContract::effect(*wsound).empty());
+    CHECK(WorldSoundContract::activeWorldEff(*wsound).empty());
+    CHECK(world->tickCount() < WorldSoundContract::nextSoundUpdate(*wsound));
+
+    uint64_t allocCnt = 0, allocBytes = 0;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      wsound->tick(*hero);
+    }
+    CHECK(allocCnt == 0 && allocBytes == 0);
+  }
+
+  // 2e. Steady-state WorldSound::tick(*hero) with active pre-warmed loops -> 0 heap allocations.
+  {
+    Sound freeLoop(*world, Sound::T_Regular, "TEST_LOOP_100MS.WAV", camOrigin, 2500.f, true);
+    CHECK(!freeLoop.isEmpty());
+    freeLoop.setLooping(true);
+    freeLoop.setAmbient(true);
+    freeLoop.play();
+
+    Sound effLoop(*world, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, false);
+    CHECK(!effLoop.isEmpty());
+    effLoop.setLooping(true);
+    effLoop.setAmbient(true);
+    effLoop.play();
+
+    wsound->addSound(makeSoundVob("LOOP_STEADY_VOB", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+                                  asset::SoundMode::LOOP, true));
+
+    // Also add an inactive triggered VOB with a >SSO vobName for 2f.
+    wsound->addSound(makeSoundVob("LONG_TRIGGERED_VOB_NAME_OVER_SSO_LIMIT", "TEST_100MS.WAV",
+                                  camOrigin, 2500.f, asset::SoundMode::ONCE, false));
+
+    // Warm lazy loads + spatial rebuild + initial playback.
+    session->tick(16);
+    session->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*wsound).size() == 1);
+    CHECK(WorldSoundContract::activeWorldEff(*wsound).size() == 1);
+    CHECK(world->tickCount() < WorldSoundContract::nextSoundUpdate(*wsound));
+
+    uint64_t allocCnt = 0, allocBytes = 0;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      wsound->tick(*hero);
+    }
+    CHECK(allocCnt == 0 && allocBytes == 0);
+
+    // 2f. execTriggerEvent (matching >SSO vobName & missing >SSO vobName) -> 0 heap allocations.
+    TriggerEvent hitEvt("LONG_TRIGGERED_VOB_NAME_OVER_SSO_LIMIT", "SRC", TriggerEvent::T_Trigger);
+    TriggerEvent missEvt("LONG_MISSING_VOB_NAME_OVER_SSO_LIMIT", "SRC", TriggerEvent::T_Trigger);
+
+    uint64_t hitAllocs = 0, hitBytes = 0;
+    bool hitRes = false;
+    {
+      ScopedAllocCounter ac(hitAllocs, hitBytes);
+      hitRes = wsound->execTriggerEvent(hitEvt);
+    }
+    CHECK(hitRes);
+    CHECK(hitAllocs == 0 && hitBytes == 0);
+    CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == 1);
+
+    uint64_t missAllocs = 0, missBytes = 0;
+    bool missRes = true;
+    {
+      ScopedAllocCounter ac(missAllocs, missBytes);
+      missRes = wsound->execTriggerEvent(missEvt);
+    }
+    CHECK(!missRes);
+    CHECK(missAllocs == 0 && missBytes == 0);
+    CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == 0);
+  }
+  }
+
+// ============================================================================
+// 3. Baseline Oracle Bitwise Parity (worldEff, nearbyWorldEff, loadsLeft=2,
+//    std::rand(), execTriggerEvent, worldSounds true->false->true toggle)
+// ============================================================================
+void testBaselineParityOracle(Gothic& gothic) {
+  const Tempest::Vec3 camOrigin{0.f, 200.f, 0.f};
+  const Tempest::Vec3 posFar{6000.f, 200.f, 0.f};
+  const Tempest::Vec3 posOutOfRange{25000.f, 200.f, 0.f};
+
+  std::vector<asset::VSound>        vobs;
+  std::vector<asset::VSoundDaytime> daytimeVobs;
+  enum class VobKind : uint8_t { Regular, Daytime };
+  std::vector<std::pair<VobKind, size_t>> fixtureOrder;
+
+  auto pushRegular = [&](asset::VSound v) {
+    fixtureOrder.emplace_back(VobKind::Regular, vobs.size());
+    vobs.push_back(std::move(v));
+    };
+  auto pushDaytime = [&](asset::VSoundDaytime v) {
+    fixtureOrder.emplace_back(VobKind::Daytime, daytimeVobs.size());
+    daytimeVobs.push_back(std::move(v));
+    };
+
+  // 0: Looping active VOB at origin with delay/delayVar.
+  pushRegular(makeSoundVob("SND_LOOP_0", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::LOOP, true, 0.05f, 0.03f));
+  // 1: One-shot initially_playing VOB at origin with randomized delayVar (will retire, then reactivate).
+  pushRegular(makeSoundVob("SND_ONESHOT", "TEST_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, true, 0.02f, 0.04f));
+  // 2: Inactive triggered VOB at origin.
+  pushRegular(makeSoundVob("SND_GATE", "TEST_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, false, 0.01f, 0.02f));
+  // 3 & 4: Duplicate vob_name "SND_PAIR" (both at origin, different sounds).
+  pushRegular(makeSoundVob("SND_PAIR", "TEST_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, false, 0.01f, 0.02f));
+  pushRegular(makeSoundVob("SND_PAIR", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, false, 0.03f, 0.02f));
+  // 5: Empty vob_name "" (inactive, triggered via empty target).
+  pushRegular(makeSoundVob("", "TEST_100MS.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, false, 0.f, 0.02f));
+  // 6: Daytime VOB at origin (has both sound_name and sound_name2 pending).
+  pushDaytime(makeDaytimeSoundVob("SND_DAYTIME_NEAR", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
+                                  camOrigin, 2500.f, asset::SoundMode::ONCE, true,
+                                  6.f, 18.f, 0.01f, 0.02f));
+  // 7: Active VOB with missing sound_name (loads empty SoundFx, plays nothing, retires).
+  pushRegular(makeSoundVob("SND_MISSING_SFX", "MISSING_UNREGISTERED_SFX.WAV", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, true));
+  // 8: Active VOB with empty sound_name "" (eff[0] == nullptr branch, stays active).
+  pushRegular(makeSoundVob("SND_EMPTY_SFX", "", camOrigin, 2500.f,
+                           asset::SoundMode::ONCE, true));
+  // 9: Far lazy active daytime VOB (outside preloadDist at camOrigin, loads after teleport to posFar).
+  pushDaytime(makeDaytimeSoundVob("SND_FAR_DAY", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
+                                  posFar, 2500.f, asset::SoundMode::ONCE, true,
+                                  6.f, 18.f, 0.01f, 0.03f));
+  // 10: Far lazy inactive VOB (outside preloadDist at camOrigin, loads after teleport to posFar).
+  pushRegular(makeSoundVob("SND_FAR_IDLE", "TEST_100MS.WAV", posFar, 2500.f,
+                           asset::SoundMode::ONCE, false));
+  // 11: Permanently out-of-range VOB (never prefetched, keeps pending[0] & activeWorldEff membership).
+  pushRegular(makeSoundVob("SND_OOR", "TEST_100MS.WAV", posOutOfRange, 2500.f,
+                           asset::SoundMode::ONCE, true));
+
+  struct StepRecord final {
+    Tempest::Vec3                                     camPos;
+    uint64_t                                          tickCount = 0;
+    gtime                                             worldTime;
+    bool                                              worldSounds = true;
+    size_t                                            liveEffectSize = 0;
+    size_t                                            liveWorldEffVisited = 0;
+    std::vector<WorldSoundContract::WorldEffDebugSnapshot> liveSnaps;
+    };
+
+  std::vector<StepRecord>           steps;
+  std::vector<std::pair<size_t, std::pair<std::string, bool>>> liveTriggerResults;
+  constexpr unsigned int kParitySeed = 0x5EED1234u;
+
+  // Run live WorldSound scenario.
+  {
+    auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    CHECK(session->world() != nullptr);
+    auto* world  = session->world();
+    auto* wsound = world->sound();
+    CHECK(wsound != nullptr);
+    if(world == nullptr || wsound == nullptr)
+      return;
+
+    Settings::setI("SOUND", "worldSounds", 1);
+    configureHeadlessCamera(*session, camOrigin);
+    for(const auto& [kind, idx] : fixtureOrder) {
+      if(kind == VobKind::Regular)
+        wsound->addSound(vobs[idx]);
+      else
+        wsound->addSound(daytimeVobs[idx]);
+      }
+
+    std::srand(kParitySeed);
+    bool curWorldSounds = true;
+    Tempest::Vec3 curCam = camOrigin;
+
+    auto doTick = [&]() {
+      session->tick(16);
+      StepRecord rec;
+      rec.camPos              = curCam;
+      rec.tickCount           = world->tickCount();
+      rec.worldTime           = world->time();
+      rec.worldSounds         = curWorldSounds;
+      rec.liveEffectSize      = WorldSoundContract::effect(*wsound).size();
+      rec.liveWorldEffVisited = WorldSoundContract::lastTickWorldEffVisited(*wsound);
+      WorldSoundContract::snapshots(*wsound, rec.liveSnaps);
+      if(curWorldSounds) {
+        for(const auto& s : rec.liveSnaps) {
+          const bool need = s.active || s.pending0 > 0 || s.pending1 > 0;
+          CHECK(s.inActiveList == need);
+          }
+        }
+      steps.push_back(std::move(rec));
+      };
+
+    auto doTrigger = [&](std::string_view target, size_t expectedVisited) {
+      TriggerEvent evt(std::string(target), "PARITY_SRC", TriggerEvent::T_Trigger);
+      const bool ok = wsound->execTriggerEvent(evt);
+      CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == expectedVisited);
+      liveTriggerResults.push_back({steps.size(), {std::string(target), ok}});
+      };
+
+    // Steps 0..10: drain near pending (loadsLeft=2) and let one-shots fire and retire (>100 ms).
+    for(int i = 0; i < 11; ++i)
+      doTick();
+
+    // Trigger retired one-shot, single gate, duplicate pair, empty target "", and unknown target.
+    doTrigger("SND_ONESHOT", 1);
+    doTrigger("SND_GATE", 1);
+    doTrigger("SND_PAIR", 2);
+    doTrigger("", 1);
+    doTrigger("SND_UNKNOWN_MISS", 0);
+
+    // Steps 11..18: let triggered cues fire and finish.
+    for(int i = 0; i < 8; ++i)
+      doTick();
+
+    // Toggle SOUND.worldSounds true -> false -> true WITHOUT moving camera (<= 5 m).
+    const size_t nearbyBeforeToggle = WorldSoundContract::nearbyWorldEff(*wsound).size();
+    Settings::setI("SOUND", "worldSounds", 0);
+    curWorldSounds = false;
+    doTick();
+    CHECK(!WorldSoundContract::worldSoundsEnabled(*wsound));
+    // Critical parity invariant: nearbyWorldEff must remain intact when worldSounds is toggled off.
+    CHECK(WorldSoundContract::nearbyWorldEff(*wsound).size() == nearbyBeforeToggle);
+    doTick();
+    CHECK(WorldSoundContract::lastTickWorldEffVisited(*wsound) == 0);
+
+    // Trigger while worldSounds == false, tick once (reactivation drains), then re-enable without moving camera.
+    doTrigger("SND_GATE", 1);
+    doTick();
+    CHECK(WorldSoundContract::lastTickWorldEffVisited(*wsound) == 1);
+
+    Settings::setI("SOUND", "worldSounds", 1);
+    curWorldSounds = true;
+    // Move slightly (<= 5 m, within 500 cm margin) — must NOT lose nearbyWorldEff!
+    curCam = camOrigin + Tempest::Vec3{50.f, 0.f, 0.f};
+    configureHeadlessCamera(*session, curCam);
+    for(int i = 0; i < 8; ++i)
+      doTick();
+
+    // Teleport > 5 m to posFar: lazy-load far VOBs under loadsLeft = 2 across ticks.
+    curCam = posFar;
+    configureHeadlessCamera(*session, curCam);
+    for(int i = 0; i < 4; ++i)
+      doTick();
+
+    // Switch to nighttime (22:00) and retrigger daytime VOB near origin to exercise eff[1].
+    curCam = camOrigin;
+    configureHeadlessCamera(*session, curCam);
+    world->setDayTime(22, 0);
+    doTrigger("SND_DAYTIME_NEAR", 1);
+    for(int i = 0; i < 9; ++i)
+      doTick();
+
+    // Verify once all one-shots retire, activeWorldEff holds only persistent entries (SND_LOOP_0 + SND_EMPTY_SFX + SND_OOR).
+    CHECK(WorldSoundContract::activeWorldEff(*wsound).size() == 3);
+    CHECK(WorldSoundContract::lastTickWorldEffVisited(*wsound) <= 3);
+
+    Settings::setI("SOUND", "worldSounds", 1);
+  }
+
+  // Run exact BaselineWorldSoundOracle on the identical step & trigger script with same seed.
+  {
+    BaselineWorldSoundOracle oracle;
+    for(const auto& [kind, idx] : fixtureOrder) {
+      if(kind == VobKind::Regular)
+        oracle.addSound(vobs[idx]);
+      else
+        oracle.addSound(daytimeVobs[idx]);
+      }
+
+    std::srand(kParitySeed);
+    size_t trigCursor = 0;
+    std::vector<WorldSoundContract::WorldEffDebugSnapshot> oracleSnaps;
+
+    for(size_t s = 0; s < steps.size(); ++s) {
+      while(trigCursor < liveTriggerResults.size() && liveTriggerResults[trigCursor].first == s) {
+        TriggerEvent evt(liveTriggerResults[trigCursor].second.first, "PARITY_SRC", TriggerEvent::T_Trigger);
+        const auto [ok, visited] = oracle.execTriggerEvent(evt);
+        CHECK(ok == liveTriggerResults[trigCursor].second.second);
+        CHECK(visited == oracle.worldEffCount());
+        ++trigCursor;
+        }
+
+      const auto& rec = steps[s];
+      oracle.tick(rec.camPos, rec.tickCount, rec.worldTime, rec.worldSounds);
+      oracle.debugSnapshots(oracleSnaps);
+
+      CHECK(oracle.effectCount() == rec.liveEffectSize);
+      CHECK(oracleSnaps.size() == rec.liveSnaps.size());
+      if(oracleSnaps.size() == rec.liveSnaps.size()) {
+        for(size_t idx = 0; idx < oracleSnaps.size(); ++idx) {
+          const auto& o = oracleSnaps[idx];
+          const auto& l = rec.liveSnaps[idx];
+          CHECK(o.active         == l.active);
+          CHECK(o.restartTimeout == l.restartTimeout);
+          CHECK(o.pending0       == l.pending0);
+          CHECK(o.pending1       == l.pending1);
+          CHECK(o.currentEmpty   == l.currentEmpty);
+          }
+        }
+      }
+    CHECK(trigCursor == liveTriggerResults.size());
+  }
+  }
+
+// ============================================================================
+// 4. Save/Load & Teardown Safety
+// ============================================================================
+void testSaveLoadAndTeardown(Gothic& gothic) {
+  std::vector<uint8_t> saveBytes;
+  const Tempest::Vec3  camOrigin{0.f, 200.f, 0.f};
+
+  {
+    auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    CHECK(session->world() != nullptr);
+    auto* world  = session->world();
+    auto* wsound = world ? world->sound() : nullptr;
+    CHECK(wsound != nullptr);
+    if(world == nullptr || wsound == nullptr)
+      return;
+
+    configureHeadlessCamera(*session, camOrigin);
+    session->tick(16);
+
+    Sound freeLoop(*world, Sound::T_Regular, "TEST_LOOP_100MS.WAV", camOrigin, 2500.f, true);
+    freeLoop.setLooping(true);
+    freeLoop.play();
+
+    wsound->addSound(makeSoundVob("SAVE_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
+                                  asset::SoundMode::ONCE, true));
+    session->tick(16);
+
+    {
+      Tempest::MemWriter writer(saveBytes);
+      Serialize          fout(writer);
+      Tempest::Pixmap    emptyThumb;
+      session->save(fout, "WorldSound Contract Save", emptyThumb);
+    }
+    CHECK(!saveBytes.empty());
+  }
+
+  // After session destruction, Settings::onSettingsChanged must remain safe (no dangling WorldSound*).
+  Settings::setI("SOUND", "worldSounds", 0);
+  Settings::setI("SOUND", "worldSounds", 1);
+
+  {
+    Tempest::MemReader reader(saveBytes);
+    Serialize          fin(reader);
+    auto               reloaded = std::make_unique<GameSession>(fin, gothic.createStandaloneRules());
+    CHECK(reloaded->world() != nullptr);
+    CHECK(reloaded->player() != nullptr);
+    auto* rw  = reloaded->world();
+    auto* rws = rw ? rw->sound() : nullptr;
+    CHECK(rws != nullptr);
+    if(rw == nullptr || rws == nullptr)
+      return;
+
+    configureHeadlessCamera(*reloaded, camOrigin);
+    reloaded->tick(16);
+
+    CHECK(WorldSoundContract::freeSlot(*rws).empty());
+    CHECK(WorldSoundContract::reactivatedHead(*rws) == WorldSoundContract::invalidIdx());
+
+    Sound postLoad(*rw, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, true);
+    CHECK(!postLoad.isEmpty());
+    postLoad.play();
+    rws->addSound(makeSoundVob("RELOAD_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
+                               asset::SoundMode::ONCE, false));
+
+    reloaded->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*rws).size() == 1);
+    TriggerEvent evt("RELOAD_VOB", "SAVE_TEST", TriggerEvent::T_Trigger);
+    CHECK(rws->execTriggerEvent(evt));
+    CHECK(WorldSoundContract::lastExecTriggerVisited(*rws) == 1);
+
+    for(int i = 0; i < 8; ++i)
+      reloaded->tick(16);
+    CHECK(WorldSoundContract::freeSlot(*rws).empty());
+    CHECK(WorldSoundContract::activeWorldEff(*rws).empty());
+  }
+
+  // Verify second session teardown also unbinds Settings::onSettingsChanged cleanly.
+  Settings::setI("SOUND", "worldSounds", 0);
+  Settings::setI("SOUND", "worldSounds", 1);
+  }
+
+// ============================================================================
+// 5. Paired 4k-Scale Before/After Microbenchmarks (200 alternating A/B/B/A rounds)
+// ============================================================================
+void testPairedBenchmarks4k(Gothic& gothic) {
+  using Clock = std::chrono::steady_clock;
+  constexpr size_t kN            = 4000;
+  constexpr size_t kSparseActive = 32;
+  constexpr size_t kWarmupRounds = 10;
+  constexpr size_t kBenchRounds  = 200;
+  const Tempest::Vec3 camPosA{0.f, 200.f, 0.f};
+  const Tempest::Vec3 camPosB{600.f, 200.f, 0.f}; // > 5 m (500 cm) shift, still within 2500 cm radius
+
+  // --------------------------------------------------------------------------
+  // Bench A: freeSlot idle after burst (N = 4,000 finished cues, K = 0 active)
+  // --------------------------------------------------------------------------
+  {
+    auto beforeSession = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    auto afterSession  = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    auto* beforeWorld  = beforeSession->world();
+    auto* afterWorld   = afterSession->world();
+    auto* beforeHero   = beforeSession->player();
+    auto* afterHero    = afterSession->player();
+    CHECK(beforeWorld != nullptr && afterWorld != nullptr);
+    CHECK(beforeHero != nullptr && afterHero != nullptr);
+    if(beforeWorld == nullptr || afterWorld == nullptr || beforeHero == nullptr || afterHero == nullptr)
+      return;
+
+    auto* beforeWs = beforeWorld->sound();
+    auto* afterWs  = afterWorld->sound();
+    configureHeadlessCamera(*beforeSession, camPosA);
+    configureHeadlessCamera(*afterSession, camPosA);
+    // Advance tickCount past 100 ms (7 * 16 = 112 ms -> tickCount == 113) so simulationStartedAt=0 effects are finished.
+    for(int i = 0; i < 7; ++i) {
+      beforeSession->tick(16);
+      afterSession->tick(16);
+      }
+    CHECK(beforeWorld->tickCount() >= 100);
+    CHECK(afterWorld->tickCount() >= 100);
+
+    // Populate N = 4,000 finished freeSlot cues in both baseline map and optimized freeSlot.
+    std::unordered_map<std::string, WorldSoundContract::PEffect> baselineMap;
+    baselineMap.reserve(kN);
+    auto& afterMap = WorldSoundContract::freeSlot(*afterWs);
+    afterMap.reserve(kN);
+
+    bool allFinished = true;
+    for(size_t i = 0; i < kN; ++i) {
+      std::string key = "BURST_CUE_OVER_SSO_" + std::to_string(i);
+      auto bEff = WorldSoundContract::makeFinishedSimEffect(*beforeWorld, 100);
+      auto aEff = WorldSoundContract::makeFinishedSimEffect(*afterWorld, 100);
+      allFinished = allFinished && bEff->isFinished() && aEff->isFinished();
+      baselineMap.emplace(key, std::move(bEff));
+      afterMap.emplace(std::move(key), std::move(aEff));
+      }
+    CHECK(allFinished);
+
+    // One idle tick prunes all 4,000 finished entries from afterWs->freeSlot.
+    afterWs->tick(*afterHero);
+    CHECK(WorldSoundContract::lastTickFreeSlotVisited(*afterWs) == kN);
+    CHECK(WorldSoundContract::freeSlot(*afterWs).empty());
+
+    // Warmup.
+    for(size_t r = 0; r < kWarmupRounds; ++r) {
+      const size_t bv = WorldSoundContract::baselineTickWithFullFreeSlot(*beforeWs, *beforeHero, baselineMap);
+      CHECK(bv == kN);
+      afterWs->tick(*afterHero);
+      CHECK(WorldSoundContract::lastTickFreeSlotVisited(*afterWs) == 0);
+      }
+
+    std::vector<double> beforeUs;
+    std::vector<double> afterUs;
+    beforeUs.reserve(kBenchRounds);
+    afterUs.reserve(kBenchRounds);
+    size_t lastBeforeVisited = 0;
+    size_t lastAfterVisited  = 0;
+
+    for(size_t r = 0; r < kBenchRounds; ++r) {
+      auto runBefore = [&]() {
+        const auto t0 = Clock::now();
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const size_t bv = WorldSoundContract::baselineTickWithFullFreeSlot(*beforeWs, *beforeHero, baselineMap);
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const auto t1 = Clock::now();
+        lastBeforeVisited = bv;
+        g_benchSink       = bv;
+        CHECK(bv == kN);
+        beforeUs.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
+        };
+      auto runAfter = [&]() {
+        const auto t0 = Clock::now();
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        afterWs->tick(*afterHero);
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const auto t1 = Clock::now();
+        const size_t av = WorldSoundContract::lastTickFreeSlotVisited(*afterWs);
+        lastAfterVisited = av;
+        g_benchSink      = av;
+        CHECK(av == 0);
+        afterUs.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
+        };
+
+      if((r & 1u) == 0u) {
+        runBefore();
+        runAfter();
+        } else {
+        runAfter();
+        runBefore();
+        }
+      }
+
+    const TimingStats bStats = summarizeTimings(beforeUs);
+    const TimingStats aStats = summarizeTimings(afterUs);
+    CHECK(lastBeforeVisited == kN);
+    CHECK(lastAfterVisited == 0);
+    std::printf("BENCH freeslot_idle N=%zu K=0 rounds=%zu "
+                "before_visited=%zu before_median_us=%.3f before_p95_us=%.3f before_total_ms=%.3f "
+                "after_visited=%zu after_median_us=%.3f after_p95_us=%.3f after_total_ms=%.3f\n",
+                kN, kBenchRounds,
+                lastBeforeVisited, bStats.medianUs, bStats.p95Us, bStats.totalMs,
+                lastAfterVisited,  aStats.medianUs, aStats.p95Us, aStats.totalMs);
+  }
+
+  // --------------------------------------------------------------------------
+  // Bench B: worldEff sparse active + trigger reactivation (N = 4,000, K = 32)
+  // --------------------------------------------------------------------------
+  {
+    auto beforeSession = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    auto afterSession  = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+    auto* beforeWorld  = beforeSession->world();
+    auto* afterWorld   = afterSession->world();
+    auto* beforeHero   = beforeSession->player();
+    auto* afterHero    = afterSession->player();
+    CHECK(beforeWorld != nullptr && afterWorld != nullptr);
+    CHECK(beforeHero != nullptr && afterHero != nullptr);
+    if(beforeWorld == nullptr || afterWorld == nullptr || beforeHero == nullptr || afterHero == nullptr)
+      return;
+
+    auto* beforeWs = beforeWorld->sound();
+    auto* afterWs  = afterWorld->sound();
+    configureHeadlessCamera(*beforeSession, camPosA);
+    configureHeadlessCamera(*afterSession, camPosA);
+    beforeSession->tick(16);
+    afterSession->tick(16);
+
+    BaselineWorldSoundOracle oracle;
+    for(size_t i = 0; i < kN; ++i) {
+      asset::VSound vob{};
+      if(i < kSparseActive) {
+        vob = makeSoundVob("BENCH_ACT_" + std::to_string(i), "TEST_LOOP_100MS.WAV",
+                           camPosA, 2500.f, asset::SoundMode::LOOP, true);
+        } else if(i == kSparseActive) {
+        vob = makeSoundVob("SND_BENCH_REACTIVATE", "TEST_0MS.WAV",
+                           camPosA, 2500.f, asset::SoundMode::ONCE, true);
+        } else if(i < 2000) {
+        vob = makeSoundVob("BENCH_ONESHOT_" + std::to_string(i), "TEST_0MS.WAV",
+                           camPosA, 2500.f, asset::SoundMode::ONCE, true);
+        } else {
+        vob = makeSoundVob("BENCH_IDLE_" + std::to_string(i), "TEST_0MS.WAV",
+                           camPosA, 2500.f, asset::SoundMode::ONCE, false);
+        }
+      oracle.addSound(vob);
+      afterWs->addSound(vob);
+      if(i < kSparseActive)
+        beforeWs->addSound(vob);
+      }
+
+    // Warm the 32 active loops on beforeWs so beforeWs->effect matches afterWs->effect (size 32).
+    for(size_t step = 0; step < 20; ++step)
+      beforeWs->tick(*beforeHero);
+    CHECK(WorldSoundContract::effect(*beforeWs).size() == kSparseActive);
+
+    // Drain all lazy pending[0] slots (loadsLeft = 2/tick -> ~2000 ticks) until only K=32 active remain.
+    for(size_t step = 0; step < 2100 && !WorldSoundContract::activeWorldEff(*afterWs).empty(); ++step) {
+      oracle.tick(camPosA, afterWorld->tickCount(), afterWorld->time(), true);
+      afterWs->tick(*afterHero);
+      if(WorldSoundContract::activeWorldEff(*afterWs).size() == kSparseActive &&
+         oracle.effectCount() == kSparseActive &&
+         WorldSoundContract::effect(*afterWs).size() == kSparseActive)
+        break;
+      }
+
+    // Verify both before and after have settled to K = 32 active loops + 3,968 retired/untriggered VOBs.
+    CHECK(oracle.worldEffCount() == kN);
+    CHECK(oracle.effectCount() == kSparseActive);
+    CHECK(WorldSoundContract::activeWorldEff(*afterWs).size() == kSparseActive);
+    CHECK(WorldSoundContract::effect(*afterWs).size() == kSparseActive);
+
+    const TriggerEvent trigEvt("SND_BENCH_REACTIVATE", "BENCH_SRC", TriggerEvent::T_Trigger);
+
+    // Warmup.
+    for(size_t r = 0; r < kWarmupRounds; ++r) {
+      const Tempest::Vec3& cam = ((r & 1u) == 0u) ? camPosB : camPosA;
+      configureHeadlessCamera(*beforeSession, cam);
+      configureHeadlessCamera(*afterSession, cam);
+
+      const size_t bvMove = oracle.benchTickWithHost(*beforeWs, *beforeHero, beforeWorld->tickCount(), beforeWorld->time());
+      afterWs->tick(*afterHero);
+      const size_t avMove = WorldSoundContract::lastTickWorldEffVisited(*afterWs);
+      CHECK(bvMove >= kN);
+      CHECK(avMove <= 64);
+
+      const auto [bOk, bTrigVis] = oracle.execTriggerEvent(trigEvt);
+      const size_t bvTrig        = oracle.benchTickWithHost(*beforeWs, *beforeHero, beforeWorld->tickCount(), beforeWorld->time());
+      const bool   aOk           = afterWs->execTriggerEvent(trigEvt);
+      const size_t aTrigVis      = WorldSoundContract::lastExecTriggerVisited(*afterWs);
+      afterWs->tick(*afterHero);
+      const size_t avTrig        = WorldSoundContract::lastTickWorldEffVisited(*afterWs);
+      CHECK(bOk && aOk);
+      CHECK(bTrigVis == kN && aTrigVis == 1);
+      CHECK(bvTrig >= kN);
+      CHECK(avTrig <= 4u * (kSparseActive + 1u));
+      }
+
+    std::vector<double> beforeUs;
+    std::vector<double> afterUs;
+    beforeUs.reserve(kBenchRounds);
+    afterUs.reserve(kBenchRounds);
+
+    size_t lastBeforeMoveVis = 0;
+    size_t lastAfterMoveVis  = 0;
+    size_t lastBeforeTrigVis = 0;
+    size_t lastAfterTrigVis  = 0;
+    size_t lastBeforeExecVis = 0;
+    size_t lastAfterExecVis  = 0;
+
+    for(size_t r = 0; r < kBenchRounds; ++r) {
+      const Tempest::Vec3& cam = ((r & 1u) == 0u) ? camPosB : camPosA;
+
+      auto runBefore = [&]() {
+        configureHeadlessCamera(*beforeSession, cam);
+        const auto t0 = Clock::now();
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const size_t bvMove        = oracle.benchTickWithHost(*beforeWs, *beforeHero, beforeWorld->tickCount(), beforeWorld->time());
+        const auto [ok, bExecVis]  = oracle.execTriggerEvent(trigEvt);
+        const size_t bvTrig        = oracle.benchTickWithHost(*beforeWs, *beforeHero, beforeWorld->tickCount(), beforeWorld->time());
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const auto t1 = Clock::now();
+
+        lastBeforeMoveVis = bvMove;
+        lastBeforeExecVis = bExecVis;
+        lastBeforeTrigVis = bvTrig;
+        g_benchSink       = bvMove + bExecVis + bvTrig;
+        CHECK(ok);
+        CHECK(bvMove >= kN);
+        CHECK(bExecVis == kN);
+        CHECK(bvTrig >= kN);
+        beforeUs.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
+        };
+
+      auto runAfter = [&]() {
+        configureHeadlessCamera(*afterSession, cam);
+        const auto t0 = Clock::now();
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        afterWs->tick(*afterHero);
+        const size_t avMove   = WorldSoundContract::lastTickWorldEffVisited(*afterWs);
+        const bool   ok       = afterWs->execTriggerEvent(trigEvt);
+        const size_t aExecVis = WorldSoundContract::lastExecTriggerVisited(*afterWs);
+        afterWs->tick(*afterHero);
+        const size_t avTrig   = WorldSoundContract::lastTickWorldEffVisited(*afterWs);
+        std::atomic_signal_fence(std::memory_order_acq_rel);
+        const auto t1 = Clock::now();
+
+        lastAfterMoveVis = avMove;
+        lastAfterExecVis = aExecVis;
+        lastAfterTrigVis = avTrig;
+        g_benchSink      = avMove + aExecVis + avTrig;
+        CHECK(ok);
+        CHECK(avMove <= 64);
+        CHECK(aExecVis == 1);
+        CHECK(avTrig <= 4u * (kSparseActive + 1u));
+        afterUs.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
+        };
+
+      if((r & 1u) == 0u) {
+        runBefore();
+        runAfter();
+        } else {
+        runAfter();
+        runBefore();
+        }
+      }
+
+    const TimingStats bStats = summarizeTimings(beforeUs);
+    const TimingStats aStats = summarizeTimings(afterUs);
+    CHECK(lastBeforeMoveVis >= kN);
+    CHECK(lastAfterMoveVis <= 64);
+    CHECK(lastBeforeExecVis == kN);
+    CHECK(lastAfterExecVis == 1);
+    CHECK(lastAfterTrigVis <= 4u * (kSparseActive + 1u));
+
+    std::printf("BENCH worldeff_sparse N=%zu K=%zu rounds=%zu "
+                "before_visited=%zu before_exec_visited=%zu before_trig_visited=%zu "
+                "before_median_us=%.3f before_p95_us=%.3f before_total_ms=%.3f "
+                "after_visited=%zu after_exec_visited=%zu after_trig_visited=%zu "
+                "after_median_us=%.3f after_p95_us=%.3f after_total_ms=%.3f\n",
+                kN, kSparseActive, kBenchRounds,
+                lastBeforeMoveVis, lastBeforeExecVis, lastBeforeTrigVis,
+                bStats.medianUs, bStats.p95Us, bStats.totalMs,
+                lastAfterMoveVis,  lastAfterExecVis,  lastAfterTrigVis,
+                aStats.medianUs, aStats.p95Us, aStats.totalMs);
+  }
+  }
+
+} // namespace
+
+int main() {
+  g_allocTracker.active = false;
+
+  const fs::path     repoRoot(MODKIT_REPO_ROOT);
+  const TempDirGuard tmpGuard{fs::temp_directory_path() / "gothic_world_sound_contract"};
+
+  try {
+    prepareStandalonePackage(repoRoot, tmpGuard.path);
+
+    const std::string gameArg = tmpGuard.path.string();
+    const std::string coreArg = (repoRoot / "assets" / "engine-core").string();
+    const char*       argv[]  = {
+      "gothic-world-sound-contract",
+      "--game", gameArg.c_str(),
+      "--engine-core", coreArg.c_str(),
+      "-nomenu",
+      "-nointro",
+      };
+
+    CommandLine cmd(int(sizeof(argv) / sizeof(argv[0])), argv);
+    CHECK(cmd.isStandaloneGame());
+    CHECK(cmd.rootPath().empty());
+
+    Resources resources;
+    Gothic    gothic;
+    gothic.setupGlobalScripts();
+    CHECK(gothic.isStandaloneGame());
+
+    testFreeSlotAndTickSlot(gothic);
+    testScopedAllocations(gothic);
+    testBaselineParityOracle(gothic);
+    testSaveLoadAndTeardown(gothic);
+    testPairedBenchmarks4k(gothic);
+    }
+  catch(const std::exception& e) {
+    std::fprintf(stderr, "UNCAUGHT EXCEPTION: %s\n", e.what());
+    ++failCount;
+    }
+
+  if(failCount != 0) {
+    std::fprintf(stderr, "gothic-world-sound-contract: %d failure(s)\n", failCount);
+    return 1;
+    }
+  std::printf("gothic-world-sound-contract: ALL PASSED\n");
+  return 0;
+  }
