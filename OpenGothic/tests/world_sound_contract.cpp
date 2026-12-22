@@ -190,6 +190,26 @@ struct WorldSoundContract final {
   static const std::vector<size_t>& activeWorldEff(const WorldSound& ws) noexcept { return ws.activeWorldEff; }
   static const std::vector<size_t>& nearbyWorldEff(const WorldSound& ws) noexcept { return ws.nearbyWorldEff; }
   static size_t reactivatedHead(const WorldSound& ws) noexcept { return ws.reactivatedHead; }
+  static size_t worldEffCount(const WorldSound& ws) noexcept { return ws.worldEff.size(); }
+  static bool worldEffInActiveList(const WorldSound& ws, size_t idx) noexcept {
+    return idx < ws.worldEff.size() ? ws.worldEff[idx].inActiveList : false;
+    }
+  static bool anyQueuedReactivate(const WorldSound& ws) noexcept {
+    for(const auto& w : ws.worldEff) {
+      if(w.queuedReactivate || w.nextReactivated != WorldSound::kInvalidIdx)
+        return true;
+      }
+    return false;
+    }
+  static size_t reactivatedListLength(const WorldSound& ws) noexcept {
+    size_t count = 0;
+    size_t cur   = ws.reactivatedHead;
+    while(cur != WorldSound::kInvalidIdx && count <= ws.worldEff.size()) {
+      ++count;
+      cur = ws.worldEff[cur].nextReactivated;
+      }
+    return count;
+    }
 
   static const Tempest::Vec3& cachedEffPos(const WorldSound& ws) noexcept { return ws.cachedEffPos; }
   static const Tempest::Vec3& plPos(const WorldSound& ws) noexcept { return ws.plPos; }
@@ -1816,6 +1836,150 @@ void testPairedBenchmarks4k(Gothic& gothic) {
   }
   }
 
+// ============================================================================
+// 6. Large Duplicate-Name Batch Reactivation Contract (sort + inplace_merge)
+// ============================================================================
+void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
+  using Clock = std::chrono::steady_clock;
+  constexpr size_t kDupCount        = 60000;
+  constexpr size_t kPreActiveStride = 1000;
+  const Tempest::Vec3 camOrigin{0.f, 200.f, 0.f};
+  const Tempest::Vec3 posOutOfRange{25000.f, 200.f, 0.f};
+
+  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+  CHECK(session->world() != nullptr);
+  CHECK(session->player() != nullptr);
+  auto* world = session->world();
+  auto* hero  = session->player();
+  if(world == nullptr || hero == nullptr)
+    return;
+
+  auto* wsound = world->sound();
+  CHECK(wsound != nullptr);
+  if(wsound == nullptr)
+    return;
+
+  Settings::setI("SOUND", "worldSounds", 1);
+  configureHeadlessCamera(*session, camOrigin);
+  session->tick(16);
+
+  // Index 0: inactive single VOB to exercise the 1-item lower_bound+insert fast path after the batch.
+  wsound->addSound(makeSoundVob("DUP_BATCH_SINGLE_FRONT", "", posOutOfRange, 2500.f,
+                                asset::SoundMode::ONCE, false));
+
+  // Interleave pre-active VOBs across the full index range with 60,000 inactive duplicate-name VOBs.
+  size_t preActiveCount = 0;
+  for(size_t d = 0; d <= kDupCount; ++d) {
+    if((d % kPreActiveStride) == 0) {
+      wsound->addSound(makeSoundVob("INTERLEAVED_ACT_" + std::to_string(d), "", posOutOfRange, 2500.f,
+                                    asset::SoundMode::LOOP, true));
+      ++preActiveCount;
+      }
+    if(d < kDupCount) {
+      wsound->addSound(makeSoundVob("DUP_BATCH_TARGET", "", posOutOfRange, 2500.f,
+                                    asset::SoundMode::ONCE, false));
+      }
+    }
+
+  const size_t totalVobs = 1u + preActiveCount + kDupCount;
+  CHECK(WorldSoundContract::worldEffCount(*wsound) == totalVobs);
+  CHECK(WorldSoundContract::activeWorldEff(*wsound).size() == preActiveCount);
+  CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
+
+  // Tick once so worldEffDirty clears and nextSoundUpdate is far ahead.
+  wsound->tick(*hero);
+  CHECK(WorldSoundContract::activeWorldEff(*wsound).size() == preActiveCount);
+  CHECK(world->tickCount() < WorldSoundContract::nextSoundUpdate(*wsound));
+
+  // Trigger all 60,000 duplicate-name VOBs (LIFO intrusive list ends up in descending order).
+  const TriggerEvent batchEvt("DUP_BATCH_TARGET", "DUP_SRC", TriggerEvent::T_Trigger);
+  CHECK(wsound->execTriggerEvent(batchEvt));
+  CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == kDupCount);
+  CHECK(WorldSoundContract::reactivatedHead(*wsound) != WorldSoundContract::invalidIdx());
+
+  // Re-triggering before tick() must be idempotent (no duplicate intrusive list nodes).
+  CHECK(wsound->execTriggerEvent(batchEvt));
+  CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == kDupCount);
+  CHECK(WorldSoundContract::reactivatedListLength(*wsound) == kDupCount);
+
+  // Drain + sort + inplace_merge must complete in sub-quadratic time and produce strictly sorted unique indices.
+  const auto t0 = Clock::now();
+  wsound->tick(*hero);
+  const auto t1 = Clock::now();
+  const double batchTickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+  CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
+  CHECK(!WorldSoundContract::anyQueuedReactivate(*wsound));
+
+  const auto& active = WorldSoundContract::activeWorldEff(*wsound);
+  CHECK(active.size() == preActiveCount + kDupCount);
+  CHECK(std::is_sorted(active.begin(), active.end()));
+  bool exactDenseRange = (active.size() == totalVobs - 1u);
+  if(exactDenseRange) {
+    for(size_t k = 0; k < active.size(); ++k) {
+      if(active[k] != k + 1u) {
+        exactDenseRange = false;
+        break;
+        }
+      }
+    }
+  CHECK(exactDenseRange);
+
+  bool inActiveFlagsOk = !WorldSoundContract::worldEffInActiveList(*wsound, 0u);
+  for(size_t idx = 1; idx < totalVobs && inActiveFlagsOk; ++idx) {
+    if(!WorldSoundContract::worldEffInActiveList(*wsound, idx))
+      inActiveFlagsOk = false;
+    }
+  CHECK(inActiveFlagsOk);
+  CHECK(WorldSoundContract::lastTickWorldEffVisited(*wsound) == kDupCount + active.size());
+  CHECK(batchTickMs < 5000.0);
+
+  // Subsequent 0-item tick must visit 0 worldEff entries with 0 heap allocations.
+  {
+    uint64_t allocCnt = 0, allocBytes = 0;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      wsound->tick(*hero);
+    }
+    CHECK(allocCnt == 0 && allocBytes == 0);
+    CHECK(WorldSoundContract::lastTickWorldEffVisited(*wsound) == 0);
+  }
+
+  // Subsequent 1-item reactivation (inserting index 0 at the front) uses the 0-alloc 1-item fast path.
+  CHECK(active.capacity() > active.size());
+  const TriggerEvent singleEvt("DUP_BATCH_SINGLE_FRONT", "DUP_SRC", TriggerEvent::T_Trigger);
+  CHECK(wsound->execTriggerEvent(singleEvt));
+  CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == 1);
+  CHECK(WorldSoundContract::reactivatedHead(*wsound) == 0u);
+  {
+    uint64_t allocCnt = 0, allocBytes = 0;
+    {
+      ScopedAllocCounter ac(allocCnt, allocBytes);
+      wsound->tick(*hero);
+    }
+    CHECK(allocCnt == 0 && allocBytes == 0);
+  }
+
+  CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
+  CHECK(!WorldSoundContract::anyQueuedReactivate(*wsound));
+  CHECK(active.size() == totalVobs);
+  CHECK(std::is_sorted(active.begin(), active.end()));
+  bool fullExactRange = (active.size() == totalVobs);
+  if(fullExactRange) {
+    for(size_t k = 0; k < active.size(); ++k) {
+      if(active[k] != k) {
+        fullExactRange = false;
+        break;
+        }
+      }
+    }
+  CHECK(fullExactRange);
+  CHECK(WorldSoundContract::worldEffInActiveList(*wsound, 0u));
+
+  std::printf("CONTRACT duplicate_batch N=%zu pre_active=%zu tick_ms=%.3f\n",
+              kDupCount, preActiveCount, batchTickMs);
+  }
+
 } // namespace
 
 int main() {
@@ -1851,6 +2015,7 @@ int main() {
     testBaselineParityOracle(gothic);
     testSaveLoadAndTeardown(gothic);
     testPairedBenchmarks4k(gothic);
+    testLargeDuplicateNameBatchReactivation(gothic);
     }
   catch(const std::exception& e) {
     std::fprintf(stderr, "UNCAUGHT EXCEPTION: %s\n", e.what());

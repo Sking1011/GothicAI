@@ -3,6 +3,7 @@
 
 #include <Tempest/SoundEffect>
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 
 #include "camera.h"
@@ -309,17 +310,39 @@ void WorldSound::tick(Npc& player) {
     }
   const bool worldSounds = worldSoundsEnabled;
 
-  while(reactivatedHead != kInvalidIdx) {
-    const size_t idx = reactivatedHead;
-    auto& w = worldEff[idx];
-    reactivatedHead = w.nextReactivated;
-    w.nextReactivated = kInvalidIdx;
-    w.queuedReactivate = false;
-    ++lastTickWorldEffVisited;
-    if(needsTick(w) && !w.inActiveList) {
-      auto it = std::lower_bound(activeWorldEff.begin(), activeWorldEff.end(), idx);
-      activeWorldEff.insert(it, idx);
-      w.inActiveList = true;
+  if(reactivatedHead != kInvalidIdx) {
+    if(worldEff[reactivatedHead].nextReactivated == kInvalidIdx) {
+      const size_t idx = reactivatedHead;
+      auto& w = worldEff[idx];
+      reactivatedHead    = kInvalidIdx;
+      w.nextReactivated  = kInvalidIdx;
+      w.queuedReactivate = false;
+      ++lastTickWorldEffVisited;
+      if(needsTick(w) && !w.inActiveList) {
+        auto it = std::lower_bound(activeWorldEff.begin(), activeWorldEff.end(), idx);
+        activeWorldEff.insert(it, idx);
+        w.inActiveList = true;
+        }
+      } else {
+      const size_t oldSize = activeWorldEff.size();
+      while(reactivatedHead != kInvalidIdx) {
+        const size_t idx = reactivatedHead;
+        auto& w = worldEff[idx];
+        reactivatedHead    = w.nextReactivated;
+        w.nextReactivated  = kInvalidIdx;
+        w.queuedReactivate = false;
+        ++lastTickWorldEffVisited;
+        if(needsTick(w) && !w.inActiveList) {
+          activeWorldEff.push_back(idx);
+          w.inActiveList = true;
+          }
+        }
+      if(activeWorldEff.size() > oldSize) {
+        const auto mid = activeWorldEff.begin() + static_cast<std::ptrdiff_t>(oldSize);
+        std::sort(mid, activeWorldEff.end());
+        if(oldSize > 0)
+          std::inplace_merge(activeWorldEff.begin(), mid, activeWorldEff.end());
+        }
       }
     }
 
