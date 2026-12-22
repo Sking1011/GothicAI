@@ -546,6 +546,13 @@ if(UNIX)
   add_executable(gothic-elemental-test EXCLUDE_FROM_ALL tests/elemental_field_test.cpp)
   target_link_libraries(gothic-elemental-test PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-elemental-test PRIVATE -Wall -Wconversion -Werror)
+  # ElementalField flat open-addressed storage, persistent scratch buffers, fast radius reject, zero-alloc invariants, 1-to-1 baseline parity & paired A/B/B/A microbenchmarks; CPU only.
+  add_executable(gothic-elemental-perf-contract EXCLUDE_FROM_ALL tests/elemental_field_perf_contract.cpp)
+  target_link_libraries(gothic-elemental-perf-contract PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-elemental-perf-contract PRIVATE -Wall -Wconversion -Werror)
+  add_custom_target(check-elemental-perf
+    COMMAND $<TARGET_FILE:gothic-elemental-perf-contract>
+    DEPENDS gothic-elemental-perf-contract USES_TERMINAL)
   # Windows that glow at night (graphics/windowglow.h) and the house they go out with (graphics/houselights.h); CPU only.
   add_executable(gothic-window-glow-test EXCLUDE_FROM_ALL tests/window_glow_test.cpp)
   target_link_libraries(gothic-window-glow-test PRIVATE OpenGothic AiBridge)
