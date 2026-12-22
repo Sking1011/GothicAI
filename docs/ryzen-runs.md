@@ -104,6 +104,8 @@ py -3 scripts/ryzen_win.py vanilla-line --new-game
   `current` pointer under `OPENGOTHIC_BASE_CACHE` or the default cache.
   `--base` or `OPENGOTHIC_BASE` selects a prepared base explicitly.
   Missing resources or incompatible data stop the run before queue submission.
+  The queued job uses the selected base. Both the server and game write their
+  installation pointers under `run/base-cache/`, leaving the user's selection intact.
 - Use `--new-game` for a fresh game or `--save-file PATH` to copy a save into
   the run. Without either option, an empty `SAVE` starts a new game, a path
   selects a fixture and an unset `SAVE` selects slot 1 next to the common `.git`.

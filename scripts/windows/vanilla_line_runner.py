@@ -484,10 +484,16 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
             "data": str(data_dir),
         },
     }
+    # BaseStore updates the installation's current pointer even for an explicit base.
+    base_env = {
+        "OPENGOTHIC_BASE": info["base"],
+        "OPENGOTHIC_BASE_CACHE": str(run_dir / "base-cache"),
+        "OPENGOTHIC_BASE_STORE": "",
+    }
     try:
         server_env = _child_env({
+            **base_env,
             "GOTHIC_DIR": info["game_dir"],
-            "OPENGOTHIC_BASE": info["base"],
             "GOTHIC_AI_DATA": str(data_dir),
             "STORYGRAPH_TOOL": info["storygraph_tool"],
         })
@@ -506,8 +512,8 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
                 raise RuntimeError("server did not listen within 45s")
             raise RuntimeError(f"server exited before listening with code {server_proc.returncode}")
         game_env = _child_env({
+            **base_env,
             "GOTHIC_AI_URL": f"ws://127.0.0.1:{port}",
-            "OPENGOTHIC_BASE": info["base"],
             "OPENGOTHIC_FPS_LOG": "1",
             "ALSOFT_DRIVERS": "null",
             "TEMPEST_WINDOW_SIZE": "640x360",
