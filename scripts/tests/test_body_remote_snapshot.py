@@ -1,7 +1,6 @@
 """Queued remote body runs execute their archive even after another sync/build."""
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,11 @@ import tarfile
 import time
 
 import pytest
+
+if os.name != "nt":
+    import fcntl
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="Bash launchers require inherited flock descriptors")
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]

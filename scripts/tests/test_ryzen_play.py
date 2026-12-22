@@ -1,5 +1,4 @@
 """Personal install/config and queue boundaries, without SSH or a real game."""
-import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -12,8 +11,13 @@ import tempfile
 import time
 import tomllib
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
+
+if os.name != "nt":
+    import fcntl
+
+requires_posix = unittest.skipIf(os.name == "nt", "Linux play installation uses flock and POSIX executables")
 
 
 def load(name, filename):
@@ -127,6 +131,7 @@ class RyzenPlayTests(unittest.TestCase):
                 "paths": {"game_home": "/personal/saves"},
             })
 
+    @requires_posix
     def test_prepare_keeps_build_and_all_uv_sync_inside_the_queue(self):
         repo = Path("/tmp/play")
         command = install.build_command("prepare-source")
@@ -218,6 +223,7 @@ class RyzenPlayTests(unittest.TestCase):
                                      next(arg for arg in command if arg.startswith("--rsync-path=")))
 
     @unittest.skipUnless(shutil.which("rsync"), "needs rsync")
+    @requires_posix
     def test_content_sync_filters_deletes_checksums_and_handles_missing_source(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -264,6 +270,7 @@ class RyzenPlayTests(unittest.TestCase):
                 install.sync_content()
                 self.assertEqual(list(incoming.iterdir()), [])
 
+    @requires_posix
     def test_remote_install_preserves_shared_queue_and_profile(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -352,6 +359,7 @@ class RyzenPlayTests(unittest.TestCase):
                 self.assertEqual((default / "other-session").read_text(), "untouched")
                 self.assertEqual([(path.read_bytes(), path.stat().st_mtime_ns) for path in (queue, profile)], before)
 
+    @requires_posix
     def test_remote_install_requires_interactive_queue_before_git(self):
         for queue_source in (None, "#!/bin/sh\nprintf '%s\\n' '--display'\n", "#!/bin/sh\nexit 1\n"):
             with self.subTest(queue_source=queue_source), tempfile.TemporaryDirectory() as directory:
@@ -376,6 +384,7 @@ class RyzenPlayTests(unittest.TestCase):
                     build.assert_not_called()
                 self.assertFalse((home / "gothic-ai/play").exists())
 
+    @requires_posix
     def test_update_refuses_active_session_before_touching_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -404,6 +413,7 @@ class RyzenPlayTests(unittest.TestCase):
             self.assertEqual((incoming / "new-file").read_text(), "waiting")
             self.assertFalse(content.with_name("play-content.old").exists())
 
+    @requires_posix
     def test_status_reads_commits_build_and_report_without_fetch_writes_or_lock(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -484,11 +494,13 @@ class RyzenPlayTests(unittest.TestCase):
                         play_git(repo, "update-ref", "-d", "refs/remotes/origin/main")
                     result = subprocess.run(
                         [install.sys.executable, install.__file__, "__status"],
-                        env={**os.environ, "HOME": str(home)}, capture_output=True, text=True, timeout=10)
+                        env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)},
+                        capture_output=True, text=True, timeout=10)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, "")
                     self.assertIn("ryzen-play:", result.stderr)
 
+    @requires_posix
     def test_auto_update_skips_current_head_and_busy_installation(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -525,6 +537,7 @@ class RyzenPlayTests(unittest.TestCase):
         probe = "import select, sys; sys.exit(bool(select.select([sys.stdin], [], [], 0)[0]))"
         self.assertEqual(install.owned_process([install.sys.executable, "-c", probe], keep_stdin=True), 0)
 
+    @requires_posix
     def test_auto_update_rolls_back_once_and_keeps_content_and_settings(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -653,6 +666,7 @@ class RyzenPlayTests(unittest.TestCase):
             for path in protected:
                 self.assertEqual(list(path.parent.iterdir()), [path])
 
+    @requires_posix
     def test_auto_update_recovers_interrupted_build_and_failed_rollback(self):
         for failure in ("terminated", "rollback_failed"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
@@ -760,6 +774,7 @@ with patch.object(Path, "home", return_value=Path(sys.argv[2])):
                     self.assertEqual(install.auto_update(str(upstream)), 0)
                     self.assertEqual(queued.call_count, 2)
 
+    @requires_posix
     def test_auto_update_ignores_stale_report_after_manual_update(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -822,7 +837,7 @@ with patch.object(Path, "home", return_value=Path(sys.argv[2])):
                 timer = units / "gothic-play-update.timer"
                 self.assertIn("ExecStart=/usr/bin/python3 %h/gothic-ai/play/scripts/ryzen-play.sh __auto",
                               service.read_text())
-                self.assertIn(str(upstream), service.read_text())
+                self.assertIn(json.dumps(str(upstream).replace("%", "%%")), service.read_text())
                 self.assertIn("OnCalendar=*:0/15\n", timer.read_text())
                 self.assertIn("Persistent=true\n", timer.read_text())
                 self.assertEqual({path.name for path in units.iterdir()}, {service.name, timer.name})
@@ -901,12 +916,13 @@ with patch.object(Path, "home", return_value=Path(sys.argv[2])):
                     self.assertFalse((home / ".local").exists())
 
     def test_desktop_opens_visible_terminal_with_game_icon(self):
-        entry = install.desktop_entry(Path("/home/player/gothic-ai/play"))
+        entry = install.desktop_entry(PurePosixPath("/home/player/gothic-ai/play"))
         self.assertIn("Name=Gothic AI\n", entry)
         self.assertIn("Exec=ptyxis --new-window", entry)
         self.assertIn("scripts/ryzen-play-session.sh", entry)
         self.assertIn("Icon=/home/player/gothic-ai/play/launcher/app/src-tauri/icons/128x128.png", entry)
 
+    @requires_posix
     def test_desktop_uses_window_only_after_a_successful_executable_build(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory) / "play"

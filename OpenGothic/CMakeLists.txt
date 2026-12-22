@@ -980,6 +980,16 @@ endif()
   add_executable(gothic-worlddata-contract EXCLUDE_FROM_ALL tests/worlddata_contract.cpp)
   target_link_libraries(gothic-worlddata-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   target_include_directories(gothic-worlddata-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  # Asset-free WorldData::read / parseZen & gothicglb::utf8ToBytes parity, error-parity, allocation & A/B/B/A benchmark contract.
+  add_executable(gothic-worlddata-read-contract EXCLUDE_FROM_ALL tests/worlddata_read_contract.cpp)
+  target_link_libraries(gothic-worlddata-read-contract PRIVATE gothic-base-runtime)
+  target_include_directories(gothic-worlddata-read-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-worlddata-read-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-worlddata-read
+    COMMAND $<TARGET_FILE:gothic-worlddata-read-contract>
+    DEPENDS gothic-worlddata-read-contract USES_TERMINAL)
   add_executable(gothic-wayheights-contract EXCLUDE_FROM_ALL tests/wayheights_contract.cpp)
   target_link_libraries(gothic-wayheights-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   add_executable(gothic-settings-test EXCLUDE_FROM_ALL tests/settings_test.cpp)
@@ -1100,6 +1110,16 @@ endif()
         ${CMAKE_CURRENT_BINARY_DIR}/motionmatch-fixture/locomatch.parkourclips
       DEPENDS gothic-motionmatch-contract USES_TERMINAL)
   endif()
+  # Shared MotionMatchBank::SkeletonMap cache on Skeleton + O((N + J) log N) cold binding: footprint, 0-alloc invariants, sharing, ABA-safety, LRU eviction, concurrency, parity & 1k/10k benchmarks; no game data.
+  add_executable(gothic-motionmatch-cache-contract EXCLUDE_FROM_ALL tests/motionmatch_cache_contract.cpp)
+  target_link_libraries(gothic-motionmatch-cache-contract PRIVATE engine-platform)
+  target_include_directories(gothic-motionmatch-cache-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-motionmatch-cache-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-motionmatch-cache
+    COMMAND $<TARGET_FILE:gothic-motionmatch-cache-contract>
+    DEPENDS gothic-motionmatch-cache-contract USES_TERMINAL)
   add_executable(gothic-physics-handoff-contract EXCLUDE_FROM_ALL tests/physics_handoff_contract.cpp)
   target_link_libraries(gothic-physics-handoff-contract PRIVATE engine-platform)
   target_include_directories(gothic-physics-handoff-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
@@ -1152,6 +1172,15 @@ endif()
   add_custom_target(check-hitzones-shared-cache
     COMMAND $<TARGET_FILE:gothic-hitzones-shared-cache-contract>
     DEPENDS gothic-hitzones-shared-cache-contract USES_TERMINAL)
+  # ProtoMesh VertIdIndex morph remap, move-based shapeOfAttach, uint8_t occupancy & O(N+A) bindAttachIds contract + paired A/B/B/A microbenchmarks; no game data.
+  add_executable(gothic-protomesh-contract EXCLUDE_FROM_ALL tests/protomesh_contract.cpp)
+  target_link_libraries(gothic-protomesh-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-protomesh-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-protomesh
+    COMMAND $<TARGET_FILE:gothic-protomesh-contract>
+    DEPENDS gothic-protomesh-contract USES_TERMINAL)
   # Shared immutable Gaze::Rig, Flinch::Rig, Lean::Rig, Aim::Rig & QuiverHand::Rig on Skeleton: footprint, zero-alloc warm bind/copy/Pose rebind, concurrency, parity & paired latency; no game data.
   add_executable(gothic-small-rigs-contract EXCLUDE_FROM_ALL tests/small_rigs_contract.cpp)
   target_link_libraries(gothic-small-rigs-contract PRIVATE OpenGothic AiBridge)
@@ -1206,6 +1235,24 @@ endif()
   add_custom_target(check-pose-animblend-lazy
     COMMAND $<TARGET_FILE:gothic-pose-animblend-lazy-contract>
     DEPENDS gothic-pose-animblend-lazy-contract USES_TERMINAL)
+  # Zero-allocation Pose::combatLayerCount() / Pose::combatLayer(): bit-for-bit parity vs combatLayers(), caller equivalence, 0-alloc assertions & paired before/after benchmark; no game data.
+  add_executable(gothic-pose-combat-layers-contract EXCLUDE_FROM_ALL tests/pose_combat_layers_contract.cpp)
+  target_link_libraries(gothic-pose-combat-layers-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-pose-combat-layers-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-pose-combat-layers
+    COMMAND $<TARGET_FILE:gothic-pose-combat-layers-contract>
+    DEPENDS gothic-pose-combat-layers-contract USES_TERMINAL)
+  # Thread-safe O(1) Animation lookup indices (seqIndex/askIndex/aliasTargets) & zero-alloc AnimationSolver formatting; no game data.
+  add_executable(gothic-animation-lookup-contract EXCLUDE_FROM_ALL tests/animation_lookup_contract.cpp)
+  target_link_libraries(gothic-animation-lookup-contract PRIVATE engine-platform)
+  if(NOT MSVC)
+    target_compile_options(gothic-animation-lookup-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-animation-lookup
+    COMMAND $<TARGET_FILE:gothic-animation-lookup-contract>
+    DEPENDS gothic-animation-lookup-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
@@ -1238,6 +1285,17 @@ endif()
   add_custom_target(check-navigation-roads
     COMMAND $<TARGET_FILE:gothic-navigation-roads-contract>
     DEPENDS gothic-navigation-roads-contract USES_TERMINAL)
+  # KnownRoads SegmentCache, SearchScratch, bounded startCandidates & zero-alloc steady-state guidance contract, baseline parity & paired A/B/B/A microbenchmarks; no game data.
+  add_executable(gothic-knownroads-perf-contract EXCLUDE_FROM_ALL
+    tests/knownroads_perf_contract.cpp common/game/knownroads.cpp)
+  target_include_directories(gothic-knownroads-perf-contract PRIVATE
+    common lib/Tempest/Engine/include lib/Tempest/Engine)
+  if(NOT MSVC)
+    target_compile_options(gothic-knownroads-perf-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-knownroads-perf
+    COMMAND $<TARGET_FILE:gothic-knownroads-perf-contract>
+    DEPENDS gothic-knownroads-perf-contract USES_TERMINAL)
   add_executable(gothic-followtrail-contract EXCLUDE_FROM_ALL
     tests/followtrail_contract.cpp common/game/followtrail.cpp common/game/navigationpassage.cpp)
   target_include_directories(gothic-followtrail-contract PRIVATE
@@ -1351,6 +1409,17 @@ add_custom_target(check-world-deferred-anim
   COMMAND $<TARGET_FILE:gothic-world-deferred-anim-contract>
   DEPENDS gothic-world-deferred-anim-contract USES_TERMINAL)
 
+# WorldSound::tick() / execTriggerEvent() / Sound::Sound() active-slot & zero-alloc contract + 4k benchmarks (zero Gothic II files).
+add_executable(gothic-world-sound-contract EXCLUDE_FROM_ALL tests/world_sound_contract.cpp)
+target_link_libraries(gothic-world-sound-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-sound-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-sound-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-sound
+  COMMAND $<TARGET_FILE:gothic-world-sound-contract>
+  DEPENDS gothic-world-sound-contract USES_TERMINAL)
+
 # WorldObjects::npcId save-only index contract, equivalence check & small/1k/10k benchmarks (zero Gothic II files).
 add_executable(gothic-world-npcid-contract EXCLUDE_FROM_ALL tests/world_npcid_contract.cpp)
 target_link_libraries(gothic-world-npcid-contract PRIVATE OpenGothic AiBridge)
@@ -1361,6 +1430,17 @@ endif()
 add_custom_target(check-world-npcid
   COMMAND $<TARGET_FILE:gothic-world-npcid-contract>
   DEPENDS gothic-world-npcid-contract USES_TERMINAL)
+
+# WorldObjects::mobsiId save-only index & nullptr fast-path contract, parity check & 64/1k/10k benchmarks (zero Gothic II files).
+add_executable(gothic-world-mobsiid-contract EXCLUDE_FROM_ALL tests/world_mobsiid_contract.cpp)
+target_link_libraries(gothic-world-mobsiid-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-mobsiid-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-mobsiid-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-mobsiid
+  COMMAND $<TARGET_FILE:gothic-world-mobsiid-contract>
+  DEPENDS gothic-world-mobsiid-contract USES_TERMINAL)
 
 # WorldObjects::onItemRemoved O(K)/O(1)-empty tracked-NPC contract & small/10k+ CI benchmark (zero Gothic II files).
 add_executable(gothic-world-item-removed-contract EXCLUDE_FROM_ALL tests/world_item_removed_contract.cpp)
@@ -1405,6 +1485,39 @@ endif()
 add_custom_target(check-world-spaceindex
   COMMAND $<TARGET_FILE:gothic-world-spaceindex-contract>
   DEPENDS gothic-world-spaceindex-contract USES_TERMINAL)
+
+# Lazy Inventory::EquipState & ExtraSlots: footprint, 0-alloc empty/container/unequipped/monster invariants, move safety, save parity & 1k/10k benchmarks; no Gothic II data.
+add_executable(gothic-inventory-lazy-contract EXCLUDE_FROM_ALL tests/inventory_lazy_contract.cpp)
+target_link_libraries(gothic-inventory-lazy-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-inventory-lazy-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-inventory-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-inventory-lazy
+  COMMAND $<TARGET_FILE:gothic-inventory-lazy-contract>
+  DEPENDS gothic-inventory-lazy-contract USES_TERMINAL)
+
+# WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
+add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
+target_link_libraries(gothic-world-waymatrix-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-waymatrix-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-waymatrix-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-waymatrix
+  COMMAND $<TARGET_FILE:gothic-world-waymatrix-contract>
+  DEPENDS gothic-world-waymatrix-contract USES_TERMINAL)
+
+# NpcLogicalState compact layout, SpeedMap, admit() fast-path, settled() ordering, single-pass scheduleLayer() parity & 1k/10k benchmarks (zero Gothic II files).
+add_executable(gothic-npc-logical-state-contract EXCLUDE_FROM_ALL tests/npc_logical_state_contract.cpp)
+target_link_libraries(gothic-npc-logical-state-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-npc-logical-state-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-npc-logical-state-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-npc-logical-state
+  COMMAND $<TARGET_FILE:gothic-npc-logical-state-contract>
+  DEPENDS gothic-npc-logical-state-contract USES_TERMINAL)
 
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
@@ -1580,4 +1693,12 @@ include(cmake/EngineLayerGuard.cmake)
 include(cmake/EnginePlatform.cmake)
 # Society and Modkit Luau runtime belong to the RPG layer and the platform must not inherit them.
 include(cmake/EngineRpg.cmake)
+if(TEMPEST_BUILD_AUDIO)
+  add_subdirectory(lib/opus)
+  if(TARGET engine-rpg)
+    target_link_libraries(engine-rpg PRIVATE music-opus)
+  else()
+    target_link_libraries(OpenGothic music-opus)
+  endif()
+endif()
 include(cmake/Island.cmake)

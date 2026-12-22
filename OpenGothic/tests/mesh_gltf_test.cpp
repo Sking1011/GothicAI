@@ -6,6 +6,7 @@
 #include "graphics/visualfx.h"
 #include "gltfmesh.h"
 #include "meshclusterlod.h"
+#include "graphics/clusterpagepool.h"
 #include "graphics/shaders.h"
 #include "graphics/meshlevels.h"
 #include "graphics/treeboughasset.h"
@@ -1946,28 +1947,54 @@ void clusterHierarchyCases(const Fixture& fixture) {
     auto stale = graphBytes;
     stale.at(offset) ^= 1u;
     gothicglb::writeFile(dir/"stale.clod",stale.data(),stale.size());
-    require(!MeshClusterLod::read(staleGlb,bytes.size(),sourceCrc32,mesh,locked),
+    require(!MeshClusterLod::read(staleGlb,bytes.size(),sourceCrc32,mesh,locked) &&
+            !MeshClusterLod::readPagedMetadata(staleGlb,bytes.size(),sourceCrc32),
             "a different format, loader or builder version must invalidate the graph");
     }
 
-  const auto load = [&](bool clustered, size_t levels, float impostor) {
+  // What the page pool draws the paged mesh from: the root pages alone are resident in the visual.
+  const auto paged = MeshClusterLod::readPagedMetadata(glb,bytes.size(),sourceCrc32);
+  require(paged.has_value() && paged->clusterCount==graph.clusters.size() && paged->pages.size()>paged->rootPageCount,
+          "own mesh graph must provide streaming pages with the GLB key");
+  std::vector<uint32_t> maxClusters;
+  const auto rootClusters = ClusterPagePool::decodeRootProxyGraph(*paged,mesh.sub_meshes.size(),maxClusters).clusters.size();
+  require(rootClusters>0 && rootClusters<graph.clusters.size(),"root pages must hold a part of the graph");
+
+  enum class Draw { Plain, Flat, Paged }; // no graph, every cluster resident, pages of ClusterPagePool
+  const auto load = [&](Draw draw, size_t levels, float impostor) {
     Resources resources;
     fixture.mount();
     const auto* proto = Resources::loadMesh("own_mesh.3ds");
     require(proto!=nullptr && proto->attach.size()==1,"cluster fixture must load through Resources");
     const auto& render = proto->attach.front();
-    require(render.clusterLevels.empty()==!clustered && render.levels.size()==levels && render.impostor.px==impostor,
+    require(render.clusterLevels.empty()==(draw!=Draw::Flat) && (render.pagedAsset!=nullptr)==(draw==Draw::Paged) &&
+            render.levels.size()==levels && render.impostor.px==impostor,
             "only rigid static replacements without discrete levels may use a current graph");
-    if(clustered) {
-      require(render.clusterLevels.size()==render.meshletSpheres.size() &&
-              render.sub.front().rtLength<render.sub.front().iboLength && render.sub.front().rtLength>0,
-              "graphics must register every meshlet while rays reference only level zero");
+    const auto& sub = render.sub.front();
+    if(draw==Draw::Flat) {
+      require(render.clusterLevels.size()==graph.clusters.size() && render.clusterLevels.size()==render.meshletSpheres.size() &&
+              sub.rtLength<sub.iboLength && sub.rtLength>0,
+              "graphics must register every meshlet while rays reference only one cut of the graph");
+      }
+    if(draw==Draw::Paged) {
+      const auto& asset = *render.pagedAsset;
+      require(asset.clusterCount==graph.clusters.size() && asset.pageCount==paged->pages.size() &&
+              asset.rootPageCount==paged->rootPageCount && asset.submeshMaxClusters.size()==render.sub.size(),
+              "the page pool must register the whole graph");
+      require(render.meshletSpheres.size()==rootClusters && sub.iboLength==rootClusters*PackedMesh::MaxInd &&
+              sub.rtOffset==sub.iboOffset && sub.rtLength==sub.iboLength,
+              "a paged visual must keep only the root pages, and rays must reference all of them");
       }
     require(render.shape!=nullptr && !render.hullVertices.empty(),"clustered visuals must retain collision geometry");
     return render.hullVertices;
     };
   index("");
-  const auto clusteredHull = load(true,0,0);
+  const auto clusteredHull = load(Draw::Paged,0,0);
+  {
+    setenv("OPENGOTHIC_CLUSTER_STREAMING","0",1);
+    struct StreamingReset { ~StreamingReset() { unsetenv("OPENGOTHIC_CLUSTER_STREAMING"); } } reset;
+    require(load(Draw::Flat,0,0)==clusteredHull,"paged and resident clusters must use identical hull geometry");
+  }
   constexpr std::string_view name = "CLUSTER_MESH";
   const auto nameAt = std::search(bytes.begin(),bytes.end(),name.begin(),name.end());
   require(nameAt!=bytes.end(),"GLB fixture must contain its node name");
@@ -1980,7 +2007,7 @@ void clusterHierarchyCases(const Fixture& fixture) {
         ++rejected;
       });
     struct LogReset { ~LogReset() { Tempest::Log::setOutputCallback({}); } } reset;
-    require(load(false,0,0)==clusteredHull,"the clustered and ordinary visuals must use identical hull geometry");
+    require(load(Draw::Plain,0,0)==clusteredHull,"the clustered and ordinary visuals must use identical hull geometry");
     require(rejected==1,"a stale graph must log one rejection naming its visual");
   }
   *nameAt = 'C';
@@ -1989,11 +2016,11 @@ void clusterHierarchyCases(const Fixture& fixture) {
   glbFile(dir/"cluster-level.glb");
   const std::string levels = R"(,"levels":[{"glb":"test/cluster-level.glb","px":80})";
   index(levels+"]");
-  load(false,1,0);
+  load(Draw::Plain,1,0);
   const auto atlas = dir/"atlas.dds";
   alphaDdsFile(atlas,false,true,MeshLevels::ImpostorAtlasSize,MeshLevels::ImpostorMipCount);
   index(levels+","+impostorLevel()+"]");
-  load(false,1,49.f);
+  load(Draw::Plain,1,49.f);
   std::filesystem::remove(atlas);
   fixture.index();
   }
