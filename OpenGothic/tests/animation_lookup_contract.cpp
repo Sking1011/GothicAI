@@ -512,7 +512,7 @@ SyntheticFixture buildHumansLikeFixture() {
 
   // Synthetic filler sequences to reach 640+ total sequences
   int idx = 0;
-  while(fx.script.animations.size() + fx.script.combinations.size() < 560) {
+  while(fx.script.animations.size() + fx.script.combinations.size() < 565) {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "T_Synth_Fill_%03d", idx++);
     appendAnim(fx, buf, (idx % 3 == 0) ? "S_RUN" : "");
