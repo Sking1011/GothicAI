@@ -15,9 +15,82 @@
 #include "transend.h"
 #include "animsample.h"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <random>
 
 using namespace Tempest;
+
+namespace {
+
+uint64_t splitMix64(uint64_t x) noexcept {
+  x += 0x9e3779b97f4a7c15ull;
+  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+  x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+  return x ^ (x >> 31);
+  }
+
+uint64_t generateHashSeed(const void* self) {
+  std::random_device rd;
+  const uint64_t r0 = static_cast<uint64_t>(rd());
+  const uint64_t r1 = static_cast<uint64_t>(rd());
+  const uint64_t t  = static_cast<uint64_t>(
+      std::chrono::steady_clock::now().time_since_epoch().count());
+  const uint64_t p  = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(self));
+  uint64_t seed = splitMix64((r0 << 32) ^ r1 ^ t);
+  seed = splitMix64(seed ^ p);
+  if(seed == 0)
+    seed = 0x9e3779b97f4a7c15ull;
+  return seed;
+  }
+
+uint64_t keyedHash64(std::string_view sv, uint64_t seed) noexcept {
+  uint64_t h = seed ^ (static_cast<uint64_t>(sv.size()) * 0x9e3779b97f4a7c15ull);
+  const char* p = sv.data();
+  size_t len    = sv.size();
+  while(len >= 8) {
+    uint64_t w = 0;
+    std::memcpy(&w, p, sizeof(w));
+    h ^= w;
+    h *= 0xbf58476d1ce4e5b9ull;
+    h ^= h >> 31;
+    p += 8;
+    len -= 8;
+    }
+  if(len > 0) {
+    uint64_t tail = 0;
+    std::memcpy(&tail, p, len);
+    h ^= tail;
+    h *= 0xbf58476d1ce4e5b9ull;
+    }
+  h ^= h >> 33;
+  h *= 0xff51afd7ed558ccdull;
+  h ^= h >> 33;
+  h *= 0xc4ceb9fe1a85ec53ull;
+  h ^= h >> 33;
+  return h;
+  }
+
+size_t stringHeapBytes(const std::string& s) noexcept {
+  static const size_t ssoCap = std::string().capacity();
+  return s.capacity() > ssoCap ? (s.capacity() + 1) : 0;
+  }
+
+}
+
+size_t Animation::hashTableCapacity(size_t count) noexcept {
+  if(count == 0 || count > std::numeric_limits<size_t>::max() / 4 || count > MaxIndexedSequences)
+    return 0;
+  size_t cap = 16;
+  const size_t minCap = count * 2;
+  while(cap < minCap)
+    cap <<= 1;
+  return cap;
+  }
 
 static void setupTime(std::vector<uint64_t>& t0,const std::vector<int32_t>& inp,float fps){
   t0.resize(inp.size());
@@ -146,38 +219,88 @@ Animation::Animation(asset::ModelScript& p, std::string_view, const std::vector<
   }
 
 const Animation::Sequence* Animation::sequence(std::string_view name) const {
-  if(name.empty())
+  if(name.empty() || sequences.empty())
     return nullptr;
-  if(sqHot!=nullptr && sqHot->name==name)
-    return sqHot;
-  auto it = std::lower_bound(sequences.begin(),sequences.end(),name,[](const Sequence& s,std::string_view n){
-    return s.name<n;
-    });
-
-  if(it!=sequences.end() && it->name==name) {
-    sqHot = &(*it);
-    return &(*it);
+  if(!seqIndex.empty()) {
+    const uint64_t h64  = keyedHash64(name, hashSeed);
+    const uint32_t tag  = static_cast<uint32_t>(h64 >> 32);
+    const size_t   mask = seqIndex.size() - 1;
+    size_t         slot = static_cast<size_t>(h64) & mask;
+    for(size_t probe = 0; probe < MaxHashProbe; ++probe) {
+      const HashSlot s = seqIndex[slot];
+      if(s.index == EmptyIndex)
+        return nullptr;
+      if(s.hash == tag && sequences[s.index].name == name)
+        return &sequences[s.index];
+      slot = (slot + 1) & mask;
+      }
     }
+  auto it = std::lower_bound(sequences.begin(), sequences.end(), name,
+                             [](const Sequence& seq, std::string_view key) {
+                               return seq.name < key;
+                               });
+  if(it != sequences.end() && it->name == name)
+    return &(*it);
   return nullptr;
   }
 
 const Animation::Sequence *Animation::sequenceAsc(std::string_view name) const {
-  for(auto& i:sequences)
-    if(i.askName==name)
+  if(sequences.empty())
+    return nullptr;
+  if(!askIndex.empty()) {
+    const uint64_t h64  = keyedHash64(name, hashSeed);
+    const uint32_t tag  = static_cast<uint32_t>(h64 >> 32);
+    const size_t   mask = askIndex.size() - 1;
+    size_t         slot = static_cast<size_t>(h64) & mask;
+    for(size_t probe = 0; probe < MaxHashProbe; ++probe) {
+      const HashSlot s = askIndex[slot];
+      if(s.index == EmptyIndex)
+        return nullptr;
+      if(s.hash == tag && sequences[s.index].askName == name)
+        return &sequences[s.index];
+      slot = (slot + 1) & mask;
+      }
+    }
+  if(!askSorted.empty()) {
+    auto it = std::lower_bound(askSorted.begin(), askSorted.end(), name,
+                               [this](uint32_t idx, std::string_view key) {
+                                 return sequences[idx].askName < key;
+                                 });
+    if(it != askSorted.end() && sequences[*it].askName == name)
+      return &sequences[*it];
+    return nullptr;
+    }
+  for(const auto& i : sequences)
+    if(i.askName == name)
       return &i;
   return nullptr;
   }
 
 std::string_view Animation::aliasTarget(std::string_view aliasName) const {
-  if(aliasName.empty())
+  if(aliasName.empty() || aliasTargets.empty())
     return {};
+
+  auto lookup = [&](std::string_view key) -> std::string_view {
+    auto it = std::lower_bound(aliasTargets.begin(), aliasTargets.end(), key,
+                               [](const AliasEntry& entry, std::string_view k) {
+                                 return entry.alias < k;
+                               });
+    if(it != aliasTargets.end() && it->alias == key)
+      return it->target;
+    return {};
+    };
+
+  if(aliasName.size() <= 256) {
+    char upperBuf[256];
+    for(size_t i = 0; i < aliasName.size(); ++i)
+      upperBuf[i] = GothicText::asciiUpper(aliasName[i]);
+    return lookup(std::string_view(upperBuf, aliasName.size()));
+    }
+
   std::string upper(aliasName);
-  for(auto& c:upper)
+  for(auto& c : upper)
     c = GothicText::asciiUpper(c);
-  auto it = aliasTargets.find(upper);
-  if(it!=aliasTargets.end())
-    return it->second;
-  return {};
+  return lookup(upper);
   }
 
 void Animation::debug() const {
@@ -201,8 +324,133 @@ Animation::Sequence& Animation::loadMAN(const asset::MdsAnimation& hdr, std::str
   return ret;
   }
 
+void Animation::buildHashIndices(uint64_t seed, size_t maxProbe) {
+  hashSeed = seed;
+  seqIndex.clear();
+  askIndex.clear();
+  askSorted.clear();
+  if(sequences.empty())
+    return;
+
+  auto hasRunAtLeast = [maxProbe](const std::vector<HashSlot>& table) noexcept -> bool {
+    const size_t cap = table.size();
+    if(cap == 0)
+      return false;
+    if(maxProbe == 0)
+      return true;
+    size_t firstEmpty = cap;
+    for(size_t i = 0; i < cap; ++i) {
+      if(table[i].index == EmptyIndex) {
+        firstEmpty = i;
+        break;
+        }
+      }
+    if(firstEmpty == cap)
+      return cap >= maxProbe;
+    const size_t mask = cap - 1;
+    size_t       idx  = firstEmpty;
+    size_t       run  = 0;
+    for(size_t step = 0; step < cap; ++step) {
+      idx = (idx + 1) & mask;
+      if(table[idx].index != EmptyIndex) {
+        ++run;
+        if(run >= maxProbe)
+          return true;
+        } else {
+        run = 0;
+        }
+      }
+    return false;
+    };
+
+  const size_t n   = std::min<size_t>(sequences.size(), static_cast<size_t>(EmptyIndex));
+  const size_t cap = hashTableCapacity(sequences.size());
+  if(cap > 0 && maxProbe > 0) {
+    const size_t mask = cap - 1;
+
+    seqIndex.assign(cap, HashSlot{});
+    bool seqOverflow = false;
+    for(size_t i = 0; i < n && !seqOverflow; ++i) {
+      const auto& sq = sequences[i];
+      if(sq.name.empty())
+        continue;
+      const uint64_t h64    = keyedHash64(sq.name, seed);
+      const uint32_t tag    = static_cast<uint32_t>(h64 >> 32);
+      size_t         slot   = static_cast<size_t>(h64) & mask;
+      bool           placed = false;
+      for(size_t probe = 0; probe < maxProbe; ++probe) {
+        if(seqIndex[slot].index == EmptyIndex) {
+          seqIndex[slot].hash  = tag;
+          seqIndex[slot].index = static_cast<uint32_t>(i);
+          placed = true;
+          break;
+          }
+        if(seqIndex[slot].hash == tag && sequences[seqIndex[slot].index].name == sq.name) {
+          placed = true;
+          break;
+          }
+        slot = (slot + 1) & mask;
+        }
+      if(!placed)
+        seqOverflow = true;
+      }
+    if(seqOverflow || hasRunAtLeast(seqIndex))
+      std::vector<HashSlot>().swap(seqIndex);
+
+    askIndex.assign(cap, HashSlot{});
+    bool askOverflow = false;
+    for(size_t i = 0; i < n && !askOverflow; ++i) {
+      const auto&    sq     = sequences[i];
+      const uint64_t h64    = keyedHash64(sq.askName, seed);
+      const uint32_t tag    = static_cast<uint32_t>(h64 >> 32);
+      size_t         slot   = static_cast<size_t>(h64) & mask;
+      bool           placed = false;
+      for(size_t probe = 0; probe < maxProbe; ++probe) {
+        if(askIndex[slot].index == EmptyIndex) {
+          askIndex[slot].hash  = tag;
+          askIndex[slot].index = static_cast<uint32_t>(i);
+          placed = true;
+          break;
+          }
+        if(askIndex[slot].hash == tag && sequences[askIndex[slot].index].askName == sq.askName) {
+          placed = true;
+          break;
+          }
+        slot = (slot + 1) & mask;
+        }
+      if(!placed)
+        askOverflow = true;
+      }
+    if(askOverflow || hasRunAtLeast(askIndex))
+      std::vector<HashSlot>().swap(askIndex);
+    }
+
+  if(askIndex.empty()) {
+    askSorted.resize(n);
+    for(size_t i = 0; i < n; ++i)
+      askSorted[i] = static_cast<uint32_t>(i);
+    std::sort(askSorted.begin(), askSorted.end(), [this](uint32_t a, uint32_t b) {
+      const auto& sa = sequences[a].askName;
+      const auto& sb = sequences[b].askName;
+      if(sa != sb)
+        return sa < sb;
+      return a < b;
+      });
+    size_t out = 0;
+    for(size_t i = 0; i < askSorted.size(); ++i) {
+      if(out > 0 && sequences[askSorted[out - 1]].askName == sequences[askSorted[i]].askName)
+        continue;
+      askSorted[out++] = askSorted[i];
+      }
+    askSorted.resize(out);
+    }
+  }
+
 void Animation::setupIndex() {
   aliasTargets.clear();
+  seqIndex.clear();
+  askIndex.clear();
+  askSorted.clear();
   for(auto& sq:sequences)
     sq.data->setupEvents(sq.data->fpsRate);
 
@@ -234,11 +482,27 @@ void Animation::setupIndex() {
       std::string upperTarget = targetName;
       for(auto& c:upperTarget)
         c = GothicText::asciiUpper(c);
-      aliasTargets[std::move(upperAlias)] = std::move(upperTarget);
+      aliasTargets.push_back(AliasEntry{std::move(upperAlias), std::move(upperTarget)});
       }
     sequences.emplace_back(std::move(ani));
     }
   ref.clear();
+
+  if(!aliasTargets.empty()) {
+    std::stable_sort(aliasTargets.begin(), aliasTargets.end(),
+                     [](const AliasEntry& a, const AliasEntry& b) {
+                       return a.alias < b.alias;
+                     });
+    size_t out = 0;
+    for(size_t i = 0; i < aliasTargets.size(); ++i) {
+      if(i + 1 < aliasTargets.size() && aliasTargets[i].alias == aliasTargets[i + 1].alias)
+        continue;
+      if(out != i)
+        aliasTargets[out] = std::move(aliasTargets[i]);
+      ++out;
+      }
+    aliasTargets.resize(out);
+    }
 
   for(auto& sq:sequences) {
     for(auto& i:sq.name)
@@ -264,6 +528,9 @@ void Animation::setupIndex() {
   std::sort(sequences.begin(),sequences.end(),[](const Sequence& a,const Sequence& b){
     return a.name<b.name;
     });
+
+  hashSeed = generateHashSeed(this);
+  buildHashIndices(hashSeed, MaxHashProbe);
 
   for(auto& s:sequences) {
     if(s.comb.size()==0)
@@ -927,11 +1194,27 @@ void Animation::AnimData::setupEvents(float fpsRate) {
 
 
 size_t Animation::probeCpuBytes() const {
-  size_t bytes=sizeof(*this)+sequences.capacity()*sizeof(Sequence)+ref.capacity()*sizeof(ref[0])+mesh.capacity()*sizeof(mesh[0]);
+  size_t bytes = sizeof(*this) +
+                 sequences.capacity() * sizeof(Sequence) +
+                 seqIndex.capacity() * sizeof(HashSlot) +
+                 askIndex.capacity() * sizeof(HashSlot) +
+                 askSorted.capacity() * sizeof(uint32_t) +
+                 ref.capacity() * sizeof(ref[0]) +
+                 aliasTargets.capacity() * sizeof(AliasEntry) +
+                 mesh.capacity() * sizeof(mesh[0]) +
+                 stringHeapBytes(meshDef.name);
+  for(const auto& m : mesh)
+    bytes += stringHeapBytes(m);
+  for(const auto& ae : aliasTargets)
+    bytes += stringHeapBytes(ae.alias) + stringHeapBytes(ae.target);
   std::unordered_set<const AnimData*> seen;
   std::unordered_set<const XsomaClipData*> seenXsoma;
   for(const auto& sq:sequences) {
-    bytes+=sq.comb.capacity()*sizeof(sq.comb[0])+sq.stemKey.capacity();
+    bytes += sq.comb.capacity() * sizeof(sq.comb[0]) +
+             stringHeapBytes(sq.name) +
+             stringHeapBytes(sq.askName) +
+             stringHeapBytes(sq.stemKey) +
+             stringHeapBytes(sq.next);
     if(sq.xsoma && seenXsoma.insert(sq.xsoma.get()).second) {
       const auto& x = *sq.xsoma;
       bytes += sizeof(x) + x.xsomaNodeIndex.capacity()*sizeof(x.xsomaNodeIndex[0]) +
