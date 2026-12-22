@@ -10,6 +10,7 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include <stdint.h>
 #define OV_EXCLUDE_STATIC_CALLBACKS
 #include <minivorbis/minivorbis.h>
+#include <opusfile.h>
 #endif
 
 using namespace Tempest;
@@ -351,6 +353,53 @@ struct WavStream final : StreamMusicProvider::TrackStream {
   };
 
 #ifdef TEMPEST_BUILD_AUDIO
+struct OpusStream final : StreamMusicProvider::TrackStream {
+  std::unique_ptr<OggOpusFile, decltype(&op_free)> file{nullptr, op_free};
+  // The mixer resamples one source frame at a time. Decode a block per call to opusfile.
+  std::array<int16_t, 960*2> pcm;
+  size_t next = 0, count = 0;
+
+  static std::unique_ptr<OpusStream> open(const std::filesystem::path& path) {
+    auto s = std::make_unique<OpusStream>();
+    s->file.reset(op_open_file(FileUtil::pathToUtf8(path).c_str(), nullptr));
+    if(!s->file)
+      return nullptr;
+    const auto frames = op_pcm_total(s->file.get(), -1);
+    if(frames <= 0)
+      return nullptr;
+    op_set_dither_enabled(s->file.get(), 0);
+    s->srcRate = 48000;
+    s->totalSrcFrames = uint64_t(frames);
+    return s;
+    }
+
+  bool seekSourceFrame(uint64_t frame) override {
+    next = count = 0;
+    return op_pcm_seek(file.get(), ogg_int64_t(frame)) == 0;
+    }
+
+  size_t readSourceFrames(int16_t* stereoOut, size_t maxFrames) override {
+    size_t written = 0;
+    while(written < maxFrames) {
+      if(next == count) {
+        const int frames = op_read_stereo(file.get(), pcm.data(), int(pcm.size()));
+        if(frames <= 0) {
+          if(frames < 0)
+            finished = true;
+          break;
+          }
+        next = 0;
+        count = size_t(frames);
+        }
+      const size_t n = std::min(maxFrames - written, count - next);
+      std::copy_n(pcm.data() + next*2, n*2, stereoOut + written*2);
+      written += n;
+      next += n;
+      }
+    return written;
+    }
+  };
+
 struct OggStream final : StreamMusicProvider::TrackStream {
   std::ifstream  file;
   OggVorbis_File vf{};
@@ -466,7 +515,9 @@ std::unique_ptr<StreamMusicProvider::TrackStream> openMusicStream(const std::fil
   std::unique_ptr<StreamMusicProvider::TrackStream> stream;
   if(hasMagic(path, "OggS")) {
 #ifdef TEMPEST_BUILD_AUDIO
-    stream = OggStream::open(path);
+    stream = OpusStream::open(path);
+    if(!stream)
+      stream = OggStream::open(path);
 #else
     Log::e("music: .ogg playback requires TEMPEST_BUILD_AUDIO: ", FileUtil::pathToUtf8(path));
     return nullptr;
