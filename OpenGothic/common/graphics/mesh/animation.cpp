@@ -19,6 +19,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <random>
 
@@ -48,10 +49,23 @@ uint64_t generateHashSeed(const void* self) {
   }
 
 uint64_t keyedHash64(std::string_view sv, uint64_t seed) noexcept {
-  uint64_t h = splitMix64(seed ^ static_cast<uint64_t>(sv.size()));
-  for(const char c : sv) {
-    h ^= static_cast<uint64_t>(static_cast<uint8_t>(c));
-    h = splitMix64(h);
+  uint64_t h = seed ^ (static_cast<uint64_t>(sv.size()) * 0x9e3779b97f4a7c15ull);
+  const char* p = sv.data();
+  size_t len    = sv.size();
+  while(len >= 8) {
+    uint64_t w = 0;
+    std::memcpy(&w, p, sizeof(w));
+    h ^= w;
+    h *= 0xbf58476d1ce4e5b9ull;
+    h ^= h >> 31;
+    p += 8;
+    len -= 8;
+    }
+  if(len > 0) {
+    uint64_t tail = 0;
+    std::memcpy(&tail, p, len);
+    h ^= tail;
+    h *= 0xbf58476d1ce4e5b9ull;
     }
   h ^= h >> 33;
   h *= 0xff51afd7ed558ccdull;
