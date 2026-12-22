@@ -3,6 +3,7 @@
 #include "asset/modeltypes.h"
 
 #include <Tempest/Vec>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -195,7 +196,9 @@ class Animation final {
     friend class Resources;
     friend struct AnimationLookupContract;
 
-    static constexpr uint32_t EmptyIndex = std::numeric_limits<uint32_t>::max();
+    static constexpr uint32_t EmptyIndex          = std::numeric_limits<uint32_t>::max();
+    static constexpr size_t   MaxHashProbe        = 64;
+    static constexpr size_t   MaxIndexedSequences = size_t(1) << 20;
 
     struct HashSlot final {
       uint32_t hash  = 0;
@@ -207,14 +210,18 @@ class Animation final {
       std::string target;
       };
 
+    static size_t      hashTableCapacity(size_t count) noexcept;
     Sequence&          loadMAN(const asset::MdsAnimation& hdr, std::string_view name);
     void               setupIndex();
+    void               buildHashIndices(uint64_t seed, size_t maxProbe);
 
     std::vector<Sequence>                    sequences;
     std::vector<HashSlot>                    seqIndex;
     std::vector<HashSlot>                    askIndex;
+    std::vector<uint32_t>                    askSorted;
     std::vector<asset::MdsAnimationAlias>    ref;
     std::vector<AliasEntry>                  aliasTargets;
     std::vector<std::string>                 mesh;
     asset::MdsSkeleton                       meshDef;
+    uint64_t                                 hashSeed = 0;
   };

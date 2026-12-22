@@ -41,13 +41,21 @@ struct AnimationLookupContract final {
                 "HashSlot must be trivially copyable");
 
   static constexpr uint32_t emptyIndex() noexcept { return Animation::EmptyIndex; }
+  static constexpr size_t maxHashProbe() noexcept { return Animation::MaxHashProbe; }
+  static constexpr size_t maxIndexedSequences() noexcept { return Animation::MaxIndexedSequences; }
+  static size_t hashTableCapacity(size_t count) noexcept { return Animation::hashTableCapacity(count); }
   static size_t hashSlotBytes() noexcept { return sizeof(Animation::HashSlot); }
   static size_t aliasEntryBytes() noexcept { return sizeof(Animation::AliasEntry); }
 
+  static uint64_t hashSeed(const Animation& a) noexcept { return a.hashSeed; }
   static size_t seqIndexSize(const Animation& a) noexcept { return a.seqIndex.size(); }
   static size_t seqIndexCapacity(const Animation& a) noexcept { return a.seqIndex.capacity(); }
   static size_t askIndexSize(const Animation& a) noexcept { return a.askIndex.size(); }
   static size_t askIndexCapacity(const Animation& a) noexcept { return a.askIndex.capacity(); }
+  static const std::vector<uint32_t>& askSorted(const Animation& a) noexcept { return a.askSorted; }
+  static void buildHashIndices(Animation& a, uint64_t seed, size_t maxProbe) {
+    a.buildHashIndices(seed, maxProbe);
+    }
   static size_t aliasTargetsSize(const Animation& a) noexcept { return a.aliasTargets.size(); }
   static size_t aliasTargetsCapacity(const Animation& a) noexcept { return a.aliasTargets.capacity(); }
   static size_t refCapacity(const Animation& a) noexcept { return a.ref.capacity(); }
@@ -1105,14 +1113,156 @@ void testParityAndEdgeCases() {
     // setSkeleton(nullptr) with non-empty overlay list: baseSk == nullptr path in solveNext
     ovSolver.setSkeleton(nullptr);
     const Animation::Sequence* ov1Stand = ov1Anim.sequence("T_STAND_2_1H");
-    require(ov1Stand != nullptr && ovSolver.solveNext(*ov1Stand) == ov1Stand->nextPtr,
-            "solveNext with overlay match and baseSk == nullptr returns overlay fast-forward");
+    require(ov1Stand != nullptr && ovSolver.solveNext(*ov1Stand) == ov2Anim.sequence("S_1H"),
+            "solveNext with [ov1, ov2] and baseSk == nullptr resolves through highest-priority ov2");
+    ovSolver.delOverlay(&ov2Skel);
+    require(ovSolver.solveNext(*ov1Stand) == ov1Stand->nextPtr,
+            "solveNext with [ov1] and baseSk == nullptr returns ov1 fast-forward");
     const Animation::Sequence* baseOnlyChain = anim.sequence("T_1H_2_1HRUN");
     require(baseOnlyChain != nullptr && ovSolver.solveNext(*baseOnlyChain) == nullptr,
             "solveNext missing from overlays with baseSk == nullptr must return nullptr");
   }
 
   std::printf("PASS: parity_and_edge_cases\n");
+  }
+
+// ============================================================================
+// 3b. Bounded-Collision Keyed Hash & O(log N) Sorted Fallback
+// ============================================================================
+
+void testBoundedCollisionFallback() {
+  static_assert(AnimationLookupContract::maxHashProbe() == 64, "MaxHashProbe must be 64");
+
+  require(AnimationLookupContract::hashTableCapacity(0) == 0,
+          "hashTableCapacity(0) must return 0");
+  require(AnimationLookupContract::hashTableCapacity(AnimationLookupContract::maxIndexedSequences() + 1) == 0,
+          "hashTableCapacity(MaxIndexedSequences + 1) must return 0");
+  require(AnimationLookupContract::hashTableCapacity(std::numeric_limits<size_t>::max()) == 0,
+          "hashTableCapacity(SIZE_MAX) must return 0");
+
+  SyntheticFixture fx1 = buildHumansLikeFixture();
+  SyntheticFixture fx2 = fx1;
+  Animation anim(fx1.script, "HUMANS", true, fx1.preloaded);
+  Animation anim2(fx2.script, "HUMANS", true, fx2.preloaded);
+
+  const uint64_t seed1 = AnimationLookupContract::hashSeed(anim);
+  const uint64_t seed2 = AnimationLookupContract::hashSeed(anim2);
+  require(seed1 != 0 && seed2 != 0 && seed1 != seed2,
+          "Animation instances built from the same ModelScript must get non-zero distinct hashSeeds");
+  require(AnimationLookupContract::askSorted(anim).empty() && AnimationLookupContract::askSorted(anim2).empty(),
+          "normal build must leave askSorted empty");
+  require(AnimationLookupContract::seqIndexSize(anim) > 0 && AnimationLookupContract::askIndexSize(anim) > 0,
+          "normal build must populate seqIndex and askIndex");
+
+  const size_t seqCapBefore       = AnimationLookupContract::seqIndexCapacity(anim);
+  const size_t askCapBefore       = AnimationLookupContract::askIndexCapacity(anim);
+  const size_t askSortedCapBefore = AnimationLookupContract::askSorted(anim).capacity();
+  const size_t probedBefore       = anim.probeCpuBytes();
+
+  // Force collision-chain overflow (maxProbe = 1)
+  AnimationLookupContract::buildHashIndices(anim, uint64_t(0x123456789abcdef0ULL), 1);
+
+  require(AnimationLookupContract::seqIndexSize(anim) == 0,
+          "maxProbe = 1 must clear seqIndex");
+  require(AnimationLookupContract::askIndexSize(anim) == 0,
+          "maxProbe = 1 must clear askIndex");
+  require(!AnimationLookupContract::askSorted(anim).empty(),
+          "maxProbe = 1 must populate askSorted fallback");
+
+  const size_t baseBytes = probedBefore -
+                           (seqCapBefore + askCapBefore) * AnimationLookupContract::hashSlotBytes() -
+                           askSortedCapBefore * sizeof(uint32_t);
+  const size_t expectedFallbackBytes =
+    baseBytes +
+    (AnimationLookupContract::seqIndexCapacity(anim) + AnimationLookupContract::askIndexCapacity(anim)) *
+      AnimationLookupContract::hashSlotBytes() +
+    AnimationLookupContract::askSorted(anim).capacity() * sizeof(uint32_t);
+  require(AnimationLookupContract::askSorted(anim).capacity() > 0 &&
+          anim.probeCpuBytes() == expectedFallbackBytes,
+          "probeCpuBytes must include askSorted.capacity() * sizeof(uint32_t)");
+
+  const auto& seqs = AnimationLookupContract::sequences(anim);
+  for(const auto& sq : seqs) {
+    require(anim.sequence(sq.name) == baselineLowerBound(seqs, sq.name),
+            "fallback sequence() parity on sequence name");
+    require(anim.sequenceAsc(sq.askName) == baselineLinearScanAsk(seqs, sq.askName),
+            "fallback sequenceAsc() parity on askName");
+    }
+
+  {
+    const std::string embeddedNul("S_RUN\0EXTRA", 11);
+    const std::vector<std::string> edgeQueries = {
+      "",
+      "S_RUN",
+      "S_DUP_NAME",
+      "T_COMB_SRC_0_",
+      "T_COMB_SRC_1_",
+      "C_SYNTH_COMB_0",
+      "C_DUP_ASK_A",
+      "C_DUP_ASK_Z",
+      "T_ALIAS_SHORT",
+      "T_HUMANS_SUPER_LONG_SEQUENCE_NAME_OVER_SIXTY_FOUR_CHARACTERS_0001",
+      "S_NONEXISTENT",
+      "NONEXISTENT_ASC_SUPER_LONG_NAME_OVER_SSO_THRESHOLD_ABCDEF",
+      embeddedNul
+      };
+    for(const auto& q : edgeQueries) {
+      require(anim.sequence(q) == baselineLowerBound(seqs, q),
+              "fallback sequence() edge query parity");
+      require(anim.sequenceAsc(q) == baselineLinearScanAsk(seqs, q),
+              "fallback sequenceAsc() edge query parity");
+      }
+  }
+
+  uint64_t allocCount = 0;
+  uint64_t allocBytes = 0;
+  {
+    ScopedAllocCounter c(allocCount, allocBytes);
+    doNotOptimize(anim.sequence(""));
+    doNotOptimize(anim.sequence("S_RUN"));
+    doNotOptimize(anim.sequence("S_DUP_NAME"));
+    doNotOptimize(anim.sequence("C_SYNTH_COMB_0"));
+    doNotOptimize(anim.sequence("T_ALIAS_SHORT"));
+    doNotOptimize(anim.sequence("T_HUMANS_SUPER_LONG_SEQUENCE_NAME_OVER_SIXTY_FOUR_CHARACTERS_0001"));
+    doNotOptimize(anim.sequence("T_NONEXISTENT_SUPER_LONG_ANIMATION_NAME_THAT_EXCEEDS_SSO_THRESHOLD_XYZ"));
+  }
+  if(kCanCountAllocs)
+    require(allocCount == 0 && allocBytes == 0,
+            "fallback Animation::sequence() must perform 0 heap allocations");
+
+  {
+    ScopedAllocCounter c(allocCount, allocBytes);
+    doNotOptimize(anim.sequenceAsc(""));
+    doNotOptimize(anim.sequenceAsc("S_RUN"));
+    doNotOptimize(anim.sequenceAsc("T_COMB_SRC_0_"));
+    doNotOptimize(anim.sequenceAsc("T_COMB_SRC_1_"));
+    doNotOptimize(anim.sequenceAsc("C_DUP_ASK_A"));
+    doNotOptimize(anim.sequenceAsc("T_HUMANS_SUPER_LONG_SEQUENCE_NAME_OVER_SIXTY_FOUR_CHARACTERS_0001"));
+    doNotOptimize(anim.sequenceAsc("NONEXISTENT_ASC_SUPER_LONG_NAME_OVER_SSO_THRESHOLD_ABCDEF"));
+  }
+  if(kCanCountAllocs)
+    require(allocCount == 0 && allocBytes == 0,
+            "fallback Animation::sequenceAsc() must perform 0 heap allocations");
+
+  // Restore O(1) hash indices with maxProbe = 64
+  AnimationLookupContract::buildHashIndices(anim, seed1, 64);
+  require(AnimationLookupContract::hashSeed(anim) == seed1,
+          "restored hashSeed must match");
+  require(AnimationLookupContract::seqIndexSize(anim) > 0,
+          "buildHashIndices(..., 64) must restore seqIndex");
+  require(AnimationLookupContract::askIndexSize(anim) > 0,
+          "buildHashIndices(..., 64) must restore askIndex");
+  require(AnimationLookupContract::askSorted(anim).empty(),
+          "buildHashIndices(..., 64) must clear askSorted");
+  for(const auto& sq : seqs) {
+    require(anim.sequence(sq.name) == baselineLowerBound(seqs, sq.name),
+            "restored sequence() parity on sequence name");
+    require(anim.sequenceAsc(sq.askName) == baselineLinearScanAsk(seqs, sq.askName),
+            "restored sequenceAsc() parity on askName");
+    }
+
+  std::printf("PASS: bounded_collision_fallback (askSorted_cap=%zu)\n",
+              AnimationLookupContract::askSorted(anim).capacity());
   }
 
 // ============================================================================
@@ -1469,6 +1619,7 @@ int main() {
   testLayoutAndFootprint();
   testZeroAllocInvariants();
   testParityAndEdgeCases();
+  testBoundedCollisionFallback();
   testConcurrentReadStress();
   testPairedMicrobenchmarks();
   std::printf("Animation lookup & AnimationSolver zero-alloc contract: all checks passed\n");
