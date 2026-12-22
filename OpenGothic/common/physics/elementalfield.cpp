@@ -4,6 +4,7 @@
 #include <Tempest/Log>
 
 #include <chrono>
+#include <string>
 
 namespace {
 
@@ -15,7 +16,145 @@ uint32_t hashCellStep(int32_t ix, int32_t iz, uint32_t step) {
   return h;
   }
 
+size_t prevPow2(size_t n) noexcept {
+  if(n == 0u)
+    return 0u;
+  size_t p = 1u;
+  while((p << 1u) <= n && (p << 1u) > p)
+    p <<= 1u;
+  return p;
+  }
+
+size_t nextPow2(size_t n) noexcept {
+  size_t p = 1u;
+  while(p < n && (p << 1u) > p)
+    p <<= 1u;
+  return p;
+  }
+
 } // namespace
+
+uint64_t ElementalField::hashKey64(uint64_t k) noexcept {
+  k ^= k >> 33u;
+  k *= 0xff51afd7ed558ccdULL;
+  k ^= k >> 33u;
+  k *= 0xc4ceb9fe1a85ec53ULL;
+  k ^= k >> 33u;
+  return k;
+  }
+
+void ElementalField::rehash(size_t newBucketCount) {
+  buckets.assign(newBucketCount, EmptySlot);
+  entries.reserve(newBucketCount / 2u);
+  const uint32_t mask = uint32_t(newBucketCount - 1u);
+  for(uint32_t i = 0u, n = uint32_t(entries.size()); i < n; ++i) {
+    uint32_t slot = uint32_t(hashKey64(entries[i].key)) & mask;
+    while(buckets[slot] != EmptySlot)
+      slot = (slot + 1u) & mask;
+    buckets[slot] = i;
+    }
+  }
+
+const ElementalField::Cell* ElementalField::findCell(uint64_t key) const noexcept {
+  if(buckets.empty())
+    return nullptr;
+  const uint32_t mask = uint32_t(buckets.size() - 1u);
+  uint32_t       slot = uint32_t(hashKey64(key)) & mask;
+  while(true) {
+    const uint32_t idx = buckets[slot];
+    if(idx == EmptySlot)
+      return nullptr;
+    if(entries[idx].key == key)
+      return &entries[idx].cell;
+    slot = (slot + 1u) & mask;
+    }
+  }
+
+ElementalField::Cell* ElementalField::findOrInsertCell(uint64_t key, bool& outInserted) {
+  uint32_t slot = 0u;
+  if(!buckets.empty()) {
+    const uint32_t mask = uint32_t(buckets.size() - 1u);
+    slot = uint32_t(hashKey64(key)) & mask;
+    while(true) {
+      const uint32_t idx = buckets[slot];
+      if(idx == EmptySlot)
+        break;
+      if(entries[idx].key == key) {
+        outInserted = false;
+        return &entries[idx].cell;
+        }
+      slot = (slot + 1u) & mask;
+      }
+    }
+
+  if(entries.size() >= size_t(ElementalCfg::MaxCells)) {
+    outInserted = false;
+    return nullptr;
+    }
+
+  constexpr size_t maxBuckets = size_t(ElementalCfg::MaxCells) * 2u;
+  if(buckets.empty() || (entries.size() + 1u) * 2u > buckets.size()) {
+    const size_t targetSize = buckets.empty()
+      ? std::min<size_t>(maxBuckets, std::max<size_t>(64u, prevPow2(buckets.capacity())))
+      : std::min<size_t>(maxBuckets, buckets.size() * 2u);
+    rehash(targetSize);
+    const uint32_t mask = uint32_t(buckets.size() - 1u);
+    slot = uint32_t(hashKey64(key)) & mask;
+    while(buckets[slot] != EmptySlot)
+      slot = (slot + 1u) & mask;
+    }
+
+  const uint32_t newIdx = uint32_t(entries.size());
+  entries.push_back(Entry{key, Cell{}});
+  buckets[slot] = newIdx;
+  outInserted   = true;
+  return &entries.back().cell;
+  }
+
+bool ElementalField::eraseKey(uint64_t key) noexcept {
+  if(buckets.empty())
+    return false;
+  const uint32_t mask = uint32_t(buckets.size() - 1u);
+  uint32_t       slot = uint32_t(hashKey64(key)) & mask;
+  while(true) {
+    const uint32_t idx = buckets[slot];
+    if(idx == EmptySlot)
+      return false;
+    if(entries[idx].key == key)
+      break;
+    slot = (slot + 1u) & mask;
+    }
+
+  const uint32_t deadIdx = buckets[slot];
+
+  // Step 1: Knuth Algorithm R backward-shift on buckets (while entries still holds original keys)
+  uint32_t hole = slot;
+  uint32_t cur  = (hole + 1u) & mask;
+  while(buckets[cur] != EmptySlot) {
+    const uint32_t moveIdx = buckets[cur];
+    const uint32_t home    = uint32_t(hashKey64(entries[moveIdx].key)) & mask;
+    if(((hole - home) & mask) < ((cur - home) & mask)) {
+      buckets[hole] = moveIdx;
+      hole = cur;
+      }
+    cur = (cur + 1u) & mask;
+    }
+  buckets[hole] = EmptySlot;
+
+  // Step 2: Dense swap-remove on entries & single bucket index fixup
+  const uint32_t lastIdx = uint32_t(entries.size() - 1u);
+  if(deadIdx != lastIdx) {
+    entries[deadIdx] = entries[lastIdx];
+    uint32_t s = uint32_t(hashKey64(entries[deadIdx].key)) & mask;
+    while(buckets[s] != lastIdx)
+      s = (s + 1u) & mask;
+    buckets[s] = deadIdx;
+    }
+  entries.pop_back();
+  if(entries.empty())
+    buckets.clear();
+  return true;
+  }
 
 int32_t ElementalField::worldToCell(float cm) {
   return int32_t(std::floor(cm / ElementalCfg::CellSizeCm));
@@ -34,9 +173,10 @@ void ElementalField::addFire(const Tempest::Vec3& pos, float radiusCm, float int
   if(!ElementalCfg::enabled())
     return;
   std::lock_guard<std::mutex> guard(sync);
-  const float rad = std::clamp(radiusCm, 50.f, 2000.f);
-  const float str = std::clamp(intensity, 0.05f, 1.f);
-  const float fl  = std::clamp(fuel, 0.f, 1.f);
+  const float rad   = std::clamp(radiusCm, 50.f, 2000.f);
+  const float radSq = rad * rad;
+  const float str   = std::clamp(intensity, 0.05f, 1.f);
+  const float fl    = std::clamp(fuel, 0.f, 1.f);
 
   const int32_t ix0 = worldToCell(pos.x - rad);
   const int32_t ix1 = worldToCell(pos.x + rad);
@@ -44,22 +184,27 @@ void ElementalField::addFire(const Tempest::Vec3& pos, float radiusCm, float int
   const int32_t iz1 = worldToCell(pos.z + rad);
 
   for(int32_t iz = iz0; iz <= iz1; ++iz) {
-    const float cz = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float cz  = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float dz  = cz - pos.z;
+    const float dz2 = dz * dz;
     for(int32_t ix = ix0; ix <= ix1; ++ix) {
       const float cx = (float(ix) + 0.5f) * ElementalCfg::CellSizeCm;
-      const float d  = std::hypot(cx - pos.x, cz - pos.z);
+      const float dx = cx - pos.x;
+      const float d2 = dx * dx + dz2;
+      if(d2 > radSq)
+        continue;
+      const float d = std::sqrt(d2);
       if(d > rad)
         continue;
-      const float w   = 1.f - (d / rad) * (d / rad);
-      const uint64_t k = packKey(ix, iz);
-      auto it = cells.find(k);
-      if(it == cells.end()) {
-        if(cells.size() >= ElementalCfg::MaxCells)
-          continue;
-        it = cells.emplace(k, Cell{}).first;
-        it->second.groundY = pos.y;
-        }
-      Cell& c   = it->second;
+      const float    w        = 1.f - (d / rad) * (d / rad);
+      const uint64_t k        = packKey(ix, iz);
+      bool           inserted = false;
+      Cell*          cp       = findOrInsertCell(k, inserted);
+      if(cp == nullptr)
+        continue;
+      if(inserted)
+        cp->groundY = pos.y;
+      Cell& c   = *cp;
       c.temp    = std::max(c.temp, str * (0.45f + 0.55f * w));
       c.fuel    = std::max(c.fuel, fl * (0.40f + 0.60f * w));
       c.burn    = std::max(c.burn, str * w * 0.65f);
@@ -76,8 +221,9 @@ void ElementalField::addFrost(const Tempest::Vec3& pos, float radiusCm, float in
   if(!ElementalCfg::enabled())
     return;
   std::lock_guard<std::mutex> guard(sync);
-  const float rad = std::clamp(radiusCm, 50.f, 2000.f);
-  const float str = std::clamp(intensity, 0.05f, 1.f);
+  const float rad   = std::clamp(radiusCm, 50.f, 2000.f);
+  const float radSq = rad * rad;
+  const float str   = std::clamp(intensity, 0.05f, 1.f);
 
   const int32_t ix0 = worldToCell(pos.x - rad);
   const int32_t ix1 = worldToCell(pos.x + rad);
@@ -85,22 +231,27 @@ void ElementalField::addFrost(const Tempest::Vec3& pos, float radiusCm, float in
   const int32_t iz1 = worldToCell(pos.z + rad);
 
   for(int32_t iz = iz0; iz <= iz1; ++iz) {
-    const float cz = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float cz  = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float dz  = cz - pos.z;
+    const float dz2 = dz * dz;
     for(int32_t ix = ix0; ix <= ix1; ++ix) {
       const float cx = (float(ix) + 0.5f) * ElementalCfg::CellSizeCm;
-      const float d  = std::hypot(cx - pos.x, cz - pos.z);
+      const float dx = cx - pos.x;
+      const float d2 = dx * dx + dz2;
+      if(d2 > radSq)
+        continue;
+      const float d = std::sqrt(d2);
       if(d > rad)
         continue;
-      const float w    = 1.f - (d / rad) * (d / rad);
-      const uint64_t k = packKey(ix, iz);
-      auto it = cells.find(k);
-      if(it == cells.end()) {
-        if(cells.size() >= ElementalCfg::MaxCells)
-          continue;
-        it = cells.emplace(k, Cell{}).first;
-        it->second.groundY = pos.y;
-        }
-      Cell& c    = it->second;
+      const float    w        = 1.f - (d / rad) * (d / rad);
+      const uint64_t k        = packKey(ix, iz);
+      bool           inserted = false;
+      Cell*          cp       = findOrInsertCell(k, inserted);
+      if(cp == nullptr)
+        continue;
+      if(inserted)
+        cp->groundY = pos.y;
+      Cell&       c        = *cp;
       const float wetBoost = 1.f + 1.4f * c.wet;
       c.temp     = std::clamp(c.temp - str * (0.65f + 0.60f * w), -1.f, 1.f);
       c.frost    = std::min(1.f, c.frost + str * (0.45f + 0.55f * w) * wetBoost);
@@ -115,8 +266,9 @@ void ElementalField::addWater(const Tempest::Vec3& pos, float radiusCm, float we
   if(!ElementalCfg::enabled())
     return;
   std::lock_guard<std::mutex> guard(sync);
-  const float rad = std::clamp(radiusCm, 50.f, 2000.f);
-  const float str = std::clamp(wetness, 0.05f, 1.f);
+  const float rad   = std::clamp(radiusCm, 50.f, 2000.f);
+  const float radSq = rad * rad;
+  const float str   = std::clamp(wetness, 0.05f, 1.f);
 
   const int32_t ix0 = worldToCell(pos.x - rad);
   const int32_t ix1 = worldToCell(pos.x + rad);
@@ -124,22 +276,27 @@ void ElementalField::addWater(const Tempest::Vec3& pos, float radiusCm, float we
   const int32_t iz1 = worldToCell(pos.z + rad);
 
   for(int32_t iz = iz0; iz <= iz1; ++iz) {
-    const float cz = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float cz  = (float(iz) + 0.5f) * ElementalCfg::CellSizeCm;
+    const float dz  = cz - pos.z;
+    const float dz2 = dz * dz;
     for(int32_t ix = ix0; ix <= ix1; ++ix) {
       const float cx = (float(ix) + 0.5f) * ElementalCfg::CellSizeCm;
-      const float d  = std::hypot(cx - pos.x, cz - pos.z);
+      const float dx = cx - pos.x;
+      const float d2 = dx * dx + dz2;
+      if(d2 > radSq)
+        continue;
+      const float d = std::sqrt(d2);
       if(d > rad)
         continue;
-      const float w    = 1.f - (d / rad) * (d / rad);
-      const uint64_t k = packKey(ix, iz);
-      auto it = cells.find(k);
-      if(it == cells.end()) {
-        if(cells.size() >= ElementalCfg::MaxCells)
-          continue;
-        it = cells.emplace(k, Cell{}).first;
-        it->second.groundY = pos.y;
-        }
-      Cell& c   = it->second;
+      const float    w        = 1.f - (d / rad) * (d / rad);
+      const uint64_t k        = packKey(ix, iz);
+      bool           inserted = false;
+      Cell*          cp       = findOrInsertCell(k, inserted);
+      if(cp == nullptr)
+        continue;
+      if(inserted)
+        cp->groundY = pos.y;
+      Cell& c   = *cp;
       c.wet     = std::min(1.f, c.wet + str * (0.50f + 0.50f * w));
       c.groundY = pos.y;
       }
@@ -154,8 +311,9 @@ void ElementalField::setGlobalRain(float rainIntensity01) {
 
 void ElementalField::clear() {
   std::lock_guard<std::mutex> guard(sync);
-  if(!cells.empty()) {
-    cells.clear();
+  if(!entries.empty()) {
+    entries.clear();
+    buckets.clear();
     ++stateEpoch;
     }
   lastStats.activeCells  = 0u;
@@ -168,8 +326,8 @@ void ElementalField::clear() {
 void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<VfxEvent>* outVfx) {
   std::lock_guard<std::mutex> guard(sync);
   lastStats.enabled = ElementalCfg::enabled();
-  if(!lastStats.enabled || cells.empty() || dtSec <= 0.f) {
-    lastStats.activeCells  = uint32_t(cells.size());
+  if(!lastStats.enabled || entries.empty() || dtSec <= 0.f) {
+    lastStats.activeCells  = uint32_t(entries.size());
     lastStats.burningCells = 0u;
     lastStats.frozenCells  = 0u;
     lastStats.burnedCells  = 0u;
@@ -186,15 +344,10 @@ void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<
   const float windDz    = (windSpeed > 0.05f) ? (windMs.z / windSpeed) : 0.f;
   const float windGain  = std::clamp(0.45f + windSpeed * 0.28f, 0.45f, 2.4f);
 
-  struct HeatTransfer final {
-    uint64_t key     = 0u;
-    float    deltaT  = 0.f;
-    float    groundY = 0.f;
-    };
-  std::vector<HeatTransfer> transfers;
-  transfers.reserve(cells.size() * 2u);
+  scratchTransfers.clear();
+  scratchTransfers.reserve(entries.size() * 2u);
+  scratchToErase.clear();
 
-  std::vector<uint64_t> toErase;
   uint32_t burningCnt = 0u;
   uint32_t frozenCnt  = 0u;
   uint32_t burnedCnt  = 0u;
@@ -204,7 +357,9 @@ void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<
   static constexpr int32_t kOffZ[8] = { 0,  0,  1, -1,  1, -1,  1, -1 };
   static constexpr float   kInvL[8] = { 1.f, 1.f, 1.f, 1.f, 0.7071f, 0.7071f, 0.7071f, 0.7071f };
 
-  for(auto& [key, c] : cells) {
+  for(Entry& e : entries) {
+    const uint64_t key = e.key;
+    Cell&          c   = e.cell;
     int32_t ix = 0, iz = 0;
     unpackKey(key, ix, iz);
     const Tempest::Vec3 cellPos((float(ix) + 0.5f) * ElementalCfg::CellSizeCm,
@@ -251,7 +406,7 @@ void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<
             : 0.48f;
           const float dT = c.temp * 0.38f * dirBias * windGain * kInvL[n] * dt;
           if(dT > 0.0005f)
-            transfers.push_back({packKey(ix + kOffX[n], iz + kOffZ[n]), dT, c.groundY});
+            scratchTransfers.push_back({packKey(ix + kOffX[n], iz + kOffZ[n]), dT, c.groundY});
           }
         }
 
@@ -305,32 +460,30 @@ void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<
 
     if(std::fabs(c.temp) < 0.004f && c.burn < 0.004f && c.frost < 0.004f &&
        c.wet < 0.004f && c.updraft < 0.004f)
-      toErase.push_back(key);
+      scratchToErase.push_back(key);
     }
 
   // Apply wind-driven neighbor heat transfers
-  for(const auto& tr : transfers) {
-    auto it = cells.find(tr.key);
-    if(it == cells.end()) {
-      if(cells.size() >= ElementalCfg::MaxCells)
-        continue;
-      Cell nc;
+  for(const HeatTransfer& tr : scratchTransfers) {
+    bool  inserted = false;
+    Cell* cp       = findOrInsertCell(tr.key, inserted);
+    if(cp == nullptr)
+      continue;
+    Cell& nc = *cp;
+    if(inserted) {
       nc.fuel    = 0.85f; // default dry meadow / brush fuel
       nc.temp    = tr.deltaT;
       nc.groundY = tr.groundY;
-      cells.emplace(tr.key, nc);
-      } else {
-      Cell& nc = it->second;
-      if(nc.wet < 0.65f)
-        nc.temp = std::min(1.f, nc.temp + tr.deltaT);
+      } else if(nc.wet < 0.65f) {
+      nc.temp = std::min(1.f, nc.temp + tr.deltaT);
       }
     }
 
-  for(uint64_t k : toErase)
-    cells.erase(k);
+  for(uint64_t k : scratchToErase)
+    eraseKey(k);
 
   ++stateEpoch;
-  lastStats.activeCells  = uint32_t(cells.size());
+  lastStats.activeCells  = uint32_t(entries.size());
   lastStats.burningCells = burningCnt;
   lastStats.frozenCells  = frozenCnt;
   lastStats.burnedCells  = burnedCnt;
@@ -341,7 +494,7 @@ void ElementalField::tick(float dtSec, const Tempest::Vec3& windMs, std::vector<
 ElementalField::Sample ElementalField::sample(const Tempest::Vec3& worldPos) const {
   std::lock_guard<std::mutex> guard(sync);
   Sample out;
-  if(cells.empty())
+  if(entries.empty())
     return out;
 
   const float fx = worldPos.x / ElementalCfg::CellSizeCm - 0.5f;
@@ -358,11 +511,11 @@ ElementalField::Sample ElementalField::sample(const Tempest::Vec3& worldPos) con
 
   for(int j = 0; j < 2; ++j) {
     for(int i = 0; i < 2; ++i) {
-      const auto it = cells.find(packKey(xs[i], zs[j]));
-      if(it == cells.end())
+      const Cell* cp = findCell(packKey(xs[i], zs[j]));
+      if(cp == nullptr)
         continue;
       const float w = wx[i] * wz[j];
-      const Cell& c = it->second;
+      const Cell& c = *cp;
       out.temp    += c.temp    * w;
       out.burn    += c.burn    * w;
       out.frost   += c.frost   * w;
@@ -379,7 +532,7 @@ bool ElementalField::isSlippery(const Tempest::Vec3& worldPos) const {
 
 bool ElementalField::empty() const {
   std::lock_guard<std::mutex> guard(sync);
-  return cells.empty();
+  return entries.empty();
   }
 
 uint64_t ElementalField::epoch() const {
@@ -390,74 +543,65 @@ uint64_t ElementalField::epoch() const {
 void ElementalField::collectSnapshot(std::vector<CellSnapshot>& out) const {
   std::lock_guard<std::mutex> guard(sync);
   out.clear();
-  out.reserve(cells.size());
-  for(const auto& [key, c] : cells) {
+  if(entries.empty())
+    return;
+  out.reserve(entries.size());
+  for(const Entry& e : entries) {
     int32_t ix = 0, iz = 0;
-    unpackKey(key, ix, iz);
-    out.push_back({ix, iz, std::max(0.f, c.temp), c.burn, c.frost, c.updraft});
+    unpackKey(e.key, ix, iz);
+    out.push_back({ix, iz, std::max(0.f, e.cell.temp), e.cell.burn, e.cell.frost, e.cell.updraft});
     }
   }
 
 void ElementalField::collectFrozenCells(std::vector<FrozenCell>& out, float minFrost) const {
   std::lock_guard<std::mutex> guard(sync);
   out.clear();
-  if(cells.empty())
+  if(entries.empty())
     return;
-  out.reserve(cells.size());
-  for(const auto& [key, c] : cells) {
-    if(c.frost < minFrost)
+  out.reserve(entries.size());
+  for(const Entry& e : entries) {
+    if(e.cell.frost < minFrost)
       continue;
     int32_t ix = 0, iz = 0;
-    unpackKey(key, ix, iz);
-    out.push_back({ix, iz, c.frost, c.groundY});
+    unpackKey(e.key, ix, iz);
+    out.push_back({ix, iz, e.cell.frost, e.cell.groundY});
     }
   }
 
 void ElementalField::collectFireLights(std::vector<FireLight>& out, float timeSec, uint32_t maxLights) const {
   std::lock_guard<std::mutex> guard(sync);
   out.clear();
-  if(cells.empty() || maxLights == 0u)
+  if(entries.empty() || maxLights == 0u)
     return;
 
-  struct HotCell final {
-    Tempest::Vec3 pos  = {};
-    float         heat = 0.f;
-    };
-  std::vector<HotCell> hot;
-  hot.reserve(cells.size());
-  for(const auto& [key, c] : cells) {
-    if(c.temp < 0.35f)
+  scratchHot.clear();
+  scratchHot.reserve(entries.size());
+  for(const Entry& e : entries) {
+    if(e.cell.temp < 0.35f)
       continue;
     int32_t ix = 0, iz = 0;
-    unpackKey(key, ix, iz);
-    hot.push_back({Tempest::Vec3((float(ix) + 0.5f) * ElementalCfg::CellSizeCm,
-                                 c.groundY,
-                                 (float(iz) + 0.5f) * ElementalCfg::CellSizeCm),
-                   std::clamp(c.temp, 0.f, 1.f)});
+    unpackKey(e.key, ix, iz);
+    scratchHot.push_back({Tempest::Vec3((float(ix) + 0.5f) * ElementalCfg::CellSizeCm,
+                                        e.cell.groundY,
+                                        (float(iz) + 0.5f) * ElementalCfg::CellSizeCm),
+                          std::clamp(e.cell.temp, 0.f, 1.f)});
     }
-  if(hot.empty())
+  if(scratchHot.empty())
     return;
 
-  std::sort(hot.begin(), hot.end(), [](const HotCell& a, const HotCell& b) {
+  std::sort(scratchHot.begin(), scratchHot.end(), [](const HotCell& a, const HotCell& b) {
     return a.heat > b.heat;
     });
 
-  struct Cluster final {
-    Tempest::Vec3 seedPos = {};
-    Tempest::Vec3 sumPos  = {};
-    float         sumW    = 0.f;
-    float         maxHeat = 0.f;
-    uint32_t      count   = 0u;
-    };
   constexpr float kClusterRadCm = 450.f;
   constexpr float kClusterRadSq = kClusterRadCm * kClusterRadCm;
-  std::vector<Cluster> clusters;
-  clusters.reserve(std::min<size_t>(maxLights, hot.size()));
+  scratchClusters.clear();
+  scratchClusters.reserve(std::min<size_t>(size_t(maxLights), scratchHot.size()));
 
-  for(const auto& hc : hot) {
-    Cluster* best = nullptr;
+  for(const HotCell& hc : scratchHot) {
+    Cluster* best   = nullptr;
     float    bestD2 = kClusterRadSq;
-    for(auto& cl : clusters) {
+    for(Cluster& cl : scratchClusters) {
       const float dx = hc.pos.x - cl.seedPos.x;
       const float dz = hc.pos.z - cl.seedPos.z;
       const float d2 = dx * dx + dz * dz;
@@ -467,9 +611,9 @@ void ElementalField::collectFireLights(std::vector<FireLight>& out, float timeSe
         }
       }
     if(best == nullptr) {
-      if(clusters.size() >= maxLights)
+      if(scratchClusters.size() >= size_t(maxLights))
         continue;
-      clusters.push_back({hc.pos, hc.pos * hc.heat, hc.heat, hc.heat, 1u});
+      scratchClusters.push_back({hc.pos, hc.pos * hc.heat, hc.heat, hc.heat, 1u});
       } else {
       best->sumPos += hc.pos * hc.heat;
       best->sumW   += hc.heat;
@@ -478,8 +622,8 @@ void ElementalField::collectFireLights(std::vector<FireLight>& out, float timeSe
       }
     }
 
-  out.reserve(clusters.size());
-  for(const auto& cl : clusters) {
+  out.reserve(scratchClusters.size());
+  for(const Cluster& cl : scratchClusters) {
     const Tempest::Vec3 centroid = cl.sumPos / std::max(cl.sumW, 1e-4f);
     const float phase   = std::fmod(std::fabs(centroid.x * 0.017f + centroid.z * 0.031f), 6.283185f);
     const float flicker = 0.84f
@@ -502,14 +646,15 @@ ElementalField::Stats ElementalField::stats() const {
 
 void ElementalField::save(SaveArchive& fout) const {
   std::lock_guard<std::mutex> guard(sync);
-  if(cells.empty())
+  if(entries.empty())
     return;
   // Separate optional archive entry ("ELF1", schema 1): older saves without this entry load unchanged.
   fout.setEntry("worlds/", fout.worldName(), "/elemental-field");
-  fout.write(uint32_t(0x31464C45u), uint16_t(1u), fout.worldName(), uint32_t(cells.size()));
-  for(const auto& [key, c] : cells) {
+  fout.write(uint32_t(0x31464C45u), uint16_t(1u), fout.worldName(), uint32_t(entries.size()));
+  for(const Entry& e : entries) {
     int32_t ix = 0, iz = 0;
-    unpackKey(key, ix, iz);
+    unpackKey(e.key, ix, iz);
+    const Cell& c = e.cell;
     fout.write(ix, iz, c.temp, c.fuel, c.burn, c.frost, c.wet, c.updraft, c.groundY);
     }
   }
@@ -526,12 +671,10 @@ void ElementalField::load(SaveArchive& fin) {
     if(magic != 0x31464C45u || schema != 1u || worldName != fin.worldName() || count > ElementalCfg::MaxCells)
       return;
 
-    std::unordered_map<uint64_t, Cell> loaded;
-    loaded.reserve(count);
-    uint32_t burningCnt = 0u;
-    uint32_t frozenCnt  = 0u;
-    uint32_t burnedCnt  = 0u;
-    for(uint32_t i = 0; i < count; ++i) {
+    std::vector<Entry> staged;
+    if(count > 0u)
+      staged.reserve(count);
+    for(uint32_t i = 0u; i < count; ++i) {
       int32_t ix = 0, iz = 0;
       Cell c;
       fin.read(ix, iz, c.temp, c.fuel, c.burn, c.frost, c.wet, c.updraft, c.groundY);
@@ -545,15 +688,56 @@ void ElementalField::load(SaveArchive& fin) {
       c.frost   = std::clamp(c.frost,    0.f, 1.f);
       c.wet     = std::clamp(c.wet,      0.f, 1.f);
       c.updraft = std::clamp(c.updraft,  0.f, 1.f);
-      if(c.temp > 0.25f)  ++burningCnt;
-      if(c.frost > 0.15f) ++frozenCnt;
-      if(c.burn > 0.20f)  ++burnedCnt;
-      loaded[packKey(ix, iz)] = c;
+      staged.push_back(Entry{packKey(ix, iz), c});
       }
 
     std::lock_guard<std::mutex> guard(sync);
-    cells                  = std::move(loaded);
-    lastStats.activeCells  = uint32_t(cells.size());
+    entries.clear();
+    buckets.clear();
+    if(staged.empty()) {
+      lastStats.activeCells  = 0u;
+      lastStats.burningCells = 0u;
+      lastStats.frozenCells  = 0u;
+      lastStats.burnedCells  = 0u;
+      lastStats.tickUs       = 0u;
+      ++stateEpoch;
+      return;
+      }
+
+    constexpr size_t maxBuckets = size_t(ElementalCfg::MaxCells) * 2u;
+    const size_t targetSize = std::min<size_t>(
+        maxBuckets,
+        std::max<size_t>(64u, std::max<size_t>(nextPow2(staged.size() * 2u), prevPow2(buckets.capacity()))));
+    buckets.assign(targetSize, EmptySlot);
+    entries.reserve(staged.size());
+
+    const uint32_t mask = uint32_t(targetSize - 1u);
+    for(const Entry& e : staged) {
+      uint32_t slot = uint32_t(hashKey64(e.key)) & mask;
+      while(true) {
+        const uint32_t idx = buckets[slot];
+        if(idx == EmptySlot) {
+          buckets[slot] = uint32_t(entries.size());
+          entries.push_back(e);
+          break;
+          }
+        if(entries[idx].key == e.key) {
+          entries[idx].cell = e.cell;
+          break;
+          }
+        slot = (slot + 1u) & mask;
+        }
+      }
+
+    uint32_t burningCnt = 0u;
+    uint32_t frozenCnt  = 0u;
+    uint32_t burnedCnt  = 0u;
+    for(const Entry& e : entries) {
+      if(e.cell.temp  > 0.25f) ++burningCnt;
+      if(e.cell.frost > 0.15f) ++frozenCnt;
+      if(e.cell.burn  > 0.20f) ++burnedCnt;
+      }
+    lastStats.activeCells  = uint32_t(entries.size());
     lastStats.burningCells = burningCnt;
     lastStats.frozenCells  = frozenCnt;
     lastStats.burnedCells  = burnedCnt;
