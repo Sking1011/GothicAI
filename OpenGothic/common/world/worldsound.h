@@ -87,12 +87,14 @@ class WorldSound final {
     using FreeSlotMap = std::unordered_map<std::string, PEffect, StringHash, std::equal_to<>>;
 
     struct WorldEffDebugSnapshot {
-      bool     active         = false;
-      uint64_t restartTimeout = 0;
-      size_t   pending0       = 0;
-      size_t   pending1       = 0;
-      bool     currentEmpty   = true;
-      bool     inActiveList   = false;
+      bool     active           = false;
+      uint64_t restartTimeout   = 0;
+      size_t   pending0         = 0;
+      size_t   pending1         = 0;
+      bool     currentEmpty     = true;
+      bool     inActiveList     = false;
+      bool     queuedReactivate = false;
+      size_t   nextReactivated  = kInvalidIdx;
       };
 
     static constexpr size_t kInvalidIdx = std::numeric_limits<size_t>::max();

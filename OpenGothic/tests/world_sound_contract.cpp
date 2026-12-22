@@ -190,26 +190,6 @@ struct WorldSoundContract final {
   static const std::vector<size_t>& activeWorldEff(const WorldSound& ws) noexcept { return ws.activeWorldEff; }
   static const std::vector<size_t>& nearbyWorldEff(const WorldSound& ws) noexcept { return ws.nearbyWorldEff; }
   static size_t reactivatedHead(const WorldSound& ws) noexcept { return ws.reactivatedHead; }
-  static size_t worldEffCount(const WorldSound& ws) noexcept { return ws.worldEff.size(); }
-  static bool worldEffInActiveList(const WorldSound& ws, size_t idx) noexcept {
-    return idx < ws.worldEff.size() ? ws.worldEff[idx].inActiveList : false;
-    }
-  static bool anyQueuedReactivate(const WorldSound& ws) noexcept {
-    for(const auto& w : ws.worldEff) {
-      if(w.queuedReactivate || w.nextReactivated != WorldSound::kInvalidIdx)
-        return true;
-      }
-    return false;
-    }
-  static size_t reactivatedListLength(const WorldSound& ws) noexcept {
-    size_t count = 0;
-    size_t cur   = ws.reactivatedHead;
-    while(cur != WorldSound::kInvalidIdx && count <= ws.worldEff.size()) {
-      ++count;
-      cur = ws.worldEff[cur].nextReactivated;
-      }
-    return count;
-    }
 
   static const Tempest::Vec3& cachedEffPos(const WorldSound& ws) noexcept { return ws.cachedEffPos; }
   static const Tempest::Vec3& plPos(const WorldSound& ws) noexcept { return ws.plPos; }
@@ -1882,7 +1862,9 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
     }
 
   const size_t totalVobs = 1u + preActiveCount + kDupCount;
-  CHECK(WorldSoundContract::worldEffCount(*wsound) == totalVobs);
+  std::vector<WorldSoundContract::WorldEffDebugSnapshot> snaps;
+  WorldSoundContract::snapshots(*wsound, snaps);
+  CHECK(snaps.size() == totalVobs);
   CHECK(WorldSoundContract::activeWorldEff(*wsound).size() == preActiveCount);
   CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
 
@@ -1900,7 +1882,17 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
   // Re-triggering before tick() must be idempotent (no duplicate intrusive list nodes).
   CHECK(wsound->execTriggerEvent(batchEvt));
   CHECK(WorldSoundContract::lastExecTriggerVisited(*wsound) == kDupCount);
-  CHECK(WorldSoundContract::reactivatedListLength(*wsound) == kDupCount);
+  WorldSoundContract::snapshots(*wsound, snaps);
+  size_t queuedLen = 0;
+  for(size_t cur = WorldSoundContract::reactivatedHead(*wsound);
+      cur != WorldSoundContract::invalidIdx() && queuedLen <= snaps.size();
+      cur = snaps[cur].nextReactivated) {
+    CHECK(cur < snaps.size());
+    if(cur >= snaps.size())
+      break;
+    ++queuedLen;
+    }
+  CHECK(queuedLen == kDupCount);
 
   // Drain + sort + inplace_merge must complete in sub-quadratic time and produce strictly sorted unique indices.
   const auto t0 = Clock::now();
@@ -1909,7 +1901,15 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
   const double batchTickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
   CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
-  CHECK(!WorldSoundContract::anyQueuedReactivate(*wsound));
+  WorldSoundContract::snapshots(*wsound, snaps);
+  bool anyQueued = false;
+  for(const auto& s : snaps) {
+    if(s.queuedReactivate || s.nextReactivated != WorldSoundContract::invalidIdx()) {
+      anyQueued = true;
+      break;
+      }
+    }
+  CHECK(!anyQueued);
 
   const auto& active = WorldSoundContract::activeWorldEff(*wsound);
   CHECK(active.size() == preActiveCount + kDupCount);
@@ -1925,9 +1925,9 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
     }
   CHECK(exactDenseRange);
 
-  bool inActiveFlagsOk = !WorldSoundContract::worldEffInActiveList(*wsound, 0u);
-  for(size_t idx = 1; idx < totalVobs && inActiveFlagsOk; ++idx) {
-    if(!WorldSoundContract::worldEffInActiveList(*wsound, idx))
+  bool inActiveFlagsOk = !snaps.empty() && !snaps[0].inActiveList;
+  for(size_t idx = 1; idx < snaps.size() && inActiveFlagsOk; ++idx) {
+    if(!snaps[idx].inActiveList)
       inActiveFlagsOk = false;
     }
   CHECK(inActiveFlagsOk);
@@ -1961,7 +1961,15 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
   }
 
   CHECK(WorldSoundContract::reactivatedHead(*wsound) == WorldSoundContract::invalidIdx());
-  CHECK(!WorldSoundContract::anyQueuedReactivate(*wsound));
+  WorldSoundContract::snapshots(*wsound, snaps);
+  anyQueued = false;
+  for(const auto& s : snaps) {
+    if(s.queuedReactivate || s.nextReactivated != WorldSoundContract::invalidIdx()) {
+      anyQueued = true;
+      break;
+      }
+    }
+  CHECK(!anyQueued);
   CHECK(active.size() == totalVobs);
   CHECK(std::is_sorted(active.begin(), active.end()));
   bool fullExactRange = (active.size() == totalVobs);
@@ -1974,7 +1982,7 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
       }
     }
   CHECK(fullExactRange);
-  CHECK(WorldSoundContract::worldEffInActiveList(*wsound, 0u));
+  CHECK(!snaps.empty() && snaps[0].inActiveList);
 
   std::printf("CONTRACT duplicate_batch N=%zu pre_active=%zu tick_ms=%.3f\n",
               kDupCount, preActiveCount, batchTickMs);

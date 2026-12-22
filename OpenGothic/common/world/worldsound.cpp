@@ -74,8 +74,10 @@ void WorldSound::debugWorldEffSnapshots(std::vector<WorldEffDebugSnapshot>& out)
     snap.restartTimeout = w.restartTimeout;
     snap.pending0       = w.pending[0].size();
     snap.pending1       = w.pending[1].size();
-    snap.currentEmpty   = w.current.isEmpty();
-    snap.inActiveList   = w.inActiveList;
+    snap.currentEmpty     = w.current.isEmpty();
+    snap.inActiveList     = w.inActiveList;
+    snap.queuedReactivate = w.queuedReactivate;
+    snap.nextReactivated  = w.nextReactivated;
     out.push_back(snap);
     }
   }
