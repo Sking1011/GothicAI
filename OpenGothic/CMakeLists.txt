@@ -1238,6 +1238,17 @@ endif()
   add_custom_target(check-navigation-roads
     COMMAND $<TARGET_FILE:gothic-navigation-roads-contract>
     DEPENDS gothic-navigation-roads-contract USES_TERMINAL)
+  # KnownRoads SegmentCache, SearchScratch, bounded startCandidates & zero-alloc steady-state guidance contract, baseline parity & paired A/B/B/A microbenchmarks; no game data.
+  add_executable(gothic-knownroads-perf-contract EXCLUDE_FROM_ALL
+    tests/knownroads_perf_contract.cpp common/game/knownroads.cpp)
+  target_include_directories(gothic-knownroads-perf-contract PRIVATE
+    common lib/Tempest/Engine/include lib/Tempest/Engine)
+  if(NOT MSVC)
+    target_compile_options(gothic-knownroads-perf-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-knownroads-perf
+    COMMAND $<TARGET_FILE:gothic-knownroads-perf-contract>
+    DEPENDS gothic-knownroads-perf-contract USES_TERMINAL)
   add_executable(gothic-followtrail-contract EXCLUDE_FROM_ALL
     tests/followtrail_contract.cpp common/game/followtrail.cpp common/game/navigationpassage.cpp)
   target_include_directories(gothic-followtrail-contract PRIVATE
