@@ -1389,6 +1389,17 @@ add_custom_target(check-world-deferred-anim
   COMMAND $<TARGET_FILE:gothic-world-deferred-anim-contract>
   DEPENDS gothic-world-deferred-anim-contract USES_TERMINAL)
 
+# WorldSound::tick() / execTriggerEvent() / Sound::Sound() active-slot & zero-alloc contract + 4k benchmarks (zero Gothic II files).
+add_executable(gothic-world-sound-contract EXCLUDE_FROM_ALL tests/world_sound_contract.cpp)
+target_link_libraries(gothic-world-sound-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-sound-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-sound-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-sound
+  COMMAND $<TARGET_FILE:gothic-world-sound-contract>
+  DEPENDS gothic-world-sound-contract USES_TERMINAL)
+
 # WorldObjects::npcId save-only index contract, equivalence check & small/1k/10k benchmarks (zero Gothic II files).
 add_executable(gothic-world-npcid-contract EXCLUDE_FROM_ALL tests/world_npcid_contract.cpp)
 target_link_libraries(gothic-world-npcid-contract PRIVATE OpenGothic AiBridge)
