@@ -1100,6 +1100,16 @@ endif()
         ${CMAKE_CURRENT_BINARY_DIR}/motionmatch-fixture/locomatch.parkourclips
       DEPENDS gothic-motionmatch-contract USES_TERMINAL)
   endif()
+  # Shared MotionMatchBank::SkeletonMap cache on Skeleton + O((N + J) log N) cold binding: footprint, 0-alloc invariants, sharing, ABA-safety, LRU eviction, concurrency, parity & 1k/10k benchmarks; no game data.
+  add_executable(gothic-motionmatch-cache-contract EXCLUDE_FROM_ALL tests/motionmatch_cache_contract.cpp)
+  target_link_libraries(gothic-motionmatch-cache-contract PRIVATE engine-platform)
+  target_include_directories(gothic-motionmatch-cache-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-motionmatch-cache-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-motionmatch-cache
+    COMMAND $<TARGET_FILE:gothic-motionmatch-cache-contract>
+    DEPENDS gothic-motionmatch-cache-contract USES_TERMINAL)
   add_executable(gothic-physics-handoff-contract EXCLUDE_FROM_ALL tests/physics_handoff_contract.cpp)
   target_link_libraries(gothic-physics-handoff-contract PRIVATE engine-platform)
   target_include_directories(gothic-physics-handoff-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
@@ -1370,6 +1380,17 @@ endif()
 add_custom_target(check-world-npcid
   COMMAND $<TARGET_FILE:gothic-world-npcid-contract>
   DEPENDS gothic-world-npcid-contract USES_TERMINAL)
+
+# WorldObjects::mobsiId save-only index & nullptr fast-path contract, parity check & 64/1k/10k benchmarks (zero Gothic II files).
+add_executable(gothic-world-mobsiid-contract EXCLUDE_FROM_ALL tests/world_mobsiid_contract.cpp)
+target_link_libraries(gothic-world-mobsiid-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-mobsiid-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-mobsiid-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-mobsiid
+  COMMAND $<TARGET_FILE:gothic-world-mobsiid-contract>
+  DEPENDS gothic-world-mobsiid-contract USES_TERMINAL)
 
 # WorldObjects::onItemRemoved O(K)/O(1)-empty tracked-NPC contract & small/10k+ CI benchmark (zero Gothic II files).
 add_executable(gothic-world-item-removed-contract EXCLUDE_FROM_ALL tests/world_item_removed_contract.cpp)
