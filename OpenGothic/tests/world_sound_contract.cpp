@@ -23,21 +23,29 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <new>
+#if defined(_WIN32)
+#include <random>
+#else
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -273,9 +281,69 @@ volatile size_t g_benchSink = 0;
 
 struct TempDirGuard final {
   fs::path path;
-  ~TempDirGuard() {
-    std::error_code ec;
-    fs::remove_all(path, ec);
+
+  TempDirGuard() = default;
+  explicit TempDirGuard(fs::path p) noexcept : path(std::move(p)) {}
+  TempDirGuard(const TempDirGuard&)            = delete;
+  TempDirGuard& operator=(const TempDirGuard&) = delete;
+  TempDirGuard(TempDirGuard&& other) noexcept : path(std::move(other.path)) {
+    other.path.clear();
+    }
+  TempDirGuard& operator=(TempDirGuard&& other) noexcept {
+    if(this != &other) {
+      cleanup();
+      path = std::move(other.path);
+      other.path.clear();
+      }
+    return *this;
+    }
+  ~TempDirGuard() { cleanup(); }
+
+  void cleanup() noexcept {
+    if(path.empty())
+      return;
+    std::error_code       ec;
+    const fs::file_status st = fs::symlink_status(path, ec);
+    if(!ec && fs::is_directory(st) && !fs::is_symlink(st))
+      fs::remove_all(path, ec);
+    path.clear();
+    }
+
+  static TempDirGuard create() {
+    const fs::path base = fs::temp_directory_path();
+#if !defined(_WIN32)
+    std::string       tmpl = (base / "gothic_world_sound_contract_XXXXXX").string();
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    char* created = ::mkdtemp(buf.data());
+    if(created == nullptr)
+      throw std::runtime_error(std::string("mkdtemp failed: ") + std::strerror(errno));
+    fs::path p(created);
+#else
+    std::random_device rd;
+    fs::path           p;
+    bool               ok = false;
+    for(int attempt = 0; attempt < 64; ++attempt) {
+      const uint64_t  suffix = (static_cast<uint64_t>(rd()) << 32) ^ static_cast<uint64_t>(rd());
+      fs::path        cand   = base / ("gothic_world_sound_contract_" + std::to_string(suffix));
+      std::error_code ec;
+      if(fs::create_directory(cand, ec)) {
+        p  = std::move(cand);
+        ok = true;
+        break;
+        }
+      }
+    if(!ok)
+      throw std::runtime_error("Failed to create unique temporary test directory");
+#endif
+    std::error_code       ec;
+    const fs::file_status st = fs::symlink_status(p, ec);
+    if(ec || !fs::is_directory(st) || fs::is_symlink(st)) {
+      if(!ec && fs::is_directory(st) && !fs::is_symlink(st))
+        fs::remove_all(p, ec);
+      throw std::runtime_error("Created temp workspace is not a real directory");
+      }
+    return TempDirGuard(std::move(p));
     }
   };
 
@@ -302,8 +370,31 @@ TimingStats summarizeTimings(std::vector<double>& samplesUs) {
   }
 
 void writeBinaryFile(const fs::path& path, const void* data, size_t size) {
-  std::error_code ec;
-  fs::create_directories(path.parent_path(), ec);
+  const fs::path parent = path.parent_path();
+  if(!parent.empty()) {
+    std::error_code       ec;
+    const fs::file_status preSt = fs::symlink_status(parent, ec);
+    if(!ec && fs::is_symlink(preSt))
+      throw std::runtime_error("Refusing symlink parent directory: " + parent.string());
+    if(ec && ec != std::errc::no_such_file_or_directory)
+      throw std::runtime_error("Failed to inspect parent directory: " + ec.message());
+    if(!fs::exists(preSt)) {
+      ec.clear();
+      if(!fs::create_directories(parent, ec) || ec)
+        throw std::runtime_error("Failed to create parent directory: " + ec.message());
+      }
+    const fs::file_status postSt = fs::symlink_status(parent, ec);
+    if(ec || !fs::is_directory(postSt) || fs::is_symlink(postSt))
+      throw std::runtime_error("Invalid parent directory: " + parent.string());
+    }
+  {
+    std::error_code       ec;
+    const fs::file_status fileSt = fs::symlink_status(path, ec);
+    if(!ec && fs::is_symlink(fileSt))
+      throw std::runtime_error("Refusing symlink output file: " + path.string());
+    if(ec && ec != std::errc::no_such_file_or_directory)
+      throw std::runtime_error("Failed to inspect output file: " + ec.message());
+  }
   std::ofstream f(path, std::ios::binary | std::ios::trunc);
   if(!f)
     throw std::runtime_error("failed to open output file: " + path.string());
@@ -442,19 +533,41 @@ asset::WorldMesh buildMeadowMesh() {
   }
 
 void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) {
-  std::error_code ec;
-  fs::remove_all(outDir, ec);
-  fs::create_directories(outDir);
-  fs::copy(repoRoot / "mods" / "examples" / "empty_game", outDir,
-           fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+  std::error_code       ec;
+  const fs::file_status outSt = fs::symlink_status(outDir, ec);
+  if(ec || !fs::is_directory(outSt) || fs::is_symlink(outSt))
+    throw std::runtime_error("Invalid temporary workspace directory: " + outDir.string());
 
-  const fs::path worldDir = outDir / "content" / "worlds" / "meadow";
+  auto ensureNotSymlink = [](const fs::path& p) {
+    std::error_code       stEc;
+    const fs::file_status st = fs::symlink_status(p, stEc);
+    if(!stEc && fs::is_symlink(st))
+      throw std::runtime_error("Refusing symlink path in test workspace: " + p.string());
+    };
+
+  const fs::path srcDir = repoRoot / "mods" / "examples" / "empty_game";
+  ensureNotSymlink(srcDir);
+  for(const auto& entry : fs::recursive_directory_iterator(srcDir, fs::directory_options::skip_permission_denied)) {
+    if(entry.is_symlink())
+      throw std::runtime_error("Refusing symlink in empty_game template: " + entry.path().string());
+    }
+
+  fs::copy(srcDir, outDir, fs::copy_options::recursive | fs::copy_options::skip_symlinks, ec);
+  if(ec)
+    throw std::runtime_error("Failed to copy empty_game template: " + ec.message());
+
+  const fs::path contentDir = outDir / "content";
+  const fs::path worldDir   = contentDir / "worlds" / "meadow";
+  ensureNotSymlink(contentDir);
+  ensureNotSymlink(contentDir / "worlds");
+  ensureNotSymlink(worldDir);
   const auto     mesh     = buildMeadowMesh();
   const auto     manifest = writeWorldChunks(mesh, WorldChunkSource{"MEADOW.ZEN", 0, 0}, worldDir, 6400);
   if(manifest.chunks.empty())
     throw std::runtime_error("writeWorldChunks produced zero chunks");
 
-  const fs::path soundDir = outDir / "content" / "sounds";
+  const fs::path soundDir = contentDir / "sounds";
+  ensureNotSymlink(soundDir);
   // 48 kHz yields exact integer millisecond durations (48 frames/ms).
   writeWav16(soundDir / "TEST_100MS.WAV",                             440.0, 0.1, 48000, 1);
   writeWav16(soundDir / "TEST_LOOP_100MS.WAV",                        523.0, 0.1, 48000, 1);
@@ -1708,10 +1821,10 @@ void testPairedBenchmarks4k(Gothic& gothic) {
 int main() {
   g_allocTracker.active = false;
 
-  const fs::path     repoRoot(MODKIT_REPO_ROOT);
-  const TempDirGuard tmpGuard{fs::temp_directory_path() / "gothic_world_sound_contract"};
+  const fs::path repoRoot(MODKIT_REPO_ROOT);
 
   try {
+    const TempDirGuard tmpGuard = TempDirGuard::create();
     prepareStandalonePackage(repoRoot, tmpGuard.path);
 
     const std::string gameArg = tmpGuard.path.string();
