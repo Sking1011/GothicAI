@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -69,11 +70,25 @@ class MotionMatchBank final {
       size_t                              rightFootBone = size_t(-1);
       std::vector<int32_t>                jointToSkelBone; // [jointCount()] -> skeleton node index or -1
       std::vector<asset::AnimationSample> bindSamples;     // [numSkelBones]
+
+      size_t memoryBytes() const noexcept {
+        return sizeof(*this) +
+               jointToSkelBone.capacity() * sizeof(int32_t) +
+               bindSamples.capacity() * sizeof(asset::AnimationSample);
+        }
       };
 
-    bool load(const std::filesystem::path& path);
-    void clear();
+    MotionMatchBank() = default;
+    ~MotionMatchBank() = default;
+    MotionMatchBank(const MotionMatchBank& other);
+    MotionMatchBank& operator=(const MotionMatchBank& other);
+    MotionMatchBank(MotionMatchBank&& other) noexcept;
+    MotionMatchBank& operator=(MotionMatchBank&& other) noexcept;
 
+    bool load(const std::filesystem::path& path);
+    void clear() noexcept;
+
+    uint64_t cacheId() const noexcept { return cacheUid; }
     bool   isLoaded()   const { return loaded; }
     float  fps()        const { return clipFps; }
     size_t jointCount() const { return boneNames.size(); }
@@ -89,7 +104,8 @@ class MotionMatchBank final {
 
     // Binds bone_names to `skel` by name and precomputes bindSamples.
     // Returns false if fewer than MinJoints (60) match or Hips is absent.
-    bool bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const;
+    bool                               bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const;
+    std::shared_ptr<const SkeletonMap> bindSkeletonShared(const Skeleton& skel) const;
 
     // Samples pose at clipIdx between f0 and f1 with alpha in [0, 1].
     void sampleFramePair(const SkeletonMap& map, size_t clipIdx, uint32_t f0, uint32_t f1, float alpha,
@@ -136,6 +152,12 @@ class MotionMatchBank final {
     std::vector<float>    blockMax;      // [B * 27]
     std::vector<uint32_t> blockFlagsAny; // [B] bitwise OR of clip flags in block
     std::vector<uint32_t> blockFlagsAll; // [B] bitwise AND of clip flags in block
+    uint64_t              cacheUid = nextCacheId();
+
+    static uint64_t                    nextCacheId() noexcept;
+    bool                               buildSkeletonMap(const Skeleton& skel, SkeletonMap* outDirect,
+                                                        std::shared_ptr<const SkeletonMap>* outShared) const;
+    std::shared_ptr<const SkeletonMap> buildSharedSkeletonMap(const Skeleton& skel) const;
   };
 
 struct MotionMatchQuery final {
@@ -184,9 +206,23 @@ class MotionMatcher final {
       double                        lastQueryUs     = 0.0;
       };
 
+    MotionMatcher() = default;
+    ~MotionMatcher() = default;
+    MotionMatcher(const MotionMatcher&) = default;
+    MotionMatcher& operator=(const MotionMatcher&) = default;
+    MotionMatcher(MotionMatcher&& other) noexcept;
+    MotionMatcher& operator=(MotionMatcher&& other) noexcept;
+
     bool bind(const MotionMatchBank* bank, const Skeleton& skel);
     void reset();
-    bool isBound() const { return bankPtr != nullptr && skelMap.valid && bankPtr->isLoaded(); }
+    bool isBound() const {
+      return bankPtr != nullptr &&
+             boundBankCacheId != 0 &&
+             skelMap != nullptr &&
+             skelMap->valid &&
+             bankPtr->isLoaded() &&
+             bankPtr->cacheId() == boundBankCacheId;
+      }
 
     StepResult step(float dtSec, const MotionMatchQuery& query, bool forceSearch = false);
 
@@ -200,11 +236,15 @@ class MotionMatcher final {
     int32_t                       currentClip() const { return curClip; }
     uint32_t                      currentFrame() const { return curFrame; }
     const MotionMatchBank*        bank() const { return bankPtr; }
-    const MotionMatchBank::SkeletonMap& skeletonMap() const { return skelMap; }
+    const MotionMatchBank::SkeletonMap& skeletonMap() const {
+      static const MotionMatchBank::SkeletonMap kEmpty{};
+      return skelMap ? *skelMap : kEmpty;
+      }
 
   private:
-    const MotionMatchBank*       bankPtr = nullptr;
-    MotionMatchBank::SkeletonMap skelMap;
+    const MotionMatchBank*                              bankPtr          = nullptr;
+    uint64_t                                            boundBankCacheId = 0;
+    std::shared_ptr<const MotionMatchBank::SkeletonMap> skelMap;
 
     int32_t                       curClip         = -1;
     uint32_t                      curFrame        = 0;
