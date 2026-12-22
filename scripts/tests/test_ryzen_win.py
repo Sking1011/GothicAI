@@ -263,7 +263,8 @@ Test-Deps @($good, 'local.cpp.obj: #deps 0, deps mtime 5 (VALID)') 'no headers r
 $many = @(1..45 | ForEach-Object { "system$_.cpp.obj: #deps 0, deps mtime 5 (VALID)" })
 Test-Deps ($many + 'local.cpp.obj: #deps 0, deps mtime 5 (VALID)') 'no headers recorded: local.cpp.obj'
 Test-Deps @($good, '    ../../slot-2/source/npc.h') 'header from the other slot'
-Test-Deps @('#failed') 'ninja -t deps failed'
+# cmd leaves a space after the marker in a piped block.
+Test-Deps @('#failed ') 'ninja -t deps failed'
 """)
 
 

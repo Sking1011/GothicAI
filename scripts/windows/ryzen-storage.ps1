@@ -345,7 +345,11 @@ function Test-CompilerIncludes([string]$Command, [string]$Build) {
     $process = [System.Diagnostics.Process]::Start($info)
     $output = $process.StandardOutput.ReadToEnd()
     $process.WaitForExit()
-    if ($process.ExitCode) { throw "Ryzen: cannot check includes: $Command`n$output" }
+    if ($process.ExitCode) {
+        # The source was broken after its object was built. The build reports that.
+        [Console]::Error.WriteLine("Ryzen: includes not checked, compiler exit $($process.ExitCode): $Command")
+        return $false
+    }
     return [bool]@($output -split "`r?`n" | Where-Object {
         $_ -match '^[^\\]*: +[A-Za-z]:[\\/]' -and $_ -notmatch 'program files|microsoft visual studio'
     })
@@ -359,7 +363,7 @@ function Assert-RunnerDeps([string]$Build) {
     $foreign = "slot-$(if ($slot -eq '1') { 2 } else { 1 })"
     $lines = @(& cmd.exe /d /s /c "`"(ninja -C `"$Build`" -t deps || echo #failed) | findstr /c:#deps /c:#failed /c:$foreign/ /c:$foreign\`"")
     $bad = @()
-    if ($lines -contains '#failed') { $bad += 'ninja -t deps failed' }
+    if ($lines -match '^#failed') { $bad += 'ninja -t deps failed' }
     if ($slot) { $bad += @($lines | Where-Object { $_ -match '^\s' } | Select-Object -First 5 | ForEach-Object { "header from the other slot: $($_.Trim())" }) }
     $objects = 0
     $empty = @()
