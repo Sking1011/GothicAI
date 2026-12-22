@@ -1442,16 +1442,20 @@ void testParityDeterministicCases() {
     // a) In-place interior vertex edit while !beyondKnown (front & back unchanged, size & data unchanged)
     gOpt.polyline[3]  = gOpt.polyline[3] + Vec3{0.f, 0.f, 250.f};
     gBase.polyline[3] = gBase.polyline[3] + Vec3{0.f, 0.f, 250.f};
-    pair.opt.updateGuidance(knowledge, {1400.f, 0.f, 200.f}, goal, gOpt);
-    pair.base.updateGuidance(knowledge, {1400.f, 0.f, 200.f}, goal, gBase);
-    expectGuidanceEqual(gOpt, gBase, "in-place interior edit !beyondKnown parity");
+    for(const Vec3& p : {Vec3{500.f, 0.f, 100.f}, Vec3{950.f, 0.f, 150.f}, Vec3{1400.f, 0.f, 200.f}}) {
+      pair.opt.updateGuidance(knowledge, p, goal, gOpt);
+      pair.base.updateGuidance(knowledge, p, goal, gBase);
+      expectGuidanceEqual(gOpt, gBase, "in-place interior edit !beyondKnown parity");
+      }
 
     // b) push_back on polyline
     gOpt.polyline.push_back({6500.f, 0.f, 0.f});
     gBase.polyline.push_back({6500.f, 0.f, 0.f});
-    pair.opt.updateGuidance(knowledge, {1800.f, 0.f, 100.f}, goal, gOpt);
-    pair.base.updateGuidance(knowledge, {1800.f, 0.f, 100.f}, goal, gBase);
-    expectGuidanceEqual(gOpt, gBase, "polyline push_back parity");
+    for(const Vec3& p : {Vec3{1750.f, 0.f, 100.f}, Vec3{1800.f, 0.f, 100.f}}) {
+      pair.opt.updateGuidance(knowledge, p, goal, gOpt);
+      pair.base.updateGuidance(knowledge, p, goal, gBase);
+      expectGuidanceEqual(gOpt, gBase, "polyline push_back parity");
+      }
 
     // c) Replace entire polyline vector
     std::vector<Vec3> customLine = {
@@ -1463,13 +1467,18 @@ void testParityDeterministicCases() {
     pair.base.updateGuidance(knowledge, {2200.f, 0.f, 50.f}, goal, gBase);
     expectGuidanceEqual(gOpt, gBase, "polyline replacement parity");
 
-    // d) Enter beyondKnown == true, then in-place interior edit while beyondKnown == true
+    // d) Enter beyondKnown == true (walk in <= 500 cm steps within guidanceWindowCm), then in-place interior edits
+    for(float x = 2700.f; x <= 5300.f; x += 500.f) {
+      pair.opt.updateGuidance(knowledge, {x, 0.f, 0.f}, goal, gOpt);
+      pair.base.updateGuidance(knowledge, {x, 0.f, 0.f}, goal, gBase);
+      expectGuidanceEqual(gOpt, gBase, "walk toward beyondKnown parity");
+      }
     pair.opt.updateGuidance(knowledge, {5300.f, 0.f, 0.f}, goal, gOpt);
     pair.base.updateGuidance(knowledge, {5300.f, 0.f, 0.f}, goal, gBase);
     expectGuidanceEqual(gOpt, gBase, "enter beyondKnown parity");
     require(gOpt.beyondKnown, "expected beyondKnown after reaching end of custom polyline");
 
-    // Replace with a longer polyline & reset progress back slightly so windowProgress scans edited interior
+    // Replace with a longer polyline & step forward so windowProgress scans edited interior
     std::vector<Vec3> editLine = {
       {0.f, 0.f, 0.f}, {2000.f, 0.f, 0.f}, {4000.f, 0.f, 0.f}, {6000.f, 0.f, 0.f}, {8000.f, 0.f, 0.f}
       };
@@ -1483,6 +1492,56 @@ void testParityDeterministicCases() {
     pair.opt.updateGuidance(knowledge, {5800.f, 0.f, 100.f}, goal, gOpt);
     pair.base.updateGuidance(knowledge, {5800.f, 0.f, 100.f}, goal, gBase);
     expectGuidanceEqual(gOpt, gBase, "in-place interior edit while beyondKnown parity");
+
+    // Gate 2 Challenger regression 1: in-place interior edit strictly before i0 while beyondKnown == true
+    gOpt.polyline[1]  = {2000.f, 0.f, 1500.f};
+    gBase.polyline[1] = {2000.f, 0.f, 1500.f};
+    for(const Vec3& p : {Vec3{5100.f, 0.f, 0.f}, Vec3{5700.f, 0.f, 0.f}}) {
+      pair.opt.updateGuidance(knowledge, p, goal, gOpt);
+      pair.base.updateGuidance(knowledge, p, goal, gBase);
+      expectGuidanceEqual(gOpt, gBase, "in-place interior edit strictly before i0 while beyondKnown parity");
+      }
+
+    // Gate 2 Challenger regression 2: in-place interior edit strictly after toCm while beyondKnown == true
+    {
+      const auto                   shortPair = makeSnakeRouteGraph(5, 500.f);
+      const auto                   shortKnown = makeAllKnown(shortPair.opt.nodes().size(), shortPair.opt.edges().size());
+      KnownRoads::Guidance         gTailOpt;
+      BaselineKnownRoads::Guidance gTailBase;
+      for(size_t i = 0; i < shortPair.opt.nodes().size(); ++i) {
+        const Vec3 p = shortPair.opt.nodes()[i].position;
+        shortPair.opt.updateGuidance(shortKnown, p, goal, gTailOpt);
+        shortPair.base.updateGuidance(shortKnown, p, goal, gTailBase);
+        expectGuidanceEqual(gTailOpt, gTailBase, "short route beyondKnown setup parity");
+        }
+      require(gTailOpt.beyondKnown, "short route must enter beyondKnown near progressCm ~ 2022");
+
+      gTailOpt.polyline  = editLine;
+      gTailBase.polyline = editLine;
+      shortPair.opt.updateGuidance(shortKnown, {2100.f, 0.f, 0.f}, goal, gTailOpt);
+      shortPair.base.updateGuidance(shortKnown, {2100.f, 0.f, 0.f}, goal, gTailBase);
+      expectGuidanceEqual(gTailOpt, gTailBase, "beyondKnown editLine init parity");
+      requireNearD(gTailOpt.segmentCache.totalLengthD, 8000.0, 1e-6,
+                   "editLine initial totalLengthD must be 8000");
+
+      // Edit polyline[3] strictly after toCm (~2750) to lengthen totalLengthD (8000 -> 9000)
+      gTailOpt.polyline[3]  = {6000.f, 0.f, 1500.f};
+      gTailBase.polyline[3] = {6000.f, 0.f, 1500.f};
+      shortPair.opt.updateGuidance(shortKnown, {2300.f, 0.f, 0.f}, goal, gTailOpt);
+      shortPair.base.updateGuidance(shortKnown, {2300.f, 0.f, 0.f}, goal, gTailBase);
+      expectGuidanceEqual(gTailOpt, gTailBase, "in-place edit strictly after toCm lengthen while beyondKnown parity");
+      requireNearD(gTailOpt.segmentCache.totalLengthD, 9000.0, 1e-6,
+                   "totalLengthD must update to 9000 after edit strictly after toCm");
+
+      // Edit polyline[3] strictly after toCm (~2950) back to straight line (9000 -> 8000)
+      gTailOpt.polyline[3]  = {6000.f, 0.f, 0.f};
+      gTailBase.polyline[3] = {6000.f, 0.f, 0.f};
+      shortPair.opt.updateGuidance(shortKnown, {2500.f, 0.f, 0.f}, goal, gTailOpt);
+      shortPair.base.updateGuidance(shortKnown, {2500.f, 0.f, 0.f}, goal, gTailBase);
+      expectGuidanceEqual(gTailOpt, gTailBase, "in-place edit strictly after toCm shorten while beyondKnown parity");
+      requireNearD(gTailOpt.segmentCache.totalLengthD, 8000.0, 1e-6,
+                   "totalLengthD must update back to 8000 after edit strictly after toCm");
+    }
 
     // e) Guidance{} episode reset
     gOpt  = KnownRoads::Guidance{};

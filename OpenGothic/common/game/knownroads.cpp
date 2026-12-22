@@ -61,7 +61,7 @@ void rebuildSegmentCache(const std::vector<Vec3>& line, KnownRoads::Guidance::Se
   cache.totalLengthF = arcF;
   }
 
-void ensureSegmentCache(KnownRoads::Guidance& guidance) {
+void ensureSegmentCache(KnownRoads::Guidance& guidance, bool verifyEdges = false) {
   const auto& line = guidance.polyline;
   auto& cache = guidance.segmentCache;
   bool valid = cache.pointCount==line.size() && cache.polylineData==line.data();
@@ -76,6 +76,14 @@ void ensureSegmentCache(KnownRoads::Guidance& guidance) {
     else {
       valid = cache.segments.empty() && cache.endArcD.empty() && cache.endArcF.empty() &&
               cache.totalLengthD==0 && cache.totalLengthF==0;
+      }
+    }
+  if(valid && verifyEdges && line.size()>=2) {
+    for(size_t i=0; i<cache.segments.size(); ++i) {
+      if(line[i+1]-line[i]!=cache.segments[i].edge) {
+        valid = false;
+        break;
+        }
       }
     }
   if(!valid)
@@ -619,7 +627,7 @@ void KnownRoads::updateGuidance(const Knowledge& knowledge, const Vec3& position
   guidance.projectionRejected = false;
   bool rebuild = !guidance.initialized || (goal-guidance.goal).quadLength()>.0001f;
   if(!rebuild && !guidance.polyline.empty()) {
-    ensureSegmentCache(guidance);
+    ensureSegmentCache(guidance,guidance.beyondKnown);
     if(!guidance.beyondKnown) {
       // Deviation is measured from the whole familiar route, as before.
       const Projection whole = project(guidance.polyline,guidance.segmentCache,position);
