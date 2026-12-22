@@ -1303,6 +1303,25 @@ void testFootprintAndSpeedMap() {
     CHECK(moved.empty() && moved.size() == 0);
     CHECK(moved.entries.capacity() == capBefore);
 
+    // Copy-assign and move-assign from a moved-from SpeedMap must stay empty and reusable.
+    NpcLogicalState::SpeedMap emptySource(std::move(moved));
+    NpcLogicalState::SpeedMap copyFromMoved;
+    copyFromMoved["PRE_EXISTING"] = 7.f;
+    copyFromMoved = moved;
+    CHECK(copyFromMoved.empty() && copyFromMoved.size() == 0);
+
+    NpcLogicalState::SpeedMap moveFromMoved;
+    moveFromMoved["PRE_EXISTING_2"] = 8.f;
+    moveFromMoved = std::move(copyFromMoved);
+    CHECK(moveFromMoved.empty() && moveFromMoved.size() == 0);
+    moveFromMoved["REUSED_AFTER_ASSIGN"] = 2.25f;
+    {
+      const auto it = moveFromMoved.find("REUSED_AFTER_ASSIGN");
+      CHECK(moveFromMoved.size() == 1 && it != moveFromMoved.end() && it->second == 2.25f);
+    }
+    moved = std::move(emptySource);
+    moved.clear();
+
     // reserve() + short SSO keys -> zero heap allocations on insert.
     moved.reserve(4);
     uint64_t allocs = 0, bytes = 0;
@@ -1314,6 +1333,36 @@ void testFootprintAndSpeedMap() {
     }
     if(kCanCountAllocs)
       CHECK(allocs == 0);
+  }
+
+  // Empty string key "", -0.0f vs +0.0f, and NaN operator== parity with std::map.
+  {
+    NpcLogicalState::SpeedMap smEmptyA, smEmptyB;
+    std::map<std::string, float> mapEmptyA, mapEmptyB;
+    smEmptyA[""] = 1.25f;
+    mapEmptyA[""] = 1.25f;
+    CHECK(speedsEqual(smEmptyA, mapEmptyA));
+    CHECK(smEmptyA.find(std::string_view("")) != smEmptyA.end());
+    CHECK(smEmptyA.find(std::string_view(""))->second == 1.25f);
+    CHECK((smEmptyA == smEmptyB) == (mapEmptyA == mapEmptyB));
+
+    NpcLogicalState::SpeedMap smNeg, smPos;
+    std::map<std::string, float> mapNeg, mapPos;
+    smNeg["ZERO_KEY"] = -0.0f;
+    smPos["ZERO_KEY"] = +0.0f;
+    mapNeg["ZERO_KEY"] = -0.0f;
+    mapPos["ZERO_KEY"] = +0.0f;
+    CHECK((smNeg == smPos) == (mapNeg == mapPos));
+
+    const float nanVal = std::numeric_limits<float>::quiet_NaN();
+    NpcLogicalState::SpeedMap smNanA, smNanB;
+    std::map<std::string, float> mapNanA, mapNanB;
+    smNanA["NAN_KEY"] = nanVal;
+    smNanB["NAN_KEY"] = nanVal;
+    mapNanA["NAN_KEY"] = nanVal;
+    mapNanB["NAN_KEY"] = nanVal;
+    CHECK((smNanA == smNanB) == (mapNanA == mapNanB));
+    CHECK(!(smNanA == smNanB));
   }
 
   // NpcLogicalState value-init & copy/move isolation.
@@ -1436,6 +1485,117 @@ void runSyntheticAndLiveParitySuite(Gothic& gothic, bool auditEnabled) {
           }
         }
       }
+
+    // settled() parity across active layers, due weaponEvents, expired expectedEnd,
+    // isRotate / BS_ITEMINTERACT / nextPtr == sequence retention, and override mismatches.
+    {
+      NpcLogicalState seedOpt;
+      seedOpt.sync(*npcOpt, true);
+      BaselineNpcLogicalState seedBase;
+      seedBase.sync(*npcBase, true, AI_None, nullptr, auditEnabled);
+      const uint64_t nowTick = world->tickCount();
+
+      auto checkSettledParity = [&](const NpcLogicalState& sOpt, const BaselineNpcLogicalState& sBase, bool expectedWhenNoAudit) {
+        const bool o = sOpt.settled(*npcOpt);
+        const bool b = sBase.settled(*npcBase, auditEnabled);
+        CHECK(o == b);
+        if(!auditEnabled)
+          CHECK(o == expectedWhenNoAudit);
+        };
+
+      // Active loop layer (not due): settled == true (when !auditEnabled)
+      {
+        NpcLogicalState sOpt = seedOpt;
+        BaselineNpcLogicalState sBase = seedBase;
+        NpcLogicalState::Layer lOpt;
+        lOpt.sequence = &fx.seqLoopWeapon;
+        lOpt.start    = nowTick;
+        lOpt.origin   = nowTick;
+        lOpt.state    = BS_RUN;
+        sOpt.schedule(lOpt);
+        for(auto& we : lOpt.weaponEvents)
+          we.first = nowTick + 5000;
+        sOpt.layers.push_back(std::move(lOpt));
+        sOpt.updateBody();
+
+        BaselineNpcLogicalState::Layer lBase;
+        lBase.sequence = &fx.seqLoopWeapon;
+        lBase.start    = nowTick;
+        lBase.origin   = nowTick;
+        lBase.state    = BS_RUN;
+        sBase.schedule(lBase, auditEnabled);
+        for(auto& we : lBase.weaponEvents)
+          we.first = nowTick + 5000;
+        sBase.layers.push_back(std::move(lBase));
+        sBase.updateBody();
+
+        checkSettledParity(sOpt, sBase, true);
+
+        // Due weaponEvent -> settled == false
+        sOpt.layers[0].weaponEvents[0].first  = nowTick;
+        sBase.layers[0].weaponEvents[0].first = nowTick;
+        checkSettledParity(sOpt, sBase, false);
+
+        // Override mismatches -> settled == false
+        sOpt.layers[0].weaponEvents[0].first  = nowTick + 5000;
+        sBase.layers[0].weaponEvents[0].first = nowTick + 5000;
+        sOpt.interactiveState  = BS_SIT;
+        sBase.interactiveState = BS_SIT;
+        checkSettledParity(sOpt, sBase, false);
+        sOpt.interactiveState.reset();
+        sBase.interactiveState.reset();
+
+        sOpt.externalState  = BS_DEAD;
+        sBase.externalState = BS_DEAD;
+        checkSettledParity(sOpt, sBase, false);
+        sOpt.externalState.reset();
+        sBase.externalState.reset();
+
+        sOpt.executorState  = BS_WALK;
+        sBase.executorState = BS_WALK;
+        checkSettledParity(sOpt, sBase, false);
+        sOpt.executorState  = seedOpt.executorState;
+        sBase.executorState = seedBase.executorState;
+        checkSettledParity(sOpt, sBase, true);
+      }
+
+      // Expired expectedEnd: normal Transition -> settled == false;
+      // isRotate / BS_ITEMINTERACT / nextPtr == sequence -> settled == true.
+      const struct {
+        const Animation::Sequence* seq;
+        BodyState                  state;
+        bool                       expectedSettled;
+        } retainCases[] = {
+          {&fx.seqZeroEvents,   BS_NONE,         false},
+          {&fx.seqRotate,       BS_NONE,         true},
+          {&fx.seqItemInteract, BS_ITEMINTERACT, true},
+          {&fx.seqSelfLoop,     BS_NONE,         true},
+          };
+      for(const auto& rc : retainCases) {
+        NpcLogicalState sOpt = seedOpt;
+        BaselineNpcLogicalState sBase = seedBase;
+
+        NpcLogicalState::Layer lOpt;
+        lOpt.sequence    = rc.seq;
+        lOpt.start       = nowTick > 1000 ? nowTick - 1000 : 0;
+        lOpt.origin      = lOpt.start;
+        lOpt.state       = rc.state;
+        lOpt.expectedEnd = nowTick;
+        sOpt.layers.push_back(std::move(lOpt));
+        sOpt.updateBody();
+
+        BaselineNpcLogicalState::Layer lBase;
+        lBase.sequence    = rc.seq;
+        lBase.start       = nowTick > 1000 ? nowTick - 1000 : 0;
+        lBase.origin      = lBase.start;
+        lBase.state       = rc.state;
+        lBase.expectedEnd = nowTick;
+        sBase.layers.push_back(std::move(lBase));
+        sBase.updateBody();
+
+        checkSettledParity(sOpt, sBase, rc.expectedSettled);
+        }
+    }
   }
 
   // Test 2b: Pose::startAnim / stopAnim / setAnimSpeed / setLayerSpeed / hitStop /
@@ -1472,7 +1632,11 @@ void runSyntheticAndLiveParitySuite(Gothic& gothic, bool auditEnabled) {
     NpcLogicalStateContract::setAniWaitTime(*npcBase, t0 + 2000);
     CHECK(poseOpt.startAnim(dummySolver, &fx.seqToStand, 0, BS_NONE, Pose::NoHint, t0));
     CHECK(poseBase.startAnim(dummySolver, &fx.seqToStand, 0, BS_NONE, Pose::NoHint, t0));
+    // Non-empty logicalInputs -> both settled() return false
+    CHECK(opt.settled(*npcOpt) == base.settled(*npcBase, auditEnabled));
+    CHECK(!opt.settled(*npcOpt));
     syncBoth(AI_StandUp, &fx.seqToStand);
+    CHECK(opt.settled(*npcOpt) == base.settled(*npcBase, auditEnabled));
 
     // 2. Advance world clock past seqToStand -> nextPtr (seqLongSpeedEnd with SpeedMap override).
     session->tick(900);
@@ -1717,53 +1881,72 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
   constexpr size_t kRounds = 21;
   const std::array<size_t, 2> sizes{1000, 10000};
 
-  // Bench A: admit(non-body) + settled() (when !auditEnabled)
+  // Bench A: admit(non-body) + settled() + tail sync decision (when !auditEnabled)
   if(!auditEnabled) {
+    NpcLogicalState seedOpt;
+    seedOpt.sync(*probeNpc, true);
+    BaselineNpcLogicalState seedBase;
+    seedBase.sync(*probeNpc, true, AI_None, nullptr, false);
+
     for(size_t N : sizes) {
-      std::vector<NpcLogicalState> optStates(N);
-      std::vector<BaselineNpcLogicalState> baseStates(N);
-      for(size_t i = 0; i < N; ++i) {
-        optStates[i].initialized  = true;
-        baseStates[i].initialized = true;
-        }
+      std::vector<NpcLogicalState> optStates(N, seedOpt);
+      std::vector<BaselineNpcLogicalState> baseStates(N, seedBase);
 
       const Action actions[] = {AI_Wait, AI_GoToPoint, AI_TurnToNpc, AI_Output};
 
+      auto releaseBaseAdmissions = [&]() {
+        for(auto& st : baseStates)
+          std::vector<BaselineNpcLogicalState::PendingAction>().swap(st.admissions);
+        };
+
       auto runBefore = [&](uint64_t& allocOut) {
+        releaseBaseAdmissions();
         uint64_t allocs = 0, bytes = 0;
-        size_t settledCount = 0;
+        size_t syncedCount = 0;
+        uint32_t acc = 0;
         const auto t0 = Clock::now();
         {
           ScopedAllocCounter counter(allocs, bytes);
           for(size_t i = 0; i < N; ++i) {
-            baseStates[i].admit(*probeNpc, actions[i & 3u], nullptr, false);
-            if(baseStates[i].settled(*probeNpc, false))
-              ++settledCount;
-            baseStates[i].admissions.clear();
+            auto& st = baseStates[i];
+            st.admit(*probeNpc, actions[i & 3u], nullptr, false);
+            if(!st.settled(*probeNpc, false)) {
+              st.sync(*probeNpc, false, AI_None, nullptr, false);
+              ++syncedCount;
+              }
+            acc ^= uint32_t(st.body);
             }
         }
         const auto t1 = Clock::now();
         allocOut = allocs;
-        volatile size_t sink = settledCount;
+        CHECK(syncedCount == N);
+        volatile uint32_t sink = acc ^ uint32_t(syncedCount);
         (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
         };
 
       auto runAfter = [&](uint64_t& allocOut) {
         uint64_t allocs = 0, bytes = 0;
-        size_t settledCount = 0;
+        size_t syncedCount = 0;
+        uint32_t acc = 0;
         const auto t0 = Clock::now();
         {
           ScopedAllocCounter counter(allocs, bytes);
           for(size_t i = 0; i < N; ++i) {
-            optStates[i].admit(*probeNpc, actions[i & 3u], nullptr);
-            if(optStates[i].settled(*probeNpc))
-              ++settledCount;
+            auto& st = optStates[i];
+            st.admit(*probeNpc, actions[i & 3u], nullptr);
+            if(!st.settled(*probeNpc)) {
+              st.sync(*probeNpc);
+              ++syncedCount;
+              }
+            acc ^= uint32_t(st.body);
             }
         }
         const auto t1 = Clock::now();
         allocOut = allocs;
-        CHECK(settledCount == N);
+        CHECK(syncedCount == 0);
+        volatile uint32_t sink = acc ^ uint32_t(syncedCount);
+        (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
         };
 
@@ -1847,6 +2030,14 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
         }
         const auto t1 = Clock::now();
         allocOut = throwing;
+        uint32_t acc = 0;
+        for(const auto& st : baseStates) {
+          acc ^= uint32_t(st.body) ^ (uint32_t(st.weapon) << 8) ^ uint32_t(st.layers.size() << 16);
+          for(const auto& l : st.layers)
+            acc ^= uint32_t(l.expectedEnd) ^ uint32_t(l.state) ^ uint32_t(l.weaponEvents.size()) ^ uint32_t(l.events.size());
+          }
+        volatile uint32_t sink = acc;
+        (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
         };
 
@@ -1866,6 +2057,14 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
         }
         const auto t1 = Clock::now();
         allocOut = throwing;
+        uint32_t acc = 0;
+        for(const auto& st : optStates) {
+          acc ^= uint32_t(st.body) ^ (uint32_t(st.weapon) << 8) ^ uint32_t(st.layers.size() << 16);
+          for(const auto& l : st.layers)
+            acc ^= uint32_t(l.expectedEnd) ^ uint32_t(l.state) ^ uint32_t(l.weaponEvents.size()) ^ uint32_t(l.events.size());
+          }
+        volatile uint32_t sink = acc;
+        (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
         };
 
@@ -1907,12 +2106,15 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
 
   // Bench C: settled() mixed early-out vs full check
   if(!auditEnabled) {
+    NpcLogicalState seedOpt;
+    seedOpt.sync(*probeNpc, true);
+    BaselineNpcLogicalState seedBase;
+    seedBase.sync(*probeNpc, true, AI_None, nullptr, false);
+
     for(size_t N : sizes) {
-      std::vector<NpcLogicalState> optStates(N);
-      std::vector<BaselineNpcLogicalState> baseStates(N);
+      std::vector<NpcLogicalState> optStates(N, seedOpt);
+      std::vector<BaselineNpcLogicalState> baseStates(N, seedBase);
       for(size_t i = 0; i < N; ++i) {
-        optStates[i].initialized  = true;
-        baseStates[i].initialized = true;
         if((i % 4u) == 1u) {
           // Early-out via actionWait mismatch
           optStates[i].actionWait     = true;
@@ -1943,7 +2145,7 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
           }
         }
 
-      auto runBefore = [&](uint64_t& allocOut) {
+      auto runBefore = [&](uint64_t& allocOut, size_t& cntOut) {
         uint64_t allocs = 0, bytes = 0;
         size_t cnt = 0;
         const auto t0 = Clock::now();
@@ -1955,12 +2157,13 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
         }
         const auto t1 = Clock::now();
         allocOut = allocs;
+        cntOut   = cnt;
         volatile size_t sink = cnt;
         (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
         };
 
-      auto runAfter = [&](uint64_t& allocOut) {
+      auto runAfter = [&](uint64_t& allocOut, size_t& cntOut) {
         uint64_t allocs = 0, bytes = 0;
         size_t cnt = 0;
         const auto t0 = Clock::now();
@@ -1972,6 +2175,7 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
         }
         const auto t1 = Clock::now();
         allocOut = allocs;
+        cntOut   = cnt;
         volatile size_t sink = cnt;
         (void)sink;
         return std::chrono::duration<double, std::micro>(t1 - t0).count();
@@ -1979,8 +2183,10 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
 
       for(size_t w = 0; w < kWarmup; ++w) {
         uint64_t a0 = 0, a1 = 0;
-        (void)runBefore(a0);
-        (void)runAfter(a1);
+        size_t c0 = 0, c1 = 0;
+        (void)runBefore(a0, c0);
+        (void)runAfter(a1, c1);
+        CHECK(c0 == c1);
         }
 
       std::vector<double> beforeUs, afterUs;
@@ -1990,13 +2196,15 @@ void runPairedBenchmarks(Gothic& gothic, bool auditEnabled) {
 
       for(size_t r = 0; r < kRounds; ++r) {
         uint64_t ab = 0, aa = 0;
+        size_t cntBefore = 0, cntAfter = 0;
         if((r & 1u) == 0u) {
-          beforeUs.push_back(runBefore(ab));
-          afterUs.push_back(runAfter(aa));
+          beforeUs.push_back(runBefore(ab, cntBefore));
+          afterUs.push_back(runAfter(aa, cntAfter));
           } else {
-          afterUs.push_back(runAfter(aa));
-          beforeUs.push_back(runBefore(ab));
+          afterUs.push_back(runAfter(aa, cntAfter));
+          beforeUs.push_back(runBefore(ab, cntBefore));
           }
+        CHECK(cntBefore == cntAfter);
         allocBefore = ab;
         allocAfter  = aa;
         }
@@ -2073,6 +2281,7 @@ int runTailCheckChild() {
     const fs::path repoRoot(MODKIT_REPO_ROOT);
     StandaloneApp app("gothic-npc-logical-state-contract-tail", repoRoot, "tail");
 
+    const SyntheticSeqFixtures fx;
     auto session = std::make_unique<GameSession>("meadow.zen", app.gothic->createStandaloneRules());
     auto* world  = session->world();
     auto* hero   = session->player();
@@ -2117,7 +2326,6 @@ int runTailCheckChild() {
     session->updateAnimation(16);
 
     // Also verify an unsettled NPC runs Logic normally and leaves zero mismatches.
-    const SyntheticSeqFixtures fx;
     AnimationSolver dummySolver;
     if(!npcs.empty()) {
       auto* activeNpc = npcs[0];
