@@ -1508,6 +1508,17 @@ add_custom_target(check-world-waymatrix
   COMMAND $<TARGET_FILE:gothic-world-waymatrix-contract>
   DEPENDS gothic-world-waymatrix-contract USES_TERMINAL)
 
+# NpcLogicalState compact layout, SpeedMap, admit() fast-path, settled() ordering, single-pass scheduleLayer() parity & 1k/10k benchmarks (zero Gothic II files).
+add_executable(gothic-npc-logical-state-contract EXCLUDE_FROM_ALL tests/npc_logical_state_contract.cpp)
+target_link_libraries(gothic-npc-logical-state-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-npc-logical-state-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-npc-logical-state-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-npc-logical-state
+  COMMAND $<TARGET_FILE:gothic-npc-logical-state-contract>
+  DEPENDS gothic-npc-logical-state-contract USES_TERMINAL)
+
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)
 target_link_libraries(gothic-modkit-v2-contract PRIVATE OpenGothic)
