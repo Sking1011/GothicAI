@@ -1544,25 +1544,26 @@ void testPairedBenchmarks4k(Gothic& gothic) {
     afterSession->tick(16);
 
     BaselineWorldSoundOracle oracle;
-    for(size_t i = 0; i < kN; ++i) {
-      asset::VSound vob{};
-      if(i < kSparseActive) {
-        vob = makeSoundVob("BENCH_ACT_" + std::to_string(i), "TEST_LOOP_100MS.WAV",
-                           camPosA, 2500.f, asset::SoundMode::LOOP, true);
-        } else if(i == kSparseActive) {
-        vob = makeSoundVob("SND_BENCH_REACTIVATE", "TEST_0MS.WAV",
-                           camPosA, 2500.f, asset::SoundMode::ONCE, true);
-        } else if(i < 2000) {
-        vob = makeSoundVob("BENCH_ONESHOT_" + std::to_string(i), "TEST_0MS.WAV",
-                           camPosA, 2500.f, asset::SoundMode::ONCE, true);
-        } else {
-        vob = makeSoundVob("BENCH_IDLE_" + std::to_string(i), "TEST_0MS.WAV",
-                           camPosA, 2500.f, asset::SoundMode::ONCE, false);
-        }
+    auto addBenchVob = [&](const asset::VSound& vob, bool addBefore) {
       oracle.addSound(vob);
       afterWs->addSound(vob);
-      if(i < kSparseActive)
+      if(addBefore)
         beforeWs->addSound(vob);
+      };
+    for(size_t i = 0; i < kN; ++i) {
+      if(i < kSparseActive) {
+        addBenchVob(makeSoundVob("BENCH_ACT_" + std::to_string(i), "TEST_LOOP_100MS.WAV",
+                                 camPosA, 2500.f, asset::SoundMode::LOOP, true), true);
+        } else if(i == kSparseActive) {
+        addBenchVob(makeSoundVob("SND_BENCH_REACTIVATE", "TEST_0MS.WAV",
+                                 camPosA, 2500.f, asset::SoundMode::ONCE, true), false);
+        } else if(i < 2000) {
+        addBenchVob(makeSoundVob("BENCH_ONESHOT_" + std::to_string(i), "TEST_0MS.WAV",
+                                 camPosA, 2500.f, asset::SoundMode::ONCE, true), false);
+        } else {
+        addBenchVob(makeSoundVob("BENCH_IDLE_" + std::to_string(i), "TEST_0MS.WAV",
+                                 camPosA, 2500.f, asset::SoundMode::ONCE, false), false);
+        }
       }
 
     // Warm the 32 active loops on beforeWs so beforeWs->effect matches afterWs->effect (size 32).
