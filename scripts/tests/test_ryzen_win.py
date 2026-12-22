@@ -131,9 +131,9 @@ def test_shell_fallback_on_unreachable_linux_ryzen(tmp_path):
 
 
 def test_island_remote_ps1_is_ascii_for_powershell_51():
-    ps1 = Path(__file__).resolve().parents[2] / "scripts/windows/island-remote.ps1"
-    raw = ps1.read_bytes()
-    assert all(b < 128 for b in raw), "scripts/windows/island-remote.ps1 must stay ASCII for PowerShell 5.1"
+    root = Path(__file__).resolve().parents[2]
+    for path in ("scripts/windows/island-remote.ps1", "scripts/windows/ryzen-storage.ps1"):
+        assert (root / path).read_bytes().isascii(), f"{path} must stay ASCII for PowerShell 5.1"
 
 
 def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
@@ -171,6 +171,16 @@ def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
         member = tf.getmember("source/src.cpp")
         assert member.mtime >= before, f"expected stamped mtime >= {before}, got {member.mtime}"
 
+    # Slot reuse compares real files, including leftovers from interrupted branch switches.
+    slot = r"D:\gothic-ai\island-pool\slot-1"
+    files = ryzen_win.collect_local_manifest(tmp_path)
+    with mock.patch.object(ryzen_win, "run_ps", side_effect=fake_run_ps) as remote:
+        assert ryzen_win.sync_source("ryzen-win", tmp_path, slot, slot_files=files) == (0, 0)
+        remote.assert_not_called()
+        files["obsolete.cpp"] = "oldhash"
+        assert ryzen_win.sync_source("ryzen-win", tmp_path, slot, slot_files=files) == (0, 1)
+        assert "obsolete.cpp" in remote.call_args.args[1]
+
 
 def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys):
     """If download_dir fails, cleanup removes only frames/home/data and preserves output."""
@@ -179,18 +189,31 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
 
     out = tmp_path / "out"
     cleanup_scripts: list[str] = []
+    held = set()
 
     class FakeLock:
         def __init__(self, host, path):
-            pass
+            self.path = path
 
         def acquire(self):
+            if self.path in held:
+                return 75
+            held.add(self.path)
             return 0
 
         def release(self):
+            held.remove(self.path)
             return 0
 
+        def check(self):
+            assert self.path in held
+
     def fake_run_ps(host, script, **kwargs):
+        if "Initialize-IslandSlot '" in script:
+            return subprocess.CompletedProcess([], 0, stdout='{"old.cpp":"old"}', stderr="")
+        if "-Action run " in script:
+            assert r"D:\gothic-ai\e2e\wt.active" in script
+            assert r"D:\gothic-ai\island-pool\slot-2.active" in script
         if "Remove-Item" in script:
             cleanup_scripts.append(script)
         return subprocess.CompletedProcess([], 0, stdout="", stderr="")
@@ -201,13 +224,54 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
     )
     with (
         mock.patch.object(ryzen_win, "RemoteWinLock", FakeLock),
-        mock.patch.object(ryzen_win, "sync_source", return_value=(1, 0)),
+        mock.patch.object(ryzen_win, "sync_source", return_value=(1, 0)) as sync,
         mock.patch.object(ryzen_win, "run_ps", side_effect=fake_run_ps),
         mock.patch.object(ryzen_win, "download_dir", side_effect=RuntimeError("network drop")),
     ):
+        first = r"D:\gothic-ai\island-pool\slot-1"
+        second = r"D:\gothic-ai\island-pool\slot-2"
+        held.update((first + ".lock", second + ".lock"))
+        assert ryzen_win.cmd_island(args) == 75
+        sync.assert_not_called()
+        held.remove(second + ".lock")
         rc = ryzen_win.cmd_island(args)
+        sync.assert_called_once_with("ryzen-win", tmp_path.resolve(), second, slot_files={"old.cpp": "old"})
+        assert held == {first + ".lock"}
     assert rc == 76
     err = capsys.readouterr().err
     assert "preserving remote output" in err
     assert cleanup_scripts and "'frames', 'home', 'data'" in cleanup_scripts[-1]
     assert "Remove-Item -LiteralPath 'D:\\gothic-ai\\e2e\\wt\\island\\run-" not in cleanup_scripts[-1]
+
+
+def test_archive_requires_verified_copy_and_preserves_local_results(tmp_path, monkeypatch):
+    root = tmp_path / "share"
+    root.mkdir()
+    monkeypatch.setenv("GOTHIC_NAS_ROOT", str(root))
+    out = tmp_path / "output"
+    out.mkdir()
+    (out / "clip.mp4").write_bytes(b"frames")
+    relative = Path("island/wt/run-1")
+    monkeypatch.setattr(Path, "is_mount", lambda p: False)
+    with pytest.raises(RuntimeError, match="not mounted"):
+        ryzen_win.archive_results(out, relative)
+    monkeypatch.setattr(Path, "is_mount", lambda p: p == root)
+    assert ryzen_win.archive_results(out, relative) == ryzen_win.result_hashes(out)
+    dest = root / "archive/ryzen-win" / relative / "clip.mp4"
+    assert dest.read_bytes() == b"frames"
+    sidecar = dest.with_name("._clip.mp4")
+    sidecar.write_bytes(b"unexpected")
+    with pytest.raises(RuntimeError, match="differs"):
+        ryzen_win.archive_results(out, relative)
+    sidecar.write_bytes(bytes.fromhex("00051607 00020000"))
+    assert ryzen_win.archive_results(out, relative) == ryzen_win.result_hashes(out)
+    dest.write_bytes(b"broken")
+    with pytest.raises(RuntimeError, match="differs"):
+        ryzen_win.archive_results(out, relative)
+    assert (out / "clip.mp4").read_bytes() == b"frames"
+
+    # A failed copy must never publish an incomplete result.
+    with mock.patch.object(ryzen_win.shutil, "copytree", side_effect=OSError("disk full")):
+        with pytest.raises(OSError, match="disk full"):
+            ryzen_win.archive_results(out, Path("island/wt/run-2"))
+    assert not (dest.parent.parent / "run-2").exists()
