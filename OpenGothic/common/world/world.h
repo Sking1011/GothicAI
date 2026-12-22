@@ -45,6 +45,7 @@ class SocietyProjection;
 class ResidentDistrict;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
+struct WorldMobsiIdContract;
 struct WorldItemRemovedContract;
 struct WorldTakeItemContract;
 struct TerrainDemand;
@@ -467,6 +468,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend struct WorldDataContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
+    friend struct WorldMobsiIdContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
     friend struct WorldTakeItemContract;

@@ -22,6 +22,10 @@ void WayPath::save(Serialize &fout) {
     fout.write(i);
   }
 
+void WayPath::reserve(size_t n) {
+  dat.reserve(n);
+  }
+
 void WayPath::clear() {
   dat.clear();
   }
