@@ -4,6 +4,19 @@ Guide for Mod Authors and Engine Developers. Short rules for coding agents live 
 
 ## How it works now
 
+Gothic II asks `chapter.enter` before the world entry script runs `B_KAPITELWECHSEL`.
+Return `false` or `{ cancel = true }` to veto it. The next eligible world entry can
+retry the transition. The stock script and its nested banner share one decision.
+`base_gothic` sets its one-time chapter flags on `modkit:chapter_changed` after success.
+On Dragon Island a retry skips the first-arrival sequence.
+
+For a direct `INTRODUCECHAPTER` call, `RpgStoryProgramRunner` remembers the chapter
+before a script writes `KAPITEL`. A veto restores the number in the game and mod store
+and suppresses the banner. Repeated writes preserve the previous number. A completed
+introduction or loading a save clears it. Unrelated script effects are not rolled back.
+Run `gothic-modkit-m5d-contract --g2 <native-base>` and `gothic-modkit-m8a-contract`
+with the current build to check cancellation, retry and one-time flags.
+
 - **Purpose:** safe modkit without editing C++ or Daedalus: declarative data (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions` / `guilds`, `rules` including `aivar_slots`/`guild_ecology`/`routine_behavior`/`combat_melee`/`combat_archery`, `worlds` including `initial_dead_bonus_items`/`nav_tolerances`, `vob_physics`, `routines`, `activities`, `patches`, `ui_screens`, `ui_themes` — 22+ domains including `base_gothic` `kind: "game"`, plus media/system tables `sfx`, `music`, `visualfx`, `cameras`, `fight_ai` and `ai/*.json` `WorldPack` including `wraths.json`, `tools.json`, `story_policy.json`), unified `StoryIR` (`condition_ir`/`steps_ir`/`prepend_steps_ir`/`append_steps_ir`) backed by `ModStateStore`, declarative `ui/*.json` screens without C++, sandboxed **Luau** (`SDK v3.0.0`, backwards-compatible with `1.x`/`2.x`, with M8 hooks `world.{enter,leave}`, `perception.assess`, `ai_state.{enter,exit}`, `crime.report`, `combat.dodge`, `ai.tool_call`), native interfaces (`CraftingMenu`, `ModPanelMenu`, `ModHudOverlay`, 4-tab In-Game Mod Hub `gothic:mod_hub`), VFS `content/` overlay, v60 saves (`SaveArchive::Current = 60`, `MinVersion = 60`) with `ModState` migrations, 51 JSON Schemas (`sdk/v3/schemas/`), deterministic `.gmod` packages, and GitHub Releases Mod Store (`mods-catalog`).
 - **Modules:** engine — `OpenGothic/common/modkit/*` (`sdkschema.h`, `modv2_domains.h`, `modui_screens.h`, `modnarrative.h`, `contentregistry_*.cpp`, `modhost_*.cpp`, `modhub.cpp`, `rpg_{effects,rules,routines,story,story_programs,perceptions,crime,combat_fsm}.*`), `OpenGothic/common/import/basegothic_*.*`, `OpenGothic/common/ui/{craftingmenu,modpanelmenu,modhudoverlay,moduirenderer,moduirenderer_system,systemscreens,systemhud}.*`, `assets/engine-core/{ui,animations}/*.json`, `OpenGothic/common/resources_{base,media,font,video,anim}.cpp`, `OpenGothic/tools/mod_runner.cpp`; AI server — `server/src/gothic_ai/{worldpack,wrath,modkit}.py`, `server/src/gothic_ai/gamedata/{wraths,story_policy}.json`; SDK & CLI — `sdk/v3/{llms.txt,api.md,gothic_sdk.d.luau,schemas/}`, `scripts/{gothic_mod.py,gothic_mod_schemas.py,check_modkit_ui.py,new-worktree.sh,check-worktree-freshness.sh}`; catalog & CI — `mods/community-catalog.json`, `.github/workflows/mods-catalog.yml`; launcher — `launcher/core/src/gothic_launcher/{mods,catalog}.py`, `launcher/app/src/components/ModsPanel.svelte`; reference — `mods/examples/{ember_smithing,guild_renown,forge_trial,ember_combat,empty_game,ashvale_demo}`.
 - **Switches:**
@@ -256,6 +269,10 @@ Any author or community can keep their page in a separate repository: compile a 
 ---
 
 ## Plan and log
+
+- 2026-12-22 — Restored chapter cancellation after immediate mirroring of script writes
+  started overwriting the previous chapter. Moved the world entry check ahead of
+  chapter-specific effects and verified a retry in the live M5d contract.
 
 - **2026-11-28 — Phase 0–5 (modquita):** architecture on Luau, `ContentRegistry`, `ModHost` with sandbox and watchdog, atomic transactions, `CraftingMenu`, quests/dialogues/reputation/AI facts-NPC, fight hooks/spells/loot/tultips, stacks `content/`saves v58 + migrations, CLI `gothic_mod.py` ([architectural report](../reports/engine/2026-11-28-modkit-architecture/README.md)).
 - **2026-11-30 — Mod-UI v1.1–v1.4, In-Game Mod Hub, distribution and GitHub Mod Store:**

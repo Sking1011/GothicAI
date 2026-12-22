@@ -9,6 +9,7 @@
 #include "common/savearchive.h"
 #include "storygraph/exprjson.h"
 
+#include <algorithm>
 #include <rapidjson/document.h>
 
 #include <cstdio>
@@ -262,7 +263,7 @@ void testWorldTransitionsLuauAndHooks() {
       "start_waypoint": "START"
     },
     "data": ["data/npcs.json", "data/items.json", "data/quests.json"],
-    "scripts": ["scripts/world_transitions.luau", "scripts/leave_tracker.luau"]
+    "scripts": ["scripts/world_transitions.luau", "scripts/story_hooks.luau", "scripts/leave_tracker.luau"]
   })JSON");
 
   writeTextFile(gameDir / "data" / "npcs.json", R"JSON({
@@ -287,6 +288,7 @@ void testWorldTransitionsLuauAndHooks() {
   BaseGothicStory::ExportContext sctx;
   sctx.outDir = &gameDir;
   CHECK(BaseGothicStory::exportWorldTransitions(sctx));
+  CHECK(BaseGothicStory::exportStoryHooks(sctx));
 
   writeTextFile(gameDir / "scripts" / "leave_tracker.luau", R"LUAU(
 hooks.register("world.leave", function(ctx)
@@ -344,12 +346,23 @@ end)
   CHECK(world.itemCount(hero, "base_gothic:itke_ship_levelchange_mis") == 0);
   CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "CURRENTLEVEL") == 4);
   CHECK(world.videoLog().size() == 1 && world.videoLog()[0] == "SHIP.BIK");
-  bool sawCh6 = false;
-  for(const auto& call : world.storyIrCallLog()) {
-    if(call == "B_KAPITELWECHSEL")
-      sawCh6 = true;
-    }
-  CHECK(sawCh6);
+  // The headless world records requests without running the native script.
+  // Retrying chapter 6 must leave the first-arrival sequence alone.
+  auto chapterCalls = [&] {
+    const auto& calls = world.storyIrCallLog();
+    return std::count(calls.begin(), calls.end(), "B_KAPITELWECHSEL");
+    };
+  CHECK(chapterCalls() == 1);
+  modkit::WorldEnterHookInput retry;
+  retry.hero = hero;
+  retry.worldStem = "DRAGONISLAND";
+  retry.chapter = 5;
+  CHECK(host.evaluateWorldEnter(world, retry).handled);
+  CHECK(chapterCalls() == 2);
+  CHECK(world.videoLog().size() == 1);
+  host.emitEvent(world, modkit::ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(6)}}});
+  CHECK(host.evaluateWorldEnter(world, retry).handled);
+  CHECK(chapterCalls() == 2);
 
   // 2. NEWWORLD: Thieves Guild betrayed + ready for chapter 3
   const auto cassia = world.addActor("VLK_447_CASSIA", false);
@@ -367,18 +380,18 @@ end)
     CHECK(r.handled);
   }
   CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "ANDRE_DIEBESGILDE_AUFGERAEUMT") == 1);
+  CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "B_CHAPTER3_ONETIME") == 0);
+  host.emitEvent(world, modkit::ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(3)}}});
   CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "B_CHAPTER3_ONETIME") == 1);
   bool sawEnterNw = false;
   int killCount = 0;
-  int chSwitchCount = 0;
   for(const auto& call : world.storyIrCallLog()) {
     if(call == "B_ENTER_NEWWORLD") sawEnterNw = true;
     if(call == "B_KILLNPC") ++killCount;
-    if(call == "B_KAPITELWECHSEL") ++chSwitchCount;
     }
   CHECK(sawEnterNw);
   CHECK(killCount == 3);
-  CHECK(chSwitchCount >= 2);
+  CHECK(chapterCalls() == 3);
 
   // 3. ADDONWORLD: Raven dead + slaves gone + chapter 4
   modkit::RpgStoryRuntime::setFlag(host.stateStore(), "KAPITEL", 4);
