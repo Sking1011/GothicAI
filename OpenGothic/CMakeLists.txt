@@ -1216,6 +1216,15 @@ endif()
   add_custom_target(check-pose-animblend-lazy
     COMMAND $<TARGET_FILE:gothic-pose-animblend-lazy-contract>
     DEPENDS gothic-pose-animblend-lazy-contract USES_TERMINAL)
+  # Thread-safe O(1) Animation lookup indices (seqIndex/askIndex/aliasTargets) & zero-alloc AnimationSolver formatting; no game data.
+  add_executable(gothic-animation-lookup-contract EXCLUDE_FROM_ALL tests/animation_lookup_contract.cpp)
+  target_link_libraries(gothic-animation-lookup-contract PRIVATE engine-platform)
+  if(NOT MSVC)
+    target_compile_options(gothic-animation-lookup-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-animation-lookup
+    COMMAND $<TARGET_FILE:gothic-animation-lookup-contract>
+    DEPENDS gothic-animation-lookup-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
