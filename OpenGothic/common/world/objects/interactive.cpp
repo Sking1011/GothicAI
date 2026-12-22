@@ -345,6 +345,8 @@ void Interactive::load(Serialize &fin) {
   visual.setObjMatrix(transform());
   visual.syncPhysics();
   cachedStateMask.store(uint32_t(-1),std::memory_order_relaxed);
+  refreshSchemeCache();
+  world.invalidateMobStateIndex();
   wake();
   }
 
@@ -451,6 +453,7 @@ void Interactive::setVisual(const asset::VirtualObject& vob) {
       }
     }
   setAnim(Interactive::Active); // setup default anim
+  refreshSchemeCache();
   }
 
 void Interactive::wake() {
@@ -736,8 +739,28 @@ const Tempest::Vec3* Interactive::bBox() const {
   return bbox;
   }
 
-bool Interactive::setMobState(std::string_view scheme, int32_t st) {
+void Interactive::collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                           std::vector<StaticObj*>& animatedStatics) {
+  Vob::collectMobStateReceivers(interactives,animatedStatics);
+  interactives.push_back(this);
+  }
+
+bool Interactive::applyMobStateSelf(int32_t st) {
+  if(state==st)
+    return true;
+
   wake();
+  string_frm name("S_S",st);
+  if(visual.startAnimAndGet(name,world.tickCount())!=nullptr || !visual.hasAnim(name)) {
+    if(st<=0)
+      visual.stopLoopedEffects(); // at rest without an animation out
+    setState(st);
+    return true;
+    }
+  return false;
+  }
+
+bool Interactive::setMobState(std::string_view scheme, int32_t st) {
   const bool ret = Vob::setMobState(scheme,st);
   if(state==st)
     return true;
@@ -745,14 +768,7 @@ bool Interactive::setMobState(std::string_view scheme, int32_t st) {
   if(schemeName()!=scheme)
     return ret;
 
-  string_frm name("S_S",st);
-  if(visual.startAnimAndGet(name,world.tickCount())!=nullptr || !visual.hasAnim(name)) {
-    if(st<=0)
-      visual.stopLoopedEffects(); // at rest without an animation out
-    setState(st);
-    return ret;
-    }
-  return false;
+  return applyMobStateSelf(st) ? ret : false;
   }
 
 void Interactive::invokeStateFunc(Npc& npc) {
@@ -789,13 +805,36 @@ void Interactive::emitSoundEffect(std::string_view sound, float range, bool free
   sfx.play();
   }
 
-std::string_view Interactive::schemeName() const {
+void Interactive::refreshSchemeCache() {
+  cachedScheme.clear();
+  if(!vobName.empty()) {
+    if(const auto* mdef = world.contentRegistry().findMob(vobName); mdef != nullptr && !mdef->scheme.empty()) {
+      cachedScheme    = mdef->scheme;
+      cachedSchemeRev = world.contentRegistry().mobRevision();
+      return;
+      }
+    }
+  if(auto mesh = visual.protoMesh(); mesh != nullptr && !mesh->scheme.empty())
+    cachedScheme = mesh->scheme;
+  cachedSchemeRev = world.contentRegistry().mobRevision();
+  }
+
+std::string_view Interactive::cachedSchemeNameQuiet() const {
+  if(cachedSchemeRev != 0 && (vobName.empty() || cachedSchemeRev == world.contentRegistry().mobRevision()))
+    return cachedScheme;
   if(!vobName.empty()) {
     if(const auto* mdef = world.contentRegistry().findMob(vobName); mdef != nullptr && !mdef->scheme.empty())
       return mdef->scheme;
     }
   if(auto mesh = visual.protoMesh(); mesh != nullptr && !mesh->scheme.empty())
     return mesh->scheme;
+  return "";
+  }
+
+std::string_view Interactive::schemeName() const {
+  const std::string_view resolved = cachedSchemeNameQuiet();
+  if(!resolved.empty())
+    return resolved;
   Tempest::Log::i("unable to recognize mobsi{",focName,", ",mdlVisual,"}");
   return "";
   }

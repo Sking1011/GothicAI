@@ -47,6 +47,7 @@ class CollisionZone;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
 struct WorldMobsiIdContract;
+struct WorldMobStateContract;
 struct WorldItemRemovedContract;
 struct WorldPlacedItemsLoadContract;
 struct WorldTakeItemContract;
@@ -285,6 +286,7 @@ class WorldObjects final {
     void           addStatic     (StaticObj*           obj);
     void           addRoot       (const std::shared_ptr<asset::VirtualObject>& vob, bool startup);
     void           invalidateVobIndex();
+    void           invalidateMobStateIndex();
     std::vector<Vob::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const;
 
     Interactive*   validateInteractive(Interactive *def);
@@ -483,6 +485,7 @@ class WorldObjects final {
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
     friend struct WorldMobsiIdContract;
+    friend struct WorldMobStateContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
     friend struct WorldTakeItemContract;
@@ -519,6 +522,33 @@ class WorldObjects final {
 
     std::vector<CollisionZone*>        collisionZn;
     std::vector<std::unique_ptr<Vob>>  rootVobs;
+
+    struct MobStateIndex final {
+      struct TransparentHash final {
+        using is_transparent = void;
+        size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+        size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+        };
+
+      std::unordered_map<std::string, std::vector<Interactive*>, TransparentHash, std::equal_to<>> interactivesByScheme;
+      std::vector<StaticObj*> animatedStatics;
+      uint64_t                registryRev = 0;
+      bool                    dirty       = true;
+
+      void invalidate() noexcept { dirty = true; }
+      };
+    MobStateIndex                      mobStateIndex;
+    uint64_t                           syncedMobRegistryRevision = 0;
+    struct MobStateProbe final {
+      uint64_t indexBuilds             = 0;
+      uint64_t interactiveVisits       = 0;
+      uint64_t staticVisits            = 0;
+      uint64_t resetRoutineComparisons = 0;
+      };
+    MobStateProbe*                     mobStateProbe            = nullptr;
+    bool                               mobStateIndexBypass      = false;
+    bool                               resetRoutineLookupBypass = false;
+    void                               rebuildMobStateIndex();
 
     SpaceIndex<Interactive>            interactiveObj;
     std::mutex                         interactiveWakeLock;

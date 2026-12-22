@@ -8,6 +8,12 @@ class StaticObj : public Vob {
     StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob, Flags flags);
     ~StaticObj();
 
+    std::string_view schemeName() const noexcept { return scheme; }
+    bool             hasAnimatedVisual() const noexcept { return visual.hasModel(); }
+    bool             applyMobStateSelf(int32_t st);
+    void             collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                              std::vector<StaticObj*>& animatedStatics) override;
+
   private:
     void  moveEvent() override;
     void  physicsMoveEvent() override;

@@ -88,6 +88,12 @@ bool Vob::setMobState(std::string_view scheme, int32_t st) {
   return ret;
   }
 
+void Vob::collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                   std::vector<StaticObj*>& animatedStatics) {
+  for(auto& i:child)
+    i->collectMobStateReceivers(interactives,animatedStatics);
+  }
+
 void Vob::moveEvent() {
   }
 

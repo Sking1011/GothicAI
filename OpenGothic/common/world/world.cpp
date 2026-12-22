@@ -2326,6 +2326,10 @@ void World::invalidateVobIndex() {
   wobj.invalidateVobIndex();
   }
 
+void World::invalidateMobStateIndex() {
+  wobj.invalidateMobStateIndex();
+  }
+
 const FocusRecord& World::searchPolicy(const Npc& pl, TargetCollect& collAlgo, TargetType& collType, WorldObjects::SearchFlg& opt) const {
   opt      = WorldObjects::NoFlg;
   collAlgo = TARGET_COLLECT_FOCUS;

@@ -56,6 +56,7 @@ class ObjVisual : public StreamedVisual {
     void syncPhysics();
 
     const ProtoMesh* protoMesh() const;
+    bool             hasModel() const noexcept { return type==M_Mdl; }
     const Tempest::Matrix4x4& bone(size_t i) const;
     std::string animNames() const;
 

@@ -2523,7 +2523,10 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         npcByRuntime.erase(npcIt->second.runtimeId);
         npcsById.erase(npcIt);
         }
-      else if(resolvedDomain == "mobs")       mobsById.erase(mobIt);
+      else if(resolvedDomain == "mobs") {
+        mobsById.erase(mobIt);
+        ++mobDataRevision;
+        }
       else if(resolvedDomain == "spells") {
         spellByRuntime.erase(spellIt->second.runtimeId);
         spellsById.erase(spellIt);
@@ -2551,7 +2554,10 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       else if(resolvedDomain == "factions")   factionIt->second.disabled   = true;
       else if(resolvedDomain == "worlds")     worldIt->second.disabled     = true;
       else if(resolvedDomain == "npcs")       npcIt->second.disabled       = true;
-      else if(resolvedDomain == "mobs")       mobIt->second.disabled       = true;
+      else if(resolvedDomain == "mobs") {
+        mobIt->second.disabled = true;
+        ++mobDataRevision;
+        }
       else if(resolvedDomain == "spells")     spellIt->second.disabled     = true;
       else if(resolvedDomain == "statuses")   statusIt->second.disabled    = true;
       else if(resolvedDomain == "trades")     tradeIt->second.disabled     = true;
@@ -2580,7 +2586,12 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       if(resolvedDomain == "factions")        return applyFactionPath(factionIt->second, segs, op, val, fieldPath, error);
       if(resolvedDomain == "worlds")          return applyWorldPath(worldIt->second, segs, op, val, fieldPath, error);
       if(resolvedDomain == "npcs")            return applyNpcPath(npcIt->second, segs, op, val, fieldPath, error);
-      if(resolvedDomain == "mobs")            return applyMobPath(mobIt->second, segs, op, val, fieldPath, error);
+      if(resolvedDomain == "mobs") {
+        if(!applyMobPath(mobIt->second, segs, op, val, fieldPath, error))
+          return false;
+        ++mobDataRevision;
+        return true;
+        }
       if(resolvedDomain == "spells")          return detail::applySpellField(spellIt->second, fieldPath, op, &val, error);
       if(resolvedDomain == "statuses")        return detail::applyStatusField(statusIt->second, fieldPath, op, &val, error);
       if(resolvedDomain == "rules") {

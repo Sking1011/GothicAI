@@ -9,6 +9,8 @@
 
 class World;
 class Serialize;
+class Interactive;
+class StaticObj;
 
 class Vob {
   public:
@@ -49,6 +51,8 @@ class Vob {
     auto          localTransform() const -> const Tempest::Matrix4x4& { return local; }
     void          setLocalTransform(const Tempest::Matrix4x4& p);
     virtual bool  setMobState(std::string_view scheme, int32_t st);
+    virtual void  collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                           std::vector<StaticObj*>& animatedStatics);
 
     virtual bool  isDynamic() const;
     virtual float extendedSearchRadius() const;
