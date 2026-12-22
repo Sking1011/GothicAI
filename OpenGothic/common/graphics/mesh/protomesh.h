@@ -6,6 +6,8 @@
 #include <Tempest/Matrix4x4>
 
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 #include "asset/staticmesh.h"
 #include "asset/modeltypes.h"
@@ -120,14 +122,39 @@ class ProtoMesh {
     uint64_t                       cacheId() const noexcept { return cacheUid; }
 
   private:
+    friend struct ProtoMeshContractAccess;
+
+    struct VertIdIndex {
+      explicit VertIdIndex(const std::vector<uint32_t>& vertId);
+      bool isDense() const noexcept { return dense; }
+      bool hasPadding() const noexcept { return padding; }
+
+      static constexpr uint32_t DenseMaxHardLimit = 1u << 20;
+      std::vector<uint32_t>                     offsets;
+      std::vector<uint32_t>                     positions;
+      std::vector<std::pair<uint32_t,uint32_t>> sparse;
+      uint32_t                                  maxId   = 0;
+      bool                                      dense   = false;
+      bool                                      padding = false;
+      };
+
     static uint64_t                nextCacheId() noexcept;
     uint64_t                       cacheUid = nextCacheId();
     std::vector<Vertex>            skinVertices;
     void                           setupScheme(std::string_view s);
-    void                           shapeOfAttach(const std::vector<std::vector<Tempest::Vec3>>& attachPoints);
+    std::vector<std::vector<Tempest::Vec3>> buildAttachments(const asset::ModelMesh& library, bool explicitAlphaTest);
+    void                           initNodesAndSubmeshes();
+    void                           shapeOfAttach(std::vector<std::vector<Tempest::Vec3>>&& attachPoints);
     void                           shapeOfSkin(const PackedMesh& pkg);
-    void                           remap(const asset::MorphAnimation& a,
+    static void                    bindAttachIds(std::vector<Node>& nodes, const std::vector<Attach>& attach, const Skeleton* skeleton);
+    static void                    remap(const asset::MorphAnimation& a,
                                          const std::vector<uint32_t>& vertId,
+                                         std::vector<int32_t>& remapId,
+                                         std::vector<Tempest::Vec4>& samples,
+                                         size_t idOffset);
+    static void                    remap(const asset::MorphAnimation& a,
+                                         const std::vector<uint32_t>& vertId,
+                                         const VertIdIndex& vertIndex,
                                          std::vector<int32_t>& remapId,
                                          std::vector<Tempest::Vec4>& samples,
                                          size_t idOffset);
