@@ -130,7 +130,7 @@ $gothicResolved = (Resolve-Path -LiteralPath $GothicDir).Path
 $runnerRoot = if ($env:RYZEN_WIN_ROOT) { $env:RYZEN_WIN_ROOT } else { 'D:\gothic-ai' }
 $runnerRoot = [IO.Path]::GetFullPath($runnerRoot).TrimEnd('\')
 $runnerOutput = [IO.Path]::GetFullPath($OutDir).StartsWith("$runnerRoot\", [StringComparison]::OrdinalIgnoreCase)
-if ($runnerOutput) { Assert-RunnerSpace $OutDir }
+$scratch = if ($runnerOutput) { Open-RunnerTemp $runnerRoot }
 $runtime = $null
 try {
 if (!$ExePath) {
@@ -595,6 +595,7 @@ if (($exitCode -ne 0 -and -not $postBenchExitAllowed) -or -not $benchDone) {
 
 exit 0
 } finally {
+    Close-RunnerTemp $scratch
     if ($runtime -and (Test-Path -LiteralPath $runtime)) {
         Remove-Item -LiteralPath $runtime -Recurse -Force
     }

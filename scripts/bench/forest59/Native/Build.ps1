@@ -2,9 +2,6 @@ param([Parameter(Mandatory=$true)][string]$Renderer)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $Renderer).Path
 . "$source\scripts\windows\common.ps1"
-Import-VsEnvironment (Find-VisualStudio)
-$env:VULKAN_SDK = Find-VulkanSdk
-$env:PATH = "$env:VULKAN_SDK\Bin;$(Split-Path -Parent (Find-Git));$env:PATH"
 $build = Join-Path $PSScriptRoot 'build'
 $include = (Join-Path $PSScriptRoot 'Forest.cmake').Replace('\', '/')
 $storage = Join-Path $PSScriptRoot 'ryzen-storage.ps1'
@@ -12,10 +9,14 @@ if (!(Test-Path -LiteralPath $storage)) { $storage = Join-Path $PSScriptRoot '..
 . $storage
 $runnerRoot = Get-RunnerRoot
 $lease = $null
+$scratch = if ($runnerRoot) { Open-RunnerTemp $runnerRoot }
 try {
+    Import-VsEnvironment (Find-VisualStudio)
+    $env:VULKAN_SDK = Find-VulkanSdk
+    $env:PATH = "$env:VULKAN_SDK\Bin;$(Split-Path -Parent (Find-Git));$env:PATH"
     $options = @('-DCMAKE_BUILD_TYPE=RelWithDebInfo', "-DCMAKE_PROJECT_OpenGothic_INCLUDE=$include")
     if ($runnerRoot) {
-        $lease = Open-RunnerSlot $runnerRoot
+        $lease = Open-RunnerSlot $runnerRoot "$source\OpenGothic" $options
         $build = Get-RunnerBuildDirectory $lease.Slot "$source\OpenGothic" $options
         $options += Get-RunnerCompilerFlags $lease.Slot
     }
@@ -29,4 +30,7 @@ try {
         Copy-Item "$build\island\textures" $PSScriptRoot -Recurse
     }
     Get-FileHash "$PSScriptRoot\Forest.exe" | Format-List Hash
-} finally { Close-RunnerSlot $lease }
+} finally {
+    Close-RunnerSlot $lease
+    Close-RunnerTemp $scratch
+}

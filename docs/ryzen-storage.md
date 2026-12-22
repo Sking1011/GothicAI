@@ -19,7 +19,7 @@ The same launcher accepts `e2e`, `bench SCENARIO OUT` and `pytest` with the usua
 
 The Windows runner should reuse builds across branches without mixing their outputs. The baseline was 26 worktrees with about 92 GiB of island builds alone. Run `RYZEN_HOST=ryzen-win scripts/island.sh <empty-output-directory>` from the controller. Paths below are relative to `RYZEN_WIN_ROOT` (default `D:\gothic-ai`).
 
-- [ryzen_win.py](../scripts/ryzen_win.py) locks the worktree and then the first available `island-pool\slot-1` or `slot-2`. Both busy returns 75. A heartbeat releases abandoned locks after 45 seconds. Each remote build and game also holds exclusive handles on its slot and worktree. If the controller disconnects, the surviving phase still blocks slot reuse and worktree cleanup. Keep one game on the shared display at a time.
+- [ryzen_win.py](../scripts/ryzen_win.py) locks the worktree, then tries `island-pool\slot-1` and `slot-2` in order of preference. A matching source path and CMake options come first, followed by an empty slot and finally a different configuration. Local and remote builds recheck the selected tree under the slot lock. Both busy returns 75. A heartbeat releases abandoned locks after 45 seconds. Each remote build and game also holds exclusive handles on its slot and worktree. If the controller disconnects, the surviving phase still blocks slot reuse and worktree cleanup. Keep one game on the shared display at a time.
 - `scripts/ryzen-run windows-build TARGET` builds an executable or executes a `check-*` target under the same locks. Use `--benchmark` for frame and cadence profiling. Executables, DLLs and the game's converter go to a unique `e2e\<worktree>\runtime\<run>`. Keep that path for comparisons and release it with worktree cleanup after the last consumer exits. Never launch a detached experiment from a mutable slot.
 - [build-engine.ps1](../scripts/build-engine.ps1) uses the same slots for the full engine, platform link checks, island and storygraph when the Ryzen root exists. It publishes binaries to the usual installation paths. The prepared Forest benchmark carries the helper from the controller. [run_perf_1440p.ps1](../scripts/windows/run_perf_1440p.ps1) builds a profiled game into a temporary runtime when `-ExePath` is omitted under the runner root. Pass `-ExePath` for an existing comparison binary. Other Windows machines without the root keep standalone builds.
 - Each slot has a stable `source` and Ninja `build`. Sync compares actual SHA-256 hashes, including after interrupted uploads. Changed files get the Windows clock. A different source path, build type, profiling mode or injected CMake project starts a fresh build in the leased slot. Outputs above 16 GiB are recycled on next use. The [storage helper](../scripts/windows/ryzen-storage.ps1) requires a runner marker and refuses protected directories, reparse points and `.keep`. The admission thresholds are 20 GiB free on the work drive and 4 GiB on the system drive. These checks do not reserve space against other tasks.
@@ -28,9 +28,28 @@ The Windows runner should reuse builds across branches without mixing their outp
 - Island output stays under `e2e\<worktree>\island\<run>` until download. The controller archives the raw output to `GOTHIC_NAS_ROOT/archive/ryzen-win/island/<worktree>/<run>` (default NAS root on macOS is `/Volumes/shared/gothic-ai`). It adds the acceptance verdict to the local report. Performance downloads participate only for newly created `<task>\runs\<batch>\<run>` directories with a matching run ID and output path. Their archive uses `perf/<task>/runs/<batch>/<run>/<id>`. The controller compares every file on NAS and rechecks the Windows copy by SHA-256 before removing it. A missing mount, changed file or failed copy leaves the output on Windows. Temporary frames, data and home can be discarded after a completed island run. Interrupted runs and legacy worktrees require separate review.
 - Check storage with `RYZEN_HOST=ryzen-win scripts/ryzen.sh du`. Worktree `clean` excludes the shared pool and base. Verify with `scripts/tests/test_ryzen_win.py`, `scripts/tests/test_engine_layer_guard.py` and two island runs under different worktree names. Expect the same slot when free, both link checks after a source timestamp change, a distinct run directory and a verified archive before output removal.
 
+#### Windows temporary files
+
+Managed builds, Forest builds, island jobs and managed 1440p runs redirect `TEMP`, `TMP` and `TMPDIR` to a unique `scratch\job-<id>` under the runner root. The island game still uses its isolated home. The scripts restore the calling environment on exit. They leave the Windows user and system settings unchanged. For a synchronous experiment in PowerShell, use the same helper and keep results outside the temporary directory.
+
+```powershell
+. .\scripts\windows\ryzen-storage.ps1
+$root = Get-RunnerRoot
+Remove-ExpiredRunnerTemp $root -WhatIf
+$job = Open-RunnerTemp $root
+try {
+    # Run the experiment here and wait for its child processes.
+    Write-Output $env:TEMP
+} finally {
+    Close-RunnerTemp $job
+}
+```
+
+At job admission the runner checks for scratch directories closed at least 48 hours ago. Only the owner writes the completion marker, using an exclusive handle. The cleaner skips incomplete markers, recent changes, open files, process references, a possibly inherited sccache environment, reparse points and `.keep`. To retain a job, put `.keep` inside it. The preview command above runs by itself without starting a job. User temporary directories, old builds, archives, published runtimes and shared caches are never candidates. Review legacy experiments with their owners before removal. `RYZEN_HOST=ryzen-win scripts/ryzen.sh du` reports both drives and scratch usage.
+
 ### Linux runner
 
-[ryzen-build.sh](../scripts/ryzen-build.sh) leases one of `~/gothic-ai/.build-pool/slot-{1,2}` during configure, compilation and publication. The hidden pool is protected by the existing janitor rules. Nonblocking file locks survive in child processes. A busy pool returns 75 and never falls back to private compilation. Each slot contains an engine build and a separate standalone storygraph build. An incompatible source path or option list, or more than 16 GiB in a tree, requires a fresh tree. Only marked slots can be recycled. Protected files, symlinks or `.keep` prevent recycling.
+[ryzen-build.sh](../scripts/ryzen-build.sh) leases one of `~/gothic-ai/.build-pool/slot-{1,2}` during configure, compilation and publication. The hidden pool is protected by the existing janitor rules. A matching tree takes priority over an empty one, then an incompatible tree. Configuration is checked again after locking. Nonblocking file locks survive in child processes. A busy pool returns 75 and never falls back to private compilation. Each slot contains an engine build and a separate standalone storygraph build. An incompatible source path or option list, or more than 16 GiB in a tree, requires a fresh tree. Only marked slots can be recycled. Protected files, symlinks or `.keep` prevent recycling.
 
 The island, engine, storygraph, performance, personal play, capture, body and navigation jobs use this helper. Existing engine and storygraph cache hits skip compilation. A task keeps independent runtime files, required evidence and results. Its `build` or `build-perf` output directory can still exist without a Ninja tree. A queued game never depends on the slot remaining available. Keep the shared [ccache configuration](ryzen-queue.md) for all variants.
 
@@ -48,6 +67,10 @@ Check slot contention, reuse, isolation and protected files with `scripts/tests/
 After successfully receiving e2e and bench logs, the script deletes the deleted `runs/<RUN>` and `inputs/<RUN>`, including the failed runs. If the logs cannot be collected, both directories are saved and a warning is printed. After pytest, it is removed `inputs/<RUN>`. Before filling under the worktree lock, one line displays free space on Ryzen and the size of individual folders `~/gothic-ai/e2e/*`. After infused PR release the state of worktree through `scripts/ryzen.sh clean`.
 
 Each `e2e`, `bench` and `pytest` call under the lock of its worktree updates `~/gothic-ai/e2e/<имя worktree>/.last-used` and shows the free space. Removal of other people’s sessions and `uv cache prune` from preparation removed: now a unified policy [cleaner](#disk-cleaner).  `scripts/ryzen.sh du` review shows the size, simple, reassemblable part, and planned action for each folder without changes on the disk.
+
+### Checking compiler cache reuse
+
+Use two builds of the same small C++ target in two fresh build trees with identical flags, source paths and compiler versions. Keep the two outputs separate. On Linux run a single `gq quick` job, source `scripts/ryzen-build.sh` and set `CCACHE_STATSLOG` to a fresh file in the task. On Windows use the pinned launcher from `Get-RunnerCompilerCache` and compare `--show-stats` before and after each build. Use a private cache and server for an isolated test. Never clear shared counters or stop another job's server. Confirm a compiler call and a cache hit on the second build, then run both outputs. A Ninja no-op cannot measure compiler reuse. Record wait time separately.
 
 ### Disk cleaner
 

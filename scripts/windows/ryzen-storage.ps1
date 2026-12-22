@@ -23,20 +23,96 @@ function Assert-RunnerPath([string]$Path, [string]$Root) {
     throw "Ryzen: $Path outside runner root $Root"
 }
 
-function Get-RunnerFiles([IO.DirectoryInfo]$Directory) {
+function Get-RunnerFiles([IO.DirectoryInfo]$Directory, [datetime]$Before = [datetime]::MaxValue) {
     if ($Directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw "Ryzen: refusing reparse point $Directory"
     }
     foreach ($item in $Directory.EnumerateFileSystemInfos()) {
-        if ($item.Name -eq '.keep' -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if ($item.Name -eq '.keep' -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $item.LastWriteTimeUtc -ge $Before) {
             throw "Ryzen: protected entry $($item.FullName)"
         }
         if ($item -is [IO.DirectoryInfo]) {
-            Get-RunnerFiles $item
+            Get-RunnerFiles $item $Before
         } else {
             $item
         }
     }
+}
+
+# Scratch is private to one synchronous job. Only a closed lease can be
+# collected. Old worktrees, user TEMP, published binaries and logs are outside it.
+function Remove-ExpiredRunnerTemp {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$RunnerRoot)
+    $scratch = Join-Path $RunnerRoot 'scratch'
+    if (!(Test-Path -LiteralPath $scratch -PathType Container)) { return }
+    Assert-RunnerPath $scratch $RunnerRoot
+    $before = [datetime]::UtcNow.AddDays(-2)
+    $processes = $null
+    foreach ($dir in ([IO.DirectoryInfo]::new($scratch)).EnumerateDirectories('job-*')) {
+        if ($dir.Name -cnotmatch '^job-[a-f0-9]{32}$' -or $dir.LastWriteTimeUtc -ge $before) { continue }
+        try {
+            Assert-RunnerPath $dir.FullName $RunnerRoot
+            $marker = Join-Path $dir.FullName '.runner-temp'
+            if (![IO.File]::Exists($marker) -or
+                ([IO.File]::GetAttributes($marker) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $handle = [IO.File]::Open($marker, 'Open', 'Read', 'None')
+            try {
+                $reader = [IO.StreamReader]::new($handle)
+                if ($reader.ReadToEnd() -cne "closed-v1:$($dir.Name)") { continue }
+                # A compiler server can retain its parent's TEMP between builds.
+                $closed = [IO.File]::GetLastWriteTimeUtc($marker)
+                if ($closed -ge $before) { continue }
+                if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+                    if ($null -eq $processes) {
+                        $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop)
+                    }
+                    $pattern = [regex]::Escape($dir.FullName)
+                    if ($processes | Where-Object {
+                            $_.ExecutablePath -match $pattern -or $_.CommandLine -match $pattern -or
+                            ($_.Name -eq 'sccache.exe' -and $_.CreationDate.ToUniversalTime() -le $closed)
+                        }) { continue }
+                }
+                $bytes = 0L
+                foreach ($file in (Get-RunnerFiles $dir $before)) {
+                    if ($file.FullName -eq $marker) { continue }
+                    [IO.File]::Open($file.FullName, 'Open', 'Read', 'None').Dispose()
+                    $bytes += $file.Length
+                }
+            } finally { $handle.Dispose() }
+            if ($PSCmdlet.ShouldProcess($dir.FullName, "Remove closed runner scratch ($bytes bytes)")) {
+                Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction Stop
+                [Console]::Error.WriteLine("Ryzen: removed $dir ($bytes bytes)")
+            }
+        } catch {
+            [Console]::Error.WriteLine("Ryzen: keeping $dir ($_)")
+        }
+    }
+}
+
+function Open-RunnerTemp([string]$RunnerRoot) {
+    Remove-ExpiredRunnerTemp $RunnerRoot
+    Assert-RunnerSpace $RunnerRoot
+    $name = 'job-' + [guid]::NewGuid().ToString('N')
+    $path = Join-Path (Join-Path $RunnerRoot 'scratch') $name
+    Assert-RunnerPath $path $RunnerRoot
+    [void][IO.Directory]::CreateDirectory($path)
+    $handle = [IO.File]::Open((Join-Path $path '.runner-temp'), 'CreateNew', 'Write', 'None')
+    $lease = @{ Handle = $handle; Name = $name; Temp = $env:TEMP; Tmp = $env:TMP; TmpDir = $env:TMPDIR }
+    $env:TEMP = $env:TMP = $env:TMPDIR = $path
+    return $lease
+}
+
+function Close-RunnerTemp($Lease) {
+    if (!$Lease) { return }
+    $env:TEMP = $Lease.Temp
+    $env:TMP = $Lease.Tmp
+    $env:TMPDIR = $Lease.TmpDir
+    try {
+        $bytes = [Text.Encoding]::ASCII.GetBytes("closed-v1:$($Lease.Name)")
+        $Lease.Handle.Write($bytes, 0, $bytes.Length)
+    } finally { $Lease.Handle.Dispose() }
 }
 
 function Get-RunnerHashes([string]$Directory) {
@@ -95,6 +171,7 @@ function Initialize-IslandSlot([string]$Slot) {
     $guard = [IO.File]::Open("$Slot.active", 'OpenOrCreate', 'ReadWrite', 'None')
     try {
         Initialize-RunnerSlot $Slot
+        Remove-ExpiredRunnerTemp (Split-Path -Parent (Split-Path -Parent $Slot))
         Assert-RunnerSpace $Slot
         $source = Join-Path $Slot 'source'
         [void][IO.Directory]::CreateDirectory($source)
@@ -136,11 +213,49 @@ function Get-RunnerRoot {
     if (Test-Path -LiteralPath 'D:\gothic-ai' -PathType Container) { return 'D:\gothic-ai' }
 }
 
-function Open-RunnerSlot([string]$RunnerRoot) {
+function Get-RunnerOptions([string]$BuildType, [switch]$Benchmark) {
+    "-DCMAKE_BUILD_TYPE=$BuildType"
+    if ($Benchmark) { '-DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON', '-DOPENGOTHIC_ENABLE_APP_CADENCE=ON' }
+}
+
+function Get-RunnerConfig([string]$Slot) {
+    $stamp = Join-Path $Slot 'build\.runner-config'
+    if ([IO.File]::Exists($stamp)) {
+        if ([IO.File]::GetAttributes($stamp) -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Ryzen: protected configuration $stamp"
+        }
+        return [IO.File]::ReadAllText($stamp)
+    }
+    # The previous island runner had only one configuration.
+    return "$(Join-Path $Slot 'source\OpenGothic')|-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+}
+
+function Get-RunnerConfigKey([string]$Source, [string[]]$Options) {
+    return (@([IO.Path]::GetFullPath($Source)) + $Options) -join '|'
+}
+
+function Get-RunnerSlotOrder([string]$RunnerRoot, [string]$Source, [string[]]$Options) {
+    # Read-only hint. A concurrent build may change the stamp before we lock.
+    $rank = @()
+    foreach ($index in 1, 2) {
+        $slot = Join-Path $RunnerRoot "island-pool\slot-$index"
+        $build = Join-Path $slot 'build'
+        $tree = if ($Source) { $Source } else { Join-Path $slot 'source\OpenGothic' }
+        try {
+            Assert-RunnerPath $build $RunnerRoot
+            if (![IO.Directory]::Exists($build)) { $rank += 1 }
+            elseif ((Get-RunnerConfig $slot) -ceq (Get-RunnerConfigKey $tree $Options)) { $rank += 0 }
+            else { $rank += 2 }
+        } catch { $rank += 3 }
+    }
+    if ($rank[1] -lt $rank[0]) { 2, 1 } else { 1, 2 }
+}
+
+function Open-RunnerSlot([string]$RunnerRoot, [string]$Source, [string[]]$Options) {
     $pool = Join-Path $RunnerRoot 'island-pool'
     Assert-RunnerPath $pool $RunnerRoot
     [void][IO.Directory]::CreateDirectory($pool)
-    foreach ($index in 1, 2) {
+    foreach ($index in (Get-RunnerSlotOrder $RunnerRoot $Source $Options)) {
         $slot = Join-Path $pool "slot-$index"
         $lock = $null
         try {
@@ -175,14 +290,11 @@ function Get-RunnerBuildDirectory([string]$Slot, [string]$Source, [string[]]$Opt
     Initialize-RunnerSlot $Slot
     $build = Join-Path $Slot 'build'
     $stamp = Join-Path $build '.runner-config'
-    $key = @([IO.Path]::GetFullPath($Source)) + $Options -join "|"
+    $key = Get-RunnerConfigKey $Source $Options
     if (Test-Path -LiteralPath $build) {
         $bytes = 0L
         foreach ($file in (Get-RunnerFiles ([IO.DirectoryInfo]::new($build)))) { $bytes += $file.Length }
-        $old = if (Test-Path -LiteralPath $stamp) { [IO.File]::ReadAllText($stamp) }
-        # The previous island runner had only one configuration.
-        else { "$(Join-Path $Slot 'source\OpenGothic')|-DCMAKE_BUILD_TYPE=RelWithDebInfo" }
-        if ($bytes -gt 16GB -or $old -ne $key) {
+        if ($bytes -gt 16GB -or (Get-RunnerConfig $Slot) -cne $key) {
             [Console]::Error.WriteLine("Ryzen: recycling $build ($bytes bytes)")
             Remove-Item -Force -Recurse -LiteralPath $build
         }

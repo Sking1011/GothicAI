@@ -27,18 +27,44 @@ unset ryzen_ccache
 # Only the configure/build pair holds descriptor 7. Children inherit the lock,
 # so a surviving compiler still excludes the next user after a lost SSH job.
 ryzen_configure() {
-  local pool="$HOME/gothic-ai/.build-pool" slot index rc kind=engine
+  local pool="$HOME/gothic-ai/.build-pool" slot index rc kind=engine preference
   [[ "$1" == -S && "$3" == -B && -n "$4" && -z "${ryzen_slot:-}" ]] || return 76
   [[ "$2" != */storygraph ]] || kind=storygraph
   [[ ! -L "$pool" && ! -e "$pool/.keep" && ! -L "$pool/.keep" ]] || return 76
   mkdir -p "$pool" || return 76
-  for index in 1 2; do
+  # Prefer a matching Ninja tree, then an empty slot. Recheck under flock:
+  # another job can finish between looking at the stamp and opening the lock.
+  preference=$(python3 - "$pool" "$kind" "$2" "${@:5}" <<'PY_ORDER'
+import json, sys
+from pathlib import Path
+
+pool, kind, source = map(Path, sys.argv[1:4])
+key = json.dumps([str(source.resolve()), *sys.argv[4:]])
+def rank(index):
+    slot = pool / f'slot-{index}'
+    build = slot / kind
+    stamp = build / '.runner-config'
+    try:
+        if slot.is_symlink() or build.is_symlink() or stamp.is_symlink() or (slot / '.keep').exists():
+            return 3
+        if not build.exists():
+            return 1
+        return 0 if stamp.read_text() == key else 2
+    except OSError:
+        return 3
+
+print(*sorted((1, 2), key=rank), key)
+PY_ORDER
+  ) || return 76
+  local first second key
+  IFS=' ' read -r first second key <<< "$preference"
+  for index in "$first" "$second"; do
     slot="$pool/slot-$index"
     [[ ! -L "$slot.lock" ]] || return 76
     exec 7>>"$slot.lock" || return 76
     rc=0
-    python3 - "$slot" "$kind" "$2" "${@:5}" <<'PY_SLOT' || rc=$?
-import fcntl, json, shutil, sys
+    python3 - "$slot" "$kind" "$key" <<'PY_SLOT' || rc=$?
+import fcntl, shutil, sys
 from pathlib import Path
 
 try:
@@ -56,7 +82,7 @@ if not marker.is_file() or marker.read_text() != 'v1':
     sys.exit(f'Ryzen: unmanaged slot {slot}')
 build = slot / sys.argv[2]
 stamp = build / '.runner-config'
-key = json.dumps([str(Path(sys.argv[3]).resolve()), *sys.argv[4:]])
+key = sys.argv[3]
 if build.is_symlink():
     sys.exit(f'Ryzen: protected build {build}')
 if build.exists():

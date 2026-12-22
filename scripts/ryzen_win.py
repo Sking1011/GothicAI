@@ -526,7 +526,12 @@ def cmd_island(args: argparse.Namespace) -> int:
     run_finished = False
     archived = False
     try:
-        for index in (1, 2):
+        profile = "-Benchmark" if getattr(args, "benchmark", False) else ""
+        order = storage_ps(host, f"Get-RunnerSlotOrder {ps_quote(win_root)} '' "
+                           f"@(Get-RunnerOptions RelWithDebInfo {profile})").split()
+        if sorted(order) != ["1", "2"]:
+            raise RuntimeError(f"Invalid slot order: {order}")
+        for index in order:
             slot = rf"{win_root}\island-pool\slot-{index}"
             candidate = RemoteWinLock(host, slot + ".lock")
             rc = candidate.acquire()
@@ -667,6 +672,8 @@ def cmd_du(args: argparse.Namespace) -> int:
 $ProgressPreference = 'SilentlyContinue'
 $drv = Get-PSDrive -Name {ps_quote(drive)} -ErrorAction SilentlyContinue
 $freeGiB = if ($drv) {{ [math]::Round($drv.Free / 1GB, 1) }} else {{ '?' }}
+$system = [IO.DriveInfo]::new($env:SystemDrive)
+Write-Output "System $($system.Name) free $([math]::Round($system.AvailableFreeSpace / 1GB, 2))GiB (minimum 4GiB)"
 $e2eRoot = {ps_quote(win_root + r'\e2e')}
 $items = @()
 if (Test-Path -LiteralPath $e2eRoot) {{
@@ -679,7 +686,7 @@ if (Test-Path -LiteralPath $e2eRoot) {{
 }}
 $summary = if ($items.Count -gt 0) {{ $items -join ', ' }} else {{ 'none' }}
 $root = {ps_quote(win_root)}
-foreach ($name in 'island-pool\\slot-1', 'island-pool\\slot-2', 'island-pool\\sccache', 'base-cache') {{
+foreach ($name in 'island-pool\\slot-1', 'island-pool\\slot-2', 'island-pool\\sccache', 'base-cache', 'scratch') {{
     $dir = Join-Path $root $name
     if (Test-Path -LiteralPath $dir) {{
         $size = (Get-ChildItem -LiteralPath $dir -File -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum

@@ -125,6 +125,12 @@ ryzen_cmake --build "$HOME/$2" --target game
         (slot / ".keep").touch()
         assert build("other", "-DA=3").returncode == 76
         assert (slot / ".keep").exists()
+    (slot / ".keep").unlink()
+    (slot / "warm.o").touch()
+    # Both slots are available. An empty first slot must not displace a warm second one.
+    assert build("three", "-DA=2").returncode == 0
+    assert (slot / "warm.o").exists()
+    assert not (pool / "slot-1").exists()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="controller runs on the POSIX client")

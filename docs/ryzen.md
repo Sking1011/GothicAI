@@ -15,7 +15,7 @@ Checks: one desired e2e, selected `pytest`, contract queue and storage script te
 
 ### Windows Ryzen
 
-The [Windows runner](ryzen-storage.md#windows-runner) shares two locked slots across the island, full game, contracts and benchmarks. It checks free space, requires the shared 20 GiB sccache and keeps each run isolated. Windows performance runs can reuse a converted base by omitting `-BaseDir`. Completed downloads go to the mounted NAS with SHA-256 verification. Check `RYZEN_HOST=ryzen-win scripts/ryzen.sh du` for usage. Only new runner-managed data is eligible for automatic cleanup.
+The [Windows runner](ryzen-storage.md#windows-runner) shares two locked slots across the island, full game, contracts and benchmarks. It checks free space, requires the shared 20 GiB sccache and keeps each run isolated. Windows performance runs can reuse a converted base by omitting `-BaseDir`. Completed downloads go to the mounted NAS with SHA-256 verification. Check `RYZEN_HOST=ryzen-win scripts/ryzen.sh du` for usage. The runner collects [closed scratch directories](ryzen-storage.md#windows-temporary-files) after 48 hours of inactivity.
 
 ### Disk cleaner
 
@@ -26,6 +26,8 @@ The [Windows runner](ryzen-storage.md#windows-runner) shares two locked slots ac
 `scripts/nas_archive.py move`  `gq --archive DIR` transfers results to `/mnt/shared/gothic-ai/` with SHA-256 reconciliation before removing the source.  CIFS Mount and Acceptable Path; `--dry-run` it just shows you the plan `--keep-local` retainer. Root settings, errors, cancellations and checks of `test_nas_archive.py`, `test_gq.py`, `test_gq_job.py`  [transferability](ryzen-storage.md#transfer-of-results-to-nas).
 
 ## Plan and log
+
+2026-12-22 — Windows jobs use temporary storage on the work drive and collect completed scratch directories at admission. Both systems prefer compatible build slots and verify the configuration after locking.
 
 2026-12-22 — Extended the Windows pool to engine, contract and benchmark builds. Added the [controller for older worktrees](ryzen-storage.md#builds-from-older-worktrees) and a Linux pool for CMake intermediates. Each task publishes its own runtime before the lease ends.
 
