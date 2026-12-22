@@ -1481,10 +1481,18 @@ void testOneToOneParity() {
       }
     }
 
-  // Turn off rain and let everything decay naturally to empty (burn decays at 0.004/s after temp <= 0.15)
+  // Heavy rain extinguishes active wildfire fronts so no new dry cells ignite, then clear rain and decay to empty
+  f.setGlobalRain(1.0f);
+  b.setGlobalRain(1.0f);
+  for(int step = 0; step < 120; ++step) {
+    f.tick(0.05f, {1.f, 0.f, 0.f});
+    b.tick(0.05f, {1.f, 0.f, 0.f});
+    }
+  assertFieldParity(f, b, "scripted_rain_extinguish_parity");
+
   f.setGlobalRain(0.f);
   b.setGlobalRain(0.f);
-  for(int step = 0; step < 20000 && (!f.empty() || !b.empty()); ++step) {
+  for(int step = 0; step < 8000 && (!f.empty() || !b.empty()); ++step) {
     f.tick(0.05f, {1.f, 0.f, 0.f});
     b.tick(0.05f, {1.f, 0.f, 0.f});
     }
