@@ -980,6 +980,16 @@ endif()
   add_executable(gothic-worlddata-contract EXCLUDE_FROM_ALL tests/worlddata_contract.cpp)
   target_link_libraries(gothic-worlddata-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   target_include_directories(gothic-worlddata-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  # Asset-free WorldData::read / parseZen & gothicglb::utf8ToBytes parity, error-parity, allocation & A/B/B/A benchmark contract.
+  add_executable(gothic-worlddata-read-contract EXCLUDE_FROM_ALL tests/worlddata_read_contract.cpp)
+  target_link_libraries(gothic-worlddata-read-contract PRIVATE gothic-base-runtime)
+  target_include_directories(gothic-worlddata-read-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-worlddata-read-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-worlddata-read
+    COMMAND $<TARGET_FILE:gothic-worlddata-read-contract>
+    DEPENDS gothic-worlddata-read-contract USES_TERMINAL)
   add_executable(gothic-wayheights-contract EXCLUDE_FROM_ALL tests/wayheights_contract.cpp)
   target_link_libraries(gothic-wayheights-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   add_executable(gothic-settings-test EXCLUDE_FROM_ALL tests/settings_test.cpp)
