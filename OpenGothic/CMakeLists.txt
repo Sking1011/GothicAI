@@ -980,6 +980,16 @@ endif()
   add_executable(gothic-worlddata-contract EXCLUDE_FROM_ALL tests/worlddata_contract.cpp)
   target_link_libraries(gothic-worlddata-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   target_include_directories(gothic-worlddata-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  # Asset-free WorldData::read / parseZen & gothicglb::utf8ToBytes parity, error-parity, allocation & A/B/B/A benchmark contract.
+  add_executable(gothic-worlddata-read-contract EXCLUDE_FROM_ALL tests/worlddata_read_contract.cpp)
+  target_link_libraries(gothic-worlddata-read-contract PRIVATE gothic-base-runtime)
+  target_include_directories(gothic-worlddata-read-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-worlddata-read-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-worlddata-read
+    COMMAND $<TARGET_FILE:gothic-worlddata-read-contract>
+    DEPENDS gothic-worlddata-read-contract USES_TERMINAL)
   add_executable(gothic-wayheights-contract EXCLUDE_FROM_ALL tests/wayheights_contract.cpp)
   target_link_libraries(gothic-wayheights-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
   add_executable(gothic-settings-test EXCLUDE_FROM_ALL tests/settings_test.cpp)
@@ -1379,6 +1389,17 @@ add_custom_target(check-world-deferred-anim
   COMMAND $<TARGET_FILE:gothic-world-deferred-anim-contract>
   DEPENDS gothic-world-deferred-anim-contract USES_TERMINAL)
 
+# WorldSound::tick() / execTriggerEvent() / Sound::Sound() active-slot & zero-alloc contract + 4k benchmarks (zero Gothic II files).
+add_executable(gothic-world-sound-contract EXCLUDE_FROM_ALL tests/world_sound_contract.cpp)
+target_link_libraries(gothic-world-sound-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-sound-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-sound-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-sound
+  COMMAND $<TARGET_FILE:gothic-world-sound-contract>
+  DEPENDS gothic-world-sound-contract USES_TERMINAL)
+
 # WorldObjects::npcId save-only index contract, equivalence check & small/1k/10k benchmarks (zero Gothic II files).
 add_executable(gothic-world-npcid-contract EXCLUDE_FROM_ALL tests/world_npcid_contract.cpp)
 target_link_libraries(gothic-world-npcid-contract PRIVATE OpenGothic AiBridge)
@@ -1444,6 +1465,17 @@ endif()
 add_custom_target(check-world-spaceindex
   COMMAND $<TARGET_FILE:gothic-world-spaceindex-contract>
   DEPENDS gothic-world-spaceindex-contract USES_TERMINAL)
+
+# Lazy Inventory::EquipState & ExtraSlots: footprint, 0-alloc empty/container/unequipped/monster invariants, move safety, save parity & 1k/10k benchmarks; no Gothic II data.
+add_executable(gothic-inventory-lazy-contract EXCLUDE_FROM_ALL tests/inventory_lazy_contract.cpp)
+target_link_libraries(gothic-inventory-lazy-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-inventory-lazy-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-inventory-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-inventory-lazy
+  COMMAND $<TARGET_FILE:gothic-inventory-lazy-contract>
+  DEPENDS gothic-inventory-lazy-contract USES_TERMINAL)
 
 # WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
 add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
