@@ -71,6 +71,7 @@ def env(tmp_path):
     value = {
         **os.environ,
         "GQ_HOME": str(home),
+        "GQ_LEGACY_LOCK": str(tmp_path / "legacy.lock"),
         "GQ_PROFILE": "ryzen-win",
         "GQ_OWNER": "test-owner",
         "GOTHIC_LOCAL_ROOT": str(tmp_path),
@@ -323,9 +324,11 @@ def test_queued_cancel_never_executes_and_logs_are_available(env, tmp_path):
     script = script_file(tmp_path, "job.py", JOB_SCRIPT)
     marker_a = tmp_path / "hold.marker"
     marker_b = tmp_path / "queued.marker"
-    hold = submit_job(env, tmp_path, script, str(marker_a), "60", name="hold-cancel")
+    hold = submit_job(env, tmp_path, script, str(marker_a), "60", name="hold-cancel",
+                      queue_args=("--display",))
     wait_for(marker_a.exists, message="hold start")
-    queued = submit_job(env, tmp_path, script, str(marker_b), "1", name="queued-cancel")
+    queued = submit_job(env, tmp_path, script, str(marker_b), "1", name="queued-cancel",
+                        queue_args=("--display",))
     wait_for(lambda: job_by_id(tmp_path / "queue", queued)["status"] == "queued", message="queued state")
     assert gq_cli(env, "cancel", queued).returncode == 0
     time.sleep(0.4)
@@ -340,9 +343,9 @@ def test_queued_cancel_never_executes_and_logs_are_available(env, tmp_path):
 
 def test_local_wrapper_runs_job_through_queue(env, tmp_path):
     proc = subprocess.Popen(
-        [sys.executable, str(WRAPPER), "--local", "run", "--class", "quick",
+        [sys.executable, str(WRAPPER), "run", "--class", "quick",
          "--threads", "1", "--mem", "1G", "--max", "20", "--name", "wrapper-local",
-         "--", sys.executable, "-c", "print('wrapper-ok')"],
+         "--", sys.executable, "-c", "import sys; print(*sys.argv[1:])", "--host", "wrapper-ok"],
         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace",
     )
@@ -357,7 +360,7 @@ def test_local_wrapper_runs_job_through_queue(env, tmp_path):
         if proc.stdin:
             proc.stdin.close()
     assert code == 0, (code, err)
-    assert "wrapper-ok" in out
+    assert "--host wrapper-ok" in out
     job = next(j for j in read_state(tmp_path / "queue") if j["name"] == "wrapper-local")
     assert (job["status"], job["code"]) == ("done", 0)
 
@@ -509,7 +512,7 @@ def test_default_queue_is_shared_between_checkouts(tmp_path):
     checkout_a.mkdir()
     checkout_b.mkdir()
     base_env = {key: value for key, value in os.environ.items()
-                if key not in {"GQ_HOME", "GQ_PROFILE", "GQ_OWNER", "RYZEN_WIN_ROOT",
+                if key not in {"GQ_HOME", "GQ_PROFILE", "GQ_OWNER", "GQ_LEGACY_LOCK", "RYZEN_WIN_ROOT",
                                "GQ_BACKEND", "GOTHIC_LOCAL_ROOT"}}
     base_env.update({
         "USERPROFILE": str(home), "HOME": str(home), "PYTHONUTF8": "1",
@@ -565,8 +568,14 @@ def test_default_queue_is_shared_between_checkouts(tmp_path):
 
 def test_wrapper_local_parse_and_remote_rejection(env):
     wrapper = load_path("gq_wrapper_windows_test", WRAPPER)
-    assert wrapper.parse_host(["--local", "status"]) == ("local", ["status"])
+    assert wrapper.parse_host(["--local", "status"]) == (None, ["status"])
+    for args in (["--local", "--host=ryzen"], ["--host", "ryzen", "--local"]):
+        with pytest.raises(ValueError, match="conflicts"):
+            wrapper.parse_host([*args, "status"])
     assert wrapper.parse_host(["--host", "ryzen", "status"]) == ("ryzen", ["status"])
+    quota = gq_cli(env, "submit", "--class", "quick", "--threads", "1", "--mem", "1G",
+                   "--cpu-quota", "50%", "--max", "10", "--name", "quota", "--", sys.executable, "-V")
+    assert quota.returncode == 2 and "--cpu-quota" in quota.stderr
     assert not hasattr(wrapper, "windows_command")
     assert not hasattr(wrapper, "install_windows")
     result = subprocess.run(

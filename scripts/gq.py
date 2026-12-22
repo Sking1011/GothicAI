@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import importlib.util
 import json
 import math
@@ -134,7 +135,9 @@ def file_lock(path, *, shared=False, nonblocking=False):
                     msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
                     acquired = True
                     break
-                except OSError:
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                        raise
                     if nonblocking:
                         break
                     time.sleep(0.01)
@@ -164,8 +167,7 @@ def file_lock(path, *, shared=False, nonblocking=False):
 def _write_json_atomic(path, data):
     tmp = path.with_name(path.name + ".tmp")
     with tmp.open("w", encoding="utf-8") as output:
-        with contextlib.suppress(OSError):
-            os.chmod(tmp, 0o600)
+        os.chmod(tmp, 0o600)
         output.write(data + "\n")
         output.flush()
         os.fsync(output.fileno())
@@ -400,7 +402,8 @@ class Queue:
     def transaction(self):
         with file_lock(self.home / "queue.lock"):
             path = self.home / "state.json"
-            state = json.loads(path.read_text()) if path.exists() else {"version": FORMAT_VERSION, "jobs": []}
+            state = (json.loads(path.read_text(encoding="utf-8")) if path.exists()
+                     else {"version": FORMAT_VERSION, "jobs": []})
             if state.get("version") != FORMAT_VERSION:
                 raise QueueError(f"несовместимая версия формата {state.get('version')}; "
                                  f"этот gq поддерживает {FORMAT_VERSION}. Установите совместимый gq; "
@@ -499,6 +502,8 @@ class Queue:
                 raise QueueError("--max для --interactive не больше 6h")
         if not spec["command"]:
             raise QueueError("после -- нужна команда")
+        if os.name == "nt" and spec.get("cpu_quota") is not None:
+            raise QueueError("--cpu-quota requires the Linux systemd backend")
         if spec.get("archive"):
             if os.name == "nt":
                 raise QueueError("--archive недоступен в Windows-очереди (общее хранилище NAS только на Linux)")
@@ -1433,8 +1438,6 @@ def wait_job(queue, job_id, run=False, wait_max=None, follow=True):
             signum = getattr(signal, name, None)
             if signum is not None:
                 old[signum] = signal.signal(signum, interrupted)
-        if os.name == "nt":
-            pass  # EOF is polled below with PeekNamedPipe/GetFileSizeEx; no reader thread.
     try:
         while True:
             if run and not disconnected:
