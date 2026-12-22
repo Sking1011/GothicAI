@@ -32,6 +32,7 @@ class World;
 namespace modkit {
 
 class ModGameRules;
+class ModStateStore;
 struct DialogDef;
 struct TradeDef;
 
@@ -101,6 +102,9 @@ class RpgStoryProgramRunner final {
     std::pair<Npc*, Npc*>          storyActors();
     std::optional<int32_t>         globalInt(std::string_view name) const;
     bool                           setGlobalInt(std::string_view name, int32_t value);
+    // Stock scripts write KAPITEL before INTRODUCECHAPTER asks mods for permission.
+    int32_t                        chapterBeforeIntroduction(int32_t current, int32_t stored) const;
+    void                           finishChapterChange() { pendingChapter.reset(); }
     std::optional<int32_t>         intConstant(std::string_view name) const;
     std::string_view               stringSymbol(std::string_view name, std::string_view fallback = {}) const;
     Npc*                           directorNpc(std::string_view name);
@@ -191,6 +195,12 @@ class RpgStoryProgramRunner final {
       };
 
     void registerBuiltinExternals();
+    void mirrorChapter(ModStateStore& store, int32_t value);
+    struct ChapterChange {
+      int32_t from;
+      int32_t to;
+      };
+    std::optional<ChapterChange> pendingChapter;
     void indexDialogs();
     void rebuildDialogsByNpc();
     void syncAmbientFromRegistry();

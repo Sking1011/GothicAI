@@ -35,6 +35,7 @@
 
 #include "modkit/modcontent.h"
 #include "modkit/modgamerules.h"
+#include "modkit/rpg_story_programs.h"
 #include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
 
@@ -1273,6 +1274,8 @@ void Gothic::showChapterBanner(std::string_view title, std::string_view subtitle
   std::string effSound(sound);
   int effTime = time;
   if(game != nullptr && game->rules() != nullptr) {
+    if(auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules()); mr && mr->storyPrograms())
+      mr->storyPrograms()->finishChapterChange();
     const int32_t curChapter = game->rules()->storyChapterValue();
     if(game->modHost().hasMods())
       modkit::RpgStoryRuntime::setChapter(game->modHost().stateStore(), curChapter);
@@ -1315,10 +1318,12 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
   if(game != nullptr && game->rules() != nullptr && game->modHost().hasMods()) {
     auto& mh = game->modHost();
     const int32_t curChapter  = game->rules()->storyChapterValue();
-    const int32_t prevChapter = modkit::RpgStoryRuntime::chapter(mh.stateStore());
     if(mh.hasChapterEnterHook() && game->world() != nullptr) {
       modkit::RealWorldAdapter adapter(*game->world());
       auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules());
+      auto* programs = mr ? mr->storyPrograms() : nullptr;
+      const auto stored = modkit::RpgStoryRuntime::chapter(mh.stateStore());
+      const auto prevChapter = programs ? programs->chapterBeforeIntroduction(curChapter, stored) : stored;
       if(mr != nullptr)
         adapter.setSymbolBridge(mr->symbolBridge());
       adapter.setDocumentHandler([rules = game->rules(), wrld = game->world()](const modkit::DocumentOpenSpec& spec) {
@@ -1347,6 +1352,9 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
             mr->symbolBridge()->setInt("KAPITEL", prevChapter);
           modkit::RpgStoryRuntime::setChapter(mh.stateStore(), prevChapter);
           }
+        // Restoring KAPITEL through the symbol bridge also mirrors the write.
+        if(programs)
+          programs->finishChapterChange();
         return;
         }
       }

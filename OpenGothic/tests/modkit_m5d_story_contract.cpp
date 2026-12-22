@@ -2149,12 +2149,40 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
         CHECK(gs->storyChapterValue() == 2);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
 
+        // Restoring 2 must not turn a repeated banner into a transition back to 3.
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 2"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(liveHost.stateStore(), "stock_ch_enter_seen") == 2);
+        CHECK(gs->storyChapterValue() == 2);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
+
         modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 0);
         sp->setGlobalInt("KAPITEL", 3);
         CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
               {std::string("Chapter 3"), std::string("Allowed"), std::string(""), std::string(""), int32_t(5000)}).ok);
         CHECK(gs->storyChapterValue() == 3);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // A veto after a successful introduction must keep the accepted chapter.
+        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 1);
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 3"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // Stock programs write through NativeExecutionHost, independently of setGlobalInt.
+        auto nativeHost = sp->makeHost(hero, hero, true);
+        std::string writeError;
+        const storygraph::NativeSlot chapterSlot{storygraph::NativeSlot::Variable, "KAPITEL"};
+        CHECK(nativeHost->write(chapterSlot, storygraph::NativeValue::integer(4), writeError));
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 4);
+        CHECK(sp->setGlobalInt("KAPITEL", 4));
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 4"), std::string("Blocked"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(liveHost.stateStore(), "stock_ch_enter_seen") == 4);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 0);
         session = gothic.clearGame();
         }
 

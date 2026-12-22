@@ -4,6 +4,14 @@ Guide for Mod Authors and Engine Developers. Short rules for coding agents live 
 
 ## How it works now
 
+Stock chapter changes in Gothic II update both `KAPITEL` and the mod story store immediately.
+`RpgStoryProgramRunner` remembers the preceding chapter when the number changes.
+If a `chapter.enter` hook cancels `INTRODUCECHAPTER`, `Gothic::introducechapter` restores
+both values and suppresses the banner. Repeated writes of the same number preserve
+the rollback value. Showing or cancelling the banner clears it. Loading a save starts
+with no pending change. The rollback covers the chapter number only. To allow normal
+progression, omit the veto. Run `gothic-modkit-m5d-contract --g2 <native-base>` to check both paths.
+
 - **Purpose:** safe modkit without editing C++ or Daedalus: declarative data (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions` / `guilds`, `rules` including `aivar_slots`/`guild_ecology`/`routine_behavior`/`combat_melee`/`combat_archery`, `worlds` including `initial_dead_bonus_items`/`nav_tolerances`, `vob_physics`, `routines`, `activities`, `patches`, `ui_screens`, `ui_themes` — 22+ domains including `base_gothic` `kind: "game"`, plus media/system tables `sfx`, `music`, `visualfx`, `cameras`, `fight_ai` and `ai/*.json` `WorldPack` including `wraths.json`, `tools.json`, `story_policy.json`), unified `StoryIR` (`condition_ir`/`steps_ir`/`prepend_steps_ir`/`append_steps_ir`) backed by `ModStateStore`, declarative `ui/*.json` screens without C++, sandboxed **Luau** (`SDK v3.0.0`, backwards-compatible with `1.x`/`2.x`, with M8 hooks `world.{enter,leave}`, `perception.assess`, `ai_state.{enter,exit}`, `crime.report`, `combat.dodge`, `ai.tool_call`), native interfaces (`CraftingMenu`, `ModPanelMenu`, `ModHudOverlay`, 4-tab In-Game Mod Hub `gothic:mod_hub`), VFS `content/` overlay, v60 saves (`SaveArchive::Current = 60`, `MinVersion = 60`) with `ModState` migrations, 51 JSON Schemas (`sdk/v3/schemas/`), deterministic `.gmod` packages, and GitHub Releases Mod Store (`mods-catalog`).
 - **Modules:** engine — `OpenGothic/common/modkit/*` (`sdkschema.h`, `modv2_domains.h`, `modui_screens.h`, `modnarrative.h`, `contentregistry_*.cpp`, `modhost_*.cpp`, `modhub.cpp`, `rpg_{effects,rules,routines,story,story_programs,perceptions,crime,combat_fsm}.*`), `OpenGothic/common/import/basegothic_*.*`, `OpenGothic/common/ui/{craftingmenu,modpanelmenu,modhudoverlay,moduirenderer,moduirenderer_system,systemscreens,systemhud}.*`, `assets/engine-core/{ui,animations}/*.json`, `OpenGothic/common/resources_{base,media,font,video,anim}.cpp`, `OpenGothic/tools/mod_runner.cpp`; AI server — `server/src/gothic_ai/{worldpack,wrath,modkit}.py`, `server/src/gothic_ai/gamedata/{wraths,story_policy}.json`; SDK & CLI — `sdk/v3/{llms.txt,api.md,gothic_sdk.d.luau,schemas/}`, `scripts/{gothic_mod.py,gothic_mod_schemas.py,check_modkit_ui.py,new-worktree.sh,check-worktree-freshness.sh}`; catalog & CI — `mods/community-catalog.json`, `.github/workflows/mods-catalog.yml`; launcher — `launcher/core/src/gothic_launcher/{mods,catalog}.py`, `launcher/app/src/components/ModsPanel.svelte`; reference — `mods/examples/{ember_smithing,guild_renown,forge_trial,ember_combat,empty_game,ashvale_demo}`.
 - **Switches:**
@@ -256,6 +264,10 @@ Any author or community can keep their page in a separate repository: compile a 
 ---
 
 ## Plan and log
+
+- 2026-12-22 — Restored chapter cancellation after immediate mirroring of script writes
+  started overwriting the previous chapter. The live M5d contract checks direct and native
+  writes, cancellation, acceptance and repeated banners.
 
 - **2026-11-28 — Phase 0–5 (modquita):** architecture on Luau, `ContentRegistry`, `ModHost` with sandbox and watchdog, atomic transactions, `CraftingMenu`, quests/dialogues/reputation/AI facts-NPC, fight hooks/spells/loot/tultips, stacks `content/`saves v58 + migrations, CLI `gothic_mod.py` ([architectural report](../reports/engine/2026-11-28-modkit-architecture/README.md)).
 - **2026-11-30 — Mod-UI v1.1–v1.4, In-Game Mod Hub, distribution and GitHub Mod Store:**

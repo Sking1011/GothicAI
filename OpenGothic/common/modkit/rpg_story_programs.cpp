@@ -450,7 +450,7 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
           if(slot.index == 0 && value.type == NativeValue::Int) {
             if(auto* store = owner.rules.modStateStore()) {
               if(upperAscii(slot.name) == "KAPITEL")
-                RpgStoryRuntime::setChapter(*store, value.i);
+                owner.mirrorChapter(*store, value.i);
               std::string resolved;
               if(hasModStoryFlag(store, slot.name, resolved))
                 RpgStoryRuntime::setFlag(*store, resolved, value.i);
@@ -819,6 +819,7 @@ void RpgStoryProgramRunner::initFromCatalog(StockStoryPrograms::Catalog programC
   prepared = std::move(programCatalog);
   catalog  = std::move(nativeCatalog);
   state    = ScriptVars::State{};
+  finishChapterChange();
   std::vector<NativeBaseCatalog::InitialRow> combined = catalog.initialState;
   static constexpr std::array<std::pair<uint32_t, std::string_view>, 5> kCoreSlots = {{
     {0x7F000001u, "SELF"},
@@ -1093,6 +1094,21 @@ std::optional<int32_t> RpgStoryProgramRunner::globalInt(std::string_view name) c
   return std::nullopt;
   }
 
+void RpgStoryProgramRunner::mirrorChapter(ModStateStore& store, int32_t value) {
+  const auto previous = RpgStoryRuntime::chapter(store);
+  // Preserve the immediate mirror for script queries. Rewriting the same
+  // target before the banner must not overwrite the rollback value.
+  if(previous != value)
+    pendingChapter = ChapterChange{previous, value};
+  RpgStoryRuntime::setChapter(store, value);
+  }
+
+int32_t RpgStoryProgramRunner::chapterBeforeIntroduction(int32_t current, int32_t stored) const {
+  if(pendingChapter && pendingChapter->to == current && stored == current)
+    return pendingChapter->from;
+  return stored;
+  }
+
 bool RpgStoryProgramRunner::setGlobalInt(std::string_view name, int32_t value) {
   if(own.setInt(name, value))
     return true;
@@ -1101,7 +1117,7 @@ bool RpgStoryProgramRunner::setGlobalInt(std::string_view name, int32_t value) {
       arr->values.front() = value;
       if(auto* store = rules.modStateStore()) {
         if(upperAscii(name) == "KAPITEL")
-          RpgStoryRuntime::setChapter(*store, value);
+          mirrorChapter(*store, value);
         std::string resolved;
         if(hasModStoryFlag(store, name, resolved))
           RpgStoryRuntime::setFlag(*store, resolved, value);
@@ -1756,6 +1772,7 @@ void RpgStoryProgramRunner::saveRuntimeState(Serialize& fout) const {
   }
 
 void RpgStoryProgramRunner::loadRuntimeState(Serialize& fin) {
+  finishChapterChange();
   uint32_t count = 0;
   fin.read(count);
   World* wrld = activeWorld();
