@@ -26,7 +26,8 @@ The game also needs vulkan-1.dll at run time, which graphics drivers and the Vul
 param(
     [ValidateSet('RelWithDebInfo', 'Release')] [string]$BuildType = 'RelWithDebInfo',
     [int]$Jobs = 0,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [string]$BenchmarkOutput
 )
 
 . (Join-Path $PSScriptRoot 'windows\common.ps1')
@@ -66,14 +67,51 @@ $parallel = if ($Jobs -gt 0) { @('--parallel', "$Jobs") } else { @() }
 # broken file; the build still exits nonzero and Invoke-Step throws.
 $keepGoing = @('--', '-k', '0')
 $engine = Join-Path $Root 'OpenGothic'
-$build = Join-Path $engine 'build'
-Invoke-Step @('-S', $engine, '-B', $build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$BuildType")
-Invoke-Step (@('--build', $build, '--target', 'Gothic2Notr', 'engine-platform-link', 'engine-island') + $parallel + $keepGoing)
-
 $graph = Join-Path $engine 'ai_bridge\storygraph'
+$build = Join-Path $engine 'build'
 $graphBuild = Join-Path $graph 'build'
-Invoke-Step @('-S', $graph, '-B', $graphBuild, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$BuildType")
-Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing)
+. (Join-Path $PSScriptRoot 'windows\ryzen-storage.ps1')
+$runnerRoot = Get-RunnerRoot
+$lease = $null
+try {
+    $options = @("-DCMAKE_BUILD_TYPE=$BuildType")
+    $flags = @()
+    if ($BenchmarkOutput) {
+        if (!$runnerRoot) { throw 'Ryzen: set RYZEN_WIN_ROOT for managed benchmarks' }
+        $options += @('-DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON', '-DOPENGOTHIC_ENABLE_APP_CADENCE=ON')
+    }
+    if ($runnerRoot) {
+        $lease = Open-RunnerSlot $runnerRoot
+        $build = Get-RunnerBuildDirectory $lease.Slot $engine $options
+        $graphBuild = Join-Path $build 'storygraph'
+        $flags = @(Get-RunnerCompilerFlags $lease.Slot)
+    }
+    $targets = @('Gothic2Notr')
+    if (!$BenchmarkOutput) { $targets += @('engine-platform-link', 'engine-island') }
+    Invoke-Step (@('-S', $engine, '-B', $build, '-G', 'Ninja') + $options + $flags)
+    Invoke-Step (@('--build', $build, '--target') + $targets + $parallel + $keepGoing)
+    if ($BenchmarkOutput) {
+        Copy-RunnerTarget $build 'Gothic2Notr' $BenchmarkOutput
+        return
+    }
+
+    Invoke-Step (@('-S', $graph, '-B', $graphBuild, '-G', 'Ninja') + $options + $flags)
+    Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing)
+    if ($lease) {
+        # Keep setup and packaging paths stable without exposing a mutable slot.
+        $dest = Join-Path $engine 'build'
+        $runtime = Join-Path $dest 'opengothic'
+        foreach ($target in $targets) { Copy-RunnerTarget $build $target $runtime }
+        Copy-Item "$build\island" $dest -Recurse -Force
+        $build = $dest
+        $dest = Join-Path $graph 'build'
+        [void][IO.Directory]::CreateDirectory($dest)
+        foreach ($exe in 'storygraph.exe','storygraph-ou.exe') {
+            Copy-Item -LiteralPath "$graphBuild\$exe" -Destination $dest -Force
+        }
+        $graphBuild = $dest
+    }
+} finally { Close-RunnerSlot $lease }
 
 # The runtime output folder already holds the game, its converter (a dependency of the game target),
 # Tempest.dll and the shader compiler DLLs Tempest copies.

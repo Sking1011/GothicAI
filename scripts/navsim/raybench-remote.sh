@@ -7,6 +7,7 @@ case "$stage" in selftest|run|scaling) ;; *) echo "Unknown phase: $stage" >&2; e
 task="$(ssh -o ConnectTimeout=10 ryzen 'printf "%s/gothic-ai/nav-sim-research/raybench" "$HOME"')"
 ssh ryzen "mkdir -p '$task/source/OpenGothic/lib' '$task/source/scripts/navsim'"
 rsync -a --exclude=.git --exclude=__pycache__ "$root/OpenGothic/lib/JoltPhysics" "ryzen:$task/source/OpenGothic/lib/"
+rsync -a "$root/scripts/ryzen-build.sh" "ryzen:$task/source/scripts/"
 rsync -a --exclude=__pycache__ "$root/scripts/navsim/raybench" "$root/scripts/navsim/formats.py" "ryzen:$task/source/scripts/navsim/"
 export GQ_OWNER=navsim-raybench
 # This helper lives on the Mac; it cancels only this invocation's queue job.

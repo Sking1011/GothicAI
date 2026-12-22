@@ -29,7 +29,7 @@ Example:
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)] [string]$ExePath,
+    [string]$ExePath,
     [Parameter(Mandatory = $true)] [string]$GothicDir,
     [string]$BaseDir,
     [Parameter(Mandatory = $true)] [string]$ContentDir,
@@ -103,7 +103,7 @@ function Find-NvidiaSmi {
 if ([string]::IsNullOrWhiteSpace($ContentDir)) {
     throw 'ContentDir must be a non-empty directory path (pass an explicit empty directory for stock runs so user content is never implicitly loaded).'
 }
-if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+if ($ExePath -and -not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
     throw "ExePath not found: $ExePath"
 }
 if (-not (Test-Path -LiteralPath $GothicDir -PathType Container)) {
@@ -125,13 +125,21 @@ if ($TimeoutSec -le 0) {
     throw "TimeoutSec must be > 0 (got $TimeoutSec)"
 }
 
-$exeResolved = (Resolve-Path -LiteralPath $ExePath).Path
 $gothicResolved = (Resolve-Path -LiteralPath $GothicDir).Path
 . (Join-Path $PSScriptRoot 'ryzen-storage.ps1')
 $runnerRoot = if ($env:RYZEN_WIN_ROOT) { $env:RYZEN_WIN_ROOT } else { 'D:\gothic-ai' }
 $runnerRoot = [IO.Path]::GetFullPath($runnerRoot).TrimEnd('\')
 $runnerOutput = [IO.Path]::GetFullPath($OutDir).StartsWith("$runnerRoot\", [StringComparison]::OrdinalIgnoreCase)
 if ($runnerOutput) { Assert-RunnerSpace $OutDir }
+$runtime = $null
+try {
+if (!$ExePath) {
+    if (!$runnerOutput) { throw 'Pass -ExePath outside the Ryzen runner root' }
+    $runtime = Join-Path $runnerRoot ("bench-" + [guid]::NewGuid().ToString('N'))
+    & "$PSScriptRoot\..\build-engine.ps1" -BenchmarkOutput $runtime -Jobs 12
+    $ExePath = Join-Path $runtime 'Gothic2Notr.exe'
+}
+$exeResolved = (Resolve-Path -LiteralPath $ExePath).Path
 if (!$PSBoundParameters.ContainsKey('BaseDir')) {
     $BaseDir = Resolve-RunnerBase $runnerRoot $exeResolved $gothicResolved
     Assert-RunnerSpace $runnerRoot
@@ -586,3 +594,8 @@ if (($exitCode -ne 0 -and -not $postBenchExitAllowed) -or -not $benchDone) {
 }
 
 exit 0
+} finally {
+    if ($runtime -and (Test-Path -LiteralPath $runtime)) {
+        Remove-Item -LiteralPath $runtime -Recurse -Force
+    }
+}

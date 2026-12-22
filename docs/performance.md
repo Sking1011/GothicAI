@@ -230,8 +230,9 @@ NO_BUILD=1 PERF_ENV='OPENGOTHIC_GPU_SKIP=SSAO' scripts/perf.sh market
 BENCH_HOST=ryzen PERF_REPEAT=2 scripts/perf.sh market harbour
 ```
 
-The source and assembly of each checkout lie in the
-`~/gothic-ai/perf-stand/<checkout>/source/` hers `OpenGothic/build-perf`.
+Each checkout keeps sources under `~/gothic-ai/perf-stand/<checkout>/source/`.
+The [Linux pool](ryzen-storage.md#linux-runner) publishes runtime files and build settings
+to `OpenGothic/build-perf` before the measurement enters the queue.
 `<checkout>` —  worktree folder name with the first 12 characters SHA-256 absolute
 path `ROOT`different checkout they don’t change each other’s sources and binary.
 The source is copied from the content and gets the copying time to

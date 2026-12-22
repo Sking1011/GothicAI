@@ -138,6 +138,7 @@ def test_island_remote_ps1_is_ascii_for_powershell_51():
 
 def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
     """Changed files with old mtimes must be stamped with sync time so Ninja rebuilds them."""
+    import hashlib
     import io
     import subprocess
     import tarfile
@@ -173,7 +174,22 @@ def test_sync_source_stamps_uploaded_files_with_current_time(tmp_path):
 
     # Slot reuse compares real files, including leftovers from interrupted branch switches.
     slot = r"D:\gothic-ai\island-pool\slot-1"
-    files = ryzen_win.collect_local_manifest(tmp_path)
+    old = tmp_path / "scripts/windows/island-remote.ps1"
+    old.parent.mkdir(parents=True)
+    old.write_text("stale")
+    with (
+        mock.patch.object(ryzen_win, "run_ps", side_effect=fake_run_ps),
+        mock.patch.object(ryzen_win.subprocess, "run", side_effect=fake_subproc_run),
+    ):
+        ryzen_win.sync_source("ryzen-win", tmp_path, slot, slot_files={})
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(captured_payloads[-1]), mode="r:gz") as tf:
+        for member in tf:
+            body = tf.extractfile(member).read()
+            files[member.name.removeprefix("source/")] = hashlib.sha256(body).hexdigest()
+    assert old.read_text() == "stale"
+    assert files["scripts/windows/island-remote.ps1"] == hashlib.sha256(
+        ryzen_win.STORAGE.with_name("island-remote.ps1").read_bytes()).hexdigest()
     with mock.patch.object(ryzen_win, "run_ps", side_effect=fake_run_ps) as remote:
         assert ryzen_win.sync_source("ryzen-win", tmp_path, slot, slot_files=files) == (0, 0)
         remote.assert_not_called()
@@ -211,6 +227,9 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
     def fake_run_ps(host, script, **kwargs):
         if "Initialize-IslandSlot '" in script:
             return subprocess.CompletedProcess([], 0, stdout='{"old.cpp":"old"}', stderr="")
+        if "-Target " in script:
+            assert "-Benchmark" in script and "-NoCompilerCache" not in script
+            assert r"\e2e\wt\runtime\run-" in script
         if "-Action run " in script:
             assert r"D:\gothic-ai\e2e\wt.active" in script
             assert r"D:\gothic-ai\island-pool\slot-2.active" in script
@@ -234,6 +253,11 @@ def test_cmd_island_preserves_remote_output_on_download_failure(tmp_path, capsys
         assert ryzen_win.cmd_island(args) == 75
         sync.assert_not_called()
         held.remove(second + ".lock")
+        for target in ("Gothic2Notr", "check-navmesh"):
+            assert ryzen_win.main(["build", str(tmp_path), "wt", target, "--benchmark"]) == 0
+            assert held == {first + ".lock"}
+        assert sync.call_count == 2
+        sync.reset_mock()
         rc = ryzen_win.cmd_island(args)
         sync.assert_called_once_with("ryzen-win", tmp_path.resolve(), second, slot_files={"old.cpp": "old"})
         assert held == {first + ".lock"}
