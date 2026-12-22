@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-20",
+  "date": "2026-12-22",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
@@ -12,9 +12,9 @@
       "sha256",
       "bytes"
     ],
-    "files": 958,
-    "bytes": 1261061645,
-    "unique_objects": 922,
+    "files": 1049,
+    "bytes": 1294231047,
+    "unique_objects": 1013,
     "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
@@ -30,7 +30,7 @@
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 385,
+      "additional_installed_files_outside_staged_runtime_paths": 476,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
@@ -4817,45 +4817,433 @@
         ]
       }
     },
-    "music-k1": {
+    "music-memory-v1": {
       "decision": "installed_under_review",
       "evidence": [
         "scripts/content/music/README.md",
-        "scripts/content/music/k1.py",
         "docs/content-delivery.md"
       ],
-      "note": "K1 v1.1 from music-k1-v1.1. The tower descent and Lobart's farm have individual day and night themes and share the regional threat and combat cues. Installed on the project Mac at the user's request. Final selection is open.",
+      "note": "Memory v1 on the project Mac. 100 Ogg Opus recordings including the v2 startup and menu, 33 day/night pairs, 12 threat/fight pairs and eight local combat variations. The loading screen has no separate theme. Final acceptance is open.",
       "files": {
-        "music.d/k1.json": [
-          "af571b56de95c47b45edb7d99a80f58f8e9d7dd9e520c86398c7d19643d41b42",
-          5015
+        "music.d/memory.json": [
+          "bad0616fcc3971b185c0b4df4d478bfcbabd0f4e784c976e78fa6aea2f5adc84",
+          119511
         ],
-        "music/K1.07D.wav": [
-          "e71443e7348d4e2dd0296f33b02ba571133992104386e7e9d54e7c6d545a68ad",
-          27264044
+        "music/B01.opus": [
+          "4f205354fb7da832ec1cbd5c511caa008437492f9bad723765441b238f79f1c6",
+          987973
         ],
-        "music/K1.07N.wav": [
-          "f7b2c8c008b7152c50a4731303a347740b4d3953e4fc935f1ab9fbfbe0c63075",
-          23808044
+        "music/B02.opus": [
+          "3ed44322c5b428c0b81d0124e4db212a699db6216d21ed1f6a883e7b6e1a616b",
+          1069301
         ],
-        "music/K1.08D.wav": [
-          "38b66c00f69baf55bd6c25954d9ff633e2e01da3d43b458cf78f59d5e1e4cbca",
-          26112044
+        "music/B03.opus": [
+          "8f0291ea358136cb51031c934d6a5c99d086e4d1642bdc315bbae7c6fc083e4b",
+          1302787
         ],
-        "music/K1.08N.wav": [
-          "1852590b40bda55d16f0f8e86f12a6f258d33349f65c01daccc3b861da29556e",
-          22656044
+        "music/B05.opus": [
+          "6ab56f1fcc5e71fee529d6ab65b98f950eea59be48007ad6b72afc9e2bbb4972",
+          1669326
         ],
-        "music/K1F.wav": [
-          "bda1c1112a9c03a0104e46ff779a19618292099fa50388bb052278e49cc34083",
-          13824044
+        "music/B06.opus": [
+          "d78f6eb1ca877b71583190c18bae18b8b68bf66ad97288195de7749b01c328b0",
+          1758895
         ],
-        "music/K1T.wav": [
-          "e8dd034dd01ee1153d664f484744c28d15f7a51d282436a80d2bc9a6d31b8c28",
-          8064044
+        "music/B08.opus": [
+          "93a04d999e3f27b9f503281cd8cc394b6db0322ca5bad534e7256a8b19d6038c",
+          1697156
+        ],
+        "music/B12.opus": [
+          "b3f0bb6450f337fb46cc9e27f2123c1c900a056527065d728dbac49b1e7642aa",
+          1554549
+        ],
+        "music/B13.opus": [
+          "7a73bc74bb4d02fe626a35137443b9418fcbb36dd0a5acb516b32810dcaa26c9",
+          1693337
+        ],
+        "music/GAMESTART.opus": [
+          "81bc296fc97e1f6531ad4756594c1f420a68ec4be56631eb555745a3c9193c57",
+          714463
+        ],
+        "music/K1.01D.opus": [
+          "42097695fa1061ee4959413822c8306deddfe337b9a2f16a69486a0c2ce92c71",
+          2300926
+        ],
+        "music/K1.01N.opus": [
+          "1172dc553f0f9a3771ab333b29dd7617160e7153d8d99ad132a47b165cec50c8",
+          1976210
+        ],
+        "music/K1.07D.opus": [
+          "ba0b2f9a594ec7651fa1a6874ca97ad7dc3d81da678fb3bbc602d946d7062bcc",
+          2565433
+        ],
+        "music/K1.07N.opus": [
+          "022ea7956b41b3a3bff67db8a23b879fd8304d9970269cb4a695de2c74b453ce",
+          2214152
+        ],
+        "music/K1.08D.opus": [
+          "0f172f4583f675c48d8877ce80a24db7cb74c4b4813583de4dc4c9747f0b4e37",
+          2500888
+        ],
+        "music/K1.08N.opus": [
+          "288eca67546e998fc20e5bb8ad19ee23ad8d7788d83bec69d0a96a058dc2f956",
+          2159906
+        ],
+        "music/K1F.opus": [
+          "bd574c1b396f8bf7a25dd5ba03a8eb8ec00aece017c5a46820dae404be38644e",
+          1231061
+        ],
+        "music/K1T.opus": [
+          "77e55248b4cb7e6c65054efd05478e90cac2781b8ea504e3feb48623728ce75f",
+          689403
+        ],
+        "music/K2.04D.opus": [
+          "7b99a06c585b2c9de56bf886f033184f669987eb0c4dd1492bcb33c849556158",
+          2917163
+        ],
+        "music/K2.04N.opus": [
+          "56aa8f8c4074c407eb0cf55c9328b414a02fe26c93d918f4646fe966a5b1aa8e",
+          2491627
+        ],
+        "music/K2.05D.opus": [
+          "3f4344ce8c248afadc4ab66a34370d5a1e50f32a5d5dafc0078018f5b2c3aed5",
+          2811778
+        ],
+        "music/K2.05N.opus": [
+          "9e6b2aa125876cceab4aec3d6e72fa303ff60c0143d4c2b2b7f402fd5016ec42",
+          1916821
+        ],
+        "music/K2.15D.opus": [
+          "811034cedafbc805221030e36c5e107721a008a45dcecf875d107ba97d2bbdc2",
+          2605900
+        ],
+        "music/K2.15N.opus": [
+          "2fe06ce551e5a94788ef6013bab7eab5247a03239a1163f382b3cc3308fd3325",
+          2275971
+        ],
+        "music/K2F.opus": [
+          "2bbd5e2d28ee6734a001797c6ed501501951f005c034abcaeca56e295134844f",
+          1371787
+        ],
+        "music/K2T.opus": [
+          "431241b3e273b6a8e50e47af945b3f83b2b30724575a7e4d1ad114c1909297e5",
+          740693
+        ],
+        "music/K3.01D.opus": [
+          "3da99712f1709d679bc80dfd8c77afabcc7733e12f4dedb70e353281bababbd2",
+          1468299
+        ],
+        "music/K3.01N.opus": [
+          "3ba5b2a74e5dceff30f19960d0059f2663bcd6abf78616c8a40a73a34054e96e",
+          2228073
+        ],
+        "music/K3.06D.opus": [
+          "22ecce8bc1d98656b91a5c455aaa68146d087ced431ac722d57212b5177b41ae",
+          1890906
+        ],
+        "music/K3.06N.opus": [
+          "a640aae7bce9ff93581f76dceb19f6106834fa879ea7e6fe94580d1fc3a816c3",
+          1635477
+        ],
+        "music/K3.11D.opus": [
+          "a2cb02601733cd50b52de3deb97896c4619d3bd328e7925039bdfb313747a6d4",
+          2092763
+        ],
+        "music/K3.11N.opus": [
+          "ce2d020599d8136d728d70618d1fad3dfcc31c61c3804d95540652423fece48f",
+          1667995
+        ],
+        "music/K3F.opus": [
+          "f8c90d5a68e6485e3074f867aa5b86e0ab6f9df6b765a1abcdab53813935134c",
+          1367272
+        ],
+        "music/K3T.opus": [
+          "123f5d40950c5eec895e542b768ca42e4be65c21ee9915a357acfc151841f6e1",
+          735001
+        ],
+        "music/K4.01D.opus": [
+          "1bd17c714e4267df777ef36b0461f61261658d3906d75658e311a88347883136",
+          2659896
+        ],
+        "music/K4.01N.opus": [
+          "2eec2c9281e5e8e9d95127f4edb4324cc73b6e027d587d45769a8a0eafeab919",
+          2290700
+        ],
+        "music/K4.04D.opus": [
+          "36af1697e7cc4e9b35c51ce308c7149d3354444e4c626d72c61fb39e3c6434d8",
+          1074545
+        ],
+        "music/K4.04N.opus": [
+          "6877169143b96eee9cfa270537242810eab035112ffb5b80797c45c6406aa540",
+          1777931
+        ],
+        "music/K4F.opus": [
+          "b8200b2c18fdb791d3c9c553200aac44b343e4412413d3d5624f502046452e56",
+          1315255
+        ],
+        "music/K4T.opus": [
+          "a1760f8d3342f3dd5069b4ca5ff0e5747e973cb52fbcd8b0cf0cd89bc9cec79d",
+          780928
+        ],
+        "music/K5.07D.opus": [
+          "94f53a8fd40d751dbdfe81575e557c965d6c618e74805ba30bc95791686158fd",
+          2772743
+        ],
+        "music/K5.07N.opus": [
+          "41ef7a2c33fe1889f1bee3fd5fd436ec09cc9e7979859ee7f8cdf3f27fb8cae0",
+          2264433
+        ],
+        "music/K5.12D.opus": [
+          "68f62282a57fd5bd50e79e8dc29ac8a2fc6601e40f8a74c415fc82b2bd9f14d6",
+          1723137
+        ],
+        "music/K5.12N.opus": [
+          "20779d3cfd2c121abc1cd5d321534b76c4c250b5ad84edd9c4a5403b3f5db161",
+          1501704
+        ],
+        "music/K5F.opus": [
+          "ae75e6f0fc97bbec5463682f26434c96faea783e3df3c1c740955cbce6229530",
+          1288420
+        ],
+        "music/K5T.opus": [
+          "ec7f46ddbdd0502a9d7d9252f962342dfbd047b36dbc3d88e474e8348b1681f6",
+          712615
+        ],
+        "music/K6.01D.opus": [
+          "3c95d8b90c61aca7be2a5e0897516bf2ade8cb003248ca7f82d950a91b813add",
+          2691029
+        ],
+        "music/K6.01N.opus": [
+          "25e9904d3cb4d9aff38d5d06583de000ac984f4aafb4686a19ecb1ff6a12fa6b",
+          2246715
+        ],
+        "music/K6.03D.opus": [
+          "59c1128c9e7c701dd1071c9cf175bbd86e0416756051a5b47af07a24354f43c5",
+          871358
+        ],
+        "music/K6.03N.opus": [
+          "59d3133449341a6826ce8c6052f1202c6a8f966da984ae34a818862608b0f218",
+          1500807
+        ],
+        "music/K6.09D.opus": [
+          "723170c5915f111536211cc4b6918dc91644d3a8aafa283be1b0547b1343fec3",
+          1839568
+        ],
+        "music/K6.09N.opus": [
+          "09013680706cb425734a70ed67453ed6cc8cacbff3609f1098d0fd0380688007",
+          1680005
+        ],
+        "music/K6.14D.opus": [
+          "c3cada5240902b7f1c014eef37bbc44c0cb7e7834882aec1ec9b3994a3b04dfe",
+          2258591
+        ],
+        "music/K6.14N.opus": [
+          "4d2a80d72ec66583715361676a68d11f6a23366710351689acb557ab3cf8ecff",
+          1825276
+        ],
+        "music/K6F.opus": [
+          "cb504ca551ee950db089708cb6b08914ec3825db36289d7f0c6e5de30e15a591",
+          1419475
+        ],
+        "music/K6T.opus": [
+          "d5ae6d1661deb4d978fa71925e06dcea3f9a1b3cb85676b8f2c73fae51b0ffca",
+          750876
+        ],
+        "music/K7.04D.opus": [
+          "67a93313913c3117b12675ffc469188f2e5ccf0c82b18a6c0c67242bb782694a",
+          2519816
+        ],
+        "music/K7.04N.opus": [
+          "9bdedd8c726cb7b93bc819061915fca8c9a52af0f5592154637322da8e446aa6",
+          2118427
+        ],
+        "music/K7F.opus": [
+          "d7269640170490a0402b689c228be61c4623e0e12f8c2bf4f4d6011d24a5eb6e",
+          1523945
+        ],
+        "music/K7T.opus": [
+          "f55610cfeb97d3a43a29c701f381bd91171fbbaaaa52fc3040c9a4a23e1f72d2",
+          824899
+        ],
+        "music/K8.05D.opus": [
+          "030a67f61c34eed3c12eb4150a9207efdb3bcdaf6287766a2a8c89e42ff7d001",
+          2748435
+        ],
+        "music/K8.05N.opus": [
+          "ad5498a05e5118cd37d263fcd99a0c223b746d1c74e87b434aa943fe5ef01de8",
+          2342620
+        ],
+        "music/K8.08D.opus": [
+          "65530738977e3b3139c6ed67a274d01784999c12b67f409e5aa7fe425f0ec59d",
+          2235584
+        ],
+        "music/K8.08N.opus": [
+          "a64a685bccf9994bb413647d41fdec27840cc760028331d521b5202212032fc4",
+          2076382
+        ],
+        "music/K8.10D.opus": [
+          "c2fa381a33d3b930b0c5c36de8f943f1c1e7b6b238dec7231529dff1a3aede58",
+          2054012
+        ],
+        "music/K8.10N.opus": [
+          "4eddc68217098e975e96f5c41da122171a3d34a8e2434613baf4b23f26c18ffd",
+          1892977
+        ],
+        "music/K8.14D.opus": [
+          "ea4e6a4534553457faa34f1fed8b59f15ca411de6d7cda7b300b827de14cc60d",
+          2525636
+        ],
+        "music/K8.14N.opus": [
+          "d92114cdcf1366b11f4f461524165e4d6a37f39b0b2e96a90b24aed16d84ce6d",
+          2311743
+        ],
+        "music/K8.15D.opus": [
+          "141eb50629499ee01174f62db656d1b558dd0127ac1fd10711b02f98c9c4a7b7",
+          2171279
+        ],
+        "music/K8.15N.opus": [
+          "8e10216c287256e26f741e804a38e1342c8cd475866fb7626e01a446a6f24949",
+          2098114
+        ],
+        "music/K8F.opus": [
+          "bb2deae0a4b7e3937cde6685cdb9655830a7ba2fc3d9f9f24b1aeca5853d8a35",
+          1469764
+        ],
+        "music/K8T.opus": [
+          "f16b2a77d79c5af7a56eccf750de3521fb89c1904050112ad8b4358054f94c6c",
+          804537
+        ],
+        "music/K9.02D.opus": [
+          "370e90b46952bfce7097000074df4c56259c961dbae306eafd38bbc79d55099c",
+          2869494
+        ],
+        "music/K9.02N.opus": [
+          "719e57f32de157917f1225393d7fa844dccae58881afc09913528cfe28e6d7b4",
+          2299138
+        ],
+        "music/K9.07D.opus": [
+          "5f9b22ae459eecb7773f1e28fd540522ffdd7ab6d510b657b6ea4daa8d9407bd",
+          2021503
+        ],
+        "music/K9.07N.opus": [
+          "f4a5af415bfeadf718a827f02e189d9bce8aac2fd239bbab2aeecbe9524cd8f1",
+          2159947
+        ],
+        "music/K9F.opus": [
+          "473b82a4b960c0725350b25d04bccad61acb004d49f9c6621b36edaac6021b47",
+          1401378
+        ],
+        "music/K9T.opus": [
+          "f8a129211426acf5723186266b052f130e0aa592c4671836e9179e2c3043be34",
+          676463
+        ],
+        "music/O1.01D.opus": [
+          "d00b2277a96dd20a0f106fbacdf1ec538715e6d80a8cf194e04df294289d2cd8",
+          1609305
+        ],
+        "music/O1.01N.opus": [
+          "15dac465338e5e2aa2ea5775413bb9225966c961705ecd4826f45b6fbbf2a080",
+          2085130
+        ],
+        "music/O1.04D.opus": [
+          "745948bacfe3783ab0d062227a238c4894b9d6c04e5396aec94ceb065a249e87",
+          2432704
+        ],
+        "music/O1.04N.opus": [
+          "c411692a4cbb7d54f7746d965ffc4e7fbe733f2bcc0f938ece42d7d2216eb901",
+          2133619
+        ],
+        "music/O1.05D.opus": [
+          "7c5cc03650fa88617d443d8695619d9e49ea585fb3a9a5d57a40969ccaed3947",
+          2206029
+        ],
+        "music/O1.05N.opus": [
+          "f1b23a8dff017a99f28b4b0833131759fc1cb19f21d6ef4dd5382ea32d46b3fd",
+          1837396
+        ],
+        "music/O1.07D.opus": [
+          "2fc872527039721cc9ab9df4e8afe8098568aa3f08bf1adc9c314dca7c5f40d1",
+          2060898
+        ],
+        "music/O1.07N.opus": [
+          "b2e4a338988640f06c6f4a66b69ef62469301cb128f7ecf7db40bb4006af86bb",
+          2085893
+        ],
+        "music/O1F.opus": [
+          "0283b62018bbb2fe0852aa231480927cc30d479c5bf674e9761ee85865512a2d",
+          1399875
+        ],
+        "music/O1T.opus": [
+          "e6cfefd0127da3381eff0b9b83014a36d274e2e240e52eb0f3942c0701068470",
+          811711
+        ],
+        "music/O2.01D.opus": [
+          "734b27336ce4055bb79cf679274744cdcdbcf2aa18a153ddca28c66d05e0b350",
+          2219091
+        ],
+        "music/O2.01N.opus": [
+          "755991f3004699610463523002ff423a18f9d37ecafe10f8b4f14be7e9e2389f",
+          2088663
+        ],
+        "music/O2.04D.opus": [
+          "d3f8b216a9361d73772a1556c52772c08ed5b00e4c3681bfa9027ee0d40206b8",
+          2529675
+        ],
+        "music/O2.04N.opus": [
+          "bb7c9cf137bbb5991121af78772be9c42aa50043dc45dad03d4530cc865f7528",
+          2251568
+        ],
+        "music/O2F.opus": [
+          "89313380786884c937aae132367c1b1dd11ede40c1cf8a63297aa9f258b12453",
+          1459527
+        ],
+        "music/O2T.opus": [
+          "129c4ed01222cc6e00be9f43ac9473744218d03f034da1516c710fbe555995fa",
+          692624
+        ],
+        "music/O3.01D.opus": [
+          "8c456d5224336f6fcd61c9e4c19f290b8a537a4b79970714c8ae47c5774a308a",
+          2239338
+        ],
+        "music/O3.01N.opus": [
+          "cc928736be8c613755c70c8389567d6351b14292c0d9161581cad6c84161d4d8",
+          1782810
+        ],
+        "music/O3.08D.opus": [
+          "1068deec921a589d8256998bc743f3150629b1265633b8aa0a3c33dfbf02b476",
+          1920005
+        ],
+        "music/O3.08N.opus": [
+          "6ef5a611a42c5a11c2e981b30b8d3bfb9fde35c5967594a0255f502d89caa690",
+          1709732
+        ],
+        "music/O3F.opus": [
+          "fbc78d683271a9b16c994579e03d56d41d9a0d766899d8c98480178e5fbd2cba",
+          1306071
+        ],
+        "music/O3T.opus": [
+          "0b8eb7894d759e9591d810612ebb0d35c55846f008676d896f88f331cb08c63c",
+          707459
+        ],
+        "music/S02.opus": [
+          "ac8b31a393c0e1c041ff44f28e3b896bfd91db92f5e3749eb616b9e571665615",
+          1538553
         ]
       },
       "entries": [
+        "GAMESTART.opus",
+        "K101_DAY_FGT",
+        "K101_DAY_STD",
+        "K101_DAY_THR",
+        "K101_NGT_FGT",
+        "K101_NGT_STD",
+        "K101_NGT_THR",
+        "K107B01_DAY_FGT",
+        "K107B01_DAY_STD",
+        "K107B01_DAY_THR",
+        "K107B01_NGT_FGT",
+        "K107B01_NGT_STD",
+        "K107B01_NGT_THR",
         "K107_DAY_FGT",
         "K107_DAY_STD",
         "K107_DAY_THR",
@@ -4867,44 +5255,230 @@
         "K108_DAY_THR",
         "K108_NGT_FGT",
         "K108_NGT_STD",
-        "K108_NGT_THR"
-      ]
-    },
-    "music-s01": {
-      "decision": "installed_under_review",
-      "evidence": [
-        "scripts/content/music/README.md",
-        "docs/content-delivery.md"
-      ],
-      "note": "S01 First Glint v2 from music-start-menu-g2-v2. Installed at the user's request on the project Mac. Plays once per launch for 43.143 seconds before the current theme. Final acceptance is open.",
-      "files": {
-        "music/GAMESTART.WAV": [
-          "b3dc2bfb391ba4e8c73aefad3c3b1dd9bcfb5fbd1bb472a4722e99d5d77a9626",
-          8283440
-        ]
-      },
-      "entries": [
-        "GAMESTART.WAV"
-      ]
-    },
-    "music-s02": {
-      "decision": "installed_under_review",
-      "evidence": [
-        "scripts/content/music/README.md",
-        "docs/content-delivery.md"
-      ],
-      "note": "S02 Under the Sky of Myrtana v2 from music-start-menu-g2-v2. Installed at the user's request on the project Mac. SYS_MENU loops the full 87.168 seconds after startup. SYS_LOADING keeps its own assignment. Final acceptance is open.",
-      "files": {
-        "music.d/s02.json": [
-          "45858a1798879b56186ea7debbd29a42c9164ec348fa529278d35c747f562807",
-          158
-        ],
-        "music/S02.wav": [
-          "cbe605e260de2368550641c87dec220812ddfb2cd7669150dc00e67247b8c473",
-          16736300
-        ]
-      },
-      "entries": [
+        "K108_NGT_THR",
+        "K204_DAY_FGT",
+        "K204_DAY_STD",
+        "K204_DAY_THR",
+        "K204_NGT_FGT",
+        "K204_NGT_STD",
+        "K204_NGT_THR",
+        "K205_DAY_FGT",
+        "K205_DAY_STD",
+        "K205_DAY_THR",
+        "K205_NGT_FGT",
+        "K205_NGT_STD",
+        "K205_NGT_THR",
+        "K215_DAY_FGT",
+        "K215_DAY_STD",
+        "K215_DAY_THR",
+        "K215_NGT_FGT",
+        "K215_NGT_STD",
+        "K215_NGT_THR",
+        "K301_DAY_FGT",
+        "K301_DAY_STD",
+        "K301_DAY_THR",
+        "K301_NGT_FGT",
+        "K301_NGT_STD",
+        "K301_NGT_THR",
+        "K306B03_DAY_FGT",
+        "K306B03_DAY_STD",
+        "K306B03_DAY_THR",
+        "K306B03_NGT_FGT",
+        "K306B03_NGT_STD",
+        "K306B03_NGT_THR",
+        "K306_DAY_FGT",
+        "K306_DAY_STD",
+        "K306_DAY_THR",
+        "K306_NGT_FGT",
+        "K306_NGT_STD",
+        "K306_NGT_THR",
+        "K311_DAY_FGT",
+        "K311_DAY_STD",
+        "K311_DAY_THR",
+        "K311_NGT_FGT",
+        "K311_NGT_STD",
+        "K311_NGT_THR",
+        "K401_DAY_FGT",
+        "K401_DAY_STD",
+        "K401_DAY_THR",
+        "K401_NGT_FGT",
+        "K401_NGT_STD",
+        "K401_NGT_THR",
+        "K404_DAY_FGT",
+        "K404_DAY_STD",
+        "K404_DAY_THR",
+        "K404_NGT_FGT",
+        "K404_NGT_STD",
+        "K404_NGT_THR",
+        "K507_DAY_FGT",
+        "K507_DAY_STD",
+        "K507_DAY_THR",
+        "K507_NGT_FGT",
+        "K507_NGT_STD",
+        "K507_NGT_THR",
+        "K512_DAY_FGT",
+        "K512_DAY_STD",
+        "K512_DAY_THR",
+        "K512_NGT_FGT",
+        "K512_NGT_STD",
+        "K512_NGT_THR",
+        "K601_DAY_FGT",
+        "K601_DAY_STD",
+        "K601_DAY_THR",
+        "K601_NGT_FGT",
+        "K601_NGT_STD",
+        "K601_NGT_THR",
+        "K603_DAY_FGT",
+        "K603_DAY_STD",
+        "K603_DAY_THR",
+        "K603_NGT_FGT",
+        "K603_NGT_STD",
+        "K603_NGT_THR",
+        "K609B13_DAY_FGT",
+        "K609B13_DAY_STD",
+        "K609B13_DAY_THR",
+        "K609B13_NGT_FGT",
+        "K609B13_NGT_STD",
+        "K609B13_NGT_THR",
+        "K609_DAY_FGT",
+        "K609_DAY_STD",
+        "K609_DAY_THR",
+        "K609_NGT_FGT",
+        "K609_NGT_STD",
+        "K609_NGT_THR",
+        "K614B05_DAY_FGT",
+        "K614B05_DAY_STD",
+        "K614B05_DAY_THR",
+        "K614B05_NGT_FGT",
+        "K614B05_NGT_STD",
+        "K614B05_NGT_THR",
+        "K614_DAY_FGT",
+        "K614_DAY_STD",
+        "K614_DAY_THR",
+        "K614_NGT_FGT",
+        "K614_NGT_STD",
+        "K614_NGT_THR",
+        "K704_DAY_FGT",
+        "K704_DAY_STD",
+        "K704_DAY_THR",
+        "K704_NGT_FGT",
+        "K704_NGT_STD",
+        "K704_NGT_THR",
+        "K805_DAY_FGT",
+        "K805_DAY_STD",
+        "K805_DAY_THR",
+        "K805_NGT_FGT",
+        "K805_NGT_STD",
+        "K805_NGT_THR",
+        "K808_DAY_FGT",
+        "K808_DAY_STD",
+        "K808_DAY_THR",
+        "K808_NGT_FGT",
+        "K808_NGT_STD",
+        "K808_NGT_THR",
+        "K810_DAY_FGT",
+        "K810_DAY_STD",
+        "K810_DAY_THR",
+        "K810_NGT_FGT",
+        "K810_NGT_STD",
+        "K810_NGT_THR",
+        "K814B06_DAY_FGT",
+        "K814B06_DAY_STD",
+        "K814B06_DAY_THR",
+        "K814B06_NGT_FGT",
+        "K814B06_NGT_STD",
+        "K814B06_NGT_THR",
+        "K814_DAY_FGT",
+        "K814_DAY_STD",
+        "K814_DAY_THR",
+        "K814_NGT_FGT",
+        "K814_NGT_STD",
+        "K814_NGT_THR",
+        "K815_DAY_FGT",
+        "K815_DAY_STD",
+        "K815_DAY_THR",
+        "K815_NGT_FGT",
+        "K815_NGT_STD",
+        "K815_NGT_THR",
+        "K902_DAY_FGT",
+        "K902_DAY_STD",
+        "K902_DAY_THR",
+        "K902_NGT_FGT",
+        "K902_NGT_STD",
+        "K902_NGT_THR",
+        "K907_DAY_FGT",
+        "K907_DAY_STD",
+        "K907_DAY_THR",
+        "K907_NGT_FGT",
+        "K907_NGT_STD",
+        "K907_NGT_THR",
+        "O101_DAY_FGT",
+        "O101_DAY_STD",
+        "O101_DAY_THR",
+        "O101_NGT_FGT",
+        "O101_NGT_STD",
+        "O101_NGT_THR",
+        "O104B08_DAY_FGT",
+        "O104B08_DAY_STD",
+        "O104B08_DAY_THR",
+        "O104B08_NGT_FGT",
+        "O104B08_NGT_STD",
+        "O104B08_NGT_THR",
+        "O104_DAY_FGT",
+        "O104_DAY_STD",
+        "O104_DAY_THR",
+        "O104_NGT_FGT",
+        "O104_NGT_STD",
+        "O104_NGT_THR",
+        "O105_DAY_FGT",
+        "O105_DAY_STD",
+        "O105_DAY_THR",
+        "O105_NGT_FGT",
+        "O105_NGT_STD",
+        "O105_NGT_THR",
+        "O107_DAY_FGT",
+        "O107_DAY_STD",
+        "O107_DAY_THR",
+        "O107_NGT_FGT",
+        "O107_NGT_STD",
+        "O107_NGT_THR",
+        "O201B12_DAY_FGT",
+        "O201B12_DAY_STD",
+        "O201B12_DAY_THR",
+        "O201B12_NGT_FGT",
+        "O201B12_NGT_STD",
+        "O201B12_NGT_THR",
+        "O201_DAY_FGT",
+        "O201_DAY_STD",
+        "O201_DAY_THR",
+        "O201_NGT_FGT",
+        "O201_NGT_STD",
+        "O201_NGT_THR",
+        "O204B02_DAY_FGT",
+        "O204B02_DAY_STD",
+        "O204B02_DAY_THR",
+        "O204B02_NGT_FGT",
+        "O204B02_NGT_STD",
+        "O204B02_NGT_THR",
+        "O204_DAY_FGT",
+        "O204_DAY_STD",
+        "O204_DAY_THR",
+        "O204_NGT_FGT",
+        "O204_NGT_STD",
+        "O204_NGT_THR",
+        "O301_DAY_FGT",
+        "O301_DAY_STD",
+        "O301_DAY_THR",
+        "O301_NGT_FGT",
+        "O301_NGT_STD",
+        "O301_NGT_THR",
+        "O308_DAY_FGT",
+        "O308_DAY_STD",
+        "O308_DAY_THR",
+        "O308_NGT_FGT",
+        "O308_NGT_STD",
+        "O308_NGT_THR",
+        "SYS_LOADING",
         "SYS_MENU"
       ]
     }

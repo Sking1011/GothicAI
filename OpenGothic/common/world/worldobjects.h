@@ -46,6 +46,7 @@ class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
 struct WorldNpcIdContract;
+struct WorldMobsiIdContract;
 struct WorldItemRemovedContract;
 struct WorldPlacedItemsLoadContract;
 struct WorldTakeItemContract;
@@ -174,6 +175,24 @@ class WorldObjects final {
       uint32_t lookupProbed(const WorldObjects& wo, const Npc* ptr, uint64_t& visited);
       };
 
+    struct SaveMobsiIndex final {
+      static constexpr size_t SmallSaveThreshold = 64;
+      struct Entry final {
+        const void* ptr  = nullptr;
+        uint32_t    slot = 0;
+        };
+
+      std::vector<Entry> entries;
+      size_t             mask      = 0;
+      size_t             builtSize = 0;
+      bool               built     = false;
+
+      void     invalidate() noexcept;
+      void     build(const WorldObjects& wo);
+      uint32_t lookup(const WorldObjects& wo, const void* ptr);
+      uint32_t lookupProbed(const WorldObjects& wo, const void* ptr, uint64_t& visited);
+      };
+
   public:
     class SaveNpcIndexScope final {
       public:
@@ -191,6 +210,25 @@ class WorldObjects final {
       private:
         const WorldObjects& owner;
         SaveNpcIndex        storage;
+        bool                owns = false;
+      };
+
+    class SaveMobsiIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = SaveMobsiIndex::SmallSaveThreshold;
+
+        explicit SaveMobsiIndexScope(const WorldObjects& wo) noexcept;
+        ~SaveMobsiIndexScope() noexcept;
+
+        SaveMobsiIndexScope(const WorldObjects&&) = delete;
+        SaveMobsiIndexScope(const SaveMobsiIndexScope&) = delete;
+        SaveMobsiIndexScope& operator=(const SaveMobsiIndexScope&) = delete;
+        SaveMobsiIndexScope(SaveMobsiIndexScope&&) = delete;
+        SaveMobsiIndexScope& operator=(SaveMobsiIndexScope&&) = delete;
+
+      private:
+        const WorldObjects& owner;
+        SaveMobsiIndex      storage;
         bool                owns = false;
       };
     Npc*           findNpcByEntityId(modkit::EntityId id) const;
@@ -444,6 +482,7 @@ class WorldObjects final {
     friend struct NpcDefinitionContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
+    friend struct WorldMobsiIdContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
     friend struct WorldTakeItemContract;
@@ -552,6 +591,20 @@ class WorldObjects final {
     mutable NpcIdProbe*                npcIdProbe         = nullptr;
     mutable SaveNpcIndex*              activeSaveNpcIndex = nullptr;
     mutable bool                       saveNpcIndexBypass = false;
+    struct MobsiIdProbe final {
+      uint64_t               calls              = 0;
+      uint64_t               visited            = 0;
+      uint64_t               elapsedNs          = 0;
+      uint64_t               indexBuilds        = 0;
+      uint64_t               indexBuildNs       = 0;
+      uint64_t               indexBytes         = 0;
+      uint64_t               indexCapacity      = 0;
+      bool                   bypassNullFastPath = false;
+      std::vector<uint32_t>* recordedIds        = nullptr;
+      };
+    mutable MobsiIdProbe*              mobsiIdProbe         = nullptr;
+    mutable SaveMobsiIndex*            activeSaveMobsiIndex = nullptr;
+    mutable bool                       saveMobsiIndexBypass = false;
     struct PlacedItemsLoadProbe final {
       uint64_t searchSteps   = 0; // linear scan visits (bypassed) or buildSteps + lookupSteps (indexed)
       uint64_t buildSteps    = 0; // placedItems elements inserted / probed during build

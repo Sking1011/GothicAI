@@ -32,7 +32,9 @@ if(PROJECT_IS_TOP_LEVEL)
   include(../../cmake/VideoImport.cmake)
   add_subdirectory(../../common/daedalus daedalus)
   if(MSVC)
-    # M_PI in the Bink decoder; the game's root CMakeLists.txt defines this for every target
+    # M_PI in the Dx8 mixer (gothic-base-import) and Bink decoder (gothic-video-import);
+    # the game's root CMakeLists.txt defines this for every target
+    target_compile_definitions(gothic-base-import PRIVATE _USE_MATH_DEFINES)
     target_compile_definitions(gothic-video-import PRIVATE _USE_MATH_DEFINES)
   endif()
 endif()
