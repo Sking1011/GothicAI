@@ -13,6 +13,10 @@ Stop and Clean Up: `scripts/gq cancel <id>` Cancelled, Status Watch `scripts/gq 
 
 Checks: one desired e2e, selected `pytest`, contract queue and storage script tests. Details of `scripts/e2e.sh`, GIVEN groups, arena preparation, limits and logs - in [run-out](ryzen-runs.md) and [line](ryzen-queue.md);  NAS checks are listed below.
 
+### Windows Ryzen
+
+The [Windows runner](ryzen-storage.md#windows-runner) reuses two locked island builds across worktrees. It checks free space, shares a 20 GiB compiler cache (`RYZEN_CCACHE=0` disables it) and keeps each run isolated. Windows performance runs can reuse a converted base by omitting `-BaseDir`. Completed downloads go to the mounted NAS with SHA-256 verification. Check `RYZEN_HOST=ryzen-win scripts/ryzen.sh du` for usage. Only new runner-managed data is eligible for automatic cleanup.
+
 ### Disk cleaner
 
 `scripts/ryzen_janitor.py` it is performed by user `gothic-janitor.timer` every hour. After two days of downtime, removes the reassembled and carries the rest;  60 GB takes candidates with 12 hours of downtime until 100 GiB. Busy folders and protected `.keep` are saved. `scripts/ryzen.sh du` and `scripts/ryzen-janitor.sh run --dry-run` gives you a look; the installation requires a user-accepted plan, `uninstall` turns off the timer. Exceptions, Base Protection and Verifications - in [janitorial](ryzen-storage.md#disk-cleaner).
@@ -22,6 +26,10 @@ Checks: one desired e2e, selected `pytest`, contract queue and storage script te
 `scripts/nas_archive.py move`  `gq --archive DIR` transfers results to `/mnt/shared/gothic-ai/` with SHA-256 reconciliation before removing the source.  CIFS Mount and Acceptable Path; `--dry-run` it just shows you the plan `--keep-local` retainer. Root settings, errors, cancellations and checks of `test_nas_archive.py`, `test_gq.py`, `test_gq_job.py`  [transferability](ryzen-storage.md#transfer-of-results-to-nas).
 
 ## Plan and log
+
+2026-12-22 — Added the [Windows build pool and storage checks](ryzen-storage.md#windows-runner) in `scripts/ryzen_win.py` and `scripts/windows/ryzen-storage.ps1`. Repeated MSVC links now emit the archive extraction records required by the engine layer check.
+
+On Ryzen, a cold build and contract took 282.1 s. Reusing the slot under a different worktree name with two source timestamps changed took 15.1 s. Filling the empty second slot took 116.5 s with 778 compiler cache hits and zero misses. Both targets checked 28 archive members in each slot. The cold run reported one forbidden Steam path in ETW. The second run passed all 900 frames. Nine files matched their Windows SHA-256 hashes after accounting for AppleDouble metadata on SMB.
 
 2026-12-08: `scripts/ryzen.sh clean`  `du` (like `scripts/island.sh`) received automatic follow-up on Windows `ryzen-win` via `scripts/ryzen_win.py`, when Linux `ryzen` is not available or is given `RYZEN_HOST=ryzen-win` ( `D:\gothic-ai\e2e\<worktree>` storage under lock `<worktree>.lock`).  `scripts/tests/test_ryzen_win.py` and live `island.sh` → `du` → `clean` → `du` on `ryzen-win`. [Report](../reports/compute/2026-12-08-windows-island/README.md).
 
