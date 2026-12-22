@@ -20,6 +20,7 @@
 #include "commandline.h"
 #include "gamemusic.h"
 #include "game/constants.h"
+#include "game/gamehost.h"
 #include "game/gamerules.h"
 #include "modkit/rpg_story_programs.h"
 #include "game/gamesession.h"
@@ -44,6 +45,8 @@
 
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
+
+#include "storygraph/expr.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -72,6 +75,32 @@ void reportFail(const char* expr, const char* file, int line) {
     if(!(expr))                              \
       reportFail(#expr, __FILE__, __LINE__); \
     } while(false)
+
+struct DialogChosenRecorder final {
+  IStoryScriptHost* host = nullptr;
+  int               calls = 0;
+  std::string       node;
+  uint32_t          infoSymbol = 0;
+  uint32_t          scriptFn = 0;
+  uint32_t          infoFn = 0;
+
+  void on(const ::DlgChoice& dlg, Npc&, Npc&) {
+    ++calls;
+    infoSymbol = dlg.infoSymbol;
+    scriptFn = dlg.scriptFn;
+    infoFn = dlg.infoFn;
+    node.clear();
+    if(!dlg.external.empty()) {
+      node = dlg.external;
+      return;
+      }
+    if(host == nullptr)
+      return;
+    const auto symbol = dlg.scriptFn == dlg.infoFn ? host->storyDialogName(dlg.infoSymbol)
+                                                   : host->storyProgramName(dlg.scriptFn);
+    node = storygraph::ident(symbol);
+    }
+  };
 
 void setEnvVar(const char* name, const char* val) {
 #if defined(_WIN32)
@@ -2111,8 +2140,6 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
           hero->handle().guild = savedGuild;
           sp->setGlobalInt("KAPITEL", 2);
           }
-        }
-
       // 3. Fire mod-added once world trigger twice on live GameScript:
       //    1st call fires nested M5D_NESTED_TRIGGER through trigger.fire hook boundary (suppressing default);
       //    2nd ineligible call must be a no-op (no throw)
@@ -2215,6 +2242,58 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
         CHECK(modkit::RpgStoryRuntime::chapter(store) == 4);
         CHECK(modkit::RpgStoryRuntime::flag(store, "B_CHAPTER4_ONETIME") == 1);
         session = gothic.clearGame();
+        }
+
+        // #2215 regression: every native dialogExec reports exactly one dialog_chosen
+        // with the parent/choice node names the server's QuestLog relies on.
+        if(auto* mr = dynamic_cast<modkit::ModGameRules*>(session->rules());
+           mr != nullptr && mr->storyPrograms() != nullptr && mr->storyPrograms()->isLoaded()) {
+          auto* sp = mr->storyPrograms();
+          const auto lobartOpt = reg.runtimeIdOfNpc("base_gothic:bau_950_lobart");
+          Npc* lobart = lobartOpt ? world->findNpcByInstance(*lobartOpt, 0) : nullptr;
+          CHECK(lobart != nullptr);
+          const auto parentId = sp->symbolIndex("DIA_LOBART_WORKNOW");
+          CHECK(parentId.has_value() && *parentId > 0);
+          if(lobart != nullptr && parentId && *parentId > 0) {
+            auto* info = sp->findInfo(uint32_t(*parentId));
+            CHECK(info != nullptr);
+            if(info != nullptr) {
+              ::DlgChoice parent;
+              parent.title      = info->description;
+              parent.scriptFn   = uint32_t(info->information);
+              parent.infoSymbol = info->symbol_index();
+              parent.infoFn     = uint32_t(info->information);
+              parent.handle     = info;
+
+              DialogChosenRecorder recorder;
+              recorder.host = mr->storyHost();
+              gothic.onDialogChosen.bind(&recorder, &DialogChosenRecorder::on);
+
+              // The parent program adds its answer choices while running.
+              session->dialogExec(parent, *hero, *lobart);
+              CHECK(recorder.calls == 1);
+              CHECK(recorder.node == "DIA_LOBART_WORKNOW");
+              CHECK(recorder.infoSymbol == parent.infoSymbol);
+              CHECK(recorder.scriptFn == parent.scriptFn && recorder.scriptFn == recorder.infoFn);
+
+              auto choices = session->updateDialog(parent, *hero, *lobart);
+              auto acceptIt = std::find_if(choices.begin(), choices.end(), [&](const DlgChoice& c) {
+                return c.handle == info && c.infoSymbol == parent.infoSymbol &&
+                       c.scriptFn != c.infoFn && sp->programName(c.scriptFn) == "DIA_LOBART_WORKNOW_OK";
+                });
+              CHECK(acceptIt != choices.end());
+              if(acceptIt != choices.end()) {
+                session->dialogExec(*acceptIt, *hero, *lobart);
+                CHECK(recorder.calls == 2);
+                CHECK(recorder.node == "DIA_LOBART_WORKNOW_OK");
+                CHECK(recorder.infoSymbol == parent.infoSymbol);
+                CHECK(recorder.scriptFn != recorder.infoFn);
+                }
+
+              gothic.onDialogChosen.ubind(&recorder, &DialogChosenRecorder::on);
+              }
+            }
+          }
         }
 
       // 4. Advance one simulation tick and save v59 snapshot
