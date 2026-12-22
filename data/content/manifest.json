@@ -4819,6 +4819,13 @@
     },
     "music-memory-v1": {
       "decision": "installed_under_review",
+      "release": {
+        "tag": "music-memory-v1",
+        "asset": "GothicAI-Music-Memory-v1.zip",
+        "url": "https://github.com/kaifaty/GothicAI/releases/download/music-memory-v1/GothicAI-Music-Memory-v1.zip",
+        "sha256": "9f36393d950adf4e8e1850ad52b0b9bac8a1110b295154fdc2857ca75b0152c1",
+        "bytes": 179825726
+      },
       "evidence": [
         "scripts/content/music/README.md",
         "docs/content-delivery.md"
