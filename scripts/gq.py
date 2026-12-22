@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import importlib.util
 import json
 import math
 import os
-from pathlib import Path
 import re
 import select
 import shutil
@@ -24,10 +22,18 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
+from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 FORMAT_VERSION = 1
 GIB = 1024**3
+CANCEL_GRACE = 5.0
 PROFILES = {
     "ryzen": {
         "live_cpus": "0,1,16,17",
@@ -39,6 +45,16 @@ PROFILES = {
         # and bottom), 1 = slot 1 (right). Column i starts at slot i, so
         # GQ_DISPLAY_SLOT names both the column and its first slot.
         "display_columns": [[0, 2], [1]],
+        "gpu_mem": 10 * GIB,
+        "quiet": True,
+        "min_disk": 20 * GIB,
+    },
+    "ryzen-win": {
+        # Windows Ryzen: one interactive desktop window; no cgroup/nice limits.
+        "cpus": "",
+        "threads": 28,
+        "mem": 20 * GIB,
+        "display": 1,
         "gpu_mem": 10 * GIB,
         "quiet": True,
         "min_disk": 20 * GIB,
@@ -80,6 +96,87 @@ def archive_module():
             sys.modules.pop(spec.name, None)
             raise
     return sys.modules["nas_archive"]
+
+
+def windows_process():
+    """Load the sibling Windows process helper on demand (POSIX paths never need it)."""
+    if "winproc" not in sys.modules:
+        path = Path(SCRIPT).with_name("winproc.py")
+        spec = importlib.util.spec_from_file_location("winproc", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(spec.name, None)
+            raise
+    return sys.modules["winproc"]
+
+
+@contextlib.contextmanager
+def file_lock(path, *, shared=False, nonblocking=False):
+    """Cross-process lock on a small file: flock on POSIX, msvcrt on Windows.
+
+    Yields True when acquired and False only for a nonblocking probe that lost.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        with path.open("a+b") as lock:
+            lock.seek(0, os.SEEK_END)
+            if lock.tell() == 0:
+                lock.write(b"\0")
+                lock.flush()
+            lock.seek(0)
+            acquired = False
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if nonblocking:
+                        break
+                    time.sleep(0.01)
+            try:
+                yield acquired
+            finally:
+                if acquired:
+                    with contextlib.suppress(OSError):
+                        lock.seek(0)
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        return
+    with path.open("a+") as lock:
+        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+        if nonblocking:
+            mode |= fcntl.LOCK_NB
+        try:
+            fcntl.flock(lock, mode)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _write_json_atomic(path, data):
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", encoding="utf-8") as output:
+        with contextlib.suppress(OSError):
+            os.chmod(tmp, 0o600)
+        output.write(data + "\n")
+        output.flush()
+        os.fsync(output.fileno())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 39:
+                raise
+            time.sleep(0.05)
 
 
 @contextlib.contextmanager
@@ -139,6 +236,8 @@ def cpu_quota(value):
 
 
 def process_token(pid):
+    if os.name == "nt":
+        return windows_process().process_creation_token(pid)
     try:
         # comm may contain spaces and parentheses; fields after the final ')' are stable.
         fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
@@ -178,7 +277,7 @@ def display_slots(job, capacity, columns):
 
 
 def systemctl(*args):
-    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, check=False)
 
 
 def gpu_memory_free():
@@ -186,7 +285,7 @@ def gpu_memory_free():
     try:
         result = subprocess.run(
             ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=5)
+            capture_output=True, text=True, timeout=5, check=False)
         if result.returncode:
             return None
         first = result.stdout.splitlines()[0].strip()
@@ -238,19 +337,32 @@ def cgroup_memory_stats(job_id, group=None, cgroup_root=None):
 
 class Queue:
     def __init__(self, home=None, profile=None, legacy_lock=None, proc_locks=None):
-        self.home = Path(home or os.environ.get("GQ_HOME", "~/gothic-ai/queue")).expanduser().resolve()
-        self.local_root = Path(os.environ.get("GOTHIC_LOCAL_ROOT", "~/gothic-ai")).expanduser().resolve()
+        default_home = "~/gothic-ai/queue"
+        default_local = "~/gothic-ai"
+        default_legacy = "~/gothic-ai/body-simulation.lock"
+        self.home = Path(home or os.environ.get("GQ_HOME", default_home)).expanduser().resolve()
+        self.local_root = Path(os.environ.get("GOTHIC_LOCAL_ROOT", default_local)).expanduser().resolve()
         self.legacy_lock = Path(legacy_lock or os.environ.get(
-            "GQ_LEGACY_LOCK", "~/gothic-ai/body-simulation.lock")).expanduser().resolve()
+            "GQ_LEGACY_LOCK", default_legacy)).expanduser().resolve()
         self.proc_locks = Path(proc_locks or "/proc/locks")
         key = profile or os.environ.get("GQ_PROFILE")
+        if not key and os.name == "nt":
+            # Local Windows queue: ignore a stale POSIX gq.profile from an old
+            # remote install; all checkouts share the same ryzen-win profile.
+            key = "ryzen-win"
         if not key:
-            profile_path = Path.home() / "gothic-ai/bin/gq.profile"
-            try:
-                key = profile_path.read_text().strip()
-            except FileNotFoundError:
+            candidates = [Path(SCRIPT).with_name("gq.profile"),
+                          Path.home() / "gothic-ai/bin/gq.profile"]
+            for profile_path in candidates:
+                try:
+                    key = profile_path.read_text(encoding="utf-8").strip()
+                    if key:
+                        break
+                except OSError:
+                    continue
+            if not key:
                 raise QueueError("профиль не задан: GQ_PROFILE=ryzen или scripts/gq install ryzen "
-                                 f"(создаёт {profile_path})") from None
+                                 f"(создаёт {candidates[-1]})")
         if isinstance(key, dict):
             self.profile = key
             self.profile_name = "ryzen"
@@ -270,6 +382,15 @@ class Queue:
         return time.time()
 
     def disk_space(self):
+        if os.name == "nt":
+            roots = []
+            for path in (self.local_root, Path(self.home.anchor)):
+                probe = path
+                while not probe.exists() and probe.parent != probe:
+                    probe = probe.parent
+                if probe not in roots:
+                    roots.append(probe)
+            return {path: shutil.disk_usage(path).free for path in roots}
         return {path: shutil.disk_usage(path).free for path in (self.local_root, Path("/"))}
 
     def disk_free(self):
@@ -277,8 +398,7 @@ class Queue:
 
     @contextlib.contextmanager
     def transaction(self):
-        with (self.home / "queue.lock").open("a+") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with file_lock(self.home / "queue.lock"):
             path = self.home / "state.json"
             state = json.loads(path.read_text()) if path.exists() else {"version": FORMAT_VERSION, "jobs": []}
             if state.get("version") != FORMAT_VERSION:
@@ -289,13 +409,7 @@ class Queue:
             yield state
             data = json.dumps(state, ensure_ascii=False)
             if data != original or not path.exists():
-                tmp = self.home / "state.json.tmp"
-                with tmp.open("w", encoding="utf-8") as output:
-                    os.chmod(tmp, 0o600)
-                    output.write(data + "\n")
-                    output.flush()
-                    os.fsync(output.fileno())
-                os.replace(tmp, path)
+                _write_json_atomic(path, data)
 
     def event(self, job, event, **extra):
         # Called only within a transaction: journal lines from different processes never interleave.
@@ -386,6 +500,8 @@ class Queue:
         if not spec["command"]:
             raise QueueError("после -- нужна команда")
         if spec.get("archive"):
+            if os.name == "nt":
+                raise QueueError("--archive недоступен в Windows-очереди (общее хранилище NAS только на Linux)")
             archiver = archive_module()
             try:
                 spec["archive"] = [str(archiver.validate_source(path, require_absolute=True))
@@ -451,6 +567,8 @@ class Queue:
                     continue
                 if job["status"] in ACTIVE:
                     job["cancel_reason"] = reason
+                    if not job.get("cancel_since"):
+                        job["cancel_since"] = self.now()
                     stop = True
                     cancelled = True
                 elif job["status"] == "queued":
@@ -460,7 +578,7 @@ class Queue:
             if queued_only:
                 return False
             raise QueueError(f"нет заявки {job_id}")
-        if stop:
+        if stop and os.name != "nt":
             result = systemctl("stop", "--no-block", f"gq-{job_id}.service")
             if result.returncode:
                 detail = result.stderr.strip() or result.stdout.strip()
@@ -476,6 +594,8 @@ class Queue:
             return False
 
     def finish(self, job_id, result, exit_code="exited", exit_status="0", *, expected=None):
+        if os.name == "nt":
+            return self._finish(job_id, result, exit_code, exit_status, expected=expected)
         job = next((item for item in self.jobs() if item["id"] == job_id), None)
         if job is None or not job.get("archive"):
             return self._finish(job_id, result, exit_code, exit_status, expected=expected)
@@ -512,10 +632,10 @@ class Queue:
             size = 0
             error = None
             try:
-                with (self.home / "logs" / f"{job['id']}.log").open("a") as output:
-                    with contextlib.redirect_stdout(output):
-                        size = archive_module().move(directory, cancelled=cancelled)
-            except Exception as exc:
+                with (self.home / "logs" / f"{job['id']}.log").open("a") as output, \
+                        contextlib.redirect_stdout(output):
+                    size = archive_module().move(directory, cancelled=cancelled)
+            except Exception as exc:  # noqa: BLE001 - record any archiver failure per directory
                 size = getattr(exc, "bytes", 0)
                 error = " ".join(str(exc).splitlines())
             outcome = "error" if error is not None else "moved"
@@ -553,7 +673,8 @@ class Queue:
                     code = 124
                 elif reason == "cancelled":
                     code = 143
-                job.update(cgroup_memory_stats(job_id, job.get("cgroup")))
+                if os.name != "nt":
+                    job.update(cgroup_memory_stats(job_id, job.get("cgroup")))
                 self.terminal(job, reason, code)
 
     def started(self, job_id):
@@ -561,17 +682,20 @@ class Queue:
             for job in state["jobs"]:
                 if job["id"] == job_id and job["status"] == "starting" and not job.get("cancel_reason"):
                     job.update(status="running", start=self.now())
-                    group = unit_cgroup(job_id)
-                    if group:
-                        job["cgroup"] = group
-                    invocation = os.environ.get("INVOCATION_ID", "")
-                    if re.fullmatch(r"[0-9a-f]{32}", invocation):
-                        job["invocation_id"] = invocation
+                    if os.name != "nt":
+                        group = unit_cgroup(job_id)
+                        if group:
+                            job["cgroup"] = group
+                        invocation = os.environ.get("INVOCATION_ID", "")
+                        if re.fullmatch(r"[0-9a-f]{32}", invocation):
+                            job["invocation_id"] = invocation
                     self.event(job, "started")
                     return True
         return False
 
     def reconcile(self):
+        if os.name == "nt":
+            return self._reconcile_windows()
         if not self.claim_reconcile():
             return
         snapshot = self.jobs()
@@ -610,7 +734,52 @@ class Queue:
                             "exited" if props.get("ExecMainCode") == "1" else "killed",
                             props.get("ExecMainStatus", "1"), expected=job)
 
+    def _reconcile_windows(self):
+        if not self.claim_reconcile():
+            return
+        win = windows_process()
+        snapshot = self.jobs()
+        for job in snapshot:
+            if (job["status"] not in TERMINAL and not job.get("cancel_reason")
+                    and not alive(job.get("waiter"))):
+                self.retry_cancel(job["id"], job["owner"], expected=job)
+                job = self.get(job["id"])
+            if job["status"] not in ACTIVE:
+                continue
+            now = self.now()
+            started = job.get("start") or job.get("reserved")
+            if not job.get("cancel_reason") and started and now - started >= job["max"]:
+                with contextlib.suppress(QueueError):
+                    self.cancel(job["id"], job["owner"], reason="timeout")
+                job = self.get(job["id"])
+            worker = job.get("worker") or {}
+            if not worker:
+                if now - job.get("reserved", now) > 5:
+                    if job.get("cancel_reason"):
+                        self._finish(job["id"], "timeout" if job["cancel_reason"] == "timeout"
+                                     else "cancelled", "exited", "1", expected=job)
+                    else:
+                        self._finish(job["id"], "failed", "exited", "1", expected=job)
+                continue
+            if win.process_alive(worker.get("pid"), worker.get("start")):
+                if job.get("cancel_reason"):
+                    since = job.get("cancel_since", job.get("reserved", now))
+                    if now - since >= CANCEL_GRACE:
+                        win.terminate_process(worker.get("pid"), worker.get("start"))
+                continue
+            # The worker exited without finalizing the job (crash, reboot or a
+            # forced stop after the cancel grace). Closing its Job Object has
+            # already killed the command tree; never report success here.
+            if job.get("cancel_reason"):
+                reason = job["cancel_reason"]
+                self._finish(job["id"], "timeout" if reason == "timeout" else "cancelled",
+                             "exited", "1", expected=job)
+            else:
+                self._finish(job["id"], "failed", "exited", "1", expected=job)
+
     def legacy_waiting(self):
+        if os.name == "nt":
+            return False
         stat = self.legacy_lock.stat()
         try:
             lines = self.proc_locks.read_text().splitlines()
@@ -634,13 +803,12 @@ class Queue:
 
     @contextlib.contextmanager
     def legacy_probe(self, quiet=False):
-        with self.legacy_lock.open("a+") as lock:
-            try:
-                fcntl.flock(lock, (fcntl.LOCK_EX if quiet else fcntl.LOCK_SH) | fcntl.LOCK_NB)
-            except BlockingIOError:
-                yield False
-            else:
-                yield True
+        if os.name == "nt":
+            with file_lock(self.legacy_lock, nonblocking=True) as acquired:
+                yield acquired
+            return
+        with file_lock(self.legacy_lock, shared=not quiet, nonblocking=True) as acquired:
+            yield acquired
 
     def tick(self):
         self.reconcile()
@@ -786,6 +954,8 @@ class Queue:
             self.launch(job)
 
     def launch(self, job):
+        if os.name == "nt":
+            return self._launch_windows(job)
         # Recheck cancellation after releasing the reservation transaction.
         current = self.get(job["id"])
         if current["status"] != "starting" or not same_attempt(current, job):
@@ -828,7 +998,7 @@ class Queue:
             "SERVICE_RESULT", "EXIT_CODE", "EXIT_STATUS", "INVOCATION_ID", "NOTIFY_SOCKET"}]
         args += ["--", *internal, "_execute", job["id"]]
         try:
-            result = subprocess.run(args, capture_output=True, text=True, timeout=15)
+            result = subprocess.run(args, capture_output=True, text=True, timeout=15, check=False)
             if result.returncode:
                 self.append_log(job["id"], result.stderr)
                 self.finish(job["id"], "failed", "exited", str(result.returncode), expected=job)
@@ -850,6 +1020,78 @@ class Queue:
                     if current["id"] == job["id"] and same_attempt(current, job):
                         current.pop("launcher", None)
 
+    def _launch_windows(self, job):
+        current = self.get(job["id"])
+        if current["status"] != "starting" or not same_attempt(current, job):
+            return
+        if current.get("cancel_reason"):
+            self.finish(job["id"], "cancelled", "exited", "143", expected=current)
+            return
+        env = {**job["env"], "GQ_HOME": str(self.home), "GQ_LEGACY_LOCK": str(self.legacy_lock),
+               "GQ_PROFILE": self.profile_name, "PYTHONUTF8": "1"}
+        env.pop("GQ_DISPLAY_SLOT", None)
+        if job["display"]:
+            env["GQ_DISPLAY_SLOT"] = str(job["display_slot"])
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        win = windows_process()
+        try:
+            proc = win.spawn_suspended(
+                [sys.executable, SCRIPT, "_execute", job["id"]],
+                cwd=job["cwd"], env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=flags,
+            )
+        except OSError as error:
+            self.append_log(job["id"], str(error) + "\n")
+            self.finish(job["id"], "failed", "exited", "127", expected=job)
+            return
+        try:
+            token = process_token(proc.pid)
+            recorded = False
+            cancelled = False
+            # The worker is still suspended: record it before start/resume so a
+            # crash or cancellation never observes started without its worker.
+            with self.transaction() as state:
+                for current in state["jobs"]:
+                    if (current["id"] == job["id"] and same_attempt(current, job)
+                            and current["status"] == "starting"):
+                        if current.get("cancel_reason"):
+                            cancelled = True
+                        elif token is not None:
+                            current["worker"] = {"pid": proc.pid, "start": token}
+                            recorded = True
+                        break
+            if not recorded:
+                with contextlib.suppress(Exception):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    proc.wait(timeout=5)
+                if cancelled:
+                    self.finish(job["id"], "cancelled", "exited", "143", expected=job)
+                else:
+                    self.append_log(job["id"], "cannot record worker creation token\n")
+                    self.finish(job["id"], "failed", "exited", "1", expected=job)
+                return
+            try:
+                win.resume_process(proc._handle)
+            except OSError as error:
+                with contextlib.suppress(Exception):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    proc.wait(timeout=5)
+                with self.transaction() as state:
+                    for current in state["jobs"]:
+                        if current["id"] == job["id"] and same_attempt(current, job):
+                            current.pop("worker", None)
+                self.append_log(job["id"], str(error) + "\n")
+                self.finish(job["id"], "failed", "exited", "1", expected=job)
+        except BaseException:
+            with contextlib.suppress(Exception):
+                proc.kill()
+            with contextlib.suppress(Exception):
+                proc.wait(timeout=5)
+            raise
+
     def append_log(self, job_id, text):
         with (self.home / "logs" / f"{job_id}.log").open("a") as output:
             output.write(text)
@@ -861,9 +1103,7 @@ class Queue:
         for job in jobs:
             if job["id"] == job_id:
                 break
-            if job["status"] in ACTIVE:
-                ahead += job["max"]
-            elif job["status"] == "queued":
+            if job["status"] in ACTIVE or job["status"] == "queued":
                 ahead += job["max"]
         history = []
         for record in self.history():
@@ -911,6 +1151,8 @@ def command_gate(fd, command):
 
 
 def execute(queue, job_id):
+    if os.name == "nt":
+        return execute_windows(queue, job_id)
     job = queue.get(job_id)
     deadline = None
     if job.get("interactive"):
@@ -1006,9 +1248,96 @@ def execute(queue, job_id):
                 signal.signal(sig, handler)
 
 
+def execute_windows(queue, job_id):
+    """Worker process for one admitted Windows job.
+
+    The child command runs inside its own Job Object with KILL_ON_JOB_CLOSE.
+    Cancellation/timeouts terminate only that object; an unrelated process
+    (even with a recycled PID) is never killed by name or by PID alone.
+    """
+    job = queue.get(job_id)
+    win = windows_process()
+    jobobj = win.JobObject()
+    log_path = queue.home / "logs" / f"{job_id}.log"
+    child = None
+    try:
+        jobobj.create(kill_on_close=True)
+        if not queue.started(job_id):
+            queue.finish(job_id, "cancelled", "exited", "143", expected=job)
+            return 143
+        job = queue.get(job_id)
+        if job.get("cancel_reason"):
+            queue.finish(job_id, "cancelled", "exited", "143", expected=job)
+            return 143
+        with log_path.open("ab", buffering=0) as log_file:
+            flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            # spawn_in_job creates the command suspended, assigns it to the Job
+            # Object and only then resumes it.  On failure the suspended process
+            # is killed, so no user code executes outside the job.
+            child = win.spawn_in_job(
+                jobobj, [str(part) for part in job["command"]],
+                cwd=job["cwd"], env={**os.environ},
+                stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT,
+                creationflags=flags,
+            )
+        deadline = time.monotonic() + job["max"]
+        while child.poll() is None:
+            current = queue.get(job_id)
+            if current.get("cancel_reason"):
+                jobobj.terminate(1)
+                break
+            if time.monotonic() >= deadline:
+                with contextlib.suppress(QueueError):
+                    queue.cancel(job_id, job["owner"], reason="timeout")
+                jobobj.terminate(1)
+                break
+            with contextlib.suppress(Exception):
+                queue.reconcile()
+            time.sleep(POLL)
+        try:
+            rc = child.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            jobobj.terminate(1)
+            try:
+                rc = child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                rc = 1
+        # Let descendants flush briefly, then close the tree so no orphan holds
+        # resources after the command has already finished.
+        for _ in range(20):
+            if not jobobj.active_processes():
+                break
+            time.sleep(0.05)
+        jobobj.terminate(0)
+        current = queue.get(job_id)
+        cancel_reason = current.get("cancel_reason")
+        if cancel_reason == "timeout":
+            result = "timeout"
+        elif cancel_reason:
+            result = "cancelled"
+        else:
+            result = "success" if rc == 0 else "failed"
+        queue.finish(job_id, result, "exited", str(rc), expected=job)
+        return 0
+    except Exception:  # noqa: BLE001 - worker must record any command failure as failed
+        with contextlib.suppress(OSError):
+            queue.append_log(job_id, traceback.format_exc())
+        if child is not None and child.poll() is None:
+            with contextlib.suppress(Exception):
+                jobobj.terminate(1)
+                child.wait(timeout=10)
+        with contextlib.suppress(Exception):
+            queue.finish(job_id, "failed", "exited", "1", expected=job)
+        return 1
+    finally:
+        jobobj.close()
+
+
 def pump(queue, job_id):
     # One finite waiter per submit, detached from SSH. It exits as soon as its job ends.
-    os.nice(19)
+    if hasattr(os, "nice"):
+        os.nice(19)
     while queue.get(job_id)["status"] not in TERMINAL:
         queue.tick()
         time.sleep(QUEUED_POLL if queue.get(job_id)["status"] == "queued" else POLL)
@@ -1017,9 +1346,15 @@ def pump(queue, job_id):
 
 def spawn_pump(queue, job_id):
     env = {**os.environ, "GQ_HOME": str(queue.home), "GQ_PROFILE": queue.profile_name,
-           "GQ_LEGACY_LOCK": str(queue.legacy_lock)}
-    subprocess.Popen([sys.executable, SCRIPT, "_pump", job_id], env=env, start_new_session=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+           "GQ_LEGACY_LOCK": str(queue.legacy_lock), "PYTHONUTF8": "1"}
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen([sys.executable, SCRIPT, "_pump", job_id], env=env,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=flags)
+    else:
+        subprocess.Popen([sys.executable, SCRIPT, "_pump", job_id], env=env, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def submit_job(queue, spec):
@@ -1044,8 +1379,9 @@ def submit_job(queue, spec):
         if job_id is not None and not closing:
             raise Interrupted
 
+    signal_names = ("SIGHUP", "SIGTERM", "SIGINT")
     previous = {sig: signal.signal(sig, stop)
-                for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)}
+                for name in signal_names if (sig := getattr(signal, name, None)) is not None}
     try:
         job_id = queue.submit(spec)
         if interrupted:
@@ -1080,7 +1416,8 @@ def stream_log(queue, job_id, offset):
 
 
 def wait_job(queue, job_id, run=False, wait_max=None, follow=True):
-    os.nice(19)
+    if hasattr(os, "nice"):
+        os.nice(19)
     started = queue.now()
     next_report = 0
     offset = 0
@@ -1092,16 +1429,24 @@ def wait_job(queue, job_id, run=False, wait_max=None, follow=True):
 
     old = {}
     if run:
-        for signum in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
-            old[signum] = signal.signal(signum, interrupted)
+        for name in ("SIGHUP", "SIGTERM", "SIGINT"):
+            signum = getattr(signal, name, None)
+            if signum is not None:
+                old[signum] = signal.signal(signum, interrupted)
+        if os.name == "nt":
+            pass  # EOF is polled below with PeekNamedPipe/GetFileSizeEx; no reader thread.
     try:
         while True:
             if run and not disconnected:
-                try:
-                    if select.select([sys.stdin], [], [], 0)[0]:
-                        disconnected = not bool(os.read(sys.stdin.fileno(), 4096))
-                except (OSError, ValueError):
-                    disconnected = True
+                if os.name == "nt":
+                    if windows_process().stdin_eof(sys.stdin):
+                        disconnected = True
+                else:
+                    try:
+                        if select.select([sys.stdin], [], [], 0)[0]:
+                            disconnected = not bool(os.read(sys.stdin.fileno(), 4096))
+                    except (OSError, ValueError):
+                        disconnected = True
             if disconnected:
                 queue.retry_cancel(job_id, queue.get(job_id)["owner"])
             queue.tick()
@@ -1190,9 +1535,10 @@ def status(queue):
         print("Старый LOCK_EX ждёт: допуск batch остановлен, машина осушается")
     if min(disks.values()) < queue.profile["min_disk"]:
         print("Мало места: новые заявки остановлены. Крупные папки:")
-        result = subprocess.run(["du", "-h", "--max-depth=1", str(queue.local_root)],
-                                capture_output=True, text=True)
-        print(result.stdout, end="")
+        if os.name != "nt":
+            result = subprocess.run(["du", "-h", "--max-depth=1", str(queue.local_root)],
+                                    capture_output=True, text=True, check=False)
+            print(result.stdout, end="")
 
 
 def parser():
@@ -1239,6 +1585,11 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
+        if os.name == "nt":
+            for stream in (sys.stdout, sys.stderr):
+                if hasattr(stream, "reconfigure"):
+                    with contextlib.suppress(Exception):
+                        stream.reconfigure(encoding="utf-8", errors="replace")
         if args.action == "_command":
             command = args.command[1:] if args.command[:1] == ["--"] else args.command
             return command_gate(args.fd, command)
@@ -1285,7 +1636,7 @@ def main(argv=None):
                 raise QueueError("неверный id заявки")
             if not (queue.home / "logs" / f"{args.id}.log").exists():
                 queue.get(args.id)
-            if args.follow:
+            if args.follow and hasattr(os, "nice"):
                 os.nice(19)
             offset = 0
             while True:
