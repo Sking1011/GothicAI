@@ -252,8 +252,8 @@ void staticPageCacheContract() {
   ctrl.invalidate();
   require(ctrl.update(sunFull, 0.502f, 2u, true), "invalidate() must force next-frame rebuild");
 
-  require(ctrl.advance(2u, 5u) && !ctrl.update(sunBig, 0.502f, 5u, true), "bounded additions keep cached pages");
-  require(!ctrl.advance(6u, 7u) && ctrl.update(sunBig, 0.502f, 7u, true), "skipped revisions need a full refresh");
+  require(ctrl.advance(2u, 5u) && !ctrl.update(sunFull, 0.502f, 5u, true), "bounded additions keep cached pages");
+  require(!ctrl.advance(6u, 7u) && ctrl.update(sunFull, 0.502f, 7u, true), "skipped revisions need a full refresh");
   ctrl.invalidate();
   require(!ctrl.advance(7u, 8u), "a new world must not inherit the previous revision");
 

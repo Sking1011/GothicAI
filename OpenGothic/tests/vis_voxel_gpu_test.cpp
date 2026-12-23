@@ -1620,6 +1620,8 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
             "Test 7c-SW must run Skinned SW alongside Nanite Voxels in the same VisBuffer");
     require(stFrontSw.warmPx > 120 && stBackSw.greenPx > stFrontSw.greenPx + 80,
             "Closer Skinned SW NPC must occlude Voxel tree, and Voxel tree must occlude farther Skinned SW NPC");
+    }
+
   if(mode=="default") {
     const auto* proto = Resources::loadMesh("own_vox_shoot.3ds");
     require(proto && proto->attach.size()==1 && proto->attach[0].pagedAsset, "shoot tree must load as paged geometry");
