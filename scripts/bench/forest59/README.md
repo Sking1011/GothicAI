@@ -95,6 +95,10 @@ Timed passes warm up for at least 95 frames and 12 seconds on the first view and
 | Close | 20.55 / 22.00 | 9.04 / 9.72 | 18.95 | 6.43 |
 | Flight | 34.02 / 36.76 | 15.57 / 17.93 | 32.43 | 12.91 |
 
+**The OpenGothic column lacks the shadows of nearby trees.** Until 23 December 2026 the probe left the camera's target at the world's origin, 540 m from the trees, and the sun's page grid is centred on that target. The probe now moves the target with the camera, so compare new runs only with runs of the fixed probe.
+
+`FOREST_SCENE` selects another camera path, `FOREST_FRAMES=1` saves every pose of the flight and `FOREST_TAA=1` turns on the game's TAA. Timed runs leave all three unset.
+
 The flight averaged 29.4 FPS in OpenGothic and 64.2 in UE. Both exceeded the 8.33 ms target. Only two repeats were taken, with varying clocks and temperatures. Recheck small differences, especially at 300 m. The results apply to these exact builds and settings.
 
 The fitted rest pose differs from the original tree by 2.73 mm RMS and up to 101.68 mm. Some vertices on 71 shoots moved over 50 mm. The cross-engine input bound before UE import was 0.00067 mm. [ridge.py](ridge.py) checked the terrain skyline at `far-100` with p95 error at most one pixel. [compare.py](compare.py) measured 95.1% silhouette intersection over union above that ridge using filled versus empty frames with RGB thresholds 6–32. The lighting, sky, tone mapping and internal gaps still differ. Three flight snapshots cannot establish temporal stability, wind quality or close-range needle depth parity.
