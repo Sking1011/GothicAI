@@ -28,11 +28,6 @@ using namespace Tempest;
 
 namespace {
 
-// VisibleLeaf in cluster_bvh_common.glsl. The camera and VSM reuse one scratch buffer.
-constexpr uint32_t LeafBudget = 32u * 1024u * 1024u;
-constexpr uint32_t CameraLeafBytes = 4u * sizeof(uint32_t);
-constexpr uint32_t VsmLeafBytes = 3u * sizeof(uint32_t);
-
 bool parseBoolFlag(const char* value, bool& out) {
   if(value==nullptr || *value=='\0')
     return false;
@@ -103,6 +98,14 @@ static std::optional<bool> gTreePoseOptOverride;
 
 void ClusterPagePool::setTreePoseOptOverride(std::optional<bool> overrideValue) {
   gTreePoseOptOverride = overrideValue;
+  }
+
+bool ClusterPagePool::vsmVoxelLodForced() {
+  static const bool forced = [] {
+    bool on = false;
+    return parseBoolFlag(std::getenv("OPENGOTHIC_VSM_VOXEL_LOD"), on) && on;
+    }();
+  return forced;
   }
 
 bool ClusterPagePool::treePoseOptEnabled() {

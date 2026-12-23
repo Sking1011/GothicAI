@@ -177,7 +177,6 @@ struct ThreadShardGuard final {
     // Removing the registry reference can leave this thread as the only
     // owner. Release the mutex before destroying the shard that owns it.
     shard.reset();
-    destroyed = true;
   }
 };
 

@@ -438,6 +438,7 @@ class ClusterPagePool final {
     static bool             enabled();
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
+    static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();
     static ClusterPagePool& inst();
@@ -603,6 +604,11 @@ class ClusterPagePool final {
     void resetDevice();
 
   private:
+    // VisibleLeaf in cluster_bvh_common.glsl. The camera and VSM reuse one scratch buffer.
+    static constexpr uint32_t LeafBudget      = 32u * 1024u * 1024u;
+    static constexpr uint32_t CameraLeafBytes = 4u * sizeof(uint32_t);
+    static constexpr uint32_t VsmLeafBytes    = 3u * sizeof(uint32_t);
+
     friend struct ClusterPageAsset;
     struct AssetRecord {
       bool                                  alive              = false;

@@ -9,6 +9,7 @@
 
 #include "graphics/drawcommands.h"
 #include "graphics/encodebatch.h"
+#include "graphics/meshlevels.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
 #include "graphics/vsmcache.h"
@@ -476,10 +477,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                              !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty();
   const bool hideStatic    = ((hiddenTypes >> DrawCommands::Static) & 1u) != 0u;
   const bool hideLandscape = ((hiddenTypes >> DrawCommands::Landscape) & 1u) != 0u;
-  static const bool voxelLod = [] {
-    bool on = false;
-    return parseBoolFlag(std::getenv("OPENGOTHIC_VSM_VOXEL_LOD"), on) && on;
-    }();
+  const bool voxelLod = vsmVoxelLodForced();
   const uint32_t baseFlags = (emit ? 1u : 0u) | (vsmDispOn ? 2048u : 0u) | (vsmVoxelOn ? 65536u : 0u) |
                              (vsmVoxelOn && voxelLod ? 131072u : 0u) |
                              (vsmVoxelOn && !Shaders::inst().shootSunDual.isEmpty() ? 524288u : 0u) |
