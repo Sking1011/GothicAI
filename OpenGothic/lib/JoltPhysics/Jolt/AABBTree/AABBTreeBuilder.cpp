@@ -147,17 +147,23 @@ AABBTreeBuilder::AABBTreeBuilder(TriangleSplitter &inSplitter, uint inMaxTriangl
 {
 }
 
-AABBTreeBuilder::Node *AABBTreeBuilder::Build(AABBTreeBuilderStats &outStats)
+AABBTreeBuilder::Node *AABBTreeBuilder::Build()
 {
 	TriangleSplitter::Range initial = mTriangleSplitter.GetInitialRange();
 
-	// Worst case for number of nodes: 1 leaf node per triangle. At each level above, the number of nodes is half that of the level below.
-	// This means that at most we'll be allocating 2x the number of triangles in nodes.
-	mNodes.reserve(2 * initial.Count());
+	// Estimate two nodes per half-full leaf. BuildInternal keeps indices across
+	// recursive calls, so the array can still grow for uneven splits.
+	const uint triangles_per_leaf = max(1U, mMaxTrianglesPerLeaf / 2);
+	mNodes.reserve(2 * ((size_t(initial.Count()) + triangles_per_leaf - 1) / triangles_per_leaf));
 	mTriangles.reserve(initial.Count());
 
-	// Build the tree
-	Node &root = mNodes[BuildInternal(initial)];
+	const uint root_index = BuildInternal(initial);
+	return &mNodes[root_index];
+}
+
+AABBTreeBuilder::Node *AABBTreeBuilder::Build(AABBTreeBuilderStats &outStats)
+{
+	Node &root = *Build();
 
 	// Collect stats
 	float avg_triangles_per_leaf;

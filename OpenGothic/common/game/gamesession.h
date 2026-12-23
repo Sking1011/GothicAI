@@ -4,6 +4,7 @@
 #include <Tempest/Sound>
 #include <Tempest/SoundDevice>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -36,6 +37,7 @@ class GameSession final {
     GameSession(Serialize&  fin, std::unique_ptr<GameRules> customRules);
     ~GameSession();
 
+    static void  checkPackages(Serialize& archive);
     void         save(Serialize& fout, std::string_view name, const Tempest::Pixmap &screen);
     void         setupSettings();
 
@@ -121,6 +123,7 @@ class GameSession final {
     std::unique_ptr<GameRules>     activeRules;
     std::unique_ptr<World>         wrld;
 
+    std::map<std::string,std::string>        requiredPackages;
     modkit::IdGenerator                      modIds;
     modkit::ContentRegistry                  modRegistry;
     modkit::ModHost                          modRuntime;

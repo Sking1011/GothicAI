@@ -26,6 +26,8 @@ class SoundDevice final {
       };
 
     static std::vector<Props> devices();
+    // Decoded bytes supplied to the device, including 8-bit and stereo samples.
+    static size_t bufferSize(const Sound& sound);
 
     SoundDevice& operator = ( const SoundDevice& s) = delete;
 

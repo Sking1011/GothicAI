@@ -7,7 +7,7 @@
 #include "staticmesh.h"
 #include "modeltypes.h"
 #include "worldmesh.h"
-#include "worlddata.h"
+#include "../import/worldsource.h"
 
 namespace GothicText { enum class Codepage : uint8_t; }
 
@@ -65,7 +65,7 @@ std::vector<WorldData::Room> roomVolumesFromZenKit(const zenkit::Mesh& mesh, con
 
 // Original archives only enter the engine through the import boundary.
 namespace WorldData {
-Data fromWorld(const zenkit::World& world, const WorldChunkSource& source);
+Source fromWorld(const zenkit::World& world, const WorldChunkSource& source);
 // Returns false for worlds with a mesh. Unknown archive classes are errors.
 bool loadZen(const std::vector<std::byte>& bytes, const WorldChunkSource& source, ZenFile& out);
 // P14: a ZenGin cutscene library (OU.BIN/OU.DAT) as kind "cutscene_library": the zCCSLib root is read

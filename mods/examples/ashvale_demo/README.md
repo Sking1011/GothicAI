@@ -1,8 +1,10 @@
 # Ashvale Valley (`ashvale_demo`)
 
-Full-fledged autonomous vertical slice 3D Action-RPG, built on the basis of `engine-platform` + `engine-rpg` + `assets/engine-core` + **Modkit SDK v2.0** + **WorldPack** — **fileless Gothic II**.
+Full-fledged autonomous vertical slice 3D Action-RPG, built on the basis of `engine-platform` + `engine-rpg` + `assets/engine-core` + **Modkit SDK v4.0** + **WorldPack** — **fileless Gothic II**.
 
 ## What's inside
+
+- The [forge crate](data/placements.json) has a durable key, an independent model and collision, and a mass of 18 kg. The world builder generates its GLB. The standalone contract checks mass before saving and after loading.
 
 - **Valley 100×100 m** (`ASHVALE.ZEN`, assembled procedurally in `content/worlds/ASHVALE/` script `scripts/build_ashvale_world.py` + `gothic-mod build-world`): southern tract, square, Branagh forge, "inn Ash hearth,"watchtower, northern edge and parking of scouts + `navmesh.bin`.
 - **4 AI-inhabitant** (Bran, Mira, Ward, Cale) with `WorldPack` (`ai/world.json`, `places.json`, `characters.json`, `lore.json`, `communities.json`) and **2 counter-fighter** (Ash wolf, Scout from the Pass).

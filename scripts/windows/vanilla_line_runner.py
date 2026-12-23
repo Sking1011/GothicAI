@@ -434,7 +434,8 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
     run_dir = Path(args.run_dir).expanduser().resolve()
     ensure_empty_dir(run_dir, "run")
     work_game = run_dir / "game"
-    work_game.mkdir()
+    slots = work_game / "world-components"
+    slots.mkdir(parents=True)
     data_dir = run_dir / "data"
     data_dir.mkdir()
     traces_dir = run_dir / "traces"
@@ -444,8 +445,8 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
     write_gothic_ini(work_game / "Gothic.ini")
     save_fixture = Path(info["save"]) if info.get("save") else None
     if save_fixture is not None:
-        shutil.copyfile(save_fixture, work_game / "save_slot_1.sav")
-        if sha256_file(work_game / "save_slot_1.sav") != info["save_sha256"]:
+        shutil.copyfile(save_fixture, slots / "save_slot_1.sav")
+        if sha256_file(slots / "save_slot_1.sav") != info["save_sha256"]:
             raise ValueError("copied save fixture checksum mismatch")
     port = args.port or _free_port()
     started_at = utc_now()
@@ -480,7 +481,7 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
             "game_log": str(game_log),
             "engine_log": str(work_game / "log.txt"),
             "game_working_directory": str(work_game),
-            "save_written": str(work_game / "save_slot_7.sav"),
+            "save_written": str(slots / "save_slot_7.sav"),
             "data": str(data_dir),
         },
     }
@@ -563,10 +564,10 @@ def run_scenario(args, info: dict) -> tuple[dict, int]:
             failures.append(f"server exited with code {server_code}")
         if game_exited_early:
             failures.append(f"game exited early with code {game_code}")
-        save_written = work_game / "save_slot_7.sav"
+        save_written = slots / "save_slot_7.sav"
         save_info = None
         if not save_written.is_file() or save_written.stat().st_size == 0:
-            failures.append("scenario did not leave save_slot_7.sav in the isolated game directory")
+            failures.append("scenario did not leave world-components/save_slot_7.sav in the isolated game directory")
         else:
             save_info = {"path": str(save_written), "size": save_written.stat().st_size,
                          "sha256": sha256_file(save_written)}

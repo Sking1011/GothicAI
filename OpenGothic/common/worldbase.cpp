@@ -51,7 +51,7 @@ WorldBaseResult tryWorldData(WorldData::Data& world, asset::WorldMesh& worldMesh
     std::sort(archives.begin(),archives.end());
     if(archives!=baseArchives)
       throw std::runtime_error("selected base archives differ from world.json");
-    for(const char* required:{"vobs.json","waynet.json","sectors.json","bsp.bin","rooms.bin"})
+    for(const char* required:{"scene.json","waynet.json","sectors.json","bsp.bin","rooms.bin"})
       if(!std::filesystem::is_regular_file(dir/required))
         throw std::runtime_error(std::string(required)+" missing");
     const auto manifest = readWorldChunkManifest(dir);
@@ -70,7 +70,7 @@ WorldBaseResult tryWorldData(WorldData::Data& world, asset::WorldMesh& worldMesh
     auto data = WorldData::read(dir,overrideDir);
     if(LoadProbe::enabled())
       LoadProbe::mark("world_data_read",LoadProbe::msSince(probeT),
-                      "vobs="+std::to_string(data.vobs.size())+" waypoints="+std::to_string(data.waynet ? data.waynet->points.size() : 0));
+                      "placements="+std::to_string(data.scene.size())+" waypoints="+std::to_string(data.waynet ? data.waynet->points.size() : 0));
     if(data.source.world!=manifest.source.world || data.source.size!=manifest.source.size ||
        data.source.crc32!=manifest.source.crc32)
       throw std::runtime_error("world data source differs from world.json");
@@ -176,7 +176,7 @@ WorldBaseResult tryStandaloneWorldData(WorldData::Data& world, asset::WorldMesh&
 
     WorldData::Data data;
     bool hasFullData = true;
-    for(const char* required : {"vobs.json", "waynet.json", "sectors.json", "bsp.bin", "rooms.bin"}) {
+    for(const char* required : {"scene.json", "waynet.json", "sectors.json", "bsp.bin", "rooms.bin"}) {
       if(!std::filesystem::is_regular_file(dir / required)) {
         hasFullData = false;
         break;
@@ -204,6 +204,12 @@ WorldBaseResult tryStandaloneWorldData(WorldData::Data& world, asset::WorldMesh&
           rapidjson::Document doc;
           doc.Parse(text.data(), text.size());
           if(!doc.HasParseError() && doc.IsObject()) {
+            if(auto provider=doc.FindMember("provider");provider!=doc.MemberEnd()) {
+              if(!provider->value.IsString()) throw std::runtime_error("invalid world provider");
+              data.authored=WorldEntities::readStandalone(dir,provider->value.GetString());
+              }
+            else if(doc.HasMember("objects") || doc.HasMember("sounds") || doc.HasMember("lights"))
+              throw std::runtime_error("component placements require a world provider");
             if(auto it = doc.FindMember("start_point"); it != doc.MemberEnd() && it->value.IsArray() && it->value.Size() == 3) {
               const auto& a = it->value.GetArray();
               if(a[0].IsNumber() && a[1].IsNumber() && a[2].IsNumber())
@@ -252,65 +258,13 @@ WorldBaseResult tryStandaloneWorldData(WorldData::Data& world, asset::WorldMesh&
         data.waynet->points.push_back(std::move(wp));
         }
 
-      auto sp = std::make_shared<asset::VirtualObject>();
-      sp->type     = asset::VirtualObjectType::zCVobStartpoint;
-      sp->vob_name = startName;
-      sp->position = startPos;
-      sp->rotation = asset::Mat3{1,0,0, 0,1,0, 0,0,1};
-      data.vobs.push_back(std::move(sp));
-
-      // Optional warm point lights declared in standalone world.json ("lights": [{name, pos, range, color?}]).
-      {
-        std::ifstream f(dir / "world.json", std::ios::binary);
-        if(f) {
-          const std::string text{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-          rapidjson::Document doc;
-          doc.Parse(text.data(), text.size());
-          if(!doc.HasParseError() && doc.IsObject()) {
-            if(auto it = doc.FindMember("lights"); it != doc.MemberEnd() && it->value.IsArray()) {
-              uint32_t lightId = 0x71000000u;
-              for(const auto& lVal : it->value.GetArray()) {
-                if(!lVal.IsObject())
-                  continue;
-                auto pIt = lVal.FindMember("pos");
-                if(pIt == lVal.MemberEnd() || !pIt->value.IsArray() || pIt->value.Size() != 3)
-                  continue;
-                const auto& pa = pIt->value.GetArray();
-                if(!pa[0].IsNumber() || !pa[1].IsNumber() || !pa[2].IsNumber())
-                  continue;
-                auto lv = std::make_shared<asset::VLight>();
-                lv->id          = lightId++;
-                lv->type        = asset::VirtualObjectType::zCVobLight;
-                lv->light_type  = asset::LightType::POINT;
-                lv->is_static   = false;
-                lv->on          = true;
-                lv->quality     = asset::LightQuality::HIGH;
-                lv->position    = asset::Vec3{float(pa[0].GetDouble()), float(pa[1].GetDouble()), float(pa[2].GetDouble())};
-                lv->rotation    = asset::Mat3{1,0,0, 0,1,0, 0,0,1};
-                lv->range       = 800.f;
-                lv->color       = asset::Color{255, 196, 128, 255};
-                if(auto nIt = lVal.FindMember("name"); nIt != lVal.MemberEnd() && nIt->value.IsString())
-                  lv->vob_name.assign(nIt->value.GetString(), nIt->value.GetStringLength());
-                if(auto rIt = lVal.FindMember("range"); rIt != lVal.MemberEnd() && rIt->value.IsNumber())
-                  lv->range = std::max(100.f, float(rIt->value.GetDouble()));
-                if(auto cIt = lVal.FindMember("color"); cIt != lVal.MemberEnd() && cIt->value.IsArray() && cIt->value.Size() >= 3) {
-                  const auto& ca = cIt->value.GetArray();
-                  if(ca[0].IsNumber() && ca[1].IsNumber() && ca[2].IsNumber())
-                    lv->color = asset::Color{uint8_t(std::clamp(ca[0].GetInt(), 0, 255)),
-                                             uint8_t(std::clamp(ca[1].GetInt(), 0, 255)),
-                                             uint8_t(std::clamp(ca[2].GetInt(), 0, 255)), 255};
-                  }
-                const float r = lv->range;
-                lv->bbox = asset::Aabb{
-                  asset::Vec3{lv->position.x - r, lv->position.y - r, lv->position.z - r},
-                  asset::Vec3{lv->position.x + r, lv->position.y + r, lv->position.z + r}
-                  };
-                data.vobs.push_back(std::move(lv));
-                }
-              }
-            }
-          }
-      }
+      if(data.authored.empty()) {
+        auto& start=data.authored.emplace_back();
+        start.key=WorldEntities::Key::placed(name,"standalone","start");
+        start.world.position=startPos;
+        start.bounds={startPos,startPos};
+        start.components.emplace_back(WorldEntities::Start{startName});
+        }
       }
 
     if(!data.waynet)
@@ -374,7 +328,7 @@ void loadWorld(WorldData::Data& world, asset::WorldMesh& worldMesh, std::string_
   }
 
 namespace {
-bool readVobTreeLayer(Resources::VobTree& bundle, std::string_view filename) {
+bool readAttachmentLayer(WorldData::AttachmentGroup& group, std::string_view filename) {
   const auto* layers=std::getenv("OPENGOTHIC_VOB_LAYERS");
   if(layers!=nullptr && std::string_view(layers)=="0")
     return false;
@@ -397,7 +351,7 @@ bool readVobTreeLayer(Resources::VobTree& bundle, std::string_view filename) {
         for(auto& c:candidate) c=char(std::toupper(uint8_t(c)));
         if(candidate!=name || !entry.is_regular_file()) continue;
         file=entry.path();
-        const auto result=VobLayer::readTree(bundle,Resources::baseDir(),file,GameHost::inst().particleNameCheck(),content,&ownMeshes);
+        const auto result=VobLayer::readGroup(group,Resources::baseDir(),file,GameHost::inst().particleNameCheck(),content,&ownMeshes);
         if(result.errors.empty())
           return true;
         std::string errors;
@@ -417,6 +371,6 @@ bool readVobTreeLayer(Resources::VobTree& bundle, std::string_view filename) {
   }
 }
 
-const std::vector<std::shared_ptr<asset::VirtualObject>>* loadVobBundle(std::string_view name) {
-  return Resources::loadVobBundle(name,readVobTreeLayer);
+std::shared_ptr<const WorldData::AttachmentGroup> loadAttachments(std::string_view name) {
+  return Resources::loadAttachments(name,readAttachmentLayer);
   }

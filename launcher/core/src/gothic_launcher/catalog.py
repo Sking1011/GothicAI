@@ -163,8 +163,8 @@ def _parse_catalog_payload(
             raise ModError(f"{mod_id}: отсутствует строка 'version'")
         version = version.strip()
 
-        sdk_api = str(item.get("sdk_api") or "1.0.0").strip()
-        if not SDK_API_RE.fullmatch(sdk_api):
+        sdk_api = item.get("sdk_api")
+        if not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api):
             raise ModError(f"{mod_id}: неподдерживаемый sdk_api {sdk_api!r}")
 
         kind_raw = item.get("kind", "mod")

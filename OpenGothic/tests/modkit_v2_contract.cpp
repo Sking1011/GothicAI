@@ -133,7 +133,7 @@ void createV2ModSkeleton(const std::filesystem::path& modRoot, const std::string
   writeText(modRoot / "mod.json", R"({
   "id": "valoria",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Valoria RPG",
   "game": {
@@ -622,7 +622,7 @@ void testV2ProtectedHooksAndMetamethods(const std::filesystem::path& tmpRoot) {
   std::error_code ec;
   std::filesystem::remove_all(modsDir, ec);
   writeText(modsDir / "guard_mod" / "mod.json",
-            R"({"id":"guard_mod","version":"1.0.0","sdk_api":"^1.0","state_schema":1})");
+            R"({"id":"guard_mod","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeText(modsDir / "guard_mod" / "scripts" / "main.luau", R"(
 hooks.register("combat.formula", function(ctx)
   if ctx.kind == "hang_mt" then

@@ -165,7 +165,8 @@ async def capture(args) -> int:
     (out / "ready").unlink(missing_ok=True)
     run = out / "run"
     run.mkdir()
-    shutil.copy(args.save, run / "save_slot_1.sav")
+    (run / "world-components").mkdir(exist_ok=True)
+    shutil.copy(args.save, run / "world-components/save_slot_1.sav")
     (run / "Gothic.ini").write_text("[INTERNAL]\nvidResIndex=0\n[GAME]\nUSEGOTHIC1CONTROLS=0\n[SOUND]\n"
                                    "soundVolume=1\nmusicVolume=0\nmusicEnabled=0\nworldSounds=0\n")
     subprocess.run(["bash", str(Path(__file__).with_name("base-ensure.sh")), str(args.assets)],
@@ -259,7 +260,7 @@ def main() -> int:
     parser.add_argument("--assets", type=Path, default=Path("/Volumes/DevSSD/Dev/games/Gothic II"))
     common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                      cwd=ROOT, text=True).strip()
-    parser.add_argument("--save", type=Path, default=Path(common).parent / "save_slot_1.sav")
+    parser.add_argument("--save", type=Path, default=Path(common).parent / "world-components/save_slot_1.sav")
     args = parser.parse_args()
     return asyncio.run(capture(args))
 

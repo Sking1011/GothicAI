@@ -1,11 +1,11 @@
 #pragma once
 
 #include "graphics/objvisual.h"
-#include "vob.h"
+#include "placedobject.h"
 
-class StaticObj : public Vob {
+class StaticObj : public PlacedObject {
   public:
-    StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob, Flags flags);
+    StaticObj(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags);
     ~StaticObj();
 
   private:
@@ -18,12 +18,13 @@ class StaticObj : public Vob {
     Tempest::Matrix4x4 visualMatrix() const;
 
     ObjVisual   visual;
+    DynamicWorld::Item staticBody;
     bool        flameOut = false;          // a flame's decal whose lamps the house has put out (graphics/houselamps.h)
     bool        aquaticSuppressed = false; // legacy compound aquatic vob replaced by world-space AquaticField instances
     bool        forestSuppressed  = false; // legacy undergrowth vob replaced by world-space ForestField instances
     bool        duckweedSeatValid = false; // duckweed mat snapped onto exact WaterShore waterY (strictly below lily pads)
     float       duckweedSeatY     = 0.f;
-    // The authored Vob transform remains the save identity and toggle-OFF pose.
+    // The authored PlacedObject transform remains the save identity and toggle-OFF pose.
     // DynamicWorld persists the simulated transform in an optional entry.
     DynamicWorld::Item movable;
     std::string scheme;

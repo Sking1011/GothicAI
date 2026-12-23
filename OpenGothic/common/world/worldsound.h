@@ -18,6 +18,7 @@
 #include "game/rpgvocabulary.h"
 #include "graphics/mesh/lipsync.h"
 
+class gtime;
 class GameSession;
 class TriggerEvent;
 class World;
@@ -25,14 +26,16 @@ class Npc;
 class Sound;
 class SoundFx;
 
+namespace WorldEntities { struct Sound; struct Music; }
+
 class WorldSound final {
   public:
+    class Components;
     WorldSound(GameSession& game, World& world);
     ~WorldSound();
 
-    void    setDefaultZone(const asset::VZoneMusic& vob);
-    void    addZone       (const asset::VZoneMusic& vob);
-    void    addSound      (const asset::VSound&     vob);
+    void    addZone(const WorldEntities::Music& music,const asset::Aabb& bounds);
+    void    addSound(const WorldEntities::Sound& sound,const Tempest::Vec3& position);
 
     // `voice`: the loudness of the line, for lip sync
     Sound   addDlgSound(std::string_view s, const Tempest::Vec3& pos, float range, uint64_t &timeLen,
@@ -40,6 +43,7 @@ class WorldSound final {
 
     void    aiOutput(const Tempest::Vec3& pos, std::string_view outputname);
 
+    void    updateAttachment(Sound& voice,const WorldEntities::Sound& source,const Tempest::Vec3& position);
     void    tick(Npc& player);
     bool    execTriggerEvent(const TriggerEvent& e);
 
@@ -49,8 +53,14 @@ class WorldSound final {
     static const float talkRange;
 
   private:
+    friend struct WorldDataContract;
+    std::vector<std::pair<std::string,bool>> sourceSnapshot() const;
+
     struct WSound;
     struct Zone;
+
+    Zone* zoneAt(const Tempest::Vec3& position);
+    static bool daytime(gtime time);
 
     struct Effect {
       Tempest::SoundEffect eff;

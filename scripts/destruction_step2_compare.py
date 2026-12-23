@@ -130,7 +130,7 @@ def farm(directory):
     setup = one(rows, 'destruction2_farm_setup')
     before = one(rows, 'destruction2_farm_checkpoint', phase='before')
     final = one(rows, 'destruction2_farm_checkpoint', phase='after')
-    require(setup['from_map'] and setup['zen_id'] == 19355, 'not the authored Lobart fence')
+    require(setup['from_map'] and setup['placement'] == 'NEWWORLD.ZEN/base_gothic/19355', 'not the authored Lobart fence')
     require(not setup['intact_passable'], 'intact fence does not block native walking')
     require(not before['bodies'][0]['broken'] and final['bodies'][0]['broken'], 'farm fence was not broken by sword')
     require(final['broken_passable'], 'broken fence still blocks native walking')

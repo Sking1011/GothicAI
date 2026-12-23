@@ -559,6 +559,14 @@ bool Npc::canSleepMonsterRest() const {
          canDeferIdleMonsterBody() && !animationLodPinned();
   }
 
+bool Npc::routineEndDue(bool loopDue) const {
+  // Walking to a post can shift Loop's phase. End a scheduled row on the
+  // first free tick without polling early or interrupting combat or dialogue.
+  // Unscheduled states (including roaming monsters) keep their native cadence.
+  return (loopDue || !routines.empty()) && aiState.eTime<=owner.time() &&
+         currentTarget==nullptr && outputPipe->isFinished();
+  }
+
 void Npc::tickRoutine() {
   if(!aiState.funcIni.isValid() && !isPlayer()) {
     auto r = currentRoutine();
@@ -586,8 +594,7 @@ void Npc::tickRoutine() {
     return;
     }
 
-  // A routine activity run by events (world/activityevents.h) runs no Loop: its automaton wakes on events
-  // below. The end of its row stays here, on the same perception clock as a polled Loop's.
+  // Event-driven activities keep Init and End. Their automaton replaces Loop.
   if(activityEvents.init!=aiState.funcIni.ptr)
     restoreActivityEvents(owner.rules().eventActivity(aiState.funcIni));
   const bool events = activityEvents.activity!=nullptr;
@@ -608,9 +615,9 @@ void Npc::tickRoutine() {
       }
     }
   bool runLoop = false;
+  int loop = LOOP_CONTINUE;
   if(loopDue) {
     aiState.loopNextTime = owner.tickCount() + perceptionTimeClampt();
-    int loop = LOOP_CONTINUE;
     if(aiState.funcLoop.isValid()) {
       static const float MAX_DIST = 300;
       const bool fastPath = aiPolicy==NpcProcessPolicy::AiFar2 && routines.empty();
@@ -625,25 +632,19 @@ void Npc::tickRoutine() {
     else if(!events) {
       // ZS_DEATH   have no loop-function, in G1, G2-classic
       // ZS_GETMEAT have no loop-function, in G2-notr
-      loop = 1;
+      loop = LOOP_END;
       }
+    }
 
-    if(aiState.eTime<=owner.time()) {
-      // Avoid interruption of ZS_TALK/ZS_ATTACK
-      if(currentTarget==nullptr && outputPipe->isFinished())
-        loop = LOOP_END;
+  if(loop!=LOOP_CONTINUE || routineEndDue(loopDue)) {
+    if(atPoint) {
+      wakeActivity(ActivityEvents::RowEnd);
+      tickActivityEvents(runLoop);
       }
-
-    if(loop!=LOOP_CONTINUE) {
-      if(atPoint) {
-        wakeActivity(ActivityEvents::RowEnd);
-        tickActivityEvents(runLoop);
-        }
-      finishState(false,ActivityEvents::RowEnd);
-      currentOther  = nullptr;
-      currentVictim = nullptr;
-      return;
-      }
+    finishState(false,ActivityEvents::RowEnd);
+    currentOther  = nullptr;
+    currentVictim = nullptr;
+    return;
     }
   if(events)
     tickActivityEvents(runLoop);

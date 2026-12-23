@@ -404,7 +404,7 @@ void testPartA2LifecycleHooksAndFastFlags(const fs::path& tmpRoot) {
     "id": "a2_lifecycle",
     "kind": "game",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "A2 Lifecycle",
       "entry_world": "meadow.zen",
@@ -521,7 +521,7 @@ void testPartA3StandaloneSessionRoutines(const fs::path& repoRoot, const fs::pat
     "version": "1.0.0",
     "kind": "game",
     "title": "M5c Standalone Contract",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5c Standalone Contract",
       "entry_world": "meadow.zen",
@@ -1035,7 +1035,7 @@ void testPartBLiveGothic2(const fs::path& repoRoot, const fs::path& tmpRoot, con
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "m5c_overlay_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "data": ["data/activities.json", "data/routines.json"],
     "patches": ["patches/m5c.json"],

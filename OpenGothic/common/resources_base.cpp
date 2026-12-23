@@ -227,6 +227,12 @@ std::map<std::string,std::filesystem::path> Resources::meshReplacementFiles() {
   return ownMeshes;
   }
 
+std::vector<asset::LightPreset> Resources::loadLightPresets() {
+  WorldData::ZenFile base;
+  loadBaseZen("LIGHTPRESETS.ZEN","light_presets",base);
+  return std::move(base.light_presets);
+  }
+
 bool Resources::loadBaseZen(std::string_view name, std::string_view kind, WorldData::ZenFile& out) {
   const auto& index = inst->baseZen;
   const auto separator = name.find_last_of("/\\");
@@ -239,10 +245,6 @@ bool Resources::loadBaseZen(std::string_view name, std::string_view kind, WorldD
     auto data = WorldData::readZen(index.dir/found->second);
     if(data.kind!=kind || data.source.world!=key)
       throw std::runtime_error("ZEN kind or source name differs from index");
-    if(kind=="cameras")
-      for(const auto& camera:data.vobs)
-        if(!std::dynamic_pointer_cast<asset::VCutsceneCamera>(camera))
-          throw std::runtime_error("invalid dialog camera class");
     out = std::move(data);
     if(inst->census)
       inst->census->replaced(key,"base/zen/"+found->second);
@@ -301,6 +303,9 @@ void Resources::indexBaseContent() {
   baseTextures.load(content,"textures");
   baseMeshes.load(content,"meshes");
   baseZen.load(content,"zen");
+  // Keep the original tracks for importer verification only. A bundle name
+  // supplied by an item or a mod must not materialize the camera archive.
+  baseZen.files.erase("DIALOGCAMS.ZEN");
   baseModels.load(content,"models");
   indexContentModels();
   baseFonts.load(content,"fonts");

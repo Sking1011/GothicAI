@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone JSON Schema (Draft 2020-12 subset) validator for GothicAI Modkit SDK v3.
+"""Standalone JSON Schema (Draft 2020-12 subset) validator for GothicAI Modkit SDK v4.
 
 Validates `mod.json`, all 21 `data/*.json` domains, `patches/*.json`, `ui/*.json`,
 M1 media/system JSONs (`sfx`, `music`, `vfx`, `particles`, `cameras`, `fight_ai`,
@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_SCHEMAS_DIR = REPO_ROOT / "sdk" / "v3" / "schemas"
+DEFAULT_SCHEMAS_DIR = REPO_ROOT / "sdk" / "v4" / "schemas"
 DEFAULT_MAX_ERRORS = 50
 
 
@@ -404,7 +404,7 @@ def validate_mod_schemas(
     *,
     schemas_dir: Path | None = None,
 ) -> list[str]:
-    """Validate mod.json, data/*, patches/*, ui/*, M1 media JSONs, and ai/* against SDK v3 schemas."""
+    """Validate mod.json, data/*, patches/*, ui/*, M1 media JSONs, and ai/* against SDK v4 schemas."""
     index = load_schema_index(schemas_dir)
     errors: list[str] = []
 
@@ -430,6 +430,8 @@ def validate_mod_schemas(
                 payload = json.loads(target.read_text(encoding="utf-8"))
             except Exception:
                 continue  # JSON parse error already reported by caller
+            if isinstance(payload, dict) and "vob_physics" in payload:
+                errors.append(f"{target}: use placements or physics_rules in SDK 4")
             schema_rels = resolve_data_schemas(rel_posix, payload, index)
             for srel in schema_rels:
                 errors.extend(

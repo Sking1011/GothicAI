@@ -2066,11 +2066,26 @@ bool applyTrophyPath(TrophyDef& tr, const std::vector<PathSeg>& segs, std::strin
 bool applyPlacementPath(PlacementDef& p, const std::vector<PathSeg>& segs, std::string_view op,
                         const rapidjson::Value& val, std::string_view fullPath, std::string& error) {
   const std::string& k = segs[0].key;
+  if(k=="components" && p.kind=="entity" && segs.size()==2) {
+    const auto& field=segs[1].key;
+    if(field=="model" || field=="collision") {
+      auto& asset=field=="model" ? p.model : p.collision;
+      if(!expectString(val,asset,fullPath,error)) return false;
+      if(!asset.empty()) return true;
+      }
+    if(field=="mass_kg" && expectFloat(val,p.massKg,fullPath,error) && p.massKg>0 && std::isfinite(p.massKg))
+      return true;
+    error="Invalid component patch: "+std::string(fullPath);
+    return false;
+    }
   if(segs.size() == 1) {
     if(k == "world_id" || k == "world")         return expectString(val, p.worldId, fullPath, error);
-    if(k == "kind")                             return expectString(val, p.kind, fullPath, error);
+    if(k=="kind") {
+      error="Placement kind is immutable: "+p.id;
+      return false;
+      }
     if(k == "archetype_id" || k == "archetype") return expectString(val, p.archetypeId, fullPath, error);
-    if(k == "vob_name")                         return expectString(val, p.vobName, fullPath, error);
+    if(k == "placement_key")                         return expectString(val, p.placementKey, fullPath, error);
     if(k == "waypoint")                         return expectString(val, p.waypoint, fullPath, error);
     if(k == "yaw")                              return expectFloat(val, p.yaw, fullPath, error);
     if(k == "locked")                           return expectBool(val, p.locked, fullPath, error);

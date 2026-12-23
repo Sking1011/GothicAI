@@ -3,15 +3,17 @@
 seed 73013
 cheat god
 set time 12 0
-world-data prepare
-own-mesh-chest setup 7654 126 1238 23109
+world-data prepare NEWWORLD.ZEN/base_gothic/427
+# Move the physics window to the chest before setup probes its approach floor.
+goto pos 7654 126 1238
+own-mesh-chest setup 7654 126 1238 NEWWORLD.ZEN/base_gothic/23109
 wait 1000
 rec world-data novideo
 own-mesh-chest open
 wait 6000
 own-mesh-chest take
 own-mesh-chest check
-world-data check
+world-data check NEWWORLD.ZEN/base_gothic/427
 own-mesh-chest save world-data
 stop
 census

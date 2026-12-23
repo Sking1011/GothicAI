@@ -84,16 +84,16 @@ void registerStockPlaceholders(modkit::ContentRegistry& reg) {
   }
 
 void testSdkParity() {
-  const auto sdkDir = repoRoot() / "sdk" / "v3";
+  const auto sdkDir = repoRoot() / "sdk" / "v4";
   const auto luauPath = sdkDir / "gothic_sdk.d.luau";
   const auto mdPath   = sdkDir / "api.md";
-  require(std::filesystem::is_regular_file(luauPath), "sdk/v3/gothic_sdk.d.luau must exist");
-  require(std::filesystem::is_regular_file(mdPath),   "sdk/v3/api.md must exist");
+  require(std::filesystem::is_regular_file(luauPath), "sdk/v4/gothic_sdk.d.luau must exist");
+  require(std::filesystem::is_regular_file(mdPath),   "sdk/v4/api.md must exist");
   require(readFile(luauPath) == modkit::SdkSchema::generateLuauDefinitions(),
-          "sdk/v3/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() exactly");
+          "sdk/v4/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() exactly");
   require(readFile(mdPath) == modkit::SdkSchema::generateMarkdownReference(),
-          "sdk/v3/api.md must match SdkSchema::generateMarkdownReference() exactly");
-  std::puts("PASS: SDK v3 single-source-of-truth parity");
+          "sdk/v4/api.md must match SdkSchema::generateMarkdownReference() exactly");
+  std::puts("PASS: SDK v4 single-source-of-truth parity");
   }
 
 void testVerticalSliceHeadless() {
@@ -319,7 +319,7 @@ void testMemoryIsolationAndTimers() {
   std::error_code ec;
   std::filesystem::remove_all(tmpRoot, ec);
 
-  writeFile(tmpRoot / "oom_mod" / "mod.json", R"({"id":"oom_mod","version":"1.0.0","sdk_api":"1.0.0"})");
+  writeFile(tmpRoot / "oom_mod" / "mod.json", R"({"id":"oom_mod","version":"1.0.0","sdk_api":"^4.0"})");
   writeFile(tmpRoot / "oom_mod" / "scripts" / "main.luau", R"(
 events.on("test:boom", function(_)
   local big = {}
@@ -331,7 +331,7 @@ end)
 )");
 
   writeFile(tmpRoot / "healthy_mod" / "mod.json",
-            R"({"id":"healthy_mod","version":"1.0.0","sdk_api":"1.0.0","load_after":["oom_mod"]})");
+            R"({"id":"healthy_mod","version":"1.0.0","sdk_api":"^4.0","load_after":["oom_mod"]})");
   writeFile(tmpRoot / "healthy_mod" / "scripts" / "main.luau", R"(
 events.on("test:boom", function(_)
   world.transaction(function(tx)
@@ -392,7 +392,7 @@ void testProtectedArgPrepAndNonStringErrors() {
   std::filesystem::remove_all(tmpRoot, ec);
 
   writeFile(tmpRoot / "tight_mod" / "mod.json",
-            R"({"id":"tight_mod","version":"1.0.0","sdk_api":"1.0.0","data":["data/recipes.json"]})");
+            R"({"id":"tight_mod","version":"1.0.0","sdk_api":"^4.0","data":["data/recipes.json"]})");
   writeFile(tmpRoot / "tight_mod" / "data" / "recipes.json", R"({
   "recipes": [
     {
@@ -443,7 +443,7 @@ end)
 )");
 
   writeFile(tmpRoot / "sibling_mod" / "mod.json",
-            R"({"id":"sibling_mod","version":"1.0.0","sdk_api":"1.0.0","load_after":["tight_mod"]})");
+            R"({"id":"sibling_mod","version":"1.0.0","sdk_api":"^4.0","load_after":["tight_mod"]})");
   writeFile(tmpRoot / "sibling_mod" / "scripts" / "main.luau", R"(
 events.on("test:payload", function(ev)
   if type(ev.tag) == "string" then

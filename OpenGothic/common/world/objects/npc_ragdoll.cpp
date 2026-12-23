@@ -103,6 +103,16 @@ Npc::RagdollRuntimeState& Npc::ensureRagdollState() {
   return *ragdollState;
   }
 
+// Commit once on the world thread. The routine, route, target, action and
+// pending tick stay with the same entity, even when Jolt releases its body.
+void Npc::publishSimTier(NpcSimTier next,bool streamPhysics) {
+  if(streamPhysics)
+    setLogicalPhysics(!WorldEntities::ActorSimulation::needsBody(next,inTransit()));
+  applySimTier(next);
+  if(streamPhysics && !logicalPhysics() && hasRagdollDormant() && Settings::physicsFlags().ragdoll)
+    prepareRagdoll();
+  }
+
 void Npc::setLogicalPhysics(bool logical) {
   if(logical==physic.isLogical())
     return;
@@ -111,9 +121,10 @@ void Npc::setLogicalPhysics(bool logical) {
   if(!logical) {
     if(farOpponent || farAttackers)
       owner.stopFarFight(*this);
+    // Resolve the camera pose while foot contacts are still disabled.
+    syncDeferredAnimation();
     physic.setLogical(false);
     meleeShadowSuspended=false;
-    syncDeferredAnimation();
     return;
     }
 

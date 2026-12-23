@@ -142,6 +142,9 @@ int main(int argc,const char** argv) {
   AiBridge             aiBridge;
 
   MainWindow           wx(device);
+  // A rejected -save request has no running session to return to. Report it to the launcher.
+  if(!gothic.defaultSave().empty() && gothic.checkLoading()==Gothic::LoadState::Idle && !gothic.isInGame())
+    return EXIT_FAILURE;
   Tempest::Log::i("base: game window ready (",Tempest::Application::tickCount()-startup," ms since base preparation)");
   return app.exec();
   }

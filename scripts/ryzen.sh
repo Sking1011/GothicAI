@@ -718,7 +718,7 @@ if [[ "$ACTION" == bench ]]; then
   LOG_DIR="$2"
   if [[ -z "${WORLD:-}" && -z "${SAVE:-}" ]]; then
     COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-    SAVE="$(dirname "$COMMON")/save_slot_1.sav"
+    SAVE="$(dirname "$COMMON")/world-components/save_slot_1.sav"
   fi
 elif [[ "$ACTION" != pytest && $# != 0 ]]; then
   echo 'Only pytest and bench accept arguments' >&2

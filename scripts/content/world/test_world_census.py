@@ -52,8 +52,8 @@ def make_world(root, chunks, vobs=()):
     (wdir / 'world.json').write_text(json.dumps({
         'chunks': [f'chunks/{n}.glb' for n in chunks],
         'materials': [{'index': i, **m} for i, m in enumerate(MATERIALS)]}))
-    (wdir / 'vobs.json').write_text(json.dumps({'vobs': [
-        {'id': i, 'visual_name': v, 'position': list(p), 'children': []} for i, v, p in vobs]}))
+    (wdir / 'scene.json').write_text(json.dumps({'placements': [
+        {'key': str(i), 'role': 'Model', 'model': {'name': v}, 'position': list(p), 'parent': 0xffffffff} for i, v, p in vobs]}))
     tree = square(0, 0, 1)
     write_glb(root / 'meshes' / 'NW_NATURE_TANNE_75P.glb', [(0, tree[0], np.full(4, -1), tree[1])], MATERIALS)
     return root
@@ -164,34 +164,38 @@ def test_a_vob_layer_adds_a_mesh_and_removes_an_id(tmp_path):
     content = tmp_path / 'content'
     (content / 'worlds' / 'TEST' / 'vobs.d').mkdir(parents=True)
     (content / 'worlds' / 'TEST' / 'vobs.d' / 'test.json').write_text(json.dumps({
-        'format': 1, 'remove': [1],
+        'format': 1, 'remove': ['1'],
         'add': [{'key': 'bush', 'kind': 'mesh', 'visual': 'OWN_BUSH', 'position': [300, 0, 300], 'yaw_deg': 0,
                  'collision': 'mesh'}]}))
     bush = square(0, 0, 1)
     write_glb(content / 'meshes' / 'own-bush' / 'model.glb', [(0, bush[0], np.full(4, -1), bush[1])], MATERIALS)
     (content / 'meshes' / 'meshes.json').write_text(json.dumps({'OWN_BUSH': {'glb': 'own-bush/model.glb'}}))
     vobs, _ = census.load_vobs(base, 'TEST', content)
-    assert [v.id for v in vobs] == [2, None]
+    assert [v.id for v in vobs] == ['2', None]
     o = run(base, content=content)['objects']
     assert o['classes']['trees']['instances'] == 1 and o['classes']['trees']['mesh_triangles'] == 2
     assert o['classes']['bushes']['instances'] == 1 and o['classes']['bushes']['mesh_triangles'] == 2
     assert o['layers'] == [{'file': 'test.json', 'meshes': 1, 'other_added': 0, 'removed': 1, 'moved': 0,
                             'rejected': []}]
     (content / 'worlds' / 'TEST' / 'vobs.d' / 'test.json').write_text(json.dumps({
-        'format': 1, 'remove': [1, 1],
+        'format': 1, 'remove': ['1', '1'],
         'add': [{'key': 'bush', 'kind': 'mesh', 'visual': 'OWN_BUSH', 'position': [300, 0, 300], 'yaw_deg': 0,
                  'collision': 'mesh'}]}))
     vobs, layers = census.load_vobs(base, 'TEST', content)
-    assert [v.id for v in vobs] == [1, 2] and layers[0]['rejected'] == ['id 1 removed twice']
+    assert [v.id for v in vobs] == ['1', '2'] and layers[0]['rejected'] == ['id 1 removed twice']
 
 
-def test_the_base_is_the_newest_cache_directory_with_base_json(tmp_path, monkeypatch):
+def test_the_base_is_the_newest_cache_directory_with_compiled_scenes(tmp_path, monkeypatch):
     cache = tmp_path / '.cache' / 'gothic-ai' / 'base'
-    for name, mtime in (('old', 1000), ('new', 2000), ('none', 3000)):
+    for name, mtime in (('old', 1000), ('new', 2000), ('obsolete', 3000), ('none', 4000)):
         (cache / name).mkdir(parents=True)
         if name != 'none':
             (cache / name / 'base.json').write_text('{}')
             os.utime(cache / name / 'base.json', (mtime, mtime))
+        if name in ('old', 'new'):
+            directory = cache / name / 'worlds' / 'TEST'
+            directory.mkdir(parents=True)
+            (directory / 'scene.json').write_text('{"placements":[]}')
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.delenv('OPENGOTHIC_BASE', raising=False)
     assert census.resolve_base(None) == cache / 'new'

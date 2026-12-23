@@ -727,7 +727,7 @@ def write_overlay(work, stage):
                     "transSubType": "MEASURE" if kind == "STD" else "BEAT",
                 }
     schema = (
-        Path(__file__).resolve().parents[3] / "sdk/v3/schemas/media/music.schema.json"
+        Path(__file__).resolve().parents[3] / "sdk/v4/schemas/media/music.schema.json"
     )
     jsonschema.validate(doc, json.loads(schema.read_text()))
     out = stage / "music.d"

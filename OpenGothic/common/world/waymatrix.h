@@ -43,6 +43,7 @@ class WayMatrix final {
     const WayPoint& startPoint() const;
     const WayPoint& deadPoint() const;
     void            buildIndex();
+    void            prepareFreePointVisibility();
 
     const WayPoint* findWayPoint(std::string_view name) const;
     const WayPoint* findPoint(std::string_view name, bool inexact) const;

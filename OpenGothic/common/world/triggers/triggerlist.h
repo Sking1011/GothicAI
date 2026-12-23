@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "asset/worldtypes.h"
 
 #include "abstracttrigger.h"
@@ -8,12 +10,11 @@ class World;
 
 class TriggerList : public AbstractTrigger {
   public:
-    TriggerList(Vob* parent, World &world, const asset::VTriggerList& data, Flags flags);
+    TriggerList(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& data, Flags flags);
 
     void onTrigger(const TriggerEvent& evt) override;
 
   private:
-    void save(Serialize &fout) const override;
     void load(Serialize &fin) override;
 
     enum ProcessMode : uint8_t {
@@ -21,7 +22,6 @@ class TriggerList : public AbstractTrigger {
       LP_NEXT = 1,
       LP_RAND = 2
       };
-    uint32_t next=0;
-    std::vector<asset::VTriggerList::Target> targets;
+    std::vector<WorldEntities::SignalTarget> targets;
     asset::TriggerBatchMode                  listProcess;
   };

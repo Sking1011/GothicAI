@@ -19,6 +19,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import placements  # noqa: E402
+
 import numpy as np
 
 WORLD_DIR = Path(__file__).resolve().parents[1] / "world"
@@ -74,28 +77,22 @@ def gothic_m_from_gltf_cm(gltf_cm: np.ndarray) -> np.ndarray:
 def find_decals(vobs_path: Path, box: tuple[float, float, float, float, float, float]) -> list[dict]:
     if not vobs_path.is_file():
         return []
-    doc = json.loads(vobs_path.read_text())
     x0, y0, z0, x1, y1, z1 = box
     found = []
 
-    def walk(nodes):
-        for n in nodes:
-            pos = n.get("position")
-            vis = n.get("visual")
-            if pos and isinstance(vis, dict) and vis.get("type") == "DECAL":
-                gx, gy, gz = [c / 100.0 for c in pos]
-                if x0 <= gx <= x1 and y0 <= gy <= y1 and z0 <= gz <= z1:
-                    if "WFALL" in str(vis.get("name", "")).upper():
-                        found.append({
-                            "id": n.get("object_id"),
-                            "name": vis.get("name"),
-                            "gothic_m": [round(gx, 3), round(gy, 3), round(gz, 3)],
-                            "dimension_cm": vis.get("dimension"),
-                        })
-            if n.get("children"):
-                walk(n["children"])
-
-    walk(doc.get("vobs", []))
+    for n in placements(vobs_path):
+        pos = n.get("position")
+        vis = n.get("model")
+        if pos and isinstance(vis, dict) and vis.get("type") == "DECAL":
+            gx, gy, gz = [c / 100.0 for c in pos]
+            if x0 <= gx <= x1 and y0 <= gy <= y1 and z0 <= gz <= z1:
+                if "WFALL" in str(vis.get("name", "")).upper():
+                    found.append({
+                        "key": n["key"],
+                        "name": vis.get("name"),
+                        "gothic_m": [round(gx, 3), round(gy, 3), round(gz, 3)],
+                        "dimension_cm": vis.get("dimension"),
+                    })
     return found
 
 
@@ -184,7 +181,7 @@ def main() -> int:
     horiz_norm = float(np.linalg.norm(horiz_dir))
     flow_dir_xy = (horiz_dir / horiz_norm).tolist() if horiz_norm > 1e-4 else [0.0, -1.0]
 
-    decals = find_decals(base / "worlds" / args.world / "vobs.json", (x0, y0, z0, x1, y1, z1))
+    decals = find_decals(base / "worlds" / args.world / "scene.json", (x0, y0, z0, x1, y1, z1))
 
     meta = {
         "world": args.world,
@@ -218,7 +215,7 @@ def main() -> int:
     print(f"  collider_rock: {nf_r} tris, orig_waterfall: {nf_w} tris (drop {meta['drop_height_m']} m), orig_pool: {nf_p} tris")
     print(f"  origin_blender_m: {meta['origin_blender_m']}, flow_dir_xy: {meta['flow_dir_blender_xy']}")
     print(f"  crest_local_bbox: {meta['crest_local_bbox']}")
-    print(f"  legacy_decals: {len(decals)} ({[d['id'] for d in decals]})")
+    print(f"  legacy_decals: {len(decals)} ({[d['key'] for d in decals]})")
     return 0
 
 

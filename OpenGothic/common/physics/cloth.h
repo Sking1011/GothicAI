@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,7 @@ class Cloth final {
       };
     struct Snapshot {
       uintptr_t id = 0;
+      std::string placement;
       uint32_t zenId = uint32_t(-1);
       std::string visual;
       Tempest::Vec3 center;
@@ -82,7 +84,7 @@ class Cloth final {
                                  const std::vector<uint32_t>& triangleIndices,
                                  const std::vector<uint32_t>& pinnedIndices,
                                  const Tempest::Matrix4x4& matrix, float stiffness = .8f,
-                                 std::string visual = {}, uint32_t zenId = uint32_t(-1));
+                                 std::string visual = {}, uint32_t zenId = uint32_t(-1), std::string placement = {});
     void setEnabled(bool enabled);
     bool enabled() const;
     void setObserver(const Tempest::Vec3& worldCm);

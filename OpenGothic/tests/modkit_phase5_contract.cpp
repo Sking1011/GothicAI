@@ -44,7 +44,7 @@ void testDisabledParsingAndContentResolution(const std::filesystem::path& tmp) {
           "parseDisabledModIds must split on comma/semicolon and trim whitespace");
 
   const auto modsDir = tmp / "mods";
-  writeFile(modsDir / "mod_a" / "mod.json", R"({"id":"mod_a","version":"1.0.0","sdk_api":"1.0.0"})");
+  writeFile(modsDir / "mod_a" / "mod.json", R"({"id":"mod_a","version":"1.0.0","sdk_api":"^4.0"})");
   writeFile(modsDir / "mod_a" / "content" / "meshes" / "meshes.json",
             R"({"TEST_MOD_A":{"glb":"only_a.glb"},"TEST_MOD_STACK":{"glb":"mod_a_stack.glb"},"TEST_SHARED":{"glb":"from_a.glb"}})");
   writeFile(modsDir / "mod_a" / "content" / "meshes" / "only_a.glb", "glTF");
@@ -53,7 +53,7 @@ void testDisabledParsingAndContentResolution(const std::filesystem::path& tmp) {
 
   // mod_b depends on mod_a, so mod_b/content MUST appear AFTER mod_a/content.
   writeFile(modsDir / "mod_b" / "mod.json",
-            R"({"id":"mod_b","version":"1.0.0","sdk_api":"1.0.0","dependencies":["mod_a"]})");
+            R"({"id":"mod_b","version":"1.0.0","sdk_api":"^4.0","dependencies":["mod_a"]})");
   writeFile(modsDir / "mod_b" / "content" / "meshes" / "meshes.json",
             R"({"TEST_MOD_B":{"glb":"only_b.glb"},"TEST_MOD_STACK":{"glb":"mod_b_stack.glb"},"TEST_SHARED":{"glb":"from_b.glb"}})");
   writeFile(modsDir / "mod_b" / "content" / "meshes" / "only_b.glb", "glTF");
@@ -62,7 +62,7 @@ void testDisabledParsingAndContentResolution(const std::filesystem::path& tmp) {
 
   // mod_no_content has no content/ directory and must be omitted cleanly.
   writeFile(modsDir / "mod_no_content" / "mod.json",
-            R"({"id":"mod_no_content","version":"1.0.0","sdk_api":"1.0.0"})");
+            R"({"id":"mod_no_content","version":"1.0.0","sdk_api":"^4.0"})");
 
   std::string err;
   const auto dirs = modkit::resolveModContentDirs(modsDir, {}, err);
@@ -372,7 +372,7 @@ void testModUiV11Contracts(const std::filesystem::path& tmp) {
   // 2. End-to-end Luau ModHost test: v1.1 panel body, tx:set_hud / tx:remove_hud, namespace enforcement, per-mod cap.
   const auto modsDir = tmp / "ui_v11_mods";
   writeFile(modsDir / "ui_demo" / "mod.json",
-            R"({"id":"ui_demo","version":"1.0.0","sdk_api":"^1.1","state_schema":1})");
+            R"({"id":"ui_demo","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "ui_demo" / "scripts" / "main.luau", R"LUA(
 events.on("modkit:open_panel", function(p)
   if p.panel_id == "ui_demo:main" then
@@ -549,7 +549,7 @@ void testModUiV12InteractiveContracts(const std::filesystem::path& tmp) {
   // 2. End-to-end Luau dispatchPanelChange round-trip (tabs, toggle, slider, input, list).
   const auto modsDir = tmp / "ui_v12_mods";
   writeFile(modsDir / "ui_v12" / "mod.json",
-            R"({"id":"ui_v12","version":"1.0.0","sdk_api":"^1.2","state_schema":1})");
+            R"({"id":"ui_v12","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "ui_v12" / "scripts" / "main.luau", R"LUA(
 local function make_panel()
   return {
@@ -621,7 +621,7 @@ void testModHubAndPanelRegistry(const std::filesystem::path& tmp) {
 
   const auto modsDir = tmp / "mod_hub_mods";
   writeFile(modsDir / "alpha_mod" / "mod.json",
-            R"({"id":"alpha_mod","version":"1.2.0","sdk_api":"^1.3","state_schema":1})");
+            R"({"id":"alpha_mod","version":"1.2.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "alpha_mod" / "scripts" / "main.luau", R"LUA(
 local ok_short = ui.register_panel({
   id = "forge_view",
@@ -658,7 +658,7 @@ end)
 )LUA");
 
   writeFile(modsDir / "beta_mod" / "mod.json",
-            R"({"id":"beta_mod","version":"2.0.0","sdk_api":"^1.3","state_schema":1})");
+            R"({"id":"beta_mod","version":"2.0.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "beta_mod" / "scripts" / "main.luau", R"LUA(
 ui.register_panel({
   id = "beta_mod:codex",
@@ -720,7 +720,7 @@ void testModSettingsHotkeysAndHubPreview(const std::filesystem::path& tmp) {
 
   const auto modsDir = tmp / "mod_v14_mods";
   writeFile(modsDir / "mod_a" / "mod.json",
-            R"({"id":"mod_a","version":"1.0.0","sdk_api":"^1.4","state_schema":1})");
+            R"({"id":"mod_a","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "mod_a" / "scripts" / "main.luau", R"LUA(
 ui.register_panel({
   id          = "codex",
@@ -787,7 +787,7 @@ end)
 )LUA");
 
   writeFile(modsDir / "mod_b" / "mod.json",
-            R"({"id":"mod_b","version":"1.0.0","sdk_api":"^1.4","state_schema":1})");
+            R"({"id":"mod_b","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeFile(modsDir / "mod_b" / "scripts" / "main.luau", R"LUA(
 -- Intentionally requests same default_key "F6" as mod_a to verify collision protection.
 ui.register_hotkey({

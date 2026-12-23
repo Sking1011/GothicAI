@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/data/placements.schema.json",
+  "title": "GothicAI Data Domain: placements",
+  "type": "object",
+  "required": [
+    "placements"
+  ],
+  "properties": {
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "if": {"properties": {"kind": {"const": "entity"}}, "required": ["kind"]},
+        "then": {
+          "required": ["world_id", "pos", "components"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {}, "pos": {}, "yaw": {}, "components": {}, "disabled": {},
+            "id": {"pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_.-]{1,128}$"},
+            "world_id": {"minLength": 1}
+          }
+        },
+        "else": {"not": {"required": ["components"]}},
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "world_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "item",
+              "mob",
+              "entity"
+            ]
+          },
+          "components": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": {"type": "string", "minLength": 1},
+              "collision": {"type": "string", "minLength": 1},
+              "mass_kg": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234e38}
+            },
+            "anyOf": [{"required": ["model"]}, {"required": ["collision"]}],
+            "if": {"required": ["mass_kg"]},
+            "then": {"required": ["collision"]}
+          },
+          "placement_key": {"type": "string", "minLength": 1},
+          "archetype_id": {
+            "type": "string"
+          },
+          "waypoint": {
+            "type": "string"
+          },
+          "pos": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

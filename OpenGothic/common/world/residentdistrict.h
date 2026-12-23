@@ -294,9 +294,8 @@ class ResidentDistrict final {
     void recordDematerializedOverride(const World& owner, uint32_t globalId, const ActiveBody& body, Npc& npc);
     bool handoffEncounterToLive(World& owner, uint32_t encId, uint32_t triggerId, bool pinned);
     void tryHandoffDistantFights(World& owner, std::vector<uint32_t>& outDematerialize);
-    void saveBodiesAndOverrides(Serialize& out, const World& owner, uint32_t version) const;
-    void loadBodiesAndOverrides(Serialize& in, World& owner, uint32_t version);
-    void loadLegacyBody(Serialize& in, World& owner);
+    void saveBodiesAndOverrides(Serialize& out) const;
+    void loadBodiesAndOverrides(Serialize& in, World& owner);
     void saveCombatState(Serialize& out, int64_t nowMs) const;
     void loadCombatState(Serialize& in);
 

@@ -2,6 +2,7 @@
 #include "collisionworld.h"
 #include "dynamicworld.h"
 #include "elementalfield.h"
+#include "game/physicssave.h"
 #include "frameprofile.h"
 
 #include <Jolt/Core/JobSystem.h>
@@ -74,6 +75,7 @@ struct Cloth::Instance::Impl {
   UpdateCallback update;
   UpdateCallback asyncPrepare;
   std::string visual;
+  std::string placement;
   uint32_t zenId = uint32_t(-1);
   float stiffness = .8f, weight = 0, targetWeight = 0, shelterTimer = 0;
   uint32_t substeps = 4;
@@ -163,8 +165,7 @@ struct Cloth::Impl : JPH::SoftBodyContactListener {
     body.contacts.clear();
     body.accumulated=0;
     }
-  void create(Instance::Impl& body) {
-    if(!body.body.IsInvalid()) return;
+  void prepareSettings(Instance::Impl& body) {
     body.settings=new JPH::SoftBodySharedSettings();
     auto& settings=*body.settings;
     body.rest.clear();
@@ -202,6 +203,15 @@ struct Cloth::Impl : JPH::SoftBodyContactListener {
         JPH::SoftBodySharedSettings::ELRAType::GeodesicDistance,1.03f);
     settings.CreateConstraints(&attributes,1,JPH::SoftBodySharedSettings::EBendType::Distance);
     settings.Optimize();
+    }
+
+  void create(Instance::Impl& body) {
+    if(!body.body.IsInvalid()) return;
+    // The rest shape survives distance culling. Only the native particles
+    // need a new pose from the current shader reference on re-entry.
+    if(body.settings==nullptr) prepareSettings(body);
+    auto& settings=*body.settings;
+    if(settings.mFaces.empty()) return;
     JPH::SoftBodyCreationSettings creation(&settings,CollisionWorld::toMeters(body.translation()),JPH::Quat::sIdentity(),DynamicWorld::C_Cloth);
     creation.mUserData=reinterpret_cast<uint64_t>(&body);
     // Fixed particles and geodesic long-range attachments bound the cloth.
@@ -391,6 +401,8 @@ void Cloth::Instance::setMatrix(const Tempest::Matrix4x4& matrix) {
     impl->owner->waitAsyncStep();
     impl->owner->remove(*impl);
     }
+  // Rest positions, masses and constraints are computed in world axes.
+  impl->settings=nullptr;
   impl->matrix=matrix;
   impl->inverse=matrix;
   impl->inverse.inverse();
@@ -461,7 +473,7 @@ std::shared_ptr<Cloth::Instance> Cloth::add(const std::vector<Tempest::Vec3>& so
                                          const std::vector<uint32_t>& indices,
                                          const std::vector<uint32_t>& pins,
                                          const Tempest::Matrix4x4& matrix,float stiffness,
-                                         std::string visual,uint32_t zenId) {
+                                         std::string visual,uint32_t zenId,std::string placement) {
   if(source.empty() || indices.empty() || pins.empty() || indices.size()%3!=0) return {};
   if(std::any_of(source.begin(),source.end(),[](const auto& v) { return !finite(v); })) return {};
   for(auto index:indices) if(index>=source.size()) return {};
@@ -475,6 +487,7 @@ std::shared_ptr<Cloth::Instance> Cloth::add(const std::vector<Tempest::Vec3>& so
   body->stiffness=std::clamp(stiffness,0.f,1.f);
   body->visual=std::move(visual);
   body->zenId=zenId;
+  body->placement=std::move(placement);
   std::map<std::tuple<int64_t,int64_t,int64_t>,uint32_t> welded;
   auto min=source.front(),max=source.front();
   for(const auto& vertex:source) {
@@ -720,6 +733,7 @@ std::vector<Cloth::Snapshot> Cloth::snapshots() const {
     Snapshot snapshot;
     snapshot.id=reinterpret_cast<uintptr_t>(instance.get());
     snapshot.zenId=body.zenId;
+    snapshot.placement=body.placement;
     snapshot.visual=body.visual;
     snapshot.center=body.center();
     snapshot.active=instance->active();

@@ -1,12 +1,10 @@
 #include "cameradefinitions.h"
 #include "cameradefinitiondata.h"
 #include <Tempest/Log>
-#include "asset/worldtypes.h"
 
 #include "basestore.h"
 #include "contentcensus.h"
 #include "resources.h"
-#include "worlddata.h"
 #include "utils/ascii.h"
 #include "utils/string_frm.h"
 #include "utils/utf8path.h"
@@ -392,24 +390,6 @@ CameraDefinitions::CameraDefinitions() {
   camModSwim      = getCam("CAMMODSWIM");
   camModDive      = getCam("CAMMODDIVE");
   camModFall      = getCam("CAMMODFALL");
-
-  if(Resources::isStandaloneMode())
-    return;
-
-  // dialog presets: unused yet
-  std::vector<asset::VCutsceneCamera> dialogCameras;
-  try {
-    WorldData::ZenFile base;
-    if(Resources::loadBaseZen("DialogCams.ZEN","cameras",base)) {
-      for(const auto& camera:base.vobs)
-        dialogCameras.push_back(*std::dynamic_pointer_cast<asset::VCutsceneCamera>(camera));
-      return;
-      }
-    Log::e("unable to load base dialog cameras");
-    }
-  catch(...) {
-    Log::e("unable to load Zen-file: \"DialogCams.ZEN\"");
-    }
   }
 
 const Def::Camera& CameraDefinitions::mobsiCam(std::string_view tag, std::string_view pos) const {

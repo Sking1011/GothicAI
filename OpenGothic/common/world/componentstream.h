@@ -1,0 +1,104 @@
+#pragma once
+
+#include "entitysimulation.h"
+
+#include <array>
+#include <chrono>
+#include <functional>
+
+class ChunkResidency;
+class TerrainWindow;
+struct TerrainDemand;
+
+namespace WorldEntities {
+
+// One stream per simulation. All calls and owner callbacks run at the owner's
+// frame boundary. The simulation outlives the stream. Only the immutable
+// catalogue and the read token cross threads.
+class ComponentStream final {
+  public:
+    using Clock=std::chrono::steady_clock;
+    using Time=Clock::time_point;
+    using Ticket=uint64_t; // zero means admission was deferred
+    enum class Reason { Support, Collision, NearView, View, Listener, Animation, Prefetch };
+    enum class Status { Missing, Pending, Resident, Failed };
+
+    struct Demand {
+      Reason reason;
+      uint64_t consumer=0;
+      int priority=0;
+      Time deadline=Time::max();
+      };
+    struct Limits {
+      size_t consumers;
+      uint64_t bytes, requiredReserve;
+      };
+    struct Frame {
+      uint64_t readBytes, publishBytes;
+      Time until;
+      };
+    struct Resource {
+      EntityId entity;
+      Kind kind;
+      uint64_t generation;
+      // Retain a copy through device completion. The block stays charged until
+      // the last such reference is dropped, including after a world switch.
+      std::shared_ptr<const Component> data;
+      };
+    struct Owner {
+      // Throw on failure without retaining a partial representation.
+      std::function<void(const Resource&,const Instance&)> publish;
+      // Write back before releasing the representation. Null means the entity
+      // or its world no longer exists. Never throw or call back into the stream.
+      std::function<void(const Resource&,Simulation*)> release;
+      };
+    struct Metrics {
+      uint64_t reads=0, published=0, released=0, cancelled=0, discarded=0, failed=0, missed=0;
+      Clock::duration queueTime{}, readTime{}, publishTime{}, releaseTime{}, latency{};
+      };
+    struct Stats {
+      std::array<Metrics,std::variant_size_v<Component>> kinds{};
+      size_t consumers=0, pending=0, peakConsumers=0;
+      uint64_t bytes=0, peakBytes=0, deferred=0, stalls=0;
+      bool reading=false;
+      };
+    using Read=std::function<std::vector<Entry>(const Catalogue&,const Block&,const std::atomic_bool&)>;
+
+    ComponentStream(Simulation& game, Limits limits, Owner owner, Read read={});
+    ~ComponentStream();
+    ComponentStream(const ComponentStream&)=delete;
+    ComponentStream& operator=(const ComponentStream&)=delete;
+
+    // Repeating a reason for the same consumer updates its priority and deadline.
+    Ticket request(EntityId id, Kind kind, Demand demand);
+    void cancel(Ticket ticket);
+    Status status(Ticket ticket) const;
+    std::string error(Ticket ticket) const;
+    void pump(Frame budget);
+    Stats stats() const;
+
+    struct SoundLocation {
+      EntityId id;
+      asset::Vec3 position;
+      float radius;
+      uint32_t order;
+      };
+    // One listener index. A new world returns a complete set, then only
+    // moved, created or removed sources (negative radius means removed).
+    bool soundChanges(std::vector<SoundLocation>& changes);
+
+    // Called for affected cells or moving instances. Other systems drive their
+    // own demand independently of camera residency.
+    void updateView(Ticket& ticket, EntityId id, Kind kind, const ChunkResidency& view);
+    Ticket prefetch(EntityId id, Kind kind, double distanceCm, double approachCmPerSec);
+    // Keep ownership of the old support until all required coverage is ready.
+    bool advance(Ticket& held, Ticket next);
+    bool advance(Ticket& held, Ticket next, TerrainWindow& terrain, const TerrainDemand& demand);
+
+    static uint64_t reservation(const Block& block);
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+  };
+
+}

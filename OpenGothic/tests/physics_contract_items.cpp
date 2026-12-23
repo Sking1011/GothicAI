@@ -118,7 +118,7 @@ namespace PhysicsContract {
 
     const auto settled=barrel.matrix();
     const std::array<Tempest::Matrix4x4,4> extraSettled={crate.matrix(),heavyBarrel.matrix(),cupboard.matrix(),otherWood.matrix()};
-    const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+    const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
     DynamicWorld disabledRestore(nullptr,waterBasin());
     disabledRestore.setBuoyancyEnabled(false);
     auto disabledBarrel=disabledRestore.addMovableVob(proto,"CONTRACT_FLOAT.MRM",at(-350,110,0),.2f,true,"barrel",true,601);

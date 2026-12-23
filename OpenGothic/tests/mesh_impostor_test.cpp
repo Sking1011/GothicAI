@@ -5761,15 +5761,13 @@ void runGpuTest(const Fixture& fx) {
 
         auto makeDecalFx = [&](const char* name, Material::AlphaFunc alpha, const Tempest::Texture2d* tex,
                                float hazeShift = 0.f) {
-          asset::VirtualObject vob;
           auto vis = std::make_shared<asset::VisualDecal>();
           vis->name      = name;
           vis->dimension = {45.f, 45.f};
-          vob.visual     = vis;
           Material m;
           m.alpha = alpha;
           m.tex   = tex;
-          auto fxDecl = std::make_unique<ParticleFx>(m, vob);
+          auto fxDecl = std::make_unique<ParticleFx>(m, *vis);
           fxDecl->hazeShift = hazeShift;
           return fxDecl;
           };

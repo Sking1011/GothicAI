@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/quest_rewards.schema.json",
+  "title": "GothicAI WorldPack: ai/quest_rewards.json",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object"
+  }
+}

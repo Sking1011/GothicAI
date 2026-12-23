@@ -24,7 +24,7 @@
 #      TEMPEST_OFFSCREEN=1 Linux: draw without a window or display (run mode offscreen; Ryzen's default)
 #      TEMPEST_OFFSCREEN_FPS offscreen frame limit (default: 200, the window's pace on Ryzen; 0: none)
 #      BENCH_VID_RES  [INTERNAL] vidResIndex of the run (default: 2 on macOS, 0 on Linux)
-#      SAVE          save to start from (default: save_slot_1.sav in the main checkout)
+#      SAVE          save to start from (default: world-components/save_slot_1.sav in the main checkout)
 #      WORLD         start a fresh game in this world instead (NEWWORLD.ZEN, OLDWORLD.ZEN, ADDONWORLD.ZEN, DRAGONISLAND.ZEN)
 #      GOTHIC_INTRO=1 play the new game's intro and the scripts' videos (default: -nointro, none)
 #      NO_BUILD=1    do not rebuild the engine first
@@ -238,11 +238,11 @@ else
   if [[ -z "${SAVE:-}" ]]; then
     # worktrees share the save of the main checkout
     COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-    SAVE="$(dirname "$COMMON")/save_slot_1.sav"
+    SAVE="$(dirname "$COMMON")/world-components/save_slot_1.sav"
   fi
   [[ -f "$SAVE" ]] || { echo "no save: $SAVE (set SAVE=...)" >&2; exit 2; }
   if [[ "$BENCH_HEADLESS" == 1 ]]; then
-    START_ARGS=(--save "$OUT/run/save_slot_1.sav")
+    START_ARGS=(--save "$OUT/run/world-components/save_slot_1.sav")
   else
     START_ARGS=(-save 1)
   fi
@@ -302,8 +302,13 @@ fi
 
 # the game reads Gothic.ini and saves from its working directory
 RUN="$OUT/run"
-mkdir -p "$RUN"
-[[ -n "${WORLD:-}" ]] || cp "$SAVE" "$RUN/save_slot_1.sav"
+mkdir -p "$RUN/world-components"
+if [[ "$NAME" == modkit-save-mismatch-ui ]]; then
+  cp "$SAVE" "$RUN/world-components/save_slot_0.sav"
+  cp "$SAVE" "$RUN/world-components/save_slot_1.sav"
+elif [[ -z "${WORLD:-}" ]]; then
+  cp "$SAVE" "$RUN/world-components/save_slot_1.sav"
+fi
 # macOS captures half of its Retina backing size; X11 client sizes are already pixels.
 VID_RES_INDEX=2
 if [[ "$(uname -s)" == Linux ]]; then VID_RES_INDEX=0; fi

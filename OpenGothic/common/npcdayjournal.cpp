@@ -55,8 +55,8 @@ struct Journal {
     std::string kind;
     };
   // Only active walks need a start clock; idle NPCs have no movement entry.
-  std::unordered_map<const Npc*,Movement>  movements;
-  std::unordered_map<const Npc*,Entry>     entries;
+  std::unordered_map<modkit::EntityId,Movement>  movements;
+  std::unordered_map<modkit::EntityId,Entry>     entries;
   std::map<std::string,uint32_t>           nextOrdinal;
   // Every private random stream this journal registered, kept after an NPC leaves the world.
   std::vector<const Npc*>                  isolated;
@@ -132,13 +132,13 @@ void observeMovement(World& w,Journal& j,const Npc& npc) {
   if(j.arrivals==nullptr)
     return;
   if(npc.moveHint()==Npc::GT_No) {
-    j.movements.erase(&npc);
+    j.movements.erase(npc.entityId());
     return;
     }
   const auto goal=npc.navigationGoal();
   if(!goal.active)
     return;
-  auto [it,inserted]=j.movements.try_emplace(&npc);
+  auto [it,inserted]=j.movements.try_emplace(npc.entityId());
   auto& previous=it->second;
   if(!inserted && sameMovement(previous,goal))
     return;
@@ -181,7 +181,7 @@ void writeSample(World& w, Journal& j, int64_t scheduledMs) {
   order.reserve(w.npcCount());
   for(uint32_t i=0; i<w.npcCount(); ++i) {
     auto* npc = w.npcById(i);
-    auto  it  = j.entries.find(npc);
+    auto  it  = j.entries.find(npc->entityId());
     if(it!=j.entries.end())
       order.emplace_back(&it->second.key,npc);
     }
@@ -189,7 +189,7 @@ void writeSample(World& w, Journal& j, int64_t scheduledMs) {
   const double t = relativeMinutes(j,scheduledMs);
   const double at = relativeMinutes(j,w.time().toInt());
   for(auto& [key,npc]:order) {
-    const auto& e    = j.entries[npc];
+    const auto& e    = j.entries.at(npc->entityId());
     const auto  p    = npc->position();
     const auto* wp   = w.findWayPoint(p);
     const auto* head = npc->aiQueueFront();
@@ -233,7 +233,7 @@ void writeSample(World& w, Journal& j, int64_t scheduledMs) {
                    edge!=nullptr ? clean(edge->name).c_str() : "-",clean(goal.kind).c_str(),clean(goal.name).c_str());
       }
     std::fprintf(j.samples,
-                 "%.0f,%.4f,%s,%s,%d,%d,%d,%s,%s,%llu,%.1f,%.1f,%.1f,%s,%.1f,%zu,%s,%u,%016llx,%llu,%s,%s,%s,%s,%s,%.1f,%.1f,%.1f,%d,%d,%d,%d\n",
+                 "%.0f,%.4f,%s,%s,%d,%d,%d,%s,%s,%llu,%.1f,%.1f,%.1f,%s,%.1f,%zu,%s,%u,%016llx,%llu,%s,%s,%s,%s,%s,%.1f,%.1f,%.1f,%d,%d,%d,%d,%llu,%s\n",
                  t,at,key->c_str(),e.symbol.c_str(),npc->isDead() ? 0 : 1,
                  npc->attribute(ATR_HITPOINTS),npc->attribute(ATR_HITPOINTSMAX),
                  taText.c_str(),symbolName(w,npc->currentState().ptr).c_str(),
@@ -252,7 +252,8 @@ void writeSample(World& w, Journal& j, int64_t scheduledMs) {
                  point!=nullptr ? double(point->position().x) : 0.0,
                  point!=nullptr ? double(point->position().y) : 0.0,
                  point!=nullptr ? double(point->position().z) : 0.0,
-                 onPoint ? 1 : 0,npc->handle().aivar[19],available,onRoutine ? 1 : 0);
+                 onPoint ? 1 : 0,npc->handle().aivar[19],available,onRoutine ? 1 : 0,
+                 (unsigned long long)npc->entityId().raw,clean(npc->displayName()).c_str());
     ++j.rowCount;
     }
   std::fflush(j.samples);
@@ -296,7 +297,7 @@ void writeSample(World& w, Journal& j, int64_t scheduledMs) {
   }
 
 Entry& track(World& w, Journal& j, Npc& npc, bool initial) {
-  auto it = j.entries.find(&npc);
+  auto it = j.entries.find(npc.entityId());
   if(it!=j.entries.end())
     return it->second;
   Entry e;
@@ -306,7 +307,7 @@ Entry& track(World& w, Journal& j, Npc& npc, bool initial) {
   e.state = npc.currentState().ptr;
   e.ta    = npc.currentRoutineIndex();
   e.dead  = npc.isDead();
-  auto& ret = j.entries.emplace(&npc,std::move(e)).first->second;
+  auto& ret = j.entries.emplace(npc.entityId(),std::move(e)).first->second;
   observeMovement(w,j,npc);
   if(j.opt.isolate) {
     w.rules().isolateRandom(npc,j.opt.seed,hash32(ret.key));
@@ -427,7 +428,7 @@ bool NpcDayJournal::start(World& w, const Options& options, std::string& error) 
     return false;
     }
   std::fprintf(j.samples,"t_min,at_min,key,symbol,alive,hp,hp_max,ta,zs,zs_ms,x,y,z,wp,wp_dist,queue,head,body,"
-                         "inv_hash,inv_items,mob,tier,policy,hero,fp,fp_x,fp_y,fp_z,on_fp,aivar_19,fp_available,on_routine_wp\n");
+                         "inv_hash,inv_items,mob,tier,policy,hero,fp,fp_x,fp_y,fp_z,on_fp,aivar_19,fp_available,on_routine_wp,entity_id,display_name\n");
   std::fprintf(j.events,"t_min,key,kind,value,x,y,z\n");
   std::fprintf(j.cost,"t_min,wall_s,near_hero_30m,near_hero_60m,world_ticks,npc_full,npc_simplified,to_full,"
                       "to_simplified,full_tick_ms,simplified_tick_ms,full_npc_ticks,simplified_npc_ticks,native_combat_npc_ticks,native_mobsi_approach_npc_ticks,"
@@ -520,7 +521,7 @@ void NpcDayJournal::tick(World& w) {
       e.dead = dead;
       }
     }
-  // The entries are hashed by address, which differs between runs: write the removals by key.
+  // The comparison key and stable ordering are independent of allocation order.
   std::vector<std::string> removed;
   for(auto it=j.entries.begin(); it!=j.entries.end();) {
     if(it->second.lastSeen==j.tick) {
@@ -552,7 +553,7 @@ void NpcDayJournal::arrived(const Npc& npc) {
   auto& j=journal();
   if(!j.active || j.arrivals==nullptr)
     return;
-  const auto entry=j.entries.find(&npc);
+  const auto entry=j.entries.find(npc.entityId());
   if(entry==j.entries.end())
     return;
   const auto& w=npc.world();
@@ -569,7 +570,7 @@ void NpcDayJournal::arrived(const Npc& npc) {
     }
   if(!goal.active)
     return;
-  const auto movement=j.movements.find(&npc);
+  const auto movement=j.movements.find(npc.entityId());
   const bool observed=movement!=j.movements.end() && sameMovement(movement->second,goal);
   const auto tick=w.tickCount();
   const auto gameMs=w.time().toInt();
@@ -579,7 +580,7 @@ void NpcDayJournal::arrived(const Npc& npc) {
   std::string targetKey="-";
   if(goal.npc!=nullptr) {
     targetId=w.npcId(goal.npc);
-    const auto target=j.entries.find(goal.npc);
+    const auto target=j.entries.find(goal.npc->entityId());
     targetKey=target!=j.entries.end() ? target->second.key : symbolName(w,size_t(goal.npc->instanceSymbol()));
     }
   else if(goal.kind=="item" && head!=nullptr && head->act==AI_GotoItem && head->item!=nullptr)

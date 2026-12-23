@@ -1,4 +1,8 @@
 #include "commandline.h"
+#include "savearchive.h"
+
+#include <charconv>
+#include <stdexcept>
 
 #include <Tempest/Log>
 #include <cstdlib>
@@ -85,13 +89,15 @@ CommandLine::CommandLine(int argc, const char** argv) {
       }
     else if(arg=="-save") {
       ++i;
-      if(i<argc){
-        if(std::strcmp(argv[i],"q")==0) {
-          saveDef = "save_slot_0.sav";
-          } else {
-          saveDef = string_frm("save_slot_",argv[i],".sav");
-          }
+      if(i>=argc) throw std::invalid_argument("Missing save slot number");
+      const std::string_view number=argv[i];
+      uint32_t slot=0;
+      if(number!="q") {
+        const auto end=number.data()+number.size();
+        const auto [pos,ec]=std::from_chars(number.data(),end,slot);
+        if(ec!=std::errc{} || pos!=end) throw std::invalid_argument("Invalid save slot number");
         }
+      saveDef=SaveArchive::slotPath(slot);
       }
     else if(arg=="-w") {
       ++i;

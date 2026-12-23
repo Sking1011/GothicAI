@@ -1927,21 +1927,13 @@ void ResidentDistrict::save(Serialize& out, const World& owner) {
     Society::drainEvents(r->front->sim);
     }
   out.setEntry("worlds/",owner.name(),"/resident-district");
-  bool hasStatusOverrides = false;
-  for(const auto& [_,ov]:overrides) {
-    if(!ov.statuses.empty()) {
-      hasStatusOverrides = true;
-      break;
-      }
-    }
-  const uint32_t checkpointVer = hasStatusOverrides ? CheckpointV9 : CheckpointV8;
-  out.write(checkpointVer,decisions,uint32_t(templates.size()));
+  out.write(CheckpointVersion,decisions,uint32_t(templates.size()));
   for(const auto& tpl:templates)
     out.write(tpl->rawSourceBytes,tpl->compressedSource);
   out.write(uint32_t(regions.size()));
   for(const auto& r:regions)
     out.write(uint32_t(r->templateIndex),r->name,r->prefix,r->seed,Society::serialize(r->front->sim));
-  saveBodiesAndOverrides(out,owner,checkpointVer);
+  saveBodiesAndOverrides(out);
 
   out.write(uint32_t(links.size()));
   for(const auto& lk:links)
@@ -2014,25 +2006,8 @@ std::unique_ptr<ResidentDistrict> ResidentDistrict::load(Serialize& in, World& o
     return {};
   uint32_t version = 0;
   in.read(version);
-  if(version<1 || version>CheckpointV9)
+  if(version!=CheckpointVersion)
     throw std::runtime_error("unsupported resident district checkpoint");
-
-  if(version<CheckpointV4) {
-    std::string source, checkpoint;
-    bool decides = false;
-    if(version>=2)
-      in.read(decides);
-    in.read(source,checkpoint);
-    if(checkpoint.empty())
-      throw std::runtime_error("missing resident district checkpoint");
-    const auto config = decides ? decisionConfig() : std::filesystem::path{};
-    if(decides && config.empty())
-      throw std::runtime_error("resident district checkpoint requires its Society config");
-    auto district = std::make_unique<ResidentDistrict>(owner,std::move(source),config,checkpoint);
-    if(version==3)
-      district->loadLegacyBody(in,owner);
-    return district;
-    }
 
   bool decides = false;
   uint32_t tplCount = 0;
@@ -2064,122 +2039,108 @@ std::unique_ptr<ResidentDistrict> ResidentDistrict::load(Serialize& in, World& o
     uint32_t tplIdx = 0;
     std::string name, prefix, ckpt;
     uint64_t seed = 0;
-    if(version>=CheckpointV6)
-      in.read(tplIdx,name,prefix,seed,ckpt); else
-      in.read(tplIdx,prefix,seed,ckpt);
+    in.read(tplIdx,name,prefix,seed,ckpt);
     if(tplIdx>=tpls.size() || ckpt.empty())
       throw std::runtime_error("invalid region in resident district checkpoint");
     specs.push_back({tplIdx,std::move(name),std::move(prefix),seed,std::move(ckpt)});
     }
 
   std::unique_ptr<ResidentDistrict> district(new ResidentDistrict(owner,std::move(tpls),std::move(specs),decides));
-  if(version==CheckpointV4) {
-    district->loadLegacyBody(in,owner);
-    return district;
-    }
+  district->loadBodiesAndOverrides(in,owner);
 
-  district->loadBodiesAndOverrides(in,owner,version);
-
-  if(version>=CheckpointV6) {
-    uint32_t linkCount = 0;
-    in.read(linkCount);
-    district->links.resize(linkCount);
-    for(uint32_t k=0; k<linkCount; ++k) {
-      uint64_t transitSec = 0;
-      auto& lk = district->links[k];
-      in.read(lk.fromRegion,lk.fromPoint,lk.toRegion,lk.toPoint,transitSec);
-      lk.transitSec = Society::Time(transitSec);
-      if(lk.fromRegion>=district->regions.size() || lk.toRegion>=district->regions.size())
-        throw std::runtime_error("invalid border link in checkpoint");
-      }
-    uint64_t migTotal = 0;
-    uint32_t migCount = 0;
-    in.read(migTotal,migCount);
-    district->totalMigrations = size_t(migTotal);
-    for(uint32_t k=0; k<migCount; ++k) {
-      uint32_t id = 0;
-      MigratedLoc loc;
-      in.read(id,loc.region,loc.slot,loc.inTransit);
-      if(id>=district->totalResidents || loc.region>=district->regions.size())
-        throw std::runtime_error("invalid migrated resident in checkpoint");
-      district->migrated[id] = loc;
-      }
-    uint32_t journeyCount = 0;
-    in.read(journeyCount);
-    for(uint32_t k=0; k<journeyCount; ++k) {
-      uint32_t id = 0, hopCount = 0;
-      JourneyPlan plan;
-      in.read(id,plan.targetRegion,plan.targetPoint,plan.nextHop,hopCount);
-      plan.linkPath.resize(hopCount);
-      for(uint32_t h=0; h<hopCount; ++h)
-        in.read(plan.linkPath[h]);
-      if(version>=CheckpointV7) {
-        uint64_t dwell = 0;
-        in.read(dwell,plan.streamIndex);
-        plan.returnDwellSec = Society::Time(dwell);
-        }
-      district->activeJourneys[id] = std::move(plan);
-      }
-    uint32_t trCount = 0;
-    in.read(trCount);
-    for(uint32_t k=0; k<trCount; ++k) {
-      TransitEntry tr;
-      auto& tv = tr.traveler;
-      uint64_t arriveAt = 0;
-      uint32_t walkBits = 0;
-      in.read(arriveAt,tr.residentId,tr.linkIndex,
-              tv.residentId,tv.guild,walkBits,
-              tv.goalState,tv.flags,tv.needMask,tv.needCount,tv.noiseSeed);
-      tr.arriveAt   = Society::Time(arriveAt);
-      tv.walkCmPerS = std::bit_cast<float>(walkBits);
-      for(size_t j=0; j<tv.baseDecay.size(); ++j) {
-        uint32_t bits = 0;
-        in.read(bits);
-        tv.baseDecay[j] = std::bit_cast<float>(bits);
-        }
-      for(size_t j=0; j<tv.needLevel.size(); ++j) {
-        uint64_t bits = 0;
-        in.read(bits);
-        tv.needLevel[j] = std::bit_cast<double>(bits);
-        }
-      if(tr.linkIndex>=district->links.size())
-        throw std::runtime_error("invalid transit link in checkpoint");
-      district->inTransitById[tr.residentId] = std::move(tr);
-      }
-    if(version>=CheckpointV7) {
-      uint64_t autoDep = 0, autoRet = 0;
-      uint32_t retCount = 0;
-      in.read(autoDep,autoRet,retCount);
-      district->totalAutoDepartures = size_t(autoDep);
-      district->totalAutoReturns    = size_t(autoRet);
-      for(uint32_t k=0; k<retCount; ++k) {
-        uint32_t id = 0, streamIdx = Society::NoNpc;
-        uint64_t retAt = 0;
-        in.read(id,retAt,streamIdx);
-        district->pendingReturns[id] = {Society::Time(retAt),streamIdx};
-        }
-      uint32_t streamCount = 0;
-      in.read(streamCount);
-      district->streams.resize(streamCount);
-      for(uint32_t k=0; k<streamCount; ++k) {
-        auto& st = district->streams[k];
-        uint64_t intSec = 0, dMin = 0, dMax = 0, nextAt = 0;
-        in.read(st.fromRegion,st.targetRegion,st.targetPoint,st.prefix,
-                intSec,dMin,dMax,st.minHour,st.maxHour,st.maxAway,st.awayCount,nextAt,st.rngState);
-        st.intervalSec = Society::Time(intSec);
-        st.dwellMinSec = Society::Time(dMin);
-        st.dwellMaxSec = Society::Time(dMax);
-        st.nextAt      = Society::Time(nextAt);
-        if(st.fromRegion>=district->regions.size())
-          throw std::runtime_error("invalid migration stream in v7 checkpoint");
-        }
-      }
-    if(version>=CheckpointV8)
-      district->loadCombatState(in);
-    district->rebuildLinkIndex();
-    district->rebuildBorderIndices();
-    district->recomputeNextWake();
+  uint32_t linkCount = 0;
+  in.read(linkCount);
+  district->links.resize(linkCount);
+  for(uint32_t k=0; k<linkCount; ++k) {
+    uint64_t transitSec = 0;
+    auto& lk = district->links[k];
+    in.read(lk.fromRegion,lk.fromPoint,lk.toRegion,lk.toPoint,transitSec);
+    lk.transitSec = Society::Time(transitSec);
+    if(lk.fromRegion>=district->regions.size() || lk.toRegion>=district->regions.size())
+      throw std::runtime_error("invalid border link in checkpoint");
     }
+  uint64_t migTotal = 0;
+  uint32_t migCount = 0;
+  in.read(migTotal,migCount);
+  district->totalMigrations = size_t(migTotal);
+  for(uint32_t k=0; k<migCount; ++k) {
+    uint32_t id = 0;
+    MigratedLoc loc;
+    in.read(id,loc.region,loc.slot,loc.inTransit);
+    if(id>=district->totalResidents || loc.region>=district->regions.size())
+      throw std::runtime_error("invalid migrated resident in checkpoint");
+    district->migrated[id] = loc;
+    }
+  uint32_t journeyCount = 0;
+  in.read(journeyCount);
+  for(uint32_t k=0; k<journeyCount; ++k) {
+    uint32_t id = 0, hopCount = 0;
+    JourneyPlan plan;
+    in.read(id,plan.targetRegion,plan.targetPoint,plan.nextHop,hopCount);
+    plan.linkPath.resize(hopCount);
+    for(uint32_t h=0; h<hopCount; ++h)
+      in.read(plan.linkPath[h]);
+    uint64_t dwell = 0;
+    in.read(dwell,plan.streamIndex);
+    plan.returnDwellSec = Society::Time(dwell);
+    district->activeJourneys[id] = std::move(plan);
+    }
+  uint32_t trCount = 0;
+  in.read(trCount);
+  for(uint32_t k=0; k<trCount; ++k) {
+    TransitEntry tr;
+    auto& tv = tr.traveler;
+    uint64_t arriveAt = 0;
+    uint32_t walkBits = 0;
+    in.read(arriveAt,tr.residentId,tr.linkIndex,
+            tv.residentId,tv.guild,walkBits,
+            tv.goalState,tv.flags,tv.needMask,tv.needCount,tv.noiseSeed);
+    tr.arriveAt   = Society::Time(arriveAt);
+    tv.walkCmPerS = std::bit_cast<float>(walkBits);
+    for(size_t j=0; j<tv.baseDecay.size(); ++j) {
+      uint32_t bits = 0;
+      in.read(bits);
+      tv.baseDecay[j] = std::bit_cast<float>(bits);
+      }
+    for(size_t j=0; j<tv.needLevel.size(); ++j) {
+      uint64_t bits = 0;
+      in.read(bits);
+      tv.needLevel[j] = std::bit_cast<double>(bits);
+      }
+    if(tr.linkIndex>=district->links.size())
+      throw std::runtime_error("invalid transit link in checkpoint");
+    district->inTransitById[tr.residentId] = std::move(tr);
+    }
+  uint64_t autoDep = 0, autoRet = 0;
+  uint32_t retCount = 0;
+  in.read(autoDep,autoRet,retCount);
+  district->totalAutoDepartures = size_t(autoDep);
+  district->totalAutoReturns    = size_t(autoRet);
+  for(uint32_t k=0; k<retCount; ++k) {
+    uint32_t id = 0, streamIdx = Society::NoNpc;
+    uint64_t retAt = 0;
+    in.read(id,retAt,streamIdx);
+    district->pendingReturns[id] = {Society::Time(retAt),streamIdx};
+    }
+  uint32_t streamCount = 0;
+  in.read(streamCount);
+  district->streams.resize(streamCount);
+  for(uint32_t k=0; k<streamCount; ++k) {
+    auto& st = district->streams[k];
+    uint64_t intSec = 0, dMin = 0, dMax = 0, nextAt = 0;
+    in.read(st.fromRegion,st.targetRegion,st.targetPoint,st.prefix,
+            intSec,dMin,dMax,st.minHour,st.maxHour,st.maxAway,st.awayCount,nextAt,st.rngState);
+    st.intervalSec = Society::Time(intSec);
+    st.dwellMinSec = Society::Time(dMin);
+    st.dwellMaxSec = Society::Time(dMax);
+    st.nextAt      = Society::Time(nextAt);
+    if(st.fromRegion>=district->regions.size())
+      throw std::runtime_error("invalid migration stream in checkpoint");
+    }
+  district->loadCombatState(in);
+  district->rebuildLinkIndex();
+  district->rebuildBorderIndices();
+  district->recomputeNextWake();
   return district;
   }
 

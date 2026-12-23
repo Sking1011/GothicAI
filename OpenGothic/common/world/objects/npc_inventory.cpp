@@ -168,33 +168,9 @@ void Npc::buyItem(size_t id, Npc &from, size_t count) {
   }
 
 void Npc::dropItem(size_t id, size_t count) {
-  syncDeferredAnimation();
-  if(id==size_t(-1))
-    return;
-  size_t cnt = invent.itemCount(id);
-  if(count>cnt)
-    count = cnt;
-  if(count<1)
-    return;
-
-  auto sk = visual.visualSkeleton();
-  if(sk==nullptr)
-    return;
-
-  size_t rightHand = sk->findNode("ZS_RIGHTHAND");
-  if(rightHand==size_t(-1))
-    return;
-
-  if(!setAnim(Anim::ItmDrop))
-    return;
-
-  auto mat = visual.transform();
-  if(rightHand<visual.pose().boneCount())
-    mat = visual.pose().bone(rightHand);
-
-  auto it = owner.addItemDyn(id,mat,npcInstanceSymbol);
-  it->setCount(count);
-  invent.delItem(id,count,*this);
+  if(id!=size_t(-1))
+    if(auto* stack=invent.getItem(id))
+      dropItemByUid(stack->uid(),count);
   }
 
 void Npc::addItemByUid(modkit::ItemUid uid, Interactive& chest, size_t count) {
@@ -296,13 +272,13 @@ void Npc::dropItemByUid(modkit::ItemUid uid, size_t count) {
   const bool fullStack = (count==cnt);
   auto clonedProps = src->cloneProps();
   auto it = owner.addItemDyn(clsId,mat,npcInstanceSymbol);
-  if(it!=nullptr) {
-    it->setCount(count);
-    if(clonedProps!=nullptr)
-      it->setProps(*clonedProps);
-    if(fullStack)
-      it->setUid(uid);
-    }
+  if(it==nullptr)
+    return;
+  it->setCount(count);
+  if(clonedProps!=nullptr)
+    it->setProps(*clonedProps);
+  if(fullStack)
+    it->setUid(uid);
   invent.delItemByUid(uid,count,*this);
   }
 

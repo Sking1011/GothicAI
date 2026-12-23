@@ -1,10 +1,12 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "abstracttrigger.h"
 
 class ZoneTrigger : public AbstractTrigger {
   public:
-    ZoneTrigger(Vob* parent, World& world, const asset::VTriggerChangeLevel& data, Flags flags);
+    ZoneTrigger(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags);
 
     void onIntersect(Npc& n) override;
 

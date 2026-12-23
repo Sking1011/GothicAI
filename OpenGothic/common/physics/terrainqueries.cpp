@@ -1,10 +1,12 @@
 #include "terrainqueries.h"
 
 #include "collisionworld_internal.h"
+#include "gothicglb.h"
 #include "resources.h"
 #include "settings.h"
 #include "worldchunkcookedsource.h"
 #include "worldchunksruntime.h"
+#include "worldcollisionbundle.h"
 #include "worldcollisionmesh.h"
 
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
@@ -77,14 +79,30 @@ std::unique_ptr<DynamicWorld> TerrainQueries::createBench(PhysicsHost& host,cons
   return result;
   }
 
-void TerrainQueries::startGame(DynamicWorld& scene,const ChunkTable& chunks,bool clothBundle,std::string& probeInput) {
+void TerrainQueries::startGame(DynamicWorld& scene,const ChunkTable& chunks,bool clothBundle,bool required,std::string& probeInput) {
   const auto* set=chunks.source ? chunks.source->cooked().cookedSet() : nullptr;
-  if(!set || !clothBundle || !collisionMeshEnabled())
-    throw std::runtime_error("physics streaming needs cooked D4 collision and cloth");
-  auto pages=std::make_shared<CollisionPages>(CollisionPages::open(*set));
+  // Two collision cooks can share a chunk index but use different geometry.
+  // Check before changing any ownership in the resident world, also on cache hits.
+  std::shared_ptr<CollisionPages> pages;
+  try {
+    if(!set || !clothBundle || !collisionMeshEnabled())
+      throw std::runtime_error("physics streaming needs cooked D4 collision and cloth");
+    const auto path=set->index.parent_path()/wcol::FileName;
+    const auto bytes=gothicglb::readFile(path);
+    checkCollisionBundle(CollisionBundle::open(bytes,path.string()),*set);
+    const auto source=sha256Bytes(bytes);
+    pages=std::make_shared<CollisionPages>(CollisionPages::open(*set,&source));
+    if(pages->blocks().empty())
+      throw std::runtime_error("empty collision page catalogue");
+    }
+  catch(const std::runtime_error& error) {
+    if(required)
+      throw;
+    Tempest::Log::i("[physics-stream] keeping resident collision: ",error.what());
+    probeInput+=" physics_streaming=0";
+    return;
+    }
   const auto count=pages->blocks().size();
-  if(!count)
-    throw std::runtime_error("empty collision page catalogue");
   auto& world=scene.collision();
   auto& q=world.terrain;
   q.reset(new TerrainQueries(world,pages,scene.staticCollisionSplit(),{}));
@@ -209,7 +227,7 @@ void TerrainQueries::replaceSurfaces(JPH::ShapeRefC land,const PhysicVbo* mesh,J
   // without touching the old surface or the live query bindings.
   std::unique_ptr<Body> newLand,newWater;
   if(land && !streamedLand) {
-    newLand=owner.addChunkedLandscape(land,*mesh,0);
+    newLand=owner.addChunkedLandscape(land,*mesh,DynamicWorld::materialFriction(asset::MaterialGroup::NONE));
     newLand->setLabel("landscape");
     }
   if(water && !streamedWater) {
@@ -273,6 +291,11 @@ bool DynamicWorld::terrainReady(const Tempest::Vec3& a,const Tempest::Vec3& b,fl
 bool TerrainQueries::ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin) const {
   if(bootstrap || (!moving && complete()))
     return true;
+  if(moving) {
+    const ChunkId lo{TerrainObjects::cell(std::min(a.x,b.x)-margin),TerrainObjects::cell(std::min(a.z,b.z)-margin)};
+    const ChunkId hi{TerrainObjects::cell(std::max(a.x,b.x)+margin),TerrainObjects::cell(std::max(a.z,b.z)+margin)};
+    return moving->coversObjects(lo,hi);
+    }
   const auto coord=[](double v) {
     const auto cell=std::floor(v/ChunkId::Size);
     if(!(cell>=INT32_MIN && cell<=INT32_MAX))
@@ -281,8 +304,6 @@ bool TerrainQueries::ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float m
     };
   const ChunkId lo{coord(std::min(a.x,b.x)-margin),coord(std::min(a.z,b.z)-margin)};
   const ChunkId hi{coord(std::max(a.x,b.x)+margin),coord(std::max(a.z,b.z)+margin)};
-  if(moving)
-    return moving->covers(lo,hi);
   const auto ids=pages->select(lo,hi);
   if(std::includes(loaded.begin(),loaded.end(),ids.begin(),ids.end()))
     return true;
@@ -291,11 +312,15 @@ bool TerrainQueries::ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float m
   return false;
   }
 
-void TerrainQueries::requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin) const {
-  if(!ready(a,b,margin))
-    throw std::runtime_error("synchronous terrain query outside prepared coverage at XZ " +
-                             std::to_string(a.x) + "," + std::to_string(a.z) + " to " +
-                             std::to_string(b.x) + "," + std::to_string(b.z));
+void TerrainQueries::requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin,PhysicsDemand::Site site) const {
+  if(ready(a,b,margin))
+    return;
+  const std::string_view path=site.file_name();
+  const auto file=path.substr(path.find_last_of("/\\")+1);
+  throw std::runtime_error("synchronous terrain query outside prepared coverage at XZ " +
+                           std::to_string(a.x) + "," + std::to_string(a.z) + " to " +
+                           std::to_string(b.x) + "," + std::to_string(b.z) + " at " +
+                           std::string(file) + ":" + std::to_string(site.line()));
   }
 
 void TerrainQueries::requestBounds(const Body& body,float margin) const {

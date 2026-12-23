@@ -181,14 +181,26 @@ ChunkResidency::State ChunkResidency::desired(ChunkId id, State previous) const 
   if(!focused)
     return State::Outside;
   const auto radius=previous==State::Near ? NearExitRadius : NearRadius;
-  if(cellDistance(id,heroCell)<=radius || cellDistance(id,cameraCell)<=radius)
+  if(cellDistance(id,heroCell)<=radius)
     return State::Near;
+  return cameraDesired(id,previous);
+  }
+
+ChunkResidency::State ChunkResidency::cameraDesired(ChunkId id, State previous) const {
+  if(!focused)
+    return State::Outside;
+  const auto radius=previous==State::Near ? NearExitRadius : NearRadius;
+  if(cellDistance(id,cameraCell)<=radius)
+    return State::Near;
+  const float far=farDistance+(previous==State::Far ? FarExitMargin : 0.f);
+  const auto index=indexOf(id);
+  if(index!=size_t(-1) && chunks.entries[index].triangleCount!=0)
+    return distanceSquared(chunks.entries[index],cameraPosition)<=far*far ? State::Far : State::Outside;
   // Vobs can occupy cells with no landscape triangles. Their horizontal cell
   // bounds still participate in the same Far distance and exit hysteresis.
   const float minX=float(id.x)*ChunkId::Size, minZ=float(id.z)*ChunkId::Size;
   const float dx=std::max({minX-cameraPosition.x,0.f,cameraPosition.x-minX-ChunkId::Size});
   const float dz=std::max({minZ-cameraPosition.z,0.f,cameraPosition.z-minZ-ChunkId::Size});
-  const float far=farDistance+(previous==State::Far ? FarExitMargin : 0.f);
   return dx*dx+dz*dz<=far*far ? State::Far : State::Outside;
   }
 

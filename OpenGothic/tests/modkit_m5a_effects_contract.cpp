@@ -207,7 +207,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   writeTextFile(modA / "mod.json", R"JSON({
     "id": "explicit_scripts",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "data": ["data/items.json", "data/spells.json"],
     "scripts": ["scripts/items.luau", "scripts/spells.luau"]
   })JSON");
@@ -255,7 +255,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   writeTextFile(modB / "mod.json", R"JSON({
     "id": "auto_scripts",
     "version": "1.0.0",
-    "sdk_api": "^2.0"
+    "sdk_api": "^4.0"
   })JSON");
   writeTextFile(modB / "scripts" / "items.luau", R"LUAU(
     hooks.register("item.equip", "auto_scripts:band", function(ctx)
@@ -413,7 +413,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   for(const char* badPath : {"../escape.luau", "scripts/../../bad.luau", "/tmp/abs.luau"}) {
     modkit::ModManifest badM;
     std::string mErr;
-    const std::string json = std::string(R"({"id":"bad_mod","version":"1.0.0","scripts":[")") + badPath + R"("]})";
+    const std::string json = std::string(R"({"id":"bad_mod","version":"1.0.0","sdk_api":"^4.0","scripts":[")") + badPath + R"("]})";
     CHECK(!modkit::ContentRegistry::parseManifestJson(json, badM, mErr));
     CHECK(!mErr.empty());
     }
@@ -438,7 +438,7 @@ void testSyncHookTimeoutAndPerIdIndexing(const fs::path& repoRoot, const fs::pat
     "version": "1.0.0",
     "kind": "game",
     "title": "M5a Timeout & Index Probe",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5a Probe",
       "entry_world": "meadow.zen",
@@ -654,7 +654,7 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
     "version": "1.0.0",
     "kind": "game",
     "title": "M5a Standalone RPG",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5a Standalone RPG",
       "entry_world": "meadow.zen",
@@ -1624,7 +1624,7 @@ void testG2BaseAndRuntimeOverrides(const fs::path& repoRoot, const fs::path& tmp
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "m5a_user_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "data": ["data/spells.json", "data/items.json"],
     "patches": ["patches/m5a_overrides.json"],

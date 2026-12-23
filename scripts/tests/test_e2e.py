@@ -140,7 +140,7 @@ class SpeechQuotaTests(unittest.TestCase):
             with self.subTest(provider=provider), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 uv = root / "uv"
-                uv.write_text('#!/bin/sh\ntouch "$LOG_DIR/uv-started"\nexit 90\n')
+                uv.write_text('#!/bin/sh\ntouch "$LOG_DIR/uv-started"\nexit 90\n', newline="\n")
                 uv.chmod(0o755)
                 env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "SCENARIO": "tts", "TIMEOUT": "1",
                        "SAVE": "", "LOG_DIR": temp, "ASR": "fake", "TTS": provider}
@@ -162,7 +162,7 @@ class SoakControlTests(unittest.TestCase):
                 root = Path(temp)
                 (root / "server").mkdir()
                 uv = root / "uv"
-                uv.write_text('#!/bin/sh\nprintf \'%s\\n\' "$@"\n')
+                uv.write_text('#!/bin/sh\nprintf \'%s\\n\' "$@"\n', newline="\n")
                 uv.chmod(0o755)
                 env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "ROOT": str(root), "LOG_DIR": str(root),
                        "PORT": "47827", "SCENARIO": "graph"}
@@ -243,7 +243,7 @@ class RunDefaultsTests(unittest.TestCase):
                            source.index('ASR="${ASR:-fake}"')]
         cases = [
             # scenario, environment, TIMEOUT, SAVE (None: unset), RUN queried
-            ("errand", {}, "1500", "save_slot_1.sav", True),
+            ("errand", {}, "1500", "world-components/save_slot_1.sav", True),
             ("errand", {"TIMEOUT": "300", "SAVE": ""}, "300", "", False),
             ("check_walk", {}, "240", None, True),
             ("haggle", {}, "1200", None, True),
@@ -253,12 +253,12 @@ class RunDefaultsTests(unittest.TestCase):
                 root = Path(temp).resolve()
                 (root / "scripts").mkdir()
                 (root / "server").mkdir()
-                (root / "scripts/e2e-services.sh").write_text(SCRIPT.with_name("e2e-services.sh").read_text())
+                (root / "scripts/e2e-services.sh").write_text(SCRIPT.with_name("e2e-services.sh").read_text(), newline="\n")
                 subprocess.run(["git", "init", "-q", str(root)], check=True)
                 uv = root / "uv"
                 # A stand-in for RUN: errand is declared with a save, check_walk without one, haggle is LIVE.
                 uv.write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$TEST_CALLS"\ncat >/dev/null\n'
-                              'case "$4" in errand) echo "1500 1" ;; check_walk) echo "240 0" ;; esac\n')
+                              'case "$4" in errand) echo "1500 1" ;; check_walk) echo "240 0" ;; esac\n', newline="\n")
                 uv.chmod(0o755)
                 env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "ROOT": str(root), "SCENARIO": scenario,
                        "TEST_CALLS": str(root / "calls"), **options}
@@ -267,7 +267,7 @@ class RunDefaultsTests(unittest.TestCase):
                     check=False, env=env, capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(done.returncode, 0, done.stderr)
-                expected = "<unset>" if save is None else (root / save).as_posix() if save == "save_slot_1.sav" else save
+                expected = "<unset>" if save is None else (root / save).as_posix() if save else ""
                 self.assertEqual(done.stdout, f"{timeout}|{expected}")
                 calls = (root / "calls").read_text().splitlines() if (root / "calls").exists() else []
                 self.assertEqual(calls, [f"run python - {scenario}"] if queried else [])
@@ -290,7 +290,7 @@ class SoakVideoTests(unittest.TestCase):
                 runtime.write_text("#!/bin/sh\nexit 0\n" if executable else "data\n", newline="\n")
                 runtime.chmod(0o755 if executable else 0o644)
                 game = run / "game.sh"
-                game.write_text('#!/bin/bash\nexec "$RYZEN_GAME_BIN" "$@" -window\n')
+                game.write_text('#!/bin/bash\nexec "$RYZEN_GAME_BIN" "$@" -window\n', newline="\n")
             else:
                 runtime = None
                 game = root / "OpenGothic/build/opengothic/Gothic2Notr"

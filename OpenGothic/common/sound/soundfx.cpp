@@ -1,22 +1,74 @@
 #include <cstdlib>
 #include "soundfx.h"
 #include "gameservices.h"
+#include "loadprobe.h"
 #include "utils/ascii.h"
 
 #include <Tempest/Log>
+#include <Tempest/SoundDevice>
 
 #include "resources.h"
 #include "utils/string_frm.h"
 
-SoundFx::SoundVar::SoundVar(const Def::SoundEffect& sfx, Tempest::Sound &&snd)
-  :snd(std::move(snd)),vol(float(sfx.vol)/127.f),loop(sfx.loop!=0){
+SoundFx::Cache::~Cache() {
+  if(LoadProbe::enabled())
+    Tempest::Log::i("[sound-cache] bytes=",bytes," peak=",peak," entries=",files.size(),
+                    " hits=",hits," evictions=",evictions," bypasses=",bypasses);
   }
 
-SoundFx::SoundVar::SoundVar(const float vol, Tempest::Sound &&snd)
-  :snd(std::move(snd)),vol(vol/127.f){
+SoundFx::Buffer SoundFx::Cache::load(const std::string& file) {
+  if(file.empty())
+    return {};
+  std::unique_lock lock(sync);
+  if(auto it=files.find(file); it!=files.end()) {
+    ++hits;
+    recent.splice(recent.begin(),recent,it->second);
+    return it->second->sound;
+    }
+
+  // Resource loading can call an external content provider.
+  lock.unlock();
+  auto decoded=Resources::loadSoundBuffer(file);
+  if(decoded.isEmpty())
+    return {};
+  auto sound=std::make_shared<Tempest::Sound>(std::move(decoded));
+  lock.lock();
+  const auto size=Tempest::SoundDevice::bufferSize(*sound);
+  if(size>budget) {
+    ++bypasses;
+    return sound;
+    }
+  auto [it,inserted]=files.try_emplace(file);
+  if(!inserted) {
+    recent.splice(recent.begin(),recent,it->second);
+    return it->second->sound;
+    }
+  try {
+    recent.push_front({file,sound});
+    }
+  catch(...) {
+    files.erase(it);
+    throw;
+    }
+  it->second=recent.begin();
+  bytes+=size;
+  while(bytes>budget || files.size()>256) {
+    bytes-=Tempest::SoundDevice::bufferSize(*recent.back().sound);
+    files.erase(recent.back().file);
+    recent.pop_back();
+    ++evictions;
+    }
+  peak=std::max(peak,bytes);
+  return sound;
   }
 
-SoundFx::SoundFx(std::string_view s) {
+SoundFx::SoundFx(Cache& cache, std::string_view s, Source source) : cache(&cache) {
+  if(source==Source::File) {
+    std::string file(s);
+    if(cache.load(file))
+      inst.push_back({std::move(file)});
+    return;
+    }
   debugName = std::string(s);
   if(s.empty())
     return;
@@ -41,23 +93,14 @@ SoundFx::SoundFx(std::string_view s) {
   const bool noExt  = base.find('.')==std::string_view::npos;
 
   if(isWav || isOgg || noExt) {
-    auto snd = Resources::loadSoundBuffer(s);
-    if(!snd.isEmpty()) {
-      inst.emplace_back(127.f,std::move(snd));
-      } else if(name!=s) {
-      auto upperSnd = Resources::loadSoundBuffer(name);
-      if(!upperSnd.isEmpty())
-        inst.emplace_back(127.f,std::move(upperSnd));
-      }
+    if(cache.load(debugName))
+      inst.push_back({debugName});
+    else if(name!=s && cache.load(name))
+      inst.push_back({name});
     }
 
   if(inst.size()==0)
     Tempest::Log::d("unable to load sound fx: ",name);
-  }
-
-SoundFx::SoundFx(Tempest::Sound &&snd) {
-  if(!snd.isEmpty())
-    inst.emplace_back(127.f,std::move(snd));
   }
 
 SoundFx::Sample SoundFx::selectSample() const {
@@ -66,7 +109,7 @@ SoundFx::Sample SoundFx::selectSample() const {
   const auto& var = inst[size_t(std::rand())%inst.size()];
   if(std::getenv("OPENGOTHIC_SOUND_LOG")!=nullptr)
     Tempest::Log::i("sfx play: ",debugName.empty() ? std::string("<raw>") : debugName," vol ",var.vol,var.loop ? " loop" : "");
-  return {&var.snd,var.vol,var.loop};
+  return {cache->load(var.file),var.vol,var.loop};
   }
 
 Tempest::SoundEffect SoundFx::load(Tempest::SoundDevice &dev, bool& loop) const {
@@ -79,22 +122,60 @@ Tempest::SoundEffect SoundFx::load(Tempest::SoundDevice &dev, bool& loop) const 
   return effect;
   }
 
-void SoundFx::implLoad(std::string_view s) {
-  auto& sfx = GameServices::inst().soundEffect(s);
-  auto  snd = Resources::loadSoundBuffer(sfx.file);
-
-  if(!snd.isEmpty())
-    inst.emplace_back(sfx,std::move(snd));
-  loadVariants(s);
+bool SoundFx::addVariant(const Def::SoundEffect& sfx) {
+  if(!cache->load(sfx.file))
+    return false;
+  inst.push_back({sfx.file,float(sfx.vol)/127.f,sfx.loop!=0});
+  return true;
   }
 
-void SoundFx::loadVariants(std::string_view s) {
+namespace {
+template<class F>
+void forEachVariant(std::string_view s, F add) {
+  add(GameServices::inst().soundEffect(s));
   for(int i=1;i<100;++i) {
     string_frm name(s,"_A",i);
-    auto& sfx = GameServices::inst().soundEffect(name);
-    auto  snd = Resources::loadSoundBuffer(sfx.file);
-    if(snd.isEmpty())
+    if(!add(GameServices::inst().soundEffect(name)))
       break;
-    inst.emplace_back(sfx,std::move(snd));
     }
+  }
+}
+
+SoundFx::Candidates SoundFx::candidates(std::string_view name) {
+  Candidates groups;
+  if(name.empty()) return groups;
+  auto scripted=[&](std::string_view key) {
+    auto& group=groups.emplace_back();
+    forEachVariant(key,[&](const Def::SoundEffect& effect) {
+      if(effect.file.empty()) return false;
+      group.push_back({effect.file,float(effect.vol)/127.f,effect.loop!=0});
+      return true;
+      });
+    if(group.empty()) groups.pop_back();
+    };
+  scripted(name);
+  std::string upper(name);
+  for(auto& c:upper) c=GothicText::asciiUpper(c);
+  if(upper!=name) scripted(upper);
+  const auto base=name.substr(name.find_last_of("/\\")+1);
+  if(upper.ends_with(".WAV") || upper.ends_with(".OGG") || base.find('.')==base.npos) {
+    groups.push_back({{std::string(name)}});
+    if(upper!=name) groups.push_back({{upper}});
+    }
+  return groups;
+  }
+
+bool SoundFx::prepare(std::string_view name) {
+  std::vector<std::string_view> files;
+  forEachVariant(name,[&](const Def::SoundEffect& sfx) {
+    if(sfx.file.empty())
+      return false;
+    files.push_back(sfx.file);
+    return true;
+    });
+  return Resources::prepareSoundBuffers(files);
+  }
+
+void SoundFx::implLoad(std::string_view s) {
+  forEachVariant(s,[this](const Def::SoundEffect& sfx) { return addVariant(sfx); });
   }

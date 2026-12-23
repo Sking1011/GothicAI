@@ -6,7 +6,10 @@ S="$(cd "$(dirname "$0")" && pwd)"
 OUT="$1"; SCEN="$2"; CONFIGS="$3"
 BIN="${BIN:-$S/build-mac/opengothic/Gothic2Notr}"
 GAME="${GOTHIC_DIR:-/Volumes/DevSSD/Dev/games/Gothic II}"
-SAVE="${SAVE:-/Volumes/DevSSD/Dev/projects/gothic/save_slot_1.sav}"
+if [[ -z "${SAVE:-}" ]]; then
+  COMMON=$(git -C "$S" rev-parse --path-format=absolute --git-common-dir) || exit 1
+  SAVE="$(dirname "$COMMON")/world-components/save_slot_1.sav"
+fi
 TEX="$HOME/.local/share/gothic-ai/hd-textures/textures"
 mkdir -p "$OUT"
 { sw_vers; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType 2>/dev/null | grep -E "Chipset|Resolution|Cores|Metal"; pmset -g batt | head -2; } >"$OUT/host.txt" 2>&1
@@ -16,8 +19,8 @@ while IFS= read -r line; do
   [[ "$line" == *$'\t'* ]] || flags="" prefix=""
   [[ -z "$label" || "$label" == \#* ]] && continue
   if pgrep -x Gothic2Notr >/dev/null; then echo "another game is running, stop" >&2; exit 3; fi
-  D="$OUT/$label"; rm -rf "$D"; mkdir -p "$D/run"
-  cp "$SAVE" "$D/run/save_slot_1.sav"
+  D="$OUT/$label"; rm -rf "$D"; mkdir -p "$D/run/world-components"
+  cp "$SAVE" "$D/run/world-components/save_slot_1.sav"
   printf '[INTERNAL]\nvidResIndex=0\n[SOUND]\nsoundVolume=0\nmusicVolume=0\nmusicEnabled=0\n' >"$D/run/Gothic.ini"
   { [[ -n "$prefix" ]] && tr ';' '\n' <<<"$prefix"; cat "$SCEN"; } >"$D/scenario.bench"
   echo "$flags" >"$D/flags.txt"

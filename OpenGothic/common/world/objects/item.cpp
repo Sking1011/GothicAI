@@ -35,7 +35,7 @@ asset::MaterialGroup physicsMaterial(int32_t material) {
 }
 
 Item::Item(World &owner, size_t itemInstance, Type type, const Tempest::Matrix4x4& initial)
-  :Vob(owner) {
+  :PlacedObject(owner) {
   LoadProbe::Startup::Scope startupProbe(LoadProbe::Startup::Item);
   LoadProbe::Startup::Scope::bytes(LoadProbe::Startup::Item,sizeof(Item));
   assert(itemInstance!=size_t(-1));
@@ -43,7 +43,7 @@ Item::Item(World &owner, size_t itemInstance, Type type, const Tempest::Matrix4x
   hitem = owner.rules().createItem(*this,itemInstance,itemInstanceSymbol);
   setCount(1);
   // Mass and native inertia are fixed when physics is created. The default
-  // Vob transform is zero, so establish the final pose and scale first.
+  // PlacedObject transform is zero, so establish the final pose and scale first.
   setObjMatrix(initial);
 
   if(type!=T_Inventory) {
@@ -60,14 +60,14 @@ Item::Item(World &owner, size_t itemInstance, Type type, const Tempest::Matrix4x
   }
 
 Item::Item(World& owner, std::shared_ptr<ItemRecord> record, uint32_t instance)
-  :Vob(owner), hitem(std::move(record)), itemInstanceSymbol(instance), itemUid(owner.allocItemUid()) {
+  :PlacedObject(owner), hitem(std::move(record)), itemInstanceSymbol(instance), itemUid(owner.allocItemUid()) {
   owner.rules().attachItem(hitem,*this);
   setCount(1);
   setObjMatrix(Tempest::Matrix4x4::mkIdentity());
   }
 
 Item::Item(World &owner, Serialize &fin, Type type)
-  :Vob(owner) {
+  :PlacedObject(owner) {
   hitem = owner.rules().loadItem(fin,*this,itemInstanceSymbol);
   Tempest::Matrix4x4 mat;
   fin.read(amount);
@@ -75,23 +75,19 @@ Item::Item(World &owner, Serialize &fin, Type type)
   fin.read(mat);
   setLocalTransform(mat);
 
-  if(fin.version()>=58) {
-    uint64_t rawUid   = 0;
-    uint8_t  hasProps = 0;
-    fin.read(rawUid,hasProps);
-    if(rawUid!=0) {
-      itemUid = modkit::ItemUid{rawUid};
-      owner.observeItemUid(itemUid);
-      } else {
-      itemUid = owner.allocItemUid();
-      }
-    if(hasProps!=0) {
-      auto loaded = modkit::ItemInstanceProps::load(fin);
-      if(!loaded.empty())
-        instanceProps = std::make_unique<modkit::ItemInstanceProps>(std::move(loaded));
-      }
+  uint64_t rawUid   = 0;
+  uint8_t  hasProps = 0;
+  fin.read(rawUid,hasProps);
+  if(rawUid!=0) {
+    itemUid = modkit::ItemUid{rawUid};
+    owner.observeItemUid(itemUid);
     } else {
     itemUid = owner.allocItemUid();
+    }
+  if(hasProps!=0) {
+    auto loaded = modkit::ItemInstanceProps::load(fin);
+    if(!loaded.empty())
+      instanceProps = std::make_unique<modkit::ItemInstanceProps>(std::move(loaded));
     }
 
   if(type!=T_Inventory) {
@@ -111,11 +107,12 @@ Item::Item(World &owner, Serialize &fin, Type type)
   }
 
 Item::Item(Item &&it)
-  : Vob(it.world), hitem(std::move(it.hitem)),itemInstanceSymbol(it.itemInstanceSymbol),
+  : PlacedObject(it.world), hitem(std::move(it.hitem)),itemInstanceSymbol(it.itemInstanceSymbol),
     pos(it.pos),amount(it.amount),equipped(it.equipped),itSlot(it.itSlot),
     placedZenId(it.placedZenId),placedAllowed(it.placedAllowed),
     itemUid(it.itemUid),entId(it.entId),instanceProps(std::move(it.instanceProps)),
     proto(it.proto),visual(std::move(it.visual)) {
+  placement = std::move(it.placement);
   it.itemUid = {};
   it.entId   = {};
   world.rules().attachItem(hitem,*this);
@@ -193,6 +190,11 @@ bool Item::canStackWith(const Item& other) const {
   if(clsId()!=other.clsId())
     return false;
   return modkit::ItemInstanceProps::canStack(instanceProps.get(),other.instanceProps.get());
+  }
+
+void Item::bindPhysicsEntity() {
+  if(isDynamic() && entityId())
+    physic.bindEntity(std::string(world.name())+"/runtime/"+std::to_string(entityId().raw));
   }
 
 void Item::savePhysics(Serialize& fout) const {
@@ -321,6 +323,7 @@ void Item::setPhysicsEnable(const ProtoMesh* mesh) {
   physic = p.addDynamicObj(transform(),b,physicsMaterial(hitem->material),
                            mesh,hitem->visual,Settings::physicsFlags().itemHulls);
   physic.setItem(this);
+  bindPhysicsEntity();
   if(isPlacedItem() && isDynamic())
     world.onPlacedItemPhysicsEnabled(*this);
   }

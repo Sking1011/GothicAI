@@ -6,6 +6,7 @@
 #include "game/gamesession.h"
 #include "game/savegameheader.h"
 #include "game/serialize.h"
+#include "game/physicssave.h"
 #include "gothic.h"
 #include "resources.h"
 #include "world/objects/item.h"
@@ -103,7 +104,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kPlacedItemsMagic  = 0x314c4950u;
-constexpr uint16_t kPlacedItemsSchema = 1u;
+constexpr uint16_t kPlacedItemsSchema = 2u;
 
 int failCount = 0;
 
@@ -238,14 +239,13 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-asset::VItem makeVItem(uint32_t zenId, std::string_view instance, float x, float y, float z) {
-  asset::VItem vob;
-  vob.type     = asset::VirtualObjectType::oCItem;
-  vob.id       = zenId;
-  vob.instance = std::string(instance);
-  vob.position = asset::Vec3{x, y, z};
-  vob.rotation = asset::Mat3::identity();
-  return vob;
+Item* placeItem(World& world,uint32_t handle,std::string_view instance,float x,float y,float z) {
+  WorldEntities::SceneEntry row;
+  row.role=WorldEntities::Role::Pickup;
+  row.handle=handle;
+  row.placement=WorldEntities::Key::placed(world.name(),"fixture",std::to_string(handle));
+  row.position=asset::Vec3{x,y,z};
+  return world.addItem(row,WorldEntities::Pickup{std::string(instance)});
   }
 
 struct PlacedPair final {
@@ -267,7 +267,7 @@ std::vector<uint8_t> buildPlacedItemsArchive(std::string_view entryWorld,
     fout.setEntry("worlds/", entryWorld, "/placed-items");
     fout.write(magic, schema, headerWorld, total, count);
     for(const auto& p : pairs)
-      fout.write(p.index, p.zenId);
+      fout.write(p.index, WorldEntities::Key::placed(entryWorld,"fixture",std::to_string(p.zenId)).path);
   }
   return out;
   }
@@ -436,7 +436,7 @@ void populateSyntheticPlacedWorld(World& world, size_t count, uint32_t baseZenId
     const std::string_view inst = (i % 2 == 0) ? "empty_game:traveler_blade" : "empty_game:meadow_herb";
     const float            x    = 100.f + float(i % 64) * 35.f;
     const float            z    = 100.f + float(i / 64) * 35.f;
-    Item*                  it   = world.addItem(makeVItem(baseZenId + uint32_t(i), inst, x, 50.f, z));
+    Item*                  it   = placeItem(world,baseZenId + uint32_t(i), inst, x, 50.f, z);
     CHECK(it != nullptr);
     if(it == nullptr)
       return;
@@ -451,7 +451,6 @@ void reloadWorldFromSave(World& world, const std::vector<uint8_t>& saveBytes) {
   Serialize          fin(reader);
   const auto         hdr = SaveGameHeader::load(fin, nullptr);
   CHECK(hdr.isCompatible());
-  fin.setGlobalVersion(hdr.version);
   world.load(fin);
   }
 
@@ -465,7 +464,7 @@ void testEndToEndSaveLoadParity(Gothic& gothic) {
       const std::string_view inst  = (i % 2 == 0) ? "empty_game:traveler_blade" : "empty_game:meadow_herb";
       const float            x     = 120.f + float(i) * 40.f;
       const float            z     = float(i % 4) * 40.f;
-      Item*                  it    = w.addItem(makeVItem(zenId, inst, x, 50.f, z));
+      Item*                  it    = placeItem(w,zenId, inst, x, 50.f, z);
       CHECK(it != nullptr);
       }
     auto& placed = WorldPlacedItemsLoadContract::placedItems(WorldPlacedItemsLoadContract::wobj(w));
@@ -680,7 +679,7 @@ void testCountZeroBehavior(Gothic& gothic) {
                                                    world->name(), total, 0u, {});
     checkRejectionParity(*world, badMagic0, "Invalid placed item save header", {}, true);
 
-    const auto badSchema0 = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, 2u,
+    const auto badSchema0 = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, 1u,
                                                     world->name(), total, 0u, {});
     checkRejectionParity(*world, badSchema0, "Invalid placed item save header", {}, true);
 
@@ -735,10 +734,10 @@ void testDuplicateAuthoredZenId(Gothic& gothic) {
     if(world == nullptr)
       return;
 
-    world->addItem(makeVItem(10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f));
-    world->addItem(makeVItem(777u, "empty_game:traveler_blade", 20.f, 50.f, 0.f));
-    world->addItem(makeVItem(20u, "empty_game:meadow_herb", 30.f, 50.f, 0.f));
-    world->addItem(makeVItem(777u, "empty_game:traveler_blade", 40.f, 50.f, 0.f));
+    placeItem(*world,10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f);
+    placeItem(*world,777u, "empty_game:traveler_blade", 20.f, 50.f, 0.f);
+    placeItem(*world,20u, "empty_game:meadow_herb", 30.f, 50.f, 0.f);
+    placeItem(*world,777u, "empty_game:traveler_blade", 40.f, 50.f, 0.f);
 
     auto& wo     = WorldPlacedItemsLoadContract::wobj(*world);
     auto& placed = WorldPlacedItemsLoadContract::placedItems(wo);
@@ -772,10 +771,10 @@ void testDuplicateAuthoredZenId(Gothic& gothic) {
     if(world == nullptr)
       return;
 
-    world->addItem(makeVItem(10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f));
-    world->addItem(makeVItem(777u, "empty_game:meadow_herb", 20.f, 50.f, 0.f));    // first: herb (mismatch!)
-    world->addItem(makeVItem(20u, "empty_game:meadow_herb", 30.f, 50.f, 0.f));
-    world->addItem(makeVItem(777u, "empty_game:traveler_blade", 40.f, 50.f, 0.f)); // second: blade (matches item 3)
+    placeItem(*world,10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f);
+    placeItem(*world,777u, "empty_game:meadow_herb", 20.f, 50.f, 0.f);    // first: herb (mismatch!)
+    placeItem(*world,20u, "empty_game:meadow_herb", 30.f, 50.f, 0.f);
+    placeItem(*world,777u, "empty_game:traveler_blade", 40.f, 50.f, 0.f); // second: blade (matches item 3)
 
     // Fail at iteration k = 0.
     {
@@ -805,7 +804,7 @@ void testDuplicateAuthoredZenId(Gothic& gothic) {
       const std::string_view inst = (i == 0 || (i % 2 == 0))
                                         ? "empty_game:traveler_blade"
                                         : "empty_game:meadow_herb";
-      world->addItem(makeVItem(888u, inst, float(i) * 10.f, 50.f, 0.f));
+      placeItem(*world,888u, inst, float(i) * 10.f, 50.f, 0.f);
       }
 
     auto& wo     = WorldPlacedItemsLoadContract::wobj(*world);
@@ -856,12 +855,12 @@ void testInvalidDataRejections(Gothic& gothic) {
     return;
 
   // Slots 0..5: alternating blade / herb.
-  world->addItem(makeVItem(10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f));
-  world->addItem(makeVItem(11u, "empty_game:meadow_herb", 20.f, 50.f, 0.f));
-  world->addItem(makeVItem(12u, "empty_game:traveler_blade", 30.f, 50.f, 0.f));
-  world->addItem(makeVItem(13u, "empty_game:meadow_herb", 40.f, 50.f, 0.f));
-  world->addItem(makeVItem(14u, "empty_game:traveler_blade", 50.f, 50.f, 0.f));
-  world->addItem(makeVItem(15u, "empty_game:meadow_herb", 60.f, 50.f, 0.f));
+  placeItem(*world,10u, "empty_game:traveler_blade", 10.f, 50.f, 0.f);
+  placeItem(*world,11u, "empty_game:meadow_herb", 20.f, 50.f, 0.f);
+  placeItem(*world,12u, "empty_game:traveler_blade", 30.f, 50.f, 0.f);
+  placeItem(*world,13u, "empty_game:meadow_herb", 40.f, 50.f, 0.f);
+  placeItem(*world,14u, "empty_game:traveler_blade", 50.f, 50.f, 0.f);
+  placeItem(*world,15u, "empty_game:meadow_herb", 60.f, 50.f, 0.f);
 
   auto& wo     = WorldPlacedItemsLoadContract::wobj(*world);
   auto& placed = WorldPlacedItemsLoadContract::placedItems(wo);
@@ -880,9 +879,9 @@ void testInvalidDataRejections(Gothic& gothic) {
                                                     world->name(), total, 1u, {{0u, 10u}});
     checkRejectionParity(*world, badSchema0, "Invalid placed item save header", {}, true);
 
-    const auto badSchema2 = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, 2u,
+    const auto badSchema1 = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, 1u,
                                                     world->name(), total, 1u, {{0u, 10u}});
-    checkRejectionParity(*world, badSchema2, "Invalid placed item save header", {}, true);
+    checkRejectionParity(*world, badSchema1, "Invalid placed item save header", {}, true);
 
     const auto badWorld = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, kPlacedItemsSchema,
                                                   "OTHERWORLD.ZEN", total, 1u, {{0u, 10u}});
@@ -994,9 +993,9 @@ void testInvalidDataRejections(Gothic& gothic) {
       Serialize          fout(writer);
       fout.setEntry("worlds/", world->name(), "/placed-items");
       fout.write(kPlacedItemsMagic, kPlacedItemsSchema, world->name(), total, uint32_t(3u));
-      fout.write(uint32_t(0u), uint32_t(10u));
-      fout.write(uint32_t(1u), uint32_t(11u));
-      fout.write(uint32_t(2u)); // missing zenId
+      fout.write(uint32_t(0u), WorldEntities::Key::placed(world->name(),"fixture",std::to_string(10u)).path);
+      fout.write(uint32_t(1u), WorldEntities::Key::placed(world->name(),"fixture",std::to_string(11u)).path);
+      fout.write(uint32_t(2u)); // missing placement key
     }
     checkRejectionParity(*world, eofHalfPair, "unable to read save-game file", kTwoPrefixLinks);
   }
@@ -1010,9 +1009,9 @@ void testBoundaryZenIds(Gothic& gothic) {
   if(world == nullptr)
     return;
 
-  world->addItem(makeVItem(0u, "empty_game:traveler_blade", 10.f, 50.f, 0.f));
-  world->addItem(makeVItem(42u, "empty_game:meadow_herb", 20.f, 50.f, 0.f));
-  world->addItem(makeVItem(uint32_t(-1), "empty_game:traveler_blade", 30.f, 50.f, 0.f));
+  placeItem(*world,0u, "empty_game:traveler_blade", 10.f, 50.f, 0.f);
+  placeItem(*world,42u, "empty_game:meadow_herb", 20.f, 50.f, 0.f);
+  placeItem(*world,uint32_t(-1), "empty_game:traveler_blade", 30.f, 50.f, 0.f);
 
   auto& wo     = WorldPlacedItemsLoadContract::wobj(*world);
   auto& placed = WorldPlacedItemsLoadContract::placedItems(wo);
@@ -1051,70 +1050,35 @@ void testBoundaryZenIds(Gothic& gothic) {
     checkRejectionParity(*world, dupMax, "Invalid placed item save identity", {{2u, 0u}});
   }
 
-  // Unknown rejection for zenId == 0 and zenId == uint32_t(-1) when absent.
+  // A matching transient handle cannot substitute for a missing placement key.
   {
-    placed[0].zenId = 100u; // 0 is absent, uint32_t(-1) is present at slot 2
+    placed[0].placement = "different/first";
     const auto unkZero = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, kPlacedItemsSchema,
                                                  world->name(), 3u, 1u, {{0u, 0u}});
     checkRejectionParity(*world, unkZero, "Unknown placed item save identity", {});
 
-    placed[0].zenId = 0u;
-    placed[2].zenId = 200u; // uint32_t(-1) is absent, 0 is present at slot 0
+    placed[0].placement = WorldEntities::Key::placed(world->name(),"fixture","0").path;
+    placed[2].placement = "different/last";
     const auto unkMax = buildPlacedItemsArchive(world->name(), kPlacedItemsMagic, kPlacedItemsSchema,
                                                 world->name(), 3u, 1u, {{2u, uint32_t(-1)}});
     checkRejectionParity(*world, unkMax, "Unknown placed item save identity", {});
   }
   }
 
-// 7. Legacy branch untouched (archive without /placed-items).
-void testLegacyBranchUntouched(Gothic& gothic) {
-  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
-  auto* world  = session->world();
-  CHECK(world != nullptr);
-  if(world == nullptr)
-    return;
-
-  Item* it0 = world->addItem(makeVItem(10u, "empty_game:traveler_blade", 100.f, 50.f, 100.f));
-  Item* it1 = world->addItem(makeVItem(11u, "empty_game:traveler_blade", 200.f, 50.f, 100.f));
-  Item* it2 = world->addItem(makeVItem(12u, "empty_game:meadow_herb", 300.f, 50.f, 100.f));
-  Item* it3 = world->addItem(makeVItem(13u, "empty_game:meadow_herb", 400.f, 50.f, 100.f));
-  CHECK(it0 != nullptr && it1 != nullptr && it2 != nullptr && it3 != nullptr);
-  if(it0 == nullptr || it1 == nullptr || it2 == nullptr || it3 == nullptr)
-    return;
-
-  auto& wo     = WorldPlacedItemsLoadContract::wobj(*world);
-  auto& placed = WorldPlacedItemsLoadContract::placedItems(wo);
-  placed[0].validation.enabled = true;
-  placed[2].validation.enabled = false;
-
-  // Move item 1 so samePose fails, and mismatch slot 3 instance so class check fails.
-  it1->setPosition(250.f, 50.f, 100.f);
-  placed[3].instance = it0->clsId();
-
-  // Archive without /placed-items entry.
-  std::vector<uint8_t> legacyArchive;
+// 7. A missing placement table cannot establish item identity.
+void testMissingPlacements(Gothic& gothic) {
+  GameSession session("meadow.zen", gothic.createStandaloneRules());
+  auto& world = *session.world();
+  std::vector<uint8_t> archive;
   {
-    Tempest::MemWriter writer(legacyArchive);
-    Serialize          fout(writer);
-    fout.setEntry("worlds/", world->name(), "/dummy");
+    Tempest::MemWriter writer(archive);
+    Serialize fout(writer);
+    fout.setEntry("worlds/", world.name(), "/dummy");
     fout.write(uint32_t(1u));
   }
-
-  const LoadOutcome indexed = runPlacedLoadOnce(*world, legacyArchive, false);
-  const LoadOutcome linear  = runPlacedLoadOnce(*world, legacyArchive, true);
-
-  CHECK(!indexed.threw);
-  CHECK(!linear.threw);
-  CHECK(indexed.probe.indexBuilds == 0);
-  CHECK(indexed.probe.indexBytes == 0);
-  CHECK(!indexed.snapshot.cellsDirty);
-  CHECK(!linear.snapshot.cellsDirty);
-  CHECK(indexed.snapshot.placedItemIndices == linear.snapshot.placedItemIndices);
-  CHECK(indexed.snapshot.placedItemIndices[0] == 0);
-  CHECK(indexed.snapshot.placedItemIndices[1] == -1);
-  CHECK(indexed.snapshot.placedItemIndices[2] == 2);
-  CHECK(indexed.snapshot.placedItemIndices[3] == -1);
-  CHECK(indexed.snapshot.itemAllowed[2] == false);
+  const auto result = runPlacedLoadOnce(world, archive, false);
+  CHECK(result.threw && result.what == "Missing placed item state");
+  CHECK(result.probe.indexBuilds == 0);
   }
 
 // 8. Zero lingering probe/bypass state.
@@ -1306,7 +1270,6 @@ void runPairedBench(Gothic& gothic, const char* label, size_t authoredM, size_t 
     Serialize          fin(reader);
     const auto         hdr = SaveGameHeader::load(fin, nullptr);
     CHECK(hdr.isCompatible());
-    fin.setGlobalVersion(hdr.version);
     const auto t0 = Clock::now();
     w.load(fin);
     const auto t1 = Clock::now();
@@ -1416,7 +1379,7 @@ int main() {
     testDuplicateAuthoredZenId(gothic);
     testInvalidDataRejections(gothic);
     testBoundaryZenIds(gothic);
-    testLegacyBranchUntouched(gothic);
+    testMissingPlacements(gothic);
     testZeroLingeringState(gothic);
 
     runPairedBench(gothic, "count_zero", 1000u, 0u, 50u, 15u);

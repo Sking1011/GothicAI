@@ -526,7 +526,7 @@ def sender_save(root: Path) -> tuple[str | None, str | None]:
         )
         if common.returncode != 0:
             raise RuntimeError("cannot resolve the default SAVE path from git")
-        path = Path(common.stdout.strip()).parent / "save_slot_1.sav"
+        path = Path(common.stdout.strip()).parent / "world-components" / "save_slot_1.sav"
     path = path.resolve()
     if not path.is_file():
         raise RuntimeError(f"Missing SAVE: {path} (use SAVE= for the documented new-game mode)")

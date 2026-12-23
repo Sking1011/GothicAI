@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/world.schema.json",
+  "title": "GothicAI WorldPack: ai/world.json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "game_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "setting_en": {
+      "type": "string"
+    },
+    "setting_ru": {
+      "type": "string"
+    },
+    "hero_intro_en": {
+      "type": "string"
+    },
+    "hero_intro_ru": {
+      "type": "string"
+    },
+    "resident_fallback_en": {
+      "type": "string"
+    },
+    "resident_fallback_ru": {
+      "type": "string"
+    },
+    "world_boundary_en": {
+      "type": "string"
+    },
+    "world_boundary_ru": {
+      "type": "string"
+    },
+    "is_gothic_default": {
+      "type": "boolean"
+    }
+  }
+}

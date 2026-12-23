@@ -39,15 +39,13 @@ Vec3 World::physicsFocus() const {
   }
 
 void World::prepareTeleport(const WayPoint& to,int32_t mana) {
-  if(teleporting() || !npcPlayer || !validPosition(to.position()))
+  if(transfer.phase!=Transfer::Idle || !npcPlayer || !npcPlayer->entityId() || !validPosition(to.position()))
     return;
-  if(transfer.phase==Transfer::Idle) {
-    transfer.id=nextTransfer++;
-    transfer.phase=Transfer::Preparing;
-    transfer.spell=true;
-    }
+  transfer.begin(npcPlayer->entityId(),nextTransfer);
+  transfer.phase=Transfer::Preparing;
+  transfer.spell=true;
   transfer.destination=to.position();
-  transfer.mana+=std::max(0,mana);
+  transfer.mana=std::max(0,mana);
   if(wdynamic->movingTerrain())
     wdynamic->terrainWindow().prepare(targetArea(transfer.destination));
   }
@@ -62,12 +60,14 @@ void World::cancelTeleport() {
 
 bool World::teleportPlayer(const WayPoint& to,bool spell) {
   auto* hero=npcPlayer;
-  if(!hero || teleporting() || hero->isDown() || !validPosition(to.position()))
+  if(!hero || !hero->entityId() || teleporting() || hero->isDown() || !validPosition(to.position()))
     return false;
-  if(!spell && transfer.phase==Transfer::Preparing)
-    return false;
-  if(!transfer.id)
-    transfer.id=nextTransfer++;
+  if(transfer.phase==Transfer::Preparing) {
+    if(!spell || !transfer.owns(hero->entityId()) || transfer.destination!=to.position())
+      return false;
+    }
+  else
+    transfer.begin(hero->entityId(),nextTransfer);
   transfer.source=hero->position();
   transfer.sourceYaw=hero->rotation();
   transfer.destination=to.position();
@@ -83,13 +83,13 @@ bool World::teleportPlayer(const WayPoint& to,bool spell) {
   }
 
 void World::spentTeleportScroll(std::string_view symbol) {
-  if(transfer.phase==Transfer::Travelling && transfer.spell)
+  if(transfer.phase==Transfer::Travelling && transfer.spell && transfer.scroll.empty())
     transfer.scroll=symbol;
   }
 
 void World::detachTraveller() {
-  if(!npcPlayer)
-    throw std::runtime_error("teleport save has no player");
+  if(!npcPlayer || !transfer.owns(npcPlayer->entityId()))
+    throw std::runtime_error("teleport has no matching player");
   auto& hero=*npcPlayer;
   hero.setTarget(nullptr);
   hero.clearNearestEnemy();
@@ -112,7 +112,7 @@ void World::detachTraveller() {
   }
 
 bool World::landingPosition(Vec3& at) {
-  if(!validPosition(at) || !wdynamic->terrainReady(at,at,100.f))
+  if(!validPosition(at) || !wdynamic->terrainReady(at,at,NpcSimTiers::PhysicsRadius))
     return false;
   // Movement's landRay deliberately discards object normals for sliding.
   // A fixed VOB or a kinematic platform can also support the traveller.
@@ -150,8 +150,10 @@ bool World::canTeleportImmediately(const Vec3& at) {
 void World::tickTeleport() {
   if(transfer.phase==Transfer::Idle)
     return;
+  if(!npcPlayer || !transfer.owns(npcPlayer->entityId()))
+    throw std::runtime_error("teleport actor changed");
   if(transfer.phase==Transfer::Preparing) {
-    if(!npcPlayer || !npcPlayer->isCasting())
+    if(!npcPlayer->isCasting())
       cancelTeleport();
     else if(wdynamic->movingTerrain())
       wdynamic->terrainWindow().prepare(targetArea(transfer.destination));
@@ -267,27 +269,35 @@ void World::tickTeleport() {
   }
 
 void World::saveTeleport(Serialize& out) {
+  out.setEntry("worlds/",wname,"/teleport");
+  out.write(uint8_t(2),nextTransfer,uint8_t(transfer.phase));
   if(transfer.phase==Transfer::Idle)
     return;
-  out.setEntry("worlds/",wname,"/teleport");
-  out.write(uint8_t(1),uint8_t(transfer.phase),transfer.id,transfer.source,transfer.destination,
+  if(!npcPlayer || !transfer.owns(npcPlayer->entityId()))
+    throw std::runtime_error("cannot save teleport for another actor");
+  out.write(transfer.actor.raw,transfer.id,transfer.source,transfer.destination,
             transfer.yaw,transfer.sourceYaw,transfer.mana,transfer.scroll,transfer.spell);
   }
 
 void World::loadTeleport(Serialize& in) {
-  transfer={};
   if(!in.setEntry("worlds/",wname,"/teleport"))
-    return;
+    throw std::runtime_error("missing teleport component");
   uint8_t version=0,phase=0;
-  in.read(version,phase);
-  if(version!=1 || phase<Transfer::Preparing || phase>Transfer::Returning)
-    throw std::runtime_error("unsupported teleport save");
-  in.read(transfer.id,transfer.source,transfer.destination,transfer.yaw,transfer.sourceYaw,
-          transfer.mana,transfer.scroll,transfer.spell);
-  if(!transfer.id || transfer.id==UINT64_MAX || transfer.mana<0 ||
-     !validPosition(transfer.source) || !validPosition(transfer.destination) ||
-     !std::isfinite(transfer.yaw) || !std::isfinite(transfer.sourceYaw))
-    throw std::runtime_error("invalid teleport save");
-  transfer.phase=Transfer::Phase(phase);
-  nextTransfer=transfer.id+1;
+  uint64_t next=0;
+  in.read(version,next,phase);
+  if(version!=2 || !next || phase>Transfer::Returning)
+    throw std::runtime_error("invalid teleport header");
+  Transfer saved;
+  if(phase!=Transfer::Idle) {
+    in.read(saved.actor.raw,saved.id,saved.source,saved.destination,saved.yaw,saved.sourceYaw,
+            saved.mana,saved.scroll,saved.spell);
+    if(!saved.actor || !saved.id || saved.id!=next-1 || saved.mana<0 ||
+       (!saved.spell && (saved.mana || !saved.scroll.empty() || phase==Transfer::Preparing)) ||
+       !validPosition(saved.source) || !validPosition(saved.destination) ||
+       !std::isfinite(saved.yaw) || !std::isfinite(saved.sourceYaw))
+      throw std::runtime_error("invalid teleport component");
+    saved.phase=Transfer::Phase(phase);
+    }
+  transfer=std::move(saved);
+  nextTransfer=next;
   }

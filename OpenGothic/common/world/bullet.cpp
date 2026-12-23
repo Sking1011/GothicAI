@@ -57,28 +57,30 @@ Bullet::Bullet(World& owner, const Item& itm, const Vec3& pos)
 
 Bullet::Bullet(World& owner,Serialize& in)
   :Bullet(owner,Item(owner,savedProjectileItem(owner,in),Item::T_Inventory),Vec3()) {
-  Npc* source=nullptr;
-  Npc* target=nullptr;
+  modkit::EntityId shooter,aim,dodger;
   Vec3 pos,dir;
   float length=0,range=0;
   uint32_t hits=0;
   bool detached=false;
-  in.read(source,target,passedDodger,pos,dir,length,range,hits,dmg.val,hitCh,precise,drawK,landed,spellPhysicsApplied,
-          detached,elapsed,flightMs,aimed,aimPosition,aimContact,aimZone);
+  in.read(shooter.raw,aim.raw,dodger.raw,pos,dir,length,range,hits,dmg.val,hitCh,precise,drawK,landed,spellPhysicsApplied,
+          detached,elapsed,flightMs,aimed,aimPosition,aimContact,aimZone,clearSpellPath);
   if(!std::isfinite(pos.quadLength()) || !std::isfinite(dir.quadLength()) || !std::isfinite(length) ||
      !std::isfinite(range) || !std::isfinite(elapsed) || !std::isfinite(flightMs) || hits>3 ||
-     !std::isfinite(aimPosition.quadLength()) || !std::isfinite(aimContact.quadLength()) ||
+     !std::isfinite(clearSpellPath) || clearSpellPath<0 || clearSpellPath>10000.f ||
+     (!isSpell() && clearSpellPath!=0) || !std::isfinite(aimPosition.quadLength()) || !std::isfinite(aimContact.quadLength()) ||
      aimZone>HitZones::Limb || length<0 || length>10000 || elapsed<0 || elapsed>flightMs)
     throw std::runtime_error("Invalid projectile flight");
-  // A removed shooter has no NPC index. Consume the entire record above,
-  // then discard it before either a launch or an impact can use that NPC.
+  // A removed shooter no longer owns a shot. Never bind to the actor that
+  // replaced it in the active array.
+  auto* source=owner.activeActor(shooter);
   if(!source) {
     flg=Stopped;
     return;
     }
   setOrigin(source);
   intended.reset();
-  if(target)
+  passedDodger=owner.activeActor(dodger);
+  if(auto* target=owner.activeActor(aim))
     intended=target->handlePtr();
   setPosition(pos);
   setDirection(dir);
@@ -100,10 +102,15 @@ Bullet::Bullet(World& owner,Serialize& in)
   }
 
 void Bullet::save(Serialize& out) const {
-  out.write(std::string(wrld->rules().symbolName(itemClass)),ow,destination(),passedDodger,
+  // A projectile can outlive the shooter or the last actor that dodged it.
+  const auto id=[this](const Npc* npc) {
+    const auto* active=wrld->npcById(wrld->npcId(npc));
+    return active ? active->entityId().raw : uint64_t(0);
+    };
+  out.write(std::string(wrld->rules().symbolName(itemClass)),id(ow),id(destination()),id(passedDodger),
             position(),direction(),pathLength(),obj->targetRange(),uint32_t(obj->hitCount()),
             dmg.val,hitCh,precise,drawK,landed,spellPhysicsApplied,bool(remote),elapsed,flightMs,aimed,
-            aimPosition,aimContact,aimZone);
+            aimPosition,aimContact,aimZone,clearSpellPath);
   }
 
 Npc* Bullet::destination() const {
@@ -233,9 +240,15 @@ void Bullet::updateStreaming(const Vec3& focus,uint64_t dt) {
     onStop();
     return;
     }
-  if(until>0 && (!world.terrainReady(start,end) || world.rayStatic(start,end).hasCol)) {
-    onStop();
-    return;
+  if(until>0) {
+    // When the previous window has been evicted, a straight spell can
+    // finish only the part of its path verified while the caster was near.
+    const bool clear=world.terrainReady(start,end) ? !world.rayStatic(start,end).hasCol :
+                     clearSpellPath>0 && pathLength()+until*obj->speed()<=clearSpellPath+0.1f;
+    if(!clear) {
+      onStop();
+      return;
+      }
     }
   obj->addPathLen(until*obj->speed());
   setPosition(end);
@@ -326,8 +339,24 @@ void Bullet::forgetTarget(const Npc& npc) {
   }
 
 void Bullet::setTarget(const Npc* n) {
-  if(wrld->npcPhysicsStreaming() && n)
+  if(wrld->npcPhysicsStreaming() && n) {
     intended=n->handlePtr();
+    clearSpellPath=0;
+    if(isSpell() && wrld->physic()->movingTerrain()) {
+      // The target may be standing on a different floor. Check the actual
+      // launch ray through its horizontal position, not a ray to its feet.
+      const auto from=position(), v=direction(), delta=n->collosionCenter()-from;
+      const float horizontal=v.x*v.x+v.z*v.z;
+      if(horizontal>1.e-8f) {
+        const float t=(delta.x*v.x+delta.z*v.z)/horizontal;
+        const float distance=t*obj->speed();
+        const auto to=from+v*t;
+        if(t>0 && distance<=10000.f && wrld->physic()->terrainReady(from,to) &&
+           !wrld->physic()->rayStatic(from,to).hasCol)
+          clearSpellPath=distance;
+        }
+      }
+    }
   vfx.setTarget(n);
   }
 

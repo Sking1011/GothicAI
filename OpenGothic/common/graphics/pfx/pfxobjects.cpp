@@ -526,25 +526,23 @@ PfxBucket& PfxObjects::getBucket(const ParticleFx &decl) {
   return bucket.back();
   }
 
-PfxBucket& PfxObjects::getBucket(const Material& mat, const asset::VirtualObject& vob) {
-  Tempest::Vec2 dimension {};
-  if(auto decal = dynamic_cast<const asset::VisualDecal*>(vob.visual.get()))
-    dimension = Tempest::Vec2{decal->dimension.x, decal->dimension.y};
+PfxBucket& PfxObjects::getBucket(const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias) {
+  const Tempest::Vec2 dimension{decal.dimension.x,decal.dimension.y};
 
   for(auto& i:spriteEmit)
     if(i.pfx->visMaterial==mat &&
-       i.visualCamAlign==vob.sprite_camera_facing_mode &&
-       i.zBias==vob.bias &&
+       i.visualCamAlign==facing &&
+       i.zBias==bias &&
        i.decalDim==dimension) {
       return getBucket(*i.pfx);
       }
   spriteEmit.emplace_back();
   auto& e = spriteEmit.back();
 
-  e.visualCamAlign = vob.sprite_camera_facing_mode;
-  e.zBias          = vob.bias;
+  e.visualCamAlign = facing;
+  e.zBias          = bias;
   e.decalDim       = dimension;
-  e.pfx.reset(new ParticleFx(mat,vob));
+  e.pfx.reset(new ParticleFx(mat,decal,facing,bias));
   return getBucket(*e.pfx);
   }
 

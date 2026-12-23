@@ -265,7 +265,7 @@ class ModGameRules final : public GameRules {
     void savePerc(Serialize& fout) const;
     void loadPerc(Serialize& fin);
     void saveQuests(Serialize& fout);
-    void loadQuests(Serialize& fin, ModStateStore& store);
+    void loadQuests(Serialize& fin);
     void saveEffectState(Serialize& fout) const;
     void loadEffectState(Serialize& fin);
     void saveRulesState(Serialize& fout) const;

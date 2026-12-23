@@ -73,6 +73,7 @@ class ChunkResidency {
     State desired(size_t index) const { return states.at(index); }
     State desired(ChunkId id) const;
     State desired(ChunkId id, State previous) const;
+    State cameraDesired(ChunkId id, State previous) const;
     // Returns size_t(-1) for cells without a landscape entry.
     size_t indexOf(ChunkId id) const;
     uint32_t textureDistance(ChunkId id) const;
