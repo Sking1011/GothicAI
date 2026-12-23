@@ -1,13 +1,14 @@
 """Run-local settings, startup guards, and fake-game process lifecycle."""
 import configparser
 import os
-import shlex
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from shell_tools import bash_executable, path_with_python3
+
+BASH = bash_executable()
 SCRIPT = Path(__file__).resolve().parents[1] / "e2e.sh"
 
 
@@ -21,32 +22,20 @@ class GameExitTests(unittest.TestCase):
             root = Path(temp)
             (root / "server.log").write_text(
                 "INFO scenario m0: checks started\n" if checks_started else "")
-            game = root / "game.py"
-            game.write_text('''
-import os
-from pathlib import Path
-import signal
-import sys
-import time
-
-root = Path(os.environ["LOG_DIR"])
-mode = sys.argv[1]
-if mode == "cleanup":
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-(root / "game.ready").touch()
-while not (root / "game.go").exists():
-    time.sleep(0.01)
-if mode == "kill":
-    os.kill(os.getpid(), signal.SIGKILL)
-elif mode == "term":
-    os.kill(os.getpid(), signal.SIGTERM)
-elif mode == "failure":
-    sys.exit(3)
-elif mode == "exited":
-    sys.exit(0)
-while True:
-    time.sleep(1)
-''')
+            # Run the child in Bash so the monitor and the game use the same
+            # signal semantics, including under Git Bash on Windows.
+            (root / "game.sh").write_text("""
+if [[ "$1" == cleanup ]]; then trap '' TERM; fi
+touch "$LOG_DIR/game.ready"
+until [[ -f "$LOG_DIR/game.go" ]]; do sleep 0.01; done
+case "$1" in
+    kill) kill -KILL "$$" ;;
+    term) kill -TERM "$$" ;;
+    failure) exit 3 ;;
+    exited) exit 0 ;;
+    cleanup) exec sleep 10 ;;
+esac
+""", encoding="utf-8", newline="\n")
             harness = '\n'.join([
                 "set -euo pipefail",
                 "GAME= ASR_PID= TTS_PID= SCENARIO=m0 TIMEOUT=20",
@@ -54,7 +43,7 @@ while True:
                 "sleep() { command sleep 0.01; }",
                 lifecycle,
                 "trap cleanup EXIT",
-                f"{shlex.quote(sys.executable)} {shlex.quote(str(game))} {shlex.quote(mode)} &",
+                '"$BASH" "$LOG_DIR/game.sh" "$GAME_MODE" &',
                 "GAME=$!",
                 'until [[ -f "$LOG_DIR/game.ready" ]]; do sleep 0.01; done',
                 'touch "$LOG_DIR/game.go"',
@@ -66,8 +55,8 @@ while True:
             else:
                 harness += '\ncommand sleep 10 & SRV=$!'
             done = subprocess.run(
-                ["bash", "-c", harness + '\n' + monitor + '\nexit "$rc"'],
-                env=dict(os.environ, LOG_DIR=str(root)), check=False,
+                [BASH, "-c", harness + '\n' + monitor + '\nexit "$rc"'],
+                env=dict(os.environ, LOG_DIR=root.as_posix(), GAME_MODE=mode), check=False,
                 capture_output=True, text=True, timeout=5)
             return done
 
@@ -131,7 +120,7 @@ sleep() { printf 'sleep %s\n' "$1" >> "$CALLS"; }
                 with self.subTest(platform=platform, process=process), tempfile.TemporaryDirectory() as temp:
                     calls = Path(temp) / "calls"
                     done = subprocess.run(
-                        ["bash", "-ec", harness + guard + "echo ready"],
+                        [BASH, "-ec", harness + guard + "echo ready"],
                         check=False,
                         env=dict(os.environ, TEST_PLATFORM=platform, BUSY_PROCESS=process,
                                  CALLS=str(calls), SEEN=str(Path(temp) / "seen")),
@@ -153,9 +142,9 @@ class SpeechQuotaTests(unittest.TestCase):
                 uv = root / "uv"
                 uv.write_text('#!/bin/sh\ntouch "$LOG_DIR/uv-started"\nexit 90\n')
                 uv.chmod(0o755)
-                env = {"PATH": f"{root}:{os.environ['PATH']}", "SCENARIO": "tts", "TIMEOUT": "1",
+                env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "SCENARIO": "tts", "TIMEOUT": "1",
                        "SAVE": "", "LOG_DIR": temp, "ASR": "fake", "TTS": provider}
-                done = subprocess.run(["bash", str(SCRIPT)], check=False, env=env,
+                done = subprocess.run([BASH, str(SCRIPT)], check=False, env=env,
                                       capture_output=True, text=True, timeout=5)
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertIn("use TTS=fake, or set PAID_TTS=1", done.stderr)
@@ -175,12 +164,12 @@ class SoakControlTests(unittest.TestCase):
                 uv = root / "uv"
                 uv.write_text('#!/bin/sh\nprintf \'%s\\n\' "$@"\n')
                 uv.chmod(0o755)
-                env = {"PATH": f"{root}:{os.environ['PATH']}", "ROOT": str(root), "LOG_DIR": str(root),
+                env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "ROOT": str(root), "LOG_DIR": str(root),
                        "PORT": "47827", "SCENARIO": "graph"}
                 if llm is not None:
                     env["LLM"] = llm
                 done = subprocess.run(
-                    ["bash", "-euc", selection + '\nVOICE_ARGS=(--no-voice) TTS_ARGS=(--no-tts) '
+                    [BASH, "-euc", selection + '\nVOICE_ARGS=(--no-voice) TTS_ARGS=(--no-tts) '
                      'BRAIN_ARGS=(--no-brain) QUICK_ARGS=(--no-quick) SVM_ARGS=() FEAT_ARGS=()\n'
                      + launch + '\nwait "$SRV"'],
                     check=False, env=env, capture_output=True, text=True, timeout=5,
@@ -189,7 +178,7 @@ class SoakControlTests(unittest.TestCase):
                 args = (root / "server.log").read_text().splitlines()
                 self.assertEqual(args[args.index("--llm") + 1], llm or "auto")
         rejected = subprocess.run(
-            ["bash", "-euc", selection], check=False,
+            [BASH, "-euc", selection], check=False,
             env={"PATH": os.environ["PATH"], "SCENARIO": "graph", "LLM": "fake"},
             capture_output=True, text=True, timeout=5,
         )
@@ -238,7 +227,7 @@ class SoakControlTests(unittest.TestCase):
                 if policy is not None:
                     env["GOTHIC_BODY_POLICY"] = policy
                 result = subprocess.run(
-                    ["bash", "-euc", selection + '\nprintf "%s" "${BODY_ARGS[@]}"'],
+                    [BASH, "-euc", selection + '\nprintf "%s" "${BODY_ARGS[@]}"'],
                     check=False,
                     capture_output=True, text=True, timeout=5, env=env,
                 )
@@ -271,14 +260,14 @@ class RunDefaultsTests(unittest.TestCase):
                 uv.write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$TEST_CALLS"\ncat >/dev/null\n'
                               'case "$4" in errand) echo "1500 1" ;; check_walk) echo "240 0" ;; esac\n')
                 uv.chmod(0o755)
-                env = {"PATH": f"{root}:{os.environ['PATH']}", "ROOT": str(root), "SCENARIO": scenario,
+                env = {"PATH": os.pathsep.join((str(root), os.environ["PATH"])), "ROOT": str(root), "SCENARIO": scenario,
                        "TEST_CALLS": str(root / "calls"), **options}
                 done = subprocess.run(
-                    ["bash", "-euc", selection + '\nprintf "%s|%s" "$TIMEOUT" "${SAVE-<unset>}"'],
+                    [BASH, "-euc", selection + '\nprintf "%s|%s" "$TIMEOUT" "${SAVE-<unset>}"'],
                     check=False, env=env, capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(done.returncode, 0, done.stderr)
-                expected = "<unset>" if save is None else str(root / save) if save == "save_slot_1.sav" else save
+                expected = "<unset>" if save is None else (root / save).as_posix() if save == "save_slot_1.sav" else save
                 self.assertEqual(done.stdout, f"{timeout}|{expected}")
                 calls = (root / "calls").read_text().splitlines() if (root / "calls").exists() else []
                 self.assertEqual(calls, [f"run python - {scenario}"] if queried else [])
@@ -297,7 +286,8 @@ class SoakVideoTests(unittest.TestCase):
             if cached:
                 runtime = home / "gothic-ai/engine-cache" / ("a" * 64) / "Gothic2Notr"
                 runtime.parent.mkdir(parents=True)
-                runtime.write_text("#!/bin/sh\nexit 0\n")
+                # Git Bash infers executability from the shebang on NTFS.
+                runtime.write_text("#!/bin/sh\nexit 0\n" if executable else "data\n", newline="\n")
                 runtime.chmod(0o755 if executable else 0o644)
                 game = run / "game.sh"
                 game.write_text('#!/bin/bash\nexec "$RYZEN_GAME_BIN" "$@" -window\n')
@@ -313,9 +303,11 @@ class SoakVideoTests(unittest.TestCase):
                        GQ_PROFILE=profile)
             env.pop("RYZEN_GAME_BIN", None)
             if runtime is not None:
-                env["RYZEN_GAME_BIN"] = str(runtime)
+                # Git Bash converts HOME to a Unix path at startup.
+                env["CACHE_ENTRY"] = runtime.relative_to(home).as_posix()
+                block = 'export RYZEN_GAME_BIN="$HOME/$CACHE_ENTRY"\n' + block
             done = subprocess.run(
-                ["bash", "-euc", block + '\nprintf "%s\\n" "${GAME_ENV[@]}"'],
+                [BASH, "-euc", block + '\nprintf "%s\\n" "${GAME_ENV[@]}"'],
                 check=False, env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual(done.returncode, 0, done.stderr)
             return done.stdout.splitlines()
@@ -368,9 +360,10 @@ class RunSettingsTests(unittest.TestCase):
             for name in ("E2E_MAX_FPS", "CHARACTER_VIRTUAL", "NPC_CHARACTER_VIRTUAL",
                          "MONSTER_CHARACTER_VIRTUAL", "GOTHIC_TTS_RECORD", "OPENGOTHIC_FPS_LOG"):
                 env.pop(name, None)
-            env.update(LOG_DIR=str(log_dir), GOTHIC_DIR=str(game_dir), SCENARIO=scenario)
+            env.update(LOG_DIR=str(log_dir), GOTHIC_DIR=str(game_dir), SCENARIO=scenario,
+                       PATH=path_with_python3(root))
             env.update(options or {})
-            done = subprocess.run(["bash", "-euc", block], check=False, env=env, capture_output=True,
+            done = subprocess.run([BASH, "-euc", block], check=False, env=env, capture_output=True,
                                   text=True, timeout=5)
             ini = configparser.ConfigParser(interpolation=None)
             ini.read(ini_path)
@@ -481,7 +474,7 @@ class RyzenOptionForwardingTests(unittest.TestCase):
         source = SCRIPT.with_name("ryzen.sh").read_text()
         block = source[source.index("# Carry e2e options"):source.index('if [[ "$ACTION" == e2e &&')]
         done = subprocess.run(
-            ["bash", "-euc", 'ENV_ARGS=()\n' + block + 'printf \'%s\\n\' "${ENV_ARGS[@]}"'],
+            [BASH, "-euc", 'ENV_ARGS=()\n' + block + 'printf \'%s\\n\' "${ENV_ARGS[@]}"'],
             check=False, env={"PATH": os.environ["PATH"], "E2E_MAX_FPS": "0"},
             capture_output=True, text=True, timeout=5)
         self.assertEqual(done.returncode, 0, done.stderr)

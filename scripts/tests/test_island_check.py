@@ -4,10 +4,13 @@ import gzip
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from shell_tools import bash_executable, path_with_python3
 
 SPEC = importlib.util.spec_from_file_location('island_check', Path(__file__).resolve().parents[1] / 'island_check.py')
 check = importlib.util.module_from_spec(SPEC)
@@ -171,6 +174,7 @@ def test_remote_build_exit_codes(tmp_path, failure, expected):
     (state / 'source/scripts/ryzen-build.sh').write_bytes(helper.read_bytes())
     cmake = tools / 'cmake'
     cmake.write_text(r"""#!/bin/sh
+echo "$1" >> "$HOME/cmake.calls"
 case "$1:$ISLAND_TEST_FAILURE" in
   -S:configure|--build:build) exit 9 ;;
 esac
@@ -181,17 +185,23 @@ if [ "$1" = --build ]; then
   chmod +x "$binary"
   cp "$binary" "$2/opengothic/engine-island"
 fi
-""")
+""", encoding='utf-8', newline='\n')
     cmake.chmod(0o755)
     # These preflight tools are not executed by the fake CMake.
     for name in ('ninja', 'gcc', 'g++', 'glslangValidator'):
-        (tools / name).symlink_to(cmake)
-    environment = dict(os.environ, HOME=str(tmp_path), PATH=str(tools)+':'+os.environ['PATH'],
+        shutil.copy(cmake, tools / name)
+    environment = dict(os.environ, HOME=str(tmp_path), PATH=path_with_python3(tools),
                        ISLAND_TEST_FAILURE=failure)
-    result = subprocess.run(['bash', str(Path(__file__).resolve().parents[1] / 'island-remote.sh'),
-                             'build', str(state), str(state / 'run')], env=environment,
+    if os.name == 'nt':
+        # Use the direct CMake backend. The Linux pool requires fcntl.flock.
+        environment['RYZEN_HOST'] = 'dev-ubuntu'
+    result = subprocess.run([bash_executable(), helper.with_name('island-remote.sh').as_posix(),
+                             'build', state.as_posix(), (state / 'run').as_posix()], env=environment,
                             capture_output=True, text=True, check=False)
     assert result.returncode == expected, result.stdout + result.stderr
+    # A missing preflight tool would also return 76 without ever running CMake.
+    calls = (tmp_path / 'cmake.calls').read_text(encoding='utf-8').splitlines()
+    assert calls == (['-S'] if failure == 'configure' else ['-S', '--build'])
     if not expected:
         assert (state / 'run/runtime/opengothic/engine-island').is_file()
         assert (state / 'run/runtime/island').is_dir()
