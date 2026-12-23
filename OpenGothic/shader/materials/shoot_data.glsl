@@ -22,7 +22,12 @@ uint shootMotionError(uint placement) {
   }
 
 bool isShootId(uint id) {
+#if defined(NO_FIELDS)
+  // ClusterShoots::hasFields: no asset of the scene has any, and the code for them only holds registers.
+  return false;
+#else
   return (id & 0xc0000000u) == 0xc0000000u;
+#endif
   }
 
 uint shootBase(uint id) {

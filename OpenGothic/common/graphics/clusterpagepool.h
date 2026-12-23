@@ -382,6 +382,7 @@ class ClusterPagePool final {
     const Tempest::StorageBuffer& visPayloadSsbo() const;
     const Tempest::StorageBuffer& visIndexListsSsbo() const;
     bool                         hasShoots() const { return shoots_.active(); }
+    bool                         hasShootFields() const { return shoots_.hasFields(); }
     const Tempest::StorageBuffer& shootDataSsbo() const;
     const Tempest::StorageBuffer& voxelStatsSsbo() const { return shoots_.voxelStats(); }
     void recordVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {

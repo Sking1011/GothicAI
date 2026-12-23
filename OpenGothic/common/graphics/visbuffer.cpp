@@ -116,6 +116,12 @@ void VisBuffer::setSwThresholdOverride(std::optional<float> overridePx) {
   gSwThresholdOverride = overridePx;
   }
 
+// The fine pyramid needs one 64-bit key for the triangles and the voxels.
+bool VisBuffer::fineHiZEnabled() {
+  static const bool on = envOrIniEnabled("OPENGOTHIC_VIS_FINE_HIZ", "visFineHiZ", false);
+  return on && uses64BitAtomics() && !Shaders::inst().visVoxelFine.isEmpty();
+  }
+
 bool VisBuffer::uses64BitAtomics() {
   return Resources::device().properties().bufferInt64Atomics;
   }
@@ -332,6 +338,10 @@ void VisBuffer::reset() {
   Resources::recycle(std::move(tileIndirectZero_));
   Resources::recycle(std::move(dummySsbo_));
   Resources::recycle(std::move(prevHiZ_));
+  for(auto& i:fineHiZ_)
+    Resources::recycle(std::move(i));
+  Resources::recycle(std::move(voxelSlices_));
+  finePrevValid_ = false;
   }
 
 VisBuffer::PoolBindings VisBuffer::resolvePoolBindings(const ClusterPagePool& pool) const {
@@ -446,6 +456,84 @@ void VisBuffer::clearBuffer(Encoder<CommandBuffer>& cmd, const StorageBuffer& bu
   cmd.setPushData(clearPush);
   cmd.setPipeline(shaders.visClear);
   cmd.dispatch(groups);
+  }
+
+void VisBuffer::buildFineHiZ(Encoder<CommandBuffer>& cmd, ZBuffer& zbuffer) {
+  auto& shaders = Shaders::inst();
+  auto& image   = fineHiZ_[fineCur_];
+  // A group covers 32x32 pixels and writes one texel of mip 3.
+  const uint32_t groupsX = (width_+31u)/32u, groupsY = (height_+31u)/32u;
+  struct Push { uint32_t screenW, screenH, groupsX, groupsY; } push = {width_, height_, groupsX, groupsY};
+  cmd.setDebugMarker("VisBuffer-FineHiZ");
+  cmd.setFramebuffer({});
+  cmd.setBinding(0, zbuffer, Sampler::nearest(ClampMode::ClampToEdge));
+  cmd.setBinding(1, visBuf64_);
+  for(uint32_t i=0; i<4u; ++i)
+    cmd.setBinding(2u+i, image, Sampler::nearest(), i);
+  cmd.setPushData(push);
+  cmd.setPipeline(shaders.visPyramid);
+  cmd.dispatch(groupsX, groupsY);
+  cmd.setBinding(0, image, Sampler::nearest(), 3u);
+  for(uint32_t i=0; i<3u; ++i)
+    cmd.setBinding(1u+i, image, Sampler::nearest(), 4u+i);
+  cmd.setPushData(push);
+  cmd.setPipeline(shaders.visPyramidUpper);
+  cmd.dispatch((groupsX+15u)/16u, (groupsY+15u)/16u);
+  }
+
+void VisBuffer::rasterizeVoxels(Encoder<CommandBuffer>& cmd, const SceneGlobals& scene, ZBuffer& zbuffer,
+                                const StorageBuffer& instanceSsbo, const DrawBuckets& buckets, const ClusterPagePool& pool,
+                                const PoolBindings& pb, const StorageBuffer& indBuf, bool isPass2) {
+  auto& shaders = Shaders::inst();
+  if(!naniteVoxelsEnabled() || shaders.visVoxelRaster.isEmpty())
+    return;
+  static const uint32_t wanted = uint32_t(std::clamp(envOrIniFloat("OPENGOTHIC_VIS_SLICES","visSlices",4.f),1.f,float(VoxelSlices)));
+  const uint32_t slices = !fineActive_ || isPass2 ? 1u : wanted;
+  if(slices>1u) {
+    if(voxelSlices_.isEmpty())
+      voxelSlices_ = Resources::device().ssbo(BufferHeap::Device, Uninitialized, size_t(VoxelSlices)*16u);
+    struct Push { uint32_t slices, maxGroupsX; } push = {
+      slices, std::max<uint32_t>(1u, uint32_t(Resources::device().properties().compute.maxGroups.x))
+      };
+    cmd.setDebugMarker("VisBuffer-Voxel");
+    cmd.setFramebuffer({});
+    cmd.setBinding(0, indBuf);
+    cmd.setBinding(1, voxelSlices_);
+    cmd.setPushData(push);
+    cmd.setPipeline(shaders.visVoxelSlices);
+    cmd.dispatch(1u);
+    }
+  for(uint32_t slice=0; slice<slices; ++slice) {
+    // The second pass finds the pyramid that culled its queue still in place.
+    if(slices>1u)
+      buildFineHiZ(cmd, zbuffer);
+    cmd.setDebugMarker(isPass2 ? "VisBuffer-Voxel-P2" : "VisBuffer-Voxel");
+    cmd.setFramebuffer({});
+    cmd.setBinding(0,  scene.uboGlobal[SceneGlobals::V_Main]);
+    cmd.setBinding(1,  *pb.visPayload);
+    cmd.setBinding(2,  instanceSsbo);
+    cmd.setBinding(3,  *pb.pool);
+    cmd.setBinding(4,  indBuf);
+    cmd.setBinding(5,  *pb.visIndexLists);
+    cmd.setBinding(6,  visBuf64_);
+    cmd.setBinding(7,  zbuffer, Sampler::nearest(ClampMode::ClampToEdge));
+    cmd.setBinding(9,  buckets.ssbo());
+    cmd.setBinding(10, *pb.treePoseMeta);
+    cmd.setBinding(11, *pb.treePoses);
+    cmd.setBinding(12, *pb.shootData);
+    if(Shaders::options().voxelStats)
+      cmd.setBinding(13, pool.voxelStatsSsbo());
+    if(fineActive_)
+      cmd.setBinding(14, fineHiZ_[fineCur_], Sampler::nearest(ClampMode::ClampToEdge));
+    struct Push { uint32_t screenW, screenH, visCap, flags; } push = {
+      width_, height_, pb.visPayloadCapacity, slice | (slices<<8u)
+      };
+    cmd.setPushData(push);
+    cmd.setPipeline(!fineActive_ ? shaders.visVoxelRaster : pool.hasShootFields() ? shaders.visVoxelFine : shaders.visVoxelFineBricks);
+    if(slices>1u)
+      cmd.dispatchIndirect(voxelSlices_, size_t(slice)*16u); else
+      cmd.dispatchIndirect(indBuf, 208u);
+    }
   }
 
 void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
@@ -595,28 +683,10 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
         }
       }
 
-    // Nanite Voxels 4x4x4 Compute Rasterizer (shares visBuf64_ via 64-bit atomicMax).
-    if(naniteVoxelsEnabled() && !shaders.visVoxelRaster.isEmpty()) {
-      cmd.setDebugMarker(isPass2 ? "VisBuffer-Voxel-P2" : "VisBuffer-Voxel");
-      cmd.setFramebuffer({});
-      cmd.setBinding(0,  scene.uboGlobal[SceneGlobals::V_Main]);
-      cmd.setBinding(1,  *pb.visPayload);
-      cmd.setBinding(2,  instanceSsbo);
-      cmd.setBinding(3,  *pb.pool);
-      cmd.setBinding(4,  indBuf);
-      cmd.setBinding(5,  *pb.visIndexLists);
-      cmd.setBinding(6,  visBuf64_);
-      cmd.setBinding(7,  zbuffer, Sampler::nearest(ClampMode::ClampToEdge));
-      cmd.setBinding(9,  bucketSsbo);
-      cmd.setBinding(10, *pb.treePoseMeta);
-      cmd.setBinding(11, *pb.treePoses);
-      cmd.setPushData(swPush);
-      cmd.setBinding(12, *pb.shootData);
-      if(Shaders::options().voxelStats)
-        cmd.setBinding(13, pool.voxelStatsSsbo());
-      cmd.setPipeline(shaders.visVoxelRaster);
-      cmd.dispatchIndirect(indBuf, 208u);
-      }
+    // Nanite Voxels 4x4x4 Compute Rasterizer (shares visBuf64_ via 64-bit atomicMax). With the fine pyramid
+    // the triangles go first: near needles hide a good part of the crowns behind them.
+    if(!fineActive_)
+      rasterizeVoxels(cmd, scene, zbuffer, instanceSsbo, buckets, pool, pb, indBuf, isPass2);
 
     // Depth-only framebuffer (early-Z against zbuffer, ZWrite=false; vis_resolve writes gl_FragDepth).
     cmd.setDebugMarker(isPass2 ? "VisBuffer-HW-P2" : "VisBuffer-HW");
@@ -681,6 +751,8 @@ void VisBuffer::rasterizeHw(Encoder<CommandBuffer>& cmd,
         cmd.dispatchMeshIndirect(visDispIndirect_, 48u);
         }
       }
+    if(fineActive_)
+      rasterizeVoxels(cmd, scene, zbuffer, instanceSsbo, buckets, pool, pb, indBuf, isPass2);
     return;
     }
 
@@ -1011,15 +1083,36 @@ void VisBuffer::runEarlyTwoPass(Encoder<CommandBuffer>& cmd,
 
   // Only 64-bit Vulkan runs prevHiZ 2-pass reprojection (single atomicMax resolves HW+SW across Pass 1 & 2);
   // Metal 32-bit runs 1-pass HW -> SW -> enriched Hi-Z (zero HW-vs-SW ordering ambiguity).
-  const bool usePrev = uses64BitAtomics() && continuousCamera && prevHiZValid() &&
-                       uint32_t(prevHiZ_.w())==hiZW && uint32_t(prevHiZ_.h())==hiZH;
+  resize(uint32_t(zbuffer.w()), uint32_t(zbuffer.h()));
+  fineActive_ = fineHiZEnabled();
+  if(fineActive_) {
+    uint32_t w = 1u, h = 1u;
+    while(w<width_)  w *= 2u;
+    while(h<height_) h *= 2u;
+    // Mips 0..6 are used, so the smaller side keeps at least 64 texels.
+    w = std::max(w/4u, 256u);
+    h = std::max(h/4u, 256u);
+    for(auto& i:fineHiZ_)
+      if(i.isEmpty() || uint32_t(i.w())!=w || uint32_t(i.h())!=h) {
+        Resources::recycle(std::move(i));
+        i = Resources::device().image2d(TextureFormat::R32F, w, h, true);
+        finePrevValid_ = false;
+        }
+    }
+  const bool finePrev = fineActive_ && continuousCamera && finePrevValid_;
+  const bool usePrev = fineActive_ ? finePrev :
+                       (uses64BitAtomics() && continuousCamera && prevHiZValid() &&
+                        uint32_t(prevHiZ_.w())==hiZW && uint32_t(prevHiZ_.h())==hiZH);
   const Texture2d* prevTex = usePrev ? &textureCast<const Texture2d&>(prevHiZ_) : nullptr;
+  if(fineActive_)
+    prevTex = finePrev ? &textureCast<const Texture2d&>(fineHiZ_[fineCur_^1u]) : nullptr;
 
   cmd.setDebugMarker("VisBuffer-Cull-P1");
   cmds.cullVisBufferPass1(cmd, prevTex);
   PoolSnapshotScope snapScope(*this, pool, EncodeBatchOpt::isBatchEnabled());
   if(!(poolSnap_.valid ? poolSnap_.visQueueReady : pool.visQueueReady())) {
-    prevHiZValid_ = false;
+    prevHiZValid_  = false;
+    finePrevValid_ = false;
     return;
     }
   rasterizeHw(cmd, view.sceneGlobals(), zbuffer, instSsbo, buckets, pool, false);
@@ -1030,11 +1123,20 @@ void VisBuffer::runEarlyTwoPass(Encoder<CommandBuffer>& cmd,
 
   if(usePrev) {
     // Pass 2: re-test prevHiZ-occluded candidates against enriched current-frame hiz.hiZ and rasterize disoccluded clusters.
-    cmds.cullVisBufferPass2(cmd);
+    if(fineActive_)
+      buildFineHiZ(cmd, zbuffer);
+    cmds.cullVisBufferPass2(cmd, fineActive_ ? &textureCast<const Texture2d&>(fineHiZ_[fineCur_]) : nullptr);
     rasterizeHw(cmd, view.sceneGlobals(), zbuffer, instSsbo, buckets, pool, true);
     }
 
+  if(fineActive_) {
+    buildFineHiZ(cmd, zbuffer);
+    fineCur_      ^= 1u;
+    finePrevValid_ = true;
+    prevHiZValid_  = false;
+    } else
   if(uses64BitAtomics()) {
+    finePrevValid_ = false;
     // Capture final Pass 1 + Pass 2 + Landscape opaque Hi-Z for next frame's Pass-1 reprojection.
     auto& prevImg = ensurePrevHiZ(hiZW, hiZH);
     buildHiZFn(&prevImg);

@@ -41,6 +41,7 @@ class VisBuffer final {
     static float swThresholdPx();
     static float effectiveSwThresholdPx();
     static bool  twoPassHiZEnabled();
+    static bool  fineHiZEnabled();
     static void  setEnabledOverride(std::optional<bool> overrideValue);
     static void  setLandscapeVisBufferOverride(std::optional<bool> overrideValue);
     static void  setTreeVisBufferOverride(std::optional<bool> overrideValue);
@@ -84,7 +85,7 @@ class VisBuffer final {
     bool rasterizedEarlyThisFrame() const { return rasterizedEarlyThisFrame_; }
     void setRasterizedEarlyThisFrame(bool done) { rasterizedEarlyThisFrame_ = done; }
     bool prevHiZValid() const { return prevHiZValid_ && !prevHiZ_.isEmpty(); }
-    void setPrevHiZValid(bool valid) { prevHiZValid_ = valid; }
+    void setPrevHiZValid(bool valid) { prevHiZValid_ = valid; finePrevValid_ = finePrevValid_ && valid; }
     bool hasDepthForHiZ() const;
 
     const Tempest::StorageBuffer& depthSsbo() const;
@@ -148,6 +149,10 @@ class VisBuffer final {
       };
 
     PoolBindings resolvePoolBindings(const ClusterPagePool& pool) const;
+    void buildFineHiZ(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Tempest::ZBuffer& zbuffer);
+    void rasterizeVoxels(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const SceneGlobals& scene, Tempest::ZBuffer& zbuffer,
+                         const Tempest::StorageBuffer& instanceSsbo, const DrawBuckets& buckets, const ClusterPagePool& pool,
+                         const PoolBindings& pb, const Tempest::StorageBuffer& indBuf, bool isPass2);
     void clearBuffer(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::StorageBuffer& buf);
     void ensureDispQueues();
     void ensureTileBinningBuffers();
@@ -178,4 +183,11 @@ class VisBuffer final {
     Tempest::StorageBuffer tileIndirectZero_;
     Tempest::StorageBuffer dummySsbo_;
     Tempest::StorageImage  prevHiZ_;
+    // Pyramids of 4x4 pixel tiles: this frame's, rebuilt between the slices, and the last frame's. See vis_pyramid.glsl.
+    static constexpr uint32_t VoxelSlices = 32u;
+    Tempest::StorageImage  fineHiZ_[2];
+    uint32_t               fineCur_                  = 0u;
+    bool                   finePrevValid_            = false;
+    bool                   fineActive_               = false;
+    Tempest::StorageBuffer voxelSlices_;
   };

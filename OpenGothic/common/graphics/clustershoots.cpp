@@ -7,8 +7,10 @@
 
 #include "graphics/clusterpagepool.h"
 #include "graphics/meshlevels.h"
+#include "graphics/mesh/shootdata.h"
 #include "graphics/shaders.h"
 #include "resources.h"
+#include "visbuffer.h"
 
 using namespace Tempest;
 
@@ -122,6 +124,10 @@ void ClusterShoots::prepare(uint8_t fId, uint64_t frame) {
   for(const auto& slot : slots)
     count += slot.size();
   Resources::recycle(std::move(data));
+  // densityVersion() of shoot_data.glsl.
+  fields = std::any_of(slots.begin(), slots.end(), [](const auto& slot) {
+    return slot.size()>1u && slot[1]>=2u && slot[1]<ShootData::ThinnedVersion;
+    });
   if(count>slots.size()) {
     auto& dev = Resources::device();
     if(count>dev.properties().ssbo.maxRange / sizeof(uint32_t) || count>UINT32_MAX)
@@ -167,7 +173,7 @@ void ClusterShoots::order(Encoder<CommandBuffer>& cmd, bool shadow,
   if(!pipeline.isEmpty()) {
     // Only the voxel list is reordered. Both the camera payload and the
     // paired triangle groups at the end of the VSM queue stay in place.
-    struct Push { uint32_t shadow, scatter; } push = {uint32_t(shadow), 0u};
+    struct Push { uint32_t shadow, scatter; } push = {shadow ? 1u : (VisBuffer::fineHiZEnabled() ? 2u : 0u), 0u};
     cmd.setBinding(0,indirect);
     cmd.setBinding(1,counts);
     cmd.setBinding(2,queue);

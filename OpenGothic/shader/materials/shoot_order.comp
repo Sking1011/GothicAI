@@ -12,13 +12,13 @@ layout(push_constant, std430) uniform Push { uint shadow; uint scatter; } push;
 shared uint sums[256];
 
 void main() {
-  const bool sun = push.shadow!=0u;
+  const bool sun = (push.shadow&1u)!=0u;
   const uint count = counts[sun ? 8u : 55u];
   const uint lane = gl_LocalInvocationID.x;
   if(push.scatter==0u) {
-    // A queue with no fields keeps the original order and dispatch size.
+    // A queue with no fields keeps the original order and dispatch size, unless the fine pyramid asks for slices (bit 1).
     const uint fields = control[8]+control[9]+control[10];
-    if(fields==0u || count<2u)
+    if((fields==0u && (push.shadow&2u)==0u) || count<2u)
       return;
     const uint i = 2u*lane;
     sums[i]    = control[32u+i];

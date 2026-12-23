@@ -618,13 +618,13 @@ bool replaceSunShoot(uint idx, uint id, bool leader, uint entry, uint meshlet) {
 // Allocate the whole visible set or none of it. A missing streaming page
 // never reaches this code: the normal BVH cut keeps its voxel parent.
 uint reserveShoot(uint count) {
-  uint old = atomicAdd(visDrawIndirect[12],0u);
-  while(old<=visPayload.length() && count<=visPayload.length()-old) {
-    const uint was = atomicCompSwap(visDrawIndirect[12],old,old+count);
-    if(was==old)
-      return old;
-    old = was;
-    }
+  // One add per shoot. A compare/exchange loop here queued up all of them behind a single counter.
+  // Past the end the counter only stays clamped: giving slots back could hand one out twice.
+  const uint cap = visPayload.length();
+  const uint old = atomicAdd(visDrawIndirect[12],count);
+  if(old<=cap && count<=cap-old)
+    return old;
+  atomicMin(visDrawIndirect[12],cap);
   return INVALID_INDEX;
   }
 
@@ -651,7 +651,7 @@ void submitField(PagedInstance inst, uint id, uint level, uint dst) {
     // the placement transform and must not be transformed a second time.
     const vec3 center = shootCenter(shootWorld(inst,at),at+16u);
     const float distanceCm = length(center-push.lodCamera.xyz);
-    recordVoxel(slot,1u+uint(min(distanceCm*0.02,254.0)),uvec4(dst));
+    recordVoxel(slot,voxelBin(distanceCm),uvec4(dst));
     }
   atomicMax(visDrawIndirect[52],min(slot+1u,push.maxGroupsX));
   atomicAdd(shootControl[8u+(id&3u)],1u);

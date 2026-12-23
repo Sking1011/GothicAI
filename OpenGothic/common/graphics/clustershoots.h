@@ -16,6 +16,7 @@ class ClusterShoots {
     void resetDevice();
     void prepare(uint8_t fId, uint64_t frame);
     bool active() const { return !data.isEmpty(); }
+    bool hasFields() const { return fields; } // can a ray-traced field reach the voxel queue
     const Tempest::StorageBuffer& buffer() const { return data; }
     const Tempest::StorageBuffer& voxelStats() const { return raster; }
     void beginVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
@@ -40,4 +41,5 @@ class ClusterShoots {
     uint64_t sampleFrame = 0;
     uint32_t sampleIndex = 0;
     bool dirty = false;
+    bool fields = false;
   };
