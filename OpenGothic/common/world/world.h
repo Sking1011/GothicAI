@@ -469,6 +469,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
     friend struct WorldMobsiIdContract;
+    friend struct MobReservationsContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;
     friend struct WorldTakeItemContract;

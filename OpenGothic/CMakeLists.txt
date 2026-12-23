@@ -1449,6 +1449,17 @@ add_custom_target(check-world-mobsiid
   COMMAND $<TARGET_FILE:gothic-world-mobsiid-contract>
   DEPENDS gothic-world-mobsiid-contract USES_TERMINAL)
 
+# MobReservations O(1) lookup/waiter index & single-pass Interactive::isAvailable() contract (zero Gothic II files).
+add_executable(gothic-world-mobreservations-contract EXCLUDE_FROM_ALL tests/world_mobreservations_contract.cpp)
+target_link_libraries(gothic-world-mobreservations-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-mobreservations-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-mobreservations-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-mobreservations
+  COMMAND $<TARGET_FILE:gothic-world-mobreservations-contract>
+  DEPENDS gothic-world-mobreservations-contract USES_TERMINAL)
+
 # WorldObjects::onItemRemoved O(K)/O(1)-empty tracked-NPC contract & small/10k+ CI benchmark (zero Gothic II files).
 add_executable(gothic-world-item-removed-contract EXCLUDE_FROM_ALL tests/world_item_removed_contract.cpp)
 target_link_libraries(gothic-world-item-removed-contract PRIVATE OpenGothic AiBridge)

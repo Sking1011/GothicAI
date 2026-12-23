@@ -59,6 +59,7 @@ struct PhysicsNoise;
 struct HeroDeed;
 struct WorldNpcIdContract;
 struct WorldMobsiIdContract;
+struct MobReservationsContract;
 struct WorldItemRemovedContract;
 
 namespace modkit { class RpgRoutineRuntime; }
@@ -1183,6 +1184,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
     friend struct WorldMobsiIdContract;
+    friend struct MobReservationsContract;
     void      traceCombatGate(std::string_view reason);
     void      traceCombatAttempt(Anim requested, bool accepted, const std::string& before, std::string_view hook);
     std::string combatPoseIdentity() const;
