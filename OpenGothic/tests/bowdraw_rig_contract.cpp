@@ -1969,13 +1969,13 @@ void testFootprintAndAllocationSharing() {
       const size_t lSlot  = sk.findNode("ZS_LEFTHAND");
       const size_t root   = sk.findNode("BIP01");
       switch(mode) {
-        case 0: sk.nodes[rUpper].name = "MISSING"; break;
-        case 1: sk.nodes[rFore].name  = "MISSING"; break;
-        case 2: sk.nodes[rHand].name  = "MISSING"; break;
-        case 3: sk.nodes[slot].name   = "MISSING"; break;
+        case 0: sk.setNodeName(rUpper, "MISSING"); break;
+        case 1: sk.setNodeName(rFore,  "MISSING"); break;
+        case 2: sk.setNodeName(rHand,  "MISSING"); break;
+        case 3: sk.setNodeName(slot,   "MISSING"); break;
         case 4:
-          sk.nodes[lSlot].name = "MISSING";
-          sk.nodes[lHand].name = "MISSING";
+          sk.setNodeName(lSlot, "MISSING");
+          sk.setNodeName(lHand, "MISSING");
           break;
         case 5: sk.nodes[rFore].parent = root; break;
         case 6: sk.nodes[rHand].parent = rUpper; break;
