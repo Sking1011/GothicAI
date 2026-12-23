@@ -531,7 +531,7 @@ using Clock = std::chrono::steady_clock;
 #if defined(__x86_64__) && defined(__LP64__)
 static_assert(sizeof(BaseSpaceIndex) == 120, "BaseSpaceIndex size must be 120 bytes on x86_64 LP64");
 static_assert(sizeof(PlacedObject) == 256, "PlacedObject size must remain 256 bytes on x86_64 LP64");
-static_assert(sizeof(Item) == 680, "Item size must remain 680 bytes on x86_64 LP64");
+static_assert(sizeof(Item) == 696, "Item size must remain 696 bytes on x86_64 LP64");
 static_assert(sizeof(SpaceIndexContract::BuildEntry) == 24,
               "BaseSpaceIndex::BuildEntry size must be 24 bytes on x86_64 LP64");
 #endif

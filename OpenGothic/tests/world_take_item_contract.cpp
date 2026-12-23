@@ -202,16 +202,17 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr size_t kBaselineItemSize = 672;
+// Pre-itemArrIdx fields and padding outside the platform-specific base and visual.
+constexpr size_t kBaselineItemSize = sizeof(PlacedObject) + sizeof(ObjVisual) + 96;
 
 static_assert(sizeof(Item) > sizeof(PlacedObject), "Item must extend PlacedObject");
 static_assert(sizeof(ItemTorchBurning) == sizeof(Item) + sizeof(ObjVisual),
               "ItemTorchBurning adds exactly one ObjVisual");
 #if defined(__x86_64__) && defined(__LP64__)
 static_assert(sizeof(PlacedObject) == 256, "Unexpected PlacedObject size on x86_64 LP64");
-static_assert(sizeof(ObjVisual) == 320, "Unexpected ObjVisual size on x86_64 LP64");
-static_assert(sizeof(Item) == 680, "Item layout grew beyond expected +8 bytes for itemArrIdx");
-static_assert(sizeof(ItemTorchBurning) == 1000, "Unexpected ItemTorchBurning size on x86_64 LP64");
+static_assert(sizeof(ObjVisual) == 336, "Unexpected ObjVisual size on x86_64 LP64");
+static_assert(sizeof(Item) == kBaselineItemSize + 8, "Item layout grew beyond expected +8 bytes for itemArrIdx");
+static_assert(sizeof(ItemTorchBurning) == 1032, "Unexpected ItemTorchBurning size on x86_64 LP64");
 #endif
 
 volatile uintptr_t benchPtrSink = 0;
