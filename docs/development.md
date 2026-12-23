@@ -38,7 +38,7 @@ scripts/build-engine.sh
 
 `Gothic2Notr`  `gothic-body-runner` uses the database of the verified "Crow Night". Gambling goals are collected without an interpreter Daedalus. Start with custom DAT is rejected. The launcher prepares a staff database from the original data through `content-convert resolve`. Separate converter for mod transfer is planned for the future.
 
-The game writes and accepts only **v64** ([SaveArchive::Current](../OpenGothic/common/savearchive.h)). Start a new game after upgrading. The launcher, menus, quick save (slot 0) and `-save N` use `world-components/save_slot_N.sav` under the selected game home. Slots in the old directory are left untouched. There is no migration or downgrade. A different version in the new directory is ineligible for loading or replacement.
+The game writes and accepts only **v65** ([SaveArchive::Current](../OpenGothic/common/savearchive.h)). Start a new game after upgrading. The launcher, menus, quick save (slot 0) and `-save N` use `world-components/save_slot_N.sav` under the selected game home. Slots in the old directory are left untouched. There is no migration or downgrade. A different version in the new directory is ineligible for loading or replacement.
 
 Stock Gothic II slots require the 64-byte ASCII SHA-256 of the selected edition's `GOTHIC.DAT` in `game/stock-program.sha256`. Continue selects the newest compatible slot. A missing marker or a different edition does not qualify. Standalone games skip slots with a stock marker and refuse to overwrite them. The [stage 6 checks](../reports/engine/2026-12-20-world-components/stage-6.md) cover version rejection, profile isolation and restoring a moving platform.
 

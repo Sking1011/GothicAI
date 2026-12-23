@@ -259,7 +259,6 @@ class WorldObjects final {
     void           addTrigger(SignalReceiver* trigger);
     void           detectMover(const std::function<void(MoveTrigger&)>& f);
     void           enableDefTrigger(SignalReceiver& trigger);
-    void           triggerEvent(const TriggerEvent& e);
     bool           triggerOnStart(bool firstTime);
     void           execDelayedEvents();
     bool           execTriggerEvent(const TriggerEvent& e);
@@ -520,7 +519,6 @@ class WorldObjects final {
       };
 
     World&                             owner;
-    WorldEntities::Mechanisms          mechanisms;
     // First: NPCs give their reservations up when they are destroyed.
     MobReservations                    reservations{owner};
 
@@ -705,11 +703,9 @@ class WorldObjects final {
     void                              updateNpcPolicies(const Npc* player, const Tempest::Vec3& position);
 
     std::vector<SignalReceiver*>      triggers;
-    std::map<std::string,std::vector<uint32_t>,std::less<>> triggerRoutes;
     std::vector<uint32_t>              triggersTk, triggersDef, moverIds;
     std::vector<uint32_t>              tickingTriggers;
     std::vector<PerceptionMsg>         sndPerc;
-    std::vector<TriggerEvent>          triggerEvents;
     CsCamera*                          currentCsCamera = nullptr;
 
     template<class T>

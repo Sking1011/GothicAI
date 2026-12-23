@@ -61,7 +61,7 @@ void ModHost::bindComponents(ModRuntime& mod,lua_State* L) {
        id.substr(0,id.find(':'))!=rt.manifest.id || rt.behaviors.contains(std::string(id)))
       luaL_error(s,"invalid, foreign or duplicate component type");
     ModRuntime::Behavior behavior;
-    auto& type=behavior.type;
+    auto& type=*behavior.type;
     type.id=id;
     type.owner=rt.manifest.id;
     entries(s,2,[&] {
@@ -117,11 +117,11 @@ void ModHost::bindComponents(ModRuntime& mod,lua_State* L) {
   lua_setglobal(L,"components");
   }
 
-std::vector<const ComponentType*> ModHost::componentTypes() const {
-  std::vector<const ComponentType*> result;
+std::vector<std::shared_ptr<const ComponentType>> ModHost::componentTypes() const {
+  std::vector<std::shared_ptr<const ComponentType>> result;
   for(const auto& mod:mods)
     for(const auto& [id,behavior]:mod->behaviors)
-      result.push_back(&behavior.type);
+      result.push_back(behavior.type);
   return result;
   }
 
@@ -192,9 +192,13 @@ int ModHost::componentTransaction(lua_State* L) {
 bool ModHost::invokeComponent(const ComponentCall& call,ComponentUpdate& update,std::string& error) {
   for(const auto& mod:mods) {
     if(mod->manifest.id!=call.type.owner || !mod->enabled) continue;
-    const auto& behavior=mod->behaviors.at(call.type.id);
+    const auto found=mod->behaviors.find(call.type.id);
+    if(found==mod->behaviors.end()) break;
+    const auto& behavior=found->second;
+    // A code-only reload may replace the Lua closure, never a live schema.
+    if(&call.type!=behavior.type.get() && call.type!=*behavior.type) break;
     const auto handler=behavior.handlers.find(call.event);
-    if(handler==behavior.handlers.end() || &call.type!=&behavior.type || componentFrame) break;
+    if(handler==behavior.handlers.end() || componentFrame) break;
     ComponentFrame frame{call,TxPlan(call.type.owner)};
     detail::ScopeValue<ComponentFrame*> context(componentFrame,&frame);
     detail::ScopeValue<bool> readOnly(inReadOnlyHook,true);

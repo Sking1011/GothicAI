@@ -1,5 +1,7 @@
 #include "worldentities.h"
 #include "worldsound.h"
+#include "worldsoundcomponents.h"
+#include "entitysimulation.h"
 #include "loadprobe.h"
 
 #include <Tempest/SoundEffect>
@@ -161,6 +163,11 @@ WorldSound::WorldSound(GameSession &game, World& owner)
     Settings::inst().onSettingsChanged.bind(this,&WorldSound::onSettingsChanged);
   }
 
+void WorldSound::enableComponentStream() {
+  if(lazyVobSounds() && !usesSimulationAudioClock())
+    components=std::make_unique<Components>(*this);
+  }
+
 WorldSound::~WorldSound() {
   if(Settings::exists())
     Settings::inst().onSettingsChanged.ubind(this,&WorldSound::onSettingsChanged);
@@ -289,9 +296,13 @@ Sound WorldSound::implAddSimulationSound(const Tempest::Sound& snd, float volume
 
 // The attached voice has exactly one owner. It never enters the world's
 // persistent source list or the shared one-shot queue.
+bool WorldSound::wantsAttachment(const WorldEntities::Sound& source,const Tempest::Vec3& position) const {
+  return worldSoundsEnabled && source.enabled && isInListenerRange(position,source.radius);
+  }
+
 void WorldSound::updateAttachment(Sound& voice,const WorldEntities::Sound& source,const Tempest::Vec3& position) {
   std::lock_guard<std::mutex> guard(sync);
-  if(!worldSoundsEnabled || !source.enabled || !isInListenerRange(position,source.radius)) {
+  if(!wantsAttachment(source,position)) {
     voice=Sound();
     return;
     }
@@ -504,11 +515,10 @@ std::vector<std::pair<std::string,bool>> WorldSound::sourceSnapshot() const {
 bool WorldSound::execTriggerEvent(const TriggerEvent& e) {
   std::lock_guard<std::mutex> guard(sync);
   lastExecTriggerVisited = 0;
+  bool emitted=components && owner.components().activateSound(e.target);
   const auto it = worldEffByName.find(e.target);
   if(it==worldEffByName.end())
-    return false;
-
-  bool emitted=false;
+    return emitted;
   for(const size_t idx : it->second) {
     ++lastExecTriggerVisited;
     auto& w = worldEff[idx];

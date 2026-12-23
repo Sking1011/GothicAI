@@ -23,7 +23,7 @@
 
 class SaveArchive {
   public:
-    static constexpr uint16_t Current = 64; // Keep the launcher's SAVE_VERSION in sync.
+    static constexpr uint16_t Current = 65; // Keep the launcher's SAVE_VERSION in sync.
     static constexpr std::string_view SlotDirectory = "world-components";
     static std::string slotPath(uint32_t slot);
 

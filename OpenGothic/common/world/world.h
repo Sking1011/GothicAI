@@ -34,7 +34,7 @@
 #include "bloodstains.h"
 
 class GameSession;
-namespace WorldEntities { class StaticObjects; }
+namespace WorldEntities { class ComponentStream; class Simulation; class StaticObjects; }
 class Focus;
 class WayMatrix;
 class VisualFx;
@@ -164,6 +164,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     size_t               placedItemsCreatedThisFrame() const { return wobj.placedItemsCreatedThisFrame(); }
     const ChunkTable&    chunkTable() const { return chunks; }
     ChunkResidency*      chunkResidency() const { return residency.get(); }
+    void                 adoptComponentThread();
     void                 updateLandscape(const Camera& camera);
     // NPC simulation tiers (world/npcsimtier.h): recomputed every world tick;
     // loading calls updateNpcSimTiers() after the first residency update.
@@ -312,6 +313,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
 
     WorldView*           view()     const { return wview.get();    }
     WorldEntities::Mechanism* mechanism(const WorldEntities::SceneEntry& source);
+    WorldEntities::Simulation& components() { return *simulation; }
     SceneComponents&     scene() { return *wobj.scene; }
     WorldEntities::StaticObjects* staticObjects() const { return staticParts.get(); }
     WorldSound*          sound()          { return &wsound;        }
@@ -491,6 +493,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     bool                 textureLoadingPending = true;
     Resources::TextureStartup textureStartup;
     const FocusRecord& searchPolicy(const Npc& pl, TargetCollect& collAlgo, TargetType& collType, WorldObjects::SearchFlg& opt) const;
+    void pumpComponents();
+    void bindComponents(Serialize* saved);
+
     std::string                           wname;
     GameSession&                          game;
     const uint64_t*                       tickCountPtr = nullptr;
@@ -525,6 +530,8 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void loadTeleport(Serialize& in);
     bool landingPosition(Tempest::Vec3& point);
 
+    // Owned by this session's active world. Outlives every device owner and adapter.
+    std::unique_ptr<WorldEntities::Simulation> simulation;
     std::unique_ptr<WorldEntities::StaticObjects> staticParts;
     std::unique_ptr<DynamicWorld>         wdynamic;
     std::unique_ptr<WorldView>            wview;
@@ -538,6 +545,8 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     mutable MeshObjects                  cpuObjects;
     std::unique_ptr<GlobalEffects>        globFx;
     WorldSound                            wsound;
+    // The stream releases resident resources before their owners are destroyed.
+    std::unique_ptr<WorldEntities::ComponentStream> componentStream;
     std::vector<AttachmentGroup*>         attachments;
     WorldObjects                          wobj;
     std::unique_ptr<SocietyProjection>    societyProjection;

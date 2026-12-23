@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <vector>
 
+namespace WorldEntities { class ComponentQueue; }
+
 // The game owns a placement for as long as its VOB exists. Only the native
 // body is resident. Model instances and draw cells have no ownership here.
 class TerrainObjects final {
@@ -62,6 +64,7 @@ class TerrainObjects final {
 
     explicit TerrainObjects(CollisionWorld& world):world(world) {}
     ~TerrainObjects();
+    void setComponentQueue(WorldEntities::ComponentQueue* value) { queue=value; }
 
     class Entry final {
       public:
@@ -112,6 +115,8 @@ class TerrainObjects final {
       bool operator()(const Entry* a,const Entry* b) const {return a->id<b->id;}
       };
     using Entries=std::set<Entry*,ById>;
+    WorldEntities::ComponentQueue* queue=nullptr;
+    void publishBatch(ChunkId first,ChunkId last,const std::function<void()>& commit);
     void unlink(Entry& entry);
     CollisionWorld& world;
     PublishStats publishStats;

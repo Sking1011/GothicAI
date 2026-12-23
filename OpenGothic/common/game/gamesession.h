@@ -121,12 +121,13 @@ class GameSession final {
 
     std::unique_ptr<Camera>        cam;
     std::unique_ptr<GameRules>     activeRules;
-    std::unique_ptr<World>         wrld;
 
     std::map<std::string,std::string>        requiredPackages;
     modkit::IdGenerator                      modIds;
     modkit::ContentRegistry                  modRegistry;
     modkit::ModHost                          modRuntime;
+    // Component handlers and their entity IDs remain valid through world teardown.
+    std::unique_ptr<World>                    wrld;
     std::unordered_map<uint32_t, uint32_t>   savedItemRemap;
     std::unordered_map<uint32_t, uint32_t>   savedNpcRemap;
     bool                                     hasSavedManifest = false;

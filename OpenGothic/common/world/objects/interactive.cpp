@@ -1,6 +1,5 @@
 #include "interactive.h"
 #include "utils/hotpath.h"
-#include "world/staticobjects.h"
 #include "utils/ascii.h"
 #include "loadprobe.h"
 
@@ -427,7 +426,7 @@ void Interactive::resetPositionToTA(int32_t requested) {
 
 void Interactive::setVisual(const WorldEntities::SceneEntry& vob) {
   wake();
-  const auto key=logic && world.staticObjects() ? world.staticObjects()->placement(vob) : std::string_view{};
+  const auto key=logic && world.staticObjects() ? std::string_view(placementKey().path) : std::string_view{};
   visual.setVisual(vob,world,true,true,key);
   visual.setObjMatrix(transform());
   visual.setInteractive(this);

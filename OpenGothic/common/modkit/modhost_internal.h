@@ -27,7 +27,7 @@ struct ModHost::TimerRecord final {
 
 struct ModHost::ModRuntime final {
   struct Behavior {
-    ComponentType type;
+    std::shared_ptr<ComponentType> type=std::make_shared<ComponentType>();
     std::map<std::string,int,std::less<>> handlers;
     };
   std::map<std::string,Behavior> behaviors;

@@ -18,6 +18,7 @@ class SceneComponents final {
     explicit SceneComponents(World& world);
     ~SceneComponents();
     void addPackagePlacements();
+    bool contains(const WorldEntities::Key& key) const { return objects.contains(key); }
     void add(const WorldEntities::Placement& placement);
     void install(std::span<const std::shared_ptr<WorldEntities::SceneEntry>> rows, PlacedObject::Flags flags,
                  std::vector<std::unique_ptr<PlacedObject>>& objects);

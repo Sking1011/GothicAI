@@ -1,6 +1,6 @@
 #include "loadprobe.h"
 #include "worldobjects.h"
-#include "staticobjects.h"
+#include "entitysimulation.h"
 #include "animationtail.h"
 #include "game/serialize.h"
 #include "game/physicssave.h"
@@ -250,18 +250,12 @@ void WorldObjects::load(Serialize &fin) {
       trackUnenabledNonPlacedItem(*it);
     }
 
-  WorldEntities::loadMechanisms(fin,mechanisms);
+  WorldEntities::loadMechanisms(fin,owner.components().mechanisms());
   for(auto& i:placedObjects)
     if(i->persistent()) i->load(fin);
   scene->load(fin);
   loadItemPhysics(fin);
   mobStateIndex.invalidate();
-
-  fin.setEntry("worlds/",fin.worldName(),"/triggerEvents");
-  fin.read(sz);
-  triggerEvents.resize(sz);
-  for(auto& i:triggerEvents)
-    i.load(fin);
 
   fin.setEntry("worlds/",fin.worldName(),"/routines");
   fin.read(sz);
@@ -318,16 +312,13 @@ void WorldObjects::save(Serialize &fout) {
     i->save(fout);
   saveItemPhysics(fout);
 
-  WorldEntities::saveMechanisms(fout,mechanisms);
+  WorldEntities::saveMechanisms(fout,owner.components().mechanisms());
   fout.setEntry("worlds/",fout.worldName(),"/mobsi");
   for(auto& i:placedObjects)
     if(i->persistent()) i->save(fout);
 
   scene->save(fout);
-  fout.setEntry("worlds/",fout.worldName(),"/triggerEvents");
-  fout.write(uint32_t(triggerEvents.size()));
-  for(auto& i:triggerEvents)
-    i.save(fout);
+  owner.components().saveSession(fout);
 
   fout.setEntry("worlds/",fout.worldName(),"/routines");
   fout.write(uint32_t(routines.size()));
@@ -1098,8 +1089,8 @@ void WorldObjects::registerInteractiveEntity(Interactive& obj) {
     obj.setEntityId(owner.allocEntityId()); else
     owner.observeEntityId(obj.entityId());
   mobsiByEntityId[obj.entityId().raw] = &obj;
-  if(owner.staticObjects() && obj.logic && (obj.isDoor() || obj.logic->interaction->type==WorldEntities::Interaction::Switch))
-    owner.staticObjects()->bind(obj.vobNameStr(),obj.entityId());
+  if(obj.logic && (obj.isDoor() || obj.logic->interaction->type==WorldEntities::Interaction::Switch))
+    owner.components().bindInteraction(obj.vobNameStr(),obj.entityId());
   }
 
 void WorldObjects::registerItemEntity(Item& item) {
@@ -1163,7 +1154,7 @@ void WorldObjects::loadEntityIds(Serialize& fin) {
   npcByEntityId.clear();
   itemByEntityId.clear();
   mobsiByEntityId.clear();
-  if(auto* parts=owner.staticObjects()) parts->resetRoutes();
+  owner.components().resetInteractions();
 
   if(!fin.setEntry("worlds/",fin.worldName(),"/entity-ids"))
     throw std::runtime_error("Missing world entity ids");
@@ -1416,18 +1407,10 @@ void WorldObjects::tickNear(uint64_t /*dt*/) {
     }
   }
 
-void WorldObjects::triggerEvent(const TriggerEvent &e) {
-  triggerEvents.push_back(e);
-  }
-
 void WorldObjects::tickTriggers(uint64_t /*dt*/) {
   execDelayedEvents();
 
-  auto evt = std::move(triggerEvents);
-  triggerEvents.clear();
-
-  for(auto& e:evt)
-    owner.execTriggerEvent(e);
+  owner.components().tickSession(owner.tickCount(),[this](const TriggerEvent& e) { owner.execTriggerEvent(e); });
   }
 
 void WorldObjects::execDelayedEvents() {
@@ -1441,12 +1424,14 @@ void WorldObjects::execDelayedEvents() {
   }
 
 bool WorldObjects::execTriggerEvent(const TriggerEvent& e) {
-  const auto group=triggerRoutes.find(e.target);
-  if(group==triggerRoutes.end()) {
-    const auto* parts=owner.staticObjects();
-    if(!parts || (e.type!=TriggerEvent::T_Trigger && e.type!=TriggerEvent::T_Untrigger)) return false;
-    const auto ids=parts->targets(e.target);
+  auto& runtime=owner.components();
+  const auto& targets=runtime.receivers(e.target);
+  if(targets.empty()) {
+    if(e.type!=TriggerEvent::T_Trigger && e.type!=TriggerEvent::T_Untrigger) return false;
+    if(runtime.triggerComponent(e,{})) return true;
+    const auto ids=runtime.interactions(e.target);
     for(auto id:ids) {
+      if(runtime.triggerComponent(e,id)) continue;
       auto* target=findInteractiveByEntityId(id);
       if(!target || target->isLocked() || target->userCount()!=0) continue;
       target->setMobState(target->schemeName(),e.type==TriggerEvent::T_Trigger ? std::max(1,target->stateCount()) : 0);
@@ -1455,7 +1440,6 @@ bool WorldObjects::execTriggerEvent(const TriggerEvent& e) {
     }
   // Registration order is significant for duplicate names. A script may
   // register another recipient while processing this event.
-  const auto& targets=group->second;
   const auto size=targets.size();
   for(size_t i=0;i<size;++i) triggers[targets[i]]->processEvent(e);
   return size!=0;
@@ -2032,7 +2016,7 @@ void WorldObjects::detectMover(const std::function<void(MoveTrigger&)>& f) {
 void WorldObjects::addTrigger(SignalReceiver* tg) {
   tg->registration=uint32_t(triggers.size());
   triggers.emplace_back(tg);
-  triggerRoutes[std::string(tg->name())].push_back(tg->registration);
+  owner.components().bindReceiver(tg->name(),tg->registration);
   if(tg->isMover()) moverIds.push_back(tg->registration);
   }
 
@@ -2147,6 +2131,8 @@ std::unique_ptr<Item> WorldObjects::takeItem(Item &it) {
   items.del(ret.get());
   ret->inWorldItems = false;
   untrackUnenabledNonPlacedItem(*ret);
+  if(ret->isPlacedItem() && owner.components().find(ret->entityId()))
+    owner.components().remove(ret->entityId());
   unregisterItemEntity(*ret);
   ret->setEntityId({});
   ret->setPhysicsDisable();

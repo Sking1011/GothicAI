@@ -328,7 +328,7 @@ class ModHost final {
     const std::filesystem::path& activeGameDir() const noexcept { return activeGamePath; }
     std::filesystem::path        activeAiPackDir() const;
 
-    std::vector<const ComponentType*> componentTypes() const;
+    std::vector<std::shared_ptr<const ComponentType>> componentTypes() const;
     bool invokeComponent(const ComponentCall& call, ComponentUpdate& update, std::string& error);
 
     bool hasMods() const noexcept { return !mods.empty(); }

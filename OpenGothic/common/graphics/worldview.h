@@ -29,6 +29,7 @@
 #include "sceneglobals.h"
 #include "visualobjects.h"
 
+namespace WorldEntities { class ComponentQueue; }
 class World;
 class Camera;
 class ParticleFx;
@@ -53,6 +54,7 @@ class WorldView {
     // Loads every non-empty landscape chunk from the catalogue (.wcb) into paged GPU storage without stitching a whole WorldMesh (Д3 task 9).
     void loadCompleteLandscape(const asset::WorldMesh& landscape, const ChunkTable& chunks);
     void startVobStreaming(ChunkResidency& residency);
+    void setComponentQueue(WorldEntities::ComponentQueue* queue);
     void addVob(StreamedVisual& visual, ChunkId id);
     void removeVob(StreamedVisual& visual, bool release = true);
     void moveVob(StreamedVisual& visual, ChunkId id);

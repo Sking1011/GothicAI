@@ -1,5 +1,6 @@
 #pragma once
 
+#include "componentqueue.h"
 #include "graphics/lightgroup.h"
 #include "pfxemitter.h"
 #include "physics/physicmesh.h"
@@ -28,7 +29,15 @@ class AttachmentGroup final {
 
   private:
     friend struct WorldDataContract;
+    enum Part { Model, Light, Particles, Voice, Count };
+    struct Request {
+      WorldEntities::ComponentQueue::Ticket ticket=0;
+      WorldEntities::ComponentQueue::Reason reason=WorldEntities::ComponentQueue::Reason::View;
+      bool wanted=false;
+      };
+    void apply(size_t index,Part part,bool wanted);
     struct Node {
+      Request requests[Count]{};
       Tempest::Matrix4x4 local, transform;
       std::optional<MeshObjects::Mesh> model;
       std::optional<PhysicMesh> collision;

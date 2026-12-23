@@ -378,7 +378,7 @@ void testDataStageAndSaveRemap() {
   }
 
 void testSaveHeaderCompatibility() {
-  static_assert(SaveArchive::Current==64);
+  static_assert(SaveArchive::Current==65);
   using NativeBaseCatalog::Profile;
   std::vector<uint8_t> bytes;
   const auto roundTrip = [&](uint16_t ver, std::string name, std::string_view stored = {},
@@ -412,7 +412,7 @@ void testSaveHeaderCompatibility() {
     return loaded;
     };
 
-  require(!roundTrip(60,"old").isCompatible(),"v60 must be rejected");
+  require(!roundTrip(64,"old").isCompatible(),"v64 must be rejected");
   require(roundTrip(SaveArchive::Current,"Ёж — 雪").name=="Ёж — 雪","UTF-8 slot label must round-trip");
   require(!roundTrip(SaveArchive::Current+1,"").isCompatible(),"future save must be rejected");
   const auto& ru=NativeBaseCatalog::russian;

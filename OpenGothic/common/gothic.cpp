@@ -214,6 +214,7 @@ World *Gothic::world() {
 void Gothic::setGame(std::unique_ptr<GameSession> &&w) {
   clearGame();
   game = std::move(w);
+  if(world()) world()->adoptComponentThread();
   }
 
 std::unique_ptr<GameSession> Gothic::clearGame() {
@@ -903,6 +904,7 @@ bool Gothic::finishLoading() {
 #endif
     if(pendingGame!=nullptr)
       game = std::move(pendingGame);
+    if(world()) world()->adoptComponentThread();
     saveTex = Texture2d();
     loadTex = Texture2d();
     onWorldLoaded();
@@ -956,6 +958,7 @@ void Gothic::implStartLoadSave(std::string_view banner,
       auto curState = one;
       auto err = (curState==LoadState::Loading) ? LoadState::FailedLoad : LoadState::FailedSave;
       try {
+        if(game && game->world()) game->world()->adoptComponentThread();
         next        = f(std::move(game));
         pendingGame = std::move(next);
         loadingFlag.compare_exchange_strong(curState,LoadState::Finalize);
@@ -1007,6 +1010,7 @@ void Gothic::cancelLoading() {
     // while Gothic::inst() is valid, not ~Gothic after the instance is gone
     if(pendingGame!=nullptr)
       game = std::move(pendingGame);
+    if(world()) world()->adoptComponentThread();
     }
   }
 

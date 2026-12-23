@@ -177,15 +177,3 @@ void SignalReceiver::Cb::onCollide(DynamicWorld::BulletBody& b) {
   TriggerEvent ex(tg->target,tg->vobName,tg->owner.tickCount(),TriggerEvent::T_Touch);
   tg->processEvent(ex);
   }
-
-void TriggerEvent::save(Serialize& fout) const {
-  fout.write(target,emitter,uint8_t(type),timeBarrier);
-  if(type==T_Move)
-    fout.write(uint8_t(move.msg),move.key);
-  }
-
-void TriggerEvent::load(Serialize& fin) {
-  fin.read(target,emitter,reinterpret_cast<uint8_t&>(type),timeBarrier);
-  if(type==T_Move)
-    fin.read(reinterpret_cast<uint8_t&>(move.msg),move.key);
-  }

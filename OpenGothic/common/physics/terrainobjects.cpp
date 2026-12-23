@@ -1,4 +1,5 @@
 #include "terrainobjects.h"
+#include "componentqueue.h"
 
 #include "dynamicworld_internal.h"
 #include "loadprobe.h"
@@ -100,15 +101,26 @@ void TerrainObjects::Entry::move(const Tempest::Matrix4x4& transform) {
   // Never drop a platform merely because its origin or one corner left a cell.
   const bool wanted=index->installed && lo.x<=index->hi.x && lo.z<=index->hi.z &&
                     hi.x>=index->lo.x && hi.z>=index->lo.z;
-  if(wanted && !body)
-    create();
-  else if(wanted)
-    body->setObjMatrix(pose);
-  else
-    body.reset();
+  if(wanted==bool(body)) {
+    if(body) body->setObjMatrix(pose);
+    return;
+    }
+  auto change=[&] {
+    if(wanted) create();
+    else body.reset();
+    };
+  if(index->queue) index->queue->commitCollision(change);
+  else change();
   }
 
 void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {
+  if(queue)
+    queue->commitCollision([&]{ publishBatch(first,last,commit); });
+  else
+    publishBatch(first,last,commit);
+  }
+
+void TerrainObjects::publishBatch(ChunkId first,ChunkId last,const std::function<void()>& commit) {
   const auto started=LoadProbe::now();
   // Visit only populated cells on either side of the change, including the
   // unbounded bootstrap window. Keep stable creation and removal order.

@@ -18,6 +18,7 @@ struct ComponentType {
   std::set<std::string,std::less<>> events;
   std::map<std::string,ComponentFields> placements;
   bool openDoor=false, schedule=false;
+  bool operator==(const ComponentType&) const = default;
   };
 
 struct ComponentUpdate {
