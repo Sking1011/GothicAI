@@ -3,6 +3,7 @@
 #include "baseidentity.h"
 
 #include <algorithm>
+#include <Tempest/Log>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -17,6 +18,63 @@ Tempest::Matrix4x4 matrix(const Pose& pose) {
   }
 }
 
+Simulation::Simulation(std::string world) : active(std::move(world)) {
+  worlds[active].entered=true;
+  }
+
+const Catalogue& Simulation::openCatalogue(const std::filesystem::path& directory) {
+  auto& w=current();
+  if(w.catalogue) throw std::logic_error("world catalogue already attached");
+  const auto manifest=readWorldChunkManifest(directory);
+  w.catalogue=std::make_shared<Catalogue>(Catalogue::open(directory/"entities",manifest));
+  w.definitions=readMechanisms(*w.catalogue);
+  return *w.catalogue;
+  }
+
+void Simulation::bindReceiver(std::string_view name,uint32_t handle) {
+  current().routes[std::string(name)].receivers.push_back(handle);
+  }
+
+void Simulation::bindInteraction(std::string_view name,EntityId id) {
+  if(!name.empty()) current().routes[std::string(name)].interactions.push_back(id);
+  }
+
+void Simulation::resetInteractions() {
+  for(auto& [name,group]:current().routes) group.interactions.clear();
+  }
+
+const std::vector<uint32_t>& Simulation::receivers(std::string_view name) const {
+  const auto& routes=worlds.at(active).routes;
+  const auto it=routes.find(name);
+  static const std::vector<uint32_t> empty;
+  return it==routes.end() ? empty : it->second.receivers;
+  }
+
+std::span<const EntityId> Simulation::interactions(std::string_view name) const {
+  const auto& routes=worlds.at(active).routes;
+  const auto it=routes.find(name);
+  if(it==routes.end()) return {};
+  return it->second.interactions;
+  }
+
+void Simulation::registerSound(const Key& key,const Pose& pose) {
+  auto& w=current();
+  const auto* row=w.catalogue ? w.catalogue->find(key) : nullptr;
+  if(!row || !row->has(Kind::Sound) || w.sources.contains(key))
+    throw std::invalid_argument("invalid sound placement: "+key.path);
+  auto& source=w.sources[key];
+  source.transform.local=pose;
+  source.sound=row->soundEnabled;
+  source.soundName=row->soundName;
+  }
+
+bool Simulation::activateSound(std::string_view name) {
+  auto& routes=current().routes;
+  auto it=routes.find(name);
+  if(it==routes.end() || it->second.sounds.empty()) return false;
+  for(auto id:it->second.sounds) setSound(id,true);
+  return true;
+  }
 
 Simulation::Simulation(std::string edition, std::span<const Scene> scenes, const std::filesystem::path& packages) : edition(std::move(edition)) {
   if(this->edition.empty() || scenes.empty())
@@ -287,7 +345,9 @@ void Simulation::soundStarted(EntityId id,bool repeat,uint64_t delay) {
   }
 
 const Mechanism& Simulation::mechanism(EntityId id) const {
-  return worlds.at(active).mechanisms.at(id);
+  const auto& w=worlds.at(active);
+  if(const auto it=w.mechanisms.find(id);it!=w.mechanisms.end()) return it->second;
+  return w.definitions.at(w.objects.at(id).prototype);
   }
 
 void Simulation::unlock(EntityId id) {
@@ -412,11 +472,31 @@ void Simulation::post(std::string address, std::string emitter, uint64_t due,boo
   pending.emplace(std::pair{due,seq},Event{std::move(address),std::move(emitter),due,seq,reverse});
   }
 
-std::vector<Delivery> Simulation::tick(uint64_t gameTime) {
+void Simulation::postTrigger(const TriggerEvent& e) {
+  if(nextEvent==UINT64_MAX) throw std::overflow_error("event sequence exhausted");
+  const auto seq=nextEvent++;
+  Event event{e.target,e.emitter,e.timeBarrier,seq,e.type==TriggerEvent::T_Untrigger};
+  event.type=e.type;
+  event.message=e.move.msg;
+  event.key=e.move.key;
+  current().pending.emplace(std::pair{event.due,seq},std::move(event));
+  }
+
+static TriggerEvent nativeEvent(const Event& e) {
+  TriggerEvent out(e.address,e.emitter,e.due,e.type);
+  out.move={e.message,e.key};
+  return out;
+  }
+
+std::vector<TriggerEvent> Simulation::pendingTriggers() const {
+  std::vector<TriggerEvent> result;
+  for(const auto& [order,event]:worlds.at(active).pending)
+    if(!event.recipient) result.push_back(nativeEvent(event));
+  return result;
+  }
+
+std::vector<Event> Simulation::takeDue(uint64_t gameTime) {
   if(ticking || gameTime<now) throw std::invalid_argument("invalid simulation tick");
-  ticking=true;
-  struct Guard { bool& flag; ~Guard() { flag=false; } } guard{ticking};
-  const auto dt=gameTime-now;
   now=gameTime;
   auto& w=current();
   // Freeze this tick's batch. An immediate forward is eligible on the next tick.
@@ -426,6 +506,31 @@ std::vector<Delivery> Simulation::tick(uint64_t gameTime) {
     batch.push_back(std::move(pending.begin()->second));
     pending.erase(pending.begin());
     }
+  return batch;
+  }
+
+void Simulation::tickSession(uint64_t time,const std::function<void(const TriggerEvent&)>& deliver) {
+  auto batch=takeDue(time);
+  ticking=true;
+  struct Guard { bool& flag; ~Guard() { flag=false; } } guard{ticking};
+  for(const auto& event:batch) {
+    if(event.recipient) dispatchSession(event);
+    else deliver(nativeEvent(event));
+    }
+  }
+
+void Simulation::dispatchSession(const Event& event) {
+  std::string error;
+  dispatchComponent(event,error);
+  if(!error.empty()) Tempest::Log::e("Component ",event.component,": ",error);
+  }
+
+std::vector<Delivery> Simulation::tick(uint64_t gameTime) {
+  const auto dt=gameTime-now;
+  auto batch=takeDue(gameTime);
+  ticking=true;
+  struct Guard { bool& flag; ~Guard() { flag=false; } } guard{ticking};
+  auto& w=current();
   advanceMechanisms(dt);
   std::vector<Delivery> out;
   for(const auto& event:batch) {

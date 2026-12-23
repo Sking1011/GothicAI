@@ -16,7 +16,10 @@ class WorldSound::Components final {
       bool reading=false;
       };
     Components(WorldEntities::Simulation& game,Tempest::SoundDevice& device);
+    explicit Components(WorldSound& sound);
     ~Components();
+    void request(Stream& stream);
+    void update(Stream& stream,const gtime& time,Stream::Frame budget);
 
     Stream::Owner owner();
     void tick(Stream& stream,const Tempest::Vec3& listener,const gtime& time,Stream::Frame budget);

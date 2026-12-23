@@ -40,7 +40,7 @@ void writeTextFile(const std::filesystem::path& p, std::string_view text) {
   }
 
 void testSaveVersion() {
-  CHECK(SaveArchive::Current == 64);
+  CHECK(SaveArchive::Current == 65);
   }
 
 void testWorldDefInitialDeadBonusItems() {

@@ -103,14 +103,22 @@ struct ComponentStream::Impl {
   Limits limits;
   Owner owner;
   Read read;
-  const std::thread::id thread=std::this_thread::get_id();
+  std::thread::id thread=std::this_thread::get_id();
   std::shared_ptr<Simulation::Changes> feed;
   std::shared_ptr<const Catalogue> catalogue;
   std::shared_ptr<std::atomic_uint64_t> bytes=std::make_shared<std::atomic_uint64_t>(0);
   std::map<Target,Slot> slots;
   std::map<EntityId,std::vector<EntityId>> soundChains;
   std::map<Ticket,Target> clients;
+  // One priority order. A null entity denotes work on an already prepared
+  // prototype (a cell, an attachment, or a terrain transaction).
   std::map<Order,Target> pending;
+  struct Prepared {
+    Order order;
+    Work work;
+    Time queued;
+    };
+  std::map<Ticket,Prepared> prepared;
   std::map<const Block*,std::set<Target>> waiting;
   std::map<const Block*,std::shared_ptr<Job>> jobs;
   Ticket serial=0;
@@ -125,10 +133,10 @@ struct ComponentStream::Impl {
   Impl(Simulation& game, Limits limits, Owner owner, Read read)
     :game(game),limits(limits),owner(std::move(owner)),read(std::move(read)) {
     if(!limits.consumers || !limits.bytes || limits.requiredReserve>limits.bytes ||
-       !this->owner.publish || !this->owner.release)
+       bool(this->owner.publish)!=bool(this->owner.release))
       throw std::invalid_argument("missing component owner or invalid budget");
     sync();
-    worker=std::thread([this]{ work(); });
+    if(this->owner.publish) worker=std::thread([this]{ work(); });
     }
 
   ~Impl() {
@@ -139,7 +147,7 @@ struct ComponentStream::Impl {
     }
     changed.notify_one();
     clear(game.changes.lock()==feed);
-    worker.join();
+    if(worker.joinable()) worker.join();
     }
 
   void work() {
@@ -218,14 +226,19 @@ struct ComponentStream::Impl {
     }
 
   void clear(bool sameWorld) {
+    while(!prepared.empty()) cancelWork(prepared.begin());
     while(!slots.empty()) {
       const auto target=slots.begin()->first;
       drop(target,sameWorld && game.find(target.first));
       }
     }
 
-  void sync() {
+  void checkThread() const {
     if(std::this_thread::get_id()!=thread) throw std::logic_error("wrong component owner thread");
+    }
+
+  void sync() {
+    checkThread();
     if(!feed || game.changes.lock()!=feed) {
       if(!game.changes.expired()) throw std::logic_error("world already has a component stream");
       clear(false);
@@ -275,12 +288,70 @@ struct ComponentStream::Impl {
     slot.job->users.emplace(target,slot.generation);
     }
 
+  size_t consumers() const { return clients.size()+prepared.size(); }
+
+  bool admit(Reason reason) {
+    const size_t limit=limits.consumers-size_t(tier(reason)>2 && limits.consumers>1 && limits.requiredReserve>0);
+    if(consumers()>=limit && reason!=Reason::Prefetch && !pending.empty() && std::get<0>(pending.rbegin()->first)==4)
+      drop(pending.rbegin()->second,true);
+    if(consumers()<limit) return true;
+    ++counters.deferred;
+    return false;
+    }
+
+  Ticket schedule(Kind kind,Reason reason,int priority,Work work) {
+    // Draining dirty entities can release unrelated audio under the terrain lock.
+    if(reason==Reason::Support) checkThread();
+    else sync();
+    if(!work || size_t(kind)>=counters.kinds.size() || reason==Reason::Prefetch ||
+       (tier(reason)<2 && kind!=Kind::Collision))
+      throw std::invalid_argument("invalid prepared component work");
+    if(reason!=Reason::Support && !admit(reason)) return 0;
+    const auto ticket=++serial;
+    const Order order{tier(reason),-int64_t(priority),Time::max(),ticket};
+    prepared.emplace(ticket,Prepared{order,std::move(work),Clock::now()});
+    pending.emplace(order,Target{EntityId{},kind});
+    counters.peakConsumers=std::max(counters.peakConsumers,consumers());
+    return ticket;
+    }
+
+  void cancelWork(std::map<Ticket,Prepared>::iterator it) {
+    auto entry=pending.find(it->second.order);
+    ++metrics(entry->second.second).cancelled;
+    pending.erase(entry);
+    prepared.erase(it);
+    }
+
+  void dispatch(Ticket ticket,Time until) {
+    auto it=prepared.find(ticket);
+    auto& task=it->second;
+    auto entry=pending.find(task.order);
+    auto& m=metrics(entry->second.second);
+    const auto begin=Clock::now();
+    m.queueTime+=begin-task.queued;
+    try {
+      const bool done=task.work(until);
+      task.queued=Clock::now();
+      m.publishTime+=task.queued-begin;
+      if(!done) return;
+      ++m.published;
+      }
+    catch(...) {
+      ++m.failed;
+      pending.erase(entry);
+      prepared.erase(it);
+      throw;
+      }
+    pending.erase(entry);
+    prepared.erase(it);
+    }
+
   Ticket request(Target target,Demand d) {
     sync();
     const auto [id,kind]=target;
     const auto* instance=game.find(id);
-    const auto* row=instance ? catalogue->find(instance->prototype) : nullptr;
-    if(!row || !row->has(kind) || (tier(d.reason)<2 && kind!=Kind::Collision))
+    const auto* row=instance && catalogue ? catalogue->find(instance->prototype) : nullptr;
+    if(!owner.publish || !row || !row->has(kind) || (tier(d.reason)<2 && kind!=Kind::Collision))
       throw std::invalid_argument("invalid component demand");
     auto it=slots.find(target);
     if(it!=slots.end()) {
@@ -296,15 +367,7 @@ struct ComponentStream::Impl {
       }
     // A real request takes over a speculative read without restarting it.
     const bool promote=it!=slots.end() && std::get<0>(it->second.order())==4;
-    const size_t limit=limits.consumers-size_t(tier(d.reason)>2 && limits.consumers>1 && limits.requiredReserve>0);
-    if(!promote && clients.size()>=limit) {
-      if(d.reason!=Reason::Prefetch && !pending.empty() && std::get<0>(pending.rbegin()->first)==4)
-        drop(pending.rbegin()->second,true);
-      if(clients.size()>=limit) {
-        ++counters.deferred;
-        return 0;
-        }
-      }
+    if(!promote && !admit(d.reason)) return 0;
     const Ticket ticket=++serial;
     auto& slot=slots[target];
     if(!slot.block) {
@@ -321,13 +384,17 @@ struct ComponentStream::Impl {
       }
     slot.needs.emplace(ticket,d);
     clients.emplace(ticket,target);
-    counters.peakConsumers=std::max(counters.peakConsumers,clients.size());
+    counters.peakConsumers=std::max(counters.peakConsumers,consumers());
     enqueue(target,slot);
     return ticket;
     }
 
   void cancel(Ticket ticket) {
     sync();
+    if(auto work=prepared.find(ticket);work!=prepared.end()) {
+      cancelWork(work);
+      return;
+      }
     auto it=clients.find(ticket);
     if(it==clients.end()) return;
     auto target=it->second;
@@ -395,8 +462,15 @@ struct ComponentStream::Impl {
   void pump(Frame budget) {
     sync();
     finish();
-    for(auto it=pending.begin();it!=pending.end() && Clock::now()<budget.until;) {
+    for(auto it=pending.begin();it!=pending.end();) {
       const auto [order,target]=*it;
+      const bool required=budget.completeNear && std::get<0>(order)<=tier(Reason::NearView);
+      if(!required && Clock::now()>=budget.until) break;
+      if(!target.first) {
+        dispatch(std::get<3>(order),required ? Time::max() : budget.until);
+        it=pending.upper_bound(order);
+        continue;
+        }
       // start() can evict lower-ranked prefetches, invalidating a saved successor.
       auto& slot=slots.at(target);
       const auto rank=std::get<0>(order);
@@ -454,12 +528,26 @@ ComponentStream::Ticket ComponentStream::request(EntityId id,Kind kind,Demand d)
   return impl->request({id,kind},d);
   }
 
+void ComponentStream::adoptOwnerThread() { impl->thread=std::this_thread::get_id(); }
+
+ComponentStream::Ticket ComponentStream::schedule(Kind kind,Reason reason,int priority,Work work) {
+  if(reason==Reason::Support) throw std::invalid_argument("use commitCollision for required support");
+  return impl->schedule(kind,reason,priority,std::move(work));
+  }
+
+void ComponentStream::commitCollision(std::function<void()> commit) {
+  // A single reserved, synchronous slot. Never run unrelated callbacks under
+  // the terrain lock or leave a borrowed terrain transaction in the queue.
+  const auto ticket=impl->schedule(Kind::Collision,Reason::Support,0,[&](Time){ commit(); return true; });
+  impl->dispatch(ticket,Time::max());
+  }
+
 void ComponentStream::cancel(Ticket ticket) { impl->cancel(ticket); }
 
 ComponentStream::Status ComponentStream::status(Ticket ticket) const {
   impl->sync();
   auto it=impl->clients.find(ticket);
-  if(it==impl->clients.end()) return Status::Missing;
+  if(it==impl->clients.end()) return impl->prepared.count(ticket) ? Status::Pending : Status::Missing;
   auto& slot=impl->slots.at(it->second);
   if(!slot.error.empty()) return Status::Failed;
   return slot.resident ? Status::Resident : Status::Pending;
@@ -477,7 +565,7 @@ ComponentStream::Stats ComponentStream::stats() const {
   impl->sync();
   auto result=impl->counters;
   result.bytes=impl->bytes->load();
-  result.consumers=impl->clients.size();
+  result.consumers=impl->consumers();
   result.pending=impl->pending.size();
   result.reading=bool(impl->flight);
   return result;

@@ -280,12 +280,12 @@ def test_latest_save(tmp_path):
     directory = tmp_path / "world-components"
     directory.mkdir()
     slots = [
-        ("1", 64, None),
-        ("0", 64, polish),
-        ("11", 64, russian),
-        ("12", 64, polish + "\n"),
-        ("13", 63, polish),
-        ("14", 65, polish),
+        ("1", 65, None),
+        ("0", 65, polish),
+        ("11", 65, russian),
+        ("12", 65, polish + "\n"),
+        ("13", 64, polish),
+        ("14", 66, polish),
     ]
     for i, (slot, version, program) in enumerate(slots):
         p = directory / f"save_slot_{slot}.sav"

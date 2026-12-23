@@ -31,6 +31,8 @@
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "world/entitysimulation.h"
+#include <fstream>
 
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
@@ -319,7 +321,7 @@ void testAshvalePeacefulEnding(const fs::path& gameDir) {
   std::cout << "PASS: Ashvale alternate ending (peaceful_accord via Kale)\n";
   }
 
-void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& stagedGameDir) {
+void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& stagedGameDir, bool withBehavior) {
   // Verify compiled navmesh.bin exists, loads cleanly via Recast/Detour, and finds a valley path.
   const fs::path navPath = stagedGameDir / "content" / "worlds" / "ASHVALE" / "navmesh.bin";
   CHECK(fs::is_regular_file(navPath));
@@ -513,6 +515,19 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
       }
     }
 
+  const WorldEntities::Key crate{"ASHVALE.ZEN/ashvale_demo/forge_crate"};
+  const auto crateId=world->components().placed(crate);
+  auto hits=[&](World& w) {
+    return std::get<int64_t>(w.components().componentState(crateId,"ashvale_demo:counter").at("hits"));
+    };
+  if(withBehavior) {
+    CHECK(crateId.valid());
+    world->execTriggerEvent({crate.path,"lever",TriggerEvent::T_Trigger});
+    session->tick(16);
+    CHECK(hits(*world)==1);
+    world->triggerEvent({crate.path,"lever",session->tickCount()+64,TriggerEvent::T_Untrigger});
+    }
+
   // Save component archive to memory, verify game_id == "ashvale_demo", reload & verify state persisted.
   std::vector<uint8_t> saveBytes;
   {
@@ -550,6 +565,21 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
     CHECK(zReloaded.has_value() && std::get<std::string>(*zReloaded) == "bran_forge");
     const auto rp = reloaded->player()->position();
     CHECK(std::hypot(rp.x - savedPos.x, rp.z - savedPos.z) < 5.f);
+    if(withBehavior) {
+      auto& restored=*reloaded->world();
+      CHECK(restored.components().placed(crate)==crateId);
+      CHECK(hits(restored)==1);
+      reloaded->tick(16);
+      CHECK(hits(restored)==1);
+      reloaded->tick(16);
+      CHECK(hits(restored)==2);
+      reloaded->tick(16);
+      CHECK(hits(restored)==2);
+      reloaded->tick(16);
+      CHECK(hits(restored)==12);
+      reloaded->tick(16);
+      CHECK(hits(restored)==12);
+      }
   }
 
   std::cout << "PASS: Live standalone Ashvale GameSession (0 Gothic II files, navmesh, 6 NPCs, zones, component save/load)\n";
@@ -605,7 +635,34 @@ int main(int argc, char** argv) {
 
     testAshvaleGameplayCombatEnding(stagedGame);
     testAshvalePeacefulEnding(stagedGame);
-    testLiveStandaloneSessionAndSave(repoRoot, stagedGame);
+    if(!tmpRoot.empty()) {
+      // Only extend the disposable fixture, never a caller's game directory.
+      std::ofstream script(stagedGame / "scripts" / "main.luau",std::ios::app);
+      script << R"(
+components.define("ashvale_demo:counter", {
+  version=1, placements={["ASHVALE.ZEN/ashvale_demo/forge_crate"]={}},
+  state={hits=0}, commands={after=true},
+  events={
+    trigger=function(ctx)
+      if ctx.emitter ~= "lever" then return end
+      world.transaction(function(tx)
+        tx:set_field("hits", ctx.state.hits + 1)
+        tx:after("later", 32, "")
+      end)
+    end,
+    later=function(ctx)
+      world.transaction(function(tx) tx:set_field("hits", ctx.state.hits + 1) end)
+    end,
+    untrigger=function(ctx)
+      if not ctx.reverse then return end
+      world.transaction(function(tx) tx:set_field("hits", ctx.state.hits + 10) end)
+    end,
+  },
+})
+)";
+      CHECK(script.good());
+      }
+    testLiveStandaloneSessionAndSave(repoRoot, stagedGame, !tmpRoot.empty());
 
     if(!tmpRoot.empty()) {
       std::error_code ec;

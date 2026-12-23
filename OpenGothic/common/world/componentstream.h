@@ -1,5 +1,6 @@
 #pragma once
 
+#include "componentqueue.h"
 #include "entitysimulation.h"
 
 #include <array>
@@ -15,12 +16,8 @@ namespace WorldEntities {
 // One stream per simulation. All calls and owner callbacks run at the owner's
 // frame boundary. The simulation outlives the stream. Only the immutable
 // catalogue and the read token cross threads.
-class ComponentStream final {
+class ComponentStream final : public ComponentQueue {
   public:
-    using Clock=std::chrono::steady_clock;
-    using Time=Clock::time_point;
-    using Ticket=uint64_t; // zero means admission was deferred
-    enum class Reason { Support, Collision, NearView, View, Listener, Animation, Prefetch };
     enum class Status { Missing, Pending, Resident, Failed };
 
     struct Demand {
@@ -36,6 +33,7 @@ class ComponentStream final {
     struct Frame {
       uint64_t readBytes, publishBytes;
       Time until;
+      bool completeNear=false;
       };
     struct Resource {
       EntityId entity;
@@ -71,7 +69,10 @@ class ComponentStream final {
 
     // Repeating a reason for the same consumer updates its priority and deadline.
     Ticket request(EntityId id, Kind kind, Demand demand);
-    void cancel(Ticket ticket);
+    Ticket schedule(Kind kind,Reason reason,int priority,Work work) override;
+    void commitCollision(std::function<void()> commit) override;
+    void cancel(Ticket ticket) override;
+    void adoptOwnerThread();
     Status status(Ticket ticket) const;
     std::string error(Ticket ticket) const;
     void pump(Frame budget);

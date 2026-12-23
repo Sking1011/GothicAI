@@ -118,6 +118,103 @@ std::string bindingHash(const modkit::ComponentType& type,const Key& key) {
   return BaseImport::sha256({reinterpret_cast<const char*>(out.out.data()),out.out.size()});
   }
 
+template<class State>
+void writeBindings(Writer& out,const State& w) {
+  out.count(w.bindings.size());
+  for(const auto& [key,types]:w.bindings) {
+    out.text(key.path);
+    out.count(types.size());
+    for(const auto& [type,schema]:types) {
+      out.text(type);
+      out.u32(schema->version);
+      out.text(bindingHash(*schema,key));
+      }
+    }
+  }
+
+template<class State>
+void checkBindings(Reader& in,const State& w) {
+  check(in.number(4)==w.bindings.size(),"component package mismatch");
+  for(const auto& [key,types]:w.bindings) {
+    check(in.text()==key.path && in.number(4)==types.size(),"component binding mismatch");
+    for(const auto& [type,schema]:types)
+      check(in.text()==type && in.number(4)==schema->version && in.text()==bindingHash(*schema,key),
+            "component schema mismatch");
+    }
+  }
+
+template<class State>
+void writeChanges(Writer& out,const State& w,bool live) {
+  out.count(w.fields.size());
+  for(const auto& [key,fields]:w.fields) {
+    out.u64(key.first.raw);
+    out.text(key.second);
+    writeFields(out,fields);
+    }
+  out.count(w.pending.size());
+  for(const auto& [order,event]:w.pending) {
+    out.u64(event.due);
+    out.u64(event.sequence);
+    out.text(event.address);
+    out.text(event.emitter);
+    out.u8(event.reverse);
+    out.u64(event.recipient.raw);
+    if(event.recipient) {
+      out.text(event.component);
+      out.text(event.value);
+      }
+    else if(live) {
+      out.u8(event.type);
+      out.u8(uint8_t(event.message));
+      out.i32(event.key);
+      }
+    }
+  }
+
+template<class State>
+void readChanges(Reader& in,State& w,uint64_t nextEvent,std::set<uint64_t>& queued,bool live) {
+  const auto changes=in.number(4);
+  for(uint64_t i=0;i<changes;++i) {
+    const EntityId id{in.number(8)};
+    const auto type=in.text();
+    const auto& schema=w.component(id,type);
+    auto [it,inserted]=w.fields.try_emplace(std::pair{id,type});
+    const auto count=in.number(4);
+    check(inserted && count>0 && count<=schema.state.size(),"invalid component delta");
+    for(uint64_t j=0;j<count;++j) {
+      auto field=in.text();
+      const auto def=schema.state.find(field);
+      check(def!=schema.state.end(),"unknown component field");
+      auto value=readField(in,def->second.index());
+      check(value!=def->second && it->second.emplace(field,std::move(value)).second,"invalid component field");
+      }
+    }
+  const auto n=in.number(4);
+  for(uint64_t i=0;i<n;++i) {
+    const auto due=in.number(8), seq=in.number(8);
+    Event event{in.text(),in.text(),due,seq,in.boolean()};
+    event.recipient=EntityId{in.number(8)};
+    if(event.recipient) {
+      event.component=in.text();
+      event.value=in.text();
+      const auto& schema=w.component(event.recipient,event.component);
+      const bool signal=live && event.address==(event.reverse ? "untrigger" : "trigger");
+      check((signal || (!event.reverse && event.emitter.empty())) && schema.events.contains(event.address) &&
+            event.value.size()<=4096 && GothicText::valid(event.value),"invalid named component event");
+      }
+    else if(live) {
+      event.type=TriggerEvent::Type(in.number(1));
+      event.message=asset::MoverMessageType(in.number(1));
+      event.key=std::bit_cast<int32_t>(uint32_t(in.number(4)));
+      check(event.type<=TriggerEvent::T_Move && uint32_t(event.message)<=3 &&
+            event.reverse==(event.type==TriggerEvent::T_Untrigger),"invalid pending signal");
+      }
+    check(w.entered && (live || !event.address.empty()) && seq>0 && seq<nextEvent && queued.insert(seq).second,
+          "invalid pending event");
+    w.pending.emplace(std::pair{due,seq},std::move(event));
+    }
+  }
+
 void writeLogic(Writer& out,const Mechanism& m) {
   out.u8(m.interaction ? 1 : m.motion ? 2 : 3);
   if(m.interaction) {
@@ -349,6 +446,98 @@ void loadMechanisms(Serialize& in,Mechanisms& records) {
   check(data.data.empty(),"trailing mechanism data");
   }
 
+void Simulation::saveSession(Serialize& out) const {
+  check(!ticking,"cannot save an unfinished tick");
+  const auto& w=worlds.at(active);
+  Writer data;
+  data.u32(1);
+  data.u64(nextEvent);
+  data.count(w.sources.size());
+  for(const auto& [key,source]:w.sources) {
+    data.text(key.path);
+    data.u64(source.id.raw);
+    const auto& instance=w.objects.at(source.id);
+    data.u8(instance.sound.has_value());
+    if(instance.sound) {
+      data.u8(*instance.sound);
+      data.u64(instance.soundReadyAt);
+      }
+    }
+  writeBindings(data,w);
+  writeChanges(data,w,true);
+  out.setEntry("worlds/",out.worldName(),"/components");
+  out.write(data.out);
+  }
+
+void Simulation::bindSession(modkit::ModHost* scripts,Serialize* saved,
+                             const std::function<EntityId(const Key&,EntityId)>& resolve,
+                             std::function<bool(EntityId)> open) {
+  auto& w=current();
+  struct SavedSource {
+    EntityId id;
+    std::optional<bool> sound;
+    uint64_t readyAt=0;
+    };
+  std::map<Key,SavedSource> previous;
+  std::vector<uint8_t> bytes;
+  if(saved) {
+    check(saved->setEntry("worlds/",saved->worldName(),"/components"),"missing component state");
+    saved->read(bytes);
+    }
+  Reader data{bytes};
+  if(saved) {
+    check(data.number(4)==1,"unknown component state version");
+    nextEvent=data.number(8);
+    check(nextEvent>0,"invalid event counter");
+    for(auto count=data.number(4);count>0;--count) {
+      Key key{data.text()};
+      auto [it,inserted]=previous.try_emplace(key);
+      auto& record=it->second;
+      record.id=EntityId{data.number(8)};
+      check(inserted && record.id && record.id.raw!=UINT64_MAX,"invalid component identity");
+      if(data.boolean()) {
+        const auto* row=w.catalogue ? w.catalogue->find(key) : nullptr;
+        check(row && row->has(Kind::Sound),"unknown sound placement");
+        record.sound=data.boolean();
+        record.readyAt=data.number(8);
+        }
+      }
+    // Discard events posted by scene construction before restoring the queue.
+    w.pending.clear();
+    }
+  openDoor=std::move(open);
+  if(scripts) bindTypes(*scripts,[&](const Key& key) {
+    const auto it=previous.find(key);
+    check(!saved || it!=previous.end(),"missing component identity");
+    const auto old=saved ? it->second.id : EntityId{};
+    const auto id=resolve(key,old);
+    check(!old || id==old,"component identity mismatch");
+    return id;
+    });
+  if(saved) {
+    for(const auto& [key,record]:previous)
+      check(record.sound || w.bindings.contains(key),"unexpected component identity");
+    checkBindings(data,w);
+    std::set<uint64_t> queued;
+    readChanges(data,w,nextEvent,queued,true);
+    check(data.data.empty(),"trailing component data");
+    }
+  for(auto& [key,source]:w.sources) {
+    if(!source.sound) continue;
+    const auto it=previous.find(key);
+    if(!source.id) {
+      source.id=resolve(key,it==previous.end() ? EntityId{} : it->second.id);
+      check(source.id && w.objects.emplace(source.id,w.initial(key)).second,"invalid sound identity");
+      }
+    if(it!=previous.end() && it->second.sound) {
+      auto& obj=w.objects.at(source.id);
+      obj.sound=it->second.sound;
+      obj.soundReadyAt=it->second.readyAt;
+      }
+    if(!source.soundName.empty()) w.routes[source.soundName].sounds.push_back(source.id);
+    }
+  }
+
 void Simulation::save(const fs::path& profile, uint32_t slot) const {
   check(!ticking,"cannot save an unfinished tick");
   const auto path=slotPath(profile,slot);
@@ -382,16 +571,7 @@ void Simulation::save(const fs::path& profile, uint32_t slot) const {
       out.text(t.target);
       out.text(t.event);
       }
-    out.count(w.bindings.size());
-    for(const auto& [key,types]:w.bindings) {
-      out.text(key.path);
-      out.count(types.size());
-      for(const auto& [type,schema]:types) {
-        out.text(type);
-        out.u32(schema->version);
-        out.text(bindingHash(*schema,key));
-        }
-      }
+    writeBindings(out,w);
     out.u8(w.entered);
     out.count(w.objects.size());
     for(const auto& [id,obj]:w.objects) {
@@ -429,25 +609,7 @@ void Simulation::save(const fs::path& profile, uint32_t slot) const {
       out.u64(id.raw);
       writeLogic(out,m);
       }
-    out.count(w.fields.size());
-    for(const auto& [key,fields]:w.fields) {
-      out.u64(key.first.raw);
-      out.text(key.second);
-      writeFields(out,fields);
-      }
-    out.count(w.pending.size());
-    for(const auto& [order,event]:w.pending) {
-      out.u64(event.due);
-      out.u64(event.sequence);
-      out.text(event.address);
-      out.text(event.emitter);
-      out.u8(event.reverse);
-      out.u64(event.recipient.raw);
-      if(event.recipient) {
-        out.text(event.component);
-        out.text(event.value);
-        }
-      }
+    writeChanges(out,w,false);
     }
   out.u32(worldChunkCrc32(out.out.data(),out.out.size()));
   publish(path,out.out);
@@ -495,13 +657,7 @@ Simulation Simulation::load(const fs::path& profile, uint32_t slot, std::string 
     for(const auto& t:w.triggers)
       check(in.text()==t.owner.path && in.text()==t.address && in.number(1)==uint8_t(t.handler) &&
             in.text()==t.target && in.text()==t.event,"trigger binding mismatch");
-    check(in.number(4)==w.bindings.size(),"component package mismatch");
-    for(const auto& [key,types]:w.bindings) {
-      check(in.text()==key.path && in.number(4)==types.size(),"component binding mismatch");
-      for(const auto& [type,schema]:types)
-        check(in.text()==type && in.number(4)==schema->version && in.text()==bindingHash(*schema,key),
-              "component schema mismatch");
-      }
+    checkBindings(in,w);
     w.entered=in.boolean();
     const auto count=in.number(4);
     for(uint64_t i=0;i<count;++i) {
@@ -566,38 +722,7 @@ Simulation Simulation::load(const fs::path& profile, uint32_t slot, std::string 
       readLogic(in,m);
       }
     w.bind();
-    const auto changes=in.number(4);
-    for(uint64_t i=0;i<changes;++i) {
-      const EntityId id{in.number(8)};
-      const auto type=in.text();
-      const auto& schema=w.component(id,type);
-      auto [it,inserted]=w.fields.try_emplace(std::pair{id,type});
-      const auto count=in.number(4);
-      check(inserted && count>0 && count<=schema.state.size(),"invalid component delta");
-      for(uint64_t j=0;j<count;++j) {
-        auto field=in.text();
-        const auto def=schema.state.find(field);
-        check(def!=schema.state.end(),"unknown component field");
-        auto value=readField(in,def->second.index());
-        check(value!=def->second && it->second.emplace(field,std::move(value)).second,"invalid component field");
-        }
-      }
-    const auto n=in.number(4);
-    for(uint64_t i=0;i<n;++i) {
-      const auto due=in.number(8), seq=in.number(8);
-      Event event{in.text(),in.text(),due,seq,in.boolean()};
-      event.recipient=EntityId{in.number(8)};
-      if(event.recipient) {
-        event.component=in.text();
-        event.value=in.text();
-        const auto& schema=w.component(event.recipient,event.component);
-        check(!event.reverse && event.emitter.empty() && schema.events.contains(event.address) &&
-              event.value.size()<=4096 && GothicText::valid(event.value),"invalid named component event");
-        }
-      check(w.entered && !event.address.empty() && seq>0 && seq<game.nextEvent && queued.insert(seq).second,
-            "invalid pending event");
-      w.pending.emplace(std::pair{due,seq},std::move(event));
-      }
+    readChanges(in,w,game.nextEvent,queued,false);
     }
   check(in.data.empty(),"trailing bytes");
   return game; // Do not call enter() or replay startup on restore.

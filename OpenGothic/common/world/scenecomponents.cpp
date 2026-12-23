@@ -16,6 +16,7 @@
 #include "world.h"
 #include "worlddata.h"
 #include "staticobjects.h"
+#include "entitysimulation.h"
 #include "voblayer.h"
 #include "game/serialize.h"
 #include "graphics/objvisual.h"
@@ -205,6 +206,10 @@ void SceneComponents::install(std::span<const std::shared_ptr<SceneEntry>> rows,
       case Role::Relay: return make.template operator()<Trigger>();
       case Role::Filter: return make.template operator()<MessageFilter>();
       case Role::Control: return make.template operator()<MoverControler>();
+      case Role::Sound:
+        if(!world.sound()->streamSources()) break;
+        world.components().registerSound(key,{row.position,row.rotation});
+        return;
       case Role::Pickup: {
         auto* parts=world.staticObjects();
         if(!parts) throw std::runtime_error(key.path+": missing pickup table");

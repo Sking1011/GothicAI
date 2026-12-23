@@ -217,7 +217,7 @@ The offline `content-convert check-particles <корень базы> <папка
 
 `effect` changes the particle program of an effect or controlled emitter, preserving registration and activation.
 
-**Saved state.** A layer may move or remove a static `Model` or plain `Effect` only if all descendants are eligible too. The [movable classifier](../OpenGothic/common/world/movablevobs.cpp) protects dynamic furniture. A rejection identifies the affected key. Targeted edits to lights, meshes and effects preserve their bindings. Reloading applies current layers exactly once. v64 records persistent transforms, inventories, attached arrows and item links by placement key. Older slots are incompatible.
+**Saved state.** A layer may move or remove a static `Model` or plain `Effect` only if all descendants are eligible too. The [movable classifier](../OpenGothic/common/world/movablevobs.cpp) protects dynamic furniture. A rejection identifies the affected key. Targeted edits to lights, meshes and effects preserve their bindings. Reloading applies current layers exactly once. v65 records persistent transforms, inventories, attached arrows and item links by placement key. Older slots are incompatible.
 
 `common/world/voblayer.*` applies layers after `WorldData::read`. Rebuild existing layers with placement keys after importing the new base. The layer loader rejects numeric targets. `gothic-vob-layer-test` checks atomic edits, lights, effects, and saved state.
 
