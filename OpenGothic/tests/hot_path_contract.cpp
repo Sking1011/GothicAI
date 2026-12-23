@@ -197,14 +197,6 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-void configureHeadlessCamera(GameSession& session, const Tempest::Vec3& pos) {
-  auto& cam = session.camera();
-  cam.setViewport(1280, 720);
-  cam.setMarvinMode(Camera::M_Free);
-  cam.setPosition(pos);
-  cam.setAngles(Tempest::PointF{0.f, 0.f});
-  }
-
 struct StandaloneApp final {
   TempDirGuard              tmpGuard;
   std::unique_ptr<CommandLine> cmd;
@@ -273,10 +265,14 @@ void testTraitsById(modkit::ModGameRules& rules) {
   CHECK(AiStateTraits::named("ZS_DEAD_LOOP") == AiStateTraits{});
   }
 
+bool readTestSetting() {
+  return std::getenv("OPENGOTHIC_HOT_PATH_TEST")!=nullptr;
+  }
+
 void testGuard(modkit::ModGameRules& rules) {
   HotPath::resetCount();
   (void)rules.symbolName(StoryStateId);
-  (void)std::getenv("OPENGOTHIC_HOT_PATH_TEST");
+  readTestSetting();
   CHECK(HotPath::slowCount() == 0);
   {
     HotPath::Scope hot;
@@ -292,9 +288,9 @@ void testGuard(modkit::ModGameRules& rules) {
     (void)rules.findFunction("ZS_TALK");
     CHECK(HotPath::slowCount() > 1);
     HotPath::resetCount();
-    (void)std::getenv("OPENGOTHIC_HOT_PATH_TEST");
+    readTestSetting();
     CHECK(HotPath::slowCount() == 0);
-    (void)std::getenv("OPENGOTHIC_HOT_PATH_TEST");
+    readTestSetting();
     CHECK(HotPath::slowCount() == 1 && HotPath::firstSlow() != nullptr &&
           std::string_view(HotPath::firstSlow()) == "getenv");
   }

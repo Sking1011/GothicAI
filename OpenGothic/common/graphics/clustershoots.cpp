@@ -101,7 +101,7 @@ void ClusterShoots::endVoxelStats(Encoder<CommandBuffer>& cmd, uint8_t fId, uint
 
 void ClusterShoots::prepare(uint8_t fId, uint64_t frame) {
   static_assert(ClusterPagePool::FramesInFlight == 3);
-  sampleIndex = fId % samples.size();
+  sampleIndex = uint32_t(fId % samples.size());
   sampleFrame = (frame % 60u == 0u || MeshLevels::vsmFrameStatsEnabled()) ? frame : 0u;
   for(auto& s : samples[sampleIndex]) {
     if(s.frame==0)
