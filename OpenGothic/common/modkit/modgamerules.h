@@ -155,6 +155,8 @@ class ModGameRules final : public GameRules {
     bool isUnconscious(const Npc& npc) override;
     bool isTalk(const Npc& npc) override;
     bool isAttack(const Npc& npc) const override;
+    // The four checks above depend only on the state's id: an NPC keeps the answers until its state changes.
+    bool usesAiStateStatus() const override { return true; }
     ScriptFn playerPercAssessMagic() override;
     const PerDist& percRanges() const override;
     PerDist&       percRangesMut() noexcept { return perRanges; }

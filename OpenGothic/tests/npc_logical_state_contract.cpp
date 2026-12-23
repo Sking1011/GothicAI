@@ -1839,6 +1839,44 @@ void runSyntheticAndLiveParitySuite(Gothic& gothic, bool auditEnabled) {
     }
   }
 
+// NPCs keep the answers of the dead/unconscious/talk/attack checks until their state changes.
+void testStateStatusCache(Gothic& gothic) {
+  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+  auto* world  = session->world();
+  auto* hero   = session->player();
+  CHECK(world != nullptr && hero != nullptr);
+  if(world == nullptr || hero == nullptr)
+    return;
+  Npc* npc = world->addNpc(hero->instanceSymbol(), hero->position() + Tempest::Vec3{200.f, 0.f, 0.f});
+  CHECK(npc != nullptr);
+  if(npc == nullptr)
+    return;
+  auto& rules = world->rules();
+  CHECK(rules.usesAiStateStatus());
+  const auto matchesRules = [&] {
+    return npc->isDead() == rules.isDead(*npc) && npc->isUnconscious() == rules.isUnconscious(*npc) &&
+           npc->isTalk() == rules.isTalk(*npc) && npc->isAttack() == rules.isAttack(*npc);
+    };
+  CHECK(matchesRules() && !npc->isDown());
+
+  for(const char* name : {"ZS_TALK", "ZS_ATTACK", "ZS_UNCONSCIOUS", "ZS_DEAD"}) {
+    const std::string_view state = name;
+    const ScriptFn         fn    = rules.findFunction(state);
+    CHECK(fn.isValid());
+    npc->clearState(true);
+    CHECK(matchesRules() && !npc->isDown() && !npc->isTalk() && !npc->isAttack());
+    CHECK(npc->startState(fn, ""));
+    CHECK(matchesRules());
+    CHECK(npc->isTalk()        == (state == "ZS_TALK"));
+    CHECK(npc->isAttack()      == (state == "ZS_ATTACK"));
+    CHECK(npc->isUnconscious() == (state == "ZS_UNCONSCIOUS"));
+    CHECK(npc->isDead()        == (state == "ZS_DEAD"));
+    // A hot reload of mods rebuilds the state tables and re-reads every NPC.
+    world->refreshAiStateStatus();
+    CHECK(matchesRules());
+    }
+  }
+
 // ---------------------------------------------------------------------------
 // 3. Paired A/B/B/A 1k & 10k Microbenchmark
 // ---------------------------------------------------------------------------
@@ -2361,6 +2399,7 @@ int runParentSuite() {
     const fs::path repoRoot(MODKIT_REPO_ROOT);
     StandaloneApp app("gothic-npc-logical-state-contract", repoRoot, "main");
     runSyntheticAndLiveParitySuite(*app.gothic, false);
+    testStateStatusCache(*app.gothic);
     runPairedBenchmarks(*app.gothic, false);
     }
   catch(const std::exception& e) {

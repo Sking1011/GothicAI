@@ -76,6 +76,10 @@ void syncRegistryStatuses(const modkit::ContentRegistry& reg, StatusEffectSystem
 
 } // namespace
 
+void WorldObjects::refreshAiStateStatus() {
+  forEachStoredNpc([](Npc& npc) { npc.refreshAiStateStatus(); });
+  }
+
 void WorldObjects::syncModBindings() {
   if(modStatusSub) {
     eventBus.unsubscribe(modStatusSub);

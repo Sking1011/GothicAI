@@ -42,6 +42,18 @@
 namespace {
 
 std::atomic<int> gXsomaSidecarOverride{-1}; // -1 = env, 0 = disabled, 1 = enabled
+std::atomic<int> gXsomaSidecarEnv{-1};      // -1 = not read yet, 0 = disabled, 1 = enabled
+
+// Asked for every pose on every worker, and getenv takes a process-wide lock on Windows.
+bool enabledByEnv() {
+  int v = gXsomaSidecarEnv.load(std::memory_order_relaxed);
+  if(v < 0) {
+    const char* env = std::getenv("OPENGOTHIC_XSOMA_SIDECAR");
+    v = (env != nullptr && std::string_view(env) == "0") ? 0 : 1;
+    gXsomaSidecarEnv.store(v, std::memory_order_relaxed);
+    }
+  return v != 0;
+  }
 
 std::string toUpperAscii(std::string_view s) {
   std::string out(s);
@@ -631,12 +643,7 @@ bool enabled() {
   const int ov = gXsomaSidecarOverride.load(std::memory_order_relaxed);
   if(ov == 0)
     return false;
-  if(ov < 0) {
-    const char* env = std::getenv("OPENGOTHIC_XSOMA_SIDECAR");
-    if(env != nullptr && std::string_view(env) == "0")
-      return false;
-    }
-  return true;
+  return ov > 0 || enabledByEnv();
   }
 
 void setEnabled(bool e) {
@@ -644,6 +651,7 @@ void setEnabled(bool e) {
   }
 
 void resetEnabled() {
+  gXsomaSidecarEnv.store(-1, std::memory_order_relaxed);
   gXsomaSidecarOverride.store(-1, std::memory_order_relaxed);
   }
 

@@ -776,6 +776,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     // Index (in forEachRoutine order) of the entry in force now, -1 without routines: diagnostics only.
     int       currentRoutineIndex() const;
     ScriptFn  currentState() const { return aiState.funcIni; }
+    // Re-reads the cached dead/unconscious/talk/attack answers; also needed when the rules' state tables change.
+    void      refreshAiStateStatus();
     static bool supportsSocietyActivity(const ActivityEvents::Record& activity);
     const WayPoint* societyWaitingPoint() const;
     bool      societyFurnitureHold() const;
@@ -1204,7 +1206,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      implIsUnconscious() const;
     bool      implIsAttack() const;
     bool      implIsTalk() const;
-    void      refreshAiStateStatus();
     void      noteFarIdleVisible();
 
     bool      isPlayerEnabledState(const ::AiState& st) const;

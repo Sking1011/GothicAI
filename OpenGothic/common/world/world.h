@@ -358,6 +358,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     StatusEffectSystem&       statuses()        { return wobj.statuses(); }
     const StatusEffectSystem& statuses()  const { return wobj.statuses(); }
     void                      syncModBindings() { wobj.syncModBindings(); }
+    void                      refreshAiStateStatus() { wobj.refreshAiStateStatus(); }
     void                      syncModBindingsIfNeeded() { wobj.syncModBindingsIfNeeded(); }
 
     Focus                validateFocus(const Focus& def);

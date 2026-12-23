@@ -802,6 +802,7 @@ bool GameSession::reloadModData(std::string& report) {
     }
   syncModRuleCallbacks();
   if(wrld != nullptr) {
+    wrld->refreshAiStateStatus();
     wrld->syncModBindings();
     modkit::RealWorldAdapter adapter(*wrld);
     wireModAdapter(adapter, wrld.get(), &modRuntime.stateStore());
