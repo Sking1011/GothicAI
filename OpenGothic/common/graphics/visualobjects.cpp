@@ -1410,6 +1410,7 @@ void VisualObjects::preFrameUpdateLevels() {
   impostorDraws.clear();
   const float py   = scene.proj.at(1,1);
   const int   resY = scene.screenRes().y;
+  const float cardScale = MeshLevels::impostorScale(resY, scene.outputHeight());
   const bool  shadowLevels = benchShadowLevels==BenchShadowLevels::On ||
                             (benchShadowLevels==BenchShadowLevels::Auto && MeshLevels::shadowLevelsEnabled());
   const bool  fullShadows = benchShadowLevels==BenchShadowLevels::Full;
@@ -1420,7 +1421,7 @@ void VisualObjects::preFrameUpdateLevels() {
     shadowProbe = {};
   const bool drawStatic = (DrawCommands::hiddenTypes & (1u << DrawCommands::Static))==0;
   const bool materialMaps = Shaders::options().doMaterialMaps;
-  // An object whose scene key (camera position, projection scale, resolution, shadow/impostor/material flags)
+  // An object whose scene key (camera position, projection scale, resolutions, shadow/impostor/material flags)
   // and transform stamp are unchanged
   // keeps its last selection: the pick is a piecewise constant function of the screen height with hysteresis, so
   // the same inputs give the same result. The band replay and the visibility-driven outputs (impostor list, probe
@@ -1435,6 +1436,7 @@ void VisualObjects::preFrameUpdateLevels() {
   in.cam     = scene.originLwc; // camera.view() uses this origin; inverting the view adds rotation-dependent roundoff
   in.py      = py;
   in.resY    = resY;
+  in.cardScale = cardScale;
   in.nearPx  = nearPx;
   in.probePx = probePx ? *probePx : 0.f;
   in.flags   = (shadowLevels ? 1u : 0u) | (fullShadows ? 2u : 0u) | (drawStatic ? 4u : 0u) |
@@ -1513,12 +1515,12 @@ void VisualObjects::preFrameUpdateLevels() {
         height = MeshLevels::screenHeight(worldHeight, distance, py, resY);
         const bool forceImpostor = canImpostor && benchImpostors==BenchImpostors::Force && obj.visible;
         if(canImpostor && mesh->treeBough && benchImpostors==BenchImpostors::Auto) {
-          const float weight = TreeBough::impostorJointWeight(mesh->impostor.px,height);
+          const float weight = TreeBough::impostorJointWeight(mesh->impostor.px*cardScale,height);
           joint = TreeBough::impostorJointFade(weight);
-          level = mesh->pickLevel(obj.level.stage, weight==1.f ? 0.f : height, weight==1.f);
+          level = mesh->pickLevel(obj.level.stage, weight==1.f ? 0.f : height, weight==1.f, cardScale);
           } else {
           // The forced bench view selects below every threshold.
-          level = mesh->pickLevel(obj.level.stage, forceImpostor ? 0.f : height, canImpostor);
+          level = mesh->pickLevel(obj.level.stage, forceImpostor ? 0.f : height, canImpostor, cardScale);
           }
         shadowLevel = level.glb;
         if(!obj.isGhost && FoliageTree::isTree(obj.bucketId->mat.foliage)) {

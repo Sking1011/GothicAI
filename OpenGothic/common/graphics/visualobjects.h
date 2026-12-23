@@ -404,6 +404,7 @@ class VisualObjects final {
       Tempest::Vec3 cam;
       float    py      = 0;
       int      resY    = 0;
+      float    cardScale = 1;
       float    nearPx  = 0;
       float    probePx = 0;
       uint32_t flags   = 0;

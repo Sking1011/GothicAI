@@ -148,6 +148,9 @@ class SceneGlobals final {
     Tempest::StorageBuffer treeHistoryReferenceUbo() const;
 
     void setResolution(uint32_t w, uint32_t h);
+    // The rows of the frame shown, after any upscale of the main view: set before preFrameUpdate
+    void setOutputHeight(int h) { outputH = h; }
+    int  outputHeight() const { return outputH; }
     void setHiZ(const Tempest::Texture2d& hiZ);
     void setShadowMap(const Tempest::Texture2d* tex[]);
     void setFog(const Tempest::StorageImage* lut, const Tempest::StorageImage* lutMs);
@@ -343,6 +346,7 @@ class SceneGlobals final {
 
     bool                              zWindEnabled = false;
     bool                              grassDrawn   = false; // setGrassDrawn
+    int                               outputH      = 0;     // setOutputHeight
     bool                              grassBenderValid = false;
     bool                              landscapeMask = false;
     bool                              legacyWind = true;

@@ -662,6 +662,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
     } else {
     prepareTaa(wview, camera);
     }
+  wview.sceneGlobals().setOutputHeight(result.size().h);
   if(treeProbe!=nullptr)
     wview.setTreeOcclusionProbe(treeProbe->verify);
   prepareMotion(wview);
