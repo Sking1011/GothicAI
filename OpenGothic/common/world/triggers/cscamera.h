@@ -7,15 +7,18 @@
 class World;
 class DbgPainter;
 
-class CsCamera : public AbstractTrigger {
+class CsCamera : public SignalReceiver {
   public:
-    CsCamera(Vob* parent, World& world, const asset::VCutsceneCamera& data, Flags flags);
+    CsCamera(const Placement& placement, const WorldEntities::SceneCamera& cam);
 
     bool isPlayerMovable() const;
+    void save(Serialize& fout) const override;
+    void load(Serialize& fin) override;
 
     void debugDraw(DbgPainter& p) const;
 
   private:
+    friend struct WorldDataContract;
     struct KeyFrame {
       float         time = 0;
       Tempest::Vec3 c[4] = {};
@@ -27,7 +30,7 @@ class CsCamera : public AbstractTrigger {
 
     struct KbSpline {
       KbSpline() = default;
-      KbSpline(const std::vector<std::shared_ptr<asset::VCameraTrajectoryFrame>>& frames, const float duration, std::string_view vobName);
+      KbSpline(const std::vector<WorldEntities::SceneCamera::Frame>& frames, std::string_view vobName);
 
       std::vector<KeyFrame> keyframe;
       size_t                size() const { return keyframe.size(); }

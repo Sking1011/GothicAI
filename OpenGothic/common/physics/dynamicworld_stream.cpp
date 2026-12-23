@@ -1,5 +1,8 @@
 #include "dynamicworld_internal.h"
+#include "physicshost.h"
+#include "game/physicssave.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace {
@@ -22,6 +25,116 @@ bool intersects(ChunkId a,ChunkId b,ChunkId lo,ChunkId hi) {
   return a.x<=hi.x && a.z<=hi.z && b.x>=lo.x && b.z>=lo.z;
   }
 }
+
+// Bind once, before publication. Test shapes without an authored or runtime
+// entity use the insertion ordinal. Neither key depends on a Jolt body ID.
+bool DynamicWorld::Stream::ByOrder::operator()(const Entry* a,const Entry* b) const {
+  if(a->obj.key!=b->obj.key) return a->obj.key<b->obj.key;
+  return a->order<b->order;
+  }
+
+void DynamicWorld::bindGroup(BodyData& obj,std::string key,bool platform) {
+  if(obj.registry && obj.key==key && obj.platform==platform) return;
+  auto& registry=platform ? movableVobs->platforms : movableVobs->entities;
+  if(obj.registry || key.empty() || !registry.emplace(key,&obj).second)
+    throw std::invalid_argument("duplicate or invalid physics entity: "+key);
+  // A dropped item gets its world ID after the native handle is constructed.
+  Stream::Entries::node_type node;
+  if(obj.streamed) node=stream->active.extract(obj.streamed.get());
+  obj.registry=movableVobs.get();
+  obj.key=std::move(key);
+  obj.platform=platform;
+  if(node) stream->active.insert(std::move(node));
+  if(!platform && !obj.movableOwner) movableVobs->loose.insert(&obj);
+  }
+
+void DynamicWorld::Item::bindEntity(std::string key) {
+  if(obj) owner->bindGroup(*obj,std::move(key),false);
+  }
+
+void DynamicWorld::Item::bindPlatform(std::string key,const Tempest::Matrix4x4& pose) {
+  if(!obj) return;
+  owner->bindGroup(*obj,std::move(key),true);
+  obj->current=pose;
+  }
+
+namespace {
+void visitLoads(auto& obj,auto visit) {
+  if(obj.body && obj.body->mass()>0.f) visit(*obj.body);
+  for(auto& fragment:obj.fragments)
+    if(fragment) visit(*fragment);
+  }
+}
+
+void DynamicWorld::restoreSupport(BodyData& obj) {
+  bool attached=false;
+  visitLoads(obj,[&](auto& body) {
+    if(const auto* link=body.support()) {
+      if(!movableVobs->platforms.contains(link->key))
+        throw std::runtime_error("missing physics support: "+link->key);
+      attached=true;
+      }
+    });
+  if(attached) movableVobs->riders.insert(&obj);
+  else movableVobs->riders.erase(&obj);
+  obj.supportChecked=attached;
+  }
+
+void DynamicWorld::updateSupport(BodyData& obj) {
+  if(!obj.registry || movableVobs->platforms.empty()) return;
+  bool asleep=true,attached=false;
+  visitLoads(obj,[&](auto& body) {
+    if(!body.resident()) {
+      attached|=body.support()!=nullptr;
+      return;
+      }
+    if(!body.isSleeping()) {
+      asleep=false;
+      if(body.support()) body.setSupport({});
+      return;
+      }
+    if(!obj.supportChecked) {
+      // Only a new sleeper needs a contact query. Resolve against the live
+      // platform parts because terrain residency replaces their native handles.
+      body.setSupport({});
+      for(const auto& [key,platform]:movableVobs->platforms) {
+        if(!platform->body || !body.restsOn(*platform->body)) continue;
+        auto inv=platform->current;
+        inv.inverse();
+        body.setSupport({key,inv*body.matrix()});
+        break;
+        }
+      }
+    attached|=body.support()!=nullptr;
+    });
+  obj.supportChecked=asleep;
+  if(attached) movableVobs->riders.insert(&obj);
+  else movableVobs->riders.erase(&obj);
+  }
+
+void DynamicWorld::movePlatform(BodyData& platform,const Tempest::Matrix4x4& pose) {
+  if(PhysicsSave::sameTransform(platform.current,pose)) return;
+  platform.current=pose;
+  for(auto* obj:movableVobs->riders) {
+    bool moved=false;
+    visitLoads(*obj,[&](auto& body) {
+      auto* link=body.support();
+      if(!link || link->key!=platform.key || !body.isSleeping()) return;
+      const auto matrix=pose*link->local;
+      body.restoreTransform(matrix,true);
+      if(host && body.ptrType()==P_Item && body.payload())
+        host->setPhysicsMatrix(*static_cast<::Item*>(body.payload()),matrix);
+      moved=true;
+      });
+    if(!moved) continue;
+    if(obj->movableOwner) {
+      obj->wasSleeping=obj->fragmentsWereSleeping=false;
+      if(obj->pose->broken) syncFragments(*obj);
+      else syncMovableVob(*obj);
+      }
+    if(stream) stream->changed(*obj);
+    }
+  }
 
 void DynamicWorld::enableStreaming() {
   stream=std::make_unique<Stream>(*this);
@@ -52,7 +165,7 @@ void DynamicWorld::Stream::Entry::unlink() {
   if(!indexed) return;
   visitCells(lo,hi,[&](auto key) {
     auto it=owner->cells.find(key);
-    if(it!=owner->cells.end() && it->second.erase(this) && it->second.empty())
+    if(it!=owner->cells.end() && std::erase(it->second,this) && it->second.empty())
       owner->cells.erase(it);
     });
   indexed=false;
@@ -84,7 +197,7 @@ bool DynamicWorld::Stream::Entry::update() {
   const auto cell=[](JPH::Vec3Arg p) {
     if(!(std::abs(p.GetX())<=1.e6f && std::abs(p.GetZ())<=1.e6f))
       throw std::invalid_argument("invalid streamed dynamic bounds");
-    return ChunkId::fromPosition(p.GetX()*100.f,p.GetZ()*100.f);
+    return ChunkId{TerrainObjects::cell(p.GetX()*100.),TerrainObjects::cell(p.GetZ()*100.)};
     };
   const auto first=cell(box.mMin),last=cell(box.mMax);
   if(!indexed || first!=lo || last!=hi) {
@@ -92,7 +205,7 @@ bool DynamicWorld::Stream::Entry::update() {
     lo=first;
     hi=last;
     indexed=true;
-    visitCells(lo,hi,[&](auto key) { owner->cells[key].insert(this); });
+    visitCells(lo,hi,[&](auto key) { owner->cells[key].push_back(this); });
     }
   return wasOutside || outside(lo,hi);
   }
@@ -104,6 +217,7 @@ void DynamicWorld::Stream::Entry::suspend() {
 
 void DynamicWorld::Stream::Entry::resume() {
   visitBodies(obj,[](auto& body) { body.resume(); });
+  refreshBounds=true;
   if(obj.movableOwner && (obj.pose->broken || obj.pendingBreak || (obj.body && !obj.body->isSleeping())))
     obj.movableOwner->track(obj);
   }
@@ -122,8 +236,15 @@ void DynamicWorld::Stream::changed(BodyData& obj) {
   if(installed && intersects(entry.lo,entry.hi,lo,hi)) {
     if(obj.pose->broken)
       scene.cleanupFragments(obj);
-    entry.resume();
-    active.insert(&entry);
+    try {
+      entry.resume();
+      active.insert(&entry);
+      }
+    catch(...) {
+      entry.suspend();
+      active.erase(&entry);
+      throw;
+      }
     if(obj.pose->broken)
       scene.syncFragments(obj);
     }
@@ -137,8 +258,15 @@ void DynamicWorld::Stream::changed(BodyData& obj) {
 // distant world. Reindex moving groups even when the terrain window stands still.
 void DynamicWorld::Stream::refresh() {
   if(!installed) return;
-  for(auto* entry:active)
+  for(auto* entry:active) {
+    if(entry->refreshBounds) scene.updateSupport(entry->obj);
+    if(!entry->refreshBounds)
+      continue;
     dirty|=entry->update();
+    // Sample the final pose once after a group falls asleep. MovableVobs
+    // marks it again on wake. Loose items have no such tracking pass.
+    entry->refreshBounds=!entry->obj.movableOwner || entry->obj.inTracked;
+    }
   if(dirty)
     publish(lo,hi,[] {});
   }
@@ -159,18 +287,13 @@ void DynamicWorld::Stream::publish(ChunkId first,ChunkId last,const std::functio
   for(auto* entry:active)
     if(entry->indexed && intersects(entry->lo,entry->hi,first,last))
       mark(entry);
-  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it) {
-    const auto [x,z]=it->first;
-    if(z<first.z || z>last.z)
-      continue;
-    if(installed && !dirty && x>=lo.x && x<=hi.x && z>=lo.z && z<=hi.z)
-      continue;
-    for(auto* entry:it->second)
+  TerrainObjects::visitChanges(cells,first,last,installed && !dirty,lo,hi,[&](int32_t,int32_t,const auto& row) {
+    for(auto* entry:row)
       if(entry->selection!=selection) {
         mark(entry);
         entering.insert(entry);
         }
-    }
+    });
   while(!edge.empty()) {
     auto* entry=edge.back();
     edge.pop_back();

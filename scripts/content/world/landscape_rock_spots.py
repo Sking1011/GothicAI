@@ -136,15 +136,8 @@ def main() -> int:
     segments = [(order[a - shift], order[b - shift]) for a, b in edges]
     centres = [points[name] for name in args.near.split(',')]
 
-    objects = []
-
-    def collect(nodes):
-        for node in nodes:
-            if node.get('position') and node.get('visual'):
-                objects.append((node['position'][0], node['position'][2]))
-            collect(node.get('children', []))
-
-    collect(json.loads((world / 'vobs.json').read_text())['vobs'])
+    rows = json.loads((world / 'scene.json').read_text())['placements']
+    objects = [(row['position'][0], row['position'][2]) for row in rows if row['model']]
 
     # Candidates: points along a foot edge, pushed out onto the ground side.
     feet = []

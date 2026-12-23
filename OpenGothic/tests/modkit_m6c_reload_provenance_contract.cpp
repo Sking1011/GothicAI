@@ -87,7 +87,7 @@ void testModHubProvenanceAndNodeBudget(const fs::path& tmpRoot) {
   writeFile(gameDir / "mod.json", R"({
     "id": "prov_game",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "kind": "game",
     "title": "Provenance Test Game",
     "game": {
@@ -126,7 +126,7 @@ void testModHubProvenanceAndNodeBudget(const fs::path& tmpRoot) {
   writeFile(modsDir / "mod_a/mod.json", R"({
     "id": "mod_a",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "patches": ["patches/a.json"]
   })");
   writeFile(modsDir / "mod_a/patches/a.json", R"({
@@ -142,7 +142,7 @@ void testModHubProvenanceAndNodeBudget(const fs::path& tmpRoot) {
   writeFile(modsDir / "mod_b/mod.json", R"({
     "id": "mod_b",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "load_after": ["mod_a"],
     "patches": ["patches/b.json"]
   })");
@@ -259,9 +259,9 @@ void testModHubProvenanceAndNodeBudget(const fs::path& tmpRoot) {
   patchAJson += "]}";
   patchBJson += "]}";
   writeFile(gameDir / "data/items.json", itemsJson);
-  writeFile(stressMods / "s_a/mod.json", R"({"id":"s_a","version":"1.0.0","sdk_api":"^3.0","patches":["patches/p.json"]})");
+  writeFile(stressMods / "s_a/mod.json", R"({"id":"s_a","version":"1.0.0","sdk_api":"^4.0","patches":["patches/p.json"]})");
   writeFile(stressMods / "s_a/patches/p.json", patchAJson);
-  writeFile(stressMods / "s_b/mod.json", R"({"id":"s_b","version":"1.0.0","sdk_api":"^3.0","load_after":["s_a"],"patches":["patches/p.json"]})");
+  writeFile(stressMods / "s_b/mod.json", R"({"id":"s_b","version":"1.0.0","sdk_api":"^4.0","load_after":["s_a"],"patches":["patches/p.json"]})");
   writeFile(stressMods / "s_b/patches/p.json", patchBJson);
 
   // Re-write recipes.json without deleted items so freeze succeeds.
@@ -304,7 +304,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   writeFile(gameDir / "mod.json", R"({
     "id": "reload_game",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "kind": "game",
     "title": "Reload Test Game",
     "game": {
@@ -356,7 +356,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   writeFile(modsDir / "addon_a/mod.json", R"({
     "id": "addon_a",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "patches": ["patches/balance.json"],
     "scripts": ["scripts/main.luau"]
   })");
@@ -548,7 +548,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   writeFile(modsDir / "addon_a/mod.json", R"({
     "id": "addon_a",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "state_schema": 2,
     "patches": ["patches/balance.json"],
     "scripts": ["scripts/main.luau"]
@@ -565,7 +565,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   writeFile(modsDir / "addon_a/mod.json", R"({
     "id": "addon_a",
     "version": "1.0.0",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "state_schema": 1,
     "patches": ["patches/balance.json"],
     "scripts": ["scripts/main.luau"]

@@ -5,26 +5,38 @@
 #include "graphics/worldview.h"
 #include "world/world.h"
 #include "world/movablevobs.h"
+#include "world/staticobjects.h"
+#include "world/voblayer.h"
 #include "settings.h"
 #include "utils/string_frm.h"
 
 using namespace Tempest;
 
-StaticObj::StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob, Flags flags)
-  : Vob(parent, world, vob, flags) {
+StaticObj::StaticObj(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags)
+  : PlacedObject(parent, world, vob, flags) {
   const auto* rule = MovableVobs::classify(vob);
   // Static draw instances still update transforms and culling through
   // setObjMatrix; retaining the original draw group preserves the OFF path.
-  visual.setVisual(vob,world,(flags & Flags::Static),rule==nullptr);
-  visual.setObjMatrix(transform());
+  auto* parts=world.staticObjects();
+  const auto* object=parts && rule==nullptr && (flags & Flags::Static) ? parts->resolve(vob) : nullptr;
+  if(object) {
+    staticBody=parts->place(*object,*world.physic(),transform());
+    if(world.view())
+      visual.setComponent(*world.view(),object->first,object->second.model,transform());
+    }
+  else {
+    visual.setVisual(vob,world,(flags & Flags::Static),rule==nullptr);
+    visual.setObjMatrix(transform());
+    }
 
   scheme = vob.visual->name;
 
   if(rule!=nullptr && visual.protoMesh()!=nullptr) {
     auto& physics = *world.physic();
     physics.setMovableVobsEnabled(Settings::physicsFlags().movableVobs);
+    auto key=vob.placement.path;
     movable = physics.addMovableVob(*visual.protoMesh(),scheme,transform(),rule->massMultiplier,
-                                   rule->blocksWalking,rule->className,vob.cd_dynamic,vob.id);
+                                   rule->blocksWalking,rule->className,vob.solid,vob.handle,std::move(key));
     if(!movable.isEmpty()) {
       movable.setTransformCallback([this](const Matrix4x4& matrix) { setPhysicsTransform(matrix); });
       visual.setupFracture(world,movable);
@@ -61,7 +73,7 @@ StaticObj::StaticObj(Vob* parent, World& world, const asset::VirtualObject& vob,
       af.addObstacle(this, scheme, position());
       }
     auto& ff = world.view()->forestField();
-    if(!vob.cd_static && ForestField::classifyHabitat(scheme)!=ForestField::HabitatKind::None) {
+    if(!vob.fixed && ForestField::classifyHabitat(scheme)!=ForestField::HabitatKind::None) {
       ff.adoptHabitat(this, scheme, transform(), [this](bool show) {
         forestSuppressed = !show;
         visual.setRenderMatrix(visualMatrix());
@@ -94,7 +106,8 @@ Matrix4x4 StaticObj::visualMatrix() const {
   }
 
 void StaticObj::moveEvent() {
-  Vob::moveEvent();
+  PlacedObject::moveEvent();
+  staticBody.setObjMatrix(transform());
   visual.setCollisionMatrix(transform());
   visual.setRenderMatrix(visualMatrix());
   if(!movable.isEmpty())
@@ -102,10 +115,11 @@ void StaticObj::moveEvent() {
   }
 
 void StaticObj::physicsMoveEvent() {
+  staticBody.setObjMatrix(transform());
   visual.setCollisionMatrix(transform());
   visual.setRenderMatrix(visualMatrix());
   // Clamped or disabled child props keep their source collision as they follow
-  // a parent; an independent dynamic body is excluded by Vob's propagation.
+  // a parent; an independent dynamic body is excluded by PlacedObject's propagation.
   movable.setAttachmentMatrix(transform());
   }
 
@@ -114,14 +128,13 @@ bool StaticObj::hasDynamicBody() const {
   }
 
 void StaticObj::fillAttachmentSnapshot(AttachmentSnapshot& out) const {
-  Vob::fillAttachmentSnapshot(out);
+  PlacedObject::fillAttachmentSnapshot(out);
   out.visual = scheme;
   out.hasRenderedPosition = visual.renderPosition(out.renderedPosition);
   }
 
-void StaticObj::collectMobStateReceivers(std::vector<Interactive*>& interactives,
+void StaticObj::collectMobStateReceivers(std::vector<Interactive*>&,
                                          std::vector<StaticObj*>& animatedStatics) {
-  Vob::collectMobStateReceivers(interactives,animatedStatics);
   if(visual.hasModel())
     animatedStatics.push_back(this);
   }
@@ -132,7 +145,7 @@ bool StaticObj::applyMobStateSelf(int32_t st) {
   }
 
 bool StaticObj::setMobState(std::string_view sc, int32_t st) {
-  const bool ret = Vob::setMobState(sc,st);
+  const bool ret = PlacedObject::setMobState(sc,st);
 
   if(scheme.find(sc)!=0)
     return ret;

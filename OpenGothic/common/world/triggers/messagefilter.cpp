@@ -2,11 +2,11 @@
 
 #include "world/world.h"
 
-MessageFilter::MessageFilter(Vob* parent, World &world, const asset::VMessageFilter& filt, Flags flags)
+MessageFilter::MessageFilter(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& filt, Flags flags)
   :AbstractTrigger(parent,world,filt,flags) {
-  target = filt.target;
-  onUntriggerA = filt.on_untrigger;
-  onTriggerA = filt.on_trigger;
+  target = filt.action->target;
+  onUntriggerA = filt.action->deactivate;
+  onTriggerA = filt.action->activate;
   }
 
 void MessageFilter::onTrigger(const TriggerEvent&) {

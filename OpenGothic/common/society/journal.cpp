@@ -95,7 +95,7 @@ void append(std::string& out, std::span<const Event> events) {
 namespace Marks {
 
 std::string header(const World& w, bool decisions) {
-  std::string out = "t_min,key,routine,state,moving,point,to,arrive_min,x,y,z";
+  std::string out = "t_min,key,routine,state,moving,point,to,arrive_min,x,y,z,display_name";
   for(const auto& id:w.config.needs.id)
     out += ",need_"+id;
   if(decisions)
@@ -146,6 +146,8 @@ void append(std::string& out, Sim& sim) {
     char pos[96];
     const int pn = std::snprintf(pos,sizeof(pos),",%.1f,%.1f,%.1f",double(at[0]),double(at[1]),double(at[2]));
     out.append(pos,size_t(pn));
+    out += ',';
+    clean(out,w.npcs.name.at(i));
     for(size_t k=0; k<needs; ++k) {
       if(!w.npcNeeds[i] || (!w.needActive.empty() && !w.needActive[size_t(i)*needs+k])) {
         out += ",-";

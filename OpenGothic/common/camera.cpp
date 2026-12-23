@@ -796,6 +796,16 @@ void Camera::tick(uint64_t dt) {
   // src.spin = angleMod(src.spin);
 
   auto prev = origin;
+  auto physics = GameServices::inst().physicsWorld();
+  // A save made while the view is held may retain a follow target in the
+  // previous physics window. Cut once instead of sweeping back across it.
+  const bool cut=camMarvinMod==M_Normal && physics && physics->movingTerrain() &&
+                 !physics->terrainReady(inter.target,origin);
+  if(cut) {
+    markCut();
+    veloTrans={};
+    inter.target=origin=prev=state.target;
+    }
 
   switch (camMarvinMod) {
     case M_Normal: {
@@ -803,7 +813,7 @@ void Camera::tick(uint64_t dt) {
         tickFirstPerson(dtF);
         }
       else {
-        tickThirdPerson(dtF);
+        tickThirdPerson(cut ? -1.f : dtF);
         }
       break;
       }
@@ -848,7 +858,6 @@ void Camera::tick(uint64_t dt) {
     targetVelo = (origin - prev).length()/dtF;
   }
 
-  auto physics = GameServices::inst().physicsWorld();
   if(physics!=nullptr) {
     auto  pl     = isFree() ? nullptr : GameServices::inst().cameraTarget();
     auto& physic = *physics;
@@ -898,7 +907,7 @@ void Camera::tickThirdPerson(float dtF) {
   auto  range        = (camMod==Dialog) ? dlgRange : state.range*100.f;
 
   if(camMod==Dialog) {
-    // TODO: DialogCams.zen
+    // Frame the new speaker immediately on a dialog cut.
     inter.target    = state.target;
     inter.rotOffset = Vec3(0);
     }

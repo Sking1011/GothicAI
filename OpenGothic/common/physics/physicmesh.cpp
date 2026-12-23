@@ -27,6 +27,11 @@ void PhysicMesh::setObjMatrix(const Tempest::Matrix4x4& obj) {
   implSetObjMatrix(obj,skeleton==nullptr ? nullptr : skeleton->tr.data());
   }
 
+void PhysicMesh::bindPlatform(const std::string& key,const Tempest::Matrix4x4& pose) {
+  for(size_t i=0;i<sub.size();++i)
+    sub[i].bindPlatform(key+"/"+std::to_string(i),pose);
+  }
+
 void PhysicMesh::setSkeleton(const Skeleton* sk) {
   skeleton = sk;
   if(ani!=nullptr && skeleton!=nullptr)

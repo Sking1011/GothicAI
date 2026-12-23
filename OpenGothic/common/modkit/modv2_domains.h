@@ -65,9 +65,11 @@ struct TrophyDef final {
 struct PlacementDef final {
   std::string                    id;           // canonical "ns:placement"
   std::string                    worldId;      // canonical world ID or world filename/stem
-  std::string                    kind = "mob"; // "npc" | "item" | "mob" | "trigger"
-  std::string                    archetypeId;  // canonical ID or scheme/vobName match key
-  std::string                    vobName;      // optional explicit VOB name match
+  std::string                    kind = "mob"; // "npc" | "item" | "mob" | "entity"
+  std::string                    archetypeId;  // canonical ID or scheme/placementKey match key
+  std::string                    model, collision;
+  float                          massKg = 0.f;
+  std::string                    placementKey;      // optional exact placement match
   std::string                    waypoint;
   std::optional<Vec3f>           pos;
   float                          yaw    = 0.f;

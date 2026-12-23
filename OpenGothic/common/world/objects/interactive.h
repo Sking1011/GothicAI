@@ -4,6 +4,7 @@
 #include "asset/worldtypes.h"
 
 #include <atomic>
+#include <optional>
 
 #include "graphics/mesh/animationsolver.h"
 #include "graphics/mesh/animationinteractive.h"
@@ -12,7 +13,7 @@
 #include "game/inventory.h"
 #include "modkit/entityid.h"
 #include "utils/keycodec.h"
-#include "vob.h"
+#include "placedobject.h"
 #include "animationsound.h"
 
 class Npc;
@@ -20,9 +21,9 @@ class World;
 class Trigger;
 struct HeroDeed;
 
-class Interactive : public Vob, public AnimationSound, public AnimationInteractive {
+class Interactive : public PlacedObject, public AnimationSound, public AnimationInteractive {
   public:
-    Interactive(Vob* parent, World& world, const asset::VMovableObject& vob, Flags flags);
+    Interactive(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags);
 
     void                load(Serialize& fin) override;
     void                save(Serialize& fout) const override;
@@ -51,11 +52,11 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
 
     auto                bBox() const -> const Tempest::Vec3*;
 
-    int32_t             stateId() const { return state; }
+    int32_t             stateId() const { return use.state; }
     // Parked by the idle state machine: the world's tick walk skips it until a mutator wakes it.
     bool                isParked() const { return !animChanged && parked.load(std::memory_order_relaxed); }
     bool                isAnimStatic() const { return animStatic.load(std::memory_order_relaxed); }
-    uint32_t            zenId() const { return vobObjectID; }
+    uint32_t            zenId() const { return runtimeHandle; }
     modkit::EntityId    entityId() const { return entId; }
     void                setEntityId(modkit::EntityId id) { entId = id; }
     const ObjVisual&    objVisual() const { return visual; }
@@ -76,13 +77,14 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     bool                isTrueDoor(const Npc& npc) const;
     bool                isLadder() const;
     std::string_view    pickLockCode() const { return pickLockStr; }
-    void                setAsCracked(bool c) { isLockCracked = c; }
-    bool                isCracked() const { return isLockCracked; }
+    void                setAsCracked(bool c) { use.isLockCracked = c; }
+    bool                isCracked() const { return use.isLockCracked; }
     bool                needToLockpick(const Npc& pl) const;
     // ai_bridge (npc chests): the name in the world, whether it is locked now, and the key's instance
     std::string_view    vobNameStr() const { return vobName; }
+    std::string         chestAddress() const;
     std::string_view    modMobId() const;
-    bool                isLocked() const { return locked && !isLockCracked; }
+    bool                isLocked() const { return use.locked && !use.isLockCracked; }
     std::string_view    keyName() const { return keyInstance; }
     std::string_view    startItems() const { return startContents; }  // "ItMi_Gold:29,ItRw_Arrow:15"
 
@@ -100,6 +102,7 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     bool                hasSettledUser(const Npc& npc) const;
     bool                isDetachState(const Npc& npc) const;
     bool                canQuitAtState(const Npc& npc, int32_t state) const;
+    void                prepareInteractionFloor();
     bool                attach(Npc& npc);
     bool                detach(Npc& npc, bool quick);
     bool                isAttached(const Npc& to);
@@ -122,7 +125,11 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
       bool                attachMode = false;
       size_t              nodeId     = 0;
 
-      Tempest::Matrix4x4  pos;
+      struct Support {
+        Tempest::Vec3 anchor;
+        float         floorY;
+        };
+      std::optional<Support> support;
 
       std::string_view    posTag() const;
       bool                isAttachPoint() const;
@@ -138,7 +145,7 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     virtual void        onStateChanged(){}
 
   private:
-    void                setVisual(const asset::VirtualObject& vob);
+    void                setVisual(const WorldEntities::SceneEntry& vob);
     void                invokeStateFunc(Npc &npc);
     void                implTick(Pos &p);
     void                implQuitInteract(Pos &p);
@@ -182,20 +189,18 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     std::string         onStateFunc;
     bool                rewind = false;
     //  oCMobContainer
-    bool                locked=false;
     std::string         keyInstance;
     std::string         pickLockStr;
     Inventory           invent;
+    std::string         chestPlacement;
+    bool                sharedPlacement=false;
     std::string         startContents;  // what the world's data put in it at the start (not saved: from the ZEN)
     // oCMobLadder
     int                 stepsCount = 0;
 
-    int32_t             state         = -1;
-    bool                reverseState  = false;
-    bool                loopState     = false;
-    bool                isLockCracked = false;
-
-    uint64_t            waitAnim      = 0;
+    WorldEntities::Mechanism* logic=nullptr;
+    WorldEntities::UseState localUse;
+    WorldEntities::UseState& use;
     bool                animChanged   = false;
     // Idle parking (OPENGOTHIC_INTERACTIVE_LOD): set by tick at rest, cleared by every mutator. A worker may
     // wake it from an animation event while the main thread walks the tick list, hence atomic.
@@ -215,4 +220,5 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
   friend class WorldObjects;
   friend struct WorldMobsiIdContract;
   friend struct WorldMobStateContract;
+  friend struct MobReservationsContract;
   };

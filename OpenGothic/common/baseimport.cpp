@@ -8,6 +8,7 @@
 #include "modeldata.h"
 #include "worldchunksruntime.h"
 #include "worlddata.h"
+#include "import/worldentities.h"
 #include "gothicglb.h"
 
 #include <rapidjson/stringbuffer.h>
@@ -79,7 +80,7 @@ struct Archive {
 struct SourceWorld {
   WorldChunkSource source;
   asset::WorldMesh mesh;
-  WorldData::Data  data;
+  WorldData::Source data;
   std::vector<Archive> archives;
   };
 
@@ -301,6 +302,9 @@ int verifyWorld(const SourceWorld& world, const fs::path& dir, const fs::path& o
   const auto manifest=readWorldChunkManifest(dir);
   require(manifest.source.world==world.source.world && manifest.source.size==world.source.size &&
           manifest.source.crc32==world.source.crc32,"world.json source differs");
+  const auto catalogue=WorldEntities::Catalogue::open(dir/"entities",manifest);
+  for(const auto& block:catalogue.blocks())
+    catalogue.read(block.kind,block.cell);
   const auto json=parseJson(dir/"world.json");
   rapidjson::Document archives;
   archives.Parse(archivesJson(world.archives).c_str());
@@ -309,9 +313,9 @@ int verifyWorld(const SourceWorld& world, const fs::path& dir, const fs::path& o
   const auto diff=WorldData::compare(world.data,data);
   require(diff.empty(),world.source.world+": "+diff);
   uint64_t bytes=0;
-  for(const auto* file:{"vobs.json","waynet.json","sectors.json","bsp.bin","rooms.bin"}) bytes+=fs::file_size(dir/file);
+  for(const auto* file:{"scene.json","waynet.json","sectors.json","bsp.bin","rooms.bin"}) bytes+=fs::file_size(dir/file);
   const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
-  std::cout << world.source.world << ": vobs " << WorldData::vobCount(data.vobs)
+  std::cout << world.source.world << ": placements " << data.scene.size()
             << ", points " << (data.waynet ? data.waynet->points.size() : 0)
             << ", edges " << (data.waynet ? data.waynet->edges.size() : 0)
             << ", sectors " << data.bsp.sectors.size() << ", nodes " << data.bsp.nodes.size()
@@ -660,10 +664,15 @@ int convertModels(const fs::path& gothic, const fs::path& out, bool verifyOnly) 
 
 int convertWorld(const fs::path& gothic, const std::string& name, const fs::path& out) {
       const auto world = loadWorld(gothic,name);
+      require(!fs::exists(out/"entities"),"world destination already contains an entity catalogue");
+      const auto& id=world.source.world;
+      const bool stock=id=="NEWWORLD.ZEN" || id=="OLDWORLD.ZEN" || id=="ADDONWORLD.ZEN" || id=="DRAGONISLAND.ZEN";
+      auto entities=importEntities(world.data,stock ? EntityScope::Supported : EntityScope::CompleteScene);
       std::cout << world.source.world << ": " << world.source.size << " bytes, crc32 " << world.source.crc32 << "\n";
       const auto t0 = std::chrono::steady_clock::now();
       const auto manifest = writeWorldChunks(world.mesh,world.source,out);
       WorldData::write(world.data,out);
+      WorldEntities::Catalogue::write(out/"entities",manifest,std::move(entities));
       addWorldArchives(out,world.archives);
       const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count();
       std::cout << manifest.chunks.size() << " chunks written to " << out.string() << " (" << ms << " ms); unreferenced: "

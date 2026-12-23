@@ -1,14 +1,14 @@
 {
  "format": 1,
  "visual": [
-  {"id": 2884, "visual": "OWN_WALL_TORCH_01"},
-  {"id": 8618, "visual": "OWN_WALL_TORCH_01"}
+  {"key": "OLDWORLD.ZEN/base_gothic/2884", "visual": "OWN_WALL_TORCH_01"},
+  {"key": "OLDWORLD.ZEN/base_gothic/8618", "visual": "OWN_WALL_TORCH_01"}
  ],
  "effect": [
-  {"id": 2887, "pfx": "OWN_TORCH_SPARKS"},
-  {"id": 8621, "pfx": "OWN_TORCH_SPARKS"}
+  {"key": "OLDWORLD.ZEN/base_gothic/2887", "pfx": "OWN_TORCH_SPARKS"},
+  {"key": "OLDWORLD.ZEN/base_gothic/8621", "pfx": "OWN_TORCH_SPARKS"}
  ],
- "remove": [2885, 2890, 8619, 8625],
+ "remove": ["OLDWORLD.ZEN/base_gothic/2885", "OLDWORLD.ZEN/base_gothic/2890", "OLDWORLD.ZEN/base_gothic/8619", "OLDWORLD.ZEN/base_gothic/8625"],
  "add": [
   {"key": "wall-torch-oldworld-2884-flame", "kind": "emitter", "pfx": "OWN_TORCH_FLAME", "position": [-26045.7, -517.4, 22649.1], "yaw_deg": 0, "flicker": {"pulse_hz": 4.5, "jitter_hz": 12, "amount": 0.2, "seed": 8659}},
   {"key": "wall-torch-oldworld-2884-flame-a", "kind": "emitter", "pfx": "OWN_TORCH_FLAME_SIDE", "position": [-26048.4, -523.5, 22652.5], "yaw_deg": 0, "flicker": {"pulse_hz": 4.5, "jitter_hz": 12, "amount": 0.2, "seed": 8660}},

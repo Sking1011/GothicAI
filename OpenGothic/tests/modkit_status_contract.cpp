@@ -66,7 +66,7 @@ void testFullStatusAndEventBusMod() {
     "id": "status_mod",
     "version": "1.0.0",
     "name": "Status & EventBus Contract Mod",
-    "sdk_version": "1.0",
+    "sdk_api": "^4.0",
     "state_schema": 1
   })JSON");
 
@@ -289,7 +289,7 @@ void testFullStatusAndEventBusMod() {
     "id": "ro_mod",
     "version": "1.0.0",
     "name": "ReadOnly Guard Mod",
-    "sdk_version": "1.0",
+    "sdk_api": "^4.0",
     "state_schema": 1
   })JSON");
   writeText(tmpRo.path / "ro_mod" / "scripts" / "main.luau", R"LUAU(
@@ -371,7 +371,7 @@ void testDeclarativeStatusesZonesSpellsAndTx() {
     "id": "decl_mod",
     "version": "1.0.0",
     "name": "Declarative Statuses & Tx Contract Mod",
-    "sdk_version": "2.0",
+    "sdk_api": "^4.0",
     "state_schema": 1,
     "data": [
       "data/statuses.json",
@@ -612,7 +612,7 @@ void testHeapTimersAfterEveryCancel() {
     "id": "timer_mod",
     "version": "1.0.0",
     "name": "Heap Timers Contract Mod",
-    "sdk_version": "2.0",
+    "sdk_api": "^4.0",
     "state_schema": 1
   })JSON");
 

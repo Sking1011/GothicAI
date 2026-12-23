@@ -9,6 +9,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 - **We need an original game.** Before launch, the launcher prepares the base from the installation by the team `content-convert resolve`. The first time on Mac it takes about two minutes, then the base is taken from the cache on the fingerprint. Details - in [resource transfer](asset-migration.md#how-it-works-now).
 - **Our content is on top of the database,** in the content directory: `~/.local/share/gothic-ai/content` or `OPENGOTHIC_CONTENT`.
   - `music/GAMESTART.opus` plays once at launch. The [music overlay](asset-migration.md#adaptive-music-p16) in `music.d/memory.json` binds the menu, loading and world themes. Use an Opus-enabled build for this set.
+  - `sfx/WOL_*.WAV` supplies the [wolf calls](../scripts/content/sound-design/README.md#game-checks) on the project Mac. The engine resolves the existing presets by filename. Moving these 14 files out of the content directory restores the base calls on restart.
   - `materials/materials.json` name-substitute.
   - `meshes/meshes.json` sub-image.
   - `meshes/**/*.clod` stores baked graphs of continuous static GLB without discrete levels. The file is next to the corresponding GLB.
@@ -21,13 +22,14 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 - **[Memory v1.1](https://github.com/kaifaty/GothicAI/releases/tag/music-memory-v1.1)** keeps the 100 Memory v1 recordings. The [manifest](../data/content/manifest.json) uses the stable component key `music-memory-v1`. Close the game and back up your music overrides before updating.
   - **Already on v1.** Download [memory.json](https://github.com/kaifaty/GothicAI/releases/download/music-memory-v1.1/memory.json) using `release.bindings_url`. Check the SHA-256 and length against `files["music.d/memory.json"]`. Replace only `music.d/memory.json`. To roll back, restore that file from your backup.
   - **New installation.** Download the ZIP from `release.url`. Check `release.bytes` and `release.sha256`, then copy `music/` and `music.d/` into the content directory. Move legacy `music.d/k1.json` and `music.d/s02.json` outside it. Check the extracted game files against `files` and keep `LICENSE.txt` with the archive.
+- **[Wolf v1.1](https://github.com/kaifaty/GothicAI/releases/tag/sfx-wolf-v1.1)** uses `components["sfx-wolf-v1"]` in the [manifest](../data/content/manifest.json). Download the ZIP from `release.url` and verify `release.bytes` and `release.sha256`. Close the game, back up any matching overrides and copy the 14 WAVs into `sfx/`. Verify them against `files`. The existing presets supply all seven event bindings. Keep `LICENSE.txt` and `CREDITS.txt` with the archive.
 - **Other content packs and automatic downloads** remain in the [delivery plan](#plan). World chunks containing original geometry require a delta before distribution.
 
 ## Composition of the work game
 
 The [manifest](../data/content/manifest.json) records the working Mac installation, including assets under review. Each installed file has one owner under `components` and a pair of values `[SHA-256, bytes]`. Shared indexes belong to `installation-indexes`. Staging licences are tracked separately in `staging_only`.
 
-The 22 December 2026 snapshot contains 1,049 files and 1,013 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [100 music tracks and their bindings](../scripts/content/music/README.md#game-checks) share one component, `music-memory-v1`.
+The 23 December 2026 snapshot contains 1,063 files and 1,027 distinct hashes. It differs from the published set. The staging baseline is still `working-47` (29 parts). Of its 613 payloads, 571 remain unchanged and 42 DDS files from `hero-outfit-5` were removed when `hero-soma-v1` replaced it. The working indexes retain 114 unchanged material entries and all 241 mesh entries. One more material key, `NW_NATURE_WALDBODEN_03.TGA`, has a different value. The [100 music tracks and their bindings](../scripts/content/music/README.md#game-checks) share one component, `music-memory-v1`.
 
 ### What original models are left
 
@@ -75,6 +77,10 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-23 — Published Wolf v1.1.** The `sfx-wolf-v1.1` release contains the 14 installed wolf calls, the project license and credits for the CC0 recordings. The manifest pins the ZIP under `sfx-wolf-v1`. The installation, review status and separate `play-content` feed are unchanged.
+
+**2026-12-23 — Wolf v1.1.** Installed 14 mono WAVs under `sfx-wolf-v1` on the project Mac at the user's request. The three revised hurt calls reduce the high whine. The remaining 11 recordings match v1. The seven silent slots and all preset levels stay in the base. The installation is under review. The published feed is unchanged.
 
 **2026-12-22 — Memory v1.1.** Updated only `music.d/memory.json` on the project Mac and published the same file separately and in the full ZIP. [Transition checks](../scripts/content/music/README.md#game-checks) cover all 33 day/night pairs. The review decision and the separate `play-content` feed are unchanged.
 

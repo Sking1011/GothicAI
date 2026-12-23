@@ -51,7 +51,7 @@ void WorldObjects::SaveMobsiIndex::build(const WorldObjects& wo) {
   mask = cap - 1;
   entries.assign(cap, Entry{});
 
-  Interactive* const* arr = wo.interactiveObj.begin();
+  Interactive* const* arr = wo.interactiveObj.data();
   for(size_t i = 0; i < n; ++i) {
     const void* p = arr[i];
     if(p == nullptr)
@@ -88,7 +88,7 @@ void WorldObjects::SaveMobsiIndex::build(const WorldObjects& wo) {
 
 uint32_t WorldObjects::SaveMobsiIndex::lookup(const WorldObjects& wo, const void* ptr) {
   const size_t n          = wo.interactiveObj.size();
-  Interactive* const* arr = wo.interactiveObj.begin();
+  Interactive* const* arr = wo.interactiveObj.data();
   if(n <= SmallSaveThreshold) {
     for(size_t i = 0; i < n; ++i)
       if(arr[i] == ptr)
@@ -110,7 +110,7 @@ uint32_t WorldObjects::SaveMobsiIndex::lookup(const WorldObjects& wo, const void
 
 uint32_t WorldObjects::SaveMobsiIndex::lookupProbed(const WorldObjects& wo, const void* ptr, uint64_t& visited) {
   const size_t n          = wo.interactiveObj.size();
-  Interactive* const* arr = wo.interactiveObj.begin();
+  Interactive* const* arr = wo.interactiveObj.data();
   if(n <= SmallSaveThreshold) {
     for(size_t i = 0; i < n; ++i) {
       ++visited;
@@ -161,7 +161,7 @@ uint32_t WorldObjects::mobsiId(const void* ptr) const {
       return uint32_t(-1);
     if(activeSaveMobsiIndex != nullptr && !saveMobsiIndexBypass)
       return activeSaveMobsiIndex->lookup(*this, ptr);
-    Interactive* const* arr = interactiveObj.begin();
+    Interactive* const* arr = interactiveObj.data();
     const size_t n          = interactiveObj.size();
     for(size_t i = 0; i < n; ++i)
       if(arr[i] == ptr)
@@ -175,7 +175,7 @@ uint32_t WorldObjects::mobsiId(const void* ptr) const {
   if(ptr == nullptr) {
     const bool bypassNull = saveMobsiIndexBypass || mobsiIdProbe->bypassNullFastPath;
     if(bypassNull) {
-      Interactive* const* arr = interactiveObj.begin();
+      Interactive* const* arr = interactiveObj.data();
       const size_t n          = interactiveObj.size();
       uint64_t visited        = 0;
       for(size_t i = 0; i < n; ++i) {
@@ -192,7 +192,7 @@ uint32_t WorldObjects::mobsiId(const void* ptr) const {
     if(activeSaveMobsiIndex != nullptr && !saveMobsiIndexBypass) {
       ret = activeSaveMobsiIndex->lookupProbed(*this, ptr, visited);
       } else {
-      Interactive* const* arr = interactiveObj.begin();
+      Interactive* const* arr = interactiveObj.data();
       const size_t n          = interactiveObj.size();
       for(size_t i = 0; i < n; ++i) {
         ++visited;

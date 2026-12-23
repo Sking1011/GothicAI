@@ -15,7 +15,7 @@
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
 #include "world/objects/staticobj.h"
-#include "world/objects/vob.h"
+#include "world_placement_fixture.h"
 #include "world/world.h"
 #include "world/worldobjects.h"
 #include "worldchunks.h"
@@ -199,10 +199,6 @@ struct WorldMobStateContract final {
     return wo.mobStateIndex.animatedStatics.size();
     }
 
-  static const std::vector<std::unique_ptr<Vob>>& rootVobs(const WorldObjects& wo) noexcept {
-    return wo.rootVobs;
-    }
-
   static std::list<MobStates>& routines(WorldObjects& wo) noexcept {
     return wo.routines;
     }
@@ -217,18 +213,18 @@ struct WorldMobStateContract final {
     return mob.cachedSchemeRev;
     }
 
-  static void setVobNameRaw(Interactive& mob, std::string name) {
-    mob.vobName = std::move(name);
+  static void seedStaleMask(Interactive& mob, uint32_t mask) {
+    mob.cachedStateMask.store(mask, std::memory_order_relaxed);
+    }
+
+  static void poisonScheme(Interactive& mob) {
+    mob.cachedScheme = "BENCH";
     }
 
   static void setStateRaw(Interactive& mob, int32_t st) noexcept {
-    mob.state = st;
+    mob.use.state = st;
     }
   };
-
-#if INTPTR_MAX == INT64_MAX && !defined(_MSC_VER)
-static_assert(sizeof(Vob) == 256, "Vob size must remain 256 bytes on x86_64 LP64");
-#endif
 
 namespace {
 
@@ -478,53 +474,16 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-std::shared_ptr<asset::VInteractiveObject> makeVMob(uint32_t zenId, std::string_view mobId,
-                                                    float x, float y, float z) {
-  auto vob = std::make_shared<asset::VInteractiveObject>();
-  vob->type        = asset::VirtualObjectType::oCMobInter;
-  vob->id          = zenId;
-  vob->vob_name    = std::string(mobId);
-  vob->name        = std::string(mobId);
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  vob->show_visual = true;
-  vob->state_count = 3;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = "";
-  vob->visual      = std::move(vis);
-  return vob;
-  }
-
-std::shared_ptr<asset::VirtualObject> makeVStatic(uint32_t zenId, std::string_view visName,
-                                                  float x, float y, float z) {
-  auto vob = std::make_shared<asset::VirtualObject>();
-  vob->type        = asset::VirtualObjectType::zCVob;
-  vob->id          = zenId;
-  vob->vob_name    = std::string(visName);
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  vob->show_visual = false;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = std::string(visName);
-  vob->visual      = std::move(vis);
-  return vob;
-  }
-
-std::shared_ptr<asset::VirtualObject> makeVGroup(uint32_t zenId, float x, float y, float z) {
-  auto vob = std::make_shared<asset::VirtualObject>();
-  vob->type        = asset::VirtualObjectType::zCVobLevelCompo;
-  vob->id          = zenId;
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vob->visual      = std::move(vis);
-  return vob;
+std::shared_ptr<WorldEntities::SceneEntry> makeStatic(World& world, uint32_t handle, std::string_view name,
+                                                      float x, float y, float z) {
+  auto row = std::make_shared<WorldEntities::SceneEntry>();
+  row->handle = handle;
+  row->placement = WorldEntities::Key::placed(world.name(), "fixture", std::to_string(handle));
+  row->position = {x, y, z};
+  row->visual = std::make_shared<asset::Visual>();
+  row->visual->type = asset::VisualType::UNKNOWN;
+  row->visual->name = name;
+  return row;
   }
 
 struct TimingStats final {
@@ -612,10 +571,10 @@ void testSchemeNameCachingAndReload(Gothic& gothic) {
     return;
   auto& wobj = WorldMobStateContract::wobj(*world);
 
-  world->addRootVob(makeVMob(20001u, "empty_game:test_anvil", 0.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20002u, "empty_game:test_long_scheme", 50.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20003u, "", 100.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20004u, "unknown:missing_mob", 150.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20001u, "empty_game:test_anvil", 0.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20002u, "empty_game:test_long_scheme", 50.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20003u, "", 100.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20004u, "unknown:missing_mob", 150.f, 100.f, 0.f), true);
   CHECK(wobj.mobsiCount() == 4u);
 
   Interactive& anvil   = wobj.mobsi(0);
@@ -694,12 +653,16 @@ void testSchemeNameCachingAndReload(Gothic& gothic) {
   CHECK(session->contentRegistry().mobRevision() > revBefore);
 
   // Immediate live fallback before syncModBindings():
+  const uint32_t expectedMask = world->rules().schemeToBodystate("FORGE");
+  WorldMobStateContract::seedStaleMask(anvil, expectedMask ^ 1u);
+  CHECK(anvil.stateMask() == expectedMask);
   CHECK(anvil.schemeName() == "FORGE");
   CHECK(anvil.checkMobName("FORGE"));
   CHECK(!anvil.checkMobName("BSANVIL"));
 
   // syncModBindings() refreshes every Interactive's scheme cache and invalidates mobStateIndex.
   world->syncModBindings();
+  CHECK(anvil.stateMask() == expectedMask);
   CHECK(WorldMobStateContract::cachedSchemeRev(anvil) == session->contentRegistry().mobRevision());
   CHECK(WorldMobStateContract::isMobStateIndexDirty(wobj));
 
@@ -728,7 +691,7 @@ void testGameSessionHotReloadData(Gothic& gothic, const fs::path& gameDir) {
     return;
   auto& wobj = WorldMobStateContract::wobj(*world);
 
-  world->addRootVob(makeVMob(25001u, "empty_game:test_anvil", 0.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 25001u, "empty_game:test_anvil", 0.f, 100.f, 0.f), true);
   CHECK(wobj.mobsiCount() == 1u);
   Interactive& anvil = wobj.mobsi(0);
 
@@ -782,7 +745,7 @@ void testGameSessionHotReloadData(Gothic& gothic, const fs::path& gameDir) {
   CHECK(anvil.stateId() == 2);
   }
 
-// 3. WorldObjects::setMobState nested hierarchy parity, lazy build, parking preservation & zero-alloc dispatch.
+// 3. WorldObjects::setMobState scene parity, lazy build, parking preservation & zero-alloc dispatch.
 void testSetMobStateParityAndIndexing(Gothic& gothic) {
   auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
   auto* world  = session->world();
@@ -791,43 +754,28 @@ void testSetMobStateParityAndIndexing(Gothic& gothic) {
     return;
   auto& wobj = WorldMobStateContract::wobj(*world);
 
-  // Build nested hierarchy:
-  //   root0: zCVobLevelCompo -> StaticObj -> Interactive(LAMP) -> child Interactive(BENCH)
-  //   root1: StaticObj -> Interactive(BSANVIL)
-  //   root2: Interactive(unrecognized "")
-  //   root3..102: 100 non-animated StaticObj fillers
-  auto group    = makeVGroup(30000u, 0.f, 100.f, 0.f);
-  auto staticP  = makeVStatic(30001u, "STATIC_WALL.3DS", 10.f, 100.f, 0.f);
-  auto lampMob  = makeVMob(30002u, "empty_game:test_lamp", 20.f, 100.f, 0.f);
-  auto benchMob = makeVMob(30003u, "empty_game:test_bench", 30.f, 100.f, 0.f);
-  lampMob->children.push_back(benchMob);
-  staticP->children.push_back(lampMob);
-  group->children.push_back(staticP);
-  world->addRootVob(group, true);
-
-  auto staticP2 = makeVStatic(30004u, "STATIC_FLOOR.3DS", 40.f, 100.f, 0.f);
-  auto anvilMob = makeVMob(30005u, "empty_game:test_anvil", 50.f, 100.f, 0.f);
-  staticP2->children.push_back(anvilMob);
-  world->addRootVob(staticP2, true);
-
-  world->addRootVob(makeVMob(30006u, "", 60.f, 100.f, 0.f), true);
+  world->addPlacement(makeStatic(*world, 30001u, "STATIC_WALL.3DS", 10.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 30002u, "empty_game:test_lamp", 20.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 30003u, "empty_game:test_bench", 30.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 30005u, "empty_game:test_anvil", 50.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 30006u, "", 60.f, 100.f, 0.f), true);
 
   for(uint32_t i = 0; i < 100u; ++i)
-    world->addRootVob(makeVStatic(31000u + i, "PROP_CRATE.3DS", float(i) * 10.f, 100.f, 100.f), true);
+    world->addPlacement(makeStatic(*world, 31000u + i, "PROP_CRATE.3DS", float(i) * 10.f, 100.f, 100.f), true);
 
   CHECK(wobj.mobsiCount() == 4u);
 
-  // Locate each interactive by zenId.
+  // Locate each interactive by handle.
   Interactive* iLamp  = nullptr;
   Interactive* iBench = nullptr;
   Interactive* iAnvil = nullptr;
   Interactive* iEmpty = nullptr;
   for(size_t i = 0; i < wobj.mobsiCount(); ++i) {
     Interactive& m = wobj.mobsi(i);
-    if(m.zenId() == 30002u) iLamp  = &m;
-    if(m.zenId() == 30003u) iBench = &m;
-    if(m.zenId() == 30005u) iAnvil = &m;
-    if(m.zenId() == 30006u) iEmpty = &m;
+    if(m.handle() == 30002u) iLamp  = &m;
+    if(m.handle() == 30003u) iBench = &m;
+    if(m.handle() == 30005u) iAnvil = &m;
+    if(m.handle() == 30006u) iEmpty = &m;
     }
   CHECK(iLamp != nullptr && iBench != nullptr && iAnvil != nullptr && iEmpty != nullptr);
   if(iLamp == nullptr || iBench == nullptr || iAnvil == nullptr || iEmpty == nullptr)
@@ -875,17 +823,17 @@ void testSetMobStateParityAndIndexing(Gothic& gothic) {
   CHECK(iEmpty->stateId() == 1);
   CHECK(iAnvil->stateId() == -1);
 
-  // Adding a new root vob invalidates the index so the next setMobState discovers it.
-  world->addRootVob(makeVMob(30007u, "empty_game:test_lamp", 70.f, 100.f, 0.f), true);
+  // Adding a new placement invalidates the index so the next setMobState discovers it.
+  world->addPlacement(WorldFixture::makeMob(*world, 30007u, "empty_game:test_lamp", 70.f, 100.f, 0.f), true);
   CHECK(WorldMobStateContract::isMobStateIndexDirty(wobj));
   Interactive& iLamp2 = wobj.mobsi(wobj.mobsiCount() - 1u);
-  CHECK(iLamp2.zenId() == 30007u);
+  CHECK(iLamp2.handle() == 30007u);
   WorldMobStateContract::callSetMobState(wobj, "LAMP", 2);
   CHECK(probeGuard.probe.indexBuilds == 2u);
   CHECK(iLamp->stateId() == 2);
   CHECK(iLamp2.stateId() == 2);
 
-  // Compare full state vector against bypassed rootVobs traversal across a sequence of calls.
+  // Compare full state vector against bypassed placedObjects traversal across a sequence of calls.
   struct Call final {
     const char* scheme;
     int32_t     st;
@@ -912,12 +860,12 @@ void testSetMobStateParityAndIndexing(Gothic& gothic) {
   const auto bypassedStates = runSequence(true);
   CHECK(indexedStates == bypassedStates);
 
-  // Direct Vob::setMobState return-value parity on parent(LAMP)->child(BENCH).
+  // Direct calls affect only the addressed placement.
   WorldMobStateContract::setStateRaw(*iLamp, 0);
   WorldMobStateContract::setStateRaw(*iBench, 0);
   CHECK(iLamp->setMobState("BENCH", 1) == true);
   CHECK(iLamp->stateId() == 0);
-  CHECK(iBench->stateId() == 1);
+  CHECK(iBench->stateId() == 0);
   CHECK(iLamp->setMobState("LAMP", 0) == true); // already at state 0
   CHECK(iLamp->stateId() == 0);
   }
@@ -934,10 +882,10 @@ void testResetPositionToTAParityAndSaveLoad(Gothic& gothic) {
   // Add 32 distinct scheme interactives + 2 unrecognized interactives.
   for(int i = 0; i < 32; ++i) {
     const std::string mobId = "empty_game:bench_mob_" + std::to_string(i);
-    world->addRootVob(makeVMob(40000u + static_cast<uint32_t>(i), mobId, float(i) * 20.f, 100.f, 0.f), true);
+    world->addPlacement(WorldFixture::makeMob(*world, 40000u + static_cast<uint32_t>(i), mobId, float(i) * 20.f, 100.f, 0.f), true);
     }
-  world->addRootVob(makeVMob(40100u, "", 700.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(40101u, "empty_game:test_lamp", 720.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 40100u, "", 700.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 40101u, "empty_game:test_lamp", 720.f, 100.f, 0.f), true);
 
   auto captureStates = [&]() {
     std::vector<int32_t> out;
@@ -1025,10 +973,9 @@ void testResetPositionToTAParityAndSaveLoad(Gothic& gothic) {
       session->save(fout, "MobState SaveLoad Parity", emptyThumb);
     }
 
-    // Mutate local state and vobName before loading back from save.
     Interactive& lamp = wobj.mobsi(33);
-    WorldMobStateContract::setVobNameRaw(lamp, "empty_game:test_bench");
-    lamp.refreshSchemeCache();
+    WorldMobStateContract::setStateRaw(lamp, 0);
+    WorldMobStateContract::poisonScheme(lamp);
     CHECK(lamp.schemeName() == "BENCH");
     WorldMobStateContract::callSetMobState(wobj, "BENCH", 0);
     CHECK(!WorldMobStateContract::isMobStateIndexDirty(wobj));
@@ -1038,7 +985,6 @@ void testResetPositionToTAParityAndSaveLoad(Gothic& gothic) {
       Serialize          fin(reader);
       const auto         hdr = SaveGameHeader::load(fin, nullptr);
       CHECK(hdr.isCompatible());
-      fin.setGlobalVersion(hdr.version);
       world->load(fin);
     }
 
@@ -1064,12 +1010,12 @@ void runPairedBenchmarks(Gothic& gothic) {
   constexpr size_t kSchemes      = 32;
 
   for(size_t i = 0; i < kStatics; ++i) {
-    world->addRootVob(makeVStatic(50000u + static_cast<uint32_t>(i), "PROP_ROCK.3DS",
+    world->addPlacement(makeStatic(*world, 50000u + static_cast<uint32_t>(i), "PROP_ROCK.3DS",
                                   float(i % 100) * 40.f, 100.f, float(i / 100) * 40.f), true);
     }
   for(size_t i = 0; i < kInteractives; ++i) {
     const std::string mobId = "empty_game:bench_mob_" + std::to_string(i % kSchemes);
-    world->addRootVob(makeVMob(60000u + static_cast<uint32_t>(i), mobId,
+    world->addPlacement(WorldFixture::makeMob(*world, 60000u + static_cast<uint32_t>(i), mobId,
                                float(i % 50) * 40.f, 100.f, float(i / 50) * 40.f), true);
     }
   for(size_t i = 0; i < kSchemes; ++i)
@@ -1078,7 +1024,7 @@ void runPairedBenchmarks(Gothic& gothic) {
   // Warm up index once before timing steady-state setMobState.
   WorldMobStateContract::callSetMobState(wobj, "SCHEME_0", 0);
 
-  // Benchmark 1: setMobState (indexed vs bypassed rootVobs traversal), A/B/B/A.
+  // Benchmark 1: setMobState (indexed vs bypassed placedObjects traversal), A/B/B/A.
   {
     std::vector<double> optUs, baseUs;
     auto runOnce = [&](bool bypass) {

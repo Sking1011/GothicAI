@@ -97,6 +97,18 @@
    "yaw_deg": 0
   },
   {
+   "key": "pole-sound",
+   "kind": "sound",
+   "clip": "FIRE_MEDIUM",
+   "radius": 600,
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "yaw_deg": 0
+  },
+  {
    "key": "pole-light",
    "kind": "light",
    "position": [

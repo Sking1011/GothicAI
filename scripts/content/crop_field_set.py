@@ -49,6 +49,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from scene_records import placements  # noqa: E402
 
 import numpy as np
 
@@ -296,17 +297,6 @@ class Ground:
         return float(heights.max()), self.normal[k]
 
 
-def walk(node, out):
-    if isinstance(node, dict):
-        if 'position' in node:
-            out.append(node)
-        for value in node.values():
-            walk(value, out)
-    elif isinstance(node, list):
-        for value in node:
-            walk(value, out)
-
-
 def place(base: Path, world: str, field, meshes: dict, seed: int, number: int, life, ground_mesh, stalks: bool = False):
     """ground_mesh(mesh, material) -> the visual's name: writes the mesh of a piece of a strip's ground."""
     field_number = number
@@ -370,8 +360,7 @@ def place(base: Path, world: str, field, meshes: dict, seed: int, number: int, l
     bounds = w0 + np.concatenate([[0.], np.cumsum(shares)]) / shares.sum() * (w1 - w0)
     pattern = tuple(STRIPS[(number + k) % len(STRIPS)] for k in range(count))    # the next field starts a strip on
 
-    vobs = []
-    walk(json.loads((base / 'worlds' / world / 'vobs.json').read_text()), vobs)
+    vobs = placements(base / 'worlds' / world / 'scene.json')
     keep, remove, straw, replaced = [], [], [], []
     for vob in vobs:
         x, _, z = vob['position']
@@ -379,13 +368,13 @@ def place(base: Path, world: str, field, meshes: dict, seed: int, number: int, l
             straw.append((x, z))
         if ground.at(x, z) is None:
             continue
-        name = str(vob.get('vob_name') or '')
+        name = str(vob.get('name') or '')
         if vob.get('visual_name') in PLANT:
-            remove.append(int(vob['id']))
+            remove.append(vob['key'])
         elif vob.get('visual_name') == SHEAF_ORIGINAL:
-            remove.append(int(vob['id']))
+            remove.append(vob['key'])
             replaced.append((x, z))
-        elif name.startswith('FP_') or vob.get('type') == 'oCItem':
+        elif name.startswith('FP_') or vob['role'] == 'Pickup':
             keep.append((x, z))
     keep = np.array(keep).reshape(-1, 2)
     straw = np.array(straw).reshape(-1, 2)

@@ -200,6 +200,7 @@ jobs:
             gothic-world-npcid-contract \
             gothic-world-mobsiid-contract \
             gothic-world-mobstate-contract \
+            gothic-world-mobreservations-contract \
             gothic-world-item-removed-contract \
             gothic-world-placed-items-load-contract \
             gothic-world-take-item-contract \
@@ -315,6 +316,7 @@ jobs:
             gothic-world-npcid-contract
             gothic-world-mobsiid-contract
             gothic-world-mobstate-contract
+            gothic-world-mobreservations-contract
             gothic-world-item-removed-contract
             gothic-world-placed-items-load-contract
             gothic-world-take-item-contract

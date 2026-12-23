@@ -46,15 +46,15 @@ void ownMeshWalk(World& world,Npc& player) {
     if(body.zenId==state.ownMeshZen)state.ownMeshBodyStart=movablePosition(body.transform);
   }
 
-void ownMeshSetup(World& world,Npc& player,uint32_t zenId,const Vec3& approach) {
+void ownMeshSetup(World& world,Npc& player,std::string_view placement,const Vec3& approach) {
   const auto context=ownMeshContext();
   auto& state=context.ownMesh;
   const auto all=world.physic()->movableVobSnapshot();
-  const auto found=std::find_if(all.begin(),all.end(),[zenId](const auto& body){return body.zenId==zenId;});
+  const auto found=std::find_if(all.begin(),all.end(),[placement](const auto& body){return body.placement==placement;});
   if(found==all.end() || !found->visual.starts_with("NW_HARBOUR_BARREL_01") || approach.length()<.9f) {
     arenaAbort("own-mesh requires the authored NW_HARBOUR_BARREL_01 and a horizontal approach");return;
     }
-  state.ownMeshZen=zenId;state.ownMeshApproach=Vec3::normalize(approach);
+  state.ownMeshZen=found->zenId;state.ownMeshApproach=Vec3::normalize(approach);
   state.ownMeshAxis=(found->localBounds[0]+found->localBounds[1])*.5f;
   found->origin.project(state.ownMeshAxis);
   std::string corridor="[";
@@ -69,7 +69,7 @@ void ownMeshSetup(World& world,Npc& player,uint32_t zenId,const Vec3& approach) 
   context.cam=C_Hold;
   const auto camera=state.ownMeshAxis+Vec3(-.25879f,0,.96593f)*430.f+Vec3(0,160,0);
   lookFrom(camera,state.ownMeshAxis);
-  event("own_mesh_setup","\"zen_id\":"+std::to_string(zenId)+",\"visual\":"+jsonStr(found->visual)+
+  event("own_mesh_setup","\"placement\":"+jsonStr(found->placement)+",\"zen_id\":"+std::to_string(found->zenId)+",\"visual\":"+jsonStr(found->visual)+
     ",\"origin\":"+ragdollMatrix(found->origin)+",\"axis_half_height_cm\":"+ragdollVector(state.ownMeshAxis)+
     ",\"approach_direction\":"+ragdollVector(state.ownMeshApproach)+
     ",\"approach_floor_cm\":"+corridor+"]"+
@@ -255,7 +255,7 @@ void ownMeshChestSnapshot(World& world,const Npc& player,std::string_view label)
   Vec3 front(0,27.36672f,-58.41916f);
   lid.project(front);
   event("own_mesh_chest_snapshot","\"label\":"+jsonStr(label)+
-    ",\"zen_id\":"+std::to_string(fixture.chest->zenId())+
+    ",\"key\":"+jsonStr(fixture.chest->placementKey().path)+
     ",\"mob_id\":"+std::to_string(world.mobsiId(fixture.chest))+
     ",\"mob_cm\":"+ragdollVector(fixture.chest->position())+
     ",\"state\":"+std::to_string(fixture.chest->stateId())+
@@ -282,13 +282,13 @@ void ownMeshChestFields(World& world,const Npc& player) {
   ownMeshChestSnapshot(world,player,"animation");
   }
 
-void ownMeshChestSetup(World& world,Npc& player,const Vec3& near,uint32_t zenId,bool reload) {
+void ownMeshChestSetup(World& world,Npc& player,const Vec3& near,const std::string& key,bool reload) {
   const auto context=ownMeshContext();
   auto& state=context.ownMesh;
   auto& fixture=state.ownMeshChest;
   fixture=OwnMesh::OwnMeshChest{};
   for(uint32_t id=0;auto* mob=world.mobsiById(id);++id) {
-    if(mob->zenId()!=zenId || (mob->position()-near).length()>5.f)continue;
+    if(mob->placementKey().path!=key || (mob->position()-near).length()>5.f)continue;
     const auto* mesh=mob->objVisual().protoMesh();
     if(!mob->isContainer() || !mesh || !mesh->fname.starts_with("CHESTBIG_NW_NORMAL_OPEN") ||
        mesh->findNode("BIP01 CHEST_BIG_1")==size_t(-1) || mesh->findNode("ZS_POS0")==size_t(-1))continue;
@@ -345,7 +345,7 @@ void ownMeshChestSetup(World& world,Npc& player,const Vec3& near,uint32_t zenId,
   const Vec3 side(-away.z,0,away.x),target=chest.position()+Vec3(0,65,0);
   const auto camera=target+away*150.f+side*100.f+Vec3(0,100,0);
   context.cam=C_Hold;context.camAuto=false;lookFrom(camera,target);
-  event("own_mesh_chest_setup","\"zen_id\":"+std::to_string(zenId)+
+  event("own_mesh_chest_setup","\"key\":"+jsonStr(key)+
     ",\"mob_id\":"+std::to_string(world.mobsiId(&chest))+
     ",\"visual\":"+jsonStr(chest.objVisual().protoMesh()->fname)+
     ",\"world\":"+jsonStr(world.name())+",\"mob_cm\":"+ragdollVector(chest.position())+
@@ -359,7 +359,7 @@ bool ownMeshCommand(const OwnMeshContext& context,const std::vector<std::string>
   auto& state=context.ownMesh;
   const auto& c=a[0];
   if(c=="own-mesh-chest" && a.size()==6 && (a[1]=="setup" || a[1]=="reload"))
-    ownMeshChestSetup(w,pl,Vec3(num(a,2,0),num(a,3,0),num(a,4,0)),uint32_t(std::stoul(a[5])),a[1]=="reload");
+    ownMeshChestSetup(w,pl,Vec3(num(a,2,0),num(a,3,0),num(a,4,0)),a[5],a[1]=="reload");
   else if(c=="own-mesh-chest" && a.size()==2 && a[1]=="open") {
     auto& fixture=state.ownMeshChest;
     if(!fixture.chest) {arenaAbort("own-mesh-chest open needs setup");return true;}
@@ -416,7 +416,7 @@ bool ownMeshCommand(const OwnMeshContext& context,const std::vector<std::string>
       } catch(const std::exception& error) {arenaAbort(error.what());}
     }
   else if(c=="own-mesh" && a.size()==5 && a[1]=="setup")
-    ownMeshSetup(w,pl,uint32_t(std::stoul(a[2])),Vec3(num(a,3,0),0,num(a,4,0)));
+    ownMeshSetup(w,pl,a[2],Vec3(num(a,3,0),0,num(a,4,0)));
   else if(c=="own-mesh" && a.size()==2 && a[1]=="arrow")ownMeshArrow(w,pl);
   else if(c=="own-mesh" && a.size()==2 && a[1]=="clearance")ownMeshClearance(w,pl);
   else if(c=="own-mesh" && a.size()==2 && a[1]=="walk")ownMeshWalk(w,pl);

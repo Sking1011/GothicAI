@@ -5,7 +5,7 @@
   "title": "OpenGothic Engine Core",
   "author": "OpenGothic",
   "description": "Layer-0 default UI themes and screen layouts for standalone and fallback play.",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "ui": [
     "ui/themes.json",
     "ui/hud.json",

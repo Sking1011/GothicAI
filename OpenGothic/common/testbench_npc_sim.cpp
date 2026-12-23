@@ -609,7 +609,10 @@ void npcCombatHandoffCommand(const std::vector<std::string>& a, World& world, Np
       fight.wait = Wait::ReturnedHit;
     else
       throw std::runtime_error("npcfight-handoff: unknown milestone");
-    fight.waitUntil = world.tickCount()+12000;
+    // Learning both blade damage samples can take several attack chains.
+    // Once a transfer starts, keep the same deadline for every milestone.
+    const bool warmup=fight.mode==Mode::Melee && fight.wait==Wait::NativeHit;
+    fight.waitUntil = world.tickCount()+(warmup ? 30000 : 12000);
     return;
     }
   needHandoff(a.size()==2 && a[1]=="end" && fight.phase==Phase::Returned && fight.releases==fight.impacts &&

@@ -1,4 +1,4 @@
-# Phase M6a unified SDK v3.0 single-source-of-truth & sdk_api compatibility contract.
+# Phase M6a unified SDK v4.0 single-source-of-truth & sdk_api compatibility contract.
 add_executable(gothic-modkit-m6a-contract EXCLUDE_FROM_ALL tests/modkit_m6_sdk_contract.cpp)
 target_link_libraries(gothic-modkit-m6a-contract PRIVATE OpenGothic AiBridge)
 target_include_directories(gothic-modkit-m6a-contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

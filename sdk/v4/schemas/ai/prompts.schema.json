@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/prompts.schema.json",
+  "title": "GothicAI WorldPack: ai/prompts.json",
+  "type": "object",
+  "additionalProperties": {
+    "type": [
+      "string",
+      "object",
+      "array"
+    ]
+  }
+}

@@ -8,7 +8,7 @@ on:
     paths:
       - "mods/examples/**"
       - "mods/community-catalog.json"
-      - "sdk/v3/**"
+      - "sdk/v4/**"
       - "scripts/gothic_mod.py"
       - "scripts/gothic_mod_schemas.py"
       - "scripts/gothic_world_builder.py"
@@ -18,7 +18,7 @@ on:
     paths:
       - "mods/examples/**"
       - "mods/community-catalog.json"
-      - "sdk/v3/**"
+      - "sdk/v4/**"
       - "scripts/gothic_mod.py"
       - "scripts/gothic_mod_schemas.py"
       - "scripts/gothic_world_builder.py"
@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
       - name: Validate community catalog
         run: python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json
-      - name: Validate official example mods and games against SDK v3 JSON Schemas
+      - name: Validate official example mods and games against SDK v4 JSON Schemas
         run: python3 scripts/gothic_mod.py validate --python-only mods/examples
       - name: Dry-run pack official mods and games and verify every .gmod
         run: |

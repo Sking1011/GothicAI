@@ -307,7 +307,7 @@ void testPartA1SchemasAndRuntime() {
     "triggers": [
       {
         "id": "demo:enter_ruin",
-        "vob_function": "ENTER_RUIN_TRIGGER",
+        "handler": "ENTER_RUIN_TRIGGER",
         "world": "MEADOW.ZEN",
         "once": true,
         "requires_chapter_min": 1,
@@ -344,13 +344,13 @@ void testPartA1SchemasAndRuntime() {
     TriggerDef foreignTr;
     foreignTr.id          = "demo:foreign_trig";
     foreignTr.ownerMod    = "intruder";
-    foreignTr.vobFunction = "FOREIGN_FN";
+    foreignTr.handler = "FOREIGN_FN";
     CHECK(!reg.registerTrigger(foreignTr, badErr));
 
     TriggerDef dupTr;
     dupTr.id          = "demo:enter_ruin";
     dupTr.ownerMod    = "demo";
-    dupTr.vobFunction = "ENTER_RUIN_TRIGGER";
+    dupTr.handler = "ENTER_RUIN_TRIGGER";
     CHECK(!reg.registerTrigger(dupTr, badErr));
   }
 
@@ -371,7 +371,7 @@ void testPartA1SchemasAndRuntime() {
   CHECK(reg.findQuest("demo:find_relic")->title == "The Lost Relic (Patched)");
   CHECK(reg.findDialog("demo:elder_intro")->trade == true);
   CHECK(reg.findChapterByNumber(2)->subtitle == "Shadows Rise");
-  CHECK(reg.triggersForFunction("enter_ruin_trigger").size() == 1);
+  CHECK(reg.resolveTriggers("enter_ruin_trigger").size() == 1);
 
   // Exercise RpgStoryRuntime directly
   ModStateStore state;
@@ -458,7 +458,7 @@ void testPartA1SchemasAndRuntime() {
     ContentRegistry bad;
     std::string badErr;
     const bool loaded = bad.loadDataJson("bad", R"JSON({
-      "triggers": [{ "id": "bad:t0", "vob_function": "" }]
+      "triggers": [{ "id": "bad:t0", "handler": "" }]
     })JSON", badErr);
     CHECK(!loaded || !bad.freeze(badErr));
   }
@@ -487,7 +487,7 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "story_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "data": ["data/story.json"],
     "scripts": ["scripts/main.luau"]
   })JSON");
@@ -512,7 +512,7 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
       { "id": "story_mod:ch2", "chapter": 2, "title": "Act II", "close_quests": ["story_mod:q1"] }
     ],
     "triggers": [
-      { "id": "story_mod:t_gate", "vob_function": "GATE_TRIGGER", "once": false }
+      { "id": "story_mod:t_gate", "handler": "GATE_TRIGGER", "once": false }
     ],
     "strings": [
       { "id": "story_mod:banner", "category": "ui", "text": { "default": "Halt!" } }
@@ -685,9 +685,9 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
   CHECK(RpgStoryRuntime::flag(host.stateStore(), "trigger_hook_runs") == 1);
   }
 
-// --- Part A.3: Standalone GameSession (0 Gothic II files) + QuestLog + storyHost + v59 save/load ---
+// --- Part A.3: Standalone GameSession (0 Gothic II files) + QuestLog + storyHost + save/load ---
 void testPartA3StandaloneSession(const fs::path& tmpRoot) {
-  std::printf("[M5d A.3] Standalone GameSession (QuestLog, sub-choices, triggers, strings, storyHost, v59)...\n");
+  std::printf("[M5d A.3] Standalone GameSession (QuestLog, sub-choices, triggers, strings, storyHost, save/load)...\n");
   const fs::path repoRoot(MODKIT_REPO_ROOT);
   const fs::path gameDir = tmpRoot / "a3_story_game";
   fs::remove_all(gameDir);
@@ -699,7 +699,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
     "version": "1.0.0",
     "kind": "game",
     "title": "M5d Story RPG",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5d Story RPG",
       "entry_world": "meadow.zen",
@@ -712,8 +712,9 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
 
   writeTextFile(gameDir / "scripts" / "main.luau", R"LUAU(
     hooks.register("trigger.fire", "story_rpg:multi_b", function(ctx)
+      assert(ctx.trigger_id == "story_rpg:multi_b" and ctx.handler == "STORY_MULTI_TRIG")
       world.transaction(function(tx)
-        tx:set_flag("multi_b_hooked", 1)
+        tx:set_flag("multi_b_hooked", 1 + query.flag("multi_a_ran"))
       end)
       return { cancel = true }
     end)
@@ -779,7 +780,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
     "triggers": [
       {
         "id": "story_rpg:ridge_trigger",
-        "vob_function": "RIDGE_DISCOVERED",
+        "handler": "RIDGE_DISCOVERED",
         "once": true,
         "requires_flags": ["asked_details"],
         "actions": [
@@ -790,7 +791,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       },
       {
         "id": "story_rpg:multi_a",
-        "vob_function": "STORY_MULTI_TRIG",
+        "handler": "STORY_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "multi_a_ran", "value": 1 }
@@ -798,7 +799,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       },
       {
         "id": "story_rpg:multi_b",
-        "vob_function": "STORY_MULTI_TRIG",
+        "handler": "STORY_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "multi_b_ran", "value": 1 }
@@ -897,13 +898,16 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
 
       // #2173 item 4 (standalone): multiple TriggerDefs sharing STORY_MULTI_TRIG dispatch ID-filtered
       // trigger.fire hook for the 2nd trigger (multi_b) and cancel only multi_b while multi_a runs
+      rules->invokeWorldTrigger("story_rpg:multi_b");
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_a_ran") == 0);
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 1);
       rules->invokeWorldTrigger("STORY_MULTI_TRIG");
       CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_a_ran") == 1);
-      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 1);
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 2);
       CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_ran") == 0);
       CHECK(!modkit::RpgStoryRuntime::hasTriggerFired(session->modHost().stateStore(), "story_rpg:multi_b"));
 
-      // Save v59 standalone snapshot
+      // Save standalone snapshot
       Tempest::MemWriter writer(savedBytes);
       Serialize fout(writer);
       Tempest::Pixmap thumb(1, 1, Tempest::TextureFormat::RGBA8);
@@ -912,7 +916,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       }
   }
 
-  // Reload v59 standalone snapshot -> verify chapter, flags, triggers, and QuestLog restored
+  // Reload standalone snapshot -> verify chapter, flags, triggers, and QuestLog restored
   CHECK(!savedBytes.empty());
   if(!savedBytes.empty()) {
     Tempest::MemReader reader(savedBytes.data(), savedBytes.size());
@@ -946,7 +950,7 @@ void testPartA4M7bModGameRulesFoundation(const fs::path& tmpRoot) {
     "id": "m7b_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7b Foundation",
       "entry_world": "meadow.zen",
@@ -1113,7 +1117,7 @@ void testPartA5M7cEffectsSpellsTrophiesParity(const fs::path& tmpRoot) {
     "id": "m7c_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7c Parity",
       "entry_world": "meadow.zen",
@@ -1221,7 +1225,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     "id": "m7e_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7e Combat Game",
       "entry_world": "meadow.zen",
@@ -1625,7 +1629,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     writeTextFile(shDir / "mod.json", R"JSON({
       "id": "m7e2_story_hooks",
       "version": "1.0.0",
-      "sdk_api": "^3.0",
+      "sdk_api": "^4.0",
       "scripts": ["scripts/story_hooks.luau"]
     })JSON");
     writeTextFile(shDir / "scripts" / "story_hooks.luau", R"LUAU(
@@ -1693,9 +1697,9 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
   }
   }
 
-// --- Part B: Live Gothic II base_gothic story export + 0-C++-edit mod overlay + v59 save/load ---
+// --- Part B: Live Gothic II base_gothic story export + 0-C++-edit mod overlay + save/load ---
 void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot) {
-  std::printf("[M5d B] Live Gothic II base_gothic story export + 0-C++-edit overlay + v59 save/load...\n");
+  std::printf("[M5d B] Live Gothic II base_gothic story export + 0-C++-edit overlay + save/load...\n");
   const fs::path repoRoot(MODKIT_REPO_ROOT);
 
   fs::path gothicDir = "/Volumes/DevSSD/Dev/games/Gothic II";
@@ -1712,7 +1716,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "m5d_overlay_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "data": ["data/story.json"],
     "patches": ["patches/m5d.json"],
@@ -1773,7 +1777,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
     "triggers": [
       {
         "id": "m5d_overlay_mod:secret_shrine",
-        "vob_function": "M5D_SECRET_SHRINE_TRIGGER",
+        "handler": "M5D_SECRET_SHRINE_TRIGGER",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "shrine_blessed", "value": 1 },
@@ -1782,7 +1786,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:nested_shrine",
-        "vob_function": "M5D_NESTED_TRIGGER",
+        "handler": "M5D_NESTED_TRIGGER",
         "once": false,
         "actions": [
           { "kind": "set_flag", "target": "nested_default_ran", "value": 1 }
@@ -1790,7 +1794,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:g2_multi_1",
-        "vob_function": "M5D_G2_MULTI_TRIG",
+        "handler": "M5D_G2_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "g2_multi_1_ran", "value": 1 }
@@ -1798,7 +1802,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:g2_multi_2",
-        "vob_function": "M5D_G2_MULTI_TRIG",
+        "handler": "M5D_G2_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "g2_multi_2_ran", "value": 1 }
@@ -1949,7 +1953,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
 
     const auto* ch2 = reg.findChapterByNumber(2);
     CHECK(ch2 != nullptr && ch2->subtitle == "Return to the Valley (M5d)");
-    CHECK(!reg.triggersForFunction("ENTER_OLDWORLD_FIRSTTIME_TRIGGER").empty());
+    CHECK(!reg.resolveTriggers("ENTER_OLDWORLD_FIRSTTIME_TRIGGER").empty());
 
     // 2. Verify mod-added dialog + nested sub-choices (declarative + Luau hook) on live Bosper
     Npc* hero = world->player();
@@ -2292,7 +2296,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
         session = gothic.clearGame();
         }
 
-      // 4. Advance one simulation tick and save v59 snapshot
+      // 4. Advance one simulation tick and save snapshot
       session->tick(50);
       Tempest::MemWriter writer(savedBytes);
       Serialize fout(writer);
@@ -2302,7 +2306,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       }
   }
 
-  // 5. Reload v59 snapshot and verify story flags & quest persisted
+  // 5. Reload snapshot and verify story flags & quest persisted
   CHECK(!savedBytes.empty());
   if(!savedBytes.empty()) {
     Tempest::MemReader reader(savedBytes.data(), savedBytes.size());

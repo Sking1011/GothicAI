@@ -77,6 +77,7 @@ import shutil
 import sys
 from itertools import product
 from pathlib import Path
+from scene_records import placements as scene_placements  # noqa: E402
 
 import numpy as np
 
@@ -592,7 +593,7 @@ def bough_forest(args) -> int:
         raise SystemExit('--hierarchy must carry the four mesh levels and the impostor for spruce A')
     world = work / 'worlds' / WORLD
     layer = world / 'vobs.d/tree-cost.json'
-    vobs_path = world / 'vobs.json'
+    vobs_path = world / 'scene.json'
     name = f'{visual}.3DS'
     stand = layer.exists()
     if stand:
@@ -606,7 +607,7 @@ def bough_forest(args) -> int:
     else:   # a forest of this command: the spruces stay in its world, its hierarchy leaves the copy
         old = Path(index.get(visual, {}).get('hierarchy', '')).parent
         placed = vobs_path.exists() and sum(vob.get('visual_name') == name
-                                            for vob in json.loads(vobs_path.read_text())['vobs'])
+                                            for vob in scene_placements(vobs_path))
         if placed != args.count or not old.name:
             raise SystemExit('--from must carry the 1,024-tree stand of spruce A or a forest of this command')
         for kind in ('meshes', 'materials'):
@@ -635,36 +636,23 @@ def bough_forest(args) -> int:
 
     points = np.concatenate([tree_glb.to_gltf(p['position']) for p in tree_glb.read(work / 'meshes' / entry['glb'])])
     corners = np.array(list(product(*zip(points.min(axis=0), points.max(axis=0), strict=True))))
-    source = vobs_path if vobs_path.exists() else (args.base or newest_base()) / 'worlds' / WORLD / 'vobs.json'
+    source = vobs_path if vobs_path.exists() else (args.base or newest_base()) / 'worlds' / WORLD / 'scene.json'
     # Use the existing world override format to retain a uniform scale in each instance matrix.
-    # VOB IDs and archive object IDs are independent namespaces.
-    next_vob, next_object = 0, 0
-
-    def read_ids(record):
-        nonlocal next_vob, next_object
-        if 'object_id' in record:
-            next_object = max(next_object, record['object_id'] + 1)
-            if 'children' in record:
-                next_vob = max(next_vob, record['id'] + 1)
-        return record
-
-    data = json.loads(source.read_text(), object_hook=read_ids)
+    data = json.loads(source.read_text())
+    next_object = 1 + max(((r.get('model') or {}).get('object_id', -1) for r in data['placements']), default=-1)
     for i, t in enumerate(placements):
         scale = scales[t['key']]
         yaw = math.radians(t['yaw_deg'])
         sine, cosine = scale * math.sin(yaw), scale * math.cos(yaw)
-        vob = dict(object_id=next_object + i + 1, **{'class': 'zCVob'}, type='zCVob', id=next_vob + i,
+        row = dict(key=f"{WORLD}.ZEN/forest/{t['key']}", parent=0xffffffff, role='Model', name=t['key'],
                    position=t['position'], rotation=[[cosine, 0, sine], [0, scale, 0], [-sine, 0, cosine]],
-                   show_visual=True, sprite_camera_facing_mode='NONE', cd_static=False, cd_dynamic=False,
-                   vob_static=True, dynamic_shadows='NONE', physics_enabled=False, anim_mode='NONE', bias=0,
-                   ambient=False, anim_strength=0, far_clip_scale=1, preset_name='', vob_name=t['key'],
-                   visual_name=name, associated_visual_type='MESH', visual_decal=None, visual={'ref': next_object},
-                   ai=None, event_manager=None, sleep_mode=0, next_on_timer=0, rigid_body=None, children=[])
-        bounds = to_world(corners, vob)
-        vob['bbox'] = {'min': bounds.min(axis=0).tolist(), 'max': bounds.max(axis=0).tolist()}
+                   visible=True, facing='NONE', fixed=False, collision=False, wind='NONE', bias=0, strength=0,
+                   model={'ref': next_object})
+        bounds = to_world(corners, row)
+        row['bounds'] = {'min': bounds.min(axis=0).tolist(), 'max': bounds.max(axis=0).tolist()}
         if i == 0:
-            vob['visual'] = {'object_id': next_object, 'class': 'zCMesh', 'type': 'MESH', 'name': name}
-        data['vobs'].append(vob)
+            row['model'] = {'object_id': next_object, 'class': 'zCMesh', 'type': 'MESH', 'name': name}
+        data['placements'].append(row)
     vobs_path.unlink(missing_ok=True)
     vobs_path.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     layer.unlink()

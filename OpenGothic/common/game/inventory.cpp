@@ -184,9 +184,7 @@ void Inventory::implLoad(Npc* owner, World& world, Serialize &s) {
   Item* lRingR  = readPtr(s);
   Item* lMelee  = readPtr(s);
   Item* lRange  = readPtr(s);
-  Item* lShield = nullptr;
-  if(s.version()>45)
-    lShield = readPtr(s);
+  Item* lShield = readPtr(s);
   Item* lNumslot[8] = {};
   for(auto& i:lNumslot)
     i = readPtr(s);

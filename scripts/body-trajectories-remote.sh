@@ -25,7 +25,7 @@ remote_script() {
 preflight() {
   remote_script "$REMOTE" "$REFERENCE" <<'REMOTE_SCRIPT'
 set -euo pipefail
-[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/save_slot_1.sav" && \
+[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/world-components/save_slot_1.sav" && \
    -f "$HOME/gothic-ai/body-headless/runs/stage3-v1/native-off/manifest.json" ]] || {
   echo 'Archived baseline/save/native reference missing' >&2; exit 1;
 }
@@ -153,7 +153,7 @@ fi
 collector=(/usr/bin/time -v -o "$out/resources.txt" \
   python3 "$suite_source/scripts/body_trajectory_suite.py" \
     --runner "$out/reference/gothic-body-runner" \
-    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/save_slot_1.sav" \
+    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/world-components/save_slot_1.sav" \
     --reference "$reference" --native-reference "$HOME/gothic-ai/body-headless/runs/stage3-v1/native-off" \
     --source "$engine_source" --engine-library "$engine_library" \
     --config "$suite_source/evals/npc-body/body-trajectories-v1.json" \

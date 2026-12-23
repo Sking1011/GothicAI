@@ -1156,6 +1156,13 @@ def _write_mob_glbs(mesh_dir: Path) -> dict[str, dict[str, str]]:
     """Build stylized interactive mob .glb props and return meshes.json entries."""
     entries: dict[str, dict[str, str]] = {}
 
+    crate = _MeshBuilder("AshCrate", 0, tile_m=0.65)
+    crate.add_box(0.0, 0.0, 0.0, 0.64, 0.60, 0.64)
+    for x in (-0.28, 0.28):
+        crate.add_box(x, 0.0, 0.0, 0.08, 0.65, 0.68)
+    _pack_glb(mesh_dir / "ash_crate.glb", [{"name": "ASH_TIMBER", "alphaMode": "OPAQUE"}], [crate])
+    entries["ASH_CRATE"] = {"glb": "ash_crate.glb"}
+
     # 1. Blacksmith Anvil
     mats_anvil = [
         {"name": "ASH_METAL", "alphaMode": "OPAQUE"},

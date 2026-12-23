@@ -56,10 +56,10 @@ def read_hierarchy(path: Path):
 
 
 def forest(path: Path):
-    records = json.loads((path / 'worlds/NEWWORLD/vobs.json').read_text())['vobs']
-    (source,) = [record for record in records if record.get('visual', {}).get('name') == VISUAL]
+    records = json.loads((path / 'worlds/NEWWORLD/scene.json').read_text())['placements']
+    (source,) = [record for record in records if (record.get('model') or {}).get('name') == VISUAL]
     trees = [record for record in records if record is source
-             or record.get('visual') == {'ref': source['visual']['object_id']}]
+             or record.get('model') == {'ref': source['model']['object_id']}]
     return np.array([record['position'] for record in trees]), np.array([record['rotation'] for record in trees])
 
 

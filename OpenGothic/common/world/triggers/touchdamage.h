@@ -4,9 +4,9 @@
 
 class World;
 
-class TouchDamage : public AbstractTrigger {
+class TouchDamage : public SignalReceiver {
   public:
-    TouchDamage(Vob* parent, World &world, const asset::VTouchDamage& data, Flags flags);
+    TouchDamage(const Placement& placement, const WorldEntities::Damage& dmg);
 
   private:
     void onTrigger(const TriggerEvent &evt) override;
@@ -14,7 +14,6 @@ class TouchDamage : public AbstractTrigger {
     void tick(uint64_t dt) override;
     void takeDamage(Npc& npc, int32_t val, int32_t prot);
 
-    uint64_t repeatTimeout = 0;
     bool     barrier = false;
     bool     blunt = false;
     bool     edge = false;

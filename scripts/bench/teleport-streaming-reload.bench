@@ -1,0 +1,16 @@
+# @headless
+# Load session-rune.sav from teleport-streaming while the view is still pending.
+teleport gate view
+wait 200
+teleport check away
+teleport mana 390
+# Neither a second portal nor a failed destination may charge the hero again.
+teleport portal NW_XARDAS_TOWER_VALLEY_091
+teleport gate failure
+wait 200
+streaming wait
+teleport check here NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+teleport mana 400
+teleport gate open
+wait 1000
+teleport mana 400

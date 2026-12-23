@@ -1722,11 +1722,12 @@ void MoveAlgo::onMoveFailed(const Tempest::Vec3& dp, const DynamicWorld::Collisi
         }
       return arr;
       }();
-    Tempest::Vec3 corr;
+    // Both side probes take a world destination. Rotating a displacement
+    // alone tests a path to the world origin, outside the streaming window.
+    const auto start=npc.physic.position();
     int blockedStep = 0;
     for(const auto& sa:sideAngles) {
-      corr.x = (dp.x*sa.c-dp.z*sa.s);
-      corr.z = (dp.x*sa.s+dp.z*sa.c);
+      const auto corr=start+Tempest::Vec3(dp.x*sa.c-dp.z*sa.s,0.f,dp.x*sa.s+dp.z*sa.c);
       DynamicWorld::CollisionTest probe;
       if(probeMode==2 ? npc.physic.testSideMove(corr,blockedStep) : npc.physic.testMove(corr,probe,probeMode==1)) {
         if(forward)

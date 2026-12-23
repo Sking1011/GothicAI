@@ -15,6 +15,7 @@
 #include "world/triggers/abstracttrigger.h"
 #include "world/world.h"
 #include "world/worldsound.h"
+#include "worldentities.h"
 #include "worldchunks.h"
 
 #include <Tempest/MemReader>
@@ -586,52 +587,39 @@ void configureHeadlessCamera(GameSession& session, const Tempest::Vec3& pos) {
   cam.setAngles(Tempest::PointF{0.f, 0.f});
   }
 
-asset::VSound makeSoundVob(std::string vobName,
-                           std::string soundName,
-                           const Tempest::Vec3& pos,
-                           float radius,
-                           asset::SoundMode mode,
-                           bool initiallyPlaying,
-                           float randomDelay = 0.f,
-                           float randomDelayVar = 0.f) {
-  asset::VSound vob{};
-  vob.type              = asset::VirtualObjectType::zCVobSound;
-  vob.vob_name          = std::move(vobName);
-  vob.sound_name        = std::move(soundName);
-  vob.position          = asset::Vec3{pos.x, pos.y, pos.z};
-  vob.radius            = radius;
-  vob.mode              = mode;
-  vob.initially_playing = initiallyPlaying;
-  vob.random_delay      = randomDelay;
-  vob.random_delay_var  = randomDelayVar;
-  return vob;
+struct SoundPlacement {
+  WorldEntities::Sound sound;
+  Tempest::Vec3 position;
+  };
+
+void addSound(WorldSound& world,const SoundPlacement& source) {
+  world.addSound(source.sound,source.position);
   }
 
-asset::VSoundDaytime makeDaytimeSoundVob(std::string vobName,
-                                         std::string daySound,
-                                         std::string nightSound,
-                                         const Tempest::Vec3& pos,
-                                         float radius,
-                                         asset::SoundMode mode,
-                                         bool initiallyPlaying,
-                                         float startTime,
-                                         float endTime,
-                                         float randomDelay = 0.f,
-                                         float randomDelayVar = 0.f) {
-  asset::VSoundDaytime vob{};
-  vob.type              = asset::VirtualObjectType::zCVobSoundDaytime;
-  vob.vob_name          = std::move(vobName);
-  vob.sound_name        = std::move(daySound);
-  vob.sound_name2       = std::move(nightSound);
-  vob.position          = asset::Vec3{pos.x, pos.y, pos.z};
-  vob.radius            = radius;
-  vob.mode              = mode;
-  vob.initially_playing = initiallyPlaying;
-  vob.start_time        = startTime;
-  vob.end_time          = endTime;
-  vob.random_delay      = randomDelay;
-  vob.random_delay_var  = randomDelayVar;
-  return vob;
+SoundPlacement makeSound(std::string name, std::string clip, const Tempest::Vec3& pos,
+                         float radius, asset::SoundMode mode, bool initiallyPlaying,
+                         float randomDelay = 0.f, float randomDelayVar = 0.f) {
+  WorldEntities::Sound sound;
+  sound.name = std::move(name);
+  sound.clip = std::move(clip);
+  sound.radius = radius;
+  sound.mode = uint8_t(mode);
+  sound.enabled = initiallyPlaying;
+  sound.delay = randomDelay;
+  sound.variation = randomDelayVar;
+  return {std::move(sound),pos};
+  }
+
+SoundPlacement makeDaytimeSound(std::string name, std::string daySound, std::string nightSound,
+                                const Tempest::Vec3& pos, float radius, asset::SoundMode mode,
+                                bool initiallyPlaying, float startTime, float endTime,
+                                float randomDelay = 0.f, float randomDelayVar = 0.f) {
+  auto source = makeSound(std::move(name),std::move(daySound),pos,radius,mode,initiallyPlaying,
+                          randomDelay,randomDelayVar);
+  source.sound.alternate = std::move(nightSound);
+  source.sound.startHour = startTime;
+  source.sound.endHour = endTime;
+  return source;
   }
 
 // Exact pre-optimization WorldSound::WSound + WorldSound::tick() / execTriggerEvent() oracle.
@@ -672,34 +660,34 @@ class BaselineWorldSoundOracle final {
       gtime                      sndEnd;
       };
 
-    void addSound(const asset::VSound& vob) {
+    void addSound(const SoundPlacement& source) {
+      const auto& sound = source.sound;
       const char* envVal = std::getenv("OPENGOTHIC_LAZY_VOB_SOUNDS");
       const bool  lazy   = (envVal == nullptr || std::string_view(envVal) != "0");
 
       BaselineWSound s;
-      s.vobName   = vob.vob_name;
-      s.loop      = vob.mode == asset::SoundMode::LOOP;
-      s.active    = vob.initially_playing;
-      s.delay     = uint64_t(vob.random_delay * 1000);
-      s.delayVar  = uint64_t(vob.random_delay_var * 1000);
+      s.vobName   = sound.name;
+      s.loop      = sound.mode == uint8_t(asset::SoundMode::LOOP);
+      s.active    = sound.enabled;
+      s.delay     = uint64_t(sound.delay * 1000);
+      s.delayVar  = uint64_t(sound.variation * 1000);
       if(lazy)
-        s.pending[0] = vob.sound_name;
+        s.pending[0] = sound.clip;
       else
-        s.eff[0] = GameHost::inst().loadSoundFx(vob.sound_name);
+        s.eff[0] = GameHost::inst().loadSoundFx(sound.clip);
 
-      s.pos       = {vob.position.x, vob.position.y, vob.position.z};
-      s.sndRadius = vob.radius;
+      s.pos       = source.position;
+      s.sndRadius = sound.radius;
 
-      if(vob.type == asset::VirtualObjectType::zCVobSoundDaytime) {
-        const auto& prDay = reinterpret_cast<const asset::VSoundDaytime&>(vob);
-        const float b     = prDay.start_time;
-        const float e     = prDay.end_time;
+      if(!sound.alternate.empty()) {
+        const float b     = sound.startHour;
+        const float e     = sound.endHour;
         s.sndStart        = gtime(int(b), int(b * 60) % 60);
         s.sndEnd          = gtime(int(e), int(e * 60) % 60);
         if(lazy)
-          s.pending[1] = prDay.sound_name2;
+          s.pending[1] = sound.alternate;
         else
-          s.eff[1] = GameHost::inst().loadSoundFx(prDay.sound_name2);
+          s.eff[1] = GameHost::inst().loadSoundFx(sound.alternate);
         } else {
         s.sndStart = gtime(0, 0);
         s.sndEnd   = gtime(24, 0);
@@ -1155,11 +1143,11 @@ void testScopedAllocations(Gothic& gothic) {
     effLoop.setAmbient(true);
     effLoop.play();
 
-    wsound->addSound(makeSoundVob("LOOP_STEADY_VOB", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+    addSound(*wsound, makeSound("LOOP_STEADY_VOB", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
                                   asset::SoundMode::LOOP, true));
 
     // Also add an inactive triggered VOB with a >SSO vobName for 2f.
-    wsound->addSound(makeSoundVob("LONG_TRIGGERED_VOB_NAME_OVER_SSO_LIMIT", "TEST_100MS.WAV",
+    addSound(*wsound, makeSound("LONG_TRIGGERED_VOB_NAME_OVER_SSO_LIMIT", "TEST_100MS.WAV",
                                   camOrigin, 2500.f, asset::SoundMode::ONCE, false));
 
     // Warm lazy loads + spatial rebuild + initial playback.
@@ -1211,56 +1199,56 @@ void testBaselineParityOracle(Gothic& gothic) {
   const Tempest::Vec3 posFar{6000.f, 200.f, 0.f};
   const Tempest::Vec3 posOutOfRange{25000.f, 200.f, 0.f};
 
-  std::vector<asset::VSound>        vobs;
-  std::vector<asset::VSoundDaytime> daytimeVobs;
+  std::vector<SoundPlacement>        vobs;
+  std::vector<SoundPlacement> daytimeVobs;
   enum class VobKind : uint8_t { Regular, Daytime };
   std::vector<std::pair<VobKind, size_t>> fixtureOrder;
 
-  auto pushRegular = [&](asset::VSound v) {
+  auto pushRegular = [&](SoundPlacement v) {
     fixtureOrder.emplace_back(VobKind::Regular, vobs.size());
     vobs.push_back(std::move(v));
     };
-  auto pushDaytime = [&](asset::VSoundDaytime v) {
+  auto pushDaytime = [&](SoundPlacement v) {
     fixtureOrder.emplace_back(VobKind::Daytime, daytimeVobs.size());
     daytimeVobs.push_back(std::move(v));
     };
 
   // 0: Looping active VOB at origin with delay/delayVar.
-  pushRegular(makeSoundVob("SND_LOOP_0", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_LOOP_0", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::LOOP, true, 0.05f, 0.03f));
   // 1: One-shot initially_playing VOB at origin with randomized delayVar (will retire, then reactivate).
-  pushRegular(makeSoundVob("SND_ONESHOT", "TEST_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_ONESHOT", "TEST_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, true, 0.02f, 0.04f));
   // 2: Inactive triggered VOB at origin.
-  pushRegular(makeSoundVob("SND_GATE", "TEST_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_GATE", "TEST_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, false, 0.01f, 0.02f));
   // 3 & 4: Duplicate vob_name "SND_PAIR" (both at origin, different sounds).
-  pushRegular(makeSoundVob("SND_PAIR", "TEST_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_PAIR", "TEST_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, false, 0.01f, 0.02f));
-  pushRegular(makeSoundVob("SND_PAIR", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_PAIR", "TEST_LOOP_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, false, 0.03f, 0.02f));
   // 5: Empty vob_name "" (inactive, triggered via empty target).
-  pushRegular(makeSoundVob("", "TEST_100MS.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("", "TEST_100MS.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, false, 0.f, 0.02f));
   // 6: Daytime VOB at origin (has both sound_name and sound_name2 pending).
-  pushDaytime(makeDaytimeSoundVob("SND_DAYTIME_NEAR", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
+  pushDaytime(makeDaytimeSound("SND_DAYTIME_NEAR", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
                                   camOrigin, 2500.f, asset::SoundMode::ONCE, true,
                                   6.f, 18.f, 0.01f, 0.02f));
   // 7: Active VOB with missing sound_name (loads empty SoundFx, plays nothing, retires).
-  pushRegular(makeSoundVob("SND_MISSING_SFX", "MISSING_UNREGISTERED_SFX.WAV", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_MISSING_SFX", "MISSING_UNREGISTERED_SFX.WAV", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, true));
   // 8: Active VOB with empty sound_name "" (eff[0] == nullptr branch, stays active).
-  pushRegular(makeSoundVob("SND_EMPTY_SFX", "", camOrigin, 2500.f,
+  pushRegular(makeSound("SND_EMPTY_SFX", "", camOrigin, 2500.f,
                            asset::SoundMode::ONCE, true));
   // 9: Far lazy active daytime VOB (outside preloadDist at camOrigin, loads after teleport to posFar).
-  pushDaytime(makeDaytimeSoundVob("SND_FAR_DAY", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
+  pushDaytime(makeDaytimeSound("SND_FAR_DAY", "TEST_DAY_100MS.WAV", "TEST_NIGHT_100MS.WAV",
                                   posFar, 2500.f, asset::SoundMode::ONCE, true,
                                   6.f, 18.f, 0.01f, 0.03f));
   // 10: Far lazy inactive VOB (outside preloadDist at camOrigin, loads after teleport to posFar).
-  pushRegular(makeSoundVob("SND_FAR_IDLE", "TEST_100MS.WAV", posFar, 2500.f,
+  pushRegular(makeSound("SND_FAR_IDLE", "TEST_100MS.WAV", posFar, 2500.f,
                            asset::SoundMode::ONCE, false));
   // 11: Permanently out-of-range VOB (never prefetched, keeps pending[0] & activeWorldEff membership).
-  pushRegular(makeSoundVob("SND_OOR", "TEST_100MS.WAV", posOutOfRange, 2500.f,
+  pushRegular(makeSound("SND_OOR", "TEST_100MS.WAV", posOutOfRange, 2500.f,
                            asset::SoundMode::ONCE, true));
 
   struct StepRecord final {
@@ -1291,9 +1279,9 @@ void testBaselineParityOracle(Gothic& gothic) {
     configureHeadlessCamera(*session, camOrigin);
     for(const auto& [kind, idx] : fixtureOrder) {
       if(kind == VobKind::Regular)
-        wsound->addSound(vobs[idx]);
+        addSound(*wsound, vobs[idx]);
       else
-        wsound->addSound(daytimeVobs[idx]);
+        addSound(*wsound, daytimeVobs[idx]);
       }
 
     std::srand(kParitySeed);
@@ -1454,7 +1442,7 @@ void testSaveLoadAndTeardown(Gothic& gothic) {
     freeLoop.setLooping(true);
     freeLoop.play();
 
-    wsound->addSound(makeSoundVob("SAVE_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
+    addSound(*wsound, makeSound("SAVE_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
                                   asset::SoundMode::ONCE, true));
     session->tick(16);
 
@@ -1492,7 +1480,7 @@ void testSaveLoadAndTeardown(Gothic& gothic) {
     Sound postLoad(*rw, Sound::T_Regular, "TEST_100MS.WAV", camOrigin, 2500.f, true);
     CHECK(!postLoad.isEmpty());
     postLoad.play();
-    rws->addSound(makeSoundVob("RELOAD_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
+    addSound(*rws, makeSound("RELOAD_VOB", "TEST_100MS.WAV", camOrigin, 2500.f,
                                asset::SoundMode::ONCE, false));
 
     reloaded->tick(16);
@@ -1657,24 +1645,24 @@ void testPairedBenchmarks4k(Gothic& gothic) {
     afterSession->tick(16);
 
     BaselineWorldSoundOracle oracle;
-    auto addBenchVob = [&](const asset::VSound& vob, bool addBefore) {
+    auto addBenchVob = [&](const SoundPlacement& vob, bool addBefore) {
       oracle.addSound(vob);
-      afterWs->addSound(vob);
+      addSound(*afterWs, vob);
       if(addBefore)
-        beforeWs->addSound(vob);
+        addSound(*beforeWs, vob);
       };
     for(size_t i = 0; i < kN; ++i) {
       if(i < kSparseActive) {
-        addBenchVob(makeSoundVob("BENCH_ACT_" + std::to_string(i), "TEST_LOOP_100MS.WAV",
+        addBenchVob(makeSound("BENCH_ACT_" + std::to_string(i), "TEST_LOOP_100MS.WAV",
                                  camPosA, 2500.f, asset::SoundMode::LOOP, true), true);
         } else if(i == kSparseActive) {
-        addBenchVob(makeSoundVob("SND_BENCH_REACTIVATE", "TEST_0MS.WAV",
+        addBenchVob(makeSound("SND_BENCH_REACTIVATE", "TEST_0MS.WAV",
                                  camPosA, 2500.f, asset::SoundMode::ONCE, true), false);
         } else if(i < 2000) {
-        addBenchVob(makeSoundVob("BENCH_ONESHOT_" + std::to_string(i), "TEST_0MS.WAV",
+        addBenchVob(makeSound("BENCH_ONESHOT_" + std::to_string(i), "TEST_0MS.WAV",
                                  camPosA, 2500.f, asset::SoundMode::ONCE, true), false);
         } else {
-        addBenchVob(makeSoundVob("BENCH_IDLE_" + std::to_string(i), "TEST_0MS.WAV",
+        addBenchVob(makeSound("BENCH_IDLE_" + std::to_string(i), "TEST_0MS.WAV",
                                  camPosA, 2500.f, asset::SoundMode::ONCE, false), false);
         }
       }
@@ -1844,19 +1832,19 @@ void testLargeDuplicateNameBatchReactivation(Gothic& gothic) {
   session->tick(16);
 
   // Index 0: inactive single VOB to exercise the 1-item lower_bound+insert fast path after the batch.
-  wsound->addSound(makeSoundVob("DUP_BATCH_SINGLE_FRONT", "", posOutOfRange, 2500.f,
+  addSound(*wsound, makeSound("DUP_BATCH_SINGLE_FRONT", "", posOutOfRange, 2500.f,
                                 asset::SoundMode::ONCE, false));
 
   // Interleave pre-active VOBs across the full index range with 60,000 inactive duplicate-name VOBs.
   size_t preActiveCount = 0;
   for(size_t d = 0; d <= kDupCount; ++d) {
     if((d % kPreActiveStride) == 0) {
-      wsound->addSound(makeSoundVob("INTERLEAVED_ACT_" + std::to_string(d), "", posOutOfRange, 2500.f,
+      addSound(*wsound, makeSound("INTERLEAVED_ACT_" + std::to_string(d), "", posOutOfRange, 2500.f,
                                     asset::SoundMode::LOOP, true));
       ++preActiveCount;
       }
     if(d < kDupCount) {
-      wsound->addSound(makeSoundVob("DUP_BATCH_TARGET", "", posOutOfRange, 2500.f,
+      addSound(*wsound, makeSound("DUP_BATCH_TARGET", "", posOutOfRange, 2500.f,
                                     asset::SoundMode::ONCE, false));
       }
     }

@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include "gothic.h"
 #include "utils/ascii.h"
 #include "settings.h"
@@ -294,6 +295,14 @@ void Gothic::refreshModStackDirs(bool includeContentLayers) {
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto coreDir = modkit::findEngineCoreDir(cliCore);
 
+  {
+    std::map<std::string,std::filesystem::path> selected;
+    std::vector<modkit::ModManifest> ordered;
+    std::string error;
+    if(!modkit::discoverMods(modkit::activeModsRoot(cliMods),modkit::disabledModIdsFromEnv(),ordered,selected,
+                             error,false,standaloneGame ? standaloneDir : Resources::baseDir()))
+      throw BaseStore::Error(error);
+    }
   if(standaloneGame.has_value()) {
     if(!coreDir.empty()) {
       layers.push_back(coreDir);
@@ -700,6 +709,13 @@ const Tempest::Texture2d* Gothic::loadingBanner() const {
   return loadTex.isEmpty() ? &saveTex : &loadTex;
   }
 
+bool Gothic::prepareSoundFx(std::string_view name) {
+  std::lock_guard<std::mutex> guard(syncSnd);
+  if(sndFxCache.find(std::string(name))!=sndFxCache.end())
+    return true;
+  return SoundFx::prepare(name);
+  }
+
 SoundFx *Gothic::loadSoundFx(std::string_view name) {
   LoadProbe::Vobs::Scope probe("sound_load");
   if(name.empty())
@@ -713,7 +729,7 @@ SoundFx *Gothic::loadSoundFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto ret = sndFxCache.emplace(name,SoundFx(name));
+    auto ret = sndFxCache.try_emplace(cname,soundBuffers,name);
     return &ret.first->second;
     }
   catch(...) {
@@ -732,8 +748,7 @@ SoundFx *Gothic::loadSoundWavFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto snd = Resources::loadSoundBuffer(name);
-    auto ret = sndWavCache.emplace(name,SoundFx(std::move(snd)));
+    auto ret = sndWavCache.try_emplace(cname,soundBuffers,name,SoundFx::Source::File);
     return &ret.first->second;
     }
   catch(...) {
@@ -1013,11 +1028,11 @@ void Gothic::updateAnimation(uint64_t dt) {
   }
 
 void Gothic::quickSave() {
-  save("save_slot_0.sav","Quick save");
+  save(SaveArchive::slotPath(0),"Quick save");
   }
 
 void Gothic::quickLoad() {
-  load("save_slot_0.sav");
+  load(SaveArchive::slotPath(0));
   }
 
 void Gothic::save(std::string_view slot, std::string_view name) {

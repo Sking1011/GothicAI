@@ -185,6 +185,14 @@ function Get-RunnerCompilerCache([string]$Slot) {
     $env:SCCACHE_DIR = Join-Path $pool 'sccache'
     $env:SCCACHE_CACHE_SIZE = '20G'
     $env:SCCACHE_BASEDIRS = "$pool\slot-1;$pool\slot-2"
+    # Ninja reads headers from /showIncludes lines with the prefix CMake recorded.
+    # cl.exe chooses their language from its console, and the server has none.
+    $env:VSLANG = '1033'
+    # A direct hit replays the include paths of the slot that filled the cache.
+    $env:SCCACHE_DIRECT = 'false'
+    # The server detects the prefix once, for its first client. Do not join one
+    # started in another language by a checkout that predates these settings.
+    $env:SCCACHE_SERVER_PORT = '4227'
     $package = 'sccache-v0.22.0-x86_64-pc-windows-msvc'
     $exe = Join-Path $pool "$package\sccache.exe"
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
@@ -226,12 +234,14 @@ function Get-RunnerConfig([string]$Slot) {
         }
         return [IO.File]::ReadAllText($stamp)
     }
-    # The previous island runner had only one configuration.
-    return "$(Join-Path $Slot 'source\OpenGothic')|-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+    # An unfinished, rejected or older tree has an unknown configuration.
+    return ''
 }
 
 function Get-RunnerConfigKey([string]$Source, [string[]]$Options) {
-    return (@([IO.Path]::GetFullPath($Source)) + $Options) -join '|'
+    # Change the version when existing trees cannot be trusted. deps-v1 trees
+    # record headers. Earlier ones recorded none and have to be rebuilt once.
+    return (@('deps-v1', [IO.Path]::GetFullPath($Source)) + $Options) -join '|'
 }
 
 function Get-RunnerSlotOrder([string]$RunnerRoot, [string]$Source, [string[]]$Options) {
@@ -320,6 +330,64 @@ function Get-RunnerCompilerFlags([string]$Slot) {
             "-DFETCHCONTENT_SOURCE_DIR_$($dep.ToUpperInvariant())=$($path.Replace('\', '/'))"
         }
     }
+}
+
+function Test-CompilerIncludes([string]$Command, [string]$Build) {
+    # Repeat one compile without the cache and without output. Match the paths, not
+    # the message text, and skip the system directories that Ninja skips.
+    if ($Command -notmatch '^\S+sccache\.exe"? +(?:"([^"]+)"|(\S+)) +(.+)$') { throw "Ryzen: unexpected compile command: $Command" }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = "$($Matches[1])$($Matches[2])"
+    $info.Arguments = "$($Matches[3]) /Zs"
+    $info.WorkingDirectory = $Build
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    $output = $process.StandardOutput.ReadToEnd()
+    $process.WaitForExit()
+    if ($process.ExitCode) {
+        # The source was broken after its object was built. The build reports that.
+        [Console]::Error.WriteLine("Ryzen: includes not checked, compiler exit $($process.ExitCode): $Command")
+        return $false
+    }
+    return [bool]@($output -split "`r?`n" | Where-Object {
+        $_ -match '^[^\\]*: +[A-Za-z]:[\\/]' -and $_ -notmatch 'program files|microsoft visual studio'
+    })
+}
+
+function Assert-RunnerDeps([string]$Build) {
+    # Without recorded headers Ninja keeps stale objects after a header-only change.
+    # They can still link, so a green build proves nothing. Filter the listing in
+    # cmd: a full engine tree prints every header of every object.
+    $slot = [regex]::Match($Build, '[\\/]island-pool[\\/]slot-([12])([\\/]|$)').Groups[1].Value
+    $foreign = "slot-$(if ($slot -eq '1') { 2 } else { 1 })"
+    $lines = @(& cmd.exe /d /s /c "`"(ninja -C `"$Build`" -t deps || echo #failed) | findstr /c:#deps /c:#failed /c:$foreign/ /c:$foreign\`"")
+    $bad = @()
+    if ($lines -match '^#failed') { $bad += 'ninja -t deps failed' }
+    if ($slot) { $bad += @($lines | Where-Object { $_ -match '^\s' } | Select-Object -First 5 | ForEach-Object { "header from the other slot: $($_.Trim())" }) }
+    $objects = 0
+    $empty = @()
+    foreach ($line in $lines) {
+        if ($line -notmatch '^(\S.*\.obj): #deps (\d+), .*\(VALID\)$') { continue }
+        $objects++
+        if ($Matches[2] -eq '0') { $empty += $Matches[1] }
+    }
+    # Some sources include nothing on Windows, or only the system headers Ninja
+    # leaves out. Ask the compiler, and stop early when the whole tree is bad.
+    for ($first = 0; $first -lt $empty.Count -and $bad.Count -lt 5; $first += 40) {
+        $batch = @($empty | Select-Object -Skip $first -First 40)
+        $commands = @(& ninja.exe -C $Build -t commands -s $batch)
+        if ($commands.Count -ne $batch.Count) { throw "Ryzen: ninja listed $($commands.Count) commands for $($batch.Count) objects" }
+        for ($i = 0; $i -lt $batch.Count -and $bad.Count -lt 5; $i++) {
+            if (Test-CompilerIncludes $commands[$i] $Build) { $bad += "no headers recorded: $($batch[$i])" }
+        }
+    }
+    if ($bad.Count) {
+        # The next build in this slot starts from an empty tree.
+        [IO.File]::Delete((Join-Path $Build '.runner-config'))
+        throw "Ryzen: unusable Ninja dependencies in $Build`n$($bad -join "`n")"
+    }
+    [Console]::Error.WriteLine("Ryzen: headers recorded for $objects objects")
 }
 
 function Copy-RunnerTarget([string]$Build, [string]$Target, [string]$Destination) {

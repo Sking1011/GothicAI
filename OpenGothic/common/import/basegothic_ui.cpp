@@ -936,7 +936,7 @@ void patchManifestUiList(const fs::path& out, const std::vector<std::string>& ui
     addStr(doc, "version", "1.0.0", a);
     addStr(doc, "kind", "game", a);
     addStr(doc, "title", "Gothic II: Night of the Raven", a);
-    addStr(doc, "sdk_api", "^2.0", a);
+    addStr(doc, "sdk_api", "^4.0", a);
     doc.AddMember("state_schema", 1u, a);
     Json game(rapidjson::kObjectType);
     addStr(game, "entry_world", "NEWWORLD.ZEN", a);

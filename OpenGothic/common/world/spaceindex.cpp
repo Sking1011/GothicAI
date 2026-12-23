@@ -1,6 +1,6 @@
 #include "spaceindex.h"
 
-#include "world/objects/vob.h"
+#include "world/objects/placedobject.h"
 
 namespace {
 
@@ -33,7 +33,7 @@ void BaseSpaceIndex::invalidate() {
   ++ver;
   }
 
-void BaseSpaceIndex::add(Vob* v) {
+void BaseSpaceIndex::add(PlacedObject* v) {
   arr.push_back(v);
   index.clear();
   indexSplits.clear();
@@ -43,7 +43,7 @@ void BaseSpaceIndex::add(Vob* v) {
   ++ver;
   }
 
-void BaseSpaceIndex::del(Vob* v) {
+void BaseSpaceIndex::del(PlacedObject* v) {
   if(v==nullptr)
     return;
 
@@ -109,7 +109,7 @@ void BaseSpaceIndex::del(Vob* v) {
     }
   }
 
-bool BaseSpaceIndex::hasObject(const Vob* v) const {
+bool BaseSpaceIndex::hasObject(const PlacedObject* v) const {
   if(v==nullptr)
     return false;
   for(size_t i=0;i<arr.size();++i)
@@ -118,7 +118,7 @@ bool BaseSpaceIndex::hasObject(const Vob* v) const {
   return false;
   }
 
-void BaseSpaceIndex::find(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*)) {
+void BaseSpaceIndex::find(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*)) {
   if(dirty)
     buildIndex();
   for(auto& i:dynamic)
@@ -126,7 +126,7 @@ void BaseSpaceIndex::find(const Tempest::Vec3& p, float R, const void* ctx, void
   implFind(index.data(),indexSplits.data(),index.size(),0,p,R,ctx,func);
   }
 
-void BaseSpaceIndex::findStatic(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*)) {
+void BaseSpaceIndex::findStatic(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*)) {
   if(dirty)
     buildIndex();
   implFind(index.data(),indexSplits.data(),index.size(),0,p,R,ctx,func);
@@ -138,7 +138,7 @@ void BaseSpaceIndex::buildIndex() {
   dynamic.clear();
   std::vector<BuildEntry> entries;
   for(size_t i=0; i<arr.size(); ++i) {
-    Vob* const v = arr[i];
+    PlacedObject* const v = arr[i];
     if(v->isDynamic()) {
       dynamic.push_back(v);
       } else {
@@ -197,11 +197,11 @@ void BaseSpaceIndex::buildEntriesImpl(BuildEntry* e, float* splits, size_t cnt, 
     }
   }
 
-void BaseSpaceIndex::buildIndex(Vob** v, size_t cnt, uint8_t depth) {
+void BaseSpaceIndex::buildIndex(PlacedObject** v, size_t cnt, uint8_t depth) {
   buildIndexImpl(v,nullptr,cnt,depth);
   }
 
-void BaseSpaceIndex::buildIndexImpl(Vob** v, float* splits, size_t cnt, uint8_t depth) {
+void BaseSpaceIndex::buildIndexImpl(PlacedObject** v, float* splits, size_t cnt, uint8_t depth) {
   if(cnt==0)
     return;
   depth = uint8_t(depth%3u);
@@ -224,22 +224,22 @@ void BaseSpaceIndex::buildIndexImpl(Vob** v, float* splits, size_t cnt, uint8_t 
     }
   }
 
-void BaseSpaceIndex::partition(Vob** v, size_t mid, size_t cnt, uint8_t component) {
+void BaseSpaceIndex::partition(PlacedObject** v, size_t mid, size_t cnt, uint8_t component) {
   switch(component) {
     case 0:
-      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().x < b->position().x; });
+      std::nth_element(v,v+mid,v+cnt,[](const PlacedObject* a, const PlacedObject* b){ return a->position().x < b->position().x; });
       break;
     case 1:
-      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().y < b->position().y; });
+      std::nth_element(v,v+mid,v+cnt,[](const PlacedObject* a, const PlacedObject* b){ return a->position().y < b->position().y; });
       break;
     case 2:
-      std::nth_element(v,v+mid,v+cnt,[](const Vob* a, const Vob* b){ return a->position().z < b->position().z; });
+      std::nth_element(v,v+mid,v+cnt,[](const PlacedObject* a, const PlacedObject* b){ return a->position().z < b->position().z; });
       break;
     }
   }
 
 size_t BaseSpaceIndex::findIndexSlot(size_t lo, size_t cnt, uint8_t depth,
-                                     const Vob* target, const Tempest::Vec3& targetPos) const {
+                                     const PlacedObject* target, const Tempest::Vec3& targetPos) const {
   if(cnt==0)
     return size_t(-1);
   const size_t mid = cnt/2;
@@ -269,19 +269,19 @@ size_t BaseSpaceIndex::findIndexSlot(size_t lo, size_t cnt, uint8_t depth,
   return size_t(-1);
   }
 
-void BaseSpaceIndex::implFind(Vob** v, size_t cnt, uint8_t depth,
-                              const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*)) {
+void BaseSpaceIndex::implFind(PlacedObject** v, size_t cnt, uint8_t depth,
+                              const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*)) {
   implFind(v,nullptr,cnt,depth,p,R,ctx,func);
   }
 
-void BaseSpaceIndex::implFind(Vob** v, const float* splits, size_t cnt, uint8_t depth,
-                              const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*)) {
+void BaseSpaceIndex::implFind(PlacedObject** v, const float* splits, size_t cnt, uint8_t depth,
+                              const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*)) {
   if(cnt==0)
     return;
 
   const size_t mid = cnt/2;
   const double qR  = double(R)+675.0;//v[mid]->extendedSearchRadius());
-  Vob* const   obj = v[mid];
+  PlacedObject* const   obj = v[mid];
 
   depth = uint8_t(depth%3u);
 
@@ -306,4 +306,42 @@ void BaseSpaceIndex::implFind(Vob** v, const float* splits, size_t cnt, uint8_t 
     implFind(v,leftSplits,mid,nextDepth,p,R,ctx,func);
   if(mid+1<cnt && double(pCoord)+qR>=double(splitPos))
     implFind(v+mid+1,rightSplits,cnt-mid-1,nextDepth,p,R,ctx,func);
+  }
+
+static float coordinate(const Tempest::Vec3& v,unsigned axis) {
+  return axis==0 ? v.x : axis==1 ? v.y : v.z;
+  }
+
+void InteractionIndex::rebuild(std::vector<Bounds> entries) {
+  tree=std::move(entries);
+  extent=0;
+  for(const auto& entry:tree) extent=std::max(extent,entry.radius);
+  split(tree,0);
+  ready=true;
+  }
+
+void InteractionIndex::split(std::span<Bounds> entries,unsigned axis) {
+  if(entries.size()<2) return;
+  const auto mid=entries.size()/2;
+  std::nth_element(entries.begin(),entries.begin()+ptrdiff_t(mid),entries.end(),[axis](const Bounds& a,const Bounds& b) {
+    return coordinate(a.center,axis)<coordinate(b.center,axis);
+    });
+  split(entries.first(mid),(axis+1)%3);
+  split(entries.subspan(mid+1),(axis+1)%3);
+  }
+
+void InteractionIndex::find(const Tempest::Vec3& p,float radius,const std::function<void(modkit::EntityId)>& visit) const {
+  if(ready) query(tree,0,p,radius,visit);
+  }
+
+void InteractionIndex::query(std::span<const Bounds> entries,unsigned axis,const Tempest::Vec3& p,float radius,
+                             const std::function<void(modkit::EntityId)>& visit) const {
+  if(entries.empty()) return;
+  const auto mid=entries.size()/2;
+  const auto& node=entries[mid];
+  const float reach=radius+node.radius;
+  if((p-node.center).quadLength()<=reach*reach) visit(node.id);
+  const float delta=coordinate(p,axis)-coordinate(node.center,axis);
+  if(delta<=radius+extent) query(entries.first(mid),(axis+1)%3,p,radius,visit);
+  if(delta>=-radius-extent) query(entries.subspan(mid+1),(axis+1)%3,p,radius,visit);
   }

@@ -1031,11 +1031,7 @@ bool RpgStoryRuntime::fireWorldTrigger(std::string_view fnName,
     }
   const uint32_t effectiveDepth = std::max(depth + 1u, tlsTriggerDepth);
 
-  std::vector<const TriggerDef*> matches = registry->triggersForFunction(fnName);
-  if(matches.empty()) {
-    if(const auto* byId = registry->findTrigger(fnName))
-      matches.push_back(byId);
-    }
+  std::vector<const TriggerDef*> matches = registry->resolveTriggers(fnName);
   if(matches.empty())
     return false;
 

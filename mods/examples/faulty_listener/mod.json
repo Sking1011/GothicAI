@@ -1,7 +1,7 @@
 {
   "id": "faulty_listener",
   "version": "1.0.0",
-  "sdk_api": "1.0.0",
+  "sdk_api": "^4.0",
   "title": "Faulty Listener (тест песочницы)",
   "description": "Тестовый мод с бесконечным циклом для проверки изоляции watchdog и отката транзакций",
   "state_schema": 1,

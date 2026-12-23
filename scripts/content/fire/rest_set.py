@@ -22,6 +22,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 import numpy as np
 
 from campfire_set import ROOT, STAGING, at, base_dir, write_layer
@@ -97,40 +100,40 @@ def layer(vobs_json, taken) -> tuple[dict, dict]:
         for child in vob.get('children', []):
             walk(child, vob)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob, None)
     name = lambda vob: str(vob.get('visual_name', '')).upper()
     hosts = [vob for vob, _parent in everything if name(vob) in HOSTS]
     out = {'format': 1, 'remove': [], 'light': [], 'add': []}
     count = {kind: 0 for kind in HOSTS.values()} | {'smoke': 0}
     for vob, parent in everything:
-        if name(vob) != 'FIRE_MEDIUM.PFX' or vob['id'] in taken or (parent and name(parent) == TORCH):
+        if name(vob) != 'FIRE_MEDIUM.PFX' or vob['key'] in taken or (parent and name(parent) == TORCH):
             continue
         spot = np.array(vob['position'], float)
         host = min(hosts, key=lambda h: math.dist(spot, h['position']))
         if math.dist(spot, host['position']) > REACH:
             continue
         kind = HOSTS[name(host)]
-        key = f'{kind}-{vob["id"]}'
+        key = f'{kind}-{vob["label"]}'
         coals = spot - [0, COALS_UNDER_FIRE, 0]
-        siblings = parent.get('children', []) if parent and parent['type'] == 'zCVobLight' else []
+        siblings = parent.get('children', []) if parent and parent['role'] == 'Light' else []
         smoke = [c for c in siblings if name(c) == 'FIRE_SMOKE.PFX']
-        out['remove'] += [vob['id']] + [c['id'] for c in smoke]
-        taken |= {c['id'] for c in smoke}
-        out['add'] += brazier_fire(key, coals, vob['id'], 53 + vob['id'] * 3 + len(out['add']), bool(smoke))
+        out['remove'] += [vob['key']] + [c['key'] for c in smoke]
+        taken |= {c['key'] for c in smoke}
+        out['add'] += brazier_fire(key, coals, vob['variation'], 53 + vob['variation'] * 3 + len(out['add']), bool(smoke))
         light = coals + [0, LIGHT_UP, 0]
         signal = {'flicker_from': f'{key}-flame', **SWAY}
-        if parent and parent['type'] == 'zCVobLight' and not parent['is_static']:
-            out['light'].append({'id': parent['id'], 'color': LAMP['color'], 'near': LAMP['near'], **signal,
+        if parent and parent['role'] == 'Light' and not parent['light']['is_static']:
+            out['light'].append({'key': parent['key'], 'color': LAMP['color'], 'near': LAMP['near'], **signal,
                                  'offset_cm': at(light - np.array(parent['position']))})
         else:
             out['add'].append({'key': f'{key}-light', 'kind': 'light', 'position': at(light), 'yaw_deg': 0, 'range': 700,
                                'color': LAMP['color'], 'near': LAMP['near'], **signal})
         count[kind] += 1
     for vob, _parent in everything:
-        if name(vob) == 'FIRE_SMOKE.PFX' and vob['id'] not in taken:
-            out['remove'].append(vob['id'])
-            out['add'].append({'key': f'smoke-{vob["id"]}', 'kind': 'emitter', 'pfx': 'OWN_BRAZIER_SMOKE',
+        if name(vob) == 'FIRE_SMOKE.PFX' and vob['key'] not in taken:
+            out['remove'].append(vob['key'])
+            out['add'].append({'key': f'smoke-{vob["label"]}', 'kind': 'emitter', 'pfx': 'OWN_BRAZIER_SMOKE',
                                'position': at(vob['position']), 'yaw_deg': 0})
             count['smoke'] += 1
     return out, count
@@ -142,7 +145,7 @@ def cmd_build(args) -> int:
     for path in sorted((ROOT / 'reports/content/remaster').glob('*/content/worlds/NEWWORLD/vobs.d/*.json')):
         if path != LAYER:
             taken |= set(json.loads(path.read_text()).get('remove', []))
-    data, count = layer(base / 'worlds/NEWWORLD/vobs.json', taken)
+    data, count = layer(base / 'worlds/NEWWORLD/scene.json', taken)
     write_layer(LAYER, data)
     TREE.parent.mkdir(parents=True, exist_ok=True)
     TREE.write_text(json.dumps(lamp_tree(), indent=1) + '\n')

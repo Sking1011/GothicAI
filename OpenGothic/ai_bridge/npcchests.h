@@ -12,7 +12,7 @@ class Interactive;
 // Rukhar): a chest is also the npc's when it carries its key, or when nobody owns it and it stands by a
 // point of the npc's daily routine (Brago's in the bandits' cave).
 namespace NpcChests {
-  // a chest's id: its name in the world (CHEST_LOBART), else where it stands (MOB_17950_3240_-21850)
+  // Script name or original MOB_x_y_z. Coincident chests get distinct persistent names.
   std::string  id(Interactive& chest);
   Interactive* find(World& world, std::string_view id);
   // why the npc may call the chest its own: "owner", "key", "home"; empty: it is not its

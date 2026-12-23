@@ -120,8 +120,8 @@ bool itemWakeTableItems(World& world,Npc& player,bool sword) {
                ", obstruction_rejects="+std::to_string(blocked));return false;
     }
   state.itemWakeTable->setPayloadPtr(nullptr);
-  asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-  data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+  WorldEntities::SceneEntry data;
+  data.visible=true;data.solid=true;data.fixed=true;
   data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=tableVisual;
   state.itemWakeTableVisual=std::make_unique<ObjVisual>();state.itemWakeTableVisual->setVisual(data,world,false,false);
   state.itemWakeTableVisual->setObjMatrix(matrix);

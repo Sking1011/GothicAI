@@ -3,6 +3,8 @@
 #include <Tempest/Log>
 
 #include "world/world.h"
+#include "world/objects/attachmentgroup.h"
+#include "worldentities.h"
 #include "world/records/itemrecord.h"
 #include "game/serialize.h"
 #include "graphics/mesh/pose.h"
@@ -187,9 +189,9 @@ ObjVisual::ObjVisual(ObjVisual&& other) {
       new(&pfx) std::unique_ptr<PfxEmitter>(std::move(other.pfx));
       other.pfx.~unique_ptr();
       break;
-    case M_Bundle:
-      new(&bundle) VobBundle(std::move(other.bundle));
-      other.bundle.~VobBundle();
+    case M_Group:
+      new(&group) std::unique_ptr<AttachmentGroup>(std::move(other.group));
+      other.group.~unique_ptr();
       break;
     }
   fracture = std::move(other.fracture);
@@ -227,9 +229,9 @@ ObjVisual& ObjVisual::operator =(ObjVisual&& other) {
       new(&pfx) std::unique_ptr<PfxEmitter>(std::move(other.pfx));
       other.pfx.~unique_ptr();
       break;
-    case M_Bundle:
-      new(&bundle) VobBundle(std::move(other.bundle));
-      other.bundle.~VobBundle();
+    case M_Group:
+      new(&group) std::unique_ptr<AttachmentGroup>(std::move(other.group));
+      other.group.~unique_ptr();
       break;
     }
   fracture = std::move(other.fracture);
@@ -260,6 +262,7 @@ void ObjVisual::load(Serialize& fin, Interactive& mob) {
 void ObjVisual::cleanup() {
   if(streamView)
     streamView->removeVob(*this);
+  entityKey={};
   cloth.reset();
   fracture.reset();
   switch(type) {
@@ -274,8 +277,8 @@ void ObjVisual::cleanup() {
     case M_Pfx:
       pfx.~unique_ptr();
       break;
-    case M_Bundle:
-      bundle.~VobBundle();
+    case M_Group:
+      group.~unique_ptr();
       break;
     }
   type = M_None;
@@ -298,8 +301,8 @@ void ObjVisual::setType(Type t) {
     case M_Pfx:
       new (&pfx) std::unique_ptr<PfxEmitter>();
       break;
-    case M_Bundle:
-      new(&bundle) VobBundle();
+    case M_Group:
+      new(&group) std::unique_ptr<AttachmentGroup>();
       break;
     }
   type = t;
@@ -309,8 +312,8 @@ void ObjVisual::setVisual(const ItemRecord& hitem, World& world, bool staticDraw
   cleanup();
 
   if(FileExt::hasExt(hitem.visual,"ZEN")) {
-    setType(M_Bundle);
-    bundle = VobBundle(world,hitem.visual,(staticDraw ? Vob::Static : Vob::None));
+    setType(M_Group);
+    group=std::make_unique<AttachmentGroup>(world,hitem.visual,staticDraw);
     } else {
     setType(M_Mesh);
     mesh.worldItem = true;
@@ -340,20 +343,20 @@ void ObjVisual::setWorldItem(const ItemRecord& item, World& world, const Tempest
     }
   }
 
-void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool staticDraw, bool enablePhysics) {
+void ObjVisual::setVisual(const WorldEntities::SceneEntry& vob, World& world, bool staticDraw, bool enablePhysics,
+                          std::string_view placement) {
   cleanup();
 
-  const bool       enableCollision = vob.cd_dynamic && enablePhysics; // collide with player
+  const bool       enableCollision = vob.solid && enablePhysics; // collide with player
   std::string_view visName         = vob.visual->name;  // *.PFX; *.TGA; *.3DS; *.MDS; *.ASC; *.MMS
   const bool streamStatic=staticDraw &&
-      (vob.type==asset::VirtualObjectType::zCVob || vob.type==asset::VirtualObjectType::zCVobStair ||
-       vob.type==asset::VirtualObjectType::zCVobAnimate);
-  const bool streamMobsi=staticDraw && dynamic_cast<const asset::VMovableObject*>(&vob)!=nullptr;
+      (vob.role==WorldEntities::Role::Model || vob.role==WorldEntities::Role::Scenery);
+  const bool streamMobsi=staticDraw && vob.interactive();
 
   if(visName.empty())
     return;
 
-  // NOTE: .ZEN / M_Bundle is unused only by items - just assert it for now
+  // Item attachments enter through the item record overload.
   assert(!FileExt::hasExt(visName,"ZEN"));
 
   switch (vob.visual->type) {
@@ -364,21 +367,23 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
         return;
       setType(M_Mesh);
       mesh.proto = view;
-      const bool windy = (vob.anim_mode!=asset::AnimationType::NONE && vob.anim_strength>0);
-      if(vob.show_visual) {
-        mesh.windMode=vob.anim_mode;
-        mesh.windStrength=vob.anim_strength;
-        if((streamStatic || streamMobsi) && !ClothVisual::supports(visName) && world.view()!=nullptr && world.chunkResidency()!=nullptr)
+      const bool windy = (vob.wind!=asset::AnimationType::NONE && vob.strength>0);
+      if(vob.visible) {
+        mesh.windMode=vob.wind;
+        mesh.windStrength=vob.strength;
+        if((streamStatic || streamMobsi) && !ClothVisual::supports(visName) && world.view()!=nullptr && world.chunkResidency()!=nullptr) {
+          entityKey=placement;
           world.view()->addVob(*this,ChunkId::fromPosition(vob.position.x,vob.position.z));
+          }
         if(!streamView) {
           mesh.view = world.addStaticView(view,staticDraw);
-          mesh.view.setWind(vob.anim_mode,vob.anim_strength);
+          mesh.view.setWind(vob.wind,vob.strength);
           cloth = ClothVisual::create(mesh.view,world,vob,enableCollision && !windy,
                                       staticDraw ? Resources::TextureCategory::Static : Resources::TextureCategory::Dynamic);
           }
         }
 
-      if(vob.show_visual && enableCollision && !windy && !cloth) {
+      if(vob.visible && enableCollision && !windy && !cloth) {
         mesh.physic = PhysicMesh(*view,*world.physic(),false);
         }
       break;
@@ -397,9 +402,9 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
       if(vob.visual->type==asset::VisualType::MORPH_MESH && ClothVisual::supports(visName)) {
         setType(M_Mesh);
         mesh.proto = view;
-        if(vob.show_visual) {
+        if(vob.visible) {
           mesh.view = world.addStaticView(view,staticDraw);
-          mesh.view.setWind(vob.anim_mode,vob.anim_strength);
+          mesh.view.setWind(vob.wind,vob.strength);
           cloth = ClothVisual::create(mesh.view,world,vob,enableCollision,
                                       staticDraw ? Resources::TextureCategory::Static : Resources::TextureCategory::Dynamic);
           // If a resource fails to bind, retain the native complete collider.
@@ -414,8 +419,9 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
       mdl.view->setVisual(view->skeleton.get());
       mdl.staticBody=(view->skeleton==nullptr || view->skeleton->animation()==nullptr) && enableCollision;
 
-      if(vob.show_visual) {
+      if(vob.visible) {
         if(streamMobsi && world.view()!=nullptr && world.chunkResidency()!=nullptr) {
+          entityKey=placement;
           mdl.view->setTextureOwner({vob.position.x,vob.position.y,vob.position.z},true);
           mdl.view->clearVisualBody();
           world.view()->addVob(*this,ChunkId::fromPosition(vob.position.x,vob.position.z));
@@ -430,7 +436,7 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
           }
         }
 
-      if(vob.show_visual && enableCollision) {
+      if(vob.visible && enableCollision) {
         mdl.physic = PhysicMesh(*view,*world.physic(),true);
         mdl.physic.setSkeleton(view->skeleton.get());
         }
@@ -438,7 +444,7 @@ void ObjVisual::setVisual(const asset::VirtualObject& vob, World& world, bool st
       }
     case asset::VisualType::DECAL: {
       // *.TGA
-      if(vob.sprite_camera_facing_mode!=asset::SpriteAlignment::NONE) {
+      if(vob.facing!=asset::SpriteAlignment::NONE) {
         setType(M_Pfx);
         pfx = std::make_unique<PfxEmitter>(world,vob);
         pfx->setActive(true);
@@ -517,9 +523,41 @@ void ObjVisual::setRenderMatrix(const Tempest::Matrix4x4& obj) {
       if(pfx)
         pfx->setObjMatrix(obj);
       break;
-    case M_Bundle:
-      bundle.setObjMatrix(obj);
+    case M_Group:
+      group->setObjMatrix(obj);
       break;
+    }
+  }
+
+void ObjVisual::setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
+                             const Tempest::Matrix4x4& transform) {
+  cleanup();
+  setType(M_Mesh);
+  renderMatrix=transform;
+  entityKey=key.path;
+  // Prepare shared geometry on the world loader. A camera transition only
+  // publishes draw instances and texture demand within the frame budget.
+  if(model.decal) {
+    asset::VisualDecal decal;
+    decal.name=model.asset;
+    decal.dimension={model.width,model.height};
+    decal.offset={model.offsetX,model.offsetY};
+    decal.texture_anim_fps=model.fps;
+    decal.alpha_func=asset::AlphaFunction(model.alpha);
+    decal.alpha_weight=model.weight;
+    decal.two_sided=model.twoSided;
+    decal.ignore_daylight=model.ignoreDaylight;
+    mesh.proto=Resources::decalMesh(decal);
+    }
+  else mesh.proto=Resources::loadStaticVisual(model.asset);
+  if(!mesh.proto)
+    throw std::runtime_error(std::string(entityKey)+": missing model "+model.asset);
+  mesh.windMode=asset::AnimationType(model.wind);
+  mesh.windStrength=model.strength;
+  view.addVob(*this,ChunkId::fromPosition(transform[3][0],transform[3][2]));
+  if(!streamView) {
+    mesh.view=view.addStaticView(mesh.proto,true);
+    mesh.view.setObjMatrix(transform);
     }
   }
 
@@ -631,8 +669,7 @@ void ObjVisual::setInteractive(Interactive* it) {
     case M_Mesh:
       mesh.physic.setInteractive(it);
       break;
-    case M_Bundle:
-      //bundle.setObjMatrix(obj);
+    case M_Group:
       break;
     }
   }

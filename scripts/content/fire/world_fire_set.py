@@ -27,6 +27,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'mesh3d'))
@@ -67,6 +70,8 @@ def layer_dir(world) -> Path:
 def medium_tree() -> dict:
     coals = np.array([0.0, TREE_FIRE_UP - rest.COALS_UNDER_FIRE, 0.0])
     add = rest.brazier_fire('pole', coals, 7, 71, True)
+    add.append({'key': 'pole-sound', 'kind': 'sound', 'clip': 'FIRE_MEDIUM', 'radius': 600,
+                'position': [0, 0, 0], 'yaw_deg': 0})
     add.append({'key': 'pole-light', 'kind': 'light', 'position': camp.at(coals + [0, rest.LIGHT_UP, 0]), 'yaw_deg': 0,
                 'range': 700, 'color': rest.LAMP['color'], 'near': rest.LAMP['near'], 'flicker_from': 'pole-flame', **rest.SWAY})
     return {'format': 1, 'add': add}
@@ -74,23 +79,23 @@ def medium_tree() -> dict:
 
 def save_bound(vob) -> bool:
     """The layer cannot remove the vob: it or a vob under it is not a plain zCVob and holds saved state."""
-    return vob['type'] != 'zCVob' or any(save_bound(c) for c in vob.get('children', []))
+    return vob['role'] not in ('Model', 'Effect') or any(save_bound(c) for c in vob.get('children', []))
 
 
 def hold(layer, everything, kit, licks) -> int:
     """A fire of another script's layer that cannot be removed burns the set's small tongues in place instead."""
-    parents = {vob['id']: (vob, parent) for vob, parent in everything}
+    parents = {vob['key']: (vob, parent) for vob, parent in everything}
     layer.setdefault('effect', [])
     for vob_id in list(layer['remove']):
         vob, parent = parents[vob_id]
         if not save_bound(vob):
             continue
-        key = f'{kit}-{parent["id"]}-licks'
+        key = f'{kit}-{parent["label"]}-licks'
         if not any(e['key'] == key for e in layer['add']):
             sys.exit(f'{kit}: vob {vob_id} cannot be removed and is not the fire of {key}')
         layer['remove'].remove(vob_id)
         layer['add'] = [e for e in layer['add'] if e['key'] != key]
-        layer['effect'].append({'id': vob_id, 'pfx': licks})
+        layer['effect'].append({'key': vob_id, 'pfx': licks})
     return len(layer['effect'])
 
 
@@ -125,62 +130,62 @@ def hand_tree() -> dict:
 
 def rest_layer(everything, taken) -> tuple[dict, dict]:
     name = lambda vob: str(vob.get('visual_name', '')).upper()
-    lamps = [vob for vob, _ in everything if vob['type'] == 'zCVobLight']
+    lamps = [vob for vob, _ in everything if vob['role'] == 'Light']
     chandeliers = [vob for vob, _ in everything if name(vob) == CHANDELIER]
     out = {'format': 1, 'effect': [], 'remove': [], 'light': [], 'add': []}
     count = {'torch': 0, 'brazier': 0, 'held': 0, 'smoke': 0}
     for vob, parent in everything:
-        if name(vob) not in KIT or vob['id'] in taken or (parent and name(parent) == torch.TORCH_MESH):
+        if name(vob) not in KIT or vob['key'] in taken or (parent and name(parent) == torch.TORCH_MESH):
             continue
         spot = np.array(vob['position'], float)
         kind = KIT[name(vob)]
-        key = f'{kind}-{vob["id"]}'
-        siblings = parent.get('children', []) if parent and parent['type'] == 'zCVobLight' else []
+        key = f'{kind}-{vob["label"]}'
+        siblings = parent.get('children', []) if parent and parent['role'] == 'Light' else []
         smoke = [c for c in siblings + vob.get('children', []) if name(c) == 'FIRE_SMOKE.PFX']
-        out['remove'] += [c['id'] for c in smoke]  # a removed vob leaves its children in place
-        taken |= {c['id'] for c in smoke}
+        out['remove'] += [c['key'] for c in smoke]  # a removed vob leaves its children in place
+        taken |= {c['key'] for c in smoke}
         up = FUEL_UP[name(vob)]
         if kind == 'torch' and any(math.dist(spot, c['position']) < CHANDELIER_REACH for c in chandeliers):
             up += CHANDELIER_UP
         if kind == 'torch':
             wick = spot + [0, up, 0]
-            entries = rest.torch_fire(key, wick, 29 + vob['id'] * 3)
+            entries = rest.torch_fire(key, wick, 29 + vob['variation'] * 3)
             light, near, sway = wick + [0, TORCH_LIGHT_UP, 0], torch.LAMP['near'], torch.SWAY
         else:
             coals = spot + [0, up, 0]
-            entries = rest.brazier_fire(key, coals, vob['id'], 53 + vob['id'] * 3, bool(smoke))
+            entries = rest.brazier_fire(key, coals, vob['variation'], 53 + vob['variation'] * 3, bool(smoke))
             light, near, sway = coals + [0, rest.LIGHT_UP, 0], rest.LAMP['near'], rest.SWAY
         # a trigger and an effect with a lamp under it hold saved state: the layer cannot remove them, so the vob
         # itself burns the set's small tongues in place and the set comes without them
-        held = save_bound(vob) or any(c['id'] not in taken for c in vob.get('children', []))
+        held = save_bound(vob) or any(c['key'] not in taken for c in vob.get('children', []))
         if held:
             licks = next(e for e in entries if e['key'].endswith('-licks'))
             entries.remove(licks)
-            out['effect'].append({'id': vob['id'], 'pfx': licks['pfx']})
+            out['effect'].append({'key': vob['key'], 'pfx': licks['pfx']})
             count['held'] += 1
         else:
-            out['remove'].append(vob['id'])
+            out['remove'].append(vob['key'])
         out['add'] += entries
         signal = {'flicker_from': f'{key}-flame', **sway}
-        own = [parent] if parent and parent['type'] == 'zCVobLight' else []
-        own = [c for c in own + vob.get('children', []) if c['type'] == 'zCVobLight' and not c['is_static']]
+        own = [parent] if parent and parent['role'] == 'Light' else []
+        own = [c for c in own + vob.get('children', []) if c['role'] == 'Light' and not c['light']['is_static']]
         own = [(camp.at(light - np.array(c['position'])), c) for c in own]
         own = [(offset, c) for offset, c in own if max(abs(v) for v in offset) <= 100]
         if own:
             offset, lamp = own[0]
-            out['light'].append({'id': lamp['id'], 'color': rest.LAMP['color'], 'near': near, **signal, 'offset_cm': offset})
+            out['light'].append({'key': lamp['key'], 'color': rest.LAMP['color'], 'near': near, **signal, 'offset_cm': offset})
         else:
             lit = any(math.dist(spot, lamp['position']) < NEAR_LAMP for lamp in lamps)
             out['add'].append({'key': f'{key}-light', 'kind': 'light', 'position': camp.at(light), 'yaw_deg': 0,
                                'range': RANGE[kind][lit], 'color': rest.LAMP['color'], 'near': near, **signal})
         count[kind] += 1
     for vob, _parent in everything:
-        if name(vob) == 'FIRE_SMOKE.PFX' and vob['id'] not in taken and save_bound(vob):
-            out['effect'].append({'id': vob['id'], 'pfx': 'OWN_BRAZIER_SMOKE'})
+        if name(vob) == 'FIRE_SMOKE.PFX' and vob['key'] not in taken and save_bound(vob):
+            out['effect'].append({'key': vob['key'], 'pfx': 'OWN_BRAZIER_SMOKE'})
             count['smoke'] += 1
-        elif name(vob) == 'FIRE_SMOKE.PFX' and vob['id'] not in taken:
-            out['remove'].append(vob['id'])
-            out['add'].append({'key': f'smoke-{vob["id"]}', 'kind': 'emitter', 'pfx': 'OWN_BRAZIER_SMOKE',
+        elif name(vob) == 'FIRE_SMOKE.PFX' and vob['key'] not in taken:
+            out['remove'].append(vob['key'])
+            out['add'].append({'key': f'smoke-{vob["label"]}', 'kind': 'emitter', 'pfx': 'OWN_BRAZIER_SMOKE',
                                'position': camp.at(vob['position']), 'yaw_deg': 0})
             count['smoke'] += 1
     return out, count
@@ -211,10 +216,10 @@ def bound_torches(place, torches) -> tuple[dict, list]:
             left.append(one)
             continue
         layer = torch.place_layer(place, [one])
-        gone = {c['id'] for c in held}
-        ends = {f'wall-torch-{place}-{one["id"]}-{swap[name(c)][0]}' for c in held}
+        gone = {c['key'] for c in held}
+        ends = {f'wall-torch-{place}-{one["label"]}-{swap[name(c)][0]}' for c in held}
         out['visual'] += layer['visual']
-        out['effect'] += [{'id': c['id'], 'pfx': swap[name(c)][1]} for c in held]
+        out['effect'] += [{'key': c['key'], 'pfx': swap[name(c)][1]} for c in held]
         out['remove'] += [i for i in layer['remove'] if i not in gone]
         out['light'] += layer['light']
         out['add'] += [e for e in layer['add'] if e['key'] not in ends]
@@ -223,7 +228,7 @@ def bound_torches(place, torches) -> tuple[dict, list]:
 
 def cmd_build(args) -> int:
     world = args.world.upper()
-    vobs_json = camp.base_dir(args.base) / f'worlds/{world}/vobs.json'
+    vobs_json = camp.base_dir(args.base) / f'worlds/{world}/scene.json'
     out = layer_dir(world)
     place = world.lower()
     name = lambda vob: str(vob.get('visual_name', '')).upper()
@@ -235,13 +240,13 @@ def cmd_build(args) -> int:
         for child in vob.get('children', []):
             walk(child, vob)
 
-    for vob in json.loads(vobs_json.read_text())['vobs']:
+    for vob in groups(vobs_json):
         walk(vob, None)
     torch.PLACES[place] = dict(range=250)
     torches = torch.base_torches(vobs_json, torch.EVERYWHERE)
     held, left = bound_torches(place, [t for t in torches if torch.bound(t)])
     for one in left:
-        print(f'torch {one["id"]} at {camp.at(one["position"])} stays the original: a vob that is not an effect holds other vobs')
+        print(f'torch {one["label"]} at {camp.at(one["position"])} stays the original: a vob that is not an effect holds other vobs')
     if held['visual']:
         write_layer(out / f'wall-torch-{place}-held.json', held)
     print(f'wall torches whose fire holds other vobs: {len(held["visual"])}, {len(held["effect"])} effects in place')
@@ -256,12 +261,12 @@ def cmd_build(args) -> int:
         for path in sorted((ROOT / 'reports/content/remaster').glob('**/content/worlds/NEWWORLD/vobs.d/*.json')):
             if path.name != 'fire-left.json':
                 layer = json.loads(path.read_text())
-                taken |= set(layer.get('remove', [])) | {e['id'] for e in layer.get('effect', [])}
+                taken |= set(layer.get('remove', [])) | {e['key'] for e in layer.get('effect', [])}
         # what those parts left: the glints of the chandeliers' bowls (the own flame is bright by itself) and fires
         # that hung under a removed fire
         glints = [vob for vob, parent in everything if name(vob) == 'ZFLARE6.TGA' and parent and name(parent) == CHANDELIER]
-        stray = [vob for vob, parent in everything if name(vob) in KIT and vob['id'] not in taken and parent and parent['id'] in taken]
-        gone = [vob['id'] for vob in glints + stray if not save_bound(vob)]
+        stray = [vob for vob, parent in everything if name(vob) in KIT and vob['key'] not in taken and parent and parent['key'] in taken]
+        gone = [vob['key'] for vob in glints + stray if not save_bound(vob)]
         write_layer(out / 'fire-left.json', {'format': 1, 'remove': gone})
         print(f'left by the parts: {len(glints)} glints and {len(stray)} fires under a removed fire, {len(gone)} removes')
         return 0
@@ -270,20 +275,20 @@ def cmd_build(args) -> int:
     torch.write_layer(out / f'wall-torch-{place}.json', walls)
     added = sum(e['kind'] == 'light' for e in walls['add'])
     print(f'wall torches: {len(torches)}, {len(walls["remove"])} vobs go, {len(walls["light"])} lamps move into the flame, {added} lights added')
-    taken = set(walls['remove']) | set(held['remove']) | {e['id'] for e in held['effect']}
+    taken = set(walls['remove']) | set(held['remove']) | {e['key'] for e in held['effect']}
 
     fires, left = camp.layer(camp.campfires(vobs_json))
     kept = hold(fires, everything, 'campfire', 'OWN_CAMP_LICKS')
     write_layer(out / 'campfire.json', fires)
     print(f'campfires: {sum(e["key"].endswith("-flame") for e in fires["add"])}, {len(fires["remove"])} removes, {kept} in place, {len(left)} cold')
-    taken |= set(fires['remove']) | {e['id'] for e in fires['effect']}
+    taken |= set(fires['remove']) | {e['key'] for e in fires['effect']}
 
     bowls, left = brazier.layer(brazier.braziers(vobs_json))
     kept = hold(bowls, everything, 'brazier', 'OWN_BRAZIER_LICKS')
     if bowls['add']:
         write_layer(out / 'brazier.json', bowls)
     print(f'braziers: {sum(e["key"].endswith("-flame") for e in bowls["add"])}, {len(bowls["remove"])} removes, {len(left)} cold')
-    taken |= set(bowls['remove']) | {e['id'] for e in bowls['effect']}
+    taken |= set(bowls['remove']) | {e['key'] for e in bowls['effect']}
 
     decals, hosts = candle.census(vobs_json)
     if decals and hosts:

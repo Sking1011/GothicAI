@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -46,7 +47,7 @@ void AiBridge::Impl::onDebug(const rapidjson::Value& msg) {
     }
   debugReq  = std::string(req);
   debugCmd  = std::string(JsonRead::str(msg,"cmd"));
-  debugSlot = "save_slot_" + std::to_string(JsonRead::integer(msg,"slot",0)) + ".sav";
+  debugSlot = SaveArchive::slotPath(uint32_t(JsonRead::integer(msg,"slot",0)));
   debugTimer.start(1);
   }
 

@@ -4,15 +4,62 @@
 #include "worldchunkmanifest.h"
 
 #include <Jolt/Physics/Collision/TransformedShape.h>
-#include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 // The game owns a placement for as long as its VOB exists. Only the native
 // body is resident. Model instances and draw cells have no ownership here.
 class TerrainObjects final {
   using Body=CollisionWorld::CollisionBody;
   public:
+    // Files and terrain queries use 64 m cells. Placements can change in
+    // narrower strips without rebuilding the terrain shape.
+    static constexpr int32_t Subdivisions=16;
+    static constexpr int32_t CellSize=ChunkId::Size/Subdivisions;
+    static int32_t cell(double cm);
+
+    struct CellHash {
+      size_t operator()(std::pair<int32_t,int32_t> key) const {
+        return uint32_t(key.first)*73856093u ^ uint32_t(key.second)*19349663u;
+        }
+      };
+    template<class T>
+    using Cells=std::unordered_map<std::pair<int32_t,int32_t>,std::vector<T*>,CellHash>;
+
+    // Probe only the changed strips. For the unbounded bootstrap or a
+    // sparse reset, visit populated cells. Both callers order by stable ID.
+    template<class T,class Fn>
+    static void visitChanges(const Cells<T>& cells,ChunkId a,ChunkId b,bool skip,ChunkId lo,ChunkId hi,Fn visit) {
+      const auto width=int64_t(b.x)-a.x+1, height=int64_t(b.z)-a.z+1;
+      const bool overlap=skip && a.x<=hi.x && a.z<=hi.z && b.x>=lo.x && b.z>=lo.z;
+      if(width<=0 || height<=0)
+        return;
+      if(width>int64_t(cells.size()) || height>int64_t(cells.size()) ||
+         (!overlap && width>int64_t(cells.size())/height)) {
+        for(const auto& [key,entries]:cells) {
+          const auto [x,z]=key;
+          if(x>=a.x && x<=b.x && z>=a.z && z<=b.z &&
+             !(overlap && x>=lo.x && x<=hi.x && z>=lo.z && z<=hi.z))
+            visit(x,z,entries);
+          }
+        return;
+        }
+      for(int64_t x=a.x;x<=b.x;++x) {
+        const bool kept=overlap && x>=lo.x && x<=hi.x;
+        for(int64_t z=a.z;z<=b.z;++z) {
+          if(kept && z>=lo.z && z<=hi.z) {
+            z=hi.z;
+            continue;
+            }
+          auto it=cells.find({int32_t(x),int32_t(z)});
+          if(it!=cells.end())
+            visit(int32_t(x),int32_t(z),it->second);
+          }
+        }
+      }
+
     explicit TerrainObjects(CollisionWorld& world):world(world) {}
     ~TerrainObjects();
 
@@ -69,7 +116,7 @@ class TerrainObjects final {
     CollisionWorld& world;
     PublishStats publishStats;
     uint64_t nextId=0;
-    std::map<std::pair<int32_t,int32_t>,Entries> cells;
+    Cells<Entry> cells;
     Entries entries;
     ChunkId lo{},hi{};
     bool installed=false;

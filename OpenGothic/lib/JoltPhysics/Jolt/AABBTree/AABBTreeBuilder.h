@@ -101,6 +101,9 @@ public:
 	explicit				AABBTreeBuilder(TriangleSplitter &inSplitter, uint inMaxTrianglesPerLeaf = 16);
 
 	/// Recursively build tree, returns the root node of the tree
+	Node *					Build();
+
+	/// Additionally traverse the finished tree to collect statistics
 	Node *					Build(AABBTreeBuilderStats &outStats);
 
 	/// Get all nodes

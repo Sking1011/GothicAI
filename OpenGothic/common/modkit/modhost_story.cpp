@@ -541,7 +541,7 @@ TriggerFireHookResult ModHost::evaluateTriggerFire(IWorldAdapter& world, const T
     return res;
 
   std::vector<IndexedHookRef> targets;
-  collectHooksForKeys("trigger.fire", {in.triggerId, in.vobFunction}, targets);
+  collectHooksForKeys("trigger.fire", {in.triggerId, in.handler}, targets);
   if(targets.empty())
     return res;
 
@@ -563,7 +563,7 @@ TriggerFireHookResult ModHost::evaluateTriggerFire(IWorldAdapter& world, const T
         lua_newtable(s);
         lua_pushnumber(s, double(c->in->hero.raw));                               lua_rawsetfield(s, -2, "hero");
         lua_pushlstring(s, c->in->triggerId.data(), c->in->triggerId.size());     lua_rawsetfield(s, -2, "trigger_id");
-        lua_pushlstring(s, c->in->vobFunction.data(), c->in->vobFunction.size()); lua_rawsetfield(s, -2, "vob_function");
+        lua_pushlstring(s, c->in->handler.data(), c->in->handler.size()); lua_rawsetfield(s, -2, "handler");
         lua_pushlstring(s, c->in->world.data(), c->in->world.size());             lua_rawsetfield(s, -2, "world");
         return 1;
         },

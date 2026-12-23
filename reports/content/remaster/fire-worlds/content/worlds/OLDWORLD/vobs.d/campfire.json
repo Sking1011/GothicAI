@@ -1,14 +1,14 @@
 {
  "format": 1,
- "remove": [1505, 1507, 1511, 1513, 1517, 1519, 1523, 1525, 1529, 1531, 1535, 1537, 2809, 2811],
+ "remove": ["OLDWORLD.ZEN/base_gothic/1505", "OLDWORLD.ZEN/base_gothic/1507", "OLDWORLD.ZEN/base_gothic/1511", "OLDWORLD.ZEN/base_gothic/1513", "OLDWORLD.ZEN/base_gothic/1517", "OLDWORLD.ZEN/base_gothic/1519", "OLDWORLD.ZEN/base_gothic/1523", "OLDWORLD.ZEN/base_gothic/1525", "OLDWORLD.ZEN/base_gothic/1529", "OLDWORLD.ZEN/base_gothic/1531", "OLDWORLD.ZEN/base_gothic/1535", "OLDWORLD.ZEN/base_gothic/1537", "OLDWORLD.ZEN/base_gothic/2809", "OLDWORLD.ZEN/base_gothic/2811"],
  "light": [
-  {"id": 1509, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1503-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [18.9, -29.4, -5.9]},
-  {"id": 1515, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1510-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.8, 24.4, -1.4]},
-  {"id": 1521, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1516-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [21.4, 27.9, 0.5]},
-  {"id": 1527, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1522-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.3, 24.1, -1.9]},
-  {"id": 1533, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1528-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.3, 24.4, 4.4]},
-  {"id": 1539, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1534-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [12.0, 23.1, 5.2]},
-  {"id": 2808, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2807-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [19.9, 26.9, 0.7]}
+  {"key": "OLDWORLD.ZEN/base_gothic/1509", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1503-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [18.9, -29.4, -5.9]},
+  {"key": "OLDWORLD.ZEN/base_gothic/1515", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1510-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.8, 24.4, -1.4]},
+  {"key": "OLDWORLD.ZEN/base_gothic/1521", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1516-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [21.4, 27.9, 0.5]},
+  {"key": "OLDWORLD.ZEN/base_gothic/1527", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1522-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.3, 24.1, -1.9]},
+  {"key": "OLDWORLD.ZEN/base_gothic/1533", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1528-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [15.3, 24.4, 4.4]},
+  {"key": "OLDWORLD.ZEN/base_gothic/1539", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1534-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [12.0, 23.1, 5.2]},
+  {"key": "OLDWORLD.ZEN/base_gothic/2808", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2807-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [19.9, 26.9, 0.7]}
  ],
  "add": [
   {"key": "campfire-1503-flame", "kind": "emitter", "pfx": "OWN_CAMP_FLAME", "position": [7477.2, -796.1, 5267.7], "yaw_deg": 0, "flicker": {"pulse_hz": 1.6, "jitter_hz": 9, "amount": 0.25, "seed": 4520}},

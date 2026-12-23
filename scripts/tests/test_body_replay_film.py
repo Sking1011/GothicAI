@@ -128,7 +128,7 @@ def test_render_native_macos_with_game_audio_and_linux_xvfb(tmp_path, monkeypatc
             assert argv == ["bash", str(SCRIPT.with_name("base-ensure.sh")), str(args.assets)]
             assert env["GAME_BIN"] == str(args.game) and check is True
             return SimpleNamespace(returncode=0)
-        assert cwd == folder/"run" and (cwd/"save_slot_1.sav").read_bytes() == b"arena save"
+        assert cwd == folder/"run" and (cwd/"world-components/save_slot_1.sav").read_bytes() == b"arena save"
         assert env["TEMPEST_WINDOW_SIZE"] == ("960x540" if scale == 2 else "1920x1080")
         assert env["OPENGOTHIC_BENCH_REALTIME"] == "1"
         assert env["OPENGOTHIC_PHYSICS_THREADS"] == "0"

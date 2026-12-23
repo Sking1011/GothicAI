@@ -672,7 +672,7 @@ void ResidentDistrict::tryHandoffDistantFights(World& owner, std::vector<uint32_
     }
   }
 
-void ResidentDistrict::saveBodiesAndOverrides(Serialize& out, const World& owner, uint32_t version) const {
+void ResidentDistrict::saveBodiesAndOverrides(Serialize& out) const {
   out.write(uint32_t(autoMaxBodies),selected,selectedTransferred,uint32_t(bodies.size()));
   std::vector<uint32_t> sortedIds;
   sortedIds.reserve(bodies.size());
@@ -681,7 +681,9 @@ void ResidentDistrict::saveBodiesAndOverrides(Serialize& out, const World& owner
   std::sort(sortedIds.begin(),sortedIds.end());
   for(uint32_t id:sortedIds) {
     const auto& b = bodies.at(id);
-    out.write(id,b.pinned,owner.npcId(b.npc),uint32_t(b.baseItems.size()));
+    if(!b.npc || !b.npc->entityId())
+      throw std::logic_error("resident body has no entity");
+    out.write(id,b.pinned,b.npc->entityId().raw,uint32_t(b.baseItems.size()));
     for(const auto& [sym,cnt]:b.baseItems)
       out.write(sym,cnt);
     }
@@ -697,15 +699,13 @@ void ResidentDistrict::saveBodiesAndOverrides(Serialize& out, const World& owner
     out.write(id,ov.hp,ov.dead,uint32_t(ov.inventoryDelta.size()));
     for(const auto& [sym,delta]:ov.inventoryDelta)
       out.write(sym,delta);
-    if(version>=CheckpointV9) {
-      out.write(ov.statusSavedAtMs,uint32_t(ov.statuses.size()));
-      for(const auto& st:ov.statuses)
-        out.write(st.statusId,st.stacks,st.magnitude,st.remainingMs,st.nextTickInMs);
-      }
+    out.write(ov.statusSavedAtMs,uint32_t(ov.statuses.size()));
+    for(const auto& st:ov.statuses)
+      out.write(st.statusId,st.stacks,st.magnitude,st.remainingMs,st.nextTickInMs);
     }
   }
 
-void ResidentDistrict::loadBodiesAndOverrides(Serialize& in, World& owner, uint32_t version) {
+void ResidentDistrict::loadBodiesAndOverrides(Serialize& in, World& owner) {
   uint32_t maxBodies = 0, sel = Society::NoNpc, bodyCount = 0;
   bool selTransferred = false;
   in.read(maxBodies,sel,selTransferred,bodyCount);
@@ -715,23 +715,20 @@ void ResidentDistrict::loadBodiesAndOverrides(Serialize& in, World& owner, uint3
     selectWalker(sel);
   selectedTransferred = selTransferred;
   for(uint32_t k=0; k<bodyCount; ++k) {
-    uint32_t id = 0, slot = 0;
-    bool pinned = false;
-    in.read(id,pinned,slot);
+    uint32_t id=0;
+    modkit::EntityId actor;
+    bool pinned=false;
+    in.read(id,pinned,actor.raw);
     InvList baseItems;
-    if(version>=CheckpointV8) {
-      uint32_t itemCount = 0;
-      in.read(itemCount);
-      baseItems.resize(itemCount);
-      for(uint32_t m=0; m<itemCount; ++m)
-        in.read(baseItems[m].first,baseItems[m].second);
-      }
-    auto* npc = owner.npcById(slot);
-    if(slot!=Society::NoNpc && (!npc ||
-       owner.rules().symbolName(npc->instanceSymbol())!=residentInstanceId(id)))
+    uint32_t itemCount = 0;
+    in.read(itemCount);
+    baseItems.resize(itemCount);
+    for(uint32_t m=0; m<itemCount; ++m)
+      in.read(baseItems[m].first,baseItems[m].second);
+    auto* npc=owner.activeActor(actor);
+    if(!npc || bodies.count(id) || bodyByNpc.count(npc) ||
+       owner.rules().symbolName(npc->instanceSymbol())!=residentInstanceId(id))
       throw std::runtime_error("invalid resident body in checkpoint");
-    if(version<CheckpointV8 && npc!=nullptr)
-      baseItems = snapshotInventory(owner,*npc);
     registerBody(id,npc,owner.tickCount(),pinned,std::move(baseItems));
     }
 
@@ -743,39 +740,20 @@ void ResidentDistrict::loadBodiesAndOverrides(Serialize& in, World& owner, uint3
     bool dead = false;
     in.read(id,hp,dead);
     InvDelta invDelta;
-    if(version>=CheckpointV8) {
-      uint32_t dCount = 0;
-      in.read(dCount);
-      invDelta.resize(dCount);
-      for(uint32_t m=0; m<dCount; ++m)
-        in.read(invDelta[m].first,invDelta[m].second);
-      }
+    uint32_t dCount = 0;
+    in.read(dCount);
+    invDelta.resize(dCount);
+    for(uint32_t m=0; m<dCount; ++m)
+      in.read(invDelta[m].first,invDelta[m].second);
     uint64_t statusSavedAtMs = 0;
     std::vector<StatusEffectSystem::SavedInstance> statuses;
-    if(version>=CheckpointV9) {
-      uint32_t sCount = 0;
-      in.read(statusSavedAtMs,sCount);
-      statuses.resize(sCount);
-      for(uint32_t m=0; m<sCount; ++m)
-        in.read(statuses[m].statusId,statuses[m].stacks,statuses[m].magnitude,
-                statuses[m].remainingMs,statuses[m].nextTickInMs);
-      }
+    uint32_t sCount = 0;
+    in.read(statusSavedAtMs,sCount);
+    statuses.resize(sCount);
+    for(uint32_t m=0; m<sCount; ++m)
+      in.read(statuses[m].statusId,statuses[m].stacks,statuses[m].magnitude,
+              statuses[m].remainingMs,statuses[m].nextTickInMs);
     overrides[id] = {hp,dead,std::move(invDelta),statusSavedAtMs,std::move(statuses)};
-    }
-  }
-
-void ResidentDistrict::loadLegacyBody(Serialize& in, World& owner) {
-  uint32_t id = 0, slot = 0;
-  bool claimed = false;
-  in.read(id,claimed,slot);
-  if(id!=Society::NoNpc)
-    selectWalker(id);
-  if(claimed) {
-    auto* npc = owner.npcById(slot);
-    if(id==Society::NoNpc || (slot!=Society::NoNpc && (!npc ||
-       owner.rules().symbolName(npc->instanceSymbol())!=residentInstanceId(id))))
-      throw std::runtime_error("invalid resident body in checkpoint");
-    registerBody(id,npc,owner.tickCount(),true,npc ? snapshotInventory(owner,*npc) : InvList{});
     }
   }
 

@@ -462,8 +462,10 @@ if ($Action -eq 'build') {
     $buildCode = Invoke-StepToLog $cmakeExe $buildArgs $buildLog
     if ($buildCode -ne 0) {
         Get-Content -LiteralPath $buildLog -Tail 80 -ErrorAction SilentlyContinue | Write-Output
-        exit 1
     }
+    # Also after a failure: stale objects are a likely reason for a link error.
+    try { Assert-RunnerDeps $build } catch { [Console]::Error.WriteLine($_); exit 76 }
+    if ($buildCode -ne 0) { exit 1 }
     & (Get-RunnerCompilerCache $StateDir) --show-stats
     if ($Target) {
         if ($Target -notlike 'check-*') {

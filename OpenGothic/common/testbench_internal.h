@@ -625,6 +625,7 @@ struct Destruction {
   float destructionFarmNpcBest=std::numeric_limits<float>::infinity();
   Npc* destructionTraceHost=nullptr;
   World* destructionTraceWorld=nullptr;
+  std::string destructionTracePlacement;
   uint32_t destructionTraceZen=uint32_t(-1);
   Tempest::Vec3 destructionTraceSource;
   bool destructionTraceDebug=false;
@@ -1594,7 +1595,7 @@ bool destructionMeleeProbe(Destruction& state,World& world,Npc& actor,const Dyna
 void destructionMeleeSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,std::string_view kind,std::string_view weapon,bool npc);
 void destructionMeleeTick(Destruction& state,const DestructionContext& context,World& world);
 std::string destructionRoutineRows(const Npc& npc);
-void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,uint32_t zenId,bool npc=false);
+void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,std::string_view placement,bool npc=false);
 void destructionFarmSetupNext(Destruction& state,const DestructionContext& context,World& world,Npc& player);
 void destructionFarmNpcWalk(Destruction& state,World& world,std::string_view phase);
 void destructionFarmCheckpoint(Destruction& state,World& world,Npc& player,std::string_view phase);

@@ -3,49 +3,26 @@
 #include "asset/worldtypes.h"
 #include <string>
 
-#include "world/objects/vob.h"
+#include "world/objects/placedobject.h"
+#include "world/mechanism.h"
 #include "world/collisionzone.h"
 #include "physics/dynamicworld.h"
 
 class Npc;
 class World;
 
-class TriggerEvent final {
+class SignalReceiver {
   public:
-    enum Type : uint8_t {
-      T_Trigger,
-      T_Untrigger,
-      T_Enable,
-      T_Disable,
-      T_ToggleEnable,
-      T_Touch,
-      T_StartupFirstTime,
-      T_Startup,
-      T_Move,
+    struct Placement {
+      World& world;
+      WorldEntities::Mechanism* logic;
+      const asset::Aabb& bounds;
+      Tempest::Vec3 position;
+      std::string_view name;
       };
-
-    TriggerEvent()=default;
-    TriggerEvent(std::string target, std::string emitter, Type type):target(std::move(target)), emitter(std::move(emitter)), type(type){}
-    TriggerEvent(std::string target, std::string emitter, uint64_t t, Type type)
-      :target(std::move(target)), emitter(std::move(emitter)),type(type),timeBarrier(t){}
-
-    void              save(Serialize& fout) const;
-    void              load(Serialize &fin);
-
-    std::string       target;
-    std::string       emitter;
-    Type              type        = T_Trigger;
-    uint64_t          timeBarrier = 0;
-    struct {
-      asset::MoverMessageType msg = asset::MoverMessageType::FIXED_DIRECT;
-      int32_t                  key = 0;
-      } move;
-  };
-
-class AbstractTrigger : public Vob {
-  public:
-    AbstractTrigger(Vob* parent, World& world, const asset::VirtualObject& data, Flags flags);
-    virtual ~AbstractTrigger();
+    explicit SignalReceiver(const Placement& placement,bool camera=false);
+    virtual ~SignalReceiver() = default;
+    virtual void move(const Tempest::Matrix4x4& transform);
 
     std::string_view             name() const;
     bool                         isEnabled() const;
@@ -56,20 +33,22 @@ class AbstractTrigger : public Vob {
     virtual void                 onIntersect(Npc& n);
     virtual void                 tick(uint64_t dt);
 
-    void                         save(Serialize& fout) const override;
-    void                         load(Serialize &fin) override;
+    virtual void                 save(Serialize& fout) const;
+    virtual void                 load(Serialize &fin);
 
   protected:
+    SignalReceiver(World& world,WorldEntities::Mechanism* state,bool mover,bool camera);
+    void bind(const Placement& placement);
+
     struct Cb : DynamicWorld::BBoxCallback {
-      Cb(AbstractTrigger* tg):tg(tg) {}
+      Cb(SignalReceiver* tg):tg(tg) {}
       void onCollide(DynamicWorld::BulletBody &other) override;
-      AbstractTrigger* tg;
+      SignalReceiver* tg;
       };
 
     virtual void                 onTrigger(const TriggerEvent& evt);
     virtual void                 onUntrigger(const TriggerEvent& evt);
     virtual void                 onGotoMsg(const TriggerEvent& evt);
-    void                         moveEvent() override;
 
     bool                         hasTicksEnabled() const;
     void                         enableTicks();
@@ -79,29 +58,30 @@ class AbstractTrigger : public Vob {
     void                         implProcessEvent(const TriggerEvent& evt);
 
   private:
+    friend class WorldObjects;
+    bool isMover() const { return mover; }
+    bool                         mover, ignoreActors;
+    uint32_t                     registration=UINT32_MAX;
     Cb                           callback;
     DynamicWorld::BBoxBody       box;
     CollisionZone                boxNpc;
     Tempest::Vec3                bboxSize, bboxOrigin;
 
-    uint64_t                     fireDelay          = 0;
-    uint64_t                     retriggerDelay     = 0;
-    uint32_t                     maxActivationCount = uint32_t(-1);
-    bool                         sendUntrigger      = true;
-    bool                         reactToOnTrigger   = true;
-    bool                         reactToOnTouch     = true;
-    bool                         respondToNpc       = true;
-    bool                         respondToPlayer    = true;
-    bool                         respondToObject    = true;
-
-    uint32_t                     emitCount = 0;
-    bool                         disabled  = false;
-    uint64_t                     emitTimeLast = 0;
-
-    TriggerEvent                 delayedEvent;
-    bool                         ticksEnabled = false;
+    std::unique_ptr<WorldEntities::Mechanism> localLogic;
 
   protected:
+    World&                      owner;
+    WorldEntities::Mechanism*    logic = nullptr;
     std::string                  vobName;
     std::string                  target;
+  };
+
+class AbstractTrigger : public PlacedObject, public SignalReceiver {
+  public:
+    AbstractTrigger(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags);
+    void save(Serialize& fout) const override;
+    void load(Serialize& fin) override;
+
+  protected:
+    void moveEvent() override;
   };

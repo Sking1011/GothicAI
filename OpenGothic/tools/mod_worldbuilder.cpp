@@ -574,6 +574,9 @@ WorldBuildReport buildWorldFromGlb(const WorldBuildOptions& opts) {
         throw std::runtime_error("invalid world.json produced by writeWorldChunks");
 
       auto& alloc = doc.GetAllocator();
+      const std::string provider=opts.worldId.empty() ? (opts.modId.empty() ? "my_game" : opts.modId)
+                                                      : opts.worldId.substr(0,opts.worldId.find(':'));
+      doc.AddMember("provider", rapidjson::Value(provider.c_str(),alloc),alloc);
       appendJsonVec3(doc, "start_point", report.startPoint, alloc);
       doc.AddMember("start_waypoint", rapidjson::Value(report.startWaypoint.c_str(), alloc), alloc);
       if(report.navmeshBaked)
@@ -626,6 +629,7 @@ WorldBuildReport buildWorldFromGlb(const WorldBuildOptions& opts) {
       rapidjson::Value lights(rapidjson::kArrayType);
       for(const auto& l : report.lights) {
         rapidjson::Value o(rapidjson::kObjectType);
+        o.AddMember("key", rapidjson::Value(l.name.c_str(), alloc), alloc);
         o.AddMember("name", rapidjson::Value(l.name.c_str(), alloc), alloc);
         appendJsonVec3(o, "pos", l.pos, alloc);
         o.AddMember("range", l.range, alloc);

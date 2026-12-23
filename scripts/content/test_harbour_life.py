@@ -36,7 +36,8 @@ def test_an_item_stands_on_the_floor_and_a_crate_on_a_crate():
         {'key': 'b', 'visual': 'CRATE', 'x': 10, 'z': 5, 'yaw': 30, 'on': 'a'},
     ], FlatYard(), Boxes())
     a, b = entries
-    assert a['position'] == [0.0, 48.0, 0.0] and a['yaw_deg'] == 10.0 and a['collision'] == 'mesh'
+    assert a['position'] == [0.0, 48.0, 0.0] and a['yaw_deg'] == 10.0
+    assert a['kind'] == 'entity' and a['components'] == {'model': 'CRATE', 'collision': 'CRATE'}
     assert b['position'][1] == 148.0  # on a's top (98) plus its own half height
 
 

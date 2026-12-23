@@ -872,8 +872,10 @@ namespace PhysicsContract {
     {
       auto wall=scene.addStaticObj(gate.get(),at(29000,150,4500),"wall");
       bool staged=false;
+      constexpr int n=TerrainObjects::Subdivisions;
+      const ChunkId west{3*n,0},east{4*n,0},westEnd{4*n-1,n-1},eastEnd{5*n-1,n-1};
       try {
-        world.terrainQueries()->objects()->publish({4,0},{4,0},[&] {
+        world.terrainQueries()->objects()->publish(east,eastEnd,[&] {
           staged=door.nativeId()!=UINT32_MAX && wall.nativeId()!=UINT32_MAX && world.bodyCount()==3;
           throw std::runtime_error("injected surface failure");
           });
@@ -882,14 +884,14 @@ namespace PhysicsContract {
       require(staged && building.nativeId()==id && door.nativeId()==UINT32_MAX &&
               wall.nativeId()==UINT32_MAX && world.bodyCount()==1,"failed placement batch changed the active window");
       auto& objects=*world.terrainQueries()->objects();
-      objects.publish({3,0},{4,0},[] {});
+      objects.publish(west,eastEnd,[] {});
       const auto lastSlot=JPH::BodyID(wall.nativeId()).GetIndex();
-      objects.publish({3,0},{3,0},[] {});
+      objects.publish(west,westEnd,[] {});
       require(door.nativeId()==UINT32_MAX && wall.nativeId()==UINT32_MAX &&
               building.nativeId()==id && world.bodyCount()==1,"mixed removal batch left stale bodies");
-      objects.publish({3,0},{4,0},[] {});
+      objects.publish(west,eastEnd,[] {});
       require(JPH::BodyID(door.nativeId()).GetIndex()==lastSlot,"batch removal changed Jolt slot reuse order");
-      objects.publish({3,0},{3,0},[] {});
+      objects.publish(west,westEnd,[] {});
     }
 
     scene.setClothEnabled(true);
@@ -911,6 +913,14 @@ namespace PhysicsContract {
     door.setObjMatrix(open);
     awaitSurface(window,strip(4,4));
     require(building.nativeId()==UINT32_MAX && door.nativeId()!=UINT32_MAX,"wrong placements after crossing");
+    const auto reads=window.stats().reads;
+    auto westHalf=strip(4,4);
+    westHalf.objectsHi.x=TerrainObjects::cell(27000);
+    const Tempest::Vec3 hinge{28000,150,5300};
+    require(window.canAdvance(westHalf) && door.nativeId()==UINT32_MAX && !scene.terrainReady(hinge,hinge),
+            "a loaded terrain page advertised a door outside the placement window");
+    require(window.canAdvance(strip(4,4)) && door.nativeId()!=UINT32_MAX && scene.terrainReady(hinge,hinge) &&
+            window.stats().reads==reads,"re-entering a placement strip reloaded terrain or lost the door");
     const auto passage=[&](bool clear) {
       const auto hit=scene.rayStatic({27700,90,4500},{28300,90,4500});
       require(hit.hasCol!=clear && (clear || hit.uptr==&token),"door ray lost live state or identity");

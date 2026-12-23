@@ -145,7 +145,7 @@ __all__ = [
 
 MODS_DIR = Path.home() / ".local" / "share" / "gothic-ai" / "mods"
 MOD_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-SDK_API_RE = re.compile(r"^\^?[123](?:\.\d+){1,2}$")
+SDK_API_RE = re.compile(r"^\^?4\.0(?:\.0)?$")
 
 
 class ModError(Exception):
@@ -285,6 +285,7 @@ def resolve_game_profile(
         except (OSError, ValueError) as err:
             raise ModError(f"Не удалось прочитать {direct / 'mod.json'}: {err}") from None
         parsed = _parse_manifest_dict(data, direct.name, direct)
+        _validate_components(data, lambda name: (direct / name).read_bytes())
         if parsed.kind != "game":
             raise ModError(
                 f"Пакет '{parsed.id}' в {direct} является модом, а не автономной игрой (kind != 'game')"
@@ -341,6 +342,55 @@ def _dependencies_list(raw: Any, label: str) -> list[str]:
     return _str_list(raw, "dependencies", label)
 
 
+def _validate_components(manifest: dict, read_file) -> None:
+    def valid_float(value) -> bool:
+        return type(value) in (int, float) and abs(value) <= 3.4028234e38
+
+    for name in _str_list(manifest.get("data"), "data", manifest["id"]):
+        if "\\" in name or ":" in name or any(part in ("", ".", "..") for part in name.split("/")):
+            raise ModError(f"{name}: invalid package data path")
+        try:
+            payload = json.loads(read_file(name))
+        except (KeyError, OSError, ValueError) as err:
+            raise ModError(f"{name}: invalid package data ({err})") from None
+        if not isinstance(payload, dict):
+            continue
+        if "vob_physics" in payload:
+            raise ModError(f"{name}: use placements or physics_rules in SDK 4")
+        rows = payload.get("placements", [])
+        if not isinstance(rows, list):
+            raise ModError(f"{name}: invalid placements")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ModError(f"{name}: invalid placement")
+            kind = row.get("kind", "mob")
+            if kind in ("npc", "item", "mob") and "components" not in row:
+                continue
+            key, parts = row.get("id"), row.get("components")
+            if (kind != "entity" or not isinstance(key, str)
+                    or row.keys() - {"id", "kind", "world_id", "pos", "yaw", "components", "disabled"}
+                    or not isinstance(row.get("disabled", False), bool)
+                    or not valid_float(row.get("yaw", 0))
+                    or not re.fullmatch(manifest["id"] + r":[a-z0-9_.-]{1,128}", key)
+                    or not isinstance(row.get("world_id"), str) or not row["world_id"]
+                    or not isinstance(parts, dict) or not parts.keys() & {"model", "collision"}
+                    or parts.keys() - {"model", "collision", "mass_kg"}):
+                raise ModError(f"{name}: invalid entity placement {key}")
+            for component in ("model", "collision"):
+                if component in parts and (not isinstance(parts[component], str) or not parts[component]):
+                    raise ModError(f"{name}: {key}: invalid {component}")
+            if "mass_kg" in parts:
+                mass = parts["mass_kg"]
+                if "collision" not in parts or not valid_float(mass) or mass <= 0:
+                    raise ModError(f"{name}: {key}: invalid mass_kg or missing collision")
+            pos = row.get("pos")
+            if isinstance(pos, dict):
+                pos = [pos.get(axis) for axis in "xyz"]
+            if (not isinstance(pos, list) or len(pos) != 3
+                    or not all(valid_float(v) for v in pos)):
+                raise ModError(f"{name}: {key}: invalid pos")
+
+
 def _parse_manifest_dict(data: Any, label: str, mod_path: Path) -> _ParsedManifest:
     if not isinstance(data, dict):
         raise ModError(f"{label}: mod.json должен быть JSON-объектом")
@@ -352,7 +402,7 @@ def _parse_manifest_dict(data: Any, label: str, mod_path: Path) -> _ParsedManife
         raise ModError(f"{label}: отсутствует строка 'version'")
     sdk_api = data.get("sdk_api")
     if not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api):
-        raise ModError(f"{label}: неподдерживаемый sdk_api {sdk_api!r} (требуется 1.x, 2.x или 3.x)")
+        raise ModError(f"{label}: неподдерживаемый sdk_api {sdk_api!r} (требуется SDK 4.0)")
     kind_raw = data.get("kind", "mod")
     if not isinstance(kind_raw, str) or kind_raw not in ("mod", "game"):
         raise ModError(f"{label}: поле 'kind' должно быть 'mod' или 'game'")
@@ -404,7 +454,16 @@ def inspect_mods(
                 continue
             try:
                 raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    if raw.get("kind") == "game" and not include_games:
+                        continue
+                    if isinstance(raw.get("id"), str) and raw["id"] in disabled_set:
+                        sdk = raw.get("sdk_api")
+                        if not isinstance(sdk, str) or not SDK_API_RE.fullmatch(sdk):
+                            continue
                 parsed = _parse_manifest_dict(raw, subdir.name, subdir)
+                if parsed.id not in disabled_set:
+                    _validate_components(raw, lambda name, root=subdir: (root / name).read_bytes())
             except (OSError, ValueError, ModError) as err:
                 global_errors.append(f"{subdir.name}/mod.json: {err}")
                 continue

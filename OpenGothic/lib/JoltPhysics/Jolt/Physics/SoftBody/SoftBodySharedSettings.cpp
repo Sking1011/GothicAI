@@ -680,6 +680,8 @@ void SoftBodySharedSettings::Optimize(OptimizationResults &outResults)
 	// Which group we are currently filling and its vertices
 	int current_group_idx = 0;
 	Array<uint> current_group;
+	Array<uint> candidates;
+	Array<uint> connections_to_group(mVertices.size(), 0);
 
 	// Start greedy algorithm to group vertices
 	for (;;)
@@ -733,35 +735,35 @@ void SoftBodySharedSettings::Optimize(OptimizationResults &outResults)
 		// Fill up the group
 		for (;;)
 		{
+			// Only the latest vertex changes the scores. Keep candidates in first
+			// encounter order to preserve the original tie break for equal distances.
+			for (const Connection &c : connectivity[current_group.back()])
+				if (group_idx[c.mVertex] == -1)
+				{
+					uint &count = connections_to_group[c.mVertex];
+					if (count == 0)
+						candidates.push_back(c.mVertex);
+					count += c.mCount;
+				}
+
 			// Find the vertex that is most connected to the current group
 			uint best_vertex = UINT_MAX;
 			uint best_num_connections = 0;
 			float best_dist_sq = FLT_MAX;
-			for (uint i = 0; i < (uint)current_group.size(); ++i) // For all vertices in the current group
-				for (const Connection &c : connectivity[current_group[i]]) // For all connections to other vertices
+			for (uint v : candidates)
+			{
+				uint num_connections = connections_to_group[v];
+				if (group_idx[v] != -1 || num_connections < best_num_connections)
+					continue;
+
+				float dist_sq = (Vec3(mVertices[v].mPosition) - Vec3(mVertices[current_group.front()].mPosition)).LengthSq();
+				if (best_vertex == UINT_MAX || num_connections > best_num_connections || dist_sq < best_dist_sq)
 				{
-					uint v = c.mVertex;
-					if (group_idx[v] == -1) // Ungrouped vertices only
-					{
-						// Count the number of connections to this group
-						uint num_connections = 0;
-						for (const Connection &v2 : connectivity[v])
-							if (group_idx[v2.mVertex] == current_group_idx)
-								num_connections += v2.mCount;
-
-						// Calculate distance to group centroid
-						float dist_sq = (Vec3(mVertices[v].mPosition) - Vec3(mVertices[current_group.front()].mPosition)).LengthSq();
-
-						if (best_vertex == UINT_MAX
-							|| num_connections > best_num_connections
-							|| (num_connections == best_num_connections && dist_sq < best_dist_sq))
-						{
-							best_vertex = v;
-							best_num_connections = num_connections;
-							best_dist_sq = dist_sq;
-						}
-					}
+					best_vertex = v;
+					best_num_connections = num_connections;
+					best_dist_sq = dist_sq;
 				}
+			}
 
 			// Add the best vertex to the current group
 			if (best_vertex != UINT_MAX)
@@ -774,6 +776,9 @@ void SoftBodySharedSettings::Optimize(OptimizationResults &outResults)
 			if (current_group.size() >= SoftBodyUpdateContext::cVertexConstraintBatch // If full, yes
 				|| (current_group.size() > SoftBodyUpdateContext::cVertexConstraintBatch / 2 && best_vertex == UINT_MAX)) // If half full and we found no connected vertex, yes
 			{
+				for (uint v : candidates)
+					connections_to_group[v] = 0;
+				candidates.clear();
 				current_group.clear();
 				current_group_idx++;
 				break;
@@ -792,6 +797,10 @@ void SoftBodySharedSettings::Optimize(OptimizationResults &outResults)
 	// We no longer need the current group array, free the memory
 	current_group.clear();
 	current_group.shrink_to_fit();
+	candidates.clear();
+	candidates.shrink_to_fit();
+	connections_to_group.clear();
+	connections_to_group.shrink_to_fit();
 
 	// We're done with the connectivity list, free the memory
 	connectivity.clear();

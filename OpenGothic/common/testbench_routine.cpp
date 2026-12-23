@@ -121,7 +121,7 @@ bool routineReturnRestore(World& world,Routine::RoutineReturnCase& c) {
   auto& npc=*c.npc;
   npc.setInteraction(nullptr,true);npc.clearAiQueue();npc.clearState(true);
   {
-  MemReader reader(c.fixture);Serialize in(reader);in.setContext(&world);in.setVersion(Serialize::Current);
+  MemReader reader(c.fixture);Serialize in(reader);in.setContext(&world);
   npc.load(in,c.npcId,"/routine-return/");npc.postValidate();
   }
   npc.setExternalControl(false);npc.prepareRagdoll();npc.updateTransform();
@@ -166,7 +166,7 @@ void routineReturnBegin(World& world,Npc& player) {
   npc->setPosition(c.start);npc->updateTransform();
   if(c.fixture.empty()) {
     c.npc=npc;c.npcId=world.npcId(npc);c.hp=npc->attribute(ATR_HITPOINTS);
-    MemWriter writer(c.fixture);Serialize out(writer);out.setContext(&world);out.setVersion(Serialize::Current);
+    MemWriter writer(c.fixture);Serialize out(writer);out.setContext(&world);
     npc->save(out,c.npcId,"/routine-return/");
     }
   const auto* target=npc->currentTaPoint();

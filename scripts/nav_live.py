@@ -403,7 +403,7 @@ def run_episode(args, case, model, seed, directory, teacher=None, recorded=True)
             episode['forced_pace'] = pace
         write_json(directory / 'episode.json', episode)
         # The save is input, not a per-seed output. Keep only the small bench ini.
-        saved = directory / 'run/save_slot_1.sav'
+        saved = directory / 'run/world-components/save_slot_1.sav'
         saved.unlink(missing_ok=True)
         (directory / 'navmesh-polygons.jsonl').unlink(missing_ok=True)
     if recorded and not processed(directory):

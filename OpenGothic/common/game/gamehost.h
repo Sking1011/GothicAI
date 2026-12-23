@@ -159,6 +159,7 @@ class GameHost {
     virtual void emitPrint(std::string_view) {}
     virtual bool takePerception(Npc&, Npc&, Npc*, PercType, const HeroDeed*) { return false; }
 
+    virtual bool prepareSoundFx(std::string_view) { return true; }
     virtual SoundFx* loadSoundFx(std::string_view) { return nullptr; }
     virtual SoundFx* loadSoundWavFx(std::string_view) { return nullptr; }
     virtual void emitGlobalSound(std::string_view) {}

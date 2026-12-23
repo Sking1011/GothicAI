@@ -38,7 +38,7 @@ struct ModManifest final {
   std::string                    title;
   ModKind                        kind = ModKind::Mod;
   std::optional<GameEntryConfig> game;
-  std::string                    sdkApi = "^1.0";
+  std::string                    sdkApi;
   uint32_t                       stateSchema = 1;
   std::vector<std::string>       dependencies;
   std::vector<std::string>       loadAfter;
@@ -209,8 +209,8 @@ class ContentRegistry final {
     const ChapterDef* findChapter(std::string_view canonicalId) const;
     const ChapterDef* findChapterByNumber(int32_t chapter) const;
     const TriggerDef* findTrigger(std::string_view canonicalId) const;
-    std::vector<const TriggerDef*> triggersForFunction(std::string_view vobFunction) const;
-    bool              hasTriggerForFunction(std::string_view vobFunction) const;
+    std::vector<const TriggerDef*> resolveTriggers(std::string_view key) const;
+
     std::vector<const DialogDef*> dialogsForNpc(std::string_view npcSymbol) const;
 
     // SDK v2.0 read-only lookups.
@@ -405,6 +405,7 @@ class ContentRegistry final {
     std::map<std::string, UiThemeDef,     std::less<>>  uiThemesById;
     std::map<std::string, ChapterDef,     std::less<>>  chaptersById;
     std::map<std::string, TriggerDef,     std::less<>>  triggersById;
+    std::vector<std::string>                           triggerOrder;
     std::vector<AmbientDialogDef>                       ambientDialogList;
     // Tracks last modifier per (targetId, field) to emit deterministic multi-mod conflict warnings.
     std::map<std::pair<std::string, std::string>, std::string> patchProvenance;
@@ -418,6 +419,7 @@ class ContentRegistry final {
     std::vector<const ItemArchetype*> frozenMapPresetItems;
     FrozenIndex<RecipeDef>            frozenRecipesByStation;
     FrozenIndex<DialogDef>            frozenDialogsByNpc;
+    FrozenIndex<TriggerDef>           frozenTriggersByHandler;
     FrozenIndex<TradeDef>             frozenTradesByTrader;
     FrozenIndex<TrophyDef>            frozenTrophiesByTarget;
     FrozenIndex<PlacementDef>         frozenPlacementsByWorld;

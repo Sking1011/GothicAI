@@ -182,7 +182,7 @@ def test_ground_moved_under_an_object_lists_it_in_its_own_file(tmp_path, dy):
     out = tmp_path / 'out'
     assert walk.main(['TEST', '--base', str(base), '--content', str(content), '--out', str(out)]) == 0
     [o] = json.loads((out / 'TEST_walk_objects.json').read_text())['objects']
-    assert (o['id'], o['visual'], o['position_cm'], o['change_m']) == (7, TREE[1], list(TREE[2]), dy)
+    assert (o['id'], o['visual'], o['position_cm'], o['change_m']) == ('7', TREE[1], list(TREE[2]), dy)
 
 
 def test_horizontally_relocated_vob_from_outside_region_samples_original_ground(tmp_path):
@@ -198,7 +198,7 @@ def test_horizontally_relocated_vob_from_outside_region_samples_original_ground(
     # Move vob 7 horizontally from 5_0 into 0_0 onto unchanged ground at the same height y = 0.
     (vobs_d / 'relocate.json').write_text(json.dumps({
         'format': 1,
-        'move': [{'id': 7, 'position': [500.0, 0.0, 500.0], 'yaw_deg': 0.0}],
+        'move': [{'key': '7', 'position': [500.0, 0.0, 500.0], 'yaw_deg': 0.0}],
     }))
     R = walk.walk_check(base, 'TEST', content, region={(0, 0)})
     assert R['objects']['moved'] == []

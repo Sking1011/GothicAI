@@ -1451,8 +1451,9 @@ void OutputUnitsImport::add(const Key& key, const std::string& archive, std::vec
 
 void OutputUnitsImport::writeRecord(Entry& e) {
   // The record name is the SHA-256 of its bytes; write beside the index first.
+  // Keep the temporary name short inside the fingerprinted Windows import directory.
   const auto staging = (verifyOnly ? fs::temp_directory_path() : out)/
-                       ("outputunits-"+e.sha256+"-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".json.tmp");
+                       ("outputunits-"+e.sha256.substr(0,16)+"-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".json.tmp");
   const auto identity = OutputUnits::writeLibrary(*e.library,staging);
   const auto file = out/(identity+".json");
   if(verifyOnly) {

@@ -17,7 +17,7 @@ cam world 280 2160 -20
 wait 34
 cam hold
 wait 5000
-own-mesh-chest setup 7654 126 1238 23109
+own-mesh-chest setup 7654 126 1238 NEWWORLD.ZEN/base_gothic/23109
 wait 1000
 own-mesh-chest snapshot closed
 shot own-mesh-chest-closed

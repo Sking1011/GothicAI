@@ -356,6 +356,7 @@ bool ModHost::loadModScripts(ModRuntime& mod, const std::filesystem::path& modRo
   luaL_sandbox(mod.L);
   luaL_sandboxthread(mod.L);
   bindSdkGlobals(mod, mod.L);
+  detail::ScopeValue<bool> defining(mod.definingComponents,true);
 
   Luau::CompileOptions opts;
   opts.optimizationLevel = 2;

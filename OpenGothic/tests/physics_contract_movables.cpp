@@ -2,6 +2,7 @@
 #include "physics_contract_common.h"
 #include "asset/fromzenkit.h"
 #include "physics/collisionworld.h"
+#include "game/physicssave.h"
 #include "physics/physicvbo.h"
 #include "graphics/mesh/protomesh.h"
 #include "graphics/mesh/skeleton.h"
@@ -311,18 +312,26 @@ namespace PhysicsContract {
             "runtime enable must not invent a clamp from a static obstruction's later scripted pose");
     }
 
+  auto savedProp(std::string_view world,uint32_t id,std::string_view visual,
+                 const Tempest::Matrix4x4& origin,const Tempest::Matrix4x4& moved,bool traced=false) {
+    return saveArchive([&](Serialize& out) {
+      out.setEntry("worlds/_/dynamic-groups");
+      out.write(uint16_t(1),world,uint32_t(1));
+      out.write("runtime/"+std::to_string(id),visual,origin,moved,traced,uint64_t(traced?1501:0),
+                std::string(traced?"PLAYER":""),true);
+      out.write(moved,Tempest::Vec3{},Tempest::Vec3{},true);
+      PhysicsSave::writeHistory(out,CollisionWorld::CollisionBody::History{});
+      out.write(0.f,0.f,false,false,uint32_t(0),uint32_t(0),uint32_t(0));
+      });
+    }
+
   void testMovableVobClampedSavePose() {
     Resources resources;
     ProtoMesh proto(PackedMesh(movableCube(),PackedMesh::PK_Visual),"CONTRACT_CLAMP.MRM");
     const auto origin=at(0,100,0);
     auto moved=at(75,125,0);
     moved.rotateOZ(60);
-    const auto saved=saveArchive([&](Serialize& output) {
-      output.setEntry("worlds/_/movable-vobs");
-      output.write(uint32_t(0x31564f4d),uint16_t(2),std::string_view("_"),uint32_t(1));
-      output.write(uint32_t(131),std::string_view("CONTRACT_CLAMP.MRM"),origin,moved,true);
-      output.write(true,uint64_t(1501),std::string_view("PLAYER"));
-      });
+    const auto saved=savedProp("_",131,"CONTRACT_CLAMP.MRM",origin,moved,true);
     DynamicWorld world(nullptr,movableFloor());
     auto object=world.addMovableVob(proto,"CONTRACT_CLAMP.MRM",origin,.25f,true,"table",true,131);
     Tempest::Matrix4x4 rendered=origin;
@@ -349,15 +358,8 @@ namespace PhysicsContract {
     auto moved=at(170.125f,118.5f,-219.25f);
     moved.rotateOX(13.f);
     moved.rotateOY(39.f);
-    // The independent optional entry can describe a settled pose without having to
-    // wait for a game asset or a particular native solver trajectory in this fixture.
-    auto savedRecord=[&](std::string_view worldName, uint32_t id, std::string_view visual,
-                         const Tempest::Matrix4x4& birth) {
-      return saveArchive([&](Serialize& output) {
-        output.setEntry("worlds/_/movable-vobs");
-        output.write(uint32_t(0x31564f4d),uint16_t(1),worldName,uint32_t(1));
-        output.write(id,visual,birth,moved,true);
-        });
+    const auto savedRecord=[&](std::string_view world,uint32_t id,std::string_view visual,const auto& birth) {
+      return savedProp(world,id,visual,birth,moved);
       };
     const auto saved=savedRecord("_",zenId,"CONTRACT_CUBE.MRM",origin);
     DynamicWorld first(nullptr,asset::WorldMesh{});
@@ -369,7 +371,7 @@ namespace PhysicsContract {
             "saved movable identity and sleep must restore in a fresh world");
     requireMatrix(firstState[0].origin,origin,"restore must retain the original ZEN frame");
     requireMatrix(firstState[0].transform,moved,"restore must retain moved translation and rotation");
-    const auto roundtrip=saveArchive([&](Serialize& output) { first.saveMovableVobs(output); });
+    const auto roundtrip=saveArchive([&](Serialize& output) { first.saveDynamicGroups(output); });
 
     DynamicWorld second(nullptr,asset::WorldMesh{});
     auto secondObject=second.addMovableVob(proto,"CONTRACT_CUBE.MRM",origin,.25f,true,"table",true,zenId);
@@ -402,10 +404,12 @@ namespace PhysicsContract {
     for(const auto& bytes:rejected) {
       DynamicWorld other(nullptr,asset::WorldMesh{});
       auto object=other.addMovableVob(proto,"CONTRACT_CUBE.MRM",origin,.25f,true,"table",true,zenId);
-      loadMovables(other,bytes);
+      bool failed=false;
+      try {loadMovables(other,bytes);} catch(const std::runtime_error&) {failed=true;}
+      require(failed,"a missing or mismatched group must fail before publication");
       requireMatrix(other.movableVobSnapshot()[0].transform,origin,
                     "old saves and mismatched world, ZEN id, visual or origin must retain the ZEN pose");
-      require(object.isSleeping(),"ignoring an optional record must not wake furniture");
+      require(object.isSleeping(),"rejecting an invalid group must not wake furniture");
       }
     DynamicWorld disabled(nullptr,asset::WorldMesh{});
     disabled.setMovableVobsEnabled(false);
@@ -439,7 +443,7 @@ namespace PhysicsContract {
     require(world.movableVobSnapshot()[0].traceTime==1500,
             "later furniture movement must retain the first trace appearance time");
 
-    const auto roundtrip=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+    const auto roundtrip=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
     DynamicWorld restored(nullptr,asset::WorldMesh{});
     auto restoredObject=restored.addMovableVob(proto,"CONTRACT_CUBE.MRM",origin,.25f,true,"table",true,zenId);
     restored.setTraceTime(2000);
@@ -464,36 +468,30 @@ namespace PhysicsContract {
             "yaw-only rotation must not create a fallen-furniture trace");
 
     const auto moved=at(75,100,0);
-    for(const uint16_t schema:{uint16_t(1),uint16_t(2)}) {
-      const auto saved=saveArchive([&](Serialize& output) {
-        output.setEntry("worlds/_/movable-vobs");
-        output.write(uint32_t(0x31564f4d),schema,std::string_view("_"),uint32_t(1));
-        output.write(zenId,std::string_view("CONTRACT_CUBE.MRM"),origin,moved,true);
-        if(schema>=2)
-          output.write(true,uint64_t(1501),std::string_view("PLAYER"));
-        });
+    {
+      const auto saved=savedProp("_",zenId,"CONTRACT_CUBE.MRM",origin,moved,true);
       DynamicWorld loaded(nullptr,asset::WorldMesh{});
       auto loadedObject=loaded.addMovableVob(proto,"CONTRACT_CUBE.MRM",origin,.25f,true,"table",true,zenId);
       loaded.setTraceTime(2200);
       loadMovables(loaded,saved);
       state=loaded.movableVobSnapshot()[0];
       require(state.trace && !state.tilted && state.zenId==zenId,
-              "both optional save schemas must recover the same moved trace identity");
-      require(state.traceTime==(schema==1 ? -1 : 1500) && state.traceCulprit==(schema==1 ? "" : "PLAYER"),
-              "legacy trace time and culprit must remain unknown; v2 must retain engine truth");
+              "the group must retain the moved trace identity");
+      require(state.traceTime==1500 && state.traceCulprit=="PLAYER",
+              "a saved trace must keep its time and culprit");
       require(loadedObject.addImpulse({loadedObject.mass(),0,0}),"a loaded trace must accept another impulse");
       loaded.tick(17);
       const auto afterImpulse=loaded.movableVobSnapshot()[0];
       require(afterImpulse.trace && afterImpulse.traceTime==state.traceTime && afterImpulse.traceCulprit==state.traceCulprit,
               "a later unattributed impulse must not rewrite an existing trace's first time or culprit");
-      const auto savedAgain=saveArchive([&](Serialize& output) { loaded.saveMovableVobs(output); });
+      const auto savedAgain=saveArchive([&](Serialize& output) { loaded.saveDynamicGroups(output); });
       DynamicWorld reloaded(nullptr,asset::WorldMesh{});
       auto reloadedObject=reloaded.addMovableVob(proto,"CONTRACT_CUBE.MRM",origin,.25f,true,"table",true,zenId);
       reloaded.setTraceTime(2300);
       loadMovables(reloaded,savedAgain);
       const auto reloadedState=reloaded.movableVobSnapshot()[0];
       require(reloadedState.trace && reloadedState.traceTime==state.traceTime && reloadedState.traceCulprit==state.traceCulprit,
-              "saving either legacy unknown metadata or v2 known metadata must preserve it in the next process");
+              "a second save must preserve the first trace");
       }
     }
 
@@ -647,7 +645,7 @@ namespace PhysicsContract {
               "breaking must emit one loud material noise through the existing physics noise callback");
       require(!world.landRay({0,1100,0},300).hasCol,
               "fragments must never become walking or floor query obstacles");
-      const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld restored(nullptr,asset::WorldMesh{});
       restored.setTraceTime(9000);
       auto restoredObject=make(restored,at(0,1000,0));
@@ -667,34 +665,6 @@ namespace PhysicsContract {
         requireNear((restoredPieces[i].angularVelocity-pieces[i].angularVelocity).length(),0,.001f,
                     "awake fragment angular velocity must survive save/load");
         }
-      for(const uint16_t schema:{uint16_t(1),uint16_t(2)}) {
-        const auto versioned=saveArchive([&](Serialize& output) {
-          output.setEntry("worlds/",output.worldName(),"/destruction-vobs");
-          output.write(uint32_t(0x31534544),schema,output.worldName(),uint32_t(1));
-          output.write(zenId,state.visual,state.origin,state.transform,0.f,true,uint32_t(pieces.size()));
-          if(schema>=2)
-            output.write(uint64_t(1501),std::string("NPC_DESTRUCTION_TEST"));
-          for(const auto& piece:pieces)
-            output.write(true,piece.permanent,uint64_t(piece.asleepSince)+1,
-                         piece.transform,piece.velocity,piece.angularVelocity,piece.sleeping);
-          });
-        DynamicWorld loaded(nullptr,asset::WorldMesh{});
-        loaded.setTraceTime(9000);
-        auto loadedObject=make(loaded,at(0,1000,0));
-        loadMovables(loaded,versioned);
-        const auto metadata=loaded.movableVobSnapshot()[0];
-        require(loadedObject.isBroken() && metadata.traceTime==(schema==1 ? -1 : 1500) &&
-                metadata.traceCulprit==(schema==1 ? "" : "NPC_DESTRUCTION_TEST"),
-                "legacy debris must have unknown age and actor; v2 must retain engine truth");
-        const auto savedAgain=saveArchive([&](Serialize& output) { loaded.saveMovableVobs(output); });
-        DynamicWorld reloaded(nullptr,asset::WorldMesh{});
-        auto reloadedObject=make(reloaded,at(0,1000,0));
-        loadMovables(reloaded,savedAgain);
-        const auto repeated=reloaded.movableVobSnapshot()[0];
-        require(reloadedObject.isBroken() && repeated.traceTime==metadata.traceTime &&
-                repeated.traceCulprit==metadata.traceCulprit,
-                "saving loaded debris again must preserve both unknown and recorded break metadata");
-        }
       DynamicWorld movementOff(nullptr,asset::WorldMesh{});
       movementOff.setMovableVobsEnabled(false);
       auto offObject=make(movementOff,at(0,1000,0));
@@ -708,7 +678,7 @@ namespace PhysicsContract {
         requireNear((restored.velocity-pieces[i].velocity).length(),0,.001f,
                     "movement OFF loads must preserve awake debris velocity");
         }
-      const auto offSave=saveArchive([&](Serialize& output) { movementOff.saveMovableVobs(output); });
+      const auto offSave=saveArchive([&](Serialize& output) { movementOff.saveDynamicGroups(output); });
       DynamicWorld offReloaded(nullptr,asset::WorldMesh{});
       auto offReloadedObject=make(offReloaded,at(0,1000,0));
       loadMovables(offReloaded,offSave);
@@ -784,7 +754,7 @@ namespace PhysicsContract {
       world.setTraceTime(1529);
       world.tick(17);
       require(world.fragmentSnapshot().size()==8,"sleeping debris must remain during the first twenty-nine game minutes");
-      const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld restored(nullptr,movableFloor());
       restored.setTraceTime(1529);
       restored.setFragmentObserver({0,0,0});
@@ -807,7 +777,7 @@ namespace PhysicsContract {
         require(piece.permanent,"cleanup must retain the three permanent piece indices");
         requireMatrix(piece.transform,settled[piece.piece].transform,"cleanup must not move the permanent pieces");
         }
-      const auto cleanedSave=saveArchive([&](Serialize& output) { restored.saveMovableVobs(output); });
+      const auto cleanedSave=saveArchive([&](Serialize& output) { restored.saveDynamicGroups(output); });
       DynamicWorld cleaned(nullptr,movableFloor());
       cleaned.setTraceTime(1530);
       auto cleanedObject=make(cleaned,at(0,550,0));
@@ -865,7 +835,7 @@ namespace PhysicsContract {
       requireMatrix(world.movableVobSnapshot()[0].transform,origin,"an intact fence must remain exactly at its authored pose");
       require(world.navigationRay({0,50,0},{200,50,0},nullptr).hasCol,"an intact fence must obstruct native navigation rays");
       world.meleeMovableVobs({0,50,0},{1,0,0},150,40,100,FractureRule::Melee::OneHand);
-      const auto damaged=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto damaged=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld damagedWorld(nullptr,movableFloor());
       damagedWorld.setMovableVobsEnabled(movable);
       auto damagedFence=damagedWorld.addMovableVob(proto,"NW_NATURE_FENCE_01.MRM",origin,.04f,true,"fence",true,zenId);
@@ -876,7 +846,7 @@ namespace PhysicsContract {
       require(damagedFence.isBroken() && damagedWorld.fragmentSnapshot().size()==8 &&
               !damagedWorld.navigationRay({0,50,0},{200,50,0},nullptr).hasCol,
               "a broken static fence must remove both intact obstacles and open the passage");
-      const auto saved=saveArchive([&](Serialize& output) { damagedWorld.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { damagedWorld.saveDynamicGroups(output); });
       DynamicWorld loaded(nullptr,movableFloor());
       loaded.setMovableVobsEnabled(movable);
       auto loadedFence=loaded.addMovableVob(proto,"NW_NATURE_FENCE_01.MRM",origin,.04f,true,"fence",true,zenId);
@@ -1027,7 +997,7 @@ namespace PhysicsContract {
       require(object.isBroken() && world.fragmentSnapshot().size()==8,
               "the passage fixture must install fragments before checking collision consumers");
       passage(world,false);
-      const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld restored(nullptr,movableFloor());
       restored.setTraceTime(1500);
       restored.setFragmentObserver({0,0,0});
@@ -1041,7 +1011,7 @@ namespace PhysicsContract {
       require(restored.fragmentSnapshot().size()==3,
               "the passage fixture must retire sleeping debris before saving the cleaned state");
       passage(restored,false);
-      const auto cleanedSave=saveArchive([&](Serialize& output) { restored.saveMovableVobs(output); });
+      const auto cleanedSave=saveArchive([&](Serialize& output) { restored.saveDynamicGroups(output); });
       DynamicWorld cleaned(nullptr,movableFloor());
       auto cleanedObject=add(cleaned);
       loadMovables(cleaned,cleanedSave);
@@ -1128,7 +1098,7 @@ namespace PhysicsContract {
         requireNear(waterBody(floatingWater,zenId,piece.piece).submergedFraction,.6f,.05f,
                     "every wooden crate fragment must settle with sixty percent of its actual hull submerged");
         }
-      const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld disabledRestore(nullptr,waterBasin());
       disabledRestore.setBuoyancyEnabled(false);
       auto disabledObject=make(disabledRestore,birth);
@@ -1276,7 +1246,7 @@ namespace PhysicsContract {
         }
       require(mean>0 && pieces[16].velocity.x>pieces[23].velocity.x,
               "the directed mean must be positive and the near central piece faster than the far central piece");
-      const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+      const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
       DynamicWorld restored(nullptr,asset::WorldMesh{});
       auto restoredObject=make(restored);
       loadMovables(restored,saved);
@@ -1298,9 +1268,11 @@ namespace PhysicsContract {
       write(3,39);
       DynamicWorld mismatched(nullptr,asset::WorldMesh{});
       auto mismatchedObject=make(mismatched);
-      loadMovables(mismatched,saved);
+      bool rejected=false;
+      try {loadMovables(mismatched,saved);} catch(const std::runtime_error&) {rejected=true;}
+      require(rejected,"changed fracture layout must fail before applying any group");
       require(!mismatchedObject.isBroken() && mismatched.fragmentSnapshot().empty(),
-              "a changed sidecar piece count must skip saved debris without breaking the intact object");
+              "a changed sidecar piece count must reject saved debris without breaking the intact object");
 
       write(3,40);
       unsetenv("OPENGOTHIC_FRACTURE_MOTION");
@@ -1455,7 +1427,7 @@ namespace PhysicsContract {
               hoop.CanCollide(JPH::CollisionGroup(filter,0x80000001u,1)) && hoop.CanCollide(JPH::CollisionGroup()),
               "the hoop filter must separate only METAL and WOOD of the same break");
       std::printf("Own fracture v3: forty pieces, WOOD 0.4 / METAL 1.1 friction; hit mean %.6f, near %.6f > far %.6f cm/s; "
-                  "save/load and changed-count skip; whitespace and invalid override fallback; override cap 50; v2 outward 40 cm/s; "
+                  "save/load and changed-count rejection; whitespace and invalid override fallback; override cap 50; v2 outward 40 cm/s; "
                   "hoops v3 %.2f/%.2f/%.2f/%.2f, v2 %.2f/%.2f/%.2f/%.2f cm passed\n",
                   double(mean),double(pieces[16].velocity.x),double(pieces[23].velocity.x),
                   double(stacked[0][0]),double(stacked[0][1]),double(stacked[0][2]),double(stacked[0][3]),

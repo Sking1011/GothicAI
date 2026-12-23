@@ -41,7 +41,7 @@ LAYOUT = Layout(
 def _write_mod(root: Path, mod_id: str, **extra) -> Path:
     mod_dir = root / mod_id
     mod_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {"id": mod_id, "version": "1.0.0", "sdk_api": "1.0.0", **extra}
+    manifest = {"id": mod_id, "version": "1.0.0", "sdk_api": "^4.0", **extra}
     (mod_dir / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
     return mod_dir
 
@@ -112,7 +112,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     archive = _pack_zip(
         tmp_path / "ember_v1.gmod",
         {
-            "ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "^4.0"}),
             "ember_mod/content/meshes/meshes.json": '{"OWN_BLADE":{"glb":"blade.glb"}}',
             "ember_mod/scripts/init.luau": "-- hello\n",
         },
@@ -125,7 +125,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     archive_v2 = _pack_zip(
         tmp_path / "ember_v2.zip",
         {
-            "mod.json": json.dumps({"id": "ember_mod", "version": "1.1.0", "sdk_api": "1.0.0"}),
+            "mod.json": json.dumps({"id": "ember_mod", "version": "1.1.0", "sdk_api": "^4.0"}),
             "scripts/init.luau": "-- v2\n",
         },
     )
@@ -133,11 +133,27 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     assert info2.version == "1.1.0" and info2.has_content is False
     assert (mods_dir / "ember_mod" / "scripts" / "init.luau").read_text(encoding="utf-8") == "-- v2\n"
 
+    folder = _write_mod(mods_dir, "fixture", data=["data/placements.json"])
+    (folder / "data").mkdir()
+    entity = {"kind": "entity", "id": "fixture:box", "world_id": "TEST.ZEN", "pos": [0, 0, 0],
+              "components": {"model": "BOX", "mass_kg": 18}}
+    payload = json.dumps({"placements": [entity]})
+    (folder / "data/placements.json").write_text(payload, encoding="utf-8")
+    archive = _pack_zip(tmp_path / "fixture.gmod", {
+        "mod.json": (folder / "mod.json").read_bytes(), "data/placements.json": payload,
+    })
+    with pytest.raises(ModError, match="mass_kg") as rejected:
+        install_archive(archive, mods_dir)
+    assert any(str(rejected.value) in err for err in inspect_mods(mods_dir).errors)
+    _write_mod(mods_dir, "old_mod", sdk_api="^3.0")
+    assert any("sdk_api" in err for err in inspect_mods(mods_dir).errors)
+    assert not inspect_mods(mods_dir, disabled=["old_mod", "fixture"]).errors
+
     # Reject path traversal.
     bad_traversal = _pack_zip(
         tmp_path / "traversal.gmod",
         {
-            "evil/mod.json": json.dumps({"id": "evil", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "evil/mod.json": json.dumps({"id": "evil", "version": "1.0.0", "sdk_api": "^4.0"}),
             "../outside.txt": "nope",
         },
     )
@@ -148,7 +164,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     bad_asset = _pack_zip(
         tmp_path / "forbidden.gmod",
         {
-            "stolen/mod.json": json.dumps({"id": "stolen", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "stolen/mod.json": json.dumps({"id": "stolen", "version": "1.0.0", "sdk_api": "^4.0"}),
             "stolen/content/Worlds.vdf": b"VDF",
         },
     )
@@ -159,7 +175,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     bad_json = _pack_zip(
         tmp_path / "broken_json.gmod",
         {
-            "broken/mod.json": json.dumps({"id": "broken", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "broken/mod.json": json.dumps({"id": "broken", "version": "1.0.0", "sdk_api": "^4.0"}),
             "broken/content/meshes/meshes.json": "{not json",
         },
     )
@@ -169,7 +185,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     # Reject symlink member.
     symlink_zip = tmp_path / "symlink.gmod"
     with zipfile.ZipFile(symlink_zip, "w") as zf:
-        zf.writestr("sym/mod.json", json.dumps({"id": "sym", "version": "1.0.0", "sdk_api": "1.0.0"}))
+        zf.writestr("sym/mod.json", json.dumps({"id": "sym", "version": "1.0.0", "sdk_api": "^4.0"}))
         zi = zipfile.ZipInfo("sym/link")
         zi.external_attr = (0o120777 << 16)
         zf.writestr(zi, "/etc/passwd")
@@ -251,7 +267,7 @@ async def test_control_rpc_mods_lifecycle(tmp_path: Path, monkeypatch) -> None:
 
     pkg = _pack_zip(
         tmp_path / "forge.gmod",
-        {"forge_mod/mod.json": json.dumps({"id": "forge_mod", "version": "1.0.0", "sdk_api": "1.0.0"})},
+        {"forge_mod/mod.json": json.dumps({"id": "forge_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
     res = await call(c, "mods.install", path=str(pkg))
     assert res["installed"]["id"] == "forge_mod"
@@ -276,7 +292,7 @@ def test_cli_mods_subcommands(tmp_path: Path, monkeypatch, capsys) -> None:
 
     pkg = _pack_zip(
         tmp_path / "demo.gmod",
-        {"demo_mod/mod.json": json.dumps({"id": "demo_mod", "version": "1.2.0", "sdk_api": "1.0.0"})},
+        {"demo_mod/mod.json": json.dumps({"id": "demo_mod", "version": "1.2.0", "sdk_api": "^4.0"})},
     )
 
     for argv in (
@@ -311,7 +327,7 @@ def test_inspect_real_repo_example_mods_and_manifest_variants(tmp_path: Path) ->
     assert inv.load_order.index("forge_trial") < inv.load_order.index("ember_combat")
     by_id = {m.id: m for m in inv.mods}
     assert by_id["ember_smithing"].has_content is True
-    assert by_id["forge_trial"].sdk_api == "^1.0"
+    assert by_id["forge_trial"].sdk_api == "^4.0"
 
     # Standalone game packages (kind="game") are excluded from regular Gothic mod discovery,
     # and sorted first when include_games=True (matching C++ ContentRegistry).
@@ -331,9 +347,9 @@ def test_inspect_real_repo_example_mods_and_manifest_variants(tmp_path: Path) ->
 
     # Dict-style dependencies + base_gothic always-first ordering match C++ ContentRegistry.
     custom = tmp_path / "custom"
-    _write_mod(custom, "zeta_mod", sdk_api="^1.0", dependencies={"alpha_dep": "^1.0"})
-    _write_mod(custom, "alpha_dep", sdk_api="1.0")
-    _write_mod(custom, "base_gothic", sdk_api="1.0.0")
+    _write_mod(custom, "zeta_mod", sdk_api="^4.0", dependencies={"alpha_dep": "^1.0"})
+    _write_mod(custom, "alpha_dep", sdk_api="^4.0")
+    _write_mod(custom, "base_gothic", sdk_api="^4.0")
     inv2 = inspect_mods(custom)
     assert inv2.errors == []
     assert inv2.load_order == ["base_gothic", "alpha_dep", "zeta_mod"]
@@ -345,7 +361,7 @@ async def test_mods_dir_pointing_to_file_is_rejected_and_ensure_dir_creates(
     monkeypatch.setattr(checks, "CHATGPT_TOKENS", tmp_path / "chatgpt.json")
     pkg = _pack_zip(
         tmp_path / "ember.gmod",
-        {"ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "1.0.0"})},
+        {"ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
 
     # inspect_mods and install_archive produce friendly errors when mods_dir is a file.
@@ -400,7 +416,7 @@ def test_verify_export_and_install_from_url(tmp_path: Path) -> None:
         mods_dir,
         "ember_dist",
         version="1.2.3",
-        sdk_api="^1.3",
+        sdk_api="^4.0",
         title="Ember Dist",
         description="Distribution test mod",
     )
@@ -481,7 +497,7 @@ async def test_control_rpc_and_cli_export_and_url_install(tmp_path: Path, monkey
 
     pkg = _pack_zip(
         tmp_path / "remote_mod.gmod",
-        {"remote_mod/mod.json": json.dumps({"id": "remote_mod", "version": "1.0.0", "sdk_api": "^1.3"})},
+        {"remote_mod/mod.json": json.dumps({"id": "remote_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
     raw = pkg.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
@@ -537,24 +553,22 @@ async def test_control_rpc_and_cli_export_and_url_install(tmp_path: Path, monkey
 
 def test_sdk_v2_manifest_accepted_by_launcher(tmp_path: Path) -> None:
     mods_dir = tmp_path / "mods_v2"
-    _write_mod(mods_dir, "valoria_addon", version="0.1.0", sdk_api="^2.0", title="Valoria Addon")
-    _write_mod(mods_dir, "valoria_exact", version="0.1.0", sdk_api="2.0.0", title="Valoria Exact")
+    _write_mod(mods_dir, "valoria_addon", version="0.1.0", sdk_api="^4.0", title="Valoria Addon")
+    _write_mod(mods_dir, "valoria_exact", version="0.1.0", sdk_api="^4.0", title="Valoria Exact")
     inv = inspect_mods(mods_dir)
     assert inv.errors == []
     assert sorted(inv.load_order) == ["valoria_addon", "valoria_exact"]
 
 
-def test_sdk_v3_manifest_compat_and_rejection(tmp_path: Path) -> None:
-    mods_ok = tmp_path / "mods_v3_ok"
-    _write_mod(mods_ok, "legacy_v1", version="1.0.0", sdk_api="^1.4", title="Legacy v1")
-    _write_mod(mods_ok, "modern_v2", version="1.0.0", sdk_api="^2.0", title="Modern v2")
-    _write_mod(mods_ok, "next_v3", version="1.0.0", sdk_api="^3.0", title="Next v3")
-    _write_mod(mods_ok, "exact_v3", version="1.0.0", sdk_api="3.0.0", title="Exact v3")
+def test_sdk_v4_manifest_compat_and_rejection(tmp_path: Path) -> None:
+    mods_ok = tmp_path / "mods_v4_ok"
+    _write_mod(mods_ok, "next_v4", sdk_api="^4.0")
+    _write_mod(mods_ok, "exact_v4", sdk_api="4.0.0")
     inv = inspect_mods(mods_ok)
     assert inv.errors == []
-    assert sorted(inv.load_order) == ["exact_v3", "legacy_v1", "modern_v2", "next_v3"]
+    assert sorted(inv.load_order) == ["exact_v4", "next_v4"]
 
-    for idx, bad_ver in enumerate(("0.9.0", "^0.9", "4.0", "^4.0", "4.0.0", "v3.0")):
+    for idx, bad_ver in enumerate(("0.9.0", "^1.0", "^2.0", "^3.0", "4.1.0", "v4.0")):
         mods_bad = tmp_path / f"mods_bad_{idx}"
         _write_mod(mods_bad, f"bad_mod_{idx}", version="1.0.0", sdk_api=bad_ver)
         inv_bad = inspect_mods(mods_bad)
@@ -572,12 +586,12 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert fields_conflict("damage.edge", "*")
 
     mods_dir = tmp_path / "mods_patch"
-    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^3.0", patches=["patches/01_a.json"])
+    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^4.0", patches=["patches/01_a.json"])
     mod_b = _write_mod(
         mods_dir,
         "patch_b",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         load_after=["patch_a"],
         patches=["patches/02_b.json"],
     )
@@ -753,7 +767,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         sg_mods,
         "my_game",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         kind="game",
         game={"entry_world": "w.zen"},
         patches=["patches/game_balance.json"],
@@ -762,7 +776,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         sg_mods,
         "my_addon",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         patches=["patches/addon_balance.json"],
     )
     (game_dir / "patches").mkdir()
@@ -800,9 +814,9 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 1: Same-mod child edit before parent `set` still detects earlier cross-mod child conflict.
     pc_mods = tmp_path / "pc_mods"
-    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
+    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
     pc_b = _write_mod(
-        pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"], patches=["patches/b.json"]
+        pc_mods, "pc_b", version="1.0.0", sdk_api="^4.0", load_after=["pc_a"], patches=["patches/b.json"]
     )
     (pc_a / "patches").mkdir()
     (pc_b / "patches").mkdir()
@@ -846,12 +860,12 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 2: Domain inference reads manifest-declared custom filenames (e.g. data/weapons.json).
     inf_mods = tmp_path / "inf_mods"
-    inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^3.0", data=["data/weapons.json"])
+    inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^4.0", data=["data/weapons.json"])
     inf_p1 = _write_mod(
         inf_mods,
         "inf_p1",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         load_after=["inf_base"],
         patches=["patches/p1.json"],
     )
@@ -859,7 +873,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         inf_mods,
         "inf_p2",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         load_after=["inf_p1"],
         patches=["patches/p2.json"],
     )
@@ -954,8 +968,8 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 5: Undeclared files in patches/ are ignored when mod.json omits `patches`.
     un_mods = tmp_path / "undeclared_mods"
-    un_a = _write_mod(un_mods, "un_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    un_b = _write_mod(un_mods, "un_b", version="1.0.0", sdk_api="^3.0", load_after=["un_a"])
+    un_a = _write_mod(un_mods, "un_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
+    un_b = _write_mod(un_mods, "un_b", version="1.0.0", sdk_api="^4.0", load_after=["un_a"])
     (un_a / "patches").mkdir()
     (un_b / "patches").mkdir()
     (un_a / "patches" / "a.json").write_text(
@@ -1012,7 +1026,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         rules_mods,
         "demo",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         kind="game",
         game={"entry_world": "w.zen"},
         data=["data/rules.json"],
@@ -1022,9 +1036,9 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         json.dumps({"rules": {"id": "demo:rules", "lp_per_level": 10}}),
         encoding="utf-8",
     )
-    r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
+    r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
     r_b = _write_mod(
-        rules_mods, "r_b", version="1.0.0", sdk_api="^3.0", load_after=["r_a"], patches=["patches/b.json"]
+        rules_mods, "r_b", version="1.0.0", sdk_api="^4.0", load_after=["r_a"], patches=["patches/b.json"]
     )
     (r_a / "patches").mkdir()
     (r_b / "patches").mkdir()

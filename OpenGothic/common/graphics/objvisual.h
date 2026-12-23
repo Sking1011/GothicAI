@@ -1,12 +1,15 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "world/objects/pfxemitter.h"
-#include "world/objects/vobbundle.h"
 #include "physics/physicmesh.h"
 #include "graphics/mdlvisual.h"
 #include "graphics/streamedvisual.h"
 
 class Npc;
+class AttachmentGroup;
+namespace WorldEntities { struct Model; struct Key; }
 class World;
 class ClothVisual;
 class WorldView;
@@ -28,7 +31,10 @@ class ObjVisual : public StreamedVisual {
     void setVisual(const ItemRecord& item, World& world, bool staticDraw);
     // an item lying in the world: its view (graphics/itemview), its mesh with its effect, streamed with its chunk
     void setWorldItem(const ItemRecord& item, World& world, const Tempest::Matrix4x4& matrix);
-    void setVisual(const asset::VirtualObject& visual, World& world, bool staticDraw, bool enablePhysics = true);
+    void setVisual(const WorldEntities::SceneEntry& visual, World& world, bool staticDraw, bool enablePhysics = true,
+                   std::string_view placement = {});
+    void setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
+                      const Tempest::Matrix4x4& transform);
     void setObjMatrix(const Tempest::Matrix4x4& obj);
     void setRenderMatrix(const Tempest::Matrix4x4& obj);
     void setCollisionMatrix(const Tempest::Matrix4x4& obj);
@@ -66,7 +72,7 @@ class ObjVisual : public StreamedVisual {
       M_Mdl,
       M_Mesh,
       M_Pfx,
-      M_Bundle,
+      M_Group,
       };
 
     struct Mdl {
@@ -92,7 +98,7 @@ class ObjVisual : public StreamedVisual {
       Mdl                         mdl;
       Mesh                        mesh;
       std::unique_ptr<PfxEmitter> pfx;
-      VobBundle                   bundle;
+      std::unique_ptr<AttachmentGroup> group;
       };
     Type type = M_None;
 

@@ -45,7 +45,7 @@ void testGuildEcologyAndAivarRules() {
     "version": "1.0.0",
     "kind": "game",
     "title": "Ashvale M8b Test",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "Ashvale",
       "entry_world": "VALLEY.ZEN",

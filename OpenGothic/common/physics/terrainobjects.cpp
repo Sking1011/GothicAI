@@ -7,14 +7,14 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace {
-int32_t cell(float metres) {
-  const auto coordinate=std::floor(double(metres)*100/ChunkId::Size);
+int32_t TerrainObjects::cell(double cm) {
+  const auto coordinate=std::floor(cm/CellSize);
   if(!(coordinate>=INT32_MIN && coordinate<=INT32_MAX))
     throw std::invalid_argument("invalid streamed object bounds");
   return int32_t(coordinate);
   }
 
+namespace {
 template<class Fn>
 void visitCells(ChunkId lo,ChunkId hi,Fn visit) {
   for(int64_t x=lo.x;x<=hi.x;++x)
@@ -57,7 +57,7 @@ void TerrainObjects::unlink(Entry& entry) {
     return;
   visitCells(entry.lo,entry.hi,[&](auto key) {
     const auto it=cells.find(key);
-    if(it!=cells.end() && it->second.erase(&entry) && it->second.empty())
+    if(it!=cells.end() && std::erase(it->second,&entry) && it->second.empty())
       cells.erase(it);
     });
   entry.indexed=false;
@@ -87,14 +87,14 @@ void TerrainObjects::Entry::create(std::vector<JPH::BodyID>* batch) {
 
 void TerrainObjects::Entry::move(const Tempest::Matrix4x4& transform) {
   const auto bounds=transformed(transform).GetWorldSpaceBounds();
-  const ChunkId first{cell(bounds.mMin.GetX()),cell(bounds.mMin.GetZ())};
-  const ChunkId last{cell(bounds.mMax.GetX()),cell(bounds.mMax.GetZ())};
+  const ChunkId first{cell(bounds.mMin.GetX()*100.),cell(bounds.mMin.GetZ()*100.)};
+  const ChunkId last{cell(bounds.mMax.GetX()*100.),cell(bounds.mMax.GetZ()*100.)};
   if(!indexed || first!=lo || last!=hi) {
     index->unlink(*this);
     lo=first;
     hi=last;
     indexed=true;
-    visitCells(lo,hi,[&](auto key) { index->cells[key].insert(this); });
+    visitCells(lo,hi,[&](auto key) { index->cells[key].push_back(this); });
     }
   pose=transform;
   // Never drop a platform merely because its origin or one corner left a cell.
@@ -115,11 +115,8 @@ void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void
   std::vector<Entry*> entering,leaving;
   auto collect=[&](ChunkId a,ChunkId b,ChunkId skipLo,ChunkId skipHi,bool enteringWindow) {
     auto& out=enteringWindow ? entering : leaving;
-    for(auto it=cells.lower_bound({a.x,a.z});it!=cells.end() && it->first.first<=b.x;++it) {
-      const auto [x,z]=it->first;
-      if(z<a.z || z>b.z || (installed && x>=skipLo.x && x<=skipHi.x && z>=skipLo.z && z<=skipHi.z))
-        continue;
-      for(auto* entry:it->second) {
+    visitChanges(cells,a,b,installed,skipLo,skipHi,[&](int32_t x,int32_t z,const auto& row) {
+      for(auto* entry:row) {
         // A wide placement may touch several changed cells. Only its first
         // overlap owns the transition, and a retained corner keeps it alive.
         if(x!=std::max(a.x,entry->lo.x) || z!=std::max(a.z,entry->lo.z))
@@ -128,7 +125,7 @@ void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void
            entry->hi.x<first.x || entry->lo.x>last.x || entry->hi.z<first.z || entry->lo.z>last.z)
           out.push_back(entry);
         }
-      }
+      });
     std::sort(out.begin(),out.end(),ById{});
     };
   collect(first,last,lo,hi,true);
