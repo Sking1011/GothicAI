@@ -450,7 +450,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   "title": "Empty RPG Template",
   "description": "Minimal standalone package for world_mobstate_contract.",
   "author": "GothicAI",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1,
   "game": {
     "title": "Empty RPG Template",
