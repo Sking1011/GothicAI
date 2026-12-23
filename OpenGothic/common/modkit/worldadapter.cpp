@@ -6,6 +6,7 @@
 #include "game/rpgvocabulary.h"
 #include "gameservices.h"
 #include "modkit/modgamerules.h"
+#include "modkit/modhost.h"
 #include "modkit/rpg_story_programs.h"
 #include "sound/soundfx.h"
 #include "world/objects/interactive.h"
@@ -502,7 +503,19 @@ bool RealWorldAdapter::callStoryIr(std::string_view fnName, EntityId self, Entit
   args.reserve(intArgs.size());
   for(int32_t v : intArgs)
     args.push_back(v);
-  return sp->callStoryFunction(fnName, selfNpc, otherNpc, args).ok;
+  auto run = [&] { return sp->callStoryFunction(fnName, selfNpc, otherNpc, args).ok; };
+  // World entry runs before the session is attached to Gothic. Ask before the
+  // stock script spawns actors and consumes its one-shot chapter flags.
+  if(fnName == "B_KAPITELWECHSEL" && intArgs.size() == 2) {
+    if(auto* host = wrld.modHost()) {
+      return host->enterStockChapter(*this, mr->storyChapterValue(), intArgs.front(), [&] {
+        const bool ok = run();
+        sp->finishChapterChange();
+        return ok;
+        });
+      }
+    }
+  return run();
   }
 
 bool RealWorldAdapter::killNpc(EntityId entity) {

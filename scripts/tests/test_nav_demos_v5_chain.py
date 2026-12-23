@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -167,7 +168,15 @@ def test_checksum_mismatch_retains_entire_local_phase(tmp_path, monkeypatch):
 
 def test_symlinks_are_rejected_before_any_transfer_or_deletion(tmp_path, monkeypatch):
     task, archive, episode = recording(tmp_path)
-    (episode / "link").symlink_to(episode / "episode.json")
+    link = episode / "link"
+    if sys.platform == "win32":
+        import _winapi
+
+        target = tmp_path / "outside"
+        target.mkdir()
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(episode / "episode.json")
     calls = []
     monkeypatch.setattr(chain.subprocess, "run", lambda *args, **kwargs: calls.append(args))
     with pytest.raises(ValueError, match="Symlink is forbidden"):

@@ -6,7 +6,11 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <functional>
+#include <string_view>
+#include <utility>
 
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/mesh/skeleton.h"
@@ -42,7 +46,7 @@ static std::vector<Tempest::Vec3> pointsOf(const PackedMesh& pm) {
 // Keep collision-disabled faces too: Item bodies follow the rendered mesh.
 static std::vector<Tempest::Vec3> hullVerticesOf(const PackedMesh& pm) {
   std::vector<Tempest::Vec3> vertices;
-  std::vector<bool> used(pm.vertices.size(),false);
+  std::vector<uint8_t> used(pm.vertices.size(),0);
   for(size_t i=0;i+2<pm.indices.size();i+=3) {
     // Meshlet padding is encoded as degenerate triangles that may refer to
     // unused zero vertices. They are not part of the rendered surface.
@@ -50,9 +54,9 @@ static std::vector<Tempest::Vec3> hullVerticesOf(const PackedMesh& pm) {
       continue;
     for(size_t j=0;j<3;++j) {
       const auto index=pm.indices[i+j];
-      if(index>=pm.vertices.size() || used[index])
+      if(index>=pm.vertices.size() || used[index]!=0)
         continue;
-      used[index]=true;
+      used[index]=1;
       const auto& point=pm.vertices[index];
       vertices.emplace_back(point.pos[0],point.pos[1],point.pos[2]);
       }
@@ -108,9 +112,11 @@ ProtoMesh::ProtoMesh(PackedMesh&& pm, const std::vector<asset::MorphAnimation>& 
 
   const size_t indexSz    = sizeof(int32_t[4])*((pm.verticesId.size()+3)/4);
   size_t       samplesCnt = 0;
+  size_t       maxSamples = 0;
 
   for(auto& i:aniList) {
     samplesCnt += i.samples.size();
+    maxSamples  = std::max(maxSamples, i.samples.size());
     }
 
   if(Resources::hasGraphicsDevice()) {
@@ -121,22 +127,27 @@ ProtoMesh::ProtoMesh(PackedMesh&& pm, const std::vector<asset::MorphAnimation>& 
 
   std::vector<int32_t> remapId;
   std::vector<Vec4>    samples;
+  if(!aniList.empty()) {
+    const VertIdIndex vertIndex(pm.verticesId);
+    remapId.reserve(((pm.verticesId.size()+3u)/4u)*4u);
+    samples.reserve(maxSamples);
 
-  samplesCnt = 0;
-  morph.resize(aniList.size());
-  for(size_t i=0; i<aniList.size(); ++i) {
-    remap(aniList[i],pm.verticesId,remapId,samples,samplesCnt);
+    samplesCnt = 0;
+    morph.resize(aniList.size());
+    for(size_t i=0; i<aniList.size(); ++i) {
+      remap(aniList[i],pm.verticesId,vertIndex,remapId,samples,samplesCnt);
 
-    if(Resources::hasGraphicsDevice()) {
-      LoadProbe::Vobs::Scope gpuProbe("mesh_gpu");
-      morphIndex  .update(remapId.data(), i*indexSz,               remapId.size()*sizeof(remapId[0]));
-      morphSamples.update(samples.data(), samplesCnt*sizeof(Vec4), samples.size()*sizeof(Vec4)      );
+      if(Resources::hasGraphicsDevice()) {
+        LoadProbe::Vobs::Scope gpuProbe("mesh_gpu");
+        morphIndex  .update(remapId.data(), i*indexSz,               remapId.size()*sizeof(remapId[0]));
+        morphSamples.update(samples.data(), samplesCnt*sizeof(Vec4), samples.size()*sizeof(Vec4)      );
+        }
+
+      morph[i] = mkAnimation(aniList[i]);
+      morph[i].index = (i*indexSz)/sizeof(int32_t);
+
+      samplesCnt += samples.size();
       }
-
-    morph[i] = mkAnimation(aniList[i]);
-    morph[i].index = (i*indexSz)/sizeof(int32_t);
-
-    samplesCnt += samples.size();
     }
 
   if(morph.size()>0) {
@@ -150,67 +161,13 @@ ProtoMesh::ProtoMesh(PackedMesh&& pm, const std::vector<asset::MorphAnimation>& 
 
 ProtoMesh::ProtoMesh(const asset::ModelHierarchy& hierarchy, const asset::ModelMesh& library, std::unique_ptr<Skeleton>&& sk, std::string_view fname, bool explicitAlphaTest)
   :skeleton(std::move(sk)), fname(fname) {
+  (void)hierarchy;
   LoadProbe::Vobs::Scope probe("mesh_proto_cpu");
-  std::vector<std::vector<Tempest::Vec3>> attachPoints;
-  for(auto& m:library.attachments) {
-    PackedMesh pack(m.second,PackedMesh::PK_Visual,explicitAlphaTest);
-    attachPoints.push_back(pointsOf(pack));
-    attach.emplace_back(pack);
-    auto& att = attach.back();
-    att.name = m.first;
-    att.hullVertices = hullVerticesOf(pack);
-    att.shape.reset(PhysicMeshShape::load(std::move(pack)));
-    }
+  auto attachPts = buildAttachments(library, explicitAlphaTest);
+  initNodesAndSubmeshes();
+  shapeOfAttach(std::move(attachPts));
 
-  nodes.resize(skeleton==nullptr ? 0 : skeleton->nodes.size());
-  for(size_t i=0;i<nodes.size();++i) {
-    Node& n   = nodes[i];
-    auto& src = skeleton->nodes[i];
-    for(size_t r=0;r<attach.size();++r)
-      if(attach[r].name==src.name){
-        n.attachId = r;
-        break;
-        }
-    n.parentId  = src.parent;
-    n.transform = src.tr;
-    }
-
-  for(auto& i:nodes)
-    if(i.parentId<nodes.size())
-      nodes[i.parentId].hasChild=true;
-
-  size_t subCount=0;
-  for(auto& i:nodes)
-    if(i.attachId<attach.size()) {
-      attach[i.attachId].hasNode = true;
-      subCount+=attach[i.attachId].sub.size();
-      }
-  for(auto& a:attach)
-    if(!a.hasNode)
-      subCount+=a.sub.size();
-  submeshId.resize(subCount);
-
-  subCount=0;
-  for(auto& i:nodes) {
-    i.submeshIdB = subCount;
-    if(i.attachId<attach.size()) {
-      auto& att = attach[i.attachId];
-      for(size_t r=0;r<att.sub.size();++r){
-        if(att.sub[r].material.tex==nullptr && !Resources::isHeadless()) {
-          if(!att.sub[r].texName.empty())
-            Tempest::Log::e("no texture: ",att.sub[r].texName);
-          continue;
-          }
-        submeshId[subCount].id    = i.attachId;
-        submeshId[subCount].subId = r;
-        subCount++;
-        }
-      }
-    i.submeshIdE = subCount;
-    }
-  submeshId.resize(subCount);
-
-  shapeOfAttach(attachPoints);
+  skined.reserve(library.meshes.size());
   for(size_t i=0;i<library.meshes.size();++i){
     auto& mesh = library.meshes[i];
     PackedMesh pkg(mesh);
@@ -220,121 +177,25 @@ ProtoMesh::ProtoMesh(const asset::ModelHierarchy& hierarchy, const asset::ModelM
   for(auto& n:nodePoints)
     thin(n,MaxPoints);
 
-  if(skeleton!=nullptr) {
-    for(size_t i=0;i<skeleton->nodes.size();++i) {
-      auto& n=skeleton->nodes[i];
-      if(n.name.find("ZS_POS")==0){
-        Pos p;
-        p.name      = n.name;
-        p.node      = i;
-        p.transform = n.tr;
-        pos.push_back(p);
-        }
-      }
-    }
   setupScheme(fname);
   }
 
 ProtoMesh::ProtoMesh(const asset::ModelHierarchy& library, std::unique_ptr<Skeleton>&& sk, std::string_view fname)
       :skeleton(std::move(sk)), fname(fname) {
+  (void)library;
   LoadProbe::Vobs::Scope probe("mesh_proto_cpu");
-  nodes.resize(skeleton == nullptr ? 0 : skeleton->nodes.size());
-  for(size_t i = 0; i < nodes.size(); ++i) {
-    Node& n = nodes[i];
-    auto& src = skeleton->nodes[i];
-    n.parentId = src.parent;
-    n.transform = src.tr;
-    }
-
-  for(auto& i : nodes)
-    if(i.parentId < nodes.size())
-      nodes[i.parentId].hasChild = true;
-
-  size_t subCount = 0;
-  for(auto& i : nodes) {
-    i.submeshIdB = subCount;
-    i.submeshIdE = subCount;
-    }
-  submeshId.resize(subCount);
-
-  if(skeleton != nullptr) {
-    for(size_t i = 0; i < skeleton->nodes.size(); ++i) {
-      auto& n = skeleton->nodes[i];
-      if(n.name.find("ZS_POS") == 0) {
-        Pos p;
-        p.name = n.name;
-        p.node = i;
-        p.transform = n.tr;
-        pos.push_back(p);
-        }
-      }
-    }
+  initNodesAndSubmeshes();
   setupScheme(fname);
   }
 
 ProtoMesh::ProtoMesh(const asset::ModelMesh& library, std::unique_ptr<Skeleton>&& sk, std::string_view fname, bool explicitAlphaTest)
   :skeleton(std::move(sk)), fname(fname){
   LoadProbe::Vobs::Scope probe("mesh_proto_cpu");
-  std::vector<std::vector<Tempest::Vec3>> attachPoints;
-  for(auto& m:library.attachments) {
-    PackedMesh pack(m.second,PackedMesh::PK_Visual,explicitAlphaTest);
-    attachPoints.push_back(pointsOf(pack));
-    attach.emplace_back(pack);
-    auto& att = attach.back();
-    att.name = m.first;
-    att.hullVertices = hullVerticesOf(pack);
-    att.shape.reset(PhysicMeshShape::load(std::move(pack)));
-    }
+  auto attachPts = buildAttachments(library, explicitAlphaTest);
+  initNodesAndSubmeshes();
+  shapeOfAttach(std::move(attachPts));
 
-  nodes.resize(skeleton==nullptr ? 0 : skeleton->nodes.size());
-  for(size_t i=0;i<nodes.size();++i) {
-    Node& n   = nodes[i];
-    auto& src = skeleton->nodes[i];
-    for(size_t r=0;r<attach.size();++r)
-      if(attach[r].name==src.name){
-        n.attachId = r;
-        break;
-        }
-    n.parentId  = src.parent;
-    n.transform = src.tr;
-    }
-
-  for(auto& i:nodes)
-    if(i.parentId<nodes.size())
-      nodes[i.parentId].hasChild=true;
-
-  size_t subCount=0;
-  for(auto& i:nodes)
-    if(i.attachId<attach.size()) {
-      attach[i.attachId].hasNode = true;
-      subCount+=attach[i.attachId].sub.size();
-      }
-  for(auto& a:attach)
-    if(!a.hasNode)
-      subCount+=a.sub.size();
-  submeshId.resize(subCount);
-
-  subCount=0;
-  for(auto& i:nodes) {
-    i.submeshIdB = subCount;
-    if(i.attachId<attach.size()) {
-      auto& att = attach[i.attachId];
-      for(size_t r=0;r<att.sub.size();++r){
-        if(att.sub[r].material.tex==nullptr && !Resources::isHeadless()) {
-          if(!att.sub[r].texName.empty())
-            Tempest::Log::e("no texture: ",att.sub[r].texName);
-          continue;
-          }
-        submeshId[subCount].id    = i.attachId;
-        submeshId[subCount].subId = r;
-        subCount++;
-        }
-      }
-    i.submeshIdE = subCount;
-    }
-  submeshId.resize(subCount);
-
-  shapeOfAttach(attachPoints);
+  skined.reserve(library.meshes.size());
   for(const auto &i : library.meshes) {
     if(i.weights.size()<i.mesh.positions.size()){
       Log::e("Vertex stream for skin-mesh \"", fname, "\" is too small");
@@ -346,18 +207,6 @@ ProtoMesh::ProtoMesh(const asset::ModelMesh& library, std::unique_ptr<Skeleton>&
   for(auto& n:nodePoints)
     thin(n,MaxPoints);
 
-  if(skeleton!=nullptr) {
-    for(size_t i=0;i<skeleton->nodes.size();++i) {
-      auto& n=skeleton->nodes[i];
-      if(n.name.find("ZS_POS")==0){
-        Pos p;
-        p.name      = n.name;
-        p.node      = i;
-        p.transform = n.tr;
-        pos.push_back(p);
-        }
-      }
-    }
   setupScheme(fname);
   }
 
@@ -390,6 +239,11 @@ ProtoMesh::ProtoMesh(const Material& mat, std::vector<Resources::Vertex> vbo, st
   }
 
 ProtoMesh::~ProtoMesh() {
+  }
+
+uint64_t ProtoMesh::nextCacheId() noexcept {
+  static std::atomic<uint64_t> counter{1};
+  return counter.fetch_add(1, std::memory_order_relaxed);
   }
 
 void ProtoMesh::appendItemVertices(std::vector<Tempest::Vec3>& vertices) const {
@@ -435,9 +289,145 @@ void ProtoMesh::appendItemVertices(std::vector<Tempest::Vec3>& vertices) const {
     }
   }
 
-void ProtoMesh::shapeOfAttach(const std::vector<std::vector<Tempest::Vec3>>& pt) {
+std::vector<std::vector<Tempest::Vec3>> ProtoMesh::buildAttachments(const asset::ModelMesh& library, bool explicitAlphaTest) {
+  std::vector<std::vector<Tempest::Vec3>> pts;
+  pts.reserve(library.attachments.size());
+  attach.reserve(library.attachments.size());
+  for(const auto& m:library.attachments) {
+    PackedMesh pack(m.second,PackedMesh::PK_Visual,explicitAlphaTest);
+    pts.push_back(pointsOf(pack));
+    attach.emplace_back(pack);
+    auto& att = attach.back();
+    att.name = m.first;
+    att.hullVertices = hullVerticesOf(pack);
+    att.shape.reset(PhysicMeshShape::load(std::move(pack)));
+    }
+  return pts;
+  }
+
+void ProtoMesh::bindAttachIds(std::vector<Node>& nodes, const std::vector<Attach>& attach, const Skeleton* skeleton) {
+  if(skeleton==nullptr || nodes.empty() || attach.empty())
+    return;
+
+  const size_t nCount = std::min(nodes.size(), skeleton->nodes.size());
+  if(attach.size()<=8u || nodes.size()<=4u) {
+    for(size_t i=0; i<nCount; ++i) {
+      const std::string_view nodeName = skeleton->nodes[i].name;
+      for(size_t r=0; r<attach.size(); ++r) {
+        if(attach[r].name==nodeName) {
+          nodes[i].attachId = r;
+          break;
+          }
+        }
+      }
+    return;
+    }
+
+  struct Slot final {
+    std::string_view name;
+    size_t           attachId = size_t(-1);
+    };
+
+  size_t cap = 16u;
+  const size_t minCap = attach.size()*2u;
+  while(cap<minCap)
+    cap <<= 1u;
+
+  std::vector<Slot> table(cap);
+  const size_t mask = cap-1u;
+  const std::hash<std::string_view> hasher;
+
+  for(size_t r=0; r<attach.size(); ++r) {
+    const std::string_view key = attach[r].name;
+    size_t idx = hasher(key)&mask;
+    while(table[idx].attachId!=size_t(-1)) {
+      if(table[idx].name==key)
+        break;
+      idx = (idx+1u)&mask;
+      }
+    if(table[idx].attachId==size_t(-1)) {
+      table[idx].name     = key;
+      table[idx].attachId = r;
+      }
+    }
+
+  for(size_t i=0; i<nCount; ++i) {
+    const std::string_view key = skeleton->nodes[i].name;
+    size_t idx = hasher(key)&mask;
+    while(table[idx].attachId!=size_t(-1)) {
+      if(table[idx].name==key) {
+        nodes[i].attachId = table[idx].attachId;
+        break;
+        }
+      idx = (idx+1u)&mask;
+      }
+    }
+  }
+
+void ProtoMesh::initNodesAndSubmeshes() {
+  nodes.resize(skeleton==nullptr ? 0 : skeleton->nodes.size());
+  for(size_t i=0; i<nodes.size(); ++i) {
+    Node& n   = nodes[i];
+    auto& src = skeleton->nodes[i];
+    n.parentId  = src.parent;
+    n.transform = src.tr;
+    }
+
+  bindAttachIds(nodes, attach, skeleton.get());
+
+  for(auto& i:nodes)
+    if(i.parentId<nodes.size())
+      nodes[i.parentId].hasChild=true;
+
+  size_t subCount=0;
+  for(auto& i:nodes)
+    if(i.attachId<attach.size()) {
+      attach[i.attachId].hasNode = true;
+      subCount+=attach[i.attachId].sub.size();
+      }
+  for(auto& a:attach)
+    if(!a.hasNode)
+      subCount+=a.sub.size();
+  submeshId.resize(subCount);
+
+  subCount=0;
+  for(auto& i:nodes) {
+    i.submeshIdB = subCount;
+    if(i.attachId<attach.size()) {
+      auto& att = attach[i.attachId];
+      for(size_t r=0; r<att.sub.size(); ++r) {
+        if(att.sub[r].material.tex==nullptr && !Resources::isHeadless()) {
+          if(!att.sub[r].texName.empty())
+            Tempest::Log::e("no texture: ",att.sub[r].texName);
+          continue;
+          }
+        submeshId[subCount].id    = i.attachId;
+        submeshId[subCount].subId = r;
+        subCount++;
+        }
+      }
+    i.submeshIdE = subCount;
+    }
+  submeshId.resize(subCount);
+
+  if(skeleton!=nullptr) {
+    for(size_t i=0; i<skeleton->nodes.size(); ++i) {
+      auto& n=skeleton->nodes[i];
+      if(n.name.find("ZS_POS")==0) {
+        Pos p;
+        p.name      = n.name;
+        p.node      = i;
+        p.transform = n.tr;
+        pos.push_back(p);
+        }
+      }
+    }
+  }
+
+void ProtoMesh::shapeOfAttach(std::vector<std::vector<Tempest::Vec3>>&& pt) {
   // the shape for the hit zones: a rigid part at its bone...
-  attachPoints = pt;
+  if(&pt!=&attachPoints)
+    attachPoints = std::move(pt);
   nodePoints.resize(nodes.size());
   for(size_t i=0; i<nodes.size(); ++i)
     if(nodes[i].attachId<attachPoints.size())
@@ -447,10 +437,10 @@ void ProtoMesh::shapeOfAttach(const std::vector<std::vector<Tempest::Vec3>>& pt)
 void ProtoMesh::shapeOfSkin(const PackedMesh& pkg) {
   // Meshlet buffers contain padding. Retain only vertices referenced by the
   // actual index buffer, including seam normals used by the fatness shader.
-  std::vector<bool> used(pkg.verticesA.size(),false);
+  std::vector<uint8_t> used(pkg.verticesA.size(),0);
   for(const auto index:pkg.indices)
-    if(index<pkg.verticesA.size() && !used[index]) {
-      used[index]=true;
+    if(index<pkg.verticesA.size() && used[index]==0) {
+      used[index]=1;
       skinVertices.push_back(pkg.verticesA[index]);
       }
   // ...a skinned vertex at the bone it follows the most, in that bone's frame
@@ -541,30 +531,118 @@ void ProtoMesh::setupScheme(std::string_view s) {
   scheme = s;
   }
 
+ProtoMesh::VertIdIndex::VertIdIndex(const std::vector<uint32_t>& vertId) {
+  size_t   nonPadCount = 0;
+  uint32_t localMaxId  = 0;
+  for(const uint32_t id:vertId) {
+    if(id==uint32_t(-1)) {
+      padding = true;
+      continue;
+      }
+    if(nonPadCount==0 || id>localMaxId)
+      localMaxId = id;
+    ++nonPadCount;
+    }
+
+  if(nonPadCount==0)
+    return;
+
+  maxId = localMaxId;
+  if(maxId<DenseMaxHardLimit &&
+     uint64_t(maxId)<std::max<uint64_t>(8192u, uint64_t(nonPadCount)*8ull)) {
+    dense = true;
+    offsets.assign(size_t(maxId)+2u, 0u);
+    for(const uint32_t id:vertId) {
+      if(id!=uint32_t(-1))
+        ++offsets[size_t(id)+1u];
+      }
+    for(size_t i=1; i<offsets.size(); ++i)
+      offsets[i] += offsets[i-1u];
+    positions.resize(nonPadCount);
+    for(size_t i=0; i<vertId.size(); ++i) {
+      const uint32_t id = vertId[i];
+      if(id!=uint32_t(-1))
+        positions[offsets[size_t(id)]++] = static_cast<uint32_t>(i);
+      }
+    for(size_t i=offsets.size()-1u; i>0; --i)
+      offsets[i] = offsets[i-1u];
+    offsets[0] = 0u;
+    } else {
+    sparse.reserve(nonPadCount);
+    for(size_t i=0; i<vertId.size(); ++i) {
+      const uint32_t id = vertId[i];
+      if(id!=uint32_t(-1))
+        sparse.emplace_back(id, static_cast<uint32_t>(i));
+      }
+    std::sort(sparse.begin(), sparse.end(),
+      [](const std::pair<uint32_t,uint32_t>& a, const std::pair<uint32_t,uint32_t>& b) {
+        if(a.first!=b.first)
+          return a.first<b.first;
+        return a.second<b.second;
+      });
+    }
+  }
+
 void ProtoMesh::remap(const asset::MorphAnimation& a,
                       const std::vector<uint32_t>& vertId,
-                      std::vector<int32_t>&        remap,
+                      std::vector<int32_t>&        remapId,
                       std::vector<Tempest::Vec4>&  samples,
                       size_t idOffset) {
-  size_t indexSz = ((vertId.size()+3)/4)*4;
-  remap.resize(indexSz);
-  for(auto& i:remap)
-    i = -1;
-  for(size_t i=0; i<vertId.size(); ++i) {
-    const uint32_t id = vertId[i];
-    for(size_t r=0; r<a.vertices.size(); ++r)
-      if(a.vertices[r]==id) {
-        remap[i] = int(r+idOffset);
-        break;
-      }
+  const VertIdIndex vertIndex(vertId);
+  remap(a, vertId, vertIndex, remapId, samples, idOffset);
   }
+
+void ProtoMesh::remap(const asset::MorphAnimation& a,
+                      const std::vector<uint32_t>& vertId,
+                      const VertIdIndex&           vertIndex,
+                      std::vector<int32_t>&        remapId,
+                      std::vector<Tempest::Vec4>&  samples,
+                      size_t idOffset) {
+  const size_t indexSz = ((vertId.size()+3u)/4u)*4u;
+  remapId.assign(indexSz, int32_t(-1));
+
+  bool paddingMatched = false;
+  for(size_t r=0; r<a.vertices.size(); ++r) {
+    const uint32_t id  = a.vertices[r];
+    const int32_t  val = static_cast<int32_t>(r+idOffset);
+    if(id==uint32_t(-1)) {
+      if(vertIndex.padding && !paddingMatched) {
+        for(size_t i=0; i<vertId.size(); ++i) {
+          if(vertId[i]==uint32_t(-1) && remapId[i]==int32_t(-1))
+            remapId[i] = val;
+          }
+        paddingMatched = true;
+        }
+      continue;
+      }
+
+    if(vertIndex.dense) {
+      if(id<=vertIndex.maxId) {
+        const uint32_t beg = vertIndex.offsets[size_t(id)];
+        const uint32_t end = vertIndex.offsets[size_t(id)+1u];
+        if(beg<end && remapId[vertIndex.positions[beg]]==int32_t(-1)) {
+          for(uint32_t k=beg; k<end; ++k)
+            remapId[vertIndex.positions[k]] = val;
+          }
+        }
+      } else if(!vertIndex.sparse.empty()) {
+      auto it = std::lower_bound(vertIndex.sparse.begin(), vertIndex.sparse.end(), id,
+        [](const std::pair<uint32_t,uint32_t>& entry, uint32_t target) {
+          return entry.first<target;
+        });
+      if(it!=vertIndex.sparse.end() && it->first==id && remapId[it->second]==int32_t(-1)) {
+        for(; it!=vertIndex.sparse.end() && it->first==id; ++it)
+          remapId[it->second] = val;
+        }
+      }
+    }
 
   samples.resize(a.samples.size());
   for(size_t i=0; i<a.samples.size(); ++i) {
-    auto& s = a.samples[i];
-    samples[i] = Tempest::Vec4(s.x,s.y,s.z,0);
+    const auto& s = a.samples[i];
+    samples[i] = Tempest::Vec4(s.x,s.y,s.z,0.f);
+    }
   }
-}
 
 ProtoMesh::Morph ProtoMesh::mkAnimation(const asset::MorphAnimation& a) {
   Morph ret;

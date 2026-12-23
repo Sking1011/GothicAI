@@ -4,7 +4,7 @@
 //        SoundDefinitions::operator[] case-sensitivity, SoundFx short-name ("X", "AB") no underflow,
 //        path-traversal rejection in Resources::resolveContentFile.
 //      - Music: content/music/*.ogg & *.wav, content/music.d/*.json, data/music.json, MusicDefinitions,
-//        Resources::resolveMusicAsset, StreamMusicProvider (.ogg minivorbis + .wav PCM16), non-silent PCM,
+//        Resources::resolveMusicAsset, StreamMusicProvider (.opus, .ogg minivorbis + .wav PCM16), non-silent PCM,
 //        loop wrap (loopStartMs/loopEndMs), crossfade (IMMEDIATE/BEAT/MEASURE), headless GameMusic, zero dmusic.
 //      - VisualFX & Particles: content/vfx.d/*.json, content/particles.d/*.json, data/visualfx.json,
 //        data/particles.json, standalone Catalog-optional loading, omitted "base", texture + SFX + sub-VFX
@@ -1700,6 +1700,50 @@ void testStreamMusicProvider(const fs::path& oggPath,
                              const fs::path& scratchDir) {
   StreamMusicProvider provider(44100, 2);
 
+  // 100 ms of a synthetic 530 Hz mono sine, 48 kHz Ogg Opus with pre-skip and end padding.
+  {
+    static constexpr uint8_t tone[] = {
+    0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x28, 0xb5, 0x72, 0x01, 0x13, 0x4f, 0x70, 0x75, 0x73,
+    0x48, 0x65, 0x61, 0x64, 0x01, 0x01, 0x38, 0x01, 0x80, 0xbb, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4f,
+    0x67, 0x67, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x49, 0x95, 0xbe, 0x54, 0x01, 0x2e, 0x4f, 0x70, 0x75, 0x73, 0x54,
+    0x61, 0x67, 0x73, 0x06, 0x00, 0x00, 0x00, 0x66, 0x66, 0x6d, 0x70, 0x65, 0x67, 0x01, 0x00, 0x00,
+    0x00, 0x14, 0x00, 0x00, 0x00, 0x65, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x72, 0x3d, 0x4c, 0x61, 0x76,
+    0x63, 0x20, 0x6c, 0x69, 0x62, 0x6f, 0x70, 0x75, 0x73, 0x4f, 0x67, 0x67, 0x53, 0x00, 0x04, 0xf8,
+    0x13, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x2d,
+    0x69, 0x2e, 0xcc, 0x06, 0x33, 0x31, 0x26, 0x25, 0x27, 0x1c, 0x48, 0x82, 0x5a, 0xde, 0xe0, 0x79,
+    0x91, 0xd6, 0xdc, 0x20, 0x00, 0x71, 0x7c, 0x0f, 0xff, 0x63, 0x07, 0xef, 0x70, 0x0c, 0x04, 0x51,
+    0x29, 0x2f, 0xea, 0xcc, 0x56, 0xeb, 0xce, 0x59, 0x64, 0x1c, 0xd1, 0x3f, 0xa7, 0x07, 0x9c, 0x04,
+    0x03, 0x34, 0xf9, 0x6c, 0x7d, 0x31, 0xf6, 0x81, 0x7e, 0x2f, 0x4f, 0xc8, 0x60, 0x48, 0xa0, 0xb2,
+    0xbf, 0x0c, 0xee, 0x11, 0x31, 0xf5, 0x17, 0x63, 0x4a, 0x6c, 0x85, 0x94, 0xab, 0x16, 0xbe, 0x7c,
+    0xbc, 0x96, 0xb0, 0xfa, 0x77, 0x35, 0xa1, 0x00, 0xa9, 0x1d, 0x6d, 0xbe, 0x7f, 0x00, 0x10, 0xb1,
+    0x46, 0x79, 0x00, 0x15, 0xd8, 0x43, 0xc5, 0xfd, 0x84, 0xc4, 0x7b, 0xf9, 0x35, 0xac, 0x48, 0x9c,
+    0x1b, 0x91, 0xe4, 0x56, 0x7c, 0xc0, 0xd0, 0x05, 0xe2, 0xc8, 0x81, 0xe2, 0x76, 0x8a, 0xdb, 0x5f,
+    0xcc, 0xd2, 0x16, 0xe1, 0x6c, 0x78, 0x49, 0x9a, 0x45, 0x29, 0x87, 0x64, 0xc2, 0x44, 0x6a, 0xfc,
+    0xa8, 0x46, 0xf0, 0xfe, 0x48, 0x9c, 0x1b, 0x91, 0xe4, 0x56, 0x7c, 0xc0, 0xd0, 0x06, 0x5d, 0x1b,
+    0xea, 0x72, 0xdf, 0xd7, 0x79, 0x41, 0x31, 0x35, 0x7e, 0x8e, 0xe2, 0x81, 0xef, 0x00, 0x65, 0x2b,
+    0x95, 0xa3, 0xdf, 0xcd, 0x50, 0xac, 0x82, 0xda, 0xee, 0x48, 0x9c, 0x1b, 0x91, 0xd8, 0x87, 0xb7,
+    0x56, 0x70, 0xb0, 0xbf, 0x84, 0x47, 0x62, 0xbf, 0xde, 0x2f, 0xbb, 0x42, 0x72, 0x34, 0x13, 0x6c,
+    0xdd, 0xd3, 0x6e, 0x2e, 0xe5, 0x4d, 0xbe, 0x77, 0x60, 0x98, 0x5b, 0x93, 0x49, 0x43, 0x8c, 0x40,
+    0x48, 0x06, 0x17, 0xf7, 0x3a, 0x2f, 0x09, 0x1b, 0xca, 0x91, 0xa2, 0x11, 0x1e, 0x83, 0x61, 0x1b,
+    0x58, 0x3a, 0xf4, 0x90, 0xf0, 0xc3, 0x17, 0x1a, 0xcd, 0xec, 0x5c, 0xc0,
+    };
+    const auto path = scratchDir / "short.opus";
+    writeBinaryFile(path, tone, sizeof(tone));
+    StreamMusicProvider opus(44100, 2);
+    std::vector<int16_t> audio(4410u * 2u);
+    CHECK(opus.playFile(path, 1.f, false, Def::MusicTransitionType::IMMEDIATE, 0, 0));
+    opus.renderSound(audio.data(), 4410);
+    CHECK(std::any_of(audio.end()-200, audio.end(), [](auto s){ return std::abs(int(s)) > 100; }));
+    opus.renderSound(audio.data(), 4410);
+    CHECK(std::all_of(audio.begin(), audio.end(), [](auto s){ return s == 0; }));
+    CHECK(opus.playFile(path, 1.f, true, Def::MusicTransitionType::IMMEDIATE, 20, 70));
+    opus.renderSound(audio.data(), 4410);
+    opus.renderSound(audio.data(), 4410);
+    CHECK(std::any_of(audio.end()-200, audio.end(), [](auto s){ return std::abs(int(s)) > 100; }));
+    }
+
   // 0. Malformed WAV bounds regression: 84-byte WAV with huge fmt/data chunkSize must reject cleanly without OOM/crash
   {
     const fs::path badFmt1 = scratchDir / "bad_fmt_7ffffff0.wav";
@@ -1808,7 +1852,29 @@ void testStreamMusicProvider(const fs::path& oggPath,
     CHECK(followPeak    >= 6500 && followPeak    <= 9500);
   }
 
-  std::cout << "PASS: StreamMusicProvider (.ogg minivorbis, .wav PCM16, loop wrap, IMMEDIATE/BEAT/MEASURE crossfade)\n";
+  // The startup cue ends three frames into a block. Only the final area
+  // request may follow, starting at its first sample without a crossfade.
+  {
+    const auto intro = scratchDir / "startup.wav";
+    const auto area  = scratchDir / "area.wav";
+    writeSegmentedWav16(intro, 44100, 2, {{7, 11025., 6000}});
+    writeSegmentedWav16(area, 44100, 2, {{2, 0., 0}, {8, 11025., 9000}});
+    StreamMusicProvider music;
+    music.playStartup(intro);
+    CHECK(music.playFile(wavPath));
+    music.renderSound(pcm.data(), 4);
+    CHECK(pcm[2]==6000 && pcm[6]==-6000);
+    music.setEnabled(false);
+    music.renderSound(pcm.data(), 4);
+    CHECK(std::all_of(pcm.begin(), pcm.begin()+8, [](int16_t s) { return s==0; }));
+    music.setEnabled(true);
+    CHECK(music.playFile(area));
+    music.renderSound(pcm.data(), 8);
+    CHECK(pcm[2]==6000 && pcm[4]!=0);
+    CHECK(pcm[6]==0 && pcm[8]==0 && pcm[12]==-9000 && pcm[13]==-9000);
+  }
+
+  std::cout << "PASS: StreamMusicProvider (.opus, .ogg minivorbis, .wav PCM16, startup, loop wrap, IMMEDIATE/BEAT/MEASURE crossfade)\n";
   }
 
 void verifyLoadedOverlayDefinitions(Gothic& gothic,
@@ -2177,6 +2243,18 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
   writeTextFile(modBDir / "mod.json",
                 R"({"id":"mod_b","version":"1.0.0","sdk_api":"^4.0","dependencies":["mod_a"],"state_schema":1})");
   writeOverlayAssetFixture(repoRoot, modBDir, false);
+  writeTextFile(modBDir / "content" / "music.d" / "03_road.json", R"({
+    "themes": {
+      "PATH_DAY_STD": {"file":"shared_theme.wav"},
+      "PATH_NGT_STD": {"file":"theme_b.wav","vol":0,"transSubType":"IMMEDIATE"},
+      "PATH_DAY_THR": {"file":"theme_b.wav"},
+      "PATH_NGT_THR": {"file":"theme_b.wav"},
+      "PATH_DAY_FGT": {"file":"theme_b.wav"},
+      "PATH_NGT_FGT": {"file":"theme_b.wav"}
+    },
+    "areas": [{"world":"test.zen","tag":"path","min":[-50,0,20],"max":[50,100,70]}],
+    "phraseEndsMs": {"shared_theme.wav":[1000],"theme_b.wav":[900]}
+  })");
   // Same-file theme asset for StreamMusicProvider::playTheme {0, 0} fast-path verification
   writeSegmentedWav16(modBDir / "content" / "music" / "same_file_theme.wav", 44100u, 2u, {
     { 11025u,   0.0,     0 },
@@ -2447,6 +2525,33 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
     CHECK(updatedInPlace);
     const int32_t sustainPeak = peakInChunk(4096u);
     CHECK(sustainPeak >= 6500 && sustainPeak <= 9500);
+
+    // At 44.1 kHz a quiet night track must wait for the 1 s daytime cadence.
+    const auto& defs = Gothic::musicDef();
+    CHECK(defs.areas().size()==1u && defs.areas().front().tag=="PATH" && defs.areas().front().world=="TEST.ZEN");
+    const auto* day = defs["PATH_DAY_STD"];
+    const auto* night = defs["PATH_NGT_STD"];
+    CHECK(day!=nullptr && night!=nullptr);
+    if(day==nullptr || night==nullptr)
+      return;
+    StreamMusicProvider path(44100u, 2u);
+    path.playTheme(*day, GameMusic::Day);
+    auto audible = [&]() {
+      path.renderSound(buf.data(),441u);
+      return std::any_of(buf.begin(),buf.begin()+882,[](int16_t v) { return v!=0; });
+      };
+    for(int attempt=0; attempt<200 && !audible(); ++attempt)
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    path.playTheme(*night, GameMusic::Ngt);
+    for(int i=0; i<98; ++i) {
+      CHECK(audible());
+      if(i<15)
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+      }
+    bool quiet = false;
+    for(int i=0; i<10 && !quiet; ++i)
+      quiet = !audible();
+    CHECK(quiet);
   }
 
   std::cout << "PASS: Standalone mode (zero G2 files: SFX, music, VFX, particles, cameras, FightAi, fonts, video, anim overrides)\n";

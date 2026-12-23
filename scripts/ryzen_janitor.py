@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import fnmatch
 import io
 import json
@@ -270,6 +269,8 @@ class Janitor:
 
     @contextlib.contextmanager
     def lock_file(self, path):
+        import fcntl
+
         # Do not unlink lock files: a game may be waiting on the same inode.
         if self.dry_run and not path.exists() and not path.is_symlink():
             yield
@@ -532,6 +533,8 @@ class Janitor:
         return int(bool(self.summary["errors"]))
 
     def run(self):
+        import fcntl
+
         try:
             # A directory flock is our private lock, requiring no writes in dry-run.
             with contextlib.ExitStack() as resources:

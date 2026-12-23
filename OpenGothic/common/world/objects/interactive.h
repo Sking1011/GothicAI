@@ -211,4 +211,6 @@ class Interactive : public PlacedObject, public AnimationSound, public Animation
     modkit::EntityId    entId{};
     mutable std::atomic<uint32_t> cachedStateMask{uint32_t(-1)};
   friend class WorldObjects;
+  friend struct WorldMobsiIdContract;
+  friend struct MobReservationsContract;
   };

@@ -14,7 +14,7 @@ from gothic_ai.crimes import Crimes
 from gothic_ai.game import GameDisconnected, GameError
 from gothic_ai.memory import MemoryStore
 from gothic_ai.npc_crimes import NpcCrimes
-from gothic_ai.npc_far import FarWorld, _combatant
+from gothic_ai.npc_far import MEET_CM, SIMULATION_CM, VIEW_SECONDS, FarWorld, _combatant
 from gothic_ai.npc_far_fight import TIME_LIMIT_S, Coefficients, Combatant, Parts, _duel, hit_damage, resolve
 from gothic_ai.protocol import NpcRoster, NpcView, Session, Snapshot
 from gothic_ai.social import Social
@@ -80,10 +80,13 @@ class FarLink(NpcLink):
         self.down: set[str] = set()
         self.hp: dict[str, int] = {}
         self.readback_error: Exception | None = None
+        self.state_error: Exception | None = None
 
     async def story_state(self, **args: Any) -> dict[str, Any]:
         self.queries.append(args["npcs"])
-        return {"npcs": {n: self.runtime[n] for n in args["npcs"] if n in self.runtime}}
+        if self.state_error is not None:
+            raise self.state_error
+        return {"npcs": {n: dict(self.runtime[n]) for n in args["npcs"] if n in self.runtime}}
 
     async def snapshot(self, npc: str, *, fresh: bool = False) -> Snapshot:
         self.snapshot_queries.append((npc, fresh))
@@ -245,6 +248,9 @@ async def test_distant_body_still_respects_activity_and_storyguard(world, blocke
 
 
 async def test_meeting_requires_current_routine_place_and_both_outside_simulation(world):
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    world.link.runtime[OWNER]["pos"] = [11000, 0, 0]
+    await world.far.refresh(0)
     assert await world.far.meeting(THIEF, OWNER, 0)
     world.will.rumors.social = Social([
         person(THIEF, 10000), person(OWNER, 20000, waypoint="OTHER"),
@@ -261,6 +267,270 @@ async def test_trade_tie_alone_is_not_a_physical_meeting(world):
     social.tie(THIEF, OWNER).deals.append("SHARED_QUEST")
     world.will.rumors.social = social
     assert not await world.far.meeting(THIEF, OWNER, 0)
+
+
+@pytest.mark.parametrize("via,owner_x,expected", [
+    ("waypoint", 10000 + MEET_CM, True),
+    ("waypoint", 10000 + MEET_CM + 1, False),
+    ("tie", 10000 + MEET_CM, True),
+    ("tie", 10000 + MEET_CM + 1, False),
+])
+async def test_meeting_enforces_engine_distance_boundary_and_rejects_self_meeting(
+    world, via, owner_x, expected,
+):
+    if via == "tie":
+        world.will.rumors.social = Social([
+            person(THIEF, 10000, waypoint="FARM_A"),
+            person(OWNER, 12000, waypoint="FARM_B"),
+        ])
+    world.link.runtime[OWNER]["pos"] = [owner_x, 0, 0]
+    await world.far.refresh(0)
+    assert await world.far.meeting(THIEF, OWNER, 0) is expected
+    assert not await world.far.meeting(THIEF, THIEF, 0)
+
+
+@pytest.mark.parametrize("thief_x,expected", [
+    (None, True),
+    (13000, True),
+    (9000, True),
+    (8499, False),
+    (13501, False),
+])
+async def test_meeting_routine_fallback_for_both_and_mixed_engine_positions(world, thief_x, expected):
+    world.will.rumors.social = Social([
+        person(THIEF, 10000, waypoint="FARM_A"),
+        person(OWNER, 12000, waypoint="FARM_B"),
+    ])
+    world.link.runtime[OWNER] = {"state": "alive"}
+    if thief_x is None:
+        world.link.runtime[THIEF] = {"state": "alive"}
+    else:
+        world.link.runtime[THIEF]["pos"] = [thief_x, 0, 0]
+    await world.far.refresh(0)
+    assert await world.far.meeting(THIEF, OWNER, 0) is expected
+
+
+async def test_meeting_rejects_missing_routine_pos_and_unknown_hero(world):
+    world.will.rumors.social = Social([
+        person(THIEF, 10000),
+        {"npc": OWNER, "name": OWNER, "guild": 12, "routine": [
+            {"start": 0, "end": 0, "state": "ZS_STAND", "waypoint": "FARM"},
+        ]},
+    ])
+    world.link.runtime[OWNER] = {"state": "alive"}
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+    world.will.rumors.social = Social([person(THIEF, 10000), person(OWNER, 10000)])
+    world.link.runtime[OWNER] = {"state": "alive", "pos": [10000, 0, 0]}
+    world.link.runtime.pop("PC_HERO")
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+
+async def test_meeting_rejects_disconnected_areas_and_world_metadata_mismatch(world):
+    social = Social([
+        person(THIEF, 10000, waypoint="FARM"),
+        person(OWNER, 20000, waypoint="OTHER"),
+    ])
+    social.tie(THIEF, OWNER).deals.append("SHARED_QUEST")
+    world.will.rumors.social = social
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER]["pos"] = [10000, 0, 0]
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+    world.will.rumors.social = Social([
+        person(THIEF, 10000, waypoint="FARM"),
+        person(OWNER, 10000, guild=9, waypoint="OTHER"),
+    ])
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+    def make_snapshot(npc: str, world_name: str) -> Snapshot:
+        return Snapshot.model_validate({
+            "type": "snapshot", "t": 1,
+            "world": {"name": world_name, "day": 0, "hour": 8, "minute": 0},
+            "npc": {"id": npc, "name": npc, "pos": [SIMULATION_CM + 7000, 0, 0], "rot": 0,
+                    "hp": 100, "hp_max": 100, "busy": False},
+            "player": {"name": "Герой", "pos": [0, 0, 0], "distance": SIMULATION_CM + 7000},
+        })
+
+    world.will.rumors.social = Social([person(THIEF, 10000), person(OWNER, 10000)])
+    world.link.world = "NEWWORLD"
+    world.link.runtime.pop("PC_HERO")
+    world.link.runtime[THIEF] = {"state": "alive"}
+    world.link.snapshots[THIEF] = make_snapshot(THIEF, "OLDWORLD")
+    await world.far.refresh(0)
+    assert world.far._hero is None
+    assert not await world.far.far(THIEF, 0)
+
+    world.link.world = None
+    world.link.runtime["PC_HERO"] = {"state": "alive", "pos": [0, 0, 0]}
+    world.link.runtime[OWNER] = {"state": "alive"}
+    world.link.snapshots[THIEF] = make_snapshot(THIEF, "NEWWORLD")
+    world.link.snapshots[OWNER] = make_snapshot(OWNER, "OLDWORLD")
+    await world.far.refresh(0)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+
+
+async def test_far_cache_expires_after_view_seconds(world):
+    clock = SimpleNamespace(t=100.0)
+    world.will.clock = lambda: clock.t
+    world.far = FarWorld(world.will)
+    world.link.runtime[OWNER]["pos"] = [11000, 0, 0]
+    assert await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 1
+    world.link.runtime[OWNER]["pos"] = [14000, 0, 0]
+    clock.t += VIEW_SECONDS
+    assert await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 1
+    clock.t += 0.01
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+
+async def test_meeting_reacquires_positions_when_snapshot_exceeds_view_seconds(world, monkeypatch):
+    moments = SimpleNamespace(now=100.0)
+    world.will.clock = lambda: moments.now
+    world.far = FarWorld(world.will)
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER] = {"state": "alive"}
+    world.link.snapshots[OWNER] = Snapshot.model_validate({
+        "type": "snapshot", "t": 1,
+        "world": {"name": "WORLD", "day": 0, "hour": 8, "minute": 0},
+        "npc": {"id": OWNER, "name": OWNER, "pos": [10500, 0, 0], "rot": 0,
+                "hp": 100, "hp_max": 100, "busy": False},
+        "player": {"name": "Герой", "pos": [0, 0, 0], "distance": 10500},
+    })
+    original_snapshot = world.link.snapshot
+
+    async def slow_first_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        world.link.runtime[THIEF]["pos"] = [13000, 0, 0]
+        world.link.runtime[OWNER] = {"state": "alive", "pos": [10500, 0, 0]}
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", slow_first_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+    world.far = FarWorld(world.will)
+    world.link.queries.clear()
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER] = {"state": "alive"}
+
+    async def always_slow_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", always_slow_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert 1 <= len(world.link.queries) <= 2
+
+
+async def test_refresh_reacquires_batch_when_hero_snapshot_fallback_exceeds_view_seconds(
+    world, monkeypatch,
+):
+    moments = SimpleNamespace(now=100.0)
+    world.will.clock = lambda: moments.now
+    world.far = FarWorld(world.will)
+
+    def make_snapshot(npc: str, x: int) -> Snapshot:
+        return Snapshot.model_validate({
+            "type": "snapshot", "t": 1,
+            "world": {"name": "WORLD", "day": 0, "hour": 8, "minute": 0},
+            "npc": {"id": npc, "name": npc, "pos": [x, 0, 0], "rot": 0,
+                    "hp": 100, "hp_max": 100, "busy": False},
+            "player": {"name": "Герой", "pos": [0, 0, 0], "distance": x},
+        })
+
+    world.link.runtime.pop("PC_HERO")
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER]["pos"] = [10500, 0, 0]
+    world.link.snapshots[OWNER] = make_snapshot(OWNER, 10500)
+    world.link.snapshots[THIEF] = make_snapshot(THIEF, 10000)
+    original_snapshot = world.link.snapshot
+
+    async def slow_first_hero_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        world.link.runtime[OWNER]["pos"] = [13000, 0, 0]
+        world.link.runtime["PC_HERO"] = {"state": "alive", "pos": [0, 0, 0]}
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", slow_first_hero_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+    world.far = FarWorld(world.will)
+    world.link.queries.clear()
+    world.link.runtime.pop("PC_HERO")
+    world.link.runtime[THIEF]["pos"] = [10000, 0, 0]
+    world.link.runtime[OWNER]["pos"] = [10500, 0, 0]
+
+    async def always_slow_hero_snapshot(npc: str, *, fresh: bool = False) -> Snapshot:
+        moments.now += 4.0
+        return await original_snapshot(npc, fresh=fresh)
+
+    monkeypatch.setattr(world.link, "snapshot", always_slow_hero_snapshot)
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+
+@pytest.mark.parametrize("error", [GameError("unavailable"), TimeoutError(), ConnectionError()])
+async def test_failed_story_state_blocks_meeting_without_retry_storm(world, error):
+    clock = SimpleNamespace(t=100.0)
+    world.will.clock = lambda: clock.t
+    world.far = FarWorld(world.will)
+    world.link.runtime[OWNER]["pos"] = [11000, 0, 0]
+    world.link.state_error = error
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert not await world.far.far(THIEF, 0)
+    assert await world.far.position(THIEF, 0) is None
+    clock.t += VIEW_SECONDS
+    assert not await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 1
+    world.link.state_error = None
+    clock.t += 0.01
+    assert await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 2
+
+
+async def test_world_generation_reset_and_stale_roster_isolation(world):
+    world.link.runtime[OWNER]["pos"] = [11000, 0, 0]
+    assert await world.far.meeting(THIEF, OWNER, 0)
+    world.link.runtime[THIEF]["state"] = "dead"
+    await world.far.refresh(0)
+    assert not world.far.free(THIEF)
+
+    world.link.world_generation = 1
+    assert world.far.free(THIEF)
+    world.link.runtime[THIEF]["state"] = "alive"
+    assert await world.far.meeting(THIEF, OWNER, 0)
+    assert len(world.link.queries) == 3
+
+    world.far.reset()
+    assert world.far._key is None and world.far._refreshed_at is None and not world.far._refresh_ok
+    assert world.far._hero is None and world.far._runtime == {} and world.far._positions == {}
+
+    world.link.receive(NpcRoster(type="npc_roster", t=0, npcs=[{
+        "id": THIEF, "name": THIEF, "guild": 12, "distance": 500,
+        "state": "ZS_STAND", "activity": "fight",
+    }]))
+    world.will._stale_roster = {THIEF}
+    assert world.far.free(THIEF)
+    world.link.runtime.clear()
+    world.link.snapshots[THIEF] = Snapshot.model_validate({
+        "type": "snapshot", "t": 1,
+        "world": {"name": "WORLD", "day": 0, "hour": 8, "minute": 0},
+        "npc": {"id": THIEF, "name": THIEF, "pos": [10000, 0, 0], "rot": 0,
+                "hp": 100, "hp_max": 100, "busy": False},
+        "player": {"name": "Герой", "pos": [0, 0, 0], "distance": 10000},
+    })
+    await world.far.refresh(0)
+    assert world.link.snapshot_queries == [] and world.far._hero is None
 
 
 async def test_witnesses_are_humans_awake_within_their_own_native_theft_range(world):

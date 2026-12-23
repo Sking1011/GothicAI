@@ -88,7 +88,8 @@ function(engine_link_map_check target layers)
     # /MAP lists public symbols only. Full /VERBOSE records archive extraction before
     # /OPT:REF and /OPT:ICF remove/fold COMDATs, including objects absent from /MAP.
     # /VERBOSE:LIB only lists searched libraries on current MSVC.
-    # Incremental links omit unchanged archive members from the extraction log.
+    # An incremental relink can reuse .ilk state without emitting the Loaded
+    # records checked below. Keep incremental compilation, but relink fully.
     target_link_options(${target} PRIVATE /VERBOSE /INCREMENTAL:NO)
     # RULE_LAUNCH_LINK does not promise generator expressions on CMake 3.20.
     set(map "${CMAKE_CURRENT_BINARY_DIR}/${target}-${CMAKE_BUILD_TYPE}.map.link.log")

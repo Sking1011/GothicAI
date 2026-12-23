@@ -23,7 +23,10 @@ const frame = props.wide
     <!-- the glow is blurred by 56 px: a small copy looks the same -->
     <SitePicture v-if="poster" class="glow" single :src="poster" :width="frame.width" :height="frame.height" :widths="[120]" aria-hidden="true" loading="lazy" decoding="async" />
     <button v-if="youtube" type="button" class="yt" :data-id="youtube" :aria-label="label"><SitePicture v-if="poster" :src="poster" v-bind="frame" :alt="alt" decoding="async" /><span class="play" aria-hidden="true" /></button>
-    <video v-else-if="loop" class="loop" muted loop playsinline preload="none" :poster="still || undefined" :aria-label="alt" :width="frame.width" :height="frame.height"><source :data-src="loop" type="video/mp4"></video>
+    <template v-else-if="loop">
+      <img v-if="still" class="loop-still" :src="still" :alt="alt" :width="frame.width" :height="frame.height" loading="lazy" decoding="async">
+      <video class="loop" muted loop playsinline preload="none" :aria-label="alt" :width="frame.width" :height="frame.height"><source :data-src="loop" type="video/mp4"></video>
+    </template>
     <SitePicture v-else :src="poster" single v-bind="frame" :alt="alt" decoding="async" />
   </div>
 </template>

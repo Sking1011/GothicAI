@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <type_traits>
 #include <typeinfo>
 #include <unordered_map>
@@ -24,18 +25,30 @@ using Json = rapidjson::Value;
 using gothicglb::jsonString;
 namespace fs = std::filesystem;
 
-[[noreturn]] void fail(const std::string& reason) {
-  throw std::runtime_error("world data: "+reason);
+[[noreturn]] void fail(std::string_view reason) {
+  throw std::runtime_error(std::string("world data: ").append(reason));
   }
+void require(bool ok, const char* reason) { if(!ok) fail(reason); }
 void require(bool ok, const std::string& reason) { if(!ok) fail(reason); }
 const Json& member(const Json& obj, const char* name) {
-  require(obj.IsObject() && obj.HasMember(name),std::string("missing field ")+name);
-  return obj[name];
+  if(!obj.IsObject())
+    fail(std::string("missing field ")+name);
+  const auto it = obj.FindMember(name);
+  if(it==obj.MemberEnd())
+    fail(std::string("missing field ")+name);
+  return it->value;
   }
 void array(const Json& v) { require(v.IsArray(),"expected array"); }
 void array(const Json& v, size_t count) {
   array(v);
-  require(v.Size()==count,"expected array of "+std::to_string(count)+" elements");
+  if(v.Size()!=count)
+    fail("expected array of "+std::to_string(count)+" elements");
+  }
+bool isAscii(std::string_view sv) {
+  for(const char ch : sv)
+    if(static_cast<unsigned char>(ch)>=0x80u)
+      return false;
+  return true;
   }
 std::string floatJson(float v) {
   require(std::isfinite(v),"non-finite float");
@@ -557,24 +570,43 @@ template<class IO> void fields(IO& io, BspSector& v) {
 
 template<class IO> void fields(IO& io, WayNet& v) {
   io("points",v.points);
-  std::vector<std::array<uint32_t,2>> edges;
-  if constexpr(!IO::reading) {
+  if constexpr(IO::reading) {
+    bool oob = false;
+    try {
+      const auto& edgesJson = member(io.in,"edges");
+      array(edgesJson);
+      v.edges.reserve(v.edges.size()+size_t(edgesJson.Size()));
+      for(const auto& elem : edgesJson.GetArray()) {
+        array(elem,2);
+        uint32_t a = 0, b = 0;
+        io.value(elem[0u],a);
+        io.value(elem[1u],b);
+        if(a<v.points.size() && b<v.points.size() && !oob)
+          v.edges.emplace_back(v.points[a],v.points[b]);
+        else
+          oob = true;
+        }
+      }
+    catch(const std::exception& e) {
+      fail(std::string("edges: ")+e.what());
+      }
+    require(!oob,"waypoint edge outside points");
+    } else {
     std::unordered_map<const WayPoint*,uint32_t> indices;
+    indices.reserve(v.points.size());
     for(size_t i=0;i<v.points.size();++i) {
       require(v.points[i]!=nullptr,"null waypoint");
       indices.emplace(v.points[i].get(),uint32_t(i));
       }
+    std::vector<std::array<uint32_t,2>> edges;
+    edges.reserve(v.edges.size());
     for(const auto& e:v.edges) {
-      require(indices.count(e.first.get()) && indices.count(e.second.get()),"waypoint edge outside points");
-      edges.push_back({indices.at(e.first.get()),indices.at(e.second.get())});
+      const auto a = indices.find(e.first.get());
+      const auto b = indices.find(e.second.get());
+      require(a!=indices.end() && b!=indices.end(),"waypoint edge outside points");
+      edges.push_back({a->second,b->second});
       }
-    }
-  io("edges",edges);
-  if constexpr(IO::reading) {
-    for(const auto& e:edges) {
-      require(e[0]<v.points.size() && e[1]<v.points.size(),"waypoint edge outside points");
-      v.edges.emplace_back(v.points[e[0]],v.points[e[1]]);
-      }
+    io("edges",edges);
     }
   }
 
@@ -598,7 +630,7 @@ template<class IO> void objectFields(IO& io, Object& v) {
   switch(v.get_object_type()) {
 #define VISIT(tag,cpp) case ObjectType::tag: { \
     auto* typed=dynamic_cast<cpp*>(&v); \
-    require(typed!=nullptr,std::string("class/type mismatch: ")+#tag); \
+    if(typed==nullptr) fail(std::string("class/type mismatch: ")+#tag); \
     fields(io,*typed); return; }
     WORLD_DATA_OBJECTS(VISIT)
 #undef VISIT
@@ -614,16 +646,54 @@ std::string className(Object& v) {
     if(value==v.get_object_type()) return name;
   fail(std::string("unknown archive class ")+typeid(v).name());
   }
-std::shared_ptr<Object> makeObject(const std::string& name) {
+std::shared_ptr<Object> makeObject(std::string_view name) {
 #define MAKE(tag,cpp) if(name==#tag) return std::make_shared<cpp>();
   WORLD_DATA_OBJECTS(MAKE)
 #undef MAKE
   if(name=="Visual") return std::make_shared<Visual>();
-  fail("unknown archive class "+name);
+  fail("unknown archive class "+std::string(name));
   }
 
 struct WriteContext { std::unordered_map<const Object*,uint64_t> objects; };
-struct ReadContext { std::unordered_map<uint64_t,std::shared_ptr<Object>> objects; bool legacySubtitles = false; };
+struct ReadContext {
+  static constexpr uint64_t kMaxDenseObjectId = uint64_t(1) << 20;
+  static constexpr uint64_t kMinDenseWindow   = 1024;
+  std::vector<std::shared_ptr<Object>> denseObjects;
+  std::unordered_map<uint64_t,std::shared_ptr<Object>> sparseObjects;
+  bool legacySubtitles = false;
+
+  std::shared_ptr<Object> findObject(uint64_t id) const {
+    if(id<denseObjects.size()) {
+      if(const auto& slot = denseObjects[static_cast<size_t>(id)]; slot!=nullptr)
+        return slot;
+      }
+    if(!sparseObjects.empty()) {
+      if(const auto it = sparseObjects.find(id); it!=sparseObjects.end())
+        return it->second;
+      }
+    fail("unresolved object reference "+std::to_string(id));
+    }
+
+  void insertObject(uint64_t id, const std::shared_ptr<Object>& p) {
+    if(id<denseObjects.size() && denseObjects[static_cast<size_t>(id)]!=nullptr)
+      fail("duplicate object_id "+std::to_string(id));
+    if(!sparseObjects.empty() && sparseObjects.find(id)!=sparseObjects.end())
+      fail("duplicate object_id "+std::to_string(id));
+
+    const uint64_t denseLimit = std::max<uint64_t>(uint64_t(denseObjects.size())*2u,kMinDenseWindow);
+    if(id<kMaxDenseObjectId && id<=denseLimit) {
+      if(id==denseObjects.size()) {
+        denseObjects.push_back(p);
+        } else {
+        if(id>=denseObjects.size())
+          denseObjects.resize(static_cast<size_t>(id)+1u);
+        denseObjects[static_cast<size_t>(id)] = p;
+        }
+      } else {
+      sparseObjects.emplace(id,p);
+      }
+    }
+  };
 
 struct JsonWriter {
   static constexpr bool reading = false;
@@ -747,6 +817,11 @@ struct JsonReader {
     }
   void value(const Json& j, std::string& v) {
     require(j.IsString(),"expected string");
+    const std::string_view sv(j.GetString(),j.GetStringLength());
+    if(isAscii(sv)) {
+      v.assign(sv);
+      return;
+      }
     v=gothicglb::jsonToString(j,"string");
     }
   template<class T> void value(const Json& j, std::vector<T>& v) {
@@ -779,15 +854,19 @@ struct JsonReader {
     require(j.IsObject(),"expected archive object");
     std::shared_ptr<Object> p;
     uint64_t id;
-    if(j.HasMember("ref")) {
-      value(j["ref"],id);
-      require(context.objects.count(id)!=0,"unresolved object reference "+std::to_string(id));
-      p=context.objects.at(id);
+    if(const auto refIt = j.FindMember("ref"); refIt!=j.MemberEnd()) {
+      value(refIt->value,id);
+      p=context.findObject(id);
       } else {
       value(member(j,"object_id"),id);
-      std::string name; value(member(j,"class"),name);
-      p=makeObject(name);
-      require(context.objects.emplace(id,p).second,"duplicate object_id "+std::to_string(id));
+      const auto& classVal = member(j,"class");
+      require(classVal.IsString(),"expected string");
+      const std::string_view rawClass(classVal.GetString(),classVal.GetStringLength());
+      if(isAscii(rawClass))
+        p=makeObject(rawClass);
+      else
+        p=makeObject(gothicglb::jsonToString(classVal,"string"));
+      context.insertObject(id,p);
       JsonReader reader{context,j}; objectFields(reader,*p);
       }
     v=std::dynamic_pointer_cast<T>(p);
@@ -819,12 +898,19 @@ rapidjson::Document document(const std::vector<uint8_t>& bytes, const std::strin
   rapidjson::Document d;
   d.Parse<rapidjson::kParseFullPrecisionFlag|rapidjson::kParseValidateEncodingFlag>(
       reinterpret_cast<const char*>(bytes.data()),bytes.size());
-  require(!d.HasParseError(),what+": JSON error at "+std::to_string(d.GetErrorOffset())+
-          ": "+rapidjson::GetParseError_En(d.GetParseError()));
-  require(d.IsObject(),what+": expected object");
+  if(d.HasParseError())
+    fail(what+": JSON error at "+std::to_string(d.GetErrorOffset())+": "+rapidjson::GetParseError_En(d.GetParseError()));
+  if(!d.IsObject())
+    fail(what+": expected object");
   const auto& version=member(d,"format");
-  require(version.IsInt() && (version.GetInt()==1 || (version.GetInt()==2 && d.HasMember("kind") &&
-          d["kind"]=="cutscene_library")),what+": unsupported format");
+  const bool supportedVersion = version.IsInt() &&
+    (version.GetInt()==1 || [&]() {
+      if(version.GetInt()!=2) return false;
+      const auto kindIt = d.FindMember("kind");
+      return kindIt!=d.MemberEnd() && kindIt->value=="cutscene_library";
+      }());
+  if(!supportedVersion)
+    fail(what+": unsupported format");
   return d;
   }
 rapidjson::Document document(const fs::path& path) {
@@ -996,6 +1082,7 @@ void readBsp(BspTree& bsp, const fs::path& file) {
     }
   const auto leaves=u32();
   require(leaves==(bytes.size()-at)/4 && at+uint64_t(leaves)*4==bytes.size(),"bsp.bin: invalid leaf count or trailing bytes");
+  bsp.leaf_node_indices.reserve(bsp.leaf_node_indices.size()+size_t(leaves));
   for(uint32_t i=0;i<leaves;++i) {
     const auto n=u32();
     require(n<count && bsp.nodes[n].is_leaf(),"bsp.bin: leaf reference is not a leaf node");
@@ -1065,6 +1152,7 @@ Data read(const fs::path& dir, const fs::path& overrideDir) {
   WorldChunkSource source; r("source",source); sameSource(d.source,source);
   r("name",d.name); r("bbox",d.bbox); r("mode",d.bsp.mode);
   const auto& sectors=member(doc,"sectors"); array(sectors);
+  d.bsp.sectors.reserve(d.bsp.sectors.size()+size_t(sectors.Size()));
   for(const auto& j:sectors.GetArray()) {
     JsonReader sector{ctx,j};
     fields(sector,d.bsp.sectors.emplace_back());
@@ -1076,7 +1164,8 @@ Data read(const fs::path& dir, const fs::path& overrideDir) {
   d.rooms=readRooms(dir/"rooms.bin",d.bsp.sectors.size());
   for(const auto& sector:d.bsp.sectors)
     for(const auto leaf:sector.node_indices)
-      require(leaf<d.bsp.leaf_node_indices.size(),"sector "+sector.name+": leaf index out of range");
+      if(!(leaf<d.bsp.leaf_node_indices.size()))
+        fail("sector "+sector.name+": leaf index out of range");
   return d;
   }
 
@@ -1166,7 +1255,7 @@ void writeZen(const ZenFile& data, const fs::path& file) {
     } else if(d.kind=="cutscene_library") {
     w("blocks",d.blocks);
     } else {
-    require(d.kind=="light_presets","unknown ZEN kind "+d.kind);
+    if(d.kind!="light_presets") fail("unknown ZEN kind "+d.kind);
     w("light_presets",d.light_presets);
     }
   fs::create_directories(file.parent_path());
@@ -1202,7 +1291,7 @@ ZenFile parseZen(const std::vector<uint8_t>& bytes, const std::string& what) {
     r("blocks",d.blocks);
     for(const auto& block:d.blocks) require(block!=nullptr,"null cutscene library root");
     } else {
-    require(d.kind=="light_presets","unknown ZEN kind "+d.kind);
+    if(d.kind!="light_presets") fail("unknown ZEN kind "+d.kind);
     r("light_presets",d.light_presets);
     }
   return d;

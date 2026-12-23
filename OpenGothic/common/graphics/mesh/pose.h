@@ -210,7 +210,11 @@ class Pose final {
     bool               hasRagdollPose() const;
     bool               isRagdollBlending() const;
     bool               hasRagdollStateAllocated() const { return bool(ragdoll); }
+    bool               hasBlendAllocated() const noexcept { return bool(blend); }
+    bool               isBlendPrepared() const noexcept { return blend.prepared; }
     size_t             boneSlabBytes() const { return bones.byteSize(); }
+    size_t             blendSlabBytes() const noexcept { return blend ? blend->slabBytes() : 0; }
+    size_t             blendOffsetCapacity() const noexcept { return blend ? blend->offsetCapacity() : 0; }
     void               saveRagdollRecovery(SaveArchive& fout) const;
     void               loadRagdollRecovery(SaveArchive& fin);
     void               setAnimRotate(const AnimationSolver &solver, WalkBit walkMode, uint64_t tickCount, WeaponState fightMode, AnimationSolver::TurnType turn, int dir);
@@ -234,7 +238,7 @@ class Pose final {
       AnimBlend::Probe blend;
       };
     void               probe(Probe& p);
-    void               setBlendLog(bool l) { blend.setLog(l); }
+    void               setBlendLog(bool l) { blend.log = l; if(blend) blend->setLog(l); }
     static Probe       playerProbe;   // filled every frame for the hero, on the test bench
     static Probe       subjectProbe;  // and for the npc the test bench watches
     static const void* probeNpc;
@@ -250,6 +254,8 @@ class Pose final {
       BodyState state = BS_NONE;
       };
     auto               combatLayers(uint64_t tickCount) const -> std::vector<CombatLayer>;
+    size_t             combatLayerCount() const noexcept { return lay.size(); }
+    CombatLayer        combatLayer(size_t index, uint64_t tickCount) const;
     size_t             logicalLayerCount() const { return lay.size(); }
     bool               isRotationLayer(const Animation::Sequence* sequence) const { return sequence!=nullptr && rotation==sequence; }
     CombatLayer        logicalLayer(size_t index) const;
@@ -286,6 +292,7 @@ class Pose final {
   private:
     friend class PoseOriginReplayContract;
     friend class BowDrawContract;
+    friend class PoseAnimBlendLazyContract;
     // This tag is intentionally not defaulted: the ordinary public copy constructor
     // still copies the complete animation/recovery state.
     struct OriginReplayTag {};
@@ -415,10 +422,33 @@ class Pose final {
     Tempest::Vec3                   rootShift;           // shown: the pose's root off the body, x and z
     Tempest::Vec3                   rootCarry;           // what is left of the last root's shift after a switch
     uint64_t                        rootCarryStart = 0;
+    struct BlendPtr final {
+      std::unique_ptr<AnimBlend> ptr;
+      bool                       prepared   = false;
+      bool                       log        = false;
+      bool                       weaponBody = false;
+
+      BlendPtr() = default;
+      ~BlendPtr();
+      BlendPtr(const BlendPtr& other);
+      BlendPtr& operator=(const BlendPtr& other);
+      BlendPtr(BlendPtr&& other) noexcept;
+      BlendPtr& operator=(BlendPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      AnimBlend* get() const noexcept { return ptr.get(); }
+      AnimBlend* operator->() const noexcept { return ptr.get(); }
+      AnimBlend& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      AnimBlend& ensure();
+      };
+
+    AnimBlend& ensureBlend();
+
     FootIk                          ik;
     Gaze                            gaze;
     Lean                            lean;
-    AnimBlend                       blend;
+    BlendPtr                        blend;
     Flinch                          flinch;
     Reach                           reach;
     const Animation::Sequence*      haltSeq = nullptr;

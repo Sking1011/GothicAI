@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import resource
 import statistics
 import time
 
@@ -15,6 +14,8 @@ def verify(dataset: Path | str, output: Path | str, *, architecture="gru", devic
            threads=2, stack_size=8, dataset_code=None, iterations=500, warmup=100) -> dict:
     torch = configure_torch(TrainConfig(architecture=architecture, device=device, seed=seed, threads=threads,
                                         stack_size=stack_size))
+    import resource
+
     from .models import ActorConfig, create_actor
     loader, chunks = load_split(dataset, "train", dataset_code=dataset_code)
     model = create_actor(ActorConfig(architecture, len(loader.normalizer["feature_names"]),

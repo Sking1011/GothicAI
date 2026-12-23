@@ -160,9 +160,11 @@ class ImportantApproach:
     def _on_message(self, message: GameMessage) -> None:
         if isinstance(message, (Loading, Session)):
             self._world += 1
+            self.active = None
 
     async def close(self) -> None:
         self._world += 1
+        self.active = None
         if self._on_message in self.link.listeners:
             self.link.listeners.remove(self._on_message)
 
@@ -283,7 +285,7 @@ class ImportantApproach:
                 await asyncio.gather(walk, return_exceptions=True)
             if receipt in self.link.listeners:
                 self.link.listeners.remove(receipt)
-            if self.active == npc:
+            if world == self._world and self.active == npc:
                 self.active = None
 
     def _record_important(self, npc: str, name: str, key: str, state: dict[str, Any]) -> None:
@@ -342,6 +344,7 @@ class InitiativeDesk:
             case Loading():
                 self._world += 1
                 self.active = None
+                self.now = None
             case Session():
                 self._world += 1
                 self.active = None
@@ -429,7 +432,7 @@ class InitiativeDesk:
         except (GameError, TimeoutError) as err:
             log.info("initiative of %s: %s", npc, err)
         finally:
-            if self.active == npc:
+            if world == self._world and self.active == npc:
                 self.active = None
 
     async def _approach(self, npc: str, name: str, stay: bool, world: int) -> None:
@@ -441,26 +444,30 @@ class InitiativeDesk:
             self.now = _minute(int(state["day"]), int(state["hour"]), int(state["minute"]))
         if state.get("dialog") or state.get("cutscene"):
             return self._skip(npc, name, "dialog")
-        if await self.important(npc):
-            return self._skip(npc, name, "important")  # the scripts speak first: the game's own talk
+        is_important = await self.important(npc)
         if world != self._world:
             return
+        if is_important:
+            return self._skip(npc, name, "important")  # the scripts speak first: the game's own talk
         if occ is not None and not self.budget.can(npc):
             return self._skip(npc, name, "budget")  # without words to say it does not come up
         self.walks += 1
         walk = asyncio.ensure_future(self.bodies.act(npc, "turn_to" if stay else "go_to_npc"))
-        # the hero may speak to it on its way: the game then ends the walk (held: gone) or drops it (a look)
-        while not walk.done() and not self._partner(npc):
-            await asyncio.wait({walk}, timeout=WATCH_S)
-        if world != self._world:
-            walk.cancel()
-            return
-        if self._partner(npc):
-            walk.cancel()
-            if occ is not None:  # he spoke first: it knows what it came for
-                self.dialogue.remember(npc, name, f"You were approaching the hero: {occ.ru}")
-            return
-        outcome = walk.result()
+        try:
+            # the hero may speak to it on its way: the game then ends the walk (held: gone) or drops it
+            while world == self._world and not walk.done() and not self._partner(npc):
+                await asyncio.wait({walk}, timeout=WATCH_S)
+            if world != self._world:
+                return
+            if self._partner(npc):
+                if occ is not None:  # he spoke first: it knows what it came for
+                    self.dialogue.remember(npc, name, f"You were approaching the hero: {occ.ru}")
+                return
+            outcome = walk.result()
+        finally:
+            if not walk.done():
+                walk.cancel()
+            await asyncio.gather(walk, return_exceptions=True)
         entry = self.talk.people.get(npc)
         if outcome.status != "done" or entry is None or entry.distance > (STAY_CM if stay else ARRIVE_CM):
             where = f"{entry.distance / 100:.0f} м" if entry is not None else "ушёл"
@@ -470,7 +477,12 @@ class InitiativeDesk:
         if self.floor_busy():  # two talk next to the hero (gossip.py): it waits its turn, not over them
             loop = asyncio.get_running_loop()
             until = loop.time() + FLOOR_WAIT_S
-            while self.floor_busy() and not self._partner(npc) and loop.time() < until:  # noqa: ASYNC110
+            while (  # noqa: ASYNC110
+                world == self._world
+                and self.floor_busy()
+                and not self._partner(npc)
+                and loop.time() < until
+            ):
                 await asyncio.sleep(WATCH_S)  # the floor is another desk's state: polled, as the walk is
             if world != self._world:
                 return
@@ -488,7 +500,12 @@ class InitiativeDesk:
             return self._skip(npc, name, "the hero talks to another")
         if not self.budget.allow(npc):
             return self._skip(npc, name, "budget")
-        if not await self.talk.listen(npc):
+        held = await self.talk.listen(npc)
+        if world != self._world:
+            if held:
+                self.talk.free(npc, "listen")
+            return
+        if not held:
             return self._skip(npc, name, "not held")
         if not self.talk.begin(npc, name, posture="listen"):
             self.talk.free(npc, "listen")
@@ -530,7 +547,7 @@ class InitiativeDesk:
 
     def _record(self, npc: str, name: str, occ: Occasion) -> None:
         now = self.now or 0
-        self.spoken[(npc, occ.key)] = now
+        self.spoken[(npc.upper(), occ.key)] = now
         where = None
         seen_by = ["PLAYER"]
         if self.perception is not None:

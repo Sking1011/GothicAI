@@ -49,7 +49,7 @@ build_game() {
   local out="$1"
   mkdir -p "$out"
   rm -f "$BUILD/source_fingerprint"
-  local flags=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+  local builder=cmake flags=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
   if [[ "${PERF_REMOTE:-0}" == 1 ]]; then
     local actual_fingerprint
     actual_fingerprint="$(source_fingerprint)"
@@ -59,14 +59,15 @@ build_game() {
     export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
     [[ -r "$VULKAN_SDK/include/vulkan/vulkan.h" && -r "$VULKAN_SDK/lib/libvulkan.so" ]] || fail 'incomplete Ryzen Vulkan SDK'
     source "$ROOT/scripts/ryzen-build.sh"
+    builder=ryzen_cmake
     flags+=("${RYZEN_CMAKE_FLAGS[@]}")
     flags+=("-DCMAKE_CXX_FLAGS=-I$VULKAN_SDK/include" "-DCMAKE_EXE_LINKER_FLAGS=-L$VULKAN_SDK/lib")
   fi
-  cmake -S "$ROOT/OpenGothic" -B "$BUILD" -G Ninja \
+  "$builder" -S "$ROOT/OpenGothic" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DOPENGOTHIC_ENABLE_FRAME_PROFILE=ON -DOPENGOTHIC_ENABLE_APP_CADENCE=ON \
     "${flags[@]}" >"$out/configure.log" 2>&1 || { tail -60 "$out/configure.log"; return 1; }
-  cmake --build "$BUILD" --target Gothic2Notr --parallel "${RYZEN_JOBS:-8}" \
+  "$builder" --build "$BUILD" --target Gothic2Notr --parallel "${RYZEN_JOBS:-8}" \
     >"$out/build.log" 2>&1 || { tail -80 "$out/build.log"; return 1; }
   printf '%s\n' "$PERF_SOURCE_FINGERPRINT" >"$BUILD/source_fingerprint"
   tail -5 "$out/build.log"
@@ -135,6 +136,8 @@ BASH
 # ryzen.sh clean and shell tests reuse the checkout and fingerprint helpers.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return; fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="${RYZEN_SOURCE_ROOT:-$ROOT}"
+runner="${RYZEN_RUNNER:-$ROOT/scripts}"
 BUILD="$ROOT/OpenGothic/build-perf"
 VARIANT_MODE=0
 DRY_RUN=0
@@ -153,7 +156,7 @@ fi
 # measures. The second run waits here, before it reads its sources. See docs/performance.md.
 if [[ "${1:-}" != __build && "${1:-}" != __run && "$DRY_RUN" == 0 && "${BENCH_HOST:-local}" == ryzen && "${PERF_STAND_LOCKED:-}" != "$ROOT" ]]; then
   mkdir -p "$ROOT/.bench"
-  PERF_STAND_LOCKED="$ROOT" exec python3 "$ROOT/scripts/perf_lock.py" "$ROOT/.bench/perf-ryzen.lock" bash "$0" "$@"
+  PERF_STAND_LOCKED="$ROOT" exec python3 "$runner/perf_lock.py" "$ROOT/.bench/perf-ryzen.lock" bash "$0" "$@"
 fi
 # The GPU stamp's age counts from entering the stand, before hashing the sources (see run_game warmup).
 if [[ "$DRY_RUN" == 0 ]]; then
@@ -223,7 +226,7 @@ if [[ "$REMOTE_RUN" == 0 ]]; then
     for name in OPENGOTHIC_BASE OPENGOTHIC_BASE_FINGERPRINT OPENGOTHIC_VIDEOS_FINGERPRINT OPENGOTHIC_BASE_CACHE OPENGOTHIC_BASE_STORE; do
       if [[ -n "${!name+set}" ]]; then GAME_ENV+=("$name=${!name}"); fi
     done
-    remote env ${GAME_ENV[@]+"${GAME_ENV[@]}"} python3 -c "$(cat "$ROOT/scripts/ryzen_game.py")" --check
+    remote env ${GAME_ENV[@]+"${GAME_ENV[@]}"} python3 -c "$(cat "$runner/ryzen_game.py")" --check
     mkdir -p "$OUT"
     TASK="$REMOTE_HOME/gothic-ai/perf-stand"
     SOURCE="$TASK/$(perf_checkout "$ROOT")/source"
@@ -237,7 +240,7 @@ if [[ "$REMOTE_RUN" == 0 ]]; then
     remote df -h "$REMOTE_HOME"
     # Stamp changed sources now: old source mtimes could otherwise skip rebuilding newer objects.
     rsync -a --checksum --no-times --delete --exclude='build*/' --exclude='cmake-build-*/' --exclude='.git' "$ROOT/OpenGothic/" "$RYZEN_HOST:$SOURCE/OpenGothic/"
-    rsync -a "$ROOT/scripts/ryzen-build.sh" "$ROOT/scripts/perf.sh" "$ROOT/scripts/perf_report.py" "$ROOT/scripts/perf_gpu_log.py" "$ROOT/scripts/base-ensure.sh" "$ROOT/scripts/ryzen_game.py" "$RYZEN_HOST:$SOURCE/scripts/"
+    rsync -a "$runner/ryzen-build.sh" "$runner/perf.sh" "$runner/perf_report.py" "$runner/perf_gpu_log.py" "$runner/base-ensure.sh" "$runner/ryzen_game.py" "$RYZEN_HOST:$SOURCE/scripts/"
     rsync -a --delete --exclude='/build*/' "$ROOT/scripts/convert/" "$RYZEN_HOST:$SOURCE/scripts/convert/"
     rsync -a "$ROOT"/scripts/bench/perf-*.bench "$RYZEN_HOST:$SOURCE/scripts/bench/"
     REMOTE_ENV=(PERF_REMOTE=1 "PERF_VID_RES=$PERF_VID_RES" "PERF_INI=$PERF_INI" "PERF_WINDOW=$PERF_WINDOW" "PERF_REPEAT=$PERF_REPEAT" "PERF_WAIT=$PERF_WAIT"
@@ -246,7 +249,7 @@ if [[ "$REMOTE_RUN" == 0 ]]; then
       "PERF_SOURCE_FINGERPRINT=$PERF_SOURCE_FINGERPRINT"
       ${GAME_ENV[@]+"${GAME_ENV[@]}"})
     if [[ "${NO_BUILD:-0}" != 1 ]]; then
-      "$ROOT/scripts/gq" --host "$RYZEN_HOST" run --class quick --threads "${RYZEN_JOBS:-8}" --mem 12G \
+      "$runner/gq" --host "$RYZEN_HOST" run --class quick --threads "${RYZEN_JOBS:-8}" --mem 12G \
         --max 30m --wait-max "${RYZEN_LOCK_WAIT:-3600}" --name 'build perf stand' \
         --archive "$REMOTE_OUT/build" -- env "${REMOTE_ENV[@]}" "RYZEN_JOBS=${RYZEN_JOBS:-8}" \
         bash "$SOURCE/scripts/perf.sh" __build "$REMOTE_OUT/build"
@@ -256,7 +259,7 @@ if [[ "$REMOTE_RUN" == 0 ]]; then
       RUN_COMMAND=(bash -c "$VARIANT_JOB" -- "$SOURCE/scripts/perf.sh" "$REMOTE_OUT")
     fi
     rc=0
-    "$ROOT/scripts/gq" --host "$RYZEN_HOST" run --class quiet --threads 4 --mem 5G --gpu-mem 4G \
+    "$runner/gq" --host "$RYZEN_HOST" run --class quiet --threads 4 --mem 5G --gpu-mem 4G \
       --display --max "$RUN_MAX" --wait-max "${RYZEN_LOCK_WAIT:-3600}" --name 'perf stand' \
       --archive "$REMOTE_OUT" -- env "${REMOTE_ENV[@]}" NO_BUILD=1 "${RUN_COMMAND[@]}" \
       2>&1 | tee "$OUT/ryzen.log" || rc="${PIPESTATUS[0]}"
@@ -269,7 +272,7 @@ if [[ "$REMOTE_RUN" == 0 ]]; then
     [[ "$rc" == 0 ]] || exit "$rc"
     # Each variant's __run already wrote a report in its own round directory.
     if [[ "$VARIANT_MODE" == 0 ]]; then
-      python3 "$ROOT/scripts/perf_report.py" run "$OUT"
+      python3 "$runner/perf_report.py" run "$OUT"
     fi
     echo "$OUT"
     exit
@@ -285,9 +288,11 @@ GOTHIC_DIR="${GOTHIC_DIR:-/Volumes/DevSSD/Dev/games/Gothic II}"
 # A local build takes minutes: the stamp's age then counts from its end.
 if [[ "${NO_BUILD:-0}" != 1 ]]; then build_game "$OUT/build"; PERF_RUN_STARTED_AT="$(date +%s)"; fi
 [[ -x "$GAME_BIN" ]] || fail "missing game executable: $GAME_BIN"
-grep -qx 'CMAKE_BUILD_TYPE:STRING=RelWithDebInfo' "$BUILD/CMakeCache.txt" || fail 'build-perf must use RelWithDebInfo; rerun without NO_BUILD=1'
+settings="$BUILD/runner-settings.txt"
+if [[ ! -f "$settings" ]]; then settings="$BUILD/CMakeCache.txt"; fi
+grep -qx 'CMAKE_BUILD_TYPE:STRING=RelWithDebInfo' "$settings" || fail 'build-perf must use RelWithDebInfo; rerun without NO_BUILD=1'
 for setting in OPENGOTHIC_ENABLE_FRAME_PROFILE OPENGOTHIC_ENABLE_APP_CADENCE; do
-  grep -qx "$setting:BOOL=ON" "$BUILD/CMakeCache.txt" || fail "build-perf lacks $setting=ON; rerun without NO_BUILD=1"
+  grep -qx "$setting:BOOL=ON" "$settings" || fail "build-perf lacks $setting=ON; rerun without NO_BUILD=1"
 done
 [[ "$REMOTE_RUN" == 1 || -d "$GOTHIC_DIR/Data" || -n "${OPENGOTHIC_BASE:-}${OPENGOTHIC_BASE_FINGERPRINT:-}" ]] || fail "missing game data: $GOTHIC_DIR/Data"
 

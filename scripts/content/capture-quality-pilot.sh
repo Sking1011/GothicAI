@@ -43,11 +43,11 @@ if [[ "${1:-}" == --remote-prepare ]]; then
   export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
   mkdir -p "$task/build"
   source "$(dirname "$0")/ryzen-build.sh"
-  cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
+  ryzen_cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${RYZEN_CMAKE_FLAGS[@]}" \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
     >"$task/build/configure.log" 2>&1 || { tail -40 "$task/build/configure.log"; exit 1; }
-  cmake --build "$task/build" --target Gothic2Notr --parallel 8 \
+  ryzen_cmake --build "$task/build" --target Gothic2Notr --parallel 8 \
     >"$task/build/build.log" 2>&1 || { tail -60 "$task/build/build.log"; exit 1; }
   tail -5 "$task/build/build.log"
   exit 0

@@ -21,7 +21,11 @@ remote_script() {
       printf -v remote_env '%s %q' "$remote_env" "$key=${!key}"
     fi
   done
-  { cat "$ROOT/scripts/gq-job.sh"; cat; } |
+  {
+    cat "$ROOT/scripts/gq-job.sh"
+    printf 'build_host=%q\n' "$HOST"
+    cat
+  } |
     ssh -o BatchMode=yes "$HOST" "env$remote_env bash -s --$remote_args"
 }
 
@@ -43,7 +47,7 @@ REMOTE_SCRIPT
   rsync -a --exclude=build/ --exclude=.git/ --exclude=.DS_Store --exclude='*.o' --exclude='*.a' \
     "$ROOT/OpenGothic/" "$HOST:$REMOTE/source/OpenGothic/"
   rsync -a --exclude=build/ --exclude=__pycache__/ "$ROOT/scripts/convert" "$HOST:$REMOTE/source/scripts/"
-  rsync -a "$ROOT/scripts/body-baseline-toolchain.sh" "$ROOT/scripts/body-baseline-remote.sh" "$ROOT/scripts/base-ensure.sh" \
+  rsync -a "$ROOT/scripts/body-baseline-toolchain.sh" "$ROOT/scripts/body-baseline-remote.sh" "$ROOT/scripts/base-ensure.sh" "$ROOT/scripts/ryzen-build.sh" \
     "$ROOT/scripts/body_baseline_report.py" \
     "$HOST:$REMOTE/source/scripts/"
   rsync -a "$ROOT/scripts/bench/body-melee.bench" "$HOST:$REMOTE/source/scripts/bench/"
@@ -89,16 +93,22 @@ if gq_available; then
   build_command="$(cat <<'GQ_BUILD'
 set -euo pipefail
 task_root="$1"
+builder=cmake
+RYZEN_CACHE_FLAGS=()
+if [[ "$2" == ryzen ]]; then
+  source "$task_root/source/scripts/ryzen-build.sh"
+  builder=ryzen_cmake
+fi
 export VULKAN_SDK="$task_root/toolchain/vulkan-1.4.341.0"
 export PATH="$VULKAN_SDK/bin:$PATH"
 [[ -x "$VULKAN_SDK/bin/glslangValidator" && -f "$VULKAN_SDK/include/vulkan/vulkan.h" ]] || {
   echo 'Prepare the user-local toolchain first' >&2; exit 1;
 }
-nice -n 10 cmake -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+"$builder" -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo ${RYZEN_CACHE_FLAGS[@]+"${RYZEN_CACHE_FLAGS[@]}"} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
   > "$task_root/reference/configure.log" 2>&1
-nice -n 10 cmake --build "$task_root/build" --target Gothic2Notr --parallel 2 \
+"$builder" --build "$task_root/build" --target Gothic2Notr --parallel 2 \
   > "$task_root/reference/build.log" 2>&1 || {
   tail -60 "$task_root/reference/build.log" >&2; exit 1;
 }
@@ -106,8 +116,10 @@ tail -5 "$task_root/reference/build.log"
 GQ_BUILD
 )"
   gq_job --class quick --threads 3 --mem 6G --max 30m --name "body-baseline-build" -- \
-    bash -c "$build_command" bash "$task_root"
+    nice -n 10 bash -c "$build_command" bash "$task_root" "$build_host"
 else
+  [[ "$build_host" != ryzen ]] || { echo 'Ryzen requires gq' >&2; exit 76; }
+  RYZEN_CACHE_FLAGS=()
   export VULKAN_SDK="$task_root/toolchain/vulkan-1.4.341.0"
   export PATH="$VULKAN_SDK/bin:$PATH"
   [[ -x "$VULKAN_SDK/bin/glslangValidator" && -f "$VULKAN_SDK/include/vulkan/vulkan.h" ]] || {
@@ -194,7 +206,10 @@ for path in sorted((root / 'assets').rglob('*')):
     if path.is_file():
         assets.append({'path': str(path.relative_to(root / 'assets')), 'size': path.stat().st_size, 'sha256': sha(path)})
 build_cache = {}
-for line in (binary.parent.parent / 'CMakeCache.txt').read_text().splitlines():
+settings = binary.parent.parent / 'runner-settings.txt'
+if not settings.is_file():
+    settings = binary.parent.parent / 'CMakeCache.txt'
+for line in settings.read_text().splitlines():
     if line.startswith(('CMAKE_BUILD_TYPE:', 'CMAKE_CXX_FLAGS:', 'CMAKE_CXX_FLAGS_RELWITHDEBINFO:', 'CMAKE_C_FLAGS:', 'CMAKE_EXE_LINKER_FLAGS:')):
         key, value = line.split('=', 1)
         build_cache[key.split(':', 1)[0]] = value

@@ -423,6 +423,8 @@ class ModHost final {
     void                 collectDialogSubChoices(IWorldAdapter& world, std::string_view dialogId,
                                                  EntityId player, EntityId npc, std::string_view npcSymbol,
                                                  std::vector<ModDialogChoice>& out);
+    bool                 enterStockChapter(IWorldAdapter& world, int32_t previous, int32_t next,
+                                           const std::function<bool()>& apply);
     bool                 advanceStoryChapter(IWorldAdapter& world, int32_t newChapter);
     bool                 execDialog(IWorldAdapter& world, std::string_view dialogId,
                                     EntityId player, EntityId npc, std::string_view npcSymbol);
@@ -676,6 +678,7 @@ class ModHost final {
     TxPlan*                                   currentTx      = nullptr;
     bool                                      inReadOnlyHook       = false;
     bool                                      inChapterEnterHook   = false;
+    int32_t                                   enteringStockChapter = 0;
     bool                                      savedNpcRemapPresent = false;
     std::function<void()>                     scriptsReloadedCb;
   };

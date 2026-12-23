@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from types import SimpleNamespace
 from typing import Any
 
@@ -11,7 +12,7 @@ from gothic_ai.gates import Gates
 from gothic_ai.journal import Journal
 from gothic_ai.llm import ToolCall
 from gothic_ai.meetings import DAY
-from gothic_ai.protocol import InventoryItem, RosterEntry
+from gothic_ai.protocol import InventoryItem, Loading, RosterEntry, Session
 from gothic_ai.social import Rumor, Spot
 from tests.test_dialogue import _until
 from tests.test_gates import CITY, GatesFake, setup_gate
@@ -467,3 +468,251 @@ def test_the_graph_s_checked_things_but_gold():
         npc=lambda name: {"SARAH": "VLK_470_SARAH"}.get(name, name),
     )  # fmt: skip
     assert checked_items(graph) == {"ITWR_LETTER": {"VLK_470_SARAH"}}  # type: ignore[arg-type]
+
+
+def _emit(link: _Link, msg: Any) -> None:
+    for listener in list(link.listeners):
+        listener(msg)
+
+
+@pytest.mark.parametrize("outcome", ["done", "failed"])
+async def test_loading_during_near_give_exits_cleanly_without_recording(outcome: str):
+    errands, link, talk, bodies, _, chronicle, notes = _desk()
+    give = {"do": "give", "who": "Лобарт", "item": "ITMI_GOLD", "count": 25, "day": 0, "hour": 0, "minute": 0}
+    goal, _ = await errands.plan(HILDA, "Хильда", give, link.snapshots[HILDA])
+    assert goal is not None
+    talk.people[HILDA] = RosterEntry(id=HILDA, name="Хильда", distance=400)
+    link.nearby[HILDA] = [{"npc": LOBART, "name": "Лобарт", "distance": 500, "guild": FARMER}]
+    errands.tick(NOW)
+    await _until(lambda: bodies.end is not None)
+    assert goal.state == "there" and bodies.acts[0][1] == "give"
+    tasks = list(errands._tasks)
+    _emit(link, Loading(type="loading"))
+    assert goal.state == "agreed"
+    assert bodies.end is not None
+    bodies.end.set_result(outcome)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+    assert goal.state == "agreed" and goal.retry == 0
+    assert not chronicle.facts("gave")
+    assert not chronicle.facts("goal_done")
+    assert not chronicle.facts("goal_failed")
+    assert not notes
+
+
+async def test_loading_during_near_tell_retry_sleep_exits_cleanly(monkeypatch):
+    errands, link, talk, bodies, rumors, chronicle, notes = _desk()
+    goal, _ = await errands.plan(LOBART, "Лобарт", DAWN, link.snapshots[LOBART])
+    assert goal is not None
+    tell_calls = 0
+    orig_tell = rumors.tell
+
+    def wait_first(r: Rumor, a: str, b: str) -> str:
+        nonlocal tell_calls
+        tell_calls += 1
+        return "wait" if tell_calls == 1 else orig_tell(r, a, b)
+
+    monkeypatch.setattr(rumors, "tell", wait_first)
+    orig_sleep = asyncio.sleep
+    sleep_started = asyncio.Event()
+    sleep_release = asyncio.get_running_loop().create_future()
+    sentinel_s = 123.45
+    monkeypatch.setattr(gothic_ai.errands, "TELL_EVERY_S", sentinel_s)
+
+    async def gate_sleep(delay: float, *args: Any, **kwargs: Any) -> None:
+        if delay == sentinel_s:
+            sleep_started.set()
+            await sleep_release
+            return
+        await orig_sleep(delay, *args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "sleep", gate_sleep)
+    link.player = SimpleNamespace(pos=(59000.0, 0.0, 0.0))
+    talk.people.clear()
+    errands.tick(goal.start)
+    await _until(lambda: bodies.end is not None)
+    link.nearby[LOBART] = [{"npc": ANDRE, "name": "Андре", "distance": 300, "guild": MIL}]
+    assert bodies.end is not None
+    bodies.end.set_result("arrived")
+    await sleep_started.wait()
+    assert tell_calls == 1 and goal.state == "there"
+    tasks = list(errands._tasks)
+    _emit(link, Loading(type="loading"))
+    sleep_release.set_result(None)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+    assert tell_calls == 1 and rumors.told == []
+    assert goal.state == "agreed"
+    assert not chronicle.facts("goal_done")
+    assert not chronicle.facts("goal_failed")
+    assert not notes
+
+
+@pytest.mark.parametrize("stage", ["_by", "story_nearby", "bodies.act", "gate_told"])
+async def test_session_without_loading_isolates_new_branch(stage: str):
+    errands, link, talk, bodies, rumors, chronicle, notes = _desk()
+    waiting_fut: asyncio.Future[Any] | None = None
+    nearby_calls = 0
+
+    if stage in ("_by", "bodies.act"):
+        give = {
+            "do": "give", "who": "Лобарт", "item": "ITMI_GOLD", "count": 25,
+            "day": 0, "hour": 0, "minute": 0,
+        }
+        goal, _ = await errands.plan(HILDA, "Хильда", give, link.snapshots[HILDA])
+        assert goal is not None
+        talk.people[HILDA] = RosterEntry(id=HILDA, name="Хильда", distance=400)
+        lobart_here = [{"npc": LOBART, "name": "Лобарт", "distance": 500, "guild": FARMER}]
+        if stage == "_by":
+            async def blocked_by_nearby(npc: str, radius: int = 2000) -> list[dict[str, Any]]:
+                nonlocal waiting_fut, nearby_calls
+                nearby_calls += 1
+                if nearby_calls == 1:
+                    waiting_fut = asyncio.get_running_loop().create_future()
+                    return await waiting_fut
+                return lobart_here
+
+            link.story_nearby = blocked_by_nearby  # type: ignore[method-assign]
+            errands.tick(NOW)
+            await _until(lambda: waiting_fut is not None)
+            resume_value: Any = lobart_here
+        else:
+            link.nearby[HILDA] = lobart_here
+            errands.tick(NOW)
+            await _until(lambda: bodies.end is not None)
+            waiting_fut = bodies.end
+            resume_value = "done"
+    else:
+        if stage == "gate_told":
+            errands.gate_news = lambda npc, to: ("gate:vouch:lothar:1", "Я поручился за героя")
+
+            async def blocked_gate_told(key: str, npc: str, to: str) -> None:
+                nonlocal waiting_fut
+                waiting_fut = asyncio.get_running_loop().create_future()
+                await waiting_fut
+
+            errands.gate_told = blocked_gate_told
+        goal, _ = await errands.plan(LOBART, "Лобарт", DAWN, link.snapshots[LOBART])
+        assert goal is not None
+        link.player = SimpleNamespace(pos=(59000.0, 0.0, 0.0))
+        talk.people.clear()
+        errands.tick(goal.start)
+        await _until(lambda: bodies.end is not None)
+        andre_here = [{"npc": ANDRE, "name": "Андре", "distance": 300, "guild": MIL}]
+        if stage == "story_nearby":
+            async def blocked_find_nearby(npc: str, radius: int = 2000) -> list[dict[str, Any]]:
+                nonlocal waiting_fut, nearby_calls
+                nearby_calls += 1
+                if nearby_calls == 1:
+                    waiting_fut = asyncio.get_running_loop().create_future()
+                    return await waiting_fut
+                return andre_here
+
+            link.story_nearby = blocked_find_nearby  # type: ignore[method-assign]
+            resume_value = andre_here
+        else:
+            link.nearby[LOBART] = andre_here
+            resume_value = None
+        assert bodies.end is not None
+        bodies.end.set_result("arrived")
+        await _until(lambda: waiting_fut is not None)
+
+    tasks = list(errands._tasks)
+    saved_fact = goal.fact()
+    chronicle.all = [saved_fact]
+    _emit(link, Session(type="session", branch="b2", parent="b1", parent_seq=1, reason="load"))
+    assert waiting_fut is not None
+    waiting_fut.set_result(resume_value)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+    assert chronicle.all == [saved_fact]
+    assert list(errands.goals) == [goal.id]
+    reloaded = errands.goals[goal.id]
+    assert reloaded is not goal and reloaded.state == "agreed"
+    assert not notes and rumors.told == []
+    if stage == "_by":
+        assert bodies.acts == []
+
+
+@pytest.mark.parametrize(
+    ("nearby_after_load", "advance_clock"),
+    [
+        ([{"npc": ANDRE, "name": "Андре", "distance": 300, "guild": MIL}], False),
+        ([], True),
+    ],
+)
+async def test_loading_during_find_story_nearby_exits_cleanly(
+    nearby_after_load: list[dict[str, Any]], advance_clock: bool,
+):
+    errands, link, talk, bodies, rumors, chronicle, notes = _desk()
+    goal, _ = await errands.plan(LOBART, "Лобарт", DAWN, link.snapshots[LOBART])
+    assert goal is not None
+    link.player = SimpleNamespace(pos=(59000.0, 0.0, 0.0))
+    talk.people.clear()
+    errands.tick(goal.start)
+    await _until(lambda: bodies.end is not None)
+    nearby_fut: asyncio.Future[list[dict[str, Any]]] | None = None
+
+    async def blocked_nearby(npc: str, radius: int = 2000) -> list[dict[str, Any]]:
+        nonlocal nearby_fut
+        nearby_fut = asyncio.get_running_loop().create_future()
+        return await nearby_fut
+
+    link.story_nearby = blocked_nearby  # type: ignore[method-assign]
+    assert bodies.end is not None
+    bodies.end.set_result("arrived")
+    await _until(lambda: nearby_fut is not None)
+    assert goal.state == "there"
+    tasks = list(errands._tasks)
+    _emit(link, Loading(type="loading"))
+    if advance_clock:
+        errands.now = goal.start + 30
+    assert nearby_fut is not None
+    nearby_fut.set_result(nearby_after_load)
+    async with asyncio.timeout(2.0):
+        await asyncio.gather(*tasks)
+    assert goal.state == "agreed"
+    assert rumors.told == []
+    assert not chronicle.facts("goal_done")
+    assert not chronicle.facts("goal_failed")
+    assert not notes
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [Loading(type="loading"), Session(type="session", branch="b2", reason="load")],
+)
+async def test_run_ignores_stale_story_state_across_world_reset(msg: Any):
+    errands, link, _, bodies, *_ = _desk()
+    goal, _ = await errands.plan(LOBART, "Лобарт", DAWN, link.snapshots[LOBART])
+    assert goal is not None
+    state_fut: asyncio.Future[dict[str, int]] | None = None
+    calls = 0
+
+    async def wait_world() -> None:
+        return None
+
+    async def story_state() -> dict[str, int]:
+        nonlocal state_fut, calls
+        calls += 1
+        if calls == 1:
+            state_fut = asyncio.get_running_loop().create_future()
+            return await state_fut
+        return {}
+
+    link.wait_world = wait_world  # type: ignore[attr-defined]
+    link.story_state = story_state  # type: ignore[attr-defined]
+    runner = asyncio.create_task(errands.run())
+    try:
+        await _until(lambda: state_fut is not None)
+        _emit(link, msg)
+        assert state_fut is not None
+        state_fut.set_result({"day": 5, "hour": 12, "minute": 0})
+        await _until(lambda: calls >= 2)
+        assert errands.now is None
+        assert errands.goals[goal.id].state == "agreed"
+        assert bodies.acts == []
+    finally:
+        runner.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await runner

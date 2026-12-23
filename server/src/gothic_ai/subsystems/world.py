@@ -59,7 +59,13 @@ async def native_combat_available(link: GameLink, pilot: BodyPilot | None, npc: 
     """Let acquisition finish before sending native combat that could interrupt it. A refused acquisition
     leaves the native fallback available; an accepted fight stays with its combat provider."""
     npc = npc.upper()
+    world_generation = getattr(link, "world_generation", 0)
+    closed = getattr(link, "closed", None)
     while True:
+        if getattr(link, "world_generation", 0) != world_generation:
+            return False
+        if closed is not None and closed.is_set():
+            return False
         if link.body_owned(npc):
             return False
         if pilot is None:

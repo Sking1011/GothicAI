@@ -94,6 +94,10 @@ What could go wrong:
 - **The target didn't die at the hands of a hero.** The order cannot be executed anymore (`contract_void`). NPC remembers.
 - **The deadline has passed, and not all of them have been killed.** This broken word, `broken {contract}`, is like a debt ungiven. If
   all are killed, not only things brought, the word is not broken: the reward awaits.
+- **The game did not answer the payment in time.** No answer is not a refusal: a paused game keeps the command
+  and runs it once it wakes. The reward is not sent again until the save branch is loaded anew, and NPC sees
+  in the environment that the payment may already be made. The same holds for what NPC promised to give later
+  (`npc_later`).
 
 The award is given to a separate task. The waiting time for a move (3 s) may end, but the payout in the middle is not
 the reward is not twice given.
@@ -110,6 +114,11 @@ the reward is not twice given.
 
 ## Plan and log
 
+- 2026-12-21: a reward whose `story_effect` got no answer within 5 s was sent again on the next turn, while the
+  paused game still ran the first command after the pause: experience, lessons and things came twice. An
+  unanswered payment is now marked and not repeated (`Contract.unsure`, `NpcLater.unsure`);
+  `test_reward_the_game_did_not_confirm_is_not_paid_again` and
+  `test_handover_the_game_did_not_confirm_is_not_sent_again` check it.
 - 2026-11-01: in the game, Xardas refused to open the loan window three times and asked the amount: the recognition recorded "loan please" as "zaimbo", and "come on, 200" and "yes" do not contain words about money. The request check reads the "y" as "and" and accepts the sum.
 - 2026-10-21: according to the user's decision, Xardas itself does not offer money; may, if requested, give up
   50 the gold is free for the branch, more for the debt, with the limit of unpaid debt 200. Limits are kept

@@ -283,4 +283,15 @@ class DialogueSubsystem:
         return self.gossip
 
     async def close(self) -> None:
-        pass
+        if self.parley is not None:
+            await self.parley.close()
+        if self.deals is not None:
+            end = getattr(self.deals, "end", None)
+            if (
+                self.talk is not None
+                and end is not None
+                and isinstance(getattr(self.talk, "on_talk_end", None), list)
+                and end in self.talk.on_talk_end
+            ):
+                self.talk.on_talk_end.remove(end)
+            await self.deals.close()

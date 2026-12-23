@@ -1039,10 +1039,14 @@ Interactive::Pos *Interactive::findFreePos() {
   }
 
 bool Interactive::isAvailable() const {
-  for(auto& i:attPos)
+  bool hasAttachPoint = false;
+  for(const auto& i:attPos) {
     if(i.user!=nullptr)
       return false;
-  return findFreePos()!=nullptr;
+    if(!hasAttachPoint && i.isAttachPoint())
+      hasAttachPoint = true;
+    }
+  return hasAttachPoint;
   }
 
 bool Interactive::isStaticState() const {

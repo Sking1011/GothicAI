@@ -7,6 +7,7 @@
 #include <rapidjson/error/en.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -351,6 +352,11 @@ float turnOf(const Mat3& r, Vec3& axis) {
 }
 
 RenderRig::~RenderRig() = default;
+
+uint64_t RenderRig::nextCacheId() noexcept {
+  static std::atomic<uint64_t> counter{1};
+  return counter.fetch_add(1, std::memory_order_relaxed);
+  }
 
 std::unique_ptr<RenderRig> RenderRig::build(const RenderRigSpec& spec, const asset::ModelHierarchy& rigH,
                                             const asset::ModelHierarchy& sourceH) {

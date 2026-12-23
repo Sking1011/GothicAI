@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory = $true)] [ValidateSet('build', 'run')] [string]$Action,
     [Parameter(Mandatory = $true)] [string]$StateDir,
     [Parameter(Mandatory = $true)] [string]$RunDir,
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')] [string]$Target,
+    [switch]$Benchmark,
     [int]$Jobs = 12,
     [int]$TimeoutSec = 600
 )
@@ -18,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 . (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'ryzen-storage.ps1')
 
 function Find-Ffmpeg {
     $cmd = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
@@ -415,6 +418,10 @@ function Invoke-StepToLog([string]$File, [string[]]$Arguments, [string]$LogFile)
     return $proc.ExitCode
 }
 
+try {
+    $scratch = Open-RunnerTemp (Split-Path -Parent (Split-Path -Parent $StateDir))
+} catch { [Console]::Error.WriteLine($_); exit 76 }
+try {
 if ($Action -eq 'build') {
     $vcvars = Find-VisualStudio
     if (-not $vcvars) { Write-Error 'island: Visual Studio x64 C++ tools missing'; exit 76 }
@@ -435,18 +442,12 @@ if ($Action -eq 'build') {
     }
 
     $source = Join-Path $StateDir 'source\OpenGothic'
-    $build = Join-Path $StateDir 'build'
     $cmakeExe = (Get-Command cmake.exe).Source
-    $cfgArgs = @('-S', $source, '-B', $build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
-
-    # Reuse local pre-fetched dependency sources when present so fresh worktrees do not hit GitHub.
-    $localDeps = 'D:\Games\GothicAI\OpenGothic\build\_deps'
-    if (Test-Path -LiteralPath (Join-Path $localDeps 'ixwebsocket-src')) {
-        $cfgArgs += "-DFETCHCONTENT_SOURCE_DIR_IXWEBSOCKET=$((Join-Path $localDeps 'ixwebsocket-src').Replace('\', '/'))"
-    }
-    if (Test-Path -LiteralPath (Join-Path $localDeps 'directxshadercompiler-src')) {
-        $cfgArgs += "-DFETCHCONTENT_SOURCE_DIR_DIRECTXSHADERCOMPILER=$((Join-Path $localDeps 'directxshadercompiler-src').Replace('\', '/'))"
-    }
+    $options = @(Get-RunnerOptions RelWithDebInfo -Benchmark:$Benchmark)
+    try {
+        $build = Get-RunnerBuildDirectory $StateDir $source $options
+        $cfgArgs = @('-S', $source, '-B', $build, '-G', 'Ninja') + $options + (Get-RunnerCompilerFlags $StateDir)
+    } catch { [Console]::Error.WriteLine($_); exit 76 }
 
     $cfgLog = Join-Path $StateDir 'configure.log'
     $cfgCode = Invoke-StepToLog $cmakeExe $cfgArgs $cfgLog
@@ -456,11 +457,23 @@ if ($Action -eq 'build') {
     }
 
     $buildLog = Join-Path $StateDir 'build.log'
-    $buildArgs = @('--build', $build, '--target', 'engine-island', 'gothic-island-program-test', '--parallel', "$Jobs")
+    $targets = if ($Target) { @($Target) } else { @('engine-island', 'gothic-island-program-test') }
+    $buildArgs = @('--build', $build, '--target') + $targets + @('--parallel', "$Jobs")
     $buildCode = Invoke-StepToLog $cmakeExe $buildArgs $buildLog
     if ($buildCode -ne 0) {
         Get-Content -LiteralPath $buildLog -Tail 80 -ErrorAction SilentlyContinue | Write-Output
-        exit 1
+    }
+    # Also after a failure: stale objects are a likely reason for a link error.
+    try { Assert-RunnerDeps $build } catch { [Console]::Error.WriteLine($_); exit 76 }
+    if ($buildCode -ne 0) { exit 1 }
+    & (Get-RunnerCompilerCache $StateDir) --show-stats
+    if ($Target) {
+        if ($Target -notlike 'check-*') {
+            Copy-RunnerTarget $build $Target $RunDir
+            if ($Target -eq 'engine-island') { Copy-Item "$build\island" $RunDir -Recurse }
+            Write-Host "Ryzen: runtime $RunDir"
+        }
+        exit 0
     }
 
     $testExe = Join-Path $build 'opengothic\gothic-island-program-test.exe'
@@ -663,3 +676,4 @@ $ffCode = Invoke-Console $ffmpeg @(
 )
 if ($ffCode -ne 0) { exit 76 }
 exit 0
+} finally { Close-RunnerTemp $scratch }

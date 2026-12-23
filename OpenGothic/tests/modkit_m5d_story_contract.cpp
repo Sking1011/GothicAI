@@ -20,6 +20,7 @@
 #include "commandline.h"
 #include "gamemusic.h"
 #include "game/constants.h"
+#include "game/gamehost.h"
 #include "game/gamerules.h"
 #include "modkit/rpg_story_programs.h"
 #include "game/gamesession.h"
@@ -44,6 +45,8 @@
 
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
+
+#include "storygraph/expr.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -72,6 +75,32 @@ void reportFail(const char* expr, const char* file, int line) {
     if(!(expr))                              \
       reportFail(#expr, __FILE__, __LINE__); \
     } while(false)
+
+struct DialogChosenRecorder final {
+  IStoryScriptHost* host = nullptr;
+  int               calls = 0;
+  std::string       node;
+  uint32_t          infoSymbol = 0;
+  uint32_t          scriptFn = 0;
+  uint32_t          infoFn = 0;
+
+  void on(const ::DlgChoice& dlg, Npc&, Npc&) {
+    ++calls;
+    infoSymbol = dlg.infoSymbol;
+    scriptFn = dlg.scriptFn;
+    infoFn = dlg.infoFn;
+    node.clear();
+    if(!dlg.external.empty()) {
+      node = dlg.external;
+      return;
+      }
+    if(host == nullptr)
+      return;
+    const auto symbol = dlg.scriptFn == dlg.infoFn ? host->storyDialogName(dlg.infoSymbol)
+                                                   : host->storyProgramName(dlg.scriptFn);
+    node = storygraph::ident(symbol);
+    }
+  };
 
 void setEnvVar(const char* name, const char* val) {
 #if defined(_WIN32)
@@ -1631,11 +1660,10 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
           world.transaction(function(tx) tx:set_flag("RAVENISDEAD", 1) end)
         end
       end)
-      hooks.register("chapter.enter", function(ctx)
-        if ctx.chapter == 6 and query.flag("STARTUP_DRAGONISLAND_ENTERED") == 0 then
+      events.on("modkit:chapter_changed", function(ev)
+        if ev.chapter == 6 and query.flag("STARTUP_DRAGONISLAND_ENTERED") == 0 then
           world.transaction(function(tx) tx:set_flag("STARTUP_DRAGONISLAND_ENTERED", 1) end)
         end
-        return nil
       end)
     )LUAU");
 
@@ -1659,11 +1687,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     shHost.dispatchNpcDeath(hwa, sheep->entityId(), "base_gothic:dragon_fire",  hero->entityId(), "PC_HERO");
     shHost.dispatchNpcDeath(hwa, sheep->entityId(), "base_gothic:dragon_ice",   hero->entityId(), "PC_HERO");
     shHost.dispatchNpcDeath(hwa, guard->entityId(), "base_gothic:bdt_1090_addon_raven", hero->entityId(), "PC_HERO");
-    modkit::ChapterEnterHookInput cin;
-    cin.hero = hero->entityId();
-    cin.chapter = 6;
-    cin.chapterId = "base_gothic:chapter_6";
-    shHost.evaluateChapterEnter(hwa, cin);
+    shHost.emitEvent(hwa, modkit::ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(6)}}});
 
     CHECK(modkit::RpgStoryRuntime::flag(shHost.stateStore(), "MIS_KILLEDDRAGONS") == 4);
     CHECK(modkit::RpgStoryRuntime::flag(shHost.stateStore(), "MIS_ALLDRAGONSDEAD") == 1);
@@ -1861,6 +1885,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
     hooks.register("chapter.enter", function(ctx)
       world.transaction(function(tx)
         tx:set_flag("stock_ch_enter_seen", ctx.chapter)
+        tx:add_flag("stock_ch_attempts", 1)
       end)
       if query.flag("block_stock_ch") == 1 then
         return { cancel = true }
@@ -2119,6 +2144,52 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
           hero->handle().guild = savedGuild;
           sp->setGlobalInt("KAPITEL", 2);
           }
+
+        // #2215: report exactly one dialog_chosen per native parent and answer.
+        const auto lobartOpt = reg.runtimeIdOfNpc("base_gothic:bau_950_lobart");
+        Npc* lobart = lobartOpt ? world->findNpcByInstance(*lobartOpt, 0) : nullptr;
+        CHECK(lobart != nullptr);
+        const auto parentId = sp->symbolIndex("DIA_LOBART_WORKNOW");
+        CHECK(parentId.has_value() && *parentId > 0);
+        if(lobart != nullptr && parentId && *parentId > 0) {
+          auto* info = sp->findInfo(uint32_t(*parentId));
+          CHECK(info != nullptr);
+          if(info != nullptr) {
+            ::DlgChoice parent;
+            parent.title      = info->description;
+            parent.scriptFn   = uint32_t(info->information);
+            parent.infoSymbol = info->symbol_index();
+            parent.infoFn     = uint32_t(info->information);
+            parent.handle     = info;
+
+            DialogChosenRecorder recorder;
+            recorder.host = gs->storyHost();
+            gothic.onDialogChosen.bind(&recorder, &DialogChosenRecorder::on);
+
+            // The parent program adds its answer choices while running.
+            session->dialogExec(parent, *hero, *lobart);
+            CHECK(recorder.calls == 1);
+            CHECK(recorder.node == "DIA_LOBART_WORKNOW");
+            CHECK(recorder.infoSymbol == parent.infoSymbol);
+            CHECK(recorder.scriptFn == parent.scriptFn && recorder.scriptFn == recorder.infoFn);
+
+            auto choices = session->updateDialog(parent, *hero, *lobart);
+            auto acceptIt = std::find_if(choices.begin(), choices.end(), [&](const DlgChoice& c) {
+              return c.handle == info && c.infoSymbol == parent.infoSymbol &&
+                     c.scriptFn != c.infoFn && sp->programName(c.scriptFn) == "DIA_LOBART_WORKNOW_OK";
+              });
+            CHECK(acceptIt != choices.end());
+            if(acceptIt != choices.end()) {
+              session->dialogExec(*acceptIt, *hero, *lobart);
+              CHECK(recorder.calls == 2);
+              CHECK(recorder.node == "DIA_LOBART_WORKNOW_OK");
+              CHECK(recorder.infoSymbol == parent.infoSymbol);
+              CHECK(recorder.scriptFn != recorder.infoFn);
+              }
+
+            gothic.onDialogChosen.ubind(&recorder, &DialogChosenRecorder::on);
+            }
+          }
         }
 
       // 3. Fire mod-added once world trigger twice on live GameScript:
@@ -2137,8 +2208,9 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "g2_multi_2_ran") == 0);
 
       // #2173 item 2: stock Gothic::introducechapter invokes chapter.enter hook (both cancel & allow)
-      if(auto* gs = dynamic_cast<modkit::ModGameRules*>(session->rules());
-         gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded()) {
+      auto* gs = dynamic_cast<modkit::ModGameRules*>(session->rules());
+      CHECK(gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded());
+      if(gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded()) {
         auto* sp = gs->storyPrograms();
         gothic.setGame(std::move(session));
         auto* liveSession = gothic.gameSession();
@@ -2153,12 +2225,74 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
         CHECK(gs->storyChapterValue() == 2);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
 
-        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 0);
-        sp->setGlobalInt("KAPITEL", 3);
+        // Restoring 2 must not turn a repeated banner into a transition back to 3.
         CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
-              {std::string("Chapter 3"), std::string("Allowed"), std::string(""), std::string(""), int32_t(5000)}).ok);
+              {std::string("Chapter 2"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(liveHost.stateStore(), "stock_ch_enter_seen") == 2);
+        CHECK(gs->storyChapterValue() == 2);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
+
+        // World loading runs with the session detached from Gothic. Use the actual
+        // NEWWORLD hook and stock chapter script, including its one-shot effects.
+        session = gothic.clearGame();
+        auto& store = liveHost.stateStore();
+        auto* bridge = gs->symbolBridge();
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 0);
+        CHECK(bridge->setInt("MIS_READYFORCHAPTER3", 1));
+        modkit::RealWorldAdapter adapter(*world);
+        adapter.setSymbolBridge(bridge);
+        modkit::WorldEnterHookInput enter;
+        enter.hero = hero->entityId();
+        enter.worldId = "NEWWORLD.ZEN";
+        enter.worldStem = "NEWWORLD";
+        enter.chapter = 2;
+        const auto attempts = modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts");
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 1);
+        CHECK(gs->storyChapterValue() == 2);
+        CHECK(modkit::RpgStoryRuntime::chapter(store) == 2);
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 0);
+        CHECK(bridge->getInt("ENTERNW_KAPITEL3").value_or(-1) == 0);
+
+        modkit::RpgStoryRuntime::setFlag(store, "block_stock_ch", 0);
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 2);
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 1);
+        CHECK(bridge->getInt("ENTERNW_KAPITEL3").value_or(0) == 1);
+        enter.chapter = 3;
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 2);
+        gothic.setGame(std::move(session));
         CHECK(gs->storyChapterValue() == 3);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // A veto after a successful introduction must keep the accepted chapter.
+        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 1);
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 3"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // Stock programs write through NativeExecutionHost, independently of setGlobalInt.
+        auto nativeHost = sp->makeHost(hero, hero, true);
+        std::string writeError;
+        const storygraph::NativeSlot chapterSlot{storygraph::NativeSlot::Variable, "KAPITEL"};
+        CHECK(nativeHost->write(chapterSlot, storygraph::NativeValue::integer(4), writeError));
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 4);
+        CHECK(sp->setGlobalInt("KAPITEL", 4));
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 4"), std::string("Blocked"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_enter_seen") == 4);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "B_CHAPTER4_ONETIME") == 0);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+        modkit::RpgStoryRuntime::setFlag(store, "block_stock_ch", 0);
+        CHECK(sp->setGlobalInt("KAPITEL", 4));
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 4"), std::string("Allowed"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(gs->storyChapterValue() == 4);
+        CHECK(modkit::RpgStoryRuntime::chapter(store) == 4);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "B_CHAPTER4_ONETIME") == 1);
         session = gothic.clearGame();
         }
 

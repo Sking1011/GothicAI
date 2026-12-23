@@ -388,9 +388,11 @@ struct Ragdoll::Impl final {
     result->humanoid=RagdollRig::isHumanoidRig(sk);
     result->axes=RagdollRig::computeBodyAxes(sk,roles);
     std::vector<bool> owners(sk.nodes.size(),false);
-    for(const auto& cap:zones.caps)
+    for(size_t i=0;i<zones.capsuleCount();++i) {
+      const auto cap=zones.capsuleAt(i);
       if(cap.owner<owners.size())
         owners[cap.owner]=true;
+      }
 
     // In v2 humanoid mode, merge distal/accessory bones (clavicles, spine1, fingers, toes, jaw)
     // into their anatomical parent part's compound shape for a clean 15-17 body rig.
@@ -488,7 +490,8 @@ struct Ragdoll::Impl final {
       }
 
     // Third pass: assign HitZones capsules (including merged child capsules) to host parts.
-    for(const auto& cap:zones.caps) {
+    for(size_t i=0;i<zones.capsuleCount();++i) {
+      const auto cap=zones.capsuleAt(i);
       if(cap.owner>=result->boneToPart.size() || cap.a.bone>=sk.tr.size() || cap.b.bone>=sk.tr.size()) continue;
       const int hostIdx=result->boneToPart[cap.owner];
       if(hostIdx<0) continue;
@@ -507,7 +510,7 @@ struct Ragdoll::Impl final {
       auto& part=result->parts[size_t(result->ownPart[root])];
       const auto inverse=part.bind.InversedRotationTranslation();
       // HitZones' trunk thickness (12 cm for a 160 cm human) at this creature's size.
-      const float radius=12.f/160.f*zones.size*.01f;
+      const float radius=12.f/160.f*zones.creatureSize()*.01f;
       for(size_t child:rootChildren) {
         Capsule c {inverse*sourcePoint(sk,root,{}),inverse*sourcePoint(sk,child,{}),radius};
         c.aBone=root; c.bBone=result->ownPart[child]>=0 ? child : root;
@@ -1226,7 +1229,8 @@ Ragdoll::Ragdoll(CollisionWorld& world, const Skeleton& skeleton, const HitZones
       };
     auto capsules=[&](const HitZones& value) {
       w.StartArray();
-      for(const auto& c:value.caps) {
+      for(size_t i=0;i<value.capsuleCount();++i) {
+        const auto c=value.capsuleAt(i);
         w.StartObject(); w.Key("owner"); w.Uint64(c.owner);
         w.Key("a_bone"); w.Uint64(c.a.bone); w.Key("a"); vector(c.a.at);
         w.Key("b_bone"); w.Uint64(c.b.bone); w.Key("b"); vector(c.b.at);
@@ -1238,8 +1242,10 @@ Ragdoll::Ragdoll(CollisionWorld& world, const Skeleton& skeleton, const HitZones
     HitZones canonical;
     canonical.setSkeleton(&skeleton);
     std::vector<size_t> owners;
-    for(const auto& c:canonical.caps)
+    for(size_t i=0;i<canonical.capsuleCount();++i) {
+      const auto c=canonical.capsuleAt(i);
       if(c.owner<skeleton.nodes.size() && std::find(owners.begin(),owners.end(),c.owner)==owners.end()) owners.push_back(c.owner);
+      }
     auto depth=[&](size_t bone) {
       size_t n=0;
       for(size_t p=skeleton.nodes[bone].parent;p<skeleton.nodes.size() && n<skeleton.nodes.size();p=skeleton.nodes[p].parent) ++n;

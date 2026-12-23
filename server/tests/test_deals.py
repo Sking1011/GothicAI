@@ -1,23 +1,39 @@
 import asyncio
+import gc
+import warnings
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 import gothic_ai.deals
 from gothic_ai.bounty import Bounty
+from gothic_ai.characters import Card
 from gothic_ai.chronicle import Chronicle
 from gothic_ai.contracts import Give, Kill, Reward, Task, gold_text
 from gothic_ai.crimes import Crimes
 from gothic_ai.deals import Deal, Deals, LieRef
 from gothic_ai.dialogue import DialogueManager
 from gothic_ai.face_cues import choose_leak
+from gothic_ai.game import GameDisconnected, GameError
+from gothic_ai.gates import GateResultUnknown
+from gothic_ai.guide import Way
 from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend, FakeStep
+from gothic_ai.meetings import Meetings, MeetTerm
 from gothic_ai.memory import MemoryStore
 from gothic_ai.parley import Parley
 from gothic_ai.persona import PersonaProvider
-from gothic_ai.protocol import SayLeak
+from gothic_ai.protocol import (
+    DealAccept,
+    DealDecline,
+    DealHideCmd,
+    Hello,
+    Loading,
+    SayLeak,
+    Session,
+    WorldLoaded,
+)
 from gothic_ai.talk import Talk, TalkDesk
 from gothic_ai.trust import Trust
 from tests.fake_game import FakeGame, connected
@@ -1331,3 +1347,1551 @@ async def test_gate_deal_requires_only_gold_now(terms):
         assert _shown(fake) == []
     finally:
         await link_cm.__aexit__(None, None, None)
+
+
+async def _invalidate_deals(
+    fake: FakeGame,
+    link,
+    chronicle: Chronicle,
+    deals: Deals,
+    transition: str,
+    *,
+    branch: str = "B",
+) -> None:
+    if transition == "hello":
+        link._dispatch(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+    elif transition == "loading":
+        link._dispatch(Loading(type="loading"))
+    elif transition == "session_switch":
+        parent = chronicle.branch or "A"
+        parent_seq = chronicle.memory.head(parent) if chronicle.branch is not None else 0
+        link._dispatch(
+            Session(type="session", branch=branch, parent=parent, parent_seq=parent_seq, reason="load")
+        )
+    elif transition == "same_branch_load":
+        link._dispatch(Session(type="session", branch="A", reason="load"))
+    elif transition == "session_connect":
+        link._dispatch(Session(type="session", branch="A", reason="connect"))
+    elif transition == "loading_world_loaded":
+        link._dispatch(Loading(type="loading"))
+        link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+    elif transition == "direct_world_loaded":
+        link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+    elif transition == "close":
+        await deals.close()
+    elif transition == "disconnect":
+        assert fake.ws is not None
+        await fake.ws.close()
+        await _until(lambda: link.closed.is_set())
+    else:
+        raise ValueError(f"unknown transition: {transition}")
+
+
+async def _drain_deals(deals: Deals) -> None:
+    while deals._background or deals._accept_tasks or deals._paying:
+        tasks = [*deals._background, *deals._accept_tasks, *deals._paying.values()]
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def _place_way() -> Way:
+    place = SimpleNamespace(
+        id="NW_FARM1", ru="ферма Лобарта", en="Lobart's farm",
+        where_ru="на ферме Лобарта", where_en="at Lobart's farm", center=(0.0, 0.0, 0.0),
+    )
+    return Way(place, ("NW_FARM1",), (0.0, 0.0, 0.0))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("stage", "transition"),
+    [
+        *(
+            (stage, transition)
+            for stage in ("_day", "bribe_error")
+            for transition in (
+                "loading",
+                "session_switch",
+                "hello",
+                "direct_world_loaded",
+                "close",
+                "disconnect",
+            )
+        ),
+        *(
+            (stage, transition)
+            for stage in ("story_effect", "bribe")
+            for transition in ("session_switch", "same_branch_load", "close", "disconnect")
+        ),
+    ],
+)
+async def test_accept_invalidated_before_commit_does_not_mutate_or_leak_to_new_branch(
+    monkeypatch, stage: str, transition: str,
+):
+    is_gate = stage in ("bribe_error", "bribe")
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    gates = SimpleNamespace(
+        on_post=lambda _: True,
+        bribe_error=AsyncMock(return_value=""),
+        bribe=AsyncMock(),
+    )
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"), gates=gates if is_gate else None,
+    )
+    deals.crimes = Crimes(dialogue.link, chronicle)
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    entered, release = asyncio.Event(), asyncio.Event()
+    notes: list[tuple[str, str]] = []
+    turns: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(dialogue, "note", lambda npc, text: notes.append((npc, text)))
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
+
+    try:
+        _theft(chronicle, witness=XARDAS)
+        chronicle.record({
+            "fact": "caught", "quest": "MIS_BOOK", "npc": XARDAS, "name": "Ксардас",
+            "title": "Принести книгу", "how": "видел сам", "day": 1,
+        })
+        snap = dialogue.link.snapshots[XARDAS]
+        if is_gate:
+            args = {"let_pass": True, "hero_gives": [{"item": GOLD, "count": 100}]}
+        else:
+            args = {
+                "npc_gives": [{"item": POTION, "count": 1}],
+                "hero_gives": [{"item": GOLD, "count": 20}],
+                "forgive": ["crime:C1", BOOK],
+                "silence": ["crime:C1"],
+                "cover": {"crime": "C1"},
+                "hero_later": [{"item": GOLD, "count": 15, "days": 2}],
+                "npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3},
+            }
+        outcome = await deals.propose(XARDAS, "Ксардас", args, snap)
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        if stage == "_day":
+            async def slow_day(_link):
+                entered.set()
+                await release.wait()
+                return {"day": 1}
+
+            monkeypatch.setattr(gothic_ai.deals, "_day", slow_day)
+        elif stage == "bribe_error":
+            async def slow_bribe_error(_npc, _amount):
+                entered.set()
+                await release.wait()
+                return ""
+
+            gates.bribe_error.side_effect = slow_bribe_error
+        elif stage == "story_effect":
+            async def slow_effect(*_a, **_kw):
+                entered.set()
+                await release.wait()
+                if transition == "disconnect":
+                    raise GameDisconnected("disconnected")
+
+            monkeypatch.setattr(dialogue.link, "story_effect", slow_effect)
+        else:
+            async def slow_bribe(*_a, **_kw):
+                entered.set()
+                await release.wait()
+                if transition == "disconnect":
+                    raise GameDisconnected("disconnected")
+
+            gates.bribe.side_effect = slow_bribe
+
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        expected_day = (
+            1
+            if stage in ("bribe_error", "story_effect", "bribe") and transition == "disconnect"
+            else None
+        )
+        assert deals.day == expected_day
+        assert deals._active_sync() is (
+            transition in ("hello", "session_switch", "same_branch_load", "direct_world_loaded")
+        )
+        assert deal.state == "open"
+        assert notes == []
+        assert turns == []
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+        if stage in ("_day", "bribe_error"):
+            assert not any(m["type"] == "story_effect" for m in fake.story)
+            gates.bribe.assert_not_awaited()
+
+        branches = ("A", "B") if transition == "session_switch" else ("A",)
+        for branch in branches:
+            for kind in ("deal", "debt", "forgiven", "silenced", "covered", "npc_intent"):
+                assert [
+                    f for f in chronicle.memory.facts_since(branch, 0)
+                    if f'"fact": "{kind}"' in f[1]
+                ] == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("via", ["direct", "message"])
+@pytest.mark.parametrize(
+    "transition",
+    ["loading", "hello", "direct_world_loaded", "session_connect", "disconnect"],
+)
+async def test_accept_settled_exchange_preserved_across_same_branch_transitions(
+    monkeypatch, via: str, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.crimes = Crimes(dialogue.link, chronicle)
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    way = _place_way()
+    meet_term = MeetTerm(way, 24 * 60 + 18 * 60, 24 * 60 + 20 * 60)
+    deals.meetings = SimpleNamespace(term=AsyncMock(return_value=(meet_term, "")), add=Mock())
+    deals.guide = SimpleNamespace(way=AsyncMock(return_value=(way, "")), start=Mock())
+    parley = SimpleNamespace(now=lambda: 8 * 60, accept_deal=AsyncMock())
+    deals.parley = parley  # type: ignore[assignment]
+
+    entered, release = asyncio.Event(), asyncio.Event()
+    notes: list[tuple[str, str]] = []
+    turns: list[tuple[Any, ...]] = []
+    sent_notices: list[str] = []
+    journal_events: list[tuple[str, dict[str, Any]]] = []
+    orig_note = dialogue.note
+    orig_journal_add = deals.journal.add
+    monkeypatch.setattr(
+        dialogue, "note", lambda npc, text: (notes.append((npc, text)), orig_note(npc, text))[1],
+    )
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
+    monkeypatch.setattr(
+        deals.journal,
+        "add",
+        lambda kind, **kw: (journal_events.append((kind, kw)), orig_journal_add(kind, **kw))[1],
+    )
+    monkeypatch.setattr(deals, "_notice", AsyncMock(side_effect=sent_notices.append))
+
+    try:
+        _theft(chronicle, witness=XARDAS)
+        chronicle.record({
+            "fact": "debt", "id": "D_OLD", "npc": XARDAS, "item": GOLD, "count": 10, "due": 5,
+        })
+        deals.reload()
+        snap = dialogue.link.snapshots[XARDAS]
+        dialogue.guild_of = lambda _npc: 9
+        args = {
+            "npc_gives": [{"item": POTION, "count": 1}],
+            "hero_gives": [{"item": GOLD, "count": 20}],
+            "forgive": ["crime:C1"],
+            "silence": ["crime:C1"],
+            "cover": {"crime": "C1"},
+            "hero_later": [{"item": GOLD, "count": 15, "days": 2}],
+            "npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3},
+            "repay": ["D_OLD"],
+            "task": {"kill": [], "bring": [{"item": GOLD, "count": 5}], "days": 2},
+            "reward": {"npc_gives": [{"item": POTION, "count": 1}], "xp": 50, "teach": []},
+            "meet": {"where": "ферма", "day": 2, "hour": 18, "minute": 0, "hours": 2},
+            "lead": "ферма",
+            "truce": {"hours": 2},
+        }
+        outcome = await deals.propose(XARDAS, "Ксардас", args, snap)
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        orig_effect = dialogue.link.story_effect
+
+        async def settled_effect(*a, **kw):
+            await orig_effect(*a, **kw)
+            entered.set()
+            await release.wait()
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+
+        if via == "direct":
+            accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        else:
+            await fake.send(type="deal_accept", deal=deal.id, version=deal.version)
+            accept_task = None
+
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        if via == "message":
+            assert len(deals._accept_tasks) == 1
+            accept_task = next(iter(deals._accept_tasks))
+
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        assert accept_task is not None
+        if via == "message":
+            assert not accept_task.cancelling()
+
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        assert deal.state == "done"
+        assert XARDAS not in deals.open
+        assert len(chronicle.facts("deal")) == 1
+        assert len(chronicle.facts("forgiven")) == 1
+        assert len(chronicle.facts("silenced")) == 2
+        assert len(chronicle.facts("covered")) == 1
+        assert len(chronicle.facts("contract")) == 1
+        assert len(chronicle.facts("debt")) == 2
+        assert len(chronicle.facts("debt_paid")) == 1
+        assert len(chronicle.facts("npc_intent")) == 1
+        assert any(kind == "deal" for kind, _ in journal_events)
+        assert any("The hero accepted your deal" in text for _, text in notes)
+
+        parley.accept_deal.assert_not_awaited()
+        deals.meetings.add.assert_not_called()
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+        assert sent_notices == []
+        deals.guide.start.assert_not_called()
+        assert turns == []
+
+        if transition == "loading":
+            dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        assert deals.debts["D_OLD"].paid is True
+        assert len(deals.debts) == 2
+        assert any(not d.paid for d in deals.debts.values())
+        assert deal.id in deals.npc_later
+        assert any(c.deal == deal.id for c in deals.contracts.contracts.values())
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("transition", ["loading", "disconnect"])
+async def test_accept_settled_gate_bribe_preserved_across_same_branch_transitions(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    entered, release = asyncio.Event(), asyncio.Event()
+    gates = SimpleNamespace(
+        on_post=lambda _: True,
+        bribe_error=AsyncMock(return_value=""),
+        bribe=AsyncMock(),
+    )
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"), gates=gates,
+    )
+    notes: list[str] = []
+    turns: list[Any] = []
+    sent_notices: list[str] = []
+    monkeypatch.setattr(dialogue, "note", lambda _npc, text: notes.append(text))
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
+    monkeypatch.setattr(deals, "_notice", AsyncMock(side_effect=sent_notices.append))
+
+    async def settled_bribe(npc, effects=None):
+        await dialogue.link.story_effect(npc, effects, check=True)
+        entered.set()
+        await release.wait()
+
+    gates.bribe.side_effect = settled_bribe
+    try:
+        outcome = await deals.propose(
+            XARDAS, "Ксардас", {"let_pass": True, "hero_gives": [{"item": GOLD, "count": 100}]}, None,
+        )
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        assert deal.state == "done" and XARDAS not in deals.open
+        assert chronicle.facts("deal")[0]["let_pass"] is True
+        assert fake.hero_items[GOLD] == 100
+        assert any("The hero accepted your deal" in t for t in notes)
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+        assert sent_notices == [] and turns == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("transition", ["portal", "reconnect"])
+async def test_pending_accept_reserves_deal_id_across_same_branch_portal_and_reconnect(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        await release.wait()
+
+    try:
+        outcome1 = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 20}]},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert outcome1.status == "accepted" and deals.open[XARDAS].id == "D1"
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        accept1 = asyncio.create_task(deals.accept("D1", 1))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        assert deals._pending_accept_ids.get("D1") == "A"
+
+        if transition == "portal":
+            dialogue.link._dispatch(Loading(type="loading"))
+            dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        else:
+            dialogue.link._dispatch(
+                Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+            )
+            dialogue.link._dispatch(Session(type="session", branch="A", reason="connect"))
+            dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+
+        monkeypatch.setattr(dialogue.link, "story_effect", orig_effect)
+        fake.npc_items[BRAGO] = {POTION: 2}
+        brago_snap = await dialogue.link.snapshot(BRAGO, fresh=True)
+        dialogue.open(BRAGO, "Браго")
+        outcome2 = await deals.propose(
+            BRAGO,
+            "Браго",
+            {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 10}]},
+            brago_snap,
+        )
+        assert outcome2.status == "accepted"
+        assert deals.open[BRAGO].id == "D2"
+
+        release.set()
+        await asyncio.wait_for(accept1, timeout=2.0)
+        assert "D1" not in deals._pending_accept_ids
+
+        await deals.accept("D2", 1)
+        assert [f["deal"] for f in chronicle.facts("deal")] == ["D1", "D2"]
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_accept_settled_commits_truce_ultimatum_and_meet_across_same_branch_portal(monkeypatch):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    dialogue.guild_of = lambda npc: 9 if npc == BRAGO else 0
+    parley = Parley(dialogue.link, dialogue, chronicle)
+    deals.parley = parley
+    way = _place_way()
+    meet_term = MeetTerm(way, 24 * 60 + 18 * 60, 24 * 60 + 20 * 60)
+    meetings = Meetings.__new__(Meetings)
+    meetings.meetings = {}
+    meetings.guide = SimpleNamespace(book={way.place.id: way.place})  # type: ignore[assignment]
+    add_spy = Mock()
+    monkeypatch.setattr(meetings, "term", AsyncMock(return_value=(meet_term, "")))
+    monkeypatch.setattr(meetings, "add", add_spy)
+    deals.meetings = meetings
+
+    calm_spy = AsyncMock()
+    monkeypatch.setattr(dialogue, "_calm", calm_spy)
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        await release.wait()
+
+    try:
+        snap = await dialogue.link.snapshot(BRAGO, fresh=True)
+        dialogue.link.snapshots[BRAGO] = snap.model_copy(
+            update={"npc": snap.npc.model_copy(update={"pos": (30000.0, 0.0, 0.0)})},
+        )
+        conv = dialogue.open(BRAGO, "Браго")
+        ult_outcome = await parley.handle(
+            dialogue,
+            conv,
+            ToolCall("ultimatum", {"demand": "Заплати пятьдесят золотых", "seconds": 30}, "u1"),
+            snap,
+        )
+        assert ult_outcome is not None and ult_outcome.status == "accepted"
+        assert parley.ultimatum(BRAGO) is not None
+
+        args = {
+            "hero_gives": [{"item": GOLD, "count": 50}],
+            "truce": {"hours": 3},
+            "meet": {"where": "ферма", "day": 2, "hour": 18, "minute": 0, "hours": 2},
+        }
+        outcome = await deals.propose(BRAGO, "Браго", args, snap)
+        assert outcome.status == "accepted"
+        deal = deals.open[BRAGO]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        assert deal.state == "done"
+        assert len(chronicle.facts("truce")) == 1
+        assert chronicle.facts("truce")[0]["hours"] == 3
+        assert chronicle.facts("parley_ultimatum")[-1]["status"] == "cleared"
+        assert len(chronicle.facts("meet")) == 1
+        assert chronicle.facts("meet")[0]["lead_min"] == 150
+        assert any(m.deal == deal.id and m.lead_min == 150 for m in meetings.meetings.values())
+        calm_spy.assert_not_awaited()
+        add_spy.assert_not_called()
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        assert parley.ultimatum(BRAGO) is None
+        assert parley.truce(BRAGO) is not None
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_cancelled_by_same_branch_portal_marks_unsure_and_rollback_clears(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered = asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def hung_effect(*_a, **_kw):
+        entered.set()
+        await asyncio.Event().wait()
+
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+
+        monkeypatch.setattr(dialogue.link, "story_effect", hung_effect)
+        prep = asyncio.create_task(deals.prepare(XARDAS))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        await asyncio.wait_for(prep, timeout=1.0)
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].paid is False
+        assert deals.npc_later[deal.id].missing
+
+        monkeypatch.setattr(dialogue.link, "story_effect", orig_effect)
+        effects_before = len([m for m in fake.story if m["type"] == "story_effect"])
+        await deals.prepare(XARDAS)
+        assert len([m for m in fake.story if m["type"] == "story_effect"]) == effects_before
+        assert POTION not in fake.hero_items and chronicle.facts("npc_later_paid") == []
+
+        dialogue.link._dispatch(Session(type="session", branch="A", reason="load"))
+        assert deals.npc_later[deal.id].unsure is False
+        assert deals.npc_later[deal.id].missing == ""
+
+        await dialogue.link.snapshot(XARDAS)
+        await deals.prepare(XARDAS)
+        assert fake.hero_items[POTION] == 1 and len(chronicle.facts("npc_later_paid")) == 1
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_settled_before_same_branch_portal_commits_paid_and_skips_notice(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    sent_notices: list[str] = []
+    monkeypatch.setattr(deals, "_notice", AsyncMock(side_effect=sent_notices.append))
+    entered, release = asyncio.Event(), asyncio.Event()
+    orig_effect = dialogue.link.story_effect
+
+    async def settled_effect(*a, **kw):
+        await orig_effect(*a, **kw)
+        entered.set()
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            await release.wait()
+
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        sent_notices.clear()
+        fake.day = 2
+
+        monkeypatch.setattr(dialogue.link, "story_effect", settled_effect)
+        prep = asyncio.create_task(deals.prepare(XARDAS))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        release.set()
+        await asyncio.wait_for(prep, timeout=1.0)
+
+        assert len(chronicle.facts("npc_later_paid")) == 1
+        assert deals.npc_later[deal.id].paid is True
+        assert deals.npc_later[deal.id].unsure is False
+        assert sent_notices == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_pay_later_cancelled_before_story_effect_stays_retryable(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+
+        later = deals.npc_later[deal.id]
+        scheduled = asyncio.create_task(deals.pay_later(later, {"day": 2}))
+        deals._paying[deal.id] = scheduled
+        assert deal.id not in deals._paying_in_flight
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        await asyncio.gather(scheduled, return_exceptions=True)
+
+        assert scheduled.cancelled()
+        assert deals.npc_later[deal.id].unsure is False
+        assert deals.npc_later[deal.id].paid is False
+        assert POTION not in fake.hero_items and chronicle.facts("npc_later_paid") == []
+
+        await dialogue.link.snapshot(XARDAS)
+        await deals.prepare(XARDAS)
+        assert fake.hero_items[POTION] == 1 and len(chronicle.facts("npc_later_paid")) == 1
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("stage", ["parley_accept_deal", "deal_hide", "notice"])
+@pytest.mark.parametrize("transition", ["session_switch", "loading", "close", "disconnect"])
+async def test_accept_invalidated_post_commit_commits_atomically_and_skips_post_commit_side_effects(
+    monkeypatch, stage: str, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.crimes = Crimes(dialogue.link, chronicle)
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    way = _place_way()
+    meet_term = MeetTerm(way, 24 * 60 + 18 * 60, 24 * 60 + 20 * 60)
+    deals.meetings = SimpleNamespace(term=AsyncMock(return_value=(meet_term, "")), add=Mock())
+    deals.guide = SimpleNamespace(way=AsyncMock(return_value=(way, "")), start=Mock())
+    parley = SimpleNamespace(now=lambda: 8 * 60, accept_deal=AsyncMock())
+    deals.parley = parley  # type: ignore[assignment]
+
+    entered, release = asyncio.Event(), asyncio.Event()
+    notes: list[tuple[str, str]] = []
+    turns: list[tuple[Any, ...]] = []
+    sent_notices: list[str] = []
+    sent_hides: list[DealHideCmd] = []
+    journal_events: list[tuple[str, dict[str, Any]]] = []
+    orig_note = dialogue.note
+    orig_journal_add = deals.journal.add
+    monkeypatch.setattr(
+        dialogue, "note", lambda npc, text: (notes.append((npc, text)), orig_note(npc, text))[1],
+    )
+    monkeypatch.setattr(
+        deals.journal,
+        "add",
+        lambda kind, **kw: (journal_events.append((kind, kw)), orig_journal_add(kind, **kw))[1],
+    )
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
+
+    try:
+        _theft(chronicle, witness=XARDAS)
+        chronicle.record({
+            "fact": "debt", "id": "D_OLD", "npc": XARDAS, "item": GOLD, "count": 10, "due": 5,
+        })
+        deals.reload()
+        snap = dialogue.link.snapshots[XARDAS]
+        args = {
+            "npc_gives": [{"item": POTION, "count": 1}],
+            "hero_gives": [{"item": GOLD, "count": 20}],
+            "forgive": ["crime:C1"],
+            "silence": ["crime:C1"],
+            "cover": {"crime": "C1"},
+            "hero_later": [{"item": GOLD, "count": 15, "days": 2}],
+            "npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3},
+            "repay": ["D_OLD"],
+            "task": {"kill": [], "bring": [{"item": GOLD, "count": 5}], "days": 2},
+            "reward": {"npc_gives": [{"item": POTION, "count": 1}], "xp": 50, "teach": []},
+            "meet": {"where": "ферма", "day": 2, "hour": 18, "minute": 0, "hours": 2},
+            **({"lead": "ферма"} if stage == "parley_accept_deal" else {}),
+            "truce": {"hours": 2},
+        }
+        # Only bandits offer truces; allow Xardas to propose truce here.
+        dialogue.guild_of = lambda _npc: 9
+        outcome = await deals.propose(XARDAS, "Ксардас", args, snap)
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        orig_send = deals._send
+        orig_notice = deals._notice
+
+        if stage == "parley_accept_deal":
+            async def slow_parley(*_a, **_kw):
+                entered.set()
+                await release.wait()
+
+            parley.accept_deal.side_effect = slow_parley
+        elif stage == "deal_hide":
+            async def spy_hide(cmd):
+                if isinstance(cmd, DealHideCmd):
+                    entered.set()
+                    await release.wait()
+                    sent_hides.append(cmd)
+                await orig_send(cmd)
+
+            monkeypatch.setattr(deals, "_send", spy_hide)
+        else:
+            async def spy_notice(text):
+                sent_notices.append(text)
+                entered.set()
+                await release.wait()
+                await orig_notice(text)
+
+            monkeypatch.setattr(deals, "_notice", spy_notice)
+
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        # Before post-commit await resolves, all synchronous commit state is already recorded on branch A.
+        assert deal.state == "done"
+        assert XARDAS not in deals.open
+        assert len(chronicle.facts("deal")) == 1
+        assert len(chronicle.facts("forgiven")) == 1
+        assert len(chronicle.facts("silenced")) == 2
+        assert len(chronicle.facts("covered")) == 1
+        assert len(chronicle.facts("debt")) == 2
+        assert len(chronicle.facts("debt_paid")) == 1
+        assert deals.debts["D_OLD"].paid is True
+        assert deal.id in deals.npc_later
+        assert any(c.deal == deal.id for c in deals.contracts.contracts.values())
+        assert any("The hero accepted your deal" in text for _, text in notes)
+        assert any(kind == "deal" for kind, _ in journal_events)
+        branch_a_seq = chronicle.memory.head("A")
+
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition, branch="B")
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        if stage == "parley_accept_deal":
+            deals.meetings.add.assert_not_called()
+            assert sent_hides == []
+            assert not any(m["type"] == "deal_hide" for m in fake.deals)
+            assert sent_notices == []
+            deals.guide.start.assert_not_called()
+            assert turns == []
+        elif stage == "deal_hide":
+            deals.meetings.add.assert_called_once()
+            assert sent_notices == []
+            deals.guide.start.assert_not_called()
+            assert turns == []
+        else:
+            deals.meetings.add.assert_called_once()
+            deals.guide.start.assert_not_called()
+            assert turns == []
+
+        assert chronicle.memory.head("A") == branch_a_seq
+        if transition == "session_switch":
+            assert chronicle.branch == "B"
+            assert chronicle.memory.facts_since("B", branch_a_seq) == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("transition", ["disconnect", "loading", "session_switch"])
+async def test_accept_gate_result_unknown_invalidated_skips_hide_notice_and_note(
+    monkeypatch, transition: str,
+):
+    fake = FakeGame(branch="A")
+    fake.hero_items = {GOLD: 200}
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_unknown_bribe(*_a, **_kw):
+        entered.set()
+        await release.wait()
+        raise GateResultUnknown("unknown")
+
+    gates = SimpleNamespace(
+        on_post=lambda _: True,
+        bribe_error=AsyncMock(return_value=""),
+        bribe=AsyncMock(side_effect=slow_unknown_bribe),
+    )
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"), gates=gates,
+    )
+    notes: list[str] = []
+    notices: list[str] = []
+    monkeypatch.setattr(dialogue, "note", lambda _npc, text: notes.append(text))
+    monkeypatch.setattr(deals, "_notice", AsyncMock(side_effect=notices.append))
+    try:
+        outcome = await deals.propose(
+            XARDAS, "Ксардас", {"let_pass": True, "hero_gives": [{"item": GOLD, "count": 100}]}, None,
+        )
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        accept_task = asyncio.create_task(deals.accept(deal.id, deal.version))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        release.set()
+        await asyncio.wait_for(accept_task, timeout=2.0)
+
+        assert deal.state == "unknown"
+        assert XARDAS not in deals.open
+        assert not any(m["type"] == "deal_hide" for m in fake.deals)
+        assert notices == []
+        assert notes == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize(
+    "stage",
+    ["_items_state", "_items_eval", "_lead", "_meet", "bribe_error", "deal_show"],
+)
+@pytest.mark.parametrize("transition", ["loading", "session_switch", "close"])
+async def test_propose_invalidated_mid_flight_rejects_without_mutating_open_or_journal(
+    monkeypatch, stage: str, transition: str,
+):
+    fake = FakeGame(branch="A")
+    gates = SimpleNamespace(
+        on_post=lambda _: True,
+        bribe_error=AsyncMock(return_value=""),
+        bribe=AsyncMock(),
+    )
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake,
+        FakeBackend("…", delay=0),
+        MemoryStore(":memory:"),
+        gates=gates if stage == "bribe_error" else None,
+    )
+    way = _place_way()
+    meet_term = MeetTerm(way, 24 * 60 + 18 * 60, 24 * 60 + 20 * 60)
+    deals.guide = SimpleNamespace(way=AsyncMock(return_value=(way, "")), start=Mock())
+    deals.meetings = SimpleNamespace(term=AsyncMock(return_value=(meet_term, "")), add=Mock())
+
+    sealed = "ITWR_SATURASFIRSTMESSAGE_ADDON_SEALED"
+    fake.symbols[sealed] = "item"
+    fake.item_names[sealed] = "Запечатанное послание"
+    fake.hero_items = {sealed: 1, GOLD: 100}
+    deals.things = lambda _npc: {sealed, GOLD}
+
+    entered, release = asyncio.Event(), asyncio.Event()
+    journal_calls: list[str] = []
+    orig_journal_add = deals.journal.add
+    monkeypatch.setattr(
+        deals.journal,
+        "add",
+        lambda kind, **kw: (journal_calls.append(kind), orig_journal_add(kind, **kw))[1],
+    )
+
+    try:
+        snap = dialogue.link.snapshots[XARDAS]
+        if stage == "_items_state":
+            orig_state = dialogue.link.story_state
+
+            async def slow_state(*a, **kw):
+                entered.set()
+                await release.wait()
+                return await orig_state(*a, **kw)
+
+            monkeypatch.setattr(dialogue.link, "story_state", slow_state)
+            args = {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 10}]}
+        elif stage == "_items_eval":
+            orig_eval = dialogue.link.story_eval
+
+            async def slow_eval(*a, **kw):
+                entered.set()
+                await release.wait()
+                return await orig_eval(*a, **kw)
+
+            monkeypatch.setattr(dialogue.link, "story_eval", slow_eval)
+            args = {
+                "npc_gives": [{"item": POTION, "count": 1}],
+                "hero_gives": [{"item": "ITWR_CAVALORNLETTER", "count": 1}],
+            }
+        elif stage == "_lead":
+            async def slow_way(*_a, **_kw):
+                entered.set()
+                await release.wait()
+                return way, ""
+
+            deals.guide.way.side_effect = slow_way
+            args = {"lead": "ферма"}
+        elif stage == "_meet":
+            async def slow_term(*_a, **_kw):
+                entered.set()
+                await release.wait()
+                return meet_term, ""
+
+            deals.meetings.term.side_effect = slow_term
+            args = {"meet": {"where": "ферма", "day": 2, "hour": 18, "minute": 0, "hours": 2}}
+        elif stage == "bribe_error":
+            async def slow_bribe_err(*_a, **_kw):
+                entered.set()
+                await release.wait()
+                return ""
+
+            gates.bribe_error.side_effect = slow_bribe_err
+            args = {"let_pass": True, "hero_gives": [{"item": GOLD, "count": 50}]}
+        else:
+            orig_send = dialogue.link.send
+
+            async def slow_show(cmd):
+                if getattr(cmd, "type", None) == "deal_show":
+                    entered.set()
+                    await release.wait()
+                await orig_send(cmd)
+
+            monkeypatch.setattr(dialogue.link, "send", slow_show)
+            args = {"npc_gives": [{"item": POTION, "count": 1}], "hero_gives": [{"item": GOLD, "count": 10}]}
+
+        propose_task = asyncio.create_task(deals.propose(XARDAS, "Ксардас", args, snap))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        release.set()
+        outcome = await asyncio.wait_for(propose_task, timeout=2.0)
+
+        assert outcome.status == "rejected"
+        assert XARDAS not in deals.open
+        assert "deal_offer" not in journal_calls
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("method", ["decline", "end"])
+@pytest.mark.parametrize("transition", ["loading", "session_switch", "close"])
+async def test_decline_and_end_invalidated_mid_flight_skip_note_and_event_turn(
+    monkeypatch, method: str, transition: str,
+):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    entered, release = asyncio.Event(), asyncio.Event()
+    notes: list[str] = []
+    turns: list[Any] = []
+    journal_calls: list[str] = []
+    monkeypatch.setattr(dialogue, "note", lambda _npc, text: notes.append(text))
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: turns.append(a))
+
+    try:
+        outcome = await deals.propose(
+            XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, dialogue.link.snapshots[XARDAS],
+        )
+        assert outcome.status == "accepted"
+        deal = deals.open[XARDAS]
+        await _until(lambda: len(_shown(fake)) == 1)
+
+        orig_journal_add = deals.journal.add
+        monkeypatch.setattr(
+            deals.journal, "add",
+            lambda kind, **kw: (journal_calls.append(kind), orig_journal_add(kind, **kw))[1],
+        )
+        orig_send = deals._send
+
+        async def slow_hide(cmd):
+            if isinstance(cmd, DealHideCmd):
+                entered.set()
+                await release.wait()
+            await orig_send(cmd)
+
+        monkeypatch.setattr(deals, "_send", slow_hide)
+
+        if method == "decline":
+            task = asyncio.create_task(deals.decline(deal.id, deal.version))
+        else:
+            deals.end(XARDAS, "walked_away")
+            task = next(iter(deals._background))
+
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2.0)
+        await _drain_deals(deals)
+
+        assert journal_calls == []
+        assert notes == []
+        assert turns == []
+    finally:
+        release.set()
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_world_transitions_and_preserve_uncertain(monkeypatch):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    try:
+        # Commit an npc_later deal + a debt, then trigger TimeoutError so later.unsure is True.
+        snap = dialogue.link.snapshots[XARDAS]
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {
+                "npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3},
+                "hero_later": [{"item": GOLD, "count": 10, "days": 2}],
+            },
+            snap,
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        assert deals.day == 1
+
+        fake.day = 2
+        orig_effect = dialogue.link.story_effect
+
+        async def timeout_effect(*_a, **_kw):
+            raise TimeoutError("paused")
+
+        monkeypatch.setattr(dialogue.link, "story_effect", timeout_effect)
+        await deals.prepare(XARDAS)
+        assert deals.npc_later[deal.id].unsure is True
+        saved_missing = deals.npc_later[deal.id].missing
+        assert saved_missing
+
+        # Open a second offer and attach a pending _paying task to verify reset cancels & clears them.
+        monkeypatch.setattr(dialogue.link, "story_effect", orig_effect)
+        await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
+        assert XARDAS in deals.open
+        hung_paying = asyncio.create_task(asyncio.Event().wait())
+        deals._paying["pending-pay"] = hung_paying
+
+        # 1. Hello -> Session(reason="connect") -> WorldLoaded on same branch: preserves unsure & missing.
+        dialogue.link._dispatch(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+        await asyncio.gather(hung_paying, return_exceptions=True)
+        assert deals.open == {} and deals.day is None
+        assert hung_paying.cancelled()
+        assert deal.id in deals.npc_later
+
+        dialogue.link._dispatch(Session(type="session", branch="A", reason="connect"))
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].missing == saved_missing
+
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].missing == saved_missing
+        assert deals._loading is False
+
+        # 2. Loading -> Loading -> WorldLoaded (same-branch portal): clears open/day/loading,
+        #    reloads debts, preserves unsure & missing, and does not pay twice on next prepare().
+        await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
+        assert XARDAS in deals.open
+        deals._set_day(2)
+        assert deals.day == 2
+        dialogue.link._dispatch(Loading(type="loading"))
+        assert deals._loading is True and deals.open == {} and deals.day is None and deals.npc_later == {}
+        dialogue.link._dispatch(Loading(type="loading"))
+
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+        assert deals._loading is False
+        assert deal.id in deals.npc_later
+        assert deals.npc_later[deal.id].unsure is True
+        assert deals.npc_later[deal.id].missing == saved_missing
+        assert len(deals.debts) == 1
+        effects_before = len([m for m in fake.story if m["type"] == "story_effect"])
+        await deals.prepare(XARDAS)
+        assert len([m for m in fake.story if m["type"] == "story_effect"]) == effects_before
+
+        # 3. Direct WorldLoaded with bumped link.world_generation resets transient state.
+        await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
+        deals._set_day(3)
+        hung_paying2 = asyncio.create_task(asyncio.Event().wait())
+        deals._paying["pending-pay-2"] = hung_paying2
+        gen_before = dialogue.link.world_generation
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+        await asyncio.gather(hung_paying2, return_exceptions=True)
+        assert dialogue.link.world_generation == gen_before + 1
+        assert deals._seen_world_gen == dialogue.link.world_generation
+        assert deals.open == {} and deals.day is None and deals._paying == {}
+        assert hung_paying2.cancelled()
+
+        # 4. Save rollback (Loading -> Session(reason="load") on same or new branch) discards unsure.
+        dialogue.link._dispatch(Loading(type="loading"))
+        dialogue.link._dispatch(Session(type="session", branch="A", reason="load"))
+        assert deals.npc_later[deal.id].unsure is False and deals.npc_later[deal.id].missing == ""
+
+        deals.npc_later[deal.id].unsure = True
+        deals.npc_later[deal.id].missing = saved_missing
+        dialogue.link._dispatch(
+            Session(
+                type="session",
+                branch="B",
+                parent="A",
+                parent_seq=chronicle.memory.head("A"),
+                reason="load",
+            )
+        )
+        assert deals.npc_later[deal.id].unsure is False and deals.npc_later[deal.id].missing == ""
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("reason", ["loading", "closed", "disconnected", "no_branch"])
+async def test_inactive_guards_and_static_all_tools_and_reload_during_loading(monkeypatch, reason: str):
+    fake = FakeGame(branch=None if reason == "no_branch" else "A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.crimes = Crimes(dialogue.link, chronicle)
+    try:
+        snap = dialogue.link.snapshots[XARDAS]
+        conv = dialogue.conversations[XARDAS]
+        if reason != "no_branch":
+            chronicle.record({
+                "fact": "caught", "quest": "MIS_BOOK", "npc": XARDAS, "name": "Ксардас",
+                "title": "Принести книгу", "how": "видел сам", "day": 1,
+            })
+            _theft(chronicle, witness=XARDAS)
+            chronicle.record({
+                "fact": "debt", "id": "D_EXT", "npc": XARDAS, "item": GOLD, "count": 5, "due": 0,
+            })
+            deals.reload()
+            assert deals.situation(XARDAS) is not None
+            assert deals.tools(XARDAS) != []
+            assert deals.lies_of(XARDAS)[0]
+            assert deals.crimes_of(XARDAS)[0]
+            transition = {"closed": "close", "disconnected": "disconnect"}.get(reason, reason)
+            await _invalidate_deals(fake, dialogue.link, chronicle, deals, transition)
+
+        # Static all_tools stays available regardless of _loading / _closed / disconnect / branch=None.
+        assert len(deals.all_tools) == 3
+
+        assert deals.situation(XARDAS) is None
+        assert deals.tools(XARDAS) == []
+        assert deals.lies_of(XARDAS) == ({}, set(), set())
+        assert deals.crimes_of(XARDAS) == ({}, set(), set())
+        assert deals.overdue(99) == []
+        deals.end(XARDAS, "gone")
+        await deals.prepare(XARDAS)
+        assert (
+            await deals.propose(XARDAS, "Ксардас", {"npc_gives": [{"item": POTION, "count": 1}]}, snap)
+        ).status == "rejected"
+        for call in (
+            ToolCall("propose_deal", {"npc_gives": [{"item": POTION, "count": 1}]}, "c1"),
+            ToolCall("appraise_deal", {"items": []}, "c2"),
+            ToolCall("withdraw_deal", {}, "c3"),
+        ):
+            out = await deals.handle(dialogue, conv, call, snap)
+            assert out is not None and out.status == "rejected"
+        assert await deals.handle(dialogue, conv, ToolCall("set_intent", {}, "c4"), snap) is None
+        await deals.accept("D1", 1)
+        await deals.decline("D1", 1)
+
+        if reason == "loading":
+            chronicle.record({
+                "fact": "debt", "id": "D_RELOAD", "npc": XARDAS, "item": GOLD, "count": 7, "due": 2,
+            })
+            assert "D_RELOAD" not in deals.debts
+            deals.reload()
+            assert "D_RELOAD" in deals.debts and deals._loading is True
+
+        spawned: list[Any] = []
+        orig_spawn = deals._spawn
+
+        def spy_spawn(coro):
+            spawned.append(coro)
+            return orig_spawn(coro)
+
+        monkeypatch.setattr(deals, "_spawn", spy_spawn)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            deals._on_message(DealAccept(type="deal_accept", deal="D1", version=1))
+            deals._on_message(DealDecline(type="deal_decline", deal="D1", version=1))
+            gc.collect()
+        assert not [w for w in caught if "was never awaited" in str(w.message)]
+        assert spawned == []
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_run_loop_skips_inactive_discards_stale_day_and_exits_on_close_or_disconnect(monkeypatch):
+    monkeypatch.setattr(gothic_ai.deals, "DEBTS_EVERY_S", 0.01)
+
+    # 1. Skips during _loading, discards stale story_state day on invalidation, and exits on close()
+    #    both while waiting in story_state() and while waiting in wait_world().
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, chronicle, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    state_calls = 0
+    state_entered = asyncio.Event()
+    state_release = asyncio.Event()
+
+    async def tracked_state(*_a, **_kw):
+        nonlocal state_calls
+        state_calls += 1
+        state_entered.set()
+        await state_release.wait()
+        return {"day": 99}
+
+    run_task = None
+    try:
+        chronicle.record({"fact": "debt", "id": "D1", "npc": XARDAS, "item": GOLD, "count": 5, "due": 0})
+        deals.reload()
+        monkeypatch.setattr(dialogue.link, "story_state", tracked_state)
+
+        dialogue.link._dispatch(Loading(type="loading"))
+        run_task = asyncio.create_task(deals.run())
+        await asyncio.sleep(0.05)
+        assert state_calls == 0
+
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+        await asyncio.wait_for(state_entered.wait(), timeout=1.0)
+        dialogue.link._dispatch(Loading(type="loading"))
+        state_release.set()
+        await asyncio.sleep(0.05)
+        assert deals.day is None
+        assert chronicle.facts("broken") == []
+
+        # Now block in wait_world() and close deals -> exits promptly and cancels wait_world().
+        wait_entered = asyncio.Event()
+        wait_cancelled = False
+
+        async def slow_wait_world(_timeout=None):
+            nonlocal wait_cancelled
+            wait_entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                wait_cancelled = True
+                raise
+            return "NEWWORLD.ZEN"
+
+        monkeypatch.setattr(dialogue.link, "wait_world", slow_wait_world)
+        dialogue.link._dispatch(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+        await asyncio.wait_for(wait_entered.wait(), timeout=1.0)
+        await deals.close()
+        await asyncio.wait_for(run_task, timeout=1.0)
+        assert wait_cancelled is True
+    finally:
+        state_release.set()
+        if run_task is not None and not run_task.done():
+            run_task.cancel()
+            await asyncio.gather(run_task, return_exceptions=True)
+        await link_cm.__aexit__(None, None, None)
+
+    # 2. Exits promptly on link.closed even while story_state() is in flight.
+    fake2 = FakeGame(branch="A")
+    link_cm2, dialogue2, chronicle2, deals2 = await _setup(
+        fake2, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    in_state = asyncio.Event()
+    state_cancelled = False
+
+    async def hung_state(*_a, **_kw):
+        nonlocal state_cancelled
+        in_state.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            state_cancelled = True
+            raise
+        return {"day": 1}
+
+    run_task2 = None
+    try:
+        chronicle2.record({"fact": "debt", "id": "D2", "npc": XARDAS, "item": GOLD, "count": 5, "due": 0})
+        deals2.reload()
+        monkeypatch.setattr(dialogue2.link, "story_state", hung_state)
+        run_task2 = asyncio.create_task(deals2.run())
+        await asyncio.wait_for(in_state.wait(), timeout=1.0)
+        assert fake2.ws is not None
+        await fake2.ws.close()
+        await _until(lambda: dialogue2.link.closed.is_set())
+        await asyncio.wait_for(run_task2, timeout=1.0)
+        assert state_cancelled is True
+    finally:
+        if run_task2 is not None and not run_task2.done():
+            run_task2.cancel()
+            await asyncio.gather(run_task2, return_exceptions=True)
+        await link_cm2.__aexit__(None, None, None)
+
+    # 3. Skips work when branch is None and exits on close().
+    fake3 = FakeGame(branch=None)
+    link_cm3, dialogue3, _, deals3 = await _setup(fake3, FakeBackend("…", delay=0), MemoryStore(":memory:"))
+    state_calls3 = 0
+
+    async def counted_state3(*_a, **_kw):
+        nonlocal state_calls3
+        state_calls3 += 1
+        return {"day": 1}
+
+    monkeypatch.setattr(dialogue3.link, "story_state", counted_state3)
+    run_task3 = None
+    try:
+        deals3.debts["D3"] = SimpleNamespace(paid=False, broken=False)  # type: ignore[assignment]
+        run_task3 = asyncio.create_task(deals3.run())
+        await asyncio.sleep(0.05)
+        assert state_calls3 == 0
+        await deals3.close()
+        await asyncio.wait_for(run_task3, timeout=1.0)
+    finally:
+        if run_task3 is not None and not run_task3.done():
+            run_task3.cancel()
+            await asyncio.gather(run_task3, return_exceptions=True)
+        await link_cm3.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("kind", ["inner_paying_cancel", "outer_task_cancel"])
+async def test_prepare_cancellation_inner_vs_outer(monkeypatch, kind: str):
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, _, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    deals.cards = {XARDAS: Card(XARDAS, "Ксардас", "", "", 3, 4, 4, 3, 3, 3)}
+    monkeypatch.setattr(dialogue, "event_turn", lambda *a, **kw: None)
+    entered = asyncio.Event()
+
+    async def slow_effect(*_a, **_kw):
+        entered.set()
+        await asyncio.Event().wait()
+
+    try:
+        res = await deals.propose(
+            XARDAS,
+            "Ксардас",
+            {"npc_later": {"items": [{"item": POTION, "count": 1}], "day": 3}},
+            dialogue.link.snapshots[XARDAS],
+        )
+        assert res.status == "accepted"
+        deal = deals.open[XARDAS]
+        await deals.accept(deal.id, deal.version)
+        fake.day = 2
+        monkeypatch.setattr(dialogue.link, "story_effect", slow_effect)
+
+        prep = asyncio.create_task(deals.prepare(XARDAS))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+
+        if kind == "inner_paying_cancel":
+            # Cancelling only the inner _paying task via _reset_world returns cleanly from prepare().
+            dialogue.link._dispatch(Loading(type="loading"))
+            await asyncio.wait_for(prep, timeout=1.0)
+        else:
+            # Outer task cancellation must re-raise CancelledError even if world was also invalidated.
+            dialogue.link._dispatch(Loading(type="loading"))
+            prep.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await prep
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+
+async def test_close_idempotency_stub_link_and_deals_new_resilience():
+    fake = FakeGame(branch="A")
+    link_cm, dialogue, _, deals = await _setup(
+        fake, FakeBackend("…", delay=0), MemoryStore(":memory:"),
+    )
+    try:
+        bg_entered = asyncio.Event()
+        bg_cancelled = False
+        pay_entered = asyncio.Event()
+        pay_cancelled = False
+
+        async def bg_job() -> None:
+            nonlocal bg_cancelled
+            bg_entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                bg_cancelled = True
+                raise
+
+        async def pay_job() -> bool:
+            nonlocal pay_cancelled
+            pay_entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                pay_cancelled = True
+                raise
+            return False
+
+        bg_task = deals._spawn(bg_job())
+        assert bg_task is not None
+        pay_task = asyncio.create_task(pay_job())
+        deals._paying["D_PAY"] = pay_task
+        await asyncio.wait_for(bg_entered.wait(), timeout=1.0)
+        await asyncio.wait_for(pay_entered.wait(), timeout=1.0)
+
+        deals.open[XARDAS] = Deal("D1", XARDAS, "Ксардас", 1, (), ())
+        deals.debts["D_DEBT"] = SimpleNamespace(paid=False, broken=False)  # type: ignore[assignment]
+        deals.npc_later["D_LATER"] = SimpleNamespace(paid=False)  # type: ignore[assignment]
+        deals.on_day.append(lambda _d: None)
+        deals.on_reload.append(lambda: None)
+        deals.day = 4
+
+        assert deals._on_message in dialogue.link.listeners
+        assert deals in dialogue.extensions
+
+        await deals.close()
+        assert deals._closed is True
+        assert bg_cancelled is True and bg_task.done()
+        assert pay_cancelled is True and pay_task.done()
+        assert deals._background == set() and deals._paying == {}
+        assert deals.open == {} and deals.debts == {} and deals.npc_later == {}
+        assert deals.on_day == [] and deals.on_reload == []
+        assert deals.day is None and deals._loaded_branch is None
+        assert deals._on_message not in dialogue.link.listeners
+        assert deals not in dialogue.extensions
+
+        await deals.close()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            deals._on_message(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+            deals._on_message(Loading(type="loading"))
+            deals._on_message(Session(type="session", branch="B", reason="load"))
+            deals._on_message(WorldLoaded(type="world_loaded", world="NEWWORLD.ZEN"))
+            deals._on_message(DealAccept(type="deal_accept", deal="D1", version=1))
+            deals._on_message(DealDecline(type="deal_decline", deal="D1", version=1))
+
+            async def never_started() -> None:
+                return None
+
+            assert deals._spawn(never_started()) is None
+            gc.collect()
+        assert not [w for w in caught if "was never awaited" in str(w.message)]
+    finally:
+        await link_cm.__aexit__(None, None, None)
+
+    class _StubLink:
+        def __init__(self, *, with_extras: bool) -> None:
+            self.listeners: list = []
+            if with_extras:
+                self.closed = asyncio.Event()
+                self.session = None
+                self.world_generation = 0
+                self.snapshots: dict = {}
+
+    for with_extras in (False, True):
+        stub = _StubLink(with_extras=with_extras)
+        stub_dialogue = SimpleNamespace(
+            journal=SimpleNamespace(add=lambda *_a, **_kw: None),
+            personas=SimpleNamespace(cards={}),
+            extensions=[],
+            conversations={},
+        )
+        stub_chronicle = SimpleNamespace(branch="A", facts=lambda _k=None: [], record=lambda _f: None)
+        d = Deals(stub, stub_dialogue, stub_chronicle)  # type: ignore[arg-type]
+        stub_dialogue.extensions.append(d)
+
+        assert d._seen_world_gen == 0
+        tok0 = d._token()
+        assert d._valid(tok0) is True
+        assert d._active_sync() is True
+
+        d._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+        assert d._valid(tok0) is True
+
+        if with_extras:
+            stub.world_generation = 1
+            d._on_message(WorldLoaded(type="world_loaded", world="ADDONWORLD.ZEN"))
+            assert d._valid(tok0) is False
+            assert d._valid(d._token()) is True
+
+        run_task = asyncio.create_task(d.run())
+        try:
+            await asyncio.sleep(0.02)
+            if with_extras:
+                stub.closed.set()
+            else:
+                await d.close()
+            await asyncio.wait_for(run_task, timeout=1.0)
+            await d.close()
+            await d.close()
+        finally:
+            if not run_task.done():
+                run_task.cancel()
+                await asyncio.gather(run_task, return_exceptions=True)
+
+        assert d._on_message not in stub.listeners
+        assert d not in stub_dialogue.extensions
+
+    # Bare Deals.__new__(Deals) with chronicle=None and chronicle.branch=None
+    for with_branch_none in (False, True):
+        bare = Deals.__new__(Deals)
+        if with_branch_none:
+            bare.chronicle = SimpleNamespace(branch=None)  # type: ignore[assignment]
+        assert bare._active_sync() is False
+        assert bare.situation(XARDAS) is None
+        assert bare.tools(XARDAS) == []
+        assert bare.lies_of(XARDAS) == ({}, set(), set())
+        assert bare.crimes_of(XARDAS) == ({}, set(), set())
+        assert bare.overdue(10) == []
+        bare.end(XARDAS, "gone")
+        await bare.prepare(XARDAS)
+        await bare.accept("D1", 1)
+        await bare.decline("D1", 1)
+        call = ToolCall("propose_deal", {})
+        out = await bare.handle(None, SimpleNamespace(npc=XARDAS), call, None)  # type: ignore[arg-type]
+        assert out is not None and out.status == "rejected"
+        await bare.close()
+
+    # Chronicle stub with .facts() only and no .branch (test_social.py compatibility)
+    facts_only = Deals.__new__(Deals)
+    facts_only.chronicle = SimpleNamespace(facts=lambda _k=None: [])  # type: ignore[assignment]
+    assert facts_only._active_sync() is True
+    assert facts_only.lies_of(XARDAS) == ({}, set(), set())
+    await facts_only.close()
+    assert facts_only._active_sync() is False

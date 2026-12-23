@@ -36,6 +36,7 @@
 
 #include "modkit/modcontent.h"
 #include "modkit/modgamerules.h"
+#include "modkit/rpg_story_programs.h"
 #include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
 
@@ -1288,6 +1289,8 @@ void Gothic::showChapterBanner(std::string_view title, std::string_view subtitle
   std::string effSound(sound);
   int effTime = time;
   if(game != nullptr && game->rules() != nullptr) {
+    if(auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules()); mr && mr->storyPrograms())
+      mr->storyPrograms()->finishChapterChange();
     const int32_t curChapter = game->rules()->storyChapterValue();
     if(game->modHost().hasMods())
       modkit::RpgStoryRuntime::setChapter(game->modHost().stateStore(), curChapter);
@@ -1330,10 +1333,12 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
   if(game != nullptr && game->rules() != nullptr && game->modHost().hasMods()) {
     auto& mh = game->modHost();
     const int32_t curChapter  = game->rules()->storyChapterValue();
-    const int32_t prevChapter = modkit::RpgStoryRuntime::chapter(mh.stateStore());
-    if(mh.hasChapterEnterHook() && game->world() != nullptr) {
+    if(game->world() != nullptr && (mh.hasChapterEnterHook() || mh.hasEventListener("modkit:chapter_changed"))) {
       modkit::RealWorldAdapter adapter(*game->world());
       auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules());
+      auto* programs = mr ? mr->storyPrograms() : nullptr;
+      const auto stored = modkit::RpgStoryRuntime::chapter(mh.stateStore());
+      const auto prevChapter = programs ? programs->chapterBeforeIntroduction(curChapter, stored) : stored;
       if(mr != nullptr)
         adapter.setSymbolBridge(mr->symbolBridge());
       adapter.setDocumentHandler([rules = game->rules(), wrld = game->world()](const modkit::DocumentOpenSpec& spec) {
@@ -1350,20 +1355,21 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
         else
           showChapterBanner("Chapter " + std::to_string(ch), "", "", "", 6000);
         });
-      modkit::ChapterEnterHookInput cin;
-      cin.hero      = adapter.heroId();
-      cin.chapter   = curChapter;
-      cin.heroGuild = game->world()->player() ? int32_t(game->world()->player()->guild()) : 0;
-      if(const auto* cd = game->contentRegistry().findChapterByNumber(curChapter); cd != nullptr && !cd->disabled)
-        cin.chapterId = cd->id;
-      if(mh.evaluateChapterEnter(adapter, cin).cancel) {
+      const bool accepted = mh.enterStockChapter(adapter, prevChapter, curChapter, [&] {
+        showChapterBanner(title, subtitle, img, sound, time);
+        return true;
+        });
+      if(!accepted) {
         if(prevChapter > 0) {
           if(mr != nullptr && mr->symbolBridge() != nullptr)
             mr->symbolBridge()->setInt("KAPITEL", prevChapter);
           modkit::RpgStoryRuntime::setChapter(mh.stateStore(), prevChapter);
           }
-        return;
+        // Restoring KAPITEL through the symbol bridge also mirrors the write.
+        if(programs)
+          programs->finishChapterChange();
         }
+      return;
       }
     }
   showChapterBanner(title, subtitle, img, sound, time);

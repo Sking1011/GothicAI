@@ -4,7 +4,9 @@
 
 #include "asset/modeltypes.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -105,6 +107,190 @@ class Skeleton final {
         }
       };
 
+    struct HitZonesFitKey final {
+      uint64_t bodyProtoId = 0;
+      uint64_t headProtoId = 0;
+      uint64_t renderRigId = 0;
+
+      bool operator==(const HitZonesFitKey&) const noexcept = default;
+      };
+
+    struct HitZonesFitCache final {
+      static constexpr size_t MaxEntries = 128;
+
+      struct Entry final {
+        HitZonesFitKey              key;
+        std::shared_ptr<const void> data;
+        size_t                      bytes   = 0;
+        uint64_t                    lastUse = 0;
+        };
+
+      mutable std::mutex          mutex;
+      mutable std::vector<Entry>  entries;
+      mutable size_t              dataBytes = 0;
+      mutable uint64_t            clock     = 0;
+      mutable std::atomic<size_t> totalBytes{0};
+
+      HitZonesFitCache() = default;
+      HitZonesFitCache(const HitZonesFitCache&) {}
+      HitZonesFitCache& operator=(const HitZonesFitCache& other) {
+        if(this != &other) {
+          std::lock_guard<std::mutex> lock(mutex);
+          std::vector<Entry>().swap(entries);
+          dataBytes = 0;
+          clock     = 0;
+          totalBytes.store(0, std::memory_order_release);
+          }
+        return *this;
+        }
+      HitZonesFitCache(HitZonesFitCache&& other) noexcept {
+        std::lock_guard<std::mutex> lock(other.mutex);
+        entries   = std::move(other.entries);
+        dataBytes = other.dataBytes;
+        clock     = other.clock;
+        totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+        std::vector<Entry>().swap(other.entries);
+        other.dataBytes = 0;
+        other.clock     = 0;
+        other.totalBytes.store(0, std::memory_order_release);
+        }
+      HitZonesFitCache& operator=(HitZonesFitCache&& other) noexcept {
+        if(this != &other) {
+          std::scoped_lock lock(mutex, other.mutex);
+          entries   = std::move(other.entries);
+          dataBytes = other.dataBytes;
+          clock     = other.clock;
+          totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+          std::vector<Entry>().swap(other.entries);
+          other.dataBytes = 0;
+          other.clock     = 0;
+          other.totalBytes.store(0, std::memory_order_release);
+          }
+        return *this;
+        }
+
+      template<class T, class Fn>
+      std::shared_ptr<const T> getOrBuild(const HitZonesFitKey& key, Fn&& build) const {
+        std::lock_guard<std::mutex> lock(mutex);
+        for(auto& e : entries) {
+          if(e.key == key) {
+            e.lastUse = ++clock;
+            return std::static_pointer_cast<const T>(e.data);
+            }
+          }
+        size_t builtBytes = 0;
+        auto   built      = build(builtBytes);
+        if(!built)
+          builtBytes = 0;
+        std::shared_ptr<const void> erased = built;
+        Entry next{key, std::move(erased), builtBytes, ++clock};
+        if(entries.size() < MaxEntries) {
+          entries.push_back(std::move(next));
+          dataBytes += builtBytes;
+          } else {
+          auto victim = std::min_element(entries.begin(), entries.end(),
+            [](const Entry& a, const Entry& b) { return a.lastUse < b.lastUse; });
+          const size_t evictedBytes = victim->bytes;
+          *victim = std::move(next);
+          dataBytes = dataBytes - evictedBytes + builtBytes;
+          }
+        totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+        return std::shared_ptr<const T>(std::move(built));
+        }
+
+      size_t cachedBytes() const noexcept {
+        return totalBytes.load(std::memory_order_acquire);
+        }
+      };
+
+    struct MotionMatchMapCache final {
+      static constexpr size_t MaxEntries = 128;
+
+      struct Entry final {
+        uint64_t                    key     = 0;
+        std::shared_ptr<const void> data;
+        size_t                      bytes   = 0;
+        uint64_t                    lastUse = 0;
+        };
+
+      mutable std::mutex          mutex;
+      mutable std::vector<Entry>  entries;
+      mutable size_t              dataBytes = 0;
+      mutable uint64_t            clock     = 0;
+      mutable std::atomic<size_t> totalBytes{0};
+
+      MotionMatchMapCache() = default;
+      MotionMatchMapCache(const MotionMatchMapCache&) {}
+      MotionMatchMapCache& operator=(const MotionMatchMapCache& other) {
+        if(this != &other) {
+          std::lock_guard<std::mutex> lock(mutex);
+          std::vector<Entry>().swap(entries);
+          dataBytes = 0;
+          clock     = 0;
+          totalBytes.store(0, std::memory_order_release);
+          }
+        return *this;
+        }
+      MotionMatchMapCache(MotionMatchMapCache&& other) noexcept {
+        std::lock_guard<std::mutex> lock(other.mutex);
+        entries   = std::move(other.entries);
+        dataBytes = other.dataBytes;
+        clock     = other.clock;
+        totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+        std::vector<Entry>().swap(other.entries);
+        other.dataBytes = 0;
+        other.clock     = 0;
+        other.totalBytes.store(0, std::memory_order_release);
+        }
+      MotionMatchMapCache& operator=(MotionMatchMapCache&& other) noexcept {
+        if(this != &other) {
+          std::scoped_lock lock(mutex, other.mutex);
+          entries   = std::move(other.entries);
+          dataBytes = other.dataBytes;
+          clock     = other.clock;
+          totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+          std::vector<Entry>().swap(other.entries);
+          other.dataBytes = 0;
+          other.clock     = 0;
+          other.totalBytes.store(0, std::memory_order_release);
+          }
+        return *this;
+        }
+
+      template<class T, class Fn>
+      std::shared_ptr<const T> getOrBuild(uint64_t key, Fn&& build) const {
+        std::lock_guard<std::mutex> lock(mutex);
+        for(auto& e : entries) {
+          if(e.key == key) {
+            e.lastUse = ++clock;
+            return std::static_pointer_cast<const T>(e.data);
+            }
+          }
+        size_t builtBytes = 0;
+        auto   built      = build(builtBytes);
+        if(!built)
+          return nullptr;
+        std::shared_ptr<const void> erased = built;
+        Entry next{key, std::move(erased), builtBytes, ++clock};
+        if(entries.size() < MaxEntries) {
+          entries.push_back(std::move(next));
+          dataBytes += builtBytes;
+          } else {
+          auto victim = std::min_element(entries.begin(), entries.end(),
+            [](const Entry& a, const Entry& b) { return a.lastUse < b.lastUse; });
+          const size_t evictedBytes = victim->bytes;
+          *victim = std::move(next);
+          dataBytes = dataBytes - evictedBytes + builtBytes;
+          }
+        totalBytes.store(dataBytes + entries.capacity() * sizeof(Entry), std::memory_order_release);
+        return std::shared_ptr<const T>(std::move(built));
+        }
+
+      size_t cachedBytes() const noexcept {
+        return totalBytes.load(std::memory_order_acquire);
+        }
+      };
+
     const RigCacheSlot&             reachRigCache() const { return reachRigSlot; }
     const RigCacheSlot&             footIkRigCache() const { return footIkRigSlot; }
     const RigCacheSlot&             aimWalkRigCache() const { return aimWalkRigSlot; }
@@ -114,6 +300,9 @@ class Skeleton final {
     const RigCacheSlot&             leanRigCache() const { return leanRigSlot; }
     const RigCacheSlot&             aimRigCache() const { return aimRigSlot; }
     const RigCacheSlot&             quiverHandRigCache() const { return quiverHandRigSlot; }
+    const RigCacheSlot&             hitZonesCache() const { return hitZonesSlot; }
+    const HitZonesFitCache&         hitZonesFitCache() const { return hitZonesFitSlot; }
+    const MotionMatchMapCache&      motionMatchMapCache() const { return motionMatchMapSlot; }
 
     void                            debug() const;
 
@@ -130,6 +319,9 @@ class Skeleton final {
     RigCacheSlot     leanRigSlot;
     RigCacheSlot     aimRigSlot;
     RigCacheSlot     quiverHandRigSlot;
+    RigCacheSlot        hitZonesSlot;
+    HitZonesFitCache    hitZonesFitSlot;
+    MotionMatchMapCache motionMatchMapSlot;
 
     void mkSkeleton();
     void mkSkeleton(const Tempest::Matrix4x4& mt,size_t parent);

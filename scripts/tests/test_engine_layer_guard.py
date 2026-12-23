@@ -294,7 +294,7 @@ def test_msvc_link_output_capture(tmp_path, generator, exit_code):
                       "from pathlib import Path\n"
                       "assert os.environ['VERBOSE'] == '1'\n"
                       "Path(sys.argv[1]).touch()\n"
-                      "if '/VERBOSE' in sys.argv:\n"
+                      "if '/VERBOSE' in sys.argv and '/INCREMENTAL:NO' in sys.argv:\n"
                       "    print('    Loaded gothic-base-runtime.lib(sha256.cpp.obj)')\n"
                       "else:\n"
                       "    print('    Searching gothic-base-runtime.lib:')\n"

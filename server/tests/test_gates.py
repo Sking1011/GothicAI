@@ -5,20 +5,24 @@ from __future__ import annotations
 import asyncio
 import copy
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+import gothic_ai.gates as gate_code
 from gothic_ai.chronicle import Chronicle
 from gothic_ai.crime_law_graph import law_var, projection_values
 from gothic_ai.deals import Deals
 from gothic_ai.dialogue import DialogueManager
+from gothic_ai.game import GameDisconnected, GameError
 from gothic_ai.gamedata.storygraph import Node, StoryGraph
-from gothic_ai.gates import Gates
+from gothic_ai.gates import GateResultUnknown, Gates, play_gate_effects
 from gothic_ai.llm import ToolCall
 from gothic_ai.llm.fake import FakeBackend
 from gothic_ai.memory import MemoryStore
 from gothic_ai.persona import PersonaProvider
+from gothic_ai.protocol import Hello, Loading, Session, WorldLoaded
 from tests.fake_game import FakeGame, connected
 from tests.test_dialogue import _until
 
@@ -415,3 +419,630 @@ async def test_guard_must_still_be_at_his_post_when_admission_runs():
         await gates.prepare(CITY)
         assert gates.tools(CITY) == [] and gates.situation(CITY) is None
         assert chronicle.facts("gate_claim") == []
+
+
+class _SlowGatesGame(GatesFake):
+    """GatesFake that can hold a matching RPC until released."""
+
+    def __init__(
+        self,
+        *,
+        hold_msg: str | None = None,
+        hold_nth: int = 1,
+        hold_graph_op: str | None = None,
+        hold_near: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.hold_msg = hold_msg
+        self.hold_nth = hold_nth
+        self.hold_graph_op = hold_graph_op
+        self.hold_near = hold_near
+        self.held_seen = asyncio.Event()
+        self.release_held: asyncio.Future[None] | None = None
+
+    async def handle(self, msg: dict[str, Any]) -> None:
+        msg_type = msg["type"]
+        matches = self.hold_msg == msg_type
+        if matches and msg_type == "graph_patch" and self.hold_graph_op is not None:
+            ops = msg.get("ops", [])
+            if self.hold_graph_op == "trigger_install":
+                matches = any(op.get("op") == "trigger" and op.get("steps") is not None for op in ops)
+            elif self.hold_graph_op == "trigger_remove":
+                matches = any(op.get("op") == "trigger" and op.get("steps") is None for op in ops)
+        if matches and self.hold_near is not None:
+            matches = msg.get("near") == self.hold_near
+        if matches:
+            if self.hold_nth > 1:
+                self.hold_nth -= 1
+                await super().handle(msg)
+                return
+            self.hold_msg = None
+            self.hold_graph_op = None
+            self.hold_near = None
+            self.held_seen.set()
+            release = self.release_held
+            assert release is not None
+
+            async def finish() -> None:
+                await release
+                await GatesFake.handle(self, msg)
+
+            self._spawn(finish())
+            return
+        await super().handle(msg)
+
+
+async def _invalidate_gates(fake: GatesFake, link: Any, gates: Gates, transition: str) -> None:
+    if transition == "loading":
+        await fake.send(type="loading")
+        await _until(lambda: gates._loading)
+    elif transition == "world_loaded":
+        gen = link.world_generation
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: link.world_generation > gen and gates._seen_world_gen == link.world_generation)
+    elif transition == "loading_world_loaded":
+        gen = link.world_generation
+        await fake.send(type="loading")
+        await _until(lambda: gates._loading)
+        await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+        await _until(lambda: not gates._loading and link.world_generation > gen)
+    elif transition == "hello":
+        world = gates._world
+        await fake.send(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8")
+        await _until(lambda: gates._world > world)
+    elif transition == "session":
+        await fake.send(type="session", branch="loaded", parent=None, parent_seq=0, reason="load")
+        await _until(lambda: gates.chronicle.branch == "loaded")
+    elif transition == "close":
+        await gates.close()
+    elif transition == "disconnect":
+        assert fake.ws is not None
+        await fake.ws.close()
+        await _until(lambda: link.closed.is_set())
+    else:
+        raise ValueError(f"unknown transition: {transition}")
+
+
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "world_loaded", "hello", "session"])
+async def test_world_transitions_reset_caches_and_suppress_hooks_and_facts(transition: str):
+    lothar = "PAL_203_LOTHAR"
+    fake = GatesFake()
+    fake.day, fake.hour, fake.minute = 2, 10, 0
+    fake.hero_items[LETTER] = 1
+    fake.npc_states[lothar] = {"state": "alive", "name": "Лотар", "distance": 500}
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        chronicle.record({
+            "fact": "gate_vouch", "id": "v1", "npc": lothar, "name": "Лотар", "role": "паладин",
+            "note": "Надёжный.", "at": 2 * 1440 + 600, "expires": 4 * 1440 + 600,
+            "day": 2, "hour": 10, "minute": 0,
+        })
+        chronicle.record({
+            "fact": "crime", "id": "c1", "kind": "theft", "community": "city",
+            "victim": CITY, "owner": CITY, "day": 2, "hour": 10, "minute": 0,
+        })
+        await gates.prepare(CITY)
+        fake.vars.update({law_var("city"): 1, **projection_values("city", [{"kind": "theft"}])})
+        await gates.prepare(PAIR)
+        assert gates.on_post(CITY) and gates.grounds[CITY] and gates.vouches[CITY]
+        assert PAIR in gates.blocked and gates._now > 0
+        assert gates.situation(CITY) is not None and gates.tools(CITY)
+        assert gates.situation(lothar) is not None and gates.tools(lothar)
+
+        # Record an unheard vouch so news(lothar, PAIR) is active before invalidation.
+        chronicle.record({
+            "fact": "gate_vouch", "id": "v2", "npc": lothar, "name": "Лотар", "role": "паладин",
+            "note": "Ещё одно.", "at": 2 * 1440 + 600, "expires": 4 * 1440 + 600,
+            "day": 2, "hour": 10, "minute": 0,
+        })
+        assert gates.news(lothar, PAIR) is not None
+
+        if transition == "loading_world_loaded":
+            await fake.send(type="loading")
+            await _until(lambda: gates._loading)
+            assert gates._posts == set()
+            assert gates.grounds == {}
+            assert gates.blocked == set()
+            assert gates.vouches == {}
+            assert gates._now == 0
+            assert gates.on_post(CITY) is False
+            assert gates.situation(CITY) is None
+            assert gates.situation(lothar) is None
+            assert gates.tools(CITY) == []
+            assert gates.tools(lothar) == []
+            assert gates.news(lothar, PAIR) is None
+
+            gates._on_fact({
+                "fact": "crime_known", "community": "city", "crime": "c1",
+                "day": 2, "hour": 10, "minute": 5,
+            })
+            assert chronicle.facts("gate_vouch_broken") == []
+            assert lothar not in dialogue.conversations
+
+            await fake.send(type="world_loaded", world="OLDWORLD.ZEN")
+            await _until(lambda: not gates._loading and link.world == "OLDWORLD.ZEN")
+        else:
+            await _invalidate_gates(fake, link, gates, transition)
+
+        assert gates._posts == set()
+        assert gates.grounds == {}
+        assert gates.blocked == set()
+        assert gates.vouches == {}
+        assert gates._now == 0
+        assert gates.on_post(CITY) is False
+
+        # Closed state suppresses all synchronous hooks and _on_fact.
+        await gates.close()
+        assert gates.on_post(CITY) is False
+        assert gates.situation(CITY) is None
+        assert gates.situation(lothar) is None
+        assert gates.tools(CITY) == []
+        assert gates.tools(lothar) == []
+        assert gates.news(lothar, PAIR) is None
+        gates._on_fact({
+            "fact": "crime_known", "community": "city", "crime": "c1",
+            "day": 2, "hour": 10, "minute": 5,
+        })
+        assert chronicle.facts("gate_vouch_broken") == []
+        assert lothar not in dialogue.conversations
+
+
+async def test_no_branch_suppresses_hooks_and_ignores_on_fact():
+    lothar = "PAL_203_LOTHAR"
+    fake = GatesFake(branch=None)
+    store = MemoryStore(":memory:")
+    try:
+        async with connected(fake) as link:
+            dialogue = DialogueManager(link, FakeBackend(delay=0), PersonaProvider(None), memory=store)
+            chronicle = Chronicle(link, store)
+            gates = Gates(link, dialogue, chronicle, gate_graph())
+            try:
+                assert chronicle.branch is None
+                assert gates.on_post(CITY) is False
+                assert gates.situation(CITY) is None
+                assert gates.situation(lothar) is None
+                assert gates.tools(CITY) == []
+                assert gates.tools(lothar) == []
+                assert gates.news(lothar, CITY) is None
+                gates._on_fact({
+                    "fact": "crime_known", "community": "city", "crime": "c1",
+                    "day": 2, "hour": 10, "minute": 5,
+                })
+                assert lothar not in dialogue.conversations
+            finally:
+                await gates.close()
+                await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("stage", ["keeper_eval", "keeper_vouches", "voucher_clock"])
+@pytest.mark.parametrize("transition", ["loading", "world_loaded", "close", "disconnect"])
+async def test_prepare_invalidated_in_flight_leaves_no_stale_cache_or_now(stage: str, transition: str):
+    lothar = "PAL_203_LOTHAR"
+    fake = _SlowGatesGame()
+    fake.hero_items[LETTER] = 1
+    fake.npc_states[lothar] = {"state": "alive", "name": "Лотар", "distance": 500}
+    async with setup_gate(fake) as system:
+        link, _, chronicle, gates, _, _ = system
+        try:
+            # Reset setup_gate's initial _now and caches cleanly.
+            await _invalidate_gates(fake, link, gates, "loading_world_loaded")
+            assert gates._now == 0 and gates._posts == set()
+
+            fake.day, fake.hour, fake.minute = 5, 11, 20
+            if stage == "keeper_vouches":
+                chronicle.record({
+                    "fact": "gate_vouch", "id": "v1", "npc": lothar, "name": "Лотар", "role": "паладин",
+                    "note": "Ручаюсь.", "at": 5 * 1440, "expires": 7 * 1440,
+                    "day": 5, "hour": 0, "minute": 0,
+                })
+                fake.hold_msg = "story_state"
+                fake.hold_near = CITY
+                target = CITY
+            elif stage == "keeper_eval":
+                fake.hold_msg = "story_eval"
+                target = CITY
+            else:
+                fake.hold_msg = "story_state"
+                target = lothar
+
+            fake.release_held = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(gates.prepare(target))
+            await fake.held_seen.wait()
+
+            await _invalidate_gates(fake, link, gates, transition)
+            fake.release_held.set_result(None)
+            await task
+
+            assert gates._posts == set()
+            assert gates.grounds == {}
+            assert gates.blocked == set()
+            assert gates.vouches == {}
+            assert gates._now == 0
+            assert chronicle.facts("gate_vouch_heard") == []
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["pre_loading", "pre_close", "pre_disconnect", "loading", "world_loaded", "close", "disconnect",
+     "missing_clock"],
+)
+async def test_vouch_rejects_when_invalid_or_clock_missing(mode: str, monkeypatch):
+    lothar = "PAL_203_LOTHAR"
+    fake = _SlowGatesGame()
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        conv = dialogue.open(lothar, "Лотар")
+        call = ToolCall("vouch_for_hero", {"note": "Я ручаюсь за него."}, "v1")
+        try:
+            await _invalidate_gates(fake, link, gates, "loading_world_loaded")
+            assert gates._now == 0
+
+            if mode.startswith("pre_"):
+                await _invalidate_gates(fake, link, gates, mode.removeprefix("pre_"))
+                outcome = await gates.handle(dialogue, conv, call, None)
+            elif mode == "missing_clock":
+                original = link.story_state
+
+                async def no_clock(*args: Any, **kwargs: Any) -> dict[str, Any]:
+                    state = await original(*args, **kwargs)
+                    state.pop("day", None)
+                    return state
+
+                monkeypatch.setattr(link, "story_state", no_clock)
+                outcome = await gates.handle(dialogue, conv, call, None)
+            else:
+                fake.day, fake.hour, fake.minute = 4, 15, 0
+                fake.hold_msg = "story_state"
+                fake.release_held = asyncio.get_running_loop().create_future()
+                task = asyncio.create_task(gates.handle(dialogue, conv, call, None))
+                await fake.held_seen.wait()
+                await _invalidate_gates(fake, link, gates, mode)
+                fake.release_held.set_result(None)
+                outcome = await task
+
+            assert outcome is not None and outcome.status == "rejected"
+            assert chronicle.facts("gate_vouch") == []
+            assert gates._now == 0
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize("transition", ["loading", "world_loaded", "close", "disconnect"])
+@pytest.mark.parametrize("basis", ["claim", "vouch", "native"])
+async def test_inflight_handle_invalidated_rejects_without_scheduling_admit(
+    monkeypatch, transition: str, basis: str
+):
+    lothar = "PAL_203_LOTHAR"
+    fake = _SlowGatesGame()
+    fake.hero_items[LETTER] = 1
+    fake.npc_states[lothar] = {"state": "alive", "name": "Лотар", "distance": 500}
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, conv = system
+        try:
+            if basis == "vouch":
+                chronicle.record({
+                    "fact": "gate_vouch", "id": "v1", "npc": lothar, "name": "Лотар", "role": "паладин",
+                    "note": "Ручаюсь.", "at": 0, "expires": 5 * 1440, "day": 0, "hour": 0, "minute": 0,
+                })
+                await gates.prepare(CITY)
+
+            jobs = []
+            monkeypatch.setattr(dialogue, "after_speech", lambda _conv, job: jobs.append(job))
+
+            if basis == "claim":
+                fake.hold_msg = "story_state"
+                args = {"basis": "claim", "claim": "Меня ждёт Константино.", "about": "VLK_417_CONSTANTINO"}
+            elif basis == "vouch":
+                fake.hold_msg = "story_state"
+                args = {"basis": "vouch", "claim": "", "about": ""}
+            else:
+                fake.hold_msg = "story_eval"
+                fake.hold_nth = 2  # 1st story_eval is _allowed(), 2nd is _ground(node)
+                args = {"basis": PASS, "claim": "", "about": ""}
+
+            fake.release_held = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(
+                gates.handle(dialogue, conv, ToolCall("let_pass", args, "g1"), link.snapshots[CITY])
+            )
+            await fake.held_seen.wait()
+            graph_before = len(fake.graph)
+            await _invalidate_gates(fake, link, gates, transition)
+            fake.release_held.set_result(None)
+            outcome = await task
+
+            assert outcome is not None and outcome.status == "rejected"
+            assert jobs == []
+            assert chronicle.facts("gate_claim") == []
+            assert fake.graph[graph_before:] == []
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize("transition", ["loading", "world_loaded", "hello", "close", "disconnect"])
+@pytest.mark.parametrize("stage", ["before_admit", "during_program", "during_run_unknown"])
+async def test_deferred_admit_invalidated_refuses_and_skips_unknown_claim_and_cleanup(
+    monkeypatch, transition: str, stage: str
+):
+    fake = _SlowGatesGame()
+    fake.hero_items[LETTER] = 1
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, conv = system
+        try:
+            jobs = []
+            monkeypatch.setattr(dialogue, "after_speech", lambda _conv, job: jobs.append(job))
+
+            if stage == "during_program":
+                args = {"basis": PASS, "claim": "", "about": ""}
+            else:
+                args = {"basis": "claim", "claim": "Константино ждёт меня.", "about": "VLK_417_CONSTANTINO"}
+
+            outcome = await gates.handle(
+                dialogue, conv, ToolCall("let_pass", args, "g1"), link.snapshots[CITY]
+            )
+            assert outcome is not None and outcome.status == "accepted" and len(jobs) == 1
+            admit = jobs.pop()
+
+            if stage == "before_admit":
+                graph_before = len(fake.graph)
+                await _invalidate_gates(fake, link, gates, transition)
+                note, ok = await admit()
+                assert not ok and "refused" in note.lower()
+                assert fake.graph[graph_before:] == []
+            elif stage == "during_program":
+                fake.hold_msg = "story_program"
+                fake.release_held = asyncio.get_running_loop().create_future()
+                story_before = len(fake.story)
+                task = asyncio.create_task(admit())
+                await fake.held_seen.wait()
+                graph_before = len(fake.graph)
+                await _invalidate_gates(fake, link, gates, transition)
+                fake.release_held.set_result(None)
+                note, ok = await task
+                assert not ok
+                assert PASS not in fake.known
+                assert not any(m["type"] == "story_effect" for m in fake.story[story_before:])
+                assert fake.graph[graph_before:] == []
+            else:
+                fake.trigger_events = False
+                installed = asyncio.Event()
+                original_patch = link.patch_graph
+
+                async def watch_install(ops: list[dict[str, Any]], *p_args: Any, **p_kwargs: Any) -> None:
+                    await original_patch(ops, *p_args, **p_kwargs)
+                    if any(op.get("op") == "trigger" and op.get("steps") is not None for op in ops):
+                        installed.set()
+
+                monkeypatch.setattr(link, "patch_graph", watch_install)
+                task = asyncio.create_task(admit())
+                await asyncio.wait_for(installed.wait(), timeout=2.0)
+                await asyncio.sleep(0)
+                graph_before = len(fake.graph)
+                await _invalidate_gates(fake, link, gates, transition)
+                note, ok = await asyncio.wait_for(task, timeout=1.0)
+                assert not ok and "unknown" in note.lower()
+                assert "kept" not in note.lower()
+                assert not any(
+                    op.get("op") == "trigger" and op.get("steps") is None
+                    for m in fake.graph[graph_before:]
+                    for op in m.get("ops", [])
+                )
+
+            assert chronicle.facts("gate_claim") == []
+            if stage != "during_run_unknown":
+                assert not _has_pass(fake, CITY)
+            assert not gate_code._RUNNING
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize(
+    ("when", "transition"),
+    [
+        ("entry", "loading"),
+        ("entry", "close"),
+        ("entry", "disconnect"),
+        ("mid_reset", "loading"),
+        ("mid_reset", "world_loaded"),
+        ("mid_reset", "hello"),
+        ("mid_reset", "close"),
+        ("mid_reset", "disconnect"),
+    ],
+)
+async def test_bribe_and_run_invalidated_before_trigger_install_raise_game_error_not_unknown(
+    when: str, transition: str
+):
+    fake = _SlowGatesGame()
+    fake.hero_items[GOLD] = 200
+    effects = [{"do": "give", "item": GOLD, "count": 100, "to": "self"}]
+    async with setup_gate(fake) as system:
+        link, _, _, gates, _, _ = system
+        try:
+            expected_exc = GameDisconnected if transition == "disconnect" else GameError
+            if when == "entry":
+                await _invalidate_gates(fake, link, gates, transition)
+                graph_before = len(fake.graph)
+                with pytest.raises(expected_exc) as exc_info:
+                    await gates.bribe(CITY, effects)
+                assert not isinstance(exc_info.value, GateResultUnknown)
+                assert fake.graph[graph_before:] == []
+            else:
+                fake.hold_msg = "story_effect"
+                fake.release_held = asyncio.get_running_loop().create_future()
+                task = asyncio.create_task(gates.bribe(CITY, effects))
+                await fake.held_seen.wait()
+                graph_before = len(fake.graph)
+                await _invalidate_gates(fake, link, gates, transition)
+                fake.release_held.set_result(None)
+                with pytest.raises(expected_exc) as exc_info:
+                    await asyncio.wait_for(task, timeout=1.0)
+                assert not isinstance(exc_info.value, GateResultUnknown)
+                assert fake.graph[graph_before:] == []
+            assert not gate_code._RUNNING
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+@pytest.mark.parametrize("transition", ["loading", "world_loaded", "hello", "close", "disconnect"])
+async def test_bribe_and_run_invalidated_after_trigger_install_wake_immediately(
+    monkeypatch, transition: str
+):
+    fake = GatesFake()
+    fake.trigger_events = False
+    fake.hero_items[GOLD] = 200
+    effects = [{"do": "give", "item": GOLD, "count": 100, "to": "self"}]
+    async with setup_gate(fake) as system:
+        link, _, _, gates, _, _ = system
+        installed = asyncio.Event()
+        original_patch = link.patch_graph
+
+        async def watch_install(ops: list[dict[str, Any]], *args: Any, **kwargs: Any) -> None:
+            await original_patch(ops, *args, **kwargs)
+            if any(op.get("op") == "trigger" and op.get("steps") is not None for op in ops):
+                installed.set()
+
+        monkeypatch.setattr(link, "patch_graph", watch_install)
+        try:
+            task = asyncio.create_task(gates.bribe(CITY, effects))
+            await asyncio.wait_for(installed.wait(), timeout=2.0)
+            await asyncio.sleep(0)
+            graph_before = len(fake.graph)
+            await _invalidate_gates(fake, link, gates, transition)
+            with pytest.raises(GateResultUnknown):
+                await asyncio.wait_for(task, timeout=1.0)
+            assert not any(
+                op.get("op") == "trigger" and op.get("steps") is None
+                for m in fake.graph[graph_before:]
+                for op in m.get("ops", [])
+            )
+            assert not gate_code._RUNNING
+        finally:
+            await gates.close()
+
+
+@pytest.mark.parametrize("transition", ["loading_world_loaded", "world_loaded", "disconnect"])
+async def test_play_gate_effects_invalidated_between_run_and_story_effect_skips_knows(transition: str):
+    fake = _SlowGatesGame()
+    effects = [{"do": "xp", "amount": 25}, {"do": "knows", "info": "DIA_TEST_KNOWS"}]
+    async with setup_gate(fake) as system:
+        link, _, _, gates, _, _ = system
+        try:
+            fake.hold_msg = "graph_patch"
+            fake.hold_graph_op = "trigger_remove"
+            fake.hold_nth = 2  # 1st is pre-run trigger removal; 2nd is finally cleanup after _run succeeds
+            fake.release_held = asyncio.get_running_loop().create_future()
+
+            task = asyncio.create_task(play_gate_effects(link, CITY, effects))
+            await fake.held_seen.wait()
+            story_before = len(fake.story)
+            await _invalidate_gates(fake, link, gates, transition)
+            fake.release_held.set_result(None)
+            try:
+                await asyncio.wait_for(task, timeout=1.0)
+            except GameError:
+                pass
+
+            assert "DIA_TEST_KNOWS" not in fake.known
+            assert not any(
+                m["type"] == "story_effect" and any(e.get("do") == "knows" for e in m.get("effects", []))
+                for m in fake.story[story_before:]
+            )
+            assert not gate_code._RUNNING
+        finally:
+            if fake.release_held is not None and not fake.release_held.done():
+                fake.release_held.set_result(None)
+            await gates.close()
+
+
+async def test_close_unregisters_wakes_run_is_idempotent_and_tolerates_stub_link():
+    # 1) Unregisters listeners/fact hooks/extensions, wakes Gates.run() promptly, and is idempotent.
+    fake = GatesFake()
+    async with setup_gate(fake) as system:
+        link, dialogue, chronicle, gates, _, _ = system
+        assert gates in dialogue.extensions
+        assert gates._on_message in link.listeners
+        assert gates._on_fact in chronicle.on_fact
+
+        run_task = asyncio.create_task(gates.run())
+        await asyncio.sleep(0.02)
+        await gates.close()
+        await asyncio.wait_for(run_task, timeout=0.5)
+        assert gates._closed is True
+        assert gates not in dialogue.extensions
+        assert gates._on_message not in link.listeners
+        assert gates._on_fact not in chronicle.on_fact
+
+        # Idempotent second close and ignored post-close messages.
+        await gates.close()
+        gates._on_message(Hello(type="hello", protocol=fake.protocol, client="fake", codepage="utf-8"))
+        gates._on_message(Loading(type="loading"))
+        gates._on_message(Session(type="session", branch="B", reason="load"))
+        gates._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+        assert gates._closed is True and gates._posts == set()
+
+    # 2) Gates.run() wakes and exits promptly on link.closed.
+    fake2 = GatesFake()
+    async with setup_gate(fake2) as system2:
+        link2, _, _, gates2, _, _ = system2
+        run_task2 = asyncio.create_task(gates2.run())
+        await asyncio.sleep(0.02)
+        assert fake2.ws is not None
+        await fake2.ws.close()
+        await _until(lambda: link2.closed.is_set())
+        await asyncio.wait_for(run_task2, timeout=0.5)
+        await gates2.close()
+
+    # 3) Tolerates minimal _StubLink without world_generation (and without closed).
+    class _StubLink:
+        def __init__(self, *, with_closed: bool) -> None:
+            self.listeners: list[Any] = []
+            self.session: Session | None = None
+            self.snapshots: dict[str, Any] = {}
+            self.player: Any = None
+            self.sent: list[Any] = []
+            if with_closed:
+                self.closed = asyncio.Event()
+
+        async def send(self, cmd: Any) -> None:
+            self.sent.append(cmd)
+
+    for with_closed in (False, True):
+        store = MemoryStore(":memory:")
+        try:
+            stub: Any = _StubLink(with_closed=with_closed)
+            chronicle = Chronicle(stub, store)
+            chronicle._on_session(Session(type="session", branch="kp-1", reason="new_game"))
+            dialogue = DialogueManager(stub, FakeBackend(delay=0), PersonaProvider(None), memory=store)
+            gates = Gates(stub, dialogue, chronicle, gate_graph())
+            assert gates._seen_world_gen == 0
+            assert gates._valid(gates._token()) is True
+            gates._on_message(WorldLoaded(type="world_loaded", world="OLDWORLD.ZEN"))
+            assert gates.tools("PAL_203_LOTHAR")
+            await gates.close()
+            await gates.close()
+            assert gates._on_message not in stub.listeners
+            assert gates._on_fact not in chronicle.on_fact
+            assert gates not in dialogue.extensions
+            await asyncio.gather(*chronicle._background, *dialogue._background, return_exceptions=True)
+        finally:
+            store.close()
+
+    # 4) Preserves Gates.__new__(Gates) stubs without link or chronicle.branch.
+    minimal = Gates.__new__(Gates)
+    minimal.chronicle = SimpleNamespace(facts=lambda _kind=None: [])
+    minimal._now = 0
+    assert minimal.news(CITY, PAIR) is None

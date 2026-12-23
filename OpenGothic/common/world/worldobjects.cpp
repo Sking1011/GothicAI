@@ -133,6 +133,8 @@ WorldObjects::WorldObjects(World& owner):owner(owner),scene(std::make_unique<Sce
 WorldObjects::~WorldObjects() {
   assert(activeSaveNpcIndex==nullptr);
   activeSaveNpcIndex = nullptr;
+  assert(activeSaveMobsiIndex==nullptr);
+  activeSaveMobsiIndex = nullptr;
   for(auto& i:npcArr) {
     if(i) {
       i->inNpcArr = false;
@@ -290,6 +292,7 @@ void WorldObjects::load(Serialize &fin) {
 
 void WorldObjects::save(Serialize &fout) {
   SaveNpcIndexScope saveNpcIndex(*this);
+  SaveMobsiIndexScope saveMobsiIndex(*this);
   saveFarFights(fout);
   if(owner.npcPhysicsStreaming() && !bullets.empty()) {
     fout.setEntry("worlds/",fout.worldName(),"/projectiles");
@@ -1207,23 +1210,6 @@ void WorldObjects::loadEntityIds(Serialize& fin) {
   for(auto* m:interactiveObj)
     registerInteractiveEntity(*m);
   interactions.invalidate();
-  }
-
-uint32_t WorldObjects::itmId(const void *ptr) const {
-  for(size_t i=0;i<itemArr.size();++i)
-    if(&itemArr[i]->handle()==ptr)
-      return uint32_t(i);
-  return uint32_t(-1);
-  }
-
-uint32_t WorldObjects::mobsiId(const void* ptr) const {
-  uint32_t ret=0;
-  for(auto& i:interactiveObj) {
-    if(i==ptr)
-      return ret;
-    ++ret;
-    }
-  return uint32_t(-1);
   }
 
 Npc* WorldObjects::addNpc(size_t npcInstance, std::string_view at) {
@@ -2302,6 +2288,8 @@ void WorldObjects::noteInteractiveTickActive(Interactive& obj) {
 
 void WorldObjects::addInteractive(Interactive* obj) {
   if(!obj) return;
+  if(activeSaveMobsiIndex!=nullptr)
+    activeSaveMobsiIndex->invalidate();
   obj->interactiveOrderIndex=uint32_t(interactiveObj.size());
   if(!obj->chestPlacement.empty()) {
     for(auto* other:interactiveObj)

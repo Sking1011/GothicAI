@@ -112,7 +112,7 @@ stop() { echo "nav-teacher-stall $stage: $*" >&2; exit 1; }
 mkdir -p "$archive/logs" "$task/tmp/$stage" "$task/locks"
 exec > >(tee -a "$archive/logs/$stage.log") 2>&1
 trap 'printf "nav_stall_%s_exit=%s snapshot=%s engine=%s\n" "$stage" "$?" "$snapshot" "$engine"' EXIT
-export TMPDIR="$task/tmp/$stage" UV_CACHE_DIR="$task/uv-cache" CCACHE_DIR="$task/ccache"
+export TMPDIR="$task/tmp/$stage" UV_CACHE_DIR="$task/uv-cache"
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -170,10 +170,10 @@ if [[ "$stage" == smoke ]]; then
   # One build per engine snapshot; later snapshots of the same OpenGothic reuse the binaries.
   if [[ ! -f "$build_dir/built" ]]; then
     source "$source/scripts/ryzen-build.sh"
-    cmake -S "$source/OpenGothic" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    ryzen_cmake -S "$source/OpenGothic" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       "${RYZEN_CMAKE_FLAGS[@]}" -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
       -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-    cmake --build "$build_dir" --target gothic-body-runner Gothic2Notr content-convert \
+    ryzen_cmake --build "$build_dir" --target gothic-body-runner Gothic2Notr content-convert \
       gothic-navmemoryteacher-contract gothic-followtrail-contract --parallel 12
     printf '%s\n' "$snapshot" > "$build_dir/built"
   fi

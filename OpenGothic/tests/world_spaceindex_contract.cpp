@@ -1,6 +1,7 @@
 // Headless contract test, consumer tie-breaking audit, and paired 1k/10k CI
-// before/after benchmark for BaseSpaceIndex::buildIndex() std::nth_element
-// median selection (zero Gothic II files, zero GPU/window).
+// before/after benchmark for BaseSpaceIndex (Stage 2 nth_element KD-tree
+// median selection, Stage 3 lazy dirty flag / tombstones / 25% compaction,
+// and flat BuildEntry buildIndex() cache; zero Gothic II files, zero GPU/window).
 
 #include "commandline.h"
 #include "../ai_bridge/npcchests.h"
@@ -15,6 +16,7 @@
 #include "world/objects/placedobject.h"
 #include "world/spaceindex.h"
 #include "world/world.h"
+#include "world_placement_fixture.h"
 #include "world/worldobjects.h"
 #include "worldchunks.h"
 
@@ -40,6 +42,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -165,6 +168,7 @@ void operator delete[](void* ptr, std::align_val_t, const std::nothrow_t&) noexc
 
 struct SpaceIndexContract final {
   using BuildProbe = BaseSpaceIndex::BuildProbe;
+  using BuildEntry = BaseSpaceIndex::BuildEntry;
 
   struct BuildProbeGuard final {
     BuildProbe  probe{};
@@ -180,13 +184,49 @@ struct SpaceIndexContract final {
     BuildProbeGuard& operator=(const BuildProbeGuard&) = delete;
     };
 
-  static const std::vector<PlacedObject*>& arr(const BaseSpaceIndex& s) noexcept { return s.arr; }
-  static std::vector<PlacedObject*>&       arr(BaseSpaceIndex& s) noexcept { return s.arr; }
-  static const std::vector<PlacedObject*>& index(const BaseSpaceIndex& s) noexcept { return s.index; }
-  static std::vector<PlacedObject*>&       index(BaseSpaceIndex& s) noexcept { return s.index; }
-  static const std::vector<PlacedObject*>& dynamic(const BaseSpaceIndex& s) noexcept { return s.dynamic; }
-  static std::vector<PlacedObject*>&       dynamic(BaseSpaceIndex& s) noexcept { return s.dynamic; }
-  static uint64_t                 ver(const BaseSpaceIndex& s) noexcept { return s.ver; }
+  static const std::vector<PlacedObject*>&   arr(const BaseSpaceIndex& s) noexcept { return s.arr; }
+  static std::vector<PlacedObject*>&         arr(BaseSpaceIndex& s) noexcept { return s.arr; }
+  static const std::vector<PlacedObject*>&   index(const BaseSpaceIndex& s) noexcept { return s.index; }
+  static std::vector<PlacedObject*>&         index(BaseSpaceIndex& s) noexcept { return s.index; }
+  static const std::vector<float>&  indexSplits(const BaseSpaceIndex& s) noexcept { return s.indexSplits; }
+  static std::vector<float>&        indexSplits(BaseSpaceIndex& s) noexcept { return s.indexSplits; }
+  static const std::vector<PlacedObject*>&   dynamic(const BaseSpaceIndex& s) noexcept { return s.dynamic; }
+  static std::vector<PlacedObject*>&         dynamic(BaseSpaceIndex& s) noexcept { return s.dynamic; }
+  static size_t                     tombstones(const BaseSpaceIndex& s) noexcept { return s.tombstones; }
+  static uint64_t                   ver(const BaseSpaceIndex& s) noexcept { return s.ver; }
+  static bool                       dirty(const BaseSpaceIndex& s) noexcept { return s.dirty; }
+
+  struct Snapshot final {
+    std::vector<PlacedObject*>  arr;
+    std::vector<PlacedObject*>  index;
+    std::vector<float> indexSplits;
+    std::vector<PlacedObject*>  dynamic;
+    size_t             tombstones = 0;
+    uint64_t           ver        = 1;
+    bool               dirty      = false;
+    };
+
+  static Snapshot captureSnapshot(const BaseSpaceIndex& s) {
+    Snapshot snap;
+    snap.arr         = s.arr;
+    snap.index       = s.index;
+    snap.indexSplits = s.indexSplits;
+    snap.dynamic     = s.dynamic;
+    snap.tombstones  = s.tombstones;
+    snap.ver         = s.ver;
+    snap.dirty       = s.dirty;
+    return snap;
+    }
+
+  static void restoreSnapshot(BaseSpaceIndex& s, const Snapshot& snap) {
+    s.arr.assign(snap.arr.begin(), snap.arr.end());
+    s.index.assign(snap.index.begin(), snap.index.end());
+    s.indexSplits.assign(snap.indexSplits.begin(), snap.indexSplits.end());
+    s.dynamic.assign(snap.dynamic.begin(), snap.dynamic.end());
+    s.tombstones = snap.tombstones;
+    s.ver        = snap.ver;
+    s.dirty      = snap.dirty;
+    }
 
   static void buildIndex(BaseSpaceIndex& s) { s.buildIndex(); }
   static void buildIndex(BaseSpaceIndex& s, PlacedObject** v, size_t cnt, uint8_t depth) {
@@ -213,8 +253,33 @@ struct SpaceIndexContract final {
     if(slot < backSlot)
       std::swap(s.arr[slot], s.arr[backSlot]);
     s.index.clear();
+    s.indexSplits.clear();
     s.dynamic.clear();
+    s.tombstones = 0;
+    s.dirty      = !s.arr.empty();
     ++s.ver;
+    }
+
+  // Exact pre-Stage-3 del() behavior: swap-pop from arr, clear index & dynamic, ++ver.
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineDel(BaseSpaceIndex& s, PlacedObject* v) {
+    if(v == nullptr)
+      return;
+    for(size_t i = 0; i < s.arr.size(); ++i) {
+      if(s.arr[i] == v) {
+        s.arr[i] = s.arr.back();
+        s.arr.pop_back();
+        s.index.clear();
+        s.indexSplits.clear();
+        s.dynamic.clear();
+        s.tombstones = 0;
+        s.dirty      = false;
+        ++s.ver;
+        return;
+        }
+      }
     }
 
   // Exact pre-change std::sort recursive KD-tree logic (`depth % 3`, `mid = cnt / 2`, `[0..mid)`, `(mid..cnt)`).
@@ -278,7 +343,116 @@ struct SpaceIndexContract final {
         }
       }
     s.index.resize(cnt);
+    s.indexSplits.clear();
+    s.tombstones = 0;
+    s.dirty      = false;
     baselineSortSubtree(s.index.data(), s.index.size(), 0);
+    }
+
+  // Pre-Stage-3 Stage-2 build/find/findStatic (std::nth_element + index.size() == 0 trigger).
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineBuildIndexV2(BaseSpaceIndex& s) {
+    if(BaseSpaceIndex::buildProbe != nullptr)
+      ++BaseSpaceIndex::buildProbe->rebuilds;
+    size_t cnt = 0;
+    s.index.resize(s.arr.size());
+    s.dynamic.clear();
+    for(size_t i = 0; i < s.arr.size(); ++i) {
+      if(s.arr[i]->isDynamic()) {
+        s.dynamic.push_back(s.arr[i]);
+        } else {
+        s.index[cnt] = s.arr[i];
+        ++cnt;
+        }
+      }
+    s.index.resize(cnt);
+    s.indexSplits.clear();
+    s.tombstones = 0;
+    s.dirty      = false;
+    s.buildIndex(s.index.data(), s.index.size(), 0);
+    }
+
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineV2Find(BaseSpaceIndex& s,
+                             const Tempest::Vec3& p,
+                             float R,
+                             const void* ctx,
+                             void (*func)(const void*, PlacedObject*)) {
+    if(s.index.size() == 0)
+      baselineBuildIndexV2(s);
+    for(auto& i : s.dynamic)
+      (*func)(ctx, i);
+    s.implFind(s.index.data(), s.index.size(), 0, p, R, ctx, func);
+    }
+
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineV2FindStatic(BaseSpaceIndex& s,
+                                   const Tempest::Vec3& p,
+                                   float R,
+                                   const void* ctx,
+                                   void (*func)(const void*, PlacedObject*)) {
+    if(s.index.size() == 0 && s.dynamic.size() == 0 && !s.arr.empty())
+      baselineBuildIndexV2(s);
+    s.implFind(s.index.data(), s.index.size(), 0, p, R, ctx, func);
+    }
+
+  // Exact f73fddd73 V3 build/find/findStatic (PlacedObject::position() in std::nth_element + indexSplits + Stage-3 del()).
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineBuildIndexV3(BaseSpaceIndex& s) {
+    if(BaseSpaceIndex::buildProbe != nullptr)
+      ++BaseSpaceIndex::buildProbe->rebuilds;
+    size_t cnt = 0;
+    s.index.resize(s.arr.size());
+    s.dynamic.clear();
+    for(size_t i = 0; i < s.arr.size(); ++i) {
+      if(s.arr[i]->isDynamic()) {
+        s.dynamic.push_back(s.arr[i]);
+        } else {
+        s.index[cnt] = s.arr[i];
+        ++cnt;
+        }
+      }
+    s.index.resize(cnt);
+    s.indexSplits.resize(cnt);
+    s.buildIndexImpl(s.index.data(), s.indexSplits.data(), s.index.size(), 0);
+    s.tombstones = 0;
+    s.dirty      = false;
+    }
+
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineV3Find(BaseSpaceIndex& s,
+                             const Tempest::Vec3& p,
+                             float R,
+                             const void* ctx,
+                             void (*func)(const void*, PlacedObject*)) {
+    if(s.dirty)
+      baselineBuildIndexV3(s);
+    for(auto& i : s.dynamic)
+      (*func)(ctx, i);
+    s.implFind(s.index.data(), s.indexSplits.data(), s.index.size(), 0, p, R, ctx, func);
+    }
+
+#if defined(__GNUC__) || defined(__clang__)
+  [[gnu::noinline]]
+#endif
+  static void baselineV3FindStatic(BaseSpaceIndex& s,
+                                   const Tempest::Vec3& p,
+                                   float R,
+                                   const void* ctx,
+                                   void (*func)(const void*, PlacedObject*)) {
+    if(s.dirty)
+      baselineBuildIndexV3(s);
+    s.implFind(s.index.data(), s.indexSplits.data(), s.index.size(), 0, p, R, ctx, func);
     }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -328,6 +502,26 @@ struct SpaceIndexContract final {
     if(mid + 1 < cnt)
       optimizedNthSubtreeInstrumented(v + mid + 1, cnt - mid - 1, uint8_t(depth + 1u), cmpCount);
     }
+
+  static void buildEntryNthSubtreeInstrumented(BuildEntry* e, size_t cnt, uint8_t depth, uint64_t& cmpCount) {
+    if(cnt <= 1)
+      return;
+    depth = uint8_t(depth % 3u);
+    const size_t mid = cnt / 2;
+    auto cmp = [&](const BuildEntry& a, const BuildEntry& b) -> bool {
+      ++cmpCount;
+      switch(depth) {
+        case 0: return a.x < b.x;
+        case 1: return a.y < b.y;
+        default: return a.z < b.z;
+        }
+      };
+    std::nth_element(e, e + mid, e + cnt, cmp);
+    if(mid > 0)
+      buildEntryNthSubtreeInstrumented(e, mid, uint8_t(depth + 1u), cmpCount);
+    if(mid + 1 < cnt)
+      buildEntryNthSubtreeInstrumented(e + mid + 1, cnt - mid - 1, uint8_t(depth + 1u), cmpCount);
+    }
   };
 
 namespace {
@@ -335,14 +529,21 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 #if defined(__x86_64__) && defined(__LP64__)
-static_assert(sizeof(BaseSpaceIndex) == 80, "BaseSpaceIndex size must remain 80 bytes on x86_64 LP64");
+static_assert(sizeof(BaseSpaceIndex) == 120, "BaseSpaceIndex size must be 120 bytes on x86_64 LP64");
 static_assert(sizeof(PlacedObject) == 256, "PlacedObject size must remain 256 bytes on x86_64 LP64");
 static_assert(sizeof(Item) == 680, "Item size must remain 680 bytes on x86_64 LP64");
+static_assert(sizeof(SpaceIndexContract::BuildEntry) == 24,
+              "BaseSpaceIndex::BuildEntry size must be 24 bytes on x86_64 LP64");
 #endif
+static_assert(std::is_trivially_copyable_v<SpaceIndexContract::BuildEntry>,
+              "BaseSpaceIndex::BuildEntry must be trivially copyable");
 static_assert(sizeof(Item) > sizeof(PlacedObject), "Item must extend PlacedObject");
 static_assert(sizeof(Interactive) > sizeof(PlacedObject), "Interactive must extend PlacedObject");
-static_assert(sizeof(BaseSpaceIndex) == 3 * sizeof(std::vector<PlacedObject*>) + sizeof(uint64_t),
-              "BaseSpaceIndex must not gain extra member fields");
+static_assert(sizeof(std::vector<float>) == sizeof(std::vector<PlacedObject*>),
+              "std::vector<float> and std::vector<PlacedObject*> must share layout size");
+static_assert(sizeof(BaseSpaceIndex) ==
+                4 * sizeof(std::vector<PlacedObject*>) + sizeof(size_t) + sizeof(uint64_t) + sizeof(void*),
+              "BaseSpaceIndex must match Stage 3 layout");
 
 volatile uint64_t benchCountSink = 0;
 
@@ -371,6 +572,7 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     void add(PlacedObject* v) { BaseSpaceIndex::add(v); }
     void del(PlacedObject* v) { BaseSpaceIndex::del(v); }
+    void baselineDel(PlacedObject* v) { SpaceIndexContract::baselineDel(*this, v); }
     bool hasObject(const PlacedObject* v) const { return BaseSpaceIndex::hasObject(v); }
 
     template<class Func>
@@ -404,6 +606,22 @@ class TestSpaceIndex final : public BaseSpaceIndex {
         fn(*v);
         });
       }
+
+    template<class Func>
+    void baselineV3Find(const Tempest::Vec3& p, float R, const Func& f) {
+      SpaceIndexContract::baselineV3Find(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
+        const auto& fn = *reinterpret_cast<const Func*>(ctx);
+        fn(*v);
+        });
+      }
+
+    template<class Func>
+    void baselineV3FindStatic(const Tempest::Vec3& p, float R, const Func& f) {
+      SpaceIndexContract::baselineV3FindStatic(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
+        const auto& fn = *reinterpret_cast<const Func*>(ctx);
+        fn(*v);
+        });
+      }
   };
 
 class TestVob final : public PlacedObject {
@@ -432,25 +650,75 @@ float axisCoord(const Tempest::Vec3& v, uint8_t depth) noexcept {
     }
   }
 
-void checkKdTreeInvariantRec(const std::vector<PlacedObject*>& tree, size_t lo, size_t cnt, uint8_t depth) {
-  if(cnt <= 1)
+void checkKdTreeInvariantRec(const std::vector<PlacedObject*>& tree,
+                             const std::vector<float>& splits,
+                             size_t lo,
+                             size_t cnt,
+                             uint8_t depth) {
+  if(cnt == 0)
     return;
   depth = uint8_t(depth % 3u);
+  if(cnt == 1) {
+    if(tree[lo] != nullptr)
+      CHECK(splits[lo] == axisCoord(tree[lo]->position(), depth));
+    return;
+    }
   const size_t mid      = cnt / 2;
-  const float  pivotVal = axisCoord(tree[lo + mid]->position(), depth);
-  for(size_t i = 0; i < mid; ++i)
-    CHECK(axisCoord(tree[lo + i]->position(), depth) <= pivotVal);
-  for(size_t i = mid + 1; i < cnt; ++i)
-    CHECK(axisCoord(tree[lo + i]->position(), depth) >= pivotVal);
+  const float  pivotVal = (tree[lo + mid] != nullptr)
+                            ? axisCoord(tree[lo + mid]->position(), depth)
+                            : splits[lo + mid];
+  if(tree[lo + mid] != nullptr)
+    CHECK(splits[lo + mid] == pivotVal);
+  for(size_t i = 0; i < mid; ++i) {
+    if(tree[lo + i] != nullptr)
+      CHECK(axisCoord(tree[lo + i]->position(), depth) <= pivotVal);
+    }
+  for(size_t i = mid + 1; i < cnt; ++i) {
+    if(tree[lo + i] != nullptr)
+      CHECK(axisCoord(tree[lo + i]->position(), depth) >= pivotVal);
+    }
   if(mid > 0)
-    checkKdTreeInvariantRec(tree, lo, mid, uint8_t(depth + 1u));
+    checkKdTreeInvariantRec(tree, splits, lo, mid, uint8_t(depth + 1u));
   if(mid + 1 < cnt)
-    checkKdTreeInvariantRec(tree, lo + mid + 1, cnt - mid - 1, uint8_t(depth + 1u));
+    checkKdTreeInvariantRec(tree, splits, lo + mid + 1, cnt - mid - 1, uint8_t(depth + 1u));
   }
 
 void verifyKdTreeInvariant(const BaseSpaceIndex& s) {
-  const auto& tree = SpaceIndexContract::index(s);
-  checkKdTreeInvariantRec(tree, 0, tree.size(), 0);
+  const auto& arr    = SpaceIndexContract::arr(s);
+  const auto& tree   = SpaceIndexContract::index(s);
+  const auto& splits = SpaceIndexContract::indexSplits(s);
+  const auto& dyn    = SpaceIndexContract::dynamic(s);
+  const size_t tombs = SpaceIndexContract::tombstones(s);
+
+  if(SpaceIndexContract::dirty(s)) {
+    CHECK(!arr.empty());
+    CHECK(tree.empty());
+    CHECK(splits.empty());
+    CHECK(dyn.empty());
+    CHECK(tombs == 0);
+    return;
+    }
+
+  CHECK(tree.size() == splits.size());
+  size_t nullCount = 0;
+  for(PlacedObject* v : tree) {
+    if(v == nullptr)
+      ++nullCount;
+    }
+  CHECK(nullCount == tombs);
+  if(arr.empty()) {
+    CHECK(tree.empty());
+    CHECK(splits.empty());
+    CHECK(dyn.empty());
+    CHECK(tombs == 0);
+    return;
+    }
+  CHECK((tree.size() - tombs) + dyn.size() == arr.size());
+  if(tree.empty())
+    CHECK(tombs == 0);
+  else
+    CHECK(tombs * 4u < tree.size());
+  checkKdTreeInvariantRec(tree, splits, 0, tree.size(), 0);
   }
 
 std::vector<PlacedObject*> collectOptimizedFind(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
@@ -474,6 +742,18 @@ std::vector<PlacedObject*> collectBaselineFind(TestSpaceIndex& s, const Tempest:
 std::vector<PlacedObject*> collectBaselineFindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
   std::vector<PlacedObject*> out;
   s.baselineFindStatic(p, R, [&](PlacedObject& v) { out.push_back(&v); });
+  return out;
+  }
+
+std::vector<PlacedObject*> collectV3Find(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineV3Find(p, R, [&](PlacedObject& v) { out.push_back(&v); });
+  return out;
+  }
+
+std::vector<PlacedObject*> collectV3FindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineV3FindStatic(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
@@ -781,59 +1061,48 @@ Item* placeItem(World& world,uint32_t handle,std::string_view instance,float x,f
   return world.addItem(row,WorldEntities::Pickup{std::string(instance)});
   }
 
-std::shared_ptr<WorldEntities::SceneEntry> makeMob(World& world,uint32_t handle,std::string_view name,
-                                                   float x,float y,float z,bool chest=false) {
-  auto row=std::make_shared<WorldEntities::SceneEntry>();
-  row->handle=handle;
-  row->placement=WorldEntities::Key::placed(world.name(),"fixture",std::to_string(handle));
-  row->role=chest ? WorldEntities::Role::Container : WorldEntities::Role::Use;
-  row->use=std::make_shared<WorldEntities::UseDetails>();
-  auto& interaction=world.mechanism(*row)->interaction.emplace();
-  interaction.type=chest ? WorldEntities::Interaction::Container : WorldEntities::Interaction::Generic;
-  interaction.name=name;
-  interaction.states=1;
-  row->name=name;
-  row->position={x,y,z};
-  row->bounds={{x-10.f,y,z-10.f},{x+10.f,y+20.f,z+10.f}};
-  row->visible=true;
-  row->visual=std::make_shared<asset::Visual>();
-  row->visual->type=asset::VisualType::UNKNOWN;
-  return row;
-  }
-
 size_t resolveSymbol(World& world, std::string_view name) {
   const size_t sym = world.rules().findSymbolIndex(name);
   CHECK(sym != size_t(-1));
   return sym;
   }
 
-// 1. Structural invariants, ver/arr/index/dynamic semantics, and rebuild frequency checks.
+// 1. Structural invariants, ver/arr/index/indexSplits/dynamic/tombstones/dirty semantics, and rebuild frequency checks.
 void testLayoutAndInvariants(World& world) {
   TestSpaceIndex idx;
   CHECK(idx.size() == 0);
   CHECK(idx.version() == 1);
+  CHECK(!SpaceIndexContract::dirty(idx));
+  CHECK(SpaceIndexContract::tombstones(idx) == 0);
+  CHECK(SpaceIndexContract::indexSplits(idx).empty());
+  verifyKdTreeInvariant(idx);
 
   SpaceIndexContract::BuildProbeGuard probeGuard;
 
-  // Empty index: find() calls buildIndex() every call; findStatic() calls 0 times.
+  // Empty index: find() and findStatic() trigger 0 rebuilds, even after invalidate().
   {
     const auto out0 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(out0.empty());
-    CHECK(probeGuard.probe.rebuilds == 1);
+    CHECK(probeGuard.probe.rebuilds == 0);
 
     const auto out1 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(out1.empty());
-    CHECK(probeGuard.probe.rebuilds == 2);
+    CHECK(probeGuard.probe.rebuilds == 0);
 
     const auto outS = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(outS.empty());
-    CHECK(probeGuard.probe.rebuilds == 2);
+    CHECK(probeGuard.probe.rebuilds == 0);
+
+    idx.invalidate();
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f).empty());
+    CHECK(probeGuard.probe.rebuilds == 0);
   }
 
   // Dynamic-only index:
-  // - After add()/del()/invalidate(), first findStatic() triggers 1 rebuild (populating dynamic, index empty),
-  //   subsequent findStatic() calls trigger 0 rebuilds.
-  // - find() triggers 1 rebuild on EVERY call because index.size() == 0.
+  // - After add()/invalidate(), first find() OR findStatic() triggers 1 rebuild (clearing dirty),
+  //   subsequent find() and findStatic() calls trigger 0 rebuilds.
+  // - del() removes directly from dynamic without setting dirty, and deleting to empty keeps dirty = false.
   {
     probeGuard.probe.rebuilds = 0;
     TestVob d0(world, 10.f, 20.f, 30.f, true);
@@ -841,18 +1110,24 @@ void testLayoutAndInvariants(World& world) {
     const uint64_t v0 = idx.version();
     idx.add(&d0);
     CHECK(idx.version() == v0 + 1);
+    CHECK(SpaceIndexContract::dirty(idx));
     idx.add(&d1);
     CHECK(idx.version() == v0 + 2);
     CHECK(idx.size() == 2);
     CHECK(idx.hasObject(&d0) && idx.hasObject(&d1));
     CHECK(!idx.hasObject(nullptr));
+    CHECK(SpaceIndexContract::dirty(idx));
     CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
     CHECK(SpaceIndexContract::dynamic(idx).empty());
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
 
     const auto s0 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(s0.empty());
     CHECK(probeGuard.probe.rebuilds == 1);
+    CHECK(!SpaceIndexContract::dirty(idx));
     CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
     CHECK(SpaceIndexContract::dynamic(idx).size() == 2);
 
     const auto s1 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
@@ -861,73 +1136,220 @@ void testLayoutAndInvariants(World& world) {
 
     const auto a0 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(a0.size() == 2);
-    CHECK(probeGuard.probe.rebuilds == 2);
+    CHECK(probeGuard.probe.rebuilds == 1);
 
     const auto a1 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
     CHECK(a1.size() == 2);
-    CHECK(probeGuard.probe.rebuilds == 3);
+    CHECK(probeGuard.probe.rebuilds == 1);
 
     idx.invalidate();
     CHECK(idx.version() == v0 + 3);
+    CHECK(SpaceIndexContract::dirty(idx));
     CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
     CHECK(SpaceIndexContract::dynamic(idx).empty());
 
+    const auto a2 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
+    CHECK(a2.size() == 2);
+    CHECK(probeGuard.probe.rebuilds == 2);
+    CHECK(!SpaceIndexContract::dirty(idx));
     (void)collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(probeGuard.probe.rebuilds == 4);
-    (void)collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(probeGuard.probe.rebuilds == 4);
+    CHECK(probeGuard.probe.rebuilds == 2);
+
+    idx.del(&d0);
+    CHECK(idx.version() == v0 + 4);
+    CHECK(idx.size() == 1);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::dynamic(idx).size() == 1);
+    const auto a3 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
+    CHECK(a3.size() == 1 && a3[0] == &d1);
+    CHECK(probeGuard.probe.rebuilds == 2);
+
+    idx.del(&d1);
+    CHECK(idx.size() == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(SpaceIndexContract::dynamic(idx).empty());
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f).empty());
+    CHECK(probeGuard.probe.rebuilds == 2);
   }
 
-  // Static & mixed: first find() or findStatic() triggers 1 rebuild; warm queries trigger 0.
+  // Static & mixed: del(nullptr), del(missing), single tombstone del, repeated del, delete to empty.
   {
     idx.clear();
     CHECK(idx.size() == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
     CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
     CHECK(SpaceIndexContract::dynamic(idx).empty());
 
-    TestVob s0(world, 0.f, 0.f, 0.f, false);
-    TestVob s1(world, 100.f, 0.f, 0.f, false);
+    std::deque<TestVob> statics;
+    for(size_t i = 0; i < 8; ++i)
+      statics.emplace_back(world, float(i) * 50.f, 0.f, 0.f, false);
     TestVob d0(world, 200.f, 0.f, 0.f, true);
-    idx.add(&s0);
-    idx.add(&s1);
+    TestVob d1(world, 250.f, 0.f, 0.f, true);
+    for(auto& s : statics)
+      idx.add(&s);
     idx.add(&d0);
+    idx.add(&d1);
 
     probeGuard.probe.rebuilds = 0;
-    const auto f0 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(f0.size() == 3);
+    const auto f0 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 1000.f);
+    CHECK(f0.size() == 10);
     CHECK(probeGuard.probe.rebuilds == 1);
-    CHECK(SpaceIndexContract::index(idx).size() == 2);
-    CHECK(SpaceIndexContract::dynamic(idx).size() == 1);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::index(idx).size() == 8);
+    CHECK(SpaceIndexContract::indexSplits(idx).size() == 8);
+    CHECK(SpaceIndexContract::dynamic(idx).size() == 2);
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
     verifyKdTreeInvariant(idx);
 
-    const auto f1 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(f1.size() == 3);
+    const auto f1 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 1000.f);
+    CHECK(f1.size() == 10);
     CHECK(probeGuard.probe.rebuilds == 1);
 
-    const auto fs0 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(fs0.size() == 2);
+    const auto fs0 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 1000.f);
+    CHECK(fs0.size() == 8);
     CHECK(probeGuard.probe.rebuilds == 1);
 
-    const uint64_t vBeforeDelMissing = idx.version();
-    TestVob        missing(world, 50.f, 0.f, 0.f, false);
+    const uint64_t vBeforeNoops = idx.version();
+    idx.del(nullptr);
+    CHECK(idx.version() == vBeforeNoops);
+    CHECK(idx.size() == 10);
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+
+    TestVob missing(world, 50.f, 0.f, 0.f, false);
     idx.del(&missing);
-    CHECK(idx.version() == vBeforeDelMissing);
-    CHECK(idx.size() == 3);
-    (void)collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
+    CHECK(idx.version() == vBeforeNoops);
+    CHECK(idx.size() == 10);
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    (void)collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 1000.f);
     CHECK(probeGuard.probe.rebuilds == 1);
+
+    // Single del() on 8-element static index (threshold = 2): tombstones without dirty or rebuild.
+    idx.del(&statics[0]);
+    CHECK(idx.version() == vBeforeNoops + 1);
+    CHECK(idx.size() == 9);
+    CHECK(!idx.hasObject(&statics[0]));
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 1);
+    CHECK(SpaceIndexContract::index(idx).size() == 8);
+    CHECK(SpaceIndexContract::indexSplits(idx).size() == 8);
+    verifyKdTreeInvariant(idx);
+
+    const auto fs1 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 1000.f);
+    CHECK(fs1.size() == 7);
+    CHECK(probeGuard.probe.rebuilds == 1);
+    const auto f2 = collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 1000.f);
+    CHECK(f2.size() == 9);
+    CHECK(probeGuard.probe.rebuilds == 1);
+
+    // Repeated del() on same pointer is a no-op.
+    idx.del(&statics[0]);
+    CHECK(idx.version() == vBeforeNoops + 1);
+    CHECK(idx.size() == 9);
+    CHECK(SpaceIndexContract::tombstones(idx) == 1);
+    CHECK(!SpaceIndexContract::dirty(idx));
+
+    // Delete remaining elements down to empty: dirty resets to false, 0 rebuilds on next find/findStatic.
+    for(size_t i = 1; i < statics.size(); ++i)
+      idx.del(&statics[i]);
+    idx.del(&d0);
+    idx.del(&d1);
+    CHECK(idx.size() == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
+    CHECK(SpaceIndexContract::dynamic(idx).empty());
+    verifyKdTreeInvariant(idx);
+
+    const uint64_t rebuildsAtEmpty = probeGuard.probe.rebuilds;
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 1000.f).empty());
+    CHECK(collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 1000.f).empty());
+    CHECK(probeGuard.probe.rebuilds == rebuildsAtEmpty);
+  }
+
+  // Compaction threshold: verify threshold - 1 stays clean (0 rebuilds), threshold triggers dirty (1 rebuild).
+  for(size_t cnt : {size_t(1), size_t(4), size_t(5), size_t(8), size_t(9), size_t(12)}) {
+    idx.clear();
+    std::deque<TestVob> pool;
+    for(size_t i = 0; i < cnt; ++i)
+      pool.emplace_back(world, float(i) * 40.f, float((i * 7) % 11) * 10.f, float((i * 3) % 5) * 20.f, false);
+    // Add 1 dynamic object so even when cnt == 1 is deleted, arr remains non-empty and dirty == true is observable.
+    TestVob keepDyn(world, 5.f, 5.f, 5.f, true);
+    for(auto& v : pool)
+      idx.add(&v);
+    idx.add(&keepDyn);
+
+    probeGuard.probe.rebuilds = 0;
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 2000.f).size() == cnt + 1);
+    CHECK(probeGuard.probe.rebuilds == 1);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    verifyKdTreeInvariant(idx);
+
+    const size_t threshold = (cnt + 3u) / 4u;
+    for(size_t k = 0; k + 1 < threshold; ++k) {
+      idx.del(&pool[k]);
+      CHECK(!SpaceIndexContract::dirty(idx));
+      CHECK(SpaceIndexContract::tombstones(idx) == k + 1);
+      CHECK(SpaceIndexContract::index(idx).size() == cnt);
+      verifyKdTreeInvariant(idx);
+      }
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 2000.f).size() == (cnt - (threshold - 1)) + 1);
+    CHECK(collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 2000.f).size() == cnt - (threshold - 1));
+    CHECK(probeGuard.probe.rebuilds == 1);
+
+    idx.del(&pool[threshold - 1]);
+    CHECK(SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(SpaceIndexContract::index(idx).empty());
+    CHECK(SpaceIndexContract::indexSplits(idx).empty());
+    CHECK(SpaceIndexContract::dynamic(idx).empty());
+    verifyKdTreeInvariant(idx);
+
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 2000.f).size() == (cnt - threshold) + 1);
+    CHECK(probeGuard.probe.rebuilds == 2);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
+    CHECK(SpaceIndexContract::index(idx).size() == cnt - threshold);
+    CHECK(SpaceIndexContract::indexSplits(idx).size() == cnt - threshold);
+    verifyKdTreeInvariant(idx);
+
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 2000.f).size() == (cnt - threshold) + 1);
+    CHECK(probeGuard.probe.rebuilds == 2);
+    }
+
+  // Deleting while already dirty stays dirty until empty, then clears dirty to false.
+  {
+    idx.clear();
+    TestVob s0(world, 0.f, 0.f, 0.f, false);
+    TestVob s1(world, 10.f, 0.f, 0.f, false);
+    TestVob s2(world, 20.f, 0.f, 0.f, false);
+    idx.add(&s0);
+    idx.add(&s1);
+    idx.add(&s2);
+    CHECK(SpaceIndexContract::dirty(idx));
+
+    idx.del(&s1);
+    CHECK(idx.size() == 2);
+    CHECK(SpaceIndexContract::dirty(idx));
+    CHECK(SpaceIndexContract::tombstones(idx) == 0);
 
     idx.del(&s0);
-    CHECK(idx.version() == vBeforeDelMissing + 1);
-    CHECK(idx.size() == 2);
-    CHECK(!idx.hasObject(&s0));
-    CHECK(SpaceIndexContract::index(idx).empty());
-    CHECK(SpaceIndexContract::dynamic(idx).empty());
+    CHECK(idx.size() == 1);
+    CHECK(SpaceIndexContract::dirty(idx));
 
-    const auto fs1 = collectOptimizedFindStatic(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(fs1.size() == 1 && fs1[0] == &s1);
-    CHECK(probeGuard.probe.rebuilds == 2);
-    (void)collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f);
-    CHECK(probeGuard.probe.rebuilds == 2);
+    idx.del(&s2);
+    CHECK(idx.size() == 0);
+    CHECK(!SpaceIndexContract::dirty(idx));
+    probeGuard.probe.rebuilds = 0;
+    CHECK(collectOptimizedFind(idx, {0.f, 0.f, 0.f}, 500.f).empty());
+    CHECK(probeGuard.probe.rebuilds == 0);
   }
   }
 
@@ -1015,7 +1437,7 @@ void testEquivalenceMatrix(World& world) {
     CHECK(std::count(res2.begin(), res2.end(), &v0) == 2);
     checkBothModesEqual(baseIdx, optIdx, {50.f, 60.f, 70.f}, 0.f, "duplicate_ptr_before_del");
 
-    baseIdx.del(&v0);
+    baseIdx.baselineDel(&v0);
     optIdx.del(&v0);
     CHECK(optIdx.size() == 2);
     CHECK(optIdx.hasObject(&v0));
@@ -1024,11 +1446,61 @@ void testEquivalenceMatrix(World& world) {
     CHECK(std::count(res1.begin(), res1.end(), &v0) == 1);
     checkBothModesEqual(baseIdx, optIdx, {50.f, 60.f, 70.f}, 0.f, "duplicate_ptr_after_first_del");
 
-    baseIdx.del(&v0);
+    baseIdx.baselineDel(&v0);
     optIdx.del(&v0);
     CHECK(optIdx.size() == 1);
     CHECK(!optIdx.hasObject(&v0));
     checkBothModesEqual(baseIdx, optIdx, {50.f, 60.f, 70.f}, 0.f, "duplicate_ptr_after_second_del");
+
+    // Non-compacting duplicate pointer test (cnt = 9, threshold = 3):
+    // 1st and 2nd del(&dup0) stay clean with tombstones == 1 and 2; 3rd deletion compacts.
+    TestVob dup0(world, 80.f, 90.f, 100.f, false);
+    std::deque<TestVob> dupExtras;
+    for(size_t i = 0; i < 7; ++i)
+      dupExtras.emplace_back(world, 200.f + float(i) * 90.f, 90.f, 100.f, false);
+    TestSpaceIndex dupBase, dupOpt;
+    dupBase.add(&dup0); dupBase.add(&dup0);
+    dupOpt.add(&dup0);  dupOpt.add(&dup0);
+    for(auto& e : dupExtras) {
+      dupBase.add(&e);
+      dupOpt.add(&e);
+      }
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 0.f, "dup_noncompact_init_r0");
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "dup_noncompact_init_all");
+
+    dupBase.baselineDel(&dup0);
+    dupOpt.del(&dup0);
+    CHECK(dupOpt.size() == 8);
+    CHECK(dupOpt.hasObject(&dup0));
+    CHECK(!SpaceIndexContract::dirty(dupOpt));
+    CHECK(SpaceIndexContract::tombstones(dupOpt) == 1);
+    verifyKdTreeInvariant(dupOpt);
+    auto dupRes1 = collectOptimizedFind(dupOpt, {80.f, 90.f, 100.f}, 0.f);
+    CHECK(std::count(dupRes1.begin(), dupRes1.end(), &dup0) == 1);
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 0.f, "dup_noncompact_del1_r0");
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "dup_noncompact_del1_all");
+
+    dupBase.baselineDel(&dup0);
+    dupOpt.del(&dup0);
+    CHECK(dupOpt.size() == 7);
+    CHECK(!dupOpt.hasObject(&dup0));
+    CHECK(!SpaceIndexContract::dirty(dupOpt));
+    CHECK(SpaceIndexContract::tombstones(dupOpt) == 2);
+    verifyKdTreeInvariant(dupOpt);
+    auto dupRes2 = collectOptimizedFind(dupOpt, {80.f, 90.f, 100.f}, 0.f);
+    CHECK(std::count(dupRes2.begin(), dupRes2.end(), &dup0) == 0);
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 0.f, "dup_noncompact_del2_r0");
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "dup_noncompact_del2_all");
+
+    dupBase.baselineDel(&dupExtras[0]);
+    dupOpt.del(&dupExtras[0]);
+    CHECK(dupOpt.size() == 6);
+    CHECK(SpaceIndexContract::dirty(dupOpt));
+    CHECK(SpaceIndexContract::tombstones(dupOpt) == 0);
+    verifyKdTreeInvariant(dupOpt);
+    checkBothModesEqual(dupBase, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "dup_noncompact_del3_compacted");
+    CHECK(!SpaceIndexContract::dirty(dupOpt));
+    CHECK(SpaceIndexContract::index(dupOpt).size() == 6);
   }
 
   // 2d. Exact radius boundaries (`qR = double(R) + 675.0`, `quadLength <= qR*qR`, `pos.axis == p.axis +- qR`).
@@ -1120,7 +1592,7 @@ void testEquivalenceMatrix(World& world) {
         else if((step % 3u) == 2u)
           delIdx = live.size() - 1u;
         PlacedObject* victim = live[delIdx];
-        baseIdx.del(victim);
+        baseIdx.baselineDel(victim);
         optIdx.del(victim);
         live.erase(live.begin() + ptrdiff_t(delIdx));
         }
@@ -1133,6 +1605,646 @@ void testEquivalenceMatrix(World& world) {
         }
 
       checkBothModesEqual(baseIdx, optIdx, qp, R, "interleaved_post");
+      }
+  }
+
+  // 2f. Multi-step deletion series (< 25% tombstones and >= 25% compaction) on 200+ static & mixed indices,
+  //     explicitly deleting KD-tree root and internal pivots with queries after every step.
+  for(int mode = 0; mode < 2; ++mode) { // 0=static-only, 1=mixed
+    constexpr size_t N = 256;
+    std::deque<TestVob> pool;
+    std::mt19937 rng(0xD315E413u + uint32_t(mode));
+    std::uniform_real_distribution<float> dist(-3000.f, 3000.f);
+    for(size_t i = 0; i < N; ++i) {
+      const bool isDyn = (mode == 1) && ((i % 5u) == 0u);
+      const float x = (i % 8u == 0u) ? 0.f : dist(rng);
+      const float y = (i % 9u == 0u) ? 120.f : dist(rng);
+      pool.emplace_back(world, x, y, dist(rng), isDyn);
+      }
+
+    TestSpaceIndex baseIdx, optIdx;
+    for(auto& v : pool) {
+      baseIdx.add(&v);
+      optIdx.add(&v);
+      }
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 120.f, 0.f}, 1200.f, "del_series_init");
+
+    const size_t initialStaticCount = SpaceIndexContract::index(optIdx).size();
+    const size_t compactThreshold   = (initialStaticCount + 3u) / 4u;
+    CHECK(initialStaticCount >= 200);
+
+    const Tempest::Vec3 seriesQueries[] = {
+      {0.f, 120.f, 0.f},
+      {-1200.f, -500.f, 900.f},
+      {1500.f, 400.f, -1100.f},
+      };
+    const float seriesRadii[] = {0.f, 650.f, 2200.f};
+
+    std::vector<PlacedObject*> delQueue;
+    {
+      const auto& tree = SpaceIndexContract::index(optIdx);
+      const size_t rootIdx  = tree.size() / 2u;
+      const size_t leftIdx  = rootIdx / 2u;
+      const size_t rightIdx = rootIdx + 1u + (tree.size() - rootIdx - 1u) / 2u;
+      delQueue.push_back(tree[rootIdx]);
+      delQueue.push_back(tree[leftIdx]);
+      delQueue.push_back(tree[rightIdx]);
+      std::unordered_set<PlacedObject*> seen(delQueue.begin(), delQueue.end());
+      for(PlacedObject* v : tree) {
+        if(delQueue.size() >= compactThreshold + 12u)
+          break;
+        if(seen.insert(v).second)
+          delQueue.push_back(v);
+        }
+    }
+
+    bool observedCompaction = false;
+    for(size_t step = 0; step < delQueue.size(); ++step) {
+      PlacedObject* victim = delQueue[step];
+      baseIdx.baselineDel(victim);
+      optIdx.del(victim);
+      CHECK(optIdx.size() == baseIdx.size());
+      CHECK(optIdx.version() == baseIdx.version());
+
+      if(step + 1u < compactThreshold) {
+        CHECK(!SpaceIndexContract::dirty(optIdx));
+        CHECK(SpaceIndexContract::tombstones(optIdx) == step + 1u);
+        } else if(step + 1u == compactThreshold) {
+        CHECK(SpaceIndexContract::dirty(optIdx));
+        CHECK(SpaceIndexContract::tombstones(optIdx) == 0);
+        observedCompaction = true;
+        }
+      verifyKdTreeInvariant(optIdx);
+
+      const auto& qp = seriesQueries[step % 3u];
+      const float R  = seriesRadii[step % 3u];
+      checkBothModesEqual(baseIdx, optIdx, qp, R, "del_series_step");
+      }
+    CHECK(observedCompaction);
+
+    if(mode == 1) {
+      // Also delete several dynamic elements directly from the built mixed index.
+      size_t dynRemoved = 0;
+      for(auto& v : pool) {
+        if(v.isDynamic() && optIdx.hasObject(&v)) {
+          baseIdx.baselineDel(&v);
+          optIdx.del(&v);
+          verifyKdTreeInvariant(optIdx);
+          checkBothModesEqual(baseIdx, optIdx, {0.f, 120.f, 0.f}, 2500.f, "del_series_mixed_dyn");
+          if(++dynRemoved >= 5u)
+            break;
+          }
+        }
+      CHECK(dynRemoved == 5u);
+      }
+  }
+
+  // 2g. External position mutation on a static TestVob without invalidate(), followed by del() linear fallback.
+  {
+    std::deque<TestVob> pool;
+    for(size_t i = 0; i < 64; ++i)
+      pool.emplace_back(world, float(i * 75) - 2400.f, float((i * 19) % 13) * 30.f, float((i * 41) % 17) * 50.f, false);
+
+    TestSpaceIndex baseIdx, optIdx;
+    for(auto& v : pool) {
+      baseIdx.add(&v);
+      optIdx.add(&v);
+      }
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 100.f, 0.f}, 1500.f, "external_pos_mutate_pre");
+
+    TestVob* victim = &pool[27];
+    victim->setPos(99999.f, -99999.f, 99999.f);
+    baseIdx.baselineDel(victim);
+    optIdx.del(victim);
+    CHECK(optIdx.size() == 63);
+    CHECK(!optIdx.hasObject(victim));
+    CHECK(SpaceIndexContract::tombstones(optIdx) == 1);
+    CHECK(!SpaceIndexContract::dirty(optIdx));
+    verifyKdTreeInvariant(optIdx);
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 100.f, 0.f}, 1500.f, "external_pos_mutate_post");
+    checkBothModesEqual(baseIdx, optIdx, {99999.f, -99999.f, 99999.f}, 500.f, "external_pos_mutate_far");
+  }
+
+  // 2h. Freed-PlacedObject* tombstone test: destroy deleted objects immediately while tombstoned
+  //     (including KD-tree root pivot), then query and perform another del() traversing the tombstone.
+  {
+    constexpr size_t N = 16;
+    std::vector<std::unique_ptr<TestVob>> storage;
+    storage.reserve(N);
+    for(size_t i = 0; i < N; ++i) {
+      const float x = float(int(i) - 8) * 110.f;
+      const float y = float(((i * 5u) % 7u)) * 45.f;
+      const float z = float(int((i * 3u) % 9u) - 4) * 95.f;
+      storage.push_back(std::make_unique<TestVob>(world, x, y, z, false));
+      }
+
+    TestSpaceIndex baseIdx, optIdx;
+    for(const auto& up : storage) {
+      baseIdx.add(up.get());
+      optIdx.add(up.get());
+      }
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 0.f, 0.f}, 2000.f, "freed_tombstone_init");
+
+    auto destroyAndDelete = [&](PlacedObject* targetPtr) {
+      baseIdx.baselineDel(targetPtr);
+      optIdx.del(targetPtr);
+      bool destroyed = false;
+      for(auto& up : storage) {
+        if(up.get() == targetPtr) {
+          up.reset();
+          destroyed = true;
+          break;
+          }
+        }
+      CHECK(destroyed);
+      };
+
+    const auto& tree = SpaceIndexContract::index(optIdx);
+    CHECK(tree.size() == N);
+    PlacedObject* const rootPtr   = tree[tree.size() / 2u];
+    PlacedObject* const secondPtr = tree[3];
+    PlacedObject* const thirdPtr  = tree[tree.size() - 2u];
+    CHECK(rootPtr != secondPtr && rootPtr != thirdPtr && secondPtr != thirdPtr);
+
+    destroyAndDelete(rootPtr);
+    destroyAndDelete(secondPtr);
+    CHECK(!SpaceIndexContract::dirty(optIdx));
+    CHECK(SpaceIndexContract::tombstones(optIdx) == 2);
+    verifyKdTreeInvariant(optIdx);
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 0.f, 0.f}, 2000.f, "freed_tombstone_query_all");
+    checkBothModesEqual(baseIdx, optIdx, {200.f, 50.f, -100.f}, 600.f, "freed_tombstone_query_sub");
+
+    // 3rd del() on a live object must traverse through the destroyed root pivot using indexSplits.
+    destroyAndDelete(thirdPtr);
+    CHECK(!SpaceIndexContract::dirty(optIdx));
+    CHECK(SpaceIndexContract::tombstones(optIdx) == 3);
+    verifyKdTreeInvariant(optIdx);
+    checkBothModesEqual(baseIdx, optIdx, {0.f, 0.f, 0.f}, 2000.f, "freed_tombstone_after_3rd_del");
+  }
+  }
+
+void checkExactV3Parity(TestSpaceIndex& v3Idx,
+                        TestSpaceIndex& optIdx,
+                        const Tempest::Vec3& p,
+                        float R,
+                        const char* label) {
+  auto v3All  = collectV3Find(v3Idx, p, R);
+  auto optAll = collectOptimizedFind(optIdx, p, R);
+  verifyKdTreeInvariant(v3Idx);
+  verifyKdTreeInvariant(optIdx);
+  CHECK(optIdx.size() == v3Idx.size());
+  CHECK(optIdx.version() == v3Idx.version());
+  CHECK(SpaceIndexContract::index(optIdx) == SpaceIndexContract::index(v3Idx));
+  CHECK(SpaceIndexContract::indexSplits(optIdx) == SpaceIndexContract::indexSplits(v3Idx));
+  CHECK(SpaceIndexContract::dynamic(optIdx) == SpaceIndexContract::dynamic(v3Idx));
+  CHECK(SpaceIndexContract::tombstones(optIdx) == SpaceIndexContract::tombstones(v3Idx));
+  CHECK(SpaceIndexContract::dirty(optIdx) == SpaceIndexContract::dirty(v3Idx));
+  if(v3All != optAll) {
+    std::fprintf(stderr, "Exact find order mismatch in %s: lhs=%zu rhs=%zu\n", label, v3All.size(), optAll.size());
+    CHECK(false);
+    }
+  checkMultisetEqual(v3All, optAll, label);
+
+  auto v3Static  = collectV3FindStatic(v3Idx, p, R);
+  auto optStatic = collectOptimizedFindStatic(optIdx, p, R);
+  verifyKdTreeInvariant(v3Idx);
+  verifyKdTreeInvariant(optIdx);
+  if(v3Static != optStatic) {
+    std::fprintf(stderr, "Exact findStatic order mismatch in %s: lhs=%zu rhs=%zu\n",
+                 label, v3Static.size(), optStatic.size());
+    CHECK(false);
+    }
+  checkMultisetEqual(v3Static, optStatic, label);
+  }
+
+std::vector<PlacedObject*> extractStaticVobs(const std::vector<PlacedObject*>& arr) {
+  std::vector<PlacedObject*> out;
+  out.reserve(arr.size());
+  for(PlacedObject* v : arr) {
+    if(!v->isDynamic())
+      out.push_back(v);
+    }
+  return out;
+  }
+
+uint64_t countNthRebuildComparisons(std::vector<PlacedObject*> staticVobs) {
+  uint64_t cmp = 0;
+  SpaceIndexContract::optimizedNthSubtreeInstrumented(staticVobs.data(), staticVobs.size(), 0, cmp);
+  return cmp;
+  }
+
+uint64_t countBuildEntryRebuildComparisons(const std::vector<PlacedObject*>& staticVobs) {
+  std::vector<SpaceIndexContract::BuildEntry> entries;
+  entries.reserve(staticVobs.size());
+  for(PlacedObject* v : staticVobs) {
+    const Tempest::Vec3 pos = v->position();
+    entries.push_back(SpaceIndexContract::BuildEntry{pos.x, pos.y, pos.z, v});
+    }
+  uint64_t cmp = 0;
+  SpaceIndexContract::buildEntryNthSubtreeInstrumented(entries.data(), entries.size(), 0, cmp);
+  return cmp;
+  }
+
+uint64_t expectedBuildAllocBytes(const std::vector<PlacedObject*>& arr) {
+  for(size_t i = 0; i < arr.size(); ++i) {
+    if(!arr[i]->isDynamic())
+      return uint64_t(arr.size() - i) * uint64_t(sizeof(SpaceIndexContract::BuildEntry));
+    }
+  return 0;
+  }
+
+// 2i. Exact V3 vs BuildEntry structural/result/comparison parity & allocation invariants.
+void testBuildEntryParityVsV3(World& world) {
+  // 1) Empty (0) and small sizes cnt = 1..32 (static, dynamic, mixed).
+  for(size_t cnt = 0; cnt <= 32; ++cnt) {
+    for(int mode = 0; mode < 3; ++mode) { // 0=static-only, 1=dynamic-only, 2=mixed
+      std::deque<TestVob> storage;
+      std::mt19937 rng(uint32_t(2000u + cnt * 17u + size_t(mode)));
+      std::uniform_real_distribution<float> dist(-2500.f, 2500.f);
+      for(size_t i = 0; i < cnt; ++i) {
+        const bool isDyn = (mode == 1) || (mode == 2 && (i % 3u == 0u));
+        storage.emplace_back(world, dist(rng), dist(rng), dist(rng), isDyn);
+        }
+
+      TestSpaceIndex v3Idx, optIdx;
+      for(auto& v : storage) {
+        v3Idx.add(&v);
+        optIdx.add(&v);
+        }
+
+      const Tempest::Vec3 queries[] = {
+        {0.f, 0.f, 0.f},
+        {500.f, -300.f, 200.f},
+        {-1800.f, 1200.f, -1500.f},
+        };
+      const float radii[] = {0.f, 0.1f, 500.f, 3000.f};
+      for(const auto& qp : queries) {
+        for(float R : radii)
+          checkExactV3Parity(v3Idx, optIdx, qp, R, "v3_small_cnt_matrix");
+        }
+
+      if(cnt == 32 && mode != 1) {
+        const auto statics = extractStaticVobs(SpaceIndexContract::arr(optIdx));
+        CHECK(countNthRebuildComparisons(statics) == countBuildEntryRebuildComparisons(statics));
+        }
+      }
+    }
+
+  // 2) Identical coordinates (24 static elements at same xyz) and shared single-axis coordinates.
+  {
+    std::deque<TestVob> storage;
+    for(size_t i = 0; i < 24; ++i)
+      storage.emplace_back(world, 123.f, 45.f, -67.f, false);
+
+    TestSpaceIndex v3Idx, optIdx;
+    for(auto& v : storage) {
+      v3Idx.add(&v);
+      optIdx.add(&v);
+      }
+    checkExactV3Parity(v3Idx, optIdx, {123.f, 45.f, -67.f}, 0.f, "v3_identical_coords_hit");
+    checkExactV3Parity(v3Idx, optIdx, {123.f, 45.f, -67.f}, -675.f, "v3_identical_coords_point");
+    checkExactV3Parity(v3Idx, optIdx, {2000.f, 45.f, -67.f}, 100.f, "v3_identical_coords_miss");
+  }
+
+  for(int sharedAxis = 0; sharedAxis < 3; ++sharedAxis) {
+    std::deque<TestVob> storage;
+    for(size_t i = 0; i < 31; ++i) {
+      const float a = float((int(i) - 15) * 90);
+      const float b = float(((int(i) * 7) % 13 - 6) * 110);
+      const float x = (sharedAxis == 0) ? 250.f : a;
+      const float y = (sharedAxis == 1) ? 250.f : (sharedAxis == 0 ? a : b);
+      const float z = (sharedAxis == 2) ? 250.f : b;
+      storage.emplace_back(world, x, y, z, (i % 7u == 0u));
+      }
+    TestSpaceIndex v3Idx, optIdx;
+    for(auto& v : storage) {
+      v3Idx.add(&v);
+      optIdx.add(&v);
+      }
+    checkExactV3Parity(v3Idx, optIdx, {250.f, 250.f, 250.f}, 0.f, "v3_shared_axis_r0");
+    checkExactV3Parity(v3Idx, optIdx, {250.f, 250.f, 250.f}, 500.f, "v3_shared_axis_r500");
+    checkExactV3Parity(v3Idx, optIdx, {0.f, 0.f, 0.f}, 3000.f, "v3_shared_axis_r3000");
+    }
+
+  // 3) Duplicate PlacedObject* pointers + del().
+  {
+    TestVob v0(world, 50.f, 60.f, 70.f, false);
+    TestVob v1(world, 150.f, 60.f, 70.f, false);
+    TestSpaceIndex v3Idx, optIdx;
+    v3Idx.add(&v0); v3Idx.add(&v0); v3Idx.add(&v1);
+    optIdx.add(&v0); optIdx.add(&v0); optIdx.add(&v1);
+    checkExactV3Parity(v3Idx, optIdx, {50.f, 60.f, 70.f}, 0.f, "v3_dup_before_del");
+
+    v3Idx.del(&v0);
+    optIdx.del(&v0);
+    checkExactV3Parity(v3Idx, optIdx, {50.f, 60.f, 70.f}, 0.f, "v3_dup_after_first_del");
+
+    v3Idx.del(&v0);
+    optIdx.del(&v0);
+    checkExactV3Parity(v3Idx, optIdx, {50.f, 60.f, 70.f}, 0.f, "v3_dup_after_second_del");
+
+    TestVob dup0(world, 80.f, 90.f, 100.f, false);
+    std::deque<TestVob> dupExtras;
+    for(size_t i = 0; i < 7; ++i)
+      dupExtras.emplace_back(world, 200.f + float(i) * 90.f, 90.f, 100.f, false);
+    TestSpaceIndex dupV3, dupOpt;
+    dupV3.add(&dup0);  dupV3.add(&dup0);
+    dupOpt.add(&dup0); dupOpt.add(&dup0);
+    for(auto& e : dupExtras) {
+      dupV3.add(&e);
+      dupOpt.add(&e);
+      }
+    checkExactV3Parity(dupV3, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "v3_dup_noncompact_init");
+
+    dupV3.del(&dup0);
+    dupOpt.del(&dup0);
+    checkExactV3Parity(dupV3, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "v3_dup_noncompact_del1");
+
+    dupV3.del(&dup0);
+    dupOpt.del(&dup0);
+    checkExactV3Parity(dupV3, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "v3_dup_noncompact_del2");
+
+    dupV3.del(&dupExtras[0]);
+    dupOpt.del(&dupExtras[0]);
+    checkExactV3Parity(dupV3, dupOpt, {80.f, 90.f, 100.f}, 2000.f, "v3_dup_noncompact_del3_compacted");
+  }
+
+  // 4) Radius boundaries (qR = double(R) + 675.0).
+  {
+    const Tempest::Vec3 qPos{100.f, 200.f, 300.f};
+    std::deque<TestVob> storage;
+    storage.emplace_back(world, qPos.x, qPos.y, qPos.z, false);
+    storage.emplace_back(world, qPos.x - 675.f, qPos.y, qPos.z, false);
+    storage.emplace_back(world, qPos.x + 675.f, qPos.y, qPos.z, false);
+    storage.emplace_back(world, qPos.x - 675.f, qPos.y + 1.f, qPos.z, false);
+    storage.emplace_back(world, qPos.x + 676.f, qPos.y, qPos.z, false);
+    storage.emplace_back(world, qPos.x, qPos.y - 675.f, qPos.z, false);
+    storage.emplace_back(world, qPos.x, qPos.y + 675.f, qPos.z, false);
+    storage.emplace_back(world, qPos.x, qPos.y + 675.f, qPos.z + 1.f, false);
+    storage.emplace_back(world, qPos.x, qPos.y - 676.f, qPos.z, false);
+    storage.emplace_back(world, qPos.x, qPos.y, qPos.z - 675.f, false);
+    storage.emplace_back(world, qPos.x, qPos.y, qPos.z + 675.f, false);
+    storage.emplace_back(world, qPos.x + 1.f, qPos.y, qPos.z - 675.f, false);
+    storage.emplace_back(world, qPos.x, qPos.y, qPos.z + 676.f, false);
+    storage.emplace_back(world, qPos.x + 600.f, qPos.y + 800.f, qPos.z, false);
+    storage.emplace_back(world, qPos.x - 600.f, qPos.y, qPos.z - 800.f, false);
+    storage.emplace_back(world, qPos.x + 601.f, qPos.y + 800.f, qPos.z, false);
+    for(int i = 0; i < 16; ++i)
+      storage.emplace_back(world, qPos.x + float(i * 41 - 310), qPos.y + float((i * 19) % 211 - 105),
+                           qPos.z + float((i * 37) % 271 - 135), false);
+
+    TestSpaceIndex v3Idx, optIdx;
+    for(auto& v : storage) {
+      v3Idx.add(&v);
+      optIdx.add(&v);
+      }
+    for(float R : {0.0f, 0.1f, 325.0f, 500.0f, 3000.0f, -675.0f, -700.0f})
+      checkExactV3Parity(v3Idx, optIdx, qPos, R, "v3_radius_boundaries");
+  }
+
+  // 5) Tombstone series + 25% compaction + root/pivot deletions, plus del() while dirty.
+  for(int mode = 0; mode < 2; ++mode) { // 0=static-only, 1=mixed
+    constexpr size_t N = 256;
+    std::deque<TestVob> pool;
+    std::mt19937 rng(0xE315E413u + uint32_t(mode));
+    std::uniform_real_distribution<float> dist(-3000.f, 3000.f);
+    for(size_t i = 0; i < N; ++i) {
+      const bool isDyn = (mode == 1) && ((i % 5u) == 0u);
+      const float x = (i % 8u == 0u) ? 0.f : dist(rng);
+      const float y = (i % 9u == 0u) ? 120.f : dist(rng);
+      pool.emplace_back(world, x, y, dist(rng), isDyn);
+      }
+
+    TestSpaceIndex v3Idx, optIdx;
+    for(auto& v : pool) {
+      v3Idx.add(&v);
+      optIdx.add(&v);
+      }
+    checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1200.f, "v3_del_series_init");
+
+    const size_t initialStaticCount = SpaceIndexContract::index(optIdx).size();
+    const size_t compactThreshold   = (initialStaticCount + 3u) / 4u;
+    std::vector<PlacedObject*> delQueue;
+    {
+      const auto& tree     = SpaceIndexContract::index(optIdx);
+      const size_t rootIdx = tree.size() / 2u;
+      const size_t leftIdx = rootIdx / 2u;
+      const size_t rightIdx = rootIdx + 1u + (tree.size() - rootIdx - 1u) / 2u;
+      delQueue.push_back(tree[rootIdx]);
+      delQueue.push_back(tree[leftIdx]);
+      delQueue.push_back(tree[rightIdx]);
+      std::unordered_set<PlacedObject*> seen(delQueue.begin(), delQueue.end());
+      for(PlacedObject* v : tree) {
+        if(delQueue.size() >= compactThreshold + 12u)
+          break;
+        if(seen.insert(v).second)
+          delQueue.push_back(v);
+        }
+    }
+
+    const Tempest::Vec3 seriesQueries[] = {
+      {0.f, 120.f, 0.f},
+      {-1200.f, -500.f, 900.f},
+      {1500.f, 400.f, -1100.f},
+      };
+    const float seriesRadii[] = {0.f, 650.f, 2200.f};
+
+    for(size_t step = 0; step < delQueue.size(); ++step) {
+      PlacedObject* victim = delQueue[step];
+      v3Idx.del(victim);
+      optIdx.del(victim);
+      checkExactV3Parity(v3Idx, optIdx, seriesQueries[step % 3u], seriesRadii[step % 3u], "v3_del_series_step");
+      }
+    }
+
+  {
+    // del() while dirty (after add, after invalidate, and down to empty).
+    std::deque<TestVob> pool;
+    for(size_t i = 0; i < 16; ++i)
+      pool.emplace_back(world, float(i) * 55.f - 400.f, float((i * 7) % 13) * 20.f, float((i * 3) % 5) * 40.f,
+                        (i % 4u) == 0u);
+    TestSpaceIndex v3Idx, optIdx;
+    for(auto& v : pool) {
+      v3Idx.add(&v);
+      optIdx.add(&v);
+      }
+    for(size_t i : {size_t(0), size_t(3), size_t(8), size_t(15)}) {
+      v3Idx.del(&pool[i]);
+      optIdx.del(&pool[i]);
+      }
+    CHECK(SpaceIndexContract::dirty(optIdx));
+    checkExactV3Parity(v3Idx, optIdx, {0.f, 50.f, 50.f}, 800.f, "v3_del_while_dirty_after_add");
+
+    v3Idx.invalidate();
+    optIdx.invalidate();
+    v3Idx.del(&pool[1]);
+    optIdx.del(&pool[1]);
+    v3Idx.del(&pool[4]);
+    optIdx.del(&pool[4]);
+    CHECK(SpaceIndexContract::dirty(optIdx));
+    checkExactV3Parity(v3Idx, optIdx, {0.f, 50.f, 50.f}, 800.f, "v3_del_while_dirty_after_invalidate");
+
+    v3Idx.invalidate();
+    optIdx.invalidate();
+    for(auto& v : pool) {
+      v3Idx.del(&v);
+      optIdx.del(&v);
+      }
+    CHECK(!SpaceIndexContract::dirty(optIdx));
+    checkExactV3Parity(v3Idx, optIdx, {0.f, 50.f, 50.f}, 800.f, "v3_del_while_dirty_to_empty");
+  }
+
+  // 6) 1k / 10k static, mixed, and all-dynamic exact parity + comparison-count parity.
+  for(size_t n : {size_t(1000), size_t(10000)}) {
+    for(int mode = 0; mode < 3; ++mode) { // 0=static, 1=mixed, 2=all_dynamic
+      std::deque<TestVob> vobs;
+      std::mt19937 rng(0xB01D0000u + uint32_t(n) + uint32_t(mode));
+      std::uniform_real_distribution<float> xzDist(-5000.f, 5000.f);
+      std::uniform_real_distribution<float> yDist(-200.f, 200.f);
+      for(size_t i = 0; i < n; ++i) {
+        const bool dyn = (mode == 2) || (mode == 1 && (i % 10u == 0u));
+        vobs.emplace_back(world, xzDist(rng), yDist(rng), xzDist(rng), dyn);
+        }
+
+      TestSpaceIndex v3Idx, optIdx;
+      for(auto& v : vobs) {
+        v3Idx.add(&v);
+        optIdx.add(&v);
+        }
+      checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1500.f, "v3_large_init_center");
+      checkExactV3Parity(v3Idx, optIdx, {-2000.f, 0.f, 2000.f}, 800.f, "v3_large_init_corner");
+
+      if(mode != 2) {
+        const auto statics = extractStaticVobs(SpaceIndexContract::arr(optIdx));
+        CHECK(countNthRebuildComparisons(statics) == countBuildEntryRebuildComparisons(statics));
+
+        v3Idx.invalidate();
+        optIdx.invalidate();
+        checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1500.f, "v3_large_invalidate");
+
+        TestVob extra(world, 75.f, 120.f, -150.f, false);
+        v3Idx.add(&extra);
+        optIdx.add(&extra);
+        checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1500.f, "v3_large_add");
+
+        const size_t kCompact = (SpaceIndexContract::index(optIdx).size() + 3u) / 4u;
+        const std::vector<PlacedObject*> targets(statics.begin(), statics.begin() + ptrdiff_t(std::min(kCompact, statics.size())));
+        for(PlacedObject* v : targets) {
+          v3Idx.del(v);
+          optIdx.del(v);
+          }
+        checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1500.f, "v3_large_compact");
+        }
+      }
+    }
+
+  // 7) Allocation invariants (empty, all-dynamic, static, mixed, and 3-arg buildIndex).
+  {
+    size_t          visitCount = 0;
+    auto            countCb    = [](const void* ctx, PlacedObject*) {
+      auto* c = const_cast<size_t*>(reinterpret_cast<const size_t*>(ctx));
+      ++(*c);
+      };
+
+    // Empty index: 0 allocs and 0 capacity on index/indexSplits.
+    TestSpaceIndex emptyIdx;
+    uint64_t allocCnt = 0;
+    uint64_t allocByt = 0;
+    {
+      ScopedAllocCounter ac(allocCnt, allocByt);
+      SpaceIndexContract::buildIndex(emptyIdx);
+    }
+    CHECK(allocCnt == 0 && allocByt == 0);
+    CHECK(SpaceIndexContract::index(emptyIdx).capacity() == 0);
+    CHECK(SpaceIndexContract::indexSplits(emptyIdx).capacity() == 0);
+
+    // All-dynamic index: 0 capacity on index/indexSplits, 0 allocs after warming dynamic.
+    for(size_t dynN : {size_t(32), size_t(1000)}) {
+      std::deque<TestVob> dynVobs;
+      for(size_t i = 0; i < dynN; ++i)
+        dynVobs.emplace_back(world, float(i) * 10.f, 0.f, 0.f, true);
+      TestSpaceIndex dynIdx;
+      for(auto& v : dynVobs)
+        dynIdx.add(&v);
+      SpaceIndexContract::buildIndex(dynIdx);
+      CHECK(SpaceIndexContract::index(dynIdx).capacity() == 0);
+      CHECK(SpaceIndexContract::indexSplits(dynIdx).capacity() == 0);
+      CHECK(SpaceIndexContract::dynamic(dynIdx).size() == dynN);
+
+      dynIdx.invalidate();
+      {
+        ScopedAllocCounter ac(allocCnt, allocByt);
+        SpaceIndexContract::buildIndex(dynIdx);
+      }
+      CHECK(allocCnt == 0 && allocByt == 0);
+      CHECK(SpaceIndexContract::index(dynIdx).capacity() == 0);
+      CHECK(SpaceIndexContract::indexSplits(dynIdx).capacity() == 0);
+
+      dynIdx.invalidate();
+      visitCount = 0;
+      {
+        ScopedAllocCounter ac(allocCnt, allocByt);
+        SpaceIndexContract::find(dynIdx, {0.f, 0.f, 0.f}, 5000.f, &visitCount, countCb);
+      }
+      CHECK(allocCnt == 0 && allocByt == 0);
+      CHECK(visitCount == dynN);
+      }
+
+    // Warmed static: exactly 1 allocation of N * sizeof(BuildEntry).
+    for(size_t stN : {size_t(1), size_t(32), size_t(1000)}) {
+      std::deque<TestVob> stVobs;
+      for(size_t i = 0; i < stN; ++i)
+        stVobs.emplace_back(world, float(i) * 15.f, float(i % 7u), float(i % 5u), false);
+      TestSpaceIndex stIdx;
+      for(auto& v : stVobs)
+        stIdx.add(&v);
+      SpaceIndexContract::buildIndex(stIdx);
+      CHECK(SpaceIndexContract::index(stIdx).capacity() == stN);
+      CHECK(SpaceIndexContract::indexSplits(stIdx).capacity() == stN);
+
+      stIdx.invalidate();
+      {
+        ScopedAllocCounter ac(allocCnt, allocByt);
+        SpaceIndexContract::buildIndex(stIdx);
+      }
+      CHECK(allocCnt == 1);
+      CHECK(allocByt == uint64_t(stN) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+
+      auto& tree = SpaceIndexContract::index(stIdx);
+      {
+        ScopedAllocCounter ac(allocCnt, allocByt);
+        SpaceIndexContract::buildIndex(stIdx, tree.data(), tree.size(), 0);
+      }
+      CHECK(allocCnt == 0 && allocByt == 0);
+      }
+
+    // Warmed mixed (both firstStaticIdx == 0 and firstStaticIdx > 0): 1 alloc in [staticCount, arr.size()] * sizeof(BuildEntry).
+    for(size_t leadDyn : {size_t(0), size_t(5)}) {
+      constexpr size_t mxN = 32;
+      std::deque<TestVob> mxVobs;
+      size_t staticCount = 0;
+      for(size_t i = 0; i < mxN; ++i) {
+        const bool isDyn = (i < leadDyn) || ((i >= leadDyn) && ((i % 4u) == 3u));
+        if(!isDyn)
+          ++staticCount;
+        mxVobs.emplace_back(world, float(i) * 20.f, float(i % 5u), 0.f, isDyn);
+        }
+      TestSpaceIndex mxIdx;
+      for(auto& v : mxVobs)
+        mxIdx.add(&v);
+      SpaceIndexContract::buildIndex(mxIdx);
+      CHECK(SpaceIndexContract::index(mxIdx).capacity() == staticCount);
+      CHECK(SpaceIndexContract::indexSplits(mxIdx).capacity() == staticCount);
+
+      mxIdx.invalidate();
+      {
+        ScopedAllocCounter ac(allocCnt, allocByt);
+        SpaceIndexContract::buildIndex(mxIdx);
+      }
+      CHECK(allocCnt == 1);
+      CHECK(allocByt >= uint64_t(staticCount) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+      CHECK(allocByt <= uint64_t(mxIdx.size()) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+      CHECK(allocByt == expectedBuildAllocBytes(SpaceIndexContract::arr(mxIdx)));
       }
   }
   }
@@ -1169,7 +2281,7 @@ void testConsumersNonTied(Gothic& gothic) {
     uint32_t first=0;
     while(world->mobsiById(first)) ++first;
     for(uint32_t n=0;n<3;++n) {
-      world->addPlacement(makeMob(*world,901+n,"",n==2 ? 9500.f : 9000.f,0.f,0.f,true),true);
+      world->addPlacement(WorldFixture::makeMob(*world,901+n,"",n==2 ? 9500.f : 9000.f,0.f,0.f,true),true);
       }
     auto* a=world->mobsiById(first);
     auto* b=world->mobsiById(first+1);
@@ -1212,7 +2324,7 @@ void testConsumersNonTied(Gothic& gothic) {
     for(size_t i = 0; i < 16; ++i) {
       const float x = 70.f + float(i) * 18.f; // closest = 70.f (< 100 and < 350)
       const float z = (i == 0) ? 0.f : float((i % 2 == 0) ? 12.f : -12.f);
-      world->addPlacement(makeMob(*world,uint32_t(100 + i), "empty_game:test_anvil", x, 100.f, z), true);
+      world->addPlacement(WorldFixture::makeMob(*world,uint32_t(100 + i), "empty_game:test_anvil", x, 100.f, z), true);
       Interactive* mob = world->mobsiById(mobIdx++);
       CHECK(mob != nullptr);
       if(mob != nullptr)
@@ -1343,6 +2455,62 @@ void testConsumersNonTied(Gothic& gothic) {
     for(Item* wo : wakeOutside)
       CHECK(!wo->isDynamic());
   }
+
+  // 3) takeItem() / removeItem() updates focus to next nearest item, increments itemsVersion(),
+  //    and leaves mobsiCount()/mobsi() intact.
+  {
+    std::vector<Interactive*> mobsiBefore;
+    for(uint32_t id = 0;; ++id) {
+      Interactive* m = world->mobsiById(id);
+      if(m == nullptr)
+        break;
+      mobsiBefore.push_back(m);
+      }
+
+    const Tempest::Vec3 delZone{6000.f, 100.f, 6000.f};
+    hero->setPosition(delZone);
+    hero->setDirection(0.f);
+    hero->updateTransform();
+
+    std::vector<Item*> delItems;
+    for(size_t i = 0; i < 12; ++i) {
+      const float x = delZone.x + 60.f + float(i) * 20.f;
+      Item* it = world->addItem((i % 2 == 0) ? bladeSym : herbSym, Tempest::Vec3{x, 100.f, delZone.z});
+      CHECK(it != nullptr);
+      if(it != nullptr)
+        delItems.push_back(it);
+      }
+    // Add extra static items nearby (outside focus range) so single/double del stays below 25% compaction.
+    for(size_t i = 0; i < 16; ++i) {
+      Item* extra = world->addItem(herbSym, Tempest::Vec3{delZone.x + 900.f + float(i) * 20.f, 100.f, delZone.z});
+      CHECK(extra != nullptr);
+      }
+    CHECK(delItems.size() == 12);
+    if(delItems.size() == 12) {
+      CHECK(world->findFocus(*hero, Focus()).item == delItems[0]);
+      const uint64_t ver0 = world->itemsVersion();
+
+      std::unique_ptr<Item> taken0 = world->takeItem(*delItems[0]);
+      CHECK(taken0 != nullptr);
+      CHECK(world->itemsVersion() == ver0 + 1);
+      CHECK(world->findFocus(*hero, Focus()).item == delItems[1]);
+
+      world->removeItem(*delItems[1]);
+      CHECK(world->itemsVersion() == ver0 + 2);
+      CHECK(world->findFocus(*hero, Focus()).item == delItems[2]);
+
+      std::vector<Item*> detectedAfterDel;
+      world->detectItem(delZone, 350.f, [&](Item& it) { detectedAfterDel.push_back(&it); });
+      std::vector<Item*> expectedAfterDel(delItems.begin() + 2, delItems.end());
+      checkMultisetEqual(expectedAfterDel, detectedAfterDel, "non_tied_post_del_detectItem");
+      }
+
+    for(uint32_t id = 0; id < uint32_t(mobsiBefore.size()); ++id) {
+      CHECK(world->mobsiById(id) == mobsiBefore[id]);
+      CHECK(world->mobsiId(mobsiBefore[id]) == id);
+      }
+    CHECK(world->mobsiById(uint32_t(mobsiBefore.size())) == nullptr);
+  }
   }
 
 // 3b. Consumer-level audit on tied / callback-order-sensitive datasets (recorded, NOT silenced).
@@ -1405,6 +2573,44 @@ void testConsumersTiedAudit(Gothic& gothic) {
                 static_cast<const void*>(liveDetectWinner),
                 int(focusDiffers),
                 int(detectDiffers));
+
+    // Delete 4 items (< 25% of 24 -> tombstone path without rebuild) and re-audit.
+    for(size_t i = 0; i < 4; ++i)
+      world->removeItem(*tiedItems[i]);
+    std::vector<Item*> remainingItems(tiedItems.begin() + 4, tiedItems.end());
+
+    std::vector<Item*> postDelDetected;
+    world->detectItem({150.f, 100.f, 0.f}, 50.f, [&](Item& it) { postDelDetected.push_back(&it); });
+    CHECK(postDelDetected.size() == 20);
+    checkMultisetEqual(remainingItems, postDelDetected, "tied_20_post_del_detectItem");
+
+    Item* postDelFocus = world->findFocus(*hero, Focus()).item;
+    CHECK(postDelFocus != nullptr);
+    CHECK(std::find(remainingItems.begin(), remainingItems.end(), postDelFocus) != remainingItems.end());
+
+    Item* postDelDetectWinner = nullptr;
+    float postBestDist        = 1e9f;
+    for(Item* it : postDelDetected) {
+      const float d = hero->qDistTo(*it);
+      if(d < postBestDist) {
+        postBestDist        = d;
+        postDelDetectWinner = it;
+        }
+      }
+    CHECK(postDelDetectWinner != nullptr);
+
+    const auto postBaseOrder = baselineOrderInRadius(remainingItems, hero->position(), 300.f);
+    CHECK(postBaseOrder.size() == 20);
+    Item*      postBaseFirst     = postBaseOrder.empty() ? nullptr : postBaseOrder.front();
+    const bool postFocusDiffers  = (postBaseFirst != postDelFocus);
+    const bool postDetectDiffers = (postBaseFirst != postDelDetectWinner);
+    std::printf("AUDIT tied_items_post_del_20 baseline_first=%p live_findItem=%p live_detectItem_winner=%p "
+                "findItem_differs=%d detectItem_winner_differs=%d\n",
+                static_cast<const void*>(postBaseFirst),
+                static_cast<const void*>(postDelFocus),
+                static_cast<const void*>(postDelDetectWinner),
+                int(postFocusDiffers),
+                int(postDetectDiffers));
   }
 
   // 2) 24 free static Interactive mobs of the same scheme at exact equidistant positions sharing Y.
@@ -1436,7 +2642,7 @@ void testConsumersTiedAudit(Gothic& gothic) {
     while(world->mobsiById(mobIdx) != nullptr)
       ++mobIdx;
     for(size_t i = 0; i < 24; ++i) {
-      world->addPlacement(makeMob(*world,uint32_t(200 + i), "empty_game:test_anvil",
+      world->addPlacement(WorldFixture::makeMob(*world,uint32_t(200 + i), "empty_game:test_anvil",
                                  offsets[i].first, 100.f, offsets[i].second),
                         true);
       Interactive* mob = world->mobsiById(mobIdx++);
@@ -1545,6 +2751,107 @@ TimingStats summarizeTimingsUs(std::vector<double>& samplesUs) {
   return stats;
   }
 
+template<class BeforeFn, class BeforePrep, class AfterFn, class AfterPrep>
+void measurePairedOp(const char* label,
+                     const char* opName,
+                     size_t n,
+                     size_t warmup,
+                     size_t rounds,
+                     BeforeFn&& beforeFn,
+                     BeforePrep&& beforePrep,
+                     AfterFn&& afterFn,
+                     AfterPrep&& afterPrep,
+                     uint64_t expectedBeforeRebuilds,
+                     uint64_t expectedAfterRebuilds,
+                     uint64_t beforeCmp,
+                     uint64_t afterCmp,
+                     uint64_t expectedBeforeAllocCnt,
+                     uint64_t expectedAfterAllocCnt,
+                     uint64_t expectedAfterAllocBytes,
+                     size_t indexCapBytes,
+                     size_t splitsCapBytes,
+                     size_t dynamicCapBytes) {
+  for(size_t w = 0; w < warmup; ++w) {
+    beforePrep();
+    (void)beforeFn();
+    afterPrep();
+    (void)afterFn();
+    }
+
+  std::vector<double> beforeUs, afterUs;
+  beforeUs.reserve(rounds);
+  afterUs.reserve(rounds);
+  for(size_t r = 0; r < rounds; ++r) {
+    if((r & 1u) == 0u) {
+      beforePrep();
+      beforeUs.push_back(beforeFn());
+      afterPrep();
+      afterUs.push_back(afterFn());
+      } else {
+      afterPrep();
+      afterUs.push_back(afterFn());
+      beforePrep();
+      beforeUs.push_back(beforeFn());
+      }
+    }
+
+  const TimingStats beforeTime = summarizeTimingsUs(beforeUs);
+  const TimingStats afterTime  = summarizeTimingsUs(afterUs);
+  uint64_t          beforeRebuilds = 0;
+  uint64_t          afterRebuilds  = 0;
+  uint64_t          beforeAllocCnt = 0;
+  uint64_t          beforeAllocByt = 0;
+  uint64_t          afterAllocCnt  = 0;
+  uint64_t          afterAllocByt  = 0;
+
+  // Separate probe & transient allocation pass (outside timing loop).
+  {
+    beforePrep();
+    SpaceIndexContract::BuildProbeGuard pg;
+    {
+      ScopedAllocCounter ac(beforeAllocCnt, beforeAllocByt);
+      (void)beforeFn();
+    }
+    beforeRebuilds = pg.probe.rebuilds;
+  }
+  {
+    afterPrep();
+    SpaceIndexContract::BuildProbeGuard pg;
+    {
+      ScopedAllocCounter ac(afterAllocCnt, afterAllocByt);
+      (void)afterFn();
+    }
+    afterRebuilds = pg.probe.rebuilds;
+  }
+
+  CHECK(beforeRebuilds == expectedBeforeRebuilds);
+  CHECK(afterRebuilds == expectedAfterRebuilds);
+  CHECK(beforeAllocCnt == expectedBeforeAllocCnt && beforeAllocByt == 0);
+  CHECK(afterAllocCnt == expectedAfterAllocCnt && afterAllocByt == expectedAfterAllocBytes);
+
+  std::printf("BENCH %s_%s N=%zu rounds=%zu "
+              "before_median_us=%.3f before_p95_us=%.3f "
+              "after_median_us=%.3f after_p95_us=%.3f "
+              "before_comparisons=%llu after_comparisons=%llu "
+              "before_rebuilds=%llu after_rebuilds=%llu "
+              "before_temp_alloc_count=%llu before_temp_alloc_bytes=%llu "
+              "after_temp_alloc_count=%llu after_temp_alloc_bytes=%llu "
+              "index_cap_bytes=%zu splits_cap_bytes=%zu dynamic_cap_bytes=%zu\n",
+              label, opName, n, rounds,
+              beforeTime.medianUs, beforeTime.p95Us,
+              afterTime.medianUs, afterTime.p95Us,
+              static_cast<unsigned long long>(beforeCmp),
+              static_cast<unsigned long long>(afterCmp),
+              static_cast<unsigned long long>(beforeRebuilds),
+              static_cast<unsigned long long>(afterRebuilds),
+              static_cast<unsigned long long>(beforeAllocCnt),
+              static_cast<unsigned long long>(beforeAllocByt),
+              static_cast<unsigned long long>(afterAllocCnt),
+              static_cast<unsigned long long>(afterAllocByt),
+              indexCapBytes, splitsCapBytes, dynamicCapBytes);
+  std::fflush(stdout);
+  }
+
 void runPairedDatasetBench(World& world,
                            const char* label,
                            size_t n,
@@ -1571,36 +2878,32 @@ void runPairedDatasetBench(World& world,
     afterIdx.add(&v);
     }
 
-  // Warm vector capacities before measuring.
-  SpaceIndexContract::baselineBuildIndex(beforeIdx);
+  // Warm vector capacities before measuring (Before = V3 PlacedObject::position() nth_element; After = BuildEntry flat buffer).
+  SpaceIndexContract::baselineBuildIndexV3(beforeIdx);
   SpaceIndexContract::buildIndex(afterIdx);
   const size_t beforeIndexCapBytes   = SpaceIndexContract::index(beforeIdx).capacity() * sizeof(PlacedObject*);
   const size_t beforeDynamicCapBytes = SpaceIndexContract::dynamic(beforeIdx).capacity() * sizeof(PlacedObject*);
   const size_t afterIndexCapBytes    = SpaceIndexContract::index(afterIdx).capacity() * sizeof(PlacedObject*);
+  const size_t afterSplitsCapBytes   = SpaceIndexContract::indexSplits(afterIdx).capacity() * sizeof(float);
   const size_t afterDynamicCapBytes  = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(PlacedObject*);
+  CHECK(afterIndexCapBytes <= beforeIndexCapBytes);
+  CHECK(beforeDynamicCapBytes == afterDynamicCapBytes);
 
-  // Instrumented comparison count pass on identical copies of static `index`.
-  uint64_t beforeComparisons       = 0;
-  uint64_t afterComparisons        = 0;
-  uint64_t beforeDelFindCmp        = 0;
-  uint64_t afterDelFindCmp         = 0;
-  {
-    std::vector<PlacedObject*> baseCopy;
-    std::vector<PlacedObject*> optCopy;
-    baseCopy.reserve(n);
-    optCopy.reserve(n);
-    for(auto& v : vobs) {
-      if(!v.isDynamic()) {
-        baseCopy.push_back(&v);
-        optCopy.push_back(&v);
-        }
-      }
-    SpaceIndexContract::baselineSortSubtreeInstrumented(baseCopy.data(), baseCopy.size(), 0, beforeComparisons);
-    SpaceIndexContract::optimizedNthSubtreeInstrumented(optCopy.data(), optCopy.size(), 0, afterComparisons);
-    CHECK(afterComparisons < beforeComparisons);
-  }
+  const auto beforeSnap = SpaceIndexContract::captureSnapshot(beforeIdx);
+  const auto afterSnap  = SpaceIndexContract::captureSnapshot(afterIdx);
 
-  // Ensure middle target is static so del_first_find rebuilds and traverses KD-tree consistently.
+  std::vector<PlacedObject*> staticVobs;
+  staticVobs.reserve(n);
+  for(auto& v : vobs) {
+    if(!v.isDynamic())
+      staticVobs.push_back(&v);
+    }
+  const size_t staticCount = staticVobs.size();
+  CHECK(staticCount == SpaceIndexContract::index(afterIdx).size());
+  CHECK(afterIndexCapBytes == staticCount * sizeof(PlacedObject*));
+  CHECK(afterSplitsCapBytes == staticCount * sizeof(float));
+
+  // Ensure middle target is static.
   size_t midSlot = n / 2;
   while(midSlot < n && vobs[midSlot].isDynamic())
     ++midSlot;
@@ -1608,25 +2911,34 @@ void runPairedDatasetBench(World& world,
   PlacedObject* const target = &vobs[midSlot];
   CHECK(SpaceIndexContract::arr(beforeIdx)[midSlot] == target);
   CHECK(SpaceIndexContract::arr(afterIdx)[midSlot] == target);
+
+  const size_t kBelow   = staticCount / 10u;
+  const size_t kCompact = (staticCount + 3u) / 4u;
+  CHECK(kBelow > 0 && kBelow * 4u < staticCount);
+  CHECK(kCompact * 4u >= staticCount);
+
+  std::vector<PlacedObject*> belowTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kBelow));
+  std::vector<PlacedObject*> compactTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kCompact));
+
+  const uint64_t cmpFull = countNthRebuildComparisons(staticVobs);
+  const uint64_t expectedFullAllocBytes = expectedBuildAllocBytes(SpaceIndexContract::arr(afterIdx));
+  if(!mixed)
+    CHECK(expectedFullAllocBytes == uint64_t(n) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+
+  SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
+  for(PlacedObject* v : compactTargets)
+    afterIdx.del(v);
+  const uint64_t expectedCompactAllocBytes = expectedBuildAllocBytes(SpaceIndexContract::arr(afterIdx));
+  const uint64_t cmpKCompact = countNthRebuildComparisons(extractStaticVobs(SpaceIndexContract::arr(afterIdx)));
+  if(!mixed)
+    CHECK(expectedCompactAllocBytes == uint64_t(n - kCompact) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+
+  TestVob extraVob(world, 125.f, 120.f, -250.f, false);
+  uint64_t cmpAdd = 0;
   {
-    std::vector<PlacedObject*> arrCopy = SpaceIndexContract::arr(afterIdx);
-    if(midSlot < arrCopy.size()) {
-      arrCopy[midSlot] = arrCopy.back();
-      arrCopy.pop_back();
-      }
-    std::vector<PlacedObject*> baseDelCopy;
-    std::vector<PlacedObject*> optDelCopy;
-    baseDelCopy.reserve(arrCopy.size());
-    optDelCopy.reserve(arrCopy.size());
-    for(PlacedObject* v : arrCopy) {
-      if(!v->isDynamic()) {
-        baseDelCopy.push_back(v);
-        optDelCopy.push_back(v);
-        }
-      }
-    SpaceIndexContract::baselineSortSubtreeInstrumented(baseDelCopy.data(), baseDelCopy.size(), 0, beforeDelFindCmp);
-    SpaceIndexContract::optimizedNthSubtreeInstrumented(optDelCopy.data(), optDelCopy.size(), 0, afterDelFindCmp);
-    CHECK(afterDelFindCmp < beforeDelFindCmp);
+    std::vector<PlacedObject*> copy = staticVobs;
+    copy.push_back(&extraVob);
+    cmpAdd = countNthRebuildComparisons(copy);
   }
 
   const Tempest::Vec3 queryPos{0.f, 120.f, 0.f};
@@ -1637,122 +2949,42 @@ void runPairedDatasetBench(World& world,
     ++(*c);
     };
 
-  struct OpMetrics final {
-    const char* name;
-    TimingStats beforeTime;
-    TimingStats afterTime;
-    uint64_t    beforeRebuilds = 0;
-    uint64_t    afterRebuilds  = 0;
-    uint64_t    beforeAllocCnt = 0;
-    uint64_t    beforeAllocByt = 0;
-    uint64_t    afterAllocCnt  = 0;
-    uint64_t    afterAllocByt  = 0;
-    };
-
   auto runOp = [&](const char* opName,
                    auto&& beforeFn,
                    auto&& beforePrep,
                    auto&& afterFn,
                    auto&& afterPrep,
-                   uint64_t expectedRebuilds) {
-    for(size_t w = 0; w < warmup; ++w) {
-      beforePrep();
-      (void)beforeFn();
-      afterPrep();
-      (void)afterFn();
-      }
-
-    std::vector<double> beforeUs, afterUs;
-    beforeUs.reserve(rounds);
-    afterUs.reserve(rounds);
-    for(size_t r = 0; r < rounds; ++r) {
-      if((r & 1u) == 0u) {
-        beforePrep();
-        beforeUs.push_back(beforeFn());
-        afterPrep();
-        afterUs.push_back(afterFn());
-        } else {
-        afterPrep();
-        afterUs.push_back(afterFn());
-        beforePrep();
-        beforeUs.push_back(beforeFn());
-        }
-      }
-
-    OpMetrics m{};
-    m.name       = opName;
-    m.beforeTime = summarizeTimingsUs(beforeUs);
-    m.afterTime  = summarizeTimingsUs(afterUs);
-
-    // Separate probe & transient allocation pass (outside timing loop).
-    {
-      beforePrep();
-      SpaceIndexContract::BuildProbeGuard pg;
-      {
-        ScopedAllocCounter ac(m.beforeAllocCnt, m.beforeAllocByt);
-        (void)beforeFn();
-      }
-      m.beforeRebuilds = pg.probe.rebuilds;
-    }
-    {
-      afterPrep();
-      SpaceIndexContract::BuildProbeGuard pg;
-      {
-        ScopedAllocCounter ac(m.afterAllocCnt, m.afterAllocByt);
-        (void)afterFn();
-      }
-      m.afterRebuilds = pg.probe.rebuilds;
-    }
-
-    CHECK(m.beforeRebuilds == expectedRebuilds);
-    CHECK(m.afterRebuilds == expectedRebuilds);
-    CHECK(m.beforeRebuilds == m.afterRebuilds);
-    CHECK(m.beforeAllocCnt == 0 && m.beforeAllocByt == 0);
-    CHECK(m.afterAllocCnt == 0 && m.afterAllocByt == 0);
-
-    const uint64_t bCmp = (std::string_view(opName) == "build")
-                            ? beforeComparisons
-                            : ((std::string_view(opName) == "del_first_find") ? beforeDelFindCmp : 0u);
-    const uint64_t aCmp = (std::string_view(opName) == "build")
-                            ? afterComparisons
-                            : ((std::string_view(opName) == "del_first_find") ? afterDelFindCmp : 0u);
-
-    std::printf("BENCH %s_%s N=%zu rounds=%zu "
-                "before_median_us=%.3f before_p95_us=%.3f "
-                "after_median_us=%.3f after_p95_us=%.3f "
-                "before_comparisons=%llu after_comparisons=%llu "
-                "before_rebuilds=%llu after_rebuilds=%llu "
-                "before_temp_alloc_count=%llu before_temp_alloc_bytes=%llu "
-                "after_temp_alloc_count=%llu after_temp_alloc_bytes=%llu "
-                "index_cap_bytes=%zu dynamic_cap_bytes=%zu\n",
-                label, m.name, n, rounds,
-                m.beforeTime.medianUs, m.beforeTime.p95Us,
-                m.afterTime.medianUs, m.afterTime.p95Us,
-                static_cast<unsigned long long>(bCmp),
-                static_cast<unsigned long long>(aCmp),
-                static_cast<unsigned long long>(m.beforeRebuilds),
-                static_cast<unsigned long long>(m.afterRebuilds),
-                static_cast<unsigned long long>(m.beforeAllocCnt),
-                static_cast<unsigned long long>(m.beforeAllocByt),
-                static_cast<unsigned long long>(m.afterAllocCnt),
-                static_cast<unsigned long long>(m.afterAllocByt),
-                afterIndexCapBytes, afterDynamicCapBytes);
-    std::fflush(stdout);
+                   uint64_t expectedBeforeRebuilds,
+                   uint64_t expectedAfterRebuilds,
+                   uint64_t beforeCmp,
+                   uint64_t afterCmp,
+                   uint64_t expectedBeforeAllocCnt,
+                   uint64_t expectedAfterAllocCnt,
+                   uint64_t expectedAfterAllocBytes) {
+    measurePairedOp(label, opName, n, warmup, rounds,
+                    beforeFn, beforePrep, afterFn, afterPrep,
+                    expectedBeforeRebuilds, expectedAfterRebuilds,
+                    beforeCmp, afterCmp,
+                    expectedBeforeAllocCnt, expectedAfterAllocCnt, expectedAfterAllocBytes,
+                    afterIndexCapBytes, afterSplitsCapBytes, afterDynamicCapBytes);
     };
 
-  // 1. build: invalidate() + buildIndex().
+  // 1. build: direct buildIndex() on warmed dirty index (1 rebuild before & after, 1 BuildEntry alloc after).
   runOp(
     "build",
     [&]() -> double {
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      SpaceIndexContract::baselineBuildIndex(beforeIdx);
+      SpaceIndexContract::baselineBuildIndexV3(beforeIdx);
       std::atomic_signal_fence(std::memory_order_acq_rel);
       const auto t1 = Clock::now();
       benchCountSink = SpaceIndexContract::index(beforeIdx).size();
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() { beforeIdx.invalidate(); },
+    [&]() {
+      SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap);
+      beforeIdx.invalidate();
+      },
     [&]() -> double {
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -1762,23 +2994,14 @@ void runPairedDatasetBench(World& world,
       benchCountSink = SpaceIndexContract::index(afterIdx).size();
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() { afterIdx.invalidate(); },
-    1u);
+    [&]() {
+      SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
+      afterIdx.invalidate();
+      },
+    1u, 1u, cmpFull, cmpFull,
+    0u, 1u, expectedFullAllocBytes);
 
-  // Also explicitly verify zero transient heap allocations inside 3-arg buildIndex(PlacedObject**, size_t, uint8_t).
-  {
-    SpaceIndexContract::buildIndex(afterIdx);
-    auto& tree = SpaceIndexContract::index(afterIdx);
-    uint64_t subAllocCnt = 0;
-    uint64_t subAllocByt = 0;
-    {
-      ScopedAllocCounter ac(subAllocCnt, subAllocByt);
-      SpaceIndexContract::buildIndex(afterIdx, tree.data(), tree.size(), 0);
-    }
-    CHECK(subAllocCnt == 0 && subAllocByt == 0);
-  }
-
-  // 2. del: del(target) (restoring exact arr slot + rebuilding index/dynamic outside timed region).
+  // 2. del: single del(target) (0 rebuilds & 0 allocs before & after).
   runOp(
     "del",
     [&]() -> double {
@@ -1790,12 +3013,7 @@ void runPairedDatasetBench(World& world,
       benchCountSink = beforeIdx.version();
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() {
-      if(beforeIdx.size() < n) {
-        SpaceIndexContract::restoreAtSlot(beforeIdx, target, midSlot);
-        SpaceIndexContract::baselineBuildIndex(beforeIdx);
-        }
-      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
     [&]() -> double {
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -1805,23 +3023,11 @@ void runPairedDatasetBench(World& world,
       benchCountSink = afterIdx.version();
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() {
-      if(afterIdx.size() < n) {
-        SpaceIndexContract::restoreAtSlot(afterIdx, target, midSlot);
-        SpaceIndexContract::buildIndex(afterIdx);
-        }
-      },
-    0u);
-  if(beforeIdx.size() < n) {
-    SpaceIndexContract::restoreAtSlot(beforeIdx, target, midSlot);
-    SpaceIndexContract::baselineBuildIndex(beforeIdx);
-    }
-  if(afterIdx.size() < n) {
-    SpaceIndexContract::restoreAtSlot(afterIdx, target, midSlot);
-    SpaceIndexContract::buildIndex(afterIdx);
-    }
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    0u, 0u, 0u, 0u,
+    0u, 0u, 0u);
 
-  // 3. del_first_find: del(target) followed by find(queryPos, R, ...).
+  // 3. del_first_find: single del(target) + find() (0 rebuilds & 0 allocs before & after under V3 tombstones).
   runOp(
     "del_first_find",
     [&]() -> double {
@@ -1829,18 +3035,13 @@ void runPairedDatasetBench(World& world,
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
       beforeIdx.del(target);
-      SpaceIndexContract::baselineFind(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
       const auto t1 = Clock::now();
       benchCountSink = visitCount;
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() {
-      if(beforeIdx.size() < n) {
-        SpaceIndexContract::restoreAtSlot(beforeIdx, target, midSlot);
-        SpaceIndexContract::baselineBuildIndex(beforeIdx);
-        }
-      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
     [&]() -> double {
       visitCount = 0;
       const auto t0 = Clock::now();
@@ -1852,30 +3053,114 @@ void runPairedDatasetBench(World& world,
       benchCountSink = visitCount;
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
-    [&]() {
-      if(afterIdx.size() < n) {
-        SpaceIndexContract::restoreAtSlot(afterIdx, target, midSlot);
-        SpaceIndexContract::buildIndex(afterIdx);
-        }
-      },
-    1u);
-  if(beforeIdx.size() < n) {
-    SpaceIndexContract::restoreAtSlot(beforeIdx, target, midSlot);
-    SpaceIndexContract::baselineBuildIndex(beforeIdx);
-    }
-  if(afterIdx.size() < n) {
-    SpaceIndexContract::restoreAtSlot(afterIdx, target, midSlot);
-    SpaceIndexContract::buildIndex(afterIdx);
-    }
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    0u, 0u, 0u, 0u,
+    0u, 0u, 0u);
 
-  // 4. warm_find: find() on already-built index (zero rebuilds).
+  // 4. k_del_below_find: K = staticCount / 10 deletions below 25% threshold + find() (0 rebuilds before & after).
+  runOp(
+    "k_del_below_find",
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      for(PlacedObject* v : belowTargets)
+        beforeIdx.del(v);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      for(PlacedObject* v : belowTargets)
+        afterIdx.del(v);
+      SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    0u, 0u, 0u, 0u,
+    0u, 0u, 0u);
+
+  // 5. k_del_compact_find: K = (staticCount + 3) / 4 deletions reaching 25% threshold + find() (1 rebuild before & after).
+  runOp(
+    "k_del_compact_find",
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      for(PlacedObject* v : compactTargets)
+        beforeIdx.del(v);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      for(PlacedObject* v : compactTargets)
+        afterIdx.del(v);
+      SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    1u, 1u, cmpKCompact, cmpKCompact,
+    0u, 1u, expectedCompactAllocBytes);
+
+  // 6. invalidate_find: invalidate() + find() (1 rebuild before & after).
+  runOp(
+    "invalidate_find",
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      beforeIdx.invalidate();
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      afterIdx.invalidate();
+      SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    1u, 1u, cmpFull, cmpFull,
+    0u, 1u, expectedFullAllocBytes);
+
+  // 7. warm_find: find() on already-built index (0 rebuilds & 0 allocs before & after).
+  SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap);
+  SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
   runOp(
     "warm_find",
     [&]() -> double {
       visitCount = 0;
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      SpaceIndexContract::baselineFind(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
       const auto t1 = Clock::now();
       benchCountSink = visitCount;
@@ -1893,17 +3178,178 @@ void runPairedDatasetBench(World& world,
       return std::chrono::duration<double, std::micro>(t1 - t0).count();
       },
     [&]() {},
-    0u);
+    0u, 0u, 0u, 0u,
+    0u, 0u, 0u);
 
-  CHECK(beforeIndexCapBytes == afterIndexCapBytes);
-  CHECK(beforeDynamicCapBytes == afterDynamicCapBytes);
+  // 8. add_find: add(extra) + find() with capacities pre-reserved for N + 1 (1 rebuild before & after).
+  SpaceIndexContract::arr(beforeIdx).reserve(n + 1);
+  SpaceIndexContract::index(beforeIdx).reserve(n + 1);
+  SpaceIndexContract::indexSplits(beforeIdx).reserve(n + 1);
+  SpaceIndexContract::dynamic(beforeIdx).reserve(n + 1);
+  SpaceIndexContract::arr(afterIdx).reserve(n + 1);
+  SpaceIndexContract::index(afterIdx).reserve(n + 1);
+  SpaceIndexContract::indexSplits(afterIdx).reserve(n + 1);
+  SpaceIndexContract::dynamic(afterIdx).reserve(n + 1);
+
+  SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
+  afterIdx.add(&extraVob);
+  const uint64_t expectedAddAllocBytes = expectedBuildAllocBytes(SpaceIndexContract::arr(afterIdx));
+  if(!mixed)
+    CHECK(expectedAddAllocBytes == uint64_t(n + 1) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
+
+  runOp(
+    "add_find",
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      beforeIdx.add(&extraVob);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(beforeIdx, beforeSnap); },
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      afterIdx.add(&extraVob);
+      SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap); },
+    1u, 1u, cmpAdd, cmpAdd,
+    0u, 1u, expectedAddAllocBytes);
+
+  // Explicitly verify zero transient heap allocations inside 3-arg buildIndex(PlacedObject**, size_t, uint8_t).
+  {
+    SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
+    auto& tree = SpaceIndexContract::index(afterIdx);
+    uint64_t subAllocCnt = 0;
+    uint64_t subAllocByt = 0;
+    {
+      ScopedAllocCounter ac(subAllocCnt, subAllocByt);
+      SpaceIndexContract::buildIndex(afterIdx, tree.data(), tree.size(), 0);
+    }
+    CHECK(subAllocCnt == 0 && subAllocByt == 0);
+  }
+  }
+
+void runAllDynamicBench(World& world,
+                        const char* label,
+                        size_t n,
+                        size_t warmup,
+                        size_t rounds) {
+  std::deque<TestVob> vobs;
+  std::mt19937 rng(0xD7A41C00u + uint32_t(n));
+  std::uniform_real_distribution<float> xzDist(-5000.f, 5000.f);
+  std::uniform_real_distribution<float> yDist(-200.f, 200.f);
+
+  for(size_t i = 0; i < n; ++i)
+    vobs.emplace_back(world, xzDist(rng), yDist(rng), xzDist(rng), true);
+
+  TestSpaceIndex beforeIdx, afterIdx;
+  for(auto& v : vobs) {
+    beforeIdx.add(&v);
+    afterIdx.add(&v);
+    }
+
+  SpaceIndexContract::baselineBuildIndexV3(beforeIdx);
+  SpaceIndexContract::buildIndex(afterIdx);
+  CHECK(SpaceIndexContract::index(beforeIdx).empty());
+  CHECK(SpaceIndexContract::index(afterIdx).empty());
+  CHECK(SpaceIndexContract::index(afterIdx).capacity() == 0);
+  CHECK(SpaceIndexContract::indexSplits(afterIdx).capacity() == 0);
+  CHECK(SpaceIndexContract::dynamic(beforeIdx).size() == n);
+  CHECK(SpaceIndexContract::dynamic(afterIdx).size() == n);
+  CHECK(!SpaceIndexContract::dirty(afterIdx));
+
+  const size_t afterIndexCapBytes   = SpaceIndexContract::index(afterIdx).capacity() * sizeof(PlacedObject*);
+  const size_t afterSplitsCapBytes  = SpaceIndexContract::indexSplits(afterIdx).capacity() * sizeof(float);
+  const size_t afterDynamicCapBytes = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(PlacedObject*);
+
+  const Tempest::Vec3 queryPos{0.f, 120.f, 0.f};
+  constexpr float     queryRadius = 1500.f;
+  size_t              visitCount  = 0;
+  auto                countCb     = [](const void* ctx, PlacedObject*) {
+    auto* c = const_cast<size_t*>(reinterpret_cast<const size_t*>(ctx));
+    ++(*c);
+    };
+
+  measurePairedOp(
+    label, "all_dynamic_find", n, warmup, rounds,
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() {},
+    [&]() -> double {
+      visitCount = 0;
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = visitCount;
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() {},
+    0u, 0u, 0u, 0u,
+    0u, 0u, 0u,
+    afterIndexCapBytes, afterSplitsCapBytes, afterDynamicCapBytes);
+
+  measurePairedOp(
+    label, "all_dynamic_build", n, warmup, rounds,
+    [&]() -> double {
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      SpaceIndexContract::baselineBuildIndexV3(beforeIdx);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = SpaceIndexContract::dynamic(beforeIdx).size();
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { beforeIdx.invalidate(); },
+    [&]() -> double {
+      const auto t0 = Clock::now();
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      SpaceIndexContract::buildIndex(afterIdx);
+      std::atomic_signal_fence(std::memory_order_acq_rel);
+      const auto t1 = Clock::now();
+      benchCountSink = SpaceIndexContract::dynamic(afterIdx).size();
+      return std::chrono::duration<double, std::micro>(t1 - t0).count();
+      },
+    [&]() { afterIdx.invalidate(); },
+    1u, 1u, 0u, 0u,
+    0u, 0u, 0u,
+    afterIndexCapBytes, afterSplitsCapBytes, afterDynamicCapBytes);
+
+  CHECK(SpaceIndexContract::index(afterIdx).capacity() == 0);
+  CHECK(SpaceIndexContract::indexSplits(afterIdx).capacity() == 0);
   }
 
 void runPairedBenchmarks(World& world) {
+  std::printf("LAYOUT sizeof_Vob=%zu sizeof_Item=%zu sizeof_BaseSpaceIndex=%zu\n",
+              sizeof(PlacedObject), sizeof(Item), sizeof(BaseSpaceIndex));
+  std::fflush(stdout);
+
   runPairedDatasetBench(world, "1k_static",  1000,  false, 8,  60);
   runPairedDatasetBench(world, "1k_mixed",   1000,  true,  8,  60);
+  runAllDynamicBench   (world, "1k_all_dynamic",  1000,  8,  60);
   runPairedDatasetBench(world, "10k_static", 10000, false, 5,  30);
   runPairedDatasetBench(world, "10k_mixed",  10000, true,  5,  30);
+  runAllDynamicBench   (world, "10k_all_dynamic", 10000, 5,  30);
   }
 
 } // namespace
@@ -1944,6 +3390,7 @@ int main() {
       if(world != nullptr) {
         testLayoutAndInvariants(*world);
         testEquivalenceMatrix(*world);
+        testBuildEntryParityVsV3(*world);
         runPairedBenchmarks(*world);
         }
     }

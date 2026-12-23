@@ -827,6 +827,7 @@ class QuestBook:
         """Replace just the blocked dialog. Its conditions and required effects belong to the book."""
         from .director import Repair
 
+        generation = self._generation
         q = self.all().get(brief.quest)
         if q is None:
             return None, [f"нет квеста книги {brief.quest}"]
@@ -845,13 +846,37 @@ class QuestBook:
                     "status": "LOG_OBSOLETE" if status == LOG_OBSOLETE else "LOG_FAILED",
                 },
             ]
-            errors = check_effects(effects, story.symbols, self.rules, None)
+            try:
+                checked = await self.director.with_symbols(story, {q.id, brief.dead})
+                if generation != self._generation:
+                    return None, ["ветка или мир изменились"]
+                book_state = await self.world()
+            except (GameError, TimeoutError) as err:
+                if generation != self._generation:
+                    return None, ["ветка или мир изменились"]
+                return None, [f"игра не ответила: {err}"]
+            if generation != self._generation:
+                return None, ["ветка или мир изменились"]
+            current_state = checked.state.merge(book_state)
+            checked = Story(self.graph, current_state, Patches.of(self.patches.ops()))
+            if not current_state.dead(brief.dead) or not any(
+                b.quest == q.id
+                and b.npc == brief.dead
+                and (not brief.endings or b.node == brief.endings[0].node)
+                for b in self.dead_ends(current_state)
+            ):
+                return None, ["причина правки больше не актуальна"]
+            errors = check_effects(effects, checked.symbols, self.rules, None)
             if errors:
                 return None, errors
             try:
                 await self.link.story_effect(brief.dead, effects)
             except (GameError, TimeoutError) as err:
+                if generation != self._generation:
+                    return None, ["ветка или мир изменились"]
                 return None, [f"игра не приняла закрытие: {err}"]
+            if generation != self._generation:
+                return None, ["ветка или мир изменились"]
             self._fact(q, "story_quest_obsolete" if status == LOG_OBSOLETE else "story_quest_failed")
             return Repair(q.id, "close"), []
         if p.kind != "handover":
@@ -913,9 +938,23 @@ class QuestBook:
             },
         )
         try:
-            checked = await self.director.with_symbols(story, names_in(ops))
+            checked = await self.director.with_symbols(story, names_in(ops) | {brief.dead})
+            if generation != self._generation:
+                return None, ["ветка или мир изменились"]
+            book_state = await self.world()
         except (GameError, TimeoutError) as err:
+            if generation != self._generation:
+                return None, ["ветка или мир изменились"]
             return None, [f"игра не ответила: {err}"]
+        if generation != self._generation:
+            return None, ["ветка или мир изменились"]
+        current_state = checked.state.merge(book_state)
+        checked = Story(self.graph, current_state, Patches.of(self.patches.ops()))
+        if not current_state.dead(brief.dead) or not any(
+            b.quest == q.id and b.node == ending.node and b.npc == brief.dead
+            for b in self.dead_ends(current_state)
+        ):
+            return None, ["причина правки больше не актуальна"]
         errors = validate(ops, checked, self.rules, repairs=q.id, caps=caps)
         if errors:
             return None, errors
@@ -935,15 +974,23 @@ class QuestBook:
             updated.gold = sum(int(effect.get("count", 0)) for effect in picked if _gold(effect))
             updated.xp = sum(int(effect.get("amount", 0)) for effect in picked if effect.get("do") == "xp")
             updated.done_journal = p.journal_done
+        if generation != self._generation:
+            return None, ["ветка или мир изменились"]
         try:
             await self.patches.make({"op": QUEST, "quest": updated.to_dict()}, ops)
         except (GameError, TimeoutError) as err:
+            if generation != self._generation:
+                return None, ["ветка или мир изменились"]
             return None, [f"игра не приняла правку: {err}"]
+        if generation != self._generation:
+            return None, ["ветка или мир изменились"]
         self.all()
         try:
             await self.link.story_effect(p.npc, [{"do": "journal", "topic": q.title, "text": p.journal_now}])
         except (GameError, TimeoutError) as err:
             log.warning("questbook: repair journal: %s", err)
+        if generation != self._generation:
+            return None, ["ветка или мир изменились"]
         if self.dialogue is not None:
             self.dialogue.remember(
                 p.npc,

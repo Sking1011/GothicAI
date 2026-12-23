@@ -15,10 +15,9 @@ Sound::Sound(World& world, Sound::Type type, std::string_view s, const Tempest::
   if(!owner.isInListenerRange(pos,range))
     return;
 
-  const auto cname = std::string(s);
   if(freeSlot) {
     std::lock_guard<std::mutex> guard(owner.sync);
-    auto slot = owner.freeSlot.find(cname);
+    auto slot = owner.freeSlot.find(s);
     if(slot!=owner.freeSlot.end() && !slot->second->isFinished())
       return;
     }
@@ -39,9 +38,15 @@ Sound::Sound(World& world, Sound::Type type, std::string_view s, const Tempest::
   owner.initSlot(*val);
   switch(type) {
     case T_Regular:{
-      if(freeSlot)
-        owner.freeSlot[cname] = val; else
+      if(freeSlot) {
+        auto it = owner.freeSlot.find(s);
+        if(it!=owner.freeSlot.end())
+          it->second = val;
+        else
+          owner.freeSlot.emplace(std::string(s), val);
+        } else {
         owner.effect.emplace_back(val);
+        }
       break;
       }
     case T_3D:{

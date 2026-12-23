@@ -10,7 +10,6 @@ import argparse
 from copy import deepcopy
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import importlib.util
 import json
 import os
@@ -69,7 +68,15 @@ def disk_check():
 def own_task(task):
     # A just-submitted continuation can start before its parent exits. It waits
     # briefly here, outside collection, until the parent's final state is saved.
-    with (task / "collection-chain.lock").open("a") as stream:
+    path = task / "collection-chain.lock"
+    if os.name == "nt":
+        with module("gq").file_lock(path):
+            yield
+        return
+
+    import fcntl
+
+    with path.open("a") as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         try:
             yield

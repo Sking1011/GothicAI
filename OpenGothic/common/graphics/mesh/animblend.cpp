@@ -9,10 +9,15 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <new>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 
 using namespace Tempest;
 
@@ -93,7 +98,138 @@ Vec3 rotate(const Quat& q, const Vec3& v) {
   return Vec3(r.x,r.y,r.z);
   }
 
+constexpr size_t alignUp(size_t value, size_t alignment) noexcept {
+  return (value + (alignment - 1)) & ~(alignment - 1);
+  }
+
 }
+
+static_assert(std::is_nothrow_move_constructible_v<AnimBlend>);
+static_assert(std::is_nothrow_move_assignable_v<AnimBlend>);
+
+AnimBlend::BlendSlab::~BlendSlab() {
+  clear();
+  }
+
+AnimBlend::BlendSlab::BlendSlab(const BlendSlab& other) {
+  if(other.count==0)
+    return;
+  allocate(other.count);
+  count = other.count;
+  std::copy_n(other.cur,  count, cur);
+  std::copy_n(other.drv,  count, drv);
+  std::copy_n(other.last, count, last);
+  }
+
+AnimBlend::BlendSlab& AnimBlend::BlendSlab::operator=(const BlendSlab& other) {
+  if(this==&other)
+    return *this;
+  if(other.count==0) {
+    count = 0;
+    return *this;
+    }
+  if(capacity<other.count)
+    allocate(other.count);
+  count = other.count;
+  std::copy_n(other.cur,  count, cur);
+  std::copy_n(other.drv,  count, drv);
+  std::copy_n(other.last, count, last);
+  return *this;
+  }
+
+AnimBlend::BlendSlab::BlendSlab(BlendSlab&& other) noexcept
+  :count(other.count), capacity(other.capacity), bytes(other.bytes), storage(other.storage),
+   cur(other.cur), drv(other.drv), last(other.last) {
+  other.count    = 0;
+  other.capacity = 0;
+  other.bytes    = 0;
+  other.storage  = nullptr;
+  other.cur      = nullptr;
+  other.drv      = nullptr;
+  other.last     = nullptr;
+  }
+
+AnimBlend::BlendSlab& AnimBlend::BlendSlab::operator=(BlendSlab&& other) noexcept {
+  if(this==&other)
+    return *this;
+  clear();
+  count    = other.count;
+  capacity = other.capacity;
+  bytes    = other.bytes;
+  storage  = other.storage;
+  cur      = other.cur;
+  drv      = other.drv;
+  last     = other.last;
+  other.count    = 0;
+  other.capacity = 0;
+  other.bytes    = 0;
+  other.storage  = nullptr;
+  other.cur      = nullptr;
+  other.drv      = nullptr;
+  other.last     = nullptr;
+  return *this;
+  }
+
+void AnimBlend::BlendSlab::allocate(size_t cap) {
+  clear();
+  if(cap==0)
+    return;
+  static_assert(std::is_trivially_copyable_v<Driver>);
+  static_assert(std::is_trivially_destructible_v<Driver>);
+  static_assert(std::is_trivially_copyable_v<PrevDriver>);
+  static_assert(std::is_trivially_destructible_v<PrevDriver>);
+  static_assert(std::is_trivially_copyable_v<Sample>);
+  static_assert(std::is_trivially_destructible_v<Sample>);
+
+  constexpr size_t PerBoneBytes = sizeof(Driver) + sizeof(PrevDriver) + sizeof(Sample);
+  if(cap > (std::numeric_limits<size_t>::max() - 4*Align) / PerBoneBytes)
+    throw std::bad_alloc();
+
+  const size_t offCur  = 0;
+  const size_t offDrv  = alignUp(offCur  + cap*sizeof(Driver),     alignof(PrevDriver));
+  const size_t offLast = alignUp(offDrv  + cap*sizeof(PrevDriver), alignof(Sample));
+  const size_t total   = alignUp(offLast + cap*sizeof(Sample),     Align);
+
+  void* mem     = ::operator new(total, std::align_val_t{Align});
+  auto* bytePtr = static_cast<std::byte*>(mem);
+  storage  = mem;
+  capacity = cap;
+  bytes    = total;
+  cur      = reinterpret_cast<Driver*>(bytePtr + offCur);
+  drv      = reinterpret_cast<PrevDriver*>(bytePtr + offDrv);
+  last     = reinterpret_cast<Sample*>(bytePtr + offLast);
+  std::uninitialized_value_construct_n(cur,  cap);
+  std::uninitialized_value_construct_n(drv,  cap);
+  std::uninitialized_value_construct_n(last, cap);
+  }
+
+void AnimBlend::BlendSlab::clear() noexcept {
+  if(storage!=nullptr) {
+    ::operator delete(storage, std::align_val_t{Align});
+    storage  = nullptr;
+    cur      = nullptr;
+    drv      = nullptr;
+    last     = nullptr;
+    count    = 0;
+    capacity = 0;
+    bytes    = 0;
+    } else {
+    count = 0;
+    }
+  }
+
+void AnimBlend::BlendSlab::reset(size_t newCount) {
+  if(newCount==0) {
+    count = 0;
+    return;
+    }
+  if(capacity<newCount)
+    allocate(newCount);
+  count = newCount;
+  std::fill_n(cur,  count, Driver{});
+  std::fill_n(drv,  count, PrevDriver{});
+  std::fill_n(last, count, Sample{});
+  }
 
 bool AnimBlend::isEnabled() {
   return enabled;
@@ -159,11 +295,15 @@ float AnimBlend::Curve::at(float t) const {
   return ((((A*t + B)*t + C)*t + 0.5f*a0)*t + v0)*t + x0;
   }
 
+void AnimBlend::ensureOffsets() {
+  if(off.size()<slab.count)
+    off.assign(slab.count,Offset());
+  }
+
 void AnimBlend::reset(size_t numBones) {
-  cur .assign(numBones,Driver());
-  drv .assign(numBones,PrevDriver());
-  off .assign(numBones,Offset());
-  last.assign(numBones,Sample());
+  slab.reset(numBones);
+  off.clear();
+  pend.clear();
   outTime  = 0;
   lastTime = 0;
   activeOffsets = 0;
@@ -183,9 +323,34 @@ void AnimBlend::reset(size_t numBones) {
   externalClockPending = false;
   }
 
+void AnimBlend::clear() noexcept {
+  slab.clear();
+  std::vector<Offset>{}.swap(off);
+  std::vector<Switch>{}.swap(pend);
+  std::vector<Sample>{}.swap(external);
+  std::vector<Sample>{}.swap(externalPrevious);
+  externalPreviousTime = 0;
+  outTime  = 0;
+  lastTime = 0;
+  started  = 0;
+  activeOffsets = 0;
+  drivenCount   = 0;
+  for(auto& w:drivenMask)
+    w = 0;
+  steadySeq     = nullptr;
+  steadyOrigin  = 0;
+  dirtyDrivers  = false;
+  easeSeq       = nullptr;
+  lastBlend     = 0;
+  externalDriven = false;
+  externalFade = Curve();
+  externalStart = 0;
+  externalClockPending = false;
+  }
+
 void AnimBlend::transitionFrom(const Sample* shown, size_t numBones, uint64_t now,
                               const Sample* previous, uint64_t previousTime) {
-  numBones = std::min(numBones,cur.size());
+  numBones = std::min(numBones,slab.count);
   external.assign(shown,shown+numBones);
   externalPrevious.clear();
   externalPreviousTime = 0;
@@ -209,11 +374,11 @@ void AnimBlend::transitionFrom(const Sample* shown, size_t numBones, uint64_t no
 void AnimBlend::setExternalTarget(const Sample* current, const Sample* next, size_t numBones, float rate) {
   if(current==nullptr || next==nullptr || !std::isfinite(rate) || rate<=0)
     return;
-  for(size_t i=0;i<std::min(numBones,cur.size());++i) {
-    cur[i].a=current+i;
-    cur[i].b=next+i;
-    cur[i].rate=rate;
-    cur[i].smooth=false;
+  for(size_t i=0;i<std::min(numBones,slab.count);++i) {
+    slab.cur[i].a=current+i;
+    slab.cur[i].b=next+i;
+    slab.cur[i].rate=rate;
+    slab.cur[i].smooth=false;
     }
   }
 
@@ -226,16 +391,17 @@ float AnimBlend::externalWeight(uint64_t now) const {
   }
 
 void AnimBlend::saveExternal(SaveArchive& fout) const {
-  fout.write(uint32_t(off.size()),outTime,lastTime,externalStart,externalClockPending);
+  fout.write(uint32_t(slab.count),outTime,lastTime,externalStart,externalClockPending);
   auto curve = [&](const Curve& c) {
     fout.write(c.t1,c.x0,c.v0,c.a0,c.A,c.B,c.C);
     };
   curve(externalFade);
-  for(size_t i=0; i<off.size(); ++i) {
-    const auto& o = off[i];
+  const Offset defaultOff{};
+  for(size_t i=0; i<slab.count; ++i) {
+    const auto& o = i<off.size() ? off[i] : defaultOff;
     fout.write(o.active,o.start,o.end,o.fade,o.from,o.fadeTime);
     curve(o.rot); curve(o.rotSide); curve(o.pos); curve(o.posSide);
-    fout.write(o.axis,o.axisSide,o.dir,o.dirSide,last[i]);
+    fout.write(o.axis,o.axisSide,o.dir,o.dirSide,slab.last[i]);
     }
   fout.write(uint32_t(external.size()));
   for(const auto& i:external)
@@ -251,6 +417,7 @@ void AnimBlend::loadExternal(SaveArchive& fin, size_t expectedBones, bool hasVel
   if(count!=expectedBones || count==0)
     throw std::runtime_error("Ragdoll blend skeleton mismatch");
   reset(count);
+  ensureOffsets();
   fin.read(outTime,lastTime,externalStart,externalClockPending);
   auto finite = [](const auto& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -303,9 +470,9 @@ void AnimBlend::loadExternal(SaveArchive& fin, size_t expectedBones, bool hasVel
     curve(o.rotSide,0.f,2.f*MaxTurn+.01f,1024.);
     curve(o.pos,2.e8f,2.f*MaxSpeed+1.f,1.e12);
     curve(o.posSide,0.f,2.f*MaxSpeed+1.f,1.e12);
-    fin.read(o.axis,o.axisSide,o.dir,o.dirSide,last[i]);
+    fin.read(o.axis,o.axisSide,o.dir,o.dirSide,slab.last[i]);
     if(!std::isfinite(o.end) || o.end<0 || o.end>600 || !std::isfinite(o.fadeTime) ||
-       o.fadeTime!=0 || o.fade || !sample(o.from,true) || !sample(last[i],externalClockPending) ||
+       o.fadeTime!=0 || o.fade || !sample(o.from,true) || !sample(slab.last[i],externalClockPending) ||
        !direction(o.axis,o.rot) || !direction(o.axisSide,o.rotSide) ||
        !direction(o.dir,o.pos) || !direction(o.dirSide,o.posSide) || o.start>outTime ||
        o.end!=std::max({o.rot.t1,o.rotSide.t1,o.pos.t1,o.posSide.t1}) || (o.active && o.end==0))
@@ -346,13 +513,13 @@ void AnimBlend::loadExternal(SaveArchive& fin, size_t expectedBones, bool hasVel
 // What the bone switched from: the shown pose and how it moved, carried on to now, against the new
 // animation and how that moves (from its key frames)
 void AnimBlend::prepare(size_t i, const Sample& target, const Sample& shown, float dtShown, float dtNow) {
-  const Driver&     c = cur[i];
-  const PrevDriver& d = drv[i];
+  const Driver&     c = slab.cur[i];
+  const PrevDriver& d = slab.drv[i];
 
   Vec3 vel, turn;
   if(dtShown>0) {
-    vel  = clampLength((vec(shown.position) - vec(last[i].position))*(1.f/dtShown), MaxSpeed);
-    turn = clampLength(rotVec(mul(shown.rotation,conj(last[i].rotation)))*(1.f/dtShown), MaxTurn);
+    vel  = clampLength((vec(shown.position) - vec(slab.last[i].position))*(1.f/dtShown), MaxSpeed);
+    turn = clampLength(rotVec(mul(shown.rotation,conj(slab.last[i].rotation)))*(1.f/dtShown), MaxTurn);
     }
   const Vec3 pos = vec(shown.position) + vel*dtNow;
   const Quat rot = normalize(mul(fromRotVec(turn*dtNow),shown.rotation));
@@ -414,7 +581,7 @@ void AnimBlend::begin(uint64_t now) {
       t = std::max(t,1.875f*sw.angle/prm.turnSpeed);
     if(prm.moveSpeed>0)
       t = std::max(t,1.875f*sw.len/prm.moveSpeed);
-    const auto* seq = cur[sw.bone].seq;
+    const auto* seq = slab.cur[sw.bone].seq;
     blow = blow || (weaponBody && seq!=nullptr && seq->data!=nullptr && seq->isAttackAnim());
     }
   time      = std::min(time,std::max(prm.maxTime,prm.minTime));
@@ -450,6 +617,7 @@ void AnimBlend::begin(uint64_t now) {
       }
     };
 
+  ensureOffsets();
   for(auto& sw:pend) {
     Offset& o = off[sw.bone];
     if(o.active)
@@ -472,8 +640,8 @@ void AnimBlend::begin(uint64_t now) {
     if(log && o.active) {
       char buf[256];
       std::snprintf(buf,sizeof(buf),"aniblend: %llu bone %zu %s -> %s: turn %.1f deg v %.1f/%.1f side %.1f, move %.1f cm v %.0f, t %.3f",
-                    (unsigned long long)now,sw.bone,drv[sw.bone].seq ? drv[sw.bone].seq->name.c_str() : "physical",
-                    cur[sw.bone].seq ? cur[sw.bone].seq->name.c_str() : "pose",
+                    (unsigned long long)now,sw.bone,slab.drv[sw.bone].seq ? slab.drv[sw.bone].seq->name.c_str() : "physical",
+                    slab.cur[sw.bone].seq ? slab.cur[sw.bone].seq->name.c_str() : "pose",
                     double(sw.angle*180.f/float(M_PI)),double(dot(o.axis,sw.dturn)),double(o.rot.v0),double(o.rotSide.v0),
                     double(sw.len),double(dot(o.dir,sw.dmove)),double(t));
       Log::d(buf);
@@ -483,14 +651,14 @@ void AnimBlend::begin(uint64_t now) {
   }
 
 bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t now) {
-  numBones = std::min(numBones,cur.size());
+  numBones = std::min(numBones,slab.count);
   if(!dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven && now>=outTime) {
     const bool next = (now!=outTime);
     if(next)
       easeSeq = nullptr;
-    if(drivenCount==cur.size() && numBones==cur.size()) {
+    if(drivenCount==slab.count && numBones==slab.count) {
       if(next)
-        std::copy_n(out,numBones,last.data());
+        std::copy_n(out,numBones,slab.last);
       std::copy_n(raw,numBones,out);
       } else if(numBones<=256) {
       const size_t words = (numBones+63)>>6;
@@ -502,16 +670,16 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
           const size_t i = (w<<6) + size_t(std::countr_zero(bits));
           bits &= bits - 1;
           if(next)
-            last[i] = out[i];
+            slab.last[i] = out[i];
           out[i] = raw[i];
           }
         }
       } else {
       for(size_t i=0; i<numBones; ++i) {
-        if(cur[i].seq==nullptr)
+        if(slab.cur[i].seq==nullptr)
           continue;
         if(next)
-          last[i] = out[i];
+          slab.last[i] = out[i];
         out[i] = raw[i];
         }
       }
@@ -542,7 +710,7 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
       out[i] = external[i];
       const bool known=externalPrevious.size()==external.size() && externalPreviousTime<outTime &&
                        outTime-externalPreviousTime<=MaxGap;
-      last[i] = known ? externalPrevious[i] : external[i];
+      slab.last[i] = known ? externalPrevious[i] : external[i];
       const float dt=known ? float(outTime-externalPreviousTime)*.001f : 0.f;
       prepare(i,raw[i],external[i],dt,0.f);
       started++;
@@ -554,8 +722,8 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
 
   // the switches first: they start from the pose shown, before it changes
   for(size_t i=0; i<numBones; ++i) {
-    const Driver&     c = cur[i];
-    const PrevDriver& d = drv[i];
+    const Driver&     c = slab.cur[i];
+    const PrevDriver& d = slab.drv[i];
     if(c.seq==nullptr || d.seq==nullptr || (c.seq==d.seq && c.sAnim==d.sAnim))
       continue;
     started++;
@@ -563,6 +731,7 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
       prepare(i,raw[i],out[i],dtShown,dtNow);
       continue;
       }
+    ensureOffsets();
     Offset& o  = off[i];
     if(o.active)
       --activeOffsets;
@@ -582,47 +751,50 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
     easeSeq = nullptr;
 
   bool blending = externalDriven && externalWeight(now)>0.f;
+  const bool hasOffsets = !off.empty();
   for(size_t i=0; i<numBones; ++i) {
-    const Driver& c = cur[i];
+    const Driver& c = slab.cur[i];
     if(c.seq==nullptr && !externalDriven)
       continue;
-    PrevDriver& d    = drv[i];
+    PrevDriver& d    = slab.drv[i];
     const bool fresh = (d.seq==nullptr);
     d.seq   = c.seq;
     d.sAnim = c.sAnim;
     d.out   = c.out;
 
     Sample  res = raw[i];
-    Offset& o   = off[i];
-    if(o.active && o.fade) {
-      const float t = float(now-o.start)*0.001f;
-      if(t>=o.fadeTime) {
-        o.active = false;
-        --activeOffsets;
-        } else {
-        res      = mix(o.from,raw[i],t/o.fadeTime);
-        blending = true;
+    if(hasOffsets) {
+      Offset& o = off[i];
+      if(o.active && o.fade) {
+        const float t = float(now-o.start)*0.001f;
+        if(t>=o.fadeTime) {
+          o.active = false;
+          --activeOffsets;
+          } else {
+          res      = mix(o.from,raw[i],t/o.fadeTime);
+          blending = true;
+          }
         }
-      }
-    else if(o.active) {
-      const float t = float(now-o.start)*0.001f;
-      if(t>=o.end) {
-        o.active = false;
-        --activeOffsets;
-        } else {
-        if(t<o.rot.t1 || t<o.rotSide.t1)
-          res.rotation = normalize(mul(fromRotVec(o.axis*o.rot.at(t) + o.axisSide*o.rotSide.at(t)),raw[i].rotation));
-        if(t<o.pos.t1 || t<o.posSide.t1)
-          res.position = vec(vec(raw[i].position) + o.dir*o.pos.at(t) + o.dirSide*o.posSide.at(t));
-        blending = true;
+      else if(o.active) {
+        const float t = float(now-o.start)*0.001f;
+        if(t>=o.end) {
+          o.active = false;
+          --activeOffsets;
+          } else {
+          if(t<o.rot.t1 || t<o.rotSide.t1)
+            res.rotation = normalize(mul(fromRotVec(o.axis*o.rot.at(t) + o.axisSide*o.rotSide.at(t)),raw[i].rotation));
+          if(t<o.pos.t1 || t<o.posSide.t1)
+            res.position = vec(vec(raw[i].position) + o.dir*o.pos.at(t) + o.dirSide*o.posSide.at(t));
+          blending = true;
+          }
         }
       }
     if(next)
-      last[i] = fresh ? res : out[i];
+      slab.last[i] = fresh ? res : out[i];
     out[i] = res;
     }
 
-  if(numBones==cur.size())
+  if(numBones==slab.count)
     dirtyDrivers = false;
   if(next) {
     lastTime = outTime;
@@ -632,7 +804,7 @@ bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t 
   }
 
 void AnimBlend::probe(Probe& p) {
-  p.valid   = !cur.empty();
+  p.valid   = slab.count>0;
   p.active  = 0;
   p.angle   = 0;
   p.started = started;

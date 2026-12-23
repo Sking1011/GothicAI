@@ -18,6 +18,8 @@
     "markdown-it": "^15.0.3",
     "nuxt": "4.6.4",
     "smol-toml": "^1.9.1",
+    "helios-network": "0.12.1",
+    "helios-web": "0.12.1",
     "vue": "3.5.44"
   },
   "devDependencies": {

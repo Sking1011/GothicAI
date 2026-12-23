@@ -74,3 +74,55 @@ Repeats after SIGKILL first startup saves logs and data root `LOG_DIR`the follow
 The game opens a window through the existing Xwayland: the script finds `DISPLAY` and `XAUTHORITY` working, sets NVIDIA Vulkan ICD and disables the physical audio output.  `GPU = …` line from `game.log` is output after e2e. In the absence of available Xwayland, the script completes the explanation. `e2e`  `pytest` returns the source code for completing the command, other than the 76 code described above, after four kills of the game;  e2e logs are also taken after an error. `e2e.sh` typing a code or game completion signal, `gq` adds available `memory_peak` and `oom_kill` cgroup to the entry completion record. Do not kill games on Ryzen by name (`pkill`/`killall Gothic2Notr`): stop your application through the `scripts/gq cancel <id>`.
 
 Game e2e on Ryzen and Mac default-bound 30 FPS: `scripts/e2e.sh` writes `[ENGINE] zMaxFps=30` in `Gothic.ini` run directory, saving CharacterVirtual settings and records TTS. `E2E_MAX_FPS=0` this limit is removed, `E2E_MAX_FPS=60` sets 60 FPS; `scripts/ryzen.sh` transfers the value from Mac to Ryzen. Positive `[PARAMETERS] FPS_Limit` of total `SystemPack.ini` takes precedence, e2e warns of; file file does not change. Bench the game will keep the previous settings.  `scripts/tests/test_e2e.py`, frequent Ryzen and `stages` scripts Mac; [acceptance](../reports/compute/2026-10-19-e2e-fps-cap/README.md).
+
+## Windows vanilla_line
+
+Run the Lobart quest from a Windows checkout in an interactive desktop session.
+The controller uses the local `ryzen-win` queue. It runs the GIVEN server with
+`--llm off` and starts the game in a separate directory. It does not build the
+engine or open a remote desktop.
+
+Use the [published Windows runtime](ryzen-storage.md#windows-runner) for the
+revision under test. Prepare the base with the matching `content-convert.exe`.
+The historical base in the [original report](../reports/compute/2026-12-22-windows-vanilla-line/README.md)
+predates changes to the story scripts. Check the format and native catalog
+before reusing it.
+
+From the repository root in PowerShell, with the game installation configured
+in `GOTHIC_DIR` or the local settings and a prepared server virtual environment:
+
+```powershell
+py -3 scripts/gq status
+py -3 scripts/ryzen_win.py vanilla-line --new-game
+```
+
+- The default binaries are `OpenGothic/build/opengothic/Gothic2Notr.exe`, its
+  sibling `content-convert.exe`, `OpenGothic/ai_bridge/storygraph/build/storygraph.exe`
+  and `server/.venv/Scripts/gothic-ai.exe`. Use `--engine`, `--converter`,
+  `--storygraph-tool` and `--server-exe` to select other published binaries.
+- Pass `--game-dir` to select an installation. The controller reads the installation's
+  `current` pointer under `OPENGOTHIC_BASE_CACHE` or the default cache.
+  `--base` or `OPENGOTHIC_BASE` selects a prepared base explicitly.
+  Missing resources or incompatible data stop the run before queue submission.
+  The queued job uses the selected base. Both the server and game write their
+  installation pointers under `run/base-cache/`, leaving the user's selection intact.
+- Use `--new-game` for a fresh game or `--save-file PATH` to copy a save into
+  the run. Without either option, an empty `SAVE` starts a new game, a path
+  selects a fixture and an unset `SAVE` selects slot 1 next to the common `.git`.
+- `--wait-max` defaults to 600 seconds. The scenario timeout is 420 seconds
+  by default, with 60 extra seconds for the queue job. Check the job with
+  `py -3 scripts/gq status` and cancel your own job with `py -3 scripts/gq cancel JOB_ID`.
+  Exit 75 means the queue wait expired, 124 a timeout and 143 cancellation.
+
+Use an empty `--out` directory or the default `~/gothic-ai/vanilla-line/<timestamp>-<worktree>/`.
+Inspect `preflight.log`, `gq.log` and `summary.json` for resources, queue timing,
+revision and engine hash. The `run/` directory holds `server.log`, `game.log`,
+`game/log.txt`, `game/save_slot_7.sav` and `result.json` with raw log hashes.
+A pass requires all scenario checks, including quest acceptance, completion and
+reload, a matching summary, model and GIVEN checks, a successful server exit,
+an engine connection, a new slot 7 and unchanged user saves.
+
+Run `scripts/tests/test_vanilla_line_windows.py` and `scripts/tests/test_gq_windows.py`
+for controller and queue coverage. Only `vanilla_line` is supported by this local
+Windows scenario command. The Windows queue has one display slot and does not
+enforce CPU or memory limits or archive results to NAS.

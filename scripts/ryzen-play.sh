@@ -10,7 +10,6 @@ the timer, checkout commits and last result (~/gothic-ai/play-update.json).
 """
 import argparse
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 import re
@@ -92,7 +91,7 @@ def create_settings(path, source, repo, home):
             end = re.search(r"(?m)^\[", text[section.end():])
             stop = section.end() + end.start() if end else len(text)
             game = text[section.end():stop]
-            game, replaced = re.subn(r"(?m)^[ \t]*dir[ \t]*=.*$", value, game, count=1)
+            game, replaced = re.subn(r"(?m)^[ \t]*dir[ \t]*=.*$", lambda _: value, game, count=1)
             if not replaced:
                 game = f"\n{value}" + game
             text = text[:section.end()] + game + text[stop:]
@@ -135,22 +134,18 @@ def prepare():
             raise ValueError(f"Missing tool: {tool}")
     if not (sdk / "include/vulkan/vulkan.h").is_file() or not (sdk / "lib/libvulkan.so").is_file():
         raise ValueError(f"Incomplete user Vulkan SDK: {sdk}")
-    flags = subprocess.check_output([
-        "bash", "-euc", 'source "$1"; printf "%s\\0" "${RYZEN_CMAKE_FLAGS[@]}"',
-        "ryzen-build", str(repo / "scripts/ryzen-build.sh"),
-    ]).decode().split("\0")[:-1]
-    build = repo / "OpenGothic/build"
-    run(["cmake", "-S", repo / "OpenGothic", "-B", build, "-G", "Ninja",
-         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", *flags,
-         "-DOPENGOTHIC_ENABLE_APP_CADENCE=ON", f"-DCMAKE_CXX_FLAGS=-I{sdk}/include",
-         f"-DCMAKE_EXE_LINKER_FLAGS=-L{sdk}/lib"])
-    run(["cmake", "--build", build, "--target", "Gothic2Notr", "--parallel", "12"])
-    # The server's NPC knowledge/director needs this converter on a fresh machine.
-    graph = repo / "OpenGothic/ai_bridge/storygraph"
-    run(["cmake", "-S", graph, "-B", graph / "build", "-G", "Ninja",
-         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", *flags,
-         "-DCMAKE_CXX_FLAGS=-include algorithm"])
-    run(["cmake", "--build", graph / "build", "--target", "storygraph", "--parallel", "12"])
+    # Keep both configure/build pairs in one shell so each slot stays leased
+    # until the corresponding runtime is ready in the installation.
+    run(["bash", "-euc", r"""
+source scripts/ryzen-build.sh
+flags=(-G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${RYZEN_CMAKE_FLAGS[@]}")
+ryzen_cmake -S OpenGothic -B OpenGothic/build "${flags[@]}" -DOPENGOTHIC_ENABLE_APP_CADENCE=ON \
+  "-DCMAKE_CXX_FLAGS=-I$VULKAN_SDK/include" "-DCMAKE_EXE_LINKER_FLAGS=-L$VULKAN_SDK/lib"
+ryzen_cmake --build OpenGothic/build --target Gothic2Notr --parallel 12
+graph=OpenGothic/ai_bridge/storygraph
+ryzen_cmake -S "$graph" -B "$graph/build" "${flags[@]}" "-DCMAKE_CXX_FLAGS=-include algorithm"
+ryzen_cmake --build "$graph/build" --target storygraph --parallel 12
+"""])
     for project in ("server", "asr-service", "tts-service", "launcher/core"):
         run([Path.home() / ".local/bin/uv", "sync", "--locked", "--project", repo / project])
     os.environ["CARGO_BUILD_JOBS"] = "12"
@@ -263,6 +258,8 @@ def installation_status():
 
 
 def auto_update(expected_origin, *, admitted=False):
+    import fcntl
+
     home = Path.home()
     repo = home / "gothic-ai/play"
     state_path = repo.parent / "play-update.json"
@@ -386,6 +383,8 @@ def manage_autoupdate(action, origin=None):
 
 
 def remote_install(action, payload, source):
+    import fcntl
+
     home = Path.home()
     helper = {"__name__": "ryzen_game"}
     exec(compile(payload["game_helper"], "ryzen_game.py", "exec"), helper)

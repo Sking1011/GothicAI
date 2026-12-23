@@ -1126,8 +1126,13 @@ std::vector<DlgChoice> GameSession::updateDialog(const DlgChoice &dlg, Npc& play
 DlgExecResult GameSession::dialogExec(const DlgChoice &dlg, Npc& player, Npc& npc) {
   if(dlg.handle != nullptr) {
     if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
-      if(auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded())
-        return sp->execDialog(dlg, player, npc);
+      if(auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded()) {
+        auto out = sp->execDialog(dlg, player, npc);
+        // Native dialogs completed by RpgStoryProgramRunner must still report the
+        // chosen parent/choice node once (dialog_chosen) before returning.
+        Gothic::inst().onDialogChosen(dlg, player, npc);
+        return out;
+        }
       }
     }
   DlgExecResult out;

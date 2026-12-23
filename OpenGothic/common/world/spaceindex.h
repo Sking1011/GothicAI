@@ -39,17 +39,29 @@ class BaseSpaceIndex {
     struct BuildProbe {
       uint64_t rebuilds = 0;
       };
+    struct BuildEntry final {
+      float x, y, z;
+      PlacedObject*  vob;
+      };
     static inline thread_local BuildProbe* buildProbe = nullptr;
+    static constexpr size_t                TombstoneCompactionDivisor = 4;
 
     std::vector<PlacedObject*>  arr;
     std::vector<PlacedObject*>  index;
+    std::vector<float> indexSplits;
     std::vector<PlacedObject*>  dynamic;
+    size_t             tombstones = 0;
     uint64_t           ver = 1;
+    bool               dirty = false;
 
     void               buildIndex();
     void               buildIndex(PlacedObject** v, size_t cnt, uint8_t depth);
+    void               buildIndexImpl(PlacedObject** v, float* splits, size_t cnt, uint8_t depth);
+    static void        buildEntriesImpl(BuildEntry* e, float* splits, size_t cnt, uint8_t depth);
     void               partition(PlacedObject** v, size_t mid, size_t cnt, uint8_t component);
+    size_t             findIndexSlot(size_t lo, size_t cnt, uint8_t depth, const PlacedObject* target, const Tempest::Vec3& targetPos) const;
     void               implFind(PlacedObject** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, PlacedObject*));
+    void               implFind(PlacedObject** v, const float* splits, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, PlacedObject*));
   };
 
 template<class Func>

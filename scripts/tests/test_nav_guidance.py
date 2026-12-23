@@ -195,12 +195,15 @@ def test_source_cli_includes_failed_attempts_and_separates_format_versions(tmp_p
             stream.write(records.tobytes())
         (directory / 'episode.json').write_text(json.dumps(dict(decisions=2, success=success)))
     output = tmp_path / 'guidance.json'
+    if sys.platform == 'win32':
+        monkeypatch.setattr(nav_guidance, 'max_rss_mib', lambda: 12.5)
     monkeypatch.setattr(sys, 'platform', 'linux')
     monkeypatch.setattr(sys, 'argv', ['nav_guidance.py', '--source', str(source), '--output', str(output),
                                     '--no-lock', '--batch-size', '1', '--chunk-records', '1',
                                     '--pause-seconds', '0'])
     nav_guidance.main()
     result = json.loads(output.read_text())
+    assert result['max_rss_mib'] > 0
     assert result['sources'] == {'source': str(source)}
     assert result['groups']['source_all']['episodes'] == 2
     assert result['groups']['source_all']['steps'] == 4
