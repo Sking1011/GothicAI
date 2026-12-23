@@ -5822,7 +5822,7 @@ void runGpuTest(const Fixture& fx) {
           Material m;
           m.alpha = alpha;
           m.tex   = tex;
-          auto fxDecl = std::make_unique<ParticleFx>(m, *vis);
+          auto fxDecl = std::make_unique<ParticleFx>(m, *vis, asset::SpriteAlignment::NONE, 0);
           fxDecl->hazeShift = hazeShift;
           return fxDecl;
           };
